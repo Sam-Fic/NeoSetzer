@@ -146,6 +146,7 @@ foreach t : [
   ['test_structure_refresh', 'test_structure_refresh.py'],
   ['test_structure_top_alignment', 'test_structure_top_alignment.py'],
   ['test_symbol_categories', 'test_symbol_categories.py'],
+  ['test_symbols_page_category_toggle', 'test_symbols_page_category_toggle.py'],
   ['test_synctex_edit_parse', 'test_synctex_edit_parse.py'],
   ['test_tab_pin', 'test_tab_pin.py'],
   ['test_table_generator', 'test_table_generator.py'],

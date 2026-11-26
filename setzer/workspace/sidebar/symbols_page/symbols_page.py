@@ -389,11 +389,13 @@ class SymbolsPage(ScrollAnimatorMixin):
     def _init_category_switcher(self):
         """绑定分类档位：点击滚动到对应分类；建 title → toggle name 映射。"""
         # 分类 group 的 title 是翻译后的 label，toggle name 是 symbol folder，
-        # 建一次映射供滚动同步高亮查用。
+        # 建一次映射供滚动同步高亮查用。Recent 档的 name 是固定常量（它不是
+        # 符号目录，见 symbols_page_viewgtk.RECENT_TOGGLE_NAME）。
         self._title_to_toggle_name = {
             label: folder
             for folder, icon, label, width in self.view.symbols_lists
         }
+        self._title_to_toggle_name[_('Recent')] = symbols_page_view.RECENT_TOGGLE_NAME
         self.view.category_switch_group.connect(
             'notify::active', self._on_category_toggle_activated)
 
@@ -416,8 +418,9 @@ class SymbolsPage(ScrollAnimatorMixin):
     def update_active_toggle(self, section_title):
         """按当前滚动所在分区拨高亮档位。
 
-        Recent/Favorites 区域（及搜索态）无对应档位，保持最近一次高亮不变
-        （ToggleGroup 空态 active_name 行为不对称，见 adw-toggle-banner-api）。
+        Recent 有独立档位（该分组始终存在）；Favorites 无档位（无收藏时整组
+        隐藏，静态档位会指向不存在的分区），滚动到该组时保持最近一次高亮
+        不变（ToggleGroup 空态 active_name 行为不对称，见 adw-toggle-banner-api）。
         """
         name = self._title_to_toggle_name.get(section_title)
         if name is None:

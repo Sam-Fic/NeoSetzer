@@ -30,6 +30,12 @@ from setzer.app.service_locator import ServiceLocator
 from setzer.workspace.sidebar.sidebar_viewgtk import build_panel_switch_group
 
 
+# Recent 档位的 name。Recent 没有独立符号目录（数据来自当前文档的
+# recent_symbols），不进 symbols_lists，故单独加一档；逻辑层按此 name 与
+# 分组标题互相映射，避免和 symbol folder 名混淆。
+RECENT_TOGGLE_NAME = 'recent'
+
+
 class SymbolsPageView(Gtk.Box):
 
     def __init__(self):
@@ -61,9 +67,11 @@ class SymbolsPageView(Gtk.Box):
         self.switch_group = build_panel_switch_group()
         self.toolbar.append(self.switch_group)
 
-        # 第二行：六个符号分类的图标档（Adw.ToggleGroup，当前档随滚动高亮，
-        # 点击滚动到对应分类）。档位静态（ToggleGroup 不支持动态增删，见
-        # adw-toggle-banner-api 记忆），故 Recent/Favorites 不做档位。
+        # 第二行：Recent + 六个符号分类的图标档（Adw.ToggleGroup，当前档随
+        # 滚动高亮，点击滚动到对应分类）。档位静态（ToggleGroup 不支持动态
+        # 增删，见 adw-toggle-banner-api 记忆），故 Favorites 不做档位（无收藏
+        # 时整组隐藏，静态档位会指向不存在的分区）；Recent 组始终存在，故排
+        # 在首位单独加一档。
         # .subview-row 顶距归零：行间空隙由第一行的 6px 底距单独承担。
         self.category_toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         self.category_toolbar.add_css_class('sidebar-toolbar')
@@ -151,8 +159,13 @@ class SymbolsPageView(Gtk.Box):
         self.symbols_lists.append(['misc_math', 'own-symbols-misc-math-symbolic', _('Misc. Math'), 42])
         self.symbols_lists.append(['misc_text', 'insert-text-symbolic', _('Misc. Symbols'), 38])
 
-        # 分类档位：每分类一档（图标 + tooltip），name 与 symbol folder 一致，
-        # 供逻辑层做 name → group 映射。
+        # 分类档位：Recent 打头（对应页面首个分组），随后每分类一档
+        # （图标 + tooltip），name 与 symbol folder 一致，供逻辑层做
+        # name → group 映射。
+        self.category_switch_group.add(
+            Adw.Toggle(name=RECENT_TOGGLE_NAME,
+                       icon_name='document-open-recent-symbolic',
+                       tooltip=_('Recent')))
         for folder, icon_name, label, width in self.symbols_lists:
             self.category_switch_group.add(
                 Adw.Toggle(name=folder, icon_name=icon_name, tooltip=label))
