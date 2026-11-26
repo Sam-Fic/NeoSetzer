@@ -210,7 +210,10 @@ class ContextMenuView(Gtk.PopoverMenu):
         self.section_lines.append_item(
             _action_item(_('Move Line Down'), 'win.move-line-down',
                          shortcuts.get('move_line_down') or None))
-        self.section_lines.append_item(_action_item(_('Indent'), 'win.indent', '<Tab>'))
+        # Tab/Shift+Tab 不可配置（由文档控制器直接处理），但 accel 属性必须写成
+        # 可解析形式：'<Tab>' 会被 GTK 解析失败并渲染成空白列（实测），裸 'Tab'
+        # 才渲染成 "Tab"。
+        self.section_lines.append_item(_action_item(_('Indent'), 'win.indent', 'Tab'))
         self.section_lines.append_item(_action_item(_('Unindent'), 'win.outdent', '<Shift>Tab'))
 
     def _build_zoom_widget(self):

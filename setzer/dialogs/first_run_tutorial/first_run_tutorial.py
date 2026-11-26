@@ -132,20 +132,30 @@ class FirstRunTutorialDialog(object):
         box.append(example_button)
 
     def get_shortcut_label(self, action_name):
-        '''Return a localized accelerator label with a defensive fallback.'''
+        '''Return a localized accelerator label with a defensive fallback.
+
+        Gtk.accelerator_get_label 需要 (keyval, mods) 两个参数；旧实现只传了
+        accelerator 字符串，PyGObject 直接抛 TypeError，被下面的兜底吞掉后
+        把 '<Control>period' 这类源码写法原样漏给了用户。
+        '''
         shortcut = get_configured_shortcut(self.settings, action_name)
-        try:
-            label = Gtk.accelerator_get_label(shortcut)
-        except (TypeError, ValueError):
-            label = ''
+        label = self._accel_label(shortcut)
         if label:
             return label
+        return self._accel_label(DEFAULT_SHORTCUTS[action_name]) or DEFAULT_SHORTCUTS[action_name]
 
-        fallback = DEFAULT_SHORTCUTS[action_name]
+    @staticmethod
+    def _accel_label(accelerator):
+        '''把 '<Control>period' 渲染成 'Ctrl+.'；解析失败返回空串。'''
+        if not isinstance(accelerator, str) or not accelerator:
+            return ''
         try:
-            return Gtk.accelerator_get_label(fallback) or fallback
+            success, keyval, mods = Gtk.accelerator_parse(accelerator)
         except (TypeError, ValueError):
-            return fallback
+            return ''
+        if not success or not keyval:
+            return ''
+        return Gtk.accelerator_get_label(keyval, mods)
 
     def on_open_example_clicked(self, button):
         self.example_project_opener.choose_and_open(self.view.close)

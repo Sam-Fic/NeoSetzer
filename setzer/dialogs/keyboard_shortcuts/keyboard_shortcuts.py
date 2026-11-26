@@ -52,7 +52,10 @@ class KeyboardShortcutsDialog(object):
         section['items'].append({'title': _('Open a document'), 'shortcut': shortcuts.get('open_document', '<ctrl>O')})
         section['items'].append({'title': _('Show recent documents'), 'shortcut': shortcuts.get('show_document_chooser', '<ctrl><shift>O')})
         section['items'].append({'title': _('Show open documents'), 'shortcut': shortcuts.get('show_open_docs', '<ctrl>T')})
-        section['items'].append({'title': _('Switch to another open document'), 'shortcut': shortcuts.get('switch_document', '<ctrl>Tab')})
+        # 文案须与实际动作一致：win.switch-document 走
+        # workspace.switch_to_earliest_open_document()，是跳回最早激活的文档，
+        # 不是循环切换到下一个。
+        section['items'].append({'title': _('Switch to the previously active document'), 'shortcut': shortcuts.get('switch_document', '<ctrl>Tab')})
         section['items'].append({'title': _('Save the current document'), 'shortcut': shortcuts.get('save', '<ctrl>S')})
         section['items'].append({'title': _('Save the document with a new filename'), 'shortcut': shortcuts.get('save_as', '<ctrl><shift>S')})
         section['items'].append({'title': _('Close the current document'), 'shortcut': shortcuts.get('close_document', '<ctrl>W')})
@@ -105,7 +108,11 @@ class KeyboardShortcutsDialog(object):
         data.append(section)
 
         section = {'title': _('Zoom'), 'items': list()}
+        # Ctrl+= 是 Ctrl++ 的别名（美式键盘不带 Shift 的那个键产生 'equal'
+        # 而非 'plus'，见 shortcut_accels.ACTION_ALIASES）：单独列一行，和
+        # 上面 F3 别名的呈现方式一致，让用户知道两个键都能放大。
         section['items'].append({'title': _('Zoom in'), 'shortcut': shortcuts.get('zoom_in', '<ctrl>plus')})
+        section['items'].append({'title': _('Zoom in'), 'shortcut': '<Control>equal'})
         section['items'].append({'title': _('Zoom out'), 'shortcut': shortcuts.get('zoom_out', '<ctrl>minus')})
         section['items'].append({'title': _('Reset zoom'), 'shortcut': shortcuts.get('reset_zoom', '<ctrl>0')})
         data.append(section)
@@ -146,9 +153,9 @@ class KeyboardShortcutsDialog(object):
         section['items'].append({'title': _('Delete current line'), 'shortcut': shortcuts.get('delete_line', '<ctrl><shift>K')})
         # duplicate_line / 书签三项此前未列入快捷键窗口（均已注册）。
         section['items'].append({'title': _('Duplicate current line'), 'shortcut': shortcuts.get('duplicate_line', '<Alt><Shift>d')})
-        section['items'].append({'title': _('Toggle bookmark on current line'), 'shortcut': shortcuts.get('toggle_bookmark', '<ctrl>F2')})
+        section['items'].append({'title': _('Toggle bookmark on current line'), 'shortcut': shortcuts.get('toggle_bookmark', '<Control>F2')})
         section['items'].append({'title': _('Go to next bookmark'), 'shortcut': shortcuts.get('next_bookmark', 'F2')})
-        section['items'].append({'title': _('Go to previous bookmark'), 'shortcut': shortcuts.get('previous_bookmark', '<ctrl><shift>F2')})
+        section['items'].append({'title': _('Go to previous bookmark'), 'shortcut': shortcuts.get('previous_bookmark', '<Control><Shift>F2')})
         data.append(section)
 
         section = {'title': _('LaTeX shortcuts'), 'items': list()}
@@ -163,6 +170,14 @@ class KeyboardShortcutsDialog(object):
         section['items'].append({'title': _('Quotation marks'), 'shortcut': shortcuts.get('quotation_marks', '<ctrl>quotedbl')})
         section['items'].append({'title': _('List item'), 'shortcut': shortcuts.get('list_item', '<ctrl><shift>I')})
         section['items'].append({'title': _('Environment'), 'shortcut': shortcuts.get('environment', '<ctrl>E')})
+        # 插入表格 / 矩阵默认不占键，但用户可在偏好页绑定；偏好页已有这两行，
+        # 快捷键窗口此前缺失——绑了以后在这里查不到，正是本窗口存在的意义。
+        # 未绑定时不追加条目（Adw.ShortcutsItem 的空 accelerator 会渲染成空行）。
+        for settings_key, title in (('insert_table_dialog', _('Insert table')),
+                                    ('insert_matrix_dialog', _('Insert matrix'))):
+            accelerator = shortcuts.get(settings_key, '')
+            if accelerator:
+                section['items'].append({'title': title, 'shortcut': accelerator})
         data.append(section)
 
         section = {'title': _('Math shortcuts'), 'items': list()}

@@ -123,6 +123,9 @@ class ScrollingWidget(Observable):
         # 因为捏合中心点需要 viewport-relative 坐标（与 cursor_x/y 同坐标系）。
         # 使用 'update' 信号而非 'zoom-changed'，确保每帧都能连续缩放。
         self.zoom_gesture = Gtk.GestureZoom()
+        # 手势起止状态：GtkGestureZoom 的 begin/update/end 在触摸板与触摸屏
+        # 两种设备上都可能乱序或重复发出，用显式标志位保证 begin/end 成对。
+        self.zoom_gesture_started = False
         self.zoom_gesture.connect('begin', self.on_zoom_gesture_begin)
         self.zoom_gesture.connect('update', self.on_zoom_gesture_update)
         self.zoom_gesture.connect('end', self.on_zoom_gesture_end)
@@ -330,18 +333,32 @@ class ScrollingWidget(Observable):
     # ---- 双指缩放 (pinch-to-zoom) ----
 
     def on_zoom_gesture_begin(self, gesture, n_events):
-        if len(gesture.get_sequences()) < 2:
+        # 不要用 len(get_sequences()) < 2 判断"是不是双指"：触摸板捏合在 GTK
+        # 里只登记一个 sequence（Wayland 传 1 个，X11 传 NULL，见
+        # gdk_touchpad_event_new_pinch 的 sequence 参数），GTK 用事件自带的
+        # n_fingers 而不是点数来判定识别。旧写法在这里恒定 return，导致
+        # 触摸板捏合缩放从未生效——只有触摸屏两指才走得到下面。
+        # 双指过滤已由 GtkGestureZoom 自己完成（filter_event 只放行
+        # n_fingers == 2 的 pinch 事件），这里只处理"还没开始"的边界。
+        if self.zoom_gesture_started:
             return
         success, cx, cy = gesture.get_bounding_box_center()
         if not success:
             return
-        self.add_change_code('pinch_zoom', ('begin', gesture.get_scale_delta(), cx, cy))
+        self.zoom_gesture_started = True
+        self.add_change_code('pinch_zoom', ('begin', 1.0, cx, cy))
 
     def on_zoom_gesture_update(self, gesture, n_events):
+        if not self.zoom_gesture_started:
+            return
         success, cx, cy = gesture.get_bounding_box_center()
         if not success:
             return
         self.add_change_code('pinch_zoom', ('update', gesture.get_scale_delta(), cx, cy))
 
     def on_zoom_gesture_end(self, gesture, n_events):
-        self.add_change_code('pinch_zoom', ('end', gesture.get_scale_delta(), 0, 0))
+        # begin 没成功时不要发孤立的 end：消费方会拿它去清基线，无害但无意义。
+        if not self.zoom_gesture_started:
+            return
+        self.zoom_gesture_started = False
+        self.add_change_code('pinch_zoom', ('end', 1.0, 0, 0))

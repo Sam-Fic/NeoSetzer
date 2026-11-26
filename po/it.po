@@ -4010,8 +4010,8 @@ msgid "Show open documents"
 msgstr "Mostra documenti aperti"
 
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:55
-msgid "Switch to another open document"
-msgstr "Passa a un altro documento aperto"
+msgid "Switch to the previously active document"
+msgstr "Passa al documento attivo precedente"
 
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:56
 msgid "Save the current document"

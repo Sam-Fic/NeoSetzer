@@ -102,6 +102,14 @@ SETTINGS_KEY_TO_ACTION = {
 ACTION_ALIASES = {
     'win.find-next': ['F3'],
     'win.find-previous': ['<Shift>F3'],
+    # 缩放：默认绑的是 keysym 'plus'（keyval 43），而美式键盘上不带 Shift 的
+    # 那个键产生的是 'equal'（keyval 61）——按 Ctrl+= 拿不到 43，等于最常见的
+    # 一次按键被静默丢掉，必须 Ctrl+Shift+= 才生效。主流编辑器（VS Code、
+    # Firefox、Chrome）都是 Ctrl+= 与 Ctrl++ 并行，这里用别名补齐同一惯例。
+    # 小键盘的 + / - 是另外的 keysym（KP_Add / KP_Subtract），同理补上，
+    # 否则只有小键盘的用户无法缩放。
+    'win.zoom-in': ['<Control>equal', '<Control>KP_Add'],
+    'win.zoom-out': ['<Control>KP_Subtract'],
 }
 
 # 不属于任何 settings 键的固定加速器。

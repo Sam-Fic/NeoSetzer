@@ -33,7 +33,7 @@ from setzer.command_palette.catalog import (
     CommandResultGroup,
     update_recent_command_ids,
 )
-from setzer.keyboard_shortcuts.shortcut_tooltips import get_action_label
+from setzer.keyboard_shortcuts.shortcut_tooltips import get_detailed_action_label
 from setzer.dialogs.helpers.dialog_viewgtk import DialogView
 
 
@@ -234,7 +234,11 @@ class CommandPaletteDialog(DialogView):
             row.set_subtitle(_('Unavailable in the current document or view'))
         row.set_title(_(command.title))
 
-        shortcut = get_action_label(command.settings_shortcut_key)
+        # 先按 settings 键查（含显式 shortcut_key），未命中的再回落到固定加速器表
+        # （Ctrl+L 这类不来自 settings 的键）。只查 settings 会让 New LaTeX /
+        # Open / Go to Line 三条明明有键的命令显示成没有。
+        shortcut = get_detailed_action_label(
+            'win.' + command.action_name, command.settings_shortcut_key)
         if shortcut:
             shortcut_label = Gtk.Label(label=shortcut)
             shortcut_label.add_css_class('dimmed')

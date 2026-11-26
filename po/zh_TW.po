@@ -4008,8 +4008,8 @@ msgid "Show open documents"
 msgstr "顯示已開啟的文件"
 
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:55
-msgid "Switch to another open document"
-msgstr "切換至其他開啟的文件"
+msgid "Switch to the previously active document"
+msgstr "切換到上一個作用中的文件"
 
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:56
 msgid "Save the current document"

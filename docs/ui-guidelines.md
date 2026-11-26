@@ -7,7 +7,7 @@
 | 1 设计原则（强制） | 决策优先级、少写自定义 |
 | 2 设计令牌 | 不透明度、间距 |
 | 3 排版与色彩 | 字号、颜色层级、图标、描边、高对比度 |
-| 4 控件规范 | 输入框、窗口失焦、无障碍名称、选择控件语义 |
+| 4 控件规范 | 输入框、窗口失焦、无障碍名称、选择控件语义、快捷键标注 |
 | 5 布局与容器 | 通用布局、空状态、文本密集区入口 |
 | 6 弹窗与浮层 | 弹窗、HeaderBar 按钮、分段控件、偏好行 |
 | 7 轻反馈与打断 | 打扰阶梯、节流与静默 |
@@ -220,6 +220,60 @@
 | 预览「适合宽度」用 `Gtk.ToggleButton` 表示四档 fit 模式中的一档 | [preview_panel_viewgtk.py](../setzer/workspace/preview_panel/preview_panel_viewgtk.py) | 常用档位快捷入口 + 缩放菜单完整档位；presenter 仅在 `fit_to_width` 时置按下 |
 | 构建日志过滤器用 `Gtk.ToggleButton` + 手写 popover | [build_log_dialog_viewgtk.py](../setzer/dialogs/build_log/build_log_dialog_viewgtk.py) | 规避 `Gtk.MenuButton` 在 `Adw.Dialog` 内无法二次点击关闭的已知问题 |
 | 主题选择器用 `Gtk.CheckButton` + `set_group()` 模拟单选并 CSS 重绘为色块 | [theme_selector.py](../setzer/popovers/theme_selector/theme_selector.py) | 自定义主题色块需要 CheckButton 的选中态；已设 `set_focus_on_click(False)` |
+
+### 4.5 快捷键标注
+
+凡是能把某个动作按出来的地方，都要在**同一行右侧**给出该动作当前的快捷键；不能按出来的地方，不要凭空标注。
+
+**唯一数据源**
+
+- 标注文本一律从 `settings['keyboard_shortcuts']` 现取，**禁止在视图里写键位字面量**。用户在偏好页改键后，菜单、tooltip、命令面板、快捷键窗口必须同时跟随，不需要重启或重开文档。
+- 固定键（不进设置、不可改绑）只能登记在 [shortcut_accels.py](../setzer/keyboard_shortcuts/shortcut_accels.py) 的 `ACTION_ALIASES`（跟随某个动作的额外别名）或 `FIXED_ACCELS`（独立固定键）。登记在那里才能在菜单、快捷键窗口、冲突检测三处同时可见。**不要**在视图里直接写死。
+- 三个消费面（菜单 / tooltip / 快捷键窗口）必须能查到同一份答案，任一面对不上即为缺陷。
+
+**三条渲染通道的分工**
+
+| 键的宿主 | 菜单怎么标 | 备注 |
+|----------|------------|------|
+| application accel（`SETTINGS_KEY_TO_ACTION` 覆盖的动作） | **不要**传 `accel` 属性 | `Gtk.PopoverMenu` 自动按 application accel 渲染，改键即跟随；手动再写一遍会与真实键漂移 |
+| document / LaTeX 层控制器（剪贴板、行操作、书签、插入类） | **必须**显式传 `accel`，值从 settings 现取 | 这些键不在 application accel 里，popover 渲染不出来 |
+| 快捷键窗口 | `Adw.ShortcutsItem(accelerator=…)` | 空 accelerator 会渲染成空行，未绑定的条目不要追加 |
+
+**格式化入口唯一**
+
+- 显示文本统一走 `shortcut_tooltips.format_shortcut()`（tooltip / 偏好页 / 菜单同源），或直接 `Gtk.accelerator_get_label(keyval, mods)`。
+- `Gtk.accelerator_get_label` **必须传两个参数** `(keyval, mods)`。只传 accelerator 字符串会抛 `TypeError`；若外层还包了宽泛的 `except`，就会把 `'<Control>period'` 这类源码写法原样漏给用户（先例：首次引导页）。
+- 修饰符书写顺序交给 GTK（它输出 `Shift+Ctrl+Z`），不要手拼、不要自行重排；`_normalize_shortcut` 仅供字符串比较，不用于显示。
+
+**键位串书写规则**（GTK4 的 accelerator 解析大小写敏感，写错不报错、只是永不触发）
+
+| 规则 | 正确 | 错误 | 后果 |
+|------|------|------|------|
+| 功能键 keysym 大写 | `F2`、`<Control>F2` | `f2`、`<Control>f2` | 解析返回 `NULL`：键不生效，快捷键窗口该行渲染成空白 |
+| 特殊键不带尖括号 | `Tab`、`<Shift>Tab` | `<Tab>` | 解析失败，菜单该列渲染成空白 |
+| 字母键小写 | `<Control>s` | `<Control>S` | 能解析，但与 `accelerator_name` 存储格式不一致，冲突检测漏判 |
+| 标点用 keysym 名 | `<Control>slash`、`<Control>period`、`<Control>quotedbl` | `<Control>/` | 解析失败 |
+
+**空值与一对多**
+
+- 未绑定时**整条不显示**标注：不留空白后缀、不留空括号、不留占位符。
+- 一对多（`Ctrl+G` / `F3` 同为「查找下一个」）各占一行并在标题里说明是额外别名，不要塞进同一行的括号里。
+
+**同一物理键的多个 keysym 必须补别名**
+
+判断依据不是「字符看起来一样」，而是 keysym / keyval 是否相同。同名操作要按键面补全，否则用户最自然的那次按键会静默无效：
+
+| 操作 | 主绑定 | 必须补的别名 | 原因 |
+|------|--------|--------------|------|
+| 放大 | `<Control>plus` | `<Control>equal`、`<Control>KP_Add` | 不带 Shift 的那个键产生 `equal`（61），`plus` 是 43；小键盘是 `KP_Add` |
+| 缩小 | `<Control>minus` | `<Control>KP_Subtract` | 小键盘是另一个 keysym |
+| 查找下一个 | `<Control>g` | `F3` | 独立功能键 |
+
+别名走 `ACTION_ALIASES`（附加到 settings 主绑定同一个动作的 accel 数组），因此偏好页改主键后别名仍保留，冲突检测也能看到它们。**不要**为别名再造一个 settings 键——那会变成两个可改绑的绑定，用户改了一个另一个还在生效。
+
+**校验**
+
+`tests/python/test_shortcut_display_consistency.py` 钉住上述规则：默认键位串的语法、默认值无重复绑定、注册表与默认值互相对齐、命令面板有键必显示、书签三键大小写与迁移、缩放别名齐备。新增快捷键时先跑它。
 
 ## 5 布局与容器
 

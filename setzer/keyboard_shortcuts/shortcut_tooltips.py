@@ -94,6 +94,33 @@ def get_action_label(action_name):
     return format_shortcut(shortcuts.get(action_name, ''))
 
 
+def get_detailed_action_label(detailed_action, settings_key=None):
+    '''返回某个 GAction 的快捷键显示文本，覆盖"不在 settings 里的固定键"。
+
+    命令面板按 action_name 推断 settings 键，但有些动作的键根本不来自
+    settings：Ctrl+L（跳转行）只登记在 shortcut_accels.FIXED_ACCELS 里。
+    只查 settings 会把这类动作显示成"无快捷键"。这里先查 settings，
+    未命中的再回落到固定加速器表。
+
+    shortcut_accels 在应用启动时即已载入（shortcuts.py），此处的惰性导入
+    不会引入循环导入。
+    '''
+
+    if settings_key:
+        label = get_action_label(settings_key)
+        if label:
+            return label
+    try:
+        from setzer.keyboard_shortcuts.shortcut_accels import FIXED_ACCELS
+    except ImportError:
+        return ''
+    for accel in FIXED_ACCELS.get(detailed_action, ()):
+        label = format_shortcut(accel)
+        if label:
+            return label
+    return ''
+
+
 def _apply(widget, base_text, action_names):
     labels = [label for label in (get_action_label(name) for name in action_names) if label]
     if labels:

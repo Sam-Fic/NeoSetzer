@@ -138,6 +138,8 @@ paintable = Gtk.WidgetPaintable.new(widget)
 
 - 同一手势组内 `GestureDrag` 的 `drag-begin` 先于 `GestureClick` 的 `pressed` 触发；两者可共存，按下时都会收到事件（先例：[gutter.py](../../setzer/document/gutter/gutter.py) 的拖动选行）。
 - PyGObject 没有 `Gdk.Event.get_current_event()`；读修饰键用 `controller.get_current_event()` + `event.get_modifier_state()`。
+- **触摸板捏合只有 1 个 sequence**：`GtkGestureZoom` 识别触摸板 pinch 时用的是事件自带的 `n_fingers == 2`（`gtk_gesture_zoom_filter_event`），而 `gtk_gesture_get_sequences()` 只登记一个 sequence——Wayland 的 `emit_gesture_pinch_event` 传单个 `GDK_SLOT_TO_EVENT_SEQUENCE(...)`，X11 的 XI2 分支显式传 `NULL`（源码注释 `FIXME make up sequences`）。因此**不要用 `len(gesture.get_sequences()) < 2` 判断「是否双指」**，那会让触摸板捏合恒定被丢弃（先例：ScrollingWidget 的捏合缩放曾因此从未生效）。双指过滤交给手势自己；中心点用 `get_bounding_box_center()`，它对触摸板走 `gtk_gesture_get_point` 返回指针位置，是有效坐标。
+- 触摸板与触摸屏手势互斥：`_gtk_gesture_update_point` 在已有另一类设备的点时会直接拒绝新设备，同一次交互内不要混用两套判定。
 
 ### 5.2 FrameClock 处理器泄漏
 

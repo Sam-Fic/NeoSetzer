@@ -71,9 +71,9 @@ class CommandResultGroup:
 # added to the translation template.  The English source strings are also useful
 # fallbacks before the locale is initialized.
 COMMANDS: tuple[CommandDescriptor, ...] = (
-    CommandDescriptor('new-latex', _('New LaTeX Document'), _('File'), 'new-latex-document', ('new', 'document', 'tex')),
+    CommandDescriptor('new-latex', _('New LaTeX Document'), _('File'), 'new-latex-document', ('new', 'document', 'tex'), 'new_document'),
     CommandDescriptor('new-bibtex', _('New BibTeX Document'), _('File'), 'new-bibtex-document', ('new', 'bibliography', 'bib')),
-    CommandDescriptor('open', _('Open Document'), _('File'), 'open-document-dialog', ('file', 'open')),
+    CommandDescriptor('open', _('Open Document'), _('File'), 'open-document-dialog', ('file', 'open'), 'open_document'),
     CommandDescriptor('save', _('Save'), _('File'), 'save', ('write', 'document')),
     CommandDescriptor('save-as', _('Save As'), _('File'), 'save-as', ('write', 'rename', 'document')),
     CommandDescriptor('save-all', _('Save All'), _('File'), 'save-all', ('write', 'documents')),

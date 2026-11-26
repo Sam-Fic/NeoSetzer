@@ -477,9 +477,13 @@ class Settings(Observable):
         # \left/\right 插入改用 <Alt><Shift>l/r（保持左右配对）。
         self.defaults['keyboard_shortcuts']['left'] = '<Alt><Shift>l'
         self.defaults['keyboard_shortcuts']['right'] = '<Alt><Shift>r'
-        self.defaults['keyboard_shortcuts']['toggle_bookmark'] = '<Control>f2'
-        self.defaults['keyboard_shortcuts']['next_bookmark'] = 'f2'
-        self.defaults['keyboard_shortcuts']['previous_bookmark'] = '<Control><Shift>f2'
+        # 功能键 keysym 必须大写：GTK4 的 accelerator 解析大小写敏感，'f2' 不是
+        # 合法 keysym（gtk_accelerator_parse 返回 False、ShortcutTrigger.parse_string
+        # 返回 NULL），会导致快捷键永不触发、快捷键窗口该行渲染成空白，
+        # 而 format_shortcut 的手工兜底又会把它显示成 Ctrl+F2 掩盖问题。
+        self.defaults['keyboard_shortcuts']['toggle_bookmark'] = '<Control>F2'
+        self.defaults['keyboard_shortcuts']['next_bookmark'] = 'F2'
+        self.defaults['keyboard_shortcuts']['previous_bookmark'] = '<Control><Shift>F2'
         # Multi-cursor shortcuts (VS Code-style)
         self.defaults['keyboard_shortcuts']['select_next_occurrence'] = '<Control>d'
         # 注意不能用 <Control><Shift>d：那是下标（subscript）快捷键；
@@ -506,6 +510,8 @@ class Settings(Observable):
         - select_all_occurrences = <Control><Shift>d（与 subscript 冲突）
         - add_cursor_above/below = <Control><Alt>Up/Down（被 GNOME 抢占）
         - left/right = <Control><Shift>l/r（让给多光标「选中所有相同词」）
+        - toggle_bookmark/next_bookmark/previous_bookmark = 小写 f2 变体
+          （GTK4 功能键 keysym 大小写敏感，'f2' 无法解析，快捷键从未生效）
         只有当保存值仍等于旧默认值时才改写（说明用户从未主动改过该键，
         或改了也因冲突从未生效）；用户自定义的其他值一律保留。
         '''
@@ -532,6 +538,11 @@ class Settings(Observable):
             # \left/\right 插入迁到 <Alt><Shift>l/r（保持左右配对）。
             'left': ('<Control><Shift>l', '<Alt><Shift>l'),
             'right': ('<Control><Shift>r', '<Alt><Shift>r'),
+            # 功能键 keysym 必须大写（GTK4 accelerator 解析大小写敏感）：
+            # 小写 f2 变体从未被解析成功，书签快捷键一直无效。
+            'toggle_bookmark': ('<Control>f2', '<Control>F2'),
+            'next_bookmark': ('f2', 'F2'),
+            'previous_bookmark': ('<Control><Shift>f2', '<Control><Shift>F2'),
         }
         changed = False
         for action, (old_default, new_default) in migrations.items():
