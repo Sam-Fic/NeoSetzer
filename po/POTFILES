@@ -1,4 +1,4 @@
-# generated on Fri Nov 20 07:48:30 AM UTC 2026
+# generated on Thu Nov 26 05:37:46 PM UTC 2026
 
 ./data/org.cvfosammmm.Setzer.metainfo.xml.in
 ./data/org.cvfosammmm.Setzer.desktop
@@ -205,12 +205,14 @@
 ./setzer/document/parser/parser_dummy.py
 ./setzer/document/parser/parser_latex.py
 ./setzer/document/parser/structure_numbering.py
+./setzer/document/preview/annotation_geometry.py
 ./setzer/document/preview/context_menu/context_menu.py
 ./setzer/document/preview/context_menu/__init__.py
 ./setzer/document/preview/diff_change_dialog.py
 ./setzer/document/preview/external_pdf_monitor.py
 ./setzer/document/preview/__init__.py
 ./setzer/document/preview/magnifier_geometry.py
+./setzer/document/preview/preview_annotations.py
 ./setzer/document/preview/preview_controller.py
 ./setzer/document/preview/preview_layouter.py
 ./setzer/document/preview/preview_links_parser.py
