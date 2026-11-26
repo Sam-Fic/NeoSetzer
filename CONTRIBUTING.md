@@ -48,7 +48,7 @@ meson test -C builddir
 
 测试在无显示环境下运行：GTK 强耦合的逻辑用 `load_method` 按需抽取方法 + 桩命名空间的方式测（范例：`test_frequent_build_ui_feedback.py`），不要在模块级实例化 widget。
 
-需要真实 widget 的用例必须以 `Gdk.Display.get_default() is not None` 作跳过守卫——无显示环境下 `Gtk.init()` 依然成功，但实例化 Python 定义的 widget 子类会直接 SIGSEGV（详见 [docs/dev/gtk-pitfalls.md](docs/dev/gtk-pitfalls.md) 第 6 节；范例：`test_agent_terminal_headerbar.py`）。
+需要真实 widget 的用例必须以 `Gdk.Display.get_default() is not None` 作跳过守卫——无显示环境下 `Gtk.init()` 依然成功，但实例化 Python 定义的 widget 子类会直接 SIGSEGV（详见 [docs/dev/gtk-pitfalls.md](docs/dev/gtk-pitfalls.md) 第 6 节；范例：`test_agent_terminal_tabs.py`）。
 
 ### 翻译文件 diff 优化
 

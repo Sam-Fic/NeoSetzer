@@ -161,7 +161,7 @@ paintable = Gtk.WidgetPaintable.new(widget)
 
 GTK ≥ 4.14 的无显示环境下 `Gtk.init()` **成功**、`Gdk.Display.get_default()` 返回 `None`、`Gtk.is_initialized()` 为 True，但实例化任何 Python 定义的 GTK widget 子类（`class MyBox(Gtk.Box)`）会在 libgtk 内部 SIGSEGV（`g_object_new → g_type_create_instance` 链），不可捕获。纯 `Gtk.Button` 等非 Python 子类实例化不崩——容易误判成业务代码 bug。
 
-- 测试守卫必须写成「`Gtk.init()` 成功 **且** `Gdk.Display.get_default() is not None`」（先例：[test_agent_terminal_headerbar.py](../../tests/python/test_agent_terminal_headerbar.py)）。CI 无显示器，这类用例跳过属预期。
+- 测试守卫必须写成「`Gtk.init()` 成功 **且** `Gdk.Display.get_default() is not None`」（先例：[test_agent_terminal_tabs.py](../../tests/python/test_agent_terminal_tabs.py)）。CI 无显示器，这类用例跳过属预期。
 - 本地复现 CI 行为：`env -u DISPLAY -u WAYLAND_DISPLAY meson test -C builddir`。
 
 ### 6.2 无显示环境可以探查 API
