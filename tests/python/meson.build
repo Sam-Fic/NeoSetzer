@@ -21,6 +21,7 @@ test_env.set('LC_ALL', 'C')
 foreach t : [
   ['test_agent_runner_bare', 'test_agent_runner_bare.py'],
   ['test_agent_session', 'test_agent_session.py'],
+  ['test_agent_terminal_card_spacing', 'test_agent_terminal_card_spacing.py'],
   ['test_agent_terminal_tabs', 'test_agent_terminal_tabs.py'],
   ['test_ai_agent_disabled_entries', 'test_ai_agent_disabled_entries.py'],
   ['test_ai_annotations', 'test_ai_annotations.py'],

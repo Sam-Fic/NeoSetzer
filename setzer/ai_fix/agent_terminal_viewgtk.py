@@ -84,7 +84,8 @@ class AgentTerminalView(Gtk.Box):
         self.card.add_css_class('agent-terminal-card')
         self.card.set_overflow(Gtk.Overflow.HIDDEN)
         self.card.set_vexpand(True)
-        # 周边留白由 .agent-terminal-card 的 CSS margin 提供（0 6px 6px）。
+        # 周边留白由 .agent-terminal-card 的 CSS margin 提供（6px 6px 6px，
+        # 顶部 6px 与上方标签行拉开 sm 档段间距）。
         self.append(self.card)
 
         self.card_stack = Gtk.Stack()
