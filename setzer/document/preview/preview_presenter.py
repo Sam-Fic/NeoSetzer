@@ -206,7 +206,13 @@ class PreviewPresenter(object):
         '''切到 diff 档（toast 动作按钮的落点）。
 
         预览面板不在前台时先把它切回来——diff 档在预览工具栏里，侧栏停在
-        帮助面板的话点这个按钮看不到东西。'''
+        帮助面板的话点这个按钮看不到东西。
+
+        workspace 挂在 ServiceLocator 上，**不是** MainWindow 的属性：MainWindow
+        只管 widget（preview_panel 等），workspace 由 bootstrap 另行注入。早先
+        这里写成 main_window.workspace，导致每次点「Show Diff」都必然抛
+        AttributeError（toast 的 button-clicked 回调里，异常被 GTK 吞掉，
+        表现为按钮点了没反应）。'''
         from setzer.app.service_locator import ServiceLocator
         main_window = ServiceLocator.get_main_window()
         if main_window is None:
@@ -214,7 +220,12 @@ class PreviewPresenter(object):
         presenter = getattr(getattr(main_window, 'preview_panel', None), 'presenter', None)
         if presenter is None:
             return
-        main_window.workspace.set_show_preview_or_help(True, False)
+        workspace = ServiceLocator.get_workspace()
+        if workspace is None:
+            return
+        workspace.set_show_preview_or_help(True, False)
+        # 预览已弹出独立窗口时侧栏不再承载 PDF，diff 在那扇窗口里看，
+        # 这里的 set_mode 只负责侧栏档位，仍然安全（set_mode 自己会回落）。
         presenter.set_mode('diff')
 
     def on_external_pdf_reload_requested(self):
