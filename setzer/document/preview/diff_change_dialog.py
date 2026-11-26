@@ -61,10 +61,16 @@ class DiffChangeDialog(Adw.Dialog):
         section = (change.get('section') or '').strip()
         self.set_title(_('Change {}').format(change_n) if section == '' else section)
         # 宽度 480 为 §6.5 档位外特例：预览浮层，跟手小窗，不进档位。
-        # 静态小窗：固定尺寸 + follows_content_size。
+        # §6.5「高度不设档」→ 高度按内容定值：360 = 标题栏 46 + 前/后文本卡
+        # 各约 120 的正文视区 + 12 外距，够看清一处改动的上下文而不至于
+        # 在预览旁遮掉半页 PDF。
+        #
+        # 固定尺寸：**不能**再开 set_follows_content_size。开了它，Adw 会把
+        # 窗口收到内容的 natural size，上面两个值退化成“上限”而非设计尺寸
+        # ——改动只有一行 short text 时弹窗会缩成一条横带（这就是「弹窗太小」
+        # 的成因）。正文较长时由内部 ScrolledWindow 滚动，不做尺寸跟随。
         self.set_content_width(480)
         self.set_content_height(360)
-        self.set_follows_content_size(True)
 
         close_button = Gtk.Button(label=_('Close'))
         close_button.connect('clicked', lambda button: self.close())
@@ -206,9 +212,8 @@ class DiffChangeDialog(Adw.Dialog):
         picture.set_margin_top(6)
         picture.set_margin_bottom(6)
         card.append(picture)
-        # 高度随内容变化：弹窗开了 follows_content_size，但已显示后追加内容
-        # 需要主动收一次尺寸，否则底部留白。
-        self.set_content_height(-1)
+        # 高度是固定设计尺寸（见 __init__），裁剪图回填后不重新量尺寸：
+        # 多出来的部分交给外层 ScrolledWindow，弹窗大小不随图片加载跳动。
         return False
 
     def do_close(self):

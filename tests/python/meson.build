@@ -54,6 +54,7 @@ foreach t : [
   ['test_document_state_paths', 'test_document_state_paths.py'],
   ['test_document_view_geometry', 'test_document_view_geometry.py'],
   ['test_editor_chrome_min_width', 'test_editor_chrome_min_width.py'],
+  ['test_diff_change_dialog_size', 'test_diff_change_dialog_size.py'],
   ['test_diff_navigation', 'test_diff_navigation.py'],
   ['test_diff_window', 'test_diff_window.py'],
   ['test_environment_templates', 'test_environment_templates.py'],
