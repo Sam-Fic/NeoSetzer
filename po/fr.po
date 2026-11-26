@@ -7685,6 +7685,10 @@ msgstr "Échec du commit."
 msgid "Push failed."
 msgstr "Échec du push."
 
+#: setzer/vcs/git_repository.py:449
+msgid "Unstaging files failed."
+msgstr "Échec du retrait des fichiers de l'index."
+
 #: setzer/vcs/git_repository.py:476
 msgid "Binary files cannot be displayed as text."
 msgstr "Les fichiers binaires ne peuvent pas être affichés en texte."
@@ -8122,6 +8126,10 @@ msgstr "Enregistrer le document sous…"
 msgid "Set as Root"
 msgstr "Définir comme racine"
 
+#: setzer/workspace/sidebar/document_structure_page/files_viewgtk.py:247
+msgid "Open Terminal"
+msgstr "Ouvrir le terminal"
+
 #: setzer/workspace/sidebar/document_structure_page/labels_viewgtk.py:34
 msgid "No labels"
 msgstr "Aucune étiquette"
@@ -8313,6 +8321,14 @@ msgstr ""
 "\n"
 "Toutes les modifications non validées de ce fichier seront perdues."
 
+#: setzer/workspace/sidebar/git/git_section.py:520
+msgid "AI is committing in the background…"
+msgstr "L’IA effectue le commit en arrière-plan…"
+
+#: setzer/workspace/sidebar/git/git_section.py:523
+msgid "Commit the checked files with AI"
+msgstr "Commiter avec l’IA les fichiers cochés"
+
 #: setzer/workspace/sidebar/git/git_section.py:525
 msgid "Changes discarded"
 msgstr "Modifications ignorées"
@@ -8452,6 +8468,26 @@ msgstr "Ignorer les modifications de ce fichier"
 #: setzer/workspace/sidebar/git/git_section_viewgtk.py:436
 msgid "(no commit message)"
 msgstr "(aucun message de commit)"
+
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:492
+msgid "Open in Editor"
+msgstr "Ouvrir dans l’éditeur"
+
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:493
+msgid "View Changes"
+msgstr "Voir les modifications"
+
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:497
+msgid "Staged"
+msgstr "Indexé"
+
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:504
+msgid "Show in File Manager"
+msgstr "Afficher dans le gestionnaire de fichiers"
+
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:509
+msgid "Discard Changes…"
+msgstr "Annuler les modifications…"
 
 #: setzer/workspace/sidebar/sidebar.py:135
 msgid "Files"
@@ -8653,15 +8689,3 @@ msgstr "Va ouvrir {count} fichiers"
 #: setzer/workspace/workspace_viewgtk.py:611
 msgid "Cannot open this file type"
 msgstr "Impossible d'ouvrir ce type de fichier"
-#: setzer/workspace/sidebar/git/git_section.py:523
-msgid "Commit the checked files with AI"
-msgstr "Commiter avec l’IA les fichiers cochés"
-
-#: setzer/workspace/sidebar/git/git_section.py:520
-msgid "AI is committing in the background…"
-msgstr "L’IA effectue le commit en arrière-plan…"
-
-#: setzer/vcs/git_repository.py:449
-msgid "Unstaging files failed."
-msgstr "Échec du retrait des fichiers de l'index."
-

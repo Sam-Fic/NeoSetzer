@@ -7690,6 +7690,10 @@ msgstr "Commit fehlgeschlagen."
 msgid "Push failed."
 msgstr "Push fehlgeschlagen."
 
+#: setzer/vcs/git_repository.py:449
+msgid "Unstaging files failed."
+msgstr "Das Entfernen aus dem Staging-Bereich ist fehlgeschlagen."
+
 #: setzer/vcs/git_repository.py:476
 msgid "Binary files cannot be displayed as text."
 msgstr "Binärdateien können nicht als Text angezeigt werden."
@@ -8127,6 +8131,10 @@ msgstr "Speichern unter"
 msgid "Set as Root"
 msgstr "Als Hauptdokument festlegen"
 
+#: setzer/workspace/sidebar/document_structure_page/files_viewgtk.py:247
+msgid "Open Terminal"
+msgstr "Terminal öffnen"
+
 #: setzer/workspace/sidebar/document_structure_page/labels_viewgtk.py:34
 msgid "No labels"
 msgstr "Keine Beschriftungen"
@@ -8318,6 +8326,14 @@ msgstr ""
 "\n"
 "Alle nicht committeten Änderungen in dieser Datei gehen verloren."
 
+#: setzer/workspace/sidebar/git/git_section.py:520
+msgid "AI is committing in the background…"
+msgstr "Die KI committet im Hintergrund…"
+
+#: setzer/workspace/sidebar/git/git_section.py:523
+msgid "Commit the checked files with AI"
+msgstr "Ausgewählte Dateien mit KI committen"
+
 #: setzer/workspace/sidebar/git/git_section.py:525
 msgid "Changes discarded"
 msgstr "Änderungen verworfen"
@@ -8457,6 +8473,26 @@ msgstr "Änderungen in dieser Datei verwerfen"
 #: setzer/workspace/sidebar/git/git_section_viewgtk.py:436
 msgid "(no commit message)"
 msgstr "(keine Commit-Nachricht)"
+
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:492
+msgid "Open in Editor"
+msgstr "Im Editor öffnen"
+
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:493
+msgid "View Changes"
+msgstr "Änderungen ansehen"
+
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:497
+msgid "Staged"
+msgstr "Gestaged"
+
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:504
+msgid "Show in File Manager"
+msgstr "Im Dateimanager anzeigen"
+
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:509
+msgid "Discard Changes…"
+msgstr "Änderungen verwerfen…"
 
 #: setzer/workspace/sidebar/sidebar.py:135
 msgid "Files"
@@ -8658,15 +8694,3 @@ msgstr "{count} Dateien werden geöffnet"
 #: setzer/workspace/workspace_viewgtk.py:611
 msgid "Cannot open this file type"
 msgstr "Dieser Dateityp kann nicht geöffnet werden"
-#: setzer/workspace/sidebar/git/git_section.py:523
-msgid "Commit the checked files with AI"
-msgstr "Ausgewählte Dateien mit KI committen"
-
-#: setzer/workspace/sidebar/git/git_section.py:520
-msgid "AI is committing in the background…"
-msgstr "Die KI committet im Hintergrund…"
-
-#: setzer/vcs/git_repository.py:449
-msgid "Unstaging files failed."
-msgstr "Das Entfernen aus dem Staging-Bereich ist fehlgeschlagen."
-

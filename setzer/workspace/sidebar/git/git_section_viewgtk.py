@@ -31,7 +31,7 @@ import time
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Gtk, Adw, Pango
+from gi.repository import Gtk, Adw, Pango, Gdk, Gio, GLib
 
 
 def format_commit_date(timestamp):
@@ -443,7 +443,101 @@ class GitSectionView(Gtk.Box):
         discard.set_valign(Gtk.Align.CENTER)
         row.add_suffix(discard)
 
+        # 右键菜单：Gtk.ListBox 没有 Adw.Sidebar 那种 menu-model/setup-menu
+        # 机制，按行挂 GestureClick（secondary）+ 每次右键新建 PopoverMenu。
+        # CAPTURE 阶段并 CLAIMED，避免右键同时激活行（会弹 diff）。
+        # 菜单项动作注册在 main_window 的 git-file-ctx-* 上；被右键的 entry
+        # 记在 row.git_entry，由控制器按它取路径。
+        row.git_entry = entry
+        gesture = Gtk.GestureClick()
+        gesture.set_button(Gdk.BUTTON_SECONDARY)
+        gesture.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        gesture.connect('pressed', self._on_file_row_right_click, row)
+        row.add_controller(gesture)
+
         return row, check, open_button, discard
+
+    # —— 文件行右键菜单 ————————————————————————————————
+
+    def _on_file_row_right_click(self, gesture, n_press, x, y, row):
+        '''右键按下的捕获阶段就 CLAIMED：行本身 activatable，不拦截会
+        连带触发 diff。n_press != 1（双击第二下）不弹。'''
+        gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+        if n_press != 1:
+            return
+        entry = getattr(row, 'git_entry', None)
+        if entry is None:
+            return
+        # 菜单构建/动作注册由控制器负责（它持有 repo、workspace 与信任流程）。
+        show = getattr(self, 'file_row_context_menu_handler', None)
+        if show is not None:
+            show(row, entry, x, y)
+
+    def build_file_row_menu_model(self, entry):
+        '''改动文件行的右键菜单模型。
+
+        「Staged」用布尔 stateful action 渲染成单一勾选项（ui-guidelines 4.4：
+        菜单开关交给 stateful action 自动画对勾，不用「Stage / Unstage」两条
+        互为反义的普通项，也不手写符号）。其余为一次性动作。
+        勾选态与各自启用条件由控制器在弹出前设置（见 git_section.py）。
+        '''
+        menu = Gio.Menu()
+
+        def make_item(label, action_name):
+            item = Gio.MenuItem.new(label, action_name)
+            item.set_attribute_value('hidden-when', GLib.Variant('s', 'action-disabled'))
+            return item
+
+        edit_section = Gio.Menu()
+        edit_section.append_item(make_item(_('Open in Editor'), 'win.git-file-ctx-open'))
+        edit_section.append_item(make_item(_('View Changes'), 'win.git-file-ctx-diff'))
+        menu.append_section(None, edit_section)
+
+        index_section = Gio.Menu()
+        index_section.append_item(make_item(_('Staged'), 'win.git-file-ctx-staged'))
+        menu.append_section(None, index_section)
+
+        path_section = Gio.Menu()
+        path_section.append_item(make_item(_('Copy Path'), 'win.git-file-ctx-copy-path'))
+        path_section.append_item(make_item(_('Copy Relative Path'),
+                                           'win.git-file-ctx-copy-relative-path'))
+        path_section.append_item(make_item(_('Show in File Manager'),
+                                           'win.git-file-ctx-show-folder'))
+        menu.append_section(None, path_section)
+
+        danger_section = Gio.Menu()
+        danger_section.append_item(make_item(_('Discard Changes…'),
+                                             'win.git-file-ctx-discard'))
+        menu.append_section(None, danger_section)
+
+        return menu
+
+    def show_file_row_menu(self, row, entry, x, y, setup, on_closed=None):
+        '''在行上定位并弹出菜单；setup(popover) 由控制器用来同步勾选/
+        启用态（每次右键都重算，状态可能在菜单外被改动）。
+
+        on_closed 在菜单关闭时调用（控制器用它清掉目标文件引用）。'''
+        menu_model = self.build_file_row_menu_model(entry)
+        popover = Gtk.PopoverMenu()
+        popover.set_has_arrow(False)
+        popover.set_menu_model(menu_model)
+        popover.set_parent(row)
+        rect = Gdk.Rectangle()
+        rect.x = int(x)
+        rect.y = int(y)
+        rect.width = 1
+        rect.height = 1
+        popover.set_pointing_to(rect)
+        popover.connect('map', lambda p: p.grab_focus())
+
+        def closed(p):
+            p.unparent()
+            if on_closed is not None:
+                on_closed()
+
+        popover.connect('closed', closed)
+        setup(popover)
+        popover.popup()
 
     # —— Commits 档填充 ——————————————————————————————
 

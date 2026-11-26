@@ -18,10 +18,11 @@
 
 import gi
 gi.require_version('Gtk', '4.0')
-from gi.repository import Gtk, Gio, GLib
+from gi.repository import Gtk, Gdk, Gio, GLib
 
 import os.path
 
+import setzer.helpers.path as path_helpers
 import setzer.workspace.sidebar.document_structure_page.sidebar_list_viewgtk as sidebar_list_view
 from setzer.app.service_locator import ServiceLocator
 
@@ -180,7 +181,10 @@ class FilesSectionView(sidebar_list_view.SidebarListView):
             action.connect('activate', callback)
             main_window.add_action(action)
 
+        add('file-ctx-copy-path', self._on_file_ctx_copy_path)
+        add('file-ctx-copy-relative-path', self._on_file_ctx_copy_relative_path)
         add('file-ctx-open-folder', self._on_file_ctx_open_folder)
+        add('file-ctx-open-terminal', self._on_file_ctx_open_terminal)
         add('file-ctx-save-as', self._on_file_ctx_save_as)
         add('file-ctx-set-root', self._on_file_ctx_set_root)
         add('file-ctx-unset-root', self._on_file_ctx_unset_root)
@@ -200,8 +204,17 @@ class FilesSectionView(sidebar_list_view.SidebarListView):
         workspace = self.model.data_provider.workspace
         return workspace.get_document_by_filename(filename)
 
+    def _on_file_ctx_copy_path(self, action, parameter):
+        self._copy_path_to_clipboard(self._ctx_filename())
+
+    def _on_file_ctx_copy_relative_path(self, action, parameter):
+        self._copy_relative_path_to_clipboard(self._ctx_filename())
+
     def _on_file_ctx_open_folder(self, action, parameter):
         self._open_containing_folder(self._ctx_filename())
+
+    def _on_file_ctx_open_terminal(self, action, parameter):
+        self._open_terminal(self._ctx_filename())
 
     def _on_file_ctx_save_as(self, action, parameter):
         self._save_document_as(self._ctx_document())
@@ -228,7 +241,10 @@ class FilesSectionView(sidebar_list_view.SidebarListView):
             return item
 
         file_section = Gio.Menu()
+        file_section.append_item(make_item(_('Copy Path'), 'win.file-ctx-copy-path'))
+        file_section.append_item(make_item(_('Copy Relative Path'), 'win.file-ctx-copy-relative-path'))
         file_section.append_item(make_item(_('Open Containing Folder'), 'win.file-ctx-open-folder'))
+        file_section.append_item(make_item(_('Open Terminal'), 'win.file-ctx-open-terminal'))
         menu.append_section(None, file_section)
 
         doc_section = Gio.Menu()
@@ -267,11 +283,62 @@ class FilesSectionView(sidebar_list_view.SidebarListView):
             if action is not None:
                 action.set_enabled(enabled)
 
+        set_enabled('file-ctx-copy-path', filename is not None)
+        set_enabled('file-ctx-copy-relative-path', filename is not None)
         set_enabled('file-ctx-open-folder', filename is not None)
+        set_enabled('file-ctx-open-terminal', filename is not None)
         set_enabled('file-ctx-save-as', document is not None)
         set_enabled('file-ctx-close', document is not None)
         set_enabled('file-ctx-set-root', self._ctx_item is not None and not is_root)
         set_enabled('file-ctx-unset-root', is_root)
+
+    def _copy_path_to_clipboard(self, filename):
+        if filename is None:
+            return
+        display = Gdk.Display.get_default()
+        if display is not None:
+            display.get_clipboard().set(filename)
+
+    def _copy_relative_path_to_clipboard(self, filename):
+        '''相对路径的基准固定取主文档目录——与列表里的行副标题、以及
+        \\input{...} 的书写口径一致，复制出来可直接粘进 LaTeX 命令。
+        未命名主文档（无 filename）时基准缺失，helper 回退为绝对路径。
+        '''
+        if filename is None:
+            return
+        main_entry = self.model.data_provider.get_files_main()
+        main_filename = main_entry['filename']
+        base_dir = os.path.dirname(main_filename) if main_filename else None
+        relpath = path_helpers.get_relative_path(filename, base_dir)
+        display = Gdk.Display.get_default()
+        if display is not None:
+            display.get_clipboard().set(relpath)
+
+    def _open_terminal(self, filename):
+        '''在被右键文件所在目录打开一个系统终端窗口。
+
+        不复用侧栏/独立窗口里的 Agent 终端：这里只用 agent_runner 的终端
+        检测链（同一套 spec 表，尊重 Preferences 里的自定义终端）开一个普通
+        shell，工作目录 = 该文件所在目录，便于就地跑构建脚本。
+        '''
+        if filename is None:
+            return
+        folder = os.path.dirname(filename)
+        if not folder:
+            return
+
+        # 惰性导入：本视图在无 AI 配置的普通使用路径也要能加载。
+        from setzer.ai_fix import agent_runner
+        from setzer.helpers import toast
+
+        try:
+            terminal_cmd = ServiceLocator.get_settings().get_value(
+                'preferences', 'ai_fix_terminal_cmd') or None
+        except Exception:
+            terminal_cmd = None
+        success, message = agent_runner.launch_plain_terminal(folder, terminal_cmd=terminal_cmd)
+        if not success and message:
+            toast.show(message, key='open-terminal-failed')
 
     def _open_containing_folder(self, filename):
         if filename is None:

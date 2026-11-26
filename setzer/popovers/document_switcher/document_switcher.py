@@ -21,6 +21,7 @@ from gi.repository import Gtk, Gdk, Gio, GLib
 
 import os.path
 
+import setzer.helpers.path as path_helpers
 from setzer.helpers.observable import Observable
 from setzer.popovers.document_switcher.document_switcher_viewgtk import DocumentSwitcherView
 from setzer.app.service_locator import ServiceLocator
@@ -96,13 +97,7 @@ class DocumentSwitcher(Observable):
             active = self.workspace.get_active_document()
             if active is not None and active.get_filename() is not None:
                 base_dir = active.get_dirname()
-        if base_dir is None:
-            relpath = filename
-        else:
-            try:
-                relpath = os.path.relpath(filename, base_dir)
-            except ValueError:
-                relpath = filename
+        relpath = path_helpers.get_relative_path(filename, base_dir)
         display = Gdk.Display.get_default()
         if display is not None:
             display.get_clipboard().set(relpath)

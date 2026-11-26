@@ -28,7 +28,7 @@ def _(s):
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Adw, Gdk, GLib, Gtk
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
 import os
 import threading
@@ -38,6 +38,7 @@ from setzer.ai_fix import agent_runner
 from setzer.ai_fix.availability import is_ai_agent_enabled
 from setzer.ai_fix.presets import build_git_commit_prompt
 from setzer.document.build_system.phitex_session.phitex_session import PhitexSession
+from setzer.helpers import path as path_helpers
 from setzer.helpers import phitex_compare
 from setzer.helpers.toast import show as show_toast
 from setzer.vcs.git_repository import (
@@ -93,11 +94,168 @@ class GitSection(object):
         self._messages = dict()   # repo root → 未提交的 commit message
         self._pdf_diff_running = False
         self._saved_document = None
+        # 右键菜单当前作用的文件（菜单关闭后清空）。菜单项 action 不带参数，
+        # 目标由它决定——与其它侧栏右键菜单同一套路。
+        self._ctx_entry = None
+
+        self._register_context_actions()
+        # 视图只负责定位与弹出，菜单内容/状态由控制器给（它持有 repo 与信任流程）。
+        self.view.file_row_context_menu_handler = self._show_file_row_menu
 
         workspace.connect('new_active_document', self.on_new_active_document)
         self.settings.connect('settings_changed', self.on_settings_changed)
         self.update_ai_availability()
         self.set_document()
+
+    # —— 改动文件行右键菜单 ————————————————————————————
+
+    def _register_context_actions(self):
+        '''在 main_window 注册 win.git-file-ctx-*（带 win. 前缀才能在
+        PopoverMenu 里解析到窗口动作组）。
+
+        git-file-ctx-staged 是布尔 stateful action：菜单渲染为「Staged」
+        单一勾选项，勾选态 = 该文件已在暂存区；点击即切换 add / restore。
+        其余为一次性动作，启用条件在弹出前按目标文件设置。
+        '''
+        main_window = ServiceLocator.get_main_window()
+        if main_window is None:
+            return
+        if main_window.lookup_action('git-file-ctx-open') is not None:
+            return  # 已注册过（视图重建/重复初始化时幂等）
+
+        def add(name, callback):
+            action = Gio.SimpleAction.new(name, None)
+            action.connect('activate', callback)
+            main_window.add_action(action)
+
+        add('git-file-ctx-open', self._on_ctx_open)
+        add('git-file-ctx-diff', self._on_ctx_diff)
+        add('git-file-ctx-copy-path', self._on_ctx_copy_path)
+        add('git-file-ctx-copy-relative-path', self._on_ctx_copy_relative_path)
+        add('git-file-ctx-show-folder', self._on_ctx_show_folder)
+        add('git-file-ctx-discard', self._on_ctx_discard)
+
+        staged_action = Gio.SimpleAction.new_stateful(
+            'git-file-ctx-staged', None, GLib.Variant.new_boolean(False))
+        # stateful action 被菜单点击时先发 change-state（这才是「新值」），
+        # 再发 activate；默认 change-state 处理器会把 state 直接改掉，让
+        # activate 读到的值依赖处理顺序。这里显式接管：只在真正执行 git
+        # 成功路径上改 state，其余情况保持原值，语义不依赖信号顺序。
+        staged_action.connect('change-state', self._on_ctx_staged_change_state)
+        main_window.add_action(staged_action)
+
+    def _on_ctx_staged_change_state(self, action, value):
+        '''把「新勾选值」交给 stage_paths；state 随即更新为最新值（成功
+        与否都会在仓库刷新后由 _show_file_row_menu 重新对齐）。'''
+        wanted = value.get_boolean()
+        action.set_state(GLib.Variant.new_boolean(wanted))
+        self._apply_staged(wanted)
+
+    def _apply_staged(self, wanted):
+        entry = self._ctx_entry
+        if entry is None or self.repo is None:
+            return
+        self.show_error(None)
+        self.repo.stage_paths([entry['path']], wanted, self.on_stage_done)
+
+    def _ctx_absolute_path(self):
+        if self.repo is None or self._ctx_entry is None:
+            return None
+        return os.path.join(self.repo.root, self._ctx_entry['path'])
+
+    def _show_file_row_menu(self, row, entry, x, y):
+        '''右键回调：记下目标文件，按它当前状态刷新勾选/启用态，再交给视图弹出。'''
+        self._ctx_entry = entry
+        main_window = ServiceLocator.get_main_window()
+        if main_window is None:
+            return
+
+        staged = is_staged_status(entry['status'])
+        staged_action = main_window.lookup_action('git-file-ctx-staged')
+        if staged_action is not None:
+            staged_action.set_enabled(self.repo is not None)
+            staged_action.set_state(GLib.Variant.new_boolean(staged))
+
+        absolute = self._ctx_absolute_path()
+        exists = absolute is not None and os.path.exists(absolute)
+        # 已删除（D）的文件磁盘上不存在：只能撤销改动 / 复制路径 / 看 diff，
+        # 不能在编辑器里打开，也没有所在目录可显示。
+        # hidden-when="action-disabled" 会把禁用项整条隐藏，不留灰行。
+        open_action = main_window.lookup_action('git-file-ctx-open')
+        if open_action is not None:
+            open_action.set_enabled(exists)
+        folder_action = main_window.lookup_action('git-file-ctx-show-folder')
+        if folder_action is not None:
+            folder_action.set_enabled(absolute is not None)
+        discard_action = main_window.lookup_action('git-file-ctx-discard')
+        if discard_action is not None:
+            discard_action.set_enabled(self.repo is not None
+                                       and self.repo.state is not None)
+
+        self.view.show_file_row_menu(row, entry, x, y, lambda popover: None,
+                                     on_closed=self._clear_ctx_entry)
+
+    def _clear_ctx_entry(self):
+        self._ctx_entry = None
+
+    def _on_ctx_open(self, action, parameter):
+        entry = self._ctx_entry
+        absolute = self._ctx_absolute_path()
+        if entry is None or absolute is None or not os.path.exists(absolute):
+            return
+        self.on_open_file_clicked(None, entry)
+
+    def _on_ctx_diff(self, action, parameter):
+        entry = self._ctx_entry
+        if entry is None:
+            return
+        # 与行本体点击一致：LaTeX 族优先 PDF diff，否则/兜底文本 diff。
+        self.on_file_row_activated(None, entry)
+
+    def _on_ctx_copy_path(self, action, parameter):
+        absolute = self._ctx_absolute_path()
+        if absolute is None:
+            return
+        display = Gdk.Display.get_default()
+        if display is not None:
+            display.get_clipboard().set(absolute)
+
+    def _on_ctx_copy_relative_path(self, action, parameter):
+        '''相对路径的基准是仓库根——git status/porcelain 里的路径就是这个
+        口径，复制出来可直接用于 git 命令与文档里的相对引用。'''
+        entry = self._ctx_entry
+        if entry is None or self.repo is None:
+            return
+        relpath = path_helpers.get_relative_path(
+            os.path.join(self.repo.root, entry['path']), self.repo.root)
+        display = Gdk.Display.get_default()
+        if display is not None:
+            display.get_clipboard().set(relpath)
+
+    def _on_ctx_show_folder(self, action, parameter):
+        absolute = self._ctx_absolute_path()
+        if absolute is None:
+            return
+        folder = os.path.dirname(absolute)
+        if not folder:
+            return
+        try:
+            folder_uri = GLib.filename_to_uri(folder)
+        except Exception:
+            return
+        if not folder_uri.endswith('/'):
+            folder_uri += '/'
+        try:
+            Gio.AppInfo.launch_default_for_uri(folder_uri)
+        except Exception:
+            pass
+
+    def _on_ctx_discard(self, action, parameter):
+        entry = self._ctx_entry
+        if entry is None:
+            return
+        # 与行内 Discard 按钮同一条确认 + 信任门链路。
+        self.on_discard_clicked(None, entry)
 
     def on_new_active_document(self, workspace, document):
         self.set_document()

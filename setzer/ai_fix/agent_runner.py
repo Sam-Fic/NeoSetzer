@@ -298,28 +298,16 @@ def render_template(template, prompt, filename, cwd):
     return out
 
 
-def _launch_in_terminal(agent_args, cwd, terminal_cmd=None):
-    '''组装并启动终端命令（run_headed / run_headed_bare 共用）。
+def _build_terminal_command(terminal_path, spec, cwd, inner_args):
+    '''组装终端启动命令（不启动），供 _launch_in_terminal / launch_plain_terminal 共用。
 
     组装规则：
       [flatpak-spawn --host] + [terminal] + [prefix?] + [extra_args?] +
-      [workdir?] + [sep] + [agent_args...]
+      [workdir?] + [sep] + [inner_args...]
 
-    Args:
-        agent_args: list[str]，要在终端里执行的命令（Agent CLI 部分）。
-        cwd: str，工作目录。
-        terminal_cmd: 用户指定的终端命令（覆盖自动检测），可带参数。
-
-    Returns:
-        tuple (success:bool, message:str)。成功时 message 为 None；
-        失败时 message 为给用户的错误提示。
+    inner_args 为空时（只开一个 shell 窗口）省略 sep，避免在 gnome-terminal
+    等终端上留下一个多余的 '--'。
     '''
-    terminal_info = detect_terminal(terminal_cmd)
-    if terminal_info is None:
-        return (False, _('No terminal emulator available. '
-                          'Install gnome-terminal / xterm or set a custom terminal in Preferences.'))
-
-    terminal_path, spec = terminal_info
     sep = spec.get('sep', '--')
     workdir_arg = spec.get('workdir_arg')
     prefix = spec.get('prefix')           # 如 wezterm 的 ['start']
@@ -352,9 +340,15 @@ def _launch_in_terminal(agent_args, cwd, terminal_cmd=None):
         else:
             final_cmd.extend([workdir_arg + '=' + cwd])
 
-    final_cmd.append(sep)
-    final_cmd.extend(agent_args)
+    if inner_args:
+        final_cmd.append(sep)
+        final_cmd.extend(inner_args)
 
+    return final_cmd
+
+
+def _spawn_detached(final_cmd, cwd):
+    '''以独立会话启动命令，返回值同 _launch_in_terminal。'''
     try:
         # Unix: start_new_session=True 脱离 Setzer 进程组，Setzer 退出不杀终端
         # Windows: creationflags=CREATE_NEW_PROCESS_GROUP 达到类似效果
@@ -370,11 +364,58 @@ def _launch_in_terminal(agent_args, cwd, terminal_cmd=None):
             popen_kwargs['start_new_session'] = True
         subprocess.Popen(final_cmd, **popen_kwargs)
     except FileNotFoundError:
-        return (False, _('Terminal executable not found: {}').format(terminal_path))
+        return (False, _('Terminal executable not found: {}').format(final_cmd[0]))
     except Exception as e:
         return (False, _('Failed to launch terminal: {}').format(str(e)))
 
     return (True, None)
+
+
+def launch_plain_terminal(cwd, terminal_cmd=None):
+    '''在 cwd 打开一个系统默认终端窗口（不执行额外命令）。
+
+    与 Agent 终端无关：只是让用户在当前项目目录拿到一个 shell，例如手动跑
+    构建脚本。终端本身用 detect_terminal 的检测链（与有头 Agent 启动一致，
+    尊重 Preferences 里的自定义终端），并用各终端自己的 workdir flag 对齐
+    工作目录。
+
+    Args:
+        cwd: str，终端的工作目录；为空时退回用户主目录。
+        terminal_cmd: 用户指定的终端命令（覆盖自动检测），可带参数。
+
+    Returns:
+        tuple (success:bool, message:str)。
+    '''
+    terminal_info = detect_terminal(terminal_cmd)
+    if terminal_info is None:
+        return (False, _('No terminal emulator available. '
+                          'Install gnome-terminal / xterm or set a custom terminal in Preferences.'))
+
+    terminal_path, spec = terminal_info
+    final_cmd = _build_terminal_command(terminal_path, spec, cwd, [])
+    return _spawn_detached(final_cmd, cwd)
+
+
+def _launch_in_terminal(agent_args, cwd, terminal_cmd=None):
+    '''组装并启动终端命令（run_headed / run_headed_bare 共用）。
+
+    Args:
+        agent_args: list[str]，要在终端里执行的命令（Agent CLI 部分）。
+        cwd: str，工作目录。
+        terminal_cmd: 用户指定的终端命令（覆盖自动检测），可带参数。
+
+    Returns:
+        tuple (success:bool, message:str)。成功时 message 为 None；
+        失败时 message 为给用户的错误提示。
+    '''
+    terminal_info = detect_terminal(terminal_cmd)
+    if terminal_info is None:
+        return (False, _('No terminal emulator available. '
+                          'Install gnome-terminal / xterm or set a custom terminal in Preferences.'))
+
+    terminal_path, spec = terminal_info
+    final_cmd = _build_terminal_command(terminal_path, spec, cwd, agent_args)
+    return _spawn_detached(final_cmd, cwd)
 
 
 def run_headed(tool_config, prompt, cwd, filename, terminal_cmd=None):

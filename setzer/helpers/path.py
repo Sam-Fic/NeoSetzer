@@ -26,3 +26,19 @@ def get_abspath(filename, dirname):
         return os.path.normpath(os.path.join(dirname, filename))
 
 
+def get_relative_path(filename, base_dir):
+    '''把 filename 表示成相对 base_dir 的路径。
+
+    调用方（各右键菜单的「复制相对路径」）需要的是「能直接粘进文档的文本」，
+    因此无可用的基准目录、或路径跨盘无法相对化（Windows 上 os.path.relpath
+    抛 ValueError）时，回退成原样的绝对路径，而不是报错或给出空串。
+    '''
+
+    if not filename or not base_dir:
+        return filename
+    try:
+        return os.path.relpath(filename, base_dir)
+    except ValueError:
+        return filename
+
+

@@ -7691,6 +7691,10 @@ msgstr "Falló el commit."
 msgid "Push failed."
 msgstr "Falló el push."
 
+#: setzer/vcs/git_repository.py:449
+msgid "Unstaging files failed."
+msgstr "No se pudieron quitar los archivos del área de preparación."
+
 #: setzer/vcs/git_repository.py:476
 msgid "Binary files cannot be displayed as text."
 msgstr "Los archivos binarios no se pueden mostrar como texto."
@@ -8128,6 +8132,10 @@ msgstr "Guardar documento como"
 msgid "Set as Root"
 msgstr "Fijar como documento principal"
 
+#: setzer/workspace/sidebar/document_structure_page/files_viewgtk.py:247
+msgid "Open Terminal"
+msgstr "Abrir terminal"
+
 #: setzer/workspace/sidebar/document_structure_page/labels_viewgtk.py:34
 msgid "No labels"
 msgstr "Sin etiquetas"
@@ -8319,6 +8327,14 @@ msgstr ""
 "\n"
 "Todos los cambios sin confirmar en este archivo se perderán."
 
+#: setzer/workspace/sidebar/git/git_section.py:520
+msgid "AI is committing in the background…"
+msgstr "La IA está confirmando los cambios en segundo plano…"
+
+#: setzer/workspace/sidebar/git/git_section.py:523
+msgid "Commit the checked files with AI"
+msgstr "Confirmar con IA los archivos marcados"
+
 #: setzer/workspace/sidebar/git/git_section.py:525
 msgid "Changes discarded"
 msgstr "Cambios descartados"
@@ -8458,6 +8474,26 @@ msgstr "Descartar los cambios en este archivo"
 #: setzer/workspace/sidebar/git/git_section_viewgtk.py:436
 msgid "(no commit message)"
 msgstr "(sin mensaje de commit)"
+
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:492
+msgid "Open in Editor"
+msgstr "Abrir en el editor"
+
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:493
+msgid "View Changes"
+msgstr "Ver cambios"
+
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:497
+msgid "Staged"
+msgstr "Preparado"
+
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:504
+msgid "Show in File Manager"
+msgstr "Mostrar en el gestor de archivos"
+
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:509
+msgid "Discard Changes…"
+msgstr "Descartar cambios…"
 
 #: setzer/workspace/sidebar/sidebar.py:135
 msgid "Files"
@@ -8659,15 +8695,3 @@ msgstr "Se abrirán {count} archivos"
 #: setzer/workspace/workspace_viewgtk.py:611
 msgid "Cannot open this file type"
 msgstr "No se puede abrir este tipo de archivo"
-#: setzer/workspace/sidebar/git/git_section.py:523
-msgid "Commit the checked files with AI"
-msgstr "Confirmar con IA los archivos marcados"
-
-#: setzer/workspace/sidebar/git/git_section.py:520
-msgid "AI is committing in the background…"
-msgstr "La IA está confirmando los cambios en segundo plano…"
-
-#: setzer/vcs/git_repository.py:449
-msgid "Unstaging files failed."
-msgstr "No se pudieron quitar los archivos del área de preparación."
-

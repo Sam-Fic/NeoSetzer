@@ -7677,6 +7677,10 @@ msgstr "提交失敗。"
 msgid "Push failed."
 msgstr "推送失敗。"
 
+#: setzer/vcs/git_repository.py:449
+msgid "Unstaging files failed."
+msgstr "取消暫存檔案失敗。"
+
 #: setzer/vcs/git_repository.py:476
 msgid "Binary files cannot be displayed as text."
 msgstr "二進位檔案無法以文字形式顯示。"
@@ -8113,6 +8117,10 @@ msgstr "另存文件"
 msgid "Set as Root"
 msgstr "設為根文件"
 
+#: setzer/workspace/sidebar/document_structure_page/files_viewgtk.py:247
+msgid "Open Terminal"
+msgstr "開啟終端機"
+
 #: setzer/workspace/sidebar/document_structure_page/labels_viewgtk.py:34
 msgid "No labels"
 msgstr "沒有標籤"
@@ -8304,6 +8312,14 @@ msgstr ""
 "\n"
 "該檔案中所有未提交的變更將遺失。"
 
+#: setzer/workspace/sidebar/git/git_section.py:520
+msgid "AI is committing in the background…"
+msgstr "AI 正在背景下提交…"
+
+#: setzer/workspace/sidebar/git/git_section.py:523
+msgid "Commit the checked files with AI"
+msgstr "用 AI 提交勾選的檔案"
+
 #: setzer/workspace/sidebar/git/git_section.py:525
 msgid "Changes discarded"
 msgstr "已丟棄變更"
@@ -8443,6 +8459,26 @@ msgstr "丟棄此檔案中的變更"
 #: setzer/workspace/sidebar/git/git_section_viewgtk.py:436
 msgid "(no commit message)"
 msgstr "（無提交訊息）"
+
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:492
+msgid "Open in Editor"
+msgstr "在編輯器中開啟"
+
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:493
+msgid "View Changes"
+msgstr "檢視變更"
+
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:497
+msgid "Staged"
+msgstr "已暫存"
+
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:504
+msgid "Show in File Manager"
+msgstr "在檔案管理員中顯示"
+
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:509
+msgid "Discard Changes…"
+msgstr "捨棄變更…"
 
 #: setzer/workspace/sidebar/sidebar.py:135
 msgid "Files"
@@ -8644,15 +8680,3 @@ msgstr "將開啟 {count} 個檔案"
 #: setzer/workspace/workspace_viewgtk.py:611
 msgid "Cannot open this file type"
 msgstr "無法開啟此類型的檔案"
-#: setzer/workspace/sidebar/git/git_section.py:523
-msgid "Commit the checked files with AI"
-msgstr "用 AI 提交勾選的檔案"
-
-#: setzer/workspace/sidebar/git/git_section.py:520
-msgid "AI is committing in the background…"
-msgstr "AI 正在背景下提交…"
-
-#: setzer/vcs/git_repository.py:449
-msgid "Unstaging files failed."
-msgstr "取消暫存檔案失敗。"
-
