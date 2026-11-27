@@ -66,6 +66,8 @@ class DocumentSwitcher(Observable):
 
     def _register_context_actions(self):
         main_window = self.main_window
+        if main_window.lookup_action('tab-ctx-copy-path') is not None:
+            return
 
         def add_action(name, callback):
             action = Gio.SimpleAction.new(name, GLib.VariantType('s'))
@@ -165,6 +167,8 @@ class DocumentSwitcher(Observable):
         menu_model = self._build_context_menu(document)
         popover = Gtk.PopoverMenu()
         popover.set_has_arrow(False)
+        popover.set_size_request(288, -1)
+        popover.set_offset(144, 0)
         popover.set_menu_model(menu_model)
         rect = Gdk.Rectangle()
         rect.x = int(x)
@@ -174,10 +178,18 @@ class DocumentSwitcher(Observable):
         popover.set_pointing_to(rect)
         popover.set_parent(row)
         popover.connect('map', lambda p: p.grab_focus())
-        popover.connect('closed', lambda p: p.unparent())
+        popover.connect('closed', lambda p: GLib.idle_add(self._unparent_context_menu, p))
         popover.popup()
+        return popover
+
+    @staticmethod
+    def _unparent_context_menu(popover):
+        if popover.get_parent() is not None:
+            popover.unparent()
+        return False
 
     def _on_row_right_click(self, gesture, n_press, x, y):
+        gesture.set_state(Gtk.EventSequenceState.CLAIMED)
         if n_press != 1:
             return
         row = gesture.get_widget()
@@ -248,7 +260,7 @@ class DocumentSwitcher(Observable):
             row.close_button.connect('clicked', self.on_close_button_clicked)
             gesture = Gtk.GestureClick()
             gesture.set_button(3)
-            gesture.set_propagation_phase(Gtk.PropagationPhase.TARGET)
+            gesture.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
             gesture.connect('pressed', self._on_row_right_click)
             row.add_controller(gesture)
 

@@ -55,7 +55,10 @@ class ContextMenu(object):
         self.popover_pointer.set_has_arrow(False)
         self.popover_pointer.set_menu_model(self.popover_more.view.model)
         self.popover_pointer.add_child(self._build_zoom_widget(), 'zoom-controls')
+        self._popover_width = 288
+        self._popup_rect = None
         self.popover_pointer.connect('map', self.on_popover_map)
+        self.popover_pointer.connect('notify::allocation', self.on_popover_size_allocate)
         self.popover_pointer.connect('unmap', self.on_popover_unmap)
         # Clear label context when F12 popover is shown, so label items don't
         # leak from right-click into the F12 menu.
@@ -140,6 +143,15 @@ class ContextMenu(object):
     def on_popover_map(self, popover):
         popover.grab_focus()
 
+    def on_popover_size_allocate(self, popover, gparam):
+        width = popover.get_width()
+        if width <= 0 or width == self._popover_width:
+            return
+        self._popover_width = width
+        if popover.get_visible() and self._popup_rect is not None:
+            popover.set_offset(width // 2, 0)
+            popover.set_pointing_to(self._popup_rect)
+
     def on_f12_popover_map(self, popover):
         '''Clear label context when F12 popover is shown, so label items don't
         leak from right-click into the F12 menu.'''
@@ -170,25 +182,23 @@ class ContextMenu(object):
         # 避免之前挂到 document.view 导致的 gutter 宽度横向偏移。
         #
         # 标准上下文菜单定位——让光标落在 popover 的一个角上。
-        # GTK 默认让 popover 横向居中于 pointing-to rect（光标在 popover 顶边
-        # 中央）。要把光标推到左上角，需把 popover 整体右移半个宽度，使光标
-        # 对齐 popover 左边缘——与 preview 的 context_menu set_offset(130, 0)
-        # （宽度 260 / 2 = 130）同思路。这里宽度固定 288（set_size_request，
-        # 菜单 model 不含会撑宽的动态内容），offset 取 144 = 288 / 2。
-        # 不用 measure：PopoverMenu 未 map 时内部 GtkStack 测量返回不可靠
-        # （可能为 0，使 offset 退化为 0）。纵向默认在 pointing-to 下方展开
+        # GTK 默认让 popover 横向居中于 pointing-to rect；右移半个实际宽度
+        # 后光标对齐左边缘。288 只是最小宽度，拼写建议等动态内容可能撑宽，
+        # 因此缓存 notify::allocation 的实际宽度，并在本次分配后重锚。
+        # 纵向默认在 pointing-to 下方展开
         # （光标落顶边），空间不足时 GTK 自动翻到上方（光标落底边）；横向接近
         # 右边界时 GTK 自动贴边/翻转。配合右移偏移，光标始终落在四个角之一：
         # 默认左上，下方不够翻到左下，右边不够翻到右上/右下。
         source_view = self.document.view.source_view
         self.popover_pointer.unparent()
         self.popover_pointer.set_parent(source_view)
-        self.popover_pointer.set_offset(144, 0)
+        self.popover_pointer.set_offset(self._popover_width // 2, 0)
 
         rect = Gdk.Rectangle()
-        rect.x = x
-        rect.y = y
+        rect.x = int(x)
+        rect.y = int(y)
         rect.width = 1
         rect.height = 1
+        self._popup_rect = rect
         self.popover_pointer.set_pointing_to(rect)
         self.popover_pointer.popup()

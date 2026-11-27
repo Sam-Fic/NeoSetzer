@@ -25,7 +25,7 @@ import os
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Adw, Gdk, Gio, Gtk
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
 from setzer.app.latex_db import LaTeXDB
 from setzer.dialogs.helpers.dialog_viewgtk import DialogView
@@ -1175,58 +1175,71 @@ class BibliographyManagerDialog(DialogView):
         pops up, so one popover instance can serve every field entry and
         the extra-fields TextView.
         '''
-        popover = Gtk.Popover()
+        popover = Gtk.PopoverMenu()
         popover.set_autohide(True)
-        popover.set_has_arrow(True)
-        # spacing=2 (§2.2 optical exception): frameless menu rows in the
-        # popover only need a hairline gap so adjacent hover highlights don't
-        # merge; outer 4px margins already separate the block from the frame.
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-        box.set_margin_top(4)
-        box.set_margin_bottom(4)
-        box.set_margin_start(4)
-        box.set_margin_end(4)
+        popover.set_has_arrow(False)
+        popover.set_size_request(288, -1)
+        popover.set_offset(144, 0)
+        popover.connect('map', lambda p: p.grab_focus())
 
-        protect_button = Gtk.Button(label=_('Protect Upper-Case'))
-        protect_button.set_has_frame(False)
-        protect_button.set_halign(Gtk.Align.FILL)
-        protect_button.connect('clicked', self._on_field_protect_cases)
-        box.append(protect_button)
+        actions = Gio.SimpleActionGroup.new()
+        for name, callback in (
+                ('protect', self._on_field_protect_cases),
+                ('to-latex', self._on_field_unicode_to_latex),
+                ('to-unicode', self._on_field_latex_to_unicode)):
+            action = Gio.SimpleAction.new(name, None)
+            action.connect('activate', callback)
+            actions.add_action(action)
+        popover.insert_action_group('field-context', actions)
 
-        to_latex_button = Gtk.Button(label=_('Unicode → LaTeX'))
-        to_latex_button.set_has_frame(False)
-        to_latex_button.set_halign(Gtk.Align.FILL)
-        to_latex_button.connect('clicked', self._on_field_unicode_to_latex)
-        box.append(to_latex_button)
-
-        to_unicode_button = Gtk.Button(label=_('LaTeX → Unicode'))
-        to_unicode_button.set_has_frame(False)
-        to_unicode_button.set_halign(Gtk.Align.FILL)
-        to_unicode_button.connect('clicked', self._on_field_latex_to_unicode)
-        box.append(to_unicode_button)
-
-        popover.set_child(box)
+        menu = Gio.Menu()
+        section = Gio.Menu()
+        section.append(_('Protect Upper-Case'), 'field-context.protect')
+        section.append(_('Unicode → LaTeX'), 'field-context.to-latex')
+        section.append(_('LaTeX → Unicode'), 'field-context.to-unicode')
+        menu.append_section(None, section)
+        popover.set_menu_model(menu)
         popover._field_target = None
+        popover._field_generation = 0
+        popover.connect(
+            'closed', lambda p: GLib.idle_add(
+                self._clear_field_target, p._field_generation))
         return popover
 
     def _attach_field_popover(self, widget):
         '''Bind a right-click gesture on ``widget`` to the shared popover.'''
         gesture = Gtk.GestureClick()
         gesture.set_button(Gdk.BUTTON_SECONDARY)
+        gesture.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
         gesture.connect('pressed', self._on_field_popup, widget)
         widget.add_controller(gesture)
 
     def _on_field_popup(self, gesture, n_press, x, y, widget):
+        gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+        if n_press != 1:
+            return
+        if self._field_popover.get_visible():
+            self._field_popover.popdown()
+        self._field_popover._field_generation += 1
         self._field_popover._field_target = widget
-        self._field_popover.unparent()
-        self._field_popover.set_parent(widget)
+        parent = self._field_popover.get_parent()
+        if parent is not None and parent is not widget:
+            self._field_popover.unparent()
+        if parent is not widget:
+            self._field_popover.set_parent(widget)
         rectangle = Gdk.Rectangle()
         rectangle.x = int(x)
         rectangle.y = int(y)
         rectangle.width = 1
         rectangle.height = 1
         self._field_popover.set_pointing_to(rectangle)
-        self._field_popover.popup()
+        gesture.reset()
+        GLib.idle_add(self._field_popover.popup)
+
+    def _clear_field_target(self, generation):
+        if generation == self._field_popover._field_generation:
+            self._field_popover._field_target = None
+        return False
 
     def _field_selection(self):
         '''Return ``(widget, text, start, end)`` for the active field.'''
@@ -1289,13 +1302,13 @@ class BibliographyManagerDialog(DialogView):
         self._field_replace_text(widget, start, end, new_text)
         self._popdown_field_popover()
 
-    def _on_field_protect_cases(self, button):
+    def _on_field_protect_cases(self, *args):
         self._apply_field_transform(protect_cases)
 
-    def _on_field_unicode_to_latex(self, button):
+    def _on_field_unicode_to_latex(self, *args):
         self._apply_field_transform(unicode_to_latex)
 
-    def _on_field_latex_to_unicode(self, button):
+    def _on_field_latex_to_unicode(self, *args):
         self._apply_field_transform(latex_to_unicode)
 
     # --- Strings sub-dialog -------------------------------------------------

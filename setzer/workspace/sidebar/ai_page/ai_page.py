@@ -66,10 +66,12 @@ class AiPage(object):
         self._refresh_idle_id = None
 
         # 批注行右键菜单：右键命中的 (document, annotation) 与行由回调记录，
-        # 菜单关闭后清空（菜单动作不带参数，激活时读这两个字段）。三个菜单项
-        # 无状态依赖，模型建一次即可所有行共用。
+        # 菜单动作不带参数，激活时读这两个字段。GtkPopoverMenu 先 closed 再
+        # activate，解挂与清空必须延迟到 idle，否则会断开 win.* 动作组查找。
+        # 三个菜单项无状态依赖，模型建一次即可所有行共用。
         self._ctx_entry = None
         self._ctx_row = None
+        self._ctx_popover = None
         self._row_menu_model = self._build_row_menu_model()
 
         self.workspace.connect('new_document', self.on_document_list_changed)
@@ -311,11 +313,16 @@ class AiPage(object):
         self._show_row_menu(row, x, y)
 
     def _show_row_menu(self, row, x, y):
-        '''在行上定位并弹出右键菜单；关闭时解挂并清空目标。'''
+        '''在行上定位并弹出右键菜单；动作激活后延迟解挂并清空目标。'''
         popover = Gtk.PopoverMenu()
+        self._ctx_popover = popover
         popover.set_has_arrow(False)
+        popover.set_size_request(288, -1)
         popover.set_menu_model(self._row_menu_model)
         popover.set_parent(row)
+        # 与 document structure 右键菜单一致：GTK 默认以 pointing rect
+        # 顶边中点对齐浮层，偏移半个菜单宽度让光标落在浮层左上角。
+        popover.set_offset(144, 0)
         rect = Gdk.Rectangle()
         rect.x = int(x)
         rect.y = int(y)
@@ -325,11 +332,22 @@ class AiPage(object):
         popover.connect('map', lambda p: p.grab_focus())
         popover.connect('closed', self._on_row_menu_closed)
         popover.popup()
+        return popover
 
     def _on_row_menu_closed(self, popover):
-        popover.unparent()
-        self._ctx_entry = None
-        self._ctx_row = None
+        # closed 先于菜单项 activate：立即 unparent 会让 win.* action 失效，
+        # 立即清空目标则让回调读到 None。统一等当前事件序列结束后再清理。
+        GLib.idle_add(self._cleanup_row_menu, popover)
+
+    def _cleanup_row_menu(self, popover):
+        if popover.get_parent() is not None:
+            popover.unparent()
+        # 旧菜单的延迟清理不能误伤已经弹出的新菜单。
+        if self._ctx_popover is popover:
+            self._ctx_entry = None
+            self._ctx_row = None
+            self._ctx_popover = None
+        return False
 
     # ---- 行操作 ----
 
@@ -370,9 +388,9 @@ class AiPage(object):
     def _on_ctx_edit(self, action, parameter):
         '''编辑批注：锚定整行弹出编辑弹窗。
 
-        菜单项激活时右键菜单尚未收起，直接弹会与它的 grab 冲突；用 idle
-        等菜单关闭后再 present。目标与锚点在 idle 前取出，不依赖关闭回调
-        是否已清空 _ctx 字段。
+        GtkPopoverMenu 先 closed 再 activate，菜单清理延迟到 idle；编辑弹窗
+        再排到其后，避免 grab 冲突。目标与锚点在 activate 时取出，不依赖
+        延迟清理后的 _ctx 字段。
         '''
         entry = self._ctx_entry
         row = self._ctx_row

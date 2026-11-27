@@ -97,6 +97,7 @@ class GitSection(object):
         # 右键菜单当前作用的文件（菜单关闭后清空）。菜单项 action 不带参数，
         # 目标由它决定——与其它侧栏右键菜单同一套路。
         self._ctx_entry = None
+        self._ctx_popover = None
 
         self._register_context_actions()
         # 视图只负责定位与弹出，菜单内容/状态由控制器给（它持有 repo 与信任流程）。
@@ -192,11 +193,15 @@ class GitSection(object):
             discard_action.set_enabled(self.repo is not None
                                        and self.repo.state is not None)
 
-        self.view.show_file_row_menu(row, entry, x, y, lambda popover: None,
-                                     on_closed=self._clear_ctx_entry)
+        self._ctx_popover = self.view.show_file_row_menu(
+            row, entry, x, y, lambda popover: None,
+            on_closed=self._clear_ctx_entry)
 
-    def _clear_ctx_entry(self):
-        self._ctx_entry = None
+    def _clear_ctx_entry(self, popover):
+        # 旧菜单的延迟清理不能误伤已经弹出的新菜单。
+        if self._ctx_popover is popover:
+            self._ctx_entry = None
+            self._ctx_popover = None
 
     def _on_ctx_open(self, action, parameter):
         entry = self._ctx_entry

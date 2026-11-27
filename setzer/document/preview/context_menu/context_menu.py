@@ -52,6 +52,8 @@ class ContextMenu(Observable):
         self.current_link = None
         self.popup_view_x = 0
         self.popup_view_y = 0
+        self._popup_rect = None
+        self._context_generation = 0
 
         # Persistent Gtk.PopoverMenu — model rebuilt per right-click.
         self.popover_pointer = Gtk.PopoverMenu()
@@ -66,6 +68,9 @@ class ContextMenu(Observable):
         self.popover_pointer.set_has_arrow(False)
         self.popover_pointer.connect('map', self._on_popover_map)
         self.popover_pointer.connect('notify::allocation', self._on_popover_size_allocate)
+        self.popover_pointer.connect(
+            'closed', lambda p: GLib.idle_add(
+                self._clear_context, self._context_generation))
         # Gtk.PopoverMenu 内部用 GtkScrolledWindow 包裹菜单内容，
         # 其 max-content-height 默认约 400px，超出即滚动。
         # 遍历子树找到该 ScrolledWindow，取消高度限制。
@@ -176,6 +181,7 @@ class ContextMenu(Observable):
         self.popup_view_y = y_offset - content.scrolling_offset_y
 
         page_number, link = self.preview.get_context_at(x_offset, y_offset)
+        self._context_generation += 1
         self.current_page_number = page_number
         self.current_link = link
 
@@ -186,15 +192,15 @@ class ContextMenu(Observable):
         # Sync recolor action state so checkmark is current.
         recolor_action = self.preview.document.settings.get_value('preferences', 'recolor_pdf')
         self._sync_recolor_state(recolor_action)
-        # 定位：offset 让光标落在 popover 左上角附近（右移抵消 GTK 水平居中）。
-        # 宽度用缓存值——popup 前 measure() 返回 0、map 时 allocated 也为 0
-        # （宽度是 map 之后才分配的），首次用实测默认值，notify::allocation 校正后续。
-        self.popover_pointer.set_offset(int(self._popover_width / 2.3), 0)
+        # 右移实际宽度的一半，让光标落在左上角；动态内容撑宽后在本次
+        # allocation 中立即重锚，后续 popup 复用缓存宽度。
+        self.popover_pointer.set_offset(self._popover_width // 2, 0)
         rect = Gdk.Rectangle()
         rect.x = int(self.popup_view_x)
         rect.y = int(self.popup_view_y)
         rect.width = 1
         rect.height = 1
+        self._popup_rect = rect
         self.popover_pointer.set_pointing_to(rect)
         # 必须用 idle 延迟到事件序列结束后再 popup：在 GestureClick 回调内
         # 同步 popup() 会被立刻关闭（MAP→UNMAP→CLOSED）。sidebar 的 popover
@@ -208,11 +214,23 @@ class ContextMenu(Observable):
         popover.grab_focus()
 
     def _on_popover_size_allocate(self, popover, gparam):
-        # 校正缓存宽度：菜单内容变化时（如出现 link 区段）宽度可能改变，
-        # 下次 popup 用新值定位。GTK4 移除了 size-allocate 信号，用 notify::allocation。
-        w = popover.get_allocated_width()
-        if w > 0 and w != self._popover_width:
-            self._popover_width = w
+        # 校正缓存宽度并在本次弹出中重锚；GTK4 用 notify::allocation。
+        width = popover.get_width()
+        if width <= 0 or width == self._popover_width:
+            return
+        self._popover_width = width
+        if popover.get_visible() and self._popup_rect is not None:
+            popover.set_offset(width // 2, 0)
+            popover.set_pointing_to(self._popup_rect)
+
+    def _clear_context(self, generation):
+        # closed 先于 activate，必须等菜单动作读完 link/page 后再清。
+        if generation != self._context_generation:
+            return False
+        self.current_link = None
+        if self.search_popover is None or not self.search_popover.get_visible():
+            self.current_page_number = None
+        return False
 
     def _sync_recolor_state(self, recolor_pdf):
         '''Sync the preview-recolor action state to match current recolor setting.'''
@@ -259,8 +277,13 @@ class ContextMenu(Observable):
         box.append(prev)
         box.append(nxt)
         popover.set_child(box)
+        popover.connect('closed', self._on_search_closed)
         self.search_entry = entry
         return popover
+
+    def _on_search_closed(self, popover):
+        self.current_page_number = None
+        self._popup_rect = None
 
     def _popup_search_at_cursor(self):
         rect = Gdk.Rectangle()

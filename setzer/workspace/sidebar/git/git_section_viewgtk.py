@@ -516,10 +516,12 @@ class GitSectionView(Gtk.Box):
         '''在行上定位并弹出菜单；setup(popover) 由控制器用来同步勾选/
         启用态（每次右键都重算，状态可能在菜单外被改动）。
 
-        on_closed 在菜单关闭时调用（控制器用它清掉目标文件引用）。'''
+        on_closed(popover) 在动作激活后调用（控制器据此清掉目标文件引用）。'''
         menu_model = self.build_file_row_menu_model(entry)
         popover = Gtk.PopoverMenu()
         popover.set_has_arrow(False)
+        popover.set_size_request(288, -1)
+        popover.set_offset(144, 0)
         popover.set_menu_model(menu_model)
         popover.set_parent(row)
         rect = Gdk.Rectangle()
@@ -531,13 +533,20 @@ class GitSectionView(Gtk.Box):
         popover.connect('map', lambda p: p.grab_focus())
 
         def closed(p):
-            p.unparent()
+            # GtkPopoverMenu 先 closed 再 activate；立即解挂会断开 win.* 动作组。
+            GLib.idle_add(cleanup, p)
+
+        def cleanup(p):
+            if p.get_parent() is not None:
+                p.unparent()
             if on_closed is not None:
-                on_closed()
+                on_closed(p)
+            return False
 
         popover.connect('closed', closed)
         setup(popover)
         popover.popup()
+        return popover
 
     # —— Commits 档填充 ——————————————————————————————
 

@@ -28,6 +28,7 @@
 import builtins
 import os
 import sys
+import time
 import unittest
 from unittest import mock
 
@@ -39,7 +40,7 @@ builtins._ = lambda s: s
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Gdk, GObject, Gtk
+from gi.repository import Gdk, Gio, GLib, GObject, Gtk
 
 gtk_ready = False
 try:
@@ -55,6 +56,30 @@ from setzer.helpers.observable import Observable
 
 if gtk_ready:
     from setzer.workspace.sidebar.ai_page.ai_page import AiPage
+
+
+def _pump_until(predicate, limit=300):
+    context = GLib.MainContext.default()
+    for _ in range(limit):
+        context.iteration(False)
+        time.sleep(0.002)
+        if predicate():
+            return True
+    return False
+
+
+def _walk_widgets(widget):
+    yield widget
+    child = widget.get_first_child()
+    while child is not None:
+        yield from _walk_widgets(child)
+        child = child.get_next_sibling()
+
+
+def _menu_buttons(popover):
+    # GtkModelButton 未导出到 PyGObject，按内部类型名定位真实菜单项。
+    return [widget for widget in _walk_widgets(popover)
+            if type(widget).__name__ == 'GtkModelButton']
 
 
 class FakeSettings:
@@ -126,6 +151,87 @@ class AiPageViewToggleTest(unittest.TestCase):
             ['annotations', 'agent'])
         self.assertEqual(group.get_active_name(), 'annotations')
         self.assertEqual(self.view.content_stack.get_visible_child_name(), 'annotations')
+
+    def test_row_menu_matches_structure_width_and_cursor_corner(self):
+        with mock.patch(
+                'setzer.workspace.sidebar.ai_page.ai_page.Gtk.PopoverMenu') as menu_type:
+            self.ai_page._show_row_menu(mock.Mock(), 23.9, 41.2)
+
+        popover = menu_type.return_value
+        popover.set_size_request.assert_called_once_with(288, -1)
+        popover.set_offset.assert_called_once_with(144, 0)
+        rect = popover.set_pointing_to.call_args.args[0]
+        self.assertEqual((rect.x, rect.y, rect.width, rect.height), (23, 41, 1, 1))
+        popover.popup.assert_called_once_with()
+
+    def test_row_menu_actions_activate_before_deferred_cleanup(self):
+        annotation = {'id': 'ann-1', 'comment': 'note', 'preset': 'review'}
+        model = mock.Mock()
+        document = mock.Mock(ai_annotations=model)
+        entry = (document, annotation)
+        self.ai_page.sender = mock.Mock()
+        self.ai_page.popover = mock.Mock()
+        self.ai_page._presets = mock.Mock(return_value=[])
+
+        for index, name in enumerate(('edit', 'copy', 'delete')):
+            with self.subTest(action=name):
+                self.ai_page.popover.reset_mock()
+                self.ai_page.sender.reset_mock()
+                model.reset_mock()
+                window = Gtk.Window()
+                window.set_default_size(600, 300)
+                list_box = Gtk.ListBox()
+                row = Gtk.ListBoxRow()
+                row.set_size_request(400, 80)
+                list_box.append(row)
+                window.set_child(list_box)
+                actions = Gio.SimpleActionGroup.new()
+                for action_name, callback in (
+                        ('ai-ann-ctx-edit', self.ai_page._on_ctx_edit),
+                        ('ai-ann-ctx-copy', self.ai_page._on_ctx_copy),
+                        ('ai-ann-ctx-delete', self.ai_page._on_ctx_delete)):
+                    action = Gio.SimpleAction.new(action_name, None)
+                    action.connect('activate', callback)
+                    actions.add_action(action)
+                row.insert_action_group('win', actions)
+                window.present()
+
+                try:
+                    self.assertTrue(_pump_until(
+                        lambda: window.get_mapped() and row.get_mapped()
+                        and row.get_width() > 0 and row.get_height() > 0))
+                    self.ai_page._ctx_entry = entry
+                    self.ai_page._ctx_row = row
+                    popover = self.ai_page._show_row_menu(row, 20, 20)
+                    mapped = _pump_until(lambda: popover.get_mapped())
+                    self.assertTrue(mapped, (
+                        popover.get_visible(), popover.get_mapped(),
+                        popover.get_parent() is not None, window.is_active()))
+                    buttons = _menu_buttons(popover)
+                    self.assertEqual(len(buttons), 3)
+                    buttons[index].emit('clicked')
+                    self.assertTrue(_pump_until(
+                        lambda: popover.get_parent() is None))
+                    for _ in range(5):
+                        GLib.MainContext.default().iteration(False)
+
+                    if name == 'edit':
+                        self.ai_page.popover.present_for.assert_called_once_with(
+                            row, None, comment='note', preset='review',
+                            on_save_cb=mock.ANY)
+                    elif name == 'copy':
+                        self.ai_page.sender.copy_prompt.assert_called_once_with([entry])
+                    else:
+                        model.remove.assert_called_once_with('ann-1')
+                    self.assertIsNone(self.ai_page._ctx_entry)
+                    self.assertIsNone(self.ai_page._ctx_row)
+                    self.assertIsNone(self.ai_page._ctx_popover)
+                finally:
+                    if self.ai_page._ctx_popover is not None:
+                        self.ai_page._cleanup_row_menu(self.ai_page._ctx_popover)
+                    window.destroy()
+                    for _ in range(5):
+                        GLib.MainContext.default().iteration(False)
 
     def test_toggle_switch_updates_content_stack(self):
         self.view.set_active_view('agent')

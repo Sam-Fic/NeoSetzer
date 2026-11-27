@@ -21,7 +21,7 @@ import os.path
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Gtk, Gdk, Adw, Gio
+from gi.repository import Gtk, Gdk, Adw, Gio, GLib
 
 import setzer.workspace.sidebar.document_structure_page.structure_widget as structure_widget
 from setzer.app.service_locator import ServiceLocator
@@ -38,6 +38,7 @@ class StructureSectionView(structure_widget.StructureWidget):
         )
         # 右键菜单上下文：被右键的节点，win.outline-ctx-* action 激活时读取。
         self._ctx_node = None
+        self._ctx_popover = None
         # 把上下文 action 注册到主窗口而非 PopoverMenu（见 _register_context_actions）。
         self._register_context_actions()
 
@@ -184,6 +185,8 @@ class StructureSectionView(structure_widget.StructureWidget):
         gesture.set_state(Gtk.EventSequenceState.CLAIMED)
 
     def _on_row_right_click_released(self, gesture, n_press, x, y, row):
+        if n_press != 1:
+            return
         node = getattr(row, 'item_data', None)
         if node is None:
             return
@@ -219,7 +222,6 @@ class StructureSectionView(structure_widget.StructureWidget):
                 # Edit section
                 edit_section = Gio.Menu()
                 edit_section.append_item(Gio.MenuItem.new(_('Rename Section…'), 'win.outline-ctx-rename'))
-                edit_section.append_item(Gio.MenuItem.new(_('Delete Section'), 'win.outline-ctx-delete'))
                 menu.append_section(None, edit_section)
 
                 # Level section
@@ -232,6 +234,11 @@ class StructureSectionView(structure_widget.StructureWidget):
                 level_section.append_item(promote_item)
                 level_section.append_item(demote_item)
                 menu.append_section(None, level_section)
+
+                danger_section = Gio.Menu()
+                danger_section.append_item(
+                    Gio.MenuItem.new(_('Delete Section'), 'win.outline-ctx-delete'))
+                menu.append_section(None, danger_section)
 
                 # Store capabilities for action enable/disable
                 self._can_promote = can_promote
@@ -310,6 +317,7 @@ class StructureSectionView(structure_widget.StructureWidget):
 
         # Create popover menu
         popover = Gtk.PopoverMenu()
+        self._ctx_popover = popover
         popover.set_parent(row)
         popover.set_has_arrow(False)
         popover.set_size_request(288, -1)
@@ -323,12 +331,26 @@ class StructureSectionView(structure_widget.StructureWidget):
         popover.set_offset(144, 0)
 
         rect = Gdk.Rectangle()
-        rect.x = x
-        rect.y = y
+        rect.x = int(x)
+        rect.y = int(y)
         rect.width = 1
         rect.height = 1
         popover.set_pointing_to(rect)
+        popover.connect('map', lambda p: p.grab_focus())
+        popover.connect('closed', self._on_context_menu_closed)
         popover.popup()
+        return popover
+
+    def _on_context_menu_closed(self, popover):
+        GLib.idle_add(self._cleanup_context_menu, popover)
+
+    def _cleanup_context_menu(self, popover):
+        if popover.get_parent() is not None:
+            popover.unparent()
+        if self._ctx_popover is popover:
+            self._ctx_node = None
+            self._ctx_popover = None
+        return False
 
     def _on_action_copy_title(self, action, parameter):
         self.model.copy_title(self._ctx_node)

@@ -30,6 +30,7 @@
 import builtins
 import os
 import sys
+import time
 import unittest
 from types import SimpleNamespace
 from unittest import mock
@@ -93,6 +94,29 @@ def _section_actions(model):
                 actions.append(value.get_string())
         out.append(actions)
     return out
+
+
+def _pump_until(predicate, limit=300):
+    context = GLib.MainContext.default()
+    for _ in range(limit):
+        context.iteration(False)
+        time.sleep(0.002)
+        if predicate():
+            return True
+    return False
+
+
+def _walk_widgets(widget):
+    yield widget
+    child = widget.get_first_child()
+    while child is not None:
+        yield from _walk_widgets(child)
+        child = child.get_next_sibling()
+
+
+def _menu_buttons(popover):
+    return [widget for widget in _walk_widgets(popover)
+            if type(widget).__name__ == 'GtkModelButton']
 
 
 @unittest.skipUnless(gtk_ready, 'GTK display not available')
@@ -202,6 +226,61 @@ class FileRowGestureTest(unittest.TestCase):
 
         view._on_file_row_right_click(FakeGesture(), 2, 4, 8, row)
         self.assertEqual(calls, [])
+
+
+@unittest.skipUnless(gtk_ready, 'GTK display not available')
+class FileRowMenuRuntimeTest(unittest.TestCase):
+
+    def test_action_activates_before_deferred_cleanup(self):
+        events = []
+        view = GitSectionView()
+        window = Gtk.Window()
+        window.set_default_size(600, 300)
+        list_box = Gtk.ListBox()
+        row = Gtk.ListBoxRow()
+        row.set_size_request(400, 80)
+        list_box.append(row)
+        window.set_child(list_box)
+        actions = Gio.SimpleActionGroup.new()
+        action = Gio.SimpleAction.new('git-file-ctx-open', None)
+        action.connect('activate', lambda *args: events.append('activate'))
+        actions.add_action(action)
+        row.insert_action_group('win', actions)
+        window.present()
+
+        try:
+            self.assertTrue(_pump_until(
+                lambda: window.get_mapped() and row.get_width() > 0))
+            popover = view.show_file_row_menu(
+                row, {'path': 'main.tex', 'status': ' M', 'untracked': False},
+                20, 20, lambda popover: None,
+                on_closed=lambda popover: events.append('cleanup'))
+            self.assertTrue(_pump_until(lambda: popover.get_mapped()))
+            buttons = _menu_buttons(popover)
+            self.assertGreaterEqual(len(buttons), 1)
+            buttons[0].emit('clicked')
+            self.assertTrue(_pump_until(lambda: popover.get_parent() is None))
+            for _ in range(5):
+                GLib.MainContext.default().iteration(False)
+            self.assertEqual(events, ['activate', 'cleanup'])
+        finally:
+            window.destroy()
+            for _ in range(5):
+                GLib.MainContext.default().iteration(False)
+
+    def test_menu_uses_standard_width_and_cursor_corner(self):
+        view = GitSectionView()
+        with mock.patch(
+                'setzer.workspace.sidebar.git.git_section_viewgtk.Gtk.PopoverMenu') as menu_type:
+            popover = view.show_file_row_menu(
+                mock.Mock(), {'path': 'main.tex', 'status': ' M', 'untracked': False},
+                23.9, 41.2, lambda popover: None)
+
+        self.assertIs(popover, menu_type.return_value)
+        popover.set_size_request.assert_called_once_with(288, -1)
+        popover.set_offset.assert_called_once_with(144, 0)
+        rect = popover.set_pointing_to.call_args.args[0]
+        self.assertEqual((rect.x, rect.y, rect.width, rect.height), (23, 41, 1, 1))
 
 
 @unittest.skipUnless(gtk_ready, 'GTK display not available')
@@ -330,6 +409,19 @@ class ContextActionBehaviourTest(unittest.TestCase):
         section.on_file_row_activated = mock.Mock()
         section._on_ctx_diff(None, None)
         section.on_file_row_activated.assert_called_once_with(None, section._ctx_entry)
+
+    def test_stale_cleanup_does_not_clear_new_target(self):
+        section = self._section()
+        old_popover = mock.Mock()
+        new_popover = mock.Mock()
+        entry = section._ctx_entry
+        section._ctx_popover = new_popover
+        section._clear_ctx_entry(old_popover)
+        self.assertIs(section._ctx_entry, entry)
+        self.assertIs(section._ctx_popover, new_popover)
+        section._clear_ctx_entry(new_popover)
+        self.assertIsNone(section._ctx_entry)
+        self.assertIsNone(section._ctx_popover)
 
 
 if __name__ == '__main__':

@@ -17,7 +17,7 @@
 
 import gi
 gi.require_version('Gtk', '4.0')
-from gi.repository import Gtk, Gdk, Gio
+from gi.repository import Gtk, Gdk, Gio, GLib
 
 
 # 悬停预览中放大符号的像素尺寸（侧边栏列表里仅约 16px，放大便于看清细节）。
@@ -167,12 +167,15 @@ def attach_symbol_context_menu(button, symbol, folder=None,
 
     gesture = Gtk.GestureClick()
     gesture.set_button(Gdk.BUTTON_SECONDARY)
+    gesture.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
 
     popover = getattr(button, '_context_menu', None)
     if popover is None:
         popover = Gtk.PopoverMenu()
         popover.set_parent(button)
-        popover.set_has_arrow(True)
+        popover.set_has_arrow(False)
+        popover.set_size_request(288, -1)
+        popover.set_offset(144, 0)
         popover.set_autohide(True)
 
         def on_menu_map(p):
@@ -188,7 +191,8 @@ def attach_symbol_context_menu(button, symbol, folder=None,
         button._context_menu = popover
 
     def on_pressed(gesture, n_press, x, y):
-        if gesture.get_current_button() != Gdk.BUTTON_SECONDARY:
+        gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+        if n_press != 1 or gesture.get_current_button() != Gdk.BUTTON_SECONDARY:
             return
         # 进入「右键菜单打开」状态：期间任何符号的 hover 预览都不再弹出，
         # 否则非 autohide 的预览气泡会盖在菜单上与之打架。
@@ -200,7 +204,13 @@ def attach_symbol_context_menu(button, symbol, folder=None,
             hover_popover.popdown()
         # 每次右键重建菜单模型，以刷新「收藏」项的文案（状态可能在别处被切换）。
         popover.set_menu_model(build_menu_model())
-        popover.popup()
+        rect = Gdk.Rectangle()
+        rect.x = int(x)
+        rect.y = int(y)
+        rect.width = 1
+        rect.height = 1
+        popover.set_pointing_to(rect)
+        GLib.idle_add(popover.popup)
         # 释放手势对本次事件序列的占用，使右键菜单能干净地建立 autohide 抓取
         #（参考 document/context_menu/context_menu.py 的 popup_at_cursor 做法）。
         gesture.reset()

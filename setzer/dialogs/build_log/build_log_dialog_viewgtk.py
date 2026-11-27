@@ -18,7 +18,7 @@
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Gtk, Adw, Gdk, GObject
+from gi.repository import Gtk, Adw, Gdk, GObject, Gio, GLib
 from setzer.helpers import animation_prefs
 from setzer.widgets.search_highlight import highlight
 from setzer.dialogs.build_log.build_log_dialog_presenter import classify_warning_type
@@ -380,32 +380,27 @@ class BuildLogList(Gtk.ListBox):
         self.search_text = ''
         self.toast_overlay = toast_overlay
 
-        # 右键上下文菜单：复制单行 + 「忽略 <类型> 类警告」。整个列表共享一个
-        # Gtk.Popover，每次右键只更新文案与可见性，避免逐项建 popover 的开销。
-        self._row_menu = Gtk.Popover()
+        # 右键上下文菜单统一使用原生 Gtk.PopoverMenu + Gio.Menu。
+        self._row_menu = Gtk.PopoverMenu()
         self._row_menu.set_autohide(True)
-        self._row_menu.set_has_arrow(True)
-        # spacing=2（§2.2 光学例外）：弹层内无框菜单行的发丝间隙，
-        # 相邻按钮的 hover 底色刚好不粘连；外围 4px 边距负责与框体分隔。
-        menu_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-        menu_box.set_margin_top(4)
-        menu_box.set_margin_bottom(4)
-        menu_box.set_margin_start(4)
-        menu_box.set_margin_end(4)
-        self._menu_copy_button = Gtk.Button()
-        self._menu_copy_button.set_hexpand(True)
-        self._menu_copy_button.set_has_frame(False)
-        self._menu_copy_button.set_halign(Gtk.Align.FILL)
-        self._menu_copy_button.connect('clicked', self._on_menu_copy_clicked)
-        menu_box.append(self._menu_copy_button)
-        self._menu_ignore_button = Gtk.Button()
-        self._menu_ignore_button.set_hexpand(True)
-        self._menu_ignore_button.set_has_frame(False)
-        self._menu_ignore_button.set_halign(Gtk.Align.FILL)
-        self._menu_ignore_button.connect('clicked', self._on_menu_ignore_clicked)
-        menu_box.append(self._menu_ignore_button)
-        self._row_menu.set_child(menu_box)
+        self._row_menu.set_has_arrow(False)
+        self._row_menu.set_size_request(288, -1)
+        self._row_menu.set_offset(144, 0)
+        self._row_menu.connect('map', lambda p: p.grab_focus())
+        self._row_menu.connect(
+            'closed', lambda p: GLib.idle_add(
+                self._clear_row_menu_target, self._row_menu_generation))
+
+        actions = Gio.SimpleActionGroup.new()
+        copy_action = Gio.SimpleAction.new('copy', None)
+        copy_action.connect('activate', self._on_menu_copy_action)
+        actions.add_action(copy_action)
+        ignore_action = Gio.SimpleAction.new('ignore', None)
+        ignore_action.connect('activate', self._on_menu_ignore_action)
+        actions.add_action(ignore_action)
+        self.insert_action_group('build-log-context', actions)
         self._row_menu_row = None
+        self._row_menu_generation = 0
 
     def make_row(self, item_type, filename, line_number, description):
         '''构造一条 Adw.ActionRow。
@@ -466,10 +461,10 @@ class BuildLogList(Gtk.ListBox):
             ai_fix_button.connect('clicked', self.on_ai_fix_row_clicked, row)
             row.add_suffix(ai_fix_button)
 
-        # 右键 Copy 单行：GestureClick 监听 SECONDARY button。
-        # pressed 回调直接 copy 单行文本，不弹 popover（少一步点击）。
+        # 右键菜单在 CAPTURE 阶段拦截，避免顺带激活可点击的日志行。
         gesture = Gtk.GestureClick()
         gesture.set_button(Gdk.BUTTON_SECONDARY)
+        gesture.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
         gesture.connect('pressed', self.on_right_click, row)
         row.add_controller(gesture)
         return row
@@ -496,36 +491,53 @@ class BuildLogList(Gtk.ListBox):
         错误（Error）默认不提供「忽略」（误忽略会掩盖真实编译失败），
         Warning / Badbox 才展示忽略项。
         '''
+        gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+        if n_press != 1:
+            return
         key, label = classify_warning_type(row.item_type, row.description)
+        self._row_menu_generation += 1
         self._row_menu_row = row
-        self._menu_copy_button.set_label(_('Copy to clipboard'))
-        can_ignore = row.item_type in ('Warning', 'Badbox')
-        if can_ignore:
-            self._menu_ignore_button.set_visible(True)
-            self._menu_ignore_button.set_label(_('Ignore “{label}” warnings').format(label=label))
-        else:
-            self._menu_ignore_button.set_visible(False)
-        self._row_menu.set_parent(row)
+
+        menu = Gio.Menu()
+        copy_section = Gio.Menu()
+        copy_section.append(_('Copy to clipboard'), 'build-log-context.copy')
+        menu.append_section(None, copy_section)
+        if row.item_type in ('Warning', 'Badbox'):
+            ignore_section = Gio.Menu()
+            ignore_section.append(
+                _('Ignore “{label}” warnings').format(label=label),
+                'build-log-context.ignore')
+            menu.append_section(None, ignore_section)
+        self._row_menu.set_menu_model(menu)
+        parent = self._row_menu.get_parent()
+        if parent is not None and parent is not row:
+            self._row_menu.unparent()
+        if parent is not row:
+            self._row_menu.set_parent(row)
         rect = Gdk.Rectangle()
         rect.x = int(x)
         rect.y = int(y)
         rect.width = 1
         rect.height = 1
         self._row_menu.set_pointing_to(rect)
-        self._row_menu.popup()
+        GLib.idle_add(self._row_menu.popup)
 
-    def _on_menu_copy_clicked(self, button):
+    def _clear_row_menu_target(self, generation):
+        if generation == self._row_menu_generation:
+            self._row_menu_row = None
+        return False
+
+    def _on_menu_copy_action(self, action, parameter):
         '''菜单「复制」：复用行尾复制按钮行为。'''
-        if self._row_menu_row is not None:
-            self.on_copy_row_clicked(button, self._row_menu_row)
+        row = self._row_menu_row
+        if row is not None:
+            self.on_copy_row_clicked(None, row)
         self._row_menu.popdown()
-        self._row_menu.unparent()
 
-    def _on_menu_ignore_clicked(self, button):
+    def _on_menu_ignore_action(self, action, parameter):
         '''菜单「忽略此类 warning」：把 row 转发给 controller 注入的回调。'''
         row = self._row_menu_row
         self._row_menu.popdown()
-        self._row_menu.unparent()
         if row is not None and self.ignore_row_callback is not None:
             self.ignore_row_callback(row)
 
