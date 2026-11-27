@@ -169,9 +169,10 @@ textview gutter {
 }
 
 .sidebar-search-bar {
-    /* 上下 6px；水平为 --setzer-spacing-edge：与 .sidebar-toolbar 的水平
-       内边距对齐，让搜索框左右边缘与工具栏按钮/下方符号网格同一条线。 */
-    padding: var(--setzer-spacing-sm) var(--setzer-spacing-edge);
+    /* 顶距归零：上方子视图工具栏的 6px 底距已提供行间空隙，不再叠加。
+       底距 6px 分隔搜索框与下方列表；水平为 --setzer-spacing-edge，与
+       .sidebar-toolbar 的内边距对齐，让搜索框左右边缘与工具栏按钮同线。 */
+    padding: 0 var(--setzer-spacing-edge) var(--setzer-spacing-sm);
 }
 
 /*
@@ -413,13 +414,17 @@ preferencespage.symbols-page > scrolledwindow > viewport > clamp > box {
  * 而预览卡片顶边 = 侧栏工具栏（.sidebar-toolbar，6px 顶内边距）下沿 = 46px，
  * 于是那 6px 上内边距会让标签比卡片低一截，看起来像标签上方凭空多了一条空白。
  *
- * 下内边距同样清掉：否则它会与 ShortcutsBar 自带的 margin_top 6px 叠加成
- * 12px，比标题栏按钮下沿到标签顶边的 6px 间距大一倍（§2.2 不重复叠加）。
- * 单文档时标签条 autohide 隐藏，这段间距由 ShortcutsBar 的 margin 单独提供。
- * 选择器限定 .inline（非 headerbar 上下文的 TabBar），不影响未来任何
- * 放进标题栏的标签条。
+ * 下内边距保留 6px：ShortcutsBar 顶部不再叠加 margin，标签条显示时由
+ * tabbox 的底内边距提供标签到快捷栏按钮的 6px 间距；单文档时标签条
+ * autohide 隐藏，则由 HeaderBar 底部的 6px 内边距提供同一档间距。
+ * 选择器限定主编辑器 .document-tabs，不影响 AI 页 Agent 会话标签条；
+ * 后者的上下内边距单独清零，间距由 .agent-terminal-card 的顶距提供。
  */
-tabbar.inline tabbox {
+tabbar.inline.document-tabs tabbox {
+    padding-top: 0;
+    padding-bottom: var(--setzer-spacing-sm);
+}
+tabbar.inline.agent-session-tabs tabbox {
     padding-top: 0;
     padding-bottom: 0;
 }
@@ -484,10 +489,10 @@ tabbar.agent-session-tabs tabbox.single-tab tab:selected {
 /* Agent 终端卡片（侧栏 AI 页 / 独立窗口）：与 .editor-card / .preview-card
    同规范 —— 8px 圆角 + 6px 边距 + 卡片背景色。圆角裁剪由容器
    set_overflow(Gtk.Overflow.HIDDEN) 完成（GTK4 CSS 无 overflow，preview_panel 先例）。
-   上边距 6px（sm）与标签行之间留段间距：标签条 tabbox 的上下 padding 已清零
-   （见上方 tabbar.inline 规则），卡片若继续贴着标签行，卡片顶边会与标签
-   按钮下沿糊在一起；6px 同时对齐 .sidebar-toolbar 的 6px 底距与编辑器侧
-   ShortcutsBar 的 margin_top，横向 6px 沿用卡片族的既有边距。 */
+   上边距 6px（sm）与标签行之间留段间距：Agent 标签条 tabbox 的上下
+   padding 已清零（见上方 tabbar.inline.agent-session-tabs 规则），卡片若
+   继续贴着标签行，卡片顶边会与标签按钮下沿糊在一起；6px 与侧栏工具栏
+   的底距同档，横向 6px 沿用卡片族的既有边距。 */
 .agent-terminal-card {
     margin: var(--setzer-spacing-sm) 6px 6px 6px;
     border-radius: 8px;

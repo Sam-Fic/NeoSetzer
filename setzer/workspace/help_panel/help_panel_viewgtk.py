@@ -127,7 +127,7 @@ class HelpPanelView(Gtk.Box):
         # results scroll below, and a compact StatusPage shows the no-results
         # empty state. This replaces the former double-CenterBox floating blob.
         self.search_content_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        self.search_content_box.set_margin_top(12)
+        # 顶部间距由 .sidebar-toolbar 的 6px 底距提供，不再叠加 12px。
         self.search_content_box.set_margin_bottom(12)
         # 左右内边距：让搜索框 / 计数 / 结果卡片都不贴侧栏边缘，留出呼吸空间，
         # 整体更紧凑、与设置列表页一致（设置页内容也有左右留白）。
@@ -274,10 +274,7 @@ class HelpPanelView(Gtk.Box):
                   'Search is still available — click a result to open it '
                   'in your web browser.'))
             self.content.add_css_class('dimmed')
-            self.content.set_margin_start(12)
-            self.content.set_margin_end(12)
-            self.content.set_margin_top(12)
-            self.content.set_margin_bottom(12)
+            # 外边距统一由 .preview-card 提供，避免在工具栏底距之外再叠 12px。
             self.user_content_manager = None
             self.settings = None
 

@@ -122,6 +122,9 @@ class MainWindow(Adw.ApplicationWindow):
         # shortcuts 设为 ALL（去掉 Ctrl+Tab/Ctrl+Shift+Tab，保留其余）。
         self.document_tabs = Adw.TabBar()
         self.document_tabs.add_css_class('inline')
+        # 主编辑器标签条专用钩子：只让它的 tabbox 承担到快捷栏的 6px 间距，
+        # 不波及 AI 页 Agent 会话标签条（后者由卡片 margin-top 提供间距）。
+        self.document_tabs.add_css_class('document-tabs')
         self.document_tabs.set_view(self.document_stack)
         self.document_tabs.set_autohide(True)
         # end_action_widget 与 start_action_widget 留空（保留为后续接

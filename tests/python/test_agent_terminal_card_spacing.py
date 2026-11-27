@@ -122,6 +122,18 @@ def _find_card(widget):
     return None
 
 
+def _find_tabbox(widget):
+    if widget.get_css_name() == 'tabbox':
+        return widget
+    child = widget.get_first_child()
+    while child is not None:
+        found = _find_tabbox(child)
+        if found is not None:
+            return found
+        child = child.get_next_sibling()
+    return None
+
+
 @unittest.skipUnless(gtk_ready, 'GTK display not available')
 class AgentTerminalCardSpacingTest(unittest.TestCase):
 
@@ -156,6 +168,14 @@ class AgentTerminalCardSpacingTest(unittest.TestCase):
         ok_card, box = card.compute_bounds(self.tabs)
         self.assertTrue(ok_row and ok_card, 'bounds unavailable')
         return box.get_y() - (row.get_y() + row.get_height())
+
+    def test_agent_tabbox_has_no_vertical_padding(self):
+        '''主编辑器标签条的 6px 底距不能外溢到 Agent 标签条。'''
+        self._build([])
+        tabbox = _find_tabbox(self.tabs.tab_bar)
+        self.assertIsNotNone(tabbox, 'tabbox not found')
+        padding = tabbox.get_style_context().get_padding()
+        self.assertEqual((padding.top, padding.bottom), (0, 0))
 
     def test_empty_placeholder_card_has_sm_gap(self):
         self._build([])
