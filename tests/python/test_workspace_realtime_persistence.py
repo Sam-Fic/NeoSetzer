@@ -87,6 +87,7 @@ _PERSISTENCE_METHODS, _PERSISTENCE_NAMESPACE = _workspace_members(
     '_collect_open_documents_data',
     '_save_untitled_content',
     '_restore_untitled_document',
+    '_compact_annotation_numbers',
     'remove_document',
 )
 

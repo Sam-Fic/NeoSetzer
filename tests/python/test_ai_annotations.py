@@ -204,10 +204,27 @@ class AiAnnotationsTest(unittest.TestCase):
 
         self.assertEqual((first['number'], second['number'], third['number']),
                          (4, 9, 12))
+        self.assertEqual((first['sequence'], second['sequence'], third['sequence']),
+                         (4, 9, 12))
         self.assertEqual((first['id'], second['id'], third['id']), (1, 2, 1))
         self.model.remove(first['id'])
         self.model.clear()
         self.assertEqual(self.model._next_number, 10)
+
+    def test_display_number_is_compacted_before_model_notification(self):
+        self.model.set_number_allocator(lambda: 7)
+        def compact():
+            for number, annotation in enumerate(self.model.get_all(), start=1):
+                annotation['number'] = number
+        self.model.set_number_compactor(compact)
+        observed = []
+        self.model.connect('annotations_changed',
+                           lambda model: observed.append(model.get_number(model.get_all()[0])))
+        self.select(0, 0, 0, 3)
+        annotation = self.model.add_from_selection()
+        self.assertEqual(annotation['sequence'], 7)
+        self.assertEqual(annotation['number'], 1)
+        self.assertEqual(observed, [1])
 
     def test_tooltip_contains_number_request_lines_and_snippet(self):
         self.model.set_number_allocator(lambda: 7)

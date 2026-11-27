@@ -310,10 +310,25 @@ class Workspace(Observable):
                     target_document.scroll_cursor_to_center()
 
     def allocate_annotation_number(self):
-        '''工作区内单调分配 AI 批注可见编号；删除和关闭文档均不复用。'''
+        '''工作区内单调分配 AI 批注内部创建序号；显示编号另行紧凑重排。'''
         number = self._next_annotation_number
         self._next_annotation_number += 1
         return number
+
+    def _compact_annotation_numbers(self):
+        '''按稳定创建顺序把当前工作区显示编号重排为 1..N。'''
+        entries = []
+        for document in self.open_documents:
+            model = getattr(document, 'ai_annotations', None)
+            if model is None:
+                continue
+            for annotation in model.get_all():
+                sequence = annotation.get('sequence', annotation.get('number', annotation['id']))
+                entries.append((sequence, document.get_filename() or '',
+                                annotation['id'], annotation))
+        entries.sort(key=lambda entry: entry[:3])
+        for number, entry in enumerate(entries, start=1):
+            entry[3]['number'] = number
 
     def add_document(self, document):
         if document in self.open_documents: return False
@@ -321,6 +336,7 @@ class Workspace(Observable):
         annotations = getattr(document, 'ai_annotations', None)
         if annotations is not None:
             annotations.set_number_allocator(self.allocate_annotation_number)
+            annotations.set_number_compactor(self._compact_annotation_numbers)
 
         if document.get_filename() == None:
             increment = ServiceLocator.get_increment('untitled_documents_added')
@@ -331,6 +347,7 @@ class Workspace(Observable):
             self.open_latex_documents.append(document)
         self._watch_document_state(document)
         DocumentSettings.load_document_state(document)
+        self._compact_annotation_numbers()
         self.add_change_code('new_document', document)
         self.add_change_code('ai_annotations_changed', document)
         # 新打开的 LaTeX 文档若已有根文档日志（如会话恢复后），立即同步其
@@ -387,6 +404,7 @@ class Workspace(Observable):
                     doc_preview.page_renderer.shutdown()
                 except Exception as e:
                     print(f'Warning: document.preview.page_renderer.shutdown() failed: {e}')
+        self._compact_annotation_numbers()
         if self.active_document == document:
             candidate = self.get_last_active_document()
             if candidate == None:
@@ -1146,6 +1164,7 @@ class Workspace(Observable):
         document = self._annotation_models.get(model)
         if document is None or document not in self.open_documents:
             return
+        self._compact_annotation_numbers()
         refresh_id = self._annotation_refresh_ids.pop(document, None)
         if refresh_id is not None:
             try:

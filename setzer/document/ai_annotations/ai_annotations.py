@@ -48,13 +48,14 @@ class AiAnnotations(Observable):
         self.document = document
         self.source_buffer = document.source_buffer
 
-        # 批注 dict 列表（按添加顺序）：id 是文档局部主键，number 是
-        # Workspace 分配的可见编号；marks 锚定选区，pdf_anchor 可选保存
-        # PDF 选区批注的原始位置。
+        # 批注 dict 列表（按添加顺序）：id 是文档局部主键，sequence 是
+        # Workspace 分配的稳定创建序号，number 是紧凑显示编号；marks 锚定
+        # 选区，pdf_anchor 可选保存 PDF 选区批注的原始位置。
         self._annotations = list()
         self._next_id = 1
         self._next_number = 1
         self._number_allocator = None
+        self._number_compactor = None
         self._sweep_idle_id = None
 
         rgba = Gdk.RGBA()
@@ -79,6 +80,7 @@ class AiAnnotations(Observable):
             self._detach(annotation)
         self._annotations.clear()
         self._number_allocator = None
+        self._number_compactor = None
 
     # ---- 查询 ----
 
@@ -94,8 +96,17 @@ class AiAnnotations(Observable):
         return annotation.get('number', annotation.get('id'))
 
     def set_number_allocator(self, allocator):
-        '''注入 Workspace 编号分配器；未注入时使用文档内单调编号。'''
+        '''注入 Workspace 内部序号分配器；未注入时使用文档内单调编号。'''
         self._number_allocator = allocator
+
+    def set_number_compactor(self, compactor):
+        '''注入 Workspace 显示编号重排器；在模型通知前同步执行。'''
+        self._number_compactor = compactor
+
+    def _notify_annotations_changed(self):
+        if self._number_compactor is not None:
+            self._number_compactor()
+        self.add_change_code('annotations_changed')
 
     def get_tooltip_text(self, annotation):
         '''源码 gutter、PDF 角标与 AI 侧栏共用的批注提示。'''
@@ -176,6 +187,7 @@ class AiAnnotations(Observable):
         self._next_number = max(self._next_number, number + 1)
         annotation = {
             'id': self._next_id,
+            'sequence': number,
             'number': number,
             'start_mark': start_mark,
             'end_mark': end_mark,
@@ -187,7 +199,7 @@ class AiAnnotations(Observable):
         }
         self._next_id += 1
         self._annotations.append(annotation)
-        self.add_change_code('annotations_changed')
+        self._notify_annotations_changed()
         return annotation
 
     def add_from_range(self, start_offset, end_offset, comment='', preset=None,
@@ -206,7 +218,7 @@ class AiAnnotations(Observable):
             return
         self._detach(annotation)
         self._annotations.remove(annotation)
-        self.add_change_code('annotations_changed')
+        self._notify_annotations_changed()
 
     def update(self, annotation_id, comment=None, preset=_UNSET):
         annotation = self.get_by_id(annotation_id)
@@ -216,13 +228,13 @@ class AiAnnotations(Observable):
             annotation['comment'] = comment
         if preset is not _UNSET:
             annotation['preset'] = preset
-        self.add_change_code('annotations_changed')
+        self._notify_annotations_changed()
 
     def clear(self):
         for annotation in list(self._annotations):
             self._detach(annotation)
         self._annotations.clear()
-        self.add_change_code('annotations_changed')
+        self._notify_annotations_changed()
 
     # ---- 内部 ----
 
@@ -254,5 +266,5 @@ class AiAnnotations(Observable):
                 self._annotations.remove(annotation)
                 removed = True
         if removed:
-            self.add_change_code('annotations_changed')
+            self._notify_annotations_changed()
         return False
