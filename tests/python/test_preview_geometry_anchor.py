@@ -18,7 +18,9 @@
 '''几何变化后预览视口的「页号 + 页内比例」锚定。
 
 增删页 / 纸张变化会作废旧 layout，若沿用绝对像素滚动偏移，画面会落在
-别的内容上。这里验证 PreviewLayout 的锚点换算与 Preview 的还原逻辑；
+别的内容上。视口尺寸变化（拖窗口、左侧栏展开/收起）会触发 fit 模式重算
+缩放并重建布局，同样需要锚定。这里验证 PreviewLayout 的锚点换算、
+Preview 的还原逻辑与 PreviewController 的尺寸变化锚定；
 方法体经 AST 提取 exec，不依赖 GTK 显示。
 '''
 
@@ -33,6 +35,8 @@ from setzer.document.preview.preview_layouter import PreviewLayout, PreviewLayou
 
 PREVIEW = (Path(__file__).resolve().parents[2]
            / 'setzer' / 'document' / 'preview' / 'preview.py')
+CONTROLLER = (Path(__file__).resolve().parents[2]
+              / 'setzer' / 'document' / 'preview' / 'preview_controller.py')
 
 PAGE_W = 612.0
 PAGE_H = 792.0
@@ -47,6 +51,32 @@ def _load_preview_method(method_name):
               if isinstance(node, ast.FunctionDef) and node.name == method_name)
     namespace = {}
     exec(compile(ast.Module(body=[fn], type_ignores=[]), str(PREVIEW), 'exec'),
+         namespace)
+    return namespace[method_name]
+
+
+class FakeGLib(object):
+    '''替代 GLib：记录 idle_add 而不真正排队，便于断言合并与执行顺序。'''
+
+    PRIORITY_HIGH_IDLE = 100
+    SOURCE_REMOVE = False
+    pending = None
+
+    @classmethod
+    def idle_add(cls, callback, priority=None, *arguments, **keywords):
+        cls.pending = callback
+        return 1
+
+
+def _load_controller_method(method_name):
+    '''取出 PreviewController 类中某个方法并 exec 成独立函数（无 gi 依赖）。'''
+    tree = ast.parse(CONTROLLER.read_text(encoding='utf-8'))
+    cls = next(node for node in tree.body
+               if isinstance(node, ast.ClassDef) and node.name == 'PreviewController')
+    fn = next(node for node in cls.body
+              if isinstance(node, ast.FunctionDef) and node.name == method_name)
+    namespace = {'GLib': FakeGLib}
+    exec(compile(ast.Module(body=[fn], type_ignores=[]), str(CONTROLLER), 'exec'),
          namespace)
     return namespace[method_name]
 
@@ -176,6 +206,180 @@ class ApplyPendingViewAnchorTest(unittest.TestCase):
         self.apply(model)
         model.scroll_to_position.assert_not_called()
         self.assertIsNone(model._pending_view_anchor)
+
+
+class ResizeViewportAnchorTest(unittest.TestCase):
+    '''视口尺寸变化（左侧栏展开/收起等）时 PreviewController 的视野锚定。'''
+
+    def setUp(self):
+        self.capture = _load_controller_method('_capture_viewport_anchor')
+        self.restore = _load_controller_method('_restore_viewport_anchor')
+
+    def _controller(self, layout, content, zoom_mode='fit_to_width',
+                    viewport=800):
+        preview = SimpleNamespace(
+            layout=layout,
+            poppler_document=object(),
+            zoom_manager=SimpleNamespace(zoom_mode=zoom_mode),
+            scroll_to_position=mock.Mock())
+        view = SimpleNamespace(content=content,
+                               get_viewport_width=lambda: viewport)
+        return SimpleNamespace(preview=preview, view=view)
+
+    def test_capture_records_page_ratio_and_page_relative_x(self):
+        layout = _build_layout(_sizes(4))
+        y = layout.page_y_starts[1] + 0.25 * layout.page_heights[1]
+        content = SimpleNamespace(scrolling_offset_y=y, scrolling_offset_x=7)
+        controller = self._controller(layout, content)
+        anchor = self.capture(controller)
+        self.assertEqual(anchor[0], 1)
+        self.assertAlmostEqual(anchor[1], 0.25, places=6)
+        self.assertEqual(anchor[2], 7 - layout.get_horizontal_margin(800))
+        self.assertEqual(anchor[3], 'fit_to_width')
+
+    def test_capture_without_layout_or_document_is_none(self):
+        layout = _build_layout(_sizes(2))
+        content = SimpleNamespace(scrolling_offset_y=0, scrolling_offset_x=0)
+        controller = self._controller(layout, content)
+        controller.preview.layout = None
+        self.assertIsNone(self.capture(controller))
+        controller.preview.layout = layout
+        controller.preview.poppler_document = None
+        self.assertIsNone(self.capture(controller))
+
+    def test_restore_maps_anchor_through_new_layout(self):
+        # 模拟 fit 缩放变小：页面高度减半，页顶位置随之变化。
+        new = _build_layout(_sizes(4, height=PAGE_H / 2))
+        anchor = (2, 0.5, 0, 'fit_to_width')
+        content = SimpleNamespace(scrolling_offset_x=0, scrolling_offset_y=0,
+                                  adjustment_x=mock.Mock(),
+                                  adjustment_y=mock.Mock())
+        content.adjustment_x.get_upper.return_value = 0
+        content.adjustment_y.get_upper.return_value = 0
+        controller = self._controller(new, content)
+        self.restore(controller, anchor)
+        expected_y = new.get_offset_for_anchor(2, 0.5)
+        expected_x = new.get_horizontal_margin(800)
+        controller.preview.scroll_to_position.assert_called_once_with(
+            expected_x, expected_y)
+        # 先抬高上界，避免还原值被旧画布尺寸钳制。
+        content.adjustment_y.set_upper.assert_called_once_with(new.canvas_height)
+        content.adjustment_x.set_upper.assert_called_once_with(new.canvas_width)
+
+    def test_restore_keeps_page_relative_x_when_horizontally_scrolled(self):
+        layout = _build_layout(_sizes(3))
+        content = SimpleNamespace(scrolling_offset_x=40, scrolling_offset_y=0,
+                                  adjustment_x=mock.Mock(),
+                                  adjustment_y=mock.Mock())
+        content.adjustment_x.get_upper.return_value = 0
+        content.adjustment_y.get_upper.return_value = 0
+        controller = self._controller(layout, content, zoom_mode='manual')
+        self.restore(controller, (1, 0.5, -10, 'manual'))
+        x, _ = controller.preview.scroll_to_position.call_args[0]
+        self.assertEqual(x, layout.get_horizontal_margin(800) - 10)
+
+    def test_restore_keeps_centered_x_for_fit_to_text_width(self):
+        layout = _build_layout(_sizes(3))
+        content = SimpleNamespace(scrolling_offset_x=123, scrolling_offset_y=0,
+                                  adjustment_x=mock.Mock(),
+                                  adjustment_y=mock.Mock())
+        content.adjustment_y.get_upper.return_value = 0
+        controller = self._controller(layout, content,
+                                      zoom_mode='fit_to_text_width')
+        self.restore(controller, (1, 0.5, -10, 'fit_to_text_width'))
+        args = controller.preview.scroll_to_position.call_args[0]
+        # 横向保持缩放管理器的居中结果，不被页面相对偏移覆盖。
+        self.assertEqual(args[0], 123)
+        content.adjustment_x.set_upper.assert_not_called()
+
+    def test_restore_without_anchor_or_layout_is_noop(self):
+        layout = _build_layout(_sizes(2))
+        content = SimpleNamespace(scrolling_offset_x=0, scrolling_offset_y=0,
+                                  adjustment_x=mock.Mock(),
+                                  adjustment_y=mock.Mock())
+        controller = self._controller(layout, content)
+        self.restore(controller, None)
+        controller.preview.layout = None
+        self.restore(controller, (0, 0.5, 0, 'fit_to_width'))
+        controller.preview.scroll_to_position.assert_not_called()
+
+    def test_size_change_defers_to_idle_and_coalesces(self):
+        '''尺寸变化推迟到空闲处理，连续多次只调度一次。'''
+        on_size_change = _load_controller_method('on_size_change')
+        FakeGLib.pending = None
+        controller = SimpleNamespace(
+            _size_change_idle_id=None,
+            _handle_size_change=lambda: None)
+        on_size_change(controller)
+        first = FakeGLib.pending
+        self.assertIsNotNone(first)
+        self.assertIsNotNone(controller._size_change_idle_id)
+        on_size_change(controller)
+        self.assertIs(FakeGLib.pending, first)
+
+    def test_handle_size_change_restores_after_zoom_update(self):
+        '''顺序要求：先记锚点，再重算缩放，最后还原。'''
+        handle = _load_controller_method('_handle_size_change')
+        calls = []
+        controller = SimpleNamespace(
+            _size_change_idle_id=7,
+            _capture_viewport_anchor=lambda: calls.append('capture') or ('a',),
+            _restore_viewport_anchor=lambda anchor: calls.append(
+                ('restore', anchor)),
+            update_cursor=lambda: calls.append('cursor'),
+            view=SimpleNamespace(get_viewport_width=lambda: 800),
+            preview=SimpleNamespace(
+                layout=None,
+                zoom_manager=SimpleNamespace(
+                    update_dynamic_zoom_levels=lambda: calls.append('zoom'))))
+        result = handle(controller)
+        self.assertEqual(calls, ['capture', 'zoom', ('restore', ('a',)),
+                                 'cursor'])
+        self.assertIsNone(controller._size_change_idle_id)
+        self.assertEqual(result, FakeGLib.SOURCE_REMOVE)
+
+    def test_size_change_rebuilds_layout_when_zoom_level_unchanged(self):
+        '''宽度变了但缩放级别没变（手动缩放 / 适应页高）：几何也要刷新。'''
+        handle = _load_controller_method('_handle_size_change')
+        old_layout = SimpleNamespace(viewport_width=700)
+        preview = SimpleNamespace(
+            layout=old_layout,
+            zoom_manager=SimpleNamespace(
+                update_dynamic_zoom_levels=mock.Mock(),
+                rebuild_layout=mock.Mock()))
+        controller = SimpleNamespace(
+            _size_change_idle_id=None,
+            _capture_viewport_anchor=lambda: None,
+            _restore_viewport_anchor=mock.Mock(),
+            update_cursor=mock.Mock(),
+            view=SimpleNamespace(get_viewport_width=lambda: 900),
+            preview=preview)
+        handle(controller)
+        preview.zoom_manager.rebuild_layout.assert_called_once_with()
+
+    def test_size_change_skips_rebuild_when_layout_follows_zoom(self):
+        '''fit_to_width 已随缩放重建过布局时不再多建一次。'''
+        handle = _load_controller_method('_handle_size_change')
+        old_layout = SimpleNamespace(viewport_width=700)
+
+        def _update():
+            # 模拟 set_zoom_level 重建布局。
+            preview.layout = SimpleNamespace(viewport_width=900)
+
+        preview = SimpleNamespace(
+            layout=old_layout,
+            zoom_manager=SimpleNamespace(
+                update_dynamic_zoom_levels=_update,
+                rebuild_layout=mock.Mock()))
+        controller = SimpleNamespace(
+            _size_change_idle_id=None,
+            _capture_viewport_anchor=lambda: None,
+            _restore_viewport_anchor=mock.Mock(),
+            update_cursor=mock.Mock(),
+            view=SimpleNamespace(get_viewport_width=lambda: 900),
+            preview=preview)
+        handle(controller)
+        preview.zoom_manager.rebuild_layout.assert_not_called()
 
 
 if __name__ == '__main__':

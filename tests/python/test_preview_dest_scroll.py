@@ -30,6 +30,7 @@ from pathlib import Path
 from types import SimpleNamespace
 import unittest
 
+from setzer.document.preview import annotation_geometry
 from setzer.document.preview.preview_layouter import PreviewLayouter
 
 
@@ -45,7 +46,7 @@ N_PAGES = 14
 PAGE_GAP = 10
 
 
-def _preview_method(name):
+def _preview_method(name, **namespace):
     '''取出 Preview 类中某个方法并 exec 成独立函数（无 gi 依赖）。'''
     tree = ast.parse(PREVIEW_SOURCE.read_text(encoding='utf-8'))
     preview_class = next(
@@ -56,7 +57,7 @@ def _preview_method(name):
         node for node in preview_class.body
         if isinstance(node, ast.FunctionDef) and node.name == name
     )
-    namespace = {}
+    namespace = {'annotation_geometry': annotation_geometry, **namespace}
     module = ast.Module(body=[method], type_ignores=[])
     exec(compile(ast.fix_missing_locations(module), str(PREVIEW_SOURCE), 'exec'),
          namespace)
@@ -66,7 +67,9 @@ def _preview_method(name):
 class _Content:
     def __init__(self):
         self.scrolling_offset_x = 0
+        self.scrolling_offset_y = 0
         self.width = 600
+        self.height = 400
         self.calls = []
 
     def scroll_to_position(self, position):
@@ -111,6 +114,7 @@ class _PreviewModel:
         self.rotation = rotation
         self.view = _View(content)
         self._sizes = sizes
+        self.page_sizes = [(size.width, size.height) for size in sizes]
         self.original_to_canvas_calls = []
 
     def get_page_height(self, page):
@@ -235,6 +239,135 @@ class TestScrollDestOnScreen(unittest.TestCase):
         model.layout = None
         self.scroll_dest(model, _dest(1))
         self.assertEqual(content.calls, [])
+
+
+class TestPreviewMixedPageGeometry(unittest.TestCase):
+
+    def test_canvas_mapping_round_trips_on_target_page_for_all_rotations(self):
+        to_canvas = _preview_method('original_to_canvas')
+        to_original = _preview_method('_displayed_to_unrotated')
+        sizes = [SimpleNamespace(width=200, height=100),
+                 SimpleNamespace(width=300, height=500)]
+        point = (35.0, 120.0)
+        for rotation in (0, 90, 180, 270):
+            with self.subTest(rotation=rotation):
+                model, layout, _ = _build(rotation=rotation, sizes=sizes)
+                model.original_to_canvas = to_canvas.__get__(model)
+                model._displayed_to_unrotated = to_original.__get__(model)
+                canvas = model.original_to_canvas(1, *point)
+                margin = layout.get_horizontal_margin(model.view.get_viewport_width())
+                expected_local = annotation_geometry.original_point_to_page_local(
+                    point, (300, 500), rotation, layout.scale_factor)
+                self.assertAlmostEqual(canvas[0], margin + expected_local[0])
+                self.assertAlmostEqual(canvas[1], layout.get_page_top(1) + expected_local[1])
+                restored = model._displayed_to_unrotated(
+                    canvas[0] - margin, canvas[1] - layout.get_page_top(1), layout, 1)
+                self.assertAlmostEqual(restored[0], point[0])
+                self.assertAlmostEqual(restored[1], point[1])
+
+    def test_synctex_scroll_uses_rotated_target_page_bounding_box(self):
+        scroll = _preview_method('_scroll_to_rectangle')
+        to_canvas = _preview_method('original_to_canvas')
+        sizes = [SimpleNamespace(width=200, height=100),
+                 SimpleNamespace(width=300, height=500)]
+        position = {'page': 2, 'h': 20.0, 'v': 140.0,
+                    'width': 30.0, 'height': 12.0}
+        for rotation in (0, 90, 180, 270):
+            with self.subTest(rotation=rotation):
+                model, _, content = _build(rotation=rotation, sizes=sizes)
+                model.original_to_canvas = to_canvas.__get__(model)
+                model._scroll_to_rectangle = scroll.__get__(model)
+                first = model.original_to_canvas(1, 20.0, 128.0)
+                second = model.original_to_canvas(1, 50.0, 140.0)
+                left, top = min(first[0], second[0]), min(first[1], second[1])
+                width, height = abs(second[0] - first[0]), abs(second[1] - first[1])
+                expected = (max(min(left - 18, content.scrolling_offset_x),
+                                left + width - content.width + 18),
+                            top + max(0, height / 2 - content.height * 0.3))
+                self.assertTrue(model._scroll_to_rectangle(position))
+                self.assertEqual(len(content.calls), 1)
+                self.assertAlmostEqual(content.calls[0][0], expected[0])
+                self.assertAlmostEqual(content.calls[0][1], expected[1])
+
+
+class _FakeRectangle:
+    def __init__(self):
+        self.x1 = self.y1 = self.x2 = self.y2 = 0.0
+
+
+class _FakeRegion:
+    def __init__(self, rect, scale):
+        self._rect = (rect.x1 * scale, rect.y1 * scale,
+                      rect.x2 * scale, rect.y2 * scale)
+
+    def num_rectangles(self):
+        return 1
+
+    def get_rectangle(self, index):
+        x1, y1, x2, y2 = self._rect
+        return SimpleNamespace(x=x1, y=y1, width=x2 - x1, height=y2 - y1)
+
+
+class _FakePage:
+    def get_selected_region(self, scale, rotation, rect):
+        return _FakeRegion(rect, scale)
+
+    def get_text_layout(self):
+        raise RuntimeError('stub page has no glyph layout')
+
+
+class _FakePoppler:
+    Rectangle = _FakeRectangle
+
+
+class TestTextSelectionGeometry(unittest.TestCase):
+
+    def test_selection_rect_is_page_points_not_double_scaled(self):
+        '''框选换算成 PDF points 时只除一次 scale_factor。
+
+        _displayed_to_unrotated 重构后已返回未旋转 PDF points，调用处若
+        仍再除一次 scale，选区 rect（及其后的高亮精修）会按 zoom 倍率
+        缩小，表现为鼠标选中的高亮与文字错位。
+        '''
+        recompute = _preview_method('_recompute_text_selection_regions',
+                                    Poppler=_FakePoppler)
+        to_original = _preview_method('_displayed_to_unrotated')
+        refine = _preview_method('_refine_selection_region')
+        glyphs = _preview_method('_get_text_layout_glyphs')
+        scale = 2.0
+        layout = SimpleNamespace(
+            scale_factor=scale,
+            rotation=0,
+            get_horizontal_margin=lambda window_width: 100,
+            get_page_by_offset=lambda y: 1,
+            get_page_top=lambda page: 10,
+            get_page_height=lambda page: 800 * scale,
+            get_page_width=lambda page: 600 * scale,
+        )
+        model = SimpleNamespace(
+            layout=layout,
+            rotation=0,
+            page_sizes=[(600, 800)],
+            poppler_document=SimpleNamespace(
+                get_n_pages=lambda: 1,
+                get_page=lambda page: _FakePage()),
+            view=SimpleNamespace(content=SimpleNamespace(width=1400)),
+            text_selection={'anchor': (300, 310), 'head': (500, 410)},
+            text_selection_regions={},
+            text_selection_rects={},
+            _text_layout_cache={},
+        )
+        model._displayed_to_unrotated = to_original.__get__(model)
+        model._refine_selection_region = refine.__get__(model)
+        model._get_text_layout_glyphs = glyphs.__get__(model)
+        recompute(model)
+
+        rect = model.text_selection_rects[0]
+        self.assertAlmostEqual(rect.x1, 100, places=6)
+        self.assertAlmostEqual(rect.y1, 150, places=6)
+        self.assertAlmostEqual(rect.x2, 200, places=6)
+        self.assertAlmostEqual(rect.y2, 200, places=6)
+        self.assertAlmostEqual(model.text_selection_regions[0][0][0], 100, places=6)
 
 
 if __name__ == '__main__':

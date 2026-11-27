@@ -49,7 +49,8 @@ class TestPreviewResizeDrawing(unittest.TestCase):
                             height = width * 2
                             layout = SimpleNamespace(page_width_original=width,
                                                      page_height_original=height,
-                                                     hidpi_factor=hidpi)
+                                                     hidpi_factor=hidpi,
+                                                     get_page_original_size=lambda page: (width, height))
                             out_w, out_h = (height, width) if rotation in (90, 270) else (width, height)
                             target = cairo.ImageSurface(cairo.FORMAT_ARGB32, out_w + 20, out_h + 20)
                             ctx = cairo.Context(target)

@@ -103,6 +103,8 @@ class PreviewController(object):
         self._MAGNIFIER_DIAMETER = self.view.magnifier.diameter
         self._MAGNIFIER_MIN_INTERVAL_S = 1.0 / 60.0
         self._MAGNIFIER_MIN_MOVE_PX = 3.0
+        # 视口尺寸变化的延迟处理（合并动画期间的多次 size_changed）。
+        self._size_change_idle_id = None
 
         # 键盘导航：PgUp/PgDn 翻页、Home/End 首末页、方向键微调、Ctrl+G 跳页。
         key_controller = Gtk.EventControllerKey()
@@ -111,8 +113,79 @@ class PreviewController(object):
         self.view.add_controller(key_controller)
 
     def on_size_change(self, *arguments):
+        # 视口尺寸变化是在布局/分配过程中由 adjustment 的 page-size 变化触发的。
+        # 若在此期间同步重建布局、改画布尺寸并设置滚动值，ScrolledWindow 要到
+        # 之后的分配才把绘图区挪到新位置：画面会先按旧位移绘制，等分配真正发生
+        # 后再整体跳一下（减弱动画时侧栏瞬间切换，这一跳最明显）。推迟到空闲
+        # 阶段处理，让几何与滚动值在下一帧分配前就绪；连续多次变化只处理一次。
+        if self._size_change_idle_id is not None:
+            return
+        self._size_change_idle_id = GLib.idle_add(
+            self._handle_size_change, priority=GLib.PRIORITY_HIGH_IDLE)
+
+    def _handle_size_change(self):
+        self._size_change_idle_id = None
+        # 先记下当前视野（页号 + 页内比例），fit 模式重算缩放并重建布局后再
+        # 还原；若沿用绝对像素偏移，重建后画面会落到别的内容上。
+        anchor = self._capture_viewport_anchor()
+        previous_layout = self.preview.layout
         self.preview.zoom_manager.update_dynamic_zoom_levels()
+        # fit 级别恰好不变时（手动缩放、适应页高下只变宽），缩放管理器不会
+        # 经 set_zoom_level 重建布局，画布里仍是旧视口算出的页边距与画布
+        # 宽度，页面会横向偏移甚至被裁掉。显式刷新一次几何（缩放值不变）。
+        if (previous_layout is not None
+                and self.preview.layout is previous_layout
+                and getattr(previous_layout, 'viewport_width', None)
+                != self.view.get_viewport_width()):
+            self.preview.zoom_manager.rebuild_layout()
+        self._restore_viewport_anchor(anchor)
         self.update_cursor()
+        return GLib.SOURCE_REMOVE
+
+    def _capture_viewport_anchor(self):
+        '''记录视口左上角在文档中的位置，供视口尺寸变化后还原。
+
+        返回 (page, ratio, x_in_page, zoom_mode)；布局未建立时返回 None。
+        x_in_page 是横向滚动偏移相对页面左边距的量：手动缩放 / fit_to_height
+        下页面可能比视口宽，宽度变化后需保持同一段内容在视口内。'''
+        layout = self.preview.layout
+        if layout is None or self.preview.poppler_document is None:
+            return None
+        content = self.view.content
+        anchor = layout.get_viewport_anchor(content.scrolling_offset_y)
+        if anchor is None:
+            return None
+        margin = layout.get_horizontal_margin(self.view.get_viewport_width())
+        return (anchor[0], anchor[1],
+                content.scrolling_offset_x - margin,
+                self.preview.zoom_manager.zoom_mode)
+
+    def _restore_viewport_anchor(self, anchor):
+        '''把视野还原到 _capture_viewport_anchor 记录的位置。
+
+        fit_to_text_width 的横向位置由缩放管理器居中决定，这里只还原纵向；
+        其余模式同时按新的页面左边距还原横向偏移。布局刚重建，ScrolledWindow
+        的 adjustment 上界要等下一次分配才更新，先按已知的新画布尺寸抬高上界，
+        避免还原值被旧上界钳制（与 preview_zoom_manager 的水平居中做法一致）。'''
+        if anchor is None:
+            return
+        layout = self.preview.layout
+        if layout is None:
+            return
+        page, ratio, x_in_page, mode = anchor
+        content = self.view.content
+        y = layout.get_offset_for_anchor(page, ratio)
+        content.adjustment_y.set_upper(
+            max(layout.canvas_height, content.adjustment_y.get_upper()))
+        if mode == 'fit_to_text_width':
+            # 水平居中已由 zoom manager 完成，保持其设定值。
+            x = content.scrolling_offset_x
+        else:
+            margin = layout.get_horizontal_margin(self.view.get_viewport_width())
+            content.adjustment_x.set_upper(
+                max(layout.canvas_width, content.adjustment_x.get_upper()))
+            x = max(margin + x_in_page, 0)
+        self.preview.scroll_to_position(x, y)
 
     def on_scrolling_offset_change(self, *arguments):
         self.preview.update_position()

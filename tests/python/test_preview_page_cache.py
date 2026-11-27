@@ -89,6 +89,11 @@ class _Layout:
     def get_page_by_offset(offset):
         return 1
 
+    def get_page_original_size(self, page):
+        if page != 0:
+            return None
+        return self.page_width_original, self.page_height_original
+
 
 class _Content:
     scrolling_offset_y = 0

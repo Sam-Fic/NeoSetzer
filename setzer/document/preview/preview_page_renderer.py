@@ -23,7 +23,6 @@ import cairo
 
 import threading, queue
 import time
-import math
 import numpy as np
 
 from setzer.app.color_manager import ColorManager
@@ -664,9 +663,11 @@ class PreviewPageRenderer(Observable):
                 if item is None:
                     self._pending_page_renders.pop(page_number, None)
                     continue
+                original_size = layout.get_page_original_size(page_number)
                 if (item[3] != current_version
-                        or item[1] != int(layout.page_width_original)
-                        or item[2] != int(layout.page_height_original)
+                        or original_size is None
+                        or item[1] != int(original_size[0])
+                        or item[2] != int(original_size[1])
                         or not self.visible_pages_additional[0] <= page_number <= self.visible_pages_additional[1]):
                     continue
                 # 原子替换同一页的 surface；旧图一直保留到这里，没有超时白屏。
@@ -684,21 +685,60 @@ class PreviewPageRenderer(Observable):
         if not is_active: return
         if self.preview.layout == None: return
 
-        hidpi_factor = self.preview.layout.hidpi_factor
-        # Textures are always rendered at the un-rotated page dimensions.
-        page_width = int(self.preview.layout.page_width_original)
-        page_height = int(self.preview.layout.page_height_original)
-        # The number of pages that fit vertically depends on the displayed
-        # (possibly rotated) page height.
-        displayed_page_height = int(self.preview.layout.page_height)
+        layout = self.preview.layout
+        hidpi_factor = layout.hidpi_factor
+        n_pages = self.preview.poppler_document.get_n_pages()
+        if n_pages <= 0:
+            with self.visible_pages_lock:
+                self.visible_pages = list()
+                self.visible_pages_additional = [0, -1]
+            self.page_width = None
+            return
 
+        # 视口范围按真实页顶/页高定位；混合尺寸或旋转后不能再用首页高度
+        # 估算“一屏几页”。
         offset = self.preview.view.content.scrolling_offset_y
-        current_page = self.preview.layout.get_page_by_offset(offset) - 1
+        viewport_height = max(0, self.preview.view.get_allocated_height())
+        current_page = max(0, min(layout.get_page_by_offset(offset) - 1, n_pages - 1))
+        last_page = max(0, min(layout.get_page_by_offset(offset + viewport_height) - 1,
+                               n_pages - 1))
+        visible_pages = [current_page, last_page]
 
-        visible_pages = [current_page, min(current_page + math.floor(self.preview.view.get_allocated_height() / displayed_page_height) + 1, self.preview.poppler_document.get_n_pages() - 1)]
+        def page_pixels(page_number):
+            original_size = layout.get_page_original_size(page_number)
+            if original_size is None:
+                return 0
+            return (max(1, int(original_size[0]))
+                    * max(1, int(original_size[1]))
+                    * hidpi_factor * hidpi_factor)
 
-        max_additional_pages = max(math.floor(self.maximum_rendered_pixels / (page_width * page_height * hidpi_factor * hidpi_factor) - visible_pages[1] + visible_pages[0]), 0)
-        visible_pages_additional = [max(int(visible_pages[0] - max_additional_pages / 2), 0), min(int(visible_pages[1] + max_additional_pages / 2), self.preview.poppler_document.get_n_pages() - 1)]
+        # 预取预算按每页真实像素量扣减，并优先向页数较少的一侧扩展，
+        # 保持以视口为中心。超大页不会因首页面积估算而突破内存预算。
+        lo, hi = visible_pages
+        remaining = max(self.maximum_rendered_pixels
+                        - sum(page_pixels(page) for page in range(lo, hi + 1)), 0)
+        while remaining > 0 and (lo > 0 or hi < n_pages - 1):
+            options = []
+            if lo > 0:
+                options.append((lo - 1, 'below'))
+            if hi < n_pages - 1:
+                options.append((hi + 1, 'above'))
+            below_count = visible_pages[0] - lo
+            above_count = hi - visible_pages[1]
+            options.sort(key=lambda item: (
+                item[1] != ('below' if below_count <= above_count else 'above'),
+                page_pixels(item[0])))
+            chosen = next((item for item in options
+                           if page_pixels(item[0]) <= remaining), None)
+            if chosen is None:
+                break
+            page_number, side = chosen
+            remaining -= page_pixels(page_number)
+            if side == 'below':
+                lo = page_number
+            else:
+                hi = page_number
+        visible_pages_additional = [lo, hi]
 
         # 缓存版本号 = 内存 Poppler 文档的版本（preview.pdf_version），而非
         # 磁盘 mtime：编译期间编译器改写磁盘 PDF（mtime 一直变），但内存文档
@@ -715,7 +755,8 @@ class PreviewPageRenderer(Observable):
         with self.visible_pages_lock:
             self.visible_pages = visible_pages
             self.visible_pages_additional = visible_pages_additional
-        self.page_width = page_width
+        first_original_size = layout.get_page_original_size(current_page)
+        self.page_width = int(first_original_size[0]) if first_original_size is not None else None
         self.pdf_version = pdf_version
 
         if self.preview.recolor_pdf:
@@ -771,18 +812,24 @@ class PreviewPageRenderer(Observable):
         vp_lo, vp_hi = visible_pages[0], visible_pages[1]
         color_key = None if colors is None else tuple(
             (c.red, c.green, c.blue, c.alpha) for c in colors)
-        # 入队去重键：版本一致即可（hash 表与 pdf_version 同点换装，见
-        # Preview.notify_page_hashes，版本一致 ⇔ 表一致，不必进键）。
-        target = (page_width, page_height, scale_factor, hidpi_factor, pdf_version, color_key)
+        # 公共渲染参数；页面尺寸在逐页循环中加入去重键，避免混合 PDF
+        # 的不同页面共享同一目标尺寸。
+        common_target = (scale_factor, hidpi_factor, pdf_version, color_key)
         # 滚出缓存区的未完成任务也失效；重新滚入时可以正常重新排队。
         for page_number in list(self._pending_page_renders):
             if not lo <= page_number <= hi:
                 del self._pending_page_renders[page_number]
                 with self.page_render_count_lock:
                     page_render_count[page_number] = page_render_count.get(page_number, 0) + 1
-        # 全分辨率纹理的设备像素宽，用于识别低分辨率 draft 占位。
-        full_device_width = page_width * hidpi_factor
         for page_number in range(lo, hi + 1):
+            original_size = layout.get_page_original_size(page_number)
+            if original_size is None:
+                continue
+            page_width = int(original_size[0])
+            page_height = int(original_size[1])
+            target = (page_width, page_height) + common_target
+            # 全分辨率纹理的设备像素宽，用于识别低分辨率 draft 占位。
+            full_device_width = page_width * hidpi_factor
             page_data = rendered_pages.get(page_number)
             # 版本不匹配的占位条目（旧 PDF 纹理）同样触发重绘：保留显示但
             # 必须排队产出新版本结果来替换。低分辨率 draft 占位（快速滚动

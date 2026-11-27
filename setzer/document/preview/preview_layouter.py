@@ -45,6 +45,9 @@ class PreviewLayouter(Observable):
             window_width = self.view.get_viewport_width()
 
             layout = PreviewLayout(self.view.get_scale_factor())
+            # 记录生成布局时的视口宽：视口宽度变化但缩放级别不变时
+            # （手动缩放 / 适应页高），需要据此判断画布边距是否已过期。
+            layout.viewport_width = window_width
             layout.scale_factor = self.preview.zoom_manager.get_zoom_level() * layout.hidpi_factor
 
             # Displayed (canvas) page dimensions honor the preview rotation:
@@ -55,21 +58,10 @@ class PreviewLayouter(Observable):
             # 所有页等高。任何破坏等高的情形（\enlargethispage、A3 横排插图、
             # paper size 变化）都会算错页号与滚动位置。改 per-page：
             # page_heights / page_y_starts 是关键缓存，bisect 替换整除。
-            pw = self.preview.page_width
-            ph = self.preview.page_height
             rotation = self.preview.rotation
-            if rotation in (90, 270):
-                disp_pw, disp_ph = ph, pw
-            else:
-                disp_pw, disp_ph = pw, ph
-            # 兼容旧调用：page_width / page_height 仍设为首页值（旧代码 +
-            # 渐变路径共用）。新代码应优先用 layout.page_widths[i] /
-            # page_heights[i] / get_page_top / get_page_height 等 per-page API。
-            layout.page_width = layout.scale_factor * disp_pw
-            layout.page_height = layout.scale_factor * disp_ph
-            layout.page_width_original = layout.scale_factor * pw
-            layout.page_height_original = layout.scale_factor * ph
-            layout.rotation = rotation
+            page_widths = []
+            page_heights = []
+            page_original_sizes = []
 
             layout.page_gap = layout.hidpi_factor * 10
             # 描边：draw_page_background_and_outline 先填一个略大的
@@ -85,25 +77,39 @@ class PreviewLayouter(Observable):
             layout.vertical_padding = layout.page_gap * 1
 
             n_pages = len(self.preview.page_sizes)
-            page_heights = []
             page_y_starts = []
             cumulative = layout.vertical_padding
             for width, height in self.preview.page_sizes:
-                page_disp_ph = width if rotation in (90, 270) else height
-                ph_px = layout.scale_factor * page_disp_ph
-                page_heights.append(ph_px)
+                original_width = layout.scale_factor * width
+                original_height = layout.scale_factor * height
+                if rotation in (90, 270):
+                    disp_pw, disp_ph = original_height, original_width
+                else:
+                    disp_pw, disp_ph = original_width, original_height
+                page_widths.append(disp_pw)
+                page_heights.append(disp_ph)
+                page_original_sizes.append((original_width, original_height))
                 page_y_starts.append(cumulative)
-                cumulative += ph_px + layout.page_gap
+                cumulative += disp_ph + layout.page_gap
+            # 兼容旧调用：单值字段保留首页几何；新代码使用 per-page API。
+            if n_pages > 0:
+                layout.page_width = page_widths[0]
+                layout.page_height = page_heights[0]
+                layout.page_width_original, layout.page_height_original = page_original_sizes[0]
+            layout.rotation = rotation
             # canvas 高度 = 最后一页底 + 底部 vertical_padding（与原公式
             # "n * (h + gap) - gap + 2 * padding" 等价当 per-page 相同时）。
             if n_pages > 0:
                 layout.canvas_height = page_y_starts[-1] + page_heights[-1] + layout.vertical_padding
             else:
                 layout.canvas_height = 2 * layout.vertical_padding
+            layout.page_widths = page_widths
             layout.page_heights = page_heights
+            layout.page_original_sizes = page_original_sizes
             layout.page_y_starts = page_y_starts
 
-            layout.canvas_width = layout.page_width + 2 * layout.get_horizontal_margin(window_width)
+            max_page_width = max(page_widths, default=0)
+            layout.canvas_width = max_page_width + 2 * layout.get_horizontal_margin(window_width)
             self.update_synctex_rectangles(layout)
             self.update_diff_rectangles(layout)
             return layout
@@ -161,6 +167,8 @@ class PreviewLayout(object):
         self.vertical_padding = None
         self.canvas_width = None
         self.canvas_height = None
+        # 生成该布局时使用的视口宽（见 create_layout）。
+        self.viewport_width = None
         self.scale_factor = None
         self.rotation = None
         self.visible_synctex_rectangles = dict()
@@ -169,11 +177,14 @@ class PreviewLayout(object):
         # page_heights[i] 是第 i 页的 canvas 像素高（含 rotation 后的
         # 显示尺寸）；page_y_starts[i] 是第 i 页顶部的 canvas y 坐标。
         # 二者长度 = n_pages，索引 0-based。
+        self.page_widths = None
         self.page_heights = None
+        self.page_original_sizes = None
         self.page_y_starts = None
 
     def get_horizontal_margin(self, window_width):
-        return int(max((window_width - self.page_width) / 2, 0))
+        page_width = max(self.page_widths, default=self.page_width or 0)
+        return int(max((window_width - page_width) / 2, 0))
 
     def get_page_count(self):
         '''总页数。无 layout 时返回 0。'''
@@ -181,11 +192,24 @@ class PreviewLayout(object):
             return 0
         return len(self.page_y_starts)
 
+    def get_page_width(self, page):
+        """第 page 页旋转后的 canvas 像素宽（0-based）。越界返回 None。"""
+        if self.page_widths is None or page < 0 or page >= len(self.page_widths):
+            return None
+        return self.page_widths[page]
+
     def get_page_height(self, page):
         '''第 page 页的 canvas 像素高（0-based）。无 layout 或越界返回 None。'''
         if self.page_heights is None or page < 0 or page >= len(self.page_heights):
             return None
         return self.page_heights[page]
+
+    def get_page_original_size(self, page):
+        """第 page 页未旋转的 canvas 像素宽高（0-based）。越界返回 None。"""
+        if (self.page_original_sizes is None or page < 0
+                or page >= len(self.page_original_sizes)):
+            return None
+        return self.page_original_sizes[page]
 
     def get_page_top(self, page):
         '''第 page 页顶部的 canvas y 坐标（0-based）。无 layout 或越界返回 None。'''
@@ -268,12 +292,13 @@ class PreviewLayout(object):
         if idx >= n:
             idx = n - 1
         page_h = self.page_heights[idx]
+        page_w = self.page_widths[idx]
         # gap 判定：y 在「page_y_starts[idx] + page_h」之后（落在页间 gap）
         # 视为不在任何页面上。
         if y - self.page_y_starts[idx] > page_h:
             return None
         h_margin = self.get_horizontal_margin(window_width)
-        if x < h_margin or x > (h_margin + self.page_width):
+        if x < h_margin or x > (h_margin + page_w):
             return None
 
         page_number = idx  # 0-based，保留原 API 语义
@@ -285,10 +310,9 @@ class PreviewLayout(object):
             # x_offset / y_offset are now in displayed box-local coords (CSS,
             # y-down). Invert the rotation transform used when drawing the page
             # to recover the original (un-rotated) page coordinates.
-            disp_w = self.page_width
-            disp_h = self.page_height
-            orig_w = self.page_width_original
-            orig_h = self.page_height_original
+            disp_w = page_w
+            disp_h = page_h
+            orig_w, orig_h = self.page_original_sizes[idx]
             cx = disp_w / 2.0
             cy = disp_h / 2.0
             ocx = orig_w / 2.0

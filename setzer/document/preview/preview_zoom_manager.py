@@ -294,4 +294,18 @@ class PreviewZoomManager(Observable):
     def get_zoom_level(self):
         return self.zoom_level
 
+    def rebuild_layout(self):
+        '''按当前缩放重建布局，仅刷新几何（页边距 / 画布尺寸），不改缩放。
+
+        视口宽度变化但 fit 级别恰好不变时（手动缩放、适应页高），
+        update_dynamic_zoom_levels 不会经过 set_zoom_level，布局里仍是旧
+        视口算出的水平边距与画布宽度，页面会横向偏移甚至被裁掉。'''
+        if self.preview.layout is None:
+            return
+        layout = self.preview.layouter.create_layout()
+        if layout is None:
+            return
+        self.preview.layout = layout
+        self.preview.add_change_code('layout_changed')
+
 

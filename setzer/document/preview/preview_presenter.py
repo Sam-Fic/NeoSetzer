@@ -75,6 +75,7 @@ class PreviewPresenter(object):
 
         self.view.drawing_area.set_draw_func(self.draw)
 
+
         self.preview.connect('pdf_changed', self.on_pdf_changed)
         self.preview.connect('layout_changed', self.on_layout_changed)
         self.preview.connect('pdf_load_failed', self.on_pdf_load_failed)
@@ -446,19 +447,20 @@ class PreviewPresenter(object):
         rotation = self.preview.rotation
         page_heights = layout.page_heights
         for page_number in range(first_page, last_page + 1):
-            # per-page：取该页的宽 / 高（旋转后）传给 draw_page_background。
-            # 旧逻辑用单一 layout.page_width / page_height，假定等高。
-            page_w_px, page_h_px = layout.page_width, page_heights[page_number]
+            # 每页使用自身显示尺寸；混合页面宽度下不能沿用首页宽度。
+            page_w_px = layout.get_page_width(page_number)
+            page_h_px = page_heights[page_number]
             self.draw_page_background_and_outline(ctx, layout, border_color, page_bg_color,
                                                   page_w_px, page_h_px)
             if rotation != 0:
                 # Draw the un-rotated texture (and synctex highlight) inside a
                 # rotation transform so it appears rotated within the page box.
                 ctx.save()
-                # 旋转中心用当前页的 displayed 中心（per-page h 已变化）。
+                # 旋转中心与未旋转纹理原点都必须使用目标页自身尺寸。
+                original_width, original_height = layout.get_page_original_size(page_number)
                 ctx.translate(page_w_px / 2.0, page_h_px / 2.0)
                 ctx.rotate(math.radians(rotation))
-                ctx.translate(-layout.page_width_original / 2.0, -layout.page_height_original / 2.0)
+                ctx.translate(-original_width / 2.0, -original_height / 2.0)
                 self.draw_rendered_page(ctx, page_number, layout)
                 self.draw_synctex_rectangles(ctx, page_number, synctex_color)
                 self.draw_diff_rectangles(ctx, page_number)
@@ -550,8 +552,9 @@ class PreviewPresenter(object):
         # scale × hidpi / divisor，故 css/device = int(css)/surface（= divisor/hidpi）。
         # 用 int(css) 而非浮点 page_*_original 可消除 int 截断带来的拉伸 δ
         # （否则内容被放大 (1+δ)，页底偏 ~1px，分数缩放下更明显）。
-        ctx.scale(int(layout.page_width_original) / surface_w,
-                  int(layout.page_height_original) / surface_h)
+        original_width, original_height = layout.get_page_original_size(page_number)
+        ctx.scale(int(original_width) / surface_w,
+                  int(original_height) / surface_h)
         ctx.set_source_surface(surface, 0, 0)
         ctx.rectangle(0, 0, surface_w, surface_h)
         ctx.fill()
@@ -588,7 +591,7 @@ class PreviewPresenter(object):
             overlay = self._get_synctex_overlay(page_number, rectangles, layout,
                                                 surface.get_width(), surface.get_height())
             if overlay is not None:
-                self._paint_device_overlay(ctx, overlay, layout,
+                self._paint_device_overlay(ctx, overlay, layout, page_number,
                                            surface.get_width(), surface.get_height(),
                                            alpha, cairo.Operator.MULTIPLY)
                 return
@@ -625,7 +628,7 @@ class PreviewPresenter(object):
             overlay = self._get_diff_overlay(page_number, rectangles, layout,
                                              surface.get_width(), surface.get_height())
             if overlay is not None:
-                self._paint_device_overlay(ctx, overlay, layout,
+                self._paint_device_overlay(ctx, overlay, layout, page_number,
                                            surface.get_width(), surface.get_height())
                 return
         # 回退：纹理未就绪时的矢量矩形（fill + stroke，同缓存路径的样式）。
@@ -647,8 +650,9 @@ class PreviewPresenter(object):
         承载整页所有 diff 矩形。'''
         if sw <= 0 or sh <= 0:
             return None
-        dx = sw / int(layout.page_width_original)
-        dy = sh / int(layout.page_height_original)
+        original_width, original_height = layout.get_page_original_size(page)
+        dx = sw / int(original_width)
+        dy = sh / int(original_height)
         key = (tuple((r.x, r.y, r.width, r.height, r.kind) for r in rectangles), sw, sh)
         entry = self._diff_overlay_cache.get(page)
         if entry is not None and entry[1] == key:
@@ -695,7 +699,7 @@ class PreviewPresenter(object):
             overlay = self._get_selection_overlay(page_number, rectangles, layout,
                                                   surface.get_width(), surface.get_height())
             if overlay is not None:
-                self._paint_device_overlay(ctx, overlay, layout,
+                self._paint_device_overlay(ctx, overlay, layout, page_number,
                                            surface.get_width(), surface.get_height())
                 return
         # 回退：纹理未就绪时的矢量矩形。
@@ -706,8 +710,8 @@ class PreviewPresenter(object):
                           (x2 - x1) * scale, (y2 - y1) * scale)
         ctx.fill()
 
-    def _paint_device_overlay(self, ctx, overlay, layout, sw, sh, alpha=1.0,
-                              operator=cairo.Operator.OVER):
+    def _paint_device_overlay(self, ctx, overlay, layout, page_number, sw, sh,
+                              alpha=1.0, operator=cairo.Operator.OVER):
         '''用与 draw_rendered_page 逐字相同的映射绘制 device 空间叠层。
 
         scale = int(css)/surface，是 draw_rendered_page 的逆映射；叠层内容
@@ -718,8 +722,9 @@ class PreviewPresenter(object):
         # clip 到页面设备矩形：paint 只在页内混合（等价旧 rectangle+fill 的
         # 覆盖范围），透明源区不产生额外逐像素开销。
         ctx.save()
-        ctx.scale(int(layout.page_width_original) / sw,
-                  int(layout.page_height_original) / sh)
+        original_width, original_height = layout.get_page_original_size(page_number)
+        ctx.scale(int(original_width) / sw,
+                  int(original_height) / sh)
         ctx.rectangle(0, 0, sw, sh)
         ctx.clip()
         ctx.set_operator(operator)
@@ -765,8 +770,9 @@ class PreviewPresenter(object):
         内容密度与纹理一致：scale × sw / int(css_w)（= scale×hidpi/divisor），
         使后续用 int(css)/sw 的 scale 绘制时净映射 = points×scale，与纹理
         文字逐像素同坐标。'''
-        dx = layout.scale_factor * sw / int(layout.page_width_original)
-        dy = layout.scale_factor * sh / int(layout.page_height_original)
+        original_width, original_height = layout.get_page_original_size(page)
+        dx = layout.scale_factor * sw / int(original_width)
+        dy = layout.scale_factor * sh / int(original_height)
         device_rectangles = [(x1 * dx, y1 * dy, x2 * dx, y2 * dy)
                              for x1, y1, x2, y2 in rectangles]
         return self._get_highlight_overlay(self._selection_overlay_cache, page,
@@ -780,8 +786,9 @@ class PreviewPresenter(object):
         不再是 scale×sw/int(css_w)。绘制时同一 int(css)/sw 的 scale 使净
         映射 = css，与纹理文字逐像素同坐标。alpha 固定 1.0，淡出由绘制端
         的 paint_with_alpha 施加，缓存不受 time_factor 影响。'''
-        dx = sw / int(layout.page_width_original)
-        dy = sh / int(layout.page_height_original)
+        original_width, original_height = layout.get_page_original_size(page)
+        dx = sw / int(original_width)
+        dy = sh / int(original_height)
         device_rectangles = [(r.x * dx, r.y * dy,
                               (r.x + r.width) * dx, (r.y + r.height) * dy)
                              for r in rectangles]
@@ -796,8 +803,9 @@ class PreviewPresenter(object):
         缓存按 (rect, size) 键控。'''
         if sw <= 0 or sh <= 0:
             return None
-        dx = layout.scale_factor * sw / int(layout.page_width_original)
-        dy = layout.scale_factor * sh / int(layout.page_height_original)
+        original_width, original_height = layout.get_page_original_size(page)
+        dx = layout.scale_factor * sw / int(original_width)
+        dy = layout.scale_factor * sh / int(original_height)
         x1, y1, x2, y2 = rect
         device_rect = (x1 * dx, y1 * dy, x2 * dx, y2 * dy)
         key = (device_rect, sw, sh)
@@ -841,7 +849,7 @@ class PreviewPresenter(object):
             overlay = self._get_block_overlay(page_number, selection['rect'], layout,
                                               surface.get_width(), surface.get_height())
             if overlay is not None:
-                self._paint_device_overlay(ctx, overlay, layout,
+                self._paint_device_overlay(ctx, overlay, layout, page_number,
                                            surface.get_width(), surface.get_height())
                 return
         # 回退：纹理未就绪时的矢量矩形。

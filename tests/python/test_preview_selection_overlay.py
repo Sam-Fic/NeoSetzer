@@ -94,7 +94,8 @@ SYNCTEX_RECT = SimpleNamespace(x=RECT[0] * SCALE, y=RECT[1] * SCALE,
 def _layout():
     return SimpleNamespace(page_width_original=CSS_W, page_height_original=CSS_H,
                            scale_factor=SCALE, hidpi_factor=HIDPI,
-                           visible_synctex_rectangles={})
+                           visible_synctex_rectangles={},
+                           get_page_original_size=lambda page: (CSS_W, CSS_H))
 
 
 def _texture_with_marker():
