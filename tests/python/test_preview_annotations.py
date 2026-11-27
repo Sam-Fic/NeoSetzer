@@ -28,7 +28,8 @@ METHODS = {
     '_cache_key',
     '_marker_data', 'on_pdf_changed', '_page_hash',
     '_carry_unchanged_page_markers', 'on_sync_state_changed',
-    '_start_query', '_on_query_results', '_invalidate_requests',
+    '_start_query', '_on_query_results', '_schedule_retry',
+    '_retry_refresh', '_cancel_retry', '_invalidate_requests',
     'activate', 'deactivate', 'shutdown', 'refresh', 'on_pdf_changed',
     'on_layout_changed', 'on_diff_state_changed', 'on_pdf_stale_changed',
     'on_view_size_changed', 'on_workspace_annotations_changed',
@@ -48,9 +49,26 @@ class FakeGLib:
         self.sources[source_id] = (callback, args)
         return source_id
 
+    def timeout_add(self, delay, callback, *args):
+        source_id = self.next_id
+        self.next_id += 1
+        self.sources[source_id] = (callback, args)
+        return source_id
+
     def source_remove(self, source_id):
         self.sources.pop(source_id, None)
         return True
+
+
+class FakeThread:
+
+    def __init__(self, target, args, daemon=False):
+        self.target = target
+        self.args = args
+        self.daemon = daemon
+
+    def start(self):
+        pass
 
 
 class FakeSignalTarget:
@@ -83,6 +101,8 @@ def load_methods():
             synctex_directory_for_source=Mock(return_value='/p')),
         'threading': SimpleNamespace(),
         '_MAX_SCAN_LINES': 60, '_MAX_QUERY_LINES': 3,
+        '_MAX_QUERY_ATTEMPTS': 3, '_QUERY_RETRY_DELAY_MS': 300,
+        '_QUERY_RETRY_MAX_DELAY_MS': 3000,
     }
     for node in tree.body:
         if (isinstance(node, ast.FunctionDef)
@@ -194,6 +214,7 @@ class PreviewHarness:
             get_filename=lambda: '/p/main.tex',
             build_system=FakeSignalTarget())
         self.preview.document.build_system.synctex_is_fresh = lambda: True
+        self.preview.document.build_system.has_synctex_file = True
         self.preview._find_rectangle_for_source_text = Mock(return_value=None)
         self.preview.view = SimpleNamespace(
             content=FakeSignalTarget(), get_viewport_width=lambda: 800)
@@ -216,6 +237,9 @@ class PreviewHarness:
         self.obj._shutdown = False
         self.obj._visible_pdf_date = None
         self.obj._refresh_idle_id = None
+        self.obj._retry_timeout_id = None
+        self.obj._query_attempts = {}
+        self.obj._pending_remaps = set()
         self.obj._size_callback = self.obj.on_view_size_changed
         self.glib = FakeGLib()
         NS['GLib'] = self.glib
@@ -298,9 +322,13 @@ class RefreshMappingTest(unittest.TestCase):
         harness.obj.on_pdf_changed(harness.preview)
         self.assertEqual(harness.obj._visible_marker_data, {})
 
-    def test_sync_freshness_change_refreshes_markers(self):
+    def test_sync_freshness_change_refreshes_markers_and_resets_retry_budget(self):
         harness = PreviewHarness()
+        harness.obj._query_attempts['old-index'] = 3
+        harness.obj._schedule_retry()
         harness.obj.on_sync_state_changed(object(), True)
+        self.assertEqual(harness.obj._query_attempts, {})
+        self.assertIsNone(harness.obj._retry_timeout_id)
         harness.obj.refresh.assert_called_once_with()
 
     def test_unsaved_or_newer_source_defers_source_only_mapping(self):
@@ -424,7 +452,96 @@ class RefreshMappingTest(unittest.TestCase):
         harness.obj._start_query.assert_called_once()
         self.assertEqual(harness.obj._visible_marker_data[key]['rect'], old_rect)
 
-    def test_failed_remap_drops_stale_carried_marker(self):
+    def test_previously_visible_marker_is_not_dropped_after_retry_limit(self):
+        harness = PreviewHarness()
+        harness.obj._refresh_now()
+        key = (harness.document, 1)
+        harness.annotation['pdf_anchor']['pdf_version'] = 1
+        harness.document.save_date = 150.0
+        harness.preview.formal_pdf_version = 3
+        harness.obj.on_pdf_changed(harness.preview)
+        harness.obj._refresh_now()
+        job = harness.obj._start_query.call_args.args[1][0]
+        job['attempt'] = NS['_MAX_QUERY_ATTEMPTS']
+        harness.obj._query_jobs[key] = job
+        harness.obj._request_generation = 1
+        harness.obj._on_query_results(
+            1, {key: {'rectangles': [], 'line': 1}})
+        self.assertIn(key, harness.obj._visible_marker_data)
+        self.assertIn(key, harness.obj._pending_remaps)
+        self.assertIsNotNone(harness.obj._retry_timeout_id)
+
+    def test_missing_synctex_keeps_carried_marker_without_querying_stale_index(self):
+        harness = PreviewHarness()
+        harness.obj._refresh_now()
+        key = (harness.document, 1)
+        harness.annotation['pdf_anchor']['pdf_version'] = 1
+        harness.document.save_date = 150.0
+        harness.preview.formal_pdf_version = 3
+        harness.preview.document.build_system.has_synctex_file = False
+        harness.obj.on_pdf_changed(harness.preview)
+        harness.obj._refresh_now()
+        self.assertIn(key, harness.obj._visible_marker_data)
+        harness.obj._start_query.assert_not_called()
+        self.assertIsNotNone(harness.obj._retry_timeout_id)
+
+    def test_changed_page_remap_keeps_retrying_until_source_mapping_succeeds(self):
+        harness = PreviewHarness()
+        harness.obj._refresh_now()
+        key = (harness.document, 1)
+        harness.annotation['pdf_anchor']['pdf_version'] = 1
+        harness.document.save_date = 150.0
+        harness.preview.formal_pdf_version = 3
+        harness.preview.page_content_hashes = ['hash-b']
+        harness.obj.on_pdf_changed(harness.preview)
+        harness.obj._refresh_now()
+
+        for attempt in range(1, 4):
+            generation, jobs = harness.obj._start_query.call_args.args
+            job = jobs[0]
+            job['attempt'] = attempt
+            harness.obj._query_jobs[key] = job
+            harness.obj._request_generation = generation
+            harness.obj._on_query_results(
+                generation, {key: {'rectangles': [], 'line': 1}})
+            self.assertNotIn(key, harness.obj._visible_marker_data)
+            self.assertIn(key, harness.obj._pending_remaps)
+            self.assertIsNotNone(harness.obj._retry_timeout_id)
+            harness.obj._cancel_retry()
+            harness.obj._refresh_now()
+
+        generation, jobs = harness.obj._start_query.call_args.args
+        job = jobs[0]
+        job['attempt'] = 4
+        harness.obj._query_jobs[key] = job
+        harness.obj._request_generation = generation
+        harness.obj._on_query_results(generation, {key: {
+            'line': 1, 'rectangles': [
+                {'page': 1, 'h': 90, 'v': 520, 'width': 50, 'height': 12}],
+        }})
+        self.assertEqual(harness.obj._visible_marker_data[key]['rect'],
+                         (90, 508, 140, 520))
+        self.assertNotIn(key, harness.obj._pending_remaps)
+        self.assertIsNone(harness.obj._retry_timeout_id)
+
+    def test_removed_annotation_prunes_pending_remap(self):
+        harness = PreviewHarness()
+        harness.obj._refresh_now()
+        harness.preview.formal_pdf_version = 3
+        harness.preview.page_content_hashes = ['hash-b']
+        harness.obj.on_pdf_changed(harness.preview)
+        self.assertIn((harness.document, 1), harness.obj._pending_remaps)
+        harness.document.ai_annotations.get_all = Mock(return_value=[])
+        harness.obj._refresh_now()
+        self.assertEqual(harness.obj._pending_remaps, set())
+
+    def test_deactivate_clears_pending_remap(self):
+        harness = PreviewHarness()
+        harness.obj._pending_remaps.add((harness.document, 1))
+        harness.obj.deactivate()
+        self.assertEqual(harness.obj._pending_remaps, set())
+
+    def test_empty_remap_retries_before_dropping_carried_marker(self):
         harness = PreviewHarness()
         harness.obj._refresh_now()
         key = (harness.document, 1)
@@ -438,7 +555,55 @@ class RefreshMappingTest(unittest.TestCase):
         harness.obj._request_generation = 1
         harness.obj._on_query_results(
             1, {key: {'rectangles': [], 'line': 1}})
-        self.assertNotIn(key, harness.obj._visible_marker_data)
+        self.assertIn(key, harness.obj._visible_marker_data)
+        self.assertIsNotNone(harness.obj._retry_timeout_id)
+        retry_id = harness.obj._retry_timeout_id
+        harness.obj.refresh.reset_mock()
+        callback, args = harness.glib.sources[retry_id]
+        self.assertFalse(callback(*args))
+        self.assertIsNone(harness.obj._retry_timeout_id)
+        harness.obj.refresh.assert_called_once_with()
+
+    def test_retry_success_replaces_carried_marker(self):
+        harness = PreviewHarness()
+        harness.obj._refresh_now()
+        key = (harness.document, 1)
+        harness.annotation['pdf_anchor']['pdf_version'] = 1
+        harness.document.save_date = 150.0
+        harness.preview.formal_pdf_version = 3
+        harness.obj.on_pdf_changed(harness.preview)
+        harness.obj._refresh_now()
+        first_job = harness.obj._start_query.call_args.args[1][0]
+        first_job['attempt'] = 1
+        harness.obj._query_jobs[key] = first_job
+        harness.obj._request_generation = 1
+        harness.obj._on_query_results(
+            1, {key: {'rectangles': [], 'line': 1}})
+        self.assertIsNotNone(harness.obj._retry_timeout_id)
+
+        harness.obj._cancel_retry()
+        harness.obj._refresh_now()
+        generation, jobs = harness.obj._start_query.call_args.args
+        second_job = jobs[0]
+        second_job['attempt'] = 2
+        harness.obj._query_jobs[key] = second_job
+        harness.obj._request_generation = generation
+        harness.obj._on_query_results(generation, {key: {
+            'line': 1, 'rectangles': [
+                {'page': 1, 'h': 90, 'v': 520, 'width': 50, 'height': 12}],
+        }})
+        self.assertEqual(harness.obj._visible_marker_data[key]['rect'],
+                         (90, 508, 140, 520))
+        self.assertNotIn(second_job['cache_key'], harness.obj._query_attempts)
+        self.assertIsNone(harness.obj._retry_timeout_id)
+
+    def test_shutdown_cancels_pending_mapping_retry(self):
+        harness = PreviewHarness()
+        harness.obj._schedule_retry()
+        self.assertIsNotNone(harness.obj._retry_timeout_id)
+        harness.obj.shutdown()
+        self.assertIsNone(harness.obj._retry_timeout_id)
+        self.assertEqual(harness.glib.sources, {})
 
     def test_new_pdf_without_page_hashes_does_not_carry_old_marker(self):
         harness = PreviewHarness()
@@ -467,6 +632,23 @@ class RefreshMappingTest(unittest.TestCase):
 
 
 class AsyncResultTest(unittest.TestCase):
+
+    def test_query_attempts_increment_for_same_cache_key(self):
+        harness = PreviewHarness()
+        harness.obj._start_query = NS['_start_query'].__get__(
+            harness.obj, PreviewHarness)
+        harness.obj._query_worker = Mock()
+        NS['threading'].Thread = FakeThread
+        try:
+            job = {'marker_key': (harness.document, 1), 'cache_key': 'cache'}
+            harness.obj._start_query(1, [job])
+            self.assertEqual(job['attempt'], 1)
+            second_job = dict(job)
+            harness.obj._start_query(2, [second_job])
+            self.assertEqual(second_job['attempt'], 2)
+            self.assertEqual(harness.obj._query_attempts['cache'], 2)
+        finally:
+            del NS['threading'].Thread
 
     def test_valid_result_uses_first_page_and_converts_v_to_top(self):
         harness = PreviewHarness()

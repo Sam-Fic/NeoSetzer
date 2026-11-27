@@ -27,6 +27,9 @@ from setzer.helpers import synctex_query
 _MAX_SCAN_LINES = 60
 _MAX_QUERY_LINES = 3
 _QUERY_TIMEOUT = 2.0
+_MAX_QUERY_ATTEMPTS = 3
+_QUERY_RETRY_DELAY_MS = 300
+_QUERY_RETRY_MAX_DELAY_MS = 3000
 
 
 def _is_content_line(text):
@@ -77,6 +80,9 @@ class PreviewAnnotations(object):
         self._query_running = False
         self._pending_refresh = False
         self._refresh_idle_id = None
+        self._retry_timeout_id = None
+        self._query_attempts = dict()
+        self._pending_remaps = set()
         self._active = False
         self._shutdown = False
         self._visible_pdf_date = None
@@ -108,6 +114,7 @@ class PreviewAnnotations(object):
         self._invalidate_requests()
         self._query_jobs.clear()
         self._visible_marker_data.clear()
+        self._pending_remaps.clear()
         self._clear_markers()
 
     def shutdown(self):
@@ -151,10 +158,14 @@ class PreviewAnnotations(object):
         self._visible_marker_data.clear()
         self._anchor_cache.clear()
         self._query_jobs.clear()
+        self._pending_remaps.clear()
         self._clear_markers()
 
     def on_pdf_changed(self, preview):
         self._visible_pdf_date = preview.get_pdf_date()
+        # 源码批注是持久真源；重编译前已成功映射的角标必须持续从源码
+        # 反推新 PDF 位置，不能因几次 SyncTeX 空结果就永久放弃。
+        self._pending_remaps.update(self._visible_marker_data)
         self._invalidate_requests()
         self._anchor_cache.clear()
         self._carry_unchanged_page_markers()
@@ -171,6 +182,10 @@ class PreviewAnnotations(object):
         self.refresh()
 
     def on_sync_state_changed(self, build_system, can_sync):
+        # 影子 SyncTeX 安装完成会重置新鲜度；这是新一代索引，重试预算
+        # 必须重新开始，不能沿用前一代 phitex 索引的失败次数。
+        self._cancel_retry()
+        self._query_attempts.clear()
         self.refresh()
 
     def _page_hash(self, page):
@@ -201,6 +216,8 @@ class PreviewAnnotations(object):
         for cache_key in list(self._anchor_cache):
             if cache_key[0] is document:
                 del self._anchor_cache[cache_key]
+        self._cancel_retry()
+        self._query_attempts.clear()
         self.refresh()
 
     # ---- 刷新与映射 ----
@@ -225,6 +242,8 @@ class PreviewAnnotations(object):
         sync_ready = self._synctex_is_fresh()
         visible = dict()
         jobs = []
+        seen_keys = set()
+        retry_needed = False
         for document in self._documents():
             model = getattr(document, 'ai_annotations', None)
             if model is None:
@@ -236,9 +255,11 @@ class PreviewAnnotations(object):
                 filename = document.get_filename()
                 if iters is None or line_range is None or filename is None:
                     continue
+                seen_keys.add(key)
                 start, end = iters
                 anchor = self._native_anchor(annotation)
                 if anchor is not None:
+                    self._pending_remaps.discard(key)
                     visible[key] = self._marker_data(
                         document, annotation, anchor)
                     continue
@@ -252,16 +273,21 @@ class PreviewAnnotations(object):
                         page_hash=self._page_hash(existing.get('page', -1)),
                         page_size=existing.get('page_size'))
                     if existing.get('source_key') == source_key:
+                        self._pending_remaps.discard(key)
                         continue
                     visible[key]['needs_refresh'] = True
                     # 页面内容未变时先保留旧角标避免闪烁，但源码锚点变化
                     # 仍必须重映射，避免同页重复文本被旧角标误指。
                 if not sync_ready or not self._source_is_current(document):
+                    if key in self._pending_remaps:
+                        retry_needed = True
                     continue
                 cache_key = self._cache_key(
                     document, annotation, start.get_offset(), end.get_offset())
                 anchor = self._anchor_cache.get(cache_key)
                 if anchor is not None:
+                    self._query_attempts.pop(cache_key, None)
+                    self._pending_remaps.discard(key)
                     visible[key] = self._marker_data(
                         document, annotation, anchor)
                     continue
@@ -287,6 +313,7 @@ class PreviewAnnotations(object):
                     'end_offset': end.get_offset(),
                     'lines': lines,
                 })
+        self._pending_remaps.intersection_update(seen_keys)
         self._visible_marker_data = visible
         self._publish_markers()
         if self._query_running:
@@ -294,6 +321,8 @@ class PreviewAnnotations(object):
             return False
         if jobs:
             self._start_query(generation, jobs)
+        elif retry_needed:
+            self._schedule_retry()
         return False
 
     def _can_display(self):
@@ -323,7 +352,12 @@ class PreviewAnnotations(object):
 
     def _synctex_is_fresh(self):
         freshness_check = getattr(self._build_system, 'synctex_is_fresh', None)
-        return not callable(freshness_check) or freshness_check()
+        if not callable(freshness_check):
+            return True
+        # 构建可能产出 PDF 但复制 SyncTeX 失败。此时不能用上一轮残留的
+        # 索引去重映射新 PDF；保留已继承角标，等后续构建或索引就绪信号。
+        return (bool(freshness_check())
+                and getattr(self._build_system, 'has_synctex_file', True) is not False)
 
     def _native_anchor(self, annotation):
         anchor = annotation.get('pdf_anchor')
@@ -379,7 +413,13 @@ class PreviewAnnotations(object):
         }
 
     def _start_query(self, generation, jobs):
+        self._cancel_retry()
         self._query_running = True
+        for job in jobs:
+            cache_key = job['cache_key']
+            attempt = self._query_attempts.get(cache_key, 0) + 1
+            self._query_attempts[cache_key] = attempt
+            job['attempt'] = attempt
         self._query_jobs = {job['marker_key']: job for job in jobs}
         threading.Thread(target=self._query_worker,
                          args=(generation, list(jobs)), daemon=True).start()
@@ -420,6 +460,7 @@ class PreviewAnnotations(object):
         phitex_unreliable = (callable(getattr(build_system,
                                              '_phitex_synctex_lines_unreliable', None))
                              and build_system._phitex_synctex_lines_unreliable())
+        retry_needed = False
         for key, result in results.items():
             job = self._query_jobs.pop(key, None)
             if job is None:
@@ -453,7 +494,13 @@ class PreviewAnnotations(object):
                     rectangles = ([matched] if 1 <= matched.get('page', 0)
                                   <= len(self.preview.page_sizes) else [])
             if not rectangles:
-                if self._visible_marker_data.get(key, {}).get('needs_refresh'):
+                # 外部编译器刚替换 PDF 时，SyncTeX 可能晚几帧落盘。重编译前
+                # 已成功映射的批注以持久源码 marks 为准持续反推，不设放弃
+                # 次数；新批注仍用有限重试，避免无输出行永久占用查询。
+                if (key in self._pending_remaps
+                        or job.get('attempt', 1) < _MAX_QUERY_ATTEMPTS):
+                    retry_needed = True
+                elif self._visible_marker_data.get(key, {}).get('needs_refresh'):
                     self._visible_marker_data.pop(key, None)
                 continue
             rectangle = min(rectangles, key=lambda item: (
@@ -464,16 +511,46 @@ class PreviewAnnotations(object):
                     rectangle),
             }
             self._anchor_cache[job['cache_key']] = anchor
+            self._query_attempts.pop(job['cache_key'], None)
+            self._pending_remaps.discard(key)
             self._visible_marker_data[key] = self._marker_data(
                 document, annotation, anchor)
         self._publish_markers()
         if pending:
             self.refresh()
+        elif retry_needed or self._pending_remaps:
+            self._schedule_retry()
         return False
+
+    def _schedule_retry(self):
+        if self._shutdown or self._retry_timeout_id is not None:
+            return
+        attempt = max(self._query_attempts.values(), default=1)
+        delay = min(_QUERY_RETRY_DELAY_MS * (2 ** max(0, attempt - 1)),
+                    _QUERY_RETRY_MAX_DELAY_MS)
+        self._retry_timeout_id = GLib.timeout_add(
+            delay, self._retry_refresh)
+
+    def _retry_refresh(self):
+        self._retry_timeout_id = None
+        if not self._shutdown:
+            self.refresh()
+        return False
+
+    def _cancel_retry(self):
+        if self._retry_timeout_id is None:
+            return
+        try:
+            GLib.source_remove(self._retry_timeout_id)
+        except (TypeError, ValueError):
+            pass
+        self._retry_timeout_id = None
 
     def _invalidate_requests(self):
         self._request_generation += 1
         self._pending_refresh = False
+        self._cancel_retry()
+        self._query_attempts.clear()
 
     # ---- 徽标布局与查询 ----
 
