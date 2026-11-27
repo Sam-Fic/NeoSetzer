@@ -17,12 +17,14 @@
 
 """侧栏 AI 页控制器：批注列表 + Agent 终端（工具栏档位切换）。
 
-批注跨所有打开文档收集、按添加顺序平铺；行内按钮 = 跳转源码 / 编辑 /
-单发 / 删除。批注列表与终端两档内容单栈不同屏展现（同 Git 页
-Changes/Commits），工具栏档位是事实源；终端区由 AgentSessions 管理器 +
-AgentTerminalTabs（一个会话一个标签页）提供，弹出独立窗口经
-workspace.pop_out_agent_terminal / pop_in_agent_terminal，发送成功经
-reveal_terminal 亮出终端。
+批注跨所有打开文档收集、按添加顺序平铺；行内只留两个主操作按钮
+（跳转源码 / 发送单条），编辑、复制提示词、删除收进批注行的右键菜单
+（实现路线同 Git 页改动文件行：每行 GestureClick + Gtk.PopoverMenu，
+菜单动作注册在 main_window 的 win.* 上）。批注列表与终端两档内容单栈
+不同屏展现（同 Git 页 Changes/Commits），工具栏档位是事实源；终端区由
+AgentSessions 管理器 + AgentTerminalTabs（一个会话一个标签页）提供，
+弹出独立窗口经 workspace.pop_out_agent_terminal / pop_in_agent_terminal，
+发送成功经 reveal_terminal 亮出终端。
 """
 
 import os
@@ -30,7 +32,7 @@ import os
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Gtk, Adw, GLib, Pango
+from gi.repository import Gtk, Adw, Gdk, Gio, GLib, Pango
 
 from setzer.app.service_locator import ServiceLocator
 from setzer.ai_fix.agent_terminal_tabs import AgentTerminalTabs
@@ -58,6 +60,13 @@ class AiPage(object):
         self._annotation_handlers = dict()
         # 编辑去抖：buffer changed 后 400ms 合并刷新行号显示。
         self._refresh_idle_id = None
+
+        # 批注行右键菜单：右键命中的 (document, annotation) 与行由回调记录，
+        # 菜单关闭后清空（菜单动作不带参数，激活时读这两个字段）。三个菜单项
+        # 无状态依赖，模型建一次即可所有行共用。
+        self._ctx_entry = None
+        self._ctx_row = None
+        self._row_menu_model = self._build_row_menu_model()
 
         self.workspace.connect('new_document', self.on_document_list_changed)
         self.workspace.connect('document_removed', self.on_document_list_changed)
@@ -173,15 +182,17 @@ class AiPage(object):
         lines_label.set_xalign(0.0)
         header.append(lines_label)
 
+        # 行内只留两个主操作，避免按钮堆挤占文件名/行号空间；编辑、复制
+        # 提示词、删除进右键菜单（见 on_row_right_click）。
         for icon, tooltip, callback in (
                 ('go-jump-symbolic', _('Jump to source'), self.on_jump_clicked),
-                ('document-edit-symbolic', _('Edit annotation'), self.on_edit_clicked),
-                ('mail-send-symbolic', _('Send this annotation'), self.on_send_one_clicked),
-                ('edit-copy-symbolic', _('Copy prompt for this annotation'), self.on_copy_row_clicked),
-                ('user-trash-symbolic', _('Delete annotation'), self.on_delete_clicked)):
+                ('mail-send-symbolic', _('Send this annotation'), self.on_send_one_clicked)):
             button = Gtk.Button(icon_name=icon)
             button.add_css_class('flat')
             button.set_tooltip_text(tooltip)
+            # 纯图标按钮：无障碍名复用 tooltip 文案（不新增 msgid）。
+            button.update_property(
+                [Gtk.AccessibleProperty.LABEL], [tooltip])
             button.connect('clicked', callback, row)
             header.append(button)
         box.append(header)
@@ -209,7 +220,97 @@ class AiPage(object):
             box.append(request_label)
 
         row.set_child(box)
+
+        # 右键菜单：Gtk.ListBox 没有 Adw.Sidebar 的 menu-model/setup-menu
+        # 机制，按行挂 GestureClick（secondary）+ 每次右键新建 PopoverMenu
+        # （同 Git 页改动文件行）。CAPTURE 阶段并 CLAIMED，避免右键事件
+        # 继续传给行内子控件。
+        gesture = Gtk.GestureClick()
+        gesture.set_button(Gdk.BUTTON_SECONDARY)
+        gesture.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        gesture.connect('pressed', self.on_row_right_click, row)
+        row.add_controller(gesture)
         return row
+
+    # ---- 批注行右键菜单 ----
+
+    def _build_row_menu_model(self):
+        '''批注行右键菜单模型：编辑/复制一段，删除单独一段（危险项）。
+
+        动作名用 win. 前缀，实际 action 在 main_window 上注册
+        （见 _register_context_actions），菜单项激活时按 _ctx_entry 取目标。
+        '''
+        menu = Gio.Menu()
+
+        edit_section = Gio.Menu()
+        edit_section.append_item(Gio.MenuItem.new(
+            _('Edit annotation'), 'win.ai-ann-ctx-edit'))
+        edit_section.append_item(Gio.MenuItem.new(
+            _('Copy prompt for this annotation'), 'win.ai-ann-ctx-copy'))
+        menu.append_section(None, edit_section)
+
+        danger_section = Gio.Menu()
+        danger_section.append_item(Gio.MenuItem.new(
+            _('Delete annotation'), 'win.ai-ann-ctx-delete'))
+        menu.append_section(None, danger_section)
+
+        return menu
+
+    def _register_context_actions(self):
+        '''在 main_window 注册 win.ai-ann-ctx-*（带 win. 前缀才能在
+        PopoverMenu 里解析到窗口动作组）。
+
+        惰性注册：初始化顺序不确定，且测试环境没有 main_window；首次右键
+        时补注册即可。lookup_action 守卫保证重复调用幂等。
+        '''
+        main_window = ServiceLocator.get_main_window()
+        if main_window is None:
+            return
+        if main_window.lookup_action('ai-ann-ctx-edit') is not None:
+            return  # 已经注册过
+
+        def add(name, callback):
+            action = Gio.SimpleAction.new(name, None)
+            action.connect('activate', callback)
+            main_window.add_action(action)
+
+        add('ai-ann-ctx-edit', self._on_ctx_edit)
+        add('ai-ann-ctx-copy', self._on_ctx_copy)
+        add('ai-ann-ctx-delete', self._on_ctx_delete)
+
+    def on_row_right_click(self, gesture, n_press, x, y, row):
+        '''右键按下：记录目标并弹出菜单。n_press != 1（双击第二下）不弹。'''
+        gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+        if n_press != 1:
+            return
+        entry = self._row_entry(row)
+        if entry is None:
+            return
+        self._register_context_actions()
+        self._ctx_entry = entry
+        self._ctx_row = row
+        self._show_row_menu(row, x, y)
+
+    def _show_row_menu(self, row, x, y):
+        '''在行上定位并弹出右键菜单；关闭时解挂并清空目标。'''
+        popover = Gtk.PopoverMenu()
+        popover.set_has_arrow(False)
+        popover.set_menu_model(self._row_menu_model)
+        popover.set_parent(row)
+        rect = Gdk.Rectangle()
+        rect.x = int(x)
+        rect.y = int(y)
+        rect.width = 1
+        rect.height = 1
+        popover.set_pointing_to(rect)
+        popover.connect('map', lambda p: p.grab_focus())
+        popover.connect('closed', self._on_row_menu_closed)
+        popover.popup()
+
+    def _on_row_menu_closed(self, popover):
+        popover.unparent()
+        self._ctx_entry = None
+        self._ctx_row = None
 
     # ---- 行操作 ----
 
@@ -241,36 +342,45 @@ class AiPage(object):
             return False
         GLib.idle_add(scroll)
 
-    def on_edit_clicked(self, button, row):
-        entry = self._row_entry(row)
-        if entry is None:
-            return
-        document, annotation = entry
-        self.popover.set_presets(self._presets())
-        self.popover.present_for(
-            button, None,
-            comment=annotation.get('comment', ''),
-            preset=annotation.get('preset'),
-            on_save_cb=lambda comment, preset: document.ai_annotations.update(
-                annotation['id'], comment=comment, preset=preset))
-
     def on_send_one_clicked(self, button, row):
         entry = self._row_entry(row)
         if entry is None:
             return
         self.sender.send_annotations([entry])
 
-    def on_copy_row_clicked(self, button, row):
-        entry = self._row_entry(row)
-        if entry is None:
-            return
-        self.sender.copy_prompt([entry])
+    def _on_ctx_edit(self, action, parameter):
+        '''编辑批注：锚定整行弹出编辑弹窗。
 
-    def on_delete_clicked(self, button, row):
-        entry = self._row_entry(row)
-        if entry is None:
+        菜单项激活时右键菜单尚未收起，直接弹会与它的 grab 冲突；用 idle
+        等菜单关闭后再 present。目标与锚点在 idle 前取出，不依赖关闭回调
+        是否已清空 _ctx 字段。
+        '''
+        entry = self._ctx_entry
+        row = self._ctx_row
+        if entry is None or row is None:
             return
         document, annotation = entry
+        self.popover.set_presets(self._presets())
+        GLib.idle_add(self._present_edit_popover, row, document, annotation)
+
+    def _present_edit_popover(self, row, document, annotation):
+        self.popover.present_for(
+            row, None,
+            comment=annotation.get('comment', ''),
+            preset=annotation.get('preset'),
+            on_save_cb=lambda comment, preset: document.ai_annotations.update(
+                annotation['id'], comment=comment, preset=preset))
+        return False
+
+    def _on_ctx_copy(self, action, parameter):
+        if self._ctx_entry is None:
+            return
+        self.sender.copy_prompt([self._ctx_entry])
+
+    def _on_ctx_delete(self, action, parameter):
+        if self._ctx_entry is None:
+            return
+        document, annotation = self._ctx_entry
         document.ai_annotations.remove(annotation['id'])
 
     # ---- 工具栏 ----
