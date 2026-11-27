@@ -32,6 +32,12 @@ content → toast_overlay → toolbar_view → dialog.set_child(...)
 
 给已接线的弹窗「补包一层 ToastOverlay」时最容易踩：先把 `set_child(content)` 写在了 `toolbar_view.set_content(content)` 之后。
 
+### 1.3 GtkPopoverMenu 的 closed 先于动作 activate
+
+菜单项点击后的真实顺序是 `closed → activate`。在 `closed` 回调里立即 `unparent()`，会断开菜单项到父 widget 的 `win.*` 动作组查找；立即清空共享上下文，则会让 activate 回调读到 `None`。两种都会表现为菜单能弹出、点击却无反应。
+
+临时菜单在 `closed` 中只用 `GLib.idle_add` 调度清理；idle 里先 `unparent()` 再清目标，并用 popover 身份防止旧菜单误清新菜单。编辑弹窗也要排在清理之后 present，避免 grab 冲突。先例：[ai_page.py](../../setzer/workspace/sidebar/ai_page/ai_page.py)。
+
 ## 2 行与分段控件
 
 ### 2.1 Adw.PreferencesRow.activatable 默认 False

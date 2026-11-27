@@ -401,6 +401,37 @@
 - **可调性是组件天性，不手动设置**：`Adw.Dialog` / `Adw.PreferencesDialog` 从设计上**不可拖拽**（libadwaita 内部对承载窗口 `gtk_window_set_resizable(FALSE)`，也没有 `set_resizable` API），`set_content_width/height` 即设计尺寸，改值即改设计；`Adw.Window` 查看器窗口才可调。禁止给任何 Adw 弹窗写 `set_resizable`——PyGObject 上直接 AttributeError。
 - `Adw.Window` 查看器（git diff、PDF 预览、Agent 终端）**豁免档位**：`default_size` 按内容身份设值并写注释（git diff 980×620 代码审阅横向优先、PDF 520×720 纸张竖版比例、终端 720×520 常规窗口比例）。
 
+### 6.6 右键菜单
+
+右键菜单统一使用原生 `Gtk.PopoverMenu` + `Gio.Menu`，不手写 `Gtk.Popover`/`ListBox` 仿菜单；菜单项排版、分隔线、键盘导航交给 Adwaita。§4.4 已登记的例外优先，新增菜单不得照抄例外实现。
+
+例外：`Adw.Sidebar` 与 `Adw.TabView` 通过 `menu-model/setup-menu` 托管的菜单由 libadwaita 内部创建，应用不自定义其宽度、箭头或光标定位；动作分组、目标上下文与关闭清理仍须符合本章。若必须使用本章的光标角点定位，应改为自定义 `Gtk.PopoverMenu` 实现。
+
+**组件与定位**
+
+- 调用 `set_has_arrow(False)`，不显示指向箭头。
+- 标准菜单设置 `set_size_request(288, -1)`；288 是**最小宽度**，不是固定宽度，长文案或动态内容仍可撑宽。
+- `set_pointing_to()` 的矩形必须使用**实际接收右键事件的 widget 坐标系**，popover 也挂在同一 widget 上；不能挂到外层容器，否则会引入 gutter、padding 或布局偏移。
+- 矩形取光标处的 `1×1` 区域：`x=int(x)`、`y=int(y)`、`width=height=1`。
+- 光标默认对齐菜单**左上角**，不是顶边中点。GTK 默认让菜单水平居中于指向矩形，因此标准 288px 菜单调用 `set_offset(144, 0)`，把菜单右移半个宽度；纵向偏移为 0，空间不足时由 GTK 翻转、贴边，不手算屏幕坐标。
+- 会动态变宽的菜单不能盲用 `144`：以实际菜单宽度的一半为水平偏移基准。`Gtk.PopoverMenu` 在 popup 前 `measure()` 不可靠，持久菜单可监听 `notify::allocation` 缓存已分配宽度，供下一次 popup 使用。
+
+参考实现：[Document Structure](../setzer/workspace/sidebar/document_structure_page/structure_viewgtk.py)、[源码右键菜单](../setzer/workspace/context_menu/context_menu.py)、[PDF 右键菜单](../setzer/document/preview/context_menu/context_menu.py)。
+
+**内容与动作**
+
+- 按语义使用 `Gio.Menu.append_section()` 分组；危险操作单独成段并放在末尾，不混入常用操作。
+- 菜单项使用真实 `GAction`，通常注册到最近窗口并采用 `win.*` 动作名；弹出前记录被右键的目标对象，激活时读取该目标，不把模型对象塞进动作参数。
+- 动作复用既有业务链路，不为右键入口另写一套实现；启用态每次弹出前按当前目标刷新。惰性注册必须幂等。
+- 开关、互斥选择与快捷键标注分别遵循 §4.4、§4.5，不在视图里手拼勾选符号或键位字面量。
+
+**事件与生命周期**
+
+- 列表行右键使用 secondary `Gtk.GestureClick`，在 `CAPTURE` 阶段 `CLAIMED`，避免顺带激活该行；双击第二下不重复弹菜单。正文等已有 secondary controller 的区域不重复挂手势。
+- popup 后 `map` 时 `grab_focus()`，保证键盘可立即导航；不能用 `set_can_focus(False)` 代替。
+- `GtkPopoverMenu` 先发出 `closed`，再激活菜单项动作。临时菜单在 `closed` 中只调度 `GLib.idle_add`，等 `activate` 完成后再次 `unparent()` 并清空目标引用；同步解挂会断开 `win.*` 动作组查找，导致点击无响应。持久菜单在 `unmap` 时清理右键专属上下文，避免残留到 F12 菜单或下一次右键。
+- 若同步 `popup()` 因事件序列或 grab 冲突立即关闭，延迟到 `GLib.idle_add` 再弹；该延迟只用于确实冲突的入口，不全局照搬。
+
 ## 7 轻反馈与打断（非必要不打扰）
 
 打扰阶梯（从轻到重）：
