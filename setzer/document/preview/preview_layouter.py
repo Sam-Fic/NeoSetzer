@@ -214,6 +214,41 @@ class PreviewLayout(object):
             return n
         return idx + 1
 
+    def get_viewport_anchor(self, scroll_y):
+        '''把画布滚动偏移折算成 (页号, 页内比例)，用于几何变化后还原视野。
+
+        scroll_y 允许落在顶部缓冲或页间 gap：仍归到最近的页，ratio 可以为负
+        或 > 1，还原时按同一比例映射回新几何，间隙观感保持一致。
+        （本方法与 get_offset_for_anchor 互为逆运算，均为纯函数，便于单测。）
+        无 layout 时返回 None。
+        '''
+        n = self.get_page_count()
+        if n == 0:
+            return None
+        idx = bisect_right(self.page_y_starts, scroll_y) - 1
+        if idx < 0:
+            idx = 0
+        if idx >= n:
+            idx = n - 1
+        page_height = self.page_heights[idx]
+        if not page_height:
+            return (idx, 0.0)
+        ratio = (scroll_y - self.page_y_starts[idx]) / page_height
+        return (idx, ratio)
+
+    def get_offset_for_anchor(self, page, ratio):
+        '''get_viewport_anchor 的逆运算：按新几何算回画布滚动偏移。
+
+        页数变少后旧页号可能越界，clamp 到有效范围，让视野停在末尾内容上。
+        '''
+        n = self.get_page_count()
+        if n == 0:
+            return 0
+        page = max(0, min(int(page), n - 1))
+        page_height = self.page_heights[page]
+        offset = self.page_y_starts[page] + ratio * page_height
+        return max(0, int(offset))
+
     def get_page_number_and_offsets_by_document_offsets(self, x, y, window_width):
         # 此方法在每次滚动/悬停时经 update_cursor 调用。per-page 实现：
         # 用 bisect 在 page_y_starts 定位所在页，再以该页 height 判 gap。

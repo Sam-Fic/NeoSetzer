@@ -172,6 +172,9 @@ class Preview(Observable):
         # 进入 diff 视图时布局可能还没建好（页尺寸变了会作废 layout）：
         # 记下待办，布局建立后补一次定位。
         self._pending_diff_jump = False
+        # 页面几何变化导致 layout 重建时，记下旧视野的 (页号, 页内比例)，
+        # 新布局建好后还原（见 load_pdf / _apply_pending_view_anchor）。
+        self._pending_view_anchor = None
 
         self.view = preview_view.PreviewView()
         self.layouter = preview_layouter.PreviewLayouter(self, self.view)
@@ -996,7 +999,15 @@ class Preview(Observable):
             # 次编译预览区都闪一下白——构建慢时隔一两秒看不出来，构建只要十几
             # 毫秒时就是持续闪烁。保留旧 layout 对象同时也保住了滚动位置。
             if self.layout is not None and page_sizes_before != self.page_sizes:
+                # 几何真的变了：先记下当前视野锚点（页号 + 页内比例），新布局
+                # 建好后再还原。若只保留绝对像素偏移，增删页/改纸张后画面会
+                # 落在完全不同的内容上，看起来像预览"自己滚了一下"。
+                self._pending_view_anchor = self.layout.get_viewport_anchor(
+                    self.view.content.scrolling_offset_y)
                 self.layout = None
+            elif self.layout is not None:
+                # 几何没变，layout 与滚动位置都仍然有效；丢弃可能过期的锚点。
+                self._pending_view_anchor = None
             # 新 PDF 的页码 / 几何与旧选择不再对应，清除选择。
             self.clear_text_selection()
             # Only a successfully opened Poppler document is accepted as the
@@ -1049,6 +1060,7 @@ class Preview(Observable):
         self.page_sizes = []
         self.page_heights = None
         self.layout = None
+        self._pending_view_anchor = None
         self.clear_text_selection()
         if self.pdf_is_stale:
             self.set_pdf_is_stale(False)
@@ -1089,6 +1101,8 @@ class Preview(Observable):
             self.zoom_manager.set_zoom_level(1.0)
         # 进入 diff 视图时布局尚未建好而挂起的定位，现在补上。
         self._apply_pending_diff_jump()
+        # 几何变化重建布局后，把视野按旧锚点还原。
+        self._apply_pending_view_anchor()
         self.add_change_code('layout_changed')
 
     def update_vertical_margin(self):
@@ -1345,7 +1359,8 @@ class Preview(Observable):
         if len(rectangles) > 0:
             self.presenter.start_fade_loop()
 
-    def set_synctex_rectangles(self, rectangles, source_text=None, phitex=False):
+    def set_synctex_rectangles(self, rectangles, source_text=None, phitex=False,
+                               scroll=True):
         if self.layout == None: return
 
         # 源码行文字反查 PDF 行两个用途：phitex 的 synctex 行号不可靠（见
@@ -1362,10 +1377,16 @@ class Preview(Observable):
 
         self.show_synctex_rectangles(rectangles)
 
-        if len(rectangles) > 0 and not self._scroll_to_rectangle(rectangles[0]):
+        # scroll=False：编译附带的同步只闪高亮、不移动视野。手动/自动编译都走
+        # build_and_forward_sync，若每次构建都把预览滚回编辑器光标，用户只是
+        # 打字或在别处读 PDF 时会被反复打断。显式正向同步（F7）仍传默认 True。
+        #
+        # 只有真的发生跳转才发 synctex_forward：该信号唯一消费者是独立预览窗口
+        # 的 present()；空结果/越界无目标可看，编译同步则不该把弹出窗口抬到前台。
+        if not scroll or not rectangles:
             return
-        # 通知独立窗口（若预览已 detach）present 自身，让用户看到正向跳转结果。
-        # 仅发 change_code，不直接 import 窗口类——保持 model 与 UI 解耦。
+        if not self._scroll_to_rectangle(rectangles[0]):
+            return
         self.add_change_code('synctex_forward')
 
     def _get_pdf_text_lines(self, page_index):
@@ -1472,28 +1493,16 @@ class Preview(Observable):
         return True
 
     def flash_changed_rectangles(self, rectangles):
-        '''增量编译后闪一下改动处：默认不跳页，只有改动全在视口外才跳。
+        '''增量编译后闪一下改动处：只画高亮，不移动视野。
 
-        这条路径每半秒就会走一次，和正向同步的"跳过去"是两种手感：照
-        set_synctex_rectangles 那样无条件滚到第一个矩形，等于每次停顿输入都把
-        用户视野拽回改动点——慢编译器一小时跳一次看不出来，18ms 增量编译下就
-        是没法用的体验。但完全不平移也不对：改动落在视口外时高亮画在看不见的
-        地方，反馈等于零。所以判一次可见性，只在看不见时跳。
-
-        任一改动页在视口内就不跳：多处改动时用户看见其中一处闪动即可，全部
-        往第一处拽反而会盖掉其余的位置线索。
+        这条路径每半秒就会走一次（PhiTeX live / AI diff）。与
+        set_synctex_rectangles 的"跳过去"是两种手感：任何自动滚动都会在持续
+        输入时反复拽走用户视野。改动落在视口外时只闪在别处，"有改动"的提示
+        由状态栏/行内标记承担。
         '''
         if self.layout is None or not rectangles:
             return False
         self.show_synctex_rectangles(rectangles)
-
-        content = self.view.content
-        # get_page_by_offset 与 rectangle['page'] 都是 1-based。
-        top_page = self.layout.get_page_by_offset(content.scrolling_offset_y)
-        bottom_page = self.layout.get_page_by_offset(
-            content.scrolling_offset_y + content.height)
-        if not any(top_page <= r['page'] <= bottom_page for r in rectangles):
-            self._scroll_to_rectangle(rectangles[0])
         return True
 
     # ---- AI 编辑 diff（PhiTeX session compare）----
@@ -1616,6 +1625,21 @@ class Preview(Observable):
         index = self.diff_change_index
         if isinstance(index, int) and 0 <= index < len(self.diff_rectangles):
             self._scroll_to_rectangle(self.diff_rectangles[index])
+
+    def _apply_pending_view_anchor(self):
+        '''几何变化重建布局后，把视野还原到原来的「页号 + 页内比例」。'''
+        anchor, self._pending_view_anchor = self._pending_view_anchor, None
+        if anchor is None or self.layout is None:
+            return
+        y = self.layout.get_offset_for_anchor(*anchor)
+        content = self.view.content
+        # 画布高度刚变，ScrolledWindow 的 vadjustment 上界要等下一次布局才更新；
+        # 先按已知的新画布高度抬高上界，避免还原值被旧上界钳制（横向居中在
+        # preview_zoom_manager 里用的是同一做法）。
+        adjustment = content.adjustment_y
+        adjustment.set_upper(max(self.layout.canvas_height,
+                                 adjustment.get_upper()))
+        self.scroll_to_position(content.scrolling_offset_x, y)
 
     @property
     def diff_result_usable(self):

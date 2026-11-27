@@ -97,7 +97,7 @@ class DirtyLinesTest(unittest.TestCase):
 
 
 class FlashViewportTest(unittest.TestCase):
-    '''flash_changed_rectangles 只在改动全在视口外时才跳页。'''
+    '''flash_changed_rectangles 只闪高亮，任何情况都不移动视野。'''
 
     def setUp(self):
         ns = {'GLib': mock.Mock(get_monotonic_time=lambda: 0)}
@@ -108,35 +108,28 @@ class FlashViewportTest(unittest.TestCase):
         self.scroll = load_method('setzer/document/preview/preview.py', 'Preview',
                                   '_scroll_to_rectangle', ns)
 
-    def preview(self, first_page, last_page):
+    def preview(self):
         preview = mock.Mock()
         preview.layout = mock.Mock()
-        # get_page_by_offset 返回 1-based 页号：顶部偏移落在 first_page，
-        # 往下一个视口高（+100）落在 last_page。
-        preview.layout.get_page_by_offset.side_effect = \
-            lambda offset: first_page if offset == 0 else last_page
-        preview.layout.get_page_top.return_value = 500.0
-        preview.layout.scale_factor = 1.0
-        preview.view.content.scrolling_offset_y = 0
-        preview.view.content.scrolling_offset_x = 0
-        preview.view.content.height = 100
-        preview.view.content.width = 100
-        preview.show_synctex_rectangles = lambda rectangles: None
+        preview.show_synctex_rectangles = mock.Mock()
         preview._scroll_to_rectangle = mock.Mock(return_value=True)
         return preview
 
-    def test_no_scroll_when_a_changed_page_is_visible(self):
-        preview = self.preview(10, 20)
+    def test_never_scrolls_when_a_changed_page_is_visible(self):
+        preview = self.preview()
         self.flash(preview, [{'page': 14, 'h': 1, 'v': 2, 'width': 3, 'height': 4}])
+        preview.show_synctex_rectangles.assert_called_once()
         preview._scroll_to_rectangle.assert_not_called()
 
-    def test_scrolls_when_every_changed_page_is_offscreen(self):
-        preview = self.preview(10, 20)
+    def test_never_scrolls_even_when_changes_are_offscreen(self):
+        '''改动在视口外也只闪高亮：持续输入时自动滚走视野是最烦的打断。'''
+        preview = self.preview()
         self.flash(preview, [{'page': 44, 'h': 1, 'v': 2, 'width': 3, 'height': 4}])
-        preview._scroll_to_rectangle.assert_called_once()
+        preview.show_synctex_rectangles.assert_called_once()
+        preview._scroll_to_rectangle.assert_not_called()
 
     def test_returns_false_without_rectangles_or_layout(self):
-        preview = self.preview(1, 5)
+        preview = self.preview()
         self.assertFalse(self.flash(preview, []))
         preview.layout = None
         self.assertFalse(self.flash(preview, [{'page': 3}]))

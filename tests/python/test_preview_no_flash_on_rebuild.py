@@ -32,7 +32,10 @@ def load_load_pdf(namespace):
 
 
 class FakeLayout:
-    pass
+    '''load_pdf 需要的最小 layout 接口：几何变化时记录视野锚点。'''
+
+    def get_viewport_anchor(self, scroll_y):
+        return (0, 0.0)
 
 
 def make_namespace(document):
@@ -52,6 +55,7 @@ def make_preview(page_sizes, with_layout=True):
     preview.page_sizes = list(page_sizes)
     preview.page_heights = [h for w, h in page_sizes]
     preview.layout = FakeLayout() if with_layout else None
+    preview._pending_view_anchor = None
     preview.document = mock.Mock()
     return preview
 
@@ -86,12 +90,16 @@ class LayoutRetentionTest(unittest.TestCase):
         preview = self.run_load(self.sizes)
         self.assertIsNotNone(preview.layout)
         self.assertIsInstance(preview.layout, FakeLayout)
+        # 几何没变，滚动位置天然有效，不应留下待还原的锚点。
+        self.assertIsNone(preview._pending_view_anchor)
 
     def test_layout_dropped_when_page_count_changes(self):
         '''增删一页后旧布局的偏移表全错，必须重建。'''
         self.sizes.append((595.276, 841.89))
         preview = self.run_load([(595.276, 841.89)] * 62)
         self.assertIsNone(preview.layout)
+        # 重建前记下旧视野锚点，交给 setup_layout_and_zoom_levels 还原。
+        self.assertEqual(preview._pending_view_anchor, (0, 0.0))
 
     def test_layout_dropped_when_a_page_size_changes(self):
         changed = list(self.sizes)
@@ -99,6 +107,7 @@ class LayoutRetentionTest(unittest.TestCase):
         self.sizes = changed
         preview = self.run_load([(595.276, 841.89)] * 62)
         self.assertIsNone(preview.layout)
+        self.assertEqual(preview._pending_view_anchor, (0, 0.0))
 
     def test_first_load_does_not_invent_a_layout(self):
         '''首次打开 PDF 时还没有 layout 对象可沿用，也不该由 load_pdf 造一个。'''

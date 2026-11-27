@@ -184,9 +184,9 @@ class Settings(Observable):
         self.defaults['preferences']['auto_build_delay'] = 2
         # 自动构建报错时是否自动弹出构建日志。手动构建（F5/F6）始终遵循
         # autoshow_build_log；此开关仅影响自动构建路径——用户打字途中触发
-        # 自动构建，文档可能尚未输完导致报错，频繁弹窗打扰写作。默认开启
-        # 保持与原行为一致，用户可在 Build System 偏好中关闭。
-        self.defaults['preferences']['auto_build_autoshow_errors'] = True
+        # 自动构建，文档可能尚未输完导致报错，弹窗打扰写作。默认不弹（状态栏
+        # 与行内标记已有提示），需要弹窗的用户可在 Build System 偏好中开启。
+        self.defaults['preferences']['auto_build_autoshow_errors'] = False
         self.defaults['preferences']['enable_synctex'] = True
         self.defaults['preferences']['color_scheme'] = 'default'
         # 编辑器（GtkSourceView）配色方案 ID。空字符串 = 跟随应用深浅色主题

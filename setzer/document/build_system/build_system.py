@@ -621,7 +621,11 @@ class BuildSystem(Observable):
                     source_text = self.forward_sync_arguments.get('text')
                 self.document.preview.set_synctex_rectangles(
                     result_blob['forward_sync'], source_text,
-                    phitex=self._phitex_synctex_lines_unreliable())
+                    phitex=self._phitex_synctex_lines_unreliable(),
+                    scroll=(self.build_mode == 'forward_sync'))
+                # 手动 F5 / 保存并编译 / 自动编译都走 build_and_forward_sync，若每次
+                # 都把视野拽回编辑器光标，用户只是打字或在别处读 PDF 时会被反复
+                # 打断。只有独立的 forward_sync 动作（F7 / 工具栏 Sync）才滚到目标。
                 self.show_build_state('')
 
             if result_blob['build'] != None:

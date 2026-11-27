@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+# coding: utf-8
+
+# Copyright (C) 2026-present Sam-Fic
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/>
+
+'''回归：编译不再让 PDF 预览自动滚动（只保留高亮）。
+
+手动 F5 / 保存并编译 / 自动编译都走 build_and_forward_sync，正向同步结果
+此前无条件调用 set_synctex_rectangles → _scroll_to_rectangle，把视野拽回
+编辑器光标。现在只有独立的正向同步动作（build_mode == 'forward_sync'，
+如 F7）才滚动；编译附带的同步只闪高亮，不移动视野。
+
+方法体经 AST 提取 exec，注入轻量桩，不依赖 GTK 显示。
+'''
+
+import ast
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[2]
+PREVIEW = ROOT / 'setzer' / 'document' / 'preview' / 'preview.py'
+BUILD_SYSTEM = ROOT / 'setzer' / 'document' / 'build_system' / 'build_system.py'
+
+
+def _load_method(path, class_name, method_name, namespace=None):
+    '''把类里的某个方法 exec 到隔离 namespace，返回可调用的独立函数。'''
+    tree = ast.parse(path.read_text(encoding='utf-8'))
+    cls = next(node for node in tree.body
+               if isinstance(node, ast.ClassDef) and node.name == class_name)
+    fn = next(node for node in cls.body
+              if isinstance(node, ast.FunctionDef) and node.name == method_name)
+    ns = dict(namespace or {})
+    exec(compile(ast.Module(body=[fn], type_ignores=[]), str(path), 'exec'), ns)
+    return ns[method_name]
+
+
+RECTS = [{'page': 3, 'h': 10.0, 'v': 20.0, 'width': 5.0, 'height': 5.0}]
+
+
+class SetSynctexScrollTest(unittest.TestCase):
+    '''Preview.set_synctex_rectangles 的滚动开关。'''
+
+    def setUp(self):
+        self.method = _load_method(PREVIEW, 'Preview', 'set_synctex_rectangles')
+
+    def _model(self):
+        return SimpleNamespace(
+            layout=object(),
+            show_synctex_rectangles=mock.Mock(),
+            _scroll_to_rectangle=mock.Mock(return_value=True),
+            add_change_code=mock.Mock())
+
+    def test_scroll_false_still_highlights_but_does_not_scroll(self):
+        model = self._model()
+        self.method(model, RECTS, scroll=False)
+        model.show_synctex_rectangles.assert_called_once_with(RECTS)
+        model._scroll_to_rectangle.assert_not_called()
+        # synctex_forward 只用于让独立预览窗口 present：编译同步不该抬窗。
+        model.add_change_code.assert_not_called()
+
+    def test_scroll_true_keeps_explicit_jump(self):
+        model = self._model()
+        self.method(model, RECTS, scroll=True)
+        model._scroll_to_rectangle.assert_called_once_with(RECTS[0])
+        model.add_change_code.assert_called_once_with('synctex_forward')
+
+    def test_default_still_scrolls(self):
+        model = self._model()
+        self.method(model, RECTS)
+        model._scroll_to_rectangle.assert_called_once_with(RECTS[0])
+
+    def test_empty_result_does_not_raise_detached_window(self):
+        model = self._model()
+        self.method(model, [])
+        model._scroll_to_rectangle.assert_not_called()
+        model.add_change_code.assert_not_called()
+
+    def test_out_of_range_result_does_not_raise_detached_window(self):
+        model = self._model()
+        model._scroll_to_rectangle.return_value = False
+        self.method(model, RECTS)
+        model.add_change_code.assert_not_called()
+
+
+class BuildForwardSyncScrollTest(unittest.TestCase):
+    '''编译结果消费：只有显式 forward_sync 模式才允许滚动预览。'''
+
+    def setUp(self):
+        self.method = _load_method(BUILD_SYSTEM, 'BuildSystem', '_consume_build_result',
+                                   {'LaTeXDB': mock.Mock()})
+
+    def _run(self, build_mode):
+        preview = SimpleNamespace(set_synctex_rectangles=mock.Mock())
+        model = SimpleNamespace(
+            document=SimpleNamespace(preview=preview),
+            forward_sync_arguments={},
+            build_mode=build_mode,
+            _phitex_synctex_lines_unreliable=mock.Mock(return_value=False),
+            show_build_state=mock.Mock(),
+            change_build_state=mock.Mock())
+        self.method(model, {'build': None, 'forward_sync': RECTS,
+                            'backward_sync': None})
+        return preview
+
+    def test_build_does_not_scroll(self):
+        preview = self._run('build_and_forward_sync')
+        preview.set_synctex_rectangles.assert_called_once()
+        self.assertFalse(preview.set_synctex_rectangles.call_args.kwargs['scroll'])
+
+    def test_explicit_forward_sync_still_scrolls(self):
+        preview = self._run('forward_sync')
+        preview.set_synctex_rectangles.assert_called_once()
+        self.assertTrue(preview.set_synctex_rectangles.call_args.kwargs['scroll'])
+
+
+if __name__ == '__main__':
+    unittest.main()
