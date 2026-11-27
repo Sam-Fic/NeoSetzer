@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: NeoSetzer\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-11-27 03:34+0800\n"
+"POT-Creation-Date: 2026-11-27 04:09+0800\n"
 "PO-Revision-Date: 2026-07-27\n"
 "Last-Translator: NeoSetzer contributors\n"
 "Language-Team: Chinese (Simplified)\n"
@@ -572,7 +572,7 @@ msgstr "未配置 Agent 工具。请在首选项 → 常规 → AI 设置中添�
 #: setzer/dialogs/build_log/build_log_dialog_controller.py:453
 #: setzer/dialogs/build_log/build_log_dialog_controller.py:525
 #: setzer/workspace/headerbar/headerbar.py:374
-#: setzer/workspace/sidebar/ai_page/ai_page.py:317
+#: setzer/workspace/sidebar/ai_page/ai_page.py:325
 msgid "Please save the document first"
 msgstr "请先保存文档"
 
@@ -4355,7 +4355,7 @@ msgid "Fraction"
 msgstr "分数"
 
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:196
-#: setzer/workspace/sidebar/ai_page/ai_page.py:53
+#: setzer/workspace/sidebar/ai_page/ai_page.py:57
 msgid "AI Agent"
 msgstr "AI Agent"
 
@@ -6258,13 +6258,14 @@ msgid "Clear All"
 msgstr "全部清空"
 
 #: setzer/document/ai_annotations/ai_annotations.py:102
-#: setzer/document/preview/preview_annotations.py:426
+#: setzer/document/preview/preview_annotations.py:474
+#: setzer/workspace/sidebar/ai_page/ai_page.py:177
 #, python-brace-format
 msgid "AI Annotation {number}"
 msgstr "AI 批注 {number}"
 
 #: setzer/document/ai_annotations/ai_annotations.py:109
-#: setzer/workspace/sidebar/ai_page/ai_page.py:180
+#: setzer/workspace/sidebar/ai_page/ai_page.py:188
 #, python-brace-format
 msgid "lines {range}"
 msgstr "第 {range} 行"
@@ -6445,7 +6446,7 @@ msgstr "所选 BibTeX 路径不是常规文件"
 msgid "The bibliography changed outside Setzer"
 msgstr "参考文献库已在 Setzer 外部被更改"
 
-#: setzer/document/build_system/build_system.py:690
+#: setzer/document/build_system/build_system.py:694
 msgid "Previous build cancelled"
 msgstr "上一次构建已取消"
 
@@ -6614,7 +6615,7 @@ msgstr "排版效果"
 msgid "No typeset crop available"
 msgstr "没有可用的排版裁剪"
 
-#: setzer/document/preview/preview.py:1742
+#: setzer/document/preview/preview.py:1746
 #: setzer/workspace/actions/actions.py:1458
 msgid "Sync data is being updated in the background. Try again in a moment."
 msgstr "同步数据正在后台更新，请稍候再试。"
@@ -7998,31 +7999,31 @@ msgstr "对象"
 msgid "Context Menu"
 msgstr "上下文菜单"
 
-#: setzer/workspace/sidebar/ai_page/ai_page.py:152
+#: setzer/workspace/sidebar/ai_page/ai_page.py:156
 msgid "From a PDF selection"
 msgstr "来自 PDF 选区"
 
-#: setzer/workspace/sidebar/ai_page/ai_page.py:188
+#: setzer/workspace/sidebar/ai_page/ai_page.py:196
 msgid "Jump to source"
 msgstr "跳转到源码"
 
-#: setzer/workspace/sidebar/ai_page/ai_page.py:189
+#: setzer/workspace/sidebar/ai_page/ai_page.py:197
 msgid "Edit annotation"
 msgstr "编辑批注"
 
-#: setzer/workspace/sidebar/ai_page/ai_page.py:190
+#: setzer/workspace/sidebar/ai_page/ai_page.py:198
 msgid "Send this annotation"
 msgstr "发送此批注"
 
-#: setzer/workspace/sidebar/ai_page/ai_page.py:191
+#: setzer/workspace/sidebar/ai_page/ai_page.py:199
 msgid "Copy prompt for this annotation"
 msgstr "复制此批注的 prompt"
 
-#: setzer/workspace/sidebar/ai_page/ai_page.py:192
+#: setzer/workspace/sidebar/ai_page/ai_page.py:200
 msgid "Delete annotation"
 msgstr "删除批注"
 
-#: setzer/workspace/sidebar/ai_page/ai_page.py:321
+#: setzer/workspace/sidebar/ai_page/ai_page.py:329
 msgid "Started a new agent session"
 msgstr "已开启新的 Agent 会话"
 
@@ -8667,17 +8668,17 @@ msgstr "{name} 已经打开"
 msgid "Untitled Document {number}"
 msgstr "未命名文档 {number}"
 
-#: setzer/workspace/workspace.py:925
+#: setzer/workspace/workspace.py:923
 #, python-brace-format
 msgid "Session loaded, but no documents could be opened (files may have been moved or deleted): {name}"
 msgstr "会话已加载，但无法打开任何文档（文件可能已被移动或删除）：{name}"
 
-#: setzer/workspace/workspace.py:941
+#: setzer/workspace/workspace.py:939
 #, python-brace-format
 msgid "Could not open session: {name}"
 msgstr "无法打开会话：{name}"
 
-#: setzer/workspace/workspace.py:1218
+#: setzer/workspace/workspace.py:1216
 #, python-brace-format
 msgid "Could not save workspace state: {error}"
 msgstr "无法保存工作区状态：{error}"

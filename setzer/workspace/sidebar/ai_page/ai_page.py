@@ -36,6 +36,10 @@ from gi.repository import Gtk, Adw, Gdk, Gio, GLib, Pango
 
 from setzer.app.service_locator import ServiceLocator
 from setzer.ai_fix.agent_terminal_tabs import AgentTerminalTabs
+from setzer.document.ai_annotations.annotation_badge import (
+    BADGE_HEIGHT,
+    BADGE_STYLE_CLASS,
+)
 from setzer.document.ai_annotations.annotation_popover import AnnotationPopover
 from setzer.workspace.sidebar.ai_page.ai_page_viewgtk import AiPageView
 
@@ -83,7 +87,7 @@ class AiPage(object):
     # ---- 批注收集 ----
 
     def _all_entries(self):
-        '''[(document, annotation), ...]，跨打开文档、按文档内添加顺序。'''
+        '''[(document, annotation), ...]，跨打开文档、按工作区可见编号排序。'''
         entries = []
         for document in self.workspace.open_documents:
             model = getattr(document, 'ai_annotations', None)
@@ -91,6 +95,9 @@ class AiPage(object):
                 continue
             for annotation in model.get_all():
                 entries.append((document, annotation))
+        entries.sort(key=lambda entry: (
+            entry[0].ai_annotations.get_number(entry[1]),
+            entry[0].get_filename() or '', entry[1]['id']))
         return entries
 
     def on_document_list_changed(self, workspace, document):
@@ -152,8 +159,11 @@ class AiPage(object):
         row.document = document
         row.annotation_id = annotation['id']
         row.set_activatable(False)
+        model = document.ai_annotations
+        tooltip = model.get_tooltip_text(annotation)
         if annotation.get('focus'):
-            row.set_tooltip_text(_('From a PDF selection'))
+            tooltip += '\n' + _('From a PDF selection')
+        row.set_tooltip_text(tooltip)
 
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         # 行内上下留白用 sm=6，与侧栏列表行的紧凑节奏一致。
@@ -165,6 +175,16 @@ class AiPage(object):
 
         # 行 1：文件名 + 行区间 + 操作按钮
         header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        number = model.get_number(annotation)
+        number_label = Gtk.Label(label=str(number))
+        number_label.add_css_class(BADGE_STYLE_CLASS)
+        number_label.add_css_class('numeric')
+        number_label.set_valign(Gtk.Align.CENTER)
+        number_label.set_size_request(BADGE_HEIGHT, BADGE_HEIGHT)
+        number_label.update_property(
+            [Gtk.AccessibleProperty.LABEL],
+            [_('AI Annotation {number}').format(number=number)])
+        header.append(number_label)
         name = document.get_displayname() or os.path.basename(document.get_filename() or '')
         file_label = Gtk.Label(label=name)
         file_label.add_css_class('caption')
@@ -172,7 +192,6 @@ class AiPage(object):
         file_label.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
         header.append(file_label)
 
-        model = document.ai_annotations
         line_range = model.get_line_range(annotation)
         range_text = '{}–{}'.format(*line_range) if line_range else '?'
         lines_label = Gtk.Label(label=_('lines {range}').format(range=range_text))

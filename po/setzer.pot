@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: NeoSetzer 91\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-11-27 03:34+0800\n"
+"POT-Creation-Date: 2026-11-27 04:09+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -339,7 +339,7 @@ msgstr ""
 #: setzer/dialogs/build_log/build_log_dialog_controller.py:453
 #: setzer/dialogs/build_log/build_log_dialog_controller.py:525
 #: setzer/workspace/headerbar/headerbar.py:374
-#: setzer/workspace/sidebar/ai_page/ai_page.py:317
+#: setzer/workspace/sidebar/ai_page/ai_page.py:325
 msgid "Please save the document first"
 msgstr ""
 
@@ -4212,7 +4212,7 @@ msgid "Fraction"
 msgstr ""
 
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:196
-#: setzer/workspace/sidebar/ai_page/ai_page.py:53
+#: setzer/workspace/sidebar/ai_page/ai_page.py:57
 msgid "AI Agent"
 msgstr ""
 
@@ -6235,13 +6235,14 @@ msgid "Clear All"
 msgstr ""
 
 #: setzer/document/ai_annotations/ai_annotations.py:102
-#: setzer/document/preview/preview_annotations.py:426
+#: setzer/document/preview/preview_annotations.py:474
+#: setzer/workspace/sidebar/ai_page/ai_page.py:177
 #, python-brace-format
 msgid "AI Annotation {number}"
 msgstr ""
 
 #: setzer/document/ai_annotations/ai_annotations.py:109
-#: setzer/workspace/sidebar/ai_page/ai_page.py:180
+#: setzer/workspace/sidebar/ai_page/ai_page.py:188
 #, python-brace-format
 msgid "lines {range}"
 msgstr ""
@@ -6436,7 +6437,7 @@ msgid ""
 "fontloader, kpathsea)."
 msgstr ""
 
-#: setzer/document/build_system/build_system.py:690
+#: setzer/document/build_system/build_system.py:694
 msgid "Previous build cancelled"
 msgstr ""
 
@@ -6671,7 +6672,7 @@ msgstr ""
 msgid "Printing failed: {message}"
 msgstr ""
 
-#: setzer/document/preview/preview.py:1742
+#: setzer/document/preview/preview.py:1746
 #: setzer/workspace/actions/actions.py:1458
 msgid "Sync data is being updated in the background. Try again in a moment."
 msgstr ""
@@ -8015,31 +8016,31 @@ msgstr ""
 msgid "Context Menu"
 msgstr ""
 
-#: setzer/workspace/sidebar/ai_page/ai_page.py:152
+#: setzer/workspace/sidebar/ai_page/ai_page.py:156
 msgid "From a PDF selection"
 msgstr ""
 
-#: setzer/workspace/sidebar/ai_page/ai_page.py:188
+#: setzer/workspace/sidebar/ai_page/ai_page.py:196
 msgid "Jump to source"
 msgstr ""
 
-#: setzer/workspace/sidebar/ai_page/ai_page.py:189
+#: setzer/workspace/sidebar/ai_page/ai_page.py:197
 msgid "Edit annotation"
 msgstr ""
 
-#: setzer/workspace/sidebar/ai_page/ai_page.py:190
+#: setzer/workspace/sidebar/ai_page/ai_page.py:198
 msgid "Send this annotation"
 msgstr ""
 
-#: setzer/workspace/sidebar/ai_page/ai_page.py:191
+#: setzer/workspace/sidebar/ai_page/ai_page.py:199
 msgid "Copy prompt for this annotation"
 msgstr ""
 
-#: setzer/workspace/sidebar/ai_page/ai_page.py:192
+#: setzer/workspace/sidebar/ai_page/ai_page.py:200
 msgid "Delete annotation"
 msgstr ""
 
-#: setzer/workspace/sidebar/ai_page/ai_page.py:321
+#: setzer/workspace/sidebar/ai_page/ai_page.py:329
 msgid "Started a new agent session"
 msgstr ""
 
@@ -8698,19 +8699,19 @@ msgstr ""
 msgid "Untitled Document {number}"
 msgstr ""
 
-#: setzer/workspace/workspace.py:925
+#: setzer/workspace/workspace.py:923
 #, python-brace-format
 msgid ""
 "Session loaded, but no documents could be opened (files may have been moved "
 "or deleted): {name}"
 msgstr ""
 
-#: setzer/workspace/workspace.py:941
+#: setzer/workspace/workspace.py:939
 #, python-brace-format
 msgid "Could not open session: {name}"
 msgstr ""
 
-#: setzer/workspace/workspace.py:1218
+#: setzer/workspace/workspace.py:1216
 #, python-brace-format
 msgid "Could not save workspace state: {error}"
 msgstr ""

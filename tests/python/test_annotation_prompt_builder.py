@@ -44,9 +44,13 @@ def make_file(directory, name, lines):
     return path
 
 
-def ann(filename, start, end, text='selected text', comment='', preset=None):
-    return {'filename': filename, 'start_line': start, 'end_line': end,
-            'text': text, 'comment': comment, 'preset': preset}
+def ann(filename, start, end, text='selected text', comment='', preset=None,
+        number=None):
+    result = {'filename': filename, 'start_line': start, 'end_line': end,
+              'text': text, 'comment': comment, 'preset': preset}
+    if number is not None:
+        result['number'] = number
+    return result
 
 
 class PreambleTest(unittest.TestCase):
@@ -116,6 +120,31 @@ class SmallFileTest(unittest.TestCase):
         self.assertIn('Translate to English.', prompt)
         # 内置预设不应混入
         self.assertNotIn(ANNOTATION_PRESETS[0]['instruction'], prompt)
+
+
+class VisibleNumberTest(unittest.TestCase):
+
+    def test_workspace_numbers_are_used_in_headings_and_markers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = make_file(tmp, 'a.tex', ['alpha', 'beta'])
+            prompt = apb.build_prompt_for_annotations([
+                ann(path, 1, 1, number=3),
+                ann(path, 2, 2, number=8),
+            ], tmp)
+        self.assertIn('### Annotation 3 (lines 1)', prompt)
+        self.assertIn('### Annotation 8 (lines 2)', prompt)
+        self.assertIn('<-- annotation 3 starts here', prompt)
+        self.assertIn('<-- annotation 8 starts here', prompt)
+
+    def test_same_line_annotations_keep_both_markers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = make_file(tmp, 'a.tex', ['alpha'])
+            prompt = apb.build_prompt_for_annotations([
+                ann(path, 1, 1, number=4),
+                ann(path, 1, 1, number=6),
+            ], tmp)
+        self.assertIn('<-- annotation 4 starts here; annotation 6 starts here',
+                      prompt)
 
 
 class LargeFileTest(unittest.TestCase):

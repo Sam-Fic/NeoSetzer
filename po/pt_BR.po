@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: NeoSetzer 70\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-11-27 03:34+0800\n"
+"POT-Creation-Date: 2026-11-27 04:09+0800\n"
 "PO-Revision-Date: 2026-07-27 00:00+0000\n"
 "Last-Translator: Carlos <carlos157oliveira@gmail.com>\n"
 "Language-Team: Portuguese (Brazil) <https://hosted.weblate.org/projects/setzer/application/pt_BR/>\n"
@@ -572,7 +572,7 @@ msgstr "Nenhuma ferramenta de agente configurada. Adicione uma em Preferências 
 #: setzer/dialogs/build_log/build_log_dialog_controller.py:453
 #: setzer/dialogs/build_log/build_log_dialog_controller.py:525
 #: setzer/workspace/headerbar/headerbar.py:374
-#: setzer/workspace/sidebar/ai_page/ai_page.py:317
+#: setzer/workspace/sidebar/ai_page/ai_page.py:325
 msgid "Please save the document first"
 msgstr "Por favor, salve o documento primeiro"
 
@@ -4359,7 +4359,7 @@ msgid "Fraction"
 msgstr "Fração"
 
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:196
-#: setzer/workspace/sidebar/ai_page/ai_page.py:53
+#: setzer/workspace/sidebar/ai_page/ai_page.py:57
 msgid "AI Agent"
 msgstr "Agente de IA"
 
@@ -6263,13 +6263,14 @@ msgid "Clear All"
 msgstr "Limpar Tudo"
 
 #: setzer/document/ai_annotations/ai_annotations.py:102
-#: setzer/document/preview/preview_annotations.py:426
+#: setzer/document/preview/preview_annotations.py:474
+#: setzer/workspace/sidebar/ai_page/ai_page.py:177
 #, python-brace-format
 msgid "AI Annotation {number}"
 msgstr "Anotação de IA {number}"
 
 #: setzer/document/ai_annotations/ai_annotations.py:109
-#: setzer/workspace/sidebar/ai_page/ai_page.py:180
+#: setzer/workspace/sidebar/ai_page/ai_page.py:188
 #, python-brace-format
 msgid "lines {range}"
 msgstr "linhas {range}"
@@ -6450,7 +6451,7 @@ msgstr "O caminho BibTeX selecionado não é um arquivo regular"
 msgid "The bibliography changed outside Setzer"
 msgstr "A bibliografia foi alterada fora do Setzer"
 
-#: setzer/document/build_system/build_system.py:690
+#: setzer/document/build_system/build_system.py:694
 msgid "Previous build cancelled"
 msgstr "Compilação anterior cancelada"
 
@@ -6620,7 +6621,7 @@ msgstr "Diagramado"
 msgid "No typeset crop available"
 msgstr "Nenhum recorte diagramado disponível"
 
-#: setzer/document/preview/preview.py:1742
+#: setzer/document/preview/preview.py:1746
 #: setzer/workspace/actions/actions.py:1458
 msgid "Sync data is being updated in the background. Try again in a moment."
 msgstr "Os dados de sincronização estão sendo atualizados em segundo plano. Tente novamente em instantes."
@@ -8013,31 +8014,31 @@ msgstr "Objetos"
 msgid "Context Menu"
 msgstr "Menu de Contexto"
 
-#: setzer/workspace/sidebar/ai_page/ai_page.py:152
+#: setzer/workspace/sidebar/ai_page/ai_page.py:156
 msgid "From a PDF selection"
 msgstr "De uma seleção do PDF"
 
-#: setzer/workspace/sidebar/ai_page/ai_page.py:188
+#: setzer/workspace/sidebar/ai_page/ai_page.py:196
 msgid "Jump to source"
 msgstr "Ir para o código-fonte"
 
-#: setzer/workspace/sidebar/ai_page/ai_page.py:189
+#: setzer/workspace/sidebar/ai_page/ai_page.py:197
 msgid "Edit annotation"
 msgstr "Editar anotação"
 
-#: setzer/workspace/sidebar/ai_page/ai_page.py:190
+#: setzer/workspace/sidebar/ai_page/ai_page.py:198
 msgid "Send this annotation"
 msgstr "Enviar esta anotação"
 
-#: setzer/workspace/sidebar/ai_page/ai_page.py:191
+#: setzer/workspace/sidebar/ai_page/ai_page.py:199
 msgid "Copy prompt for this annotation"
 msgstr "Copiar o prompt desta anotação"
 
-#: setzer/workspace/sidebar/ai_page/ai_page.py:192
+#: setzer/workspace/sidebar/ai_page/ai_page.py:200
 msgid "Delete annotation"
 msgstr "Excluir anotação"
 
-#: setzer/workspace/sidebar/ai_page/ai_page.py:321
+#: setzer/workspace/sidebar/ai_page/ai_page.py:329
 msgid "Started a new agent session"
 msgstr "Nova sessão de agente iniciada"
 
@@ -8682,17 +8683,17 @@ msgstr "{name} já está aberto"
 msgid "Untitled Document {number}"
 msgstr "Documento sem Título {number}"
 
-#: setzer/workspace/workspace.py:925
+#: setzer/workspace/workspace.py:923
 #, python-brace-format
 msgid "Session loaded, but no documents could be opened (files may have been moved or deleted): {name}"
 msgstr "Sessão carregada, mas nenhum documento pôde ser aberto (os arquivos podem ter sido movidos ou excluídos): {name}"
 
-#: setzer/workspace/workspace.py:941
+#: setzer/workspace/workspace.py:939
 #, python-brace-format
 msgid "Could not open session: {name}"
 msgstr "Não foi possível abrir a sessão: {name}"
 
-#: setzer/workspace/workspace.py:1218
+#: setzer/workspace/workspace.py:1216
 #, python-brace-format
 msgid "Could not save workspace state: {error}"
 msgstr "Não foi possível salvar o estado da área de trabalho: {error}"

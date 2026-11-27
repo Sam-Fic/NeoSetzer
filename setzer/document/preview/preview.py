@@ -43,6 +43,8 @@ import setzer.document.preview.preview_controller as preview_controller
 import setzer.document.preview.preview_page_renderer as preview_page_renderer
 import setzer.document.preview.preview_links_parser as preview_links_parser
 import setzer.document.preview.preview_zoom_manager as preview_zoom_manager
+import setzer.document.preview.preview_annotations as preview_annotations
+from setzer.document.preview import annotation_geometry
 import setzer.document.preview.context_menu.context_menu as context_menu
 from setzer.helpers.observable import Observable
 from setzer.document.preview.external_pdf_monitor import (
@@ -123,6 +125,9 @@ class Preview(Observable):
         # 预览才能在编译全程稳定显示上一次编译好的 PDF。get_pdf_date() 的
         # 磁盘 mtime 只用于会话恢复持久化，不能作为渲染缓存版本。
         self.pdf_version = 0
+        # 正式 PDF 的独立世代：diff 覆盖加载只递增 pdf_version，不污染
+        # 批注原生锚点与 SyncTeX 缓存的有效性判断。
+        self.formal_pdf_version = 0
         # PhiTeX viewer WS 送来的**页内容 hash 表**（按 0-based 页序的 hex 列
         # 表；None = 非 PhiTeX/WS 未就绪，行为与引入本字段之前完全一致）。
         # 渲染缓存用它做页级续命：pdf_version 变了但某页内容 hash 没变 → 旧
@@ -184,6 +189,7 @@ class Preview(Observable):
         self.links_parser = preview_links_parser.PreviewLinksParser(self)
         self.presenter = preview_presenter.PreviewPresenter(self, self.page_renderer, self.view)
         self.context_menu = context_menu.ContextMenu(self, self.view)
+        self.annotations = preview_annotations.PreviewAnnotations(self)
 
         self.document.connect('filename_change', self.on_filename_change)
         self.document.connect('pdf_updated', self.on_pdf_updated)
@@ -661,22 +667,21 @@ class Preview(Observable):
         for page in range(first, last + 1):
             page_top = layout.get_page_top(page)
             page_h = layout.get_page_height(page)
-            if page_top is None or page_h is None:
+            page_w = layout.get_page_width(page)
+            if page_top is None or page_h is None or page_w is None:
                 continue
             iy_min = max(y_min, page_top)
             iy_max = min(y_max, page_top + page_h)
             if iy_max - iy_min < 1:
                 continue
             ix_min = max(x_min, margin)
-            ix_max = min(x_max, margin + layout.page_width)
+            ix_max = min(x_max, margin + page_w)
             if ix_max - ix_min < 1:
                 continue
             corners = ((ix_min - margin, iy_min - page_top),
                        (ix_max - margin, iy_max - page_top))
-            points = []
-            for dx, dy in corners:
-                ux, uy = self._displayed_to_unrotated(dx, dy, layout)
-                points.append((ux / scale, uy / scale))
+            points = [self._displayed_to_unrotated(dx, dy, layout, page)
+                      for dx, dy in corners]
             xs = [p[0] for p in points]
             ys = [p[1] for p in points]
             rect = Poppler.Rectangle()
@@ -866,22 +871,12 @@ class Preview(Observable):
         self._text_layout_cache[page] = glyphs
         return glyphs
 
-    def _displayed_to_unrotated(self, dx, dy, layout):
-        '''页面局部显示坐标（css, y-down）→ 未旋转页面坐标（css, y-down）。
-
-        与 draw 的旋转 transform / layouter 坐标反算同一套数学：绕显示
-        盒中心与未旋转盒中心互转。rotation=0 直接原样返回。'''
-        rotation = layout.rotation
-        if rotation == 0:
-            return dx, dy
-        theta = math.radians(rotation)
-        cos_t = math.cos(theta)
-        sin_t = math.sin(theta)
-        cx, cy = layout.page_width / 2.0, layout.page_height / 2.0
-        ocx, ocy = layout.page_width_original / 2.0, layout.page_height_original / 2.0
-        dx -= cx
-        dy -= cy
-        return (ocx + dx * cos_t + dy * sin_t, ocy - dx * sin_t + dy * cos_t)
+    def _displayed_to_unrotated(self, dx, dy, layout, page):
+        '''页面局部显示坐标（css, y-down）→ 未旋转页面坐标（PDF points）。'''
+        if page < 0 or page >= len(self.page_sizes):
+            return dx / layout.scale_factor, dy / layout.scale_factor
+        return annotation_geometry.page_local_to_original_point(
+            (dx, dy), self.page_sizes[page], layout.rotation, layout.scale_factor)
 
     def get_pdf_date(self):
         if self.pdf_filename != None:
@@ -958,6 +953,12 @@ class Preview(Observable):
             self.poppler_document = new_document
             # 新内存文档 → 递增版本号，使渲染缓存整体失效重建。
             self.pdf_version += 1
+            if not is_override:
+                formal_version = getattr(self, 'formal_pdf_version', None)
+                if not isinstance(formal_version, int):
+                    formal_version = (self.pdf_version - 1
+                                      if isinstance(self.pdf_version, int) else 0)
+                self.formal_pdf_version = formal_version + 1
             # 页内容 hash 表与版本**成对换装**（延迟提交）：watch 写盘在前、
             # settled 推表在后，所以进入本次 load 时 pending 里最后的表就是
             # 即将读入的这份磁盘 PDF 的表——表与文档天然配对。表没赶上
@@ -1052,6 +1053,11 @@ class Preview(Observable):
         self.pdf_filename = None
         self.poppler_document = None
         self.pdf_version += 1
+        formal_version = getattr(self, 'formal_pdf_version', None)
+        if not isinstance(formal_version, int):
+            formal_version = (self.pdf_version - 1
+                              if isinstance(self.pdf_version, int) else 0)
+        self.formal_pdf_version = formal_version + 1
         self.page_content_hashes = None
         self._pending_page_hashes = None
         self._pending_hashes_mtime = None
@@ -1126,12 +1132,13 @@ class Preview(Observable):
         for page_number in page_indices:
             page = self.poppler_document.get_page(page_number)
             layout = page.get_text_layout()
-            page_min = self.page_width
+            page_width = self.page_sizes[page_number][0]
+            page_min = page_width
             for rect in layout[1]:
                 if rect.x1 < page_min:
                     page_min = rect.x1
             # 仅收集有文本的页面（page_min 被更新过），跳过空白页
-            if page_min < self.page_width:
+            if page_min < page_width:
                 per_page_mins.append(page_min)
 
         if len(per_page_mins) > 0:
@@ -1195,29 +1202,11 @@ class Preview(Observable):
         '''
         layout = self.layout
         if layout is None: return None
-        rotation = self.rotation
         scale = layout.scale_factor
-        if rotation == 0:
-            bx = x_pt * scale
-            by = y_pt * scale
-        else:
-            disp_w = layout.page_width
-            disp_h = layout.page_height
-            orig_w = layout.page_width_original
-            orig_h = layout.page_height_original
-            ocx = orig_w / 2.0
-            ocy = orig_h / 2.0
-            cx = disp_w / 2.0
-            cy = disp_h / 2.0
-            theta = math.radians(rotation)
-            cos_t = math.cos(theta)
-            sin_t = math.sin(theta)
-            ox = x_pt * scale
-            oy = y_pt * scale
-            dx = ox - ocx
-            dy = oy - ocy
-            bx = cx + dx * cos_t - dy * sin_t
-            by = cy + dx * sin_t + dy * cos_t
+        if page_number < 0 or page_number >= len(self.page_sizes):
+            return None
+        bx, by = annotation_geometry.original_point_to_page_local(
+            (x_pt, y_pt), self.page_sizes[page_number], self.rotation, scale)
         margin = layout.get_horizontal_margin(self.view.get_viewport_width())
         x_canvas = margin + bx
         # per-page 几何：用 get_page_top 取代 "(page_height + gap) * page"。
@@ -1269,23 +1258,23 @@ class Preview(Observable):
         if data is not None:
             _, x_pt, y_pt = data
         else:
-            # 点击在 gap / padding 区：layout 方法返回 None，自己算。
-            # per-page：用 get_page_top 取代旧公式。
+            # 点击在 gap / padding 区：钳到最近页边缘，再按该页旋转逆变换。
             h_margin = layout.get_horizontal_margin(window_width)
             page_top = layout.get_page_top(page_number)
+            page_w_px = layout.get_page_width(page_number)
             page_h_px = layout.get_page_height(page_number)
-            if page_top is None or page_h_px is None:
-                x_pt = (x_offset - h_margin) / layout.scale_factor
-                y_pt = 0.0
-            else:
-                x_pt = (x_offset - h_margin) / layout.scale_factor
-                y_pt = max(0.0, min(y_offset - page_top, page_h_px)) / layout.scale_factor
+            if page_top is None or page_w_px is None or page_h_px is None:
+                return (page_number, None)
+            x_pixels = min(max(x_offset - h_margin, 0), page_w_px)
+            y_pixels = min(max(y_offset - page_top, 0), page_h_px)
+            x_pt, y_pt = self._displayed_to_unrotated(
+                x_pixels, y_pixels, layout, page_number)
 
         links = self.links_parser.get_links_for_page(page_number)
         # per-page：x_pt / y_pt 是 un-rotated PDF coords；反转为左下原点
-        # (x, y) 需用 get_page_width / get_page_height（这里 width 仍
-        # 假设统一，per-page width 是未来工作）。
-        x_off = self.page_width - x_pt
+        # (x, y) 需使用目标页自身尺寸。
+        page_width_pdf = self.page_sizes[page_number][0]
+        x_off = page_width_pdf - x_pt
         page_h_pdf = self.get_page_height(page_number)
         y_off = page_h_pdf - y_pt
         link = None
@@ -1475,20 +1464,26 @@ class Preview(Observable):
         18px 让文字不被贴边切掉。y 只在下缘高出视口 30% 时才动，免得一个小框
         把整页顶出屏幕。
         '''
-        content = self.view.content
-        sf = self.layout.scale_factor
-        left = position['h'] * sf
-        top = (position['v'] - position['height']) * sf
-        width = position['width'] * sf
-        height = position['height'] * sf
-
-        # per-page：page 1-based → 0-based，用 get_page_top。
-        page_top = self.layout.get_page_top(position['page'] - 1)
-        if page_top is None:
+        if self.layout is None:
             return False
-
-        x = max(min(left - 18, content.scrolling_offset_x), left + width - content.width + 18)
-        y = page_top + max(0, top - height / 2 - content.height * 0.3)
+        content = self.view.content
+        page_number = position['page'] - 1
+        if self.layout.get_page_top(page_number) is None:
+            return False
+        left_pt = position['h']
+        top_pt = position['v'] - position['height']
+        first = self.original_to_canvas(page_number, left_pt, top_pt)
+        second = self.original_to_canvas(
+            page_number, left_pt + position['width'], position['v'])
+        if first is None or second is None:
+            return False
+        left = min(first[0], second[0])
+        top = min(first[1], second[1])
+        width = abs(second[0] - first[0])
+        height = abs(second[1] - first[1])
+        x = max(min(left - 18, content.scrolling_offset_x),
+                left + width - content.width + 18)
+        y = top + max(0, height / 2 - content.height * 0.3)
         content.scroll_to_position([x, y])
         return True
 
@@ -1688,11 +1683,15 @@ class Preview(Observable):
             page_h_px = self.layout.get_page_height(page_idx)
             if page_top is None or page_h_px is None:
                 return False
+            page_w_px = self.layout.get_page_width(page_idx)
+            if page_w_px is None:
+                return False
             y_pixels = min(max(y_offset - page_top, 0), page_h_px)
-            x_pixels = min(max(x_offset - self.layout.get_horizontal_margin(window_width), 0), self.layout.page_width)
+            x_pixels = min(max(
+                x_offset - self.layout.get_horizontal_margin(window_width), 0), page_w_px)
             page = page_idx
-            x = x_pixels / self.layout.scale_factor
-            y = y_pixels / self.layout.scale_factor
+            x, y = self._displayed_to_unrotated(
+                x_pixels, y_pixels, self.layout, page)
         else:
             page, x, y = data
 
@@ -1704,10 +1703,11 @@ class Preview(Observable):
         poppler_page = self.poppler_document.get_page(page)
         # per-page：x / y 是 un-rotated PDF 坐标，clamp 用该页尺寸。
         page_h_pdf = self.get_page_height(page)
+        page_w_pdf = self.page_sizes[page][0]
         rect = Poppler.Rectangle()
-        rect.x1 = max(min(x, self.page_width), 0)
+        rect.x1 = max(min(x, page_w_pdf), 0)
         rect.y1 = max(min(y, page_h_pdf), 0)
-        rect.x2 = max(min(x, self.page_width), 0)
+        rect.x2 = max(min(x, page_w_pdf), 0)
         rect.y2 = max(min(y, page_h_pdf), 0)
         word = poppler_page.get_selected_text(Poppler.SelectionStyle.WORD, rect)
         context = poppler_page.get_selected_text(Poppler.SelectionStyle.LINE, rect)
@@ -1897,6 +1897,10 @@ class Preview(Observable):
         synctex 高亮淡出动画、断开 settings 单例信号连接，防止回调在 widget
         已销毁后继续访问 adjustment/drawing_area 等已释放对象，以及 settings
         持有引用导致文档无法 GC。'''
+        try:
+            self.annotations.shutdown()
+        except AttributeError:
+            pass
         try:
             self.view.content.cancel_deceleration()
         except AttributeError:

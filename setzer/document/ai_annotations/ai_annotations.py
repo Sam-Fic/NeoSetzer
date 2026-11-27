@@ -48,10 +48,13 @@ class AiAnnotations(Observable):
         self.document = document
         self.source_buffer = document.source_buffer
 
-        # 批注 dict 列表（按添加顺序）：
-        # {'id', 'start_mark', 'end_mark', 'comment', 'preset', 'snippet'}
+        # 批注 dict 列表（按添加顺序）：id 是文档局部主键，number 是
+        # Workspace 分配的可见编号；marks 锚定选区，pdf_anchor 可选保存
+        # PDF 选区批注的原始位置。
         self._annotations = list()
         self._next_id = 1
+        self._next_number = 1
+        self._number_allocator = None
         self._sweep_idle_id = None
 
         rgba = Gdk.RGBA()
@@ -75,6 +78,7 @@ class AiAnnotations(Observable):
         for annotation in list(self._annotations):
             self._detach(annotation)
         self._annotations.clear()
+        self._number_allocator = None
 
     # ---- 查询 ----
 
@@ -84,6 +88,36 @@ class AiAnnotations(Observable):
 
     def get_by_id(self, annotation_id):
         return next((a for a in self._annotations if a['id'] == annotation_id), None)
+
+    def get_number(self, annotation):
+        '''返回工作区可见编号；兼容旧批注数据时回退到局部 id。'''
+        return annotation.get('number', annotation.get('id'))
+
+    def set_number_allocator(self, allocator):
+        '''注入 Workspace 编号分配器；未注入时使用文档内单调编号。'''
+        self._number_allocator = allocator
+
+    def get_tooltip_text(self, annotation):
+        '''源码 gutter、PDF 角标与 AI 侧栏共用的批注提示。'''
+        parts = [_('AI Annotation {number}').format(
+            number=self.get_number(annotation))]
+        line_range = self.get_line_range(annotation)
+        if line_range is not None:
+            range_text = ('{}–{}'.format(*line_range)
+                          if line_range[0] != line_range[1]
+                          else str(line_range[0]))
+            parts.append(_('lines {range}').format(range=range_text))
+        request = ' · '.join(
+            part for part in (annotation.get('preset'),
+                              (annotation.get('comment') or '').strip())
+            if part)
+        if request:
+            parts.append(request[:300])
+        snippet = ' '.join(self.get_text(annotation).split())
+        if snippet:
+            parts.append(snippet if len(snippet) <= 240
+                         else snippet[:237].rstrip() + '…')
+        return '\n'.join(parts)
 
     def get_iters(self, annotation):
         '''取批注当前 (start_iter, end_iter)；mark 已失效返回 None。'''
@@ -119,11 +153,14 @@ class AiAnnotations(Observable):
 
     # ---- 增删改 ----
 
-    def add_from_selection(self, comment='', preset=None, focus=None):
+    def add_from_selection(self, comment='', preset=None, focus=None,
+                            pdf_anchor=None):
         '''把当前选区登记为批注并高亮。无选区返回 None。
 
         focus: 可选 {'text', 'kind'}——PDF 派生批注单独强调用户实际选中
         部分（整行/整块范围仅作上下文）。
+        pdf_anchor: 可选 {'filename', 'pdf_version', 'page', 'rect'}，
+        保存 PDF 选区批注的原始锚点。
         '''
         bounds = self.source_buffer.get_selection_bounds()
         if not bounds:
@@ -134,27 +171,34 @@ class AiAnnotations(Observable):
         start_mark = self.source_buffer.create_mark(None, start, True)
         end_mark = self.source_buffer.create_mark(None, end, False)
         self.source_buffer.apply_tag(self._tag, start, end)
+        number = (self._number_allocator() if self._number_allocator is not None
+                  else self._next_number)
+        self._next_number = max(self._next_number, number + 1)
         annotation = {
             'id': self._next_id,
+            'number': number,
             'start_mark': start_mark,
             'end_mark': end_mark,
             'comment': comment,
             'preset': preset,
             'snippet': snippet,
             'focus': focus,
+            'pdf_anchor': dict(pdf_anchor) if pdf_anchor is not None else None,
         }
         self._next_id += 1
         self._annotations.append(annotation)
         self.add_change_code('annotations_changed')
         return annotation
 
-    def add_from_range(self, start_offset, end_offset, comment='', preset=None, focus=None):
+    def add_from_range(self, start_offset, end_offset, comment='', preset=None,
+                        focus=None, pdf_anchor=None):
         '''把指定 offset 区间登记为批注（PDF 反向映射入口：先 select_range
         再复用 add_from_selection 的 marks/高亮主体）。'''
         start = self.source_buffer.get_iter_at_offset(start_offset)
         end = self.source_buffer.get_iter_at_offset(end_offset)
         self.source_buffer.select_range(start, end)
-        return self.add_from_selection(comment, preset, focus=focus)
+        return self.add_from_selection(comment, preset, focus=focus,
+                                        pdf_anchor=pdf_anchor)
 
     def remove(self, annotation_id):
         annotation = self.get_by_id(annotation_id)

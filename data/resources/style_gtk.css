@@ -680,6 +680,19 @@ toolbarview > * > * > * {
     margin: 0;
 }
 
+/* AI 批注编号角标（PDF overlay / AI 侧栏 / 源码 gutter 共用外观）。
+   20px 高是紧凑角标的光学例外；源码 Cairo 绘制使用 annotation_badge.py
+   中的同套尺寸、圆角和语义色。多位编号自然横向扩展。 */
+.ai-annotation-badge {
+    min-width: 20px;
+    min-height: 20px;
+    padding: 0 4px;
+    border-radius: 10px;
+    background-color: @theme_selected_bg_color;
+    color: @theme_selected_fg_color;
+    box-shadow: inset 0 0 0 1px @borders;
+}
+
 /*
  * 构建日志阶段分隔标题：Adw.PreferencesGroup 的 header 内插入 Gtk.Label
  * 作 stage header（stage: 'BibTeX' / 'LaTeX'）。

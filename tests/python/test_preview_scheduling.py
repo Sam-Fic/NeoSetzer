@@ -161,6 +161,7 @@ class TestPreviewPageSizes(unittest.TestCase):
         self.preview.pdf_filename = 'test.pdf'
         self.preview.poppler_document = None
         self.preview.pdf_version = 0
+        self.preview.formal_pdf_version = 0
         self.preview.pdf_is_stale = False
         self.preview.page_sizes = []
         self.preview.page_heights = None
@@ -212,23 +213,36 @@ class TestPreviewPageSizes(unittest.TestCase):
         self.preview.load_pdf()
         old_sizes = self.preview.page_sizes
         old_version = self.preview.pdf_version
+        old_formal_version = self.preview.formal_pdf_version
         self.poppler.Document.new_from_file.side_effect = RuntimeError('incomplete PDF')
         self.assertFalse(self.preview.load_pdf())
         self.assertIs(self.preview.page_sizes, old_sizes)
         self.assertEqual(self.preview.pdf_version, old_version)
+        self.assertEqual(self.preview.formal_pdf_version, old_formal_version)
         self.poppler.Document.new_from_file.side_effect = None
         self.poppler.Document.new_from_file.return_value = self.make_document([(300, 200)])
         self.assertTrue(self.preview.load_pdf())
         self.assertEqual(self.preview.page_sizes, [(300, 200)])
         self.assertEqual(self.preview.get_page_height(0), 200)
         self.assertEqual(self.preview.pdf_version, old_version + 1)
+        self.assertEqual(self.preview.formal_pdf_version, old_formal_version + 1)
 
-    def test_reset_clears_page_geometry(self):
+    def test_diff_override_does_not_advance_formal_pdf_generation(self):
+        self.assertTrue(self.preview.load_pdf())
+        old_version = self.preview.pdf_version
+        formal_version = self.preview.formal_pdf_version
+        self.assertTrue(self.preview.load_pdf(display_path='diff.pdf'))
+        self.assertEqual(self.preview.pdf_version, old_version + 1)
+        self.assertEqual(self.preview.formal_pdf_version, formal_version)
+
+    def test_reset_clears_page_geometry_and_advances_formal_generation(self):
         self.preview.load_pdf()
+        formal_version = self.preview.formal_pdf_version
         self.preview.reset_pdf_data()
         self.assertEqual(self.preview.page_sizes, [])
         self.assertIsNone(self.preview.page_heights)
         self.assertIsNone(self.preview.poppler_document)
+        self.assertEqual(self.preview.formal_pdf_version, formal_version + 1)
 
 
 if __name__ == '__main__':

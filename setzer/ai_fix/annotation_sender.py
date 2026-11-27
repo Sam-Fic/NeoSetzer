@@ -182,6 +182,7 @@ class AnnotationSender(object):
             return None
         return {
             'filename': document.get_filename(),
+            'number': annotation.get('number', annotation.get('id')),
             'start_line': line_range[0],
             'end_line': line_range[1],
             'text': model.get_text(annotation),

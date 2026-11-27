@@ -68,12 +68,16 @@ class Workspace(Observable):
     # 工作区变化常成批出现（会话恢复、连续切换文档、滚动），将其合并为
     # 一次原子 JSON 快照，既减少 I/O 又显著缩短异常退出时的状态丢失窗口。
     PERSISTENCE_DELAY_MS = 1000
+    ANNOTATION_REFRESH_DELAY_MS = 300
 
     def __init__(self):
         Observable.__init__(self)
         self.pathname = ServiceLocator.get_config_folder()
         self._persistence_source_id = None
         self._document_state_handlers = dict()
+        self._annotation_models = dict()
+        self._annotation_refresh_ids = dict()
+        self._next_annotation_number = 1
 
         self.open_documents = list()
         self.open_latex_documents = list()
@@ -305,8 +309,18 @@ class Workspace(Observable):
                     build_system.set_synctex_position(target_document, position)
                     target_document.scroll_cursor_to_center()
 
+    def allocate_annotation_number(self):
+        '''工作区内单调分配 AI 批注可见编号；删除和关闭文档均不复用。'''
+        number = self._next_annotation_number
+        self._next_annotation_number += 1
+        return number
+
     def add_document(self, document):
         if document in self.open_documents: return False
+
+        annotations = getattr(document, 'ai_annotations', None)
+        if annotations is not None:
+            annotations.set_number_allocator(self.allocate_annotation_number)
 
         if document.get_filename() == None:
             increment = ServiceLocator.get_increment('untitled_documents_added')
@@ -318,6 +332,7 @@ class Workspace(Observable):
         self._watch_document_state(document)
         DocumentSettings.load_document_state(document)
         self.add_change_code('new_document', document)
+        self.add_change_code('ai_annotations_changed', document)
         # 新打开的 LaTeX 文档若已有根文档日志（如会话恢复后），立即同步其
         # 错误/警告高亮，避免要等下一次编译才显示。
         if document.is_latex_document():
@@ -381,6 +396,7 @@ class Workspace(Observable):
         # 清理未命名文档的临时内容文件
         self._cleanup_untitled_content(document)
         self.add_change_code('document_removed', document)
+        self.add_change_code('ai_annotations_changed', document)
         # 文档列表已变，刷新 LaTeXDB（事件驱动，替代原 3 秒轮询）。
         # 去抖：连续关闭多个文档时合并为一次刷新。
         LaTeXDB.schedule_parse_included_files()
@@ -537,15 +553,13 @@ class Workspace(Observable):
 
         if self.active_document != None:
             self.add_change_code('new_inactive_document', self.active_document)
-            previously_active_document = self.active_document
             self.active_document = document
-            self.update_preview_visibility(previously_active_document)
         else:
             self.active_document = document
+        self.update_preview_visibility()
 
         if self.active_document != None:
             self.active_document.set_last_activated(time.time())
-            self.update_preview_visibility(self.active_document)
             self.add_change_code('new_active_document', document)
             self.set_build_log()
         self.schedule_persistence()
@@ -1096,6 +1110,15 @@ class Workspace(Observable):
                 'value-changed', self._on_document_state_changed)))
         except (AttributeError, TypeError):
             pass
+        try:
+            handlers.append((document,
+                             document.connect('saved', self._on_document_saved)))
+        except (AttributeError, TypeError):
+            pass
+        model = getattr(document, 'ai_annotations', None)
+        if model is not None:
+            model.connect('annotations_changed', self._on_ai_annotations_changed)
+            self._annotation_models[model] = document
         self._document_state_handlers[document] = handlers
 
     def _unwatch_document_state(self, document):
@@ -1104,6 +1127,48 @@ class Workspace(Observable):
                 target.disconnect(handler_id)
             except (TypeError, ValueError, RuntimeError):
                 pass
+        model = getattr(document, 'ai_annotations', None)
+        if model is not None:
+            try:
+                model.disconnect('annotations_changed', self._on_ai_annotations_changed)
+            except (KeyError, TypeError, AttributeError):
+                pass
+            self._annotation_models.pop(model, None)
+        refresh_ids = getattr(self, '_annotation_refresh_ids', None)
+        refresh_id = refresh_ids.pop(document, None) if refresh_ids is not None else None
+        if refresh_id is not None:
+            try:
+                GLib.source_remove(refresh_id)
+            except (TypeError, ValueError):
+                pass
+
+    def _on_ai_annotations_changed(self, model):
+        document = self._annotation_models.get(model)
+        if document is None or document not in self.open_documents:
+            return
+        refresh_id = self._annotation_refresh_ids.pop(document, None)
+        if refresh_id is not None:
+            try:
+                GLib.source_remove(refresh_id)
+            except (TypeError, ValueError):
+                pass
+        self.add_change_code('ai_annotations_changed', document)
+
+    def _schedule_ai_annotation_refresh(self, document):
+        model = getattr(document, 'ai_annotations', None)
+        if (model is None or not model.get_all()
+                or document not in self.open_documents
+                or document in self._annotation_refresh_ids):
+            return
+        self._annotation_refresh_ids[document] = GLib.timeout_add(
+            self.ANNOTATION_REFRESH_DELAY_MS,
+            self._emit_ai_annotation_refresh, document)
+
+    def _emit_ai_annotation_refresh(self, document):
+        self._annotation_refresh_ids.pop(document, None)
+        if document in self.open_documents:
+            self.add_change_code('ai_annotations_changed', document)
+        return False
 
     def _on_document_state_changed(self, *args):
         self.schedule_persistence()
@@ -1112,6 +1177,16 @@ class Workspace(Observable):
         document._untitled_content_saved = False
         if document.get_filename() is None:
             self.schedule_persistence()
+        schedule_refresh = getattr(self, '_schedule_ai_annotation_refresh', None)
+        if callable(schedule_refresh):
+            schedule_refresh(document)
+
+    def _on_document_saved(self, document):
+        if document not in self.open_documents:
+            return
+        model = getattr(document, 'ai_annotations', None)
+        if model is not None:
+            self._on_ai_annotations_changed(model)
 
     def save_to_disk(self):
         # 写入 workspace.json（原子替换）。旧 workspace.pickle 保留作备份。
@@ -1208,7 +1283,7 @@ class Workspace(Observable):
                     document.set_root_state(True, True)
                 else:
                     document.set_root_state(False, True)
-                self.update_preview_visibility(document)
+            self.update_preview_visibility()
             self.add_change_code('root_state_change', 'one_document')
             self.set_build_log()
             self.schedule_persistence()
@@ -1223,9 +1298,8 @@ class Workspace(Observable):
     def unset_root_document(self):
         for document in self.open_latex_documents:
             document.set_root_state(False, False)
-            self.update_preview_visibility(document)
         self.root_document = None
-        self.update_preview_visibility(self.active_document)
+        self.update_preview_visibility()
         self.add_change_code('root_state_change', 'no_root_document')
         self.set_build_log()
         self.schedule_persistence()
@@ -1349,25 +1423,26 @@ class Workspace(Observable):
         root_filename = resolve_root_filename(active_document.get_filename(), magic.root)
         return self._open_build_root_if_needed(root_filename, active_document)
 
-    def update_preview_visibility(self, document):
-        # 渲染器激活跟随预览目标（可能是 magic root 而非本次传入的文档）：
-        # 跳转子文件时传入的是子文件，目标 root 的渲染器也要保持激活，
-        # 否则 PDF 停在旧帧。
+    def update_preview_visibility(self, document=None):
+        # 唯一预览目标（显式 root / magic root / 活跃文档）决定所有已打开
+        # LaTeX 预览的激活状态；每次调用都收敛全部预览，避免旧目标残留。
+        # 保留 document 参数以兼容现有调用方，状态收敛不再依赖该参数。
         target = self.get_preview_target_document()
-        if document != None and document.is_latex_document():
+        for document in self.open_latex_documents:
             # preview 可能尚未挂接（会话恢复的非活跃文档），无渲染器则无
             # 激活/停用可言，直接跳过——挂接时 _attach_latex_toolchain 会
             # 再调一次本方法补齐状态。
             doc_preview = getattr(document, 'preview', None)
             if doc_preview is not None:
+                annotations = getattr(doc_preview, 'annotations', None)
                 if document == target:
                     doc_preview.page_renderer.activate()
+                    if annotations is not None:
+                        annotations.activate()
                 else:
                     doc_preview.page_renderer.deactivate()
-        if target is not None and target is not document:
-            target_preview = getattr(target, 'preview', None)
-            if target_preview is not None:
-                target_preview.page_renderer.activate()
+                    if annotations is not None:
+                        annotations.deactivate()
 
     def is_preview_popped_out(self):
         return self.preview_popped_out

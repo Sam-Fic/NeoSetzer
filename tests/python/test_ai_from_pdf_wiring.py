@@ -32,6 +32,7 @@ tick 回调由测试手动推进。
 
 import ast
 import inspect
+import math
 import os
 import sys
 import unittest
@@ -50,7 +51,7 @@ from setzer.ai_fix import pdf_annotation_mapper
 SRC = os.path.join(REPO, 'setzer', 'workspace', 'actions', 'actions.py')
 
 
-def _load_method(name):
+def _load_method(name, enabled=True):
     tree = ast.parse(open(SRC, encoding='utf-8').read())
     cls = next(n for n in ast.walk(tree)
                if isinstance(n, ast.ClassDef) and n.name == 'Actions')
@@ -58,8 +59,9 @@ def _load_method(name):
               if isinstance(n, ast.FunctionDef) and n.name == name)
     # is_ai_agent_enabled 是 actions.py 的模块级 import，AST 提取方法体时
     # 不会带过来：这里按「AI agent 已启用」喂桩，专注测映射/选区接线。
-    ns = {'_': lambda s: s, 'GLib': GLib, 'os': os, 'Gtk': Gtk, 'Gdk': Gdk,
-          'is_ai_agent_enabled': lambda settings: True}
+    ns = {'_': lambda s: s, 'GLib': GLib, 'os': os, 'math': math,
+          'Gtk': Gtk, 'Gdk': Gdk,
+          'is_ai_agent_enabled': lambda settings: enabled}
     exec(compile(ast.Module(body=[fn], type_ignores=[]), SRC, 'exec'), ns)
     return ns[name]
 
@@ -69,6 +71,9 @@ _SETTLE = _load_method('_ai_annotate_when_view_settled')
 _DOC_FOR_MAPPING = _load_method('_document_for_mapping')
 _ANCHOR_RECT = _load_method('_annotation_anchor_rect')
 _REANCHOR = _load_method('_ai_reanchor_annotation_popover')
+_PDF_ANCHOR = _load_method('_pdf_annotation_anchor')
+_VALID_PDF_ANCHOR = _load_method('_valid_pdf_annotation_anchor')
+_AI_ADD_ANNOTATION = _load_method('ai_add_annotation', enabled=False)
 
 
 def _mapping(start=2, end=3):
@@ -148,6 +153,21 @@ class AiFromPdfTest(unittest.TestCase):
         self._run(False, _mapping())
         self.workspace.set_active_document.assert_not_called()
 
+    def test_pdf_anchor_reaches_source_annotation_entry(self):
+        self.preview.pdf_filename = '/p/main.pdf'
+        self.preview.formal_pdf_version = 3
+        self.preview.page_sizes = [(595, 842)]
+        self.preview.showing_diff_pdf = False
+        self.preview.get_selection_payload.return_value = {
+            'kind': 'block', 'page': 0, 'rect': (10, 20, 30, 40)}
+        self.fake._pdf_annotation_anchor = _PDF_ANCHOR
+        self._run(False, _mapping())
+        self.assertIs(self.fake._pending_pdf_annotation_target, self.target)
+        self.assertIs(self.fake._pending_pdf_annotation_preview, self.preview)
+        self.assertEqual(self.fake._pending_pdf_annotation_anchor['page'], 0)
+        self.assertEqual(self.fake._pending_pdf_annotation_anchor['rect'],
+                         (10, 20, 30, 40))
+
     def test_send_branch_uses_sender_without_source_selection(self):
         mapping = _mapping()
         self._run(True, mapping)
@@ -205,6 +225,58 @@ class AiFromPdfTest(unittest.TestCase):
             self._run(True, mapping)
         self.sender.send_mapped.assert_called_once_with(child, mapping)
         self.fake.ai_add_annotation.assert_not_called()
+
+
+class AiAddAnnotationTest(unittest.TestCase):
+
+    def test_disabled_agent_still_clears_pending_pdf_anchor(self):
+        fake = SimpleNamespace(
+            settings=object(), workspace=mock.Mock(),
+            _pending_pdf_annotation_target=object(),
+            _pending_pdf_annotation_preview=object(),
+            _pending_pdf_annotation_anchor={'page': 0})
+        _AI_ADD_ANNOTATION(fake)
+        self.assertIsNone(fake._pending_pdf_annotation_target)
+        self.assertIsNone(fake._pending_pdf_annotation_preview)
+        self.assertIsNone(fake._pending_pdf_annotation_anchor)
+        fake.workspace.get_active_document.assert_not_called()
+
+
+class PdfAnchorTest(unittest.TestCase):
+
+    def setUp(self):
+        self.preview = SimpleNamespace(
+            pdf_filename='/p/./main.pdf', formal_pdf_version=3,
+            page_sizes=[(595, 842), (400, 500)], showing_diff_pdf=False)
+
+    def test_block_anchor_uses_original_rect_and_formal_version(self):
+        anchor = _PDF_ANCHOR(self.preview, {
+            'kind': 'block', 'page': 1, 'rect': (10, 20, 30, 40)})
+        self.assertEqual(anchor['filename'], os.path.realpath('/p/main.pdf'))
+        self.assertEqual(anchor['pdf_version'], 3)
+        self.assertEqual(anchor['page'], 1)
+        self.assertEqual(anchor['rect'], (10, 20, 30, 40))
+
+    def test_text_anchor_unions_first_selected_page(self):
+        anchor = _PDF_ANCHOR(self.preview, {
+            'kind': 'text', 'rects': {
+                1: SimpleNamespace(x1=30, y1=40, x2=50, y2=60),
+                0: SimpleNamespace(x1=10, y1=20, x2=25, y2=35),
+            }})
+        self.assertEqual(anchor['page'], 0)
+        self.assertEqual(anchor['rect'], (10, 20, 25, 35))
+
+    def test_rebuilt_pdf_invalidates_native_anchor(self):
+        anchor = _PDF_ANCHOR(self.preview, {
+            'kind': 'block', 'page': 0, 'rect': (10, 20, 30, 40)})
+        self.preview.formal_pdf_version = 4
+        self.assertIsNone(_VALID_PDF_ANCHOR(self.preview, anchor))
+
+    def test_diff_view_invalidates_native_anchor(self):
+        anchor = _PDF_ANCHOR(self.preview, {
+            'kind': 'block', 'page': 0, 'rect': (10, 20, 30, 40)})
+        self.preview.showing_diff_pdf = True
+        self.assertIsNone(_VALID_PDF_ANCHOR(self.preview, anchor))
 
 
 class DocumentForMappingTest(unittest.TestCase):

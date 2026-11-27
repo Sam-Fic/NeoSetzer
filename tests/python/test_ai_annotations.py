@@ -25,6 +25,7 @@ update 的 preset=None 哨兵语义 / remove 清理 marks 与高亮。
 import os
 import sys
 import unittest
+from unittest.mock import patch
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, REPO)
@@ -32,12 +33,12 @@ sys.path.insert(0, REPO)
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('GtkSource', '5')
-from gi.repository import Gtk, GtkSource, GLib
+from gi.repository import Gtk, GtkSource, GLib, Gdk
 
 gtk_ready = False
 try:
     Gtk.init()
-    gtk_ready = True
+    gtk_ready = Gdk.Display.get_default() is not None
 except Exception:
     gtk_ready = False
 
@@ -182,6 +183,72 @@ class AiAnnotationsTest(unittest.TestCase):
         self.model.remove(annotation['id'])
         self.assertEqual(self.model.get_all(), [])
         self.assertTrue(start_mark.get_deleted())
+
+    def test_workspace_number_allocator_is_shared_and_not_reused(self):
+        other_buffer = GtkSource.Buffer()
+        other_buffer.set_text('other\n')
+        other_model = AiAnnotations(FakeDocument(other_buffer))
+        self.addCleanup(other_model.shutdown)
+        next_number = iter((4, 9, 12))
+        allocator = lambda: next(next_number)
+        self.model.set_number_allocator(allocator)
+        other_model.set_number_allocator(allocator)
+
+        self.select(0, 0, 0, 3)
+        first = self.model.add_from_selection()
+        self.select(1, 0, 1, 3)
+        second = self.model.add_from_selection()
+        other_buffer.select_range(other_buffer.get_start_iter(),
+                                  other_buffer.get_iter_at_offset(5))
+        third = other_model.add_from_selection()
+
+        self.assertEqual((first['number'], second['number'], third['number']),
+                         (4, 9, 12))
+        self.assertEqual((first['id'], second['id'], third['id']), (1, 2, 1))
+        self.model.remove(first['id'])
+        self.model.clear()
+        self.assertEqual(self.model._next_number, 10)
+
+    def test_tooltip_contains_number_request_lines_and_snippet(self):
+        self.model.set_number_allocator(lambda: 7)
+        self.select(1, 0, 1, 3)
+        annotation = self.model.add_from_selection('make it clear', 'Explain')
+        with patch('builtins._', lambda text: text, create=True):
+            tooltip = self.model.get_tooltip_text(annotation)
+        self.assertIn('AI Annotation 7', tooltip)
+        self.assertIn('lines 2', tooltip)
+        self.assertIn('Explain · make it clear', tooltip)
+        self.assertIn('two', tooltip)
+
+    def test_pdf_anchor_is_copied_into_annotation(self):
+        self.select(0, 0, 0, 3)
+        anchor = {'filename': '/p/main.pdf', 'pdf_version': 3,
+                  'page': 0, 'rect': (10.0, 20.0, 30.0, 40.0)}
+        annotation = self.model.add_from_selection(pdf_anchor=anchor)
+        anchor['page'] = 9
+        self.assertEqual(annotation['pdf_anchor']['page'], 0)
+        self.assertEqual(annotation['pdf_anchor']['rect'],
+                         (10.0, 20.0, 30.0, 40.0))
+
+    def test_badge_label_uses_passthrough_and_compact_css_size(self):
+        display = Gdk.Display.get_default()
+        provider = Gtk.CssProvider()
+        provider.load_from_path(os.path.join(REPO, 'data/resources/style_gtk.css'))
+        Gtk.StyleContext.add_provider_for_display(
+            display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self.addCleanup(Gtk.StyleContext.remove_provider_for_display,
+                        display, provider)
+        label = Gtk.Label(label='7')
+        label.add_css_class('ai-annotation-badge')
+        label.set_can_target(False)
+        label.set_size_request(20, 20)
+        with patch('builtins._', lambda text: text, create=True):
+            label.update_property(
+                [Gtk.AccessibleProperty.LABEL], [_('AI Annotation {number}').format(number=7)])
+        width = label.measure(Gtk.Orientation.HORIZONTAL, -1)[1]
+        self.assertFalse(label.get_can_target())
+        self.assertGreaterEqual(width, 20)
+        self.assertEqual(label.get_size_request()[1], 20)
 
     def test_shutdown_clears_everything(self):
         self.select(0, 0, 0, 3)

@@ -1,0 +1,227 @@
+#!/usr/bin/env python3
+# coding: utf-8
+
+# Copyright (C) 2026-present Sam-Fic
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''PDF 批注 overlay 徽标的真实 GTK 冒烟测试（需要显示）。'''
+
+import ast
+import builtins
+import os
+from pathlib import Path
+from types import SimpleNamespace
+import time
+import unittest
+
+builtins._ = lambda text: text
+
+import gi
+gi.require_version('Gtk', '4.0')
+gi.require_version('Gdk', '4.0')
+from gi.repository import Gdk, GLib, Gtk
+
+from setzer.app.service_locator import ServiceLocator
+from setzer.document.ai_annotations.annotation_badge import (
+    BADGE_HORIZONTAL_PADDING,
+    BADGE_STYLE_CLASS,
+)
+from setzer.helpers.observable import Observable
+from setzer.widgets.scrolling_widget.scrolling_widget import ScrollingWidget
+
+
+gtk_ready = False
+try:
+    Gtk.init()
+    gtk_ready = Gdk.Display.get_default() is not None
+except Exception:
+    gtk_ready = False
+
+if gtk_ready:
+    from setzer.document.preview.preview_annotations import PreviewAnnotations
+
+
+class FakeBuffer:
+
+    def get_modified(self):
+        return False
+
+
+class FakeModel:
+
+    def __init__(self, annotation):
+        self.annotation = annotation
+
+    def get_all(self):
+        return [self.annotation]
+
+    def get_iters(self, annotation):
+        return SimpleNamespace(get_offset=lambda: 0,
+                               get_line_offset=lambda: 0), \
+               SimpleNamespace(get_offset=lambda: 5,
+                               get_line_offset=lambda: 5)
+
+    def get_line_range(self, annotation):
+        return (1, 1)
+
+    def get_number(self, annotation):
+        return annotation['number']
+
+    def get_tooltip_text(self, annotation):
+        return 'AI Annotation 1'
+
+
+class FakeDocument:
+
+    def __init__(self):
+        self.filename = '/tmp/main.tex'
+        self.save_date = 100.0
+        self.source_buffer = FakeBuffer()
+        self.ai_annotations = FakeModel({
+            'id': 1, 'number': 1,
+            'pdf_anchor': {'filename': '/tmp/main.pdf', 'pdf_version': 1,
+                           'page': 0, 'rect': (40, 50, 80, 70)},
+        })
+
+    def get_filename(self):
+        return self.filename
+
+
+class FakePreview(Observable):
+
+    def __init__(self, content):
+        super().__init__()
+        self.document = FakeDocument()
+        self.document.build_system = Observable()
+        self.document.build_system.synctex_is_fresh = lambda: True
+        self.view = SimpleNamespace(
+            content=content, get_viewport_width=lambda: 800)
+        self.layout = SimpleNamespace(
+            scale_factor=1.0,
+            get_horizontal_margin=lambda width: 100,
+            get_page_top=lambda page: 10)
+        self.page_sizes = [(300, 400)]
+        self.rotation = 0
+        self.pdf_filename = '/tmp/main.pdf'
+        self.formal_pdf_version = 1
+        self.pdf_version = 1
+        self.poppler_document = object()
+        self.showing_diff_pdf = False
+        self.controller = SimpleNamespace(update_cursor=lambda: None)
+
+    def get_pdf_date(self):
+        return 200.0
+
+
+class BadgeWiringTest(unittest.TestCase):
+
+    def test_sidebar_uses_plain_number_and_shared_style_class(self):
+        source = Path(__file__).resolve().parents[2] / (
+            'setzer/workspace/sidebar/ai_page/ai_page.py')
+        tree = ast.parse(source.read_text(encoding='utf-8'))
+        cls = next(node for node in tree.body
+                   if isinstance(node, ast.ClassDef) and node.name == 'AiPage')
+        method = next(node for node in cls.body
+                      if isinstance(node, ast.FunctionDef)
+                      and node.name == '_build_row')
+        label_calls = [node for node in ast.walk(method)
+                       if isinstance(node, ast.Call)
+                       and isinstance(node.func, ast.Attribute)
+                       and node.func.attr == 'Label']
+        label_arg = (label_calls[0].args[0] if label_calls[0].args
+                     else next(keyword.value for keyword in label_calls[0].keywords
+                               if keyword.arg == 'label'))
+        self.assertEqual(ast.unparse(label_arg), 'str(number)')
+        css_calls = [node for node in ast.walk(method)
+                     if isinstance(node, ast.Call)
+                     and isinstance(node.func, ast.Attribute)
+                     and node.func.attr == 'add_css_class']
+        self.assertTrue(any(ast.unparse(call.args[0]) == 'BADGE_STYLE_CLASS'
+                            for call in css_calls))
+
+
+@unittest.skipUnless(gtk_ready, 'GTK display not available')
+class AnnotationWidgetSmokeTest(unittest.TestCase):
+
+    def test_overlay_label_layout_hit_and_shutdown(self):
+        previous_workspace = ServiceLocator.workspace
+        ServiceLocator.workspace = SimpleNamespace(
+            open_documents=[], connect=lambda *args: None,
+            disconnect=lambda *args: None)
+        display = Gdk.Display.get_default()
+        provider = Gtk.CssProvider()
+        provider.load_from_path(os.path.join(
+            os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
+            'data/resources/style_gtk.css'))
+        Gtk.StyleContext.add_provider_for_display(
+            display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        window = Gtk.Window()
+        content = ScrollingWidget()
+        window.set_child(content.view)
+        preview = FakePreview(content)
+        ServiceLocator.workspace.open_documents = [preview.document]
+        annotations = PreviewAnnotations(preview)
+        try:
+            window.present()
+            annotations.activate()
+            context = GLib.MainContext.default()
+            for _ in range(20):
+                if annotations.markers:
+                    break
+                context.iteration(False)
+            self.assertEqual(len(annotations.markers), 1)
+            marker = annotations.markers[0]
+            label = next(iter(annotations._labels.values()))
+            self.assertFalse(label.get_can_target())
+            self.assertTrue(label.has_css_class(BADGE_STYLE_CLASS))
+            self.assertTrue(label.get_visible())
+            self.assertIsNotNone(label.get_parent())
+            left, top, width, height = marker['canvas_rect']
+            self.assertIs(annotations.hit_test(left + width / 2,
+                                               top + height / 2), marker)
+            preview.rotation = 90
+            annotations.on_layout_changed(preview)
+            self.assertEqual(len(annotations.markers), 1)
+
+            preview.rotation = 0
+            preview.page_sizes = [(300, 50000)]
+            preview.layout = SimpleNamespace(
+                scale_factor=4.0,
+                get_horizontal_margin=lambda width: 100,
+                get_page_top=lambda page: 40000)
+            key = next(iter(annotations._visible_marker_data))
+            annotations._visible_marker_data[key]['rect'] = (40, 45000, 80, 45010)
+            annotations._visible_marker_data[key]['page_size'] = (300, 50000)
+            annotations.on_layout_changed(preview)
+            long_marker = annotations.markers[0]
+            self.assertGreater(long_marker['canvas_rect'][1], 32767)
+            label = next(iter(annotations._labels.values()))
+            context = GLib.MainContext.default()
+            deadline = time.monotonic() + 0.5
+            while True:
+                context.iteration(False)
+                label_x, label_y = content.fixed.get_child_position(label)
+                if label_y > 32767 or time.monotonic() >= deadline:
+                    break
+                time.sleep(0.005)
+            # GtkFixed 返回的是 child content allocation；CSS 左 padding 会
+            # 让该原点右移，但可见 border box 仍从 canvas_rect 左上角开始。
+            self.assertAlmostEqual(
+                label_x, long_marker['canvas_rect'][0] + BADGE_HORIZONTAL_PADDING)
+            self.assertAlmostEqual(label_y, long_marker['canvas_rect'][1])
+
+            annotations._visible_marker_data[key]['page'] = 3
+            annotations.on_layout_changed(preview)
+            self.assertEqual(annotations.markers, [])
+            self.assertEqual(annotations._labels, {})
+        finally:
+            annotations.shutdown()
+            window.destroy()
+            ServiceLocator.workspace = previous_workspace
+            Gtk.StyleContext.remove_provider_for_display(display, provider)
+        self.assertEqual(annotations._labels, {})
+        self.assertEqual(annotations.markers, [])
+
+
+if __name__ == '__main__':
+    unittest.main()

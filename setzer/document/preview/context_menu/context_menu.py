@@ -169,6 +169,9 @@ class ContextMenu(Observable):
             return True
 
         x_offset, y_offset, state = data
+        annotations = getattr(self.preview, 'annotations', None)
+        if annotations is not None and annotations.hit_test(x_offset, y_offset) is not None:
+            return True
         self.popup_view_x = x_offset - content.scrolling_offset_x
         self.popup_view_y = y_offset - content.scrolling_offset_y
 

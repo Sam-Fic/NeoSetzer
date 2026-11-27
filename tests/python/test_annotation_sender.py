@@ -324,9 +324,10 @@ class AnnotationDataFocusTest(unittest.TestCase):
         model = FakeModel([{'id': 'a'}])
         document = FakeDocument(model)
         sender, _session = make_sender()
-        annotation = {'id': 'a', 'comment': 'c', 'preset': None,
+        annotation = {'id': 'a', 'number': 7, 'comment': 'c', 'preset': None,
                       'focus': {'text': 'E=mc^2', 'kind': 'source'}}
         data = sender._annotation_data(document, annotation)
+        self.assertEqual(data['number'], 7)
         self.assertEqual(data['focus_text'], 'E=mc^2')
         self.assertEqual(data['focus_kind'], 'source')
 

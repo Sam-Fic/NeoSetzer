@@ -104,6 +104,17 @@ def _merged_context_ranges(group, total):
     return merged
 
 
+def _annotation_number(annotation, fallback):
+    '''可见编号优先；旧调用方未提供 number 时保持原枚举行为。'''
+    number = annotation.get('number')
+    return number if isinstance(number, int) and number > 0 else fallback
+
+
+def _annotation_marker(annotation, fallback):
+    return 'annotation {} starts here'.format(
+        _annotation_number(annotation, fallback))
+
+
 def _group_by_file(annotations):
     '''按 filename 分组，保持原始顺序。'''
     groups = {}
@@ -222,9 +233,10 @@ def build_prompt_for_annotations(annotations, cwd, interpreter='default', preset
 
         # 各批注：行区间 + 要求 + 选区 verbatim
         for idx, ann in enumerate(group, start=1):
+            number = _annotation_number(ann, idx)
             line_range = '{}-{}'.format(ann['start_line'], ann['end_line']) \
                 if ann['end_line'] != ann['start_line'] else str(ann['start_line'])
-            parts.append('### Annotation {} (lines {})'.format(idx, line_range))
+            parts.append('### Annotation {} (lines {})'.format(number, line_range))
             parts.append('Request: {}'.format(
                 _annotation_request(ann, presets, shared_texts)))
             parts.append('Annotated passage (verbatim):')
@@ -249,8 +261,12 @@ def build_prompt_for_annotations(annotations, cwd, interpreter='default', preset
         total = len(source_lines)
 
         if total <= WHOLE_FILE_MAX_LINES:
-            markers = {ann['start_line']: '  <-- annotation {} starts here'.format(idx)
-                       for idx, ann in enumerate(group, start=1)}
+            marker_lists = {}
+            for idx, ann in enumerate(group, start=1):
+                marker_lists.setdefault(ann['start_line'], []).append(
+                    _annotation_marker(ann, idx))
+            markers = {line: '  <-- ' + '; '.join(items)
+                       for line, items in marker_lists.items()}
             block = _format_numbered_lines(source_lines, 1, total, markers)
             if total_chars + len(block) <= MAX_SOURCE_CHARS:
                 parts.append('Full file content (with exact line numbers):')
@@ -263,9 +279,13 @@ def build_prompt_for_annotations(annotations, cwd, interpreter='default', preset
             parts.append('Relevant source context (with exact line numbers):')
             for s, e, idx_set in _merged_context_ranges(group, total):
                 markers = {}
-                for idx in idx_set:
+                for idx in sorted(idx_set):
                     ann = group[idx]
-                    markers[ann['start_line']] = '  <-- annotation {} starts here'.format(idx + 1)
+                    marker = _annotation_marker(ann, idx + 1)
+                    if ann['start_line'] in markers:
+                        markers[ann['start_line']] += '; ' + marker
+                    else:
+                        markers[ann['start_line']] = '  <-- ' + marker
                 block = _format_numbered_lines(source_lines, s, e, markers)
                 if total_chars + len(block) > MAX_SOURCE_CHARS:
                     truncated = True

@@ -27,6 +27,13 @@ import cairo
 from setzer.app.service_locator import ServiceLocator
 from setzer.app.color_manager import ColorManager
 from setzer.app.font_manager import FontManager
+from setzer.document.ai_annotations.annotation_badge import (
+    BADGE_GAP,
+    BADGE_HEIGHT,
+    BADGE_HORIZONTAL_PADDING,
+    badge_size,
+    rounded_badge_path,
+)
 from setzer.vcs.git_repository import GitRepository, DIFF_LINE_LIMIT
 
 
@@ -36,6 +43,10 @@ class Gutter(object):
     # 每次定时器触发滚动约一行高（约 50ms 一次）。
     _LINE_DRAG_EDGE = 16
     _LINE_DRAG_SCROLL_INTERVAL_MS = 50
+    # 与 PDF/Sidebar 共用同一套角标外观常量。
+    _ANNOTATION_BADGE_HEIGHT = BADGE_HEIGHT
+    _ANNOTATION_BADGE_GAP = BADGE_GAP
+    _ANNOTATION_BADGE_PADDING = BADGE_HORIZONTAL_PADDING
 
     def __init__(self, document, document_view):
         self.document = document
@@ -58,6 +69,9 @@ class Gutter(object):
 
         self.bookmarks_width = None
         self._bookmark_icon_nodes = dict()
+        self.annotations_width = 0
+        self._annotations_by_line = dict()
+        self._annotation_slots = dict()
 
         self.highlight_current_line = self.settings.get_value('preferences', 'highlight_current_line')
 
@@ -122,12 +136,15 @@ class Gutter(object):
         # 拆成两个 Layout 后，加粗与普通文本互不干扰，不再串扰。
         self.layout_current = Pango.Layout(self.source_view.get_pango_context())
         self.layout_current.set_alignment(Pango.Alignment.RIGHT)
+        self.annotation_layout = Pango.Layout(self.drawing_area.get_pango_context())
+        self.annotation_layout.set_alignment(Pango.Alignment.CENTER)
 
         # idle 去抖 id：5 路信号（文档变化/光标移动/滚动/折叠状态）共用一次
         # idle 刷新，避免单次按键触发 on_document_change + on_cursor_change
         # 两路各跑一遍 update_hovered_folding_region + update_size + queue_draw。
         self._refresh_idle_id = None
 
+        self._rebuild_annotation_lines()
         self.update_size()
 
         self.settings.connect('settings_changed', self.on_settings_changed)
@@ -140,6 +157,7 @@ class Gutter(object):
         self.document.connect('cursor_position_changed', self.on_cursor_change)
         self.document.code_folding.connect('folding_state_changed', self.on_folding_state_changed)
         self.document.bookmarks.connect('bookmarks_changed', self.on_bookmarks_changed)
+        self.document.ai_annotations.connect('annotations_changed', self.on_annotations_changed)
         self.document.connect('build_diagnostics_changed', self.on_build_diagnostics_changed)
         self.document.connect('chktex_diagnostics_changed', self.on_chktex_diagnostics_changed)
         self.document_view.scrolled_window.get_vadjustment().connect('changed', self.on_adjustment_changed)
@@ -212,7 +230,12 @@ class Gutter(object):
         self._setup_git_diff()
 
     def on_query_tooltip(self, widget, x, y, keyboard_mode, tooltip):
-        '''鼠标悬停诊断行时返回该行的错误/警告描述文本。'''
+        '''鼠标悬停批注角标或诊断行时返回对应描述文本。'''
+        if widget is self.drawing_area and self.get_cursor_area(x) == 'annotations':
+            annotation = self._annotation_at_widget(x, y)
+            if annotation is not None:
+                tooltip.set_text(self.document.ai_annotations.get_tooltip_text(annotation))
+                return True
         # gutter 上的 (x, y) 落在左侧窄条，x 对定位行无用：用 source_view
         # 把 (0, y) 映射到该行文本。悬停坐标是部件坐标，而 GTK4 的
         # get_iter_at_location 要求 buffer 坐标，须先转换——否则滚动后
@@ -265,6 +288,10 @@ class Gutter(object):
 
         try:
             self.document.bookmarks.disconnect('bookmarks_changed', self.on_bookmarks_changed)
+        except (TypeError, KeyError, AttributeError):
+            pass
+        try:
+            self.document.ai_annotations.disconnect('annotations_changed', self.on_annotations_changed)
         except (TypeError, KeyError, AttributeError):
             pass
 
@@ -357,6 +384,9 @@ class Gutter(object):
         self._schedule_refresh()
 
     def on_bookmarks_changed(self, bookmarks):
+        self._schedule_refresh()
+
+    def on_annotations_changed(self, annotations):
         self._schedule_refresh()
 
     def on_build_diagnostics_changed(self, document):
@@ -532,6 +562,7 @@ class Gutter(object):
         self._refresh_idle_id = None
         # 文档/光标/折叠/书签/诊断变化都使离屏缓存内容过期，必须重建。
         self._gutter_cache = None
+        self._rebuild_annotation_lines()
         self.update_hovered_folding_region()
         self.update_size()
         self.drawing_area.queue_draw()
@@ -544,6 +575,9 @@ class Gutter(object):
                 self.document.code_folding.unfold(self.hovered_folding_region)
             else:
                 self.document.code_folding.fold(self.hovered_folding_region)
+        elif cursor_area == 'annotations':
+            # 角标只展示编号；消费点击，避免落入行号选区逻辑。
+            pass
         elif cursor_area == 'bookmarks':
             offset = self.adjustment.get_value()
             line_iter, _ = self.source_view.get_line_at_y(offset + y)
@@ -861,6 +895,24 @@ class Gutter(object):
                 line_count = self.source_buffer.get_line_count()
             total_width += int(math.log10(line_count) + 3) * self.char_width
             line_numbers_width = total_width
+
+        self._annotation_slots = dict()
+        annotations_width = 0
+        for line, annotations in self._annotations_by_line.items():
+            x = line_numbers_width
+            slots = []
+            for annotation in annotations:
+                number = self.document.ai_annotations.get_number(annotation)
+                width, height = self._annotation_badge_metrics(number)
+                slots.append((annotation, x, width, height))
+                x += width + self._ANNOTATION_BADGE_GAP
+            if slots:
+                annotations_width = max(annotations_width,
+                                        x - self._ANNOTATION_BADGE_GAP - line_numbers_width)
+            self._annotation_slots[line] = slots
+        self.annotations_width = annotations_width
+        total_width += annotations_width
+
         if self.code_folding_visible:
             total_width += 3 * self.char_width
             self.code_folding_width = 3 * self.char_width
@@ -1241,6 +1293,8 @@ class Gutter(object):
         if self.line_numbers_visible:
             self.draw_line_number(ctx, line, is_current, offset, line_height, width, scroll_base)
 
+        self.draw_annotation_badges(ctx, line, offset, line_height)
+
         # 折叠符号始终按首显示行（第一行）竖直居中：普通单行即整行居中；
         # 自动换行行则落在第一行中心（而非整逻辑行中间，否则会偏下）。
         # offset / line_height 由主循环对首显示行传入，直接复用即可。
@@ -1337,6 +1391,74 @@ class Gutter(object):
 
         PangoCairo.show_layout(ctx, layout)
 
+    def _rebuild_annotation_lines(self):
+        '''构建显示行到批注列表的映射；折叠区内批注提升到区域首行。'''
+        self._annotations_by_line = dict()
+        model = getattr(self.document, 'ai_annotations', None)
+        if model is None:
+            return
+        folding = getattr(self.document, 'code_folding', None)
+        folded_regions = [region for region in getattr(folding, 'folding_regions', {}).values()
+                          if region.get('is_folded')]
+        for annotation in model.get_all():
+            line_range = model.get_line_range(annotation)
+            if line_range is None:
+                continue
+            line = line_range[0] - 1
+            containing = [region for region in folded_regions
+                          if region['starting_line'] < line <= region['ending_line']]
+            if containing:
+                # 嵌套折叠时，最内层首行仍可能被外层隐藏。
+                line = min(region['starting_line'] for region in containing)
+            self._annotations_by_line.setdefault(line, []).append(annotation)
+        for annotations in self._annotations_by_line.values():
+            annotations.sort(key=model.get_number)
+
+    def _annotation_badge_metrics(self, number):
+        self.annotation_layout.set_text(str(number), -1)
+        text_width, text_height = self.annotation_layout.get_pixel_size()
+        return badge_size(text_width, text_height)
+
+    def _annotation_at_widget(self, x, y):
+        line = self._line_at_widget_y(y)
+        try:
+            line_iter = self.source_buffer.get_iter_at_line(line)[1]
+            location = self.source_view.get_iter_location(line_iter)
+        except (AttributeError, TypeError, ValueError):
+            return None
+        first_line_top = location.y - self.adjustment.get_value()
+        for annotation, slot_x, width, height in self._annotation_slots.get(line, []):
+            slot_y = first_line_top + (location.height - height) / 2
+            if slot_x <= x <= slot_x + width and slot_y <= y <= slot_y + height:
+                return annotation
+        return None
+
+    def draw_annotation_badges(self, ctx, line, offset, line_height):
+        slots = self._annotation_slots.get(line)
+        if not slots:
+            return
+        model = self.document.ai_annotations
+        background = ColorManager.get_ui_color('theme_selected_bg_color')
+        foreground = ColorManager.get_ui_color('theme_selected_fg_color')
+        border = ColorManager.get_ui_color('borders')
+        for annotation, x, width, height in slots:
+            y = offset + (line_height - height) / 2
+            rounded_badge_path(ctx, x, y, width, height)
+            Gdk.cairo_set_source_rgba(ctx, background)
+            ctx.fill_preserve()
+            Gdk.cairo_set_source_rgba(ctx, border)
+            ctx.set_line_width(1.0)
+            ctx.stroke()
+
+            self.annotation_layout.set_text(str(model.get_number(annotation)), -1)
+            text_rect = self.annotation_layout.get_extents().logical_rect
+            text_width = text_rect.width / Pango.SCALE
+            text_height = text_rect.height / Pango.SCALE
+            Gdk.cairo_set_source_rgba(ctx, foreground)
+            ctx.move_to(x + (width - text_width) / 2,
+                        y + (height - text_height) / 2)
+            PangoCairo.show_layout(ctx, self.annotation_layout)
+
     def _get_folding_icon_node(self, icon_name, size):
         # 把系统图标（symbolic）渲染成 Gsk.RenderNode 并缓存，避免每帧重复
         # lookup + snapshot。纹理按设备物理像素（size*scale）渲染，绘制时
@@ -1411,7 +1533,7 @@ class Gutter(object):
         folding_region = self.document.code_folding.get_region_by_line(line)
         if folding_region == None: return
 
-        lnw = self.line_numbers_width
+        lnw = self.line_numbers_width + self.annotations_width
         # offset / line_height 由 draw_line 对首显示行（第一行）传入。折叠符号
         # 始终按第一显示行竖直居中：普通单行即整行居中；自动换行行则落在
         # 第一行中心（而非整逻辑行中间，否则会偏下）。
@@ -1451,7 +1573,7 @@ class Gutter(object):
             node = self._get_bookmark_icon_node('bookmark-new-symbolic', size)
         if node is not None:
             # Position: right after code_folding area (or line numbers if no folding)
-            x_offset = self.line_numbers_width
+            x_offset = self.line_numbers_width + self.annotations_width
             if self.code_folding_visible:
                 x_offset += self.code_folding_width
             x_offset += (self.bookmarks_width - size) / 2
@@ -1501,14 +1623,18 @@ class Gutter(object):
 
         if self.line_numbers_visible:
             offset += self.line_numbers_width
-        if x <= offset: return 'line_numbers'
+        if x < offset: return 'line_numbers'
+
+        if getattr(self, 'annotations_width', 0):
+            offset += self.annotations_width
+            if x < offset: return 'annotations'
 
         if self.code_folding_visible:
             offset += self.code_folding_width
-        if x <= offset: return 'code_folding'
+        if x < offset: return 'code_folding'
 
         if self.bookmarks_width:
             offset += self.bookmarks_width
-        if x <= offset: return 'bookmarks'
+        if x < offset: return 'bookmarks'
 
         return None

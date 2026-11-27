@@ -26,7 +26,7 @@ def _load_controller_methods():
                       if isinstance(node, ast.ClassDef)
                       and node.name == 'PreviewController')
     names = {
-        '_cancel_magnifier', '_set_hover_feedback',
+        '_cancel_magnifier', '_set_hover_feedback', '_annotation_at',
         'on_magnifier_context_changed', 'on_magnifier_setting_changed',
         'on_key_pressed', 'update_cursor',
     }

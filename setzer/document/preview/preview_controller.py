@@ -378,6 +378,12 @@ class PreviewController(object):
 
         return provider
 
+    def _annotation_at(self, x_offset, y_offset):
+        annotations = getattr(self.preview, 'annotations', None)
+        if annotations is None:
+            return None
+        return annotations.hit_test(x_offset, y_offset)
+
     def _get_link_at(self, x_offset, y_offset):
         '''返回鼠标位置命中的链接 [rect, target, type]，未命中返回 None。
 
@@ -414,6 +420,13 @@ class PreviewController(object):
         x_offset = content.scrolling_offset_x + content.cursor_x
         y_offset = content.scrolling_offset_y + content.cursor_y
 
+        marker = self._annotation_at(x_offset, y_offset)
+        if marker is not None:
+            self._set_hover_feedback(
+                self.cursor_default, '',
+                self.preview.annotations.get_tooltip(marker))
+            return True
+
         window_width = content.width
         data = self.preview.layout.get_page_number_and_offsets_by_document_offsets(x_offset, y_offset, window_width)
         if data == None:
@@ -447,6 +460,11 @@ class PreviewController(object):
         if self.preview.layout == None: return True
 
         x_offset, y_offset, state = data
+
+        # 角标仅展示：消费普通与 Ctrl+点击，不触发链接、反向同步、
+        # 放大镜或文字选择。
+        if self._annotation_at(x_offset, y_offset) is not None:
+            return True
 
         ctrl = (state & Gdk.ModifierType.CONTROL_MASK) != 0
         sync_debug('点击 (%.0f, %.0f) ctrl=%s state=%s（反向跳转只在 Ctrl+点击时走）'
@@ -499,6 +517,12 @@ class PreviewController(object):
         return True
 
     def on_primary_button_release(self, content, data):
+        x_offset, y_offset = data[:2]
+        # 角标从按下到松开都只消费；否则松手可能结束上一次文字选区，
+        # 或在旧选区上触发块吸附，破坏「角标无 PDF 操作」的约定。
+        if self._annotation_at(x_offset, y_offset) is not None:
+            return True
+
         # 无论何种状态松开都结束放大镜：即使因边界条件未激活也是无害 no-op。
         if self._magnifier_active:
             self._end_magnifier()

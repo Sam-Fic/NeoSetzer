@@ -16,6 +16,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>
 
+import math
 import os
 import gi
 gi.require_version('Gtk', '4.0')
@@ -1294,11 +1295,20 @@ class Actions(object):
 
         AI Agent 关闭时静默不动作：菜单项已隐藏，仅快捷键可能触发到此处。
         '''
+        pending_target = getattr(self, '_pending_pdf_annotation_target', None)
+        pending_preview = getattr(self, '_pending_pdf_annotation_preview', None)
+        pending_anchor = getattr(self, '_pending_pdf_annotation_anchor', None)
+        self._pending_pdf_annotation_target = None
+        self._pending_pdf_annotation_preview = None
+        self._pending_pdf_annotation_anchor = None
         if not is_ai_agent_enabled(self.settings):
             return
         document = self.workspace.get_active_document()
         if document is None:
             return
+        if pending_target is not document:
+            pending_preview = None
+            pending_anchor = None
         bounds = document.source_buffer.get_selection_bounds()
         if not bounds:
             self._show_file_template_toast(_('Select some text first'))
@@ -1307,12 +1317,18 @@ class Actions(object):
         start_offset, end_offset = start.get_offset(), end.get_offset()
 
         def on_save(comment, preset):
+            if getattr(document, '_is_shutdown', False):
+                return
             buffer = document.source_buffer
             buffer.select_range(buffer.get_iter_at_offset(start_offset),
                                 buffer.get_iter_at_offset(end_offset))
             model = getattr(document, 'ai_annotations', None)
             if model is not None:
-                model.add_from_selection(comment, preset)
+                pdf_anchor = (self._valid_pdf_annotation_anchor(
+                    pending_preview, pending_anchor)
+                    if pending_preview is not None and pending_anchor is not None
+                    else None)
+                model.add_from_selection(comment, preset, pdf_anchor=pdf_anchor)
                 # 批注即时出现在 AI 侧栏列表，无需 toast（非必要不打扰）
 
         self._present_annotation_popover(document, start_offset, end_offset, on_save)
@@ -1431,6 +1447,9 @@ class Actions(object):
         if payload is None:
             self._show_file_template_toast(_('Select some text first'))
             return
+        anchor_factory = getattr(self, '_pdf_annotation_anchor', None)
+        pdf_anchor = (anchor_factory(preview, payload)
+                      if not send and callable(anchor_factory) else None)
         # 影子 synctex 正在后台重生成（指纹不匹配）：给专用提示，
         # 而不是误导用户去构建（mapper 入口还有一道同样的防御门控）。
         build_system = getattr(document, 'build_system', None)
@@ -1476,12 +1495,70 @@ class Actions(object):
             target.scroll_cursor_to_center()
             # 等滚动/布局稳定再弹 popover：立即弹出时 buffer→widget 坐标
             # 换算可能基于未完成的视图分配或随后被滚动改变，锚点错位。
-            self._ai_annotate_when_view_settled(target)
+            self._ai_annotate_when_view_settled(
+                target, pdf_anchor=pdf_anchor, preview=preview)
 
         pdf_annotation_mapper.map_selection(preview, document, payload, on_done)
 
+    @staticmethod
+    def _pdf_annotation_anchor(preview, payload):
+        '''从当前 PDF 选区提取首个页面的原生 top-down 锚点。'''
+        filename = getattr(preview, 'pdf_filename', None)
+        if filename is None:
+            return None
+        if payload.get('kind') in ('block', 'image'):
+            page = payload.get('page')
+            rect = payload.get('rect')
+        else:
+            rects = payload.get('rects') or {}
+            if not rects:
+                return None
+            page = min(rects)
+            selected = [rects[key] for key in rects if key == page]
+            rect = (min(rect.x1 for rect in selected),
+                    min(rect.y1 for rect in selected),
+                    max(rect.x2 for rect in selected),
+                    max(rect.y2 for rect in selected))
+        if (not isinstance(page, int) or page < 0
+                or not isinstance(rect, (tuple, list)) or len(rect) != 4):
+            return None
+        return {
+            'filename': os.path.normcase(os.path.realpath(filename)),
+            'pdf_version': getattr(preview, 'formal_pdf_version',
+                                   getattr(preview, 'pdf_version', 0)),
+            'page': page,
+            'rect': tuple(rect),
+        }
+
+    @staticmethod
+    def _valid_pdf_annotation_anchor(preview, anchor):
+        '''保存批注前再次校验，弹窗填写期间 PDF 可能已重建。'''
+        if preview is None or not isinstance(anchor, dict):
+            return None
+        filename = getattr(preview, 'pdf_filename', None)
+        anchor_filename = anchor.get('filename')
+        if (filename is None or not isinstance(anchor_filename, str)
+                or getattr(preview, 'showing_diff_pdf', False)
+                or os.path.normcase(os.path.realpath(anchor_filename)) != os.path.normcase(
+                    os.path.realpath(filename))
+                or anchor.get('pdf_version') != getattr(
+                    preview, 'formal_pdf_version', getattr(preview, 'pdf_version', 0))):
+            return None
+        page = anchor.get('page')
+        rect = anchor.get('rect')
+        if (not isinstance(page, int) or page < 0
+                or page >= len(getattr(preview, 'page_sizes', []))
+                or not isinstance(rect, (tuple, list)) or len(rect) != 4
+                or not all(isinstance(value, (int, float)) and math.isfinite(value)
+                           for value in rect)):
+            return None
+        if rect[2] <= rect[0] or rect[3] <= rect[1]:
+            return None
+        return dict(anchor)
+
     def _ai_annotate_when_view_settled(self, target, deadline=None,
-                                       last_rect_key=None, stable=0):
+                                       last_rect_key=None, stable=0,
+                                       pdf_anchor=None, preview=None):
         '''等跳转滚动真正完成后再走源码侧 ai_add_annotation。
 
         PDF 映射跳转刚 select_range + scroll_cursor_to_center：scroll_to_mark
@@ -1501,6 +1578,8 @@ class Actions(object):
         if deadline is None:
             deadline = now + 2.0
         workspace = getattr(self, 'workspace', None)
+        if getattr(target, '_is_shutdown', False):
+            return False
         if workspace is not None and workspace.get_active_document() is not target:
             return False
         view = getattr(target, 'view', None)
@@ -1537,12 +1616,15 @@ class Actions(object):
                 scroll = getattr(target, 'scroll_cursor_to_center', None)
                 if scroll is not None:
                     scroll()
+            self._pending_pdf_annotation_target = target
+            self._pending_pdf_annotation_preview = preview
+            self._pending_pdf_annotation_anchor = pdf_anchor
             self.ai_add_annotation()
             return False
         source_view.add_tick_callback(lambda w, clk: self.
                                       _ai_annotate_when_view_settled(
                                           target, deadline, last_rect_key,
-                                          stable) or False)
+                                          stable, pdf_anchor, preview) or False)
         return False
 
     def _document_for_mapping(self, document, mapping):
