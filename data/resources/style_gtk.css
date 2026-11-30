@@ -648,6 +648,18 @@ toolbarview > * > * > * {
 }
 
 /*
+ * Diff 档的"有新改动"小圆点。
+ *
+ * 尺寸与位置由 widget 的 margin 控制，这里只管配色：用 accent 色，
+ * 与 Adwaita 里"未读/活动"的语义一致，深浅主题自动适配。
+ * 圆点由 DrawingArea 自绘（见 PreviewPanelView._draw_diff_badge），
+ * 因此不设 background——避免在自绘之上再叠一层方块底。
+ */
+.diff-unread-badge {
+    color: @accent_color;
+}
+
+/*
  * 构建出错时 shortcuts bar 的 Log 按钮变红提示。
  */
 .build-log-error {
