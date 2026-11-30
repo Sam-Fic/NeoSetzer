@@ -44,6 +44,12 @@ class FakeDocument:
         self._in_undo = False
         self.MAX_DIRTY_LINE_RANGES = 32
         self.recorded = []
+        # _mark_dirty_lines 现在会把键入广播给 Diff 的归属账本
+        # （'diff_typed_lines'）。高亮侧不关心，但桩必须接得住这条通知。
+        self.broadcasts = []
+
+    def add_change_code(self, code, parameter=None):
+        self.broadcasts.append((code, parameter))
 
 
 class DirtyLinesTest(unittest.TestCase):

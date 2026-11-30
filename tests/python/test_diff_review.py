@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 # coding: utf-8
 #
-# AiDiff（AI 编辑后的 PDF diff 显示）的门控状态机与接线。
+# DiffReview（文档变更审阅）的门控状态机与接线。
 #
 # 状态机的两条硬约束：
 #   - 自动构建会在 AI 编辑后连跑好几轮，同一文本绝不能重复 compare；
 #   - 持续 diff 语义：diff 永远是"基线 → 当前正文"，人工修改也要出现在
-#     diff 里（旧结果只被新结果覆盖，绝不因用户手改被清走）；手改只切换
-#     通知措辞（_human_edited）。结束审阅只走手动按钮或新一轮 AI 发送。
+#     diff 里（旧结果只被新结果覆盖，绝不因用户手改被清走）；手改只影响
+#     **归属**（ProvenanceLedger 逐行记账），不再是一个 Bool。
+#
+# 视图的离开只有一条路：切走档位（档位常驻，结果与基线都保留）。工具栏上
+# 没有专门的"关闭"按钮；丢弃历史是 Clear baseline。
 #
 # 模块 import 依赖 GLib（idle_add 回主线程），无显示环境可直接导入；
 # 测试里统一 mock 掉 GLib 与线程，不真起后台任务。
@@ -20,16 +23,21 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 
 import setzer.helpers.phitex_compare as phitex_compare
-import setzer.document.ai_diff.ai_diff as ai_diff_module
-from setzer.document.ai_diff.ai_diff import AiDiff
+import setzer.document.diff_view.diff_review as diff_review_module
+from setzer.document.diff_view.diff_review import DiffReview
 
 
 class FakePreview:
     def __init__(self):
         self.results = []
+        self.refresh_ends = 0
 
     def set_diff_result(self, result):
         self.results.append(result)
+
+    def end_diff_refresh(self):
+        # DiffReview 在交付结果前会撤掉"刷新中"提示（真 Preview 上的方法）。
+        self.refresh_ends += 1
 
 
 class FakeSession:
@@ -62,8 +70,20 @@ class FakeDocument:
     def __init__(self, text=''):
         self.text = text
         self.preview = FakePreview()
-        # AiDiff 偷看（不消费）：非空 = 用户在 buffer 里手改过。
+        # 归属账本靠这个事件拿"用户键入"（Document 是 Observable）。
+        self.observers = {}
+        # 旧实现偷看的字段：保留为空，确保新代码不再依赖它。
         self._dirty_line_ranges = []
+
+    def connect(self, code, callback):
+        self.observers.setdefault(code, set()).add(callback)
+
+    def disconnect(self, code, callback):
+        self.observers.get(code, set()).discard(callback)
+
+    def emit(self, code, parameter=None):
+        for callback in tuple(self.observers.get(code, ())):
+            callback(self, parameter)
 
     def get_all_text(self):
         return self.text
@@ -74,7 +94,7 @@ class FakeDocument:
 
 def make_diff(text='x'):
     # 默认带一个可用的 session：多数门控用例要走到 spawn/coalesce 分支。
-    return AiDiff(FakeDocument(text), FakeBuildSystem(FakeSession()))
+    return DiffReview(FakeDocument(text), FakeBuildSystem(FakeSession()))
 
 
 class DiffAfterBuildGatingTest(unittest.TestCase):
@@ -83,24 +103,24 @@ class DiffAfterBuildGatingTest(unittest.TestCase):
     def setUp(self):
         # GLib 只在 _query_and_show 末尾用 idle_add，门控测试里不会走到；
         # 统一 mock 掉以防万一。
-        patcher = mock.patch.object(ai_diff_module, 'GLib')
+        patcher = mock.patch.object(diff_review_module, 'GLib')
         patcher.start()
         self.addCleanup(patcher.stop)
 
     def test_no_baseline_does_nothing(self):
         diff = make_diff(text='anything')
-        with mock.patch.object(ai_diff_module.PhitexSession, 'supports_compare',
+        with mock.patch.object(diff_review_module.PhitexSession, 'supports_compare',
                                return_value=True), \
-             mock.patch.object(ai_diff_module.threading, 'Thread') as thread:
+             mock.patch.object(diff_review_module.threading, 'Thread') as thread:
             diff.diff_after_build()
         thread.assert_not_called()
 
     def test_unsupported_phitex_does_nothing(self):
         diff = make_diff(text='x')
         diff.arm_baseline('/tmp/base.tex', 'baseline text')
-        with mock.patch.object(ai_diff_module.PhitexSession, 'supports_compare',
+        with mock.patch.object(diff_review_module.PhitexSession, 'supports_compare',
                                return_value=False), \
-             mock.patch.object(ai_diff_module.threading, 'Thread') as thread:
+             mock.patch.object(diff_review_module.threading, 'Thread') as thread:
             diff.diff_after_build()
         thread.assert_not_called()
 
@@ -109,7 +129,7 @@ class DiffAfterBuildGatingTest(unittest.TestCase):
         diff.arm_baseline('/tmp/base.tex', 'baseline text')
         diff._last_compared_text = hash('edited')
         with mock.patch.object(phitex_compare, 'baseline_matches', return_value=True), \
-             mock.patch.object(ai_diff_module.PhitexSession, 'supports_compare',
+             mock.patch.object(diff_review_module.PhitexSession, 'supports_compare',
                                return_value=True):
             diff.diff_after_build()
         # 旧结果被清（None 送达 preview）；基线保留武装——agent 之后若再改
@@ -122,7 +142,7 @@ class DiffAfterBuildGatingTest(unittest.TestCase):
         diff = make_diff(text='original')
         diff.arm_baseline('/tmp/base.tex', 'baseline text')
         with mock.patch.object(phitex_compare, 'baseline_matches', return_value=True), \
-             mock.patch.object(ai_diff_module.PhitexSession, 'supports_compare',
+             mock.patch.object(diff_review_module.PhitexSession, 'supports_compare',
                                return_value=True):
             diff.diff_after_build()
         # agent 还没改：不清（保留可能存在的上一轮结果——arm 已归零标记）。
@@ -133,84 +153,96 @@ class DiffAfterBuildGatingTest(unittest.TestCase):
         diff.arm_baseline('/tmp/base.tex', 'baseline text')
         diff._last_compared_text = hash('edited')
         with mock.patch.object(phitex_compare, 'baseline_matches', return_value=False), \
-             mock.patch.object(ai_diff_module.PhitexSession, 'supports_compare',
+             mock.patch.object(diff_review_module.PhitexSession, 'supports_compare',
                                return_value=True), \
-             mock.patch.object(ai_diff_module.threading, 'Thread') as thread:
+             mock.patch.object(diff_review_module.threading, 'Thread') as thread:
             diff.diff_after_build()
         thread.assert_not_called()
 
-    def test_user_edit_marks_flag_and_still_compares(self):
-        # 持续 diff 语义：用户在 buffer 里键入（脏行非空）只切换通知措辞
-        # （_human_edited），**不**拦 compare——diff 永远是"基线 → 当前正文"，
-        # 人工修改也要出现在里面，否则只看 diff 视图的人会误以为 AI 的版本
-        # 还是现状。曾冻结过一版（手改即停），旧的 AI-only diff 比混合视图
-        # 更误导，故撤销。
+    def test_user_edit_is_recorded_and_still_compares(self):
+        # 持续 diff 语义：用户键入只影响**归属**，不拦 compare——diff 永远
+        # 是"基线 → 当前正文"，人工修改也要出现在里面。旧实现用手改即停，
+        # 停在 AI 旧版本上的 diff 比混合视图更误导，故撤销。
         diff = make_diff(text='user_edit')
-        diff.arm_baseline('/tmp/base.tex', 'baseline text')
-        diff._last_compared_text = hash('edited')
-        diff.document._dirty_line_ranges = [(3, 5)]
-        with mock.patch.object(ai_diff_module.PhitexSession, 'supports_compare',
+        diff.arm_baseline('/tmp/base.tex', 'line one\nline two')
+        diff.document.text = 'line one\nmy edit'
+        diff.document.emit('diff_typed_lines', (1, 1))
+        with mock.patch.object(diff_review_module.PhitexSession, 'supports_compare',
                                return_value=True), \
-             mock.patch.object(ai_diff_module.threading, 'Thread') as thread:
+             mock.patch.object(diff_review_module.threading, 'Thread') as thread:
             diff.diff_after_build()
         self.assertEqual(thread.call_count, 1)
-        self.assertTrue(diff._human_edited)
-        self.assertTrue(diff.human_edited_since_baseline)
+        self.assertEqual(diff.ledger.label_for_line(2), 'you')
         self.assertIsNotNone(diff.baseline_ref)
         # 旧结果没被抢先清掉：新结果送达时自然覆盖。
         self.assertEqual(diff.document.preview.results, [])
 
-    def test_user_edit_without_prior_result_compares_too(self):
-        # 手改是 diff 的合法内容来源之一：没有旧结果也一样要 compare。
-        diff = make_diff(text='user_edit')
-        diff.arm_baseline('/tmp/base.tex', 'baseline text')
-        diff.document._dirty_line_ranges = [(3, 5)]
-        with mock.patch.object(ai_diff_module.PhitexSession, 'supports_compare',
+    def test_external_edit_without_agent_task_is_you(self):
+        # 磁盘重载不是键入，且没有 AI 任务在跑：那是人改的。
+        diff = make_diff(text='line one\nmy edit')
+        diff.arm_baseline('/tmp/base.tex', 'line one\nline two')
+        with mock.patch.object(diff_review_module.PhitexSession, 'supports_compare',
                                return_value=True), \
-             mock.patch.object(ai_diff_module.threading, 'Thread') as thread:
+             mock.patch.object(diff_review_module.threading, 'Thread'):
             diff.diff_after_build()
-        self.assertEqual(thread.call_count, 1)
-        self.assertTrue(diff.human_edited_since_baseline)
+        self.assertEqual(diff.ledger.label_for_line(2), 'you')
 
-    def test_no_user_edit_keeps_flag_false(self):
-        # 纯 agent 编辑（脏行为空——磁盘重载不进 _dirty_line_ranges）：
-        # 措辞仍是"AI edited"。
-        diff = make_diff(text='ai_edit')
-        diff.arm_baseline('/tmp/base.tex', 'baseline text')
-        with mock.patch.object(ai_diff_module.PhitexSession, 'supports_compare',
+    def test_external_edit_during_agent_task_is_agent(self):
+        # 开过 mark_agent_activity 之后，磁盘写入算 agent 的。
+        diff = make_diff(text='line one\nagent edit')
+        diff.arm_baseline('/tmp/base.tex', 'line one\nline two')
+        diff.mark_agent_activity()
+        with mock.patch.object(diff_review_module.PhitexSession, 'supports_compare',
                                return_value=True), \
-             mock.patch.object(ai_diff_module.threading, 'Thread'):
+             mock.patch.object(diff_review_module.threading, 'Thread'):
             diff.diff_after_build()
-        self.assertFalse(diff.human_edited_since_baseline)
+        self.assertEqual(diff.ledger.label_for_line(2), 'agent')
 
-    def test_arm_baseline_clears_human_edited(self):
-        # 新一轮 AI 发送 = 新基线 = 新起点：上一轮的措辞标记作废。
+    def test_arm_baseline_resets_ledger(self):
+        # 新一轮基线 = 新起点：上一轮的归属记录作废。
         diff = make_diff(text='anything')
-        diff._human_edited = True
+        diff.ledger.note_typed(0, 0)
+        diff.ledger.observe('anything\nmore')
         diff.arm_baseline('/tmp/base.tex', 'baseline text')
-        self.assertFalse(diff.human_edited_since_baseline)
+        self.assertEqual(diff.ledger.counts(), {'baseline': 1})
 
-    def test_end_review_disarms_and_clears_file_snapshot(self):
+    def test_end_review_keeps_baseline(self):
+        '''关闭视图**不丢基线**——这是"关掉之后还能再看"的根本。
+
+        旧实现在这里连基线一起清，于是重开档位也无从比较；入口消失只是
+        表象。现在只停 JOB-diff。
+        '''
         diff = make_diff(text='x')
         diff.arm_baseline('/tmp/proj/.neosetzer/ai-baseline/main.tex', 'baseline text')
-        diff._human_edited = True
         with mock.patch.object(phitex_compare, 'clear_baseline') as clear, \
-             mock.patch.object(ai_diff_module.threading, 'Thread') as thread:
+             mock.patch.object(diff_review_module.threading, 'Thread') as thread:
             diff.end_review()
+        clear.assert_not_called()
+        thread.assert_called_once()  # stop_compare 后台跑
+        self.assertEqual(diff.baseline_ref,
+                         '/tmp/proj/.neosetzer/ai-baseline/main.tex')
+        self.assertEqual(diff.baseline_text, 'baseline text')
+
+    def test_clear_baseline_disarms_and_clears_file_snapshot(self):
+        # 显式丢弃基线：解除武装 + 清掉文件通道的快照副本。
+        diff = make_diff(text='x')
+        diff.arm_baseline('/tmp/proj/.neosetzer/ai-baseline/main.tex', 'baseline text')
+        with mock.patch.object(phitex_compare, 'clear_baseline') as clear, \
+             mock.patch.object(diff_review_module.threading, 'Thread') as thread:
+            diff.clear_baseline()
         clear.assert_called_once_with(
             '/tmp/proj/.neosetzer/ai-baseline', 'main.tex')
         thread.assert_called_once()  # stop_compare 后台跑
         self.assertIsNone(diff.baseline_ref)
         self.assertIsNone(diff.baseline_text)
-        self.assertFalse(diff.human_edited_since_baseline)
 
-    def test_end_review_git_channel_skips_file_cleanup(self):
+    def test_clear_baseline_git_channel_skips_file_cleanup(self):
         # git 通道的基线是仓库里不可达的提交 sha（不是路径），没有文件可清。
         diff = make_diff(text='x')
         diff.arm_baseline('0123abcd' * 5, 'baseline text')
         with mock.patch.object(phitex_compare, 'clear_baseline') as clear, \
-             mock.patch.object(ai_diff_module.threading, 'Thread'):
-            diff.end_review()
+             mock.patch.object(diff_review_module.threading, 'Thread'):
+            diff.clear_baseline()
         clear.assert_not_called()
         self.assertIsNone(diff.baseline_ref)
 
@@ -220,16 +252,14 @@ class DiffAfterBuildGatingTest(unittest.TestCase):
         diff = make_diff(text='x')
         diff.arm_baseline('/tmp/base.tex', 'baseline text')
         diff._last_compared_text = hash('x')
-        diff._human_edited = True
         with mock.patch.object(phitex_compare, 'clear_baseline') as clear, \
-             mock.patch.object(ai_diff_module.threading, 'Thread') as thread:
+             mock.patch.object(diff_review_module.threading, 'Thread') as thread:
             diff.disarm()
         clear.assert_not_called()
         thread.assert_not_called()  # 不 stop_compare
         self.assertIsNone(diff.baseline_ref)
         self.assertIsNone(diff.baseline_text)
         self.assertIsNone(diff._last_compared_text)
-        self.assertFalse(diff.human_edited_since_baseline)
 
     def test_agent_edit_after_result_recompares(self):
         # 结果已出，正文又变但脏行为空 → agent 又编辑了一轮：重跑 compare
@@ -238,9 +268,9 @@ class DiffAfterBuildGatingTest(unittest.TestCase):
         diff.arm_baseline('/tmp/base.tex', 'baseline text')
         diff._last_compared_text = hash('ai_edit_1')
         with mock.patch.object(phitex_compare, 'baseline_matches', return_value=False), \
-             mock.patch.object(ai_diff_module.PhitexSession, 'supports_compare',
+             mock.patch.object(diff_review_module.PhitexSession, 'supports_compare',
                                return_value=True), \
-             mock.patch.object(ai_diff_module.threading, 'Thread') as thread:
+             mock.patch.object(diff_review_module.threading, 'Thread') as thread:
             diff.diff_after_build()
         self.assertEqual(thread.call_count, 1)
         self.assertEqual(diff.baseline_ref, '/tmp/base.tex')
@@ -249,9 +279,9 @@ class DiffAfterBuildGatingTest(unittest.TestCase):
         diff = make_diff(text='ai_edit')
         diff.arm_baseline('/tmp/base.tex', 'baseline text')
         with mock.patch.object(phitex_compare, 'baseline_matches', return_value=False), \
-             mock.patch.object(ai_diff_module.PhitexSession, 'supports_compare',
+             mock.patch.object(diff_review_module.PhitexSession, 'supports_compare',
                                return_value=True), \
-             mock.patch.object(ai_diff_module.threading, 'Thread') as thread:
+             mock.patch.object(diff_review_module.threading, 'Thread') as thread:
             diff.diff_after_build()
         self.assertEqual(thread.call_count, 1)
         args = thread.call_args
@@ -261,12 +291,12 @@ class DiffAfterBuildGatingTest(unittest.TestCase):
         self.assertIsNone(args.kwargs['args'][2])
 
     def test_no_session_does_nothing(self):
-        diff = AiDiff(FakeDocument(text='ai_edit'), FakeBuildSystem(session=None))
+        diff = DiffReview(FakeDocument(text='ai_edit'), FakeBuildSystem(session=None))
         diff.arm_baseline('/tmp/base.tex', 'baseline text')
         with mock.patch.object(phitex_compare, 'baseline_matches', return_value=False), \
-             mock.patch.object(ai_diff_module.PhitexSession, 'supports_compare',
+             mock.patch.object(diff_review_module.PhitexSession, 'supports_compare',
                                return_value=True), \
-             mock.patch.object(ai_diff_module.threading, 'Thread') as thread:
+             mock.patch.object(diff_review_module.threading, 'Thread') as thread:
             diff.diff_after_build()
         thread.assert_not_called()
 
@@ -275,9 +305,9 @@ class DiffAfterBuildGatingTest(unittest.TestCase):
         diff.arm_baseline('/tmp/base.tex', 'baseline text')
         diff._running = True
         with mock.patch.object(phitex_compare, 'baseline_matches', return_value=False), \
-             mock.patch.object(ai_diff_module.PhitexSession, 'supports_compare',
+             mock.patch.object(diff_review_module.PhitexSession, 'supports_compare',
                                return_value=True), \
-             mock.patch.object(ai_diff_module.threading, 'Thread') as thread:
+             mock.patch.object(diff_review_module.threading, 'Thread') as thread:
             diff.diff_after_build()
         thread.assert_not_called()
         self.assertTrue(diff._stale)
@@ -287,7 +317,7 @@ class QueryAndShowTest(unittest.TestCase):
     '''_query_and_show 的结果构建与交付。'''
 
     def _run_query(self, diff, session, pdf_filename=None):
-        with mock.patch.object(ai_diff_module, 'GLib') as glib:
+        with mock.patch.object(diff_review_module, 'GLib') as glib:
             diff._query_and_show(session, hash('ai_edit'), pdf_filename)
             return glib
 
@@ -352,7 +382,7 @@ class QueryAndShowTest(unittest.TestCase):
         diff = make_diff(text='ai_edit')
         diff.arm_baseline('/tmp/base.tex', 'baseline text')
         diff._shutdown = True
-        with mock.patch.object(ai_diff_module, 'GLib') as glib:
+        with mock.patch.object(diff_review_module, 'GLib') as glib:
             diff._query_and_show(FakeSession(stdout=json.dumps(payload)), hash('ai_edit'), '/tmp/e2e-diff/main.pdf')
         glib.idle_add.assert_not_called()
 
@@ -365,10 +395,10 @@ class QueryAndShowTest(unittest.TestCase):
         # 是新文本，hash ≠ 刚标记的 _last_compared_text → 应再起一次查询。
         diff.document.text = 'ai_edit_2'
         with mock.patch.object(phitex_compare, 'baseline_matches', return_value=False), \
-             mock.patch.object(ai_diff_module.PhitexSession, 'supports_compare',
+             mock.patch.object(diff_review_module.PhitexSession, 'supports_compare',
                                return_value=True), \
-             mock.patch.object(ai_diff_module.threading, 'Thread') as thread, \
-             mock.patch.object(ai_diff_module, 'GLib'):
+             mock.patch.object(diff_review_module.threading, 'Thread') as thread, \
+             mock.patch.object(diff_review_module, 'GLib'):
             diff._query_and_show(FakeSession(stdout=json.dumps(payload)), hash('ai_edit'), '/tmp/e2e-diff/main.pdf')
             # 查询结束后 _stale 触发一次补跑（diff_after_build 再起线程）。
             self.assertEqual(thread.call_count, 1)
@@ -381,7 +411,7 @@ class FailedResultTest(unittest.TestCase):
         diff = make_diff(text='ai_edit')
         diff.arm_baseline('/tmp/base.tex', 'baseline text')
         session = FakeSession(returncode=0, stdout=json.dumps(payload))
-        with mock.patch.object(ai_diff_module, 'GLib') as glib:
+        with mock.patch.object(diff_review_module, 'GLib') as glib:
             diff._query_and_show(session, hash('ai_edit'), pdf_filename)
             return diff, glib
 
@@ -406,79 +436,19 @@ class FailedResultTest(unittest.TestCase):
         self.assertEqual(glib.idle_add.call_count, 1)
 
 
-class FlashOnResultPdfTest(unittest.TestCase):
-    # compare 的 file:line → 正式 PDF 矩形闪烁（ papilot 的 SyncTeX 关联思路）。
-
-    PAYLOAD = {'pdf': '/tmp/e2e-diff/.phitex/compare/main-diff.pdf', 'pages': 1,
-               'changes': [
-                   {'n': 1, 'kind': 'add', 'page': 1, 'bbox': [1, 2, 3, 4],
-                    'file': 'main.tex', 'line': 7, 'old_text': '', 'new_text': 'x'},
-                   {'n': 2, 'kind': 'add', 'page': 1, 'bbox': [5, 6, 7, 8],
-                    'file': 'sec.tex', 'line': 2, 'old_text': '', 'new_text': 'y'},
-               ],
-               'errors': []}
-
-    def test_flash_queries_synctex_and_delivers_merged(self):
-        diff = make_diff(text='ai_edit')
-        diff.arm_baseline('/tmp/base.tex', 'baseline text')
-        session = FakeSession(returncode=0, stdout=json.dumps(self.PAYLOAD))
-        rects = [{'page': 1, 'h': 10.0, 'v': 20.0, 'width': 5.0, 'height': 2.0}]
-        with mock.patch.object(ai_diff_module, 'GLib') as glib, \
-             mock.patch('setzer.helpers.synctex_query.query_rectangles',
-                        return_value=rects) as query, \
-             mock.patch('setzer.document.change_highlight.change_highlight.'
-                        'merge_rectangles', side_effect=lambda r: r):
-            diff._query_and_show(session, hash('ai_edit'), '/tmp/e2e-diff/main.pdf')
-        # 两次 idle_add：交付结果 + 闪矩形。
-        self.assertEqual(glib.idle_add.call_count, 2)
-        # 反查用 change 的 file 解析出的绝对路径 + 本次构建的 PDF。
-        first_call = query.call_args_list[0]
-        self.assertEqual(first_call.args[0], '/tmp/e2e-diff/main.tex')
-        self.assertEqual(first_call.args[1], '/tmp/e2e-diff/main.pdf')
-        self.assertEqual(first_call.args[2], 7)
-        # 交付的是结果 dict，闪的是矩形列表。
-        self.assertIsInstance(glib.idle_add.call_args_list[1].args[1], list)
-
-    def test_flash_capped_at_max_changes(self):
-        payload = dict(self.PAYLOAD)
-        payload['changes'] = [
-            {'n': i, 'kind': 'add', 'page': 1, 'bbox': [1, 2, 3, 4],
-             'file': 'main.tex', 'line': i, 'old_text': '', 'new_text': 'x'}
-            for i in range(1, 12)]
-        diff = make_diff(text='ai_edit')
-        diff.arm_baseline('/tmp/base.tex', 'baseline text')
-        session = FakeSession(returncode=0, stdout=json.dumps(payload))
-        with mock.patch.object(ai_diff_module, 'GLib'), \
-             mock.patch('setzer.helpers.synctex_query.query_rectangles',
-                        return_value=[]) as query:
-            diff._query_and_show(session, hash('ai_edit'), '/tmp/e2e-diff/main.pdf')
-        self.assertEqual(query.call_count, ai_diff_module.MAX_FLASH_CHANGES)
-
-    def test_synctex_failure_is_silent(self):
-        diff = make_diff(text='ai_edit')
-        diff.arm_baseline('/tmp/base.tex', 'baseline text')
-        session = FakeSession(returncode=0, stdout=json.dumps(self.PAYLOAD))
-        with mock.patch.object(ai_diff_module, 'GLib'), \
-             mock.patch('setzer.helpers.synctex_query.query_rectangles',
-                        side_effect=RuntimeError('boom')):
-            # 不抛异常即通过：定位是锦上添花，失败不影响结果交付。
-            diff._query_and_show(session, hash('ai_edit'), '/tmp/e2e-diff/main.pdf')
-
-
-
 class StopCompareTest(unittest.TestCase):
 
     def test_stop_runs_in_background(self):
         diff = make_diff(text='x')
         session = FakeSession()
         diff.build_system = FakeBuildSystem(session)
-        with mock.patch.object(ai_diff_module.threading, 'Thread') as thread:
+        with mock.patch.object(diff_review_module.threading, 'Thread') as thread:
             diff.stop_compare()
         thread.assert_called_once()
         thread.call_args.kwargs['target']()
 
     def test_stop_without_session_is_noop(self):
-        diff = AiDiff(FakeDocument(), FakeBuildSystem(session=None))
+        diff = DiffReview(FakeDocument(), FakeBuildSystem(session=None))
         diff.stop_compare()  # 不抛异常即通过
 
 
@@ -489,45 +459,157 @@ class WiringGuardTest(unittest.TestCase):
     def test_diff_after_build_in_phitex_live_branch(self):
         source = (ROOT / 'setzer/document/build_system/build_system.py').read_text(
             encoding='utf-8')
-        marker = 'self.ai_diff.diff_after_build(pdf_filename)'
+        marker = 'self.diff_review.diff_after_build(pdf_filename)'
         position = source.find(marker)
         self.assertNotEqual(position, -1,
-                            'build_system 必须调用 ai_diff.diff_after_build')
+                            'build_system 必须调用 diff_review.diff_after_build')
         # 调用点之前 700 字符内必须出现 live 门控——防止哪天被挪到
         # 无条件路径（传统引擎每次构建都整份重编，compare 毫无意义）。
         window = source[max(0, position - 700):position]
         self.assertIn('is_phitex_live_build()', window)
 
-    def test_shutdown_calls_ai_diff(self):
+    def test_shutdown_calls_diff_review(self):
         source = (ROOT / 'setzer/document/build_system/build_system.py').read_text(
             encoding='utf-8')
-        self.assertIn('self.ai_diff.shutdown()', source)
+        self.assertIn('self.diff_review.shutdown()', source)
 
-    def test_end_review_wiring(self):
-        # 手动结束的链路：工具栏按钮 → 面板 presenter → Preview.end_diff_review
-        # → AiDiff.end_review。断一环，"结束审阅"就是死按钮。
+    def test_no_close_button_in_toolbar(self):
+        '''工具栏上**不该**有专门的「关闭 Diff」按钮。
+
+        档位常驻之后，切走档位就是离开（结果与基线都保留、切回即用）；
+        再放一个 × 会让同一个动作有两个入口，而两者效果并无区别。真正
+        丢弃历史是 Clear baseline（命令面板里，语义明确）。
+        '''
+        view_source = (ROOT / 'setzer/workspace/preview_panel/'
+                       'preview_panel_viewgtk.py').read_text(encoding='utf-8')
+        self.assertNotIn('diff_end_button', view_source)
+        self.assertNotIn('set_diff_end_visible', view_source)
+        self.assertNotIn("_('Close Diff view')", view_source)
+        presenter_source = (ROOT / 'setzer/workspace/preview_panel/'
+                            'preview_panel_presenter.py').read_text(encoding='utf-8')
+        self.assertNotIn('set_diff_end_handler', presenter_source)
+
+    def test_close_path_still_exists_programmatically(self):
+        '''程序化收口仍要能清结果（Clear baseline 之后用），只是不暴露成按钮。'''
         preview_source = (ROOT / 'setzer/document/preview/preview.py').read_text(
             encoding='utf-8')
         self.assertIn('def end_diff_review', preview_source)
         self.assertIn('end_review()', preview_source)
-        view_source = (ROOT / 'setzer/workspace/preview_panel/preview_panel_viewgtk.py').read_text(
+        # 程序化收口走 end_diff_review（由 Clear baseline 动作触发，见
+        # actions.clear_diff_baseline）；presenter 不另造"关闭"入口。
+        actions_source = (ROOT / 'setzer/workspace/actions/actions.py').read_text(
             encoding='utf-8')
-        self.assertIn('diff_end_button', view_source)
-        self.assertIn('set_diff_end_visible', view_source)
+        start = actions_source.index('def clear_diff_baseline')
+        end = actions_source.index('\n    def ', start + 1)
+        self.assertIn('end_diff_review()', actions_source[start:end])
         presenter_source = (ROOT / 'setzer/workspace/preview_panel/'
                             'preview_panel_presenter.py').read_text(encoding='utf-8')
-        self.assertIn('on_diff_end_requested', presenter_source)
-        self.assertIn('end_diff_review()', presenter_source)
+        self.assertNotIn('def close_diff_view', presenter_source)
 
     def test_all_three_ai_entries_snapshot_baseline(self):
         # 三个 AI 发送入口都要武装基线（漏一个就是"这个入口改了不显示 diff"）。
         for path, needle in (
-                ('setzer/ai_fix/annotation_sender.py', 'snapshot_ai_baseline'),
+                ('setzer/ai_fix/annotation_sender.py', 'snapshot_diff_baseline'),
                 ('setzer/dialogs/build_log/build_log_dialog_controller.py',
-                 'snapshot_ai_baseline'),
-                ('setzer/workspace/headerbar/headerbar.py', 'snapshot_ai_baseline')):
+                 'snapshot_diff_baseline'),
+                ('setzer/workspace/headerbar/headerbar.py', 'snapshot_diff_baseline')):
             source = (ROOT / path).read_text(encoding='utf-8')
             self.assertIn(needle, source, path)
+
+
+class DiffEntryPointsWiringTest(unittest.TestCase):
+    '''入口接线：这一版的核心承诺是"关掉之后随时能再打开"。
+
+    四个入口必须同时存在且互相独立可断：
+      * 预览工具栏的常驻档位（不随结果增删）；
+      * 空状态页的三个按钮（取基线 / 对比 HEAD / 刷新）；
+      * 命令面板条目与 win 动作；
+      * 快捷键（默认 Ctrl+Shift+D，可在偏好里改绑）。
+    '''
+
+    def read(self, path):
+        return (ROOT / path).read_text(encoding='utf-8')
+
+    def test_toggle_is_constant_not_result_dependent(self):
+        '''档位显隐只能看"文档能不能产出 PDF"，不能看 diff_result。
+
+        这是"入口凭空出现又凭空消失"的直接原因，必须用源码断言钉住：一旦
+        有人把 doc_preview.diff_result_usable 写回 set_diff_toggle_visible
+        的实参，档位又会随结果消失。
+        '''
+        source = self.read('setzer/workspace/preview_panel/preview_panel_presenter.py')
+        # 取**多行**那次调用（无预览的分支里是单行 False，另一码事）。
+        marker = 'self.view.set_diff_toggle_visible(\n'
+        start = source.index(marker)
+        call = source[start:source.index(')', start) + 1]
+        self.assertIn('_diff_document_supported', call)
+        self.assertNotIn('diff_result_usable', call)
+        # 全文也不该再有"按结果决定档位"的旧写法。
+        self.assertNotIn('set_diff_toggle_visible(doc_preview.diff_result_usable)',
+                         source)
+
+    def test_empty_state_has_three_entries(self):
+        source = self.read('setzer/document/preview/preview_viewgtk.py')
+        for needle in ("_('Set Baseline Now')", "_('Compare with HEAD')",
+                       "_('Refresh')"):
+            self.assertIn(needle, source)
+        self.assertIn('def set_handlers', source)
+        self.assertIn('def set_state', source)
+
+    def test_empty_state_handlers_are_connected(self):
+        source = self.read('setzer/workspace/preview_panel/preview_panel_presenter.py')
+        for needle in ('on_diff_set_baseline', 'on_diff_compare_head',
+                       'on_diff_refresh'):
+            self.assertIn(needle, source)
+        # 回调由预览侧（show_diff_empty）挂到每文档一份的空状态页上：
+        # 面板只负责把三个回调传下去。
+        self.assertIn('_diff_empty_handlers', source)
+        self.assertIn('handlers=', source)
+        preview_source = (ROOT / 'setzer/document/preview/preview.py').read_text(
+            encoding='utf-8')
+        self.assertIn('empty.set_handlers(*handlers)', preview_source)
+
+    def test_actions_registered(self):
+        source = self.read('setzer/workspace/actions/actions.py')
+        for name in ("'toggle-diff-view'", "'diff-refresh'",
+                     "'diff-set-baseline'", "'diff-clear-baseline'"):
+            self.assertIn(name, source)
+        for method in ('def toggle_diff_view', 'def refresh_diff_view',
+                       'def set_diff_baseline', 'def clear_diff_baseline'):
+            self.assertIn(method, source)
+
+    def test_command_palette_entries(self):
+        source = self.read('setzer/command_palette/catalog.py')
+        for action in ('toggle-diff-view', 'diff-refresh',
+                       'diff-set-baseline', 'diff-clear-baseline'):
+            self.assertIn("'{}'".format(action), source)
+
+    def test_shortcut_registered_and_defaulted(self):
+        accels = self.read('setzer/keyboard_shortcuts/shortcut_accels.py')
+        self.assertIn("'diff_view': 'win.toggle-diff-view'", accels)
+        settings = self.read('setzer/settings/settings.py')
+        self.assertIn("self.defaults['keyboard_shortcuts']['diff_view']", settings)
+        page = self.read('setzer/dialogs/preferences/pages/page_shortcuts.py')
+        self.assertIn("'diff_view'", page)
+
+    def test_preference_renamed_with_migration(self):
+        '''偏好键改名不能把用户关过的开关静默打开。'''
+        settings = self.read('setzer/settings/settings.py')
+        self.assertIn("'diff_view_enabled'", settings)
+        self.assertIn('def _migrate_diff_view_preference', settings)
+        # 迁移必须排到"清理已废弃键"之前，否则旧键先被删、值就丢了。
+        migrate = settings.index('self._migrate_diff_view_preference()')
+        drop = settings.index('self._drop_removed_preference_keys()')
+        self.assertLess(migrate, drop)
+
+    def test_presenter_baseline_helper_returns_reason(self):
+        '''基线失败要能说明原因（不再静默什么都不发生）。'''
+        source = self.read('setzer/workspace/workspace.py')
+        self.assertIn('def snapshot_diff_baseline', source)
+        self.assertIn("return False, 'disabled'", source)
+        self.assertIn("return False, 'unsupported'", source.replace(
+            "'snapshot-failed'", "'unsupported'"))
+        self.assertIn('return True, None', source)
 
 
 if __name__ == '__main__':

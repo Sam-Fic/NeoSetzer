@@ -23,7 +23,8 @@ PREVIEW = 'setzer/document/preview/preview.py'
 CONTROLLER = 'setzer/document/preview/preview_controller.py'
 
 METHODS = ['jump_to_diff_change', 'step_diff_change',
-           'sync_diff_change_from_click', '_apply_pending_diff_jump']
+           'sync_diff_change_from_click', '_apply_pending_diff_jump',
+           'visible_diff_rectangles']
 
 
 def load_methods(relative_path, class_name, method_names):
@@ -53,6 +54,7 @@ class FakePreview:
     def __init__(self, rects=None, layout=object()):
         self.diff_rectangles = list(rects or [])
         self.diff_change_index = None
+        self.diff_accepted_blocks = set()
         self._pending_diff_jump = False
         self.layout = layout
         self.codes = []

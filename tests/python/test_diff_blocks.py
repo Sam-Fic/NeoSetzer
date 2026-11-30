@@ -1,0 +1,202 @@
+#!/usr/bin/env python3
+# coding: utf-8
+#
+# 逐块处置：指纹稳定性、接受后收起、内容变化后重现、撤销定位的唯一性。
+#
+# 这一组守的是两个"宁可不做也不能做错"的地方：
+#   * 接受靠内容指纹而不是序号：同一块内容再被改过，必须重新出现；
+#   * 撤销是写文档，只有唯一命中才允许执行，命中 0 处或多处一律失败。
+
+import unittest
+
+from setzer.document.diff_view import blocks
+
+
+def change(kind='change', old='', new='', line=1, n=1):
+    return {'n': n, 'kind': kind, 'line': line,
+            'old_text': old, 'new_text': new}
+
+
+class FingerprintTest(unittest.TestCase):
+
+    def test_same_content_same_fingerprint(self):
+        a = change(old='old', new='new')
+        b = change(old='old', new='new')
+        self.assertEqual(blocks.fingerprint(a), blocks.fingerprint(b))
+
+    def test_whitespace_is_normalized(self):
+        a = change(old='old  text', new='new text')
+        b = change(old='  old\ttext ', new='new   text')
+        self.assertEqual(blocks.fingerprint(a), blocks.fingerprint(b))
+
+    def test_content_change_changes_fingerprint(self):
+        '''内容变了就必须换指纹——否则"接受过"会永久吞掉新改动。'''
+        a = change(old='old', new='new')
+        b = change(old='old', new='newer')
+        self.assertNotEqual(blocks.fingerprint(a), blocks.fingerprint(b))
+
+    def test_kind_matters(self):
+        self.assertNotEqual(blocks.fingerprint(change(kind='add')),
+                            blocks.fingerprint(change(kind='del')))
+
+    def test_occurrence_disambiguates_identical_blocks(self):
+        first = change(old='a', new='b')
+        second = change(old='a', new='b')
+        ids = blocks.fingerprint_changes([first, second])
+        self.assertNotEqual(ids[0]['block_id'], ids[1]['block_id'])
+
+    def test_fingerprint_changes_is_stable_across_runs(self):
+        build = lambda: [change(old='a', new='b'), change(old='c', new='d')]
+        one = [c['block_id'] for c in blocks.fingerprint_changes(build())]
+        two = [c['block_id'] for c in blocks.fingerprint_changes(build())]
+        self.assertEqual(one, two)
+
+
+class SplitAcceptedTest(unittest.TestCase):
+
+    def test_accepted_moves_to_done(self):
+        first, second = change(old='a', new='b'), change(old='c', new='d')
+        blocks.fingerprint_changes([first, second])
+        pending, done = blocks.split_accepted(
+            [first, second], {first['block_id']})
+        self.assertEqual([c['old_text'] for c in pending], ['c'])
+        self.assertEqual([c['old_text'] for c in done], ['a'])
+
+    def test_empty_accepted_keeps_everything(self):
+        items = blocks.fingerprint_changes([change(old='a', new='b')])
+        pending, done = blocks.split_accepted(items, set())
+        self.assertEqual(len(pending), 1)
+        self.assertEqual(done, [])
+
+    def test_unknown_ids_are_ignored(self):
+        items = blocks.fingerprint_changes([change(old='a', new='b')])
+        pending, _done = blocks.split_accepted(items, {'not-a-block'})
+        self.assertEqual(len(pending), 1)
+
+
+class LocateChangeTest(unittest.TestCase):
+
+    def test_unique_new_text_is_located(self):
+        item = change(old='old', new='brand new paragraph')
+        text = 'intro\nbrand new paragraph\noutro'
+        position = blocks.locate_change(item, text)
+        self.assertIsNotNone(position)
+        start, end = position
+        self.assertEqual(text[start:end], 'brand new paragraph')
+
+    def test_missing_new_text_is_not_located(self):
+        item = change(old='old', new='not present')
+        self.assertIsNone(blocks.locate_change(item, 'something else'))
+
+    def test_duplicate_new_text_is_refused(self):
+        '''同一段文字出现两次：不敢猜是哪一处，拒绝执行。'''
+        item = change(old='old', new='dup')
+        self.assertIsNone(blocks.locate_change(item, 'dup\ndup'))
+
+    def test_pure_delete_uses_line_insertion_point(self):
+        item = change(kind='del', old='removed', new='', line=2)
+        text = 'one\nthree'
+        position = blocks.locate_change(item, text)
+        self.assertIsNotNone(position)
+        start, end = position
+        self.assertEqual(start, end)
+        self.assertEqual(text[:start], 'one\n')
+
+
+class RejectionEditTest(unittest.TestCase):
+
+    def test_change_replaces_new_with_old(self):
+        item = change(old='original', new='rewritten')
+        text = 'before\nrewritten\nafter'
+        edit = blocks.rejection_edit(item, text)
+        self.assertIsNotNone(edit)
+        start, end, replacement = edit
+        self.assertEqual(replacement, 'original')
+        self.assertEqual(text[start:end], 'rewritten')
+
+    def test_pure_add_inserts_old_text_instead(self):
+        item = change(kind='add', old='should come back', new='added')
+        text = 'a\nadded\nb'
+        edit = blocks.rejection_edit(item, text)
+        self.assertEqual(edit[2], 'should come back')
+
+    def test_refuses_when_new_text_absent(self):
+        item = change(old='a', new='gone')
+        self.assertIsNone(blocks.rejection_edit(item, 'nothing here'))
+
+    def test_refuses_when_ambiguous(self):
+        item = change(old='a', new='same')
+        self.assertIsNone(blocks.rejection_edit(item, 'same\nsame'))
+
+
+class PersistenceTest(unittest.TestCase):
+
+    def test_dump_is_sorted_and_deduplicated(self):
+        self.assertEqual(blocks.dump_accepted(['b', 'a', 'b']), ['a', 'b'])
+
+    def test_dump_drops_empty_values(self):
+        self.assertEqual(blocks.dump_accepted(['a', '', None]), ['a'])
+
+    def test_load_tolerates_garbage(self):
+        self.assertEqual(blocks.load_accepted(None), set())
+        self.assertEqual(blocks.load_accepted('nonsense'), set())
+        self.assertEqual(blocks.load_accepted([1, 'a', None, 'a']), {'a'})
+
+    def test_round_trip(self):
+        original = {'x', 'y'}
+        self.assertEqual(blocks.load_accepted(blocks.dump_accepted(original)),
+                         original)
+
+
+if __name__ == '__main__':
+    unittest.main()
+
+
+class AcceptIsProgressTest(unittest.TestCase):
+    """产品决策：「接受」表示"这块我看过了"，是**审阅进度**而非最终结论。
+
+    所以块内容一旦再变化，指纹改变，它会重新出现——不会被永久吞掉。
+    （备选方案"resolve-like：接受后永不再现"已明确不采用：那样新改动会被
+    旧记录遮住，用户看不到自己后来又改了什么。）
+    """
+
+    def test_accepted_block_reappears_after_content_change(self):
+        original = [{'n': 1, 'kind': 'change', 'line': 1,
+                     'old_text': 'a', 'new_text': 'b'}]
+        blocks.fingerprint_changes(original)
+        accepted = {original[0]['block_id']}
+
+        # 同一块被改成了别的内容：新一轮 compare 得到新的 new_text。
+        changed = [{'n': 1, 'kind': 'change', 'line': 1,
+                    'old_text': 'a', 'new_text': 'c'}]
+        blocks.fingerprint_changes(changed)
+
+        pending, done = blocks.split_accepted(changed, accepted)
+        self.assertEqual(len(pending), 1, '改过的块必须重新出现')
+        self.assertEqual(done, [])
+
+    def test_accepted_block_stays_hidden_while_unchanged(self):
+        build = lambda: [{'n': 1, 'kind': 'change', 'line': 1,
+                          'old_text': 'a', 'new_text': 'b'}]
+        first = blocks.fingerprint_changes(build())
+        accepted = {first[0]['block_id']}
+
+        # 内容一个字都没变：新一轮 compare 的指纹必须一致，仍是已接受。
+        again = blocks.fingerprint_changes(build())
+        pending, done = blocks.split_accepted(again, accepted)
+        self.assertEqual(pending, [])
+        self.assertEqual(len(done), 1)
+
+    def test_several_accepted_blocks_only_new_one_reappears(self):
+        items = [{'n': i, 'kind': 'change', 'line': i,
+                  'old_text': 'o{}'.format(i), 'new_text': 'n{}'.format(i)}
+                 for i in range(1, 4)]
+        blocks.fingerprint_changes(items)
+        accepted = {items[0]['block_id'], items[1]['block_id']}
+
+        # 只有第 3 块被改了。
+        items[2]['new_text'] = 'n3-changed'
+        blocks.fingerprint_changes(items)
+        pending, done = blocks.split_accepted(items, accepted)
+        self.assertEqual([c['n'] for c in pending], [3])
+        self.assertEqual(len(done), 2)

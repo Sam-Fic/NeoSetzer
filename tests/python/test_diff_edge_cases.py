@@ -1,0 +1,365 @@
+#!/usr/bin/env python3
+# coding: utf-8
+#
+# 边界与持久化：用户视角里最容易"看起来像坏了"的几处。
+#
+# 每一条都对应一次真实审计发现：
+#   1. 撤销掉所有改动后，空状态说"还没有可比较的内容"（像功能坏了）；
+#   2. 基线没有持久化，"重启后还能接着看"其实不成立；
+#   3. `.neosetzer/` 被 `git add -A` 收进私有快照，嵌套且污染 git status；
+#   4. 计数要能只按"还有多少处待看"算，不依赖排版矩形。
+
+import builtins
+import unittest
+from unittest import mock
+
+# presenter 方法体里有 _() 调用（运行时由启动脚本注入 builtins）。
+builtins._ = getattr(builtins, '_', lambda message: message)
+
+from setzer.helpers import phitex_compare
+
+
+class SnapshotExcludesTest(unittest.TestCase):
+    '''私有快照绝不能把 NeoSetzer 自己的目录收进用户仓库。'''
+
+    def test_excludes_declared(self):
+        excludes = phitex_compare._SNAPSHOT_EXCLUDES
+        self.assertIn(':(exclude).neosetzer', excludes)
+        self.assertIn(':(exclude).phitex', excludes)
+
+    def test_add_uses_excludes(self):
+        '''`git add -A` 必须带上排除规则（只声明不用等于没做）。'''
+        with open(phitex_compare.__file__, encoding='utf-8') as handle:
+            source = handle.read()
+        self.assertIn("*_SNAPSHOT_EXCLUDES", source)
+
+
+class MatchesCurrentTextTest(unittest.TestCase):
+    '''"没有改动"与"还没有基线"必须区分得开。'''
+
+    def _review(self, baseline_text, current_text, ref='/tmp/base.tex'):
+        from setzer.document.diff_view.diff_review import DiffReview
+
+        document = mock.Mock()
+        document.get_all_text.return_value = current_text
+        review = DiffReview.__new__(DiffReview)
+        review.document = document
+        review.baseline_ref = ref
+        review.baseline_text = baseline_text
+        return review
+
+    def test_identical_text_matches(self):
+        self.assertTrue(self._review('same', 'same').matches_current_text())
+
+    def test_different_text_does_not_match(self):
+        self.assertFalse(self._review('same', 'changed').matches_current_text())
+
+    def test_without_baseline_never_matches(self):
+        self.assertFalse(
+            self._review('same', 'same', ref=None).matches_current_text())
+
+    def test_document_error_is_not_reported_as_match(self):
+        '''读正文失败时不能谎称"没有改动"。'''
+        review = self._review('same', 'same')
+        review.document.get_all_text.side_effect = RuntimeError('closing')
+        self.assertFalse(review.matches_current_text())
+
+
+class EmptyStateWordingTest(unittest.TestCase):
+    '''空状态几种处境的标题/说明都不同（源码级守护）。
+
+    widget 行为另有真实 GTK 测试；这里钉住"几种说法没有退化成一种"。
+    '''
+
+    def _set_state_body(self):
+        with open('setzer/document/preview/preview_viewgtk.py',
+                  encoding='utf-8') as handle:
+            source = handle.read()
+        class_start = source.index('class DiffEmptyView')
+        start = source.index('def set_state', class_start)
+        return source[start:]
+
+    def test_states_have_distinct_copy(self):
+        body = self._set_state_body()
+        self.assertIn("_('No changes')", body)
+        self.assertIn('The document is identical to the baseline.', body)
+        self.assertIn('Set a baseline first', body)
+        self.assertIn('matches_baseline', body)
+
+    def test_git_first_wording(self):
+        body = self._set_state_body()
+        self.assertIn('See what changed since the last commit', body)
+
+    def test_text_mode_wording_is_gone(self):
+        '''文本降级已移除：不该再出现"会给你文本 diff"的承诺。'''
+        body = self._set_state_body()
+        self.assertNotIn('text_mode', body)
+        self.assertNotIn('text diff until a version', body)
+
+
+class VisibleChangeCountTest(unittest.TestCase):
+    """计数只说"还有多少处待看"，不再分归属。"""
+
+    def _preview(self, result, rectangles=(), accepted=()):
+        from setzer.document.preview import preview as mod
+
+        class Fake:
+            diff_result = None
+            diff_rectangles = ()
+            diff_accepted_blocks = set()
+
+            visible_change_count = mod.Preview.visible_change_count
+            visible_diff_rectangles = mod.Preview.visible_diff_rectangles
+
+        fake = Fake()
+        fake.diff_result = result
+        fake.diff_rectangles = list(rectangles)
+        fake.diff_accepted_blocks = set(accepted)
+        return fake
+
+    def test_counts_all_changes(self):
+        result = {'changes': [{'n': 1}, {'n': 2}, {'n': 3}], 'rectangles': []}
+        self.assertEqual(self._preview(result).visible_change_count(), 3)
+
+    def test_accepted_blocks_are_not_counted(self):
+        result = {'changes': [{'n': 1, 'block_id': 'a'},
+                              {'n': 2, 'block_id': 'b'}], 'rectangles': []}
+        self.assertEqual(
+            self._preview(result, accepted={'a'}).visible_change_count(), 1)
+
+    def test_falls_back_to_rectangles(self):
+        result = {'changes': [], 'rectangles': []}
+        rectangles = [{'n': 1, 'block_id': 'a'}]
+        self.assertEqual(
+            self._preview(result, rectangles).visible_change_count(), 1)
+
+    def test_visible_rectangles_skip_accepted(self):
+        rectangles = [{'n': 1, 'block_id': 'a'}, {'n': 2, 'block_id': 'b'}]
+        result = {'changes': [], 'rectangles': []}
+        visible = self._preview(result, rectangles,
+                                accepted={'a'}).visible_diff_rectangles()
+        self.assertEqual([item['n'] for item in visible], [2])
+
+
+class BaselinePersistenceTest(unittest.TestCase):
+    '''基线持久化：重启后能接着看，且失效的引用必须被丢弃。'''
+
+    def _document(self, filename='/tmp/proj/main.tex', toolchain=True):
+        document = mock.Mock()
+        document.get_filename.return_value = filename
+        diff_review = mock.Mock()
+        document.build_system = mock.Mock(diff_review=diff_review)
+        document.preview = object() if toolchain else None
+        if not toolchain:
+            document.build_system = None
+        return document, diff_review
+
+    def _data(self, **overrides):
+        data = {'diff_baseline': {
+            'ref': '/tmp/proj/.neosetzer/ai-baseline/main.tex',
+            'source': 'ai',
+            'filename': '/tmp/proj/main.tex',
+            'text': 'old text',
+        }}
+        data['diff_baseline'].update(overrides)
+        return data
+
+    def _restore(self, document, data, file_exists=True):
+        from setzer.settings.document_settings import DocumentSettings
+        with mock.patch('os.path.isfile', return_value=file_exists):
+            DocumentSettings._restore_diff_baseline(document, data)
+
+    def test_valid_baseline_is_restored(self):
+        document, diff_review = self._document()
+        self._restore(document, self._data())
+        diff_review.arm_baseline.assert_called_once_with(
+            '/tmp/proj/.neosetzer/ai-baseline/main.tex', 'old text', source='ai')
+
+    def test_missing_snapshot_is_dropped(self):
+        document, diff_review = self._document()
+        self._restore(document, self._data(), file_exists=False)
+        diff_review.arm_baseline.assert_not_called()
+
+    def test_moved_document_is_dropped(self):
+        document, diff_review = self._document(filename='/tmp/elsewhere/main.tex')
+        self._restore(document, self._data())
+        diff_review.arm_baseline.assert_not_called()
+
+    def test_git_sha_survives_without_file_check(self):
+        document, diff_review = self._document()
+        self._restore(document, self._data(ref='a' * 40), file_exists=False)
+        diff_review.arm_baseline.assert_called_once()
+
+    def test_lightweight_document_parks_baseline(self):
+        document, _unused = self._document(toolchain=False)
+        document._pending_diff_baseline = None
+        self._restore(document, self._data())
+        self.assertIsNotNone(document._pending_diff_baseline)
+
+    def test_parked_baseline_is_applied_once(self):
+        from setzer.settings.document_settings import DocumentSettings
+        document, diff_review = self._document()
+        document._pending_diff_baseline = {
+            'ref': '/tmp/proj/.neosetzer/ai-baseline/main.tex',
+            'source': 'ai', 'filename': '/tmp/proj/main.tex', 'text': 'old',
+        }
+        DocumentSettings.apply_pending_diff_baseline(document)
+        diff_review.arm_baseline.assert_called_once()
+        self.assertIsNone(document._pending_diff_baseline)
+        DocumentSettings.apply_pending_diff_baseline(document)
+        diff_review.arm_baseline.assert_called_once()
+
+    def test_absent_key_is_noop(self):
+        document, diff_review = self._document()
+        self._restore(document, {})
+        diff_review.arm_baseline.assert_not_called()
+
+    def test_save_writes_baseline_when_present(self):
+        '''保存侧：有基线时写进文档状态（否则重启无从恢复）。'''
+        with open('setzer/settings/document_settings.py',
+                  encoding='utf-8') as handle:
+            source = handle.read()
+        start = source.index('def save_document_state')
+        body = source[start:]
+        self.assertIn("document_data['diff_baseline']", body)
+        self.assertIn("'ref'", body)
+        self.assertIn("'text'", body)
+
+
+class BaselineChannelChoiceTest(unittest.TestCase):
+    '''未保存的 buffer 不能走 git 快照（会漏掉还没落盘的内容）。'''
+
+    def _workspace(self, modified):
+        from setzer.workspace import workspace as mod
+        workspace = mod.Workspace.__new__(mod.Workspace)
+        settings = mock.Mock()
+        settings.get_value.return_value = True
+        document = mock.Mock()
+        document.is_latex_document.return_value = True
+        document.get_filename.return_value = '/tmp/proj/main.tex'
+        document.get_all_text.return_value = 'buffer text'
+        document.source_buffer.get_modified.return_value = modified
+        diff_review = mock.Mock()
+        document.build_system = mock.Mock(diff_review=diff_review)
+        workspace._agent_sessions = None
+        self.document = document
+        self.diff_review = diff_review
+        self.settings = settings
+        return workspace
+
+    def _snapshot(self, workspace, source, git_returns='deadbeef'):
+        import setzer.app.service_locator as locator
+        with mock.patch.object(locator.ServiceLocator, 'get_settings',
+                               return_value=self.settings), \
+             mock.patch('setzer.helpers.phitex_compare.write_git_snapshot',
+                        return_value=git_returns) as git_snap, \
+             mock.patch('setzer.helpers.phitex_compare.write_baseline',
+                        return_value='/tmp/proj/.neosetzer/ai-baseline/main.tex') as file_snap:
+            ok, reason = workspace.snapshot_diff_baseline(self.document, source=source)
+        return ok, reason, git_snap, file_snap
+
+    def test_unsaved_buffer_uses_file_channel(self):
+        workspace = self._workspace(modified=True)
+        ok, _reason, git_snap, file_snap = self._snapshot(workspace, 'ai')
+        self.assertTrue(ok)
+        git_snap.assert_not_called()
+        file_snap.assert_called_once()
+
+    def test_saved_document_prefers_git_channel(self):
+        workspace = self._workspace(modified=False)
+        ok, _reason, git_snap, file_snap = self._snapshot(workspace, 'ai')
+        self.assertTrue(ok)
+        git_snap.assert_called_once()
+        file_snap.assert_not_called()
+
+    def test_explicit_head_always_uses_git(self):
+        workspace = self._workspace(modified=True)
+        ok, _reason, git_snap, file_snap = self._snapshot(workspace, 'git')
+        self.assertTrue(ok)
+        git_snap.assert_called_once()
+        file_snap.assert_not_called()
+
+
+if __name__ == '__main__':
+    unittest.main()
+
+class PhiTexOnlyGateTest(unittest.TestCase):
+    """Diff 只在 PhiTeX 的 session compare 可用时提供。
+
+    理由不是"实现简单"，而是实时性：这一档的价值在于改完立刻看到排版结果。
+    没有 compare 时靠手动刷新或文本级降级都达不到，给一个半成品比不给更糟。
+    """
+
+    def _presenter(self, typeset_available, latex=True, has_preview=True):
+        from setzer.workspace.preview_panel import preview_panel_presenter as mod
+        presenter = mod.PreviewPanelPresenter.__new__(mod.PreviewPanelPresenter)
+        presenter._typeset_diff_available = lambda: typeset_available
+        document = mock.Mock()
+        document.is_latex_document.return_value = latex
+        document.preview = object() if has_preview else None
+        return presenter, document
+
+    def test_enabled_when_phitex_available(self):
+        presenter, document = self._presenter(True)
+        self.assertTrue(presenter._diff_document_supported(document))
+
+    def test_disabled_without_phitex(self):
+        presenter, document = self._presenter(False)
+        self.assertFalse(presenter._diff_document_supported(document))
+
+    def test_disabled_for_non_latex(self):
+        presenter, document = self._presenter(True, latex=False)
+        self.assertFalse(presenter._diff_document_supported(document))
+
+    def test_disabled_without_toolchain(self):
+        presenter, document = self._presenter(True, has_preview=False)
+        self.assertFalse(presenter._diff_document_supported(document))
+
+    def test_falls_back_to_pdf_mode(self):
+        """档位不可用时 set_mode('diff') 静默留在 pdf。"""
+        presenter, document = self._presenter(False)
+        presenter.mode = 'pdf'
+        presenter.document = document
+        presenter._target_document = lambda: document
+        presenter.view = mock.Mock()
+        presenter._sync_mode_switch = mock.Mock()
+        from setzer.workspace.preview_panel import preview_panel_presenter as mod
+        mod.PreviewPanelPresenter.set_mode(presenter, 'diff')
+        self.assertEqual(presenter.mode, 'pdf')
+
+
+class ToastOnlyForAgentTest(unittest.TestCase):
+    """人改文档不弹 toast，只有 agent 改过才弹。"""
+
+    def _ledger(self, agent_rows):
+        from setzer.document.diff_view.provenance import (
+            ProvenanceLedger, OWNER_AGENT, OWNER_YOU, _LABEL_BASELINE)
+        ledger = ProvenanceLedger()
+        ledger._labels = ([OWNER_AGENT] * agent_rows
+                          + [OWNER_YOU] * 2 + [_LABEL_BASELINE])
+        return ledger
+
+    def test_agent_rows_make_it_true(self):
+        self.assertTrue(self._ledger(1).agent_touched())
+
+    def test_only_human_edits_are_false(self):
+        self.assertFalse(self._ledger(0).agent_touched())
+
+    def test_empty_ledger_is_false(self):
+        from setzer.document.diff_view.provenance import ProvenanceLedger
+        self.assertFalse(ProvenanceLedger().agent_touched())
+
+    def test_preview_reads_ledger(self):
+        from setzer.document.preview import preview as mod
+        ledger = self._ledger(2)
+        preview = mod.Preview.__new__(mod.Preview)
+        preview.document = mock.Mock()
+        preview.document.build_system.diff_review.ledger = ledger
+        self.assertTrue(preview.agent_touched())
+
+    def test_preview_without_ledger_is_false(self):
+        from setzer.document.preview import preview as mod
+        preview = mod.Preview.__new__(mod.Preview)
+        preview.document = mock.Mock()
+        preview.document.build_system.diff_review = None
+        self.assertFalse(preview.agent_touched())

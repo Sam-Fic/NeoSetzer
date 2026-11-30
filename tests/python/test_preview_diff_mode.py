@@ -8,23 +8,38 @@
 #     `set_active(2)` 曾经指 help，加一档就指到别处。
 #   - diff 档亮着时内容必须真的是 diff PDF：结果被清、构建把视图顶回正式
 #     PDF、diff PDF 打不开——任一情形都要把模式拨回 pdf，不能让档位说谎。
+#   - 档位本身**常驻**（跟着"文档能不能产出 PDF"走，不跟结果走）：没有
+#     结果时进入的是空状态页（带取基线入口），不是被静默弹回 pdf。
 #
 # presenter 方法用 ast 抽取到假对象上测（同 test_change_highlight 的范式），
 # 不构造真 GTK widget；档位增删（Adw.ToggleGroup 是真 widget）在
 # test_preview_diff_toggle.py 里做有显示守卫的测试。
 
 import ast
+import builtins
 import unittest
 from pathlib import Path
 from unittest import mock
 
+# presenter 的方法体里有 _() 翻译调用（运行时由启动脚本注入 builtins）。
+# 这里补一个恒等注入，与 tests/python 下其它提取方法体的用例一致。
+builtins._ = getattr(builtins, '_', lambda message: message)
+
 ROOT = Path(__file__).resolve().parents[2]
 PRESENTER = 'setzer/workspace/preview_panel/preview_panel_presenter.py'
 
-METHODS = ['set_mode', '_diff_available', '_target_preview', '_sync_mode_switch',
+METHODS = ['set_mode', '_target_preview', '_sync_mode_switch',
            '_on_mode_switch_changed', 'on_diff_state_changed',
-           'on_diff_end_requested', 'on_diff_position_changed',
-           '_sync_diff_navigator', 'on_diff_nav_previous', 'on_diff_nav_next']
+           'on_diff_position_changed',
+           '_sync_diff_navigator', 'on_diff_nav_previous', 'on_diff_nav_next',
+           '_diff_document_supported', '_target_document', '_target_diff_review',
+           '_show_diff_empty', '_baseline_label', '_sync_diff_status',
+           '_git_available', '_diff_unavailable_reason',
+           'on_diff_set_baseline', 'on_diff_compare_head', 'on_diff_refresh',
+           '_take_diff_baseline', '_request_diff_refresh',
+           '_report_baseline_failure', '_sync_diff_unread',
+           '_result_identity', '_start_diff_refresh',
+           '_typeset_diff_available', 'on_diff_accept_current']
 
 
 def load_methods(relative_path, class_name, method_names, namespace):
@@ -73,6 +88,7 @@ class FakeView:
         self.diff_nav_visible = False
         self.diff_nav_state = None
         self.diff_nav_handlers = None
+        self.diff_refreshing = False
 
     def set_diff_toggle_visible(self, visible):
         self.diff_toggle_visible = visible
@@ -80,16 +96,6 @@ class FakeView:
             self.mode_switch.names.append('diff')
         elif not visible and 'diff' in self.mode_switch.names:
             self.mode_switch.names.remove('diff')
-
-    def set_diff_end_visible(self, visible):
-        # 结束按钮只跟"结果有无"走（含排版失败的），与档位的 usable 语义不同。
-        self.diff_end_visible = visible
-
-    def set_diff_end_handler(self, callback):
-        self._diff_end_handler = callback
-
-    def click_diff_end(self):
-        self._diff_end_handler()
 
     def set_diff_nav_visible(self, visible):
         self.diff_nav_visible = visible
@@ -99,6 +105,18 @@ class FakeView:
 
     def set_diff_nav_handlers(self, previous, next_):
         self.diff_nav_handlers = (previous, next_)
+
+    def set_diff_refreshing(self, refreshing):
+        self.diff_refreshing = refreshing
+
+    def set_diff_source_hint(self, text):
+        self.diff_source_hint = text
+
+    def set_diff_unread(self, unread):
+        self.diff_unread = bool(unread)
+
+    def set_diff_count(self, count):
+        self.diff_count = count
 
     def click_diff_nav_previous(self):
         self.diff_nav_handlers[0]()
@@ -126,10 +144,69 @@ class FakePreview:
         result = self.diff_result
         return result is not None and not result.get('failed')
 
+    # 空状态页的落地标记（真 Preview 上的对应字段/方法）。
+    diff_empty_shown = False
+    pdf_filename = None
+
+    @property
+    def diff_text_only(self):
+        # 文本降级：结果里没有 PDF（source='text'）。
+        return bool(self.diff_result and self.diff_result.get('text_only'))
+    diff_owner_filter = 'all'
+    diff_refreshing_flag = False
+
+    def end_diff_refresh(self):
+        pass
+
+    empty_states = None
+
+    def show_diff_empty(self, has_baseline=False, baseline_label=None,
+                        head_available=True, reason=None, handlers=None,
+                        matches_baseline=False, text_mode=False):
+        # 真 Preview.show_diff_empty 的收窄替身：presenter 只通过它落地。
+        if self.empty_states is None:
+            self.empty_states = []
+        self.empty_states.append(dict(has_baseline=has_baseline,
+                                      baseline_label=baseline_label,
+                                      head_available=head_available,
+                                      reason=reason,
+                                      matches_baseline=matches_baseline,
+                                      text_mode=text_mode))
+        self.diff_empty_shown = True
+
+    @property
+    def diff_refreshing(self):
+        return self.diff_refreshing_flag
+
+    def visible_diff_rectangles(self):
+        return list(self.diff_rectangles)
+
+    def visible_change_count(self):
+        return len(self.diff_rectangles)
+
+    def owner_counts(self):
+        counts = {'agent': 0, 'you': 0, 'mixed': 0, 'external': 0, 'unknown': 0}
+        for rectangle in self.diff_rectangles:
+            owner = rectangle.get('owner') or 'unknown'
+            counts[owner] = counts.get(owner, 0) + 1
+        return counts
+
+    def set_diff_owner_filter(self, owner_filter):
+        self.diff_owner_filter = owner_filter
+        return True
+
+    def set_diff_result(self, result):
+        self.diff_result = result
+        self.result_sets = getattr(self, 'result_sets', 0) + 1
+
+    def begin_diff_refresh(self):
+        self.refreshing_started = True
+
     def show_diff_pdf(self):
         self.show_diff_calls += 1
         if self.show_diff_succeeds and self.diff_result is not None:
             self.showing_diff_pdf = True
+            self.diff_empty_shown = False
             self.diff_rectangles = list(self.diff_result.get('rectangles') or [])
             if self.diff_rectangles and self.diff_change_index is None:
                 self.diff_change_index = 0
@@ -149,9 +226,28 @@ class FakePreview:
         return True
 
 
+class FakeDiffEmpty:
+    '''空状态页：只记最后一次 set_state 的参数。'''
+
+    def __init__(self):
+        self.states = []
+
+    def set_handlers(self, set_baseline, compare_head, refresh):
+        self.handlers = (set_baseline, compare_head, refresh)
+
+    def set_state(self, has_baseline, baseline_label=None, head_available=True,
+                  reason=None):
+        self.states.append(dict(has_baseline=has_baseline,
+                                baseline_label=baseline_label,
+                                head_available=head_available,
+                                reason=reason))
+
+
 class FakeActions:
     def __init__(self):
         self.update_calls = 0
+        # _start_diff_refresh 在没有 PDF 时会激活 'build' 动作。
+        self.actions = {'build': mock.Mock()}
 
     def update_actions(self):
         self.update_calls += 1
@@ -162,14 +258,28 @@ class FakeWorkspace:
         self._preview = preview
         self.actions = FakeActions()
         self.preview_or_help_calls = []
+        # 空状态页要读偏好（开关关了就写明原因）与文档列表。
+        self.settings = mock.Mock()
+        self.settings.get_value.return_value = True
 
     def get_preview_target_document(self):
         if self._preview is None:
             return None
-        return mock.Mock(preview=self._preview)
+        document = mock.Mock(preview=self._preview)
+        document.is_latex_document.return_value = True
+        document.get_filename.return_value = '/tmp/e2e-diff/main.tex'
+        # 空状态页会问 DiffReview 有没有基线：默认没有（显式给 False，
+        # 否则 Mock 属性是真值，会走"已取基线"分支）。
+        diff_review = mock.Mock(has_baseline=False, baseline_source=None)
+        diff_review.matches_current_text.return_value = False
+        document.build_system = mock.Mock(diff_review=diff_review)
+        return document
 
     def set_show_preview_or_help(self, *args):
         self.preview_or_help_calls.append(args)
+
+    def get_all_documents(self):
+        return []
 
 
 class FakePresenter:
@@ -177,12 +287,28 @@ class FakePresenter:
 
     def __init__(self, preview, names=('pdf', 'snippet', 'help')):
         self.mode = 'pdf'
+        self._diff_seen_result = None
         self.view = FakeView(names)
         self.workspace = FakeWorkspace(preview)
         self._syncing_mode_switch = False
         self.preview_document_calls = []
         self.update_buttons_calls = 0
+        self.document = self.workspace.get_preview_target_document()
+        self.view.diff_empty = FakeDiffEmpty()
+        # 真 presenter 在 __init__ 里就备好这三个回调；桩同样要备。
+        # 用类级惰性 property：__init__ 执行时方法还没挂上来（文件末尾的
+        # setattr 循环在后），直接取会 AttributeError。
+        type(self)._diff_empty_handlers = property(
+            lambda this: (this.on_diff_set_baseline, this.on_diff_compare_head,
+                          this.on_diff_refresh))
         self.view.set_diff_nav_handlers(self.on_diff_nav_previous, self.on_diff_nav_next)
+
+    def _typeset_diff_available(self):
+        # 桩环境没有真实 PhiTeX；这里假定可用（档位逻辑才是被测对象）。
+        return True
+
+    def get_mode(self):
+        return self.mode
 
     def set_preview_document(self):
         self.preview_document_calls.append(self.mode)
@@ -198,6 +324,10 @@ class FakePresenter:
 
 for _name, _fn in load_methods(PRESENTER, 'PreviewPanelPresenter', METHODS, {}).items():
     setattr(FakePresenter, _name, _fn)
+
+# 上面把真实方法挂上来了（含 _typeset_diff_available），会覆盖桩。
+# 档位逻辑才是被测对象，引擎可用性统一假定为 True。
+FakePresenter._typeset_diff_available = staticmethod(lambda: True)
 
 
 DIFF_RESULT = {'rectangles': [], 'changes': [], 'pdf': '/tmp/x-diff.pdf', 'pages': 2,
@@ -231,21 +361,30 @@ class SetModeDiffTest(unittest.TestCase):
         # 结果保留：切走只是去看别的内容，不是放弃审阅。
         self.assertIs(preview.diff_result, DIFF_RESULT)
 
-    def test_diff_without_result_stays_pdf(self):
+    def test_diff_without_result_shows_empty_state(self):
+        '''没有结果时**留在** diff 档，显示空状态与取基线入口。
+
+        旧版本在这里静默弹回 pdf，于是"点了没反应"——档位与内容对不上。
+        '''
         preview = FakePreview(None)
         presenter = FakePresenter(preview)
         presenter.set_mode('diff')
-        self.assertEqual(presenter.mode, 'pdf')
-        self.assertEqual(preview.show_diff_calls, 0)
+        self.assertEqual(presenter.mode, 'diff')
+        # show_diff_pdf 会被调一次，但没有结果它什么都不做（也不置位）。
+        self.assertFalse(preview.showing_diff_pdf)
+        self.assertEqual(len(preview.empty_states), 1)
+        self.assertFalse(preview.empty_states[0]['has_baseline'])
 
-    def test_unopenable_diff_falls_back_to_pdf(self):
+    def test_unopenable_diff_shows_empty_state(self):
         preview = FakePreview(DIFF_RESULT)
         preview.show_diff_succeeds = False
         presenter = FakePresenter(preview)
         presenter.set_mode('diff')
-        # diff PDF 打不开：模式必须拨回 pdf，别让档位说谎。
-        self.assertEqual(presenter.mode, 'pdf')
-        self.assertEqual(presenter.view.mode_switch.active_name, 'pdf')
+        # diff PDF 打不开：不进"亮着但没有内容"的状态，而是落到空状态页
+        # 说明原因（档位本身仍在该档，用户能读到解释）。
+        self.assertEqual(presenter.mode, 'diff')
+        self.assertEqual(presenter.view.mode_switch.active_name, 'diff')
+        self.assertEqual(len(preview.empty_states), 1)
 
     def test_entering_diff_creates_missing_toggle(self):
         # 面板还没建过 diff 档（例如结果送达时面板没连着）：set_mode 要
@@ -321,13 +460,14 @@ class ModeSwitchChangedTest(unittest.TestCase):
 
 class DiffStateChangedTest(unittest.TestCase):
 
-    def test_result_gone_falls_back_and_hides_toggle(self):
+    def test_result_gone_keeps_toggle_and_shows_empty(self):
+        '''结果被清不等于入口消失：档位常驻，内容换成空状态。'''
         preview = FakePreview(None)
         presenter = FakePresenter(preview)
         presenter.mode = 'diff'
         presenter.view.set_diff_toggle_visible(True)
         presenter.on_diff_state_changed(preview)
-        self.assertFalse(presenter.view.diff_toggle_visible)
+        self.assertTrue(presenter.view.diff_toggle_visible)
         self.assertEqual(presenter.mode, 'pdf')
 
     def test_view_kicked_back_keeps_result_but_mode_pdf(self):
@@ -352,38 +492,32 @@ class DiffStateChangedTest(unittest.TestCase):
         self.assertEqual(presenter.mode, 'diff')
         self.assertEqual(preview.show_main_calls, 0)
 
-    def test_pdf_mode_just_updates_toggle(self):
+    def test_pdf_mode_keeps_mode(self):
         preview = FakePreview(DIFF_RESULT)
         presenter = FakePresenter(preview)
         presenter.on_diff_state_changed(preview)
-        self.assertTrue(presenter.view.diff_toggle_visible)
         self.assertEqual(presenter.mode, 'pdf')
 
-    def test_end_button_tracks_result_presence(self):
-        # 结束按钮与档位的语义不同：结果存在就给（含排版失败的），结果没了
-        # 才收。
-        failed = dict(DIFF_RESULT, failed=True)
-        preview = FakePreview(failed)
-        presenter = FakePresenter(preview)
-        presenter.on_diff_state_changed(preview)
-        # 失败结果：档位不亮（不可看），但结束按钮给着（可以手动清掉）。
-        self.assertFalse(presenter.view.diff_toggle_visible)
-        self.assertTrue(presenter.view.diff_end_visible)
-
-        preview.diff_result = None
-        presenter.on_diff_state_changed(preview)
-        self.assertFalse(presenter.view.diff_end_visible)
-
-    def test_end_button_click_clears_result_and_disarms(self):
+    def test_clear_baseline_action_clears_result_then_baseline(self):
+        '''Clear baseline 是唯一"丢弃历史"的入口：先清结果再清基线。'''
         preview = FakePreview(DIFF_RESULT)
         presenter = FakePresenter(preview)
-        presenter.view.set_diff_end_handler(presenter.on_diff_end_requested)
         presenter.mode = 'diff'
-        presenter.view.set_diff_toggle_visible(True)
         preview.end_diff_review = mock.Mock(
             side_effect=lambda: setattr(preview, 'diff_result', None))
-        presenter.view.click_diff_end()
+        diff_review = mock.Mock()
+        presenter._target_diff_review = lambda: diff_review
+        presenter._show_diff_empty = mock.Mock()
+
+        from setzer.workspace.actions import actions as actions_module
+        obj = actions_module.Actions.__new__(actions_module.Actions)
+        obj.workspace = presenter.workspace
+        obj.main_window = mock.Mock()
+        obj._diff_presenter = lambda: presenter
+        actions_module.Actions.clear_diff_baseline(obj)
+
         preview.end_diff_review.assert_called_once()
+        diff_review.clear_baseline.assert_called_once()
 
 
 class ToggleViewGuardTest(unittest.TestCase):
@@ -394,11 +528,23 @@ class ToggleViewGuardTest(unittest.TestCase):
     档位必须按 name 增删、presenter 不许再按索引路由档位。
     '''
 
-    def test_view_adds_diff_toggle_by_name(self):
+    def test_diff_toggle_is_built_statically(self):
+        '''挡位在构造时建好，运行时只置灰、不增删。
+
+        动态 add 之后 Adw.ToggleGroup 不会重新测量胶囊底板，第 4 档会带着
+        选中底"悬"在底板之外（截图实测过）。所以这里钉住：构造期 add 一个
+        name='diff' 的档位，而 set_diff_toggle_visible 只 set_enabled。
+        '''
         source = (ROOT / 'setzer/workspace/preview_panel/preview_panel_viewgtk.py').read_text(
             encoding='utf-8')
         self.assertIn("name='diff'", source)
-        self.assertIn("get_toggle_by_name('diff')", source)
+        start = source.index('def set_diff_toggle_visible')
+        end = source.index('def set_diff_refreshing', start)
+        body = source[start:end]
+        self.assertIn('set_enabled', body)
+        # 运行时不许再增删（mode_switch.add / .remove 只该出现在构造里）
+        self.assertNotIn('mode_switch.add(', body)
+        self.assertNotIn('mode_switch.remove(', body)
 
     def test_presenter_has_no_index_routing(self):
         source = (ROOT / PRESENTER).read_text(encoding='utf-8')
@@ -445,17 +591,15 @@ class DiffNavigatorTest(unittest.TestCase):
         preview = FakePreview(NAV_RESULT)
         presenter = FakePresenter(preview)
         presenter.on_diff_state_changed(preview)
-        self.assertTrue(presenter.view.diff_toggle_visible)
         self.assertFalse(presenter.view.diff_nav_visible)
 
     def test_navigator_hidden_when_diff_pdf_unopenable(self):
-        # diff PDF 打不开：模式落回 pdf，计数器跟着收（别给一个指不了
+        # diff PDF 打不开：落到空状态，计数器跟着收（别给一个指不了
         # 任何东西的死按钮）。
         preview = FakePreview(NAV_RESULT)
         preview.show_diff_succeeds = False
         presenter = FakePresenter(preview)
         presenter.set_mode('diff')
-        self.assertEqual(presenter.mode, 'pdf')
         self.assertFalse(presenter.view.diff_nav_visible)
 
     def test_prev_next_route_to_preview(self):
@@ -482,6 +626,51 @@ class DiffNavigatorTest(unittest.TestCase):
         self.assertTrue(presenter.view.diff_nav_visible)
         presenter.set_mode('pdf')
         self.assertFalse(presenter.view.diff_nav_visible)
+
+
+class RealToggleGroupTest(unittest.TestCase):
+    '''真实 Adw.ToggleGroup 上的档位数与激活（需显示环境，无显示则跳过）。
+
+    这条替代"看截图数图标"：截图上 4 档的图标只有几像素，视觉判读反复
+    出错（实测被读成 3/4/5/7 个、第 1/2/4 个高亮），而控件状态是确定的。
+    '''
+
+    def setUp(self):
+        import gi
+        gi.require_version('Gtk', '4.0')
+        gi.require_version('Adw', '1')
+        from gi.repository import Gdk, Gtk
+        Gtk.init()
+        if Gdk.Display.get_default() is None:
+            self.skipTest('no display')
+
+    def test_four_toggles_and_diff_activates(self):
+        import builtins
+        builtins._ = getattr(builtins, '_', lambda message: message)
+        from setzer.workspace.preview_panel.preview_panel_viewgtk import (
+            PreviewPanelView)
+        view = PreviewPanelView()
+        group = view.mode_switch
+        names = [group.get_toggle(i).get_name()
+                 for i in range(group.get_n_toggles())]
+        self.assertEqual(names, ['pdf', 'snippet', 'help', 'diff'])
+        group.set_active_name('diff')
+        self.assertEqual(group.get_active_name(), 'diff')
+        self.assertEqual(group.get_active(), 3)
+
+    def test_diff_toggle_can_be_disabled_without_removal(self):
+        import builtins
+        builtins._ = getattr(builtins, '_', lambda message: message)
+        from setzer.workspace.preview_panel.preview_panel_viewgtk import (
+            PreviewPanelView)
+        view = PreviewPanelView()
+        view.set_diff_toggle_visible(False)
+        group = view.mode_switch
+        # 不增删：档位仍在，只是被禁用。
+        self.assertEqual(group.get_n_toggles(), 4)
+        self.assertFalse(group.get_toggle_by_name('diff').get_enabled())
+        view.set_diff_toggle_visible(True)
+        self.assertTrue(group.get_toggle_by_name('diff').get_enabled())
 
 
 if __name__ == '__main__':

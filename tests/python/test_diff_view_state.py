@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+# coding: utf-8
+#
+# Diff 视图的三层状态（baseline / result / view）与归属过滤。
+#
+# 这一组守的是本次重规划的四条承诺——它们都是"旧版本做不到"的地方，
+# 所以每条都要有回归：
+#   1. 关闭视图不丢基线（关掉之后还能再打开、重新比较）；
+#   2. 档位不随结果消失（入口不再"凭空出现又凭空消失"）；
+#   3. 构建期间停在 diff 视图不被踢回正式 PDF（原地刷新）；
+#   4. 归属过滤只作用于"涉及"语义，mixed 在两个过滤片里都出现。
+#
+# Preview 的完整构造依赖 GTK/显示，因此这里是**方法级**测试：把真实方法
+# 绑到一个只带必要属性的桩对象上（CONTRIBUTING 的既定做法），不实例化
+# widget。
+
+import unittest
+from unittest import mock
+
+import setzer.document.preview.preview as preview_module
+
+
+class _FakePreview(object):
+    '''承载从 Preview 上摘下来的真实方法所需的全部状态。'''
+
+    diff_result = None
+    showing_diff_pdf = False
+    diff_rectangles = []
+    diff_change_index = None
+    diff_empty_shown = False
+    _pending_diff_jump = False
+    _diff_refreshing = False
+    layout = None
+    document = None
+
+    def __init__(self):
+        self.codes = []
+        self.loaded = []
+        self.scrolled = []
+
+    # -- 被摘下来的方法会调用的外部动作 --
+    def add_change_code(self, code, parameter=None):
+        self.codes.append(code)
+
+    def load_pdf(self, external_reload=False, display_path=None):
+        self.loaded.append(display_path)
+        return True
+
+    def _scroll_to_rectangle(self, rectangle):
+        self.scrolled.append(rectangle)
+        return True
+
+    def _decorate_diff_rectangles(self, rectangles):
+        return preview_module.Preview._decorate_diff_rectangles(self, rectangles)
+
+    def visible_diff_rectangles(self):
+        return preview_module.Preview.visible_diff_rectangles(self)
+
+    def visible_change_count(self):
+        return preview_module.Preview.visible_change_count(self)
+
+
+def _bind(fake, *names):
+    for name in names:
+        setattr(fake, name, preview_module.Preview.__dict__[name].__get__(fake))
+
+
+def _result(count=2, pdf='/tmp/diff.pdf', failed=False):
+    changes = [{'n': index, 'kind': 'add', 'file': 'main.tex', 'line': index,
+                'new_text': 'x'} for index in range(1, count + 1)]
+    owners = {}
+    for index in range(1, count + 1):
+        owners[index] = {'owner': 'agent', 'inferred': False}
+    return {'rectangles': [{'page': 1, 'h': 1, 'v': 1, 'width': 2, 'height': 1,
+                            'kind': 'add', 'n': index}
+                           for index in range(1, count + 1)],
+            'changes': changes, 'pdf': pdf, 'pages': 1,
+            'change_count': count, 'failed': failed, 'owners': owners}
+
+
+class EndReviewKeepsBaselineTest(unittest.TestCase):
+
+    def test_end_review_clears_result_but_review_is_told(self):
+        fake = _FakePreview()
+        _bind(fake, 'end_diff_review')
+        diff_review = mock.Mock()
+        fake.document = mock.Mock(build_system=mock.Mock(diff_review=diff_review))
+        fake.diff_result = _result()
+        fake.showing_diff_pdf = True
+        fake.end_diff_review()
+        self.assertIsNone(fake.diff_result)
+        self.assertFalse(fake.showing_diff_pdf)
+        self.assertEqual(fake.loaded, [None])      # 落回正式 PDF
+        diff_review.end_review.assert_called_once()
+
+    def test_end_review_does_not_clear_baseline(self):
+        '''契约的核心：关闭只走 end_review，绝不调 clear_baseline。'''
+        fake = _FakePreview()
+        _bind(fake, 'end_diff_review')
+        diff_review = mock.Mock()
+        fake.document = mock.Mock(build_system=mock.Mock(diff_review=diff_review))
+        fake.end_diff_review()
+        diff_review.end_review.assert_called_once()
+        diff_review.clear_baseline.assert_not_called()
+
+
+class RefreshKeepsViewTest(unittest.TestCase):
+
+    def test_begin_refresh_keeps_page_and_flags(self):
+        fake = _FakePreview()
+        _bind(fake, 'begin_diff_refresh')
+        fake.showing_diff_pdf = True
+        fake.begin_diff_refresh()
+        self.assertTrue(fake._diff_refreshing)
+        # 不清结果、不重载页面：用户眼前的 diff 页要留着。
+        self.assertIsNone(fake.diff_result)
+        self.assertEqual(fake.loaded, [])
+        self.assertIn('diff_state_changed', fake.codes)
+
+    def test_begin_refresh_outside_diff_view_is_noop(self):
+        fake = _FakePreview()
+        _bind(fake, 'begin_diff_refresh')
+        fake.showing_diff_pdf = False
+        fake.begin_diff_refresh()
+        self.assertFalse(fake._diff_refreshing)
+
+    def test_end_refresh_clears_flag(self):
+        fake = _FakePreview()
+        _bind(fake, 'end_diff_refresh')
+        fake._diff_refreshing = True
+        fake.end_diff_refresh()
+        self.assertFalse(fake._diff_refreshing)
+
+    def test_end_refresh_without_flag_does_not_churn(self):
+        fake = _FakePreview()
+        _bind(fake, 'end_diff_refresh')
+        fake.end_diff_refresh()
+        self.assertEqual(fake.codes, [])
+
+
+class SetResultInViewTest(unittest.TestCase):
+
+    def test_result_while_in_diff_reloads_in_place(self):
+        '''正在看 diff 时收到新结果：原地换页，不把档位顶回 pdf。'''
+        fake = _FakePreview()
+        _bind(fake, 'set_diff_result', 'show_diff_pdf')
+        fake.showing_diff_pdf = True
+        # show_diff_pdf 会核对 diff PDF 是否真的在磁盘上；这里用一个真实
+        # 存在的小文件代替（否则它按"PDF 打不开"静默返回，测不到换页）。
+        with mock.patch.object(preview_module.os.path, 'isfile', return_value=True):
+            fake.set_diff_result(_result(count=3))
+        self.assertTrue(fake.showing_diff_pdf)
+        self.assertEqual(fake.diff_result['change_count'], 3)
+        self.assertEqual(fake.loaded, ['/tmp/diff.pdf'])
+
+    def test_result_while_outside_diff_only_updates_state(self):
+        fake = _FakePreview()
+        _bind(fake, 'set_diff_result')
+        fake.set_diff_result(_result())
+        self.assertIsNotNone(fake.diff_result)
+        self.assertEqual(fake.loaded, [])
+        self.assertIn('diff_state_changed', fake.codes)
+
+    def test_none_result_leaves_diff_view(self):
+        fake = _FakePreview()
+        _bind(fake, 'set_diff_result')
+        fake.showing_diff_pdf = True
+        fake.diff_result = _result()
+        fake.set_diff_result(None)
+        self.assertIsNone(fake.diff_result)
+        self.assertFalse(fake.showing_diff_pdf)
+        self.assertEqual(fake.loaded, [None])
+
+
+class OnPdfUpdatedTest(unittest.TestCase):
+
+    def test_build_while_in_diff_keeps_view(self):
+        '''agent 落盘触发构建时，不能把用户从 diff 视图踢回正式 PDF。'''
+        fake = _FakePreview()
+        _bind(fake, 'on_pdf_updated', 'begin_diff_refresh')
+        fake.showing_diff_pdf = True
+        fake.on_pdf_updated(mock.Mock())
+        self.assertTrue(fake.showing_diff_pdf)
+        self.assertTrue(fake._diff_refreshing)
+        self.assertEqual(fake.loaded, [])
+
+    def test_build_outside_diff_loads_formal_pdf(self):
+        fake = _FakePreview()
+        _bind(fake, 'on_pdf_updated')
+        fake.on_pdf_updated(mock.Mock())
+        self.assertEqual(fake.loaded, [None])
+
+
+if __name__ == '__main__':
+    unittest.main()
