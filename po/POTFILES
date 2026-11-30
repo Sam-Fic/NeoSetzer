@@ -1,4 +1,4 @@
-# generated on Thu Nov 26 08:09:12 PM UTC 2026
+# generated on Mon Nov 30 06:30:59 PM UTC 2026
 
 ./data/org.cvfosammmm.Setzer.metainfo.xml.in
 ./data/org.cvfosammmm.Setzer.desktop
@@ -138,8 +138,6 @@
 ./setzer/document/ai_annotations/annotation_badge.py
 ./setzer/document/ai_annotations/annotation_popover.py
 ./setzer/document/ai_annotations/__init__.py
-./setzer/document/ai_diff/ai_diff.py
-./setzer/document/ai_diff/__init__.py
 ./setzer/document/autocomplete/autocomplete_controller.py
 ./setzer/document/autocomplete/autocomplete.py
 ./setzer/document/autocomplete/autocomplete_widget.py
@@ -188,6 +186,11 @@
 ./setzer/document/chktex/__init__.py
 ./setzer/document/code_folding/code_folding.py
 ./setzer/document/code_folding/__init__.py
+./setzer/document/diff_view/blocks.py
+./setzer/document/diff_view/diff_review.py
+./setzer/document/diff_view/__init__.py
+./setzer/document/diff_view/provenance.py
+./setzer/document/diff_view/text_fallback.py
 ./setzer/document/document_controller.py
 ./setzer/document/document_presenter.py
 ./setzer/document/document.py
