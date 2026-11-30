@@ -190,7 +190,6 @@
 ./setzer/document/diff_view/diff_review.py
 ./setzer/document/diff_view/__init__.py
 ./setzer/document/diff_view/provenance.py
-./setzer/document/diff_view/text_fallback.py
 ./setzer/document/document_controller.py
 ./setzer/document/document_presenter.py
 ./setzer/document/document.py
