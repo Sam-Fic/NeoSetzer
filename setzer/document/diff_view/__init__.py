@@ -15,4 +15,4 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>
 
-from setzer.document.ai_diff.ai_diff import AiDiff
+from setzer.document.diff_view.diff_review import DiffReview

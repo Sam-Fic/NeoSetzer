@@ -28,7 +28,7 @@ from setzer.helpers.observable import Observable
 # 中属性访问（.x）也快于 dict 查找（['x']）。namedtuple 不可变，避免误改。
 SynctexRect = namedtuple('SynctexRect', ['page', 'x', 'y', 'width', 'height'])
 
-# AI diff 高亮矩形（diff PDF 视图）：坐标换算同 SynctexRect，多带 kind 供
+# Diff 高亮矩形（diff PDF 视图）：坐标换算同 SynctexRect，多带 kind 供
 # presenter 按 add/del/change 着色。
 DiffRect = namedtuple('DiffRect', ['page', 'x', 'y', 'width', 'height', 'kind'])
 
@@ -132,16 +132,22 @@ class PreviewLayouter(Observable):
             layout.visible_synctex_rectangles.setdefault(rectangle['page'] - 1, []).append(new_rectangle)
 
     def update_diff_rectangles(self, layout):
-        '''AI diff 矩形（diff PDF 视图）：dict → DiffRect 换算，按页分组。
+        '''Diff 矩形（diff PDF 视图）：dict → DiffRect 换算，按页分组。
 
         坐标语义与 synctex 一致（v = 底边距页顶，y 轴向上），换算公式完全
         相同——helpers/phitex_compare 已把 compare 的 y 向下 bbox 翻成这套
         惯例。不在 diff 视图时 preview.diff_rectangles 为空，自然清空。
+
+        **只放当前过滤下的矩形**：被过滤掉的改动不绘制、也点不到，导航器
+        的下标与绘图内容因此天然一致（不必在每处绘制时再判一次）。
         getattr 兜底：diff 是可选 overlay，测试桩/精简 Preview 可能没有
         这个属性，等价于"无 diff 高亮"。'''
         layout.diff_rectangles = dict()
         sf = layout.scale_factor
-        for rectangle in getattr(self.preview, 'diff_rectangles', None) or ():
+        visible = getattr(self.preview, 'visible_diff_rectangles', None)
+        rectangles = (visible() if callable(visible)
+                      else getattr(self.preview, 'diff_rectangles', None))
+        for rectangle in rectangles or ():
             new_rectangle = DiffRect(
                 rectangle['page'],
                 rectangle['h'] * sf,

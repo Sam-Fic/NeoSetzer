@@ -63,8 +63,28 @@ class Settings(Observable):
             self.pickle()
         else:
             self._migrate_conflicting_shortcut_defaults()
+            self._migrate_diff_view_preference()
             self._drop_removed_preference_keys()
             self._merge_missing_builtin_tools()
+
+    def _migrate_diff_view_preference(self):
+        '''`ai_diff_display` → `diff_view_enabled` 的一次性改名迁移。
+
+        Diff 视图不再只服务"AI 编辑"，偏好项随之改名。用户显式关过这个
+        开关的话，静默回落到默认值会把功能重新打开——必须沿用旧值。
+
+        `_drop_removed_preference_keys` 会删掉新 defaults 里不存在的键，
+        所以迁移必须排在它之前。
+        '''
+        saved = self.data.get('preferences')
+        if not isinstance(saved, dict):
+            return
+        if 'ai_diff_display' not in saved:
+            return
+        if 'diff_view_enabled' not in saved:
+            saved['diff_view_enabled'] = bool(saved['ai_diff_display'])
+        del saved['ai_diff_display']
+        self.pickle()
 
     @staticmethod
     def _migrate_presets_bytes(data):
@@ -354,10 +374,11 @@ class Settings(Observable):
         self.defaults['preferences']['ai_fix_tools'] = default_tools()
         # 内嵌 Agent 终端（侧栏 AI 页，VTE）：关闭或 VTE 缺失时回退外部终端。
         self.defaults['preferences']['ai_fix_embedded_terminal'] = True
-        # AI 编辑后的 PDF diff 显示（PhiTeX session compare）：发送 AI 任务时
-        # 快照正文，构建成功后 diff 出排版结果供审阅。仅 PhiTeX live 路径
-        # 实际生效；其他引擎/旧版 phitex 下静默不做。
-        self.defaults['preferences']['ai_diff_display'] = True
+        # 文档变更审阅视图（Diff，PhiTeX session compare）：基线可以是 AI
+        # 任务前的快照、git HEAD 或用户手动取的快照，构建成功后据此对比并
+        # 交付排版级 diff。仅 PhiTeX live 路径实际生效；其他引擎/旧版 phitex
+        # 下走文本 diff 降级（见 DiffReview）。
+        self.defaults['preferences']['diff_view_enabled'] = True
         # 选区批注的预制提示词（内置 4 个 + 用户可扩）：popover 与 AI 页下拉共用。
         from setzer.ai_fix.presets import default_annotation_presets
         self.defaults['preferences']['ai_annotation_presets'] = default_annotation_presets()
@@ -420,6 +441,10 @@ class Settings(Observable):
         # 而同键只能映射一个动作（后注册覆盖），\left 永远不触发。F4 空闲。
         self.defaults['keyboard_shortcuts']['build_log'] = 'F4'
         self.defaults['keyboard_shortcuts']['preview'] = '<Control><Shift>p'
+        # Diff 视图（文档变更审阅）。**不能**用 Ctrl+Shift+D：那是下标
+        # （subscript）的 LaTeX 快捷键，见下方 select_all_occurrences 与
+        # SUBSCRIPT 相关注释。F9 在现有默认键中空闲（F3 留给未来的查找类）。
+        self.defaults['keyboard_shortcuts']['diff_view'] = 'F9'
         # 命令面板不使用 Ctrl+Shift+P（预览）或 Ctrl+Shift+K（删除行）；
         # Ctrl+. 在现有默认快捷键中空闲，且仍可在 Preferences 中改绑。
         self.defaults['keyboard_shortcuts']['command_palette'] = '<Control>period'

@@ -22,6 +22,12 @@ gi.require_version('Adw', '1')
 from gi.repository import Adw, Gtk
 
 from setzer.popovers.popover_manager import PopoverManager
+
+# ngettext 在生产环境由启动脚本注入 builtins；这里取 builtins 上的那份，
+# 缺失（测试/未注入）时退回 gettext 的同名函数，保证模块可独立导入。
+import builtins as _builtins
+import gettext as _gettext
+_ngettext = getattr(_builtins, 'ngettext', _gettext.ngettext)
 import setzer.workspace.preview_panel.snippet_preview_view as snippet_preview_view
 
 
@@ -51,14 +57,19 @@ class PreviewPanelView(Gtk.Box):
         self.toolbar.set_valign(Gtk.Align.START)
         self.toolbar.set_halign(Gtk.Align.FILL)
 
-        # 模式/面板切换（整篇 PDF / 片段图 / 帮助面板）：Adw.ToggleGroup 分段
-        # 控件（libadwaita 的 toggle group，图标档）。三档纯图标、无文字，
-        # tooltip 兼作无障碍名。presenter 按**档位名**裁决（不按索引）：
-        # help 档切到帮助面板，其余是预览内容模式。恒有一档亮着。
+        # 模式/面板切换（整篇 PDF / 片段图 / 帮助 / Diff）：Adw.ToggleGroup
+        # 分段控件（图标档）。四档纯图标、无文字，tooltip 兼作无障碍名。
+        # presenter 按**档位名**裁决（不按索引），help 档切到帮助面板，
+        # 其余是预览内容模式。恒有一档亮着。
         #
-        # 用 name 而非索引是硬要求：「AI diff 排版」档是按需增删的（没有 diff
-        # 结果时不该出现一个点开无内容的死档），索引会随它漂移。Adw.Toggle 也
-        # 不是 Widget、没有 set_visible，隐藏只能 remove（同侧栏 AI 面板档位）。
+        # 四档**全部在构造时建好**，之后不再增删：
+        #   * 档位本来就已经常驻（Diff 跟着"能不能产出 PDF"走，不跟结果走），
+        #     动态增删的前提消失了；
+        #   * 而且 Adw.ToggleGroup 动态 add 之后不会重新测量底板——实测第 4 个
+        #     档位会带着白色选中底"悬"在胶囊底板之外（截图确认过），是真实
+        #     的视觉缺陷。静态建好就没有这个问题。
+        # 「没有结果时不该有死档位」由空状态页解决（进去有解释与入口），
+        # 不再靠隐藏档位。
         self.mode_switch = Adw.ToggleGroup()
         self.mode_switch.set_valign(Gtk.Align.CENTER)
         self.mode_switch.add(Adw.Toggle(
@@ -67,13 +78,20 @@ class PreviewPanelView(Gtk.Box):
         self.mode_switch.add(Adw.Toggle(
             name='snippet', icon_name='image-x-generic-symbolic',
             tooltip=_('TikZ snippet preview')))
-        # 第三档：切到帮助面板（合并了原先独立的 switch to help 按钮）。
+        # 帮助档：切到帮助面板（合并了原先独立的 switch to help 按钮）。
         # 弹出预览独立窗口时此档被禁用（见 presenter 的
         # on_preview_pop_state_changed 与 workspace.pop_out / pop_in）。
         self.help_toggle = Adw.Toggle(
             name='help', icon_name='help-browser-symbolic',
             tooltip=_('Switch to Help'))
         self.mode_switch.add(self.help_toggle)
+        # view-dual-symbolic 是 Adwaita symbolic/actions 里确有的一张
+        # （双栏对照的语感）；别用 changes-prevent-symbolic——那名字只在
+        # 第三方主题（breeze/HighContrast）里，Adwaita 下会退化成破图标。
+        self.diff_toggle = Adw.Toggle(
+            name='diff', icon_name='view-dual-symbolic',
+            tooltip=_('Review changes since the baseline'))
+        self.mode_switch.add(self.diff_toggle)
         self.mode_switch.set_active(0)
 
         # 页码指示器（可输入跳转）— SpinButton + "of N" 标签
@@ -183,19 +201,31 @@ class PreviewPanelView(Gtk.Box):
         self.detach_button.add_css_class('flat')
         self.toolbar.append(self.detach_button)
 
-        # 结束 AI 审阅：清 diff 结果、档位随之消失。与 diff 档同生命周期
-        # （presenter 按 diff_result 是否存在显隐），平时不可见不占位。
-        # 语义与"切走档位"区分：切走是暂时离开（结果保留），这是明确说
-        # "这轮我看完了"。window-close-symbolic 对应 GNOME 的 dismiss 惯例。
-        self.diff_end_button = Gtk.Button(icon_name='window-close-symbolic')
-        self.diff_end_button.set_tooltip_text(_('End AI review'))
-        self.diff_end_button.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('End AI review')])
-        self.diff_end_button.add_css_class('flat')
-        self.diff_end_button.set_visible(False)
-        self._on_diff_end_requested = None
-        self.diff_end_button.connect('clicked', self._on_diff_end_clicked)
-        self.toolbar.append(self.diff_end_button)
+        # 这里刻意**没有**「关闭 Diff」按钮：档位本身常驻，切走档位就是
+        # 离开视图（结果与基线都保留，切回来立刻可用）。多一个 × 会让
+        # 同一个动作有两个入口，而两者的效果其实没有区别；真正"丢弃这段
+        # 历史"是 Clear baseline，语义明确且不可混淆，放在命令面板里。
+        # 刷新中提示：compare 在途时原地保留旧 diff 页，用这行小字说明
+        # "正在算新的"，避免用户以为画面卡住了。
+        self.diff_refreshing_label = Gtk.Label(label=_('Updating…'))
+        self.diff_refreshing_label.add_css_class('dimmed')
+        self.diff_refreshing_label.set_visible(False)
+        self.toolbar.append(self.diff_refreshing_label)
+
+        # 来源说明：改动来源无法逐处判定时（Git 的工作区 vs HEAD）如实写出来。
+        self.diff_source_label = Gtk.Label()
+        self.diff_source_label.add_css_class('dimmed')
+        self.diff_source_label.set_visible(False)
+        self.toolbar.append(self.diff_source_label)
+
+        # Diff 的改动计数：只说"有多少处"，不分来源。
+        # 早期版本这里有 All/Agent/You 三个过滤片，但"谁改的"在跟随 Git
+        # 基线之后意义有限（提交后的改动本来就混在一起），反而让用户先想
+        # "我该按哪个筛"。计数在 diff 档且确有改动时才出现。
+        self.diff_count_label = Gtk.Label()
+        self.diff_count_label.add_css_class('dimmed')
+        self.diff_count_label.set_visible(False)
+        self.toolbar.append(self.diff_count_label)
 
         # diff 改动导航器（diff 档专用）：上一处 / 计数 / 下一处。多处不连续
         # 的改动靠它逐处走，不用在长文档里肉眼扫高亮。与 diff 档同生灭；
@@ -218,7 +248,20 @@ class PreviewPanelView(Gtk.Box):
         self.diff_nav_next_button.update_property(
             [Gtk.AccessibleProperty.LABEL], [_('Next change')])
         self.diff_nav.append(self.diff_nav_next_button)
+        # "接受当前这块"：审阅时最常用的动作，给一个不必点进弹窗的路径。
+        # 图标用 object-select（Adwaita 里确有的一张）。
+        self.diff_accept_button = Gtk.Button(icon_name='object-select-symbolic')
+        self.diff_accept_button.set_tooltip_text(
+            _('Accept this change (stop marking it)'))
+        self.diff_accept_button.update_property(
+            [Gtk.AccessibleProperty.LABEL],
+            [_('Accept this change')])
+        self.diff_nav.append(self.diff_accept_button)
         self.diff_nav.set_visible(False)
+        self._on_diff_accept_current = None
+        self.diff_accept_button.connect(
+            'clicked', lambda button: self._on_diff_accept_current
+            and self._on_diff_accept_current())
         self._on_diff_nav_previous = None
         self._on_diff_nav_next = None
         self.diff_nav_prev_button.connect('clicked', self._on_diff_nav_prev_clicked)
@@ -226,7 +269,26 @@ class PreviewPanelView(Gtk.Box):
         self.toolbar.append(self.diff_nav)
 
         # 分段控件最后 append：工具栏最右端（detach 之后）。
-        self.toolbar.append(self.mode_switch)
+        #
+        # 用 Overlay 包一层，是为了在 Diff 档上叠一个"有新改动"的小圆点：
+        # Adw.Toggle 是纯 GObject、不是 widget，没法单独给它加叠层。Diff 档
+        # 固定在最后，所以圆点位置按"右端内缩一个小图标宽"算即可。
+        self.mode_switch_overlay = Gtk.Overlay()
+        self.mode_switch_overlay.set_valign(Gtk.Align.CENTER)
+        self.mode_switch_overlay.set_child(self.mode_switch)
+        self.diff_badge = Gtk.DrawingArea()
+        self.diff_badge.set_content_width(8)
+        self.diff_badge.set_content_height(8)
+        self.diff_badge.set_halign(Gtk.Align.END)
+        self.diff_badge.set_valign(Gtk.Align.START)
+        self.diff_badge.set_margin_top(3)
+        self.diff_badge.set_margin_end(5)
+        self.diff_badge.add_css_class('diff-unread-badge')
+        self.diff_badge.set_visible(False)
+        # 圆点本身：纯装饰，语义由 tooltip/无障碍名承载（见 set_diff_unread）。
+        self.diff_badge.set_draw_func(self._draw_diff_badge)
+        self.mode_switch_overlay.add_overlay(self.diff_badge)
+        self.toolbar.append(self.mode_switch_overlay)
 
         self.append(self.toolbar)
 
@@ -254,38 +316,66 @@ class PreviewPanelView(Gtk.Box):
         self.append(self.target_bar_placeholder)
 
 
-    def set_diff_toggle_visible(self, visible):
-        '''显示/隐藏「AI diff 排版」档位。
+    def set_diff_toggle_visible(self, enabled):
+        '''启用/禁用 Diff 档位（**不增删**档位本身）。
 
-        只有存在 diff 结果时才有这个内容可切，所以档位跟着结果出现/消失
-        ——不留一个点开什么都没有的死档位（同侧栏 AI 面板档位的取舍）。
-        Adw.Toggle 是纯 GObject、没有 set_visible，隐藏只能 remove；而
-        Adw.ToggleGroup 没有 insert，所以重新出现时只能追加到末尾：顺序
-        变成 pdf / snippet / help / diff。位置在「切到帮助」之后纯属外观，
-        档位本身靠 name 裁决，不影响行为。
+        档位在构造时建好、之后常驻（见 __init__ 的说明）。这里只表达
+        "这份文档能不能产出排版级 diff"：非 LaTeX / 没有预览工具链时禁用
+        （置灰），可编译时启用。用禁用而不是移除，既避免了 ToggleGroup
+        动态增删的测量缺陷，也让"这份文档不支持 Diff"这件事在界面上可见
+        （置灰本身就是解释），而不是档位忽隐忽现。
         '''
+        self.diff_toggle.set_enabled(bool(enabled))
+
+    def _draw_diff_badge(self, area, ctx, width, height):
+        """画一个实心小圆点（颜色交给 CSS，深浅主题自适应）。"""
+        radius = min(width, height) / 2.0
+        ctx.arc(width / 2.0, height / 2.0, radius, 0, 2 * 3.141592653589793)
+        ctx.set_source_rgba(0.30, 0.62, 0.98, 1.0)
+        ctx.fill()
+
+    def set_diff_unread(self, unread):
+        """显示/隐藏 Diff 档上的"有新改动"圆点。
+
+        `unread` 只表达"有未看过的改动"这个事实，不承担计数——小圆点里
+        塞数字在紧凑侧栏里读不清，具体处数在档位里的导航器与计数里看。
+        """
+        self.diff_badge.set_visible(bool(unread))
         toggle = self.mode_switch.get_toggle_by_name('diff')
-        if visible and toggle is None:
-            # view-dual-symbolic 是 Adwaita symbolic/actions 里确有的一张
-            # （双栏对照的语感）；别用 changes-prevent-symbolic——那名字只在
-            # 第三方主题（breeze/HighContrast）里，Adwaita 下会退化成破图标。
-            self.mode_switch.add(Adw.Toggle(
-                name='diff', icon_name='view-dual-symbolic',
-                tooltip=_('Typeset diff of AI edits')))
-        elif not visible and toggle is not None:
-            self.mode_switch.remove(toggle)
+        if toggle is not None:
+            base = _('Review changes since the baseline')
+            toggle.set_tooltip(
+                _('{base} — new changes').format(base=base) if unread else base)
 
-    def set_diff_end_visible(self, visible):
-        '''结束审阅按钮的显隐：只要 diff 结果存在就给（包括排版失败的
-        ——用户可能想手动清掉一个失败状态），没有结果才收。'''
-        self.diff_end_button.set_visible(visible)
+    def set_diff_refreshing(self, refreshing):
+        self.diff_refreshing_label.set_visible(bool(refreshing))
 
-    def set_diff_end_handler(self, callback):
-        self._on_diff_end_requested = callback
+    def set_diff_source_hint(self, text):
+        '''工具栏的一行来源说明（None/空串 = 隐藏）。
 
-    def _on_diff_end_clicked(self, button):
-        if self._on_diff_end_requested is not None:
-            self._on_diff_end_requested()
+        只有"改动来源无法逐处判定"时才出现（例如 Git 的「工作区 vs HEAD」，
+        改动的作者是历史而不是本次编辑器会话），如实说明比让用户对着
+        满屏"未标注"猜要好。
+        '''
+        if text:
+            self.diff_source_label.set_text(text)
+            self.diff_source_label.set_visible(True)
+        else:
+            self.diff_source_label.set_text('')
+            self.diff_source_label.set_visible(False)
+
+    def set_diff_count(self, count):
+        """显示"N 处改动"；0 或 None 时隐藏。
+
+        只给总数：用户在 Diff 档里关心的是"还有多少要看"，不是"这处是谁改的"。
+        """
+        if not count:
+            self.diff_count_label.set_text('')
+            self.diff_count_label.set_visible(False)
+            return
+        self.diff_count_label.set_text(
+            _ngettext('{} change', '{} changes', count).format(count))
+        self.diff_count_label.set_visible(True)
 
     def set_diff_nav_visible(self, visible):
         '''导航器跟着 diff 档走：只有正看着 diff PDF 且确有改动时才给
@@ -306,9 +396,11 @@ class PreviewPanelView(Gtk.Box):
         self.diff_nav_prev_button.set_sensitive(index > 0)
         self.diff_nav_next_button.set_sensitive(index < total - 1)
 
-    def set_diff_nav_handlers(self, previous, next_):
+    def set_diff_nav_handlers(self, previous, next_, accept=None):
         self._on_diff_nav_previous = previous
         self._on_diff_nav_next = next_
+        if accept is not None:
+            self._on_diff_accept_current = accept
 
     def _on_diff_nav_prev_clicked(self, button):
         if self._on_diff_nav_previous is not None:

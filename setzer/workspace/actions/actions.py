@@ -221,6 +221,18 @@ class Actions(object):
         self.main_window.add_action(snippet_mode_action)
         self.actions['toggle-preview-snippet-mode'] = snippet_mode_action
 
+        # Diff 视图：toggle 语义（在 diff 档与 pdf 档之间切换），与预览栏
+        # 两档同一范式。另有独立的 refresh / clear-baseline 动作，菜单、
+        # 命令面板、快捷键三处共用同一入口。
+        diff_view_action = Gio.SimpleAction.new_stateful(
+            'toggle-diff-view', None, GLib.Variant.new_boolean(False))
+        diff_view_action.connect('activate', self.toggle_diff_view)
+        self.main_window.add_action(diff_view_action)
+        self.actions['toggle-diff-view'] = diff_view_action
+        self.add_action('diff-refresh', self.refresh_diff_view)
+        self.add_action('diff-clear-baseline', self.clear_diff_baseline)
+        self.add_action('diff-set-baseline', self.set_diff_baseline)
+
         self.add_action('show-preferences-dialog', self.show_preferences_dialog)
         self.add_action('show-document-properties', self.show_document_properties)
         self.add_action('show-shortcuts-dialog', self.show_shortcuts_dialog)
@@ -1939,6 +1951,58 @@ class Actions(object):
         presenter = getattr(panel, 'presenter', None)
         if presenter is not None:
             presenter.toggle_mode()
+
+    # --- Diff 视图 -----------------------------------------------------------
+
+    def _diff_presenter(self):
+        panel = getattr(self.main_window, 'preview_panel', None)
+        return getattr(panel, 'presenter', None)
+
+    def toggle_diff_view(self, action=None, parameter=None):
+        '''在 Diff 档与整篇 PDF 档之间切换。
+
+        这是"关掉之后怎么再打开"的正式答案之一（另两个：工具栏常驻档位、
+        命令面板）。没有基线时切过去显示空状态并给出取基线入口，不会静默
+        落回 pdf。
+        '''
+        presenter = self._diff_presenter()
+        if presenter is None:
+            return
+        workspace = self.workspace
+        if workspace is not None:
+            workspace.set_show_preview_or_help(True, False)
+        presenter.set_mode('pdf' if presenter.get_mode() == 'diff' else 'diff')
+
+    def refresh_diff_view(self, action=None, parameter=None):
+        presenter = self._diff_presenter()
+        if presenter is not None:
+            presenter.on_diff_refresh()
+
+    def set_diff_baseline(self, action=None, parameter=None):
+        presenter = self._diff_presenter()
+        if presenter is not None:
+            presenter.on_diff_set_baseline()
+
+    def clear_diff_baseline(self, action=None, parameter=None):
+        '''显式丢弃基线并清掉结果。
+
+        这是唯一"丢弃这段比对历史"的入口（工具栏上不放，避免与切档位
+        混淆）：之后必须重新取基线，否则 Diff 停在空状态。
+        '''
+        presenter = self._diff_presenter()
+        if presenter is None:
+            return
+        preview = presenter._target_preview()
+        diff_review = presenter._target_diff_review()
+        if preview is not None:
+            preview.end_diff_review()
+        if diff_review is not None:
+            diff_review.clear_baseline()
+        presenter._sync_diff_navigator()
+        presenter._sync_diff_status()
+        # 清完基线，档位里应立刻看到空状态说明（而不是停在已失效的结果）。
+        if presenter.get_mode() == 'diff':
+            presenter._show_diff_empty(preview)
 
     def _get_preview(self):
         '''Return the preview target document's preview, or None.'''

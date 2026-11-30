@@ -1123,9 +1123,15 @@ class Document(Observable):
         相邻或重叠的区间会合并——连续打一个字只该闪一次、闪一整段，而不是攒下
         几十条单行区间。数量上限是防呆：长时间不构建（关闭自动构建、未保存的
         草稿）时列表不该无界增长，溢出时丢最旧的，留下用户最近的改动。
+
+        同时把这次键入转发给 Diff 的归属账本（`diff_typed_lines`）：账本要
+        判"这一行是谁写的"，不能只靠会被 `take_dirty_line_ranges` 消费掉的
+        这个队列——被消费完的区间是"上一轮以来"，而归属要的是"基线以来"。
+        账本自己维护合并与去重，这里只管广播；两个观察者的读法互不干扰。
         '''
         ranges = self._dirty_line_ranges
-        ranges.append((min(start_line, end_line), max(start_line, end_line)))
+        start_line, end_line = min(start_line, end_line), max(start_line, end_line)
+        ranges.append((start_line, end_line))
         ranges.sort()
         merged = []
         for start, end in ranges:
@@ -1135,6 +1141,7 @@ class Document(Observable):
                 merged.append((start, end))
         del merged[:-self.MAX_DIRTY_LINE_RANGES]
         self._dirty_line_ranges = merged
+        self.add_change_code('diff_typed_lines', (start_line, end_line))
 
     def take_dirty_line_ranges(self):
         '''取走并清空自上次构建以来的改动行区间。'''

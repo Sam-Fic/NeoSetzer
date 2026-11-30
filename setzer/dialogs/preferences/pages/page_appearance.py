@@ -153,10 +153,10 @@ class PageGeneral(object):
         self.view.option_embedded_terminal.connect(
             'notify::active', self.on_switch_toggled, 'ai_fix_embedded_terminal')
 
-        self.view.option_ai_diff.set_active(
-            self.settings.get_value('preferences', 'ai_diff_display'))
-        self.view.option_ai_diff.connect(
-            'notify::active', self.on_switch_toggled, 'ai_diff_display')
+        self.view.option_diff_view.set_active(
+            self.settings.get_value('preferences', 'diff_view_enabled'))
+        self.view.option_diff_view.connect(
+            'notify::active', self.on_switch_toggled, 'diff_view_enabled')
 
         self.view.option_tool.connect('notify::selected', self.on_tool_selected)
         self._rebuild_tool_combo()
@@ -547,11 +547,11 @@ class PageGeneral(object):
     def on_ai_enabled_toggled(self, switch, pspec):
         enabled = switch.get_active()
         # 总开关关闭时所有子项置灰并写明原因（HIG：禁用要解释为什么）。
-        # 含 option_ai_diff：总开关关闭后 AI diff 不再有任何效果，此前漏在
-        # 置灰列表里，出现"上级关了它还能点"的不一致。
+        # 含 option_diff_view：AI 自动取基线是本功能最常用的入口，总开关
+        # 关闭后它就没了；手动基线仍然可用，但置灰能说明"为什么没反应"。
         reason = None if enabled else _('The AI agent is turned off.')
         for w in (self.view.option_tool, self.view.option_terminal_cmd,
-                  self.view.option_embedded_terminal, self.view.option_ai_diff,
+                  self.view.option_embedded_terminal, self.view.option_diff_view,
                   self.view.group_tools, self.view.group_trusted):
             w.set_sensitive(enabled)
             w.set_tooltip_text(reason)
@@ -628,7 +628,7 @@ class PageGeneral(object):
             defaults = self.settings.defaults['preferences']
             for key in ('ai_fix_enabled', 'ai_fix_active_tool',
                         'ai_fix_terminal_cmd', 'ai_fix_trusted_dirs', 'ai_fix_tools',
-                        'ai_fix_embedded_terminal', 'ai_diff_display'):
+                        'ai_fix_embedded_terminal', 'diff_view_enabled'):
                 self.settings.set_value('preferences', key, defaults[key])
             # 预制提示词用深拷贝，避免与 defaults 共享 dict。
             from setzer.ai_fix.presets import default_annotation_presets
@@ -636,7 +636,7 @@ class PageGeneral(object):
             self.settings.pickle()
             self.view.option_enabled.set_active(defaults['ai_fix_enabled'])
             self.view.option_embedded_terminal.set_active(defaults['ai_fix_embedded_terminal'])
-            self.view.option_ai_diff.set_active(defaults['ai_diff_display'])
+            self.view.option_diff_view.set_active(defaults['diff_view_enabled'])
             self.view.option_terminal_cmd.set_text(defaults['ai_fix_terminal_cmd'] or '')
             self._rebuild_tool_combo()
             self._rebuild_tools_list()
@@ -789,11 +789,12 @@ class PageGeneralView(Adw.PreferencesPage):
                 _('Embedded terminal (VTE) is not available on this system; an external terminal is used instead'))
         group_ai_main.add(self.option_embedded_terminal)
 
-        self.option_ai_diff = Adw.SwitchRow()
-        self.option_ai_diff.set_title(_('Show AI edits as a diff preview'))
-        self.option_ai_diff.set_subtitle(
-            _('Snapshot the document when sending an AI task; after the agent edits it, show the typeset changes for review (needs PhiTeX)'))
-        group_ai_main.add(self.option_ai_diff)
+        self.option_diff_view = Adw.SwitchRow()
+        self.option_diff_view.set_title(_('Show document changes as a diff'))
+        self.option_diff_view.set_subtitle(
+            _('Snapshot the document as a baseline and show the typeset '
+              'changes since then, marked with who made them (needs PhiTeX)'))
+        group_ai_main.add(self.option_diff_view)
 
         self.option_tool = Adw.ComboRow()
         self.option_tool.set_title(_('Active agent tool'))

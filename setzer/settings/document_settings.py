@@ -141,6 +141,102 @@ class DocumentSettings():
             return False
 
     @staticmethod
+    def _restore_diff_baseline(document, document_data):
+        '''恢复上一轮 Diff 基线（比什么、从哪儿开始比的）。
+
+        保存的是引用而不是结果：结果（diff PDF + 矩形）是临时产物，重启后
+        路径多半已失效；而引用还在，就能在第一次构建后重新 compare 出完全
+        一样的东西。
+
+        三条失效判定，任一命中就丢弃（宁可回到空状态让用户重取，也不要拿
+        对不上号的引用比出满屏假改动）：
+          * 状态里没有这个键（旧版本存档 / 从未取过基线）；
+          * 文件通道的快照文件已不存在（`.phitex clean`、用户删了目录）；
+          * 文档已另存为/移动（快照指向的是另一个文件）。
+
+        git 通道的 sha 无法在启动时廉价校验（要起子进程），交给第一次
+        compare 的退出码处理——请求级失败本来就被静默忽略。
+        '''
+        saved = document_data.get('diff_baseline')
+        # 接受集合独立于基线：即使基线失效（快照被删、文档另存），"我看过
+        # 哪些块"也该尽量保留——它们的指纹是针对内容的，换了基线后同样的
+        # 内容仍对应同样的指纹。
+        accepted = document_data.get('diff_accepted_blocks')
+        if not isinstance(saved, dict):
+            DocumentSettings._restore_accepted_only(document, accepted)
+            return
+        ref = saved.get('ref')
+        if not isinstance(ref, str) or not ref:
+            DocumentSettings._restore_accepted_only(document, accepted)
+            return
+
+        import os
+        filename = document.get_filename()
+        saved_filename = saved.get('filename')
+        if filename and saved_filename:
+            if os.path.abspath(filename) != os.path.abspath(saved_filename):
+                return
+        if os.path.isabs(ref) and not os.path.isfile(ref):
+            # 文件通道的快照没了：引用指向一个不存在的文件。
+            return
+
+        # 工具链可能还没挂接（会话恢复的非活跃文档）：先寄存，等
+        # latex_toolchain_ready 时再由 _apply_pending_diff_baseline 装上。
+        pending = {
+            'ref': ref,
+            'source': saved.get('source'),
+            'filename': saved_filename,
+            'text': saved.get('text'),
+            'accepted': document_data.get('diff_accepted_blocks'),
+        }
+        if DocumentSettings._has_latex_toolchain(document):
+            DocumentSettings._apply_diff_baseline(document, pending)
+        else:
+            document._pending_diff_baseline = pending
+
+    @staticmethod
+    def _restore_accepted_only(document, accepted):
+        """只恢复接受集（基线缺失或失效时）。
+
+        没有工具链就寄存到文档上，等 latex_toolchain_ready 再装。
+        """
+        if accepted is None:
+            return
+        build_system = getattr(document, 'build_system', None)
+        diff_review = getattr(build_system, 'diff_review', None)
+        restore = getattr(diff_review, 'restore_accepted_blocks', None)
+        if callable(restore):
+            restore(accepted)
+        else:
+            document._pending_diff_accepted = accepted
+
+    @staticmethod
+    def _apply_diff_baseline(document, pending):
+        '''把寄存的基线真正装到 DiffReview 上（工具链就绪后也可能走这里）。'''
+        build_system = getattr(document, 'build_system', None)
+        diff_review = getattr(build_system, 'diff_review', None)
+        if diff_review is None:
+            return
+        text = pending.get('text')
+        if not isinstance(text, str):
+            text = None
+        diff_review.arm_baseline(pending.get('ref'), text,
+                                 source=pending.get('source') or 'manual')
+        diff_review.baseline_filename = pending.get('filename')
+        restore = getattr(diff_review, 'restore_accepted_blocks', None)
+        if callable(restore):
+            restore(pending.get('accepted'))
+
+    @staticmethod
+    def apply_pending_diff_baseline(document):
+        '''工具链刚挂接时补装寄存的基线（幂等）。'''
+        pending = getattr(document, '_pending_diff_baseline', None)
+        if pending is None:
+            return
+        document._pending_diff_baseline = None
+        DocumentSettings._apply_diff_baseline(document, pending)
+
+    @staticmethod
     def restore_interpreter_override(document, document_data):
         '''恢复每文档的引擎选择。
 
@@ -262,6 +358,10 @@ class DocumentSettings():
         )
         DocumentSettings.restore_interpreter_override(document, document_data)
 
+        # Diff 基线：恢复"上一轮比到哪儿"。失效的一律丢弃，宁可回到空状态
+        # 让用户重取，也不要拿一个对不上号的引用比出满屏假改动。
+        DocumentSettings._restore_diff_baseline(document, document_data)
+
         # 最近符号按文档区分：优先取状态文件中的 recent_symbols，缺失则保持默认空列表。
         # 放在最前，确保即便后续因 save_date 或 PDF 缺失等提前 return，最近符号仍被恢复。
         document.recent_symbols = list(document_data.get('recent_symbols', []))
@@ -356,6 +456,27 @@ class DocumentSettings():
         overrides = getattr(document, '_per_document_overrides', {})
         if overrides:
             document_data['per_document_overrides'] = dict(overrides)
+
+        # Diff 基线：让"关了应用再打开，还能接着看这轮改动"成立。
+        # 只存引用与来源，不存正文（git 通道是 sha，文件通道是
+        # .neosetzer/ai-baseline/ 下的副本路径）——正文体积大且会随
+        # 每轮取基线重写，存进状态文件只会让它膨胀。
+        build_system = getattr(document, 'build_system', None)
+        diff_review = getattr(build_system, 'diff_review', None)
+        if diff_review is not None and diff_review.has_baseline:
+            document_data['diff_baseline'] = {
+                'ref': diff_review.baseline_ref,
+                'source': diff_review.baseline_source,
+                'filename': diff_review.baseline_filename,
+                # 基线时刻的正文必须存：它同时是"正文变没变"的判定基准，
+                # 重启后不可能再还原出当时那份 buffer。相比整篇 PDF 小得多。
+                'text': diff_review.baseline_text,
+            }
+            # 已接受的块指纹：接受是显示层决定，但必须跨会话保持——否则
+            # 重启后"我看过的那些块"又全冒出来。
+            accepted = diff_review.accepted_blocks()
+            if accepted:
+                document_data['diff_accepted_blocks'] = sorted(accepted)
 
         doc_preview = getattr(document, 'preview', None)
         if doc_preview is not None:

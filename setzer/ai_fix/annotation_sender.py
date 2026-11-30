@@ -203,10 +203,10 @@ class AnnotationSender(object):
             self._toast(_('Please save the document first'))
             return False
         saved = bool(document.save_to_disk())
-        # AI diff 基线：发送前快照正文（保存成功才有意义——行号/内容一致）。
-        # 静默：未武装（非 LaTeX/开关关）不影响发送流程。
+        # Diff 基线：发送前快照正文（保存成功才有意义——行号/内容一致）。
+        # 失败（非 LaTeX / 开关关 / 快照写不了）不影响发送流程。
         if saved:
-            self.workspace.snapshot_ai_baseline(document)
+            self.workspace.snapshot_diff_baseline(document, source='ai')
         return saved
 
     def _send_data(self, data, document, sent_entries=None):

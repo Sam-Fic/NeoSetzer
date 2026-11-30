@@ -417,25 +417,87 @@ class PreviewController(object):
         return None
 
     def _show_diff_change_dialog(self, change):
-        '''展示该处改动的 before/after 详情。延迟导入：弹窗模块链进 Adw，
-        而本模块在部分无显示测试里被 import，顶层导入会拖累它们。'''
+        '''展示该处改动的 before/after 详情，并接上逐块处置。
+
+        延迟导入：弹窗模块链进 Adw，而本模块在部分无显示测试里被 import，
+        顶层导入会拖累它们。
+
+        两个动作都委托给 DiffReview（它持有接受集合与撤销逻辑），controller
+        只负责把"点了"变成一次调用——不在 UI 层重写业务规则。
+        '''
         from setzer.document.preview.diff_change_dialog import show_diff_change_dialog
+        document = self.preview.document
+        build_system = getattr(document, 'build_system', None)
+        diff_review = getattr(build_system, 'diff_review', None)
+        block_id = change.get('block_id')
+        on_accept = None
+        on_revert = None
+        revert_info = None
+        if diff_review is not None:
+            if block_id:
+                on_accept = lambda: self._accept_diff_block(diff_review, block_id)
+            if change.get('file'):
+                describe = getattr(diff_review, 'describe_revert', None)
+                if callable(describe):
+                    revert_info = describe(change)
+                if revert_info is None or revert_info.get('available'):
+                    on_revert = lambda: self._revert_diff_block(diff_review, change)
+                # 定位不到（子文件不在磁盘上、同文本多处出现）：不给按钮，
+                # 免得用户点了只看到失败。
         show_diff_change_dialog(self.view, change,
-                                crop_provider=self._make_crop_provider())
+                                crop_provider=self._make_crop_provider(),
+                                on_accept=on_accept, on_revert=on_revert,
+                                revert_info=revert_info)
+
+    def _accept_diff_block(self, diff_review, block_id):
+        '''接受一块：收起标记，不改文档，顺手把导航器拨到下一处。
+
+        必须**前进**而不是原地重算：接受当前这处之后它会从可见列表里消失，
+        原地重算只会停在同一个下标（现在指向了原本的下一处），用户会以为
+        按钮没反应。step(1) 让"接受完继续看下一处"成为一次点击。
+        '''
+        if not diff_review.accept_block(block_id):
+            return
+        self.preview.step_diff_change(1)
+
+    def _revert_diff_block(self, diff_review, change):
+        """撤销一块：写回旧文本；失败时如实说明原因，不做补救性猜测。
+
+        子文件没在编辑器里打开时是**直接写磁盘**（reason='on-disk'）：那种
+        情况下没有 undo 栈，必须当场告诉用户"不可撤销"，不能让他以为还能
+        Ctrl+Z 回来。
+        """
+        ok, reason = diff_review.revert_block(change)
+        from setzer.helpers import toast
+        if ok:
+            if reason == 'on-disk':
+                toast.show(
+                    _('Reverted in the file on disk. This one cannot be undone '
+                      'with Ctrl+Z because the file was not open.'),
+                    timeout=6, key='diff_revert_on_disk')
+            return
+        messages = {
+            'not-locatable': _('Could not locate this block in the current '
+                               'text — nothing was changed.'),
+            'not-editable': _('The document is not editable right now.'),
+        }
+        message = messages.get(reason)
+        if message:
+            toast.show(message, timeout=5, key='diff_revert_failed')
 
     def _make_crop_provider(self):
         '''弹窗裁剪图的取图回调：diff 构建里 change N 的排版裁剪 PNG。
 
-        需要三样东西齐全才提供：在途的基线快照（AiDiff）、活着的 phitex
+        需要三样东西齐全才提供：基线引用（DiffReview）、活着的 phitex
         session。缺任何一样返回 None——弹窗就只显示前后文本，不显示图。
         回调会在后台线程被调（一次 png 子进程调用，秒级），只允许碰
         session/路径这些线程安全的对象，不碰 GTK。'''
         document = self.preview.document
         build_system = getattr(document, 'build_system', None)
-        ai_diff = getattr(build_system, 'ai_diff', None)
+        diff_review = getattr(build_system, 'diff_review', None)
         builder = build_system.builders.get('build_latex') if build_system else None
         session = getattr(builder, 'phitex_session', None) if builder else None
-        baseline = getattr(ai_diff, 'baseline_ref', None)
+        baseline = getattr(diff_review, 'baseline_ref', None)
         if session is None or session.pid is None or not baseline:
             return None
 

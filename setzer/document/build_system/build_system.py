@@ -39,7 +39,7 @@ from setzer.helpers import viewer_protocol
 import setzer.document.build_system.shadow_synctex.shadow_synctex as shadow_synctex
 import setzer.document.build_system.query.query as query
 from setzer.document.change_highlight.change_highlight import ChangeHighlight
-from setzer.document.ai_diff.ai_diff import AiDiff
+from setzer.document.diff_view.diff_review import DiffReview
 from setzer.document.magic_comments import parse_magic_comments
 from setzer.helpers import toast
 from setzer.helpers.observable import Observable
@@ -62,8 +62,8 @@ class BuildSystem(Observable):
         self.active_query = None
         # 增量编译的改动高亮（仅 PhiTeX live 路径实际会用到，见 parse_result）。
         self.change_highlight = ChangeHighlight(document)
-        # AI 编辑的 PDF diff 显示（PhiTeX session compare，仅 PhiTeX live 路径）。
-        self.ai_diff = AiDiff(document, self)
+        # 文档变更审阅视图（Diff，PhiTeX session compare，仅 PhiTeX live 路径）。
+        self.diff_review = DiffReview(document, self)
         # viewer WS 元数据通道（仅 PhiTeX live 路径）：页内容 hash 表与
         # origins 反查走这根管子。生命周期在本类（主线程对象）：每轮 live
         # 构建 ensure_endpoint 对齐 watch 的 viewer URL，非 live/关文档一律
@@ -222,9 +222,9 @@ class BuildSystem(Observable):
         # 在途的改动高亮查询结束时用 idle_add 回主线程动 preview，而 preview 正
         # 随文档销毁——先立牌子让它自己放弃（见 ChangeHighlight.shutdown）。
         self.change_highlight.shutdown()
-        # AiDiff 同理（在途 compare 的回调也走 idle_add），并顺手停掉
+        # DiffReview 同理（在途 compare 的回调也走 idle_add），并顺手停掉
         # JOB-diff 旁路构建——它常驻 watch 内存，watch 本身可能还要留。
-        self.ai_diff.shutdown()
+        self.diff_review.shutdown()
         # viewer WS 通道随文档销毁永久关闭（在途 origins 回调一并作废）。
         try:
             self.viewer_client.shutdown()
@@ -602,10 +602,10 @@ class BuildSystem(Observable):
                         # viewer WS 元数据通道对齐当前 watch（URL 来自 start/
                         # status 解析；变了自动重连，幂等）。
                         self._ensure_viewer_socket()
-                        # 顺序有讲究：AiDiff 要在 highlight 消费脏行**之前**
-                        # 偷看一眼（不消费）来判断"用户是否在 buffer 里手改
-                        # 过"，以此区分用户编辑与 agent 的磁盘编辑。
-                        self.ai_diff.diff_after_build(pdf_filename)
+                        # 顺序有讲究：DiffReview 的账本要在 highlight 消费
+                        # 脏行**之前**取走（take 之后 highlight 就拿不到了），
+                        # 逐行归属就靠这一步。
+                        self.diff_review.diff_after_build(pdf_filename)
                         self.change_highlight.highlight_after_build(
                             pdf_filename, result_blob['build'].get('tex_filename'))
                 else:

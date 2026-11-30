@@ -52,11 +52,14 @@ _KIND_INFO = {
     'change': ('Changed', 'warning'),
 }
 
-
 class DiffChangeDialog(Adw.Dialog):
 
-    def __init__(self, change, crop_provider=None):
+    def __init__(self, change, crop_provider=None, on_accept=None,
+                 on_revert=None, revert_info=None):
         super().__init__()
+        self._on_accept = on_accept
+        self._on_revert = on_revert
+        self._revert_info = revert_info or {}
         change_n = change.get('n')
         section = (change.get('section') or '').strip()
         self.set_title(_('Change {}').format(change_n) if section == '' else section)
@@ -78,6 +81,30 @@ class DiffChangeDialog(Adw.Dialog):
         # ui-guidelines：禁用默认右上角关闭按钮，保留单一手动关闭入口。
         header.set_show_end_title_buttons(False)
         header.pack_start(close_button)
+        # 右侧：接受（收起这块，不改文档）与撤销（写回旧文本）。
+        # 撤销会改用户文档，所以给 destructive 外观 + 二次确认；接受只是
+        # 显示层决定，直接执行。
+        if self._on_revert is not None:
+            info = self._revert_info
+            undoable = info.get('undoable', True)
+            self.revert_button = Gtk.Button(label=_('Revert'))
+            self.revert_button.add_css_class('destructive-action')
+            # 子文件若没在编辑器里打开，撤销是直接写磁盘、没有 undo 栈：
+            # 按钮上就要说清，不能等用户按了 Ctrl+Z 才发现回不去。
+            self.revert_button.set_tooltip_text(
+                _('Write this block back to the earlier text (undoable)')
+                if undoable else
+                _('Write this block back to the file on disk (cannot be '
+                  'undone with Ctrl+Z)'))
+            self.revert_button.connect('clicked', self._on_revert_clicked)
+            header.pack_end(self.revert_button)
+        if self._on_accept is not None:
+            self.accept_button = Gtk.Button(label=_('Accept'))
+            self.accept_button.add_css_class('suggested-action')
+            self.accept_button.set_tooltip_text(
+                _('Stop marking this block; the document is not changed'))
+            self.accept_button.connect('clicked', self._on_accept_clicked)
+            header.pack_end(self.accept_button)
         self.toolbar_view = Adw.ToolbarView()
         self.toolbar_view.add_top_bar(header)
 
@@ -87,7 +114,7 @@ class DiffChangeDialog(Adw.Dialog):
         content.set_margin_start(12)
         content.set_margin_end(12)
 
-        # 元信息行：kind 徽章 + 源位置（file:line 指当前版本文件）。
+        # 元信息行：kind 徽章 + 归属徽章 + 源位置（file:line 指当前版本文件）。
         kind = change.get('kind') or 'change'
         kind_text, color_class = _KIND_INFO.get(kind, _KIND_INFO['change'])
         meta_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
@@ -95,6 +122,7 @@ class DiffChangeDialog(Adw.Dialog):
         kind_label.add_css_class(color_class)
         kind_label.add_css_class('heading')
         meta_row.append(kind_label)
+
         file_name = change.get('file')
         line = change.get('line')
         if file_name:
@@ -216,17 +244,63 @@ class DiffChangeDialog(Adw.Dialog):
         # 多出来的部分交给外层 ScrolledWindow，弹窗大小不随图片加载跳动。
         return False
 
+
+    def _on_accept_clicked(self, button):
+        if self._on_accept is not None:
+            self._on_accept()
+        self.close()
+
+    def _on_revert_clicked(self, button):
+        """撤销要改文档：先确认，确认后交给回调，再关闭。"""
+        confirm = Adw.AlertDialog()
+        confirm.set_heading(_('Revert this change?'))
+        info = self._revert_info
+        path = info.get('path') or ''
+        if not info.get('undoable', True):
+            body = (_('The earlier text will be written to {} on disk. This '
+                      'cannot be undone with Ctrl+Z because the file is not '
+                      'open in the editor.').format(path) if path else
+                    _('The earlier text will be written to the file on disk. '
+                      'This cannot be undone with Ctrl+Z because the file is '
+                      'not open in the editor.'))
+        elif info.get('target') == 'subfile-open' and path:
+            body = _('The earlier text will be written back to {}. You can '
+                     'undo it afterwards.').format(path)
+        else:
+            body = _('The earlier text will be written back to the document. '
+                     'You can undo it afterwards.')
+        confirm.set_body(body)
+        confirm.add_response('cancel', _('Cancel'))
+        confirm.add_response('revert', _('Revert'))
+        confirm.set_response_appearance('revert',
+                                        Adw.ResponseAppearance.DESTRUCTIVE)
+        confirm.set_default_response('cancel')
+        confirm.set_close_response('cancel')
+        confirm.connect('response', self._on_revert_confirmed)
+        confirm.present(self)
+
+    def _on_revert_confirmed(self, dialog, response):
+        if response != 'revert':
+            return
+        if self._on_revert is not None:
+            self._on_revert()
+        self.close()
+
     def do_close(self):
         '''弹窗关掉时立牌子：在途的取图线程回来后不再动 widget。'''
         self._crop_closed = True
         Adw.Dialog.do_close(self)
 
 
-def show_diff_change_dialog(parent_widget, change, crop_provider=None):
+def show_diff_change_dialog(parent_widget, change, crop_provider=None,
+                            on_accept=None, on_revert=None,
+                            revert_info=None):
     '''在 parent_widget 所在窗口展示改动详情。
 
     crop_provider：可选的 (change_n) → PNG 路径 回调，在后台线程调用——
     由调用方（preview controller）绑定 PhitexSession 与基线快照。'''
-    dialog = DiffChangeDialog(change, crop_provider=crop_provider)
+    dialog = DiffChangeDialog(change, crop_provider=crop_provider,
+                              on_accept=on_accept, on_revert=on_revert,
+                              revert_info=revert_info)
     root = parent_widget.get_root() if parent_widget is not None else None
     dialog.present(root)

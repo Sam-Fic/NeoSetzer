@@ -1,0 +1,799 @@
+#!/usr/bin/env python3
+# coding: utf-8
+
+# Copyright (C) 2026-present Sam-Fic
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/>
+
+'''Diff：把 `phitex session compare` 的结果接到预览，供逐处审阅。
+
+名字里不再有 "AI"：这个视图回答的是「文档相对基线变了什么」，改动可能来自
+agent，也可能来自用户自己。原始的 "AI Diff" 只服务"agent 改完看一眼"这一个
+场景，于是它同时产生了三个体验问题——分不清谁改的、出现时机不可预测、关掉
+之后再无入口。本模块按三层组织这三件事：
+
+* **baseline（比什么）**：一个引用（git 快照 sha 或旧主文件副本路径）+ 武装
+  时刻的正文。来源有三种：AI 发送前自动取、git HEAD、用户手动「Set
+  baseline」。基线**不随视图关闭而丢弃**——这是"关掉之后还能再看"的前提；
+  只有显式 Clear baseline 或新一轮取基线才换掉它。
+* **result（算出了什么）**：compare 产出的 diff PDF 路径 + changes + 归属。
+  只由构建门控驱动更新，与用户是否正在看无关。
+* **view（此刻看不看）**：由预览面板的档位表达，与 result 同生灭。
+
+数据链：基线就绪 → agent 改磁盘 → 周期重载 → 自动构建 → BuildSystem 在
+PhiTeX live 构建成功后调 diff_after_build → 后台线程跑
+`session compare <引用> --json` → 解析成矩形 + change 列表 → GLib.idle_add
+交付 preview.set_diff_result。
+
+与 ChangeHighlight 同一套线程纪律（lock/_running/_stale/_shutdown）：查询
+在子进程里（首跑要 prime + 重排标记文本，秒级），而 PhiTeX 增量构建间隔
+只有十几毫秒，不防堆积就会线程雪崩。compare 复用同一个 JOB-diff 旁路
+session（PhiTeX 语义：第二次 compare 是对上次标记文本的一次编辑），所以
+成功后**不**调 compare_stop——停了反而丢掉复用，下一轮要重新 fork。
+
+已知边界：compare 的 REV 传主文件快照路径时只有主文件文本被替换，
+\\input/\\include 子文件读当前版——多文件文档的子文件改动看不出来
+（compare.rs 的 OldCopy 语义）。要覆盖子文件得走 git rev。
+
+Git 页的文件 diff 复用同一管线：REV 直接传 'HEAD'（工作区 vs HEAD，
+子文件盲区天然消除），交付走同一 set_diff_result / set_mode('diff')；
+结果 dict 带 source='git'，且发起前解除武装（baseline_ref=None）防止
+后续自动构建的 AI compare 覆盖该结果。
+'''
+
+import os
+import time
+
+import threading
+
+from gi.repository import GLib
+
+from setzer.document.build_system.phitex_session.phitex_session import PhitexSession
+from setzer.document.diff_view import blocks
+from setzer.document.diff_view.provenance import ProvenanceLedger
+from setzer.helpers import phitex_compare
+
+# compare 的首跑要 prime（定义构建）+ 重排标记文本，大文档远超普通 6ms
+# 子命令；给一个宽裕上限，超时视为本轮放弃（横幅不亮，不假装成功）。
+COMPARE_TIMEOUT_S = 600
+
+# 基线来源。'ai' = AI 发送前自动快照；'git' = 对比 HEAD；'manual' = 用户
+# 在 Diff 空状态里显式取基线。三者只影响文案与归属推断的初始假设，不影响
+# compare 本身。
+BASELINE_AI = 'ai'
+BASELINE_GIT = 'git'
+BASELINE_MANUAL = 'manual'
+
+# 基线来源的偏好顺序：Diff 的本义是"相对上一次提交改了什么"，所以只要文档
+# 在 git 仓库里，默认就拿 HEAD 当基线——人与 agent 的改动都会出现，而不是
+# 只在"有 AI 任务"的时候才有东西看。这个顺序用于"懒取默认基线"。
+
+# 归属账本里相邻 hunk 合并成一处改动的距离（行）。@@ -1,3 +1,4 @@ 这种
+# 由 diff 引擎自己拆开、实际是同一段编辑的相邻 hunk，不合并就会在弹窗里
+# 显示成一串无意义的碎片。
+_HUNK_JOIN_DISTANCE = 1
+
+# diff_after_build 的结果码。手动刷新（空状态里的 Refresh）需要据此给反馈：
+# 什么都不做也要说一声，否则用户只会觉得按钮坏了。
+DIFF_STARTED = 'started'          # 已发起 compare（结果稍后送达）
+DIFF_IDENTICAL = 'identical'      # 正文与基线一致，没有可比较的改动
+DIFF_NO_BASELINE = 'no-baseline'  # 还没取基线
+DIFF_NO_SESSION = 'no-session'    # 没有可用的 PhiTeX 常驻 session
+
+# "AI 任务可能正在写文件"的时间窗。三个发送入口调用 mark_agent_activity()
+# 开窗；窗内磁盘上的改动算 agent，窗外算人。取 30 分钟是因为一次 agent 任务
+# 跑十几分钟很常见，而"人在发送后恰好手工改同一个文件"的误判代价很低
+# （最多是把一处人工改动标成 agent，且用户能在过滤片里看到全部改动）。
+AGENT_ACTIVITY_WINDOW_S = 30 * 60
+
+
+class DiffReview(object):
+    '''每文档一个；由 BuildSystem 在构建成功后调用。'''
+
+    def __init__(self, document, build_system):
+        self.document = document
+        self.build_system = build_system
+        # 基线引用（None = 没有基线，构建后什么都不做）：
+        # git 通道是私有快照 sha，文件通道是旧主文件副本路径——compare 两种
+        # 都收，diff 粒度不同（git 全量、文件只主文件）。
+        self.baseline_ref = None
+        # 武装时刻的正文快照："正文变没变"的判定基准（buffer 直比，两条
+        # 通道同一逻辑，不再回头读文件）。
+        self.baseline_text = None
+        # 基线来源（BASELINE_*）。决定空状态与通知的措辞。
+        self.baseline_source = None
+        # 基线武装时刻的文件名与文档目录：会话恢复时据此判断基线还能不能
+        # 用（文档被另存为/移动后，旧快照指向的是另一个文件）。
+        self.baseline_filename = None
+        self._lock = threading.Lock()
+        self._running = False
+        # compare 比构建慢时，在跑的查询结束后补一次。
+        self._stale = False
+        self._shutdown = False
+        # 上次成功 compare 时的正文 hash：同一文本不重复查询（自动构建会
+        # 在 AI 编辑后连着跑好几轮，没有这条守卫每轮都白跑一次 compare）。
+        self._last_compared_text = None
+        # 归属账本：记录"哪些行是谁改的"，见 provenance.py。仅用于给
+        # compare 的 changes 标注 owner，不参与"要不要 compare"。
+        self.ledger = ProvenanceLedger()
+        # AI 活动时间窗的截止时刻（monotonic）。见 mark_agent_activity()。
+        self._agent_active_until = 0.0
+        # 基线对应的提交里没有这个文件（未跟踪/新建）：整篇都算新增。
+        # 只用于在 UI 上解释这一现象，不影响 diff 本身。
+        self.baseline_file_untracked = False
+        # 用户键入 → 账本。Document 只负责广播（它不持有账本），连接归
+        # 本对象；关文档时摘掉，避免账本被销毁后仍被回调。
+        try:
+            document.connect('diff_typed_lines', self._on_typed_lines)
+        except (AttributeError, TypeError):
+            # 测试桩 / 精简 Document 没有 Observable 接口：账本退化为
+            # 只按外部写入记账（归属会偏向 unknown，不会标错人）。
+            pass
+
+    # ---- 归属 ----
+
+    def _on_typed_lines(self, document, line_range):
+        '''Document 发出的一次真实键入（0-based 闭区间）。'''
+        if self._shutdown or self.baseline_ref is None:
+            return
+        try:
+            start, end = line_range
+        except (TypeError, ValueError):
+            return
+        self.ledger.note_typed(start, end)
+
+    def mark_agent_activity(self):
+        '''记一次"AI 任务正在进行"的时间戳。
+
+        三个发送入口在取基线时顺带调用。归属账本据此决定"磁盘上冒出来的
+        改动算谁的"：在时间窗内算 agent，窗外算人。
+
+        为什么用时间窗而不是严格的起止事件：agent 是用户自己终端里的进程，
+        NeoSetzer 拿不到它的退出信号；而"发送后的一段时间内文件被改"已经
+        足够区分人自己保存和模型写盘。
+        '''
+        self._agent_active_until = time.monotonic() + AGENT_ACTIVITY_WINDOW_S
+
+    def agent_in_flight(self):
+        '''当前是否处于"AI 任务可能正在写文件"的时间窗内。'''
+        return time.monotonic() < self._agent_active_until
+
+    # ---- 基线 ----
+
+    @property
+    def has_baseline(self):
+        return self.baseline_ref is not None
+
+    def ensure_default_baseline(self):
+        '''还没基线时，若文档在 git 仓库里就以 **HEAD** 为基线。
+
+        这是"Diff 跟着 Git 版本一起动"的落点：用户不需要先按任何按钮，
+        只要打开 Diff 档，看到的就是"相对上一次提交改了什么"——其中包括
+        自己手改的内容，而不只是 agent 改的。
+
+        注意用 HEAD 而不是 write_git_snapshot：后者是把**当前工作区**存成
+        一个提交（"此刻的磁盘"），拿它当基线等于"和自己比"，diff 恒空。
+
+        懒求值：只在用户真的要看（进档位）时调用一次，取 HEAD 正文要起
+        一次 git 子进程。
+
+        返回 True 表示这次真的取到了默认基线。
+        '''
+        if self._shutdown or self.baseline_ref is not None:
+            return False
+        filename = self.document.get_filename()
+        if not filename:
+            return False
+        try:
+            from setzer.vcs.git_repository import GitRepository
+            if GitRepository.get_for_path(filename) is None:
+                return False
+        except Exception:
+            # 没有 git 可执行文件 / 探测失败：当作"不在仓库"，静默回退到
+            # 手动基线（空状态页会给入口）。
+            return False
+        from setzer.helpers import phitex_compare
+        directory = os.path.dirname(filename)
+        if not phitex_compare.has_head_commit(directory):
+            # 空仓库（还没有任何提交）：HEAD 不存在，退到"当前工作区快照"
+            # 没有意义（恒空 diff），直接留给用户手动取基线。
+            return False
+        # 基线钉成**具体提交 sha**，不写 'HEAD'：'HEAD' 会随提交前移，而
+        # baseline_text 是取基线那一刻的快照，两者脱节就会在用户提交之后
+        # 继续显示"已经提交过的改动"。钉成 sha 后"比的是哪次提交"是确定的；
+        # 提交后要不要跟着前进，由 refresh_git_baseline() 明确决定。
+        commit = phitex_compare.head_commit(directory)
+        if not commit:
+            return False
+        text = phitex_compare.rev_file_text(directory, commit,
+                                            os.path.basename(filename))
+        # 文件不在该提交里（新建/未跟踪）：整个文件都是新增，基线正文记空串，
+        # compare 会把全部内容标成 add——这正是想要的语义（一个本该被跟踪的
+        # .tex 反而被排除在外，本身就不是 diff 需要纠正的状况）。这里只记一
+        # 个标记，让 UI 能把"整篇都是新增"解释出来，而不是让人以为数据显示坏了。
+        self.baseline_file_untracked = text is None
+        if text is None:
+            text = ''
+        self.arm_baseline(commit, text, source=BASELINE_GIT)
+        return True
+
+    def refresh_git_baseline(self):
+        """跟随 git 基线在提交后前移。
+
+        语义：用户 commit 了，就一定期待 Diff 里的内容随之变化——那些改动
+        已经进了提交，不该再作为"待审阅的改动"挂着。
+
+        只在基线本身就是 git 通道时才动：手动基线 / AI 任务快照各有自己的
+        起点含义，不能被一次提交悄悄改掉。
+
+        返回 True 表示基线被前移了。
+        """
+        if self._shutdown or self.baseline_source != BASELINE_GIT:
+            return False
+        filename = self.document.get_filename()
+        if not filename:
+            return False
+        from setzer.helpers import phitex_compare
+        directory = os.path.dirname(filename)
+        commit = phitex_compare.head_commit(directory)
+        if not commit or commit == self.baseline_ref:
+            return False
+        text = phitex_compare.rev_file_text(directory, commit,
+                                            os.path.basename(filename))
+        untracked = text is None
+        if text is None:
+            text = ''
+        # 那些改动已经进了提交，针对它们的"接受"记录不再有意义。
+        preview = getattr(self.document, 'preview', None)
+        if preview is not None:
+            preview.diff_accepted_blocks = set()
+        self.arm_baseline(commit, text, source=BASELINE_GIT)
+        # arm_baseline 对 git 通道不重算这个标记；用取文本时的判断结果，
+        # 而不是 text == ''（文件本身就是空的时候不该被说成"未跟踪"）。
+        self.baseline_file_untracked = untracked
+        return True
+
+    def matches_current_text(self):
+        '''当前正文是否与基线逐字相同。
+
+        空状态页据此区分"没有改动"与"还在等构建"：用户撤销掉所有改动后
+        两者看起来一样（都没有结果），但该说的话完全不同。
+        '''
+        if self.baseline_ref is None:
+            return False
+        try:
+            return phitex_compare.baseline_matches(
+                self.document.get_all_text(), self.baseline_text)
+        except Exception:
+            # 文档正在销毁等边缘路径：当作"不确定"，不要谎称没有改动。
+            return False
+
+    def arm_baseline(self, ref, text, source=BASELINE_AI):
+        '''换上新基线（AI 发送 / Set baseline / 对比 HEAD 都走这里）。
+
+        旧的 diff_result 故意保留：agent 可能跑几分钟，期间用户仍可翻看
+        上一轮的审阅结果；新结果送达时自然覆盖。_last_compared_text 归零
+        ——它是"本轮已出过结果"的标记，新一轮审阅重新计数；归属账本也
+        重置（新基线是新起点）。
+
+        注意：这里**不**清 diff_result。基线换了之后旧结果确实过期，但清
+        空是 Preview 端的状态（会连带把用户正在看的视图踢回正式 PDF），
+        由 Preview.set_diff_result(None) 统一收口。
+        '''
+        if source != BASELINE_GIT:
+            # 非 git 通道没有"文件是否在提交里"这回事。
+            self.baseline_file_untracked = False
+        self.baseline_ref = ref
+        self.baseline_text = text
+        self.baseline_source = source
+        self.baseline_filename = self.document.get_filename()
+        self._last_compared_text = None
+        self.ledger.reset(text)
+
+    def end_review(self):
+        '''关闭 Diff 视图时调用：只停 JOB-diff，**不丢基线**。
+
+        与旧实现的区别：以前这里连 baseline 一起清掉，于是"关掉之后再也
+        看不出任何东西"——入口消失只是表象，根因是基线没了。现在基线
+        的生命周期独立于视图，重开 Diff 会直接复用。
+        '''
+        self.stop_compare()
+
+    def clear_baseline(self):
+        '''显式丢弃基线（工具栏 Clear baseline / 文档不再适用时）。
+
+        只清本对象的状态；diff_result 由 Preview.end_diff_review 统一清并
+        广播，保证档位/视图/结果一处收口。
+        '''
+        ref = self.baseline_ref
+        self.baseline_ref = None
+        self.baseline_text = None
+        self.baseline_source = None
+        self.baseline_filename = None
+        self._last_compared_text = None
+        self.ledger.reset(None)
+        if isinstance(ref, str) and os.path.isabs(ref):
+            phitex_compare.clear_baseline(os.path.dirname(ref), os.path.basename(ref))
+        self.stop_compare()
+
+    def disarm(self):
+        '''静默解除武装：不碰 JOB-diff、不删快照文件。
+
+        Git 页的「工作区 vs HEAD」diff 复用同一个 JOB-diff 旁路 session：
+        发起前必须解除武装，否则后续自动构建的 AI compare 会把 git diff
+        结果覆盖掉（两者共用 preview 的 diff 槽位）。与 end_review 的
+        区别：这里不能 stop_compare——那会打断紧接着要跑的 git compare；
+        也不清快照（git 通道是 sha；文件通道留着无害，下次发送即覆盖）。
+        '''
+        self.baseline_ref = None
+        self.baseline_text = None
+        self.baseline_source = None
+        self.baseline_filename = None
+        self._last_compared_text = None
+        self.ledger.reset(None)
+
+    def baseline_restorable(self):
+        '''会话恢复后，磁盘上的基线引用是否还指向本文档。
+
+        git sha 是内容对象，永远可读（除非被 gc）；文件通道的快照是
+        `.neosetzer/ai-baseline/` 下的副本，文档另存为/移动后就对不上号。
+        保存的 filename 与当前 filename 不一致时判为失效——宁可让用户重取
+        基线，也不要拿另一个文件的快照diff 出满屏假的改动。
+        '''
+        if self.baseline_ref is None:
+            return False
+        if self.baseline_ref and not os.path.isabs(self.baseline_ref):
+            return True
+        filename = self.document.get_filename()
+        if filename is None or self.baseline_filename is None:
+            return False
+        return os.path.abspath(filename) == os.path.abspath(self.baseline_filename)
+
+    # ---- 构建门控 ----
+
+    def diff_after_build(self, pdf_filename=None):
+        '''构建成功后（主线程）决定要不要跑 compare。
+
+        pdf_filename 是本次构建的正式 PDF（build_system 传进来），仅用于
+        诊断与日志；**不再**在正式 PDF 上闪改动位置——那套矩形闪烁与
+        ChangeHighlight（增量编译的改动高亮）抢同一视觉通道，用户分不清
+        哪一层是谁，已移除。改动位置只在 diff 视图里表达。
+
+        diff 语义（持续视图）：diff 永远是"基线 → 当前正文"——不管中间的
+        改动来自 agent 还是用户的手修。曾冻结过一版（手改即停），但旧 diff
+        停在 AI 的版本上，只看 diff 视图的人会误以为人工的修改还没发生——
+        错误的存量比混合的增量更误导。
+
+        归属不再用「有没有出现过手改」这个布尔量判断，而是由账本逐行记账；
+        本方法只负责把"上次观察到的正文 → 当前正文"的差异记进账本（外部
+        编辑 = agent 的磁盘写入），再决定要不要 compare。
+
+        注意调用顺序：本方法必须在 ChangeHighlight.highlight_after_build
+        **之前**调用——账本要在脏行被消费之前取走（take_dirty_line_ranges
+        之后 ChangeHighlight 就拿不到了，两者共用同一个队列）。
+        '''
+        if self._shutdown:
+            return
+        # 账本无条件记账（即使还没基线）：它同时是"这一轮文档被谁改了"的
+        # 唯一事实来源，预先观察能让随后取的基线起点更准。
+        text = self.document.get_all_text()
+        self.ledger.observe(text, agent_in_flight=self.agent_in_flight())
+        if self.baseline_ref is None:
+            return DIFF_NO_BASELINE
+        if not PhitexSession.supports_compare():
+            # 没有排版级 compare 就**不提供** Diff：档次位在 UI 侧已经置灰，
+            # 这里再兜一层（引擎可能刚被切走）。不做文本降级——文本 diff
+            # 没有"改完立刻看到排版"的实时性，是半成品，不如不给。
+            self._end_refresh()
+            return DIFF_NO_SESSION
+        text_hash = self._hash_text(text)
+        if phitex_compare.baseline_matches(text, self.baseline_text):
+            if self._last_compared_text is not None:
+                self._clear_result()
+            return DIFF_IDENTICAL
+        session = self._get_session()
+        if session is None:
+            # 没有常驻 watch（引擎不是 PhiTeX live / 文档没编译过）：撤掉
+            # "刷新中"，否则那行提示会一直挂着，看起来像卡死。
+            self._end_refresh()
+            return DIFF_NO_SESSION
+        if self._last_compared_text is not None and text_hash == self._last_compared_text:
+            # 正文与上次比较时一致：结果已经在眼前，不必重算。
+            self._end_refresh()
+            return DIFF_IDENTICAL
+        self._spawn_query(session, text_hash, pdf_filename)
+        return DIFF_STARTED
+
+    def _end_refresh(self):
+        '''撤掉预览上的"刷新中"提示（compare 不会发生时也要撤）。'''
+        preview = getattr(self.document, 'preview', None)
+        if preview is not None:
+            preview.end_diff_refresh()
+
+    def _spawn_query(self, session, text_hash, pdf_filename):
+        with self._lock:
+            if self._running:
+                self._stale = True
+                return
+            self._running = True
+        threading.Thread(target=self._query_and_show,
+                         args=(session, text_hash, pdf_filename),
+                         daemon=True).start()
+
+    def is_query_running(self):
+        '''是否有在途 compare 查询（主线程读；_running 只在主线程写）。
+
+        Git 页的 PDF diff（REV='HEAD'）复用同一个 JOB-diff session——该
+        session 语义下并发 compare 互相污染，故 git 路径发起前先查此标志，
+        在途时兜底文本 diff。'''
+        return self._running
+
+    def stop_compare(self):
+        '''结束 PhiTeX 的 JOB-diff 旁路构建（用户关闭视图 / 文档关闭）。
+
+        后台线程跑：compare_stop 是一条子进程调用，不该卡主线程；watch
+        可能已经死了，PhiTeX 对"没在 diff"返回 exit 0，无脑调安全。
+        '''
+        if self._shutdown:
+            return
+        session = self._get_session()
+        if session is None:
+            return
+        threading.Thread(target=session.compare_stop, daemon=True).start()
+
+    def shutdown(self):
+        '''文档关闭：放弃在途查询，并顺手停掉 JOB-diff。'''
+        self._shutdown = True
+        self._stale = False
+        try:
+            self.document.disconnect('diff_typed_lines', self._on_typed_lines)
+        except (AttributeError, TypeError):
+            pass
+        try:
+            self.stop_compare()
+        except Exception:
+            # shutdown 路径不允许任何异常外泄（文档正在销毁）。
+            pass
+
+    # ---- 查询 ----
+
+    def _get_session(self):
+        '''PhiTeX 常驻 session 在 latex builder 上（每文档一个）。'''
+        builder = self.build_system.builders.get('build_latex')
+        if builder is None:
+            return None
+        session = getattr(builder, 'phitex_session', None)
+        if session is None or session.pid is None:
+            return None
+        return session
+
+    def _hash_text(self, text):
+        return hash(text)
+
+    def _main_filename(self):
+        '''产出整篇 PDF 的那份主文件（多文件工程里是 root，不是当前章节）。'''
+        filename = self.document.get_filename()
+        try:
+            from setzer.app.service_locator import ServiceLocator
+            # is_initialized() 先判，避免 get_workspace() 在启动早期/单测里
+            # 发 RuntimeWarning（那是用来抓 init-order bug 的信号，不是给
+            # 本模块的正常分支用的）。
+            if ServiceLocator.is_initialized():
+                target = ServiceLocator.get_workspace().get_preview_target_document()
+                if target is not None and target.get_filename():
+                    return target.get_filename()
+        except Exception:
+            # 没有 workspace（单测/启动早期）：回退文档自己的文件名。
+            pass
+        return filename
+
+    def _project_files(self):
+        '''当前工程里已打开的文件名集合（子文件归属的辅助信息）。'''
+        filenames = set()
+        try:
+            from setzer.app.service_locator import ServiceLocator
+            if ServiceLocator.is_initialized():
+                for document in ServiceLocator.get_workspace().get_all_documents():
+                    name = document.get_filename()
+                    if name:
+                        filenames.add(name)
+        except Exception:
+            pass
+        return filenames
+
+    def _query_and_show(self, session, text_hash, pdf_filename):
+        compared = False
+        result = None
+        try:
+            returncode, stdout = session.compare(self.baseline_ref,
+                                                 timeout=COMPARE_TIMEOUT_S)
+            payload = phitex_compare.parse_compare_json(stdout)
+            # 请求级失败（无 watch / REV 被拒）：静默放弃——不弹通知比弹一条
+            # 错误状态好，原因已在构建日志/终端可见。
+            if payload is not None and not phitex_compare.compare_failed(payload):
+                compared = True
+                changes = payload.get('changes') or []
+                # 移动配对：PhiTeX 的 diff 引擎没有移动检测，被挪走的段落
+                # 会变成一对 del+add——配成 moved（蓝色）语义才对（papilot
+                # 的规则：指纹相等，或 ≥20 字母数字且高度相似）。
+                phitex_compare.pair_moves(changes)
+                # 块指纹：逐块接受/撤销靠它。必须在排序稳定之后再打（这里
+                # changes 已是最终顺序），且对 del/add 配对后的 moved 也生效
+                # ——否则移动过的段落接受一次又会在下一轮换个身份出现。
+                if changes:
+                    blocks.fingerprint_changes(changes)
+                # 零改动（只动了注释/空白，排出来什么都没变）：没有可审阅的
+                # 东西，不亮档位也不通知，等价于"没有 diff 结果"。但仍然记下
+                # already-compared 文本，免得每次自动构建都白跑一遍。
+                if changes:
+                    # 归属判定在主线程之外做：纯 CPU、只读账本快照。
+                    # task_in_flight 只用于**子文件**的推断：本编辑器看不到
+                    # \input 子文件的 buffer，只能按"基线是否由 AI 任务取"
+                    # 推断；主文件一律按逐行账本裁决。
+                    owners = self.ledger.owners_for_changes(
+                        changes, self._main_filename(), self._project_files(),
+                        self.agent_in_flight())
+                    result = {
+                        'rectangles': phitex_compare.changes_to_rectangles(changes),
+                        'changes': changes,
+                        'pdf': payload.get('pdf'),
+                        'pages': payload.get('pages'),
+                        'change_count': len(changes),
+                        'errors': payload.get('errors') or [],
+                        # diff 构建自己编译失败（pdf 缺失）：changes 还在但
+                        # 定位全 null，没有可看的排版——按失败处理，调用端给
+                        # 一条"diff 没排出来"的反馈而不是亮一个空档位。
+                        'failed': payload.get('pdf') is None,
+                        'owners': owners,
+                        'baseline_source': self.baseline_source,
+                    }
+        finally:
+            with self._lock:
+                self._running = False
+                retry = self._stale and not self._shutdown
+                self._stale = False
+        if not self._shutdown:
+            if compared:
+                self._last_compared_text = text_hash
+            # 只在交付成功时才撤销"刷新中"：本方法末尾的 GLib.idle_add 回调
+            # 里也会撤，但那条要等主循环；请求级失败（结果是 None）那条路径
+            # 走 _show(None) 也会撤。两条都通，留一处也够——但这里不撤，
+            # 让主线程统一决策。
+            GLib.idle_add(self._show, result)
+        else:
+            # 文档已关：没有主线程回调可等，直接收尾。
+            self._end_refresh()
+        if retry:
+            self.diff_after_build(pdf_filename)
+
+    def _show(self, result):
+        if self._shutdown:
+            return False
+        preview = getattr(self.document, 'preview', None)
+        if preview is None:
+            return False
+        # 本轮 compare 结束（有结果或没有结果）：撤掉"刷新中"提示。
+        # 放在 set_diff_result 之前——后者在 diff 视图里会重载页面并自行
+        # 清这个标记，先撤一次能保证"无结果"的路径（result=None）也收掉。
+        preview.end_diff_refresh()
+        preview.set_diff_result(result)
+        return False
+
+    def _clear_result(self):
+        self._last_compared_text = None
+        preview = getattr(self.document, 'preview', None)
+        if preview is not None:
+            preview.set_diff_result(None)
+
+    # ---- 逐块处置 ----
+
+    def accepted_blocks(self):
+        '''当前接受集合（只读副本，给持久化与 UI 用）。'''
+        preview = getattr(self.document, 'preview', None)
+        accepted = getattr(preview, 'diff_accepted_blocks', None) if preview else None
+        return set(accepted or ())
+
+    def restore_accepted_blocks(self, raw):
+        '''从文档状态恢复接受集合（启动/会话恢复时调用）。'''
+        preview = getattr(self.document, 'preview', None)
+        if preview is None:
+            return
+        preview.diff_accepted_blocks = blocks.load_accepted(raw)
+
+    def accept_block(self, block_id):
+        """接受一块改动：不再标记、不再计数，但**不改文档**。
+
+        语义是**审阅进度**（已与使用者确认，不要改成"终态确认"）：
+        "这块我看过了"，而不是"这个结论我认了"。所以块内容之后再被改动时
+        指纹会变，这块会自动重新出现——否则用户会看不到自己后来又改了什么，
+        那种"被旧记录遮住"的失效比重复审阅更糟。
+
+        接受是显示层的决定，只动集合与重绘；文档内容一个字节都不变。
+        """
+        if not block_id:
+            return False
+        preview = getattr(self.document, 'preview', None)
+        if preview is None:
+            return False
+        accepted = getattr(preview, 'diff_accepted_blocks', None)
+        if accepted is None:
+            accepted = set()
+            preview.diff_accepted_blocks = accepted
+        if block_id in accepted:
+            return False
+        accepted.add(block_id)
+        self._refresh_block_views()
+        return True
+
+    def _target_document_for(self, resolved_path, main):
+        """把要改的文件解析成 (document, text, on_disk)。
+
+        * 主文件 → 本对象持有的文档，走 buffer（可 Ctrl+Z）；
+        * 子文件已在编辑器里打开 → 那个文档，走它的 buffer（同样可撤销）；
+        * 子文件没打开 → 直接读写磁盘，不可撤销，调用方必须说明。
+
+        (None, None, ...) 表示无法处理。
+        """
+        if main and resolved_path == os.path.normpath(os.path.abspath(main)):
+            return self.document, self.document.get_all_text(), False
+        target = None
+        try:
+            from setzer.app.service_locator import ServiceLocator
+            if ServiceLocator.is_initialized():
+                target = ServiceLocator.get_workspace().get_document_by_filename(
+                    resolved_path)
+        except Exception:
+            target = None
+        if target is not None:
+            try:
+                return target, target.get_all_text(), False
+            except Exception:
+                return None, None, False
+        try:
+            with open(resolved_path, 'r', encoding='utf-8') as handle:
+                return None, handle.read(), True
+        except OSError:
+            return None, None, False
+
+    def describe_revert(self, change):
+        """撤销这一块会动哪里、能不能撤销（弹窗据此决定按钮与提示）。
+
+        返回 dict：
+          * 'available': 定位得到、可以撤销；
+          * 'target': 'main' | 'subfile-open' | 'subfile-disk'；
+          * 'undoable': 是否支持 Ctrl+Z（磁盘直写为 False）；
+          * 'path': 哪个文件（给提示用，短名）。
+
+        这里只做预判（读文件/查已打开文档），不写任何东西。
+        """
+        from setzer.document.diff_view import blocks as blocks_module
+        info = {'available': False, 'target': None, 'undoable': False,
+                'path': None}
+        if not isinstance(change, dict):
+            return info
+        main = self._main_filename()
+        try:
+            from setzer.document.diff_view.provenance import ProvenanceLedger
+            resolved = ProvenanceLedger._resolve_change_path(
+                change.get('file'), os.path.dirname(main) if main else None)
+        except Exception:
+            return info
+        if not resolved:
+            return info
+        info['path'] = os.path.basename(resolved)
+        target, text, on_disk = self._target_document_for(resolved, main)
+        if text is None:
+            return info
+        if blocks_module.rejection_edit(change, text) is None:
+            return info
+        info['available'] = True
+        if main and resolved == os.path.normpath(os.path.abspath(main)):
+            info['target'] = 'main'
+            info['undoable'] = True
+        elif on_disk:
+            info['target'] = 'subfile-disk'
+        else:
+            info['target'] = 'subfile-open'
+            info['undoable'] = True
+        return info
+
+    def revert_block(self, change):
+        """撤销一块改动：把旧文本写回。返回 (ok, reason)。
+
+        支持子文件（input/include 引入的章节）：已在编辑器里打开就走它的
+        buffer（可 Ctrl+Z 撤销），没打开就直接写磁盘，此时不可撤销——调用方
+        必须把这点告诉用户。
+
+        两条"宁可不做"的守卫，任一不满足就拒绝并说明：
+          * 该块的 new_text 必须在目标文件当前内容里唯一命中；
+          * 文本与 buffer 的字符数一致（避免增补平面字符导致偏移错位）。
+
+        reason 为 'on-disk' 时表示"已写盘但不可撤销"。
+        """
+        from setzer.document.diff_view import blocks as blocks_module
+        preview = getattr(self.document, 'preview', None)
+        if preview is None:
+            return False, 'no-preview'
+        if not isinstance(change, dict):
+            return False, 'bad-change'
+        main = self._main_filename()
+        try:
+            from setzer.document.diff_view.provenance import ProvenanceLedger
+            resolved = ProvenanceLedger._resolve_change_path(
+                change.get('file'), os.path.dirname(main) if main else None)
+        except Exception:
+            return False, 'other-file'
+        if not resolved:
+            return False, 'other-file'
+        target, text, on_disk = self._target_document_for(resolved, main)
+        if text is None:
+            return False, 'not-locatable'
+        edit = blocks_module.rejection_edit(change, text)
+        if edit is None:
+            return False, 'not-locatable'
+        start, end, replacement = edit
+        if on_disk:
+            if self._revert_on_disk(resolved, text, start, end, replacement):
+                return True, 'on-disk'
+            return False, 'not-editable'
+        buffer = getattr(target, 'source_buffer', None)
+        if buffer is None:
+            return False, 'not-editable'
+        try:
+            if len(text) != buffer.get_char_count():
+                return False, 'not-locatable'
+        except AttributeError:
+            pass
+        try:
+            buffer.begin_user_action()
+            try:
+                buffer.delete(buffer.get_iter_at_offset(start),
+                              buffer.get_iter_at_offset(end))
+                if replacement:
+                    buffer.insert(buffer.get_iter_at_offset(start), replacement)
+            finally:
+                buffer.end_user_action()
+        except Exception:
+            return False, 'not-editable'
+        return True, None
+
+    @staticmethod
+    def _revert_on_disk(path, text, start, end, replacement):
+        """把编辑写回磁盘文件（子文件没打开时的路径）。
+
+        先核对文件内容仍是刚读到的版本再写，避免期间被别处改过而覆盖。
+        不可撤销：没有 buffer 就没有 undo 栈。
+        """
+        new_text = text[:start] + replacement + text[end:]
+        try:
+            with open(path, 'r', encoding='utf-8') as handle:
+                if handle.read() != text:
+                    return False
+        except OSError:
+            return False
+        try:
+            with open(path, 'w', encoding='utf-8') as handle:
+                handle.write(new_text)
+        except OSError:
+            return False
+        return True
+
+    def _refresh_block_views(self):
+        '''接受/恢复之后同步预览的绘制与计数。'''
+        preview = getattr(self.document, 'preview', None)
+        if preview is None:
+            return
+        if preview.layout is not None:
+            preview.layouter.update_diff_rectangles(preview.layout)
+        preview.add_change_code('diff_position_changed')
+        preview.add_change_code('diff_state_changed')

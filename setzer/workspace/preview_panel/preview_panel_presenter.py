@@ -16,6 +16,8 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>
 
+import os
+
 from setzer.app.service_locator import ServiceLocator
 from setzer.helpers import toast
 from gi.repository import GLib
@@ -58,8 +60,25 @@ class PreviewPanelPresenter(object):
 
         # 模式/面板切换（整篇 PDF / TikZ 片段图 / 帮助面板）与片段视图的 Retry。
         self.view.mode_switch.connect('notify::active', self._on_mode_switch_changed)
-        self.view.set_diff_end_handler(self.on_diff_end_requested)
-        self.view.set_diff_nav_handlers(self.on_diff_nav_previous, self.on_diff_nav_next)
+        self.view.set_diff_nav_handlers(self.on_diff_nav_previous,
+                                        self.on_diff_nav_next,
+                                        self.on_diff_accept_current)
+        # 空状态页的按钮接在**面板**上而不是某个文档的 view 上：diff_empty
+        # 是每文档一份（在 PreviewView 里），而回调属于面板，切换文档后
+        # 仍然有效（presenter 从 _target_document 取当前目标）。
+        # Diff 档的"有新改动"圆点：有新结果而用户不在 Diff 档时亮，
+        # 进入后熄灭。用"是否看过这一版结果"判断，而不是简单的 mode 比较
+        # ——否则每次构建都会重新点亮一遍。
+        self._diff_seen_result = None
+        # 当前订阅了 state_changed 的 git 仓库：HEAD 变化（用户 commit/切
+        # 分支）时自动前移基线并重算，不必等用户切档位或按 Refresh。
+        self._diff_git_repo = None
+        # 空状态页三个按钮的回调（跨文档稳定）。传下去由预览侧挂到每文档
+        # 一份的空状态页上，见 Preview.show_diff_empty。
+        self._diff_empty_handlers = (
+            self.on_diff_set_baseline,
+            self.on_diff_compare_head,
+            self.on_diff_refresh)
         self.view.snippet_view.retry_button.connect('clicked', self._on_snippet_retry_clicked)
 
         # 帮助面板工具栏的分段控件（与预览工具栏相同的三档）：点 pdf/snippet
@@ -172,6 +191,7 @@ class PreviewPanelPresenter(object):
         document = self._preview_target()
         self._ensure_preview_toolchain(document)
         self.document = document
+        self._sync_diff_git_watch()
 
         if self.mode == 'snippet':
             self._show_snippet_document()
@@ -182,7 +202,6 @@ class PreviewPanelPresenter(object):
         if self.document == None or doc_preview is None:
             self.stack.set_visible_child(self.view.empty_placeholder)
             self.view.set_diff_toggle_visible(False)
-            self.view.set_diff_end_visible(False)
             self.update_label()
             self.update_buttons()
             self._detach_target_bar()
@@ -193,14 +212,17 @@ class PreviewPanelPresenter(object):
             if view.get_parent() is None:
                 self.stack.add_child(view)
             self.stack.set_visible_child(view)
-            # diff 档跟着目标文档走：切到没有 diff 的文档时档位消失，模式
-            # 若还停在 diff 就必须落回 pdf（否则档位灭了但内容还是 diff PDF
-            # —— 且那个 PDF 已随文档切换被替换掉了）。
-            if self.mode == 'diff' and not doc_preview.diff_result_usable:
+            # diff 档对可编译的 LaTeX 文档**常驻**：没有结果时进去是空状态
+            # （说明怎么取基线），而不是一个点开无内容的死档位，也不是
+            # 结果消失后连入口一起消失。旧实现按 diff_result 增删档位，
+            # 结果一清入口就整个消失——"关掉之后不知道怎么再触发"。
+            preview_target = self._target_document() or self.document
+            if self.mode == 'diff' and not self._diff_document_supported(
+                    preview_target):
                 self.mode = 'pdf'
                 self._sync_mode_switch()
-            self.view.set_diff_toggle_visible(doc_preview.diff_result_usable)
-            self.view.set_diff_end_visible(doc_preview.diff_result is not None)
+            self.view.set_diff_toggle_visible(
+                self._diff_document_supported(preview_target))
             self.update_label()
             self.update_buttons()
             self.update_zoom_level()
@@ -223,23 +245,31 @@ class PreviewPanelPresenter(object):
                 self._attach_target_bar(view)
 
     def on_diff_state_changed(self, preview):
-        '''diff 结果出现/消失：维护档位可见性，并在必要时从 diff 档落回。
+        '''Diff 结果出现/消失：维护工具栏状态，并在必要时落回 pdf。
+
+        档位本身**不再**随结果显隐——它对可编译的 LaTeX 文档常驻（见
+        set_preview_document）。旧实现按结果增删档位，结果一清入口就整个
+        消失，用户再也找不到"再看一眼"的地方；这是"关掉之后不知道怎么
+        再触发"的直接原因。
 
         三种情形分开处理，别混成一条「不在 diff 视图就回 pdf」：
-        * 结果没了或排不出来（failed）→ 档位移除 + 落回 pdf；
-        * 结果还在但视图被顶回正式 PDF（新一轮构建到达时 preview 会自动
-          干净地落回）→ 档位保留、模式落回 pdf，用户可以再切回去；
+        * 结果没了 → 如果正停在 diff 档，落回 pdf（档位仍在，只是空状态）；
+        * 结果还在但视图被顶回正式 PDF → 档位保留、模式落回 pdf；
         * 正常在 diff 视图里（show_diff_pdf 自己发的这条）→ 什么都不做。
+        * 文本降级（没有 PDF 可加载）→ 也算"在 diff 视图里"，绝不能因为
+          showing_diff_pdf 为 False 就把用户踢回 pdf（那会让文本窗口和
+          Diff 档互相打架：窗口刚开、档位就弹回正式 PDF）。
         '''
         available = preview.diff_result_usable
-        self.view.set_diff_toggle_visible(available)
-        self.view.set_diff_end_visible(preview.diff_result is not None)
         self._sync_diff_navigator()
+        self._sync_diff_status()
+        self._sync_diff_unread(preview)
         if self.mode != 'diff':
             return
-        if not available:
+        if not available and not preview.diff_refreshing:
             self.set_mode('pdf')
-        elif not preview.showing_diff_pdf:
+        elif available and not preview.showing_diff_pdf:
+            # 结果换了（原地刷新失败/页还没加载好）：留在 pdf，但档位还在。
             self.mode = 'pdf'
             self._sync_mode_switch()
 
@@ -281,56 +311,317 @@ class PreviewPanelPresenter(object):
     def set_mode(self, mode):
         '''切换侧栏的展示对象（模式是会话级的，不持久化）。
 
-        'diff' 比 'pdf'/'snippet' 窄一档：它不换 stack 子页（与 'pdf' 共用
-        同一个 PDF 视图），只是让那个 Preview 以覆盖方式加载 diff 排版 PDF，
-        所以**不**走 set_preview_document（那会重挂工具链、切 stack 子页）。
-        缺 diff 结果时静默落回 pdf——档位理论上不该出现，但信号时序里可能
-        先到一步（例如结果刚被清、档位还没被移除）。
+        'diff' 与 'pdf' 共用同一个 PDF 视图，只是让那个 Preview 以覆盖方式
+        加载 diff 排版 PDF，所以**不**走 set_preview_document（那会重挂工具
+        链、切 stack 子页）。
+
+        没有结果时**不**落回 pdf，而是显示空状态：档位已经常驻，用户点进来
+        必须得到解释与入口（"怎么取基线"），而不是被静默弹回去——那正是旧
+        版本"关掉之后就找不到"的另一半。
         '''
+        # 判据用**预览目标**而不是 self.document：多文件工程里用户在编辑
+        # 子文件（可能是轻量文档、没有 preview），而 PDF/diff 挂在 root 上。
+        # 用错对象会让"打开子文件后切不到 Diff"。
+        if mode == 'diff' and not self._diff_document_supported(
+                self._target_document() or self.document):
+            mode = 'pdf'
         if mode == 'diff':
-            if not self._diff_available():
-                mode = 'pdf'
-            else:
-                # 档位可能还没建起来（面板刚连上这份文档、或结果是在没有
-                # 面板连接时送达的）：先补上，否则下面的 _sync_mode_switch
-                # 找不到 diff 档会把它降级回 pdf。
-                self.view.set_diff_toggle_visible(True)
+            # 档位可能还没建起来（面板刚连上这份文档）：先补上，否则下面的
+            # _sync_mode_switch 找不到 diff 档会把它降级回 pdf。
+            self.view.set_diff_toggle_visible(True)
         if mode == self.mode:
             return
         previous = self.mode
         self.mode = mode
         self._sync_mode_switch()
         if mode == 'diff':
+            # 进入 Diff 档才懒取默认基线（git HEAD）：这是"跟着 Git 版本动"
+            # 的入口——用户不必先按按钮，打开就该看到"相对上次提交改了什么"，
+            # 其中既包括 agent 的改动，也包括自己手改的。
+            diff_review = self._target_diff_review()
+            if diff_review is not None:
+                auto = getattr(diff_review, 'ensure_default_baseline', None)
+                advance = getattr(diff_review, 'refresh_git_baseline', None)
+                auto_taken = False
+                try:
+                    if callable(auto):
+                        auto_taken = auto()
+                    # 用户提交过：基线要跟着前移，否则刚提交的内容还被当成
+                    # "待审阅的改动"。提交是用户主动动作，看到 diff 变化符合
+                    # 预期；不跟随才是意外。
+                    if callable(advance) and not auto_taken:
+                        auto_taken = advance()
+                except Exception:
+                    # 基线只是便利：失败就走空状态页的正常路径。
+                    auto_taken = False
+                if auto_taken and self._target_preview() is not None:
+                    # 基线就位/前移。若手上已有结果，先按旧结果正常显示，
+                    # 再异步重算——直接清掉会让档位变空白，像点了没反应。
+                    self._start_diff_refresh()
             preview = self._target_preview()
             if preview is not None:
                 preview.show_diff_pdf()
             if preview is None or not preview.showing_diff_pdf:
-                # diff PDF 打不开（被 phitex clean 掉/损坏）：落回 pdf，
-                # 别让亮着的档位说谎。
-                self.mode = 'pdf'
-                self._sync_mode_switch()
+                # 没有可看的 diff PDF（还没基线/没编译/排版失败）：落到空
+                # 状态页，而不是把档位拨回去。档位留着，用户能读到原因。
+                self._show_diff_empty(preview)
             self.update_buttons()
             self._sync_diff_navigator()
+            self._sync_diff_status()
+            # 进入 Diff 档 = 看过了：把"有新改动"圆点熄灭。
+            self._sync_diff_unread(preview)
             self._sync_mode_action_state()
             self.workspace.actions.update_actions()
             return
         if previous == 'diff':
             # 离开 diff 视图：切回正式 PDF。diff **结果**保留——用户只是
-            # 去看别的内容，不是放弃审阅；放弃走横幅上的 Dismiss。
+            # 去看别的内容，不是放弃审阅。
             preview = self._target_preview()
             if preview is not None:
                 preview.show_main_pdf()
         self.set_preview_document()
         self._sync_diff_navigator()
+        self._sync_diff_status()
+        # 刚离开 Diff 档：这一版结果已经看过了，圆点不该再亮。
+        self._sync_diff_unread(self._target_preview())
         self._sync_mode_action_state()
         self.workspace.actions.update_actions()
 
-    def on_diff_end_requested(self):
-        '''工具栏结束按钮：交给目标 Preview 收口（清结果 + AiDiff 解除武装
-        + 停 JOB-diff）。档位/结束按钮随 diff_state_changed 自己消失。'''
+    def _show_diff_empty(self, preview):
+        '''让预览显示 Diff 空状态，并按当前处境填好入口与原因。
+
+        原因（reason）是这一段的关键：老版本在"没有 phitex / 没编译 / 开关
+        关了"时完全是静默的，用户只能看到"什么都没发生"。现在每条都写明。
+        '''
+        if preview is None:
+            return
+        document = self._target_document()
+        diff_review = self._target_diff_review()
+        has_baseline = diff_review is not None and diff_review.has_baseline
+        baseline_label = None
+        if has_baseline:
+            baseline_label = self._baseline_label(diff_review)
+        head_available = self._git_available(document)
+        reason = self._diff_unavailable_reason(document, diff_review)
+        # 有基线、但没有结果：区分"此刻与基线一致"与"还在等构建"。
+        # 前者是用户撤销掉自己所有改动后会看到的画面，必须说"没有改动"，
+        # 否则他读到的"还没有可比较的内容"会像功能坏了。
+        matches_baseline = bool(
+            has_baseline and diff_review.matches_current_text())
+        # 通过 Preview 自己的接口显示空状态：presenter 不该知道
+        # preview.view.diff_empty 这个 widget 的存在（层级耦合会让
+        # 这个面板的测试必须造出整棵 widget 树）。
+        preview.show_diff_empty(has_baseline=has_baseline,
+                                baseline_label=baseline_label,
+                                head_available=head_available,
+                                reason=reason,
+                                handlers=self._diff_empty_handlers,
+                                matches_baseline=matches_baseline)
+
+    @staticmethod
+    def _typeset_diff_available():
+        """当前环境能否产出排版级 diff（PhiTeX 1.0.3+）。"""
+        try:
+            from setzer.document.build_system.phitex_session.phitex_session import (
+                PhitexSession)
+            return bool(PhitexSession.supports_compare())
+        except Exception:
+            return False
+
+    @staticmethod
+    def _baseline_label(diff_review):
+        source = getattr(diff_review, 'baseline_source', None)
+        if source == 'git':
+            # 基线钉的是具体提交：短 sha 能让用户认出是哪一次，比笼统的
+            # "HEAD" 更有信息量（尤其提交过几次之后）。
+            ref = getattr(diff_review, 'baseline_ref', None) or ''
+            if isinstance(ref, str) and len(ref) >= 7:
+                return _('the last commit ({sha})').format(sha=ref[:7])
+            return _('the last commit')
+        if source == 'manual':
+            return _('a snapshot you took')
+        if source == 'ai':
+            return _('the document before the AI task')
+        return _('an earlier snapshot')
+
+    def _target_document(self):
+        return self.workspace.get_preview_target_document()
+
+    def _target_diff_review(self):
+        document = self._target_document()
+        build_system = getattr(document, 'build_system', None) if document else None
+        return getattr(build_system, 'diff_review', None)
+
+    def _diff_document_supported(self, document):
+        """档位是否可用：能编译出 PDF 的 LaTeX 文档，且 PhiTeX 支持 compare。
+
+        两个条件缺一不可，理由不同：
+        * 没有 PDF 就没有"排版级改动"可谈；
+        * 没有 PhiTeX 的 `session compare` 就没有可用的对比引擎。Diff 的
+          价值在于"改完立刻能看到排版结果"，靠事后手动刷新或文本级降级都
+          达不到这个实时性，所以那种环境下**不提供**这一档，而不是给一个
+          半成品。
+
+        刻意**不**看"有没有 diff 结果"——档位常驻是这一版的核心决定。
+        """
+        if document is None or not document.is_latex_document():
+            return False
+        if getattr(document, 'preview', None) is None:
+            return False
+        return self._typeset_diff_available()
+
+    @staticmethod
+    def _git_available(document):
+        if document is None or document.get_filename() is None:
+            return False
+        try:
+            from setzer.vcs.git_repository import GitRepository
+            return GitRepository.get_for_path(document.get_filename()) is not None
+        except Exception:
+            return False
+
+    def _diff_unavailable_reason(self, document, diff_review):
+        '''为什么现在看不到 diff（None = 没有特别原因）。'''
+        if document is None:
+            return None
+        settings = self.workspace.settings
+        if not settings.get_value('preferences', 'diff_view_enabled'):
+            return _('Diff is turned off in Preferences → General → AI Settings.')
+        try:
+            from setzer.document.build_system.phitex_session.phitex_session import (
+                PhitexSession)
+            if not PhitexSession.supports_compare():
+                # 只说明"缺什么"。空状态的主描述已经交代了"会改成文本
+                # diff"，这里再重复一遍会让同一句话出现两次。
+                return _('Typeset diffs need PhiTeX 1.0.3 or newer.')
+        except Exception:
+            return None
+        if diff_review is not None and not diff_review.has_baseline:
+            return None
+        return None
+
+    # ---- 基线入口（空状态页 / 命令面板 / 快捷键共用） ----
+
+    def on_diff_set_baseline(self):
+        '''以"此刻的文档"为基线。'''
+        self._take_diff_baseline('manual')
+
+    def on_diff_compare_head(self):
+        '''以 HEAD 为基线（工作区 vs 最后一次提交）。'''
+        self._take_diff_baseline('git')
+
+    def _take_diff_baseline(self, source):
+        document = self._target_document()
+        if document is None:
+            return
+        # 取基线前先落盘。git 通道的快照按**磁盘**内容做（git add -A 读的是
+        # 工作区），而用户此刻可能正在改还没保存：不落盘就会把"内存里已有的
+        # 改动"一并算进基线，随后立刻显示成差异——看起来像"刚取完基线就冒出
+        # 一堆改动"。文件通道同理。
+        if document.source_buffer.get_modified():
+            document.save_to_disk(show_toast=False)
+        ok, reason = self.workspace.snapshot_diff_baseline(document, source=source)
+        if not ok:
+            self._report_baseline_failure(reason)
+            return
+        # 基线换好之后立刻重算一次：用户按了按钮就该看到反馈，而不是等
+        # 下一次自动构建（可能根本没有下一次）。
         preview = self._target_preview()
         if preview is not None:
-            preview.end_diff_review()
+            preview.set_diff_result(None)
+        self._request_diff_refresh()
+        if self.mode != 'diff':
+            self.set_mode('diff')
+
+    def on_diff_refresh(self):
+        '''用当前基线重算一次（空状态里的 Refresh）。'''
+        self._request_diff_refresh()
+
+    def _start_diff_refresh(self):
+        '''发起一次比较（无提示）。
+
+        与 `_request_diff_refresh` 的差别：这条用于"基线刚就位、结果还没出"
+        的自动路径，不弹任何"没有改动"之类的 toast（用户只是刚打开档位）。
+        有现成 PDF 就直接比较，否则先构建。
+        '''
+        diff_review = self._target_diff_review()
+        preview = self._target_preview()
+        if diff_review is None:
+            return
+        if preview is not None and preview.showing_diff_pdf:
+            preview.begin_diff_refresh()
+        self._sync_diff_status()
+        pdf_filename = getattr(preview, 'pdf_filename', None) if preview else None
+        if pdf_filename and os.path.isfile(pdf_filename):
+            diff_review.diff_after_build(pdf_filename)
+            return
+        action = self.workspace.actions.actions.get('build')
+        if action is not None:
+            action.activate(None)
+
+    def _request_diff_refresh(self, notify=True):
+        '''踢一次 compare。
+
+        正常路径是"构建成功后由 BuildSystem 调 diff_after_build"；手动刷新
+        需要先保证有一份最新的正式 PDF——已经编译过就直接比较，否则先构建。
+
+        `notify`：手动点 Refresh 时为 True —— 什么都没发生时也要说一声
+        （"没有改动" / "还没有基线"），否则按钮看起来是坏的。用户取完基线
+        后的自动刷新也走这里，但不需要额外提示（空状态页本身已经说明了）。
+        '''
+        document = self._target_document()
+        diff_review = self._target_diff_review()
+        preview = self._target_preview()
+        if document is None or diff_review is None:
+            return
+        if preview is not None and preview.showing_diff_pdf:
+            preview.begin_diff_refresh()
+            self._sync_diff_status()
+        pdf_filename = getattr(preview, 'pdf_filename', None) if preview else None
+        if pdf_filename and os.path.isfile(pdf_filename):
+            from setzer.document.diff_view import diff_review as diff_review_module
+            outcome = diff_review.diff_after_build(pdf_filename)
+            if notify:
+                self._report_refresh_outcome(outcome, preview,
+                                             diff_review_module)
+            # 结果为空（与基线一致 / 没有可用 session）：空状态页要换成
+            # 对应说法，而不是一直停在"等待构建"。
+            if (self.mode == 'diff' and preview is not None
+                    and not preview.showing_diff_pdf):
+                self._show_diff_empty(preview)
+            return
+        # 还没有正式 PDF：走与手动构建按钮同一条动作，不直接碰
+        # build_system（构建模式/校验/保存提示都在 action 里）。
+        action = self.workspace.actions.actions.get('build')
+        if action is not None:
+            action.activate(None)
+
+    def _report_refresh_outcome(self, outcome, preview, module):
+        '''把"没做成"的原因说给用户听（成功时不打扰：结果自会显示）。'''
+        if outcome == module.DIFF_IDENTICAL:
+            toast.show(_('No changes since the baseline.'), timeout=3,
+                       key='diff_refresh_nochange')
+        elif outcome == module.DIFF_NO_BASELINE:
+            toast.show(_('Set a baseline first.'), timeout=3,
+                       key='diff_refresh_nobaseline')
+        elif outcome == module.DIFF_NO_SESSION:
+            toast.show(_('The typeset diff needs a running PhiTeX build.'),
+                       timeout=4, key='diff_refresh_nosession')
+
+
+    def _report_baseline_failure(self, reason):
+        messages = {
+            'not-latex': _('Diff works on LaTeX documents only.'),
+            'disabled': _('Diff is turned off in Preferences → General → AI Settings.'),
+            'unsaved': _('Save the document before taking a baseline.'),
+            'no-toolchain': _('This document has no build chain yet.'),
+            'snapshot-failed': _('Could not take a baseline snapshot here.'),
+            'no-git': _('This folder is not a Git repository.'),
+        }
+        message = messages.get(reason)
+        if message is None:
+            return
+        toast.show(message, timeout=4)
 
     def on_diff_position_changed(self, preview):
         '''导航器所指的改动变了（进入 diff 视图 / 上一下一处 / 点击高亮）。'''
@@ -341,10 +632,120 @@ class PreviewPanelPresenter(object):
         if preview is not None:
             preview.step_diff_change(-1)
 
+    def on_diff_accept_current(self):
+        """接受导航器当前指着的这一处。
+
+        与弹窗里的 Accept 走同一条业务路径（DiffReview.accept_block），
+        只是省掉一次点开弹窗的操作——审阅时最常用的就是"这处没问题，继续"。
+        """
+        preview = self._target_preview()
+        if preview is None:
+            return
+        index = preview.diff_change_index
+        visible = preview.visible_diff_rectangles() if hasattr(
+            preview, 'visible_diff_rectangles') else []
+        if not isinstance(index, int) or not 0 <= index < len(visible):
+            index = 0
+        if not visible:
+            return
+        block_id = visible[index].get('block_id')
+        diff_review = self._target_diff_review()
+        if diff_review is None or not block_id:
+            return
+        if diff_review.accept_block(block_id):
+            preview.step_diff_change(1)
+
     def on_diff_nav_next(self):
         preview = self._target_preview()
         if preview is not None:
             preview.step_diff_change(1)
+
+    def _sync_diff_git_watch(self):
+        """订阅当前目标文档所属仓库的 state_changed。
+
+        GitRepository 已经监听 `.git/index` 与 `.git/HEAD`（500ms 去抖），
+        提交/切分支都会触发 state_changed。这里只是搭上这班车：基线跟着
+        HEAD 前移，然后重算——用户在 Diff 档里提交之后，画面会自动更新到
+        "相对新提交的改动"，不用切走再切回。
+        """
+        repo = None
+        try:
+            from setzer.vcs.git_repository import GitRepository
+            document = self._target_document()
+            if document is not None and document.get_filename():
+                repo = GitRepository.get_for_path(document.get_filename())
+        except Exception:
+            repo = None
+        if repo is self._diff_git_repo:
+            return
+        if self._diff_git_repo is not None:
+            try:
+                self._diff_git_repo.disconnect('state_changed',
+                                               self.on_diff_repo_state_changed)
+            except (KeyError, AttributeError):
+                pass
+        self._diff_git_repo = repo
+        if repo is not None:
+            try:
+                repo.connect('state_changed', self.on_diff_repo_state_changed)
+            except AttributeError:
+                self._diff_git_repo = None
+
+    def on_diff_repo_state_changed(self, repo):
+        """仓库状态变了（可能是提交）：前移基线并重算。
+
+        只在真的前移了才动画面——普通的文件保存也会触发 state_changed，
+        那种情况基线没变，不需要重算（否则每存一次都白跑一次 compare）。
+        """
+        if self._diff_git_repo is not None and repo is not self._diff_git_repo:
+            return
+        diff_review = self._target_diff_review()
+        advance = getattr(diff_review, 'refresh_git_baseline', None)
+        if not callable(advance):
+            return
+        try:
+            advanced = advance()
+        except Exception:
+            advanced = False
+        if not advanced:
+            return
+        if self._target_preview() is not None:
+            self._start_diff_refresh()
+        self._sync_diff_navigator()
+        self._sync_diff_status()
+        self._sync_diff_unread(self._target_preview())
+
+    def _sync_diff_unread(self, preview=None):
+        """Diff 档的"有新改动"圆点。
+
+        判据是"这一版结果我还没在 Diff 档里看过"，而不是"有结果"：
+        后者会让圆点在每次构建后重新亮起，哪怕用户正看着同一批改动。
+        """
+        preview = preview if preview is not None else self._target_preview()
+        result = getattr(preview, 'diff_result', None) if preview is not None else None
+        if result is None or self.mode == 'diff':
+            if self.mode == 'diff' and result is not None:
+                # 正在看：记为已看过，切走后不再点亮。
+                self._diff_seen_result = self._result_identity(result)
+            else:
+                self._diff_seen_result = None
+            self.view.set_diff_unread(False)
+            return
+        identity = self._result_identity(result)
+        unread = identity != self._diff_seen_result
+        self.view.set_diff_unread(unread)
+
+    @staticmethod
+    def _result_identity(result):
+        """结果的"身份"：同一版结果重复送达不该再点亮圆点。
+
+        用改动条数 + 首个块指纹做摘要：内容变了就必须亮，内容没变就不亮。
+        """
+        if not result:
+            return None
+        changes = result.get('changes') or ()
+        first = changes[0].get('block_id') if changes else None
+        return (len(changes), first, bool(result.get('failed')))
 
     def _sync_diff_navigator(self):
         '''工具栏 diff 导航器的显隐与 "2/9" 状态。
@@ -354,7 +755,7 @@ class PreviewPanelPresenter(object):
         preview = self._target_preview()
         total = 0
         if preview is not None and preview.showing_diff_pdf:
-            total = len(preview.diff_rectangles)
+            total = len(preview.visible_diff_rectangles())
         visible = self.mode == 'diff' and total > 0
         self.view.set_diff_nav_visible(visible)
         if not visible:
@@ -364,10 +765,36 @@ class PreviewPanelPresenter(object):
             index = 0
         self.view.set_diff_nav_state(index, total)
 
-    def _diff_available(self):
-        '''当前预览目标是否有一份可切换查看的 diff 结果（失败的不算）。'''
+    def _sync_diff_status(self):
+        """工具栏的刷新态、来源说明与改动计数。
+
+        只看"有多少处改动"，不再按归属过滤：跟随 Git 基线之后，提交前的
+        改动本来就是人和 agent 混在一起的，让用户先选"按谁筛"只会多一层
+        无用的决策。
+        """
         preview = self._target_preview()
-        return preview is not None and preview.diff_result_usable
+        in_diff = self.mode == 'diff'
+        refreshing = bool(preview is not None and preview.diff_refreshing)
+        self.view.set_diff_refreshing(refreshing)
+        result = getattr(preview, 'diff_result', None) if preview is not None else None
+        diff_review = self._target_diff_review()
+        untracked = bool(getattr(diff_review, 'baseline_file_untracked', False))
+        if untracked:
+            # 文件不在基线提交里：整篇都是新增。这是正确语义（一个本该被
+            # 跟踪的 .tex 反而被排除在外，本身不是 diff 要纠正的状况），
+            # 但需要一句话解释，否则看到满屏"新增"会以为数据坏了。
+            self.view.set_diff_source_hint(
+                _('This file is not in the last commit, so all of it shows '
+                  'as added.'))
+        elif result is not None and result.get('source') == 'git':
+            self.view.set_diff_source_hint(
+                _('Comparing the working tree with the last commit.'))
+        else:
+            self.view.set_diff_source_hint(None)
+        count = preview.visible_change_count() if preview is not None else 0
+        self.view.set_diff_count(count if in_diff else 0)
+
+
 
     def _target_preview(self):
         '''预览目标文档的 Preview（多文件工程里是 root 的那份）。
@@ -412,9 +839,13 @@ class PreviewPanelPresenter(object):
         self.set_mode(name)
 
     def _sync_mode_action_state(self):
+        '''同步"当前模式"两个有状态动作（命令面板按 state 渲染条目）。'''
         action = self.workspace.actions.actions.get('toggle-preview-snippet-mode')
         if action is not None:
             action.set_state(GLib.Variant.new_boolean(self.mode == 'snippet'))
+        diff_action = self.workspace.actions.actions.get('toggle-diff-view')
+        if diff_action is not None:
+            diff_action.set_state(GLib.Variant.new_boolean(self.mode == 'diff'))
 
     def _show_snippet_document(self):
         '''片段模式的可见子与跟踪目标（目标是 self.document，即正在编辑的

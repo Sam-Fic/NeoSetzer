@@ -527,8 +527,8 @@ class BuildLogDialogController(object):
         if not document.save_to_disk():
             # 保存失败，中止 AI fix（toast 已由 save_to_disk 弹出）
             return
-        # AI diff 基线：发送前快照正文（与批注入口同一 helper，静默不武装）。
-        self.build_log.workspace.snapshot_ai_baseline(document)
+        # Diff 基线：发送前快照正文（与批注入口同一 helper，失败不阻塞发送）。
+        self.build_log.workspace.snapshot_diff_baseline(document, source='ai')
 
         # agent_runner 的本地化钩子已在 _initiate_ai_fix 设置（发送必经该入口）。
         # VTE 可用且内嵌终端开启：经共享 AgentSession 注入（与批注同一会话，

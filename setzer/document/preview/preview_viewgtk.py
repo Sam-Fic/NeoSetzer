@@ -92,10 +92,15 @@ class PreviewView(Gtk.Box):
         self.drawing_area = self.content.content
 
         self.blank_slate = BlankSlateView()
+        # Diff 档的空状态页：没有结果时不是"什么都没有"，而是明确告诉
+        # 用户"在比什么、怎么取基线、为什么没结果"。这是把"出现时机不可
+        # 预测"变成可预期入口的那一半——档位恒在，页内说明永远可查。
+        self.diff_empty = DiffEmptyView()
 
         self.stack = Gtk.Stack()
         self.stack.set_vexpand(True)
         self.stack.add_named(self.blank_slate, 'blank_slate')
+        self.stack.add_named(self.diff_empty, 'diff_empty')
         self.stack.add_named(self.content.view, 'pdf')
 
         self.overlay = Gtk.Overlay()
@@ -462,3 +467,154 @@ class BlankSlateView(Gtk.Box):
                 self.status_page.set_icon_name('dialog-error-symbolic')
 
 
+
+
+class DiffEmptyView(Gtk.Box):
+    '''Diff 档没有结果时的空状态：说明"在比什么 / 怎么取基线 / 为什么没有"。
+
+    设计取舍：不用一句"没有改动"打发过去。这个视图存在的意义就是让"什么
+    时候会出现 diff"从"不可预测"变成"用户自己按出来的"——所以三条入口都
+    摆在这里（立刻取基线 / 对比 HEAD / 重新比较），并如实列出当前不可用的
+    原因（没编译过、引擎不支持、开关关了）。
+
+    结构用 Adw.StatusPage（与预览的 blank_slate 同规格）：紧凑侧栏下
+    `.compact` 的 64px 图标档，标题 + 说明 + 一组按钮 + 一行原因说明。
+    '''
+
+    def __init__(self):
+        Gtk.Box.__init__(self, orientation=Gtk.Orientation.VERTICAL)
+        self.set_vexpand(True)
+        self.set_hexpand(True)
+
+        self.status_page = Adw.StatusPage()
+        self.status_page.add_css_class('compact')
+        self.status_page.set_icon_name('view-dual-symbolic')
+        self.status_page.set_title(_('Nothing to compare yet'))
+        self.status_page.set_description(
+            _('Set a baseline first: Diff then shows what changed since '
+              'that point.'))
+        self.status_page.set_vexpand(True)
+        self.append(self.status_page)
+
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        content.set_halign(Gtk.Align.CENTER)
+
+        actions = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        actions.set_halign(Gtk.Align.CENTER)
+
+        # 入口各自配一句"它比的是什么"，避免用户以为三个按钮等价。
+        self.baseline_button = self._action_button(
+            _('Set Baseline Now'),
+            _('Compare against the document as it is right now'))
+        self.head_button = self._action_button(
+            _('Compare with HEAD'),
+            _('Compare the working tree against the last commit'))
+        self.refresh_button = self._action_button(
+            _('Refresh'),
+            _('Re-run the comparison with the current baseline'))
+
+        self._on_set_baseline = None
+        self._on_compare_head = None
+        self._on_refresh = None
+        self.baseline_button.connect(
+            'clicked', lambda button: self._invoke(self._on_set_baseline))
+        self.head_button.connect(
+            'clicked', lambda button: self._invoke(self._on_compare_head))
+        self.refresh_button.connect(
+            'clicked', lambda button: self._invoke(self._on_refresh))
+
+        actions.append(self.baseline_button)
+        actions.append(self.head_button)
+        actions.append(self.refresh_button)
+        content.append(actions)
+        self._actions_box = actions
+        self._content_box = content
+
+        # 补充说明：无可用入口时写明原因，而不是让按钮静静地点不动。
+        self.hint = Gtk.Label()
+        self.hint.set_wrap(True)
+        self.hint.set_justify(Gtk.Justification.CENTER)
+        self.hint.set_xalign(0.5)
+        self.hint.set_max_width_chars(34)
+        self.hint.add_css_class('dimmed')
+        self.hint.set_visible(False)
+        content.append(self.hint)
+
+        self.status_page.set_child(content)
+
+    def _action_button(self, label, tooltip):
+        button = Gtk.Button(label=label)
+        button.set_tooltip_text(tooltip)
+        button.update_property([Gtk.AccessibleProperty.LABEL], [label])
+        return button
+
+    @staticmethod
+    def _invoke(callback):
+        if callback is not None:
+            callback()
+
+    def set_handlers(self, set_baseline, compare_head, refresh):
+        self._on_set_baseline = set_baseline
+        self._on_compare_head = compare_head
+        self._on_refresh = refresh
+
+    def set_state(self, has_baseline, baseline_label=None, head_available=True,
+                  reason=None, matches_baseline=False):
+        '''刷新空状态。
+
+        三种处境，文案必须分开（旧版只有一句"Set a baseline first"，
+        用户撤销掉所有改动后会读到"还没有可比较的内容"，以为功能坏了）：
+
+        * 没有基线 → 教用户怎么取基线；
+        * 有基线、此刻与基线一致 → 明确说"没有改动"，并保留 Refresh，
+          因为差异可能只是还没编译出来；
+        * 有基线、还没等到构建 → 说"等待构建"。
+
+        `has_baseline=True` 时不给「Set Baseline Now」：再点一次会把自己的
+        改动抹成新基线，看起来像"diff 突然空了"。
+
+        `head_available=True`（文档在 git 仓库里）时，主入口是「Compare
+        with HEAD」——Diff 的本义就是"相对上一次提交改了什么"，人改的和
+        agent 改的都在里面。
+        '''
+        self.baseline_button.set_visible(not has_baseline)
+        self.head_button.set_visible(not has_baseline and head_available)
+        self.head_button.set_sensitive(head_available)
+        self.refresh_button.set_visible(has_baseline)
+        # 有 git 可用时把"与 HEAD 比较"排到最前（它是默认语义），
+        # 手动取基线降为备选。Gtk.Box 没有 insert，用 reorder_child_after。
+        if head_available:
+            self._actions_box.reorder_child_after(self.head_button,
+                                                 self.baseline_button)
+        else:
+            self._actions_box.reorder_child_after(self.baseline_button,
+                                                 self.head_button)
+        if not has_baseline:
+            self.status_page.set_title(_('See what changed since the last commit')
+                                       if head_available
+                                       else _('Nothing to compare yet'))
+            self.status_page.set_description(
+                _('Including your own edits and the agent\'s. Nothing to '
+                  'commit or install — this is just a view.')
+                if head_available else
+                _('Set a baseline first: Diff then shows what changed since '
+                  'that point.'))
+        elif matches_baseline:
+            self.status_page.set_title(_('No changes'))
+            self.status_page.set_description(
+                _('The document is identical to the baseline.'))
+        else:
+            self.status_page.set_title(_('Nothing to compare yet'))
+            if baseline_label:
+                self.status_page.set_description(
+                    _('Comparing against: {}. Waiting for a build to produce '
+                      'changes.').format(baseline_label))
+            else:
+                self.status_page.set_description(
+                    _('A baseline is set. Waiting for a build to produce changes.'))
+        if reason:
+            self.hint.set_text(reason)
+            self.hint.set_visible(True)
+        else:
+            self.hint.set_text('')
+            self.hint.set_visible(False)

@@ -56,6 +56,7 @@ _DIFF_FILL_ALPHA = 0.20
 _DIFF_STROKE_ALPHA = 0.65
 
 
+
 class PreviewPresenter(object):
 
     def __init__(self, preview, page_renderer, view):
@@ -134,12 +135,17 @@ class PreviewPresenter(object):
             # 成功加载新 PDF 时清除上次的构建失败提示。
             self.view.hide_pdf_load_failed()
             self.page_renderer.activate()
-            self.show_pdf()
+            if getattr(self.preview, 'diff_empty_shown', False):
+                # 用户正停在 Diff 档的空状态里（没有基线/还没出结果）：
+                # 后台构建不该把他拽到正式 PDF 上。空状态页留着，构建完成
+                # 后若真出了结果，set_diff_result 会正常接管。
+                self.show_diff_empty()
+            else:
+                self.show_pdf()
         else:
             # 回到空白状态（无旧 PDF 可回退）时也清除失败提示。
             self.view.hide_pdf_load_failed()
-            self.show_blank_slate()
-        # 文档切换 / PDF 重置:徽章失去意义,取消挂起的 hide 定时器
+            self.show_blank_slate()        # 文档切换 / PDF 重置:徽章失去意义,取消挂起的 hide 定时器
         # 并立即隐藏(下一帧 draw 不再画徽章)。
         self.view.cancel_page_indicator_timer()
         if self.view.is_page_indicator_visible():
@@ -153,52 +159,47 @@ class PreviewPresenter(object):
         self.view.set_external_pdf_state(state)
 
     def on_diff_state_changed(self, preview):
-        '''AI diff 结果变化 → toast 通知（瞬时反馈）。
+        '''Diff 结果变化 → toast 通知（瞬时反馈）。
 
-        刻意不用横幅：可重复查看的入口是工具栏分段控件的 diff 档，它跟着
-        结果同生同灭，横幅承担的就只剩"提醒一次"——而 agent 会多轮迭代，
-        横幅每轮把整块 PDF 往下推一次，是持续打扰。toast 带一个动作按钮，
-        保证"提醒一次"这条路上也有一步到位的入口（档位需要用户自己发现）。
+        刻意不用横幅：可重复查看的入口是预览工具栏的 diff 档，它现在**常驻**
+        （不再随结果消失），横幅承担的就只剩"提醒一次"——而 agent 会多轮
+        迭代，横幅每轮把整块 PDF 往下推一次，是持续打扰。
+
+        只在 **agent 参与**时才弹：人自己改文档时，界面本身已经有足够反馈
+        （PDF 重排、构建状态），再弹一条只是噪音。文案只说处数，不区分
+        归属——用户看的是"共几处改动"，不是"哪处是谁改的"。
         '''
         result = preview.diff_result
         if result is None:
             return
-        if result.get('source', 'ai') != 'ai':
-            # 非 AI 来源（Git 页的「工作区 vs HEAD」diff）：静默。用户是在
-            # Git 页主动点击的，预览自动切到 diff 档已是反馈；失败场景由
-            # Git 页 show_error 报告。两条 AI toast（编辑完成 / 排版失败）
-            # 都不适用。
+        if result.get('source', 'ai') == 'git':
+            # Git 页的「工作区 vs HEAD」：用户主动点击触发，预览自动切到
+            # diff 档已是反馈；失败由 Git 页 show_error 报告。不弹这两条。
             return
         if result.get('failed'):
             # diff 构建自己编译失败：报告失败，绝不假装成功（papilot 的
             # 原则——失败要么报出来，要么不出结果，不出"截断的成功"）。
             toast_helpers.show(
-                _('Failed to typeset the AI diff; the document may have errors'),
-                timeout=5, throttle_ms=8000, key='ai_diff_failed',
+                _('Failed to typeset the diff; the document may have errors'),
+                timeout=5, throttle_ms=8000, key='diff_view_failed',
                 overlay=self.view.toast_overlay)
+            return
+        # 只在自己改的时候弹：人改文档时界面本身已经在变（PDF 重排、
+        # 光标、构建状态），再来一条"有 N 处改动"是纯噪音。判断依据是
+        # 账本里有没有 agent 参与（见 ProvenanceLedger.agent_touched）。
+        if not preview.agent_touched():
             return
         count = result.get('change_count') or 0
         if count <= 0:
             return
-        # 措辞跟内容走：用户手改后 diff 是"基线 → 当前正文"的混合视图，
-        # 再说"AI edited"就是把用户的修改记到 AI 头上。
-        document = getattr(preview, 'document', None)
-        build_system = getattr(document, 'build_system', None)
-        ai_diff = getattr(build_system, 'ai_diff', None) if build_system else None
-        human_edited = bool(getattr(ai_diff, 'human_edited_since_baseline', False))
-        if human_edited:
-            message = ngettext('Document changed since the AI task: {} change',
-                               'Document changed since the AI task: {} changes',
-                               count).format(count)
-        else:
-            message = ngettext('AI edited this document: {} change',
-                               'AI edited this document: {} changes', count).format(count)
+        message = ngettext('The agent changed {} place',
+                           'The agent changed {} places', count).format(count)
         pages = result.get('pages')
         if pages:
             message = '{} · {}'.format(
                 message, ngettext('{} page', '{} pages', pages).format(pages))
         # throttle：agent 连续几轮编辑会在几秒内连出结果，5s 窗口内只说一次。
-        toast_helpers.show(message, timeout=5, throttle_ms=5000, key='ai_diff_ready',
+        toast_helpers.show(message, timeout=5, throttle_ms=5000, key='diff_view_ready',
                            overlay=self.view.toast_overlay,
                            button_label=_('Show Diff'),
                            on_button_clicked=self.show_diff_view)
@@ -305,8 +306,21 @@ class PreviewPresenter(object):
         self.view.stack.set_visible_child_name('blank_slate')
 
     def show_pdf(self):
+        self.preview.diff_empty_shown = False
         self.view.stack.set_visible_child_name('pdf')
         self.view.drawing_area.queue_draw()
+
+    def show_diff_empty(self):
+        '''显示 Diff 空状态（没有结果可看时，档位里的落地页）。
+
+        与 show_blank_slate 不是一回事：那个说"还没编译/编译失败"，这个
+        说"没有基线可比 / 还没有改动"，并给出取基线的入口。
+
+        `diff_empty_shown` 让随后的构建回调知道"用户停在 Diff 档"，从而
+        不把画面拽回正式 PDF（见 on_pdf_changed）。
+        '''
+        self.preview.diff_empty_shown = True
+        self.view.stack.set_visible_child_name('diff_empty')
 
     def start_fade_loop(self):
         # 上一次淡出还没走完就又来一次高亮 = 构建比 highlight_duration 还密，
@@ -604,13 +618,17 @@ class PreviewPresenter(object):
         ctx.set_operator(cairo.Operator.OVER)
 
     def draw_diff_rectangles(self, ctx, page_number):
-        '''AI diff 高亮（仅 diff 视图）：按 kind 着色的持久矩形。
+        '''Diff 高亮（仅 diff 视图）：按 kind 着色的持久矩形 + 归属色带。
 
         与 synctex/文字选择同一 device 叠层机制（分数缩放下与纹理文字严格
         对齐），但有三点不同：固定 alpha 不淡出（这是审阅标注，不是一闪而过
-        的定位提示）；多色（kind → 绿/红/琥珀）；OVER 而非 MULTIPLY——
+        的定位提示）；多色（kind → 绿/红/蓝/琥珀）；OVER 而非 MULTIPLY——
         MULTIPLY 在彩色叠加多层时会越叠越黑，diff 高亮需要可预期的颜色。
         正式 PDF 上恒不绘制：矩形坐标属于 diff PDF，页面对不上。
+
+        归属（owner）用左缘一条竖带表达，不参与填充色：kind 已占满红绿蓝
+        琥珀，再拿颜色说归属必然撞车。unknown / external 不画色带——不声称
+        任何归属，比猜一个更诚实。
         '''
         preview = self.preview
         if not preview.showing_diff_pdf or preview.diff_result is None:
@@ -643,17 +661,18 @@ class PreviewPresenter(object):
             ctx.stroke()
 
     def _get_diff_overlay(self, page, rectangles, layout, sw, sh):
-        '''AI diff 高亮 → 与纹理同尺寸的 device surface（多色 fill+stroke）。
+        '''Diff 高亮 → 与纹理同尺寸的 device surface（多色 fill+stroke + 色带）。
 
         密度换算同 _get_synctex_overlay（矩形已含 scale_factor）。缓存按
-        (矩形组, kind 组, 尺寸) 键控；不同 kind 各画各的颜色，一个 surface
-        承载整页所有 diff 矩形。'''
+        (矩形组, kind 组, 归属组, 尺寸) 键控；不同 kind 各画各的颜色，一个
+        surface 承载整页所有 diff 矩形。'''
         if sw <= 0 or sh <= 0:
             return None
         original_width, original_height = layout.get_page_original_size(page)
         dx = sw / int(original_width)
         dy = sh / int(original_height)
-        key = (tuple((r.x, r.y, r.width, r.height, r.kind) for r in rectangles), sw, sh)
+        key = (tuple((r.x, r.y, r.width, r.height, r.kind)
+                     for r in rectangles), sw, sh)
         entry = self._diff_overlay_cache.get(page)
         if entry is not None and entry[1] == key:
             return entry[0]

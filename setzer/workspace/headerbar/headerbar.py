@@ -373,9 +373,9 @@ class HeaderBar(object):
         if not cwd:
             self._toast(_('Please save the document first'))
             return
-        # AI diff 基线：这里不保存文档（用户可能有意留着 buffer 改动），
+        # Diff 基线：这里不保存文档（用户可能有意留着 buffer 改动），
         # 快照取 buffer 当前文本——与批注/build_log 入口不同，它们先落盘。
-        self.workspace.snapshot_ai_baseline(document)
+        self.workspace.snapshot_diff_baseline(document, source='ai')
 
         # 3. 取激活工具配置（找不到时回退第一个，与 _initiate_ai_fix 一致）
         # 3. 取激活工具配置（agent_runner.resolve_tool_config 优先按 active_tool_name，

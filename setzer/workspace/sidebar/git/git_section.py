@@ -50,7 +50,7 @@ from setzer.workspace.sidebar.git.diff_dialog import DiffWindow
 # workspace.create_document_from_filename 的可编译集合一致。
 LATEX_DIFF_EXTENSIONS = ('.tex', '.cls', '.sty', '.lco', '.loc', '.bib')
 
-# session compare 首跑要 prime + 重排，宽裕上限同 AiDiff.COMPARE_TIMEOUT_S。
+# session compare 首跑要 prime + 重排，宽裕上限同 DiffReview.COMPARE_TIMEOUT_S。
 PDF_DIFF_TIMEOUT_S = 600
 
 
@@ -678,15 +678,15 @@ class GitSection(object):
         '''PDF diff 的前置条件检查，通过返回 PhitexSession，否则 None。
 
         条件：活动文档有 build_system + preview（可编译可交付）、PhiTeX
-        ≥1.0.3（supports_compare）、watch session 存活、AI 审阅无在途
+        ≥1.0.3（supports_compare）、watch session 存活、Diff 无在途
         compare（JOB-diff session 并发会互相污染）。'''
         build_system = getattr(document, 'build_system', None)
         if build_system is None or getattr(document, 'preview', None) is None:
             return None
         if not PhitexSession.supports_compare():
             return None
-        ai_diff = getattr(build_system, 'ai_diff', None)
-        if ai_diff is None or ai_diff.is_query_running():
+        diff_review = getattr(build_system, 'diff_review', None)
+        if diff_review is None or diff_review.is_query_running():
             return None
         builder = build_system.builders.get('build_latex')
         session = getattr(builder, 'phitex_session', None) if builder else None
@@ -711,12 +711,12 @@ class GitSection(object):
             return True
         # 未保存的缓冲区不在磁盘态里，diff 会漏；先落盘（与提交同一纪律）。
         self._save_open_documents()
-        # 解除 AI 审阅武装：防止后续自动构建触发的 AI compare 覆盖本次
-        # git diff 结果（两者共用 preview 的 diff 槽位）。disarm 不打断
-        # JOB-diff——紧接着的 git compare 正要用它。
-        ai_diff = getattr(document.build_system, 'ai_diff', None)
-        if ai_diff is not None:
-            ai_diff.disarm()
+        # 解除 Diff 武装：防止后续自动构建触发的 compare 覆盖本次 git diff
+        # 结果（两者共用 preview 的 diff 槽位）。disarm 不打断 JOB-diff——
+        # 紧接着的 git compare 正要用它。
+        diff_review = getattr(document.build_system, 'diff_review', None)
+        if diff_review is not None:
+            diff_review.disarm()
         self._pdf_diff_running = True
         threading.Thread(target=self._pdf_diff_query,
                          args=(session, document, entry),
@@ -759,6 +759,10 @@ class GitSection(object):
             'errors': payload.get('errors') or [],
             'failed': False,
             'source': 'git',
+            # 归属：Git 对比的是"工作区 vs HEAD"，变更来源是编辑器之外的
+            # 历史——按账本判定会全落到 unknown，但至少要给出这个键，让
+            # 下游不必分支（缺键时 UI 会显示"未标注"，与这里一致）。
+            'owners': {},
         }
         preview.set_diff_result(result)
         presenter = getattr(preview, 'presenter', None)

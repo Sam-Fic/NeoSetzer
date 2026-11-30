@@ -157,23 +157,34 @@ class Preview(Observable):
         self.visible_synctex_rectangles = list()
         self.visible_synctex_rectangles_time = None
 
-        # ---- AI 编辑 diff（PhiTeX session compare）----
+        # ---- Diff（PhiTeX session compare）----
         # diff_result: 最近一次 compare 的结果 dict {'rectangles': [...],
         # 'changes': [...], 'pdf': diff PDF 绝对路径, 'pages': N,
-        # 'change_count': N}。矩形坐标属于 diff PDF（latexdiff 标记文档），
-        # 只在 diff 视图里绘制——正式 PDF 的页面上没有对应物（插入会把后续
-        # 内容推移到别的页），这是画在 diff 视图而非正式 PDF 的根本原因。
+        # 'change_count': N, 'owners': {n: {'owner', 'inferred'}}}。矩形坐标
+        # 属于 diff PDF（latexdiff 标记文档），只在 diff 视图里绘制——正式
+        # PDF 的页面上没有对应物（插入会把后续内容推移到别的页），这是画在
+        # diff 视图而非正式 PDF 的根本原因。
+        #
+        # 三层状态里这一层是 result（算出了什么），与"此刻看不看"无关：
+        # 关闭视图只清 showing_diff_pdf，结果保留，重开即时可见。
         self.diff_result = None
         # True = 预览正以覆盖方式显示 diff PDF。不动 pdf_filename / 外部监控 /
-        # 构建状态：构建管道对"预览正在看什么"无感知，新构建结果到达即自动
-        # 回到正式 PDF。
+        # 构建状态：构建管道对"预览正在看什么"无感知。
         self.showing_diff_pdf = False
+        # 构建期间正在原地刷新 diff 页（保留旧页 + 顶部状态条），见
+        # begin_diff_refresh / end_diff_refresh。
+        self._diff_refreshing = False
         # 当前生效的 diff 矩形（dict 列表，synctex 惯例 + kind）：仅 diff
         # 视图非空。layouter 重建布局时按它重放。
         self.diff_rectangles = list()
         # 导航器所指的改动下标（0-based，对应 diff_rectangles；None = 尚未
         # 定位）。进入 diff 视图落第一处，点击高亮会同步到被点的那处。
         self.diff_change_index = None
+        # 已接受的块指纹集合：接受的块不画高亮、不进导航、不计入未读。
+        # 由 DiffReview 从文档状态恢复并在接受时更新（见 blocks.py）。
+        self.diff_accepted_blocks = set()
+        # 预览正停在 Diff 空状态页（没有结果可看）：构建回调据此不抢画面。
+        self.diff_empty_shown = False
         # 进入 diff 视图时布局可能还没建好（页尺寸变了会作废 layout）：
         # 记下待办，布局建立后补一次定位。
         self._pending_diff_jump = False
@@ -251,17 +262,18 @@ class Preview(Observable):
         return candidate if os.path.exists(candidate) else None
 
     def on_pdf_updated(self, document):
-        # 新构建产出 → diff 视图的整页内容已被替换，旧的 diff 结果不再对应
-        # 眼前的 PDF：先落回正式 PDF 再加载。若这次构建属于新一轮 AI 编辑，
-        # AiDiff 随后会送来新的 diff_result，横幅再亮起来。
-        was_showing_diff = self.showing_diff_pdf
-        self.showing_diff_pdf = False
-        self.diff_rectangles = list()
+        '''新构建产出（正式 PDF 已换）。
+
+        以前这里无条件把 diff 视图落回正式 PDF：用户正在逐处审阅时，agent
+        每轮落盘都会把他踢出去——"时机不可预测"的主要来源。现在保留视图，
+        只把旧 diff 页标成"刷新中"；新 compare 结果到达后原地换页
+        （见 set_diff_result）。若这一轮根本没有 diff 可出（比如用户自己
+        按 F5、或 agent 改回了原文），结果会被清空进而正常落回。
+        '''
+        if self.showing_diff_pdf:
+            self.begin_diff_refresh()
+            return
         self.load_pdf()
-        if was_showing_diff:
-            # 通知面板把档位从 diff 拨回 pdf：这次构建不一定带来新 diff
-            # （用户手动 F5 也会走这里），档位不能悬在"亮着但内容是正式 PDF"。
-            self.add_change_code('diff_state_changed')
 
     def _initialize_pdf_from_filename(self):
         '''构造期按文档当前文件名自举一次 PDF 加载。
@@ -1503,11 +1515,16 @@ class Preview(Observable):
     # ---- AI 编辑 diff（PhiTeX session compare）----
 
     def set_diff_result(self, result):
-        '''AiDiff 交付 compare 结果（None = 清除，如 AI 没改或结果失效）。
+        '''DiffReview 交付 compare 结果（None = 清除，如文档回到基线）。
 
         只存状态 + 发 diff_state_changed：正式 PDF 上不画 diff 矩形（坐标
-        属于 diff PDF），横幅由 presenter 端按状态刷新。若用户正停留在
-        diff 视图而被清除（文档重置/结果失效），先落回正式 PDF。
+        属于 diff PDF），档位与提示由 presenter 端按状态刷新。若用户正停留
+        在 diff 视图而被清除（结果失效/基线被清），先落回正式 PDF。
+
+        与旧实现的一处关键差别：**在 diff 视图里收到新结果时保留视图**。
+        以前每次构建（包括用户手动 F5）都把用户踢回正式 PDF，然后再手动
+        切回来——这是"时机不可预测"里最烦人的一半。现在如果正在看 diff，
+        新结果直接原地换页（换不动就保持旧页 + 顶栏提示刷新中）。
         '''
         if result is None:
             self.diff_result = None
@@ -1520,59 +1537,191 @@ class Preview(Observable):
             self.add_change_code('diff_state_changed')
             return
         self.diff_result = result
+        if self.showing_diff_pdf:
+            # 正在看 diff：原地换页，别把视图顶回正式 PDF。
+            self.show_diff_pdf()
+            return
+        self.add_change_code('diff_state_changed')
+
+    def begin_diff_refresh(self):
+        '''compare 在途：保住当前 diff 页，只在工具栏显示"刷新中"。
+
+        直接清结果会让整块预览闪回正式 PDF，而 compare 首跑是秒级（要
+        prime + 重排），高频重排下就是肉眼可见的闪烁。'''
+        if not self.showing_diff_pdf or self._diff_refreshing:
+            return
+        self._diff_refreshing = True
+        self.add_change_code('diff_state_changed')
+
+    def end_diff_refresh(self):
+        if not self._diff_refreshing:
+            return
+        self._diff_refreshing = False
         self.add_change_code('diff_state_changed')
 
     def show_diff_pdf(self):
         '''以覆盖方式加载 diff PDF，并把 diff 矩形推给 layouter 绘制。
 
-        由预览面板的 diff 档驱动（见 PreviewPanelPresenter.set_mode）。'''
+        由预览面板的 diff 档驱动（见 PreviewPanelPresenter.set_mode）。
+
+        返回 True 表示 diff PDF 已经显示。失败时（临时产物被 phitex clean
+        掉/损坏）会清掉结果并通知：让档位落回 pdf + 空状态，而不是把用户
+        留在一张已经不存在的页面上（旧实现是静默 return，视图看起来像卡住）。
+        '''
         result = self.diff_result
         pdf_path = (result or {}).get('pdf')
         if not pdf_path or not os.path.isfile(pdf_path):
-            return
+            return self._discard_unloadable_diff()
         if not self.load_pdf(display_path=pdf_path):
-            return
+            return self._discard_unloadable_diff()
         self.showing_diff_pdf = True
-        self.diff_rectangles = result.get('rectangles') or list()
+        self.diff_empty_shown = False
+        self._diff_refreshing = False
+        self.diff_rectangles = self._decorate_diff_rectangles(
+            result.get('rectangles') or list())
         if self.layout is not None:
             self.layouter.update_diff_rectangles(self.layout)
         # 进入 diff 视图即落到当前/第一处改动：toast 说"有 N 处"之后，
         # 用户切过来不该还停在原 PDF 的滚动位置，靠肉眼找颜色。
-        total = len(self.diff_rectangles)
+        visible = self.visible_diff_rectangles()
+        total = len(visible)
         if total:
             index = self.diff_change_index
             if not isinstance(index, int) or not 0 <= index < total:
                 index = 0
             self.diff_change_index = index
-            if not self._scroll_to_rectangle(self.diff_rectangles[index]):
+            if not self._scroll_to_rectangle(visible[index]):
                 self._pending_diff_jump = True
+        else:
+            self.diff_change_index = None
         self.add_change_code('diff_position_changed')
         self.add_change_code('diff_state_changed')
+        return True
+
+    def _discard_unloadable_diff(self):
+        '''diff PDF 用不了：清掉结果，让档位落到空状态并给出原因。'''
+        self.diff_result = None
+        self.diff_rectangles = list()
+        self.diff_change_index = None
+        self._pending_diff_jump = False
+        self._diff_refreshing = False
+        if self.showing_diff_pdf:
+            self.showing_diff_pdf = False
+            self.load_pdf()
+        self.add_change_code('diff_view_load_failed')
+        self.add_change_code('diff_state_changed')
+        return False
+
+    def show_diff_empty(self, has_baseline=False, baseline_label=None,
+                        head_available=True, reason=None, handlers=None,
+                        matches_baseline=False):
+        '''进入 Diff 档的空状态页，并填好入口与原因。
+
+        对外的单一入口（面板 presenter 不知道 view 里有 diff_empty 这个
+        widget）：这样换实现只动一处，测试也不必造整棵 widget 树。
+
+        `handlers` 是 (取基线, 对比 HEAD, 刷新) 三个回调。按钮属于**面板**、
+        跨文档稳定，但 widget 是每文档一份，所以由调用方每次传进来挂上。
+        '''
+        self.diff_empty_shown = True
+        self.presenter.show_diff_empty()
+        view = getattr(self, 'view', None)
+        empty = getattr(view, 'diff_empty', None) if view is not None else None
+        if empty is None:
+            return
+        if handlers:
+            empty.set_handlers(*handlers)
+        empty.set_state(has_baseline, baseline_label=baseline_label,
+                        head_available=head_available, reason=reason,
+                        matches_baseline=matches_baseline)
 
     def show_main_pdf(self):
-        '''从 diff 视图回到正式 PDF（重新从磁盘加载，清除 diff 矩形）。'''
+        '''从 diff 视图回到正式 PDF（重新从磁盘加载，清除 diff 矩形）。
+
+        **不清结果**：这是"先去看别处"，不是"审阅结束"。回到 diff 档即可
+        原样重看——旧实现把"切走"与"关闭审阅"混在一起，才有了"关掉之后就
+        再也找不到"的问题。'''
         if not self.showing_diff_pdf:
             return
         self.showing_diff_pdf = False
+        self._diff_refreshing = False
         self.diff_rectangles = list()
         self.load_pdf()
         self.add_change_code('diff_state_changed')
 
+    # ---- 归属 ----
+
+    def _decorate_diff_rectangles(self, rectangles):
+        """给矩形补上块指纹（逐块接受/撤销要用）。
+
+        compare 的矩形只带 n，而接受是按块指纹判断的，所以从
+        result['changes'] 建一张 n → block_id 的对照表。
+        """
+        block_ids = {}
+        for change in (self.diff_result or {}).get('changes') or ():
+            if isinstance(change, dict) and change.get('block_id'):
+                block_ids[change.get('n')] = change['block_id']
+        decorated = []
+        for rectangle in rectangles:
+            item = dict(rectangle)
+            item['block_id'] = block_ids.get(rectangle.get('n'))
+            decorated.append(item)
+        return decorated
+
+    def visible_diff_rectangles(self):
+        """会画出来的矩形（导航器与计数都以此为准）。
+
+        只排除"已接受"的块：接受的意思是"这块我看过了，别再标记"，所以
+        它既不该画高亮，也不该进导航。不再按归属过滤——跟随 Git 基线之后，
+        提交前的改动本来就是人和 agent 混在一起的。
+        """
+        accepted = getattr(self, 'diff_accepted_blocks', None) or set()
+        return [rectangle for rectangle in self.diff_rectangles
+                if rectangle.get('block_id') not in accepted]
+
+    def agent_touched(self):
+        """这一轮改动里有没有 agent 参与（只影响 toast 弹不弹）。"""
+        build_system = getattr(self.document, 'build_system', None)
+        diff_review = getattr(build_system, 'diff_review', None)
+        ledger = getattr(diff_review, 'ledger', None) if diff_review else None
+        if ledger is None:
+            # 没有账本（测试桩 / 尚未武装）：当作"不确定"，不弹。
+            return False
+        try:
+            return bool(ledger.agent_touched())
+        except Exception:
+            return False
+
+    def visible_change_count(self):
+        """还有多少处改动待看（已接受的不算）。
+
+        以 changes 为准：矩形只在有排版坐标时存在，而计数应该永远可算。
+        """
+        result = self.diff_result or {}
+        changes = result.get('changes') or ()
+        accepted = getattr(self, 'diff_accepted_blocks', None) or set()
+        if changes:
+            return sum(1 for change in changes
+                       if isinstance(change, dict)
+                       and change.get('block_id') not in accepted)
+        return len(self.visible_diff_rectangles())
+
     def get_diff_change_by_n(self, change_n):
-        '''按 compare 的 n 字段反查 change dict（点击弹窗用）。'''
+        """按 compare 的 n 字段反查 change dict（点击弹窗用）。"""
         for change in (self.diff_result or {}).get('changes') or []:
             if isinstance(change, dict) and change.get('n') == change_n:
                 return change
         return None
 
     def jump_to_diff_change(self, index):
-        '''跳到第 index 处改动（0-based，diff_rectangles 的下标）。
+        '''跳到第 index 处改动（0-based，**当前过滤下**的下标）。
 
         复用 synctex 正向同步的 _scroll_to_rectangle：它已处理 per-page 页顶、
         缩放因子与"只在下缘高出视口 30% 时动"的滚动策略。布局尚未建立
         （diff PDF 页尺寸与正式 PDF 不同会作废 layout）时记待办，等
         setup_layout_and_zoom_levels 建好布局再补跳。'''
-        total = len(self.diff_rectangles)
+        visible = self.visible_diff_rectangles()
+        total = len(visible)
         if total == 0:
             return False
         try:
@@ -1583,7 +1732,7 @@ class Preview(Observable):
         if index != self.diff_change_index:
             self.diff_change_index = index
             self.add_change_code('diff_position_changed')
-        if self._scroll_to_rectangle(self.diff_rectangles[index]):
+        if self._scroll_to_rectangle(visible[index]):
             return True
         if self.layout is None:
             self._pending_diff_jump = True
@@ -1591,7 +1740,7 @@ class Preview(Observable):
 
     def step_diff_change(self, delta):
         '''上一处/下一处（delta = ±1）。不循环：审阅有终点。'''
-        total = len(self.diff_rectangles)
+        total = len(self.visible_diff_rectangles())
         if total == 0:
             return False
         current = self.diff_change_index
@@ -1603,8 +1752,9 @@ class Preview(Observable):
         '''点击高亮矩形时把导航器拨到对应那处（不滚动——用户已经在那儿）。
 
         change_n 找不到（矩形与 changes 理论上同源，找不到只可能是数据
-        异常）时保持导航器不动。'''
-        for index, rectangle in enumerate(self.diff_rectangles):
+        异常）时保持导航器不动。下标按**当前过滤**计算：被过滤掉的矩形
+        点不到（也已不绘制），所以必然在可见列表里。'''
+        for index, rectangle in enumerate(self.visible_diff_rectangles()):
             if rectangle.get('n') == change_n:
                 if self.diff_change_index != index:
                     self.diff_change_index = index
@@ -1618,8 +1768,9 @@ class Preview(Observable):
             return
         self._pending_diff_jump = False
         index = self.diff_change_index
-        if isinstance(index, int) and 0 <= index < len(self.diff_rectangles):
-            self._scroll_to_rectangle(self.diff_rectangles[index])
+        visible = self.visible_diff_rectangles()
+        if isinstance(index, int) and 0 <= index < len(visible):
+            self._scroll_to_rectangle(visible[index])
 
     def _apply_pending_view_anchor(self):
         '''几何变化重建布局后，把视野还原到原来的「页号 + 页内比例」。'''
@@ -1640,29 +1791,38 @@ class Preview(Observable):
     def diff_result_usable(self):
         '''diff 结果是否存在**且可看**（diff PDF 没排出来的失败结果不算）。
 
-        档位显隐、能否进入 diff 模式都以此为准：失败结果仍保留在
-        diff_result 里（错误信息不丢），只是不作为可切换的内容。'''
+        "能否进入 diff 模式"以此为准：失败结果仍保留在 diff_result 里
+        （错误信息不丢），只是不作为可切换的内容。
+        '''
         result = self.diff_result
         return result is not None and not result.get('failed')
 
-    def end_diff_review(self):
-        '''手动结束本轮 AI 审阅（工具栏结束按钮）。
+    @property
+    def diff_refreshing(self):
+        return self._diff_refreshing
 
-        清结果（档位/结束按钮随之消失、diff 视图落回正式 PDF），并把
-        AiDiff 解除武装 + 停 JOB-diff。与"切走档位"的语义区分：切走只是
-        去看别的内容，结果保留；这里是明确说"这轮我看完了"。'''
+    def end_diff_review(self):
+        '''关闭 Diff 视图（工具栏结束按钮）。
+
+        清结果（视图落回正式 PDF），并停掉 JOB-diff 旁路构建——**但保留
+        基线**。基线独立于视图生命周期，重开 Diff 时能立刻重算；旧实现
+        在这里连基线一起清，于是"关掉就再也回不去"。
+
+        显式丢弃基线是另一个动作（工具栏 Clear baseline / 新一轮取基线）。
+        '''
         self.diff_result = None
         self.diff_rectangles = list()
         self.diff_change_index = None
         self._pending_diff_jump = False
+        self._diff_refreshing = False
         if self.showing_diff_pdf:
             self.showing_diff_pdf = False
             self.load_pdf()
         self.add_change_code('diff_state_changed')
         build_system = getattr(self.document, 'build_system', None)
-        ai_diff = getattr(build_system, 'ai_diff', None)
-        if ai_diff is not None:
-            ai_diff.end_review()
+        diff_review = getattr(build_system, 'diff_review', None)
+        if diff_review is not None:
+            diff_review.end_review()
 
     def init_backward_sync(self, x_offset, y_offset):
         if self.layout == None:

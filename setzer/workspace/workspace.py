@@ -477,6 +477,13 @@ class Workspace(Observable):
                 # 也不应吞掉编程错误（如 NameError）。
                 print(f'Warning: could not apply pending latex state: {e}')
 
+        # Diff 基线：会话恢复时文档是轻量构造的（没有 build_system），
+        # 基线先寄存在文档上；工具链就绪这一刻才装得上。
+        try:
+            DocumentSettings.apply_pending_diff_baseline(document)
+        except (KeyError, TypeError, ValueError, AttributeError) as e:
+            print(f'Warning: could not apply pending diff baseline: {e}')
+
         if document in self.open_documents:
             self.add_change_code('latex_toolchain_ready', document)
             # 新挂接的工具链可能带有恢复出的编译日志（会话恢复路径），
@@ -1616,12 +1623,55 @@ class Workspace(Observable):
             self._annotation_sender = AnnotationSender(self)
         return self._annotation_sender
 
-    def snapshot_ai_baseline(self, document):
-        '''AI 发送时刻快照正文，武装该文档的 AI diff 显示。
+    def has_live_agent_session(self):
+        '''侧栏里是否有活着的 agent 会话（决定"要不要为外部写入自动取基线"）。
 
-        三个 AI 发送入口（批注 / build_log fix / headerbar 终端按钮）都调
-        这一个 helper——这是 diff 触发范围"仅 AI 编辑"的实现点：快照即武装，
-        之后 AiDiff 在构建成功后自行判断要不要 compare。
+        保守实现：懒创建过的会话集合里只要有一个 is_alive() 就算。没有会话
+        集合时返回 False（不为这个判断去新建一个会话）。
+        '''
+        sessions = self._agent_sessions
+        if sessions is None:
+            return False
+        for session in getattr(sessions, 'sessions', ()):
+            is_alive = getattr(session, 'is_alive', None)
+            try:
+                if callable(is_alive) and is_alive():
+                    return True
+            except Exception:
+                continue
+        return False
+
+    def arm_diff_baseline_for_external_write(self, document):
+        '''用户自己的 agent 在终端里改了文件、而并非经 NeoSetzer 发送时，
+        补一份基线，让 Diff 仍然能看到"从哪儿开始变的"。
+
+        为什么需要这一条：三个 AI 发送入口会自动取基线，但"在侧栏终端里
+        直接跟 agent 对话"（或用户自己跑脚本）没有入口可挂——那时文档变了
+        却永远没有基线，Diff 永远显示空状态。这是"出现时机不可预测"的另一半。
+
+        只在两件事同时成立时武装：agent 会话活着、这份文档还没基线。
+        已有基线时**不覆盖**——那会把已经记录下来的改动起点抹掉，看起来
+        像"diff 突然只剩最近的改动"。
+        '''
+        if document is None or not document.is_latex_document():
+            return False
+        build_system = getattr(document, 'build_system', None)
+        diff_review = getattr(build_system, 'diff_review', None)
+        if diff_review is None or diff_review.has_baseline:
+            return False
+        if not self.has_live_agent_session():
+            return False
+        ok, _reason = self.snapshot_diff_baseline(document, source='ai')
+        return ok
+
+    def snapshot_diff_baseline(self, document, source='ai'):
+        '''取一份 Diff 基线并武装该文档的审阅视图。
+
+        三个自动入口（批注 / build_log fix / headerbar 终端按钮）都调这一个
+        helper，source='ai'：基线 = 发送时刻的正文，之后 DiffReview 在构建
+        成功后自行判断要不要 compare。手动「Set baseline」与「Compare with
+        HEAD」也走这里，只是 source 不同（'manual' / 'git'）——三者的差别只在
+        文案与归属推断的初始假设，compare 本身完全一致。
 
         基线两条通道：
         * **git 通道**：文档目录在 git 仓库里（或其父目录是）→ 发一份私有
@@ -1631,32 +1681,67 @@ class Workspace(Observable):
           子文件改动看不见（PhiTeX OldCopy 语义）。
 
         注意 headerbar 入口不落盘，所以快照正文一律取 buffer 的
-        get_all_text()，不能绑在 save_to_disk 上。非 LaTeX 文档 / 未保存 /
-        开关关闭 → 静默不武装（返回 False，调用方不需要处理）。
+        get_all_text()，不能绑在 save_to_disk 上。
+
+        返回 (ok, reason)。reason 是给 UI 看的失败原因键（None 表示成功）：
+        'not-latex' / 'disabled' / 'unsaved' / 'no-toolchain' / 'snapshot-failed'。
+        旧实现只返回 bool，于是"AI 任务跑完却什么都没出现"时用户与开发者
+        都无从判断卡在哪一步——这是"出现时机不可预测"的一半来源。
         '''
         if document is None or not document.is_latex_document():
-            return False
+            return False, 'not-latex'
         settings = ServiceLocator.get_settings()
-        if not settings.get_value('preferences', 'ai_diff_display'):
-            return False
+        if not settings.get_value('preferences', 'diff_view_enabled'):
+            return False, 'disabled'
         filename = document.get_filename()
         if filename is None:
-            return False
+            return False, 'unsaved'
         build_system = getattr(document, 'build_system', None)
-        ai_diff = getattr(build_system, 'ai_diff', None)
-        if ai_diff is None:
-            return False
+        diff_review = getattr(build_system, 'diff_review', None)
+        if diff_review is None:
+            return False, 'no-toolchain'
+        from setzer.document.diff_view import diff_review as diff_review_module
         from setzer.helpers import phitex_compare
         text = document.get_all_text()
-        # git 通道优先：不在仓库/git 不可用时静默回退文件通道。
-        ref = phitex_compare.write_git_snapshot(os.path.dirname(filename))
-        if ref is None:
+        if source == diff_review_module.BASELINE_GIT:
+            # 显式对比 HEAD：只走 git 通道，不偷偷回退成"此刻的副本"——
+            # 那会把"和上一次提交比"悄悄换成"和我按下按钮那一刻比"。
+            ref = phitex_compare.write_git_snapshot(os.path.dirname(filename))
+        elif self._has_unsaved_changes(document):
+            # 文件通道的语义是"主文件文本换成这份副本"，所以 buffer 里
+            # 还没落盘的内容必须进副本——否则下一轮 compare 会把用户
+            # "早就写好的内容"算成"刚发生的改动"。
             ref = phitex_compare.write_baseline(
                 text, os.path.dirname(filename), os.path.basename(filename))
+        else:
+            # git 通道优先：不在仓库/git 不可用时静默回退文件通道。
+            ref = phitex_compare.write_git_snapshot(os.path.dirname(filename))
+            if ref is None:
+                ref = phitex_compare.write_baseline(
+                    text, os.path.dirname(filename), os.path.basename(filename))
         if ref is None:
+            return False, 'snapshot-failed'
+        diff_review.arm_baseline(ref, text, source=source)
+        if source == diff_review_module.BASELINE_AI:
+            # 三个 AI 发送入口都走这里：开一个"AI 可能正在写文件"的时间窗，
+            # 归属账本据此把随后的磁盘改动算给 agent 而不是人。
+            mark = getattr(diff_review, 'mark_agent_activity', None)
+            if callable(mark):
+                mark()
+        return True, None
+
+    @staticmethod
+    def _has_unsaved_changes(document):
+        '''buffer 里是否有未落盘的内容。
+
+        git 快照按磁盘工作区取（`git add -A` 读文件），看不到 buffer 里
+        未保存的改动；那种情况下必须走文件通道，否则基线会漏掉这段内容，
+        一取完基线就"凭空多出一堆改动"。
+        '''
+        try:
+            return bool(document.source_buffer.get_modified())
+        except AttributeError:
             return False
-        ai_diff.arm_baseline(ref, text)
-        return True
 
     def shutdown_agent_session(self):
         '''应用退出时结束全部 Agent 子进程（未创建过则零开销）。'''

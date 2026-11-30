@@ -21,7 +21,7 @@ compare 的输出是单个 JSON 对象（phitex 1.0.3+，crates/cli/src/compare.
 changes_for）：changes[].{n, kind, page, bbox, file, line, old_text, new_text,
 section}。**page/bbox 是 diff PDF（JOB-diff 旁路构建的 latexdiff 标记文档）
 上的坐标**，不是正式 PDF 的——所以矩形只画在 diff 视图里；file/line 指当前
-版本文件（c.new），正式 PDF 上的位置反查在 AiDiff 侧做。
+版本文件（c.new），正式 PDF 上的位置反查在 DiffReview 侧做。
 
 bbox 是 [x0, y0, x1, y1]，points、页左上原点、y 向下；而 NeoSetzer 预览的
 synctex 矩形惯例是 v = 底边距页顶的距离（y 轴向上）。两套坐标的"页顶"是同
@@ -44,10 +44,20 @@ import os
 
 import subprocess
 
-# AI 编辑前的正文快照目录。放在文档目录的 .neosetzer/ 下（与项目构建配置
+# 编辑前的正文快照目录。放在文档目录的 .neosetzer/ 下（与项目构建配置
 # build.json 同一惯例）：随文档走、应用重启后仍在——agent 跑几分钟期间
 # NeoSetzer 若重启，基线还在，下一次构建仍能出 diff。
 _BASELINE_SUBDIR = os.path.join('.neosetzer', 'ai-baseline')
+
+# 私有快照提交时要排除的路径。
+#
+# 两个都属于"NeoSetzer 自己的东西，绝不能进用户仓库"：
+#   * `.neosetzer/` 放基线快照。它会随每次取基线被重写，如果进了快照，
+#     快照里就嵌着上一份快照（每一轮都比上一轮的副本，diff 里凭空多出
+#     一堆无关改动）；更糟的是 `add -A` 会把整个目录收进索引，用户
+#     `git status` 从此永远多一个未跟踪目录，以为是自己弄脏了仓库。
+#   * `.phitex/` 是引擎会话状态，同理。
+_SNAPSHOT_EXCLUDES = (':(exclude).neosetzer', ':(exclude).phitex')
 
 
 def parse_compare_json(stdout):
@@ -302,7 +312,7 @@ def write_git_snapshot(directory):
         read_tree = run('read-tree', '--empty')
         if read_tree is None or read_tree.returncode != 0:
             return None
-    add = run('add', '-A', '--', '.')
+    add = run('add', '-A', '--', '.', *_SNAPSHOT_EXCLUDES)
     if add is None or add.returncode != 0:
         return None
     tree = run('write-tree')
@@ -314,6 +324,70 @@ def write_git_snapshot(directory):
         return None
     sha = commit.stdout.strip()
     return sha or None
+
+
+def has_head_commit(directory):
+    '''仓库是否已有提交（HEAD 可解析）。
+
+    空仓库（刚 git init）没有 HEAD，"以 HEAD 为基线"无从谈起——此时应
+    留在空状态让用户手动取基线，而不是拿一个不存在的版本去比。
+    '''
+    if not directory:
+        return False
+    try:
+        result = subprocess.run(
+            ['git', '-C', directory, 'rev-parse', '--verify', '--quiet', 'HEAD'],
+            capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return result.returncode == 0
+
+
+def head_commit(directory):
+    """HEAD 指向的提交 sha；空仓库或探测失败返回 None。
+
+    必须记住具体 sha 而不是字符串 'HEAD'：'HEAD' 会随提交前移，而基线
+    正文是一份固定快照，两者脱节就会出现“刚提交却还显示着一堆改动”。
+    """
+    if not directory:
+        return None
+    try:
+        result = subprocess.run(
+            ['git', '-C', directory, 'rev-parse', '--verify', '--quiet', 'HEAD'],
+            capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if result.returncode != 0:
+        return None
+    commit = (result.stdout or '').strip()
+    return commit or None
+
+
+def rev_file_text(directory, rev, basename):
+    '''从 git 对象里读出 rev 版本下某个文件的文本。
+
+    `write_git_snapshot` 造出的私有快照是一个真正的提交对象，所以 `HEAD`
+    或那个 sha 都能直接 `git show <rev>:<path>` 取到基线当时的文件内容。
+
+    为什么需要它：基线除了"引用"还要有"正文"——`baseline_matches` 用正文
+    判断"当前文本与基线是否一致"。若把当前 buffer 当成基线正文，比较恒为
+    真，Diff 就永远显示没有改动。
+
+    取不到（路径不在该提交里 / git 失败）返回 None，调用方据此放弃这次
+    默认基线，保持"没有基线"的空状态。
+    '''
+    if not directory or not rev or not basename:
+        return None
+    try:
+        result = subprocess.run(
+            ['git', '-C', directory, 'show', '{}:{}'.format(rev, basename)],
+            capture_output=True, text=True, timeout=30,
+            encoding='utf-8', errors='replace')
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if result.returncode != 0:
+        return None
+    return result.stdout
 
 
 def looks_like_rev(reference):

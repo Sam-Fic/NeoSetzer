@@ -132,7 +132,21 @@ class AutoBuild(object):
         普通编辑经由 buffer 'changed' 信号进入 on_document_changed；但重载
         读盘时 set_text 会让 _loading_from_disk 置为 True，使 on_document_changed
         提前返回，故重载完成后须由调用方显式唤醒本计时器。这里复用与真实编辑
-        一致的设置/延迟判定，若 auto_build 关闭或文档未命名则静默不触发。'''
+        一致的设置/延迟判定，若 auto_build 关闭或文档未命名则静默不触发。
+
+        顺手补基线：磁盘被"别人"写了（agent 在终端里改、脚本、外部编辑器），
+        而这份文档还没有 Diff 基线时，此刻就是唯一的"变更起点"——不取，
+        之后就再也说不清从哪儿开始变的。判定与取基线都收在同一条路径上，
+        避免每个重载入口各自记得调一次。
+        '''
+        workspace = getattr(self, 'workspace', None)
+        arm = getattr(workspace, 'arm_diff_baseline_for_external_write', None)
+        if callable(arm):
+            try:
+                arm(document)
+            except Exception:
+                # 基线只是审阅的增强：任何失败都不该挡住构建调度。
+                pass
         auto_build, delay_ms = self._auto_build_values(document)
         if not auto_build:
             return
