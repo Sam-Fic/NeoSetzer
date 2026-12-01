@@ -37,6 +37,7 @@ NeoSetzer keeps Setzer's familiar edit–build–preview workflow while adding a
 | Git | Gutter change marks, a **Changes / Commits** sidebar, stage / commit / push actions, and file diffs |
 | Structured authoring | Document Wizard, user document templates, Insert Table with CSV/TSV import, matrix dialog, image insertion, bibliography manager and formatting, Preamble Assistant |
 | Editing | Multi-cursor and column selection, code folding, sticky scroll, snippets, smart quotes, automatic braces for sub/superscripts, list continuation, bracket completion, bookmarks, spell checking with a managed word list |
+| Typst | Edit, build and preview `.typ` documents with the external `typst` CLI; syntax highlighting, structure outline, live diagnostics, hover and go-to-definition through an optional [Tinymist](https://github.com/Myriad-Dreamin/tinymist) language server |
 
 ## Platform Support
 
@@ -157,6 +158,22 @@ To build your documents from within the app you have to install a LaTeX interpre
 To specify a build command open the "Preferences" dialog and choose the command you want to use under "LaTeX Interpreter".
 
 It is recommended to use the new fast compiler [PhiTeX](https://phitex.org/)—this application has been adapted for it.
+
+### Typst documents
+
+Typst support uses the official `typst` command-line compiler. Install it from
+<https://github.com/typst/typst/releases> (or your distribution's package
+manager) and make sure it is on `PATH`; a custom path can be set in
+Preferences → Build system → Typst. Open or create a `.typ` file, then build it
+with the same build button as LaTeX. The PDF is written next to the source file
+and shown in the preview panel.
+
+Optional language features (completion, hover, go-to-definition and live
+diagnostics) are provided by the [Tinymist](https://github.com/Myriad-Dreamin/tinymist)
+language server. Install `tinymist`, keep it on `PATH` (or set its path in
+Preferences), and leave “Use Tinymist language server” enabled. Without it,
+Typst documents still build and preview normally, and compile errors from the
+`typst` command are shown in the editor and build log.
 
 ## Packaging
 

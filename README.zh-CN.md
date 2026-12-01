@@ -37,6 +37,7 @@ NeoSetzer 保留 Setzer 熟悉的「编辑—构建—预览」工作流，同�
 | Git | 行号栏改动标记、**Changes / Commits** 侧栏、暂存/提交/推送，文件 diff |
 | 结构化写作 | 文档向导、用户文档模板、支持 CSV/TSV 导入的插入表格、矩阵对话框、插入图片、文献管理器与文献格式化、导言区助手 |
 | 编辑 | 多光标与列选择、代码折叠、粘性滚动、代码片段、智能引号、上下标自动花括号、列表续行、括号补全、书签、带词表管理的拼写检查 |
+| Typst | 使用外部 `typst` 命令行编辑、构建并预览 `.typ` 文档；语法高亮、结构大纲，以及可选的 [Tinymist](https://github.com/Myriad-Dreamin/tinymist) 语言服务带来的实时诊断、悬停与跳转定义 |
 
 ## 平台支持
 
@@ -157,6 +158,20 @@ NeoSetzer 原生支持 Windows。GTK4 运行时栈由 **MSYS2** 提供（这是 
 要指定构建命令，请打开"偏好设置"对话框，在"LaTeX 解释器"下选择你想要的命令。
 
 推荐使用一款新的快速编译器 [PhiTeX](https://phitex.org/)，本应用为其做了适配。
+
+### Typst 文档
+
+Typst 支持使用官方 `typst` 命令行编译器。请从
+<https://github.com/typst/typst/releases>（或发行版包管理器）安装并确保它在
+`PATH` 中；也可以在「偏好设置 → 构建系统 → Typst」里指定自定义路径。
+打开或新建 `.typ` 文件后，用与 LaTeX 相同的构建按钮编译。PDF 会写在源文件
+旁边并显示在预览面板中。
+
+可选的语言功能（补全、悬停、跳转定义与实时诊断）由
+[Tinymist](https://github.com/Myriad-Dreamin/tinymist) 语言服务器提供。
+安装 `tinymist` 并放入 `PATH`（或在偏好设置中填写路径），保持「使用 Tinymist
+语言服务器」开启即可。未安装时 Typst 文档仍可正常构建与预览，`typst`
+命令的编译错误会显示在编辑器和构建日志中。
 
 ## 打包
 
