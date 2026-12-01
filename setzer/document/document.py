@@ -35,6 +35,7 @@ import setzer.document.sticky_scroll.sticky_scroll as sticky_scroll
 import setzer.document.statusbar.statusbar as statusbar
 import setzer.document.parser.parser_latex as parser_latex
 import setzer.document.parser.parser_bibtex as parser_bibtex
+import setzer.document.parser.parser_typst as parser_typst
 import setzer.document.parser.parser_dummy as parser_dummy
 import setzer.document.code_folding.code_folding as code_folding
 import setzer.document.bookmarks.bookmarks as bookmarks
@@ -122,6 +123,7 @@ class Document(Observable):
 
         if self.is_latex_document(): self.parser = parser_latex.ParserLaTeX(self)
         elif self.is_bibtex_document(): self.parser = parser_bibtex.ParserBibTeX(self)
+        elif self.is_typst_document(): self.parser = parser_typst.ParserTypst(self)
         else: self.parser = parser_dummy.ParserDummy(self)
         # 首帧同步构造「能编辑」的最小集合。gutter 依赖 code_folding /
         # bookmarks / build_diagnostics（绘制折叠箭头、书签标记、诊断色条），
@@ -166,6 +168,7 @@ class Document(Observable):
         # AttributeError。
         self._editor_features_ready = False
         self._latex_features_ready = False
+        self._typst_features_ready = False
         self._is_shutdown = False
         self._deferred_features_idle_id = None
         # 懒加载：会话恢复时非活跃文档不立即读取文件内容，标记 _content_pending
@@ -236,6 +239,13 @@ class Document(Observable):
                 except AttributeError:
                     pass
 
+        # Typst 只构造语言无关的拼写检查：chktex / begin-end / 数学补全都是
+        # LaTeX 语义。拼写检查的核心是 GtkSource context class + 正则，typst.lang
+        # 已为代码/公式/标签标注 no-spell-check，可直接复用。
+        if self.is_typst_document() and not self._typst_features_ready:
+            self.spellchecking = spellchecking.SpellChecker(self)
+            self._typst_features_ready = True
+
         return False
 
     def ensure_editor_features(self):
@@ -248,7 +258,8 @@ class Document(Observable):
         避免与 idle 双重构造）。
         '''
         latex_ready = (self._latex_features_ready or not self.is_latex_document())
-        if self._editor_features_ready and latex_ready:
+        typst_ready = (self._typst_features_ready or not self.is_typst_document())
+        if self._editor_features_ready and latex_ready and typst_ready:
             return
         if self._is_shutdown:
             return
@@ -281,6 +292,26 @@ class Document(Observable):
         if self._undo_timeout_id is not None:
             GLib.Source.remove(self._undo_timeout_id)
             self._undo_timeout_id = None
+        # Typst parser 的解析防抖定时器。
+        parser = getattr(self, 'parser', None)
+        if parser is not None:
+            try:
+                parser.shutdown()
+            except (AttributeError, TypeError):
+                pass
+        # Tinymist 语言客户端：didClose + 引用计数释放。
+        language_client = getattr(self, 'typst_lsp', None)
+        if language_client is not None:
+            try:
+                language_client.shutdown()
+            except Exception:
+                pass
+        language_ui = getattr(self, 'typst_lsp_ui', None)
+        if language_ui is not None:
+            try:
+                language_ui.shutdown()
+            except Exception:
+                pass
 
         # 断开单例信号连接。
         # settings 是 Observable（自定义观察者模式），disconnect 接受
@@ -506,8 +537,13 @@ class Document(Observable):
         source = None
         workspace = ServiceLocator.get_workspace()
         root_build_system = None
-        if workspace is not None and workspace.root_document is not None:
-            root_build_system = getattr(workspace.root_document, 'build_system', None)
+        if workspace is not None:
+            if getattr(self, 'is_typst_document', lambda: False)():
+                root_document = getattr(workspace, 'typst_root_document', None)
+            else:
+                root_document = workspace.root_document
+            if root_document is not None:
+                root_build_system = getattr(root_document, 'build_system', None)
         build_system = getattr(self, 'build_system', None)
         if root_build_system is not None:
             source = root_build_system.build_log_data['items']
@@ -859,6 +895,27 @@ class Document(Observable):
 
     def is_bibtex_document(self):
         return self.language == 'bibtex'
+
+    def is_typst_document(self):
+        return self.language == 'typst'
+
+    def is_buildable_document(self):
+        '''是否拥有构建/预览工具链（LaTeX 或 Typst）。
+
+        LaTeX 专属功能（SyncTeX、chktex、数学补全、文档向导）仍须用
+        is_latex_document 判定，不要把本方法当作它的替代品。
+        '''
+        return self.language in ('latex', 'typst')
+
+    def get_sync_kind(self):
+        '''源码↔PDF 同步后端：'synctex'、'tinymist' 或 None。
+
+        Typst 的 'tinymist' 只有在同步后端真正就绪后才由构建系统设置；
+        未就绪时返回 None，UI 不应展示同步入口。
+        '''
+        if self.is_latex_document():
+            return 'synctex'
+        return getattr(self, '_typst_sync_kind', None)
 
     def get_document_type(self):
         return self.language

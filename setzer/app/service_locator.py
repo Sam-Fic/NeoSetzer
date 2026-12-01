@@ -174,6 +174,7 @@ class ServiceLocator():
     def get_source_language(language):
         source_language_manager = ServiceLocator.get_source_language_manager()
         if language == 'bibtex': return source_language_manager.get_language('bibtex')
+        if language == 'typst': return source_language_manager.get_language('typst')
         else: return source_language_manager.get_language('latex')
 
     def get_style_scheme():

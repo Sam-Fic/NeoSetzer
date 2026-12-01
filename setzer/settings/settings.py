@@ -169,6 +169,16 @@ class Settings(Observable):
         self.defaults['preferences']['cleanup_build_files'] = True
         self.defaults['preferences']['autoshow_build_log'] = 'errors_warnings'
         self.defaults['preferences']['latex_interpreter'] = 'xelatex'
+        # Typst：空字符串表示从 PATH 探测 `typst`；可填绝对路径。
+        # typst_arguments 追加到 `typst compile` 前（shell 风格分词）；
+        # typst_font_paths 是 os.pathsep 分隔的字体目录。
+        self.defaults['preferences']['typst_executable'] = ''
+        self.defaults['preferences']['typst_arguments'] = ''
+        self.defaults['preferences']['typst_font_paths'] = ''
+        # Tinymist 语言服务器：空字符串 = PATH 探测；enable_typst_lsp 控制
+        # 是否启动（关闭后 Typst 仍可构建/预览，只是没有补全/悬停/同步）。
+        self.defaults['preferences']['tinymist_executable'] = ''
+        self.defaults['preferences']['enable_typst_lsp'] = True
         # PhiTeX 专用：用常驻 `phitex watch` 构建（每文档一个进程），而不是
         # 每次起一个新 `phitex build`。增量依赖图活在进程内存里，关掉它就等于
         # 每轮都冷启动——实测 62 页文档改一行 6–14 ms 变成 1.25 s。

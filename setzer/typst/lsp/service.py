@@ -1,0 +1,233 @@
+#!/usr/bin/env python3
+# coding: utf-8
+
+# Copyright (C) 2026-present Sam-Fic
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/>.
+
+'''Tinymist 语言服务进程：按项目根目录共享、引用计数。
+
+一个 TinymistSession 对应一个 `tinymist lsp` 子进程。多个 Typst 文档
+（主文件 + include）共用同一个 root 时共享会话；最后一个文档关闭后停止。
+'''
+
+import os
+import shutil
+
+from setzer.app.service_locator import ServiceLocator
+from setzer.typst.lsp import protocol
+from setzer.typst.lsp.transport import LspTransport
+
+
+class TinymistSession(object):
+
+    def __init__(self, root_dir):
+        self.root_dir = os.path.abspath(root_dir)
+        self.transport = None
+        self.ready = False
+        self.available = False
+        self.capabilities = dict()
+        self.listeners = set()
+        self._pending_requests = list()
+        self._pending_notifications = list()
+        self._refcount = 0
+        self.change_kind = 'incremental'
+
+    # ---- 生命周期 --------------------------------------------------------
+
+    def _executable(self):
+        settings = ServiceLocator.get_settings()
+        configured = ''
+        if settings is not None:
+            configured = settings.get_value('preferences', 'tinymist_executable') or ''
+        configured = configured.strip()
+        if configured:
+            return os.path.expanduser(configured)
+        return shutil.which('tinymist')
+
+    def start(self):
+        if self.transport is not None:
+            return True
+        executable = self._executable()
+        if not executable:
+            self.available = False
+            return False
+        transport = LspTransport(on_notification=self._on_notification,
+                                 on_request=self._on_request)
+        try:
+            transport.start([executable, 'lsp'], cwd=self.root_dir)
+        except (OSError, ValueError):
+            self.available = False
+            return False
+        self.transport = transport
+        transport.send_request('initialize', self._initialize_params(),
+                               self._on_initialize)
+        return True
+
+    def _initialize_params(self):
+        capabilities = {
+            'textDocument': {
+                'synchronization': {'dynamicRegistration': False,
+                                    'didSave': True},
+                'completion': {
+                    'completionItem': {
+                        'snippetSupport': True,
+                        'documentationFormat': ['plaintext', 'markdown'],
+                    },
+                },
+                'hover': {'contentFormat': ['plaintext', 'markdown']},
+                'definition': {},
+            },
+            'workspace': {'configuration': True, 'workspaceFolders': True},
+            'window': {'showDocument': {'support': True}},
+        }
+        return {
+            'processId': os.getpid(),
+            'clientInfo': {'name': 'NeoSetzer'},
+            'rootUri': protocol.path_to_uri(self.root_dir),
+            'workspaceFolders': [{
+                'uri': protocol.path_to_uri(self.root_dir),
+                'name': os.path.basename(self.root_dir) or self.root_dir,
+            }],
+            'capabilities': capabilities,
+        }
+
+    def _on_initialize(self, result, error):
+        if error is not None or not isinstance(result, dict):
+            self.available = False
+            return
+        self.capabilities = result.get('capabilities') or {}
+        sync = self.capabilities.get('textDocumentSync')
+        if isinstance(sync, dict):
+            change = sync.get('change', 2)
+            self.change_kind = 'full' if change == 1 else 'incremental'
+        elif isinstance(sync, int):
+            self.change_kind = 'full' if sync == 1 else 'incremental'
+        self.ready = True
+        self.available = True
+        transport = self.transport
+        if transport is None:
+            return
+        transport.send_notification('initialized', {})
+        transport.send_notification(
+            'workspace/didChangeConfiguration',
+            {'settings': {}})
+        pending = list(self._pending_requests)
+        self._pending_requests = list()
+        for method, params, callback in pending:
+            transport.send_request(method, params, callback)
+        pending_notifications = list(self._pending_notifications)
+        self._pending_notifications = list()
+        for method, params in pending_notifications:
+            transport.send_notification(method, params)
+
+    def stop(self):
+        if self.transport is not None:
+            self.transport.stop()
+        self.transport = None
+        self.ready = False
+        self.available = False
+        self.capabilities = dict()
+
+    # ---- 文档与请求 ------------------------------------------------------
+
+    def add_listener(self, listener):
+        self.listeners.add(listener)
+
+    def remove_listener(self, listener):
+        self.listeners.discard(listener)
+
+    def request(self, method, params, callback=None):
+        if self.transport is None or not self.ready:
+            if callback is not None:
+                callback(None, {'message': 'language server not ready'})
+            return
+        self.transport.send_request(method, params, callback)
+
+    def notify(self, method, params):
+        if self.transport is not None and self.ready:
+            self.transport.send_notification(method, params)
+        elif self.transport is not None:
+            # initialize 尚未完成：didOpen/didChange 不能丢，否则服务器永远
+            # 不知道文档内容，诊断/补全全部静默失效。就绪后按顺序补发。
+            self._pending_notifications.append((method, params))
+
+    def execute_command(self, command, arguments, callback=None):
+        self.request('workspace/executeCommand',
+                     {'command': command, 'arguments': arguments}, callback)
+
+    # ---- 服务端消息 ------------------------------------------------------
+
+    def _on_notification(self, message):
+        if message.get('method') == 'textDocument/publishDiagnostics':
+            params = message.get('params') or {}
+            for listener in list(self.listeners):
+                try:
+                    listener.on_diagnostics(params)
+                except Exception:
+                    pass
+
+    def _on_request(self, message):
+        method = message.get('method')
+        request_id = message.get('id')
+        if method == 'workspace/configuration':
+            items = (message.get('params') or {}).get('items') or []
+            self.transport.respond(request_id, result=[{} for _ in items])
+        elif method in ('client/registerCapability', 'client/unregisterCapability',
+                        'window/workDoneProgress/create'):
+            self.transport.respond(request_id, result=None)
+        elif method == 'workspace/applyEdit':
+            self.transport.respond(request_id, result={'applied': False})
+        elif method == 'window/showDocument':
+            params = message.get('params') or {}
+            for listener in list(self.listeners):
+                handler = getattr(listener, 'on_show_document', None)
+                if handler is not None:
+                    try:
+                        handler(params)
+                    except Exception:
+                        pass
+            self.transport.respond(request_id, result={'success': True})
+        else:
+            self.transport.respond(request_id, result=None)
+
+
+class TinymistManager(object):
+    '''按 root 目录共享会话的进程表。只在主线程使用。'''
+
+    def __init__(self):
+        self.sessions = dict()
+
+    def acquire(self, root_dir):
+        root_dir = os.path.abspath(root_dir)
+        session = self.sessions.get(root_dir)
+        if session is None:
+            session = TinymistSession(root_dir)
+            self.sessions[root_dir] = session
+            session.start()
+        session._refcount += 1
+        return session
+
+    def release(self, session):
+        if session is None:
+            return
+        session._refcount -= 1
+        if session._refcount > 0:
+            return
+        root = session.root_dir
+        if self.sessions.get(root) is session:
+            del self.sessions[root]
+        session.stop()
+
+
+manager = TinymistManager()
