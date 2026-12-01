@@ -833,19 +833,19 @@ msgstr "TikZ 預覽"
 
 #: setzer/command_palette/catalog.py:136
 msgid "Diff View"
-msgstr ""
+msgstr "Diff 視圖"
 
 #: setzer/command_palette/catalog.py:137
 msgid "Refresh Diff"
-msgstr ""
+msgstr "重新整理 Diff"
 
 #: setzer/command_palette/catalog.py:138
 msgid "Set Diff Baseline"
-msgstr ""
+msgstr "以目前文件為 Diff 基準"
 
 #: setzer/command_palette/catalog.py:139
 msgid "Clear Diff Baseline"
-msgstr ""
+msgstr "清除 Diff 基準"
 
 #: setzer/command_palette/catalog.py:140 setzer/command_palette/catalog.py:141
 #: setzer/command_palette/catalog.py:142 setzer/command_palette/catalog.py:143
@@ -4417,11 +4417,11 @@ msgstr "此系統不支援內嵌終端機（VTE），將改用外部終端機"
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:793
 msgid "Show document changes as a diff"
-msgstr ""
+msgstr "以 Diff 顯示文件變更"
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:795
 msgid "Snapshot the document as a baseline and show the typeset changes since then, marked with who made them (needs PhiTeX)"
-msgstr ""
+msgstr "將文件存為基準，之後以排版級 Diff 顯示相對基準的變更，並標示每處是 agent 還是你改的（需要 PhiTeX）"
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:800
 msgid "Active agent tool"
@@ -5449,7 +5449,7 @@ msgstr "建置紀錄"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:195
 msgid "Diff view"
-msgstr ""
+msgstr "Diff 視圖"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:196
 msgid "Command palette"
@@ -5586,7 +5586,7 @@ msgstr "切換建置紀錄面板"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:266
 msgid "Toggle the Diff view of document changes"
-msgstr ""
+msgstr "切換文件變更的 Diff 視圖"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:267
 msgid "Search and run application commands"
@@ -6405,23 +6405,23 @@ msgstr "變更 {}"
 #: setzer/document/preview/diff_change_dialog.py:90
 #: setzer/document/preview/diff_change_dialog.py:274
 msgid "Revert"
-msgstr ""
+msgstr "還原"
 
 #: setzer/document/preview/diff_change_dialog.py:95
 msgid "Write this block back to the earlier text (undoable)"
-msgstr ""
+msgstr "將這個區塊寫回較早的文字（可再還原）"
 
 #: setzer/document/preview/diff_change_dialog.py:97
 msgid "Write this block back to the file on disk (cannot be undone with Ctrl+Z)"
-msgstr ""
+msgstr "將這個區塊寫回磁碟上的檔案（無法用 Ctrl+Z 復原）"
 
 #: setzer/document/preview/diff_change_dialog.py:102
 msgid "Accept"
-msgstr ""
+msgstr "接受"
 
 #: setzer/document/preview/diff_change_dialog.py:105
 msgid "Stop marking this block; the document is not changed"
-msgstr ""
+msgstr "停止標記這個區塊；文件內容不變"
 
 #: setzer/document/preview/diff_change_dialog.py:141
 msgid "Before"
@@ -6445,23 +6445,23 @@ msgstr "沒有可用的排版裁剪"
 
 #: setzer/document/preview/diff_change_dialog.py:256
 msgid "Revert this change?"
-msgstr ""
+msgstr "還原這處變更？"
 
 #: setzer/document/preview/diff_change_dialog.py:260
 msgid "The earlier text will be written to {} on disk. This cannot be undone with Ctrl+Z because the file is not open in the editor."
-msgstr ""
+msgstr "較早的文字會寫入磁碟上的 {}。該檔案沒有在編輯器裡開啟，因此無法用 Ctrl+Z 復原。"
 
 #: setzer/document/preview/diff_change_dialog.py:263
 msgid "The earlier text will be written to the file on disk. This cannot be undone with Ctrl+Z because the file is not open in the editor."
-msgstr ""
+msgstr "較早的文字會寫入磁碟上的檔案。該檔案沒有在編輯器裡開啟，因此無法用 Ctrl+Z 復原。"
 
 #: setzer/document/preview/diff_change_dialog.py:267
 msgid "The earlier text will be written back to {}. You can undo it afterwards."
-msgstr ""
+msgstr "較早的文字會寫回 {}。之後仍可以復原。"
 
 #: setzer/document/preview/diff_change_dialog.py:270
 msgid "The earlier text will be written back to the document. You can undo it afterwards."
-msgstr ""
+msgstr "較早的文字會寫回文件。之後你仍然可以復原這次操作。"
 
 #: setzer/document/preview/preview.py:1930
 #: setzer/workspace/actions/actions.py:1507
@@ -6470,15 +6470,15 @@ msgstr "同步資料正在背景更新，請稍候再試。"
 
 #: setzer/document/preview/preview_controller.py:475
 msgid "Reverted in the file on disk. This one cannot be undone with Ctrl+Z because the file was not open."
-msgstr ""
+msgstr "已寫回磁碟上的檔案。這次操作無法用 Ctrl+Z 復原，因為該檔案沒有在編輯器裡開啟。"
 
 #: setzer/document/preview/preview_controller.py:480
 msgid "Could not locate this block in the current text — nothing was changed."
-msgstr ""
+msgstr "在目前文字中找不到這個區塊——未做任何變更。"
 
 #: setzer/document/preview/preview_controller.py:482
 msgid "The document is not editable right now."
-msgstr ""
+msgstr "文件目前無法編輯。"
 
 #: setzer/document/preview/preview_controller.py:587
 #: setzer/document/preview/preview_controller.py:838
@@ -6515,12 +6515,12 @@ msgstr ""
 
 #: setzer/document/preview/preview_presenter.py:183
 msgid "Failed to typeset the diff; the document may have errors"
-msgstr ""
+msgstr "Diff 排版失敗：文件可能有編譯錯誤"
 
 #: setzer/document/preview/preview_presenter.py:195
 msgid "The agent changed {} place"
 msgid_plural "The agent changed {} places"
-msgstr[0] ""
+msgstr[0] "agent 改了 {} 處"
 
 #: setzer/document/preview/preview_presenter.py:200
 msgid "{} page"
@@ -6600,60 +6600,60 @@ msgstr "請檢查建置紀錄中的錯誤。"
 #: setzer/document/preview/preview_viewgtk.py:595
 #: setzer/document/preview/preview_viewgtk.py:607
 msgid "Nothing to compare yet"
-msgstr ""
+msgstr "還沒有可比較的內容"
 
 #: setzer/document/preview/preview_viewgtk.py:494
 #: setzer/document/preview/preview_viewgtk.py:600
 msgid "Set a baseline first: Diff then shows what changed since that point."
-msgstr ""
+msgstr "先設定一個基準：之後 Diff 會顯示自那時起改了什麼。"
 
 #: setzer/document/preview/preview_viewgtk.py:507
 msgid "Set Baseline Now"
-msgstr ""
+msgstr "以目前文件為基準"
 
 #: setzer/document/preview/preview_viewgtk.py:508
 msgid "Compare against the document as it is right now"
-msgstr ""
+msgstr "與此刻的文件比較"
 
 #: setzer/document/preview/preview_viewgtk.py:510
 msgid "Compare with HEAD"
-msgstr ""
+msgstr "與 HEAD 比較"
 
 #: setzer/document/preview/preview_viewgtk.py:511
 msgid "Compare the working tree against the last commit"
-msgstr ""
+msgstr "將工作區與上次提交比較"
 
 #: setzer/document/preview/preview_viewgtk.py:513
 msgid "Refresh"
-msgstr ""
+msgstr "重新整理"
 
 #: setzer/document/preview/preview_viewgtk.py:514
 msgid "Re-run the comparison with the current baseline"
-msgstr ""
+msgstr "以目前基準重新比較一次"
 
 #: setzer/document/preview/preview_viewgtk.py:593
 msgid "See what changed since the last commit"
-msgstr ""
+msgstr "檢視上次提交以來的變更"
 
 #: setzer/document/preview/preview_viewgtk.py:597
 msgid "Including your own edits and the agent's. Nothing to commit or install — this is just a view."
-msgstr ""
+msgstr "包括你自己的變更和 agent 的變更。不會提交或安裝任何東西——這只是一個檢視。"
 
 #: setzer/document/preview/preview_viewgtk.py:603
 msgid "No changes"
-msgstr ""
+msgstr "沒有變更"
 
 #: setzer/document/preview/preview_viewgtk.py:605
 msgid "The document is identical to the baseline."
-msgstr ""
+msgstr "文件與基準完全一致。"
 
 #: setzer/document/preview/preview_viewgtk.py:610
 msgid "Comparing against: {}. Waiting for a build to produce changes."
-msgstr ""
+msgstr "正在與{}比較。等待建置產生變更。"
 
 #: setzer/document/preview/preview_viewgtk.py:614
 msgid "A baseline is set. Waiting for a build to produce changes."
-msgstr ""
+msgstr "已設定基準。等待建置產生變更。"
 
 #: setzer/document/search/search.py:452
 msgid "Reached the end of the document, continuing from the beginning"
@@ -7833,72 +7833,72 @@ msgstr "說明頁面渲染需要 WebKit6。搜尋功能仍可使用——點擊�
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:449
 #, python-brace-format
 msgid "the last commit ({sha})"
-msgstr ""
+msgstr "上次提交（{sha}）"
 
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:450
 msgid "the last commit"
-msgstr ""
+msgstr "上次提交"
 
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:452
 msgid "a snapshot you took"
-msgstr ""
+msgstr "你建立的快照"
 
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:454
 msgid "the document before the AI task"
-msgstr ""
+msgstr "AI 工作前的文件"
 
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:455
 msgid "an earlier snapshot"
-msgstr ""
+msgstr "較早的快照"
 
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:499
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:625
 msgid "Diff is turned off in Preferences → General → AI Settings."
-msgstr ""
+msgstr "Diff 已在 偏好設定 → 一般 → AI 設定 中關閉。"
 
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:506
 msgid "Typeset diffs need PhiTeX 1.0.3 or newer."
-msgstr ""
+msgstr "排版級 Diff 需要 PhiTeX 1.0.3 或更新版本。"
 
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:612
 msgid "No changes since the baseline."
-msgstr ""
+msgstr "自基準以來沒有變更。"
 
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:615
 msgid "Set a baseline first."
-msgstr ""
+msgstr "請先設定一個基準。"
 
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:618
 msgid "The typeset diff needs a running PhiTeX build."
-msgstr ""
+msgstr "排版級 Diff 需要 PhiTeX 正在執行。"
 
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:624
 msgid "Diff works on LaTeX documents only."
-msgstr ""
+msgstr "Diff 僅適用於 LaTeX 文件。"
 
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:626
 msgid "Save the document before taking a baseline."
-msgstr ""
+msgstr "設定基準前請先儲存文件。"
 
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:627
 msgid "This document has no build chain yet."
-msgstr ""
+msgstr "這份文件還沒有建置鏈。"
 
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:628
 msgid "Could not take a baseline snapshot here."
-msgstr ""
+msgstr "無法在此建立基準快照。"
 
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:629
 msgid "This folder is not a Git repository."
-msgstr ""
+msgstr "這個資料夾不是 Git 儲存庫。"
 
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:797
 msgid "This file is not in the last commit, so all of it shows as added."
-msgstr ""
+msgstr "這個檔案不在上次提交裡，所以整篇都顯示為新增。"
 
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:801
 msgid "Comparing the working tree with the last commit."
-msgstr ""
+msgstr "正在比較工作區與上次提交。"
 
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:1005
 msgid "Maximum zoom level reached"
@@ -7924,7 +7924,7 @@ msgstr "無預覽"
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:93
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:346
 msgid "Review changes since the baseline"
-msgstr ""
+msgstr "檢視自基準以來的變更"
 
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:153
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:155
@@ -7953,7 +7953,7 @@ msgstr "將預覽卸離為獨立視窗"
 
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:210
 msgid "Updating…"
-msgstr ""
+msgstr "正在更新…"
 
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:238
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:240
@@ -7967,21 +7967,21 @@ msgstr "下一處改動"
 
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:255
 msgid "Accept this change (stop marking it)"
-msgstr ""
+msgstr "接受這處變更（停止標記）"
 
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:258
 msgid "Accept this change"
-msgstr ""
+msgstr "接受這處變更"
 
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:348
 #, python-brace-format
 msgid "{base} — new changes"
-msgstr ""
+msgstr "{base} — 有新變更"
 
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:377
 msgid "{} change"
 msgid_plural "{} changes"
-msgstr[0] ""
+msgstr[0] "{} 處變更"
 
 #: setzer/workspace/preview_panel/snippet_preview_view.py:144
 msgid "Put the cursor inside a tikzpicture to preview it here."

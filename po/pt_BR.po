@@ -833,19 +833,19 @@ msgstr "Visualização TikZ"
 
 #: setzer/command_palette/catalog.py:136
 msgid "Diff View"
-msgstr ""
+msgstr "Visão Diff"
 
 #: setzer/command_palette/catalog.py:137
 msgid "Refresh Diff"
-msgstr ""
+msgstr "Atualizar Diff"
 
 #: setzer/command_palette/catalog.py:138
 msgid "Set Diff Baseline"
-msgstr ""
+msgstr "Definir base do Diff"
 
 #: setzer/command_palette/catalog.py:139
 msgid "Clear Diff Baseline"
-msgstr ""
+msgstr "Limpar base do Diff"
 
 #: setzer/command_palette/catalog.py:140 setzer/command_palette/catalog.py:141
 #: setzer/command_palette/catalog.py:142 setzer/command_palette/catalog.py:143
@@ -4421,11 +4421,11 @@ msgstr "O terminal embutido (VTE) não está disponível neste sistema; um termi
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:793
 msgid "Show document changes as a diff"
-msgstr ""
+msgstr "Mostrar alterações do documento como diff"
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:795
 msgid "Snapshot the document as a baseline and show the typeset changes since then, marked with who made them (needs PhiTeX)"
-msgstr ""
+msgstr "Salve o documento como base e mostre as alterações diagramadas desde então, marcadas com quem as fez (requer PhiTeX)"
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:800
 msgid "Active agent tool"
@@ -5453,7 +5453,7 @@ msgstr "Log de Compilação"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:195
 msgid "Diff view"
-msgstr ""
+msgstr "Visão Diff"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:196
 msgid "Command palette"
@@ -5590,7 +5590,7 @@ msgstr "(Des)ativar painel de registro de compilação"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:266
 msgid "Toggle the Diff view of document changes"
-msgstr ""
+msgstr "Alternar a visão Diff das alterações do documento"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:267
 msgid "Search and run application commands"
@@ -6411,23 +6411,23 @@ msgstr "Alteração {}"
 #: setzer/document/preview/diff_change_dialog.py:90
 #: setzer/document/preview/diff_change_dialog.py:274
 msgid "Revert"
-msgstr ""
+msgstr "Reverter"
 
 #: setzer/document/preview/diff_change_dialog.py:95
 msgid "Write this block back to the earlier text (undoable)"
-msgstr ""
+msgstr "Escrever este bloco de volta no texto anterior (desfazível)"
 
 #: setzer/document/preview/diff_change_dialog.py:97
 msgid "Write this block back to the file on disk (cannot be undone with Ctrl+Z)"
-msgstr ""
+msgstr "Escrever este bloco de volta no arquivo no disco (não pode ser desfeito com Ctrl+Z)"
 
 #: setzer/document/preview/diff_change_dialog.py:102
 msgid "Accept"
-msgstr ""
+msgstr "Aceitar"
 
 #: setzer/document/preview/diff_change_dialog.py:105
 msgid "Stop marking this block; the document is not changed"
-msgstr ""
+msgstr "Parar de marcar este bloco; o documento não é alterado"
 
 #: setzer/document/preview/diff_change_dialog.py:141
 msgid "Before"
@@ -6451,23 +6451,23 @@ msgstr "Nenhum recorte diagramado disponível"
 
 #: setzer/document/preview/diff_change_dialog.py:256
 msgid "Revert this change?"
-msgstr ""
+msgstr "Reverter esta alteração?"
 
 #: setzer/document/preview/diff_change_dialog.py:260
 msgid "The earlier text will be written to {} on disk. This cannot be undone with Ctrl+Z because the file is not open in the editor."
-msgstr ""
+msgstr "O texto anterior será escrito em {} no disco. Não pode ser desfeito com Ctrl+Z porque o arquivo não está aberto no editor."
 
 #: setzer/document/preview/diff_change_dialog.py:263
 msgid "The earlier text will be written to the file on disk. This cannot be undone with Ctrl+Z because the file is not open in the editor."
-msgstr ""
+msgstr "O texto anterior será escrito no arquivo no disco. Não pode ser desfeito com Ctrl+Z porque o arquivo não está aberto no editor."
 
 #: setzer/document/preview/diff_change_dialog.py:267
 msgid "The earlier text will be written back to {}. You can undo it afterwards."
-msgstr ""
+msgstr "O texto anterior será escrito de volta em {}. Você poderá desfazer depois."
 
 #: setzer/document/preview/diff_change_dialog.py:270
 msgid "The earlier text will be written back to the document. You can undo it afterwards."
-msgstr ""
+msgstr "O texto anterior será escrito de volta no documento. Você poderá desfazer depois."
 
 #: setzer/document/preview/preview.py:1930
 #: setzer/workspace/actions/actions.py:1507
@@ -6476,15 +6476,15 @@ msgstr "Os dados de sincronização estão sendo atualizados em segundo plano. T
 
 #: setzer/document/preview/preview_controller.py:475
 msgid "Reverted in the file on disk. This one cannot be undone with Ctrl+Z because the file was not open."
-msgstr ""
+msgstr "Revertido no arquivo no disco. Esta ação não pode ser desfeita com Ctrl+Z porque o arquivo não estava aberto."
 
 #: setzer/document/preview/preview_controller.py:480
 msgid "Could not locate this block in the current text — nothing was changed."
-msgstr ""
+msgstr "Não foi possível localizar este bloco no texto atual — nada foi alterado."
 
 #: setzer/document/preview/preview_controller.py:482
 msgid "The document is not editable right now."
-msgstr ""
+msgstr "O documento não pode ser editado agora."
 
 #: setzer/document/preview/preview_controller.py:587
 #: setzer/document/preview/preview_controller.py:838
@@ -6521,13 +6521,13 @@ msgstr ""
 
 #: setzer/document/preview/preview_presenter.py:183
 msgid "Failed to typeset the diff; the document may have errors"
-msgstr ""
+msgstr "Falha ao diagramar o diff; o documento pode ter erros"
 
 #: setzer/document/preview/preview_presenter.py:195
 msgid "The agent changed {} place"
 msgid_plural "The agent changed {} places"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "O agente alterou {} local"
+msgstr[1] "O agente alterou {} locais"
 
 #: setzer/document/preview/preview_presenter.py:200
 msgid "{} page"
@@ -6608,60 +6608,60 @@ msgstr "Verifique o registro de compilação para erros."
 #: setzer/document/preview/preview_viewgtk.py:595
 #: setzer/document/preview/preview_viewgtk.py:607
 msgid "Nothing to compare yet"
-msgstr ""
+msgstr "Nada para comparar ainda"
 
 #: setzer/document/preview/preview_viewgtk.py:494
 #: setzer/document/preview/preview_viewgtk.py:600
 msgid "Set a baseline first: Diff then shows what changed since that point."
-msgstr ""
+msgstr "Defina primeiro uma base: o Diff mostrará então o que mudou desde esse ponto."
 
 #: setzer/document/preview/preview_viewgtk.py:507
 msgid "Set Baseline Now"
-msgstr ""
+msgstr "Definir base agora"
 
 #: setzer/document/preview/preview_viewgtk.py:508
 msgid "Compare against the document as it is right now"
-msgstr ""
+msgstr "Comparar com o documento como está agora"
 
 #: setzer/document/preview/preview_viewgtk.py:510
 msgid "Compare with HEAD"
-msgstr ""
+msgstr "Comparar com HEAD"
 
 #: setzer/document/preview/preview_viewgtk.py:511
 msgid "Compare the working tree against the last commit"
-msgstr ""
+msgstr "Comparar a árvore de trabalho com o último commit"
 
 #: setzer/document/preview/preview_viewgtk.py:513
 msgid "Refresh"
-msgstr ""
+msgstr "Atualizar"
 
 #: setzer/document/preview/preview_viewgtk.py:514
 msgid "Re-run the comparison with the current baseline"
-msgstr ""
+msgstr "Repetir a comparação com a base atual"
 
 #: setzer/document/preview/preview_viewgtk.py:593
 msgid "See what changed since the last commit"
-msgstr ""
+msgstr "Veja o que mudou desde o último commit"
 
 #: setzer/document/preview/preview_viewgtk.py:597
 msgid "Including your own edits and the agent's. Nothing to commit or install — this is just a view."
-msgstr ""
+msgstr "Incluindo suas próprias edições e as do agente. Nada a commitar ou instalar — é apenas uma visualização."
 
 #: setzer/document/preview/preview_viewgtk.py:603
 msgid "No changes"
-msgstr ""
+msgstr "Sem alterações"
 
 #: setzer/document/preview/preview_viewgtk.py:605
 msgid "The document is identical to the baseline."
-msgstr ""
+msgstr "O documento é idêntico à base."
 
 #: setzer/document/preview/preview_viewgtk.py:610
 msgid "Comparing against: {}. Waiting for a build to produce changes."
-msgstr ""
+msgstr "Comparando com: {}. Aguardando uma compilação gerar alterações."
 
 #: setzer/document/preview/preview_viewgtk.py:614
 msgid "A baseline is set. Waiting for a build to produce changes."
-msgstr ""
+msgstr "Uma base foi definida. Aguardando uma compilação gerar alterações."
 
 #: setzer/document/search/search.py:452
 msgid "Reached the end of the document, continuing from the beginning"
@@ -7847,72 +7847,72 @@ msgstr "A renderização das páginas de ajuda requer WebKit6. A pesquisa ainda 
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:449
 #, python-brace-format
 msgid "the last commit ({sha})"
-msgstr ""
+msgstr "o último commit ({sha})"
 
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:450
 msgid "the last commit"
-msgstr ""
+msgstr "o último commit"
 
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:452
 msgid "a snapshot you took"
-msgstr ""
+msgstr "uma cópia que você criou"
 
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:454
 msgid "the document before the AI task"
-msgstr ""
+msgstr "o documento antes da tarefa de IA"
 
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:455
 msgid "an earlier snapshot"
-msgstr ""
+msgstr "uma cópia anterior"
 
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:499
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:625
 msgid "Diff is turned off in Preferences → General → AI Settings."
-msgstr ""
+msgstr "O Diff está desativado em Preferências → Geral → Configurações de IA."
 
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:506
 msgid "Typeset diffs need PhiTeX 1.0.3 or newer."
-msgstr ""
+msgstr "Diffs diagramados exigem PhiTeX 1.0.3 ou mais recente."
 
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:612
 msgid "No changes since the baseline."
-msgstr ""
+msgstr "Nenhuma alteração desde a base."
 
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:615
 msgid "Set a baseline first."
-msgstr ""
+msgstr "Defina primeiro uma base."
 
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:618
 msgid "The typeset diff needs a running PhiTeX build."
-msgstr ""
+msgstr "O diff diagramado precisa de uma compilação PhiTeX em execução."
 
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:624
 msgid "Diff works on LaTeX documents only."
-msgstr ""
+msgstr "O Diff funciona apenas com documentos LaTeX."
 
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:626
 msgid "Save the document before taking a baseline."
-msgstr ""
+msgstr "Salve o documento antes de definir uma base."
 
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:627
 msgid "This document has no build chain yet."
-msgstr ""
+msgstr "Este documento ainda não tem cadeia de compilação."
 
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:628
 msgid "Could not take a baseline snapshot here."
-msgstr ""
+msgstr "Não foi possível criar aqui uma cópia de base."
 
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:629
 msgid "This folder is not a Git repository."
-msgstr ""
+msgstr "Esta pasta não é um repositório Git."
 
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:797
 msgid "This file is not in the last commit, so all of it shows as added."
-msgstr ""
+msgstr "Este arquivo não está no último commit, então tudo aparece como adicionado."
 
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:801
 msgid "Comparing the working tree with the last commit."
-msgstr ""
+msgstr "Comparando a árvore de trabalho com o último commit."
 
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:1005
 msgid "Maximum zoom level reached"
@@ -7938,7 +7938,7 @@ msgstr "Sem Pré-visualização"
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:93
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:346
 msgid "Review changes since the baseline"
-msgstr ""
+msgstr "Revisar alterações desde a base"
 
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:153
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:155
@@ -7967,7 +7967,7 @@ msgstr "Destacar visualização em janela separada"
 
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:210
 msgid "Updating…"
-msgstr ""
+msgstr "Atualizando…"
 
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:238
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:240
@@ -7981,22 +7981,22 @@ msgstr "Próxima alteração"
 
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:255
 msgid "Accept this change (stop marking it)"
-msgstr ""
+msgstr "Aceitar esta alteração (parar de marcar)"
 
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:258
 msgid "Accept this change"
-msgstr ""
+msgstr "Aceitar esta alteração"
 
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:348
 #, python-brace-format
 msgid "{base} — new changes"
-msgstr ""
+msgstr "{base} — novas alterações"
 
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:377
 msgid "{} change"
 msgid_plural "{} changes"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{} alteração"
+msgstr[1] "{} alterações"
 
 #: setzer/workspace/preview_panel/snippet_preview_view.py:144
 msgid "Put the cursor inside a tikzpicture to preview it here."
