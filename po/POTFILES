@@ -1,4 +1,4 @@
-# generated on Mon Nov 30 06:30:59 PM UTC 2026
+# generated on Tue Dec  1 07:57:02 AM UTC 2026
 
 ./data/org.cvfosammmm.Setzer.metainfo.xml.in
 ./data/org.cvfosammmm.Setzer.desktop
@@ -176,6 +176,10 @@
 ./setzer/document/build_system/query/query.py
 ./setzer/document/build_system/shadow_synctex/__init__.py
 ./setzer/document/build_system/shadow_synctex/shadow_synctex.py
+./setzer/document/build_system/typst/builder_build_typst.py
+./setzer/document/build_system/typst/__init__.py
+./setzer/document/build_system/typst/typst_build_system.py
+./setzer/document/build_system/typst/typst_log_parser.py
 ./setzer/document/build_widget/build_widget.py
 ./setzer/document/build_widget/build_widget_viewgtk.py
 ./setzer/document/build_widget/__init__.py
@@ -207,6 +211,7 @@
 ./setzer/document/parser/parser_bibtex.py
 ./setzer/document/parser/parser_dummy.py
 ./setzer/document/parser/parser_latex.py
+./setzer/document/parser/parser_typst.py
 ./setzer/document/parser/structure_numbering.py
 ./setzer/document/preview/annotation_geometry.py
 ./setzer/document/preview/context_menu/context_menu.py
@@ -332,6 +337,13 @@
 ./setzer/settings/settings.py
 ./setzer/snippets/__init__.py
 ./setzer/snippets/user_snippets.py
+./setzer/typst/__init__.py
+./setzer/typst/lsp/client.py
+./setzer/typst/lsp/__init__.py
+./setzer/typst/lsp/protocol.py
+./setzer/typst/lsp/service.py
+./setzer/typst/lsp/transport.py
+./setzer/typst/lsp/ui.py
 ./setzer/vcs/git_repository.py
 ./setzer/vcs/__init__.py
 ./setzer/widgets/async_svg/async_svg.py
