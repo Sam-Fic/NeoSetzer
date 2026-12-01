@@ -6521,7 +6521,6 @@ msgstr "Diff 排版失败：文档可能有编译错误"
 msgid "The agent changed {} place"
 msgid_plural "The agent changed {} places"
 msgstr[0] "agent 改了 {} 处"
-msgstr[1] "agent 改了 {} 处"
 
 #: setzer/document/preview/preview_presenter.py:200
 msgid "{} page"
@@ -7983,7 +7982,6 @@ msgstr "{base} — 有新改动"
 msgid "{} change"
 msgid_plural "{} changes"
 msgstr[0] "{} 处改动"
-msgstr[1] "{} 处改动"
 
 #: setzer/workspace/preview_panel/snippet_preview_view.py:144
 msgid "Put the cursor inside a tikzpicture to preview it here."
