@@ -185,6 +185,7 @@ foreach t : [
   ['test_workspace_realtime_persistence', 'test_workspace_realtime_persistence.py'],
   ['test_workspace_session', 'test_workspace_session.py'],
   ['test_workspace_tab_view_integration', 'test_workspace_tab_view_integration.py'],
+  ['test_typst_support', 'test_typst_support.py'],
   ['test_zoom_css', 'test_zoom_css.py'],
 ]
   test(
