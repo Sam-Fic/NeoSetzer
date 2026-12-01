@@ -101,6 +101,11 @@ def WelcomeScreenView():
     new_latex_button.set_label(_('New LaTeX Document'))
     new_latex_button.set_hexpand(True)
 
+    new_typst_button = Gtk.Button()
+    new_typst_button.set_icon_name('document-new-symbolic')
+    new_typst_button.set_label(_('New Typst Document'))
+    new_typst_button.set_hexpand(True)
+
     new_bibtex_button = Gtk.Button()
     new_bibtex_button.set_icon_name('document-new-symbolic')
     new_bibtex_button.set_label(_('New BibTeX File'))
@@ -117,6 +122,7 @@ def WelcomeScreenView():
     example_button.set_hexpand(True)
 
     actions_box.append(new_latex_button)
+    actions_box.append(new_typst_button)
     actions_box.append(new_bibtex_button)
     actions_box.append(wizard_button)
     actions_box.append(example_button)
@@ -177,6 +183,7 @@ def WelcomeScreenView():
     scrolled.empty_state = empty_state
     scrolled.open_button = open_button
     scrolled.new_latex_button = new_latex_button
+    scrolled.new_typst_button = new_typst_button
     scrolled.new_bibtex_button = new_bibtex_button
     scrolled.wizard_button = wizard_button
     scrolled.example_button = example_button

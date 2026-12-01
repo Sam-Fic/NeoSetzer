@@ -43,7 +43,8 @@ class OpenDocumentDialog(object):
         latex_filter.add_pattern('*.bib')
         latex_filter.add_pattern('*.cls')
         latex_filter.add_pattern('*.sty')
-        latex_filter.set_name(_('LaTeX and BibTeX Files'))
+        latex_filter.add_pattern('*.typ')
+        latex_filter.set_name(_('LaTeX, BibTeX and Typst Files'))
 
         all_filter = Gtk.FileFilter()
         all_filter.add_pattern('*')

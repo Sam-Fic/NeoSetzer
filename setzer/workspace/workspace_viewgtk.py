@@ -414,7 +414,7 @@ class MainWindow(Adw.ApplicationWindow):
         # KOMA Letter Option 文件。其它文件仍被消费（返回 True），以红色描边提示。
         # CAPTURE 阶段先于 overlay 内子控件接管；本 DropTarget 仅接受文件类型，
         # 纯文本拖放不受影响。
-        self._drop_exts = ('.tex', '.bib', '.cls', '.sty', '.lco', '.loc')
+        self._drop_exts = ('.tex', '.bib', '.cls', '.sty', '.lco', '.loc', '.typ')
 
         def _make_drop_target():
             drop_target = Gtk.DropTarget()

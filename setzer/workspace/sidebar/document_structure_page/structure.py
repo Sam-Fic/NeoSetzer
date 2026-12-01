@@ -37,7 +37,8 @@ class StructureSection(object):
 
         # frame 是 Beamer 中可导航的叶节点：置于既有章节层级之后，既能
         # 归属到当前 section，又不会把随后出现的 subsection 误作其子节点。
-        self.levels = {'part': 0, 'chapter': 1, 'section': 2, 'subsection': 3, 'subsubsection': 4, 'paragraph': 5, 'subparagraph': 6, 'frame': 7, 'file': 8}
+        self.levels = {'part': 0, 'chapter': 1, 'section': 2, 'subsection': 3, 'subsubsection': 4, 'paragraph': 5, 'subparagraph': 6, 'frame': 7, 'file': 8,
+                       'typst1': 0, 'typst2': 1, 'typst3': 2, 'typst4': 3, 'typst5': 4, 'typst6': 5}
 
         # 文档结构图标统一改用系统自带（Adwaita）symbolic 图标，
         # 避免应用自带的 section/file 等图标样式不统一且观感较差。
@@ -54,6 +55,12 @@ class StructureSection(object):
             'figure': 'image-x-generic-symbolic',
             'table': 'view-grid-symbolic',
             'equation': 'accessories-calculator-symbolic',
+            'typst1': 'view-paged-symbolic',
+            'typst2': 'bookmark-new-symbolic',
+            'typst3': 'view-list-symbolic',
+            'typst4': 'view-list-bullet-symbolic',
+            'typst5': 'view-list-ordered-symbolic',
+            'typst6': 'format-justify-left-symbolic',
         }
 
         self.view = structure_section_view.StructureSectionView(self)

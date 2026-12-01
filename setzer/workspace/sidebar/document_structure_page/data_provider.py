@@ -122,7 +122,11 @@ class DataProvider(Observable):
         self.update_data()
 
     def set_document(self):
-        document = self.workspace.get_root_or_active_latex_document()
+        getter = getattr(self.workspace, 'get_root_or_active_buildable_document', None)
+        if callable(getter):
+            document = getter()
+        else:
+            document = self.workspace.get_root_or_active_latex_document()
         if document != self.document:
             # 当前文档的根状态与光标信号同步切换，parser 订阅仍覆盖全部已打开文档。
             if self.document != None:

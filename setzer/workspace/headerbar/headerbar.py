@@ -79,7 +79,7 @@ class HeaderBar(object):
         # 'new_active_document' 信号不会再次触发，需要手动挂 build_state 监听。
         # 与 shortcutsbar.__init__ 的处理方式保持对称。
         initial_doc = self.workspace.active_document
-        if initial_doc is not None and initial_doc.is_latex_document():
+        if initial_doc is not None and initial_doc.is_buildable_document():
             self._build_state_handler_id = initial_doc.build_system.connect('build_state', self.on_build_state)
             self._build_state_doc = initial_doc
             # 启动时若已有活动文档，按其当前编译结果初始化错误样式
@@ -115,7 +115,7 @@ class HeaderBar(object):
         # 新文档，必须基于先前存储的 _build_state_doc 断开旧监听，而不是
         # 直接读 workspace.active_document（那是新文档）。
         self._disconnect_build_state_signal()
-        if document.is_latex_document():
+        if document.is_buildable_document():
             self._build_state_handler_id = document.build_system.connect('build_state', self.on_build_state)
             self._build_state_doc = document
         else:
@@ -151,7 +151,7 @@ class HeaderBar(object):
         self.view.open_document_button.set_visible(True)
 
     def set_build_button_state(self):
-        document = self.workspace.get_root_or_active_latex_document()
+        document = self.workspace.get_root_or_active_buildable_document()
 
         if document != None:
             current = self.view.build_wrapper.get_first_child()
@@ -305,7 +305,7 @@ class HeaderBar(object):
         - 文档上次编译产生了 error（error_count > 0）：显示红色
         用于文档切换与初始构造，使按钮状态始终跟随当前活动文档，
         而非残留上一个文档的视觉状态。'''
-        has_error = (document is not None and document.is_latex_document()
+        has_error = (document is not None and document.is_buildable_document()
                      and document.build_system.get_error_count() > 0)
         if has_error:
             self.view.build_log_toggle.add_css_class('build-log-error')
@@ -336,7 +336,7 @@ class HeaderBar(object):
           （非 latex 文档/欢迎页时，按钮不显示，避免误操作打开空日志）
         两个条件都满足时显示，否则隐藏。'''
         show = self.workspace.settings.get_value('preferences', 'show_shortcuts_bar')
-        has_latex_doc = self.workspace.get_root_or_active_latex_document() is not None
+        has_latex_doc = self.workspace.get_root_or_active_buildable_document() is not None
         self.view.build_log_toggle.set_visible((not show) and has_latex_doc)
 
     def update_agent_terminal_button_visibility(self):

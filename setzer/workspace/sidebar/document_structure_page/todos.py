@@ -130,13 +130,21 @@ class TodosSection(object):
         # 始终包含当前文档的 todos
         for todo in document.parser.symbols['todos_with_offset']:
             todos.append([todo[0], todo[1], document])
-        # 若开启「显示所有文档」，追加其他已打开 LaTeX 文档的 todos
+        # 若开启「显示所有文档」，追加其他已打开的同类可构建文档的 todos
         if self._show_all and document is not None:
             workspace = self.data_provider.workspace
             for doc in workspace.open_documents:
-                if doc is document and doc.is_latex_document():
+                if doc is document:
                     continue
-                if not doc.is_latex_document():
+                checker = getattr(doc, 'is_buildable_document', None)
+                if not callable(checker):
+                    checker = doc.is_latex_document
+                if not checker():
+                    continue
+                doc_language = getattr(doc, 'language', None)
+                current_language = getattr(document, 'language', None)
+                if (doc_language and current_language
+                        and doc_language != current_language):
                     continue
                 for todo in doc.parser.symbols['todos_with_offset']:
                     todos.append([todo[0], todo[1], doc])

@@ -110,7 +110,7 @@ class PreviewPanelPresenter(object):
             self.view.magnifier_toggle.set_active(value)
 
     def on_new_document(self, workspace, document):
-        if document.is_latex_document():
+        if document.is_buildable_document():
             # 工具链可能尚未挂接（会话恢复的非活跃轻量文档）：无 preview 则
             # 跳过，等 latex_toolchain_ready 再补挂 stack。
             doc_preview = getattr(document, 'preview', None)
@@ -123,7 +123,7 @@ class PreviewPanelPresenter(object):
         若该文档正是当前展示目标（如会话恢复时根文档在 set_active_document
         中补挂），还需刷新可见 child 与信号连接——set_preview_document 统一
         处理。'''
-        if not document.is_latex_document():
+        if not document.is_buildable_document():
             return
         doc_preview = getattr(document, 'preview', None)
         if doc_preview is not None and doc_preview.view.get_parent() is None:
@@ -132,7 +132,7 @@ class PreviewPanelPresenter(object):
             self.set_preview_document()
 
     def on_document_removed(self, workspace, document):
-        if document.is_latex_document():
+        if document.is_buildable_document():
             # preview 可能不存在（从未激活过的轻量文档）或 view 从未加入
             # stack：两种情况都无需（也不能）从 stack 移除。
             doc_preview = getattr(document, 'preview', None)
@@ -286,11 +286,21 @@ class PreviewPanelPresenter(object):
         值，那里的「目标即本文档就重走一遍」分支不会触发；但若目标没变（仅因
         root_state_change 重跑），会同步重入一次 set_preview_document，那条
         路径的连接由 `_connected_preview` 身份判定去重。'''
-        if document is None or not document.is_latex_document():
+        if document is None:
+            return
+        is_buildable = getattr(document, 'is_buildable_document', None)
+        buildable = is_buildable() if callable(is_buildable) else None
+        if buildable is False:
+            return
+        if buildable is not True and not document.is_latex_document():
             return
         if getattr(document, 'preview', None) is not None:
             return
-        self.workspace._attach_latex_toolchain(document)
+        is_typst = getattr(document, 'is_typst_document', None)
+        if callable(is_typst) and is_typst() is True:
+            self.workspace._attach_typst_toolchain(document)
+        else:
+            self.workspace._attach_latex_toolchain(document)
         # 「从未编译过的文档自动收起预览栏」的判据在挂接前一律为真（没有
         # build_system / preview）。若这次显隐评估排在本方法之前（root_state_change
         # 路径是同步的），侧栏已经被收起，而工具链就绪信号只补连 build_state、

@@ -58,6 +58,7 @@ class Actions(object):
         # 一次实际刷新，避免重复 set_enabled 调用。
         self._update_actions_idle_id = None
         self.add_action('new-latex-document', self.new_latex_document)
+        self.add_action('new-typst-document', self.new_typst_document)
         self.add_action('new-bibtex-document', self.new_bibtex_document)
         self.add_action('new-from-file-template', self.new_from_file_template)
         self.add_action('open-document-dialog', self.open_document_dialog)
@@ -348,12 +349,14 @@ class Actions(object):
         document_active_is_bibtex = document_active and document.is_bibtex_document()
         enable_save = document_active and (document.source_buffer.get_modified() or document.get_filename() == None)
         has_selection = document_active and document.source_buffer.get_has_selection()
-        if self.workspace.root_document != None: sync_document = self.workspace.root_document
+        if document_active and document.is_typst_document():
+            sync_document = self.workspace.get_root_or_active_typst_document()
+        elif self.workspace.root_document != None: sync_document = self.workspace.root_document
         else: sync_document = self.workspace.get_preview_target_document()
         # 目标可能是未挂工具链的轻量文档（会话恢复后从未激活）。
         sync_build_system = getattr(sync_document, 'build_system', None) if sync_document is not None else None
         can_sync = sync_build_system != None and sync_build_system.can_sync
-        can_build = (self.workspace.get_root_or_active_latex_document() != None)
+        can_build = (self.workspace.get_root_or_active_buildable_document() != None)
         can_reset_zoom = UIZoomManager.is_zoomed()
         can_zoom_in = UIZoomManager.can_zoom_in()
         can_zoom_out = UIZoomManager.can_zoom_out()
@@ -401,7 +404,7 @@ class Actions(object):
         self.actions['manage-bibliography'].set_enabled(document_active_is_latex or document_active_is_bibtex)
         self.actions['include-latex-file'].set_enabled(document_active_is_latex)
         self.actions['add-remove-packages-dialog'].set_enabled(document_active_is_latex)
-        self.actions['toggle-comment'].set_enabled(document_active_is_latex)
+        self.actions['toggle-comment'].set_enabled(document_active_is_latex or (document_active and document.is_typst_document()))
         # 通用编辑功能（跳行、复制行、上下移行）对任何活动文档启用——
         # 原实现限定为 LaTeX 文档，BibTeX 与 cls/sty 文档用户无法使用这些
         # 基本编辑功能。LaTeX 专属动作（insert-*、add-packages、wizard 等）
@@ -484,6 +487,34 @@ class Actions(object):
 
     def _do_new_latex_document(self):
         document = self.workspace.create_latex_document()
+        self.workspace.add_document(document)
+        self.workspace.set_active_document(document)
+        return False
+
+    # Typst 新建文档的默认内容。保持极简，用户可自行改名/删除；不参与
+    # 翻译（这是模板文本，不是 UI 文案）。
+    TYPST_STARTER = '''#set page(paper: "a4", margin: 2.5cm)
+#set text(size: 11pt)
+#set par(justify: true)
+
+#align(center)[
+  #text(size: 18pt, weight: "bold")[Untitled]
+]
+
+= Introduction
+
+Start writing here.
+'''
+
+    def new_typst_document(self, action=None, parameter=None):
+        main_window = ServiceLocator.get_main_window()
+        main_window.show_loading_spinner()
+        GLib.timeout_add(16, self._do_new_typst_document)
+
+    def _do_new_typst_document(self):
+        document = self.workspace.create_typst_document()
+        document.set_buffer_content(self.TYPST_STARTER)
+        document.source_buffer.set_modified(False)
         self.workspace.add_document(document)
         self.workspace.set_active_document(document)
         return False
@@ -585,8 +616,11 @@ class Actions(object):
     def save_and_build(self, action=None, parameter=None):
         if self.workspace.get_active_document() == None: return
 
-        document = self.workspace.get_magic_root_or_active_latex_document()
         active_document = ServiceLocator.get_workspace().get_active_document()
+        if active_document is not None and active_document.is_typst_document():
+            document = self.workspace.get_root_or_active_typst_document()
+        else:
+            document = self.workspace.get_magic_root_or_active_latex_document()
         if document == None or active_document == None: return
 
         if document.filename == None:
@@ -604,8 +638,11 @@ class Actions(object):
     def build(self, action=None, parameter=None):
         if self.workspace.get_active_document() == None: return
 
-        document = self.workspace.get_magic_root_or_active_latex_document()
         active_document = ServiceLocator.get_workspace().get_active_document()
+        if active_document is not None and active_document.is_typst_document():
+            document = self.workspace.get_root_or_active_typst_document()
+        else:
+            document = self.workspace.get_magic_root_or_active_latex_document()
         if document == None or active_document == None: return
 
         if document.filename == None:
@@ -1662,6 +1699,7 @@ class Actions(object):
         if self.workspace.get_active_document() == None: return
 
         document = self.workspace.get_active_document()
+        marker = '//' if document.is_typst_document() else '%'
         document.source_buffer.begin_user_action()
 
         bounds = document.source_buffer.get_selection_bounds()
@@ -1675,13 +1713,13 @@ class Actions(object):
         do_comment = False
         for line_number in line_numbers:
             line = document.get_line(line_number)
-            if not line.lstrip().startswith('%'):
+            if not line.lstrip().startswith(marker):
                 do_comment = True
 
         if do_comment:
             for line_number in line_numbers:
                 found, line_iter = document.source_buffer.get_iter_at_line(line_number)
-                document.source_buffer.insert(line_iter, '%')
+                document.source_buffer.insert(line_iter, marker)
         else:
             for line_number in line_numbers:
                 line = document.get_line(line_number)
@@ -1689,7 +1727,7 @@ class Actions(object):
                 found, start = document.source_buffer.get_iter_at_line(line_number)
                 start.forward_chars(offset)
                 end = start.copy()
-                end.forward_char()
+                end.forward_chars(len(marker))
                 document.source_buffer.delete(start, end)
 
         document.source_buffer.end_user_action()

@@ -95,12 +95,12 @@ class AutoBuild(object):
                 self.cancel_timer(document)
 
     def on_new_document(self, workspace, document):
-        if document.is_latex_document():
+        if document.is_buildable_document():
             document.connect('changed', self.on_document_changed)
             document.connect('filename_change', self.on_document_saved)
 
     def on_document_removed(self, workspace, document):
-        if document.is_latex_document():
+        if document.is_buildable_document():
             self.cancel_timer(document)
             self._retry_counts.pop(document, None)
             self._untitled_warned.discard(document)
@@ -204,7 +204,10 @@ class AutoBuild(object):
         if document not in self.workspace.open_documents:
             return False
 
-        target = self.workspace.get_magic_root_or_active_latex_document()
+        if getattr(document, 'is_typst_document', lambda: False)():
+            target = self.workspace.get_root_or_active_typst_document()
+        else:
+            target = self.workspace.get_magic_root_or_active_latex_document()
         if target == None:
             return False
 

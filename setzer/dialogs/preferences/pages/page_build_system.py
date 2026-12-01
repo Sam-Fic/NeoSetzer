@@ -69,6 +69,19 @@ class PageBuildSystem(object):
         # LaTeX interpreter combo
         self.view.option_latex_interpreter.connect('notify::selected', self.on_interpreter_selected)
 
+        # Typst：空值 = PATH 探测；写入即生效（下次构建读取）。
+        for row, key in (
+                (self.view.option_typst_executable, 'typst_executable'),
+                (self.view.option_typst_arguments, 'typst_arguments'),
+                (self.view.option_typst_font_paths, 'typst_font_paths'),
+                (self.view.option_tinymist_executable, 'tinymist_executable')):
+            row.set_text(self.settings.get_value('preferences', key) or '')
+            row.connect('notify::text', self.on_typst_text_changed, key)
+        self.view.option_enable_typst_lsp.set_active(
+            bool(self.settings.get_value('preferences', 'enable_typst_lsp')))
+        self.view.option_enable_typst_lsp.connect(
+            'notify::active', self.on_switch_toggled, 'enable_typst_lsp')
+
         # Automatically show build log combo
         self.view.option_autoshow_build_log.set_selected(
             self.autoshow_values.index(self.settings.get_value('preferences', 'autoshow_build_log')))
@@ -139,6 +152,9 @@ class PageBuildSystem(object):
 
     def on_switch_toggled(self, switch, pspec, preference_name):
         self.settings.set_value('preferences', preference_name, switch.get_active())
+
+    def on_typst_text_changed(self, row, pspec, preference_name):
+        self.settings.set_value('preferences', preference_name, row.get_text())
 
     def _phitex_active(self):
         '''当前选中的解释器是否为 phitex（检测未完成/列表为空时为 False）。'''
@@ -707,6 +723,38 @@ flatpak install org.freedesktop.Sdk.Extension.texlive''')
         group_phitex.add(self.phitex_upgrade_row)
 
         self.phitex_restart_note = _('Running PhiTeX sessions are ended after an upgrade, so the next build starts on the new version.')
+
+        group_typst = Adw.PreferencesGroup()
+        group_typst.set_title(_('Typst'))
+        group_typst.set_description(_(
+            'Typst documents are compiled with the external typst command. '
+            'Leave the paths empty to search PATH.'))
+        self.add(group_typst)
+
+        self.option_typst_executable = Adw.EntryRow()
+        self.option_typst_executable.set_title(_('Typst executable'))
+        group_typst.add(self.option_typst_executable)
+
+        self.option_typst_arguments = Adw.EntryRow()
+        self.option_typst_arguments.set_title(_('Additional compile arguments'))
+        group_typst.add(self.option_typst_arguments)
+
+        self.option_typst_font_paths = Adw.EntryRow()
+        self.option_typst_font_paths.set_title(_('Font directories'))
+        self.option_typst_font_paths.set_tooltip_text(
+            _('Directories to search for fonts, separated by the system path separator.'))
+        group_typst.add(self.option_typst_font_paths)
+
+        self.option_tinymist_executable = Adw.EntryRow()
+        self.option_tinymist_executable.set_title(_('Tinymist executable'))
+        group_typst.add(self.option_tinymist_executable)
+
+        self.option_enable_typst_lsp = Adw.SwitchRow()
+        self.option_enable_typst_lsp.set_title(_('Use Tinymist language server'))
+        self.option_enable_typst_lsp.set_subtitle(_(
+            'Adds completion, hover, go-to-definition, live diagnostics and '
+            'source/PDF synchronization for Typst documents.'))
+        group_typst.add(self.option_enable_typst_lsp)
 
         group_options = Adw.PreferencesGroup()
         group_options.set_title(_('Options'))

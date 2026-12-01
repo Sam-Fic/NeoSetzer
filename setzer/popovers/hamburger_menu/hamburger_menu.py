@@ -86,6 +86,7 @@ class HamburgerMenu(object):
         new_latex = Gio.MenuItem.new(_('New LaTeX Document'), 'win.new-latex-document')
 
         section_new.append_item(new_latex)
+        section_new.append(_('New Typst Document'), 'win.new-typst-document')
         section_new.append(_('New BibTeX Document'), 'win.new-bibtex-document')
         section_new.append(_('New Document from Template…'), 'win.new-from-file-template')
         self.menu_model.append_section(None, section_new)

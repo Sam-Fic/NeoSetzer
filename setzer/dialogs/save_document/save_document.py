@@ -57,6 +57,8 @@ class SaveDocumentDialog(object):
                 ending = '.tex'
             elif self.document.get_document_type() == 'bibtex':
                 ending = '.bib'
+            elif self.document.get_document_type() == 'typst':
+                ending = '.typ'
             else:
                 ending = ''
             self.view.set_initial_name(ending)

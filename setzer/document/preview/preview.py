@@ -1825,6 +1825,12 @@ class Preview(Observable):
             diff_review.end_review()
 
     def init_backward_sync(self, x_offset, y_offset):
+        # Typst 没有 SyncTeX：同步能力由 TypstBuildSystem 的 sync_backend
+        # 决定。后端未就绪时静默忽略点击，不进入 LaTeX 的 synctex 查询链。
+        if getattr(self.document, 'is_typst_document', lambda: False)():
+            build_system = getattr(self.document, 'build_system', None)
+            if build_system is None or not getattr(build_system, 'can_sync', False):
+                return False
         if self.layout == None:
             _sync_debug('init_backward_sync: layout is None，不反查')
             return False
@@ -1880,6 +1886,10 @@ class Preview(Observable):
 
         _sync_debug('反查提交 page(1-based)=%s x=%.1f y=%.1f（直查，不经过 build mode）' % (
             page + 1, x, y))
+        build_system = getattr(self.document, 'build_system', None)
+        if getattr(self.document, 'is_typst_document', lambda: False)():
+            # Typst 暂不支持反向同步（tinymist 预览协议未验证）；静默忽略。
+            return True
         # 直查路径：后台线程 synctex edit → idle 跳转。编译期间也可用、
         # 无 build mode 往返（builder_backward_sync 旧路径闲置保留）。
         from setzer.helpers import synctex_query

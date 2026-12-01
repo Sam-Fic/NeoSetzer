@@ -32,8 +32,11 @@ from setzer.document.magic_comments import (
 )
 from setzer.project.build_configuration import ProjectBuildConfiguration
 import setzer.document.build_system.build_system as build_system
+import setzer.document.build_system.typst.typst_build_system as typst_build_system
 import setzer.document.build_widget.build_widget as build_widget
 import setzer.document.preview.preview as preview
+import setzer.typst.lsp.client as typst_lsp_client
+import setzer.typst.lsp.ui as typst_lsp_ui
 from setzer.helpers.observable import Observable
 from setzer.helpers.persistence import (
     atomic_write_text, load_json, save_json, migrate_pickle_to_json,
@@ -81,7 +84,11 @@ class Workspace(Observable):
 
         self.open_documents = list()
         self.open_latex_documents = list()
+        self.open_typst_documents = list()
         self.root_document = None
+        # Typst 的显式主文档与 LaTeX root 分开保存：两种项目可以同时打开，
+        # 共用一个 root_document 会互相覆盖。
+        self.typst_root_document = None
         self.recently_opened_documents = dict()
         self.pinned_recent_documents = set()
 
@@ -345,6 +352,8 @@ class Workspace(Observable):
         self.open_documents.append(document)
         if document.is_latex_document():
             self.open_latex_documents.append(document)
+        elif getattr(document, 'is_typst_document', lambda: False)() is True:
+            self.open_typst_documents.append(document)
         self._watch_document_state(document)
         DocumentSettings.load_document_state(document)
         self._compact_annotation_numbers()
@@ -352,7 +361,8 @@ class Workspace(Observable):
         self.add_change_code('ai_annotations_changed', document)
         # 新打开的 LaTeX 文档若已有根文档日志（如会话恢复后），立即同步其
         # 错误/警告高亮，避免要等下一次编译才显示。
-        if document.is_latex_document():
+        buildable_check = getattr(document, 'is_buildable_document', None)
+        if callable(buildable_check) and buildable_check():
             document.update_build_diagnostics()
         self.update_recently_opened_document(document.get_filename(), notify=True)
         # 刷新 LaTeXDB 的 label/bibitem 数据库（事件驱动，替代原 3 秒轮询）。
@@ -372,6 +382,8 @@ class Workspace(Observable):
         self._unwatch_document_state(document)
         if document == self.root_document:
             self.unset_root_document()
+        if document == getattr(self, 'typst_root_document', None):
+            self.unset_typst_root_document()
         DocumentSettings.save_document_state(document)
 
         # 关闭后不再进行文档磁盘状态轮询。
@@ -388,8 +400,14 @@ class Workspace(Observable):
             print(f'Warning: document.shutdown() failed: {e}')
 
         self.open_documents.remove(document)
-        if document.is_latex_document():
-            self.open_latex_documents.remove(document)
+        is_buildable = getattr(document, 'is_buildable_document', None)
+        if not callable(is_buildable):
+            is_buildable = document.is_latex_document
+        if is_buildable():
+            if document.is_latex_document():
+                self.open_latex_documents.remove(document)
+            else:
+                self.open_typst_documents.remove(document)
             # build_system / preview 可能尚未挂接（会话恢复的非活跃文档在
             # 激活前不建 toolchain），用 getattr 守卫避免 AttributeError。
             doc_build_system = getattr(document, 'build_system', None)
@@ -501,6 +519,43 @@ class Workspace(Observable):
         document._loading_callback = lambda action: self._on_document_loading(document, action)
         return document
 
+    def create_typst_document(self, attach_preview=True):
+        '''创建 Typst 文档。
+
+        attach_preview=False 用于会话恢复的非活跃文档：只建轻量 Document，
+        工具链在用户切到该文档时由 _attach_typst_toolchain 补挂。
+        '''
+        document = Document('typst')
+        document._loading_callback = lambda action: self._on_document_loading(document, action)
+        if attach_preview:
+            self._attach_typst_toolchain(document)
+        return document
+
+    def _attach_typst_toolchain(self, document):
+        '''为 Typst 文档挂接构建、构建控件与预览（幂等）。
+
+        与 LaTeX 版本保持相同的构造顺序：BuildSystem → BuildWidget → Preview。
+        Typst 没有 PhiTeX/SyncTeX，Preview 用到的构建系统信号由
+        TypstBuildSystem 以同名 change code 提供。
+        '''
+        if getattr(document, 'preview', None) is not None:
+            return
+        if getattr(document, '_is_shutdown', False):
+            return
+
+        document.build_system = typst_build_system.TypstBuildSystem(document)
+        document.build_widget = build_widget.BuildWidget(document)
+        document.preview = preview.Preview(document)
+        document.preview.connect('pdf_changed', document.build_system.update_can_sync)
+        # Tinymist 语言服务：无文件名（未保存）或开关关闭时客户端自行 no-op。
+        document.typst_lsp = typst_lsp_client.TypstLanguageClient(document)
+        document.typst_lsp_ui = typst_lsp_ui.TypstLspUi(document)
+
+        if document in self.open_documents:
+            self.add_change_code('latex_toolchain_ready', document)
+            document.update_build_diagnostics()
+            self.update_preview_visibility(document)
+
     def create_document_from_filename(self, filename, lazy=False, with_loading_indicator=True, attach_preview=True):
         # 文件名可能短于 4 字符（极端但合法），[-4:] 会返回整个字符串，
         # endswith 在此情形下仍能正确比较，且语义更清晰。
@@ -510,6 +565,8 @@ class Workspace(Observable):
             document = self.create_latex_document(attach_preview=attach_preview)
         elif filename.endswith('.bib'):
             document = self.create_bibtex_document()
+        elif filename.endswith('.typ'):
+            document = self.create_typst_document(attach_preview=attach_preview)
         else:
             # 兜底：用户通过"All Files"选择的非 TeX/BibTeX 文件（如 .txt/.md）
             # 作为纯文本(other)文档打开。
@@ -564,7 +621,9 @@ class Workspace(Observable):
             # LaTeX 工具链同理：preview panel / headerbar / build_log 都在
             # 激活信号路径上访问 document.preview / build_system。幂等，
             # 已挂接时立即返回。会话恢复的非活跃文档在此补挂工具链。
-            if document.is_latex_document():
+            if document.is_typst_document():
+                self._attach_typst_toolchain(document)
+            elif document.is_latex_document():
                 self._attach_latex_toolchain(document)
             # 懒加载同步兜底：用户切换到尚未加载内容的文档时，取消其 idle 回调
             # 并立即读取文件内容。idle 后台加载虽已调度，但用户主动切换意味着
@@ -590,7 +649,7 @@ class Workspace(Observable):
         self.schedule_persistence()
 
     def set_build_log(self):
-        document = self.get_root_or_active_latex_document()
+        document = self.get_root_or_active_buildable_document()
         if document != None and hasattr(self, 'build_log'):
             self.build_log.set_document(document)
 
@@ -727,6 +786,7 @@ class Workspace(Observable):
                 root_document_filename = data['root_document_filename']
             except KeyError:
                 root_document_filename = None
+            typst_root_document_filename = data.get('typst_root_document_filename')
             active_filename = data.get('active_document_filename')
             # 懒加载：仅活跃文档同步读取文件内容，其余文档延迟到 idle 后台加载。
             # 启动时若有 N 个大 .tex 文件，原实现同步读 N 次（阻塞主线程），
@@ -738,7 +798,9 @@ class Workspace(Observable):
                 # set_active_document 补挂），把启动成本从 O(N) 降到 O(1)。
                 document = self.create_document_from_filename(item['filename'], lazy=not is_active, with_loading_indicator=False, attach_preview=is_active)
                 if document != None:
-                    self._restore_document_state(document, item, root_document_filename)
+                    self._restore_document_state(
+                        document, item, root_document_filename,
+                        typst_root_document_filename)
             # 恢复未命名文档（临时内容文件）
             for item in sorted(data.get('untitled_documents', {}).values(), key=lambda val: val['last_activated']):
                 is_active = (item.get('untitled_id') == active_filename)
@@ -795,6 +857,8 @@ class Workspace(Observable):
             document = self.create_latex_document(attach_preview=attach_preview)
         elif doc_type == 'bibtex':
             document = self.create_bibtex_document()
+        elif doc_type == 'typst':
+            document = self.create_typst_document(attach_preview=attach_preview)
         else:
             document = self.create_other_document()
 
@@ -904,6 +968,7 @@ class Workspace(Observable):
                 root_document_filename = data['root_document_filename']
             except KeyError:
                 root_document_filename = None
+            typst_root_document_filename = data.get('typst_root_document_filename')
             active_filename = data.get('active_document_filename')
             opened_count = 0
             for item in sorted(data['open_documents'].values(), key=lambda val: val['last_activated']):
@@ -915,7 +980,9 @@ class Workspace(Observable):
                 if document is None:
                     continue
                 opened_count += 1
-                self._restore_document_state(document, item, root_document_filename)
+                self._restore_document_state(
+                    document, item, root_document_filename,
+                    typst_root_document_filename)
             if len(self.open_documents) > 0:
                 if active_filename:
                     target = next((d for d in self.open_documents if d.get_filename() == active_filename), None)
@@ -964,7 +1031,8 @@ class Workspace(Observable):
                 message = _('Could not open session: {name}').format(name=os.path.basename(filename))
             GLib.idle_add(self._do_show_toast, main_window, message)
 
-    def _restore_document_state(self, document, item, root_document_filename):
+    def _restore_document_state(self, document, item, root_document_filename,
+                                typst_root_document_filename=None):
         '''从会话数据项恢复单个文档的状态：last_activated / cursor_offset /
         scroll_offset / folded_regions / root 标记。populate_from_disk
         （workspace.json）和 load_documents_from_session_file（.stzs）共用
@@ -1004,6 +1072,12 @@ class Workspace(Observable):
             # 等）看到的是带 preview 的完整文档。
             self._attach_latex_toolchain(document)
             self.set_one_document_root(document)
+        if ('filename' in item
+                and typst_root_document_filename is not None
+                and item['filename'] == typst_root_document_filename
+                and document.is_typst_document()):
+            self._attach_typst_toolchain(document)
+            self.set_typst_root_document(document)
 
     def _collect_open_documents_data(self):
         '''收集所有已命名文档的会话状态（文件名、最后激活时间、光标位置、
@@ -1236,6 +1310,8 @@ class Workspace(Observable):
                     data['active_document_filename'] = untitled_id
         if self.root_document != None:
             data['root_document_filename'] = self.root_document.get_filename()
+        if self.typst_root_document != None:
+            data['typst_root_document_filename'] = self.typst_root_document.get_filename()
         try:
             save_json(json_path, data)
         except (OSError, TypeError, ValueError) as e:
@@ -1273,6 +1349,8 @@ class Workspace(Observable):
             data['active_document_filename'] = self.active_document.get_filename()
         if self.root_document != None:
             data['root_document_filename'] = self.root_document.get_filename()
+        if self.typst_root_document != None:
+            data['typst_root_document_filename'] = self.typst_root_document.get_filename()
         data['window_state'] = {
             'show_symbols': self.show_symbols,
             'show_document_structure': self.show_document_structure,
@@ -1302,6 +1380,16 @@ class Workspace(Observable):
         return self.open_documents.copy()
 
     def set_one_document_root(self, root_document):
+        if getattr(root_document, 'is_typst_document', lambda: False)():
+            self.typst_root_document = root_document
+            for document in self.open_typst_documents:
+                document.set_root_state(document == root_document, True)
+            self.update_preview_visibility()
+            self.add_change_code('root_state_change', 'one_document')
+            self.set_build_log()
+            self.schedule_persistence()
+            self.distribute_build_diagnostics()
+            return
         if root_document.is_latex_document():
             self.root_document = root_document
             for document in self.open_latex_documents:
@@ -1316,10 +1404,15 @@ class Workspace(Observable):
             # 根文档切换后，重新分发编译诊断高亮（例如会话恢复后根文档已带日志）。
             self.distribute_build_diagnostics()
 
+    def set_typst_root_document(self, root_document):
+        if root_document is not None and root_document.is_typst_document():
+            self.set_one_document_root(root_document)
+
     def distribute_build_diagnostics(self):
-        '''把所有打开的 LaTeX 文档的诊断高亮对齐到根文档当前编译日志。'''
-        for document in self.open_latex_documents:
-            document.update_build_diagnostics()
+        '''把所有已打开的 LaTeX / Typst 文档的诊断高亮对齐到各自根文档日志。'''
+        for document in self.open_documents:
+            if document.is_buildable_document():
+                document.update_build_diagnostics()
 
     def unset_root_document(self):
         for document in self.open_latex_documents:
@@ -1330,8 +1423,20 @@ class Workspace(Observable):
         self.set_build_log()
         self.schedule_persistence()
 
+    def unset_typst_root_document(self):
+        for document in self.open_typst_documents:
+            document.set_root_state(False, False)
+        self.typst_root_document = None
+        self.update_preview_visibility()
+        self.add_change_code('root_state_change', 'no_root_document')
+        self.set_build_log()
+        self.schedule_persistence()
+
     def get_root_document(self):
         return self.root_document
+
+    def get_typst_root_document(self):
+        return self.typst_root_document
 
     def get_active_latex_document(self):
         if self.get_active_document() == None:
@@ -1350,6 +1455,35 @@ class Workspace(Observable):
             return self.active_document
         return None
 
+    def get_active_typst_document(self):
+        if self.get_active_document() is None:
+            return None
+        if self.active_document.is_typst_document():
+            return self.active_document
+        return None
+
+    def get_root_or_active_typst_document(self):
+        '''Typst 的显式主文档优先；否则活跃 Typst 文档自身。'''
+        if self.get_active_document() is None:
+            return None
+        if self.typst_root_document is not None:
+            return self.typst_root_document
+        if self.active_document.is_typst_document():
+            return self.active_document
+        return None
+
+    def get_root_or_active_buildable_document(self):
+        '''当前应构建/预览的文档：LaTeX 与 Typst 各取各自的根。
+
+        活跃文档是 Typst 时只看 Typst 根/活跃文档；否则沿用 LaTeX 逻辑
+        （包括活跃文档是 BibTeX/子文件时仍可命中的 LaTeX root）。
+        '''
+        if self.get_active_document() is None:
+            return None
+        if self.active_document.is_typst_document():
+            return self.get_root_or_active_typst_document()
+        return self.get_root_or_active_latex_document()
+
     def get_preview_target_document(self):
         '''预览该展示的文档：无副作用地解析 magic root / 项目配置 root。
 
@@ -1361,6 +1495,10 @@ class Workspace(Observable):
         root 未打开时退回活跃文档（构建后 root 会被打开，届时自然切换）。
         '''
         document = self.get_root_or_active_latex_document()
+        active = self.get_active_document()
+        if active is not None and getattr(active, 'is_typst_document', lambda: False)():
+            typst_root = getattr(self, 'typst_root_document', None)
+            return typst_root if typst_root is not None else active
         if document is None or self.root_document is not None:
             return document
         root_filename = self._resolve_preview_root_filename(self.active_document)
@@ -1454,7 +1592,9 @@ class Workspace(Observable):
         # LaTeX 预览的激活状态；每次调用都收敛全部预览，避免旧目标残留。
         # 保留 document 参数以兼容现有调用方，状态收敛不再依赖该参数。
         target = self.get_preview_target_document()
-        for document in self.open_latex_documents:
+        buildable_documents = list(self.open_latex_documents)
+        buildable_documents.extend(getattr(self, 'open_typst_documents', ()))
+        for document in buildable_documents:
             # preview 可能尚未挂接（会话恢复的非活跃文档），无渲染器则无
             # 激活/停用可言，直接跳过——挂接时 _attach_latex_toolchain 会
             # 再调一次本方法补齐状态。
@@ -1489,8 +1629,8 @@ class Workspace(Observable):
         '''
         if self.preview_popped_out:
             return
-        # 必须有 LaTeX 文档才有预览可弹。
-        if self.get_root_or_active_latex_document() is None:
+        # 必须有可构建文档（LaTeX / Typst）才有预览可弹。
+        if self.get_root_or_active_buildable_document() is None:
             return
         if self.main_window is None:
             return

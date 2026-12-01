@@ -35,7 +35,7 @@ from setzer.app.ui_zoom import UIZoomManager
 
 
 # 语言显示名映射：document.language ('latex'/'bibtex') → 展示名
-_LANGUAGE_LABELS = {'latex': 'LaTeX', 'bibtex': 'BibTeX'}
+_LANGUAGE_LABELS = {'latex': 'LaTeX', 'bibtex': 'BibTeX', 'typst': 'Typst'}
 
 
 class StatusBar(object):

@@ -34,6 +34,12 @@ _SECTION_LEVELS = {
     'subsubsection': 4,
     'paragraph': 5,
     'subparagraph': 6,
+    'typst1': 0,
+    'typst2': 1,
+    'typst3': 2,
+    'typst4': 3,
+    'typst5': 4,
+    'typst6': 5,
 }
 
 

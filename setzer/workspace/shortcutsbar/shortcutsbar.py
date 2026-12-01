@@ -49,7 +49,7 @@ class ShortcutsBar(object):
         self.document = self.workspace.active_document
         if self.document != None:
             self.document.search.connect('mode_changed', self.update_buttons)
-            if self.document.is_latex_document():
+            if self.document.is_buildable_document():
                 self.document.build_system.connect('build_state', self.on_build_state)
             self.update_wizard_button()
             # 启动时按当前编译结果初始化错误样式（如会话恢复了一个上次报错的文档）。
@@ -59,7 +59,7 @@ class ShortcutsBar(object):
         if self.workspace.active_document == None:
             if self.document != None:
                 self.document.search.disconnect('mode_changed', self.update_buttons)
-                if self.document.is_latex_document():
+                if self.document.is_buildable_document():
                     self.document.build_system.disconnect('build_state', self.on_build_state)
                 self._clear_build_log_error_style()
             self.document = None
@@ -69,13 +69,13 @@ class ShortcutsBar(object):
     def on_new_active_document(self, workspace=None, parameter=None):
         if self.document != None:
             self.document.search.disconnect('mode_changed', self.update_buttons)
-            if self.document.is_latex_document():
+            if self.document.is_buildable_document():
                 self.document.build_system.disconnect('build_state', self.on_build_state)
 
         self.document = self.workspace.active_document
         if self.document != None:
             self.document.search.connect('mode_changed', self.update_buttons)
-            if self.document.is_latex_document():
+            if self.document.is_buildable_document():
                 self.document.build_system.connect('build_state', self.on_build_state)
             self.update_wizard_button()
             # 切换文档后立刻按新文档当前的编译结果刷新错误样式。
@@ -128,9 +128,9 @@ class ShortcutsBar(object):
             btn._base_visible = is_latex
             btn.set_visible(is_latex)
 
-        root_or_active_latex = self.workspace.get_root_or_active_latex_document()
+        root_or_active_buildable = self.workspace.get_root_or_active_buildable_document()
         self.view.button_build_log.set_active(self.workspace.get_show_build_log())
-        self.view.button_build_log.set_visible(root_or_active_latex)
+        self.view.button_build_log.set_visible(root_or_active_buildable is not None)
 
         # latex 专属按钮可见性变化会改变 left_box 总宽度，需重新计算 overflow
         self.view.request_reflow()
@@ -154,7 +154,7 @@ class ShortcutsBar(object):
         # build_system 可能尚未挂接（延迟工具链的文档在激活前不可能成为
         # 本方法的 document 参数，这里仅防御），无编译结果即无 error。
         build_system = getattr(document, 'build_system', None) if document is not None else None
-        has_error = (document is not None and document.is_latex_document()
+        has_error = (document is not None and document.is_buildable_document()
                      and build_system is not None
                      and build_system.get_error_count() > 0)
         if has_error:

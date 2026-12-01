@@ -122,6 +122,8 @@ class AutosaveRecoveryDialog(object):
             # 创建新 untitled 文档并填入恢复内容
             if language == 'bibtex':
                 document = self.workspace.create_bibtex_document()
+            elif language == 'typst':
+                document = self.workspace.create_typst_document()
             else:
                 document = self.workspace.create_latex_document()
             self.workspace.add_document(document)

@@ -372,11 +372,16 @@ class FilesSectionView(sidebar_list_view.SidebarListView):
             # include 文件尚未打开：先打开（open_document_by_filename 内部会
             # set_active_document），文件不存在/无法打开时返回 None。
             document = workspace.open_document_by_filename(filename)
-        if document is not None and document.is_latex_document():
+        if document is not None and document.is_buildable_document():
             workspace.set_one_document_root(document)
 
     def _unset_root(self):
-        self.model.data_provider.workspace.unset_root_document()
+        workspace = self.model.data_provider.workspace
+        document = self.model.data_provider.document
+        if document is not None and document.is_typst_document():
+            workspace.unset_typst_root_document()
+        else:
+            workspace.unset_root_document()
 
     def _close_document(self, document):
         if document is None:

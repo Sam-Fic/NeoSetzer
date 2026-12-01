@@ -49,6 +49,7 @@ _INTERPRETER_DISPLAY = {
     'lualatex': 'LuaLaTeX',
     'tectonic': 'Tectonic',
     'phitex': 'PhiTeX',
+    'typst': 'Typst',
 }
 
 class BuildWidget(Observable):
@@ -207,6 +208,7 @@ class BuildWidget(Observable):
         if not hasattr(self, '_stage_labels'):
             self._stage_labels = {
                 'build_latex': _('LaTeX'),
+                'build_typst': _('Typst'),
                 'build_bibtex': _('BibTeX'),
                 'build_biber': _('Biber'),
                 'build_makeindex': _('MakeIndex'),
@@ -307,6 +309,11 @@ class BuildWidget(Observable):
                 self.document.build_system.stop_building()
 
     def set_clean_button_state(self):
+        # Typst 没有 .aux/.log 等中间产物，清理按钮无意义，一律隐藏。
+        if getattr(self.document, 'is_typst_document', lambda: False)():
+            self.view.clean_button.set_visible(False)
+            return
+
         def get_clean_button_state(document):
             if document != None:
                 if document.filename != None:
@@ -327,6 +334,7 @@ class BuildWidget(Observable):
     def on_clean_button_click(self, button_object=None):
         document = self.document
         if self.document == None: return
+        if self.document.is_typst_document() if hasattr(self.document, 'is_typst_document') else False: return
         if self.document.filename == None: return
 
         filename_base = os.path.splitext(document.get_filename())[0]

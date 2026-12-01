@@ -45,6 +45,7 @@ class WelcomeScreen(object):
 
         # quick-action buttons
         self.view.new_latex_button.connect('clicked', self.on_new_latex_clicked)
+        self.view.new_typst_button.connect('clicked', self.on_new_typst_clicked)
         self.view.new_bibtex_button.connect('clicked', self.on_new_bibtex_clicked)
         self.view.wizard_button.connect('clicked', self.on_wizard_clicked)
         self.view.example_button.connect('clicked', self.on_example_clicked)
@@ -85,6 +86,9 @@ class WelcomeScreen(object):
 
     def on_new_latex_clicked(self, button):
         self.workspace.actions.new_latex_document()
+
+    def on_new_typst_clicked(self, button):
+        self.workspace.actions.new_typst_document()
 
     def on_new_bibtex_clicked(self, button):
         self.workspace.actions.new_bibtex_document()

@@ -185,7 +185,7 @@ class WorkspacePresenter(object):
         # 挂钩 build 完成事件：首次编译成功后，若用户已开启预览
         # （show_preview=True），之前因「从未编译」而被抑制的预览侧栏
         # 需要重新评估显隐——此时文档已有 PDF，预览有内容可展示。
-        if document.is_latex_document():
+        if document.is_buildable_document():
             # 工具链可能尚未挂接（会话恢复的非活跃轻量文档）：无
             # build_system 则跳过，等 latex_toolchain_ready 再补连。
             # 两个入口互斥：创建即挂接时 new_document 能看到 build_system、
@@ -197,7 +197,7 @@ class WorkspacePresenter(object):
 
     def on_latex_toolchain_ready(self, workspace, document):
         '''延迟挂接的工具链就绪：补连 build_state（编译成功后重估预览显隐）。'''
-        if not document.is_latex_document():
+        if not document.is_buildable_document():
             return
         build_system = getattr(document, 'build_system', None)
         if build_system is not None:
@@ -414,7 +414,10 @@ class WorkspacePresenter(object):
     def update_sidebar_visibility(self, animate=True):
         sidebar_visible_for_latex_docs = (self.workspace.show_symbols or self.workspace.show_document_structure
                                           or self.workspace.show_ai_agent or self.workspace.show_git)
-        show_sidebar = self.workspace.get_active_latex_document() and sidebar_visible_for_latex_docs
+        active_document = self.workspace.get_active_document()
+        show_sidebar = (active_document is not None
+                        and active_document.is_buildable_document()
+                        and sidebar_visible_for_latex_docs)
         # Adw.OverlaySplitView 没有 transition-duration 属性，「减弱动画」只能
         # 在这次同步调用期间临时关掉 gtk-enable-animations（见 animation_prefs）。
         animation_prefs.set_show_sidebar(self.main_window.sidebar_split, show_sidebar)
@@ -426,7 +429,7 @@ class WorkspacePresenter(object):
         present 前先调 presenter.populate 刷新内容（覆盖 autoshow 触发时
         items 已更新但 view 未同步的情况，以及启动时恢复弹窗状态）。
         '''
-        show_build_log = self.workspace.get_root_or_active_latex_document() and self.workspace.show_build_log
+        show_build_log = self.workspace.get_root_or_active_buildable_document() and self.workspace.show_build_log
         build_log = self.workspace.build_log
         if show_build_log:
             # 仅当 is_open=False（权威状态）时 present。不使用 get_visible()：
@@ -582,12 +585,15 @@ class WorkspacePresenter(object):
     def setup_paneds(self):
         sidebar_visible_for_latex_docs = (self.workspace.show_symbols or self.workspace.show_document_structure
                                           or self.workspace.show_ai_agent or self.workspace.show_git)
-        show_sidebar = self.workspace.get_active_latex_document() and sidebar_visible_for_latex_docs
+        active_document = self.workspace.get_active_document()
+        show_sidebar = (active_document is not None
+                        and active_document.is_buildable_document()
+                        and sidebar_visible_for_latex_docs)
         preview_help_visible_for_latex_docs = self.workspace.show_preview or self.workspace.show_help
-        show_preview_help = self.workspace.get_root_or_active_latex_document() and preview_help_visible_for_latex_docs
+        show_preview_help = self.workspace.get_root_or_active_buildable_document() and preview_help_visible_for_latex_docs
         # Pass-10: build_log 弹窗化后，初始显隐走 update_build_log_visibility
         # （present/close dialog），不再用 set_visible + paned position。
-        show_build_log = self.workspace.get_root_or_active_latex_document() and self.workspace.get_show_build_log()
+        show_build_log = self.workspace.get_root_or_active_buildable_document() and self.workspace.get_show_build_log()
 
         sidebar_fraction = self.workspace.settings.get_value('window_state', 'sidebar_width_fraction')
         preview_fraction = self.workspace.settings.get_value('window_state', 'preview_width_fraction')
