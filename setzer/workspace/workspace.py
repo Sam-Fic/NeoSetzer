@@ -1466,6 +1466,24 @@ class Workspace(Observable):
             return self.active_document
         return None
 
+    def get_annotation_entries(self):
+        '''[(document, annotation), ...]：跨所有打开文档，按 AI 页的显示顺序。
+
+        跨文档批注的唯一查询点（侧栏 Send All 与顶栏发送态共用）。排序键里的
+        get_number 是 _compact_annotation_numbers 的产物，归 Workspace 所有，
+        所以这个收集器也放这儿而不是侧栏私有方法里。'''
+        entries = []
+        for document in self.open_documents:
+            model = getattr(document, 'ai_annotations', None)
+            if model is None:
+                continue
+            for annotation in model.get_all():
+                entries.append((document, annotation))
+        entries.sort(key=lambda entry: (
+            entry[0].ai_annotations.get_number(entry[1]),
+            entry[0].get_filename() or '', entry[1]['id']))
+        return entries
+
     def get_active_typst_document(self):
         if self.get_active_document() is None:
             return None

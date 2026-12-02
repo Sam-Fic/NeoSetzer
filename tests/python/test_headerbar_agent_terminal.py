@@ -51,7 +51,7 @@ class FakeDocument:
         return '/tmp'
 
 
-def make_headerbar(sidebar_open):
+def make_headerbar(sidebar_open, entries=()):
     bar = HeaderBar.__new__(HeaderBar)  # 绕过重构造，直测 handler
     workspace = mock.Mock()
     workspace.settings = FakeSettings()
@@ -61,6 +61,9 @@ def make_headerbar(sidebar_open):
     # 第 4 个侧栏页布尔：不显式置 False 的话，MagicMock 会自动生成一个
     # 恒真的 Mock 属性，让 headerbar 的 sidebar_open 判断恒为 True。
     workspace.show_git = False
+    # 同理，批注条目必须显式给空列表：否则 MagicMock 的返回值既真值又不可
+    # 迭代，两条落点用例会掉进发送分支、在 len() 上炸。
+    workspace.get_annotation_entries.return_value = list(entries)
     workspace.get_active_document.return_value = FakeDocument()
     workspace.agent_terminal_window = None
     session = mock.Mock()
@@ -90,6 +93,51 @@ class AgentTerminalPlacementTest(unittest.TestCase):
         self._click(bar)
         workspace.set_show_ai_agent.assert_called_once_with(True)
         workspace.pop_out_agent_terminal.assert_not_called()
+
+
+class AnnotationSendModeTest(unittest.TestCase):
+    '''有批注时按钮不再开终端，而是把全部批注交给统一发送器。'''
+
+    def test_all_entries_are_handed_to_the_sender(self):
+        entries = [('doc', {'id': 1}), ('doc', {'id': 2})]
+        bar, workspace = make_headerbar(sidebar_open=False, entries=entries)
+        bar.on_agent_terminal_clicked(None)
+
+        sender = workspace.get_annotation_sender.return_value
+        sender.send_annotations.assert_called_once()
+        self.assertEqual(sender.send_annotations.call_args.args[0], entries)
+        self.assertTrue(callable(sender.send_annotations.call_args.kwargs['on_sent']))
+        workspace.get_agent_session.assert_not_called()
+        workspace.pop_out_agent_terminal.assert_not_called()
+
+    def test_headerbar_does_not_duplicate_the_sender_preamble(self):
+        '''启用门 / 保存 / Diff 基线 / 工具解析都在 AnnotationSender 里，标题栏
+        发送态不得再自己做一遍（否则两处逻辑会漂移）。'''
+        bar, workspace = make_headerbar(sidebar_open=False, entries=[('doc', {'id': 1})])
+        bar.on_agent_terminal_clicked(None)
+
+        workspace.snapshot_diff_baseline.assert_not_called()
+        workspace.get_active_document.assert_not_called()
+
+    def test_on_sent_callback_keeps_the_button_placement_rule(self):
+        '''落点规则归本按钮，不跟侧栏 Send All 的「强开侧栏」：侧栏全关 → 弹独立
+        窗口；侧栏开着 → 回侧栏 AI 页。'''
+        bar, workspace = make_headerbar(sidebar_open=False, entries=[('doc', {'id': 1})])
+        bar.on_agent_terminal_clicked(None)
+        on_sent = workspace.get_annotation_sender.return_value.send_annotations.call_args.kwargs['on_sent']
+
+        on_sent()
+        workspace.pop_out_agent_terminal.assert_called_once_with()
+        workspace.set_show_ai_agent.assert_not_called()
+
+        bar2, workspace2 = make_headerbar(sidebar_open=True, entries=[('doc', {'id': 1})])
+        bar2.on_agent_terminal_clicked(None)
+        on_sent2 = workspace2.get_annotation_sender.return_value.send_annotations.call_args.kwargs['on_sent']
+
+        on_sent2()
+        workspace2.set_show_ai_agent.assert_called_once_with(True)
+        workspace2.reveal_agent_terminal.assert_called_once_with()
+        workspace2.pop_out_agent_terminal.assert_not_called()
 
 
 if __name__ == '__main__':

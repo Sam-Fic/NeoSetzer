@@ -22,6 +22,7 @@ METHODS = {
     '_schedule_ai_annotation_refresh', '_emit_ai_annotation_refresh',
     '_on_document_content_changed', '_on_document_saved',
     'update_preview_visibility', 'set_one_document_root', 'unset_root_document',
+    'get_annotation_entries',
 }
 
 
@@ -64,6 +65,10 @@ class FakeModel(FakeSignalTarget):
 
     def get_all(self):
         return self.annotations
+
+    def get_number(self, annotation):
+        # 与 AiAnnotations.get_number 同规则：显示编号优先，回退局部 id。
+        return annotation.get('number', annotation.get('id'))
 
     def set_number_allocator(self, allocator):
         self.number_allocator = allocator
@@ -235,6 +240,41 @@ class DocumentRegistrationTest(unittest.TestCase):
         self.assertIs(harness.document.ai_annotations.number_compactor,
                       harness.workspace._compact_annotation_numbers)
         self.assertIn(harness.document, harness.workspace.open_documents)
+
+
+class AnnotationEntryCollectionTest(unittest.TestCase):
+    '''get_annotation_entries 是跨文档批注的唯一查询点：侧栏 Send All 与顶栏
+    AI 按钮的发送态都读它，所以顺序必须与 AI 页显示一致。'''
+
+    def test_entries_sorted_by_display_number_across_documents(self):
+        harness = WorkspaceHarness()
+        doc_a = FakeDocument()
+        doc_a.get_filename = lambda: '/p/a.tex'
+        doc_a.ai_annotations.annotations = [
+            {'id': 1, 'number': 2},
+            {'id': 2, 'number': 1},
+        ]
+        doc_b = FakeDocument()
+        doc_b.get_filename = lambda: '/p/b.tex'
+        doc_b.ai_annotations.annotations = [{'id': 1, 'number': 2}]
+        harness.workspace.open_documents = [doc_b, doc_a]
+
+        entries = harness.workspace.get_annotation_entries()
+
+        self.assertEqual([(d.get_filename(), a['id']) for d, a in entries], [
+            ('/p/a.tex', 2), ('/p/a.tex', 1), ('/p/b.tex', 1)])
+
+    def test_documents_without_annotation_model_are_skipped(self):
+        harness = WorkspaceHarness()
+        plain = FakeDocument()
+        plain.ai_annotations = None
+        harness.document.ai_annotations.annotations = [{'id': 7, 'number': 1}]
+        harness.workspace.open_documents = [plain, harness.document]
+
+        entries = harness.workspace.get_annotation_entries()
+
+        self.assertEqual([a['id'] for _d, a in entries], [7])
+        self.assertIs(entries[0][0], harness.document)
 
 
 class AnnotationSignalTest(unittest.TestCase):

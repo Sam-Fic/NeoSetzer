@@ -41,8 +41,7 @@ class HeaderBar(object):
         self.widget.add_css_class('setzer-headerbar')
 
         # build button wrapper (contains Build / stop / clean / timer)
-        # 用户指定：编译按钮放在左侧组「打开文档」按钮右边（pack_start 按调用
-        # 顺序从左到右排列，实际 pack 在下方 open_document_button 之后）。
+        # 编译按钮放在右侧组最左位（pack_end 调用在最后，见下方 agent 按钮之后）。
         self.build_wrapper = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
 
         # sidebar toggles — 合并为单一按钮控制侧栏显隐
@@ -70,8 +69,21 @@ class HeaderBar(object):
         # 顶栏只保留 open 按钮，减少按钮数量、避免窄窗溢出。
         self.widget.pack_start(self.open_document_button)
 
-        # 编译按钮：紧随 open 按钮之后（左侧组最右）
-        self.widget.pack_start(self.build_wrapper)
+        # AI 按钮：两态，由 presenter 按批注条数切换图标与提示——无批注时裸启动
+        # AI Fix 配置的 Agent CLI（不预填 prompt，用户自行输入，工作目录 = 活动
+        # LaTeX 文档所在目录），有批注时把所有已打开文档的批注发给 Agent。
+        # 仅当有 root/active latex 文档时显示（update_toggles 收敛），初始隐藏。
+        # 图标句柄单独存一份：presenter 换的是 paintable，不重建 child。
+        self.agent_terminal_button = Gtk.Button()
+        self.agent_terminal_icon = Gtk.Image(icon_name='ai-slop-symbolic')
+        self.agent_terminal_button.set_child(self.agent_terminal_icon)
+        self.agent_terminal_button.set_tooltip_text(_('Open AI agent in terminal'))
+        self.agent_terminal_button.update_property(
+            [Gtk.AccessibleProperty.LABEL], [_('Open AI agent in terminal')])
+        self.agent_terminal_button.add_css_class('flat')
+        self.agent_terminal_button.set_visible(False)
+        # AI 按钮：左侧组最右位（pack_start 按调用顺序从左到右排列）。
+        self.widget.pack_start(self.agent_terminal_button)
 
         # workspace menu (standard Libadwaita main menu via Gio.Menu)
         self.hamburger = PopoverManager.create_popover('hamburger_menu')
@@ -99,30 +111,17 @@ class HeaderBar(object):
         # 默认隐藏；HeaderBar presenter 根据 show_shortcuts_bar 显隐。
         self.build_log_toggle.set_visible(False)
 
-        # 「在终端中打开 Agent」按钮：裸启动 AI Fix 配置的 Agent CLI（不预填
-        # prompt，用户自行输入），工作目录 = 活动 LaTeX 文档所在目录。
-        # 仅当有 root/active latex 文档时显示（update_toggles 收敛），初始隐藏。
-        self.agent_terminal_button = Gtk.Button()
-        self.agent_terminal_button.set_child(Gtk.Image(icon_name='ai-slop-symbolic'))
-        self.agent_terminal_button.set_tooltip_text(_('Open AI agent in terminal'))
-        self.agent_terminal_button.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('Open AI agent in terminal')])
-        self.agent_terminal_button.add_css_class('flat')
-        self.agent_terminal_button.set_visible(False)
-
         # Pass-12: 预览/帮助按钮回到各自侧栏的内嵌工具栏（与左侧栏一致），
-        # 标题栏不再持有 panel_buttons_stack。build_wrapper 已移至标题栏最左
-        # （见 __init__ 顶部）。pack_end 顺序（从右到左）：
-        # menu → preview/help toggle → build_log → agent_terminal。
-        # 布局理由：agent_terminal_button 提供「随时拉起 Agent 对话」的快速
-        # 入口，build_log_toggle 便于「build 出错看 build log、再点开 preview
-        # 看效果」的工作流，preview_help_toggle 夹在汉堡菜单与 build_log 之间。
-        # 这样 build_log_toggle 在快捷栏关闭/打开切换时,其左侧的
-        # agent_terminal_button 位置不变,布局更稳定。
+        # 标题栏不再持有 panel_buttons_stack。pack_end 后入先出，右侧组从左到
+        # 右依次是：build_wrapper → build_log → preview/help toggle → menu。
+        # 布局理由：编译按钮贴着标题右侧、与 build_log_toggle 相邻，构成
+        # 「build → 出错看 build log → 点开 preview 看效果」的连续工作流；
+        # AI Agent 入口移到左侧组最右（见上方 pack_start），与文档操作同侧。
+        # build_log_toggle 左侧的 build_wrapper 不受快捷栏开关影响，位置稳定。
         self.widget.pack_end(self.menu_button)
         self.widget.pack_end(self.preview_help_toggle)
         self.widget.pack_end(self.build_log_toggle)
-        self.widget.pack_end(self.agent_terminal_button)
+        self.widget.pack_end(self.build_wrapper)
 
         # title / open documents popover
         self.open_docs_popover = PopoverManager.get_popover('document_switcher')

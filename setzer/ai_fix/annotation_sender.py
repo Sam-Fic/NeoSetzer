@@ -51,8 +51,11 @@ class AnnotationSender(object):
 
     # ---- 公开入口 ----
 
-    def send_annotations(self, entries):
-        '''批量发送批注。entries: [(document, annotation_dict), ...]。'''
+    def send_annotations(self, entries, on_sent=None):
+        '''批量发送批注。entries: [(document, annotation_dict), ...]。
+
+        on_sent: 发送成功后的终端落点回调。顶栏按钮要「侧栏没开就弹独立窗口」，
+        与侧栏 Send All 的强开侧栏不同；省略时保持默认落点。'''
         if not entries:
             self._toast(_('No annotations to send'))
             return
@@ -77,7 +80,7 @@ class AnnotationSender(object):
         if not data:
             self._toast(_('No annotations to send'))
             return
-        self._send_data(data, documents[0], sent_entries)
+        self._send_data(data, documents[0], sent_entries, on_sent=on_sent)
 
     def send_selection(self, document, comment='', preset=None):
         '''单条直发：当前选区作为临时批注发送（不落批注模型）。'''
@@ -209,9 +212,9 @@ class AnnotationSender(object):
             self.workspace.snapshot_diff_baseline(document, source='ai')
         return saved
 
-    def _send_data(self, data, document, sent_entries=None):
+    def _send_data(self, data, document, sent_entries=None, on_sent=None):
         '''sent_entries: 成功发送后需从批注模型移除的 [(document, annotation)]；
-        选区直发（不落模型）传 None。'''
+        选区直发（不落模型）传 None。on_sent 见 send_annotations。'''
         cwd = document.get_dirname()
         if not cwd:
             self._toast(_('Please save the document first'))
@@ -225,7 +228,7 @@ class AnnotationSender(object):
         cwd_real = os.path.realpath(cwd)
         trusted_real = {os.path.realpath(d) for d in trusted_dirs}
         if cwd_real in trusted_real:
-            self._execute(prompt, cwd, document, sent_entries)
+            self._execute(prompt, cwd, document, sent_entries, on_sent=on_sent)
             return
 
         agent_runner._ = _
@@ -237,10 +240,11 @@ class AnnotationSender(object):
             tool_name=(tool_config or {}).get('name', 'agent'),
             cwd=cwd,
             on_send_cb=lambda edited_prompt, dont_ask: self._on_send_confirmed(
-                edited_prompt, dont_ask, cwd, document, sent_entries),
+                edited_prompt, dont_ask, cwd, document, sent_entries, on_sent),
         )
 
-    def _on_send_confirmed(self, prompt, dont_ask, cwd, document, sent_entries=None):
+    def _on_send_confirmed(self, prompt, dont_ask, cwd, document, sent_entries=None,
+                           on_sent=None):
         if dont_ask:
             trusted = self.settings.get_value('preferences', 'ai_fix_trusted_dirs') or []
             cwd_real = os.path.realpath(cwd)
@@ -250,14 +254,14 @@ class AnnotationSender(object):
                 self.settings.set_value('preferences', 'ai_fix_trusted_dirs', trusted)
                 self.settings.pickle()
                 self._toast(_('Added to trusted directories'))
-        self._execute(prompt, cwd, document, sent_entries)
+        self._execute(prompt, cwd, document, sent_entries, on_sent=on_sent)
 
     def _tool_config(self):
         active = self.settings.get_value('preferences', 'ai_fix_active_tool')
         tools = self.settings.get_value('preferences', 'ai_fix_tools')
         return agent_runner.resolve_tool_config(tools, active)
 
-    def _execute(self, prompt, cwd, document, sent_entries=None):
+    def _execute(self, prompt, cwd, document, sent_entries=None, on_sent=None):
         tool_config = self._tool_config()
         if tool_config is None:
             self._toast(_('No agent tool configured. Add one in Preferences → General → AI Settings.'))
@@ -273,10 +277,14 @@ class AnnotationSender(object):
                 # 发送成功：批注已完成使命，从列表移除（annotations_changed
                 # 信号自动触发 AI 页重建）。
                 self._remove_sent(sent_entries)
-                # 让用户看到终端：切到侧栏 AI 页并切到终端档；已弹出则抬起
-                # 独立窗口。
-                self.workspace.set_show_ai_agent(True)
-                self.workspace.reveal_agent_terminal()
+                # 让用户看到终端：默认切到侧栏 AI 页并切到终端档；已弹出则抬起
+                # 独立窗口。调用方给了 on_sent 就按它自己的落点规则办（顶栏按钮
+                # 的规则是侧栏没开时弹独立窗口）。
+                if on_sent is not None:
+                    on_sent()
+                else:
+                    self.workspace.set_show_ai_agent(True)
+                    self.workspace.reveal_agent_terminal()
             self._toast(msg)
             return
 

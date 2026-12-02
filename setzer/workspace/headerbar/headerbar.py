@@ -18,7 +18,7 @@
 
 import gi
 gi.require_version('Gtk', '4.0')
-from gi.repository import Adw
+from gi.repository import Adw, Gtk
 
 import os.path
 
@@ -39,6 +39,10 @@ class HeaderBar(object):
         self.workspace.connect('root_state_change', self.on_root_state_change)
         # Build log 标题栏副本：show_build_log 状态变化时同步 active 态。
         self.workspace.connect('show_build_log_state_change', self.on_show_build_log_state_change)
+        # AI 按钮两态：批注条数变化时刷新。workspace 已把各文档模型的
+        # annotations_changed 连同文档打开/关闭/保存/编辑去抖刷新汇聚成这一个
+        # code，所以不必像 AiPage 那样逐文档挂接再维护 handler 表。
+        self.workspace.connect('ai_annotations_changed', self.on_ai_annotations_changed)
         # show_shortcuts_bar 设置变化时显隐 build_log_toggle。
         self.workspace.settings.connect('settings_changed', self.on_settings_changed)
 
@@ -57,8 +61,14 @@ class HeaderBar(object):
         # 初始显隐根据 show_shortcuts_bar 设置决定。
         self.update_build_log_toggle_visibility()
 
-        # 「在终端中打开 Agent」按钮：裸启动 AI Fix 配置的 Agent CLI。
+        # AI 按钮：无批注时裸启动 AI Fix 配置的 Agent CLI，有批注时把全部批注
+        # 发给 Agent（分流见 on_agent_terminal_clicked）。_agent_button_count 缓存
+        # 上次已应用的条数，让编辑去抖带来的空转刷新不重绘图标与 tooltip。
+        self._agent_button_count = None
         self.view.agent_terminal_button.connect('clicked', self.on_agent_terminal_clicked)
+        # 播种初始态。此刻按钮一般还不可见（welcome 模式），方法会早退；等
+        # new_active_document / root_state_change 走 update_toggles 时再收敛。
+        self.update_agent_terminal_button_mode()
 
         # Compact 模式：窄窗（<700px breakpoint）时隐藏 save / help 按钮（有 Ctrl+S、
         # F1 兜底），缓解 headerbar 在 360px 下的按钮溢出。不能直接用
@@ -222,6 +232,8 @@ class HeaderBar(object):
         # 「在终端中打开 Agent」按钮的显隐同样收敛在此：有 root/active
         # latex 文档时显示，welcome 模式 / 非 latex 文档时隐藏。
         self.update_agent_terminal_button_visibility()
+        # 可见性定了再算两态：按钮显示出来时图标必须已经是当前条数对应的态。
+        self.update_agent_terminal_button_mode()
 
     def hide_sidebar_toggles(self):
         self.view.sidebar_toggle.set_visible(False)
@@ -347,10 +359,59 @@ class HeaderBar(object):
         show = has_latex_doc and is_ai_agent_enabled(self.workspace.settings)
         self.view.agent_terminal_button.set_visible(show)
 
-    # ---- 快速打开 Agent 终端 ----
+    def on_ai_annotations_changed(self, workspace, document):
+        '''批注增删 / 文档开关 / 保存 / 编辑去抖刷新：重算 AI 按钮的发送态。'''
+        self.update_agent_terminal_button_mode()
+
+    def update_agent_terminal_button_mode(self):
+        '''AI 按钮两态：有批注 → 发送全部批注（mail-send + 条数）；无批注 →
+        裸开终端（星标 + 原文案）。图标、tooltip、无障碍名三者原子切换，与
+        agent_terminal_tabs.set_popped_out 同一手法（ui-guidelines 4.3：图标
+        按钮的 LABEL 必须与 tooltip 同串）。
+
+        按钮不可见时不刷新——可见性由 update_agent_terminal_button_visibility
+        独立收敛，这里早退使任何多余的调用都是 no-op，不与那条收敛链打架。
+        条数未变时也不重绘：编辑文档时每 300ms 会有一次纯空转的
+        ai_annotations_changed，条数并不变，重写 tooltip 只会让正悬停的提示闪一下。'''
+        if self.workspace.get_root_or_active_latex_document() is None:
+            return
+        if not is_ai_agent_enabled(self.workspace.settings):
+            return
+        count = len(self.workspace.get_annotation_entries())
+        if count == self._agent_button_count:
+            return
+        self._agent_button_count = count
+        if count:
+            tooltip = ngettext('Send {n} annotation', 'Send {n} annotations', count).format(n=count)
+            icon_name = 'mail-send-symbolic'
+        else:
+            tooltip = _('Open AI agent in terminal')
+            icon_name = 'ai-slop-symbolic'
+        self.view.agent_terminal_icon.set_from_icon_name(icon_name)
+        self.view.agent_terminal_button.set_tooltip_text(tooltip)
+        self.view.agent_terminal_button.update_property(
+            [Gtk.AccessibleProperty.LABEL], [tooltip])
+
+    # ---- 快速打开 Agent 终端 / 发送全部批注 ----
 
     def on_agent_terminal_clicked(self, button):
-        '''「在终端中打开 Agent」按钮点击：裸启动 AI Fix 配置的 Agent CLI。
+        '''AI 按钮点击分流：有批注 → 全部发给 Agent；无批注 → 裸开终端。
+
+        批注模式整条流水线（启用门、逐文档保存、Diff 基线快照、信任目录门、
+        工具解析、VTE/外部终端路由、成功移除、toast）都在 AnnotationSender 里，
+        标题栏不重复做那些前置检查——侧栏 Send All 走的就是同一个入口。
+        entries 在点击这一刻现读，不用上次刷新的缓存：正好在按下瞬间加上的
+        批注也要进这一批。
+        '''
+        entries = self.workspace.get_annotation_entries()
+        if entries:
+            self.workspace.get_annotation_sender().send_annotations(
+                entries, on_sent=self.reveal_agent_terminal_for_button)
+            return
+        self._open_agent_terminal_bare()
+
+    def _open_agent_terminal_bare(self):
+        '''裸启动 AI Fix 配置的 Agent CLI（无批注时的行为）。
 
         与 Build Log 的 AI Fix 流程（build_log_dialog_controller._initiate_ai_fix）
         共用启用开关与工具配置，但不组词、不查信任目录（无 prompt 发送，
@@ -399,19 +460,7 @@ class HeaderBar(object):
             session = self.workspace.get_agent_session()
             success, msg = session.ensure_started(cwd)
             if success:
-                # 侧栏开启 → 在侧栏 AI 页启动/复用；侧栏未开 → 默认弹出
-                # 独立窗口，不强行展开侧栏。
-                sidebar_open = (self.workspace.show_symbols
-                                or self.workspace.show_document_structure
-                                or self.workspace.show_ai_agent
-                                or self.workspace.show_git)
-                if sidebar_open:
-                    self.workspace.set_show_ai_agent(True)
-                else:
-                    self.workspace.pop_out_agent_terminal()
-                window = getattr(self.workspace, 'agent_terminal_window', None)
-                if window is not None and window.get_visible():
-                    window.present()
+                sidebar_open = self.reveal_agent_terminal_for_button()
                 if msg is None:
                     msg = (_('Agent session ready in the sidebar') if sidebar_open
                            else _('Agent session ready in a separate window'))
@@ -422,6 +471,25 @@ class HeaderBar(object):
         terminal_cmd = settings.get_value('preferences', 'ai_fix_terminal_cmd') or None
         success, msg = agent_runner.run_headed_bare(tool_config, cwd, terminal_cmd=terminal_cmd)
         self._toast(msg)
+
+    def reveal_agent_terminal_for_button(self):
+        '''本按钮的终端落点：侧栏任一页开着 → 回侧栏 AI 页并切到终端档；侧栏
+        全关 → 弹出独立窗口，不强行展开侧栏。裸开终端与批注发送两条路共用这
+        一份规则（批注模式经 AnnotationSender 的 on_sent 回调走到这里）。
+
+        返回是否落在侧栏，调用方据此选 toast 文案；作为 on_sent 回调时返回值
+        被忽略。
+        '''
+        sidebar_open = (self.workspace.show_symbols
+                        or self.workspace.show_document_structure
+                        or self.workspace.show_ai_agent
+                        or self.workspace.show_git)
+        if sidebar_open:
+            self.workspace.set_show_ai_agent(True)
+            self.workspace.reveal_agent_terminal()
+        else:
+            self.workspace.pop_out_agent_terminal()
+        return sidebar_open
 
     def _toast(self, message):
         '''主窗口 toast。本按钮不在任何弹窗内，始终用主窗口的 toast_overlay。'''

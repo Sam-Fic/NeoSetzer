@@ -90,17 +90,7 @@ class AiPage(object):
 
     def _all_entries(self):
         '''[(document, annotation), ...]，跨打开文档、按工作区可见编号排序。'''
-        entries = []
-        for document in self.workspace.open_documents:
-            model = getattr(document, 'ai_annotations', None)
-            if model is None:
-                continue
-            for annotation in model.get_all():
-                entries.append((document, annotation))
-        entries.sort(key=lambda entry: (
-            entry[0].ai_annotations.get_number(entry[1]),
-            entry[0].get_filename() or '', entry[1]['id']))
-        return entries
+        return self.workspace.get_annotation_entries()
 
     def on_document_list_changed(self, workspace, document):
         self._sync_annotation_signals()

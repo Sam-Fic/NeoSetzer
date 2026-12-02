@@ -140,6 +140,9 @@ class AiPageViewToggleTest(unittest.TestCase):
         self.workspace = mock.Mock()
         self.workspace.get_agent_sessions.return_value = self.manager
         self.workspace.open_documents = []
+        # 批注收集已归位到 Workspace.get_annotation_entries（侧栏与顶栏共用），
+        # Mock workspace 上必须显式给空列表，否则 rebuild_list 迭代到 Mock。
+        self.workspace.get_annotation_entries.return_value = []
         self.ai_page = AiPage(self.workspace)
         self.view = self.ai_page.view
 
@@ -276,6 +279,7 @@ class AiPageViewToggleTest(unittest.TestCase):
         workspace = mock.Mock()
         workspace.get_agent_sessions.return_value = manager
         workspace.open_documents = []
+        workspace.get_annotation_entries.return_value = []
         ai_page = AiPage(workspace)
         self.assertEqual(ai_page.terminal_tabs.tab_view.get_n_pages(), 0)
         self.assertEqual(
