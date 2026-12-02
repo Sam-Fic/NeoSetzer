@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: NeoSetzer\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-01 16:06+0800\n"
+"POT-Creation-Date: 2026-12-03 03:34+0800\n"
 "PO-Revision-Date: 2026-07-27\n"
 "Last-Translator: NeoSetzer contributors\n"
 "Language-Team: Chinese (Traditional)\n"
@@ -412,8 +412,8 @@ msgstr "傳送至 AI 代理"
 #: setzer/dialogs/preferences/pages/page_appearance.py:362
 #: setzer/dialogs/preferences/pages/page_appearance.py:618
 #: setzer/dialogs/preferences/pages/page_appearance.py:931
-#: setzer/dialogs/preferences/pages/page_build_system.py:304
-#: setzer/dialogs/preferences/pages/page_build_system.py:562
+#: setzer/dialogs/preferences/pages/page_build_system.py:333
+#: setzer/dialogs/preferences/pages/page_build_system.py:595
 #: setzer/dialogs/preferences/pages/page_editor.py:736
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:406
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:495
@@ -425,14 +425,14 @@ msgstr "傳送至 AI 代理"
 #: setzer/dialogs/project_build_configuration_viewgtk.py:340
 #: setzer/dialogs/replace_confirmation/replace_confirmation.py:56
 #: setzer/document/preview/diff_change_dialog.py:273
-#: setzer/document/preview/preview_controller.py:890
+#: setzer/document/preview/preview_controller.py:888
 #: setzer/popovers/document_switcher/document_switcher_viewgtk.py:86
 #: setzer/workspace/actions/actions.py:537
 #: setzer/workspace/sidebar/document_structure_page/structure.py:469
 #: setzer/workspace/sidebar/document_structure_page/structure.py:624
-#: setzer/workspace/sidebar/git/git_section.py:803
-#: setzer/workspace/sidebar/git/git_section.py:861
-#: setzer/workspace/sidebar/git/git_section.py:914
+#: setzer/workspace/sidebar/git/git_section.py:809
+#: setzer/workspace/sidebar/git/git_section.py:867
+#: setzer/workspace/sidebar/git/git_section.py:920
 #: setzer/workspace/welcome_screen/welcome_screen.py:306
 msgid "Cancel"
 msgstr "取消(_C)"
@@ -525,7 +525,7 @@ msgstr "匯出專案套件"
 
 #: setzer/command_palette/catalog.py:83
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:173
-#: setzer/document/preview/preview_presenter.py:985
+#: setzer/document/preview/preview_presenter.py:1007
 msgid "Print"
 msgstr "列印"
 
@@ -1444,7 +1444,7 @@ msgstr "@string 巨集的變更尚未儲存。"
 
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:1538
 #: setzer/dialogs/close_confirmation/close_confirmation.py:59
-#: setzer/workspace/sidebar/git/git_section.py:804
+#: setzer/workspace/sidebar/git/git_section.py:810
 msgid "Discard"
 msgstr "丟棄"
 
@@ -1885,7 +1885,7 @@ msgid "Auto Build"
 msgstr "自動建置"
 
 #: setzer/dialogs/document_properties/document_properties_viewgtk.py:97
-#: setzer/dialogs/preferences/pages/page_build_system.py:771
+#: setzer/dialogs/preferences/pages/page_build_system.py:804
 msgid "Use latexmk"
 msgstr "使用 latexmk"
 
@@ -2184,7 +2184,7 @@ msgstr "沒有主題符合此次搜尋。"
 #: setzer/dialogs/document_wizard/pages/page_beamer_settings.py:170
 #: setzer/dialogs/document_wizard/pages/page_letter_settings.py:349
 #: setzer/dialogs/document_wizard/pages/page_standard_settings.py:165
-#: setzer/dialogs/preferences/pages/page_build_system.py:760
+#: setzer/dialogs/preferences/pages/page_build_system.py:793
 msgid "Options"
 msgstr "選項"
 
@@ -2369,7 +2369,7 @@ msgstr "<b>AMS 套件：</b>提供數學符號、數學相關環境等……"
 #: setzer/dialogs/document_wizard/pages/page_general_settings.py:192
 #: setzer/dialogs/document_wizard/pages/page_general_settings.py:245
 #: setzer/dialogs/include_latex_file/include_latex_file_viewgtk.py:106
-#: setzer/dialogs/preferences/pages/page_build_system.py:900
+#: setzer/dialogs/preferences/pages/page_build_system.py:948
 msgid "recommended"
 msgstr "建議"
 
@@ -2520,7 +2520,7 @@ msgid "Ready to create"
 msgstr "可以建立"
 
 #: setzer/dialogs/document_wizard/pages/page_general_settings.py:346
-#: setzer/document/preview/preview_presenter.py:1054
+#: setzer/document/preview/preview_presenter.py:1076
 #: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:430
 #: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:432
 msgid "Document"
@@ -3742,8 +3742,8 @@ msgid "Create new document"
 msgstr "建立新文件"
 
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:52
-#: setzer/workspace/headerbar/headerbar_viewgtk.py:63
-#: setzer/workspace/headerbar/headerbar_viewgtk.py:65
+#: setzer/workspace/headerbar/headerbar_viewgtk.py:62
+#: setzer/workspace/headerbar/headerbar_viewgtk.py:64
 msgid "Open a document"
 msgstr "開啟文件"
 
@@ -3753,7 +3753,7 @@ msgstr "顯示最近使用的文件"
 
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:54
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:177
-#: setzer/workspace/headerbar/headerbar_viewgtk.py:143
+#: setzer/workspace/headerbar/headerbar_viewgtk.py:139
 msgid "Show open documents"
 msgstr "顯示已開啟的文件"
 
@@ -4124,7 +4124,7 @@ msgstr "將選區傳送給 AI 代理程式"
 #: setzer/dialogs/open_document/open_document.py:39
 #: setzer/dialogs/preferences/pages/page_appearance.py:701
 #: setzer/dialogs/preferences/pages/page_editor.py:1065
-#: setzer/document/preview/preview_controller.py:891
+#: setzer/document/preview/preview_controller.py:889
 msgid "Open"
 msgstr "開啟"
 
@@ -4234,7 +4234,7 @@ msgstr "快捷鍵與視窗版面不受影響。"
 #: setzer/dialogs/preferences/pages/page_appearance.py:363
 #: setzer/dialogs/preferences/pages/page_appearance.py:619
 #: setzer/dialogs/preferences/pages/page_appearance.py:883
-#: setzer/dialogs/preferences/pages/page_build_system.py:305
+#: setzer/dialogs/preferences/pages/page_build_system.py:334
 #: setzer/dialogs/preferences/pages/page_editor.py:737
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:496
 msgid "Reset"
@@ -4247,7 +4247,7 @@ msgstr "偏好設定已重設。請重新開啟偏好設定以查看所有變更
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:355
 #: setzer/dialogs/preferences/pages/page_appearance.py:615
-#: setzer/dialogs/preferences/pages/page_build_system.py:303
+#: setzer/dialogs/preferences/pages/page_build_system.py:332
 #: setzer/dialogs/preferences/pages/page_editor.py:735
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:494
 msgid "Reset to defaults?"
@@ -4500,7 +4500,7 @@ msgid "Reset all preferences"
 msgstr "重設所有偏好設定"
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:894
-#: setzer/dialogs/preferences/pages/page_build_system.py:921
+#: setzer/dialogs/preferences/pages/page_build_system.py:969
 #: setzer/dialogs/preferences/pages/page_editor.py:1287
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:724
 msgid "Reset to defaults"
@@ -4527,86 +4527,90 @@ msgstr "有頭指令範本"
 msgid "Space-separated args. Use {prompt} / {file} / {cwd} as placeholders. Example: aider --message {prompt} --no-auto-commits. If left blank or without {prompt}, the prompt is copied to clipboard."
 msgstr "以空格分隔的引數。使用 {prompt} / {file} / {cwd} 作為佔位符。例如：aider --message {prompt} --no-auto-commits。如果留空或不包含 {prompt}，提示資訊將複製到剪貼簿。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:182
+#: setzer/dialogs/preferences/pages/page_build_system.py:193
 msgid "PhiTeX rebuilds as you type, which needs each edit written to disk first — auto build is always on for it."
 msgstr "PhiTeX 會隨輸入重建，而這需要每次編輯先寫入磁碟——因此一律開啟自動建置。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:184
+#: setzer/dialogs/preferences/pages/page_build_system.py:195
 msgid "PhiTeX uses a short fixed delay: an incremental rebuild takes about 20 ms, so a longer wait only delays the preview."
 msgstr "PhiTeX 使用一段較短的固定延遲：增量重建約需 20 毫秒，等得更久只會拖慢預覽。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:187
+#: setzer/dialogs/preferences/pages/page_build_system.py:198
 msgid "A running PhiTeX session needs the helper files it writes (.aux, .toc, .bbl) to know what an edit affects, so they are kept."
 msgstr "執行中的 PhiTeX 工作階段需要它寫出的輔助檔案（.aux、.toc、.bbl）來判斷一次編輯影響到哪些部分，因此會保留這些檔案。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:190
+#: setzer/dialogs/preferences/pages/page_build_system.py:201
 msgid "With a PhiTeX session the build log never pops up on its own: errors show as squiggles in the text and highlighted areas in the preview."
 msgstr "使用 PhiTeX 工作階段時建置紀錄不會自動彈出：錯誤以內文中的波浪線與預覽裡的高亮區域呈現。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:192
+#: setzer/dialogs/preferences/pages/page_build_system.py:203
 msgid "Auto build is turned off."
 msgstr "自動建置已關閉。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:299
+#: setzer/dialogs/preferences/pages/page_build_system.py:319
+msgid "Only applies while PhiTeX keeps a session running."
+msgstr "僅在 PhiTeX 保持工作階段執行時生效。"
+
+#: setzer/dialogs/preferences/pages/page_build_system.py:328
 msgid "Output chain only applies when latexmk builds the document."
 msgstr "輸出鏈僅在 latexmk 建置文件時生效。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:472
+#: setzer/dialogs/preferences/pages/page_build_system.py:505
 msgid "Changing this ends the running PhiTeX session; the next build starts a new one with the new setting."
 msgstr "變更此項會結束執行中的 PhiTeX 工作階段；下一次建置會依新設定啟動新的工作階段。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:490
+#: setzer/dialogs/preferences/pages/page_build_system.py:523
 msgid "Install PhiTeX on this computer for me: https://github.com/accl-kaust/PhiTeX — a separately built TeX engine I want to use as the LaTeX interpreter in NeoSetzer. Choose whatever is appropriate for this operating system, verify what you download, and install it so that `phitex` is on PATH for my user account without sudo and without writing into system directories. Then check it works and show me what you did. Do not compile PhiTeX into NeoSetzer or bundle it in a NeoSetzer package."
 msgstr "請幫我在這台電腦上安裝 PhiTeX：https://github.com/accl-kaust/PhiTeX —— 它是獨立建置的 TeX 引擎，我想在 NeoSetzer 中作為 LaTeX 解譯器使用。請選擇適合此作業系統的方式，驗證您下載的內容，並安裝到讓我的使用者帳號下的 `phitex` 出現在 PATH 中，勿使用 sudo，也不要寫入系統目錄。完成後確認它能運作，並告知您做了什麼。請勿將 PhiTeX 編譯進 NeoSetzer 或打包進 NeoSetzer 的安裝套件。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:521
+#: setzer/dialogs/preferences/pages/page_build_system.py:554
 msgid "Not found"
 msgstr "找不到"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:548
+#: setzer/dialogs/preferences/pages/page_build_system.py:581
 msgid "Could not change PhiTeX’s update check setting."
 msgstr "無法變更 PhiTeX 的更新檢查設定。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:560
+#: setzer/dialogs/preferences/pages/page_build_system.py:593
 msgid "Upgrade PhiTeX?"
 msgstr "要升級 PhiTeX 嗎？"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:561
+#: setzer/dialogs/preferences/pages/page_build_system.py:594
 msgid "PhiTeX will download its latest release, verify it and replace its own binary. NeoSetzer does not download anything. Running sessions are ended so the next build uses the new version."
 msgstr "PhiTeX 會下載它的最新發行版、驗證並取代自己的二進位檔。NeoSetzer 不下載任何內容。執行中的工作階段會被結束，以便下一次建置使用新版本。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:563
-#: setzer/dialogs/preferences/pages/page_build_system.py:719
+#: setzer/dialogs/preferences/pages/page_build_system.py:596
+#: setzer/dialogs/preferences/pages/page_build_system.py:752
 msgid "Upgrade"
 msgstr "升級"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:583
+#: setzer/dialogs/preferences/pages/page_build_system.py:616
 #, python-brace-format
 msgid "PhiTeX upgraded: {message}"
 msgstr "PhiTeX 已升級：{message}"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:584
+#: setzer/dialogs/preferences/pages/page_build_system.py:617
 msgid "PhiTeX upgraded."
 msgstr "PhiTeX 已升級。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:586
+#: setzer/dialogs/preferences/pages/page_build_system.py:619
 msgid "PhiTeX could not be upgraded: the command did not run."
 msgstr "PhiTeX 無法升級：指令未能執行。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:588
+#: setzer/dialogs/preferences/pages/page_build_system.py:621
 #, python-brace-format
 msgid "PhiTeX could not be upgraded: {message}"
 msgstr "PhiTeX 升級失敗：{message}"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:645
+#: setzer/dialogs/preferences/pages/page_build_system.py:678
 msgid "Build system"
 msgstr "建置系統"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:649
+#: setzer/dialogs/preferences/pages/page_build_system.py:682
 msgid "LaTeX interpreter"
 msgstr "LaTeX 解譯器"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:663
+#: setzer/dialogs/preferences/pages/page_build_system.py:696
 msgid ""
 "No LaTeX interpreter found. To install interpreters in Flatpak, open a terminal and run the following command:\n"
 "flatpak install org.freedesktop.Sdk.Extension.texlive"
@@ -4614,254 +4618,274 @@ msgstr ""
 "找不到 LaTeX 解譯器。若要在 Flatpak 中安裝解譯器，請開啟終端機並執行以下命令：\n"
 "flatpak install org.freedesktop.Sdk.Extension.texlive"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:666
+#: setzer/dialogs/preferences/pages/page_build_system.py:699
 msgid "No LaTeX interpreter found. For instructions on installing LaTeX see <a href=\"https://en.wikibooks.org/wiki/LaTeX/Installation\">https://en.wikibooks.org/wiki/LaTeX/Installation</a>"
 msgstr "找不到 LaTeX 解譯器。有關安裝 LaTeX 的說明，請參閱 <a href=\"https://en.wikibooks.org/wiki/LaTeX/Installation\">https://en.wikibooks.org/wiki/LaTeX/Installation</a>"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:667
+#: setzer/dialogs/preferences/pages/page_build_system.py:700
 msgid "Please note: the Tectonic backend uses only the V1 command-line interface. Tectonic.toml configuration files are ignored. For custom build configuration, switch to another interpreter (see the <a href=\"https://tectonic-typesetting.github.io/tectonic/\">Tectonic documentation</a>)."
 msgstr "請注意：Tectonic 後端僅使用 V1 命令列介面，Tectonic.toml 設定檔會被忽略。若需自訂建置設定，請切換至其他解譯器（請參閱 <a href=\"https://tectonic-typesetting.github.io/tectonic/\">Tectonic 文件</a>）。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:671
+#: setzer/dialogs/preferences/pages/page_build_system.py:704
 msgid "PhiTeX builds once to a fixpoint (BibTeX, biber and makeindex included), so the latexmk options below do not apply. Its PDF is byte-identical to pdfLaTeX’s, but LuaLaTeX is not supported yet."
 msgstr "PhiTeX 一次建置到不動點（含 BibTeX、biber 與 makeindex），因此下方的 latexmk 選項不適用。其 PDF 與 pdfLaTeX 逐位元組一致，但尚不支援 LuaLaTeX。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:674
+#: setzer/dialogs/preferences/pages/page_build_system.py:707
 #: setzer/dialogs/project_build_configuration_viewgtk.py:230
 msgid "Interpreter"
 msgstr "LaTeX 解譯器"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:681
+#: setzer/dialogs/preferences/pages/page_build_system.py:714
 msgid "Install PhiTeX"
 msgstr "安裝 PhiTeX"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:682
+#: setzer/dialogs/preferences/pages/page_build_system.py:715
 msgid "Not found on this machine. Copy the instructions and hand them to an AI agent — it will fetch and verify the release for your platform."
 msgstr "此電腦未找到。複製這段說明交給 AI Agent，它會為您的平台下載並驗證發布套件。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:686
-#: setzer/dialogs/preferences/pages/page_build_system.py:690
+#: setzer/dialogs/preferences/pages/page_build_system.py:719
+#: setzer/dialogs/preferences/pages/page_build_system.py:723
 msgid "Copy the installation instructions to the clipboard"
 msgstr "複製安裝說明至剪貼簿"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:700
+#: setzer/dialogs/preferences/pages/page_build_system.py:733
 msgid "PhiTeX"
 msgstr "PhiTeX"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:706
+#: setzer/dialogs/preferences/pages/page_build_system.py:739
 msgid "Version"
 msgstr "版本"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:710
+#: setzer/dialogs/preferences/pages/page_build_system.py:743
 msgid "Let PhiTeX check for updates"
 msgstr "允許 PhiTeX 檢查更新"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:711
+#: setzer/dialogs/preferences/pages/page_build_system.py:744
 msgid "PhiTeX checks at most once a day, on its own, from its own binary. NeoSetzer never downloads or queries anything for it."
 msgstr "PhiTeX 每天最多一次、由它自己的二進位檔自行檢查。NeoSetzer 從不為此下載或查詢任何內容。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:715
+#: setzer/dialogs/preferences/pages/page_build_system.py:748
 msgid "Upgrade to the latest release"
 msgstr "升級到最新發行版"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:718
+#: setzer/dialogs/preferences/pages/page_build_system.py:751
 msgid "PhiTeX downloads and verifies its own release. NeoSetzer only runs the command."
 msgstr "PhiTeX 自行下載並校驗其發行版。NeoSetzer 只負責執行該命令。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:725
+#: setzer/dialogs/preferences/pages/page_build_system.py:758
 msgid "Running PhiTeX sessions are ended after an upgrade, so the next build starts on the new version."
 msgstr "升級後會結束執行中的 PhiTeX 工作階段，下一次建置即使用新版本。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:728
+#: setzer/dialogs/preferences/pages/page_build_system.py:761
 #: setzer/document/build_widget/build_widget.py:211
 msgid "Typst"
 msgstr "Typst"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:730
+#: setzer/dialogs/preferences/pages/page_build_system.py:763
 msgid "Typst documents are compiled with the external typst command. Leave the paths empty to search PATH."
 msgstr "Typst 文件以外部 typst 命令編譯。路徑留空時會搜尋 PATH。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:735
+#: setzer/dialogs/preferences/pages/page_build_system.py:768
 msgid "Typst executable"
 msgstr "Typst 執行檔"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:739
+#: setzer/dialogs/preferences/pages/page_build_system.py:772
 msgid "Additional compile arguments"
 msgstr "附加參數"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:743
+#: setzer/dialogs/preferences/pages/page_build_system.py:776
 msgid "Font directories"
 msgstr "字型目錄"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:745
+#: setzer/dialogs/preferences/pages/page_build_system.py:778
 msgid "Directories to search for fonts, separated by the system path separator."
 msgstr "搜尋字型的目錄，以系統路徑分隔符號分隔。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:749
+#: setzer/dialogs/preferences/pages/page_build_system.py:782
 msgid "Tinymist executable"
 msgstr "Tinymist 執行檔"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:753
+#: setzer/dialogs/preferences/pages/page_build_system.py:786
 msgid "Use Tinymist language server"
 msgstr "使用 Tinymist 語言伺服器"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:755
+#: setzer/dialogs/preferences/pages/page_build_system.py:788
 msgid "Adds completion, hover, go-to-definition, live diagnostics and source/PDF synchronization for Typst documents."
 msgstr "為 Typst 文件提供自動補完、提示、前往定義、即時診斷，以及原始碼與 PDF 同步。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:765
+#: setzer/dialogs/preferences/pages/page_build_system.py:798
 msgid "Remove helper files after building"
 msgstr "建置後移除輔助檔案"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:767
+#: setzer/dialogs/preferences/pages/page_build_system.py:800
 msgid "The .log, .dvi and similar helper files are deleted once the PDF is built."
 msgstr "PDF 建置完成後，.log、.dvi 等同類輔助檔案會被刪除。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:775
+#: setzer/dialogs/preferences/pages/page_build_system.py:808
 msgid "Keep a PhiTeX session running"
 msgstr "保持 PhiTeX 工作階段常駐執行"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:776
+#: setzer/dialogs/preferences/pages/page_build_system.py:809
 msgid "Rebuild only what the edit affects by reusing one running PhiTeX process per document. Turning this off re-starts PhiTeX for every build, which recompiles the whole document each time."
 msgstr "每個文件複用一個常駐的 PhiTeX 程序，僅重建編輯影響到的部分。關閉後每次建置都會重新啟動 PhiTeX，每次都要完整重編譯整份文件。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:786
+#: setzer/dialogs/preferences/pages/page_build_system.py:819
 msgid "Precise SyncTeX in the background"
 msgstr "背景精確 SyncTeX"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:787
+#: setzer/dialogs/preferences/pages/page_build_system.py:820
 msgid "While PhiTeX live preview is active, regenerate SyncTeX with the native TeX engine in the background for accurate jumping. Jumping is briefly unavailable while it updates."
 msgstr "PhiTeX 即時預覽啟用時，在背景用原生 TeX 引擎重新產生 SyncTeX，實現精確跳轉。更新期間跳轉短暫無法使用。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:795
+#: setzer/dialogs/preferences/pages/page_build_system.py:828
+msgid "PhiTeX sessions after quitting"
+msgstr "結束後的 PhiTeX 工作階段"
+
+#: setzer/dialogs/preferences/pages/page_build_system.py:829
+msgid "A running session makes the next build start instantly. A kept session stays in the background until you close the document."
+msgstr "執行中的工作階段會讓下次建置立即開始。保留的工作階段會在背景持續執行，直到你關閉該文件。"
+
+#: setzer/dialogs/preferences/pages/page_build_system.py:831
+msgid "Keep only the preview document"
+msgstr "僅保留預覽文件"
+
+#: setzer/dialogs/preferences/pages/page_build_system.py:832
+msgid "Keep every open document"
+msgstr "保留所有已開啟文件"
+
+#: setzer/dialogs/preferences/pages/page_build_system.py:833
+msgid "Stop all sessions"
+msgstr "停止所有工作階段"
+
+#: setzer/dialogs/preferences/pages/page_build_system.py:843
 msgid "Output chain"
 msgstr "輸出環境"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:798
+#: setzer/dialogs/preferences/pages/page_build_system.py:846
 msgid "Needed by PSTricks and psfrag; the interpreter choice is bypassed on this route."
 msgstr "PSTricks 與 psfrag 需要此路線；該路線會略過所選擇的解譯器。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:800
+#: setzer/dialogs/preferences/pages/page_build_system.py:848
 msgid "Direct PDF"
 msgstr "直接 PDF"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:801
+#: setzer/dialogs/preferences/pages/page_build_system.py:849
 msgid "PDF via PostScript (DVI → dvips → ps2pdf)"
 msgstr "透過 PostScript 生成 PDF（DVI → dvips → ps2pdf）"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:807
+#: setzer/dialogs/preferences/pages/page_build_system.py:855
 msgid "Generate SyncTeX for preview sync"
 msgstr "生成 SyncTeX 用於預覽同步"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:808
+#: setzer/dialogs/preferences/pages/page_build_system.py:856
 msgid "Enables forward/reverse sync between editor and PDF preview. Disabling makes builds slightly faster."
 msgstr "啟用編輯器與 PDF 預覽之間的正向/反向同步。停用可讓建置略快。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:812
+#: setzer/dialogs/preferences/pages/page_build_system.py:860
 msgid "Elapsed-time counter on the build button"
 msgstr "建置按鈕上的計時器"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:815
+#: setzer/dialogs/preferences/pages/page_build_system.py:863
 msgid "Shown automatically for slower interpreters; hidden with PhiTeX live builds."
 msgstr "較慢的解譯器自動顯示；PhiTeX 即時建置時隱藏。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:817
+#: setzer/dialogs/preferences/pages/page_build_system.py:865
 msgid "Show once the build passes a second"
 msgstr "建置超過一秒後才顯示"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:818
+#: setzer/dialogs/preferences/pages/page_build_system.py:866
 msgid "Always show"
 msgstr "一律顯示"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:819
+#: setzer/dialogs/preferences/pages/page_build_system.py:867
 msgid "Never show"
 msgstr "永不顯示"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:825
+#: setzer/dialogs/preferences/pages/page_build_system.py:873
 msgid "Auto build"
 msgstr "自動建置"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:829
+#: setzer/dialogs/preferences/pages/page_build_system.py:877
 msgid "Automatically build and save after changes"
 msgstr "變更後自動建置並儲存"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:830
+#: setzer/dialogs/preferences/pages/page_build_system.py:878
 msgid "When you stop typing, the document is saved and rebuilt after a short delay."
 msgstr "當您停止輸入後，文件會在短暫延遲後自動儲存並重新建置。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:834
+#: setzer/dialogs/preferences/pages/page_build_system.py:882
 msgid "Delay (seconds)"
 msgstr "延遲（秒）"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:836
+#: setzer/dialogs/preferences/pages/page_build_system.py:884
 msgid "Shorter delays update the preview faster but use more CPU while typing."
 msgstr "延遲越短，預覽更新越快，但輸入時會耗用更多 CPU。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:847
+#: setzer/dialogs/preferences/pages/page_build_system.py:895
 msgid "Pop up build log on auto-build errors"
 msgstr "自動建置發生錯誤時彈出建置紀錄"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:849
+#: setzer/dialogs/preferences/pages/page_build_system.py:897
 msgid "When auto-build is on, automatically show the build log when errors occur. Disable to avoid interruptions while typing."
 msgstr "啟用自動建置時，發生錯誤會自動顯示建置紀錄。停用可避免輸入時受到干擾。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:860
+#: setzer/dialogs/preferences/pages/page_build_system.py:908
 msgid "Automatically show build log"
 msgstr "自動顯示建置紀錄…"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:862
+#: setzer/dialogs/preferences/pages/page_build_system.py:910
 msgid "Only when errors occur"
 msgstr "僅在出錯時"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:863
+#: setzer/dialogs/preferences/pages/page_build_system.py:911
 msgid "On errors and warnings"
 msgstr "出錯或有警告時"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:864
+#: setzer/dialogs/preferences/pages/page_build_system.py:912
 msgid "On errors, warnings and badboxes"
 msgstr "出錯、警告或 badbox 時"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:865
+#: setzer/dialogs/preferences/pages/page_build_system.py:913
 msgid "Never"
 msgstr "從不"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:871
+#: setzer/dialogs/preferences/pages/page_build_system.py:919
 msgid "Embedded system commands"
 msgstr "內嵌系統命令"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:890
+#: setzer/dialogs/preferences/pages/page_build_system.py:938
 msgid "Warning: enable this only if you have to. It can cause security problems when building files from untrusted sources."
 msgstr "警告：僅在必要時啟用此選項。建置來自不可信來源的檔案時，可能造成安全問題。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:898
+#: setzer/dialogs/preferences/pages/page_build_system.py:946
 msgid "System commands"
 msgstr "內嵌系統命令"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:900
+#: setzer/dialogs/preferences/pages/page_build_system.py:948
 msgid "Disable"
 msgstr "停用"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:901
+#: setzer/dialogs/preferences/pages/page_build_system.py:949
 msgid "Enable restricted \\write18{SHELL COMMAND}"
 msgstr "啟用受限的 \\write18{SHELL COMMAND}"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:902
+#: setzer/dialogs/preferences/pages/page_build_system.py:950
 msgid "Fully enable \\write18{SHELL COMMAND}"
 msgstr "完全啟用 \\write18{SHELL COMMAND}"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:909
+#: setzer/dialogs/preferences/pages/page_build_system.py:957
 msgid "Personal TeX tree"
 msgstr "個人 TeX 目錄樹"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:910
+#: setzer/dialogs/preferences/pages/page_build_system.py:958
 msgid "Directory with your own packages, classes and bibliography styles (kpathsea TEXMFHOME). Applied to every build; leave empty to use your environment or the TeX Live default (~/texmf)."
 msgstr "存放您自己的巨集套件、類別和文獻樣式的目錄（kpathsea TEXMFHOME）。套用於每次建置；留空則使用您的環境或 TeX Live 預設值（~/texmf）。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:914
+#: setzer/dialogs/preferences/pages/page_build_system.py:962
 msgid "TEXMFHOME directory"
 msgstr "輸出目錄"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:915
+#: setzer/dialogs/preferences/pages/page_build_system.py:963
 msgid "A leading \"~\" is expanded to your home folder. Example: ~/.texmf"
 msgstr "開頭的\"~\"會展開到您的主資料夾。例如：~/.texmf"
 
@@ -5421,6 +5445,7 @@ msgstr "尋找上一個符合項"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:187
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:151
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:281
 msgid "Help"
 msgstr "說明"
 
@@ -5441,8 +5466,8 @@ msgid "Forward sync"
 msgstr "正向同步"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:193
-#: setzer/workspace/headerbar/headerbar_viewgtk.py:95
-#: setzer/workspace/headerbar/headerbar_viewgtk.py:97
+#: setzer/workspace/headerbar/headerbar_viewgtk.py:104
+#: setzer/workspace/headerbar/headerbar_viewgtk.py:106
 #: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:564
 msgid "Build log"
 msgstr "建置紀錄"
@@ -6463,46 +6488,46 @@ msgstr "較早的文字會寫回 {}。之後仍可以復原。"
 msgid "The earlier text will be written back to the document. You can undo it afterwards."
 msgstr "較早的文字會寫回文件。之後你仍然可以復原這次操作。"
 
-#: setzer/document/preview/preview.py:1930
+#: setzer/document/preview/preview.py:1994
 #: setzer/workspace/actions/actions.py:1507
 msgid "Sync data is being updated in the background. Try again in a moment."
 msgstr "同步資料正在背景更新，請稍候再試。"
 
-#: setzer/document/preview/preview_controller.py:475
+#: setzer/document/preview/preview_controller.py:473
 msgid "Reverted in the file on disk. This one cannot be undone with Ctrl+Z because the file was not open."
 msgstr "已寫回磁碟上的檔案。這次操作無法用 Ctrl+Z 復原，因為該檔案沒有在編輯器裡開啟。"
 
-#: setzer/document/preview/preview_controller.py:480
+#: setzer/document/preview/preview_controller.py:478
 msgid "Could not locate this block in the current text — nothing was changed."
 msgstr "在目前文字中找不到這個區塊——未做任何變更。"
 
-#: setzer/document/preview/preview_controller.py:482
+#: setzer/document/preview/preview_controller.py:480
 msgid "The document is not editable right now."
 msgstr "文件目前無法編輯。"
 
-#: setzer/document/preview/preview_controller.py:587
-#: setzer/document/preview/preview_controller.py:838
+#: setzer/document/preview/preview_controller.py:585
+#: setzer/document/preview/preview_controller.py:836
 msgid "Hold Ctrl and click to open this link"
 msgstr "按住 Ctrl 並點擊以開啟此連結"
 
-#: setzer/document/preview/preview_controller.py:589
+#: setzer/document/preview/preview_controller.py:587
 #, python-brace-format
 msgid "Go to page {n}"
 msgstr "跳到第 {n} 頁"
 
-#: setzer/document/preview/preview_controller.py:877
+#: setzer/document/preview/preview_controller.py:875
 msgid "Could not open link"
 msgstr "無法開啟連結"
 
-#: setzer/document/preview/preview_controller.py:882
+#: setzer/document/preview/preview_controller.py:880
 msgid "Link blocked: this link type is unsafe"
 msgstr "連結已封鎖：此連結類型不安全"
 
-#: setzer/document/preview/preview_controller.py:888
+#: setzer/document/preview/preview_controller.py:886
 msgid "Open local file from this PDF?"
 msgstr "從此 PDF 開啟本機檔案？"
 
-#: setzer/document/preview/preview_controller.py:889
+#: setzer/document/preview/preview_controller.py:887
 #, python-brace-format
 msgid ""
 "This link points to a file on your computer:\n"
@@ -6513,37 +6538,37 @@ msgstr ""
 "\n"
 "{uri}"
 
-#: setzer/document/preview/preview_presenter.py:183
-msgid "Failed to typeset the diff; the document may have errors"
-msgstr "Diff 排版失敗：文件可能有編譯錯誤"
-
-#: setzer/document/preview/preview_presenter.py:195
+#: setzer/document/preview/preview_presenter.py:193
 msgid "The agent changed {} place"
 msgid_plural "The agent changed {} places"
 msgstr[0] "agent 改了 {} 處"
 
-#: setzer/document/preview/preview_presenter.py:200
+#: setzer/document/preview/preview_presenter.py:198
 msgid "{} page"
 msgid_plural "{} pages"
 msgstr[0] "{} 頁"
 
-#: setzer/document/preview/preview_presenter.py:204
+#: setzer/document/preview/preview_presenter.py:202
 msgid "Show Diff"
 msgstr "檢視 Diff"
 
-#: setzer/document/preview/preview_presenter.py:939
+#: setzer/document/preview/preview_presenter.py:211
+msgid "Failed to typeset the diff; the document may have errors"
+msgstr "Diff 排版失敗：文件可能有編譯錯誤"
+
+#: setzer/document/preview/preview_presenter.py:961
 msgid "Save Image As"
 msgstr "另存圖片為"
 
-#: setzer/document/preview/preview_presenter.py:1044
+#: setzer/document/preview/preview_presenter.py:1066
 msgid "No printer available"
 msgstr "沒有可用的印表機"
 
-#: setzer/document/preview/preview_presenter.py:1049
+#: setzer/document/preview/preview_presenter.py:1071
 msgid "Could not prepare print data"
 msgstr "無法準備列印資料"
 
-#: setzer/document/preview/preview_presenter.py:1063
+#: setzer/document/preview/preview_presenter.py:1085
 #, python-brace-format
 msgid "Printing failed: {message}"
 msgstr "列印失敗：{message}"
@@ -6585,6 +6610,7 @@ msgid "Building…"
 msgstr "建置中…"
 
 #: setzer/document/preview/preview_viewgtk.py:461
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:306
 msgid "No preview available"
 msgstr "沒有可用預覽"
 
@@ -7730,22 +7756,22 @@ msgstr "Agent 工作階段已在側欄就緒"
 msgid "Agent session ready in a separate window"
 msgstr "Agent 工作階段已在獨立視窗就緒"
 
-#: setzer/workspace/headerbar/headerbar_viewgtk.py:52
-#: setzer/workspace/headerbar/headerbar_viewgtk.py:55
+#: setzer/workspace/headerbar/headerbar_viewgtk.py:51
+#: setzer/workspace/headerbar/headerbar_viewgtk.py:54
 msgid "Toggle sidebar (Document Structure / Symbols)"
 msgstr "切換側邊欄（文件結構 / 符號）"
 
-#: setzer/workspace/headerbar/headerbar_viewgtk.py:84
-#: setzer/workspace/headerbar/headerbar_viewgtk.py:87
-msgid "Toggle preview panel (PDF Preview / Help)"
-msgstr "切換預覽面板（PDF 預覽 / 說明）"
-
-#: setzer/workspace/headerbar/headerbar_viewgtk.py:107
-#: setzer/workspace/headerbar/headerbar_viewgtk.py:109
+#: setzer/workspace/headerbar/headerbar_viewgtk.py:77
+#: setzer/workspace/headerbar/headerbar_viewgtk.py:79
 msgid "Open AI agent in terminal"
 msgstr "在終端機中開啟 AI 代理"
 
-#: setzer/workspace/headerbar/headerbar_viewgtk.py:150
+#: setzer/workspace/headerbar/headerbar_viewgtk.py:93
+#: setzer/workspace/headerbar/headerbar_viewgtk.py:96
+msgid "Toggle preview panel (PDF Preview / Help)"
+msgstr "切換預覽面板（PDF 預覽 / 說明）"
+
+#: setzer/workspace/headerbar/headerbar_viewgtk.py:146
 msgid "Welcome to Setzer"
 msgstr "歡迎使用 NeoSetzer"
 
@@ -7792,139 +7818,142 @@ msgstr "整份 PDF 預覽"
 
 #: setzer/workspace/help_panel/help_panel_viewgtk.py:117
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:80
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:312
+#: setzer/workspace/preview_panel/snippet_preview_view.py:113
 msgid "TikZ snippet preview"
 msgstr "TikZ 片段預覽"
 
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:120
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:123
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:86
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:390
+msgid "Review changes since the baseline"
+msgstr "檢視自基準以來的變更"
+
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:127
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:93
 msgid "Switch to Help"
 msgstr "切換至說明"
 
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:138
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:145
 msgid "Search help"
 msgstr "搜尋說明"
 
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:181
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:188
 msgid "No results found"
 msgstr "沒有結果"
 
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:191
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:198
 msgid "Search Help"
 msgstr "搜尋說明"
 
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:192
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:199
 msgid "Type a keyword to search the documentation."
 msgstr "請輸入關鍵字以搜尋文件。"
 
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:232
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:235
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:245
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:239
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:242
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:252
 msgid "JavaScript is disabled"
 msgstr "JavaScript 已停用"
 
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:251
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:258
 msgid "Help pages render with JavaScript disabled for security. Static documentation displays normally; interactive examples that depend on JavaScript will not run."
 msgstr "說明頁面為了安全性會停用 JavaScript 進行渲染。靜態文件可正常顯示；依賴 JavaScript 的互動範例將無法執行。"
 
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:273
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:283
 msgid "Help page rendering requires WebKit6. Search is still available — click a result to open it in your web browser."
 msgstr "說明頁面渲染需要 WebKit6。搜尋功能仍可使用——點擊結果即可在網頁瀏覽器中開啟。"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:449
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:504
 #, python-brace-format
 msgid "the last commit ({sha})"
 msgstr "上次提交（{sha}）"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:450
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:505
 msgid "the last commit"
 msgstr "上次提交"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:452
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:507
 msgid "a snapshot you took"
 msgstr "你建立的快照"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:454
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:509
 msgid "the document before the AI task"
 msgstr "AI 工作前的文件"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:455
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:510
 msgid "an earlier snapshot"
 msgstr "較早的快照"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:499
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:625
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:559
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:683
 msgid "Diff is turned off in Preferences → General → AI Settings."
 msgstr "Diff 已在 偏好設定 → 一般 → AI 設定 中關閉。"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:506
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:564
 msgid "Typeset diffs need PhiTeX 1.0.3 or newer."
 msgstr "排版級 Diff 需要 PhiTeX 1.0.3 或更新版本。"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:612
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:670
 msgid "No changes since the baseline."
 msgstr "自基準以來沒有變更。"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:615
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:673
 msgid "Set a baseline first."
 msgstr "請先設定一個基準。"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:618
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:676
 msgid "The typeset diff needs a running PhiTeX build."
 msgstr "排版級 Diff 需要 PhiTeX 正在執行。"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:624
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:682
 msgid "Diff works on LaTeX documents only."
 msgstr "Diff 僅適用於 LaTeX 文件。"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:626
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:684
 msgid "Save the document before taking a baseline."
 msgstr "設定基準前請先儲存文件。"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:627
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:685
 msgid "This document has no build chain yet."
 msgstr "這份文件還沒有建置鏈。"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:628
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:686
 msgid "Could not take a baseline snapshot here."
 msgstr "無法在此建立基準快照。"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:629
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:687
 msgid "This folder is not a Git repository."
 msgstr "這個資料夾不是 Git 儲存庫。"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:797
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:856
 msgid "This file is not in the last commit, so all of it shows as added."
 msgstr "這個檔案不在上次提交裡，所以整篇都顯示為新增。"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:801
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:860
 msgid "Comparing the working tree with the last commit."
 msgstr "正在比較工作區與上次提交。"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1005
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1064
 msgid "Maximum zoom level reached"
 msgstr "已達最大縮放層級"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1007
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1066
 msgid "Minimum zoom level reached"
 msgstr "已達最小縮放層級"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1048
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1113
 msgid "Build failed — showing the previous PDF"
 msgstr "建置失敗——顯示先前的 PDF"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1062
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1127
 #, python-brace-format
 msgid "of {total}"
 msgstr "/ {total}"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1064
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1129
 msgid "No preview"
 msgstr "無預覽"
-
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:93
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:346
-msgid "Review changes since the baseline"
-msgstr "檢視自基準以來的變更"
 
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:153
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:155
@@ -7973,19 +8002,22 @@ msgstr "接受這處變更（停止標記）"
 msgid "Accept this change"
 msgstr "接受這處變更"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:348
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:314
+#: setzer/workspace/preview_panel/snippet_preview_view.py:115
+#: setzer/workspace/preview_panel/snippet_preview_view.py:157
+#: setzer/workspace/preview_panel/snippet_preview_view.py:180
+msgid "Put the cursor inside a tikzpicture to preview it here."
+msgstr "把游標移入 tikzpicture 內即可在此預覽。"
+
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:392
 #, python-brace-format
 msgid "{base} — new changes"
 msgstr "{base} — 有新變更"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:377
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:421
 msgid "{} change"
 msgid_plural "{} changes"
 msgstr[0] "{} 處變更"
-
-#: setzer/workspace/preview_panel/snippet_preview_view.py:144
-msgid "Put the cursor inside a tikzpicture to preview it here."
-msgstr "把游標移入 tikzpicture 內即可在此預覽。"
 
 #: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:484
 #: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:486
@@ -8310,12 +8342,12 @@ msgstr "AI 正在背景下提交…"
 msgid "Could not render a PDF diff — showing the text diff instead."
 msgstr "無法產生 PDF diff——改為顯示文字 diff。"
 
-#: setzer/workspace/sidebar/git/git_section.py:796
+#: setzer/workspace/sidebar/git/git_section.py:802
 #, python-format
 msgid "Discard changes in %s?"
 msgstr "丟棄 %s 中的變更？"
 
-#: setzer/workspace/sidebar/git/git_section.py:798
+#: setzer/workspace/sidebar/git/git_section.py:804
 #, python-format
 msgid ""
 "%s\n"
@@ -8326,7 +8358,7 @@ msgstr ""
 "\n"
 "該未追蹤檔案將被永久刪除。"
 
-#: setzer/workspace/sidebar/git/git_section.py:801
+#: setzer/workspace/sidebar/git/git_section.py:807
 #, python-format
 msgid ""
 "%s\n"
@@ -8337,15 +8369,15 @@ msgstr ""
 "\n"
 "該檔案中所有未提交的變更將遺失。"
 
-#: setzer/workspace/sidebar/git/git_section.py:832
+#: setzer/workspace/sidebar/git/git_section.py:838
 msgid "Changes discarded"
 msgstr "已丟棄變更"
 
-#: setzer/workspace/sidebar/git/git_section.py:859
+#: setzer/workspace/sidebar/git/git_section.py:865
 msgid "Initialize Git Repository?"
 msgstr "初始化 Git 倉庫？"
 
-#: setzer/workspace/sidebar/git/git_section.py:860
+#: setzer/workspace/sidebar/git/git_section.py:866
 #, python-format
 msgid ""
 "A new repository will be created in:\n"
@@ -8356,15 +8388,15 @@ msgstr ""
 "\n"
 "%s"
 
-#: setzer/workspace/sidebar/git/git_section.py:862
+#: setzer/workspace/sidebar/git/git_section.py:868
 msgid "Initialize"
 msgstr "初始化"
 
-#: setzer/workspace/sidebar/git/git_section.py:911
+#: setzer/workspace/sidebar/git/git_section.py:917
 msgid "Trust This Repository?"
 msgstr "信任此儲存庫？"
 
-#: setzer/workspace/sidebar/git/git_section.py:912
+#: setzer/workspace/sidebar/git/git_section.py:918
 #, python-format
 msgid ""
 "Pull, commit and push run git commands in this repository, which may execute its hooks:\n"
@@ -8375,15 +8407,15 @@ msgstr ""
 "\n"
 "%s"
 
-#: setzer/workspace/sidebar/git/git_section.py:915
+#: setzer/workspace/sidebar/git/git_section.py:921
 msgid "Trust and Continue"
 msgstr "信任並繼續"
 
-#: setzer/workspace/sidebar/git/git_section.py:950
+#: setzer/workspace/sidebar/git/git_section.py:956
 msgid "Working tree has uncommitted changes. Commit them first, or use a terminal to stash."
 msgstr "工作區有未提交的變更。請先提交，或在終端機中用 git stash 暫存。"
 
-#: setzer/workspace/sidebar/git/git_section.py:976
+#: setzer/workspace/sidebar/git/git_section.py:982
 msgid "Nothing to push: this branch has no commits yet."
 msgstr "沒有可推送的內容：此分支還沒有提交。"
 
@@ -8660,27 +8692,27 @@ msgstr "您開啟的文件會顯示在此處以便快速存取。"
 msgid "Recently closed"
 msgstr "最近關閉"
 
-#: setzer/workspace/workspace.py:247
+#: setzer/workspace/workspace.py:250
 #, python-brace-format
 msgid "{name} is already open"
 msgstr "{name} 已經開啟"
 
-#: setzer/workspace/workspace.py:350
+#: setzer/workspace/workspace.py:353
 #, python-brace-format
 msgid "Untitled Document {number}"
 msgstr "未命名文件 {number}"
 
-#: setzer/workspace/workspace.py:1015
+#: setzer/workspace/workspace.py:1026
 #, python-brace-format
 msgid "Session loaded, but no documents could be opened (files may have been moved or deleted): {name}"
 msgstr "作業階段已載入，但無法開啟任何文件（檔案可能已移動或刪除）：{name}"
 
-#: setzer/workspace/workspace.py:1031
+#: setzer/workspace/workspace.py:1042
 #, python-brace-format
 msgid "Could not open session: {name}"
 msgstr "無法開啟作業階段：{name}"
 
-#: setzer/workspace/workspace.py:1318
+#: setzer/workspace/workspace.py:1329
 #, python-brace-format
 msgid "Could not save workspace state: {error}"
 msgstr "無法儲存工作區狀態：{error}"
