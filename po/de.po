@@ -4423,8 +4423,8 @@ msgid "Show document changes as a diff"
 msgstr "Dokumentänderungen als Diff anzeigen"
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:795
-msgid "Snapshot the document as a baseline and show the typeset changes since then, marked with who made them (needs PhiTeX)"
-msgstr "Dokument als Basislinie speichern und anschließend die gesetzten Änderungen seitdem anzeigen, gekennzeichnet mit dem Urheber (benötigt PhiTeX)"
+msgid "Snapshot the document as a baseline and show the typeset changes since then (needs PhiTeX)"
+msgstr "Dokument als Basislinie speichern und anschließend die gesetzten Änderungen seitdem anzeigen (benötigt PhiTeX)"
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:800
 msgid "Active agent tool"

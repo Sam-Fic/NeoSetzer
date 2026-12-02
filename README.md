@@ -166,14 +166,17 @@ Typst support uses the official `typst` command-line compiler. Install it from
 manager) and make sure it is on `PATH`; a custom path can be set in
 Preferences → Build system → Typst. Open or create a `.typ` file, then build it
 with the same build button as LaTeX. The PDF is written next to the source file
-and shown in the preview panel.
+(for export and printing), while the preview panel embeds Tinymist's own live
+web preview in a WebKit view — clicking text in the preview jumps to the
+corresponding line in the editor.
 
-Optional language features (completion, hover, go-to-definition and live
-diagnostics) are provided by the [Tinymist](https://github.com/Myriad-Dreamin/tinymist)
-language server. Install `tinymist`, keep it on `PATH` (or set its path in
-Preferences), and leave “Use Tinymist language server” enabled. Without it,
-Typst documents still build and preview normally, and compile errors from the
-`typst` command are shown in the editor and build log.
+The preview and the optional language features (completion, hover,
+go-to-definition and live diagnostics) are provided by the
+[Tinymist](https://github.com/Myriad-Dreamin/tinymist) language server. Install
+`tinymist`, keep it on `PATH` (or set its path in Preferences), and leave
+“Use Tinymist language server” enabled. Without it, Typst documents still build
+and the compile errors from the `typst` command are shown in the editor and
+build log; the preview panel asks for Tinymist.
 
 ## Packaging
 

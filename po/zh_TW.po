@@ -4420,8 +4420,8 @@ msgid "Show document changes as a diff"
 msgstr "以 Diff 顯示文件變更"
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:795
-msgid "Snapshot the document as a baseline and show the typeset changes since then, marked with who made them (needs PhiTeX)"
-msgstr "將文件存為基準，之後以排版級 Diff 顯示相對基準的變更，並標示每處是 agent 還是你改的（需要 PhiTeX）"
+msgid "Snapshot the document as a baseline and show the typeset changes since then (needs PhiTeX)"
+msgstr "將文件存為基準，之後以排版級 Diff 顯示相對基準的變更（需要 PhiTeX）"
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:800
 msgid "Active agent tool"

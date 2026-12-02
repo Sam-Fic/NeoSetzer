@@ -4558,8 +4558,8 @@ msgstr ""
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:795
 msgid ""
-"Snapshot the document as a baseline and show the typeset changes since then, "
-"marked with who made them (needs PhiTeX)"
+"Snapshot the document as a baseline and show the typeset changes since then "
+"(needs PhiTeX)"
 msgstr ""
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:800
