@@ -210,6 +210,45 @@ class PhitexSession:
         return cls.run('upgrade', '-y', timeout=600)
 
 
+    @staticmethod
+    def session_retention():
+        '''退出后保留哪些 watch：'preview' / 'all' / 'none'。
+
+        读不到设置（尚未初始化、配置损坏）时按 'preview' 处理——比默认
+        全留省内存，也比全停更接近"接续增量"的预期。
+        '''
+        try:
+            from setzer.app.service_locator import ServiceLocator
+            value = ServiceLocator.get_settings().get_value(
+                'preferences', 'phitex_session_retention')
+        except Exception:
+            return 'preview'
+        return value if value in ('preview', 'all', 'none') else 'preview'
+
+    @staticmethod
+    def _scope_runner():
+        '''Linux/systemd 上用来把 watch 放进独立 transient scope 的 runner。
+
+        应用从桌面菜单启动时通常位于自己的 `app-…scope`；只 `setsid` 不够，
+        scope 停止时内核会把里面的 watch 一并杀掉，重启应用就只能靠持久化
+        graph 重新加载（大文档几秒到十几秒）。`systemd-run --user --scope`
+        给的 scope 是 app scope 的兄弟，应用退出后 watch 继续活着，下次
+        `session start` 直接复用（实测 35 ms），这才是"接续增量"。
+
+        没有 systemd、没有用户 manager、或显式关掉时返回 None，退回原行为。
+        retention 为 'none' 时同样返回 None：用户要求退出即停，就不该把
+        watch 放进能活过应用的 scope。
+        '''
+        if not sys.platform.startswith('linux'):
+            return None
+        if os.environ.get('NEOSETZER_NO_SESSION_SCOPE'):
+            return None
+        if PhitexSession.session_retention() == 'none':
+            return None
+        if not os.environ.get('XDG_RUNTIME_DIR'):
+            return None
+        return shutil.which('systemd-run')
+
     def start(self):
         '''拉起（或复用）该文档的 watch，成功返回 True。
 
@@ -221,6 +260,10 @@ class PhitexSession:
 
         引擎自己的参数放在 `--` 之后（session start 的约定）。用 shlex 拆
         附加参数而不是 shell=True：这些字符串来自项目配置文件，不能执行。
+
+        有 systemd 时整条 start 包在独立 scope 里（见 _scope_runner）：watch
+        因此能在应用退出后继续存活，重启后直接复用内存里的增量图；包不动
+        就退回直接启动，功能不变。
         '''
         executable = shutil.which('phitex')
         if executable is None:
@@ -238,7 +281,16 @@ class PhitexSession:
             watch_args += ['--synctex']
         command = ([executable, 'session', 'start', '--timeout', START_TIMEOUT,
                     self.tex_filename, '--'] + watch_args)
-        returncode, stdout = self._call(command)
+        scope = self._scope_runner()
+        if scope is not None:
+            returncode, stdout = self._call(
+                [scope, '--user', '--scope', '--collect', '--quiet', '--'] + command)
+            # systemd-run 不可用（容器/无用户 manager）时它自己失败；退回
+            # 直接启动。session start 幂等，半启动过也能安全再来一次。
+            if returncode not in (0, 1) or not stdout or _LAUNCH_RE.search(stdout) is None:
+                returncode, stdout = self._call(command)
+        else:
+            returncode, stdout = self._call(command)
         if returncode not in (0, 1) or not stdout:
             return False
         match = _LAUNCH_RE.search(stdout)

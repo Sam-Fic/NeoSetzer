@@ -10,8 +10,10 @@
 #     watch，把上一次构建的 PDF 当成本次结果返回。
 #   - wait 的退出码 1 表示"文档有错但已构建完成"，不能当失败处理。
 
+import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -47,6 +49,7 @@ class StartTest(unittest.TestCase):
         popen, calls = fake_popen(0, 'started pid 4321 · viewer http://x/ · log /tmp/log\n')
         session = ps.PhitexSession('/proj/main.tex', '/proj/build', True)
         with mock.patch.object(ps, 'shutil') as which, \
+                mock.patch.object(ps.PhitexSession, '_scope_runner', return_value=None), \
                 mock.patch.object(ps, 'popen_no_window', popen), \
                 mock.patch.object(ps, 'build_env', lambda: {}):
             which.which.return_value = '/usr/bin/phitex'
@@ -62,6 +65,7 @@ class StartTest(unittest.TestCase):
         popen, _ = fake_popen(0, 'running pid 999 · viewer http://x/\n')
         session = ps.PhitexSession('/proj/main.tex', None, False)
         with mock.patch.object(ps, 'shutil') as which, \
+                mock.patch.object(ps.PhitexSession, '_scope_runner', return_value=None), \
                 mock.patch.object(ps, 'popen_no_window', popen), \
                 mock.patch.object(ps, 'build_env', lambda: {}):
             which.which.return_value = '/usr/bin/phitex'
@@ -74,6 +78,43 @@ class StartTest(unittest.TestCase):
             which.which.return_value = None
             self.assertFalse(session.start())
             self.assertIsNone(session.pid)
+
+
+class ScopeRunnerTest(unittest.TestCase):
+    '''watch 必须能活过应用退出：systemd 桌面把它放进独立 transient scope。'''
+
+    def _start(self, scope, popen):
+        session = ps.PhitexSession('/proj/main.tex', None, False)
+        with mock.patch.object(ps, 'shutil') as which, \
+                mock.patch.object(ps.PhitexSession, '_scope_runner', return_value=scope), \
+                mock.patch.object(ps, 'popen_no_window', popen), \
+                mock.patch.object(ps, 'build_env', lambda: {}):
+            which.which.return_value = '/usr/bin/phitex'
+            return session, session.start()
+
+    def test_watch_is_started_in_its_own_transient_scope(self):
+        popen, calls = fake_popen(0, 'started pid 77 · viewer http://x/\n')
+        session, ok = self._start('/usr/bin/systemd-run', popen)
+        self.assertTrue(ok)
+        self.assertEqual(session.pid, 77)
+        command = calls[0][0]
+        self.assertEqual(command[:6], ['/usr/bin/systemd-run', '--user',
+                                       '--scope', '--collect', '--quiet', '--'])
+        self.assertEqual(command[6:9], ['/usr/bin/phitex', 'session', 'start'])
+
+    def test_scope_failure_falls_back_to_a_direct_start(self):
+        replies = iter([(1, ''), (0, 'started pid 88 · viewer http://x/\n')])
+        calls = []
+
+        def popen(command, **kwargs):
+            calls.append(command)
+            return FakeProcess(*next(replies))
+
+        session, ok = self._start('/usr/bin/systemd-run', popen)
+        self.assertTrue(ok)
+        self.assertEqual(session.pid, 88)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[1][0], '/usr/bin/phitex')
 
 
 class SessionScopingTest(unittest.TestCase):
@@ -228,6 +269,95 @@ class LogMessagesTest(unittest.TestCase):
 
     def test_no_problems_yields_empty_dict(self):
         self.assertEqual(self._items([]), {})
+
+
+class ScopeRetentionTest(unittest.TestCase):
+    '''退出策略为 'none' 时不能再把 watch 放进能活过应用的 scope。'''
+
+    @unittest.skipUnless(sys.platform.startswith('linux'), 'Linux/systemd only')
+    def test_none_retention_disables_the_scope(self):
+        with mock.patch.object(ps.PhitexSession, 'session_retention',
+                               return_value='none'), \
+                mock.patch.object(ps.os, 'environ',
+                                  {'XDG_RUNTIME_DIR': '/run/user/1'}), \
+                mock.patch.object(ps.shutil, 'which',
+                                  return_value='/usr/bin/systemd-run'):
+            self.assertIsNone(ps.PhitexSession._scope_runner())
+
+    @unittest.skipUnless(sys.platform.startswith('linux'), 'Linux/systemd only')
+    def test_preview_retention_still_uses_the_scope(self):
+        with mock.patch.object(ps.PhitexSession, 'session_retention',
+                               return_value='preview'), \
+                mock.patch.object(ps.os, 'environ',
+                                  {'XDG_RUNTIME_DIR': '/run/user/1'}), \
+                mock.patch.object(ps.shutil, 'which',
+                                  return_value='/usr/bin/systemd-run'):
+            self.assertEqual(ps.PhitexSession._scope_runner(),
+                             '/usr/bin/systemd-run')
+
+
+class FakeBuilder:
+
+    def __init__(self, has_session=True):
+        self.phitex_session = object() if has_session else None
+        self.stops = 0
+
+    def stop_phitex_session(self):
+        self.stops += 1
+        self.phitex_session = None
+
+
+def fake_document(builder):
+    return SimpleNamespace(
+        build_system=SimpleNamespace(builders={'build_latex': builder}))
+
+
+class SessionRetentionCleanupTest(unittest.TestCase):
+    '''应用退出时按偏好决定哪些文档的 watch 继续常驻。'''
+
+    def _apply(self, retention, preview, *documents):
+        from setzer.workspace.workspace import Workspace
+        workspace = object.__new__(Workspace)
+        workspace.settings = SimpleNamespace(
+            get_value=lambda section, key: retention)
+        workspace.open_latex_documents = list(documents)
+        workspace.get_preview_target_document = lambda: preview
+        workspace._phitex_session_retention_applied = False
+        Workspace.apply_phitex_session_retention(workspace)
+        return workspace
+
+    def test_all_keeps_every_watch(self):
+        builders = [FakeBuilder(), FakeBuilder()]
+        self._apply('all', None, *(fake_document(b) for b in builders))
+        self.assertEqual([b.stops for b in builders], [0, 0])
+
+    def test_preview_stops_only_the_other_documents(self):
+        preview_builder, other_builder = FakeBuilder(), FakeBuilder()
+        preview = fake_document(preview_builder)
+        other = fake_document(other_builder)
+        self._apply('preview', preview, preview, other)
+        self.assertEqual(preview_builder.stops, 0)
+        self.assertEqual(other_builder.stops, 1)
+
+    def test_none_stops_every_watch_including_the_preview(self):
+        builders = [FakeBuilder(), FakeBuilder()]
+        documents = [fake_document(b) for b in builders]
+        self._apply('none', documents[0], *documents)
+        self.assertEqual([b.stops for b in builders], [1, 1])
+
+    def test_documents_without_a_session_are_ignored(self):
+        builder = FakeBuilder(has_session=False)
+        self._apply('none', None, fake_document(builder))
+        self.assertEqual(builder.stops, 0)
+
+    def test_cleanup_is_idempotent(self):
+        first_builder = FakeBuilder()
+        workspace = self._apply('none', None, fake_document(first_builder))
+        second_builder = FakeBuilder()
+        workspace.open_latex_documents = [fake_document(second_builder)]
+        workspace.apply_phitex_session_retention()
+        self.assertEqual(first_builder.stops, 1)
+        self.assertEqual(second_builder.stops, 0)
 
 
 if __name__ == '__main__':

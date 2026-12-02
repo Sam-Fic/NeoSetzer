@@ -190,6 +190,12 @@ class Settings(Observable):
         # 替换缓存 gz；生成期间按源码指纹门控，引擎缺失/校验失败自动降级
         # 回 phitex synctex。见 shadow_synctex.ShadowSynctexRunner。
         self.defaults['preferences']['phitex_shadow_synctex'] = True
+        # 应用退出后如何处理仍在运行的 phitex watch。watch 复用是唯一的
+        # 秒开路径（活进程 35 ms，持久化 graph 冷载入 5.5 s 起）；但大文档
+        # 的 watch 可占数百 MB，所以默认只留当前预览文档的那一个，其余在
+        # 退出时停掉。'all' 全部保留，'none' 全部停掉（下次启动走 graph）。
+        # 见 workspace.apply_phitex_session_retention。
+        self.defaults['preferences']['phitex_session_retention'] = 'preview'
         # 构建按钮上的计时器（0:01、0:02…）。三态而非开关：
         #   always / never 由用户定；auto = 慢引擎显示、PhiTeX 常驻 session
         #   隐藏。计时器的价值是"还要等多久"，而 PhiTeX 增量一轮约 18 ms

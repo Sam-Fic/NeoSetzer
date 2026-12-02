@@ -36,6 +36,7 @@ class PageBuildSystem(object):
     shell_values = ['disable', 'restricted', 'enable']
     output_chain_values = ['pdf', 'pdfps']
     build_timer_values = ['auto', 'always', 'never']
+    session_retention_values = ['preview', 'all', 'none']
     # PhiTeX live 接管期间的固定延迟（秒），与 workspace/auto_build.AutoBuild
     # 的 PHITEX_DELAY_MS（150 ms）一致——偏好页显示的值必须就是运行时实际
     # 生效的值，否则数字行展示的是一条没在用的旧偏好。
@@ -65,6 +66,14 @@ class PageBuildSystem(object):
             self.settings.get_value('preferences', 'phitex_shadow_synctex'))
         self.view.option_phitex_shadow_synctex.connect(
             'notify::active', self.on_switch_toggled, 'phitex_shadow_synctex')
+
+        retention = self.settings.get_value('preferences', 'phitex_session_retention')
+        if retention not in self.session_retention_values:
+            retention = 'preview'
+        self.view.option_phitex_session_retention.set_selected(
+            self.session_retention_values.index(retention))
+        self.view.option_phitex_session_retention.connect(
+            'notify::selected', self.on_session_retention_selected)
 
         # LaTeX interpreter combo
         self.view.option_latex_interpreter.connect('notify::selected', self.on_interpreter_selected)
@@ -152,6 +161,8 @@ class PageBuildSystem(object):
 
     def on_switch_toggled(self, switch, pspec, preference_name):
         self.settings.set_value('preferences', preference_name, switch.get_active())
+        if preference_name == 'phitex_live_build':
+            self._update_session_retention_sensitivity(self._phitex_active())
 
     def on_typst_text_changed(self, row, pspec, preference_name):
         self.settings.set_value('preferences', preference_name, row.get_text())
@@ -286,8 +297,26 @@ class PageBuildSystem(object):
             return
         self.settings.set_value('preferences', 'build_timer', self.build_timer_values[selected])
 
+    def on_session_retention_selected(self, combo, pspec):
+        selected = combo.get_selected()
+        if selected == Gtk.INVALID_LIST_POSITION:
+            return
+        self.settings.set_value(
+            'preferences', 'phitex_session_retention',
+            self.session_retention_values[selected])
+
     def on_texmf_home_changed(self, entry):
         self.settings.set_value('preferences', 'texmf_home', entry.get_text().strip())
+
+    def _update_session_retention_sensitivity(self, phitex_active):
+        # 没有常驻 session 就没有可保留的 watch；置灰并写明原因（HIG）。
+        live = (phitex_active and
+                self.settings.get_value('preferences', 'phitex_live_build'))
+        row = self.view.option_phitex_session_retention
+        row.set_sensitive(live)
+        row.set_tooltip_text(
+            None if live
+            else _('Only applies while PhiTeX keeps a session running.'))
 
     def update_output_chain_sensitivity(self):
         # 输出链只在 latexmk 路线下有意义（直接引擎路线硬编码直出 PDF）；
@@ -326,6 +355,8 @@ class PageBuildSystem(object):
                 self.output_chain_values.index(defaults['latexmk_output_chain']))
             self.view.option_phitex_live_build.set_active(defaults['phitex_live_build'])
             self.view.option_phitex_shadow_synctex.set_active(defaults['phitex_shadow_synctex'])
+            self.view.option_phitex_session_retention.set_selected(
+                self.session_retention_values.index(defaults['phitex_session_retention']))
             self.view.option_build_timer.set_selected(
                 self.build_timer_values.index(defaults['build_timer']))
             # set_text 触发 changed 回调 → 自动写回设置
@@ -447,6 +478,8 @@ class PageBuildSystem(object):
             self.view.set_interpreter_note('')
         self.view.option_phitex_live_build.set_visible(phitex_active)
         self.view.option_phitex_shadow_synctex.set_visible(phitex_active)
+        self.view.option_phitex_session_retention.set_visible(phitex_active)
+        self._update_session_retention_sensitivity(phitex_active)
         self.view.option_system_commands.set_visible(not tectonic_active)
         # latexmk 路线与其输出链对两个自带编排的引擎都没有意义：tectonic
         # 走自己的构建图，phitex 一次调用即跑到不动点（BibTeX/biber/makeindex
@@ -787,6 +820,21 @@ flatpak install org.freedesktop.Sdk.Extension.texlive''')
         self.option_phitex_shadow_synctex.set_subtitle(_('While PhiTeX live preview is active, regenerate SyncTeX with the native TeX engine in the background for accurate jumping. Jumping is briefly unavailable while it updates.'))
         self.option_phitex_shadow_synctex.set_visible(False)
         group_options.add(self.option_phitex_shadow_synctex)
+
+        # 退出后的 watch 保留策略：留一个活进程是唯一秒开的路径（复用 35 ms，
+        # 持久化 graph 重新载入 5 s 起），但大文档的 watch 会常驻内存。
+        # 'none' 同时关闭 systemd 独立 scope，让 watch 随应用一起退出。
+        self.option_phitex_session_retention = Adw.ComboRow()
+        self.option_phitex_session_retention.set_title(_('PhiTeX sessions after quitting'))
+        self.option_phitex_session_retention.set_subtitle(_('A running session makes the next build start instantly. A kept session stays in the background until you close the document.'))
+        session_retention_model = Gtk.StringList()
+        for label in [_('Keep only the preview document'),
+                      _('Keep every open document'),
+                      _('Stop all sessions')]:
+            session_retention_model.append(label)
+        self.option_phitex_session_retention.set_model(session_retention_model)
+        self.option_phitex_session_retention.set_visible(False)
+        group_options.add(self.option_phitex_session_retention)
 
         # 输出链（上游 issue #223）：仅 latexmk 路线可切换。'pdfps' 让 latexmk
         # 编排 latex → dvips → ps2pdf，PSTricks/psfrag 等只在 PostScript 阶段

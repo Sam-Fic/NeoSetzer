@@ -203,6 +203,9 @@ class MainApplicationController(Adw.Application):
                     DocumentSettings.save_document_state(document)
                 self.workspace.save_to_disk()
                 self.save_window_state()
+                # 按偏好保留/停止 PhiTeX watch；'preview' 让当前文档的下次
+                # 构建直接复用活进程，其余释放内存。
+                self.workspace.apply_phitex_session_retention()
                 # 结束内嵌 Agent 会话子进程（未创建过则零开销）。
                 self.workspace.shutdown_agent_session()
         except Exception:
@@ -438,6 +441,7 @@ class MainApplicationController(Adw.Application):
     def save_state_and_quit(self):
         self.save_window_state()
         self.workspace.save_to_disk()
+        self.workspace.apply_phitex_session_retention()
         self.quit()
 
     def periodic_snapshot(self):

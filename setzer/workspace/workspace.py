@@ -21,6 +21,7 @@ gi.require_version('Adw', '1')
 from gi.repository import GLib, Adw
 import os
 import os.path
+import threading
 import time
 import uuid
 
@@ -105,6 +106,7 @@ class Workspace(Observable):
         self.session_file_opened = None
 
         self.settings = ServiceLocator.get_settings()
+        self._phitex_session_retention_applied = False
 
         self.show_build_log = self.settings.get_value('window_state', 'show_build_log')
         self.show_preview = self.settings.get_value('window_state', 'show_preview')
@@ -1906,6 +1908,50 @@ class Workspace(Observable):
             return bool(document.source_buffer.get_modified())
         except AttributeError:
             return False
+
+    def apply_phitex_session_retention(self):
+        '''应用退出前按偏好停掉不该继续常驻的 PhiTeX watch。
+
+        活 watch 是下次启动唯一秒开的路径（复用 35 ms，持久化 graph 重新
+        载入大文档要 5 s 起）；代价是大文档的 watch 常驻数百 MB。'preview'
+        只留当前预览文档，'all' 全留，'none' 全停（同时 _scope_runner 也
+        不再把新 watch 放进能活过应用的 scope）。
+
+        停止要跑 `phitex session stop`（约 0.7–1.6 s），并行执行并给一个
+        总预算；超时后 daemon 线程随进程结束，不能拖住退出。
+        '''
+        if self._phitex_session_retention_applied:
+            return
+        self._phitex_session_retention_applied = True
+        retention = self.settings.get_value(
+            'preferences', 'phitex_session_retention')
+        if retention not in ('preview', 'all', 'none'):
+            retention = 'preview'
+        if retention == 'all':
+            return
+        keep = self.get_preview_target_document() if retention == 'preview' else None
+        builders = list()
+        seen = set()
+        for document in self.open_latex_documents:
+            if document is keep:
+                continue
+            document_build_system = getattr(document, 'build_system', None)
+            builder = getattr(document_build_system, 'builders', {}).get('build_latex')
+            if builder is None or id(builder) in seen:
+                continue
+            seen.add(id(builder))
+            if getattr(builder, 'phitex_session', None) is None:
+                continue
+            builders.append(builder)
+        if not builders:
+            return
+        threads = [threading.Thread(target=builder.stop_phitex_session, daemon=True)
+                   for builder in builders]
+        for thread in threads:
+            thread.start()
+        deadline = time.monotonic() + 4
+        for thread in threads:
+            thread.join(max(0, deadline - time.monotonic()))
 
     def shutdown_agent_session(self):
         '''应用退出时结束全部 Agent 子进程（未创建过则零开销）。'''
