@@ -450,15 +450,13 @@ class PreviewController(object):
                                 revert_info=revert_info)
 
     def _accept_diff_block(self, diff_review, block_id):
-        '''接受一块：收起标记，不改文档，顺手把导航器拨到下一处。
+        '''接受一块：收起标记，不改文档，并把导航器重锚到下一处。
 
-        必须**前进**而不是原地重算：接受当前这处之后它会从可见列表里消失，
-        原地重算只会停在同一个下标（现在指向了原本的下一处），用户会以为
-        按钮没反应。step(1) 让"接受完继续看下一处"成为一次点击。
+        接受后可见列表会左移，``diff_change_index`` 若停在原数值就已经指向
+        下一处；再 step(+1) 会跳过一处。重锚由 DiffReview.accept_block 统一
+        处理（接受非当前块时还要按指纹找回原位置）。
         '''
-        if not diff_review.accept_block(block_id):
-            return
-        self.preview.step_diff_change(1)
+        diff_review.accept_block(block_id)
 
     def _revert_diff_block(self, diff_review, change):
         """撤销一块：写回旧文本；失败时如实说明原因，不做补救性猜测。

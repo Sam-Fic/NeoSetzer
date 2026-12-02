@@ -117,7 +117,7 @@ class PhitexSession:
 
     @classmethod
     def installed_version(cls):
-        '''`phitex 1.0.2` 里的版本号，取不到返回 None（本地命令，不联网）。'''
+        '''`phitex --version` 首行的版本号（如 `phitex 1.0.4`），取不到 None。'''
         returncode, stdout = cls.run('--version')
         if returncode != 0 or not stdout:
             return None
@@ -250,15 +250,28 @@ class PhitexSession:
         return True
 
     def build(self, timeout=WAIT_TIMEOUT):
-        '''等增量构建读入磁盘现状，返回 (是否成功, 状态 dict 或 None)。'''
+        '''等增量构建读入磁盘现状，返回 (是否成功, 状态 dict 或 None)。
+
+        `wait --json` 直接返回本次构建的 Status（与 `status --json` 同构）：
+        省掉一条子进程，也避免"wait 等到构建 N、status 却报 N+1"的窗口。
+        老版本没有 --json 输出时退回单独调 status，行为不变。
+        '''
         if self.pid is None:
             return False, None
-        returncode, _ = self._call(self._session_args('wait', '--timeout', timeout))
+        returncode, stdout = self._call(
+            self._session_args('wait', '--json', '--timeout', timeout))
         # wait 的退出码沿用引擎语义：0 无错、1 文档有错，两者都已构建完成；
         # 2/3 才是 PhiTeX 自己没跑起来，此时不拿旧状态冒充本次结果。
         if returncode not in (0, 1):
             return False, None
-        return True, self.status()
+        status = self._first_json_object(stdout)
+        if not isinstance(status, dict):
+            status = self.status()
+        elif status.get('viewer'):
+            # 与 status() 同一补全：复用别人起的 watch 时，viewer URL 只有
+            # 这里能拿到。
+            self.viewer_url = status['viewer']
+        return True, status
 
     def status(self):
         _, stdout = self._call(self._session_args('status', '--json'))

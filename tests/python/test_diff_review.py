@@ -145,8 +145,36 @@ class DiffAfterBuildGatingTest(unittest.TestCase):
              mock.patch.object(diff_review_module.PhitexSession, 'supports_compare',
                                return_value=True):
             diff.diff_after_build()
-        # agent 还没改：不清（保留可能存在的上一轮结果——arm 已归零标记）。
+        # 没有旧结果可清，但要收掉“正在更新”，否则刷新态会一直挂着。
         self.assertEqual(diff.document.preview.results, [])
+        self.assertEqual(diff.document.preview.refresh_ends, 1)
+
+    def test_text_equal_baseline_clears_stale_result_even_after_arm(self):
+        '''commit 后 refresh_git_baseline 会把 _last_compared_text 归零；
+        此时正文与基线一致，也必须清掉上一轮的旧 diff，而不是继续展示。'''
+        diff = make_diff(text='same')
+        diff.arm_baseline('/tmp/base.tex', 'same')
+        diff.document.preview.diff_result = {'changes': [{'n': 1}]}
+        with mock.patch.object(phitex_compare, 'baseline_matches', return_value=True), \
+             mock.patch.object(diff_review_module.PhitexSession, 'supports_compare',
+                               return_value=True):
+            diff.diff_after_build()
+        self.assertEqual(diff.document.preview.results, [None])
+        self.assertEqual(diff.document.preview.refresh_ends, 1)
+
+    def test_git_baseline_does_not_short_circuit_on_main_text(self):
+        '''git 基线覆盖整个项目树：主文件没变也可能只改了子文件，必须
+        交给 compare 判断，不能因主文件 hash 相等就跳过。'''
+        diff = make_diff(text='same')
+        diff.arm_baseline('a' * 40, 'same', source='git')
+        with mock.patch.object(phitex_compare, 'baseline_matches',
+                               return_value=True) as matches, \
+             mock.patch.object(diff_review_module.PhitexSession, 'supports_compare',
+                               return_value=True), \
+             mock.patch.object(diff_review_module.threading, 'Thread') as thread:
+            diff.diff_after_build()
+        matches.assert_not_called()
+        thread.assert_called_once()
 
     def test_same_text_skips_repeat_compare(self):
         diff = make_diff(text='edited')

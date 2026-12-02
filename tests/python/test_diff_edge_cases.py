@@ -180,10 +180,23 @@ class BaselinePersistenceTest(unittest.TestCase):
         self._restore(document, self._data(), file_exists=False)
         diff_review.arm_baseline.assert_not_called()
 
-    def test_moved_document_is_dropped(self):
-        document, diff_review = self._document(filename='/tmp/elsewhere/main.tex')
-        self._restore(document, self._data())
+    def test_invalid_baseline_still_restores_accepted_blocks(self):
+        '''基线失效（快照被删/文档另存）只丢基线，接受集合要尽量保留。'''
+        document, diff_review = self._document()
+        data = self._data()
+        data['diff_accepted_blocks'] = ['block-a', 'block-b']
+        self._restore(document, data, file_exists=False)
         diff_review.arm_baseline.assert_not_called()
+        diff_review.restore_accepted_blocks.assert_called_once_with(
+            ['block-a', 'block-b'])
+
+    def test_moved_document_still_restores_accepted_blocks(self):
+        document, diff_review = self._document(filename='/tmp/elsewhere/main.tex')
+        data = self._data()
+        data['diff_accepted_blocks'] = ['block-a']
+        self._restore(document, data)
+        diff_review.arm_baseline.assert_not_called()
+        diff_review.restore_accepted_blocks.assert_called_once_with(['block-a'])
 
     def test_git_sha_survives_without_file_check(self):
         document, diff_review = self._document()
@@ -209,6 +222,18 @@ class BaselinePersistenceTest(unittest.TestCase):
         DocumentSettings.apply_pending_diff_baseline(document)
         diff_review.arm_baseline.assert_called_once()
 
+    def test_parked_accepted_blocks_are_applied_once(self):
+        '''基线失效时只寄存了接受集合：工具链就绪后必须补装。'''
+        from setzer.settings.document_settings import DocumentSettings
+        document, diff_review = self._document()
+        document._pending_diff_baseline = None
+        document._pending_diff_accepted = ['block-a']
+        DocumentSettings.apply_pending_diff_baseline(document)
+        diff_review.restore_accepted_blocks.assert_called_once_with(['block-a'])
+        self.assertIsNone(document._pending_diff_accepted)
+        DocumentSettings.apply_pending_diff_baseline(document)
+        diff_review.restore_accepted_blocks.assert_called_once()
+
     def test_absent_key_is_noop(self):
         document, diff_review = self._document()
         self._restore(document, {})
@@ -224,6 +249,7 @@ class BaselinePersistenceTest(unittest.TestCase):
         self.assertIn("document_data['diff_baseline']", body)
         self.assertIn("'ref'", body)
         self.assertIn("'text'", body)
+        self.assertIn("'file_untracked'", body)
 
 
 class BaselineChannelChoiceTest(unittest.TestCase):
@@ -272,12 +298,83 @@ class BaselineChannelChoiceTest(unittest.TestCase):
         git_snap.assert_called_once()
         file_snap.assert_not_called()
 
-    def test_explicit_head_always_uses_git(self):
+    def test_explicit_head_reads_commit_not_worktree(self):
+        '''Compare with HEAD 必须武装 HEAD 提交里的正文，而不是当前工作区
+        快照——后者等于拿当前内容和自己比，diff 恒空。'''
         workspace = self._workspace(modified=True)
-        ok, _reason, git_snap, file_snap = self._snapshot(workspace, 'git')
+        import setzer.app.service_locator as locator
+        with mock.patch.object(locator.ServiceLocator, 'get_settings',
+                               return_value=self.settings), \
+             mock.patch('setzer.helpers.phitex_compare.write_git_snapshot') as git_snap, \
+             mock.patch('setzer.helpers.phitex_compare.write_baseline') as file_snap, \
+             mock.patch('setzer.helpers.phitex_compare.head_commit',
+                        return_value='a' * 40), \
+             mock.patch('setzer.helpers.phitex_compare.rev_file_text',
+                        return_value='HEAD text') as rev_text:
+            ok, reason = workspace.snapshot_diff_baseline(self.document, source='git')
         self.assertTrue(ok)
-        git_snap.assert_called_once()
+        self.assertIsNone(reason)
+        git_snap.assert_not_called()
         file_snap.assert_not_called()
+        rev_text.assert_called_once()
+        self.diff_review.arm_baseline.assert_called_once_with(
+            'a' * 40, 'HEAD text', source='git')
+
+    def test_explicit_head_untracked_file_marks_added(self):
+        workspace = self._workspace(modified=False)
+        import setzer.app.service_locator as locator
+        with mock.patch.object(locator.ServiceLocator, 'get_settings',
+                               return_value=self.settings), \
+             mock.patch('setzer.helpers.phitex_compare.head_commit',
+                        return_value='b' * 40), \
+             mock.patch('setzer.helpers.phitex_compare.rev_file_text',
+                        return_value=None):
+            ok, _reason = workspace.snapshot_diff_baseline(self.document, source='git')
+        self.assertTrue(ok)
+        self.diff_review.arm_baseline.assert_called_once_with(
+            'b' * 40, '', source='git')
+        self.assertTrue(self.diff_review.baseline_file_untracked)
+
+    def test_explicit_head_without_commit_reports_failure(self):
+        workspace = self._workspace(modified=False)
+        import setzer.app.service_locator as locator
+        with mock.patch.object(locator.ServiceLocator, 'get_settings',
+                               return_value=self.settings), \
+             mock.patch('setzer.helpers.phitex_compare.head_commit',
+                        return_value=None):
+            ok, reason = workspace.snapshot_diff_baseline(self.document, source='git')
+        self.assertFalse(ok)
+        self.assertEqual(reason, 'snapshot-failed')
+        self.diff_review.arm_baseline.assert_not_called()
+
+
+class GitAvailabilityTest(unittest.TestCase):
+    '''空仓库（没有 HEAD）不提供 Compare with HEAD 入口。'''
+
+    def _presenter(self):
+        from setzer.workspace.preview_panel import preview_panel_presenter as mod
+        return mod.PreviewPanelPresenter.__new__(mod.PreviewPanelPresenter)
+
+    def _document(self):
+        document = mock.Mock()
+        document.get_filename.return_value = '/tmp/proj/main.tex'
+        return document
+
+    def test_repo_without_commit_is_unavailable(self):
+        presenter = self._presenter()
+        with mock.patch('setzer.vcs.git_repository.GitRepository.get_for_path',
+                        return_value=object()), \
+             mock.patch('setzer.helpers.phitex_compare.has_head_commit',
+                        return_value=False):
+            self.assertFalse(presenter._git_available(self._document()))
+
+    def test_repo_with_commit_is_available(self):
+        presenter = self._presenter()
+        with mock.patch('setzer.vcs.git_repository.GitRepository.get_for_path',
+                        return_value=object()), \
+             mock.patch('setzer.helpers.phitex_compare.has_head_commit',
+                        return_value=True):
+            self.assertTrue(presenter._git_available(self._document()))
 
 
 if __name__ == '__main__':

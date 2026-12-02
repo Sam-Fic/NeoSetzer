@@ -185,6 +185,9 @@ class Preview(Observable):
         self.diff_accepted_blocks = set()
         # 预览正停在 Diff 空状态页（没有结果可看）：构建回调据此不抢画面。
         self.diff_empty_shown = False
+        # 最近一次 diff 结果的失败说明（compare 的 errors 首条）。结果被
+        # 丢弃时 presenter 仍可以用它解释"为什么没排出来"。
+        self.diff_failure_detail = ''
         # 进入 diff 视图时布局可能还没建好（页尺寸变了会作废 layout）：
         # 记下待办，布局建立后补一次定位。
         self._pending_diff_jump = False
@@ -1514,6 +1517,16 @@ class Preview(Observable):
 
     # ---- AI 编辑 diff（PhiTeX session compare）----
 
+    @staticmethod
+    def _diff_failure_text(result):
+        '''compare 失败时 `errors` 的首条，压成一行（给 toast 当说明）。'''
+        for error in (result or {}).get('errors') or []:
+            if isinstance(error, str):
+                text = ' '.join(error.split())
+                if text:
+                    return text[:200]
+        return ''
+
     def set_diff_result(self, result):
         '''DiffReview 交付 compare 结果（None = 清除，如文档回到基线）。
 
@@ -1528,17 +1541,26 @@ class Preview(Observable):
         '''
         if result is None:
             self.diff_result = None
+            self.diff_failure_detail = ''
             self.diff_rectangles = list()
             self.diff_change_index = None
             self._pending_diff_jump = False
+            self._diff_refreshing = False
             if self.showing_diff_pdf:
                 self.showing_diff_pdf = False
                 self.load_pdf()
             self.add_change_code('diff_state_changed')
             return
         self.diff_result = result
+        self.diff_failure_detail = self._diff_failure_text(result)
         if self.showing_diff_pdf:
             # 正在看 diff：原地换页，别把视图顶回正式 PDF。
+            self.show_diff_pdf()
+            return
+        if self.diff_empty_shown and not result.get('failed'):
+            # 用户正停在 Diff 空状态页：结果一到就原地换页。没有这一步，
+            # 空状态里的结果送达后会被 presenter 当成“视图被顶回 PDF”，
+            # 反而把人踢出 Diff 档。
             self.show_diff_pdf()
             return
         self.add_change_code('diff_state_changed')
@@ -1569,14 +1591,20 @@ class Preview(Observable):
         留在一张已经不存在的页面上（旧实现是静默 return，视图看起来像卡住）。
         '''
         result = self.diff_result
-        pdf_path = (result or {}).get('pdf')
+        if result is None:
+            # 还没有结果不是“加载失败”：进入空档位时不应弹失败提示。
+            return False
+        pdf_path = result.get('pdf')
         if not pdf_path or not os.path.isfile(pdf_path):
             return self._discard_unloadable_diff()
-        if not self.load_pdf(display_path=pdf_path):
-            return self._discard_unloadable_diff()
+        # 先置位再 load_pdf：load_pdf 会同步发 pdf_changed，回调据此决定
+        # 显示正式 PDF 还是 Diff 空状态。若等加载成功后才清 diff_empty_shown，
+        # 从空状态原地换页时回调会把画面又切回空状态。
         self.showing_diff_pdf = True
         self.diff_empty_shown = False
         self._diff_refreshing = False
+        if not self.load_pdf(display_path=pdf_path):
+            return self._discard_unloadable_diff()
         self.diff_rectangles = self._decorate_diff_rectangles(
             result.get('rectangles') or list())
         if self.layout is not None:
@@ -1640,10 +1668,18 @@ class Preview(Observable):
 
         **不清结果**：这是"先去看别处"，不是"审阅结束"。回到 diff 档即可
         原样重看——旧实现把"切走"与"关闭审阅"混在一起，才有了"关掉之后就
-        再也找不到"的问题。'''
-        if not self.showing_diff_pdf:
+        再也找不到"的问题。
+
+        除了 diff PDF 本身，还要收掉 diff 空状态页：没有结果时进入 diff 档
+        只置了 ``diff_empty_shown``、没有 ``showing_diff_pdf``，若这里只看
+        后者就会提前 return，切回整篇 PDF 后主区域仍停在 "Nothing to
+        compare yet"（档位显示 pdf、内容却是 compare 空状态）。'''
+        if not self.showing_diff_pdf and not self.diff_empty_shown:
             return
         self.showing_diff_pdf = False
+        # 必须在 load_pdf 之前清掉：pdf_changed 回调会据此决定是否把画面
+        # 重新切回 diff 空状态（见 preview_presenter.on_pdf_changed）。
+        self.diff_empty_shown = False
         self._diff_refreshing = False
         self.diff_rectangles = list()
         self.load_pdf()
@@ -1748,6 +1784,34 @@ class Preview(Observable):
             current = 0
         return self.jump_to_diff_change(max(0, min(current + delta, total - 1)))
 
+    def reanchor_diff_change(self, anchor_block_id=None):
+        '''可见列表变化（接受一块）后，把下标重新锚到同一处改动。
+
+        接受当前块时它已不在可见列表里，下标数值不变就自然指向下一处，
+        **不要**再 step(+1)——那会跳过一处。接受的是别的块时，按锚块指纹
+        找回它移动后的新下标，停留在用户原本审阅的位置。
+        '''
+        visible = self.visible_diff_rectangles()
+        if not visible:
+            if self.diff_change_index is not None:
+                self.diff_change_index = None
+                self.add_change_code('diff_position_changed')
+            return
+        index = None
+        if anchor_block_id:
+            for position, rectangle in enumerate(visible):
+                if rectangle.get('block_id') == anchor_block_id:
+                    index = position
+                    break
+        if index is None:
+            current = self.diff_change_index
+            if not isinstance(current, int):
+                current = 0
+            index = max(0, min(current, len(visible) - 1))
+        if index != self.diff_change_index:
+            self.diff_change_index = index
+            self.add_change_code('diff_position_changed')
+
     def sync_diff_change_from_click(self, change_n):
         '''点击高亮矩形时把导航器拨到对应那处（不滚动——用户已经在那儿）。
 
@@ -1802,7 +1866,7 @@ class Preview(Observable):
         return self._diff_refreshing
 
     def end_diff_review(self):
-        '''关闭 Diff 视图（工具栏结束按钮）。
+        '''清掉 Diff 结果与视图（Clear baseline 动作 / 文档关闭前）。
 
         清结果（视图落回正式 PDF），并停掉 JOB-diff 旁路构建——**但保留
         基线**。基线独立于视图生命周期，重开 Diff 时能立刻重算；旧实现

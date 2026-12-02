@@ -291,6 +291,7 @@ class FakePresenter:
         self.view = FakeView(names)
         self.workspace = FakeWorkspace(preview)
         self._syncing_mode_switch = False
+        self._entering_diff = False
         self.preview_document_calls = []
         self.update_buttons_calls = 0
         self.document = self.workspace.get_preview_target_document()
@@ -469,6 +470,30 @@ class DiffStateChangedTest(unittest.TestCase):
         presenter.on_diff_state_changed(preview)
         self.assertTrue(presenter.view.diff_toggle_visible)
         self.assertEqual(presenter.mode, 'pdf')
+
+    def test_empty_state_result_does_not_bounce_to_pdf(self):
+        '''用户停在 Diff 空状态页时结果送达：保持在 Diff 档，不 show_main。'''
+        preview = FakePreview(DIFF_RESULT)
+        preview.diff_empty_shown = True
+        preview.showing_diff_pdf = False
+        presenter = FakePresenter(preview)
+        presenter.mode = 'diff'
+        presenter._entering_diff = False
+        presenter.on_diff_state_changed(preview)
+        self.assertEqual(presenter.mode, 'diff')
+        self.assertEqual(preview.show_main_calls, 0)
+
+    def test_empty_state_zero_result_stays_in_diff(self):
+        '''零改动/结果被清时，空状态页留着并刷新文案，不该弹回 PDF。'''
+        preview = FakePreview(None)
+        preview.diff_empty_shown = True
+        presenter = FakePresenter(preview)
+        presenter.mode = 'diff'
+        presenter._entering_diff = False
+        presenter.on_diff_state_changed(preview)
+        self.assertEqual(presenter.mode, 'diff')
+        self.assertEqual(preview.show_main_calls, 0)
+        self.assertIsNotNone(preview.empty_states)
 
     def test_view_kicked_back_keeps_result_but_mode_pdf(self):
         # 新构建把视图顶回正式 PDF：档位保留（可再切回去），模式落回 pdf。
@@ -653,10 +678,10 @@ class RealToggleGroupTest(unittest.TestCase):
         group = view.mode_switch
         names = [group.get_toggle(i).get_name()
                  for i in range(group.get_n_toggles())]
-        self.assertEqual(names, ['pdf', 'snippet', 'help', 'diff'])
+        self.assertEqual(names, ['pdf', 'snippet', 'diff', 'help'])
         group.set_active_name('diff')
         self.assertEqual(group.get_active_name(), 'diff')
-        self.assertEqual(group.get_active(), 3)
+        self.assertEqual(group.get_active(), 2)
 
     def test_diff_toggle_can_be_disabled_without_removal(self):
         import builtins

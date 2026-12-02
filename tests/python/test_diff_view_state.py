@@ -39,6 +39,10 @@ class _FakePreview(object):
         self.scrolled = []
 
     # -- 被摘下来的方法会调用的外部动作 --
+    @staticmethod
+    def _diff_failure_text(result):
+        return preview_module.Preview._diff_failure_text(result)
+
     def add_change_code(self, code, parameter=None):
         self.codes.append(code)
 
@@ -170,6 +174,95 @@ class SetResultInViewTest(unittest.TestCase):
         self.assertIsNone(fake.diff_result)
         self.assertFalse(fake.showing_diff_pdf)
         self.assertEqual(fake.loaded, [None])
+
+    def test_none_result_clears_refresh_flag(self):
+        '''清结果必须同时收掉“正在更新”，否则工具栏会永久停在刷新态。'''
+        fake = _FakePreview()
+        _bind(fake, 'set_diff_result')
+        fake._diff_refreshing = True
+        fake.showing_diff_pdf = True
+        fake.set_diff_result(None)
+        self.assertFalse(fake._diff_refreshing)
+
+    def test_result_in_empty_state_loads_diff_pdf_in_place(self):
+        '''用户停在 Diff 空状态页时结果到达：原地换页，而不是落回 PDF。'''
+        fake = _FakePreview()
+        _bind(fake, 'set_diff_result', 'show_diff_pdf')
+        fake.diff_empty_shown = True
+        with mock.patch.object(preview_module.os.path, 'isfile', return_value=True):
+            fake.set_diff_result(_result())
+        self.assertTrue(fake.showing_diff_pdf)
+        self.assertFalse(fake.diff_empty_shown)
+        self.assertEqual(fake.loaded, ['/tmp/diff.pdf'])
+
+    def test_failed_result_does_not_try_to_load_empty_pdf(self):
+        '''排版失败的结果没有 PDF：空状态页留着让 presenter 报错。'''
+        fake = _FakePreview()
+        _bind(fake, 'set_diff_result')
+        fake.diff_empty_shown = True
+        fake.set_diff_result(_result(failed=True))
+        self.assertFalse(fake.showing_diff_pdf)
+        self.assertEqual(fake.loaded, [])
+
+    def test_show_diff_pdf_without_result_is_not_a_load_failure(self):
+        fake = _FakePreview()
+        _bind(fake, 'show_diff_pdf')
+        self.assertFalse(fake.show_diff_pdf())
+        self.assertNotIn('diff_view_load_failed', fake.codes)
+
+    def test_show_diff_pdf_sets_flags_before_pdf_changed_callback(self):
+        '''load_pdf 会同步发 pdf_changed；回调必须已看到“在 diff 视图”，
+        否则从空状态换页时会被回调重新切回空状态。'''
+        fake = _FakePreview()
+        _bind(fake, 'show_diff_pdf')
+        fake.diff_empty_shown = True
+        observed = []
+
+        def load_pdf(external_reload=False, display_path=None):
+            observed.append((fake.showing_diff_pdf, fake.diff_empty_shown))
+            fake.loaded.append(display_path)
+            return True
+
+        fake.load_pdf = load_pdf
+        fake.diff_result = _result()
+        with mock.patch.object(preview_module.os.path, 'isfile', return_value=True):
+            self.assertTrue(fake.show_diff_pdf())
+        self.assertEqual(observed, [(True, False)])
+        self.assertEqual(fake.loaded, ['/tmp/diff.pdf'])
+
+
+class DiffFailureDetailTest(unittest.TestCase):
+
+    def test_failed_result_exposes_the_native_compare_error(self):
+        '''compare 的 errors 是原生诊断（file:line: message）；失败 toast
+        拿它当说明，别只说“可能有错”。'''
+        fake = _FakePreview()
+        _bind(fake, 'set_diff_result')
+        result = _result(failed=True)
+        result['errors'] = ['main.tex:7: Undefined control sequence']
+        fake.set_diff_result(result)
+        self.assertEqual(fake.diff_failure_detail,
+                         'main.tex:7: Undefined control sequence')
+
+    def test_clearing_the_result_clears_the_detail(self):
+        fake = _FakePreview()
+        _bind(fake, 'set_diff_result')
+        fake.diff_failure_detail = 'stale'
+        fake.set_diff_result(None)
+        self.assertEqual(fake.diff_failure_detail, '')
+
+    def test_discarding_an_unloadable_pdf_keeps_the_detail(self):
+        '''结果被丢弃（PDF 打不开）后 presenter 仍要能说出原因。'''
+        fake = _FakePreview()
+        _bind(fake, 'set_diff_result', 'show_diff_pdf', '_discard_unloadable_diff')
+        result = _result()
+        result['errors'] = ['diff.tex:3: Boom']
+        fake.set_diff_result(result)
+        fake.showing_diff_pdf = True
+        with mock.patch.object(preview_module.os.path, 'isfile', return_value=False):
+            self.assertFalse(fake.show_diff_pdf())
+        self.assertIsNone(fake.diff_result)
+        self.assertEqual(fake.diff_failure_detail, 'diff.tex:3: Boom')
 
 
 class OnPdfUpdatedTest(unittest.TestCase):

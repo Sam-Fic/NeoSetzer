@@ -135,13 +135,34 @@ class PdfPathTest(unittest.TestCase):
 
 class BuildTest(unittest.TestCase):
 
-    def _build(self, returncode):
+    def _build(self, returncode, stdout=''):
         session = ps.PhitexSession('/proj/main.tex', None, False)
         session.pid = 7
         with mock.patch.object(session, '_call',
-                               return_value=(returncode, '')) as call, \
+                               return_value=(returncode, stdout)) as call, \
                 mock.patch.object(session, 'status', return_value={'ok': True}):
             return session.build(), call
+
+    def test_wait_json_returns_this_builds_status_without_a_second_call(self):
+        '''`wait --json` 已带 Status：不再单跑 status，也避免两次构建之间
+        状态被下一轮顶掉的窗口。'''
+        status = {'ok': True, 'build': 3, 'written': True}
+        (waited, got), call = self._build(0, ps.json.dumps(status) + '\n')
+        self.assertTrue(waited)
+        self.assertEqual(got, status)
+        self.assertEqual(call.call_count, 1)
+        self.assertIn('--json', call.call_args[0][0])
+
+    def test_wait_json_still_fills_the_viewer_url(self):
+        '''以前每轮 status() 顺手补 viewer_url；改走 wait --json 后
+        这条补全必须在同一处继续发生（复用外部 watch 时尤其需要）。'''
+        session = ps.PhitexSession('/proj/main.tex', None, False)
+        session.pid = 7
+        status = {'ok': True, 'viewer': 'http://127.0.0.1:9/token/'}
+        with mock.patch.object(session, '_call',
+                               return_value=(0, ps.json.dumps(status))):
+            session.build()
+        self.assertEqual(session.viewer_url, 'http://127.0.0.1:9/token/')
 
     def test_document_errors_still_count_as_built(self):
         '''wait 沿用引擎语义：1 = 文档有错但已构建完，结果可用。'''

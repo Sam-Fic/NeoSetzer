@@ -793,7 +793,7 @@ class PageGeneralView(Adw.PreferencesPage):
         self.option_diff_view.set_title(_('Show document changes as a diff'))
         self.option_diff_view.set_subtitle(
             _('Snapshot the document as a baseline and show the typeset '
-              'changes since then, marked with who made them (needs PhiTeX)'))
+              'changes since then (needs PhiTeX)'))
         group_ai_main.add(self.option_diff_view)
 
         self.option_tool = Adw.ComboRow()

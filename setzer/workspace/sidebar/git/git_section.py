@@ -750,6 +750,12 @@ class GitSection(object):
                               'instead.'))
             self._show_text_diff(entry)
             return
+        # 与 DiffReview 相同的后处理：移动段落配对 + 块指纹，使 Git 页的
+        # PDF diff 也能标「已移动」、逐块接受/撤销。
+        if changes:
+            from setzer.document.diff_view import blocks
+            phitex_compare.pair_moves(changes)
+            blocks.fingerprint_changes(changes)
         result = {
             'rectangles': phitex_compare.changes_to_rectangles(changes),
             'changes': changes,

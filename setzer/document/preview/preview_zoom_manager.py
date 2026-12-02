@@ -52,6 +52,9 @@ class PreviewZoomManager(Observable):
         # on_layout_changed 中一次性应用：fit_to_text_width 仅恢复 y（x 由居中决定），
         # 其余模式同时恢复 x/y。
         self._restore_pending = None
+        # 精确滚动位置不可用时的页码兜底（PDF 被重建、mtime 已变）：布局就绪后
+        # 跳到该页顶部。与 _restore_pending 互斥，前者优先。
+        self._restore_page_pending = None
         self.preview.connect('layout_changed', self.on_layout_changed)
 
     @property
@@ -148,11 +151,19 @@ class PreviewZoomManager(Observable):
         if self._restore_pending is not None:
             x, y, mode = self._restore_pending
             self._restore_pending = None
+            self._restore_page_pending = None
             if mode == 'fit_to_text_width':
                 # 水平已居中，仅恢复垂直滚动位置。
                 self.preview.scroll_to_position(self.view.content.scrolling_offset_x, y)
             else:
                 self.preview.scroll_to_position(x, y)
+        elif self._restore_page_pending is not None:
+            page = self._restore_page_pending
+            self._restore_page_pending = None
+            page_top = self.preview.layout.get_page_top(max(0, int(page) - 1))
+            if page_top is not None:
+                self.preview.scroll_to_position(
+                    self.view.content.scrolling_offset_x, page_top)
 
     def center_text_horizontally(self):
         '''把 PDF 预览的水平滚动偏移居中到文字内容（页面）中心。

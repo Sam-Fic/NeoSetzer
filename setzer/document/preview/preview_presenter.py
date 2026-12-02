@@ -82,6 +82,7 @@ class PreviewPresenter(object):
         self.preview.connect('pdf_load_failed', self.on_pdf_load_failed)
         self.preview.connect('external_pdf_state_changed', self.on_external_pdf_state_changed)
         self.preview.connect('diff_state_changed', self.on_diff_state_changed)
+        self.preview.connect('diff_view_load_failed', self.on_diff_view_load_failed)
         self.view.set_external_pdf_reload_handler(self.on_external_pdf_reload_requested)
         self.page_renderer.connect('rendered_pages_changed', self.on_rendered_pages_changed)
 
@@ -179,10 +180,7 @@ class PreviewPresenter(object):
         if result.get('failed'):
             # diff 构建自己编译失败：报告失败，绝不假装成功（papilot 的
             # 原则——失败要么报出来，要么不出结果，不出"截断的成功"）。
-            toast_helpers.show(
-                _('Failed to typeset the diff; the document may have errors'),
-                timeout=5, throttle_ms=8000, key='diff_view_failed',
-                overlay=self.view.toast_overlay)
+            self._show_diff_failed_toast(preview.diff_failure_detail)
             return
         # 只在自己改的时候弹：人改文档时界面本身已经在变（PDF 重排、
         # 光标、构建状态），再来一条"有 N 处改动"是纯噪音。判断依据是
@@ -203,6 +201,30 @@ class PreviewPresenter(object):
                            overlay=self.view.toast_overlay,
                            button_label=_('Show Diff'),
                            on_button_clicked=self.show_diff_view)
+
+    def _show_diff_failed_toast(self, detail=''):
+        '''diff 排版失败的唯一反馈文案（结果失败与 PDF 加载失败共用）。
+
+        detail 是 compare 自带的 errors 首条（file:line: message）：同一句
+        「可能文档有错」对用户没有可操作性，原生诊断能直接指出是哪一行。
+        '''
+        message = _('Failed to typeset the diff; the document may have errors')
+        if detail:
+            message = '{} — {}'.format(message, detail)
+        toast_helpers.show(
+            message,
+            timeout=5, throttle_ms=8000, key='diff_view_failed',
+            overlay=self.view.toast_overlay)
+
+    def on_diff_view_load_failed(self, preview):
+        '''结果存在但 diff PDF 打不开：清结果时也要把失败说出来。
+
+        这条路径以前只发一个无人监听的 change code，用户正在 diff 视图里
+        时结果被静默清掉，看不到任何解释。失败说明先存在 preview 上再清
+        结果（见 Preview._discard_unloadable_diff），这里仍拿得到。
+        '''
+        detail = getattr(preview, 'diff_failure_detail', '')
+        self._show_diff_failed_toast(detail)
 
     def show_diff_view(self):
         '''切到 diff 档（toast 动作按钮的落点）。

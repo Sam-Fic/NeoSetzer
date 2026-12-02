@@ -78,13 +78,6 @@ class PreviewPanelView(Gtk.Box):
         self.mode_switch.add(Adw.Toggle(
             name='snippet', icon_name='image-x-generic-symbolic',
             tooltip=_('TikZ snippet preview')))
-        # 帮助档：切到帮助面板（合并了原先独立的 switch to help 按钮）。
-        # 弹出预览独立窗口时此档被禁用（见 presenter 的
-        # on_preview_pop_state_changed 与 workspace.pop_out / pop_in）。
-        self.help_toggle = Adw.Toggle(
-            name='help', icon_name='help-browser-symbolic',
-            tooltip=_('Switch to Help'))
-        self.mode_switch.add(self.help_toggle)
         # view-dual-symbolic 是 Adwaita symbolic/actions 里确有的一张
         # （双栏对照的语感）；别用 changes-prevent-symbolic——那名字只在
         # 第三方主题（breeze/HighContrast）里，Adwaita 下会退化成破图标。
@@ -92,6 +85,13 @@ class PreviewPanelView(Gtk.Box):
             name='diff', icon_name='view-dual-symbolic',
             tooltip=_('Review changes since the baseline'))
         self.mode_switch.add(self.diff_toggle)
+        # 帮助档放最后：切到帮助面板（合并了原先独立的 switch to help 按钮）。
+        # 弹出预览独立窗口时此档被禁用（见 presenter 的
+        # on_preview_pop_state_changed 与 workspace.pop_out / pop_in）。
+        self.help_toggle = Adw.Toggle(
+            name='help', icon_name='help-browser-symbolic',
+            tooltip=_('Switch to Help'))
+        self.mode_switch.add(self.help_toggle)
         self.mode_switch.set_active(0)
 
         # 页码指示器（可输入跳转）— SpinButton + "of N" 标签
@@ -271,18 +271,17 @@ class PreviewPanelView(Gtk.Box):
         # 分段控件最后 append：工具栏最右端（detach 之后）。
         #
         # 用 Overlay 包一层，是为了在 Diff 档上叠一个"有新改动"的小圆点：
-        # Adw.Toggle 是纯 GObject、不是 widget，没法单独给它加叠层。Diff 档
-        # 固定在最后，所以圆点位置按"右端内缩一个小图标宽"算即可。
+        # Adw.Toggle 是纯 GObject、不是 widget，没法单独给它加叠层。圆点
+        # 画在一张铺满整组的 DrawingArea 上，横向位置按档数与顺序在
+        # draw_func 里算（GTK4 的 GtkWidget 没有可靠的 width 通知，不能靠
+        # margin 跟随分配宽度）。
         self.mode_switch_overlay = Gtk.Overlay()
         self.mode_switch_overlay.set_valign(Gtk.Align.CENTER)
         self.mode_switch_overlay.set_child(self.mode_switch)
         self.diff_badge = Gtk.DrawingArea()
-        self.diff_badge.set_content_width(8)
-        self.diff_badge.set_content_height(8)
-        self.diff_badge.set_halign(Gtk.Align.END)
-        self.diff_badge.set_valign(Gtk.Align.START)
-        self.diff_badge.set_margin_top(3)
-        self.diff_badge.set_margin_end(5)
+        self.diff_badge.set_halign(Gtk.Align.FILL)
+        self.diff_badge.set_valign(Gtk.Align.FILL)
+        self.diff_badge.set_can_target(False)
         self.diff_badge.add_css_class('diff-unread-badge')
         self.diff_badge.set_visible(False)
         # 圆点本身：纯装饰，语义由 tooltip/无障碍名承载（见 set_diff_unread）。
@@ -298,8 +297,23 @@ class PreviewPanelView(Gtk.Box):
         self.stack = Gtk.Stack()
         self.stack.set_vexpand(True)
         self.stack.set_overflow(Gtk.Overflow.HIDDEN)
-        self.empty_placeholder = Gtk.Box()
-        self.stack.add_named(self.empty_placeholder, 'empty')
+
+        # 各模式的空状态页（§5.3：无内容时不留白板）。PDF / 片段两档各有
+        # 一份，文案与各自「什么时候会有内容」对应；help 档由帮助面板的
+        # StatusPage 承担，diff 档由每文档一份的 DiffEmptyView 承担。
+        self.pdf_status_page = Adw.StatusPage()
+        self.pdf_status_page.set_icon_name('document-properties-symbolic')
+        self.pdf_status_page.set_title(_('No preview available'))
+        self.stack.add_named(self._status_card(self.pdf_status_page),
+                             'pdf_status')
+
+        self.snippet_status_page = Adw.StatusPage()
+        self.snippet_status_page.set_icon_name('image-x-generic-symbolic')
+        self.snippet_status_page.set_title(_('TikZ snippet preview'))
+        self.snippet_status_page.set_description(
+            _('Put the cursor inside a tikzpicture to preview it here.'))
+        self.stack.add_named(self._status_card(self.snippet_status_page),
+                             'snippet_status')
 
         # 片段图视图：全应用共享一个（与每文档一份的 PDF 视图不同），
         # 只有当前可见文档驱动它——后台标签页不编译。
@@ -315,6 +329,27 @@ class PreviewPanelView(Gtk.Box):
         self.target_bar_placeholder.set_hexpand(True)
         self.append(self.target_bar_placeholder)
 
+    @staticmethod
+    def _status_card(status_page):
+        '''把 StatusPage 包进与内容区一致的卡片，避免空状态贴边/露底色。'''
+        status_page.add_css_class('compact')
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        card.set_hexpand(True)
+        card.set_vexpand(True)
+        card.add_css_class('preview-card')
+        card.set_overflow(Gtk.Overflow.HIDDEN)
+        card.append(status_page)
+        return card
+
+    def show_mode_status(self, mode):
+        '''显示当前模式对应的空状态页（PDF / 片段）。
+
+        help 与 diff 各有自己的状态视图（帮助面板 / DiffEmptyView），
+        不在本 stack 里；这里按 mode 兜底到 PDF，避免切模式时留在错误页。'''
+        name = 'snippet_status' if mode == 'snippet' else 'pdf_status'
+        self.stack.set_visible_child_name(name)
+
+
 
     def set_diff_toggle_visible(self, enabled):
         '''启用/禁用 Diff 档位（**不增删**档位本身）。
@@ -328,9 +363,18 @@ class PreviewPanelView(Gtk.Box):
         self.diff_toggle.set_enabled(bool(enabled))
 
     def _draw_diff_badge(self, area, ctx, width, height):
-        """画一个实心小圆点（颜色交给 CSS，深浅主题自适应）。"""
-        radius = min(width, height) / 2.0
-        ctx.arc(width / 2.0, height / 2.0, radius, 0, 2 * 3.141592653589793)
+        """在 Diff 档（倒数第二档）中心上方画实心小圆点。
+
+        颜色交给 CSS（深浅主题自适应）；DrawingArea 铺满整组，横向位置按
+        当前档数计算，顺序固定为 PDF / Snippet / Diff / Help。
+        """
+        count = self.mode_switch.get_n_toggles()
+        if count <= 0 or width <= 0:
+            return
+        index = max(0, count - 2)
+        radius = 4.0
+        x = (index + 0.5) * width / count
+        ctx.arc(x, 3 + radius, radius, 0, 2 * 3.141592653589793)
         ctx.set_source_rgba(0.30, 0.62, 0.98, 1.0)
         ctx.fill()
 

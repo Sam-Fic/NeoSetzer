@@ -28,7 +28,8 @@ agent，也可能来自用户自己。原始的 "AI Diff" 只服务"agent 改完
   只有显式 Clear baseline 或新一轮取基线才换掉它。
 * **result（算出了什么）**：compare 产出的 diff PDF 路径 + changes + 归属。
   只由构建门控驱动更新，与用户是否正在看无关。
-* **view（此刻看不看）**：由预览面板的档位表达，与 result 同生灭。
+* **view（此刻看不看）**：由预览面板的档位表达。档位对可编译的 LaTeX
+  文档常驻：进入时按 result 决定显示 diff PDF 还是空状态页。
 
 数据链：基线就绪 → agent 改磁盘 → 周期重载 → 自动构建 → BuildSystem 在
 PhiTeX live 构建成功后调 diff_after_build → 后台线程跑
@@ -78,11 +79,6 @@ BASELINE_MANUAL = 'manual'
 # 在 git 仓库里，默认就拿 HEAD 当基线——人与 agent 的改动都会出现，而不是
 # 只在"有 AI 任务"的时候才有东西看。这个顺序用于"懒取默认基线"。
 
-# 归属账本里相邻 hunk 合并成一处改动的距离（行）。@@ -1,3 +1,4 @@ 这种
-# 由 diff 引擎自己拆开、实际是同一段编辑的相邻 hunk，不合并就会在弹窗里
-# 显示成一串无意义的碎片。
-_HUNK_JOIN_DISTANCE = 1
-
 # diff_after_build 的结果码。手动刷新（空状态里的 Refresh）需要据此给反馈：
 # 什么都不做也要说一声，否则用户只会觉得按钮坏了。
 DIFF_STARTED = 'started'          # 已发起 compare（结果稍后送达）
@@ -93,7 +89,7 @@ DIFF_NO_SESSION = 'no-session'    # 没有可用的 PhiTeX 常驻 session
 # "AI 任务可能正在写文件"的时间窗。三个发送入口调用 mark_agent_activity()
 # 开窗；窗内磁盘上的改动算 agent，窗外算人。取 30 分钟是因为一次 agent 任务
 # 跑十几分钟很常见，而"人在发送后恰好手工改同一个文件"的误判代价很低
-# （最多是把一处人工改动标成 agent，且用户能在过滤片里看到全部改动）。
+# （最多是把一处人工改动标成 agent，只影响 toast 是否弹出，不影响 diff 内容）。
 AGENT_ACTIVITY_WINDOW_S = 30 * 60
 
 
@@ -320,6 +316,7 @@ class DiffReview(object):
         self.baseline_text = None
         self.baseline_source = None
         self.baseline_filename = None
+        self.baseline_file_untracked = False
         self._last_compared_text = None
         self.ledger.reset(None)
         if isinstance(ref, str) and os.path.isabs(ref):
@@ -339,6 +336,7 @@ class DiffReview(object):
         self.baseline_text = None
         self.baseline_source = None
         self.baseline_filename = None
+        self.baseline_file_untracked = False
         self._last_compared_text = None
         self.ledger.reset(None)
 
@@ -396,10 +394,17 @@ class DiffReview(object):
             # 没有"改完立刻看到排版"的实时性，是半成品，不如不给。
             self._end_refresh()
             return DIFF_NO_SESSION
-        text_hash = self._hash_text(text)
-        if phitex_compare.baseline_matches(text, self.baseline_text):
-            if self._last_compared_text is not None:
+        signature = self._compare_signature(text)
+        # 非 git 基线（AI 快照 / 手动副本）比的是主文件文本，主文件没变即可
+        # 断定没有改动；git 基线比的是整个项目树，主文件相等不能排除
+        # \input/\include 子文件的变化，必须交给 compare 判断。
+        if (self.baseline_source != BASELINE_GIT
+                and phitex_compare.baseline_matches(text, self.baseline_text)):
+            preview = getattr(self.document, 'preview', None)
+            if (self._last_compared_text is not None
+                    or getattr(preview, 'diff_result', None) is not None):
                 self._clear_result()
+            self._end_refresh()
             return DIFF_IDENTICAL
         session = self._get_session()
         if session is None:
@@ -407,12 +412,32 @@ class DiffReview(object):
             # "刷新中"，否则那行提示会一直挂着，看起来像卡死。
             self._end_refresh()
             return DIFF_NO_SESSION
-        if self._last_compared_text is not None and text_hash == self._last_compared_text:
+        if self._last_compared_text is not None and signature == self._last_compared_text:
             # 正文与上次比较时一致：结果已经在眼前，不必重算。
             self._end_refresh()
             return DIFF_IDENTICAL
-        self._spawn_query(session, text_hash, pdf_filename)
+        self._spawn_query(session, signature, pdf_filename)
         return DIFF_STARTED
+
+    def _compare_signature(self, text):
+        '''判断"是否已经比过同一份内容"的签名。
+
+        主文件正文之外，git 基线还要把递归 ``\\input``/``\\include`` 与
+        ``\\bibliography`` 的文件内容算进去——否则只改子文件时主文件 hash
+        不变，第二轮自动构建会把刚该出现的 diff 直接跳过。
+        非 git 基线只比主文件（文件通道的已知边界）。
+        '''
+        base = self._hash_text(text)
+        if self.baseline_source != BASELINE_GIT:
+            return base
+        main = self._main_filename()
+        try:
+            from setzer.document.build_system.shadow_synctex.shadow_synctex import (
+                source_fingerprint)
+            project = source_fingerprint(main) if main else None
+        except Exception:
+            project = None
+        return (base, project)
 
     def _end_refresh(self):
         '''撤掉预览上的"刷新中"提示（compare 不会发生时也要撤）。'''
@@ -631,9 +656,28 @@ class DiffReview(object):
             preview.diff_accepted_blocks = accepted
         if block_id in accepted:
             return False
+        anchor = self._visible_block_id(preview)
         accepted.add(block_id)
         self._refresh_block_views()
+        # 接受会从可见列表里移除一块：若当前锚块还在，把下标拨回它；
+        # 若接受的就是当前块，下标自然落到下一处（列表已左移），不需要再
+        # step(+1)——那会跳过一处。
+        reanchor = getattr(preview, 'reanchor_diff_change', None)
+        if callable(reanchor):
+            reanchor(anchor)
         return True
+
+    @staticmethod
+    def _visible_block_id(preview):
+        '''当前导航器所指、且仍在可见列表里的块指纹（用于接受后重锚）。'''
+        try:
+            index = preview.diff_change_index
+            visible = preview.visible_diff_rectangles()
+            if isinstance(index, int) and 0 <= index < len(visible):
+                return visible[index].get('block_id')
+        except Exception:
+            pass
+        return None
 
     def _target_document_for(self, resolved_path, main):
         """把要改的文件解析成 (document, text, on_disk)。

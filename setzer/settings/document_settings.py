@@ -120,6 +120,44 @@ class DocumentSettings():
             document.bookmarks.load_bookmarks_from_data(bookmark_lines)
         # restore recent symbols
         document.recent_symbols = list(document_data.get('recent_symbols', []))
+        # Typst 的 Web 预览没有 Poppler/滚动偏移，页码由页面自己维护：
+        # 在这里把上次页码交给预览对象（工具链未挂接时先寄存到 document）。
+        if document.is_typst_document():
+            DocumentSettings._restore_typst_preview_page(document, document_data)
+
+    @staticmethod
+    def _restore_typst_preview_page(document, document_data):
+        page = document_data.get('preview_page')
+        try:
+            page = int(page)
+        except (TypeError, ValueError):
+            return
+        if page < 0:
+            return
+        preview = getattr(document, 'preview', None)
+        set_page = getattr(preview, 'set_initial_page', None)
+        if callable(set_page):
+            set_page(page)
+        else:
+            # 会话恢复的非活跃文档是轻量构造：预览在激活时才建，
+            # 先寄存，等 _attach_typst_toolchain 再交给预览对象。
+            document._pending_typst_page = page
+
+    @staticmethod
+    def _typst_preview_page(document):
+        '''当前 Typst 预览页码（1-based）；拿不到返回 None。'''
+        preview = getattr(document, 'preview', None)
+        get_page = getattr(preview, 'get_current_page', None)
+        if callable(get_page):
+            page = get_page()
+            if page is not None:
+                return page
+        # 轻量/未激活文档：预览不存在，保留待应用的页码（原样写回）。
+        try:
+            page = int(getattr(document, '_pending_typst_page', None))
+        except (TypeError, ValueError):
+            return None
+        return page if page >= 0 else None
 
     def _has_latex_toolchain(document):
         '''LaTeX 工具链（BuildSystem / Preview）是否已挂接。
@@ -175,9 +213,11 @@ class DocumentSettings():
         saved_filename = saved.get('filename')
         if filename and saved_filename:
             if os.path.abspath(filename) != os.path.abspath(saved_filename):
+                DocumentSettings._restore_accepted_only(document, accepted)
                 return
         if os.path.isabs(ref) and not os.path.isfile(ref):
             # 文件通道的快照没了：引用指向一个不存在的文件。
+            DocumentSettings._restore_accepted_only(document, accepted)
             return
 
         # 工具链可能还没挂接（会话恢复的非活跃文档）：先寄存，等
@@ -187,6 +227,7 @@ class DocumentSettings():
             'source': saved.get('source'),
             'filename': saved_filename,
             'text': saved.get('text'),
+            'file_untracked': bool(saved.get('file_untracked')),
             'accepted': document_data.get('diff_accepted_blocks'),
         }
         if DocumentSettings._has_latex_toolchain(document):
@@ -223,6 +264,10 @@ class DocumentSettings():
         diff_review.arm_baseline(pending.get('ref'), text,
                                  source=pending.get('source') or 'manual')
         diff_review.baseline_filename = pending.get('filename')
+        # arm_baseline 对非 git 通道会清掉该标记；只有保存值明确为真时才
+        # 恢复“文件不在基线提交里”的解释。
+        if pending.get('file_untracked'):
+            diff_review.baseline_file_untracked = True
         restore = getattr(diff_review, 'restore_accepted_blocks', None)
         if callable(restore):
             restore(pending.get('accepted'))
@@ -231,10 +276,22 @@ class DocumentSettings():
     def apply_pending_diff_baseline(document):
         '''工具链刚挂接时补装寄存的基线（幂等）。'''
         pending = getattr(document, '_pending_diff_baseline', None)
-        if pending is None:
+        if pending is not None:
+            document._pending_diff_baseline = None
+            DocumentSettings._apply_diff_baseline(document, pending)
+        # 基线失效时只寄存了接受集合：工具链一到就补装，否则这份“我看过
+        # 哪些块”会永远丢失。
+        accepted = getattr(document, '_pending_diff_accepted', None)
+        if accepted is None:
             return
-        document._pending_diff_baseline = None
-        DocumentSettings._apply_diff_baseline(document, pending)
+        build_system = getattr(document, 'build_system', None)
+        diff_review = getattr(build_system, 'diff_review', None)
+        if diff_review is None:
+            return
+        document._pending_diff_accepted = None
+        restore = getattr(diff_review, 'restore_accepted_blocks', None)
+        if callable(restore):
+            restore(accepted)
 
     @staticmethod
     def restore_interpreter_override(document, document_data):
@@ -272,6 +329,21 @@ class DocumentSettings():
                 document.build_system.build_log_mtime = build_log_mtime
                 document.build_system.update_can_sync()
 
+    @staticmethod
+    def _latex_preview_page(preview):
+        '''当前 LaTeX 预览页码（1-based）；布局/文档未就绪返回 None。'''
+        try:
+            if preview.layout is None or preview.poppler_document is None:
+                return None
+            page = preview.layout.get_page_by_offset(
+                preview.view.content.scrolling_offset_y)
+            total = preview.poppler_document.get_n_pages()
+            if page is None:
+                return None
+            return max(1, min(int(page), max(total, 1)))
+        except Exception:
+            return None
+
     def _restore_preview_state(document, document_data):
         '''恢复持久化的 PDF 预览状态（文件、缩放模式、滚动位置）。'''
         pdf_filename = document_data['pdf_filename']
@@ -279,13 +351,30 @@ class DocumentSettings():
         xoffset = document_data['xoffset']
         yoffset = document_data['yoffset']
         zoom_level = document_data['zoom_level']
+        try:
+            preview_page = int(document_data.get('preview_page'))
+        except (TypeError, ValueError):
+            preview_page = None
+        if preview_page is not None and preview_page < 1:
+            preview_page = None
 
-        if pdf_filename == None: return
+        if not document.is_latex_document():
+            return
+        preview = document.preview
+        manager = preview.zoom_manager
+
+        if pdf_filename == None:
+            # 还没有 PDF（首次构建尚未完成）：先记下页码，等布局建好再跳。
+            if preview_page is not None:
+                manager._restore_page_pending = preview_page
+            return
         # 原: os.path.isfile(pdf_filename) + os.path.getmtime(pdf_filename) 两次
         # stat。改用单次 os.stat：FileNotFoundError 即文件不存在；st_mtime 兼用。
         try:
             pdf_st = os.stat(pdf_filename)
         except FileNotFoundError:
+            if preview_page is not None:
+                manager._restore_page_pending = preview_page
             return
 
         # pdf_filename 不依赖 PDF 内容，始终恢复。缩放恢复改为按“模式”进行：
@@ -295,44 +384,55 @@ class DocumentSettings():
         # 旧版本无 zoom_mode，则沿用旧行为直接恢复保存的精确级别（记为 manual）。
         # 横向居中（fit_to_text_width）因此可在重启后复现，且重编译/缩放窗口后
         # 也始终正确。
-        if document.is_latex_document():
-            preview = document.preview
-            # 只填路径不读盘 = 预览区空白（"No preview available"），这正是
-            # 切到会话恢复的标签页时看到的现象。两种必须补读的情形：
-            # 1) 还没有内存文档（Preview 构造时旁边没有 <tex 主名>.pdf，见
-            #    Preview._initialize_pdf_from_filename）；
-            # 2) 已经自举/加载的是另一份产物（自定义输出目录时 PDF 不在
-            #    .tex 旁边，状态里记的才是构建产物路径）。
-            reload_pdf = (preview.poppler_document is None
-                          or preview.pdf_filename != pdf_filename)
-            preview.set_pdf_filename(pdf_filename)
-            if reload_pdf:
-                preview.load_pdf()
+        # 只填路径不读盘 = 预览区空白（"No preview available"），这正是
+        # 切到会话恢复的标签页时看到的现象。两种必须补读的情形：
+        # 1) 还没有内存文档（Preview 构造时旁边没有 <tex 主名>.pdf，见
+        #    Preview._initialize_pdf_from_filename）；
+        # 2) 已经自举/加载的是另一份产物（自定义输出目录时 PDF 不在
+        #    .tex 旁边，状态里记的才是构建产物路径）。
+        reload_pdf = (preview.poppler_document is None
+                      or preview.pdf_filename != pdf_filename)
+        preview.set_pdf_filename(pdf_filename)
+        if reload_pdf:
+            preview.load_pdf()
 
-            manager = document.preview.zoom_manager
-            zoom_mode = document_data.get('zoom_mode')
-            valid_modes = ('fit_to_width', 'fit_to_text_width', 'fit_to_height', 'manual')
-            if zoom_mode in valid_modes:
-                manager.zoom_mode = zoom_mode
-                if zoom_mode == 'manual':
-                    manager.set_zoom_level(zoom_level)
-            else:
-                manager.zoom_mode = 'manual'
+        zoom_mode = document_data.get('zoom_mode')
+        valid_modes = ('fit_to_width', 'fit_to_text_width', 'fit_to_height', 'manual')
+        if zoom_mode in valid_modes:
+            manager.zoom_mode = zoom_mode
+            if zoom_mode == 'manual':
                 manager.set_zoom_level(zoom_level)
+        else:
+            manager.zoom_mode = 'manual'
+            manager.set_zoom_level(zoom_level)
 
-            # 仅当磁盘上的 PDF 与状态保存时是同一个文件（mtime 在 1 秒容差内匹配）
-            # 才恢复滚动位置。PDF 重建后页数/尺寸可能变化，旧 (xoffset, yoffset)
-            # 会指到错位的地方。滚动位置暂存到 _restore_pending，待首帧布局就绪后
-            # 在 on_layout_changed 中应用（fit_to_text_width 仅恢复垂直位置，水平由居中
-            # 决定），避免恢复一个依赖旧视口宽度的绝对水平偏移。
-            if pdf_date is not None and abs(pdf_st.st_mtime - pdf_date) <= 1:
-                manager._restore_pending = (xoffset, yoffset, manager.zoom_mode)
-                # 若布局此刻已就绪（如内存中已有该文档），先用 update_dynamic_zoom_levels
-                # 按恢复的 zoom_mode 重新推导级别并（fit_to_text_width 时）居中，再
-                # on_layout_changed 应用暂存的滚动位置；否则交给首帧 layout_changed。
-                if document.preview.layout is not None:
-                    manager.update_dynamic_zoom_levels()
-                    manager.on_layout_changed()
+        # 仅当磁盘上的 PDF 与状态保存时是同一个文件（mtime 在 1 秒容差内匹配）
+        # 才恢复精确滚动位置。PDF 重建后页数/尺寸可能变化，旧 (xoffset, yoffset)
+        # 会指到错位的地方。滚动位置暂存到 _restore_pending，待首帧布局就绪后
+        # 在 on_layout_changed 中应用（fit_to_text_width 仅恢复垂直位置，水平由居中
+        # 决定），避免恢复一个依赖旧视口宽度的绝对水平偏移。
+        #
+        # PDF 已被重建（mtime 不匹配）时退一步按页码恢复：页码比绝对偏移更能
+        # 承受页数/纸张变化，也覆盖“启动时自动构建先改了 PDF”的场景。
+        if pdf_date is not None and abs(pdf_st.st_mtime - pdf_date) <= 1:
+            manager._restore_page_pending = None
+            manager._restore_pending = (xoffset, yoffset, manager.zoom_mode)
+            # 若布局此刻已就绪（如内存中已有该文档），先用 update_dynamic_zoom_levels
+            # 按恢复的 zoom_mode 重新推导级别并（fit_to_text_width 时）居中，再
+            # on_layout_changed 应用暂存的滚动位置；否则交给首帧 layout_changed。
+            if preview.layout is not None:
+                manager.update_dynamic_zoom_levels()
+                manager.on_layout_changed()
+        elif preview_page is not None:
+            manager._restore_pending = None
+            manager._restore_page_pending = preview_page
+            if preview.layout is not None:
+                manager.update_dynamic_zoom_levels()
+                # update_dynamic 可能已经触发 layout_changed 消费掉页码，随后
+                # 又被 fit 模式的自动偏移滚动覆盖：补回一次，保证最终停在该页。
+                if manager._restore_page_pending is None:
+                    manager._restore_page_pending = preview_page
+                manager.on_layout_changed()
 
     def apply_pending_latex_state(document, document_data):
         '''应用延迟的 LaTeX 状态（build log / 折叠 / PDF 预览）。
@@ -409,8 +509,11 @@ class DocumentSettings():
         document_data['bookmarks'] = document.bookmarks.get_data_for_persistence()
         document_data['recent_symbols'] = list(getattr(document, 'recent_symbols', []))
 
-        # 非 LaTeX 文档只保存书签和最近符号
+        # 非 LaTeX 文档只保存书签、最近符号与 Typst 预览页码
         if not document.is_latex_document():
+            page = DocumentSettings._typst_preview_page(document)
+            if page is not None:
+                document_data['preview_page'] = page
             config_folder = ServiceLocator.get_config_folder()
             json_path, _ = state_paths(document.filename, config_folder)
             try:
@@ -463,17 +566,21 @@ class DocumentSettings():
         # 每轮取基线重写，存进状态文件只会让它膨胀。
         build_system = getattr(document, 'build_system', None)
         diff_review = getattr(build_system, 'diff_review', None)
-        if diff_review is not None and diff_review.has_baseline:
-            document_data['diff_baseline'] = {
-                'ref': diff_review.baseline_ref,
-                'source': diff_review.baseline_source,
-                'filename': diff_review.baseline_filename,
-                # 基线时刻的正文必须存：它同时是"正文变没变"的判定基准，
-                # 重启后不可能再还原出当时那份 buffer。相比整篇 PDF 小得多。
-                'text': diff_review.baseline_text,
-            }
+        if diff_review is not None:
+            if diff_review.has_baseline:
+                document_data['diff_baseline'] = {
+                    'ref': diff_review.baseline_ref,
+                    'source': diff_review.baseline_source,
+                    'filename': diff_review.baseline_filename,
+                    # 基线时刻的正文必须存：它同时是"正文变没变"的判定基准，
+                    # 重启后不可能再还原出当时那份 buffer。相比整篇 PDF 小得多。
+                    'text': diff_review.baseline_text,
+                    # 文件不在基线提交里时整篇按新增显示，说明文案需要这个标记。
+                    'file_untracked': bool(
+                        getattr(diff_review, 'baseline_file_untracked', False)),
+                }
             # 已接受的块指纹：接受是显示层决定，但必须跨会话保持——否则
-            # 重启后"我看过的那些块"又全冒出来。
+            # 重启后"我看过的那些块"又全冒出来。基线被 Clear 后也保留。
             accepted = diff_review.accepted_blocks()
             if accepted:
                 document_data['diff_accepted_blocks'] = sorted(accepted)
@@ -486,9 +593,12 @@ class DocumentSettings():
             document_data['yoffset'] = doc_preview.view.content.scrolling_offset_y
             document_data['zoom_level'] = doc_preview.zoom_manager.zoom_level
             document_data['zoom_mode'] = doc_preview.zoom_manager.zoom_mode
+            page = DocumentSettings._latex_preview_page(doc_preview)
+            if page is not None:
+                document_data['preview_page'] = page
         elif pending_data is not None and 'pdf_filename' in pending_data:
             for key in ('pdf_filename', 'pdf_date', 'xoffset', 'yoffset',
-                        'zoom_level', 'zoom_mode'):
+                        'zoom_level', 'zoom_mode', 'preview_page'):
                 if key in pending_data:
                     document_data[key] = pending_data[key]
         else:

@@ -24,7 +24,7 @@ CONTROLLER = 'setzer/document/preview/preview_controller.py'
 
 METHODS = ['jump_to_diff_change', 'step_diff_change',
            'sync_diff_change_from_click', '_apply_pending_diff_jump',
-           'visible_diff_rectangles']
+           'visible_diff_rectangles', 'reanchor_diff_change']
 
 
 def load_methods(relative_path, class_name, method_names):
@@ -123,8 +123,39 @@ class StepTest(unittest.TestCase):
         self.assertEqual(preview.diff_change_index, 1)
 
 
-class ClickSyncTest(unittest.TestCase):
+class ReanchorTest(unittest.TestCase):
+    '''接受一块后重锚：接受当前块不得跳过下一处。'''
 
+    def _preview(self):
+        preview = FakePreview([rect(1), rect(2), rect(3)])
+        for rectangle, block_id in zip(preview.diff_rectangles,
+                                       ('a', 'b', 'c')):
+            rectangle['block_id'] = block_id
+        preview.jump_to_diff_change(0)
+        return preview
+
+    def test_accept_current_falls_to_next_without_stepping(self):
+        preview = self._preview()
+        preview.diff_accepted_blocks.add('a')
+        preview.reanchor_diff_change('a')   # 接受的正是当前块
+        self.assertEqual(preview.diff_change_index, 0)  # 列表左移，0 已是 b
+
+    def test_accept_other_block_keeps_current(self):
+        preview = self._preview()
+        preview.jump_to_diff_change(2)      # 当前在 c
+        preview.diff_accepted_blocks.add('a')
+        preview.reanchor_diff_change('c')
+        self.assertEqual(preview.diff_change_index, 1)  # c 左移后下标 1
+
+    def test_accept_last_clamps_to_remaining_last(self):
+        preview = self._preview()
+        preview.jump_to_diff_change(2)
+        preview.diff_accepted_blocks.add('c')
+        preview.reanchor_diff_change('c')
+        self.assertEqual(preview.diff_change_index, 1)
+
+
+class ClickSyncTest(unittest.TestCase):
     def test_click_sync_by_change_n(self):
         preview = FakePreview([rect(1), rect(5), rect(9)])
         self.assertEqual(preview.sync_diff_change_from_click(5), 1)
