@@ -42,6 +42,9 @@ class TinymistSession(object):
         self._pending_notifications = list()
         self._refcount = 0
         self.change_kind = 'incremental'
+        # 同一工程只允许一个 Tinymist 预览任务：多个任务会争抢 primary
+        # 预览槽，先启动的那个从此收不到 jump 帧（正向同步静默失效）。
+        self.preview_task_id = None
 
     # ---- 生命周期 --------------------------------------------------------
 
@@ -165,6 +168,15 @@ class TinymistSession(object):
     def execute_command(self, command, arguments, callback=None):
         self.request('workspace/executeCommand',
                      {'command': command, 'arguments': arguments}, callback)
+
+    def start_preview_task(self, task_id, args, callback=None):
+        '''启动预览任务；若本工程已有别的任务，先结束它。'''
+        previous = self.preview_task_id
+        self.preview_task_id = task_id
+        if previous is not None and previous != task_id:
+            self.execute_command('tinymist.doKillPreview', [previous],
+                                 lambda result, error: None)
+        self.execute_command('tinymist.doStartPreview', [args], callback)
 
     # ---- 服务端消息 ------------------------------------------------------
 

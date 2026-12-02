@@ -37,11 +37,18 @@ class PreviewPanelPresenter(object):
         # 随时可变的，反查会 disconnect 到从未连接的对象，或在切换瞬间漏断
         # 旧对象两者都炸。
         self._connected_preview = None
+        # 当前连线的预览是否 Typst 的 Web 预览（只连了 pdf_changed）。
+        self._connected_is_typst = False
         # 片段模式下正被跟踪的 TikzPreview（同时最多一个文档起编译器）。
         self._tracked_tikz = None
         # 'pdf'（整篇）| 'snippet'（片段图）。会话级状态，不落设置文件。
         self.mode = 'pdf'
         self._syncing_mode_switch = False
+        # 用户正在进入 diff 档。进入过程中 show_diff_pdf 可能因 diff PDF
+        # 不可用而丢弃结果并同步发出 diff_state_changed；若让回调把模式
+        # 踢回 pdf，而随后本方法又落到 diff 空状态页，就会出现"档位是
+        # pdf、主区域却是 compare 空状态"的错位。
+        self._entering_diff = False
         # 帮助面板分段控件由 _sync_help_switch 回写时的抑制标志。
         self._syncing_help_switch = False
 
@@ -178,15 +185,17 @@ class PreviewPanelPresenter(object):
 
         if self._connected_preview is not None:
             self._connected_preview.disconnect('pdf_changed', self.on_pdf_changed)
-            self._connected_preview.disconnect('position_changed', self.on_position_changed)
-            self._connected_preview.disconnect('layout_changed', self.on_layout_changed)
-            self._connected_preview.disconnect('pdf_stale_changed', self.on_pdf_stale_changed)
-            self._connected_preview.disconnect('diff_state_changed', self.on_diff_state_changed)
-            self._connected_preview.disconnect('diff_position_changed', self.on_diff_position_changed)
-            self._connected_preview.zoom_manager.disconnect('zoom_level_changed', self.on_zoom_level_changed)
-            self._connected_preview.zoom_manager.disconnect('zoom_clamped', self.on_zoom_clamped)
-            self._connected_preview.zoom_manager.disconnect('zoom_mode_changed', self.on_zoom_mode_changed)
+            if not self._connected_is_typst:
+                self._connected_preview.disconnect('position_changed', self.on_position_changed)
+                self._connected_preview.disconnect('layout_changed', self.on_layout_changed)
+                self._connected_preview.disconnect('pdf_stale_changed', self.on_pdf_stale_changed)
+                self._connected_preview.disconnect('diff_state_changed', self.on_diff_state_changed)
+                self._connected_preview.disconnect('diff_position_changed', self.on_diff_position_changed)
+                self._connected_preview.zoom_manager.disconnect('zoom_level_changed', self.on_zoom_level_changed)
+                self._connected_preview.zoom_manager.disconnect('zoom_clamped', self.on_zoom_clamped)
+                self._connected_preview.zoom_manager.disconnect('zoom_mode_changed', self.on_zoom_mode_changed)
             self._connected_preview = None
+            self._connected_is_typst = False
 
         document = self._preview_target()
         self._ensure_preview_toolchain(document)
@@ -200,7 +209,12 @@ class PreviewPanelPresenter(object):
         # 工具链仍未挂接（非 LaTeX 文档 / 已 shutdown）：无预览可展示。
         doc_preview = getattr(self.document, 'preview', None) if self.document != None else None
         if self.document == None or doc_preview is None:
-            self.stack.set_visible_child(self.view.empty_placeholder)
+            if self.mode == 'diff':
+                # 没有可用的预览就没有 diff 可显示：档位与内容一起落回 pdf，
+                # 不能只留一个亮着的 diff 档。
+                self.mode = 'pdf'
+                self._sync_mode_switch()
+            self.view.show_mode_status(self.mode)
             self.view.set_diff_toggle_visible(False)
             self.update_label()
             self.update_buttons()
@@ -221,6 +235,9 @@ class PreviewPanelPresenter(object):
                     preview_target):
                 self.mode = 'pdf'
                 self._sync_mode_switch()
+                # 档位落回 pdf 时内容也要一起回正式 PDF：这份文档可能正停在
+                # diff 空状态页（没有 showing_diff_pdf，不能只改档位）。
+                doc_preview.show_main_pdf()
             self.view.set_diff_toggle_visible(
                 self._diff_document_supported(preview_target))
             self.update_label()
@@ -233,16 +250,24 @@ class PreviewPanelPresenter(object):
             # 都会被处理两遍）。
             if self._connected_preview is not doc_preview:
                 doc_preview.connect('pdf_changed', self.on_pdf_changed)
-                doc_preview.connect('position_changed', self.on_position_changed)
-                doc_preview.connect('layout_changed', self.on_layout_changed)
-                doc_preview.connect('pdf_stale_changed', self.on_pdf_stale_changed)
-                doc_preview.connect('diff_state_changed', self.on_diff_state_changed)
-                doc_preview.connect('diff_position_changed', self.on_diff_position_changed)
-                doc_preview.zoom_manager.connect('zoom_level_changed', self.on_zoom_level_changed)
-                doc_preview.zoom_manager.connect('zoom_clamped', self.on_zoom_clamped)
-                doc_preview.zoom_manager.connect('zoom_mode_changed', self.on_zoom_mode_changed)
+                is_typst = getattr(doc_preview, 'is_typst_preview', False)
+                if not is_typst:
+                    doc_preview.connect('position_changed', self.on_position_changed)
+                    doc_preview.connect('layout_changed', self.on_layout_changed)
+                    doc_preview.connect('pdf_stale_changed', self.on_pdf_stale_changed)
+                    doc_preview.connect('diff_state_changed', self.on_diff_state_changed)
+                    doc_preview.connect('diff_position_changed', self.on_diff_position_changed)
+                    doc_preview.zoom_manager.connect('zoom_level_changed', self.on_zoom_level_changed)
+                    doc_preview.zoom_manager.connect('zoom_clamped', self.on_zoom_clamped)
+                    doc_preview.zoom_manager.connect('zoom_mode_changed', self.on_zoom_mode_changed)
                 self._connected_preview = doc_preview
+                self._connected_is_typst = is_typst
                 self._attach_target_bar(view)
+            # Typst 的预览任务只在成为展示目标时才启动（见 TypstWebPreview
+            # 里对 primary 预览槽的说明）；每次切换都补一次启动尝试。
+            ensure_started = getattr(doc_preview, 'ensure_started', None)
+            if ensure_started is not None:
+                ensure_started()
 
     def on_diff_state_changed(self, preview):
         '''Diff 结果出现/消失：维护工具栏状态，并在必要时落回 pdf。
@@ -256,15 +281,27 @@ class PreviewPanelPresenter(object):
         * 结果没了 → 如果正停在 diff 档，落回 pdf（档位仍在，只是空状态）；
         * 结果还在但视图被顶回正式 PDF → 档位保留、模式落回 pdf；
         * 正常在 diff 视图里（show_diff_pdf 自己发的这条）→ 什么都不做。
-        * 文本降级（没有 PDF 可加载）→ 也算"在 diff 视图里"，绝不能因为
-          showing_diff_pdf 为 False 就把用户踢回 pdf（那会让文本窗口和
-          Diff 档互相打架：窗口刚开、档位就弹回正式 PDF）。
-        '''
+        * 用户还停在 Diff 空状态页 → 结果到了原地换页，失败/零改动则留在
+          空状态并刷新文案，绝不把人踢回 pdf。'''
         available = preview.diff_result_usable
         self._sync_diff_navigator()
         self._sync_diff_status()
         self._sync_diff_unread(preview)
         if self.mode != 'diff':
+            return
+        if self._entering_diff:
+            # 正在从其他档位进入 diff：结果不可用 / 页未加载好都是进入流程
+            # 自己会处理的中间态，交给 set_mode 决定落空状态还是 diff PDF。
+            # 这里若把模式改回 pdf，紧随其后的空状态页就会和档位对不上。
+            return
+        empty_shown = bool(getattr(preview, 'diff_empty_shown', False))
+        if empty_shown:
+            # Preview.set_diff_result 对可用结果已经自动原地加载；这里只兜
+            # 住加载失败/零改动/失败结果：空状态页留着并换成对应说法。
+            if available and not preview.showing_diff_pdf:
+                preview.show_diff_pdf()
+            if not preview.showing_diff_pdf:
+                self._show_diff_empty(preview)
             return
         if not available and not preview.diff_refreshing:
             self.set_mode('pdf')
@@ -272,6 +309,9 @@ class PreviewPanelPresenter(object):
             # 结果换了（原地刷新失败/页还没加载好）：留在 pdf，但档位还在。
             self.mode = 'pdf'
             self._sync_mode_switch()
+            # 档位已经落回 pdf，画面也必须跟着回正式 PDF：用户可能正停在
+            # diff 空状态页（此时 showing_diff_pdf 同样是 False）。
+            preview.show_main_pdf()
 
     def _ensure_preview_toolchain(self, document):
         '''预览目标没有工具链（也就没有 PreviewView）时补挂一次。
@@ -322,8 +362,9 @@ class PreviewPanelPresenter(object):
         '''切换侧栏的展示对象（模式是会话级的，不持久化）。
 
         'diff' 与 'pdf' 共用同一个 PDF 视图，只是让那个 Preview 以覆盖方式
-        加载 diff 排版 PDF，所以**不**走 set_preview_document（那会重挂工具
-        链、切 stack 子页）。
+        加载 diff 排版 PDF，所以**不**重新挂工具链；但若当前不是 pdf 档
+        （例如从片段档过来），仍需先把面板可见子切回该 PDF 视图，
+        见下方 diff 分支里的 set_preview_document 调用。
 
         没有结果时**不**落回 pdf，而是显示空状态：档位已经常驻，用户点进来
         必须得到解释与入口（"怎么取基线"），而不是被静默弹回去——那正是旧
@@ -345,36 +386,50 @@ class PreviewPanelPresenter(object):
         self.mode = mode
         self._sync_mode_switch()
         if mode == 'diff':
-            # 进入 Diff 档才懒取默认基线（git HEAD）：这是"跟着 Git 版本动"
-            # 的入口——用户不必先按按钮，打开就该看到"相对上次提交改了什么"，
-            # 其中既包括 agent 的改动，也包括自己手改的。
-            diff_review = self._target_diff_review()
-            if diff_review is not None:
-                auto = getattr(diff_review, 'ensure_default_baseline', None)
-                advance = getattr(diff_review, 'refresh_git_baseline', None)
-                auto_taken = False
-                try:
-                    if callable(auto):
-                        auto_taken = auto()
-                    # 用户提交过：基线要跟着前移，否则刚提交的内容还被当成
-                    # "待审阅的改动"。提交是用户主动动作，看到 diff 变化符合
-                    # 预期；不跟随才是意外。
-                    if callable(advance) and not auto_taken:
-                        auto_taken = advance()
-                except Exception:
-                    # 基线只是便利：失败就走空状态页的正常路径。
+            # 整个进入流程都算「正在进入 diff」：自动取基线、show_diff_pdf
+            # 都可能同步发出 diff_state_changed（结果出现/被丢弃）。若让
+            # 回调在流程中途把模式拨回 pdf，随后的 diff 空状态页就会和
+            # 档位对不上。由本方法在 finally 里统一结束这个窗口。
+            self._entering_diff = True
+            try:
+                if previous != 'pdf':
+                    # 从片段档进入时，面板 stack 还停在片段视图 / 片段空状态页；
+                    # diff 与 pdf 共用 PDF 视图，但那条「不用切子页」的捷径只
+                    # 在已经显示 PDF 时成立。这里先按 pdf 目标恢复可见子与信号
+                    # 连接，否则档位已是 diff、主区域却还是片段状态页。
+                    self.set_preview_document()
+                # 进入 Diff 档才懒取默认基线（git HEAD）：这是"跟着 Git 版本动"
+                # 的入口——用户不必先按按钮，打开就该看到"相对上次提交改了什么"，
+                # 其中既包括 agent 的改动，也包括自己手改的。
+                diff_review = self._target_diff_review()
+                if diff_review is not None:
+                    auto = getattr(diff_review, 'ensure_default_baseline', None)
+                    advance = getattr(diff_review, 'refresh_git_baseline', None)
                     auto_taken = False
-                if auto_taken and self._target_preview() is not None:
-                    # 基线就位/前移。若手上已有结果，先按旧结果正常显示，
-                    # 再异步重算——直接清掉会让档位变空白，像点了没反应。
-                    self._start_diff_refresh()
-            preview = self._target_preview()
-            if preview is not None:
-                preview.show_diff_pdf()
-            if preview is None or not preview.showing_diff_pdf:
-                # 没有可看的 diff PDF（还没基线/没编译/排版失败）：落到空
-                # 状态页，而不是把档位拨回去。档位留着，用户能读到原因。
-                self._show_diff_empty(preview)
+                    try:
+                        if callable(auto):
+                            auto_taken = auto()
+                        # 用户提交过：基线要跟着前移，否则刚提交的内容还被当成
+                        # "待审阅的改动"。提交是用户主动动作，看到 diff 变化符合
+                        # 预期；不跟随才是意外。
+                        if callable(advance) and not auto_taken:
+                            auto_taken = advance()
+                    except Exception:
+                        # 基线只是便利：失败就走空状态页的正常路径。
+                        auto_taken = False
+                    if auto_taken and self._target_preview() is not None:
+                        # 基线就位/前移。若手上已有结果，先按旧结果正常显示，
+                        # 再异步重算——直接清掉会让档位变空白，像点了没反应。
+                        self._start_diff_refresh()
+                preview = self._target_preview()
+                if preview is not None:
+                    preview.show_diff_pdf()
+                if preview is None or not preview.showing_diff_pdf:
+                    # 没有可看的 diff PDF（还没基线/没编译/排版失败）：落到空
+                    # 状态页，而不是把档位拨回去。档位留着，用户能读到原因。
+                    self._show_diff_empty(preview)
+            finally:
+                self._entering_diff = False
             self.update_buttons()
             self._sync_diff_navigator()
             self._sync_diff_status()
@@ -484,9 +539,14 @@ class PreviewPanelPresenter(object):
     def _git_available(document):
         if document is None or document.get_filename() is None:
             return False
+        filename = document.get_filename()
         try:
+            from setzer.helpers import phitex_compare
             from setzer.vcs.git_repository import GitRepository
-            return GitRepository.get_for_path(document.get_filename()) is not None
+            if GitRepository.get_for_path(filename) is None:
+                return False
+            # 空仓库（没有 HEAD）没有“上一次提交”可比：回到手动基线入口。
+            return phitex_compare.has_head_commit(os.path.dirname(filename))
         except Exception:
             return False
 
@@ -501,8 +561,6 @@ class PreviewPanelPresenter(object):
             from setzer.document.build_system.phitex_session.phitex_session import (
                 PhitexSession)
             if not PhitexSession.supports_compare():
-                # 只说明"缺什么"。空状态的主描述已经交代了"会改成文本
-                # diff"，这里再重复一遍会让同一句话出现两次。
                 return _('Typeset diffs need PhiTeX 1.0.3 or newer.')
         except Exception:
             return None
@@ -662,8 +720,9 @@ class PreviewPanelPresenter(object):
         diff_review = self._target_diff_review()
         if diff_review is None or not block_id:
             return
-        if diff_review.accept_block(block_id):
-            preview.step_diff_change(1)
+        # 下标由 DiffReview.accept_block 统一重锚：接受当前块后列表左移，
+        # 原地下标已经指向下一处，不能再 step(+1)（会跳过一处）。
+        diff_review.accept_block(block_id)
 
     def on_diff_nav_next(self):
         preview = self._target_preview()
@@ -864,7 +923,7 @@ class PreviewPanelPresenter(object):
         self._detach_target_bar()
         if tikz is None:
             self.view.snippet_view.set_source(None)
-            self.stack.set_visible_child(self.view.empty_placeholder)
+            self.view.show_mode_status('snippet')
         else:
             # 先让视图渲染当前 state，再开跟踪——set_tracking(True) 会立即
             # 评估一次，评估结果经信号推回视图。
@@ -1041,6 +1100,12 @@ class PreviewPanelPresenter(object):
                 self.view.paging_of_label.set_visible(False)
                 self.view.stale_label.set_text('')
                 return
+            if getattr(preview, 'is_typst_preview', False):
+                # Web 预览自带页码（页面内），面板不再重复显示。
+                self.view.page_spin.set_visible(False)
+                self.view.paging_of_label.set_visible(False)
+                self.view.stale_label.set_text('')
+                return
             # diff 视图里"构建失败—显示上一版 PDF"说的是正式 PDF，与眼前
             # 排出来的 diff 无关：不给这条提示（页码照常，那是 diff PDF 的）。
             if (self.mode != 'diff' and preview.pdf_is_stale
@@ -1098,6 +1163,20 @@ class PreviewPanelPresenter(object):
         diff_mode = self.mode == 'diff'
 
         self.view.toolbar.set_visible(True)
+        # Typst 的 Web 预览自带翻页/缩放/主题，面板只保留「切到帮助」与
+        # 弹出；PDF 专属控件（页码、缩放、反色、放大镜、外部查看器）全部
+        # 隐藏，避免给出点了没反应的按钮。
+        if doc_preview is not None and getattr(doc_preview, 'is_typst_preview', False):
+            for widget in (self.view.external_viewer_button, self.view.recolor_pdf_toggle,
+                           self.view.magnifier_toggle, self.view.zoom_out_button,
+                           self.view.fit_width_button, self.view.zoom_level_button,
+                           self.view.zoom_in_button, self.view.page_spin,
+                           self.view.paging_of_label):
+                widget.set_visible(False)
+            self.view.stale_label.set_text('')
+            self.view.detach_button.set_visible(not self.workspace.is_preview_popped_out())
+            self._sync_pop_state()
+            return
         # 片段模式下这些按钮的语义都是「对整篇 PDF 操作」：一并隐藏，
         # 只留两档切换、zoom±、detach 与切到 Help。
         # diff 模式同理收缩工具栏，把空间让给改动导航器：
@@ -1205,24 +1284,33 @@ class PreviewPanelPresenter(object):
         预览模式档。set_active_name 触发的 notify 回调由 _syncing_help_switch
         压掉，不会反向触发切换。
 
-        按 name 定位（与预览那组一致）：帮助面板这组固定三档、没有 diff 档，
-        所以 diff 模式归到 pdf 档——diff 视图本来就是整篇 PDF 的另一种加载。'''
+        按 name 定位（与预览那组一致）：帮助面板这组与预览组一样有四档
+        （pdf / snippet / diff / help），diff 档直接亮起，不再归到 pdf 档。'''
         self._syncing_help_switch = True
         try:
             if showing_help:
                 name = 'help'
+            elif self.mode == 'diff':
+                name = 'diff'
+            elif self.mode == 'snippet':
+                name = 'snippet'
             else:
-                name = 'pdf' if self.mode in ('pdf', 'diff') else 'snippet'
+                name = 'pdf'
             self.main_window.help_panel.mode_switch.set_active_name(name)
+            # diff 档可用性与预览侧同源：不能编译出 PDF 时置灰，而不是让
+            # 用户在帮助面板里点到一个没有内容的档位。
+            self.main_window.help_panel.diff_toggle.set_enabled(
+                self._diff_document_supported(
+                    self._target_document() or self.document))
         finally:
             self._syncing_help_switch = False
 
     def _on_help_switch_changed(self, group, parameter):
         '''帮助面板分段控件的档位变化。
 
-        help 档：已在此面板，同步回亮即可。pdf/snippet 档：把整个右侧边栏
-        切回预览，并设好预览内部模式。若这次变化是 _sync_help_switch 自己
-        写出的（_syncing_help_switch），直接忽略。'''
+        help 档：已在此面板，同步回亮即可。pdf/snippet/diff 档：把整个右侧
+        边栏切回预览，并设好预览内部模式。若这次变化是 _sync_help_switch
+        自己写出的（_syncing_help_switch），直接忽略。'''
         if self._syncing_help_switch:
             return
         name = group.get_active_name()
@@ -1232,7 +1320,12 @@ class PreviewPanelPresenter(object):
             self._sync_help_switch(True)
             return
         # 切回预览并选中对应内部模式；set_mode 内部会 _sync_mode_switch。
-        self.set_mode('pdf' if name == 'pdf' else 'snippet')
+        if name == 'diff':
+            self.set_mode('diff')
+        elif name == 'pdf':
+            self.set_mode('pdf')
+        else:
+            self.set_mode('snippet')
         self.workspace.set_show_preview_or_help(True, False)
 
     def _sync_pop_state(self):
@@ -1246,7 +1339,10 @@ class PreviewPanelPresenter(object):
         self.main_window.help_panel.mode_switch.set_sensitive(not popped_out)
 
     def _attach_target_bar(self, preview_view):
-        revealer = preview_view.target_label_revealer
+        # Typst 的 Web 预览没有 PDF 目标栏（目标始终是当前文档）。
+        revealer = getattr(preview_view, 'target_label_revealer', None)
+        if revealer is None:
+            return
         parent = revealer.get_parent()
         if parent is not None:
             parent.remove(revealer)

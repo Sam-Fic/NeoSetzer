@@ -66,7 +66,7 @@ class HeaderBar(object):
         # （welcome/document 模式切换、show/hide_*_toggles），add_setter 会被覆盖。
         # 通过 _compact 标志在 show 路径末尾覆盖隐藏；set_compact 重跑当前模式生效/恢复。
         # F1/F9 直接操作 toggle 的 set_active（F1/F9 走 application accel，见
-        # shortcut_accels 的 win.show-help-panel / win.toggle-preview），不受
+        # shortcut_accels 的 win.show-help-panel / win.toggle-diff-view），不受
         # set_visible 影响，故隐藏 help_toggle 不会困住用户。
         self._compact = False
         # 当前活动文档的 build_system 'build_state' 信号 handler id + 文档引用。

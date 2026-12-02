@@ -104,6 +104,19 @@ class SnippetPreviewView(Gtk.Box):
         self.status_box.append(self.retry_button)
         self.overlay.add_overlay(self.status_box)
 
+        # 完全没有帧可显示时的空状态页（§5.3：无内容不留白板）。loading /
+        # failed 仍用上面的 status_box 叠在（可能存在的）上一帧上；这里只
+        # 承担「什么都没有」的场合，与 PDF / Diff 档的空状态保持一致。
+        self.empty_page = Adw.StatusPage()
+        self.empty_page.add_css_class('compact')
+        self.empty_page.set_icon_name('image-x-generic-symbolic')
+        self.empty_page.set_title(_('TikZ snippet preview'))
+        self.empty_page.set_description(
+            _('Put the cursor inside a tikzpicture to preview it here.'))
+        self.empty_page.set_can_target(False)
+        self.empty_page.set_visible(False)
+        self.overlay.add_overlay(self.empty_page)
+
         self.set_state(None)
 
     # ---------- 数据源 ----------
@@ -159,12 +172,20 @@ class SnippetPreviewView(Gtk.Box):
         self._apply_zoom()
 
     def _set_status(self, icon, message, retry):
+        # 连上一帧都没有的 no_picture 才是「空状态」，交给 StatusPage；
+        # 其余（loading / failed / 有图时）沿用轻量叠层，避免遮挡内容。
+        show_empty = icon == 'no_picture' and self._texture is None
+        if show_empty:
+            self.empty_page.set_description(message or _(
+                'Put the cursor inside a tikzpicture to preview it here.'))
+        self.empty_page.set_visible(show_empty)
         # Adw.Spinner 永远在转，可见性即播放开关（未映射时 frame clock 静止）。
         self.spinner.set_visible(icon == 'loading')
         self.status_label.set_text(message)
         self.status_label.set_visible(bool(message))
         self.retry_button.set_visible(retry)
-        self.status_box.set_visible(icon is not None or bool(message))
+        self.status_box.set_visible(
+            not show_empty and (icon is not None or bool(message)))
         # 纯文字/转圈时不吃指针事件：让滚轮照常落到 ScrolledWindow 上。
         self.status_box.set_can_target(retry)
 

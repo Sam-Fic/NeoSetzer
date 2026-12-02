@@ -115,10 +115,17 @@ class HelpPanelView(Gtk.Box):
         self.mode_switch.add(Adw.Toggle(
             name='snippet', icon_name='image-x-generic-symbolic',
             tooltip=_('TikZ snippet preview')))
+        # 与预览工具栏保持同样的四档，顺序也一致：PDF / Snippet / Compare /
+        # Help。help 放最后，进入帮助面板后当前档位仍在最右侧。
+        # 图标/文案与预览侧一致（view-dual-symbolic 是 Adwaita 里确有的）。
+        self.diff_toggle = Adw.Toggle(
+            name='diff', icon_name='view-dual-symbolic',
+            tooltip=_('Review changes since the baseline'))
+        self.mode_switch.add(self.diff_toggle)
         self.mode_switch.add(Adw.Toggle(
             name='help', icon_name='help-browser-symbolic',
             tooltip=_('Switch to Help')))
-        self.mode_switch.set_active(2)
+        self.mode_switch.set_active(3)
 
         self.append(self.toolbar)
 
@@ -261,19 +268,21 @@ class HelpPanelView(Gtk.Box):
             self.js_info_button.set_popover(js_popover)
             self.toolbar.append(self.js_info_button)
         else:
-            # 无 WebKit：用 Gtk.Label 提示用户。搜索仍可用（索引不依赖 WebKit），
-            # 点击搜索结果时 controller 会调 webbrowser.open 打开 HTML。
-            self.content = Gtk.Label()
+            # 无 WebKit：帮助页「未就绪」，用 StatusPage 说明降级（§5.3：
+            # 无内容不留白板）。搜索仍可用（索引不依赖 WebKit），点击结果时
+            # controller 会调 webbrowser.open 打开 HTML。
+            self.content = Adw.StatusPage()
             self.content.set_hexpand(True)
             self.content.set_vexpand(True)
-            self.content.set_wrap(True)
+            self.content.add_css_class('compact')
             self.content.add_css_class('preview-card')
             self.content.set_overflow(Gtk.Overflow.HIDDEN)
-            self.content.set_text(
+            self.content.set_icon_name('dialog-information-symbolic')
+            self.content.set_title(_('Help'))
+            self.content.set_description(
                 _('Help page rendering requires WebKit6. '
                   'Search is still available — click a result to open it '
                   'in your web browser.'))
-            self.content.add_css_class('dimmed')
             # 外边距统一由 .preview-card 提供，避免在工具栏底距之外再叠 12px。
             self.user_content_manager = None
             self.settings = None

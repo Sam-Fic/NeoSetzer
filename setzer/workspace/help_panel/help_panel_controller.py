@@ -105,7 +105,7 @@ class HelpPanelController(object):
                 self.view.search_content_box.set_visible(False)
                 self.view.content.set_visible(True)
             else:
-                # 无 WebKit 时 'content' 页只是占位 Label，退出搜索后留在搜索页
+                # 无 WebKit 时 'content' 页只是状态页，退出搜索后留在搜索页
                 # 不如保持搜索结果可见（用户可能还想看结果）。
                 pass
             self.help_panel.workspace.presenter.focus_active_document()

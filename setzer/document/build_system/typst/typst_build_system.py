@@ -201,9 +201,8 @@ class TypstBuildSystem(Observable):
                            if self.last_build_start_time else None)
         self.document_has_been_built = True
         self.set_has_synctex_file(False)
-        # Typst 源码↔PDF 同步依赖 Tinymist 内部预览协议；无头 WebSocket
-        # 客户端拿不到稳定的 jump 帧，因此暂不提供。can_sync 恒为 False，
-        # UI 隐藏同步入口。
+        # 预览用 Tinymist 自带的 Web 页面：它一加载完成就能双向跳转，
+        # can_sync 由 TypstWebPreview 驱动（见 update_can_sync）。
 
         error_count = self.get_error_count()
         self.show_build_state('error' if error_count > 0 else 'success')
@@ -273,10 +272,11 @@ class TypstBuildSystem(Observable):
         self.update_can_sync()
 
     def update_can_sync(self, *params):
-        # Typst 的源码↔PDF 同步依赖 Tinymist 内部预览协议；当前未通过
-        # 无头协议探针，暂不提供。保持 False 让 UI 隐藏同步入口。
-        if self.can_sync:
-            self.can_sync = False
+        '''由 TypstWebPreview 的 pdf_changed 驱动：页面加载完成后即可同步。'''
+        preview = getattr(self.document, 'preview', None)
+        available = bool(getattr(preview, 'can_sync', False))
+        if self.can_sync != available:
+            self.can_sync = available
             self.add_change_code('can_sync_changed', self.can_sync)
 
     def synctex_is_fresh(self):
@@ -314,6 +314,8 @@ class TypstBuildSystem(Observable):
         self.forward_sync_arguments = active_document
 
     def forward_sync(self, active_document):
+        # 编辑器 → 预览的滚动依赖 Tinymist 的源码位置反查；嵌入式 WebView
+        # 下该反查返回空（见 TypstWebPreview.can_sync 的说明），因此不提供。
         pass
 
     def set_synctex_position(self, document, position):

@@ -37,6 +37,7 @@ import setzer.document.build_widget.build_widget as build_widget
 import setzer.document.preview.preview as preview
 import setzer.typst.lsp.client as typst_lsp_client
 import setzer.typst.lsp.ui as typst_lsp_ui
+import setzer.typst.preview.web_preview as typst_web_preview
 from setzer.helpers.observable import Observable
 from setzer.helpers.persistence import (
     atomic_write_text, load_json, save_json, migrate_pickle_to_json,
@@ -545,8 +546,16 @@ class Workspace(Observable):
 
         document.build_system = typst_build_system.TypstBuildSystem(document)
         document.build_widget = build_widget.BuildWidget(document)
-        document.preview = preview.Preview(document)
+        # Typst 用 Tinymist 自带的 Web 预览（WebKit），而不是 Poppler PDF：
+        # 页面渲染、翻页、缩放与双向跳转都由 Tinymist 负责。
+        document.preview = typst_web_preview.TypstWebPreview(document)
         document.preview.connect('pdf_changed', document.build_system.update_can_sync)
+        # 会话恢复的非活跃文档：页码在 load_document_state 时先寄存，
+        # 这里预览对象就绪后补交给它（页面加载完成时会跳转）。
+        pending_page = getattr(document, '_pending_typst_page', None)
+        if pending_page is not None:
+            document._pending_typst_page = None
+            document.preview.set_initial_page(pending_page)
         # Tinymist 语言服务：无文件名（未保存）或开关关闭时客户端自行 no-op。
         document.typst_lsp = typst_lsp_client.TypstLanguageClient(document)
         document.typst_lsp_ui = typst_lsp_ui.TypstLspUi(document)
@@ -1844,10 +1853,25 @@ class Workspace(Observable):
         from setzer.helpers import phitex_compare
         text = document.get_all_text()
         if source == diff_review_module.BASELINE_GIT:
-            # 显式对比 HEAD：只走 git 通道，不偷偷回退成"此刻的副本"——
-            # 那会把"和上一次提交比"悄悄换成"和我按下按钮那一刻比"。
-            ref = phitex_compare.write_git_snapshot(os.path.dirname(filename))
-        elif self._has_unsaved_changes(document):
+            # 显式对比 HEAD：基线必须是 **HEAD 提交里的**正文，不能是“此刻
+            # 工作区”的私有快照——那等于拿当前内容和自己比，diff 恒为空。
+            directory = os.path.dirname(filename)
+            commit = phitex_compare.head_commit(directory)
+            if not commit:
+                # 空仓库没有 HEAD：让用户回到手动基线，而不是比一个不存在的
+                # 版本（空状态页会隐藏 Compare with HEAD）。
+                return False, 'snapshot-failed'
+            baseline_text = phitex_compare.rev_file_text(
+                directory, commit, os.path.basename(filename))
+            untracked = baseline_text is None
+            if baseline_text is None:
+                baseline_text = ''
+            diff_review.arm_baseline(commit, baseline_text,
+                                     source=diff_review_module.BASELINE_GIT)
+            # 文件不在该提交里：整篇按新增处理，UI 需要一句话解释。
+            diff_review.baseline_file_untracked = untracked
+            return True, None
+        if self._has_unsaved_changes(document):
             # 文件通道的语义是"主文件文本换成这份副本"，所以 buffer 里
             # 还没落盘的内容必须进副本——否则下一轮 compare 会把用户
             # "早就写好的内容"算成"刚发生的改动"。

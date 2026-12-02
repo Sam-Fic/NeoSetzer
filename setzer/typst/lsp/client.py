@@ -211,7 +211,9 @@ class TypstLanguageClient(object):
         line = max(0, min(line, buffer.get_line_count() - 1))
         offset = protocol.position_to_offset(document.get_all_text(), {
             'line': line, 'character': character})
-        _success, iterator = buffer.get_iter_at_offset(offset)
+        # Gtk.TextBuffer.get_iter_at_offset 返回单个 TextIter（不是
+        # (success, iter) 元组），解包会直接抛 TypeError。
+        iterator = buffer.get_iter_at_offset(offset)
         buffer.place_cursor(iterator)
         document.view.source_view.scroll_to_iter(iterator, 0.0, False, 0.0, 0.3)
 

@@ -200,7 +200,7 @@ class TypstLspUi(object):
         workspace.set_active_document(document)
         offset = protocol.position_to_offset(document.get_all_text(), {
             'line': line, 'character': character})
-        _success, iterator = document.source_buffer.get_iter_at_offset(offset)
+        iterator = document.source_buffer.get_iter_at_offset(offset)
         document.source_buffer.place_cursor(iterator)
         document.view.source_view.scroll_to_iter(iterator, 0.0, False, 0.0, 0.3)
 
