@@ -53,6 +53,8 @@ Git 页的文件 diff 复用同一管线：REV 直接传 'HEAD'（工作区 vs H
 '''
 
 import os
+import shutil
+import tempfile
 import time
 
 import threading
@@ -85,6 +87,7 @@ DIFF_STARTED = 'started'          # 已发起 compare（结果稍后送达）
 DIFF_IDENTICAL = 'identical'      # 正文与基线一致，没有可比较的改动
 DIFF_NO_BASELINE = 'no-baseline'  # 还没取基线
 DIFF_NO_SESSION = 'no-session'    # 没有可用的 PhiTeX 常驻 session
+DIFF_ACCEPTED_FROZEN = 'accepted-frozen'  # 临时预览激活，自动构建不重算全量
 
 # "AI 任务可能正在写文件"的时间窗。三个发送入口调用 mark_agent_activity()
 # 开窗；窗内磁盘上的改动算 agent，窗外算人。取 30 分钟是因为一次 agent 任务
@@ -119,6 +122,19 @@ class DiffReview(object):
         # 上次成功 compare 时的正文 hash：同一文本不重复查询（自动构建会
         # 在 AI 编辑后连着跑好几轮，没有这条守卫每轮都白跑一次 compare）。
         self._last_compared_text = None
+        # 全量结果的独立缓存：临时预览会再跑一次 compare，而 PhiTeX 的
+        # JOB-diff.pdf 是固定路径、会被覆写。_full_result 里的 pdf 必须
+        # 是复制到系统临时目录的副本，切回 Full 时才能和矩形一起还原。
+        self._full_result = None
+        self._full_signature = None
+        self._full_pdf_copy = None
+        # 临时预览状态。generation 每次请求/离开自增，后台结果按它丢弃。
+        self._accepted_preview_active = False
+        self._accepted_generation = 0
+        self._accepted_pending = False
+        self._accepted_pdf_filename = None
+        self._accepted_reference = None
+        self._accepted_reference_is_temp = False
         # 归属账本：记录"哪些行是谁改的"，见 provenance.py。仅用于给
         # compare 的 changes 标注 owner，不参与"要不要 compare"。
         self.ledger = ProvenanceLedger()
@@ -294,7 +310,14 @@ class DiffReview(object):
         self.baseline_source = source
         self.baseline_filename = self.document.get_filename()
         self._last_compared_text = None
+        self._discard_full_result()
+        self._cleanup_accepted_reference()
+        self._accepted_generation = getattr(self, '_accepted_generation', 0) + 1
+        self._accepted_pending = False
         self.ledger.reset(text)
+        # 基线换新后，临时预览缓存已作废。是否立即重排由 presenter 的统一
+        # 刷新路径决定（arm_baseline 的调用方都会踢一次刷新），这里不再
+        # 自己排队，避免 accepted 模式下同一个请求跑两遍。
 
     def end_review(self):
         '''关闭 Diff 视图时调用：只停 JOB-diff，**不丢基线**。
@@ -318,6 +341,11 @@ class DiffReview(object):
         self.baseline_filename = None
         self.baseline_file_untracked = False
         self._last_compared_text = None
+        self._discard_full_result()
+        self._accepted_preview_active = False
+        self._accepted_generation += 1
+        self._accepted_pending = False
+        self._cleanup_accepted_reference()
         self.ledger.reset(None)
         if isinstance(ref, str) and os.path.isabs(ref):
             phitex_compare.clear_baseline(os.path.dirname(ref), os.path.basename(ref))
@@ -338,6 +366,11 @@ class DiffReview(object):
         self.baseline_filename = None
         self.baseline_file_untracked = False
         self._last_compared_text = None
+        self._discard_full_result()
+        self._accepted_preview_active = False
+        self._accepted_generation += 1
+        self._accepted_pending = False
+        self._cleanup_accepted_reference()
         self.ledger.reset(None)
 
     def baseline_restorable(self):
@@ -394,6 +427,11 @@ class DiffReview(object):
             # 没有"改完立刻看到排版"的实时性，是半成品，不如不给。
             self._end_refresh()
             return DIFF_NO_SESSION
+        if self._accepted_preview_active:
+            # 临时预览是快照：自动构建持续发生，但全量结果会覆写它的 PDF
+            # 与矩形。接受动作由 accept_block 自己显式重排。
+            self._end_refresh()
+            return DIFF_ACCEPTED_FROZEN
         signature = self._compare_signature(text)
         # 非 git 基线（AI 快照 / 手动副本）比的是主文件文本，主文件没变即可
         # 断定没有改动；git 基线比的是整个项目树，主文件相等不能排除
@@ -480,6 +518,11 @@ class DiffReview(object):
         '''文档关闭：放弃在途查询，并顺手停掉 JOB-diff。'''
         self._shutdown = True
         self._stale = False
+        self._accepted_preview_active = False
+        self._accepted_generation += 1
+        self._accepted_pending = False
+        self._discard_full_result()
+        self._cleanup_accepted_reference()
         try:
             self.document.disconnect('diff_typed_lines', self._on_typed_lines)
         except (AttributeError, TypeError):
@@ -540,48 +583,7 @@ class DiffReview(object):
         compared = False
         result = None
         try:
-            returncode, stdout = session.compare(self.baseline_ref,
-                                                 timeout=COMPARE_TIMEOUT_S)
-            payload = phitex_compare.parse_compare_json(stdout)
-            # 请求级失败（无 watch / REV 被拒）：静默放弃——不弹通知比弹一条
-            # 错误状态好，原因已在构建日志/终端可见。
-            if payload is not None and not phitex_compare.compare_failed(payload):
-                compared = True
-                changes = payload.get('changes') or []
-                # 移动配对：PhiTeX 的 diff 引擎没有移动检测，被挪走的段落
-                # 会变成一对 del+add——配成 moved（蓝色）语义才对（papilot
-                # 的规则：指纹相等，或 ≥20 字母数字且高度相似）。
-                phitex_compare.pair_moves(changes)
-                # 块指纹：逐块接受/撤销靠它。必须在排序稳定之后再打（这里
-                # changes 已是最终顺序），且对 del/add 配对后的 moved 也生效
-                # ——否则移动过的段落接受一次又会在下一轮换个身份出现。
-                if changes:
-                    blocks.fingerprint_changes(changes)
-                # 零改动（只动了注释/空白，排出来什么都没变）：没有可审阅的
-                # 东西，不亮档位也不通知，等价于"没有 diff 结果"。但仍然记下
-                # already-compared 文本，免得每次自动构建都白跑一遍。
-                if changes:
-                    # 归属判定在主线程之外做：纯 CPU、只读账本快照。
-                    # task_in_flight 只用于**子文件**的推断：本编辑器看不到
-                    # \input 子文件的 buffer，只能按"基线是否由 AI 任务取"
-                    # 推断；主文件一律按逐行账本裁决。
-                    owners = self.ledger.owners_for_changes(
-                        changes, self._main_filename(), self._project_files(),
-                        self.agent_in_flight())
-                    result = {
-                        'rectangles': phitex_compare.changes_to_rectangles(changes),
-                        'changes': changes,
-                        'pdf': payload.get('pdf'),
-                        'pages': payload.get('pages'),
-                        'change_count': len(changes),
-                        'errors': payload.get('errors') or [],
-                        # diff 构建自己编译失败（pdf 缺失）：changes 还在但
-                        # 定位全 null，没有可看的排版——按失败处理，调用端给
-                        # 一条"diff 没排出来"的反馈而不是亮一个空档位。
-                        'failed': payload.get('pdf') is None,
-                        'owners': owners,
-                        'baseline_source': self.baseline_source,
-                    }
+            result, compared = self._full_compare(session)
         finally:
             with self._lock:
                 self._running = False
@@ -590,6 +592,7 @@ class DiffReview(object):
         if not self._shutdown:
             if compared:
                 self._last_compared_text = text_hash
+                self._cache_full_result(result, text_hash)
             # 只在交付成功时才撤销"刷新中"：本方法末尾的 GLib.idle_add 回调
             # 里也会撤，但那条要等主循环；请求级失败（结果是 None）那条路径
             # 走 _show(None) 也会撤。两条都通，留一处也够——但这里不撤，
@@ -599,7 +602,121 @@ class DiffReview(object):
             # 文档已关：没有主线程回调可等，直接收尾。
             self._end_refresh()
         if retry:
-            self.diff_after_build(pdf_filename)
+            if self._accepted_preview_active:
+                # 全量结果只进缓存，由 _show 切换到临时重算；这里不能走
+                # diff_after_build（accepted 模式会被冻结）。
+                self._accepted_pending = True
+            else:
+                self.diff_after_build(pdf_filename)
+
+    def _full_compare(self, session, reference=None):
+        '''跑一次全量 compare；返回 (result, compared)。零改动时 result=None。'''
+        reference = self.baseline_ref if reference is None else reference
+        payload = self._parse_payload(session, reference)
+        if payload is None:
+            return None, False
+        changes = self._prepare_changes(payload.get('changes'))
+        if not changes:
+            return None, True
+        return self._make_result(payload, changes, reference), True
+
+    @staticmethod
+    def _parse_payload(session, reference):
+        returncode, stdout = session.compare(reference, timeout=COMPARE_TIMEOUT_S)
+        payload = phitex_compare.parse_compare_json(stdout)
+        if payload is None or phitex_compare.compare_failed(payload):
+            return None
+        return payload
+
+    @staticmethod
+    def _prepare_changes(changes):
+        changes = changes or []
+        if changes:
+            # 移动配对：PhiTeX 的 diff 引擎没有移动检测，被挪走的段落会变成
+            # 一对 del+add——配成 moved（蓝色）语义才对。
+            phitex_compare.pair_moves(changes)
+            # 块指纹：逐块接受/撤销靠它。必须在排序稳定之后再打（这里
+            # changes 已是最终顺序），且对 del/add 配对后的 moved 也生效。
+            blocks.fingerprint_changes(changes)
+        return changes
+
+    def _make_result(self, payload, changes, reference, temporary=False):
+        if changes:
+            # 归属判定在主线程之外做：纯 CPU、只读账本快照。
+            owners = self.ledger.owners_for_changes(
+                changes, self._main_filename(), self._project_files(),
+                self.agent_in_flight())
+        else:
+            owners = {}
+        return {
+            'rectangles': phitex_compare.changes_to_rectangles(changes),
+            'changes': changes,
+            'pdf': payload.get('pdf'),
+            'pages': payload.get('pages'),
+            'change_count': len(changes),
+            'errors': payload.get('errors') or [],
+            # diff 构建自己编译失败（pdf 缺失）：changes 还在但定位全 null，
+            # 没有可看的排版——按失败处理。
+            'failed': payload.get('pdf') is None,
+            'owners': owners,
+            'baseline_source': self.baseline_source,
+            'reference': reference,
+            'temporary_preview': bool(temporary),
+            'accepted_view': bool(temporary),
+        }
+
+    def _cache_full_result(self, result, signature):
+        '''缓存最近一次全量结果，并把 PDF 复制到独立路径。
+
+        PhiTeX 的 JOB-diff.pdf 是固定路径；临时预览的 compare 会覆写它。
+        不复制的话，切回 Full 会得到"全量矩形 + 合成 PDF"的错位画面。
+        '''
+        if self._shutdown:
+            return
+        self._discard_full_pdf_copy()
+        if result is not None:
+            source = result.get('pdf')
+            if source and os.path.isfile(source):
+                destination = None
+                try:
+                    handle, destination = tempfile.mkstemp(
+                        prefix='neosetzer-full-diff-', suffix='.pdf')
+                    os.close(handle)
+                    shutil.copyfile(source, destination)
+                except OSError:
+                    if destination:
+                        try:
+                            os.remove(destination)
+                        except OSError:
+                            pass
+                    destination = None
+                if destination:
+                    result['pdf'] = destination
+                    self._full_pdf_copy = destination
+            result.setdefault('reference', self.baseline_ref)
+        self._full_result = result
+        self._full_signature = signature
+
+    def _discard_full_pdf_copy(self):
+        path = getattr(self, '_full_pdf_copy', None)
+        self._full_pdf_copy = None
+        if path:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+
+    def _discard_full_result(self):
+        self._full_result = None
+        self._full_signature = None
+        self._discard_full_pdf_copy()
+
+    def full_result(self):
+        '''最近一次全量结果（没有/零改动时 None）；切回 Full 时用。'''
+        return self._full_result
+
+    def full_result_ready(self):
+        return self._full_signature is not None
 
     def _show(self, result):
         if self._shutdown:
@@ -611,14 +728,298 @@ class DiffReview(object):
         # 放在 set_diff_result 之前——后者在 diff 视图里会重载页面并自行
         # 清这个标记，先撤一次能保证"无结果"的路径（result=None）也收掉。
         preview.end_diff_refresh()
+        if self._accepted_preview_active:
+            # 全量结果在此期间只进缓存，不能覆盖临时视图。等这轮结束再
+            # 重新生成 accepted 结果。
+            self._accepted_pending = True
+            GLib.idle_add(self._start_accepted_from_idle)
+            return False
         preview.set_diff_result(result)
         return False
 
     def _clear_result(self):
         self._last_compared_text = None
+        self._discard_full_result()
         preview = getattr(self.document, 'preview', None)
         if preview is not None:
             preview.set_diff_result(None)
+
+    # ---- 已接受状态临时预览 ----
+
+    def set_accepted_preview_active(self, active):
+        active = bool(active)
+        if active == self._accepted_preview_active:
+            return
+        self._accepted_preview_active = active
+        self._accepted_generation += 1
+        self._accepted_pending = False
+        if not active:
+            self._cleanup_accepted_reference()
+
+    def request_accepted_preview(self, pdf_filename=None):
+        '''主线程：按当前 accepted 集合生成一份临时 diff 预览。'''
+        if self._shutdown or not self._accepted_preview_active:
+            return False
+        if self.baseline_ref is None:
+            return False
+        if pdf_filename:
+            self._accepted_pdf_filename = pdf_filename
+        self._accepted_generation += 1
+        return self._start_accepted_preview(self._accepted_generation)
+
+    def _start_accepted_from_idle(self):
+        if self._shutdown or not self._accepted_preview_active:
+            return False
+        self._accepted_generation += 1
+        self._start_accepted_preview(self._accepted_generation)
+        return False
+
+    def _start_accepted_preview(self, generation):
+        if (self._shutdown or not self._accepted_preview_active
+                or generation != self._accepted_generation
+                or self.baseline_ref is None):
+            return False
+        with self._lock:
+            if self._running:
+                # 已有 compare（全量或临时）在跑：结束后由结果回调补一轮。
+                self._accepted_pending = True
+                return False
+            self._running = True
+        text = self.document.get_all_text()
+        signature = self._compare_signature(text)
+        accepted = self.accepted_blocks()
+        pdf_filename = self._accepted_pdf_filename
+        preview = getattr(self.document, 'preview', None)
+        if preview is not None:
+            preview.begin_diff_refresh()
+            preview.add_change_code('diff_state_changed')
+        threading.Thread(
+            target=self._accepted_query_and_show,
+            args=(generation, signature, accepted, pdf_filename),
+            daemon=True).start()
+        return True
+
+    def _accepted_query_and_show(self, generation, text_hash, accepted,
+                                 pdf_filename):
+        result = None
+        reference = None
+        reference_is_temp = False
+        failure = None
+        try:
+            session = self._get_session()
+            if session is None:
+                failure = 'no-session'
+            else:
+                result, reference, reference_is_temp, failure = (
+                    self._build_accepted_result(session, text_hash, accepted,
+                                                pdf_filename))
+        except Exception:
+            failure = 'error'
+        finally:
+            with self._lock:
+                self._running = False
+                pending = self._accepted_pending
+                self._accepted_pending = False
+        if self._shutdown:
+            if reference_is_temp and reference:
+                self._remove_file(reference)
+            self._end_refresh()
+            return
+        if failure:
+            if reference_is_temp and reference:
+                self._remove_file(reference)
+            GLib.idle_add(self._show_accepted_failure, generation, failure)
+        else:
+            GLib.idle_add(self._show_accepted, generation, result,
+                          reference, reference_is_temp)
+        if pending and self._accepted_preview_active:
+            GLib.idle_add(self._start_accepted_from_idle)
+
+    def _build_accepted_result(self, session, text_hash, accepted, pdf_filename):
+        '''返回 (result, reference, reference_is_temp, failure)。'''
+        if self._shutdown:
+            return None, None, False, 'shutdown'
+        if self._full_signature != text_hash:
+            full_result, compared = self._full_compare(session)
+            if not compared:
+                return None, None, False, 'compare'
+            self._last_compared_text = text_hash
+            self._cache_full_result(full_result, text_hash)
+        else:
+            full_result = self._full_result
+        if self._shutdown:
+            return None, None, False, 'shutdown'
+        full_changes = (full_result or {}).get('changes') or []
+        pending = [change for change in full_changes
+                   if change.get('block_id') not in accepted]
+        if pending:
+            texts, error = self._accepted_state_texts(pending)
+            if error:
+                return None, None, False, error
+            reference, reference_is_temp, error = self._synthetic_reference(texts)
+            if error:
+                return None, None, False, error
+            payload = self._parse_payload(session, reference)
+            if payload is None:
+                if reference_is_temp:
+                    self._remove_file(reference)
+                return None, None, False, 'compare'
+            changes = payload.get('changes') or []
+            if changes:
+                phitex_compare.pair_moves(changes)
+                if blocks.rebind_block_ids(changes, pending) is None:
+                    if reference_is_temp:
+                        self._remove_file(reference)
+                    return None, None, False, 'mismatch'
+            if len(changes) != len(pending):
+                if reference_is_temp:
+                    self._remove_file(reference)
+                return None, None, False, 'mismatch'
+            result = self._make_result(payload, changes, reference,
+                                       temporary=True)
+        else:
+            # 全部已接受：拿"当前 → 当前"的 compare 排一份无标记 PDF。
+            reference, reference_is_temp, error = self._synthetic_reference({})
+            if error:
+                return None, None, False, error
+            payload = self._parse_payload(session, reference)
+            if payload is None:
+                if reference_is_temp:
+                    self._remove_file(reference)
+                return None, None, False, 'compare'
+            changes = payload.get('changes') or []
+            if changes:
+                if reference_is_temp:
+                    self._remove_file(reference)
+                return None, None, False, 'mismatch'
+            result = self._make_result(payload, [], reference, temporary=True)
+        if result.get('failed'):
+            # 临时 compare 没排出 PDF：优先退回当前正式 PDF（无标记），
+            # 否则明确失败。不能把 failed 结果交给 set_diff_result——
+            # 那会清空 diff 并把人踢回 pdf。
+            if pdf_filename and os.path.isfile(pdf_filename):
+                result['pdf'] = pdf_filename
+                result['failed'] = False
+            else:
+                if reference_is_temp:
+                    self._remove_file(reference)
+                return None, None, False, 'pdf'
+        return result, reference, reference_is_temp, None
+
+    def _accepted_state_texts(self, pending):
+        '''把待审改动从当前磁盘正文里反向撤掉，返回 {绝对路径: 新文本}。'''
+        main = self._main_filename()
+        base_dir = os.path.dirname(main) if main else None
+        originals = {}
+        edits = {}
+        for order, change in enumerate(pending):
+            try:
+                resolved = ProvenanceLedger._resolve_change_path(
+                    change.get('file'), base_dir)
+            except Exception:
+                resolved = None
+            if not resolved:
+                return None, 'not-locatable'
+            if resolved not in originals:
+                try:
+                    with open(resolved, 'r', encoding='utf-8', newline='') as handle:
+                        originals[resolved] = handle.read()
+                except OSError:
+                    return None, 'not-locatable'
+            edit = blocks.synthetic_change_edit(change, originals[resolved])
+            if edit is None:
+                return None, 'not-locatable'
+            start, end = edit
+            edits.setdefault(resolved, []).append(
+                (start, end, change.get('old_text') or '', order))
+        texts = {}
+        for path, path_edits in edits.items():
+            texts[path] = blocks.apply_reverse_edits(
+                path_edits, originals[path])
+        return texts, None
+
+    def _synthetic_reference(self, texts):
+        '''返回 (reference, reference_is_temp, failure)。'''
+        if self.baseline_source == BASELINE_GIT:
+            main = self._main_filename()
+            directory = os.path.dirname(main) if main else None
+            sha = phitex_compare.write_git_snapshot(
+                directory, overrides=texts, whole_repo=True)
+            if not sha:
+                return None, False, 'snapshot'
+            return sha, False, None
+        main = self._main_filename()
+        if not main:
+            return None, False, 'snapshot'
+        text = texts.get(os.path.normpath(os.path.abspath(main)))
+        if text is None:
+            try:
+                with open(main, 'r', encoding='utf-8', newline='') as handle:
+                    text = handle.read()
+            except OSError:
+                return None, False, 'snapshot'
+        handle, path = tempfile.mkstemp(prefix='neosetzer-accepted-',
+                                        suffix='.tex')
+        try:
+            with os.fdopen(handle, 'w', encoding='utf-8', newline='') as out:
+                out.write(text)
+        except OSError:
+            self._remove_file(path)
+            return None, False, 'snapshot'
+        return path, True, None
+
+    def _show_accepted(self, generation, result, reference, reference_is_temp):
+        if (self._shutdown or not self._accepted_preview_active
+                or generation != self._accepted_generation):
+            if reference_is_temp and reference:
+                self._remove_file(reference)
+            return False
+        preview = getattr(self.document, 'preview', None)
+        if preview is None:
+            if reference_is_temp and reference:
+                self._remove_file(reference)
+            return False
+        preview.end_diff_refresh()
+        self._cleanup_accepted_reference()
+        self._accepted_reference = reference if reference_is_temp else None
+        self._accepted_reference_is_temp = bool(reference_is_temp)
+        anchor = self._visible_block_id(preview)
+        preview.set_diff_result(result)
+        # 新结果的列表少/多一块：按原锚块把导航下标找回来，避免接受最后
+        # 一处后 show_diff_pdf 把下标重置到第一处。
+        reanchor = getattr(preview, 'reanchor_diff_change', None)
+        if callable(reanchor) and anchor:
+            reanchor(anchor)
+        return False
+
+    def _show_accepted_failure(self, generation, reason):
+        if (self._shutdown or not self._accepted_preview_active
+                or generation != self._accepted_generation):
+            return False
+        preview = getattr(self.document, 'preview', None)
+        if preview is None:
+            return False
+        preview.end_diff_refresh()
+        presenter = getattr(getattr(preview, 'view', None), 'presenter', None)
+        handler = getattr(presenter, 'on_accepted_preview_failed', None)
+        if callable(handler):
+            handler(reason)
+        return False
+
+    def _cleanup_accepted_reference(self):
+        path = getattr(self, '_accepted_reference', None)
+        is_temp = getattr(self, '_accepted_reference_is_temp', False)
+        self._accepted_reference = None
+        self._accepted_reference_is_temp = False
+        if path and is_temp:
+            self._remove_file(path)
+
+    @staticmethod
+    def _remove_file(path):
+        try:
+            os.remove(path)
+        except OSError:
+            pass
 
     # ---- 逐块处置 ----
 
@@ -665,6 +1066,10 @@ class DiffReview(object):
         reanchor = getattr(preview, 'reanchor_diff_change', None)
         if callable(reanchor):
             reanchor(anchor)
+        if getattr(self, '_accepted_preview_active', False):
+            # 临时预览按 accepted 集合生成：接受一块后必须重排，否则 PDF
+            # 里这块的 diff 样式会一直留着。
+            self.request_accepted_preview()
         return True
 
     @staticmethod

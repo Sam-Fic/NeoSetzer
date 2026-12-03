@@ -344,6 +344,7 @@ class DynamicWidthPositioningTest(unittest.TestCase):
         menu._context_generation = 2
         menu.current_link = ('https://example.com',)
         menu.current_page_number = 3
+        menu.current_diff_change = {'n': 1}
         menu.search_popover = None
         menu._clear_context(1)
         self.assertIsNotNone(menu.current_link)
@@ -351,6 +352,181 @@ class DynamicWidthPositioningTest(unittest.TestCase):
         menu._clear_context(2)
         self.assertIsNone(menu.current_link)
         self.assertIsNone(menu.current_page_number)
+        self.assertIsNone(menu.current_diff_change)
+
+
+def _menu_sections(model):
+    out = []
+    for index in range(model.get_n_items()):
+        section = model.get_item_link(index, Gio.MENU_LINK_SECTION)
+        if section is None:
+            continue
+        labels = []
+        for i in range(section.get_n_items()):
+            value = section.get_item_attribute_value(i, 'label', None)
+            if value is not None:
+                labels.append(value.get_string())
+        out.append(labels)
+    return out
+
+
+class FakeDiffPreview:
+
+    def __init__(self, rectangles=None):
+        self.showing_diff_pdf = True
+        self.diff_change_index = 0
+        self.rectangles = list(rectangles or [])
+        self.controller = self
+
+    def visible_diff_rectangles(self):
+        return self.rectangles
+
+    def can_revert_diff_change(self, change):
+        return True
+
+
+@unittest.skipUnless(gtk_ready, 'GTK display not available')
+class PreviewDiffContextMenuTest(unittest.TestCase):
+
+    def _menu(self, preview):
+        menu = PreviewContextMenu.__new__(PreviewContextMenu)
+        menu.preview = preview
+        menu.preview_view = mock.Mock()
+        return menu
+
+    def test_marks_change_actions_first_and_hides_irrelevant_pdf_items(self):
+        change = {'n': 3, 'block_id': 'abc', 'file': 'main.tex'}
+        preview = FakeDiffPreview([{'n': 3, 'block_id': 'abc'}])
+        sections = _menu_sections(
+            self._menu(preview)._build_model(5, None, change))
+        self.assertEqual(sections[0], ['Review this change…', 'Accept this change',
+                                       'Revert this change…'])
+        self.assertEqual(sections[1], ['Previous change', 'Next change'])
+        labels = [label for section in sections for label in section]
+        self.assertIn('Refresh Diff', labels)
+        self.assertIn('Show current PDF', labels)
+        self.assertIn('Copy', labels)
+        self.assertIn('Search in PDF', labels)
+        self.assertIn('Show Source', labels)
+        for hidden in ('Add AI Annotation…', 'Send Selection to Agent',
+                       'Copy Image', 'Save Image As…', 'Print…',
+                       'Rotate Clockwise', 'Rotate Counterclockwise',
+                       'Invert Colors'):
+            self.assertNotIn(hidden, labels)
+
+    def test_no_change_under_cursor_only_shows_diff_navigation_and_tools(self):
+        preview = FakeDiffPreview([{'n': 1, 'block_id': 'abc'}])
+        sections = _menu_sections(
+            self._menu(preview)._build_model(5, None, None))
+        labels = [label for section in sections for label in section]
+        self.assertNotIn('Review this change…', labels)
+        self.assertNotIn('Accept this change', labels)
+        self.assertNotIn('Revert this change…', labels)
+        self.assertEqual(sections[0], ['Previous change', 'Next change'])
+
+    def test_accept_and_revert_are_conditional(self):
+        change = {'n': 3, 'file': 'main.tex'}  # no block_id
+        preview = FakeDiffPreview([])
+
+        def cannot_revert(change):
+            return False
+        preview.can_revert_diff_change = cannot_revert
+        sections = _menu_sections(
+            self._menu(preview)._build_model(5, None, change))
+        self.assertEqual(sections[0], ['Review this change…'])
+
+    def test_no_navigation_when_everything_is_accepted(self):
+        preview = FakeDiffPreview([])
+        sections = _menu_sections(
+            self._menu(preview)._build_model(5, None, None))
+        labels = [label for section in sections for label in section]
+        self.assertNotIn('Previous change', labels)
+        self.assertNotIn('Next change', labels)
+
+    def test_diff_hit_test_uses_only_visible_rectangles(self):
+        from setzer.document.preview.preview import Preview
+
+        class Layout:
+            def get_page_number_and_offsets_by_document_offsets(self, x, y, width):
+                return 0, x, y
+
+        preview = Preview.__new__(Preview)
+        preview.layout = Layout()
+        preview.view = mock.Mock(get_viewport_width=lambda: 800)
+        preview.diff_result = {'changes': [
+            {'n': 1, 'block_id': 'accepted'},
+            {'n': 2, 'block_id': 'pending'}]}
+        preview.diff_rectangles = [
+            {'page': 1, 'h': 10, 'v': 20, 'width': 5, 'height': 10,
+             'block_id': 'accepted', 'n': 1},
+            {'page': 1, 'h': 10, 'v': 20, 'width': 5, 'height': 10,
+             'block_id': 'pending', 'n': 2}]
+        preview.diff_accepted_blocks = {'accepted'}
+        self.assertEqual(preview.visible_diff_index(2), 0)
+        self.assertIsNone(preview.visible_diff_index(1))
+        self.assertEqual(preview.diff_change_at(12, 15)['n'], 2)
+        preview.diff_accepted_blocks = {'accepted', 'pending'}
+        self.assertIsNone(preview.diff_change_at(12, 15))
+
+
+@unittest.skipUnless(gtk_ready, 'GTK display not available')
+class PreviewDiffControllerTest(unittest.TestCase):
+
+    def _controller(self, diff_review):
+        from types import SimpleNamespace
+        from setzer.document.preview.preview_controller import PreviewController
+        controller = PreviewController.__new__(PreviewController)
+        controller.preview = SimpleNamespace(document=SimpleNamespace(
+            build_system=SimpleNamespace(diff_review=diff_review)))
+        controller.view = mock.Mock()
+        return controller
+
+    def test_accept_uses_the_existing_diff_review_path(self):
+        diff_review = mock.Mock()
+        controller = self._controller(diff_review)
+        controller.accept_diff_change({'block_id': 'block-1'})
+        diff_review.accept_block.assert_called_once_with('block-1')
+
+    def test_revert_availability_follows_describe_revert(self):
+        diff_review = mock.Mock()
+        diff_review.describe_revert.return_value = {'available': False}
+        controller = self._controller(diff_review)
+        change = {'file': 'main.tex'}
+        self.assertFalse(controller.can_revert_diff_change(change))
+        diff_review.describe_revert.return_value = {'available': True}
+        self.assertTrue(controller.can_revert_diff_change(change))
+
+    def test_revert_confirmation_only_runs_on_revert_response(self):
+        from setzer.document.preview import diff_change_dialog
+
+        alert = mock.Mock()
+        with mock.patch.object(diff_change_dialog.Adw, 'AlertDialog',
+                               return_value=alert):
+            on_confirmed = mock.Mock()
+            diff_change_dialog.confirm_diff_revert(
+                mock.Mock(), {'undoable': True}, on_confirmed)
+        response = alert.connect.call_args[0][1]
+        response(alert, 'cancel')
+        on_confirmed.assert_not_called()
+        response(alert, 'revert')
+        on_confirmed.assert_called_once()
+
+
+class PreviewDiffActionsSourceTest(unittest.TestCase):
+    '''右键审阅动作必须接到既有业务路径，不另写一套。'''
+
+    def test_actions_are_registered_and_read_the_stashed_change(self):
+        source = _source('setzer/workspace/actions/actions.py')
+        for name in ('preview-diff-review-change', 'preview-diff-accept-change',
+                     'preview-diff-revert-change', 'preview-diff-previous-change',
+                     'preview-diff-next-change', 'preview-diff-show-current'):
+            self.assertIn("'{}'".format(name), source)
+        self.assertIn('current_diff_change', source)
+        self.assertIn('controller.accept_diff_change(change)', source)
+        self.assertIn('controller.revert_diff_change(change)', source)
+        self.assertIn('controller.review_diff_change(change)', source)
+        self.assertIn('preview.step_diff_change(-1)', source)
+        self.assertIn('preview.step_diff_change(1)', source)
 
 
 if __name__ == '__main__':

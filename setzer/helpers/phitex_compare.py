@@ -57,7 +57,7 @@ _BASELINE_SUBDIR = os.path.join('.neosetzer', 'ai-baseline')
 #     一堆无关改动）；更糟的是 `add -A` 会把整个目录收进索引，用户
 #     `git status` 从此永远多一个未跟踪目录，以为是自己弄脏了仓库。
 #   * `.phitex/` 是引擎会话状态，同理。
-_SNAPSHOT_EXCLUDES = (':(exclude).neosetzer', ':(exclude).phitex')
+_SNAPSHOT_EXCLUDES = ('.neosetzer', '.phitex')
 
 
 def parse_compare_json(stdout):
@@ -273,7 +273,7 @@ def clear_baseline(doc_dir, basename):
         pass
 
 
-def write_git_snapshot(directory):
+def write_git_snapshot(directory, overrides=None, whole_repo=False):
     '''把 directory 的文本文件现状存成一份"私有快照"提交，返回 sha。
 
     papilot 的做法：临时 GIT_INDEX_FILE + read-tree + add -A + write-tree +
@@ -281,49 +281,96 @@ def write_git_snapshot(directory):
     （没有引用指它），只以 sha 存在——compare 传这个 sha 即可 diff 出发份。
     实测 PhiTeX（gitoxide）按 sha 读对象，不要求可达。
 
-    * 临时 index 放**系统临时目录**（按目录哈希命名），绝不放仓库里——
-      否则用户的 git status 会多出一个 untracked 文件。
+    * 临时 index 放**系统临时目录**，用后即删；并发调用互不影响，也不会
+      在仓库里留下 untracked 文件。
     * 从 HEAD 起步（保留与用户历史的父子关系）；无 HEAD（空仓库）从空树。
     * add -A 尊重 .gitignore：构建产物一般被忽略，不会进快照；未跟踪的
       新 .tex 会被收进来（那正是基线的一部分）。
     * commit-tree 显式给身份，不依赖用户配置了 user.name。
     * 目录不是 git 仓库/任何一步失败 → 返回 None（调用方回退文件通道）。
+
+    overrides 是 {绝对路径: 文本}：在 add -A 之后把这些文件的 blob 换掉再
+    write-tree。临时预览用它构造"当前工作区减掉待审改动"的旧侧，不写盘。
+    whole_repo=True 时以仓库 toplevel 为根 add -A（文档在子目录时也覆盖
+    \\input 子文件），否则维持原来只看 directory 子树的行为。
     '''
-    import hashlib
+    import shutil
     import tempfile
-    key = hashlib.sha1(os.path.abspath(directory or '.').encode('utf-8')).hexdigest()[:16]
-    index = os.path.join(tempfile.gettempdir(),
-                         'neosetzer-snapshot-index-{}.idx'.format(key))
+
+    workdir = os.path.abspath(directory or '.')
+    root = workdir
+    if whole_repo:
+        try:
+            found = subprocess.run(
+                ['git', '-C', workdir, 'rev-parse', '--show-toplevel'],
+                capture_output=True, text=True, timeout=10)
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        if found.returncode != 0 or not found.stdout.strip():
+            return None
+        root = os.path.abspath(found.stdout.strip())
+
+    tempdir = tempfile.mkdtemp(prefix='neosetzer-snapshot-')
+    index = os.path.join(tempdir, 'index')
     env = dict(os.environ)
     env['GIT_INDEX_FILE'] = index
-    base = ['git', '-C', directory,
+    base = ['git', '-C', root,
             '-c', 'user.name=neosetzer-snapshot', '-c', 'user.email=neosetzer@localhost']
 
-    def run(*arguments):
+    def run(*arguments, input_text=None):
         try:
             return subprocess.run(base + list(arguments), env=env,
+                                  input=input_text,
                                   capture_output=True, text=True, timeout=30)
         except (OSError, subprocess.TimeoutExpired):
             return None
 
-    read_tree = run('read-tree', 'HEAD')
-    if read_tree is None or read_tree.returncode != 0:
-        # 无 HEAD（刚 git init）：从空树起步，快照即"全部文件都是新的"。
-        read_tree = run('read-tree', '--empty')
+    try:
+        read_tree = run('read-tree', 'HEAD')
         if read_tree is None or read_tree.returncode != 0:
+            # 无 HEAD（刚 git init）：从空树起步，快照即"全部文件都是新的"。
+            read_tree = run('read-tree', '--empty')
+            if read_tree is None or read_tree.returncode != 0:
+                return None
+        add = run('add', '-A', '--', '.')
+        if add is None or add.returncode != 0:
             return None
-    add = run('add', '-A', '--', '.', *_SNAPSHOT_EXCLUDES)
-    if add is None or add.returncode != 0:
-        return None
-    tree = run('write-tree')
-    if tree is None or tree.returncode != 0:
-        return None
-    commit = run('commit-tree', tree.stdout.strip(),
-                 '-m', 'NeoSetzer AI baseline snapshot')
-    if commit is None or commit.returncode != 0:
-        return None
-    sha = commit.stdout.strip()
-    return sha or None
+        # 排除目录分两步做：若把 `:(exclude)` 直接写进 add 的 pathspec，
+        # 而该目录恰好被 .gitignore 忽略（PhiTeX 自己就把 .phitex/ 加进
+        # .git/info/exclude），git 会报“路径被忽略”并退出 1，快照恒失败。
+        # 先收全部、再从临时索引里移除，对“已忽略/未忽略”两种情况都成立。
+        stripped = run('rm', '-r', '--cached', '--ignore-unmatch', '--quiet',
+                       '--', *_SNAPSHOT_EXCLUDES)
+        if stripped is None or stripped.returncode != 0:
+            return None
+        for path, text in (overrides or {}).items():
+            relative = os.path.relpath(os.path.abspath(path), root)
+            if relative == os.pardir or relative.startswith(os.pardir + os.sep):
+                return None
+            relative = relative.replace(os.sep, '/')
+            blob = run('hash-object', '-w', '--path={}'.format(relative), '--stdin',
+                       input_text=text)
+            if blob is None or blob.returncode != 0 or not blob.stdout.strip():
+                return None
+            listed = run('ls-files', '-s', '--', relative)
+            mode = '100644'
+            if listed is not None and listed.returncode == 0 and listed.stdout.strip():
+                mode = listed.stdout.split(None, 1)[0] or mode
+            updated = run('update-index', '--add', '--cacheinfo',
+                          '{},{},{}'.format(mode, blob.stdout.strip(), relative))
+            if updated is None or updated.returncode != 0:
+                return None
+        tree = run('write-tree')
+        if tree is None or tree.returncode != 0:
+            return None
+        commit = run('commit-tree', tree.stdout.strip(),
+                     '-m', 'NeoSetzer AI baseline snapshot')
+        if commit is None or commit.returncode != 0:
+            return None
+        sha = commit.stdout.strip()
+        return sha or None
+    finally:
+        shutil.rmtree(tempdir, ignore_errors=True)
 
 
 def has_head_commit(directory):

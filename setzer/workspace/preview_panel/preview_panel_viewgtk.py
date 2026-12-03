@@ -19,7 +19,7 @@
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Adw, Gtk
+from gi.repository import Adw, Gtk, Pango
 
 from setzer.popovers.popover_manager import PopoverManager
 
@@ -213,10 +213,16 @@ class PreviewPanelView(Gtk.Box):
         self.toolbar.append(self.diff_refreshing_label)
 
         # 来源说明：改动来源无法逐处判定时（Git 的工作区 vs HEAD）如实写出来。
+        # 临时视图提示也复用这一行。文本可能很长（工具链/临时视图说明），
+        # 侧栏只有 300px：必须省略，否则整条工具栏的 minimum width 会被
+        # 一句话撑到上千像素。
         self.diff_source_label = Gtk.Label()
         self.diff_source_label.add_css_class('dimmed')
+        self.diff_source_label.set_ellipsize(Pango.EllipsizeMode.END)
+        self.diff_source_label.set_max_width_chars(48)
+        self.diff_source_label.set_xalign(0)
+        self.diff_source_label.set_hexpand(True)
         self.diff_source_label.set_visible(False)
-        self.toolbar.append(self.diff_source_label)
 
         # Diff 的改动计数：只说"有多少处"，不分来源。
         # 早期版本这里有 All/Agent/You 三个过滤片，但"谁改的"在跟随 Git
@@ -226,6 +232,20 @@ class PreviewPanelView(Gtk.Box):
         self.diff_count_label.add_css_class('dimmed')
         self.diff_count_label.set_visible(False)
         self.toolbar.append(self.diff_count_label)
+
+        # 全量 / 已接受态 切换：临时预览只标记仍待审的改动。两档用短文字，
+        # 完整说明放 tooltip——diff 工具栏在 300px 下还要放页码、计数和
+        # 导航器，长句子会把它们挤出去。只在 diff 档且结果可用时显示。
+        self.diff_view_switch = Adw.ToggleGroup()
+        self.diff_view_switch.set_valign(Gtk.Align.CENTER)
+        self.diff_view_switch.add(Adw.Toggle(
+            name='full', label=_('Full'),
+            tooltip=_('Show all changes since the baseline')))
+        self.diff_view_switch.add(Adw.Toggle(
+            name='accepted', label=_('Accepted'),
+            tooltip=_('Temporary preview: accepted changes are not marked')))
+        self.diff_view_switch.set_active_name('full')
+        self.diff_view_switch.set_visible(False)
 
         # diff 改动导航器（diff 档专用）：上一处 / 计数 / 下一处。多处不连续
         # 的改动靠它逐处走，不用在长文档里肉眼扫高亮。与 diff 档同生灭；
@@ -289,7 +309,21 @@ class PreviewPanelView(Gtk.Box):
         self.mode_switch_overlay.add_overlay(self.diff_badge)
         self.toolbar.append(self.mode_switch_overlay)
 
+        # Diff 内部视图（全量 / 已接受态）与来源说明单独一行：侧栏常见宽度
+        # 只有 400–600px，塞进顶部工具栏会把两个档位名压成 "F…"/"A…"，
+        # 临时视图提示也只剩 "…"。独立一行后文字完整可读，又能常驻显示
+        # "这是临时视图"的语义（只占 diff 视图存在的时段）。
+        self.diff_view_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self.diff_view_bar.set_margin_start(12)
+        self.diff_view_bar.set_margin_end(12)
+        self.diff_view_bar.set_margin_top(2)
+        self.diff_view_bar.set_margin_bottom(4)
+        self.diff_view_bar.append(self.diff_view_switch)
+        self.diff_view_bar.append(self.diff_source_label)
+        self.diff_view_bar.set_visible(False)
+
         self.append(self.toolbar)
+        self.append(self.diff_view_bar)
 
         # ---- PDF 内容区：带边距 + 圆角的 card ----
         # set_overflow(HIDDEN) 让 PDF drawingarea 被裁剪到 border-radius 圆角内。
@@ -395,7 +429,7 @@ class PreviewPanelView(Gtk.Box):
         self.diff_refreshing_label.set_visible(bool(refreshing))
 
     def set_diff_source_hint(self, text):
-        '''工具栏的一行来源说明（None/空串 = 隐藏）。
+        '''Diff 视图第二行的一行来源说明（None/空串 = 隐藏）。
 
         只有"改动来源无法逐处判定"时才出现（例如 Git 的「工作区 vs HEAD」，
         改动的作者是历史而不是本次编辑器会话），如实说明比让用户对着
@@ -403,10 +437,34 @@ class PreviewPanelView(Gtk.Box):
         '''
         if text:
             self.diff_source_label.set_text(text)
+            self.diff_source_label.set_tooltip_text(text)
             self.diff_source_label.set_visible(True)
         else:
             self.diff_source_label.set_text('')
+            self.diff_source_label.set_tooltip_text(None)
             self.diff_source_label.set_visible(False)
+        self._sync_diff_view_bar()
+
+    def set_diff_view_switch_visible(self, visible):
+        self.diff_view_switch.set_visible(bool(visible))
+        self._sync_diff_view_bar()
+
+    def _sync_diff_view_bar(self):
+        visible = (self.diff_view_switch.get_visible()
+                   or self.diff_source_label.get_visible())
+        self.diff_view_bar.set_visible(visible)
+
+    def set_diff_view_switch_sensitive(self, sensitive):
+        for name in ('full', 'accepted'):
+            toggle = self.diff_view_switch.get_toggle_by_name(name)
+            if toggle is not None:
+                toggle.set_enabled(bool(sensitive))
+
+    def set_diff_view_mode(self, mode):
+        '''把切换器拨到 full/accepted；未知名字不赋值（ToggleGroup 会报错）。'''
+        if self.diff_view_switch.get_toggle_by_name(mode) is None:
+            return
+        self.diff_view_switch.set_active_name(mode)
 
     def set_diff_count(self, count):
         """显示"N 处改动"；0 或 None 时隐藏。

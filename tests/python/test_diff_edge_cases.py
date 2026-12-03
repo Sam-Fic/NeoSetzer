@@ -24,14 +24,15 @@ class SnapshotExcludesTest(unittest.TestCase):
 
     def test_excludes_declared(self):
         excludes = phitex_compare._SNAPSHOT_EXCLUDES
-        self.assertIn(':(exclude).neosetzer', excludes)
-        self.assertIn(':(exclude).phitex', excludes)
+        self.assertIn('.neosetzer', excludes)
+        self.assertIn('.phitex', excludes)
 
-    def test_add_uses_excludes(self):
-        '''`git add -A` 必须带上排除规则（只声明不用等于没做）。'''
+    def test_add_strips_excludes_from_temp_index(self):
+        '''排除必须在临时索引上执行（只声明不用等于没做）。'''
         with open(phitex_compare.__file__, encoding='utf-8') as handle:
             source = handle.read()
         self.assertIn("*_SNAPSHOT_EXCLUDES", source)
+        self.assertIn("'rm', '-r', '--cached'", source)
 
 
 class MatchesCurrentTextTest(unittest.TestCase):

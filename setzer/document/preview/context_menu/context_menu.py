@@ -50,6 +50,7 @@ class ContextMenu(Observable):
 
         self.current_page_number = None
         self.current_link = None
+        self.current_diff_change = None
         self.popup_view_x = 0
         self.popup_view_y = 0
         self._popup_rect = None
@@ -102,8 +103,10 @@ class ContextMenu(Observable):
 
     # --- Model construction ---------------------------------------------------
 
-    def _build_model(self, page_number, link):
+    def _build_model(self, page_number, link, diff_change=None):
         '''Build the Gio.Menu model for the current context.'''
+        if getattr(self.preview, 'showing_diff_pdf', False):
+            return self._build_diff_model(page_number, link, diff_change)
         model = Gio.Menu()
 
         # AI section：PDF 选区 → 反查源码整行/整块 → 批注/直发
@@ -167,6 +170,68 @@ class ContextMenu(Observable):
 
         return model
 
+    def _build_diff_model(self, page_number, link, diff_change):
+        '''Diff 审阅档的右键菜单：改动动作优先，只留与审阅相关的通用项。'''
+        model = Gio.Menu()
+
+        if diff_change is not None:
+            change_section = Gio.Menu()
+            change_section.append_item(_action_item(
+                _('Review this change…'), 'win.preview-diff-review-change'))
+            if diff_change.get('block_id'):
+                change_section.append_item(_action_item(
+                    _('Accept this change'), 'win.preview-diff-accept-change'))
+            controller = getattr(self.preview, 'controller', None)
+            can_revert = getattr(controller, 'can_revert_diff_change', None)
+            if callable(can_revert) and can_revert(diff_change):
+                change_section.append_item(_action_item(
+                    _('Revert this change…'), 'win.preview-diff-revert-change'))
+            model.append_section(None, change_section)
+
+        visible = self.preview.visible_diff_rectangles()
+        if visible:
+            nav_section = Gio.Menu()
+            nav_section.append_item(_action_item(
+                _('Previous change'), 'win.preview-diff-previous-change'))
+            nav_section.append_item(_action_item(
+                _('Next change'), 'win.preview-diff-next-change'))
+            model.append_section(None, nav_section)
+
+        diff_section = Gio.Menu()
+        diff_section.append_item(_action_item(_('Refresh Diff'), 'win.diff-refresh'))
+        diff_section.append_item(_action_item(
+            _('Show current PDF'), 'win.preview-diff-show-current'))
+        model.append_section(None, diff_section)
+
+        if link is not None:
+            link_section = Gio.Menu()
+            link_section.append_item(_action_item(
+                _('Open Link'), 'win.preview-open-link'))
+            if link[2] == 'uri':
+                link_section.append_item(_action_item(
+                    _('Copy Link Location'), 'win.preview-copy-link'))
+            model.append_section(None, link_section)
+
+        if page_number is not None:
+            page_section = Gio.Menu()
+            copy_item = Gio.MenuItem.new(_('Copy'), 'win.preview-copy-text')
+            copy_item.set_action_and_target_value(
+                'win.preview-copy-text', GLib.Variant('i', page_number))
+            page_section.append_item(copy_item)
+            model.append_section(None, page_section)
+
+        find_section = Gio.Menu()
+        find_section.append_item(_action_item(
+            _('Search in PDF'), 'win.preview-search-pdf'))
+        model.append_section(None, find_section)
+
+        source_section = Gio.Menu()
+        source_section.append_item(_action_item(
+            _('Show Source'), 'win.preview-show-source'))
+        model.append_section(None, source_section)
+
+        return model
+
     # --- Menu activation ------------------------------------------------------
 
     def on_secondary_button_press(self, content, data):
@@ -181,13 +246,22 @@ class ContextMenu(Observable):
         self.popup_view_y = y_offset - content.scrolling_offset_y
 
         page_number, link = self.preview.get_context_at(x_offset, y_offset)
+        diff_change = None
+        if getattr(self.preview, 'showing_diff_pdf', False):
+            diff_change = self.preview.diff_change_at(x_offset, y_offset)
         self._context_generation += 1
         self.current_page_number = page_number
         self.current_link = link
+        self.current_diff_change = diff_change
 
         # Rebuild model for current context.
-        model = self._build_model(page_number, link)
+        model = self._build_model(page_number, link, diff_change)
         self.popover_pointer.set_menu_model(model)
+        if getattr(self.preview, 'showing_diff_pdf', False):
+            index = None
+            if diff_change is not None:
+                index = self.preview.visible_diff_index(diff_change.get('n'))
+            self._sync_diff_nav_actions(index)
 
         # Sync recolor action state so checkmark is current.
         recolor_action = self.preview.document.settings.get_value('preferences', 'recolor_pdf')
@@ -223,11 +297,28 @@ class ContextMenu(Observable):
             popover.set_offset(width // 2, 0)
             popover.set_pointing_to(self._popup_rect)
 
+    def _sync_diff_nav_actions(self, index=None):
+        main_window = ServiceLocator.get_main_window()
+        if main_window is None:
+            return
+        visible = self.preview.visible_diff_rectangles()
+        if index is None:
+            index = self.preview.diff_change_index
+        if not isinstance(index, int) or not 0 <= index < len(visible):
+            index = 0
+        for name, enabled in (
+                ('preview-diff-previous-change', index > 0),
+                ('preview-diff-next-change', index < len(visible) - 1)):
+            action = main_window.lookup_action(name)
+            if action is not None:
+                action.set_enabled(enabled)
+
     def _clear_context(self, generation):
         # closed 先于 activate，必须等菜单动作读完 link/page 后再清。
         if generation != self._context_generation:
             return False
         self.current_link = None
+        self.current_diff_change = None
         if self.search_popover is None or not self.search_popover.get_visible():
             self.current_page_number = None
         return False

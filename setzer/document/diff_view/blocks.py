@@ -155,6 +155,118 @@ def rejection_edit(change, current_text):
     return start, end, change.get('old_text') or ''
 
 
+# ---- 临时预览：合成"已接受状态" ----
+#
+# 这里的定位器只服务于"生成一份临时 PDF"，绝不用于真正写回文档：
+# 写回必须宁可不做（locate_change），生成预览可以在行号限定下多认几种
+# 位置，但结果交付前还要做数量/文本自检。两套规则刻意分开，避免为了
+# 预览放宽条件而误改用户正文。
+
+def _line_bounds(text, line):
+    '''1-based 行号 → 该行内容在 text 里的 [start, end)（不含行尾换行）。'''
+    if not isinstance(line, int) or isinstance(line, bool) or line < 1:
+        return None
+    start = 0
+    for _ in range(line - 1):
+        newline = text.find('\n', start)
+        if newline < 0:
+            return None
+        start = newline + 1
+    end = text.find('\n', start)
+    if end < 0:
+        end = len(text)
+    return start, end
+
+
+def synthetic_change_edit(change, current_text):
+    '''生成临时预览用的反向编辑；比 rejection_edit 多一层行号消歧。
+
+    规则：
+      * new_text 非空：只在 change['line'] 那一行内找唯一命中；行内没有
+        或有多处时，退回"全文唯一命中"。仍不唯一则返回 None。
+      * new_text 为空（纯删除）：只有整行删除（old_text 含换行 / 目标行为空）
+        才敢在行首插回；行中删除没有列号，直接拒绝——宁可不给临时预览，
+        也不合成一份错位的旧稿。
+    '''
+    new_text = change.get('new_text') or ''
+    if new_text:
+        positions = []
+        start = current_text.find(new_text)
+        while start >= 0:
+            positions.append(start)
+            start = current_text.find(new_text, start + 1)
+        if not positions:
+            return None
+        bounds = _line_bounds(current_text, change.get('line'))
+        if bounds is not None:
+            within = [pos for pos in positions if bounds[0] <= pos <= bounds[1]]
+            if len(within) == 1:
+                return within[0], within[0] + len(new_text)
+        if len(positions) == 1:
+            return positions[0], positions[0] + len(new_text)
+        return None
+
+    old_text = change.get('old_text') or ''
+    bounds = _line_bounds(current_text, change.get('line'))
+    if not old_text or bounds is None:
+        return None
+    line_start, line_end = bounds
+    whole_line = not current_text[line_start:line_end].strip()
+    if '\n' in old_text or '\r' in old_text or whole_line:
+        return line_start, line_start
+    return None
+
+
+def apply_reverse_edits(edits, text):
+    '''把 (start, end, replacement, order) 倒序应用到 text。
+
+    所有 start/end 都按**原始** text 计算，所以从后往前替换；相同 start 时
+    按 order 倒序，保持多段插入的先后关系。
+    '''
+    ordered = sorted(edits, key=lambda item: (item[0], item[1], item[3]),
+                     reverse=True)
+    for start, end, replacement, _order in ordered:
+        text = text[:start] + replacement + text[end:]
+    return text
+
+
+def rebind_block_ids(changes, references):
+    '''把合成 compare 的 changes 指回全量结果里的 block_id（严格 1:1）。
+
+    合成时先撤掉待审块，再 compare；同一块在两次 compare 里的 old/new
+    文本通常一致，但 occurrence 是在各自列表内计数的，直接沿用合成指纹
+    会把"同文本另一处"的 id 串过去。这里按 (file, line) + 文本对齐，
+    任何一边多出/对不上就整体失败——调用方应放弃临时预览，绝不把合成
+    指纹写进持久的 accepted 集合。
+    '''
+    def key(change):
+        return (change.get('file'), change.get('line'),
+                _normalize(change.get('old_text')),
+                _normalize(change.get('new_text')))
+
+    buckets = {}
+    for reference in references or ():
+        if not reference.get('block_id'):
+            return None
+        buckets.setdefault(key(reference), []).append(reference)
+
+    assigned = set()
+    for change in changes or ():
+        bucket = buckets.get(key(change))
+        if not bucket:
+            return None
+        reference = bucket.pop(0)
+        block_id = reference['block_id']
+        if block_id in assigned:
+            return None
+        assigned.add(block_id)
+        change['block_id'] = block_id
+
+    if any(bucket for bucket in buckets.values()):
+        return None
+    return changes
+
+
 # ---- 持久化 ----
 
 def dump_accepted(accepted_ids):

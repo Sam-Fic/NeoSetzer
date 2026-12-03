@@ -59,15 +59,21 @@ class FakePreview:
         self.layout = layout
         self.codes = []
         self.scrolled = []
+        self.centered = []
+        self.flashed = []
 
     def add_change_code(self, code):
         self.codes.append(code)
 
-    def _scroll_to_rectangle(self, rectangle):
+    def _scroll_to_rectangle(self, rectangle, center=False):
         if self.layout is None:
             return False
         self.scrolled.append(rectangle)
+        self.centered.append(center)
         return True
+
+    def show_synctex_rectangles(self, rectangles):
+        self.flashed.append(rectangles)
 
 
 for _name, _fn in load_methods(PREVIEW, 'Preview', METHODS).items():
@@ -89,6 +95,12 @@ class JumpTest(unittest.TestCase):
         self.assertFalse(preview.jump_to_diff_change(0))
         self.assertIsNone(preview.diff_change_index)
 
+    def test_jump_centers_the_target_and_flashes_it(self):
+        preview = FakePreview([rect(1), rect(2, page=2)])
+        preview.jump_to_diff_change(1)
+        self.assertTrue(preview.centered[-1])
+        self.assertEqual(preview.flashed[-1][0]['n'], 2)
+
     def test_jump_emits_position_change_only_on_move(self):
         preview = FakePreview([rect(1), rect(2)])
         preview.jump_to_diff_change(0)
@@ -104,6 +116,8 @@ class JumpTest(unittest.TestCase):
         preview._apply_pending_diff_jump()
         self.assertFalse(preview._pending_diff_jump)
         self.assertEqual(preview.scrolled[-1]['n'], 1)
+        self.assertTrue(preview.centered[-1])
+        self.assertEqual(preview.flashed[-1][0]['n'], 1)
 
 
 class StepTest(unittest.TestCase):

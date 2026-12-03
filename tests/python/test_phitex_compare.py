@@ -236,9 +236,93 @@ class GitSnapshotTest(unittest.TestCase):
         self.assertIn('main.tex', show.stdout)
         self.assertNotIn('build/main.aux', show.stdout)
 
+    def test_snapshot_survives_ignored_state_dirs(self):
+        # PhiTeX 会把 .phitex/ 写进 .git/info/exclude；此时若把排除目录
+        # 当成 add 的 `:(exclude)` pathspec，git 会因“路径被忽略”报错，
+        # 合成基线（Accepted 临时预览）就永远生成不出来。
+        self._git('init', '-q')
+        self._write('.gitignore', '.phitex/\n.neosetzer/\n')
+        os.makedirs(os.path.join(self.repo, '.phitex'))
+        os.makedirs(os.path.join(self.repo, '.neosetzer'))
+        self._write(os.path.join('.phitex', 'session.log'), 'state')
+        self._write(os.path.join('.neosetzer', 'state'), 'state')
+        self._write('main.tex', 'real text')
+        sha = phitex_compare.write_git_snapshot(self.repo)
+        self.assertIsNotNone(sha)
+        show = self._git('ls-tree', '-r', '--name-only', sha)
+        self.assertIn('main.tex', show.stdout)
+        self.assertNotIn('.phitex', show.stdout)
+        self.assertNotIn('.neosetzer', show.stdout)
+
+    def test_snapshot_excludes_unignored_state_dirs(self):
+        # 没有 gitignore 也不能把 NeoSetzer/PhiTeX 的状态目录收进快照。
+        self._git('init', '-q')
+        os.makedirs(os.path.join(self.repo, '.phitex'))
+        os.makedirs(os.path.join(self.repo, '.neosetzer'))
+        self._write(os.path.join('.phitex', 'session.log'), 'state')
+        self._write(os.path.join('.neosetzer', 'state'), 'state')
+        self._write('main.tex', 'real text')
+        sha = phitex_compare.write_git_snapshot(self.repo)
+        self.assertIsNotNone(sha)
+        show = self._git('ls-tree', '-r', '--name-only', sha)
+        self.assertIn('main.tex', show.stdout)
+        self.assertNotIn('.phitex', show.stdout)
+        self.assertNotIn('.neosetzer', show.stdout)
+
     def test_not_a_repo_returns_none(self):
         self._write('main.tex', 'x')
         self.assertIsNone(phitex_compare.write_git_snapshot(self.repo))
+
+    def test_overrides_replace_blobs_without_touching_worktree(self):
+        self._git('init', '-q')
+        self._write('main.tex', 'current main')
+        self._write('sec.tex', 'current sec')
+        self._git('add', '-A')
+        self._git('commit', '-m', 'init')
+        # 工作区再改一轮；合成基线要的是"当前工作区减掉待审改动"。
+        self._write('main.tex', 'new main')
+        self._write('sec.tex', 'new sec')
+        status_before = self._status()
+        head_before = self._head()
+        sha = phitex_compare.write_git_snapshot(
+            self.repo,
+            overrides={
+                os.path.join(self.repo, 'main.tex'): 'old main',
+                os.path.join(self.repo, 'sec.tex'): 'old sec',
+            },
+            whole_repo=True)
+        self.assertIsNotNone(sha)
+        self.assertEqual(self._git('show', '{}:main.tex'.format(sha)).stdout,
+                         'old main')
+        self.assertEqual(self._git('show', '{}:sec.tex'.format(sha)).stdout,
+                         'old sec')
+        # worktree / index / HEAD 一字不动。
+        self.assertEqual(self._git('show', 'HEAD:main.tex').stdout, 'current main')
+        self.assertEqual(self._head(), head_before)
+        self.assertEqual(self._status(), status_before)
+
+    def test_whole_repo_includes_files_above_document_directory(self):
+        self._git('init', '-q')
+        os.makedirs(os.path.join(self.repo, 'docs'))
+        self._write('sec.tex', 'root sec')
+        self._write(os.path.join('docs', 'main.tex'), 'main')
+        self._git('add', '-A')
+        self._git('commit', '-m', 'init')
+        self._write('sec.tex', 'root sec edited')
+        self._write(os.path.join('docs', 'main.tex'), 'main edited')
+        sha = phitex_compare.write_git_snapshot(
+            os.path.join(self.repo, 'docs'),
+            overrides={
+                os.path.join(self.repo, 'docs', 'main.tex'): 'main accepted',
+            },
+            whole_repo=True)
+        self.assertIsNotNone(sha)
+        self.assertEqual(self._git('show', '{}:docs/main.tex'.format(sha)).stdout,
+                         'main accepted')
+        # 文档目录之上的子文件也必须进快照，否则 accepted 视图与 HEAD
+        # 基线的项目范围对不上。
+        self.assertEqual(self._git('show', '{}:sec.tex'.format(sha)).stdout,
+                         'root sec edited')
 
 
 class LooksLikeRevTest(unittest.TestCase):

@@ -265,6 +265,26 @@ class TestPreviewMixedPageGeometry(unittest.TestCase):
                 self.assertAlmostEqual(restored[0], point[0])
                 self.assertAlmostEqual(restored[1], point[1])
 
+    def test_centered_scroll_puts_rectangle_center_at_viewport_center(self):
+        scroll = _preview_method('_scroll_to_rectangle')
+        to_canvas = _preview_method('original_to_canvas')
+        sizes = [SimpleNamespace(width=200, height=100),
+                 SimpleNamespace(width=300, height=500)]
+        position = {'page': 2, 'h': 20.0, 'v': 140.0,
+                    'width': 30.0, 'height': 12.0}
+        model, _, content = _build(rotation=0, sizes=sizes)
+        model.original_to_canvas = to_canvas.__get__(model)
+        model._scroll_to_rectangle = scroll.__get__(model)
+        first = model.original_to_canvas(1, 20.0, 128.0)
+        second = model.original_to_canvas(1, 50.0, 140.0)
+        left, top = min(first[0], second[0]), min(first[1], second[1])
+        width, height = abs(second[0] - first[0]), abs(second[1] - first[1])
+        expected = (left + width / 2 - content.width / 2,
+                    top + height / 2 - content.height / 2)
+        self.assertTrue(model._scroll_to_rectangle(position, center=True))
+        self.assertAlmostEqual(content.calls[0][0], expected[0])
+        self.assertAlmostEqual(content.calls[0][1], expected[1])
+
     def test_synctex_scroll_uses_rotated_target_page_bounding_box(self):
         scroll = _preview_method('_scroll_to_rectangle')
         to_canvas = _preview_method('original_to_canvas')

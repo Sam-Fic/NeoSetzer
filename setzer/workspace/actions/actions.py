@@ -206,6 +206,12 @@ class Actions(object):
         self.add_action('preview-zoom-in', self.preview_zoom_in)
         self.add_action('preview-zoom-out', self.preview_zoom_out)
         self.add_action('preview-print', self.preview_print_pdf)
+        self.add_action('preview-diff-review-change', self.preview_diff_review_change)
+        self.add_action('preview-diff-accept-change', self.preview_diff_accept_change)
+        self.add_action('preview-diff-revert-change', self.preview_diff_revert_change)
+        self.add_action('preview-diff-previous-change', self.preview_diff_previous_change)
+        self.add_action('preview-diff-next-change', self.preview_diff_next_change)
+        self.add_action('preview-diff-show-current', self.preview_diff_show_current)
 
         # Stateful recolor action: boolean state drives the checkmark in menu.
         recolor_action = Gio.SimpleAction.new_stateful(
@@ -2036,6 +2042,12 @@ Start writing here.
             preview.end_diff_review()
         if diff_review is not None:
             diff_review.clear_baseline()
+        # 临时预览依附于基线：基线一丢，presenter 的 accepted 档位也必须
+        # 立刻复位，否则空状态页会挂着"Temporary view"且后续刷新因
+        # DiffReview 已停用临时预览而静默不生成。
+        reset = getattr(presenter, '_reset_accepted_preview_state', None)
+        if callable(reset):
+            reset()
         presenter._sync_diff_navigator()
         presenter._sync_diff_status()
         # 清完基线，档位里应立刻看到空状态说明（而不是停在已失效的结果）。
@@ -2112,6 +2124,53 @@ Start writing here.
         document = self.workspace.get_active_document()
         if document is not None and hasattr(document, 'view') and hasattr(document.view, 'source_view'):
             document.view.source_view.grab_focus()
+
+    def _preview_diff_change(self):
+        preview = self._get_preview()
+        if preview is None or not getattr(preview, 'showing_diff_pdf', False):
+            return preview, None
+        change = getattr(getattr(preview, 'context_menu', None),
+                         'current_diff_change', None)
+        return preview, change
+
+    def preview_diff_review_change(self, action=None, parameter=None):
+        preview, change = self._preview_diff_change()
+        controller = getattr(preview, 'controller', None)
+        if controller is not None and change is not None:
+            controller.review_diff_change(change)
+
+    def preview_diff_accept_change(self, action=None, parameter=None):
+        preview, change = self._preview_diff_change()
+        controller = getattr(preview, 'controller', None)
+        if controller is not None and change is not None:
+            controller.accept_diff_change(change)
+
+    def preview_diff_revert_change(self, action=None, parameter=None):
+        preview, change = self._preview_diff_change()
+        controller = getattr(preview, 'controller', None)
+        if controller is not None and change is not None:
+            controller.revert_diff_change(change)
+
+    def preview_diff_previous_change(self, action=None, parameter=None):
+        preview, change = self._preview_diff_change()
+        if preview is None or not getattr(preview, 'showing_diff_pdf', False):
+            return
+        if change is not None and change.get('n') is not None:
+            preview.sync_diff_change_from_click(change.get('n'))
+        preview.step_diff_change(-1)
+
+    def preview_diff_next_change(self, action=None, parameter=None):
+        preview, change = self._preview_diff_change()
+        if preview is None or not getattr(preview, 'showing_diff_pdf', False):
+            return
+        if change is not None and change.get('n') is not None:
+            preview.sync_diff_change_from_click(change.get('n'))
+        preview.step_diff_change(1)
+
+    def preview_diff_show_current(self, action=None, parameter=None):
+        presenter = self._diff_presenter()
+        if presenter is not None and presenter.get_mode() == 'diff':
+            presenter.set_mode('pdf')
 
     def preview_zoom_in(self, action=None, parameter=None):
         preview = self._get_preview()

@@ -389,32 +389,60 @@ class PreviewController(object):
             self.view.drawing_area.set_tooltip_text(tooltip)
 
     def _diff_change_at(self, x_offset, y_offset):
-        '''diff 视图下命中测试：点击点落在哪个 AI 改动矩形里。
+        '''diff 视图下命中测试：点击点落在哪个可见改动矩形里。'''
+        return self.preview.diff_change_at(x_offset, y_offset)
 
-        坐标链与反向同步同源：canvas 偏移 → 未旋转页 pt（y 向下）。矩形
-        是字形紧贴盒，直接点字形才命中——向外扩 2pt 的容差，让"点到文字
-        边缘"也算数，不至于要点得像素级精准。多个矩形重叠时取第一个命中。
-        '''
-        preview = self.preview
-        if preview.layout is None:
+    def _diff_review(self):
+        document = self.preview.document
+        build_system = getattr(document, 'build_system', None)
+        return getattr(build_system, 'diff_review', None)
+
+    def diff_revert_info(self, change):
+        if not change or not change.get('file'):
             return None
-        window_width = self.view.get_viewport_width()
-        data = preview.layout.get_page_number_and_offsets_by_document_offsets(
-            x_offset, y_offset, window_width)
-        if data is None:
+        describe = getattr(self._diff_review(), 'describe_revert', None)
+        if not callable(describe):
             return None
-        page_0based, x_pt, y_pt = data
-        tolerance = 2.0
-        for rectangle in preview.diff_rectangles:
-            if rectangle['page'] - 1 != page_0based:
-                continue
-            left = rectangle['h'] - tolerance
-            right = rectangle['h'] + rectangle['width'] + tolerance
-            top = rectangle['v'] - rectangle['height'] - tolerance
-            bottom = rectangle['v'] + tolerance
-            if left <= x_pt <= right and top <= y_pt <= bottom:
-                return preview.get_diff_change_by_n(rectangle.get('n'))
-        return None
+        return describe(change)
+
+    def can_revert_diff_change(self, change):
+        if not change or not change.get('file'):
+            return False
+        if self._diff_review() is None:
+            return False
+        info = self.diff_revert_info(change)
+        return info is None or bool(info.get('available'))
+
+    def review_diff_change(self, change):
+        '''右键“查看改动”：与左键点高亮一致，先同步导航再开详情。'''
+        if not change:
+            return
+        change_n = change.get('n')
+        if change_n is not None:
+            self.preview.sync_diff_change_from_click(change_n)
+        self._show_diff_change_dialog(change)
+
+    def accept_diff_change(self, change):
+        block_id = change.get('block_id') if change else None
+        diff_review = self._diff_review()
+        if diff_review is not None and block_id:
+            self._accept_diff_block(diff_review, block_id)
+
+    def revert_diff_change(self, change):
+        if not change or not change.get('file'):
+            return
+        diff_review = self._diff_review()
+        if diff_review is None:
+            return
+        revert_info = self.diff_revert_info(change)
+        if revert_info is not None and not revert_info.get('available'):
+            return
+
+        def on_confirmed():
+            self._revert_diff_block(diff_review, change)
+
+        from setzer.document.preview.diff_change_dialog import confirm_diff_revert
+        confirm_diff_revert(self.view, revert_info or {}, on_confirmed)
 
     def _show_diff_change_dialog(self, change):
         '''展示该处改动的 before/after 详情，并接上逐块处置。
@@ -468,6 +496,13 @@ class PreviewController(object):
         ok, reason = diff_review.revert_block(change)
         from setzer.helpers import toast
         if ok:
+            result = getattr(self.preview, 'diff_result', None) or {}
+            if result.get('temporary_preview'):
+                presenter = getattr(
+                    getattr(self.preview, 'view', None), 'presenter', None)
+                leave = getattr(presenter, 'leave_accepted_preview', None)
+                if callable(leave):
+                    leave()
             if reason == 'on-disk':
                 toast.show(
                     _('Reverted in the file on disk. This one cannot be undone '
@@ -495,7 +530,12 @@ class PreviewController(object):
         diff_review = getattr(build_system, 'diff_review', None)
         builder = build_system.builders.get('build_latex') if build_system else None
         session = getattr(builder, 'phitex_session', None) if builder else None
-        baseline = getattr(diff_review, 'baseline_ref', None)
+        result = getattr(self.preview, 'diff_result', None) or {}
+        # 临时预览的 compare 引用是合成快照；用 baseline_ref 重跑 png 会
+        # 覆写 JOB-diff.pdf 并把画面翻回全量，change_n 也对不上。
+        baseline = result.get('reference')
+        if not baseline and not result.get('temporary_preview'):
+            baseline = getattr(diff_review, 'baseline_ref', None)
         if session is None or session.pid is None or not baseline:
             return None
 
@@ -630,10 +670,9 @@ class PreviewController(object):
             if self.preview.showing_diff_pdf:
                 change = self._diff_change_at(x_offset, y_offset)
                 if change is not None:
-                    # 点中哪处就把导航器拨到哪处：用户靠点击跳读时，
-                    # 计数器跟着走才不会"2/9 亮着却看着第 5 处"。
-                    self.preview.sync_diff_change_from_click(change.get('n'))
-                    self._show_diff_change_dialog(change)
+                    # 点中哪处就把导航器拨到哪处；再把后续处置统一交给
+                    # review_diff_change（与右键“查看改动”同一条路径）。
+                    self.review_diff_change(change)
                     return True
             else:
                 # 无链接、无修饰键的普通左键按下：放大镜开启时进入放大镜

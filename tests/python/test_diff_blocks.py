@@ -200,3 +200,51 @@ class AcceptIsProgressTest(unittest.TestCase):
         pending, done = blocks.split_accepted(items, accepted)
         self.assertEqual([c['n'] for c in pending], [3])
         self.assertEqual(len(done), 2)
+
+
+class SyntheticAcceptedStateTest(unittest.TestCase):
+    '''临时已接受预览的定位/批量反向/ID 重绑。'''
+
+    def test_same_text_is_disambiguated_by_line(self):
+        text = 'same\nsame\n'
+        edit = blocks.synthetic_change_edit(
+            change(old='x', new='same', line=2), text)
+        self.assertEqual(edit, (5, 9))
+
+    def test_globally_unique_text_falls_back(self):
+        edit = blocks.synthetic_change_edit(
+            change(old='x', new='only', line=99), 'a only b')
+        self.assertEqual(edit, (2, 6))
+
+    def test_mid_line_deletion_without_column_is_refused(self):
+        # 纯删除没有列号：行首插回会把 "foo bar" 变成 "barfoo"。
+        self.assertIsNone(blocks.synthetic_change_edit(
+            change(old=' bar', new='', line=1), 'foo bar\n'))
+
+    def test_whole_line_deletion_is_inserted_at_line_start(self):
+        self.assertEqual(blocks.synthetic_change_edit(
+            change(old='gone\n', new='', line=1), 'kept\n'), (0, 0))
+
+    def test_reverse_edits_keep_offsets_and_order(self):
+        text = 'one two three'
+        edits = [
+            (0, 3, 'ONE', 0),
+            (4, 7, 'TWO', 1),
+        ]
+        self.assertEqual(blocks.apply_reverse_edits(edits, text),
+                         'ONE TWO three')
+
+    def test_rebind_is_strict_and_preserves_full_ids(self):
+        full = blocks.fingerprint_changes([
+            change(old='a', new='b', line=1),
+            change(old='c', new='d', line=2),
+        ])
+        pending = [full[1]]
+        synthetic = [change(old='c', new='d', line=2)]
+        self.assertIs(blocks.rebind_block_ids(synthetic, pending), synthetic)
+        self.assertEqual(synthetic[0]['block_id'], full[1]['block_id'])
+
+    def test_rebind_refuses_partial_mapping(self):
+        full = blocks.fingerprint_changes([change(old='a', new='b', line=1)])
+        synthetic = [change(old='a', new='different', line=1)]
+        self.assertIsNone(blocks.rebind_block_ids(synthetic, full))

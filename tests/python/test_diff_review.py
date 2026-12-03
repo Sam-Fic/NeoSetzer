@@ -16,6 +16,8 @@
 # 测试里统一 mock 掉 GLib 与线程，不真起后台任务。
 
 import json
+import os
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -24,6 +26,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 import setzer.helpers.phitex_compare as phitex_compare
 import setzer.document.diff_view.diff_review as diff_review_module
+from setzer.document.diff_view import blocks
 from setzer.document.diff_view.diff_review import DiffReview
 
 
@@ -31,6 +34,11 @@ class FakePreview:
     def __init__(self):
         self.results = []
         self.refresh_ends = 0
+        self.layout = None
+        self.diff_rectangles = []
+        self.diff_change_index = None
+        self.diff_accepted_blocks = set()
+        self.codes = []
 
     def set_diff_result(self, result):
         self.results.append(result)
@@ -38,6 +46,12 @@ class FakePreview:
     def end_diff_refresh(self):
         # DiffReview 在交付结果前会撤掉"刷新中"提示（真 Preview 上的方法）。
         self.refresh_ends += 1
+
+    def add_change_code(self, code):
+        self.codes.append(code)
+
+    def visible_diff_rectangles(self):
+        return list(self.diff_rectangles)
 
 
 class FakeSession:
@@ -638,6 +652,133 @@ class DiffEntryPointsWiringTest(unittest.TestCase):
         self.assertIn("return False, 'unsupported'", source.replace(
             "'snapshot-failed'", "'unsupported'"))
         self.assertIn('return True, None', source)
+
+
+class AcceptedPreviewTest(unittest.TestCase):
+    '''临时"已接受态"预览：合成文本、严格重绑、冻结与接受后重排。'''
+
+    def _diff_with_file(self, text):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        main = os.path.join(tmp.name, 'main.tex')
+        with open(main, 'w', encoding='utf-8') as handle:
+            handle.write(text)
+        diff = make_diff(text)
+        diff._main_filename = lambda: main
+        return diff, main
+
+    def test_accepted_state_texts_revert_pending_changes(self):
+        diff, main = self._diff_with_file('start old end\n')
+        changes = [{'n': 1, 'kind': 'change', 'line': 1, 'file': 'main.tex',
+                    'old_text': 'start base end', 'new_text': 'start old end'}]
+        texts, error = diff._accepted_state_texts(changes)
+        self.assertIsNone(error)
+        self.assertEqual(texts[main], 'start base end\n')
+
+    def test_accepted_state_texts_refuse_unlocatable_change(self):
+        diff, _main = self._diff_with_file('foo bar\n')
+        changes = [{'n': 1, 'kind': 'del', 'line': 1, 'file': 'main.tex',
+                    'old_text': 'bar', 'new_text': ''}]
+        texts, error = diff._accepted_state_texts(changes)
+        self.assertIsNone(texts)
+        self.assertEqual(error, 'not-locatable')
+
+    def test_build_accepted_result_filters_accepted_and_rebinds_ids(self):
+        diff = make_diff('current')
+        full_changes = blocks.fingerprint_changes([
+            {'n': 1, 'kind': 'change', 'line': 1, 'file': 'main.tex',
+             'old_text': 'old1', 'new_text': 'new1'},
+            {'n': 2, 'kind': 'change', 'line': 2, 'file': 'main.tex',
+             'old_text': 'old2', 'new_text': 'new2'},
+        ])
+        diff._full_signature = 123
+        diff._full_result = {'changes': full_changes, 'pdf': '/tmp/full.pdf'}
+        accepted = {full_changes[0]['block_id']}
+        synthetic_payload = {
+            'pdf': '/tmp/accepted.pdf', 'pages': 1,
+            'changes': [{'n': 1, 'kind': 'change', 'line': 2,
+                         'file': 'main.tex', 'old_text': 'old2',
+                         'new_text': 'new2'}],
+            'errors': [],
+        }
+        with mock.patch.object(diff, '_accepted_state_texts',
+                               return_value=({'/tmp/main.tex': 'old2'}, None)), \
+             mock.patch.object(diff, '_synthetic_reference',
+                               return_value=('synthetic-sha', False, None)), \
+             mock.patch.object(diff, '_parse_payload',
+                               return_value=synthetic_payload):
+            result, reference, is_temp, failure = diff._build_accepted_result(
+                FakeSession(), 123, accepted, None)
+        self.assertIsNone(failure)
+        self.assertEqual(reference, 'synthetic-sha')
+        self.assertFalse(is_temp)
+        self.assertTrue(result['temporary_preview'])
+        self.assertEqual(len(result['changes']), 1)
+        self.assertEqual(result['changes'][0]['block_id'],
+                         full_changes[1]['block_id'])
+
+    def test_build_accepted_result_keeps_clean_pdf_when_nothing_pending(self):
+        diff = make_diff('current')
+        diff._full_signature = 123
+        diff._full_result = None
+        payload = {'pdf': '/tmp/clean.pdf', 'pages': 1, 'changes': [], 'errors': []}
+        with mock.patch.object(diff, '_synthetic_reference',
+                               return_value=('synthetic-sha', False, None)), \
+             mock.patch.object(diff, '_parse_payload', return_value=payload):
+            result, _reference, _is_temp, failure = diff._build_accepted_result(
+                FakeSession(), 123, set(), None)
+        self.assertIsNone(failure)
+        self.assertEqual(result['changes'], [])
+        self.assertEqual(result['pdf'], '/tmp/clean.pdf')
+        self.assertTrue(result['temporary_preview'])
+
+    def test_build_accepted_result_reports_unlocatable_change(self):
+        diff = make_diff('current')
+        diff._full_signature = 123
+        diff._full_result = {'changes': [{
+            'block_id': 'b1', 'file': 'main.tex', 'line': 1,
+            'kind': 'change', 'old_text': 'old', 'new_text': 'new'}]}
+        with mock.patch.object(diff, '_accepted_state_texts',
+                               return_value=(None, 'not-locatable')):
+            result, _reference, _is_temp, failure = diff._build_accepted_result(
+                FakeSession(), 123, set(), None)
+        self.assertIsNone(result)
+        self.assertEqual(failure, 'not-locatable')
+
+    def test_diff_after_build_is_frozen_in_accepted_mode(self):
+        diff = make_diff('x')
+        diff.arm_baseline('/tmp/base.tex', 'x')
+        diff._accepted_preview_active = True
+        with mock.patch.object(diff_review_module.PhitexSession, 'supports_compare',
+                               return_value=True), \
+             mock.patch.object(diff_review_module.threading, 'Thread') as thread:
+            outcome = diff.diff_after_build()
+        self.assertEqual(outcome, diff_review_module.DIFF_ACCEPTED_FROZEN)
+        thread.assert_not_called()
+        self.assertGreater(diff.document.preview.refresh_ends, 0)
+
+    def test_accept_triggers_regeneration_only_in_accepted_mode(self):
+        diff = make_diff('x')
+        diff._accepted_preview_active = True
+        diff.request_accepted_preview = mock.Mock()
+        self.assertTrue(diff.accept_block('block-1'))
+        diff.request_accepted_preview.assert_called_once_with()
+
+    def test_cache_full_result_uses_independent_pdf_copy(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        source = os.path.join(tmp.name, 'job-diff.pdf')
+        with open(source, 'wb') as handle:
+            handle.write(b'%PDF-1.4 full')
+        diff = make_diff('x')
+        result = {'pdf': source, 'changes': []}
+        diff._cache_full_result(result, 42)
+        self.assertNotEqual(result['pdf'], source)
+        self.assertTrue(os.path.isfile(result['pdf']))
+        with open(result['pdf'], 'rb') as handle:
+            self.assertEqual(handle.read(), b'%PDF-1.4 full')
+        diff._discard_full_result()
+        self.assertFalse(os.path.exists(result['pdf']))
 
 
 if __name__ == '__main__':

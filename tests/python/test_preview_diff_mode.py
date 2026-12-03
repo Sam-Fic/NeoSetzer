@@ -39,7 +39,11 @@ METHODS = ['set_mode', '_target_preview', '_sync_mode_switch',
            '_take_diff_baseline', '_request_diff_refresh',
            '_report_baseline_failure', '_sync_diff_unread',
            '_result_identity', '_start_diff_refresh',
-           '_typeset_diff_available', 'on_diff_accept_current']
+           '_typeset_diff_available', 'on_diff_accept_current',
+           '_reset_accepted_preview_state', '_sync_diff_view_switch',
+           '_on_diff_view_switch_changed', 'set_diff_preview_mode',
+           'on_accepted_preview_failed', 'leave_accepted_preview',
+           '_restore_full_diff_result']
 
 
 def load_methods(relative_path, class_name, method_names, namespace):
@@ -82,6 +86,9 @@ class FakeModeSwitch:
 class FakeView:
     def __init__(self, names=('pdf', 'snippet', 'help')):
         self.mode_switch = FakeModeSwitch(names)
+        self.diff_view_switch = FakeModeSwitch(('full', 'accepted'))
+        self.diff_view_switch_visible = False
+        self.diff_view_switch_sensitive = True
         self.diff_toggle_visible = False
         self.diff_end_visible = False
         self.diff_end_requests = []
@@ -117,6 +124,15 @@ class FakeView:
 
     def set_diff_count(self, count):
         self.diff_count = count
+
+    def set_diff_view_switch_visible(self, visible):
+        self.diff_view_switch_visible = bool(visible)
+
+    def set_diff_view_switch_sensitive(self, sensitive):
+        self.diff_view_switch_sensitive = bool(sensitive)
+
+    def set_diff_view_mode(self, mode):
+        self.diff_view_switch.set_active_name(mode)
 
     def click_diff_nav_previous(self):
         self.diff_nav_handlers[0]()
@@ -272,6 +288,8 @@ class FakeWorkspace:
         # 否则 Mock 属性是真值，会走"已取基线"分支）。
         diff_review = mock.Mock(has_baseline=False, baseline_source=None)
         diff_review.matches_current_text.return_value = False
+        diff_review.full_result_ready.return_value = False
+        diff_review.full_result.return_value = None
         document.build_system = mock.Mock(diff_review=diff_review)
         return document
 
@@ -292,6 +310,9 @@ class FakePresenter:
         self.workspace = FakeWorkspace(preview)
         self._syncing_mode_switch = False
         self._entering_diff = False
+        self.diff_preview_mode = 'full'
+        self._syncing_diff_view_switch = False
+        self._diff_view_document = None
         self.preview_document_calls = []
         self.update_buttons_calls = 0
         self.document = self.workspace.get_preview_target_document()
@@ -700,3 +721,80 @@ class RealToggleGroupTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class AcceptedViewSwitchTest(unittest.TestCase):
+    '''Diff 档内部 Full / Accepted 切换器的状态与接线。'''
+
+    def _presenter(self, result=None):
+        preview = FakePreview(result if result is not None else DIFF_RESULT)
+        presenter = FakePresenter(preview)
+        presenter.mode = 'diff'
+        presenter.view.mode_switch.names.append('diff')
+        review = mock.Mock(has_baseline=True)
+        review.full_result_ready.return_value = True
+        review.full_result.return_value = DIFF_RESULT
+        presenter._target_diff_review = lambda: review
+        return presenter, preview, review
+
+    def test_switch_is_visible_in_diff_with_usable_result(self):
+        presenter, _preview, _review = self._presenter()
+        presenter._sync_diff_status()
+        self.assertTrue(presenter.view.diff_view_switch_visible)
+        self.assertTrue(presenter.view.diff_view_switch_sensitive)
+        self.assertEqual(presenter.view.diff_view_switch.active_name, 'full')
+
+    def test_switch_to_accepted_starts_background_generation(self):
+        presenter, preview, review = self._presenter()
+        presenter.set_diff_preview_mode('accepted')
+        self.assertEqual(presenter.diff_preview_mode, 'accepted')
+        self.assertEqual(presenter.view.diff_view_switch.active_name, 'accepted')
+        review.set_accepted_preview_active.assert_called_once_with(True)
+        review.request_accepted_preview.assert_called_once_with(preview.pdf_filename)
+        self.assertTrue(preview.refreshing_started)
+
+    def test_switch_back_restores_cached_full_result(self):
+        presenter, preview, review = self._presenter()
+        pending = dict(DIFF_RESULT, temporary_preview=True)
+        preview.diff_result = pending
+        presenter.diff_preview_mode = 'accepted'
+        presenter._request_diff_refresh = mock.Mock()
+        presenter.set_diff_preview_mode('full')
+        self.assertEqual(presenter.diff_preview_mode, 'full')
+        self.assertEqual(preview.diff_result, DIFF_RESULT)
+        review.set_accepted_preview_active.assert_called_once_with(False)
+        presenter._request_diff_refresh.assert_called_once_with(notify=False)
+
+    def test_switch_back_without_cache_clears_temporary_result(self):
+        presenter, preview, review = self._presenter()
+        preview.diff_result = dict(DIFF_RESULT, temporary_preview=True)
+        presenter.diff_preview_mode = 'accepted'
+        presenter._request_diff_refresh = mock.Mock()
+        review.full_result_ready.return_value = False
+        presenter.set_diff_preview_mode('full')
+        # 没有全量缓存时必须清空，不能让临时 PDF 顶着 Full 档继续显示；
+        # 结果清掉后切换器随之隐藏（等刷新重新算出全量再出现）。
+        self.assertIsNone(preview.diff_result)
+        self.assertFalse(presenter.view.diff_view_switch_visible)
+
+    def test_temporary_result_shows_temporary_hint(self):
+        presenter, _preview, _review = self._presenter(
+            dict(DIFF_RESULT, temporary_preview=True))
+        presenter._sync_diff_status()
+        self.assertIn('Temporary view', presenter.view.diff_source_hint)
+
+    def test_leaving_diff_resets_accepted_mode_and_restores_full_result(self):
+        preview = FakePreview(dict(DIFF_RESULT, temporary_preview=True))
+        presenter = FakePresenter(preview)
+        presenter.mode = 'diff'
+        presenter.view.mode_switch.names.append('diff')
+        presenter.diff_preview_mode = 'accepted'
+        review = mock.Mock()
+        review.full_result_ready.return_value = True
+        review.full_result.return_value = DIFF_RESULT
+        document = presenter._target_document()
+        document.build_system.diff_review = review
+        presenter._target_document = lambda: document
+        presenter.set_mode('pdf')
+        self.assertEqual(presenter.diff_preview_mode, 'full')
+        self.assertEqual(preview.diff_result, DIFF_RESULT)

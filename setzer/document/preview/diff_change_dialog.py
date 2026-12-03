@@ -52,6 +52,38 @@ _KIND_INFO = {
     'change': ('Changed', 'warning'),
 }
 
+
+def confirm_diff_revert(parent, revert_info, on_confirmed):
+    '''撤销前的统一确认；详情弹窗与右键菜单共用，避免文案漂移。'''
+    revert_info = revert_info or {}
+    confirm = Adw.AlertDialog()
+    confirm.set_heading(_('Revert this change?'))
+    path = revert_info.get('path') or ''
+    if not revert_info.get('undoable', True):
+        body = (_('The earlier text will be written to {} on disk. This '
+                  'cannot be undone with Ctrl+Z because the file is not '
+                  'open in the editor.').format(path) if path else
+                _('The earlier text will be written to the file on disk. '
+                  'This cannot be undone with Ctrl+Z because the file is '
+                  'not open in the editor.'))
+    elif revert_info.get('target') == 'subfile-open' and path:
+        body = _('The earlier text will be written back to {}. You can '
+                 'undo it afterwards.').format(path)
+    else:
+        body = _('The earlier text will be written back to the document. '
+                 'You can undo it afterwards.')
+    confirm.set_body(body)
+    confirm.add_response('cancel', _('Cancel'))
+    confirm.add_response('revert', _('Revert'))
+    confirm.set_response_appearance('revert',
+                                    Adw.ResponseAppearance.DESTRUCTIVE)
+    confirm.set_default_response('cancel')
+    confirm.set_close_response('cancel')
+    confirm.connect(
+        'response',
+        lambda dialog, response: on_confirmed() if response == 'revert' else None)
+    confirm.present(parent)
+
 class DiffChangeDialog(Adw.Dialog):
 
     def __init__(self, change, crop_provider=None, on_accept=None,
@@ -252,36 +284,9 @@ class DiffChangeDialog(Adw.Dialog):
 
     def _on_revert_clicked(self, button):
         """撤销要改文档：先确认，确认后交给回调，再关闭。"""
-        confirm = Adw.AlertDialog()
-        confirm.set_heading(_('Revert this change?'))
-        info = self._revert_info
-        path = info.get('path') or ''
-        if not info.get('undoable', True):
-            body = (_('The earlier text will be written to {} on disk. This '
-                      'cannot be undone with Ctrl+Z because the file is not '
-                      'open in the editor.').format(path) if path else
-                    _('The earlier text will be written to the file on disk. '
-                      'This cannot be undone with Ctrl+Z because the file is '
-                      'not open in the editor.'))
-        elif info.get('target') == 'subfile-open' and path:
-            body = _('The earlier text will be written back to {}. You can '
-                     'undo it afterwards.').format(path)
-        else:
-            body = _('The earlier text will be written back to the document. '
-                     'You can undo it afterwards.')
-        confirm.set_body(body)
-        confirm.add_response('cancel', _('Cancel'))
-        confirm.add_response('revert', _('Revert'))
-        confirm.set_response_appearance('revert',
-                                        Adw.ResponseAppearance.DESTRUCTIVE)
-        confirm.set_default_response('cancel')
-        confirm.set_close_response('cancel')
-        confirm.connect('response', self._on_revert_confirmed)
-        confirm.present(self)
+        confirm_diff_revert(self, self._revert_info, self._on_revert_confirmed)
 
-    def _on_revert_confirmed(self, dialog, response):
-        if response != 'revert':
-            return
+    def _on_revert_confirmed(self):
         if self._on_revert is not None:
             self._on_revert()
         self.close()
