@@ -539,7 +539,7 @@ class BuildLogDialogController(object):
                 and settings.get_value('preferences', 'ai_fix_embedded_terminal')):
             agent_session_module._ = _
             workspace = self.build_log.workspace
-            session = workspace.get_agent_session()
+            session = workspace.get_agent_session(cwd)
             success, msg = session.send(prompt, cwd)
             if success:
                 workspace.set_show_ai_agent(True)

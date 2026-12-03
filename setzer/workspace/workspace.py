@@ -1777,12 +1777,16 @@ class Workspace(Observable):
             self._agent_sessions = AgentSessions(self)
         return self._agent_sessions
 
-    def get_agent_session(self):
-        '''当前激活的 Agent 会话；一个都没有时创建默认会话。
+    def get_agent_session(self, cwd=None):
+        '''接收 cwd 目录发送的 Agent 会话；一个都没有时创建默认会话。
 
-        批注 / build_log AI fix / 顶栏按钮沿用「当前会话」语义；需要独立
-        新会话的入口（AI 提交）走 get_agent_sessions().new_session()。
+        传 cwd（批注 / build_log AI fix / 顶栏按钮都传）走目录路由：同目录
+        接续、不同目录新开标签，避免跨项目把提示词注入错误的工作目录。
+        省略 cwd 时退回「当前激活会话」（兼容无目录语义的调用方）。
+        需要提交专用标签的入口（AI 提交）走 AgentSessions.session_for_commit。
         '''
+        if cwd:
+            return self.get_agent_sessions().session_for_cwd(cwd)
         return self.get_agent_sessions().ensure_default()
 
     def get_annotation_sender(self):

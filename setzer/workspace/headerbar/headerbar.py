@@ -457,7 +457,7 @@ class HeaderBar(object):
         if (agent_session_module.VTE_AVAILABLE
                 and settings.get_value('preferences', 'ai_fix_embedded_terminal')):
             agent_session_module._ = _
-            session = self.workspace.get_agent_session()
+            session = self.workspace.get_agent_session(cwd)
             success, msg = session.ensure_started(cwd)
             if success:
                 sidebar_open = self.reveal_agent_terminal_for_button()

@@ -82,7 +82,7 @@ class ExecuteAiCommitTest(unittest.TestCase):
         session = mock.Mock()
         session.send.return_value = (True, 'sent')
         manager = mock.Mock()
-        manager.new_session.return_value = session
+        manager.session_for_commit.return_value = session
         workspace = mock.Mock()
         workspace.get_agent_sessions.return_value = manager
         settings = mock.Mock()
@@ -99,9 +99,11 @@ class ExecuteAiCommitTest(unittest.TestCase):
             fn(controller, 'PROMPT', {'name': 'pi'}, '/repo')
         return session, manager, workspace, show_toast
 
-    def test_new_session_receives_prompt(self):
+    def test_commit_session_receives_prompt(self):
+        '''同一仓库复用提交专用标签，不再每次 new_session 堆标签。'''
         session, manager, workspace, show_toast = self._run()
-        manager.new_session.assert_called_once()
+        manager.session_for_commit.assert_called_once_with('/repo')
+        manager.new_session.assert_not_called()
         session.send.assert_called_once_with('PROMPT', '/repo')
 
     def test_toast_only_no_jump(self):
@@ -119,7 +121,7 @@ class ExecuteAiCommitTest(unittest.TestCase):
         session = mock.Mock()
         session.send.return_value = (False, 'nope')
         manager = mock.Mock()
-        manager.new_session.return_value = session
+        manager.session_for_commit.return_value = session
         workspace = mock.Mock()
         workspace.get_agent_sessions.return_value = manager
         settings = mock.Mock()

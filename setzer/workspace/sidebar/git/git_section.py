@@ -603,10 +603,12 @@ class GitSection(object):
         self._execute_ai_commit(prompt, tool_config, cwd)
 
     def _execute_ai_commit(self, prompt, tool_config, cwd):
-        '''内嵌终端：新开一个会话标签（不动已有会话）；否则回退外部终端。
+        '''内嵌终端：按仓库复用「提交专用」会话标签；否则回退外部终端。
 
-        确认后不弹窗、不跳转：只发一条带「Show」按钮的 toast，点击时
-        把会话标签区弹出为独立窗口。
+        同一仓库反复提交不新开标签（session_for_commit 复用 purpose=commit
+        的标签），避免标签与 Agent 进程无限堆积；提交标签也不参与批注等
+        普通发送的路由。确认后不弹窗、不跳转：只发一条带「Show」按钮的
+        toast，点击时把会话标签区弹出为独立窗口。
         '''
         from setzer.ai_fix import agent_session as agent_session_module
         embedded = (agent_session_module.VTE_AVAILABLE
@@ -615,7 +617,7 @@ class GitSection(object):
         if embedded:
             agent_session_module._ = _
             sessions = self.workspace.get_agent_sessions()
-            session = sessions.new_session()
+            session = sessions.session_for_commit(cwd)
             success, msg = session.send(prompt, cwd)
             if not success:
                 sessions.remove(session)

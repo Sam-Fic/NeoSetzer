@@ -30,6 +30,7 @@ import builtins
 import os
 import sys
 import unittest
+from unittest import mock
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, REPO)
@@ -70,15 +71,21 @@ class FakeSettings:
 class FakeSession(GObject.Object):
     __gsignals__ = {'state_changed': (GObject.SignalFlags.RUN_FIRST, None, (str,))}
 
-    def __init__(self, state='running', cwd='/tmp/project'):
+    def __init__(self, state='running', cwd='/tmp/project', alive=False):
         super().__init__()
         self.settings = FakeSettings()
         self.state = state
         self.terminal = None
         self.session_cwd = cwd
+        self.purpose = None
+        self._alive = alive
+
+    def is_alive(self):
+        return self._alive
 
     def end_session(self):
         self.state = 'idle'
+        self._alive = False
 
 
 class FakeSessions(Observable):
@@ -175,6 +182,38 @@ class AgentTerminalTabsTest(unittest.TestCase):
         self.assertEqual(len(self.manager.sessions), 1)
         self.assertEqual(self.tabs.tab_view.get_n_pages(), 1)
         self.assertEqual(self.session.state, 'idle')
+
+    def test_closing_live_tab_confirms_before_killing(self):
+        '''活会话关闭 = 杀进程 + 丢对话：先弹确认，取消则保留。'''
+        live = FakeSession(alive=True)
+        manager = FakeSessions([live])
+        tabs = AgentTerminalTabs(manager)
+        page = tabs.tab_view.get_nth_page(0)
+        with mock.patch('setzer.ai_fix.agent_terminal_tabs.Adw.AlertDialog') as dialog_cls, \
+                mock.patch.object(tabs, 'get_root', return_value=mock.Mock()):
+            tabs.tab_view.close_page(page)
+            settle()
+            self.assertEqual(manager.sessions, [live])
+            dialog = dialog_cls.return_value
+            dialog.present.assert_called_once()
+            callback = next(c.args[1] for c in dialog.connect.call_args_list
+                            if c.args[0] == 'response')
+
+            callback(dialog, 'cancel')
+            settle()
+            self.assertEqual(manager.sessions, [live])
+
+            callback(dialog, 'close')
+            settle()
+            self.assertEqual(manager.sessions, [])
+            self.assertFalse(live.is_alive())
+
+    def test_commit_tab_tooltip_marks_its_purpose(self):
+        session = FakeSession(cwd='/repo')
+        session.purpose = 'commit'
+        tabs = AgentTerminalTabs(FakeSessions([session]))
+        page = tabs.tab_view.get_nth_page(0)
+        self.assertIn('Commit the checked files with AI', page.get_tooltip())
 
     def test_single_session_keeps_tab_visible(self):
         self.assertFalse(self.tabs.tab_bar.get_autohide())

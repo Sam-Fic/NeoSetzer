@@ -32,6 +32,7 @@ sys.path.insert(0, REPO)
 
 builtins._ = lambda s: s
 
+from setzer.ai_fix import agent_session as agent_session_module
 from setzer.ai_fix.agent_session import AgentSession
 
 
@@ -94,6 +95,58 @@ class ChildExitedRaceTest(unittest.TestCase):
         session._on_child_exited(None, 0, 1)
         self.assertEqual(session.state, 'starting')
         self.assertEqual(session._child_pid, 4242)
+
+
+class ExitedRestartNoticeTest(unittest.TestCase):
+    '''子进程退出后标签还在，下次发送是全新对话——必须明确告知上下文没有接上。'''
+
+    def _session(self, state):
+        session = AgentSession(FakeWorkspace())
+        session.terminal = mock.Mock()
+        session.spawn = mock.Mock(return_value=(True, None))
+        session._copy_to_clipboard = mock.Mock()
+        session._set_state(state)
+        return session
+
+    def test_send_after_exited_reports_new_conversation(self):
+        session = self._session('exited')
+        with mock.patch.object(agent_session_module, 'VTE_AVAILABLE', True), \
+                mock.patch.object(session, '_tool_config',
+                                  return_value={'name': 'opencode'}):
+            success, message = session.send('do it', '/tmp')
+        self.assertTrue(success)
+        self.assertIn('Previous session had ended', message)
+        self.assertIn('opencode', message)
+        self.assertEqual(session._pending, ['do it'])
+        session.spawn.assert_called_once_with('/tmp')
+
+    def test_send_from_idle_keeps_plain_message(self):
+        session = self._session('idle')
+        with mock.patch.object(agent_session_module, 'VTE_AVAILABLE', True), \
+                mock.patch.object(session, '_tool_config',
+                                  return_value={'name': 'opencode'}):
+            success, message = session.send('do it', '/tmp')
+        self.assertTrue(success)
+        self.assertNotIn('Previous session had ended', message)
+
+    def test_ensure_started_after_exited_reports_new_session(self):
+        session = self._session('exited')
+        with mock.patch.object(session, '_tool_config',
+                               return_value={'name': 'opencode'}):
+            success, message = session.ensure_started('/tmp')
+        self.assertTrue(success)
+        self.assertIn('Previous session had ended', message)
+        session.spawn.assert_called_once_with('/tmp')
+
+    def test_ensure_started_alive_has_no_message(self):
+        session = self._session('running')
+        session.spawn.reset_mock()
+        self.assertEqual(session.ensure_started('/tmp'), (True, None))
+        session.spawn.assert_not_called()
+
+    def test_restart_helper_removed(self):
+        '''没有调用者的 restart() 已删除；重开走 ensure_started / send。'''
+        self.assertFalse(hasattr(AgentSession, 'restart'))
 
 
 if __name__ == '__main__':

@@ -15,12 +15,12 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>
 
-"""内嵌 VTE 终端里的 Agent 会话管理器（单 workspace 单会话）。
+"""内嵌 VTE 终端里的 Agent 会话（一个实例 = 一个标签页 = 一个子进程）。
 
 会话接续的核心：Agent CLI 跑在 Setzer 持有的 Vte.Terminal 里，多次发送
 通过 bracketed paste 直接注入运行中的 TUI（同一窗口同一会话）；子进程
 退出（用户关掉终端窗口 / Agent 自行退出）后状态归零，下次发送自动开
-新会话。
+新会话。多个会话的增删与「谁是当前会话」由 AgentSessions 管理。
 
 状态机：idle → starting → running → exited（或 end_session 回 idle）。
   - starting：TUI 启动中，prompt 入队，contents-changed 静默 600ms 判
@@ -70,10 +70,12 @@ _PASTE_SUBMIT_DELAY_MS = 80
 class AgentSession(Observable):
     ''' owns one Vte.Terminal + one Agent CLI child process. '''
 
-    def __init__(self, workspace):
+    def __init__(self, workspace, purpose=None):
         Observable.__init__(self)
         self.workspace = workspace
         self.settings = workspace.settings
+        # 'commit'：Git AI 提交专用标签（按仓库复用，不参与普通发送路由）。
+        self.purpose = purpose
 
         self.state = 'idle'
         self.session_cwd = None
@@ -113,13 +115,23 @@ class AgentSession(Observable):
         tools = self.settings.get_value('preferences', 'ai_fix_tools')
         return agent_runner.resolve_tool_config(tools, active)
 
+    def _tool_name(self):
+        return (self._tool_config() or {}).get('name', 'agent')
+
     # ---- 生命周期 ----
 
     def ensure_started(self, cwd):
         '''会话已活着则复用；否则在 cwd 开新会话。返回 (success, message)。'''
         if self.is_alive():
             return (True, None)
-        return self.spawn(cwd)
+        was_exited = self.state == 'exited'
+        success, message = self.spawn(cwd)
+        if success and was_exited:
+            # 子进程自己退出后标签还在，下次发送是全新对话——必须让用户知道
+            # 上下文没有接上，不能只报「已就绪」。
+            return (True, _('Previous session had ended; started a new session with {tool}.')
+                    .format(tool=self._tool_name()))
+        return (success, message)
 
     def spawn(self, cwd):
         '''在 cwd 裸启动 Agent CLI（交互 TUI）。返回 (success, message)。'''
@@ -156,7 +168,8 @@ class AgentSession(Observable):
 
         self.session_cwd = cwd
         self.last_error = None
-        # 代际隔离：restart 后旧子进程异步到达的 child-exited 不得踩新会话。
+        # 代际隔离：同一标签重新 spawn 后旧子进程异步到达的 child-exited
+        # 不得踩新会话。
         self._generation += 1
         generation = self._generation
         if self._exited_handler is not None:
@@ -193,7 +206,7 @@ class AgentSession(Observable):
 
     def _on_child_exited(self, terminal, status, generation):
         if generation != self._generation:
-            return  # restart 遗留的旧子进程退出事件，忽略
+            return  # 重新 spawn 遗留的旧子进程退出事件，忽略
         # 主动结束会话后已是 idle：异步 child-exited 不得把状态拉回
         # exited（否则关闭按钮第一下会闪黑屏、需点第二下）。
         ended = self.state == 'idle'
@@ -204,7 +217,7 @@ class AgentSession(Observable):
             self._set_state('exited')
 
     def end_session(self):
-        '''主动结束会话（关闭按钮 / 新会话按钮 / 关闭独立窗口）。
+        '''主动结束会话（关闭标签页）。
         杀子进程 + 清屏与滚回，恢复未打开状态；下次发送开新会话。'''
         self._kill_child()
         self._cancel_ready_timers()
@@ -212,11 +225,6 @@ class AgentSession(Observable):
         if self.terminal is not None:
             self.terminal.reset(True, True)
         self._set_state('idle')
-
-    def restart(self, cwd):
-        '''结束当前会话并在 cwd 开新会话。返回 (success, message)。'''
-        self.end_session()
-        return self.spawn(cwd)
 
     def _kill_child(self):
         pid = self._child_pid
@@ -293,12 +301,17 @@ class AgentSession(Observable):
         elif self.state == 'starting':
             self._pending.append(prompt)
         else:
+            was_exited = self.state == 'exited'
             success, message = self.spawn(cwd)
             if not success:
                 return (False, message)
             self._pending.append(prompt)
+            if was_exited:
+                return (True, _('Previous session had ended; started a new conversation '
+                                 'with {tool} (prompt copied to clipboard as fallback).')
+                        .format(tool=self._tool_name()))
 
-        tool_name = (self._tool_config() or {}).get('name', 'agent')
+        tool_name = self._tool_name()
         return (True, _('Sent to {tool} (copied to clipboard as fallback).').format(tool=tool_name))
 
     def _inject(self, prompt):

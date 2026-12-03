@@ -94,6 +94,12 @@ class AgentTerminalPlacementTest(unittest.TestCase):
         workspace.set_show_ai_agent.assert_called_once_with(True)
         workspace.pop_out_agent_terminal.assert_not_called()
 
+    def test_routes_by_active_document_directory(self):
+        '''顶栏裸开按活动文档目录取会话，交给目录路由决定接续还是新开。'''
+        bar, workspace = make_headerbar(sidebar_open=True)
+        self._click(bar)
+        workspace.get_agent_session.assert_called_once_with('/tmp')
+
 
 class AnnotationSendModeTest(unittest.TestCase):
     '''有批注时按钮不再开终端，而是把全部批注交给统一发送器。'''

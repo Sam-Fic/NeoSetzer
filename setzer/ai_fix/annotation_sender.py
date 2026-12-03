@@ -271,7 +271,7 @@ class AnnotationSender(object):
                     and self.settings.get_value('preferences', 'ai_fix_embedded_terminal'))
         if embedded:
             agent_session_module._ = _
-            session = self.workspace.get_agent_session()
+            session = self.workspace.get_agent_session(cwd)
             success, msg = session.send(prompt, cwd)
             if success:
                 # 发送成功：批注已完成使命，从列表移除（annotations_changed

@@ -19,9 +19,10 @@
 
 会话的生命周期由标签页管理（同主文档编辑区）：
   - 「+」新建一个会话标签；
-  - 标签上的关闭按钮结束并移除该会话（不再有单独的「结束会话」按钮）；
+  - 标签上的关闭按钮结束并移除该会话（活会话先弹确认，不再有单独的
+    「结束会话」按钮）；
   - 切换标签 → AgentSessions.set_active；
-  - AgentSessions 新增/移除会话（例如 AI 提交在后台新开会话）→ 同步标签页。
+  - AgentSessions 新增/移除会话（AI 提交按仓库复用专用标签）→ 同步标签页。
 
 标签条右侧固定两个动作按钮：新建会话、弹出独立窗口。弹出时整个
 TabBar + TabView 一起 reparent 到 AgentTerminalWindow，VTE 与 PTY 随
@@ -181,6 +182,8 @@ class AgentTerminalTabs(Gtk.Box):
         # 路径）；尚未 spawn 时退回工具名。工具名 / 状态放 tooltip。
         page.set_title(session.session_cwd or tool)
         parts = [tool]
+        if getattr(session, 'purpose', None) == 'commit':
+            parts.append(_('Commit the checked files with AI'))
         if session.session_cwd:
             parts.append(session.session_cwd)
         parts.append(_status_text(session.state))
@@ -256,9 +259,47 @@ class AgentTerminalTabs(Gtk.Box):
             # 程序化移除路径发起的 close_page：会话已不在映射里，直接 finish。
             self._finish_page(page)
             return True
+        self._maybe_confirm_close(session, page)
+        return True
+
+    def _maybe_confirm_close(self, session, page):
+        '''活会话关闭前确认：杀进程 + 丢对话不可撤销，不能一下点掉。
+
+        会话未运行或没有可挂的窗口时直接删除，不阻塞关闭。
+        '''
+        is_alive = getattr(session, 'is_alive', None)
+        try:
+            alive = bool(is_alive()) if callable(is_alive) else False
+        except Exception:
+            alive = False
+        if not alive:
+            self._remove_session_page(session, page)
+            return
+        parent = self.get_root()
+        if parent is None:
+            # 无窗口（测试/极端时机）时不阻塞关闭。
+            self._remove_session_page(session, page)
+            return
+        dialog = Adw.AlertDialog()
+        dialog.set_heading(_('Close this agent session?'))
+        dialog.set_body(
+            _('The agent process will stop and the conversation will be lost.'))
+        dialog.add_response('cancel', _('Cancel'))
+        dialog.add_response('close', _('Close'))
+        dialog.set_response_appearance(
+            'close', Adw.ResponseAppearance.DESTRUCTIVE)
+        # Enter/Esc 默认走 Cancel：杀进程不可撤销，默认响应须安全侧。
+        dialog.set_default_response('cancel')
+        dialog.set_close_response('cancel')
+        dialog.connect(
+            'response',
+            lambda d, response: (self._remove_session_page(session, page)
+                                 if response == 'close' else None))
+        dialog.present(parent)
+
+    def _remove_session_page(self, session, page):
         self._closing_pages.add(page)
         self.sessions.remove(session)
-        return True
 
     # ---- 弹出 / 收回 ----
 
