@@ -91,5 +91,10 @@ class AboutDialog(object):
             'Kieran Elmes <kieran.elmes@postgrad.otago.ac.nz>',
             'Robert Schütz <dev@schuetz-co.de>',
         ])
+        # Third-party tools NeoSetzer builds on. Each entry becomes a clickable
+        # link (Adw.AboutDialog auto-detects URLs in credit entries).
+        self.view.add_credit_section(_('Acknowledgements'), [
+            'Typst https://typst.app/',
+        ])
         # TRANSLATORS: 'Name <email@domain.com>' or 'Name https://website.example'
         self.view.set_translator_credits(_('translator-credits'))

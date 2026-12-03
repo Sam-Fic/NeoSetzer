@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: NeoSetzer\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-03 03:34+0800\n"
+"POT-Creation-Date: 2026-12-03 18:06+0800\n"
 "PO-Revision-Date: 2026-09-26 22:17+0800\n"
 "Last-Translator: Sam-Fic <https://github.com/Sam-Fic>\n"
 "Language-Team: French <https://github.com/Sam-Fic/NeoSetzer>\n"
@@ -246,146 +246,115 @@ msgstr "{} lancé dans le terminal."
 msgid "{tool} has no executable configured. Set one in Preferences → General → AI Settings."
 msgstr "{tool} n’a aucun exécutable configuré. Définissez-en un dans Préférences → Général → Paramètres de l’IA."
 
-#: setzer/ai_fix/agent_runner.py:486 setzer/ai_fix/agent_session.py:134
+#: setzer/ai_fix/agent_runner.py:486 setzer/ai_fix/agent_session.py:146
 #, python-brace-format
 msgid "{tool} is not available on this system. Check the executable name in Preferences → General → AI Settings."
 msgstr "{tool} n’est pas disponible sur ce système. Vérifiez le nom de l’exécutable dans Préférences → Général → Paramètres de l’IA."
 
-#: setzer/ai_fix/agent_session.py:127 setzer/ai_fix/agent_session.py:289
+#: setzer/ai_fix/agent_session.py:132
+#, python-brace-format
+msgid "Previous session had ended; started a new session with {tool}."
+msgstr "La session précédente était terminée ; une nouvelle session avec {tool} a été démarrée."
+
+#: setzer/ai_fix/agent_session.py:139 setzer/ai_fix/agent_session.py:297
 msgid "Embedded terminal is not available on this system."
 msgstr "Le terminal intégré n'est pas disponible sur ce système."
 
-#: setzer/ai_fix/agent_session.py:130 setzer/ai_fix/annotation_sender.py:263
+#: setzer/ai_fix/agent_session.py:142 setzer/ai_fix/annotation_sender.py:267
 #: setzer/dialogs/build_log/build_log_dialog_controller.py:464
-#: setzer/workspace/headerbar/headerbar.py:390
+#: setzer/workspace/headerbar/headerbar.py:451
 #: setzer/workspace/sidebar/git/git_section.py:566
 msgid "No agent tool configured. Add one in Preferences → General → AI Settings."
 msgstr "Aucun outil d’agent n’est configuré. Ajoutez-en un dans Préférences → Général → Paramètres de l’IA."
 
-#: setzer/ai_fix/agent_session.py:138 setzer/ai_fix/annotation_sender.py:160
-#: setzer/ai_fix/annotation_sender.py:203
-#: setzer/ai_fix/annotation_sender.py:217
+#: setzer/ai_fix/agent_session.py:150 setzer/ai_fix/annotation_sender.py:163
+#: setzer/ai_fix/annotation_sender.py:206
+#: setzer/ai_fix/annotation_sender.py:220
 #: setzer/dialogs/build_log/build_log_dialog_controller.py:453
 #: setzer/dialogs/build_log/build_log_dialog_controller.py:525
-#: setzer/workspace/headerbar/headerbar.py:374
-#: setzer/workspace/sidebar/ai_page/ai_page.py:453
+#: setzer/workspace/headerbar/headerbar.py:435
+#: setzer/workspace/sidebar/ai_page/ai_page.py:443
 msgid "Please save the document first"
 msgstr "Veuillez d'abord enregistrer le document"
 
-#: setzer/ai_fix/agent_session.py:174
+#: setzer/ai_fix/agent_session.py:187
 msgid "Failed to launch agent: {}"
 msgstr "Échec du lancement de l'agent : {}"
 
-#: setzer/ai_fix/agent_session.py:285
+#: setzer/ai_fix/agent_session.py:293
 msgid "Nothing to send"
 msgstr "Rien à envoyer"
 
-#: setzer/ai_fix/agent_session.py:302
+#: setzer/ai_fix/agent_session.py:310
+#, python-brace-format
+msgid "Previous session had ended; started a new conversation with {tool} (prompt copied to clipboard as fallback)."
+msgstr "La session précédente était terminée ; une nouvelle conversation avec {tool} a été démarrée (invite copiée dans le presse-papiers en secours)."
+
+#: setzer/ai_fix/agent_session.py:315
 #, python-brace-format
 msgid "Sent to {tool} (copied to clipboard as fallback)."
 msgstr "Envoyé à {tool} (copié dans le presse-papiers en secours)."
 
-#: setzer/ai_fix/agent_terminal_tabs.py:45
+#: setzer/ai_fix/agent_terminal_tabs.py:46
 msgid "Session active"
 msgstr "Session active"
 
-#: setzer/ai_fix/agent_terminal_tabs.py:47
+#: setzer/ai_fix/agent_terminal_tabs.py:48
 msgid "Starting…"
 msgstr "Démarrage…"
 
-#: setzer/ai_fix/agent_terminal_tabs.py:49
+#: setzer/ai_fix/agent_terminal_tabs.py:50
 msgid "Session ended — next send starts a new one"
 msgstr "Session terminée — le prochain envoi en démarrera une nouvelle"
 
-#: setzer/ai_fix/agent_terminal_tabs.py:50
-#: setzer/ai_fix/agent_terminal_tabs.py:135
+#: setzer/ai_fix/agent_terminal_tabs.py:51
+#: setzer/ai_fix/agent_terminal_tabs.py:136
 #: setzer/ai_fix/agent_terminal_viewgtk.py:100
 msgid "No active session"
 msgstr "Aucune session active"
 
-#: setzer/ai_fix/agent_terminal_tabs.py:110
-#: setzer/ai_fix/agent_terminal_tabs.py:113
+#: setzer/ai_fix/agent_terminal_tabs.py:111
+#: setzer/ai_fix/agent_terminal_tabs.py:114
 msgid "New session (in the active document’s directory)"
 msgstr "Nouvelle session (dans le dossier du document actif)"
 
-#: setzer/ai_fix/agent_terminal_tabs.py:118
-#: setzer/ai_fix/agent_terminal_tabs.py:120
-#: setzer/ai_fix/agent_terminal_tabs.py:275
-#: setzer/ai_fix/agent_terminal_tabs.py:277
+#: setzer/ai_fix/agent_terminal_tabs.py:119
+#: setzer/ai_fix/agent_terminal_tabs.py:121
+#: setzer/ai_fix/agent_terminal_tabs.py:316
+#: setzer/ai_fix/agent_terminal_tabs.py:318
 msgid "Open in a separate window"
 msgstr "Ouvrir dans une fenêtre séparée"
 
-#: setzer/ai_fix/agent_terminal_tabs.py:136
+#: setzer/ai_fix/agent_terminal_tabs.py:137
 #: setzer/ai_fix/agent_terminal_viewgtk.py:101
 msgid "Send an annotation or a selection to start the agent in this terminal."
 msgstr "Envoyez une annotation ou une sélection pour démarrer l'agent dans ce terminal."
 
-#: setzer/ai_fix/agent_terminal_tabs.py:139
+#: setzer/ai_fix/agent_terminal_tabs.py:140
 #: setzer/ai_fix/agent_terminal_viewgtk.py:106
 msgid "Embedded terminal unavailable"
 msgstr "Terminal intégré indisponible"
 
-#: setzer/ai_fix/agent_terminal_tabs.py:140
+#: setzer/ai_fix/agent_terminal_tabs.py:141
 #: setzer/ai_fix/agent_terminal_viewgtk.py:107
 msgid "VTE is not available on this system. Sending will open the agent in an external terminal instead; the prompt is also copied to the clipboard."
 msgstr "VTE n'est pas disponible sur ce système. L'envoi ouvrira l'agent dans un terminal externe ; le prompt est aussi copié dans le presse-papiers."
 
-#: setzer/ai_fix/agent_terminal_tabs.py:270
-#: setzer/ai_fix/agent_terminal_tabs.py:272
-msgid "Dock back into the sidebar"
-msgstr "Réintégrer dans la barre latérale"
+#: setzer/ai_fix/agent_terminal_tabs.py:186
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:220
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:223
+msgid "Commit the checked files with AI"
+msgstr "Commiter avec l’IA les fichiers cochés"
 
-#: setzer/ai_fix/annotation_sender.py:57 setzer/ai_fix/annotation_sender.py:78
-#: setzer/ai_fix/annotation_sender.py:132
-#: setzer/ai_fix/annotation_sender.py:155
-msgid "No annotations to send"
-msgstr "Aucune annotation à envoyer"
+#: setzer/ai_fix/agent_terminal_tabs.py:284
+msgid "Close this agent session?"
+msgstr "Fermer cette session d'agent ?"
 
-#: setzer/ai_fix/annotation_sender.py:85 setzer/ai_fix/annotation_sender.py:120
-#: setzer/dialogs/build_log/build_log_dialog_controller.py:448
-#: setzer/workspace/headerbar/headerbar.py:370
-msgid "No active document"
-msgstr "Aucun document actif"
+#: setzer/ai_fix/agent_terminal_tabs.py:286
+msgid "The agent process will stop and the conversation will be lost."
+msgstr "Le processus de l'agent va s'arrêter et la conversation sera perdue."
 
-#: setzer/ai_fix/annotation_sender.py:91
-#: setzer/workspace/actions/actions.py:1363
-#: setzer/workspace/actions/actions.py:1497
-msgid "Select some text first"
-msgstr "Sélectionnez d'abord du texte"
-
-#: setzer/ai_fix/annotation_sender.py:171
-#: setzer/dialogs/build_log/build_log_dialog_controller.py:187
-#: setzer/dialogs/build_log/build_log_dialog_viewgtk.py:476
-#: setzer/workspace/sidebar/symbols_page/symbols_page.py:341
-msgid "Copied to clipboard"
-msgstr "Copié dans le presse-papiers"
-
-#: setzer/ai_fix/annotation_sender.py:197
-#: setzer/dialogs/build_log/build_log_dialog_controller.py:442
-#: setzer/workspace/headerbar/headerbar.py:364
-msgid "AI agent is disabled. Enable it in Preferences → General → AI Settings."
-msgstr "L’agent IA est désactivé. Activez-le dans Préférences → Général → Paramètres de l’IA."
-
-#: setzer/ai_fix/annotation_sender.py:252
-#: setzer/dialogs/build_log/build_log_dialog_controller.py:513
-#: setzer/workspace/sidebar/git/git_section.py:602
-msgid "Added to trusted directories"
-msgstr "Ajouté aux répertoires de confiance"
-
-#: setzer/ai_fix/preview_dialog.py:75
-#, python-brace-format
-msgid "Send to {tool}"
-msgstr "Envoyer à {tool}"
-
-#: setzer/ai_fix/preview_dialog.py:76
-msgid "(unsaved document)"
-msgstr "(document non enregistré)"
-
-#: setzer/ai_fix/preview_dialog_viewgtk.py:43
-#: setzer/ai_fix/preview_dialog_viewgtk.py:53
-msgid "Send to AI Agent"
-msgstr "Envoyer à l'agent IA"
-
+#: setzer/ai_fix/agent_terminal_tabs.py:287
 #: setzer/ai_fix/preview_dialog_viewgtk.py:58
 #: setzer/dialogs/autosave_recovery/autosave_recovery.py:96
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:370
@@ -419,18 +388,81 @@ msgstr "Envoyer à l'agent IA"
 #: setzer/dialogs/project_build_configuration_viewgtk.py:320
 #: setzer/dialogs/project_build_configuration_viewgtk.py:340
 #: setzer/dialogs/replace_confirmation/replace_confirmation.py:56
-#: setzer/document/preview/diff_change_dialog.py:273
-#: setzer/document/preview/preview_controller.py:888
+#: setzer/document/preview/diff_change_dialog.py:76
+#: setzer/document/preview/preview_controller.py:927
 #: setzer/popovers/document_switcher/document_switcher_viewgtk.py:86
-#: setzer/workspace/actions/actions.py:537
+#: setzer/workspace/actions/actions.py:543
 #: setzer/workspace/sidebar/document_structure_page/structure.py:469
 #: setzer/workspace/sidebar/document_structure_page/structure.py:624
-#: setzer/workspace/sidebar/git/git_section.py:809
-#: setzer/workspace/sidebar/git/git_section.py:867
-#: setzer/workspace/sidebar/git/git_section.py:920
+#: setzer/workspace/sidebar/git/git_section.py:811
+#: setzer/workspace/sidebar/git/git_section.py:869
+#: setzer/workspace/sidebar/git/git_section.py:922
 #: setzer/workspace/welcome_screen/welcome_screen.py:306
 msgid "Cancel"
 msgstr "Annuler"
+
+#: setzer/ai_fix/agent_terminal_tabs.py:288 setzer/app/exception_handler.py:61
+#: setzer/dialogs/document_wizard/document_wizard.py:439
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:368
+#: setzer/document/preview/diff_change_dialog.py:110
+msgid "Close"
+msgstr "Fermer"
+
+#: setzer/ai_fix/agent_terminal_tabs.py:311
+#: setzer/ai_fix/agent_terminal_tabs.py:313
+msgid "Dock back into the sidebar"
+msgstr "Réintégrer dans la barre latérale"
+
+#: setzer/ai_fix/annotation_sender.py:60 setzer/ai_fix/annotation_sender.py:81
+#: setzer/ai_fix/annotation_sender.py:135
+#: setzer/ai_fix/annotation_sender.py:158
+msgid "No annotations to send"
+msgstr "Aucune annotation à envoyer"
+
+#: setzer/ai_fix/annotation_sender.py:88 setzer/ai_fix/annotation_sender.py:123
+#: setzer/dialogs/build_log/build_log_dialog_controller.py:448
+#: setzer/workspace/headerbar/headerbar.py:431
+msgid "No active document"
+msgstr "Aucun document actif"
+
+#: setzer/ai_fix/annotation_sender.py:94
+#: setzer/workspace/actions/actions.py:1369
+#: setzer/workspace/actions/actions.py:1503
+msgid "Select some text first"
+msgstr "Sélectionnez d'abord du texte"
+
+#: setzer/ai_fix/annotation_sender.py:174
+#: setzer/dialogs/build_log/build_log_dialog_controller.py:187
+#: setzer/dialogs/build_log/build_log_dialog_viewgtk.py:476
+#: setzer/workspace/sidebar/symbols_page/symbols_page.py:341
+msgid "Copied to clipboard"
+msgstr "Copié dans le presse-papiers"
+
+#: setzer/ai_fix/annotation_sender.py:200
+#: setzer/dialogs/build_log/build_log_dialog_controller.py:442
+#: setzer/workspace/headerbar/headerbar.py:425
+msgid "AI agent is disabled. Enable it in Preferences → General → AI Settings."
+msgstr "L’agent IA est désactivé. Activez-le dans Préférences → Général → Paramètres de l’IA."
+
+#: setzer/ai_fix/annotation_sender.py:256
+#: setzer/dialogs/build_log/build_log_dialog_controller.py:513
+#: setzer/workspace/sidebar/git/git_section.py:602
+msgid "Added to trusted directories"
+msgstr "Ajouté aux répertoires de confiance"
+
+#: setzer/ai_fix/preview_dialog.py:75
+#, python-brace-format
+msgid "Send to {tool}"
+msgstr "Envoyer à {tool}"
+
+#: setzer/ai_fix/preview_dialog.py:76
+msgid "(unsaved document)"
+msgstr "(document non enregistré)"
+
+#: setzer/ai_fix/preview_dialog_viewgtk.py:43
+#: setzer/ai_fix/preview_dialog_viewgtk.py:53
+msgid "Send to AI Agent"
+msgstr "Envoyer à l'agent IA"
 
 #: setzer/ai_fix/preview_dialog_viewgtk.py:63
 msgid "Send"
@@ -443,13 +475,6 @@ msgstr "Ne plus demander pour ce projet"
 #: setzer/ai_fix/preview_dialog_viewgtk.py:93
 msgid "Skip this preview dialog for the current document's directory in the future. You can revoke this in Preferences → General → AI Settings → Trusted directories."
 msgstr "Ignorer désormais cette boîte de dialogue d’aperçu pour le répertoire du document actuel. Annulable dans Préférences → Général → Paramètres de l’IA → Répertoires de confiance."
-
-#: setzer/app/exception_handler.py:61
-#: setzer/dialogs/document_wizard/document_wizard.py:439
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:368
-#: setzer/document/preview/diff_change_dialog.py:78
-msgid "Close"
-msgstr "Fermer"
 
 #: setzer/app/exception_handler.py:84
 msgid "An unexpected error occurred"
@@ -609,8 +634,9 @@ msgstr "Couper"
 
 #: setzer/command_palette/catalog.py:96
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:200
-#: setzer/document/preview/context_menu/context_menu.py:132
-#: setzer/document/preview/context_menu/context_menu.py:145
+#: setzer/document/preview/context_menu/context_menu.py:135
+#: setzer/document/preview/context_menu/context_menu.py:148
+#: setzer/document/preview/context_menu/context_menu.py:217
 #: setzer/popovers/context_menu/context_menu_viewgtk.py:193
 #: setzer/workspace/sidebar/document_structure_page/todos_viewgtk.py:98
 msgid "Copy"
@@ -806,7 +832,8 @@ msgid "Preview"
 msgstr "Aperçu"
 
 #: setzer/command_palette/catalog.py:131
-#: setzer/document/preview/context_menu/context_menu.py:152
+#: setzer/document/preview/context_menu/context_menu.py:155
+#: setzer/document/preview/context_menu/context_menu.py:225
 msgid "Search in PDF"
 msgstr "Rechercher dans le PDF"
 
@@ -831,6 +858,7 @@ msgid "Diff View"
 msgstr "Vue Diff"
 
 #: setzer/command_palette/catalog.py:137
+#: setzer/document/preview/context_menu/context_menu.py:201
 msgid "Refresh Diff"
 msgstr "Actualiser le Diff"
 
@@ -956,7 +984,11 @@ msgstr "Mainteneur du fork"
 msgid "Contributors"
 msgstr "Contributeurs"
 
-#: setzer/dialogs/about/about.py:95
+#: setzer/dialogs/about/about.py:96
+msgid "Acknowledgements"
+msgstr "Remerciements"
+
+#: setzer/dialogs/about/about.py:100
 msgid "translator-credits"
 msgstr ""
 "Lyes Saadi <mail@lyes.eu>\n"
@@ -1440,7 +1472,7 @@ msgstr "Les modifications apportées aux macros @string n'ont pas encore été e
 
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:1538
 #: setzer/dialogs/close_confirmation/close_confirmation.py:59
-#: setzer/workspace/sidebar/git/git_section.py:810
+#: setzer/workspace/sidebar/git/git_section.py:812
 msgid "Discard"
 msgstr "Ignorer"
 
@@ -3751,7 +3783,7 @@ msgstr "Afficher les documents récents"
 
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:54
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:177
-#: setzer/workspace/headerbar/headerbar_viewgtk.py:139
+#: setzer/workspace/headerbar/headerbar_viewgtk.py:142
 msgid "Show open documents"
 msgstr "Afficher les documents ouverts"
 
@@ -4122,7 +4154,7 @@ msgstr "Envoyer la sélection à l’agent IA"
 #: setzer/dialogs/open_document/open_document.py:39
 #: setzer/dialogs/preferences/pages/page_appearance.py:701
 #: setzer/dialogs/preferences/pages/page_editor.py:1065
-#: setzer/document/preview/preview_controller.py:889
+#: setzer/document/preview/preview_controller.py:928
 msgid "Open"
 msgstr "Ouvrir"
 
@@ -4471,7 +4503,7 @@ msgid "Show the tutorial again"
 msgstr "Afficher de nouveau le didacticiel"
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:852
-#: setzer/workspace/sidebar/git/git_section.py:626
+#: setzer/workspace/sidebar/git/git_section.py:628
 msgid "Show"
 msgstr "Afficher"
 
@@ -4732,8 +4764,8 @@ msgid "Precise SyncTeX in the background"
 msgstr "SyncTeX précis en arrière-plan"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:820
-msgid "While PhiTeX live preview is active, regenerate SyncTeX with the native TeX engine in the background for accurate jumping. Jumping is briefly unavailable while it updates."
-msgstr "Tant que l'aperçu en direct PhiTeX est actif, régénère SyncTeX avec le moteur TeX natif en arrière-plan pour des sauts précis. Les sauts sont brièvement indisponibles pendant la mise à jour."
+msgid "Only when the PhiTeX session is off: rebuild SyncTeX with the native TeX engine in the background for accurate PDF-selection mapping. Jumping uses PhiTeX's own source map while the session runs."
+msgstr "Uniquement lorsque la session PhiTeX est désactivée : régénérer SyncTeX en arrière-plan avec le moteur TeX natif pour mapper précisément les sélections PDF vers la source. Pendant la session, les sauts utilisent la table de correspondance de PhiTeX."
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:828
 msgid "PhiTeX sessions after quitting"
@@ -5464,8 +5496,8 @@ msgid "Forward sync"
 msgstr "Synchronisation aller"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:193
-#: setzer/workspace/headerbar/headerbar_viewgtk.py:104
-#: setzer/workspace/headerbar/headerbar_viewgtk.py:106
+#: setzer/workspace/headerbar/headerbar_viewgtk.py:107
+#: setzer/workspace/headerbar/headerbar_viewgtk.py:109
 #: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:564
 msgid "Build log"
 msgstr "Journal de compilation"
@@ -6081,14 +6113,14 @@ msgid "Clear All"
 msgstr "Tout effacer"
 
 #: setzer/document/ai_annotations/ai_annotations.py:113
-#: setzer/document/preview/preview_annotations.py:568
-#: setzer/workspace/sidebar/ai_page/ai_page.py:188
+#: setzer/document/preview/preview_annotations.py:599
+#: setzer/workspace/sidebar/ai_page/ai_page.py:178
 #, python-brace-format
 msgid "AI Annotation {number}"
 msgstr "Annotation IA {number}"
 
 #: setzer/document/ai_annotations/ai_annotations.py:120
-#: setzer/workspace/sidebar/ai_page/ai_page.py:199
+#: setzer/workspace/sidebar/ai_page/ai_page.py:189
 #, python-brace-format
 msgid "lines {range}"
 msgstr "lignes {range}"
@@ -6273,11 +6305,11 @@ msgstr "La bibliographie a changé en dehors de Setzer"
 msgid "Previous build cancelled"
 msgstr "Compilation précédente annulée"
 
-#: setzer/document/build_system/builder/builder_build_latex.py:604
+#: setzer/document/build_system/builder/builder_build_latex.py:621
 msgid "No PDF file was produced. The LaTeX engine exited with code 0 but no output file was written. This usually indicates a toolchain failure, such as xdvipdfmx or the fontloader, that the LaTeX log parser cannot detect."
 msgstr "Aucun fichier PDF n’a été produit. Le moteur LaTeX s’est terminé avec le code 0 mais aucun fichier de sortie n’a été écrit. Cela indique généralement une défaillance de la chaîne d’outils, par exemple de xdvipdfmx ou du chargeur de polices, que l’analyseur de journal LaTeX ne détecte pas."
 
-#: setzer/document/build_system/builder/builder_build_latex.py:618
+#: setzer/document/build_system/builder/builder_build_latex.py:635
 msgid "No PDF file was produced. The LaTeX engine exited with code 0 but no output file was written. Check the build log for toolchain-level errors (xdvipdfmx, fontloader, kpathsea)."
 msgstr "Aucun fichier PDF n’a été produit. Le moteur LaTeX s’est terminé avec le code 0 mais aucun fichier de sortie n’a été écrit. Consultez le journal de compilation pour les erreurs au niveau de la chaîne d’outils (xdvipdfmx, fontloader, kpathsea)."
 
@@ -6360,174 +6392,206 @@ msgstr "Impossible d'enregistrer le document : {error}"
 msgid "No PDF available for forward sync. Build the document first."
 msgstr "Aucun PDF disponible pour la synchronisation aller. Compilez d'abord le document."
 
-#: setzer/document/preview/context_menu/context_menu.py:115
+#: setzer/document/preview/context_menu/context_menu.py:118
 #: setzer/popovers/context_menu/context_menu_viewgtk.py:299
 msgid "Add AI Annotation…"
 msgstr "Ajouter une annotation IA…"
 
-#: setzer/document/preview/context_menu/context_menu.py:116
+#: setzer/document/preview/context_menu/context_menu.py:119
 #: setzer/popovers/context_menu/context_menu_viewgtk.py:301
 msgid "Send Selection to Agent"
 msgstr "Envoyer la sélection à l’agent"
 
-#: setzer/document/preview/context_menu/context_menu.py:122
+#: setzer/document/preview/context_menu/context_menu.py:125
+#: setzer/document/preview/context_menu/context_menu.py:209
 msgid "Open Link"
 msgstr "Ouvrir le lien"
 
-#: setzer/document/preview/context_menu/context_menu.py:125
+#: setzer/document/preview/context_menu/context_menu.py:128
+#: setzer/document/preview/context_menu/context_menu.py:212
 msgid "Copy Link Location"
 msgstr "Copier l'adresse du lien"
 
-#: setzer/document/preview/context_menu/context_menu.py:136
-#: setzer/document/preview/context_menu/context_menu.py:146
+#: setzer/document/preview/context_menu/context_menu.py:139
+#: setzer/document/preview/context_menu/context_menu.py:149
 msgid "Copy Image"
 msgstr "Copier l'image"
 
-#: setzer/document/preview/context_menu/context_menu.py:140
-#: setzer/document/preview/context_menu/context_menu.py:147
+#: setzer/document/preview/context_menu/context_menu.py:143
+#: setzer/document/preview/context_menu/context_menu.py:150
 msgid "Save Image As…"
 msgstr "Enregistrer l'image sous…"
 
-#: setzer/document/preview/context_menu/context_menu.py:153
+#: setzer/document/preview/context_menu/context_menu.py:156
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:110
 msgid "Print…"
 msgstr "Imprimer…"
 
-#: setzer/document/preview/context_menu/context_menu.py:158
+#: setzer/document/preview/context_menu/context_menu.py:161
 msgid "Rotate Clockwise"
 msgstr "Faire pivoter dans le sens horaire"
 
-#: setzer/document/preview/context_menu/context_menu.py:159
+#: setzer/document/preview/context_menu/context_menu.py:162
 msgid "Rotate Counterclockwise"
 msgstr "Faire pivoter dans le sens antihoraire"
 
-#: setzer/document/preview/context_menu/context_menu.py:160
+#: setzer/document/preview/context_menu/context_menu.py:163
 msgid "Invert Colors"
 msgstr "Inverser les couleurs"
 
-#: setzer/document/preview/context_menu/context_menu.py:165
+#: setzer/document/preview/context_menu/context_menu.py:168
+#: setzer/document/preview/context_menu/context_menu.py:230
 msgid "Show Source"
 msgstr "Afficher la source"
 
-#: setzer/document/preview/context_menu/context_menu.py:262
+#: setzer/document/preview/context_menu/context_menu.py:180
+msgid "Review this change…"
+msgstr "Examiner cette modification…"
+
+#: setzer/document/preview/context_menu/context_menu.py:183
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:278
+msgid "Accept this change"
+msgstr "Accepter cette modification"
+
+#: setzer/document/preview/context_menu/context_menu.py:188
+msgid "Revert this change…"
+msgstr "Rétablir cette modification…"
+
+#: setzer/document/preview/context_menu/context_menu.py:195
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:258
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:260
+msgid "Previous change"
+msgstr "Modification précédente"
+
+#: setzer/document/preview/context_menu/context_menu.py:197
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:267
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:269
+msgid "Next change"
+msgstr "Modification suivante"
+
+#: setzer/document/preview/context_menu/context_menu.py:203
+msgid "Show current PDF"
+msgstr "Afficher le PDF actuel"
+
+#: setzer/document/preview/context_menu/context_menu.py:353
 msgid "Find in PDF…"
 msgstr "Rechercher dans le PDF…"
 
-#: setzer/document/preview/context_menu/context_menu.py:267
-#: setzer/document/preview/context_menu/context_menu.py:268
+#: setzer/document/preview/context_menu/context_menu.py:358
+#: setzer/document/preview/context_menu/context_menu.py:359
 msgid "Previous Match"
 msgstr "Occurrence précédente"
 
-#: setzer/document/preview/context_menu/context_menu.py:272
-#: setzer/document/preview/context_menu/context_menu.py:273
+#: setzer/document/preview/context_menu/context_menu.py:363
+#: setzer/document/preview/context_menu/context_menu.py:364
 msgid "Next Match"
 msgstr "Occurrence suivante"
 
-#: setzer/document/preview/diff_change_dialog.py:65
-msgid "Change {}"
-msgstr "Modification {}"
-
-#: setzer/document/preview/diff_change_dialog.py:90
-#: setzer/document/preview/diff_change_dialog.py:274
-msgid "Revert"
-msgstr "Rétablir"
-
-#: setzer/document/preview/diff_change_dialog.py:95
-msgid "Write this block back to the earlier text (undoable)"
-msgstr "Réécrire ce bloc dans le texte antérieur (annulable)"
-
-#: setzer/document/preview/diff_change_dialog.py:97
-msgid "Write this block back to the file on disk (cannot be undone with Ctrl+Z)"
-msgstr "Réécrire ce bloc dans le fichier sur disque (irréversible avec Ctrl+Z)"
-
-#: setzer/document/preview/diff_change_dialog.py:102
-msgid "Accept"
-msgstr "Accepter"
-
-#: setzer/document/preview/diff_change_dialog.py:105
-msgid "Stop marking this block; the document is not changed"
-msgstr "Cesser de marquer ce bloc ; le document n’est pas modifié"
-
-#: setzer/document/preview/diff_change_dialog.py:141
-msgid "Before"
-msgstr "Avant"
-
-#: setzer/document/preview/diff_change_dialog.py:143
-msgid "After"
-msgstr "Après"
-
-#: setzer/document/preview/diff_change_dialog.py:145
-msgid "No text recorded for this change"
-msgstr "Aucun texte enregistré pour cette modification"
-
-#: setzer/document/preview/diff_change_dialog.py:196
-msgid "Typeset"
-msgstr "Mis en page"
-
-#: setzer/document/preview/diff_change_dialog.py:230
-msgid "No typeset crop available"
-msgstr "Aucun extrait mis en page disponible"
-
-#: setzer/document/preview/diff_change_dialog.py:256
+#: setzer/document/preview/diff_change_dialog.py:60
 msgid "Revert this change?"
 msgstr "Rétablir cette modification ?"
 
-#: setzer/document/preview/diff_change_dialog.py:260
+#: setzer/document/preview/diff_change_dialog.py:63
 msgid "The earlier text will be written to {} on disk. This cannot be undone with Ctrl+Z because the file is not open in the editor."
 msgstr "Le texte antérieur sera écrit dans {} sur disque. Cette action est irréversible avec Ctrl+Z car le fichier n’est pas ouvert dans l’éditeur."
 
-#: setzer/document/preview/diff_change_dialog.py:263
+#: setzer/document/preview/diff_change_dialog.py:66
 msgid "The earlier text will be written to the file on disk. This cannot be undone with Ctrl+Z because the file is not open in the editor."
 msgstr "Le texte antérieur sera écrit dans le fichier sur disque. Cette action est irréversible avec Ctrl+Z car le fichier n’est pas ouvert dans l’éditeur."
 
-#: setzer/document/preview/diff_change_dialog.py:267
+#: setzer/document/preview/diff_change_dialog.py:70
 msgid "The earlier text will be written back to {}. You can undo it afterwards."
 msgstr "Le texte antérieur sera réécrit dans {}. Vous pourrez l’annuler ensuite."
 
-#: setzer/document/preview/diff_change_dialog.py:270
+#: setzer/document/preview/diff_change_dialog.py:73
 msgid "The earlier text will be written back to the document. You can undo it afterwards."
 msgstr "Le texte antérieur sera réécrit dans le document. Vous pourrez l’annuler ensuite."
 
-#: setzer/document/preview/preview.py:1994
-#: setzer/workspace/actions/actions.py:1507
+#: setzer/document/preview/diff_change_dialog.py:77
+#: setzer/document/preview/diff_change_dialog.py:122
+msgid "Revert"
+msgstr "Rétablir"
+
+#: setzer/document/preview/diff_change_dialog.py:97
+msgid "Change {}"
+msgstr "Modification {}"
+
+#: setzer/document/preview/diff_change_dialog.py:127
+msgid "Write this block back to the earlier text (undoable)"
+msgstr "Réécrire ce bloc dans le texte antérieur (annulable)"
+
+#: setzer/document/preview/diff_change_dialog.py:129
+msgid "Write this block back to the file on disk (cannot be undone with Ctrl+Z)"
+msgstr "Réécrire ce bloc dans le fichier sur disque (irréversible avec Ctrl+Z)"
+
+#: setzer/document/preview/diff_change_dialog.py:134
+msgid "Accept"
+msgstr "Accepter"
+
+#: setzer/document/preview/diff_change_dialog.py:137
+msgid "Stop marking this block; the document is not changed"
+msgstr "Cesser de marquer ce bloc ; le document n’est pas modifié"
+
+#: setzer/document/preview/diff_change_dialog.py:173
+msgid "Before"
+msgstr "Avant"
+
+#: setzer/document/preview/diff_change_dialog.py:175
+msgid "After"
+msgstr "Après"
+
+#: setzer/document/preview/diff_change_dialog.py:177
+msgid "No text recorded for this change"
+msgstr "Aucun texte enregistré pour cette modification"
+
+#: setzer/document/preview/diff_change_dialog.py:228
+msgid "Typeset"
+msgstr "Mis en page"
+
+#: setzer/document/preview/diff_change_dialog.py:262
+msgid "No typeset crop available"
+msgstr "Aucun extrait mis en page disponible"
+
+#: setzer/document/preview/preview.py:2038
+#: setzer/workspace/actions/actions.py:1513
 msgid "Sync data is being updated in the background. Try again in a moment."
 msgstr "Les données de synchronisation sont en cours de mise à jour en arrière-plan. Réessayez dans un instant."
 
-#: setzer/document/preview/preview_controller.py:473
+#: setzer/document/preview/preview_controller.py:508
 msgid "Reverted in the file on disk. This one cannot be undone with Ctrl+Z because the file was not open."
 msgstr "Rétabli dans le fichier sur disque. Cette action est irréversible avec Ctrl+Z car le fichier n’était pas ouvert."
 
-#: setzer/document/preview/preview_controller.py:478
+#: setzer/document/preview/preview_controller.py:513
 msgid "Could not locate this block in the current text — nothing was changed."
 msgstr "Impossible de localiser ce bloc dans le texte actuel — rien n’a été modifié."
 
-#: setzer/document/preview/preview_controller.py:480
+#: setzer/document/preview/preview_controller.py:515
 msgid "The document is not editable right now."
 msgstr "Le document n’est pas modifiable pour le moment."
 
-#: setzer/document/preview/preview_controller.py:585
-#: setzer/document/preview/preview_controller.py:836
+#: setzer/document/preview/preview_controller.py:625
+#: setzer/document/preview/preview_controller.py:875
 msgid "Hold Ctrl and click to open this link"
 msgstr "Maintenez Ctrl et cliquez pour ouvrir ce lien"
 
-#: setzer/document/preview/preview_controller.py:587
+#: setzer/document/preview/preview_controller.py:627
 #, python-brace-format
 msgid "Go to page {n}"
 msgstr "Aller à la page {n}"
 
-#: setzer/document/preview/preview_controller.py:875
+#: setzer/document/preview/preview_controller.py:914
 msgid "Could not open link"
 msgstr "Impossible d'ouvrir le lien"
 
-#: setzer/document/preview/preview_controller.py:880
+#: setzer/document/preview/preview_controller.py:919
 msgid "Link blocked: this link type is unsafe"
 msgstr "Lien bloqué : ce type de lien est dangereux"
 
-#: setzer/document/preview/preview_controller.py:886
+#: setzer/document/preview/preview_controller.py:925
 msgid "Open local file from this PDF?"
 msgstr "Ouvrir le fichier local de ce PDF ?"
 
-#: setzer/document/preview/preview_controller.py:887
+#: setzer/document/preview/preview_controller.py:926
 #, python-brace-format
 msgid ""
 "This link points to a file on your computer:\n"
@@ -6612,7 +6676,7 @@ msgid "Building…"
 msgstr "Compilation en cours…"
 
 #: setzer/document/preview/preview_viewgtk.py:461
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:306
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:340
 msgid "No preview available"
 msgstr "Aucun aperçu disponible"
 
@@ -7690,46 +7754,46 @@ msgstr "Rien à committer : aucun fichier sélectionné."
 msgid "Choose File"
 msgstr "Choisir un fichier"
 
-#: setzer/workspace/actions/actions.py:527
+#: setzer/workspace/actions/actions.py:533
 msgid "No .tex files were found in your Templates folder."
 msgstr "Aucun fichier .tex n'a été trouvé dans votre dossier de modèles."
 
-#: setzer/workspace/actions/actions.py:534
-#: setzer/workspace/actions/actions.py:564
+#: setzer/workspace/actions/actions.py:540
+#: setzer/workspace/actions/actions.py:570
 msgid "Create document from template"
 msgstr "Créer un document depuis un modèle"
 
-#: setzer/workspace/actions/actions.py:535
+#: setzer/workspace/actions/actions.py:541
 msgid "Choose a LaTeX template, then choose where to create its new copy."
 msgstr "Choisir un modèle LaTeX, puis choisir où créer sa nouvelle copie."
 
-#: setzer/workspace/actions/actions.py:538
+#: setzer/workspace/actions/actions.py:544
 msgid "Choose location"
 msgstr "Choisir l'emplacement"
 
-#: setzer/workspace/actions/actions.py:585
+#: setzer/workspace/actions/actions.py:591
 msgid "The selected destination is not a local file."
 msgstr "La destination sélectionnée n'est pas un fichier local."
 
-#: setzer/workspace/actions/actions.py:1514
-#: setzer/workspace/actions/actions.py:1519
-#: setzer/workspace/actions/actions.py:1529
+#: setzer/workspace/actions/actions.py:1520
+#: setzer/workspace/actions/actions.py:1525
+#: setzer/workspace/actions/actions.py:1535
 msgid "Could not map the PDF selection to source. Build the document first."
 msgstr "Impossible d'associer la sélection PDF au code source. Compilez d'abord le document."
 
-#: setzer/workspace/actions/actions.py:2271
+#: setzer/workspace/actions/actions.py:2330
 msgid "Could not find “{}” in the PDF"
 msgstr "« {} » est introuvable dans le PDF"
 
-#: setzer/workspace/actions/actions.py:2317
+#: setzer/workspace/actions/actions.py:2376
 msgid "Could not render “{}” as an image"
 msgstr "Impossible de convertir « {} » en image"
 
-#: setzer/workspace/actions/actions.py:2323
+#: setzer/workspace/actions/actions.py:2382
 msgid "“{}” copied as an image"
 msgstr "« {} » copié en image"
 
-#: setzer/workspace/actions/actions.py:2325
+#: setzer/workspace/actions/actions.py:2384
 msgid "Could not copy “{}” as an image"
 msgstr "Impossible de copier « {} » en image"
 
@@ -7755,11 +7819,24 @@ msgstr "Compilation automatique différée — une compilation est déjà en cou
 msgid "Auto-build skipped — the document was busy building."
 msgstr "Compilation automatique ignorée — le document était en cours de compilation."
 
-#: setzer/workspace/headerbar/headerbar.py:416
+#: setzer/workspace/headerbar/headerbar.py:385
+#, python-brace-format
+msgid "Send {n} annotation"
+msgid_plural "Send {n} annotations"
+msgstr[0] "Envoyer {n} annotation"
+msgstr[1] "Envoyer {n} annotations"
+
+#: setzer/workspace/headerbar/headerbar.py:388
+#: setzer/workspace/headerbar/headerbar_viewgtk.py:80
+#: setzer/workspace/headerbar/headerbar_viewgtk.py:82
+msgid "Open AI agent in terminal"
+msgstr "Ouvrir l’agent IA dans un terminal"
+
+#: setzer/workspace/headerbar/headerbar.py:465
 msgid "Agent session ready in the sidebar"
 msgstr "Session de l'agent prête dans la barre latérale"
 
-#: setzer/workspace/headerbar/headerbar.py:417
+#: setzer/workspace/headerbar/headerbar.py:466
 msgid "Agent session ready in a separate window"
 msgstr "Session de l'agent prête dans une fenêtre séparée"
 
@@ -7768,17 +7845,12 @@ msgstr "Session de l'agent prête dans une fenêtre séparée"
 msgid "Toggle sidebar (Document Structure / Symbols)"
 msgstr "Afficher/masquer la barre latérale (Structure du document / Symboles)"
 
-#: setzer/workspace/headerbar/headerbar_viewgtk.py:77
-#: setzer/workspace/headerbar/headerbar_viewgtk.py:79
-msgid "Open AI agent in terminal"
-msgstr "Ouvrir l’agent IA dans un terminal"
-
-#: setzer/workspace/headerbar/headerbar_viewgtk.py:93
 #: setzer/workspace/headerbar/headerbar_viewgtk.py:96
+#: setzer/workspace/headerbar/headerbar_viewgtk.py:99
 msgid "Toggle preview panel (PDF Preview / Help)"
 msgstr "Afficher/masquer le panneau d'aperçu (Aperçu PDF / Aide)"
 
-#: setzer/workspace/headerbar/headerbar_viewgtk.py:146
+#: setzer/workspace/headerbar/headerbar_viewgtk.py:149
 msgid "Welcome to Setzer"
 msgstr "Bienvenue dans Setzer"
 
@@ -7826,14 +7898,14 @@ msgstr "Aperçu du PDF complet"
 
 #: setzer/workspace/help_panel/help_panel_viewgtk.py:117
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:80
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:312
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:346
 #: setzer/workspace/preview_panel/snippet_preview_view.py:113
 msgid "TikZ snippet preview"
 msgstr "Aperçu d’extraits TikZ"
 
 #: setzer/workspace/help_panel/help_panel_viewgtk.py:123
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:86
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:390
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:424
 msgid "Review changes since the baseline"
 msgstr "Consulter les modifications depuis la base"
 
@@ -7872,94 +7944,108 @@ msgstr "Les pages d'aide sont rendues avec JavaScript désactivé pour des raiso
 msgid "Help page rendering requires WebKit6. Search is still available — click a result to open it in your web browser."
 msgstr "Le rendu des pages d'aide nécessite WebKit6. La recherche reste disponible — cliquez sur un résultat pour l'ouvrir dans votre navigateur web."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:504
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:539
 #, python-brace-format
 msgid "the last commit ({sha})"
 msgstr "le dernier commit ({sha})"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:505
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:540
 msgid "the last commit"
 msgstr "le dernier commit"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:507
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:542
 msgid "a snapshot you took"
 msgstr "un instantané que vous avez créé"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:509
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:544
 msgid "the document before the AI task"
 msgstr "le document avant la tâche IA"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:510
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:545
 msgid "an earlier snapshot"
 msgstr "un instantané antérieur"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:559
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:683
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:594
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:734
 msgid "Diff is turned off in Preferences → General → AI Settings."
 msgstr "Le Diff est désactivé dans Préférences → Général → Paramètres de l’IA."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:564
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:599
 msgid "Typeset diffs need PhiTeX 1.0.3 or newer."
 msgstr "Les diffs mis en page nécessitent PhiTeX 1.0.3 ou ultérieur."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:670
-msgid "No changes since the baseline."
-msgstr "Aucune modification depuis la base."
-
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:673
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:687
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:724
 msgid "Set a baseline first."
 msgstr "Définissez d’abord une base."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:676
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:721
+msgid "No changes since the baseline."
+msgstr "Aucune modification depuis la base."
+
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:727
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1020
 msgid "The typeset diff needs a running PhiTeX build."
 msgstr "Le diff mis en page nécessite une compilation PhiTeX en cours."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:682
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:733
 msgid "Diff works on LaTeX documents only."
 msgstr "Le Diff ne fonctionne qu’avec les documents LaTeX."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:684
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:735
 msgid "Save the document before taking a baseline."
 msgstr "Enregistrez le document avant de définir une base."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:685
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:736
 msgid "This document has no build chain yet."
 msgstr "Ce document n’a pas encore de chaîne de compilation."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:686
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:737
 msgid "Could not take a baseline snapshot here."
 msgstr "Impossible de créer ici un instantané de base."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:687
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:738
 msgid "This folder is not a Git repository."
 msgstr "Ce dossier n’est pas un dépôt Git."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:856
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1021
+msgid "Could not build the accepted-state preview: a pending change could not be located."
+msgstr "Impossible de générer l’aperçu de l’état accepté : une modification en attente n’a pas pu être localisée."
+
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1025
+msgid "Could not build the accepted-state preview."
+msgstr "Impossible de générer l’aperçu de l’état accepté."
+
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1047
+msgid "Temporary view — only pending changes are marked."
+msgstr "Vue temporaire — seules les modifications en attente sont marquées."
+
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1053
 msgid "This file is not in the last commit, so all of it shows as added."
 msgstr "Ce fichier n’est pas dans le dernier commit, il apparaît donc entièrement comme ajouté."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:860
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1057
 msgid "Comparing the working tree with the last commit."
 msgstr "Comparaison de l’arbre de travail avec le dernier commit."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1064
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1262
 msgid "Maximum zoom level reached"
 msgstr "Niveau de zoom maximal atteint"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1066
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1264
 msgid "Minimum zoom level reached"
 msgstr "Niveau de zoom minimal atteint"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1113
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1311
 msgid "Build failed — showing the previous PDF"
 msgstr "Compilation échouée — affichage du PDF précédent"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1127
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1325
 #, python-brace-format
 msgid "of {total}"
 msgstr "sur {total}"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1129
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1327
 msgid "No preview"
 msgstr "Aucun aperçu"
 
@@ -7992,37 +8078,39 @@ msgstr "Détacher l'aperçu dans une fenêtre séparée"
 msgid "Updating…"
 msgstr "Mise à jour…"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:238
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:240
-msgid "Previous change"
-msgstr "Modification précédente"
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:242
+msgid "Full"
+msgstr "Complet"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:247
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:249
-msgid "Next change"
-msgstr "Modification suivante"
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:243
+msgid "Show all changes since the baseline"
+msgstr "Afficher toutes les modifications depuis la référence"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:255
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:245
+msgid "Accepted"
+msgstr "Accepté"
+
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:246
+msgid "Temporary preview: accepted changes are not marked"
+msgstr "Aperçu temporaire : les modifications acceptées ne sont pas marquées"
+
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:275
 msgid "Accept this change (stop marking it)"
 msgstr "Accepter cette modification (cesser de la marquer)"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:258
-msgid "Accept this change"
-msgstr "Accepter cette modification"
-
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:314
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:348
 #: setzer/workspace/preview_panel/snippet_preview_view.py:115
 #: setzer/workspace/preview_panel/snippet_preview_view.py:157
 #: setzer/workspace/preview_panel/snippet_preview_view.py:180
 msgid "Put the cursor inside a tikzpicture to preview it here."
 msgstr "Placez le curseur dans une tikzpicture pour l’afficher ici."
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:392
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:426
 #, python-brace-format
 msgid "{base} — new changes"
 msgstr "{base} — nouvelles modifications"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:421
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:479
 msgid "{} change"
 msgid_plural "{} changes"
 msgstr[0] "{} modification"
@@ -8042,31 +8130,31 @@ msgstr "Objets"
 msgid "Context Menu"
 msgstr "Menu contextuel"
 
-#: setzer/workspace/sidebar/ai_page/ai_page.py:167
+#: setzer/workspace/sidebar/ai_page/ai_page.py:157
 msgid "From a PDF selection"
 msgstr "Depuis une sélection PDF"
 
-#: setzer/workspace/sidebar/ai_page/ai_page.py:209
+#: setzer/workspace/sidebar/ai_page/ai_page.py:199
 msgid "Jump to source"
 msgstr "Aller au code source"
 
-#: setzer/workspace/sidebar/ai_page/ai_page.py:210
+#: setzer/workspace/sidebar/ai_page/ai_page.py:200
 msgid "Send this annotation"
 msgstr "Envoyer cette annotation"
 
-#: setzer/workspace/sidebar/ai_page/ai_page.py:268
+#: setzer/workspace/sidebar/ai_page/ai_page.py:258
 msgid "Edit annotation"
 msgstr "Modifier l'annotation"
 
-#: setzer/workspace/sidebar/ai_page/ai_page.py:270
+#: setzer/workspace/sidebar/ai_page/ai_page.py:260
 msgid "Copy prompt for this annotation"
 msgstr "Copier le prompt de cette annotation"
 
-#: setzer/workspace/sidebar/ai_page/ai_page.py:275
+#: setzer/workspace/sidebar/ai_page/ai_page.py:265
 msgid "Delete annotation"
 msgstr "Supprimer l'annotation"
 
-#: setzer/workspace/sidebar/ai_page/ai_page.py:457
+#: setzer/workspace/sidebar/ai_page/ai_page.py:447
 msgid "Started a new agent session"
 msgstr "Nouvelle session d'agent démarrée"
 
@@ -8342,21 +8430,21 @@ msgstr "Mettre à jour cette branche depuis le dépôt distant (fast-forward uni
 msgid "Push this branch once to set its upstream, then you can pull."
 msgstr "Envoyez cette branche une fois pour définir son upstream, vous pourrez ensuite faire un pull."
 
-#: setzer/workspace/sidebar/git/git_section.py:625
-#: setzer/workspace/sidebar/git/git_section.py:635
+#: setzer/workspace/sidebar/git/git_section.py:627
+#: setzer/workspace/sidebar/git/git_section.py:637
 msgid "AI is committing in the background…"
 msgstr "L’IA effectue le commit en arrière-plan…"
 
-#: setzer/workspace/sidebar/git/git_section.py:749
+#: setzer/workspace/sidebar/git/git_section.py:751
 msgid "Could not render a PDF diff — showing the text diff instead."
 msgstr "Impossible de générer un diff PDF — affichage du diff texte à la place."
 
-#: setzer/workspace/sidebar/git/git_section.py:802
+#: setzer/workspace/sidebar/git/git_section.py:804
 #, python-format
 msgid "Discard changes in %s?"
 msgstr "Ignorer les modifications dans %s ?"
 
-#: setzer/workspace/sidebar/git/git_section.py:804
+#: setzer/workspace/sidebar/git/git_section.py:806
 #, python-format
 msgid ""
 "%s\n"
@@ -8367,7 +8455,7 @@ msgstr ""
 "\n"
 "Ce fichier non suivi sera définitivement supprimé."
 
-#: setzer/workspace/sidebar/git/git_section.py:807
+#: setzer/workspace/sidebar/git/git_section.py:809
 #, python-format
 msgid ""
 "%s\n"
@@ -8378,15 +8466,15 @@ msgstr ""
 "\n"
 "Toutes les modifications non validées de ce fichier seront perdues."
 
-#: setzer/workspace/sidebar/git/git_section.py:838
+#: setzer/workspace/sidebar/git/git_section.py:840
 msgid "Changes discarded"
 msgstr "Modifications ignorées"
 
-#: setzer/workspace/sidebar/git/git_section.py:865
+#: setzer/workspace/sidebar/git/git_section.py:867
 msgid "Initialize Git Repository?"
 msgstr "Initialiser le dépôt Git ?"
 
-#: setzer/workspace/sidebar/git/git_section.py:866
+#: setzer/workspace/sidebar/git/git_section.py:868
 #, python-format
 msgid ""
 "A new repository will be created in:\n"
@@ -8397,15 +8485,15 @@ msgstr ""
 "\n"
 "%s"
 
-#: setzer/workspace/sidebar/git/git_section.py:868
+#: setzer/workspace/sidebar/git/git_section.py:870
 msgid "Initialize"
 msgstr "Initialiser"
 
-#: setzer/workspace/sidebar/git/git_section.py:917
+#: setzer/workspace/sidebar/git/git_section.py:919
 msgid "Trust This Repository?"
 msgstr "Faire confiance à ce dépôt ?"
 
-#: setzer/workspace/sidebar/git/git_section.py:918
+#: setzer/workspace/sidebar/git/git_section.py:920
 #, python-format
 msgid ""
 "Pull, commit and push run git commands in this repository, which may execute its hooks:\n"
@@ -8416,15 +8504,15 @@ msgstr ""
 "\n"
 "%s"
 
-#: setzer/workspace/sidebar/git/git_section.py:921
+#: setzer/workspace/sidebar/git/git_section.py:923
 msgid "Trust and Continue"
 msgstr "Faire confiance et continuer"
 
-#: setzer/workspace/sidebar/git/git_section.py:956
+#: setzer/workspace/sidebar/git/git_section.py:958
 msgid "Working tree has uncommitted changes. Commit them first, or use a terminal to stash."
 msgstr "L’arbre de travail contient des modifications non commitées. Committez-les d’abord, ou utilisez un terminal pour faire un stash."
 
-#: setzer/workspace/sidebar/git/git_section.py:982
+#: setzer/workspace/sidebar/git/git_section.py:984
 msgid "Nothing to push: this branch has no commits yet."
 msgstr "Rien à envoyer : cette branche n'a encore aucun commit."
 
@@ -8479,11 +8567,6 @@ msgstr "Commit"
 #: setzer/workspace/sidebar/git/git_section_viewgtk.py:212
 msgid "Commit the checked files (Ctrl+Enter)"
 msgstr "Valider les fichiers cochés (Ctrl+Entrée)"
-
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:220
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:223
-msgid "Commit the checked files with AI"
-msgstr "Commiter avec l’IA les fichiers cochés"
 
 #: setzer/workspace/sidebar/git/git_section_viewgtk.py:268
 msgid "Working tree clean"
