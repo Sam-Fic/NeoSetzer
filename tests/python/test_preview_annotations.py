@@ -30,6 +30,7 @@ METHODS = {
     '_carry_unchanged_page_markers', 'on_sync_state_changed',
     '_start_query', '_on_query_results', '_schedule_retry',
     '_retry_refresh', '_cancel_retry', '_invalidate_requests',
+    '_query_worker',
     'activate', 'deactivate', 'shutdown', 'refresh', 'on_pdf_changed',
     'on_layout_changed', 'on_diff_state_changed', 'on_pdf_stale_changed',
     'on_view_size_changed', 'on_workspace_annotations_changed',
@@ -98,11 +99,12 @@ def load_methods():
         'os': os, 'math': math, 'source_blocks': source_blocks,
         'annotation_geometry': annotation_geometry,
         'synctex_query': SimpleNamespace(
-            synctex_directory_for_source=Mock(return_value='/p')),
+            synctex_directory_for_source=Mock(return_value='/p'),
+            query_rectangles=Mock(return_value=[])),
         'threading': SimpleNamespace(),
         '_MAX_SCAN_LINES': 60, '_MAX_QUERY_LINES': 3,
         '_MAX_QUERY_ATTEMPTS': 3, '_QUERY_RETRY_DELAY_MS': 300,
-        '_QUERY_RETRY_MAX_DELAY_MS': 3000,
+        '_QUERY_RETRY_MAX_DELAY_MS': 3000, '_QUERY_TIMEOUT': 2.0,
     }
     for node in tree.body:
         if (isinstance(node, ast.FunctionDef)
@@ -742,6 +744,68 @@ def make_running_job(harness):
     harness.obj._query_running = True
     harness.obj._request_generation = 1
     return key, job, result
+
+
+class OriginsWorkerTest(unittest.TestCase):
+    '''PhiTeX live：批注角标先用 session origins 定位，失败再回退 synctex。'''
+
+    def job(self, session):
+        return {
+            'marker_key': 'marker', 'cache_key': 'cache',
+            'document': None, 'annotation_id': 1,
+            'filename': '/p/main.tex', 'pdf_filename': '/p/main.pdf',
+            'directory': '/p', 'line': 1, 'end_line': 1, 'offset': 1,
+            'lines': ['alpha beta\n'], 'phitex_session': session,
+        }
+
+    def results(self, harness):
+        source = list(harness.glib.sources.values())[0]
+        return source[1][1]
+
+    def test_origins_hit_skips_synctex(self):
+        harness = PreviewHarness()
+        session = Mock()
+        session.where_at.return_value = {
+            'page': 1, 'h': 20.0, 'v': 70.0, 'width': 30.0, 'height': 12.0}
+        NS['synctex_query'].query_rectangles.reset_mock()
+        harness.obj._query_worker(1, [self.job(session)])
+        result = self.results(harness)['marker']
+        self.assertTrue(result['origins'])
+        self.assertEqual(result['line'], 1)
+        self.assertEqual(result['rectangles'][0]['page'], 1)
+        NS['synctex_query'].query_rectangles.assert_not_called()
+
+    def test_origins_miss_falls_back_to_synctex(self):
+        harness = PreviewHarness()
+        session = Mock()
+        session.where_at.return_value = None
+        rectangle = {'page': 1, 'h': 20.0, 'v': 70.0,
+                     'width': 30.0, 'height': 12.0}
+        NS['synctex_query'].query_rectangles = Mock(return_value=[rectangle])
+        harness.obj._query_worker(1, [self.job(session)])
+        result = self.results(harness)['marker']
+        self.assertFalse(result['origins'])
+        self.assertEqual(result['rectangles'], [rectangle])
+
+    def test_origins_result_skips_text_refilter(self):
+        harness = PreviewHarness()
+        key = (harness.document, 1)
+        job = {
+            'marker_key': key,
+            'cache_key': harness.obj._cache_key(
+                harness.document, harness.annotation, 0, 5),
+            'document': harness.document, 'annotation_id': 1,
+            'filename': '/p/main.tex', 'lines': ['alpha beta\n'],
+        }
+        harness.obj._query_jobs[key] = job
+        harness.obj._request_generation = 1
+        harness.preview.document.build_system._phitex_synctex_lines_unreliable = lambda: True
+        rectangle = {'page': 1, 'h': 20.0, 'v': 70.0,
+                     'width': 30.0, 'height': 12.0}
+        harness.obj._on_query_results(1, {key: {
+            'line': 1, 'origins': True,
+            'rectangles': [rectangle, dict(rectangle)]}})
+        harness.preview._find_rectangle_for_source_text.assert_not_called()
 
 
 class LifecycleTest(unittest.TestCase):

@@ -239,7 +239,15 @@ class PreviewAnnotations(object):
 
         self._request_generation += 1
         generation = self._request_generation
-        sync_ready = self._synctex_is_fresh()
+        # PhiTeX live：角标定位优先用 watch 的 origins（`session where --at`），
+        # 与内置 viewer 同源。它不依赖 synctex 新鲜度，所以只要 session 在，
+        # 即便影子 sidecar 还标着 stale 也可以映射。
+        phitex_session = None
+        live_check = getattr(self._build_system, 'is_phitex_live_build', None)
+        if callable(live_check) and live_check():
+            phitex_session = getattr(self._build_system,
+                                     '_get_phitex_session', lambda: None)()
+        sync_ready = self._synctex_is_fresh() or phitex_session is not None
         visible = dict()
         jobs = []
         seen_keys = set()
@@ -312,6 +320,7 @@ class PreviewAnnotations(object):
                     'start_offset': start.get_offset(),
                     'end_offset': end.get_offset(),
                     'lines': lines,
+                    'phitex_session': phitex_session,
                 })
         self._pending_remaps.intersection_update(seen_keys)
         self._visible_marker_data = visible
@@ -426,23 +435,44 @@ class PreviewAnnotations(object):
 
     def _query_worker(self, generation, jobs):
         results = dict()
+        # 同一行常被多条批注共享，origin 查询按 (filename, line) 去重。
+        origin_cache = dict()
         for job in jobs:
             rectangles = []
             query_line = None
+            origins = False
             try:
-                directory = job['directory']
-                for line, offset in _candidate_queries(job):
-                    rectangles = synctex_query.query_rectangles(
-                        job['filename'], job['pdf_filename'],
-                        line, directory, offset=offset,
-                        timeout=_QUERY_TIMEOUT)
-                    query_line = line
-                    if rectangles:
-                        break
+                session = job.get('phitex_session')
+                # 注意：where --at 给的是该行字形并集盒，live 下角标因此是
+                # 行粒度（synctex 曾能按选区给出更窄的盒）。
+                if session is not None:
+                    for line, offset in _candidate_queries(job):
+                        key = (job['filename'], line)
+                        if key not in origin_cache:
+                            origin_cache[key] = session.where_at(
+                                job['filename'], line)
+                        rectangle = origin_cache[key]
+                        if rectangle is not None:
+                            rectangles = [rectangle]
+                            query_line = line
+                            origins = True
+                            break
+                if not rectangles:
+                    directory = job['directory']
+                    for line, offset in _candidate_queries(job):
+                        rectangles = synctex_query.query_rectangles(
+                            job['filename'], job['pdf_filename'],
+                            line, directory, offset=offset,
+                            timeout=_QUERY_TIMEOUT)
+                        query_line = line
+                        if rectangles:
+                            break
             except Exception:
                 rectangles = []
+                origins = False
             results[job['marker_key']] = {
-                'rectangles': rectangles, 'line': query_line}
+                'rectangles': rectangles, 'line': query_line,
+                'origins': origins}
         GLib.idle_add(self._on_query_results, generation, results)
 
     def _on_query_results(self, generation, results):
@@ -483,7 +513,8 @@ class PreviewAnnotations(object):
                           if isinstance(item, dict)
                           and isinstance(item.get('page'), int)
                           and 1 <= item['page'] <= len(self.preview.page_sizes)]
-            if rectangles and (phitex_unreliable or len(rectangles) > 1):
+            if (not result.get('origins') and rectangles
+                    and (phitex_unreliable or len(rectangles) > 1)):
                 query_line = result.get('line')
                 source_text = (job['lines'][query_line - 1]
                                if query_line and query_line <= len(job['lines'])

@@ -817,7 +817,7 @@ flatpak install org.freedesktop.Sdk.Extension.texlive''')
         self.option_phitex_shadow_synctex = Adw.SwitchRow()
         # 行标题统一 sentence case（旧串 "…in Background" 大小写不齐）。
         self.option_phitex_shadow_synctex.set_title(_('Precise SyncTeX in the background'))
-        self.option_phitex_shadow_synctex.set_subtitle(_('While PhiTeX live preview is active, regenerate SyncTeX with the native TeX engine in the background for accurate jumping. Jumping is briefly unavailable while it updates.'))
+        self.option_phitex_shadow_synctex.set_subtitle(_('Only when the PhiTeX session is off: rebuild SyncTeX with the native TeX engine in the background for accurate PDF-selection mapping. Jumping uses PhiTeX\'s own source map while the session runs.'))
         self.option_phitex_shadow_synctex.set_visible(False)
         group_options.add(self.option_phitex_shadow_synctex)
 

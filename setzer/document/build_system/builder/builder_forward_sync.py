@@ -36,6 +36,21 @@ class BuilderForwardSync(builder_build.BuilderBuild):
         self.process = None
 
     def run(self, query):
+        query.forward_sync_origins = False
+        # PhiTeX live：优先用 watch 自己的 glyph origins（`session where
+        # --at`）。它与内置 viewer 的 follow 同源，行号准确，且不需要
+        # synctex。查不到（空行/注释行、子文件在 watch root 外、watch 已
+        # 死）再落回下面的 synctex CLI + 修复链。
+        session = getattr(query, 'phitex_session', None)
+        if session is not None:
+            rectangle = session.where_at(
+                query.forward_sync_data['filename'],
+                int(query.forward_sync_data['line']))
+            if rectangle is not None:
+                query.forward_sync_origins = True
+                query.forward_sync_result = [rectangle]
+                return
+
         if not query.can_sync:
             query.forward_sync_result = None
             return

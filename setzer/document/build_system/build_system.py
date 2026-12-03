@@ -371,7 +371,8 @@ class BuildSystem(Observable):
             self.update_can_sync()
             return
         if (self.last_build_interpreter == 'phitex' and self.has_synctex_file
-                and self.document.filename is not None):
+                and self.document.filename is not None
+                and not self.is_phitex_live_build()):
             runner = builder.shadow_runner
             if runner is None or runner.stopped:
                 folder = synctex_folder(ServiceLocator.get_config_folder(),
@@ -524,7 +525,7 @@ class BuildSystem(Observable):
                       or build_result != None)
         try:
             if has_result:
-                self.parse_result({'build': build_result, 'forward_sync': forward_sync_result, 'backward_sync': backward_sync_result})
+                self.parse_result({'build': build_result, 'forward_sync': forward_sync_result, 'backward_sync': backward_sync_result, 'forward_sync_origins': getattr(query, 'forward_sync_origins', False)})
         finally:
             self.active_query = None
             # 没有任何结果的构建（worker 抛异常、builder 提前退出）以前会让
@@ -607,25 +608,24 @@ class BuildSystem(Observable):
                         # 逐行归属就靠这一步。
                         self.diff_review.diff_after_build(pdf_filename)
                         self.change_highlight.highlight_after_build(
-                            pdf_filename, result_blob['build'].get('tex_filename'))
+                            pdf_filename, result_blob['build'].get('tex_filename'),
+                            session=self._get_phitex_session())
                 else:
                     if self.document.preview.poppler_document != None:
                         self.document.preview.set_pdf_is_stale(True)
 
             if result_blob['forward_sync'] != None:
-                # 源码行文字两个用途：phitex 的 synctex 行号会把大段内容归到
-                # 后面的章节命令上，靠它反查纠正；align 等多行环境 synctex
-                # 返回多行的盒，靠它筛出光标所在行（见 set_synctex_rectangles）。
+                # phitex 的 synctex 行号粗；多行环境返回多盒。都靠源码行
+                # 文本筛出光标行（见 set_synctex_rectangles）。
                 source_text = None
                 if self.forward_sync_arguments:
                     source_text = self.forward_sync_arguments.get('text')
                 self.document.preview.set_synctex_rectangles(
                     result_blob['forward_sync'], source_text,
                     phitex=self._phitex_synctex_lines_unreliable(),
+                    origins=result_blob.get('forward_sync_origins', False),
                     scroll=(self.build_mode == 'forward_sync'))
-                # 手动 F5 / 保存并编译 / 自动编译都走 build_and_forward_sync，若每次
-                # 都把视野拽回编辑器光标，用户只是打字或在别处读 PDF 时会被反复
-                # 打断。只有独立的 forward_sync 动作（F7 / 工具栏 Sync）才滚到目标。
+                # build_and_forward_sync 不该把视野拽回光标；只有 F7 滚到目标。
                 self.show_build_state('')
 
             if result_blob['build'] != None:
@@ -996,6 +996,10 @@ class BuildSystem(Observable):
         elif mode == 'forward_sync':
             query_obj.jobs = ['forward_sync']
             query_obj.can_sync = True
+            # F7 纯前向：没有构建 job 来补 session，这里现取当前 watch。
+            query_obj.phitex_session = (self._get_phitex_session()
+                                        if self.is_phitex_live_build()
+                                        else None)
             query_obj.forward_sync_data['filename'] = synctex_arguments['filename']
             query_obj.forward_sync_data['line'] = synctex_arguments['line']
             query_obj.forward_sync_data['line_offset'] = synctex_arguments['line_offset']

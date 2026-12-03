@@ -332,6 +332,9 @@ class FakeSession:
     def status(self):
         return self.build_result[1]
 
+    def pdf_path(self, status=None):
+        return '/proj/out/main.pdf'
+
     def alive(self):
         return self.alive_result
 
@@ -374,6 +377,27 @@ class PhitexSessionBuildTest(unittest.TestCase):
         builder.stop_phitex_session.assert_not_called()
         self.assertEqual(query.error_count, 1)
         self.assertIsNone(query.build_result['pdf_filename'])
+        # 没有 PDF 交给预览，就没有可用的 forward-sync 目标。
+        self.assertIsNone(query.phitex_session)
+
+    def test_successful_build_hands_the_session_to_forward_sync(self):
+        session = FakeSession('/proj/main.tex', '/proj/out')
+        session.build_result = (True, {'errors': 0, 'ok': True, 'pages': 1,
+                                       'root': '/proj'})
+        session.problems_result = []
+        builder = self.builder(session)
+        builder.copy_synctex_file.return_value = True
+        builder._after_synctex_copy = mock.Mock()
+        builder.shadow_runner = None
+        query = FakeQuery()
+        result = self.fns.run_via_phitex_session(
+            builder, query, '/proj/out', True)
+        self.assertTrue(result)
+        self.assertIs(query.phitex_session, session)
+        self.assertTrue(query.can_sync)
+        # live：gz 仍复制，但影子重编不启动。
+        builder._after_synctex_copy.assert_called_once_with(
+            query, '/proj/out', 'phitex', run_shadow=False)
 
     def test_missing_problem_list_falls_back_to_status_errors(self):
         '''problems 读不到时不能 return False —— 那会让调用方拆 session 退回冷启动。'''

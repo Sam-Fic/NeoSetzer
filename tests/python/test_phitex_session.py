@@ -360,5 +360,50 @@ class SessionRetentionCleanupTest(unittest.TestCase):
         self.assertEqual(second_builder.stops, 0)
 
 
+class WhereAtTest(unittest.TestCase):
+    '''`session where --at FILE:LINE --json`：源码行 → 页内盒。'''
+
+    def session(self):
+        session = ps.PhitexSession('/proj/main.tex', '/proj/out', True)
+        session.pid = 4321
+        return session
+
+    def test_command_is_pid_scoped_and_absolute(self):
+        session = self.session()
+        payload = ('{"target":"/proj/ch.tex:12","build":3,"page":2,'
+                   '"bbox":[10,20,30,40],"approximate":false}')
+        with mock.patch.object(session, '_call',
+                               return_value=(0, payload)) as call:
+            rectangle = session.where_at('/proj/ch.tex', 12)
+        self.assertEqual(rectangle, {'page': 2, 'h': 10, 'v': 40,
+                                     'width': 20, 'height': 20})
+        command = call.call_args.args[0]
+        self.assertTrue(command[0].endswith('phitex'))
+        self.assertEqual(command[1:3], ['session', 'where'])
+        self.assertEqual(command[command.index('--at') + 1], '/proj/ch.tex:12')
+        self.assertIn('--session', command)
+        self.assertIn('4321', command)
+        self.assertIn('--context', command)
+        self.assertEqual(command[command.index('--context') + 1], '0')
+        self.assertEqual(call.call_args.kwargs['timeout'], 15)
+
+    def test_missing_session_or_bad_line_does_not_spawn(self):
+        session = self.session()
+        with mock.patch.object(session, '_call') as call:
+            self.assertIsNone(session.where_at('/proj/ch.tex', 0))
+            self.assertIsNone(session.where_at('', 4))
+            session.pid = None
+            self.assertIsNone(session.where_at('/proj/ch.tex', 4))
+        call.assert_not_called()
+
+    def test_failed_or_unparseable_query_returns_none(self):
+        session = self.session()
+        with mock.patch.object(session, '_call', return_value=(3, '')):
+            self.assertIsNone(session.where_at('/proj/ch.tex', 4))
+        with mock.patch.object(session, '_call',
+                               return_value=(0, 'not json')):
+            self.assertIsNone(session.where_at('/proj/ch.tex', 4))
+
+
 if __name__ == '__main__':
     unittest.main()

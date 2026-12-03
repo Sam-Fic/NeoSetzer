@@ -202,6 +202,45 @@ class ChangeHighlightGuardTest(unittest.TestCase):
         self.assertEqual(ranges[-1], (99, 99))
 
 
+class OriginsQueryTest(unittest.TestCase):
+    '''PhiTeX live：改动行用 watch origins 查盒，查不到再回退 synctex。'''
+
+    def setUp(self):
+        from setzer.document.change_highlight.change_highlight import ChangeHighlight
+        self.ChangeHighlight = ChangeHighlight
+
+    def document(self):
+        return mock.Mock()
+
+    def test_where_at_is_used_for_each_endpoint(self):
+        change_highlight = self.ChangeHighlight(self.document())
+        session = mock.Mock()
+        session.where_at.side_effect = lambda filename, line: {
+            'page': line, 'h': 1.0, 'v': 10.0, 'width': 2.0, 'height': 3.0}
+        with mock.patch('setzer.document.change_highlight.change_highlight.GLib.idle_add') as idle:
+            change_highlight._query_and_show(
+                [(2, 4)], '/p.pdf', '/p.tex', session)
+        self.assertEqual(session.where_at.call_args_list,
+                         [mock.call('/p.tex', 3), mock.call('/p.tex', 5)])
+        idle.assert_called_once()
+        self.assertEqual(len(idle.call_args.args[1]), 2)
+
+    def test_synctex_is_the_per_line_fallback(self):
+        change_highlight = self.ChangeHighlight(self.document())
+        session = mock.Mock()
+        session.where_at.return_value = None
+        rectangle = {'page': 1, 'h': 1.0, 'v': 10.0,
+                     'width': 2.0, 'height': 3.0}
+        with mock.patch('setzer.document.change_highlight.change_highlight.synctex_query') as synctex, \
+                mock.patch('setzer.document.change_highlight.change_highlight.GLib.idle_add'):
+            synctex.synctex_directory_for.return_value = '/d'
+            synctex.query_rectangles.return_value = [rectangle]
+            change_highlight._query_and_show(
+                [(1, 1)], '/p.pdf', '/p.tex', session)
+        session.where_at.assert_called_once_with('/p.tex', 2)
+        synctex.query_rectangles.assert_called_once()
+
+
 class LivePathOnlyTest(unittest.TestCase):
     '''不许污染其他引擎的手感。'''
 

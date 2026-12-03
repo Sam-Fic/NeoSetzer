@@ -414,6 +414,35 @@ class PhitexSession:
             return None
         return viewer_protocol.parse_where_json(stdout)
 
+    def where_at(self, filename, line, timeout=15, build_timeout='3s'):
+        r'''`session where --at FILE:LINE --json`：某源码行排出的页码与盒。
+
+        与内置 viewer 的 follow 同源（watch 自己构建数据里的 glyph
+        origins，不是 synctex），所以行号准确、也不依赖 --synctex。返回
+        app 的 synctex 矩形惯例 {page,h,v,width,height}；行没排出字形
+        （空行/注释/\label）、文件不在 watch root 下、或 watch 不在时返回
+        None，由调用方回退。
+
+        `--timeout` 限 phitex 等构建的时间：F7 撞上打字触发的自动构建时，
+        不能让用户等满默认 60 s。`--context 0` 取贴合字形的盒。
+        '''
+        if self.pid is None or not filename \
+                or not isinstance(line, int) or line < 1:
+            return None
+        target = '{}:{}'.format(os.path.abspath(os.path.normpath(filename)),
+                                line)
+        try:
+            returncode, stdout = self._call(
+                self._session_args('where', '--at', target, '--json',
+                                   '--timeout', build_timeout, '--context', '0'),
+                timeout=timeout)
+        except Exception:
+            return None
+        if returncode != 0:
+            return None
+        return viewer_protocol.where_to_rectangle(
+            viewer_protocol.parse_where_json(stdout))
+
     def png_label(self, label, out_path, timeout=120):
         '''`session png --label LABEL --out PATH`：label 指向内容裁剪 PNG。
 

@@ -113,7 +113,7 @@ class ChangeHighlight(object):
         self._shutdown = True
         self.document._dirty_line_ranges = []
 
-    def highlight_after_build(self, pdf_filename, tex_filename):
+    def highlight_after_build(self, pdf_filename, tex_filename, session=None):
         if self._shutdown or not pdf_filename or not tex_filename:
             return
         with self._lock:
@@ -129,23 +129,32 @@ class ChangeHighlight(object):
             return
         ranges = ranges[-self.MAX_QUERIES:]
         threading.Thread(target=self._query_and_show,
-                         args=(list(ranges), pdf_filename, tex_filename),
+                         args=(list(ranges), pdf_filename, tex_filename,
+                               session),
                          daemon=True).start()
 
-    def _query_and_show(self, ranges, pdf_filename, tex_filename):
+    def _query_and_show(self, ranges, pdf_filename, tex_filename, session=None):
         rectangles = []
         try:
-            directory = synctex_query.synctex_directory_for(pdf_filename)
+            directory = None
             for start_line, end_line in ranges:
-                # synctex 行号 1-based，TextIter 是 0-based。
-                for line in (start_line, end_line):
+                # synctex 行号 1-based，TextIter 是 0-based。同一行只查一次
+                # （单行区间原先会查两遍）。
+                for line in sorted({start_line, end_line}):
+                    # PhiTeX live：watch 的 origins 直查这一行排到了哪，
+                    # 行号准确；查不到（空行/注释行）再落回 synctex。
+                    rectangle = None
+                    if session is not None:
+                        rectangle = session.where_at(tex_filename, line + 1)
+                    if rectangle is not None:
+                        rectangles.append(rectangle)
+                        continue
+                    if directory is None:
+                        directory = synctex_query.synctex_directory_for(
+                            pdf_filename)
                     for rectangle in synctex_query.query_rectangles(
                             tex_filename, pdf_filename, line + 1, directory):
                         rectangles.append(rectangle)
-                    if end_line != start_line:
-                        # 只查两端：中间行同样在改动段里，但每次查询都是一个
-                        # 子进程，逐行查会在长段落改动时放大成几十次调用。
-                        continue
         finally:
             with self._lock:
                 self._running = False

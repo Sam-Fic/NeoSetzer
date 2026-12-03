@@ -41,6 +41,11 @@ class Query(object):
         self.forward_sync_data = dict()
         self.backward_sync_data = dict()
         self.tex_filename = tex_filename
+        # PhiTeX live：前向同步优先走 watch 的 glyph origins（`session where
+        # --at`），而不是 synctex。worker 在 build_latex/forward_sync 两个 job
+        # 之间靠这两个字段传递 session 与矩形来源。
+        self.phitex_session = None
+        self.forward_sync_origins = False
 
         self.log_messages = dict()
         self.bibtex_log_messages = {'error': list(), 'warning': list(), 'badbox': list()}

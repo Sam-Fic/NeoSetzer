@@ -567,6 +567,7 @@ class BuildSystemGatingTest(unittest.TestCase):
                 preview=SimpleNamespace(poppler_document=object())),
             has_synctex_file=True,
             last_build_interpreter='phitex',
+            is_phitex_live_build=lambda: False,
             _synctex_fresh_cache=None,
             add_change_code=mock.Mock(),
             get_effective_interpreter=lambda: 'phitex',
@@ -652,6 +653,15 @@ class BuildSystemGatingTest(unittest.TestCase):
         self.assertIsNone(self.holder.builders['build_latex'].shadow_runner)
         self.assertEqual(len(self.glib._sources), 0)
 
+    def test_live_session_does_not_wake_a_runner_on_setting_change(self):
+        '''live 下同步走 origins，影子重编没有意义。'''
+        self.holder.is_phitex_live_build = lambda: True
+        with mock.patch.object(ss, 'setting_enabled', return_value=True):
+            self.holder._on_shadow_synctex_setting_changed(
+                None, ('preferences', 'phitex_shadow_synctex', True))
+        self.assertIsNone(self.holder.builders['build_latex'].shadow_runner)
+        self.assertEqual(len(self.glib._sources), 0)
+
 
 class FakeRunner:
     instances = []
@@ -714,6 +724,13 @@ class BuilderMountTest(unittest.TestCase):
 
     def test_native_engine_marks_but_does_not_run(self):
         self.builder._after_synctex_copy(self.query, '/proj/out', 'xelatex')
+        self.mark.assert_called_once()
+        self.assertEqual(FakeRunner.instances, [])
+
+    def test_live_copy_marks_but_does_not_run_shadow(self):
+        '''live 模式仍标来源（清 stale sidecar），但不启动影子重编。'''
+        self.builder._after_synctex_copy(self.query, '/proj/out', 'phitex',
+                                         run_shadow=False)
         self.mark.assert_called_once()
         self.assertEqual(FakeRunner.instances, [])
 

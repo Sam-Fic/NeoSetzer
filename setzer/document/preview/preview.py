@@ -1364,8 +1364,11 @@ class Preview(Observable):
             self.presenter.start_fade_loop()
 
     def set_synctex_rectangles(self, rectangles, source_text=None, phitex=False,
-                               scroll=True):
+                               scroll=True, origins=False):
         if self.layout == None: return
+        # diff 页是 JOB-diff 旁路 PDF，正式同步的矩形会落错页
+        # （与 init_backward_sync 的守卫一致）。
+        if getattr(self, 'showing_diff_pdf', False): return
 
         # 源码行文字反查 PDF 行两个用途：phitex 的 synctex 行号不可靠（见
         # synctex_line_repair），矩形可能落在完全不相干的位置；align 等多行
@@ -1373,7 +1376,10 @@ class Preview(Observable):
         # 两行），高亮/滚动落在第一行而非光标行。页面上的文字是对的，
         # 用源码行文字筛出正确行；单盒且非 phitex 时不动（synctex 通常是对的），
         # 匹配不到就保持 synctex 的结果。
-        if source_text and (len(rectangles) > 1 or phitex):
+        #
+        # origins=True（`session where --at` 的盒）不走这一步：它本来就是
+        # 该源码行对应的字形并集，再按 PDF 提取文本反查只会挑错/改错。
+        if source_text and not origins and (len(rectangles) > 1 or phitex):
             matched = self._find_rectangle_for_source_text(source_text, rectangles)
             if matched is not None:
                 _sync_debug('正向同步按源码行文本纠正矩形: page %s' % matched['page'])
@@ -1471,13 +1477,14 @@ class Preview(Observable):
                     'height': max(y2 - y1, 1.0)}
         return None
 
-    def _scroll_to_rectangle(self, position):
+    def _scroll_to_rectangle(self, position, center=False):
         '''把矩形滚进视野，成功返回 True（页号越界则不动）。
 
         坐标换算：SyncTeX 的 v 是包围框**下边缘**距页顶的距离（y 轴向上），
         所以 cairo 的 top 要减掉高度，再乘 scale_factor 得到画布坐标；左右各留
-        18px 让文字不被贴边切掉。y 只在下缘高出视口 30% 时才动，免得一个小框
-        把整页顶出屏幕。
+        18px 让文字不被贴边切掉。默认只在矩形下缘高出视口 30% 时才动，免得
+        一个小框把整页顶出屏幕；center=True 时把矩形中心放到视口中心（Diff
+        导航用，跳转后要一眼看到目标而不是停在顶边）。
         '''
         if self.layout is None:
             return False
@@ -1496,9 +1503,13 @@ class Preview(Observable):
         top = min(first[1], second[1])
         width = abs(second[0] - first[0])
         height = abs(second[1] - first[1])
-        x = max(min(left - 18, content.scrolling_offset_x),
-                left + width - content.width + 18)
-        y = top + max(0, height / 2 - content.height * 0.3)
+        if center:
+            x = left + width / 2 - content.width / 2
+            y = top + height / 2 - content.height / 2
+        else:
+            x = max(min(left - 18, content.scrolling_offset_x),
+                    left + width - content.width + 18)
+            y = top + max(0, height / 2 - content.height * 0.3)
         content.scroll_to_position([x, y])
         return True
 
@@ -1704,6 +1715,34 @@ class Preview(Observable):
             decorated.append(item)
         return decorated
 
+    def diff_change_at(self, x_offset, y_offset):
+        '''命中当前可见的改动矩形，返回对应 change dict。'''
+        if self.layout is None:
+            return None
+        data = self.layout.get_page_number_and_offsets_by_document_offsets(
+            x_offset, y_offset, self.view.get_viewport_width())
+        if data is None:
+            return None
+        page_0based, x_pt, y_pt = data
+        tolerance = 2.0
+        for rectangle in self.visible_diff_rectangles():
+            if rectangle['page'] - 1 != page_0based:
+                continue
+            left = rectangle['h'] - tolerance
+            right = rectangle['h'] + rectangle['width'] + tolerance
+            top = rectangle['v'] - rectangle['height'] - tolerance
+            bottom = rectangle['v'] + tolerance
+            if left <= x_pt <= right and top <= y_pt <= bottom:
+                return self.get_diff_change_by_n(rectangle.get('n'))
+        return None
+
+    def visible_diff_index(self, change_n):
+        '''改动 n 在可见列表中的下标；已被接受/不存在时返回 None。'''
+        for index, rectangle in enumerate(self.visible_diff_rectangles()):
+            if rectangle.get('n') == change_n:
+                return index
+        return None
+
     def visible_diff_rectangles(self):
         """会画出来的矩形（导航器与计数都以此为准）。
 
@@ -1752,9 +1791,9 @@ class Preview(Observable):
     def jump_to_diff_change(self, index):
         '''跳到第 index 处改动（0-based，**当前过滤下**的下标）。
 
-        复用 synctex 正向同步的 _scroll_to_rectangle：它已处理 per-page 页顶、
-        缩放因子与"只在下缘高出视口 30% 时动"的滚动策略。布局尚未建立
-        （diff PDF 页尺寸与正式 PDF 不同会作废 layout）时记待办，等
+        复用 synctex 正向同步的 _scroll_to_rectangle，但用 center=True 把目标
+        放在视口中央，并用 show_synctex_rectangles 闪一下再淡出。布局尚未
+        建立（diff PDF 页尺寸与正式 PDF 不同会作废 layout）时记待办，等
         setup_layout_and_zoom_levels 建好布局再补跳。'''
         visible = self.visible_diff_rectangles()
         total = len(visible)
@@ -1768,7 +1807,10 @@ class Preview(Observable):
         if index != self.diff_change_index:
             self.diff_change_index = index
             self.add_change_code('diff_position_changed')
-        if self._scroll_to_rectangle(visible[index]):
+        rectangle = visible[index]
+        if self._scroll_to_rectangle(rectangle, center=True):
+            # 复用正向同步的淡出高亮：跳转后先亮一下目标，再自己消失。
+            self.show_synctex_rectangles([rectangle])
             return True
         if self.layout is None:
             self._pending_diff_jump = True
@@ -1834,7 +1876,9 @@ class Preview(Observable):
         index = self.diff_change_index
         visible = self.visible_diff_rectangles()
         if isinstance(index, int) and 0 <= index < len(visible):
-            self._scroll_to_rectangle(visible[index])
+            rectangle = visible[index]
+            if self._scroll_to_rectangle(rectangle, center=True):
+                self.show_synctex_rectangles([rectangle])
 
     def _apply_pending_view_anchor(self):
         '''几何变化重建布局后，把视野还原到原来的「页号 + 页内比例」。'''

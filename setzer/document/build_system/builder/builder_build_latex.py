@@ -322,6 +322,11 @@ class BuilderBuildLaTeX(builder_build.BuilderBuild):
                 }
                 pdf_filename = None
 
+        # 本次构建的 PDF 交给预览时，记下 live session：随后的 forward_sync
+        # job 用 `session where --at`（glyph origins）定位，不再走 synctex。
+        # 有错误时 PDF 不交给预览，也就没有可同步的目标。
+        query.phitex_session = session if pdf_filename is not None else None
+
         query.can_sync = False
         if enable_synctex and pdf_filename is not None:
             try:
@@ -330,7 +335,14 @@ class BuilderBuildLaTeX(builder_build.BuilderBuild):
                 print('Setzer: failed to copy synctex file ({}); sync disabled for this build.'.format(e))
                 query.can_sync = False
             if query.can_sync:
-                self._after_synctex_copy(query, output_directory, 'phitex')
+                # gz 仍保留给批注锚定/选区映射；但 live 模式下同步已改走
+                # origins，影子重编（原生引擎后台重跑）不再需要。顺手收掉
+                # 一次性模式可能遗留的运行器。
+                if self.shadow_runner is not None:
+                    self.shadow_runner.stop()
+                    self.shadow_runner = None
+                self._after_synctex_copy(query, output_directory, 'phitex',
+                                         run_shadow=False)
 
         # do_cleanup 在 live 模式下故意不执行：watch 的增量图依赖输出目录里的
         # .aux/.toc/.bbl，删掉等于下一轮必然完整重跑，正好丢掉本模式的意义。
@@ -374,15 +386,20 @@ class BuilderBuildLaTeX(builder_build.BuilderBuild):
             self.shadow_runner.stop()
             self.shadow_runner = None
 
-    def _after_synctex_copy(self, query, output_directory, interpreter):
+    def _after_synctex_copy(self, query, output_directory, interpreter,
+                            run_shadow=True):
         '''synctex 复制成功后的影子链路：标记活动 gz 来源并唤醒运行器。
 
         mark_phitex_source 与开关无关每次都调——上次会话留下的 shadow
         sidecar 若不被本次覆盖，会把 phitex/原生 gz 误标成精确数据。
+
+        live 模式传 run_shadow=False：同步已走 origins，不再需要原生引擎
+        后台重编；gz 只留给仍读 synctex 的批注/选区映射。
         '''
         folder = synctex_folder(self.config_folder, query.tex_filename)
         shadow_synctex.mark_phitex_source(folder, query.tex_filename)
-        if interpreter == 'phitex' and shadow_synctex.setting_enabled():
+        if (run_shadow and interpreter == 'phitex'
+                and shadow_synctex.setting_enabled()):
             self._shadow_runner_for(query, output_directory).notify_dirty()
 
     def _shadow_runner_for(self, query, output_directory):
