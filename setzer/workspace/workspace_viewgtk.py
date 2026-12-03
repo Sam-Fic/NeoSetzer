@@ -32,6 +32,11 @@ import setzer.workspace.preview_panel.preview_panel_viewgtk as preview_panel_vie
 import setzer.workspace.help_panel.help_panel_viewgtk as help_panel_view
 import setzer.workspace.sidebar.sidebar_viewgtk as sidebar_view
 import setzer.workspace.welcome_screen.welcome_screen_viewgtk as welcome_screen_view
+from setzer.widgets.split_resize_handle import SplitResizeHandle
+from setzer.helpers.split_widths import (
+    SIDEBAR_MIN_FRACTION, SIDEBAR_MAX_FRACTION,
+    PREVIEW_MIN_FRACTION, PREVIEW_MAX_FRACTION,
+)
 
 
 class MainWindow(Adw.ApplicationWindow):
@@ -182,30 +187,36 @@ class MainWindow(Adw.ApplicationWindow):
         # preview_split: 横向 Adw.OverlaySplitView（预览/帮助在右 = sidebar）。
         # 与 sidebar_split 同款控件，set_show_sidebar() 自带滑入/滑出动画，
         # 因此 toggle preview / toggle help 能得到与 toggle document structure 一致的
-        # 滑入动画。该控件没有可拖拽分隔条（组件事实：宽度只能由
-        # sidebar-width-fraction 程序化设置）；实际调宽入口是偏好设置
-        # 外观页的滑杆，notify 回调只做持久化。
-        # collapsed 保持 False：永不折叠为浮层抽屉，始终 inline 推挤编辑器列。
-        # 内容列（编辑器 + headerbar overlay）= sidebar 之外的剩余空间，
-        # 窗口变窄时自动收缩，shortcutsbar 的 reflow 逻辑不受影响
-        # （reflow 监听自身分配宽度，与外层容器无关）。
+        # 滑入动画。Adw 本身没有可拖拽分隔条；preview_resize_handle 在侧栏
+        # 左缘提供透明应用级热区，拖动仍只修改 sidebar-width-fraction。
+        # 宽度也可由偏好设置外观页滑杆调整，notify 回调负责持久化。
+        # 窄窗口下由下方 breakpoint 折叠为浮层抽屉，热区随之禁用。
         self.preview_split = Adw.OverlaySplitView()
         self.preview_split.set_content(self.document_stack_overlay)
-        self.preview_split.set_sidebar(self.preview_help_stack)
+        # 热区作为 sidebar overlay 浮在预览/帮助内容左缘，不参与宽度测量，
+        # 因而不会改变 preview_help_stack 原本的自然宽度与布局。
+        self.preview_sidebar_overlay = Gtk.Overlay()
+        self.preview_sidebar_overlay.set_child(self.preview_help_stack)
+        self.preview_split.set_sidebar(self.preview_sidebar_overlay)
         self.preview_split.set_sidebar_position(Gtk.PackType.END)  # 预览在右侧
-        # min/max 钳到几乎不设限：宽度只由 fraction 与滑杆控制，
-        # 钳制值不给拖拽兜底（组件没有拖拽）。
+        # min/max 保持宽松；实际拖动范围由 SplitResizeHandle 与偏好滑杆共同
+        # 限制，Adw 仍按子内容最小宽度做最终分配钳制。
         self.preview_split.set_min_sidebar_width(1)
         self.preview_split.set_max_sidebar_width(4000)
         self.preview_split.set_sidebar_width_fraction(0.5)
+        self.preview_resize_handle = SplitResizeHandle(
+            self.preview_split, Gtk.PackType.END,
+            PREVIEW_MIN_FRACTION, PREVIEW_MAX_FRACTION)
+        self.preview_sidebar_overlay.add_overlay(self.preview_resize_handle)
+        self.preview_sidebar_overlay.set_measure_overlay(self.preview_resize_handle, False)
         self.preview_paned_overlay.set_child(self.preview_split)
 
         # sidebar_split: Adw.OverlaySplitView —— 原生可折叠侧边栏。
         # 宽窗口：侧边栏内联（与内容并排，等价原 Gtk.Paned 行为）；
         # 窄窗口（<700px breakpoint）：侧边栏折叠为浮层抽屉。
         # sidebar 为 Sidebar(Gtk.Stack)，含 symbols / document_structure 两页，共享同一抽屉。
-        # 该控件没有可拖拽分隔条：宽度只由 sidebar-width-fraction 程序化设置
-        # （调宽入口 = 偏好设置外观页滑杆），min/max 仅钳制首选值。
+        # Adw 本身没有可拖拽分隔条；sidebar_resize_handle 放在内容 overlay
+        # 左缘，拖动时修改 sidebar-width-fraction，偏好页滑杆仍可精确调整。
         self.sidebar_split = Adw.OverlaySplitView()
         self.sidebar_split.set_sidebar(self.sidebar)
         self.sidebar_split.set_content(self.preview_paned_overlay)
@@ -214,6 +225,11 @@ class MainWindow(Adw.ApplicationWindow):
         # 初始值仅为占位：真正的宽度由 setup_paneds() 按持久化的
         # window_state/sidebar_width_fraction（默认 0.20）覆盖设定。
         self.sidebar_split.set_sidebar_width_fraction(0.20)
+        self.sidebar_resize_handle = SplitResizeHandle(
+            self.sidebar_split, Gtk.PackType.START,
+            SIDEBAR_MIN_FRACTION, SIDEBAR_MAX_FRACTION)
+        self.preview_paned_overlay.add_overlay(self.sidebar_resize_handle)
+        self.preview_paned_overlay.set_measure_overlay(self.sidebar_resize_handle, False)
 
         self.welcome_screen = welcome_screen_view.WelcomeScreenView()
 

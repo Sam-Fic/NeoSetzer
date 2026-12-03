@@ -278,6 +278,7 @@
 ./setzer/helpers/persistence.py
 ./setzer/helpers/phitex_compare.py
 ./setzer/helpers/scroll_animator.py
+./setzer/helpers/split_widths.py
 ./setzer/helpers/symbol_categories.py
 ./setzer/helpers/sync_debug.py
 ./setzer/helpers/synctex_folder.py
@@ -355,6 +356,7 @@
 ./setzer/widgets/scrolling_widget/scrolling_widget.py
 ./setzer/widgets/search_entry/search_entry.py
 ./setzer/widgets/search_highlight.py
+./setzer/widgets/split_resize_handle.py
 ./setzer/workspace/actions/actions.py
 ./setzer/workspace/actions/__init__.py
 ./setzer/workspace/agent_terminal_window/agent_terminal_window.py

@@ -26,6 +26,10 @@ import json
 from setzer.app.service_locator import ServiceLocator
 from setzer.ai_fix import agent_runner
 from setzer.ai_fix.presets import default_tools, builtin_names
+from setzer.helpers.split_widths import (
+    SIDEBAR_MIN_FRACTION, SIDEBAR_MAX_FRACTION,
+    PREVIEW_MIN_FRACTION, PREVIEW_MAX_FRACTION,
+)
 
 
 # theme mode: display name -> stored value -> Adw.ColorScheme
@@ -80,6 +84,9 @@ class PageGeneral(object):
         # Adw.ComboRow.set_model 会同步自动选中第 0 项并触发 notify::selected，
         # 不加守卫会把用户已保存的 active tool 冲掉为列表第 1 项。
         self._rebuilding_combo = False
+        # 外部拖动侧栏会经 settings_changed 回填滑杆；程序性 set_value
+        # 不得再触发一次写设置，避免百分比取整回写。
+        self._syncing_width_scales = False
 
     def init(self):
         # theme mode
@@ -115,6 +122,9 @@ class PageGeneral(object):
         fraction = self.settings.get_value('window_state', 'sidebar_width_fraction')
         self.view.sidebar_width_scale.set_value(int(fraction * 100))
         self.view.sidebar_width_scale.connect('value-changed', self.on_sidebar_width_changed)
+
+        # 偏好页保持打开时，外部拖动分栏也会更新设置；同步两个百分比滑杆。
+        self.settings.connect('settings_changed', self.on_settings_changed)
 
         # recolor_pdf
         self.view.option_recolor_pdf.set_active(
@@ -216,15 +226,37 @@ class PageGeneral(object):
         scheme = next((m[2] for m in THEME_MODES if m[1] == value), Adw.ColorScheme.DEFAULT)
         Adw.StyleManager.get_default().set_color_scheme(scheme)
 
-    # ---- preview width ----
+    # ---- preview / sidebar width ----
+    def on_settings_changed(self, settings, parameter):
+        section, item, value = parameter
+        if section != 'window_state':
+            return
+        if item == 'preview_width_fraction':
+            self._sync_width_scale(self.view.preview_width_scale, value)
+        elif item == 'sidebar_width_fraction':
+            self._sync_width_scale(self.view.sidebar_width_scale, value)
+
+    def _sync_width_scale(self, scale, fraction):
+        if not isinstance(fraction, (int, float)):
+            return
+        self._syncing_width_scales = True
+        try:
+            # 滑杆以 1% 为步长；只更新显示，不把取整值写回设置。
+            scale.set_value(round(fraction * 100))
+        finally:
+            self._syncing_width_scales = False
+
     def on_preview_width_changed(self, scale):
+        if self._syncing_width_scales:
+            return
         fraction = scale.get_value() / 100.0
         self.settings.set_value('window_state', 'preview_width_fraction', fraction)
         if self.main_window is not None:
             self.main_window.preview_split.set_sidebar_width_fraction(fraction)
 
-    # ---- sidebar width ----
     def on_sidebar_width_changed(self, scale):
+        if self._syncing_width_scales:
+            return
         fraction = scale.get_value() / 100.0
         self.settings.set_value('window_state', 'sidebar_width_fraction', fraction)
         if self.main_window is not None:
@@ -393,10 +425,17 @@ class PageGeneral(object):
             current_startup = defaults['on_startup']
             startup_index = next((i for i, m in enumerate(STARTUP_MODES) if m[1] == current_startup), 0)
             self.view.startup_combo.set_selected(startup_index)
-            fraction = self.settings.defaults['window_state']['preview_width_fraction']
-            self.view.preview_width_scale.set_value(int(fraction * 100))
-            fraction = self.settings.defaults['window_state']['sidebar_width_fraction']
-            self.view.sidebar_width_scale.set_value(int(fraction * 100))
+            # 直接写设置并驱动分栏：拖动保存的是连续小数，即使滑杆整数
+            # 显示恰好不变、不触发 value-changed，也必须恢复精确默认值。
+            preview_default = self.settings.defaults['window_state']['preview_width_fraction']
+            sidebar_default = self.settings.defaults['window_state']['sidebar_width_fraction']
+            self._sync_width_scale(self.view.preview_width_scale, preview_default)
+            self._sync_width_scale(self.view.sidebar_width_scale, sidebar_default)
+            self.settings.set_value('window_state', 'preview_width_fraction', preview_default)
+            self.settings.set_value('window_state', 'sidebar_width_fraction', sidebar_default)
+            if self.main_window is not None:
+                self.main_window.preview_split.set_sidebar_width_fraction(preview_default)
+                self.main_window.sidebar_split.set_sidebar_width_fraction(sidebar_default)
             self.view.option_recolor_pdf.set_active(defaults['recolor_pdf'])
             self.view.option_preview_zoom.set_selected(
                 self.view.preview_zoom_values.index(defaults['preview_zoom']))
@@ -711,7 +750,8 @@ class PageGeneralView(Adw.PreferencesPage):
         self.add(group_preview)
 
         self.preview_width_scale = Gtk.Scale.new_with_range(
-            Gtk.Orientation.HORIZONTAL, 15, 85, 1)
+            Gtk.Orientation.HORIZONTAL,
+            PREVIEW_MIN_FRACTION * 100, PREVIEW_MAX_FRACTION * 100, 1)
         self.preview_width_scale.set_valign(Gtk.Align.CENTER)
         self.preview_width_scale.set_hexpand(True)
         self.preview_width_scale.set_draw_value(True)
@@ -754,7 +794,8 @@ class PageGeneralView(Adw.PreferencesPage):
         self.add(group_sidebar)
 
         self.sidebar_width_scale = Gtk.Scale.new_with_range(
-            Gtk.Orientation.HORIZONTAL, 10, 45, 1)
+            Gtk.Orientation.HORIZONTAL,
+            SIDEBAR_MIN_FRACTION * 100, SIDEBAR_MAX_FRACTION * 100, 1)
         self.sidebar_width_scale.set_valign(Gtk.Align.CENTER)
         self.sidebar_width_scale.set_hexpand(True)
         self.sidebar_width_scale.set_draw_value(True)

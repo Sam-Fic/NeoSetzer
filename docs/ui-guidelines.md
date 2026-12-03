@@ -311,12 +311,14 @@
 **容器形态**
 
 - 左侧栏（结构/符号/AI/git 四页）= `sidebar_split`，右栏（预览/帮助共用一个 stack）= `preview_split`，均为 `Adw.OverlaySplitView`；<700px breakpoint 时两者折叠为浮层抽屉。
-- **组件事实：`Adw.OverlaySplitView` 没有可拖拽分隔条**（源码只有触屏边缘滑动手势，宽度只能由 `sidebar-width-fraction` 程序化设置，min/max 只是钳制首选值）。侧栏调宽入口是偏好设置外观页的滑杆；`notify::sidebar-width-fraction` 监听只做持久化，没有拖拽语义。写新代码不要假设分隔条存在。
+- **组件事实：`Adw.OverlaySplitView` 没有原生可拖拽分隔条**（只有触屏边缘滑动手势，宽度由 `sidebar-width-fraction` 控制，min/max 只是钳制首选值）。NeoSetzer 在左右分栏边缘另加了透明应用级热区 `SplitResizeHandle`，把鼠标水平拖动换算成 fraction；这不是 Adw 原生分隔条，也不会绘制额外分隔线。
+- 左栏拖动范围为 10%–45%，右栏（预览/帮助）为 15%–85%，与偏好设置外观页滑杆共用 `helpers/split_widths.py` 的范围常量；Adw 仍按侧栏与内容的最小宽度做最终分配钳制。`collapsed` 抽屉状态下热区禁用，避免影响窄窗触屏滑动和点击外部关闭。
+- 拖动与滑杆都修改同一个 fraction；`notify::sidebar-width-fraction` 负责防抖持久化，已打开的偏好页滑杆由 `settings_changed` 回填。不要另建像素宽度或第二份比例状态。
 - help_panel 在 `preview_split` 内，`set_size_request(300, -1)` 只是下限，实宽随 preview fraction 走，不是固定宽。
 
 **宽度策略：不用 Clamp**
 
-- 侧栏宽度 = fraction（滑杆调节 + 持久化），内容横向对齐走 10px 边缘线（§2.2 edge 档）；Clamp 的居中钉宽与边缘线体系冲突，侧栏整体不用（§5.2 豁免）。
+- 侧栏宽度 = fraction（边缘拖动 / 滑杆调节 + 持久化），内容横向对齐走 10px 边缘线（§2.2 edge 档）；Clamp 的居中钉宽与边缘线体系冲突，侧栏整体不用（§5.2 豁免）。
 
 **46px 垂直基线**
 
