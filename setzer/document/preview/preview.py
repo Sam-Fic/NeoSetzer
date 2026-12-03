@@ -30,6 +30,7 @@ import threading
 import unicodedata
 
 import cairo
+import numpy as np
 
 from setzer.app.service_locator import ServiceLocator
 from setzer.helpers.sync_debug import sync_debug as _sync_debug
@@ -59,6 +60,8 @@ _TEXT_INK_SCALE = 2.0
 _TEXT_INK_THRESHOLD = 200
 # 栅格缓存页数上限（A4@2x 约 8MB/页，只保留最近选中的几页）。
 _TEXT_INK_RASTER_MAX_PAGES = 4
+# 字形墨迹盒缓存上限：长文档全选时不能让每个字符的缓存无限增长。
+_TEXT_INK_BOX_MAX_ENTRIES = 16384
 
 
 class Preview(Observable):
@@ -110,6 +113,13 @@ class Preview(Observable):
         # profile 每字形行一次；load_pdf 换文档时整体清空。
         self._text_ink_raster_cache = dict()
         self._text_ink_profile_cache = dict()
+        # 每个字形盒的上下墨迹缘：拖动超过同一行时无需重复扫描像素列。
+        self._text_ink_box_cache = dict()
+        # 字形按行分组后的索引，避免每个 Region 矩形都扫描整页字形。
+        self._text_layout_line_cache = dict()
+        # 当前选区内每页保留最近一次框选几何的精修结果。重复几何可直接
+        # 复用；离开当前页范围的条目立即淘汰，避免大幅选择后收缩时滞留。
+        self._text_selection_page_cache = dict()
 
         # ---- 块选择（无拖动单击吸附：整图 / 公式 / 浮动体整块）----
         # block_selection: {'page', 'rect': (x1,y1,x2,y2) 未旋转 points
@@ -467,14 +477,19 @@ class Preview(Observable):
         self.text_selection_dragging = True
         self.text_selection_text = None
         self.block_selection = None
+        self._text_selection_page_cache = dict()
         self._recompute_text_selection_regions()
 
     def update_text_selection(self, doc_x, doc_y):
-        '''拖动中更新 head 并重算各页高亮区域。仅拖动期间有效。'''
+        '''拖动中更新 head 并重算各页高亮区域。仅拖动期间有效。
+
+        返回可见高亮是否变化；控制器据此跳过无效重绘。'''
         if not self.text_selection_dragging or self.text_selection is None:
-            return
+            return False
+        if self.text_selection['head'] == (doc_x, doc_y):
+            return False
         self.text_selection['head'] = (doc_x, doc_y)
-        self._recompute_text_selection_regions()
+        return self._recompute_text_selection_regions()
 
     def finish_text_selection(self):
         '''松开左键：提取选中文本，写入 X11/Wayland 主选择（primary）。
@@ -484,6 +499,7 @@ class Preview(Observable):
         if self.text_selection is None or not self.text_selection_dragging:
             return ''
         self.text_selection_dragging = False
+        self._text_selection_page_cache = dict()
         self.text_selection_text = self._extract_selected_text()
         text = self.text_selection_text
         if text:
@@ -506,6 +522,7 @@ class Preview(Observable):
         self.text_selection_rects = dict()
         self.text_selection_text = None
         self.block_selection = None
+        self._text_selection_page_cache = dict()
         self.view.drawing_area.queue_draw()
 
     def clear_block_selection(self):
@@ -661,24 +678,39 @@ class Preview(Observable):
         regions 存的是经 _refine_selection_region 精修的浮点字形框
         （points，绘制时 presenter 乘 scale_factor）；rects 保留 poppler
         原始输入矩形供 get_selected_text 提取文本。'''
+        previous_regions = self.text_selection_regions
         self.text_selection_regions = dict()
         self.text_selection_rects = dict()
         layout = self.layout
         doc = self.poppler_document
         if self.text_selection is None or layout is None or doc is None:
-            return
+            page_cache = getattr(self, '_text_selection_page_cache', None)
+            if page_cache is not None:
+                page_cache.clear()
+            return bool(previous_regions)
         ax, ay = self.text_selection['anchor']
         hx, hy = self.text_selection['head']
         x_min, x_max = min(ax, hx), max(ax, hx)
         y_min, y_max = min(ay, hy), max(ay, hy)
         if x_max - x_min < 2 and y_max - y_min < 2:
             # 原地点击（无拖动）：无选择内容。
-            return
+            page_cache = getattr(self, '_text_selection_page_cache', None)
+            if page_cache is not None:
+                page_cache.clear()
+            return bool(previous_regions)
+        regions_changed = False
         window_width = self.view.content.width
         margin = layout.get_horizontal_margin(window_width)
         scale = layout.scale_factor
         first = max(0, layout.get_page_by_offset(y_min) - 1)
         last = min(max(0, layout.get_page_by_offset(y_max) - 1), doc.get_n_pages() - 1)
+        page_cache = getattr(self, '_text_selection_page_cache', None)
+        if page_cache is None:
+            page_cache = {}
+            self._text_selection_page_cache = page_cache
+        for cached_page in list(page_cache):
+            if cached_page < first or cached_page > last:
+                del page_cache[cached_page]
         for page in range(first, last + 1):
             page_top = layout.get_page_top(page)
             page_h = layout.get_page_height(page)
@@ -699,15 +731,48 @@ class Preview(Observable):
                       for dx, dy in corners]
             xs = [p[0] for p in points]
             ys = [p[1] for p in points]
+            rect_x1, rect_y1 = min(xs), min(ys)
+            rect_x2, rect_y2 = max(xs), max(ys)
+            rect_key = (rect_x1, rect_y1, rect_x2, rect_y2)
+            cached = page_cache.get(page)
+            if cached is not None and cached[0] == rect_key:
+                selected_rect, selected_regions = cached[1], cached[2]
+                if selected_rect is not None:
+                    self.text_selection_rects[page] = selected_rect
+                    self.text_selection_regions[page] = selected_regions
+                if previous_regions.get(page) != selected_regions:
+                    regions_changed = True
+                continue
             rect = Poppler.Rectangle()
-            rect.x1, rect.y1 = min(xs), min(ys)
-            rect.x2, rect.y2 = max(xs), max(ys)
+            rect.x1, rect.y1 = rect_x1, rect_y1
+            rect.x2, rect.y2 = rect_x2, rect_y2
             # rotation 传 0：矩形已换算到未旋转页面空间。
-            region = doc.get_page(page).get_selected_region(scale, 0, rect)
-            if region.num_rectangles() > 0:
+            poppler_page = doc.get_page(page)
+            region = poppler_page.get_selected_region(scale, 0, rect)
+            region_count = region.num_rectangles()
+            region_key = tuple(
+                (r.x, r.y, r.width, r.height)
+                for r in (region.get_rectangle(i) for i in range(region_count)))
+            selected_rect = rect if region_count > 0 else None
+            selected_regions = None
+            if region_count > 0:
+                # 输入 rect 在同一字形内会随鼠标连续变化，但整数 Region 可能
+                # 完全不变。此时只更新供文本提取使用的最新 rect，跳过字形
+                # 筛选与墨迹扫描；高亮区域继续复用。
+                if (cached is not None and len(cached) > 3
+                        and cached[3] == region_key):
+                    selected_regions = cached[2]
+                else:
+                    selected_regions = self._refine_selection_region(page, region, scale)
                 self.text_selection_rects[page] = rect
-                self.text_selection_regions[page] = self._refine_selection_region(
-                    page, region, scale)
+                self.text_selection_regions[page] = selected_regions
+            if previous_regions.get(page) != selected_regions:
+                regions_changed = True
+            page_cache[page] = (rect_key, selected_rect, selected_regions, region_key)
+        # 同一批字形内移动时，Poppler 输入矩形与文本提取范围可能变化，
+        # 但可见高亮不变；调用方据此跳过整页重绘。只比较页键与当前重算页，
+        # 不对整本 PDF 的所有坐标做全量相等比较。
+        return regions_changed or previous_regions.keys() != self.text_selection_regions.keys()
 
     def _refine_selection_region(self, page, region, scale):
         '''把 get_selected_region 的整数 Region 精修为浮点字形框列表。
@@ -730,18 +795,54 @@ class Preview(Observable):
                 fallback.append((r.x / scale, r.y / scale,
                                  (r.x + r.width) / scale, (r.y + r.height) / scale))
             return fallback
+        lines = self._get_text_layout_lines(page, glyphs)
         refined = []
         for i in range(region.num_rectangles()):
             r = region.get_rectangle(i)
             x1, y1 = r.x / scale, r.y / scale
             x2, y2 = (r.x + r.width) / scale, (r.y + r.height) / scale
-            for g in glyphs:
-                # 中心点判定：字形中心落在 Region 矩形内才算选中。
-                cx = (g.x1 + g.x2) / 2.0
-                cy = (g.y1 + g.y2) / 2.0
-                if x1 <= cx <= x2 and y1 <= cy <= y2:
-                    refined.append((g.x1, g.y1, g.x2, g.y2))
+            matches = []
+            for line_y1, line_y2, entries in lines:
+                # 行级粗筛；最终仍逐字形判断中心，保证与全页扫描同语义。
+                if line_y2 < y1 or line_y1 > y2:
+                    continue
+                for glyph_index, g in entries:
+                    cx = (g.x1 + g.x2) / 2.0
+                    cy = (g.y1 + g.y2) / 2.0
+                    if x1 <= cx <= x2 and y1 <= cy <= y2:
+                        matches.append((glyph_index, (g.x1, g.y1, g.x2, g.y2)))
+            # 原实现按 Region → 全页字形顺序追加；跨行时按原索引恢复顺序。
+            matches.sort(key=lambda item: item[0])
+            refined.extend(box for glyph_index, box in matches)
         return self._tighten_selection_boxes(page, glyphs, refined)
+
+    def _get_text_layout_lines(self, page, glyphs):
+        '''把整页字形按原顺序分成同高度的文本行，供选区按 y 范围定位。'''
+        cache = getattr(self, '_text_layout_line_cache', None)
+        if cache is None:
+            cache = {}
+            self._text_layout_line_cache = cache
+        cached = cache.get(page)
+        if cached is not None and cached[0] is glyphs:
+            return cached[1]
+        groups = {}
+        order = []
+        for glyph_index, g in enumerate(glyphs):
+            key = (round(g.y1, 1), round(g.y2, 1))
+            entries = groups.get(key)
+            if entries is None:
+                entries = []
+                groups[key] = entries
+                order.append(key)
+            entries.append((glyph_index, g))
+        lines = []
+        for key in order:
+            entries = groups[key]
+            line_y1 = min(g.y1 for glyph_index, g in entries)
+            line_y2 = max(g.y2 for glyph_index, g in entries)
+            lines.append((line_y1, line_y2, entries))
+        cache[page] = (glyphs, lines)
+        return lines
 
     def _tighten_selection_boxes(self, page, glyphs, boxes):
         '''把选中字形框按行收缩到实际渲染墨迹的垂直范围（只缩不扩）。
@@ -772,16 +873,32 @@ class Preview(Observable):
                 continue
             px1, tops, bottoms = profiles
             s = _TEXT_INK_SCALE
+            box_cache = getattr(self, '_text_ink_box_cache', None)
+            if box_cache is None:
+                box_cache = {}
+                self._text_ink_box_cache = box_cache
             ink_top = ink_bot = None
             for b in group:
-                c1 = max(0, int(math.floor(b[0] * s)) - px1)
-                c2 = min(len(tops), int(math.ceil(b[2] * s)) - px1)
-                for i in range(c1, c2):
-                    t = tops[i]
-                    if t is not None:
-                        ink_top = t if ink_top is None else min(ink_top, t)
-                        bt = bottoms[i]
-                        ink_bot = bt if ink_bot is None else max(ink_bot, bt)
+                cache_key = (page, b)
+                if cache_key in box_cache:
+                    box_top, box_bottom = box_cache[cache_key]
+                else:
+                    c1 = max(0, int(math.floor(b[0] * s)) - px1)
+                    c2 = min(len(tops), int(math.ceil(b[2] * s)) - px1)
+                    box_top = box_bottom = None
+                    for i in range(c1, c2):
+                        t = tops[i]
+                        if t is not None:
+                            box_top = t if box_top is None else min(box_top, t)
+                            bt = bottoms[i]
+                            box_bottom = bt if box_bottom is None else max(box_bottom, bt)
+                    box_cache[cache_key] = (box_top, box_bottom)
+                    while len(box_cache) > _TEXT_INK_BOX_MAX_ENTRIES:
+                        oldest = next(iter(box_cache))
+                        del box_cache[oldest]
+                if box_top is not None:
+                    ink_top = box_top if ink_top is None else min(ink_top, box_top)
+                    ink_bot = box_bottom if ink_bot is None else max(ink_bot, box_bottom)
             if ink_top is None:
                 result.extend(group)
                 continue
@@ -811,10 +928,14 @@ class Preview(Observable):
             s = _TEXT_INK_SCALE
             gx1 = gx2 = None
             ky1, ky2 = key[1], key[2]
-            for g in glyphs:
-                if round(g.y1, 1) == ky1 and round(g.y2, 1) == ky2:
-                    gx1 = g.x1 if gx1 is None else min(gx1, g.x1)
-                    gx2 = g.x2 if gx2 is None else max(gx2, g.x2)
+            for line_y1, line_y2, entries in self._get_text_layout_lines(page, glyphs):
+                first_glyph = entries[0][1]
+                line_key = (round(first_glyph.y1, 1), round(first_glyph.y2, 1))
+                if line_key == (ky1, ky2):
+                    for glyph_index, g in entries:
+                        gx1 = g.x1 if gx1 is None else min(gx1, g.x1)
+                        gx2 = g.x2 if gx2 is None else max(gx2, g.x2)
+                    break
             if gx1 is not None:
                 px1 = max(0, int(math.floor(gx1 * s)))
                 px2 = min(width, int(math.ceil(gx2 * s)))
@@ -822,18 +943,23 @@ class Preview(Observable):
                 py2 = min(height, int(math.ceil(y2 * s)))
                 if px2 > px1 and py2 > py1:
                     n = px2 - px1
+                    # 每行只做一次向量化扫描，避免对整行每个像素执行 Python
+                    # 切片与循环。ARGB32 在小端机器上的前三通道为 B/G/R，
+                    # 与原实现读取的 b/g/r 一致；alpha 不参与墨迹判断。
+                    pixels = np.ndarray(
+                        shape=(height, width, 4), dtype=np.uint8, buffer=data,
+                        strides=(stride, 4, 1))
+                    ink = np.any(pixels[py1:py2, px1:px2, :3] < _TEXT_INK_THRESHOLD,
+                                 axis=2)
+                    has_ink = ink.any(axis=0)
+                    first_ink = ink.argmax(axis=0)
+                    last_ink_from_bottom = ink[::-1].argmax(axis=0)
                     tops = [None] * n
                     bottoms = [None] * n
-                    threshold = _TEXT_INK_THRESHOLD
-                    for py in range(py1, py2):
-                        row = data[py * stride: py * stride + width * 4]
-                        for px in range(px1, px2):
-                            b, g, r, a = row[px * 4: px * 4 + 4]
-                            if r < threshold or g < threshold or b < threshold:
-                                i = px - px1
-                                if tops[i] is None:
-                                    tops[i] = py / s
-                                bottoms[i] = (py + 1) / s
+                    for i in range(n):
+                        if has_ink[i]:
+                            tops[i] = (py1 + int(first_ink[i])) / s
+                            bottoms[i] = (py2 - int(last_ink_from_bottom[i])) / s
                     profiles = (px1, tops, bottoms)
         self._text_ink_profile_cache[key] = profiles
         return profiles
@@ -998,8 +1124,11 @@ class Preview(Observable):
             self._pending_hashes_mtime = None
             # 字形框缓存绑定旧文档，必须一并清空。
             self._text_layout_cache = dict()
+            self._text_layout_line_cache = dict()
             self._text_ink_raster_cache = dict()
             self._text_ink_profile_cache = dict()
+            self._text_ink_box_cache = dict()
+            self._text_selection_page_cache = dict()
             self._block_cache = dict()
             self.block_selection = None
             self.page_sizes = []

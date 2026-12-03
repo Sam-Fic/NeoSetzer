@@ -97,6 +97,11 @@ class PreviewController(object):
         self._magnifier_layout_ref = None
         self._magnifier_last_update_time = 0.0
         self._magnifier_last_update_pos = None
+        # 文字选区按帧合并：一帧内到达多个 motion 时只保留最后一个画布点，
+        # 避免高刷新率鼠标在同一帧重复做 Poppler Region / 字形精修。
+        self._selection_tick_id = None
+        self._selection_pending_pos = None
+        self._selection_pending_selection = None
         # 诊断（SETZER_MAGNIFIER_DEBUG=1）：最近一次裁剪的中心反算回画布
         # 坐标，presenter.draw 据此在主视图上画高亮圆点。
         self._magnifier_debug_pos = None
@@ -189,7 +194,9 @@ class PreviewController(object):
 
     def on_scrolling_offset_change(self, *arguments):
         self.preview.update_position()
-        self.update_cursor()
+        selecting = getattr(self.preview, 'text_selection_dragging', False)
+        if not selecting:
+            self.update_cursor()
         # 放大镜激活期间滚轮滚动：光标视口坐标不变但文档位置变了，
         # 需要重新换算、重渲染并重新定位浮窗。
         if self._magnifier_active:
@@ -202,6 +209,9 @@ class PreviewController(object):
         if layout is not None and poppler_doc is not None:
             visible_pages = self._compute_visible_pages(layout, poppler_doc)
             self.view.show_page_indicator(visible_pages, layout)
+        if selecting:
+            # 光标视口坐标不变，但文档坐标已随滚动偏移改变。
+            self._update_active_text_selection()
 
     def _compute_visible_pages(self, layout, poppler_doc):
         '''计算当前视口内可见的页（1-based 页码列表）。
@@ -335,24 +345,72 @@ class PreviewController(object):
         return zoom_level
 
     def on_hover_state_change(self, *arguments):
-        self.update_cursor()
+        # 文字选区拖动期间光标恒为 text，链接也不可能点击；跳过每页换算、
+        # 链接遍历和 tooltip 刷新，把 motion 时间留给选区本身。
+        if not self.preview.text_selection_dragging:
+            self.update_cursor()
         if self._magnifier_active:
             self._update_magnifier()
         self._update_active_text_selection()
 
-    def _update_active_text_selection(self):
+    def _update_active_text_selection(self, force=False, release_pos=None):
         '''拖动选择中：把光标当前位置（视口坐标 + 滚动偏移 = 画布坐标）
         作为 head 更新选择并重绘。由 hover motion 与滚轮滚动共同调用
-        （按住拖动途中滚轮滚动，选择也要跟住）。'''
+        （按住拖动途中滚轮滚动，选择也要跟住）。
+
+        普通事件合并到下一帧；release 传 force=True 与事件自带坐标，立即
+        处理尾部位移。无 FrameClock 的轻量测试/桩对象退化为同步更新。'''
         if not self.preview.text_selection_dragging:
             return
         content = self.view.content
-        if content.cursor_x is None or content.cursor_y is None:
+        if release_pos is not None:
+            doc_x, doc_y = release_pos
+        else:
+            if content.cursor_x is None or content.cursor_y is None:
+                return
+            doc_x = content.scrolling_offset_x + content.cursor_x
+            doc_y = content.scrolling_offset_y + content.cursor_y
+
+        tick_id = getattr(self, '_selection_tick_id', None)
+        if force:
+            if tick_id is not None:
+                content.content.remove_tick_callback(tick_id)
+                self._selection_tick_id = None
+            self._selection_pending_pos = None
+            self._selection_pending_selection = None
+            changed = self.preview.update_text_selection(doc_x, doc_y)
+            if changed:
+                content.queue_draw()
             return
-        self.preview.update_text_selection(
-            content.scrolling_offset_x + content.cursor_x,
-            content.scrolling_offset_y + content.cursor_y)
-        self.view.content.queue_draw()
+
+        self._selection_pending_pos = (doc_x, doc_y)
+        self._selection_pending_selection = getattr(self.preview, 'text_selection', None)
+        if tick_id is not None:
+            return
+        add_tick = getattr(content.content, 'add_tick_callback', None)
+        if not callable(add_tick):
+            self._selection_pending_pos = None
+            self._selection_pending_selection = None
+            changed = self.preview.update_text_selection(doc_x, doc_y)
+            if changed:
+                content.queue_draw()
+            return
+        self._selection_tick_id = add_tick(self._selection_frame_tick)
+
+    def _selection_frame_tick(self, drawing_area, frame_clock):
+        '''每帧最多消费一次最新选区坐标；返回 False 自动注销 tick。'''
+        self._selection_tick_id = None
+        pos = self._selection_pending_pos
+        selection = self._selection_pending_selection
+        self._selection_pending_pos = None
+        self._selection_pending_selection = None
+        if (pos is None or not self.preview.text_selection_dragging
+                or selection is not self.preview.text_selection):
+            return False
+        changed = self.preview.update_text_selection(*pos)
+        if changed:
+            self.view.content.queue_draw()
+        return False
 
     def on_magnifier_context_changed(self, *arguments):
         '''Cancel a held lens as soon as its PDF pixels or layout may change.'''
@@ -701,6 +759,12 @@ class PreviewController(object):
         # 结束拖动选择：提取文本写入主选择，高亮保留在屏幕上（与 Evince
         # 一致），Ctrl+C 可复制到剪贴板。无拖动的单击 → 块吸附。
         if self.preview.text_selection is not None:
+            was_selecting = getattr(self.preview, 'text_selection_dragging', False)
+            if was_selecting:
+                # release 的坐标是最新的 canvas 坐标；补上最后一次 motion
+                # 尚未处理的尾部位移，再判断是否达到拖动阈值。
+                self._update_active_text_selection(
+                    force=True, release_pos=(x_offset, y_offset))
             anchor = self.preview.text_selection['anchor']
             head = self.preview.text_selection['head']
             dragged = (abs(head[0] - anchor[0]) >= 3
@@ -710,6 +774,9 @@ class PreviewController(object):
             else:
                 self.preview.clear_text_selection()
                 self.preview.snap_block_at(head[0], head[1])
+            if was_selecting:
+                # 拖动中跳过了悬停检测；松开后立即恢复链接/默认光标。
+                self.update_cursor()
             self.view.content.queue_draw()
 
     # ---- 放大镜 ----

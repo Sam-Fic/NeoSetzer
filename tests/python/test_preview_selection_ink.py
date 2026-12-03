@@ -37,19 +37,21 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path.insert(0, REPO)
 
 import cairo
+import numpy as np
 
 SRC = os.path.join(REPO, 'setzer', 'document', 'preview', 'preview.py')
 _METHODS = ('_tighten_selection_boxes', '_get_line_ink_profiles',
-            '_get_selection_raster')
+            '_get_selection_raster', '_get_text_layout_lines')
 
 
 def _load_methods():
     tree = ast.parse(open(SRC, encoding='utf-8').read())
     cls = next(n for n in tree.body
                if isinstance(n, ast.ClassDef) and n.name == 'Preview')
-    ns = {'cairo': cairo, 'math': math,
+    ns = {'cairo': cairo, 'math': math, 'np': np,
           '_TEXT_INK_SCALE': 2.0, '_TEXT_INK_THRESHOLD': 200,
-          '_TEXT_INK_RASTER_MAX_PAGES': 4}
+          '_TEXT_INK_RASTER_MAX_PAGES': 4,
+          '_TEXT_INK_BOX_MAX_ENTRIES': 16384}
     for name in _METHODS:
         fn = next(n for n in cls.body
                   if isinstance(n, ast.FunctionDef) and n.name == name)
@@ -83,9 +85,12 @@ class FakePreview:
     def __init__(self, raster):
         self._text_ink_raster_cache = {}
         self._text_ink_profile_cache = {}
+        self._text_ink_box_cache = {}
+        self._text_layout_line_cache = {}
         self._raster = raster
-        # 只绑精修与轮廓方法；_get_selection_raster 用下面的 fake 覆盖。
-        for name in ('_tighten_selection_boxes', '_get_line_ink_profiles'):
+        # 只绑精修、行索引与轮廓方法；_get_selection_raster 用下面的 fake 覆盖。
+        for name in ('_tighten_selection_boxes', '_get_line_ink_profiles',
+                     '_get_text_layout_lines'):
             setattr(self, name, _NS[name].__get__(self))
 
     def _get_selection_raster(self, page):

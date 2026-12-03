@@ -118,8 +118,10 @@ class TestPreviewHover(unittest.TestCase):
         self.content.width = 800
         self.content.scrolling_offset_x = 10
         self.content.scrolling_offset_y = 20
-        controller_cls = load_methods(PREVIEW + 'preview_controller.py', 'PreviewController',
-                                      {'on_hover_state_change', '_update_active_text_selection'})
+        controller_cls = load_methods(
+            PREVIEW + 'preview_controller.py', 'PreviewController',
+            {'on_hover_state_change', '_update_active_text_selection',
+             '_selection_frame_tick'})
         self.controller = controller_cls()
         self.controller.view = SimpleNamespace(content=self.content)
         self.controller.preview = SimpleNamespace(text_selection_dragging=False,
@@ -141,6 +143,54 @@ class TestPreviewHover(unittest.TestCase):
         self.content.set_cursor_position(30, 40)
         self.controller.preview.update_text_selection.assert_called_once_with(40, 60)
         self.content.queue_draw.assert_called_once_with()
+
+    def test_unchanged_selection_does_not_redraw(self):
+        self.controller.preview.text_selection_dragging = True
+        self.controller.preview.update_text_selection.return_value = False
+        self.content.set_cursor_position(30, 40)
+        self.content.queue_draw.assert_not_called()
+
+    def test_drag_motion_is_coalesced_per_frame(self):
+        area = DrawingArea()
+        self.content.content = area
+        self.content.queue_draw = area.queue_draw
+        self.controller._selection_tick_id = None
+        self.controller._selection_pending_pos = None
+        self.controller._selection_pending_selection = None
+        self.controller.preview.text_selection_dragging = True
+        self.controller.preview.text_selection = object()
+        self.controller.preview.update_text_selection.return_value = True
+
+        self.content.set_cursor_position(30, 40)
+        self.content.set_cursor_position(31, 41)
+        self.controller.preview.update_text_selection.assert_not_called()
+        self.assertEqual(len(area.callbacks), 1)
+
+        area.tick(1.0)
+        self.controller.preview.update_text_selection.assert_called_once_with(41, 61)
+        area.queue_draw.assert_called_once_with()
+        self.assertFalse(area.callbacks)
+
+    def test_release_flushes_final_position_and_cancels_frame_tick(self):
+        area = DrawingArea()
+        self.content.content = area
+        self.content.queue_draw = area.queue_draw
+        self.controller._selection_tick_id = None
+        self.controller._selection_pending_pos = None
+        self.controller._selection_pending_selection = None
+        self.controller.preview.text_selection_dragging = True
+        selection = object()
+        self.controller.preview.text_selection = selection
+        self.controller.preview.update_text_selection.return_value = True
+
+        self.content.set_cursor_position(30, 40)
+        self.assertEqual(len(area.callbacks), 1)
+        self.controller._update_active_text_selection(
+            force=True, release_pos=(123, 456))
+
+        self.controller.preview.update_text_selection.assert_called_once_with(123, 456)
+        area.queue_draw.assert_called_once_with()
+        self.assertFalse(area.callbacks)
 
     def test_magnifier_still_tracks_hover_without_redrawing_pdf(self):
         self.controller._magnifier_active = True
