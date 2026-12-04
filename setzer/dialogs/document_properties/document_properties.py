@@ -168,7 +168,7 @@ class DocumentPropertiesDialog(object):
             return
         # description 按 Pango markup 解析，引擎名来自文档内容，必须转义。
         group.set_description(_(
-            'This document\u2019s "% !TEX program = {engine}" comment overrides the '
+            'This document’s "% !TEX program = {engine}" comment overrides the '
             'interpreter chosen for it. PhiTeX reads that comment itself and chooses '
             'the engine from the document, so selecting PhiTeX in the Document menu '
             'ends the override without editing the file.').format(

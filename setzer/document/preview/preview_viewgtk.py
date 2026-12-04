@@ -420,7 +420,7 @@ class BlankSlateView(Gtk.Box):
         self.building_box.set_valign(Gtk.Align.CENTER)
         self.spinner = Adw.Spinner()
         self.spinner.set_size_request(32, 32)
-        self.building_label = Gtk.Label(label=_('Building\u2026'))
+        self.building_label = Gtk.Label(label=_('Building…'))
         self.building_label.add_css_class('heading')
         self.building_box.append(self.spinner)
         self.building_box.append(self.building_label)

@@ -125,6 +125,7 @@ class TestPreviewHover(unittest.TestCase):
         self.controller = controller_cls()
         self.controller.view = SimpleNamespace(content=self.content)
         self.controller.preview = SimpleNamespace(text_selection_dragging=False,
+                                                  area_drag=None,
                                                   update_text_selection=Mock())
         self.controller.update_cursor = Mock()
         self.controller._magnifier_active = False
@@ -227,6 +228,7 @@ class TestPreviewPageSizes(unittest.TestCase):
         self.preview._external_pdf_tracker = Mock()
         self.preview._text_layout_cache = {}
         for name in ('update_vertical_margin', 'clear_text_selection',
+                     'clear_area_for_context_change',
                      '_ensure_external_pdf_monitor', '_set_external_pdf_state',
                      '_stop_external_pdf_monitor', 'add_change_code'):
             setattr(self.preview, name, Mock())

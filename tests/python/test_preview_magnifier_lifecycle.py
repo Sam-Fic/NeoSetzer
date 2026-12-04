@@ -28,7 +28,7 @@ def _load_controller_methods():
     names = {
         '_cancel_magnifier', '_set_hover_feedback', '_annotation_at',
         'on_magnifier_context_changed', 'on_magnifier_setting_changed',
-        'on_key_pressed', 'update_cursor',
+        'on_key_pressed', 'update_cursor', '_stop_area_auto_scroll',
     }
     methods = [node for node in class_node.body
                if isinstance(node, ast.FunctionDef) and node.name in names]
@@ -144,6 +144,8 @@ class PreviewMagnifierLifecycleTest(unittest.TestCase):
         self.controller._magnifier_pending_request_id = 3
         self.controller._magnifier_last_enqueue_pos = (10, 20)
         self.controller._magnifier_debug_pos = {'debug': True}
+        self.controller._area_auto_scroll_id = None
+        self.controller._area_last_viewport_pos = None
         # 文字选择状态（controller 的新增路径会读取 / 清除）。
         self.controller.preview = SimpleNamespace(
             layout=_Layout(),
@@ -156,6 +158,11 @@ class PreviewMagnifierLifecycleTest(unittest.TestCase):
             text_selection_dragging=False,
             text_selection_text=None,
             clear_text_selection=lambda: None,
+            area_select_mode=False,
+            area_drag=None,
+            area_selection=None,
+            clear_area_selection=lambda: None,
+            clear_area_for_context_change=lambda: None,
         )
 
     def test_non_link_page_uses_zoom_in_cursor(self):

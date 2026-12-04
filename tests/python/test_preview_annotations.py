@@ -977,7 +977,8 @@ class ControllerInteractionTest(unittest.TestCase):
                 hit_test=Mock(return_value=marker_object if marker else None),
                 get_tooltip=Mock(return_value='annotation tooltip')),
             init_backward_sync=Mock(), use_magnifier=False,
-            begin_text_selection=Mock())
+            begin_text_selection=Mock(),
+            area_select_mode=False, area_drag=None)
         controller.cursor_default = 'default'
         controller._set_hover_feedback = Mock()
         controller.view = SimpleNamespace(content=SimpleNamespace(

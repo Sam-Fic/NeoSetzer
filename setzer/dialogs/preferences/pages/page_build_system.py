@@ -1014,7 +1014,7 @@ flatpak install org.freedesktop.Sdk.Extension.texlive''')
         # 组级说明只留两条用户决策需要的事实（fixpoint → latexmk 选项不适用；
         # LuaLaTeX 不支持）。"session 之外编辑不再即时"属运行时观感，四句段落
         # 做说明文字超出 HIG 对描述长度的预期，删。
-        self.phitex_note = _('PhiTeX builds once to a fixpoint (BibTeX, biber and makeindex included), so the latexmk options below do not apply. Its PDF is byte-identical to pdfLaTeX\u2019s, but LuaLaTeX is not supported yet.')
+        self.phitex_note = _('PhiTeX builds once to a fixpoint (BibTeX, biber and makeindex included), so the latexmk options below do not apply. Its PDF is byte-identical to pdfLaTeX’s, but LuaLaTeX is not supported yet.')
 
         self.option_latex_interpreter = Adw.ComboRow()
         self.option_latex_interpreter.set_title(_('Interpreter'))

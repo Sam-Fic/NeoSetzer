@@ -20,7 +20,7 @@ def interpreter_name(engine):
 def interpreter_source(source):
     # 文案在调用时构造：`_` 由应用启动时注入，模块导入阶段可能还不存在。
     return {
-        'comment': _('from the document\u2019s % !TEX program comment'),
+        'comment': _('from the document’s % !TEX program comment'),
         'document': _('set for this document'),
         'project': _('from project configuration'),
         'global': _('from preferences'),

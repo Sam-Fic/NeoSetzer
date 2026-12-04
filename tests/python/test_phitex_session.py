@@ -372,8 +372,10 @@ class WhereAtTest(unittest.TestCase):
         session = self.session()
         payload = ('{"target":"/proj/ch.tex:12","build":3,"page":2,'
                    '"bbox":[10,20,30,40],"approximate":false}')
-        with mock.patch.object(session, '_call',
-                               return_value=(0, payload)) as call:
+        with mock.patch.object(ps.shutil, 'which',
+                               return_value='/usr/bin/phitex'), \
+                mock.patch.object(session, '_call',
+                                  return_value=(0, payload)) as call:
             rectangle = session.where_at('/proj/ch.tex', 12)
         self.assertEqual(rectangle, {'page': 2, 'h': 10, 'v': 40,
                                      'width': 20, 'height': 20})

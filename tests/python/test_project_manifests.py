@@ -7,6 +7,7 @@
 '''防止测试与翻译源文件清单漏注册（纯文本检查，不构造 GTK）。'''
 
 import ast
+import html
 import re
 import shutil
 import subprocess
@@ -40,6 +41,17 @@ def pot_msgids(path):
         elif line and not line.startswith('#'):
             section = None
     return entries
+
+
+def normalize_msgid(msgid):
+    '''gettext 版本对 Unicode 转义与 XML 实体的解码不一致，按语义文本比较。'''
+    msgid = html.unescape(msgid)
+    return re.sub(r'\\u([0-9a-fA-F]{4})',
+                  lambda match: chr(int(match.group(1), 16)), msgid)
+
+
+def normalized_msgids(path):
+    return {normalize_msgid(msgid) for msgid in pot_msgids(path)}
 
 
 class TestProjectManifests(unittest.TestCase):
@@ -122,8 +134,8 @@ class TestProjectManifests(unittest.TestCase):
                  '--output-file=' + str(generated)],
                 cwd=ROOT, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
-            expected = pot_msgids(generated)
-            committed = pot_msgids(ROOT / 'po/setzer.pot')
+            expected = normalized_msgids(generated)
+            committed = normalized_msgids(ROOT / 'po/setzer.pot')
             self.assertEqual(expected - committed, set(),
                              'setzer.pot 缺少当前源字符串；运行 po/update-pot.sh')
             self.assertEqual(committed - expected, set(),
