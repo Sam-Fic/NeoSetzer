@@ -182,6 +182,7 @@ foreach t : [
   ['test_tikz_region_finder', 'test_tikz_region_finder.py'],
   ['test_toast_throttle', 'test_toast_throttle.py'],
   ['test_ui_zoom', 'test_ui_zoom.py'],
+  ['test_update_check', 'test_update_check.py'],
   ['test_user_document_templates', 'test_user_document_templates.py'],
   ['test_user_snippets', 'test_user_snippets.py'],
   ['test_wizard_adaptive_layout', 'test_wizard_adaptive_layout.py'],

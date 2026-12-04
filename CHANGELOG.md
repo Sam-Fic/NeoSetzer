@@ -4,6 +4,7 @@
 
 ### 主要改进
 
+- **应用内检查更新**：启动时后台检查 GitHub Releases（最多每 24 小时一次，失败后 1 小时重试），发现新版本时把菜单入口标为「Update Available」，并弹一次带按钮的 toast；点击入口打开独立更新页面，展示检查中、有新版、已是最新或失败状态，可跳转 Release 页面或跳过该版本。应用内不下载安装包。
 - **Diff 文档变更审阅**：原「AI Diff」改为通用的 Diff 视图，将比较基线、比较结果和当前视图分离。支持 AI 任务前快照、Git 提交和手动基线；Git 仓库中默认与上次提交比较，基线固定为具体 commit SHA，空状态提供比较、刷新和设置基线入口。相关动作接入命令面板，Diff 档默认快捷键为 F9；原 `ai_diff_display` 设置迁移为 `diff_view_enabled`。
 - **提交后自动跟随**：检测到提交后，Git 基线自动前移到新的提交并重新计算，无需手动刷新。未跟踪文件会明确提示整篇显示为新增；私有 Git 快照排除 `.neosetzer/` 和 `.phitex/`，不再把基线快照嵌套进比较或弄脏用户仓库。
 - **逐块接受 / 撤销**：每处改动可单独接受或撤销。接受只收起高亮、导航和计数，不修改文档；内容再次变化时会重新出现。撤销才写回旧文本，主文件中的整块替换可通过 Ctrl+Z 还原，并经过唯一匹配、可编辑和文件范围检查。`\input` / `\include` 子文件也支持撤销；未打开的子文件直接写盘前会再次核对内容，并明确提示该操作无法用编辑器撤销。
@@ -13,6 +14,7 @@
 
 ### Improvements
 
+- **feat**: In-app update checks query GitHub Releases at startup (at most once per 24 hours, retrying after an hour on failure). A new release turns the menu entry into "Update Available" and shows a one-time toast with a button; the entry opens a dedicated update page with checking, update-available, up-to-date and failure states, and can open the Release page or skip that version. Installation packages are never downloaded inside the app.
 - **feat**: The former "AI Diff" is now a general **Diff** review view with separate baseline, result and view state. Baselines can be a pre-AI-task snapshot, a Git commit or a manual snapshot; repositories default to the last commit, pinned by a concrete SHA. The empty state offers comparison, refresh and baseline actions, commands are available in the command palette, and the Diff segment defaults to F9. `ai_diff_display` migrates to `diff_view_enabled`.
 - **feat**: The Git baseline advances and recomputes automatically after a commit. Untracked files explain why the whole document appears as added, and private Git snapshots exclude `.neosetzer/` and `.phitex/` so baseline data is neither nested into comparisons nor left as user-visible repository pollution.
 - **feat**: **Per-block Accept / Revert.** Accept hides a block from highlights, navigation and counts without changing the document, and the block reappears if its content changes. Revert writes the old text back; main-file replacements are one undoable step guarded by unique-match, editable and file-scope checks. `\input` / `\include` sub-files are supported too: unopened files are re-checked before a direct disk write, and the UI warns that this path cannot be undone from the editor.

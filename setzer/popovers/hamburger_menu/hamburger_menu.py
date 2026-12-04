@@ -34,6 +34,8 @@ class HamburgerMenu(object):
         self.main_window = self.workspace.main_window if hasattr(self.workspace, 'main_window') else None
 
         self.menu_model = Gio.Menu()
+        # 收尾段需要随“发现新版本”动态改标签，保留 section 句柄以便重建。
+        self._update_version = None
 
         self.build_static_items()
         self.build_session_submenu()
@@ -138,25 +140,12 @@ class HamburgerMenu(object):
         section_document.append_item(preamble_assistant)
         self.menu_model.append_section(None, section_document)
 
-        # HIG 收尾段固定顺序：Preferences → Keyboard Shortcuts → Help → About。
-        section_prefs = Gio.Menu()
-        prefs = Gio.MenuItem.new(_('Preferences'), 'win.show-preferences-dialog')
-
-        section_prefs.append_item(prefs)
-        shortcuts = Gio.MenuItem.new(_('Keyboard Shortcuts'), 'win.show-shortcuts-dialog')
-
-        section_prefs.append_item(shortcuts)
-        # Help 打开应用内帮助侧栏，行为同 win.show-help-panel；F1 提示由
-        # GtkPopoverMenu 依 application accel 自动渲染，改键后自动跟随。
-        help_item = Gio.MenuItem.new(_('Help'), 'win.show-help-panel')
-
-        section_prefs.append_item(help_item)
-        about = Gio.MenuItem.new(_('About NeoSetzer'), 'win.show-about-dialog')
-        # HIG：主菜单 About 项须带应用名。不设 accel 提示：show_about_dialog
-        # 现无默认快捷键（About 对话框菜单可达），若仍写死 Ctrl+Shift+H 会与
-        # 默认行为不一致、误导用户。
-        section_prefs.append_item(about)
-        self.menu_model.append_section(None, section_prefs)
+        # HIG 收尾段固定顺序：Preferences → Keyboard Shortcuts → Help →
+        # Check for Updates → About。整段保留句柄：发现新版本时要重建菜单项，
+        # GMenu 会复制 Gio.MenuItem 的属性，插入后再 set_label() 不会生效。
+        self.tail_section = Gio.Menu()
+        self.menu_model.append_section(None, self.tail_section)
+        self._populate_tail_section()
 
         section_close = Gio.Menu()
         close_all = Gio.MenuItem.new(_('Close All Documents'), 'win.close-all-documents')
@@ -177,6 +166,40 @@ class HamburgerMenu(object):
 
         section_close.append_item(quit_item)
         self.menu_model.append_section(None, section_close)
+
+    def _populate_tail_section(self):
+        prefs = Gio.MenuItem.new(_('Preferences'), 'win.show-preferences-dialog')
+
+        self.tail_section.append_item(prefs)
+        shortcuts = Gio.MenuItem.new(_('Keyboard Shortcuts'), 'win.show-shortcuts-dialog')
+
+        self.tail_section.append_item(shortcuts)
+        # Help 打开应用内帮助侧栏，行为同 win.show-help-panel；F1 提示由
+        # GtkPopoverMenu 依 application accel 自动渲染，改键后自动跟随。
+        help_item = Gio.MenuItem.new(_('Help'), 'win.show-help-panel')
+
+        self.tail_section.append_item(help_item)
+        if self._update_version is None:
+            update_label = _('Check for Updates…')
+        else:
+            update_label = _('Update Available ({version})…').format(
+                version=self._update_version)
+        update_item = Gio.MenuItem.new(update_label, 'win.check-for-updates')
+
+        self.tail_section.append_item(update_item)
+        about = Gio.MenuItem.new(_('About NeoSetzer'), 'win.show-about-dialog')
+        # HIG：主菜单 About 项须带应用名。不设 accel 提示：show_about_dialog
+        # 现无默认快捷键（About 对话框菜单可达），若仍写死 Ctrl+Shift+H 会与
+        # 默认行为不一致、误导用户。
+        self.tail_section.append_item(about)
+
+    def set_update_available(self, version=None):
+        '''新版本发现/丢弃时重建收尾段，把检查入口切换成标记态。'''
+        if version == self._update_version:
+            return
+        self._update_version = version
+        self.tail_section.remove_all()
+        self._populate_tail_section()
 
     def build_session_submenu(self):
         self.session_section.remove_all()

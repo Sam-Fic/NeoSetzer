@@ -140,6 +140,7 @@ COMMANDS: tuple[CommandDescriptor, ...] = (
     CommandDescriptor('preferences', _('Preferences'), _('Application'), 'show-preferences-dialog', ('settings', 'options'), 'show_preferences_dialog'),
     CommandDescriptor('document-properties', _('Document Properties'), _('Application'), 'show-document-properties', ('settings', 'document')),
     CommandDescriptor('keyboard-shortcuts', _('Keyboard Shortcuts'), _('Application'), 'show-shortcuts-dialog', ('shortcuts', 'help'), 'show_shortcuts'),
+    CommandDescriptor('check-for-updates', _('Check for Updates…'), _('Application'), 'check-for-updates', ('update', 'version', 'new')),
     CommandDescriptor('about', _('About NeoSetzer'), _('Application'), 'show-about-dialog', ('about', 'help'), 'show_about_dialog'),
     CommandDescriptor('fullscreen', _('Toggle Fullscreen'), _('Application'), 'toggle-fullscreen', ('fullscreen', 'window'), 'fullscreen'),
 )

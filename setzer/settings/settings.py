@@ -425,6 +425,18 @@ class Settings(Observable):
         # 搜索/替换历史记录：全局共享（跨文档），最多 15 条，去重，最新在前。
         self.defaults['search_history'] = {'find': [], 'replace': []}
 
+        # 第一方自更新检查状态。独立成 section 而不是 preferences：这些是
+        # 运行时记录而非用户偏好，且 _drop_removed_preference_keys 会按
+        # defaults 过滤 preferences，不能把动态状态混进去。
+        self.defaults['updates'] = {
+            'last_success': 0,
+            'last_attempt': 0,
+            'latest_version': '',
+            'latest_url': '',
+            'skipped_version': '',
+            'notified_version': '',
+        }
+
         self.defaults['keyboard_shortcuts'] = dict()
         self.defaults['keyboard_shortcuts']['new_document'] = '<Control>n'
         self.defaults['keyboard_shortcuts']['open_document'] = '<Control>o'

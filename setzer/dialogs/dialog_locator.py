@@ -43,6 +43,7 @@ from setzer.dialogs.project_search_replace import ProjectSearchReplaceDialog
 from setzer.dialogs.preamble_assistant import PreambleAssistantDialog
 from setzer.dialogs.save_document.save_document import SaveDocumentDialog
 from setzer.dialogs.save_session.save_session import SaveSessionDialog
+from setzer.dialogs.update_page.update_page import UpdatePageDialog
 from setzer.dialogs.insert_image.insert_image_controller import InsertImageController
 from setzer.dialogs.insert_table.insert_table_controller import InsertTableController
 from setzer.dialogs.insert_matrix.insert_matrix_controller import InsertMatrixController
@@ -79,6 +80,7 @@ class DialogLocator():
         dialogs['preamble_assistant'] = PreambleAssistantDialog(main_window)
         dialogs['save_document'] = SaveDocumentDialog(main_window, workspace)
         dialogs['save_session'] = SaveSessionDialog(main_window, workspace)
+        dialogs['update_page'] = UpdatePageDialog(main_window)
         dialogs['insert_image'] = InsertImageController(main_window)
         dialogs['insert_table'] = InsertTableController(main_window)
         dialogs['insert_matrix'] = InsertMatrixController(main_window)

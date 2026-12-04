@@ -38,6 +38,7 @@ class ServiceLocator():
     settings = None
     shortcuts = None
     setzer_version = None
+    update_checker = None
     resources_path = None
     app_icons_path = None
     increments = dict()
@@ -127,6 +128,12 @@ class ServiceLocator():
 
     def get_setzer_version():
         return ServiceLocator.setzer_version
+
+    def set_update_checker(update_checker):
+        ServiceLocator.update_checker = update_checker
+
+    def get_update_checker():
+        return ServiceLocator.update_checker
 
     def set_resources_path(resources_path):
         ServiceLocator.resources_path = resources_path

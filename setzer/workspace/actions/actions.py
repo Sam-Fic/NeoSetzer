@@ -245,6 +245,7 @@ class Actions(object):
         self.add_action('show-shortcuts-dialog', self.show_shortcuts_dialog)
         self.add_action('show-command-palette', self.show_command_palette)
         self.add_action('show-about-dialog', self.show_about_dialog)
+        self.add_action('check-for-updates', self.check_for_updates)
         self.add_action('show-context-menu', self.show_context_menu)
         # Help 侧栏开关（汉堡菜单 Help 项入口）；F1 走 application accel
         # 直接激活本动作（win.show-help-panel），行为与旧控制器一致。
@@ -2232,6 +2233,11 @@ Start writing here.
 
     def show_about_dialog(self, action=None, parameter=''):
         DialogLocator.get_dialog('about').run()
+
+    def check_for_updates(self, action=None, parameter=None):
+        checker = ServiceLocator.get_update_checker()
+        if checker is not None:
+            checker.check(manual=True)
 
     def show_help_panel(self, action=None, parameter=None):
         '''切换 Help 侧栏（汉堡菜单 Help 项与 F1 共用本实现——F1 是

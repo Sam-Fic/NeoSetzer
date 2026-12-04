@@ -26,6 +26,7 @@
 ./setzer/app/latex_templates.py
 ./setzer/app/service_locator.py
 ./setzer/app/ui_zoom.py
+./setzer/app/update_checker.py
 ./setzer/command_palette/catalog.py
 ./setzer/command_palette/dialog.py
 ./setzer/command_palette/__init__.py
@@ -134,6 +135,8 @@
 ./setzer/dialogs/spellchecking_words/__init__.py
 ./setzer/dialogs/spellchecking_words/spellchecking_words.py
 ./setzer/dialogs/spellchecking_words/spellchecking_words_viewgtk.py
+./setzer/dialogs/update_page/__init__.py
+./setzer/dialogs/update_page/update_page.py
 ./setzer/document/ai_annotations/ai_annotations.py
 ./setzer/document/ai_annotations/annotation_badge.py
 ./setzer/document/ai_annotations/annotation_popover.py
@@ -288,6 +291,7 @@
 ./setzer/helpers/text_input_card.py
 ./setzer/helpers/timer.py
 ./setzer/helpers/toast.py
+./setzer/helpers/update_check.py
 ./setzer/helpers/viewer_protocol.py
 ./setzer/helpers/zoom_css.py
 ./setzer/helpers/zoom_math.py

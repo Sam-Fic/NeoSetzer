@@ -1646,7 +1646,7 @@ class Workspace(Observable):
         '''把 PDF 预览从侧边栏弹出为独立窗口。
 
         整体 reparent main_window.preview_panel 到 PdfPreviewWindow：
-        - 工具栏（缩放/页码/recolor/external viewer）随 panel 一起进入独立窗口
+        - 工具栏（缩放/页码/放大镜等）随 panel 一起进入独立窗口
         - stack 内含所有文档的 preview.view，切文档时独立窗口自动跟随
         - 模型↔view 引用不变，SyncTeX 双向跳转继续工作
 

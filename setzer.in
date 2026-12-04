@@ -108,6 +108,7 @@ from setzer.dialogs.first_run_tutorial.first_run_tutorial import maybe_show_firs
 from setzer.app.color_manager import ColorManager
 from setzer.app.font_manager import FontManager
 from setzer.app.ui_zoom import UIZoomManager
+from setzer.app.update_checker import UpdateChecker
 from setzer.helpers import animation_prefs
 from setzer.popovers.popover_manager import PopoverManager
 from setzer.app.latex_db import LaTeXDB
@@ -328,8 +329,17 @@ class MainApplicationController(Adw.Application):
         if self.local_new_document:
             self.on_new_document_action()
 
+        # 自更新检查：延迟 5 秒，让首帧与首次启动教程先完成。
+        self.update_checker = UpdateChecker(self.main_window, self.settings)
+        ServiceLocator.set_update_checker(self.update_checker)
+        GLib.timeout_add_seconds(5, self.start_update_check)
+
         # ① 周期快照：每 30 秒保存工作区布局与每文档状态，避免崩溃/断电丢失布局。
         GLib.timeout_add_seconds(30, self.periodic_snapshot)
+
+    def start_update_check(self):
+        self.update_checker.start()
+        return False
 
     def save_window_state(self):
         main_window = self.main_window
