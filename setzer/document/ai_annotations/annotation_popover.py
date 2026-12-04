@@ -36,6 +36,7 @@ class AnnotationPopover(Gtk.Popover):
         Gtk.Popover.__init__(self)
         self.set_autohide(True)
         self._on_save_cb = None
+        self._on_dismiss_cb = None
         self._root_gesture = None
 
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
@@ -106,6 +107,9 @@ class AnnotationPopover(Gtk.Popover):
         self.set_child(box)
         self.connect('map', self._on_map)
         self.connect('unmap', self._on_unmap)
+        # closed 覆盖 Esc、点击外部、autohide 与 popdown；保存时先在
+        # _on_save_clicked 取出并清空 dismiss 回调，避免重复清理。
+        self.connect('closed', self._on_closed)
 
     def set_presets(self, presets):
         '''presets: [{'name', 'instruction'}, ...]；首项恒为「自定义」。'''
@@ -123,9 +127,18 @@ class AnnotationPopover(Gtk.Popover):
         if popover is not None:
             popover.add_css_class('menu')
 
-    def present_for(self, parent, rect, comment='', preset=None, on_save_cb=None):
+    def present_for(self, parent, rect, comment='', preset=None, on_save_cb=None,
+                    on_dismiss_cb=None):
         '''锚定 parent（rect 非 None 时指向该 Gdk.Rectangle）并预填内容。'''
+        # 复用同一个 popover 打开新批注时，先结算旧的 dismiss 回调；
+        # 否则 unparent/popdown 产生的 closed 可能在新回调安装后才到达。
+        old_dismiss = self._on_dismiss_cb
+        self._on_save_cb = None
+        self._on_dismiss_cb = None
+        if old_dismiss is not None:
+            old_dismiss()
         self._on_save_cb = on_save_cb
+        self._on_dismiss_cb = on_dismiss_cb
         self.text_view.get_buffer().set_text(comment or '')
         self._preset_action.change_state(GLib.Variant('s', preset or ''))
         self.unparent()
@@ -173,9 +186,19 @@ class AnnotationPopover(Gtk.Popover):
     def _on_save_clicked(self, button):
         cb = self._on_save_cb
         self._on_save_cb = None
+        # on_save 已负责区域清理；closed 信号不再调用 dismiss 回调。
+        self._on_dismiss_cb = None
         buffer = self.text_view.get_buffer()
         comment = buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), False).strip()
         preset = self._preset_action.get_state().get_string() or None
         self.popdown()
         if cb is not None:
             cb(comment, preset)
+
+    def _on_closed(self, popover):
+        '''未保存关闭（Esc/外部点击）时通知调用方清理临时 PDF 区域。'''
+        cb = self._on_dismiss_cb
+        self._on_dismiss_cb = None
+        self._on_save_cb = None
+        if cb is not None:
+            cb()

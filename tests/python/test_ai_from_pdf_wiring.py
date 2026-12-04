@@ -105,7 +105,8 @@ class AiFromPdfTest(unittest.TestCase):
             lambda d: setattr(self.workspace.get_active_document, 'return_value', d))
         self.workspace.get_annotation_sender.return_value = self.sender
         self.preview = SimpleNamespace(
-            get_selection_payload=mock.Mock(return_value={'kind': 'text'}))
+            get_selection_payload=mock.Mock(return_value={'kind': 'text'}),
+            area_generation=0, pdf_version=1)
         # ai_add_annotation 被调用时记录当时的选区（验证先选中再委托）。
         self.seen_bounds = []
 
@@ -185,6 +186,22 @@ class AiFromPdfTest(unittest.TestCase):
                          (10, 20, 130, 180))
         self.assertEqual(self.fake._pending_pdf_annotation_focus,
                          {'text': 'x=1', 'kind': 'source'})
+
+    def test_area_mapping_is_discarded_when_region_changes(self):
+        self.preview.get_selection_payload.return_value = {
+            'kind': 'area', 'page': 0, 'rect': (10, 20, 100, 120),
+            'line_rects': [(10, 20, 80, 35)], 'image_rects': []}
+        self.preview.area_generation = 7
+
+        def map_then_change_region(preview, document, payload, on_done):
+            preview.area_generation += 1
+            on_done(_mapping())
+
+        with mock.patch.object(pdf_annotation_mapper, 'map_selection',
+                               side_effect=map_then_change_region):
+            self.fake._ai_from_pdf(send=False)
+        self.fake.ai_add_annotation.assert_not_called()
+        self.target.scroll_cursor_to_center.assert_not_called()
 
     def test_send_branch_uses_sender_without_source_selection(self):
         mapping = _mapping()
@@ -288,6 +305,82 @@ class AiAnnotationFocusSaveTest(unittest.TestCase):
         self.assertEqual(model.add_from_selection.call_args.kwargs['focus'],
                          {'text': 'area text', 'kind': 'pdf-text'})
         self.assertIsNone(fake._pending_pdf_annotation_focus)
+
+    def test_popover_dismiss_clears_only_matching_pdf_area(self):
+        buffer = Gtk.TextBuffer()
+        buffer.set_text('selected\n', -1)
+        start = buffer.get_iter_at_offset(0)
+        end = buffer.get_iter_at_offset(8)
+        buffer.select_range(start, end)
+        preview = mock.Mock()
+        preview.area_generation = 11
+        document = SimpleNamespace(source_buffer=buffer, ai_annotations=mock.Mock())
+        workspace = mock.Mock()
+        workspace.get_active_document.return_value = document
+        fake = SimpleNamespace(
+            settings=object(), workspace=workspace,
+            _pending_pdf_annotation_target=document,
+            _pending_pdf_annotation_preview=preview,
+            _pending_pdf_annotation_anchor={'page': 0},
+            _pending_pdf_annotation_focus=None,
+            _pending_pdf_annotation_area_generation=11,
+            _valid_pdf_annotation_anchor=mock.Mock(return_value=None))
+        fake._present_annotation_popover = mock.Mock()
+        fake._show_file_template_toast = mock.Mock()
+        _AI_ADD_ANNOTATION_ENABLED(fake)
+        on_dismiss = fake._present_annotation_popover.call_args.kwargs['on_dismiss']
+        on_dismiss()
+        preview.clear_completed_area.assert_called_once_with(11)
+
+    def test_text_pdf_popover_dismiss_does_not_clear_area(self):
+        '''普通 PDF 文字/块批注也有 anchor，但不是 area 请求。'''
+        buffer = Gtk.TextBuffer()
+        buffer.set_text('selected\n', -1)
+        start = buffer.get_iter_at_offset(0)
+        end = buffer.get_iter_at_offset(8)
+        buffer.select_range(start, end)
+        preview = mock.Mock()
+        document = SimpleNamespace(source_buffer=buffer, ai_annotations=mock.Mock())
+        workspace = mock.Mock()
+        workspace.get_active_document.return_value = document
+        fake = SimpleNamespace(
+            settings=object(), workspace=workspace,
+            _pending_pdf_annotation_target=document,
+            _pending_pdf_annotation_preview=preview,
+            _pending_pdf_annotation_anchor={'page': 0},
+            _pending_pdf_annotation_focus=None,
+            _pending_pdf_annotation_area_generation=None,
+            _valid_pdf_annotation_anchor=mock.Mock(return_value=None))
+        fake._present_annotation_popover = mock.Mock()
+        fake._show_file_template_toast = mock.Mock()
+        _AI_ADD_ANNOTATION_ENABLED(fake)
+        on_dismiss = fake._present_annotation_popover.call_args.kwargs['on_dismiss']
+        on_dismiss()
+        preview.clear_completed_area.assert_not_called()
+
+    def test_popover_dismiss_without_pdf_anchor_does_not_clear_area(self):
+        buffer = Gtk.TextBuffer()
+        buffer.set_text('selected\n', -1)
+        start = buffer.get_iter_at_offset(0)
+        end = buffer.get_iter_at_offset(8)
+        buffer.select_range(start, end)
+        preview = mock.Mock()
+        document = SimpleNamespace(source_buffer=buffer, ai_annotations=mock.Mock())
+        workspace = mock.Mock()
+        workspace.get_active_document.return_value = document
+        fake = SimpleNamespace(
+            settings=object(), workspace=workspace,
+            _pending_pdf_annotation_target=document,
+            _pending_pdf_annotation_preview=preview,
+            _pending_pdf_annotation_anchor=None,
+            _pending_pdf_annotation_focus=None,
+            _valid_pdf_annotation_anchor=mock.Mock())
+        fake._present_annotation_popover = mock.Mock()
+        fake._show_file_template_toast = mock.Mock()
+        _AI_ADD_ANNOTATION_ENABLED(fake)
+        on_dismiss = fake._present_annotation_popover.call_args.kwargs['on_dismiss']
+        on_dismiss()
+        preview.clear_completed_area.assert_not_called()
 
 
 class PdfAnchorTest(unittest.TestCase):

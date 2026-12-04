@@ -136,6 +136,9 @@ class Preview(Observable):
         self.area_drag = None
         self.area_selection = None
         self._area_image_rects_cache = dict()
+        # 每次区域被清除/完成都会递增。异步映射与 popover 关闭回调用它
+        # 判断区域是否已被下一次框选取代，避免旧回调清掉新框。
+        self.area_generation = 0
 
         self.poppler_document = None
         # 内存 PDF 文档版本号：仅在成功加载新 Poppler 文档时递增。页面渲染
@@ -651,12 +654,8 @@ class Preview(Observable):
             return
         self.area_select_mode = enabled
         if not enabled:
-            if self.area_drag is not None:
-                # 中途关闭工具：实时命中的只是未完成手势，不能残留为
-                # 可提交区域；正常松开时 drag 已为 None，完成区域保留。
-                self.clear_area_selection()
-            else:
-                self.cancel_area_drag()
+            # 显式退出工具时，未完成手势与已完成区域都不再保留。
+            self.clear_area_selection()
         else:
             # 每次重新进入工具都从新框开始，但不主动破坏普通文字选区；
             # 真正按下并开始框选时再清理块吸附高亮。
@@ -738,26 +737,42 @@ class Preview(Observable):
         self.area_drag = None
         if rect is None:
             self.area_selection = None
+            self.area_generation += 1
             self.view.drawing_area.queue_draw()
             return None
         self.area_selection = self._compute_area_selection(page, rect)
+        self.area_generation += 1
         self.view.drawing_area.queue_draw()
-        # 是否退出工具由 controller 按“有无可映射命中”决定；Preview 的
-        # finish 只负责几何与 payload，便于测试和其它调用方复用。
+        # 完成框选只更新区域，不退出持续工具模式。
         return self.area_selection
 
     def cancel_area_drag(self):
-        if self.area_drag is None:
+        if self.area_drag is None and self.area_selection is None:
             return
+        # 拖动中的实时命中也存放在 area_selection，取消时一并丢弃。
         self.area_drag = None
+        self.area_selection = None
+        self.area_generation += 1
         self.view.drawing_area.queue_draw()
 
     def clear_area_selection(self):
         changed = self.area_drag is not None or self.area_selection is not None
         self.area_drag = None
         self.area_selection = None
+        self.area_generation += 1
         if changed:
             self.view.drawing_area.queue_draw()
+
+    def clear_completed_area(self, generation=None):
+        '''清除已完成框；若期间画了新框（generation 已变）则不动。'''
+        if generation is not None and generation != self.area_generation:
+            return False
+        if self.area_selection is None:
+            return False
+        self.area_selection = None
+        self.area_generation += 1
+        self.view.drawing_area.queue_draw()
+        return True
 
     def clear_area_for_context_change(self):
         '''PDF、布局或旋转变化后，旧页坐标不能继续使用。'''

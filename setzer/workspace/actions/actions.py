@@ -1341,10 +1341,13 @@ Start writing here.
         pending_preview = getattr(self, '_pending_pdf_annotation_preview', None)
         pending_anchor = getattr(self, '_pending_pdf_annotation_anchor', None)
         pending_focus = getattr(self, '_pending_pdf_annotation_focus', None)
+        pending_area_generation = getattr(
+            self, '_pending_pdf_annotation_area_generation', None)
         self._pending_pdf_annotation_target = None
         self._pending_pdf_annotation_preview = None
         self._pending_pdf_annotation_anchor = None
         self._pending_pdf_annotation_focus = None
+        self._pending_pdf_annotation_area_generation = None
         if not is_ai_agent_enabled(self.settings):
             return
         document = self.workspace.get_active_document()
@@ -1354,6 +1357,7 @@ Start writing here.
             pending_preview = None
             pending_anchor = None
             pending_focus = None
+            pending_area_generation = None
         bounds = document.source_buffer.get_selection_bounds()
         if not bounds:
             self._show_file_template_toast(_('Select some text first'))
@@ -1361,8 +1365,17 @@ Start writing here.
         start, end = bounds
         start_offset, end_offset = start.get_offset(), end.get_offset()
 
+        def clear_pdf_area():
+            '''仅区域批注在弹窗结束时清框；普通文字/块批注不动区域。'''
+            if pending_area_generation is None or pending_preview is None:
+                return
+            clear = getattr(pending_preview, 'clear_completed_area', None)
+            if callable(clear):
+                clear(pending_area_generation)
+
         def on_save(comment, preset):
             if getattr(document, '_is_shutdown', False):
+                clear_pdf_area()
                 return
             buffer = document.source_buffer
             buffer.select_range(buffer.get_iter_at_offset(start_offset),
@@ -1376,10 +1389,14 @@ Start writing here.
                 model.add_from_selection(comment, preset, pdf_anchor=pdf_anchor,
                                           focus=pending_focus)
                 # 批注即时出现在 AI 侧栏列表，无需 toast（非必要不打扰）
+            clear_pdf_area()
 
-        self._present_annotation_popover(document, start_offset, end_offset, on_save)
+        self._present_annotation_popover(
+            document, start_offset, end_offset, on_save,
+            on_dismiss=clear_pdf_area)
 
-    def _present_annotation_popover(self, document, start_offset, end_offset, on_save):
+    def _present_annotation_popover(self, document, start_offset, end_offset, on_save,
+                                    on_dismiss=None):
         '''批注 popover 锚定逻辑：选区末尾 buffer 坐标 → widget 坐标。
 
         源码右键/快捷键与 PDF 反向映射入口（后者先同步选中源码再走
@@ -1395,7 +1412,8 @@ Start writing here.
         rect = self._annotation_anchor_rect(document, end_offset)
         if rect is None:
             return
-        popover.present_for(document.view.source_view, rect, on_save_cb=on_save)
+        popover.present_for(document.view.source_view, rect, on_save_cb=on_save,
+                            on_dismiss_cb=on_dismiss)
         # 弹出后仍可能有残余布局位移（滚动对齐渐进生效、视图最终分配、
         # 异步高亮改变行高），pointing 矩形固定在 widget 坐标不会跟随。
         # 逐帧重算锚点，直到矩形连续多帧不变（见 _ai_reanchor_annotation_
@@ -1483,9 +1501,13 @@ Start writing here.
         self._ai_from_pdf(send=True)
 
     def _ai_from_pdf(self, send):
-        # 每次新的 PDF 请求先清掉上一轮 pending focus；无 payload、陈旧
-        # SyncTeX 等提前返回也不能让下一条普通批注继承旧 PDF 片段。
+        # 每次新的 PDF 请求先清掉上一轮 pending 状态；无 payload、陈旧
+        # SyncTeX 等提前返回也不能让下一条普通批注继承旧 PDF 片段/锚点。
+        self._pending_pdf_annotation_target = None
+        self._pending_pdf_annotation_preview = None
+        self._pending_pdf_annotation_anchor = None
         self._pending_pdf_annotation_focus = None
+        self._pending_pdf_annotation_area_generation = None
         if not is_ai_agent_enabled(self.settings):
             return
         preview = self._get_preview()
@@ -1516,15 +1538,25 @@ Start writing here.
         from setzer.ai_fix import pdf_annotation_mapper
 
         request_pdf_version = getattr(preview, 'pdf_version', None)
+        request_area_generation = getattr(preview, 'area_generation', None)
+        request_is_area = payload.get('kind') == 'area'
 
         def on_done(mapping):
-            self._pending_pdf_annotation_focus = None
+            # 持续框选模式下，用户可能在后台查询期间画出新框。旧结果必须
+            # 丢弃，不能覆盖新区域的源码选区或弹出旧批注。
+            if (request_is_area and request_area_generation is not None
+                    and getattr(preview, 'area_generation', None)
+                    != request_area_generation):
+                return
             # 后台 SyncTeX 查询期间 PDF 可能已重建；旧区域的页码/几何与
             # 锚点都不再可信，丢弃这次结果，而不是选中错误源码。
             current_pdf_version = getattr(preview, 'pdf_version', None)
             if (request_pdf_version is not None
                     and current_pdf_version != request_pdf_version):
                 return
+            # 只清理仍有效请求的 pending 状态；迟到的旧回调不能清掉新请求
+            # 已设置的 focus。
+            self._pending_pdf_annotation_focus = None
             if mapping is None:
                 self._show_file_template_toast(
                     _('Could not map the PDF selection to source. Build the document first.'))
@@ -1565,7 +1597,9 @@ Start writing here.
                 focus = {'text': mapping.get('focus_text') or '',
                          'kind': mapping.get('focus_kind') or 'pdf-text'}
             self._ai_annotate_when_view_settled(
-                target, pdf_anchor=pdf_anchor, preview=preview, focus=focus)
+                target, pdf_anchor=pdf_anchor, preview=preview, focus=focus,
+                area_generation=(request_area_generation
+                                 if request_is_area else None))
 
         pdf_annotation_mapper.map_selection(preview, document, payload, on_done)
 
@@ -1627,7 +1661,8 @@ Start writing here.
 
     def _ai_annotate_when_view_settled(self, target, deadline=None,
                                        last_rect_key=None, stable=0,
-                                       pdf_anchor=None, preview=None, focus=None):
+                                       pdf_anchor=None, preview=None, focus=None,
+                                       area_generation=None):
         '''等跳转滚动真正完成后再走源码侧 ai_add_annotation。
 
         PDF 映射跳转刚 select_range + scroll_cursor_to_center：scroll_to_mark
@@ -1654,6 +1689,12 @@ Start writing here.
             self._pending_pdf_annotation_preview = None
             self._pending_pdf_annotation_anchor = None
             self._pending_pdf_annotation_focus = None
+            self._pending_pdf_annotation_area_generation = None
+            return False
+        if (area_generation is not None and preview is not None
+                and getattr(preview, 'area_generation', None) != area_generation):
+            # 等待滚动期间用户已画新框或 Esc 清掉旧框：本次批注请求过期。
+            # 不动共享 pending 字段，它们可能已属于更新的请求。
             return False
         view = getattr(target, 'view', None)
         source_view = getattr(view, 'source_view', None)
@@ -1693,12 +1734,14 @@ Start writing here.
             self._pending_pdf_annotation_preview = preview
             self._pending_pdf_annotation_anchor = pdf_anchor
             self._pending_pdf_annotation_focus = focus
+            self._pending_pdf_annotation_area_generation = area_generation
             self.ai_add_annotation()
             return False
         source_view.add_tick_callback(lambda w, clk: self.
                                       _ai_annotate_when_view_settled(
                                           target, deadline, last_rect_key,
-                                          stable, pdf_anchor, preview, focus) or False)
+                                          stable, pdf_anchor, preview, focus,
+                                          area_generation) or False)
         return False
 
     def _document_for_mapping(self, document, mapping):

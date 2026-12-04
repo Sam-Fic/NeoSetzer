@@ -467,19 +467,21 @@ class PreviewController(object):
     def _finish_area_gesture(self, x_offset, y_offset):
         self._update_active_area_selection(release_pos=(x_offset, y_offset))
         self._stop_area_auto_scroll()
-        selection = self.preview.finish_area_selection()
+        self.preview.finish_area_selection()
         self._current_cursor = None
         self.update_cursor()
         self.view.content.queue_draw()
-        if selection is None:
+        if self.preview.area_selection is None:
             return True
+        selection = self.preview.area_selection
         if not selection.get('line_rects') and not selection.get('image_rects'):
             from setzer.helpers import toast
             toast.show(_('Select text or an image inside the page area'),
                        timeout=4, key='pdf_area_empty')
-            # 空框保留，便于用户看见范围；不退出工具，方便直接重画。
+            # 无命中区域保留，便于用户看见范围；工具始终保持激活。
             return True
-        self.preview.set_area_select_mode(False)
+        # 完成一次框选不退出工具：允许连续框选，直到用户再次点击工具栏
+        # 按钮、Esc 两次或切换文档/模式。
         workspace = ServiceLocator.get_workspace()
         actions = getattr(workspace, 'actions', None)
         if actions is not None:
@@ -1190,15 +1192,14 @@ class PreviewController(object):
                 self._current_cursor = None
                 self.update_cursor()
                 return True
-            if self.preview.area_select_mode:
-                self.preview.clear_area_selection()
-                self.preview.set_area_select_mode(False)
-                return True
             if self.preview.area_selection is not None:
-                # 已完成但尚未发起下一次 PDF 操作的区域也可直接 Esc 清除。
-                self.preview.clear_area_selection()
+                # 第一次 Esc 只清除当前框，工具保持激活；再按一次才退出。
+                self.preview.clear_completed_area()
                 self._current_cursor = None
                 self.update_cursor()
+                return True
+            if self.preview.area_select_mode:
+                self.preview.set_area_select_mode(False)
                 return True
             if self._magnifier_active:
                 self._cancel_magnifier('escape')

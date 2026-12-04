@@ -11,6 +11,7 @@ import os
 import sys
 import unittest
 from types import SimpleNamespace
+from unittest import mock
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, REPO)
@@ -104,7 +105,8 @@ class PreviewAreaStateTest(unittest.TestCase):
         names = (
             'set_area_select_mode', 'begin_area_selection', 'update_area_selection',
             'area_drag_display_rect', 'finish_area_selection', 'cancel_area_drag',
-            'clear_area_selection', 'clear_area_for_context_change',
+            'clear_area_selection', 'clear_completed_area',
+            'clear_area_for_context_change',
             '_get_area_image_rects', '_compute_area_selection',
             'get_area_draw_data', 'get_selection_payload',
             '_get_text_layout_lines', '_get_text_layout_glyphs',
@@ -138,6 +140,7 @@ class PreviewAreaStateTest(unittest.TestCase):
         preview.area_select_mode = False
         preview.area_drag = None
         preview.area_selection = None
+        preview.area_generation = 0
         preview._area_image_rects_cache = {}
         preview._text_layout_cache = {}
         preview._text_layout_line_cache = {}
@@ -149,7 +152,8 @@ class PreviewAreaStateTest(unittest.TestCase):
         for name in (
                 'set_area_select_mode', 'begin_area_selection', 'update_area_selection',
                 'area_drag_display_rect', 'finish_area_selection', 'cancel_area_drag',
-                'clear_area_selection', 'clear_area_for_context_change',
+                'clear_area_selection', 'clear_completed_area',
+            'clear_area_for_context_change',
                 '_get_area_image_rects', '_compute_area_selection',
                 'get_area_draw_data', 'get_selection_payload',
                 '_get_text_layout_lines', '_get_text_layout_glyphs',
@@ -199,20 +203,38 @@ class PreviewAreaStateTest(unittest.TestCase):
         self.assertIsNone(preview.area_drag)
         self.assertIsNone(preview.area_selection)
 
-    def test_completed_selection_survives_mode_exit(self):
+    def test_completed_selection_is_cleared_when_tool_exits(self):
         preview = self.make_preview([_Page([])])
+        preview.set_area_select_mode(True)
         preview.area_selection = {'page': 0, 'rect': (1, 2, 3, 4),
                                   'line_rects': [], 'image_rects': []}
         preview.set_area_select_mode(False)
+        self.assertIsNone(preview.area_selection)
+
+    def test_clear_completed_area_only_for_matching_generation(self):
+        preview = self.make_preview([_Page([])])
+        preview.area_selection = {'page': 0, 'rect': (1, 2, 3, 4),
+                                  'line_rects': [], 'image_rects': []}
+        generation = preview.area_generation
+        self.assertTrue(preview.clear_completed_area(generation))
+        self.assertIsNone(preview.area_selection)
+
+        preview.area_selection = {'page': 0, 'rect': (5, 6, 7, 8),
+                                  'line_rects': [], 'image_rects': []}
+        new_generation = preview.area_generation
+        self.assertFalse(preview.clear_completed_area(generation))
         self.assertIsNotNone(preview.area_selection)
+        self.assertTrue(preview.clear_completed_area(new_generation))
 
     def test_escape_cancel_and_context_clear(self):
         preview = self.make_preview([_Page([])])
         preview._next_page_point = (0, 10, 10)
         preview.set_area_select_mode(True)
         preview.begin_area_selection(20, 130)
+        preview.update_area_selection(30, 140)
         preview.cancel_area_drag()
         self.assertIsNone(preview.area_drag)
+        self.assertIsNone(preview.area_selection)
         self.assertTrue(preview.area_select_mode)
         preview.area_selection = {'page': 0, 'rect': (1, 2, 3, 4),
                                   'line_rects': [], 'image_rects': []}
@@ -231,6 +253,41 @@ class PreviewAreaStateTest(unittest.TestCase):
         drag = preview.area_drag
         self.assertEqual(drag['page'], 1)
         self.assertEqual(drag['current'], (200, 300))
+
+
+class PreviewAreaGestureTest(unittest.TestCase):
+    '''控制器松开手势：完成框选后必须保持工具激活。'''
+
+    def test_finish_gesture_does_not_exit_persistent_tool(self):
+        import ast
+        source_path = os.path.join(
+            REPO, 'setzer', 'document', 'preview', 'preview_controller.py')
+        with open(source_path, encoding='utf-8') as handle:
+            tree = ast.parse(handle.read())
+        cls = next(node for node in tree.body
+                   if isinstance(node, ast.ClassDef) and node.name == 'PreviewController')
+        fn = next(node for node in cls.body
+                  if isinstance(node, ast.FunctionDef) and node.name == '_finish_area_gesture')
+        namespace = {'ServiceLocator': SimpleNamespace(
+            get_workspace=lambda: SimpleNamespace(actions=None))}
+        exec(compile(ast.Module(body=[fn], type_ignores=[]), source_path, 'exec'),
+             namespace)
+
+        preview = SimpleNamespace(
+            area_drag={'page': 0},
+            area_selection={'line_rects': [(1, 2, 3, 4)], 'image_rects': []},
+            finish_area_selection=lambda: None,
+            set_area_select_mode=mock.Mock())
+        controller = SimpleNamespace(
+            preview=preview,
+            view=SimpleNamespace(content=SimpleNamespace(queue_draw=mock.Mock())),
+            _update_active_area_selection=mock.Mock(),
+            _stop_area_auto_scroll=mock.Mock(),
+            _current_cursor=None,
+            update_cursor=mock.Mock())
+        result = namespace['_finish_area_gesture'](controller, 20, 30)
+        self.assertTrue(result)
+        preview.set_area_select_mode.assert_not_called()
 
 
 if __name__ == '__main__':
