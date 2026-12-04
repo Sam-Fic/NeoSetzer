@@ -9,7 +9,7 @@ msgstr ""
 "#-#-#-#-#  sources.pot (NeoSetzer 91)  #-#-#-#-#\n"
 "Project-Id-Version: NeoSetzer 91\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-04 20:43+0800\n"
+"POT-Creation-Date: 2026-12-04 21:02+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -20,7 +20,7 @@ msgstr ""
 "#-#-#-#-#  latexdb.pot (NeoSetzer 91)  #-#-#-#-#\n"
 "Project-Id-Version: NeoSetzer 91\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-04 20:43+0800\n"
+"POT-Creation-Date: 2026-12-04 21:02+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -478,13 +478,13 @@ msgstr ""
 #: setzer/document/preview/diff_change_dialog.py:76
 #: setzer/document/preview/preview_controller.py:1151
 #: setzer/popovers/document_switcher/document_switcher_viewgtk.py:87
-#: setzer/workspace/actions/actions.py:546
+#: setzer/workspace/actions/actions.py:552
 #: setzer/workspace/sidebar/document_structure_page/structure.py:469
 #: setzer/workspace/sidebar/document_structure_page/structure.py:624
 #: setzer/workspace/sidebar/git/git_section.py:811
 #: setzer/workspace/sidebar/git/git_section.py:869
 #: setzer/workspace/sidebar/git/git_section.py:922
-#: setzer/workspace/welcome_screen/welcome_screen.py:306
+#: setzer/workspace/welcome_screen/welcome_screen.py:299
 msgid "Cancel"
 msgstr ""
 
@@ -514,8 +514,8 @@ msgid "No active document"
 msgstr ""
 
 #: setzer/ai_fix/annotation_sender.py:94
-#: setzer/workspace/actions/actions.py:1375
-#: setzer/workspace/actions/actions.py:1513
+#: setzer/workspace/actions/actions.py:1359
+#: setzer/workspace/actions/actions.py:1497
 msgid "Select some text first"
 msgstr ""
 
@@ -1131,7 +1131,7 @@ msgstr ""
 #: setzer/dialogs/autosave_recovery/autosave_recovery.py:74
 #, python-brace-format
 msgid ""
-"Setzer did not exit cleanly last time. {n} unsaved document(s) were "
+"NeoSetzer did not exit cleanly last time. {n} unsaved document(s) were "
 "recovered:"
 msgstr ""
 
@@ -1433,7 +1433,7 @@ msgstr ""
 #, python-brace-format
 msgid ""
 "Delete “{key}” from this bibliography? This can be undone when the file is "
-"open in Setzer."
+"open in NeoSetzer."
 msgstr ""
 
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:819
@@ -1456,7 +1456,7 @@ msgstr ""
 msgid ""
 "Rewrite every entry with fields in a consistent order and aligned values. "
 "Comments and everything outside entries stay unchanged. This can be undone "
-"when the file is open in Setzer."
+"when the file is open in NeoSetzer."
 msgstr ""
 
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:843
@@ -1938,7 +1938,7 @@ msgstr ""
 
 #: setzer/dialogs/document_changed_on_disk/document_changed_on_disk.py:44
 msgid ""
-"Should Setzer reload it now? Reloading will discard your unsaved changes."
+"Should NeoSetzer reload it now? Reloading will discard your unsaved changes."
 msgstr ""
 
 #: setzer/dialogs/document_changed_on_disk/document_changed_on_disk.py:45
@@ -1956,7 +1956,8 @@ msgstr ""
 
 #: setzer/dialogs/document_deleted_on_disk/document_deleted_on_disk.py:42
 msgid ""
-"If you close it or close Setzer without saving, this document will be lost."
+"If you close it or close NeoSetzer without saving, this document will be "
+"lost."
 msgstr ""
 
 #: setzer/dialogs/document_deleted_on_disk/document_deleted_on_disk.py:43
@@ -3121,6 +3122,7 @@ msgid "Could not export project package: {error}"
 msgstr ""
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:58
+#: setzer/workspace/headerbar/headerbar_viewgtk.py:149
 msgid "Welcome to NeoSetzer"
 msgstr ""
 
@@ -3900,7 +3902,7 @@ msgstr ""
 
 #: setzer/dialogs/interpreter_missing/interpreter_missing.py:38
 msgid ""
-"Setzer is configured to run builds through \"latexmk\", which seems to be "
+"NeoSetzer is configured to run builds through \"latexmk\", which seems to be "
 "missing on this system.\n"
 "\n"
 "You can install it with:\n"
@@ -3914,8 +3916,8 @@ msgstr ""
 #: setzer/dialogs/interpreter_missing/interpreter_missing.py:47
 #, python-brace-format
 msgid ""
-"Setzer is configured to use \"{interpreter}\" which seems to be missing on "
-"this system.\n"
+"NeoSetzer is configured to use \"{interpreter}\" which seems to be missing "
+"on this system.\n"
 "\n"
 "You can install it with:\n"
 "• Ubuntu/Debian: sudo apt install texlive-latex-base\n"
@@ -4356,7 +4358,7 @@ msgstr ""
 
 #: setzer/dialogs/open_session/open_session.py:44
 #: setzer/dialogs/save_session/save_session.py:49
-msgid "Setzer Session"
+msgid "NeoSetzer Session"
 msgstr ""
 
 #: setzer/dialogs/preamble_assistant.py:72
@@ -6847,7 +6849,7 @@ msgid "The selected BibTeX path is not a regular file"
 msgstr ""
 
 #: setzer/document/bibtex/file_session.py:82
-msgid "The bibliography changed outside Setzer"
+msgid "The bibliography changed outside NeoSetzer"
 msgstr ""
 
 #: setzer/document/build_system/builder/builder_build_latex.py:621
@@ -7120,7 +7122,7 @@ msgid "No typeset crop available"
 msgstr ""
 
 #: setzer/document/preview/preview_controller.py:478
-#: setzer/workspace/actions/actions.py:1520
+#: setzer/workspace/actions/actions.py:1504
 msgid "Select text or an image inside the page area"
 msgstr ""
 
@@ -7206,7 +7208,7 @@ msgid "Printing failed: {message}"
 msgstr ""
 
 #: setzer/document/preview/preview.py:2429
-#: setzer/workspace/actions/actions.py:1530
+#: setzer/workspace/actions/actions.py:1514
 msgid "Sync data is being updated in the background. Try again in a moment."
 msgstr ""
 
@@ -7647,32 +7649,32 @@ msgstr ""
 msgid "Other Documents"
 msgstr ""
 
-#: setzer/popovers/document_switcher/document_switcher.py:141
+#: setzer/popovers/document_switcher/document_switcher.py:140
 #: setzer/workspace/sidebar/document_structure_page/files_viewgtk.py:244
 #: setzer/workspace/sidebar/git/git_section_viewgtk.py:501
 msgid "Copy Path"
 msgstr ""
 
-#: setzer/popovers/document_switcher/document_switcher.py:146
+#: setzer/popovers/document_switcher/document_switcher.py:145
 #: setzer/workspace/sidebar/document_structure_page/files_viewgtk.py:245
 #: setzer/workspace/sidebar/git/git_section_viewgtk.py:502
 msgid "Copy Relative Path"
 msgstr ""
 
-#: setzer/popovers/document_switcher/document_switcher.py:151
+#: setzer/popovers/document_switcher/document_switcher.py:150
 #: setzer/workspace/sidebar/document_structure_page/files_viewgtk.py:246
 msgid "Open Containing Folder"
 msgstr ""
 
-#: setzer/popovers/document_switcher/document_switcher.py:158
+#: setzer/popovers/document_switcher/document_switcher.py:157
 msgid "Close Others"
 msgstr ""
 
-#: setzer/popovers/document_switcher/document_switcher.py:363
+#: setzer/popovers/document_switcher/document_switcher.py:362
 msgid "Select Root Document"
 msgstr ""
 
-#: setzer/popovers/document_switcher/document_switcher.py:376
+#: setzer/popovers/document_switcher/document_switcher.py:375
 #: setzer/popovers/document_switcher/document_switcher_viewgtk.py:34
 #: setzer/popovers/document_switcher/document_switcher_viewgtk.py:138
 msgid "Open Documents"
@@ -8376,46 +8378,46 @@ msgstr ""
 msgid "Choose File"
 msgstr ""
 
-#: setzer/workspace/actions/actions.py:536
+#: setzer/workspace/actions/actions.py:542
 msgid "No .tex files were found in your Templates folder."
 msgstr ""
 
-#: setzer/workspace/actions/actions.py:543
-#: setzer/workspace/actions/actions.py:573
+#: setzer/workspace/actions/actions.py:549
+#: setzer/workspace/actions/actions.py:579
 msgid "Create document from template"
 msgstr ""
 
-#: setzer/workspace/actions/actions.py:544
+#: setzer/workspace/actions/actions.py:550
 msgid "Choose a LaTeX template, then choose where to create its new copy."
 msgstr ""
 
-#: setzer/workspace/actions/actions.py:547
+#: setzer/workspace/actions/actions.py:553
 msgid "Choose location"
 msgstr ""
 
-#: setzer/workspace/actions/actions.py:594
+#: setzer/workspace/actions/actions.py:600
 msgid "The selected destination is not a local file."
 msgstr ""
 
-#: setzer/workspace/actions/actions.py:1546
-#: setzer/workspace/actions/actions.py:1551
-#: setzer/workspace/actions/actions.py:1561
+#: setzer/workspace/actions/actions.py:1530
+#: setzer/workspace/actions/actions.py:1535
+#: setzer/workspace/actions/actions.py:1545
 msgid "Could not map the PDF selection to source. Build the document first."
 msgstr ""
 
-#: setzer/workspace/actions/actions.py:2379
+#: setzer/workspace/actions/actions.py:2363
 msgid "Could not find “{}” in the PDF"
 msgstr ""
 
-#: setzer/workspace/actions/actions.py:2425
+#: setzer/workspace/actions/actions.py:2409
 msgid "Could not render “{}” as an image"
 msgstr ""
 
-#: setzer/workspace/actions/actions.py:2431
+#: setzer/workspace/actions/actions.py:2415
 msgid "“{}” copied as an image"
 msgstr ""
 
-#: setzer/workspace/actions/actions.py:2433
+#: setzer/workspace/actions/actions.py:2417
 msgid "Could not copy “{}” as an image"
 msgstr ""
 
@@ -8472,10 +8474,6 @@ msgstr ""
 #: setzer/workspace/headerbar/headerbar_viewgtk.py:96
 #: setzer/workspace/headerbar/headerbar_viewgtk.py:99
 msgid "Toggle preview panel (PDF Preview / Help)"
-msgstr ""
-
-#: setzer/workspace/headerbar/headerbar_viewgtk.py:149
-msgid "Welcome to Setzer"
 msgstr ""
 
 #: setzer/workspace/help_panel/help_panel_presenter.py:60
@@ -9350,34 +9348,34 @@ msgstr ""
 msgid "Close Tab"
 msgstr ""
 
-#: setzer/workspace/welcome_screen/welcome_screen.py:203
+#: setzer/workspace/welcome_screen/welcome_screen.py:196
 msgid "Changed on disk since last opened"
 msgstr ""
 
-#: setzer/workspace/welcome_screen/welcome_screen.py:229
-#: setzer/workspace/welcome_screen/welcome_screen.py:231
+#: setzer/workspace/welcome_screen/welcome_screen.py:222
+#: setzer/workspace/welcome_screen/welcome_screen.py:224
 msgid "Remove from recent list"
 msgstr ""
 
-#: setzer/workspace/welcome_screen/welcome_screen.py:268
-#: setzer/workspace/welcome_screen/welcome_screen.py:270
+#: setzer/workspace/welcome_screen/welcome_screen.py:261
+#: setzer/workspace/welcome_screen/welcome_screen.py:263
 msgid "Unpin"
 msgstr ""
 
-#: setzer/workspace/welcome_screen/welcome_screen.py:268
-#: setzer/workspace/welcome_screen/welcome_screen.py:270
+#: setzer/workspace/welcome_screen/welcome_screen.py:261
+#: setzer/workspace/welcome_screen/welcome_screen.py:263
 msgid "Pin"
 msgstr ""
 
-#: setzer/workspace/welcome_screen/welcome_screen.py:304
+#: setzer/workspace/welcome_screen/welcome_screen.py:297
 msgid "Clear Recent List?"
 msgstr ""
 
-#: setzer/workspace/welcome_screen/welcome_screen.py:305
+#: setzer/workspace/welcome_screen/welcome_screen.py:298
 msgid "This does not delete the files themselves."
 msgstr ""
 
-#: setzer/workspace/welcome_screen/welcome_screen.py:307
+#: setzer/workspace/welcome_screen/welcome_screen.py:300
 msgid "Clear"
 msgstr ""
 
@@ -9419,10 +9417,6 @@ msgstr ""
 msgid "Documents you open will appear here for quick access."
 msgstr ""
 
-#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:166
-msgid "Recently closed"
-msgstr ""
-
 #: setzer/workspace/workspace.py:250
 #, python-brace-format
 msgid "{name} is already open"
@@ -9433,19 +9427,19 @@ msgstr ""
 msgid "Untitled Document {number}"
 msgstr ""
 
-#: setzer/workspace/workspace.py:1026
+#: setzer/workspace/workspace.py:1032
 #, python-brace-format
 msgid ""
 "Session loaded, but no documents could be opened (files may have been moved "
 "or deleted): {name}"
 msgstr ""
 
-#: setzer/workspace/workspace.py:1042
+#: setzer/workspace/workspace.py:1048
 #, python-brace-format
 msgid "Could not open session: {name}"
 msgstr ""
 
-#: setzer/workspace/workspace.py:1329
+#: setzer/workspace/workspace.py:1335
 #, python-brace-format
 msgid "Could not save workspace state: {error}"
 msgstr ""
