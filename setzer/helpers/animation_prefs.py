@@ -23,6 +23,8 @@
 管理器和 Adw.Window/Adw.Dialog 的呈现动画，用户明确要求保留。
 
 因此本模块绝不做「全局常关 gtk-enable-animations」：那会连窗口动画一起关掉。
+系统层面（GNOME 无障碍「减少动画」对应 gtk-enable-animations=False）与本地
+偏好取或：任一为真即减弱；系统值只读，绝不常关。
 取而代之：
   - Gtk.Stack：transition-type 置 NONE、duration 置 0；
   - Gtk.Revealer：**只**把 duration 置 0，transition-type 保留原来的滑动类型。
@@ -62,6 +64,14 @@ _registered = weakref.WeakSet()
 _reduced = False
 _settings = None
 _observing = False
+# 系统级「减弱动画」：GtkSettings:gtk-enable-animations 为 False 时视为
+# 用户已在无障碍设置里要求减少动效，应用偏好只能再往上加，不能反向覆盖。
+_system_reduced = False
+_gtk_settings = None
+_gtk_settings_handler = None
+# no_transition() 自己翻转 gtk-enable-animations 时置位，避免把自己的
+# 临时改动当成系统设置变化再触发一次 apply_mode()。
+_suppress_system_notify = False
 
 # Gtk.StackTransitionType.NONE 与 Gtk.RevealerTransitionType.NONE 同为 0，
 # 且 PyGObject 接受把 int 赋给枚举属性。减弱动画时只有 Stack 用这个值，
@@ -71,16 +81,16 @@ _NONE = 0
 
 def install(settings):
     '''启动时接入 Settings（见 setzer.in 的 activate()）。幂等。'''
-    global _settings, _reduced, _observing
+    global _settings, _observing
     # 先读值再赋值：读失败时不留半初始化的模块状态（_settings 已置但没接上
     # 观察者 → 惰性自举永远不再重试，偏好从此失效）。
     reduced = bool(settings.get_value('preferences', 'reduce_animations'))
     _settings = settings
-    _reduced = reduced
+    _attach_gtk_settings()
+    _recompute_reduced(pref=reduced, force_apply=True)
     if not _observing:
         settings.connect('settings_changed', _on_settings_changed)
         _observing = True
-    apply_mode()
 
 
 def _ensure_installed():
@@ -114,12 +124,64 @@ def _on_settings_changed(observable, parameter=None):
     section, item, _value = parameter or (None, None, None)
     if section != 'preferences' or item not in (None, 'reduce_animations'):
         return
+    _recompute_reduced()
+
+
+def _recompute_reduced(pref=None, force_apply=False):
+    '''合并「应用偏好」与「系统减弱动画」，变化时重落所有已登记控件。'''
     global _reduced
-    reduced = bool(_settings.get_value('preferences', 'reduce_animations'))
-    if reduced == _reduced:
+    if pref is None:
+        pref = False
+        if _settings is not None:
+            try:
+                pref = bool(_settings.get_value('preferences', 'reduce_animations'))
+            except Exception:
+                pref = False
+    value = bool(pref) or _system_reduced
+    changed = value != _reduced
+    _reduced = value
+    if changed or force_apply:
+        apply_mode()
+
+
+def _attach_gtk_settings():
+    '''接上 GtkSettings 的动画开关，并把系统当前值纳入判断。
+
+    GTK / GNOME 无障碍里的「减少动画」通过 gtk-enable-animations=False
+    生效；应用自己的偏好只能在此基础上追加，不能反向覆盖。
+    '''
+    global _gtk_settings, _gtk_settings_handler
+    gtk_settings = _default_gtk_settings()
+    if gtk_settings is None or gtk_settings is _gtk_settings:
         return
-    _reduced = reduced
-    apply_mode()
+    _gtk_settings = gtk_settings
+    connect = getattr(gtk_settings, 'connect', None)
+    if connect is not None:
+        try:
+            _gtk_settings_handler = connect(
+                'notify::gtk-enable-animations', _on_gtk_animations_changed)
+        except Exception:
+            _gtk_settings_handler = None
+    _read_system_reduced()
+
+
+def _read_system_reduced():
+    global _system_reduced
+    if _gtk_settings is None:
+        _system_reduced = False
+        return
+    try:
+        enabled = _gtk_settings.get_property('gtk-enable-animations')
+    except Exception:
+        enabled = True
+    _system_reduced = not bool(enabled)
+
+
+def _on_gtk_animations_changed(*_args):
+    if _suppress_system_notify:
+        return
+    _read_system_reduced()
+    _recompute_reduced()
 
 
 def set_transition(widget, transition_type, duration=200):
@@ -196,7 +258,11 @@ def no_transition():
     adw_animation_update_state 里读该设置并直接跳到末值，所以只需覆盖到
     set_show_sidebar 这一次同步调用；with 退出即恢复，此刻尚无其它动画因
     这次翻转而启动。
+
+    翻转期间置 _suppress_system_notify：这次变化是我们自己造成的，不能再
+    当系统设置变化触发 _recompute_reduced()。
     '''
+    global _suppress_system_notify
     if not is_reduced():
         yield
         return
@@ -211,6 +277,7 @@ def no_transition():
     if not previous:
         yield
         return
+    _suppress_system_notify = True
     try:
         gtk_settings.set_property('gtk-enable-animations', False)
         yield
@@ -219,6 +286,7 @@ def no_transition():
             gtk_settings.set_property('gtk-enable-animations', previous)
         except Exception:
             pass
+        _suppress_system_notify = False
 
 
 def set_show_sidebar(split_view, show):
@@ -229,8 +297,20 @@ def set_show_sidebar(split_view, show):
 
 def reset():
     '''仅供单测：清空模块状态与登记表。'''
-    global _settings, _reduced, _observing
+    global _settings, _reduced, _observing, _system_reduced
+    global _gtk_settings, _gtk_settings_handler, _suppress_system_notify
+    if _gtk_settings is not None and _gtk_settings_handler is not None:
+        disconnect = getattr(_gtk_settings, 'disconnect', None)
+        if disconnect is not None:
+            try:
+                disconnect(_gtk_settings_handler)
+            except Exception:
+                pass
     _settings = None
     _reduced = False
+    _system_reduced = False
+    _gtk_settings = None
+    _gtk_settings_handler = None
+    _suppress_system_notify = False
     _observing = False
     _registered.clear()

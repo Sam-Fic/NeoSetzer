@@ -81,6 +81,7 @@ class FakeGtkSettings:
     def __init__(self, enable_animations=True):
         self.props = {'gtk-enable-animations': enable_animations}
         self.history = []
+        self.handlers = {}
 
     def get_property(self, name):
         return self.props[name]
@@ -88,6 +89,18 @@ class FakeGtkSettings:
     def set_property(self, name, value):
         self.props[name] = value
         self.history.append(value)
+        if name == 'gtk-enable-animations':
+            for callback in self.handlers.get('notify::gtk-enable-animations', ()):
+                callback(self, None)
+
+    def connect(self, signal, callback):
+        self.handlers.setdefault(signal, []).append(callback)
+        return len(self.handlers[signal])
+
+    def disconnect(self, handler_id):
+        for callbacks in self.handlers.values():
+            if 0 < handler_id <= len(callbacks):
+                callbacks.pop(handler_id - 1)
 
 
 class AnimationPrefsTestCase(unittest.TestCase):
@@ -419,6 +432,50 @@ class TestSidebarVisibilityUsesHelper(unittest.TestCase):
         body = self._method_source('update_preview_help_visibility')
         self.assertIn('animation_prefs.set_show_sidebar', body)
         self.assertNotIn('preview_split.set_show_sidebar', body)
+
+
+class TestSystemReducedMotion(AnimationPrefsTestCase):
+    '''系统无障碍「减少动画」= gtk-enable-animations False，与本偏好取或。'''
+
+    def install_with_gtk(self, reduce_animations=False, enable_animations=True):
+        gtk_settings = FakeGtkSettings(enable_animations)
+        original = ap.Gtk
+        ap.Gtk = SimpleNamespace(Settings=SimpleNamespace(
+            get_default=lambda: gtk_settings))
+        self.addCleanup(setattr, ap, 'Gtk', original)
+        ap.install(FakeSettings(reduce_animations))
+        return gtk_settings
+
+    def test_system_disabled_implies_reduced(self):
+        self.install_with_gtk(False, False)
+        self.assertTrue(ap.is_reduced())
+        widget = FakeWidget()
+        ap.set_transition(widget, 5, 200)
+        self.assertEqual(
+            (widget.transition_type, widget.transition_duration), (ap._NONE, 0))
+
+    def test_system_reenabled_restores_widgets(self):
+        gtk_settings = self.install_with_gtk(False, False)
+        widget = FakeWidget()
+        ap.set_transition(widget, 5, 200)
+        gtk_settings.set_property('gtk-enable-animations', True)
+        self.assertFalse(ap.is_reduced())
+        self.assertEqual(
+            (widget.transition_type, widget.transition_duration), (5, 200))
+
+    def test_app_preference_or_system(self):
+        gtk_settings = self.install_with_gtk(True, True)
+        self.assertTrue(ap.is_reduced())
+        gtk_settings.set_property('gtk-enable-animations', False)
+        self.assertTrue(ap.is_reduced())
+
+    def test_temporary_toggle_does_not_pollute_system_state(self):
+        '''no_transition 自己翻转开关时不能把它记成「系统要求减弱」。'''
+        self.install_with_gtk(True, True)
+        with ap.no_transition():
+            pass
+        self.assertTrue(ap.is_reduced())
+        self.assertFalse(ap._system_reduced)
 
 
 if __name__ == '__main__':
