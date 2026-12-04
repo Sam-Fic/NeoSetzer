@@ -178,6 +178,10 @@ class PageBuildSystem(object):
 
         self.view.copy_phitex_prompt_button.connect(
             'clicked', self.on_copy_install_prompt_clicked)
+        self.view.typst_prompt_button.connect(
+            'clicked', self.on_typst_prompt_clicked, 'typst')
+        self.view.tinymist_prompt_button.connect(
+            'clicked', self.on_typst_prompt_clicked, 'tinymist')
         self.view.phitex_update_check_switch.connect(
             'notify::active', self.on_phitex_update_check_toggled)
         self.view.phitex_upgrade_button.connect('clicked', self.on_phitex_upgrade_clicked)
@@ -284,6 +288,7 @@ class PageBuildSystem(object):
         icon = getattr(view, tool + '_status_icon')
         install_row = getattr(view, tool + '_install_row')
         install_link = getattr(view, tool + '_install_link')
+        prompt_button = getattr(view, tool + '_prompt_button')
         command = self.typst_rows[tool]['command']
         status = result.get('status', 'missing')
         path = result.get('path')
@@ -325,6 +330,7 @@ class PageBuildSystem(object):
             install_row.set_title(title)
             install_row.set_subtitle(subtitle)
             install_link.set_visible(status == 'missing' and not configured)
+            prompt_button.set_visible(status == 'missing' and not configured)
             if tool == 'tinymist':
                 self._update_tinymist_visibility()
             else:
@@ -636,8 +642,8 @@ class PageBuildSystem(object):
         若 --version 输出填满管道缓冲（约 64KB，tectonic 等会打印冗长版本
         信息），子进程阻塞在写管道上，process.wait() 永久挂起——后台线程
         泄漏且 UI 永远等不到检测结果。改用 DEVNULL 让内核直接丢弃输出，
-        既消除死锁风险又省去管道分配。配合 PreferencesDialog 的视图缓存
-        （init 只在首次打开执行一次），整个会话仅检测一次。
+        既消除死锁风险又省去管道分配。配合 PreferencesDialog 的视图缓存，
+        缓存期间整个会话仅检测一次；导入/全部重置后重建视图时会再检测一次。
         '''
         latex_interpreters = []
         # Windows 上设 CREATE_NO_WINDOW 避免弹出控制台窗口
@@ -767,6 +773,17 @@ class PageBuildSystem(object):
             row.set_tooltip_text(restart_note if live else None)
         self.view.option_texmf_home.set_tooltip_text(restart_note if live else None)
 
+    def _copy_agent_prompt(self, button, text):
+        '''复制提示词并就地把按钮图标换成对勾，2 秒后还原。
+
+        就地反馈：不弹 toast。"Copied" 这类瞬时提示会盖住紧接着要看的开关，
+        而按钮本身就在鼠标下，换图标既不打断视线也不用等它消失。
+        '''
+        clipboard = Gdk.Display.get_default().get_clipboard()
+        clipboard.set_content(Gdk.ContentProvider.new_for_value(text))
+        button.set_icon_name('object-select-symbolic')
+        GLib.timeout_add_seconds(2, self._reset_copy_button, button)
+
     def on_copy_install_prompt_clicked(self, button):
         '''把安装 PhiTeX 的说明复制进剪贴板，交给用户的 AI Agent 执行。
 
@@ -774,23 +791,40 @@ class PageBuildSystem(object):
         哪儿，让 Agent 自己查 PhiTeX 仓库——这里写死 URL 和哈希会随版本漂移，
         过时后反而误导。NeoSetzer 自己不下载、不执行远程脚本。
         '''
-        clipboard = Gdk.Display.get_default().get_clipboard()
         # 刻意只讲意图和约束、不给命令：命令、URL、校验和写死在这里就会随
         # PhiTeX 版本漂移，过时后是误导而不是帮助。约束留三条，都是这次适配
         # 实测踩到的：装进用户 PATH（免 sudo，否则每次构建弹权限）、装完要能
         # 验证、不要塞进 NeoSetzer 的包（AGPL-3.0-only 与 GPL-3 的打包纠缠）。
-        clipboard.set_content(Gdk.ContentProvider.new_for_value(_(
+        self._copy_agent_prompt(button, _(
             'Install PhiTeX on this computer for me: https://github.com/accl-kaust/PhiTeX '
             '— a separately built TeX engine I want to use as the LaTeX interpreter in '
             'NeoSetzer. Choose whatever is appropriate for this operating system, verify '
             'what you download, and install it so that `phitex` is on PATH for my user '
             'account without sudo and without writing into system directories. Then check '
             'it works and show me what you did. Do not compile PhiTeX into NeoSetzer or '
-            'bundle it in a NeoSetzer package.')))
-        # 就地反馈：不弹 toast。"Copied" 这类瞬时提示会盖住紧接着要看的开关，
-        # 而按钮本身就在鼠标下，换图标既不打断视线也不用等它消失。
-        button.set_icon_name('object-select-symbolic')
-        GLib.timeout_add_seconds(2, self._reset_copy_button, button)
+            'bundle it in a NeoSetzer package.'))
+
+    def on_typst_prompt_clicked(self, button, tool):
+        '''把安装 typst/tinymist 的说明复制给用户的 AI Agent，思路同 PhiTeX：
+        只讲意图与约束（用户 PATH、免 sudo、装完验证），不写死命令与校验和。'''
+        prompts = {
+            'typst': _(
+                'Install Typst on this computer for me: https://github.com/typst/typst '
+                '— the compiler NeoSetzer uses to build Typst documents. Choose whatever '
+                'is appropriate for this operating system, verify what you download, and '
+                'install it so that `typst` is on PATH for my user account without sudo '
+                'and without writing into system directories. Then check it works and '
+                'show me what you did.'),
+            'tinymist': _(
+                'Install Tinymist on this computer for me: '
+                'https://github.com/Myriad-Dreamin/tinymist — the language server '
+                'NeoSetzer uses for Typst completion, live diagnostics and live preview. '
+                'Choose whatever is appropriate for this operating system, verify what '
+                'you download, and install it so that `tinymist` is on PATH for my user '
+                'account without sudo and without writing into system directories. Then '
+                'check it works and show me what you did.'),
+        }
+        self._copy_agent_prompt(button, prompts[tool])
 
     def _reset_copy_button(self, button):
         button.set_icon_name('edit-copy-symbolic')
@@ -991,7 +1025,7 @@ flatpak install org.freedesktop.Sdk.Extension.texlive''')
         # 下载执行远程脚本。
         self.install_phitex_row = Adw.ActionRow()
         self.install_phitex_row.set_title(_('Install PhiTeX'))
-        self.install_phitex_row.set_subtitle(_('Not found on this machine. Copy the instructions and hand them to an AI agent — it will fetch and verify the release for your platform.'))
+        self.install_phitex_row.set_subtitle(_('Not found on this machine. Copy the instructions and hand them to an AI agent, or open the project page to install it yourself.'))
         self.copy_phitex_prompt_button = Gtk.Button()
         self.copy_phitex_prompt_button.set_icon_name('edit-copy-symbolic')
         self.copy_phitex_prompt_button.set_valign(Gtk.Align.CENTER)
@@ -1002,6 +1036,10 @@ flatpak install org.freedesktop.Sdk.Extension.texlive''')
             [_('Copy the installation instructions to the clipboard')])
         self.install_phitex_row.add_suffix(self.copy_phitex_prompt_button)
         self.install_phitex_row.set_activatable_widget(self.copy_phitex_prompt_button)
+        # 手动安装入口：打开项目页自己下载，与提示词路径二选一。
+        self.phitex_website_button = self._create_install_button(
+            _('Get PhiTeX'), 'https://github.com/accl-kaust/PhiTeX')
+        self.install_phitex_row.add_suffix(self.phitex_website_button)
         # 同上：检测结果回来之前先藏起来。
         self.install_phitex_row.set_visible(False)
         self.group_interpreter.add(self.install_phitex_row)
@@ -1066,6 +1104,9 @@ flatpak install org.freedesktop.Sdk.Extension.texlive''')
         self.typst_install_row.set_title(_('Typst not found'))
         self.typst_install_row.set_subtitle(
             _('Install it, choose its executable, or add its directory to PATH.'))
+        self.typst_prompt_button = self._create_icon_button(
+            'edit-copy-symbolic', _('Copy the installation instructions to the clipboard'))
+        self.typst_install_row.add_suffix(self.typst_prompt_button)
         self.typst_install_link = self._create_install_button(
             _('Get Typst'), 'https://github.com/typst/typst/releases')
         self.typst_install_row.add_suffix(self.typst_install_link)
@@ -1084,6 +1125,9 @@ flatpak install org.freedesktop.Sdk.Extension.texlive''')
         self.tinymist_install_row.set_title(_('Tinymist not found'))
         self.tinymist_install_row.set_subtitle(
             _('Typst builds still work without Tinymist. Install it for language features and live preview.'))
+        self.tinymist_prompt_button = self._create_icon_button(
+            'edit-copy-symbolic', _('Copy the installation instructions to the clipboard'))
+        self.tinymist_install_row.add_suffix(self.tinymist_prompt_button)
         self.tinymist_install_link = self._create_install_button(
             _('Get Tinymist'), 'https://github.com/Myriad-Dreamin/tinymist')
         self.tinymist_install_row.add_suffix(self.tinymist_install_link)
