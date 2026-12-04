@@ -127,19 +127,19 @@ shot() { xwd -root -silent > f.xwd && ffmpeg -y -loglevel error -i f.xwd f.png; 
 ```bash
 niri msg action focus-window --id <N>
 niri msg action screenshot-window --path /tmp/shot.png
-# 窗口 id：niri msg windows | grep -B4 "org.cvfosammmm.Setzer"
+# 窗口 id：niri msg windows | grep -B4 "org.cvfosammmm.NeoSetzer"
 ```
 
 **2. 程序化驱动 UI**（窗口级 GAction 全部可用，见 `shortcut_accels.py` 注册的 `win.*` 动作）：
 
 ```bash
-gdbus call --session --dest org.cvfosammmm.Setzer \
-  --object-path /org/cvfosammmm/Setzer/window/1 \
+gdbus call --session --dest org.cvfosammmm.NeoSetzer \
+  --object-path /org/cvfosammmm/NeoSetzer/window/1 \
   --method org.gtk.Actions.Activate <action> "[]" "{}"
 # 返回 () 即成功
 ```
 
-**3. 会话恢复路径**：直接改 `~/.config/setzer/settings.json` 的 `window_state`（`show_git`、`sidebar_page` 等）再重启应用，比点按钮可靠。
+**3. 会话恢复路径**：直接改 `~/.config/neosetzer/settings.json` 的 `window_state`（`show_git`、`sidebar_page` 等）再重启应用，比点按钮可靠。
 
 ## 4 共同纪律
 

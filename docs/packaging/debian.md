@@ -8,9 +8,11 @@ NeoSetzer 的 Debian x64 安装包由 GitHub Actions 在 **Ubuntu 24.04** 上构
 
 | 文件 | 适用范围 | 说明 |
 |---|---|---|
-| `setzer_<version>_amd64.deb` | Debian/Ubuntu x64 | 使用 `dpkg-deb` 构建的安装包。 |
+| `setzer_<version>_amd64.deb` | Debian/Ubuntu x64 | 使用 `dpkg-deb` 构建的安装包。**deb 包名是 `neosetzer`**（与上游 Setzer 的官方包 `setzer` 区分），但安装后的命令仍是 `setzer`。 |
 
 当前包通过 `Depends` 使用发行版提供的运行时；**Ubuntu 26.04+** 和 **Debian 14+** 是经过工作流验证的目标环境（冒烟容器为 Ubuntu 26.04）。
+
+> **与上游 Setzer 的共存**：Debian 官方仓库里有上游 Setzer 的包（包名 `setzer`，由 Debian Science Maintainers 维护，stable/testing/unstable 均有）。本包用 `neosetzer` 作包名并声明 `Conflicts: setzer` + `Replaces: setzer`：两者都提供 `/usr/bin/setzer`，同名会让 dpkg 报文件冲突而装不上；装本包时 apt 会提示卸载上游那个。两者**不**能共存。
 
 ## 依赖模型
 
@@ -33,7 +35,9 @@ NeoSetzer 的 Debian x64 安装包由 GitHub Actions 在 **Ubuntu 24.04** 上构
 
 侧栏内嵌 Agent 终端依赖 `Vte-3.91` typelib（GTK4 绑定；注意 `Vte-2.91` 是 GTK3 绑定，与本应用的 GTK4 不兼容），已作为 **Recommends**（`gir1.2-vte-3.91`）写入工作流 `control` 元数据。它是可选依赖：缺失时应用正常启动，AI 发送自动回退到外部终端 + 剪贴板，不阻塞主流程。
 
-若后续引入 Flatpak 打包：需核实 `org.gnome.Platform` 运行时是否携带 `Vte-3.91` typelib（GNOME 运行时通常包含）；缺失时在 manifest 中追加 `vte` 模块（gtk4 分支）。仓库根的 `org.cvfosammmm.Setzer.json` 即当前 Flatpak manifest。
+若后续引入 Flatpak 打包：需核实 `org.gnome.Platform` 运行时是否携带 `Vte-3.91` typelib（GNOME 运行时通常包含）；缺失时在 manifest 中追加 `vte` 模块（gtk4 分支）。仓库根的 `org.cvfosammmm.NeoSetzer.json` 是当前 Flatpak manifest。
+
+> **本 fork 未上架 Flathub。** 该 manifest 仅供自行 `flatpak-builder` 构建参考，不是 Flathub 官方发布物。
 
 ## 正式发布
 

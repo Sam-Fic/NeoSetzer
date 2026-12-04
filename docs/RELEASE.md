@@ -47,7 +47,7 @@ git log "v${PREV_VERSION}..HEAD" --oneline
 sed -i "s/version: '[0-9]*'/version: '${NEW_VERSION}'/" meson.build
 ```
 
-在 [data/org.cvfosammmm.Setzer.metainfo.xml.in](../data/org.cvfosammmm.Setzer.metainfo.xml.in) 的 `<releases>` 顶部增加：
+在 [data/org.cvfosammmm.NeoSetzer.metainfo.xml.in](../data/org.cvfosammmm.NeoSetzer.metainfo.xml.in) 的 `<releases>` 顶部增加：
 
 ```xml
 <release version="${NEW_VERSION}" date="YYYY-MM-DD">
@@ -62,7 +62,7 @@ sed -i "s/version: '[0-9]*'/version: '${NEW_VERSION}'/" meson.build
 ### 4. 提交并创建标签
 
 ```bash
-git add meson.build CHANGELOG.md data/org.cvfosammmm.Setzer.metainfo.xml.in
+git add meson.build CHANGELOG.md data/org.cvfosammmm.NeoSetzer.metainfo.xml.in
 git commit -m "release: version ${NEW_VERSION}"
 git tag -a "v${NEW_VERSION}" -m "NeoSetzer ${NEW_VERSION}"
 git push origin master "v${NEW_VERSION}"
@@ -129,7 +129,7 @@ gh run list --repo Sam-Fic/NeoSetzer --limit 5
 ```bash
 # 修正 meson.build 版本号；若 metainfo 也写错，在同一提交中一并修正
 # 提交、更新标签、强制推送
-git add meson.build data/org.cvfosammmm.Setzer.metainfo.xml.in
+git add meson.build data/org.cvfosammmm.NeoSetzer.metainfo.xml.in
 git commit -m "chore: fix release metadata for ${NEW_VERSION}"
 git tag -d "v${NEW_VERSION}"
 git tag -a "v${NEW_VERSION}" -m "NeoSetzer ${NEW_VERSION}"
