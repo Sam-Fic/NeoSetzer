@@ -4,12 +4,15 @@
 
 | 章节 | 覆盖内容 |
 |------|----------|
-| 1 弹层与通知 | Banner、ToastOverlay |
-| 2 行与分段控件 | ActionRow、Toggle / ToggleGroup、图标名 |
+| 1 弹层与通知 | Banner、ToastOverlay、菜单生命周期 |
+| 2 行与分段控件 | ActionRow、ComboRow、Toggle / ToggleGroup、图标名 |
 | 3 顶栏与容器 | HeaderBar reparent、ScrolledWindow 中的卡片 |
 | 4 文本与绘制 | TextBuffer / TextTag、滚动判稳、离屏截图 |
 | 5 事件与动画 | 手势、FrameClock、过渡动画、绑定可用性 |
 | 6 无显示环境与测试 | headless SIGSEGV、守卫判据、属性探查 |
+| 7 SyncTeX 与预览跳转 | 非 TeX 输入、坐标解析、文本匹配、编译后滚动边界 |
+| 8 快捷键解析 | accelerator 字符串书写规则 |
+| 9 无障碍与主题状态 | AccessibleProperty / State、高对比度、主题色缓存 |
 
 ## 1 弹层与通知
 
@@ -36,7 +39,9 @@ content → toast_overlay → toolbar_view → dialog.set_child(...)
 
 菜单项点击后的真实顺序是 `closed → activate`。在 `closed` 回调里立即 `unparent()`，会断开菜单项到父 widget 的 `win.*` 动作组查找；立即清空共享上下文，则会让 activate 回调读到 `None`。两种都会表现为菜单能弹出、点击却无反应。
 
-临时菜单在 `closed` 中只用 `GLib.idle_add` 调度清理；idle 里先 `unparent()` 再清目标，并用 popover 身份防止旧菜单误清新菜单。编辑弹窗也要排在清理之后 present，避免 grab 冲突。先例：[ai_page.py](../../setzer/workspace/sidebar/ai_page/ai_page.py)。
+临时菜单在 `closed` 中只用 `GLib.idle_add` 调度清理；idle 里先 `unparent()` 再清目标，并用 popover 身份防止旧菜单误清新菜单。编辑弹窗也要排在清理之后 present，避免 grab 冲突。先例：[ai_page.py](../../setzer/workspace/sidebar/ai_page/ai_page.py)。持久菜单在 `unmap` 时清理右键专属上下文，避免残留到 F12 菜单或下一次右键。
+
+同步 `popup()` 若因事件序列或 grab 冲突立即关闭，延迟到 `GLib.idle_add` 再弹；该延迟只用于确实冲突的入口，不全局照搬。
 
 ## 2 行与分段控件
 
@@ -47,6 +52,7 @@ content → toast_overlay → toolbar_view → dialog.set_child(...)
 ### 2.2 Adw.Toggle 是纯 GObject，不是 Widget
 
 - 没有 `set_visible`——隐藏只能从 `ToggleGroup` 里 `remove`；置灰可用 `enabled` 属性。
+- 没有 `update_property` / `set_accessible_role`（调用即 AttributeError）：无障碍名不能补在 model 上。真正进入无障碍树的是 `ToggleGroup` 内部生成的私有 `Adw.ToggleButton`——Typelib 未导出（`Adw.ToggleButton` 取不到），只能用 `get_first_child()` 遍历子件；子件按 `Separator, ToggleButton, Separator, ToggleButton…` 交替排列，与 `get_toggle(i)` 的 model 顺序一一对应。统一走 [helpers/a11y.py](../../setzer/helpers/a11y.py) 的 `label_toggle_group(group)`，增删档位重建后要重新调用。
 - `Adw.ToggleGroup` 只有 `add` / `remove` / `remove_all`，**没有 `insert`**：往中间插档位只能 `remove_all` 后按序重建，普通 `add` 一律追加到末尾。动态档位通常只能接受「排在最后」。
 
 ### 2.3 动态增删档位必须按 name 定位
@@ -59,7 +65,11 @@ content → toast_overlay → toolbar_view → dialog.set_child(...)
 
 同步回调里用 `_syncing_*` 标志位压掉程序化触发的回环（设计规范见 [ui-guidelines](../ui-guidelines.md) 6.3）。
 
-### 2.4 图标名先查主题
+### 2.4 ComboRow.set_model 会同步选中第 0 项并触发写回
+
+重建选项时，先读取当前 active 值，再调用 `set_model()`；用 `_rebuilding_combo` 一类守卫包住程序性重建和 `set_selected()`，防止 `notify::selected` / `notify::selected-item` 把临时第 0 项写回设置。顺序应是「读旧值 → 重建并恢复选中项 → 解除守卫」，不要先 `set_model` 再读 active。无头测试未必触发该同步信号，涉及真实 ComboRow 的修改仍需 GUI 验证。正确先例：[page_appearance.py](../../setzer/dialogs/preferences/pages/page_appearance.py) 的 `_rebuild_tool_combo`。
+
+### 2.5 图标名先查主题
 
 图标名不在 Adwaita 主题里时会退化成破图标（如 `changes-prevent-symbolic` 只存在于 breeze / HighContrast）。双栏/对照语义用 `view-dual-symbolic`（Adwaita `symbolic/actions`）。查法：
 
@@ -118,7 +128,7 @@ GTK4 中 widget 一旦 `set_layout_manager(...)`，分配走 layout manager 的
 
 ### 4.3 TextTag 的 foreground 只认具体颜色
 
-`'alpha(currentColor, 0.45)'` 这类 CSS 函数会被 GTK 打 WARNING 并忽略；写死 `#8a8a8a` 之类即可（`background` 支持 `rgba(...)`）。
+`'alpha(currentColor, 0.45)'` 这类 CSS 函数会被 GTK 打 WARNING 并忽略；`foreground` 必须是具体颜色值，`background_rgba` 可使用 `Gdk.RGBA`。不要为此写死 `#8a8a8a` 等固定灰值：从 `ColorManager.get_ui_color('view_fg_color')` 等语义色取得颜色，需要 dim 时复制 RGBA 并使用 `ColorManager.OPACITY_DIM`，再用 `foreground_rgba` 设置；主题切换时同步更新标签。编辑器语法高亮使用用户配色方案的 foreground，不属于 UI 灰阶层级。
 
 ### 4.4 scroll_to_mark 是渐进生效的，idle 判稳会假稳定
 
@@ -129,7 +139,11 @@ GTK4 `TextView.scroll_to_mark` 的对齐跨多帧逐步逼近（实测滚动值�
 
 先例：[actions.py](../../setzer/workspace/actions/actions.py) 的 `_ai_annotate_when_view_settled` / `_ai_reanchor_annotation_popover`。
 
-### 4.5 离屏截图
+### 4.5 TextBuffer.create_tag 同名不会更新已有 tag
+
+对已存在的 tag 名再次 `create_tag()` 会打 `A tag named 'x' is already in the tag table` WARNING，并返回一个**未加入 tag table** 的新对象（表内仍是旧 tag）；拿它 `apply_tag()` 不可靠。正确做法：tag 只在构造时建一次并保存引用，主题切换时用 `tag.set_property('background-rgba', 新值)` 更新。先例：diff 对话框的 `diff-removed` / `diff-added`（[diff_dialog.py](../../setzer/workspace/sidebar/git/diff_dialog.py)）。
+
+### 4.6 离屏截图
 
 ```python
 paintable = Gtk.WidgetPaintable.new(widget)
@@ -151,15 +165,15 @@ paintable = Gtk.WidgetPaintable.new(widget)
 
 `Gdk.FrameClock::after-paint` 处理器只收 `clock` 一个参数，且 `return False` **不会**断开连接（每帧重入，泄漏）。要自动注销用 `widget.add_tick_callback(cb)`（签名 `(widget, frame_clock)`）。
 
-### 5.3 过渡动画统一走 animation_prefs
+### 5.3 RevealerTransitionType.NONE 不等于零高度
 
-所有 Stack / Revealer 过渡经 [animation_prefs.py](../../setzer/helpers/animation_prefs.py) 的 `set_transition()` 设置，**禁止裸调 `set_transition_type`**——CI 的 AST 检查会拦截（[test_animation_prefs.py](../../tests/python/test_animation_prefs.py)），保证「减弱动画」偏好一处生效。
-
-注意：`RevealerTransitionType.NONE` 收起时仍按子控件全高申请尺寸。需要完全收起：Stack 用 `NONE` + duration 0；Revealer 保留滑动 type + duration 0。
+过渡入口、禁止裸调 `set_transition_type` 及 CI 检查统一见 [ui-guidelines 8.2](../ui-guidelines.md#82-动画)。额外注意：`RevealerTransitionType.NONE` 收起时仍按子控件全高申请尺寸。需要完全收起：Stack 用 `NONE` + duration 0；Revealer 保留滑动 type + duration 0。
 
 ### 5.4 系统 GTK 版本号 ≠ PyGObject 绑定可用性
 
 `GtkWidget.set_height_request`（GTK 4.12+）在当前 PyGObject 绑定上不存在（GTK 库 4.22 也没有），调用即 AttributeError。等价写法 `widget.set_size_request(-1, 72)`。**新 widget 方法用前先 `hasattr` 验证。**
+
+同类误判：设置无障碍属性抛 `TypeError` 时先核对调用形状（`update_property` / `update_state` 需要「属性列表 + 值列表」两个序列），不要归因于 PyGObject 版本并用 `except` 吞掉。先例：结构树 `LEVEL` / 展开状态、符号面板名称因此静默失效，实为单值调用。
 
 ## 6 无显示环境与测试
 
@@ -173,6 +187,54 @@ GTK ≥ 4.14 的无显示环境下 `Gtk.init()` **成功**、`Gdk.Display.get_de
 ### 6.2 无显示环境可以探查 API
 
 真构造 Banner / ToggleGroup 等 widget 需要显示；无显示环境可 `Adw.Banner.list_properties()` / `dir(Adw.ToggleGroup)` 列属性做 API 断言，不需要起显示。UI 目检的替代流程见 [ui-verification.md](ui-verification.md)。
+
+## 7 SyncTeX 与预览跳转
+
+### 7.1 不要给输入文件类型或根文档加额外门控
+
+反向跳转的 `Input:` 可能来自 `.tex`、`.bbl`、`.bib`、代码清单等非 TeX 文件。只要路径非空，就应走统一的打开/跳转流程；同文件直接跳转，跨文件按工作区、显式根文档或文件名解析。不要重新加入「仅限 `.tex`」或「必须已确定 root」的判断。先例：[builder_backward_sync.py](../../setzer/document/build_system/builder/builder_backward_sync.py)。
+
+### 7.2 解析与文本匹配不能丢掉合法结果
+
+- `synctex view` 的 `h` 等坐标可能为负数，正则要允许负号；`Column` / `Offset` 也可能为负。
+- 源码行与 PDF 行比较前做 NFKC 标准化，并统一弯引号、破折号等字符。
+- PhiTeX 行号成片错位时，可用 [synctex_line_repair.py](../../setzer/helpers/synctex_line_repair.py) 做模糊匹配；必须保留覆盖率、最低得分和领先第二名的要求，重复行或证据不足时放弃修正，不能猜一个位置。
+- `.synctex.gz` 可能晚于 PDF 写入；等待同步文件时要校验 mtime，避免复制到上一轮产物。
+- `session where --at` 返回的 origins 已是该源码行的字形并集，不能再按 PDF 提取文本二次筛选。
+
+### 7.3 编译附带同步只高亮，显式正向同步才滚动
+
+`set_synctex_rectangles(..., scroll=False)` 只显示高亮，不移动视野，也不发出用于抬起独立预览窗口的 `synctex_forward`。手动编译、自动编译和保存并编译都走这一行为；只有 F7 / 工具栏的显式正向同步使用 `scroll=True`。空结果、无目标矩形或 `_scroll_to_rectangle()` 失败时也不应抬窗。回归测试：[test_preview_build_no_scroll.py](../../tests/python/test_preview_build_no_scroll.py)。
+
+## 8 快捷键解析
+
+### 8.1 accelerator 字符串解析大小写敏感
+
+GTK4 的 accelerator 解析写错不报错、只是永不触发或渲染成空白。标注规则与数据源见 [ui-guidelines 4.5](../ui-guidelines.md#45-快捷键标注)，书写规则如下：
+
+| 规则 | 正确 | 错误 | 后果 |
+|------|------|------|------|
+| 功能键 keysym 大写 | `F2`、`<Control>F2` | `f2`、`<Control>f2` | 解析返回 `NULL`：键不生效，快捷键窗口该行渲染成空白 |
+| 特殊键不带尖括号 | `Tab`、`<Shift>Tab` | `<Tab>` | 解析失败，菜单该列渲染成空白 |
+| 字母键小写 | `<Control>s` | `<Control>S` | 能解析，但与 `accelerator_name` 存储格式不一致，冲突检测漏判 |
+| 标点用 keysym 名 | `<Control>slash`、`<Control>period`、`<Control>quotedbl` | `<Control>/` | 解析失败 |
+
+校验：[test_shortcut_display_consistency.py](../../tests/python/test_shortcut_display_consistency.py) 钉住默认键位串语法、无重复绑定、注册表对齐与别名齐备。
+
+## 9 无障碍与主题状态
+
+### 9.1 AccessibleProperty / AccessibleState 的边界
+
+- `LABEL`、`LEVEL`、`VALUE_MIN` / `VALUE_MAX` / `VALUE_NOW` 在 `Gtk.AccessibleProperty`（GTK 4.22 实测存在；`VALUE_*` 较新，取用前用 `getattr` 兜底旧版本）。
+- `EXPANDED` 等交互状态在 `Gtk.AccessibleState`，**不在** Property；两者都要求 `update_property` / `update_state` 的序列形式。用 `getattr` 取不到时会得到 None，别让防御分支把「取错枚举」也静默吞掉。
+- 自绘可聚焦控件用 `:focus-visible` 画焦点（GTK 4.22 CSS 解析器接受），用 inset `box-shadow` 不改变尺寸。先例：`.split-resize-handle:focus-visible`。
+
+### 9.2 高对比度：GTK 与 libadwaita 是两个开关
+
+- `Adw.StyleManager:high-contrast` **只读**（没有 `set_high_contrast`），由桌面 `org.gnome.desktop.interface:contrast`（GNOME 48+）或 `gtk-theme` 名称决定。
+- GTK 侧 `Gtk.Settings:gtk-interface-contrast` 存在且可写（GTK 4.22 实测），应用自定义 CSS 的 `@media (prefers-contrast: more)` 以 GTK 的对比度状态为准。
+- 两者可能不一致：实测把 `gtk-interface-contrast` 置 1 时，`Adw.StyleManager.high-contrast` 仍为 False，Adw 组件仍按普通主题渲染。因此「应用自定义 CSS 的 HC 兜底」与「Adw 组件自身的 HC 外观」要分开验证（见 [ui-verification 1.4](ui-verification.md#14-高对比度与无障碍)）。
+- 主题色缓存（[ColorManager](../../setzer/app/color_manager.py)）必须同时监听 `notify::dark` 与 `notify::high-contrast`，否则 HC 切换后 Cairo 侧继续用旧色。
 
 ## 相关文档
 

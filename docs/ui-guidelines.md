@@ -8,10 +8,10 @@
 | 2 设计令牌 | 不透明度、间距 |
 | 3 排版与色彩 | 字号、颜色层级、图标、描边、高对比度 |
 | 4 控件规范 | 输入框、窗口失焦、无障碍名称、选择控件语义、快捷键标注 |
-| 5 布局与容器 | 通用布局、空状态、文本密集区入口 |
+| 5 布局与容器 | 通用布局、限宽、状态反馈、侧栏、滚动与响应式、Diff 审阅 |
 | 6 弹窗与浮层 | 弹窗、HeaderBar 按钮、分段控件、偏好行 |
 | 7 轻反馈与打断 | 打扰阶梯、节流与静默 |
-| 8 工程约定 | 翻译调用时机、动画、文案 |
+| 8 工程约定 | 翻译调用时机、动画、文案、界面缩放 |
 
 ## 1 设计原则（强制）
 
@@ -38,7 +38,7 @@
 | 阴影 | `strong` | 0.16 | 浮层主层 |
 | 阴影 | `deep` | 0.25 | 徽标等深投影 |
 
-令牌按**颜色角色**组织而非按 alpha 值去重：同值不同底色（如 `overlay-accent` 选中色 / `overlay-error` 错误色，均 0.10）是不同角色，不合并；次要文字的 dim 档（0.55）走 `--setzer-opacity-dim` + `.dimmed`，不占颜色令牌。
+令牌按**颜色角色**组织而非按 alpha 值去重：同值不同底色（如 `overlay-accent` 选中色 / `overlay-error` 错误色，均 0.10）是不同角色，不合并。次要文字的 dim 档不占颜色令牌，且有两套来源：CSS 组件直接用 libadwaita 的 `.dimmed` 样式类（官方 `--dim-opacity`，高对比度下自动增强）；自绘 CSS 与 Cairo 用 `--setzer-opacity-dim` / `ColorManager.OPACITY_DIM`。两者视觉层级一致，但变量来源不同，不要互相混写。
 
 - 颜色优先 libadwaita 语义色（`@window_bg_color` 等）；半透明表面与状态色只用 `@setzer_*` 令牌，例如 `@setzer_input_fill`、`@setzer_focus_ring`、`@setzer_accent_selected`、`@setzer_shadow_strong`。
 - 新增半透明样式时先复用现有令牌；确需新档位时在令牌区扩展并同步本表，不在使用处写 `alpha(..., 0.xx)` 或 `opacity: 0.xx`。
@@ -103,15 +103,17 @@
 | 浮层 / 悬浮控件 | `@popover_bg_color` |
 
 - 不新增自定义表面色。
-- 次要文字只用 `dimmed`（55% 前景，libadwaita 1.7 起替代废弃的 `dim-label`）这一级；不再出现 0.6 / 0.85 / 0.9 等临时透明度或自造灰字。
+- 次要文字只用 `.dimmed`（libadwaita 1.7 起替代废弃的 `dim-label`；底层官方 `--dim-opacity`，高对比度下自动增强）这一级；不再出现 0.6 / 0.85 / 0.9 等临时透明度或自造灰字。
 - 分隔线、描边统一用 `@borders`；禁止 `#e3e3e3`、`rgba(128,128,128,…)`、`alpha(currentColor,…)` 这类固定灰值。
 - 强调色与语义色（错误、警告、diff 红绿、批注高亮）不属于灰阶层级，可保留；但不要为浅色/深色主题各写一套固定灰值，主题自适应交给语义色。
-- Cairo / 自定义绘制的浮层同样遵守：文字最多「正常 + 55%」两级，描边复用 `@borders`，不再叠加多套描边色。
+- Cairo / 自定义绘制的浮层同样遵守：文字最多「正常 + dim」两级（dim 用 `ColorManager.OPACITY_DIM`，见 §2.1），描边复用 `@borders`，不再叠加多套描边色。
+- 绘制侧的语义色一律经 [ColorManager](../setzer/app/color_manager.py) 取主题色（diff：add=`success_color`、del=`destructive_color`、moved=`accent_color`、change=`warning_color`；AI 批注高亮=`warning_color`），不写死 RGB。需要改 alpha 时用 `ColorManager.get_ui_color_copy(name, alpha)` 取副本——`get_ui_color` 返回共享缓存引用，直接改会污染全局。
+- 主题敏感绘制的缓存 key 必须包含取到的颜色与 alpha（先例：预览 diff overlay、diff 对话框的行底色 tag）。主题/高对比度切换不会改变几何 key，否则旧颜色会被缓存复用。
 - 改动颜色后需确认浅色/深色两套主题下的可读性与对比度。
 
 ### 3.3 图标
 
-尺寸只用 HIG 允许的 16 / 32 / 64 / 128：
+应用自行指定的图标尺寸只用 HIG 允许的 16 / 32 / 64 / 128；libadwaita 组件的内建档位（`Adw.StatusPage`、`Adw.Spinner` 等）不受此限，也不要为凑档去覆盖它们：
 
 | 尺寸 | 用途 |
 |------|------|
@@ -123,7 +125,7 @@
 - `Adw.StatusPage` 官方图标档位（样式表实测）：普通 128 / `.compact` 96 / `.spinner` 64；紧凑侧栏在 `.compact` 基础上覆写到 64，但不要用 48。
 - 不使用 14 / 18 / 28 / 48 等中间尺寸（`set_pixel_size()` 与 `-gtk-icon-size` 都算），避免高 DPI 下模糊。
 - UI 图标一律用 symbolic 图标，颜色交给语义色，不写死。
-- 自定义 symbolic 图标从 `~/icon-library`（GNOME icon-library 克隆的 icon-dev-kit 集合）挑选，复制到 `data/resources/icons/hicolor/scalable/actions/`（gresource 自动打包）；缺图标先向用户确认来源，不自造。
+- 自定义 symbolic 图标从 GNOME Icon Library（[gitlab.gnome.org/GNOME/icon-library](https://gitlab.gnome.org/GNOME/icon-library) 的 icon-development-kit 集合；本机克隆路径只是缓存位置）挑选，复制到 `data/resources/icons/hicolor/scalable/actions/`（gresource 自动打包）；缺图标先向用户确认来源，不自造。
 - 符号面板网格中的符号字形（按原始宽高等比渲染）与悬停放大预览属内容渲染，不受本节尺寸档约束；悬停预览常量仍对齐档位取值（先例：`PREVIEW_PIXEL_SIZE = 64`）。
 
 ### 3.4 描边
@@ -145,6 +147,9 @@
 - 自定义表面必须能在 `prefers-contrast: more` 下辨认边界；「去线」只针对普通主题。
 - 兜底统一用 inset `box-shadow`（`inset 0 0 0 1px @borders` / `inset 0 -1px @borders`），不用 `border`，避免改变 46px 工具栏等精确高度。
 - 高对比度下聚焦环提升为不透明 `@theme_selected_bg_color`；相关规则集中在 [style_gtk.css](../data/resources/style_gtk.css) 末尾与 [text_input_card.py](../setzer/helpers/text_input_card.py) 的 `_CSS`。
+- 主题色缓存必须同时监听 `Adw.StyleManager` 的 `dark` **和** `high-contrast`：只监听 dark 时，开启高对比度后 Cairo 侧（gutter、预览高亮、diff 标记）会一直用旧色，直到用户手动翻一次明暗。
+- 高对比度下约 20% 的半透明填充在纸面上不可辨：提高 alpha 而不是换色（先例：diff 填充 0.20→0.30、描边 0.65→0.95；AI 批注底色 0.25→0.35）。
+- 语义色本身由 libadwaita 按主题给出（含高对比度主题），应用只负责取色与透明度，不要自己为 HC 另写一套固定色。
 
 ## 4 控件规范
 
@@ -178,13 +183,16 @@
 | 内容区、编辑器卡片、快捷工具栏、列表选中态、输入框聚焦环 | 保持原样（官方行为） |
 
 - 内容区与选中态不变暗是官方行为，不要额外补「变暗」。
-- 主窗口标题栏是透明的：`headerbar { background-color: transparent }`。两个主题下 `headerbar_backdrop_color` 恰好等于 `window_bg_color`，因此背景过渡不可见，失焦只剩内容 50% 变暗。改标题栏底色时必须同时确认失焦态。
+- 主窗口标题栏是透明的：`headerbar { background-color: transparent }`。两个主题下 `headerbar_backdrop_color` 恰好等于 `window_bg_color`，因此失焦时可见的变化只有**标题栏自身内容** 50% 变暗；内容区、编辑器、预览保持原样。改标题栏底色时必须同时确认失焦态。
 - 新增窗口优先用 `Adw.HeaderBar` + `Adw.ToolbarView`；自绘顶栏不会被自动变暗，也不要把普通内容伪装成 headerbar 来获得失焦效果。
 
 ### 4.3 无障碍名称
 
-- 纯图标按钮除 tooltip 外必须显式给出无障碍名称：`widget.update_property([Gtk.AccessibleProperty.LABEL], [_('…')])`，字符串复用同一 tooltip 文案，避免新增 msgid。
-- 自绘可点击控件（如文档结构展开器）必须保证同一操作有键盘路径（方向键展开/收起），不能只依赖鼠标手势。
+- 纯图标按钮除 tooltip 外必须显式给出无障碍名称（`a11y.label_widget(widget, _('…'))`），字符串复用同一 tooltip 文案，避免新增 msgid。**tooltip 不会成为无障碍名**——GTK4 不从 tooltip 推导 name，只有 LABEL 会被朗读。
+- 无障碍属性属于规格，不是 best-effort：不要用裸 `except: pass` 吞掉设置失败（先例：结构树 `LEVEL` / 展开状态、符号面板 `Insert \xxx` 都曾因此静默失效）。统一走 [a11y.py](../setzer/helpers/a11y.py) 的包装，失败返回 False 交给测试断言。
+- `update_property` / `update_state` 必须传两个**序列**（属性列表 + 值列表）；单值形式在 GTK 4 抛 TypeError。统一走 `a11y.update_property` / `a11y.update_state` / `a11y.label_widget`，[test_a11y_api_signatures.py](../tests/python/test_a11y_api_signatures.py) 会静态拦截单值调用。
+- `Adw.Toggle` 自 libadwaita 1.7 起是 **model 而非 Widget**，没有 `update_property`；纯图标档位在构建/重建 `Adw.ToggleGroup` 后调用 `a11y.label_toggle_group(group)`，由它把 `label`（退回 `tooltip`）补到内部生成的按钮子件上（内部结构见 [gtk-pitfalls 2.2](dev/gtk-pitfalls.md)）。
+- 自绘可点击控件必须保证同一操作有键盘路径，不能只依赖鼠标手势：文档结构展开器用方向键展开/收起；`SplitResizeHandle` 支持 Tab 聚焦 + 左右方向键调宽（Shift 为 1px 精调），聚焦时由 `.split-resize-handle:focus-visible` 画出 2px accent 内描边。
 - 工具图标开关（`Gtk.ToggleButton`）同样属于图标按钮，必须给出无障碍名称，并用按下态表达「开」。
 - 按钮不得用 `set_can_focus(False)` 关闭键盘可达；要避免点击抢焦点用 `set_focus_on_click(False)`，两者作用不同（先例：构建日志弹窗按钮显式 `set_can_focus(True)`）。
 
@@ -228,7 +236,7 @@
 **唯一数据源**
 
 - 标注文本一律从 `settings['keyboard_shortcuts']` 现取，**禁止在视图里写键位字面量**。用户在偏好页改键后，菜单、tooltip、命令面板、快捷键窗口必须同时跟随，不需要重启或重开文档。
-- 固定键（不进设置、不可改绑）只能登记在 [shortcut_accels.py](../setzer/keyboard_shortcuts/shortcut_accels.py) 的 `ACTION_ALIASES`（跟随某个动作的额外别名）或 `FIXED_ACCELS`（独立固定键）。登记在那里才能在菜单、快捷键窗口、冲突检测三处同时可见。**不要**在视图里直接写死。
+- 需要在菜单、tooltip、快捷键窗口或冲突检测中展示的应用级固定键，只能登记在 [shortcut_accels.py](../setzer/keyboard_shortcuts/shortcut_accels.py) 的 `ACTION_ALIASES`（跟随某个动作的额外别名）或 `FIXED_ACCELS`（独立固定键）。**不要**在视图里直接写死。Escape、文本编辑控制器等局部按键由相应事件处理路径管理，但同样不能在界面上凭空标注。
 - 三个消费面（菜单 / tooltip / 快捷键窗口）必须能查到同一份答案，任一面对不上即为缺陷。
 
 **三条渲染通道的分工**
@@ -245,14 +253,9 @@
 - `Gtk.accelerator_get_label` **必须传两个参数** `(keyval, mods)`。只传 accelerator 字符串会抛 `TypeError`；若外层还包了宽泛的 `except`，就会把 `'<Control>period'` 这类源码写法原样漏给用户（先例：首次引导页）。
 - 修饰符书写顺序交给 GTK（它输出 `Shift+Ctrl+Z`），不要手拼、不要自行重排；`_normalize_shortcut` 仅供字符串比较，不用于显示。
 
-**键位串书写规则**（GTK4 的 accelerator 解析大小写敏感，写错不报错、只是永不触发）
+**键位串书写规则**
 
-| 规则 | 正确 | 错误 | 后果 |
-|------|------|------|------|
-| 功能键 keysym 大写 | `F2`、`<Control>F2` | `f2`、`<Control>f2` | 解析返回 `NULL`：键不生效，快捷键窗口该行渲染成空白 |
-| 特殊键不带尖括号 | `Tab`、`<Shift>Tab` | `<Tab>` | 解析失败，菜单该列渲染成空白 |
-| 字母键小写 | `<Control>s` | `<Control>S` | 能解析，但与 `accelerator_name` 存储格式不一致，冲突检测漏判 |
-| 标点用 keysym 名 | `<Control>slash`、`<Control>period`、`<Control>quotedbl` | `<Control>/` | 解析失败 |
+accelerator 字符串对大小写和 keysym 名敏感，写错不报错、只是键不生效或渲染成空白（功能键 keysym 大写、特殊键不带尖括号、字母小写、标点用 keysym 名）。完整规则表与后果见 [dev/gtk-pitfalls.md](dev/gtk-pitfalls.md) 8.1。
 
 **空值与一对多**
 
@@ -296,9 +299,23 @@
 - **限宽值不是间距 token**：它属于内容宽度锚点（同标题栏 46px 基线一族），不进 `--setzer-spacing-*` 六档标度，Python 侧直接写数字。
 - **不该用的地方**：双栏编辑器布局（bibliography_manager、project_search_replace——拉宽是有意设计）、侧栏整体（宽度走 fraction + 10px 边缘线体系，见 5.5）、宽度跟随内容的 MessageDialog。
 
-### 5.3 空状态
+### 5.3 空状态与状态反馈
 
-面板/列表无内容时用 `Adw.StatusPage`（icon + 标题，可选说明文字），不留白板。
+面板/列表无内容时用 `Adw.StatusPage`（icon + 标题，可选说明文字），不留白板。同一界面还可能出现加载、失败、缺依赖等非内容状态，统一按下面的矩阵选择表现：
+
+| 状态 | 表现 | 先例 |
+|------|------|------|
+| 首次无内容 | `Adw.StatusPage`：说明原因，有下一步时给动作按钮；窄侧栏加 `.compact` + `.sidebar-empty-state`（见 5.5） | [agent_terminal_viewgtk.py](../setzer/ai_fix/agent_terminal_viewgtk.py) |
+| 全局加载 | 整窗空白 + 居中 `Adw.Spinner`，加载全部在后台完成；overlay 层 `set_can_target(False)` 不拦截输入 | [workspace_viewgtk.py](../setzer/workspace/workspace_viewgtk.py) `_loading_overlay` |
+| 局部加载 | 只占相关区域的 `Adw.Spinner` + 一句状态文字 | [preview_viewgtk.py](../setzer/document/preview/preview_viewgtk.py) |
+| 已有内容刷新 | 保留旧内容，轻量「Updating…」或 stale 提示；不整页换 Spinner、不踢走当前视图 | [preview_panel_viewgtk.py](../setzer/workspace/preview_panel/preview_panel_viewgtk.py) |
+| 操作失败 | 说明发生了什么 + 下一步；保留旧结果并给日志等入口（先例：预览面板构建失败提示） | [preview_panel_viewgtk.py](../setzer/workspace/preview_panel/preview_panel_viewgtk.py) |
+| 缺少可选依赖 | 明确缺什么、影响范围、安装或替代路径；不伪装成普通「无内容」 | [web_preview.py](../setzer/typst/preview/web_preview.py)、agent terminal 不可用页 |
+| 前置条件不满足 | 与「没有改动」区分，各给原因与入口（如 Diff 的无基线与无改动是两种状态） | [diff_review.py](../setzer/document/diff_view/diff_review.py) |
+
+- 同一状态只用一种反馈通道，不在 Spinner、Banner、Toast、模态框之间重复播报（通道选择见 §7）。
+- `Adw.Spinner` 没有 `start()` / `stop()`，可见性即播放开关：隐藏状态层，不要让静止 spinner 留在页面上。
+- 状态文案遵守 §8.3。
 
 ### 5.4 文本密集区的轻量入口
 
@@ -314,6 +331,7 @@
 - **组件事实：`Adw.OverlaySplitView` 没有原生可拖拽分隔条**（只有触屏边缘滑动手势，宽度由 `sidebar-width-fraction` 控制，min/max 只是钳制首选值）。NeoSetzer 在左右分栏边缘另加了透明应用级热区 `SplitResizeHandle`，把鼠标水平拖动换算成 fraction；这不是 Adw 原生分隔条，也不会绘制额外分隔线。
 - 左栏拖动范围为 10%–45%，右栏（预览/帮助）为 15%–85%，与偏好设置外观页滑杆共用 `helpers/split_widths.py` 的范围常量；Adw 仍按侧栏与内容的最小宽度做最终分配钳制。`collapsed` 抽屉状态下热区禁用，避免影响窄窗触屏滑动和点击外部关闭。
 - 拖动与滑杆都修改同一个 fraction；`notify::sidebar-width-fraction` 负责防抖持久化，已打开的偏好页滑杆由 `settings_changed` 回填。不要另建像素宽度或第二份比例状态。
+- 拖动只是鼠标快捷方式，等价的键盘入口必须存在：`SplitResizeHandle` 可 Tab 聚焦，左右方向键调宽（Shift 为 1px 精调，见 §4.3），偏好页滑杆是另一条可达路径。拖动换算（含 RTL 镜像、NaN/无穷防护、边界钳制）统一走 [split_widths.py](../setzer/helpers/split_widths.py)，新增拖动入口不得绕过该模块。
 - help_panel 在 `preview_split` 内，`set_size_request(300, -1)` 只是下限，实宽随 preview fraction 走，不是固定宽。
 
 **宽度策略：不用 Clamp**
@@ -341,11 +359,30 @@
 - 长内容（git 文件列表等）包 `ScrolledWindow`：窗口变矮时滚动区压缩到面板高度，不得把页面撑出窗口。
 - 列表容器**不要**加 overflow 圆角裁剪：那会连 boxed-list 的卡片投影一起裁掉。要投影完整，边距必须留在**滚动视口内部**（参照官方 `PreferencesPage` 的 `clamp > box { margin }`，加到 ListBox/内容容器上；加在 ScrolledWindow 外面无效）。详见 [dev/gtk-pitfalls.md](dev/gtk-pitfalls.md) 3.2。
 
+### 5.6 滚动与响应式
+
+- 一个表面只有一个主纵向滚动层：弹窗、面板、偏好页不嵌套 `ScrolledWindow`。`Adw.PreferencesPage` 自带滚动，再包一层滚动容器会形成双滚动条——偏好内容直接用 `Adw.PreferencesGroup` 装进普通容器（先例：外观设置页）。
+- 顶栏（HeaderBar / ToolbarView）、搜索栏、底部操作区固定，只有内容区滚动。
+- 短列表按内容自然高度（滚动视口内首行 `set_valign(START)`，见 [dev/gtk-pitfalls.md](dev/gtk-pitfalls.md) 3.2），长列表在固定高度滚动区内滚动：不得把窗口或弹窗顶出屏幕，也不得压缩到不可见。
+- 窄窗降级优先用 `Adw.Breakpoint` 调整**结构**，不靠缩小字号或间距硬塞。先例：侧栏 <700px 折叠为抽屉（[workspace_viewgtk.py](../setzer/workspace/workspace_viewgtk.py)）、欢迎页按钮 <500px 竖排、向导自适应布局（[test_wizard_adaptive_layout.py](../tests/python/test_wizard_adaptive_layout.py)）。
+- 6.5 的双栏宽弹窗依赖桌面宽度，是有意设计；若确需窄窗支持，加 breakpoint 切换单栏视图，而不是缩窄 `set_content_width`。
+- 响应式检查覆盖两个维度：窄**宽度**（折叠、单栏切换）与矮**高度**（滚动区压缩、顶栏与操作区不丢失）。
+
+### 5.7 Diff 审阅
+
+Diff 面板（PDF 矩形高亮与文本详情共用一套管线）按「审阅状态」设计，先例 [diff_review.py](../setzer/document/diff_view/diff_review.py)、[preview_presenter.py](../setzer/document/preview/preview_presenter.py)：
+
+- 变更语义四类：add / del / moved / change。颜色用语义色（success 绿、destructive 红、accent 蓝、warning 琥珀），填充/描边 alpha 与高对比度变体收敛在 presenter 常量里，不在各处手写；颜色之外必须有文字、图标或详情标签（先例：[diff_change_dialog.py](../setzer/document/preview/diff_change_dialog.py) 的分类标签），保证色弱与高对比度下可辨。
+- **不区分作者**：不要重新加入 All / Agent / You 过滤片、归属色带或归属徽章——这是刻意移除的设计，工具栏只显示改动数。
+- 「接受」只改变审阅状态（收起高亮、退出导航与计数），不修改文档；「撤销」才写回旧文本。已接受块的内容再次变化时重新出现。
+- 更新中保留旧结果（状态表现见 5.3）；Git 基线在检测到新提交后自动前移；未跟踪文件的「整篇新增」必须解释原因，不能只显示一片红。
+- 结果码要区分：identical（无改动）、no-baseline（无基线）、queued（等待结果）、引擎不可用——不能都显示成「没有改动」。
+
 ## 6 弹窗与浮层
 
 ### 6.1 弹窗组件
 
-使用 `Adw.Dialog`、`Adw.PreferencesDialog` 等弹窗组件时，禁止同时保留系统默认右上角关闭按钮（右上角 X）和手动添加的 Close/Cancel 按钮。创建弹窗时必须调用 `set_show_end_title_buttons(False)` 禁用默认关闭按钮，仅保留单一手动关闭入口。
+使用 `Adw.Dialog`、`Adw.PreferencesDialog` 等弹窗组件时，禁止同时保留系统默认右上角关闭按钮（右上角 X）和手动添加的 Close/Cancel 按钮。自建 `Adw.HeaderBar` 的弹窗（`Adw.Dialog` + headerbar 内容）必须在该 **`Adw.HeaderBar`** 上调用 `set_show_end_title_buttons(False)` 禁用默认关闭按钮，仅保留单一手动关闭入口——这是 HeaderBar 的 API，`Adw.Dialog` 本身没有；`Adw.PreferencesDialog` 自带标题栏结构，不适用本条。
 
 例外：无手动关闭按钮的弹窗不调用本 API——默认 X 就是唯一的关闭入口，禁用它会移除唯一的入口（先例：构建日志、Add / Remove Packages）。
 
@@ -359,9 +396,9 @@
 
 即 HIG 的 action dialog 形态：标题栏两颗主按钮，Cancel 在左、肯定按钮在右。肯定按钮用具体动词（Insert / Save / Include），禁用 OK / Done 这类泛化标签。Cancel 不加 `.flat`——官方样式里 headerbar 只有图标按钮默认扁平，文字按钮自带淡底就是官方长相。
 
-行为细则（HIG dialogs / buttons 页口径，2026-11-20 落地）：
+行为细则（HIG dialogs / buttons 页口径）：
 
-- **Return 键**：确认弹窗创建主按钮后调用 `Adw.Dialog.set_default_widget(主按钮)`（libadwaita 1.5+；全库先例 grep `set_default_widget`）。两个例外：破坏性主操作不绑，防误触（先例：project_search_replace 的 Apply All）；已有自己的 Return 语义的不重复绑（先例：wizard 的 EventControllerKey 处理 Return → Next/Create）。表单类弹窗给 `Adw.EntryRow` 加 `set_activates_default(True)`，行内 Return 直通主按钮（先例：外观页 AI 工具表单）。
+- **Return 键**：确认弹窗创建主按钮后调用 `Adw.Dialog.set_default_widget(主按钮)`（libadwaita 1.5+）。两个例外：破坏性主操作不绑，防误触（先例：project_search_replace 的 Apply All）；已有自己的 Return 语义的不重复绑（先例：wizard 的 EventControllerKey 处理 Return → Next/Create）。表单类弹窗给 `Adw.EntryRow` 加 `set_activates_default(True)`，行内 Return 直通主按钮（先例：外观页 AI 工具表单）。
 - **insensitive 直到可确认**：必选项未定时主按钮 `set_sensitive(False)`，选完置 True；此时 default widget 的 Return 自然无动作，不必再写守卫（先例：insert_image、bibliography save）。
 - **suggested 唯一**：一个 view 只允许一颗 `suggested-action`，给主确认按钮；内容区 / 行内的重复动作按钮（添加、设为激活等）用默认样式（先例：project_build_configuration 的 profile 行按钮与 Add task、spellchecking 的词典添加）。`destructive-action` 只给破坏性动作（行内 Delete 等），同样不参与 Return 绑定。
 - Esc 关闭由 Adw.Dialog 原生处理，语义即 Cancel（见 dialogs/helpers/dialog_viewgtk.py 注释），不要拦截。
@@ -389,14 +426,14 @@
 
 ### 6.5 弹窗默认尺寸与可调性
 
-`Adw.Dialog` 宽度收四档，对齐 §5.2 的 clamp 锚点；`set_content_width` 必须取档或写注释锚点：
+`Adw.Dialog` 宽度收三档加特例，对齐 §5.2 的 clamp 锚点；`set_content_width` 必须取档或写注释锚点：
 
 | 档 | 宽 | 适用 | 先例 |
 |----|-----|------|------|
 | S | 400 | 选择器/窄工具 | include_latex、include_bibtex、document_switcher/chooser |
 | M | 600 | preferences 风格、表单、列表、面板（默认档） | spellchecking、build_log、palette、insert_image 等 |
 | L | 760 | 带大网格/大预览的构建器 | insert_table（= clamp `WIDE`） |
-| 特例 | — | 档位装不下的有锚点布局 | wizard 840（并排算术）、diff_change 480（预览浮层） |
+| 特例 | — | 档位装不下的有锚点布局 | wizard 840（并排算术）、diff_change 480（预览浮层）、project_search_replace 720 / bibliography_manager 1040（并排双栏，§5.2 豁免的有意拉宽） |
 
 - M 档与 clamp 默认值（600）重合：preferences 风格弹窗的内容宽与 clamp 上限完全咬合，不再出现「窗口 640/680、内容 600」的隐性错位。
 - **高度不设档**：内容驱动，取自然高或按内容定值；修改尺寸时在行内写一句内容依据（如「560：词表可滚动区 + 头尾控件」）。
@@ -431,8 +468,7 @@
 
 - 列表行右键使用 secondary `Gtk.GestureClick`，在 `CAPTURE` 阶段 `CLAIMED`，避免顺带激活该行；双击第二下不重复弹菜单。正文等已有 secondary controller 的区域不重复挂手势。
 - popup 后 `map` 时 `grab_focus()`，保证键盘可立即导航；不能用 `set_can_focus(False)` 代替。
-- `GtkPopoverMenu` 先发出 `closed`，再激活菜单项动作。临时菜单在 `closed` 中只调度 `GLib.idle_add`，等 `activate` 完成后再次 `unparent()` 并清空目标引用；同步解挂会断开 `win.*` 动作组查找，导致点击无响应。持久菜单在 `unmap` 时清理右键专属上下文，避免残留到 F12 菜单或下一次右键。
-- 若同步 `popup()` 因事件序列或 grab 冲突立即关闭，延迟到 `GLib.idle_add` 再弹；该延迟只用于确实冲突的入口，不全局照搬。
+- `closed → activate` 的清理顺序、临时菜单解挂与同步 `popup()` 冲突重试属于 GTK 生命周期陷阱，实现细节统一见 [dev/gtk-pitfalls.md](dev/gtk-pitfalls.md) 1.3。设计层只要求：清理不得影响动作执行，持久菜单不残留右键上下文到 F12 菜单或下一次右键。
 
 ## 7 轻反馈与打断（非必要不打扰）
 
@@ -466,7 +502,22 @@
 所有 Stack / Revealer 过渡统一经 [animation_prefs.py](../setzer/helpers/animation_prefs.py) 的 `set_transition()` 设置，**禁止裸调 `set_transition_type`**——CI 的 AST 检查会拦截（[test_animation_prefs.py](../tests/python/test_animation_prefs.py)），保证「减弱动画」偏好一处生效。
 
 - `RevealerTransitionType.NONE` 收起时仍按子控件全高申请尺寸；需要完全收起用 Stack `NONE` + duration 0，Revealer 保留滑动 type + duration 0。
+- 减弱动画有两个来源：应用偏好 `reduce_animations` **或** 系统 `gtk-enable-animations=False`（GNOME 无障碍「减少动画」）。[animation_prefs.py](../setzer/helpers/animation_prefs.py) 已取或合并并监听变化，业务代码只读 `is_reduced()`，不要自己读系统设置。
+- 临时翻转 `gtk-enable-animations` 只能经 `animation_prefs.no_transition()`：它会在翻转期间抑制自身的 notify 回调，避免把临时改动记成系统偏好。禁止在别处直接改这个全局开关——那会连带关掉窗口/对话框动画。
 
 ### 8.3 界面文案
 
 - 省略号统一用 `…`，不用三个英文句点 `...`。
+- 标题、分组、按钮、状态标签与偏好行用 **sentence case**（仅首词大写），专有名词与缩写保持原样。
+- 省略号语义：还需要用户输入或选择（「浏览…」），或动作正在进行（「正在启动预览…」）；即时完成的动作不加。
+- 错误与空状态文案写「发生了什么 + 下一步能做什么」，不写裸 `Failed`，也不把异常堆栈或内部术语当主要说明。
+- 缺少依赖的提示可包含包名（如 `gir1.2-webkit-6.0`），但安装命令交给帮助与文档，不塞进弹窗正文。
+
+### 8.4 界面缩放
+
+应用支持整体 UI 缩放（Ctrl+加减/0），机制见 [ui_zoom.py](../setzer/app/ui_zoom.py)，新增界面时遵守：
+
+- 标准控件文字由 GTK DPI 设置（`gtk-xft-dpi`）驱动，不写死字号即自动跟随。
+- 自定义 `-gtk-icon-size` 与 `em` 字号**不随 DPI 变化**，由 [zoom_css.py](../setzer/helpers/zoom_css.py) 按倍率生成镜像样式表跟随缩放；新增这类声明必须能被其解析，改动后跑 [test_zoom_css.py](../tests/python/test_zoom_css.py)。
+- 编辑器字号是独立的 FontManager 链路（用户配置 pt × 编辑器缩放），不要再乘 UI 倍率。
+- `set_pixel_size()` 是固定像素，不随 UI 缩放（镜像样式表只重写 CSS 声明）：需要跟随缩放的 UI 图标用 CSS `-gtk-icon-size` 档位；内容渲染或有意固定的尺寸（先例：符号面板字形预览、数学预览）才用 `set_pixel_size()` 并注明理由。

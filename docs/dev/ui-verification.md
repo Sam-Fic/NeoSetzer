@@ -4,7 +4,7 @@
 
 | 章节 | 覆盖内容 |
 |------|----------|
-| 1 前置条件 | 启动入口、干净配置、深色模式 |
+| 1 前置条件 | 启动入口、干净配置、深色模式、高对比度与无障碍 |
 | 2 流程 A：Xvfb headless | 无显示截图与局限 |
 | 3 流程 B：本机 niri 桌面 | 截图、程序化驱动、会话恢复 |
 | 4 共同纪律 | 进程管理、自动化局限、像素级验证 |
@@ -35,6 +35,59 @@ GUI 验证一律用 `./scripts/dev/setzer.dev`：它把仓库源码注入 `sys.p
 ```bash
 gsettings set org.gnome.desktop.interface color-scheme prefer-dark
 ```
+
+### 1.4 高对比度与无障碍
+
+**高对比度**：应用样式用 `@media (prefers-contrast: more)`，GTK 侧输入是 `GtkSettings:gtk-interface-contrast`（GTK 4.22 实测存在且可写，1 = more）；libadwaita 组件自身的 `high-contrast` 由桌面 `org.gnome.desktop.interface:contrast`（GNOME 48+）或 `gtk-theme` 名称决定，两者可能不一致（见 [gtk-pitfalls 9.2](gtk-pitfalls.md)）。本机（Ubuntu + niri）两者都缺，可在临时 `XDG_CONFIG_HOME/gtk-4.0/settings.ini` 写：
+
+```ini
+[Settings]
+gtk-interface-contrast=true
+```
+
+GTK 会警告 “value that cannot be interpreted”（忽略），属性读回 1，但 Adw 组件仍按普通主题渲染——此时只验证**本应用自己的**描边与聚焦兜底，不要据此判断 Adw 控件外观。
+
+**无障碍名称**：静态守卫已覆盖调用形状与漏补名的纯图标档位（`test_a11y_api_signatures.py` / `test_a11y_helpers.py`），实机读屏核对按下面流程。
+
+1. 确认总线可用（socket 必须真实存在；`ss -xl` 里残留的监听项不算）：
+
+   ```bash
+   ls /run/user/$(id -u)/at-spi/
+   ```
+
+   目录为空时重启总线，等它按需重新激活：
+
+   ```bash
+   pkill -x at-spi-bus-launcher; sleep 1
+   busctl --user call org.a11y.Bus /org/a11y/bus org.a11y.Bus GetAddress
+   ```
+
+2. **先起总线，再起应用**：GTK 只在启动时连一次 a11y 总线；总线晚于应用起来时该实例不会出现在无障碍树。私有 `dbus-run-session` 里同样依赖这个时序，且实测时好时坏，不作为可靠验证环境。
+
+3. 起应用后 dump 树。应用以进程名（如 `setzer.dev`）出现在桌面顶层 `app` 节点：
+
+   ```bash
+   PYTHONPATH=. python3 - <<'PY'
+   import gi; gi.require_version('Atspi', '2.0')
+   from gi.repository import Atspi
+   Atspi.init()
+   desktop = Atspi.get_desktop(0)
+   def walk(n):
+       try:
+           if n.get_role_name() in ('toggle button', 'push button', 'separator'):
+               print(n.get_role_name(), repr(n.get_name()), repr(n.get_description()))
+       except Exception:
+           return
+       for i in range(n.get_child_count()):
+           walk(n.get_child_at_index(i))
+   for i in range(desktop.get_child_count()):
+       app = desktop.get_child_at_index(i)
+       if app.get_name() == 'setzer.dev':
+           walk(app)
+   PY
+   ```
+
+   期望：图标按钮/档位有 name 或 description；侧栏分隔条应出现 `separator name='Sidebar width'`。隐藏页面里的控件不会上树，验证前先打开文档并切到对应面板。
 
 ## 2 流程 A：Xvfb headless
 
