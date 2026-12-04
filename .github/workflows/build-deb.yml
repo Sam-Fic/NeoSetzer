@@ -79,7 +79,7 @@ jobs:
           Recommends: texlive, gir1.2-vte-3.91, gir1.2-webkit-6.0
           Maintainer: NeoSetzer Packaging <noreply@github.com>
           Description: LaTeX editor for the GNOME desktop
-           Setzer is a LaTeX editor with a modern GTK4/libadwaita interface.
+           NeoSetzer is a LaTeX editor with a modern GTK4/libadwaita interface.
            It features live PDF preview, autocomplete, code folding, a document
            structure outline, and an integrated build system supporting pdflatex,
            xelatex, lualatex and tectonic.
@@ -147,6 +147,6 @@ jobs:
           PACKAGE_FILE: ${{ steps.package.outputs.file }}
         run: |
           if ! gh release view "$TAG_NAME" >/dev/null 2>&1; then
-            gh release create "$TAG_NAME" --title "Setzer $TAG_NAME" --generate-notes || true
+            gh release create "$TAG_NAME" --title "NeoSetzer $TAG_NAME" --generate-notes || true
           fi
           gh release upload "$TAG_NAME" "$PACKAGE_FILE" --clobber

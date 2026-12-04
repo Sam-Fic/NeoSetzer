@@ -132,7 +132,7 @@ class TypstBuildSystem(Observable):
         try:
             self.builder.run(query)
         except Exception:
-            print('Setzer: typst build crashed for {}:'.format(
+            print('NeoSetzer: typst build crashed for {}:'.format(
                 getattr(self.document, 'filename', None)), file=sys.stderr)
             traceback.print_exc()
             with query.build_result_lock:

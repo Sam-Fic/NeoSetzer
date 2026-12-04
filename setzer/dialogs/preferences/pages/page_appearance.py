@@ -315,7 +315,7 @@ class PageGeneral(object):
     def on_export_clicked(self, button):
         dialog = Gtk.FileDialog()
         dialog.set_title(_('Export settings'))
-        dialog.set_initial_name('setzer-settings.json')
+        dialog.set_initial_name('neosetzer-settings.json')
         filter_json = Gtk.FileFilter()
         filter_json.set_name('JSON')
         filter_json.add_mime_type('application/json')
@@ -334,7 +334,7 @@ class PageGeneral(object):
         if file is None:
             return
         data = {
-            'format': 'setzer-settings',
+            'format': 'neosetzer-settings',
             'version': 1,
             'preferences': self.settings.get_value('preferences', None),
             'keyboard_shortcuts': self.settings.get_value('keyboard_shortcuts', None),

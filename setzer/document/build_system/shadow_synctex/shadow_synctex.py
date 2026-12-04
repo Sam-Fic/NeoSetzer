@@ -363,7 +363,7 @@ class ShadowSynctexRunner:
             self._build_and_install(generation)
         except Exception:
             # 影子旁路绝不影响主构建链：异常只记录，本轮放弃。
-            print('Setzer: shadow synctex worker raised ({}):'.format(
+            print('NeoSetzer: shadow synctex worker raised ({}):'.format(
                 self.tex_filename))
             traceback.print_exc()
         finally:

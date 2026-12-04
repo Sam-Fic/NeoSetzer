@@ -281,7 +281,7 @@ class BuildSystem(Observable):
         for builder in self.builders.values():
             if getattr(builder, 'process', None) is not None:
                 return False
-        print('Setzer: build state was building_in_progress with no active '
+        print('NeoSetzer: build state was building_in_progress with no active '
               'query ({}); resetting to idle.'.format(
                   getattr(self.document, 'filename', None)), file=sys.stderr)
         self.show_build_state('')
@@ -533,7 +533,7 @@ class BuildSystem(Observable):
             # 再把它收回 idle，之后每一轮自动编译都被判成"文档正忙"。
             # PhiTeX 每 150ms 一轮，这个僵尸态等于实时预览停摆到手动 F5。
             if not has_result and self.build_state == 'building_in_progress':
-                print('Setzer: build finished without any result ({}); '
+                print('NeoSetzer: build finished without any result ({}); '
                       'resetting build state to idle.'.format(
                           getattr(self.document, 'filename', None)),
                       file=sys.stderr)
@@ -551,7 +551,7 @@ class BuildSystem(Observable):
         改为只留状态栏/按钮态与 stderr 诊断；手动构建（F5）照旧弹框。
         '''
         if self.is_auto_build and self.is_phitex_live_build():
-            print('Setzer: build error %r (%r) not shown as a dialog: '
+            print('NeoSetzer: build error %r (%r) not shown as a dialog: '
                   'PhiTeX live auto build.' % (dialog_name, error_arg),
                   file=sys.stderr)
             return
@@ -570,7 +570,7 @@ class BuildSystem(Observable):
         try:
             self._consume_build_result(result_blob)
         except Exception:
-            print('Setzer: failed to consume build result ({}):'.format(
+            print('NeoSetzer: failed to consume build result ({}):'.format(
                 getattr(self.document, 'filename', None)), file=sys.stderr)
             traceback.print_exc()
         finally:
@@ -732,7 +732,7 @@ class BuildSystem(Observable):
             # 永久停在 building_in_progress。PhiTeX 每 150ms 一轮自动编译，
             # 一次报错就可能走进这里，症状是"实时编译停摆到手动 F5"。异常
             # 只记录，调度照旧——由 _on_query_done 的"无结果"分支收回 idle。
-            print('Setzer: build worker raised ({}):'.format(
+            print('NeoSetzer: build worker raised ({}):'.format(
                 getattr(query, 'tex_filename', None)), file=sys.stderr)
             traceback.print_exc()
         finally:

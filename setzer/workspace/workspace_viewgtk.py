@@ -806,7 +806,7 @@ class MainWindow(Adw.ApplicationWindow):
         脆弱性（可能丢焦点/关闭已打开的菜单气泡/触发断点重算），属刻意为之。
 
         无文档时 mode_stack 显示 welcome_screen，headerbar 叠在 welcome_overlay 上，
-        使欢迎页仍能显示菜单按钮与「Welcome to Setzer」标题（open/create 按钮已在
+        使欢迎页仍能显示菜单按钮与「Welcome to NeoSetzer」标题（open/create 按钮已在
         欢迎页正文，由 activate_welcome_screen_mode 隐藏）；有文档时回到
         document_stack_overlay，只覆盖编辑器列。迁移由 presenter 在 mode_stack 切页
         前后调用，避免可见瞬间的空标题栏。'''

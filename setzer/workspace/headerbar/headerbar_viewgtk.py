@@ -146,7 +146,7 @@ class HeaderBar(object):
         self.center_button.connect('clicked', self._on_center_button_clicked)
 
         self.center_title_welcome = Adw.WindowTitle()
-        self.center_title_welcome.set_title(_('Welcome to Setzer'))
+        self.center_title_welcome.set_title(_('Welcome to NeoSetzer'))
 
         self.center_widget = Gtk.Stack()
         self.center_widget.set_valign(Gtk.Align.FILL)

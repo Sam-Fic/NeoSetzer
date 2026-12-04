@@ -71,7 +71,7 @@ class AutosaveRecoveryDialog(object):
         n = len(entries)
         self.view = Adw.AlertDialog(
             heading=_('Crash recovery'),
-            body=_('Setzer did not exit cleanly last time. {n} unsaved document(s) '
+            body=_('NeoSetzer did not exit cleanly last time. {n} unsaved document(s) '
                    'were recovered:').format(n=n))
         # extra_child 用 boxed-list 行呈现文档（title=文件名，subtitle=时间），
         # 替代原单 Label 拼多行 markup 的伪列表；高度随内容收缩，超过

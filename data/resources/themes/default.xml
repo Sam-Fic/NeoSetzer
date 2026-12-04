@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
 
-This file is part of Setzer and licensed under GPL version 3 or later (see below).
+This file is part of NeoSetzer and licensed under GPL version 3 or later (see below).
 Copyright (C) 2018 Robert Griesel
 
 It is based on the Tango Scheme in GtkSourceView (LGPL license)
@@ -30,7 +30,7 @@ along with this program. If not, see <http://www.gnu.org/licenses/>
 -->
 <style-scheme id="default" _name="default" version="1.0">
   <author>Robert Griesel</author>
-  <_description>Setzer default color scheme</_description>
+  <_description>NeoSetzer default color scheme</_description>
 
   <color name="blue"                        value="#0051b4"/>
   <color name="green"                       value="#008000"/>

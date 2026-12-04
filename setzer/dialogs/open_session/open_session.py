@@ -41,7 +41,7 @@ class OpenSessionDialog(object):
 
         file_filter = Gtk.FileFilter()
         file_filter.add_pattern('*.stzs')
-        file_filter.set_name(_('Setzer Session'))
+        file_filter.set_name(_('NeoSetzer Session'))
         self.view.set_default_filter(file_filter)
 
     def dialog_process_response(self, dialog, result):

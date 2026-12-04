@@ -813,7 +813,7 @@ class BibliographyManagerDialog(DialogView):
         key = self.selected_entry.key
         confirmation = Adw.AlertDialog(
             heading=_('Delete BibTeX Entry?'),
-            body=_('Delete “{key}” from this bibliography? This can be undone when the file is open in Setzer.').format(key=key),
+            body=_('Delete “{key}” from this bibliography? This can be undone when the file is open in NeoSetzer.').format(key=key),
         )
         confirmation.add_response('cancel', _('Cancel'))
         confirmation.add_response('delete', _('Delete'))
@@ -837,7 +837,7 @@ class BibliographyManagerDialog(DialogView):
             return
         confirmation = Adw.AlertDialog(
             heading=_('Format Bibliography?'),
-            body=_('Rewrite every entry with fields in a consistent order and aligned values. Comments and everything outside entries stay unchanged. This can be undone when the file is open in Setzer.'),
+            body=_('Rewrite every entry with fields in a consistent order and aligned values. Comments and everything outside entries stay unchanged. This can be undone when the file is open in NeoSetzer.'),
         )
         confirmation.add_response('cancel', _('Cancel'))
         confirmation.add_response('format', _('Format'))

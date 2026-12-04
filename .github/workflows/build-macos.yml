@@ -83,7 +83,7 @@ jobs:
             --noconfirm \
             --clean \
             --windowed \
-            --name Setzer \
+            --name NeoSetzer \
             --osx-bundle-identifier org.cvfosammmm.Setzer \
             --paths "$PYTHON_SITE_PACKAGES" \
             --collect-submodules setzer \
@@ -98,18 +98,18 @@ jobs:
             --distpath dist-pyinstaller \
             "$STAGE_ROOT/usr/bin/setzer"
 
-          test -d dist-pyinstaller/Setzer.app
-          test -f dist-pyinstaller/Setzer.app/Contents/Resources/share/icons/Adwaita/index.theme
-          test -f dist-pyinstaller/Setzer.app/Contents/Resources/share/icons/Adwaita/symbolic/actions/document-open-symbolic.svg
-          codesign --force --deep --sign - dist-pyinstaller/Setzer.app
-          codesign --verify --deep --strict dist-pyinstaller/Setzer.app
-          dist-pyinstaller/Setzer.app/Contents/MacOS/Setzer --version
-          ditto -c -k --sequesterRsrc --keepParent dist-pyinstaller/Setzer.app "$PACKAGE_FILE"
+          test -d dist-pyinstaller/NeoSetzer.app
+          test -f dist-pyinstaller/NeoSetzer.app/Contents/Resources/share/icons/Adwaita/index.theme
+          test -f dist-pyinstaller/NeoSetzer.app/Contents/Resources/share/icons/Adwaita/symbolic/actions/document-open-symbolic.svg
+          codesign --force --deep --sign - dist-pyinstaller/NeoSetzer.app
+          codesign --verify --deep --strict dist-pyinstaller/NeoSetzer.app
+          dist-pyinstaller/NeoSetzer.app/Contents/MacOS/NeoSetzer --version
+          ditto -c -k --sequesterRsrc --keepParent dist-pyinstaller/NeoSetzer.app "$PACKAGE_FILE"
           unzip -l "$PACKAGE_FILE" > package-contents.txt
-          grep -q 'Setzer.app/Contents/MacOS/Setzer' package-contents.txt
-          grep -q 'Setzer.app/Contents/Resources/share/Setzer/resources' package-contents.txt
-          grep -q 'Setzer.app/Contents/Resources/share/icons/Adwaita/index.theme' package-contents.txt
-          grep -q 'Setzer.app/Contents/Resources/share/icons/Adwaita/symbolic/actions/document-open-symbolic.svg' package-contents.txt
+          grep -q 'NeoSetzer.app/Contents/MacOS/NeoSetzer' package-contents.txt
+          grep -q 'NeoSetzer.app/Contents/Resources/share/Setzer/resources' package-contents.txt
+          grep -q 'NeoSetzer.app/Contents/Resources/share/icons/Adwaita/index.theme' package-contents.txt
+          grep -q 'NeoSetzer.app/Contents/Resources/share/icons/Adwaita/symbolic/actions/document-open-symbolic.svg' package-contents.txt
 
           echo "file=$PACKAGE_FILE" >> "$GITHUB_OUTPUT"
           echo "name=$(basename "$PACKAGE_FILE")" >> "$GITHUB_OUTPUT"
@@ -130,6 +130,6 @@ jobs:
           PACKAGE_FILE: ${{ steps.package.outputs.file }}
         run: |
           if ! gh release view "$TAG_NAME" >/dev/null 2>&1; then
-            gh release create "$TAG_NAME" --title "Setzer $TAG_NAME" --generate-notes || true
+            gh release create "$TAG_NAME" --title "NeoSetzer $TAG_NAME" --generate-notes || true
           fi
           gh release upload "$TAG_NAME" "$PACKAGE_FILE" --clobber

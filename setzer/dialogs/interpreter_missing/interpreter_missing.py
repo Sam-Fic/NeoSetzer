@@ -35,7 +35,7 @@ class InterpreterMissingDialog(object):
         # latexmk 在主流发行版上是独立包（texlive-latex-base 等集合不包含它），
         # 缺 latexmk 时给出针对性的安装提示与关闭入口，而非误导用户装引擎。
         if interpreter_name == 'latexmk':
-            body = _('''Setzer is configured to run builds through "latexmk", which seems to be missing on this system.
+            body = _('''NeoSetzer is configured to run builds through "latexmk", which seems to be missing on this system.
 
 You can install it with:
 • Ubuntu/Debian: sudo apt install latexmk
@@ -44,7 +44,7 @@ You can install it with:
 
 Or turn off latexmk in Preferences ▸ Build System.''')
         else:
-            body = _('''Setzer is configured to use "{interpreter}" which seems to be missing on this system.
+            body = _('''NeoSetzer is configured to use "{interpreter}" which seems to be missing on this system.
 
 You can install it with:
 • Ubuntu/Debian: sudo apt install texlive-latex-base

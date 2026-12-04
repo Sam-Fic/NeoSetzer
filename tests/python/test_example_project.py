@@ -146,7 +146,10 @@ class ExampleProjectStoreTest(unittest.TestCase):
                 'PDF preview', 'user document templates', 'AI Fix',
                 'Keyboard Shortcuts'):
             self.assertIn(topic, feature_atlas)
+        # 主文档不应出现旧版的「Setzer supports」宣传句（品牌已改名为
+        # NeoSetzer，示例项目用的是 §About NeoSetzer 一节）。
         self.assertNotIn('Setzer supports', main_source)
+        self.assertNotIn('NeoSetzer supports', main_source)
 
     def test_copy_failure_removes_reserved_partial_directory(self):
         store = ExampleProjectStore(str(self.source), str(self.destination))

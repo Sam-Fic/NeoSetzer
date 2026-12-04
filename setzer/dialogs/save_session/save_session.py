@@ -46,7 +46,7 @@ class SaveSessionDialog(object):
         # 导致下次打开时找不到文件。
         file_filter = Gtk.FileFilter()
         file_filter.add_pattern('*.stzs')
-        file_filter.set_name(_('Setzer Session'))
+        file_filter.set_name(_('NeoSetzer Session'))
         self.view.set_default_filter(file_filter)
 
         if self.workspace.session_file_opened != None:

@@ -4,12 +4,12 @@ NeoSetzer 提供 **macOS Apple Silicon（ARM64）** 应用包。正式产物由 
 
 ## 使用发布包
 
-解压 ZIP 后会得到 `Setzer.app`。应用包已包含 NeoSetzer 的 Python 代码、GTK4/libadwaita 运行时、资源、翻译，以及 **Adwaita symbolic 图标主题**，无需用户预装 Homebrew、Python 或 GTK。
+解压 ZIP 后会得到 `NeoSetzer.app`。应用包已包含 NeoSetzer 的 Python 代码、GTK4/libadwaita 运行时、资源、翻译，以及 **Adwaita symbolic 图标主题**，无需用户预装 Homebrew、Python 或 GTK。
 
 当前发布包使用临时签名，**尚未经过 Apple Notarization**。首次启动若被 Gatekeeper 阻止，请在系统“隐私与安全性”中确认打开；确认来源可信后，也可以执行：
 
 ```bash
-xattr -dr com.apple.quarantine Setzer.app
+xattr -dr com.apple.quarantine NeoSetzer.app
 ```
 
 ## 正式发布
@@ -20,7 +20,7 @@ macOS 包不单独创建 Release。请遵循 [Debian 发布流程](debian.md#正
 
 | 路径或资源 | 用途 |
 |---|---|
-| `Setzer.app` | macOS 应用包。 |
+| `NeoSetzer.app` | macOS 应用包。 |
 | `share/icons/Adwaita/index.theme` | GTK 主题索引。 |
 | 代表性 symbolic SVG 图标 | 防止非 GNOME 平台图标回退失败。 |
 | Python site-packages 与 NumPy | 保证应用和预览模块的启动依赖完整。 |

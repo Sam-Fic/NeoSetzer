@@ -79,7 +79,7 @@ class BibTeXFileSession:
         if not isinstance(text, str):
             raise TypeError('text must be a string')
         if self.has_external_change():
-            raise BibTeXExternalChangeError(_('The bibliography changed outside Setzer'))
+            raise BibTeXExternalChangeError(_('The bibliography changed outside NeoSetzer'))
         raw = text.encode('utf-8')
         descriptor = None
         temporary_path = None

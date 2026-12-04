@@ -126,6 +126,6 @@ jobs:
         run: |
           gh release view "$env:TAG_NAME" *> $null
           if ($LASTEXITCODE -ne 0) {
-            gh release create "$env:TAG_NAME" --title "Setzer $env:TAG_NAME" --generate-notes
+            gh release create "$env:TAG_NAME" --title "NeoSetzer $env:TAG_NAME" --generate-notes
           }
           gh release upload "$env:TAG_NAME" "$env:PACKAGE_FILE" --clobber

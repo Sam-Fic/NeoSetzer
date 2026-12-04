@@ -180,7 +180,7 @@ class BuilderBuildLaTeX(builder_build.BuilderBuild):
                 # 正向/反向同步，PDF 本身已成功。吞掉异常并标记不可同步，让
                 # 构建结果照常返回主线程（否则 _on_query_done 永不被调度，
                 # 编译计数器无限增长 = soft-hang）。
-                print('Setzer: failed to copy synctex file ({}); sync disabled for this build.'.format(e))
+                print('NeoSetzer: failed to copy synctex file ({}); sync disabled for this build.'.format(e))
                 query.can_sync = False
             if query.can_sync:
                 self._after_synctex_copy(query, output_directory, latex_interpreter)
@@ -332,7 +332,7 @@ class BuilderBuildLaTeX(builder_build.BuilderBuild):
             try:
                 query.can_sync = self.copy_synctex_file(query)
             except OSError as e:
-                print('Setzer: failed to copy synctex file ({}); sync disabled for this build.'.format(e))
+                print('NeoSetzer: failed to copy synctex file ({}); sync disabled for this build.'.format(e))
                 query.can_sync = False
             if query.can_sync:
                 # gz 仍保留给批注锚定/选区映射；但 live 模式下同步已改走

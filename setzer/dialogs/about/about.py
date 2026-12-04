@@ -63,7 +63,7 @@ class AboutDialog(object):
 <li>Updated: all seven bundled translations are now complete</li>
 </ul>'''))
         import platform
-        debug_info = 'Setzer version: {}\nOS: {} {}\nPython: {}'.format(
+        debug_info = 'NeoSetzer version: {}\nOS: {} {}\nPython: {}'.format(
             ServiceLocator.get_setzer_version(),
             platform.system(), platform.release(),
             platform.python_version())
