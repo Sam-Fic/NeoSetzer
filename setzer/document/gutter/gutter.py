@@ -31,6 +31,7 @@ from setzer.document.ai_annotations.annotation_badge import (
     BADGE_GAP,
     BADGE_HEIGHT,
     BADGE_HORIZONTAL_PADDING,
+    BADGE_LINE_NUMBER_GAP,
     badge_size,
     rounded_badge_path,
 )
@@ -47,6 +48,10 @@ class Gutter(object):
     _ANNOTATION_BADGE_HEIGHT = BADGE_HEIGHT
     _ANNOTATION_BADGE_GAP = BADGE_GAP
     _ANNOTATION_BADGE_PADDING = BADGE_HORIZONTAL_PADDING
+    _ANNOTATION_LINE_NUMBER_GAP = BADGE_LINE_NUMBER_GAP
+    # 折叠/书签图标在各自列内的左右留白（--setzer-spacing-sm），
+    # 与行号↔角标的 6px 保持同一节奏。
+    _GUTTER_ICON_GAP = 6
 
     def __init__(self, document, document_view):
         self.document = document
@@ -899,7 +904,7 @@ class Gutter(object):
         self._annotation_slots = dict()
         annotations_width = 0
         for line, annotations in self._annotations_by_line.items():
-            x = line_numbers_width
+            x = line_numbers_width + self._ANNOTATION_LINE_NUMBER_GAP
             slots = []
             for annotation in annotations:
                 number = self.document.ai_annotations.get_number(annotation)
@@ -914,14 +919,16 @@ class Gutter(object):
         total_width += annotations_width
 
         if self.code_folding_visible:
-            total_width += 3 * self.char_width
-            self.code_folding_width = 3 * self.char_width
+            fold_icon_size = max(6, round(self.line_height * 0.3))
+            self.code_folding_width = fold_icon_size + 2 * self._GUTTER_ICON_GAP
+            total_width += self.code_folding_width
         else:
             self.code_folding_width = 0
 
         # Bookmarks area: always visible, provides toggle for bookmark icons.
-        # Uses ~1.5 chars width (similar to code folding icon size).
-        self.bookmarks_width = max(8, round(self.char_width * 1.5))
+        # 宽度按图标本身取值（默认 12px，随字号略微放大），不再固定占 1.5 字符，
+        # 避免无书签时在文本左侧留下明显空槽。
+        self.bookmarks_width = max(12, round(self.line_height * 0.6))
         total_width += self.bookmarks_width
 
         if total_width != self.total_width or line_numbers_width != self.line_numbers_width:
@@ -1610,7 +1617,7 @@ class Gutter(object):
             # 视觉重心略偏下，故整体向上微调 size*0.15 像素（相对 size，保证
             # 不同字号观感一致），消除"偏下"感。用 round 对齐到整数像素，
             # 避免半像素 translate 被 cairo 四舍五入到像素网格导致视觉偏移。
-            x = round(lnw + (self.code_folding_width - size) / 2)
+            x = round(lnw + self._GUTTER_ICON_GAP)
             y = round(offset + (lh - size) / 2 - size * 0.5)
             ctx.save()
             ctx.translate(x, y)
