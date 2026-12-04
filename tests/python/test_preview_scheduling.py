@@ -52,7 +52,7 @@ class TestPreviewAnimation(unittest.TestCase):
     def setUp(self):
         # start_fade_loop 在「减弱动画」下改走一次性 GLib timeout 而非 tick
         # callback；本组测试针对的是**动画**路径，故注入 is_reduced()=False，
-        # 免得结果随开发者机器上真实的 ~/.config/setzer/settings.json 漂移。
+        # 免得结果随开发者机器上真实的 ~/.config/neosetzer/settings.json 漂移。
         namespace = {
             'animation_prefs': SimpleNamespace(is_reduced=lambda: False),
             'GLib': SimpleNamespace(

@@ -1,0 +1,188 @@
+#!/usr/bin/env python3
+# Copyright (C) 2026-present Sam-Fic
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''应用标识符守卫（无界面源码测试）。
+
+品牌从 Setzer 改名为 NeoSetzer 后，app id 从 ``org.cvfosammmm.Setzer``
+改为 ``org.cvfosammmm.NeoSetzer``。这一改动不是洁癖问题，而是**功能性**
+的：上游 Setzer 用的正是旧 id，两者同时装在一台机器上时会互相冲突：
+
+1. **D-Bus 抢名字**：app id 决定 GApplication 的总线名字。id 相同则
+   第二个实例会把启动请求转给第一个——用户点 NeoSetzer 的图标，弹出的
+   却是上游 Setzer。
+2. **图标覆盖**：``.desktop`` 的 ``Icon=`` 同名时两边互相覆盖图标文件。
+3. **MIME 抢占**：``.stzs`` 会话文件的类型归属混乱。
+
+本文件锁住：
+
+1. 代码、桌面集成文件、图标、构建与打包配置里的 id 全部一致；
+2. 旧 id 不再出现在任何**生效**的路径上（迁移代码里的历史常量除外，
+   它们是识别旧目录所必需的）；
+3. D-Bus 对象路径与 app id 匹配（GApplication 按 id 推导对象路径，
+   两者不一致时 ``--new-document`` 的远程激活会静默失败）。
+
+改动 app id 时同步更新本文件。
+'''
+
+from pathlib import Path
+import re
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[2]
+
+#: 当前 app id。
+APP_ID = 'org.cvfosammmm.NeoSetzer'
+
+#: 上游 Setzer 使用的旧 app id——不能再出现在生效路径上。
+UPSTREAM_APP_ID = 'org.cvfosammmm.Setzer'
+
+#: 允许保留旧 id 的文件：迁移逻辑必须按旧名查找旧目录；其余为解释改名
+#: 原因的注释与说明文字（提到上游用的是哪个 id）。
+ALLOWED_LEGACY_FILES = {
+    'setzer/helpers/config_dir_migration.py',
+    'setzer/dialogs/document_wizard/document_wizard.py',
+    'setzer.in',
+    '.github/workflows/build-deb.yml',
+    'tests/python/test_app_identity.py',
+    'tests/python/test_config_dir_migration.py',
+    'tests/python/test_deb_packaging.py',
+    'CHANGELOG.md',
+}
+
+#: 允许保留旧 id 的路径后缀：历史文档里的引用（已归档的发布说明等）。
+ALLOWED_LEGACY_SUFFIXES = ('CHANGELOG.md',)
+
+
+def read(relative_path):
+    return (ROOT / relative_path).read_text(encoding='utf-8')
+
+
+class TestAppIdentityConsistency(unittest.TestCase):
+
+    def test_entry_point_uses_current_app_id(self):
+        body = read('setzer.in')
+        self.assertIn(
+            "application_id='{}'".format(APP_ID), body,
+            'setzer.in 的 application_id 必须是 {}'.format(APP_ID))
+
+    def test_dbus_object_path_matches_app_id(self):
+        # GApplication 按 app id 推导对象路径（/org/x/y/N）。
+        body = read('setzer.in')
+        match = re.search(
+            r"bus\.call_sync\(\s*'([^']+)'\s*,\s*'([^']+)'", body)
+        self.assertIsNotNone(match, 'setzer.in 里的 D-Bus 调用格式变了')
+        bus_name, object_path = match.groups()
+        self.assertEqual(bus_name, APP_ID)
+        self.assertEqual(
+            object_path, '/' + APP_ID.replace('.', '/'),
+            'D-Bus 对象路径必须与 app id 一致，否则 --new-document '
+            '的远程激活会静默失败')
+
+    def test_desktop_file_uses_current_app_id(self):
+        body = read('data/{}.desktop'.format(APP_ID))
+        self.assertIn('Icon={}'.format(APP_ID), body)
+
+    def test_metainfo_uses_current_app_id(self):
+        body = read('data/{}.metainfo.xml.in'.format(APP_ID))
+        self.assertIn('<id>{}</id>'.format(APP_ID), body)
+        self.assertIn(
+            '<launchable type="desktop-id">{}.desktop</launchable>'.format(
+                APP_ID), body)
+        self.assertIn('<icon type="stock">{}</icon>'.format(APP_ID), body)
+
+    def test_mime_uses_current_app_id(self):
+        body = read('data/{}.mime.xml'.format(APP_ID))
+        self.assertIn('<icon name="{}"/>'.format(APP_ID), body)
+
+    def test_code_references_current_app_id(self):
+        # 图标名在代码里出现三处：About 对话框、欢迎页 symbolic 图标、
+        # 文档向导的用户数据目录。
+        about = read('setzer/dialogs/about/about.py')
+        self.assertIn("set_application_icon('{}')".format(APP_ID), about)
+        welcome = read('setzer/workspace/welcome_screen/welcome_screen_viewgtk.py')
+        self.assertIn("set_icon_name('{}-symbolic')".format(APP_ID), welcome)
+
+    def test_build_installs_current_id_files(self):
+        body = read('data/meson.build')
+        for suffix in ('.desktop', '.metainfo.xml.in', '.mime.xml', '.svg'):
+            self.assertIn(
+                "org.cvfosammmm.NeoSetzer{}".format(suffix), body,
+                'data/meson.build 未引用新 id 的 {}'.format(suffix))
+        self.assertIn(
+            'resources/icons/hicolor/scalable/apps/'
+            '{}-symbolic.svg'.format(APP_ID), body)
+
+    def test_flatpak_manifest_uses_current_app_id(self):
+        body = read('{}.json'.format(APP_ID))
+        self.assertIn('"id" : "{}"'.format(APP_ID), body)
+
+    def test_flatpak_manifest_is_marked_as_not_published(self):
+        # 本 fork 未上架 Flathub。manifest 里必须写明这一点，否则用户会以为
+        # 能从 Flathub 装到官方发布物（上游的 org.cvfosammmm.Setzer 才是）。
+        # 注释用下划线开头的字段承载——JSON 注释会让 flatpak-builder 解析失败，
+        # 下划线字段则只产生告警。
+        import json
+        manifest = json.loads(read('{}.json'.format(APP_ID)))
+        status = manifest.get('_comment_status', '')
+        self.assertIn('Flathub', status)
+        self.assertIn('未上架', status)
+        # 声明了「未上架」就不能又声称已上架
+        self.assertNotIn('已上架', status)
+
+    def test_macos_bundle_identifier_uses_current_app_id(self):
+        body = read('.github/workflows/build-macos.yml')
+        self.assertIn(
+            '--osx-bundle-identifier {}'.format(APP_ID), body)
+
+    def test_potfiles_reference_current_id_files(self):
+        body = read('po/POTFILES')
+        self.assertIn('./data/{}.metainfo.xml.in'.format(APP_ID), body)
+        self.assertIn('./data/{}.desktop'.format(APP_ID), body)
+
+    def test_id_files_exist_on_disk(self):
+        for relative in (
+                'data/{}.desktop'.format(APP_ID),
+                'data/{}.metainfo.xml.in'.format(APP_ID),
+                'data/{}.mime.xml'.format(APP_ID),
+                'data/{}.svg'.format(APP_ID),
+                'data/resources/icons/hicolor/scalable/apps/'
+                '{}-symbolic.svg'.format(APP_ID),
+                '{}.json'.format(APP_ID)):
+            self.assertTrue((ROOT / relative).is_file(), relative)
+
+
+class TestNoStaleUpstreamId(unittest.TestCase):
+
+    def test_upstream_id_absent_from_active_paths(self):
+        offenders = []
+        for path in sorted(ROOT.rglob('*')):
+            if not path.is_file():
+                continue
+            relative = path.relative_to(ROOT).as_posix()
+            if relative.startswith(('.git/', 'build/', 'builddir/', '__pycache__/')):
+                continue
+            if relative.startswith('.box-agent'):
+                continue
+            # msgmerge 留下的备份文件（*.po~）不是生效路径。
+            if path.name.endswith('~'):
+                continue
+            if relative in ALLOWED_LEGACY_FILES:
+                continue
+            if relative.endswith(ALLOWED_LEGACY_SUFFIXES):
+                continue
+            try:
+                body = path.read_text(encoding='utf-8')
+            except (UnicodeDecodeError, OSError):
+                continue
+            if UPSTREAM_APP_ID in body:
+                offenders.append(relative)
+        self.assertEqual(
+            offenders, [],
+            '旧 app id 仍出现在生效路径上（与上游 Setzer 冲突）：{}'.format(
+                offenders))
+
+
+if __name__ == '__main__':
+    unittest.main()

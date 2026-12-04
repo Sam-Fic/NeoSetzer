@@ -47,6 +47,20 @@ class TestDebPackaging(unittest.TestCase):
         self.assertNotIn('gir1.2-webkit-6.0', self.control_field('Depends'))
         self.assertIn('gir1.2-webkit-6.0', self.control_field('Recommends'))
 
+    def test_conflicts_with_upstream_setzer(self):
+        # Debian 官方仓库里有上游 Setzer 的包（包名 setzer）。两者都提供
+        # /usr/bin/setzer，同名会让 dpkg 报文件冲突而装不上，故本包必须用
+        # 另一个包名，并声明互斥 + 可顶替。
+        self.assertEqual(self.control_field('Package'), 'neosetzer')
+        conflicts = self.control_field('Conflicts')
+        self.assertIn('setzer', conflicts)
+        replaces = self.control_field('Replaces')
+        self.assertIn('setzer', replaces)
+
+    def test_package_name_is_not_upstream_name(self):
+        # 包名与上游撞名是最容易回退的地方：Debian 官方仓库确实有 setzer 包。
+        self.assertNotEqual(self.control_field('Package'), 'setzer')
+
     def test_smoke_test_runs_before_upload(self):
         smoke = self.body.find('Smoke test package in a clean Ubuntu 26.04 container')
         upload = self.body.find('Upload Debian package artifact')

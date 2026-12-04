@@ -259,7 +259,7 @@ class TestReducedRevealerLayout(AnimationPrefsTestCase):
 
 class TestLazyBootstrap(AnimationPrefsTestCase):
     '''惰性自举必须显式注入 Settings：ServiceLocator 兜底会去读开发者机器上
-    真实的 ~/.config/setzer/settings.json，测试结果会随本机偏好漂移。'''
+    真实的 ~/.config/neosetzer/settings.json，测试结果会随本机偏好漂移。'''
 
     def test_without_settings_animations_stay_enabled(self):
         '''取不到 Settings（极早期/headless）时保持既有动画行为，不得抛异常。'''
