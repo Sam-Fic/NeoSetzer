@@ -46,6 +46,11 @@ class StatusBar(object):
         self.settings = document.settings
         self.view = statusbar_view.StatusBarView()
 
+        # 哨兵确保首次 update_cursor_fields 一定把初始可见性同步到控件。
+        self._last_line_col_text = ''
+        self._last_selection_text = False
+        self._selection_label_visible = None
+
         # 动态字段：从 document.file_encoding 读取
         self.update_encoding_display()
         self.view.language_label.set_text(
@@ -103,21 +108,33 @@ class StatusBar(object):
         line = iter_at_cursor.get_line() + 1
         col = iter_at_cursor.get_line_offset() + 1
         # 使用gettext: 行列标签。格式与多数编辑器一致："Ln {line}, Col {col}"
-        self.view.line_col_label.set_text(
-            _('Ln {line}, Col {col}').format(line=line, col=col))
+        line_col_text = _('Ln {line}, Col {col}').format(line=line, col=col)
+        if line_col_text != self._last_line_col_text:
+            self.view.line_col_label.set_text(line_col_text)
+            self._last_line_col_text = line_col_text
 
-        # 选区行数：仅有选区时显示
+        # 选区行数：仅有选区时显示。逐像素拖选时同一行数会反复通知光标，
+        # 只在文本或可见性变化时更新标签。
         bounds = self.source_buffer.get_selection_bounds()
+        selection_text = None
         if len(bounds) == 2 and bounds[0].get_offset() != bounds[1].get_offset():
             start_line = bounds[0].get_line() + 1
             end_line = bounds[1].get_line() + 1
             line_count = end_line - start_line + 1
             # ngettext 处理单复数: "1 line selected" / "N lines selected"
-            self.view.selection_label.set_text(
-                ngettext('{n} line selected', '{n} lines selected', line_count).format(n=line_count))
-            self.view.selection_label.set_visible(True)
-        else:
-            self.view.selection_label.set_visible(False)
+            selection_text = ngettext(
+                '{n} line selected', '{n} lines selected', line_count
+            ).format(n=line_count)
+        if selection_text != self._last_selection_text:
+            if selection_text is None:
+                self.view.selection_label.set_visible(False)
+                self._selection_label_visible = False
+            else:
+                self.view.selection_label.set_text(selection_text)
+                if not self._selection_label_visible:
+                    self.view.selection_label.set_visible(True)
+                    self._selection_label_visible = True
+            self._last_selection_text = selection_text
 
     def update_indent_field(self):
         '''更新缩进设置标签。'''

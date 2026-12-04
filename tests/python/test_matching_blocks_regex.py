@@ -15,11 +15,161 @@
 # - 未闭合大括号不命中
 # - 内容含 { [ ( 时不命中（与原正则 [^\{\[\(] 语义一致）
 
+import ast
+from pathlib import Path
+import re
+import types
 import unittest
 
 from setzer.document.update_matching_blocks.begin_end_match import (
     find_cursor_in_begin_end,
 )
+
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def load_highlight_class():
+    '''只抽取被测类，避免在无显示环境导入 GTK。'''
+    path = ROOT / 'setzer/document/begin_end_highlight/begin_end_highlight.py'
+    tree = ast.parse(path.read_text(encoding='utf-8'))
+    class_node = next(
+        node for node in tree.body
+        if isinstance(node, ast.ClassDef) and node.name == 'BeginEndHighlight')
+    color_manager = types.SimpleNamespace(get_ui_color=lambda name: None)
+    namespace = {'bisect': __import__('bisect'), 'ColorManager': color_manager}
+    exec(compile(ast.Module(body=[class_node], type_ignores=[]),
+                 str(path), 'exec'), namespace)
+    return namespace['BeginEndHighlight']
+
+
+BeginEndHighlight = load_highlight_class()
+
+
+def environment_matches(text):
+    pattern = re.compile(r'\\(begin|end)\{((?:\w|•|\*)+)\}')
+    return [(match, text.count('\n', 0, match.start()), match.start())
+            for match in pattern.finditer(text)]
+
+
+class _InsertMark:
+    def __init__(self, offset):
+        self.offset = offset
+
+
+class _Buffer:
+    def __init__(self):
+        self.insert = _InsertMark(0)
+        self.applied = []
+        self.removed = []
+
+    def get_insert(self):
+        return self.insert
+
+    def get_iter_at_mark(self, mark):
+        return types.SimpleNamespace(get_offset=lambda: mark.offset)
+
+    def get_iter_at_offset(self, offset):
+        return types.SimpleNamespace()
+
+    def get_char_count(self):
+        return 100000
+
+    def apply_tag(self, tag, start, end):
+        self.applied.append((start, end))
+
+    def remove_tag(self, tag, start, end):
+        self.removed.append((start, end))
+
+
+def make_highlight(text):
+    matches = environment_matches(text)
+    document = types.SimpleNamespace(
+        parser=types.SimpleNamespace(
+            block_symbol_matches={'begin_or_end': matches}))
+    highlight = object.__new__(BeginEndHighlight)
+    highlight.document = document
+    highlight.source_buffer = _Buffer()
+    highlight.tag = object()
+    highlight.is_enabled = True
+    highlight.last_tagged_ranges = []
+    highlight._matches_source = None
+    highlight._sorted_matches = []
+    highlight._match_offsets = []
+    highlight._partner_cache = None
+    highlight._tags_current = False
+    return highlight, matches
+
+
+class TestBeginEndPairIndex(unittest.TestCase):
+
+    def test_nested_and_crossed_environments_keep_partner_semantics(self):
+        text = (
+            r'\begin{outer}'
+            r'\begin{inner}\end{inner}'
+            r'\end{outer}'
+            r'\begin{outer}\end{outer}'
+        )
+        highlight, matches = make_highlight(text)
+        for item in matches:
+            with self.subTest(offset=item[2]):
+                partner = highlight._find_partner(matches, item)
+                self.assertIsNotNone(partner)
+                self.assertEqual(
+                    highlight._span(partner)[3], highlight._span(item)[3])
+                self.assertEqual(
+                    highlight._find_partner(matches, partner), item)
+
+    def test_unclosed_environment_has_no_partner(self):
+        text = r'\begin{a}\begin{a}\end{a}'
+        highlight, matches = make_highlight(text)
+        self.assertIsNone(highlight._find_partner(matches, matches[0]))
+        self.assertIs(highlight._find_partner(matches, matches[1]), matches[2])
+        self.assertIs(highlight._find_partner(matches, matches[2]), matches[1])
+
+    def test_cursor_lookup_uses_offsets_not_stale_parser_lines(self):
+        text = 'before\n' + r'\begin{same}\end{same}'
+        highlight, matches = make_highlight(text)
+        # 模拟编辑后解析器尚未刷新行号；offset 仍是当前匹配的真实位置。
+        stale_matches = [(item[0], 0, item[2]) for item in matches]
+        highlight.document.parser.block_symbol_matches['begin_or_end'] = stale_matches
+        highlight._matches_source = None
+        matches = highlight._matches_sorted()
+        for item in matches:
+            start, end, kind, name = highlight._span(item)
+            self.assertIs(highlight._match_at_cursor(matches, start + 2), item)
+
+    def test_moving_between_partners_does_not_reapply_same_tags(self):
+        text = r'\begin{a}\end{a}'
+        highlight, matches = make_highlight(text)
+        begin_start = matches[0][2]
+        end_start = matches[1][2]
+
+        highlight.source_buffer.insert.offset = begin_start + 2
+        highlight.update()
+        self.assertEqual(len(highlight.source_buffer.applied), 2)
+
+        highlight.source_buffer.insert.offset = end_start + 2
+        highlight.update()
+        self.assertEqual(len(highlight.source_buffer.applied), 2)
+        self.assertEqual(highlight.source_buffer.removed, [])
+
+        highlight.source_buffer.insert.offset = len(text) + 1
+        highlight.update()
+        self.assertEqual(len(highlight.source_buffer.removed), 2)
+        self.assertEqual(highlight.last_tagged_ranges, [])
+
+    def test_buffer_change_forces_refresh_even_for_same_range(self):
+        text = r'\begin{a}\end{a}'
+        highlight, matches = make_highlight(text)
+        highlight.source_buffer.insert.offset = matches[0][2] + 2
+        highlight.update()
+        self.assertEqual(len(highlight.source_buffer.applied), 2)
+
+        highlight.on_buffer_changed(highlight.source_buffer)
+        highlight.update()
+        self.assertEqual(len(highlight.source_buffer.applied), 4)
+        self.assertEqual(len(highlight.source_buffer.removed), 2)
 
 
 class TestBasicMatch(unittest.TestCase):

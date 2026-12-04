@@ -165,6 +165,11 @@ class Search(Observable):
         self.settings.set_value('search_history', 'replace', history)
 
     def on_selection_might_have_changed(self, document):
+        # 搜索栏关闭时它的按钮不可见，也不能被光标事件重新启用。长文档中
+        # 每次光标移动都做 SearchContext 匹配探测和 selection action 更新，
+        # 对普通编辑是纯浪费；打开/输入搜索时会走各自的刷新路径。
+        if self.search_bar_mode is None:
+            return
         self.update_replace_button()
         self.update_selection_toggle_sensitivity()
 
@@ -668,6 +673,8 @@ class Search(Observable):
         self.view.set_search_mode(True)
         GLib.idle_add(self.search_entry_grab_focus, None)
         self.search_bar_mode = 'search'
+        self.update_selection_toggle_sensitivity()
+        self.update_replace_button()
         self.view.replace_revealer.set_reveal_child(False)
         self.view.replace_mode_button.handler_block(self._replace_mode_handler)
         self.view.replace_mode_button.set_active(False)
@@ -679,6 +686,8 @@ class Search(Observable):
         self.view.set_search_mode(True)
         GLib.idle_add(self.search_entry_grab_focus, None)
         self.search_bar_mode = 'replace'
+        self.update_selection_toggle_sensitivity()
+        self.update_replace_button()
         self.view.replace_revealer.set_reveal_child(True)
         self.view.replace_mode_button.handler_block(self._replace_mode_handler)
         self.view.replace_mode_button.set_active(True)

@@ -269,10 +269,17 @@ class WorkspacePresenter(object):
             GLib.Source.remove(self._dpa_timeout_id)
             self._dpa_timeout_id = None
 
-        # 切换文档时显示 spinner，让用户知道应用正在加载。延迟模式切换和
-        # 文档视图添加到 idle/timeout 回调，让 spinner 在首帧渲染出来。
+        # 延迟模式切换和文档视图添加到 idle/timeout 回调，让 spinner 在首帧渲染出来。
         current_mode = self.main_window.mode_stack.get_visible_child_name()
-        self.main_window.show_loading_spinner()
+        # 只在从欢迎页首次进入文档模式时显示 spinner——这是唯一真正"重"的
+        # 切换（模式栈 + headerbar 重挂 + 首轮布局）。普通切标签时目标文档的
+        # buffer 早已就绪，原先这里无条件 show_loading_spinner 会把整个窗口
+        # （含 headerbar 与所有侧栏）换成白色遮罩，50ms 后才隐藏，再叠加 200ms
+        # CROSSFADE，等于每次切标签都白闪一下。真实的文件读取已由
+        # workspace._loading_start/_loading_finish（loading-started/finished
+        # → workspace_controller.on_loading_started）覆盖，无需在此重复显示。
+        if current_mode == 'welcome_screen':
+            self.main_window.show_loading_spinner()
         # 把新活跃文档对应的 page 同步到 Adw.TabView 的 selected。
         # 抑制 selected-page::notify 回调（它会再次调 workspace.set_active_document）。
         page = self._doc_to_page.get(document)

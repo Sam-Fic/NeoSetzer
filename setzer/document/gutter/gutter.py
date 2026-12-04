@@ -971,15 +971,44 @@ class Gutter(object):
         self._draw_cached_gutter(ctx, int(width), int(viewport_h), scroll_top)
 
         # 叠加层（不缓存，便宜且频繁变化）：悬停折叠区 + 行号关闭时的当前行高亮。
-        self.draw_hovered_folding_region(ctx)
-        if not self.line_numbers_visible and self.highlight_current_line and not self.source_buffer.get_has_selection():
-            self._draw_current_line_highlight_full(ctx, width)
+        # 两段都要查 buffer/view，快速滚动叠加并发修改时会抛。此时行号主体已经
+        # 画完，绝不能让异常冒出 draw()——GTK 会因此放弃本帧该控件的绘制，
+        # 表现为行号列整条闪白。宁可少画一层悬停高亮。
+        try:
+            self.draw_hovered_folding_region(ctx)
+            if not self.line_numbers_visible and self.highlight_current_line and not self.source_buffer.get_has_selection():
+                self._draw_current_line_highlight_full(ctx, width)
+        except Exception:
+            pass
 
         ctx.restore()
 
     def _gutter_surface_top(self, line0_doc_y):
         '''surface 顶文档 y：缓冲带首行的文档 y（已在调用处对齐到行边界）。'''
         return line0_doc_y
+
+    def _paint_stale_cache(self, ctx, cache, scroll_top, scale):
+        '''最后兜底：把上一张完好的离屏 surface 按它自己的文档 y 平移后画出来。
+
+        返回是否真的画了东西。用于「本帧所有正常路径都失败」的情形——快速滚动
+        时 buffer 常处于并发修改状态，get_line_at_y / get_line_yrange /
+        逐行查询都可能抛异常。宁可画一张位置略有偏差的旧 surface，也不要留一
+        帧空白：行号晚一拍远比整条行号列消失可接受。
+
+        缓存只在 _paint_line_region 完整画完后才登记（见整块重建处的注释），
+        所以这里拿到的 cache 一定是画完的整张 surface，不会是半截空白。'''
+        if cache is None:
+            return False
+        try:
+            ctx.save()
+            ctx.translate(0, cache[2] - scroll_top)
+            ctx.scale(1.0 / scale, 1.0 / scale)
+            ctx.set_source_surface(cache[3], 0, 0)
+            ctx.paint()
+            ctx.restore()
+            return True
+        except Exception:
+            return False
 
     def _draw_cached_gutter(self, ctx, width, height, scroll_top):
         '''离屏缓存绘制（HiDPI 适配）。
@@ -1028,7 +1057,12 @@ class Gutter(object):
         if line0_doc_y is None:
             # buffer 正被并发修改，取不到带顶：直接逐行降级绘制当前可见区，
             # 不依赖缓存，保证不空白（主 ctx 已 scale，文本仍物理分辨率清晰）。
-            self._paint_line_region(ctx, width, None, scroll_top, height, scroll_top)
+            # 直绘本身同样可能抛（并发修改会影响逐行查询），故再兜一层：失败
+            # 就画上一张完好的 surface，绝不让这一帧空着。
+            try:
+                self._paint_line_region(ctx, width, None, scroll_top, height, scroll_top)
+            except Exception:
+                self._paint_stale_cache(ctx, cache, scroll_top, scale)
             return
 
         new_surf_top = line0_doc_y
@@ -1042,7 +1076,11 @@ class Gutter(object):
         # 的直绘：以 scroll_top 为基准逐行画，位置必然与正文一致。
         if not (new_surf_top <= scroll_top
                 and new_surf_top + surface_h >= scroll_top + height):
-            self._paint_line_region(ctx, width, None, scroll_top, height, scroll_top)
+            # 同上：直绘失败时退回上一张 surface，而不是整帧空白。
+            try:
+                self._paint_line_region(ctx, width, None, scroll_top, height, scroll_top)
+            except Exception:
+                self._paint_stale_cache(ctx, cache, scroll_top, scale)
             return
 
         if (cache is not None and cache[1] == height and cache[4] == scale
@@ -1133,13 +1171,16 @@ class Gutter(object):
             ctx.paint()
             ctx.restore()
         except Exception:
-            # 绘制失败：不留半截 surface，改在主 ctx 上直绘当前可见区兜底，
-            # 这一帧仍有行号，而不是整条空白。
-            self._gutter_cache = None
+            # 绘制失败：先在主 ctx 上直绘当前可见区；直绘也失败就画上一张完好的
+            # surface。这里刻意不清空 self._gutter_cache——它只在完整画完后才
+            # 登记，留着的是一张完好的旧 surface：既是本帧的兜底素材，也能让下
+            # 一帧走命中/增量路径，而不是每帧都重复整块重建。
+            # （原先是置 None 后 try/except pass：两条路都失败时这一帧什么都不
+            #   画，快速滚动下就表现为行号列整条闪白。）
             try:
                 self._paint_line_region(ctx, width, None, scroll_top, height, scroll_top)
             except Exception:
-                pass
+                self._paint_stale_cache(ctx, cache, scroll_top, scale)
 
     def _paint_line_region(self, ctx, width, start_line, surface_top, region_height, scroll_top_hint):
         '''在 ctx（离屏 surface 或主 ctx）上，相对 surface_top 绘制从 start_line
@@ -1175,6 +1216,11 @@ class Gutter(object):
                 break
 
             # 跳过被代码折叠隐藏的逻辑行，避免行号堆叠糊成一片。
+            # 这里不做越界早退：折叠行的 get_iter_location 返回值依赖 GTK 对
+            # 不可见文本的内部处理（通常折叠到隐藏点），不保证与其后可见行的
+            # 真实 y 保持单调关系；若据此早退，可能连带跳过本应绘制的可见行
+            # 号——那正是要杜绝的「行号缺一块」。折叠区照旧逐行走过，代价是
+            # O(带外折叠行数)，仍远小于旧实现的 O(全文行数)。
             try:
                 if line_iter.has_tag(self.document.code_folding.tag):
                     if line >= total_lines:
@@ -1187,6 +1233,7 @@ class Gutter(object):
             is_current = (current_line == line)
             cur = line_iter.copy()
             first = True
+            past_bottom = False
             while True:
                 try:
                     loc = source_view.get_iter_location(cur)
@@ -1195,6 +1242,16 @@ class Gutter(object):
                 drawing_offset = loc.y - surface_top
                 row_height = loc.height
                 if drawing_offset > bottom:
+                    # 该逻辑行的首个显示行已越过带底：y 随行号单调不减，其后
+                    # 每一行都在带外，外层循环可以整体结束。
+                    # 旧实现这里只 break 内层，外层随后只判 line >= total_lines
+                    # 就继续 get_iter_at_line(line+1) 一路走到 EOF——每次重建都
+                    # 要为带外的全部剩余行各付约 5 次 GI 调用（get_line /
+                    # has_tag / copy / get_iter_location / get_iter_at_line）。
+                    # 5000 行文档每次重建约 2.5 万次调用，而 _refresh_idle 在
+                    # 每次按键后都会清缓存触发整块重建。
+                    if first:
+                        past_bottom = True
                     break
                 if drawing_offset + row_height >= 0:
                     if first:
@@ -1207,7 +1264,7 @@ class Gutter(object):
                 if cur.get_line() != line:
                     break
 
-            if line >= total_lines:
+            if past_bottom or line >= total_lines:
                 break
             try:
                 line_iter = self.source_buffer.get_iter_at_line(line + 1)[1]

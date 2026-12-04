@@ -94,16 +94,25 @@ class GutterHarness:
             get_value=lambda: self.scroll_top,
             get_upper=lambda: self.upper,
         )
-        self.ctx = SimpleNamespace(
+        self.ctx = self._make_ctx()
+
+    @staticmethod
+    def _make_ctx():
+        return SimpleNamespace(
             save=Mock(), restore=Mock(), translate=Mock(), scale=Mock(),
             set_source_surface=Mock(), paint=Mock())
+
+    def reset_ctx(self):
+        '''换一组全新的 ctx mock，用于断言「本帧画了什么」。'''
+        self.ctx = self._make_ctx()
 
     def _load(self):
         source = ROOT / GUTTER
         tree = ast.parse(source.read_text(encoding='utf-8'))
         cls_node = next(node for node in tree.body
                         if isinstance(node, ast.ClassDef) and node.name == 'Gutter')
-        names = {'_draw_cached_gutter', 'on_editor_size_changed'}
+        names = {'_draw_cached_gutter', '_paint_stale_cache',
+                 'on_editor_size_changed'}
         methods = [node for node in cls_node.body
                    if isinstance(node, ast.FunctionDef) and node.name in names]
         namespace = {'cairo': self.cairo}
@@ -221,10 +230,28 @@ class TestPublishAfterPaint(unittest.TestCase):
         h.gutter._paint_line_region = Mock(side_effect=RuntimeError('concurrent edit'))
         h.draw()
         # 关键：绘制失败时不能把半张 surface 当成有效缓存（否则后续帧命中它，
-        # 行号整段时间空白）；应清缓存并对主 ctx 再直绘一次兜底。
+        # 行号整段时间空白）；应先对主 ctx 直绘一次兜底。
+        # 本例没有任何先前缓存，故无处可退，缓存仍应为空。
         self.assertIsNone(h.gutter._gutter_cache)
         self.assertEqual(h.gutter._paint_line_region.call_count, 2)
         self.assertEqual(h.gutter._paint_line_region.call_args[0][0], h.ctx)
+
+    def test_paint_failure_with_prior_cache_paints_stale_surface(self):
+        '''快速滚动时 buffer 并发修改会让离屏绘制抛异常。此时绝不能留一帧空白
+        ——必须把上一张完好的 surface 画出来兜底（行号晚一拍远好于整条消失）。'''
+        h = GutterHarness()
+        h.draw()                       # 先成功一次，建立一张完好的缓存
+        stale = h.gutter._gutter_cache
+        self.assertIsNotNone(stale)
+        h.upper = 20000                # 几何指纹变化 → 强制走整块重建
+        h.reset_ctx()
+        h.gutter._paint_line_region = Mock(side_effect=RuntimeError('concurrent edit'))
+        h.draw()
+        # 离屏绘制与直绘都失败后，仍须把旧 surface 画到主 ctx。
+        h.ctx.set_source_surface.assert_called_once_with(stale[3], 0, 0)
+        h.ctx.paint.assert_called_once_with()
+        # 缓存只在完整画完后才登记，故留下的是完好 surface，不算「半张缓存」。
+        self.assertIs(h.gutter._gutter_cache, stale)
 
     def test_success_paints_offscreen_before_publishing(self):
         h = GutterHarness()

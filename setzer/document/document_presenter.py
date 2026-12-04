@@ -33,13 +33,19 @@ class DocumentPresenter(object):
         self.view = document_view
         self.settings = ServiceLocator.get_settings()
 
+        # 行号由自绘 Gutter（DrawingArea）负责，原生左 gutter 必须始终隐藏。
+        # 这里一次性设好即可：GtkSource.Gutter 对象在 View 构造后立即可用
+        # （实测 new_with_buffer 后 get_gutter(LEFT) 即非 None），且全工程没有
+        # 其它地方会重新打开它（自绘 gutter 自己读 show_line_numbers 设置并
+        # 响应偏好变更，见 gutter.py:314-318）。
+        # 旧实现把它挂在 'map' 信号上，而 Adw.TabView 每次切页都会 unmap/map，
+        # 于是每次切标签都重设 show_line_numbers 并 set_visible(False)，触发
+        # GtkSourceView 重排，与自绘 gutter 的首帧竞态，表现为切标签时行号列
+        # 闪一下。
         self.view.source_view.props.show_line_numbers = False
-        def _on_map(widget):
-            widget.props.show_line_numbers = False
-            gutter = widget.get_gutter(Gtk.TextWindowType.LEFT)
-            if gutter is not None:
-                gutter.set_visible(False)
-        self.view.source_view.connect('map', _on_map)
+        native_gutter = self.view.source_view.get_gutter(Gtk.TextWindowType.LEFT)
+        if native_gutter is not None:
+            native_gutter.set_visible(False)
         self.view.source_view.set_insert_spaces_instead_of_tabs(
             DocumentSettings.get_effective_value(self.document, self.settings, 'spaces_instead_of_tabs'))
         self.view.source_view.set_tab_width(

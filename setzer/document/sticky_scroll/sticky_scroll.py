@@ -45,6 +45,12 @@ _SECTION_LEVELS = {
 
 class StickyScroll(Observable):
 
+    # 缓存字段的类级默认值。__init__ 里仍会逐实例赋值，但测试与基准用
+    # object.__new__(StickyScroll) 绕过 __init__ 构造最小实例（只设被测方法
+    # 用到的属性），类级默认保证这些实例不会因缺字段而 AttributeError。
+    # 实例首次写入即遮蔽类属性，语义与实例属性一致。
+    _visibility_cache = None
+
     def __init__(self, document):
         Observable.__init__(self)
         self.document = document
@@ -80,6 +86,13 @@ class StickyScroll(Observable):
         # 当前套用到两个复用 Layout 上的字体描述（to_string 形式），变化时才
         # 重新 set_font_description——缩放改字号、偏好换字体都会体现在这里。
         self._font_desc_str = None
+
+        # 章节可见性缓存：_compute_section_visibility 每次都要对全部章节块排序
+        # 并重建父链（O(S log S)）。滚动时 _update 的「首行未变」早退基本命不中
+        # （首行几乎每帧都变），于是每帧都重算一遍。真正决定结果的只有两样：
+        # parser 的 blocks 与 code_folding 的折叠状态，二者分别由
+        # on_parser_update / on_folding_state_changed 通知，这里据此失效。
+        self._visibility_cache = None
 
         self._refresh_idle_id = None
 
@@ -134,6 +147,7 @@ class StickyScroll(Observable):
     def on_parser_update(self, parser):
         # symbols 结构变化：首行虽可能未变，但章节链已变，强制重算。
         self._last_first_line = None
+        self._visibility_cache = None
         self._update()
 
     def on_cursor_change(self, document):
@@ -145,6 +159,7 @@ class StickyScroll(Observable):
     def on_folding_state_changed(self, code_folding):
         # 折叠状态变化：可见章节集合会变，强制重算。
         self._last_first_line = None
+        self._visibility_cache = None
         self._schedule_refresh()
 
     def _schedule_refresh(self):
@@ -204,7 +219,7 @@ class StickyScroll(Observable):
         # 回溯每一步都全量扫描 blocks（O(S×B×d)），大文档打开/每次解析后
         # 重算可达秒级。_compute_section_visibility 用排序+栈扫描把全部
         # 章节的可见性一次算完，此处退化为 O(1) 查表。
-        section_visibility = self._compute_section_visibility(blocks)
+        section_visibility = self._get_section_visibility(blocks)
 
         for block in blocks:
             block_type = block[4]
@@ -262,6 +277,16 @@ class StickyScroll(Observable):
             return 0
         line_height = FontManager.get_line_height(self.source_view)
         return (len(current_sections) + max(0, extra_margin_lines)) * line_height
+
+    def _get_section_visibility(self, blocks):
+        '''_compute_section_visibility 的记忆化包装。
+
+        结果只取决于 blocks（parser 产出）与折叠状态，分别在
+        on_parser_update / on_folding_state_changed 里置空缓存。滚动期间这两者
+        都不变，缓存命中即退化为 O(1) 查表。'''
+        if self._visibility_cache is None:
+            self._visibility_cache = self._compute_section_visibility(blocks)
+        return self._visibility_cache
 
     def _compute_section_visibility(self, blocks):
         '''一次性预计算所有章节块的可见性，返回 {offset_start: bool}。
@@ -343,7 +368,7 @@ class StickyScroll(Observable):
         blocks = self.document.parser.symbols.get('blocks', list())
         if not blocks:
             return True
-        return self._compute_section_visibility(blocks).get(block[0], True)
+        return self._get_section_visibility(blocks).get(block[0], True)
 
     def _get_first_visible_line(self):
         adjustment = self.adjustment

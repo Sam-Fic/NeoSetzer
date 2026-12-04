@@ -19,6 +19,7 @@
 from gi.repository import GLib
 
 import bisect
+import heapq
 
 from setzer.app.service_locator import ServiceLocator
 from setzer.helpers.observable import Observable
@@ -270,10 +271,16 @@ class ParserLaTeX(Observable):
         # their optional overlay/options syntax does not complicate the hot
         # block-symbol regex.  Keep absolute source offsets and line numbers
         # to match the tuple shape used by normal structure blocks.
+        # 与章节命令相同：帧标题按 offset 递增，换行计数只向前扫描。此前
+        # 每帧都 text.count('\n', 0, offset)，M 帧时为 O(M·n)。
+        frame_running_line = 0
+        previous_frame_offset = 0
         for frame in extract_beamer_frame_titles(text):
+            frame_running_line += text.count('\n', previous_frame_offset, frame.offset)
+            previous_frame_offset = frame.offset
             block_symbol_matches['beamer_frames'].append((
                 frame.offset + offset_line_start,
-                line_start + text.count('\n', 0, frame.offset),
+                line_start + frame_running_line,
                 frame.title,
             ))
         return block_symbol_matches
@@ -322,14 +329,27 @@ class ParserLaTeX(Observable):
         # 将有标题的 Beamer frame 关联到它们已经配对的 begin/end block。
         # 无标题 frame 保持普通环境块，不出现在导航中；标题采用 `\\begin`
         # 的位置作为跳转目标，即使标题由环境内的 `\\frametitle` 给出也是如此。
+        # 原实现每个标题扫描全部 blocks；帧较多时为 O(F·B)。frame 按 begin
+        # offset 递增加入最小堆（宽度优先），堆顶过期后惰性删除，总复杂度
+        # 降为 O((F+B) log B)，选择规则仍是包含标题的最窄 frame block。
+        frame_blocks = sorted(
+            (block for block in blocks_list if block[4] == 'frame'),
+            key=lambda block: block[0])
+        frame_block_index = 0
+        frame_heap = []
         for frame_offset, _, frame_title in self.block_symbol_matches.get('beamer_frames', []):
-            matching_blocks = [
-                block for block in blocks_list
-                if block[4] == 'frame' and block[0] <= frame_offset and
-                (block[1] is None or frame_offset <= block[1])
-            ]
-            if matching_blocks:
-                frame_block = min(matching_blocks, key=lambda block: block[1] - block[0])
+            while (frame_block_index < len(frame_blocks)
+                   and frame_blocks[frame_block_index][0] <= frame_offset):
+                block = frame_blocks[frame_block_index]
+                end_offset = block[1] if block[1] is not None else self.text_length
+                heapq.heappush(
+                    frame_heap,
+                    (end_offset - block[0], end_offset, frame_block_index, block))
+                frame_block_index += 1
+            while frame_heap and frame_heap[0][1] < frame_offset:
+                heapq.heappop(frame_heap)
+            if frame_heap:
+                frame_block = frame_heap[0][3]
                 if len(frame_block) == 5:
                     frame_block.append(frame_title)
                 else:

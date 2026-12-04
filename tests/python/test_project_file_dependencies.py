@@ -214,6 +214,22 @@ class TestProjectFileDependencyParsing(unittest.TestCase):
         parser.initial_parse('\\documentclass{scrlttr2}\n')
         self.assertEqual(parser.symbols['included_project_files'], [('scrlttr2.cls', 0)])
 
+    def test_beamer_frame_line_numbers_match_offsets_with_incremental_count(self):
+        parser = ParserLaTeX(_ParserDocument())
+        text = '\n'.join(
+            r'\begin{frame}{Frame %d}' % index for index in range(20))
+        line_start = 7
+        offset_line_start = 1000
+        matches = parser.parse_for_blocks(text, line_start, offset_line_start)
+        frames = matches['beamer_frames']
+
+        self.assertEqual(len(frames), 20)
+        for offset, line_number, title in frames:
+            local_offset = offset - offset_line_start
+            self.assertEqual(line_number, line_start + text.count('\n', 0, local_offset))
+            self.assertEqual(text[local_offset:local_offset + len(r'\begin{frame}')],
+                             r'\begin{frame}')
+
     def test_section_blocks_keep_titles_and_store_number_metadata(self):
         parser = ParserLaTeX(_ParserDocument())
         text = (
@@ -352,6 +368,17 @@ class TestProjectFileDependencyParsing(unittest.TestCase):
             ],
         )
         self.assertEqual(len(frames), 3)
+
+    def test_many_sequential_frames_keep_all_titles(self):
+        parser = ParserLaTeX(_ParserDocument())
+        titles = ['Frame %02d' % index for index in range(40)]
+        text = ''.join(
+            '\\begin{frame}{%s}\nContent %d\n\\end{frame}\n' % (title, index)
+            for index, title in enumerate(titles))
+        parser.initial_parse(text)
+        frames = [block for block in parser.symbols['blocks'] if block[4] == 'frame']
+        self.assertEqual([block[5] for block in frames], titles)
+        self.assertEqual([block[0] for block in frames], sorted(block[0] for block in frames))
 
 
 class TestProjectFileSidebarFiltering(unittest.TestCase):

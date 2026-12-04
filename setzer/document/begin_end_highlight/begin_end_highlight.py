@@ -15,6 +15,8 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>
 
+import bisect
+
 import gi
 gi.require_version('Gtk', '4.0')
 from gi.repository import Gdk
@@ -66,7 +68,18 @@ class BeginEndHighlight(object):
         self.tag.set_priority(self.source_buffer.get_tag_table().get_size() - 1)
 
         self.last_tagged_ranges = []
+        # 解析结果不变时，按 offset 排序的环境列表、行索引和配对结果都可复用。
+        # 此前每次光标移动都 sorted() 全部环境并全量扫描，长文档中只是移动
+        # 光标也会产生明显的 Python/C 边界开销。
+        self._matches_source = None
+        self._sorted_matches = []
+        self._match_offsets = []
+        self._partner_cache = None
+        # buffer 编辑会让 GtkTextTag 随文本移动；即使解析坐标尚未刷新，也
+        # 不能仅凭相同 range 跳过 remove/apply。
+        self._tags_current = False
 
+        self.source_buffer.connect('changed', self.on_buffer_changed)
         self.document.connect('cursor_position_changed', self.on_cursor_position_changed)
         self.document.parser.connect('finished_parsing', self.on_parser_finished)
         self.document.settings.connect('settings_changed', self.on_settings_changed)
@@ -85,7 +98,12 @@ class BeginEndHighlight(object):
     def on_cursor_position_changed(self, document):
         self.update()
 
+    def on_buffer_changed(self, buffer):
+        self._tags_current = False
+
     def on_parser_finished(self, parser):
+        self._matches_source = None
+        self._partner_cache = None
         if self.is_enabled:
             self.update()
 
@@ -100,6 +118,7 @@ class BeginEndHighlight(object):
                         self.source_buffer.get_iter_at_offset(start),
                         self.source_buffer.get_iter_at_offset(end))
             self.last_tagged_ranges = []
+        self._tags_current = False
 
     @staticmethod
     def _span(item):
@@ -111,14 +130,29 @@ class BeginEndHighlight(object):
 
     def _matches_sorted(self):
         matches = self.document.parser.block_symbol_matches['begin_or_end']
-        return sorted(matches, key=lambda item: item[2])
+        if matches is self._matches_source:
+            return self._sorted_matches
+
+        ordered = sorted(matches, key=lambda item: item[2])
+        self._matches_source = matches
+        self._sorted_matches = ordered
+        self._match_offsets = [item[2] for item in ordered]
+        self._partner_cache = None
+        return ordered
 
     def _match_at_cursor(self, matches, cursor_offset):
+        # 只有起点不超过光标的最后几条命令可能覆盖光标（命令本身不跨行）。
+        # 二分定位后向前检查，避免每次光标移动扫描整个文档。
+        index = bisect.bisect_right(self._match_offsets, cursor_offset) - 1
         candidates = []
-        for item in matches:
+        while index >= 0:
+            item = self._sorted_matches[index]
             start, end, _kind, _name = self._span(item)
+            if end < cursor_offset:
+                break
             if start <= cursor_offset <= end:
                 candidates.append((item, start))
+            index -= 1
         if not candidates:
             return None
         # 当偏移量正好落在两条命令交界处（前一条的 end == 后一条的
@@ -129,38 +163,32 @@ class BeginEndHighlight(object):
                 return item
         return candidates[0][0]
 
-    def _find_partner(self, matches, target):
-        t_start, t_end, t_kind, t_name = self._span(target)
+    def _build_partner_cache(self, matches):
+        '''一次性计算同环境名的嵌套配对。
 
-        if t_kind == 'begin':
-            depth = 0
-            for item in matches:
-                if item is target:
-                    continue
-                start, end, kind, name = self._span(item)
-                if start <= t_start:
-                    continue
-                if kind == 'begin' and name == t_name:
-                    depth += 1
-                elif kind == 'end' and name == t_name:
-                    if depth == 0:
-                        return item
-                    depth -= 1
-        else:
-            depth = 0
-            for item in reversed(matches):
-                if item is target:
-                    continue
-                start, end, kind, name = self._span(item)
-                if start >= t_end:
-                    continue
-                if kind == 'end' and name == t_name:
-                    depth += 1
-                elif kind == 'begin' and name == t_name:
-                    if depth == 0:
-                        return item
-                    depth -= 1
-        return None
+        每种环境维护独立栈：同名 begin 入栈，同名 end 与最近的 begin 配对。
+        这与原实现从目标向外按同名 depth 查找的规则一致，包括跨环境交错时
+        只统计同名命令的行为。未闭合命令没有伙伴。
+        '''
+        partners = {}
+        open_environments = {}
+        for item in matches:
+            span = self._span(item)
+            kind, name = span[2], span[3]
+            if kind == 'begin':
+                open_environments.setdefault(name, []).append(item)
+            elif kind == 'end':
+                stack = open_environments.get(name)
+                if stack:
+                    begin_item = stack.pop()
+                    partners[begin_item[2]] = item
+                    partners[item[2]] = begin_item
+        self._partner_cache = partners
+
+    def _find_partner(self, matches, target):
+        if self._partner_cache is None:
+            self._build_partner_cache(matches)
+        return self._partner_cache.get(target[2])
 
     def find_pair_at_offset(self, offset):
         '''Return ``(target_span, partner_span)`` for the \\begin/\\end pair
@@ -183,18 +211,30 @@ class BeginEndHighlight(object):
             self.clear()
             return
 
-        self.clear()
-
         insert = self.source_buffer.get_iter_at_mark(self.source_buffer.get_insert())
         cursor_offset = insert.get_offset()
 
-        pair = self.find_pair_at_offset(cursor_offset)
+        matches = self._matches_sorted()
+        target = self._match_at_cursor(matches, cursor_offset)
+        partner = self._find_partner(matches, target) if target is not None else None
+        pair = None
+        if partner is not None:
+            pair = (self._span(target)[:2], self._span(partner)[:2])
+
         if pair is None:
+            self.clear()
             return
 
-        ranges = [pair[0], pair[1]]
+        # 光标从 begin 移到 end 时 target/partner 顺序会交换，但屏幕上仍是
+        # 同一对高亮；按文档位置规范化，避免无意义的 remove/apply_tag。
+        ranges = sorted((pair[0], pair[1]))
+        if self._tags_current and ranges == self.last_tagged_ranges:
+            return
+
+        self.clear()
         for start, end in ranges:
             self.source_buffer.apply_tag(self.tag,
                 self.source_buffer.get_iter_at_offset(start),
                 self.source_buffer.get_iter_at_offset(end))
         self.last_tagged_ranges = ranges
+        self._tags_current = True
