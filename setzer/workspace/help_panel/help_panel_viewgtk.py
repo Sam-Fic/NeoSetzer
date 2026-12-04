@@ -32,6 +32,7 @@ try:
 except (ValueError, ImportError):
     HAS_WEBKIT = False
 
+from setzer.helpers import a11y
 from setzer.widgets.search_entry.search_entry import SearchEntry
 
 
@@ -125,6 +126,8 @@ class HelpPanelView(Gtk.Box):
         self.mode_switch.add(Adw.Toggle(
             name='help', icon_name='help-browser-symbolic',
             tooltip=_('Switch to Help')))
+        # Adw.Toggle 是 model，无障碍名落在 ToggleGroup 内部的按钮子件上。
+        a11y.label_toggle_group(self.mode_switch)
         self.mode_switch.set_active(3)
 
         self.append(self.toolbar)

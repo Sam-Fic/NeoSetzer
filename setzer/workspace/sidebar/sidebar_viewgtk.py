@@ -21,6 +21,7 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw
 
+from setzer.helpers import a11y
 from setzer.helpers import animation_prefs
 
 
@@ -53,6 +54,9 @@ def build_panel_switch_group():
     group.set_homogeneous(True)
     for name, icon_name, label in PANEL_SWITCH_OPTIONS:
         group.add(Adw.Toggle(name=name, icon_name=icon_name, tooltip=_(label)))
+    # Adw.Toggle 是 model（没有 update_property），无障碍名要落到
+    # ToggleGroup 内部生成的按钮子件上。
+    a11y.label_toggle_group(group)
     return group
 
 
@@ -148,6 +152,8 @@ class Sidebar(Gtk.Box):
                         opt for opt in PANEL_SWITCH_OPTIONS if opt[0] == toggle_name)
                     group.add(Adw.Toggle(name=toggle_name, icon_name=icon_name,
                                          tooltip=_(label)))
+                # 整组重建后新按钮是新建的，无障碍名要重新补。
+                a11y.label_toggle_group(group)
                 # 激活档位仍在组里（未被本次操作移除）时才恢复，否则留给
                 # _sync_switch_groups 按可见页对齐。
                 if (active_name is not None

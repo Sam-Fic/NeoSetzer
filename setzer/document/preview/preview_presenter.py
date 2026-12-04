@@ -40,20 +40,47 @@ from setzer.helpers import toast as toast_helpers
 # 改这个常量即可。
 _SYNCTEX_HIGHLIGHT_MAX_ALPHA = 0.30
 
-# AI diff 高亮的 per-kind 颜色（diff PDF 视图，compare 的 kind → RGBA）。
+# AI diff 高亮的 per-kind 颜色（diff PDF 视图，compare 的 kind → 语义色名）。
 # 配色沿用 papilot / latexdiff 印刷惯例：added 绿、deleted 红，中间态 change
 # 用琥珀；moved 是 papilot 的移动蓝——蓝在这里恰恰是对的：moved 与"链接"
 # 语义相反（这段话没变，只是换了地方），用蓝把它从"内容变了"的红绿里摘出来。
+# 取色走 libadwaita 语义色，高对比度主题与明暗切换自动适配；无主窗口时退回
+# 原固定色（_DIFF_KIND_FALLBACK），保证绘制不因取色失败变成黑色。
 # fill 给面积感、stroke 勾精确边界；fill alpha 与 synctex 高亮（0.30）同量级，
-# 能透出底下文字。
-_DIFF_KIND_COLORS = {
-    'add': ((0.12, 0.55, 0.32), (0.12, 0.55, 0.32)),      # #1f8c52
-    'del': ((0.78, 0.16, 0.22), (0.78, 0.16, 0.22)),      # #c72938
-    'moved': ((0.15, 0.39, 0.79), (0.15, 0.39, 0.79)),    # #2563c9
-    'change': ((0.72, 0.47, 0.12), (0.72, 0.47, 0.12)),   # #b7791f
+# 能透出底下文字；高对比度下提高两档（见 _diff_alphas）。
+_DIFF_KIND_COLOR_NAMES = {
+    'add': 'success_color',
+    'del': 'destructive_color',
+    'moved': 'accent_color',
+    'change': 'warning_color',
+}
+_DIFF_KIND_FALLBACK = {
+    'add': (0.12, 0.55, 0.32),      # #1f8c52
+    'del': (0.78, 0.16, 0.22),      # #c72938
+    'moved': (0.15, 0.39, 0.79),    # #2563c9
+    'change': (0.72, 0.47, 0.12),   # #b7791f
 }
 _DIFF_FILL_ALPHA = 0.20
 _DIFF_STROKE_ALPHA = 0.65
+# 高对比度下白纸页面上 20% 填充几乎不可辨，提到可见强度。
+_DIFF_FILL_ALPHA_HC = 0.30
+_DIFF_STROKE_ALPHA_HC = 0.95
+
+
+def _diff_kind_rgb(kind):
+    '''返回 (r, g, b)：优先主题语义色，无主窗口时用固定色兜底。'''
+    if ColorManager.main_window is None:
+        return _DIFF_KIND_FALLBACK.get(kind, _DIFF_KIND_FALLBACK['change'])
+    name = _DIFF_KIND_COLOR_NAMES.get(kind, 'warning_color')
+    rgba = ColorManager.get_ui_color(name)
+    return (rgba.red, rgba.green, rgba.blue)
+
+
+def _diff_alphas():
+    '''返回 (fill_alpha, stroke_alpha)，高对比度下提高。'''
+    if ColorManager.is_high_contrast():
+        return _DIFF_FILL_ALPHA_HC, _DIFF_STROKE_ALPHA_HC
+    return _DIFF_FILL_ALPHA, _DIFF_STROKE_ALPHA
 
 
 
@@ -680,12 +707,13 @@ class PreviewPresenter(object):
                 return
         # 回退：纹理未就绪时的矢量矩形（fill + stroke，同缓存路径的样式）。
         # 线宽只能按 css 尺度估（无 surface 密度可换算）：短暂占位期可接受。
+        fill_alpha, stroke_alpha = _diff_alphas()
         for rectangle in rectangles:
-            fill, stroke = _DIFF_KIND_COLORS.get(rectangle.kind, _DIFF_KIND_COLORS['change'])
+            color = _diff_kind_rgb(rectangle.kind)
             ctx.rectangle(rectangle.x, rectangle.y, rectangle.width, rectangle.height)
-            ctx.set_source_rgba(fill[0], fill[1], fill[2], _DIFF_FILL_ALPHA)
+            ctx.set_source_rgba(color[0], color[1], color[2], fill_alpha)
             ctx.fill_preserve()
-            ctx.set_source_rgba(stroke[0], stroke[1], stroke[2], _DIFF_STROKE_ALPHA)
+            ctx.set_source_rgba(color[0], color[1], color[2], stroke_alpha)
             ctx.set_line_width(max(layout.scale_factor, 1.0))
             ctx.stroke()
 
@@ -700,8 +728,11 @@ class PreviewPresenter(object):
         original_width, original_height = layout.get_page_original_size(page)
         dx = sw / int(original_width)
         dy = sh / int(original_height)
+        fill_alpha, stroke_alpha = _diff_alphas()
+        colors = tuple(_diff_kind_rgb(kind) for kind in _DIFF_KIND_FALLBACK)
         key = (tuple((r.x, r.y, r.width, r.height, r.kind)
-                     for r in rectangles), sw, sh)
+                     for r in rectangles), sw, sh, colors,
+               fill_alpha, stroke_alpha)
         entry = self._diff_overlay_cache.get(page)
         if entry is not None and entry[1] == key:
             return entry[0]
@@ -714,12 +745,12 @@ class PreviewPresenter(object):
         ctx.paint()
         ctx.set_operator(cairo.Operator.OVER)
         for rectangle in rectangles:
-            fill, stroke = _DIFF_KIND_COLORS.get(rectangle.kind, _DIFF_KIND_COLORS['change'])
+            color = _diff_kind_rgb(rectangle.kind)
             ctx.rectangle(rectangle.x * dx, rectangle.y * dy,
                           rectangle.width * dx, rectangle.height * dy)
-            ctx.set_source_rgba(fill[0], fill[1], fill[2], _DIFF_FILL_ALPHA)
+            ctx.set_source_rgba(color[0], color[1], color[2], fill_alpha)
             ctx.fill_preserve()
-            ctx.set_source_rgba(stroke[0], stroke[1], stroke[2], _DIFF_STROKE_ALPHA)
+            ctx.set_source_rgba(color[0], color[1], color[2], stroke_alpha)
             ctx.set_line_width(max(dx, 1.0))
             ctx.stroke()
         self._diff_overlay_cache[page] = (overlay, key)

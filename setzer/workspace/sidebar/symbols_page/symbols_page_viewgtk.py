@@ -24,6 +24,7 @@ from gi.repository import Gtk, Adw
 import xml.etree.ElementTree as ET
 import os
 
+from setzer.helpers import a11y
 from setzer.helpers import animation_prefs
 from setzer.widgets.search_entry.search_entry import SearchEntry
 from setzer.app.service_locator import ServiceLocator
@@ -169,6 +170,8 @@ class SymbolsPageView(Gtk.Box):
         for folder, icon_name, label, width in self.symbols_lists:
             self.category_switch_group.add(
                 Adw.Toggle(name=folder, icon_name=icon_name, tooltip=label))
+        # Adw.Toggle 是 model，无障碍名落在 ToggleGroup 内部的按钮子件上。
+        a11y.label_toggle_group(self.category_switch_group)
 
         self.init_symbols_lists()
 
@@ -239,13 +242,10 @@ class SidebarSymbolsList(Gtk.FlowBox):
             button.add_css_class('flat')
             button.set_tooltip_text(tooltip_text)
             label_prop = getattr(Gtk.AccessibleProperty, 'LABEL', None)
-            if label_prop is not None:
-                try:
-                    button.update_property(label_prop, _('Insert') + ' ' + symbol[1])
-                except TypeError:
-                    # 某些 PyGObject 版本的 update_property 绑定与 GTK 头不匹配，
-                    # 调用即抛 TypeError。a11y 标签为增强项，失败则跳过。
-                    pass
+            # update_property 要求「属性列表 + 值列表」；早期传两个单值会
+            # 抛 TypeError 并被 except 吞掉，整列符号按钮一直没有名字。
+            a11y.update_property(
+                button, label_prop, _('Insert') + ' ' + symbol[1])
             # 主列表符号的 hover 预览（含收藏按钮）由 SymbolsPage.wire_favorites
             # 在页面初始化完成后统一挂载：此时才能拿到 favorites 回调。
             child = Gtk.FlowBoxChild()

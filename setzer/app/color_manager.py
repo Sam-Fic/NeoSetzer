@@ -86,13 +86,37 @@ class ColorManager():
         ColorManager._color_cache = {}
         ColorManager._color_string_cache = {}
         ColorManager._color_string_alpha_cache = {}
-        # 主题切换（明↔暗）时清空缓存，下次 get_ui_color 重新查找
-        Adw.StyleManager.get_default().connect('notify::dark', ColorManager.on_theme_changed)
+        # 明↔暗切换与高对比度切换都会改变语义色。只监听 dark 会让高对比度
+        # 开启后 Cairo 侧（gutter / 预览高亮 / diff 标记）继续用旧主题色。
+        style_manager = Adw.StyleManager.get_default()
+        style_manager.connect('notify::dark', ColorManager.on_theme_changed)
+        style_manager.connect('notify::high-contrast', ColorManager.on_theme_changed)
 
     def on_theme_changed(style_manager, pspec):
         ColorManager._color_cache = {}
         ColorManager._color_string_cache = {}
         ColorManager._color_string_alpha_cache = {}
+
+    def is_high_contrast():
+        '''当前是否处于高对比度模式（绘制侧据此提高填充不透明度）。'''
+        try:
+            return bool(Adw.StyleManager.get_default().get_high_contrast())
+        except Exception:
+            return False
+
+    def get_ui_color_copy(name, alpha=None):
+        '''返回主题色的**副本**；需要改写颜色/alpha 的绘制路径用这个。
+
+        get_ui_color 返回共享的缓存引用，直接修改会污染缓存。alpha 为
+        None 时保留原不透明度。
+        '''
+        source = ColorManager.get_ui_color(name)
+        color = Gdk.RGBA()
+        color.red = source.red
+        color.green = source.green
+        color.blue = source.blue
+        color.alpha = source.alpha if alpha is None else alpha
+        return color
 
     def get_ui_color(name):
         '''返回 UI 主题色（Gdk.RGBA）。

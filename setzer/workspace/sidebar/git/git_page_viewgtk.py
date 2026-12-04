@@ -46,6 +46,7 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw
 
+from setzer.helpers import a11y
 from setzer.workspace.sidebar.sidebar_viewgtk import build_panel_switch_group
 
 # Git 页内部档位：(档位名, 图标, tooltip)。纯视图层状态，控制器只管填充两个内容页。
@@ -79,6 +80,8 @@ class GitPageView(Gtk.Box):
         for name, icon_name, label in GIT_VIEW_OPTIONS:
             self.view_toggle.add(Adw.Toggle(name=name, icon_name=icon_name,
                                             tooltip=_(label)))
+        # Adw.Toggle 是 model，无障碍名落在 ToggleGroup 内部的按钮子件上。
+        a11y.label_toggle_group(self.view_toggle)
         self.view_toggle.set_active_name('changes')
         self.view_toggle.connect('notify::active', self.on_view_toggle)
         self.toolbar.append(self.view_toggle)

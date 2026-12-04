@@ -59,9 +59,24 @@ from setzer.app.service_locator import ServiceLocator
 # 超过这个行数就不做并排渲染（两侧各建一个上万行的 Buffer 会卡）。
 MAX_DIFF_LINES = 5000
 
-# 改动行底色。用半透明 rgba 让深浅主题都成立（前景色仍由主题决定）。
-_COLOR_REMOVED = 'rgba(192, 28, 40, 0.22)'
-_COLOR_ADDED = 'rgba(38, 162, 105, 0.22)'
+# 改动行底色。用主题语义色（destructive / success）叠加半透明：明暗与
+# 高对比度主题自动适配，高对比度下提高不透明度以免在白底上不可辨。
+# 取色失败（无主窗口）时退回原固定 rgba。
+_DIFF_TAG_ALPHA = 0.22
+_DIFF_TAG_ALPHA_HC = 0.34
+_COLOR_REMOVED_FALLBACK = 'rgba(192, 28, 40, 0.22)'
+_COLOR_ADDED_FALLBACK = 'rgba(38, 162, 105, 0.22)'
+
+
+def _diff_tag_rgba(name, fallback):
+    '''改动行底色的 Gdk.RGBA：主题语义色 + 半透明，无主窗口时用固定值。'''
+    if ColorManager.main_window is None:
+        rgba = Gdk.RGBA()
+        rgba.parse(fallback)
+        return rgba
+    alpha = (_DIFF_TAG_ALPHA_HC if ColorManager.is_high_contrast()
+             else _DIFF_TAG_ALPHA)
+    return ColorManager.get_ui_color_copy(name, alpha)
 
 # 行号列左右留白（与正文之间的呼吸空间）。
 _GUTTER_PAD_START = 6
@@ -152,6 +167,8 @@ class _DiffColumn(object):
         self._char_width = 0
         # 换行符号的 Gsk.RenderNode 缓存，key = (尺寸, 设备缩放)。
         self._newline_icon_nodes = dict()
+        # (tag, 语义色名, 固定色回退)：主题切换时用它刷新行底色。
+        self._diff_tags = ()
 
         self.buffer = GtkSource.Buffer()
         self.buffer.set_style_scheme(ServiceLocator.get_style_scheme())
@@ -216,8 +233,18 @@ class _DiffColumn(object):
             text_lines.append('' if line is None else line)
         self.buffer.set_text('\n'.join(text_lines))
 
-        tag_removed = self.buffer.create_tag('diff-removed', background=_COLOR_REMOVED)
-        tag_added = self.buffer.create_tag('diff-added', background=_COLOR_ADDED)
+        tag_removed = self.buffer.create_tag(
+            'diff-removed',
+            background_rgba=_diff_tag_rgba('destructive_color',
+                                           _COLOR_REMOVED_FALLBACK))
+        tag_added = self.buffer.create_tag(
+            'diff-added',
+            background_rgba=_diff_tag_rgba('success_color',
+                                           _COLOR_ADDED_FALLBACK))
+        self._diff_tags = (
+            (tag_removed, 'destructive_color', _COLOR_REMOVED_FALLBACK),
+            (tag_added, 'success_color', _COLOR_ADDED_FALLBACK),
+        )
         for offset, (old_line, new_line, kind) in enumerate(rows):
             if self.side == 'old' and kind in ('change', 'delete') and old_line is not None:
                 tag = tag_removed
@@ -231,6 +258,11 @@ class _DiffColumn(object):
             if not line_end.ends_line():
                 line_end.forward_to_line_end()
             self.buffer.apply_tag(tag, line_start, line_end)
+
+    def refresh_diff_tag_colors(self):
+        '''主题 / 高对比度切换后按当前语义色刷新改动行底色。'''
+        for tag, name, fallback in self._diff_tags:
+            tag.set_property('background-rgba', _diff_tag_rgba(name, fallback))
 
     def apply_wrap_mode(self, wrap):
         '''跟随偏好设置里的自动换行：开启时按词换行并关掉横向滚动。'''
@@ -431,6 +463,12 @@ class DiffWindow(Adw.Window):
         self._settings_callback = self.on_settings_changed
         self._settings.connect('settings_changed', self._settings_callback)
         self.connect('close-request', self._on_close_request)
+        # 明暗 / 高对比度切换要同步刷新改动行底色（语义色随主题变化）。
+        style_manager = Adw.StyleManager.get_default()
+        self._theme_handlers = [
+            style_manager.connect('notify::dark', self._on_theme_changed),
+            style_manager.connect('notify::high-contrast', self._on_theme_changed),
+        ]
 
         _open_windows.add(self)
 
@@ -521,7 +559,19 @@ class DiffWindow(Adw.Window):
         self._teardown()
         return False
 
+    def _on_theme_changed(self, *_args):
+        for column in (getattr(self, 'old_column', None),
+                       getattr(self, 'new_column', None)):
+            if column is not None:
+                column.refresh_diff_tag_colors()
+
     def _teardown(self):
+        for handler_id in getattr(self, '_theme_handlers', ()):
+            try:
+                Adw.StyleManager.get_default().disconnect(handler_id)
+            except (TypeError, ValueError):
+                pass
+        self._theme_handlers = []
         if self._settings_callback is not None:
             try:
                 self._settings.disconnect('settings_changed', self._settings_callback)

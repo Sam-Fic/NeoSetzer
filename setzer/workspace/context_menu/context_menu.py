@@ -21,6 +21,7 @@ gi.require_version('Gtk', '4.0')
 from gi.repository import Gdk, Gtk
 
 from setzer.app.ui_zoom import UIZoomManager
+from setzer.helpers import a11y
 from setzer.popovers.popover_manager import PopoverManager
 
 
@@ -116,17 +117,23 @@ class ContextMenu(object):
 
         button_zoom_out = Gtk.Button()
         button_zoom_out.set_icon_name('value-decrease-symbolic')
+        button_zoom_out.set_tooltip_text(_('Zoom out'))
+        a11y.label_widget(button_zoom_out, _('Zoom out'))
         button_zoom_out.add_css_class('flat')
         button_zoom_out.set_action_name('win.zoom-out')
         inner_box.append(button_zoom_out)
 
         self.reset_zoom_button_pointer = Gtk.Button.new_with_label(UIZoomManager.get_zoom_percent())
+        self.reset_zoom_button_pointer.set_tooltip_text(_('Reset Zoom'))
+        a11y.label_widget(self.reset_zoom_button_pointer, _('Reset Zoom'))
         self.reset_zoom_button_pointer.add_css_class('flat')
         self.reset_zoom_button_pointer.set_action_name('win.reset-zoom')
         inner_box.append(self.reset_zoom_button_pointer)
 
         button_zoom_in = Gtk.Button()
         button_zoom_in.set_icon_name('value-increase-symbolic')
+        button_zoom_in.set_tooltip_text(_('Zoom in'))
+        a11y.label_widget(button_zoom_in, _('Zoom in'))
         button_zoom_in.add_css_class('flat')
         button_zoom_in.set_action_name('win.zoom-in')
         inner_box.append(button_zoom_in)

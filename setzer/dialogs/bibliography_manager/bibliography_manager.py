@@ -28,6 +28,7 @@ gi.require_version('Adw', '1')
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
 from setzer.app.latex_db import LaTeXDB
+from setzer.helpers import a11y
 from setzer.dialogs.helpers.dialog_viewgtk import DialogView
 from setzer.helpers.text_input_card import create_text_input_card
 from setzer.document.bibtex.entry_store import (
@@ -1377,6 +1378,8 @@ class _StringsDialog(DialogView):
         import_button = Gtk.Button.new_from_icon_name('document-open-symbolic')
         import_button.set_tooltip_text(
             _('Import @string macros from a .bib file'))
+        a11y.label_widget(import_button,
+                          _('Import @string macros from a .bib file'))
         import_button.connect('clicked', self._on_import_strings)
         self.headerbar.pack_end(import_button)
 
@@ -1414,6 +1417,7 @@ class _StringsDialog(DialogView):
 
         add_button = Gtk.Button.new_from_icon_name('list-add-symbolic')
         add_button.set_tooltip_text(_('New String'))
+        a11y.label_widget(add_button, _('New String'))
         add_button.set_valign(Gtk.Align.CENTER)
         add_button.connect('clicked', self._on_add)
         self.group.set_header_suffix(add_button)
@@ -1482,6 +1486,7 @@ class _StringsDialog(DialogView):
         delete_button.add_css_class('flat')
         delete_button.set_valign(Gtk.Align.CENTER)
         delete_button.set_tooltip_text(_('Delete'))
+        a11y.label_widget(delete_button, _('Delete'))
         delete_button.connect('clicked', self._on_delete, item)
         row.add_suffix(delete_button)
 

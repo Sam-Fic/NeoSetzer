@@ -22,6 +22,7 @@ gi.require_version('Adw', '1')
 from gi.repository import Gtk, GLib, Adw
 
 from setzer.widgets.search_entry.search_entry import SearchEntry
+from setzer.helpers import a11y
 from setzer.helpers import animation_prefs
 from setzer.workspace.sidebar.sidebar_viewgtk import build_panel_switch_group
 
@@ -49,6 +50,8 @@ def build_subview_switch_group():
     group.set_homogeneous(True)
     for name, icon_name, label in SUBVIEW_OPTIONS:
         group.add(Adw.Toggle(name=name, icon_name=icon_name, tooltip=_(label)))
+    # Adw.Toggle 是 model，无障碍名落在 ToggleGroup 内部的按钮子件上。
+    a11y.label_toggle_group(group)
     return group
 
 

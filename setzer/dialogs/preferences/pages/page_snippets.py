@@ -16,6 +16,7 @@ gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw
 
 from setzer.app.service_locator import ServiceLocator
+from setzer.helpers import a11y
 from setzer.helpers.text_input_card import create_text_input_card
 from setzer.snippets.user_snippets import UserSnippet, UserSnippetStore, SnippetStoreError
 
@@ -104,6 +105,7 @@ class SnippetsGroupView(Adw.PreferencesGroup):
 
         self.add_button = Gtk.Button.new_from_icon_name('list-add-symbolic')
         self.add_button.set_tooltip_text(_('Add snippet'))
+        a11y.label_widget(self.add_button, _('Add snippet'))
         self.add_button.set_valign(Gtk.Align.CENTER)
         self.set_header_suffix(self.add_button)
 
@@ -139,6 +141,7 @@ class SnippetsGroupView(Adw.PreferencesGroup):
 
             delete_button = Gtk.Button.new_from_icon_name('user-trash-symbolic')
             delete_button.set_tooltip_text(_('Delete snippet'))
+            a11y.label_widget(delete_button, _('Delete snippet'))
             delete_button.set_valign(Gtk.Align.CENTER)
             delete_button.add_css_class('flat')
             delete_button.connect('clicked', on_delete, snippet)

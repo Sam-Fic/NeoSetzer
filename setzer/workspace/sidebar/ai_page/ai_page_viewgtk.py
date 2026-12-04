@@ -38,6 +38,7 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw
 
+from setzer.helpers import a11y
 from setzer.workspace.sidebar.sidebar_viewgtk import build_panel_switch_group
 
 # AI 页内部档位：(档位名, 图标)。纯视图层状态，控制器连 notify::active
@@ -78,6 +79,8 @@ class AiPageView(Gtk.Box):
         for name, icon_name in AI_VIEW_OPTIONS:
             self.view_toggle.add(Adw.Toggle(
                 name=name, icon_name=icon_name, tooltip=tooltips[name]))
+        # Adw.Toggle 是 model，无障碍名落在 ToggleGroup 内部的按钮子件上。
+        a11y.label_toggle_group(self.view_toggle)
         self.view_toggle.set_active_name('annotations')
         self.toolbar.append(self.view_toggle)
 

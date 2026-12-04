@@ -1,4 +1,4 @@
-# generated on Thu Dec  3 10:36:08 PM UTC 2026
+# generated on Fri Dec  4 07:21:54 AM UTC 2026
 
 ./data/org.cvfosammmm.Setzer.metainfo.xml.in
 ./data/org.cvfosammmm.Setzer.desktop
@@ -262,6 +262,7 @@
 ./setzer/example_project/__init__.py
 ./setzer/example_project/opener.py
 ./setzer/example_project/project_store.py
+./setzer/helpers/a11y.py
 ./setzer/helpers/animation_prefs.py
 ./setzer/helpers/build_status_text.py
 ./setzer/helpers/clamp.py

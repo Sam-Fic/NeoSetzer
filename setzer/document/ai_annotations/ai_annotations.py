@@ -27,13 +27,18 @@
 
 import gi
 gi.require_version('Gtk', '4.0')
-from gi.repository import Gdk, GLib
+gi.require_version('Adw', '1')
+from gi.repository import Adw, Gdk, GLib
 
+from setzer.app.color_manager import ColorManager
 from setzer.helpers.observable import Observable
 
 
-# 批注高亮背景：半透明琥珀色，深浅主题下均可辨且不遮挡语法高亮。
-_HIGHLIGHT_RGBA = 'rgba(245, 194, 17, 0.25)'
+# 批注高亮背景：主题 warning 语义色叠半透明（明暗 / 高对比度主题自动适配），
+# 取色不可用时退回原琥珀色。
+_HIGHLIGHT_ALPHA = 0.25
+_HIGHLIGHT_ALPHA_HC = 0.35
+_HIGHLIGHT_FALLBACK = 'rgba(245, 194, 17, 0.25)'
 
 # update() 的"未传入"哨兵：preset=None 是合法值（自定义，无预制指令），
 # 不能用 None 区分"不改"与"改成自定义"。
@@ -58,14 +63,36 @@ class AiAnnotations(Observable):
         self._number_compactor = None
         self._sweep_idle_id = None
 
-        rgba = Gdk.RGBA()
-        rgba.parse(_HIGHLIGHT_RGBA)
+        rgba = self._highlight_rgba()
         # 匿名 tag：避免与 tag table 中既有命名 tag 冲突。
         self._tag = self.source_buffer.create_tag(None, background_rgba=rgba)
+        # 主题 / 高对比度切换后刷新高亮底色（色值来自主题语义色）。
+        style_manager = Adw.StyleManager.get_default()
+        self._theme_handlers = [
+            style_manager.connect('notify::dark', self._on_theme_changed),
+            style_manager.connect('notify::high-contrast', self._on_theme_changed),
+        ]
 
         # delete-range 在删除前触发，iter 随即失效；延迟到 idle 统一清扫
         # 被删空 / mark 失效的批注（一次删除可能波及多条）。
         self.source_buffer.connect('delete-range', self.on_text_delete)
+
+    @staticmethod
+    def _highlight_rgba():
+        '''当前批注底色：主题 warning 色 + 半透明，无主窗口时用固定琥珀。'''
+        if ColorManager.main_window is None:
+            rgba = Gdk.RGBA()
+            rgba.parse(_HIGHLIGHT_FALLBACK)
+            return rgba
+        alpha = (_HIGHLIGHT_ALPHA_HC if ColorManager.is_high_contrast()
+                 else _HIGHLIGHT_ALPHA)
+        return ColorManager.get_ui_color_copy('warning_color', alpha)
+
+    def _on_theme_changed(self, *_args):
+        try:
+            self._tag.set_property('background-rgba', self._highlight_rgba())
+        except Exception:
+            pass
 
     def shutdown(self):
         """Disconnect signals and drop marks/tag to prevent leaks."""
@@ -73,6 +100,13 @@ class AiAnnotations(Observable):
             self.source_buffer.disconnect_by_func(self.on_text_delete)
         except (TypeError, AttributeError):
             pass
+        style_manager = Adw.StyleManager.get_default()
+        for handler_id in getattr(self, '_theme_handlers', ()):
+            try:
+                style_manager.disconnect(handler_id)
+            except (TypeError, ValueError):
+                pass
+        self._theme_handlers = []
         if self._sweep_idle_id is not None:
             GLib.source_remove(self._sweep_idle_id)
             self._sweep_idle_id = None

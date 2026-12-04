@@ -21,6 +21,8 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Adw, Gtk, Pango
 
+from setzer.app.color_manager import ColorManager
+from setzer.helpers import a11y
 from setzer.popovers.popover_manager import PopoverManager
 
 # ngettext 在生产环境由启动脚本注入 builtins；这里取 builtins 上的那份，
@@ -92,6 +94,8 @@ class PreviewPanelView(Gtk.Box):
             name='help', icon_name='help-browser-symbolic',
             tooltip=_('Switch to Help'))
         self.mode_switch.add(self.help_toggle)
+        # Adw.Toggle 是 model，无障碍名落在 ToggleGroup 内部的按钮子件上。
+        a11y.label_toggle_group(self.mode_switch)
         self.mode_switch.set_active(0)
 
         # 页码指示器（可输入跳转）— SpinButton + "of N" 标签
@@ -421,7 +425,13 @@ class PreviewPanelView(Gtk.Box):
         radius = 4.0
         x = (index + 0.5) * width / count
         ctx.arc(x, 3 + radius, radius, 0, 2 * 3.141592653589793)
-        ctx.set_source_rgba(0.30, 0.62, 0.98, 1.0)
+        # 与 .diff-unread-badge 的 @accent_color 保持一致；高对比度/明暗切换
+        # 交给主题语义色，不写死 RGB。无主窗口（无显示单测）时退回旧蓝色。
+        if ColorManager.main_window is not None:
+            color = ColorManager.get_ui_color('accent_color')
+            ctx.set_source_rgba(color.red, color.green, color.blue, color.alpha)
+        else:
+            ctx.set_source_rgba(0.30, 0.62, 0.98, 1.0)
         ctx.fill()
 
     def set_diff_unread(self, unread):

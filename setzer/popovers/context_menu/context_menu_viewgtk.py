@@ -23,6 +23,7 @@ from gi.repository import Gtk, Gio, GLib
 from setzer.ai_fix.availability import is_ai_agent_enabled
 from setzer.app.service_locator import ServiceLocator
 from setzer.app.ui_zoom import UIZoomManager
+from setzer.helpers import a11y
 from setzer.app.latex_templates import WRAP_COMMANDS, WRAP_ENVIRONMENTS, INSERT_TEMPLATES
 
 
@@ -231,17 +232,23 @@ class ContextMenuView(Gtk.PopoverMenu):
 
         button_zoom_out = Gtk.Button()
         button_zoom_out.set_icon_name('value-decrease-symbolic')
+        button_zoom_out.set_tooltip_text(_('Zoom out'))
+        a11y.label_widget(button_zoom_out, _('Zoom out'))
         button_zoom_out.add_css_class('flat')
         button_zoom_out.set_action_name('win.zoom-out')
         inner_box.append(button_zoom_out)
 
         self.reset_zoom_button = Gtk.Button.new_with_label(UIZoomManager.get_zoom_percent())
+        self.reset_zoom_button.set_tooltip_text(_('Reset Zoom'))
+        a11y.label_widget(self.reset_zoom_button, _('Reset Zoom'))
         self.reset_zoom_button.add_css_class('flat')
         self.reset_zoom_button.set_action_name('win.reset-zoom')
         inner_box.append(self.reset_zoom_button)
 
         button_zoom_in = Gtk.Button()
         button_zoom_in.set_icon_name('value-increase-symbolic')
+        button_zoom_in.set_tooltip_text(_('Zoom in'))
+        a11y.label_widget(button_zoom_in, _('Zoom in'))
         button_zoom_in.add_css_class('flat')
         button_zoom_in.set_action_name('win.zoom-in')
         inner_box.append(button_zoom_in)

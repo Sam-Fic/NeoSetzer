@@ -20,6 +20,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw
+from setzer.helpers import a11y
 from setzer.widgets.search_highlight import highlight_fuzzy
 
 import os.path
@@ -215,6 +216,7 @@ class DocumentSwitcherView(object):
         close_button.set_has_frame(False)
         close_button.set_valign(Gtk.Align.CENTER)
         close_button.set_tooltip_text(_('Close document'))
+        a11y.label_widget(close_button, _('Close document'))
         close_button.add_css_class('flat')
         close_button.row = row
         row.add_suffix(close_button)

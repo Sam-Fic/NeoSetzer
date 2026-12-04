@@ -25,6 +25,7 @@ from gi.repository import Gtk, Gdk, Adw, Gio, GLib
 
 import setzer.workspace.sidebar.document_structure_page.structure_widget as structure_widget
 from setzer.app.service_locator import ServiceLocator
+from setzer.helpers import a11y
 
 
 class StructureSectionView(structure_widget.StructureWidget):
@@ -157,21 +158,15 @@ class StructureSectionView(structure_widget.StructureWidget):
         if role is not None:
             row.set_accessible_role(role)
         level_prop = getattr(Gtk.AccessibleProperty, 'LEVEL', None)
-        if level_prop is not None:
-            try:
-                row.update_property(level_prop, level + 1)
-            except TypeError:
-                pass
+        # update_property 要求「属性列表 + 值列表」两个序列；早期写成两个
+        # 单值会被 GTK 以 TypeError 拒绝，再被 except 吞掉，LEVEL 从未生效。
+        a11y.update_property(row, level_prop, level + 1)
         # 暴露展开/收起状态给屏幕阅读器（仅对有子节点的行有意义）。
-        # 注意：EXPANDED 是 AccessibleState 的成员而非 Property（GTK 4 实测：
-        # AccessibleProperty 里没有它），用错枚举时 getattr 拿到 None 会被
-        # 防御分支静默吞掉——树项的展开状态从未真正暴露。
+        # EXPANDED 属于 Gtk.AccessibleState（不是 Property），update_state
+        # 同样要求序列形式。
         expanded_state = getattr(Gtk.AccessibleState, 'EXPANDED', None)
-        if expanded_state is not None and has_children:
-            try:
-                row.update_state(expanded_state, expanded)
-            except (TypeError, ValueError):
-                pass
+        if has_children:
+            a11y.update_state(row, expanded_state, expanded)
         # Right-click context menu: attach GestureClick with button=3 (secondary)
         row.right_click_gesture = Gtk.GestureClick()
         row.right_click_gesture.set_button(3)

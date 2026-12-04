@@ -21,6 +21,7 @@ gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw
 
 import setzer.dialogs.spellchecking_words.spellchecking_words_viewgtk as view_module
+from setzer.helpers import a11y
 from setzer.document.spellchecking.spellchecking import SpellChecker
 
 
@@ -123,6 +124,7 @@ class SpellCheckingWordsDialog(object):
         button.set_valign(Gtk.Align.CENTER)
         button.set_icon_name(icon_name)
         button.set_tooltip_text(tooltip)
+        a11y.label_widget(button, tooltip)
         button.add_css_class('flat')
         button.connect('clicked', callback, word)
         row.add_suffix(button)
