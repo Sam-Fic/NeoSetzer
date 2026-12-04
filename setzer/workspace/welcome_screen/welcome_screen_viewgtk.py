@@ -57,7 +57,7 @@ def WelcomeScreenView():
 
     # --- top: status page (icon + title + hint) ---
     status = Adw.StatusPage()
-    status.set_icon_name('org.cvfosammmm.Setzer-symbolic')
+    status.set_icon_name('org.cvfosammmm.NeoSetzer-symbolic')
     status.set_title(_('Write beautiful LaTeX documents with ease!'))
     status.set_description(_('Start a new document below, pick a template, '
                             'or jump back into one of your recent files.'))
@@ -143,6 +143,17 @@ def WelcomeScreenView():
     recent_clear_button.add_css_class('destructive-action')
     recent_header.append(recent_clear_button)
 
+    # 区块显隐开关：常驻标题行右侧。标题行不随列表一起隐藏，否则用户关掉
+    # 之后就再也点不回来（另一个入口只在偏好里，欢迎页上找不到）。
+    # 图标/文案/无障碍名称由 presenter 按当前态填（见 _update_recent_toggle_look）。
+    recent_toggle_button = Gtk.ToggleButton()
+    recent_toggle_button.set_valign(Gtk.Align.CENTER)
+    recent_toggle_button.add_css_class('flat')
+    # 初始图标只是占位：presenter 一构造就会按偏好覆盖成对应箭头，避免标题行
+    # 在首次布局时闪一下空白按钮。
+    recent_toggle_button.set_icon_name('pan-up-symbolic')
+    recent_header.append(recent_toggle_button)
+
     content.append(recent_header)
 
     recent_listbox = Gtk.ListBox()
@@ -165,6 +176,7 @@ def WelcomeScreenView():
     # expose dynamic widgets to the presenter
     scrolled.recent_listbox = recent_listbox
     scrolled.recent_clear_button = recent_clear_button
+    scrolled.recent_toggle_button = recent_toggle_button
     scrolled.empty_state = empty_state
     scrolled.open_button = open_button
     scrolled.new_latex_button = new_latex_button

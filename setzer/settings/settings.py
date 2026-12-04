@@ -206,6 +206,9 @@ class Settings(Observable):
         self.defaults['preferences']['build_timer'] = 'auto'
         # 启动行为：'last_session' 恢复上次会话；'empty' 启动空白工作区（见 ③）。
         self.defaults['preferences']['on_startup'] = 'last_session'
+        # 欢迎页「最近文档」区块的显隐。开关就在欢迎页标题行右侧，切换即生效。
+        # 只影响欢迎页展示：历史记录本身照常采集与持久化，隐藏 ≠ 清空。
+        self.defaults['preferences']['show_recent_documents'] = True
         self.defaults['preferences']['use_latexmk'] = True
         # 个人 TeX 树（上游 issue #182）：构建子进程的 TEXMFHOME。空字符串 =
         # 不覆盖——环境里已有 TEXMFHOME 则沿用；没有（典型：从桌面菜单/Flatpak
@@ -325,7 +328,7 @@ class Settings(Observable):
         # 已输入的字符，与环境自动补同属「需要时再开」的一类。
         self.defaults['preferences']['enable_auto_subscript'] = False
         # 自动保存（崩溃恢复模式）：定时把缓冲区内容写入
-        # ~/.config/setzer/autosave/<hash>.tex，应用崩溃后下次启动弹恢复对话框。
+        # ~/.config/neosetzer/autosave/<hash>.tex，应用崩溃后下次启动弹恢复对话框。
         # 默认开启，间隔 60 秒（与 VS Code 默认 files.autoSave=off 不同；Setzer
         # 选默认开是因为 LaTeX 写作场景中崩溃恢复价值高于磁盘写入开销）。
         self.defaults['preferences']['auto_save_enabled'] = True

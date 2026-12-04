@@ -46,6 +46,10 @@ class WorkspaceController(object):
         on_startup = self.workspace.settings.get_value('preferences', 'on_startup')
         if on_startup == 'empty':
             self.workspace.populated = True
+            # 「空白工作区」只表示不重开上次的文档，最近文档不是会话状态而是
+            # 跨会话的使用记录：必须照常读回，否则欢迎页永远显示「没有最近
+            # 文档」，并且随后任何一次保存都会把空列表写回磁盘、抹掉历史。
+            self.workspace.populate_recent_from_disk()
             GLib.idle_add(self._restore_document_states)
         else:
             # 会话恢复：先显示 spinner，再延迟到 idle 执行 populate_from_disk。

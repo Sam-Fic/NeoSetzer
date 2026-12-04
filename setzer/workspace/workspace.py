@@ -93,6 +93,9 @@ class Workspace(Observable):
         self.typst_root_document = None
         self.recently_opened_documents = dict()
         self.pinned_recent_documents = set()
+        # 本次进程是否已把最近文档历史从磁盘读回。save_to_disk 用它判断能否
+        # 安全地用内存里的列表覆盖文件（见 _recent_data_for_save）。
+        self._recent_loaded = False
 
         self.active_document = None
 
@@ -784,19 +787,73 @@ class Workspace(Observable):
         except KeyError:
             pass
 
-    def populate_from_disk(self):
-        # 一次性迁移：旧 workspace.pickle → workspace.json。
-        # workspace.pickle 是用户自己的配置文件（可信），用 load_pickle_trusted 迁移。
-        # 旧 .pickle 文件保留作备份，不删除。
+    def _load_workspace_data(self):
+        '''读取 workspace.json（必要时先把旧 workspace.pickle 迁移过来）。
+
+        populate_from_disk 与 populate_recent_from_disk 共用：一条恢复整份
+        会话，一条只恢复最近文档列表，两者必须读到同一份数据。
+        workspace.pickle 是用户自己的配置文件（可信），用 load_pickle_trusted
+        迁移；旧 .pickle 文件保留作备份，不删除。
+        '''
         json_path = os.path.join(self.pathname, 'workspace.json')
         pickle_path = os.path.join(self.pathname, 'workspace.pickle')
         migrate_pickle_to_json(json_path, pickle_path)
-        data = load_json(json_path)
+        return load_json(json_path)
+
+    def _restore_recent_entries(self, data):
+        '''把 data 里的最近文档与置顶集合灌进内存（不发信号、不落盘）。
+
+        幂等：两条启动路径都可能在拿到 data 后调用它，先到的那次生效。
+        条目本身仍走 update_recently_opened_document 的 isfile 校验，磁盘上
+        已删除的文件不会复活；置顶集合按最近列表收敛，避免已从历史里消失的
+        文件名被永久钉在 pinned 里、跟着 workspace.json 一直增长。
+        '''
+        if self._recent_loaded:
+            return
+        if not isinstance(data, dict):
+            # 文件内容坏到连顶层结构都不对：保持未加载状态，让 save_to_disk
+            # 继续沿用磁盘上的旧内容，而不是把空列表写回去。
+            return
+        self._recent_loaded = True
+        for item in (data.get('recently_opened_documents') or {}).values():
+            try:
+                filename = item['filename']
+                date = item['date']
+            except (KeyError, TypeError):
+                continue
+            self.update_recently_opened_document(filename, date, notify=False)
+        try:
+            pinned = set(data['pinned_recent_documents'])
+        except (KeyError, TypeError):
+            pinned = set()
+        self.pinned_recent_documents = pinned & set(self.recently_opened_documents)
+
+    def populate_recent_from_disk(self):
+        '''只恢复最近文档列表，不打开任何文档。
+
+        单独存在的原因：on_startup='empty' 的启动路径不走 populate_from_disk，
+        但最近文档是跨会话的纯记录，欢迎页必须照常显示它。原实现整段跳过，
+        后果是双重丢失：欢迎页永远显示「没有最近文档」；之后任何一次保存
+        （30 秒周期快照或退出）把内存里的空列表写回 workspace.json，历史被
+        永久抹掉。
+        '''
+        data = self._load_workspace_data()
+        if data is None:
+            return
+        self._restore_recent_entries(data)
+        self.add_change_code('update_recently_opened_documents', self.recently_opened_documents)
+
+    def populate_from_disk(self):
+        data = self._load_workspace_data()
         if data is None:
             # 兼容：迁移失败或文件不存在时直接返回（保留原 EOFError 行为）
             self.add_change_code('update_recently_opened_documents', self.recently_opened_documents)
             self.add_change_code('update_recently_opened_session_files', self.recently_opened_session_files)
             return
+        # 最近文档先于文档恢复落位：下面恢复打开的文档要读文件、还可能抛
+        # 异常（单个损坏的文档不该把历史一起带走），最近文档是纯记录，先灌
+        # 进来才不怕后面出岔子。
+        self._restore_recent_entries(data)
         self._loading_start()
         try:
             try:
@@ -824,18 +881,10 @@ class Workspace(Observable):
                 document = self._restore_untitled_document(item, attach_preview=is_active)
                 if document is not None and is_active:
                     self._restore_active_filename = item.get('untitled_id')
-            for item in data['recently_opened_documents'].values():
-                self.update_recently_opened_document(item['filename'], item['date'], notify=False)
-            try:
-                self.pinned_recent_documents = set(data['pinned_recent_documents'])
-            except KeyError:
-                self.pinned_recent_documents = set()
-            # update_recently_opened_document 已对不存在的文件调
-            # remove_recently_opened_document（不添加到 dict），故无需再做一轮
-            # stale 清理。原实现额外遍历 recently_opened_documents 逐个 os.path.isfile
-            # 是冗余的二次 stat（上限 50 文件 × 2 = 100 次 stat）。recently_opened_documents
-            # 在 __init__ 中初始化为空 dict，populate_from_disk 是启动时唯一填充点，
-            # 不存在「加载前残留的过期条目」需要清理。
+            # 最近文档 / 置顶集合已在上面由 _restore_recent_entries 灌好——
+            # 那里对不存在的文件已调 remove_recently_opened_document（不加入
+            # dict），故无需再做一轮 stale 清理；再遍历一次逐个 os.path.isfile
+            # 只是冗余的二次 stat（上限 50 文件 × 2 = 100 次）。
             try:
                 self.help_panel.search_results_blank = data['recent_help_searches']
             except KeyError:
@@ -1310,12 +1359,13 @@ class Workspace(Observable):
         self._cancel_scheduled_persistence()
         json_path = os.path.join(self.pathname, 'workspace.json')
         open_documents, untitled_documents = self._collect_open_documents_data()
+        recent_documents, pinned_recent_documents = self._recent_data_for_save(json_path)
         data = {
             'open_documents': open_documents,
             'untitled_documents': untitled_documents,
-            'recently_opened_documents': self.recently_opened_documents,
+            'recently_opened_documents': recent_documents,
             'recently_opened_session_files': self.recently_opened_session_files,
-            'pinned_recent_documents': list(self.pinned_recent_documents),
+            'pinned_recent_documents': pinned_recent_documents,
             'recent_help_searches': getattr(self, 'help_panel', None) and self.help_panel.search_results_blank
         }
         if self.active_document is not None:
@@ -1339,6 +1389,27 @@ class Workspace(Observable):
             return True
 
     _persistence_warning_shown = False
+
+    def _recent_data_for_save(self, json_path):
+        '''返回要落盘的 (最近文档, 置顶列表)。
+
+        历史还没从磁盘读回（_recent_loaded 为假）且内存里一条都没有时，绝不
+        拿空 dict 覆盖文件：这种情况说明本次进程还没走到任何 populate（启动即
+        退出、命令行打开文件后马上关掉、加载抛异常提前中断），此时磁盘上的旧
+        列表才是唯一真相。直接沿用文件里的内容，避免一次异常退出就把历史清零。
+        '''
+        if self._recent_loaded or self.recently_opened_documents:
+            return self.recently_opened_documents, list(self.pinned_recent_documents)
+        previous = load_json(json_path, fallback={})
+        if not isinstance(previous, dict):
+            return self.recently_opened_documents, list(self.pinned_recent_documents)
+        documents = previous.get('recently_opened_documents')
+        if not isinstance(documents, dict):
+            documents = dict()
+        pinned = previous.get('pinned_recent_documents')
+        if not isinstance(pinned, list):
+            pinned = list()
+        return documents, pinned
 
     def _show_persistence_warning(self, message):
         '''工作区状态写入失败时弹 toast 通知用户。用 _persistence_warning_shown

@@ -22,6 +22,7 @@ from gi.repository import Adw, Gtk, GLib
 
 from setzer.app.service_locator import ServiceLocator
 from setzer.example_project.opener import ExampleProjectOpener
+from setzer.helpers import a11y
 
 
 class WelcomeScreen(object):
@@ -42,6 +43,10 @@ class WelcomeScreen(object):
         self.view = main_window.welcome_screen
         self.example_project_opener = ExampleProjectOpener(workspace, main_window)
         self.is_active = False
+        self.settings = ServiceLocator.get_settings()
+        # 程序化同步开关状态（_sync_recent_toggle）也会触发 toggled：
+        # 跳过回写，避免把「界面同步」当成用户操作。
+        self._syncing_toggle = False
 
         # quick-action buttons
         self.view.new_latex_button.connect('clicked', self.on_new_latex_clicked)
@@ -49,6 +54,10 @@ class WelcomeScreen(object):
         self.view.new_bibtex_button.connect('clicked', self.on_new_bibtex_clicked)
         self.view.wizard_button.connect('clicked', self.on_wizard_clicked)
         self.view.example_button.connect('clicked', self.on_example_clicked)
+
+        # 最近文档区块的显隐开关（状态持久化在 preferences 里）
+        self.view.recent_toggle_button.connect('toggled', self.on_recent_toggle_toggled)
+        self.settings.connect('settings_changed', self.on_settings_changed)
 
         # open a recent document when its row is activated
         self.view.recent_listbox.connect('row-activated', self.on_recent_row_activated)
@@ -66,6 +75,7 @@ class WelcomeScreen(object):
         # date 排序位置），新增的 filename 才创建 row，已移除的 filename 才销毁。
         self._row_cache = dict()
 
+        self._sync_recent_toggle()
         self.refresh_recent_documents()
         self.activate()
 
@@ -109,6 +119,50 @@ class WelcomeScreen(object):
 
     # --- recent documents ---
 
+    def _recent_section_visible(self):
+        return bool(self.settings.get_value('preferences', 'show_recent_documents'))
+
+    def _sync_recent_toggle(self):
+        '''把开关控件同步到偏好值，并刷新图标/文案（不回写偏好）。'''
+        visible = self._recent_section_visible()
+        self._syncing_toggle = True
+        try:
+            self.view.recent_toggle_button.set_active(visible)
+        finally:
+            self._syncing_toggle = False
+        self._update_recent_toggle_look(visible)
+
+    def _update_recent_toggle_look(self, visible):
+        '''图标表达「当前状态」：展开 = 上箭头（点了收起），收起 = 下箭头。
+
+        文案复用构建日志里分组折叠按钮的同一条 msgid——语义相同（折叠/展开
+        一组内容），tooltip 与无障碍名称同一份字符串，不新增待翻译条目。
+        '''
+        button = self.view.recent_toggle_button
+        # pan-up / pan-down 是 Adw.ExpanderRow / Gtk.Expander 同一套展开指示符；
+        # view-reveal / view-conceal 是密码可见性那只眼睛，不要混用。
+        button.set_icon_name('pan-up-symbolic' if visible else 'pan-down-symbolic')
+        label = _('Collapse or expand group')
+        button.set_tooltip_text(label)
+        a11y.label_widget(button, label)
+
+    def on_recent_toggle_toggled(self, button):
+        if self._syncing_toggle:
+            return
+        # 回写偏好即可：settings_changed 会回到 _sync_recent_toggle 与
+        # refresh_recent_documents，界面在一次信号里收敛，不需要本地再改一遍。
+        self.settings.set_value('preferences', 'show_recent_documents', button.get_active())
+
+    def on_settings_changed(self, settings, parameter):
+        # settings_changed 的 payload 是 (section, item, value)；这里只关心是否
+        # 是本区块的开关，值直接读 get_value，不复用 payload。
+        if not isinstance(parameter, tuple) or len(parameter) != 3:
+            return
+        if parameter[:2] != ('preferences', 'show_recent_documents'):
+            return
+        self._sync_recent_toggle()
+        self.refresh_recent_documents()
+
     def on_recently_opened_changed(self, workspace, recently_opened_documents):
         self.refresh_recent_documents()
 
@@ -129,44 +183,45 @@ class WelcomeScreen(object):
         pinned = self.workspace.pinned_recent_documents
         documents = sorted(documents, key=lambda val: (0 if val['filename'] in pinned else 1, -val['date']))
 
-        if len(documents) == 0:
-            self.view.empty_state.set_visible(True)
-            self.view.recent_listbox.set_visible(False)
-            self.view.recent_clear_button.set_visible(False)
-            # 清空 listbox 但保留 row cache（下次有最近文档时复用）。
+        # 用户把区块收起来了：列表、空状态、Clear All 全部隐藏，标题行与开关
+        # 留在原位（否则没有入口再展开）。row cache 保留，展开时直接复用。
+        visible = self._recent_section_visible()
+        has_documents = len(documents) > 0
+
+        self.view.empty_state.set_visible(visible and not has_documents)
+        self.view.recent_listbox.set_visible(visible and has_documents)
+        self.view.recent_clear_button.set_visible(visible and has_documents)
+
+        # 收缩的 row 缓存只保留仍在最近列表里的条目（文件被删 / 用户清除历史 /
+        # 单条移除）。放在早退之前，收起状态下缓存也不会无界增长。
+        row_cache = self._row_cache
+        valid_filenames = {doc['filename'] for doc in documents}
+        for filename in set(row_cache) - valid_filenames:
+            del row_cache[filename]
+
+        if not (visible and has_documents):
+            # 清空 listbox 但保留 row cache（下次有文档 / 重新展开时复用）。
             while (child := listbox.get_first_child()) is not None:
                 listbox.remove(child)
             return
-
-        self.view.empty_state.set_visible(False)
-        self.view.recent_listbox.set_visible(True)
-        self.view.recent_clear_button.set_visible(True)
 
         # 先从 listbox 移除所有 row（不销毁——缓存的 row 仍被 _row_cache 引用）。
         # 然后按排序重新 append。这样：
         # - 已存在的 filename：直接 reparent，不创建新 widget（省 widget/条）
         # - 新 filename：创建 row 并加入 cache
-        # - 已移除的 filename：从 cache 删除，row 失去引用被 GC
+        # - 已移除的 filename：已在上面的 prune 里出清，row 失去引用被 GC
         # 每条 row 都经 _update_recent_row 刷新动态信息（大小/时间/修改/置顶）。
         while (child := listbox.get_first_child()) is not None:
             listbox.remove(child)
 
-        valid_filenames = set()
-        row_cache = self._row_cache
         for doc in documents:
             filename = doc['filename']
-            valid_filenames.add(filename)
             row = row_cache.get(filename)
             if row is None:
                 row = self._create_recent_row(filename)
                 row_cache[filename] = row
             self._update_recent_row(row)
             listbox.append(row)
-
-        # 移除已不在最近文档列表中的 row（文件被删除或用户清除历史）
-        obsolete = set(row_cache.keys()) - valid_filenames
-        for filename in obsolete:
-            del row_cache[filename]
 
     def on_pin_recent_clicked(self, button, filename):
         self.workspace.toggle_pinned_recent_document(filename)
