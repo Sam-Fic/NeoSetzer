@@ -128,7 +128,6 @@ class DocumentSwitcher(Observable):
                     if d.get_filename() != keep_filename]
         for document in to_close:
             if not document.source_buffer.get_modified():
-                self.workspace.actions.push_closed_document(document.get_filename())
                 self.workspace.remove_document(document)
 
     def _build_context_menu(self, document):

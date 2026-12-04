@@ -380,6 +380,12 @@ class Workspace(Observable):
         # open_documents.remove 抛 ValueError。
         if document not in self.open_documents:
             return
+        # 关闭也计作一次使用：刷新最近使用时间，让刚关闭的文档回到
+        # Recent Documents 顶部（欢迎页已合并「最近关闭」，不再单列）。
+        # 文件已不在磁盘上时，该调用会顺带把它从最近列表移除。
+        filename = document.get_filename()
+        if filename is not None:
+            self.update_recently_opened_document(filename)
         if confirmed:
             self._confirmed_closes.add(document)
         self._unwatch_document_state(document)

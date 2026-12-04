@@ -160,21 +160,6 @@ def WelcomeScreenView():
     empty_state.set_visible(False)
     content.append(empty_state)
 
-    # --- recently closed documents ---
-    # 仅在栈非空时显示。用户关闭所有文档后看到 welcome screen，可从这里
-    # 一键重开刚关掉的文档，比 Ctrl+Shift+T（只能重开最后一个）更灵活。
-    closed_heading = Gtk.Label(label=_('Recently closed'))
-    closed_heading.set_halign(Gtk.Align.START)
-    closed_heading.add_css_class('title-4')
-    closed_heading.set_visible(False)
-    content.append(closed_heading)
-
-    closed_listbox = Gtk.ListBox()
-    closed_listbox.add_css_class('boxed-list')
-    closed_listbox.set_selection_mode(Gtk.SelectionMode.NONE)
-    closed_listbox.set_visible(False)
-    content.append(closed_listbox)
-
     clamp.set_child(content)
 
     # expose dynamic widgets to the presenter
@@ -187,8 +172,6 @@ def WelcomeScreenView():
     scrolled.new_bibtex_button = new_bibtex_button
     scrolled.wizard_button = wizard_button
     scrolled.example_button = example_button
-    scrolled.closed_heading = closed_heading
-    scrolled.closed_listbox = closed_listbox
     # 暴露 actions_box 供 MainWindow 在窄窗口 breakpoint 下切 orientation
     # （HORIZONTAL → VERTICAL），避免三个按钮在 ~360px 窗口下挤压 ellipsize。
     scrolled.actions_box = actions_box

@@ -59,11 +59,6 @@ class WelcomeScreen(object):
         # keep the recent list in sync with the workspace
         self.workspace.connect('update_recently_opened_documents', self.on_recently_opened_changed)
 
-        # 「最近关闭」列表：actions.push_closed_document / reopen_* 会发
-        # update_closed_documents 信号，这里刷新列表。
-        self.workspace.connect('update_closed_documents', self.on_closed_documents_changed)
-        self.view.closed_listbox.connect('row-activated', self.on_closed_row_activated)
-
         # Row 复用缓存：refresh_recent_documents 每次打开/关闭文档都会被调用，
         # 原实现销毁全部 Adw.ActionRow + 2 个 Gtk.Image（prefix + suffix）再重建。
         # 50 条最近文档 = 150 个 widget 销毁 + 150 个创建，每次 5-15ms。
@@ -72,8 +67,6 @@ class WelcomeScreen(object):
         self._row_cache = dict()
 
         self.refresh_recent_documents()
-        if hasattr(self.workspace, 'actions'):
-            self.refresh_closed_documents()
         self.activate()
 
     def activate(self):
@@ -315,66 +308,3 @@ class WelcomeScreen(object):
         response_id = dialog.choose_finish(result)
         if response_id == 'clear':
             self.workspace.clear_recently_opened_documents()
-
-    # --- recently closed documents ---
-
-    def on_closed_documents_changed(self, workspace, closed_stack):
-        self.refresh_closed_documents()
-
-    def on_closed_row_activated(self, listbox, row):
-        filename = getattr(row, 'filename', None)
-        if filename is None:
-            return
-        import os.path
-        if not os.path.isfile(filename):
-            if hasattr(self.workspace, 'actions'):
-                self.workspace.actions.reopen_closed_document(filename)
-            return
-        if hasattr(self.workspace, 'actions'):
-            self.workspace.actions.reopen_closed_document(filename)
-
-    def refresh_closed_documents(self):
-        '''从 actions.get_closed_document_stack() 重建「最近关闭」列表。
-
-        栈最多 5 项，无需 row 缓存（与 recent 不同，closed 频率低、量小）。
-        栈为空时隐藏整个 section。
-        '''
-        if not hasattr(self.workspace, 'actions'):
-            return
-        listbox = self.view.closed_listbox
-        closed_stack = self.workspace.actions.get_closed_document_stack()
-
-        # 清空现有 rows
-        while (child := listbox.get_first_child()) is not None:
-            listbox.remove(child)
-
-        if len(closed_stack) == 0:
-            self.view.closed_heading.set_visible(False)
-            listbox.set_visible(False)
-            return
-
-        self.view.closed_heading.set_visible(True)
-        listbox.set_visible(True)
-
-        for filename in closed_stack:
-            row = self._create_closed_row(filename)
-            listbox.append(row)
-
-    def _create_closed_row(self, filename):
-        '''创建单个最近关闭文档 row。与 _create_recent_row 类似但更简单
-        （无 remove 按钮——重开即从栈移除，无需单条删除）。'''
-        import os.path
-        row = Adw.ActionRow()
-        row.filename = filename
-        row.set_title(os.path.basename(filename))
-        row.set_subtitle(os.path.dirname(filename))
-        row.set_activatable(True)
-
-        if filename.endswith('.bib'):
-            icon_name = 'document-bibtex-symbolic'
-        else:
-            icon_name = 'document-latex-symbolic'
-        # 不设 set_pixel_size：与 _create_recent_row 一致，让图标随 HIDPI 自适应。
-        icon = Gtk.Image.new_from_icon_name(icon_name)
-        row.add_prefix(icon)
-        return row

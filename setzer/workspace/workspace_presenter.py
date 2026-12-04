@@ -227,15 +227,16 @@ class WorkspacePresenter(object):
         #     False，由 libadwaita 默认处理器 auto-finish（confirm=TRUE）
         #     拆掉标签页。这类路径的文档已先行从 workspace 移除，无需再
         #     弹 confirm。remove 重入本回调时 page 已 pop → 跳过，无循环。
+        # 压入重开栈：仅当文档已保存（有 filename）才能安全重开。
+        # 必须放在 page 映射判断之外：用户点 X 的路径里
+        # _on_tab_view_close_page 已先 pop 掉映射，此处 page 为 None，
+        # 若跟随 page 分支会漏掉这条最常见的关闭路径。
+        filename = document.get_filename()
+        if filename is not None:
+            self.workspace.actions.push_closed_document(filename)
         page = self._doc_to_page.pop(document, None)
         if page is not None:
             self._page_to_doc.pop(page, None)
-            # 压入重开栈：仅当文档已保存（有 filename）才能安全重开。
-            # 所有移除路径都经过本回调，统一在此 push，避免 handler /
-            # actions.close_document 双重 push。
-            filename = document.get_filename()
-            if filename is not None:
-                self.workspace.actions.push_closed_document(filename)
             # 发起 adw 关闭协议（同步 emit close-page）。抑制
             # selected-page::notify（拆掉当前选中 page 时会发空页）。
             # 守卫：page 已在关闭流程中（用户先点了 X，确认对话框可能仍

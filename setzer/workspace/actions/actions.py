@@ -273,6 +273,9 @@ class Actions(object):
         # 文档在激活时才建工具链）：就绪时补连 can_sync_changed。
         self.workspace.connect('latex_toolchain_ready', self.on_latex_toolchain_ready)
         self.workspace.connect('document_removed', self.on_document_removed)
+        # 关闭栈的入栈发生在 presenter 的 document_removed 回调里（本回调
+        # 之前），需再监听一次才能让 reopen 动作的 enabled 状态跟上。
+        self.workspace.connect('update_closed_documents', self.on_closed_documents_changed)
         self.workspace.connect('new_inactive_document', self.on_new_inactive_document)
         self.workspace.connect('new_active_document', self.on_new_active_document)
 
@@ -306,6 +309,9 @@ class Actions(object):
             build_system = getattr(document, 'build_system', None)
             if build_system is not None:
                 build_system.disconnect('can_sync_changed', self.on_can_sync_changed)
+        self.update_actions()
+
+    def on_closed_documents_changed(self, workspace, closed_stack):
         self.update_actions()
 
     def on_new_inactive_document(self, workspace, document):
@@ -857,28 +863,6 @@ Start writing here.
         self._closed_document_stack.append(filename)
         if len(self._closed_document_stack) > 5:
             self._closed_document_stack.pop(0)
-        # 通知 welcome screen 等 observers 刷新「最近关闭」列表
-        self.workspace.add_change_code('update_closed_documents', self._closed_document_stack)
-
-    def get_closed_document_stack(self):
-        '''返回最近关闭文档栈的副本，most-recently-closed 在前（用于 UI 展示）。
-
-        原栈用 list 末尾作栈顶（pop() 取最新），UI 展示需倒序。
-        '''
-        return list(reversed(self._closed_document_stack))
-
-    def reopen_closed_document(self, filename):
-        '''从栈中移除指定 filename 并打开它（用于 welcome screen 点击重开）。
-
-        与 reopen_last_closed_document 不同，本方法可重开栈中任意一项
-        （不限于栈顶）。文件已删除时从栈中移除但不打开。
-        '''
-        if filename in self._closed_document_stack:
-            self._closed_document_stack.remove(filename)
-        if not os.path.isfile(filename):
-            self.workspace.add_change_code('update_closed_documents', self._closed_document_stack)
-            return
-        self.workspace.open_document_by_filename_with_spinner(filename)
         self.workspace.add_change_code('update_closed_documents', self._closed_document_stack)
 
     def close_active_document(self, action=None, parameter=None):
