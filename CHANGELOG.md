@@ -4,66 +4,21 @@
 
 ### 主要改进
 
-- **AI Diff 重做为 Diff（文档变更审阅）**：原来的「AI Diff」只服务"agent 改完看一眼"这一个场景，于是同时有三个问题——分不清哪处是 agent 改的、出现时机不可预测、关掉之后找不到入口。这一版按三层状态重做：**baseline**（比什么：AI 任务前快照 / git HEAD / 手动快照）、**result**（compare 算出什么）、**view**（此刻看不看）。关闭视图只清 view，**基线保留**（旧实现 `end_review` 连基线一起清，"关掉就再也回不去"的根因）；档位对可编译的 LaTeX 文档**常驻**，没有结果时进入空状态页，写明"在比什么"并给出「以当前文档为基线」「与 HEAD 比较」「刷新」三个入口，以及不可用原因（引擎不支持 / 开关关闭 / 未保存）。内部 `setzer/document/ai_diff/` 迁到 `setzer/document/diff_view/`，`AiDiff` 改名 `DiffReview`；偏好键 `ai_diff_display` → `diff_view_enabled`（带一次性迁移，用户关过的开关不会被静默打开）；新增 `win.toggle-diff-view` / `diff-refresh` / `diff-set-baseline` / `diff-clear-baseline` 四个动作，接进命令面板与默认快捷键 F9（不用 Ctrl+Shift+D——那是 LaTeX 下标）。Git 页的「工作区 vs HEAD」PDF diff 复用同一 `DiffReview` 与同一落地接口。
-
-- **逐处归属**：新增 gi-free 的 `ProvenanceLedger` 记账"每一行是谁写的"。用户键入由 `Document._mark_dirty_lines` 广播（只追加、不被消费，因此不再依赖那个会被 ChangeHighlight 每轮取空的队列）；磁盘上的外部写入由"上次观察到的正文 → 当前正文"的行级 diff 判定；行号漂移由 diff 自身吸收，不需要维护偏移。每处改动归入 agent / you / mixed / external / unknown 之一，compare 的 change 用 file/line 对齐账本；子文件只能推断时标 `inferred` 并在 UI 说明，认不出来一律 unknown——**宁可标不出，也不把用户的修改说成 agent 的**。展示上填充色继续表 kind（add 绿 / del 红 / moved 蓝 / change 琥珀），左缘色带表归属（紫 agent / 灰 you / 上下拼色 mixed，unknown 不画），工具栏加 All/Agent/You 过滤片与计数，toast 改为「N 处来自 agent · M 处来自你」而不是一句含糊的总数。旧实现只有一个永不复位的布尔量，四个失真源（闩锁、被消费、行号漂移、区间截断）一并消失。
-
-- **触发时机可预期**：保留三个 AI 发送入口自动取基线，另补两条——agent 会话活跃期间检测到外部磁盘写入（用户在侧栏终端里直接对话或跑脚本）时自动补基线（已有基线绝不覆盖，否则会抹掉已记账的起点）；以及手动取基线。构建期间停在 Diff 档不再被踢回正式 PDF：旧页保留、顶栏显示「正在更新…」，新结果原地换页。
-
-- **没有 PhiTeX 也有东西看**：`session compare` 不可用（引擎不是 PhiTeX / 版本旧 / watch 没起来）时不再"静默什么都不发生"，改为文本级降级——按与 compare 相同的 changes 形状产出改动（含归属），交给 Git 页已有的并排文本窗口渲染，并在工具栏说明"文本 Diff：排版级需要 PhiTeX 1.0.3+"。
-
-- **移除了两处互相干扰的反馈**：正式 PDF 上那 6 处矩形闪烁（与增量编译的改动高亮抢同一视觉通道，用户分不清哪层是谁）；以及工具栏的「关闭 Diff」按钮（档位常驻后，切走档位就是离开，结果与基线都保留、切回即用；真正丢弃历史是 Clear baseline，语义明确）。Diff 档位也改为构造时静态建好——`Adw.ToggleGroup` 动态 `add` 后不会重新测量，实测第 4 档会带着选中底"悬"在胶囊底板之外（截图确认），静态建档修复了这个视觉缺陷。
-
-- **审计后补齐的五处（都是用户视角下"看起来像坏了"的地方）**：① 基线现在**随文档状态持久化**——关掉应用再打开，同一轮比对还在（旧版只存在内存里，"关了之后再打开"其实是从头再来）；恢复时校验引用，快照被删/文档另存为就丢弃，宁可回到空状态也不拿对不上的引用比出假改动。② 文本降级结果到达时不再把档位弹回正式 PDF（`showing_diff_pdf` 对文本模式恒为 False，旧判断会把刚打开的窗口顶掉）。③ 撤销掉所有改动后，空状态明确说「没有改动 / 文档与基线完全一致」，而不是「还没有可比较的内容」，并保留 Refresh（差异可能只是还没编译出来）。④ 取基线前先落盘，且**有未保存改动时改走文件通道**：git 快照按磁盘取（`git add -A` 读文件），看不到 buffer 里没保存的内容，否则一取完基线就"凭空多出一堆改动"。⑤ 点 Refresh 而什么都没发生时给一句 toast（无改动 / 还没基线 / 需要 PhiTeX 在跑），不再让按钮看起来是坏的。
-
-- **私有快照不再污染用户仓库**：`git add -A` 现在带 `:(exclude).neosetzer` 与 `:(exclude).phitex`。此前 `.neosetzer/`（基线快照所在）会被收进私有快照——快照里嵌着上一份快照，diff 里凭空多出无关改动，且用户的 `git status` 从此永远多一个未跟踪目录，像是自己弄脏了仓库。
-
-- **改动详情弹窗补上归属**：点开一处改动时，除了"怎么改的"（Added / Deleted / Moved / Changed），还显示"谁改的"（Agent / You / Agent and you / Another process）。推断出来的归属（子文件未打开）会标「（推断）」并在 tooltip 里说明依据，不让用户以为是观察到的结果。
-
-- **文本模式也能按归属过滤**：归属计数改以 changes 为准（不再只看排版矩形）。文本降级没有 PDF 坐标、矩形恒空，此前会让过滤片与计数全为零——用户看不到"哪几处是我改的"，等于白做了归属判定。
-
-- **Diff 跟着 Git 版本走**：在 git 仓库里打开 Diff 档，默认基线就是 **HEAD**——看到的是"相对上一次提交改了什么"，人的改动和 agent 的改动都在里面，不再局限于"有 AI 任务的时候才有东西看"。取基线是懒求值（进档位才取一次 HEAD 正文，不是每轮构建都跑 git），不在仓库时回退到手动基线；空状态页的主入口也随之改成「Compare with HEAD」，文案改为「查看上次提交以来的改动 · 包括你自己的改动和 agent 的改动 · 不会提交或安装任何东西」。
-
-- **逐块 接受 / 撤销**：每一处改动都有稳定的内容指纹，可以单独「接受」或「撤销」。**接受**只收起这块（不再画高亮、不进导航、不计入计数），文档一个字节都不改；块的文本再次变化时指纹改变，它会自动重新出现——所以"接受过"不会永久吞掉新改动。**撤销**才写文档：把旧文本写回，整块替换是一个可撤销的编辑步骤（Ctrl+Z 能整体还原）。撤销有三条硬守卫：只处理当前主文件、`new_text` 必须在正文里唯一命中、文档必须可编辑；任一不满足就**拒绝执行并说明原因**，绝不猜着改。工具栏的改动导航器新增「接受当前」按钮（✓），审阅时不必点进弹窗。
-
-- **Diff 档未读角标**：档位图标右上角一个小圆点，有新结果而用户不在 Diff 档时亮起，进入档位即熄灭。判据是"这一版结果还没看过"（按改动条数与首块指纹取身份），所以同一版结果重复送达不会反复点亮。
-
-- **归属按来源分流**：磁盘上的外部写入不再一律算 agent——有 AI 任务在途（发送后 30 分钟窗口）算 agent，否则算 **you**。这正是"基线跟 Git 走"的前提：人自己改的内容必须被认成人改的，不能被算到 agent 头上。弹窗里的归属徽章相应简化为 Agent / You / Agent and you 三种，不再出现用户看不懂的 "Another process"。
-
-- **接受集合随文档状态持久化**：关掉应用再打开，"我看过哪些块"还在。恢复时若基线已失效（快照被删/文档另存），接受集仍尽量保留——指纹是针对内容的，换了基线后同样的内容仍对应同样的指纹。
-
-- **提交后基线自动前移**：基线不再是会移动的 `'HEAD'` 字样，而是钉成**具体提交 sha**；用户 commit 之后，进 Diff 档时基线跟着前移，刚提交的改动不再继续显示成"待审阅"。用 sha 而不是 `'HEAD'` 是必要的：`'HEAD'` 会随提交移动，而基线正文是固定快照，两者脱节就会出现"提交完了还挂着一堆改动"。只对 git 通道前移——手动基线和 AI 任务快照各有自己的起点含义，不会被一次提交悄悄改掉；前移时清空该轮的接受记录（那些改动已经进了提交）。空状态里的基线标签也从「HEAD」改成「上次提交（abc1234）」。
-
-- **未跟踪文件明确解释**：文件不在基线提交里时整篇显示为新增——这是正确语义（一个本该被跟踪的 `.tex` 反而被排除在外，本身不是 Diff 要纠正的状况）。工具栏会补一句「这个文件不在上次提交里，所以整篇都显示为新增」，避免看到满屏新增以为数据坏了。
-
-- **子文件的改动也能撤销**：`\input` / `\include` 引入的章节文件同样支持逐块撤销。子文件已在编辑器里打开就走它的 buffer（Ctrl+Z 可还原）；**没打开就直接写磁盘**，此时不可撤销——弹窗的按钮 tooltip 与确认文案会当场说明"无法用 Ctrl+Z 撤销"，不会让人按了才发现。写盘前会核对文件内容仍是刚读到的版本，期间被别处改过就放弃，绝不覆盖。定位不到（子文件不存在、同一段文字出现多次）时**不显示撤销按钮**，而不是给一个点了必然失败的入口。
-
-- **提交后自动刷新**：不再需要切走档位或按 Refresh。Diff 订阅当前文档所属仓库的 `state_changed`（GitRepository 本来就监听 `.git/HEAD`，500ms 去抖），用户一提交，基线自动前移并重算——正在看着 Diff 档时画面会自己更新到"相对新提交的改动"。普通文件保存也会触发 `state_changed`，但基线没动就不重算，不会白跑 compare。
-
-- **Diff 不再区分"谁改的"**：去掉 All/Agent/You 过滤片、左缘归属色带与弹窗里的归属徽章，工具栏只显示「N 处改动」。跟随 Git 基线之后，提交前的改动本来就是人和 agent 混在一起的，再让用户先选"按谁筛"只是多一层无用决策。逐块"接受/撤销"完全保留——它们针对的是"这块要不要"，与作者无关。
-
-- **toast 只在 agent 改动时弹**：人自己改文档时界面已经有反馈（PDF 重排、构建状态），再弹一条「有 N 处改动」属于噪音。判据是账本里有没有 agent 行（由 AI 活动时间窗决定），所以"发送后 agent 写盘"会弹、"自己存盘"不会。文案也简化为「the agent changed N places」，不再拆"几处来自 agent、几处来自你"。
-
-- **Diff 只对 PhiTeX 用户开放**：没有 `session compare` 时**不提供**这一档——档位置灰、进不去。理由不是实现复杂度，而是实时性：这一档的价值在于"改完立刻看到排版结果"，靠手动刷新或文本级降级都达不到，给半成品比不给更糟。文本降级整条路径（含并排文本窗口、`text_fallback` 模块）随之移除。
+- **Diff 文档变更审阅**：原「AI Diff」改为通用的 Diff 视图，将比较基线、比较结果和当前视图分离。支持 AI 任务前快照、Git 提交和手动基线；Git 仓库中默认与上次提交比较，基线固定为具体 commit SHA，空状态提供比较、刷新和设置基线入口。相关动作接入命令面板，Diff 档默认快捷键为 F9；原 `ai_diff_display` 设置迁移为 `diff_view_enabled`。
+- **提交后自动跟随**：检测到提交后，Git 基线自动前移到新的提交并重新计算，无需手动刷新。未跟踪文件会明确提示整篇显示为新增；私有 Git 快照排除 `.neosetzer/` 和 `.phitex/`，不再把基线快照嵌套进比较或弄脏用户仓库。
+- **逐块接受 / 撤销**：每处改动可单独接受或撤销。接受只收起高亮、导航和计数，不修改文档；内容再次变化时会重新出现。撤销才写回旧文本，主文件中的整块替换可通过 Ctrl+Z 还原，并经过唯一匹配、可编辑和文件范围检查。`\input` / `\include` 子文件也支持撤销；未打开的子文件直接写盘前会再次核对内容，并明确提示该操作无法用编辑器撤销。
+- **审阅状态跨重启保留**：基线与已接受块的内容指纹随文档状态保存；基线失效后仍尽可能保留接受记录。Diff 结果在未查看时通过档位未读角标提示，同一结果重复送达不会反复点亮。
+- **反馈收敛**：构建期间停留在 Diff 档不会被踢回 PDF，只显示正在更新；切走档位即保留结果与基线，不再提供「关闭 Diff」按钮。移除按作者筛选、归属色带和归属徽章，工具栏只显示改动数；toast 仅在检测到 agent 写入时出现，并不再闪烁与增量高亮竞争的矩形。
+- **可用条件与修复**：Diff 档仅在 PhiTeX `session compare` 可用时启用，不提供已移除的文本降级路径。修复了未保存内容导致基线凭空包含改动、全部撤销后的空状态语义、无操作时刷新反馈以及快照引用失效等问题。
 
 ### Improvements
-- **feat**: The former "AI Diff" is now plain **Diff** — a document-change review view built on three separate layers: *baseline* (what to compare against: a pre-AI-task snapshot, git HEAD, or a manual snapshot), *result* (what the compare produced) and *view* (whether it is on screen). Closing the view no longer drops the baseline (the old `end_review` cleared both, which is why "close it once and there is no way back"), and the toolbar segment is now permanent for any buildable LaTeX document: with no result it opens an empty state that names the baseline, offers "Set Baseline Now" / "Compare with HEAD" / "Refresh", and explains why nothing is available (engine too old, feature off, unsaved file). `setzer/document/ai_diff/` moves to `setzer/document/diff_view/` and `AiDiff` becomes `DiffReview`; the `ai_diff_display` preference migrates to `diff_view_enabled` (an explicit "off" is preserved, not silently re-enabled); four new actions (`toggle-diff-view`, `diff-refresh`, `diff-set-baseline`, `diff-clear-baseline`) are wired into the command palette and F9 (not Ctrl+Shift+D, which is LaTeX subscript). The Git page's "working tree vs HEAD" PDF diff reuses the same review object and landing path.
 
-- **feat**: Per-change **attribution** via a gi-free `ProvenanceLedger`. Typed edits are broadcast from `Document._mark_dirty_lines` (append-only, so they no longer depend on the queue ChangeHighlight drains each round); external disk writes are derived by diffing the previously observed text against the current text, which also absorbs line drift without maintaining offsets. Each change is classified as agent / you / mixed / external / unknown by aligning the compare result on file/line; sub-file changes that can only be inferred are marked `inferred` and say so in the UI, unrecognised ones stay unknown — never guessing the user's edits into the agent's column. Fill colour keeps meaning add/del/moved/change while a left-edge ribbon encodes the owner (violet agent, grey you, split violet/grey mixed, none for unknown), the toolbar gains All/Agent/You filters with counts, and the toast reads "N changes from the agent · M changes from you" instead of one ambiguous total.
-
-- **feat**: Predictable triggering. The three AI send paths still snapshot a baseline; additionally, while an agent session is alive, an external disk write taken in by the silent reload now arms a baseline (never overwriting an existing one, which would erase the recorded starting point), and the baseline can be taken manually. A build no longer kicks you out of the diff view: the current page stays with an "Updating…" note and the new result swaps in place.
-
-- **feat**: **Text fallback** when `session compare` is unavailable (non-PhiTeX engine, older PhiTeX, no watch) instead of silently doing nothing: changes are produced in the same shape as the compare result (attribution included) and shown in the existing side-by-side text window, with a toolbar note that typeset diffs need PhiTeX 1.0.3+.
-
-- **refactor**: Removed two feedback channels that fought each other — the six synctex-flashed rectangles on the result PDF (same visual channel as incremental-build change highlighting, so it was unclear which layer was speaking) and the toolbar's "Close Diff" button (with a permanent segment, leaving the segment *is* closing: result and baseline are kept and it reopens instantly; discarding history is Clear baseline). The Diff segment is also built statically now: `Adw.ToggleGroup` does not re-measure after a dynamic `add`, and the fourth toggle's selected background rendered outside the capsule (confirmed by screenshot); building all four up front fixes it.
-
-- **fix**: Five gaps found by an audit, each one a case where the feature looked broken from the user's side. (1) The baseline is now **persisted with the document state**, so closing and reopening the app keeps the same round of review (it used to live only in memory, making "reopen it later" start from scratch); restoration validates the reference and drops it when the snapshot is gone or the file was saved elsewhere, preferring an empty state over inventing changes. (2) A text-fallback result no longer bounces the segment back to the PDF view (`showing_diff_pdf` is always False for text mode, and the old condition closed the window that had just opened). (3) After undoing every edit, the empty state says "No changes — the document is identical to the baseline" instead of "nothing to compare yet", and keeps Refresh because the difference may simply not be built yet. (4) Taking a baseline saves pending edits first and **switches to the file channel when the buffer is dirty**: git snapshots read the working tree (`git add -A`), so unsaved text would be missing from the baseline and appear as a burst of changes right after taking it. (5) A manual Refresh with nothing to do now says so (no changes / no baseline / needs PhiTeX running) instead of leaving the button looking dead.
-
-- **fix**: Private snapshots no longer pollute the user's repository — `git add -A` now carries `:(exclude).neosetzer` and `:(exclude).phitex`. The baseline directory used to be captured into the snapshot itself (so each snapshot embedded the previous one, adding unrelated changes to the diff) and left a permanently untracked directory in `git status`, as if the user had dirtied the repo.
-
-- **feat**: The change detail dialog now shows **attribution** alongside the kind: Agent / You / Agent and you / Another process. Inferred attribution (a sub-file that was not open) is labelled "(inferred)" with a tooltip explaining the basis, so it is never mistaken for something observed.
-
-- **fix**: Owner filters work in text mode too — counts now come from `changes` rather than only from typeset rectangles. Text fallback has no PDF coordinates, so the filter chips and counts used to read zero and the per-change attribution became invisible.
+- **feat**: The former "AI Diff" is now a general **Diff** review view with separate baseline, result and view state. Baselines can be a pre-AI-task snapshot, a Git commit or a manual snapshot; repositories default to the last commit, pinned by a concrete SHA. The empty state offers comparison, refresh and baseline actions, commands are available in the command palette, and the Diff segment defaults to F9. `ai_diff_display` migrates to `diff_view_enabled`.
+- **feat**: The Git baseline advances and recomputes automatically after a commit. Untracked files explain why the whole document appears as added, and private Git snapshots exclude `.neosetzer/` and `.phitex/` so baseline data is neither nested into comparisons nor left as user-visible repository pollution.
+- **feat**: **Per-block Accept / Revert.** Accept hides a block from highlights, navigation and counts without changing the document, and the block reappears if its content changes. Revert writes the old text back; main-file replacements are one undoable step guarded by unique-match, editable and file-scope checks. `\input` / `\include` sub-files are supported too: unopened files are re-checked before a direct disk write, and the UI warns that this path cannot be undone from the editor.
+- **feat**: Baselines and accepted-block fingerprints persist across restarts, with accepted records retained where possible after a baseline becomes invalid. An unread dot appears on the Diff segment only for results the user has not viewed.
+- **refactor**: Builds no longer bounce the user out of Diff, and leaving the segment preserves the result and baseline instead of requiring a separate Close action. Author filters, owner ribbons and badges are removed in favour of a simple change count; toasts are limited to detected agent writes, and competing synctex rectangle flashes are gone.
+- **fix**: Diff is enabled only when PhiTeX `session compare` is available; the removed text-fallback path is not offered. Also fixes dirty-buffer baselines containing phantom changes, the empty state after reverting every edit, silent Refresh with nothing to do, and invalid persisted snapshot references.
 
 ## v91 — 2026-11-19
 
@@ -102,30 +57,6 @@
 - **无显示环境不再因量字体段错误**：偏好默认值设置时为量系统字体构造 `Gtk.TextView`，在 CI 等无显示环境直接 SIGSEGV（`Gtk.is_initialized()` 此时仍为真，挡不住）；改用 `Gdk.Display.get_default()` 判据，无显示时回退 `'monospace 11'`，并把批注锚点等待链的测试同步到新的判稳契约，CI 恢复全绿。
 
 - **文档整理与规范沉淀**：新增 `docs/dev/gtk-pitfalls.md`（GTK4 / libadwaita 实测 API 坑位清单）与 `docs/dev/ui-verification.md`（Xvfb headless / 本机 niri 两套 UI 目检流程），AGENTS.md 索引同步扩展并新增协作纪律节；ui-guidelines 沉淀圆角取邻居、按钮键盘可达、图标来源、Banner/Toast 判据、编程式打开静默、丢弃式解包禁令、动画中枢与省略号约定，并修正 overlay 令牌名与实际 CSS 定义一致；CONTRIBUTING 补 dev 启动入口陷阱与测试守卫判据；po/README 补批量修改译文技术并补齐文件清单；RELEASE 补 promote-artifact workflow 说明；修复 packaging 两处锚点链接，macOS 打包补排队失败的重跑指引；删除过期的上游 issue 快照与各 AI 工具目录遗留的已完成计划/日志。
-
-- **feat**: Diff now **follows Git**. Opening the Diff segment in a git repository takes **HEAD** as the default baseline, so you see "what changed since the last commit" — your own edits and the agent's alike, no longer limited to runs that involved an AI task. The HEAD text is fetched lazily (once per segment entry, not on every build) and the segment falls back to a manual baseline outside a repository; the empty state's primary action became "Compare with HEAD" with copy explaining it is just a view — nothing is committed or installed.
-
-- **feat**: **Per-block Accept / Revert.** Each change carries a content fingerprint. *Accept* collapses the block only — no highlight, no navigation, no count, and **not a single byte of the document changes**; if the block's text changes again its fingerprint changes and the block reappears, so accepting can never permanently swallow a new edit. *Revert* is the only action that writes: it puts the earlier text back as one undoable edit (Ctrl+Z restores it), guarded three ways — main file only, `new_text` must occur exactly once, document must be editable — and **refuses with an explanation** rather than guessing when any guard fails. The change navigator gains an "accept current" (✓) button so reviewing does not require opening the dialog.
-
-- **feat**: An unread dot on the Diff segment — lit when a result arrives while you are looking elsewhere, cleared on entry. It keys off "this version of the result has not been seen" (change count plus first block fingerprint), so re-delivering the same result does not re-light it.
-
-- **fix**: Disk writes are no longer blanket-attributed to the agent: inside the 30-minute window after an AI send they count as agent, otherwise as **you**. This is the prerequisite for following Git — a person's own edits must be attributed to them. The dialog's owner badge is reduced to Agent / You / Agent and you; the confusing "Another process" is gone.
-
-- **feat**: Accepted blocks persist with the document state, so "which blocks I reviewed" survives a restart; they are still restored when the baseline itself became invalid, because fingerprints describe content rather than a particular baseline.
-
-- **fix**: The baseline is **pinned to a concrete commit sha** instead of the moving string `'HEAD'`, and it **advances after a commit**. `'HEAD'` moves while the baseline text is a fixed snapshot, so the two drifted apart and already-committed edits kept showing up as pending review. Advancing applies only to the git channel — manual baselines and AI-task snapshots keep their own meaning and are not silently rewritten by a commit — and it clears that round's accepted blocks, since those edits are now part of the commit. The baseline label reads "the last commit (abc1234)".
-
-- **feat**: An untracked file now says so: when the file is absent from the baseline commit, the whole document shows as added — correct semantics, since a `.tex` that should be tracked being excluded is not something Diff should paper over — and the toolbar adds "This file is not in the last commit, so all of it shows as added" so a wall of additions does not look like broken data.
-
-- **feat**: **Sub-file changes are revertible too.** Chapters pulled in by `\input` / `\include` now support per-block revert. An open sub-file goes through its buffer (Ctrl+Z restores it); one that is **not open is written straight to disk**, which cannot be undone — the button tooltip and the confirmation text say so up front rather than letting the user discover it after pressing Ctrl+Z. The file content is re-checked before writing, so a concurrent change elsewhere is not overwritten. When the block cannot be located (missing file, duplicated text) the Revert button is **not shown at all** instead of offering an action bound to fail.
-
-- **feat**: **Automatic refresh after a commit.** No more switching away or pressing Refresh: Diff subscribes to the current repository's `state_changed` (GitRepository already watches `.git/HEAD` with a 500 ms debounce), so a commit advances the baseline and recomputes — while you are looking at the Diff view it updates in place. Ordinary saves trigger `state_changed` too, but nothing is recomputed unless the baseline actually moved.
-
-- **refactor**: Diff no longer distinguishes *who* made a change. The All/Agent/You filter chips, the left-edge owner ribbon and the owner badge in the dialog are gone; the toolbar just shows "N changes". Once the baseline follows Git, pre-commit changes are human and agent work mixed together anyway, so asking the user to pick a filter first only adds a decision. Per-block Accept / Revert stay exactly as they were — they are about "do I want this block", not about authorship.
-
-- **feat**: The toast now fires **only for agent edits**. When you edit the document yourself the UI already reacts (PDF reflows, build state), so another "N changes" toast is noise. The check is whether the ledger holds any agent rows (driven by the AI activity window), so agent writes after a send notify while your own saves stay quiet. The wording is simply "the agent changed N places" instead of splitting agent versus you.
-
-- **refactor**: Diff is **only offered when PhiTeX is available**. Without `session compare` the segment is disabled and cannot be entered — not because the fallback was hard, but because the feature's value is seeing the typeset result immediately after an edit, which manual refreshes and text-level fallbacks cannot deliver. A half-working mode is worse than none, so the text fallback path (including the side-by-side text window and the `text_fallback` module) is removed.
 
 ### Improvements
 
