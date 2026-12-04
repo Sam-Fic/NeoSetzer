@@ -45,6 +45,10 @@ class PreferencesDialog(object):
     def run(self):
         if self.view is None:
             self.setup()
+        else:
+            # “Reset all preferences”会在另一页替换整个 preferences 字典；
+            # 重新打开时同步 Typst 控件，并探测两次打开之间的工具变化。
+            self.page_build_system.refresh_typst_from_settings()
         self.view.present(self.main_window)
 
     def setup(self):

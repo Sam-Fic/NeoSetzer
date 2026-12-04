@@ -171,7 +171,7 @@ class TypstPreviewView(Gtk.Box):
         self.placeholder_label.set_wrap(True)
         self.placeholder_label.set_max_width_chars(48)
         self.placeholder_label.set_justify(Gtk.Justification.CENTER)
-        self.placeholder_label.add_css_class('dim-label')
+        self.placeholder_label.add_css_class('dimmed')
         self.placeholder.append(self.placeholder_label)
 
         self.show_placeholder(_('Waiting for the preview…'))

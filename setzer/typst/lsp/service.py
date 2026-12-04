@@ -22,9 +22,9 @@
 '''
 
 import os
-import shutil
 
 from setzer.app.service_locator import ServiceLocator
+from setzer.typst import toolchain
 from setzer.typst.lsp import protocol
 from setzer.typst.lsp.transport import LspTransport
 
@@ -53,10 +53,7 @@ class TinymistSession(object):
         configured = ''
         if settings is not None:
             configured = settings.get_value('preferences', 'tinymist_executable') or ''
-        configured = configured.strip()
-        if configured:
-            return os.path.expanduser(configured)
-        return shutil.which('tinymist')
+        return toolchain.resolve_executable(configured, 'tinymist')
 
     def start(self):
         if self.transport is not None:

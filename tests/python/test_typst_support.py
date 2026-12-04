@@ -18,6 +18,7 @@
 '''Typst 支持的纯逻辑单测：诊断解析、构建命令、语法解析、LSP 分帧。'''
 
 import os
+import subprocess
 import sys
 import unittest
 from unittest import mock
@@ -31,6 +32,8 @@ builtins._ = lambda text: text
 from setzer.document.build_system.typst import typst_log_parser
 from setzer.document.build_system.typst import builder_build_typst
 from setzer.document.parser.parser_typst import ParserTypst
+from setzer.typst import toolchain
+from setzer.typst.lsp import client as typst_lsp_client
 from setzer.typst.lsp import protocol
 
 
@@ -98,6 +101,124 @@ class TypstBuilderCommandTest(unittest.TestCase):
         self.assertEqual(argv[-2], '/tmp/project/main.typ')
         self.assertEqual(argv[-1], '/tmp/project/main.pdf')
         self.assertEqual(cwd, '/tmp/project')
+
+
+class TypstToolchainTest(unittest.TestCase):
+
+    def test_empty_executable_uses_path(self):
+        with mock.patch('shutil.which', return_value='/usr/bin/typst') as which:
+            self.assertEqual(toolchain.resolve_executable('  ', 'typst'), '/usr/bin/typst')
+        which.assert_called_once_with('typst')
+
+    def test_custom_executable_is_expanded_and_does_not_fall_back(self):
+        with mock.patch('os.path.expanduser', return_value='/home/me/bin/typst') as expand:
+            with mock.patch('shutil.which') as which:
+                path = toolchain.resolve_executable('~/bin/typst', 'typst')
+        self.assertEqual(path, '/home/me/bin/typst')
+        expand.assert_called_once_with('~/bin/typst')
+        which.assert_not_called()
+
+    def test_font_directories_preserve_spaces_and_ignore_empty_values(self):
+        raw = '/home/me/My Fonts::/opt/fonts:'
+        self.assertEqual(
+            toolchain.split_font_directories(raw, separator=':'),
+            ['/home/me/My Fonts', '/opt/fonts'])
+
+    def test_append_font_directories_uses_separator_and_deduplicates(self):
+        raw = '/home/me/My Fonts'
+        result = toolchain.append_font_directories(
+            raw, ['/opt/fonts', '/home/me/My Fonts', '', '/opt/fonts'],
+            separator=':')
+        self.assertEqual(result, '/home/me/My Fonts:/opt/fonts')
+
+    def test_append_font_directory_to_empty_setting(self):
+        self.assertEqual(
+            toolchain.append_font_directories('', ['/opt/fonts'], separator=':'),
+            '/opt/fonts')
+
+    def test_windows_style_separator_is_respected(self):
+        raw = r'C:\Fonts;D:\More Fonts'
+        self.assertEqual(
+            toolchain.split_font_directories(raw, separator=';'),
+            [r'C:\Fonts', r'D:\More Fonts'])
+
+    def test_probe_reports_missing_and_does_not_start_process(self):
+        with mock.patch.object(toolchain, 'resolve_executable', return_value=None):
+            with mock.patch.object(toolchain, 'popen_no_window') as popen:
+                result = toolchain.probe_executable('', 'typst')
+        self.assertEqual(result['status'], 'missing')
+        popen.assert_not_called()
+
+    def test_probe_reads_first_version_line(self):
+        process = mock.Mock()
+        process.communicate.return_value = ('typst 0.13.1\n', '')
+        with mock.patch.object(toolchain, 'resolve_executable', return_value='/usr/bin/typst'):
+            with mock.patch.object(toolchain, 'popen_no_window', return_value=process) as popen:
+                result = toolchain.probe_executable('', 'typst')
+        self.assertEqual(result['status'], 'ok')
+        self.assertEqual(result['version'], 'typst 0.13.1')
+        self.assertEqual(result['path'], '/usr/bin/typst')
+        self.assertEqual(popen.call_args.args[0], ['/usr/bin/typst', '--version'])
+
+    def test_probe_permission_error_is_unavailable(self):
+        with mock.patch.object(toolchain, 'resolve_executable', return_value='/opt/typst'):
+            with mock.patch.object(toolchain, 'popen_no_window', side_effect=PermissionError):
+                result = toolchain.probe_executable('', 'typst')
+        self.assertEqual(result['status'], 'unavailable')
+
+    def test_probe_timeout_kills_and_reaps_process(self):
+        process = mock.Mock()
+        process.communicate.side_effect = [
+            subprocess.TimeoutExpired(['/opt/typst'], 2), ('', '')]
+        with mock.patch.object(toolchain, 'resolve_executable', return_value='/opt/typst'):
+            with mock.patch.object(toolchain, 'popen_no_window', return_value=process):
+                result = toolchain.probe_executable('', 'typst')
+        self.assertEqual(result['status'], 'timeout')
+        process.kill.assert_called_once_with()
+        self.assertEqual(process.communicate.call_count, 2)
+
+
+class TypstLspSettingsTest(unittest.TestCase):
+
+    def make_client(self, enabled):
+        language_client = typst_lsp_client.TypstLanguageClient.__new__(
+            typst_lsp_client.TypstLanguageClient)
+        language_client.enabled = enabled
+        language_client._attach = mock.Mock()
+        language_client._detach = mock.Mock()
+        return language_client
+
+    def test_disabling_lsp_detaches_client(self):
+        language_client = self.make_client(True)
+        language_client.on_settings_changed(
+            None, ('preferences', 'enable_typst_lsp', False))
+        self.assertFalse(language_client.enabled)
+        language_client._detach.assert_called_once_with()
+        language_client._attach.assert_not_called()
+
+    def test_enabling_lsp_attaches_client(self):
+        language_client = self.make_client(False)
+        language_client.on_settings_changed(
+            None, ('preferences', 'enable_typst_lsp', True))
+        self.assertTrue(language_client.enabled)
+        language_client._attach.assert_called_once_with()
+        language_client._detach.assert_not_called()
+
+    def test_unrelated_settings_do_not_toggle_client(self):
+        language_client = self.make_client(True)
+        language_client.on_settings_changed(
+            None, ('preferences', 'typst_arguments', '--input x=1'))
+        language_client._attach.assert_not_called()
+        language_client._detach.assert_not_called()
+
+    def test_reset_all_preferences_rereads_switch(self):
+        language_client = self.make_client(True)
+        settings = mock.Mock()
+        settings.get_value.return_value = False
+        language_client.on_settings_changed(
+            settings, ('preferences', None, None))
+        self.assertFalse(language_client.enabled)
+        language_client._detach.assert_called_once_with()
 
 
 class FakeDocument(object):

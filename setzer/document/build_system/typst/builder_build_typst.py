@@ -23,12 +23,12 @@
 
 import os
 import shlex
-import shutil
 import subprocess
 
 from setzer.app.service_locator import ServiceLocator
 from setzer.document.build_system.builder.builder_build import popen_no_window
 from setzer.document.build_system.typst import typst_log_parser
+from setzer.typst import toolchain
 
 
 class BuilderBuildTypst(object):
@@ -43,10 +43,8 @@ class BuilderBuildTypst(object):
         configured = ''
         if settings is not None:
             configured = settings.get_value('preferences', 'typst_executable') or ''
-        configured = configured.strip()
-        if configured:
-            return os.path.expanduser(configured)
-        return shutil.which('typst') or 'typst'
+        # 保留原有降级值：命令缺失时由 run() 的 OSError 转成专用缺失提示。
+        return toolchain.resolve_executable(configured, 'typst') or 'typst'
 
     def _extra_arguments(self):
         settings = ServiceLocator.get_settings()
@@ -68,10 +66,8 @@ class BuilderBuildTypst(object):
         if not isinstance(raw, str) or not raw.strip():
             return []
         arguments = []
-        for path in raw.split(os.pathsep):
-            path = path.strip()
-            if path:
-                arguments.extend(['--font-path', os.path.expanduser(path)])
+        for path in toolchain.split_font_directories(raw):
+            arguments.extend(['--font-path', os.path.expanduser(path)])
         return arguments
 
     def get_output_filename(self, query):

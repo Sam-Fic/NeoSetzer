@@ -273,7 +273,7 @@ class TypstLspUi(object):
             if detail:
                 subtitle = Gtk.Label(label=detail)
                 subtitle.set_xalign(0.0)
-                subtitle.add_css_class('dim-label')
+                subtitle.add_css_class('dimmed')
                 box.append(subtitle)
             row.set_child(box)
             listbox.append(row)

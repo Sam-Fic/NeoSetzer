@@ -48,6 +48,8 @@ class TypstLanguageClient(object):
 
         self.document.connect('filename_change', self.on_filename_change)
         self.document.source_buffer.connect('changed', self.on_buffer_changed)
+        self._settings_callback = self.on_settings_changed
+        self.document.settings.connect('settings_changed', self._settings_callback)
         if self.enabled:
             self._attach()
 
@@ -108,10 +110,35 @@ class TypstLanguageClient(object):
         service.manager.release(self.session)
         self.session = None
         self._uri = None
+        diagnostics = getattr(self.document, 'build_diagnostics', None)
+        if diagnostics is not None:
+            diagnostics.set_lsp_diagnostics({}, {})
 
     def on_filename_change(self, document, filename=None):
         self._detach()
         self._attach()
+
+    def on_settings_changed(self, settings, parameter):
+        section, item, value = parameter
+        if section != 'preferences':
+            return
+        if item == 'enable_typst_lsp':
+            self.set_enabled(bool(value))
+        elif item is None:
+            # “Reset all preferences”发送 (preferences, None, None)。
+            self.set_enabled(bool(settings.get_value('preferences', 'enable_typst_lsp')))
+        # tinymist_executable 在共享会话下次启动时读取；不在运行中逐个
+        # 客户端重启，避免影响同一 root 下的其它文档和预览任务。
+
+    def set_enabled(self, enabled):
+        enabled = bool(enabled)
+        if enabled == self.enabled:
+            return
+        self.enabled = enabled
+        if enabled:
+            self._attach()
+        else:
+            self._detach()
 
     def on_buffer_changed(self, buffer):
         if self._closed or self.session is None:
@@ -166,6 +193,10 @@ class TypstLanguageClient(object):
             pass
         try:
             self.document.source_buffer.disconnect('changed', self.on_buffer_changed)
+        except (TypeError, KeyError, AttributeError):
+            pass
+        try:
+            self.document.settings.disconnect('settings_changed', self._settings_callback)
         except (TypeError, KeyError, AttributeError):
             pass
         self._detach()

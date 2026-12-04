@@ -22,12 +22,16 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw, GLib, Gdk
 
+import os
 import subprocess
 import sys
 import threading
 
+from gi.repository import Gio
+
 from setzer.app.service_locator import ServiceLocator
 import setzer.document.build_system.phitex_session.phitex_session as phitex_session
+from setzer.typst import toolchain
 
 
 class PageBuildSystem(object):
@@ -49,6 +53,19 @@ class PageBuildSystem(object):
         self.main_window = ServiceLocator.get_main_window()
         self.latex_interpreters = list()
         self.latexmk_available = False
+        self.typst_probe_serials = {'typst': 0, 'tinymist': 0}
+        self.typst_probe_sources = dict()
+        self.typst_results = dict()
+        self.typst_rows = {
+            'typst': {
+                'command': 'typst',
+                'row_attr': 'option_typst_executable',
+            },
+            'tinymist': {
+                'command': 'tinymist',
+                'row_attr': 'option_tinymist_executable',
+            },
+        }
 
     def init(self):
         self.view.option_cleanup_build_files.set_active(self.settings.get_value('preferences', 'cleanup_build_files'))
@@ -86,10 +103,27 @@ class PageBuildSystem(object):
                 (self.view.option_tinymist_executable, 'tinymist_executable')):
             row.set_text(self.settings.get_value('preferences', key) or '')
             row.connect('notify::text', self.on_typst_text_changed, key)
+        for tool in self.typst_rows:
+            row = getattr(self.view, self.typst_rows[tool]['row_attr'])
+            row.connect('notify::text', self.on_typst_executable_changed, tool)
         self.view.option_enable_typst_lsp.set_active(
             bool(self.settings.get_value('preferences', 'enable_typst_lsp')))
         self.view.option_enable_typst_lsp.connect(
-            'notify::active', self.on_switch_toggled, 'enable_typst_lsp')
+            'notify::active', self.on_typst_lsp_toggled)
+        self.view.typst_browse_button.connect(
+            'clicked', self.on_typst_browse_clicked, 'typst')
+        self.view.tinymist_browse_button.connect(
+            'clicked', self.on_typst_browse_clicked, 'tinymist')
+        self.view.typst_clear_button.connect(
+            'clicked', self.on_typst_clear_clicked, 'typst')
+        self.view.tinymist_clear_button.connect(
+            'clicked', self.on_typst_clear_clicked, 'tinymist')
+        self.view.typst_add_font_button.connect(
+            'clicked', self.on_typst_add_font_directory)
+        self.view.typst_font_clear_button.connect(
+            'clicked', self.on_typst_clear_fonts_clicked)
+        self.refresh_typst_advanced_state()
+        self.refresh_typst_tool_states()
 
         # Automatically show build log combo
         self.view.option_autoshow_build_log.set_selected(
@@ -166,6 +200,222 @@ class PageBuildSystem(object):
 
     def on_typst_text_changed(self, row, pspec, preference_name):
         self.settings.set_value('preferences', preference_name, row.get_text())
+        if preference_name == 'typst_font_paths':
+            self._update_typst_clear_buttons()
+
+    def on_typst_executable_changed(self, row, pspec, tool):
+        self._schedule_typst_probe(tool)
+        self._update_typst_clear_buttons()
+
+    def on_typst_lsp_toggled(self, switch, pspec):
+        self.settings.set_value('preferences', 'enable_typst_lsp', switch.get_active())
+        self._update_tinymist_visibility()
+
+    def refresh_typst_from_settings(self):
+        '''打开对话框时重读 Typst 值，兼容“全部恢复默认值”等外部重置。'''
+        for row, key in (
+                (self.view.option_typst_executable, 'typst_executable'),
+                (self.view.option_typst_arguments, 'typst_arguments'),
+                (self.view.option_typst_font_paths, 'typst_font_paths'),
+                (self.view.option_tinymist_executable, 'tinymist_executable')):
+            row.set_text(self.settings.get_value('preferences', key) or '')
+        self.view.option_enable_typst_lsp.set_active(
+            bool(self.settings.get_value('preferences', 'enable_typst_lsp')))
+        self.refresh_typst_advanced_state()
+        self.refresh_typst_tool_states()
+
+    def refresh_typst_advanced_state(self):
+        '''老用户已有高级配置时自动展开，避免以为设置项消失。'''
+        has_advanced_values = any((
+            self.settings.get_value('preferences', 'typst_arguments'),
+            self.settings.get_value('preferences', 'typst_font_paths'),
+            self.settings.get_value('preferences', 'tinymist_executable'),
+        ))
+        self.view.typst_advanced.set_expanded(bool(has_advanced_values))
+        self._update_tinymist_visibility()
+        self._update_typst_clear_buttons()
+
+    def refresh_typst_tool_states(self):
+        '''每次重新打开首选项时重新探测，识别安装/删除工具后的变化。'''
+        for tool in self.typst_rows:
+            source = self.typst_probe_sources.pop(tool, None)
+            if source is not None:
+                GLib.source_remove(source)
+            self._begin_typst_probe(tool)
+
+    def _schedule_typst_probe(self, tool):
+        source = self.typst_probe_sources.pop(tool, None)
+        if source is not None:
+            GLib.source_remove(source)
+        self.typst_probe_serials[tool] += 1
+        serial = self.typst_probe_serials[tool]
+        self.typst_probe_sources[tool] = GLib.timeout_add(
+            350, self._begin_typst_probe, tool, serial)
+
+    def _begin_typst_probe(self, tool, serial=None):
+        self.typst_probe_sources.pop(tool, None)
+        if serial is None:
+            self.typst_probe_serials[tool] += 1
+            serial = self.typst_probe_serials[tool]
+        row = getattr(self.view, self.typst_rows[tool]['row_attr'])
+        configured = row.get_text()
+        self._set_typst_status(tool, {'status': 'checking', 'path': None})
+        thread = threading.Thread(
+            target=self._probe_typst_worker,
+            args=(tool, serial, configured), daemon=True)
+        thread.start()
+        return False
+
+    def _probe_typst_worker(self, tool, serial, configured):
+        result = toolchain.probe_executable(
+            configured, self.typst_rows[tool]['command'])
+        GLib.idle_add(self._on_typst_probe_finished, tool, serial, result)
+
+    def _on_typst_probe_finished(self, tool, serial, result):
+        if serial != self.typst_probe_serials[tool]:
+            return False
+        self._set_typst_status(tool, result)
+        return False
+
+    def _set_typst_status(self, tool, result):
+        self.typst_results[tool] = result
+        view = self.view
+        row = getattr(view, self.typst_rows[tool]['row_attr'])
+        icon = getattr(view, tool + '_status_icon')
+        install_row = getattr(view, tool + '_install_row')
+        install_link = getattr(view, tool + '_install_link')
+        command = self.typst_rows[tool]['command']
+        status = result.get('status', 'missing')
+        path = result.get('path')
+        version = result.get('version', '')
+
+        if status == 'checking':
+            icon.set_from_icon_name('content-loading-symbolic')
+            tooltip = _('Checking whether {command} is available…').format(command=command)
+            install_row.set_visible(False)
+        elif status == 'ok':
+            icon.set_from_icon_name('emblem-ok-symbolic')
+            if version:
+                tooltip = _('{version}\nPath: {path}').format(version=version, path=path)
+            else:
+                tooltip = _('Found: {path}').format(path=path)
+            install_row.set_visible(False)
+        elif status == 'timeout':
+            icon.set_from_icon_name('dialog-warning-symbolic')
+            tooltip = _('{command} was found at {path}, but its version check timed out.').format(
+                command=command, path=path)
+            install_row.set_visible(False)
+        else:
+            icon.set_from_icon_name('dialog-warning-symbolic')
+            configured = row.get_text().strip()
+            if status == 'unavailable':
+                tooltip = _('The selected {command} file cannot be started. Check the file and its permissions.').format(
+                    command=command)
+                title = _('{command} cannot be started').format(command=command)
+                subtitle = _('Choose another executable or clear the custom path to use PATH again.')
+            elif configured:
+                tooltip = _('The selected {command} file was not found. Choose another file or clear the custom path.').format(
+                    command=command)
+                title = _('Custom {command} path not found').format(command=command)
+                subtitle = _('Choose the executable, or clear the path to search PATH again.')
+            else:
+                tooltip = _('{command} was not found on PATH.').format(command=command)
+                title = _('{command} not found').format(command=command)
+                subtitle = _('Install it, choose its executable, or add its directory to PATH.')
+            install_row.set_title(title)
+            install_row.set_subtitle(subtitle)
+            install_link.set_visible(status == 'missing' and not configured)
+            if tool == 'tinymist':
+                self._update_tinymist_visibility()
+            else:
+                install_row.set_visible(True)
+
+        icon.set_tooltip_text(tooltip)
+        icon.update_property([Gtk.AccessibleProperty.LABEL], [tooltip])
+        icon.set_visible(True)
+
+    def _update_tinymist_visibility(self):
+        enabled = self.view.option_enable_typst_lsp.get_active()
+        self.view.option_tinymist_executable.set_visible(enabled)
+        result = self.typst_results.get('tinymist', {})
+        show_problem = enabled and result.get('status') in ('missing', 'unavailable')
+        self.view.tinymist_install_row.set_visible(show_problem)
+
+    def _update_typst_clear_buttons(self):
+        for tool in self.typst_rows:
+            row = getattr(self.view, self.typst_rows[tool]['row_attr'])
+            button = getattr(self.view, tool + '_clear_button')
+            button.set_visible(bool(row.get_text().strip()))
+        self.view.typst_font_clear_button.set_visible(
+            bool(self.view.option_typst_font_paths.get_text().strip()))
+
+    def on_typst_clear_clicked(self, button, tool):
+        row = getattr(self.view, self.typst_rows[tool]['row_attr'])
+        row.set_text('')
+
+    def on_typst_clear_fonts_clicked(self, button):
+        self.view.option_typst_font_paths.set_text('')
+
+    def on_typst_browse_clicked(self, button, tool):
+        row = getattr(self.view, self.typst_rows[tool]['row_attr'])
+        title = (_('Choose the Typst executable') if tool == 'typst'
+                 else _('Choose the Tinymist executable'))
+        dialog = Gtk.FileDialog()
+        dialog.set_title(title)
+        dialog.set_modal(True)
+        raw_path = row.get_text().strip()
+        if raw_path:
+            path = os.path.expanduser(raw_path)
+            if os.path.isfile(path):
+                dialog.set_initial_file(Gio.File.new_for_path(path))
+            else:
+                parent = os.path.dirname(path)
+                if parent and os.path.isdir(parent):
+                    dialog.set_initial_folder(Gio.File.new_for_path(parent))
+        parent = getattr(self.preferences, 'view', None) or self.main_window
+        dialog.open(parent, None, self._on_typst_file_chosen, tool)
+
+    def _on_typst_file_chosen(self, dialog, result, tool):
+        try:
+            selected = dialog.open_finish(result)
+        except GLib.Error:
+            return
+        if selected is None:
+            return
+        path = selected.get_path()
+        if path is None:
+            self._show_toast(_('The selected location is not a local file.'))
+            return
+        row = getattr(self.view, self.typst_rows[tool]['row_attr'])
+        row.set_text(path)
+
+    def on_typst_add_font_directory(self, button):
+        dialog = Gtk.FileDialog()
+        dialog.set_title(_('Add a font directory'))
+        dialog.set_modal(True)
+        current = toolchain.split_font_directories(
+            self.view.option_typst_font_paths.get_text())
+        for directory in current:
+            path = os.path.expanduser(directory)
+            if os.path.isdir(path):
+                dialog.set_initial_folder(Gio.File.new_for_path(path))
+                break
+        parent = getattr(self.preferences, 'view', None) or self.main_window
+        dialog.select_folder(parent, None, self._on_typst_font_folder_chosen)
+
+    def _on_typst_font_folder_chosen(self, dialog, result):
+        try:
+            selected = dialog.select_folder_finish(result)
+        except GLib.Error:
+            return
+        if selected is None:
+            return
+        path = selected.get_path()
+        if path is None:
+            self._show_toast(_('The selected location is not a local folder.'))
+            return
+        row = self.view.option_typst_font_paths
+        row.set_text(toolchain.append_font_directories(row.get_text(), [path]))
 
     def _phitex_active(self):
         '''当前选中的解释器是否为 phitex（检测未完成/列表为空时为 False）。'''
@@ -359,6 +609,16 @@ class PageBuildSystem(object):
                 self.session_retention_values.index(defaults['phitex_session_retention']))
             self.view.option_build_timer.set_selected(
                 self.build_timer_values.index(defaults['build_timer']))
+            # set_text/set_active 触发 notify 回调 → 自动写回设置。
+            for row, key in (
+                    (self.view.option_typst_executable, 'typst_executable'),
+                    (self.view.option_typst_arguments, 'typst_arguments'),
+                    (self.view.option_typst_font_paths, 'typst_font_paths'),
+                    (self.view.option_tinymist_executable, 'tinymist_executable')):
+                row.set_text(defaults[key])
+            self.view.option_enable_typst_lsp.set_active(defaults['enable_typst_lsp'])
+            self.refresh_typst_advanced_state()
+            self.refresh_typst_tool_states()
             # set_text 触发 changed 回调 → 自动写回设置
             self.view.option_texmf_home.set_text(defaults['texmf_home'])
 
@@ -664,6 +924,15 @@ class PageBuildSystem(object):
 
 class PageBuildSystemView(Adw.PreferencesPage):
 
+    @staticmethod
+    def _create_icon_button(icon_name, label):
+        button = Gtk.Button()
+        button.set_icon_name(icon_name)
+        button.set_valign(Gtk.Align.CENTER)
+        button.set_tooltip_text(label)
+        button.update_property([Gtk.AccessibleProperty.LABEL], [label])
+        return button
+
     def set_interpreter_note(self, text):
         '''组级说明用 PreferencesGroup 的 description。
 
@@ -760,34 +1029,104 @@ flatpak install org.freedesktop.Sdk.Extension.texlive''')
         group_typst = Adw.PreferencesGroup()
         group_typst.set_title(_('Typst'))
         group_typst.set_description(_(
-            'Typst documents are compiled with the external typst command. '
-            'Leave the paths empty to search PATH.'))
+            'No configuration is needed when typst and tinymist are on PATH. '
+            'Leave an executable field empty to find it automatically.'))
         self.add(group_typst)
 
         self.option_typst_executable = Adw.EntryRow()
         self.option_typst_executable.set_title(_('Typst executable'))
+        self.option_typst_executable.set_tooltip_text(
+            _('Leave empty to search PATH for typst.'))
         group_typst.add(self.option_typst_executable)
 
-        self.option_typst_arguments = Adw.EntryRow()
-        self.option_typst_arguments.set_title(_('Additional compile arguments'))
-        group_typst.add(self.option_typst_arguments)
+        self.typst_status_icon = Gtk.Image()
+        self.typst_status_icon.set_from_icon_name('content-loading-symbolic')
+        self.typst_status_icon.set_valign(Gtk.Align.CENTER)
+        self.option_typst_executable.add_suffix(self.typst_status_icon)
 
-        self.option_typst_font_paths = Adw.EntryRow()
-        self.option_typst_font_paths.set_title(_('Font directories'))
-        self.option_typst_font_paths.set_tooltip_text(
-            _('Directories to search for fonts, separated by the system path separator.'))
-        group_typst.add(self.option_typst_font_paths)
+        self.typst_clear_button = self._create_icon_button(
+            'edit-clear-symbolic', _('Clear custom path and search PATH'))
+        self.option_typst_executable.add_suffix(self.typst_clear_button)
 
-        self.option_tinymist_executable = Adw.EntryRow()
-        self.option_tinymist_executable.set_title(_('Tinymist executable'))
-        group_typst.add(self.option_tinymist_executable)
+        self.typst_browse_button = self._create_icon_button(
+            'document-open-symbolic', _('Choose executable'))
+        self.option_typst_executable.add_suffix(self.typst_browse_button)
+
+        self.typst_install_row = Adw.ActionRow()
+        self.typst_install_row.set_title(_('Typst not found'))
+        self.typst_install_row.set_subtitle(
+            _('Install it, choose its executable, or add its directory to PATH.'))
+        self.typst_install_link = Gtk.LinkButton.new_with_label(
+            'https://github.com/typst/typst/releases', _('Get Typst'))
+        self.typst_install_link.set_valign(Gtk.Align.CENTER)
+        self.typst_install_row.add_suffix(self.typst_install_link)
+        self.typst_install_row.set_activatable_widget(self.typst_install_link)
+        self.typst_install_row.set_visible(False)
+        group_typst.add(self.typst_install_row)
 
         self.option_enable_typst_lsp = Adw.SwitchRow()
         self.option_enable_typst_lsp.set_title(_('Use Tinymist language server'))
         self.option_enable_typst_lsp.set_subtitle(_(
             'Adds completion, hover, go-to-definition, live diagnostics and '
-            'source/PDF synchronization for Typst documents.'))
+            'live preview for Typst documents.'))
         group_typst.add(self.option_enable_typst_lsp)
+
+        self.tinymist_install_row = Adw.ActionRow()
+        self.tinymist_install_row.set_title(_('Tinymist not found'))
+        self.tinymist_install_row.set_subtitle(
+            _('Typst builds still work without Tinymist. Install it for language features and live preview.'))
+        self.tinymist_install_link = Gtk.LinkButton.new_with_label(
+            'https://github.com/Myriad-Dreamin/tinymist', _('Get Tinymist'))
+        self.tinymist_install_link.set_valign(Gtk.Align.CENTER)
+        self.tinymist_install_row.add_suffix(self.tinymist_install_link)
+        self.tinymist_install_row.set_activatable_widget(self.tinymist_install_link)
+        self.tinymist_install_row.set_visible(False)
+        group_typst.add(self.tinymist_install_row)
+
+        self.typst_advanced = Adw.ExpanderRow()
+        self.typst_advanced.set_title(_('Advanced Typst options'))
+        self.typst_advanced.set_subtitle(
+            _('Additional compile arguments, font directories and Tinymist path'))
+        group_typst.add(self.typst_advanced)
+
+        self.option_tinymist_executable = Adw.EntryRow()
+        self.option_tinymist_executable.set_title(_('Tinymist executable'))
+        self.option_tinymist_executable.set_tooltip_text(
+            _('Leave empty to search PATH for tinymist. Changes apply to newly started language server sessions.'))
+        self.typst_advanced.add_row(self.option_tinymist_executable)
+
+        self.tinymist_status_icon = Gtk.Image()
+        self.tinymist_status_icon.set_from_icon_name('content-loading-symbolic')
+        self.tinymist_status_icon.set_valign(Gtk.Align.CENTER)
+        self.option_tinymist_executable.add_suffix(self.tinymist_status_icon)
+
+        self.tinymist_clear_button = self._create_icon_button(
+            'edit-clear-symbolic', _('Clear custom path and search PATH'))
+        self.option_tinymist_executable.add_suffix(self.tinymist_clear_button)
+
+        self.tinymist_browse_button = self._create_icon_button(
+            'document-open-symbolic', _('Choose executable'))
+        self.option_tinymist_executable.add_suffix(self.tinymist_browse_button)
+
+        self.option_typst_arguments = Adw.EntryRow()
+        self.option_typst_arguments.set_title(_('Additional compile arguments'))
+        self.option_typst_arguments.set_tooltip_text(
+            _('Shell-style arguments appended to typst compile, for example: --input stage=final'))
+        self.typst_advanced.add_row(self.option_typst_arguments)
+
+        self.option_typst_font_paths = Adw.EntryRow()
+        self.option_typst_font_paths.set_title(_('Font directories'))
+        self.option_typst_font_paths.set_tooltip_text(
+            _('Directories to search for fonts, separated by the system path separator. Use the folder button to add one.'))
+        self.typst_advanced.add_row(self.option_typst_font_paths)
+
+        self.typst_font_clear_button = self._create_icon_button(
+            'edit-clear-symbolic', _('Clear font directories'))
+        self.option_typst_font_paths.add_suffix(self.typst_font_clear_button)
+
+        self.typst_add_font_button = self._create_icon_button(
+            'folder-open-symbolic', _('Add font directory'))
+        self.option_typst_font_paths.add_suffix(self.typst_add_font_button)
 
         group_options = Adw.PreferencesGroup()
         group_options.set_title(_('Options'))
