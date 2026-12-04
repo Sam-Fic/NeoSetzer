@@ -7,9 +7,10 @@
 | 文件 | 用途 |
 |------|------|
 | `LINGUAS` | 支持的语言代码列表，每行一个 |
-| `POTFILES` | 含可翻译字符串的源文件清单，由 `generate-potfiles.sh` 生成 |
-| `setzer.pot` | 翻译模板，由 meson + xgettext 生成，已纳入版本控制供 CI 校验 |
-| `setzer.its` | ITS 规则，让 xgettext 提取 XML 资源文件中的可翻译字符串 |
+| `POTFILES` | Python、desktop 和 metainfo 的源文件清单，由 `generate-potfiles.sh` 生成；latexdb XML 由 `update-pot.sh` 单独提取 |
+| `setzer.pot` | 翻译模板，由 `update-pot.sh` 生成并纳入版本控制；CI 校验各 `.po` 的完整性与格式，`test_project_manifests.py` 校验 POT 的 msgid 集合是否最新 |
+| `update-pot.sh` | 分两次提取 Python/desktop/metainfo 与软件包 XML，再用 msgcat 合并为 POT |
+| `setzer.its` | ITS 规则，让 xgettext 提取 XML 资源文件中的可翻译字符串；当前仅 `package/@description` 仍需提取 |
 | `*.po` | 各语言的翻译文件 |
 | `sync-po.sh` | po 同步与校验脚本 |
 | `generate-potfiles.sh` | 重新生成 POTFILES 清单 |
@@ -22,28 +23,24 @@
 当源代码新增或修改了可翻译字符串后，需要同步 `.po` 文件。**请使用 `po/sync-po.sh` 脚本，不要手动运行 `msgmerge`。**
 
 ```bash
-# 1. 生成最新的 pot 模板
-meson setup --wipe builddir --prefix=/tmp/usr
-ninja -C builddir setzer-pot
-xgettext data/resources/latexdb/*/*.xml \
-  -o po/setzer.pot --from-code=UTF-8 --join-existing --its=po/setzer.its \
-  --package-name=NeoSetzer \
-  --package-version="$(sed -n "s/^  version: '\(.*\)',/\1/p" meson.build | head -1)" \
-  --msgid-bugs-address=https://github.com/Sam-Fic/NeoSetzer/issues
-# xgettext --join-existing 会在头部写入无效的 Plural-Forms 占位符，删除该行
-# （否则 msgfmt --check 对 pot 报 fatal：invalid nplurals value）
-sed -i '/^"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;/d' po/setzer.pot
+# 0. 仅在新增/删除 Python 源文件后重建源文件清单
+./po/generate-potfiles.sh
+
+# 1. 生成最新的 pot 模板（自动合并软件包 XML 描述）
+./po/update-pot.sh
 
 # 2. 同步全部 po 文件（清理 obsolete、零 fuzzy、稳定排序）
 ./po/sync-po.sh
 
-# 3. 在 .po 文件中补译新增的未译条目（--check 现在会对未翻译条目报错）
+# 3. 在 .po 文件中补译新增的未译条目（--check 会对未翻译条目报错）
 
 # 4. 提交前校验
 ./po/sync-po.sh --check
 ```
 
-也可以只同步单个语言：
+不要把 `latexdb/commands/*.xml` 或 `languages.xml` 加回提取范围：命令描述目前为空，语言名使用各语言原生自名。只有 `general.xml` 的 `package/@description` 仍由 `LaTeXDB.get_packages_dict()` 调用 `_()` 翻译。若以后新增其他 XML 翻译属性，先确认运行时确实经过 gettext，再在 `update-pot.sh` 中单独增加提取步骤，不要整目录扫描，也不要把 XML 塞进带 `--its` 的同一次 Python 提取调用。
+
+不要运行 `ninja -C builddir setzer-pot` 来代替本脚本：Meson 的该目标只读取 `POTFILES`，会覆盖掉 `update-pot.sh` 合并的软件包 XML 条目。误运行后重新执行 `./po/update-pot.sh` 即可；`test_project_manifests.py` 会发现 POT 缺少这些条目。
 
 ```bash
 ./po/sync-po.sh es
@@ -57,14 +54,14 @@ sed -i '/^"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;/d' po/setzer.pot
 ### 提交前检查清单
 
 - [ ] `./po/sync-po.sh --check` 全部通过
-- [ ] `po/setzer.pot` 已同步至最新（如改动了可翻译字符串）
-- [ ] 翻译由人工或大语言模型完成，禁用传统机器翻译引擎（Google 翻译、DeepL 等）
+- [ ] `po/setzer.pot` 已通过 `./po/update-pot.sh` 同步至最新（如改动了可翻译字符串）；`./po/sync-po.sh --check` 不检查 POT 新鲜度，`test_project_manifests.py` 会检查
+- [ ] 翻译由人工或大语言模型完成并经过校对，禁用传统机器翻译引擎（Google 翻译、DeepL 等）
 
 ## 批量修改译文
 
 脚本或手工批量改 `.po`（msgid 搬家、统一术语等）时注意：po 文件由 `sync-po.sh`（`msgcat --no-wrap --sort-by-file`）产出，行不折行、`#:` occurrence 注释一行一条。
 
-- 用 [polib](https://polib.readthedocs.io/) 时**加载与保存都传 `wrapwidth=-1`**——默认 78 会重折行、把多条 occurrence 合并成一行，产生大量 diff 噪音。
+- 用 [polib](https://polib.readthedocs.io/) 时在 `polib.pofile(path, wrapwidth=-1)` 加载阶段传 `wrapwidth=-1`；当前版本的 `POFile.save()` 不接受 `wrapwidth` 关键字。默认 78 会重折行、把多条 occurrence 合并成一行，产生大量 diff 噪音。
 - polib 保存后跑 `msgcat --no-wrap --sort-by-file po/X.po -o po/X.po` 归一化格式，再 `msgfmt --check po/X.po` 验证。
 - `entry.msgstr_plural` 的键是 **int**（`0` / `1`）不是字符串：用 `forms.get('0')` 会静默取到空串并清空译文。
 - 改 msgid 后旧译文可从 `git show HEAD:po/X.po` 解析找回，搬到新 msgid。
@@ -82,14 +79,7 @@ po 的规范形态即 `sync-po.sh` 的产物：`msgcat --sort-by-file --no-wrap`
 将 `lang` 替换为语言代码：
 
 ```bash
-meson setup --wipe builddir --prefix=/tmp/usr
-ninja -C builddir setzer-pot
-xgettext data/resources/latexdb/*/*.xml \
-  -o po/setzer.pot --from-code=UTF-8 --join-existing --its=po/setzer.its \
-  --package-name=NeoSetzer \
-  --package-version="$(sed -n "s/^  version: '\(.*\)',/\1/p" meson.build | head -1)" \
-  --msgid-bugs-address=https://github.com/Sam-Fic/NeoSetzer/issues
-sed -i '/^"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;/d' po/setzer.pot
+./po/update-pot.sh
 cp po/setzer.pot po/lang.po
 ```
 

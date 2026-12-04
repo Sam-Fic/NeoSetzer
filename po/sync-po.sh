@@ -14,7 +14,7 @@
 #   ./po/sync-po.sh --check es   # 只校验 es.po
 #
 # 前置条件：
-#   po/setzer.pot 已是最新（通过 ninja -C builddir setzer-pot + xgettext 生成）。
+#   po/setzer.pot 已是最新（通过 ./po/update-pot.sh 生成）。
 #   本脚本只负责 po 与 pot 的同步，不重新生成 pot。
 #
 set -euo pipefail
@@ -40,7 +40,7 @@ if [ ${#LANGS[@]} -eq 0 ]; then
 fi
 
 if [ ! -f "$POT" ]; then
-    echo "错误: $POT 不存在。请先运行 ninja -C builddir setzer-pot 生成模板。" >&2
+    echo "错误: $POT 不存在。请先运行 ./po/update-pot.sh 生成模板。" >&2
     exit 1
 fi
 

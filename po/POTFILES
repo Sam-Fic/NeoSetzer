@@ -1,4 +1,4 @@
-# generated on Tue Dec  1 07:57:02 AM UTC 2026
+# generated on Thu Dec  3 10:36:08 PM UTC 2026
 
 ./data/org.cvfosammmm.Setzer.metainfo.xml.in
 ./data/org.cvfosammmm.Setzer.desktop
@@ -345,6 +345,9 @@
 ./setzer/typst/lsp/service.py
 ./setzer/typst/lsp/transport.py
 ./setzer/typst/lsp/ui.py
+./setzer/typst/preview/__init__.py
+./setzer/typst/preview/web_preview.py
+./setzer/typst/toolchain.py
 ./setzer/vcs/git_repository.py
 ./setzer/vcs/__init__.py
 ./setzer/widgets/async_svg/async_svg.py
