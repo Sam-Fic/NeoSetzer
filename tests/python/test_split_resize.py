@@ -60,6 +60,42 @@ class TestSplitResize(unittest.TestCase):
             SIDEBAR_MIN_FRACTION, SIDEBAR_MAX_FRACTION)
         self.assertAlmostEqual(fraction, 317 / 1020)
 
+    def test_keyboard_step_widens_start_sidebar(self):
+        # 方向键一次 10px：200 → 210（总宽 1000）。
+        self.assertAlmostEqual(
+            fraction_from_drag(
+                200, 10, 1000, True,
+                SIDEBAR_MIN_FRACTION, SIDEBAR_MAX_FRACTION),
+            0.21)
+
+    def test_keyboard_step_narrows_end_sidebar(self):
+        # 右栏在末端：向右 10px 变窄（500 → 490）。
+        self.assertAlmostEqual(
+            fraction_from_drag(
+                500, 10, 1000, False,
+                PREVIEW_MIN_FRACTION, PREVIEW_MAX_FRACTION),
+            0.49)
+
+    def test_keyboard_step_clamped(self):
+        self.assertEqual(
+            fraction_from_drag(
+                445, 10, 1000, True,
+                SIDEBAR_MIN_FRACTION, SIDEBAR_MAX_FRACTION),
+            SIDEBAR_MAX_FRACTION)
+
+    def test_subpixel_delta_snaps_to_allocated_pixels(self):
+        # 指针位移带亚像素时按整数像素取整，避免相邻两帧反复取整抖动。
+        self.assertAlmostEqual(
+            fraction_from_drag(
+                300, 0.4, 1000, True,
+                SIDEBAR_MIN_FRACTION, SIDEBAR_MAX_FRACTION),
+            0.30)
+        self.assertAlmostEqual(
+            fraction_from_drag(
+                300, 0.6, 1000, True,
+                SIDEBAR_MIN_FRACTION, SIDEBAR_MAX_FRACTION),
+            0.301)
+
     def test_invalid_geometry_returns_none(self):
         for total_width in (0, -1, None):
             self.assertIsNone(fraction_from_drag(

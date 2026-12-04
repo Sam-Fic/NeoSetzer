@@ -39,12 +39,18 @@ def clamp_fraction(fraction, minimum, maximum):
     return min(maximum, max(minimum, value))
 
 
-def fraction_from_drag(start_width, offset_x, total_width, sidebar_at_start,
+def fraction_from_drag(start_width, delta_x, total_width, sidebar_at_start,
                        minimum, maximum):
     '''从拖动起点的侧栏实际像素宽计算新的宽度占比。
 
-    `offset_x` 是指针相对 drag-begin 的水平位移。左栏（start）向右拖增宽；
-    右栏（end）向右拖变窄。RTL 布局由调用方先镜像方向，再传入位置语义。
+    `delta_x` 是**指针**相对拖动起点的水平位移，必须取自事件的 surface
+    坐标。不能直接用 GtkGestureDrag 的 offset：它相对热区控件原点计算，
+    而热区会随分栏边界一起移动，偏移量里叠加了边界位移，会把拖动压成
+    半速并在整数像素间来回抖动。
+
+    左栏（start）向右拖增宽；右栏（end）向右拖变窄。RTL 由调用方先镜像
+    方向。宽度按整数像素取整，与控件实际分配栅格一致，避免亚像素变化
+    在相邻两帧之间反复取整。
 
     以实际宽度而不是保存的 fraction 为起点：当 Adw 因最小宽度没有按
     fraction 分配时，这样可避免第一次拖动产生突然跳变。
@@ -53,6 +59,6 @@ def fraction_from_drag(start_width, offset_x, total_width, sidebar_at_start,
         return None
     if start_width is None or start_width < 0:
         return None
-    delta = offset_x if sidebar_at_start else -offset_x
-    new_width = max(0.0, start_width + delta)
+    delta = delta_x if sidebar_at_start else -delta_x
+    new_width = round(max(0.0, start_width + delta))
     return clamp_fraction(new_width / total_width, minimum, maximum)

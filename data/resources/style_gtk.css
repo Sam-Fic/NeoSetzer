@@ -1088,6 +1088,16 @@ box.git-section-box > scrolledwindow {
 }
 
 /*
+ * 侧栏宽度热区（SplitResizeHandle）：默认完全透明、不画分隔线。键盘
+ * Tab 到达时必须有可见焦点（§4.3），用 2px accent 内描边表达，不改变
+ * 尺寸；鼠标操作时不出现。
+ */
+.split-resize-handle:focus-visible {
+    box-shadow: inset 0 0 0 2px @accent_bg_color;
+    border-radius: 4px;
+}
+
+/*
  * 高对比度（prefers-contrast: more）兜底。
  *
  * 本应用为「去线」把卡片、输入框、分隔线都改成靠底色/阴影区分；在 GNOME
