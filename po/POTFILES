@@ -1,7 +1,7 @@
-# generated on Fri Dec  4 07:21:54 AM UTC 2026
+# generated on Fri Dec  4 04:49:59 PM UTC 2026
 
-./data/org.cvfosammmm.Setzer.metainfo.xml.in
-./data/org.cvfosammmm.Setzer.desktop
+./data/org.cvfosammmm.NeoSetzer.metainfo.xml.in
+./data/org.cvfosammmm.NeoSetzer.desktop
 
 ./setzer/ai_fix/agent_runner.py
 ./setzer/ai_fix/agent_session.py
@@ -269,6 +269,7 @@
 ./setzer/helpers/animation_prefs.py
 ./setzer/helpers/build_status_text.py
 ./setzer/helpers/clamp.py
+./setzer/helpers/config_dir_migration.py
 ./setzer/helpers/decode_output.py
 ./setzer/helpers/document_state_paths.py
 ./setzer/helpers/drawing.py
