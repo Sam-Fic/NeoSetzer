@@ -933,6 +933,16 @@ class PageBuildSystemView(Adw.PreferencesPage):
         button.update_property([Gtk.AccessibleProperty.LABEL], [label])
         return button
 
+    def _create_install_button(self, label, uri):
+        '''与 PhiTeX「Upgrade」同款的普通按钮；点击用系统默认方式打开链接。'''
+        button = Gtk.Button(label=label)
+        button.set_valign(Gtk.Align.CENTER)
+        button.connect('clicked', self.on_install_button_clicked, uri)
+        return button
+
+    def on_install_button_clicked(self, button, uri):
+        Gtk.show_uri(button.get_root(), uri, Gdk.CURRENT_TIME)
+
     def set_interpreter_note(self, text):
         '''组级说明用 PreferencesGroup 的 description。
 
@@ -1056,9 +1066,8 @@ flatpak install org.freedesktop.Sdk.Extension.texlive''')
         self.typst_install_row.set_title(_('Typst not found'))
         self.typst_install_row.set_subtitle(
             _('Install it, choose its executable, or add its directory to PATH.'))
-        self.typst_install_link = Gtk.LinkButton.new_with_label(
-            'https://github.com/typst/typst/releases', _('Get Typst'))
-        self.typst_install_link.set_valign(Gtk.Align.CENTER)
+        self.typst_install_link = self._create_install_button(
+            _('Get Typst'), 'https://github.com/typst/typst/releases')
         self.typst_install_row.add_suffix(self.typst_install_link)
         self.typst_install_row.set_activatable_widget(self.typst_install_link)
         self.typst_install_row.set_visible(False)
@@ -1075,9 +1084,8 @@ flatpak install org.freedesktop.Sdk.Extension.texlive''')
         self.tinymist_install_row.set_title(_('Tinymist not found'))
         self.tinymist_install_row.set_subtitle(
             _('Typst builds still work without Tinymist. Install it for language features and live preview.'))
-        self.tinymist_install_link = Gtk.LinkButton.new_with_label(
-            'https://github.com/Myriad-Dreamin/tinymist', _('Get Tinymist'))
-        self.tinymist_install_link.set_valign(Gtk.Align.CENTER)
+        self.tinymist_install_link = self._create_install_button(
+            _('Get Tinymist'), 'https://github.com/Myriad-Dreamin/tinymist')
         self.tinymist_install_row.add_suffix(self.tinymist_install_link)
         self.tinymist_install_row.set_activatable_widget(self.tinymist_install_link)
         self.tinymist_install_row.set_visible(False)
