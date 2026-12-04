@@ -22,3 +22,4 @@
 - **丢弃项必须具名**：禁止 `_, x = ...` 式解包。`_` 是 builtins 注入的翻译函数，元组丢弃项会把 str 写进模块全局遮蔽它，此后该模块的 `_(...)` 全部报 TypeError（详见 [docs/ui-guidelines.md](docs/ui-guidelines.md) 8.1）。
 - **多行提交信息写 `/tmp/msg_*.txt` 后 `git commit -F`**：`-m` 里的 `\n` 会留字面量。
 - **纯格式变更单独成 commit，并登记 [.git-blame-ignore-revs](.git-blame-ignore-revs)**：归一化、批量重排不与语义改动混提，避免 blame 污染（po 详见 [po/README.md](po/README.md)「规范形态与归一化」）。
+- **不要操作电脑，仅写代码**：只负责编写与修改代码，并通过静态阅读检查代码逻辑；不要编译、运行或执行任何构建/运行命令。
