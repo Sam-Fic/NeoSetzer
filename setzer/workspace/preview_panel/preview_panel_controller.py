@@ -18,9 +18,6 @@
 
 import gi
 gi.require_version('Gtk', '4.0')
-from gi.repository import Gio, GLib
-
-import os.path
 
 from setzer.app.service_locator import ServiceLocator
 
@@ -36,8 +33,8 @@ class PreviewPanelController(object):
         self.view.zoom_in_button.connect('clicked', self.on_zoom_in_button_clicked)
         self.view.zoom_out_button.connect('clicked', self.on_zoom_out_button_clicked)
 
-        self.view.external_viewer_button.connect('clicked', self.on_external_viewer_button_clicked)
-        self.view.recolor_pdf_toggle.connect('toggled', self.on_recolor_pdf_toggle_toggled)
+        # 主题重着色与外部查看器已移到预览区右键菜单（win.preview-recolor /
+        # win.preview-open-external-viewer），这里不再持有工具栏按钮。
         self.view.magnifier_toggle.connect('toggled', self.on_magnifier_toggle_toggled)
         self.view.area_select_toggle.connect('toggled', self.on_area_select_toggle_toggled)
         # 弹出为独立窗口。guard 在 workspace.pop_out_preview 内（已弹出 / 无文档时 no-op）。
@@ -53,20 +50,6 @@ class PreviewPanelController(object):
 
     def on_zoom_out_button_clicked(self, button):
         self.view.presenter.zoom_out()
-
-    def on_external_viewer_button_clicked(self, button):
-        document = self.workspace.get_preview_target_document()
-        doc_preview = getattr(document, 'preview', None) if document is not None else None
-        if doc_preview is not None:
-            pdf_filename = doc_preview.pdf_filename
-            if doc_preview.poppler_document != None and pdf_filename != None:
-                if os.path.isfile(pdf_filename):
-                    Gio.AppInfo.launch_default_for_uri(GLib.filename_to_uri(pdf_filename))
-
-    def on_recolor_pdf_toggle_toggled(self, toggle_button, parameter=None):
-        recolor_pdf = toggle_button.get_active()
-        if ServiceLocator.get_settings().get_value('preferences', 'recolor_pdf') != recolor_pdf:
-            ServiceLocator.get_settings().set_value('preferences', 'recolor_pdf', recolor_pdf)
 
     def on_magnifier_toggle_toggled(self, toggle_button, parameter=None):
         use_magnifier = toggle_button.get_active()

@@ -11,6 +11,7 @@
 - **审阅状态跨重启保留**：基线与已接受块的内容指纹随文档状态保存；基线失效后仍尽可能保留接受记录。Diff 结果在未查看时通过档位未读角标提示，同一结果重复送达不会反复点亮。
 - **反馈收敛**：构建期间停留在 Diff 档不会被踢回 PDF，只显示正在更新；切走档位即保留结果与基线，不再提供「关闭 Diff」按钮。移除按作者筛选、归属色带和归属徽章，工具栏只显示改动数；toast 仅在检测到 agent 写入时出现，并不再闪烁与增量高亮竞争的矩形。
 - **可用条件与修复**：Diff 档仅在 PhiTeX `session compare` 可用时启用，不提供已移除的文本降级路径。修复了未保存内容导致基线凭空包含改动、全部撤销后的空状态语义、无操作时刷新反馈以及快照引用失效等问题。
+- **预览工具栏精简**：主题重着色（Match theme colors）与「在外部 PDF 查看器中打开」两个低频按钮移出 PDF 预览工具栏，改为预览区右键菜单项（原 Invert Colors 一并更名为 Match theme colors）；工具栏只保留缩放、放大镜、区域选择、弹出窗口等常用操作。
 
 ### Improvements
 
@@ -21,6 +22,7 @@
 - **feat**: Baselines and accepted-block fingerprints persist across restarts, with accepted records retained where possible after a baseline becomes invalid. An unread dot appears on the Diff segment only for results the user has not viewed.
 - **refactor**: Builds no longer bounce the user out of Diff, and leaving the segment preserves the result and baseline instead of requiring a separate Close action. Author filters, owner ribbons and badges are removed in favour of a simple change count; toasts are limited to detected agent writes, and competing synctex rectangle flashes are gone.
 - **fix**: Diff is enabled only when PhiTeX `session compare` is available; the removed text-fallback path is not offered. Also fixes dirty-buffer baselines containing phantom changes, the empty state after reverting every edit, silent Refresh with nothing to do, and invalid persisted snapshot references.
+- **refactor**: The PDF preview toolbar is trimmed. Theme recoloring ("Match theme colors", renamed from "Invert Colors") and "Open in external PDF viewer" move from the toolbar into the preview context menu, leaving zoom, magnifier, area selection and the detach button in the toolbar.
 
 ## v91 — 2026-11-19
 

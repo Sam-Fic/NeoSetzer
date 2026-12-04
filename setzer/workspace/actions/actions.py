@@ -206,6 +206,7 @@ class Actions(object):
         self.add_action('preview-zoom-in', self.preview_zoom_in)
         self.add_action('preview-zoom-out', self.preview_zoom_out)
         self.add_action('preview-print', self.preview_print_pdf)
+        self.add_action('preview-open-external-viewer', self.preview_open_external_viewer)
         self.add_action('preview-diff-review-change', self.preview_diff_review_change)
         self.add_action('preview-diff-accept-change', self.preview_diff_accept_change)
         self.add_action('preview-diff-revert-change', self.preview_diff_revert_change)
@@ -464,6 +465,7 @@ class Actions(object):
         self.actions['preview-zoom-in'].set_enabled(pdf_actions_enabled)
         self.actions['preview-zoom-out'].set_enabled(pdf_actions_enabled)
         self.actions['preview-print'].set_enabled(pdf_actions_enabled)
+        self.actions['preview-open-external-viewer'].set_enabled(pdf_actions_enabled)
         self.actions['preview-fit-mode'].set_enabled(self._preview_shows_pdf())
         self.actions['preview-set-zoom-level'].set_enabled(self._preview_shows_pdf())
 
@@ -2219,6 +2221,15 @@ Start writing here.
         preview = self._get_preview()
         if preview is not None:
             preview.print_pdf()
+
+    def preview_open_external_viewer(self, action=None, parameter=None):
+        '''在系统默认 PDF 查看器里打开当前预览的 PDF。'''
+        preview = self._get_preview()
+        if preview is None or preview.poppler_document is None:
+            return
+        pdf_filename = preview.pdf_filename
+        if pdf_filename is not None and os.path.isfile(pdf_filename):
+            Gio.AppInfo.launch_default_for_uri(GLib.filename_to_uri(pdf_filename))
 
     def show_preferences_dialog(self, action=None, parameter=''):
         DialogLocator.get_dialog('preferences').run()

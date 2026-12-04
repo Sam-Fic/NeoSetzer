@@ -602,15 +602,13 @@ class ToggleViewGuardTest(unittest.TestCase):
         self.assertIn('get_active_name', source)
 
     def test_diff_mode_hides_irrelevant_tools(self):
-        '''diff 档收缩工具栏：放大镜/主题着色/外部查看器/detach 都不该在
-        diff 视图里出现（空间让给改动导航器；recolor 还会涂掉 latexdiff
-        的红绿语义）。'''
+        '''diff 档收缩工具栏：放大镜与 detach 都不该在 diff 视图里出现
+        （空间让给改动导航器）。主题着色/外部查看器已移入右键菜单，
+        不再随档位显隐。'''
         source = (ROOT / PRESENTER).read_text(encoding='utf-8')
         self.assertIn('hide_for_mode = snippet_mode or diff_mode', source)
-        for widget in ('external_viewer_button', 'recolor_pdf_toggle',
-                       'magnifier_toggle'):
-            self.assertIn('self.view.{}.set_visible(not hide_for_mode)'.format(widget),
-                          source)
+        self.assertIn('self.view.magnifier_toggle.set_visible(not hide_for_mode)',
+                      source)
         self.assertIn('and not diff_mode', source)
 
     def test_view_has_diff_navigator(self):

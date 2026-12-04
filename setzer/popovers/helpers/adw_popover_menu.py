@@ -112,7 +112,7 @@ class AdwPopoverMenu(Gtk.Popover):
         closes. The callback can be supplied now or later via ``set_callback``.
 
         ``icon_name`` adds a leading icon; ``check`` adds a trailing checkmark
-        suffix (used for toggle items such as "Invert Colors").
+        suffix (used for toggle items such as "Match theme colors").
         '''
         row = Adw.ActionRow()
         row.set_title(title)

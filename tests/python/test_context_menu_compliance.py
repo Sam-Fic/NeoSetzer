@@ -411,7 +411,7 @@ class PreviewDiffContextMenuTest(unittest.TestCase):
         for hidden in ('Add AI Annotation…', 'Send Selection to Agent',
                        'Copy Image', 'Save Image As…', 'Print…',
                        'Rotate Clockwise', 'Rotate Counterclockwise',
-                       'Invert Colors'):
+                       'Match theme colors', 'Open in external PDF viewer'):
             self.assertNotIn(hidden, labels)
 
     def test_no_change_under_cursor_only_shows_diff_navigation_and_tools(self):

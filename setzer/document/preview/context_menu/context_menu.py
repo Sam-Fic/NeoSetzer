@@ -160,7 +160,9 @@ class ContextMenu(Observable):
         view_section = Gio.Menu()
         view_section.append_item(_action_item(_('Rotate Clockwise'), 'win.preview-rotate-cw'))
         view_section.append_item(_action_item(_('Rotate Counterclockwise'), 'win.preview-rotate-ccw'))
-        view_section.append_item(_action_item(_('Invert Colors'), 'win.preview-recolor'))
+        view_section.append_item(_action_item(_('Match theme colors'), 'win.preview-recolor'))
+        view_section.append_item(_action_item(
+            _('Open in external PDF viewer'), 'win.preview-open-external-viewer'))
         model.append_section(None, view_section)
 
         # Show Source.

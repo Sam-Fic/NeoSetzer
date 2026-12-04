@@ -39,7 +39,7 @@ class PreviewPanelView(Gtk.Box):
     Pass-12 重构：与左侧栏（Symbols / Document Structure）保持一致的
     "内嵌工具栏 + 内容区" 结构：
       - 顶部 .sidebar-toolbar 工具栏：左侧 page spinner + of N 标签，
-        右侧 zoom_out / zoom_level / zoom_in / recolor / external 按钮。
+        右侧缩放/放大镜/区域选择/弹出按钮（主题重着色与外部查看器在右键菜单）。
       - 下方 .preview-card 内容区：PDF stack，带边距与圆角，呈"卡片"外观。
     工具栏样式与左侧栏统一（.sidebar-toolbar CSS class），不再使用 Gtk.ActionBar
     （原 ActionBar 在面板顶部绘制了一条 inset 分隔线，与左侧栏样式不一致）。
@@ -131,7 +131,7 @@ class PreviewPanelView(Gtk.Box):
         self.stale_label.add_css_class('heading')
         self.toolbar.append(self.stale_label)
 
-        # 右侧：zoom_out / fit_width / zoom_level / zoom_in / recolor / external
+        # 右侧：zoom_out / fit_width / zoom_level / zoom_in / 工具栏开关
         self.zoom_out_button = Gtk.Button(icon_name='loupe-minus-symbolic')
         self.zoom_out_button.set_tooltip_text(_('Zoom out'))
         self.zoom_out_button.update_property(
@@ -192,20 +192,9 @@ class PreviewPanelView(Gtk.Box):
         self.area_select_toggle.add_css_class('flat')
         self.toolbar.append(self.area_select_toggle)
 
-        self.recolor_pdf_toggle = Gtk.ToggleButton()
-        self.recolor_pdf_toggle.set_icon_name('color-symbolic')
-        self.recolor_pdf_toggle.set_tooltip_text(_('Match theme colors'))
-        self.recolor_pdf_toggle.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('Match theme colors')])
-        self.recolor_pdf_toggle.add_css_class('flat')
-        self.toolbar.append(self.recolor_pdf_toggle)
-
-        self.external_viewer_button = Gtk.Button(icon_name='web-browser-symbolic')
-        self.external_viewer_button.set_tooltip_text(_('Open in external PDF viewer'))
-        self.external_viewer_button.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('Open in external PDF viewer')])
-        self.external_viewer_button.add_css_class('flat')
-        self.toolbar.append(self.external_viewer_button)
+        # 主题重着色（Match theme colors）与外部 PDF 查看器不占工具栏位置：
+        # 两者都是低频动作，收进预览区右键菜单（Open in external PDF viewer
+        # 也在同一组）。
 
         # 弹出为独立窗口：多显示器场景下把预览拖到另一块屏。图标 window-new-symbolic
         # 是 GNOME「新建/弹出窗口」惯用图标。popped_out 状态下此按钮由 presenter 隐藏
@@ -265,7 +254,7 @@ class PreviewPanelView(Gtk.Box):
 
         # diff 改动导航器（diff 档专用）：上一处 / 计数 / 下一处。多处不连续
         # 的改动靠它逐处走，不用在长文档里肉眼扫高亮。与 diff 档同生灭；
-        # 显示时 presenter 会收起 magnifier / recolor / external / detach 四个
+        # 显示时 presenter 会收起 magnifier / area-select / detach 三个
         # 按钮腾出位置（见 PreviewPanelPresenter.update_buttons）。
         # 计数标签用 "2/9" 而非整句（数字自明，免去 i18n 复数）。
         self.diff_nav = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)

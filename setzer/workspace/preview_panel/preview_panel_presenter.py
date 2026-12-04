@@ -114,16 +114,13 @@ class PreviewPanelPresenter(object):
         self.update_label()
         self.update_buttons()
 
-        self.view.recolor_pdf_toggle.set_active(self.workspace.settings.get_value('preferences', 'recolor_pdf'))
         self.view.magnifier_toggle.set_active(self.workspace.settings.get_value('preferences', 'use_magnifier'))
         self.workspace.settings.connect('settings_changed', self.on_settings_changed)
 
     def on_settings_changed(self, settings, parameter):
         section, item, value = parameter
 
-        if item == 'recolor_pdf':
-            self.view.recolor_pdf_toggle.set_active(value)
-        elif item == 'use_magnifier':
+        if item == 'use_magnifier':
             self.view.magnifier_toggle.set_active(value)
         elif item == 'ai_fix_enabled':
             if not value:
@@ -1410,11 +1407,10 @@ class PreviewPanelPresenter(object):
 
         self.view.toolbar.set_visible(True)
         # Typst 的 Web 预览自带翻页/缩放/主题，面板只保留「切到帮助」与
-        # 弹出；PDF 专属控件（页码、缩放、反色、放大镜、外部查看器）全部
-        # 隐藏，避免给出点了没反应的按钮。
+        # 弹出；PDF 专属控件（页码、缩放、放大镜、区域选择）全部隐藏，
+        # 避免给出点了没反应的按钮。
         if doc_preview is not None and getattr(doc_preview, 'is_typst_preview', False):
-            for widget in (self.view.external_viewer_button, self.view.recolor_pdf_toggle,
-                           self.view.magnifier_toggle, self.view.area_select_toggle,
+            for widget in (self.view.magnifier_toggle, self.view.area_select_toggle,
                            self.view.zoom_out_button,
                            self.view.fit_width_button, self.view.zoom_level_button,
                            self.view.zoom_in_button, self.view.page_spin,
@@ -1428,12 +1424,8 @@ class PreviewPanelPresenter(object):
         # 只留两档切换、zoom±、detach 与切到 Help。
         # diff 模式同理收缩工具栏，把空间让给改动导航器：
         #   - magnifier：点击语义在 diff 视图已让给"审阅这一处"；
-        #   - recolor：主题重着色会把 latexdiff 的红绿语义涂掉；
-        #   - external：diff PDF 是临时产物，交给外部查看器没有意义；
         #   - detach：为逐处审阅把整块预览弹到别的屏不是当下任务。
         hide_for_mode = snippet_mode or diff_mode
-        self.view.external_viewer_button.set_visible(not hide_for_mode)
-        self.view.recolor_pdf_toggle.set_visible(not hide_for_mode)
         self.view.magnifier_toggle.set_visible(not hide_for_mode)
         self._sync_area_tool(doc_preview, has_pdf, hide_for_mode)
         self.view.zoom_out_button.set_visible(True)
@@ -1456,8 +1448,6 @@ class PreviewPanelPresenter(object):
             self._sync_fit_width_button()
             return
 
-        self.view.external_viewer_button.set_sensitive(has_pdf)
-        self.view.recolor_pdf_toggle.set_sensitive(has_pdf)
         self.view.magnifier_toggle.set_sensitive(has_pdf)
         self.view.zoom_out_button.set_sensitive(has_pdf)
         self.view.fit_width_button.set_sensitive(has_pdf)
