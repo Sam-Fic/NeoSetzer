@@ -87,7 +87,7 @@ DIFF_STARTED = 'started'          # 已发起 compare（结果稍后送达）
 DIFF_IDENTICAL = 'identical'      # 正文与基线一致，没有可比较的改动
 DIFF_NO_BASELINE = 'no-baseline'  # 还没取基线
 DIFF_NO_SESSION = 'no-session'    # 没有可用的 PhiTeX 常驻 session
-DIFF_ACCEPTED_FROZEN = 'accepted-frozen'  # 临时预览激活，自动构建不重算全量
+DIFF_ACCEPTED_QUEUED = 'accepted-queued'  # 临时预览激活，全量比较让位、临时视图自行重排
 
 # "AI 任务可能正在写文件"的时间窗。三个发送入口调用 mark_agent_activity()
 # 开窗；窗内磁盘上的改动算 agent，窗外算人。取 30 分钟是因为一次 agent 任务
@@ -128,6 +128,9 @@ class DiffReview(object):
         self._full_result = None
         self._full_signature = None
         self._full_pdf_copy = None
+        # 全量 PDF 是否已安全复制。为 False 时绝不能跑合成 compare：它会把
+        # 固定 JOB-diff.pdf 覆写掉，而 Full 缓存还指着同一个文件。
+        self._full_pdf_preserved = True
         # 临时预览状态。generation 每次请求/离开自增，后台结果按它丢弃。
         self._accepted_preview_active = False
         self._accepted_generation = 0
@@ -428,10 +431,12 @@ class DiffReview(object):
             self._end_refresh()
             return DIFF_NO_SESSION
         if self._accepted_preview_active:
-            # 临时预览是快照：自动构建持续发生，但全量结果会覆写它的 PDF
-            # 与矩形。接受动作由 accept_block 自己显式重排。
-            self._end_refresh()
-            return DIFF_ACCEPTED_FROZEN
+            # 临时预览也要跟上自动构建：正文/PDF 已经更新，旧快照继续显示
+            # 会把"刚改的东西"藏起来。这里不跑全量 compare（那会立刻覆写
+            # 临时 PDF），而是排一轮 accepted 重算；全量结果会在重算里
+            # 按需刷新并单独缓存。
+            self.request_accepted_preview(pdf_filename)
+            return DIFF_ACCEPTED_QUEUED
         signature = self._compare_signature(text)
         # 非 git 基线（AI 快照 / 手动副本）比的是主文件文本，主文件没变即可
         # 断定没有改动；git 基线比的是整个项目树，主文件相等不能排除
@@ -670,10 +675,13 @@ class DiffReview(object):
 
         PhiTeX 的 JOB-diff.pdf 是固定路径；临时预览的 compare 会覆写它。
         不复制的话，切回 Full 会得到"全量矩形 + 合成 PDF"的错位画面。
+        返回 False 表示"有 PDF 但没能复制"：调用方必须放弃合成 compare，
+        否则 Full 缓存会被下一次 compare 覆写。
         '''
         if self._shutdown:
-            return
+            return False
         self._discard_full_pdf_copy()
+        preserved = True
         if result is not None:
             source = result.get('pdf')
             if source and os.path.isfile(source):
@@ -693,9 +701,13 @@ class DiffReview(object):
                 if destination:
                     result['pdf'] = destination
                     self._full_pdf_copy = destination
+                else:
+                    preserved = False
             result.setdefault('reference', self.baseline_ref)
         self._full_result = result
         self._full_signature = signature
+        self._full_pdf_preserved = preserved
+        return preserved
 
     def _discard_full_pdf_copy(self):
         path = getattr(self, '_full_pdf_copy', None)
@@ -709,6 +721,7 @@ class DiffReview(object):
     def _discard_full_result(self):
         self._full_result = None
         self._full_signature = None
+        self._full_pdf_preserved = True
         self._discard_full_pdf_copy()
 
     def full_result(self):
@@ -844,9 +857,12 @@ class DiffReview(object):
             if not compared:
                 return None, None, False, 'compare'
             self._last_compared_text = text_hash
-            self._cache_full_result(full_result, text_hash)
+            if not self._cache_full_result(full_result, text_hash):
+                return None, None, False, 'pdf-copy'
         else:
             full_result = self._full_result
+            if not getattr(self, '_full_pdf_preserved', True):
+                return None, None, False, 'pdf-copy'
         if self._shutdown:
             return None, None, False, 'shutdown'
         full_changes = (full_result or {}).get('changes') or []

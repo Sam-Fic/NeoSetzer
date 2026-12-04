@@ -745,17 +745,18 @@ class AcceptedPreviewTest(unittest.TestCase):
         self.assertIsNone(result)
         self.assertEqual(failure, 'not-locatable')
 
-    def test_diff_after_build_is_frozen_in_accepted_mode(self):
+    def test_diff_after_build_requeues_accepted_preview(self):
         diff = make_diff('x')
         diff.arm_baseline('/tmp/base.tex', 'x')
         diff._accepted_preview_active = True
+        diff.request_accepted_preview = mock.Mock()
         with mock.patch.object(diff_review_module.PhitexSession, 'supports_compare',
                                return_value=True), \
              mock.patch.object(diff_review_module.threading, 'Thread') as thread:
-            outcome = diff.diff_after_build()
-        self.assertEqual(outcome, diff_review_module.DIFF_ACCEPTED_FROZEN)
+            outcome = diff.diff_after_build('/tmp/x.pdf')
+        self.assertEqual(outcome, diff_review_module.DIFF_ACCEPTED_QUEUED)
         thread.assert_not_called()
-        self.assertGreater(diff.document.preview.refresh_ends, 0)
+        diff.request_accepted_preview.assert_called_once_with('/tmp/x.pdf')
 
     def test_accept_triggers_regeneration_only_in_accepted_mode(self):
         diff = make_diff('x')
@@ -779,6 +780,36 @@ class AcceptedPreviewTest(unittest.TestCase):
             self.assertEqual(handle.read(), b'%PDF-1.4 full')
         diff._discard_full_result()
         self.assertFalse(os.path.exists(result['pdf']))
+
+
+class FullPdfCacheSafetyTest(unittest.TestCase):
+    '''全量 PDF 副本失败时必须拒绝合成 compare，不能覆写 Full 缓存。'''
+
+    def test_cache_full_result_reports_copy_failure(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        source = os.path.join(tmp.name, 'job-diff.pdf')
+        with open(source, 'wb') as handle:
+            handle.write(b'%PDF-1.4 full')
+        diff = make_diff('x')
+        result = {'pdf': source, 'changes': []}
+        with mock.patch.object(diff_review_module.shutil, 'copyfile',
+                               side_effect=OSError('disk full')):
+            preserved = diff._cache_full_result(result, 42)
+        self.assertFalse(preserved)
+        self.assertFalse(diff._full_pdf_preserved)
+        # 副本没建成时不能改指固定路径：JOB-diff.pdf 马上会被合成 compare 覆写。
+        self.assertEqual(result['pdf'], source)
+
+    def test_build_accepted_aborts_when_full_pdf_not_preserved(self):
+        diff = make_diff('x')
+        diff._full_signature = 123
+        diff._full_result = {'changes': [], 'pdf': '/tmp/job-diff.pdf'}
+        diff._full_pdf_preserved = False
+        result, _reference, _is_temp, failure = diff._build_accepted_result(
+            FakeSession(), 123, set(), None)
+        self.assertIsNone(result)
+        self.assertEqual(failure, 'pdf-copy')
 
 
 if __name__ == '__main__':
