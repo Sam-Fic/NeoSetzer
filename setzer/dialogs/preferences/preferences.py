@@ -37,22 +37,63 @@ class PreferencesDialog(object):
         # 持有视图，按需 present（与 BuildLogDialog 范式一致）。原每次 run() 都
         # 重建 view + 5 个 page 的完整 Adw 控件树（样式匹配/a11y 注册开销大）
         # 并重连所有信号、重新 spawn 解释器检测线程。Adw.PreferencesDialog
-        # (AdwDialog) 支持关闭后重复 present，故首次构造后复用，setup() 仅跑
-        # 一次。preferences 设置仅能通过本对话框修改，不存在外部并发修改，
-        # 无需在再次 present 前重新同步控件值。
+        # (AdwDialog) 支持关闭后重复 present，故首次构造后复用，setup() 仅在
+        # 首次打开与“设置被整体改写”后执行。
+        #
+        # 缓存视图的代价是控件值不会自动跟随设置：
+        # - 导入设置 / “Reset all preferences”会绕过各页控件直接替换 preferences，
+        #   这类整表变更由 invalidate() 标记，下次在关闭状态下打开时整页重建；
+        # - 主题选择器、预览工具栏、AI 批注的“信任目录”等入口可在对话框关闭期间
+        #   改写单个偏好，打开时由对应页 refresh_external_state() 回填。
+        # 宽度滑杆已通过 settings_changed 实时同步，无需在此处理。
         self.view = None
+        self._is_open = False
+        self._needs_rebuild = False
 
     def run(self):
         if self.view is None:
             self.setup()
+        elif self._needs_rebuild:
+            # 已打开时无法换掉正在展示的对话框：保留标记，关闭后下次再建。
+            if not self._is_open:
+                self._teardown_view()
+                self.setup()
+                self._needs_rebuild = False
         else:
-            # “Reset all preferences”会在另一页替换整个 preferences 字典；
-            # 重新打开时同步 Typst 控件，并探测两次打开之间的工具变化。
+            self.page_appearance.refresh_external_state()
+            # Typst 工具可能在两次打开之间被安装/删除，重新探测。
             self.page_build_system.refresh_typst_from_settings()
         self.view.present(self.main_window)
+        self._is_open = True
+
+    def invalidate(self):
+        '''设置被整体改写（导入/全部重置）后标记缓存视图失效。
+
+        这些操作会直接替换整个 preferences 字典，逐控件回填既冗长又容易漏；
+        标记后下次在关闭状态下打开时重建，保证所有页展示的都是最新值。
+        '''
+        self._needs_rebuild = True
+
+    def _teardown_view(self):
+        '''断开页面挂在长生命周期对象（settings/StyleManager）上的信号。
+
+        仅丢弃控件引用不够：信号连接会强引用 bound method，页面不释放。
+        '''
+        self.page_appearance.teardown()
+        self.page_editor.teardown()
+        self.page_appearance = None
+        self.page_editor = None
+        self.page_build_system = None
+        self.page_shortcuts = None
+        self.page_snippets = None
+        self.view = None
+
+    def _on_closed(self, dialog):
+        self._is_open = False
 
     def setup(self):
         self.view = view.Preferences()
+        self.view.connect('closed', self._on_closed)
 
         self.page_appearance = page_appearance.PageGeneral(self, self.settings, self.main_window)
         self.page_editor = page_editor.PageEditor(self, self.settings, main_window=self.main_window)

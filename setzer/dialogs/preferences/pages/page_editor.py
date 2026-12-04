@@ -90,6 +90,10 @@ class PageEditor(object):
         # 主题变化触发的网格重建统一去抖推迟到 idle（见 queue_scheme_grid_
         # rebuild 注释），此标志避免同一主题变化堆叠多个 idle 回调。
         self._scheme_grid_rebuild_pending = False
+        # 预览 buffer 与配色网格只服务可见页，首次 map 时构建：
+        # 首开对话框时 Editor 不是落地页，这两项约占首开耗时的主要部分。
+        self._content_built = False
+        self._style_manager_handler_id = None
 
     def init(self):
         self.view.reset_button.connect('clicked', self.on_reset_clicked)
@@ -97,8 +101,8 @@ class PageEditor(object):
         # 编辑器配色方案（复刻 gnome-text-editor Appearance 分组）：
         # 顶部 Markdown 预览 + 方案平铺网格。仅列与当前 Adw 主题同深浅的方案。
         self.view.scheme_flowbox.connect('child-activated', self.on_scheme_activated)
-        self.populate_scheme_flowbox()
-        self.setup_preview_buffer()
+        # 预览 buffer / 网格推迟到页面首次 map 时构建（见 _ensure_content_built）。
+        self.view.connect('map', self._on_view_mapped)
         # 系统主题（或「System」模式下 OS 深浅）变化时重建网格候选与预览配色。
         # 不能同步重建：notify::dark 在 GTK 主题样式失效的同一布局周期内发出，
         # 此时 remove+insert FlowBox children 会残留旧 allocation，tile 瞬间
@@ -106,7 +110,8 @@ class PageEditor(object):
         # 干净周期里重建。视图跨 present 复用不销毁（preferences.py 持有
         # view），idle 回调访问控件安全。
         try:
-            Adw.StyleManager.get_default().connect('notify::dark', self.queue_scheme_grid_rebuild)
+            self._style_manager_handler_id = Adw.StyleManager.get_default().connect(
+                'notify::dark', self.queue_scheme_grid_rebuild)
         except Exception:
             pass
         # 外部写回 editor_style_scheme（如 Appearance 页「Reset to Defaults」）
@@ -567,6 +572,36 @@ class PageEditor(object):
             main_window.toast_overlay.add_toast(toast)
 
     # ---- editor color scheme grid (复刻 gnome-text-editor) ----
+    def _on_view_mapped(self, widget):
+        self._ensure_content_built()
+
+    def _ensure_content_built(self):
+        '''惰性构建预览 buffer 与配色网格（首次 map 或首次重置前调用）。
+
+        两项都只在页面可见时有意义；首开对话框落在 General 页，提前构建
+        会让打开过程多付一次性语言编译与 10 个 StyleSchemePreview 的构造。
+        '''
+        if self._content_built:
+            return
+        self.setup_preview_buffer()
+        self.populate_scheme_flowbox()
+        self._content_built = True
+
+    def teardown(self):
+        '''断开挂在长生命周期对象上的 handler，使重建时旧页面可被回收。'''
+        # Settings 是 Observable（非 GObject）：connect 不返回 handler id，
+        # disconnect 需要 (change_code, callback)。
+        try:
+            self.settings.disconnect('settings_changed', self.on_settings_changed)
+        except Exception:
+            pass
+        if self._style_manager_handler_id is not None:
+            try:
+                Adw.StyleManager.get_default().disconnect(self._style_manager_handler_id)
+            except Exception:
+                pass
+            self._style_manager_handler_id = None
+
     def _current_dark(self):
         '''当前 Adw 是否为深色主题，用于过滤方案网格。'''
         try:
@@ -584,11 +619,16 @@ class PageEditor(object):
         '''
         if self._scheme_grid_rebuild_pending:
             return
+        # 尚未构建时无需排队：首次 map 会按当时主题直接构建。
+        if not self._content_built:
+            return
         self._scheme_grid_rebuild_pending = True
         GLib.idle_add(self._rebuild_scheme_grid_idle)
 
     def _rebuild_scheme_grid_idle(self):
         self._scheme_grid_rebuild_pending = False
+        if not self._content_built:
+            return False
         self.populate_scheme_flowbox()
         self.apply_preview_scheme()
         return False  # GLib.idle_add：单次执行
@@ -696,7 +736,10 @@ class PageEditor(object):
     def setup_preview_buffer(self):
         '''初始化 LaTeX 预览缓冲区：语法高亮 + 文本 + 选中第 3 行（同参考）。'''
         buffer_ = GtkSource.Buffer()
-        lang_manager = GtkSource.LanguageManager()
+        # 必须复用 ServiceLocator 的共享 manager：它设置了 resources 下的
+        # language-specs 搜索路径，且编辑器文档已编译过 latex 语言对象；
+        # 新建 manager 会重复加载语言表、并可能让预览与文档高亮不一致。
+        lang_manager = ServiceLocator.get_source_language_manager()
         lang = lang_manager.get_language('latex')
         buffer_.set_language(lang)
         buffer_.set_highlight_syntax(True)
@@ -712,11 +755,18 @@ class PageEditor(object):
 
     def apply_preview_scheme(self):
         '''把当前生效的编辑器配色应用到预览缓冲区。'''
+        buffer_ = self.view.preview_source_view.get_buffer()
+        if buffer_ is None:
+            # 预览 buffer 在首次 map 前尚未构建。
+            return
         scheme = ServiceLocator.get_style_scheme()
         if scheme is not None:
-            self.view.preview_source_view.get_buffer().set_style_scheme(scheme)
+            buffer_.set_style_scheme(scheme)
 
     def on_settings_changed(self, settings, parameter):
+        if not self._content_built:
+            # 首次 map 会按当时的设置构建，无需提前重建。
+            return
         # settings_changed 参数为 (section, item, value) 元组。
         # 仅当编辑器配色方案被外部写回时重建网格（如 Appearance 页重置）。
         # 忽略其它设置变更，避免无谓重建。
@@ -746,6 +796,7 @@ class PageEditor(object):
             return
         defaults = self.settings.defaults['preferences']
         # editor_style_scheme 默认 '' = 跟随系统主题；写回后重建网格并刷新预览。
+        self._ensure_content_built()
         ServiceLocator.set_style_scheme_name('')
         self.populate_scheme_flowbox()
         self.apply_preview_scheme()

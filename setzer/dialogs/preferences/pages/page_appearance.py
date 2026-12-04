@@ -87,6 +87,8 @@ class PageGeneral(object):
         # 外部拖动侧栏会经 settings_changed 回填滑杆；程序性 set_value
         # 不得再触发一次写设置，避免百分比取整回写。
         self._syncing_width_scales = False
+        # refresh_external_state() 回填控件期间抑制自身回调写回/弹窗。
+        self._refreshing = False
 
     def init(self):
         # theme mode
@@ -182,7 +184,39 @@ class PageGeneral(object):
         self.view.ai_reset_button.connect('clicked', self.on_ai_reset_clicked)
 
     # ---- theme ----
+    def refresh_external_state(self):
+        '''回填对话框关闭期间可能被其它入口改写的偏好。
+
+        目前绕过本对话框写设置、且本页有对应控件的入口只有三处：
+        主题选择器（app_theme_mode）、预览工具栏（recolor_pdf）、
+        AI 批注的“不再询问”（ai_fix_trusted_dirs）。其余偏好只能在本对话框
+        内修改，无需刷新。整表改写（导入/全部重置）走 invalidate() 重建。
+        '''
+        self._refreshing = True
+        try:
+            current_theme = self.settings.get_value('preferences', 'app_theme_mode')
+            theme_index = next((i for i, m in enumerate(THEME_MODES) if m[1] == current_theme), 0)
+            self.view.theme_combo.set_selected(theme_index)
+            self.view.option_recolor_pdf.set_active(
+                bool(self.settings.get_value('preferences', 'recolor_pdf')))
+            # 工具可能在两次打开之间被安装/删除，副标题里的 installed 状态需要重算。
+            self._rebuild_tools_list()
+            self._rebuild_trusted_dirs_list()
+        finally:
+            self._refreshing = False
+
+    def teardown(self):
+        '''断开挂在 settings 上的 handler，使重建时旧页面可被回收。'''
+        # Settings 是 Observable（非 GObject）：connect 不返回 handler id，
+        # disconnect 需要 (change_code, callback)。
+        try:
+            self.settings.disconnect('settings_changed', self.on_settings_changed)
+        except Exception:
+            pass
+
     def on_theme_changed(self, combo, pspec=None):
+        if self._refreshing:
+            return
         value = THEME_MODES[combo.get_selected()][1]
         self.settings.set_value('preferences', 'app_theme_mode', value)
         self.apply_theme(value)
@@ -263,6 +297,8 @@ class PageGeneral(object):
             self.main_window.sidebar_split.set_sidebar_width_fraction(fraction)
 
     def on_recolor_pdf_toggled(self, switch, pspec=None):
+        if self._refreshing:
+            return
         self.settings.set_value('preferences', 'recolor_pdf', switch.get_active())
 
     def on_preview_zoom_changed(self, combo_row, pspec):
@@ -352,6 +388,9 @@ class PageGeneral(object):
                     imported[section] += 1
 
         self.settings.pickle()
+        # 导入会整表改写主题、配色方案、AI 与构建等跨页设置，逐控件同步
+        # 既冗长又易漏；标记缓存视图失效，关闭后下次打开时重建。
+        self.preferences.invalidate()
         # 键位改动经 settings_changed 由 ShortcutAccels 自行重注册，无需手动同步。
         self._show_toast(_('Settings imported. Reopen preferences to see all changes.'))
 
@@ -371,6 +410,9 @@ class PageGeneral(object):
             return
         self.settings.reset_preferences()
         self.settings.pickle()
+        # 整表重置后缓存视图与设置不一致；标记失效，关闭后下次打开重建，
+        # 与下方 toast 的 “Reopen preferences” 提示保持一致。
+        self.preferences.invalidate()
         self._show_toast(_('Preferences reset. Reopen preferences to see all changes.'))
 
     def _show_toast(self, message):
