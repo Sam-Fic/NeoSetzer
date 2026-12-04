@@ -63,16 +63,22 @@ NeoSetzer is developed and tested on Ubuntu.
 
 > **Supported distributions:** The prebuilt `.deb` requires **GTK 4.10+**, **libadwaita 1.9+** (GNOME 50 or newer; the app also uses `Adw.ToggleGroup`, `Adw.Spinner`, `Adw.ShortcutsDialog` and `Adw.Sidebar`) and **Python 3.10+**; these constraints are declared in its `Depends`, so it targets **Ubuntu 26.04 or newer** and **Debian 14 (forky) or newer**. Older releases do not satisfy the constraints: apt refuses the install (e.g. Ubuntu 24.04 ships libadwaita 1.5, Ubuntu 25.10 ships 1.8), and building from source does not help either (the GI bindings above are resolved at import time). Upgrade the system or use Flatpak instead.
 >
-> `gir1.2-webkit-6.0` is an **optional** dependency (Recommends) used only by the embedded browser in the help panel. Without it the app starts normally and help pages open in the system browser.
+> `gir1.2-webkit-6.0` and `gir1.2-vte-3.91` are **optional** dependencies (Recommends). WebKit powers the help panel's embedded browser and Typst web preview: without it, help pages open in the system browser, while the Typst preview shows a missing-dependency notice. VTE powers the embedded AI agent terminal: without it, AI sending falls back to an external terminal plus the clipboard. The app starts normally without either.
 
 1. Run the following command to install prerequisite packages:
 
    ```bash
    # Run in a Linux terminal
-   apt-get install meson ninja-build python3-gi gir1.2-gtk-4.0 gir1.2-gtksource-5 gir1.2-pango-1.0 gir1.2-poppler-0.18 gir1.2-webkit-6.0 gettext python3-cairo python3-gi-cairo gir1.2-adw-1 python3-numpy gir1.2-xdp-1.0
+   apt-get install meson ninja-build python3-gi gir1.2-gtk-4.0 gir1.2-gtksource-5 gir1.2-pango-1.0 gir1.2-poppler-0.18 gettext python3-cairo python3-gi-cairo gir1.2-adw-1 python3-numpy gir1.2-xdp-1.0
    ```
 
-   > Note: `gir1.2-xdp-1.0` (the libportal GIR) is only used for Linux/Flatpak detection. `gir1.2-webkit-6.0` is only used by the embedded browser in the help panel and can be skipped; without it help pages open in the system browser. Neither is needed on Windows (see note below).
+   Optional WebKit/VTE integration:
+
+   ```bash
+   apt-get install gir1.2-webkit-6.0 gir1.2-vte-3.91
+   ```
+
+   > Note: `gir1.2-xdp-1.0` (the libportal GIR) is only used for Linux/Flatpak detection. Windows does not use these apt package names; WebKit/VTE remain optional there and degrade according to whether their GI bindings are available (see below).
 
 2. Clone the NeoSetzer repository from GitHub:
 
@@ -198,9 +204,14 @@ For the original upstream project, see [https://github.com/cvfosammmm/setzer](ht
 NeoSetzer draws some inspiration from other LaTeX editors. For example the symbols in the sidebar are mostly the same as in LaTeXila, the autocomplete suggestions are mostly the same as in Texmaker. Syntax highlighting schemes are based on the Tango scheme in GtkSourceView and the Gnome Builder Scheme.
 
 Icons: [Icon Library](https://gitlab.gnome.org/World/design/icon-library)
+
 UI Design Reference: [GNOME Text Editor](https://gitlab.gnome.org/GNOME/gnome-text-editor)
+
 Reference Project for AI Annotations Feature: [Papilot](https://papilot.ai/)
+
 Fast LaTeX Compiler: [PhiTeX](https://phitex.org/)
+
+Typst Compiler: [Typst](https://typst.app/)
 
 ## License
 

@@ -27,7 +27,7 @@ NeoSetzer 的 Debian x64 安装包由 GitHub Actions 在 **Ubuntu 24.04** 上构
 
 版本不足时 apt 会直接拒绝安装，不会出现「装上了但启动即崩」。更旧的发行版（Ubuntu 24.04 自带 libadwaita 1.5、Debian 13 自带 1.7 等）没有满足约束的软件包，属于预期的不支持范围。
 
-`gir1.2-webkit-6.0` 是 **Recommends**，只用于帮助面板的内嵌浏览器。缺失时应用正常启动，帮助页改用系统浏览器打开。
+`gir1.2-webkit-6.0` 是 **Recommends**，用于帮助面板的内嵌浏览器和 Typst Web 预览。缺失时应用正常启动：帮助页改用系统浏览器打开，Typst 预览显示缺少依赖的提示。
 
 ## AI 内嵌终端依赖（VTE）
 
@@ -41,7 +41,7 @@ NeoSetzer 的 Debian x64 安装包由 GitHub Actions 在 **Ubuntu 24.04** 上构
 
 ## CI 冒烟测试
 
-打包完成后，`build-deb.yml` 会在干净的 `ubuntu:24.04` 容器里用 `--no-install-recommends` 安装刚生成的 `.deb`（只依赖 `Depends`，等价于最小系统），然后：
+打包完成后，`build-deb.yml` 会在干净的 `ubuntu:26.04` 容器里用 `--no-install-recommends` 安装刚生成的 `.deb`（只依赖 `Depends`，等价于最小系统），然后：
 
 1. 执行 `setzer --version`，验证全部 GI typelib 与 Python 模块可导入；
 2. 用 `xvfb-run` + `dbus-run-session` 启动 GUI，确认 12 秒内进程没有退出。
@@ -81,7 +81,7 @@ dpkg-deb -c "setzer_<version>_amd64.deb"
 | `msgfmt` 不存在 | 安装 `gettext`。 |
 | `apt install` 报依赖不满足 | 目标系统低于包要求（GTK 4.10 / libadwaita 1.9），属于预期行为；升级到 Ubuntu 26.04+ 或 Debian 14+。 |
 | 绕过依赖强制安装后启动报 `Adw.Dialog` / `Gtk.FileDialog` 不存在 | 系统 GTK 或 libadwaita 版本不足。不要用 `--force-*` 安装，改用 Flatpak 或升级系统。 |
-| 帮助面板显示占位文案、导航按钮全灰 | 缺少 `gir1.2-webkit-6.0`（Recommends 可被跳过安装）。需要内嵌浏览器时安装该包并重启应用。 |
+| 帮助面板显示占位文案、导航按钮全灰，或 Typst 预览提示缺少 WebKit | 缺少 `gir1.2-webkit-6.0`（Recommends 可被跳过安装）。需要这些内嵌预览时安装该包并重启应用。 |
 | AI 发送打开的是外部终端而非侧栏内嵌终端 | 目标系统缺少 `gir1.2-vte-3.91`（Recommends 可被跳过安装）。安装该包后重启应用即可。 |
 | 安装后行为像旧版本 | 清理目标机中的旧 `__pycache__`；正式包不携带 Python 字节码。 |
 | 发布文件未进入 Release | 先确认标签版本和 `meson.build` 一致，再查看对应 Actions 运行。 |

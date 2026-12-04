@@ -1,14 +1,15 @@
 # NeoSetzer 发布流程
 
-每次发布新版本时按以下步骤操作。所有步骤必须按顺序执行，版本号必须在 `meson.build`、`CHANGELOG.md` 和 Git 标签三处保持一致。
+每次发布新版本时按以下步骤操作。所有步骤必须按顺序执行，`meson.build`、`CHANGELOG.md`、metainfo 的 `<release version>` 和 Git 标签必须使用同一个版本号。
 
 ## 检查清单
 
-### 1. 确认上一版本以来的变更
+### 1. 确认上一版本以来的变更并设置新版本号
 
 ```bash
 PREV_VERSION=$(git tag --sort=-creatordate | head -1 | sed 's/^v//')
-echo "上一版本: ${PREV_VERSION}"
+NEW_VERSION=XX  # 替换为本次整数版本号，例如 92
+echo "上一版本: ${PREV_VERSION}；新版本: ${NEW_VERSION}"
 git log "v${PREV_VERSION}..HEAD" --oneline
 ```
 
@@ -33,22 +34,35 @@ git log "v${PREV_VERSION}..HEAD" --oneline
 ```
 
 **要求**：
+- 「未发布」段落可能包含开发过程中的多轮方案。正式发布前按**最终行为**合并同一功能的重复条目，删除已被后续提交推翻的中间方案（例如先加入又移除的降级路径、过滤片或归属展示）；中英文两节同步收敛，不把开发流水账留给用户。
 - 中文使用 `**加粗前缀**：描述` 格式（如 `**新增矩阵创建对话框**：...`）
 - 英文使用 `**类型**: 描述` 格式（如 `**feat**: Add ...`）
 - 类型前缀：`feat` / `fix` / `perf` / `refactor` / `ci` / `i18n` / `docs` / `chore`
 - 以 `---` 结尾
 
-### 3. 更新 meson.build 版本号
+### 3. 更新构建版本与 metainfo
 
 ```bash
-# 将 version: 'XX' 中的数字加 1
+# 将 version: 'XX' 改为本次版本号
 sed -i "s/version: '[0-9]*'/version: '${NEW_VERSION}'/" meson.build
 ```
+
+在 [data/org.cvfosammmm.Setzer.metainfo.xml.in](../data/org.cvfosammmm.Setzer.metainfo.xml.in) 的 `<releases>` 顶部增加：
+
+```xml
+<release version="${NEW_VERSION}" date="YYYY-MM-DD">
+    <description>
+        <p>用一段英文概括本次面向用户的主要变化。</p>
+    </description>
+</release>
+```
+
+日期使用实际发布日期；不要替换或删除历史 release 条目。
 
 ### 4. 提交并创建标签
 
 ```bash
-git add meson.build CHANGELOG.md
+git add meson.build CHANGELOG.md data/org.cvfosammmm.Setzer.metainfo.xml.in
 git commit -m "release: version ${NEW_VERSION}"
 git tag -a "v${NEW_VERSION}" -m "NeoSetzer ${NEW_VERSION}"
 git push origin master "v${NEW_VERSION}"
@@ -76,10 +90,16 @@ print(content[start:end])
 " >> /tmp/release_notes.md
 echo "---" >> /tmp/release_notes.md
 
-gh release create "v${NEW_VERSION}" \
-  --repo Sam-Fic/NeoSetzer \
-  --title "NeoSetzer ${NEW_VERSION}" \
-  --notes-file /tmp/release_notes.md
+# tag workflow 通常已自动创建 Release；不存在时才创建，已存在时更新正文。
+if gh release view "v${NEW_VERSION}" --repo Sam-Fic/NeoSetzer >/dev/null 2>&1; then
+  gh release edit "v${NEW_VERSION}" --repo Sam-Fic/NeoSetzer \
+    --title "NeoSetzer ${NEW_VERSION}" --notes-file /tmp/release_notes.md
+else
+  gh release create "v${NEW_VERSION}" \
+    --repo Sam-Fic/NeoSetzer \
+    --title "NeoSetzer ${NEW_VERSION}" \
+    --notes-file /tmp/release_notes.md
+fi
 ```
 
 ### 6. 验证 Actions 通过
@@ -94,9 +114,11 @@ gh run list --repo Sam-Fic/NeoSetzer --limit 5
 - Build Windows package
 - Build macOS package
 
+`Run unit tests` 只由 master push、PR 或手动触发，不由 tag 触发；应核对发布提交对应的 master run，或在该提交上手动运行。三个打包 workflow 由 `v*` tag 触发。
+
 > 资产丢失或需替换时，可手动触发 [promote-artifact.yml](../.github/workflows/promote-artifact.yml)（`workflow_dispatch`，输入 run id、artifact 名与目标 tag）把指定 run 的 artifact 补传到已有 Release。
 
-> `Build Debian package` 里包含一步「干净的 ubuntu:24.04 容器安装 + 启动」冒烟测试；它失败时不会上传 `.deb`，也不会更新 Release 资产。
+> `Build Debian package` 里包含一步「干净的 ubuntu:26.04 容器安装 + 启动」冒烟测试；它失败时不会上传 `.deb`，也不会更新 Release 资产。
 
 > macOS 任务若在 1–2 秒内被取消、提示 `The configuration 'macos-XX-...' is not supported`，说明运行器标签已被 GitHub 下线，改 `.github/workflows/build-macos.yml` 的 `runs-on` 即可，详见 [macOS 打包说明](packaging/macos.md#ci-运行器)。
 
@@ -105,12 +127,12 @@ gh run list --repo Sam-Fic/NeoSetzer --limit 5
 **最常见的失败原因**：`meson.build` 版本号与 tag 不一致。
 
 ```bash
-# 修正 meson.build 版本号
+# 修正 meson.build 版本号；若 metainfo 也写错，在同一提交中一并修正
 # 提交、更新标签、强制推送
-git add meson.build
-git commit -m "chore: bump version to ${NEW_VERSION} in meson.build"
+git add meson.build data/org.cvfosammmm.Setzer.metainfo.xml.in
+git commit -m "chore: fix release metadata for ${NEW_VERSION}"
 git tag -d "v${NEW_VERSION}"
-git tag "v${NEW_VERSION}"
+git tag -a "v${NEW_VERSION}" -m "NeoSetzer ${NEW_VERSION}"
 git push origin +refs/tags/v${NEW_VERSION} master
 ```
 
@@ -121,5 +143,5 @@ git push origin +refs/tags/v${NEW_VERSION} master
 | 问题 | 原因 | 处理 |
 |---|---|---|
 | CI 报 `test "$project_version" = "$tag_version"` 失败 | `meson.build` 版本号与 tag 不匹配 | 更新 `meson.build` 版本号，重新打 tag 并强制推送 |
-| Release 资产未生成 | tag 未推送或 Actions 未触发 | 确认 `git push origin master "v${VERSION}"` 成功 |
+| Release 资产未生成 | tag 未推送或 Actions 未触发 | 确认 `git push origin master "v${NEW_VERSION}"` 成功 |
 | CHANGELOG.md 为空或不完整 | 未按格式填写 | 参考历史条目补充 |

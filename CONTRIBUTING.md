@@ -6,7 +6,7 @@
 
 NeoSetzer 使用 gettext 进行国际化，翻译文件位于 `po/` 目录，当前支持 7 种语言：de、es、fr、it、pt_BR、zh_CN、zh_TW。
 
-改动可翻译字符串（`_(...)` 文本、`data/resources/` 下 XML）后，必须用 `po/sync-po.sh` 同步 po 文件并提交前运行 `--check`。禁止手动运行 `msgmerge`。详细流程见 [po/README.md](po/README.md)。
+改动可翻译字符串（`_(...)` 文本或 XML 中声明可翻译的属性，目前包括软件包描述）后，必须重新生成 POT 模板，并用 `po/sync-po.sh` 同步 po 文件、提交前运行 `--check`。新增或删除 Python 源文件后运行 `po/generate-potfiles.sh` 更新 `po/POTFILES`。禁止手动运行 `msgmerge`。详细流程见 [po/README.md](po/README.md)。
 
 ## 代码贡献
 
@@ -41,10 +41,11 @@ ruff check . --no-cache
 meson test -C builddir
 ```
 
-两条硬约定（都源于真实事故）：
+几条硬约定（都源于真实事故）：
 
-- **新测试文件必须注册进 `tests/python/meson.build` 的条目表**。`meson test` 只运行已注册的文件——未注册的文件即使提交了也永远不会被执行（历史上曾累计 13 个这样的文件）。
-- **用 `unittest.TestCase` 风格**。套件以 `python3 -m unittest` 运行，pytest 风格的普通类 + `test_` 方法装载不到任何用例、静默跳过（曾因此埋没 `test_git_repository.py` 的 18 个用例）。
+- **新测试文件必须注册进 `tests/python/meson.build` 的条目表**。`meson test` 只运行已注册的文件——未注册的文件即使提交了也永远不会被执行。`test_project_manifests.py` 会自动检查漏注册、失效条目和测试名不一致。
+- **用 `unittest.TestCase` 风格**。套件以 `python3 -m unittest` 运行，pytest 风格的普通类 + `test_` 方法装载不到任何用例、静默跳过。
+- 真实 PhiTeX 对拍等慢测试仍须注册，并在缺少外部依赖时跳过；设置 `NEOSETZER_SKIP_SLOW=1` 可显式跳过它们。不要用「不注册」代替慢测试守卫。
 
 测试在无显示环境下运行：GTK 强耦合的逻辑用 `load_method` 按需抽取方法 + 桩命名空间的方式测（范例：`test_frequent_build_ui_feedback.py`），不要在模块级实例化 widget。
 

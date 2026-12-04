@@ -63,16 +63,22 @@ NeoSetzer 在 Ubuntu 上开发和测试。
 
 > **支持的发行版：** 预编译 `.deb` 需要 **GTK 4.10+**、**libadwaita 1.9+**（GNOME 50 或更新；应用还使用了 `Adw.ToggleGroup`、`Adw.Spinner`、`Adw.ShortcutsDialog`、`Adw.Sidebar`）和 **Python 3.10+**，这些版本约束已写入包的 `Depends`，因此适用于 **Ubuntu 26.04 及以上**、**Debian 14（forky）及以上**。更旧的发行版不满足约束：apt 会直接拒绝安装（Ubuntu 24.04 自带 libadwaita 1.5、Ubuntu 25.10 自带 1.8），从源码运行也不行（上述 GI 绑定在导入时就要求对应版本），请升级系统或使用 Flatpak。
 >
-> `gir1.2-webkit-6.0` 是**可选**依赖（Recommends），只用于帮助面板的内嵌浏览器；缺少时应用正常启动，帮助页改用系统浏览器打开。
+> `gir1.2-webkit-6.0` 和 `gir1.2-vte-3.91` 都是**可选**依赖（Recommends）。WebKit 用于帮助面板内嵌浏览器和 Typst Web 预览：缺少时帮助页改用系统浏览器，Typst 预览会显示缺少依赖的提示。VTE 用于 AI 内嵌终端：缺少时 AI 发送回退到外部终端 + 剪贴板。两者都不影响应用正常启动。
 
 1. 运行以下命令安装前置软件包：
 
    ```bash
    # 在 Linux 终端中执行
-   apt-get install meson ninja-build python3-gi gir1.2-gtk-4.0 gir1.2-gtksource-5 gir1.2-pango-1.0 gir1.2-poppler-0.18 gir1.2-webkit-6.0 gettext python3-cairo python3-gi-cairo gir1.2-adw-1 python3-numpy gir1.2-xdp-1.0
+   apt-get install meson ninja-build python3-gi gir1.2-gtk-4.0 gir1.2-gtksource-5 gir1.2-pango-1.0 gir1.2-poppler-0.18 gettext python3-cairo python3-gi-cairo gir1.2-adw-1 python3-numpy gir1.2-xdp-1.0
    ```
 
-   > 注：`gir1.2-xdp-1.0`（libportal 的 GIR）仅用于 Linux/Flatpak 检测。`gir1.2-webkit-6.0` 仅用于帮助面板的内嵌浏览器，可不安装；缺失时帮助页改用系统浏览器打开。Windows 上两者都不需要（见下文说明）。
+   可选的 WebKit/VTE 集成：
+
+   ```bash
+   apt-get install gir1.2-webkit-6.0 gir1.2-vte-3.91
+   ```
+
+   > 注：`gir1.2-xdp-1.0`（libportal 的 GIR）仅用于 Linux/Flatpak 检测。Windows 不使用这些 apt 包名；WebKit/VTE 在对应 GI 绑定时仍为可选功能，缺失时按上文说明降级（见下文）。
 
 2. 从 GitHub 克隆 NeoSetzer 仓库：
 
@@ -194,9 +200,14 @@ Windows 便携包流程见 [docs/packaging/windows.md](docs/packaging/windows.md
 NeoSetzer 从其他 LaTeX 编辑器中汲取了一些灵感。例如，侧边栏中的符号大多与 LaTeXila 中的相同、自动补全建议大多与 Texmaker 相同。语法高亮方案基于 GtkSourceView 中的 Tango 方案和 Gnome Builder 方案。
 
 图标：[Icon Library](https://gitlab.gnome.org/World/design/icon-library)
+
 用户界面部分设计参考：[GNOME Text Editor](https://gitlab.gnome.org/GNOME/gnome-text-editor)
+
 AI 批注功能的参考项目：[Papilot](https://papilot.ai/)
+
 快速的 LaTeX 编译器：[PhiTeX](https://phitex.org/)
+
+Typst 编译器：[Typst](https://typst.app/)
 
 ## 许可证
 
