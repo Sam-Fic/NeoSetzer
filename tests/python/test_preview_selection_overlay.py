@@ -47,6 +47,7 @@ _METHODS = ('draw_rendered_page', 'draw_text_selection_rectangles',
             'draw_synctex_rectangles', 'draw_block_selection',
             '_paint_device_overlay', '_get_highlight_overlay',
             '_get_selection_overlay', '_get_synctex_overlay', '_get_block_overlay',
+            '_get_area_overlay', 'draw_area_selection',
             'on_layout_changed', 'on_pdf_changed')
 
 
@@ -55,6 +56,10 @@ class _Color:
 
 
 class _ColorManager:
+    OPACITY_AREA_FILL = 0.16
+    OPACITY_AREA_HIT = 0.30
+    OPACITY_AREA_STROKE = 0.80
+
     @staticmethod
     def get_ui_color(name):
         return _Color()
@@ -114,11 +119,15 @@ def _texture_with_marker():
 def _presenter(textures):
     pres = SimpleNamespace(preview=SimpleNamespace(layout=_layout(),
                                                    text_selection_regions={0: [RECT]},
-                                                   block_selection=None),
+                                                   block_selection=None,
+                           area_selection=None,
+                           area_drag=None,
+                           get_area_draw_data=lambda: None),
                            page_renderer=SimpleNamespace(rendered_pages=textures),
                            _selection_overlay_cache={},
                            _synctex_overlay_cache={},
                            _block_overlay_cache={},
+                           _area_overlay_cache={},
                            _current_time_factor=1.0)
     for name in _METHODS:
         setattr(pres, name, _NS[name].__get__(pres))
@@ -214,6 +223,27 @@ class SelectionOverlayMappingTest(unittest.TestCase):
         self.assertIsNone(hl_t)
 
 
+class AreaOverlayTest(unittest.TestCase):
+
+    def test_area_overlay_has_texture_size_and_reuses_cache(self):
+        pres = _presenter({})
+        selection = {'page': 0, 'rect': RECT,
+                      'line_rects': [RECT], 'image_rects': []}
+        a = pres._get_area_overlay(0, selection, pres.preview.layout, SW, SH)
+        b = pres._get_area_overlay(0, selection, pres.preview.layout, SW, SH)
+        self.assertIs(a, b)
+        self.assertEqual((a.get_width(), a.get_height()), (SW, SH))
+
+    def test_area_draw_only_for_own_page(self):
+        pres = _presenter({})
+        selection = {'page': 1, 'rect': RECT,
+                      'line_rects': [RECT], 'image_rects': []}
+        pres.preview.get_area_draw_data = lambda: selection
+        surf, ctx = _target()
+        pres.draw_area_selection(ctx, 0, _Color())
+        self.assertEqual(pres._area_overlay_cache, {})
+
+
 class SelectionOverlayCacheTest(unittest.TestCase):
 
     def test_same_key_reuses_surface(self):
@@ -250,6 +280,8 @@ class SelectionOverlayCacheTest(unittest.TestCase):
         pres._get_selection_overlay(0, [RECT], pres.preview.layout, SW, SH)
         pres._get_synctex_overlay(0, [SYNCTEX_RECT], pres.preview.layout, SW, SH)
         pres._get_block_overlay(0, RECT, pres.preview.layout, SW, SH)
+        area = {'page': 0, 'rect': RECT, 'line_rects': [RECT], 'image_rects': []}
+        pres._get_area_overlay(0, area, pres.preview.layout, SW, SH)
         pres.preview.layout = None
         pres.view = SimpleNamespace(
             drawing_area=SimpleNamespace(set_content_width=lambda v: None,
@@ -259,6 +291,7 @@ class SelectionOverlayCacheTest(unittest.TestCase):
         self.assertEqual(pres._selection_overlay_cache, {})
         self.assertEqual(pres._synctex_overlay_cache, {})
         self.assertEqual(pres._block_overlay_cache, {})
+        self.assertEqual(pres._area_overlay_cache, {})
 
     def test_pdf_changed_clears_cache(self):
         pres = _presenter({})
@@ -272,8 +305,10 @@ class SelectionOverlayCacheTest(unittest.TestCase):
                                     is_page_indicator_visible=lambda: False)
         pres.on_pdf_changed(pres.preview)
         self.assertEqual(pres._selection_overlay_cache, {})
+        self.assertEqual(pres._area_overlay_cache, {})
         self.assertEqual(pres._synctex_overlay_cache, {})
         self.assertEqual(pres._block_overlay_cache, {})
+        self.assertEqual(pres._area_overlay_cache, {})
 
 
 class SynctexOverlayMappingTest(unittest.TestCase):
@@ -401,6 +436,7 @@ class BlockOverlayMappingTest(unittest.TestCase):
         # 矢量描边以边界为中心，1px 线宽向上溢 ≤1px。
         self.assertLessEqual(abs(hl_t - int(RECT[1] * SCALE)), 1)
         self.assertEqual(pres._block_overlay_cache, {})
+        self.assertEqual(pres._area_overlay_cache, {})
 
     def test_block_overlay_same_size_as_texture_and_cached(self):
         pres = self._pres()

@@ -1353,9 +1353,11 @@ Start writing here.
         pending_target = getattr(self, '_pending_pdf_annotation_target', None)
         pending_preview = getattr(self, '_pending_pdf_annotation_preview', None)
         pending_anchor = getattr(self, '_pending_pdf_annotation_anchor', None)
+        pending_focus = getattr(self, '_pending_pdf_annotation_focus', None)
         self._pending_pdf_annotation_target = None
         self._pending_pdf_annotation_preview = None
         self._pending_pdf_annotation_anchor = None
+        self._pending_pdf_annotation_focus = None
         if not is_ai_agent_enabled(self.settings):
             return
         document = self.workspace.get_active_document()
@@ -1364,6 +1366,7 @@ Start writing here.
         if pending_target is not document:
             pending_preview = None
             pending_anchor = None
+            pending_focus = None
         bounds = document.source_buffer.get_selection_bounds()
         if not bounds:
             self._show_file_template_toast(_('Select some text first'))
@@ -1383,7 +1386,8 @@ Start writing here.
                     pending_preview, pending_anchor)
                     if pending_preview is not None and pending_anchor is not None
                     else None)
-                model.add_from_selection(comment, preset, pdf_anchor=pdf_anchor)
+                model.add_from_selection(comment, preset, pdf_anchor=pdf_anchor,
+                                          focus=pending_focus)
                 # 批注即时出现在 AI 侧栏列表，无需 toast（非必要不打扰）
 
         self._present_annotation_popover(document, start_offset, end_offset, on_save)
@@ -1492,6 +1496,9 @@ Start writing here.
         self._ai_from_pdf(send=True)
 
     def _ai_from_pdf(self, send):
+        # 每次新的 PDF 请求先清掉上一轮 pending focus；无 payload、陈旧
+        # SyncTeX 等提前返回也不能让下一条普通批注继承旧 PDF 片段。
+        self._pending_pdf_annotation_focus = None
         if not is_ai_agent_enabled(self.settings):
             return
         preview = self._get_preview()
@@ -1501,6 +1508,13 @@ Start writing here.
         payload = preview.get_selection_payload()
         if payload is None:
             self._show_file_template_toast(_('Select some text first'))
+            return
+        if (payload.get('kind') == 'area'
+                and not payload.get('line_rects')
+                and not payload.get('image_rects')):
+            # 空白区域不猜邻近段落，避免把批注落到无关源码。
+            self._show_file_template_toast(
+                _('Select text or an image inside the page area'))
             return
         anchor_factory = getattr(self, '_pdf_annotation_anchor', None)
         pdf_anchor = (anchor_factory(preview, payload)
@@ -1514,7 +1528,16 @@ Start writing here.
             return
         from setzer.ai_fix import pdf_annotation_mapper
 
+        request_pdf_version = getattr(preview, 'pdf_version', None)
+
         def on_done(mapping):
+            self._pending_pdf_annotation_focus = None
+            # 后台 SyncTeX 查询期间 PDF 可能已重建；旧区域的页码/几何与
+            # 锚点都不再可信，丢弃这次结果，而不是选中错误源码。
+            current_pdf_version = getattr(preview, 'pdf_version', None)
+            if (request_pdf_version is not None
+                    and current_pdf_version != request_pdf_version):
+                return
             if mapping is None:
                 self._show_file_template_toast(
                     _('Could not map the PDF selection to source. Build the document first.'))
@@ -1550,8 +1573,12 @@ Start writing here.
             target.scroll_cursor_to_center()
             # 等滚动/布局稳定再弹 popover：立即弹出时 buffer→widget 坐标
             # 换算可能基于未完成的视图分配或随后被滚动改变，锚点错位。
+            focus = None
+            if mapping.get('focus_text'):
+                focus = {'text': mapping.get('focus_text') or '',
+                         'kind': mapping.get('focus_kind') or 'pdf-text'}
             self._ai_annotate_when_view_settled(
-                target, pdf_anchor=pdf_anchor, preview=preview)
+                target, pdf_anchor=pdf_anchor, preview=preview, focus=focus)
 
         pdf_annotation_mapper.map_selection(preview, document, payload, on_done)
 
@@ -1561,7 +1588,7 @@ Start writing here.
         filename = getattr(preview, 'pdf_filename', None)
         if filename is None:
             return None
-        if payload.get('kind') in ('block', 'image'):
+        if payload.get('kind') in ('block', 'image', 'area'):
             page = payload.get('page')
             rect = payload.get('rect')
         else:
@@ -1613,7 +1640,7 @@ Start writing here.
 
     def _ai_annotate_when_view_settled(self, target, deadline=None,
                                        last_rect_key=None, stable=0,
-                                       pdf_anchor=None, preview=None):
+                                       pdf_anchor=None, preview=None, focus=None):
         '''等跳转滚动真正完成后再走源码侧 ai_add_annotation。
 
         PDF 映射跳转刚 select_range + scroll_cursor_to_center：scroll_to_mark
@@ -1636,6 +1663,10 @@ Start writing here.
         if getattr(target, '_is_shutdown', False):
             return False
         if workspace is not None and workspace.get_active_document() is not target:
+            self._pending_pdf_annotation_target = None
+            self._pending_pdf_annotation_preview = None
+            self._pending_pdf_annotation_anchor = None
+            self._pending_pdf_annotation_focus = None
             return False
         view = getattr(target, 'view', None)
         source_view = getattr(view, 'source_view', None)
@@ -1674,12 +1705,13 @@ Start writing here.
             self._pending_pdf_annotation_target = target
             self._pending_pdf_annotation_preview = preview
             self._pending_pdf_annotation_anchor = pdf_anchor
+            self._pending_pdf_annotation_focus = focus
             self.ai_add_annotation()
             return False
         source_view.add_tick_callback(lambda w, clk: self.
                                       _ai_annotate_when_view_settled(
                                           target, deadline, last_rect_key,
-                                          stable, pdf_anchor, preview) or False)
+                                          stable, pdf_anchor, preview, focus) or False)
         return False
 
     def _document_for_mapping(self, document, mapping):

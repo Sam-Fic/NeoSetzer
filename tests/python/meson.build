@@ -110,6 +110,7 @@ foreach t : [
   ['test_parser_bibtex', 'test_parser_bibtex.py'],
   ['test_path_helpers', 'test_path_helpers.py'],
   ['test_pdf_annotation_mapper', 'test_pdf_annotation_mapper.py'],
+  ['test_pdf_area_selection', 'test_pdf_area_selection.py'],
   ['test_persistence', 'test_persistence.py'],
   ['test_phitex_build_command', 'test_phitex_build_command.py'],
   ['test_phitex_compare', 'test_phitex_compare.py'],

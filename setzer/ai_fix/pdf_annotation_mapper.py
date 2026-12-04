@@ -1089,7 +1089,30 @@ def map_selection(preview, document, payload, on_done):
 
     extra = {}
     poppler_document = preview.poppler_document
-    if payload['kind'] in ('block', 'image'):
+    if payload['kind'] == 'area':
+        page = payload['page']
+        poppler_page = poppler_document.get_page(page)
+        try:
+            ok, glyphs = poppler_page.get_text_layout()
+            extra['glyph_rects'] = [(g.x1, g.y1, g.x2, g.y2) for g in glyphs] if ok else []
+        except Exception:
+            extra['glyph_rects'] = []
+        try:
+            extra['image_rects'] = [
+                (m.area.x1, m.area.y1, m.area.x2, m.area.y2)
+                for m in (poppler_page.get_image_mapping() or [])]
+        except Exception:
+            extra['image_rects'] = []
+        extra['line_texts'] = []
+        for rect in payload.get('line_rects') or ():
+            x1, y1, x2, y2 = rect
+            line_rect = Poppler.Rectangle()
+            line_rect.x1, line_rect.y1 = x1, y1
+            line_rect.x2, line_rect.y2 = x2, y2
+            extra['line_texts'].append(
+                poppler_page.get_selected_text(Poppler.SelectionStyle.LINE, line_rect) or '')
+        extra['area_text'] = payload.get('text') or ''
+    elif payload['kind'] in ('block', 'image'):
         poppler_page = poppler_document.get_page(payload['page'])
         x1, y1, x2, y2 = payload['rect']
         rect = Poppler.Rectangle()
@@ -1128,9 +1151,125 @@ def map_selection(preview, document, payload, on_done):
     threading.Thread(target=_run, daemon=True).start()
 
 
+def _area_point(rect):
+    x1, y1, x2, y2 = rect
+    return ((x1 + x2) / 2.0, (y1 + y2) / 2.0)
+
+
+def _map_area_sync(document, payload, extra, pdf_filename, tex_filename,
+                  active_lines, directory):
+    '''单页区域 → 首末文字/图片锚点，合并同一文件的源码范围。
+
+    每个命中只反查实际元素盒中心，不用选择框的空白角落。文字端点落在
+    块内时扩展到完整块；图片走一次块解析/空间降级。所有结果必须属于
+    同一源文件，否则返回 None，避免跨 include 文件写错批注。
+    '''
+    page = payload['page']
+    text_rects = list(payload.get('line_rects') or ())
+    image_rects = list(payload.get('image_rects') or ())[:8]
+    anchors = []
+    if text_rects:
+        anchors.append(('text-first', text_rects[0]))
+        if text_rects[-1] != text_rects[0]:
+            anchors.append(('text-last', text_rects[-1]))
+    # 图片按选择框交集面积降序（Preview 已排序；此处对外部/测试 payload
+    # 同样确定性排序），最多反查 8 张，避免异常 PDF 产生进程风暴。
+    def _intersection_area(rect):
+        x1, y1, x2, y2 = rect
+        ix1, iy1 = max(x1, payload['rect'][0]), max(y1, payload['rect'][1])
+        ix2, iy2 = min(x2, payload['rect'][2]), min(y2, payload['rect'][3])
+        return max(0.0, ix2 - ix1) * max(0.0, iy2 - iy1)
+
+    for image_rect in sorted(image_rects, key=_intersection_area, reverse=True)[:8]:
+        anchors.append(('image', image_rect))
+    if not anchors:
+        # 矢量图/公式等没有文字或图片 mapping 时，只对区域中心做一次
+        # 块解析兜底；不扫描附近段落，不猜邻近内容。
+        center = payload.get('center') or _area_point(payload['rect'])
+        anchors.append(('vector', None, center))
+
+    filename = None
+    lines = None
+    start = end = None
+    for anchor in anchors:
+        kind = anchor[0]
+        rect = anchor[1]
+        cx, cy = anchor[2] if kind == 'vector' else _area_point(rect)
+        pos = synctex_query.query_source_position(
+            pdf_filename, page + 1, cx, cy, directory)
+        if pos is None:
+            if kind == 'vector':
+                return None
+            continue
+        anchor_filename = pos.get('filename')
+        if not anchor_filename:
+            continue
+        if filename is None:
+            filename = anchor_filename
+            lines = _lines_for(document, filename, active_lines)
+            if not lines:
+                return None
+        elif os.path.realpath(anchor_filename) != os.path.realpath(filename):
+            return None
+
+        if kind == 'image' or kind == 'vector':
+            resolved = resolve_block(
+                document, pdf_filename, page, cx, cy, active_lines=lines,
+                image_rects=extra.get('image_rects', ()),
+                glyph_rects=extra.get('glyph_rects', ()))
+            if resolved is None:
+                if kind == 'vector':
+                    return None
+                continue
+            if os.path.realpath(resolved['filename']) != os.path.realpath(filename):
+                return None
+            if start is None:
+                start, end = resolved['start_line'], resolved['end_line']
+            else:
+                start, end = min(start, resolved['start_line']), max(end, resolved['end_line'])
+            continue
+
+        line_index = max(1, min(int(pos.get('line') or 1), len(lines)))
+        line_text = ''
+        if kind == 'text-first' and extra.get('line_texts'):
+            line_text = extra['line_texts'][0]
+        elif kind == 'text-last' and extra.get('line_texts'):
+            line_text = extra['line_texts'][-1]
+        corrected = _corrected_line(document, line_index, line_text, lines)
+        block_start, block_end, block_kind, _env = source_blocks.expand_to_block(
+            lines, corrected)
+        if block_kind != 'line':
+            corrected_start, corrected_end = block_start, block_end
+        else:
+            corrected_start = corrected_end = corrected
+        if start is None:
+            start, end = corrected_start, corrected_end
+        else:
+            start, end = min(start, corrected_start), max(end, corrected_end)
+
+    if filename is None or start is None or end is None:
+        return None
+    focus_text = extra.get('area_text') or ''
+    focus_kind = 'pdf-text'
+    if not focus_text and image_rects:
+        focus_text = '(image block)'
+        focus_kind = 'block'
+    return {
+        'filename': filename,
+        'start_line': start,
+        'end_line': end,
+        'focus_text': focus_text,
+        'focus_kind': focus_kind,
+    }
+
+
 def _map_sync(document, payload, extra, pdf_filename, tex_filename, active_lines):
     directory = (synctex_query.synctex_directory_for_source(tex_filename, pdf_filename)
                  if tex_filename else synctex_query.synctex_directory_for(pdf_filename))
+
+    if payload['kind'] == 'area':
+        return _map_area_sync(document, payload, extra, pdf_filename,
+                              tex_filename, active_lines, directory)
 
     if payload['kind'] in ('block', 'image'):
         # 块吸附已解析出源码块时直接复用（避免二次反查，且与高亮框

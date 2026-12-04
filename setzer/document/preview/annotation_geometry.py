@@ -17,6 +17,67 @@ from setzer.document.ai_annotations.annotation_badge import (
 PAGE_PADDING = 2
 DEFAULT_BADGE_SIZE = (BADGE_HEIGHT, BADGE_HEIGHT)
 
+# 区域框选的“实质相交”：窄边至少覆盖较小元素对应边长的 20%，
+# 且大元素最多只要求 4pt，避免巨图/长行需要过大的交集。
+AREA_INTERSECTION_RATIO = 0.20
+AREA_MAX_EDGE_REQUIREMENT = 4.0
+FLOAT_EPSILON = 1e-9
+
+
+def normalize_rect(rect):
+    '''任意拖动方向的四角矩形 → (x1, y1, x2, y2)。'''
+    x1, y1, x2, y2 = rect
+    return (min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2))
+
+
+def clamp_rect_to_page(rect, page_width, page_height):
+    '''把未旋转 points 矩形裁进当前页；完全在页外时返回 None。'''
+    x1, y1, x2, y2 = normalize_rect(rect)
+    x1, y1 = max(0.0, x1), max(0.0, y1)
+    x2, y2 = min(float(page_width), x2), min(float(page_height), y2)
+    if x2 - x1 <= FLOAT_EPSILON or y2 - y1 <= FLOAT_EPSILON:
+        return None
+    return (x1, y1, x2, y2)
+
+
+def rect_intersection(first, second):
+    '''正面积交集；仅边线/点接触返回 None。'''
+    ax1, ay1, ax2, ay2 = normalize_rect(first)
+    bx1, by1, bx2, by2 = normalize_rect(second)
+    x1, y1 = max(ax1, bx1), max(ay1, by1)
+    x2, y2 = min(ax2, bx2), min(ay2, by2)
+    if x2 - x1 <= FLOAT_EPSILON or y2 - y1 <= FLOAT_EPSILON:
+        return None
+    return (x1, y1, x2, y2)
+
+
+def substantial_intersection(selection_rect, element_rect):
+    '''选择框是否实质选中文字行/图片等元素。
+
+    阈值取 ``min(4pt, 20% × min(选择框边长, 元素边长))``。小选择框完整
+    位于大元素内时由选择框决定阈值；大框擦过大元素边缘时，4pt 封顶。
+    '''
+    selection = normalize_rect(selection_rect)
+    element = normalize_rect(element_rect)
+    intersection = rect_intersection(selection, element)
+    if intersection is None:
+        return False
+    selection_w = selection[2] - selection[0]
+    selection_h = selection[3] - selection[1]
+    element_w = element[2] - element[0]
+    element_h = element[3] - element[1]
+    if min(selection_w, selection_h, element_w, element_h) <= FLOAT_EPSILON:
+        return False
+    ix1, iy1, ix2, iy2 = intersection
+    intersection_w = ix2 - ix1
+    intersection_h = iy2 - iy1
+    required_w = min(AREA_MAX_EDGE_REQUIREMENT,
+                     AREA_INTERSECTION_RATIO * min(selection_w, element_w))
+    required_h = min(AREA_MAX_EDGE_REQUIREMENT,
+                     AREA_INTERSECTION_RATIO * min(selection_h, element_h))
+    return (intersection_w + FLOAT_EPSILON >= required_w
+            and intersection_h + FLOAT_EPSILON >= required_h)
+
 
 def synctex_rectangle_to_topdown(rectangle):
     '''SyncTeX 的 v 是框底边距页顶；转成 Poppler/Cairo 的 top-down 矩形。'''

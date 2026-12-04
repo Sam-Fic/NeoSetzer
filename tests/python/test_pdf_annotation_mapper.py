@@ -175,6 +175,85 @@ class TextSelectionTest(unittest.TestCase):
         document.build_system.correct_synctex_line.assert_called()
 
 
+class AreaSelectionTest(unittest.TestCase):
+
+    def test_text_uses_first_and_last_rect_centers_and_focus(self):
+        payload = {
+            'kind': 'area', 'page': 0, 'rect': (0, 0, 100, 100),
+            'center': (50, 50),
+            'line_rects': [(10, 10, 30, 20), (10, 60, 40, 70)],
+            'image_rects': [], 'text': 'first second',
+        }
+        extra = {'line_texts': ['first', 'second'], 'area_text': 'first second',
+                 'glyph_rects': [], 'image_rects': []}
+        with mock.patch.object(mapper.synctex_query, 'query_source_position',
+                               side_effect=[pos(line=2), pos(line=4)]) as query, \
+                mock.patch.object(mapper, '_read_file_lines',
+                                  return_value=['one\n', 'two\n', 'three\n', 'four\n']):
+            result = mapper._map_sync(
+                FakeDocument(), payload, extra, '/p/main.pdf', '/p/main.tex', None)
+        points = [(call.args[1], call.args[2], call.args[3])
+                  for call in query.call_args_list]
+        self.assertEqual(points[0], (1, 20.0, 15.0))
+        self.assertEqual(points[1], (1, 25.0, 65.0))
+        self.assertEqual((result['start_line'], result['end_line']), (2, 4))
+        self.assertEqual(result['focus_text'], 'first second')
+        self.assertEqual(result['focus_kind'], 'pdf-text')
+
+    def test_text_endpoint_expands_to_whole_block(self):
+        lines = ['intro\n', '\\begin{equation}\n', 'E=mc^2\n',
+                 '\\end{equation}\n', 'outro\n']
+        payload = {'kind': 'area', 'page': 0, 'rect': (0, 0, 50, 50),
+                   'center': (25, 25), 'line_rects': [(5, 5, 20, 15)],
+                   'image_rects': [], 'text': 'E=mc^2'}
+        result = run_map(FakeDocument(), payload,
+                         {'line_texts': ['E=mc^2'], 'area_text': 'E=mc^2'},
+                         [pos(line=3)], lines=lines)
+        self.assertEqual((result['start_line'], result['end_line']), (2, 4))
+
+    def test_mixed_text_and_image_merges_source_ranges(self):
+        lines = ['\\begin{figure}\n', '\\includegraphics{x}\n',
+                 '\\end{figure}\n', 'paragraph\n']
+        payload = {'kind': 'area', 'page': 0, 'rect': (0, 0, 100, 100),
+                   'center': (50, 50), 'line_rects': [(10, 10, 30, 20)],
+                   'image_rects': [(10, 40, 80, 90)], 'text': 'caption'}
+        resolved = {'filename': '/p/main.tex', 'start_line': 1, 'end_line': 3,
+                    'kind': 'block', 'env': 'figure', 'rect': (10, 40, 80, 90)}
+        with mock.patch.object(mapper.synctex_query, 'query_source_position',
+                               side_effect=[pos(line=4), pos(line=2)]), \
+                mock.patch.object(mapper, '_read_file_lines', return_value=lines), \
+                mock.patch.object(mapper, 'resolve_block', return_value=resolved):
+            result = mapper._map_sync(
+                FakeDocument(), payload, {'area_text': 'caption'},
+                '/p/main.pdf', '/p/main.tex', None)
+        self.assertEqual((result['start_line'], result['end_line']), (1, 4))
+
+    def test_cross_file_hits_fail_instead_of_writing_wrong_annotation(self):
+        payload = {'kind': 'area', 'page': 0, 'rect': (0, 0, 100, 100),
+                   'center': (50, 50),
+                   'line_rects': [(10, 10, 30, 20), (10, 60, 30, 70)],
+                   'image_rects': [], 'text': 'x'}
+        with mock.patch.object(mapper.synctex_query, 'query_source_position',
+                               side_effect=[pos(filename='/p/a.tex', line=1),
+                                            pos(filename='/p/b.tex', line=1)]), \
+                mock.patch.object(mapper, '_read_file_lines',
+                                  return_value=['a\n']):
+            result = mapper._map_sync(
+                FakeDocument(), payload, {'area_text': 'x'},
+                '/p/main.pdf', '/p/main.tex', None)
+        self.assertIsNone(result)
+
+    def test_empty_area_uses_single_vector_center_fallback(self):
+        payload = {'kind': 'area', 'page': 2, 'rect': (10, 20, 50, 80),
+                   'center': (30, 50), 'line_rects': [], 'image_rects': []}
+        with mock.patch.object(mapper.synctex_query, 'query_source_position',
+                               return_value=None) as query:
+            result = mapper._map_sync(
+                FakeDocument(), payload, {}, '/p/main.pdf', '/p/main.tex', ['x\n'])
+        self.assertIsNone(result)
+        query.assert_called_once_with('/p/main.pdf', 3, 30.0, 50.0, mock.ANY)
+
+
 class BlockSelectionTest(unittest.TestCase):
 
     LINES = ['\\begin{figure}\n', '\\includegraphics{a}\n', '\\end{figure}\n']

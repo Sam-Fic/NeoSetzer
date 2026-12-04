@@ -58,6 +58,13 @@ class PreviewController(object):
         self.cursor_magnifier = Gdk.Cursor.new_from_name('zoom-in') or self.cursor_default
         # 普通光标模式（放大镜关闭）下悬停页面用 text 光标提示可拖动选择。
         self.cursor_text = Gdk.Cursor.new_from_name('text') or self.cursor_default
+        self.cursor_area = Gdk.Cursor.new_from_name('crosshair') or self.cursor_default
+        # 区域框选的边缘自动滚动：single-shot 风格的持续 timer，仅在拖动
+        # 期间存在；松开、Esc、PDF/layout 变化和 shutdown 都必须注销。
+        self._area_auto_scroll_id = None
+        self._area_last_viewport_pos = None
+        self._area_auto_scroll_interval_ms = 50
+        self._area_auto_scroll_edge_px = 28.0
         # 缓存上次的 cursor / link_target：update_cursor 由
         # 滚动 + 鼠标移动每帧触发，原每次都无条件 set_cursor / set_link_target_string。
         # 鼠标在无链接区域移动时三者恒定，却每帧触发 GtkWidget cursor 属性设置 +
@@ -194,8 +201,9 @@ class PreviewController(object):
 
     def on_scrolling_offset_change(self, *arguments):
         self.preview.update_position()
+        area_dragging = self.preview.area_drag is not None
         selecting = getattr(self.preview, 'text_selection_dragging', False)
-        if not selecting:
+        if not selecting and not area_dragging:
             self.update_cursor()
         # 放大镜激活期间滚轮滚动：光标视口坐标不变但文档位置变了，
         # 需要重新换算、重渲染并重新定位浮窗。
@@ -212,6 +220,8 @@ class PreviewController(object):
         if selecting:
             # 光标视口坐标不变，但文档坐标已随滚动偏移改变。
             self._update_active_text_selection()
+        if area_dragging:
+            self._update_active_area_selection()
 
     def _compute_visible_pages(self, layout, poppler_doc):
         '''计算当前视口内可见的页（1-based 页码列表）。
@@ -345,13 +355,136 @@ class PreviewController(object):
         return zoom_level
 
     def on_hover_state_change(self, *arguments):
-        # 文字选区拖动期间光标恒为 text，链接也不可能点击；跳过每页换算、
-        # 链接遍历和 tooltip 刷新，把 motion 时间留给选区本身。
-        if not self.preview.text_selection_dragging:
+        # 文字/区域拖动期间跳过链接遍历和 tooltip 刷新，把 motion 时间留给
+        # 选区本身；区域框选的光标由 update_cursor 固定为 crosshair。
+        if not self.preview.text_selection_dragging and self.preview.area_drag is None:
             self.update_cursor()
-        if self._magnifier_active:
+        if self._magnifier_active and self.preview.area_drag is None:
             self._update_magnifier()
         self._update_active_text_selection()
+        if self.preview.area_drag is not None:
+            self._update_active_area_selection()
+
+    def _update_active_area_selection(self, release_pos=None):
+        drag = self.preview.area_drag
+        if drag is None:
+            return
+        content = self.view.content
+        if release_pos is not None:
+            doc_x, doc_y = release_pos
+            self._area_last_viewport_pos = None
+        else:
+            cursor_x, cursor_y = content.cursor_x, content.cursor_y
+            if cursor_x is None or cursor_y is None:
+                return
+            self._area_last_viewport_pos = (cursor_x, cursor_y)
+            doc_x = content.scrolling_offset_x + cursor_x
+            doc_y = content.scrolling_offset_y + cursor_y
+        self.preview.update_area_selection(doc_x, doc_y)
+        self._update_area_auto_scroll()
+
+    def _update_area_auto_scroll(self):
+        '''指针停在视口边缘时滚动；滚动后用同一视口坐标重算 document 点。'''
+        if self.preview.area_drag is None:
+            self._stop_area_auto_scroll()
+            return
+        pos = self._area_last_viewport_pos
+        content = self.view.content
+        if pos is None:
+            self._stop_area_auto_scroll()
+            return
+        cursor_x, cursor_y = pos
+        width = max(content.width, 1)
+        height = max(content.height, 1)
+        edge = self._area_auto_scroll_edge_px
+        dx = dy = 0
+        if cursor_x < edge:
+            dx = -self._area_auto_scroll_step(cursor_x, edge)
+        elif cursor_x > width - edge:
+            dx = self._area_auto_scroll_step(width - cursor_x, edge)
+        if cursor_y < edge:
+            dy = -self._area_auto_scroll_step(cursor_y, edge)
+        elif cursor_y > height - edge:
+            dy = self._area_auto_scroll_step(height - cursor_y, edge)
+        if dx == 0 and dy == 0:
+            self._stop_area_auto_scroll()
+            return
+        if self._area_auto_scroll_id is None:
+            self._area_auto_scroll_id = GLib.timeout_add(
+                self._area_auto_scroll_interval_ms, self._on_area_auto_scroll_tick)
+
+    @staticmethod
+    def _area_auto_scroll_step(distance_from_edge, edge):
+        ratio = max(0.0, min(1.0, 1.0 - distance_from_edge / edge))
+        return 4 + int(18 * ratio * ratio)
+
+    def _on_area_auto_scroll_tick(self):
+        self._area_auto_scroll_id = None
+        if self.preview.area_drag is None:
+            return False
+        pos = self._area_last_viewport_pos
+        content = self.view.content
+        if pos is None:
+            return False
+        cursor_x, cursor_y = pos
+        width = max(content.width, 1)
+        height = max(content.height, 1)
+        edge = self._area_auto_scroll_edge_px
+        dx = dy = 0
+        if cursor_x < edge:
+            dx = -self._area_auto_scroll_step(cursor_x, edge)
+        elif cursor_x > width - edge:
+            dx = self._area_auto_scroll_step(width - cursor_x, edge)
+        if cursor_y < edge:
+            dy = -self._area_auto_scroll_step(cursor_y, edge)
+        elif cursor_y > height - edge:
+            dy = self._area_auto_scroll_step(height - cursor_y, edge)
+        if dx == 0 and dy == 0:
+            self._stop_area_auto_scroll()
+            return False
+        content.scroll_to_position([
+            content.scrolling_offset_x + dx,
+            content.scrolling_offset_y + dy,
+        ])
+        self._update_active_area_selection()
+        # scroll_to_position 可能同步触发 offset change 并重新安排 timer；
+        # 若本回调尚未重新挂表，则在这里续上下一拍。
+        if (self.preview.area_drag is not None
+                and self._area_auto_scroll_id is None):
+            self._area_auto_scroll_id = GLib.timeout_add(
+                self._area_auto_scroll_interval_ms, self._on_area_auto_scroll_tick)
+        return False
+
+    def _stop_area_auto_scroll(self):
+        if self._area_auto_scroll_id is not None:
+            try:
+                GLib.source_remove(self._area_auto_scroll_id)
+            except (TypeError, ValueError, RuntimeError):
+                pass
+            self._area_auto_scroll_id = None
+        self._area_last_viewport_pos = None
+
+    def _finish_area_gesture(self, x_offset, y_offset):
+        self._update_active_area_selection(release_pos=(x_offset, y_offset))
+        self._stop_area_auto_scroll()
+        selection = self.preview.finish_area_selection()
+        self._current_cursor = None
+        self.update_cursor()
+        self.view.content.queue_draw()
+        if selection is None:
+            return True
+        if not selection.get('line_rects') and not selection.get('image_rects'):
+            from setzer.helpers import toast
+            toast.show(_('Select text or an image inside the page area'),
+                       timeout=4, key='pdf_area_empty')
+            # 空框保留，便于用户看见范围；不退出工具，方便直接重画。
+            return True
+        self.preview.set_area_select_mode(False)
+        workspace = ServiceLocator.get_workspace()
+        actions = getattr(workspace, 'actions', None)
+        if actions is not None:
+            actions.ai_annotate_pdf()
+        return True
 
     def _update_active_text_selection(self, force=False, release_pos=None):
         '''拖动选择中：把光标当前位置（视口坐标 + 滚动偏移 = 画布坐标）
@@ -420,7 +553,9 @@ class PreviewController(object):
             # 激活，但绝不跨上下文保留（激活路径的取消已含 invalidate）。
             self.preview.page_renderer.invalidate_magnifier_requests()
         # PDF / 布局变化后选择的页码、几何、旋转可能已失效，清除。
+        self._stop_area_auto_scroll()
         self.preview.clear_text_selection()
+        self.preview.clear_area_for_context_change()
 
     def on_magnifier_setting_changed(self):
         '''工具栏放大镜开关切换（preview.use_magnifier 已更新后调用）。
@@ -646,10 +781,16 @@ class PreviewController(object):
         # Motion controllers report None on leave.  Do not map that sentinel to
         # canvas (0, 0), because an action cursor/tooltip could then get stuck.
         if content.cursor_x is None or content.cursor_y is None:
-            self._set_hover_feedback(self.cursor_default)
+            self._set_hover_feedback(
+                self.cursor_area if self.preview.area_select_mode else self.cursor_default,
+                '', '')
             return True
         x_offset = content.scrolling_offset_x + content.cursor_x
         y_offset = content.scrolling_offset_y + content.cursor_y
+
+        if self.preview.area_select_mode:
+            self._set_hover_feedback(self.cursor_area, '', '')
+            return True
 
         marker = self._annotation_at(x_offset, y_offset)
         if marker is not None:
@@ -695,6 +836,18 @@ class PreviewController(object):
         # 角标仅展示：消费普通与 Ctrl+点击，不触发链接、反向同步、
         # 放大镜或文字选择。
         if self._annotation_at(x_offset, y_offset) is not None:
+            return True
+
+        # 独立 AI 框选模式：除角标外，左键手势优先于链接、Ctrl+反查、
+        # diff 审阅、放大镜、普通文字拖选和块吸附。
+        if self.preview.area_select_mode:
+            self._cancel_magnifier('area-selection-begin')
+            if self.preview.begin_area_selection(x_offset, y_offset):
+                if content.cursor_x is not None and content.cursor_y is not None:
+                    self._area_last_viewport_pos = (content.cursor_x, content.cursor_y)
+                else:
+                    self._area_last_viewport_pos = None
+                self._update_area_auto_scroll()
             return True
 
         ctrl = (state & Gdk.ModifierType.CONTROL_MASK) != 0
@@ -748,6 +901,10 @@ class PreviewController(object):
 
     def on_primary_button_release(self, content, data):
         x_offset, y_offset = data[:2]
+        if self.preview.area_drag is not None:
+            return self._finish_area_gesture(x_offset, y_offset)
+        if self.preview.area_select_mode:
+            return True
         # 角标从按下到松开都只消费；否则松手可能结束上一次文字选区，
         # 或在旧选区上触发块吸附，破坏「角标无 PDF 操作」的约定。
         if self._annotation_at(x_offset, y_offset) is not None:
@@ -1027,6 +1184,22 @@ class PreviewController(object):
         Ctrl+G       — 跳转到指定页面
         '''
         if keyval == Gdk.KEY_Escape:
+            if self.preview.area_drag is not None:
+                self._stop_area_auto_scroll()
+                self.preview.cancel_area_drag()
+                self._current_cursor = None
+                self.update_cursor()
+                return True
+            if self.preview.area_select_mode:
+                self.preview.clear_area_selection()
+                self.preview.set_area_select_mode(False)
+                return True
+            if self.preview.area_selection is not None:
+                # 已完成但尚未发起下一次 PDF 操作的区域也可直接 Esc 清除。
+                self.preview.clear_area_selection()
+                self._current_cursor = None
+                self.update_cursor()
+                return True
             if self._magnifier_active:
                 self._cancel_magnifier('escape')
                 return True

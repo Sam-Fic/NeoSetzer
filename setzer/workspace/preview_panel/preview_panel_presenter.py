@@ -18,6 +18,7 @@
 
 import os
 
+from setzer.ai_fix.availability import is_ai_agent_enabled
 from setzer.app.service_locator import ServiceLocator
 from setzer.helpers import toast
 from gi.repository import GLib
@@ -124,6 +125,13 @@ class PreviewPanelPresenter(object):
             self.view.recolor_pdf_toggle.set_active(value)
         elif item == 'use_magnifier':
             self.view.magnifier_toggle.set_active(value)
+        elif item == 'ai_fix_enabled':
+            if not value:
+                preview = getattr(self.document, 'preview', None)
+                set_area_mode = getattr(preview, 'set_area_select_mode', None)
+                if callable(set_area_mode):
+                    set_area_mode(False)
+            self.update_buttons()
 
     def on_new_document(self, workspace, document):
         if document.is_buildable_document():
@@ -205,6 +213,9 @@ class PreviewPanelPresenter(object):
         self._stop_snippet_tracking()
 
         if self._connected_preview is not None:
+            if not self._connected_is_typst:
+                self._connected_preview.disconnect('area_mode_changed', self.on_area_mode_changed)
+                self._connected_preview.set_area_select_mode(False)
             self._connected_preview.disconnect('pdf_changed', self.on_pdf_changed)
             if not self._connected_is_typst:
                 self._connected_preview.disconnect('position_changed', self.on_position_changed)
@@ -273,6 +284,7 @@ class PreviewPanelPresenter(object):
                 doc_preview.connect('pdf_changed', self.on_pdf_changed)
                 is_typst = getattr(doc_preview, 'is_typst_preview', False)
                 if not is_typst:
+                    doc_preview.connect('area_mode_changed', self.on_area_mode_changed)
                     doc_preview.connect('position_changed', self.on_position_changed)
                     doc_preview.connect('layout_changed', self.on_layout_changed)
                     doc_preview.connect('pdf_stale_changed', self.on_pdf_stale_changed)
@@ -289,6 +301,40 @@ class PreviewPanelPresenter(object):
             ensure_started = getattr(doc_preview, 'ensure_started', None)
             if ensure_started is not None:
                 ensure_started()
+
+    def on_area_mode_changed(self, preview):
+        active = bool(getattr(preview, 'area_select_mode', False))
+        button = self.view.area_select_toggle
+        if button.get_active() != active:
+            button.set_active(active)
+        available = self._area_tool_available()
+        button.set_sensitive(available)
+        self.view.magnifier_toggle.set_sensitive(available and not active)
+
+    def _area_tool_available(self):
+        doc_preview = getattr(self.document, 'preview', None) if self.document is not None else None
+        has_pdf = doc_preview is not None and doc_preview.poppler_document is not None
+        return (has_pdf and self.mode == 'pdf'
+                and not getattr(doc_preview, 'showing_diff_pdf', False)
+                and is_ai_agent_enabled(self.workspace.settings))
+
+    def _sync_area_tool(self, doc_preview, has_pdf, hide_for_mode):
+        available = (not hide_for_mode and has_pdf
+                     and not getattr(doc_preview, 'showing_diff_pdf', False)
+                     and is_ai_agent_enabled(self.workspace.settings))
+        button = self.view.area_select_toggle
+        ai_enabled = is_ai_agent_enabled(self.workspace.settings)
+        # AI 总开关关闭时入口直接消失，与其它 AI 批注入口一致。
+        button.set_visible(not hide_for_mode and ai_enabled)
+        # 激活后仍须可点击取消，不能把按下态按钮本身设为 insensitive。
+        button.set_sensitive(available)
+        active = bool(getattr(doc_preview, 'area_select_mode', False))
+        if button.get_active() != active:
+            button.set_active(active)
+        if not available and active:
+            doc_preview.set_area_select_mode(False)
+        self.view.magnifier_toggle.set_sensitive(
+            has_pdf and not active and not hide_for_mode)
 
     def on_diff_state_changed(self, preview):
         '''Diff 结果出现/消失：维护工具栏状态，并在必要时落回 pdf。
@@ -1368,7 +1414,8 @@ class PreviewPanelPresenter(object):
         # 隐藏，避免给出点了没反应的按钮。
         if doc_preview is not None and getattr(doc_preview, 'is_typst_preview', False):
             for widget in (self.view.external_viewer_button, self.view.recolor_pdf_toggle,
-                           self.view.magnifier_toggle, self.view.zoom_out_button,
+                           self.view.magnifier_toggle, self.view.area_select_toggle,
+                           self.view.zoom_out_button,
                            self.view.fit_width_button, self.view.zoom_level_button,
                            self.view.zoom_in_button, self.view.page_spin,
                            self.view.paging_of_label):
@@ -1388,6 +1435,7 @@ class PreviewPanelPresenter(object):
         self.view.external_viewer_button.set_visible(not hide_for_mode)
         self.view.recolor_pdf_toggle.set_visible(not hide_for_mode)
         self.view.magnifier_toggle.set_visible(not hide_for_mode)
+        self._sync_area_tool(doc_preview, has_pdf, hide_for_mode)
         self.view.zoom_out_button.set_visible(True)
         self.view.fit_width_button.set_visible(not snippet_mode)
         self.view.zoom_level_button.set_visible(not snippet_mode)

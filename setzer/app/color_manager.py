@@ -28,6 +28,10 @@ class ColorManager():
     # 不透明度令牌：与 style_gtk.css 的 --setzer-opacity-* 对应。
     # Python 侧绘制需要半透明文字/图形时引用这里，不写裸数值。
     OPACITY_DIM = 0.55
+    # AI 框选：外框淡填充、命中元素稍强、边框保持清晰。
+    OPACITY_AREA_FILL = 0.16
+    OPACITY_AREA_HIT = 0.30
+    OPACITY_AREA_STROKE = 0.80
 
     main_window = None
     # 颜色缓存：name -> Gdk.RGBA（lookup_color 的原始结果）。
@@ -64,6 +68,9 @@ class ColorManager():
         'ac_text': 'view_fg_color',
         'highlight_tag_textview': 'accent_color',
         'highlight_tag_preview': 'accent_color',
+        'setzer_overlay_accent': 'accent_color',
+        'setzer_accent_selected': 'accent_color',
+        'setzer_focus_ring': 'accent_color',
         'highlight_begin_end_textview': 'accent_color',
         'dim_fg_color': 'view_fg_color',
         'line_highlighting_color': 'accent_color',

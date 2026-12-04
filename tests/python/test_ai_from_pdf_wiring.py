@@ -74,6 +74,7 @@ _REANCHOR = _load_method('_ai_reanchor_annotation_popover')
 _PDF_ANCHOR = _load_method('_pdf_annotation_anchor')
 _VALID_PDF_ANCHOR = _load_method('_valid_pdf_annotation_anchor')
 _AI_ADD_ANNOTATION = _load_method('ai_add_annotation', enabled=False)
+_AI_ADD_ANNOTATION_ENABLED = _load_method('ai_add_annotation', enabled=True)
 
 
 def _mapping(start=2, end=3):
@@ -162,11 +163,28 @@ class AiFromPdfTest(unittest.TestCase):
             'kind': 'block', 'page': 0, 'rect': (10, 20, 30, 40)}
         self.fake._pdf_annotation_anchor = _PDF_ANCHOR
         self._run(False, _mapping())
+        self.assertEqual(self.fake._pending_pdf_annotation_focus,
+                         {'text': 'x=1', 'kind': 'source'})
         self.assertIs(self.fake._pending_pdf_annotation_target, self.target)
         self.assertIs(self.fake._pending_pdf_annotation_preview, self.preview)
         self.assertEqual(self.fake._pending_pdf_annotation_anchor['page'], 0)
         self.assertEqual(self.fake._pending_pdf_annotation_anchor['rect'],
                          (10, 20, 30, 40))
+
+    def test_area_anchor_reaches_pending_annotation(self):
+        self.preview.pdf_filename = '/p/main.pdf'
+        self.preview.formal_pdf_version = 3
+        self.preview.page_sizes = [(595, 842)]
+        self.preview.showing_diff_pdf = False
+        self.preview.get_selection_payload.return_value = {
+            'kind': 'area', 'page': 0, 'rect': (10, 20, 130, 180),
+            'line_rects': [(10, 20, 100, 35)], 'image_rects': []}
+        self.fake._pdf_annotation_anchor = _PDF_ANCHOR
+        self._run(False, _mapping())
+        self.assertEqual(self.fake._pending_pdf_annotation_anchor['rect'],
+                         (10, 20, 130, 180))
+        self.assertEqual(self.fake._pending_pdf_annotation_focus,
+                         {'text': 'x=1', 'kind': 'source'})
 
     def test_send_branch_uses_sender_without_source_selection(self):
         mapping = _mapping()
@@ -239,7 +257,37 @@ class AiAddAnnotationTest(unittest.TestCase):
         self.assertIsNone(fake._pending_pdf_annotation_target)
         self.assertIsNone(fake._pending_pdf_annotation_preview)
         self.assertIsNone(fake._pending_pdf_annotation_anchor)
+        self.assertIsNone(fake._pending_pdf_annotation_focus)
         fake.workspace.get_active_document.assert_not_called()
+
+
+class AiAnnotationFocusSaveTest(unittest.TestCase):
+
+    def test_pending_focus_is_passed_to_model_on_save(self):
+        buffer = Gtk.TextBuffer()
+        buffer.set_text('selected\n', -1)
+        start = buffer.get_iter_at_offset(0)
+        end = buffer.get_iter_at_offset(8)
+        buffer.select_range(start, end)
+        model = mock.Mock()
+        document = SimpleNamespace(source_buffer=buffer, ai_annotations=model)
+        workspace = mock.Mock()
+        workspace.get_active_document.return_value = document
+        fake = SimpleNamespace(
+            settings=object(), workspace=workspace,
+            _pending_pdf_annotation_target=document,
+            _pending_pdf_annotation_preview=None,
+            _pending_pdf_annotation_anchor=None,
+            _pending_pdf_annotation_focus={'text': 'area text', 'kind': 'pdf-text'},
+            _valid_pdf_annotation_anchor=mock.Mock())
+        fake._present_annotation_popover = mock.Mock()
+        fake._show_file_template_toast = mock.Mock()
+        _AI_ADD_ANNOTATION_ENABLED(fake)
+        on_save = fake._present_annotation_popover.call_args.args[3]
+        on_save('comment', 'preset')
+        self.assertEqual(model.add_from_selection.call_args.kwargs['focus'],
+                         {'text': 'area text', 'kind': 'pdf-text'})
+        self.assertIsNone(fake._pending_pdf_annotation_focus)
 
 
 class PdfAnchorTest(unittest.TestCase):
@@ -248,6 +296,13 @@ class PdfAnchorTest(unittest.TestCase):
         self.preview = SimpleNamespace(
             pdf_filename='/p/./main.pdf', formal_pdf_version=3,
             page_sizes=[(595, 842), (400, 500)], showing_diff_pdf=False)
+
+    def test_area_anchor_uses_page_rect(self):
+        anchor = _PDF_ANCHOR(self.preview, {
+            'kind': 'area', 'page': 1, 'rect': (5, 15, 105, 215),
+            'line_rects': [], 'image_rects': []})
+        self.assertEqual(anchor['page'], 1)
+        self.assertEqual(anchor['rect'], (5, 15, 105, 215))
 
     def test_block_anchor_uses_original_rect_and_formal_version(self):
         anchor = _PDF_ANCHOR(self.preview, {

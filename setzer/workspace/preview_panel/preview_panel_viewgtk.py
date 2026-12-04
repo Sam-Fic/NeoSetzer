@@ -176,6 +176,18 @@ class PreviewPanelView(Gtk.Box):
         self.magnifier_toggle.add_css_class('flat')
         self.toolbar.append(self.magnifier_toggle)
 
+        # AI 矩形框选是独立模式：不改变普通文字选择、链接和块吸附。
+        # edit-select-all-symbolic 是 Adwaita 自带图标，勿用仅第三方主题
+        # 才有的 tool-rectangle-symbolic。
+        self.area_select_toggle = Gtk.ToggleButton()
+        self.area_select_toggle.set_icon_name('edit-select-all-symbolic')
+        area_tooltip = _('Select an area for AI annotation')
+        self.area_select_toggle.set_tooltip_text(area_tooltip)
+        self.area_select_toggle.update_property(
+            [Gtk.AccessibleProperty.LABEL], [area_tooltip])
+        self.area_select_toggle.add_css_class('flat')
+        self.toolbar.append(self.area_select_toggle)
+
         self.recolor_pdf_toggle = Gtk.ToggleButton()
         self.recolor_pdf_toggle.set_icon_name('color-symbolic')
         self.recolor_pdf_toggle.set_tooltip_text(_('Match theme colors'))

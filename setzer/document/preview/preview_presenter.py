@@ -100,6 +100,7 @@ class PreviewPresenter(object):
         self._selection_overlay_cache = dict()
         self._synctex_overlay_cache = dict()
         self._block_overlay_cache = dict()
+        self._area_overlay_cache = dict()
         self._diff_overlay_cache = dict()
 
         # 注册页码徽章按钮的点击回调。徽章现在是真正的 Gtk.Button（在
@@ -131,6 +132,7 @@ class PreviewPresenter(object):
         self._selection_overlay_cache = dict()
         self._synctex_overlay_cache = dict()
         self._block_overlay_cache = dict()
+        self._area_overlay_cache = dict()
         self._diff_overlay_cache = dict()
         if self.preview.poppler_document != None:
             # 成功加载新 PDF 时清除上次的构建失败提示。
@@ -281,6 +283,7 @@ class PreviewPresenter(object):
         self._selection_overlay_cache = dict()
         self._synctex_overlay_cache = dict()
         self._block_overlay_cache = dict()
+        self._area_overlay_cache = dict()
         self._diff_overlay_cache = dict()
         if self.preview.layout != None:
             # Size the canvas-sized drawing area to the full PDF canvas; the
@@ -439,6 +442,8 @@ class PreviewPresenter(object):
         # 文字选择高亮与 synctex 同用 accent 色（无选择时不取色，保持零开销）。
         selection_color = ColorManager.get_ui_color('highlight_tag_preview') if self.preview.text_selection_regions else None
         block_color = ColorManager.get_ui_color('highlight_tag_preview') if self.preview.block_selection else None
+        area = self.preview.get_area_draw_data()
+        area_color = ColorManager.get_ui_color('highlight_tag_preview') if area is not None else None
 
         self.draw_background(ctx, drawing_area, canvas_bg_color)
 
@@ -502,6 +507,7 @@ class PreviewPresenter(object):
                 self.draw_diff_rectangles(ctx, page_number)
                 self.draw_text_selection_rectangles(ctx, page_number, selection_color)
                 self.draw_block_selection(ctx, page_number, block_color)
+                self.draw_area_selection(ctx, page_number, area_color)
                 ctx.restore()
             else:
                 self.draw_rendered_page(ctx, page_number, layout)
@@ -509,6 +515,7 @@ class PreviewPresenter(object):
                 self.draw_diff_rectangles(ctx, page_number)
                 self.draw_text_selection_rectangles(ctx, page_number, selection_color)
                 self.draw_block_selection(ctx, page_number, block_color)
+                self.draw_area_selection(ctx, page_number, area_color)
 
             # per-page advance：每页实际高 + gap（而非统一 page_step）。
             ctx.transform(cairo.Matrix(1, 0, 0, 1, 0, page_heights[page_number] + page_gap))
@@ -900,6 +907,92 @@ class PreviewPresenter(object):
         ctx.set_source_rgba(block_color.red, block_color.green, block_color.blue, 0.25)
         ctx.fill_preserve()
         ctx.set_source_rgba(block_color.red, block_color.green, block_color.blue, 0.8)
+        ctx.set_line_width(1.0)
+        ctx.stroke()
+
+    def _get_area_overlay(self, page, selection, layout, sw, sh):
+        '''区域外框 + 实际命中的文字/图片；points → 纹理 device 像素。'''
+        if sw <= 0 or sh <= 0:
+            return None
+        original_width, original_height = layout.get_page_original_size(page)
+        dx = layout.scale_factor * sw / int(original_width)
+        dy = layout.scale_factor * sh / int(original_height)
+        fill_color = ColorManager.get_ui_color('setzer_overlay_accent')
+        selected_color = ColorManager.get_ui_color('setzer_accent_selected')
+        stroke_color = ColorManager.get_ui_color('setzer_focus_ring')
+        rect = selection['rect']
+        hit_rects = list(selection.get('line_rects') or [])
+        hit_rects.extend(selection.get('image_rects') or [])
+        device_rect = tuple(value * (dx if index % 2 == 0 else dy)
+                            for index, value in enumerate(rect))
+        device_hits = [tuple(value * (dx if index % 2 == 0 else dy)
+                             for index, value in enumerate(hit))
+                       for hit in hit_rects]
+        key = (device_rect, tuple(device_hits), sw, sh,
+               fill_color.red, fill_color.green, fill_color.blue, fill_color.alpha,
+               selected_color.red, selected_color.green, selected_color.blue, selected_color.alpha,
+               stroke_color.red, stroke_color.green, stroke_color.blue, stroke_color.alpha)
+        entry = self._area_overlay_cache.get(page)
+        if entry is not None and entry[1] == key:
+            return entry[0]
+        if entry is not None and entry[0].get_width() == sw and entry[0].get_height() == sh:
+            overlay = entry[0]
+        else:
+            overlay = cairo.ImageSurface(cairo.FORMAT_ARGB32, sw, sh)
+        ctx = cairo.Context(overlay)
+        ctx.set_operator(cairo.Operator.CLEAR)
+        ctx.paint()
+        ctx.set_operator(cairo.Operator.OVER)
+        for x1, y1, x2, y2 in device_hits:
+            ctx.rectangle(x1, y1, x2 - x1, y2 - y1)
+        ctx.set_source_rgba(selected_color.red, selected_color.green,
+                            selected_color.blue, ColorManager.OPACITY_AREA_HIT)
+        ctx.fill()
+        x1, y1, x2, y2 = device_rect
+        ctx.rectangle(x1, y1, x2 - x1, y2 - y1)
+        ctx.set_source_rgba(fill_color.red, fill_color.green,
+                            fill_color.blue, ColorManager.OPACITY_AREA_FILL)
+        ctx.fill_preserve()
+        ctx.set_source_rgba(stroke_color.red, stroke_color.green,
+                            stroke_color.blue, ColorManager.OPACITY_AREA_STROKE)
+        ctx.set_line_width(max(dx, 1.0))
+        ctx.stroke()
+        self._area_overlay_cache[page] = (overlay, key)
+        return overlay
+
+    def draw_area_selection(self, ctx, page_number, area_color):
+        '''绘制 AI 框选；area_color 仅用于判断本帧是否需要取色/绘制。'''
+        selection = self.preview.get_area_draw_data()
+        if area_color is None or selection is None or selection['page'] != page_number:
+            return
+        layout = self.preview.layout
+        rendered = self.page_renderer.rendered_pages.get(page_number)
+        surface = rendered[0] if rendered is not None else None
+        if isinstance(surface, cairo.ImageSurface):
+            overlay = self._get_area_overlay(page_number, selection, layout,
+                                             surface.get_width(), surface.get_height())
+            if overlay is not None:
+                self._paint_device_overlay(ctx, overlay, layout, page_number,
+                                           surface.get_width(), surface.get_height())
+                return
+        # 纹理未就绪时的短暂矢量回退，同样使用语义色令牌。
+        scale = layout.scale_factor
+        fill_color = ColorManager.get_ui_color('setzer_overlay_accent')
+        selected_color = ColorManager.get_ui_color('setzer_accent_selected')
+        stroke_color = ColorManager.get_ui_color('setzer_focus_ring')
+        for rect in list(selection.get('line_rects') or []) + list(selection.get('image_rects') or []):
+            x1, y1, x2, y2 = rect
+            ctx.rectangle(x1 * scale, y1 * scale, (x2 - x1) * scale, (y2 - y1) * scale)
+        ctx.set_source_rgba(selected_color.red, selected_color.green,
+                            selected_color.blue, ColorManager.OPACITY_AREA_HIT)
+        ctx.fill()
+        x1, y1, x2, y2 = selection['rect']
+        ctx.rectangle(x1 * scale, y1 * scale, (x2 - x1) * scale, (y2 - y1) * scale)
+        ctx.set_source_rgba(fill_color.red, fill_color.green,
+                            fill_color.blue, ColorManager.OPACITY_AREA_FILL)
+        ctx.fill_preserve()
+        ctx.set_source_rgba(stroke_color.red, stroke_color.green,
+                            stroke_color.blue, ColorManager.OPACITY_AREA_STROKE)
         ctx.set_line_width(1.0)
         ctx.stroke()
 

@@ -128,6 +128,15 @@ class Preview(Observable):
         self._block_cache = dict()
         self._block_request_id = 0
 
+        # ---- AI 矩形框选（独立模式，单页、PDF points top-down）----
+        # area_drag 只存在于一次左键手势中；area_selection 在松开后保留，
+        # 供 presenter 绘制与 Actions 取 payload。二者都不复用普通文字或
+        # 块选择字段，因此切换工具不会改写普通复制/吸附的语义。
+        self.area_select_mode = False
+        self.area_drag = None
+        self.area_selection = None
+        self._area_image_rects_cache = dict()
+
         self.poppler_document = None
         # 内存 PDF 文档版本号：仅在成功加载新 Poppler 文档时递增。页面渲染
         # 缓存（PreviewPageRenderer）用它做失效判断——编译期间磁盘上的 PDF
@@ -473,6 +482,9 @@ class Preview(Observable):
 
         替换上一个（仍显示中的）选择。区域立即重算（首帧只有锚点，
         通常得到空区域）。'''
+        # 新一轮普通文字操作取代旧的 AI 区域 payload，但不清空文字选区
+        # 自身之外的任何普通选择状态。
+        self.clear_area_selection()
         self.text_selection = {'anchor': (doc_x, doc_y), 'head': (doc_x, doc_y)}
         self.text_selection_dragging = True
         self.text_selection_text = None
@@ -562,6 +574,7 @@ class Preview(Observable):
     def snap_block_at(self, doc_x, doc_y):
         '''无拖动单击：块吸附。整图走 get_image_mapping（同步、内存）；
         否则后台线程反查源码块 + 正向逐行并集矩形。均无命中不产生选择。'''
+        self.clear_area_selection()
         hit = self.page_point_from_doc_offsets(doc_x, doc_y)
         if hit is None:
             return
@@ -631,8 +644,255 @@ class Preview(Observable):
         self.view.drawing_area.queue_draw()
         return False
 
+    def set_area_select_mode(self, enabled):
+        '''开关 AI 框选工具；模式本身不持久化。'''
+        enabled = bool(enabled)
+        if self.area_select_mode == enabled:
+            return
+        self.area_select_mode = enabled
+        if not enabled:
+            if self.area_drag is not None:
+                # 中途关闭工具：实时命中的只是未完成手势，不能残留为
+                # 可提交区域；正常松开时 drag 已为 None，完成区域保留。
+                self.clear_area_selection()
+            else:
+                self.cancel_area_drag()
+        else:
+            # 每次重新进入工具都从新框开始，但不主动破坏普通文字选区；
+            # 真正按下并开始框选时再清理块吸附高亮。
+            self.clear_area_selection()
+        self.add_change_code('area_mode_changed')
+        self.view.drawing_area.queue_draw()
+
+    def begin_area_selection(self, doc_x, doc_y):
+        '''在页面内按下：记录 0-based 页与未旋转 points 锚点。'''
+        if not self.area_select_mode:
+            return False
+        hit = self.page_point_from_doc_offsets(doc_x, doc_y)
+        if hit is None:
+            return False
+        page, x, y = hit
+        self.clear_area_selection()
+        self.clear_block_selection()
+        self.area_drag = {
+            'page': page,
+            'anchor': (x, y),
+            'current': (x, y),
+            'display_anchor': (doc_x, doc_y),
+            'display_head': (doc_x, doc_y),
+        }
+        self.view.drawing_area.queue_draw()
+        return True
+
+    def update_area_selection(self, doc_x, doc_y):
+        '''更新当前页内终点；拖入页缝/页外时钳制回起始页。'''
+        drag = self.area_drag
+        if drag is None or self.layout is None:
+            return False
+        page = drag['page']
+        page_top = self.layout.get_page_top(page)
+        page_w = self.layout.get_page_width(page)
+        page_h = self.layout.get_page_height(page)
+        if page_top is None or page_w is None or page_h is None:
+            return False
+        margin = self.layout.get_horizontal_margin(self.view.get_viewport_width())
+        local_x = min(max(doc_x - margin, 0.0), page_w)
+        local_y = min(max(doc_y - page_top, 0.0), page_h)
+        x, y = self._displayed_to_unrotated(local_x, local_y, self.layout, page)
+        changed = drag['current'] != (x, y)
+        drag['current'] = (x, y)
+        drag['display_head'] = (margin + local_x, page_top + local_y)
+        if changed:
+            rect = annotation_geometry.clamp_rect_to_page(
+                (*drag['anchor'], x, y), *self.page_sizes[page])
+            if rect is not None:
+                # 拖动中只做字形/图片命中，不重复提取整页文本；松开时再
+                # 生成 focus 文本。命中盒让用户立刻看出哪些元素会被纳入。
+                self.area_selection = self._compute_area_selection(
+                    page, rect, extract_text=False)
+            else:
+                self.area_selection = None
+            self.view.drawing_area.queue_draw()
+        return changed
+
+    def area_drag_display_rect(self):
+        '''当前拖动框在页面局部 display CSS 坐标中的矩形（供绘制/测试）。'''
+        drag = self.area_drag
+        if drag is None:
+            return None
+        ax, ay = drag['display_anchor']
+        hx, hy = drag['display_head']
+        return (min(ax, hx), min(ay, hy), max(ax, hx), max(ay, hy))
+
+    def finish_area_selection(self):
+        '''松开并计算命中；原地小单击返回 None 且不结束工具模式。'''
+        drag = self.area_drag
+        if drag is None:
+            return None
+        ax, ay = drag['display_anchor']
+        hx, hy = drag['display_head']
+        is_click = abs(hx - ax) < 3 and abs(hy - ay) < 3
+        page = drag['page']
+        rect = None if is_click else annotation_geometry.clamp_rect_to_page(
+            (*drag['anchor'], *drag['current']), *self.page_sizes[page])
+        self.area_drag = None
+        if rect is None:
+            self.area_selection = None
+            self.view.drawing_area.queue_draw()
+            return None
+        self.area_selection = self._compute_area_selection(page, rect)
+        self.view.drawing_area.queue_draw()
+        # 是否退出工具由 controller 按“有无可映射命中”决定；Preview 的
+        # finish 只负责几何与 payload，便于测试和其它调用方复用。
+        return self.area_selection
+
+    def cancel_area_drag(self):
+        if self.area_drag is None:
+            return
+        self.area_drag = None
+        self.view.drawing_area.queue_draw()
+
+    def clear_area_selection(self):
+        changed = self.area_drag is not None or self.area_selection is not None
+        self.area_drag = None
+        self.area_selection = None
+        if changed:
+            self.view.drawing_area.queue_draw()
+
+    def clear_area_for_context_change(self):
+        '''PDF、布局或旋转变化后，旧页坐标不能继续使用。'''
+        self.clear_area_selection()
+
+    def _get_area_image_rects(self, page):
+        cached = self._area_image_rects_cache.get(page)
+        if cached is not None:
+            return cached
+        try:
+            poppler_page = self.poppler_document.get_page(page)
+            rects = [(m.area.x1, m.area.y1, m.area.x2, m.area.y2)
+                     for m in (poppler_page.get_image_mapping() or [])]
+        except Exception:
+            rects = []
+        self._area_image_rects_cache[page] = rects
+        return rects
+
+    def _compute_area_selection(self, page, rect, extract_text=True):
+        '''按实质相交收集文字字形与图片，并保留首末实际命中盒。'''
+        glyph_hits = []
+        glyphs = self._get_text_layout_glyphs(page) or []
+        for glyph_index, glyph in enumerate(glyphs):
+            glyph_rect = (glyph.x1, glyph.y1, glyph.x2, glyph.y2)
+            if annotation_geometry.substantial_intersection(rect, glyph_rect):
+                glyph_hits.append((glyph_index, glyph_rect))
+        image_hits = [image_rect for image_rect in self._get_area_image_rects(page)
+                      if annotation_geometry.substantial_intersection(rect, image_rect)]
+        def _image_intersection_area(image_rect):
+            intersection = annotation_geometry.rect_intersection(rect, image_rect)
+            if intersection is None:
+                return 0.0
+            return ((intersection[2] - intersection[0])
+                    * (intersection[3] - intersection[1]))
+
+        image_hits.sort(key=_image_intersection_area, reverse=True)
+
+        # 同一行的连续字符合并为文本片段；跨行/跳词不把中间空白当成已选。
+        line_groups = {}
+        line_order = []
+        if glyph_hits:
+            hit_indices = {glyph_index for glyph_index, _rect in glyph_hits}
+            lines = self._get_text_layout_lines(page, glyphs)
+            for line_index, (_y1, _y2, entries) in enumerate(lines):
+                selected = [(glyph_index, glyph) for glyph_index, glyph in entries
+                            if glyph_index in hit_indices]
+                if selected:
+                    line_groups[line_index] = selected
+                    line_order.append(line_index)
+
+        line_rects = []
+        text_parts = []
+        first_text_rect = None
+        last_text_rect = None
+        poppler_page = None
+        if extract_text and line_order:
+            try:
+                poppler_page = self.poppler_document.get_page(page)
+            except Exception:
+                poppler_page = None
+        for line_index in line_order:
+            entries = line_groups[line_index]
+            # 相邻索引合成一个盒；不相邻的命中词分别保留，供映射取中心。
+            runs = []
+            run = [entries[0]]
+            for entry in entries[1:]:
+                if entry[0] == run[-1][0] + 1:
+                    run.append(entry)
+                else:
+                    runs.append(run)
+                    run = [entry]
+            runs.append(run)
+            line_texts = []
+            for run in runs:
+                boxes = [entry[1] for entry in run]
+                run_rect = (min(g.x1 for g in boxes), min(g.y1 for g in boxes),
+                            max(g.x2 for g in boxes), max(g.y2 for g in boxes))
+                line_rects.append(run_rect)
+                first_text_rect = first_text_rect or run_rect
+                last_text_rect = run_rect
+                text = ''
+                if poppler_page is not None:
+                    try:
+                        line_rect = Poppler.Rectangle()
+                        line_rect.x1, line_rect.y1, line_rect.x2, line_rect.y2 = run_rect
+                        text = poppler_page.get_selected_text(
+                            Poppler.SelectionStyle.GLYPH, line_rect) or ''
+                    except Exception:
+                        text = ''
+                text = text.strip()
+                if text:
+                    line_texts.append(text)
+            if line_texts:
+                text_parts.append(' '.join(line_texts))
+
+        return {
+            'page': page,
+            'rect': rect,
+            'center': ((rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2),
+            'line_rects': line_rects,
+            'image_rects': image_hits,
+            'first_text_rect': first_text_rect,
+            'last_text_rect': last_text_rect,
+            'text': '\n'.join(text_parts),
+        }
+
+    def get_area_draw_data(self):
+        '''当前区域的绘制数据；尚未产生命中的首帧也画拖动外框。'''
+        if self.area_selection is not None:
+            return self.area_selection
+        drag = self.area_drag
+        if drag is None:
+            return None
+        rect = annotation_geometry.clamp_rect_to_page(
+            (*drag['anchor'], *drag['current']), *self.page_sizes[drag['page']])
+        if rect is None:
+            return None
+        return {'page': drag['page'], 'rect': rect,
+                'line_rects': [], 'image_rects': []}
+
     def get_selection_payload(self):
-        '''当前选择（块优先）的纯数据 payload，供 PDF→源码映射入口使用。'''
+        '''当前选择（区域、块、文字依次）的纯数据 payload。'''
+        if self.area_selection is not None:
+            selection = self.area_selection
+            return {
+                'kind': 'area',
+                'page': selection['page'],
+                'rect': tuple(selection['rect']),
+                'center': tuple(selection['center']),
+                'line_rects': list(selection.get('line_rects') or []),
+                'image_rects': list(selection.get('image_rects') or []),
+                'first_text_rect': selection.get('first_text_rect'),
+                'last_text_rect': selection.get('last_text_rect'),
+                'text': selection.get('text') or '',
+            }
         if self.block_selection is not None:
             block = self.block_selection
             x1, y1, x2, y2 = block['rect']
@@ -1131,6 +1391,8 @@ class Preview(Observable):
             self._text_selection_page_cache = dict()
             self._block_cache = dict()
             self.block_selection = None
+            self._area_image_rects_cache = dict()
+            self.clear_area_for_context_change()
             self.page_sizes = []
             for i in range(self.poppler_document.get_n_pages()):
                 size = self.poppler_document.get_page(i).get_size()
@@ -2314,6 +2576,10 @@ class Preview(Observable):
             pass
         try:
             self.presenter.cancel_fade_loop()
+        except AttributeError:
+            pass
+        try:
+            self.controller._stop_area_auto_scroll()
         except AttributeError:
             pass
         self._stop_external_pdf_monitor()
