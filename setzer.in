@@ -110,6 +110,7 @@ from setzer.app.font_manager import FontManager
 from setzer.app.ui_zoom import UIZoomManager
 from setzer.app.update_checker import UpdateChecker
 from setzer.helpers import animation_prefs
+from setzer.helpers import config_dir_migration
 from setzer.popovers.popover_manager import PopoverManager
 from setzer.app.latex_db import LaTeXDB
 from setzer.settings.document_settings import DocumentSettings
@@ -123,7 +124,7 @@ install_exception_handler()
 class MainApplicationController(Adw.Application):
 
     def __init__(self):
-        Adw.Application.__init__(self, application_id='org.cvfosammmm.Setzer',
+        Adw.Application.__init__(self, application_id='org.cvfosammmm.NeoSetzer',
                                  flags=Gio.ApplicationFlags.HANDLES_OPEN)
 
         self.is_active = False
@@ -214,6 +215,15 @@ class MainApplicationController(Adw.Application):
         Adw.Application.do_shutdown(self)
 
     def activate(self):
+        # 首次运行时做一次性目录迁移：品牌改名后配置目录由
+        # ~/.config/setzer/ 改为 ~/.config/neosetzer/，用户数据目录随 app id
+        # 由 org.cvfosammmm.Setzer 改为 org.cvfosammmm.NeoSetzer。旧目录保留
+        # 为备份（复制而非移动），用户确认新版本正常后可自行删除。
+        #
+        # 必须在读设置之前做：get_settings() 会走 get_config_folder()，
+        # 那时配置目录已迁移到位；用户数据目录的迁移则不依赖设置，
+        # 但要早于任何读写模板的代码。
+        config_dir_migration.migrate_user_data_dir(GLib.get_user_data_dir())
         # 先读取用户语言偏好，再初始化 gettext，使界面语言选择生效
         self.settings = ServiceLocator.get_settings()
         lang = self.settings.get_value('preferences', 'language') or None
@@ -484,7 +494,7 @@ exit_status = main_controller.run(sys.argv)
 if main_controller.local_new_document:
     try:
         bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
-        bus.call_sync('org.cvfosammmm.Setzer', '/org/cvfosammmm/Setzer',
+        bus.call_sync('org.cvfosammmm.NeoSetzer', '/org/cvfosammmm/NeoSetzer',
                       'org.freedesktop.Application', 'ActivateAction',
                       GLib.Variant('(sava{sv})', ('new-document', [], {})),
                       None, Gio.DBusCallFlags.NONE, 2000, None)

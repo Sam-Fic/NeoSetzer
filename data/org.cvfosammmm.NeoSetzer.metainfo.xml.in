@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-    <id>org.cvfosammmm.Setzer</id>
+    <id>org.cvfosammmm.NeoSetzer</id>
     <metadata_license>CC0-1.0</metadata_license>
     <project_license>GPL-3.0-or-later</project_license>
     <content_rating type="oars-1.1" />
@@ -24,8 +24,8 @@
         </ul>
     </description>
 
-    <launchable type="desktop-id">org.cvfosammmm.Setzer.desktop</launchable>
-    <icon type="stock">org.cvfosammmm.Setzer</icon>
+    <launchable type="desktop-id">org.cvfosammmm.NeoSetzer.desktop</launchable>
+    <icon type="stock">org.cvfosammmm.NeoSetzer</icon>
     <categories>
         <category>Science</category>
         <category>Office</category>
@@ -57,7 +57,7 @@
     <url type="translate">https://hosted.weblate.org/engage/setzer/</url>
 
     <provides>
-        <id>org.cvfosammmm.Setzer.desktop</id>
+        <id>org.cvfosammmm.NeoSetzer.desktop</id>
     </provides>
 
     <supports>

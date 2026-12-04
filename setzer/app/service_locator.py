@@ -29,6 +29,7 @@ import os, os.path
 import warnings
 
 import setzer.settings.settings as settingscontroller
+from setzer.helpers import config_dir_migration
 
 
 class ServiceLocator():
@@ -121,7 +122,11 @@ class ServiceLocator():
         return ServiceLocator.settings
 
     def get_config_folder():
-        return os.path.join(GLib.get_user_config_dir(), 'setzer')
+        # 品牌改名后配置目录由 ~/.config/setzer/ 改为 ~/.config/neosetzer/。
+        # 首次运行时做一次性迁移（旧目录复制到新目录，旧目录保留为备份），
+        # 避免用户升级后看起来「设置、工作区、代码片段全丢」。
+        return config_dir_migration.migrate_or_resolve_config_folder(
+            GLib.get_user_config_dir())
 
     def set_setzer_version(setzer_version):
         ServiceLocator.setzer_version = setzer_version

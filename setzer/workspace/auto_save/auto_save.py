@@ -20,7 +20,7 @@
 仿 auto_build.AutoBuild 模式：每个文档一个去抖定时器，监听
 document.source_buffer 的 'changed' 信号（Document 已通过 on_change 转发为
 自身 'changed' Observable 信号）。当用户停止编辑 delay 秒后，把缓冲区内容
-写入 ~/.config/setzer/autosave/<hash>.tex，并维护 manifest.json 记录原始
+写入 ~/.config/neosetzer/autosave/<hash>.tex，并维护 manifest.json 记录原始
 文件名/显示名/时间戳。
 
 清理时机：

@@ -28,7 +28,7 @@ from setzer.helpers.file_io import read_text_with_encoding
 
 
 class AutosaveRecoveryDialog(object):
-    '''启动时若检测到 ~/.config/setzer/autosave/ 下有残留临时文件，
+    '''启动时若检测到 ~/.config/neosetzer/autosave/ 下有残留临时文件，
     弹此对话框让用户选择恢复或丢弃。
 
     恢复策略：对每个 manifest 条目创建一个新 untitled 文档，把临时文件

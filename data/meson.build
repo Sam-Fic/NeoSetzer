@@ -5,8 +5,8 @@ if host_machine.system() != 'windows'
   # .desktop file（i18n.merge_file 走 msgfmt --desktop，把 po 里
   # Name/GenericName/Comment/Keywords/Actions 的翻译合并进安装产物）
   desktop_file = i18n.merge_file(
-    input:  files('org.cvfosammmm.Setzer.desktop'),
-    output: 'org.cvfosammmm.Setzer.desktop',
+    input:  files('org.cvfosammmm.NeoSetzer.desktop'),
+    output: 'org.cvfosammmm.NeoSetzer.desktop',
     type: 'desktop',
     po_dir: join_paths(meson.source_root(), 'po'),
     install: true,
@@ -15,26 +15,26 @@ if host_machine.system() != 'windows'
 
   # icon
   install_data(
-    files('org.cvfosammmm.Setzer.svg'),
+    files('org.cvfosammmm.NeoSetzer.svg'),
     install_dir: join_paths(datadir, 'icons', 'hicolor', 'scalable', 'apps'),
   )
 
   # symbolic app icon
   install_data(
-    files('resources/icons/hicolor/scalable/apps/org.cvfosammmm.Setzer-symbolic.svg'),
+    files('resources/icons/hicolor/scalable/apps/org.cvfosammmm.NeoSetzer-symbolic.svg'),
     install_dir: join_paths(datadir, 'icons', 'hicolor', 'scalable', 'apps'),
   )
 
   # MIME type
   install_data(
-    files('org.cvfosammmm.Setzer.mime.xml'),
+    files('org.cvfosammmm.NeoSetzer.mime.xml'),
     install_dir: join_paths(datadir, 'mime', 'packages'),
   )
 
   # metainfo
   metainfo_file = i18n.merge_file(
-    input:  files('org.cvfosammmm.Setzer.metainfo.xml.in'),
-    output: 'org.cvfosammmm.Setzer.metainfo.xml',
+    input:  files('org.cvfosammmm.NeoSetzer.metainfo.xml.in'),
+    output: 'org.cvfosammmm.NeoSetzer.metainfo.xml',
     type: 'xml',
     po_dir: join_paths(meson.source_root(), 'po'),
     install: true,

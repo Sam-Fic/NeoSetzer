@@ -55,7 +55,7 @@ class SpellCheckingWordsView(DialogView):
         content.set_margin_start(12)
         content.set_margin_end(12)
 
-        # --- 用户词典（持久化到 ~/.config/setzer/spellchecking_pwl.txt）---
+        # --- 用户词典（持久化到 ~/.config/neosetzer/spellchecking_pwl.txt）---
         self.dictionary_group = Adw.PreferencesGroup()
         self.dictionary_group.set_title(_('User Dictionary'))
         self.dictionary_group.set_description(_(

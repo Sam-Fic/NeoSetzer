@@ -38,7 +38,7 @@ class AboutDialog(object):
     def setup(self):
         self.view = Adw.AboutDialog()
         self.view.set_application_name('NeoSetzer')
-        self.view.set_application_icon('org.cvfosammmm.Setzer')
+        self.view.set_application_icon('org.cvfosammmm.NeoSetzer')
         self.view.set_version(ServiceLocator.get_setzer_version())
         self.view.set_developer_name('Robert Griesel, Sam-Fic')
         self.view.set_copyright('© 2017-present Robert Griesel, Sam-Fic')

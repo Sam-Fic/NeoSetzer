@@ -1,5 +1,7 @@
 {
-    "id" : "org.cvfosammmm.Setzer",
+    "_comment_status": "本 fork 未上架 Flathub（上游 Setzer 在 Flathub 上的 id 是 org.cvfosammmm.Setzer，与本 manifest 的 id 不同，两者不能共存）。此文件仅供自行 flatpak-builder 构建参考；下划线开头的字段会被 flatpak-builder 忽略（仅告警）。",
+    "_comment_build": "带完整 TeX Live 的包体积很大（1-2 GB），构建耗时长；详见 docs/packaging/debian.md。",
+    "id" : "org.cvfosammmm.NeoSetzer",
     "runtime" : "org.gnome.Platform",
     "runtime-version" : "50",
     "sdk" : "org.gnome.Sdk",

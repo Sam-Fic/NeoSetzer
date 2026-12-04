@@ -139,7 +139,7 @@ class SpellChecker(object):
 
     词典对象按语言进程级共享（hunspell 词典加载昂贵）；「忽略」词表为
     会话级（跨文档生效、不落盘）；「加入词典」写入用户词表文件
-    ~/.config/setzer/spellchecking_pwl.txt（enchant DictWithPWL 自管）。
+    ~/.config/neosetzer/spellchecking_pwl.txt（enchant DictWithPWL 自管）。
     '''
 
     # lang tag -> enchant.DictWithPWL（进程级缓存）
@@ -439,7 +439,7 @@ class SpellChecker(object):
         cls.recheck_all_documents()
 
     def add_to_dictionary(self, word):
-        '''写入用户词表（~/.config/setzer/spellchecking_pwl.txt），随后重查所有文档。'''
+        '''写入用户词表（~/.config/neosetzer/spellchecking_pwl.txt），随后重查所有文档。'''
         if self.dict is None:
             return
         try:

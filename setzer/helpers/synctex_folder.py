@@ -19,7 +19,7 @@
 
 旧实现把完整 .tex 路径做 base64-urlsafe 编码直接当文件夹名。base64
 会把路径 *放大*（约 4/3 长度 + padding），当文件名较长时（实测 133 字符
-的 .tex 路径放大到约 184 字符），加上 ``~/.config/setzer/`` 前缀后超过
+的 .tex 路径放大到约 184 字符），加上 ``~/.config/neosetzer/`` 前缀后超过
 Linux 常见 255 字节文件名上限，触发 ``OSError: [Errno 36] File name too
 long``。该异常在 build 线程中未捕获，导致 ``_on_query_done`` 永不被调度，
 UI 编译计数器无限增长（soft-hang）。

@@ -31,6 +31,7 @@ from setzer.dialogs.document_wizard.pages.page_beamer_settings import BeamerSett
 from setzer.dialogs.document_wizard.pages.page_general_settings import GeneralSettingsPage
 from setzer.dialogs.document_wizard import page_map
 from setzer.app.service_locator import ServiceLocator
+from setzer.helpers import config_dir_migration
 from setzer.app.latex_db import LaTeXDB
 from setzer.dialogs.document_wizard.user_document_templates import (
     TemplateStoreError,
@@ -56,7 +57,6 @@ KOMA_CLASS_TO_STANDARD = {
 # pickle.dumps(current_values) 存为 bytes）。settings.json 迁移完成后
 # presets 字段是 dict，此处 isinstance(bytes) 分支不再触发。后续可移除。
 import pickle
-import os
 
 
 # on_keypress 每次按键都跑，模块级预计算避免每次 C 查表。
@@ -290,8 +290,11 @@ class DocumentWizard(object):
     # ---- 用户 LaTeX 源模板（上游 #205） -------------------------------
     def get_document_template_store(self):
         '''Return the private XDG data store for immutable source snapshots.'''
-        return UserDocumentTemplateStore(os.path.join(
-            GLib.get_user_data_dir(), 'org.cvfosammmm.Setzer'))
+        # app id 改名后用户数据目录随之变化（org.cvfosammmm.Setzer →
+        # org.cvfosammmm.NeoSetzer）。旧目录的迁移在应用启动时统一完成
+        # （见 setzer.in 的 migrate_user_data_dir 调用），这里只取路径。
+        return UserDocumentTemplateStore(
+            config_dir_migration.user_data_path(GLib.get_user_data_dir()))
 
     def get_document_templates(self):
         try:
