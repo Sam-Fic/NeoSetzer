@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: NeoSetzer\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-05 04:49+0800\n"
+"POT-Creation-Date: 2026-12-05 23:16+0800\n"
 "PO-Revision-Date: 2026-07-27\n"
 "Last-Translator: NeoSetzer contributors\n"
 "Language-Team: Chinese (Simplified)\n"
@@ -378,7 +378,7 @@ msgstr "此系统不支持内嵌终端。"
 
 #: setzer/ai_fix/agent_session.py:142 setzer/ai_fix/annotation_sender.py:267
 #: setzer/dialogs/build_log/build_log_dialog_controller.py:464
-#: setzer/workspace/headerbar/headerbar.py:451
+#: setzer/workspace/headerbar/headerbar.py:452
 #: setzer/workspace/sidebar/git/git_section.py:566
 msgid "No agent tool configured. Add one in Preferences → General → AI Settings."
 msgstr "未配置 Agent 工具。请在首选项 → 常规 → AI 设置中添加。"
@@ -388,7 +388,7 @@ msgstr "未配置 Agent 工具。请在首选项 → 常规 → AI 设置中添�
 #: setzer/ai_fix/annotation_sender.py:220
 #: setzer/dialogs/build_log/build_log_dialog_controller.py:453
 #: setzer/dialogs/build_log/build_log_dialog_controller.py:525
-#: setzer/workspace/headerbar/headerbar.py:435
+#: setzer/workspace/headerbar/headerbar.py:436
 #: setzer/workspace/sidebar/ai_page/ai_page.py:443
 msgid "Please save the document first"
 msgstr "请先保存文档"
@@ -505,10 +505,10 @@ msgstr "Agent 进程将停止，对话内容将丢失。"
 #: setzer/dialogs/project_build_configuration_viewgtk.py:340
 #: setzer/dialogs/replace_confirmation/replace_confirmation.py:56
 #: setzer/document/preview/diff_change_dialog.py:76
-#: setzer/document/preview/preview_controller.py:1153
+#: setzer/document/preview/preview_controller.py:1162
 #: setzer/popovers/document_switcher/document_switcher_viewgtk.py:98
-#: setzer/workspace/actions/actions.py:576
-#: setzer/workspace/actions/actions.py:714
+#: setzer/workspace/actions/actions.py:579
+#: setzer/workspace/actions/actions.py:717
 #: setzer/workspace/sidebar/document_structure_page/structure.py:469
 #: setzer/workspace/sidebar/document_structure_page/structure.py:624
 #: setzer/workspace/sidebar/git/git_section.py:811
@@ -538,13 +538,13 @@ msgstr "没有可发送的批注"
 
 #: setzer/ai_fix/annotation_sender.py:88 setzer/ai_fix/annotation_sender.py:123
 #: setzer/dialogs/build_log/build_log_dialog_controller.py:448
-#: setzer/workspace/headerbar/headerbar.py:431
+#: setzer/workspace/headerbar/headerbar.py:432
 msgid "No active document"
 msgstr "当前没有打开的文档"
 
 #: setzer/ai_fix/annotation_sender.py:94
-#: setzer/workspace/actions/actions.py:1501
-#: setzer/workspace/actions/actions.py:1657
+#: setzer/workspace/actions/actions.py:1504
+#: setzer/workspace/actions/actions.py:1677
 msgid "Select some text first"
 msgstr "请先选择文本"
 
@@ -557,7 +557,7 @@ msgstr "已复制到剪贴板"
 
 #: setzer/ai_fix/annotation_sender.py:200
 #: setzer/dialogs/build_log/build_log_dialog_controller.py:442
-#: setzer/workspace/headerbar/headerbar.py:425
+#: setzer/workspace/headerbar/headerbar.py:426
 msgid "AI agent is disabled. Enable it in Preferences → General → AI Settings."
 msgstr "AI 代理已禁用。请在首选项 → 常规 → AI 设置中启用。"
 
@@ -789,9 +789,9 @@ msgstr "剪切"
 
 #: setzer/command_palette/catalog.py:100
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:200
-#: setzer/document/preview/context_menu/context_menu.py:135
-#: setzer/document/preview/context_menu/context_menu.py:148
-#: setzer/document/preview/context_menu/context_menu.py:219
+#: setzer/document/preview/context_menu/context_menu.py:130
+#: setzer/document/preview/context_menu/context_menu.py:143
+#: setzer/document/preview/context_menu/context_menu.py:214
 #: setzer/popovers/context_menu/context_menu_viewgtk.py:194
 #: setzer/workspace/sidebar/document_structure_page/todos_viewgtk.py:98
 msgid "Copy"
@@ -991,8 +991,8 @@ msgid "Preview"
 msgstr "预览"
 
 #: setzer/command_palette/catalog.py:135
-#: setzer/document/preview/context_menu/context_menu.py:155
-#: setzer/document/preview/context_menu/context_menu.py:227
+#: setzer/document/preview/context_menu/context_menu.py:150
+#: setzer/document/preview/context_menu/context_menu.py:222
 msgid "Search in PDF"
 msgstr "在 PDF 中搜索"
 
@@ -1017,7 +1017,7 @@ msgid "Diff View"
 msgstr "Diff 视图"
 
 #: setzer/command_palette/catalog.py:141
-#: setzer/document/preview/context_menu/context_menu.py:203
+#: setzer/document/preview/context_menu/context_menu.py:198
 msgid "Refresh Diff"
 msgstr "刷新 Diff"
 
@@ -3106,7 +3106,7 @@ msgid "Could not export project package: {error}"
 msgstr "无法导出项目包：{error}"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:58
-#: setzer/workspace/headerbar/headerbar_viewgtk.py:164
+#: setzer/workspace/headerbar/headerbar_viewgtk.py:185
 msgid "Welcome to NeoSetzer"
 msgstr "欢迎使用 NeoSetzer"
 
@@ -3920,7 +3920,7 @@ msgstr "显示最近的文档"
 
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:54
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:177
-#: setzer/workspace/headerbar/headerbar_viewgtk.py:157
+#: setzer/workspace/headerbar/headerbar_viewgtk.py:158
 msgid "Show open documents"
 msgstr "显示打开的文档"
 
@@ -4071,8 +4071,8 @@ msgstr "缩放"
 #: setzer/popovers/context_menu/context_menu_viewgtk.py:251
 #: setzer/workspace/context_menu/context_menu.py:135
 #: setzer/workspace/context_menu/context_menu.py:136
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:174
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:176
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:179
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:181
 msgid "Zoom in"
 msgstr "放大"
 
@@ -4082,8 +4082,8 @@ msgstr "放大"
 #: setzer/popovers/context_menu/context_menu_viewgtk.py:236
 #: setzer/workspace/context_menu/context_menu.py:120
 #: setzer/workspace/context_menu/context_menu.py:121
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:141
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:143
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:144
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:146
 msgid "Zoom out"
 msgstr "缩小"
 
@@ -4299,7 +4299,7 @@ msgstr "把选区发送给 AI 代理"
 #: setzer/dialogs/open_document/open_document.py:39
 #: setzer/dialogs/preferences/pages/page_appearance.py:782
 #: setzer/dialogs/preferences/pages/page_editor.py:1116
-#: setzer/document/preview/preview_controller.py:1154
+#: setzer/document/preview/preview_controller.py:1163
 msgid "Open"
 msgstr "打开"
 
@@ -5781,7 +5781,7 @@ msgstr "查找上一个"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:187
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:181
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:284
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:286
 msgid "Help"
 msgstr "帮助"
 
@@ -6490,23 +6490,23 @@ msgstr "AI 批注 {number}"
 msgid "lines {range}"
 msgstr "第 {range} 行"
 
-#: setzer/document/ai_annotations/annotation_popover.py:49
+#: setzer/document/ai_annotations/annotation_popover.py:51
 msgid "AI Annotation"
 msgstr "AI 批注"
 
-#: setzer/document/ai_annotations/annotation_popover.py:68
 #: setzer/document/ai_annotations/annotation_popover.py:70
+#: setzer/document/ai_annotations/annotation_popover.py:72
 msgid "Preset instruction"
 msgstr "预制指令"
 
-#: setzer/document/ai_annotations/annotation_popover.py:77
-#: setzer/document/ai_annotations/annotation_popover.py:117
-#: setzer/document/ai_annotations/annotation_popover.py:184
+#: setzer/document/ai_annotations/annotation_popover.py:79
+#: setzer/document/ai_annotations/annotation_popover.py:119
+#: setzer/document/ai_annotations/annotation_popover.py:207
 msgid "Custom (no preset)"
 msgstr "自定义（无预制）"
 
-#: setzer/document/ai_annotations/annotation_popover.py:99
 #: setzer/document/ai_annotations/annotation_popover.py:101
+#: setzer/document/ai_annotations/annotation_popover.py:103
 msgid "Save Annotation"
 msgstr "保存批注"
 
@@ -6670,11 +6670,11 @@ msgstr "参考文献库已在 NeoSetzer 外部被更改"
 msgid "Previous build cancelled"
 msgstr "上一次构建已取消"
 
-#: setzer/document/build_system/builder/builder_build_latex.py:621
+#: setzer/document/build_system/builder/builder_build_latex.py:642
 msgid "No PDF file was produced. The LaTeX engine exited with code 0 but no output file was written. This usually indicates a toolchain failure, such as xdvipdfmx or the fontloader, that the LaTeX log parser cannot detect."
 msgstr "未生成 PDF 文件。LaTeX 引擎以代码 0 退出，但没有写出输出文件。这通常说明工具链出现了 LaTeX 日志解析器无法检测到的故障，例如 xdvipdfmx 或字体加载器。"
 
-#: setzer/document/build_system/builder/builder_build_latex.py:635
+#: setzer/document/build_system/builder/builder_build_latex.py:656
 msgid "No PDF file was produced. The LaTeX engine exited with code 0 but no output file was written. Check the build log for toolchain-level errors (xdvipdfmx, fontloader, kpathsea)."
 msgstr "未生成 PDF 文件。LaTeX 引擎以代码 0 退出，但没有写出输出文件。请检查构建日志中的工具链级错误（xdvipdfmx、fontloader、kpathsea）。"
 
@@ -6747,7 +6747,7 @@ msgstr "清理构建文件"
 msgid "Pass {}"
 msgstr "传给 {}"
 
-#: setzer/document/document.py:857
+#: setzer/document/document.py:862
 #, python-brace-format
 msgid "Could not save document: {error}"
 msgstr "无法保存文档：{error}"
@@ -6756,102 +6756,102 @@ msgstr "无法保存文档：{error}"
 msgid "No PDF available for forward sync. Build the document first."
 msgstr "没有可用于正向同步的 PDF。请先构建文档"
 
-#: setzer/document/preview/context_menu/context_menu.py:118
+#: setzer/document/preview/context_menu/context_menu.py:113
 #: setzer/popovers/context_menu/context_menu_viewgtk.py:306
 msgid "Add AI Annotation…"
 msgstr "添加 AI 批注…"
 
-#: setzer/document/preview/context_menu/context_menu.py:119
+#: setzer/document/preview/context_menu/context_menu.py:114
 #: setzer/popovers/context_menu/context_menu_viewgtk.py:308
 msgid "Send Selection to Agent"
 msgstr "发送选中内容给代理"
 
-#: setzer/document/preview/context_menu/context_menu.py:125
-#: setzer/document/preview/context_menu/context_menu.py:211
+#: setzer/document/preview/context_menu/context_menu.py:120
+#: setzer/document/preview/context_menu/context_menu.py:206
 msgid "Open Link"
 msgstr "打开链接"
 
-#: setzer/document/preview/context_menu/context_menu.py:128
-#: setzer/document/preview/context_menu/context_menu.py:214
+#: setzer/document/preview/context_menu/context_menu.py:123
+#: setzer/document/preview/context_menu/context_menu.py:209
 msgid "Copy Link Location"
 msgstr "复制链接地址"
 
-#: setzer/document/preview/context_menu/context_menu.py:139
-#: setzer/document/preview/context_menu/context_menu.py:149
+#: setzer/document/preview/context_menu/context_menu.py:134
+#: setzer/document/preview/context_menu/context_menu.py:144
 msgid "Copy Image"
 msgstr "复制图片"
 
-#: setzer/document/preview/context_menu/context_menu.py:143
-#: setzer/document/preview/context_menu/context_menu.py:150
+#: setzer/document/preview/context_menu/context_menu.py:138
+#: setzer/document/preview/context_menu/context_menu.py:145
 msgid "Save Image As…"
 msgstr "另存为…"
 
-#: setzer/document/preview/context_menu/context_menu.py:156
+#: setzer/document/preview/context_menu/context_menu.py:151
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:114
 msgid "Print…"
 msgstr "打印…"
 
-#: setzer/document/preview/context_menu/context_menu.py:161
+#: setzer/document/preview/context_menu/context_menu.py:156
 msgid "Rotate Clockwise"
 msgstr "顺时针旋转"
 
-#: setzer/document/preview/context_menu/context_menu.py:162
+#: setzer/document/preview/context_menu/context_menu.py:157
 msgid "Rotate Counterclockwise"
 msgstr "逆时针旋转"
 
-#: setzer/document/preview/context_menu/context_menu.py:163
+#: setzer/document/preview/context_menu/context_menu.py:158
 msgid "Match theme colors"
 msgstr "匹配主题颜色"
 
-#: setzer/document/preview/context_menu/context_menu.py:165
+#: setzer/document/preview/context_menu/context_menu.py:160
 msgid "Open in external PDF viewer"
 msgstr "在外部 PDF 查看器中打开"
 
-#: setzer/document/preview/context_menu/context_menu.py:170
-#: setzer/document/preview/context_menu/context_menu.py:232
+#: setzer/document/preview/context_menu/context_menu.py:165
+#: setzer/document/preview/context_menu/context_menu.py:227
 msgid "Show Source"
 msgstr "显示来源"
 
-#: setzer/document/preview/context_menu/context_menu.py:182
+#: setzer/document/preview/context_menu/context_menu.py:177
 msgid "Review this change…"
 msgstr "查看此改动…"
 
-#: setzer/document/preview/context_menu/context_menu.py:185
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:292
+#: setzer/document/preview/context_menu/context_menu.py:180
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:298
 msgid "Accept this change"
 msgstr "接受这处改动"
 
-#: setzer/document/preview/context_menu/context_menu.py:190
+#: setzer/document/preview/context_menu/context_menu.py:185
 msgid "Revert this change…"
 msgstr "还原此改动…"
 
-#: setzer/document/preview/context_menu/context_menu.py:197
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:272
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:274
+#: setzer/document/preview/context_menu/context_menu.py:192
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:278
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:280
 msgid "Previous change"
 msgstr "上一处改动"
 
-#: setzer/document/preview/context_menu/context_menu.py:199
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:281
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:283
+#: setzer/document/preview/context_menu/context_menu.py:194
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:287
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:289
 msgid "Next change"
 msgstr "下一处改动"
 
-#: setzer/document/preview/context_menu/context_menu.py:205
+#: setzer/document/preview/context_menu/context_menu.py:200
 msgid "Show current PDF"
 msgstr "显示当前 PDF"
 
-#: setzer/document/preview/context_menu/context_menu.py:355
+#: setzer/document/preview/context_menu/context_menu.py:340
 msgid "Find in PDF…"
 msgstr "在 PDF 中查找"
 
-#: setzer/document/preview/context_menu/context_menu.py:360
-#: setzer/document/preview/context_menu/context_menu.py:361
+#: setzer/document/preview/context_menu/context_menu.py:345
+#: setzer/document/preview/context_menu/context_menu.py:346
 msgid "Previous Match"
 msgstr "查找上一个匹配"
 
-#: setzer/document/preview/context_menu/context_menu.py:365
-#: setzer/document/preview/context_menu/context_menu.py:366
+#: setzer/document/preview/context_menu/context_menu.py:350
+#: setzer/document/preview/context_menu/context_menu.py:351
 msgid "Next Match"
 msgstr "查找下一个匹配"
 
@@ -6920,51 +6920,46 @@ msgstr "排版效果"
 msgid "No typeset crop available"
 msgstr "没有可用的排版裁剪"
 
-#: setzer/document/preview/preview.py:2486
-#: setzer/workspace/actions/actions.py:1674
+#: setzer/document/preview/preview.py:2494
+#: setzer/workspace/actions/actions.py:1690
 msgid "Sync data is being updated in the background. Try again in a moment."
 msgstr "同步数据正在后台更新，请稍候再试。"
 
-#: setzer/document/preview/preview_controller.py:479
-#: setzer/workspace/actions/actions.py:1664
-msgid "Select text or an image inside the page area"
-msgstr "在页面区域内选择文本或图片"
-
-#: setzer/document/preview/preview_controller.py:703
+#: setzer/document/preview/preview_controller.py:702
 msgid "Reverted in the file on disk. This one cannot be undone with Ctrl+Z because the file was not open."
 msgstr "已写回磁盘上的文件。这次操作无法用 Ctrl+Z 撤销，因为该文件没有在编辑器里打开。"
 
-#: setzer/document/preview/preview_controller.py:708
+#: setzer/document/preview/preview_controller.py:707
 msgid "Could not locate this block in the current text — nothing was changed."
 msgstr "在当前文本里找不到这一块——没有做任何修改。"
 
-#: setzer/document/preview/preview_controller.py:710
+#: setzer/document/preview/preview_controller.py:709
 msgid "The document is not editable right now."
 msgstr "文档当前不可编辑。"
 
-#: setzer/document/preview/preview_controller.py:826
-#: setzer/document/preview/preview_controller.py:1101
+#: setzer/document/preview/preview_controller.py:825
+#: setzer/document/preview/preview_controller.py:1110
 msgid "Hold Ctrl and click to open this link"
 msgstr "按住 Ctrl 并点击以打开此链接"
 
-#: setzer/document/preview/preview_controller.py:828
+#: setzer/document/preview/preview_controller.py:827
 #, python-brace-format
 msgid "Go to page {n}"
 msgstr "跳到第 {n} 页"
 
-#: setzer/document/preview/preview_controller.py:1140
+#: setzer/document/preview/preview_controller.py:1149
 msgid "Could not open link"
 msgstr "无法打开链接"
 
-#: setzer/document/preview/preview_controller.py:1145
+#: setzer/document/preview/preview_controller.py:1154
 msgid "Link blocked: this link type is unsafe"
 msgstr "链接已阻止：此链接类型不安全"
 
-#: setzer/document/preview/preview_controller.py:1151
+#: setzer/document/preview/preview_controller.py:1160
 msgid "Open local file from this PDF?"
 msgstr "从此 PDF 打开本地文件？"
 
-#: setzer/document/preview/preview_controller.py:1152
+#: setzer/document/preview/preview_controller.py:1161
 #, python-brace-format
 msgid ""
 "This link points to a file on your computer:\n"
@@ -7043,7 +7038,7 @@ msgid "Building…"
 msgstr "正在构建…"
 
 #: setzer/document/preview/preview_viewgtk.py:461
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:354
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:361
 msgid "No preview available"
 msgstr "无预览可用"
 
@@ -7544,8 +7539,8 @@ msgid "Main Menu"
 msgstr "主菜单"
 
 #: setzer/popovers/preview_zoom_level/preview_zoom_level_viewgtk.py:48
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:151
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:153
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:154
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:156
 msgid "Fit to Width"
 msgstr "适合宽度"
 
@@ -8149,58 +8144,62 @@ msgstr "没有可提交的内容：未选择任何文件。"
 msgid "Choose File"
 msgstr "选择文件"
 
-#: setzer/workspace/actions/actions.py:566
+#: setzer/workspace/actions/actions.py:569
 msgid "No .tex files were found in your Templates folder."
 msgstr "在“模板”文件夹中未找到 .tex 文件。"
 
-#: setzer/workspace/actions/actions.py:573
-#: setzer/workspace/actions/actions.py:603
+#: setzer/workspace/actions/actions.py:576
+#: setzer/workspace/actions/actions.py:606
 msgid "Create document from template"
 msgstr "从模板创建文档"
 
-#: setzer/workspace/actions/actions.py:574
+#: setzer/workspace/actions/actions.py:577
 msgid "Choose a LaTeX template, then choose where to create its new copy."
 msgstr "请选择一个 LaTeX 模板，然后选择新副本的创建位置。"
 
-#: setzer/workspace/actions/actions.py:577
+#: setzer/workspace/actions/actions.py:580
 msgid "Choose location"
 msgstr "选择位置"
 
-#: setzer/workspace/actions/actions.py:624
+#: setzer/workspace/actions/actions.py:627
 msgid "The selected destination is not a local file."
 msgstr "所选目标不是本地文件。"
 
-#: setzer/workspace/actions/actions.py:712
+#: setzer/workspace/actions/actions.py:715
 msgid "Clear Recent List?"
 msgstr "清空最近列表？"
 
-#: setzer/workspace/actions/actions.py:713
+#: setzer/workspace/actions/actions.py:716
 msgid "This does not delete the files themselves."
 msgstr "不会删除文件本身。"
 
-#: setzer/workspace/actions/actions.py:715
+#: setzer/workspace/actions/actions.py:718
 msgid "Clear"
 msgstr "清空"
 
-#: setzer/workspace/actions/actions.py:1700
-#: setzer/workspace/actions/actions.py:1705
-#: setzer/workspace/actions/actions.py:1715
+#: setzer/workspace/actions/actions.py:1721
+msgid "Select text or an image inside the page area"
+msgstr "在页面区域内选择文本或图片"
+
+#: setzer/workspace/actions/actions.py:1723
+#: setzer/workspace/actions/actions.py:1730
+#: setzer/workspace/actions/actions.py:1740
 msgid "Could not map the PDF selection to source. Build the document first."
 msgstr "无法将 PDF 选区映射到源码。请先构建文档。"
 
-#: setzer/workspace/actions/actions.py:2544
+#: setzer/workspace/actions/actions.py:2577
 msgid "Could not find “{}” in the PDF"
 msgstr "在 PDF 中找不到“{}”"
 
-#: setzer/workspace/actions/actions.py:2590
+#: setzer/workspace/actions/actions.py:2623
 msgid "Could not render “{}” as an image"
 msgstr "无法将“{}”渲染为图片"
 
-#: setzer/workspace/actions/actions.py:2596
+#: setzer/workspace/actions/actions.py:2629
 msgid "“{}” copied as an image"
 msgstr "已将“{}”复制为图片"
 
-#: setzer/workspace/actions/actions.py:2598
+#: setzer/workspace/actions/actions.py:2631
 msgid "Could not copy “{}” as an image"
 msgstr "无法将“{}”复制为图片"
 
@@ -8226,23 +8225,23 @@ msgstr "已推迟自动构建——当前已有构建正在进行。"
 msgid "Auto-build skipped — the document was busy building."
 msgstr "已跳过自动构建——文档正忙于构建。"
 
-#: setzer/workspace/headerbar/headerbar.py:385
+#: setzer/workspace/headerbar/headerbar.py:386
 #, python-brace-format
 msgid "Send {n} annotation"
 msgid_plural "Send {n} annotations"
 msgstr[0] "发送 {n} 条批注"
 
-#: setzer/workspace/headerbar/headerbar.py:388
+#: setzer/workspace/headerbar/headerbar.py:389
 #: setzer/workspace/headerbar/headerbar_viewgtk.py:95
 #: setzer/workspace/headerbar/headerbar_viewgtk.py:97
 msgid "Open AI agent in terminal"
 msgstr "在终端中打开 AI 代理"
 
-#: setzer/workspace/headerbar/headerbar.py:465
+#: setzer/workspace/headerbar/headerbar.py:466
 msgid "Agent session ready in the sidebar"
 msgstr "Agent 会话已在侧栏就绪"
 
-#: setzer/workspace/headerbar/headerbar.py:466
+#: setzer/workspace/headerbar/headerbar.py:467
 msgid "Agent session ready in a separate window"
 msgstr "Agent 会话已在独立窗口就绪"
 
@@ -8267,245 +8266,245 @@ msgstr[0] "{n} 个结果"
 msgid "No results for '{query}'"
 msgstr "未找到“{query}”的结果"
 
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:66
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:68
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:67
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:69
 msgid "Help home"
 msgstr "帮助主页"
 
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:73
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:75
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:74
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:76
 msgid "Scroll to top"
 msgstr "滚动到顶部"
 
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:80
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:82
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:81
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:83
 msgid "Back"
 msgstr "后退"
 
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:87
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:89
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:88
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:90
 msgid "Forward"
 msgstr "前进"
 
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:100
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:102
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:101
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:103
 msgid "Search help documentation"
 msgstr "搜索帮助文档"
 
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:115
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:79
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:116
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:80
 msgid "Full PDF preview"
 msgstr "整篇 PDF 预览"
 
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:118
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:82
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:360
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:119
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:83
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:367
 #: setzer/workspace/preview_panel/snippet_preview_view.py:113
 msgid "TikZ snippet preview"
 msgstr "TikZ 片段预览"
 
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:124
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:88
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:444
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:125
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:89
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:456
 msgid "Review changes since the baseline"
 msgstr "查看自基线以来的改动"
 
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:128
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:95
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:129
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:96
 msgid "Switch to Help"
 msgstr "切换到帮助"
 
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:148
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:149
 msgid "Search help"
 msgstr "搜索帮助"
 
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:191
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:192
 msgid "No results found"
 msgstr "未找到结果"
 
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:201
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:202
 msgid "Search Help"
 msgstr "搜索帮助"
 
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:202
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:203
 msgid "Type a keyword to search the documentation."
 msgstr "输入关键字以搜索文档"
 
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:242
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:245
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:255
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:244
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:247
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:257
 msgid "JavaScript is disabled"
 msgstr "JavaScript 已禁用"
 
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:261
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:263
 msgid "Help pages render with JavaScript disabled for security. Static documentation displays normally; interactive examples that depend on JavaScript will not run."
 msgstr "出于安全考虑，帮助页面在禁用 JavaScript 的情况下渲染。静态文档可正常显示；依赖 JavaScript 的交互式示例将无法运行"
 
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:286
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:288
 msgid "Help page rendering requires WebKit6. Search is still available — click a result to open it in your web browser."
 msgstr "帮助页面渲染需要 WebKit6。搜索仍可用——点击结果即可在网页浏览器中打开"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:596
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:598
 #, python-brace-format
 msgid "the last commit ({sha})"
 msgstr "上次提交（{sha}）"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:597
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:599
 msgid "the last commit"
 msgstr "上次提交"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:599
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:601
 msgid "a snapshot you took"
 msgstr "你取的快照"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:601
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:603
 msgid "the document before the AI task"
 msgstr "AI 任务前的文档"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:602
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:604
 msgid "an earlier snapshot"
 msgstr "更早的快照"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:651
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:791
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:653
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:793
 msgid "Diff is turned off in Preferences → General → AI Settings."
 msgstr "Diff 已在 设置 → 通用 → AI 设置 里关闭。"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:656
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:658
 msgid "Typeset diffs need PhiTeX 1.0.3 or newer."
 msgstr "排版级 Diff 需要 PhiTeX 1.0.3 或更新版本。"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:744
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:781
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:746
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:783
 msgid "Set a baseline first."
 msgstr "请先取一个基线。"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:778
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:780
 msgid "No changes since the baseline."
 msgstr "自基线以来没有改动。"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:784
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1077
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:786
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1079
 msgid "The typeset diff needs a running PhiTeX build."
 msgstr "排版级 Diff 需要 PhiTeX 正在运行。"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:790
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:792
 msgid "Diff works on LaTeX documents only."
 msgstr "Diff 只适用于 LaTeX 文档。"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:792
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:794
 msgid "Save the document before taking a baseline."
 msgstr "取基线前请先保存文档。"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:793
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:795
 msgid "This document has no build chain yet."
 msgstr "这份文档还没有构建链。"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:794
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:796
 msgid "Could not take a baseline snapshot here."
 msgstr "无法在此处创建基线快照。"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:795
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:797
 msgid "This folder is not a Git repository."
 msgstr "这个文件夹不是 Git 仓库。"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1078
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1080
 msgid "Could not build the accepted-state preview: a pending change could not be located."
 msgstr "无法生成已接受状态预览：有一处待审改动无法定位。"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1082
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1084
 msgid "Could not build the accepted-state preview."
 msgstr "无法生成已接受状态预览。"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1104
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1106
 msgid "Temporary view — only pending changes are marked."
 msgstr "临时视图 — 仅标记仍待审的改动。"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1110
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1112
 msgid "This file is not in the last commit, so all of it shows as added."
 msgstr "这个文件不在上次提交里，所以整篇都显示为新增。"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1114
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1116
 msgid "Comparing the working tree with the last commit."
 msgstr "正在比较工作区与上次提交。"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1319
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1327
 msgid "Maximum zoom level reached"
 msgstr "已达到最大缩放级别"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1321
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1329
 msgid "Minimum zoom level reached"
 msgstr "已达到最小缩放级别"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1368
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1376
 msgid "Build failed — showing the previous PDF"
 msgstr "构建失败——显示上一版 PDF"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1382
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1390
 #, python-brace-format
 msgid "of {total}"
 msgstr "/ {total}"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1384
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1392
 msgid "No preview"
 msgstr "无预览"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:166
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:168
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:171
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:173
 msgid "Set zoom level"
 msgstr "设置缩放级别"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:185
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:188
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:190
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:193
 msgid "Magnifier: hold left mouse button on the PDF to zoom"
 msgstr "放大镜：按住左键在 PDF 上缩放"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:197
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:202
 msgid "Select an area for AI annotation"
 msgstr "选择用于 AI 批注的区域"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:212
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:214
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:217
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:219
 msgid "Detach preview to separate window"
 msgstr "将预览分离到独立窗口"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:224
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:229
 msgid "Updating…"
 msgstr "正在更新…"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:256
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:261
 msgid "Full"
 msgstr "完整"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:257
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:262
 msgid "Show all changes since the baseline"
 msgstr "显示自基线以来的所有改动"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:259
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:264
 msgid "Accepted"
 msgstr "已接受"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:260
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:265
 msgid "Temporary preview: accepted changes are not marked"
 msgstr "临时预览：已接受的改动不再标记"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:289
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:295
 msgid "Accept this change (stop marking it)"
 msgstr "接受这处改动（不再标记）"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:362
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:369
 #: setzer/workspace/preview_panel/snippet_preview_view.py:115
 #: setzer/workspace/preview_panel/snippet_preview_view.py:157
 #: setzer/workspace/preview_panel/snippet_preview_view.py:180
 msgid "Put the cursor inside a tikzpicture to preview it here."
 msgstr "把光标移入 tikzpicture 内即可在此预览。"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:446
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:458
 #, python-brace-format
 msgid "{base} — new changes"
 msgstr "{base} — 有新改动"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:499
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:511
 msgid "{} change"
 msgid_plural "{} changes"
 msgstr[0] "{} 处改动"
@@ -9172,17 +9171,17 @@ msgstr "无法打开会话：{name}"
 msgid "Could not save workspace state: {error}"
 msgstr "无法保存工作区状态：{error}"
 
-#: setzer/workspace/workspace_viewgtk.py:365
-#: setzer/workspace/workspace_viewgtk.py:617
-#: setzer/workspace/workspace_viewgtk.py:624
+#: setzer/workspace/workspace_viewgtk.py:405
+#: setzer/workspace/workspace_viewgtk.py:663
+#: setzer/workspace/workspace_viewgtk.py:670
 msgid "Drop to open file"
 msgstr "拖放以打开文件"
 
-#: setzer/workspace/workspace_viewgtk.py:622
+#: setzer/workspace/workspace_viewgtk.py:668
 #, python-brace-format
 msgid "Will open {count} files"
 msgstr "将打开 {count} 个文件"
 
-#: setzer/workspace/workspace_viewgtk.py:626
+#: setzer/workspace/workspace_viewgtk.py:672
 msgid "Cannot open this file type"
 msgstr "无法打开此文件类型"
