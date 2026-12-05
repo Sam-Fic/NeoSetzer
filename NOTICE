@@ -1,0 +1,110 @@
+NeoSetzer
+=========
+
+NeoSetzer is a fork of Setzer <https://github.com/cvfosammmm/Setzer>.
+
+Copyright (C) 2017-2026 Robert Griesel and the Setzer contributors.
+Modifications for NeoSetzer, Copyright (C) 2026 Sam-Fic
+<samfic@foxmail.com> and NeoSetzer contributors.
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License along with
+this program. If not, see <https://www.gnu.org/licenses/>. The full license
+text is in the file COPYING next to this notice.
+
+Source code: <https://github.com/Sam-Fic/NeoSetzer>
+Corresponding source for every released binary is the source tree of the
+matching release tag in that repository.
+
+Modification notice (GNU GPL version 3, section 5(a))
+----------------------------------------------------
+
+This repository contains a modified version of Setzer. The fork was created in
+July 2026. The application was renamed to NeoSetzer, ported to GTK 4 and
+libadwaita, and extended with additional features. A summary of the changes is
+in README.md; the detailed record is in CHANGELOG.md and the Git history.
+
+Third-party components
+----------------------
+
+The following components are included in this repository or in the binary
+packages built from it. Each component remains under its own license; the
+notices inside the individual files take precedence over this summary.
+
+* Setzer (upstream project)
+  License: GPL-3.0-or-later
+  Copyright (C) 2017-2026 Robert Griesel and contributors
+  <https://github.com/cvfosammmm/Setzer>
+
+* GtkSourceView language specifications
+  (`data/resources/language-specs/`, except `typst.lang`)
+  License: LGPL-2.1-or-later
+  Copyright the GtkSourceView authors
+  <https://gitlab.gnome.org/GNOME/gtksourceview>
+
+* Typst language specification (`data/resources/language-specs/typst.lang`)
+  License: GPL-3.0-or-later
+  Copyright (C) 2025 Haydn Trowell (Typesetter)
+  <https://codeberg.org/haydn/typesetter>
+
+* LaTeX2e unofficial reference manual (`data/resources/help/`)
+  License: permissive verbatim-copying license; the full permission notice is
+  preserved in every HTML file
+  Copyright (C) 1988-2018 Karl Berry, Stephen Gilmore, Torsten Martinsen and
+  other contributors
+  <https://www.gnu.org/software/latex2e-help-texinfo/>
+
+* LaTeX command and package data (`data/resources/latexdb/`)
+  Derived from the TeXstudio completion files
+  License: GPL-2.0-or-later
+  <https://texstudio.sourceforge.net/>
+
+* Default syntax color schemes (`data/resources/themes/`)
+  Based on the Tango scheme in GtkSourceView (LGPL-2.1-or-later) and the
+  GNOME Builder scheme (GPL-3.0-or-later); see the notices in those files.
+
+* Adwaita icon theme and GNOME Icon Library icons
+  License: LGPL-3.0-or-later, with some icons under CC-BY-SA-3.0
+  <https://gitlab.gnome.org/GNOME/adwaita-icon-theme>
+  <https://gitlab.gnome.org/World/design/icon-library>
+
+* Translators
+  See the translator-credits entries in `po/*.po` and AUTHORS.md.
+
+Bundled Flatpak, Windows and macOS builds additionally contain third-party
+libraries and data, including GTK, GLib, libadwaita, GtkSourceView, Poppler,
+VTE, libportal, enchant, hunspell, NumPy and Hunspell dictionaries. Their
+license texts are installed by their own build systems where available; the
+upstream projects and their licenses are listed in the package metadata and in
+`docs/packaging/`.
+
+In the Flatpak bundle, per-component license texts are installed under
+`/app/share/licenses/<component>/`. The Hunspell dictionaries are data files
+with per-language licenses; their texts are in
+`/app/share/licenses/hunspell-dictionaries/`.
+
+External optional programs
+--------------------------
+
+Some optional features invoke separate programs as external processes. These
+programs are not bundled with NeoSetzer and are not linked into it; users
+install them separately under their own licenses:
+
+* PhiTeX — AGPL-3.0-only — <https://phitex.org/>
+* Typst — Apache-2.0 — <https://typst.app/>
+* Tinymist — Apache-2.0 — <https://github.com/Myriad-Dreamin/tinymist>
+* LaTeX engines, Git and AI agent CLIs — under their respective licenses.
+
+Trademarks
+----------
+
+"Setzer" refers to the upstream project. NeoSetzer is an independent fork and
+is not affiliated with or endorsed by the upstream maintainers.

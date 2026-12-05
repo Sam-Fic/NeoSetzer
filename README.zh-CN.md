@@ -10,7 +10,7 @@
 
 一款简单但功能完整的 LaTeX 编辑器，支持 Linux、Windows 和 macOS，遵循 GNOME HIG。
 
-> 这是 [Setzer](https://github.com/cvfosammmm/Setzer) 的一个 fork，原作者为 cvfosammmm。
+> 这是 [Setzer](https://github.com/cvfosammmm/Setzer) 的一个 fork，原作者为 Robert Griesel（[@cvfosammmm](https://github.com/cvfosammmm)）。
 > 原项目官网 <https://www.cvfosammmm.org/setzer/>，基于 GPL-3.0-or-later 许可证。
 
 ![截图](data/screenshot.png)
@@ -241,7 +241,11 @@ Windows 便携包流程见 [docs/packaging/windows.md](docs/packaging/windows.md
 
 ## 致谢
 
+NeoSetzer 是 [Setzer](https://github.com/cvfosammmm/Setzer) 的 fork，原作者为 Robert Griesel 及其贡献者。上游项目的代码贡献者与译者已在 [AUTHORS.md](AUTHORS.md) 和应用内“关于”对话框中标注。
+
 NeoSetzer 从其他 LaTeX 编辑器中汲取了一些灵感。例如，侧边栏中的符号大多与 LaTeXila 中的相同、自动补全建议大多与 Texmaker 相同。语法高亮方案基于 GtkSourceView 中的 Tango 方案和 Gnome Builder 方案。
+
+源码树和二进制包中包含的第三方组件（GtkSourceView 语言定义、来自 Typesetter 的 `typst.lang`、LaTeX2e 非官方参考手册、源自 TeXstudio 的 LaTeX 命令数据、Adwaita 图标主题与 GNOME Icon Library，以及随包分发的运行库）及其许可证均列在 [NOTICE](NOTICE) 中；各文件内部的许可证声明优先。
 
 图标：[Icon Library](https://gitlab.gnome.org/World/design/icon-library)
 
@@ -253,6 +257,14 @@ AI 批注功能的参考项目：[Papilot](https://papilot.ai/)
 
 Typst 编译器：[Typst](https://typst.app/)
 
+Typst 语言服务器：[Tinymist](https://github.com/Myriad-Dreamin/tinymist)
+
+## 参与贡献
+
+欢迎参与贡献。开发流程见 [CONTRIBUTING.md](CONTRIBUTING.md)，社区行为规范见 [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)。安全问题请按 [SECURITY.md](SECURITY.md) 私下报告。
+
 ## 许可证
 
-NeoSetzer 基于 GPL v3 或更高版本许可证发布。详见 COPYING 文件。
+NeoSetzer 是自由软件：你可以依据自由软件基金会发布的 GNU 通用公共许可证（GPL）第 3 版或更高版本的条款重新分发和/或修改它。完整许可证文本见 [COPYING](COPYING)。
+
+NeoSetzer 是 Setzer 的修改版本。本 fork 创建于 2026 年 7 月，修改内容记录在 [CHANGELOG.md](CHANGELOG.md) 与 Git 历史中。第三方组件及其许可证见 [NOTICE](NOTICE)，贡献者名单见 [AUTHORS.md](AUTHORS.md)。

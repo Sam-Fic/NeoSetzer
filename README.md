@@ -10,7 +10,7 @@
 
 Simple yet full-featured LaTeX editor for Linux, Windows, and macOS, adhering to the GNOME HIG.
 
-> This is a fork of [Setzer](https://github.com/cvfosammmm/Setzer) by cvfosammmm.
+> This is a fork of [Setzer](https://github.com/cvfosammmm/Setzer) by Robert Griesel ([@cvfosammmm](https://github.com/cvfosammmm)).
 > The original project site is <https://www.cvfosammmm.org/setzer/>, licensed under GPL-3.0-or-later.
 
 ![Screenshot](data/screenshot.png)
@@ -246,7 +246,11 @@ For the original upstream project, see [https://github.com/cvfosammmm/setzer](ht
 
 ## Acknowledgements
 
+NeoSetzer is a fork of [Setzer](https://github.com/cvfosammmm/Setzer) by Robert Griesel and contributors. The original project, its code contributors and its translators are credited in [AUTHORS.md](AUTHORS.md) and in the in-app About dialog.
+
 NeoSetzer draws some inspiration from other LaTeX editors. For example the symbols in the sidebar are mostly the same as in LaTeXila, the autocomplete suggestions are mostly the same as in Texmaker. Syntax highlighting schemes are based on the Tango scheme in GtkSourceView and the Gnome Builder Scheme.
+
+Third-party components included in the source tree or in the binary packages — GtkSourceView language specifications, the `typst.lang` file from Typesetter, the LaTeX2e unofficial reference manual, LaTeX command data derived from TeXstudio, the Adwaita icon theme and GNOME Icon Library, plus the bundled runtime libraries — are listed with their licenses in [NOTICE](NOTICE). The license notices inside those files take precedence.
 
 Icons: [Icon Library](https://gitlab.gnome.org/World/design/icon-library)
 
@@ -258,6 +262,14 @@ Fast LaTeX Compiler: [PhiTeX](https://phitex.org/)
 
 Typst Compiler: [Typst](https://typst.app/)
 
+Typst language server: [Tinymist](https://github.com/Myriad-Dreamin/tinymist)
+
+## Contributing
+
+Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) for the development workflow and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) for community expectations. Security issues should be reported privately as described in [SECURITY.md](SECURITY.md).
+
 ## License
 
-NeoSetzer is licensed under GPL version 3 or later. See the COPYING file for details.
+NeoSetzer is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. See [COPYING](COPYING) for the full license text.
+
+NeoSetzer is a modified version of Setzer. The fork was created in July 2026; the modifications are documented in [CHANGELOG.md](CHANGELOG.md) and the Git history. Third-party components and their licenses are listed in [NOTICE](NOTICE). Contributors are listed in [AUTHORS.md](AUTHORS.md).

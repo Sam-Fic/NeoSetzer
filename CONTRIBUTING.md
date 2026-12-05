@@ -2,6 +2,13 @@
 
 感谢你对 NeoSetzer 的关注！本文档说明参与开发的基本流程。
 
+## 许可与版权
+
+- NeoSetzer 以 **GPL-3.0-or-later** 发布。提交贡献即表示你同意在同一许可证下授权你的贡献（inbound = outbound），无需签署 CLA。
+- 保留文件中原有的版权与许可证声明；新增源文件建议在文件头写明版权行和 `SPDX-License-Identifier: GPL-3.0-or-later`。
+- 引入第三方代码、数据或素材前，请确认许可证与 GPL-3.0-or-later 兼容，并在 [NOTICE](NOTICE) 中补充来源、版权与许可证；同时按需在 [AUTHORS.md](AUTHORS.md) 或对应 `po/*.po` 的 `translator-credits` 中标注贡献者。
+- 不要在未更新 `NOTICE` / `AUTHORS.md` 的情况下复制外部项目的大段代码或资源。
+
 ## 翻译贡献
 
 NeoSetzer 使用 gettext 进行国际化，翻译文件位于 `po/` 目录，当前支持 7 种语言：de、es、fr、it、pt_BR、zh_CN、zh_TW。
@@ -82,3 +89,7 @@ type(scope): 简短描述
 ## 问题反馈
 
 请通过 [NeoSetzer Issues](https://github.com/Sam-Fic/NeoSetzer/issues) 报告 bug 或提出功能建议。
+
+## 行为准则与安全
+
+参与本项目即表示你同意遵守 [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)（Contributor Covenant 2.1）。安全问题请不要公开提交 issue，按 [SECURITY.md](SECURITY.md) 私下报告。

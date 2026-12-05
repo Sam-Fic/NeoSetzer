@@ -1,0 +1,19 @@
+# Normalize author identities so shortlog/blame credit people once.
+
+# Robert Griesel (upstream Setzer)
+Robert Griesel <r.griesel@gmail.com> cvfosammmm <34792612+cvfosammmm@users.noreply.github.com>
+Robert Griesel <r.griesel@gmail.com> <cvfosammmm@users.noreply.github.com>
+Robert Griesel <r.griesel@gmail.com> <34792612+cvfosammmm@users.noreply.github.com>
+
+# Sam-Fic commits under the GitHub noreply identity. No mapping is applied,
+# so shortlog shows the actual commit identity rather than a contact address.
+
+# Óscar Fernández Díaz
+Óscar Fernández Díaz <42654671+oscfdezdz@users.noreply.github.com> oscfdezdz <42654671+oscfdezdz@users.noreply.github.com>
+Óscar Fernández Díaz <42654671+oscfdezdz@users.noreply.github.com> <oscfdezdz@users.noreply.hosted.weblate.org>
+
+# Daniel Darias Sánchez
+Daniel Darias Sánchez <dariasteam94@gmail.com> Daniel Darias <dariasteam94@gmail.com>
+
+# Kowalski Prime / Kowalski7cc
+Kowalski Prime <kowalski.7cc@gmail.com> <kowalski.7cc@xspacesoft.com>
