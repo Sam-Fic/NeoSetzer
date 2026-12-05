@@ -126,6 +126,43 @@ jobs:
           flatpak run --user --command=sh "$FLATPAK_ID" -c "test -f /app/share/applications/$FLATPAK_ID.desktop"
           flatpak run --user --command=sh "$FLATPAK_ID" -c "test -f /app/share/metainfo/$FLATPAK_ID.metainfo.xml"
 
+          # 许可证：NeoSetzer 自身和所有打包进 bundle 的第三方模块都必须在
+          # /app/share/licenses 下有许可证文本。缺一个就失败，避免以后升级
+          # 模块时悄悄丢掉许可证。
+          LICENSES="$(flatpak run --user --command=python3 "$FLATPAK_ID" -c "import os; print('\n'.join(sorted(os.path.join(r,f) for r,_,fs in os.walk('/app/share/licenses') for f in fs)))")"
+          printf '%s\n' "$LICENSES"
+          for f in \
+            /app/share/licenses/org.cvfosammmm.NeoSetzer/COPYING \
+            /app/share/licenses/org.cvfosammmm.NeoSetzer/NOTICE \
+            /app/share/licenses/boost/LICENSE_1_0.txt \
+            /app/share/licenses/poppler/COPYING \
+            /app/share/licenses/poppler-data/COPYING \
+            /app/share/licenses/poppler-data/COPYING.adobe \
+            /app/share/licenses/poppler-data/COPYING.gpl2 \
+            /app/share/licenses/poppler-data/COPYING.gpl3 \
+            /app/share/licenses/numpy/LICENSE.txt \
+            /app/share/licenses/hunspell/COPYING \
+            /app/share/licenses/hunspell/COPYING.LESSER \
+            /app/share/licenses/hunspell/COPYING.MPL \
+            /app/share/licenses/hunspell/license.hunspell \
+            /app/share/licenses/hunspell/license.myspell \
+            /app/share/licenses/enchant/COPYING.LIB \
+            /app/share/licenses/pyenchant/LICENSE.txt \
+            /app/share/licenses/hunspell-dictionaries/en.txt \
+            /app/share/licenses/hunspell-dictionaries/de.txt \
+            /app/share/licenses/hunspell-dictionaries/ru.txt \
+            /app/share/licenses/vte/COPYING.LGPL3 \
+            /app/share/licenses/vte/COPYING.GPL3 \
+            /app/share/licenses/vte/COPYING.XTERM \
+            /app/share/licenses/vte/COPYING.CC-BY-4-0 \
+            /app/share/licenses/libportal/COPYING
+          do
+            printf '%s\n' "$LICENSES" | grep -Fqx "$f" || {
+              echo "missing license file: $f" >&2
+              exit 1
+            }
+          done
+
           flatpak uninstall --user --noninteractive "$FLATPAK_ID"
 
       - name: Upload Flatpak bundle artifact

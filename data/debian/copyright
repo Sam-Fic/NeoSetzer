@@ -1,0 +1,52 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: NeoSetzer
+Upstream-Contact: Sam-Fic <samfic@foxmail.com>
+Source: https://github.com/Sam-Fic/NeoSetzer
+Comment: NeoSetzer is a fork of Setzer. Third-party components included in
+ the source and in the binary packages are listed in the NOTICE file at the
+ root of the source tree; each component keeps its own license.
+
+Files: *
+Copyright: 2017-2026 Robert Griesel <r.griesel@gmail.com>
+           2026 Sam-Fic <samfic@foxmail.com>
+License: GPL-3+
+ This program is free software: you can redistribute it and/or modify it under
+ the terms of the GNU General Public License as published by the Free Software
+ Foundation, either version 3 of the License, or (at your option) any later
+ version.
+ .
+ This program is distributed in the hope that it will be useful, but WITHOUT
+ ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ FOR A PARTICULAR PURPOSE. See the GNU General Public License for more
+ details.
+ .
+ On Debian systems, the complete text of the GNU General Public License
+ version 3 can be found in /usr/share/common-licenses/GPL-3.
+
+Files: data/resources/language-specs/*
+Copyright: the GtkSourceView authors
+License: LGPL-2.1+
+ This file is part of GtkSourceView and is licensed under the GNU Lesser
+ General Public License, version 2.1 or later.
+ .
+ On Debian systems, the complete text of the GNU Lesser General Public License
+ version 2.1 can be found in /usr/share/common-licenses/LGPL-2.1.
+
+Files: data/resources/language-specs/typst.lang
+Copyright: 2025 Haydn Trowell
+License: GPL-3+
+
+Files: data/resources/help/*
+Copyright: 1988-2018 Karl Berry, Stephen Gilmore, Torsten Martinsen and others
+License: other-permissive
+ Permission is granted to make and distribute verbatim copies of this manual,
+ provided that the copyright notice and this permission notice are preserved
+ on all copies. The complete notice is preserved in every HTML file.
+
+Files: data/resources/latexdb/*
+Copyright: the TeXstudio authors
+License: GPL-2+
+ This data is derived from the TeXstudio completion files.
+ .
+ On Debian systems, the complete text of the GNU General Public License
+ version 2 can be found in /usr/share/common-licenses/GPL-2.

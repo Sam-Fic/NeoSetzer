@@ -80,6 +80,15 @@ jobs:
           PYTHON_SITE_PACKAGES="$(find "$STAGE_ROOT" -type d -path '*/site-packages' | head -n 1)"
           test -n "$PYTHON_SITE_PACKAGES"
 
+          # 许可证文本：meson 安装 COPYING/NOTICE；Homebrew 若提供
+          # share/licenses，也一并收进 bundle（GTK/GLib 等运行库）。
+          mkdir -p "$STAGE_ROOT/usr/share/doc/neosetzer"
+          if [ -d "$(brew --prefix)/share/licenses" ]; then
+            mkdir -p "$STAGE_ROOT/usr/share/doc/neosetzer/third-party-licenses"
+            cp -R "$(brew --prefix)/share/licenses/." \
+              "$STAGE_ROOT/usr/share/doc/neosetzer/third-party-licenses/" || true
+          fi
+
           python3 -m PyInstaller \
             --noconfirm \
             --clean \
@@ -90,6 +99,8 @@ jobs:
             --collect-submodules setzer \
             --collect-all gi \
             --collect-all cairo \
+            --add-data "$STAGE_ROOT/usr/share/doc:share/doc" \
+            --add-data "$STAGE_ROOT/usr/share/licenses:share/licenses" \
             --add-data "$STAGE_ROOT/usr/share/Setzer:share/Setzer" \
             --add-data "$STAGE_ROOT/usr/share/locale:share/locale" \
             --add-data "$(brew --prefix adwaita-icon-theme)/share/icons/Adwaita:share/icons/Adwaita" \
@@ -100,6 +111,7 @@ jobs:
             "$STAGE_ROOT/usr/bin/setzer"
 
           test -d dist-pyinstaller/NeoSetzer.app
+          test -f dist-pyinstaller/NeoSetzer.app/Contents/Resources/share/doc/neosetzer/COPYING
           test -f dist-pyinstaller/NeoSetzer.app/Contents/Resources/share/icons/Adwaita/index.theme
           test -f dist-pyinstaller/NeoSetzer.app/Contents/Resources/share/icons/Adwaita/symbolic/actions/document-open-symbolic.svg
           codesign --force --deep --sign - dist-pyinstaller/NeoSetzer.app
@@ -108,6 +120,7 @@ jobs:
           ditto -c -k --sequesterRsrc --keepParent dist-pyinstaller/NeoSetzer.app "$PACKAGE_FILE"
           unzip -l "$PACKAGE_FILE" > package-contents.txt
           grep -q 'NeoSetzer.app/Contents/MacOS/NeoSetzer' package-contents.txt
+          grep -q 'NeoSetzer.app/Contents/Resources/share/doc/neosetzer/COPYING' package-contents.txt
           grep -q 'NeoSetzer.app/Contents/Resources/share/Setzer/resources' package-contents.txt
           grep -q 'NeoSetzer.app/Contents/Resources/share/icons/Adwaita/index.theme' package-contents.txt
           grep -q 'NeoSetzer.app/Contents/Resources/share/icons/Adwaita/symbolic/actions/document-open-symbolic.svg' package-contents.txt

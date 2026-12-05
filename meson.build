@@ -47,6 +47,19 @@ install_subdir(
   install_dir: resourcesdir,
 )
 
+# 许可证与第三方声明：随所有平台的二进制包一起安装（.deb / Flatpak / Windows
+# zip / macOS .app），确保分发二进制时附带 GPL 文本和修改声明。
+install_data(
+  files('COPYING', 'NOTICE'),
+  install_dir: join_paths(datadir, 'doc', 'neosetzer'),
+)
+
+# Flatpak/Flathub 约定：应用许可证放在 share/licenses/<app-id>/。
+install_data(
+  files('COPYING', 'NOTICE'),
+  install_dir: join_paths(datadir, 'licenses', 'org.cvfosammmm.NeoSetzer'),
+)
+
 # install program data
 subdir('data')
 

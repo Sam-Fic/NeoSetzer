@@ -160,3 +160,30 @@ Flatpak 构建里的降级提示会带一个指向它的链接——这不是客
 | 首次构建卡在 `texlive` 模块 | 该模块只是 `install -d /app/texlive` 造挂载点，卡住通常是后续模块在编译 | 看 `flatpak-builder` 日志定位真实模块 |
 | `build-export` 报 `…-symbolic.svg is not a valid icon: Format not recognized` | SVG 的 `<svg>` 标签前面夹了 XML 注释/多余内容：`flatpak build-export` 用 `flatpak-validate-icon` 校验，而它靠 `gdk_pixbuf_get_file_info()` 嗅探格式，只看文件开头几个字节，前置换行注释会让它认不出 SVG（图标本身完全合法）。把注释挪进 `<svg>` 元素内部即可 | 
 | 打印对话框里一台打印机都没有 | 沙盒内没有 CUPS socket，`Gtk.PrintUnixDialog` 枚举不到宿主队列 | 当前不支持；只能「打印到文件」导出 PDF |
+
+## 九、许可证与第三方声明
+
+Flatpak bundle 会把 poppler、hunspell、词典、VTE、libportal 等第三方组件编进 `/app`，等同于在分发它们；因此每个模块都必须把许可证文本装进 `/app/share/licenses/<module>/`。NeoSetzer 自身的 `COPYING` / `NOTICE` 由 meson 安装到 `/app/share/licenses/org.cvfosammmm.NeoSetzer/`。
+
+实现方式是 manifest 里每个模块的 `post-install`：
+
+| 模块 | 安装位置 |
+|---|---|
+| `boost` | `share/licenses/boost/LICENSE_1_0.txt` |
+| `poppler` | `share/licenses/poppler/COPYING` |
+| `popplerdata` | `share/licenses/poppler-data/COPYING{,.adobe,.gpl2,.gpl3}` |
+| `numpy` | `share/licenses/numpy/`（从 wheel 的 `dist-info/licenses` 复制） |
+| `hunspell` | `share/licenses/hunspell/`（COPYING、COPYING.LESSER、COPYING.MPL、license.*） |
+| `enchant` | `share/licenses/enchant/COPYING.LIB` |
+| `python3-pyenchant` | `share/licenses/pyenchant/LICENSE.txt` |
+| `hunspell-dictionaries` | `share/licenses/hunspell-dictionaries/<lang>.txt`（逐语言许可证） |
+| `vte` | `share/licenses/vte/COPYING.{LGPL3,GPL3,XTERM,CC-BY-4-0}` |
+| `libportal` | `share/licenses/libportal/COPYING` |
+
+注意 `poppler` / `popplerdata` 开了 `builddir: true`，`post-install` 的工作目录是 `_flatpak_build`，所以源文件路径用 `../COPYING`。
+
+没有使用 `license-files` 键：Ubuntu 24.04 仓库里的 flatpak-builder 低于 1.4.5，不支持该键；且 1.4.5–1.4.7 的 `license-files` 有 CVE-2026-39977。升级到 1.4.8+ 后可以把常见文件简化为 `license-files`，但词典的小写 `license` 文件仍要单独处理。
+
+`build-flatpak.yml` 的 smoke test 会列出 `/app/share/licenses` 并逐项断言，缺文件直接失败。新增或升级模块时同步更新那份断言列表。
+
+`vte` 和 `libportal` 的源码同时钉了 `tag` 与 `commit`：tag 可移动，`commit` 保证可复现并便于许可证溯源。

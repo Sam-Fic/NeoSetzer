@@ -89,18 +89,23 @@ jobs:
           cp -r /ucrt64/share/icons "$PACKAGE_ROOT/share/"
           cp -r /ucrt64/share/gtksourceview-5 "$PACKAGE_ROOT/share/" 2>/dev/null || true
           cp -r /ucrt64/share/locale "$PACKAGE_ROOT/share/" 2>/dev/null || true
+          # 第三方许可证文本（GTK/GLib/Python 等）在 MSYS2 的 share/licenses，
+          # 随 zip 一起分发，避免只给二进制不给许可证。
+          cp -r /ucrt64/share/licenses "$PACKAGE_ROOT/share/" 2>/dev/null || true
           find "$PACKAGE_ROOT" -type d -name __pycache__ -prune -exec rm -rf {} +
           find "$PACKAGE_ROOT" -type f -name '*.pyc' -delete
 
           test -f "$PACKAGE_ROOT/bin/setzer.bat"
           test -f "$PACKAGE_ROOT/bin/python.exe"
           test -d "$PACKAGE_ROOT/share/Setzer/resources"
+          test -f "$PACKAGE_ROOT/share/doc/neosetzer/COPYING"
           test -f "$PACKAGE_ROOT/share/icons/Adwaita/index.theme"
           test -f "$PACKAGE_ROOT/share/icons/Adwaita/symbolic/actions/document-open-symbolic.svg"
           (cd "$(dirname "$PACKAGE_ROOT")" && zip -qr "$PACKAGE_FILE" ucrt64)
           unzip -l "$PACKAGE_FILE" > package-contents.txt
           grep -q 'ucrt64/bin/setzer.bat' package-contents.txt
           grep -q 'ucrt64/share/Setzer/resources' package-contents.txt
+          grep -q 'ucrt64/share/doc/neosetzer/COPYING' package-contents.txt
           grep -q 'ucrt64/share/icons/Adwaita/index.theme' package-contents.txt
           grep -q 'ucrt64/share/icons/Adwaita/symbolic/actions/document-open-symbolic.svg' package-contents.txt
 

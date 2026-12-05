@@ -120,6 +120,14 @@ gh run list --repo Sam-Fic/NeoSetzer --limit 5
 
 `Run unit tests` 只由 master push、PR 或手动触发，不由 tag 触发；应核对发布提交对应的 master run，或在该提交上手动运行。四个打包 workflow（deb / flatpak / Windows / macOS）由 `v*` tag 触发。
 
+**合规检查**：发布的每个二进制资产都必须带许可证与第三方声明。
+
+- `.deb`：`dpkg-deb -c` 应能看到 `usr/share/doc/neosetzer/{copyright,COPYING,NOTICE}`；`copyright` 是 Debian 格式，`COPYING` 是 GPL 全文。
+- Flatpak：app 自身要有 `share/licenses/org.cvfosammmm.NeoSetzer/{COPYING,NOTICE}`，每个第三方模块还要有 `share/licenses/<module>/` 下的许可证文本；CI 的 smoke test 会逐项断言。
+- Windows zip / macOS `.app`：应包含 `share/doc/neosetzer/{COPYING,NOTICE}`；Windows 还应带 MSYS2 的 `share/licenses`，macOS 还会带 Homebrew 的 `share/licenses`（若存在）。
+- 改动打包流程后，确认对应的 `grep -q` / `test -f` 断言仍然通过；这些断言失败时 workflow 不会上传资产。
+- 若新增或移除了第三方组件，同步更新 [NOTICE](../NOTICE)、[AUTHORS.md](../AUTHORS.md) 和 `data/debian/copyright`。
+
 > `Build Flatpak bundle` 产出 `NeoSetzer-<version>-x86_64.flatpak`。它**不含 TeX**：用户首次编译前需自行安装 `org.freedesktop.Sdk.Extension.texlive//25.08`（3–4 GB），发布说明里要写这句。细节见 [Flatpak 打包说明](packaging/flatpak.md)。
 
 > 资产丢失或需替换时，可手动触发 [promote-artifact.yml](../.github/workflows/promote-artifact.yml)（`workflow_dispatch`，输入 run id、artifact 名与目标 tag）把指定 run 的 artifact 补传到已有 Release。

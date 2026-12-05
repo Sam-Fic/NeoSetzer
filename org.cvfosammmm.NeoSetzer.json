@@ -5,6 +5,7 @@
     "_comment_appstream": "关掉 appstream compose：它只用于生成 share/app-info（Flathub 列表用），自建 bundle 不需要。开启时 CI 的 appstreamcli 对本项目 metainfo 报 file-read-error（本地同版本对同一份合并产物 compose 成功），属于该版本与 <releases>/本地化条目的兼容问题，不值得为一份用不上的元数据继续折腾；真要上 Flathub 时再单独排查。",
     "_comment_submodules": "enchant 用官方 dist tarball（release 附件，含已生成的 configure 与 gnulib），不用 git 源码树：其 git 检出没有 configure/meson.build，bootstrap 需要的 gnulib 子模块指向 git.savannah.gnu.org，CI 连不上。pyenchant 是纯 Python 包，没有子模块，仍显式 disable-submodules 以免上游以后加子模块时又卡在下载。",
     "_comment_spellcheck": "拼写检查三件套：hunspell（库）→ enchant（provider）→ pyenchant（ctypes 绑定），词典单独一个模块，org.gnome.Platform 三者都不带。词典落 /app/share/hunspell 即可：enchant 的 hunspell provider 按 g_get_system_data_dirs() 逐项拼 /hunspell 搜索，而 flatpak 把 XDG_DATA_DIRS 设成 /app/share:/usr/share，所以不需要 DICPATH 之类环境变量。安装后的 tag 用 <lang>_<REGION> 对齐 spellchecking.py 的 _LANGUAGE_NAMES（enchant 会把含 '-' 的 tag 当变体过滤掉）。缺任一组件时 spellchecking.py 按 ENCHANT_AVAILABLE=False 静默关闭。",
+    "_comment_licenses": "每个第三方模块用 post-install 把许可证文本装到 /app/share/licenses/<module>/；build-flatpak.yml 的 smoke test 会逐项断言。Ubuntu 24.04 的 flatpak-builder 低于 1.4.5，不支持 license-files；升级到 >=1.4.8 后可简化（1.4.5–1.4.7 有 CVE-2026-39977）。poppler/popplerdata/vte/libportal 使用 builddir，源文件路径要加 ../。",
     "id" : "org.cvfosammmm.NeoSetzer",
     "runtime" : "org.gnome.Platform",
     "runtime-version" : "50",
@@ -52,6 +53,9 @@
             "cleanup" : [
                 "/include"
             ],
+            "post-install" : [
+                "install -Dm644 LICENSE_1_0.txt ${FLATPAK_DEST}/share/licenses/boost/LICENSE_1_0.txt"
+            ],
             "sources" : [
                 {
                     "type" : "archive",
@@ -64,6 +68,12 @@
             "name" : "popplerdata",
             "buildsystem" : "cmake-ninja",
             "builddir" : true,
+            "post-install" : [
+                "install -Dm644 ../COPYING ${FLATPAK_DEST}/share/licenses/poppler-data/COPYING",
+                "install -Dm644 ../COPYING.adobe ${FLATPAK_DEST}/share/licenses/poppler-data/COPYING.adobe",
+                "install -Dm644 ../COPYING.gpl2 ${FLATPAK_DEST}/share/licenses/poppler-data/COPYING.gpl2",
+                "install -Dm644 ../COPYING.gpl3 ${FLATPAK_DEST}/share/licenses/poppler-data/COPYING.gpl3"
+            ],
             "sources" : [
                 {
                     "type" : "archive",
@@ -83,6 +93,9 @@
             ],
             "cleanup" : [
                 "/include"
+            ],
+            "post-install" : [
+                "install -Dm644 ../COPYING ${FLATPAK_DEST}/share/licenses/poppler/COPYING"
             ],
             "sources" : [
                 {
@@ -122,6 +135,9 @@
                 "/lib/python3.*/site-packages/numpy/*core/lib/libnpymath.a",
                 "/lib/python3.*/site-packages/numpy/tests",
                 "/lib/python3.*/site-packages/numpy/*/tests"
+            ],
+            "post-install" : [
+                "for d in ${FLATPAK_DEST}/lib/python3.*/site-packages/numpy-*.dist-info/licenses; do if [ -d \"$d\" ]; then mkdir -p ${FLATPAK_DEST}/share/licenses/numpy; cp -a \"$d\"/. ${FLATPAK_DEST}/share/licenses/numpy/; fi; done"
             ]
         },
         {
@@ -134,6 +150,9 @@
             "cleanup" : [
                 "/bin",
                 "/share/man"
+            ],
+            "post-install" : [
+                "for f in COPYING COPYING.LESSER COPYING.MPL license.hunspell license.myspell; do install -Dm644 \"$f\" \"${FLATPAK_DEST}/share/licenses/hunspell/$f\"; done"
             ],
             "sources" : [
                 {
@@ -156,6 +175,9 @@
             "config-opts" : [
                 "--disable-static"
             ],
+            "post-install" : [
+                "install -Dm644 COPYING.LIB ${FLATPAK_DEST}/share/licenses/enchant/COPYING.LIB"
+            ],
             "sources" : [
                 {
                     "type" : "archive",
@@ -169,6 +191,9 @@
             "buildsystem" : "simple",
             "build-commands" : [
                 "pip3 install --no-build-isolation --no-index --prefix=${FLATPAK_DEST} ."
+            ],
+            "post-install" : [
+                "install -Dm644 LICENSE.txt ${FLATPAK_DEST}/share/licenses/pyenchant/LICENSE.txt"
             ],
             "sources" : [
                 {
@@ -205,6 +230,9 @@
                 "install -Dm644 dictionaries/ru/index.aff ${FLATPAK_DEST}/share/hunspell/ru_RU.aff",
                 "install -Dm644 dictionaries/ru/index.dic ${FLATPAK_DEST}/share/hunspell/ru_RU.dic"
             ],
+            "post-install" : [
+                "for d in en en-GB de fr es it pt-PT nl pl ru; do install -Dm644 \"dictionaries/$d/license\" \"${FLATPAK_DEST}/share/licenses/hunspell-dictionaries/$d.txt\"; done"
+            ],
             "sources" : [
                 {
                     "type" : "git",
@@ -222,11 +250,15 @@
                 "-Dgtk3=false",
                 "-Dvapi=false"
             ],
+            "post-install" : [
+                "for f in COPYING.LGPL3 COPYING.GPL3 COPYING.XTERM COPYING.CC-BY-4-0; do install -Dm644 \"../$f\" \"${FLATPAK_DEST}/share/licenses/vte/$f\"; done"
+            ],
             "sources" : [
                 {
                     "type" : "git",
                     "url" : "https://github.com/GNOME/vte.git",
-                    "tag" : "0.78.0"
+                    "tag" : "0.78.0",
+                    "commit" : "00c99e846bf83536f978b4fe5dc2c8a6983b8a94"
                 }
             ]
         },
@@ -240,11 +272,15 @@
                 "-Dbackend-gtk4=enabled",
                 "-Dbackend-gtk3=disabled"
             ],
+            "post-install" : [
+                "install -Dm644 ../COPYING ${FLATPAK_DEST}/share/licenses/libportal/COPYING"
+            ],
             "sources" : [
                 {
                     "type" : "git",
                     "url" : "https://github.com/flatpak/libportal.git",
-                    "tag" : "0.7.1"
+                    "tag" : "0.7.1",
+                    "commit" : "e9ed3a50cdde321eaf42361212480a66eb94a57a"
                 }
             ]
         },

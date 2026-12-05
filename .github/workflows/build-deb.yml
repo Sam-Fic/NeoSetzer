@@ -68,6 +68,24 @@ jobs:
           find "$PACKAGE_ROOT" -type d -name __pycache__ -prune -exec rm -rf {} +
           find "$PACKAGE_ROOT" -type f -name '*.pyc' -delete
 
+          # Debian Policy 12.5: the binary package must ship a copyright file.
+          # meson already installs COPYING/NOTICE under share/doc/neosetzer;
+          # add the Debian-format copyright alongside them.
+          install -Dm644 data/debian/copyright \
+            "$PACKAGE_ROOT/usr/share/doc/neosetzer/copyright"
+
+          # Debian Policy 12.7: a Debian changelog is required as well.
+          DEB_CHANGELOG="$PACKAGE_ROOT/usr/share/doc/neosetzer/changelog.Debian"
+          {
+            echo "neosetzer (${VERSION}) unstable; urgency=medium"
+            echo
+            echo "  * Release ${VERSION}. See CHANGELOG.md in the source tree"
+            echo "    at https://github.com/Sam-Fic/NeoSetzer."
+            echo
+            echo " -- Sam-Fic <samfic@foxmail.com>  $(date -R)"
+          } > "$DEB_CHANGELOG"
+          gzip -9n "$DEB_CHANGELOG"
+
           mkdir -p "$PACKAGE_ROOT/DEBIAN"
           # Debian 官方仓库里有上游 Setzer 的包（包名 setzer，Debian Science
           # Maintainers 维护，stable/testing/unstable 均有）。两包提供同一个
@@ -86,7 +104,8 @@ jobs:
           Recommends: texlive, gir1.2-vte-3.91, gir1.2-webkit-6.0
           Conflicts: setzer
           Replaces: setzer
-          Maintainer: NeoSetzer Packaging <noreply@github.com>
+          Homepage: https://github.com/Sam-Fic/NeoSetzer
+          Maintainer: Sam-Fic <samfic@foxmail.com>
           Description: LaTeX editor for the GNOME desktop
            NeoSetzer is a LaTeX editor with a modern GTK4/libadwaita interface.
            It features live PDF preview, autocomplete, code folding, a document
@@ -100,6 +119,9 @@ jobs:
           dpkg-deb --contents "$PACKAGE_FILE" > package-contents.txt
           grep -q 'usr/bin/setzer' package-contents.txt
           grep -q 'dist-packages/setzer' package-contents.txt
+          grep -q 'usr/share/doc/neosetzer/copyright' package-contents.txt
+          grep -q 'usr/share/doc/neosetzer/changelog.Debian.gz' package-contents.txt
+          grep -q 'usr/share/doc/neosetzer/COPYING' package-contents.txt
 
           echo "file=$PACKAGE_FILE" >> "$GITHUB_OUTPUT"
           echo "name=$(basename "$PACKAGE_FILE")" >> "$GITHUB_OUTPUT"

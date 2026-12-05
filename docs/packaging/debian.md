@@ -12,6 +12,8 @@ NeoSetzer 的 Debian x64 安装包由 GitHub Actions 在 **Ubuntu 24.04** 上构
 
 当前包通过 `Depends` 使用发行版提供的运行时；**Ubuntu 26.04+** 和 **Debian 14+** 是经过工作流验证的目标环境（冒烟容器为 Ubuntu 26.04）。
 
+包内同时安装 `/usr/share/doc/neosetzer/` 下的许可证与 changelog 文件：`copyright`（Debian 格式，含版权与第三方许可证指引）、`COPYING`（GPL-3.0 全文）、`NOTICE`（修改声明与第三方组件清单）和 `changelog.Debian.gz`。这是 Debian Policy 12.5 / 12.7 和 GPL 对二进制分发的要求；改动打包流程时不要删除这几项。
+
 > **与上游 Setzer 的共存**：Debian 官方仓库里有上游 Setzer 的包（包名 `setzer`，由 Debian Science Maintainers 维护，stable/testing/unstable 均有）。本包用 `neosetzer` 作包名并声明 `Conflicts: setzer` + `Replaces: setzer`：两者都提供 `/usr/bin/setzer`，同名会让 dpkg 报文件冲突而装不上；装本包时 apt 会提示卸载上游那个。两者**不**能共存。
 
 ## 依赖模型
