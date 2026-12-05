@@ -79,7 +79,7 @@ window {
  * Pass-12: 预览/帮助侧栏也采用此工具栏样式，与左侧栏外观一致。
  * - 水平内边距让导航按钮不贴边；
  * - min-height 使各侧栏工具栏等高，切换时无跳动；
- * - 总高严格等于标题栏（46px），见下方 padding / min-height 注释；
+ * - 常规字体/图标下与标题栏同为 46px，见下方 padding / min-height 注释；
  * - 底部一条极淡分隔线，把固定工具栏与下方滚动内容区分开。
  *   用 currentColor 的 alpha，自动跟随明暗主题。
  */
@@ -91,7 +91,8 @@ window {
        基准线，四列（AI 列表 / 编辑器卡片 / 标签 / 预览卡片）顶边才能对齐。 */
     padding: var(--setzer-spacing-sm) var(--setzer-spacing-edge);
     /* 内容至少 34px（与 entry / button / tabbox 的 min-height 一致），
-       6 + 34 + 6 = 46px，任何子控件组合都不会把工具栏压得比标题栏矮。 */
+       6 + 34 + 6 = 46px。min-height 不是上限：大字体或大图标可自然撑高，
+       以保证文字与焦点效果不被裁切；编辑器内容由实际栏高同步让位。 */
     min-height: 34px;
 }
 
@@ -157,6 +158,30 @@ headerbar.setzer-headerbar {
 headerbar.setzer-headerbar > windowhandle > box {
     padding-top: var(--setzer-spacing-sm);
     padding-bottom: var(--setzer-spacing-sm);
+}
+
+/*
+ * 工具栏标准按钮的垂直盒模型。
+ *
+ * Adwaita 普通按钮的 34px 高度来自较小的 min-height 与上下 padding 之和。
+ * 本应用已经用 HeaderBar / .sidebar-toolbar 的 6px 外 padding 提供节奏，
+ * 若再叠加按钮自身的上下 padding，双行标题、百分比文字或计时器会更早
+ * 超过 34px 内容预算，把 46px 基线撑高。这里只去掉按钮内部的上下 padding，
+ * 并直接保留 34px 最小高度；字体/图标继续自然撑高，不做裁切。
+ *
+ * 选择器只列应用自己的标题栏按钮、build 组及侧栏工具栏直系按钮：不碰
+ * windowcontrols、Adw.ToggleGroup 内部 toggle、SpinButton，也不作用于
+ * popover / 对话框 / 状态栏。水平 padding、圆角和焦点环保持主题默认。
+ */
+headerbar.setzer-headerbar button.headerbar-toolbar-button,
+headerbar.setzer-headerbar menubutton.headerbar-menu-button > button,
+headerbar.setzer-headerbar .header-build-group button,
+.sidebar-toolbar > button,
+.sidebar-toolbar > menubutton > button,
+.sidebar-toolbar > box.preview-diff-nav > button {
+    padding-top: 0;
+    padding-bottom: 0;
+    min-height: 34px;
 }
 
 /* 符号面板的搜索条：左右留白，与上方工具栏、下方符号网格区分。 */
@@ -930,6 +955,12 @@ headerbar {
     background-color: transparent;
     background: transparent;
     border: none;
+}
+/* 未选中行也会继承主题给列表行绘制的淡投影，在深色浮层上形成一道道
+   分隔阴影；只清除未选中补全行的投影，选中态（含高对比度内环）和卡片
+   自身的浮层阴影均保持原样。list 类型选择器用于压过主题的 list > row。 */
+list.autocomplete-widget > row:not(:selected) {
+    box-shadow: none;
 }
 .autocomplete-widget {
     /* 浮层语义色，与真正的 popover 同源，明暗主题自动适配 */

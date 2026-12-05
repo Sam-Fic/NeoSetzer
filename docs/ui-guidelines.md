@@ -295,7 +295,7 @@ accelerator 字符串对大小写和 keysym 名敏感，写错不报错、只是
 - **默认值不手设**：`Adw.Clamp()` 不设属性即官方默认 `maximum_size=600` / `tightening_threshold=400`（`adw-clamp-layout.c`），与 `Adw.PreferencesPage` 内建 clamp 一致。走 `Adw.PreferencesPage` 的页面自动享受，不用再包。
 - **结构**：`ScrolledWindow → Adw.Clamp → 内容`（先例：wizard `wrap_content`、preamble_assistant）。
 - **非默认值收三档**：通用档位常量在 [helpers/clamp.py](../setzer/helpers/clamp.py)——`NARROW` 400/300（紧凑列表/弹层，锚定 libadwaita demo 的 Boxed Lists 页）、`WIDE` 760/520（并排双列布局，由并排算术推导）。官方默认不用常量，`Adw.Clamp()` 空构造即 600/400。
-- **锚点驱动的特殊值仍就地手写并注释**，不硬塞进档位（例：welcome 页 520 与按钮堆叠 breakpoint（<500px）区间协调）。不做无注释魔法数。
+- **锚点驱动的特殊值仍就地手写并注释**，不硬塞进档位（例：welcome 页 520 的操作行与最近文档内容限宽）。不做无注释魔法数。
 - **限宽值不是间距 token**：它属于内容宽度锚点（同标题栏 46px 基线一族），不进 `--setzer-spacing-*` 六档标度，Python 侧直接写数字。
 - **不该用的地方**：双栏编辑器布局（bibliography_manager、project_search_replace——拉宽是有意设计）、侧栏整体（宽度走 fraction + 10px 边缘线体系，见 5.5）、宽度跟随内容的 MessageDialog。
 
@@ -332,7 +332,7 @@ accelerator 字符串对大小写和 keysym 名敏感，写错不报错、只是
 - 左栏拖动范围为 10%–45%，右栏（预览/帮助）为 15%–85%，与偏好设置外观页滑杆共用 `helpers/split_widths.py` 的范围常量；Adw 仍按侧栏与内容的最小宽度做最终分配钳制。`collapsed` 抽屉状态下热区禁用，避免影响窄窗触屏滑动和点击外部关闭。
 - 拖动与滑杆都修改同一个 fraction；`notify::sidebar-width-fraction` 负责防抖持久化，已打开的偏好页滑杆由 `settings_changed` 回填。不要另建像素宽度或第二份比例状态。
 - 拖动只是鼠标快捷方式，等价的键盘入口必须存在：`SplitResizeHandle` 可 Tab 聚焦，左右方向键调宽（Shift 为 1px 精调，见 §4.3），偏好页滑杆是另一条可达路径。拖动换算（含 RTL 镜像、NaN/无穷防护、边界钳制）统一走 [split_widths.py](../setzer/helpers/split_widths.py)，新增拖动入口不得绕过该模块。
-- help_panel 在 `preview_split` 内，`set_size_request(300, -1)` 只是下限，实宽随 preview fraction 走，不是固定宽。
+- **宽度下限按顶部工具栏自适应**：左右栏都不写死像素下限。`MainWindow` 在样式生效后测量各栏顶部 `.sidebar-toolbar` 的最小宽度——左栏取各页（含第二行子视图/分类行）最大值，右栏预览与帮助取同一值——再作为该栏的 `set_size_request` 下限；实宽仍随 fraction 走。字体、DPI、缩放变化时重新测量。中间列下限由标题栏（`document_stack_overlay` 的 measure-overlay，只取 minimum）与 `DocumentView` 的 200px 兜底共同决定。
 
 **宽度策略：不用 Clamp**
 
@@ -364,7 +364,7 @@ accelerator 字符串对大小写和 keysym 名敏感，写错不报错、只是
 - 一个表面只有一个主纵向滚动层：弹窗、面板、偏好页不嵌套 `ScrolledWindow`。`Adw.PreferencesPage` 自带滚动，再包一层滚动容器会形成双滚动条——偏好内容直接用 `Adw.PreferencesGroup` 装进普通容器（先例：外观设置页）。
 - 顶栏（HeaderBar / ToolbarView）、搜索栏、底部操作区固定，只有内容区滚动。
 - 短列表按内容自然高度（滚动视口内首行 `set_valign(START)`，见 [dev/gtk-pitfalls.md](dev/gtk-pitfalls.md) 3.2），长列表在固定高度滚动区内滚动：不得把窗口或弹窗顶出屏幕，也不得压缩到不可见。
-- 窄窗降级优先用 `Adw.Breakpoint` 调整**结构**，不靠缩小字号或间距硬塞。先例：侧栏 <700px 折叠为抽屉（[workspace_viewgtk.py](../setzer/workspace/workspace_viewgtk.py)）、欢迎页按钮 <500px 竖排、向导自适应布局（[test_wizard_adaptive_layout.py](../tests/python/test_wizard_adaptive_layout.py)）。
+- 窄窗降级优先用 `Adw.Breakpoint` 调整**结构**，不靠缩小字号或间距硬塞；同一行的图标加文字按钮可用 `Adw.ButtonContent.can-shrink` 省略标签，圆形菜单按钮保持自然宽度。先例：侧栏 <700px 折叠为抽屉（[workspace_viewgtk.py](../setzer/workspace/workspace_viewgtk.py)）、欢迎页两颗胶囊主按钮与圆形溢出菜单、向导自适应布局（[test_wizard_adaptive_layout.py](../tests/python/test_wizard_adaptive_layout.py)）。
 - 6.5 的双栏宽弹窗依赖桌面宽度，是有意设计；若确需窄窗支持，加 breakpoint 切换单栏视图，而不是缩窄 `set_content_width`。
 - 响应式检查覆盖两个维度：窄**宽度**（折叠、单栏切换）与矮**高度**（滚动区压缩、顶栏与操作区不丢失）。
 
@@ -452,8 +452,8 @@ Diff 面板（PDF 矩形高亮与文本详情共用一套管线）按「审阅�
 - 标准菜单设置 `set_size_request(288, -1)`；288 是**最小宽度**，不是固定宽度，长文案或动态内容仍可撑宽。
 - `set_pointing_to()` 的矩形必须使用**实际接收右键事件的 widget 坐标系**，popover 也挂在同一 widget 上；不能挂到外层容器，否则会引入 gutter、padding 或布局偏移。
 - 矩形取光标处的 `1×1` 区域：`x=int(x)`、`y=int(y)`、`width=height=1`。
-- 光标默认对齐菜单**左上角**，不是顶边中点。GTK 默认让菜单水平居中于指向矩形，因此标准 288px 菜单调用 `set_offset(144, 0)`，把菜单右移半个宽度；纵向偏移为 0，空间不足时由 GTK 翻转、贴边，不手算屏幕坐标。
-- 会动态变宽的菜单不能盲用 `144`：以实际菜单宽度的一半为水平偏移基准。`Gtk.PopoverMenu` 在 popup 前 `measure()` 不可靠，持久菜单可监听 `notify::allocation` 缓存已分配宽度，供下一次 popup 使用。
+- 光标默认对齐菜单**左上角**，不是顶边中点。对自建 `Gtk.PopoverMenu` 调用 `set_halign(Gtk.Align.START)`，让 GTK 使用 `SOUTH_WEST → NORTH_WEST` 锚点；RTL 由 GTK 自动镜像。不要用 `set_offset(菜单宽度 / 2, 0)` 抵消默认居中，也不要手算屏幕坐标；纵向空间不足时由 GTK 翻转，横向空间不足时由 GTK 滑动贴边。
+- 菜单宽度可以随上下文变化，角点锚定不依赖宽度，因此不需要在 popup 前 `measure()`，也不需要缓存实际宽度后重锚。GTK4 的 `Gtk.Widget` 没有 `allocation` 属性，`notify::allocation` 不是可用的宽度变化通知。
 
 参考实现：[Document Structure](../setzer/workspace/sidebar/document_structure_page/structure_viewgtk.py)、[源码右键菜单](../setzer/workspace/context_menu/context_menu.py)、[PDF 右键菜单](../setzer/document/preview/context_menu/context_menu.py)。
 
