@@ -75,12 +75,17 @@ def _load_preview_methods():
         '_absorb_own_build_pdf_event',
         'on_build_state_change',
         'reload_external_pdf',
+        '_cancel_pdf_load_retry',
+        '_schedule_pdf_load_retry',
+        '_retry_pdf_load',
     }
     methods = [node for node in class_node.body
                if isinstance(node, ast.FunctionDef) and node.name in names]
     namespace = {
         'GLib': _FakeGLib,
         'ExternalPdfState': ExternalPdfState,
+        '_EXTERNAL_PDF_DEBUG': False,
+        '_pdf_monitor_debug': lambda *args, **kwargs: None,
     }
     exec(compile(ast.Module(body=methods, type_ignores=[]), path, 'exec'), namespace)
     return type('PreviewHarness', (), {method.name: namespace[method.name] for method in methods})
@@ -100,6 +105,9 @@ class ExternalPdfPreviewIntegrationTest(unittest.TestCase):
         self.preview._external_pdf_monitor_directory = None
         self.preview._external_pdf_state = ExternalPdfState.CURRENT
         self.preview._suppress_monitor_for_build = False
+        self.preview._pdf_load_retry_source_id = None
+        self.preview._pdf_load_retry_delay_ms = 300
+        self.preview._pdf_load_retry_armed = False
         self.notifications = []
         self.preview.add_change_code = lambda code, state=None: self.notifications.append((code, state))
 
@@ -235,6 +243,43 @@ class ExternalPdfPreviewIntegrationTest(unittest.TestCase):
             _delay, callback = _FakeGLib.callbacks[self.preview._external_pdf_debounce_id]
             self.assertFalse(callback())
             self.assertEqual(self.preview._external_pdf_state, ExternalPdfState.CHANGED)
+
+    def test_failed_build_load_schedules_a_single_retry(self):
+        '''本轮构建产物首次打不开：排一次 300ms 重试，且不会无限重排。'''
+        self.preview._pdf_load_retry_armed = True
+
+        self.assertTrue(self.preview._schedule_pdf_load_retry())
+        first_id = self.preview._pdf_load_retry_source_id
+        self.assertIsNotNone(first_id)
+        delay, callback = _FakeGLib.callbacks[first_id]
+        self.assertEqual(delay, 300)
+        self.assertFalse(self.preview._pdf_load_retry_armed)
+
+        # 重试已在排队：不再排第二次（否则失败一次会连环重试）。
+        self.assertFalse(self.preview._schedule_pdf_load_retry())
+        self.assertEqual(self.preview._pdf_load_retry_source_id, first_id)
+
+        # 重试本身只加载一次，不管成功失败都不再重排。
+        calls = []
+        self.preview.pdf_filename = '/tmp/document.pdf'
+        self.preview.load_pdf = lambda **kwargs: calls.append(kwargs) or False
+        self.assertFalse(callback())
+        self.assertEqual(len(calls), 1)
+        self.assertIsNone(self.preview._pdf_load_retry_source_id)
+        self.assertFalse(self.preview._schedule_pdf_load_retry())
+
+    def test_retry_is_not_scheduled_outside_a_build(self):
+        '''文档打开 / 手动 Reload 等非构建产物的失败不进这套重试。'''
+        self.assertFalse(self.preview._schedule_pdf_load_retry())
+        self.assertEqual(_FakeGLib.callbacks, {})
+
+    def test_cancel_pdf_load_retry_removes_pending_timeout(self):
+        self.preview._pdf_load_retry_armed = True
+        self.assertTrue(self.preview._schedule_pdf_load_retry())
+        retry_id = self.preview._pdf_load_retry_source_id
+        self.preview._cancel_pdf_load_retry()
+        self.assertIsNone(self.preview._pdf_load_retry_source_id)
+        self.assertIn(retry_id, _FakeGLib.removed)
 
     def test_build_state_transitions_restore_monitor_response(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -48,6 +48,8 @@ def make_namespace(document):
         'GLib': mock.Mock(filename_to_uri=lambda p: 'uri:' + p),
         'ExternalPdfState': mock.Mock(CURRENT='current'),
         'math': math,
+        '_EXTERNAL_PDF_DEBUG': False,
+        '_pdf_monitor_debug': lambda *args, **kwargs: None,
     }
 
 

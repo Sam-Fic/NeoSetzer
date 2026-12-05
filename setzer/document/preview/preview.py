@@ -26,6 +26,7 @@ from gi.repository import Gdk
 
 import os.path
 import math
+import sys
 import threading
 import unicodedata
 
@@ -53,6 +54,16 @@ from setzer.document.preview.external_pdf_monitor import (
     ExternalPdfState,
 )
 
+# 外部 PDF 变更误报排查开关。默认关闭，零行为影响；置
+# NEOSETZER_PDF_MONITOR_DEBUG=1 时把目录监控事件、已接受签名、构建状态
+# 与加载结果打到 stderr，用来区分"自家构建写盘被误判"与"预览没接住新版本"。
+_EXTERNAL_PDF_DEBUG = os.environ.get('NEOSETZER_PDF_MONITOR_DEBUG') == '1'
+
+
+def _pdf_monitor_debug(message):
+    if _EXTERNAL_PDF_DEBUG:
+        print('NeoSetzer[pdf-monitor] ' + message, file=sys.stderr)
+
 # 选区高亮墨迹测量的栅格分辨率（points → 像素）：2x 足以分辨降部
 # 字母的 ~2pt descent 空间；每页只渲染一次，缓存复用。
 _TEXT_INK_SCALE = 2.0
@@ -79,6 +90,14 @@ class Preview(Observable):
         self._external_pdf_debounce_id = None
         self._external_pdf_state = ExternalPdfState.CURRENT
         self._external_pdf_debounce_ms = 400
+        # 构建产物首次加载失败的一次性重试：Poppler/IO 偶发抽风时别把
+        # “我加载过的版本”停在上一版，否则构建刚写完的 PDF 会被目录监控
+        # 判成外部变更。300ms 刻意短于上面的 400ms 去抖——重试成功先接受
+        # 签名，去抖随后比对时就是一致的。_pdf_load_retry_armed 只在
+        # on_pdf_updated（本次构建产出）时置位，避免文档打开等路径重试。
+        self._pdf_load_retry_source_id = None
+        self._pdf_load_retry_delay_ms = 300
+        self._pdf_load_retry_armed = False
         # 构建期间抑制外部 PDF 监控：编译器会向同一 PDF 路径增量写入，此时
         # 的监控事件属于本次构建自身而非外部变更。构建结束（idle）后由
         # parse_result → load_pdf 接受新版本，监控恢复正常响应，从而保证
@@ -298,7 +317,12 @@ class Preview(Observable):
         if self.showing_diff_pdf:
             self.begin_diff_refresh()
             return
-        self.load_pdf()
+        # 本次是自家构建产出：允许 load_pdf 失败时重试一次（见 load_pdf）。
+        self._pdf_load_retry_armed = True
+        try:
+            self.load_pdf()
+        finally:
+            self._pdf_load_retry_armed = False
 
     def _initialize_pdf_from_filename(self):
         '''构造期按文档当前文件名自举一次 PDF 加载。
@@ -324,6 +348,8 @@ class Preview(Observable):
 
     def set_pdf_filename(self, pdf_filename):
         if pdf_filename != self.pdf_filename:
+            _pdf_monitor_debug('set_pdf_filename {} -> {}'.format(
+                self.pdf_filename, pdf_filename))
             self.pdf_filename = pdf_filename
         # 仅在路径实际改变时替换目录 monitor；同一路径的内部构建要等
         # Poppler 成功打开新版本后再更新已接受签名，不能提前吞掉外部变更。
@@ -430,10 +456,24 @@ class Preview(Observable):
         一条监控事件就会拿这个很旧的签名去比，立刻弹一次假横幅。
         '''
         self._external_pdf_tracker.accept_current_file()
+        _pdf_monitor_debug('absorbed own build event; accepted={}'.format(
+            self._external_pdf_tracker._accepted_signature))
         self._set_external_pdf_state(ExternalPdfState.CURRENT)
 
     def _on_external_pdf_file_changed(self, monitor, file, other_file, event_type):
-        if not self._external_pdf_tracker.matches_event_files(file, other_file):
+        matched = self._external_pdf_tracker.matches_event_files(file, other_file)
+        if _EXTERNAL_PDF_DEBUG:
+            paths = []
+            for candidate in (file, other_file):
+                get_path = getattr(candidate, 'get_path', None)
+                paths.append(get_path() if callable(get_path) else None)
+            _pdf_monitor_debug(
+                'event={} matched={} paths={} suppress={} build_state={} live={}'.format(
+                    event_type, matched, paths, self._suppress_monitor_for_build,
+                    getattr(getattr(getattr(self, 'document', None), 'build_system', None),
+                            'build_state', None),
+                    self._pdf_is_owned_by_live_build()))
+        if not matched:
             return
         # 构建进行中：事件来自编译器自身的写入，忽略，保持显示旧 PDF。
         if self._suppress_monitor_for_build:
@@ -450,13 +490,19 @@ class Preview(Observable):
         # 构建开始瞬间仍可能挂着未触发的 debounce（build_state_change 已清除，
         # 此处是兜底），同样丢弃。
         if self._suppress_monitor_for_build:
+            _pdf_monitor_debug('debounce dropped: build in progress')
             return False
         # live 模式下同理：debounce 是 400ms 前挂上的，期间可能已经从"非 live"
         # 切了过来，或者那时抑制还没生效。
         if self._pdf_is_owned_by_live_build():
+            _pdf_monitor_debug('debounce absorbed: live build owns the PDF')
             self._absorb_own_build_pdf_event()
             return False
         state = self._external_pdf_tracker.inspect_disk_change()
+        if _EXTERNAL_PDF_DEBUG:
+            _pdf_monitor_debug('debounce result={} accepted={} current={}'.format(
+                state, self._external_pdf_tracker._accepted_signature,
+                self._external_pdf_tracker.get_signature()))
         self._set_external_pdf_state(state)
         return False
 
@@ -468,6 +514,8 @@ class Preview(Observable):
         的 PDF，构建结束时 parse_result → load_pdf 加载并接受新版本，监控在
         idle 后恢复对外部修改的正常响应。building_to_stop 期间 worker 仍在
         退出，保持抑制直到 idle。'''
+        _pdf_monitor_debug('build_state -> {} (suppress was {})'.format(
+            state, self._suppress_monitor_for_build))
         if state == 'building_in_progress':
             self._suppress_monitor_for_build = True
             self._clear_external_pdf_debounce()
@@ -484,6 +532,39 @@ class Preview(Observable):
         if self._suppress_monitor_for_build:
             return False
         return self.load_pdf(external_reload=True)
+
+    # ---- 构建产物加载失败的一次性重试 ----
+
+    def _cancel_pdf_load_retry(self):
+        if self._pdf_load_retry_source_id is not None:
+            try:
+                GLib.source_remove(self._pdf_load_retry_source_id)
+            except (TypeError, ValueError):
+                pass
+            self._pdf_load_retry_source_id = None
+
+    def _schedule_pdf_load_retry(self):
+        '''构建产物加载失败时排队一次重试；返回 True 表示已排队。
+
+        只在 on_pdf_updated（本轮构建产出）时 armed，且只重试一次：重试若
+        再次失败就落回正常的 stale/toast 提示，由用户决定 Reload。
+        '''
+        if not self._pdf_load_retry_armed or self._pdf_load_retry_source_id is not None:
+            return False
+        self._pdf_load_retry_armed = False
+        self._pdf_load_retry_source_id = GLib.timeout_add(
+            self._pdf_load_retry_delay_ms, self._retry_pdf_load)
+        _pdf_monitor_debug('load failed after build; retry in {}ms'.format(
+            self._pdf_load_retry_delay_ms))
+        return True
+
+    def _retry_pdf_load(self):
+        self._pdf_load_retry_source_id = None
+        if self.pdf_filename is None:
+            return False
+        _pdf_monitor_debug('retrying load after build: {}'.format(self.pdf_filename))
+        self.load_pdf()
+        return False
 
     # ---- 文字选择（普通光标模式，放大镜关闭时左键拖动框选）----
 
@@ -1360,6 +1441,8 @@ class Preview(Observable):
         和构建状态——构建管道对预览正在看什么保持无感知，监视器继续守着
         正式 PDF 的路径。
         '''
+        # 新的加载尝试取代排队中的失败重试（本次调用可能就来自它）。
+        self._cancel_pdf_load_retry()
         is_override = display_path is not None
         display_target = display_path if display_path is not None else self.pdf_filename
         new_document = None
@@ -1475,6 +1558,8 @@ class Preview(Observable):
                 self._external_pdf_tracker.accept_current_file()
                 self._ensure_external_pdf_monitor()
                 self._set_external_pdf_state(ExternalPdfState.CURRENT)
+                _pdf_monitor_debug('load ok; accepted={} target={}'.format(
+                    self._external_pdf_tracker._accepted_signature, display_target))
                 # 只有新文档已通过校验并完整提交，才能解除构建失败标记。
                 if self.pdf_is_stale:
                     self.set_pdf_is_stale(False)
@@ -1499,7 +1584,13 @@ class Preview(Observable):
             # 实际失败而非误以为成功。
             if external_reload:
                 self._set_external_pdf_state(self._external_pdf_tracker.record_reload_failure())
+            elif self._schedule_pdf_load_retry():
+                # 本轮构建刚写出的 PDF 首次打不开：Poppler/IO 偶发失败占多数，
+                # 先静默重试一次，别急着弹失败提示或让监视器报“外部变更”。
+                return False
             else:
+                _pdf_monitor_debug('load failed (not override); target={} disk={}'.format(
+                    display_target, self._external_pdf_tracker.get_signature()))
                 # 构建器认为有候选 PDF、但 Poppler 拒绝加载时，也要让面板
                 # 保持“正在显示上一次成功 PDF”的提示。
                 if self.pdf_filename is not None:
@@ -1509,6 +1600,8 @@ class Preview(Observable):
 
     def reset_pdf_data(self):
         self._stop_external_pdf_monitor()
+        self._cancel_pdf_load_retry()
+        self._pdf_load_retry_armed = False
         self._external_pdf_tracker.clear()
         self._set_external_pdf_state(ExternalPdfState.CURRENT)
         self.pdf_filename = None
@@ -2648,6 +2741,8 @@ class Preview(Observable):
         except AttributeError:
             pass
         self._stop_external_pdf_monitor()
+        self._cancel_pdf_load_retry()
+        self._pdf_load_retry_armed = False
         try:
             self.document.settings.disconnect('settings_changed', self._settings_callback)
         except (TypeError, KeyError, AttributeError):

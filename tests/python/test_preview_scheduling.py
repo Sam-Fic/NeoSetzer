@@ -211,7 +211,9 @@ class TestPreviewPageSizes(unittest.TestCase):
                            Poppler=self.poppler,
                            GLib=SimpleNamespace(filename_to_uri=lambda path: path),
                            ExternalPdfState=ExternalPdfState,
-                           math=math)
+                           math=math,
+                           _EXTERNAL_PDF_DEBUG=False,
+                           _pdf_monitor_debug=lambda *args, **kwargs: None)
         self.preview = cls()
         self.preview.pdf_filename = 'test.pdf'
         self.preview.poppler_document = None
@@ -233,8 +235,10 @@ class TestPreviewPageSizes(unittest.TestCase):
         self.preview._text_layout_cache = {}
         for name in ('clear_text_selection', 'clear_area_for_context_change',
                      '_ensure_external_pdf_monitor', '_set_external_pdf_state',
-                     '_stop_external_pdf_monitor', 'add_change_code'):
+                     '_stop_external_pdf_monitor', 'add_change_code',
+                     '_cancel_pdf_load_retry', '_schedule_pdf_load_retry'):
             setattr(self.preview, name, Mock())
+        self.preview._schedule_pdf_load_retry.return_value = False
         self.sizes = [(600, 800), (900, 500), (400, 700)]
         self.document = self.make_document(self.sizes)
         self.poppler.Document.new_from_file.return_value = self.document
