@@ -53,22 +53,17 @@ class ContextMenu(Observable):
         self.current_diff_change = None
         self.popup_view_x = 0
         self.popup_view_y = 0
-        self._popup_rect = None
         self._context_generation = 0
 
         # Persistent Gtk.PopoverMenu — model rebuilt per right-click.
         self.popover_pointer = Gtk.PopoverMenu()
         self.popover_pointer.set_size_request(288, -1)
-        # popover 实际宽度由菜单内容决定（实测约 334，set_size_request 的 288
-        # 只是最小值）。popup 前 measure() 测不到（内部子 widget 未构建），
-        # map 回调里 allocated_width 也还是 0——宽度是 map 之后才分配的。
-        # 故缓存宽度：首次用默认值让光标对齐左边缘，size-allocate 校正后续。
-        self._popover_width = 334
+        # 原生角点锚定：菜单左上角对齐光标，RTL 下由 GTK 自动镜像。
+        self.popover_pointer.set_halign(Gtk.Align.START)
         if hasattr(self.popover_pointer, 'set_can_shrink'):
             self.popover_pointer.set_can_shrink(False)
         self.popover_pointer.set_has_arrow(False)
         self.popover_pointer.connect('map', self._on_popover_map)
-        self.popover_pointer.connect('notify::allocation', self._on_popover_size_allocate)
         self.popover_pointer.connect(
             'closed', lambda p: GLib.idle_add(
                 self._clear_context, self._context_generation))
@@ -83,7 +78,7 @@ class ContextMenu(Observable):
         self.view = preview_view
         # GTK4 要求 Popover 在 popup() 前必须有 parent，否则
         # gdk_surface_new_popup 因无 parent surface 而段错误。
-        self.popover_pointer.set_parent(preview_view.content.view)
+        self.popover_pointer.set_parent(preview_view.content.content)
         self.view.content.connect('secondary_button_press', self.on_secondary_button_press)
 
     # --- Internal helpers -----------------------------------------------------
@@ -244,8 +239,10 @@ class ContextMenu(Observable):
         annotations = getattr(self.preview, 'annotations', None)
         if annotations is not None and annotations.hit_test(x_offset, y_offset) is not None:
             return True
-        self.popup_view_x = x_offset - content.scrolling_offset_x
-        self.popup_view_y = y_offset - content.scrolling_offset_y
+        # x_offset/y_offset 是事件画布坐标，也直接用于同一画布上的 popover
+        # 指向矩形；不要减去 scrolling_offset 后再挂到外层 ScrolledWindow。
+        self.popup_view_x = x_offset
+        self.popup_view_y = y_offset
 
         page_number, link = self.preview.get_context_at(x_offset, y_offset)
         diff_change = None
@@ -268,15 +265,12 @@ class ContextMenu(Observable):
         # Sync recolor action state so checkmark is current.
         recolor_action = self.preview.document.settings.get_value('preferences', 'recolor_pdf')
         self._sync_recolor_state(recolor_action)
-        # 右移实际宽度的一半，让光标落在左上角；动态内容撑宽后在本次
-        # allocation 中立即重锚，后续 popup 复用缓存宽度。
-        self.popover_pointer.set_offset(self._popover_width // 2, 0)
+        # halign=START 已让菜单左上角对齐光标，动态宽度不影响锚点。
         rect = Gdk.Rectangle()
         rect.x = int(self.popup_view_x)
         rect.y = int(self.popup_view_y)
         rect.width = 1
         rect.height = 1
-        self._popup_rect = rect
         self.popover_pointer.set_pointing_to(rect)
         # 必须用 idle 延迟到事件序列结束后再 popup：在 GestureClick 回调内
         # 同步 popup() 会被立刻关闭（MAP→UNMAP→CLOSED）。sidebar 的 popover
@@ -288,16 +282,6 @@ class ContextMenu(Observable):
 
     def _on_popover_map(self, popover):
         popover.grab_focus()
-
-    def _on_popover_size_allocate(self, popover, gparam):
-        # 校正缓存宽度并在本次弹出中重锚；GTK4 用 notify::allocation。
-        width = popover.get_width()
-        if width <= 0 or width == self._popover_width:
-            return
-        self._popover_width = width
-        if popover.get_visible() and self._popup_rect is not None:
-            popover.set_offset(width // 2, 0)
-            popover.set_pointing_to(self._popup_rect)
 
     def _sync_diff_nav_actions(self, index=None):
         main_window = ServiceLocator.get_main_window()
@@ -340,8 +324,9 @@ class ContextMenu(Observable):
         self.current_page_number = page_number
         if self.search_popover is None:
             self.search_popover = self._build_search_popover()
-        self.search_popover.set_parent(self.preview_view.content.view)
-        self._popup_search_at_cursor()
+        if self.search_popover.get_parent() is None:
+            self.search_popover.set_parent(self.preview_view.content.content)
+        self._popup_search_in_viewport()
         self.search_entry.grab_focus()
 
     def _build_search_popover(self):
@@ -376,12 +361,15 @@ class ContextMenu(Observable):
 
     def _on_search_closed(self, popover):
         self.current_page_number = None
-        self._popup_rect = None
 
-    def _popup_search_at_cursor(self):
+    def _popup_search_in_viewport(self):
+        # 搜索栏由工具栏/命令面板/右键菜单共用，没有「当前光标」；复用上一次
+        # 右键坐标会让它出现在文档任意位置，首次甚至落在画布原点（滚动后
+        # 已在视口外）。锚定当前可见视口顶部中央：滚动到哪就在哪弹出。
+        content = self.preview_view.content
         rect = Gdk.Rectangle()
-        rect.x = int(self.popup_view_x)
-        rect.y = int(self.popup_view_y)
+        rect.x = int(content.scrolling_offset_x + max(content.view.get_width(), 340) / 2)
+        rect.y = int(content.scrolling_offset_y + 24)
         rect.width = 1
         rect.height = 1
         self.search_popover.set_pointing_to(rect)

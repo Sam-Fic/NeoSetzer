@@ -43,8 +43,6 @@ if gtk_ready:
     from setzer.document.preview.context_menu.context_menu import (
         ContextMenu as PreviewContextMenu)
     from setzer.popovers.document_switcher.document_switcher import DocumentSwitcher
-    from setzer.workspace.context_menu.context_menu import (
-        ContextMenu as EditorContextMenu)
     from setzer.workspace.sidebar.document_structure_page.structure_viewgtk import (
         StructureSectionView)
 
@@ -83,7 +81,8 @@ class ContextMenuSourceComplianceTest(unittest.TestCase):
         self.assertIn('self._row_menu = Gtk.PopoverMenu()', source)
         self.assertIn('Gio.Menu()', source)
         self.assertIn('self._row_menu.set_size_request(288, -1)', source)
-        self.assertIn('self._row_menu.set_offset(144, 0)', source)
+        self.assertIn('self._row_menu.set_halign(Gtk.Align.START)', source)
+        self.assertNotIn('set_offset(', source)
         self.assertNotIn('self._row_menu = Gtk.Popover()', source)
         self.assertNotIn('_menu_copy_button', source)
 
@@ -93,7 +92,8 @@ class ContextMenuSourceComplianceTest(unittest.TestCase):
         self.assertIn('popover = Gtk.PopoverMenu()', source)
         self.assertIn("popover.insert_action_group('field-context', actions)", source)
         self.assertIn('popover.set_size_request(288, -1)', source)
-        self.assertIn('popover.set_offset(144, 0)', source)
+        self.assertIn('popover.set_halign(Gtk.Align.START)', source)
+        self.assertNotIn('set_offset(', source)
         self.assertIn('GLib.idle_add', source)
         self.assertIn('self._clear_field_target', source)
 
@@ -102,7 +102,8 @@ class ContextMenuSourceComplianceTest(unittest.TestCase):
             'setzer/workspace/sidebar/symbols_page/symbol_preview.py')
         self.assertIn('popover.set_has_arrow(False)', source)
         self.assertIn('popover.set_size_request(288, -1)', source)
-        self.assertIn('popover.set_offset(144, 0)', source)
+        self.assertIn('popover.set_halign(Gtk.Align.START)', source)
+        self.assertNotIn('set_offset(', source)
         self.assertIn('popover.set_pointing_to(rect)', source)
         self.assertIn('GLib.idle_add(popover.popup)', source)
 
@@ -114,15 +115,45 @@ class ContextMenuSourceComplianceTest(unittest.TestCase):
         self.assertIn('danger_section = Gio.Menu()', source)
         self.assertIn('if n_press != 1:', source)
 
-    def test_editor_and_preview_use_actual_width_for_offset(self):
-        editor = _source('setzer/workspace/context_menu/context_menu.py')
-        preview = _source(
+    def test_all_self_managed_menus_use_native_corner_anchor(self):
+        paths = (
+            'setzer/dialogs/bibliography_manager/bibliography_manager.py',
+            'setzer/dialogs/build_log/build_log_dialog_viewgtk.py',
+            'setzer/document/preview/context_menu/context_menu.py',
+            'setzer/popovers/document_switcher/document_switcher.py',
+            'setzer/workspace/context_menu/context_menu.py',
+            'setzer/workspace/sidebar/ai_page/ai_page.py',
+            'setzer/workspace/sidebar/document_structure_page/structure_viewgtk.py',
+            'setzer/workspace/sidebar/git/git_section_viewgtk.py',
+            'setzer/workspace/sidebar/symbols_page/symbol_preview.py',
+        )
+        for path in paths:
+            source = _source(path)
+            self.assertIn('set_halign(Gtk.Align.START)', source, path)
+            self.assertNotIn('set_offset(', source, path)
+            self.assertNotIn('notify::allocation', source, path)
+
+    def test_preview_uses_event_canvas_coordinates_for_popover_parent(self):
+        source = _source(
             'setzer/document/preview/context_menu/context_menu.py')
-        for source in (editor, preview):
-            self.assertIn('_popover_width // 2', source)
-            self.assertIn('popover.get_width()', source)
-            self.assertNotIn('/ 2.3', source)
-        self.assertIn('self._clear_context', preview)
+        self.assertIn(
+            'self.popover_pointer.set_parent(preview_view.content.content)',
+            source)
+        self.assertIn('self.popup_view_x = x_offset', source)
+        self.assertIn('self.popup_view_y = y_offset', source)
+        self.assertNotIn('x_offset - content.scrolling_offset_x', source)
+        self.assertNotIn('y_offset - content.scrolling_offset_y', source)
+        self.assertIn('self._popup_search_in_viewport()', source)
+        self.assertNotIn('_popup_search_at_cursor', source)
+        self.assertIn('self._clear_context', source)
+
+    def test_typst_popovers_convert_buffer_coordinates(self):
+        # 悬停/补全弹窗挂在 source_view 上，指向矩形必须是控件坐标；
+        # get_iter_location() 给的是缓冲坐标，滚动后不换算就会错位。
+        source = _source('setzer/typst/lsp/ui.py')
+        self.assertEqual(
+            source.count('set_pointing_to(self._anchor_rect_for_insert())'), 2)
+        self.assertIn('buffer_to_window_coords(', source)
 
 
 @unittest.skipUnless(gtk_ready, 'GTK display not available')
@@ -174,7 +205,8 @@ class DocumentSwitcherContextMenuTest(unittest.TestCase):
                 mock.Mock(), self.document, 23.9, 41.2)
         self.assertIs(popover, menu_type.return_value)
         popover.set_size_request.assert_called_once_with(288, -1)
-        popover.set_offset.assert_called_once_with(144, 0)
+        popover.set_halign.assert_called_once_with(Gtk.Align.START)
+        popover.set_offset.assert_not_called()
         rect = popover.set_pointing_to.call_args.args[0]
         self.assertEqual((rect.x, rect.y, rect.width, rect.height), (23, 41, 1, 1))
 
@@ -313,31 +345,7 @@ class StructureContextMenuTest(unittest.TestCase):
 
 
 @unittest.skipUnless(gtk_ready, 'GTK display not available')
-class DynamicWidthPositioningTest(unittest.TestCase):
-
-    def test_editor_reanchors_with_allocated_width(self):
-        menu = EditorContextMenu.__new__(EditorContextMenu)
-        menu._popover_width = 288
-        menu._popup_rect = mock.Mock()
-        popover = mock.Mock()
-        popover.get_width.return_value = 400
-        popover.get_visible.return_value = True
-        menu.on_popover_size_allocate(popover, None)
-        self.assertEqual(menu._popover_width, 400)
-        popover.set_offset.assert_called_once_with(200, 0)
-        popover.set_pointing_to.assert_called_once_with(menu._popup_rect)
-
-    def test_preview_reanchors_with_allocated_width(self):
-        menu = PreviewContextMenu.__new__(PreviewContextMenu)
-        menu._popover_width = 334
-        menu._popup_rect = mock.Mock()
-        popover = mock.Mock()
-        popover.get_width.return_value = 420
-        popover.get_visible.return_value = True
-        menu._on_popover_size_allocate(popover, None)
-        self.assertEqual(menu._popover_width, 420)
-        popover.set_offset.assert_called_once_with(210, 0)
-        popover.set_pointing_to.assert_called_once_with(menu._popup_rect)
+class PreviewContextStateTest(unittest.TestCase):
 
     def test_preview_context_cleanup_is_generation_safe(self):
         menu = PreviewContextMenu.__new__(PreviewContextMenu)

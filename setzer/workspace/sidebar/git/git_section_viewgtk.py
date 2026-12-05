@@ -521,7 +521,7 @@ class GitSectionView(Gtk.Box):
         popover = Gtk.PopoverMenu()
         popover.set_has_arrow(False)
         popover.set_size_request(288, -1)
-        popover.set_offset(144, 0)
+        popover.set_halign(Gtk.Align.START)
         popover.set_menu_model(menu_model)
         popover.set_parent(row)
         rect = Gdk.Rectangle()

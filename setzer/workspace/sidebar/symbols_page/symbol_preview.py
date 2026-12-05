@@ -175,7 +175,7 @@ def attach_symbol_context_menu(button, symbol, folder=None,
         popover.set_parent(button)
         popover.set_has_arrow(False)
         popover.set_size_request(288, -1)
-        popover.set_offset(144, 0)
+        popover.set_halign(Gtk.Align.START)
         popover.set_autohide(True)
 
         def on_menu_map(p):

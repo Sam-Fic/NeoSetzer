@@ -318,12 +318,10 @@ class StructureSectionView(structure_widget.StructureWidget):
         popover.set_size_request(288, -1)
         popover.set_menu_model(menu_model)
 
-        # Set up positioning
-        # Standard context menu positioning: cursor lands at a corner of the popover,
-        # not at the top center. By default, GTK centers the popover horizontally
-        # on the pointing-to rect. We offset right by half the popover width (288/2=144)
-        # so the cursor aligns with the popover's left edge.
-        popover.set_offset(144, 0)
+        # Set up positioning. START selects GTK's SOUTH_WEST → NORTH_WEST
+        # anchors, so the cursor lands at the menu's top-left corner without
+        # assuming a fixed menu width (RTL is mirrored by GTK).
+        popover.set_halign(Gtk.Align.START)
 
         rect = Gdk.Rectangle()
         rect.x = int(x)

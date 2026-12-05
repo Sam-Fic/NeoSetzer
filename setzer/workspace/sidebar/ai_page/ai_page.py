@@ -310,9 +310,9 @@ class AiPage(object):
         popover.set_size_request(288, -1)
         popover.set_menu_model(self._row_menu_model)
         popover.set_parent(row)
-        # 与 document structure 右键菜单一致：GTK 默认以 pointing rect
-        # 顶边中点对齐浮层，偏移半个菜单宽度让光标落在浮层左上角。
-        popover.set_offset(144, 0)
+        # 与 document structure 右键菜单一致：用 START 水平锚点让菜单
+        # 左上角直接对齐光标，动态宽度不影响定位。
+        popover.set_halign(Gtk.Align.START)
         rect = Gdk.Rectangle()
         rect.x = int(x)
         rect.y = int(y)

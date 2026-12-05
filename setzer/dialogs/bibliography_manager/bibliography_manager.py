@@ -1180,7 +1180,7 @@ class BibliographyManagerDialog(DialogView):
         popover.set_autohide(True)
         popover.set_has_arrow(False)
         popover.set_size_request(288, -1)
-        popover.set_offset(144, 0)
+        popover.set_halign(Gtk.Align.START)
         popover.connect('map', lambda p: p.grab_focus())
 
         actions = Gio.SimpleActionGroup.new()

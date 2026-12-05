@@ -385,7 +385,7 @@ class BuildLogList(Gtk.ListBox):
         self._row_menu.set_autohide(True)
         self._row_menu.set_has_arrow(False)
         self._row_menu.set_size_request(288, -1)
-        self._row_menu.set_offset(144, 0)
+        self._row_menu.set_halign(Gtk.Align.START)
         self._row_menu.connect('map', lambda p: p.grab_focus())
         self._row_menu.connect(
             'closed', lambda p: GLib.idle_add(
