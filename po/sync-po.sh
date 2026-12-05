@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (C) 2026-present Sam-Fic
+# SPDX-License-Identifier: GPL-3.0-or-later
 #
 # sync-po.sh — 同步 po 文件到最新 pot 模板，产出零 fuzzy、稳定排序的干净 diff
 #

@@ -1,4 +1,6 @@
 #!/bin/sh
+# Copyright (C) 2026-present Sam-Fic
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 cd "$(dirname "$(realpath "$0")")/.."
 

@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 # coding: utf-8
+
+# Copyright (C) 2026-present Sam-Fic
+# SPDX-License-Identifier: GPL-3.0-or-later
 '''诊断工具：捕获 GTK "Invalid text buffer iterator" 警告并打印 Python 调用栈。
 
 用法（在仓库根目录）：

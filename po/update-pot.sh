@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (C) 2026-present Sam-Fic
+# SPDX-License-Identifier: GPL-3.0-or-later
 #
 # update-pot.sh — 重新生成 po/setzer.pot
 #

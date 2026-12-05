@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 # coding: utf-8
+
+# Copyright (C) 2026-present Sam-Fic
+# SPDX-License-Identifier: GPL-3.0-or-later
 """NeoSetzer 性能基准：验证 HIGH 项（H1/H2/H3/H4）。
 
 驱动真实的 ParserLaTeX(基于 GtkSource.Buffer),测量:

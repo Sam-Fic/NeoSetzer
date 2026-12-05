@@ -1,4 +1,6 @@
 @echo off
+rem Copyright (C) 2026-present Sam-Fic
+rem SPDX-License-Identifier: GPL-3.0-or-later
 rem NeoSetzer development launcher for Windows.
 rem Runs the meson-built setzer_dev.py with the correct environment.
 rem Usage: scripts\dev\setzer.dev.bat

@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 # coding: utf-8
+
+# Copyright (C) 2026-present Sam-Fic
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Regenerate sidebar symbol SVG assets and their XML size metadata.
 
 Run from any directory with: ``python3 tools/maintenance/generate_symbols.py``.
