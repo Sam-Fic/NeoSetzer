@@ -130,6 +130,29 @@ window {
 }
 
 /*
+ * 欢迎页顶部 hero：Adw.StatusPage 在这里是页首展示区，不是整页空状态。
+ * 官方 `statuspage > scrolledwindow > viewport > box` 的底距 36px 是给
+ * 「整页只有空状态」留的呼吸；这里下方还接着操作行，36px 会与
+ * .welcome-content 的 18px（lg）分区间距叠加成 54px。清零底距，标题到
+ * 操作行的间距只由 column spacing 的 lg 档承担。仅作用于 hero 本身，
+ * 不影响最近文档区里的空状态 StatusPage。
+ */
+.welcome-content > statuspage > scrolledwindow > viewport > box {
+    margin-bottom: 0;
+}
+
+/*
+ * 欢迎页溢出菜单：圆角半径与相邻的 .pill 主按钮一致。
+ * libadwaita 的 button.pill 高 44px（min-height 24 + 上下各 10px padding），
+ * button.circular 默认 34px；并排时半径（=高度一半）分别为 22 / 17。
+ * 44 由相邻胶囊按钮的高度推导，属光学对齐值，不是间距令牌。
+ */
+.welcome-content menubutton.circular > button {
+    min-width: 44px;
+    min-height: 44px;
+}
+
+/*
  * 标题栏透明：与欢迎页一致，让标题栏透出与下方内容区（window 底层）相同的
  * 底色，顶部整条（标题栏 + shortcutsbar）连续无缝。透明也意味着标题栏颜色
  * 不写死，自动跟随窗口激活/失焦等状态变化。

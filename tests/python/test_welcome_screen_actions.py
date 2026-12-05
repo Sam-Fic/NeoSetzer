@@ -64,12 +64,20 @@ class TestWelcomeScreenActions(unittest.TestCase):
     def test_two_primary_buttons_use_pill_style(self):
         helper_source = ast.unparse(self.helper)
         self.assertIn("'document-open-symbolic'", self.source)
+        self.assertIn("_('Open')", self.source)
+        self.assertIn("_('New LaTeX')", self.source)
         self.assertIn("_('Open a document')", self.source)
         self.assertIn("_('New LaTeX document')", self.source)
         self.assertEqual(helper_source.count("add_css_class('pill')"), 1)
         self.assertIn('content.set_can_shrink(True)', helper_source)
         self.assertIn('Adw.ButtonContent()', helper_source)
         self.assertIn('button.set_hexpand(True)', helper_source)
+
+    def test_recent_path_is_single_line_with_middle_ellipsis(self):
+        factory = ast.unparse(_function(self.tree, 'create_recent_document_row'))
+        self.assertIn("_find_label_with_class(row, 'subtitle')", factory)
+        self.assertIn('set_ellipsize(Pango.EllipsizeMode.MIDDLE)', factory)
+        self.assertIn('set_wrap(False)', factory)
 
     def test_overflow_is_a_circular_menu_button(self):
         self.assertIn('more_button = Gtk.MenuButton()', self.source)

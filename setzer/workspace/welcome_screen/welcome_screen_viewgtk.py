@@ -20,9 +20,21 @@ import os.path
 
 import gi
 gi.require_version('Adw', '1')
-from gi.repository import Adw, Gio, GLib, Gtk
+from gi.repository import Adw, Gio, GLib, Gtk, Pango
 
 from setzer.helpers import a11y
+
+
+def _find_label_with_class(widget, css_class):
+    child = widget.get_first_child()
+    while child is not None:
+        if isinstance(child, Gtk.Label) and child.has_css_class(css_class):
+            return child
+        found = _find_label_with_class(child, css_class)
+        if found is not None:
+            return found
+        child = child.get_next_sibling()
+    return None
 
 
 def create_recent_document_row(filename, show_metadata=True):
@@ -90,6 +102,12 @@ def create_recent_document_row(filename, show_metadata=True):
 
     row.set_title(os.path.basename(filename))
     row.set_subtitle(os.path.dirname(filename))
+    # Adw.ActionRow 的 subtitle-lines 只支持结尾省略；路径需要保留头尾，
+    # 因此直接取模板里的 .subtitle 标签改成单行 + 中间省略。
+    subtitle = _find_label_with_class(row, 'subtitle')
+    if subtitle is not None:
+        subtitle.set_wrap(False)
+        subtitle.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
     row.set_tooltip_text(filename)
     return row
 
@@ -115,6 +133,12 @@ def update_recent_section_toggle(button, visible):
     # pan-up / pan-down are the same indicator used by Adw.ExpanderRow and
     # Gtk.Expander; view-reveal/view-conceal are password visibility icons.
     button.set_icon_name('pan-up-symbolic' if visible else 'pan-down-symbolic')
+    # Expanded = list is showing, so the arrow gets a normal button frame;
+    # collapsed = flat, so the header stays quiet.
+    if visible:
+        button.remove_css_class('flat')
+    else:
+        button.add_css_class('flat')
     label = _('Collapse or expand group')
     button.set_tooltip_text(label)
     a11y.label_widget(button, label)
@@ -136,7 +160,7 @@ def _disable_status_page_internal_scrolling(status):
         child = child.get_next_sibling()
 
 
-def _create_pill_button(icon_name, label):
+def _create_pill_button(icon_name, label, accessible_label=None):
     '''Create a standard Adwaita pill button with shrinkable content.'''
     content = Adw.ButtonContent()
     content.set_icon_name(icon_name)
@@ -146,9 +170,24 @@ def _create_pill_button(icon_name, label):
     button = Gtk.Button()
     button.set_child(content)
     button.set_hexpand(True)
-    button.set_tooltip_text(label)
+    # 可见文案保持短小以免被胶囊宽度挤成省略号；完整含义交给
+    # tooltip 与无障碍名称。
+    if accessible_label is None:
+        button.set_tooltip_text(label)
+    else:
+        button.set_tooltip_text(accessible_label)
+        a11y.label_widget(button, accessible_label)
     button.add_css_class('pill')
     return button
+
+
+def update_welcome_centering(scrolled, centered):
+    '''Center the collapsed column against the full window, headerbar included.'''
+    scrolled.center_top_spacer.set_vexpand(centered)
+    # Mirror the scrolled window's top inset (headerbar height) at the bottom,
+    # so the two expandable spacers leave equal gaps above and below.
+    scrolled.center_bottom_spacer.set_size_request(
+        -1, scrolled.get_margin_top() if centered else 0)
 
 
 def WelcomeScreenView():
@@ -178,15 +217,32 @@ def WelcomeScreenView():
     # 内容超出时产生内部滚动条。若启用自然高度传播，窗口变矮时整页会被
     # 压扁、顶部 StatusPage 被裁切且无法滚回。
 
+    # 视口内：顶部 spacer 可 expand；底部 spacer 始终 expand，并在收起时以
+    # 标题栏高度作为基线。收起时两者分配剩余高度，内容相对整个窗口（含标题栏）
+    # 上下等距；展开时顶部不 expand，多余高度全落到底部，内容保持贴顶。
+    # 内容超出视口时 spacer 收到 0 / 基线，滚动仍从顶部开始——不能直接把
+    # column 的 valign 设成 CENTER 挂在 ScrolledWindow 上，那样内容超高时
+    # 顶部会被挤出视口且无法滚回。
+    outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+    outer.set_vexpand(True)
+    scrolled.set_child(outer)
+
+    center_top_spacer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+    outer.append(center_top_spacer)
+
     column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
+    # 撑满视口宽度，Clamp 才能在页面里居中；高度保持自然，交给上下 spacer。
+    column.set_hexpand(True)
     # 四向页面级外边距由 .welcome-content CSS class 统一提供
     # （引用 --setzer-spacing-xl 变量），替代原 4 次 set_margin_*(24) 硬编码。
     # spacing=18 对应 --setzer-spacing-lg（Gtk.Box.spacing 无法用 CSS 设置）。
     column.add_css_class('welcome-content')
-    # 注意：此处不再设 valign=CENTER。窗口高度足够时内容自然贴顶排布；
-    # 窗口变矮时 ScrolledWindow 内部滚动，整页可从顶部完整滚回，
-    # 避免居中把顶部 StatusPage 挤出视口导致裁切且滚动失效。
-    scrolled.set_child(column)
+    outer.append(column)
+
+    # 始终 expand：展开态由它吃掉多余高度，保证内容贴顶。
+    center_bottom_spacer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+    center_bottom_spacer.set_vexpand(True)
+    outer.append(center_bottom_spacer)
 
     # --- top: status page (icon + title) ---
     status = Adw.StatusPage()
@@ -194,10 +250,11 @@ def WelcomeScreenView():
     status.set_title(_('Write beautiful documents with ease'))
     status.set_vexpand(False)
     _disable_status_page_internal_scrolling(status)
-    # 只保留高度兜底，保证窗口很矮时 StatusPage 优先保住自身（图标+标题），
-    # 整页交给外层 ScrolledWindow 滚动，而非被压扁。不要请求 360px 最小宽度：
-    # 它会与页面外边距一起在窄窗中撑出横向滚动；标题可换行。
-    status.set_size_request(-1, 320)
+    # 不设固定高度：图标 + 标题的自然高度就是下限，窗口变矮时整页交给外层
+    # ScrolledWindow 滚动。原来的 320px 固定高度会在标题下方留出一段空白，
+    # 把 hero 和操作行推得太远（底距处理见 style_gtk.css 的 .welcome-content）。
+    # 也不要请求 360px 最小宽度：它会与页面外边距一起在窄窗中撑出横向滚动；
+    # 标题可换行。
     column.append(status)
 
     # --- width-limited content ---
@@ -220,13 +277,13 @@ def WelcomeScreenView():
     primary_box.set_hexpand(True)
     actions_box.append(primary_box)
 
-    open_label = _('Open a document')
-    open_button = _create_pill_button('document-open-symbolic', open_label)
+    open_button = _create_pill_button(
+        'document-open-symbolic', _('Open'), _('Open a document'))
     open_button.set_action_name('win.open-document-dialog')
     primary_box.append(open_button)
 
-    new_latex_label = _('New LaTeX document')
-    new_latex_button = _create_pill_button('document-new-symbolic', new_latex_label)
+    new_latex_button = _create_pill_button(
+        'document-new-symbolic', _('New LaTeX'), _('New LaTeX document'))
     new_latex_button.set_action_name('win.new-latex-document')
     primary_box.append(new_latex_button)
 
@@ -302,9 +359,19 @@ def WelcomeScreenView():
     scrolled.recent_listbox = recent_listbox
     scrolled.recent_clear_button = recent_clear_button
     scrolled.recent_toggle_button = recent_toggle_button
+    scrolled.center_top_spacer = center_top_spacer
+    scrolled.center_bottom_spacer = center_bottom_spacer
+    scrolled.recent_section_collapsed = False
     scrolled.empty_state = empty_state
     scrolled.open_button = open_button
     scrolled.new_latex_button = new_latex_button
     scrolled.more_button = more_button
+
+    # 标题栏高度（= scrolled 的 margin-top）会随字体/DPI/全屏变化，居中时
+    # 需要同步更新底部的镜像基线。
+    def _resync_centering(widget, pspec):
+        update_welcome_centering(widget, widget.recent_section_collapsed)
+
+    scrolled.connect('notify::margin-top', _resync_centering)
 
     return scrolled

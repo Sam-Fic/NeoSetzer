@@ -25,6 +25,7 @@ from setzer.workspace.welcome_screen.welcome_screen_viewgtk import (
     create_recent_document_row,
     update_recent_document_row,
     update_recent_section_toggle,
+    update_welcome_centering,
 )
 
 
@@ -79,8 +80,13 @@ class WelcomeScreen(object):
 
     def _sync_recent_toggle(self):
         '''Sync the section indicator without writing the preference back.'''
-        update_recent_section_toggle(
-            self.view.recent_toggle_button, self._recent_section_visible())
+        visible = self._recent_section_visible()
+        update_recent_section_toggle(self.view.recent_toggle_button, visible)
+        # 收起后整页内容相对**整个窗口**垂直居中（含顶部标题栏高度）；
+        # 展开时贴顶（底部 spacer 始终 expand，见 view 的滚动结构注释）。
+        collapsed = not visible
+        self.view.recent_section_collapsed = collapsed
+        update_welcome_centering(self.view, collapsed)
 
     def on_settings_changed(self, settings, parameter):
         # settings_changed 的 payload 是 (section, item, value)；这里只关心是否

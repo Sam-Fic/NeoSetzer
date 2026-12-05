@@ -20,6 +20,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 VIEW_PATH = ROOT / 'setzer/workspace/welcome_screen/welcome_screen_viewgtk.py'
+PRESENTER_PATH = ROOT / 'setzer/workspace/welcome_screen/welcome_screen.py'
 
 
 def _parse_functions():
@@ -112,7 +113,7 @@ class TestWelcomeScreenScroll(unittest.TestCase):
             ['empty_state', 'status'],
         )
 
-    def test_status_pages_keep_height_floors_without_fixed_width(self):
+    def test_hero_uses_natural_height_without_fixed_floor(self):
         size_requests = {
             ast.unparse(node.func.value): ', '.join(
                 ast.unparse(arg) for arg in node.args)
@@ -120,8 +121,26 @@ class TestWelcomeScreenScroll(unittest.TestCase):
             if _is_call_to(node, 'status', 'set_size_request')
             or _is_call_to(node, 'empty_state', 'set_size_request')
         }
-        self.assertEqual(size_requests['status'], '-1, 320')
+        # The hero's icon + title already define its minimum height; a fixed
+        # height only adds empty space between the title and the action row.
+        self.assertNotIn('status', size_requests)
         self.assertEqual(size_requests['empty_state'], '-1, 300')
+
+    def test_collapsed_section_centers_the_page_including_headerbar(self):
+        source = ast.unparse(self.view)
+        self.assertIn('scrolled.center_top_spacer = center_top_spacer', source)
+        self.assertIn('scrolled.center_bottom_spacer = center_bottom_spacer', source)
+
+        presenter_tree = ast.parse(PRESENTER_PATH.read_text(encoding='utf-8'))
+        sync = next(
+            node for node in ast.walk(presenter_tree)
+            if isinstance(node, ast.FunctionDef) and node.name == '_sync_recent_toggle')
+        self.assertIn(
+            'update_welcome_centering(self.view, collapsed)',
+            ast.unparse(sync))
+
+        centering = ast.unparse(self.functions['update_welcome_centering'])
+        self.assertIn('scrolled.get_margin_top()', centering)
 
 
 if __name__ == '__main__':
