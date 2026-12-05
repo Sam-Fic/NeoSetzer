@@ -69,6 +69,13 @@ jobs:
           find "$PACKAGE_ROOT" -type f -name '*.pyc' -delete
 
           mkdir -p "$PACKAGE_ROOT/DEBIAN"
+          # Debian 官方仓库里有上游 Setzer 的包（包名 setzer，Debian Science
+          # Maintainers 维护，stable/testing/unstable 均有）。两包提供同一个
+          # /usr/bin/setzer，同名会让 dpkg 报文件冲突而装不上，因此本包换个
+          # 包名；Replaces 让 apt 装本包时能直接顶替上游那个。
+          #
+          # 注意：这段必须留在 heredoc 外面。写进 control 文件会让 dpkg-deb
+          # 报 "field name '#' must be followed by colon"。
           cat > "$PACKAGE_ROOT/DEBIAN/control" <<EOF
           Package: neosetzer
           Version: ${VERSION}
@@ -77,10 +84,6 @@ jobs:
           Architecture: ${ARCH}
           Depends: python3 (>= 3.10), python3-gi, python3-cairo, python3-gi-cairo, python3-numpy, gir1.2-gtk-4.0 (>= 4.10), gir1.2-adw-1 (>= 1.9), gir1.2-gtksource-5 (>= 5.4), gir1.2-pango-1.0, gir1.2-poppler-0.18, gir1.2-xdp-1.0
           Recommends: texlive, gir1.2-vte-3.91, gir1.2-webkit-6.0
-          # Debian 官方仓库里有上游 Setzer 的包（包名 setzer，Debian Science
-          # Maintainers 维护，stable/testing/unstable 均有）。两包提供同一个
-          # /usr/bin/setzer，同名会让 dpkg 报文件冲突而装不上，因此本包换个
-          # 包名；Replaces 让 apt 装本包时能直接顶替上游那个。
           Conflicts: setzer
           Replaces: setzer
           Maintainer: NeoSetzer Packaging <noreply@github.com>
