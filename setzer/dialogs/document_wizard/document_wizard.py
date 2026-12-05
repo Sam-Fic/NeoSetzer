@@ -38,6 +38,7 @@ from setzer.dialogs.document_wizard.user_document_templates import (
     UserDocumentTemplateStore,
 )
 from setzer.dialogs.document_wizard.wizard_state import (
+    LANGUAGE_NONE,
     build_default_wizard_state,
     normalise_wizard_state,
 )
@@ -515,12 +516,17 @@ class DocumentWizard(object):
         return ''
 
     def _get_preamble_packages(self):
-        '''生成 fontenc + inputenc + babel + 字体包 + 其他包的公共 preamble。
+        '''生成 fontenc + inputenc + 可选 babel + 字体包 + 其他包的 preamble。
         被 5 个 get_insert_text_* 方法共享。返回值以最后一个包的 \\n 结尾。'''
+        languages = self.current_values.get('languages')
+        language = (next(iter(languages), LANGUAGE_NONE)
+                    if isinstance(languages, dict) and languages else LANGUAGE_NONE)
+        babel_line = ('' if language == LANGUAGE_NONE
+                      else '\\usepackage[' + language + ']{babel}\n')
         return (
             '\\usepackage[T1]{fontenc}\n'
             '\\usepackage[utf8]{inputenc}\n'
-            '\\usepackage[' + next(iter(self.current_values['languages'])) + ']{babel}\n'
+            + babel_line
             + self._get_font_package_line()
             + self.get_insert_packages()
         )

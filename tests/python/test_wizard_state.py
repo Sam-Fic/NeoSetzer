@@ -7,6 +7,7 @@ import copy
 import unittest
 
 from setzer.dialogs.document_wizard.wizard_state import (
+    LANGUAGE_NONE,
     WIZARD_STATE_VERSION,
     build_default_wizard_state,
     default_sectioning_for_document_class,
@@ -29,12 +30,22 @@ class TestDefaultWizardState(unittest.TestCase):
 
         self.assertEqual(state['schema_version'], WIZARD_STATE_VERSION)
         self.assertEqual(state['document_class'], 'article')
+        self.assertEqual(next(iter(state['languages'])), LANGUAGE_NONE)
+        self.assertEqual(state['languages'][LANGUAGE_NONE], '')
         self.assertEqual(state['letter']['option_window_address'], True)
         self.assertEqual(state['beamer']['theme'], 'default')
         self.assertEqual(set(state['packages']), {
             'ams', 'graphicx', 'color', 'xcolor', 'url', 'theorem',
             'textcomp', 'listings', 'hyperref', 'glossaries', 'parskip',
         })
+
+    def test_fresh_default_excludes_none_from_source_language_mapping(self):
+        languages = dict(LANGUAGES)
+
+        state = build_default_wizard_state('A4', languages)
+
+        self.assertEqual(list(state['languages']), [LANGUAGE_NONE, 'english', 'german'])
+        self.assertNotIn(LANGUAGE_NONE, languages)
 
     def test_default_state_does_not_alias_languages_or_class_settings(self):
         state = make_defaults()
@@ -115,7 +126,7 @@ class TestNormaliseWizardState(unittest.TestCase):
         self.assertEqual(state['title'], '')
         self.assertEqual(state['author'], 'Valid author')
         self.assertEqual(state['font_package'], 'lmodern')
-        self.assertEqual(state['languages'], LANGUAGES)
+        self.assertEqual(state['languages'], {LANGUAGE_NONE: '', **LANGUAGES})
         self.assertTrue(state['packages']['ams'])
         self.assertFalse(state['packages']['graphicx'])
         self.assertEqual(state['article']['page_format'], 'A4')
@@ -125,6 +136,21 @@ class TestNormaliseWizardState(unittest.TestCase):
         self.assertEqual(state['article']['margin_right'], 4.25)
         self.assertEqual(state['beamer']['theme'], 'default')
         self.assertFalse(state['beamer']['option_top_align'])
+
+    def test_legacy_language_choice_stays_first_when_none_is_added(self):
+        state = normalise_wizard_state({
+            'languages': {'german': 'Deutsch', 'english': 'English'},
+        }, make_defaults())
+
+        self.assertEqual(list(state['languages']), ['german', 'english', LANGUAGE_NONE])
+        self.assertEqual(next(iter(state['languages'])), 'german')
+
+    def test_saved_none_language_choice_is_preserved(self):
+        state = normalise_wizard_state({
+            'languages': {LANGUAGE_NONE: '', 'english': 'English'},
+        }, make_defaults())
+
+        self.assertEqual(next(iter(state['languages'])), LANGUAGE_NONE)
 
     def test_unknown_fields_are_not_activated_or_persisted(self):
         state = normalise_wizard_state({

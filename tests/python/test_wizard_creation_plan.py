@@ -4,6 +4,7 @@
 import unittest
 
 from setzer.dialogs.document_wizard.creation_plan import build_creation_plan
+from setzer.dialogs.document_wizard.wizard_state import LANGUAGE_NONE
 
 
 BASE_STATE = {
@@ -32,6 +33,13 @@ class TestCreationPlan(unittest.TestCase):
         self.assertEqual(plan.font_package, 'lmodern')
         self.assertEqual(plan.page_format, 'A4')
         self.assertEqual(plan.packages, ('ams', 'graphicx'))
+
+    def test_none_language_is_reported_as_the_explicit_opt_out(self):
+        state = dict(BASE_STATE, languages={LANGUAGE_NONE: '', 'english': 'English'})
+
+        plan = build_creation_plan(state)
+
+        self.assertEqual(plan.language, LANGUAGE_NONE)
 
     def test_blank_title_blocks_standard_document_creation(self):
         state = dict(BASE_STATE, title='   ')

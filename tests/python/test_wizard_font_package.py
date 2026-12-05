@@ -25,6 +25,7 @@ import unittest
 import xml.etree.ElementTree as ET
 
 from setzer.dialogs.document_wizard.wizard_state import (
+    LANGUAGE_NONE,
     build_default_wizard_state,
     normalise_wizard_state,
 )
@@ -66,6 +67,7 @@ def _load_document_wizard_class():
         'pickle': __import__('pickle'),
         'copy': copy,
         'os': os,
+        'LANGUAGE_NONE': LANGUAGE_NONE,
         'build_default_wizard_state': build_default_wizard_state,
         'normalise_wizard_state': normalise_wizard_state,
         'Gdk': types.SimpleNamespace(keyval_from_name=lambda name: 0),
@@ -181,6 +183,23 @@ class TestPreambleIntegrity(unittest.TestCase):
         self.assertLess(i_inputenc, i_babel)
         self.assertLess(i_babel, i_lmodern)
 
+    def test_none_language_omits_babel_and_keeps_other_packages(self):
+        inst = _make_instance('lmodern')
+        inst.current_values['languages'] = {LANGUAGE_NONE: '', 'english': 'English'}
+
+        preamble = inst._get_preamble_packages()
+
+        self.assertNotIn('{babel}', preamble)
+        self.assertIn('\\usepackage[T1]{fontenc}', preamble)
+        self.assertIn('\\usepackage[utf8]{inputenc}', preamble)
+        self.assertIn('\\usepackage{lmodern}', preamble)
+
+    def test_missing_language_mapping_defaults_to_no_babel(self):
+        inst = _make_instance('lmodern')
+        del inst.current_values['languages']
+
+        self.assertNotIn('{babel}', inst._get_preamble_packages())
+
 
 class TestTemplatesSwitchFontPackage(unittest.TestCase):
     '''5 个文档类模板在 lmodern / fontspec / none 下的字体包行切换。'''
@@ -217,6 +236,15 @@ class TestTemplatesSwitchFontPackage(unittest.TestCase):
         for method, _cls in self.ALL_TEMPLATES:
             with self.subTest(method=method):
                 self._template_contains(method, 'none', None)
+
+    def test_none_language_omits_babel_in_every_template(self):
+        for method, _cls in self.ALL_TEMPLATES:
+            with self.subTest(method=method):
+                inst = _make_instance()
+                inst.current_values['languages'] = {
+                    LANGUAGE_NONE: '', 'english': 'English'}
+                start, end = getattr(inst, method)()
+                self.assertNotIn('{babel}', start + end)
 
 
 class TestScrlttr2AdvancedLetterTemplate(unittest.TestCase):

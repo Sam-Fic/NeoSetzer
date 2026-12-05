@@ -78,6 +78,35 @@ class TestWizardAdaptiveLayout(unittest.TestCase):
         self.assertNotIn('Gtk.ListBoxRow()', source)
         self.assertIn('inner.append(self.class_groups_box)', source)
 
+    def test_document_class_groups_have_exclusive_selection(self):
+        '''两个独立 ListBox 之间只能保留一个文档类选中项。
+
+        BROWSE 会拒绝清空已有选择，必须使用允许空选择的 SINGLE；恢复预设
+        时即使目标行已选中、不会再发 row-selected，也要显式同步其它分组。
+        '''
+        view_source = method_source(
+            'setzer/dialogs/document_wizard/pages/page_document_class.py',
+            'DocumentClassPageView')
+        observe_source = method_source(
+            'setzer/dialogs/document_wizard/pages/page_document_class.py',
+            'DocumentClassPage', 'observe_view')
+        load_source = method_source(
+            'setzer/dialogs/document_wizard/pages/page_document_class.py',
+            'DocumentClassPage', 'load_presets')
+        clear_source = method_source(
+            'setzer/dialogs/document_wizard/pages/page_document_class.py',
+            'DocumentClassPage', '_sync_document_class_selection')
+        self.assertIn(
+            'group_list.set_selection_mode(Gtk.SelectionMode.SINGLE)', view_source)
+        self.assertNotIn(
+            'group_list.set_selection_mode(Gtk.SelectionMode.BROWSE)', view_source)
+        self.assertIn('self._sync_document_class_selection(row)', observe_source)
+        self.assertIn('self._sync_document_class_selection(row)', load_source)
+        self.assertIn('for other_class, other_row in self.view.list_rows.items():', clear_source)
+        self.assertIn('if other_class != document_class:', clear_source)
+        self.assertIn('other_row.get_parent().unselect_row(other_row)', clear_source)
+        self.assertIn('self.view.list = current_row.get_parent()', clear_source)
+
     def test_template_combos_explain_their_empty_state(self):
         '''两个模板下拉必须用 tooltip 说明：只有先保存过才会有选项。'''
         source = method_source(

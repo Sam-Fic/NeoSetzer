@@ -41,6 +41,7 @@ SECTIONING_LEVELS = frozenset(('section', 'chapter', 'none'))
 ARTICLE_STYLE_CLASSES = frozenset(('article', 'scrartcl'))
 CHAPTER_STYLE_CLASSES = frozenset(('report', 'book', 'scrreprt', 'scrbook'))
 FONT_PACKAGES = frozenset(('lmodern', 'fontspec', 'none'))
+LANGUAGE_NONE = 'none'
 BEAMER_THEMES = frozenset((
     'Warsaw', 'Malmoe', 'Luebeck', 'Copenhagen', 'Szeged', 'Singapore',
     'Frankfurt', 'Darmstadt', 'Dresden', 'Ilmenau', 'Berlin', 'Hannover',
@@ -115,6 +116,11 @@ def build_default_wizard_state(default_page_format, languages):
         'option_numericaldate': False,
     })
 
+    # The first mapping entry is the active selection; None opts out of babel.
+    default_languages = deepcopy(languages)
+    default_languages.pop(LANGUAGE_NONE, None)
+    default_languages = {LANGUAGE_NONE: '', **default_languages}
+
     return {
         'schema_version': WIZARD_STATE_VERSION,
         'document_class': 'article',
@@ -122,7 +128,7 @@ def build_default_wizard_state(default_page_format, languages):
         'author': '',
         'date': '\\today',
         'custom_packages': '',
-        'languages': deepcopy(languages),
+        'languages': default_languages,
         'sectioning': 'section',
         'font_package': 'lmodern',
         'packages': dict(_PACKAGE_DEFAULTS),
@@ -159,7 +165,10 @@ def normalise_wizard_state(candidate, defaults):
     _copy_enum(candidate, result, 'font_package', FONT_PACKAGES)
 
     if _is_languages(candidate.get('languages')):
+        # Preserve the legacy first-key selection, but make the opt-out
+        # available to old presets as well. Only fresh states put None first.
         result['languages'] = deepcopy(candidate['languages'])
+        result['languages'].setdefault(LANGUAGE_NONE, '')
 
     _normalise_packages(candidate.get('packages'), result['packages'])
     for key in ('article', 'report', 'book', 'letter'):

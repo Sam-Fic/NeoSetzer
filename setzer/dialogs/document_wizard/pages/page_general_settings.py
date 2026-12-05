@@ -23,6 +23,7 @@ from gi.repository import Gtk
 from gi.repository import Adw
 
 from setzer.dialogs.document_wizard.pages.page import Page, PageView
+from setzer.dialogs.document_wizard.wizard_state import LANGUAGE_NONE
 
 
 
@@ -30,6 +31,7 @@ class GeneralSettingsPage(Page):
 
     def __init__(self, current_values):
         self.current_values = current_values
+        self._rebuilding_language_combo = False
         self.view = GeneralSettingsPageView()
 
     def observe_view(self):
@@ -43,6 +45,8 @@ class GeneralSettingsPage(Page):
             refresh_creation_status()
 
         def language_changed(combo, pspec):
+            if self._rebuilding_language_combo:
+                return
             selected = combo.get_selected()
             if selected != Gtk.INVALID_LIST_POSITION:
                 code = self.view.language_codes[selected]
@@ -151,12 +155,21 @@ class GeneralSettingsPage(Page):
             group.set_visible(any_visible)
 
     def add_languages_list(self, langs):
-        model = Gtk.StringList()
-        self.view.language_codes = list(langs.keys())
-        for code in self.view.language_codes:
-            model.append('{} ({})'.format(langs[code], code))
-        self.view.language_combo.set_model(model)
-        self.view.language_combo.set_selected(0)
+        self._rebuilding_language_combo = True
+        try:
+            model = Gtk.StringList()
+            self.view.language_codes = list(langs.keys())
+            for code in self.view.language_codes:
+                if code == LANGUAGE_NONE:
+                    model.append(_('None'))
+                else:
+                    model.append('{} ({})'.format(langs[code], code))
+            selected_code = next(iter(langs), LANGUAGE_NONE)
+            selected = self.view.language_codes.index(selected_code)
+            self.view.language_combo.set_model(model)
+            self.view.language_combo.set_selected(selected)
+        finally:
+            self._rebuilding_language_combo = False
 
     def update_languages_list(self, lang):
         dictionary = self.current_values['languages']
@@ -390,7 +403,8 @@ class GeneralSettingsPageView(PageView):
             plan.document_class, plan.page_format or _('default paper'), orientation,
             _('ready') if plan.ready else _('enter a title to continue')))
         self.summary_rows['language'].set_subtitle(
-            plan.language or _('not set'))
+            _('None') if plan.language == LANGUAGE_NONE
+            else plan.language or _('not set'))
         self.summary_rows['font_package'].set_subtitle(
             plan.font_package or _('none'))
         self.summary_rows['packages'].set_subtitle(package_text)

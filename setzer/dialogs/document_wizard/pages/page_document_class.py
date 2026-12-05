@@ -38,10 +38,21 @@ class DocumentClassPage(Page):
         self.current_values = current_values
         self.view = DocumentClassPageView()
 
+    def _sync_document_class_selection(self, current_row):
+        # 两个分组各是一个 ListBox，GTK 的单选语义只在列表内部生效。
+        # 直接遍历原有行并取消其它类，避免依赖信号参数与保存对象的身份，
+        # 也避免 get_selected_rows() 返回的包装对象丢失自定义属性。
+        document_class = current_row.document_class
+        self.view.list = current_row.get_parent()
+        for other_class, other_row in self.view.list_rows.items():
+            if other_class != document_class:
+                other_row.get_parent().unselect_row(other_row)
+
     def observe_view(self):
         def row_selected(box, row, user_data=None):
             if row is None or not hasattr(row, 'document_class'):
                 return
+            self._sync_document_class_selection(row)
             document_class = row.document_class
             self.current_values['document_class'] = document_class
             self.view.preview_container.set_visible_child_name(document_class)
@@ -104,6 +115,10 @@ class DocumentClassPage(Page):
         except (TypeError, KeyError):
             row = self.view.list_rows[self.current_values['document_class']]
         row.get_parent().select_row(row)
+        # select_row 对已选中的行不会再次发出 row-selected；恢复预设时
+        # 也要主动清掉另一组可能残留的选择。
+        self._sync_document_class_selection(row)
+        self.view.preview_container.set_visible_child_name(row.document_class)
 
     def refresh_document_templates(self):
         if getattr(self, 'controller', None) is None:
@@ -155,7 +170,9 @@ class DocumentClassPageView(PageView):
             heading.set_margin_bottom(6)
 
             group_list = Gtk.ListBox()
-            group_list.set_selection_mode(Gtk.SelectionMode.BROWSE)
+            # BROWSE 不允许通过 unselect_row/unselect_all 清空已有选择，
+            # 因而无法清除另一分组的旧选中项；SINGLE 允许临时空选择。
+            group_list.set_selection_mode(Gtk.SelectionMode.SINGLE)
             group_list.set_size_request(348, -1)
             group_list.set_can_focus(True)
             group_list.add_css_class('boxed-list')
@@ -174,7 +191,7 @@ class DocumentClassPageView(PageView):
             self.class_groups_box.append(heading)
             self.class_groups_box.append(group_list)
 
-        # 保留首个分组列表作为主要可聚焦控件，供键盘导航 / grab_focus 契约使用。
+        # 初始使用首个分组；选中文档类后，list 会跟随到其所在分组。
         self.list = self.group_lists[0]
         self.list.set_can_focus(True)
 
