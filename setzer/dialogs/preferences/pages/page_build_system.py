@@ -30,6 +30,7 @@ import threading
 from gi.repository import Gio
 
 from setzer.app.service_locator import ServiceLocator
+from setzer.helpers import sandbox
 import setzer.document.build_system.phitex_session.phitex_session as phitex_session
 from setzer.typst import toolchain
 
@@ -997,15 +998,9 @@ class PageBuildSystemView(Adw.PreferencesPage):
 
         # 引擎说明走组的 description，而不是往组里塞裸 Gtk.Label：后者会被
         # 当成列表行、套上卡片背景，一段话看起来像设置项。
-        running_under_flatpak = False
-        try:
-            gi.require_version('Xdp', '1.0')
-            from gi.repository import Xdp
-            running_under_flatpak = Xdp.Portal().running_under_flatpak()
-        except (ValueError, ImportError):
-            # Xdp (xdg-desktop-portal) GI namespace not available in this runtime.
-            pass
-        if running_under_flatpak:
+        # 判据与「LaTeX 解释器缺失」弹窗共用 sandbox.is_flatpak()：只认
+        # FLATPAK_ID / /.flatpak-info，不依赖 Xdp 这个可选 typelib。
+        if sandbox.is_flatpak():
             # 分支号必须与仓库根 manifest 的 add-extensions version 一致
             # （org.gnome.Platform//50 的底座是 freedesktop-sdk 25.08）。漏写
             # 分支时 flatpak 会自己挑一个，挑错就是「装了 4 GB 扩展还报找不到

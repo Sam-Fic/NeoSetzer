@@ -145,6 +145,11 @@ class TestAppIdentityConsistency(unittest.TestCase):
         self.assertIn(
             'org.freedesktop.Sdk.Extension.texlive//{}'.format(branch), page,
             '首选项里的 texlive 安装命令缺分支号或与 manifest 不一致')
+        # 「LaTeX 解释器缺失」弹窗在 Flatpak 下给的是同一条命令，也必须同步。
+        dialog = read('setzer/dialogs/interpreter_missing/interpreter_missing.py')
+        self.assertIn(
+            'org.freedesktop.Sdk.Extension.texlive//{}'.format(branch), dialog,
+            '解释器缺失弹窗的 Flatpak 提示缺分支号或与 manifest 不一致')
 
     def test_macos_bundle_identifier_uses_current_app_id(self):
         body = read('.github/workflows/build-macos.yml')

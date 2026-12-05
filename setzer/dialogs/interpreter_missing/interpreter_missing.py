@@ -20,6 +20,8 @@ import gi
 gi.require_version('Adw', '1')
 from gi.repository import Adw
 
+from setzer.helpers import sandbox
+
 
 class InterpreterMissingDialog(object):
 
@@ -32,9 +34,21 @@ class InterpreterMissingDialog(object):
         self.view.choose(self.main_window, None, self.dialog_process_response)
 
     def setup(self, interpreter_name):
+        # Flatpak 里没有 apt/dnf/pacman 这条路：TeX 不在包里，正确动作是装
+        # texlive SDK 扩展。分支号与 manifest 的 add-extensions 一致（
+        # test_app_identity 有断言钉住），写错就是「装了 4 GB 仍报找不到」。
+        if sandbox.is_flatpak():
+            body = _('''NeoSetzer is configured to use "{interpreter}" which seems to be missing in this Flatpak build.
+
+TeX Live is not bundled with the Flatpak package. Install the TeX Live SDK extension (3–4 GB), then restart NeoSetzer:
+
+flatpak install org.freedesktop.Sdk.Extension.texlive//25.08
+
+Or choose a different interpreter in Preferences.''').format(
+                interpreter=interpreter_name)
         # latexmk 在主流发行版上是独立包（texlive-latex-base 等集合不包含它），
         # 缺 latexmk 时给出针对性的安装提示与关闭入口，而非误导用户装引擎。
-        if interpreter_name == 'latexmk':
+        elif interpreter_name == 'latexmk':
             body = _('''NeoSetzer is configured to run builds through "latexmk", which seems to be missing on this system.
 
 You can install it with:
