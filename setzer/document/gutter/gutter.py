@@ -667,7 +667,14 @@ class Gutter(object):
             end_iter = self.source_buffer.get_end_iter()
         else:
             end_iter = self.source_buffer.get_iter_at_line(last + 1)[1]
-        self.source_buffer.select_range(start_iter, end_iter)
+        # select_range 会把光标放到选区起点（锚点行）。拖动自动滚动后锚点
+        # 行可能已滚出视口，若此时仍由文档把视图拉回光标，就会与自动滚动
+        # 互相抵消，选区卡在一屏内反复抖动。选区动作期间临时抑制该回拉。
+        self.document.set_cursor_scroll_suppressed(True)
+        try:
+            self.source_buffer.select_range(start_iter, end_iter)
+        finally:
+            self.document.set_cursor_scroll_suppressed(False)
 
     # —— Shift+点击行号扩展选区 ———————————————————————————————————————
 

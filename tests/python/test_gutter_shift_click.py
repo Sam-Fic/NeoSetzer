@@ -98,6 +98,16 @@ class FakeBuffer:
         self.cursor_line = start.line
 
 
+class FakeDocument:
+    '''文档替身：行号选区期间需要开关光标滚动抑制。'''
+
+    def __init__(self):
+        self.cursor_scroll_suppressed = False
+
+    def set_cursor_scroll_suppressed(self, suppressed):
+        self.cursor_scroll_suppressed = suppressed
+
+
 class FakeAdjustment:
 
     def __init__(self, value=0):
@@ -145,6 +155,7 @@ class GutterHarness:
         self.adjustment = FakeAdjustment()
         self.source_view = FakeSourceView(self.buffer)
         self.gutter = self._load()
+        self.gutter.document = FakeDocument()
         self.gutter.source_buffer = self.buffer
         self.gutter.source_view = self.source_view
         self.gutter.adjustment = self.adjustment

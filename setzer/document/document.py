@@ -95,6 +95,11 @@ class Document(Observable):
         self.highlight_tag_count = 0
         self.highlight_tags = dict()
         self._highlight_timeout_id = None
+        # 行号拖动选区期间置 True：拖动会把插入标记放在选区起点（按下时的
+        # 锚点行），自动滚动后该行可能已移出视口。此时若仍按光标可见性回拉
+        # 视图，就会与拖动自动滚动互相抵消，选区卡在一屏内反复抖动。
+        # 必须在连接 notify::cursor-position 之前初始化。
+        self._cursor_scroll_suppressed = False
 
         self.source_buffer = GtkSource.Buffer()
         self.source_buffer.set_language(ServiceLocator.get_source_language(language))
@@ -1144,7 +1149,10 @@ class Document(Observable):
 
     def on_cursor_position_change(self, buffer, location):
         self.add_change_code('cursor_position_changed')
-        self.scroll_cursor_onscreen(margin_lines=0)
+        # 行号拖动期间禁止回拉视图：select_range 把光标留在选区起点（锚点
+        # 行），该行随自动滚动移出视口后，回拉会把每一 tick 的滚动抵消掉。
+        if not self._cursor_scroll_suppressed:
+            self.scroll_cursor_onscreen(margin_lines=0)
         return True
 
     # ------------------------------------------------------------------
@@ -1464,6 +1472,16 @@ class Document(Observable):
         self.source_view.scroll_to_iter(
             anchor_iter, 0.0, True, 0.0, vertical_alignment)
         self.view.scrolled_window.set_kinetic_scrolling(True)
+
+    def set_cursor_scroll_suppressed(self, suppressed):
+        '''临时抑制「光标位置变化时自动滚动到可见区」。
+
+        行号拖动选区会把插入标记放在选区起点（按下时的锚点行）。自动滚动
+        让锚点行移出视口后，若仍按光标可见性把视图拉回锚点，每一 tick 的
+        滚动都会被抵消，表现为选区卡在一屏内持续跳动。gutter 在
+        ``select_range`` 前后开关抑制；无论选区是否成功都要恢复。
+        '''
+        self._cursor_scroll_suppressed = suppressed
 
     def scroll_cursor_onscreen(self, margin_lines=5):
         height = self.view.scrolled_window.get_allocated_height()
