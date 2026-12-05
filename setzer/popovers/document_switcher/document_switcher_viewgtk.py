@@ -22,6 +22,10 @@ gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw
 from setzer.helpers import a11y
 from setzer.widgets.search_highlight import highlight_fuzzy
+from setzer.workspace.welcome_screen.welcome_screen_viewgtk import (
+    create_recent_document_row,
+    update_recent_document_row,
+)
 
 import os.path
 
@@ -53,8 +57,15 @@ class DocumentSwitcherView(object):
         self.open_group = Adw.PreferencesGroup()
         self.page.add(self.open_group)
 
-        # 最近文档列表（自动排除已打开的文档）。
+        # 最近文档列表（自动排除已打开的文档）。标题右侧的 Clear All 与
+        # 欢迎页执行同一动作；没有条目时随分组一起隐藏。
         self.recent_group = Adw.PreferencesGroup()
+        self.recent_clear_button = Gtk.Button(label=_('Clear All'))
+        self.recent_clear_button.add_css_class('flat')
+        self.recent_clear_button.add_css_class('destructive-action')
+        self.recent_clear_button.set_valign(Gtk.Align.CENTER)
+        self.recent_clear_button.set_action_name('win.clear-recent-documents')
+        self.recent_group.set_header_suffix(self.recent_clear_button)
         self.page.add(self.recent_group)
 
         # 根文档操作：仅在 selection 模式下显示。
@@ -139,19 +150,24 @@ class DocumentSwitcherView(object):
         self.open_group.set_visible(True)
         self._update_empty_state(query)
 
-    def update_recent_items(self, recently_opened_documents, open_documents, query=''):
+    def update_recent_items(self, recently_opened_documents, open_documents,
+                            query='', pinned_filenames=None):
         open_filenames = set()
         for doc in open_documents:
             fn = doc.get_filename()
             if fn:
                 open_filenames.add(fn)
 
+        pinned_filenames = pinned_filenames or set()
         items = []
         for item in recently_opened_documents.values():
             fn = item['filename']
-            if fn not in open_filenames and os.path.isfile(fn):
+            # Keep missing files visible so their history entry can still be
+            # removed. Activating one cleans it up, matching the welcome page.
+            if fn not in open_filenames:
                 items.append(item)
-        items.sort(key=lambda val: -val['date'])
+        items.sort(key=lambda val: (
+            0 if val['filename'] in pinned_filenames else 1, -val['date']))
 
         if query:
             q = query.lower()
@@ -163,12 +179,15 @@ class DocumentSwitcherView(object):
             self.recent_group.remove(row)
         self.recent_rows = []
         for item in items:
-            row = self._create_recent_row(item['filename'], query)
+            row = self._create_recent_row(
+                item, query, item['filename'] in pinned_filenames)
             self.recent_group.add(row)
             self.recent_rows.append(row)
 
+        has_recent = len(self.recent_rows) > 0
         self.recent_group.set_title(_('Recent Documents') if items else '')
-        self.recent_group.set_visible(len(self.recent_rows) > 0)
+        self.recent_group.set_visible(has_recent)
+        self.recent_clear_button.set_visible(has_recent)
         self._update_empty_state(query)
 
     def _update_empty_state(self, query=''):
@@ -228,20 +247,19 @@ class DocumentSwitcherView(object):
 
         return row
 
-    def _create_recent_row(self, filename, query=''):
-        row = Adw.ActionRow()
-        row.set_activatable(True)
+    def _create_recent_row(self, item, query='', pinned=False):
+        filename = item['filename']
+        row = create_recent_document_row(filename, show_metadata=False)
         row.set_selectable(False)
         row.set_use_markup(True)
-        row.filename = filename
-
+        # The switcher keeps fuzzy search highlighting; the shared suffix
+        # still provides the same pin/remove actions as the welcome page.
         basename = os.path.basename(filename)
         directory = os.path.dirname(filename)
         row.set_title(highlight_fuzzy(basename, query))
         if directory:
             row.set_subtitle(highlight_fuzzy(directory, query))
-        row.set_tooltip_text(filename)
-
+        update_recent_document_row(row, pinned)
         return row
 
     # ---- search helpers ----

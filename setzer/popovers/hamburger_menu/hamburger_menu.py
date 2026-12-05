@@ -37,21 +37,23 @@ class HamburgerMenu(object):
         # 收尾段需要随“发现新版本”动态改标签，保留 section 句柄以便重建。
         self._update_version = None
 
+        # recent 列表签名缓存：update_recently_opened_documents 在每次打开/关闭
+        # 文档时触发。若列表内容（filename+date+pin state）未变，签名短路避免
+        # remove_all + 重建 10 个 Gio.MenuItem。必须在首次填充菜单前初始化。
+        self._recent_documents_signature = None
+        self._recent_sessions_signature = None
+
         self.build_static_items()
         self.build_session_submenu()
-        self.build_recent_documents_submenu()
+        self.on_update_recently_opened_documents(
+            workspace, workspace.recently_opened_documents)
+        self.on_update_recently_opened_session_files(
+            workspace, workspace.recently_opened_session_files)
 
         self.register_actions()
 
         self.workspace.connect('update_recently_opened_session_files', self.on_update_recently_opened_session_files)
         self.workspace.connect('update_recently_opened_documents', self.on_update_recently_opened_documents)
-
-        # recent 列表签名缓存：update_recently_opened_documents 在每次打开/关闭
-        # 文档时触发。若列表内容（filename+date）未变（如打开一个已在列表中的
-        # 文档仅刷新其 date 之外无变化），签名短路避免 remove_all + 重建 10 个
-        # Gio.MenuItem。session files 同理。
-        self._recent_documents_signature = None
-        self._recent_sessions_signature = None
 
     def register_actions(self):
         main_window = ServiceLocator_get_main_window()
@@ -63,10 +65,6 @@ class HamburgerMenu(object):
         action_open = Gio.SimpleAction.new('open-session-file', GLib.VariantType('s'))
         action_open.connect('activate', self.on_restore_session_click)
         main_window.add_action(action_open)
-        # Open a specific recent document
-        action_open_recent = Gio.SimpleAction.new('open-recent-document', GLib.VariantType('s'))
-        action_open_recent.connect('activate', self.on_open_recent_document)
-        main_window.add_action(action_open_recent)
 
     def build_static_items(self):
 
@@ -85,12 +83,16 @@ class HamburgerMenu(object):
         # welcome_overlay 且不显示 open 按钮，而汉堡菜单始终可见，故新建入口在此
         # 也不会丢失。win.new-latex-document 的默认快捷键为 Ctrl+N（可在偏好设置改）。
         section_new = Gio.Menu()
-        new_latex = Gio.MenuItem.new(_('New LaTeX Document'), 'win.new-latex-document')
-
-        section_new.append_item(new_latex)
+        section_new.append(_('Open a Document…'), 'win.open-document-dialog')
+        section_new.append(_('New LaTeX Document'), 'win.new-latex-document')
         section_new.append(_('New Typst Document'), 'win.new-typst-document')
         section_new.append(_('New BibTeX Document'), 'win.new-bibtex-document')
+        # The built-in assistant is the tab-mode counterpart of the welcome
+        # page's "Use a Template…". Keep the user file-template command too;
+        # it creates a saved copy at a location chosen by the user.
+        section_new.append(_('Use a Template…'), 'win.new-from-document-wizard')
         section_new.append(_('New Document from Template…'), 'win.new-from-file-template')
+        section_new.append(_('Create Example Project…'), 'win.create-example-project')
         self.menu_model.append_section(None, section_new)
 
         # GMenu 的分隔线由 section 自动渲染：每个 append_section 之间出一条标准分隔线，
@@ -214,31 +216,42 @@ class HamburgerMenu(object):
 
     def build_recent_documents_submenu(self):
         self.recent_documents_section.remove_all()
+        # Management commands stay available even when the welcome page is
+        # hidden behind open tabs. Pin/remove for individual files live in
+        # the document switcher's recent rows.
+        self.recent_documents_section.append(
+            _('Open Documents'), 'win.show-open-docs')
+        clear_item = Gio.MenuItem.new(_('Clear All'), 'win.clear-recent-documents')
+        clear_item.set_attribute_value(
+            'hidden-when', GLib.Variant('s', 'action-disabled'))
+        self.recent_documents_section.append_item(clear_item)
+        # Reuse the established shortcut label; the parent submenu already
+        # supplies the recent-documents context.
+        self.recent_documents_section.append(
+            _('Show recent documents'), 'win.toggle-recent-documents')
 
     def on_update_recently_opened_documents(self, workspace, recently_opened_documents):
         items = list(recently_opened_documents.values())
-        # 仅取前 10（与展示一致）参与签名，避免对完整列表排序后再比较。
-        top_items = sorted(items, key=lambda val: val['date'], reverse=True)[:10]
-        signature = tuple((item['filename'], item['date']) for item in top_items)
+        pinned = self.workspace.pinned_recent_documents
+        # Pinning has the same priority as on the welcome page; the signature
+        # includes pin state because dates alone would skip the reorder.
+        top_items = sorted(
+            items,
+            key=lambda val: (0 if val['filename'] in pinned else 1, -val['date']))[:10]
+        signature = tuple(
+            (item['filename'], item['date'], item['filename'] in pinned)
+            for item in top_items)
         if signature == self._recent_documents_signature:
             return
         self._recent_documents_signature = signature
 
-        self.recent_documents_section.remove_all()
+        self.build_recent_documents_submenu()
         for item in top_items:
             filename = item['filename']
             displayname = os.path.basename(filename)
             menu_item = Gio.MenuItem.new(displayname, 'win.open-recent-document')
             menu_item.set_action_and_target_value('win.open-recent-document', GLib.Variant('s', filename))
             self.recent_documents_section.append_item(menu_item)
-
-    def on_open_recent_document(self, action, parameter):
-        filename = parameter.unpack()
-        if filename:
-            if not os.path.isfile(filename):
-                self.workspace.remove_recently_opened_document(filename, notify=True)
-                return
-            self.workspace.open_document_by_filename_with_spinner(filename)
 
     def on_update_recently_opened_session_files(self, workspace, recently_opened_session_files):
         items = list(recently_opened_session_files.values())

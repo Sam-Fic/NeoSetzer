@@ -139,7 +139,8 @@ class ShortcutAccels(object):
         其余键复用 Actions 已注册的动作（win.save、win.find-next 等），
         与菜单项、命令面板共用同一实现。'''
         callbacks = {
-            'show-open-docs': self.show_document_chooser,
+            # show-open-docs is registered by Actions so the command palette
+            # can execute it too. Keep the legacy alias for old shortcuts.
             'show-document-chooser': self.show_document_chooser,
             'switch-document': self.switch_document,
             'toggle-build-log': self.toggle_build_log,
@@ -183,8 +184,10 @@ class ShortcutAccels(object):
     # ---- 仅快捷键使用的动作回调（迁自 ShortcutControllerApp） ----
 
     def show_document_chooser(self, action, parameter):
-        if self.main_window.headerbar.center_button.get_sensitive():
-            PopoverManager.get_popover('document_switcher').open()
+        # Recent documents are useful on the welcome page too. The old
+        # headerbar-centered button is insensitive there, but the switcher
+        # itself does not require an open document.
+        PopoverManager.get_popover('document_switcher').open()
 
     def switch_document(self, action, parameter):
         self.workspace.switch_to_earliest_open_document()

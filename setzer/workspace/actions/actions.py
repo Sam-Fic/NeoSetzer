@@ -39,6 +39,7 @@ from setzer.dialogs.document_wizard.file_templates import (
     copy_file_template,
     list_file_templates,
 )
+from setzer.example_project.opener import ExampleProjectOpener
 from setzer.helpers import toast, viewer_protocol
 
 
@@ -61,7 +62,27 @@ class Actions(object):
         self.add_action('new-typst-document', self.new_typst_document)
         self.add_action('new-bibtex-document', self.new_bibtex_document)
         self.add_action('new-from-file-template', self.new_from_file_template)
+        self.add_action('new-from-document-wizard', self.new_from_document_wizard)
+        self.add_action('create-example-project', self.create_example_project)
         self.add_action('open-document-dialog', self.open_document_dialog)
+        self.add_action('show-open-docs', self.show_open_documents)
+        # Recent-file management is shared by the welcome page, the document
+        # switcher and the main menu. Filenames travel as string targets; the
+        # workspace remains the single owner of pin/remove/clear state.
+        self.add_action('open-recent-document', self.open_recent_document, GLib.VariantType('s'))
+        self.add_action('pin-recent-document', self.pin_recent_document, GLib.VariantType('s'))
+        self.add_action('remove-recent-document', self.remove_recent_document, GLib.VariantType('s'))
+        self.add_action('clear-recent-documents', self.clear_recent_documents)
+        recent_toggle_action = Gio.SimpleAction.new_stateful(
+            'toggle-recent-documents', None,
+            GLib.Variant.new_boolean(bool(self.settings.get_value(
+                'preferences', 'show_recent_documents'))))
+        recent_toggle_action.connect('activate', self.toggle_recent_documents)
+        self.main_window.add_action(recent_toggle_action)
+        self.actions['toggle-recent-documents'] = recent_toggle_action
+        self.actions['clear-recent-documents'].set_enabled(
+            bool(self.workspace.recently_opened_documents))
+        self.settings.connect('settings_changed', self.on_recent_setting_changed)
         self.add_action('build', self.build)
         self.add_action('save-and-build', self.save_and_build)
         self.add_action('show-build-log', self.show_build_log)
@@ -131,6 +152,9 @@ class Actions(object):
         self.add_action('ai-annotate-pdf', self.ai_annotate_pdf)
         self.add_action('ai-send-pdf', self.ai_send_pdf)
         self._ai_annotation_popover = None
+        # 每次 PDF 映射/等待使用独立请求序号。区域 generation 只能识别几何
+        # 变化，无法识别同一框上的重复触发；请求序号还可作废旧 settle 链。
+        self._pdf_annotation_request_seq = 0
         # AI 批注弹窗的帧级稳定门槛：settle（弹出前）与重锚（弹出后）都以
         # 「锚点矩形连续 N 帧不变」为准——滚动对齐、视图分配与异步高亮行高
         # 都是渐进生效的，任何一项未停都会改变矩形。60Hz 下 8 帧 ≈ 133ms。
@@ -276,6 +300,7 @@ class Actions(object):
         # 关闭栈的入栈发生在 presenter 的 document_removed 回调里（本回调
         # 之前），需再监听一次才能让 reopen 动作的 enabled 状态跟上。
         self.workspace.connect('update_closed_documents', self.on_closed_documents_changed)
+        self.workspace.connect('update_recently_opened_documents', self.on_recent_documents_changed)
         self.workspace.connect('new_inactive_document', self.on_new_inactive_document)
         self.workspace.connect('new_active_document', self.on_new_active_document)
 
@@ -377,6 +402,8 @@ class Actions(object):
 
         self.actions['close-active-document'].set_enabled(document_active)
         self.actions['close-all-documents'].set_enabled(document_active)
+        self.actions['clear-recent-documents'].set_enabled(
+            bool(self.workspace.recently_opened_documents))
         # 标签条右键菜单动作：无文档打开时禁用（菜单项灰显）。快捷键路径
         # 的目标回退同为活跃文档，语义一致。pin-tab 的 state 只反映菜单
         # 勾选态；行为仍由 pin_tab() 按实时 pinned 状态 toggle，state 过期
@@ -627,6 +654,91 @@ Start writing here.
 
     def open_document_dialog(self, action=None, parameter=None):
         DialogLocator.get_dialog('open_document').run()
+
+    def show_open_documents(self, action=None, parameter=None):
+        PopoverManager.get_popover('document_switcher').open()
+
+    def open_recent_document(self, action=None, parameter=None):
+        '''Open a recent file chosen from any menu or list.'''
+        if parameter is None:
+            return
+        filename = parameter.get_string()
+        if not filename:
+            return
+        if not os.path.isfile(filename):
+            self.workspace.remove_recently_opened_document(filename, notify=True)
+            return
+        self.workspace.open_document_by_filename_with_spinner(filename)
+
+    def pin_recent_document(self, action=None, parameter=None):
+        if parameter is None:
+            return
+        filename = parameter.get_string()
+        if filename in self.workspace.recently_opened_documents:
+            self.workspace.toggle_pinned_recent_document(filename)
+
+    def remove_recent_document(self, action=None, parameter=None):
+        if parameter is None:
+            return
+        filename = parameter.get_string()
+        self.workspace.remove_recently_opened_document(filename, notify=True)
+
+    def on_recent_documents_changed(self, workspace=None, documents=None):
+        if documents is None:
+            documents = self.workspace.recently_opened_documents
+        self.actions['clear-recent-documents'].set_enabled(bool(documents))
+
+    def on_recent_setting_changed(self, settings, parameter):
+        if not isinstance(parameter, tuple) or len(parameter) != 3:
+            return
+        section, item, value = parameter
+        if section != 'preferences':
+            return
+        # reset_preferences() broadcasts item=None after replacing the whole
+        # section; read the current value instead of trusting that payload.
+        if item not in (None, 'show_recent_documents'):
+            return
+        visible = bool(self.settings.get_value(
+            'preferences', 'show_recent_documents'))
+        self.actions['toggle-recent-documents'].set_state(
+            GLib.Variant.new_boolean(visible))
+
+    def toggle_recent_documents(self, action=None, parameter=None):
+        current = bool(self.settings.get_value(
+            'preferences', 'show_recent_documents'))
+        self.settings.set_value('preferences', 'show_recent_documents', not current)
+
+    def clear_recent_documents(self, action=None, parameter=None):
+        if not self.workspace.recently_opened_documents:
+            return
+        dialog = Adw.AlertDialog(
+            heading=_('Clear Recent List?'),
+            body=_('This does not delete the files themselves.'))
+        dialog.add_response('cancel', _('Cancel'))
+        dialog.add_response('clear', _('Clear'))
+        dialog.set_response_appearance('clear', Adw.ResponseAppearance.DESTRUCTIVE)
+        dialog.set_default_response('cancel')
+        dialog.set_close_response('cancel')
+        dialog.choose(self._recent_dialog_parent(), None,
+                      self.on_clear_recent_confirmed)
+
+    def _recent_dialog_parent(self):
+        # Present over the document switcher when that dialog initiated the
+        # clear operation; otherwise the main window is the transient parent.
+        switcher = PopoverManager.get_popover('document_switcher')
+        if switcher is not None and getattr(switcher, '_is_visible', False):
+            return switcher.view.dialog
+        return self.main_window
+
+    def on_clear_recent_confirmed(self, dialog, result):
+        if dialog.choose_finish(result) == 'clear':
+            self.workspace.clear_recently_opened_documents()
+
+    def create_example_project(self, action=None, parameter=None):
+        if not hasattr(self, 'example_project_opener'):
+            self.example_project_opener = ExampleProjectOpener(
+                self.workspace, self.main_window)
+        self.example_project_opener.choose_and_open()
 
     def save_and_build(self, action=None, parameter=None):
         if self.workspace.get_active_document() == None: return
@@ -1143,6 +1255,35 @@ Start writing here.
         document = self.workspace.get_active_document()
         DialogLocator.get_dialog('document_wizard').run(document)
 
+    def new_from_document_wizard(self, action=None, parameter=None):
+        '''Create a separate document, then configure it in the wizard.
+
+        This is the tab-mode counterpart of the welcome page's template
+        button. The editor's wizard button keeps using start_wizard() and
+        inserts a template into the current LaTeX document.
+        '''
+        document = self.workspace.create_latex_document()
+        self.workspace.add_document(document)
+        wizard = DialogLocator.get_dialog('document_wizard')
+        wizard.run(document)
+        # setup() replaces wizard.view on every run, so connect only after
+        # run() has created and presented the current view. The one-shot
+        # handler also prevents callbacks from accumulating across launches.
+        handler_id = wizard.view.connect(
+            'closed', lambda dialog: self._on_new_wizard_closed(
+                document, wizard, handler_id))
+
+    def _on_new_wizard_closed(self, document, wizard, handler_id):
+        wizard.view.disconnect(handler_id)
+        # A completed wizard has already modified the document. Cancelling a
+        # brand-new temporary buffer must not leave an empty tab behind or
+        # ask to save it. Programmatic removal bypasses the close confirmation
+        # because the document was never activated and has no user content.
+        if wizard.completed:
+            self.workspace.set_active_document(document)
+        elif document in self.workspace.open_documents:
+            self.workspace.remove_document(document, confirmed=True)
+
     def insert_before_after(self, action=None, parameter=None):
         if self.workspace.get_active_document() == None: return
         if parameter == None: return
@@ -1373,6 +1514,18 @@ Start writing here.
             if callable(clear):
                 clear(pending_area_generation)
 
+        def allow_next_area_press(picked):
+            '''连续框选时，PDF 画布上的第一次按下可关闭弹窗并直接开新框。'''
+            if pending_area_generation is None or pending_preview is None:
+                return False
+            if not getattr(pending_preview, 'area_select_mode', False):
+                return False
+            if getattr(pending_preview, 'area_generation', None) != pending_area_generation:
+                return False
+            drawing_area = getattr(
+                getattr(pending_preview, 'view', None), 'drawing_area', None)
+            return drawing_area is not None and picked is drawing_area
+
         def on_save(comment, preset):
             if getattr(document, '_is_shutdown', False):
                 clear_pdf_area()
@@ -1393,10 +1546,11 @@ Start writing here.
 
         self._present_annotation_popover(
             document, start_offset, end_offset, on_save,
-            on_dismiss=clear_pdf_area)
+            on_dismiss=clear_pdf_area,
+            allow_external_press=allow_next_area_press)
 
     def _present_annotation_popover(self, document, start_offset, end_offset, on_save,
-                                    on_dismiss=None):
+                                    on_dismiss=None, allow_external_press=None):
         '''批注 popover 锚定逻辑：选区末尾 buffer 坐标 → widget 坐标。
 
         源码右键/快捷键与 PDF 反向映射入口（后者先同步选中源码再走
@@ -1413,7 +1567,8 @@ Start writing here.
         if rect is None:
             return
         popover.present_for(document.view.source_view, rect, on_save_cb=on_save,
-                            on_dismiss_cb=on_dismiss)
+                            on_dismiss_cb=on_dismiss,
+                            allow_external_press_cb=allow_external_press)
         # 弹出后仍可能有残余布局位移（滚动对齐渐进生效、视图最终分配、
         # 异步高亮改变行高），pointing 矩形固定在 widget 坐标不会跟随。
         # 逐帧重算锚点，直到矩形连续多帧不变（见 _ai_reanchor_annotation_
@@ -1503,6 +1658,9 @@ Start writing here.
     def _ai_from_pdf(self, send):
         # 每次新的 PDF 请求先清掉上一轮 pending 状态；无 payload、陈旧
         # SyncTeX 等提前返回也不能让下一条普通批注继承旧 PDF 片段/锚点。
+        self._pdf_annotation_request_seq = getattr(
+            self, '_pdf_annotation_request_seq', 0) + 1
+        request_seq = self._pdf_annotation_request_seq
         self._pending_pdf_annotation_target = None
         self._pending_pdf_annotation_preview = None
         self._pending_pdf_annotation_anchor = None
@@ -1518,19 +1676,15 @@ Start writing here.
         if payload is None:
             self._show_file_template_toast(_('Select some text first'))
             return
-        if (payload.get('kind') == 'area'
-                and not payload.get('line_rects')
-                and not payload.get('image_rects')):
-            # 空白区域不猜邻近段落，避免把批注落到无关源码。
-            self._show_file_template_toast(
-                _('Select text or an image inside the page area'))
-            return
+        # 无文字/图片命中的区域可能包住公式或矢量图，交给映射器做严格的
+        # 中心块验证；不能在这里按空列表提前判成空白区域。
         anchor_factory = getattr(self, '_pdf_annotation_anchor', None)
         pdf_anchor = (anchor_factory(preview, payload)
                       if not send and callable(anchor_factory) else None)
-        # 影子 synctex 正在后台重生成（指纹不匹配）：给专用提示，
-        # 而不是误导用户去构建（mapper 入口还有一道同样的防御门控）。
-        build_system = getattr(document, 'build_system', None)
+        # 影子 synctex 正在后台重生成（指纹不匹配）：以实际提供 PDF 的
+        # root 文档为准；活动子 tex 可能没有 build_system。
+        build_document = getattr(preview, 'document', None) or document
+        build_system = getattr(build_document, 'build_system', None)
         if build_system is not None and not build_system.synctex_is_fresh():
             self._show_file_template_toast(
                 _('Sync data is being updated in the background. Try again in a moment.'))
@@ -1542,6 +1696,10 @@ Start writing here.
         request_is_area = payload.get('kind') == 'area'
 
         def on_done(mapping):
+            # 同一区域也可能被连续触发多次；只接受最新请求，避免旧结果
+            # 晚到后覆盖新请求的选区、pending 或 popover。
+            if self._pdf_annotation_request_seq != request_seq:
+                return
             # 持续框选模式下，用户可能在后台查询期间画出新框。旧结果必须
             # 丢弃，不能覆盖新区域的源码选区或弹出旧批注。
             if (request_is_area and request_area_generation is not None
@@ -1558,8 +1716,13 @@ Start writing here.
             # 已设置的 focus。
             self._pending_pdf_annotation_focus = None
             if mapping is None:
-                self._show_file_template_toast(
-                    _('Could not map the PDF selection to source. Build the document first.'))
+                if (request_is_area and not payload.get('line_rects')
+                        and not payload.get('image_rects')):
+                    message = _('Select text or an image inside the page area')
+                else:
+                    message = _('Could not map the PDF selection to source. '
+                                'Build the document first.')
+                self._show_file_template_toast(message)
                 return
             target = self._document_for_mapping(document, mapping)
             if target is None:
@@ -1599,7 +1762,8 @@ Start writing here.
             self._ai_annotate_when_view_settled(
                 target, pdf_anchor=pdf_anchor, preview=preview, focus=focus,
                 area_generation=(request_area_generation
-                                 if request_is_area else None))
+                                 if request_is_area else None),
+                request_seq=request_seq)
 
         pdf_annotation_mapper.map_selection(preview, document, payload, on_done)
 
@@ -1662,7 +1826,7 @@ Start writing here.
     def _ai_annotate_when_view_settled(self, target, deadline=None,
                                        last_rect_key=None, stable=0,
                                        pdf_anchor=None, preview=None, focus=None,
-                                       area_generation=None):
+                                       area_generation=None, request_seq=None):
         '''等跳转滚动真正完成后再走源码侧 ai_add_annotation。
 
         PDF 映射跳转刚 select_range + scroll_cursor_to_center：scroll_to_mark
@@ -1684,17 +1848,21 @@ Start writing here.
         workspace = getattr(self, 'workspace', None)
         if getattr(target, '_is_shutdown', False):
             return False
+        if (request_seq is not None
+                and getattr(self, '_pdf_annotation_request_seq', None) != request_seq):
+            # 已有更新的 PDF 请求；旧 settle 链不得清掉新请求的 pending。
+            return False
+        if (area_generation is not None and preview is not None
+                and getattr(preview, 'area_generation', None) != area_generation):
+            # 等待滚动期间用户已画新框或 Esc 清掉旧框：本次批注请求过期。
+            # 必须先于活动文档切换清理，避免清掉新请求的共享 pending。
+            return False
         if workspace is not None and workspace.get_active_document() is not target:
             self._pending_pdf_annotation_target = None
             self._pending_pdf_annotation_preview = None
             self._pending_pdf_annotation_anchor = None
             self._pending_pdf_annotation_focus = None
             self._pending_pdf_annotation_area_generation = None
-            return False
-        if (area_generation is not None and preview is not None
-                and getattr(preview, 'area_generation', None) != area_generation):
-            # 等待滚动期间用户已画新框或 Esc 清掉旧框：本次批注请求过期。
-            # 不动共享 pending 字段，它们可能已属于更新的请求。
             return False
         view = getattr(target, 'view', None)
         source_view = getattr(view, 'source_view', None)
@@ -1730,6 +1898,9 @@ Start writing here.
                 scroll = getattr(target, 'scroll_cursor_to_center', None)
                 if scroll is not None:
                     scroll()
+            if (request_seq is not None
+                    and getattr(self, '_pdf_annotation_request_seq', None) != request_seq):
+                return False
             self._pending_pdf_annotation_target = target
             self._pending_pdf_annotation_preview = preview
             self._pending_pdf_annotation_anchor = pdf_anchor
@@ -1741,7 +1912,7 @@ Start writing here.
                                       _ai_annotate_when_view_settled(
                                           target, deadline, last_rect_key,
                                           stable, pdf_anchor, preview, focus,
-                                          area_generation) or False)
+                                          area_generation, request_seq) or False)
         return False
 
     def _document_for_mapping(self, document, mapping):

@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+# coding: utf-8
+
+# Copyright (C) 2026-present Sam-Fic
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Static contracts for the welcome screen's single scrolling surface.
+
+Adw.StatusPage contains its own Gtk.ScrolledWindow internally. The welcome
+page must explicitly disable independent scrolling for those template
+scrollers, while the recent-documents list must remain a plain list inside
+the page's one outer scroller. These checks do not instantiate GTK and can
+therefore run in headless CI.
+'''
+
+import ast
+from pathlib import Path
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[2]
+VIEW_PATH = ROOT / 'setzer/workspace/welcome_screen/welcome_screen_viewgtk.py'
+
+
+def _parse_functions():
+    tree = ast.parse(VIEW_PATH.read_text(encoding='utf-8'))
+    return {
+        node.name: node
+        for node in tree.body
+        if isinstance(node, ast.FunctionDef)
+    }
+
+
+def _calls(function):
+    return [node for node in ast.walk(function) if isinstance(node, ast.Call)]
+
+
+def _is_call_to(node, qualifier, attribute):
+    return (
+        isinstance(node.func, ast.Attribute)
+        and isinstance(node.func.value, ast.Name)
+        and node.func.value.id == qualifier
+        and node.func.attr == attribute
+    )
+
+
+class TestWelcomeScreenScroll(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.functions = _parse_functions()
+        cls.view = cls.functions['WelcomeScreenView']
+        cls.helper = cls.functions['_disable_status_page_internal_scrolling']
+
+    def test_view_constructs_only_the_outer_page_scroller(self):
+        scrollers = [
+            node for node in _calls(self.view)
+            if _is_call_to(node, 'Gtk', 'ScrolledWindow')
+        ]
+        self.assertEqual(len(scrollers), 1)
+
+        # The recent list is not wrapped in another scrolling container.
+        listboxes = [
+            node for node in _calls(self.view)
+            if _is_call_to(node, 'Gtk', 'ListBox')
+        ]
+        self.assertEqual(len(listboxes), 1)
+        self.assertIn('recent_listbox = Gtk.ListBox()', ast.unparse(self.view))
+
+    def test_outer_scroller_never_scrolls_horizontally(self):
+        policies = [
+            node for node in _calls(self.view)
+            if _is_call_to(node, 'scrolled', 'set_policy')
+        ]
+        self.assertEqual(len(policies), 1)
+        policy = policies[0]
+        self.assertEqual(len(policy.args), 2)
+        self.assertEqual(ast.unparse(policy.args[0]), 'Gtk.PolicyType.NEVER')
+        self.assertEqual(ast.unparse(policy.args[1]), 'Gtk.PolicyType.AUTOMATIC')
+
+    def test_status_page_template_scrollers_are_made_non_scrolling(self):
+        source = ast.unparse(self.helper)
+        self.assertIn('status.get_first_child()', source)
+        self.assertIn('child.get_next_sibling()', source)
+        self.assertIn('isinstance(child, Gtk.ScrolledWindow)', source)
+
+        policies = [
+            node for node in _calls(self.helper)
+            if _is_call_to(node, 'child', 'set_policy')
+        ]
+        self.assertEqual(len(policies), 1)
+        policy = policies[0]
+        self.assertEqual(ast.unparse(policy.args[0]), 'Gtk.PolicyType.NEVER')
+        self.assertEqual(ast.unparse(policy.args[1]), 'Gtk.PolicyType.NEVER')
+
+        propagation = [
+            node for node in _calls(self.helper)
+            if _is_call_to(node, 'child', 'set_propagate_natural_height')
+        ]
+        self.assertEqual(len(propagation), 1)
+        self.assertEqual(ast.unparse(propagation[0].args[0]), 'True')
+
+    def test_both_status_pages_use_the_helper(self):
+        # Direct function calls are Name nodes, not Attribute nodes.
+        helper_calls = [
+            node for node in _calls(self.view)
+            if isinstance(node.func, ast.Name)
+            and node.func.id == '_disable_status_page_internal_scrolling'
+        ]
+        self.assertEqual(
+            sorted(ast.unparse(node.args[0]) for node in helper_calls),
+            ['empty_state', 'status'],
+        )
+
+    def test_status_pages_keep_height_floors_without_fixed_width(self):
+        size_requests = {
+            ast.unparse(node.func.value): ', '.join(
+                ast.unparse(arg) for arg in node.args)
+            for node in _calls(self.view)
+            if _is_call_to(node, 'status', 'set_size_request')
+            or _is_call_to(node, 'empty_state', 'set_size_request')
+        }
+        self.assertEqual(size_requests['status'], '-1, 320')
+        self.assertEqual(size_requests['empty_state'], '-1, 300')
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -167,7 +167,7 @@ class DocumentSwitcher(Observable):
         popover = Gtk.PopoverMenu()
         popover.set_has_arrow(False)
         popover.set_size_request(288, -1)
-        popover.set_offset(144, 0)
+        popover.set_halign(Gtk.Align.START)
         popover.set_menu_model(menu_model)
         rect = Gdk.Rectangle()
         rect.x = int(x)
@@ -267,6 +267,7 @@ class DocumentSwitcher(Observable):
             self.workspace.recently_opened_documents,
             self.workspace.open_documents,
             query,
+            self.workspace.pinned_recent_documents,
         )
         for row in self.view.recent_rows:
             row.connect('activated', self.on_recent_row_activated)
@@ -334,8 +335,12 @@ class DocumentSwitcher(Observable):
     def on_recent_row_activated(self, row):
         if row is None:
             return
+        filename = row.filename
+        if not os.path.isfile(filename):
+            self.workspace.remove_recently_opened_document(filename, notify=True)
+            return
         self.view.dialog.close()
-        self.workspace.open_document_by_filename_with_spinner(row.filename)
+        self.workspace.open_document_by_filename_with_spinner(filename)
 
     def on_close_button_clicked(self, button):
         row = button.row
