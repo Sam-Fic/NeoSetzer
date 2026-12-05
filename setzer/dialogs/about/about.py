@@ -53,14 +53,14 @@ class AboutDialog(object):
         # （"Document must begin with an element"）。用 <ul><li> 包裹成列表。
         self.view.set_release_notes(_('''
 <ul>
-<li>New: AI Fix for build errors, plus an agent terminal entry in the header bar</li>
-<li>New: app-wide interface zoom with Ctrl+Plus, Ctrl+Minus and Ctrl+0</li>
-<li>New: command palette, table and matrix generators, bibliography manager, spell checking, bookmarks and multi-cursor editing</li>
-<li>New: Git integration with per-line diff markers and a repository sidebar</li>
-<li>New: packaging for Debian, Windows and macOS</li>
-<li>Improved: opening documents, restoring sessions and building are markedly faster</li>
-<li>Improved: PDF preview gains text selection, a magnifier, a detached window and click-to-source navigation</li>
-<li>Updated: all seven bundled translations are now complete</li>
+<li>New: Flatpak bundle, plus a Debian package renamed neosetzer so it can replace upstream Setzer</li>
+<li>New: in-app update checks, with a dedicated update page</li>
+<li>New: Diff review with per-block accept and revert</li>
+<li>New: recent documents survive restarts, and the start page list can be collapsed</li>
+<li>Improved: the app id is now org.cvfosammmm.NeoSetzer, with automatic migration of settings and user data</li>
+<li>Improved: builds clean up the whole process group, leaving no orphaned TeX processes</li>
+<li>Improved: the PDF preview toolbar is trimmed, with theme colors and the external viewer in the context menu</li>
+<li>Fixed: rebuilt PDFs are no longer mistaken for external changes, and stopping a build no longer spins at 100% CPU</li>
 </ul>'''))
         import platform
         debug_info = 'NeoSetzer version: {}\nOS: {} {}\nPython: {}'.format(

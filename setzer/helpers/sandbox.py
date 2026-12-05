@@ -16,6 +16,7 @@
 tests/python/test_sandbox_host_command.py）。'''
 
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -72,17 +73,35 @@ def which_on_host(name, timeout=3):
 
     spawn = flatpak_spawn()
     if spawn is not None:
-        try:
-            result = subprocess.run(
-                [spawn, '--host', 'which', name],
-                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                timeout=timeout, text=True)
-            if result.returncode == 0:
-                lines = (result.stdout or '').strip().splitlines()
-                if lines and lines[0]:
-                    return lines[0]
-        except Exception:
-            pass
+        # 先走登录 shell：`flatpak-spawn --host` 会把沙盒的环境原样带过去，
+        # 其中的 PATH 是 /app/bin:/usr/bin:/app/texlive/bin…——宿主上根本没
+        # 有 /app 前缀，而 phitex / typst / tinymist 常装在 ~/.local/bin
+        # （cargo install 的默认落点）或 /usr/local/bin，直接 `which` 会漏，
+        # 结果就是「装了却显示未安装」。sh -lc 读宿主 profile，拿到的才是
+        # 用户真实的 PATH。
+        quoted = shlex.quote(name)
+        attempts = (
+            ['sh', '-lc', 'command -v %s' % quoted],
+            ['which', name],
+        )
+        for command in attempts:
+            try:
+                result = subprocess.run(
+                    [spawn, '--host'] + command,
+                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                    timeout=timeout, text=True)
+            except Exception:
+                continue
+            if result.returncode != 0:
+                continue
+            # profile 可能在 stdout 里留别的东西，取最后一行非空输出。
+            lines = [line.strip() for line in (result.stdout or '').splitlines()
+                     if line.strip()]
+            # 从后往前找第一个绝对路径：profile 可能先打印欢迎语，而
+            # `command -v` 对别名/函数会回显定义而不是路径。
+            for candidate in reversed(lines):
+                if os.path.isabs(candidate):
+                    return candidate
 
     if sys.platform == 'win32':
         program_files = os.environ.get('ProgramFiles', r'C:\Program Files')

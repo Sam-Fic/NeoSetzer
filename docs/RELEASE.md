@@ -59,10 +59,13 @@ sed -i "s/version: '[0-9]*'/version: '${NEW_VERSION}'/" meson.build
 
 日期使用实际发布日期；不要替换或删除历史 release 条目。
 
+同时更新 [setzer/dialogs/about/about.py](../setzer/dialogs/about/about.py) 中 `set_release_notes()` 的条目，改为本次版本面向用户的变化要点（应用内「更新内容」直接读取这里，不会自动跟随 metainfo）。改动后按 [po/README.md](../po/README.md) 重新生成 POT 并同步各语言 po。
+
 ### 4. 提交并创建标签
 
 ```bash
-git add meson.build CHANGELOG.md data/org.cvfosammmm.NeoSetzer.metainfo.xml.in
+git add meson.build CHANGELOG.md data/org.cvfosammmm.NeoSetzer.metainfo.xml.in \
+  setzer/dialogs/about/about.py po
 git commit -m "release: version ${NEW_VERSION}"
 git tag -a "v${NEW_VERSION}" -m "NeoSetzer ${NEW_VERSION}"
 git push origin master "v${NEW_VERSION}"

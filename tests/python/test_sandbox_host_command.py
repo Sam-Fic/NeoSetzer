@@ -63,6 +63,63 @@ class SpawnArgvTest(unittest.TestCase):
         self.assertEqual(sandbox.spawn_argv([], flatpak=True), [])
 
 
+class WhichOnHostTest(unittest.TestCase):
+    '''宿主 which：Flatpak 下必须走登录 shell。
+
+    沙盒的 PATH 被 `--env=PATH=/app/bin:...` 写死，原样带给宿主后 /app 前缀
+    在宿主上不存在；phitex / typst 常装在 ~/.local/bin 或 /usr/local/bin，
+    直接 `which` 会漏，用户看到的是「装了却显示未安装」。
+    '''
+
+    def setUp(self):
+        sandbox.reset_cache()
+
+    def tearDown(self):
+        sandbox.reset_cache()
+
+    def test_non_flatpak_uses_shutil_which(self):
+        with mock.patch.object(sandbox, 'is_flatpak', return_value=False), \
+             mock.patch.object(sandbox.shutil, 'which',
+                               return_value='/usr/bin/typst') as which:
+            self.assertEqual(sandbox.which_on_host('typst'), '/usr/bin/typst')
+        which.assert_called_once_with('typst')
+
+    def test_flatpak_asks_host_login_shell(self):
+        done = mock.Mock(returncode=0, stdout='/home/u/.local/bin/phitex\n')
+        with mock.patch.object(sandbox, 'is_flatpak', return_value=True), \
+             mock.patch.object(sandbox, 'flatpak_spawn',
+                               return_value='/usr/bin/flatpak-spawn'), \
+             mock.patch.object(sandbox.subprocess, 'run',
+                               return_value=done) as run:
+            self.assertEqual(sandbox.which_on_host('phitex'),
+                             '/home/u/.local/bin/phitex')
+        self.assertEqual(run.call_args_list[0][0][0],
+                         ['/usr/bin/flatpak-spawn', '--host',
+                          'sh', '-lc', 'command -v phitex'])
+
+    def test_falls_back_to_which_when_login_shell_fails(self):
+        failures = iter([mock.Mock(returncode=1, stdout=''),
+                         mock.Mock(returncode=0, stdout='/usr/bin/phitex\n')])
+        with mock.patch.object(sandbox, 'is_flatpak', return_value=True), \
+             mock.patch.object(sandbox, 'flatpak_spawn',
+                               return_value='/usr/bin/flatpak-spawn'), \
+             mock.patch.object(sandbox.subprocess, 'run',
+                               side_effect=lambda *a, **k: next(failures)) as run:
+            self.assertEqual(sandbox.which_on_host('phitex'), '/usr/bin/phitex')
+        self.assertEqual(run.call_args_list[1][0][0],
+                         ['/usr/bin/flatpak-spawn', '--host', 'which', 'phitex'])
+
+    def test_profile_noise_does_not_hide_the_path(self):
+        done = mock.Mock(returncode=0,
+                         stdout='Welcome to your shell\n/opt/texlive/bin/phitex\n')
+        with mock.patch.object(sandbox, 'is_flatpak', return_value=True), \
+             mock.patch.object(sandbox, 'flatpak_spawn',
+                               return_value='/usr/bin/flatpak-spawn'), \
+             mock.patch.object(sandbox.subprocess, 'run', return_value=done):
+            self.assertEqual(sandbox.which_on_host('phitex'),
+                             '/opt/texlive/bin/phitex')
+
+
 class HostCommandTest(unittest.TestCase):
 
     def setUp(self):
