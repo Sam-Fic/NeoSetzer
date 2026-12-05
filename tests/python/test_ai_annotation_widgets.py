@@ -11,8 +11,11 @@ import builtins
 import os
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 import time
 import unittest
+
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 builtins._ = lambda text: text
 
@@ -221,6 +224,66 @@ class AnnotationWidgetSmokeTest(unittest.TestCase):
             Gtk.StyleContext.remove_provider_for_display(display, provider)
         self.assertEqual(annotations._labels, {})
         self.assertEqual(annotations.markers, [])
+
+
+class AnnotationPopoverLifecycleTest(unittest.TestCase):
+    '''不依赖显示的回调归属测试：旧 closed 不能结算新请求。'''
+
+    def load_method(self, name):
+        import ast
+        path = os.path.join(REPO, 'setzer', 'document', 'ai_annotations',
+                            'annotation_popover.py')
+        with open(path, encoding='utf-8') as handle:
+            tree = ast.parse(handle.read())
+        cls = next(node for node in tree.body
+                   if isinstance(node, ast.ClassDef)
+                   and node.name == 'AnnotationPopover')
+        fn = next(node for node in cls.body
+                  if isinstance(node, ast.FunctionDef) and node.name == name)
+        namespace = {'Gtk': Gtk, 'GLib': GLib, '_': lambda text: text}
+        exec(compile(ast.Module(body=[fn], type_ignores=[]), path, 'exec'),
+             namespace)
+        return namespace[name]
+
+    def test_reparent_closed_does_not_dismiss_new_request(self):
+        present = self.load_method('present_for')
+        popover = SimpleNamespace(
+            _on_dismiss_cb=lambda: None,
+            _on_save_cb=lambda: None,
+            _allow_external_press_cb=None,
+            _reparenting=False,
+            text_view=SimpleNamespace(get_buffer=lambda: mock.Mock()),
+            _preset_action=mock.Mock(),
+            unparent=mock.Mock(), set_parent=mock.Mock(),
+            set_pointing_to=mock.Mock(), popup=mock.Mock())
+
+        def unparent():
+            # 模拟 GTK 在 unparent 时同步发 closed。
+            if popover._reparenting:
+                closed = self.load_method('_on_closed')
+                closed(popover, popover)
+
+        popover.unparent.side_effect = unparent
+        old_dismiss = mock.Mock()
+        new_dismiss = mock.Mock()
+        popover._on_dismiss_cb = old_dismiss
+        present(popover, object(), None, on_dismiss_cb=new_dismiss)
+        old_dismiss.assert_not_called()
+        self.assertIs(popover._on_dismiss_cb, new_dismiss)
+
+    def test_non_area_replacement_still_settles_old_dismiss(self):
+        present = self.load_method('present_for')
+        old_dismiss = mock.Mock()
+        popover = SimpleNamespace(
+            _on_dismiss_cb=old_dismiss,
+            _on_save_cb=None,
+            _allow_external_press_cb=None,
+            _reparenting=False,
+            text_view=SimpleNamespace(get_buffer=lambda: mock.Mock()),
+            _preset_action=mock.Mock(),
+            unparent=mock.Mock(), set_parent=mock.Mock(), popup=mock.Mock())
+        present(popover, object(), None)
+        old_dismiss.assert_called_once_with()
 
 
 if __name__ == '__main__':

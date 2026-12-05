@@ -81,6 +81,7 @@ class PreviewController(object):
         self.view.content.connect('hover_state_changed', self.on_hover_state_change)
         self.view.content.connect('primary_button_press', self.on_primary_button_press)
         self.view.content.connect('primary_button_release', self.on_primary_button_release)
+        self.view.content.connect('primary_button_cancel', self.on_primary_button_cancel)
         self.view.content.connect('zoom_request', self.on_zoom_request)
         self.view.content.connect('pinch_zoom', self.on_pinch_zoom)
         self.preview.page_renderer.connect('magnifier_result_ready', self.on_magnifier_result_ready)
@@ -376,6 +377,9 @@ class PreviewController(object):
         else:
             cursor_x, cursor_y = content.cursor_x, content.cursor_y
             if cursor_x is None or cursor_y is None:
+                # 指针离开视图后不能继续按最后一次边缘坐标自动滚动；
+                # 保留拖动本身，重新进入时可从新位置继续框选。
+                self._stop_area_auto_scroll()
                 return
             self._area_last_viewport_pos = (cursor_x, cursor_y)
             doc_x = content.scrolling_offset_x + cursor_x
@@ -473,13 +477,8 @@ class PreviewController(object):
         self.view.content.queue_draw()
         if self.preview.area_selection is None:
             return True
-        selection = self.preview.area_selection
-        if not selection.get('line_rects') and not selection.get('image_rects'):
-            from setzer.helpers import toast
-            toast.show(_('Select text or an image inside the page area'),
-                       timeout=4, key='pdf_area_empty')
-            # 无命中区域保留，便于用户看见范围；工具始终保持激活。
-            return True
+        # 即使没有文字/图片命中，也尝试公式/矢量块的中心映射；真正空白
+        # 或中心不在实际块内时，由映射结果提示失败。
         # 完成一次框选不退出工具：允许连续框选，直到用户再次点击工具栏
         # 按钮、Esc 两次或切换文档/模式。
         workspace = ServiceLocator.get_workspace()
@@ -937,6 +936,16 @@ class PreviewController(object):
                 # 拖动中跳过了悬停检测；松开后立即恢复链接/默认光标。
                 self.update_cursor()
             self.view.content.queue_draw()
+
+    def on_primary_button_cancel(self, content):
+        '''手势被抢占时丢弃未完成的区域，不把取消当成一次框选结果。'''
+        if self.preview.area_drag is None:
+            return
+        self._stop_area_auto_scroll()
+        self.preview.cancel_area_drag()
+        self._current_cursor = None
+        self.update_cursor()
+        self.view.content.queue_draw()
 
     # ---- 放大镜 ----
 

@@ -256,23 +256,31 @@ class PreviewAreaStateTest(unittest.TestCase):
 
 
 class PreviewAreaGestureTest(unittest.TestCase):
-    '''控制器松开手势：完成框选后必须保持工具激活。'''
+    '''控制器松开/取消手势与离开视口的边界行为。'''
 
-    def test_finish_gesture_does_not_exit_persistent_tool(self):
-        import ast
+    @classmethod
+    def setUpClass(cls):
         source_path = os.path.join(
             REPO, 'setzer', 'document', 'preview', 'preview_controller.py')
         with open(source_path, encoding='utf-8') as handle:
-            tree = ast.parse(handle.read())
-        cls = next(node for node in tree.body
-                   if isinstance(node, ast.ClassDef) and node.name == 'PreviewController')
-        fn = next(node for node in cls.body
-                  if isinstance(node, ast.FunctionDef) and node.name == '_finish_area_gesture')
+            cls.source = source_path
+            cls.tree = ast.parse(handle.read())
+        cls.controller_cls = next(
+            node for node in cls.tree.body
+            if isinstance(node, ast.ClassDef) and node.name == 'PreviewController')
+
+    def load_methods(self, *names):
         namespace = {'ServiceLocator': SimpleNamespace(
             get_workspace=lambda: SimpleNamespace(actions=None))}
-        exec(compile(ast.Module(body=[fn], type_ignores=[]), source_path, 'exec'),
-             namespace)
+        for name in names:
+            fn = next(node for node in self.controller_cls.body
+                      if isinstance(node, ast.FunctionDef) and node.name == name)
+            exec(compile(ast.Module(body=[fn], type_ignores=[]), self.source, 'exec'),
+                 namespace)
+        return namespace
 
+    def test_finish_gesture_does_not_exit_persistent_tool(self):
+        namespace = self.load_methods('_finish_area_gesture')
         preview = SimpleNamespace(
             area_drag={'page': 0},
             area_selection={'line_rects': [(1, 2, 3, 4)], 'image_rects': []},
@@ -288,6 +296,62 @@ class PreviewAreaGestureTest(unittest.TestCase):
         result = namespace['_finish_area_gesture'](controller, 20, 30)
         self.assertTrue(result)
         preview.set_area_select_mode.assert_not_called()
+
+    def test_empty_area_still_attempts_vector_mapping(self):
+        namespace = self.load_methods('_finish_area_gesture')
+        actions = mock.Mock()
+        namespace['ServiceLocator'].get_workspace = lambda: SimpleNamespace(
+            actions=actions)
+        preview = SimpleNamespace(
+            area_selection={'line_rects': [], 'image_rects': []},
+            finish_area_selection=lambda: None)
+        controller = SimpleNamespace(
+            preview=preview,
+            view=SimpleNamespace(content=SimpleNamespace(queue_draw=mock.Mock())),
+            _update_active_area_selection=mock.Mock(),
+            _stop_area_auto_scroll=mock.Mock(),
+            _current_cursor=None,
+            update_cursor=mock.Mock())
+        namespace['_finish_area_gesture'](controller, 20, 30)
+        actions.ai_annotate_pdf.assert_called_once_with()
+
+    def test_cancel_discards_drag_and_stops_auto_scroll(self):
+        namespace = self.load_methods('on_primary_button_cancel')
+        preview = SimpleNamespace(
+            area_drag={'page': 0}, cancel_area_drag=mock.Mock())
+        controller = SimpleNamespace(
+            preview=preview,
+            view=SimpleNamespace(content=SimpleNamespace(queue_draw=mock.Mock())),
+            _stop_area_auto_scroll=mock.Mock(),
+            _current_cursor=None,
+            update_cursor=mock.Mock())
+        namespace['on_primary_button_cancel'](controller, object())
+        controller._stop_area_auto_scroll.assert_called_once_with()
+        preview.cancel_area_drag.assert_called_once_with()
+
+    def test_cancel_without_drag_is_noop(self):
+        namespace = self.load_methods('on_primary_button_cancel')
+        preview = SimpleNamespace(area_drag=None, cancel_area_drag=mock.Mock())
+        controller = SimpleNamespace(
+            preview=preview, _stop_area_auto_scroll=mock.Mock(),
+            update_cursor=mock.Mock())
+        namespace['on_primary_button_cancel'](controller, object())
+        preview.cancel_area_drag.assert_not_called()
+        controller._stop_area_auto_scroll.assert_not_called()
+
+    def test_leave_viewport_stops_auto_scroll_without_cancelling_drag(self):
+        namespace = self.load_methods('_update_active_area_selection')
+        content = SimpleNamespace(
+            cursor_x=None, cursor_y=None,
+            scrolling_offset_x=10, scrolling_offset_y=20)
+        preview = SimpleNamespace(
+            area_drag={'page': 0}, update_area_selection=mock.Mock())
+        controller = SimpleNamespace(
+            preview=preview, view=SimpleNamespace(content=content),
+            _stop_area_auto_scroll=mock.Mock())
+        namespace['_update_active_area_selection'](controller)
+        controller._stop_area_auto_scroll.assert_called_once_with()
+        preview.update_area_selection.assert_not_called()
 
 
 if __name__ == '__main__':

@@ -118,6 +118,8 @@ _NUMBER_BOX_ISOLATION = 20.0
 
 
 def _rect_contains(rect, x, y, tol=_CLICK_TOL):
+    if len(rect) != 4:
+        return False
     x1, y1, x2, y2 = rect
     return x1 - tol <= x <= x2 + tol and y1 - tol <= y <= y2 + tol
 
@@ -133,13 +135,37 @@ def _block_accepts(rect, x, y, env):
             and y1 - _BLOCK_ACCEPT_PAD_Y <= y <= y2 + _BLOCK_ACCEPT_PAD_Y)
 
 
-def _lines_for(document, filename, active_lines):
-    '''活动文档用主线程快照；其它文件磁盘读（线程安全）。'''
+def _lines_for(document, filename, active_lines, active_lines_by_file=None):
+    '''已打开文档使用主线程快照；其它文件磁盘读（线程安全）。
+
+    active_lines_by_file 可同时携带 root 与活动子文件的未保存内容；旧调用
+    只传 active_lines 时仍按 document 自身路径匹配。
+    '''
+    if active_lines_by_file and filename:
+        lines = active_lines_by_file.get(os.path.realpath(filename))
+        if lines is not None:
+            return lines
     active_path = document.get_filename() if document is not None else None
     if (active_lines is not None and filename and active_path
             and os.path.realpath(filename) == os.path.realpath(active_path)):
         return active_lines
     return _read_file_lines(filename)
+
+
+def _document_lines_snapshot(document):
+    '''主线程提取一个已打开文档的源码行；无 buffer 的轻量文档跳过。'''
+    filename = document.get_filename() if document is not None else None
+    buffer = getattr(document, 'source_buffer', None)
+    if not filename or buffer is None:
+        return None, None
+    lines = buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(),
+                            True).splitlines(keepends=True)
+    return filename, lines
+
+
+def _build_document_for_preview(preview, document):
+    '''PDF 所属 root 文档提供 build_system；缺失时回退活动文档。'''
+    return getattr(preview, 'document', None) or document
 
 
 def _corrected_line(document, line1, pdf_line_text, lines):
@@ -905,7 +931,7 @@ def _fallback_block_at(lines, pos_line, page, x, y, block_tex, pdf_filename,
 
 
 def resolve_block(document, pdf_filename, page, x, y, active_lines=None,
-                  image_rects=(), glyph_rects=()):
+                  image_rects=(), glyph_rects=(), active_lines_by_file=None):
     '''单击块吸附：反查点击点 → 源码块 → 正向并集矩形（本页）。
 
     page 0-based，x/y 未旋转 PDF points。返回
@@ -925,7 +951,8 @@ def resolve_block(document, pdf_filename, page, x, y, active_lines=None,
     pos = synctex_query.query_source_position(pdf_filename, page + 1, x, y, directory)
     if pos is None:
         return None
-    lines = _lines_for(document, pos['filename'], active_lines)
+    lines = _lines_for(document, pos['filename'], active_lines,
+                       active_lines_by_file)
     if not lines:
         return None
     start, end, kind, env = source_blocks.expand_to_block(lines, pos['line'])
@@ -1073,19 +1100,25 @@ def map_selection(preview, document, payload, on_done):
     if payload is None or preview.pdf_filename is None or preview.poppler_document is None:
         GLib.idle_add(on_done, None)
         return
-    # 影子 synctex 新鲜度门控：陈旧影子 gz 会把选区映射到错行，
-    # 宁可不映射（调用方 toast 提示）也不拿错位的定位数据落批注。
-    build_system = getattr(document, 'build_system', None)
+    # 影子 synctex 新鲜度与行号修复都属于 PDF 所属 root build system。
+    build_document = _build_document_for_preview(preview, document)
+    if build_document is not document:
+        build_system = getattr(build_document, 'build_system', None)
+    else:
+        build_system = getattr(document, 'build_system', None)
     if build_system is not None and not build_system.synctex_is_fresh():
         GLib.idle_add(on_done, None)
         return
     pdf_filename = preview.pdf_filename
-    tex_filename = document.get_filename()
-    active_lines = None
-    if tex_filename is not None:
-        buffer = document.source_buffer
-        active_lines = buffer.get_text(buffer.get_start_iter(),
-                                       buffer.get_end_iter(), True).splitlines(keepends=True)
+    tex_filename = build_document.get_filename() or document.get_filename()
+    active_lines_by_file = {}
+    for source_document in (build_document, document):
+        filename, lines = _document_lines_snapshot(source_document)
+        if filename is not None and lines is not None:
+            active_lines_by_file[os.path.realpath(filename)] = lines
+    active_path = document.get_filename()
+    active_lines = active_lines_by_file.get(os.path.realpath(active_path)) \
+        if active_path else None
 
     extra = {}
     poppler_document = preview.poppler_document
@@ -1144,8 +1177,8 @@ def map_selection(preview, document, payload, on_done):
         extra['line_text_b'] = _line_text_at(poppler_document, last, rb.x2, rb.y2)
 
     def _run():
-        mapping = _map_sync(document, payload, extra, pdf_filename,
-                            tex_filename, active_lines)
+        mapping = _map_sync(build_document, payload, extra, pdf_filename,
+                            tex_filename, active_lines, active_lines_by_file)
         GLib.idle_add(on_done, mapping)
 
     threading.Thread(target=_run, daemon=True).start()
@@ -1157,7 +1190,7 @@ def _area_point(rect):
 
 
 def _map_area_sync(document, payload, extra, pdf_filename, tex_filename,
-                  active_lines, directory):
+                  active_lines, directory, active_lines_by_file=None):
     '''单页区域 → 首末文字/图片锚点，合并同一文件的源码范围。
 
     每个命中只反查实际元素盒中心，不用选择框的空白角落。文字端点落在
@@ -1199,14 +1232,19 @@ def _map_area_sync(document, payload, extra, pdf_filename, tex_filename,
             pdf_filename, page + 1, cx, cy, directory)
         if pos is None:
             if kind == 'vector':
+                # 没有源文件线索时无法安全处理 include 工程；不跨文件
+                # 搜索邻近块，避免把空白区域写到别的子 tex。
                 return None
             continue
         anchor_filename = pos.get('filename')
         if not anchor_filename:
+            if kind == 'vector':
+                return None
             continue
         if filename is None:
             filename = anchor_filename
-            lines = _lines_for(document, filename, active_lines)
+            lines = _lines_for(document, filename, active_lines,
+                               active_lines_by_file)
             if not lines:
                 return None
         elif os.path.realpath(anchor_filename) != os.path.realpath(filename):
@@ -1216,13 +1254,22 @@ def _map_area_sync(document, payload, extra, pdf_filename, tex_filename,
             resolved = resolve_block(
                 document, pdf_filename, page, cx, cy, active_lines=lines,
                 image_rects=extra.get('image_rects', ()),
-                glyph_rects=extra.get('glyph_rects', ()))
+                glyph_rects=extra.get('glyph_rects', ()),
+                active_lines_by_file=active_lines_by_file)
             if resolved is None:
                 if kind == 'vector':
                     return None
                 continue
             if os.path.realpath(resolved['filename']) != os.path.realpath(filename):
                 return None
+            if kind == 'vector':
+                # resolve_block 对数学/表格只按纵向容差接受两侧空白；纯矢量
+                # 区域不能借此把页边空白猜成公式。只接受实际解析矩形内的
+                # 中心点，普通段落/行候选也不作为矢量内容证据。
+                if resolved.get('kind') in ('line', 'paragraph'):
+                    return None
+                if not _rect_contains(resolved.get('rect') or (), cx, cy, tol=0.0):
+                    return None
             if start is None:
                 start, end = resolved['start_line'], resolved['end_line']
             else:
@@ -1263,13 +1310,15 @@ def _map_area_sync(document, payload, extra, pdf_filename, tex_filename,
     }
 
 
-def _map_sync(document, payload, extra, pdf_filename, tex_filename, active_lines):
+def _map_sync(document, payload, extra, pdf_filename, tex_filename, active_lines,
+              active_lines_by_file=None):
     directory = (synctex_query.synctex_directory_for_source(tex_filename, pdf_filename)
                  if tex_filename else synctex_query.synctex_directory_for(pdf_filename))
 
     if payload['kind'] == 'area':
         return _map_area_sync(document, payload, extra, pdf_filename,
-                              tex_filename, active_lines, directory)
+                              tex_filename, active_lines, directory,
+                              active_lines_by_file)
 
     if payload['kind'] in ('block', 'image'):
         # 块吸附已解析出源码块时直接复用（避免二次反查，且与高亮框
@@ -1286,7 +1335,8 @@ def _map_sync(document, payload, extra, pdf_filename, tex_filename, active_lines
             pdf_filename, payload['page'] + 1, cx, cy, directory)
         if pos is None:
             return None
-        lines = _lines_for(document, pos['filename'], active_lines)
+        lines = _lines_for(document, pos['filename'], active_lines,
+                           active_lines_by_file)
         if not lines:
             return None
         start, end, kind, _env = source_blocks.expand_to_block(lines, pos['line'])
@@ -1316,7 +1366,7 @@ def _map_sync(document, payload, extra, pdf_filename, tex_filename, active_lines
         pos_b = pos_a
     same_file = pos_a['filename'] == pos_b['filename']
     filename = pos_a['filename']
-    lines = _lines_for(document, filename, active_lines)
+    lines = _lines_for(document, filename, active_lines, active_lines_by_file)
     if not lines:
         return None
     la = _corrected_line(document, pos_a['line'], extra.get('line_text_a'), lines)

@@ -246,12 +246,53 @@ class AreaSelectionTest(unittest.TestCase):
     def test_empty_area_uses_single_vector_center_fallback(self):
         payload = {'kind': 'area', 'page': 2, 'rect': (10, 20, 50, 80),
                    'center': (30, 50), 'line_rects': [], 'image_rects': []}
+        resolved = {'filename': '/p/main.tex', 'start_line': 2, 'end_line': 4,
+                    'kind': 'environment', 'env': 'tikzpicture',
+                    'rect': (10, 20, 80, 90)}
         with mock.patch.object(mapper.synctex_query, 'query_source_position',
-                               return_value=None) as query:
+                               return_value=pos(line=3)) as query, \
+                mock.patch.object(mapper, 'resolve_block', return_value=resolved):
+            result = mapper._map_sync(
+                FakeDocument(), payload, {}, '/p/main.pdf', '/p/main.tex', ['x\n'])
+        self.assertEqual((result['start_line'], result['end_line']), (2, 4))
+        query.assert_called_once_with('/p/main.pdf', 3, 30.0, 50.0, mock.ANY)
+
+    def test_vector_without_source_hint_does_not_guess(self):
+        payload = {'kind': 'area', 'page': 0, 'rect': (0, 0, 100, 100),
+                   'center': (30, 50), 'line_rects': [], 'image_rects': []}
+        with mock.patch.object(mapper.synctex_query, 'query_source_position',
+                               return_value=None), \
+                mock.patch.object(mapper, 'resolve_block') as resolve:
             result = mapper._map_sync(
                 FakeDocument(), payload, {}, '/p/main.pdf', '/p/main.tex', ['x\n'])
         self.assertIsNone(result)
-        query.assert_called_once_with('/p/main.pdf', 3, 30.0, 50.0, mock.ANY)
+        resolve.assert_not_called()
+
+    def test_vector_center_outside_resolved_block_is_rejected(self):
+        payload = {'kind': 'area', 'page': 0, 'rect': (0, 0, 100, 100),
+                   'center': (30, 50), 'line_rects': [], 'image_rects': []}
+        resolved = {'filename': '/p/main.tex', 'start_line': 2, 'end_line': 4,
+                    'kind': 'environment', 'env': 'equation',
+                    'rect': (100, 200, 180, 240)}
+        with mock.patch.object(mapper.synctex_query, 'query_source_position',
+                               return_value=pos(line=3)), \
+                mock.patch.object(mapper, 'resolve_block', return_value=resolved):
+            result = mapper._map_sync(
+                FakeDocument(), payload, {}, '/p/main.pdf', '/p/main.tex', ['x\n'])
+        self.assertIsNone(result)
+
+    def test_vector_fallback_never_accepts_prose_paragraph(self):
+        payload = {'kind': 'area', 'page': 0, 'rect': (0, 0, 100, 100),
+                   'center': (30, 50), 'line_rects': [], 'image_rects': []}
+        resolved = {'filename': '/p/main.tex', 'start_line': 1, 'end_line': 1,
+                    'kind': 'paragraph', 'env': None,
+                    'rect': (10, 20, 180, 240)}
+        with mock.patch.object(mapper.synctex_query, 'query_source_position',
+                               return_value=pos(line=1)), \
+                mock.patch.object(mapper, 'resolve_block', return_value=resolved):
+            result = mapper._map_sync(
+                FakeDocument(), payload, {}, '/p/main.pdf', '/p/main.tex', ['x\n'])
+        self.assertIsNone(result)
 
 
 class BlockSelectionTest(unittest.TestCase):
@@ -1218,6 +1259,51 @@ class FallbackNoGuessTest(unittest.TestCase):
 
 
 class MapSelectionEntryTest(unittest.TestCase):
+
+    def test_preview_root_document_and_all_open_buffers_are_used(self):
+        import gi
+        gi.require_version('Gtk', '4.0')
+        from gi.repository import Gtk
+
+        root = FakeDocument('/p/root.tex')
+        child = FakeDocument('/p/chapter.tex')
+        root_buffer = Gtk.TextBuffer()
+        root_buffer.set_text('\\input{chapter}\n', -1)
+        child_buffer = Gtk.TextBuffer()
+        child_buffer.set_text('x=1\n', -1)
+        root.source_buffer = root_buffer
+        child.source_buffer = child_buffer
+        root.build_system = mock.Mock()
+        root.build_system.synctex_is_fresh.return_value = True
+        preview = SimpleNamespace(
+            pdf_filename='/p/main.pdf', poppler_document=mock.Mock(),
+            document=root)
+        payload = {'kind': 'block', 'page': 0, 'rect': (1, 2, 3, 4)}
+        captured = {}
+
+        def fake_map_sync(document, selection, extra, pdf_filename,
+                          tex_filename, active_lines, lines_by_file=None):
+            captured.update(
+                document=document, tex_filename=tex_filename,
+                active_lines=active_lines, lines_by_file=lines_by_file)
+            return {'filename': '/p/chapter.tex'}
+
+        def run_thread(target, **kwargs):
+            return SimpleNamespace(start=target)
+
+        with mock.patch.object(mapper, '_map_sync', side_effect=fake_map_sync), \
+                mock.patch.object(mapper.GLib, 'idle_add',
+                                  side_effect=lambda fn, *args: fn(*args)), \
+                mock.patch.object(mapper.threading, 'Thread', side_effect=run_thread):
+            mapper.map_selection(preview, child, payload, lambda result: None)
+
+        self.assertIs(captured['document'], root)
+        self.assertEqual(captured['tex_filename'], '/p/root.tex')
+        self.assertEqual(captured['active_lines'], ['x=1\n'])
+        self.assertEqual(captured['lines_by_file'][
+            os.path.realpath('/p/root.tex')], ['\\input{chapter}\n'])
+        self.assertEqual(captured['lines_by_file'][
+            os.path.realpath('/p/chapter.tex')], ['x=1\n'])
 
     def test_none_payload_calls_back_none(self):
         preview = SimpleNamespace(pdf_filename='/p/main.pdf',

@@ -118,6 +118,7 @@ class AiFromPdfTest(unittest.TestCase):
         self.fake = SimpleNamespace(
             workspace=self.workspace,
             settings=SimpleNamespace(),
+            _pdf_annotation_request_seq=0,
             _get_preview=mock.Mock(return_value=self.preview),
             _document_for_mapping=mock.Mock(return_value=self.target),
             _show_file_template_toast=mock.Mock(),
@@ -202,6 +203,42 @@ class AiFromPdfTest(unittest.TestCase):
             self.fake._ai_from_pdf(send=False)
         self.fake.ai_add_annotation.assert_not_called()
         self.target.scroll_cursor_to_center.assert_not_called()
+
+    def test_latest_request_wins_for_same_area_generation(self):
+        self.preview.get_selection_payload.return_value = {
+            'kind': 'area', 'page': 0, 'rect': (10, 20, 100, 120),
+            'line_rects': [(10, 20, 80, 35)], 'image_rects': []}
+        callbacks = []
+
+        def capture(preview, document, payload, on_done):
+            callbacks.append(on_done)
+
+        with mock.patch.object(pdf_annotation_mapper, 'map_selection',
+                               side_effect=capture):
+            self.fake._ai_from_pdf(send=False)
+            self.fake._ai_from_pdf(send=False)
+            callbacks[1](_mapping(2, 2))
+            callbacks[0](_mapping(3, 3))
+        self.fake.ai_add_annotation.assert_called_once()
+
+    def test_empty_area_is_mapped_for_vector_fallback(self):
+        self.preview.get_selection_payload.return_value = {
+            'kind': 'area', 'page': 0, 'rect': (10, 20, 100, 120),
+            'line_rects': [], 'image_rects': []}
+        with mock.patch.object(pdf_annotation_mapper, 'map_selection') as mapping:
+            self.fake._ai_from_pdf(send=False)
+        mapping.assert_called_once()
+        self.fake._show_file_template_toast.assert_not_called()
+
+    def test_stale_root_sync_data_blocks_child_document_request(self):
+        root = SimpleNamespace(build_system=mock.Mock())
+        root.build_system.synctex_is_fresh.return_value = False
+        self.preview.document = root
+        self.target.build_system = None
+        with mock.patch.object(pdf_annotation_mapper, 'map_selection') as mapping:
+            self.fake._ai_from_pdf(send=False)
+        mapping.assert_not_called()
+        self.fake._show_file_template_toast.assert_called_once()
 
     def test_send_branch_uses_sender_without_source_selection(self):
         mapping = _mapping()
@@ -495,6 +532,8 @@ class SettleHarness(unittest.TestCase):
             scroll_cursor_to_center=mock.Mock())
         self.fake = SimpleNamespace(
             ai_add_annotation=mock.Mock(),
+            _pdf_annotation_request_seq=1,
+            workspace=None,
             _ai_settle_stable_frames=self.STABLE_FRAMES)
         self.fake._annotation_anchor_rect = _ANCHOR_RECT.__get__(self.fake)
         self.fake._ai_annotate_when_view_settled = _SETTLE.__get__(self.fake)
@@ -589,6 +628,25 @@ class ViewSettleTest(SettleHarness):
         self.fake.ai_add_annotation.assert_not_called()
         self._advance()                                # A 达阈值 → 弹
         self.fake.ai_add_annotation.assert_called_once()
+
+    def test_stale_request_does_not_clear_new_pending_state(self):
+        self.fake.workspace = mock.Mock()
+        self.fake.workspace.get_active_document.return_value = SimpleNamespace()
+        pending = object()
+        self.fake._pending_pdf_annotation_target = pending
+        self.fake._ai_annotate_when_view_settled(
+            self.target, request_seq=0)
+        self.assertIs(self.fake._pending_pdf_annotation_target, pending)
+        self.fake.ai_add_annotation.assert_not_called()
+
+    def test_changed_area_generation_does_not_clear_new_pending_state(self):
+        preview = SimpleNamespace(area_generation=8)
+        pending = object()
+        self.fake._pending_pdf_annotation_target = pending
+        self.fake._ai_annotate_when_view_settled(
+            self.target, preview=preview, area_generation=7)
+        self.assertIs(self.fake._pending_pdf_annotation_target, pending)
+        self.fake.ai_add_annotation.assert_not_called()
 
 
 class ScrollArrivalTest(SettleHarness):

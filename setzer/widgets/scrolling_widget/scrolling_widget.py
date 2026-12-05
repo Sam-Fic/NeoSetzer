@@ -111,6 +111,7 @@ class ScrollingWidget(Observable):
         self.primary_click_controller.set_button(1)
         self.primary_click_controller.connect('pressed', self.on_primary_button_press)
         self.primary_click_controller.connect('released', self.on_primary_button_release)
+        self.primary_click_controller.connect('cancel', self.on_primary_button_cancel)
         self.content.add_controller(self.primary_click_controller)
 
         self.secondary_click_controller = Gtk.GestureClick()
@@ -302,6 +303,10 @@ class ScrollingWidget(Observable):
         if n_press != 1: return
         modifiers = Gtk.accelerator_get_default_mod_mask()
         self.add_change_code('primary_button_release', (x, y, controller.get_current_event_state() & modifiers))
+
+    def on_primary_button_cancel(self, controller, *arguments):
+        '''手势被系统/失焦抢占：通知预览丢弃未完成的左键拖动。'''
+        self.add_change_code('primary_button_cancel')
 
     def on_secondary_button_press(self, controller, n_press, x, y):
         if n_press != 1: return

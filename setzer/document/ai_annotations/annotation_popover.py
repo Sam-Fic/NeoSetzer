@@ -37,6 +37,8 @@ class AnnotationPopover(Gtk.Popover):
         self.set_autohide(True)
         self._on_save_cb = None
         self._on_dismiss_cb = None
+        self._allow_external_press_cb = None
+        self._reparenting = False
         self._root_gesture = None
 
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
@@ -128,21 +130,31 @@ class AnnotationPopover(Gtk.Popover):
             popover.add_css_class('menu')
 
     def present_for(self, parent, rect, comment='', preset=None, on_save_cb=None,
-                    on_dismiss_cb=None):
+                    on_dismiss_cb=None, allow_external_press_cb=None):
         '''锚定 parent（rect 非 None 时指向该 Gdk.Rectangle）并预填内容。'''
-        # 复用同一个 popover 打开新批注时，先结算旧的 dismiss 回调；
-        # 否则 unparent/popdown 产生的 closed 可能在新回调安装后才到达。
+        # 复用同一个 popover 打开新批注时，先结算旧的 dismiss 回调。
+        # 重 parent 可能同步发 closed：此时新回调尚未安装，且 _reparenting
+        # 会忽略该信号，避免旧关闭清掉刚请求的新区域。
         old_dismiss = self._on_dismiss_cb
         self._on_save_cb = None
         self._on_dismiss_cb = None
-        if old_dismiss is not None:
+        self._allow_external_press_cb = None
+        if old_dismiss is not None and on_dismiss_cb is None:
+            # 新弹窗不是区域批注：旧区域不能继续留在屏幕上。若新弹窗也
+            # 属于区域请求，则由它的 dismiss 接管；不能先执行旧回调，
+            # 否则同一 generation 的新区域会被旧清理立刻删掉。
             old_dismiss()
-        self._on_save_cb = on_save_cb
-        self._on_dismiss_cb = on_dismiss_cb
         self.text_view.get_buffer().set_text(comment or '')
         self._preset_action.change_state(GLib.Variant('s', preset or ''))
-        self.unparent()
-        self.set_parent(parent)
+        self._reparenting = True
+        try:
+            self.unparent()
+            self.set_parent(parent)
+        finally:
+            self._reparenting = False
+        self._on_save_cb = on_save_cb
+        self._on_dismiss_cb = on_dismiss_cb
+        self._allow_external_press_cb = allow_external_press_cb
         if rect is not None:
             self.set_pointing_to(rect)
         self.popup()
@@ -174,6 +186,17 @@ class AnnotationPopover(Gtk.Popover):
         picked = root.pick(x, y, Gtk.PickFlags.DEFAULT)
         if picked is not None and (picked == self or picked.is_ancestor(self)):
             return
+        allow = self._allow_external_press_cb
+        if allow is not None:
+            try:
+                if allow(picked):
+                    # 关闭弹窗但不消费事件：区域工具下这次按下可直接开始
+                    # 下一次框选，无需用户再点一次。
+                    self.popdown()
+                    return
+            except Exception:
+                # 命中判定只用于改善连续框选体验；异常时回退原行为。
+                pass
         # 消费掉这次按下，避免点击下方控件（如同一编辑按钮）立刻重新弹出。
         gesture.set_state(Gtk.EventSequenceState.CLAIMED)
         self.popdown()
@@ -188,6 +211,7 @@ class AnnotationPopover(Gtk.Popover):
         self._on_save_cb = None
         # on_save 已负责区域清理；closed 信号不再调用 dismiss 回调。
         self._on_dismiss_cb = None
+        self._allow_external_press_cb = None
         buffer = self.text_view.get_buffer()
         comment = buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), False).strip()
         preset = self._preset_action.get_state().get_string() or None
@@ -197,8 +221,11 @@ class AnnotationPopover(Gtk.Popover):
 
     def _on_closed(self, popover):
         '''未保存关闭（Esc/外部点击）时通知调用方清理临时 PDF 区域。'''
+        if self._reparenting:
+            return
         cb = self._on_dismiss_cb
         self._on_dismiss_cb = None
         self._on_save_cb = None
+        self._allow_external_press_cb = None
         if cb is not None:
             cb()
