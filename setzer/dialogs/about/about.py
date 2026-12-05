@@ -42,10 +42,10 @@ class AboutDialog(object):
         self.view.set_application_icon('org.cvfosammmm.NeoSetzer')
         self.view.set_version(ServiceLocator.get_setzer_version())
         self.view.set_developer_name('Robert Griesel, Sam-Fic')
-        self.view.set_copyright('© 2017-present Robert Griesel, Sam-Fic')
+        self.view.set_copyright('© 2017–2026 Robert Griesel; © 2026 Sam-Fic')
         self.view.set_comments(_('NeoSetzer is a LaTeX editor.'))
         self.view.set_license_type(Gtk.License.GPL_3_0)
-        self.view.set_website('https://www.cvfosammmm.org/setzer/')
+        self.view.set_website('https://github.com/Sam-Fic/NeoSetzer')
         self.view.set_support_url('https://github.com/Sam-Fic/NeoSetzer/discussions')
         self.view.set_issue_url('https://github.com/Sam-Fic/NeoSetzer/issues')
         self.view.add_link(_('Fork Repository'), 'https://github.com/Sam-Fic/NeoSetzer')
@@ -90,10 +90,21 @@ class AboutDialog(object):
             'Kieran Elmes <kieran.elmes@postgrad.otago.ac.nz>',
             'Robert Schütz <dev@schuetz-co.de>',
         ])
-        # Third-party tools NeoSetzer builds on. Each entry becomes a clickable
-        # link (Adw.AboutDialog auto-detects URLs in credit entries).
+        # Third-party tools and projects NeoSetzer builds on. Each entry becomes
+        # a clickable link (Adw.AboutDialog auto-detects URLs in credit entries).
         self.view.add_credit_section(_('Acknowledgements'), [
+            'Setzer (upstream) https://github.com/cvfosammmm/Setzer',
+            'GtkSourceView https://gitlab.gnome.org/GNOME/gtksourceview',
+            'Adwaita icon theme https://gitlab.gnome.org/GNOME/adwaita-icon-theme',
+            'LaTeX2e unofficial reference manual https://www.gnu.org/software/latex2e-help-texinfo/',
+            'TeXstudio https://texstudio.sourceforge.net/',
+            'Typesetter https://codeberg.org/haydn/typesetter',
+            'GNOME Text Editor https://gitlab.gnome.org/GNOME/gnome-text-editor',
+            'Icon Library https://gitlab.gnome.org/World/design/icon-library',
+            'PhiTeX https://phitex.org/',
             'Typst https://typst.app/',
+            'Tinymist https://github.com/Myriad-Dreamin/tinymist',
+            'Third-party licenses (NOTICE) https://github.com/Sam-Fic/NeoSetzer/blob/master/NOTICE',
         ])
         # TRANSLATORS: 'Name <email@domain.com>' or 'Name https://website.example'
         self.view.set_translator_credits(_('translator-credits'))

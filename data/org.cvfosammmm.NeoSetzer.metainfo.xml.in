@@ -6,8 +6,14 @@
     <content_rating type="oars-1.1" />
     <name translate="no">NeoSetzer</name>
     <summary>Simple yet full-featured LaTeX editor (fork of Setzer)</summary>
-    <developer id="org.cvfosammmm">
-        <name translate="no">Cvfosammmm</name>
+    <!-- The app ID is inherited from upstream Setzer so that existing
+         installations, settings and MIME associations keep working. The
+         developer element names the fork maintainer, not the upstream project;
+         upstream authorship is credited in README.md, AUTHORS.md and the
+         in-app About dialog. App ID prefix and developer ID intentionally
+         differ here because this fork is not distributed via Flathub. -->
+    <developer id="io.github.Sam_Fic">
+        <name translate="no">Sam-Fic</name>
     </developer>
 
     <description>
@@ -51,10 +57,13 @@
         </screenshot>
     </screenshots>
 
-    <url type="homepage">https://www.cvfosammmm.org/setzer/</url>
-    <url type="bugtracker">https://github.com/cvfosammmm/Setzer/issues</url>
+    <url type="homepage">https://github.com/Sam-Fic/NeoSetzer</url>
+    <url type="bugtracker">https://github.com/Sam-Fic/NeoSetzer/issues</url>
+    <url type="vcs-browser">https://github.com/Sam-Fic/NeoSetzer</url>
+    <url type="contribute">https://github.com/Sam-Fic/NeoSetzer/blob/master/CONTRIBUTING.md</url>
+    <!-- Donations go to the upstream Setzer maintainer; this fork does not
+         collect donations. -->
     <url type="donation">https://www.patreon.com/cvfosammmm</url>
-    <url type="translate">https://hosted.weblate.org/engage/setzer/</url>
 
     <provides>
         <id>org.cvfosammmm.NeoSetzer.desktop</id>
