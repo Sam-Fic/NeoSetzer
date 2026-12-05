@@ -50,7 +50,8 @@ class PreviewPanelView(Gtk.Box):
     def __init__(self):
         Gtk.Box.__init__(self)
         self.set_orientation(Gtk.Orientation.VERTICAL)
-        self.set_size_request(300, -1)
+        # 宽度下限不写死像素：MainWindow 按本页与帮助页工具栏的最小宽度
+        # 统一设置（见 workspace_viewgtk._refresh_adaptive_widths）。
         self.add_css_class('preview')
 
         # ---- 顶部内嵌工具栏（与左侧栏 .sidebar-toolbar 统一外观）----
@@ -123,10 +124,17 @@ class PreviewPanelView(Gtk.Box):
 
         # 构建失败提示：居中显示在页码区与右侧按钮之间的空白区，红色突出严重性。
         # 该标签始终占位（hexpand）以把右侧按钮推到最右；无提示时文本为空。
+        # 必须允许省略并限制请求宽度：长提示会抬高整个工具栏的 minimum width，
+        # 而 Adw.OverlaySplitView 在侧栏接近该宽度时会在「按比例分配」与
+        # 「最小宽度」之间往返，进而触发 fit-to-width 缩放抖动。
         self.stale_label = Gtk.Label()
         self.stale_label.set_xalign(0.5)
         self.stale_label.set_halign(Gtk.Align.CENTER)
         self.stale_label.set_hexpand(True)
+        self.stale_label.set_ellipsize(Pango.EllipsizeMode.END)
+        self.stale_label.set_max_width_chars(40)
+        # 省略后仍可悬停读到完整提示；空文本时清除旧 tooltip。
+        self.stale_label.connect('notify::label', self._on_stale_label_changed)
         self.stale_label.add_css_class('preview-stale-label')
         self.stale_label.add_css_class('heading')
         self.toolbar.append(self.stale_label)
@@ -152,6 +160,12 @@ class PreviewPanelView(Gtk.Box):
         self.zoom_level_label = Gtk.Label()
         self.zoom_level_label.set_xalign(0.5)
         self.zoom_level_label.set_halign(Gtk.Align.CENTER)
+        # 「209.5%」与「211.0%」的自然宽度并不完全相同。fit 缩放变化时
+        # 标签宽度也会改变分栏最小宽度，再反向触发一次 fit 计算；固定请求
+        # 宽度可切断这条反馈路径，并避免百分比数字左右跳动。
+        self.zoom_level_label.set_width_chars(7)
+        self.zoom_level_label.set_max_width_chars(7)
+        self.zoom_level_label.set_ellipsize(Pango.EllipsizeMode.END)
         self.zoom_level_button = Gtk.MenuButton()
         self.zoom_level_button.set_popover(PopoverManager.create_popover('preview_zoom_level').view)
         self.zoom_level_button.set_tooltip_text(_('Set zoom level'))
@@ -219,7 +233,7 @@ class PreviewPanelView(Gtk.Box):
 
         # 来源说明：改动来源无法逐处判定时（Git 的工作区 vs HEAD）如实写出来。
         # 临时视图提示也复用这一行。文本可能很长（工具链/临时视图说明），
-        # 侧栏只有 300px：必须省略，否则整条工具栏的 minimum width 会被
+        # 窄侧栏放不下整句：必须省略，否则整条工具栏的 minimum width 会被
         # 一句话撑到上千像素。
         self.diff_source_label = Gtk.Label()
         self.diff_source_label.add_css_class('dimmed')
@@ -239,7 +253,7 @@ class PreviewPanelView(Gtk.Box):
         self.toolbar.append(self.diff_count_label)
 
         # 全量 / 已接受态 切换：临时预览只标记仍待审的改动。两档用短文字，
-        # 完整说明放 tooltip——diff 工具栏在 300px 下还要放页码、计数和
+        # 完整说明放 tooltip——窄侧栏的 diff 工具栏还要放页码、计数和
         # 导航器，长句子会把它们挤出去。只在 diff 档且结果可用时显示。
         self.diff_view_switch = Adw.ToggleGroup()
         self.diff_view_switch.set_valign(Gtk.Align.CENTER)
@@ -259,6 +273,7 @@ class PreviewPanelView(Gtk.Box):
         # 计数标签用 "2/9" 而非整句（数字自明，免去 i18n 复数）。
         self.diff_nav = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
         self.diff_nav.add_css_class('linked')
+        self.diff_nav.add_css_class('preview-diff-nav')
         self.diff_nav_prev_button = Gtk.Button(icon_name='go-previous-symbolic')
         self.diff_nav_prev_button.set_tooltip_text(_('Previous change'))
         self.diff_nav_prev_button.update_property(
@@ -368,6 +383,11 @@ class PreviewPanelView(Gtk.Box):
         self.target_bar_placeholder = Gtk.Box()
         self.target_bar_placeholder.set_hexpand(True)
         self.append(self.target_bar_placeholder)
+
+    @staticmethod
+    def _on_stale_label_changed(label, parameter=None):
+        '''失败提示被省略时，tooltip 仍提供完整句子。'''
+        label.set_tooltip_text(label.get_label() or None)
 
     @staticmethod
     def _status_card(status_page):
