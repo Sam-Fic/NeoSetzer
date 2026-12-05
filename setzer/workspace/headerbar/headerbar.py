@@ -195,17 +195,18 @@ class HeaderBar(object):
         self.view.center_button.set_sensitive(True)
         self.view.center_widget.set_visible_child_name('button')
         self.view.widget.remove_css_class('welcome')
+        self.view._schedule_title_relayout()
         self.update_build_log_toggle_visibility()
 
     def show_document_name(self, document):
         mod_text = '*' if document.source_buffer.get_modified() else ''
-        self.view.document_title.set_title(document.get_basename() + mod_text)
+        title = document.get_basename() + mod_text
         dirname = document.get_dirname()
         if dirname != '':
-            folder_text = dirname.replace(os.path.expanduser('~'), '~')
-            self.view.document_title.set_subtitle(folder_text)
+            subtitle = dirname.replace(os.path.expanduser('~'), '~')
         else:
-            self.view.document_title.set_subtitle('')
+            subtitle = ''
+        self.view.set_document_title(title, subtitle)
         # WM 窗口标题（任务栏/alt-tab/屏幕阅读器可见）：HeaderBar 在主窗口
         # 是悬浮 overlay 而非标题栏（见 workspace_viewgtk Pass-12 注释），
         # 不会像标准 CSD 那样自动同步标题，须在此显式设置。

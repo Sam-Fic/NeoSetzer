@@ -20,6 +20,8 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 VIEW = 'setzer/document/document_viewgtk.py'
+WORKSPACE_VIEW = 'setzer/workspace/workspace_viewgtk.py'
+HEADERBAR_VIEW = 'setzer/workspace/headerbar/headerbar_viewgtk.py'
 
 
 def make_view():
@@ -90,6 +92,181 @@ class TestSizeObservers(unittest.TestCase):
         view.do_size_allocate(800, 600, -1)
         view.do_size_allocate(800, 600, -1)
         self.assertEqual(view._bottom_margin_calls, [600, 600])
+
+
+def load_class_methods(relative_path, class_name, method_names, global_namespace=None):
+    '''从真实源码抽取方法执行，避免无显示环境导入 GTK。'''
+    source_path = ROOT / relative_path
+    source = source_path.read_text(encoding='utf-8')
+    tree = ast.parse(source)
+    class_node = next(node for node in tree.body
+                      if isinstance(node, ast.ClassDef) and node.name == class_name)
+    methods = [node for node in class_node.body
+               if isinstance(node, ast.FunctionDef) and node.name in method_names]
+    namespace = dict(global_namespace or {})
+    exec(compile(ast.Module(body=methods, type_ignores=[]), str(source_path), 'exec'),
+         namespace)
+    return type(class_name + 'TestSubject', (),
+                {node.name: namespace[node.name] for node in methods})
+
+
+class MarginWidget:
+    def __init__(self, margin_top):
+        self.margin_top = margin_top
+        self.writes = []
+
+    def get_margin_top(self):
+        return self.margin_top
+
+    def set_margin_top(self, value):
+        self.writes.append(value)
+        self.margin_top = value
+
+
+def make_inset_view(headerbar_height=46, fullscreen=False, headerbar_shown=True):
+    cls = load_class_methods(
+        WORKSPACE_VIEW, 'MainWindow', {'_sync_headerbar_content_insets'},
+        {'headerbar_view': SimpleNamespace(HEADERBAR_FALLBACK_HEIGHT=46)})
+    view = cls()
+    view.headerbar = SimpleNamespace(
+        widget=SimpleNamespace(get_allocated_height=lambda: view._headerbar_height))
+    view._headerbar_height = headerbar_height
+    view._is_fullscreen = fullscreen
+    view._headerbar_visible_in_fullscreen = headerbar_shown
+    view.document_stack_wrapper = MarginWidget(46)
+    view.welcome_screen = MarginWidget(46)
+    return view
+
+
+class TestHeaderbarContentInsets(unittest.TestCase):
+    def test_tracks_actual_height_and_avoids_duplicate_writes(self):
+        view = make_inset_view()
+        for height in (52, 52, 46):
+            view._headerbar_height = height
+            view._sync_headerbar_content_insets()
+        self.assertEqual(view.document_stack_wrapper.writes, [52, 46])
+        self.assertEqual(view.welcome_screen.writes, [52, 46])
+
+    def test_unallocated_headerbar_uses_46_not_zero(self):
+        view = make_inset_view(headerbar_height=0)
+        view.document_stack_wrapper.margin_top = 0
+        view.welcome_screen.margin_top = 0
+        view._sync_headerbar_content_insets()
+        self.assertEqual(view.document_stack_wrapper.margin_top, 46)
+        self.assertEqual(view.welcome_screen.margin_top, 46)
+
+    def test_fullscreen_hidden_uses_zero_and_restores_height(self):
+        view = make_inset_view(fullscreen=True, headerbar_shown=False)
+        view._sync_headerbar_content_insets()
+        self.assertEqual(view.document_stack_wrapper.margin_top, 0)
+        self.assertEqual(view.welcome_screen.margin_top, 0)
+        view._headerbar_visible_in_fullscreen = True
+        view._headerbar_height = 51
+        view._sync_headerbar_content_insets()
+        self.assertEqual(view.document_stack_wrapper.margin_top, 51)
+
+    def test_pre_initialization_is_safe(self):
+        cls = load_class_methods(
+            WORKSPACE_VIEW, 'MainWindow', {'_sync_headerbar_content_insets'})
+        cls()._sync_headerbar_content_insets()
+
+
+class FakeWindowTitle:
+    def __init__(self):
+        self.title = ''
+        self.subtitle = ''
+        self.tooltip = None
+
+    def set_title(self, value):
+        self.title = value
+
+    def set_subtitle(self, value):
+        self.subtitle = value
+
+    def set_tooltip_text(self, value):
+        self.tooltip = value
+
+
+def load_title_compact_predicate():
+    source_path = ROOT / HEADERBAR_VIEW
+    tree = ast.parse(source_path.read_text(encoding='utf-8'))
+    function_node = next(node for node in tree.body
+                         if isinstance(node, ast.FunctionDef)
+                         and node.name == 'title_needs_compact_mode')
+    namespace = {'TOOLBAR_CONTENT_HEIGHT': 34}
+    exec(compile(ast.Module(body=[function_node], type_ignores=[]),
+                 str(source_path), 'exec'), namespace)
+    return namespace['title_needs_compact_mode']
+
+
+def make_title_view(measured_height):
+    cls = load_class_methods(
+        HEADERBAR_VIEW, 'HeaderBar',
+        {'set_document_title', '_evaluate_document_title'},
+        {'Gtk': SimpleNamespace(Orientation=SimpleNamespace(VERTICAL='vertical')),
+         'title_needs_compact_mode': load_title_compact_predicate()})
+    view = cls()
+    view._document_title_text = ''
+    view._document_subtitle_text = ''
+    view._document_title_compact = False
+    view._title_relayout_id = None
+    view.document_title = FakeWindowTitle()
+    view._schedule_title_relayout = lambda *args: None
+    view.center_button = SimpleNamespace(
+        get_visible=lambda: True,
+        measure=lambda orientation, width: (measured_height, measured_height, -1, -1))
+    return view
+
+
+class TestDocumentTitleCompactMode(unittest.TestCase):
+    def test_single_title_keeps_full_text(self):
+        view = make_title_view(30)
+        view.set_document_title('main.tex', '')
+        view._schedule_title_relayout = lambda: None
+        view._evaluate_document_title()
+        self.assertEqual(view.document_title.title, 'main.tex')
+        self.assertEqual(view.document_title.subtitle, '')
+
+    def test_two_line_title_collapses_when_too_tall_and_restores(self):
+        view = make_title_view(40)
+        view.set_document_title = lambda title, subtitle: None
+        view._document_title_text = 'main.tex'
+        view._document_subtitle_text = '/home/user/project'
+        view._evaluate_document_title()
+        self.assertEqual(view.document_title.subtitle, '')
+        self.assertIn('/home/user/project', view.document_title.tooltip)
+
+        view.center_button.measure = lambda orientation, width: (32, 32, -1, -1)
+        view._evaluate_document_title()
+        self.assertEqual(view.document_title.subtitle, '/home/user/project')
+        self.assertIsNone(view.document_title.tooltip)
+
+
+class TestHeaderbarHeightStyles(unittest.TestCase):
+    def test_no_fixed_max_height_or_global_button_reset(self):
+        css = (ROOT / 'data/resources/style_gtk.css').read_text(encoding='utf-8')
+        self.assertNotIn('max-height', css)
+        self.assertNotRegex(css, r'(?m)^button\s*\{')
+        button_rules = css.split('工具栏标准按钮', 1)[1].split('/* 符号面板', 1)[0]
+        button_rules = re.sub(r'/\*.*?\*/', '', button_rules, flags=re.DOTALL)
+        self.assertNotIn('windowcontrols', button_rules)
+        self.assertNotIn('preview-page-entry', button_rules)
+        self.assertNotIn('Adw.ToggleGroup', button_rules)
+        self.assertNotIn('SpinButton', button_rules)
+
+    def test_preview_diff_navigation_is_explicitly_scoped(self):
+        source = (ROOT / 'setzer/workspace/preview_panel/preview_panel_viewgtk.py').read_text(
+            encoding='utf-8')
+        self.assertIn("self.diff_nav.add_css_class('preview-diff-nav')", source)
+        css = (ROOT / 'data/resources/style_gtk.css').read_text(encoding='utf-8')
+        self.assertIn('.sidebar-toolbar > box.preview-diff-nav > button', css)
+
+    def test_overlays_use_post_allocate_inset_hook(self):
+        source = (ROOT / WORKSPACE_VIEW).read_text(encoding='utf-8')
+        self.assertIn('Gtk.Overlay.do_size_allocate(self, width, height, baseline)', source)
+        self.assertIn('self.on_after_allocate()', source)
+        self.assertIn('self.document_stack_overlay = HeaderbarHostOverlay()', source)
+        self.assertIn('self.welcome_overlay = HeaderbarHostOverlay()', source)
 
 
 class TestNoDeadResizeConnections(unittest.TestCase):

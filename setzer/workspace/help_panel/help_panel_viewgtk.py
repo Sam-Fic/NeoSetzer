@@ -53,7 +53,8 @@ class HelpPanelView(Gtk.Box):
     def __init__(self):
         Gtk.Box.__init__(self)
         self.set_orientation(Gtk.Orientation.VERTICAL)
-        self.set_size_request(300, -1)
+        # 宽度下限不写死像素：MainWindow 按本页与预览页工具栏的最小宽度
+        # 统一设置（见 workspace_viewgtk._refresh_adaptive_widths）。
         self.add_css_class('help')
 
         # ---- 顶部内嵌工具栏（与左侧栏 .sidebar-toolbar 统一外观）----
@@ -205,10 +206,11 @@ class HelpPanelView(Gtk.Box):
         self.initial_slate.set_valign(Gtk.Align.CENTER)
         self.search_content_box.append(self.initial_slate)
 
-        # 不再用 Adw.Clamp 包裹：侧栏宽度走 preview_split 的 fraction（本面板
-        # set_size_request(300, -1) 只是下限），横向对齐归 10px 边缘线体系，
-        # Clamp 的居中钉宽与边缘线冲突（docs/ui-guidelines.md §5.5）。改为由
-        # search_content_box 的左右 margin 直接控制留白，卡片宽度=侧栏宽-24。
+        # 不再用 Adw.Clamp 包裹：侧栏宽度走 preview_split 的 fraction，宽度
+        # 下限由 MainWindow 按顶部工具栏最小宽度自适应设置（不再写死 300px），
+        # 横向对齐归 10px 边缘线体系，Clamp 的居中钉宽与边缘线冲突
+        # （docs/ui-guidelines.md §5.5）。改为由 search_content_box 的左右
+        # margin 直接控制留白，卡片宽度=侧栏宽-24。
         # search_content_box 在下方 stack 创建后通过 add_named(..., 'search') 加入。
 
         # WebKit 可用时创建 WebView 渲染帮助页面；不可用时降级为 Gtk.Label

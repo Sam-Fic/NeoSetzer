@@ -217,8 +217,9 @@ class ShortcutsBar(Gtk.Box):
         安全；先改可见性再链入 BoxLayout 分配，同一帧按新可见性分配空间——
         零延迟、零帧丢失。'''
         target = self._compute_overflow_target(width)
-        if target != self._overflow_count:
-            self.set_overflow_count(target)
+        # 即使 target 未变也要重新应用可见性：文档切换时的 base-visible
+        # 刷新可能已经直接把按钮设回可见，幂等返回会让溢出状态失真。
+        self.set_overflow_count(target)
 
     def request_reflow(self):
         '''Re-run reflow with the current allocated width.
@@ -330,8 +331,8 @@ class ShortcutsBar(Gtk.Box):
         '''Compute target and apply. Called by request_reflow (via idle) and
         the safety net poll.'''
         target = self._compute_overflow_target(available_width)
-        if target != self._overflow_count:
-            self.set_overflow_count(target)
+        # 同 _reflow_before_allocate：数量相同不代表按钮可见性仍正确。
+        self.set_overflow_count(target)
 
     # ------- overflow API -------
 
@@ -350,29 +351,38 @@ class ShortcutsBar(Gtk.Box):
         - reflow 设 reflow_visible=False（宽度不够 overflow 到菜单）
         实际可见 = base_visible and reflow_visible'''
         n = max(0, min(n, len(self.left_buttons)))
-        if n == self._overflow_count:
-            return
         # 计算前 n 个 base-visible 按钮中应 overflow 的（从右到左）
         base_visible_indices = [i for i, btn in enumerate(self.left_buttons) if self._is_base_visible(btn)]
         overflow_count = min(n, len(base_visible_indices))
         overflow_indices = set(base_visible_indices[-overflow_count:]) if overflow_count > 0 else set()
+        overflow_buttons = [self.left_buttons[i] for i in sorted(overflow_indices)]
 
+        # 不能因 n == _overflow_count 就提前返回：update_buttons /
+        # update_wizard_button 会直接 set_visible(base)，把之前被 reflow
+        # 隐藏的按钮重新显示。若此时 target 仍是同一个 n，提前返回便无法
+        # 恢复 overflow 可见性，启动/切文档后整排按钮会超出编辑器宽度。
+        # get_visible() 比较让重复分配不产生无意义的 visibility 通知。
         for i, btn in enumerate(self.left_buttons):
             base = self._is_base_visible(btn)
             reflow_visible = i not in overflow_indices
-            btn.set_visible(base and reflow_visible)
+            visible = base and reflow_visible
+            if btn.get_visible() != visible:
+                btn.set_visible(visible)
 
         # Gio.Menu 重建延迟到 idle：overflow 菜单只在用户点击时显示，不需要
         # 在分配阶段同步重建。连续拖拽时 target 可能快速变化
         # （0→2→3），_menu_refresh_pending 确保只重建一次（用最终状态）。
-        overflow_buttons = [self.left_buttons[i] for i in sorted(overflow_indices)]
-        self._pending_overflow_buttons = overflow_buttons
-        if not self._menu_refresh_pending:
-            self._menu_refresh_pending = True
-            GLib.idle_add(self._deferred_refresh_overflow_list)
+        # 数量相同但被收纳的按钮集合变化时（如 latex 可见性切换）也要刷新。
+        if overflow_buttons != self._pending_overflow_buttons:
+            self._pending_overflow_buttons = overflow_buttons
+            if not self._menu_refresh_pending:
+                self._menu_refresh_pending = True
+                GLib.idle_add(self._deferred_refresh_overflow_list)
 
         self._overflow_count = n
-        self.overflow_button.set_visible(n > 0)
+        overflow_visible = n > 0
+        if self.overflow_button.get_visible() != overflow_visible:
+            self.overflow_button.set_visible(overflow_visible)
 
     def _deferred_refresh_overflow_list(self):
         self._menu_refresh_pending = False

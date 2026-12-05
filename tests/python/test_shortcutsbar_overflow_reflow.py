@@ -154,6 +154,36 @@ class ShortcutsBarOverflowReflowTest(unittest.TestCase):
                 footprint, nat,
                 '按钮被挤压裁切：footprint=%s < measure=%s' % (footprint, nat))
 
+    def test_document_refresh_reapplies_existing_overflow_count(self):
+        '''启动/切文档把按钮重新 show 后，相同 overflow 数量仍须重新生效。
+
+        历史回归：set_overflow_count 在 n == _overflow_count 时直接返回。
+        update_buttons 会绕过 reflow 直接 set_visible(True)，随后 request_reflow
+        算出同一个 n 也提前返回，于是已属于 overflow 的按钮重新摊在栏上，
+        与三点按钮一起超出编辑器宽度。
+        '''
+        self._set_width(430)
+        count = self.bar._overflow_count
+        self.assertGreaterEqual(count, 3)
+        expected_hidden = {
+            id(btn) for btn in self.bar.left_buttons if not btn.get_visible()
+        }
+
+        # 模拟 ShortcutsBar.update_buttons 的 latex 文档刷新：恢复基础可见性，
+        # 但不把 _overflow_count 清零（启动恢复时正是这个顺序）。
+        for btn in self.bar.left_buttons:
+            btn._base_visible = True
+            btn.set_visible(True)
+        self.bar.request_reflow()
+        pump(120)
+
+        actual_hidden = {
+            id(btn) for btn in self.bar.left_buttons if not btn.get_visible()
+        }
+        self.assertEqual(actual_hidden, expected_hidden)
+        self.assertEqual(self.bar._overflow_count, count)
+        self.assertTrue(self.bar.overflow_button.get_visible())
+
     def test_reflow_threshold_keeps_wide_window_fully_inline(self):
         '''远超内容宽度时不得收起（激进档位不能把宽窗口也收了）。'''
         self._set_width(1000)

@@ -19,11 +19,25 @@
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Gtk, Adw
+from gi.repository import Gtk, Adw, GLib
 
 from setzer.helpers import animation_prefs
 from setzer.keyboard_shortcuts import shortcut_tooltips
 from setzer.popovers.popover_manager import PopoverManager
+
+# HeaderBar / .sidebar-toolbar 的内容高度预算；上下各 6px 后总高 46px。
+TOOLBAR_CONTENT_HEIGHT = 34
+HEADERBAR_FALLBACK_HEIGHT = 46
+
+
+def title_needs_compact_mode(required_height, content_height=TOOLBAR_CONTENT_HEIGHT):
+    '''双行标题是否已超过工具栏内容预算。
+
+    只比较自然高度与最小高度中的较大者：字体或图标变大时不能把控件压到
+    其 minimum size 以下。刚好 34px 时仍保留目录副标题。
+    '''
+    return required_height > content_height
+
 
 class HeaderBar(object):
     '''组合持有 Adw.HeaderBar（Adw.HeaderBar 是 final 类型，不能被子类化）。
@@ -43,6 +57,7 @@ class HeaderBar(object):
         # build button wrapper (contains Build / stop / clean / timer)
         # 编译按钮放在右侧组最左位（pack_end 调用在最后，见下方 agent 按钮之后）。
         self.build_wrapper = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        self.build_wrapper.add_css_class('header-build-group')
 
         # sidebar toggles — 合并为单一按钮控制侧栏显隐
         self.sidebar_toggle = Gtk.ToggleButton()
@@ -139,11 +154,32 @@ class HeaderBar(object):
         self.center_box.append(self.center_down_arrow)
 
         self.center_button = Gtk.Button()
+        self.center_button.add_css_class('header-document-title')
         shortcut_tooltips.set_tooltip(self.center_button, _('Show open documents'), 'show_open_docs')
         self.center_button.set_halign(Gtk.Align.CENTER)
         self.center_button.set_child(self.center_box)
         self.center_button.add_css_class('flat')
         self.center_button.connect('clicked', self._on_center_button_clicked)
+
+        # 不依赖 Adw.HeaderBar 内部 .start/.end 盒名称：这些都是本应用自己
+        # pack 进去的按钮，统一打标后由 CSS 清除重复的上下 padding。动态
+        # 创建的 build/clean 按钮由 .header-build-group 后代选择器覆盖。
+        for toolbar_button in (
+                self.sidebar_toggle, self.open_document_button,
+                self.agent_terminal_button, self.preview_help_toggle,
+                self.build_log_toggle, self.center_button):
+            toolbar_button.add_css_class('headerbar-toolbar-button')
+        self.menu_button.add_css_class('headerbar-menu-button')
+
+        # 完整标题/目录与当前可见副标题分开保存：空间不足时只暂时隐藏
+        # subtitle，不能把 presenter 写入的目录路径真正丢掉。
+        self._document_title_text = ''
+        self._document_subtitle_text = ''
+        self._document_title_compact = False
+        self._title_relayout_id = None
+        self._title_settings = None
+        self._title_settings_handler_ids = []
+        self._title_scale_handler_id = None
 
         self.center_title_welcome = Adw.WindowTitle()
         self.center_title_welcome.set_title(_('Welcome to NeoSetzer'))
@@ -159,6 +195,101 @@ class HeaderBar(object):
             self.center_widget, Gtk.StackTransitionType.CROSSFADE, 200)
 
         self.widget.set_title_widget(self.center_widget)
+
+        self._install_title_metrics_listeners()
+        self.center_button.connect('destroy', self._on_title_button_destroy)
+
+    def set_document_title(self, title, subtitle):
+        '''更新完整文档标题；副标题是否可见由垂直空间决定。'''
+        self._document_title_text = title or ''
+        self._document_subtitle_text = subtitle or ''
+        if not self._document_subtitle_text:
+            self._document_title_compact = False
+        self.document_title.set_title(self._document_title_text)
+        if self._document_title_compact:
+            # 修改标记变化会频繁刷新标题。已折叠时继续保持单行，避免每次
+            # 刷新都先冒出双行、再被 idle 收起造成一帧高度跳动。
+            self.document_title.set_subtitle('')
+            self.document_title.set_tooltip_text(
+                '{}\n{}'.format(self._document_title_text, self._document_subtitle_text))
+        else:
+            self.document_title.set_subtitle(self._document_subtitle_text)
+            self.document_title.set_tooltip_text(None)
+        self._schedule_title_relayout()
+
+    def _install_title_metrics_listeners(self):
+        '''系统字体/DPI 或显示器缩放变化后重新评估双行标题。
+
+        不使用 GTK4 不会触发的 notify::width/height。监听的是字体设置和
+        scale-factor，且把多次通知合并到一个 idle 回调。
+        '''
+        try:
+            settings = Gtk.Settings.get_default()
+            if settings is not None:
+                self._title_settings = settings
+                for property_name in ('gtk-font-name', 'gtk-xft-dpi', 'gtk-theme-name'):
+                    handler_id = settings.connect(
+                        'notify::' + property_name, self._schedule_title_relayout)
+                    self._title_settings_handler_ids.append(handler_id)
+        except (TypeError, AttributeError, RuntimeError):
+            if self._title_settings is not None:
+                for handler_id in self._title_settings_handler_ids:
+                    self._title_settings.disconnect(handler_id)
+            self._title_settings = None
+            self._title_settings_handler_ids = []
+        try:
+            self._title_scale_handler_id = self.center_button.connect(
+                'notify::scale-factor', self._schedule_title_relayout)
+        except (TypeError, AttributeError, RuntimeError):
+            self._title_scale_handler_id = None
+
+    def _schedule_title_relayout(self, *args):
+        if self._title_relayout_id is not None:
+            return
+        self._title_relayout_id = GLib.idle_add(self._evaluate_document_title)
+
+    def _evaluate_document_title(self):
+        self._title_relayout_id = None
+        if not self.center_button.get_visible():
+            return False
+
+        subtitle = self._document_subtitle_text
+        if not subtitle:
+            if self._document_title_compact:
+                self._document_title_compact = False
+                self.document_title.set_subtitle('')
+                self.document_title.set_tooltip_text(None)
+            return False
+
+        # 先恢复双行，测量的是实际要显示的内容，而不是上一次折叠后的单行。
+        if self._document_title_compact:
+            self.document_title.set_subtitle(subtitle)
+        minimum, natural, _minimum_baseline, _natural_baseline = self.center_button.measure(
+            Gtk.Orientation.VERTICAL, -1)
+        required_height = max(minimum, natural)
+        compact = title_needs_compact_mode(required_height)
+        self._document_title_compact = compact
+        if compact:
+            self.document_title.set_subtitle('')
+            self.document_title.set_tooltip_text(
+                '{}\n{}'.format(self._document_title_text, subtitle))
+        else:
+            self.document_title.set_subtitle(subtitle)
+            self.document_title.set_tooltip_text(None)
+        return False
+
+    def _on_title_button_destroy(self, widget):
+        if self._title_relayout_id is not None:
+            GLib.source_remove(self._title_relayout_id)
+            self._title_relayout_id = None
+        if self._title_settings is not None:
+            for handler_id in self._title_settings_handler_ids:
+                self._title_settings.disconnect(handler_id)
+        self._title_settings_handler_ids = []
+        self._title_settings = None
+        if self._title_scale_handler_id is not None:
+            self.center_button.disconnect(self._title_scale_handler_id)
+            self._title_scale_handler_id = None
 
     def _on_center_button_clicked(self, button):
         self.open_docs_popover.open()

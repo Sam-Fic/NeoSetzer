@@ -39,6 +39,25 @@ from setzer.helpers.split_widths import (
 )
 
 
+class HeaderbarHostOverlay(Gtk.Overlay):
+    '''在 Overlay 完成分配后同步浮动标题栏与下方内容的顶部间距。
+
+    GTK4 没有可靠的顶层窗口 size-allocate 通知，且标题栏因字体/副标题变化
+    重新请求高度时，窗口本身未必再次分配。由实际承载 HeaderBar 的 Overlay
+    在每次分配完成后同步，才能覆盖这些情况。回调只在 margin 真正变化时写
+    属性，避免“分配 → 改 margin → 再分配”的循环。
+    '''
+
+    def __init__(self):
+        Gtk.Overlay.__init__(self)
+        self.on_after_allocate = None
+
+    def do_size_allocate(self, width, height, baseline):
+        Gtk.Overlay.do_size_allocate(self, width, height, baseline)
+        if self.on_after_allocate is not None:
+            self.on_after_allocate()
+
+
 class MainWindow(Adw.ApplicationWindow):
 
     def __init__(self, app):
@@ -76,6 +95,10 @@ class MainWindow(Adw.ApplicationWindow):
         # loading spinner 的 hide 是否已调度到 idle（去重 + show 取消）。
         # 详见 hide_loading_spinner / _do_hide_loading_spinner。
         self._spinner_hide_pending = False
+        # 三栏自适应宽度：合并到一次 idle 的句柄与设置监听句柄（见
+        # _refresh_adaptive_widths / _watch_display_metrics）。
+        self._adaptive_width_idle = None
+        self._adaptive_width_settings_handlers = list()
 
     def create_widgets(self):
         self.shortcutsbar = shortcutsbar_view.ShortcutsBar()
@@ -152,7 +175,7 @@ class MainWindow(Adw.ApplicationWindow):
         # 侧栏占自己的空间，标题栏按钮被推开而非被覆盖。
         # 当侧栏关闭时，document_stack_overlay 占满 preview_split 的内容列，
         # 标题栏按钮回到右侧靠边位置。
-        self.document_stack_overlay = Gtk.Overlay()
+        self.document_stack_overlay = HeaderbarHostOverlay()
         self.document_stack_overlay.set_child(self.document_stack_wrapper)
 
         # Pass-10: build_log 从底部嵌入式 Gtk.Paned 改为 Adw.Dialog 弹窗
@@ -251,7 +274,7 @@ class MainWindow(Adw.ApplicationWindow):
         # 迁到 welcome_overlay 是为了让这个菜单/标题在欢迎页依然可见可用。headerbar 是
         # 单一控件，通过 reparent_headerbar() 在 welcome_overlay 与 document_stack_overlay
         # 之间迁移，详见该方法注释。
-        self.welcome_overlay = Gtk.Overlay()
+        self.welcome_overlay = HeaderbarHostOverlay()
         self.welcome_overlay.set_child(self.welcome_screen)
 
         self.mode_stack = Gtk.Stack()
@@ -272,14 +295,16 @@ class MainWindow(Adw.ApplicationWindow):
         # 高度的上边距，避免编辑器内容被标题栏遮住。
         # 初始使用 46px 作为兜底（= 标题栏 min-height / 对称 6px 内边距下的
         # 实际高度，见 style_gtk.css 的 .setzer-headerbar 覆写），随后由
-        # do_size_allocate 根据 headerbar 实际分配高度动态调整，避免写死高度。
+        # 窗口 / HeaderBar 所在 Overlay 的分配回调按实际高度动态调整。
         # 兜底值与实际高度一致，首帧 headerbar 尚未分配时编辑器卡片/标签条
         # 不会比侧栏卡片高/低一像素闪一下。welcome_screen 同样留上边距，
         # 否则欢迎页顶部的图标/标题会被浮层 headerbar 遮住。
         # Pass-12: preview_panel / help_panel 不再设 margin_top——它们不再
         # 被标题栏覆盖（侧栏有自己的 .sidebar-toolbar 工具栏）。
-        self.document_stack_wrapper.set_margin_top(46)
-        self.welcome_screen.set_margin_top(46)
+        self.document_stack_wrapper.set_margin_top(headerbar_view.HEADERBAR_FALLBACK_HEIGHT)
+        self.welcome_screen.set_margin_top(headerbar_view.HEADERBAR_FALLBACK_HEIGHT)
+        self.document_stack_overlay.on_after_allocate = self._sync_headerbar_content_insets
+        self.welcome_overlay.on_after_allocate = self._sync_headerbar_content_insets
 
         # Pass-12: headerbar 作为 document_stack_overlay 的 overlay（只覆盖编辑器列）。
         # 不再放在 preview_paned_overlay 上——那样会连预览/帮助侧栏一起覆盖，
@@ -289,6 +314,10 @@ class MainWindow(Adw.ApplicationWindow):
         # 保证无文档时汉堡菜单（含新建文档入口）依然可见可用。
         self.headerbar.widget.set_valign(Gtk.Align.START)
         self.document_stack_overlay.add_overlay(self.headerbar.widget)
+        # 标题栏按钮组参与中间列的尺寸测量，保证编辑器列下限放得下它们。
+        # Gtk.Overlay 默认不测量 overlay 子件；只取标题栏的 minimum width，
+        # 长文件名/目录不会进入下限（省略仍由 Adw.WindowTitle 负责）。
+        self.document_stack_overlay.set_measure_overlay(self.headerbar.widget, True)
 
         # 全屏模式下 headerbar 是浮层，默认隐藏；鼠标移到顶部边缘时弹出。
         # 对带下拉气泡（popover）的按钮（汉堡菜单），点击后
@@ -400,19 +429,6 @@ class MainWindow(Adw.ApplicationWindow):
         # 钩子必须挂在 layout manager 上：widget 设置了 layout manager 后，
         # GTK4 不再调用其 do_size_allocate vfunc（实测曾致缩放时按钮不收起）。
 
-        # 欢迎页快速操作按钮窄窗纵向堆叠：3 个按钮（New LaTeX / New BibTeX /
-        # Use a Template）默认水平均分，<500px 时 "New LaTeX Document" 会
-        # ellipsize。切到 VERTICAL 后按钮各自占满 clamp 宽度，标签完整可读。
-        # 500px 阈值与 Adw.Clamp 的 tightening_threshold(400) + maximum_size(520)
-        # 区间协调：clamp 在 400-520 之间已经开始收紧，500 是按钮标签开始挤的
-        # 实测临界点。breakpoint 只在 welcome_screen 模式下生效（documents 模式
-        # 下 actions_box 不可见，setter 无副作用）。
-        welcome_buttons_breakpoint = Adw.Breakpoint.new(
-            Adw.BreakpointCondition.new_length(Adw.BreakpointConditionLengthType.MAX_WIDTH, 500, Adw.LengthUnit.PX))
-        welcome_buttons_breakpoint.add_setter(
-            self.welcome_screen.actions_box, 'orientation', Gtk.Orientation.VERTICAL)
-        self.add_breakpoint(welcome_buttons_breakpoint)
-
         self.css_provider_font_size = Gtk.CssProvider()
         Gtk.StyleContext.add_provider_for_display(self.get_display(), self.css_provider_font_size, Gtk.STYLE_PROVIDER_PRIORITY_USER)
 
@@ -427,6 +443,12 @@ class MainWindow(Adw.ApplicationWindow):
             Gtk.StyleContext.add_provider_for_display(
                 self.get_display(), self.css_provider_app,
                 Gtk.STYLE_PROVIDER_PRIORITY_USER)
+
+        # 样式就绪后按三栏顶部工具栏的实际最小宽度设置宽度下限。放到 idle
+        # 执行，确保自定义 padding / 字体已参与测量；字体、DPI、缩放变化时
+        # 由 _watch_display_metrics 重新调度。
+        self._schedule_adaptive_widths()
+        self._watch_display_metrics()
 
         # shortcutsbar overflow reflow 安全网已移除：_NoNaturalWidthLayout.do_allocate
         # 是可靠主路径（同步 reflow，零延迟），request_reflow() 覆盖内容变化场景。
@@ -827,26 +849,105 @@ class MainWindow(Adw.ApplicationWindow):
         # 恢复 True 时由 Adw 按当前分栏状态决定是否重建，不触碰内部子件。
         self.headerbar.widget.set_show_end_title_buttons(not panel_active)
 
-
     def do_size_allocate(self, width, height, baseline):
         Adw.ApplicationWindow.do_size_allocate(self, width, height, baseline)
 
-        # 根据浮层 headerbar 的实际高度动态调整编辑器内容/欢迎页的上边距，
-        # 保证内容不会被标题栏遮住，同时避免硬编码固定高度。
-        # Pass-12: 预览/帮助侧栏不再被标题栏覆盖——它们有自己的工具栏，
-        # 故不再设置 preview_panel.stack / help_panel.stack 的 margin_top。
-        # 全屏隐藏 headerbar 时 margin_top 设为 0，让内容占满全高。
-        if hasattr(self, 'headerbar') and hasattr(self, 'document_stack_wrapper'):
+        self._sync_headerbar_content_insets()
+
+    def _sync_headerbar_content_insets(self):
+        '''按标题栏实际高度设置编辑器/欢迎页顶部留白。
+
+        可由窗口 allocate、HeaderBar 所在 Overlay allocate、全屏显隐和
+        标题栏迁移调用。所有入口都收敛到这里；只有 margin 真的变化才写入，
+        防止分配回调与布局属性互相触发。
+        '''
+        if not hasattr(self, 'headerbar') or not hasattr(self, 'document_stack_wrapper'):
+            return
+
+        # 全屏隐藏 headerbar 时内容占满全高；其余状态即使 HeaderBar 透明，
+        # 也仍按它的高度留白，避免鼠标移到顶部时内容突然跳动。
+        if self._is_fullscreen and not self._headerbar_visible_in_fullscreen:
+            target_margin = 0
+        else:
             headerbar_height = self.headerbar.widget.get_allocated_height()
-            if self._is_fullscreen and not self._headerbar_visible_in_fullscreen:
-                # 全屏且 headerbar 隐藏：内容不需要上边距
-                target_margin = 0
-            else:
-                target_margin = headerbar_height
-            if target_margin >= 0 and self.document_stack_wrapper.get_margin_top() != target_margin:
-                self.document_stack_wrapper.set_margin_top(target_margin)
-            if hasattr(self, 'welcome_screen') and self.welcome_screen.get_margin_top() != target_margin:
-                self.welcome_screen.set_margin_top(target_margin)
+            if headerbar_height <= 0:
+                headerbar_height = headerbar_view.HEADERBAR_FALLBACK_HEIGHT
+            target_margin = headerbar_height
+
+        if self.document_stack_wrapper.get_margin_top() != target_margin:
+            self.document_stack_wrapper.set_margin_top(target_margin)
+        if hasattr(self, 'welcome_screen') and self.welcome_screen.get_margin_top() != target_margin:
+            self.welcome_screen.set_margin_top(target_margin)
+
+    # ---- 三栏自适应最小宽度 ----
+
+    def _watch_display_metrics(self):
+        '''字体 / DPI / 缩放变化时重新测量三栏下限。
+
+        这些设置对象（Gtk.Settings）比窗口活得久，窗口销毁时必须断开，
+        否则回调会打到已释放的窗口上。
+        '''
+        settings = Gtk.Settings.get_default()
+        if settings is not None:
+            self._adaptive_width_settings_handlers = [
+                settings.connect('notify::gtk-font-name',
+                                 self._on_display_metrics_changed),
+                settings.connect('notify::gtk-xft-dpi',
+                                 self._on_display_metrics_changed),
+            ]
+        self.connect('notify::scale-factor', self._on_display_metrics_changed)
+        self.connect('destroy', self._on_window_destroy)
+
+    def _on_display_metrics_changed(self, *args):
+        self._schedule_adaptive_widths()
+
+    def _schedule_adaptive_widths(self):
+        '''把多次触发合并成一次 idle 测量，避免重复写宽度请求。'''
+        if self._adaptive_width_idle is not None:
+            return
+        self._adaptive_width_idle = GLib.idle_add(self._refresh_adaptive_widths)
+
+    def _refresh_adaptive_widths(self):
+        '''按顶部工具栏的最小宽度更新左右栏宽度下限。
+
+        左栏取各页工具栏最大值；右栏预览与帮助取同一个值，避免切页时
+        下限跳变。中间列下限由标题栏的 measure-overlay 与 DocumentView
+        的 200px 兜底共同决定，这里不写死像素。
+        '''
+        self._adaptive_width_idle = None
+        self._request_min_width(
+            self.sidebar, self.sidebar.measure_minimum_width())
+        panel_width = max(
+            self._measure_toolbar_width(self.preview_panel.toolbar),
+            self._measure_toolbar_width(self.help_panel.toolbar))
+        self._request_min_width(self.preview_panel, panel_width)
+        self._request_min_width(self.help_panel, panel_width)
+        return False
+
+    @staticmethod
+    def _measure_toolbar_width(toolbar):
+        result = toolbar.measure(Gtk.Orientation.HORIZONTAL, -1)
+        minimum = result[0]
+        return minimum if minimum > 0 else 0
+
+    @staticmethod
+    def _request_min_width(widget, width):
+        '''只在测量值有效且确有变化时写宽度请求，避免反复触发布局。'''
+        if width <= 0:
+            return
+        if widget.get_size_request()[0] == width:
+            return
+        widget.set_size_request(width, -1)
+
+    def _on_window_destroy(self, window):
+        if self._adaptive_width_idle is not None:
+            GLib.Source.remove(self._adaptive_width_idle)
+            self._adaptive_width_idle = None
+        settings = Gtk.Settings.get_default()
+        if settings is not None:
+            for handler_id in self._adaptive_width_settings_handlers:
+                settings.disconnect(handler_id)
+        self._adaptive_width_settings_handlers = list()
 
     def reparent_headerbar(self, to_welcome):
         '''在 welcome_overlay 与 document_stack_overlay 之间迁移 headerbar。
@@ -875,15 +976,21 @@ class MainWindow(Adw.ApplicationWindow):
         if to_welcome:
             self.document_stack_overlay.remove_overlay(hb)
             self.welcome_overlay.add_overlay(hb)
+            # 欢迎页不按标题栏宽度约束（标题栏只保留菜单/标题，不应把
+            # 欢迎页最小宽度撑大）。
+            self.welcome_overlay.set_measure_overlay(hb, False)
             self._headerbar_in_welcome = True
         else:
             self.welcome_overlay.remove_overlay(hb)
             self.document_stack_overlay.add_overlay(hb)
+            # 回到编辑器列后恢复测量，令中间列下限容得下标题栏按钮。
+            self.document_stack_overlay.set_measure_overlay(hb, True)
             self._headerbar_in_welcome = False
         self._on_panel_window_controls_changed()
         # 拖放高亮浮层与 headerbar 始终位于同一 overlay：documents 模式下它只覆盖
         # 编辑器列（与卡片同形），welcome 模式下覆盖整窗。二者随模式切换同步迁移。
         self._reparent_drop_highlight(to_welcome)
+        self._sync_headerbar_content_insets()
 
     def _reparent_drop_highlight(self, to_welcome):
         '''把拖放高亮浮层随 headerbar 一起在 welcome_overlay 与 document_stack_overlay
@@ -972,7 +1079,8 @@ class MainWindow(Adw.ApplicationWindow):
         else:
             headerbar.set_opacity(0.0)
             headerbar.set_can_target(False)
-        # 触发重新分配以更新 margin
+        # 立即收敛一次；若 HeaderBar 高度随后变化，Overlay 分配回调还会更新。
+        self._sync_headerbar_content_insets()
         self.queue_resize()
         # 同步更新编辑器卡片在全屏 + shortcut 隐藏时的顶部边距
         self._update_fullscreen_editor_margin()

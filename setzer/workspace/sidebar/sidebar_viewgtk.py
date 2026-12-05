@@ -78,6 +78,10 @@ class Sidebar(Gtk.Box):
         self.switch_groups = dict()
         self._syncing_switch = False
 
+        # 各页顶部工具栏（含第二行子视图/分类行），供 measure_minimum_width()
+        # 推导左栏宽度下限。
+        self.toolbars = list()
+
     def register_switch_group(self, name, group):
         '''登记某页工具栏上的面板切换器（见 build_panel_switch_group）。
 
@@ -168,6 +172,27 @@ class Sidebar(Gtk.Box):
 
     def add_named(self, child, name):
         self.stack.add_named(child, name)
+        # 各页把工具栏放在不同属性上，这里按约定名登记实际存在的那些。
+        for attribute_name in ('toolbar', 'subview_toolbar', 'category_toolbar'):
+            toolbar = getattr(child, attribute_name, None)
+            if toolbar is not None and toolbar not in self.toolbars:
+                self.toolbars.append(toolbar)
+
+    def measure_minimum_width(self):
+        '''返回各页顶部工具栏水平最小宽度的最大值（像素）。
+
+        Adw.OverlaySplitView 的 sidebar-width-fraction 只给比例宽度，窄栏里
+        工具栏按钮会被裁切。用工具栏自身的最小宽度作为侧栏宽度请求，下限就
+        随字体、缩放和按钮数量自适应，不必维护一组固定像素档位。
+        隐藏页面测得的非正值忽略；未登记工具栏时返回 0（不施加额外下限）。
+        '''
+        width = 0
+        for toolbar in self.toolbars:
+            result = toolbar.measure(Gtk.Orientation.HORIZONTAL, -1)
+            minimum = result[0]
+            if minimum > width:
+                width = minimum
+        return width
 
     def get_visible_child(self):
         return self.stack.get_visible_child()
