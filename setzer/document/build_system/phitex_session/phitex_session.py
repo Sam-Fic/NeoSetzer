@@ -91,9 +91,20 @@ class PhitexSession:
                 self.additional_arguments)
 
     @staticmethod
+    def _executable():
+        '''PhiTeX 的启动路径。
+
+        只有 Flatpak 沙盒里才需要问宿主 PATH（PhiTeX 装在宿主上）；其余平台
+        继续走本地 `shutil.which` —— 单元测试正是通过替换模块级 `shutil` 来
+        控制这个查找的，无条件走 sandbox 会让那些桩失效。
+        '''
+        if sandbox.is_flatpak():
+            return sandbox.which_on_host('phitex')
+        return shutil.which('phitex')
+
+    @staticmethod
     def available():
-        # Flatpak 沙盒里 PhiTeX 装在宿主上，必须问宿主 PATH。
-        return sandbox.which_on_host('phitex') is not None
+        return PhitexSession._executable() is not None
 
     @staticmethod
     def run(*args, timeout=_CALL_TIMEOUT_S):
@@ -103,7 +114,7 @@ class PhitexSession:
         偏好页里被调用，那里没有 query 对象，也不该复用实例的 _call。
         调用方负责放到后台线程——每条都是子进程，实测约 4 ms。
         '''
-        executable = sandbox.which_on_host('phitex')
+        executable = PhitexSession._executable()
         if executable is None:
             return None, None
         try:
@@ -278,7 +289,7 @@ class PhitexSession:
         因此能在应用退出后继续存活，重启后直接复用内存里的增量图；包不动
         就退回直接启动，功能不变。
         '''
-        executable = sandbox.which_on_host('phitex')
+        executable = self._executable()
         if executable is None:
             return False
         watch_args = ['--exact']
@@ -546,7 +557,7 @@ class PhitexSession:
         threading.Thread(target=_escalate, daemon=True).start()
 
     def _session_args(self, subcommand, *extra):
-        return [sandbox.which_on_host('phitex'), 'session', subcommand,
+        return [self._executable(), 'session', subcommand,
                 '--session', str(self.pid)] + list(extra)
 
     def _call(self, command, timeout=_CALL_TIMEOUT_S, track=False):
