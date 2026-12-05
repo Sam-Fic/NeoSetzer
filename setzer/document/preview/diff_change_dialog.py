@@ -107,12 +107,17 @@ class DiffChangeDialog(Adw.Dialog):
         self.set_content_width(480)
         self.set_content_height(360)
 
-        close_button = Gtk.Button(label=_('Close'))
-        close_button.connect('clicked', lambda button: self.close())
         header = Adw.HeaderBar()
-        # ui-guidelines：禁用默认右上角关闭按钮，保留单一手动关闭入口。
-        header.set_show_end_title_buttons(False)
-        header.pack_start(close_button)
+        # §6.1：标题栏只有一个关闭动作时用原生 X；出现接受/撤销这种确认
+        # 动作才切成「左 Close、右动作」的文字按钮，并禁用原生 X，避免
+        # 同一关闭语义两个入口。两个回调都为空（这一处改动不可接受也不可
+        # 撤销，例如定位不到可撤销位置）时不要伪造一个文字 Close。
+        has_actions = self._on_accept is not None or self._on_revert is not None
+        if has_actions:
+            header.set_show_end_title_buttons(False)
+            close_button = Gtk.Button(label=_('Close'))
+            close_button.connect('clicked', lambda button: self.close())
+            header.pack_start(close_button)
         # 右侧：接受（收起这块，不改文档）与撤销（写回旧文本）。
         # 撤销会改用户文档，所以给 destructive 外观 + 二次确认；接受只是
         # 显示层决定，直接执行。

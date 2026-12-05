@@ -170,9 +170,18 @@ class SnippetEditorDialog(Adw.Dialog):
 
         toolbar = Adw.ToolbarView()
         header = Adw.HeaderBar()
-        # 底部已有手动 Cancel 按钮，按 ui-guidelines 禁用默认右上角关闭按钮，
-        # 只保留单一关闭入口。
+        # §6.1/§6.2：有确认动作（保存）就走「左取消、右保存」的文字按钮，
+        # 并禁用原生 X——不让右上角变成第二条关闭路径。与同目录的
+        # page_appearance 编辑弹窗保持同一套标题栏布局。
+        header.set_show_start_title_buttons(False)
         header.set_show_end_title_buttons(False)
+        self.cancel_button = Gtk.Button(label=_('Cancel'))
+        self.cancel_button.connect('clicked', lambda _button: self.close())
+        header.pack_start(self.cancel_button)
+        self.save_button = Gtk.Button(label=_('Save'))
+        self.save_button.add_css_class('suggested-action')
+        self.save_button.connect('clicked', self._on_save_clicked)
+        header.pack_end(self.save_button)
         toolbar.add_top_bar(header)
         self.set_child(toolbar)
 
@@ -225,19 +234,9 @@ class SnippetEditorDialog(Adw.Dialog):
         self.error_label.set_visible(False)
         content.append(self.error_label)
 
-        buttons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        buttons.set_halign(Gtk.Align.END)
-        cancel = Gtk.Button(label=_('Cancel'))
-        cancel.connect('clicked', lambda _button: self.close())
-        self.save_button = Gtk.Button(label=_('Save'))
-        self.save_button.add_css_class('suggested-action')
-        self.save_button.connect('clicked', self._on_save_clicked)
-        buttons.append(cancel)
-        buttons.append(self.save_button)
-        content.append(buttons)
-
         # Return 直通主确认（docs/ui-guidelines.md §6.2）：两个 EntryRow 里按
-        # Return 即触发保存（Adw.EntryRow 自带 activates-default）。
+        # Return 即触发保存（Adw.EntryRow 自带 activates-default）。按钮在
+        # 标题栏，正文不再重复放一行 Cancel/Save。
         self.set_default_widget(self.save_button)
         self.name_row.set_activates_default(True)
         self.trigger_row.set_activates_default(True)
