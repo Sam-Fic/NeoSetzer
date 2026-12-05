@@ -34,7 +34,7 @@ import setzer.document.build_system.builder.builder_build_glossaries as builder_
 import setzer.document.build_system.builder.builder_forward_sync as builder_forward_sync
 import setzer.document.build_system.builder.builder_backward_sync as builder_backward_sync
 import setzer.document.build_system.phitex_session.phitex_session as phitex_session
-from setzer.document.build_system.phitex_session.viewer_socket import ViewerSocketClient
+from setzer.document.build_system.phitex_session import viewer_socket
 from setzer.helpers import viewer_protocol
 import setzer.document.build_system.shadow_synctex.shadow_synctex as shadow_synctex
 import setzer.document.build_system.query.query as query
@@ -68,8 +68,8 @@ class BuildSystem(Observable):
         # origins 反查走这根管子。生命周期在本类（主线程对象）：每轮 live
         # 构建 ensure_endpoint 对齐 watch 的 viewer URL，非 live/关文档一律
         # 断开。协议纯逻辑在 helpers/viewer_protocol.py。
-        self.viewer_client = ViewerSocketClient(
-            on_page_hashes=self._on_viewer_page_hashes)
+        self.viewer_client = viewer_socket.create_viewer_client(
+            self._on_viewer_page_hashes)
         # is_phitex_live_build 的 1s 缓存，见该方法与 invalidate_phitex_live_cache。
         self._phitex_live_cache = None
         # 相关偏好（latex_interpreter / phitex_live_build）一改就作废缓存，

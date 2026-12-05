@@ -38,6 +38,7 @@ jobs:
             libadwaita \
             gtksourceview5 \
             poppler \
+            libsoup \
             gobject-introspection
 
       - name: Install Python packaging dependencies

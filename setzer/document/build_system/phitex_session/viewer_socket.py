@@ -39,8 +39,20 @@ PhiTeX 不踢空闲连接，watch 活着连接就活着。
 import json
 
 import gi
-gi.require_version('Soup', '3.0')
-from gi.repository import GLib, Soup
+from gi.repository import GLib
+
+# libsoup3 的 typelib 不是所有环境都有：干净的 .deb 容器要显式装
+# gir1.2-soup-3.0，macOS 的 PyInstaller 包取决于 homebrew 是否带 introspection。
+# 它是「导入期硬失败」的典型雷区（曾经让 deb 与 macOS 的冒烟测试在启动瞬间
+# 崩掉），所以这里降级而不是硬依赖：缺 Soup 时用 DisconnectedViewerClient，
+# PhiTeX viewer 的页 hash / origins 通道失效，其余功能照常。
+try:
+    gi.require_version('Soup', '3.0')
+    from gi.repository import Soup
+    HAS_SOUP = True
+except (ValueError, ImportError):
+    Soup = None
+    HAS_SOUP = False
 
 from setzer.helpers import viewer_protocol
 
@@ -55,6 +67,35 @@ ORIGINS_WAIT_BUDGET_S = 10.0
 # 成功 ⇒ watch 活着），那才是该重连的时刻。
 RECONNECT_DELAYS_S = (1.0, 2.0, 3.0)
 RECONNECT_MAX_ATTEMPTS = 8
+
+
+class DisconnectedViewerClient(object):
+    '''没有 libsoup3 typelib 时的替身：接口全 no-op。
+
+    与 typst_build_system 里那个同名实现同构（connected = False），区别是
+    这里收 on_page_hashes 参数，好让 build_system 的构造点不分支。
+    '''
+
+    connected = False
+
+    def __init__(self, on_page_hashes=None):
+        pass
+
+    def ensure_endpoint(self, url):
+        pass
+
+    def disconnect(self):
+        pass
+
+    def shutdown(self):
+        pass
+
+
+def create_viewer_client(on_page_hashes=None):
+    '''按环境给出真正连 WS 的客户端，或缺 Soup 时的空实现。'''
+    if not HAS_SOUP:
+        return DisconnectedViewerClient()
+    return ViewerSocketClient(on_page_hashes=on_page_hashes)
 
 
 class ViewerSocketClient(object):
