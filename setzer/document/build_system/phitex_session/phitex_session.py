@@ -114,7 +114,11 @@ class PhitexSession:
         偏好页里被调用，那里没有 query 对象，也不该复用实例的 _call。
         调用方负责放到后台线程——每条都是子进程，实测约 4 ms。
         '''
-        executable = PhitexSession._executable()
+        # 刻意内联而不复用 _executable()：test_phitex_update_ui 用 AST 把本方法
+        # 单独抽出来 exec，命名空间里只有 shutil / sandbox / subprocess / sys，
+        # 引用 PhitexSession 这个名字会直接 NameError。
+        executable = (sandbox.which_on_host('phitex') if sandbox.is_flatpak()
+                      else shutil.which('phitex'))
         if executable is None:
             return None, None
         try:
