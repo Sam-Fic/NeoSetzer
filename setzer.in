@@ -114,6 +114,8 @@ from setzer.helpers import config_dir_migration
 from setzer.popovers.popover_manager import PopoverManager
 from setzer.app.latex_db import LaTeXDB
 from setzer.settings.document_settings import DocumentSettings
+from setzer.helpers import app_log
+from setzer.helpers import debug_info
 
 # 尽早安装全局异常处理器，确保后续任何代码抛出的未捕获异常都不会静默崩溃。
 # 覆盖：主线程 (sys.excepthook)、非主线程 (threading.excepthook)、GLib 回调。
@@ -215,6 +217,12 @@ class MainApplicationController(Adw.Application):
         Adw.Application.do_shutdown(self)
 
     def activate(self):
+        # 会话日志：stderr 镜像一份到缓存目录，用户报障时可直接附上完整
+        # 运行期输出。只在 activate() 里启动：远程激活（已有 NeoSetzer
+        # 在运行，例如文件管理器里双击 .tex）也走这个进程的启动流程，
+        # 若在脚本顶层 start() 会把主实例正在写的日志轮转掉。
+        app_log.start()
+        app_log.write_session_header(debug_info.build('@setzer_version@'))
         # 首次运行时做一次性目录迁移：品牌改名后配置目录由
         # ~/.config/setzer/ 改为 ~/.config/neosetzer/，用户数据目录随 app id
         # 由 org.cvfosammmm.Setzer 改为 org.cvfosammmm.NeoSetzer。旧目录保留

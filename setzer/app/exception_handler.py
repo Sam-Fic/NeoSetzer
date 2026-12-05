@@ -41,6 +41,23 @@ _ERROR_DIALOG_THROTTLE_S = 30.0
 _last_error_dialog_time = 0.0
 
 
+def _write_stderr(text):
+    '''写诊断信息到 stderr。
+
+    app_log 启动后 sys.stderr 是「终端 + 日志文件」镜像，必须走它，
+    否则未处理异常只进终端、不进日志；写入失败再回退 sys.__stderr__，
+    保证至少有一个出口。
+    '''
+    try:
+        sys.stderr.write(text)
+        sys.stderr.flush()
+    except Exception:
+        try:
+            sys.__stderr__.write(text)
+        except Exception:
+            pass
+
+
 def _format_exception(exc_type, exc_value, exc_tb):
     """Format exception traceback into a string."""
     lines = traceback.format_exception(exc_type, exc_value, exc_tb)
@@ -66,7 +83,7 @@ def _show_error_dialog(title, message):
     except Exception:
         # If even the dialog fails, at least print to stderr.
         _last_error_dialog_time = now
-        sys.__stderr__.write(
+        _write_stderr(
             f'\n{title}\n{message}\n'
         )
 
@@ -75,8 +92,9 @@ def _handle_exception(exc_type, exc_value, exc_tb, thread_name=None):
     """Global exception handler. Shows error dialog + logs to stderr."""
     prefix = f'[{thread_name}] ' if thread_name else ''
     formatted = _format_exception(exc_type, exc_value, exc_tb)
-    # Always log to stderr so developers can still capture the traceback.
-    sys.__stderr__.write(
+    # Always log to stderr (mirrored to the session log by app_log) so
+    # developers and bug reports keep the full traceback.
+    _write_stderr(
         f'\n{prefix}Unhandled exception:\n{formatted}\n'
     )
     # Build user-facing message. Show traceback in an expandable section

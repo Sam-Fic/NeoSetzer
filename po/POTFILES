@@ -267,9 +267,11 @@
 ./setzer/example_project/project_store.py
 ./setzer/helpers/a11y.py
 ./setzer/helpers/animation_prefs.py
+./setzer/helpers/app_log.py
 ./setzer/helpers/build_status_text.py
 ./setzer/helpers/clamp.py
 ./setzer/helpers/config_dir_migration.py
+./setzer/helpers/debug_info.py
 ./setzer/helpers/decode_output.py
 ./setzer/helpers/document_state_paths.py
 ./setzer/helpers/drawing.py

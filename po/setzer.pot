@@ -9,7 +9,7 @@ msgstr ""
 "#-#-#-#-#  sources.pot (NeoSetzer 92)  #-#-#-#-#\n"
 "Project-Id-Version: NeoSetzer 92\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-06 01:42+0800\n"
+"POT-Creation-Date: 2026-12-06 01:52+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -20,7 +20,7 @@ msgstr ""
 "#-#-#-#-#  latexdb.pot (NeoSetzer 92)  #-#-#-#-#\n"
 "Project-Id-Version: NeoSetzer 92\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-06 01:42+0800\n"
+"POT-Creation-Date: 2026-12-06 01:52+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -497,7 +497,7 @@ msgstr ""
 msgid "Cancel"
 msgstr ""
 
-#: setzer/ai_fix/agent_terminal_tabs.py:288 setzer/app/exception_handler.py:61
+#: setzer/ai_fix/agent_terminal_tabs.py:288 setzer/app/exception_handler.py:78
 #: setzer/dialogs/document_wizard/document_wizard.py:443
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:368
 #: setzer/document/preview/diff_change_dialog.py:110
@@ -575,7 +575,7 @@ msgid ""
 "directories."
 msgstr ""
 
-#: setzer/app/exception_handler.py:84
+#: setzer/app/exception_handler.py:102
 msgid "An unexpected error occurred"
 msgstr ""
 
@@ -1088,15 +1088,15 @@ msgstr ""
 msgid "Unavailable in the current document or view"
 msgstr ""
 
-#: setzer/dialogs/about/about.py:45
+#: setzer/dialogs/about/about.py:46
 msgid "NeoSetzer is a LaTeX editor."
 msgstr ""
 
-#: setzer/dialogs/about/about.py:50
+#: setzer/dialogs/about/about.py:51
 msgid "Fork Repository"
 msgstr ""
 
-#: setzer/dialogs/about/about.py:54
+#: setzer/dialogs/about/about.py:55
 msgid ""
 "\n"
 "<ul>\n"
@@ -1117,19 +1117,19 @@ msgid ""
 "</ul>"
 msgstr ""
 
-#: setzer/dialogs/about/about.py:74
+#: setzer/dialogs/about/about.py:73
 msgid "Fork maintainer"
 msgstr ""
 
-#: setzer/dialogs/about/about.py:77
+#: setzer/dialogs/about/about.py:76
 msgid "Contributors"
 msgstr ""
 
-#: setzer/dialogs/about/about.py:96
+#: setzer/dialogs/about/about.py:95
 msgid "Acknowledgements"
 msgstr ""
 
-#: setzer/dialogs/about/about.py:100
+#: setzer/dialogs/about/about.py:99
 msgid "translator-credits"
 msgstr ""
 

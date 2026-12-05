@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: setzer\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-06 01:42+0800\n"
+"POT-Creation-Date: 2026-12-06 01:52+0800\n"
 "PO-Revision-Date: 2023-06-28 14:11+0000\n"
 "Last-Translator: Óscar Fernández Díaz <oscfdezdz@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Italian <https://hosted.weblate.org/projects/setzer/application/it/>\n"
@@ -519,7 +519,7 @@ msgstr "Il processo dell'agente verrà arrestato e la conversazione andrà persa
 msgid "Cancel"
 msgstr "Annulla"
 
-#: setzer/ai_fix/agent_terminal_tabs.py:288 setzer/app/exception_handler.py:61
+#: setzer/ai_fix/agent_terminal_tabs.py:288 setzer/app/exception_handler.py:78
 #: setzer/dialogs/document_wizard/document_wizard.py:443
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:368
 #: setzer/document/preview/diff_change_dialog.py:110
@@ -594,7 +594,7 @@ msgstr "Non chiedere più per questo progetto"
 msgid "Skip this preview dialog for the current document's directory in the future. You can revoke this in Preferences → General → AI Settings → Trusted directories."
 msgstr "Salta d’ora in avanti questa finestra di dialogo di anteprima per la directory del documento corrente. Annullabile in Impostazioni → Generale → Impostazioni IA → Directory attendibili."
 
-#: setzer/app/exception_handler.py:84
+#: setzer/app/exception_handler.py:102
 msgid "An unexpected error occurred"
 msgstr "Si è verificato un errore imprevisto"
 
@@ -1108,15 +1108,15 @@ msgstr "Usa ↑ e ↓ per selezionare, Invio per eseguire"
 msgid "Unavailable in the current document or view"
 msgstr "Non disponibile nel documento o nella vista attuale"
 
-#: setzer/dialogs/about/about.py:45
+#: setzer/dialogs/about/about.py:46
 msgid "NeoSetzer is a LaTeX editor."
 msgstr "NeoSetzer è un editor LaTeX."
 
-#: setzer/dialogs/about/about.py:50
+#: setzer/dialogs/about/about.py:51
 msgid "Fork Repository"
 msgstr "Fork del repository"
 
-#: setzer/dialogs/about/about.py:54
+#: setzer/dialogs/about/about.py:55
 msgid ""
 "\n"
 "<ul>\n"
@@ -1142,19 +1142,19 @@ msgstr ""
 "<li>Corretto: i PDF ricompilati non vengono più scambiati per modifiche esterne e l’arresto di una compilazione non blocca più la CPU al 100%</li>\n"
 "</ul>"
 
-#: setzer/dialogs/about/about.py:74
+#: setzer/dialogs/about/about.py:73
 msgid "Fork maintainer"
 msgstr "Manutentore del fork"
 
-#: setzer/dialogs/about/about.py:77
+#: setzer/dialogs/about/about.py:76
 msgid "Contributors"
 msgstr "Contributori"
 
-#: setzer/dialogs/about/about.py:96
+#: setzer/dialogs/about/about.py:95
 msgid "Acknowledgements"
 msgstr "Riconoscimenti"
 
-#: setzer/dialogs/about/about.py:100
+#: setzer/dialogs/about/about.py:99
 msgid "translator-credits"
 msgstr ""
 "Kowalski7cc <kowalski.7cc@gmail.com>\n"

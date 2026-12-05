@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: setzer\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-06 01:42+0800\n"
+"POT-Creation-Date: 2026-12-06 01:52+0800\n"
 "PO-Revision-Date: 2023-06-28 14:11+0000\n"
 "Last-Translator: Óscar Fernández Díaz <oscfdezdz@users.noreply.hosted.weblate.org>\n"
 "Language-Team: German <https://hosted.weblate.org/projects/setzer/application/de/>\n"
@@ -519,7 +519,7 @@ msgstr "Der Agent-Prozess wird beendet und das Gespräch geht verloren."
 msgid "Cancel"
 msgstr "_Abbrechen"
 
-#: setzer/ai_fix/agent_terminal_tabs.py:288 setzer/app/exception_handler.py:61
+#: setzer/ai_fix/agent_terminal_tabs.py:288 setzer/app/exception_handler.py:78
 #: setzer/dialogs/document_wizard/document_wizard.py:443
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:368
 #: setzer/document/preview/diff_change_dialog.py:110
@@ -594,7 +594,7 @@ msgstr "Für dieses Projekt nicht erneut fragen"
 msgid "Skip this preview dialog for the current document's directory in the future. You can revoke this in Preferences → General → AI Settings → Trusted directories."
 msgstr "Diesen Vorschaudialog für das Verzeichnis des aktuellen Dokuments künftig überspringen. Dies lässt sich unter Einstellungen → Allgemein → KI-Einstellungen → Vertrauenswürdige Verzeichnisse rückgängig machen."
 
-#: setzer/app/exception_handler.py:84
+#: setzer/app/exception_handler.py:102
 msgid "An unexpected error occurred"
 msgstr "Ein unerwarteter Fehler ist aufgetreten"
 
@@ -1108,15 +1108,15 @@ msgstr "Mit ↑ und ↓ auswählen, mit Eingabetaste ausführen"
 msgid "Unavailable in the current document or view"
 msgstr "Im aktuellen Dokument oder in der aktuellen Ansicht nicht verfügbar"
 
-#: setzer/dialogs/about/about.py:45
+#: setzer/dialogs/about/about.py:46
 msgid "NeoSetzer is a LaTeX editor."
 msgstr "NeoSetzer ist ein LaTeX-Editor."
 
-#: setzer/dialogs/about/about.py:50
+#: setzer/dialogs/about/about.py:51
 msgid "Fork Repository"
 msgstr "Repository forken"
 
-#: setzer/dialogs/about/about.py:54
+#: setzer/dialogs/about/about.py:55
 msgid ""
 "\n"
 "<ul>\n"
@@ -1142,19 +1142,19 @@ msgstr ""
 "<li>Behoben: neu erstellte PDFs werden nicht mehr als externe Änderung erkannt und das Beenden eines Builds lässt die CPU nicht mehr bei 100 % drehen</li>\n"
 "</ul>"
 
-#: setzer/dialogs/about/about.py:74
+#: setzer/dialogs/about/about.py:73
 msgid "Fork maintainer"
 msgstr "Fork-Betreuer"
 
-#: setzer/dialogs/about/about.py:77
+#: setzer/dialogs/about/about.py:76
 msgid "Contributors"
 msgstr "Mitwirkende"
 
-#: setzer/dialogs/about/about.py:96
+#: setzer/dialogs/about/about.py:95
 msgid "Acknowledgements"
 msgstr "Danksagungen"
 
-#: setzer/dialogs/about/about.py:100
+#: setzer/dialogs/about/about.py:99
 msgid "translator-credits"
 msgstr ""
 "Stephan Lachnit <stephanlachnit@protonmail.com>\n"

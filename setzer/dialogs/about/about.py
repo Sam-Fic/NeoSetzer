@@ -24,6 +24,7 @@ gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw
 
 from setzer.app.service_locator import ServiceLocator
+from setzer.helpers import debug_info
 
 
 class AboutDialog(object):
@@ -62,12 +63,10 @@ class AboutDialog(object):
 <li>Improved: the PDF preview toolbar is trimmed, with theme colors and the external viewer in the context menu</li>
 <li>Fixed: rebuilt PDFs are no longer mistaken for external changes, and stopping a build no longer spins at 100% CPU</li>
 </ul>'''))
-        import platform
-        debug_info = 'NeoSetzer version: {}\nOS: {} {}\nPython: {}'.format(
-            ServiceLocator.get_setzer_version(),
-            platform.system(), platform.release(),
-            platform.python_version())
-        self.view.set_debug_info(debug_info)
+        # 环境信息与日志头共用一份实现：GTK/Adw 版本决定很多故障是否可复现，
+        # Flatpak 决定宿主工具能否找到，会话后端影响窗口定位类问题。
+        self.view.set_debug_info(
+            debug_info.build(ServiceLocator.get_setzer_version()))
         self.view.set_developers(('Robert Griesel',))
         # Fork maintainer: shown as a separate credits section with a clickable
         # GitHub link. Adw.AboutDialog auto-detects URLs in credit entries.
