@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: NeoSetzer\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-05 20:55+0800\n"
+"POT-Creation-Date: 2026-12-06 00:53+0800\n"
 "PO-Revision-Date: 2026-07-27\n"
 "Last-Translator: NeoSetzer contributors\n"
 "Language-Team: Chinese (Traditional)\n"
@@ -87,142 +87,146 @@ msgid "Document creation wizard"
 msgstr "文件建立精靈"
 
 #: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:76
+msgid "A single-file Flatpak bundle alongside the .deb (host toolchain reached through flatpak-spawn, TeX from the SDK extension), a general Diff review view with per-block accept/revert, persistent recent documents with a collapse toggle, a redesigned update page, in-app update checks, and fixes for build teardown, preview false positives and the start page layout."
+msgstr "與 .deb 並列的單檔 Flatpak bundle（宿主工具鏈經 flatpak-spawn 呼叫，TeX 來自 SDK 擴充）、可逐塊接受/復原的通用 Diff 審閱檢視、跨重新啟動保留且可收合的最近文件、重新設計的檢查更新頁、應用程式內檢查更新，以及建置收尾、預覽誤報與起始頁版面的修正。"
+
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:81
 msgid "PhiTeX viewer WebSocket page hashes and per-glyph origins with a character-accurate Ctrl+click fast path, an AI-edit PDF diff view with change navigation, a redesigned Git sidebar with scrolling lists and a standard-window side-by-side diff, plus HIG, shortcut, translation and build-resilience fixes."
 msgstr "PhiTeX 預覽器支援 WebSocket 頁面雜湊與逐字形原點，提供字元精確的 Ctrl+按一下快速路徑；新增帶變更導覽的 AI 編輯 PDF 差異檢視；重新設計 Git 側邊欄，支援可捲動清單與標準視窗並排差異檢視；並包含 HIG、快速鍵、翻譯與建置韌性修正。"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:81
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:86
 msgid "An embedded AI agent terminal based on VTE, a redesigned Git sidebar panel with separate commit and push operations, hiding all AI entries when the agent is disabled, glyph-rectangle based PDF click-to-source with paragraph snapping, and many SyncTeX, preview and build-pipeline fixes."
 msgstr "內嵌 AI 代理程式終端機（基於 VTE）、Git 側欄面板改版（提交與推送拆分）、AI 關閉時全部入口直接消失、基於字形矩形的 PDF 點擊定位與段落吸附，以及大量 SyncTeX、預覽與建置管線修復。"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:86
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:91
 msgid "PhiTeX persistent watch sessions with real-time incremental preview, a PhiTeX version and update page in preferences, a tri-state build timer, line-number drag selection, a whitelisted color scheme grid, and synctex line numbers corrected against the PDF text."
 msgstr "PhiTeX 常駐 watch 工作階段帶來即時增量預覽、偏好設定新增 PhiTeX 版本與更新頁、建置計時器三態、行號拖曳選取、配色方案網格白名單化，以及按 PDF 文字修正 synctex 行號。"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:91
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:96
 msgid "Fixes for a session-restore segfault with untitled documents, command palette focus loss and the Ctrl+/ comment shortcut; tab context menus and several lists and dialogs moved to standard libadwaita widgets; line-number drag selection."
 msgstr "修復含未命名文件的會話恢復段錯誤、命令面板焦點遺失與 Ctrl+/ 註解快速鍵；分頁右鍵選單及多處清單與彈窗遷移至標準 libadwaita 元件；行號拖曳選取。"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:96
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:101
 msgid "Stable preview sidebar sizing when selecting text, icons by completion item kind, reduced-animation fixes for the search bar and replace row, and refreshed symbolic icons."
 msgstr "選取文字時預覽側欄寬度穩定、按候選類型顯示圖示、搜尋列與取代列的減弱動畫修復，以及符號圖示整體更新。"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:101
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:106
 msgid "A \"Reduce animations\" preference, stutter-free sidebar toggling and gutter rendering, hot-path performance work, a status-bar build result indicator, and the Windows portable build moved to MSYS2 UCRT64."
 msgstr "新增「減弱動畫」偏好、側欄切換與行號渲染零卡頓、輸入/預覽熱路徑效能最佳化、狀態列建置結果指示，Windows 可攜版套件遷移至 MSYS2 UCRT64。"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:106
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:111
 msgid "Crash fixes found by static analysis (shortcut capture, build log context menus, AI fix execution), an operable interpreter-missing dialog, and segmented-control state fixes."
 msgstr "靜態檢查發現的當機修復（快速鍵擷取、建置日誌右鍵選單、AI 修復執行）、直譯器缺失彈窗可正常操作、分段控制項狀態修復。"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:111
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:116
 msgid "TikZ snippet live preview, math formula hover preview, real-time chktex linting, smart quotes, tab pinning, unused and duplicate label detection, and panel switching unified on libadwaita segmented controls."
 msgstr "TikZ 片段即時預覽、數學公式懸停預覽、chktex 即時檢查、智慧引號、分頁釘選、未使用/重複 label 偵測，以及面板切換統一為 libadwaita 分段控制項。"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:116
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:121
 msgid "All seven bundled translations completed, and the light seam along the page edges of the application icon fixed."
 msgstr "補全全部七種內建翻譯，並修復應用程式圖示書頁邊緣的淺色接縫。"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:121
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:126
 msgid "App-wide interface zoom, a new book-style application icon, centered SyncTeX jumps, and lower memory use after builds."
 msgstr "全應用程式介面縮放、全新書籍造型應用程式圖示、SyncTeX 跳轉置中，以及建置後更低的記憶體占用。"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:126
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:131
 msgid "Text selection and a magnifier in the preview, Git integration, an agent terminal entry, and multi-cursor editing out of the experimental stage."
 msgstr "預覽新增文字選取與放大鏡、Git 整合、Agent 終端機入口，多游標編輯也已脫離實驗階段。"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:131
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:136
 msgid "Remaining dialogs rebuilt on standard libadwaita widgets, with several long-standing bugs fixed."
 msgstr "其餘對話方塊改用標準 libadwaita 控件重建，並修復多個長期存在的問題。"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:136
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:141
 msgid "Opening documents, restoring sessions and parsing bibliography files are now orders of magnitude faster."
 msgstr "開啟文件、還原工作階段與解析參考文獻檔案現在快了數個數量級。"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:141
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:146
 msgid "Command palette, table and matrix generators, a bibliography manager, user snippets and an interactive example project."
 msgstr "新增命令面板、表格與矩陣產生器、參考文獻管理員、使用者程式碼片段以及可互動範例專案。"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:146
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:151
 msgid "Renamed to NeoSetzer with a new icon; LaTeX-aware spell checking, image insertion, and automated Debian, Windows and macOS builds."
 msgstr "更名為 NeoSetzer 並換用新圖示；新增感知 LaTeX 的拼字檢查、圖片插入，以及 Debian、Windows 與 macOS 自動建置。"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:151
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:156
 msgid "Theme quick switcher in the menu, rebuilt build log and autocomplete popups, and sharper gutter rendering."
 msgstr "選單新增主題快速切換器，重構建置紀錄與自動補齊彈出窗，行號欄繪製更清晰。"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:156
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:161
 msgid "Native Windows support, with cross-platform paths, terminals and packaging."
 msgstr "新增 Windows 原生支援，涵蓋跨平台路徑、終端機與打包。"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:161
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:166
 msgid "Build diagnostics highlighted in the gutter, per-page preview layout with page badges, and begin/end syntax highlighting."
 msgstr "行號欄高亮顯示建置診斷，預覽依頁排版並附頁碼徽章，新增 begin/end 語法突顯。"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:166
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:171
 msgid "Build pipeline reworked on a thread pool, an undo depth limit, and several GTK4 compatibility fixes."
 msgstr "建置流程改用執行緒池重構，新增復原深度上限，並修復多項 GTK4 相容性問題。"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:171
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:176
 msgid "First-run tutorial, bookmarks, multi-cursor editing, code folding commands and a global exception handler."
 msgstr "新增首次執行教學、書籤、多游標編輯、程式碼摺疊命令與全域例外處理器。"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:176
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:181
 msgid "AI fix for build errors, a detached PDF preview window, session snapshots and an improved document wizard."
 msgstr "新增建置錯誤 AI 修復、可分離的 PDF 預覽視窗、工作階段快照與改進後的文件精靈。"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:181
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:186
 msgid "Clicking in the PDF preview now jumps to the exact source character, and search and replace share a single toolbar."
 msgstr "點擊 PDF 預覽現在可精確跳至原始碼字元，搜尋與取代合併為同一工具列。"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:186
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:191
 msgid "Sidebar and help panel interaction refactored, a PDF page jump entry added, and editor settings merged into the appearance page."
 msgstr "重構側邊欄與說明面板互動，新增 PDF 頁碼跳轉入口，編輯器設定併入外觀頁。"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:191
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:196
 msgid "Fork maintenance release (development continued from v67):"
 msgstr "分支維護版本（自 v67 起繼續開發）："
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:193
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:198
 msgid "UI polish: welcome screen, header bar, document wizard, preview panel"
 msgstr "介面打磨：歡迎頁、標題列、文件精靈、預覽面板"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:194
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:199
 msgid "Refactor gutter rendering and preview panel widgets"
 msgstr "重構行號槽渲染與預覽面板元件"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:195
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:200
 msgid "Add per-PDF theme color matching preference"
 msgstr "新增依 PDF 配對主題配色的偏好設定"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:196
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:201
 msgid "Default highlight-current-line to on"
 msgstr "預設開啟目前行高亮"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:197
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:202
 msgid "Packaging: add standard Debian (.deb) build flow"
 msgstr "打包：新增標準 Debian（.deb）建置流程"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:203
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:208
 msgid "Modernize GUI to latest GTK4 and libadwaita standards:"
 msgstr "將 GUI 更新至最新的 GTK4 與 libadwaita 標準："
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:205
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:210
 msgid "Upgrade to Adw.PreferencesDialog for preferences"
 msgstr "偏好設定改用 Adw.PreferencesDialog"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:206
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:211
 msgid "Upgrade to Adw.ShortcutsDialog for keyboard shortcuts"
 msgstr "鍵盤快捷鍵改用 Adw.ShortcutsDialog"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:207
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:212
 msgid "Replace all deprecated GTK4 API calls"
 msgstr "替換全部已棄用的 GTK4 API 呼叫"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:208
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:213
 msgid "Update Flatpak runtime to GNOME 48"
 msgstr "Flatpak 執行時期更新至 GNOME 48"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:214
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:219
 msgid "Mostly bugfixes, ..."
 msgstr "以錯誤修復為主，……"
 
@@ -337,32 +341,32 @@ msgstr "使用 \\\\url{..} 指令輸入網址而無需跳脫字元。"
 msgid "enables colored text."
 msgstr "啟用彩色文字。"
 
-#: setzer/ai_fix/agent_runner.py:313
+#: setzer/ai_fix/agent_runner.py:312
 msgid "Terminal executable not found: {}"
 msgstr "找不到終端機執行檔：{}"
 
-#: setzer/ai_fix/agent_runner.py:315
+#: setzer/ai_fix/agent_runner.py:314
 msgid "Failed to launch terminal: {}"
 msgstr "啟動終端機失敗：{}"
 
-#: setzer/ai_fix/agent_runner.py:337 setzer/ai_fix/agent_runner.py:359
+#: setzer/ai_fix/agent_runner.py:336 setzer/ai_fix/agent_runner.py:358
 msgid "No terminal emulator available. Install gnome-terminal / xterm or set a custom terminal in Preferences."
 msgstr "找不到可用的終端機模擬器。請安裝 gnome-terminal / xterm，或在偏好設定中設定自訂終端機。"
 
-#: setzer/ai_fix/agent_runner.py:405
+#: setzer/ai_fix/agent_runner.py:404
 msgid "Launched {} in terminal. Prompt copied to clipboard — paste it there."
 msgstr "已在終端機啟動 {}。提示已複製到剪貼簿 — 請於該處貼上。"
 
-#: setzer/ai_fix/agent_runner.py:406 setzer/ai_fix/agent_runner.py:439
+#: setzer/ai_fix/agent_runner.py:405 setzer/ai_fix/agent_runner.py:438
 msgid "Launched {} in terminal."
 msgstr "已在終端機啟動 {}。"
 
-#: setzer/ai_fix/agent_runner.py:429
+#: setzer/ai_fix/agent_runner.py:428
 #, python-brace-format
 msgid "{tool} has no executable configured. Set one in Preferences → General → AI Settings."
 msgstr "{tool} 尚未設定可執行檔。請在偏好設定 → 一般 → AI 設定中設定。"
 
-#: setzer/ai_fix/agent_runner.py:432 setzer/ai_fix/agent_session.py:146
+#: setzer/ai_fix/agent_runner.py:431 setzer/ai_fix/agent_session.py:146
 #, python-brace-format
 msgid "{tool} is not available on this system. Check the executable name in Preferences → General → AI Settings."
 msgstr "{tool} 在此系統上不可用。請在偏好設定 → 一般 → AI 設定中檢查可執行檔名稱。"

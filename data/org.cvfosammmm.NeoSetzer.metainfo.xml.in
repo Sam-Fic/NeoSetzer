@@ -71,6 +71,11 @@
     </requires>
 
     <releases>
+        <release version="92" date="2026-12-06">
+            <description>
+                <p>A single-file Flatpak bundle alongside the .deb (host toolchain reached through flatpak-spawn, TeX from the SDK extension), a general Diff review view with per-block accept/revert, persistent recent documents with a collapse toggle, a redesigned update page, in-app update checks, and fixes for build teardown, preview false positives and the start page layout.</p>
+            </description>
+        </release>
         <release version="91" date="2026-11-19">
             <description>
                 <p>PhiTeX viewer WebSocket page hashes and per-glyph origins with a character-accurate Ctrl+click fast path, an AI-edit PDF diff view with change navigation, a redesigned Git sidebar with scrolling lists and a standard-window side-by-side diff, plus HIG, shortcut, translation and build-resilience fixes.</p>

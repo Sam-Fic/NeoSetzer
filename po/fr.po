@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: NeoSetzer\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-05 20:55+0800\n"
+"POT-Creation-Date: 2026-12-06 00:53+0800\n"
 "PO-Revision-Date: 2026-09-26 22:17+0800\n"
 "Last-Translator: Sam-Fic <https://github.com/Sam-Fic>\n"
 "Language-Team: French <https://github.com/Sam-Fic/NeoSetzer>\n"
@@ -82,142 +82,146 @@ msgid "Document creation wizard"
 msgstr "Assistant de création de documents"
 
 #: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:76
+msgid "A single-file Flatpak bundle alongside the .deb (host toolchain reached through flatpak-spawn, TeX from the SDK extension), a general Diff review view with per-block accept/revert, persistent recent documents with a collapse toggle, a redesigned update page, in-app update checks, and fixes for build teardown, preview false positives and the start page layout."
+msgstr "Un paquet Flatpak unique en complément du .deb (outils de l'hôte via flatpak-spawn, TeX depuis l'extension du SDK), une vue Diff générale avec acceptation/annulation par bloc, des documents récents persistants et repliables, une page de mise à jour redessinée, la vérification des mises à jour dans l'application, et des corrections sur l'arrêt des compilations, les faux positifs de l'aperçu et la mise en page de la page d'accueil."
+
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:81
 msgid "PhiTeX viewer WebSocket page hashes and per-glyph origins with a character-accurate Ctrl+click fast path, an AI-edit PDF diff view with change navigation, a redesigned Git sidebar with scrolling lists and a standard-window side-by-side diff, plus HIG, shortcut, translation and build-resilience fixes."
 msgstr "Visionneuse PhiTeX avec hachages de pages et origines par glyphe via WebSocket, un chemin rapide Ctrl+clic précis au caractère, une vue de différences PDF pour les modifications IA avec navigation entre les changements, une barre latérale Git repensée avec des listes défilantes et une vue de différences côte à côte dans une fenêtre standard, ainsi que des corrections HIG, de raccourcis, de traduction et de robustesse de compilation."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:81
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:86
 msgid "An embedded AI agent terminal based on VTE, a redesigned Git sidebar panel with separate commit and push operations, hiding all AI entries when the agent is disabled, glyph-rectangle based PDF click-to-source with paragraph snapping, and many SyncTeX, preview and build-pipeline fixes."
 msgstr "Un terminal d’agent IA intégré fondé sur VTE, un panneau latéral Git redessiné avec commit et push séparés, masquage de toutes les entrées IA quand l’agent est désactivé, saut clic-PDF vers la source fondé sur les glyphes avec alignement aux paragraphes, et de nombreuses corrections SyncTeX, aperçu et chaîne de compilation."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:86
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:91
 msgid "PhiTeX persistent watch sessions with real-time incremental preview, a PhiTeX version and update page in preferences, a tri-state build timer, line-number drag selection, a whitelisted color scheme grid, and synctex line numbers corrected against the PDF text."
 msgstr "Sessions persistantes PhiTeX avec aperçu incrémental en temps réel, page version et mises à jour de PhiTeX dans les préférences, minuteur de compilation à trois états, sélection par glissement des numéros de ligne, grille de jeux de couleurs en liste blanche et numéros de ligne synctex corrigés grâce au texte du PDF."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:91
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:96
 msgid "Fixes for a session-restore segfault with untitled documents, command palette focus loss and the Ctrl+/ comment shortcut; tab context menus and several lists and dialogs moved to standard libadwaita widgets; line-number drag selection."
 msgstr "Corrections d’un segfault à la restauration de session avec documents sans titre, de la perte de focus de la palette de commandes et du raccourci Ctrl+/ de commentaires ; menus contextuels d’onglets et plusieurs listes et dialogues migrés vers les widgets libadwaita standards ; sélection par glissement des numéros de ligne."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:96
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:101
 msgid "Stable preview sidebar sizing when selecting text, icons by completion item kind, reduced-animation fixes for the search bar and replace row, and refreshed symbolic icons."
 msgstr "Largeur stable du panneau d’aperçu lors de la sélection de texte, icônes selon le type de suggestion, corrections d’animations réduites pour la barre de recherche et la ligne de remplacement, et icônes symboliques rafraîchies."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:101
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:106
 msgid "A \"Reduce animations\" preference, stutter-free sidebar toggling and gutter rendering, hot-path performance work, a status-bar build result indicator, and the Windows portable build moved to MSYS2 UCRT64."
 msgstr "Préférence « Réduire les animations », bascule de barre latérale et rendu de la gouttière sans à-coups, optimisation des chemins chauds, indicateur de résultat de compilation dans la barre d’état, et paquet portable Windows migré vers MSYS2 UCRT64."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:106
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:111
 msgid "Crash fixes found by static analysis (shortcut capture, build log context menus, AI fix execution), an operable interpreter-missing dialog, and segmented-control state fixes."
 msgstr "Corrections de plantages trouvés par l’analyse statique (capture de raccourcis, menus contextuels du journal de compilation, exécution de la correction IA), dialogue exploitable en cas d’interpréteur manquant et corrections d’état des contrôles segmentés."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:111
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:116
 msgid "TikZ snippet live preview, math formula hover preview, real-time chktex linting, smart quotes, tab pinning, unused and duplicate label detection, and panel switching unified on libadwaita segmented controls."
 msgstr "Aperçu en direct des extraits TikZ, aperçu survol des formules mathématiques, lint chktex en temps réel, guillemets intelligents, onglets épinglables, détection des labels inutilisés ou dupliqués, et bascule des panneaux unifiée sur les contrôles segmentés libadwaita."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:116
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:121
 msgid "All seven bundled translations completed, and the light seam along the page edges of the application icon fixed."
 msgstr "Les sept traductions incluses ont été finalisées et la couture claire le long des bords de pages de l’icône d’application a été corrigée."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:121
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:126
 msgid "App-wide interface zoom, a new book-style application icon, centered SyncTeX jumps, and lower memory use after builds."
 msgstr "Zoom de l’interface à l’échelle de l’application, nouvelle icône d’application en forme de livre, sauts SyncTeX centrés et utilisation mémoire réduite après compilation."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:126
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:131
 msgid "Text selection and a magnifier in the preview, Git integration, an agent terminal entry, and multi-cursor editing out of the experimental stage."
 msgstr "Sélection de texte et loupe dans l’aperçu, intégration Git, entrée de terminal d’agent et édition multi-curser hors de la phase expérimentale."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:131
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:136
 msgid "Remaining dialogs rebuilt on standard libadwaita widgets, with several long-standing bugs fixed."
 msgstr "Les boîtes de dialogue restantes reconstruites avec les widgets standard libadwaita, et plusieurs bugs de longue date corrigés."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:136
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:141
 msgid "Opening documents, restoring sessions and parsing bibliography files are now orders of magnitude faster."
 msgstr "L’ouverture des documents, la restauration des sessions et l’analyse des fichiers de bibliographie sont désormais des ordres de grandeur plus rapides."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:141
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:146
 msgid "Command palette, table and matrix generators, a bibliography manager, user snippets and an interactive example project."
 msgstr "Palette de commandes, générateurs de tableaux et de matrices, gestionnaire de bibliographie, extraits d’utilisateur et projet d’exemple interactif."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:146
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:151
 msgid "Renamed to NeoSetzer with a new icon; LaTeX-aware spell checking, image insertion, and automated Debian, Windows and macOS builds."
 msgstr "Renommé en NeoSetzer avec une nouvelle icône ; vérification orthographique consciente de LaTeX, insertion d’image et compilations automatisées pour Debian, Windows et macOS."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:151
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:156
 msgid "Theme quick switcher in the menu, rebuilt build log and autocomplete popups, and sharper gutter rendering."
 msgstr "Sélecteur de thème rapide dans le menu, popups de journal de compilation et d’autocomplétion reconstruites, et rendu plus net de la gouttière."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:156
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:161
 msgid "Native Windows support, with cross-platform paths, terminals and packaging."
 msgstr "Prise en charge native de Windows, avec chemins, terminaux et empaquetage multiplateformes."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:161
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:166
 msgid "Build diagnostics highlighted in the gutter, per-page preview layout with page badges, and begin/end syntax highlighting."
 msgstr "Diagnostics de compilation surlignés dans la gouttière, mise en page de l’aperçu par page avec badges de numéro et surlignage syntaxique begin/end."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:166
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:171
 msgid "Build pipeline reworked on a thread pool, an undo depth limit, and several GTK4 compatibility fixes."
 msgstr "Chaîne de compilation retravaillée sur un pool de threads, limite de profondeur d’annulation et plusieurs corrections de compatibilité GTK4."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:171
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:176
 msgid "First-run tutorial, bookmarks, multi-cursor editing, code folding commands and a global exception handler."
 msgstr "Tutoriel de première exécution, signets, édition multi-curser, commandes de repli de code et gestionnaire d’exceptions global."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:176
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:181
 msgid "AI fix for build errors, a detached PDF preview window, session snapshots and an improved document wizard."
 msgstr "Correction par IA des erreurs de compilation, fenêtre d’aperçu PDF détachée, instantanés de session et assistant de document amélioré."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:181
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:186
 msgid "Clicking in the PDF preview now jumps to the exact source character, and search and replace share a single toolbar."
 msgstr "Un clic dans l’aperçu PDF mène désormais au caractère exact du code source, et recherche et remplacement partagent une seule barre d’outils."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:186
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:191
 msgid "Sidebar and help panel interaction refactored, a PDF page jump entry added, and editor settings merged into the appearance page."
 msgstr "Interaction de la barre latérale et du panneau d’aide retravaillée, ajout d’une entrée de saut de page PDF et fusion des paramètres de l’éditeur dans la page Apparence."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:191
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:196
 msgid "Fork maintenance release (development continued from v67):"
 msgstr "Version de maintenance du fork (développement repris depuis la v67) :"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:193
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:198
 msgid "UI polish: welcome screen, header bar, document wizard, preview panel"
 msgstr "Soins apportés à l’interface : écran d’accueil, barre d’en-tête, assistant de documents, panneau d’aperçu"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:194
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:199
 msgid "Refactor gutter rendering and preview panel widgets"
 msgstr "Refonte du rendu de la gouttière et des widgets du panneau d’aperçu"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:195
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:200
 msgid "Add per-PDF theme color matching preference"
 msgstr "Nouvelle préférence d’adaptation des couleurs du thème à chaque PDF"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:196
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:201
 msgid "Default highlight-current-line to on"
 msgstr "Coloration de la ligne actuelle activée par défaut"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:197
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:202
 msgid "Packaging: add standard Debian (.deb) build flow"
 msgstr "Empaquetage : ajout d’un flux de construction Debian (.deb) standard"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:203
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:208
 msgid "Modernize GUI to latest GTK4 and libadwaita standards:"
 msgstr "Modernisation de l’interface graphique aux dernières normes GTK4 et libadwaita :"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:205
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:210
 msgid "Upgrade to Adw.PreferencesDialog for preferences"
 msgstr "Préférences passées à Adw.PreferencesDialog"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:206
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:211
 msgid "Upgrade to Adw.ShortcutsDialog for keyboard shortcuts"
 msgstr "Raccourcis clavier passés à Adw.ShortcutsDialog"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:207
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:212
 msgid "Replace all deprecated GTK4 API calls"
 msgstr "Remplacement de tous les appels GTK4 API obsolètes"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:208
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:213
 msgid "Update Flatpak runtime to GNOME 48"
 msgstr "Runtime Flatpak mis à jour vers GNOME 48"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:214
+#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:219
 msgid "Mostly bugfixes, ..."
 msgstr "Principalement des corrections de bogues, …"
 
@@ -332,32 +336,32 @@ msgstr "tape des URL avec la commande \\\\url{..} sans les échapper."
 msgid "enables colored text."
 msgstr "permet d'utiliser du texte en couleur."
 
-#: setzer/ai_fix/agent_runner.py:313
+#: setzer/ai_fix/agent_runner.py:312
 msgid "Terminal executable not found: {}"
 msgstr "Exécutable de terminal introuvable : {}"
 
-#: setzer/ai_fix/agent_runner.py:315
+#: setzer/ai_fix/agent_runner.py:314
 msgid "Failed to launch terminal: {}"
 msgstr "Échec du lancement du terminal : {}"
 
-#: setzer/ai_fix/agent_runner.py:337 setzer/ai_fix/agent_runner.py:359
+#: setzer/ai_fix/agent_runner.py:336 setzer/ai_fix/agent_runner.py:358
 msgid "No terminal emulator available. Install gnome-terminal / xterm or set a custom terminal in Preferences."
 msgstr "Aucun émulateur de terminal disponible. Installez gnome-terminal / xterm ou définissez un terminal personnalisé dans les Préférences."
 
-#: setzer/ai_fix/agent_runner.py:405
+#: setzer/ai_fix/agent_runner.py:404
 msgid "Launched {} in terminal. Prompt copied to clipboard — paste it there."
 msgstr "{} lancé dans le terminal. L'invite a été copiée dans le presse-papiers — collez-la là-bas."
 
-#: setzer/ai_fix/agent_runner.py:406 setzer/ai_fix/agent_runner.py:439
+#: setzer/ai_fix/agent_runner.py:405 setzer/ai_fix/agent_runner.py:438
 msgid "Launched {} in terminal."
 msgstr "{} lancé dans le terminal."
 
-#: setzer/ai_fix/agent_runner.py:429
+#: setzer/ai_fix/agent_runner.py:428
 #, python-brace-format
 msgid "{tool} has no executable configured. Set one in Preferences → General → AI Settings."
 msgstr "{tool} n’a aucun exécutable configuré. Définissez-en un dans Préférences → Général → Paramètres de l’IA."
 
-#: setzer/ai_fix/agent_runner.py:432 setzer/ai_fix/agent_session.py:146
+#: setzer/ai_fix/agent_runner.py:431 setzer/ai_fix/agent_session.py:146
 #, python-brace-format
 msgid "{tool} is not available on this system. Check the executable name in Preferences → General → AI Settings."
 msgstr "{tool} n’est pas disponible sur ce système. Vérifiez le nom de l’exécutable dans Préférences → Général → Paramètres de l’IA."
