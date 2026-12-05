@@ -50,7 +50,8 @@ class UpdatePageDialog(Adw.Dialog):
 
         self.set_title(_('Check for Updates'))
         # M 档 600（docs/ui-guidelines.md §6.5）；420 给 compact StatusPage
-        # 的图标 + 标题 + 说明 + 按钮留出稳定高度，避免状态切换时窗口跳动。
+        # 的图标 + 标题 +（错误态才有的）说明 + 按钮留出稳定高度，避免
+        # 状态切换时窗口跳动。
         self.set_content_width(600)
         self.set_content_height(420)
 
@@ -66,41 +67,44 @@ class UpdatePageDialog(Adw.Dialog):
     def show_available(self, version, url, current):
         self._version = version
         self._url = url or RELEASES_URL
+        # 版本对比写进主标题，不再配副标题：原副标题后半句（去 Releases
+        # 页下载）和下方的「Open Releases Page」按钮是同一句话。
         self._set_state(
             'dialog-information-symbolic',
-            _('NeoSetzer {version} is available').format(version=version),
-            _('You are using {current}. Open the GitHub Releases page to '
-              'download the new version.').format(
-                  current=display_version(current)))
+            _('NeoSetzer {version} is available, you are using {current}').format(
+                version=version, current=display_version(current)))
         self._add_available_buttons()
 
     def show_up_to_date(self, current):
         self._version = ''
         self._url = RELEASES_URL
         self._set_state(
-            'emblem-ok-symbolic',
-            _('NeoSetzer is up to date'),
-            _('You are using the latest version ({current}).').format(
+            # emblem-ok-symbolic 在新版 Adwaita 里已移除（无该名称 → 显示
+            # image-missing 占位图），改用应用自带的 circle-check-symbolic
+            # （GNOME Icon Library / icon-development-kit 同款 Grappa 图标）。
+            'circle-check-symbolic',
+            _('NeoSetzer is up to date, you are using {current}').format(
                 current=display_version(current)))
         self._add_check_button(_('Check Again'))
 
     def show_error(self, url=None):
         if url:
             self._url = url
+        # 错误态是全页里唯一保留副标题的一档：主标题只说「失败了」，不下
+        # 结论；「检查网络」是可行动信息，且不与「Try Again」按钮重复。
         self._set_state(
             'dialog-error-symbolic',
             _('Could not check for updates'),
-            _('Check your internet connection and try again.'))
+            _('Check your internet connection.'))
         self._add_error_buttons()
 
     def _build(self):
         toolbar = Adw.ToolbarView()
         header = Adw.HeaderBar()
-        # 自建 headerbar 的 Adw.Dialog：禁用默认 X，只保留一个手动关闭入口。
-        header.set_show_end_title_buttons(False)
-        close_button = Gtk.Button(label=_('Close'))
-        close_button.connect('clicked', lambda button: self.close())
-        header.pack_start(close_button)
+        # 关闭入口用 Adw.Dialog 的默认右上角 X（AdwHeaderBar 置于 Dialog 内
+        # 会自动确保有一个且仅有一个关闭按钮），不再另放文字 Close，避免
+        # 出现两条关闭路径。
+        header.set_show_start_title_buttons(False)
         header.set_title_widget(Adw.WindowTitle(title=_('Check for Updates')))
         toolbar.add_top_bar(header)
 
@@ -142,14 +146,6 @@ class UpdatePageDialog(Adw.Dialog):
         title = Gtk.Label(label=_('Checking for updates…'))
         title.add_css_class('title-2')
         box.append(title)
-
-        description = Gtk.Label(
-            label=_('Looking for the latest release on GitHub.'))
-        description.add_css_class('dimmed')
-        description.set_wrap(True)
-        description.set_justify(Gtk.Justification.CENTER)
-        description.set_max_width_chars(40)
-        box.append(description)
         return box
 
     def _build_result_page(self):
@@ -161,9 +157,11 @@ class UpdatePageDialog(Adw.Dialog):
         self.status_page.set_child(self.button_box)
         return self.status_page
 
-    def _set_state(self, icon_name, title, description):
+    def _set_state(self, icon_name, title, description=None):
         self.status_page.set_icon_name(icon_name)
         self.status_page.set_title(title)
+        # 同一个 status_page 跨状态复用：无副标题的状态必须显式传 None
+        # 清空，否则上一态（错误态）的副标题会残留。
         self.status_page.set_description(description)
         self._clear_buttons()
         self.stack.set_visible_child_name('result')

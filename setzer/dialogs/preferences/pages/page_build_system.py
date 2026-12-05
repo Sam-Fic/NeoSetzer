@@ -299,7 +299,7 @@ class PageBuildSystem(object):
             tooltip = _('Checking whether {command} is available…').format(command=command)
             install_row.set_visible(False)
         elif status == 'ok':
-            icon.set_from_icon_name('emblem-ok-symbolic')
+            icon.set_from_icon_name('circle-check-symbolic')
             if version:
                 tooltip = _('{version}\nPath: {path}').format(version=version, path=path)
             else:

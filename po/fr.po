@@ -494,7 +494,7 @@ msgstr "Le processus de l'agent va s'arrêter et la conversation sera perdue."
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:495
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:635
 #: setzer/dialogs/preferences/pages/page_snippets.py:75
-#: setzer/dialogs/preferences/pages/page_snippets.py:230
+#: setzer/dialogs/preferences/pages/page_snippets.py:178
 #: setzer/dialogs/project_build_configuration_viewgtk.py:159
 #: setzer/dialogs/project_build_configuration_viewgtk.py:320
 #: setzer/dialogs/project_build_configuration_viewgtk.py:340
@@ -515,8 +515,7 @@ msgstr "Annuler"
 #: setzer/ai_fix/agent_terminal_tabs.py:288 setzer/app/exception_handler.py:61
 #: setzer/dialogs/document_wizard/document_wizard.py:443
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:368
-#: setzer/dialogs/update_page/update_page.py:101
-#: setzer/document/preview/diff_change_dialog.py:110
+#: setzer/document/preview/diff_change_dialog.py:118
 msgid "Close"
 msgstr "Fermer"
 
@@ -670,7 +669,7 @@ msgstr "Ouvrir un document"
 #: setzer/dialogs/document_wizard/document_wizard.py:396
 #: setzer/dialogs/preferences/pages/page_appearance.py:1017
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:171
-#: setzer/dialogs/preferences/pages/page_snippets.py:232
+#: setzer/dialogs/preferences/pages/page_snippets.py:181
 #: setzer/dialogs/project_build_configuration_viewgtk.py:162
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:105
 msgid "Save"
@@ -1608,7 +1607,7 @@ msgstr "Utilisez le bouton + pour en ajouter une."
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:1473
 #: setzer/dialogs/document_wizard/pages/page_letter_settings.py:234
 #: setzer/dialogs/document_wizard/pages/page_letter_settings.py:282
-#: setzer/dialogs/preferences/pages/page_snippets.py:190
+#: setzer/dialogs/preferences/pages/page_snippets.py:199
 msgid "Name"
 msgstr "Nom"
 
@@ -6125,15 +6124,15 @@ msgstr "Supprimer le snippet"
 msgid "Edit snippet"
 msgstr "Modifier le snippet"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:195
+#: setzer/dialogs/preferences/pages/page_snippets.py:204
 msgid "Trigger"
 msgstr "Déclencheur"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:200
+#: setzer/dialogs/preferences/pages/page_snippets.py:209
 msgid "Snippet body"
 msgstr "Contenu du snippet"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:214
+#: setzer/dialogs/preferences/pages/page_snippets.py:223
 msgid "Use • to place the cursor after inserting the snippet."
 msgstr "Utiliser • pour placer le curseur après l'insertion du snippet."
 
@@ -6414,65 +6413,52 @@ msgid "Words ignored for the current session. They are not saved and will be che
 msgstr "Mots ignorés pour la session en cours. Ils ne sont pas enregistrés et seront de nouveau vérifiés après redémarrage."
 
 #: setzer/dialogs/update_page/update_page.py:51
-#: setzer/dialogs/update_page/update_page.py:104
+#: setzer/dialogs/update_page/update_page.py:108
 msgid "Check for Updates"
 msgstr "Rechercher des mises à jour"
 
-#: setzer/dialogs/update_page/update_page.py:71
+#: setzer/dialogs/update_page/update_page.py:74
 #, python-brace-format
-msgid "NeoSetzer {version} is available"
-msgstr "NeoSetzer {version} est disponible"
+msgid "NeoSetzer {version} is available, you are using {current}"
+msgstr "NeoSetzer {version} est disponible, vous utilisez {current}"
 
-#: setzer/dialogs/update_page/update_page.py:72
+#: setzer/dialogs/update_page/update_page.py:86
 #, python-brace-format
-msgid "You are using {current}. Open the GitHub Releases page to download the new version."
-msgstr "Vous utilisez {current}. Ouvrez la page des versions de GitHub pour télécharger la nouvelle version."
+msgid "NeoSetzer is up to date, you are using {current}"
+msgstr "NeoSetzer est à jour, vous utilisez {current}"
 
-#: setzer/dialogs/update_page/update_page.py:82
-msgid "NeoSetzer is up to date"
-msgstr "NeoSetzer est à jour"
-
-#: setzer/dialogs/update_page/update_page.py:83
-#, python-brace-format
-msgid "You are using the latest version ({current})."
-msgstr "Vous utilisez la dernière version ({current})."
-
-#: setzer/dialogs/update_page/update_page.py:85
-#: setzer/dialogs/update_page/update_page.py:192
+#: setzer/dialogs/update_page/update_page.py:88
+#: setzer/dialogs/update_page/update_page.py:190
 msgid "Check Again"
 msgstr "Vérifier à nouveau"
 
-#: setzer/dialogs/update_page/update_page.py:92
+#: setzer/dialogs/update_page/update_page.py:97
 msgid "Could not check for updates"
 msgstr "Impossible de rechercher des mises à jour"
 
-#: setzer/dialogs/update_page/update_page.py:93
-msgid "Check your internet connection and try again."
-msgstr "Vérifiez votre connexion internet et réessayez."
+#: setzer/dialogs/update_page/update_page.py:98
+msgid "Check your internet connection."
+msgstr "Vérifiez votre connexion internet."
 
-#: setzer/dialogs/update_page/update_page.py:142
+#: setzer/dialogs/update_page/update_page.py:146
 msgid "Checking for updates…"
 msgstr "Recherche de mises à jour…"
 
-#: setzer/dialogs/update_page/update_page.py:147
-msgid "Looking for the latest release on GitHub."
-msgstr "Recherche de la dernière version sur GitHub."
-
-#: setzer/dialogs/update_page/update_page.py:184
-#: setzer/dialogs/update_page/update_page.py:206
+#: setzer/dialogs/update_page/update_page.py:182
+#: setzer/dialogs/update_page/update_page.py:204
 msgid "Open Releases Page"
 msgstr "Ouvrir la page des versions"
 
-#: setzer/dialogs/update_page/update_page.py:194
+#: setzer/dialogs/update_page/update_page.py:192
 msgid "Skip This Version"
 msgstr "Ignorer cette version"
 
-#: setzer/dialogs/update_page/update_page.py:201
+#: setzer/dialogs/update_page/update_page.py:199
 #: setzer/document/preview/preview_viewgtk.py:259
 msgid "Try Again"
 msgstr "Réessayer"
 
-#: setzer/dialogs/update_page/update_page.py:226
+#: setzer/dialogs/update_page/update_page.py:224
 msgid "Could not open the releases page."
 msgstr "Impossible d'ouvrir la page des versions."
 
@@ -6876,7 +6862,7 @@ msgid "The earlier text will be written back to the document. You can undo it af
 msgstr "Le texte antérieur sera réécrit dans le document. Vous pourrez l’annuler ensuite."
 
 #: setzer/document/preview/diff_change_dialog.py:77
-#: setzer/document/preview/diff_change_dialog.py:122
+#: setzer/document/preview/diff_change_dialog.py:127
 msgid "Revert"
 msgstr "Rétablir"
 
@@ -6884,39 +6870,39 @@ msgstr "Rétablir"
 msgid "Change {}"
 msgstr "Modification {}"
 
-#: setzer/document/preview/diff_change_dialog.py:127
+#: setzer/document/preview/diff_change_dialog.py:132
 msgid "Write this block back to the earlier text (undoable)"
 msgstr "Réécrire ce bloc dans le texte antérieur (annulable)"
 
-#: setzer/document/preview/diff_change_dialog.py:129
+#: setzer/document/preview/diff_change_dialog.py:134
 msgid "Write this block back to the file on disk (cannot be undone with Ctrl+Z)"
 msgstr "Réécrire ce bloc dans le fichier sur disque (irréversible avec Ctrl+Z)"
 
-#: setzer/document/preview/diff_change_dialog.py:134
+#: setzer/document/preview/diff_change_dialog.py:139
 msgid "Accept"
 msgstr "Accepter"
 
-#: setzer/document/preview/diff_change_dialog.py:137
+#: setzer/document/preview/diff_change_dialog.py:142
 msgid "Stop marking this block; the document is not changed"
 msgstr "Cesser de marquer ce bloc ; le document n’est pas modifié"
 
-#: setzer/document/preview/diff_change_dialog.py:173
+#: setzer/document/preview/diff_change_dialog.py:178
 msgid "Before"
 msgstr "Avant"
 
-#: setzer/document/preview/diff_change_dialog.py:175
+#: setzer/document/preview/diff_change_dialog.py:180
 msgid "After"
 msgstr "Après"
 
-#: setzer/document/preview/diff_change_dialog.py:177
+#: setzer/document/preview/diff_change_dialog.py:182
 msgid "No text recorded for this change"
 msgstr "Aucun texte enregistré pour cette modification"
 
-#: setzer/document/preview/diff_change_dialog.py:228
+#: setzer/document/preview/diff_change_dialog.py:233
 msgid "Typeset"
 msgstr "Mis en page"
 
-#: setzer/document/preview/diff_change_dialog.py:262
+#: setzer/document/preview/diff_change_dialog.py:267
 msgid "No typeset crop available"
 msgstr "Aucun extrait mis en page disponible"
 
