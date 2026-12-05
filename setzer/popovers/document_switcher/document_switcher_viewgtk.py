@@ -61,7 +61,6 @@ class DocumentSwitcherView(object):
         # 欢迎页执行同一动作；没有条目时随分组一起隐藏。
         self.recent_group = Adw.PreferencesGroup()
         self.recent_clear_button = Gtk.Button(label=_('Clear All'))
-        self.recent_clear_button.add_css_class('flat')
         self.recent_clear_button.add_css_class('destructive-action')
         self.recent_clear_button.set_valign(Gtk.Align.CENTER)
         self.recent_clear_button.set_action_name('win.clear-recent-documents')

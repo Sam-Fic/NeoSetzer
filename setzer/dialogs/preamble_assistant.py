@@ -137,6 +137,11 @@ class PreambleAssistantDialog(DialogView):
 
     def present(self, document):
         self.document = document
+        # 懒加载守卫：会话恢复出来的非活跃文档（项目 root 常见）内容尚未读盘，
+        # 此时 get_all_text() 拿到的是空缓冲区，分析结果必然是「没有可建议的
+        # 宏包」——假阴性。与 Document.save_to_disk 同款处理：先同步加载再分析。
+        if getattr(document, '_content_pending', False):
+            document._load_content_if_pending()
         packages_detailed = getattr(document.parser, 'symbols', {}).get(
             'packages_detailed', {})
         self.suggestions = PreambleAssistant.suggest(

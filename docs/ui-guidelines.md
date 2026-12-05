@@ -382,18 +382,9 @@ Diff 面板（PDF 矩形高亮与文本详情共用一套管线）按「审阅�
 
 ### 6.1 弹窗组件
 
-关闭入口按**标题栏上有没有确认动作**二选一，任何情况下都不能出现两个关闭入口：
+使用 `Adw.Dialog`、`Adw.PreferencesDialog` 等弹窗组件时，禁止同时保留系统默认右上角关闭按钮（右上角 X）和手动添加的 Close/Cancel 按钮。自建 `Adw.HeaderBar` 的弹窗（`Adw.Dialog` + headerbar 内容）必须在该 **`Adw.HeaderBar`** 上调用 `set_show_end_title_buttons(False)` 禁用默认关闭按钮，仅保留单一手动关闭入口——这是 HeaderBar 的 API，`Adw.Dialog` 本身没有；`Adw.PreferencesDialog` 自带标题栏结构，不适用本条。
 
-| 标题栏上的动作 | 关闭入口 | 实现 |
-|------|------|------|
-| 只有关闭／取消语义：状态页、只读预览、通知型弹窗 | 原生右上角 X | 不调用 `set_show_end_title_buttons`——`AdwHeaderBar` 放在 `Adw.Dialog` 里会自动补一个且只有一个关闭按钮，Esc 由 `Adw.Dialog` 原生处理 |
-| 有确认动作：取消／关闭 + 保存／插入／应用／发送 | 两个文字按钮，左取消、右确认 | `set_show_start_title_buttons(False)` + `set_show_end_title_buttons(False)`，再 `pack_start(取消)`、`pack_end(确认)` |
-
-理由：X 是全平台的肌肉记忆，只有关闭语义时它就是最短路径，再放一个文字 Close 等于同一语义两个入口；一旦有了确认动作，取消和确认必须成对、可读，此时 X 只会把「点右上角 = 取消」变成一条隐式规则，并制造第二条关闭路径。
-
-三种错误写法：① 同时保留 X 和文字 Close/Cancel；② 有确认动作却让 X 兼任取消；③ 标题栏只有 Close/取消，却禁用 X 自己画一个。取消/确认一律放标题栏，正文底部不再放同一组按钮。
-
-`set_show_end_title_buttons` 是 `Adw.HeaderBar` 的 API，`Adw.Dialog` 本身没有；`Adw.PreferencesDialog` 自带标题栏结构，不适用本条。
+例外：无手动关闭按钮的弹窗不调用本 API——默认 X 就是唯一的关闭入口，禁用它会移除唯一的入口（先例：构建日志、Add / Remove Packages、检查更新）。检查更新是状态页型弹窗（`Adw.StatusPage` + 按钮列，没有 Cancel/Close 文字按钮），右上角 X 即唯一入口，Esc 由 `Adw.Dialog` 原生处理。
 
 ### 6.2 HeaderBar 按钮布局
 
@@ -404,8 +395,6 @@ Diff 面板（PDF 矩形高亮与文本详情共用一套管线）按「审阅�
 | 右侧 | 主确认按钮 | 带 `suggested-action` 样式 |
 
 即 HIG 的 action dialog 形态：标题栏两颗主按钮，Cancel 在左、肯定按钮在右。肯定按钮用具体动词（Insert / Save / Include），禁用 OK / Done 这类泛化标签。Cancel 不加 `.flat`——官方样式里 headerbar 只有图标按钮默认扁平，文字按钮自带淡底就是官方长相。
-
-**条件性确认动作**也要守这条：动作按钮按运行条件显隐时（先例：[diff_change_dialog.py](../setzer/document/preview/diff_change_dialog.py) 的 Revert/Accept 取决于这次改动能不能撤销），两个动作都被隐藏的那一刻标题栏只剩关闭语义，必须退回原生 X，不能留一个孤零零的文字 Close。
 
 行为细则（HIG dialogs / buttons 页口径）：
 

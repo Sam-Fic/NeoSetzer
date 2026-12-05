@@ -24,9 +24,9 @@
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Adw, Gio, Gtk
+from gi.repository import Adw, Gtk
 
-from setzer.helpers import animation_prefs, toast
+from setzer.helpers import animation_prefs, toast, uri_launcher
 from setzer.helpers.update_check import RELEASES_URL, version_key
 
 
@@ -216,10 +216,8 @@ class UpdatePageDialog(Adw.Dialog):
         self.close()
 
     def _on_open_clicked(self, button):
-        try:
-            opened = Gio.AppInfo.launch_default_for_uri(self._url, None)
-        except Exception:
-            opened = False
+        # 走 uri_launcher：沙盒里 Gio.AppInfo 看不到宿主的浏览器。
+        opened = uri_launcher.open_uri(self._url, self)
         if not opened:
             toast.show(_('Could not open the releases page.'), timeout=5,
                        overlay=self.toast_overlay)

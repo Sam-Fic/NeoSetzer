@@ -4,8 +4,3 @@
 # GitHub blame 视图自动跳过此提交；本地生效：
 #   git config blame.ignoreRevsFile .git-blame-ignore-revs
 6fab5ec42364c26d7a00173785094415272a9785
-
-# d27f4b50 i18n: 仅刷新 po 的源码行号引用（无译文变化）
-#
-# 纯机械变更（#: occurrence 行号随源码位移刷新），无语义与译文改动。
-d27f4b50
