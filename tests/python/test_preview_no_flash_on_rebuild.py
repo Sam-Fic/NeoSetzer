@@ -11,9 +11,11 @@
 # 纸张尺寸变化）仍照旧作废重建，因为那时旧布局确实是错的。
 
 import ast
+import math
 import os
 import unittest
 from pathlib import Path
+from types import MethodType
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -25,9 +27,10 @@ def load_load_pdf(namespace):
     tree = ast.parse(source.read_text(encoding='utf-8'))
     cls = next(node for node in tree.body
                if isinstance(node, ast.ClassDef) and node.name == 'Preview')
-    fn = next(node for node in cls.body
-              if isinstance(node, ast.FunctionDef) and node.name == 'load_pdf')
-    exec(compile(ast.Module(body=[fn], type_ignores=[]), str(source), 'exec'), namespace)
+    names = {'load_pdf', '_calculate_vertical_margin'}
+    methods = [node for node in cls.body
+               if isinstance(node, ast.FunctionDef) and node.name in names]
+    exec(compile(ast.Module(body=methods, type_ignores=[]), str(source), 'exec'), namespace)
     return namespace['load_pdf']
 
 
@@ -44,6 +47,7 @@ def make_namespace(document):
         'Poppler': mock.Mock(),
         'GLib': mock.Mock(filename_to_uri=lambda p: 'uri:' + p),
         'ExternalPdfState': mock.Mock(CURRENT='current'),
+        'math': math,
     }
 
 
@@ -73,6 +77,7 @@ class LayoutRetentionTest(unittest.TestCase):
             page = mock.Mock()
             width, height = self.sizes[index]
             page.get_size.return_value = mock.Mock(width=width, height=height)
+            page.get_text_layout.return_value = (True, [])
             return page
         self.new_document.get_n_pages.return_value = len(self.sizes)
         self.new_document.get_page.side_effect = get_page
@@ -80,6 +85,8 @@ class LayoutRetentionTest(unittest.TestCase):
         ns = make_namespace(self.new_document)
         load_pdf = load_load_pdf(ns)
         preview = make_preview(before_sizes, with_layout=with_layout)
+        preview._calculate_vertical_margin = MethodType(
+            ns['_calculate_vertical_margin'], preview)
         ns['Poppler'].Document.new_from_file.return_value = self.new_document
         preview._external_pdf_tracker = mock.Mock()
         load_pdf(preview)

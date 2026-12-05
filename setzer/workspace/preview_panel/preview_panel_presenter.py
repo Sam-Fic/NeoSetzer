@@ -209,15 +209,24 @@ class PreviewPanelPresenter(object):
         # 该起编译器。
         self._stop_snippet_tracking()
 
+        # 子 tex 映射会激活另一个源码文档，但 PDF 目标通常仍是同一个
+        # root Preview。重连其信号不等于切换 PDF，不能在这时退出框选工具。
+        document = self._preview_target()
+        new_preview = getattr(document, 'preview', None) if document is not None else None
+
         if self._connected_preview is not None:
             if not self._connected_is_typst:
                 self._connected_preview.disconnect('area_mode_changed', self.on_area_mode_changed)
-                self._connected_preview.set_area_select_mode(False)
+                if self._connected_preview is not new_preview:
+                    # 真正离开这份 PDF 时才复位旧工具；同一 Preview 重入
+                    # （如打开映射到的子文件）保持连续框选状态与当前区域。
+                    self._connected_preview.set_area_select_mode(False)
             self._connected_preview.disconnect('pdf_changed', self.on_pdf_changed)
             if not self._connected_is_typst:
                 self._connected_preview.disconnect('position_changed', self.on_position_changed)
                 self._connected_preview.disconnect('layout_changed', self.on_layout_changed)
                 self._connected_preview.disconnect('pdf_stale_changed', self.on_pdf_stale_changed)
+                self._connected_preview.disconnect('pdf_stale_hint', self.on_pdf_stale_hint)
                 self._connected_preview.disconnect('diff_state_changed', self.on_diff_state_changed)
                 self._connected_preview.disconnect('diff_position_changed', self.on_diff_position_changed)
                 self._connected_preview.zoom_manager.disconnect('zoom_level_changed', self.on_zoom_level_changed)
@@ -285,6 +294,7 @@ class PreviewPanelPresenter(object):
                     doc_preview.connect('position_changed', self.on_position_changed)
                     doc_preview.connect('layout_changed', self.on_layout_changed)
                     doc_preview.connect('pdf_stale_changed', self.on_pdf_stale_changed)
+                    doc_preview.connect('pdf_stale_hint', self.on_pdf_stale_hint)
                     doc_preview.connect('diff_state_changed', self.on_diff_state_changed)
                     doc_preview.connect('diff_position_changed', self.on_diff_position_changed)
                     doc_preview.zoom_manager.connect('zoom_level_changed', self.on_zoom_level_changed)
@@ -309,11 +319,17 @@ class PreviewPanelPresenter(object):
         self.view.magnifier_toggle.set_sensitive(available and not active)
 
     def _area_tool_available(self):
-        doc_preview = getattr(self.document, 'preview', None) if self.document is not None else None
+        doc_preview = self._displayed_pdf_preview()
         has_pdf = doc_preview is not None and doc_preview.poppler_document is not None
         return (has_pdf and self.mode == 'pdf'
                 and not getattr(doc_preview, 'showing_diff_pdf', False)
                 and is_ai_agent_enabled(self.workspace.settings))
+
+    def _displayed_pdf_preview(self):
+        '''当前实际展示的 PDF Preview；子 tex 激活时仍取 root 目标。'''
+        if self.mode == 'pdf' and self._connected_preview is not None:
+            return self._connected_preview
+        return getattr(self.document, 'preview', None) if self.document is not None else None
 
     def _sync_area_tool(self, doc_preview, has_pdf, hide_for_mode):
         available = (not hide_for_mode and has_pdf
@@ -1225,10 +1241,16 @@ class PreviewPanelPresenter(object):
         self.update_label()
 
     def on_pdf_stale_changed(self, preview):
-        # 构建失败未产出 PDF 时在页码区显示红色提示；下次构建成功（set_pdf_filename
-        # 清除 stale）时隐藏。由 preview.set_pdf_is_stale 触发。
+        # 构建失败未产出 PDF 时在页码区显示红色提示；只有新 PDF 成功加载
+        # 提交（load_pdf 清除 stale）或预览清空时才隐藏。由
+        # preview.set_pdf_is_stale 触发。
         self.update_label()
         self.update_buttons()
+
+    def on_pdf_stale_hint(self, preview):
+        # stale 状态未变、但构建模式（自动/手动）可能已变：只重算提示显隐，
+        # 不重复刷新按钮与批注。
+        self.update_label()
 
     def on_zoom_level_changed(self, preview):
         self.update_label()

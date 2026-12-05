@@ -85,8 +85,8 @@ class Preview(Observable):
         # 编译全程预览区一直显示上一次编译好的 PDF。
         self._suppress_monitor_for_build = False
         # 构建失败但保留旧 PDF 时为 True：预览面板据此显示「构建失败，显示的是
-        # 上一次成功的 PDF」横幅，避免用户误以为构建成功。由 build_system 置 True，
-        # set_pdf_filename / reset_pdf_data 置 False。
+        # 上一次成功的 PDF」横幅，避免用户误以为构建成功。由 build_system 或
+        # PDF 加载失败路径置 True，成功提交新文档 / reset_pdf_data 置 False。
         self.pdf_is_stale = False
         self.recolor_pdf = self.document.settings.get_value('preferences', 'recolor_pdf')
         # 放大镜开关（预览工具栏切换按钮，preferences/use_magnifier）。
@@ -330,22 +330,29 @@ class Preview(Observable):
         if self._external_pdf_tracker.set_pdf_filename(pdf_filename):
             self._stop_external_pdf_monitor()
             self._set_external_pdf_state(ExternalPdfState.CURRENT)
-        # 新 PDF 产出（构建成功或文档打开时发现已有 PDF）：清除 stale 标记。
-        # 即使 filename 相同（重建同一文件），只要构建产出了新 PDF 就不算 stale。
-        if self.pdf_is_stale:
-            self.set_pdf_is_stale(False)
+        # stale 标记不能在这里清除：构建器报告 pdf_filename 只代表磁盘上
+        # 有候选产物，Poppler 仍可能拒绝它。只有 load_pdf 成功提交新文档后
+        # 才清除；加载失败时继续保留“显示上一次成功 PDF”的状态。
 
     def set_pdf_is_stale(self, stale):
         '''标记预览显示的 PDF 是否来自之前成功的构建（当前构建失败未产出 PDF）。
 
         build_system.parse_result 在构建未产出 PDF 但旧 PDF 仍显示时置 True；
-        set_pdf_filename（新 PDF 产出）与 reset_pdf_data（无 PDF）置 False。
+        load_pdf 成功提交新文档或 reset_pdf_data（无 PDF）时置 False。
         预览面板据此显示/隐藏「构建失败，显示的是上一次成功的 PDF」横幅。
-        仅在状态变化时发 change_code，避免无谓的通知。
+        状态变化发 pdf_stale_changed；状态未变但仍在失败时发轻量
+        pdf_stale_hint，让面板按当前自动/手动构建模式重算提示显隐。
         '''
         if self.pdf_is_stale != stale:
             self.pdf_is_stale = stale
             self.add_change_code('pdf_stale_changed')
+        elif stale:
+            # 状态没变但仍在失败构建：提示的显隐还取决于“是否 PhiTeX 常驻
+            # 自动构建”（见 PreviewPanelPresenter._hide_stale_banner）。该模式
+            # 可随手动 F5 / 偏好切换而变，这里发一条只驱动面板重算的轻量
+            # 通知，避免横幅停在上一模式的显示状态。不走 pdf_stale_changed：
+            # 那会让批注刷新在每 150ms 一轮的自动构建里被反复触发。
+            self.add_change_code('pdf_stale_hint')
 
     def _set_external_pdf_state(self, state):
         '''Publish persistent external-PDF state only when it actually changes.'''
@@ -1364,6 +1371,35 @@ class Preview(Observable):
             except Exception:
                 new_document = None
 
+        # 先完整读取并校验新文档，再改动当前预览。Poppler 可能接受零页或
+        # 页面尺寸异常的文档；先替换 self.poppler_document 再读首页会把旧
+        # 文档和旧几何一起丢掉，失败构建就可能把预览变成空白。
+        new_page_sizes = None
+        new_vertical_margin = None
+        if new_document is not None:
+            try:
+                page_count = new_document.get_n_pages()
+                if page_count <= 0:
+                    raise ValueError('PDF has no pages')
+                new_page_sizes = []
+                for page_number in range(page_count):
+                    page = new_document.get_page(page_number)
+                    size = page.get_size()
+                    width = float(size.width)
+                    height = float(size.height)
+                    if (not math.isfinite(width) or not math.isfinite(height)
+                            or width <= 0 or height <= 0):
+                        raise ValueError('PDF page has invalid dimensions')
+                    new_page_sizes.append((width, height))
+                new_vertical_margin = self._calculate_vertical_margin(
+                    new_document, new_page_sizes)
+            except Exception:
+                # 旧文档、旧 page_sizes、旧 layout 与渲染缓存均保持不动，
+                # 由下方分支报告加载失败并继续显示上一次成功的 PDF。
+                new_document = None
+                new_page_sizes = None
+                new_vertical_margin = None
+
         if new_document != None:
             # a new PDF was loaded successfully -- replace the old one.
             self.poppler_document = new_document
@@ -1408,13 +1444,10 @@ class Preview(Observable):
             self.block_selection = None
             self._area_image_rects_cache = dict()
             self.clear_area_for_context_change()
-            self.page_sizes = []
-            for i in range(self.poppler_document.get_n_pages()):
-                size = self.poppler_document.get_page(i).get_size()
-                self.page_sizes.append((size.width, size.height))
+            self.page_sizes = new_page_sizes
             self.page_width, self.page_height = self.page_sizes[0]
             self.page_heights = [height for width, height in self.page_sizes]
-            self.update_vertical_margin()
+            self.vertical_margin = new_vertical_margin
             # layout 只在几何真的变了时才作废。增量重编译（PhiTeX 一次编辑后
             # 页数与页面尺寸不变）是常态，原先每次构建都置 None：draw 见
             # layout is None 会"建完布局就直接返回、这一帧什么都不画"，于是每
@@ -1442,6 +1475,9 @@ class Preview(Observable):
                 self._external_pdf_tracker.accept_current_file()
                 self._ensure_external_pdf_monitor()
                 self._set_external_pdf_state(ExternalPdfState.CURRENT)
+                # 只有新文档已通过校验并完整提交，才能解除构建失败标记。
+                if self.pdf_is_stale:
+                    self.set_pdf_is_stale(False)
             self.add_change_code('pdf_changed')
             self.add_change_code('layout_changed')
             return True
@@ -1464,6 +1500,10 @@ class Preview(Observable):
             if external_reload:
                 self._set_external_pdf_state(self._external_pdf_tracker.record_reload_failure())
             else:
+                # 构建器认为有候选 PDF、但 Poppler 拒绝加载时，也要让面板
+                # 保持“正在显示上一次成功 PDF”的提示。
+                if self.pdf_filename is not None:
+                    self.set_pdf_is_stale(True)
                 self.add_change_code('pdf_load_failed')
         return False
 
@@ -1533,14 +1573,20 @@ class Preview(Observable):
         self.add_change_code('layout_changed')
 
     def update_vertical_margin(self):
+        if self.poppler_document is None or not self.page_sizes:
+            return
+        self.vertical_margin = self._calculate_vertical_margin(
+            self.poppler_document, self.page_sizes)
+
+    def _calculate_vertical_margin(self, document, page_sizes):
+        '''在提交新文档前计算文字边距；单页文本解析失败不影响整份 PDF。'''
         # 均匀采样最多 10 页（含首页/末页），取每页最小 x1 的中位数作为
         # 垂直边距。原实现仅扫前 3 页取全局最小值——若前 3 页是标题页/目录页
         # （边距与正文不同，如全宽标题或居中文字），边距会被错误计算。
         # 中位数对异常页更鲁棒：单个标题页的偏小/偏大 x1 不会左右结果。
-        n_pages = self.poppler_document.get_n_pages()
+        n_pages = len(page_sizes)
         if n_pages == 0:
-            self.vertical_margin = self.page_width - 20
-            return
+            return page_sizes[0][0] - 20 if page_sizes else 0
 
         max_samples = 10
         if n_pages <= max_samples:
@@ -1551,25 +1597,29 @@ class Preview(Observable):
 
         per_page_mins = []
         for page_number in page_indices:
-            page = self.poppler_document.get_page(page_number)
-            layout = page.get_text_layout()
-            page_width = self.page_sizes[page_number][0]
-            page_min = page_width
-            for rect in layout[1]:
-                if rect.x1 < page_min:
-                    page_min = rect.x1
-            # 仅收集有文本的页面（page_min 被更新过），跳过空白页
-            if page_min < page_width:
-                per_page_mins.append(page_min)
+            page_width = page_sizes[page_number][0]
+            try:
+                page = document.get_page(page_number)
+                layout = page.get_text_layout()
+                page_min = page_width
+                for rect in layout[1]:
+                    if rect.x1 < page_min:
+                        page_min = rect.x1
+                # 仅收集有文本的页面（page_min 被更新过），跳过空白页
+                if page_min < page_width:
+                    per_page_mins.append(page_min)
+            except Exception:
+                # 文字边距只是居中/文字宽度 fit 的辅助信息。坏页或 Poppler
+                # 文本布局异常不应让一份本来可显示的 PDF 被判定为加载失败。
+                continue
 
         if len(per_page_mins) > 0:
             per_page_mins.sort()
             # 中位数：偶数个时取下中位数（margin 精度到 pt 级，两中值差异可忽略）
             current_min = per_page_mins[(len(per_page_mins) - 1) // 2]
         else:
-            current_min = self.page_width
-        current_min -= 20
-        self.vertical_margin = current_min
+            current_min = page_sizes[0][0]
+        return current_min - 20
 
     def scroll_to_position(self, x, y):
         if self.layout == None: return

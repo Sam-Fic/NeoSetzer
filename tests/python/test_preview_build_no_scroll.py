@@ -34,6 +34,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 PREVIEW = ROOT / 'setzer' / 'document' / 'preview' / 'preview.py'
 BUILD_SYSTEM = ROOT / 'setzer' / 'document' / 'build_system' / 'build_system.py'
+PRESENTER = ROOT / 'setzer' / 'workspace' / 'preview_panel' / 'preview_panel_presenter.py'
 
 
 def _load_method(path, class_name, method_name, namespace=None):
@@ -125,6 +126,91 @@ class BuildForwardSyncScrollTest(unittest.TestCase):
         preview = self._run('forward_sync')
         preview.set_synctex_rectangles.assert_called_once()
         self.assertTrue(preview.set_synctex_rectangles.call_args.kwargs['scroll'])
+
+
+class FailedBuildPdfRetentionTest(unittest.TestCase):
+    '''构建失败且没有候选 PDF 时，只标记旧 PDF，不触发重新加载。'''
+
+    def setUp(self):
+        self.method = _load_method(BUILD_SYSTEM, 'BuildSystem', '_consume_build_result',
+                                   {'LaTeXDB': mock.Mock()})
+
+    def test_failed_build_does_not_request_pdf_reload(self):
+        preview = SimpleNamespace(
+            poppler_document=object(),
+            set_pdf_filename=mock.Mock(),
+            set_pdf_is_stale=mock.Mock())
+        document = SimpleNamespace(preview=preview, add_change_code=mock.Mock())
+        model = SimpleNamespace(
+            document=document,
+            show_build_state=mock.Mock(),
+            change_build_state=mock.Mock(),
+            _show_build_error_dialog=mock.Mock())
+        result = {
+            'build': {
+                'pdf_filename': None,
+                'error': 'interpreter_missing',
+                'error_arg': 'pdflatex',
+            },
+            'forward_sync': None,
+            'backward_sync': None,
+        }
+
+        self.method(model, result)
+        preview.set_pdf_filename.assert_not_called()
+        preview.set_pdf_is_stale.assert_called_once_with(True)
+        document.add_change_code.assert_not_called()
+
+
+class StaleBannerLabelTest(unittest.TestCase):
+    '''失败构建保留旧 PDF 时，工具栏必须给出「显示的是上一版」提示。
+
+    该提示只在 PDF 档、非 PhiTeX 常驻自动构建时出现：后者每 150ms 一轮，
+    提示会不停闪合，错误已有行内波浪线与按钮计数表达。'''
+
+    STALE_MESSAGE = 'Build failed — showing the previous PDF'
+
+    def setUp(self):
+        self.method = _load_method(
+            PRESENTER, 'PreviewPanelPresenter', 'update_label',
+            {'_': lambda text: text})
+
+    def _run(self, mode='pdf', stale=True, hide=False, has_pdf=True):
+        preview = SimpleNamespace(
+            pdf_is_stale=stale,
+            is_typst_preview=False,
+            poppler_document=(SimpleNamespace(get_n_pages=lambda: 3)
+                              if has_pdf else None),
+            layout=None,
+            view=SimpleNamespace(
+                content=SimpleNamespace(scrolling_offset_y=0)))
+        stale_label = mock.Mock()
+        model = SimpleNamespace(
+            mode=mode,
+            document=SimpleNamespace(preview=preview),
+            view=SimpleNamespace(
+                page_spin=mock.Mock(),
+                paging_of_label=mock.Mock(),
+                stale_label=stale_label),
+            _hide_stale_banner=lambda document: hide)
+        self.method(model)
+        return stale_label
+
+    def test_banner_shown_while_previous_pdf_is_retained(self):
+        stale_label = self._run()
+        stale_label.set_text.assert_called_once_with(self.STALE_MESSAGE)
+
+    def test_banner_hidden_after_successful_load(self):
+        stale_label = self._run(stale=False)
+        stale_label.set_text.assert_called_once_with('')
+
+    def test_banner_hidden_in_diff_mode(self):
+        stale_label = self._run(mode='diff')
+        stale_label.set_text.assert_called_once_with('')
+
+    def test_banner_suppressed_for_phitex_auto_build(self):
+        stale_label = self._run(hide=True)
+        stale_label.set_text.assert_called_once_with('')
 
 
 if __name__ == '__main__':

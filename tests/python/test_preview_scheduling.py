@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import ast
+import math
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
@@ -204,10 +205,13 @@ class TestPreviewPageSizes(unittest.TestCase):
     def setUp(self):
         self.poppler = Mock()
         cls = load_methods(PREVIEW + 'preview.py', 'Preview',
-                           {'load_pdf', 'reset_pdf_data', 'get_page_height'},
+                           {'load_pdf', 'reset_pdf_data', 'get_page_height',
+                            'update_vertical_margin', '_calculate_vertical_margin',
+                            'set_pdf_is_stale'},
                            Poppler=self.poppler,
                            GLib=SimpleNamespace(filename_to_uri=lambda path: path),
-                           ExternalPdfState=ExternalPdfState)
+                           ExternalPdfState=ExternalPdfState,
+                           math=math)
         self.preview = cls()
         self.preview.pdf_filename = 'test.pdf'
         self.preview.poppler_document = None
@@ -227,8 +231,7 @@ class TestPreviewPageSizes(unittest.TestCase):
         self.preview.page_content_hashes = None
         self.preview._external_pdf_tracker = Mock()
         self.preview._text_layout_cache = {}
-        for name in ('update_vertical_margin', 'clear_text_selection',
-                     'clear_area_for_context_change',
+        for name in ('clear_text_selection', 'clear_area_for_context_change',
                      '_ensure_external_pdf_monitor', '_set_external_pdf_state',
                      '_stop_external_pdf_monitor', 'add_change_code'):
             setattr(self.preview, name, Mock())
@@ -237,13 +240,17 @@ class TestPreviewPageSizes(unittest.TestCase):
         self.poppler.Document.new_from_file.return_value = self.document
 
     def make_document(self, sizes):
-        pages = [SimpleNamespace(get_size=Mock(return_value=SimpleNamespace(width=w, height=h)))
-                 for w, h in sizes]
+        pages = []
+        for width, height in sizes:
+            page = SimpleNamespace(
+                get_size=Mock(return_value=SimpleNamespace(width=width, height=height)),
+                get_text_layout=Mock(return_value=(True, [])))
+            pages.append(page)
         return SimpleNamespace(get_n_pages=lambda: len(pages), get_page=Mock(side_effect=pages.__getitem__))
 
     def test_zoom_and_rotation_reuse_sizes_without_poppler_calls(self):
         self.assertTrue(self.preview.load_pdf())
-        self.assertEqual(self.document.get_page.call_count, len(self.sizes))
+        self.assertGreaterEqual(self.document.get_page.call_count, len(self.sizes))
         self.assertEqual(self.preview.page_sizes, self.sizes)
         self.document.get_page.side_effect = AssertionError('layout reread Poppler page')
         view = SimpleNamespace(get_allocated_width=lambda: 800,
@@ -278,6 +285,66 @@ class TestPreviewPageSizes(unittest.TestCase):
         self.assertEqual(self.preview.get_page_height(0), 200)
         self.assertEqual(self.preview.pdf_version, old_version + 1)
         self.assertEqual(self.preview.formal_pdf_version, old_formal_version + 1)
+
+    def test_zero_page_reload_keeps_previous_document_and_geometry(self):
+        self.assertTrue(self.preview.load_pdf())
+        old_document = self.preview.poppler_document
+        old_sizes = self.preview.page_sizes
+        old_layout = self.preview.layout
+        self.preview.pdf_is_stale = False
+        self.poppler.Document.new_from_file.return_value = self.make_document([])
+
+        self.assertFalse(self.preview.load_pdf())
+        self.assertIs(self.preview.poppler_document, old_document)
+        self.assertIs(self.preview.page_sizes, old_sizes)
+        self.assertIs(self.preview.layout, old_layout)
+        self.assertTrue(self.preview.pdf_is_stale)
+        self.preview.add_change_code.assert_any_call('pdf_load_failed')
+
+    def test_invalid_page_size_keeps_previous_document_and_geometry(self):
+        self.assertTrue(self.preview.load_pdf())
+        old_document = self.preview.poppler_document
+        old_sizes = self.preview.page_sizes
+        broken = self.make_document([(600, 800), (0, 500)])
+        self.poppler.Document.new_from_file.return_value = broken
+
+        self.assertFalse(self.preview.load_pdf())
+        self.assertIs(self.preview.poppler_document, old_document)
+        self.assertIs(self.preview.page_sizes, old_sizes)
+
+    def test_text_layout_failure_does_not_discard_displayable_pdf(self):
+        broken_text = self.make_document([(600, 800)])
+        broken_text.get_page(0).get_text_layout.side_effect = RuntimeError('bad text page')
+        self.poppler.Document.new_from_file.return_value = broken_text
+
+        self.assertTrue(self.preview.load_pdf())
+        self.assertIs(self.preview.poppler_document, broken_text)
+        self.assertEqual(self.preview.page_sizes, [(600, 800)])
+        # 没有可用文字边界时使用整页宽度的回退值。
+        self.assertEqual(self.preview.vertical_margin, 580)
+
+    def test_stale_clears_only_after_successful_pdf_commit(self):
+        self.preview.pdf_is_stale = True
+        self.assertTrue(self.preview.load_pdf())
+        self.assertFalse(self.preview.pdf_is_stale)
+        self.preview.set_pdf_is_stale(True)
+        self.poppler.Document.new_from_file.side_effect = RuntimeError('incomplete PDF')
+        self.assertFalse(self.preview.load_pdf())
+        self.assertTrue(self.preview.pdf_is_stale)
+
+    def test_repeated_stale_marks_emit_lightweight_hint(self):
+        # 连续失败构建时 stale 状态不变，但“是否自动构建”可能已变：
+        # 面板需要一条只重算提示显隐的轻量通知。
+        self.preview.pdf_is_stale = True
+        self.preview.add_change_code.reset_mock()
+        self.preview.set_pdf_is_stale(True)
+        self.preview.add_change_code.assert_called_once_with('pdf_stale_hint')
+
+    def test_repeated_clear_emits_nothing(self):
+        self.preview.pdf_is_stale = False
+        self.preview.add_change_code.reset_mock()
+        self.preview.set_pdf_is_stale(False)
+        self.preview.add_change_code.assert_not_called()
 
     def test_diff_override_does_not_advance_formal_pdf_generation(self):
         self.assertTrue(self.preview.load_pdf())

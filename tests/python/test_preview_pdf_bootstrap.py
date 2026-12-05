@@ -17,6 +17,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -312,6 +313,58 @@ class PanelWiringTest(unittest.TestCase):
     def test_view_is_added_to_the_stack_before_making_it_visible(self):
         '''set_visible_child 对非子控件无效（面板停在旧内容/全空）。'''
         self.assertIn('add_child', self.called_attrs())
+
+
+class PreviewAreaToolReentryTest(unittest.TestCase):
+    '''映射到子 tex 会切换活动源码文档，但 root PDF 可能没变。'''
+
+    def setUp(self):
+        self.show, _ = load_panel_method('set_preview_document', {})
+
+    def make_presenter(self, old_preview, target_document):
+        presenter = mock.Mock()
+        presenter.mode = 'pdf'
+        presenter.diff_preview_mode = 'full'
+        presenter._diff_view_document = None
+        presenter._connected_preview = old_preview
+        presenter._connected_is_typst = False
+        presenter._preview_target.return_value = target_document
+        presenter._target_document.return_value = target_document
+        presenter._diff_document_supported.return_value = True
+        target_document.preview.is_typst_preview = False
+        target_document.preview.view.get_parent.return_value = object()
+        return presenter
+
+    def make_document(self):
+        document = mock.Mock()
+        document.preview = mock.Mock()
+        return document
+
+    def test_same_preview_reentry_keeps_area_tool_active(self):
+        root = self.make_document()
+        presenter = self.make_presenter(root.preview, root)
+        self.show(presenter)
+        root.preview.set_area_select_mode.assert_not_called()
+
+    def test_changing_preview_still_exits_old_area_tool(self):
+        old_preview = mock.Mock()
+        root = self.make_document()
+        presenter = self.make_presenter(old_preview, root)
+        self.show(presenter)
+        old_preview.set_area_select_mode.assert_called_once_with(False)
+
+    def test_tool_remains_available_for_active_child_tex(self):
+        ns = {'is_ai_agent_enabled': lambda settings: True}
+        load_panel_method('_displayed_pdf_preview', ns)
+        available, _ = load_panel_method('_area_tool_available', ns)
+        root_preview = mock.Mock()
+        root_preview.poppler_document = object()
+        root_preview.showing_diff_pdf = False
+        presenter = SimpleNamespace(
+            mode='pdf', _connected_preview=root_preview,
+            document=SimpleNamespace(preview=None), workspace=mock.Mock(),
+            _displayed_pdf_preview=lambda: root_preview)
+        self.assertTrue(available(presenter))
 
 
 if __name__ == '__main__':

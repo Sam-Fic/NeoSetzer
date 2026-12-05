@@ -120,6 +120,10 @@ class BuilderBuildLaTeX(builder_build.BuilderBuild):
         latex_interpreter = query.build_data['latex_interpreter']
         output_directory = self.get_output_directory(query)
         self.last_output_directory = output_directory
+        # 本轮构建开始前磁盘上 PDF 的指纹（mtime_ns + 大小）。失败时据此
+        # 区分"本轮写出/写坏的残骸"与"上一次成功、这轮根本没动过"的旧产物。
+        previous_pdf_signature = self._pdf_signature(
+            self.get_output_filename(query, '.pdf'))
         # 换到非 phitex 引擎：影子运行器不再有用（原生 gz 由下方 copy 链
         # 直接覆盖活动位置），收掉避免后台继续跑无谓的原生编译。
         if latex_interpreter != 'phitex' and self.shadow_runner is not None:
@@ -190,8 +194,14 @@ class BuilderBuildLaTeX(builder_build.BuilderBuild):
 
         pdf_filename = self.get_output_filename(query, '.pdf')
         if query.error_count > 0:
-            if os.path.isfile(pdf_filename):
-                os.remove(pdf_filename)
+            # 只清理本轮确实动过的产物。编译在写出 PDF 之前就失败（引擎
+            # 启动失败、日志缺失、被中止）时，磁盘上那份仍是上一次成功编译
+            # 的结果，删掉会让重载/重启后的预览变成空白，违背"失败时保留
+            # 上一次成功 PDF"。
+            if (os.path.isfile(pdf_filename)
+                    and self._pdf_signature(pdf_filename) != previous_pdf_signature):
+                try: os.remove(pdf_filename)
+                except OSError: pass
             pdf_filename = None
         # 修复：LaTeX 日志解析器只匹配 `!` 错误行，但 xelatex 的 xdvipdfmx
         # / lualatex 的 fontloader 等子工具链 fatal 错误不会写 `!` 错误
@@ -576,6 +586,17 @@ class BuilderBuildLaTeX(builder_build.BuilderBuild):
         try: shutil.copyfile(move_from, move_to)
         except (FileNotFoundError, OSError): return False
         else: return True
+
+    @staticmethod
+    def _pdf_signature(pdf_filename):
+        '''PDF 文件的 (mtime_ns, size) 指纹；不存在或不可读返回 None。
+
+        只用于判断"本轮构建是否动过这个文件"，不承担有效性校验。'''
+        try:
+            stat = os.stat(pdf_filename)
+        except OSError:
+            return None
+        return (stat.st_mtime_ns, stat.st_size)
 
     def _is_pdf_valid(self, pdf_filename):
         '''轻量级 PDF 有效性检查：文件存在 + 非空 + 头部 %PDF- + 末尾 %%EOF。
