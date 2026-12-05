@@ -247,8 +247,9 @@ class TestHeaderbarHeightStyles(unittest.TestCase):
         css = (ROOT / 'data/resources/style_gtk.css').read_text(encoding='utf-8')
         self.assertNotIn('max-height', css)
         self.assertNotRegex(css, r'(?m)^button\s*\{')
-        button_rules = css.split('工具栏标准按钮', 1)[1].split('/* 符号面板', 1)[0]
-        button_rules = re.sub(r'/\*.*?\*/', '', button_rules, flags=re.DOTALL)
+        button_rules = css.split(
+            'headerbar.setzer-headerbar button.headerbar-toolbar-button', 1)[1]
+        button_rules = button_rules.split('/* 符号面板', 1)[0]
         self.assertNotIn('windowcontrols', button_rules)
         self.assertNotIn('preview-page-entry', button_rules)
         self.assertNotIn('Adw.ToggleGroup', button_rules)
