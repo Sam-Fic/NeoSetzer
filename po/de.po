@@ -1159,7 +1159,8 @@ msgid "translator-credits"
 msgstr ""
 "Stephan Lachnit <stephanlachnit@protonmail.com>\n"
 "Norwid Behrnd <nbehrnd@yahoo.com>\n"
-"Óscar Fernández Díaz <oscfdezdz@tuta.io>"
+"Óscar Fernández Díaz <oscfdezdz@tuta.io>\n"
+"Sam-Fic <https://github.com/Sam-Fic>"
 
 #: setzer/dialogs/add_remove_packages/add_remove_packages_viewgtk.py:35
 #: setzer/popovers/shortcutsbar/document_menu.py:39

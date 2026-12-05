@@ -1158,7 +1158,8 @@ msgstr "致谢"
 
 #: setzer/dialogs/about/about.py:99
 msgid "translator-credits"
-msgstr "lumingzh <lumingzh@qq.com>"
+msgstr "lumingzh <lumingzh@qq.com>\n"
+"Sam-Fic <https://github.com/Sam-Fic>"
 
 #: setzer/dialogs/add_remove_packages/add_remove_packages_viewgtk.py:35
 #: setzer/popovers/shortcutsbar/document_menu.py:39
