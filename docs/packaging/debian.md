@@ -26,6 +26,7 @@ NeoSetzer 的 Debian x64 安装包由 GitHub Actions 在 **Ubuntu 24.04** 上构
 | `gir1.2-gtk-4.0` | `>= 4.10` | `Gtk.FileDialog`、`Gtk.FontDialogButton` |
 | `gir1.2-adw-1` | `>= 1.9` | `Adw.Dialog`、`Adw.PreferencesDialog`、`Adw.AlertDialog`，以及 `Adw.Spinner`（1.6）、`Adw.ToggleGroup`（1.7）、`Adw.ShortcutsDialog`（1.8）、`Adw.Sidebar`（1.9） |
 | `gir1.2-gtksource-5` | `>= 5.4` | `GtkSource.StyleSchemePreview` |
+| `gir1.2-soup-3.0` | — | PhiTeX viewer 的 WebSocket 数据通道（`viewer_socket.py` 在模块导入期就 `require_version`，缺它应用起不来，所以是硬依赖而不是 Recommends） |
 
 版本不足时 apt 会直接拒绝安装，不会出现「装上了但启动即崩」。更旧的发行版（Ubuntu 24.04 自带 libadwaita 1.5、Debian 13 自带 1.7 等）没有满足约束的软件包，属于预期的不支持范围。
 
