@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: NeoSetzer\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-06 01:52+0800\n"
+"POT-Creation-Date: 2026-12-06 02:09+0800\n"
 "PO-Revision-Date: 2026-07-27\n"
 "Last-Translator: NeoSetzer contributors\n"
 "Language-Team: Chinese (Traditional)\n"
@@ -87,8 +87,8 @@ msgid "Document creation wizard"
 msgstr "文件建立精靈"
 
 #: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:76
-msgid "A single-file Flatpak bundle alongside the .deb (host toolchain reached through flatpak-spawn, TeX from the SDK extension), a general Diff review view with per-block accept/revert, persistent recent documents with a collapse toggle, a redesigned update page, in-app update checks, and fixes for build teardown, preview false positives and the start page layout."
-msgstr "與 .deb 並列的單檔 Flatpak bundle（宿主工具鏈經 flatpak-spawn 呼叫，TeX 來自 SDK 擴充）、可逐塊接受/復原的通用 Diff 審閱檢視、跨重新啟動保留且可收合的最近文件、重新設計的檢查更新頁、應用程式內檢查更新，以及建置收尾、預覽誤報與起始頁版面的修正。"
+msgid "A single-file Flatpak bundle alongside the .deb (host toolchain reached through flatpak-spawn, TeX from the SDK extension), a general Diff review view with per-block accept/revert, persistent recent documents with a collapse toggle, a redesigned update page, in-app update checks, and fixes for build teardown, preview false positives, the start page layout, Flatpak host-tool discovery, the Flatpak missing-interpreter hint, and session-log mirroring with shareable diagnostics."
+msgstr "與 .deb 並列的單檔 Flatpak bundle（宿主工具鏈經 flatpak-spawn 呼叫，TeX 來自 SDK 擴充）、可逐塊接受/復原的通用 Diff 審閱檢視、跨重新啟動保留且可收合的最近文件、重新設計的檢查更新頁、應用程式內檢查更新，以及建置收尾、預覽誤報、起始頁版面、Flatpak 宿主工具偵測與解譯器提示的修正，另有工作階段日誌鏡像與可貼上的診斷資訊。"
 
 #: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:81
 msgid "PhiTeX viewer WebSocket page hashes and per-glyph origins with a character-accurate Ctrl+click fast path, an AI-edit PDF diff view with change navigation, a redesigned Git sidebar with scrolling lists and a standard-window side-by-side diff, plus HIG, shortcut, translation and build-resilience fixes."

@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: NeoSetzer\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-06 01:52+0800\n"
+"POT-Creation-Date: 2026-12-06 02:09+0800\n"
 "PO-Revision-Date: 2026-07-27\n"
 "Last-Translator: NeoSetzer contributors\n"
 "Language-Team: Chinese (Simplified)\n"
@@ -87,8 +87,8 @@ msgid "Document creation wizard"
 msgstr "文档创建向导"
 
 #: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:76
-msgid "A single-file Flatpak bundle alongside the .deb (host toolchain reached through flatpak-spawn, TeX from the SDK extension), a general Diff review view with per-block accept/revert, persistent recent documents with a collapse toggle, a redesigned update page, in-app update checks, and fixes for build teardown, preview false positives and the start page layout."
-msgstr "与 .deb 并列的单文件 Flatpak bundle（宿主工具链经 flatpak-spawn 调用，TeX 来自 SDK 扩展）、可逐块接受/撤销的通用 Diff 审阅视图、跨重启保留且可收起的最近文档、重新设计的检查更新页、应用内检查更新，以及构建收尾、预览误报与起始页布局的修复。"
+msgid "A single-file Flatpak bundle alongside the .deb (host toolchain reached through flatpak-spawn, TeX from the SDK extension), a general Diff review view with per-block accept/revert, persistent recent documents with a collapse toggle, a redesigned update page, in-app update checks, and fixes for build teardown, preview false positives, the start page layout, Flatpak host-tool discovery, the Flatpak missing-interpreter hint, and session-log mirroring with shareable diagnostics."
+msgstr "与 .deb 并列的单文件 Flatpak bundle（宿主工具链经 flatpak-spawn 调用，TeX 来自 SDK 扩展）、可逐块接受/撤销的通用 Diff 审阅视图、跨重启保留且可收起的最近文档、重新设计的检查更新页、应用内检查更新，以及构建收尾、预览误报、起始页布局、Flatpak 宿主工具探测与解释器提示的修复，另有会话日志镜像与可粘贴的诊断信息。"
 
 #: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:81
 msgid "PhiTeX viewer WebSocket page hashes and per-glyph origins with a character-accurate Ctrl+click fast path, an AI-edit PDF diff view with change navigation, a redesigned Git sidebar with scrolling lists and a standard-window side-by-side diff, plus HIG, shortcut, translation and build-resilience fixes."

@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: NeoSetzer 70\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-06 01:52+0800\n"
+"POT-Creation-Date: 2026-12-06 02:09+0800\n"
 "PO-Revision-Date: 2026-07-27 00:00+0000\n"
 "Last-Translator: Carlos <carlos157oliveira@gmail.com>\n"
 "Language-Team: Portuguese (Brazil) <https://hosted.weblate.org/projects/setzer/application/pt_BR/>\n"
@@ -87,8 +87,8 @@ msgid "Document creation wizard"
 msgstr "Assistente de criação de documentos"
 
 #: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:76
-msgid "A single-file Flatpak bundle alongside the .deb (host toolchain reached through flatpak-spawn, TeX from the SDK extension), a general Diff review view with per-block accept/revert, persistent recent documents with a collapse toggle, a redesigned update page, in-app update checks, and fixes for build teardown, preview false positives and the start page layout."
-msgstr "Um pacote Flatpak de arquivo único ao lado do .deb (ferramentas do host via flatpak-spawn, TeX da extensão do SDK), uma visão Diff geral com aceitar/reverter por bloco, documentos recentes persistentes com opção de ocultar, uma página de atualizações redesenhada, verificação de atualizações no aplicativo e correções no encerramento de compilações, falsos positivos da pré-visualização e layout da página inicial."
+msgid "A single-file Flatpak bundle alongside the .deb (host toolchain reached through flatpak-spawn, TeX from the SDK extension), a general Diff review view with per-block accept/revert, persistent recent documents with a collapse toggle, a redesigned update page, in-app update checks, and fixes for build teardown, preview false positives, the start page layout, Flatpak host-tool discovery, the Flatpak missing-interpreter hint, and session-log mirroring with shareable diagnostics."
+msgstr "Um pacote Flatpak de arquivo único ao lado do .deb (ferramentas do host via flatpak-spawn, TeX da extensão do SDK), uma visão Diff geral com aceitar/reverter por bloco, documentos recentes persistentes com opção de ocultar, uma página de atualizações redesenhada, verificação de atualizações no aplicativo e correções no encerramento de compilações, falsos positivos da pré-visualização, layout da página inicial, detecção de ferramentas do host no Flatpak e aviso de interpretador ausente no Flatpak, além de espelhamento do log de sessão com diagnóstico compartilhável."
 
 #: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:81
 msgid "PhiTeX viewer WebSocket page hashes and per-glyph origins with a character-accurate Ctrl+click fast path, an AI-edit PDF diff view with change navigation, a redesigned Git sidebar with scrolling lists and a standard-window side-by-side diff, plus HIG, shortcut, translation and build-resilience fixes."
