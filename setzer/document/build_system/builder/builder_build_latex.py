@@ -27,6 +27,7 @@ import time
 from operator import itemgetter
 
 import setzer.document.build_system.builder.builder_build as builder_build
+import setzer.helpers.sandbox as sandbox
 import setzer.document.build_system.latex_log_parser.latex_log_parser as latex_log_parser
 import setzer.document.build_system.phitex_session.phitex_session as phitex_session
 import setzer.document.build_system.shadow_synctex.shadow_synctex as shadow_synctex
@@ -116,6 +117,12 @@ class BuilderBuildLaTeX(builder_build.BuilderBuild):
         return build_command + query.tex_filename + '"'
 
     def run(self, query):
+        # 停止/被新构建取代后 worker 可能才排到执行：直接退出，别起进程。
+        if query.force_building_to_stop:
+            return
+        # 上一轮停止的进程可能还在后台终止：等它退出再 spawn，避免并发写
+        # 同一批 .aux/.pdf（等待发生在 worker 线程，不影响 UI）。
+        self._wait_for_terminating()
         enable_synctex = query.build_data.get('enable_synctex', True)
         latex_interpreter = query.build_data['latex_interpreter']
         output_directory = self.get_output_directory(query)
@@ -145,10 +152,17 @@ class BuilderBuildLaTeX(builder_build.BuilderBuild):
             if self._live_build_enabled():
                 if self.run_via_phitex_session(query, output_directory, enable_synctex):
                     return
+                # 停止恰好发生在 run_via 返回前：别再拆 session、更别退回
+                # 一次性冷启动（那正是用户点停止时最不该启动的东西）。
+                if query.force_building_to_stop:
+                    return
                 self.stop_phitex_session()
             else:
                 # 用户关掉 live build：已有的 watch 不再有用，收掉再走冷启动路线。
                 self.stop_phitex_session()
+
+        if query.force_building_to_stop:
+            return
 
         build_command = self.get_build_command(query, output_directory)
 
@@ -164,7 +178,17 @@ class BuilderBuildLaTeX(builder_build.BuilderBuild):
             self.throw_build_error(query, 'interpreter_missing', missing_command)
             return
 
+        # 停止发生在 spawn 之前/之中：进程刚起来也立刻收掉，不能让它写文件。
+        if query.force_building_to_stop:
+            self.stop_running()
+            return
+
         self._watch_process()
+
+        # 被停止的进程会 poll 退出，不能拿它留下的旧日志当本次结果，更不能
+        # 继续复制 synctex / 唤醒影子重编（否则"点了停止又在后台编一次"）。
+        if query.force_building_to_stop:
+            return
 
         # parse results
         try:
@@ -173,6 +197,9 @@ class BuilderBuildLaTeX(builder_build.BuilderBuild):
         except FileNotFoundError:
             self.cleanup_files(query)
             self.throw_build_error(query, 'interpreter_not_working', 'log file missing')
+            return
+
+        if query.force_building_to_stop:
             return
 
         if enable_synctex:
@@ -190,6 +217,10 @@ class BuilderBuildLaTeX(builder_build.BuilderBuild):
                 self._after_synctex_copy(query, output_directory, latex_interpreter)
         else:
             query.can_sync = False
+
+        if query.force_building_to_stop:
+            return
+
         self.cleanup_files(query)
 
         pdf_filename = self.get_output_filename(query, '.pdf')
@@ -264,6 +295,8 @@ class BuilderBuildLaTeX(builder_build.BuilderBuild):
         `\textbf{` 就是这样），只有 2/3 才是 PhiTeX 自己没跑起来。前者按正常
         结果走完、绝不拆 session；后者才重启一次，仍不行才让调用方回退冷启动。
         '''
+        if query.force_building_to_stop:
+            return True
         session = self.phitex_session
         candidate = phitex_session.PhitexSession(
             query.tex_filename, output_directory, enable_synctex,
@@ -273,22 +306,40 @@ class BuilderBuildLaTeX(builder_build.BuilderBuild):
         if (session is None or session.pid is None
                 or session.config_signature != candidate.config_signature):
             self.stop_phitex_session()
-            if not candidate.start():
-                return False
+            # 先登记再 start：start 最长等 10 分钟，这期间用户点停止必须能
+            # 找到在途子命令（stop_running → cancel_active_call）。
             self.phitex_session = candidate
+            if not candidate.start():
+                self.phitex_session = None
+                # start 是被停止打断的 → 当作本轮已处理，别让 run() 去
+                # stop_phitex_session（那会连正在冷启动的 watch 一起收掉）。
+                return True if query.force_building_to_stop else False
             session = candidate
 
+        # start 可能刚被 stop_building 取消（watch 冷启动最长 10 分钟）：把
+        # "本轮已处理"返回给 run()，避免它继续走冷启动或在停顿后再拉起一轮。
+        if query.force_building_to_stop:
+            return True
+
         waited, status = session.build()
+        if query.force_building_to_stop:
+            return True
         if not waited:
             session = self._revive_phitex_session(
                 query, output_directory, enable_synctex, session)
+            if query.force_building_to_stop:
+                return True
             if session is None:
                 return False
             waited, status = session.build()
+            if query.force_building_to_stop:
+                return True
             if not waited:
                 return False
 
         problems = session.problems()
+        if query.force_building_to_stop:
+            return True
         if problems is None:
             # `session problems` 拿不到时用同一次构建的 status 兜底：status 里
             # 本来就带 problems 与 errors（实测 phitex 1.0.2）。这里绝不能
@@ -296,6 +347,8 @@ class BuilderBuildLaTeX(builder_build.BuilderBuild):
             # 报错后的下一键又要全量重编，实时预览就此断档，正是要修的症状。
             if not isinstance(status, dict):
                 status = session.status()
+                if query.force_building_to_stop:
+                    return True
             if isinstance(status, dict):
                 problems = status.get('problems')
             if problems is None:
@@ -320,6 +373,8 @@ class BuilderBuildLaTeX(builder_build.BuilderBuild):
         pdf_filename = None
         if query.error_count == 0:
             pdf_filename = session.pdf_path(status)
+            if query.force_building_to_stop:
+                return True
             if not self._is_pdf_valid(pdf_filename):
                 synthesized_msg = self._extract_silent_failure_reason(query)
                 query.error_count = 1
@@ -354,6 +409,9 @@ class BuilderBuildLaTeX(builder_build.BuilderBuild):
                 self._after_synctex_copy(query, output_directory, 'phitex',
                                          run_shadow=False)
 
+        if query.force_building_to_stop:
+            return True
+
         # do_cleanup 在 live 模式下故意不执行：watch 的增量图依赖输出目录里的
         # .aux/.toc/.bbl，删掉等于下一轮必然完整重跑，正好丢掉本模式的意义。
         with query.build_result_lock:
@@ -376,15 +434,22 @@ class BuilderBuildLaTeX(builder_build.BuilderBuild):
         至少保住了"之后每键都是增量"的节奏；直接回退一次性 `phitex build`
         会让每一键都冷启动，那才是用户感知到的"报错后变慢/停摆"。
         '''
+        if query.force_building_to_stop:
+            return None
         if session.alive():
             return session
+        # alive() 在途时被停止打断：别再重建 watch。
+        if query.force_building_to_stop:
+            return None
         self.stop_phitex_session()
         candidate = phitex_session.PhitexSession(
             query.tex_filename, output_directory, enable_synctex,
             query.build_data['additional_arguments'])
-        if not candidate.start():
-            return None
+        # 同 run_via_phitex_session：start 期间也要能被停止打断。
         self.phitex_session = candidate
+        if not candidate.start():
+            self.phitex_session = None
+            return None
         return candidate
 
     def stop_phitex_session(self):
@@ -445,18 +510,27 @@ class BuilderBuildLaTeX(builder_build.BuilderBuild):
         Windows 用 shell=True（cmd.exe 能正确解析双引号包裹的路径）并设
         CREATE_NO_WINDOW 避免弹出控制台窗口。
         env 经 build_env 注入 TEXMFHOME（issue #182），其余继承父进程。
+
+        一律放进独立进程组（见 builder_build.group_popen_kwargs）：
+        latexmk 会 spawn pdflatex，Windows 的 shell=True 外层是 cmd.exe，
+        只 terminate 父进程两者都会留下继续写文件的孤儿；进程组/进程树
+        才能被 terminate_process_tree 整体收掉。
         '''
         if sys.platform == 'win32':
             return subprocess.Popen(
                 build_command, cwd=cwd, env=builder_build.build_env(),
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                shell=True, creationflags=subprocess.CREATE_NO_WINDOW,
-                bufsize=1, text=True, encoding='utf-8', errors='replace')
+                shell=True, bufsize=1, text=True, encoding='utf-8',
+                errors='replace', **builder_build.group_popen_kwargs())
         else:
+            # 沙盒内优先（latexmk / pdflatex 来自 texlive 扩展），沙盒里没有的
+            # 引擎（tectonic）才经 flatpak-spawn --host 去宿主跑。
             return subprocess.Popen(
-                shlex.split(build_command), cwd=cwd, env=builder_build.build_env(),
+                sandbox.host_fallback_argv(shlex.split(build_command)),
+                cwd=cwd, env=builder_build.build_env(),
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                bufsize=1, text=True, encoding='utf-8', errors='replace')
+                bufsize=1, text=True, encoding='utf-8', errors='replace',
+                **builder_build.group_popen_kwargs())
 
     def _watch_process(self):
         '''监控构建进程输出，复刻原 pexpect 逻辑：
@@ -510,12 +584,7 @@ class BuilderBuildLaTeX(builder_build.BuilderBuild):
                             break
             elif time.time() - last_change_time > stall_timeout:
                 if error_detected:
-                    try:
-                        process.terminate()
-                        process.wait(timeout=5)
-                    except Exception:
-                        try: process.kill()
-                        except Exception: pass
+                    builder_build.terminate_process_tree(process, timeout=5)
                     break
                 # 无错误但停滞：重置计时器继续等（大文档编译可能较慢）
                 last_change_time = time.time()
@@ -524,20 +593,26 @@ class BuilderBuildLaTeX(builder_build.BuilderBuild):
         try:
             process.wait(timeout=5)
         except Exception:
-            try: process.kill()
-            except Exception: pass
+            builder_build.terminate_process_tree(process)
         try: process.stdout.close()
         except Exception: pass
 
     def stop_running(self):
-        if self.process != None:
-            try:
-                self.process.terminate()
-                self.process.wait(timeout=3)
-            except Exception:
-                try: self.process.kill()
-                except Exception: pass
-            self.process = None
+        '''中止当前构建，且不阻塞 GTK 主线程。
+
+        传统引擎/一次性 phitex 的进程树交给后台线程收尾（terminate 后
+        wait 最多 3 秒，直接在主线程做会冻结 UI）。PhiTeX live 在途的不是
+        self.process，而是 session 里的 `phitex session wait` 子进程，交给
+        cancel_active_call；否则 worker 要等 wait 自己返回（增量数十毫秒，
+        冷启动/全量可能数分钟），按钮会一直停在"正在停止"。
+        '''
+        process = self.process
+        self.process = None
+        if process is not None:
+            self._terminate_async(process)
+        session = self.phitex_session
+        if session is not None:
+            session.cancel_active_call()
 
     def parse_build_log(self, query):
         query.log_messages = list()

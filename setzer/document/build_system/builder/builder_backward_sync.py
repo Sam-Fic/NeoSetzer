@@ -39,6 +39,8 @@ class BuilderBackwardSync(builder_build.BuilderBuild):
         self.process = None
 
     def run(self, query):
+        if getattr(query, 'force_building_to_stop', False):
+            return
         if not query.can_sync:
             query.backward_sync_result = None
             return
@@ -61,6 +63,9 @@ class BuilderBackwardSync(builder_build.BuilderBuild):
         # 暴露给 stop_running 以便外部中止；本方法用局部 process 操作，
         # 避免 stop_running 置 self.process=None 后 wait/communicate 崩。
         self.process = process
+        if getattr(query, 'force_building_to_stop', False):
+            self.stop_running()
+            return
 
         process.wait()
 

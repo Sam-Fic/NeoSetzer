@@ -33,6 +33,7 @@ class BuilderBuildBibTeX(builder_build.BuilderBuild):
         self.bibtex_log_item_regex = ServiceLocator.get_regex_object(r'Warning--(.*)\n--line ([0-9]+) of file (.*)|I couldn' + "'" + r't open style file (.*)\n---line ([0-9]+) of file (.*)|Warning--(.*)')
 
     def run(self, query):
+        self._wait_for_terminating()
         tex_filename = query.tex_filename
         filename = os.path.splitext(os.path.basename(tex_filename))[0]
 
@@ -46,22 +47,31 @@ class BuilderBuildBibTeX(builder_build.BuilderBuild):
         custom_env['BIBINPUTS'] = source_directory + os.pathsep + custom_env.get('BIBINPUTS', '')
 
         try:
-            self.process = builder_build.popen_no_window(
+            process = builder_build.popen_group(
                 arguments, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 cwd=output_directory, env=custom_env)
         except FileNotFoundError:
             self.cleanup_files(query)
             self.throw_build_error(query, 'interpreter_not_working', 'bibtex missing')
             return
-        self.process.wait()
+        self.process = process
+        if query.force_building_to_stop:
+            self.stop_running()
+            return
+        process.wait()
+        if self.process is process:
+            self.process = None
+        if query.force_building_to_stop:
+            return
 
         self.parse_bibtex_log(query, self.get_output_filename(query, '.blg'))
         query.jobs.insert(0, 'build_latex')
 
     def stop_running(self):
-        if self.process != None:
-            self.process.kill()
-            self.process = None
+        process = self.process
+        self.process = None
+        if process is not None:
+            self._terminate_async(process)
 
     def parse_bibtex_log(self, query, log_filename):
         try: file = open(log_filename, 'rb')

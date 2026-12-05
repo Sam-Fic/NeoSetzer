@@ -29,25 +29,35 @@ class BuilderBuildGlossaries(builder_build.BuilderBuild):
         builder_build.BuilderBuild.__init__(self)
 
     def run(self, query):
+        self._wait_for_terminating()
         tex_filename = query.tex_filename
 
         basename = os.path.basename(tex_filename).rsplit('.', 1)[0]
         arguments = ['makeglossaries']
         arguments.append(basename)
         try:
-            self.process = builder_build.popen_no_window(
+            process = builder_build.popen_group(
                 arguments, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 cwd=self.get_output_directory(query), env=builder_build.build_env())
         except FileNotFoundError:
             self.cleanup_files(query)
             self.throw_build_error(query, 'interpreter_not_working', 'makeglossaries missing')
             return
-        self.process.wait()
+        self.process = process
+        if query.force_building_to_stop:
+            self.stop_running()
+            return
+        process.wait()
+        if self.process is process:
+            self.process = None
+        if query.force_building_to_stop:
+            return
         query.jobs.insert(0, 'build_latex')
 
     def stop_running(self):
-        if self.process != None:
-            self.process.kill()
-            self.process = None
+        process = self.process
+        self.process = None
+        if process is not None:
+            self._terminate_async(process)
 
 

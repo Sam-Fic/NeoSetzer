@@ -218,7 +218,9 @@ class BuildSystem(Observable):
         ~6ms 的子进程调用，放到后台线程，避免批量关文档（退出应用）时
         主线程被串起来卡一下。在途 worker 若撞上 session 已死，会自行退回
         一次性 `phitex build`（见 run_via_phitex_session 的 False 分支）。'''
-        self.active_query = None
+        # 关文档时也要真的停掉在途构建（含 PhiTeX 在途 wait / 传统引擎进程），
+        # 不只是丢弃结果：否则子进程会在文档销毁后继续写文件。
+        self.stop_building(notify=False)
         # 在途的改动高亮查询结束时用 idle_add 回主线程动 preview，而 preview 正
         # 随文档销毁——先立牌子让它自己放弃（见 ChangeHighlight.shutdown）。
         self.change_highlight.shutdown()
@@ -255,6 +257,11 @@ class BuildSystem(Observable):
     def get_build_state(self):
         return self.build_state
 
+    def _builders_have_process(self):
+        '''是否有 builder 仍在持有子进程（含正在终止收尾的）。'''
+        return any(getattr(builder, 'process', None) is not None
+                   for builder in self.builders.values())
+
     def recover_if_stalled(self):
         '''僵尸构建态自愈：返回 True 表示刚把一个卡死的"构建中"收回 idle。
 
@@ -265,14 +272,16 @@ class BuildSystem(Observable):
         撞进 busy 分支：PhiTeX 下 3 秒后丢弃这次编译并 toast，之后每轮
         重复，表现为"报错后实时编译停摆，只能手动 F5"。
 
-        只看 building_in_progress：building_to_stop 是用户手动中止的过渡态，
-        由 _on_query_done 在 worker 真正退出时负责收尾（现在它一定会被调度），
-        在这里抢着改成 idle 会让新构建跑进旧 worker 还没退出的窗口里。
+        building_to_stop 也在这里兜底：它本应由 _on_query_done 在 worker
+        退出时收尾，但 worker 若异常/被杀而没调度到，状态会永久卡住，按钮
+        变灰且 AutoBuild 永远排队。仅在既无 active_query、又无在途进程时
+        才收回 idle——有进程说明 stop_running 的终止还在收尾，抢状态会让
+        新构建与旧进程并发写同一批中间文件。
 
         只读属性判定，O(1)。调用方（auto_build.on_timer / add_query）都在
         主线程，`active_query` 的读写也只在主线程，没有重入窗口。
         '''
-        if self.build_state != 'building_in_progress':
+        if self.build_state not in ('building_in_progress', 'building_to_stop'):
             return False
         if self.active_query is not None:
             return False
@@ -281,6 +290,13 @@ class BuildSystem(Observable):
         for builder in self.builders.values():
             if getattr(builder, 'process', None) is not None:
                 return False
+        if self.build_state == 'building_to_stop':
+            print('NeoSetzer: build state stuck in building_to_stop ({}); '
+                  'resetting to idle.'.format(
+                      getattr(self.document, 'filename', None)), file=sys.stderr)
+            self.show_build_state('')
+            self.change_build_state('idle')
+            return True
         print('NeoSetzer: build state was building_in_progress with no active '
               'query ({}); resetting to idle.'.format(
                   getattr(self.document, 'filename', None)), file=sys.stderr)
@@ -717,15 +733,19 @@ class BuildSystem(Observable):
                 # self.process。active_query 已指向别处或 None → 立即退出。
                 if query is not self.active_query:
                     break
-                if not query.force_building_to_stop:
-                    job = query.jobs.pop(0)
-                    stage_index += 1
-                    # 开始执行 job 前把阶段事件派发回主线程。job 名与序号作为参数
-                    # 绑定在 idle_add 调用时（非闭包延迟取值），避免循环变量被后续
-                    # 迭代覆盖。默认 use_latexmk 关闭下，job 队列是真实的多遍串行
-                    # 构建（LaTeX / BibTeX / Biber ...），阶段信息对用户有意义。
-                    GLib.idle_add(self._emit_build_stage, job, stage_index)
-                    self.builders[job].run(query)
+                # 停止信号要直接 break：builder 结束后可能又把 job 插回
+                # query.jobs（parse_build_log / bibtex 的 build_latex），若这里
+                # 只是跳过 pop，循环会在非空队列上空转到 100% CPU。
+                if query.force_building_to_stop:
+                    break
+                job = query.jobs.pop(0)
+                stage_index += 1
+                # 开始执行 job 前把阶段事件派发回主线程。job 名与序号作为参数
+                # 绑定在 idle_add 调用时（非闭包延迟取值），避免循环变量被后续
+                # 迭代覆盖。默认 use_latexmk 关闭下，job 队列是真实的多遍串行
+                # 构建（LaTeX / BibTeX / Biber ...），阶段信息对用户有意义。
+                GLib.idle_add(self._emit_build_stage, job, stage_index)
+                self.builders[job].run(query)
         except Exception:
             # builder 抛出的未捕获异常以前会让这个线程直接死掉，而下面那行
             # 调度永远执行不到：主线程收不到 _on_query_done，build_state 就
@@ -1028,8 +1048,17 @@ class BuildSystem(Observable):
         self.add_query(query_obj)
 
     def stop_building(self, notify=True):
-        if self.active_query != None:
-            self.active_query.jobs = []
+        '''中止当前构建（停止按钮 / 新构建取代旧构建）。
+
+        force_building_to_stop 是 worker 侧的退出信号：builder.run 在每个
+        阻塞点（spawn 后、进程结束、日志解析后、synctex 复制后）检查它，
+        停止后不再消费旧结果、不再唤醒影子重编。builder.stop_running 自己
+        把进程树终止放到后台线程，主线程不会被 wait() 卡住。
+        '''
+        query = self.active_query
+        if query is not None:
+            query.force_building_to_stop = True
+            query.jobs = []
             self.active_query = None
         for builder in self.builders.values():
             builder.stop_running()
@@ -1039,6 +1068,28 @@ class BuildSystem(Observable):
             # 线程真正退出后 _on_query_done 将状态切回 idle。避免用户在
             # 进程尚未退出时再次点击构建按钮导致冲突。
             self.change_build_state('building_to_stop')
+            # worker 异常/被杀时不会调度 _on_query_done，没人收尾就永久停在
+            # building_to_stop（按钮变灰、AutoBuild 永远排队）。兜底轮询：
+            # 无 query、无在途进程即收回 idle；3 秒后仍未收尾则强制收回。
+            self._stop_fallback_attempts = 0
+            GLib.timeout_add(500, self._finish_stop_fallback)
+
+    def _finish_stop_fallback(self):
+        if self.build_state != 'building_to_stop':
+            return False
+        if self.active_query is None and not self._builders_have_process():
+            self.show_build_state('')
+            self.change_build_state('idle')
+            return False
+        self._stop_fallback_attempts = getattr(
+            self, '_stop_fallback_attempts', 0) + 1
+        if self._stop_fallback_attempts >= 6:
+            # 3 秒仍没收尾：worker 卡在不可中断的调用里。强制回 idle，旧
+            # worker 的结果会因 active_query 不符被 _on_query_done 丢弃。
+            self.show_build_state('')
+            self.change_build_state('idle')
+            return False
+        return True
 
     def set_latex_interpreter(self, value):
         '''设置每文档 LaTeX 解释器覆盖并广播变更，使标题栏"保存并构建"

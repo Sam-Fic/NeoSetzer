@@ -36,6 +36,8 @@ class BuilderForwardSync(builder_build.BuilderBuild):
         self.process = None
 
     def run(self, query):
+        if getattr(query, 'force_building_to_stop', False):
+            return
         query.forward_sync_origins = False
         # PhiTeX live：优先用 watch 自己的 glyph origins（`session where
         # --at`）。它与内置 viewer 的 follow 同源，行号准确，且不需要
@@ -74,6 +76,9 @@ class BuilderForwardSync(builder_build.BuilderBuild):
         # 暴露给 stop_running 以便外部中止；本方法用局部 process 操作，
         # 避免 stop_running 置 self.process=None 后 wait/communicate 崩。
         self.process = process
+        if getattr(query, 'force_building_to_stop', False):
+            self.stop_running()
+            return
         try:
             process.wait(5)
         except subprocess.TimeoutExpired:
