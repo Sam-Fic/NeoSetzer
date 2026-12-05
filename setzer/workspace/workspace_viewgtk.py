@@ -204,6 +204,16 @@ class MainWindow(Adw.ApplicationWindow):
         self.preview_split.set_min_sidebar_width(1)
         self.preview_split.set_max_sidebar_width(4000)
         self.preview_split.set_sidebar_width_fraction(0.5)
+        self.preview_window_controls = self._create_panel_window_controls()
+        self.help_window_controls = self._create_panel_window_controls()
+        self.preview_panel.toolbar.append(self.preview_window_controls)
+        self.help_panel.toolbar.append(self.help_window_controls)
+        self.preview_split.connect(
+            'notify::show-sidebar', self._on_panel_window_controls_changed)
+        self.preview_help_stack.connect(
+            'notify::visible-child-name', self._on_panel_window_controls_changed)
+        self.preview_panel.connect(
+            'notify::root', self._on_panel_window_controls_changed)
         self.preview_resize_handle = SplitResizeHandle(
             self.preview_split, Gtk.PackType.END,
             PREVIEW_MIN_FRACTION, PREVIEW_MAX_FRACTION)
@@ -256,6 +266,7 @@ class MainWindow(Adw.ApplicationWindow):
             self.mode_stack, Gtk.StackTransitionType.CROSSFADE, 200)
 
         self.headerbar = headerbar_view.HeaderBar()
+        self._on_panel_window_controls_changed()
 
         # 浮层 headerbar 会覆盖下方内容区顶部，给内容区整体留出 headerbar
         # 高度的上边距，避免编辑器内容被标题栏遮住。
@@ -768,6 +779,54 @@ class MainWindow(Adw.ApplicationWindow):
                 pass
         return False
 
+    def _create_panel_window_controls(self):
+        '''创建右侧面板末端的原生窗口按钮组。'''
+        controls = Gtk.WindowControls()
+        controls.set_side(Gtk.PackType.END)
+        controls.set_valign(Gtk.Align.CENTER)
+        controls.set_visible(False)
+        if hasattr(controls, 'set_use_native_controls'):
+            controls.set_use_native_controls(True)
+        controls.connect('notify::empty', self._on_panel_window_controls_changed)
+        return controls
+
+    def _on_panel_window_controls_changed(self, *args):
+        '''让当前右侧面板承接窗口按钮，并避免与主标题栏重复。
+
+        Adw.HeaderBar 位于 OverlaySplitView 的 content 侧，右栏展开时会按
+        分栏边缘规则删除 end 侧按钮。这里在右栏可见时改由面板工具栏最右端
+        的 Gtk.WindowControls 提供同一组按钮；右栏收起、回到欢迎页或 PDF
+        面板移入独立窗口后，恢复主标题栏（独立 PDF 窗口则使用自己的
+        Adw.HeaderBar）。显隐不依赖 collapsed：窄屏抽屉打开时也应只有一份
+        按钮，且位于当前可见面板的右上角。
+        '''
+        if (not hasattr(self, 'headerbar') or not hasattr(self, 'mode_stack')
+                or not hasattr(self, 'preview_window_controls')
+                or not hasattr(self, 'help_window_controls')):
+            return
+
+        in_documents = self.mode_stack.get_visible_child_name() == 'documents'
+        sidebar_shown = self.preview_split.get_show_sidebar()
+        visible_name = self.preview_help_stack.get_visible_child_name()
+        # pop_out_preview() 会把 preview_panel 搬到 PdfPreviewWindow。
+        # 直接比较 root，避免 gtk_widget_is_ancestor() 容易混淆的参数方向；
+        # 面板尚未 rooted 时 get_root() 为 None，同样按未嵌入处理。
+        preview_root = self.preview_panel.get_root()
+        preview_embedded = preview_root is not None and preview_root == self
+        panel_active = in_documents and sidebar_shown and (
+            (visible_name == 'preview' and preview_embedded)
+            or visible_name == 'help')
+
+        preview_active = panel_active and visible_name == 'preview'
+        help_active = panel_active and visible_name == 'help'
+        self.preview_window_controls.set_visible(
+            preview_active and not self.preview_window_controls.get_empty())
+        self.help_window_controls.set_visible(
+            help_active and not self.help_window_controls.get_empty())
+        # set_show_end_title_buttons(False) 会移除 Adw 自动创建的控件；
+        # 恢复 True 时由 Adw 按当前分栏状态决定是否重建，不触碰内部子件。
+        self.headerbar.widget.set_show_end_title_buttons(not panel_active)
+
 
     def do_size_allocate(self, width, height, baseline):
         Adw.ApplicationWindow.do_size_allocate(self, width, height, baseline)
@@ -821,6 +880,7 @@ class MainWindow(Adw.ApplicationWindow):
             self.welcome_overlay.remove_overlay(hb)
             self.document_stack_overlay.add_overlay(hb)
             self._headerbar_in_welcome = False
+        self._on_panel_window_controls_changed()
         # 拖放高亮浮层与 headerbar 始终位于同一 overlay：documents 模式下它只覆盖
         # 编辑器列（与卡片同形），welcome 模式下覆盖整窗。二者随模式切换同步迁移。
         self._reparent_drop_highlight(to_welcome)

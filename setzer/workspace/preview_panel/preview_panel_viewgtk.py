@@ -293,7 +293,8 @@ class PreviewPanelView(Gtk.Box):
         self.diff_nav_next_button.connect('clicked', self._on_diff_nav_next_clicked)
         self.toolbar.append(self.diff_nav)
 
-        # 分段控件最后 append：工具栏最右端（detach 之后）。
+        # 分段控件在窗口控制组之前 append；窗口控制组由 MainWindow 接到
+        # 其后，仅在主窗口内嵌右栏展开时可见。
         #
         # 用 Overlay 包一层，是为了在 Diff 档上叠一个"有新改动"的小圆点：
         # Adw.Toggle 是纯 GObject、不是 widget，没法单独给它加叠层。圆点

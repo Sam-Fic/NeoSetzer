@@ -300,8 +300,8 @@ class HelpPanelView(Gtk.Box):
         self.append(self.search_content_box)
         self.search_content_box.set_visible(False)
 
-        # mode_switch 始终最后 append 到 toolbar，确保在工具栏最右端
-        # （在 search_button 和 js_info_button 之后）。
+        # mode_switch 在窗口控制组之前 append；后者由 MainWindow 接到其后，
+        # 仅在主窗口内嵌右栏展开时可见。
         self.toolbar.append(self.mode_switch)
 
         self.search_result_items = list()
