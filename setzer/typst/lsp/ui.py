@@ -130,6 +130,29 @@ class TypstLspUi(object):
             return '\n\n'.join(part for part in parts if part)
         return ''
 
+    def _anchor_rect_for_insert(self):
+        '''插入点字符的锚定矩形，已换算到 source_view 控件坐标。
+
+        TextBuffer 的 get_iter_location() 返回缓冲坐标；popover 挂在
+        source_view 上，set_pointing_to() 需要父控件坐标。不换算时文档
+        一旦滚动，悬停/补全弹窗就会按未滚动的坐标错位。
+        '''
+        buffer = self.document.source_buffer
+        insert = buffer.get_iter_at_mark(buffer.get_insert())
+        location = self.source_view.get_iter_location(insert)
+        if hasattr(self.source_view, 'buffer_to_widget_coords'):
+            x, y = self.source_view.buffer_to_widget_coords(
+                location.x, location.y)
+        else:
+            x, y = self.source_view.buffer_to_window_coords(
+                Gtk.TextWindowType.WIDGET, location.x, location.y)
+        rect = Gdk.Rectangle()
+        rect.x = x
+        rect.y = y
+        rect.width = max(location.width, 1)
+        rect.height = max(location.height, 1)
+        return rect
+
     def _show_popover(self, text):
         if self._hover_popover is None:
             popover = Gtk.Popover()
@@ -150,10 +173,7 @@ class TypstLspUi(object):
         popover = self._hover_popover
         if popover.get_parent() is None:
             popover.set_parent(self.source_view)
-        buffer = self.document.source_buffer
-        insert = buffer.get_iter_at_mark(buffer.get_insert())
-        rect = self.source_view.get_iter_location(insert)
-        popover.set_pointing_to(rect)
+        popover.set_pointing_to(self._anchor_rect_for_insert())
         popover.popup()
 
     def _hide_popover(self):
@@ -281,9 +301,7 @@ class TypstLspUi(object):
         popover = self._completion_popover
         if popover.get_parent() is None:
             popover.set_parent(self.source_view)
-        buffer = self.document.source_buffer
-        insert = buffer.get_iter_at_mark(buffer.get_insert())
-        popover.set_pointing_to(self.source_view.get_iter_location(insert))
+        popover.set_pointing_to(self._anchor_rect_for_insert())
         popover.popup()
 
     def _on_completion_activated(self, listbox, row):
