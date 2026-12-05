@@ -282,6 +282,7 @@
 ./setzer/helpers/path.py
 ./setzer/helpers/persistence.py
 ./setzer/helpers/phitex_compare.py
+./setzer/helpers/sandbox.py
 ./setzer/helpers/scroll_animator.py
 ./setzer/helpers/split_widths.py
 ./setzer/helpers/symbol_categories.py
@@ -293,6 +294,7 @@
 ./setzer/helpers/timer.py
 ./setzer/helpers/toast.py
 ./setzer/helpers/update_check.py
+./setzer/helpers/uri_launcher.py
 ./setzer/helpers/viewer_protocol.py
 ./setzer/helpers/zoom_css.py
 ./setzer/helpers/zoom_math.py
