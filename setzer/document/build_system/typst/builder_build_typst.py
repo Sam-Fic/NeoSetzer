@@ -24,9 +24,11 @@
 import os
 import shlex
 import subprocess
+import threading
 
 from setzer.app.service_locator import ServiceLocator
 from setzer.document.build_system.builder.builder_build import popen_no_window
+from setzer.helpers import sandbox
 from setzer.document.build_system.typst import typst_log_parser
 from setzer.typst import toolchain
 
@@ -35,6 +37,10 @@ class BuilderBuildTypst(object):
 
     def __init__(self):
         self.process = None
+        # 已 kill、尚在等内核回收的进程。新一轮构建等它们退出再 spawn，
+        # 避免两次 typst compile 同时写同一个 PDF。
+        self._stopping_lock = threading.Lock()
+        self._stopping = list()
 
     # ---- 命令拼装（可单测） ---------------------------------------------
 
@@ -82,7 +88,9 @@ class BuilderBuildTypst(object):
         argv.extend(self._font_arguments())
         argv.extend(self._extra_arguments())
         argv.extend([source, output])
-        return argv, os.path.dirname(source)
+        # Flatpak 下 typst 在宿主上，需要 flatpak-spawn --host 转出去；
+        # 沙盒内可见的路径（随包捆绑的 typst）原样返回。
+        return sandbox.spawn_argv(argv), os.path.dirname(source)
 
     # ---- 执行 ------------------------------------------------------------
 
@@ -91,21 +99,45 @@ class BuilderBuildTypst(object):
         self.process = None
         if process is None:
             return
+        with self._stopping_lock:
+            self._stopping.append(process)
         try:
             process.kill()
         except OSError:
             pass
 
+        def _reap():
+            try:
+                process.wait(timeout=2)
+            except (subprocess.TimeoutExpired, OSError):
+                pass
+            finally:
+                with self._stopping_lock:
+                    if process in self._stopping:
+                        self._stopping.remove(process)
+
+        threading.Thread(target=_reap, daemon=True).start()
+
+    def _wait_for_stopping(self, timeout=5):
+        with self._stopping_lock:
+            processes = list(self._stopping)
+        for process in processes:
+            try:
+                process.wait(timeout=timeout)
+            except (subprocess.TimeoutExpired, OSError):
+                pass
+
     def stop_running(self):
         self._kill()
 
     def run(self, query):
+        self._wait_for_stopping()
         argv, cwd = self.get_build_command(query)
         env = os.environ.copy()
         # 避免诊断里混入 ANSI 颜色，解析器只认纯文本。
         env['NO_COLOR'] = '1'
         try:
-            self.process = popen_no_window(
+            process = popen_no_window(
                 argv, cwd=cwd, env=env,
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 text=True, errors='replace')
@@ -116,10 +148,16 @@ class BuilderBuildTypst(object):
                     'error_arg': 'typst',
                 }
             return
+        self.process = process
 
-        output, _ = self.process.communicate()
-        returncode = self.process.returncode
-        self.process = None
+        output, _ = process.communicate()
+        returncode = process.returncode
+        # 用局部引用判断：停止/被新构建取代时 _kill 已把 self.process 置
+        # None 或换成了新进程。若这里无条件写 None，会把新构建的进程引用
+        # 清掉（新一轮从此杀不掉），旧代码读 self.process.returncode 还会
+        # 在竞态里 AttributeError 并被误报成"Typst could not be started"。
+        if self.process is process:
+            self.process = None
         output = output or ''
 
         log_messages, error_count, warning_count = typst_log_parser.parse_short_diagnostics(

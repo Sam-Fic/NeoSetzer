@@ -235,6 +235,57 @@ class RecoverIfStalledTest(unittest.TestCase):
         self.assertEqual(build_system.state_changes, [])
         build_system.show_build_state.assert_not_called()
 
+    def test_stuck_stopping_state_is_reset(self):
+        '''停止后 worker 没调度 _on_query_done：building_to_stop 卡死要自愈。'''
+        build_system = self.build_system(state='building_to_stop')
+        self.assertTrue(self.fns.recover_if_stalled(build_system))
+        self.assertEqual(build_system.build_state, 'idle')
+
+    def test_stopping_with_a_live_process_is_left_alone(self):
+        builders = {'build_latex': SimpleNamespace(process=mock.Mock())}
+        build_system = self.build_system(state='building_to_stop',
+                                         builders=builders)
+        self.assertFalse(self.fns.recover_if_stalled(build_system))
+        self.assertEqual(build_system.build_state, 'building_to_stop')
+
+
+class StopBuildingTest(unittest.TestCase):
+    '''停止按钮：标记 query、收敛 UI 状态，并安排卡死兜底。'''
+
+    def setUp(self):
+        self.GLib = mock.Mock()
+        self.fns = load_methods(BUILD_SYSTEM, 'BuildSystem', {'stop_building'},
+                                {'GLib': self.GLib})
+
+    def build_system(self, notify=True):
+        query = FakeQuery()
+        builder = mock.Mock()
+        build_system = SimpleNamespace(
+            active_query=query,
+            builders={'build_latex': builder},
+            show_build_state=mock.Mock(),
+            change_build_state=mock.Mock(),
+            _finish_stop_fallback=mock.Mock())
+        self.fns.stop_building(build_system, notify=notify)
+        return build_system, query, builder
+
+    def test_stop_marks_the_query_and_stops_every_builder(self):
+        build_system, query, builder = self.build_system()
+        self.assertTrue(query.force_building_to_stop)
+        self.assertEqual(query.jobs, [])
+        self.assertIsNone(build_system.active_query)
+        builder.stop_running.assert_called_once_with()
+        build_system.change_build_state.assert_called_once_with('building_to_stop')
+        # 兜底轮询：worker 异常时也能把按钮/自动构建收回可用态。
+        self.GLib.timeout_add.assert_called_once()
+        self.assertEqual(self.GLib.timeout_add.call_args[0][0], 500)
+
+    def test_replacing_a_build_does_not_flip_the_ui_state(self):
+        build_system, query, _ = self.build_system(notify=False)
+        self.assertTrue(query.force_building_to_stop)
+        build_system.change_build_state.assert_not_called()
+        self.GLib.timeout_add.assert_not_called()
+
 
 class AutoBuildNeverDropsTest(unittest.TestCase):
     '''F5：PhiTeX live 下忙重试没有"放弃"这一说。'''

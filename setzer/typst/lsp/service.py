@@ -24,6 +24,7 @@
 import os
 
 from setzer.app.service_locator import ServiceLocator
+from setzer.helpers import sandbox
 from setzer.typst import toolchain
 from setzer.typst.lsp import protocol
 from setzer.typst.lsp.transport import LspTransport
@@ -65,7 +66,9 @@ class TinymistSession(object):
         transport = LspTransport(on_notification=self._on_notification,
                                  on_request=self._on_request)
         try:
-            transport.start([executable, 'lsp'], cwd=self.root_dir)
+            # Flatpak 下 tinymist 在宿主上，须经 flatpak-spawn --host 启动。
+            transport.start(sandbox.spawn_argv([executable, 'lsp']),
+                            cwd=self.root_dir)
         except (OSError, ValueError):
             self.available = False
             return False

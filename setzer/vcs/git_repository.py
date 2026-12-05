@@ -34,6 +34,7 @@ import subprocess
 import sys
 import threading
 
+from setzer.helpers import sandbox
 from setzer.helpers.observable import Observable
 
 # 单文件超过该行数时不做逐行 diff 映射（性能降级，见上游 #216 讨论）。
@@ -45,6 +46,9 @@ HISTORY_LIMIT = 12
 
 
 def git_available():
+    # Flatpak 沙盒里 git 装在宿主上，GLib.find_program_in_path 只看沙盒 PATH。
+    if sandbox.which_on_host('git') is not None:
+        return True
     return GLib.find_program_in_path('git') is not None
 
 
@@ -62,7 +66,10 @@ def run_git(args, cwd, timeout=15):
     if sys.platform == 'win32':
         popen_kwargs['creationflags'] = subprocess.CREATE_NO_WINDOW
     try:
-        result = subprocess.run(['git'] + list(args), **popen_kwargs)
+        # Flatpak 下 git 在宿主上：命令经 flatpak-spawn --host 转出去；cwd 是
+        # 宿主的项目目录，--filesystem=host 下同一路径两边可见，无需换算。
+        result = subprocess.run(
+            sandbox.host_command('git', args), **popen_kwargs)
     except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
         return None, ''
     return result.returncode, result.stdout.decode('utf-8', errors='replace')

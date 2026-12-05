@@ -40,7 +40,7 @@ from setzer.dialogs.document_wizard.file_templates import (
     list_file_templates,
 )
 from setzer.example_project.opener import ExampleProjectOpener
-from setzer.helpers import toast, viewer_protocol
+from setzer.helpers import toast, uri_launcher, viewer_protocol
 
 
 class Actions(object):
@@ -303,6 +303,10 @@ class Actions(object):
         self.workspace.connect('update_recently_opened_documents', self.on_recent_documents_changed)
         self.workspace.connect('new_inactive_document', self.on_new_inactive_document)
         self.workspace.connect('new_active_document', self.on_new_active_document)
+        # 根文档的挂载/解绑会改变 can_build 与导言区助手的可用性（两者都经
+        # root_document 解析目标文档）。原先无人监听该信号：解绑根文档后
+        # build / preamble 菜单项会保持过期的启用态，点了毫无反应。
+        self.workspace.connect('root_state_change', self.on_root_state_change)
 
         self.update_actions()
 
@@ -353,6 +357,9 @@ class Actions(object):
         document.view.scrolled_window.get_vadjustment().connect('changed', self.on_adjustment_changed)
 
     def on_modified_changed(self, document):
+        self.update_actions()
+
+    def on_root_state_change(self, workspace, state=None):
         self.update_actions()
 
     def on_can_sync_changed(self, document, can_sync):
@@ -423,6 +430,22 @@ class Actions(object):
         self.actions['print'].set_enabled(has_pdf)
         self.actions['export-pdf-as'].set_enabled(has_pdf)
         self.actions['save-all'].set_enabled(len(self.workspace.get_unsaved_documents()) > 0)
+        # 文档分析对话框（文档属性 / 导言区助手）只对打开的文档有意义。
+        # 欢迎页（无任何文档）模式下必须灰显：两者回调原本只是静默 return，
+        # 菜单可点却毫无反应，属于误导。
+        self.actions['show-document-properties'].set_enabled(document_active)
+        # 导言区助手依赖已保存的 LaTeX 文档（未保存的 untitled 文档没有磁盘
+        # 路径，preamble 分析无从谈起）。目标文档解析同 headerbar 的 UI
+        # 敏感态，条件与回调前置检查一致。
+        latex_target = self.workspace.get_root_or_active_latex_document()
+        self.actions['show-preamble-assistant'].set_enabled(
+            latex_target is not None and latex_target.get_filename() is not None)
+        # Help 面板挂在文档列的 preview_help_stack 里，欢迎页根本没有这个容器；
+        # show_help_panel() 的实际闸门是 headerbar.preview_help_toggle 的
+        # sensitive（只在有 root/active LaTeX 文档时显示并置为可点）。不跟随
+        # 该条件的话，欢迎页（以及纯 BibTeX / Typst 会话）的「帮助」与 F1
+        # 都是可点却静默 return 的死项。
+        self.actions['show-help-panel'].set_enabled(latex_target is not None)
         self.actions['add-remove-packages-dialog'].set_enabled(document_active_is_latex)
         self.actions['insert-table-dialog'].set_enabled(document_active_is_latex)
         self.actions['insert-matrix-dialog'].set_enabled(document_active_is_latex)
@@ -2427,7 +2450,9 @@ Start writing here.
             return
         pdf_filename = preview.pdf_filename
         if pdf_filename is not None and os.path.isfile(pdf_filename):
-            Gio.AppInfo.launch_default_for_uri(GLib.filename_to_uri(pdf_filename))
+            # 走 uri_launcher：沙盒里 Gio.AppInfo 看不到宿主的 PDF 处理器。
+            uri_launcher.open_uri(GLib.filename_to_uri(pdf_filename),
+                                  self.main_window)
 
     def show_preferences_dialog(self, action=None, parameter=''):
         DialogLocator.get_dialog('preferences').run()

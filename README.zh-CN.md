@@ -46,6 +46,7 @@ NeoSetzer 在 **Linux**、**Windows** 和 **macOS** 上使用同一套源码运�
 | 平台 | 状态 | 运行时栈 |
 |------|------|----------|
 | Linux（Ubuntu 26.04+、Debian 14+、Fedora、Arch 等） | 完全支持 | 系统 GTK4 + libadwaita 1.9+ |
+| Linux（Flatpak，x86_64） | 已支持，差异见 Flatpak 章节 | `org.gnome.Platform//50` + TeX Live SDK 扩展 |
 | Windows 10/11（x86_64） | 通过 MSYS2 支持 | 便携式 MSYS2 UCRT64 GTK4 栈 |
 | macOS Apple Silicon（ARM64） | 已支持 | 自包含 `.app` 发布包 |
 | WSL（Windows Subsystem for Linux） | 作为 Linux 应用支持 | WSL 内的 Linux 发行版 |
@@ -54,10 +55,11 @@ NeoSetzer 在 **Linux**、**Windows** 和 **macOS** 上使用同一套源码运�
 
 1. **Windows 便携 zip**——本 fork 的 [GitHub Releases](https://github.com/Sam-Fic/NeoSetzer/releases) 中的 `setzer_<版本号>_windows_x64.zip`。解压到任意目录后运行 `ucrt64\bin\setzer.bat` 即可，无需 MSYS2、无需安装程序。详见[使用便携 zip](#使用便携-zip)。
 2. **Debian 系软件包**——预编译的 `.deb` 包已发布在本 fork 的 [GitHub Releases](https://github.com/Sam-Fic/NeoSetzer/releases) 中。请在那里查看最新构建版本。deb 包名是 `neosetzer`（顶替 Debian 官方仓库里上游的 `setzer` 包），安装后的命令仍是 `setzer`。
-3. **macOS Apple Silicon 应用包**——下载 `setzer_<版本号>_macos_arm64.zip` 并解压 `NeoSetzer.app`；当前 Gatekeeper 与签名状态见 [macOS 打包说明](docs/packaging/macos.md)。
-4. **从源码构建**（见下文）——适用于任何 Linux 发行版或 Windows（通过 MSYS2），只要依赖可用。
+3. **Flatpak bundle**——同一个 Releases 页面里的 `NeoSetzer-<版本号>-x86_64.flatpak`。见[在 Flatpak 上运行 NeoSetzer](#在-flatpak-上运行-neosetzer)；注意包里**不含** TeX Live。
+4. **macOS Apple Silicon 应用包**——下载 `setzer_<版本号>_macos_arm64.zip` 并解压 `NeoSetzer.app`；当前 Gatekeeper 与签名状态见 [macOS 打包说明](docs/packaging/macos.md)。
+5. **从源码构建**（见下文）——适用于任何 Linux 发行版或 Windows（通过 MSYS2），只要依赖可用。
 
-> **未上架 Flathub。** 本 fork 仅通过本仓库的 [GitHub Releases](https://github.com/Sam-Fic/NeoSetzer/releases) 分发。
+> **未上架 Flathub。** 本 fork 仅通过本仓库的 [GitHub Releases](https://github.com/Sam-Fic/NeoSetzer/releases) 分发。Flatpak 版是挂在 Release 上的普通 `.flatpak` 文件，不是 Flathub 上的条目。
 
 ## 在 Debian/Ubuntu 上运行 NeoSetzer
 
@@ -65,7 +67,7 @@ NeoSetzer 在 Ubuntu 上开发和测试。
 
 > **支持的发行版：** 预编译 `.deb` 需要 **GTK 4.10+**、**libadwaita 1.9+**（GNOME 50 或更新；应用还使用了 `Adw.ToggleGroup`、`Adw.Spinner`、`Adw.ShortcutsDialog`、`Adw.Sidebar`）和 **Python 3.10+**，这些版本约束已写入包的 `Depends`，因此适用于 **Ubuntu 26.04 及以上**、**Debian 14（forky）及以上**。更旧的发行版不满足约束：apt 会直接拒绝安装（Ubuntu 24.04 自带 libadwaita 1.5、Ubuntu 25.10 自带 1.8），从源码运行也不行（上述 GI 绑定在导入时就要求对应版本），请升级系统。
 >
-> `gir1.2-webkit-6.0` 和 `gir1.2-vte-3.91` 都是**可选**依赖（Recommends）。WebKit 用于帮助面板内嵌浏览器和 Typst Web 预览：缺少时帮助页改用系统浏览器，Typst 预览会显示缺少依赖的提示。VTE 用于 AI 内嵌终端：缺少时 AI 发送回退到外部终端 + 剪贴板。两者都不影响应用正常启动。
+> `gir1.2-webkit-6.0` 和 `gir1.2-vte-3.91` 都是**可选**依赖（Recommends）。WebKit 用于帮助面板内嵌浏览器和 Typst Web 预览的内嵌显示：缺少时帮助页与 Typst 预览都改用系统浏览器（装上 `gir1.2-webkit-6.0` 即可内嵌）。VTE 用于 AI 内嵌终端：缺少时 AI 发送回退到外部终端 + 剪贴板。两者都不影响应用正常启动。
 
 1. 运行以下命令安装前置软件包：
 
@@ -118,6 +120,35 @@ NeoSetzer 在 Ubuntu 上开发和测试。
    # 在 Linux 终端中执行
    ./scripts/dev/setzer.dev
    ```
+
+## 在 Flatpak 上运行 NeoSetzer
+
+Flatpak 版以单文件 bundle 的形式挂在本 fork 的 [GitHub Releases](https://github.com/Sam-Fic/NeoSetzer/releases) 上，未上架 Flathub。Flathub 仍然要用，但只是作为运行时的来源：
+
+```bash
+flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+flatpak install --user ./NeoSetzer-<版本号>-x86_64.flatpak
+```
+
+**包里不含 TeX Live。** 装好 TeX 之前什么也编译不了，需要自行安装 TeX Live SDK 扩展——下载 3–4 GB，而且分支号必须与运行时的 freedesktop-sdk 底座一致：
+
+```bash
+flatpak install flathub org.freedesktop.Sdk.Extension.texlive//25.08
+```
+
+找不到解释器时，偏好设置里显示的也是这条命令。扩展是只读挂载，`tlmgr` 写不进去，额外宏包放进 `~/texmf`。
+
+从 `.deb` 版切过来之前值得知道的差异：
+
+- WebKit 不在运行时里，帮助页与 Typst 预览改为在系统浏览器中打开，不再内嵌。
+- 打印到物理打印机不受支持；导出 PDF 仍然可以。
+- bundle 会申请宿主文件系统访问与 `org.freedesktop.Flatpak` 总线访问。这是刻意的：外部 PDF 查看器、Typst/Tinymist、PhiTeX、Git 都直接调用宿主自己的工具，所以这层沙盒按设计就不是密不透风的。
+
+更新方式是下载新 bundle 覆盖安装：
+
+```bash
+flatpak install --user --reinstall ./NeoSetzer-<版本号>-x86_64.flatpak
+```
 
 ## 在 Windows 上运行 NeoSetzer
 
@@ -182,11 +213,22 @@ Typst 支持使用官方 `typst` 命令行编译器。请从
 语言服务器」开启即可。未安装时 Typst 文档仍可正常构建，`typst` 命令的编译
 错误会显示在编辑器和构建日志中，预览面板会提示需要 Tinymist。
 
+> **关于定位。** 这里的 Typst 支持是给 LaTeX 编辑器附加的便捷支持：编译、
+> 语言服务、预览面板。如果 Typst 是你的主要写作方式，建议改用
+> [Typesetter](https://flathub.org/apps/net.trowell.typesetter)——专为 Typst
+> 做的编辑器（Rust + GTK，源码在
+> [Codeberg](https://codeberg.org/haydn/typesetter)），自带实时预览、点击跳转、
+> 参考文献管理与模板。
+
 ## 打包
 
 ### Debian/Ubuntu（`.deb`）
 
 Debian 软件包与发布流程见 [docs/packaging/debian.md](docs/packaging/debian.md)。
+
+### Flatpak
+
+manifest、CI 打包流程、沙盒与宿主的能力划分以及已知差距见 [docs/packaging/flatpak.md](docs/packaging/flatpak.md)。
 
 ### Windows（便携 zip / 安装程序）
 

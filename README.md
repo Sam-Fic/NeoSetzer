@@ -46,6 +46,7 @@ NeoSetzer runs on **Linux**, **Windows**, and **macOS** from a single codebase. 
 | Platform | Status | Runtime stack |
 |----------|--------|---------------|
 | Linux (Ubuntu 26.04+, Debian 14+, Fedora, Arch, ...) | Fully supported | System GTK4 + libadwaita 1.9+ |
+| Linux (Flatpak, x86_64) | Supported, see the Flatpak section for differences | `org.gnome.Platform//50` + TeX Live SDK extension |
 | Windows 10/11 (x86_64) | Supported via MSYS2 | Portable MSYS2 UCRT64 GTK4 stack |
 | macOS Apple Silicon (ARM64) | Supported | Self-contained `.app` release package |
 | WSL (Windows Subsystem for Linux) | Supported as Linux app | Linux distribution inside WSL |
@@ -54,10 +55,11 @@ NeoSetzer runs on **Linux**, **Windows**, and **macOS** from a single codebase. 
 
 1. **Windows portable zip** — `setzer_<version>_windows_x64.zip` in the [GitHub Releases](https://github.com/Sam-Fic/NeoSetzer/releases) of this fork. Extract anywhere and run `ucrt64\bin\setzer.bat`; no MSYS2 or installer needed. See [Using the portable zip](#using-the-portable-zip).
 2. **Debian/Ubuntu package** — Prebuilt `.deb` packages are published in the [GitHub Releases](https://github.com/Sam-Fic/NeoSetzer/releases) of this fork. Check there for the latest build. The package name is `neosetzer` (it replaces the upstream `setzer` package from the Debian repositories); the installed command stays `setzer`.
-3. **macOS Apple Silicon application** — Download `setzer_<version>_macos_arm64.zip`, extract `NeoSetzer.app`, and see [macOS packaging notes](docs/packaging/macos.md) for the current Gatekeeper and signing status.
-4. **Build from source** (see below) — works on any Linux distribution or Windows (via MSYS2) with the dependencies available.
+3. **Flatpak bundle** — `NeoSetzer-<version>-x86_64.flatpak` in the same Releases page. See [Running NeoSetzer on Flatpak](#running-neosetzer-on-flatpak); note that TeX Live is not bundled.
+4. **macOS Apple Silicon application** — Download `setzer_<version>_macos_arm64.zip`, extract `NeoSetzer.app`, and see [macOS packaging notes](docs/packaging/macos.md) for the current Gatekeeper and signing status.
+5. **Build from source** (see below) — works on any Linux distribution or Windows (via MSYS2) with the dependencies available.
 
-> **Not on Flathub.** This fork is distributed from the [GitHub Releases](https://github.com/Sam-Fic/NeoSetzer/releases) of this repository only.
+> **Not on Flathub.** This fork is distributed from the [GitHub Releases](https://github.com/Sam-Fic/NeoSetzer/releases) of this repository only. The Flatpak build is a plain `.flatpak` file attached to those releases, not a Flathub listing.
 
 ## Running NeoSetzer on Debian/Ubuntu
 
@@ -65,7 +67,7 @@ NeoSetzer is developed and tested on Ubuntu.
 
 > **Supported distributions:** The prebuilt `.deb` requires **GTK 4.10+**, **libadwaita 1.9+** (GNOME 50 or newer; the app also uses `Adw.ToggleGroup`, `Adw.Spinner`, `Adw.ShortcutsDialog` and `Adw.Sidebar`) and **Python 3.10+**; these constraints are declared in its `Depends`, so it targets **Ubuntu 26.04 or newer** and **Debian 14 (forky) or newer**. Older releases do not satisfy the constraints: apt refuses the install (e.g. Ubuntu 24.04 ships libadwaita 1.5, Ubuntu 25.10 ships 1.8), and building from source does not help either (the GI bindings above are resolved at import time). Upgrade the system instead.
 >
-> `gir1.2-webkit-6.0` and `gir1.2-vte-3.91` are **optional** dependencies (Recommends). WebKit powers the help panel's embedded browser and Typst web preview: without it, help pages open in the system browser, while the Typst preview shows a missing-dependency notice. VTE powers the embedded AI agent terminal: without it, AI sending falls back to an external terminal plus the clipboard. The app starts normally without either.
+> `gir1.2-webkit-6.0` and `gir1.2-vte-3.91` are **optional** dependencies (Recommends). WebKit powers the help panel's embedded browser and the embedded Typst web preview: without it, help pages and the Typst preview both open in the system browser (install `gir1.2-webkit-6.0` to embed them). VTE powers the embedded AI agent terminal: without it, AI sending falls back to an external terminal plus the clipboard. The app starts normally without either.
 
 1. Run the following command to install prerequisite packages:
 
@@ -118,6 +120,35 @@ NeoSetzer is developed and tested on Ubuntu.
    # Run in a Linux terminal
    ./scripts/dev/setzer.dev
    ```
+
+## Running NeoSetzer on Flatpak
+
+The Flatpak build ships as a single-file bundle attached to the [GitHub Releases](https://github.com/Sam-Fic/NeoSetzer/releases) of this fork; it is not published on Flathub. Flathub is still useful as the source of the runtime:
+
+```bash
+flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+flatpak install --user ./NeoSetzer-<version>-x86_64.flatpak
+```
+
+**TeX Live is not bundled.** Nothing compiles until you install the TeX Live SDK extension yourself — it is a 3–4 GB download, and the branch must match the runtime's freedesktop-sdk base:
+
+```bash
+flatpak install flathub org.freedesktop.Sdk.Extension.texlive//25.08
+```
+
+Preferences shows the same command when no interpreter is found. `tlmgr` cannot write into the extension (it is mounted read-only), so install extra packages into `~/texmf`.
+
+Differences from the `.deb` build worth knowing before you switch:
+
+- WebKit is not part of the runtime, so help pages and the Typst preview open in your system browser instead of being embedded.
+- Printing to physical printers is not supported; the PDF can still be exported.
+- The bundle asks for host filesystem access and `org.freedesktop.Flatpak` bus access. That is deliberate: external viewers, Typst/Tinymist, PhiTeX and Git all run as the host's own tools, so the sandbox is not airtight by design.
+
+To update, download the newer bundle and reinstall it:
+
+```bash
+flatpak install --user --reinstall ./NeoSetzer-<version>-x86_64.flatpak
+```
 
 ## Running NeoSetzer on Windows
 
@@ -186,11 +217,23 @@ go-to-definition and live diagnostics) are provided by the
 and the compile errors from the `typst` command are shown in the editor and
 build log; the preview panel asks for Tinymist.
 
+> **A note on scope.** Typst support here is a convenience on top of a LaTeX
+> editor: compiling, language-server features and a preview panel. If Typst is
+> your main writing workflow, use
+> [Typesetter](https://flathub.org/apps/net.trowell.typesetter) instead — a
+> dedicated Typst editor in Rust + GTK (source on
+> [Codeberg](https://codeberg.org/haydn/typesetter)) with native live preview,
+> click-to-jump, bibliography management and templates.
+
 ## Packaging
 
 ### Debian/Ubuntu (`.deb`)
 
 See [docs/packaging/debian.md](docs/packaging/debian.md) for the Debian package and release workflow.
+
+### Flatpak
+
+See [docs/packaging/flatpak.md](docs/packaging/flatpak.md) for the manifest, the CI bundle workflow, the sandbox/host capability split and the known gaps.
 
 ### Windows (portable zip / installer)
 

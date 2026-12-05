@@ -20,13 +20,13 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import GLib
 
-import shutil
-
 import setzer.dialogs.document_properties.document_properties_viewgtk as view
 from setzer.dialogs.project_build_configuration import ProjectBuildConfigurationDialog
+from setzer.helpers import sandbox
 from setzer.helpers.interpreter_labels import interpreter_name, interpreter_source
 from setzer.settings.document_settings import DocumentSettings
 from setzer.app.service_locator import ServiceLocator
+
 
 class DocumentPropertiesDialog(object):
     '''Per-document properties dialog: lets users override global preferences
@@ -164,7 +164,8 @@ class DocumentPropertiesDialog(object):
             return
         if self.settings.get_value('preferences', 'latexmk_output_chain') == 'pdfps':
             return
-        if shutil.which('phitex') is None:
+        # Flatpak 沙盒里 PhiTeX 装在宿主上，必须问宿主 PATH。
+        if sandbox.which_on_host('phitex') is None:
             return
         # description 按 Pango markup 解析，引擎名来自文档内容，必须转义。
         group.set_description(_(

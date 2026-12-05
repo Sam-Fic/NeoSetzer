@@ -34,13 +34,13 @@ flatpak-spawn --host 包裹。
 复制到剪贴板并返回提示串，由 controller 侧 Toast 展示。
 """
 
-import os
 import shlex
 import shutil
 import subprocess
 import sys
 
 from setzer.ai_fix.presets import PLACEHOLDER_PROMPT, PLACEHOLDER_FILE, PLACEHOLDER_CWD, default_tools
+from setzer.helpers import sandbox
 
 
 # 终端检测链：按优先级尝试。
@@ -125,74 +125,19 @@ TERMINAL_CHAIN = [
 def is_flatpak():
     '''检测是否运行在 Flatpak 沙盒内。
 
-    缓存结果避免重复 introspection。范式见 page_build_system.py:255-262。
+    实现在 setzer/helpers/sandbox.py（终端、Typst、Git、PhiTeX 共用同一
+    份探测），这里保留同名入口是因为本模块内的调用点与单元测试都按这个
+    名字打桩。
     '''
-    if hasattr(is_flatpak, '_cached'):
-        return is_flatpak._cached
-    result = False
-    try:
-        import gi
-        gi.require_version('Xdp', '1.0')
-        from gi.repository import Xdp
-        result = bool(Xdp.Portal().running_under_flatpak())
-    except (ValueError, ImportError, Exception):
-        # Xdp 不可用或调用失败，回退到环境变量探测
-        result = os.environ.get('FLATPAK_ID', '') != '' or os.path.exists('/.flatpak-info')
-    is_flatpak._cached = result
-    return result
+    return sandbox.is_flatpak()
 
 
 def _which_on_host(name, timeout=3):
-    '''跨沙盒 which：非 Flatpak 用 shutil.which；Flatpak 下通过
-    flatpak-spawn --host which 探测 host 系统 PATH。
+    '''跨沙盒 which：非 Flatpak 等同 shutil.which，Flatpak 下问宿主。
 
-    返回 host 系统上可执行文件的绝对路径，或 None。
+    实现在 setzer/helpers/sandbox.py，原因同上。
     '''
-    if not name:
-        return None
-    if not is_flatpak():
-        return shutil.which(name)
-
-    # Flatpak：沙盒内 shutil.which 看不到 host 的 /usr/bin，必须用
-    # flatpak-spawn --host which <name> 探测。部分 portal 实现可能
-    # 没 which，失败后回退到常见绝对路径试探。
-    flatpak_spawn = shutil.which('flatpak-spawn')
-    if flatpak_spawn:
-        try:
-            result = subprocess.run(
-                [flatpak_spawn, '--host', 'which', name],
-                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                timeout=timeout, text=True)
-            if result.returncode == 0:
-                path = result.stdout.strip().splitlines()[0]
-                if path:
-                    return path
-        except Exception:
-            pass
-
-    # 兜底：按常见绝对路径猜（deb 系 /usr/bin 通常就在这些位置）
-    if sys.platform == 'win32':
-        # Windows 常见可执行文件目录
-        prefixes = []
-        program_files = os.environ.get('ProgramFiles', r'C:\Program Files')
-        program_files_x86 = os.environ.get('ProgramFiles(x86)', r'C:\Program Files (x86)')
-        local_app_data = os.environ.get('LOCALAPPDATA', '')
-        prefixes.append(os.path.join(program_files, name))
-        prefixes.append(os.path.join(program_files_x86, name))
-        if local_app_data:
-            prefixes.append(os.path.join(local_app_data, name))
-        # 也尝试带 .exe 后缀
-        for prefix in prefixes:
-            if os.path.isfile(prefix):
-                return prefix
-            if os.path.isfile(prefix + '.exe'):
-                return prefix + '.exe'
-    else:
-        for prefix in ['/usr/bin', '/usr/local/bin', '/app/bin', '/bin']:
-            candidate = os.path.join(prefix, name)
-            if os.path.isfile(candidate):
-                return candidate
-    return None
+    return sandbox.which_on_host(name, timeout)
 
 
 def detect_terminal(user_terminal_cmd=None):

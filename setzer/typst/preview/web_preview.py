@@ -21,6 +21,10 @@
 data plane 页面（`http://127.0.0.1:<port>/`）。页面本身负责渲染与交互，
 因此不需要在 Python 侧重新实现 PDF 翻页、缩放或选区。
 
+构建里没有 WebKit 时（典型：Flatpak 包不带 WebKitGTK）不内嵌，改为在预览
+区给出「在浏览器中打开」按钮，把同一个 127.0.0.1 页面交给宿主浏览器；实时
+刷新与反向同步仍由 Tinymist 维持，丢掉的只有「预览嵌在窗口里」这件事。
+
 反向同步（点击预览 → 编辑器）走 Tinymist 的既有协议：前端把点击位置发回
 服务端，服务端经 LSP `window/showDocument` 通知我们，由 TypstLanguageClient
 定位到源码。编辑器 → 预览的 `panelScrollTo` 在当前嵌入方式下拿不到稳定的
@@ -41,6 +45,7 @@ except (ValueError, ImportError):
     HAS_WEBKIT = False
 
 from setzer.app.service_locator import ServiceLocator
+from setzer.helpers import sandbox, uri_launcher
 from setzer.helpers.observable import Observable
 
 
@@ -139,6 +144,9 @@ class TypstPreviewView(Gtk.Box):
 
     WebView 是 Overlay 的主子控件，占位提示作为覆盖层；两者不共享布局
     协商，WebView 从第一帧起就是最终尺寸。
+
+    无 WebKit 的构建（Flatpak）没有 WebView，占位层兼职出口：说明 +「在
+    浏览器中打开」按钮，其余布局不变，面板侧无需分支。
     '''
 
     def __init__(self):
@@ -174,11 +182,65 @@ class TypstPreviewView(Gtk.Box):
         self.placeholder_label.add_css_class('dimmed')
         self.placeholder.append(self.placeholder_label)
 
+        # 无 WebKit 时的出口：Tinymist 的预览页在宿主浏览器里打开。
+        # 样式沿用预览区「说明 + pill 按钮」的先例（snippet_preview_view）。
+        self.placeholder_button = Gtk.Button()
+        self.placeholder_button.set_halign(Gtk.Align.CENTER)
+        self.placeholder_button.add_css_class('pill')
+        self.placeholder_button.set_visible(False)
+        self.placeholder.append(self.placeholder_button)
+
+        # 重度 Typst 用户的去处：本应用的 Typst 支持是附带功能，没有 WebKit
+        # 的构建里内嵌预览更是只剩浏览器出口。推荐专用编辑器比自己补
+        # WebKit（+150 MB / 构建 +30 分钟）更划算。
+        self.placeholder_link = Gtk.Label()
+        self.placeholder_link.set_wrap(True)
+        self.placeholder_link.set_justify(Gtk.Justification.CENTER)
+        self.placeholder_link.set_max_width_chars(48)
+        self.placeholder_link.add_css_class('dimmed')
+        self.placeholder_link.set_use_markup(True)
+        self.placeholder_link.set_visible(False)
+        self.placeholder_link.connect('activate-link', self.on_activate_link)
+        self.placeholder.append(self.placeholder_link)
+
+        self._action_handler_id = None
+
         self.show_placeholder(_('Waiting for the preview…'))
 
-    def show_placeholder(self, message):
+    def show_placeholder(self, message, action_label=None, on_click=None,
+                         link_markup=None):
+        '''显示占位说明；给了动作就顺带显示一颗按钮，给了 markup 就带一行链接。
+
+        按钮只服务当前这条消息：每次调用都先解绑旧回调，否则上一屏的按钮
+        会跟着新消息留下来，点下去执行的是上一条消息的动作。链接同理，
+        默认不显示，避免残留在别的提示下面。
+        '''
         self.placeholder_label.set_text(message)
+        if self._action_handler_id is not None:
+            self.placeholder_button.disconnect(self._action_handler_id)
+            self._action_handler_id = None
+        if action_label is not None and on_click is not None:
+            self.placeholder_button.set_label(action_label)
+            self._action_handler_id = self.placeholder_button.connect(
+                'clicked', on_click)
+            self.placeholder_button.set_visible(True)
+        else:
+            self.placeholder_button.set_visible(False)
+        if link_markup is not None:
+            self.placeholder_link.set_markup(link_markup)
+            self.placeholder_link.set_visible(True)
+        else:
+            self.placeholder_link.set_visible(False)
         self.placeholder.set_visible(True)
+
+    def on_activate_link(self, label, uri):
+        '''Label 里的 <a href> 不会自己打开：GTK4 只发信号，必须自己接。
+
+        沙盒内要走 portal，所以统一交给 uri_launcher；返回 True 阻止 GTK
+        继续做它自己那套（在无沙盒的旧版本里会再开一次）。
+        '''
+        uri_launcher.open_uri(uri, self.get_root())
+        return True
 
     def show_web(self):
         self.placeholder.set_visible(False)
@@ -251,7 +313,12 @@ class TypstWebPreview(Observable):
 
     def ensure_started(self):
         '''面板把本预览设为当前展示目标时调用：补一次启动尝试。'''
-        if self._closed or self._loaded_url is not None:
+        if self._closed:
+            return
+        if self._loaded_url is not None:
+            # 任务已在跑：无 WebKit 时把出口按钮摆回来（切走时被覆盖过）。
+            if not HAS_WEBKIT:
+                self._show_browser_action()
             return
         self._poll_count = 0
         self._schedule_start()
@@ -259,15 +326,13 @@ class TypstWebPreview(Observable):
     def _schedule_start(self):
         if self._closed:
             return False
-        if not HAS_WEBKIT:
-            self.view.show_placeholder(
-                _('Typst preview requires WebKit. Install gir1.2-webkit-6.0 to enable it.'))
-            return False
         filename = self._filename()
         if filename is None:
             self.view.show_placeholder(_('Save the document to see its preview.'))
             return False
         if self._loaded_url is not None:
+            if not HAS_WEBKIT:
+                self._show_browser_action()
             return False
         # 多个 Typst 文档共享一个 Tinymist 工程时，每个 preview 任务都会抢
         # 同一个 primary 预览槽。只让当前预览目标启动任务，其余等面板切过来
@@ -327,12 +392,46 @@ class TypstWebPreview(Observable):
         self._port = port
         self._pending_url = 'http://127.0.0.1:%d/' % port
         self._loaded_url = self._pending_url
+        if not HAS_WEBKIT:
+            self._show_browser_action()
+            return
         self.view.show_web()
         self.view.web_view.connect('load-changed', self._on_load_changed)
         # 等 GTK 完成一轮布局、WebView 拿到真实尺寸后再 load_uri：WebKit 在
         # 0×0 视口下初始化会让页面按错误尺寸排版。
         self._load_polls = 0
         GLib.timeout_add(400, self._load_when_ready)
+
+    def _show_browser_action(self):
+        '''无 WebKit 时的预览出口：说明 +「在浏览器中打开」（Flatpak 里再推荐一次专用编辑器）。
+
+        可重复调用——预览任务还活着但占位区被别的消息（「预览跟随当前文档」）
+        覆盖过之后，靠它把按钮摆回来。没有它的话，切走再切回来会永远停在
+        那句「跟随当前文档」上，按钮消失。
+        '''
+        if self._loaded_url is None:
+            return
+        # 两种情形要分开说：deb / 发行版缺的是「装个包就好」，Flatpak 里
+        # WebKit 根本不在运行时，装不了——那种情况才该把人引向别的应用。
+        if sandbox.is_flatpak():
+            message = _('This build has no embedded WebKit. The Typst preview opens in your browser.')
+            # 本应用的 Typst 支持是附带功能，为它编 150 MB 的 WebKit 不划算，
+            # 重度用户直接推荐专用编辑器。
+            link = _('For serious Typst work, use <a href="https://flathub.org/apps/net.trowell.typesetter">Typesetter</a> — a dedicated Typst editor.')
+        else:
+            message = _('WebKit is not installed, so the Typst preview opens in your browser. Install gir1.2-webkit-6.0 to embed it.')
+            link = None
+        # flatpak 默认与宿主共享网络命名空间，宿主浏览器能直连这个
+        # 127.0.0.1 端口；页面实时刷新与「点预览跳源码」由 Tinymist 维持。
+        self.view.show_placeholder(
+            message, _('Open preview in browser'), self._on_open_in_browser,
+            link)
+
+    def _on_open_in_browser(self, button=None):
+        '''把 Tinymist 预览页丢给宿主浏览器（沙盒内必须走 portal）。'''
+        if self._loaded_url is None:
+            return
+        uri_launcher.open_uri(self._loaded_url, self.view.get_root())
 
     def _load_when_ready(self):
         if self._closed:

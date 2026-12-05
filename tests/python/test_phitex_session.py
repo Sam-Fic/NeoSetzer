@@ -33,6 +33,39 @@ class FakeProcess:
     def kill(self):
         pass
 
+    def terminate(self):
+        pass
+
+    def wait(self, timeout=None):
+        return self.returncode
+
+
+class CancelActiveCallTest(unittest.TestCase):
+    '''停止构建要能中断在途的 session 子命令（wait/start）。'''
+
+    def test_cancel_terminates_the_in_flight_command(self):
+        session = ps.PhitexSession('/proj/main.tex', None, False)
+        process = FakeProcess(0, '')
+        process.terminate = mock.Mock()
+        session._active_call = process
+        session.cancel_active_call()
+        process.terminate.assert_called_once_with()
+
+    def test_no_in_flight_command_is_a_noop(self):
+        session = ps.PhitexSession('/proj/main.tex', None, False)
+        session.cancel_active_call()
+        self.assertIsNone(session._active_call)
+
+    def test_call_clears_the_active_slot_when_it_finishes(self):
+        popen, _ = fake_popen(0, '{"ok": true}\n')
+        session = ps.PhitexSession('/proj/main.tex', None, False)
+        with mock.patch.object(ps, 'shutil') as which, \
+                mock.patch.object(ps, 'popen_no_window', popen), \
+                mock.patch.object(ps, 'build_env', lambda: {}):
+            which.which.return_value = '/usr/bin/phitex'
+            session._call(['/usr/bin/phitex', 'session', 'status'], track=True)
+        self.assertIsNone(session._active_call)
+
 
 def fake_popen(returncode, stdout):
     calls = []

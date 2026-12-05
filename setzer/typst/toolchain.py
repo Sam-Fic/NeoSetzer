@@ -22,6 +22,7 @@ import shutil
 import subprocess
 
 from setzer.document.build_system.builder.builder_build import popen_no_window
+from setzer.helpers import sandbox
 
 
 VERSION_TIMEOUT_SECONDS = 2
@@ -32,12 +33,18 @@ def resolve_executable(configured, command):
 
     自定义路径不存在时不静默回退到 PATH：用户明确选择了某个文件，回退
     会让“界面里显示的路径”和真正运行的程序不一致。
+
+    找不到时问宿主 PATH（Flatpak 沙盒里宿主装的 typst/tinymist 不在沙盒
+    PATH 上）；拿到的宿主路径由调用点交给 sandbox.spawn_argv 启动。
     '''
     if isinstance(configured, str):
         configured = configured.strip()
         if configured:
             return os.path.expanduser(configured)
-    return shutil.which(command)
+    path = shutil.which(command)
+    if path:
+        return path
+    return sandbox.which_on_host(command)
 
 
 def split_font_directories(raw, separator=None):
@@ -101,7 +108,7 @@ def probe_executable(configured, command, timeout=VERSION_TIMEOUT_SECONDS):
 
     try:
         process = popen_no_window(
-            [path, '--version'],
+            sandbox.spawn_argv([path, '--version']),
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,

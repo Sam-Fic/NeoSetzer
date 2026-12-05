@@ -38,9 +38,10 @@ import shlex
 import shutil
 import subprocess
 import sys
+import threading
 
 from setzer.document.build_system.builder.builder_build import build_env, popen_no_window
-from setzer.helpers import viewer_protocol
+from setzer.helpers import sandbox, viewer_protocol
 
 _LAUNCH_RE = re.compile(r'(?:started|running) pid (\d+)')
 
@@ -68,6 +69,11 @@ class PhitexSession:
         # 的输出行里有（"… · viewer http://… · log …"），status --json 里也
         # 有（viewer 字段），两处都能补齐。
         self.viewer_url = None
+        # 在途的 session 子命令（`start` 冷启动最长 10 分钟、`wait` 最长
+        # 2 分钟）。停止构建要能中断它，否则 worker 会一直阻塞到子命令自己
+        # 返回，按钮停在"正在停止"。见 cancel_active_call。
+        self._call_lock = threading.Lock()
+        self._active_call = None
 
     @property
     def config_signature(self):
@@ -86,7 +92,8 @@ class PhitexSession:
 
     @staticmethod
     def available():
-        return shutil.which('phitex') is not None
+        # Flatpak 沙盒里 PhiTeX 装在宿主上，必须问宿主 PATH。
+        return sandbox.which_on_host('phitex') is not None
 
     @staticmethod
     def run(*args, timeout=_CALL_TIMEOUT_S):
@@ -96,7 +103,7 @@ class PhitexSession:
         偏好页里被调用，那里没有 query 对象，也不该复用实例的 _call。
         调用方负责放到后台线程——每条都是子进程，实测约 4 ms。
         '''
-        executable = shutil.which('phitex')
+        executable = sandbox.which_on_host('phitex')
         if executable is None:
             return None, None
         try:
@@ -104,7 +111,8 @@ class PhitexSession:
                           text=True, errors='replace')
             if sys.platform == 'win32':
                 kwargs['creationflags'] = subprocess.CREATE_NO_WINDOW
-            process = subprocess.Popen([executable] + list(args), **kwargs)
+            process = subprocess.Popen(
+                sandbox.spawn_argv([executable] + list(args)), **kwargs)
         except (FileNotFoundError, OSError):
             return None, None
         try:
@@ -247,6 +255,11 @@ class PhitexSession:
             return None
         if not os.environ.get('XDG_RUNTIME_DIR'):
             return None
+        # Flatpak 里不用 scope：宿主 systemd-run 得整个 watch 一起转到宿主，
+        # 而沙盒内的 systemd-run 连不上用户的 manager。退回直接启动 watch，
+        # 功能不变，只是应用退出后 watch 一起结束。
+        if sandbox.is_flatpak():
+            return None
         return shutil.which('systemd-run')
 
     def start(self):
@@ -265,7 +278,7 @@ class PhitexSession:
         因此能在应用退出后继续存活，重启后直接复用内存里的增量图；包不动
         就退回直接启动，功能不变。
         '''
-        executable = shutil.which('phitex')
+        executable = sandbox.which_on_host('phitex')
         if executable is None:
             return False
         watch_args = ['--exact']
@@ -284,13 +297,14 @@ class PhitexSession:
         scope = self._scope_runner()
         if scope is not None:
             returncode, stdout = self._call(
-                [scope, '--user', '--scope', '--collect', '--quiet', '--'] + command)
+                [scope, '--user', '--scope', '--collect', '--quiet', '--'] + command,
+                track=True)
             # systemd-run 不可用（容器/无用户 manager）时它自己失败；退回
             # 直接启动。session start 幂等，半启动过也能安全再来一次。
             if returncode not in (0, 1) or not stdout or _LAUNCH_RE.search(stdout) is None:
-                returncode, stdout = self._call(command)
+                returncode, stdout = self._call(command, track=True)
         else:
-            returncode, stdout = self._call(command)
+            returncode, stdout = self._call(command, track=True)
         if returncode not in (0, 1) or not stdout:
             return False
         match = _LAUNCH_RE.search(stdout)
@@ -311,7 +325,8 @@ class PhitexSession:
         if self.pid is None:
             return False, None
         returncode, stdout = self._call(
-            self._session_args('wait', '--json', '--timeout', timeout))
+            self._session_args('wait', '--json', '--timeout', timeout),
+            track=True)
         # wait 的退出码沿用引擎语义：0 无错、1 文档有错，两者都已构建完成；
         # 2/3 才是 PhiTeX 自己没跑起来，此时不拿旧状态冒充本次结果。
         if returncode not in (0, 1):
@@ -326,7 +341,8 @@ class PhitexSession:
         return True, status
 
     def status(self):
-        _, stdout = self._call(self._session_args('status', '--json'))
+        _, stdout = self._call(self._session_args('status', '--json'),
+                               track=True)
         status = self._first_json_object(stdout)
         # viewer URL 的第二个来源：start 输出只在拉起 watch 那一次解析得到，
         # 而 status 每次构建都会经过这里——复用别人起的 watch 时靠它补齐。
@@ -349,7 +365,7 @@ class PhitexSession:
                 path = os.path.abspath(os.path.normpath(candidate))
                 if os.path.isfile(path):
                     return path
-        _, stdout = self._call(self._session_args('pdf'))
+        _, stdout = self._call(self._session_args('pdf'), track=True)
         for line in (stdout or '').splitlines():
             candidate = line.strip()
             if candidate.endswith('.pdf'):
@@ -357,7 +373,8 @@ class PhitexSession:
         return None
 
     def problems(self):
-        _, stdout = self._call(self._session_args('problems', '--json'))
+        _, stdout = self._call(self._session_args('problems', '--json'),
+                               track=True)
         payload = self._first_json_object(stdout)
         if not isinstance(payload, dict):
             return None
@@ -503,31 +520,71 @@ class PhitexSession:
         self._call(self._session_args('stop', '-y'))
         self.pid = None
 
+    def cancel_active_call(self):
+        '''终止在途的 session 子命令（停止构建用），不碰 watch 本身。
+
+        只杀这条客户端子进程：watch 的增量图还在，下一轮构建仍是增量。
+        被杀的 `wait` 会以非 0/1 退出，run_via_phitex_session 的
+        force_building_to_stop 检查据此丢弃本轮结果，不再走重启分支。
+        '''
+        with self._call_lock:
+            process = self._active_call
+        if process is None:
+            return
+        try:
+            process.terminate()
+        except OSError:
+            return
+
+        def _escalate():
+            try:
+                process.wait(timeout=1.0)
+            except subprocess.TimeoutExpired:
+                try: process.kill()
+                except OSError: pass
+
+        threading.Thread(target=_escalate, daemon=True).start()
+
     def _session_args(self, subcommand, *extra):
-        return [shutil.which('phitex'), 'session', subcommand,
+        return [sandbox.which_on_host('phitex'), 'session', subcommand,
                 '--session', str(self.pid)] + list(extra)
 
-    def _call(self, command, timeout=_CALL_TIMEOUT_S):
+    def _call(self, command, timeout=_CALL_TIMEOUT_S, track=False):
         '''在 worker 线程里同步跑一条 phitex 子命令，返回 (returncode, stdout)。
 
         timeout 只在 communicate 上生效（进程起不来/启动阻塞由 Popen 层的
         异常兜住）。compare 的 diff 构建首跑要 prime + 重排标记文本，远超
         普通 6ms 子命令，调用方按需放宽。
+
+        track=True 只给 start/build 这类"构建路径"用：它们可能阻塞数分钟，
+        停止构建要能精确中断它们（cancel_active_call），而 compare/where
+        这类旁路命令不该被停止按钮误杀。
         '''
+        # Flatpak 下 phitex 在宿主上，整条命令要经 flatpak-spawn --host 转出去。
         try:
             process = popen_no_window(
-                command, cwd=os.path.dirname(self.tex_filename) or None,
+                sandbox.spawn_argv(command),
+                cwd=os.path.dirname(self.tex_filename) or None,
                 env=build_env(), stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL, text=True, errors='replace')
         except (FileNotFoundError, OSError):
             return None, None
+        if track:
+            with self._call_lock:
+                self._active_call = process
         try:
-            stdout, _ = process.communicate(timeout=timeout)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.communicate()
-            return None, None
-        return process.returncode, stdout
+            try:
+                stdout, _ = process.communicate(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.communicate()
+                return None, None
+            return process.returncode, stdout
+        finally:
+            if track:
+                with self._call_lock:
+                    if self._active_call is process:
+                        self._active_call = None
 
     @staticmethod
     def _first_json_object(stdout):

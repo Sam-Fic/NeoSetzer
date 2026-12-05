@@ -74,7 +74,7 @@ git push origin master "v${NEW_VERSION}"
 # Release 正文顶部固定插入系统要求，避免旧发行版用户下载后才发现装不上
 cat > /tmp/release_notes.md <<'EOF'
 > **Linux（.deb）系统要求**：Ubuntu 26.04+ / Debian 14+（GTK 4.10+、libadwaita 1.9+）。
-> 更旧的发行版无法安装，请升级系统或使用 Flatpak；Windows / macOS 资产为自包含包，无此限制。
+> 更旧的发行版无法安装，请升级系统或使用 Flatpak（离线包，不含 TeX，需另装 texlive 扩展）；Windows / macOS 资产为自包含包，无此限制。
 
 ---
 
@@ -108,13 +108,16 @@ fi
 gh run list --repo Sam-Fic/NeoSetzer --limit 5
 ```
 
-确认以下 4 个 workflow 全部成功：
+确认以下 5 个 workflow 全部成功：
 - Run unit tests
 - Build Debian package
+- Build Flatpak bundle
 - Build Windows package
 - Build macOS package
 
-`Run unit tests` 只由 master push、PR 或手动触发，不由 tag 触发；应核对发布提交对应的 master run，或在该提交上手动运行。三个打包 workflow 由 `v*` tag 触发。
+`Run unit tests` 只由 master push、PR 或手动触发，不由 tag 触发；应核对发布提交对应的 master run，或在该提交上手动运行。四个打包 workflow（deb / flatpak / Windows / macOS）由 `v*` tag 触发。
+
+> `Build Flatpak bundle` 产出 `NeoSetzer-<version>-x86_64.flatpak`。它**不含 TeX**：用户首次编译前需自行安装 `org.freedesktop.Sdk.Extension.texlive//25.08`（3–4 GB），发布说明里要写这句。细节见 [Flatpak 打包说明](packaging/flatpak.md)。
 
 > 资产丢失或需替换时，可手动触发 [promote-artifact.yml](../.github/workflows/promote-artifact.yml)（`workflow_dispatch`，输入 run id、artifact 名与目标 tag）把指定 run 的 artifact 补传到已有 Release。
 

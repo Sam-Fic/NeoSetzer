@@ -22,6 +22,7 @@ from gi.repository import Gtk, Gdk, Gio, GLib
 import os.path
 
 import setzer.helpers.path as path_helpers
+from setzer.helpers import uri_launcher
 from setzer.helpers.observable import Observable
 from setzer.popovers.document_switcher.document_switcher_viewgtk import DocumentSwitcherView
 from setzer.app.service_locator import ServiceLocator
@@ -117,10 +118,8 @@ class DocumentSwitcher(Observable):
             return
         if not folder_uri.endswith('/'):
             folder_uri += '/'
-        try:
-            Gio.AppInfo.launch_default_for_uri(folder_uri)
-        except Exception:
-            pass
+        # 统一走 uri_launcher：沙盒里 Gio.AppInfo 看不到宿主的文件管理器。
+        uri_launcher.open_uri(folder_uri)
 
     def _on_close_others(self, action, parameter):
         keep_filename = parameter.get_string()

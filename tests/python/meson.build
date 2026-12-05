@@ -155,6 +155,7 @@ foreach t : [
   ['test_recent_documents_persistence', 'test_recent_documents_persistence.py'],
   ['test_reduce_animations_sites', 'test_reduce_animations_sites.py'],
   ['test_root_context', 'test_root_context.py'],
+  ['test_sandbox_host_command', 'test_sandbox_host_command.py'],
   ['test_search_history_popup_scroll', 'test_search_history_popup_scroll.py'],
   ['test_settings_migration', 'test_settings_migration.py'],
   ['test_settings_realtime_persistence', 'test_settings_realtime_persistence.py'],

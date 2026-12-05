@@ -35,6 +35,8 @@ import re
 import subprocess
 import sys
 
+from setzer.helpers import sandbox
+
 # 单次片段编译超时（秒）。普通片段 <1s；重 preamble（大量宏包）可能数秒；
 # tectonic 首次运行还要解包 bundle，统一放宽到 30s。
 _COMPILE_TIMEOUT = 30.0
@@ -93,7 +95,8 @@ def _run(cmd, cwd, timeout):
     )
     if sys.platform == 'win32':
         kwargs['creationflags'] = subprocess.CREATE_NO_WINDOW
-    return subprocess.run(cmd, **kwargs)
+    # Flatpak 下沙盒里没有的引擎（tectonic）要转到宿主。
+    return subprocess.run(sandbox.host_fallback_argv(cmd), **kwargs)
 
 
 def compile_snippet(wrapped_text, engine, work_dir, cache, key,

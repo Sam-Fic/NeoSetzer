@@ -49,7 +49,15 @@ class CommandsTest(unittest.TestCase):
 
         # run() 的默认参数 timeout=_CALL_TIMEOUT_S 在 def 求值时就要能从全局
         # 解析到，否则 exec 阶段就 NameError。
-        ns = {'shutil': mock.Mock(which=mock.Mock(return_value='/usr/bin/phitex')),
+        #
+        # sandbox 也必须给：PhiTeX 在 Flatpak 里装在宿主上，被测方法改走
+        # sandbox.which_on_host() / spawn_argv()。桩要接同一个 which mock，
+        # 并让 spawn_argv 原样返回 argv（这里验证的是命令形状，不是包裹层）。
+        which = mock.Mock(return_value='/usr/bin/phitex')
+        ns = {'shutil': mock.Mock(which=which),
+              'sandbox': mock.Mock(which_on_host=which,
+                                   spawn_argv=lambda argv, **kwargs: list(argv),
+                                   is_flatpak=mock.Mock(return_value=False)),
               'subprocess': mock.Mock(Popen=fake_popen),
               'sys': mock.Mock(platform='linux'),
               '_CALL_TIMEOUT_S': 180}

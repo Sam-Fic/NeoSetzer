@@ -35,9 +35,9 @@ NeoSetzer 的 Debian x64 安装包由 GitHub Actions 在 **Ubuntu 24.04** 上构
 
 侧栏内嵌 Agent 终端依赖 `Vte-3.91` typelib（GTK4 绑定；注意 `Vte-2.91` 是 GTK3 绑定，与本应用的 GTK4 不兼容），已作为 **Recommends**（`gir1.2-vte-3.91`）写入工作流 `control` 元数据。它是可选依赖：缺失时应用正常启动，AI 发送自动回退到外部终端 + 剪贴板，不阻塞主流程。
 
-若后续引入 Flatpak 打包：需核实 `org.gnome.Platform` 运行时是否携带 `Vte-3.91` typelib（GNOME 运行时通常包含）；缺失时在 manifest 中追加 `vte` 模块（gtk4 分支）。仓库根的 `org.cvfosammmm.NeoSetzer.json` 是当前 Flatpak manifest。
+Flatpak 版见 [flatpak.md](flatpak.md)。要点：`org.gnome.Platform` **不带** `Vte-3.91` typelib，manifest 里已自行编译 `vte`（gtk4 分支）；TeX 不在包里，由用户手动安装 `org.freedesktop.Sdk.Extension.texlive//25.08`。
 
-> **本 fork 未上架 Flathub。** 该 manifest 仅供自行 `flatpak-builder` 构建参考，不是 Flathub 官方发布物。
+> **本 fork 未上架 Flathub。** `.flatpak` 是 GitHub Release 上的 bundle，不是 Flathub 官方发布物。
 
 ## 正式发布
 

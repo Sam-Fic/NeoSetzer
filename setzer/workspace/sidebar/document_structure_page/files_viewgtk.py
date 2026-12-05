@@ -23,6 +23,7 @@ from gi.repository import Gtk, Gdk, Gio, GLib
 import os.path
 
 import setzer.helpers.path as path_helpers
+from setzer.helpers import uri_launcher
 import setzer.workspace.sidebar.document_structure_page.sidebar_list_viewgtk as sidebar_list_view
 from setzer.app.service_locator import ServiceLocator
 
@@ -353,12 +354,8 @@ class FilesSectionView(sidebar_list_view.SidebarListView):
         # 目录 URI 以 '/' 结尾更稳妥，部分文件管理器对非结尾斜杠的目录 URI 处理不一致。
         if not folder_uri.endswith('/'):
             folder_uri += '/'
-        # launch_default_for_uri_async(..., None, None, None, None) 在本环境下静默失败，
-        # 改用同步版（与预览面板/编译失败对话框一致），失败时不崩溃。
-        try:
-            Gio.AppInfo.launch_default_for_uri(folder_uri)
-        except Exception:
-            pass
+        # 统一走 uri_launcher：沙盒里 Gio.AppInfo 看不到宿主的文件管理器。
+        uri_launcher.open_uri(folder_uri)
 
     def _save_document_as(self, document):
         if document is None:

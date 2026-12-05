@@ -52,6 +52,9 @@ build
 !data/resources/language-specs/language-specs.pot
 
 # Packaging artifacts
+flatpak-build/
+flatpak-repo/
+*.flatpak
 *.deb
 *.rpm
 *.tar.xz

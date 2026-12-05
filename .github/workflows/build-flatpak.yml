@@ -1,0 +1,149 @@
+---
+name: Build Flatpak bundle
+
+# 发布物是单文件 .flatpak bundle，挂到 GitHub Release 上：
+#   flatpak install --user ./NeoSetzer-<version>-x86_64.flatpak
+# 不上架 Flathub。运行时（org.gnome.Platform//50）由 bundle 里的
+# runtime-repo 指向 Flathub 自动拉取；TeX Live 不在包里，用户按首选项提示
+# 自行安装 org.freedesktop.Sdk.Extension.texlive//25.08。
+#
+# 只做 x86_64：aarch64 在 GitHub runner 上要走 QEMU 模拟，构建时间翻三倍，
+# 而字体渲染 / PDF 预览 / 编译时延行为在模拟环境下没法代表真机。
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-flatpak:
+    name: Build .flatpak on Ubuntu 24.04
+    runs-on: ubuntu-24.04
+
+    env:
+      FLATPAK_ID: org.cvfosammmm.NeoSetzer
+      FLATPAK_ARCH: x86_64
+      MANIFEST: org.cvfosammmm.NeoSetzer.json
+      RUNTIME_REPO: https://flathub.org/repo/flathub.flatpakrepo
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v5
+
+      - name: Verify tag and project version agree
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          project_version="$(sed -n "s/^[[:space:]]*version:[[:space:]]*'\([^']*\)'.*/\1/p" meson.build | head -n 1)"
+          tag_version="${TAG_NAME#v}"
+          test -n "$project_version"
+          test "$project_version" = "$tag_version"
+
+      # librsvg2-common 提供 gdk-pixbuf 的 SVG loader：flatpak build-export 用
+      # flatpak-validate-icon 校验图标，而它靠 gdk_pixbuf_get_file_info() 嗅探
+      # 格式；缺这个 loader 时任何 .svg 图标都会报 "Format not recognized"。
+      - name: Install flatpak and flatpak-builder
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            flatpak \
+            flatpak-builder \
+            elfutils \
+            librsvg2-common
+          flatpak remote-add --user --if-not-exists flathub "$RUNTIME_REPO"
+
+      # 运行时 + SDK 约 1.5 GB，texlive 扩展刻意不在其中（manifest 已把
+      # sdk-extensions 去掉）。缓存键跟着 manifest 走：改了 runtime-version
+      # 或模块列表就重新拉一次。
+      - name: Cache Flatpak runtime and SDK
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.local/share/flatpak
+            ~/.cache/flatpak-builder
+          key: flatpak-runtime-${{ hashFiles('org.cvfosammmm.NeoSetzer.json') }}
+          restore-keys: |
+            flatpak-runtime-
+
+      - name: Install runtime and SDK
+        run: |
+          flatpak install --user --noninteractive flathub \
+            "org.gnome.Platform//50" "org.gnome.Sdk//50"
+
+      - name: Build
+        run: |
+          set -eu
+          # --disable-rofiles-fuse：GitHub runner 上没有 /dev/fuse 的稳定可用性，
+          # 关掉后改用硬链接拷贝，构建照样可复现。
+          flatpak-builder \
+            --user \
+            --force-clean \
+            --disable-rofiles-fuse \
+            --repo=flatpak-repo \
+            --install-deps-from=flathub \
+            --arch="$FLATPAK_ARCH" \
+            flatpak-build \
+            "$MANIFEST"
+
+      - name: Export bundle
+        id: bundle
+        run: |
+          set -eu
+          VERSION="$(sed -n "s/^[[:space:]]*version:[[:space:]]*'\([^']*\)'.*/\1/p" meson.build | head -n 1)"
+          test -n "$VERSION"
+          FILE="$PWD/NeoSetzer-${VERSION}-${FLATPAK_ARCH}.flatpak"
+          rm -f "$FILE"
+          flatpak build-bundle \
+            --runtime-repo="$RUNTIME_REPO" \
+            --arch="$FLATPAK_ARCH" \
+            flatpak-repo "$FILE" "$FLATPAK_ID"
+          ls -l "$FILE"
+          echo "file=$FILE" >> "$GITHUB_OUTPUT"
+          echo "name=$(basename "$FILE")" >> "$GITHUB_OUTPUT"
+
+      # 装一遍 bundle 再在沙盒里验证：这条能抓住 typelib 缺失、python 依赖
+      # 没进 /app/lib、以及桌面集成文件没装对——都是纯 build 阶段看不出来的。
+      - name: Smoke test bundle
+        env:
+          BUNDLE: ${{ steps.bundle.outputs.file }}
+        run: |
+          set -eu
+          flatpak install --user --noninteractive --bundle "$BUNDLE"
+
+          # 覆盖 --command 直接在沙盒里跑 python / sh：外层用双引号，内层用
+          # 单引号，避免多层引号互相吞掉。
+          flatpak run --user --command=python3 "$FLATPAK_ID" -c "import setzer; print(setzer.__file__)"
+          flatpak run --user --command=python3 "$FLATPAK_ID" -c "import gi; gi.require_version('Gtk','4.0'); gi.require_version('Adw','1'); gi.require_version('GtkSource','5'); gi.require_version('Poppler','0.18'); gi.require_version('Vte','3.91'); from gi.repository import Gtk, Adw, GtkSource, Poppler, Vte; import numpy; print('typelibs ok')"
+          # 拼写检查：enchant 能看到词典，且真能加载（pyenchant 找到 libenchant
+          # 才会走到这一行；词典路径错则 list_languages 为空）。
+          flatpak run --user --command=python3 "$FLATPAK_ID" -c "import enchant; tags = enchant.list_languages(); print(sorted(tags)); assert 'en_US' in tags, 'hunspell dictionaries not found'; assert enchant.Dict('en_US').check('document'), 'en_US dictionary broken'"
+          flatpak run --user --command=sh "$FLATPAK_ID" -c "test -x /app/bin/setzer"
+          flatpak run --user --command=sh "$FLATPAK_ID" -c "test -f /app/share/applications/$FLATPAK_ID.desktop"
+          flatpak run --user --command=sh "$FLATPAK_ID" -c "test -f /app/share/metainfo/$FLATPAK_ID.metainfo.xml"
+
+          flatpak uninstall --user --noninteractive "$FLATPAK_ID"
+
+      - name: Upload Flatpak bundle artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.bundle.outputs.name }}
+          path: ${{ steps.bundle.outputs.file }}
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish bundle to the matching GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ github.ref_name }}
+          BUNDLE: ${{ steps.bundle.outputs.file }}
+        run: |
+          if ! gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release create "$TAG_NAME" --title "NeoSetzer $TAG_NAME" --generate-notes || true
+          fi
+          gh release upload "$TAG_NAME" "$BUNDLE" --clobber

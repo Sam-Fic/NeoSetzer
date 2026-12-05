@@ -40,6 +40,7 @@ from setzer.ai_fix.presets import build_git_commit_prompt
 from setzer.document.build_system.phitex_session.phitex_session import PhitexSession
 from setzer.helpers import path as path_helpers
 from setzer.helpers import phitex_compare
+from setzer.helpers import uri_launcher
 from setzer.helpers.toast import show as show_toast
 from setzer.vcs.git_repository import (
     GitRepository, git_available, is_staged_status)
@@ -250,10 +251,8 @@ class GitSection(object):
             return
         if not folder_uri.endswith('/'):
             folder_uri += '/'
-        try:
-            Gio.AppInfo.launch_default_for_uri(folder_uri)
-        except Exception:
-            pass
+        # 统一走 uri_launcher：沙盒里 Gio.AppInfo 看不到宿主的文件管理器。
+        uri_launcher.open_uri(folder_uri)
 
     def _on_ctx_discard(self, action, parameter):
         entry = self._ctx_entry

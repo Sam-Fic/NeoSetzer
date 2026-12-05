@@ -131,6 +131,21 @@ class TestAppIdentityConsistency(unittest.TestCase):
         # 声明了「未上架」就不能又声称已上架
         self.assertNotIn('已上架', status)
 
+    def test_flatpak_texlive_branch_matches_preferences_hint(self):
+        # 首选项在无解释器时打印 `flatpak install ...texlive//<branch>`，用户会
+        # 照着敲。分支号必须等于 manifest 里 add-extensions 的 version：这个
+        # 值是 freedesktop-sdk 底座分支（与 runtime 绑定），不是 TeX Live 年份。
+        # 写错的后果是 ref 对不上（装了扩展仍报找不到解释器）或 ABI 不匹配。
+        import json
+        manifest = json.loads(read('{}.json'.format(APP_ID)))
+        branch = manifest['add-extensions'][
+            'org.freedesktop.Sdk.Extension.texlive']['version']
+        self.assertRegex(branch, r'^\d{2}\.\d{2}$')
+        page = read('setzer/dialogs/preferences/pages/page_build_system.py')
+        self.assertIn(
+            'org.freedesktop.Sdk.Extension.texlive//{}'.format(branch), page,
+            '首选项里的 texlive 安装命令缺分支号或与 manifest 不一致')
+
     def test_macos_bundle_identifier_uses_current_app_id(self):
         body = read('.github/workflows/build-macos.yml')
         self.assertIn(
@@ -161,7 +176,12 @@ class TestNoStaleUpstreamId(unittest.TestCase):
             if not path.is_file():
                 continue
             relative = path.relative_to(ROOT).as_posix()
-            if relative.startswith(('.git/', 'build/', 'builddir/', '__pycache__/')):
+            # 工具缓存/本地笔记目录（都在 .gitignore 里，不会进发布物）：
+            # 扫描它们只会把本地记录误判成「旧 id 残留在生效路径上」。
+            if relative.startswith((
+                    '.git/', 'build/', 'builddir/', '__pycache__/',
+                    '.workbuddy/', '.codebuddy/', '.trae/', '.zcode/',
+                    '.flatpak-builder/', '.pytest_cache/', '.ruff_cache/')):
                 continue
             if relative.startswith('.box-agent'):
                 continue

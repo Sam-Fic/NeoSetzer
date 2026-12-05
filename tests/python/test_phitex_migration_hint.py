@@ -59,8 +59,12 @@ class Doc:
 
 
 def run_hint(effective, configured, *, phitex_present=True, output_chain='pdf'):
-    namespace = {'shutil': mock.Mock(which=mock.Mock(return_value='/usr/bin/phitex'
-                                                      if phitex_present else None)),
+    # 探测已改为 sandbox.which_on_host()（Flatpak 下 PhiTeX 在宿主上），
+    # 桩直接复用同一个 which mock，保证 phitex_present 的语义不变。
+    which = mock.Mock(return_value='/usr/bin/phitex' if phitex_present else None)
+    namespace = {'shutil': mock.Mock(which=which),
+                 'sandbox': mock.Mock(which_on_host=which,
+                                      is_flatpak=mock.Mock(return_value=False)),
                  'GLib': mock.Mock(markup_escape_text=lambda text, length: text),
                  '_': lambda s: s}
     method = load_method(DIALOG, 'DocumentPropertiesDialog', '_sync_magic_hint', namespace)

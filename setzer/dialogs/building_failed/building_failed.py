@@ -22,7 +22,9 @@ import gi
 gi.require_version('Adw', '1')
 gi.require_version('Gtk', '4.0')
 gi.require_version('Gdk', '4.0')
-from gi.repository import Adw, Gdk, Gio
+from gi.repository import Adw, Gdk
+
+from setzer.helpers import uri_launcher
 
 from setzer.app.service_locator import ServiceLocator
 
@@ -67,11 +69,10 @@ You can open the build log for more details, copy the error message, or search t
             self._show_toast(_('Error message copied to clipboard'))
         elif response_id == 'search':
             # 用 Google 搜索错误消息（URL 编码避免特殊字符破坏 URL）。
-            # 与预览面板打开 PDF 模式一致：Gio.AppInfo.launch_default_for_uri
-            # 用系统默认处理器（HTTP → 默认浏览器）。
+            # 走 uri_launcher：沙盒里 Gio.AppInfo 看不到宿主的浏览器。
             query = urllib.parse.quote(self.error_message or '')
             url = 'https://www.google.com/search?q=' + query
-            Gio.AppInfo.launch_default_for_uri(url, None)
+            uri_launcher.open_uri(url, self.main_window)
         elif response_id == 'preferences':
             self.preferences_dialog.run()
         elif response_id == 'build_log':

@@ -1006,8 +1006,13 @@ class PageBuildSystemView(Adw.PreferencesPage):
             # Xdp (xdg-desktop-portal) GI namespace not available in this runtime.
             pass
         if running_under_flatpak:
+            # 分支号必须与仓库根 manifest 的 add-extensions version 一致
+            # （org.gnome.Platform//50 的底座是 freedesktop-sdk 25.08）。漏写
+            # 分支时 flatpak 会自己挑一个，挑错就是「装了 4 GB 扩展还报找不到
+            # 解释器」；写成别的大版本则连挂载都失败。test_app_identity.py 有
+            # 断言把这段文案与 manifest 钉在一起，改一边必须改另一边。
             self.no_interpreter_note = _('''No LaTeX interpreter found. To install interpreters in Flatpak, open a terminal and run the following command:
-flatpak install org.freedesktop.Sdk.Extension.texlive''')
+flatpak install org.freedesktop.Sdk.Extension.texlive//25.08''')
         else:
             self.no_interpreter_note = _('No LaTeX interpreter found. For instructions on installing LaTeX see <a href="https://en.wikibooks.org/wiki/LaTeX/Installation">https://en.wikibooks.org/wiki/LaTeX/Installation</a>')
         self.tectonic_note = _('Please note: the Tectonic backend uses only the V1 command-line interface. Tectonic.toml configuration files are ignored. For custom build configuration, switch to another interpreter (see the <a href="https://tectonic-typesetting.github.io/tectonic/">Tectonic documentation</a>).')
