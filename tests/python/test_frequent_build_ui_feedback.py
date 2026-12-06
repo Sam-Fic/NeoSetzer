@@ -232,20 +232,38 @@ class DelayAndRetryTest(unittest.TestCase):
         source = (ROOT / 'setzer/workspace/auto_build/auto_build.py').read_text(encoding='utf-8')
         self.assertIn('PHITEX_RETRY_INTERVAL_MS = 300', source)
         # 不能无条件用 1000ms 那个常数，否则 PhiTeX 下的撞车仍要等一秒。
-        self.assertIn('if phitex_live:', source)
-        # "放弃"必须只属于传统引擎：PhiTeX 报错是输入中间态，不能被丢弃。
-        self.assertIn('if not phitex_live and count > self.MAX_RETRIES:', source)
+        self.assertIn('if phitex_live and count <= self.MAX_RETRIES:', source)
+        # 两个引擎都不放弃在途编辑：忙重试只拉长间隔，构建空闲后补编最新内容。
+        self.assertNotIn('Auto-build skipped', source)
+        self.assertNotIn('_skipped_warned', source)
+
+    def test_schedule_replaces_the_pending_timer(self):
+        '''每个文档最多一个待触发定时器：编辑/重试都是替换，不排队堆积。'''
+        glib = SimpleNamespace(Source=SimpleNamespace(remove=mock.Mock()))
+        namespace = {
+            'GObject': SimpleNamespace(
+                timeout_add=mock.Mock(side_effect=[11, 22])),
+            'GLib': glib,
+        }
+        fns = load_method('setzer/workspace/auto_build/auto_build.py',
+                          'AutoBuild', {'schedule_build', 'cancel_timer'},
+                          namespace)
+        owner = SimpleNamespace(timers=dict(), on_timer=mock.Mock())
+        owner.cancel_timer = lambda document: fns.cancel_timer(owner, document)
+        document = object()
+
+        fns.schedule_build(owner, document, 1000)
+        fns.schedule_build(owner, document, 1000)
+
+        self.assertEqual(len(owner.timers), 1)
+        self.assertEqual(owner.timers[document], 22)
+        glib.Source.remove.assert_called_once_with(11)
 
     def test_busy_queue_is_not_toasted(self):
         source = (ROOT / 'setzer/workspace/auto_build/auto_build.py').read_text(encoding='utf-8')
         # 按钮区"正在构建"已经是完整反馈，排队本身不再发 toast。
         self.assertNotIn('Auto-build deferred', source)
-        self.assertIn('count > self.MAX_RETRIES', source)
-        # 放弃提示每个忙片段只发一次（编辑会重置 retry 计数）。
-        self.assertIn('document not in self._skipped_warned', source)
-        self.assertIn('self._skipped_warned.add(document)', source)
-        # 构建真正开始后清掉标记，下一次占用重新允许提示。
-        self.assertIn('self._skipped_warned.discard(document)', source)
+        self.assertNotIn('Auto-build skipped', source)
 
 
 if __name__ == '__main__':

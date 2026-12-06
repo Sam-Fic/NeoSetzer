@@ -36,8 +36,9 @@ class AutoBuild(object):
         not lost. '''
 
     RETRY_INTERVAL_MS = 1000
-    # 忙重试上限：对传统引擎是"放弃"的门槛；PhiTeX live 下只作为退避的分界
-    # （超过之后拉长到 RETRY_INTERVAL_MS 继续排队，永不丢弃），见 on_timer。
+    # 忙重试计数的退避分界：超过之后 PhiTeX 从 300ms 拉长到 RETRY_INTERVAL_MS。
+    # 两个引擎都不设"放弃"——在途构建结束后必须补编最新内容，否则用户停手时
+    # 磁盘上的最后一次编辑就永远进不了 PDF。
     MAX_RETRIES = 10
     # 传统引擎的延迟下限：一次构建动辄一两秒，间隔再短只会让构建排队堆积。
     MIN_DELAY_MS = 500
@@ -58,9 +59,6 @@ class AutoBuild(object):
         self._retry_counts = dict()
         # 已对“未保存文档无法自动构建”提示过的文档集合，避免每次按键重复弹 toast。
         self._untitled_warned = set()
-        # 本轮「文档忙」片段已提示过放弃的文档：放弃路径会被后续编辑反复命中，
-# 每个忙片段只提示一次。
-        self._skipped_warned = set()
 
         self.workspace.connect('new_document', self.on_new_document)
         self.workspace.connect('document_removed', self.on_document_removed)
@@ -96,7 +94,6 @@ class AutoBuild(object):
         if item == 'auto_build' and not value:
             for document in list(self.timers.keys()):
                 self.cancel_timer(document)
-            self._skipped_warned.clear()
 
     def on_new_document(self, workspace, document):
         if document.is_buildable_document():
@@ -108,7 +105,6 @@ class AutoBuild(object):
             self.cancel_timer(document)
             self._retry_counts.pop(document, None)
             self._untitled_warned.discard(document)
-            self._skipped_warned.discard(document)
             try:
                 document.disconnect('changed', self.on_document_changed)
                 document.disconnect('filename_change', self.on_document_saved)
@@ -199,7 +195,6 @@ class AutoBuild(object):
         了又自动编一次」的极端情况。'''
         for document in list(self.timers.keys()):
             self.cancel_timer(document)
-        self._skipped_warned.clear()
 
     def on_timer(self, document):
         # this is a one-shot timeout, drop the stored id right away
@@ -230,33 +225,23 @@ class AutoBuild(object):
             phitex_live = bool(target.build_system.is_phitex_live_build())
             count = self._retry_counts.get(document, 0) + 1
             # 排队本身不提示：按钮区正在构建的状态已经说明编辑没丢，等它结束
-            # 就会编。只有排到上限、这次编辑被放弃时才说一声——编辑会重置
-            # retry 计数，用 _skipped_warned 保证每个忙片段只提示一次。
-            # PhiTeX live 下永不放弃编辑，因此也不发任何排队/放弃提示。
-            if not phitex_live and count > self.MAX_RETRIES:
-                self._retry_counts.pop(document, None)
-                if document not in self._skipped_warned:
-                    self._skipped_warned.add(document)
-                    self._show_toast(_('Auto-build skipped — the document was busy building.'), timeout=3)
-                return False
+            # 就会编。这里也绝不放弃——在途构建结束后必须补编最新内容，否则
+            # 用户停手时最后一次编辑就永远进不了 PDF。超过退避分界后只拉长
+            # 轮询间隔，不会丢弃这次编辑。
             self._retry_counts[document] = count
             # 重试间隔跟着构建节奏走：1s 是为"一次构建一两秒"设计的，PhiTeX
             # 增量只要 ~90ms，撞车基本只发生在冷启动那一次；拿 1s 去等一次
             # 90ms 的腾空，等于把预览白白拖慢一个数量级。取 300ms（约 2 倍
             # 节奏），10 次仍覆盖 ~3s，够一次冷启动。PhiTeX 下超过这个范围
-            # （例如一次全量重编）就退避到 1s 继续排队，而不是放弃。
-            if phitex_live:
-                retry_ms = (self.PHITEX_RETRY_INTERVAL_MS
-                            if count <= self.MAX_RETRIES
-                            else self.RETRY_INTERVAL_MS)
+            # （例如一次全量重编）就退避到 1s 继续排队。
+            if phitex_live and count <= self.MAX_RETRIES:
+                retry_ms = self.PHITEX_RETRY_INTERVAL_MS
             else:
                 retry_ms = self.RETRY_INTERVAL_MS
             self.schedule_build(document, retry_ms)
             return False
 
         self._retry_counts.pop(document, None)
-        # 构建真正开始，忙片段结束；下一次占用重新允许提示。
-        self._skipped_warned.discard(document)
 
         # save the edited document if it has unsaved changes, then build.
         if document.source_buffer.get_modified():

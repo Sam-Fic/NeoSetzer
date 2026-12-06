@@ -304,7 +304,6 @@ class AutoBuildNeverDropsTest(unittest.TestCase):
         auto = SimpleNamespace(
             timers=dict(),
             _retry_counts={document: retries},
-            _skipped_warned=set(),
             MAX_RETRIES=10,
             PHITEX_RETRY_INTERVAL_MS=300,
             RETRY_INTERVAL_MS=1000,
@@ -331,12 +330,13 @@ class AutoBuildNeverDropsTest(unittest.TestCase):
         self.fns.on_timer(auto, document)
         auto.schedule_build.assert_called_once_with(document, auto.PHITEX_RETRY_INTERVAL_MS)
 
-    def test_other_engines_keep_the_give_up_path(self):
+    def test_other_engines_never_drop_the_pending_build(self):
+        '''传统引擎同样没有"放弃"：忙重试会一直排队，直到补编最新内容。'''
         auto, document, _ = self.auto_build(phitex_live=False)
         self.fns.on_timer(auto, document)
-        auto.schedule_build.assert_not_called()
-        auto._show_toast.assert_called_once()
-        self.assertNotIn(document, auto._retry_counts)
+        auto.schedule_build.assert_called_once_with(document, auto.RETRY_INTERVAL_MS)
+        auto._show_toast.assert_not_called()
+        self.assertIn(document, auto._retry_counts)
 
     def test_stalled_state_is_recovered_before_the_busy_check(self):
         auto, document, target = self.auto_build(phitex_live=False)
