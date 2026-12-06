@@ -30,7 +30,7 @@ import threading
 from gi.repository import Gio
 
 from setzer.app.service_locator import ServiceLocator
-from setzer.helpers import sandbox
+from setzer.helpers import install_prompts, sandbox
 import setzer.document.build_system.phitex_session.phitex_session as phitex_session
 from setzer.typst import toolchain
 
@@ -794,44 +794,14 @@ class PageBuildSystem(object):
         GLib.timeout_add_seconds(2, self._reset_copy_button, button)
 
     def on_copy_install_prompt_clicked(self, button):
-        '''把安装 PhiTeX 的说明复制进剪贴板，交给用户的 AI Agent 执行。
-
-        提示词只写意图、不写命令：具体下载哪个平台的包、怎么校验完整性、装到
-        哪儿，让 Agent 自己查 PhiTeX 仓库——这里写死 URL 和哈希会随版本漂移，
-        过时后反而误导。NeoSetzer 自己不下载、不执行远程脚本。
-        '''
-        # 刻意只讲意图和约束、不给命令：命令、URL、校验和写死在这里就会随
-        # PhiTeX 版本漂移，过时后是误导而不是帮助。约束留三条，都是这次适配
-        # 实测踩到的：装进用户 PATH（免 sudo，否则每次构建弹权限）、装完要能
-        # 验证、不要塞进 NeoSetzer 的包（AGPL-3.0-only 与 GPL-3 的打包纠缠）。
-        self._copy_agent_prompt(button, _(
-            'Install PhiTeX on this computer for me: https://github.com/accl-kaust/PhiTeX '
-            '— a separately built TeX engine I want to use as the LaTeX interpreter in '
-            'NeoSetzer. Choose whatever is appropriate for this operating system, verify '
-            'what you download, and install it so that `phitex` is on PATH for my user '
-            'account without sudo and without writing into system directories. Then check '
-            'it works and show me what you did. Do not compile PhiTeX into NeoSetzer or '
-            'bundle it in a NeoSetzer package.'))
+        '''把安装 PhiTeX 的说明复制进剪贴板，交给用户的 AI Agent 执行。'''
+        self._copy_agent_prompt(button, install_prompts.phitex())
 
     def on_typst_prompt_clicked(self, button, tool):
-        '''把安装 typst/tinymist 的说明复制给用户的 AI Agent，思路同 PhiTeX：
-        只讲意图与约束（用户 PATH、免 sudo、装完验证），不写死命令与校验和。'''
+        '''把安装 typst/tinymist 的说明复制给用户的 AI Agent。'''
         prompts = {
-            'typst': _(
-                'Install Typst on this computer for me: https://github.com/typst/typst '
-                '— the compiler NeoSetzer uses to build Typst documents. Choose whatever '
-                'is appropriate for this operating system, verify what you download, and '
-                'install it so that `typst` is on PATH for my user account without sudo '
-                'and without writing into system directories. Then check it works and '
-                'show me what you did.'),
-            'tinymist': _(
-                'Install Tinymist on this computer for me: '
-                'https://github.com/Myriad-Dreamin/tinymist — the language server '
-                'NeoSetzer uses for Typst completion, live diagnostics and live preview. '
-                'Choose whatever is appropriate for this operating system, verify what '
-                'you download, and install it so that `tinymist` is on PATH for my user '
-                'account without sudo and without writing into system directories. Then '
-                'check it works and show me what you did.'),
+            'typst': install_prompts.typst(),
+            'tinymist': install_prompts.tinymist(),
         }
         self._copy_agent_prompt(button, prompts[tool])
 
@@ -1369,7 +1339,7 @@ Projects outside Documents, Downloads or Desktop: open them with File ▸ Open a
         group_texmf.set_title(_('Personal TeX tree'))
         texmf_description = _('Directory with your own packages, classes and bibliography styles (kpathsea TEXMFHOME). Applied to every build; leave empty to use your environment or the TeX Live default (~/texmf).')
         if sandbox.is_flatpak():
-            texmf_description += '\n\n' + _('The Flatpak build reads ~/texmf and the standard document folders directly. A custom path outside them needs Flatseal or a flatpak override; see Preferences ▸ General ▸ Flatpak access.')
+            texmf_description += '\n\n' + _('The Flatpak build reads ~/texmf and the standard document folders directly. A custom path outside them needs Flatseal or a flatpak override; the first-run guide has a copyable command.')
         group_texmf.set_description(texmf_description)
         self.add(group_texmf)
 
