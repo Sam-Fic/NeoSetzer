@@ -172,7 +172,6 @@ jobs:
             /app/share/licenses/poppler-data/COPYING \
             /app/share/licenses/poppler-data/COPYING.adobe \
             /app/share/licenses/poppler-data/COPYING.gpl2 \
-            /app/share/licenses/poppler-data/COPYING.gpl3 \
             /app/share/licenses/numpy/LICENSE.txt \
             /app/share/licenses/hunspell/COPYING \
             /app/share/licenses/hunspell/COPYING.LESSER \

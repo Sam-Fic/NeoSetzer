@@ -76,8 +76,7 @@
             "post-install" : [
                 "install -Dm644 ../COPYING ${FLATPAK_DEST}/share/licenses/poppler-data/COPYING",
                 "install -Dm644 ../COPYING.adobe ${FLATPAK_DEST}/share/licenses/poppler-data/COPYING.adobe",
-                "install -Dm644 ../COPYING.gpl2 ${FLATPAK_DEST}/share/licenses/poppler-data/COPYING.gpl2",
-                "install -Dm644 ../COPYING.gpl3 ${FLATPAK_DEST}/share/licenses/poppler-data/COPYING.gpl3"
+                "install -Dm644 ../COPYING.gpl2 ${FLATPAK_DEST}/share/licenses/poppler-data/COPYING.gpl2"
             ],
             "sources" : [
                 {
