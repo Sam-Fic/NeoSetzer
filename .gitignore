@@ -9,6 +9,8 @@ flatpak/
 .zcode/
 .trae/
 .box-agent-scratch/
+.box-agent/
+.phitex/
 
 # Python
 *.pyc
