@@ -952,7 +952,7 @@ msgstr "插入矩阵"
 #: setzer/command_palette/catalog.py:130
 #: setzer/popovers/context_menu/context_menu_viewgtk.py:157
 msgid "Fold All"
-msgstr "复制全部"
+msgstr "折叠全部"
 
 #: setzer/command_palette/catalog.py:130 setzer/command_palette/catalog.py:131
 #: setzer/command_palette/catalog.py:132 setzer/command_palette/catalog.py:133

@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: NeoSetzer\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-06 17:55+0800\n"
+"POT-Creation-Date: 2026-12-06 18:04+0800\n"
 "PO-Revision-Date: 2023-06-28 06:49+0000\n"
 "Last-Translator: Óscar Fernández Díaz <oscfdezdz@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Spanish <https://hosted.weblate.org/projects/setzer/application/es/>\n"
@@ -675,7 +675,7 @@ msgstr "Abrir un documento"
 
 #: setzer/command_palette/catalog.py:82
 msgid "Open Folder"
-msgstr ""
+msgstr "Abrir una carpeta"
 
 #: setzer/command_palette/catalog.py:83
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:1373
@@ -3134,11 +3134,11 @@ msgstr "Empieza con un documento y luego compílalo para ver la vista previa. Pu
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:119
 msgid "Project folders and the sandbox"
-msgstr ""
+msgstr "Carpetas de proyecto y el sandbox"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:120
 msgid "This Flatpak build can read Documents, Downloads and Desktop directly. Use Open a Folder… for projects elsewhere so the whole folder is shared. Custom TEXMFHOME paths need Flatseal or the command in Preferences ▸ General ▸ Flatpak access."
-msgstr ""
+msgstr "Esta compilación de Flatpak puede leer directamente Documentos, Descargas y Escritorio. Para proyectos en otras ubicaciones, use Abrir una carpeta… para compartir la carpeta entera. Las rutas TEXMFHOME personalizadas necesitan Flatseal o el comando de Preferencias ▸ General ▸ Acceso a Flatpak."
 
 #: setzer/dialogs/first_run_tutorial/tutorial_content.py:58
 msgid "Start with a document"
@@ -4613,23 +4613,23 @@ msgstr "Porcentaje del ancho de la ventana asignado a la barra lateral."
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:875
 msgid "Flatpak access"
-msgstr ""
+msgstr "Acceso a Flatpak"
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:877
 msgid "This build can read Documents, Downloads, Desktop and ~/texmf. Use Open a Folder… for projects elsewhere. Only if a fixed path outside these folders is required, grant all host files with the command below; this widens the sandbox to every host file. Restart NeoSetzer afterwards."
-msgstr ""
+msgstr "Esta compilación puede leer Documentos, Descargas, Escritorio y ~/texmf. Para proyectos en otras ubicaciones, use Abrir una carpeta…. Solo si necesita una ruta fija fuera de estas carpetas, conceda todos los archivos del equipo con el comando siguiente; esto amplía el sandbox a todos los archivos del equipo. Después, reinicie NeoSetzer."
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:885
 msgid "Allow all host files"
-msgstr ""
+msgstr "Permitir todos los archivos del equipo"
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:887
 msgid "Copy the command, run it in a terminal, then restart NeoSetzer."
-msgstr ""
+msgstr "Copie el comando, ejecútelo en una terminal y reinicie NeoSetzer."
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:892
 msgid "Copy the command that allows all host files"
-msgstr ""
+msgstr "Copiar el comando que permite todos los archivos del equipo"
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:904
 msgid "AI settings"
@@ -4952,6 +4952,10 @@ msgid ""
 "\n"
 "Projects outside Documents, Downloads or Desktop: open them with File ▸ Open a Folder… so the sandbox can access the whole project tree."
 msgstr ""
+"No se ha encontrado ningún intérprete de LaTeX. Para instalar intérpretes en Flatpak, abra una terminal y ejecute el siguiente comando:\n"
+"flatpak install org.freedesktop.Sdk.Extension.texlive//25.08\n"
+"\n"
+"Proyectos fuera de Documentos, Descargas o Escritorio: ábralos con Archivo ▸ Abrir una carpeta… para que el sandbox pueda acceder a todo el árbol del proyecto."
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1020
 msgid "No LaTeX interpreter found. For instructions on installing LaTeX see <a href=\"https://en.wikibooks.org/wiki/LaTeX/Installation\">https://en.wikibooks.org/wiki/LaTeX/Installation</a>"
@@ -5015,11 +5019,11 @@ msgstr "PhiTeX descarga y verifica su propia versión. NeoSetzer solo ejecuta el
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1086
 msgid "Release notes and downloads"
-msgstr ""
+msgstr "Notas de la versión y descargas"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1087
 msgid "Read what changed in each version, or download an installer yourself."
-msgstr ""
+msgstr "Lea qué cambió en cada versión o descargue usted mismo un instalador."
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1089
 #: setzer/dialogs/update_page/update_page.py:182
@@ -5296,7 +5300,7 @@ msgstr "Directorio con sus propios paquetes, clases y estilos de bibliografia (k
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1370
 msgid "The Flatpak build reads ~/texmf and the standard document folders directly. A custom path outside them needs Flatseal or a flatpak override; see Preferences ▸ General ▸ Flatpak access."
-msgstr ""
+msgstr "La compilación de Flatpak lee ~/texmf y las carpetas de documentos estándar directamente. Una ruta personalizada fuera de ellas necesita Flatseal o una anulación de flatpak; consulte Preferencias ▸ General ▸ Acceso a Flatpak."
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1375
 msgid "TEXMFHOME directory"
@@ -7577,7 +7581,7 @@ msgstr "Abrir un documento"
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:87
 #: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:302
 msgid "Open a Folder…"
-msgstr ""
+msgstr "Abrir una carpeta…"
 
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:95
 msgid "New Document from Template…"
@@ -8257,27 +8261,27 @@ msgstr "El destino seleccionado no es un archivo local."
 
 #: setzer/workspace/actions/actions.py:698
 msgid "Open a Folder"
-msgstr ""
+msgstr "Abrir una carpeta"
 
 #: setzer/workspace/actions/actions.py:723
 msgid "This folder is not a local directory."
-msgstr ""
+msgstr "Esta carpeta no es un directorio local."
 
 #: setzer/workspace/actions/actions.py:728
 msgid "No LaTeX document was found in this folder."
-msgstr ""
+msgstr "No se encontró ningún documento LaTeX en esta carpeta."
 
 #: setzer/workspace/actions/actions.py:739
 msgid "Main document"
-msgstr ""
+msgstr "Documento principal"
 
 #: setzer/workspace/actions/actions.py:741
 msgid "Choose the Main Document"
-msgstr ""
+msgstr "Elegir el documento principal"
 
 #: setzer/workspace/actions/actions.py:742
 msgid "This folder contains more than one LaTeX file. Choose the document to build and preview."
-msgstr ""
+msgstr "Esta carpeta contiene más de un archivo LaTeX. Elija el documento que se compilará y se previsualizará."
 
 #: setzer/workspace/actions/actions.py:822
 msgid "Clear Recent List?"
@@ -8331,12 +8335,7 @@ msgstr "Mantener esta ventana en primer plano"
 msgid "Auto-build is not available for unsaved documents. Save the document to enable it."
 msgstr "La compilación automática no está disponible para documentos sin guardar. Guarde el documento para activarla."
 
-#: setzer/workspace/auto_build/auto_build.py:173
-#, python-format
-msgid "Auto-build skill smoke-test marker: %s"
-msgstr ""
-
-#: setzer/workspace/auto_build/auto_build.py:241
+#: setzer/workspace/auto_build/auto_build.py:240
 msgid "Auto-build skipped — the document was busy building."
 msgstr "Compilación automática omitida — el documento estaba ocupado compilando."
 

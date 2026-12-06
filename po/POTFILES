@@ -1,4 +1,4 @@
-# generated on Fri Dec  4 04:49:59 PM UTC 2026
+# generated on Sun Dec  6 10:27:08 AM UTC 2026
 
 ./data/org.cvfosammmm.NeoSetzer.metainfo.xml.in
 ./data/org.cvfosammmm.NeoSetzer.desktop
@@ -239,6 +239,7 @@
 ./setzer/document/search/search_viewgtk.py
 ./setzer/document/smart_list.py
 ./setzer/document/smart_typing.py
+./setzer/document/snippet_expansion_controller.py
 ./setzer/document/snippet_preview/__init__.py
 ./setzer/document/snippet_preview/math_preview_popover.py
 ./setzer/document/snippet_preview/math_preview.py
@@ -266,6 +267,7 @@
 ./setzer/example_project/opener.py
 ./setzer/example_project/project_store.py
 ./setzer/helpers/a11y.py
+./setzer/helpers/accelerators.py
 ./setzer/helpers/animation_prefs.py
 ./setzer/helpers/app_log.py
 ./setzer/helpers/build_status_text.py
@@ -302,6 +304,7 @@
 ./setzer/helpers/zoom_css.py
 ./setzer/helpers/zoom_math.py
 ./setzer/keyboard_shortcuts/__init__.py
+./setzer/keyboard_shortcuts/reserved_shortcuts.py
 ./setzer/keyboard_shortcuts/shortcut_accels.py
 ./setzer/keyboard_shortcuts/shortcut_controller_document.py
 ./setzer/keyboard_shortcuts/shortcut_controller_latex.py
@@ -348,6 +351,7 @@
 ./setzer/settings/__init__.py
 ./setzer/settings/settings.py
 ./setzer/snippets/__init__.py
+./setzer/snippets/snippet_expansion.py
 ./setzer/snippets/user_snippets.py
 ./setzer/typst/__init__.py
 ./setzer/typst/lsp/client.py
