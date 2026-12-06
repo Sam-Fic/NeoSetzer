@@ -1,0 +1,13 @@
+---
+# Keep the SHA-pinned actions in .github/workflows/ current. Dependabot
+# rewrites both the 40-character commit SHA and the trailing version comment.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
