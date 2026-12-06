@@ -55,7 +55,7 @@ class Actions(object):
         # 最近关闭的已保存文档 filename 栈，供 Ctrl+Shift+T 重开（仅保留最多 5 个）。
         self._closed_document_stack = []
         # idle 去抖 id：update_actions 被多路信号频繁触发（modified_changed、
-        # can_sync_changed、notify::can-undo、notify::has-selection、
+        # can_sync_changed、notify::can-undo/can-redo、notify::has-selection、
         # adjustment changed 等），单次按键可能连续触发若干次。去抖后合并为
         # 一次实际刷新，避免重复 set_enabled 调用。
         self._update_actions_idle_id = None
@@ -348,6 +348,7 @@ class Actions(object):
     def on_new_inactive_document(self, workspace, document):
         document.disconnect('modified_changed', self.on_modified_changed)
         document.source_buffer.disconnect_by_func(self.on_undo_changed)
+        document.source_buffer.disconnect_by_func(self.on_redo_changed)
         document.source_buffer.disconnect_by_func(self.on_has_selection_changed)
         document.view.scrolled_window.get_vadjustment().disconnect_by_func(self.on_adjustment_changed)
 
@@ -355,6 +356,7 @@ class Actions(object):
         self.update_actions()
         document.connect('modified_changed', self.on_modified_changed)
         document.source_buffer.connect('notify::can-undo', self.on_undo_changed)
+        document.source_buffer.connect('notify::can-redo', self.on_redo_changed)
         document.source_buffer.connect('notify::has-selection', self.on_has_selection_changed)
         document.view.scrolled_window.get_vadjustment().connect('changed', self.on_adjustment_changed)
 
@@ -461,6 +463,8 @@ class Actions(object):
         self.actions['cut'].set_enabled(has_selection)
         self.actions['copy'].set_enabled(has_selection)
         self.actions['delete-selection'].set_enabled(has_selection)
+        self.actions['paste'].set_enabled(document_active)
+        self.actions['select-all'].set_enabled(document_active)
         self.actions['start-search'].set_enabled(document_active)
         self.actions['start-search-and-replace'].set_enabled(document_active)
         self.actions['find-next'].set_enabled(document_active)
@@ -475,7 +479,9 @@ class Actions(object):
         self.actions['manage-bibliography'].set_enabled(document_active_is_latex or document_active_is_bibtex)
         self.actions['include-latex-file'].set_enabled(document_active_is_latex)
         self.actions['add-remove-packages-dialog'].set_enabled(document_active_is_latex)
-        self.actions['toggle-comment'].set_enabled(document_active_is_latex or (document_active and document.is_typst_document()))
+        # 菜单对任意文档都显示「切换注释」（LaTeX/BibTeX 用 %，Typst 用 //），
+        # 因此门控必须与显示一致，不能只放行 LaTeX/Typst。
+        self.actions['toggle-comment'].set_enabled(document_active)
         # 通用编辑功能（跳行、复制行、上下移行）对任何活动文档启用——
         # 原实现限定为 LaTeX 文档，BibTeX 与 cls/sty 文档用户无法使用这些
         # 基本编辑功能。LaTeX 专属动作（insert-*、add-packages、wizard 等）
@@ -490,6 +496,8 @@ class Actions(object):
         self.actions['move-line-down'].set_enabled(document_active)
         self.actions['indent'].set_enabled(document_active)
         self.actions['outdent'].set_enabled(document_active)
+        self.actions['fold-all'].set_enabled(document_active)
+        self.actions['unfold-all'].set_enabled(document_active)
         self.actions['forward-sync'].set_enabled(can_sync)
         self.actions['build'].set_enabled(can_build)
         self.actions['save-and-build'].set_enabled(can_build)
@@ -1235,14 +1243,15 @@ Start writing here.
         for line_number in range(last_line, first_line - 1, -1):
             found, line_start = buffer.get_iter_at_line(line_number)
             line_end = line_start.copy()
-            if line_end.ends_line():
+            line_end.forward_to_line_end()
+            if line_end.get_offset() < buffer.get_char_count():
+                # 行后有换行符：连同换行一起复制，副本落在下一行。
                 line_end.forward_char()
-            elif line_number == buffer.get_line_count() - 1:
-                # 末行无换行符：先补一个换行，再复制行内容。
-                buffer.insert(line_end, '\n')
-                line_end = buffer.get_iter_at_line(line_number)[1]
-                line_end.forward_char()
-            line_text = buffer.get_slice(line_start, line_end, False)
+                line_text = buffer.get_slice(line_start, line_end, False)
+            else:
+                # 缓冲区末行（GtkSourceBuffer 不保存文件末尾换行）：补一个前导
+                # 换行再复制，复制后缓冲区仍不以换行结尾。
+                line_text = '\n' + buffer.get_slice(line_start, line_end, False)
             buffer.insert(line_end, line_text)
         buffer.end_user_action()
         document.scroll_cursor_onscreen()
@@ -1265,11 +1274,13 @@ Start writing here.
         for line_number in range(last_line, first_line - 1, -1):
             found, line_start = buffer.get_iter_at_line(line_number)
             line_end = line_start.copy()
-            if line_end.ends_line():
+            line_end.forward_to_line_end()
+            if line_end.get_offset() < buffer.get_char_count():
+                # 行后有换行符：连同换行一起删除。
                 line_end.forward_char()
-            elif line_number == buffer.get_line_count() - 1:
-                if line_start.get_offset() > 0:
-                    line_start.backward_char()
+            elif line_start.get_offset() > 0:
+                # 缓冲区末行（无换行）：连带前一个换行一起删除，避免留下空行。
+                line_start.backward_char()
             buffer.delete(line_start, line_end)
         buffer.end_user_action()
 
@@ -1298,30 +1309,40 @@ Start writing here.
 
         buffer.begin_user_action()
         if direction < 0:
-            # 与上一行交换：取 first_line-1 行块，移到 first_line..last_line 之后。
+            # 与上一行交换：取出上一行整行，删除后插到选区所在块之后。
+            # 删除上一行后选区块整体上移一行，块尾落在 last_line - 1 行。
             upper_start = buffer.get_iter_at_line(first_line - 1)[1]
             upper_end = buffer.get_iter_at_line(first_line)[1]
             block = buffer.get_slice(upper_start, upper_end, False)
             buffer.delete(upper_start, upper_end)
-            lower_start = buffer.get_iter_at_line(first_line)[1]
-            lower_end = buffer.get_iter_at_line(last_line + 1)[1]
-            lower_end = lower_end if lower_end.get_line_offset() == 0 or lower_end.ends_line() else lower_end
-            # 在块尾（last_line 行末）后插入原上一行内容。
-            insert_at = buffer.get_iter_at_line(last_line)[1]
-            if not insert_at.ends_line():
-                insert_at.forward_to_line_end()
-            insert_at.forward_char()
-            buffer.insert(insert_at, block)
+            insert_at = buffer.get_iter_at_line(last_line - 1)[1]
+            insert_at.forward_to_line_end()
+            if insert_at.get_offset() < buffer.get_char_count():
+                insert_at.forward_char()
+                buffer.insert(insert_at, block)
+            else:
+                # 选区块是缓冲区末尾且末行无换行：补换行并去掉块尾换行。
+                buffer.insert(insert_at, '\n' + block[:-1])
         else:
             # 与下一行交换：取 last_line+1 行块，移到 first_line 之前。
             lower_start = buffer.get_iter_at_line(last_line + 1)[1]
-            lower_end = buffer.get_iter_at_line(last_line + 2)[1] if last_line + 2 <= line_count - 1 else buffer.get_end_iter()
-            if last_line + 1 == line_count - 1:
+            if last_line + 2 <= line_count - 1:
+                lower_end = buffer.get_iter_at_line(last_line + 2)[1]
+            else:
                 lower_end = buffer.get_end_iter()
             block = buffer.get_slice(lower_start, lower_end, False)
+            block_lacks_newline = not block.endswith('\n')
+            if block_lacks_newline:
+                block += '\n'
             buffer.delete(lower_start, lower_end)
             upper_start = buffer.get_iter_at_line(first_line)[1]
             buffer.insert(upper_start, block)
+            if block_lacks_newline:
+                # 原末行无换行：搬移后选区块末尾多出一个换行，去掉以保持原形态。
+                end = buffer.get_end_iter()
+                start = end.copy()
+                start.backward_char()
+                buffer.delete(start, end)
         buffer.end_user_action()
         document.scroll_cursor_onscreen()
 
