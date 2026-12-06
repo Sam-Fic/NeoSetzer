@@ -25,7 +25,9 @@ import re, os.path
 import setzer.document.autocomplete.autocomplete_controller as autocomplete_controller
 import setzer.document.autocomplete.autocomplete_widget as autocomplete_widget
 from setzer.app.latex_db import LaTeXDB
-from setzer.document.autocomplete.environment_templates import get_environment_completion_tail
+from setzer.document.autocomplete.environment_templates import (
+    begin_argument, environment_name_from_command,
+    get_environment_completion_tail, match_environment_tail)
 from setzer.app.service_locator import ServiceLocator
 from setzer.snippets.user_snippets import SnippetStoreError, UserSnippetStore
 
@@ -35,7 +37,8 @@ from setzer.snippets.user_snippets import SnippetStoreError, UserSnippetStore
 _ACTIVATE_REGEX = re.compile(r'\\[a-zA-Z0-9@]+\Z')
 
 # \begin{...} 上下文：光标在 \begin{ 的花括号内时补全环境名而非 LaTeX 命令。
-_BEGIN_REGEX = re.compile(r'\\begin\{([a-zA-Z]*)\Z')
+# 名字里允许 *，否则输入到 \begin{equation* 时上下文会提前失效。
+_BEGIN_REGEX = re.compile(r'\\begin\{([a-zA-Z*]*)\Z')
 
 # cite 类命令 + 方括号可选项 + 花括号的激活形态（上游 issue #312）：行尾为
 # \autocite[34]{en 时 _ACTIVATE_REGEX 失配（行尾不是纯 \命令名），补全静默
@@ -460,8 +463,10 @@ class Autocomplete(object):
 
         result = self.match_current_command_with_buffer()
         if result != None:
-            start, end = result
-            self.move_cursor_to_offset(end)
+            end_name = self._selected_begin_environment_name()
+            if end_name is None or not self._complete_begin_environment(end_name):
+                start, end = result
+                self.move_cursor_to_offset(end)
             self.deactivate()
         else:
             command = self.items[self.selected_item_index]['command']
@@ -474,11 +479,12 @@ class Autocomplete(object):
                 self.move_cursor_to_offset(self.current_word_offset + len(lcp))
             else:
                 self.last_tabbed_item = self.items[self.selected_item_index]['command']
-                if lcp == command and command.startswith('\\begin{'):
-                    bracket_pos = command.find('}') + 1
-                    end_name = command[7:bracket_pos]
-                    if not self._replace_begin_keep_auto_end(end_name):
-                        command += get_environment_completion_tail(end_name)
+                if (lcp == command and command.startswith('\\begin{') and
+                        not self.items[self.selected_item_index].get('is_snippet')):
+                    end_name = begin_argument(command)
+                    if end_name is not None:
+                        self._complete_begin_environment(end_name)
+                    else:
                         self.replace_current_word_in_buffer(command, select_dot_and_scroll=True)
                     self.deactivate()
                 else:
@@ -506,75 +512,149 @@ class Autocomplete(object):
 
         result = self.match_current_command_with_buffer()
         if result != None:
-            start, end = result
-            self.move_cursor_to_offset(end)
+            end_name = self._selected_begin_environment_name()
+            if end_name is None or not self._complete_begin_environment(end_name):
+                start, end = result
+                self.move_cursor_to_offset(end)
         else:
             command = item['command']
             if command.startswith('\\begin{'):
-                bracket_pos = command.find('}') + 1
-                end_name = command[7:bracket_pos]
-                if self._replace_begin_keep_auto_end(end_name):
-                    self.deactivate()
-                    return
-                command += get_environment_completion_tail(end_name)
-                self.replace_current_word_in_buffer(command, select_dot_and_scroll=True)
+                end_name = begin_argument(command)
+                if end_name is not None:
+                    self._complete_begin_environment(end_name)
+                else:
+                    self.replace_current_word_in_buffer(command, select_dot_and_scroll=True)
             else:
                 self.replace_current_word_in_buffer(command, select_dot_and_scroll=True)
 
         self.deactivate()
 
-    def _replace_begin_keep_auto_end(self, end_name):
-        r'''若光标后已存在环境自动补插入的配对 \end{}（含占位符 •），
-        仅补全 \begin{name} 部分并保留已有 \end{}，避免重复插入。'''
+    def _selected_begin_environment_name(self):
+        r'''返回当前选中项的环境名（command 形如 \begin{figure}），否则 None。
+
+        用于 tab()/submit() 在「名字已输完、与缓冲区完全匹配」的提前返回
+        分支里仍把环境名同步到已自动补的 \end{}（issue #5）。
+        '''
+        if not self.items or self.selected_item_index is None:
+            return None
+        if not 0 <= self.selected_item_index < len(self.items):
+            return None
+        item = self.items[self.selected_item_index]
+        # 用户片段（触发词）不是环境项，不能按 \begin{} 改写缓冲区。
+        if item.get('is_snippet'):
+            return None
+        return environment_name_from_command(item['command'])
+
+    def _complete_begin_environment(self, end_name):
+        r'''把当前 \begin{...} 补成 end_name，并同步配对的 \end{...}。
+
+        - begin 的 '}' 之后是自动补/模板留下的尾巴（含占位符 •）：只改环境名，
+          光标落到 body 占位符，绝不重复插入。
+        - 用户手写的 \begin{...}：整体替换参数（光标在名字中间也成立）；紧邻
+          的同名/空名 \end{...}（中间只有空白）同步其名字；否则补一份标准尾巴。
+        '''
+        if self.current_word_offset is None:
+            return False
+        if end_name == '•':
+            # 通用 \begin{•} 模板命令（不是具体环境）：展开成空环境模板。
+            command = '\\begin{•}' + get_environment_completion_tail('•')
+            self.replace_current_word_in_buffer(command, select_dot_and_scroll=True)
+            return True
         source_buffer = self.source_buffer
-        begin_start_iter = source_buffer.get_iter_at_offset(self.current_word_offset)
-        if begin_start_iter is None:
-            return False
-        insert_iter = source_buffer.get_iter_at_mark(source_buffer.get_insert())
+        begin_offset = self.current_word_offset
 
-        text_after = source_buffer.get_text(insert_iter, source_buffer.get_end_iter(), False)
-        match = re.search(r'^\}?\n\t(?:\\item )?•\n\\end\{', text_after)
-        if match is None:
-            return False
+        line_after = self.document.get_line_after_offset(begin_offset)
+        closed = re.match(r'\\begin\{[^{}\n]*\}', line_after)
+        body_dot_offset = None
+        has_end = False
+        if closed is not None:
+            existing_arg = closed.group(0)[7:-1]
+            close_offset = begin_offset + closed.end()
+            text_after_begin = source_buffer.get_text(
+                source_buffer.get_iter_at_offset(close_offset),
+                source_buffer.get_end_iter(), False)
+            tail_match = match_environment_tail(text_after_begin)
+            if tail_match is not None:
+                has_end = True
+                body_dot_offset = close_offset + tail_match.start(1)
+            else:
+                # 只认紧邻（中间仅空白）的 \end{...}，且名字必须与已输入的
+                # begin 前缀相容：避免把后文无关的 \end{document} 改掉。
+                typed_name = existing_arg.strip().strip('•')
+                manual_end = re.match(
+                    r'[ \t]*(?:\r?\n[ \t]*)*\\end\{([^{}\n]*)\}', text_after_begin)
+                if manual_end is not None:
+                    seen_name = manual_end.group(1).strip()
+                    # 去掉模板残留的 • 后比较；兼容半截名字（t 对 table*）。
+                    seen_core = seen_name.strip('•').casefold()
+                    typed_core = typed_name.casefold()
+                    has_end = (seen_core == '' or
+                               (typed_core and
+                                (seen_core.startswith(typed_core) or
+                                 typed_core.startswith(seen_core))))
+        else:
+            # 参数还没闭合（没开环境自动补）：替换已输入的 begin 名字。
+            unclosed = re.match(r'\\begin\{[A-Za-z0-9*]*', line_after)
+            if unclosed is None:
+                return False
+            existing_arg = unclosed.group(0)[7:]
+            close_offset = begin_offset + unclosed.end()
 
-        close_iter = insert_iter.copy()
-        if match.group(0).startswith('}'):
-            close_iter.forward_char()
-        dot_offset = insert_iter.get_offset() + match.start() + match.group(0).index('•')
-        dot_mark = source_buffer.create_mark(None, source_buffer.get_iter_at_offset(dot_offset), True)
-
+        rewrite_begin = existing_arg.strip() != end_name
         source_buffer.begin_user_action()
         try:
             # 全程用偏移量定位：buffer 每次删除/插入都会使既有迭代器失效
             # （GTK 报 "Invalid text buffer iterator" 警告），不能跨修改复用。
-            insert_offset = begin_start_iter.get_offset()
-            close_offset = close_iter.get_offset()
-            source_buffer.delete(source_buffer.get_iter_at_offset(insert_offset),
-                                 source_buffer.get_iter_at_offset(close_offset))
-            source_buffer.insert(source_buffer.get_iter_at_offset(insert_offset),
-                                 '\\begin{' + end_name + '}')
-            # 新插入内容之后即为已存在的 \end{}，把其环境名同步为 end_name
-            found, end_bs_iter, _ = source_buffer.get_iter_at_offset(
-                insert_offset).forward_search('\\end{', Gtk.TextSearchFlags(0), None)
-            if found:
-                name_start = end_bs_iter.copy()
-                name_start.forward_chars(5)
-                name_end = name_start.copy()
-                while not name_end.get_char() == '}' and not name_end.is_end():
-                    name_end.forward_char()
-                name_offset = name_start.get_offset()
-                source_buffer.delete(name_start, name_end)
-                source_buffer.insert(source_buffer.get_iter_at_offset(name_offset),
-                                     end_name)
+            if rewrite_begin:
+                if close_offset > begin_offset:
+                    source_buffer.delete(source_buffer.get_iter_at_offset(begin_offset),
+                                         source_buffer.get_iter_at_offset(close_offset))
+                source_buffer.insert(source_buffer.get_iter_at_offset(begin_offset),
+                                     '\\begin{' + end_name + '}')
+                after_offset = begin_offset + len('\\begin{' + end_name + '}')
+            else:
+                after_offset = close_offset
+            if has_end:
+                self._rename_end_after(after_offset, end_name)
+                if body_dot_offset is not None:
+                    # begin 参数重写后长度变化，body 占位符随之平移。
+                    body_dot_offset += after_offset - close_offset
+            else:
+                tail = get_environment_completion_tail(end_name)
+                tail = self.document.replace_tabs_with_spaces_if_set(tail)
+                tail = self.document.indent_text_with_whitespace_at_iter(
+                    tail, source_buffer.get_iter_at_offset(begin_offset))
+                source_buffer.insert(source_buffer.get_iter_at_offset(after_offset), tail)
+                body_dot_offset = after_offset + tail.index('•')
         finally:
             source_buffer.end_user_action()
 
-        dot_iter = source_buffer.get_iter_at_mark(dot_mark)
-        source_buffer.delete_mark(dot_mark)
-        source_buffer.place_cursor(dot_iter)
-        self.document.select_first_dot_around_cursor(1, 0)
-        self.document.scroll_cursor_onscreen()
+        if body_dot_offset is not None:
+            self.move_cursor_to_offset(body_dot_offset)
+            self.document.select_first_dot_around_cursor(1, 0)
+        else:
+            self.move_cursor_to_offset(after_offset)
         return True
+
+    def _rename_end_after(self, offset, end_name):
+        r'''从 offset 向后找到第一条 \end{...} 并把其环境名改为 end_name。'''
+        source_buffer = self.source_buffer
+        # GTK4 的 forward_search 返回 (match_start, match_end) 或 None（不是
+        # GTK3 的 (success, start, end) 三元组）。
+        found = source_buffer.get_iter_at_offset(offset).forward_search(
+            '\\end{', Gtk.TextSearchFlags(0), None)
+        if found is None:
+            return
+        name_start = found[0].copy()
+        name_start.forward_chars(5)
+        name_end = name_start.copy()
+        while not name_end.get_char() == '}' and not name_end.is_end():
+            name_end.forward_char()
+        if source_buffer.get_text(name_start, name_end, False) == end_name:
+            return
+        name_offset = name_start.get_offset()
+        source_buffer.delete(name_start, name_end)
+        source_buffer.insert(source_buffer.get_iter_at_offset(name_offset), end_name)
 
     def replace_current_word_with_snippet(self, text):
         '''Replace the active trigger with a user snippet body as one undo action.'''

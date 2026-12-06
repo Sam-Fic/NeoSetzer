@@ -21,6 +21,7 @@ gi.require_version('Gtk', '4.0')
 from gi.repository import Gtk, Gdk, GLib
 
 from setzer.app.service_locator import ServiceLocator
+from setzer.document.autocomplete.environment_templates import match_environment_tail
 
 
 # on_keypress 每次按键都跑，原实现每次都调 Gdk.keyval_from_name 做字符串→
@@ -287,12 +288,23 @@ class BracketCompletion(object):
                         # 环境自动补：配对的 \begin{} 后含 \end{} 内容占位符，跳过右括号后跳到占位符
                         if self.environment_autocomplete_enabled:
                             rest = self.source_buffer.get_text(target_iter, self.source_buffer.get_end_iter(), False)
-                            if rest.startswith('\n\t•\n\\end{'):
-                                # 读取 \begin{} 环境名并同步到已插入的 \end{}
-                                begin_name = self.source_buffer.get_text(start_iter.copy().forward_char(), end_iter, False)
+                            tail_match = match_environment_tail(rest)
+                            if tail_match is not None:
+                                # 读取 \begin{} 环境名并同步到已插入的 \end{}。
+                                # end_mark 在 '}' 之后，环境名区间须排除这个 '}'。
+                                name_start = start_iter.copy()
+                                name_start.forward_char()
+                                name_end = end_iter.copy()
+                                name_end.backward_char()
+                                begin_name = self.source_buffer.get_text(name_start, name_end, False)
+                                # 模板路径可能在花括号里残留占位符 •，它不属于
+                                # 环境名，不能写进 \end{}。
+                                begin_name = begin_name.strip().strip('•')
+                                # 先记下偏移量：_update_env_end_name 会修改 buffer，
+                                # 跨修改复用 target_iter 会得到失效迭代器。
+                                dot_offset = target_iter.get_offset() + tail_match.start(1)
                                 self._update_env_end_name(target_iter, begin_name)
-                                dot_iter = target_iter.copy()
-                                dot_iter.forward_chars(2)
+                                dot_iter = self.source_buffer.get_iter_at_offset(dot_offset)
                                 self.source_buffer.place_cursor(dot_iter)
                                 self.document.select_first_dot_around_cursor(1, 0)
                                 self.document.autocomplete.deactivate()
@@ -306,18 +318,21 @@ class BracketCompletion(object):
     def _update_env_end_name(self, after_begin_iter, begin_name):
         r'''把已自动补的 \end{} 环境名同步为 begin 的环境名。'''
         source_buffer = self.source_buffer
-        found, end_bs_iter, _ = after_begin_iter.forward_search('\\end{', Gtk.TextSearchFlags(0), None)
-        if not found:
+        # GTK4 的 forward_search 返回 (match_start, match_end) 或 None（不是
+        # GTK3 的 (success, start, end) 三元组）。
+        found = after_begin_iter.forward_search('\\end{', Gtk.TextSearchFlags(0), None)
+        if found is None:
             return
-        name_start = end_bs_iter.copy()
+        name_start = found[0].copy()
         name_start.forward_chars(5)
         name_end = name_start.copy()
         while not name_end.get_char() == '}' and not name_end.is_end():
             name_end.forward_char()
+        name_offset = name_start.get_offset()
         source_buffer.begin_user_action()
         try:
             source_buffer.delete(name_start, name_end)
-            source_buffer.insert(name_start, begin_name)
+            source_buffer.insert(source_buffer.get_iter_at_offset(name_offset), begin_name)
         finally:
             source_buffer.end_user_action()
 

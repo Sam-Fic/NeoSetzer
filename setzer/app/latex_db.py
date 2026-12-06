@@ -225,7 +225,7 @@ class LaTeXDB():
         以其开头的常用环境项。每项 command 形如 '\begin{figure}'，使 tab()/
         submit() 既有的 \begin{} 展开逻辑复用——自动补出
         \begin{...}\n\t•\n\end{...}。'''
-        m = re.match(r'\\begin\{([a-zA-Z]*)\Z', word)
+        m = re.match(r'\\begin\{([a-zA-Z*]*)\Z', word)
         if m is None:
             return list()
         prefix = m.group(1).lower()
