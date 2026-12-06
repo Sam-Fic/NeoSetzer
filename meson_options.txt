@@ -1,0 +1,6 @@
+option(
+  'nightly',
+  type: 'boolean',
+  value: false,
+  description: 'Install the Devel app icon (nightly builds)',
+)

@@ -13,9 +13,15 @@ if host_machine.system() != 'windows'
     install_dir: join_paths(datadir, 'applications'),
   )
 
-  # icon
+  # icon。nightly 只换源文件，安装名仍是标准 id：desktop / metainfo /
+  # About 里的 Icon= 都按标准 id 查找，不需要跟着构建类型变化。
+  app_icon = 'org.cvfosammmm.NeoSetzer.svg'
+  if get_option('nightly')
+    app_icon = 'org.cvfosammmm.NeoSetzer.Devel.svg'
+  endif
   install_data(
-    files('org.cvfosammmm.NeoSetzer.svg'),
+    files(app_icon),
+    rename: 'org.cvfosammmm.NeoSetzer.svg',
     install_dir: join_paths(datadir, 'icons', 'hicolor', 'scalable', 'apps'),
   )
 

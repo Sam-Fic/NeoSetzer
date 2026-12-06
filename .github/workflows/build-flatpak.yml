@@ -66,6 +66,7 @@ jobs:
             flatpak \
             flatpak-builder \
             elfutils \
+            jq \
             librsvg2-common
           flatpak remote-add --user --if-not-exists flathub "$RUNTIME_REPO"
 
@@ -86,6 +87,19 @@ jobs:
         run: |
           flatpak install --user --noninteractive flathub \
             "org.gnome.Platform//50" "org.gnome.Sdk//50"
+
+      # 夜间构建换 Devel 图标。setzer 模块的 config-opts 写死在提交的 manifest
+      # 里，只能在构建前把 -Dnightly=true 追加进去。放在缓存步骤之后：缓存键
+      # 按 manifest 内容哈希，先改会让 nightly 每晚都重新下载 runtime。
+      - name: Use the Devel app icon
+        if: inputs.nightly
+        run: |
+          set -eu
+          jq '(.modules[] | select(.name == "setzer") | .["config-opts"]) += ["-Dnightly=true"]' \
+            "$MANIFEST" > "$MANIFEST.tmp"
+          mv "$MANIFEST.tmp" "$MANIFEST"
+          jq -e '(.modules[] | select(.name == "setzer") | .["config-opts"]
+                  | index("-Dnightly=true")) != null' "$MANIFEST" >/dev/null
 
       - name: Build
         run: |

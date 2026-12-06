@@ -114,6 +114,19 @@ class TestAppIdentityConsistency(unittest.TestCase):
             'resources/icons/hicolor/scalable/apps/'
             '{}-symbolic.svg'.format(APP_ID), body)
 
+    def test_nightly_build_uses_devel_icon(self):
+        # 夜间构建用 -Dnightly=true 把 Devel 图标安装成标准图标名；
+        # desktop / metainfo / About 里的 Icon= 无需随构建类型变化。
+        build = read('data/meson.build')
+        self.assertIn("get_option('nightly')", build)
+        self.assertIn('org.cvfosammmm.NeoSetzer.Devel.svg', build)
+        self.assertIn("'nightly'", read('meson_options.txt'))
+        self.assertIn('-Dnightly=', read('.github/workflows/build-deb.yml'))
+        self.assertIn(
+            '-Dnightly=true', read('.github/workflows/build-flatpak.yml'))
+        self.assertTrue(
+            (ROOT / 'data/org.cvfosammmm.NeoSetzer.Devel.svg').is_file())
+
     def test_flatpak_manifest_uses_current_app_id(self):
         body = read('{}.json'.format(APP_ID))
         self.assertIn('"id" : "{}"'.format(APP_ID), body)

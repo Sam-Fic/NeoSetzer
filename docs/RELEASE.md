@@ -159,6 +159,7 @@ git push origin +refs/tags/v${NEW_VERSION} master
 - 范围只有 `.deb` 与 Flatpak（`x86_64`）；Windows / macOS 仍只在 tag 时构建。
 - 资产名固定为 `setzer_nightly_amd64.deb` / `NeoSetzer-nightly-x86_64.flatpak`，每次 `--clobber` 覆盖，不在 release 上堆积旧文件。
 - deb 包内版本为 `<meson version>~nightly.YYYYMMDD`，dpkg 排序低于同名正式版，装了 nightly 的用户可以直接升级到正式发布。Flatpak 的 appstream 版本仍是整数，升级靠重新安装 bundle。
+- 图标：夜间构建以 `-Dnightly=true` 把 [data/org.cvfosammmm.NeoSetzer.Devel.svg](../data/org.cvfosammmm.NeoSetzer.Devel.svg) 安装成标准图标名，启动器与 About 显示 Devel 图标；desktop / metainfo 里的 `Icon=` 不变。
 - `nightly` 是占位 tag，创建后不再移动；构建日期与 commit 写在 release 说明里。
 - 它始终是 pre-release，不会顶掉 Latest；publish job 有断言防止被误改。
 - 计划任务在仓库 60 天无提交后会被 GitHub 自动停用；重新启用即可。

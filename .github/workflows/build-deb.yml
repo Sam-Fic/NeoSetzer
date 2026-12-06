@@ -61,8 +61,11 @@ jobs:
           test "$project_version" = "$tag_version"
 
       - name: Configure and compile
+        env:
+          NIGHTLY_BUILD: ${{ inputs.nightly || 'false' }}
         run: |
-          meson setup builddir --prefix=/usr --buildtype=release
+          meson setup builddir --prefix=/usr --buildtype=release \
+            -Dnightly="${NIGHTLY_BUILD:-false}"
           meson compile -C builddir
 
       - name: Build Debian package
@@ -141,6 +144,17 @@ jobs:
           grep -q 'usr/share/doc/neosetzer/copyright' package-contents.txt
           grep -q 'usr/share/doc/neosetzer/changelog.Debian.gz' package-contents.txt
           grep -q 'usr/share/doc/neosetzer/COPYING' package-contents.txt
+          grep -q 'usr/share/icons/hicolor/scalable/apps/org.cvfosammmm.NeoSetzer.svg' \
+            package-contents.txt
+
+          # 包装成标准图标名后内容应是选中的那张：nightly 为 Devel 图标。
+          ICON="$PACKAGE_ROOT/usr/share/icons/hicolor/scalable/apps/org.cvfosammmm.NeoSetzer.svg"
+          test -f "$ICON"
+          if [ "$NIGHTLY_BUILD" = "true" ]; then
+            cmp "$ICON" data/org.cvfosammmm.NeoSetzer.Devel.svg
+          else
+            cmp "$ICON" data/org.cvfosammmm.NeoSetzer.svg
+          fi
 
           echo "file=$PACKAGE_FILE" >> "$GITHUB_OUTPUT"
           echo "name=$(basename "$PACKAGE_FILE")" >> "$GITHUB_OUTPUT"
