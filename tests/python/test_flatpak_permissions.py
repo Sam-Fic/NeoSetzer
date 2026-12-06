@@ -38,16 +38,18 @@ class FlatpakFilesystemTest(unittest.TestCase):
         self.assertIn('--filesystem=~/texmf:ro', self.finish_args)
         self.assertIn('--filesystem=xdg-templates:ro', self.finish_args)
 
-    def test_in_app_host_hint_targets_the_manifest_id(self):
-        # Preferences 里的可复制命令必须指向本 manifest 的 app id，改 id 时
-        # 不能只改 manifest。
+    def test_in_app_override_hint_targets_the_manifest_id(self):
+        # 首次引导里的可复制命令必须指向本 manifest 的 app id，改 id 时
+        # 不能只改 manifest。命令按目录放行，默认不把整个 host 交给沙盒。
         app_id = json.loads(
             MANIFEST.read_text(encoding='utf-8'))['id']
-        source = (ROOT / 'setzer/dialogs/preferences/pages/page_appearance.py'
-                  ).read_text(encoding='utf-8')
-        self.assertIn('--filesystem=host ', source)
-        self.assertIn("os.environ.get('FLATPAK_ID') or '{}'".format(app_id),
-                      source)
+        tutorial = (ROOT / 'setzer/dialogs/first_run_tutorial/first_run_tutorial.py'
+                    ).read_text(encoding='utf-8')
+        self.assertIn('--filesystem=/path/to/folder ', tutorial)
+        self.assertIn('sandbox.app_id()', tutorial)
+        self.assertNotIn('--filesystem=host ', tutorial)
+        sandbox = (ROOT / 'setzer/helpers/sandbox.py').read_text(encoding='utf-8')
+        self.assertIn("APP_ID = '{}'".format(app_id), sandbox)
 
 
 if __name__ == '__main__':
