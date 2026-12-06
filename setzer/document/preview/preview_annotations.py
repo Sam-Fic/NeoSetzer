@@ -15,6 +15,7 @@ gi.require_version('Gtk', '4.0')
 from gi.repository import GLib, Gtk
 
 from setzer.ai_fix import source_blocks
+from setzer.ai_fix.availability import is_ai_agent_enabled
 from setzer.app.service_locator import ServiceLocator
 from setzer.document.ai_annotations.annotation_badge import (
     BADGE_HEIGHT,
@@ -116,6 +117,23 @@ class PreviewAnnotations(object):
         self._visible_marker_data.clear()
         self._pending_remaps.clear()
         self._clear_markers()
+
+    def ai_enabled(self):
+        '''角标跟随 AI 总开关；只隐藏显示，不触碰批注数据。'''
+        return is_ai_agent_enabled(
+            getattr(getattr(self.preview, 'document', None), 'settings', None))
+
+    def on_ai_enabled_changed(self):
+        '''AI 总开关切换：作废在途映射，清掉已发布的角标再刷新。
+
+        不清 `_anchor_cache`：缓存键含正式 PDF 版本与路径，重开同版本
+        可直接复用，重新开启时无需重跑 SyncTeX。'''
+        self._invalidate_requests()
+        self._query_jobs.clear()
+        self._visible_marker_data.clear()
+        self._pending_remaps.clear()
+        self._clear_markers()
+        self.refresh()
 
     def shutdown(self):
         if self._shutdown:
@@ -336,6 +354,8 @@ class PreviewAnnotations(object):
 
     def _can_display(self):
         preview = self.preview
+        if not self.ai_enabled():
+            return False
         return (not preview.showing_diff_pdf
                 and preview.poppler_document is not None
                 and preview.pdf_filename is not None)
@@ -616,6 +636,10 @@ class PreviewAnnotations(object):
     def _publish_markers(self):
         if self._shutdown:
             return
+        # 关闭时不仅不发布新角标，还要摘掉上一轮留下的 label。
+        if not self.ai_enabled():
+            self._clear_markers()
+            return
         valid_keys = set(self._visible_marker_data)
         for key in list(self._labels):
             if key not in valid_keys:
@@ -665,6 +689,8 @@ class PreviewAnnotations(object):
 
     def hit_test(self, x_canvas, y_canvas):
         if not self._active or self.preview.showing_diff_pdf:
+            return None
+        if not self.ai_enabled():
             return None
         return annotation_geometry.hit_test_badges(
             self.markers, x_canvas, y_canvas)

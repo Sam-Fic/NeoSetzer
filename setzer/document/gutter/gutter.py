@@ -24,6 +24,7 @@ from gi.repository import Gtk, Gdk, GLib, Pango, PangoCairo
 import math
 import cairo
 
+from setzer.ai_fix.availability import is_ai_agent_enabled
 from setzer.app.service_locator import ServiceLocator
 from setzer.app.color_manager import ColorManager
 from setzer.app.font_manager import FontManager
@@ -341,6 +342,14 @@ class Gutter(object):
             self._teardown_git_diff()
             self._setup_git_diff()
             self._gutter_cache = None
+            self.drawing_area.queue_draw()
+
+        if section == 'preferences' and item in ('ai_fix_enabled', None):
+            # None = 整表重置。同步重建（不走 idle），避免角标晚一帧消失。
+            # 离屏缓存的几何指纹不含角标宽度，必须一并失效。
+            self._gutter_cache = None
+            self._rebuild_annotation_lines()
+            self.update_size()
             self.drawing_area.queue_draw()
 
     def on_document_change(self, document):
@@ -1465,6 +1474,9 @@ class Gutter(object):
     def _rebuild_annotation_lines(self):
         '''构建显示行到批注列表的映射；折叠区内批注提升到区域首行。'''
         self._annotations_by_line = dict()
+        # AI 总开关关闭时只清空展示映射，批注数据原样保留。
+        if not is_ai_agent_enabled(self.settings):
+            return
         model = getattr(self.document, 'ai_annotations', None)
         if model is None:
             return

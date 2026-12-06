@@ -81,6 +81,7 @@ class PreferencesDialog(object):
         '''
         self.page_appearance.teardown()
         self.page_editor.teardown()
+        self.page_shortcuts.teardown()
         self.page_appearance = None
         self.page_editor = None
         self.page_build_system = None

@@ -377,9 +377,11 @@ class Settings(Observable):
 
         # —— AI 修复集成（build log → 外部 Agent CLI）——
         # 设计见 .trae/documents/ai-fix-agent-integration.md。
-        # 信任目录列表里的 cwd 直接跳过预览弹窗，发送即确认；
-        # 依赖上方 auto_reload_on_external_change 在 Agent 修复后自动重载文件。
-        self.defaults['preferences']['ai_fix_enabled'] = True
+        # 默认关闭：需要用户在宿主先装好 Agent CLI，首次启动时入口全部
+        # 隐藏，由偏好页显式开启后才出现。信任目录列表里的 cwd 直接跳过
+        # 预览弹窗，发送即确认；依赖上方 auto_reload_on_external_change
+        # 在 Agent 修复后自动重载文件。
+        self.defaults['preferences']['ai_fix_enabled'] = False
         # 当前激活的工具 name（指向 ai_fix_tools 列表中的 name 字段）。
         self.defaults['preferences']['ai_fix_active_tool'] = 'opencode'
         # 终端命令：留空走自动检测链；用户可填 'xterm' / 'gnome-terminal' 等。

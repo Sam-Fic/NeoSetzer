@@ -40,7 +40,8 @@ from setzer.dialogs.document_wizard.file_templates import (
     list_file_templates,
 )
 from setzer.example_project.opener import ExampleProjectOpener
-from setzer.helpers import toast, uri_launcher, viewer_protocol
+from setzer.helpers import a11y, toast, uri_launcher, viewer_protocol
+from setzer.helpers.folder_project import find_main_documents
 
 
 class Actions(object):
@@ -65,6 +66,7 @@ class Actions(object):
         self.add_action('new-from-document-wizard', self.new_from_document_wizard)
         self.add_action('create-example-project', self.create_example_project)
         self.add_action('open-document-dialog', self.open_document_dialog)
+        self.add_action('open-folder-dialog', self.open_folder_dialog)
         self.add_action('show-open-docs', self.show_open_documents)
         # Recent-file management is shared by the welcome page, the document
         # switcher and the main menu. Filenames travel as string targets; the
@@ -388,6 +390,11 @@ class Actions(object):
         self._update_actions_now()
         return False
 
+    def _sync_ai_actions(self, enabled):
+        '''源码侧 AI 动作（菜单与快捷键共用）随总开关启用/禁用。'''
+        self.actions['ai-add-annotation'].set_enabled(enabled)
+        self.actions['ai-send-selection'].set_enabled(enabled)
+
     def _update_actions_now(self):
         document = self.workspace.get_active_document()
         document_active = document != None
@@ -514,6 +521,7 @@ class Actions(object):
         ai_pdf_actions_enabled = pdf_actions_enabled and is_ai_agent_enabled(self.settings)
         self.actions['ai-annotate-pdf'].set_enabled(ai_pdf_actions_enabled)
         self.actions['ai-send-pdf'].set_enabled(ai_pdf_actions_enabled)
+        self._sync_ai_actions(is_ai_agent_enabled(self.settings))
         if preview is not None:
             self.actions['preview-recolor'].set_state(
                 GLib.Variant.new_boolean(preview.recolor_pdf))
@@ -678,6 +686,79 @@ Start writing here.
     def open_document_dialog(self, action=None, parameter=None):
         DialogLocator.get_dialog('open_document').run()
 
+    def open_folder_dialog(self, action=None, parameter=None):
+        '''打开文件夹里的主文档。
+
+        Flatpak 的文件选择器只把用户选中的文件（或目录）导出给沙盒；选单个
+        .tex 时同级的 \\input、图片和 .bib 都不可见。让用户选目录，portal
+        才会把整棵树一并授权，XDG 目录之外的工程也能正常编译。
+        '''
+        dialog = Gtk.FileDialog()
+        dialog.set_modal(True)
+        dialog.set_title(_('Open a Folder'))
+
+        initial_directory = ''
+        active_document = self.workspace.get_active_document()
+        if active_document is not None and active_document.get_filename() is not None:
+            initial_directory = active_document.get_dirname()
+        if not initial_directory:
+            initial_directory = GLib.get_user_special_dir(
+                GLib.UserDirectory.DIRECTORY_DOCUMENTS) or ''
+        if initial_directory:
+            dialog.set_initial_folder(Gio.File.new_for_path(initial_directory))
+
+        dialog.select_folder(
+            self.main_window, None, self._on_open_folder_selected)
+
+    def _on_open_folder_selected(self, dialog, result):
+        try:
+            folder = dialog.select_folder_finish(result)
+        except GLib.Error:
+            # 用户取消或 portal 拒绝，都不需要额外反馈。
+            return
+        if folder is None:
+            return
+        directory = folder.get_path()
+        if not directory:
+            toast.show(_('This folder is not a local directory.'))
+            return
+
+        candidates = find_main_documents(directory)
+        if not candidates:
+            toast.show(_('No LaTeX document was found in this folder.'))
+            return
+        if len(candidates) == 1:
+            self.workspace.open_document_by_filename_with_spinner(candidates[0])
+            return
+        self._choose_folder_main_document(candidates)
+
+    def _choose_folder_main_document(self, candidates):
+        selector = Gtk.DropDown.new_from_strings(
+            [os.path.basename(path) for path in candidates])
+        selector.set_hexpand(True)
+        a11y.label_widget(selector, _('Main document'))
+        dialog = Adw.AlertDialog(
+            heading=_('Choose the Main Document'),
+            body=_('This folder contains more than one LaTeX file. '
+                   'Choose the document to build and preview.'))
+        dialog.set_extra_child(selector)
+        dialog.add_response('cancel', _('Cancel'))
+        dialog.add_response('open', _('Open'))
+        dialog.set_default_response('open')
+        dialog.set_response_appearance('open', Adw.ResponseAppearance.SUGGESTED)
+        dialog.set_close_response('cancel')
+
+        def on_response(response_dialog, response):
+            if response != 'open':
+                return
+            selected = selector.get_selected()
+            if 0 <= selected < len(candidates):
+                self.workspace.open_document_by_filename_with_spinner(
+                    candidates[selected])
+
+        dialog.connect('response', on_response)
+        dialog.present(self.main_window)
+
     def show_open_documents(self, action=None, parameter=None):
         PopoverManager.get_popover('document_switcher').open()
 
@@ -717,6 +798,9 @@ Start writing here.
         section, item, value = parameter
         if section != 'preferences':
             return
+        # AI 总开关变化：立即刷新源码侧 AI 动作的 enabled 状态。
+        if item in ('ai_fix_enabled', None):
+            self.update_actions()
         # reset_preferences() broadcasts item=None after replacing the whole
         # section; read the current value instead of trusting that payload.
         if item not in (None, 'show_recent_documents'):

@@ -18,7 +18,7 @@
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Gtk, Adw
+from gi.repository import Gtk, Adw, Gdk, GLib
 import os
 import sys
 import json
@@ -26,6 +26,7 @@ import json
 from setzer.app.service_locator import ServiceLocator
 from setzer.ai_fix import agent_runner
 from setzer.ai_fix.presets import default_tools, builtin_names
+from setzer.helpers import a11y, sandbox
 from setzer.helpers.split_widths import (
     SIDEBAR_MIN_FRACTION, SIDEBAR_MAX_FRACTION,
     PREVIEW_MIN_FRACTION, PREVIEW_MAX_FRACTION,
@@ -153,6 +154,10 @@ class PageGeneral(object):
         self.view.option_reset_all.connect('clicked', self.on_reset_all_clicked)
 
         self.view.reset_button.connect('clicked', self.on_reset_clicked)
+
+        if sandbox.is_flatpak():
+            self.view.flatpak_host_copy_button.connect(
+                'clicked', self.on_copy_flatpak_host_command)
 
         # ---- AI 代理设置（自 Build System 页迁入）----
         self.view.option_enabled.set_active(self.settings.get_value('preferences', 'ai_fix_enabled'))
@@ -414,6 +419,20 @@ class PageGeneral(object):
         # 与下方 toast 的 “Reopen preferences” 提示保持一致。
         self.preferences.invalidate()
         self._show_toast(_('Preferences reset. Reopen preferences to see all changes.'))
+
+    def on_copy_flatpak_host_command(self, button):
+        '''复制放宽到 host 的 override 命令；只提示，不替用户执行。'''
+        # FLATPAK_ID 由运行时写入；没有时退回本 fork 的固定 id，便于单测/调试。
+        app_id = os.environ.get('FLATPAK_ID') or 'org.cvfosammmm.NeoSetzer'
+        command = 'flatpak override --user --filesystem=host ' + app_id
+        clipboard = Gdk.Display.get_default().get_clipboard()
+        clipboard.set_content(Gdk.ContentProvider.new_for_value(command))
+        button.set_icon_name('object-select-symbolic')
+        GLib.timeout_add_seconds(2, self._reset_flatpak_copy_button, button)
+
+    def _reset_flatpak_copy_button(self, button):
+        button.set_icon_name('edit-copy-symbolic')
+        return False
 
     def _show_toast(self, message):
         # 先试偏好对话框：它在主窗口之上，走主窗口的 overlay 会被挡住。
@@ -848,6 +867,35 @@ class PageGeneralView(Adw.PreferencesPage):
         self.sidebar_width_row.set_subtitle(_('Percentage of the window width allocated to the sidebar.'))
         self.sidebar_width_row.add_suffix(self.sidebar_width_scale)
         group_sidebar.add(self.sidebar_width_row)
+
+        # Flatpak 的默认文件访问边界与 .deb 不同；给确实需要固定路径的用户
+        # 一个可复制的放行命令，但不默认申请 host。
+        if sandbox.is_flatpak():
+            group_flatpak = Adw.PreferencesGroup()
+            group_flatpak.set_title(_('Flatpak access'))
+            group_flatpak.set_description(_(
+                'This build can read Documents, Downloads, Desktop and '
+                '~/texmf. Use Open a Folder… for projects elsewhere. Only if '
+                'a fixed path outside these folders is required, grant all '
+                'host files with the command below; this widens the sandbox '
+                'to every host file. Restart NeoSetzer afterwards.'))
+            self.add(group_flatpak)
+
+            self.flatpak_host_row = Adw.ActionRow()
+            self.flatpak_host_row.set_title(_('Allow all host files'))
+            self.flatpak_host_row.set_subtitle(_(
+                'Copy the command, run it in a terminal, then restart '
+                'NeoSetzer.'))
+            self.flatpak_host_copy_button = Gtk.Button()
+            self.flatpak_host_copy_button.set_icon_name('edit-copy-symbolic')
+            self.flatpak_host_copy_button.set_valign(Gtk.Align.CENTER)
+            copy_label = _('Copy the command that allows all host files')
+            self.flatpak_host_copy_button.set_tooltip_text(copy_label)
+            a11y.label_widget(self.flatpak_host_copy_button, copy_label)
+            self.flatpak_host_row.add_suffix(self.flatpak_host_copy_button)
+            self.flatpak_host_row.set_activatable_widget(
+                self.flatpak_host_copy_button)
+            group_flatpak.add(self.flatpak_host_row)
 
         # ---- AI 代理设置（自 Build System 页迁入：AI Fix / Agent 终端按钮等
         #      多个入口共用的配置）。置于 Tutorial/Backup 之前——功能配置区

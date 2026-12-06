@@ -15,6 +15,7 @@ import unittest
 from unittest.mock import Mock
 
 from setzer.ai_fix import source_blocks
+from setzer.ai_fix.availability import is_ai_agent_enabled
 from setzer.document.preview import annotation_geometry
 
 
@@ -35,6 +36,7 @@ METHODS = {
     'on_layout_changed', 'on_diff_state_changed', 'on_pdf_stale_changed',
     'on_view_size_changed', 'on_workspace_annotations_changed',
     'on_sync_state_changed', 'hit_test', 'get_tooltip',
+    'ai_enabled', 'on_ai_enabled_changed',
 }
 
 
@@ -98,6 +100,7 @@ def load_methods():
     namespace = {
         'os': os, 'math': math, 'source_blocks': source_blocks,
         'annotation_geometry': annotation_geometry,
+        'is_ai_agent_enabled': is_ai_agent_enabled,
         'synctex_query': SimpleNamespace(
             synctex_directory_for_source=Mock(return_value='/p'),
             query_rectangles=Mock(return_value=[])),
@@ -179,12 +182,24 @@ class FakeModel:
         return 'AI Annotation {}'.format(annotation['number'])
 
 
+class FakeSettings:
+
+    def __init__(self, ai_enabled=True):
+        self.ai_enabled = ai_enabled
+
+    def get_value(self, section, key):
+        if key == 'ai_fix_enabled':
+            return self.ai_enabled
+        return None
+
+
 class FakeDocument:
 
     def __init__(self, annotation, filename='/p/main.tex'):
         self.annotation = annotation
         self.filename = filename
         self.save_date = 100.0
+        self.settings = FakeSettings()
         self.source_buffer = FakeBuffer('alpha beta\n')
         self.ai_annotations = FakeModel(annotation)
 
@@ -214,7 +229,8 @@ class PreviewHarness:
         self.preview.get_pdf_date = lambda: 200.0
         self.preview.document = SimpleNamespace(
             get_filename=lambda: '/p/main.tex',
-            build_system=FakeSignalTarget())
+            build_system=FakeSignalTarget(),
+            settings=FakeSettings())
         self.preview.document.build_system.synctex_is_fresh = lambda: True
         self.preview.document.build_system.has_synctex_file = True
         self.preview._find_rectangle_for_source_text = Mock(return_value=None)
@@ -1015,6 +1031,44 @@ class ControllerInteractionTest(unittest.TestCase):
         controller.preview.clear_text_selection.assert_not_called()
         controller.preview.snap_block_at.assert_not_called()
         controller.view.content.queue_draw.assert_not_called()
+
+
+class AiSwitchVisibilityTest(unittest.TestCase):
+
+    def _harness(self, ai_enabled):
+        harness = PreviewHarness()
+        harness.preview.document.settings.ai_enabled = ai_enabled
+        return harness
+
+    def test_can_display_follows_ai_switch(self):
+        harness = self._harness(False)
+        self.assertFalse(harness.obj._can_display())
+        harness.preview.document.settings.ai_enabled = True
+        self.assertTrue(harness.obj._can_display())
+
+    def test_can_display_still_false_in_diff_mode(self):
+        harness = self._harness(True)
+        harness.preview.showing_diff_pdf = True
+        self.assertFalse(harness.obj._can_display())
+
+    def test_hit_test_returns_none_when_disabled(self):
+        harness = self._harness(False)
+        harness.obj.markers = [{'badge_rect': (0, 0, 10, 10)}]
+        self.assertIsNone(harness.obj.hit_test(5, 5))
+
+    def test_on_ai_enabled_changed_clears_markers_but_keeps_anchor_cache(self):
+        harness = self._harness(False)
+        harness.obj._anchor_cache['keep'] = {'page': 0}
+        harness.obj._visible_marker_data['drop'] = {}
+        harness.obj._pending_remaps.add('drop')
+        generation = harness.obj._request_generation
+        harness.obj.on_ai_enabled_changed()
+        self.assertEqual(harness.obj._visible_marker_data, {})
+        self.assertEqual(harness.obj._pending_remaps, set())
+        self.assertGreater(harness.obj._request_generation, generation)
+        harness.obj._clear_markers.assert_called_once_with()
+        harness.obj.refresh.assert_called_once_with()
+        self.assertIn('keep', harness.obj._anchor_cache)
 
 
 if __name__ == '__main__':

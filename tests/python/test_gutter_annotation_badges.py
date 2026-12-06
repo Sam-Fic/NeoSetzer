@@ -13,6 +13,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock
 
+from setzer.ai_fix.availability import is_ai_agent_enabled
 from setzer.document.ai_annotations.annotation_badge import (
     BADGE_GAP,
     BADGE_HEIGHT,
@@ -46,6 +47,7 @@ def load_methods():
         'FontManager': SimpleNamespace(get_char_width=Mock(return_value=10),
                                        get_line_height=Mock(return_value=20)),
         'badge_size': badge_size, 'rounded_badge_path': rounded_badge_path,
+        'is_ai_agent_enabled': is_ai_agent_enabled,
     }
     for node in cls.body:
         if isinstance(node, ast.FunctionDef) and node.name in METHODS:
@@ -55,6 +57,15 @@ def load_methods():
 
 
 NS = load_methods()
+
+
+class FakeSettings:
+
+    def __init__(self, enabled=True):
+        self.enabled = enabled
+
+    def get_value(self, section, key):
+        return self.enabled
 
 
 class FakeAnnotationModel:
@@ -128,6 +139,7 @@ class GutterHarness:
         for name in METHODS:
             setattr(self.gutter, name,
                     NS[name].__get__(self.gutter, type(self.gutter)))
+        self.gutter.settings = FakeSettings()
         self.gutter.document = SimpleNamespace(
             ai_annotations=self.model,
             code_folding=SimpleNamespace(folding_regions={}),

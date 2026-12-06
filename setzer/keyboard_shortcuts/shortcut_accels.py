@@ -46,6 +46,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 from gi.repository import Gtk, Gio
 
+from setzer.ai_fix.availability import is_ai_agent_enabled
 from setzer.app.service_locator import ServiceLocator
 from setzer.keyboard_shortcuts.shortcut_controller import ShortcutController
 from setzer.popovers.popover_manager import PopoverManager
@@ -113,6 +114,13 @@ ACTION_ALIASES = {
     'win.zoom-out': ['<Control>KP_Subtract'],
 }
 
+# AI 总开关关闭时解绑的 accel：只清 application accel，settings 里的绑定值
+# 原样保留，重新开启时按原映射恢复。
+AI_ACCEL_ACTIONS = frozenset({
+    'win.ai-add-annotation',
+    'win.ai-send-selection',
+})
+
 # 不属于任何 settings 键的固定加速器。
 FIXED_ACCELS = {
     'win.go-to-line': ['<Control>l'],
@@ -165,7 +173,12 @@ class ShortcutAccels(object):
         if shortcuts is None:
             shortcuts = self.settings.defaults['keyboard_shortcuts']
 
+        ai_enabled = is_ai_agent_enabled(self.settings)
         for settings_key, detailed_action in SETTINGS_KEY_TO_ACTION.items():
+            if not ai_enabled and detailed_action in AI_ACCEL_ACTIONS:
+                # 显式设空：只跳过会把上一轮注册的 accel 留在 app 上继续吞键。
+                self.app.set_accels_for_action(detailed_action, [])
+                continue
             trigger = shortcuts.get(settings_key, '')
             accels = [trigger] if trigger else []
             accels += ACTION_ALIASES.get(detailed_action, [])
@@ -177,8 +190,11 @@ class ShortcutAccels(object):
             self.app.set_accels_for_action(detailed_action, list(accels))
 
     def on_settings_changed(self, settings, parameter):
-        section, _item, _value = parameter
+        section, item, _value = parameter
         if section == 'keyboard_shortcuts':
+            self.load_shortcuts()
+        elif section == 'preferences' and item in ('ai_fix_enabled', None):
+            # None = 整表重置；关闭时解绑、开启时恢复 AI 动作的 accel。
             self.load_shortcuts()
 
     # ---- 仅快捷键使用的动作回调（迁自 ShortcutControllerApp） ----

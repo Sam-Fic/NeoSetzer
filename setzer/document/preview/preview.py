@@ -37,6 +37,7 @@ from setzer.app.service_locator import ServiceLocator
 from setzer.helpers.sync_debug import sync_debug as _sync_debug
 from setzer.helpers.synctex_line_repair import has_matchable_text, match_pdf_line
 from setzer.project.build_configuration import ProjectBuildConfiguration
+from setzer.ai_fix.availability import is_ai_agent_enabled
 
 import setzer.document.preview.preview_viewgtk as preview_view
 import setzer.document.preview.preview_layouter as preview_layouter
@@ -268,6 +269,22 @@ class Preview(Observable):
             self.use_magnifier = value
             # 关闭时取消激活中的放大镜、恢复普通光标；开启时刷新悬停光标。
             self.controller.on_magnifier_setting_changed()
+        elif section == 'preferences' and item in ('ai_fix_enabled', None):
+            # None = reset_preferences() 整表广播；一律读现值，不信 payload。
+            self._sync_ai_dependent_state()
+
+    def _sync_ai_dependent_state(self):
+        '''AI 总开关变化时收敛本 Preview 的 AI 派生显示状态。
+
+        关闭：作废在途块反查 + 立即清块高亮 + 退出框选 + 撤角标（数据不动）。
+        开启：只走 refresh，角标与块吸附都从同一条既有路径自然恢复。'''
+        if not is_ai_agent_enabled(getattr(self.document, 'settings', None)):
+            self._block_request_id += 1
+            self.clear_block_selection()
+            self.set_area_select_mode(False)
+        self.annotations.on_ai_enabled_changed()
+        self.controller.update_cursor()
+        self.view.drawing_area.queue_draw()
 
     def on_filename_change(self, document, filename=None):
         if filename != None:
@@ -662,10 +679,16 @@ class Preview(Observable):
                 return (area.x1, area.y1, area.x2, area.y2)
         return None
 
+    def _block_snap_allowed(self):
+        '''块吸附的唯一消费方是 AI 批注，因此跟随 AI 总开关。'''
+        return is_ai_agent_enabled(getattr(self.document, 'settings', None))
+
     def snap_block_at(self, doc_x, doc_y):
         '''无拖动单击：块吸附。整图走 get_image_mapping（同步、内存）；
         否则后台线程反查源码块 + 正向逐行并集矩形。均无命中不产生选择。'''
         self.clear_area_selection()
+        if not self._block_snap_allowed():
+            return
         hit = self.page_point_from_doc_offsets(doc_x, doc_y)
         if hit is None:
             return
@@ -722,6 +745,8 @@ class Preview(Observable):
 
     def _on_block_resolved(self, request_id, key, page, result):
         if request_id != self._block_request_id:
+            return False
+        if not self._block_snap_allowed():
             return False
         if result is None:
             return False

@@ -23,6 +23,7 @@ from gi.repository import Gtk, Adw, Gio, Gdk
 import json
 import re
 
+from setzer.ai_fix.availability import is_ai_agent_enabled
 from setzer.app.service_locator import ServiceLocator
 from setzer.keyboard_shortcuts import shortcut_tooltips
 from setzer.keyboard_shortcuts.shortcut_accels import SETTINGS_KEY_TO_ACTION
@@ -50,6 +51,11 @@ def _normalize_shortcut(raw):
     ordered = [m for m in _CANONICAL_MOD_ORDER if m in mods]
     ordered += [m for m in mods if m not in _CANONICAL_MOD_ORDER]
     return ''.join('<%s>' % m for m in ordered) + key
+
+
+def _ai_group_visible(settings):
+    '''AI 快捷键分类是否展示：总开关关闭时整组隐藏（行与绑定仍保留）。'''
+    return is_ai_agent_enabled(settings)
 
 
 class PageShortcuts(object):
@@ -100,6 +106,7 @@ class PageShortcuts(object):
         self.key_controller = None
         self._pending_assignment = None
         self._pending_import = None
+        self._ai_group = None
         # title/description 字典懒加载缓存：首次调用 get_action_title/
         # get_action_description 时构建（此时 _() 已由 gettext 注入），
         # 后续直接读缓存，不再每次 add_shortcut_row 重建 ~100 项的字典。
@@ -108,6 +115,8 @@ class PageShortcuts(object):
 
     def init(self):
         self.load_shortcuts()
+        # 偏好页常开时用户可在 Appearance 页切总开关，这里跟着隐藏/恢复 AI 组。
+        self.settings.connect('settings_changed', self.on_settings_changed)
         self.view.reset_button.connect('clicked', self.on_reset_clicked)
         self.view.import_button.connect('clicked', self.on_import_clicked)
         self.view.export_button.connect('clicked', self.on_export_clicked)
@@ -124,6 +133,11 @@ class PageShortcuts(object):
             group = Adw.PreferencesGroup()
             group.set_title(_(category_title))
             self.view.add(group)
+            if category_title == 'AI Agent':
+                # 仍建组与行（其键因此已 categorized，不会掉进 Other 兜底组），
+                # 只在总开关关闭时整组隐藏。
+                self._ai_group = group
+                group.set_visible(_ai_group_visible(self.settings))
             for action_name in action_names:
                 if action_name in shortcuts:
                     self.add_shortcut_row(action_name, shortcuts[action_name], group)
@@ -140,6 +154,20 @@ class PageShortcuts(object):
 
         self.view.add(self.view.group_actions)
         self.view.add(self.view.group_reset)
+
+    def on_settings_changed(self, settings, parameter):
+        section, item, _value = parameter
+        if section != 'preferences' or item not in ('ai_fix_enabled', None):
+            return
+        if self._ai_group is not None:
+            self._ai_group.set_visible(_ai_group_visible(self.settings))
+
+    def teardown(self):
+        '''断开挂在 settings 上的 handler，使重建时旧页面可被回收。'''
+        try:
+            self.settings.disconnect('settings_changed', self.on_settings_changed)
+        except Exception:
+            pass
 
     def add_shortcut_row(self, action_name, shortcut, group):
         row = Adw.ActionRow()
