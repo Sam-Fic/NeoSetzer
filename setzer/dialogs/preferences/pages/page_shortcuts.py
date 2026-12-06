@@ -25,18 +25,11 @@ import re
 
 from setzer.ai_fix.availability import is_ai_agent_enabled
 from setzer.app.service_locator import ServiceLocator
-from setzer.helpers.accelerators import normalize_accelerator
+from setzer.helpers.accelerators import (
+    MODIFIER_KEYVAL_NAMES, normalize_accelerator)
 from setzer.keyboard_shortcuts import shortcut_tooltips
 from setzer.keyboard_shortcuts.shortcut_accels import SETTINGS_KEY_TO_ACTION
 
-
-# 这些 keysym 只是修饰键本身（Ctrl / Shift / Alt / …），单独按下不应被当作
-# 快捷键，而是等待主键。
-_MODIFIER_KEYVAL_NAMES = {
-    'Control_L', 'Control_R', 'Shift_L', 'Shift_R', 'Alt_L', 'Alt_R',
-    'Super_L', 'Super_R', 'Meta_L', 'Meta_R', 'ISO_Level3_Shift',
-    'ISO_Level5_Shift', 'Num_Lock', 'Caps_Lock', 'Scroll_Lock',
-}
 
 # 兼容旧调用点；归一逻辑与片段快捷键共用 helpers.accelerators。
 _normalize_shortcut = normalize_accelerator
@@ -78,7 +71,8 @@ class PageShortcuts(object):
         ('LaTeX shortcuts', ('toggle_comment', 'new_line', 'bold', 'italic',
                              'underline', 'typewriter', 'emphasized',
                              'quotation_marks', 'list_item', 'environment',
-                             'insert_table_dialog', 'insert_matrix_dialog')),
+                             'insert_table_dialog', 'insert_matrix_dialog',
+                             'insert_snippet_dialog')),
         ('Math shortcuts', ('inline_math', 'display_math', 'equation',
                             'subscript', 'superscript', 'fraction', 'left',
                             'right')),
@@ -245,6 +239,7 @@ class PageShortcuts(object):
                 'show_about_dialog': _('About NeoSetzer'),
                 'insert_table_dialog': _('Insert table'),
                 'insert_matrix_dialog': _('Insert matrix'),
+                'insert_snippet_dialog': _('Insert snippet'),
                 'close_all_documents': _('Close all documents'),
                 'restore_session': _('Restore session'),
                 'reopen_last_closed_document': _('Reopen last closed document'),
@@ -446,7 +441,7 @@ class PageShortcuts(object):
         永远匹配不到冲突，即用户能静默制造重复绑定（偏好页“没有冲突检测”
         的真正根因）。'''
         # 单独按下修饰键（Ctrl / Shift / Alt / …）不算完成，等待主键。
-        if Gdk.keyval_name(keyval) in _MODIFIER_KEYVAL_NAMES:
+        if Gdk.keyval_name(keyval) in MODIFIER_KEYVAL_NAMES:
             return None
 
         # 忽略 CapsLock / NumLock 等锁存修饰符，它们不应构成快捷键的一部分。
@@ -535,7 +530,7 @@ class PageShortcuts(object):
 
         # FileDialog 挂到偏好对话框而非主窗口：主窗口此刻被设置窗口盖住，
         # 选择器会出现在它背后（与 build 页升级确认框同一约定）。
-        dialog.open(self.preferences.view, None, self.on_import_response)
+        dialog.open(self.main_window, None, self.on_import_response)
 
     def on_import_response(self, dialog, result):
         try:
@@ -676,7 +671,7 @@ class PageShortcuts(object):
         dialog.set_filters(filters)
 
         # 同导入：父窗口取偏好对话框，避免选择器被设置窗口盖住。
-        dialog.save(self.preferences.view, None, self.on_export_response)
+        dialog.save(self.main_window, None, self.on_export_response)
 
     def on_export_response(self, dialog, result):
         try:

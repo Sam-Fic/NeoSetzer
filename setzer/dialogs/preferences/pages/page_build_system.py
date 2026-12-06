@@ -379,7 +379,8 @@ class PageBuildSystem(object):
                 parent = os.path.dirname(path)
                 if parent and os.path.isdir(parent):
                     dialog.set_initial_folder(Gio.File.new_for_path(parent))
-        parent = getattr(self.preferences, 'view', None) or self.main_window
+        # Gtk.FileDialog 的 parent 只接受 Gtk.Window。
+        parent = self.main_window
         dialog.open(parent, None, self._on_typst_file_chosen, tool)
 
     def _on_typst_file_chosen(self, dialog, result, tool):
@@ -407,7 +408,8 @@ class PageBuildSystem(object):
             if os.path.isdir(path):
                 dialog.set_initial_folder(Gio.File.new_for_path(path))
                 break
-        parent = getattr(self.preferences, 'view', None) or self.main_window
+        # Gtk.FileDialog 的 parent 只接受 Gtk.Window。
+        parent = self.main_window
         dialog.select_folder(parent, None, self._on_typst_font_folder_chosen)
 
     def _on_typst_font_folder_chosen(self, dialog, result):

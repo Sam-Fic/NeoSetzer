@@ -326,10 +326,8 @@ class PageGeneral(object):
         filter_json.add_mime_type('application/json')
         filter_json.add_pattern('*.json')
         dialog.set_default_filter(filter_json)
-        # FileDialog 挂到偏好对话框而非主窗口：后者此刻被设置窗口盖住，
-        # 选择器会出现在它背后（与 build 页升级确认框同一约定）。
-        parent = getattr(self.preferences, 'view', None) or self.main_window
-        dialog.save(parent, None, self.on_export_response)
+        # Gtk.FileDialog 的 parent 只接受 Gtk.Window；偏好对话框是 Adw.Dialog。
+        dialog.save(self.main_window, None, self.on_export_response)
 
     def on_export_response(self, dialog, result):
         try:
@@ -360,9 +358,8 @@ class PageGeneral(object):
         filter_json.add_mime_type('application/json')
         filter_json.add_pattern('*.json')
         dialog.set_default_filter(filter_json)
-        # 同导出：父窗口取偏好对话框，避免选择器被设置窗口盖住。
-        parent = getattr(self.preferences, 'view', None) or self.main_window
-        dialog.open(parent, None, self.on_import_response)
+        # 同导出：Gtk.FileDialog 只接受 Gtk.Window。
+        dialog.open(self.main_window, None, self.on_import_response)
 
     def on_import_response(self, dialog, result):
         try:

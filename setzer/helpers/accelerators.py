@@ -35,6 +35,16 @@ _RESERVED_KEYS = {
 _FUNCTION_KEY_RE = re.compile(r'^F(?:[1-9]|1[0-2])$')
 _MODIFIER_RE = re.compile(r'<([^>]+)>')
 
+# GDK 4 没有 keyval 级别的 is_modifier（只有需要事件的
+# Gdk.KeyEvent.is_modifier），而 key-pressed 回调只给 keyval，
+# 所以按 keysym 名字判断单独按下的修饰键。
+MODIFIER_KEYVAL_NAMES = frozenset({
+    'Control_L', 'Control_R', 'Shift_L', 'Shift_R', 'Alt_L', 'Alt_R',
+    'Super_L', 'Super_R', 'Meta_L', 'Meta_R', 'Hyper_L', 'Hyper_R',
+    'ISO_Lock', 'ISO_Level3_Shift', 'ISO_Level5_Shift', 'Mode_switch',
+    'Num_Lock', 'Caps_Lock', 'Shift_Lock', 'Scroll_Lock',
+})
+
 
 def normalize_accelerator(raw):
     '''Return a GTK accelerator with modifiers in canonical order.'''

@@ -30,6 +30,7 @@ from gi.repository import Pango
 
 from setzer.app.service_locator import ServiceLocator
 from setzer.helpers import toast as toast_helpers
+from setzer.helpers.accelerators import MODIFIER_KEYVAL_NAMES
 from setzer.app.font_manager import FontManager
 from setzer.document.spellchecking.spellchecking import SpellChecker
 from setzer.document.chktex.chktex import ChktexLinter
@@ -474,7 +475,7 @@ class PageEditor(object):
         mask = Gtk.accelerator_get_default_mod_mask()
         if keyval == Gdk.keyval_from_name('space') and (state & mask) == 0:
             return True
-        if Gtk.keyval_is_modifier(keyval):
+        if Gdk.keyval_name(keyval) in MODIFIER_KEYVAL_NAMES:
             return True
         if self._capture_mode == 'trigger':
             ignore = {'Tab', 'ISO_Left_Tab', 'Return', 'KP_Enter', 'Up', 'Down',
@@ -858,6 +859,8 @@ class PageEditor(object):
         self.view.option_auto_subscript.set_active(defaults['enable_auto_subscript'])
         self.view.snippets_group.tab_switch.set_active(
             defaults['enable_snippet_tab_expansion'])
+        self.view.snippets_group.set_completion_mode(
+            defaults['snippet_completion_mode'])
         # 重置多光标编辑开关（总开关写回后联动子开关可用状态）。
         self.view.option_multicursor.set_enable_expansion(defaults['multicursor_enabled'])
         for setting_name, switch in self.view.multicursor_switches.items():
@@ -1248,9 +1251,8 @@ class PageEditorView(Adw.PreferencesPage):
         self.add(self.nav_group)
         self.nav_buttons = dict()
 
-        # LaTeX Snippets：用户自定义片段管理（原独立偏好页并入此处，与补全
-        # 设置相邻——片段经由编辑器补全列表展开）。控制器由 preferences.py
-        # 创建并绑定到 self.snippets_group。
+        # LaTeX Snippets：Editor 页只保留 Tab 开关与「管理片段」入口；
+        # 完整列表在 PageSnippets 的二级页里，避免长列表撑高设置页。
         self.snippets_group = SnippetsGroupView()
         self.add(self.snippets_group)
 
