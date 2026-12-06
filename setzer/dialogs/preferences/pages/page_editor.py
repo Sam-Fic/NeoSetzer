@@ -856,6 +856,8 @@ class PageEditor(object):
         self.view.option_environment_autocomplete.set_active(defaults['enable_environment_autocomplete'])
         self.view.option_smart_quotes.set_active(defaults['enable_smart_quotes'])
         self.view.option_auto_subscript.set_active(defaults['enable_auto_subscript'])
+        self.view.snippets_group.tab_switch.set_active(
+            defaults['enable_snippet_tab_expansion'])
         # 重置多光标编辑开关（总开关写回后联动子开关可用状态）。
         self.view.option_multicursor.set_enable_expansion(defaults['multicursor_enabled'])
         for setting_name, switch in self.view.multicursor_switches.items():

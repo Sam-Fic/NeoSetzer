@@ -44,6 +44,7 @@ import setzer.document.multicursor.multicursor as multicursor
 import setzer.document.bracket_completion.bracket_completion as bracket_completion
 import setzer.document.update_matching_blocks.update_matching_blocks as update_matching_blocks
 import setzer.document.autocomplete.autocomplete as autocomplete
+import setzer.document.snippet_expansion_controller as snippet_expansion_controller
 import setzer.document.begin_end_highlight.begin_end_highlight as begin_end_highlight
 import setzer.document.spellchecking.spellchecking as spellchecking
 import setzer.document.build_diagnostics.build_diagnostics as build_diagnostics
@@ -234,6 +235,7 @@ class Document(Observable):
             self.update_matching_blocks = update_matching_blocks.UpdateMatchingBlocks(self)
             self.bracket_completion = bracket_completion.BracketCompletion(self)
             self.autocomplete = autocomplete.Autocomplete(self)
+            self.snippet_expansion = snippet_expansion_controller.SnippetExpansionController(self)
             self._latex_features_ready = True
 
             # on_new_active_document 在 idle 之前就已执行，当时 autocomplete
@@ -438,7 +440,7 @@ class Document(Observable):
         # bracket_completion / autocomplete 连接了 settings 单例信号 + idle
         # 回调,需断开 + 取消挂起 idle。它们是 LaTeX 专属子系统,延迟到 idle
         # 构造,文档可能在构造前就被关闭(此时属性不存在)。
-        for attr in ('bracket_completion', 'autocomplete'):
+        for attr in ('bracket_completion', 'autocomplete', 'snippet_expansion'):
             module = getattr(self, attr, None)
             if module is not None and hasattr(module, 'shutdown'):
                 try:
@@ -1125,6 +1127,28 @@ class Document(Observable):
         self.source_buffer.begin_user_action()
         self.source_buffer.insert_at_cursor(text)
         self.source_buffer.end_user_action()
+
+    def insert_snippet_text(self, text, start_offset=None):
+        '''Insert a snippet body as one undo action, replacing from start_offset.'''
+        text = self.replace_tabs_with_spaces_if_set(text)
+        insert_iter = self.source_buffer.get_iter_at_mark(self.source_buffer.get_insert())
+        if start_offset is None:
+            start_iter = insert_iter.copy()
+        else:
+            start_iter = self.source_buffer.get_iter_at_offset(start_offset)
+        text = self.indent_text_with_whitespace_at_iter(text, start_iter)
+
+        self.source_buffer.begin_user_action()
+        try:
+            if start_offset is not None:
+                self.source_buffer.delete(start_iter, insert_iter)
+                self.source_buffer.place_cursor(start_iter)
+            self.source_buffer.insert_at_cursor(text)
+        finally:
+            self.source_buffer.end_user_action()
+
+        self.select_first_dot_around_cursor(offset_before=len(text), offset_after=0)
+        self.scroll_cursor_onscreen()
 
     def replace_tabs_with_spaces_if_set(self, text):
         if self.settings.get_value('preferences', 'spaces_instead_of_tabs'):

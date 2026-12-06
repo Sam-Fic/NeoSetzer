@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+# coding: utf-8
+
+# Copyright (C) 2026-present Sam-Fic
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/>
+
+'''Pure matching rules for expanding user snippets from the editor.'''
+
+from dataclasses import dataclass
+from typing import Iterable
+
+from setzer.snippets.user_snippets import UserSnippet
+
+
+@dataclass(frozen=True)
+class TriggerMatch:
+    '''A snippet trigger that ends exactly at the cursor.'''
+
+    snippet: UserSnippet
+    start_index: int
+    trigger: str
+
+
+def _is_boundary(text: str, start_index: int) -> bool:
+    if start_index == 0:
+        return True
+    previous = text[start_index - 1]
+    # 触发词必须独立成词：贴在字母/数字/下划线/@/反斜杠后面都不算。
+    # 这样 data 不会命中 ta，\ta 也不会被普通 ta 抢走。
+    return not (previous.isalnum() or previous in '_@\\')
+
+
+def find_trigger_at_cursor(line_before_cursor: str,
+                           snippets: Iterable[UserSnippet]) -> TriggerMatch | None:
+    '''Find the longest snippet trigger ending the line before the cursor.'''
+    if not isinstance(line_before_cursor, str):
+        return None
+    folded_line = line_before_cursor.casefold()
+    best_match = None
+    for snippet in snippets:
+        trigger = snippet.trigger
+        if not trigger:
+            continue
+        folded_trigger = trigger.casefold()
+        if not folded_line.endswith(folded_trigger):
+            continue
+        start_index = len(line_before_cursor) - len(trigger)
+        if start_index < 0 or not _is_boundary(line_before_cursor, start_index):
+            continue
+        if best_match is not None and len(trigger) <= len(best_match.trigger):
+            continue
+        best_match = TriggerMatch(
+            snippet=snippet, start_index=start_index, trigger=trigger)
+    return best_match
+
+
+def should_expand_on_tab(*, enabled: bool, has_match: bool,
+                         defer_to_completion: bool, has_selection: bool,
+                         multicursor_active: bool, editable: bool,
+                         ime_composing: bool = False) -> bool:
+    return bool(enabled and has_match and not defer_to_completion and
+                not has_selection and not multicursor_active and
+                editable and not ime_composing)
+
+
+def should_expand_shortcut(*, has_selection: bool, multicursor_active: bool,
+                           editable: bool, ime_composing: bool = False) -> bool:
+    return bool(not has_selection and not multicursor_active and
+                editable and not ime_composing)

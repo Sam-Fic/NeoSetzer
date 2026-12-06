@@ -54,11 +54,60 @@ class UserSnippetStoreTest(unittest.TestCase):
         with self.assertRaises(SnippetStoreError):
             self.store.create('Duplicate', '\\BOLD', 'duplicate')
         with self.assertRaises(SnippetStoreError):
-            self.store.create('No slash', 'bold', 'text')
+            self.store.create('Too short', 'b', 'text')
         with self.assertRaises(SnippetStoreError):
             self.store.create('Invalid punctuation', '\\bold-text', 'text')
         with self.assertRaises(SnippetStoreError):
             self.store.create('Empty', '\\empty', '   ')
+
+    def test_plain_word_trigger_and_shortcut_round_trip(self):
+        snippet = self.store.create('Tau', 'ta', '\\tau', '<Alt><Shift>e')
+
+        self.assertEqual(snippet.trigger, 'ta')
+        self.assertEqual(snippet.shortcut, '<Shift><Alt>e')
+        with open(self.store.index_path, 'r', encoding='utf-8') as source:
+            stored = json.load(source)['snippets'][0]
+        self.assertEqual(stored['shortcut'], '<Shift><Alt>e')
+
+        updated = self.store.update(
+            snippet.identifier, 'Tau', 'ta', '\\tau', '<Control><Shift>t')
+        self.assertEqual(updated.shortcut, '<Control><Shift>t')
+
+    def test_legacy_record_without_shortcut_loads(self):
+        snippet = self.store.create('Tau', 'ta', '\\tau')
+        with open(self.store.index_path, 'r', encoding='utf-8') as source:
+            content = json.load(source)
+        content['snippets'][0].pop('shortcut')
+        with open(self.store.index_path, 'w', encoding='utf-8') as output:
+            json.dump(content, output)
+
+        loaded = UserSnippetStore(self.temporary_directory.name).list_snippets()
+        self.assertEqual(loaded[0].identifier, snippet.identifier)
+        self.assertEqual(loaded[0].shortcut, '')
+
+    def test_rejects_duplicate_shortcut(self):
+        self.store.create('Tau', 'ta', '\\tau', '<Alt><Shift>e')
+
+        with self.assertRaises(SnippetStoreError):
+            self.store.create('Other', 'other', 'text', '<Shift><Alt>e')
+
+    def test_invalid_shortcut_is_ignored_when_reading(self):
+        snippet = self.store.create('Tau', 'ta', '\\tau', '<Alt><Shift>e')
+        with open(self.store.index_path, 'r', encoding='utf-8') as source:
+            content = json.load(source)
+        content['snippets'][0]['shortcut'] = 'e'
+        with open(self.store.index_path, 'w', encoding='utf-8') as output:
+            json.dump(content, output)
+
+        loaded = UserSnippetStore(self.temporary_directory.name).list_snippets()
+        self.assertEqual(loaded[0].identifier, snippet.identifier)
+        self.assertEqual(loaded[0].shortcut, '')
+
+    def test_plain_trigger_is_not_offered_in_completion(self):
+        self.store.create('Tau', 'ta', '\\tau')
+
+        self.assertEqual(self.store.proposals_for('ta'), [])
+        self.assertEqual(self.store.proposals_for('\\ta'), [])
 
     def test_proposals_are_casefolded_sorted_and_autocomplete_compatible(self):
         self.store.create('Math bold', '\\MathBold', '\\mathbf{•}')

@@ -160,6 +160,11 @@ class AutocompleteController(object):
         self.trigger_keyval = keyval
         self.trigger_mods = mods
 
+    @property
+    def ime_composing(self):
+        '''Whether an input method is currently composing text.'''
+        return self._ime_composing
+
     def _on_im_preedit_start(self, context):
         self._ime_composing = True
 

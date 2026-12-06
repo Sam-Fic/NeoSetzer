@@ -20,14 +20,20 @@ import tempfile
 import uuid
 from typing import Any
 
+from setzer.helpers.accelerators import (
+    is_acceptable_shortcut, normalize_accelerator)
+
 
 STORE_DIRECTORY = 'snippets'
 INDEX_FILENAME = 'index.json'
 STORE_VERSION = 1
 MAX_NAME_LENGTH = 80
 MAX_TRIGGER_LENGTH = 80
+MAX_PLAIN_TRIGGER_LENGTH = 24
+MAX_SHORTCUT_LENGTH = 40
 MAX_BODY_BYTES = 128 * 1024
 _TRIGGER_RE = re.compile(r'^\\[A-Za-z][A-Za-z0-9@]*$')
+_PLAIN_TRIGGER_RE = re.compile(r'^[A-Za-z][A-Za-z0-9]*$')
 _UUID_RE = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
 
 
@@ -50,6 +56,7 @@ class UserSnippet:
     body: str
     created_at: str
     updated_at: str
+    shortcut: str = ''
 
     def to_dict(self) -> dict[str, str]:
         return {
@@ -59,6 +66,7 @@ class UserSnippet:
             'body': self.body,
             'created_at': self.created_at,
             'updated_at': self.updated_at,
+            'shortcut': self.shortcut,
         }
 
 
@@ -104,12 +112,37 @@ class UserSnippetStore:
         if not isinstance(trigger, str):
             raise SnippetStoreError(_('Snippet trigger must be text'))
         trigger = trigger.strip()
-        if not _TRIGGER_RE.fullmatch(trigger):
+        if _TRIGGER_RE.fullmatch(trigger):
+            pass
+        elif _PLAIN_TRIGGER_RE.fullmatch(trigger):
+            if not 2 <= len(trigger) <= MAX_PLAIN_TRIGGER_LENGTH:
+                raise SnippetStoreError(_(
+                    'Snippet trigger must be 2–24 letters or numbers'))
+        else:
             raise SnippetStoreError(_(
-                'Snippet trigger must start with a backslash and use letters, numbers, or @'))
+                'Snippet trigger must be a 2–24 character word or a LaTeX command '
+                'starting with a backslash'))
         if len(trigger) > MAX_TRIGGER_LENGTH:
             raise SnippetStoreError(_('Snippet trigger is too long'))
         return trigger
+
+    @staticmethod
+    def validate_shortcut(shortcut: str) -> str:
+        if shortcut is None:
+            return ''
+        if not isinstance(shortcut, str):
+            raise SnippetStoreError(_('Snippet shortcut must be text'))
+        shortcut = normalize_accelerator(shortcut)
+        if not shortcut:
+            return ''
+        if len(shortcut) > MAX_SHORTCUT_LENGTH:
+            raise SnippetStoreError(_('Snippet shortcut is too long'))
+        if any(character.isspace() or ord(character) < 32 for character in shortcut):
+            raise SnippetStoreError(_('Snippet shortcut contains unsupported characters'))
+        if not is_acceptable_shortcut(shortcut):
+            raise SnippetStoreError(_(
+                'Snippet shortcut must use Ctrl, Alt, or Super, or be a function key'))
+        return shortcut
 
     @staticmethod
     def validate_body(body: str) -> str:
@@ -139,31 +172,38 @@ class UserSnippetStore:
             self._cached_snippets = snippets
         return list(snippets)
 
-    def create(self, name: str, trigger: str, body: str) -> UserSnippet:
+    def create(self, name: str, trigger: str, body: str, shortcut: str = '') -> UserSnippet:
         name = self.validate_name(name)
         trigger = self.validate_trigger(trigger)
         body = self.validate_body(body)
+        shortcut = self.validate_shortcut(shortcut)
         snippets = self._read_index()
         self._validate_unique_trigger(snippets, trigger)
+        self._validate_unique_shortcut(snippets, shortcut)
 
         timestamp = self._timestamp()
         snippet = UserSnippet(
             identifier=str(uuid.uuid4()), name=name, trigger=trigger, body=body,
-            created_at=timestamp, updated_at=timestamp)
+            created_at=timestamp, updated_at=timestamp, shortcut=shortcut)
         self._write_index_atomic(snippets + [snippet])
         return snippet
 
-    def update(self, identifier: str, name: str, trigger: str, body: str) -> UserSnippet:
+    def update(self, identifier: str, name: str, trigger: str, body: str,
+               shortcut: str = '') -> UserSnippet:
         name = self.validate_name(name)
         trigger = self.validate_trigger(trigger)
         body = self.validate_body(body)
+        shortcut = self.validate_shortcut(shortcut)
         snippets = self._read_index()
         existing = self._get_snippet(snippets, identifier)
         self._validate_unique_trigger(snippets, trigger, ignored_identifier=existing.identifier)
+        self._validate_unique_shortcut(
+            snippets, shortcut, ignored_identifier=existing.identifier)
 
         updated = UserSnippet(
             identifier=existing.identifier, name=name, trigger=trigger, body=body,
-            created_at=existing.created_at, updated_at=self._timestamp())
+            created_at=existing.created_at, updated_at=self._timestamp(),
+            shortcut=shortcut)
         self._write_index_atomic([
             updated if snippet.identifier == existing.identifier else snippet
             for snippet in snippets])
@@ -206,6 +246,16 @@ class UserSnippetStore:
         if any(snippet.identifier != ignored_identifier and
                snippet.trigger.casefold() == trigger.casefold() for snippet in snippets):
             raise SnippetStoreError(_('A snippet with this trigger already exists'))
+
+    @staticmethod
+    def _validate_unique_shortcut(snippets: list[UserSnippet], shortcut: str,
+                                  ignored_identifier: str | None = None):
+        if not shortcut:
+            return
+        target = normalize_accelerator(shortcut)
+        if any(snippet.identifier != ignored_identifier and
+               normalize_accelerator(snippet.shortcut) == target for snippet in snippets):
+            raise SnippetStoreError(_('A snippet with this shortcut already exists'))
 
     @staticmethod
     def _timestamp() -> str:
@@ -261,7 +311,13 @@ class UserSnippetStore:
         updated_at = raw_snippet.get('updated_at')
         if not isinstance(created_at, str) or not isinstance(updated_at, str):
             raise SnippetStoreError(_('Snippet metadata is invalid'))
-        return UserSnippet(identifier, name, trigger, body, created_at, updated_at)
+        try:
+            shortcut = cls.validate_shortcut(raw_snippet.get('shortcut', ''))
+        except SnippetStoreError:
+            # 手改坏的快捷键不应连累整条片段；读取时降级为空。
+            shortcut = ''
+        return UserSnippet(
+            identifier, name, trigger, body, created_at, updated_at, shortcut)
 
     def _ensure_directory(self):
         os.makedirs(self.directory, mode=0o700, exist_ok=True)

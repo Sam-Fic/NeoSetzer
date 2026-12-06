@@ -318,6 +318,9 @@ class Settings(Observable):
         self.defaults['preferences']['autocomplete_next_page'] = 'Page_Down'
         self.defaults['preferences']['autocomplete_accept'] = 'Return'
         self.defaults['preferences']['autocomplete_cancel'] = 'Escape'
+        # 片段 Tab 展开：触发词恰好位于光标前时，Tab 直接展开片段。快捷键
+        # 展开不受此开关影响；关闭后 Tab 恢复占位符 / 括号 / 缩进语义。
+        self.defaults['preferences']['enable_snippet_tab_expansion'] = True
         self.defaults['preferences']['update_matching_blocks'] = True
         # 环境自动补：输入 \begin{ 时自动插入配对的 \end{}（含内容占位符）。默认关闭，避免干扰可选参数环境。
         self.defaults['preferences']['enable_environment_autocomplete'] = False

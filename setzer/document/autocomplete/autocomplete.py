@@ -658,21 +658,16 @@ class Autocomplete(object):
 
     def replace_current_word_with_snippet(self, text):
         '''Replace the active trigger with a user snippet body as one undo action.'''
-        start_iter = self.source_buffer.get_iter_at_offset(self.current_word_offset)
-        insert_iter = self.source_buffer.get_iter_at_mark(self.source_buffer.get_insert())
-        text = self.document.replace_tabs_with_spaces_if_set(text)
-        text = self.document.indent_text_with_whitespace_at_iter(text, start_iter)
+        self.document.insert_snippet_text(text, start_offset=self.current_word_offset)
 
-        self.source_buffer.begin_user_action()
-        try:
-            self.source_buffer.delete(start_iter, insert_iter)
-            self.source_buffer.place_cursor(start_iter)
-            self.source_buffer.insert_at_cursor(text)
-        finally:
-            self.source_buffer.end_user_action()
+    def allows_snippet_tab_expansion(self):
+        '''Whether an exact snippet trigger may win Tab over the popup.
 
-        self.document.select_first_dot_around_cursor(offset_before=len(text), offset_after=0)
-        self.document.scroll_cursor_onscreen()
+        Math completion activates on every single letter, so a snippet such as
+        ``ta`` must still be expandable there.  ``\\begin{``, cite arguments and
+        normal command completion keep Tab for the popup.
+        '''
+        return not self.is_active or self.context == 'math'
 
     def match_current_command_with_buffer(self):
         command = self.items[self.selected_item_index]['command']
