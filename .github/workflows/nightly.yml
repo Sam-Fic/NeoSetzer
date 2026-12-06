@@ -13,9 +13,14 @@ on:
     - cron: '17 3 * * *'
   workflow_dispatch:
 
-# 构建 job 只读；写权限只给不执行仓库代码的 publish job。
+# 被调用的 build workflow 里仍有按 tag 门控的 release job，它静态声明
+# `actions: read, contents: write`；reusable workflow 的权限上限由调用方
+# 决定，所以这里必须放行 write，否则整个 workflow 在启动阶段就会失败。
+# 两个 build job 仍被被调 workflow 自己的 `permissions: contents: read`
+# 压回只读，能写的只有 tag 时被跳过的 release 和下面的 publish。
 permissions:
-  contents: read
+  actions: read
+  contents: write
 
 concurrency:
   group: nightly
