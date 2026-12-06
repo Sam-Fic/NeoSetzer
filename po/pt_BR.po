@@ -8250,10 +8250,6 @@ msgstr "Manter esta janela em primeiro plano"
 msgid "Auto-build is not available for unsaved documents. Save the document to enable it."
 msgstr "A compilação automática não está disponível para documentos não salvos. Salve o documento para habilitá-la."
 
-#: setzer/workspace/auto_build/auto_build.py:232
-msgid "Auto-build deferred — a build is already in progress."
-msgstr "Compilação automática adiada — uma compilação já está em andamento."
-
 #: setzer/workspace/auto_build/auto_build.py:239
 msgid "Auto-build skipped — the document was busy building."
 msgstr "Compilação automática ignorada — o documento estava ocupado compilando."
