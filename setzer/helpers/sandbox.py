@@ -27,6 +27,9 @@ import time
 # flatpak 自己在沙盒根上挂的标记文件，与 FLATPAK_ID 环境变量互为冗余。
 _FLATPAK_INFO_PATH = '/.flatpak-info'
 
+# 应用 id 的静态兜底值；运行时以 FLATPAK_ID 为准（构建/调试环境可能没有）。
+APP_ID = 'org.cvfosammmm.NeoSetzer'
+
 _cache = {'flatpak': None}
 
 # 宿主工具探测结果：name -> (path|None, checked_at)。命中缓存后 snippet
@@ -56,6 +59,11 @@ def reset_cache():
     '''清空缓存（测试与「运行中环境变了」的极端场景用）。'''
     _cache['flatpak'] = None
     _host_path_cache.clear()
+
+
+def app_id():
+    '''当前运行的 Flatpak 应用 id；沙盒外退回本 fork 的固定 id。'''
+    return os.environ.get('FLATPAK_ID') or APP_ID
 
 
 def flatpak_spawn():

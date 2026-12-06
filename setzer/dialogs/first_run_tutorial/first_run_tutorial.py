@@ -18,11 +18,11 @@
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Gtk, Adw, GLib
+from gi.repository import Gtk, Adw, GLib, Gdk
 
 from setzer.app.service_locator import ServiceLocator
 from setzer.example_project.opener import ExampleProjectOpener
-from setzer.helpers import sandbox
+from setzer.helpers import a11y, install_prompts, sandbox, uri_launcher
 from setzer.dialogs.first_run_tutorial.tutorial_content import (
     DEFAULT_SHORTCUTS,
     get_configured_shortcut,
@@ -30,11 +30,16 @@ from setzer.dialogs.first_run_tutorial.tutorial_content import (
 )
 
 
+TEXLIVE_INSTALL_COMMAND = (
+    'flatpak install org.freedesktop.Sdk.Extension.texlive//25.08')
+PHITEX_URL = 'https://github.com/accl-kaust/PhiTeX'
+
+
 def maybe_show_first_run_tutorial():
-    '''首次启动引导：应用真正首次启动时弹一次欢迎引导。
+    '''首次启动引导：应用真正首次启动时弹一次。
 
     由 settings 标志位保证只自动弹一次：first_run_tutorial_shown 置 True
-    后不再自动弹。偏好页的“再次显示首次引导”按钮可随时手动重看。
+    后不再自动弹。偏好页的引导入口可随时手动重看。
     '''
     settings = ServiceLocator.get_settings()
     if settings.get_value('preferences', 'first_run_tutorial_shown'):
@@ -45,18 +50,26 @@ def maybe_show_first_run_tutorial():
 
 
 class FirstRunTutorialDialog(object):
-    '''首次运行欢迎引导（Adw.Dialog），介绍 NeoSetzer 的核心工作流。'''
+    '''首次运行引导（Adw.Dialog）：分页介绍工作流与 Flatpak 环境。
+
+    非 Flatpak 构建只有「欢迎」与「试一下」两页；Flatpak 构建额外包含
+    TeX Live / PhiTeX、工程目录、宿主工具与已知差异三页。分页避免把
+    全部内容堆进一个长滚动列表，也让缺失解释器这类关键步骤排在最前。
+    '''
 
     def __init__(self, main_window):
         self.main_window = main_window
         self.settings = ServiceLocator.get_settings()
         self.example_project_opener = ExampleProjectOpener(
             ServiceLocator.get_workspace(), main_window)
+        self._last_page_index = None
         self.setup()
 
     def setup(self):
         self.view = Adw.Dialog()
-        self.view.set_title(_('Welcome to NeoSetzer'))
+        self.view.set_title(
+            _('Flatpak setup and troubleshooting') if sandbox.is_flatpak()
+            else _('Getting started'))
         # Adw.Dialog 按 content 自然撑开，天生不可拖拽（宽高即设计尺寸）；
         # 宽度 M 档 600（docs/ui-guidelines.md §6.5），与内容 clamp 上限重合；
         # 高度内容驱动，避免初次弹出过窄。
@@ -70,81 +83,327 @@ class FirstRunTutorialDialog(object):
         self.start_button.add_css_class('suggested-action')
         self.start_button.connect('clicked', lambda b: self.view.close())
         headerbar.pack_end(self.start_button)
-        # Return 激活主确认（docs/ui-guidelines.md §6.2）。
-        self.view.set_default_widget(self.start_button)
+
+        self.carousel = Adw.Carousel()
+        self.carousel.set_vexpand(True)
+        # 翻页靠底部 Back / Next 与触摸滑动；滚轮留给页面内容，避免阅读时
+        # 误翻页。每页各自是一个纵向滚动容器，大字号 / 界面缩放下不会截断。
+        self.carousel.set_allow_scroll_wheel(False)
+
+        self.add_page(self.build_welcome_page())
+        if sandbox.is_flatpak():
+            self.add_page(self.build_texlive_page())
+            self.add_page(self.build_folders_page())
+            self.add_page(self.build_host_tools_page())
+        self.add_page(self.build_finish_page())
 
         toolbar = Adw.ToolbarView()
         toolbar.add_top_bar(headerbar)
+        toolbar.set_content(self.carousel)
+        toolbar.add_bottom_bar(self.build_navigation_bar())
+        self.view.set_child(toolbar)
 
+        self.carousel.connect('notify::position',
+                              self.on_carousel_position_changed)
+        self.sync_navigation()
+
+    def add_page(self, page):
+        self.carousel.append(page)
+
+    def new_page(self):
+        '''Carousel 的一页：纵向滚动 + 限宽 + 18px 分区间距。'''
         scrolled = Gtk.ScrolledWindow()
         scrolled.set_vexpand(True)
-        # 官方默认 600/400（原 580 无锚点，已归默认）：空构造即默认，
-        # 见 docs/ui-guidelines.md §5.2。
+        # Carousel 只把 hexpand 的子页分配到整宽；否则会按自然宽度排列，
+        # 露出相邻页（adw_carousel_size_allocate 的 child_size 取 width）。
+        scrolled.set_hexpand(True)
+        scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         clamp = Adw.Clamp()
+        clamp.set_hexpand(True)
         clamp.set_margin_top(24)
         clamp.set_margin_bottom(24)
         clamp.set_margin_start(24)
         clamp.set_margin_end(24)
-        scrolled.set_child(clamp)
-        toolbar.set_content(scrolled)
-
-        self.view.set_child(toolbar)
-
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
+        box.set_hexpand(True)
         clamp.set_child(box)
+        scrolled.set_child(clamp)
+        return scrolled, box
 
-        intro = Gtk.Label()
-        intro.set_text(_('Start with a document, then build and preview it. You can '
-                         'reopen these tips at any time from Preferences.'))
-        intro.set_wrap(True)
-        intro.set_xalign(0.0)
-        intro.add_css_class('caption')
-        intro.add_css_class('dimmed')
-        box.append(intro)
+    def add_page_title(self, box, title, description=None):
+        # 标题与说明是一组（sm 档 6px），与外层分区（lg 档 18px）区分开。
+        header = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        header.set_hexpand(True)
+        title_label = Gtk.Label(label=title)
+        title_label.set_xalign(0.0)
+        title_label.set_wrap(True)
+        title_label.add_css_class('title-3')
+        header.append(title_label)
+        if description:
+            description_label = Gtk.Label(label=description)
+            description_label.set_xalign(0.0)
+            description_label.set_wrap(True)
+            header.append(description_label)
+        box.append(header)
 
-        # 核心功能要点由无 GTK 内容模块集中定义，便于验证内容顺序、
-        # 快捷键回退和本地化占位符。快捷键按用户当前配置动态展示，避免
-        # 教程在用户改绑后仍显示过期的固定按键说明。
+    def add_rows(self, box, rows):
+        listbox = Gtk.ListBox()
+        listbox.set_selection_mode(Gtk.SelectionMode.NONE)
+        listbox.set_hexpand(True)
+        listbox.add_css_class('boxed-list')
+        for row in rows:
+            listbox.append(row)
+        box.append(listbox)
+
+    def make_row(self, icon_name, title, subtitle, actions=()):
+        row = Adw.ActionRow()
+        # AdwPreferencesRow 默认按 Pango markup 解析 title/subtitle，
+        # 快捷键标签（如 <Control>period）与含 & 的译文会破坏解析，需转义。
+        row.set_title(GLib.markup_escape_text(title))
+        row.set_subtitle(GLib.markup_escape_text(subtitle))
+        image = Gtk.Image.new_from_icon_name(icon_name)
+        image.set_pixel_size(32)
+        row.add_prefix(image)
+        for action in actions:
+            row.add_suffix(action)
+        return row
+
+    def build_welcome_page(self):
+        page, box = self.new_page()
+        self.add_page_title(
+            box,
+            _('Welcome to NeoSetzer'),
+            _('Start with a document, then build and preview it. You can '
+              'reopen this guide from Preferences.'))
         tips = get_tutorial_tips(
             self.get_shortcut_label('save_and_build'),
             self.get_shortcut_label('command_palette'),
         )
-        if sandbox.is_flatpak():
-            # Flatpak 的文件访问边界与 .deb 不同：默认只有三个 XDG 目录
-            # 与 ~/texmf。XDG 外的工程靠“打开文件夹”让 portal 导出整棵树，
-            # 不经过选择器的固定路径则要用户自己放行。首次引导必须说清，
-            # 否则用户会把“选单个文件后编译失败”当成应用缺陷。
-            tips.append((
-                'folder-symbolic',
-                _('Project folders and the sandbox'),
-                _('This Flatpak build can read Documents, Downloads and '
-                  'Desktop directly. Use Open a Folder… for projects '
-                  'elsewhere so the whole folder is shared. Custom '
-                  'TEXMFHOME paths need Flatseal or the command in '
-                  'Preferences ▸ General ▸ Flatpak access.'),
-            ))
-        listbox = Gtk.ListBox()
-        listbox.set_selection_mode(Gtk.SelectionMode.NONE)
-        listbox.add_css_class('boxed-list')
-        box.append(listbox)
-        for icon_name, title, subtitle in tips:
-            row = Adw.ActionRow()
-            # AdwPreferencesRow 默认按 Pango markup 解析 title/subtitle，
-            # 快捷键标签（如 <Control>period）与含 & 的译文会破坏解析，需转义。
-            row.set_title(GLib.markup_escape_text(title))
-            row.set_subtitle(GLib.markup_escape_text(subtitle))
-            image = Gtk.Image.new_from_icon_name(icon_name)
-            image.set_pixel_size(32)
-            row.add_prefix(image)
-            listbox.append(row)
+        self.add_rows(
+            box, [self.make_row(*tip) for tip in tips])
+        return page
 
-        # 引导用户打开示例文档（与欢迎页入口保持一致）。
+    def build_texlive_page(self):
+        page, box = self.new_page()
+        self.add_page_title(
+            box,
+            _('TeX engines'),
+            _('NeoSetzer builds PDFs with a TeX engine. The Flatpak package '
+              'does not include one.'))
+        rows = [
+            self.make_row(
+                'system-run-symbolic',
+                _('TeX Live'),
+                _('NeoSetzer uses the Flatpak TeX Live extension or a TeX '
+                  'installation on your host. If you have neither, install '
+                  'the extension once (3–4 GB), then restart NeoSetzer: '
+                  '{command}').format(command=TEXLIVE_INSTALL_COMMAND),
+                [self.create_copy_button(
+                    TEXLIVE_INSTALL_COMMAND,
+                    _('Copy the install command'))],
+            ),
+            self.make_row(
+                'system-run-symbolic',
+                _('PhiTeX (optional)'),
+                _('A fast incremental compiler with live preview. Install it '
+                  'natively on your host so phitex is on PATH (other Flatpak '
+                  'apps are not visible), then choose PhiTeX in Preferences '
+                  '▸ Build System.'),
+                [self.create_copy_button(
+                    install_prompts.phitex(),
+                    _('Copy the installation instructions to the clipboard')),
+                 self.create_link_button(_('Get PhiTeX'), PHITEX_URL)],
+            ),
+            self.make_row(
+                'dialog-information-symbolic',
+                _('TeX packages'),
+                _('The TeX Live extension is read-only, so tlmgr cannot '
+                  'install into it. Put extra packages in ~/texmf.')),
+        ]
+        self.add_rows(box, rows)
+        return page
+
+    def build_folders_page(self):
+        page, box = self.new_page()
+        self.add_page_title(
+            box,
+            _('Project folders'),
+            _('The Flatpak sandbox can read only some folders by default.'))
+        override = self.get_flatpak_override_command()
+        rows = [
+            self.make_row(
+                'folder-symbolic',
+                _('Default folders'),
+                _('Documents, Downloads and Desktop are available directly. '
+                  '~/texmf is read-only for personal TeX packages.')),
+            self.make_row(
+                'folder-symbolic',
+                _('Projects elsewhere'),
+                _('Use File ▸ Open a Folder… so the whole folder tree is '
+                  'shared with the sandbox. Opening a single .tex file '
+                  'shares only that file. The grant survives restarts.')),
+            self.make_row(
+                'system-run-symbolic',
+                _('Fixed paths outside those folders'),
+                _('Only if a tool must read a fixed path without the file '
+                  'chooser: run {command} in a terminal (replace the path), '
+                  'then restart NeoSetzer. Flatseal can also do this.').format(
+                      command=override),
+                [self.create_copy_button(override)]),
+        ]
+        self.add_rows(box, rows)
+        return page
+
+    def build_host_tools_page(self):
+        page, box = self.new_page()
+        self.add_page_title(
+            box,
+            _('Host tools and known differences'),
+            _('These features need something outside the sandbox, or work '
+              'differently in the Flatpak build.'))
+        rows = [
+            self.make_row(
+                'system-run-symbolic',
+                _('Host tools'),
+                _('Typst, Tinymist, Git and AI agent CLIs run from your host. '
+                  'Install native host versions and NeoSetzer finds them '
+                  'automatically. Other Flatpak apps are not visible to the '
+                  'sandbox.')),
+            self.make_row(
+                'document-print-symbolic',
+                _('Printing'),
+                _('Printing to a physical printer is unavailable. Use '
+                  'File ▸ Export PDF As… and print the PDF from another '
+                  'app.')),
+            self.make_row(
+                'help-browser-symbolic',
+                _('Typst preview and Help'),
+                _('They open in your system browser because WebKit is not '
+                  'bundled. Typst preview still refreshes and supports '
+                  'click-to-source.')),
+        ]
+        self.add_rows(box, rows)
+        return page
+
+    def build_finish_page(self):
+        page, box = self.new_page()
+        self.add_page_title(
+            box,
+            _('Try it'),
+            _('Create the example project to see the whole workflow, or '
+              'start writing your own document.'))
+        note = Gtk.Label(
+            label=_('You can reopen this guide from Preferences.'))
+        note.set_xalign(0.0)
+        note.set_wrap(True)
+        box.append(note)
+        example_content = Adw.ButtonContent()
+        example_content.set_icon_name('document-template-symbolic')
+        example_content.set_label(_('Create Example Project…'))
         example_button = Gtk.Button()
-        example_button.set_icon_name('document-template-symbolic')
-        example_button.set_label(_('Create Example Project…'))
+        example_button.set_child(example_content)
+        example_button.add_css_class('pill')
         example_button.set_halign(Gtk.Align.CENTER)
         example_button.connect('clicked', self.on_open_example_clicked)
         box.append(example_button)
+        return page
+
+    def build_navigation_bar(self):
+        self.back_button = Gtk.Button(label=_('Back'))
+        self.back_button.set_valign(Gtk.Align.CENTER)
+        self.back_button.connect(
+            'clicked', lambda button: self.go_to_page(self.current_page() - 1))
+        self.next_button = Gtk.Button(label=_('Next'))
+        self.next_button.set_valign(Gtk.Align.CENTER)
+        self.next_button.connect(
+            'clicked', lambda button: self.go_to_page(self.current_page() + 1))
+
+        self.dots = Adw.CarouselIndicatorDots()
+        self.dots.set_carousel(self.carousel)
+        self.dots.set_halign(Gtk.Align.CENTER)
+        self.dots.set_valign(Gtk.Align.CENTER)
+
+        bar = Gtk.CenterBox()
+        bar.set_margin_top(12)
+        bar.set_margin_bottom(12)
+        bar.set_margin_start(24)
+        bar.set_margin_end(24)
+        bar.set_start_widget(self.back_button)
+        bar.set_center_widget(self.dots)
+        bar.set_end_widget(self.next_button)
+        return bar
+
+    def on_carousel_position_changed(self, carousel, pspec):
+        self.sync_navigation()
+
+    def current_page(self):
+        return int(round(self.carousel.get_position()))
+
+    def sync_navigation(self):
+        page_count = self.carousel.get_n_pages()
+        if page_count == 0:
+            return
+        index = min(max(self.current_page(), 0), page_count - 1)
+        if index == self._last_page_index:
+            return
+        self._last_page_index = index
+        last_page = index == page_count - 1
+        self.back_button.set_sensitive(index > 0)
+        self.next_button.set_visible(not last_page)
+        # 中间页的主确认是 Next；最后一页才是 Start Writing。suggested-action
+        # 始终只有一个，Return 也随默认控件走（§6.2）。
+        if last_page:
+            self.start_button.add_css_class('suggested-action')
+            self.next_button.remove_css_class('suggested-action')
+            self.view.set_default_widget(self.start_button)
+        else:
+            self.start_button.remove_css_class('suggested-action')
+            self.next_button.add_css_class('suggested-action')
+            self.view.set_default_widget(self.next_button)
+
+    def go_to_page(self, index):
+        page_count = self.carousel.get_n_pages()
+        if page_count == 0:
+            return
+        index = min(max(index, 0), page_count - 1)
+        page = self.carousel.get_nth_page(index)
+        if page is not None:
+            self.carousel.scroll_to(page, True)
+
+    @staticmethod
+    def get_flatpak_override_command():
+        return ('flatpak override --user --filesystem=/path/to/folder ' +
+                sandbox.app_id())
+
+    def create_copy_button(self, text, tooltip=None):
+        button = Gtk.Button()
+        button.set_icon_name('edit-copy-symbolic')
+        button.set_valign(Gtk.Align.CENTER)
+        label = tooltip or _('Copy the command')
+        button.set_tooltip_text(label)
+        a11y.label_widget(button, label)
+        button.connect('clicked', self.on_copy_command_clicked, text)
+        return button
+
+    def create_link_button(self, label, uri):
+        button = Gtk.Button(label=label)
+        button.set_valign(Gtk.Align.CENTER)
+        button.connect('clicked', self.on_open_link_clicked, uri)
+        return button
+
+    def on_copy_command_clicked(self, button, text):
+        clipboard = Gdk.Display.get_default().get_clipboard()
+        clipboard.set_content(Gdk.ContentProvider.new_for_value(text))
+        button.set_icon_name('object-select-symbolic')
+        GLib.timeout_add_seconds(2, self._reset_copy_button, button)
+
+    @staticmethod
+    def _reset_copy_button(button):
+        button.set_icon_name('edit-copy-symbolic')
+        return False
+
+    def on_open_link_clicked(self, button, uri):
+        uri_launcher.open_uri(uri, self.main_window)
 
     def get_shortcut_label(self, action_name):
         '''Return a localized accelerator label with a defensive fallback.
@@ -175,12 +434,24 @@ class FirstRunTutorialDialog(object):
     def on_open_example_clicked(self, button):
         self.example_project_opener.choose_and_open(self.view.close)
 
+    def rewind(self, start_page=0):
+        if self.carousel.get_n_pages() > 0:
+            start_page = min(max(start_page, 0),
+                             self.carousel.get_n_pages() - 1)
+            self.carousel.scroll_to(
+                self.carousel.get_nth_page(start_page), False)
+        self._last_page_index = None
+        self.sync_navigation()
+
     def run(self):
         # 标记已展示，确保只自动弹一次（无论以何种方式关闭）。
         self.settings.set_value('preferences', 'first_run_tutorial_shown', True)
         self.settings.pickle()
+        self.rewind(0)
         self.view.present(self.main_window)
 
     def show_again(self):
-        # 偏好里“再次显示首次引导”按钮：忽略标志，直接弹出。
+        # 偏好里的引导入口：Flatpak 下直接从 TeX 引擎页开始，老用户重开
+        # 就是为了安装/排障；非 Flatpak 仍从欢迎页开始。
+        self.rewind(1 if sandbox.is_flatpak() else 0)
         self.view.present(self.main_window)

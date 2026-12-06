@@ -352,7 +352,7 @@ class Settings(Observable):
         self.defaults['preferences']['preview_zoom'] = 'fit_to_width'
         # 首次运行引导（welcome dialog）：应用真正首次启动时弹一次，
         # 列出 Setzer 的核心功能要点。first_run_tutorial_shown 置 True 后不再
-        # 自动弹；偏好页的“再次显示首次引导”按钮可随时手动重看。
+        # 自动弹；偏好页的引导入口（Flatpak setup / Getting started）可随时手动重看。
         self.defaults['preferences']['first_run_tutorial_shown'] = False
 
         # —— 多光标编辑（标准编辑功能，各项可单独开关）——
