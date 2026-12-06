@@ -89,6 +89,7 @@
         {
             "name" : "poppler",
             "buildsystem" : "cmake-ninja",
+            "builddir" : true,
             "config-opts" : [
                 "-DCMAKE_BUILD_TYPE=Release",
                 "-DENABLE_QT6:BOOL=false",
