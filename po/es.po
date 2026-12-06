@@ -8335,10 +8335,6 @@ msgstr "Mantener esta ventana en primer plano"
 msgid "Auto-build is not available for unsaved documents. Save the document to enable it."
 msgstr "La compilación automática no está disponible para documentos sin guardar. Guarde el documento para activarla."
 
-#: setzer/workspace/auto_build/auto_build.py:240
-msgid "Auto-build skipped — the document was busy building."
-msgstr "Compilación automática omitida — el documento estaba ocupado compilando."
-
 #: setzer/workspace/headerbar/headerbar.py:386
 #, python-brace-format
 msgid "Send {n} annotation"

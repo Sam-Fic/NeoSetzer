@@ -8248,10 +8248,6 @@ msgstr "Mantieni questa finestra in primo piano"
 msgid "Auto-build is not available for unsaved documents. Save the document to enable it."
 msgstr "La compilazione automatica non è disponibile per documenti non salvati. Salva il documento per abilitarla."
 
-#: setzer/workspace/auto_build/auto_build.py:239
-msgid "Auto-build skipped — the document was busy building."
-msgstr "Compilazione automatica saltata — il documento era occupato a compilare."
-
 #: setzer/workspace/headerbar/headerbar.py:386
 #, python-brace-format
 msgid "Send {n} annotation"

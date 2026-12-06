@@ -8237,10 +8237,6 @@ msgstr "保持視窗置頂"
 msgid "Auto-build is not available for unsaved documents. Save the document to enable it."
 msgstr "自動建構不適用於未儲存的文件。請儲存文件以啟用該功能。"
 
-#: setzer/workspace/auto_build/auto_build.py:239
-msgid "Auto-build skipped — the document was busy building."
-msgstr "已略過自動建構——文件正忙於建構。"
-
 #: setzer/workspace/headerbar/headerbar.py:386
 #, python-brace-format
 msgid "Send {n} annotation"
