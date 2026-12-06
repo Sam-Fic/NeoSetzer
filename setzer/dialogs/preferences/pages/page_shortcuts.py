@@ -25,15 +25,10 @@ import re
 
 from setzer.ai_fix.availability import is_ai_agent_enabled
 from setzer.app.service_locator import ServiceLocator
+from setzer.helpers.accelerators import normalize_accelerator
 from setzer.keyboard_shortcuts import shortcut_tooltips
 from setzer.keyboard_shortcuts.shortcut_accels import SETTINGS_KEY_TO_ACTION
 
-
-# 修饰符标准顺序，与 setzer/settings/settings.py 中 keyboard_shortcuts
-# 默认值书写顺序一致（<Control><Shift><Alt><Super>）。find_conflicting_action
-# 用字符串相等判断冲突，因此 Gtk.accelerator_name 返回的任意顺序（如
-# '<Shift><Control>s'）都必须归一化到该顺序才能正确匹配。
-_CANONICAL_MOD_ORDER = ('Control', 'Shift', 'Alt', 'Super')
 
 # 这些 keysym 只是修饰键本身（Ctrl / Shift / Alt / …），单独按下不应被当作
 # 快捷键，而是等待主键。
@@ -43,14 +38,8 @@ _MODIFIER_KEYVAL_NAMES = {
     'ISO_Level5_Shift', 'Num_Lock', 'Caps_Lock', 'Scroll_Lock',
 }
 
-
-def _normalize_shortcut(raw):
-    '''把 Gtk.accelerator_name 的输出重排成与默认值一致的标准顺序。'''
-    mods = re.findall(r'<([^>]+)>', raw)
-    key = re.sub(r'<[^>]+>', '', raw)
-    ordered = [m for m in _CANONICAL_MOD_ORDER if m in mods]
-    ordered += [m for m in mods if m not in _CANONICAL_MOD_ORDER]
-    return ''.join('<%s>' % m for m in ordered) + key
+# 兼容旧调用点；归一逻辑与片段快捷键共用 helpers.accelerators。
+_normalize_shortcut = normalize_accelerator
 
 
 def _ai_group_visible(settings):
