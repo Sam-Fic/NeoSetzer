@@ -21,7 +21,8 @@ import os
 from setzer.ai_fix.availability import is_ai_agent_enabled
 from setzer.app.service_locator import ServiceLocator
 from setzer.helpers import toast
-from gi.repository import GLib
+from setzer.keyboard_shortcuts import shortcut_tooltips
+from gi.repository import GLib, Gtk
 
 
 class PreviewPanelPresenter(object):
@@ -173,7 +174,8 @@ class PreviewPanelPresenter(object):
     def on_preview_pop_state_changed(self, workspace, popped_out):
         # 弹出后 preview_panel 搬进独立窗口，detach 按钮在那里无意义（收回走窗口 X）；
         # 收回后恢复可见。update_buttons 也会顺带刷新按钮敏感状态。
-        self.view.detach_button.set_visible(not popped_out)
+        self.view.detach_button.set_visible(
+            not popped_out and not self._is_presentation_active())
         # 弹出时禁用分段控件的 help 档（侧栏只显示 help，"切到帮助"无意义）
         # 并隐藏帮助面板的 switch 按钮；收回后恢复。
         self._sync_pop_state()
@@ -1425,6 +1427,7 @@ class PreviewPanelPresenter(object):
         has_pdf = doc_preview is not None and doc_preview.poppler_document != None
         snippet_mode = self.mode == 'snippet'
         diff_mode = self.mode == 'diff'
+        presenting = self._is_presentation_active()
         if not diff_mode:
             self.view.set_diff_view_switch_visible(False)
 
@@ -1441,8 +1444,12 @@ class PreviewPanelPresenter(object):
                            self.view.paging_of_label):
                 widget.set_visible(False)
             self.view.stale_label.set_text('')
-            self.view.detach_button.set_visible(not self.workspace.is_preview_popped_out())
+            self.view.detach_button.set_visible(
+                not self.workspace.is_preview_popped_out() and not presenting)
+            self.view.presentation_button.set_visible(False)
+            self.view.presentation_button.set_sensitive(False)
             self._sync_pop_state()
+            self._sync_presentation_state(presenting)
             return
         # 片段模式下整篇 PDF 专属的操作（页码、放大镜、区域选择）一并隐藏，
         # 只留两档切换、悬浮组的 zoom±、detach 与切到 Help。
@@ -1458,7 +1465,15 @@ class PreviewPanelPresenter(object):
         self.view.zoom_in_button.set_visible(True)
         # 弹出状态下隐藏 detach 按钮（preview_panel 已在独立窗口内，收回走窗口 X）。
         self.view.detach_button.set_visible(
-            not self.workspace.is_preview_popped_out() and not diff_mode)
+            not self.workspace.is_preview_popped_out()
+            and not diff_mode and not presenting)
+        # 演示只对整篇 PDF 有意义（diff 也是整篇 PDF）；片段档不提供入口。
+        # 与 Actions 的启用判据对齐：以 pdf_filename 存在为准，而不是
+        # poppler_document 是否已加载（构建刚完成时两者可能差一拍）。
+        presentable = (has_pdf or
+                       getattr(doc_preview, 'pdf_filename', None) is not None)
+        self.view.presentation_button.set_visible(not snippet_mode or presenting)
+        self.view.presentation_button.set_sensitive(presentable or presenting)
         self._sync_diff_navigator()
         # 同步分段控件 help 档与帮助面板 switch 按钮的弹出态可见性。
         self._sync_pop_state()
@@ -1471,6 +1486,7 @@ class PreviewPanelPresenter(object):
             self.view.zoom_out_button.set_sensitive(has_frame)
             self.view.page_spin.set_sensitive(False)
             self._sync_fit_width_button()
+            self._sync_presentation_state(presenting)
             return
 
         self.view.magnifier_toggle.set_sensitive(has_pdf)
@@ -1491,6 +1507,36 @@ class PreviewPanelPresenter(object):
             diff_mode and getattr(doc_preview, 'diff_empty_shown', False))
         self.view.zoom_controls.set_visible(zoomable)
         self._sync_fit_width_button()
+        self._sync_presentation_state(presenting)
+
+    def _is_presentation_active(self):
+        '''全窗口预览演示状态。用 getattr 兜底，兼容只实现部分接口的测试 fake。'''
+        checker = getattr(self.workspace, 'is_preview_presentation', None)
+        return bool(checker()) if callable(checker) else False
+
+    def _sync_presentation_state(self, presenting):
+        '''同步全窗口演示按钮与工具栏收缩。
+
+        按钮是 ToggleButton：程序化 set_active 会发 toggled，用
+        _setzer_syncing 标让控制器跳过回写。'''
+        presenting = bool(presenting)
+        button = self.view.presentation_button
+        button._setzer_syncing = True
+        try:
+            button.set_active(presenting)
+            button.set_icon_name(
+                'view-restore-symbolic' if presenting else 'view-fullscreen-symbolic')
+        finally:
+            button._setzer_syncing = False
+        label = (_('Exit fullscreen PDF preview') if presenting
+                 else _('Fullscreen PDF preview'))
+        shortcut_tooltips.set_tooltip(button, label, 'preview_presentation')
+        button.update_property([Gtk.AccessibleProperty.LABEL], [label])
+        # 演示中只剩 PDF：切到片段/Diff/Help 的档位没有意义（Help 面板在
+        # 被遮住的侧栏里，点了画面不会变）。detach 也不能与演示并存。
+        self.view.mode_switch.set_visible(not presenting)
+        self.view.detach_button.set_visible(
+            self.view.detach_button.get_visible() and not presenting)
 
     def update_zoom_level(self):
         doc_preview = getattr(self.document, 'preview', None) if self.document != None else None

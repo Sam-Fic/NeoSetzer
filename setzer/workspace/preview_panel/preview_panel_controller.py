@@ -40,9 +40,23 @@ class PreviewPanelController(object):
         # 弹出为独立窗口。guard 在 workspace.pop_out_preview 内（已弹出 / 无文档时 no-op）。
         # 收回方式：关闭独立窗口（close-request → workspace.pop_in_preview）。
         self.view.detach_button.connect('clicked', self.on_detach_button_clicked)
+        # 全窗口预览演示（编辑器整列收起）。presenter 程序化同步 active 时
+        # 打 _setzer_syncing 标，避免回写成一次用户切换。
+        self.view.presentation_button.connect(
+            'toggled', self.on_presentation_button_toggled)
 
     def on_detach_button_clicked(self, button):
         self.workspace.pop_out_preview()
+
+    def on_presentation_button_toggled(self, button):
+        if getattr(button, '_setzer_syncing', False):
+            return
+        self.workspace.set_preview_presentation(button.get_active())
+        # 前置条件不满足时 workspace 会拒绝进入；把按钮视觉状态拨回。
+        if button.get_active() and not self.workspace.is_preview_presentation():
+            presenter = getattr(self.view, 'presenter', None)
+            if presenter is not None:
+                presenter._sync_presentation_state(False)
 
     def on_zoom_in_button_clicked(self, button):
         # 片段模式下同一个 zoom+ 作用于片段图，路由在 presenter 里。

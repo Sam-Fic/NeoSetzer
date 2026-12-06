@@ -550,6 +550,13 @@ tabbar.agent-session-tabs tabbox.single-tab tab:selected {
     border-radius: 8px;
     background: @card_bg_color;
 }
+/* 全窗口 PDF 预览层：覆盖 mode_stack（编辑器/左右栏/浮动标题栏）。
+   .preview 面板及其内部滚动区背景透明，这层若不填语义底色，被遮住的
+   编辑器会从预览卡片的 margin 缝隙透出。 */
+.preview-presentation-surface {
+    background: @window_bg_color;
+}
+
 .preview-card {
     margin: 0 6px 6px 6px;
     border-radius: 8px;

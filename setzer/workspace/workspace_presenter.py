@@ -88,12 +88,19 @@ class WorkspacePresenter(object):
         # 延迟文档视图激活：set_visible_child 和 focus 延后到 _deferred_post_activate
         # 执行，让 mode_stack 切换和 OverlaySplitView 首轮布局先完成。
         self._pending_document_view = None
+        # 全窗口预览演示的缩放重算（panel 在 stack 与演示层之间搬移后，
+        # 宽度突变不会稳定触发 fit 重算）。与 PdfPreviewWindow 同思路：
+        # 延迟 + 分配宽度无效时重试。
+        self._presentation_zoom_id = None
+        self._presentation_zoom_retries = 0
 
         self.workspace.connect('new_document', self.on_new_document)
         self.workspace.connect('document_removed', self.on_document_removed)
         self.workspace.connect('new_active_document', self.on_new_active_document)
         self.workspace.connect('new_inactive_document', self.on_new_inactive_document)
         self.workspace.connect('root_state_change', self.on_root_state_change)
+        self.workspace.connect(
+            'preview_presentation_changed', self.on_preview_presentation_changed)
         # document._pinned → TabView 页面 pin 的单向同步入口（toggle 与会话
         # 恢复共用）。页面 → workspace 方向无需求：pin 只能经 workspace 改。
         self.workspace.connect('document_pin_state_changed', self.on_document_pin_state_changed)
@@ -259,6 +266,9 @@ class WorkspacePresenter(object):
                     self._selecting -= 1
 
         if self.workspace.active_document == None:
+            # 无文档可预览：先退回普通布局，再切欢迎页。
+            if self.workspace.is_preview_presentation():
+                self.workspace.set_preview_presentation(False)
             self.main_window.mode_stack.set_visible_child_name('welcome_screen')
             # 回到欢迎页：headerbar 迁到 welcome_overlay，保持菜单/标题可见。
             self.main_window.reparent_headerbar(to_welcome=True)
@@ -310,6 +320,12 @@ class WorkspacePresenter(object):
         由 GLib.timeout_add(50, ...) 触发，避免在 OverlaySplitView 首次分配
         期间调 set_show_sidebar 导致负尺寸分配。'''
         self._dpa_timeout_id = None
+        # 演示目标失效（切到 Typst / 无可预览文档）：先退出演示，避免
+        # 全窗口层里停在一个再也无法刷新的预览上。
+        if self.workspace.is_preview_presentation():
+            target = self.workspace.get_preview_target_document()
+            if target is None or not target.is_latex_document():
+                self.workspace.set_preview_presentation(False)
         # 延迟激活文档视图：此时 mode_stack 和 OverlaySplitView 的首轮布局
         # 已完成，GtkSource.View 渲染不再与它们竞争资源。
         if self._pending_document_view is not None:
@@ -345,12 +361,20 @@ class WorkspacePresenter(object):
     def _deferred_focus(self):
         '''在 _deferred_post_activate 之后延迟聚焦文档视图，确保
         GtkSource.View 已完成 realize 可接受焦点。'''
+        if self.workspace.is_preview_presentation():
+            # 切文档时不要从预览层把焦点抢回被遮住的编辑器。
+            GLib.idle_add(self._focus_preview_for_presentation)
+            return False
         active_document = self.workspace.get_active_document()
         if active_document is not None:
             active_document.view.source_view.grab_focus()
         return False
 
     def on_root_state_change(self, workspace, state):
+        if self.workspace.is_preview_presentation():
+            target = self.workspace.get_preview_target_document()
+            if target is None or not target.is_latex_document():
+                self.workspace.set_preview_presentation(False)
         self.update_build_log_visibility()
         self.update_preview_help_visibility(False)
 
@@ -530,9 +554,107 @@ class WorkspacePresenter(object):
             toggle._setzer_syncing = False
 
     def focus_active_document(self):
+        # 全窗口演示中编辑器不可见：焦点留在预览，否则 PgUp/PgDn 会滚
+        # 不可见的编辑器，Esc 也可能落到错误控件。
+        if self.workspace.is_preview_presentation():
+            GLib.idle_add(self._focus_preview_for_presentation)
+            return
         active_document = self.workspace.get_active_document()
         if active_document != None:
             active_document.view.source_view.grab_focus()
+
+    # ---- 全窗口 PDF 预览演示 ----
+
+    def on_preview_presentation_changed(self, workspace, enabled):
+        if enabled:
+            self._enter_preview_presentation()
+        else:
+            self._exit_preview_presentation()
+
+    def _enter_preview_presentation(self):
+        panel = self.main_window.preview_panel
+        self.main_window.show_preview_presentation(panel)
+        # 从独立预览窗口进入（set_preview_presentation 已先 pop_in）时，
+        # 主窗口可能在其它显示器/后台：抬起它，否则用户看不到演示结果。
+        self.main_window.present()
+        presenter = getattr(panel, 'presenter', None)
+        if presenter is not None:
+            presenter.set_preview_document()
+            presenter.update_buttons()
+            presenter._sync_switch_icons()
+            presenter._sync_pop_state()
+        self._refresh_preview_chrome()
+        GLib.idle_add(self._focus_preview_for_presentation)
+        self._schedule_presentation_zoom_refit()
+
+    def _exit_preview_presentation(self):
+        panel = self.main_window.hide_preview_presentation()
+        presenter = getattr(panel, 'presenter', None)
+        if presenter is not None:
+            presenter.update_buttons()
+            presenter._sync_switch_icons()
+            presenter._sync_pop_state()
+        self._refresh_preview_chrome()
+        # 面板回到 stack 后按进入前的 show_preview/show_help 恢复侧栏。
+        self.update_preview_help_visibility()
+        # 预览可能保持关闭：焦点最终归编辑器。workspace 状态已是 False。
+        active_document = self.workspace.get_active_document()
+        if active_document is not None:
+            active_document.view.source_view.grab_focus()
+        self._schedule_presentation_zoom_refit()
+
+    def _refresh_preview_chrome(self):
+        '''reparent 不改变 panel 的 root（仍是主窗口），notify::root 不触发；
+        detach/help 档与窗口按钮需要显式刷新。'''
+        refresh = getattr(self.main_window, '_on_panel_window_controls_changed', None)
+        if callable(refresh):
+            refresh()
+
+    def _focus_preview_for_presentation(self):
+        if not self.workspace.is_preview_presentation():
+            return False
+        document = self.workspace.get_preview_target_document()
+        preview = getattr(document, 'preview', None) if document is not None else None
+        view = getattr(preview, 'view', None)
+        content = getattr(view, 'content', None)
+        # ScrollingWidget.view 是 Gtk.ScrolledWindow（默认 focusable），
+        # 焦点落在它上面，PreviewView 上的 CAPTURE 键盘控制器才能收到
+        # PgUp/PgDn/Home/End/Esc。
+        scroll = getattr(content, 'view', None)
+        if scroll is not None:
+            scroll.grab_focus()
+        return False
+
+    def _schedule_presentation_zoom_refit(self, delay=50):
+        if self._presentation_zoom_id is not None:
+            GLib.source_remove(self._presentation_zoom_id)
+        self._presentation_zoom_retries = 0
+        self._presentation_zoom_id = GLib.timeout_add(
+            delay, self._presentation_zoom_refit)
+
+    def _presentation_zoom_refit(self):
+        '''panel 搬移后按新宽度重算 fit 缩放（复制自 PdfPreviewWindow 的
+        自适应重试思路）。宽度尚未分配时最多重试 5 次。'''
+        self._presentation_zoom_id = None
+        document = self.workspace.get_preview_target_document()
+        preview = getattr(document, 'preview', None) if document is not None else None
+        if preview is None or not hasattr(preview, 'zoom_manager'):
+            return False
+        view = preview.view
+        if view.get_allocated_width() < 300:
+            if self._presentation_zoom_retries < 5:
+                self._presentation_zoom_retries += 1
+                self._presentation_zoom_id = GLib.timeout_add(
+                    50 * (self._presentation_zoom_retries + 1),
+                    self._presentation_zoom_refit)
+                return False
+        self._presentation_zoom_retries = 0
+        if preview.layout is None:
+            preview.setup_layout_and_zoom_levels()
+        preview.zoom_manager.update_dynamic_zoom_levels()
+        view.queue_resize()
+        view.content.queue_draw()
+        return False
 
     def update_font(self):
         if self.settings.get_value('preferences', 'use_system_font'):

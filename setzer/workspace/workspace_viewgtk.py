@@ -348,6 +348,25 @@ class MainWindow(Adw.ApplicationWindow):
         self.content_overlay = Gtk.Overlay()
         self.content_overlay.set_child(self.mode_stack)
 
+        # 全窗口 PDF 预览层：演示模式下把 preview_panel 临时 reparent 到这里，
+        # 覆盖 mode_stack（编辑器列、左右侧栏、浮动 headerbar 全部不可见）。
+        # 不用 preview_split 的 fraction=1 实现：AdwOverlaySplitView 会减去
+        # content 的最小宽度，隐藏 content 后仍留白；整层覆盖是确定性方案。
+        # 预览面板自身背景透明，必须由本层填 window_bg_color，否则编辑器会
+        # 从预览卡片的 margin 缝隙透出（见 style_gtk.css）。
+        self.preview_presentation_surface = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.preview_presentation_surface.add_css_class('preview-presentation-surface')
+        self.preview_presentation_surface.set_halign(Gtk.Align.FILL)
+        self.preview_presentation_surface.set_valign(Gtk.Align.FILL)
+        self.preview_presentation_surface.set_hexpand(True)
+        self.preview_presentation_surface.set_vexpand(True)
+        self.preview_presentation_surface.set_visible(False)
+        self.content_overlay.add_overlay(self.preview_presentation_surface)
+        # 不参与窗口最小宽度测量：preview_panel 工具栏自带 set_size_request 下限。
+        self.content_overlay.set_measure_overlay(self.preview_presentation_surface, False)
+        # 进入演示前 preview_help_stack 的可见页，退出时恢复。
+        self._presentation_stack_page = 'preview'
+
         # 加载指示器：全屏白色背景 + 居中 spinner，覆盖整个应用。
         # 在打开文档/新建文档时显示，让用户知道应用正在加载。
         # 使用 Gtk.Stack 层叠在 content_overlay 之上，切换到 loading 页时
@@ -505,6 +524,13 @@ class MainWindow(Adw.ApplicationWindow):
         self._motion_controller.connect('motion', self._on_motion)
         self._motion_controller.connect('leave', self._on_leave)
         self.add_controller(self._motion_controller)
+
+        # 全窗口预览演示的 Esc：与 PdfPreviewWindow 同样的「先取消临时状态，
+        # 再退出」顺序。冒泡相位，焦点在预览视图内时由预览控制器先消费。
+        self._presentation_key_controller = Gtk.EventControllerKey()
+        self._presentation_key_controller.connect(
+            'key-pressed', self._on_presentation_key_pressed)
+        self.add_controller(self._presentation_key_controller)
 
         # 全屏状态变化监听
 
@@ -835,12 +861,22 @@ class MainWindow(Adw.ApplicationWindow):
         # 面板尚未 rooted 时 get_root() 为 None，同样按未嵌入处理。
         preview_root = self.preview_panel.get_root()
         preview_embedded = preview_root is not None and preview_root == self
-        panel_active = in_documents and sidebar_shown and (
-            (visible_name == 'preview' and preview_embedded)
-            or visible_name == 'help')
-
-        preview_active = panel_active and visible_name == 'preview'
-        help_active = panel_active and visible_name == 'help'
+        workspace = (ServiceLocator.get_workspace()
+                     if ServiceLocator.is_initialized() else None)
+        presenting = (workspace is not None
+                      and workspace.is_preview_presentation())
+        if presenting:
+            # 演示中 headerbar 被整层遮住，窗口按钮必须由预览面板工具栏承接，
+            # 否则用户既看不到也点不到最小化/关闭。
+            panel_active = True
+            preview_active = True
+            help_active = False
+        else:
+            panel_active = in_documents and sidebar_shown and (
+                (visible_name == 'preview' and preview_embedded)
+                or visible_name == 'help')
+            preview_active = panel_active and visible_name == 'preview'
+            help_active = panel_active and visible_name == 'help'
         self.preview_window_controls.set_visible(
             preview_active and not self.preview_window_controls.get_empty())
         self.help_window_controls.set_visible(
@@ -948,6 +984,69 @@ class MainWindow(Adw.ApplicationWindow):
             for handler_id in self._adaptive_width_settings_handlers:
                 settings.disconnect(handler_id)
         self._adaptive_width_settings_handlers = list()
+
+    # ---- 全窗口 PDF 预览演示 ----
+
+    def show_preview_presentation(self, panel):
+        '''把预览面板 reparent 进全窗口演示层。
+
+        与 PdfPreviewWindow.set_panel 的契约一致：带父控件时先彻底断开，
+        否则 Gtk.Box.append 只打警告并静默丢弃。'''
+        stack = self.preview_help_stack
+        self._presentation_stack_page = stack.get_visible_child_name() or 'preview'
+        try:
+            stack.remove(panel)
+        except Exception:
+            pass
+        if panel.get_parent() is not None:
+            panel.unparent()
+        panel.set_visible(True)
+        panel.set_hexpand(True)
+        panel.set_vexpand(True)
+        self.preview_presentation_surface.append(panel)
+        self.preview_presentation_surface.set_visible(True)
+        # 遮住的编辑器仍会参与焦点链：整体设为 insensitive，键盘/指针都
+        # 不会落回不可见区域（应用级快捷键不受影响）。
+        self.mode_stack.set_sensitive(False)
+
+    def hide_preview_presentation(self):
+        '''把预览面板从演示层收回 preview_help_stack，恢复进入前的页。'''
+        panel = self.preview_panel
+        if panel.get_parent() is not None:
+            panel.unparent()
+        panel.set_visible(True)
+        try:
+            self.preview_help_stack.add_named(panel, 'preview')
+        except Exception:
+            pass
+        self.preview_help_stack.set_visible_child_name(
+            self._presentation_stack_page or 'preview')
+        self.preview_presentation_surface.set_visible(False)
+        self.mode_stack.set_sensitive(True)
+        return panel
+
+    def _on_presentation_key_pressed(self, controller, keyval, keycode, state):
+        '''演示模式下 Esc：先取消预览临时状态，再退出演示。'''
+        if keyval != Gdk.KEY_Escape:
+            return False
+        if state & Gtk.accelerator_get_default_mod_mask():
+            return False
+        workspace = (ServiceLocator.get_workspace()
+                     if ServiceLocator.is_initialized() else None)
+        if workspace is None or not workspace.is_preview_presentation():
+            return False
+        # 对话框自带 Esc 关闭；此处不越权。
+        get_dialog = getattr(self, 'get_visible_dialog', None)
+        if callable(get_dialog) and get_dialog() is not None:
+            return False
+        document = workspace.get_preview_target_document()
+        preview = getattr(document, 'preview', None) if document is not None else None
+        preview_controller = getattr(preview, 'controller', None)
+        if (preview_controller is not None
+                and preview_controller.on_key_pressed(controller, keyval, keycode, state)):
+            return True
+        workspace.set_preview_presentation(False)
+        return True
 
     def reparent_headerbar(self, to_welcome):
         '''在 welcome_overlay 与 document_stack_overlay 之间迁移 headerbar。

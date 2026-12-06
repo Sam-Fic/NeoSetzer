@@ -150,6 +150,9 @@ class Workspace(Observable):
         # 原值，下次启动恢复正确。
         self.preview_popped_out = False
         self.pdf_preview_window = None
+        # 全窗口 PDF 预览演示（编辑器整列收起，不进入系统全屏）。
+        # 会话级状态，不持久化：每次启动默认回到普通分栏布局。
+        self.preview_presentation = False
         self._loading_count = 0
 
         # Agent 终端弹出独立窗口状态（同 preview 弹出模式，不跨会话持久化）。
@@ -1719,6 +1722,49 @@ class Workspace(Observable):
     def is_preview_popped_out(self):
         return self.preview_popped_out
 
+    def is_preview_presentation(self):
+        '''是否处于全窗口 PDF 预览演示（会话级，不持久化）。'''
+        return self.preview_presentation
+
+    def _can_start_preview_presentation(self):
+        '''进入演示的前置条件：LaTeX 目标、已产出 PDF、当前不是片段档。'''
+        document = self.get_preview_target_document()
+        preview = getattr(document, 'preview', None) if document is not None else None
+        if preview is None or not getattr(document, 'is_latex_document', lambda: False)():
+            return False
+        if getattr(preview, 'is_typst_preview', False):
+            return False
+        if getattr(preview, 'pdf_filename', None) is None:
+            return False
+        main_window = getattr(self, 'main_window', None)
+        panel = getattr(main_window, 'preview_panel', None)
+        presenter = getattr(panel, 'presenter', None)
+        if presenter is not None:
+            get_mode = getattr(presenter, 'get_mode', None)
+            if callable(get_mode) and get_mode() == 'snippet':
+                return False
+        return True
+
+    def set_preview_presentation(self, enabled):
+        '''进入/退出全窗口 PDF 预览演示。
+
+        进入时若预览正弹出在独立窗口，先收回到侧栏——reparent 依据
+        pdf_preview_window 与 preview_panel 的父子关系，不能跨窗口搬。'''
+        enabled = bool(enabled)
+        if enabled == self.preview_presentation:
+            return
+        if enabled and not self._can_start_preview_presentation():
+            return
+        if enabled and self.preview_popped_out:
+            # 必须在 preview_presentation 置位前 pop_in：pop_in 会调用
+            # set_show_preview_or_help，后者在演示中会触发“退出演示”兜底。
+            self.pop_in_preview()
+        self.preview_presentation = enabled
+        self.add_change_code('preview_presentation_changed', enabled)
+
+    def toggle_preview_presentation(self):
+        self.set_preview_presentation(not self.preview_presentation)
+
     def pop_out_preview(self):
         '''把 PDF 预览从侧边栏弹出为独立窗口。
 
@@ -1734,6 +1780,9 @@ class Workspace(Observable):
         展开/收起侧栏。pop_in 时恢复原 show_preview 值。
         '''
         if self.preview_popped_out:
+            return
+        # 全窗口演示中面板已 reparent 到演示层，不能同时弹出到独立窗口。
+        if self.preview_presentation:
             return
         # 必须有可构建文档（LaTeX / Typst）才有预览可弹。
         if self.get_root_or_active_buildable_document() is None:
@@ -2110,6 +2159,11 @@ class Workspace(Observable):
             ai_page.reveal_terminal()
 
     def set_show_preview_or_help(self, show_preview, show_help):
+        # 演示中请求切换预览/帮助 = 想回到分栏视图：先退出演示。放在最前面，
+        # 保证即使 show 值未变化（如 F1 切到已激活的帮助）也能离开演示。
+        # 进入演示的路径不会走到这里（pop_in 在 preview_presentation 置位前完成）。
+        if self.preview_presentation:
+            self.set_preview_presentation(False)
         if show_preview != self.show_preview or show_help != self.show_help:
             self.show_preview = show_preview
             self.show_help = show_help
@@ -2121,6 +2175,10 @@ class Workspace(Observable):
         self.add_change_code('set_show_preview_or_help')
 
     def set_show_symbols_or_document_structure(self, show_symbols, show_document_structure):
+        # 演示中打开左栏 = 回到分栏视图。仅对“打开某页”生效：收起路径
+        # （set_show_sidebar(False) 传入 False, False）不应误退出演示。
+        if self.preview_presentation and (show_symbols or show_document_structure):
+            self.set_preview_presentation(False)
         # AI 页 / Git 页激活时 (False, False) 也要能收起侧栏；切回结构/符号页时
         # 需清掉 show_ai_agent 与 show_git（四页互斥），故变化判断纳入这两个布尔。
         ai_cleared = self.show_ai_agent and (show_symbols or show_document_structure)
@@ -2153,6 +2211,8 @@ class Workspace(Observable):
         '''
         if show and not is_ai_agent_enabled(self.settings):
             return
+        if show and self.preview_presentation:
+            self.set_preview_presentation(False)
         if show == self.show_ai_agent:
             if show:
                 # 已激活时再次调用（如发送时确保可见）：幂等通知，保证切页+展开。
@@ -2181,6 +2241,8 @@ class Workspace(Observable):
         if show and not (self.settings.get_value('preferences', 'git_sidebar_panel')
                          and git_available()):
             return
+        if show and self.preview_presentation:
+            self.set_preview_presentation(False)
         if show == self.show_git:
             if show:
                 # 已激活时再次调用：幂等通知，保证切页+展开。

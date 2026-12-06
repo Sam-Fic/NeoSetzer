@@ -207,6 +207,17 @@ class PreviewPanelView(Gtk.Box):
         # 两者都是低频动作，收进预览区右键菜单（Open in external PDF viewer
         # 也在同一组）。
 
+        # 全窗口预览（编辑器整列收起，窗口只留 PDF）。ToggleButton 的
+        # active 态表示当前处于演示；presenter 会同步图标/tooltip/读屏名。
+        self.presentation_button = Gtk.ToggleButton()
+        self.presentation_button.set_icon_name('view-fullscreen-symbolic')
+        presentation_tooltip = _('Fullscreen PDF preview')
+        self.presentation_button.set_tooltip_text(presentation_tooltip)
+        self.presentation_button.update_property(
+            [Gtk.AccessibleProperty.LABEL], [presentation_tooltip])
+        self.presentation_button.add_css_class('flat')
+        self.toolbar.append(self.presentation_button)
+
         # 弹出为独立窗口：多显示器场景下把预览拖到另一块屏。图标 window-new-symbolic
         # 是 GNOME「新建/弹出窗口」惯用图标。popped_out 状态下此按钮由 presenter 隐藏
         # （独立窗口已 detached，收回走窗口关闭按钮）。
