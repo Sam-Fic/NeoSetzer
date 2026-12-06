@@ -6,6 +6,16 @@ on:
   push:
     tags:
       - 'v*'
+  # 供 nightly.yml 复用。nightly: true 时包版本追加 ~nightly.YYYYMMDD，
+  # 让正式版能正常覆盖夜间包；调用方 ref 是 master，下面按 tag 门控的
+  # release-deb 会自动跳过。
+  workflow_call:
+    inputs:
+      nightly:
+        description: 构建带 ~nightly.YYYYMMDD 版本后缀的夜间包
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -57,9 +67,16 @@ jobs:
 
       - name: Build Debian package
         id: package
+        env:
+          NIGHTLY_BUILD: ${{ inputs.nightly || 'false' }}
         run: |
           set -eu
           VERSION="$(sed -n "s/^[[:space:]]*version:[[:space:]]*'\([^']*\)'.*/\1/p" meson.build | head -n 1)"
+          # ~ 在 dpkg 版本排序里低于空字符串：92~nightly.20261206 < 92，
+          # 所以正式 92 发布时能正常升级掉 nightly，夜间包不会挡住正式包。
+          if [ "$NIGHTLY_BUILD" = "true" ]; then
+            VERSION="${VERSION}~nightly.$(date -u +%Y%m%d)"
+          fi
           ARCH="$(dpkg --print-architecture)"
           PACKAGE_ROOT="$PWD/package-root"
           PACKAGE_FILE="$PWD/setzer_${VERSION}_${ARCH}.deb"

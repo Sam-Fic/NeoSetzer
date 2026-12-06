@@ -152,6 +152,20 @@ git push origin +refs/tags/v${NEW_VERSION} master
 
 重新检查 Actions 直到全部通过。
 
+## Nightly 构建
+
+[nightly.yml](../.github/workflows/nightly.yml) 每天 UTC 03:17（也可手动触发）从 master 构建 Linux 资产，覆盖固定 tag `nightly` 的 pre-release：
+
+- 范围只有 `.deb` 与 Flatpak（`x86_64`）；Windows / macOS 仍只在 tag 时构建。
+- 资产名固定为 `setzer_nightly_amd64.deb` / `NeoSetzer-nightly-x86_64.flatpak`，每次 `--clobber` 覆盖，不在 release 上堆积旧文件。
+- deb 包内版本为 `<meson version>~nightly.YYYYMMDD`，dpkg 排序低于同名正式版，装了 nightly 的用户可以直接升级到正式发布。Flatpak 的 appstream 版本仍是整数，升级靠重新安装 bundle。
+- `nightly` 是占位 tag，创建后不再移动；构建日期与 commit 写在 release 说明里。
+- 它始终是 pre-release，不会顶掉 Latest；publish job 有断言防止被误改。
+- 计划任务在仓库 60 天无提交后会被 GitHub 自动停用；重新启用即可。
+- 失败通常来自上游（Flathub runtime、依赖版本）而不是本仓库提交；GitHub 会把计划任务失败通知发给最后修改该 workflow 的人。
+
+两个构建 workflow 通过 `workflow_call` 复用（`nightly: true`），不要为 nightly 复制 YAML。加平台时给对应 workflow 加 `workflow_call`，再在 nightly.yml 增加 job 和 publish 资产名。
+
 ## 常见错误
 
 | 问题 | 原因 | 处理 |

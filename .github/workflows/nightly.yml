@@ -1,0 +1,116 @@
+---
+name: Nightly build
+
+# Linux 夜间构建：每天把 master 的 .deb 与 Flatpak 打包链完整跑一遍，结果
+# 覆盖到 rolling pre-release（固定 tag `nightly`）。目的不是提供稳定下载，
+# 而是让打包漂移在发版前暴露——四个正式打包工作流只在 tag 时运行，问题
+# 往往在发版当天才第一次出现。公开仓库 runner 不计费，主要成本是上游
+# 依赖（Flathub runtime 等）变化带来的失败噪音。
+
+on:
+  schedule:
+    # 03:17 UTC 避开整点排队；GitHub 计划任务可能延迟几十分钟。
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+# 构建 job 只读；写权限只给不执行仓库代码的 publish job。
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+  cancel-in-progress: true
+
+jobs:
+  build-deb:
+    name: Nightly .deb
+    uses: ./.github/workflows/build-deb.yml
+    with:
+      nightly: true
+
+  build-flatpak:
+    name: Nightly Flatpak
+    uses: ./.github/workflows/build-flatpak.yml
+    with:
+      nightly: true
+
+  publish:
+    name: Publish nightly pre-release
+    needs:
+      - build-deb
+      - build-flatpak
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+
+    steps:
+      - name: Download nightly assets
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          path: nightly-assets
+          merge-multiple: true
+
+      # 稳定资产名 + --clobber：每晚覆盖，避免带日期的文件名在 release 上
+      # 无限堆积。构建日期留在包内版本号和 release 说明里。
+      - name: Publish to the rolling nightly pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+
+          TAG="nightly"
+          DEB="$(find nightly-assets -type f -name '*.deb' -print -quit)"
+          FLATPAK="$(find nightly-assets -type f -name '*.flatpak' -print -quit)"
+          test -n "$DEB"
+          test -n "$FLATPAK"
+
+          # 夜间只做 Linux x86_64；扩平台时同步这里的资产名。
+          mkdir -p upload
+          install -m644 "$DEB" upload/setzer_nightly_amd64.deb
+          install -m644 "$FLATPAK" upload/NeoSetzer-nightly-x86_64.flatpak
+
+          VERSION="$(basename "$DEB" | sed -E 's/^setzer_(.+)_amd64\.deb$/\1/')"
+          test -n "$VERSION"
+          DATE="$(date -u +%Y-%m-%d)"
+          SHA="$(printf '%s' "$GITHUB_SHA" | cut -c1-12)"
+
+          {
+            printf '%s\n' \
+              '> **自动构建，不代表稳定版本。** 每日 UTC 03:17 从 master 构建；' \
+              '> 上游依赖变化可能导致某天不产出新资产。' \
+              '' \
+              "- 构建时间：${DATE}" \
+              "- 提交：[${SHA}](https://github.com/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA})" \
+              "- 包版本：\`${VERSION}\`" \
+              '' \
+              '**Linux 系统要求**：Ubuntu 26.04+ / Debian 14+（GTK 4.10+、libadwaita 1.9+）。' \
+              'Flatpak bundle 不含 TeX，首次编译前需安装 `org.freedesktop.Sdk.Extension.texlive//25.08`。' \
+              '' \
+              '```bash' \
+              'sudo apt install ./setzer_nightly_amd64.deb' \
+              'flatpak install --user ./NeoSetzer-nightly-x86_64.flatpak' \
+              '```' \
+              '' \
+              '夜间包版本为 `<版本>~nightly.YYYYMMDD`，dpkg 排序低于同名正式版，' \
+              '可直接升级到正式发布。'
+          } > nightly-notes.md
+
+          # publish job 不 checkout，gh 没有 git remote 可推断；显式带 --repo。
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            # nightly 是固定占位 tag（首次指向当时的 master），资产每晚重建；
+            # 不移动到新提交，否则 tag 的语义会每天变化。
+            gh release create "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --prerelease \
+              --title "Nightly builds" \
+              --notes-file nightly-notes.md
+          fi
+
+          # 防御：nightly 一旦被改成正式 Release，会顶掉 Latest。
+          test "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isPrerelease --jq '.isPrerelease')" = "true"
+
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --prerelease --title "Nightly builds" --notes-file nightly-notes.md
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" upload/* --clobber

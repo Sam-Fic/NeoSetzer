@@ -15,6 +15,16 @@ on:
   push:
     tags:
       - 'v*'
+  # 供 nightly.yml 复用。nightly: true 时 bundle 文件名带 -nightly.YYYYMMDD；
+  # 内部 appstream 版本保持整数（appstream 只接受点分数字，不能写 ~）。
+  # 调用方 ref 是 master，下面按 tag 门控的 release-flatpak 会自动跳过。
+  workflow_call:
+    inputs:
+      nightly:
+        description: 构建文件名带 -nightly.YYYYMMDD 的夜间 bundle
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -94,10 +104,17 @@ jobs:
 
       - name: Export bundle
         id: bundle
+        env:
+          NIGHTLY_BUILD: ${{ inputs.nightly || 'false' }}
         run: |
           set -eu
           VERSION="$(sed -n "s/^[[:space:]]*version:[[:space:]]*'\([^']*\)'.*/\1/p" meson.build | head -n 1)"
           test -n "$VERSION"
+          # 只改文件名，不改 bundle 里的 appstream 版本：appstream 只接受
+          # 点分数字。从 bundle 安装不挂 remote，升级靠重新安装新 bundle。
+          if [ "$NIGHTLY_BUILD" = "true" ]; then
+            VERSION="${VERSION}-nightly.$(date -u +%Y%m%d)"
+          fi
           FILE="$PWD/NeoSetzer-${VERSION}-${FLATPAK_ARCH}.flatpak"
           rm -f "$FILE"
           flatpak build-bundle \
