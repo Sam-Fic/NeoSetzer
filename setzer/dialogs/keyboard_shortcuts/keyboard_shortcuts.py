@@ -174,7 +174,8 @@ class KeyboardShortcutsDialog(object):
         # 快捷键窗口此前缺失——绑了以后在这里查不到，正是本窗口存在的意义。
         # 未绑定时不追加条目（Adw.ShortcutsItem 的空 accelerator 会渲染成空行）。
         for settings_key, title in (('insert_table_dialog', _('Insert table')),
-                                    ('insert_matrix_dialog', _('Insert matrix'))):
+                                    ('insert_matrix_dialog', _('Insert matrix')),
+                                    ('insert_snippet_dialog', _('Insert snippet'))):
             accelerator = shortcuts.get(settings_key, '')
             if accelerator:
                 section['items'].append({'title': title, 'shortcut': accelerator})

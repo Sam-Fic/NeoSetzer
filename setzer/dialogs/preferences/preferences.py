@@ -63,6 +63,11 @@ class PreferencesDialog(object):
             self.page_appearance.refresh_external_state()
             # Typst 工具可能在两次打开之间被安装/删除，重新探测。
             self.page_build_system.refresh_typst_from_settings()
+        # 关闭时若停留在某个二级页，重新打开应回到主页面。pop 不带动画，
+        # 因为对话框此刻尚未 present。已打开时再次 run 不打断当前二级页。
+        if not self._is_open:
+            while self.view.pop_subpage():
+                pass
         self.view.present(self.main_window)
         self._is_open = True
 
@@ -100,8 +105,8 @@ class PreferencesDialog(object):
         self.page_editor = page_editor.PageEditor(self, self.settings, main_window=self.main_window)
         self.page_build_system = page_build_system.PageBuildSystem(self, self.settings)
         self.page_shortcuts = page_shortcuts.PageShortcuts(self, self.settings)
-        # 片段管理不再占用独立 tab：视图组已嵌入 Editor 页（紧随补全设置），
-        # 控制器仅负责数据与增删改逻辑。
+        # 片段管理不占独立 tab：Editor 页只保留紧凑入口，完整库由
+        # PageSnippets 推入二级页，避免长列表把设置页撑高。
         self.page_snippets = page_snippets.PageSnippets(
             self, self.settings, view=self.page_editor.view.snippets_group)
 

@@ -129,6 +129,13 @@ class CommandPaletteCatalogTest(unittest.TestCase):
         self.assertEqual(search((table_command,), 'booktabs'), [table_command])
         self.assertEqual(search((table_command,), 'tabular'), [table_command])
 
+    def test_global_catalog_includes_searchable_insert_snippet_command(self):
+        snippet_command = next(
+            command for command in COMMANDS if command.identifier == 'insert-snippet')
+        self.assertEqual(snippet_command.action_name, 'insert-snippet-dialog')
+        self.assertEqual(snippet_command.settings_shortcut_key, 'insert_snippet_dialog')
+        self.assertEqual(search((snippet_command,), 'template'), [snippet_command])
+
     def test_dialog_renders_groups_and_refreshes_shortcuts_while_open(self):
         source = Path(
             os.path.join(REPO, 'setzer/command_palette/dialog.py')).read_text(encoding='utf-8')

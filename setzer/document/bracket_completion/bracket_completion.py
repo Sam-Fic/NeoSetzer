@@ -200,14 +200,23 @@ class BracketCompletion(object):
     def complete_environment_on_open(self):
         r'''输入 \begin{ 时自动补出配对的 \begin{} 与 \end{}（含内容占位符 •）。'''
         source_buffer = self.source_buffer
-        source_buffer.begin_user_action()
+        insert_iter = source_buffer.get_iter_at_mark(source_buffer.get_insert())
+        # 多行尾巴按当前行缩进对齐；document_viewgtk 的 \begin 自动缩进会再
+        # 加一级，叠加后正文会深一层，故这次插入显式抑制它。
+        tail = self.document.replace_tabs_with_spaces_if_set('\n\t•\n\\end{}')
+        tail = self.document.indent_text_with_whitespace_at_iter(tail, insert_iter)
+        self.document._suppress_auto_indent = True
         try:
-            source_buffer.insert_at_cursor('{' + '}' + '\n\t•\n\\end{}')
+            source_buffer.begin_user_action()
+            try:
+                source_buffer.insert_at_cursor('{}' + tail)
+            finally:
+                source_buffer.end_user_action()
         finally:
-            source_buffer.end_user_action()
+            self.document._suppress_auto_indent = False
         # 光标退回 \begin{} 的花括号内，便于继续输入环境名
         insert_iter = source_buffer.get_iter_at_mark(source_buffer.get_insert())
-        insert_iter.backward_chars(len('\n\t•\n\\end{}') + 1)
+        insert_iter.backward_chars(len(tail) + 1)
         source_buffer.place_cursor(insert_iter)
         self.add_completion_marks(insert_iter, 1, 1)
         self.reconsider_completion_marks()
@@ -304,9 +313,15 @@ class BracketCompletion(object):
                                 # 跨修改复用 target_iter 会得到失效迭代器。
                                 dot_offset = target_iter.get_offset() + tail_match.start(1)
                                 self._update_env_end_name(target_iter, begin_name)
-                                dot_iter = self.source_buffer.get_iter_at_offset(dot_offset)
-                                self.source_buffer.place_cursor(dot_iter)
-                                self.document.select_first_dot_around_cursor(1, 0)
+                                # 精确选中 body 占位符：光标放在 • 之后，输入即替换。
+                                dot_start = self.source_buffer.get_iter_at_offset(dot_offset)
+                                if dot_start.get_char() == '•':
+                                    self.source_buffer.select_range(
+                                        dot_start,
+                                        self.source_buffer.get_iter_at_offset(dot_offset + 1))
+                                    self.document.scroll_cursor_onscreen()
+                                else:
+                                    self.source_buffer.place_cursor(dot_start)
                                 self.document.autocomplete.deactivate()
                 finally:
                     self.source_buffer.end_user_action()

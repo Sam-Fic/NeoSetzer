@@ -10,19 +10,24 @@
 
 from __future__ import annotations
 
+import json
+
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Gtk, Adw, Gdk
+from gi.repository import Gtk, Adw, Gdk, Gio
 
 from setzer.app.service_locator import ServiceLocator
 from setzer.helpers import a11y
 from setzer.helpers.accelerators import (
-    find_accelerator_conflict, is_acceptable_shortcut, normalize_accelerator)
+    MODIFIER_KEYVAL_NAMES, find_accelerator_conflict, is_acceptable_shortcut,
+    normalize_accelerator)
 from setzer.helpers.text_input_card import create_text_input_card
 from setzer.keyboard_shortcuts import shortcut_tooltips
 from setzer.keyboard_shortcuts.reserved_shortcuts import collect_reserved_accelerators
-from setzer.snippets.user_snippets import UserSnippet, UserSnippetStore, SnippetStoreError
+from setzer.snippets.importers import parse_import
+from setzer.snippets.user_snippets import (
+    UserSnippet, UserSnippetStore, SnippetStoreError)
 
 
 class PageSnippets:
@@ -33,28 +38,261 @@ class PageSnippets:
         self.settings = settings
         self.store = UserSnippetStore(ServiceLocator.get_config_folder())
         self.view = view if view is not None else SnippetsGroupView()
+        self.list_view = SnippetsListGroup()
+        self.list_page = SnippetsListPage(self.list_view)
         self._editor = None
         self._delete_identifier = None
+        self._pending_import = None
+        self._export_snippets = None
 
     def init(self):
-        self.view.add_button.connect('clicked', self.on_add_clicked)
+        self.view.manage_row.connect('activated', self.on_manage_clicked)
+        self.list_view.add_button.connect('clicked', self.on_add_clicked)
+        self.list_view.import_button.connect('clicked', self.on_import_clicked)
+        self.list_view.export_button.connect('clicked', self.on_export_clicked)
         self.view.tab_switch.set_active(
             self.settings.get_value('preferences', 'enable_snippet_tab_expansion'))
         self.view.tab_switch.connect('notify::active', self.on_tab_expansion_toggled)
+        self.view.set_completion_mode(
+            self.settings.get_value('preferences', 'snippet_completion_mode'))
+        self.view.completion_mode_row.connect(
+            'notify::selected', self.on_completion_mode_changed)
         self.refresh()
+
+    def on_manage_clicked(self, row):
+        self.preferences.view.push_subpage(self.list_page)
 
     def on_tab_expansion_toggled(self, switch, pspec):
         self.settings.set_value(
             'preferences', 'enable_snippet_tab_expansion', switch.get_active())
 
+    def on_completion_mode_changed(self, row, pspec):
+        index = row.get_selected()
+        if 0 <= index < len(self.view.completion_modes):
+            self.settings.set_value(
+                'preferences', 'snippet_completion_mode',
+                self.view.completion_modes[index])
+
     def refresh(self):
+        error = None
         try:
             snippets = self.store.list_snippets()
-            self.view.set_error(None)
-        except SnippetStoreError as error:
+        except SnippetStoreError as store_error:
             snippets = []
-            self.view.set_error(str(error))
-        self.view.populate(snippets, self.on_edit_clicked, self.on_delete_clicked)
+            error = str(store_error)
+        self.view.set_error(error)
+        self.view.set_summary(len(snippets))
+        self.list_view.set_error(error)
+        self.list_view.populate(snippets, self.on_edit_clicked, self.on_delete_clicked)
+
+    @staticmethod
+    def _add_file_filter(filters, name, patterns):
+        file_filter = Gtk.FileFilter()
+        file_filter.set_name(name)
+        for pattern in patterns:
+            file_filter.add_pattern(pattern)
+        filters.append(file_filter)
+        return file_filter
+
+    def on_import_clicked(self, button):
+        dialog = Gtk.FileDialog()
+        dialog.set_title(_('Import snippets'))
+        filters = Gio.ListStore.new(Gtk.FileFilter)
+        all_filter = self._add_file_filter(
+            filters, _('Supported snippet files (all)'),
+            ('*.json', '*.code-snippets', '*.cfg', '*.snippets',
+             '*.yasnippet', '*.txt'))
+        self._add_file_filter(
+            filters, _('NeoSetzer / VS Code JSON (.json, .code-snippets)'),
+            ('*.json', '*.code-snippets'))
+        self._add_file_filter(
+            filters, _('Gummi snippets (.cfg)'), ('*.cfg',))
+        self._add_file_filter(
+            filters, _('snipMate / UltiSnips snippets (.snippets)'),
+            ('*.snippets',))
+        self._add_file_filter(
+            filters, _('yasnippet snippets (.yasnippet)'), ('*.yasnippet',))
+        self._add_file_filter(filters, _('Text files (.txt)'), ('*.txt',))
+        dialog.set_filters(filters)
+        dialog.set_default_filter(all_filter)
+        dialog.open(self.preferences.main_window, None, self._on_import_file_chosen)
+
+    def _on_import_file_chosen(self, dialog, result):
+        try:
+            file = dialog.open_finish(result)
+        except Exception:
+            return
+        if file is None:
+            return
+        path = file.get_path()
+        if not path:
+            self._show_toast(_('The selected file could not be read'))
+            return
+        try:
+            with open(path, 'r', encoding='utf-8') as snippet_file:
+                text = snippet_file.read()
+        except (OSError, UnicodeDecodeError):
+            self._show_toast(_('The selected file could not be read'))
+            return
+
+        import_result = parse_import(text, file.get_basename() or path)
+        if not import_result.snippets:
+            self._show_import_errors(import_result.errors)
+            return
+        self._present_import_preview(import_result)
+
+    def _show_import_errors(self, errors):
+        body = '\n'.join(errors[:8]) or _('The file contains no snippets.')
+        if len(errors) > 8:
+            body += '\n' + _('…and {count} more problems.').format(
+                count=len(errors) - 8)
+        dialog = Adw.AlertDialog(
+            heading=_('Nothing to import'),
+            body=body)
+        dialog.add_response('close', _('Close'))
+        dialog.set_close_response('close')
+        dialog.present(self.preferences.view)
+
+    def _present_import_preview(self, import_result):
+        try:
+            existing = self.store.list_snippets()
+        except SnippetStoreError as error:
+            self._show_toast(str(error))
+            return
+        existing_triggers = {snippet.trigger.casefold() for snippet in existing}
+        duplicates = 0
+        invalid = 0
+        seen = set()
+        errors = list(import_result.errors)
+        for entry in import_result.snippets:
+            key = entry.trigger.strip().casefold()
+            if key in existing_triggers or key in seen:
+                duplicates += 1
+            seen.add(key)
+            try:
+                self.store.validate_name(entry.name)
+                self.store.validate_trigger(entry.trigger)
+                self.store.validate_body(entry.body)
+            except SnippetStoreError as error:
+                invalid += 1
+                errors.append('{}: {}'.format(entry.trigger, error))
+
+        lines = [_('Parsed {count} snippets.').format(count=len(import_result.snippets))]
+        if duplicates:
+            lines.append(_(
+                '{count} already exist or repeat in this file.').format(count=duplicates))
+        if invalid:
+            lines.append(_('{count} cannot be imported.').format(count=invalid))
+        if errors:
+            lines.append('')
+            lines.extend(errors[:6])
+            if len(errors) > 6:
+                lines.append(_('…and {count} more problems.').format(
+                    count=len(errors) - 6))
+
+        dialog = Adw.AlertDialog(
+            heading=_('Import snippets?'),
+            body='\n'.join(lines))
+        dialog.add_response('cancel', _('Cancel'))
+        if duplicates:
+            dialog.add_response('skip', _('Skip existing'))
+            dialog.add_response('overwrite', _('Overwrite existing'))
+            dialog.set_default_response('skip')
+            dialog.set_response_appearance('skip', Adw.ResponseAppearance.SUGGESTED)
+        else:
+            dialog.add_response('import', _('Import'))
+            dialog.set_default_response('import')
+            dialog.set_response_appearance('import', Adw.ResponseAppearance.SUGGESTED)
+        dialog.set_close_response('cancel')
+        self._pending_import = import_result.snippets
+        dialog.choose(self.preferences.view, None, self._on_import_response)
+
+    def _on_import_response(self, dialog, result):
+        try:
+            response = dialog.choose_finish(result)
+        except Exception:
+            self._pending_import = None
+            return
+        entries = self._pending_import
+        self._pending_import = None
+        if entries is None or response not in ('import', 'skip', 'overwrite'):
+            return
+        try:
+            summary = self.store.import_snippets(
+                entries, overwrite=response == 'overwrite',
+                reserved_shortcuts=self._reserved_shortcuts())
+        except SnippetStoreError as error:
+            self._show_toast(str(error))
+            return
+        self.refresh()
+        message = _(
+            'Imported {imported}, updated {updated}, skipped {skipped}, invalid {invalid}.'
+        ).format(
+            imported=summary.imported, updated=summary.updated,
+            skipped=summary.skipped, invalid=summary.invalid)
+        if summary.dropped_shortcuts:
+            message += ' ' + _(
+                '{count} shortcuts could not be imported and were dropped.'
+            ).format(count=summary.dropped_shortcuts)
+        self._show_toast(message)
+
+    def on_export_clicked(self, button):
+        try:
+            snippets = self.store.list_snippets()
+        except SnippetStoreError as error:
+            self._show_toast(str(error))
+            return
+        if not snippets:
+            self._show_toast(_('There are no snippets to export.'))
+            return
+
+        dialog = Gtk.FileDialog()
+        dialog.set_title(_('Export snippets'))
+        dialog.set_initial_name('neosetzer-snippets.json')
+        json_filter = Gtk.FileFilter()
+        json_filter.set_name(_('JSON files'))
+        json_filter.add_pattern('*.json')
+        dialog.set_default_filter(json_filter)
+        filters = Gio.ListStore.new(Gtk.FileFilter)
+        filters.append(json_filter)
+        dialog.set_filters(filters)
+        self._export_snippets = snippets
+        dialog.save(self.preferences.main_window, None, self._on_export_file_chosen)
+
+    def _on_export_file_chosen(self, dialog, result):
+        try:
+            file = dialog.save_finish(result)
+        except Exception:
+            self._export_snippets = None
+            return
+        snippets = self._export_snippets
+        self._export_snippets = None
+        if file is None or snippets is None:
+            return
+        path = file.get_path()
+        if not path:
+            self._show_toast(_('The selected file could not be written'))
+            return
+        content = json.dumps({
+            'format': 'neosetzer-snippets',
+            'version': 1,
+            'snippets': [snippet.to_dict() for snippet in snippets],
+        }, ensure_ascii=False, indent=2, sort_keys=True) + '\n'
+        try:
+            with open(path, 'w', encoding='utf-8', newline='\n') as output_file:
+                output_file.write(content)
+        except OSError:
+            self._show_toast(_('The selected file could not be written'))
+            return
+        self._show_toast(_('Snippets exported to “{}”').format(
+            file.get_basename() or path))
+
+    def _show_toast(self, message):
+        toast = Adw.Toast.new(message)
+        toast.set_timeout(5)
+        view = getattr(self.preferences, 'view', None)
+        if view is not None and hasattr(view, 'add_toast'):
+            view.add_toast(toast)
 
     def on_add_clicked(self, button):
         self._open_editor(None)
@@ -80,6 +318,14 @@ class PageSnippets:
         reserved = collect_reserved_accelerators(
             self.settings, app, snippets, ignore_identifier=identifier)
         return find_accelerator_conflict(shortcut, reserved)
+
+    def _reserved_shortcuts(self):
+        main_window = getattr(self.preferences, 'main_window', None)
+        app = getattr(main_window, 'app', None)
+        reserved = collect_reserved_accelerators(self.settings, app, [])
+        return {
+            normalize_accelerator(accelerator)
+            for accelerator, owner in reserved if accelerator}
 
     def on_editor_save(self, editor, snippet, name, trigger, body, shortcut):
         conflict = self._shortcut_conflict(
@@ -125,19 +371,19 @@ class PageSnippets:
         try:
             self.store.delete(self._delete_identifier)
         except SnippetStoreError as error:
-            self.view.set_error(str(error))
+            self.list_view.set_error(str(error))
         self.refresh()
 
 
 class SnippetsGroupView(Adw.PreferencesGroup):
-    '''Group embedded in the Editor page listing the user snippet library.'''
+    '''Compact snippet section embedded in the Editor preferences page.'''
 
     def __init__(self):
         Adw.PreferencesGroup.__init__(self)
         self.set_title(_('LaTeX snippets'))
         self.set_description(_(
-            'Create reusable LaTeX text. Expand it from the completion list, '
-            'by pressing Tab after its trigger, or with its own shortcut.'))
+            'Expand snippets from the completion list, with Tab, or with '
+            'their own shortcut.'))
 
         self.tab_switch = Adw.SwitchRow()
         self.tab_switch.set_title(_('Expand snippets with Tab'))
@@ -145,11 +391,81 @@ class SnippetsGroupView(Adw.PreferencesGroup):
             'Type a snippet trigger and press Tab to expand it.'))
         self.add(self.tab_switch)
 
+        self.completion_modes = ('automatic', 'manual')
+        self.completion_mode_row = Adw.ComboRow()
+        self.completion_mode_row.set_title(_('Suggest snippets in autocomplete'))
+        self.completion_mode_row.set_subtitle(_(
+            'Manual only shows snippets when you open autocomplete yourself.'))
+        self.completion_mode_row.set_model(Gtk.StringList.new([
+            _('Automatically'), _('Manual only')]))
+        self.add(self.completion_mode_row)
+
+        self.manage_row = Adw.ActionRow()
+        self.manage_row.set_title(_('Manage snippets'))
+        self.manage_row.set_subtitle(_('No snippets yet'))
+        self.manage_row.set_activatable(True)
+        arrow = Gtk.Image.new_from_icon_name('go-next-symbolic')
+        arrow.set_valign(Gtk.Align.CENTER)
+        arrow.add_css_class('dimmed')
+        self.manage_row.add_suffix(arrow)
+        self.add(self.manage_row)
+
+        self.error_row = Adw.ActionRow()
+        self.error_row.add_css_class('error')
+        self.error_row.set_visible(False)
+        self.add(self.error_row)
+
+    def set_summary(self, count):
+        if count <= 0:
+            subtitle = _('No snippets yet')
+        else:
+            subtitle = ngettext(
+                '{count} snippet', '{count} snippets', count).format(count=count)
+        self.manage_row.set_subtitle(subtitle)
+
+    def set_completion_mode(self, mode):
+        try:
+            index = self.completion_modes.index(mode)
+        except ValueError:
+            index = 1
+        self.completion_mode_row.set_selected(index)
+
+    def set_error(self, message):
+        self.error_row.set_visible(bool(message))
+        self.error_row.set_title(message or '')
+
+
+class SnippetsListGroup(Adw.PreferencesGroup):
+    '''Full snippet library, shown on its own navigation page.'''
+
+    def __init__(self):
+        Adw.PreferencesGroup.__init__(self)
+        self.set_title(_('Snippet library'))
+        self.set_description(_(
+            'Add, edit, import, or export snippets. Changes apply to every document.'))
+
+        self.import_button = Gtk.Button.new_from_icon_name('import-symbolic')
+        self.import_button.set_tooltip_text(_('Import snippets'))
+        a11y.label_widget(self.import_button, _('Import snippets'))
+        self.import_button.set_valign(Gtk.Align.CENTER)
+        self.import_button.add_css_class('flat')
+
+        self.export_button = Gtk.Button.new_from_icon_name('export-symbolic')
+        self.export_button.set_tooltip_text(_('Export snippets'))
+        a11y.label_widget(self.export_button, _('Export snippets'))
+        self.export_button.set_valign(Gtk.Align.CENTER)
+        self.export_button.add_css_class('flat')
+
         self.add_button = Gtk.Button.new_from_icon_name('list-add-symbolic')
         self.add_button.set_tooltip_text(_('Add snippet'))
         a11y.label_widget(self.add_button, _('Add snippet'))
         self.add_button.set_valign(Gtk.Align.CENTER)
-        self.set_header_suffix(self.add_button)
+
+        header_buttons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        header_buttons.append(self.import_button)
+        header_buttons.append(self.export_button)
+        header_buttons.append(self.add_button)
+        self.set_header_suffix(header_buttons)
 
         self.error_row = Adw.ActionRow()
         self.error_row.add_css_class('error')
@@ -202,6 +518,25 @@ class SnippetsGroupView(Adw.PreferencesGroup):
         return summary[:72] + ('…' if len(summary) > 72 else '')
 
 
+class SnippetsListPage(Adw.NavigationPage):
+    '''Secondary preferences page that owns the full snippet library.'''
+
+    def __init__(self, group):
+        Adw.NavigationPage.__init__(self)
+        self.set_title(_('LaTeX snippets'))
+
+        toolbar = Adw.ToolbarView()
+        header = Adw.HeaderBar()
+        header.set_show_back_button(True)
+        header.set_title_widget(Adw.WindowTitle(title=_('LaTeX snippets')))
+        toolbar.add_top_bar(header)
+
+        page = Adw.PreferencesPage()
+        page.add(group)
+        toolbar.set_content(page)
+        self.set_child(toolbar)
+
+
 class SnippetEditorDialog(Adw.Dialog):
     '''Modal form used for both creating and editing one snippet.'''
 
@@ -221,11 +556,19 @@ class SnippetEditorDialog(Adw.Dialog):
 
         toolbar = Adw.ToolbarView()
         header = Adw.HeaderBar()
-        # 底部已有手动 Cancel 按钮，按 ui-guidelines 禁用默认右上角关闭按钮，
-        # 只保留单一关闭入口。
+        # 头部栏单一关闭入口：Cancel 左、Save 右；禁用默认窗口按钮。
+        header.set_show_start_title_buttons(False)
         header.set_show_end_title_buttons(False)
         toolbar.add_top_bar(header)
         self.set_child(toolbar)
+
+        cancel = Gtk.Button(label=_('Cancel'))
+        cancel.connect('clicked', lambda _button: self.close())
+        header.pack_start(cancel)
+        self.save_button = Gtk.Button(label=_('Save'))
+        self.save_button.add_css_class('suggested-action')
+        self.save_button.connect('clicked', self._on_save_clicked)
+        header.pack_end(self.save_button)
 
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         content.set_margin_top(12)
@@ -275,8 +618,8 @@ class SnippetEditorDialog(Adw.Dialog):
             text_margin=10))
 
         hint = Gtk.Label(label=_(
-            'Use • to place the cursor after inserting the snippet. '
-            'Type a short trigger such as ta, or a command such as \\tau.'))
+            'Use •, $1, or ${1:default} to place the cursor; matching numbers '
+            'are mirrored. Type a short trigger such as ta, or a command such as \\tau.'))
         hint.set_halign(Gtk.Align.START)
         hint.add_css_class('dimmed')
         hint.add_css_class('caption')
@@ -289,17 +632,6 @@ class SnippetEditorDialog(Adw.Dialog):
         self.error_label.add_css_class('error')
         self.error_label.set_visible(False)
         content.append(self.error_label)
-
-        buttons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        buttons.set_halign(Gtk.Align.END)
-        cancel = Gtk.Button(label=_('Cancel'))
-        cancel.connect('clicked', lambda _button: self.close())
-        self.save_button = Gtk.Button(label=_('Save'))
-        self.save_button.add_css_class('suggested-action')
-        self.save_button.connect('clicked', self._on_save_clicked)
-        buttons.append(cancel)
-        buttons.append(self.save_button)
-        content.append(buttons)
 
         # Return 直通主确认（docs/ui-guidelines.md §6.2）：两个 EntryRow 里按
         # Return 即触发保存（Adw.EntryRow 自带 activates-default）。
@@ -333,7 +665,7 @@ class SnippetEditorDialog(Adw.Dialog):
             self.set_error('')
             self._end_shortcut_capture()
             return True
-        if Gtk.keyval_is_modifier(keyval):
+        if Gdk.keyval_name(keyval) in MODIFIER_KEYVAL_NAMES:
             return True
         if keyval in (Gdk.keyval_from_name('BackSpace'),
                       Gdk.keyval_from_name('Delete')):

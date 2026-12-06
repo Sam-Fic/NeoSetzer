@@ -1,0 +1,237 @@
+#!/usr/bin/env python3
+# coding: utf-8
+
+# Copyright (C) 2026-present Sam-Fic
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/>
+
+'''Track tabstops and mirrored fields for one inserted snippet.'''
+
+from gi.repository import GLib
+
+from setzer.snippets.placeholders import ParsedSnippet
+
+
+class SnippetSession(object):
+    '''Navigate placeholder stops and mirror repeated tabstop numbers.
+
+    The session only touches text after the snippet was inserted.  A pending
+    mirror is flushed before moving to another stop, so fast typists do not
+    leave a half-updated ``\\begin{env} ... \\end{env}`` pair behind.
+    '''
+
+    def __init__(self, document, parsed: ParsedSnippet, start_offset: int):
+        self.document = document
+        self.buffer = document.source_buffer
+        self._completed = False
+        self._updating = False
+        self._idle_id = None
+        self._handlers = []
+        self._marks = []
+        self._groups = {}
+        self._active_number = None
+        self._active_index = 0
+
+        self._boundary_start = self._create_mark(start_offset, True)
+        self._boundary_end = self._create_mark(start_offset + len(parsed.text), False)
+
+        for occurrence in parsed.occurrences:
+            start = self._create_mark(start_offset + occurrence.start, True)
+            end = self._create_mark(start_offset + occurrence.end, False)
+            self._groups.setdefault(occurrence.number, []).append((start, end))
+        if 0 not in self._groups:
+            final = self._create_mark(start_offset + len(parsed.text), True)
+            self._groups[0] = [(final, final)]
+
+        self._stop_numbers = sorted(
+            number for number in self._groups if number > 0) + [0]
+
+        self._handlers = [
+            self.buffer.connect('changed', self._on_changed),
+            self.buffer.connect('notify::cursor-position', self._on_cursor_position),
+            self.buffer.connect('undo', self._on_undo_redo),
+            self.buffer.connect('redo', self._on_undo_redo),
+        ]
+        self._activate(self._stop_numbers[0])
+
+    def _create_mark(self, offset, left_gravity):
+        mark = self.buffer.create_mark(
+            None, self.buffer.get_iter_at_offset(max(0, offset)), left_gravity)
+        self._marks.append(mark)
+        return mark
+
+    def _mark_iter(self, mark):
+        if mark.get_deleted():
+            return None
+        return self.buffer.get_iter_at_mark(mark)
+
+    def _active_occurrence(self):
+        group = self._groups.get(self._active_number)
+        if not group or self._active_index >= len(group):
+            return None
+        return group[self._active_index]
+
+    def _activate(self, number):
+        self._flush_pending_mirror()
+        self._active_number = number
+        self._active_index = 0
+        occurrence = self._active_occurrence()
+        if occurrence is None:
+            return
+        start = self._mark_iter(occurrence[0])
+        end = self._mark_iter(occurrence[1])
+        if start is None or end is None:
+            return
+        if start.equal(end):
+            self.buffer.place_cursor(start)
+        else:
+            self.buffer.select_range(start, end)
+        self.document.scroll_cursor_onscreen()
+
+    def next_stop(self):
+        '''Move forward; return False when the session has just finished.'''
+        if self._completed:
+            return False
+        if self._active_number is None:
+            self._activate(self._stop_numbers[0])
+            return True
+        index = self._stop_numbers.index(self._active_number)
+        if index + 1 < len(self._stop_numbers):
+            next_number = self._stop_numbers[index + 1]
+            self._activate(next_number)
+            if next_number == 0:
+                self.finish()
+            return True
+        self._flush_pending_mirror()
+        self.finish()
+        return False
+
+    def previous_stop(self):
+        '''Move backward; return False when already at the first stop.'''
+        if self._completed or self._active_number is None:
+            return False
+        index = self._stop_numbers.index(self._active_number)
+        if index == 0:
+            return False
+        self._activate(self._stop_numbers[index - 1])
+        return True
+
+    def finish(self):
+        if self._completed:
+            return
+        self._completed = True
+        if self._idle_id is not None:
+            GLib.Source.remove(self._idle_id)
+            self._idle_id = None
+        for handler in self._handlers:
+            self.buffer.disconnect(handler)
+        self._handlers = []
+        for mark in self._marks:
+            try:
+                self.buffer.delete_mark(mark)
+            except (AttributeError, TypeError):
+                pass
+        self._marks = []
+        self._groups = {}
+        if getattr(self.document, 'snippet_session', None) is self:
+            self.document.snippet_session = None
+
+    def _on_changed(self, buffer):
+        if self._completed or self._updating:
+            return
+        if self._idle_id is None:
+            self._idle_id = GLib.idle_add(self._mirror)
+
+    def _on_cursor_position(self, buffer, pspec):
+        if self._completed or self._updating:
+            return
+        if not self._cursor_inside():
+            self._flush_pending_mirror()
+            self.finish()
+            return
+        self._adopt_cursor_occurrence()
+
+    def _on_undo_redo(self, buffer):
+        self.finish()
+
+    def _cursor_inside(self):
+        cursor = self.buffer.get_iter_at_mark(self.buffer.get_insert())
+        start = self._mark_iter(self._boundary_start)
+        end = self._mark_iter(self._boundary_end)
+        if start is None or end is None:
+            return False
+        return start.get_offset() <= cursor.get_offset() <= end.get_offset()
+
+    def _adopt_cursor_occurrence(self):
+        cursor_offset = self.buffer.get_iter_at_mark(
+            self.buffer.get_insert()).get_offset()
+        ordered = []
+        if self._active_number in self._groups:
+            ordered.append((self._active_number, self._groups[self._active_number]))
+        ordered.extend(
+            (number, group) for number, group in self._groups.items()
+            if number != self._active_number)
+        for number, group in ordered:
+            for index, (start_mark, end_mark) in enumerate(group):
+                start = self._mark_iter(start_mark)
+                end = self._mark_iter(end_mark)
+                if start is not None and end is not None and \
+                        start.get_offset() <= cursor_offset <= end.get_offset():
+                    if (number, index) != (self._active_number, self._active_index):
+                        self._flush_pending_mirror()
+                        self._active_number = number
+                        self._active_index = index
+                    return
+
+    def _flush_pending_mirror(self):
+        if self._idle_id is None:
+            return
+        GLib.Source.remove(self._idle_id)
+        self._idle_id = None
+        self._mirror()
+
+    def _mirror(self):
+        self._idle_id = None
+        if self._completed or self._updating or not self._active_number:
+            return False
+        occurrence = self._active_occurrence()
+        if occurrence is None:
+            return False
+        active_start = self._mark_iter(occurrence[0])
+        active_end = self._mark_iter(occurrence[1])
+        if active_start is None or active_end is None:
+            return False
+        if active_start.get_offset() > active_end.get_offset():
+            return False
+        text = self.buffer.get_text(active_start, active_end, False)
+        group = self._groups.get(self._active_number, [])
+        self._updating = True
+        try:
+            for index, (start_mark, end_mark) in enumerate(group):
+                if index == self._active_index:
+                    continue
+                start = self._mark_iter(start_mark)
+                end = self._mark_iter(end_mark)
+                if start is None or end is None:
+                    continue
+                if start.get_offset() > end.get_offset():
+                    continue
+                if self.buffer.get_text(start, end, False) == text:
+                    continue
+                self.buffer.delete(start, end)
+                start = self._mark_iter(start_mark)
+                if start is not None:
+                    self.buffer.insert(start, text)
+        finally:
+            self._updating = False
+        return False

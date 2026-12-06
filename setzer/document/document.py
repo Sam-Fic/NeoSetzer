@@ -45,6 +45,8 @@ import setzer.document.bracket_completion.bracket_completion as bracket_completi
 import setzer.document.update_matching_blocks.update_matching_blocks as update_matching_blocks
 import setzer.document.autocomplete.autocomplete as autocomplete
 import setzer.document.snippet_expansion_controller as snippet_expansion_controller
+import setzer.document.snippet_session as snippet_session
+from setzer.snippets.placeholders import parse_snippet_body
 import setzer.document.begin_end_highlight.begin_end_highlight as begin_end_highlight
 import setzer.document.spellchecking.spellchecking as spellchecking
 import setzer.document.build_diagnostics.build_diagnostics as build_diagnostics
@@ -74,6 +76,7 @@ class Document(Observable):
     def __init__(self, language):
         Observable.__init__(self)
         self.language = language
+        self.snippet_session = None
 
         self.displayname = ''
         self.filename = None
@@ -289,6 +292,7 @@ class Document(Observable):
         source_buffer，可能触发 GTK 警告）。
         '''
         self._is_shutdown = True
+        self.finish_snippet_session()
 
         # 取消尚未执行的 idle 回调；若已执行则 id 已在回调内清为 None。
         if self._deferred_features_idle_id is not None:
@@ -1130,25 +1134,37 @@ class Document(Observable):
 
     def insert_snippet_text(self, text, start_offset=None):
         '''Insert a snippet body as one undo action, replacing from start_offset.'''
+        self.finish_snippet_session()
         text = self.replace_tabs_with_spaces_if_set(text)
         insert_iter = self.source_buffer.get_iter_at_mark(self.source_buffer.get_insert())
         if start_offset is None:
             start_iter = insert_iter.copy()
+            insert_start = insert_iter.get_offset()
         else:
             start_iter = self.source_buffer.get_iter_at_offset(start_offset)
+            insert_start = start_offset
         text = self.indent_text_with_whitespace_at_iter(text, start_iter)
+        parsed = parse_snippet_body(text)
 
         self.source_buffer.begin_user_action()
         try:
             if start_offset is not None:
                 self.source_buffer.delete(start_iter, insert_iter)
                 self.source_buffer.place_cursor(start_iter)
-            self.source_buffer.insert_at_cursor(text)
+            self.source_buffer.insert_at_cursor(parsed.text)
         finally:
             self.source_buffer.end_user_action()
 
-        self.select_first_dot_around_cursor(offset_before=len(text), offset_after=0)
+        if parsed.occurrences:
+            self.snippet_session = snippet_session.SnippetSession(
+                self, parsed, insert_start)
         self.scroll_cursor_onscreen()
+
+    def finish_snippet_session(self):
+        session = self.snippet_session
+        if session is not None:
+            session.finish()
+            self.snippet_session = None
 
     def replace_tabs_with_spaces_if_set(self, text):
         if self.settings.get_value('preferences', 'spaces_instead_of_tabs'):

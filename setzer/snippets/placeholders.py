@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+# coding: utf-8
+
+# Copyright (C) 2026-present Sam-Fic
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/>
+
+'''Parse snippet bodies with ``•``, ``$1``, ``${1:default}`` placeholders.'''
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class PlaceholderOccurrence:
+    '''One rendered placeholder range relative to the inserted text.'''
+
+    number: int
+    start: int
+    end: int
+
+
+@dataclass(frozen=True)
+class ParsedSnippet:
+    text: str
+    occurrences: tuple[PlaceholderOccurrence, ...]
+
+
+@dataclass
+class _Placeholder:
+    number: int | None
+    default: str | None = None
+
+
+def _read_braced(body: str, start: int) -> tuple[str, int] | None:
+    '''Read a ``${...}`` body starting after ``${``; return content and end.'''
+    depth = 1
+    index = start
+    while index < len(body):
+        character = body[index]
+        if character == '{':
+            depth += 1
+        elif character == '}':
+            depth -= 1
+            if depth == 0:
+                return body[start:index], index + 1
+        index += 1
+    return None
+
+
+def _parse_dollar(body: str, index: int):
+    next_index = index + 1
+    if next_index >= len(body):
+        return None
+    if body[next_index].isdigit():
+        end = next_index
+        while end < len(body) and body[end].isdigit():
+            end += 1
+        return _Placeholder(int(body[next_index:end])), end
+    if body[next_index] != '{':
+        return None
+    braced = _read_braced(body, next_index + 1)
+    if braced is None:
+        return None
+    content, end = braced
+    number_text, separator, default = content.partition(':')
+    if not number_text.isdigit() and not separator:
+        number_text, pipe, choices = content.partition('|')
+        if pipe and choices.endswith('|') and number_text.isdigit():
+            default = choices[:-1].split(',')[0]
+            separator = ':'
+    if not number_text.isdigit():
+        return None
+    return _Placeholder(int(number_text), default if separator else None), end
+
+
+def parse_snippet_body(body: str) -> ParsedSnippet:
+    '''Render placeholders with their defaults and record their ranges.
+
+    Supported syntax:
+    - ``$1`` / ``${1}`` / ``${1:default}`` numbered tabstops;
+    - ``${1|first,second|}`` choices use the first value;
+    - ``$0`` final cursor;
+    - ``•`` legacy placeholder (kept as visible text, like before);
+    - ``\\$`` stays literal, so LaTeX's escaped dollar is not parsed.
+    '''
+    if not isinstance(body, str) or not body:
+        return ParsedSnippet('', ())
+
+    tokens = []
+    text_parts = []
+
+    def flush_text():
+        if text_parts:
+            tokens.append(''.join(text_parts))
+            text_parts.clear()
+
+    index = 0
+    while index < len(body):
+        character = body[index]
+        if character == '\\' and index + 1 < len(body) and body[index + 1] == '$':
+            text_parts.append('\\$')
+            index += 2
+            continue
+        if character == '•':
+            flush_text()
+            tokens.append(_Placeholder(None, '•'))
+            index += 1
+            continue
+        if character == '$':
+            parsed = _parse_dollar(body, index)
+            if parsed is not None:
+                flush_text()
+                placeholder, index = parsed
+                tokens.append(placeholder)
+                continue
+        text_parts.append(character)
+        index += 1
+    flush_text()
+
+    explicit_numbers = {
+        token.number for token in tokens
+        if isinstance(token, _Placeholder) and token.number and token.number > 0}
+    next_number = max(explicit_numbers, default=0) + 1
+    for token in tokens:
+        if isinstance(token, _Placeholder) and token.number is None:
+            token.number = next_number
+            next_number += 1
+
+    defaults = {}
+    for token in tokens:
+        if (isinstance(token, _Placeholder) and token.number and
+                token.number > 0 and token.number not in defaults and
+                token.default is not None):
+            defaults[token.number] = token.default
+
+    rendered = []
+    occurrences = []
+    length = 0
+    for token in tokens:
+        if isinstance(token, str):
+            rendered.append(token)
+            length += len(token)
+            continue
+        if token.number == 0:
+            occurrences.append(PlaceholderOccurrence(0, length, length))
+            continue
+        default = defaults.get(token.number, '')
+        start = length
+        rendered.append(default)
+        length += len(default)
+        occurrences.append(PlaceholderOccurrence(token.number, start, length))
+    return ParsedSnippet(''.join(rendered), tuple(occurrences))

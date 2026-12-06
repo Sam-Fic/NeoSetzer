@@ -103,10 +103,14 @@ class UserSnippetStoreTest(unittest.TestCase):
         self.assertEqual(loaded[0].identifier, snippet.identifier)
         self.assertEqual(loaded[0].shortcut, '')
 
-    def test_plain_trigger_is_not_offered_in_completion(self):
+    def test_plain_trigger_is_available_for_manual_completion(self):
         self.store.create('Tau', 'ta', '\\tau')
 
-        self.assertEqual(self.store.proposals_for('ta'), [])
+        proposals = self.store.proposals_for('ta')
+
+        self.assertEqual(len(proposals), 1)
+        self.assertEqual(proposals[0]['command'], 'ta')
+        self.assertEqual(proposals[0]['insert_text'], '\\tau')
         self.assertEqual(self.store.proposals_for('\\ta'), [])
 
     def test_proposals_are_casefolded_sorted_and_autocomplete_compatible(self):
@@ -357,7 +361,81 @@ class UserSnippetStoreTest(unittest.TestCase):
         self.assertEqual(self.store.list_snippets(), [updated])
 
 
+    def test_bulk_import_creates_and_skips_existing_triggers(self):
+        self.store.create('Existing', 'old', 'body')
+        entries = [
+            SimpleNamespace(name='Tau', trigger='ta', body='\\tau', shortcut=''),
+            SimpleNamespace(name='Old copy', trigger='OLD', body='changed', shortcut=''),
+        ]
+
+        summary = self.store.import_snippets(entries)
+
+        self.assertEqual(summary.imported, 1)
+        self.assertEqual(summary.skipped, 1)
+        self.assertEqual(summary.invalid, 0)
+        triggers = {snippet.trigger for snippet in self.store.list_snippets()}
+        self.assertEqual(triggers, {'old', 'ta'})
+        existing = next(s for s in self.store.list_snippets() if s.trigger == 'old')
+        self.assertEqual(existing.body, 'body')
+
+    def test_bulk_import_overwrites_existing_trigger(self):
+        created = self.store.create('Existing', 'old', 'body')
+        entries = [SimpleNamespace(
+            name='Replaced', trigger='old', body='new body', shortcut='')]
+
+        summary = self.store.import_snippets(entries, overwrite=True)
+
+        self.assertEqual(summary.updated, 1)
+        replacement = next(
+            snippet for snippet in self.store.list_snippets() if snippet.trigger == 'old')
+        self.assertEqual(replacement.identifier, created.identifier)
+        self.assertEqual(replacement.name, 'Replaced')
+        self.assertEqual(replacement.body, 'new body')
+        self.assertEqual(replacement.created_at, created.created_at)
+
+    def test_bulk_import_drops_conflicting_shortcuts_but_keeps_bodies(self):
+        self.store.create('Existing', 'old', 'body', '<Shift><Alt>e')
+        entries = [
+            SimpleNamespace(name='New', trigger='new', body='body', shortcut='<Shift><Alt>e'),
+            SimpleNamespace(name='Other', trigger='other', body='body', shortcut='<Shift><Alt>o'),
+        ]
+
+        summary = self.store.import_snippets(entries)
+
+        self.assertEqual(summary.imported, 2)
+        self.assertEqual(summary.dropped_shortcuts, 1)
+        new = next(s for s in self.store.list_snippets() if s.trigger == 'new')
+        other = next(s for s in self.store.list_snippets() if s.trigger == 'other')
+        self.assertEqual(new.shortcut, '')
+        self.assertEqual(other.shortcut, '<Shift><Alt>o')
+
+    def test_bulk_import_drops_application_reserved_shortcuts(self):
+        entries = [SimpleNamespace(
+            name='New', trigger='new', body='body', shortcut='<Control>l')]
+
+        summary = self.store.import_snippets(
+            entries, reserved_shortcuts={'<Control>l'})
+
+        self.assertEqual(summary.imported, 1)
+        self.assertEqual(summary.dropped_shortcuts, 1)
+        self.assertEqual(self.store.list_snippets()[0].shortcut, '')
+
+    def test_bulk_import_reports_invalid_records_without_writing(self):
+        entries = [
+            SimpleNamespace(name='', trigger='bad', body='body', shortcut=''),
+            SimpleNamespace(name='No body', trigger='empty', body='', shortcut=''),
+        ]
+
+        summary = self.store.import_snippets(entries)
+
+        self.assertEqual(summary.imported, 0)
+        self.assertEqual(summary.invalid, 2)
+        self.assertEqual(len(summary.errors), 2)
+        self.assertFalse(os.path.exists(self.store.index_path))
+
+
 class AutocompleteSnippetRevisionTest(unittest.TestCase):
+
     '''Execute the real update method with AST stubs, without importing GTK.'''
 
     @classmethod
@@ -391,6 +469,7 @@ class AutocompleteSnippetRevisionTest(unittest.TestCase):
             document=SimpleNamespace(get_line=lambda line: '\\s'),
             current_word_offset=0, current_word=None, last_tabbed_item=None, context=None,
             snippet_store=self.store, _last_suggestions_key=None,
+            _manual_completion=False, snippet_completion_mode='automatic',
             _get_preamble_end=lambda: None, items=[], widget=SimpleNamespace(queue_draw=Mock()),
             deactivate=Mock())
 
@@ -437,6 +516,34 @@ class AutocompleteSnippetRevisionTest(unittest.TestCase):
             proposals.assert_not_called()
         self.latex_db.get_items.assert_called_once_with('\\s', None, onlymath=True)
         self.latex_db.get_environment_items.assert_called_once_with('\\s')
+
+    def test_manual_completion_in_math_includes_plain_snippets(self):
+        self.store.create('Snippet', 'ta', '\\tau')
+        self.autocomplete.document = SimpleNamespace(get_line=lambda line: 'ta')
+        self.autocomplete.context = 'math'
+        self.autocomplete.current_word_offset = 0
+        self.autocomplete._manual_completion = True
+        self.autocomplete.snippet_completion_mode = 'manual'
+
+        self.update_suggestions(self.autocomplete)
+
+        self.assertEqual(self.autocomplete.items[0]['command'], 'ta')
+        self.assertTrue(self.autocomplete.items[0]['is_snippet'])
+        self.assertEqual(self.autocomplete.items[-1], self.latex_item)
+        self.latex_db.get_items.assert_called_once_with('ta', None, onlymath=True)
+        self.latex_db.get_environment_items.assert_not_called()
+
+    def test_manual_mode_keeps_snippets_out_of_automatic_completion(self):
+        self.store.create('Snippet', '\\snippet', 'body')
+        self.autocomplete.snippet_completion_mode = 'manual'
+
+        with patch('setzer.snippets.user_snippets.os.stat',
+                   side_effect=AssertionError('unexpected stat')), \
+                patch.object(self.store, 'proposals_for',
+                             side_effect=AssertionError('unexpected snippet query')):
+            self.update_suggestions(self.autocomplete)
+
+        self.assertEqual(self.autocomplete.items, [self.latex_item])
 
     def test_same_prefix_recovers_after_corruption(self):
         self.store.create('Snippet', '\\snippet', 'body')

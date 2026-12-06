@@ -70,6 +70,18 @@ class UserSnippet:
         }
 
 
+@dataclass(frozen=True)
+class SnippetImportSummary:
+    '''Counts and user-facing validation errors from one bulk import.'''
+
+    imported: int = 0
+    updated: int = 0
+    skipped: int = 0
+    invalid: int = 0
+    dropped_shortcuts: int = 0
+    errors: tuple[str, ...] = ()
+
+
 class UserSnippetStore:
     '''Persist and query user-defined LaTeX snippets in a versioned JSON file.'''
 
@@ -217,9 +229,123 @@ class UserSnippetStore:
         self._write_index_atomic(retained)
         return True
 
+    def import_snippets(self, entries, overwrite: bool = False,
+                        reserved_shortcuts=()) -> SnippetImportSummary:
+        '''Validate and merge imported records, writing the index only once.
+
+        Existing triggers are skipped by default.  A shortcut that collides
+        with another snippet, an application shortcut, or an imported record
+        is dropped without losing the snippet body, mirroring the editor's
+        conflict policy.
+        '''
+        snippets = self._read_index()
+        by_trigger = {snippet.trigger.casefold(): snippet for snippet in snippets}
+        used_shortcuts = {
+            normalize_accelerator(snippet.shortcut)
+            for snippet in snippets if snippet.shortcut}
+        reserved_shortcuts = {
+            normalize_accelerator(shortcut) for shortcut in reserved_shortcuts
+            if shortcut}
+        imported = updated = skipped = invalid = dropped = 0
+        errors = []
+        changed = False
+        timestamp = self._timestamp()
+
+        for entry in entries:
+            try:
+                name = self.validate_name(entry.name)
+                trigger = self.validate_trigger(entry.trigger)
+                body = self.validate_body(entry.body)
+            except (AttributeError, SnippetStoreError) as error:
+                invalid += 1
+                label = getattr(entry, 'trigger', '') or getattr(entry, 'name', '')
+                if label:
+                    errors.append('{}: {}'.format(label, error))
+                else:
+                    errors.append(str(error))
+                continue
+
+            key = trigger.casefold()
+            existing = by_trigger.get(key)
+            if existing is not None and not overwrite:
+                skipped += 1
+                continue
+
+            shortcut = ''
+            if getattr(entry, 'shortcut', ''):
+                try:
+                    shortcut = self.validate_shortcut(entry.shortcut)
+                except SnippetStoreError:
+                    dropped += 1
+            if shortcut and shortcut in reserved_shortcuts:
+                shortcut = ''
+                dropped += 1
+
+            if existing is not None:
+                previous_shortcut = normalize_accelerator(existing.shortcut)
+                if shortcut and shortcut != previous_shortcut and \
+                        shortcut in used_shortcuts:
+                    shortcut = ''
+                    dropped += 1
+                record = UserSnippet(
+                    identifier=existing.identifier,
+                    name=name,
+                    trigger=trigger,
+                    body=body,
+                    created_at=existing.created_at,
+                    updated_at=timestamp,
+                    shortcut=shortcut)
+                for index, snippet in enumerate(snippets):
+                    if snippet.identifier == existing.identifier:
+                        snippets[index] = record
+                        break
+                by_trigger[key] = record
+                used_shortcuts.discard(previous_shortcut)
+                if shortcut:
+                    used_shortcuts.add(shortcut)
+                updated += 1
+                changed = True
+                continue
+
+            if shortcut and shortcut in used_shortcuts:
+                shortcut = ''
+                dropped += 1
+            record = UserSnippet(
+                identifier=str(uuid.uuid4()),
+                name=name,
+                trigger=trigger,
+                body=body,
+                created_at=timestamp,
+                updated_at=timestamp,
+                shortcut=shortcut)
+            snippets.append(record)
+            by_trigger[key] = record
+            if shortcut:
+                used_shortcuts.add(shortcut)
+            imported += 1
+            changed = True
+
+        if changed:
+            self._write_index_atomic(snippets)
+        return SnippetImportSummary(
+            imported=imported,
+            updated=updated,
+            skipped=skipped,
+            invalid=invalid,
+            dropped_shortcuts=dropped,
+            errors=tuple(errors))
+
     def proposals_for(self, current_word: str) -> list[dict[str, Any]]:
-        '''Return autocomplete-compatible candidates matching a command prefix.'''
-        if not isinstance(current_word, str) or not current_word.startswith('\\'):
+        '''Return autocomplete-compatible candidates matching a prefix.
+
+        Plain-word triggers are included here for manually opened completion;
+        automatic completion still decides when to activate, so ordinary prose
+        is not interrupted by a popup on every letter.
+        '''
+        if not isinstance(current_word, str) or not current_word:
+            return []
+        if not current_word.startswith('\\') and \
+                not _PLAIN_TRIGGER_RE.fullmatch(current_word):
             return []
         prefix = current_word.casefold()
         try:

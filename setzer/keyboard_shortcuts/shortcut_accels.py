@@ -92,6 +92,7 @@ SETTINGS_KEY_TO_ACTION = {
     'show_about_dialog': 'win.show-about-dialog',
     'insert_table_dialog': 'win.insert-table-dialog',
     'insert_matrix_dialog': 'win.insert-matrix-dialog',
+    'insert_snippet_dialog': 'win.insert-snippet-dialog',
     'close_all_documents': 'win.close-all-documents',
     'restore_session': 'win.restore-session',
     'pin_tab': 'win.pin-tab',

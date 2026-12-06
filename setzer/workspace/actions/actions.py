@@ -137,6 +137,7 @@ class Actions(object):
         self.add_action('add-remove-packages-dialog', self.start_add_remove_packages_dialog, None)
         self.add_action('show-preamble-assistant', self.show_preamble_assistant, None)
         self.add_action('insert-image-dialog', self.start_insert_image_dialog, None)
+        self.add_action('insert-snippet-dialog', self.start_insert_snippet_dialog, None)
         self.add_action('insert-table-dialog', self.start_insert_table_dialog, None)
         self.add_action('insert-matrix-dialog', self.start_insert_matrix_dialog, None)
         self.add_action('toggle-comment', self.toggle_comment)
@@ -456,6 +457,7 @@ class Actions(object):
         # 都是可点却静默 return 的死项。
         self.actions['show-help-panel'].set_enabled(latex_target is not None)
         self.actions['add-remove-packages-dialog'].set_enabled(document_active_is_latex)
+        self.actions['insert-snippet-dialog'].set_enabled(document_active_is_latex)
         self.actions['insert-table-dialog'].set_enabled(document_active_is_latex)
         self.actions['insert-matrix-dialog'].set_enabled(document_active_is_latex)
         self.actions['redo'].set_enabled(document_active and document.source_buffer.get_can_redo())
@@ -2250,6 +2252,11 @@ Start writing here.
         document = self.workspace.get_active_document()
         if document is None or not document.is_latex_document(): return
         DialogLocator.get_dialog('insert_table').open(document)
+
+    def start_insert_snippet_dialog(self, action=None, parameter=None):
+        document = self.workspace.get_active_document()
+        if document is None or not document.is_latex_document(): return
+        DialogLocator.get_dialog('insert_snippet').open(document)
 
     def start_insert_matrix_dialog(self, action=None, parameter=None):
         document = self.workspace.get_active_document()

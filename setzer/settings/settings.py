@@ -321,6 +321,9 @@ class Settings(Observable):
         # 片段 Tab 展开：触发词恰好位于光标前时，Tab 直接展开片段。快捷键
         # 展开不受此开关影响；关闭后 Tab 恢复占位符 / 括号 / 缩进语义。
         self.defaults['preferences']['enable_snippet_tab_expansion'] = True
+        # 片段补全候选：automatic=自动补全也列出，manual=仅手动唤出的补全列出。
+        # Tab / 专属快捷键 / 插入选择器不受此设置影响。
+        self.defaults['preferences']['snippet_completion_mode'] = 'manual'
         self.defaults['preferences']['update_matching_blocks'] = True
         # 环境自动补：输入 \begin{ 时自动插入配对的 \end{}（含内容占位符）。默认关闭，避免干扰可选参数环境。
         self.defaults['preferences']['enable_environment_autocomplete'] = False
@@ -495,6 +498,7 @@ class Settings(Observable):
         # 表格生成器提供菜单和命令面板入口；不强占默认组合键，用户仍可在偏好设置中绑定。
         self.defaults['keyboard_shortcuts']['insert_table_dialog'] = ''
         self.defaults['keyboard_shortcuts']['insert_matrix_dialog'] = ''
+        self.defaults['keyboard_shortcuts']['insert_snippet_dialog'] = ''
         self.defaults['keyboard_shortcuts']['close_all_documents'] = '<Control><Shift>w'
         self.defaults['keyboard_shortcuts']['restore_session'] = '<Control><Shift>j'
         # reopen_last_closed_document：默认 Ctrl+Shift+T（浏览器式"重开标签页"惯例）。

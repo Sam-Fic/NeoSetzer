@@ -36,6 +36,10 @@ from setzer.snippets.user_snippets import SnippetStoreError, UserSnippetStore
 # re.search 每次查 re._cache 的字典开销。
 _ACTIVATE_REGEX = re.compile(r'\\[a-zA-Z0-9@]+\Z')
 
+# 手动补全（Ctrl+Space）允许从普通单词前缀取片段候选；自动补全仍只认
+# 反斜杠命令，避免每个字母都弹窗。
+_PLAIN_WORD_REGEX = re.compile(r'[A-Za-z][A-Za-z0-9]*\Z')
+
 # \begin{...} 上下文：光标在 \begin{ 的花括号内时补全环境名而非 LaTeX 命令。
 # 名字里允许 *，否则输入到 \begin{equation* 时上下文会提前失效。
 _BEGIN_REGEX = re.compile(r'\\begin\{([a-zA-Z*]*)\Z')
@@ -102,6 +106,7 @@ class Autocomplete(object):
         self.current_word_offset = None
         self.current_word = None
         self.context = None
+        self._manual_completion = False
         self.items = []
         self.last_tabbed_item = None
         self.first_item_index = None
@@ -111,6 +116,7 @@ class Autocomplete(object):
         # 提示行（UX 报告 #8）。items 为空时也保持激活，使提示行可见。
         self.db_error = False
         self.snippet_store = UserSnippetStore(ServiceLocator.get_config_folder())
+        self.snippet_completion_mode = self._get_snippet_completion_mode()
 
         # suggestions 缓存键 + idle 去抖。
         # 1) 缓存：update_suggestions 在 is_active 时由 on_document_change +
@@ -164,6 +170,15 @@ class Autocomplete(object):
                       'autocomplete_accept', 'autocomplete_cancel'):
             # 用户改了补全弹窗导航键：刷新 controller 的键位缓存（报告 #6 遗留项）。
             self.controller.refresh_nav_keys()
+        elif item == 'snippet_completion_mode':
+            self.snippet_completion_mode = self._get_snippet_completion_mode()
+            if self.is_active:
+                self.update_suggestions()
+
+    def _get_snippet_completion_mode(self):
+        mode = self.document.settings.get_value(
+            'preferences', 'snippet_completion_mode')
+        return mode if mode in ('automatic', 'manual') else 'manual'
 
     def _parse_trigger_accel(self):
         '''把偏好中的 GTK 加速器字符串解析为 (keyval, mods)，无效则为 (0, 0)。'''
@@ -217,9 +232,10 @@ class Autocomplete(object):
         if not self.is_active: return
         self.widget.queue_draw()
 
-    def activate_if_possible(self):
+    def activate_if_possible(self, manual=False):
         # No activation if autocomplete is disabled.
         if not self.is_enabled: return
+        self._manual_completion = bool(manual)
 
         # Triggered on tab, if ac is inactive,
         # also when text is inserted, if it is a single character.
@@ -263,6 +279,13 @@ class Autocomplete(object):
             self.current_word_offset = insert_iter.get_offset() - len(line_before_cursor) + matching_result.start()
             self.is_active = True
             self.update_suggestions()
+        elif manual:
+            plain_match = _PLAIN_WORD_REGEX.search(line_before_cursor)
+            if plain_match is None:
+                return
+            self.current_word_offset = insert_iter.get_offset() - len(line_before_cursor) + plain_match.start()
+            self.is_active = True
+            self.update_suggestions()
         # math mode 内输入单个字母：以该字母为前缀补全 onlymath 命令（希腊字母等）。
         elif _is_in_math_mode(line_before_cursor) and len(line_before_cursor) > 0 and line_before_cursor[-1].isalpha():
             self.context = 'math'
@@ -287,7 +310,7 @@ class Autocomplete(object):
         self.current_word_offset = None
         self.current_word = None
         self.context = None
-        self.context = None
+        self._manual_completion = False
         self.items = []
         self.last_tabbed_item = None
         self.first_item_index = None
@@ -321,14 +344,21 @@ class Autocomplete(object):
         self.db_error = (LaTeXDB.last_parse_error is not None and
                          LaTeXDB.is_dynamic_query(self.current_word))
 
+        show_snippets = (
+            self.context != 'begin' and
+            (self.snippet_completion_mode == 'automatic' or
+             self._manual_completion) and
+            (self.context != 'math' or self._manual_completion))
         snippet_revision = None
-        if self.context not in ('math', 'begin'):
+        if show_snippets:
             try:
                 snippet_revision = self.snippet_store.revision
             except SnippetStoreError:
                 # Keep completion usable and retry after a transient stat failure.
                 snippet_revision = object()
-        cache_key = (self.current_word, self.last_tabbed_item, self.context, snippet_revision)
+        cache_key = (self.current_word, self.last_tabbed_item, self.context,
+                     snippet_revision, self._manual_completion,
+                     self.snippet_completion_mode)
         if cache_key != self._last_suggestions_key:
             self._last_suggestions_key = cache_key
             if self.context == 'begin':
@@ -339,8 +369,8 @@ class Autocomplete(object):
                 # User snippets share the normal command completion context.  They
                 # intentionally precede static commands so a user-defined trigger
                 # remains discoverable even when it overlaps a LaTeX command name.
-                snippet_items = ([] if self.context == 'math' else
-                                 self.snippet_store.proposals_for(self.current_word))
+                snippet_items = (self.snippet_store.proposals_for(self.current_word)
+                                 if show_snippets else [])
                 self.items = snippet_items + latex_items
             # 文档体（\begin{document} 之后）隐藏仅 preamble 命令（报告 #7）。
             if self.context != 'begin':
@@ -601,39 +631,54 @@ class Autocomplete(object):
             close_offset = begin_offset + unclosed.end()
 
         rewrite_begin = existing_arg.strip() != end_name
-        source_buffer.begin_user_action()
+        document = self.document
+        # 片段已由 indent_text_with_whitespace_at_iter 缩进，别再让
+        # document_viewgtk 的 \begin 自动缩进叠加一级。
+        document._suppress_auto_indent = True
         try:
-            # 全程用偏移量定位：buffer 每次删除/插入都会使既有迭代器失效
-            # （GTK 报 "Invalid text buffer iterator" 警告），不能跨修改复用。
-            if rewrite_begin:
-                if close_offset > begin_offset:
-                    source_buffer.delete(source_buffer.get_iter_at_offset(begin_offset),
-                                         source_buffer.get_iter_at_offset(close_offset))
-                source_buffer.insert(source_buffer.get_iter_at_offset(begin_offset),
-                                     '\\begin{' + end_name + '}')
-                after_offset = begin_offset + len('\\begin{' + end_name + '}')
-            else:
-                after_offset = close_offset
-            if has_end:
-                self._rename_end_after(after_offset, end_name)
-                if body_dot_offset is not None:
-                    # begin 参数重写后长度变化，body 占位符随之平移。
-                    body_dot_offset += after_offset - close_offset
-            else:
-                tail = get_environment_completion_tail(end_name)
-                tail = self.document.replace_tabs_with_spaces_if_set(tail)
-                tail = self.document.indent_text_with_whitespace_at_iter(
-                    tail, source_buffer.get_iter_at_offset(begin_offset))
-                source_buffer.insert(source_buffer.get_iter_at_offset(after_offset), tail)
-                body_dot_offset = after_offset + tail.index('•')
+            source_buffer.begin_user_action()
+            try:
+                # 全程用偏移量定位：buffer 每次删除/插入都会使既有迭代器失效
+                # （GTK 报 "Invalid text buffer iterator" 警告），不能跨修改复用。
+                if rewrite_begin:
+                    if close_offset > begin_offset:
+                        source_buffer.delete(source_buffer.get_iter_at_offset(begin_offset),
+                                             source_buffer.get_iter_at_offset(close_offset))
+                    source_buffer.insert(source_buffer.get_iter_at_offset(begin_offset),
+                                         '\\begin{' + end_name + '}')
+                    after_offset = begin_offset + len('\\begin{' + end_name + '}')
+                else:
+                    after_offset = close_offset
+                if has_end:
+                    self._rename_end_after(after_offset, end_name)
+                    if body_dot_offset is not None:
+                        # begin 参数重写后长度变化，body 占位符随之平移。
+                        body_dot_offset += after_offset - close_offset
+                else:
+                    tail = get_environment_completion_tail(end_name)
+                    tail = self.document.replace_tabs_with_spaces_if_set(tail)
+                    tail = self.document.indent_text_with_whitespace_at_iter(
+                        tail, source_buffer.get_iter_at_offset(begin_offset))
+                    source_buffer.insert(source_buffer.get_iter_at_offset(after_offset), tail)
+                    body_dot_offset = after_offset + tail.index('•')
+            finally:
+                source_buffer.end_user_action()
         finally:
-            source_buffer.end_user_action()
+            document._suppress_auto_indent = False
 
-        if body_dot_offset is not None:
-            self.move_cursor_to_offset(body_dot_offset)
-            self.document.select_first_dot_around_cursor(1, 0)
-        else:
-            self.move_cursor_to_offset(after_offset)
+        if body_dot_offset is not None and self._select_dot_at(body_dot_offset):
+            return True
+        self.move_cursor_to_offset(after_offset)
+        return True
+
+    def _select_dot_at(self, offset):
+        '''精确选中 offset 处的占位符 •；输入时即替换，不会留下字面量。'''
+        source_buffer = self.source_buffer
+        dot_iter = source_buffer.get_iter_at_offset(offset)
+        if dot_iter.get_char() != '•':
+            return False
+        source_buffer.select_range(dot_iter, source_buffer.get_iter_at_offset(offset + 1))
+        self.document.scroll_cursor_onscreen()
         return True
 
     def _rename_end_after(self, offset, end_name):
@@ -667,7 +712,8 @@ class Autocomplete(object):
         ``ta`` must still be expandable there.  ``\\begin{``, cite arguments and
         normal command completion keep Tab for the popup.
         '''
-        return not self.is_active or self.context == 'math'
+        return (not self.is_active or
+                (self.context == 'math' and not self._manual_completion))
 
     def match_current_command_with_buffer(self):
         command = self.items[self.selected_item_index]['command']
@@ -694,11 +740,17 @@ class Autocomplete(object):
         # try/finally 确保 end_user_action 总被调用：若 insert_at_cursor 抛异常
         # （如 buffer 被外部修改或未来引入只读模式），不调用 end_user_action 会让
         # 后续所有编辑被合并进同一个 undo 单元，破坏撤销粒度。
-        self.source_buffer.begin_user_action()
+        # 片段已自行缩进，抑制 document_viewgtk 的 \begin 自动缩进叠加。
+        document = self.document
+        document._suppress_auto_indent = True
         try:
-            self.source_buffer.insert_at_cursor(text)
+            self.source_buffer.begin_user_action()
+            try:
+                self.source_buffer.insert_at_cursor(text)
+            finally:
+                self.source_buffer.end_user_action()
         finally:
-            self.source_buffer.end_user_action()
+            document._suppress_auto_indent = False
 
         if select_dot_and_scroll:
             self.document.select_first_dot_around_cursor(offset_before=len(text), offset_after=0)

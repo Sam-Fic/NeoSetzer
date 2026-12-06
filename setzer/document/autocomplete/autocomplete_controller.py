@@ -100,7 +100,7 @@ class AutocompleteController(object):
                 (state & modifiers) == self.trigger_mods):
             if self._ime_composing:
                 return False
-            self.autocomplete.activate_if_possible()
+            self.autocomplete.activate_if_possible(manual=True)
             if self.autocomplete.is_active:
                 return True
             return False

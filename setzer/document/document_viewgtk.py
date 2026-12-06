@@ -132,6 +132,10 @@ class DocumentView(Gtk.Box):
 
     def on_insert_text(self, buffer, location_iter, text, text_length):
         '''处理 LaTeX 感知的自动缩进。'''
+        # 补全逻辑插入多行片段时已自己缩进（indent_text_with_whitespace_at_iter），
+        # 再在这里按 \begin 加一级会把正文多缩进一层。
+        if getattr(self.document, '_suppress_auto_indent', False):
+            return
         if '\n' not in text:
             return
         if not self.document.is_latex_document():

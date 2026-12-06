@@ -1,9 +1,15 @@
 # coding: utf-8
 
+import ast
+from pathlib import Path
 import unittest
 
 from setzer.helpers.accelerators import (
-    find_accelerator_conflict, is_acceptable_shortcut, normalize_accelerator)
+    MODIFIER_KEYVAL_NAMES, find_accelerator_conflict, is_acceptable_shortcut,
+    normalize_accelerator)
+
+ROOT = Path(__file__).resolve().parents[2]
+SOURCE = ROOT / 'setzer'
 
 
 class NormalizeAcceleratorTest(unittest.TestCase):
@@ -43,6 +49,36 @@ class AcceptableShortcutTest(unittest.TestCase):
                             '<Alt>Delete'):
             with self.subTest(accelerator=accelerator):
                 self.assertFalse(is_acceptable_shortcut(accelerator))
+
+
+class ModifierKeyvalTest(unittest.TestCase):
+
+    def test_covers_modifier_keys(self):
+        for name in ('Control_L', 'Control_R', 'Shift_L', 'Alt_R',
+                     'Super_L', 'Meta_R', 'Hyper_L', 'ISO_Level3_Shift',
+                     'Caps_Lock', 'Num_Lock'):
+            with self.subTest(name=name):
+                self.assertIn(name, MODIFIER_KEYVAL_NAMES)
+
+    def test_excludes_regular_keys(self):
+        for name in ('a', 'F5', 'Tab', 'Return', 'space', None):
+            with self.subTest(name=name):
+                self.assertNotIn(name, MODIFIER_KEYVAL_NAMES)
+
+    def test_no_gtk_keyval_is_modifier_calls(self):
+        '''GTK4 没有 Gtk.keyval_is_modifier；误用曾在每次按键时抛异常。'''
+        offenders = []
+        for path in SOURCE.rglob('*.py'):
+            if '__pycache__' in path.parts:
+                continue
+            tree = ast.parse(
+                path.read_text(encoding='utf-8'), filename=str(path))
+            for node in ast.walk(tree):
+                if (isinstance(node, ast.Attribute)
+                        and node.attr == 'keyval_is_modifier'):
+                    offenders.append(
+                        '{}:{}'.format(path.relative_to(ROOT), node.lineno))
+        self.assertEqual(offenders, [], ', '.join(offenders))
 
 
 class ShortcutConflictTest(unittest.TestCase):

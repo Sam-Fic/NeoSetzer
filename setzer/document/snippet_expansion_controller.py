@@ -28,7 +28,8 @@ gi.require_version('Gtk', '4.0')
 from gi.repository import Gtk, Gdk
 
 from setzer.app.service_locator import ServiceLocator
-from setzer.helpers.accelerators import normalize_accelerator
+from setzer.helpers.accelerators import (
+    MODIFIER_KEYVAL_NAMES, normalize_accelerator)
 from setzer.snippets.snippet_expansion import (
     find_trigger_at_cursor, should_expand_on_tab, should_expand_shortcut)
 from setzer.snippets.user_snippets import SnippetStoreError, UserSnippetStore
@@ -36,6 +37,7 @@ from setzer.snippets.user_snippets import SnippetStoreError, UserSnippetStore
 
 _KEYVAL_TAB = Gdk.keyval_from_name('Tab')
 _KEYVAL_ISO_LEFT_TAB = Gdk.keyval_from_name('ISO_Left_Tab')
+_KEYVAL_ESCAPE = Gdk.keyval_from_name('Escape')
 _FUNCTION_KEYVALS = {
     Gdk.keyval_from_name('F{}'.format(number)) for number in range(1, 13)}
 
@@ -69,10 +71,28 @@ class SnippetExpansionController(object):
         modifiers = Gtk.accelerator_get_default_mod_mask()
         state_modifiers = state & modifiers
 
+        session = getattr(self.document, 'snippet_session', None)
+        if session is not None:
+            autocomplete = getattr(self.document, 'autocomplete', None)
+            if autocomplete is not None and autocomplete.is_active:
+                session = None
+        if session is not None:
+            if keyval == _KEYVAL_ESCAPE:
+                session.finish()
+                return False
+            if keyval == _KEYVAL_TAB and state_modifiers == 0:
+                if session.next_stop():
+                    return True
+                return False
+            if (keyval == _KEYVAL_ISO_LEFT_TAB or
+                    (keyval == _KEYVAL_TAB and
+                     state_modifiers == Gdk.ModifierType.SHIFT_MASK)):
+                return session.previous_stop()
+
         if keyval in (_KEYVAL_TAB, _KEYVAL_ISO_LEFT_TAB) and state_modifiers == 0:
             return self._expand_tab()
 
-        if Gtk.keyval_is_modifier(keyval):
+        if Gdk.keyval_name(keyval) in MODIFIER_KEYVAL_NAMES:
             return False
         has_modifier = bool(state_modifiers & (
             Gdk.ModifierType.CONTROL_MASK |
