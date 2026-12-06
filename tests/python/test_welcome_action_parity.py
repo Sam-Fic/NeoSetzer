@@ -75,6 +75,7 @@ class WelcomeActionParityTest(unittest.TestCase):
             'new-from-document-wizard',
             'create-example-project',
             'open-document-dialog',
+            'open-folder-dialog',
             'show-open-docs',
             'open-recent-document',
             'pin-recent-document',
@@ -118,6 +119,7 @@ class WelcomeActionParityTest(unittest.TestCase):
             'new-from-file-template',
             'create-example-project',
             'open-document-dialog',
+            'open-folder-dialog',
             'open-recent-document',
             'clear-recent-documents',
             'toggle-recent-documents',
@@ -140,6 +142,7 @@ class WelcomeActionParityTest(unittest.TestCase):
         for action in (
             'new-from-document-wizard',
             'create-example-project',
+            'open-folder-dialog',
             'show-open-docs',
             'clear-recent-documents',
         ):

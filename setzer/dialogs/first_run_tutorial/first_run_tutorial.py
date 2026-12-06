@@ -22,6 +22,7 @@ from gi.repository import Gtk, Adw, GLib
 
 from setzer.app.service_locator import ServiceLocator
 from setzer.example_project.opener import ExampleProjectOpener
+from setzer.helpers import sandbox
 from setzer.dialogs.first_run_tutorial.tutorial_content import (
     DEFAULT_SHORTCUTS,
     get_configured_shortcut,
@@ -108,6 +109,20 @@ class FirstRunTutorialDialog(object):
             self.get_shortcut_label('save_and_build'),
             self.get_shortcut_label('command_palette'),
         )
+        if sandbox.is_flatpak():
+            # Flatpak 的文件访问边界与 .deb 不同：默认只有三个 XDG 目录
+            # 与 ~/texmf。XDG 外的工程靠“打开文件夹”让 portal 导出整棵树，
+            # 不经过选择器的固定路径则要用户自己放行。首次引导必须说清，
+            # 否则用户会把“选单个文件后编译失败”当成应用缺陷。
+            tips.append((
+                'folder-symbolic',
+                _('Project folders and the sandbox'),
+                _('This Flatpak build can read Documents, Downloads and '
+                  'Desktop directly. Use Open a Folder… for projects '
+                  'elsewhere so the whole folder is shared. Custom '
+                  'TEXMFHOME paths need Flatseal or the command in '
+                  'Preferences ▸ General ▸ Flatpak access.'),
+            ))
         listbox = Gtk.ListBox()
         listbox.set_selection_mode(Gtk.SelectionMode.NONE)
         listbox.add_css_class('boxed-list')

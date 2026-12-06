@@ -276,6 +276,7 @@
 ./setzer/helpers/document_state_paths.py
 ./setzer/helpers/drawing.py
 ./setzer/helpers/file_io.py
+./setzer/helpers/folder_project.py
 ./setzer/helpers/help_search.py
 ./setzer/helpers/__init__.py
 ./setzer/helpers/interpreter_labels.py

@@ -142,7 +142,7 @@ Differences from the `.deb` build worth knowing before you switch:
 
 - WebKit is not part of the runtime, so help pages and the Typst preview open in your system browser instead of being embedded.
 - Printing to physical printers is not supported; the PDF can still be exported.
-- The bundle asks for host filesystem access and `org.freedesktop.Flatpak` bus access. That is deliberate: external viewers, Typst/Tinymist, PhiTeX and Git all run as the host's own tools, so the sandbox is not airtight by design.
+- The bundle can read Documents, Downloads and Desktop, plus `~/texmf` read-only. Projects elsewhere open through **Open a Folder…**: the file chooser hands the whole folder tree to the sandbox, and that grant survives restarts. Paths the app must use without a picker (a custom `TEXMFHOME`, a fixed external resource directory) need Flatseal or `flatpak override`; Preferences → General → Flatpak access copies that command for you. It also asks for `org.freedesktop.Flatpak` bus access because external viewers, Typst/Tinymist, PhiTeX and Git run as the host's own tools.
 
 To update, download the newer bundle and reinstall it:
 

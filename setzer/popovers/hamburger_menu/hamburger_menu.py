@@ -84,6 +84,7 @@ class HamburgerMenu(object):
         # 也不会丢失。win.new-latex-document 的默认快捷键为 Ctrl+N（可在偏好设置改）。
         section_new = Gio.Menu()
         section_new.append(_('Open a Document…'), 'win.open-document-dialog')
+        section_new.append(_('Open a Folder…'), 'win.open-folder-dialog')
         section_new.append(_('New LaTeX Document'), 'win.new-latex-document')
         section_new.append(_('New Typst Document'), 'win.new-typst-document')
         section_new.append(_('New BibTeX Document'), 'win.new-bibtex-document')

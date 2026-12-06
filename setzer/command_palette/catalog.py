@@ -79,6 +79,7 @@ COMMANDS: tuple[CommandDescriptor, ...] = (
     CommandDescriptor('open-recent-documents', _('Recent Documents'), _('File'), 'show-open-docs', ('recent', 'documents', 'switcher', 'history'), 'show_open_docs'),
     CommandDescriptor('clear-recent-documents', _('Clear All'), _('File'), 'clear-recent-documents', ('recent', 'history', 'clear')),
     CommandDescriptor('open', _('Open Document'), _('File'), 'open-document-dialog', ('file', 'open'), 'open_document'),
+    CommandDescriptor('open-folder', _('Open Folder'), _('File'), 'open-folder-dialog', ('folder', 'project', 'directory', 'open')),
     CommandDescriptor('save', _('Save'), _('File'), 'save', ('write', 'document')),
     CommandDescriptor('save-as', _('Save As'), _('File'), 'save-as', ('write', 'rename', 'document')),
     CommandDescriptor('save-all', _('Save All'), _('File'), 'save-all', ('write', 'documents')),

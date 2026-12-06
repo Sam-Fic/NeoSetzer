@@ -42,16 +42,28 @@ flatpak install flathub org.freedesktop.Sdk.Extension.texlive//25.08
 
 ## 二、沙盒里的权限模型
 
-`finish-args` 里两条关键权限：
+`finish-args` 的文件访问按「常用目录直接授权、任意目录按次授权」划分：
 
-- `--filesystem=host`：项目文件任意路径可读写。等价于「沙盒基本不隔离」——这是与 `.deb` 行为一致的前提。若收紧成 `home`，用户放在 `/srv`、`/media` 的项目直接打不开。
+- `--filesystem=xdg-documents`、`--filesystem=xdg-download`、`--filesystem=xdg-desktop`：三个 XDG 目录按真实路径读写，放在这里的工程与 `.deb` 版没有差别，最近文档与上次会话直接可用。
+- `--filesystem=xdg-templates:ro`：「从模板新建」读取用户模板。
+- `--filesystem=~/texmf:ro`：kpathsea 的默认 `TEXMFHOME`。只读即可，构建子进程只需要读用户宏包。
+- **不再使用 `--filesystem=host`。** XDG 之外的工程走菜单里的 **Open a Folder…**：文件选择器通过 document portal 把整个目录树导出给沙盒，`\input`、图片、`.bib` 与编译产物都在同一棵树里；这种授权跨会话保留（XDG Desktop Portal 的 FileChooser 文档明确写了 “stay accessible across sessions”）。
 - `--talk-name=org.freedesktop.Flatpak`：允许 `flatpak-spawn --host`。没有它，AI 终端、宿主工具探测（typst / tinymist / phitex / git）、外部终端全部静默失败。
 
-不要为「更安全」删掉这两条——删了就是功能缺失，不是加固。
+打开单个 `.tex` 时 portal 只导出那一个文件，同级文件不可见，所以多文件工程必须用 **Open a Folder…**。自定义 `TEXMFHOME`、固定在 XDG 目录之外的资源路径不在 manifest 里，用户需要自行放行：
+
+```bash
+flatpak override --user --filesystem=/path/to/dir org.cvfosammmm.NeoSetzer
+# 或用 Flatseal 的 Filesystem 页面添加
+```
+
+改完要重启应用。应用内 **Preferences ▸ General ▸ Flatpak access** 也有一条可复制的 `--filesystem=host` override 命令，供确实需要读取 XDG 之外固定路径的用户使用——默认不申请 host，避免把整个主机交给沙盒。不要为「更安全」删掉 `--talk-name=org.freedesktop.Flatpak`——删了就是宿主工具全部失效，不是加固。
 
 ## 三、沙盒内 / 宿主上的能力划分
 
 判据只有一条（`setzer/helpers/sandbox.py::spawn_argv`）：`argv[0]` 在沙盒文件系统里存不存在。存在＝沙盒内工具，直接起；不存在＝宿主路径，前面加 `flatpak-spawn --host`。
+
+texlive 扩展里的 perl 脚本（`latexmk`、`texcount`、`biber`）还多一层环境问题：扩展构建时把 RPATH 与 `@INC` 写死成 `/usr/lib/sdk/texlive/...`，作为应用扩展挂载后真实路径是 `/app/texlive`，两个目录都不在沙盒里 → perl 报 `libperl.so: cannot open shared object file`（或找不到 core 模块）。`setzer.in` 启动时调用 `sandbox.apply_texlive_perl_env()`，按 `lib/perl5/<版本>/<arch>-linux` 的实际目录动态补齐 `LD_LIBRARY_PATH` / `PERL5LIB`，必须在任何子进程启动前执行。不要往 `finish-args` 里写死带 perl 小版本的路径——扩展升级会失配。
 
 | 在沙盒里跑 | 在宿主上跑（`flatpak-spawn --host`） |
 |---|---|
@@ -60,9 +72,15 @@ flatpak install flathub org.freedesktop.Sdk.Extension.texlive//25.08
 | 内嵌终端（VTE，随包编译）、拼写检查（hunspell + enchant + pyenchant + 10 种词典） | `git`（版本控制面板）、终端模拟器、宿主浏览器 / PDF 查看器 / 文件管理器（走 portal） |
 | | `tectonic`（构建命令走 `host_fallback_argv`：沙盒内有同名工具就用沙盒的，没有才去宿主） |
 
+同一套「沙盒优先、宿主兜底」覆盖整条构建链：没装 texlive 扩展时，`latexmk` / `pdflatex` / `bibtex` / `biber` / `makeindex` / `makeglossaries` / `chktex` / `texcount` / `synctex` 都会先查宿主 PATH 再经 `flatpak-spawn --host` 启动；宿主 git（含 PhiTeX compare 的私有快照）同理。
+
+文件访问边界同样约束宿主工具：它们虽然运行在宿主，但应用传给它们的 cwd 与文件名只能是沙盒已授权的真实路径，或 **Open a Folder…** 导出的 portal 路径。宿主装的 TeX 也不会因为 `--filesystem=host` 缺失而额外受限——宿主工具本来就通过 `flatpak-spawn --host` 启动，权限问题只在“应用能否看到工程文件”。
+
+**PhiTeX 刻意不编进包**：它是 AGPL-3.0-only，分发本身允许（GPLv3 §13 明确允许与 AGPLv3 作品合并；独立进程调用更只是聚合），真正的成本是单个二进制约 174 MB、CI 每轮要额外跑 Rust 构建，而且它的发版节奏会与 NeoSetzer 耦合。宿主探测 + 首选项里的安装入口已经覆盖“装了就用”，收益不抵维护成本。
+
 TeX 引擎那一列有意做成「沙盒优先」：用户机器上同时装了发行版 TeX Live 时，构建走扩展里那份，不会一会儿宿主一会儿沙盒。
 
-好处：Typst / PhiTeX / git 与 `.deb` 版行为完全一致——宿主装了什么就能用什么，不需要往包里塞 190 MB 的 Rust 二进制。
+好处：Typst / PhiTeX / git 与 `.deb` 版行为完全一致——宿主装了什么就能用什么，不需要往包里塞 PhiTeX 那份一百多 MB 的 Rust 二进制。
 
 PhiTeX 的 `systemd-run` scope 在 Flatpak 下被主动关掉（`_scope_runner` 返回 `None`）：宿主 `systemd-run` 得把整条 watch 一起转到宿主，沙盒内的 `systemd-run` 又连不上用户 manager。退回直接启动 watch，功能不变，只是应用退出后 watch 随之结束。
 
@@ -129,6 +147,7 @@ flatpak run --command=python3 org.cvfosammmm.NeoSetzer -c \
 | 项 | 状态 | 说明 |
 |---|---|---|
 | TeX 来源 | 差异 | 需用户手动装 GB 级扩展；`tlmgr` 不可用 |
+| 文件访问范围 | 收紧 | 默认只直接放行 Documents / Downloads / Desktop、`XDG Templates`（只读）与 `~/texmf`（只读）。XDG 之外的项目用 **Open a Folder…**（portal 导出整棵树，跨会话保留）；自定义 `TEXMFHOME`、固定的 XDG 外资源路径需 Flatseal 或 `flatpak override` |
 | **打印到物理打印机** | **缺失** | 打印走 `Gtk.PrintUnixDialog` + `Gtk.PrintJob` 直连 libcups（为绕开 Ubuntu 26.04 / GNOME 50 上 portal 打印被静默丢弃的问题，见 `preview_presenter.print_pdf` 注释）。Flatpak 沙盒里没有 CUPS socket，打印机列表会是空的；导出 PDF 仍可用。要修就得在 `is_flatpak()` 时改走 portal 路径，并承担那个已知的 Papers 服务坑 |
 | 拼写检查 | **已支持** | 随包编译 hunspell → enchant → pyenchant，并带 10 种词典（`en_US` `en_GB` `de_DE` `fr_FR` `es_ES` `it_IT` `pt_PT` `nl_NL` `pl_PL` `ru_RU`）。见下面「拼写检查」一节 |
 | Typst 预览 | 降级 | WebKitGTK 不在 `org.gnome.Platform` 里。`HAS_WEBKIT=False` 时不内嵌：预览区给一个「Open preview in browser」按钮，把 Tinymist 的 `127.0.0.1:<port>` 页面交给宿主浏览器（flatpak 默认与宿主共享网络命名空间，能直连）。**实时刷新与「点预览跳源码」都保留**；丢的是内嵌显示、翻页/缩放工具栏与页码记忆。Flatpak 下额外推荐专用 Typst 编辑器（见下） |
@@ -148,13 +167,17 @@ Flatpak 构建里的降级提示会带一个指向它的链接——这不是客
 - **升 `runtime-version` 时必须同步改 `add-extensions…texlive.version`**，并在首选项文案里同步分支号；只改一个必炸，测试会拦文案那一半。
 - texlive 扩展在 Flathub 上升级大版本（如 `26.08`）后，`25.08` 分支会被保留但不再更新；等运行时换代再跟。
 - 新增宿主侧工具（新编译器、新的外部 CLI）时，走 `sandbox.which_on_host()` + `sandbox.spawn_argv()`，不要直接 `shutil.which` + `Popen`——沙盒里那条路永远返回「未安装」。
+- 改 `finish-args` 的文件访问范围时，同步 README 的 Flatpak 差异段与本节权限说明；首次引导的 Flatpak 提示也引用同一套说法，避免三处漂移。
 
 ## 八、排障
 
 | 症状 | 原因 | 处理 |
 |---|---|---|
 | 装了扩展仍报「找不到 LaTeX 解释器」 | 扩展分支与 manifest 的 ref 不一致 | `flatpak list --app --columns=application,branch` 核对是 `//25.08` |
+| 文档统计长期显示 `?`，或 biber 报 `libperl.so: cannot open shared object file` | texlive 扩展的 perl 找不到运行时库：扩展 RPATH 指向构建期 `/usr/lib/sdk/texlive`，挂载后是 `/app/texlive` | 确认 `setzer.in` 在任何子进程前调用了 `sandbox.apply_texlive_perl_env()`；扩展内 perl 在 `/app/texlive/lib/perl5/<版本>/` |
 | `pdflatex: symbol lookup error` / `GLIBC_2.4x not found` | 扩展分支的底座比运行时新 | 同上，改回与 runtime 同底座的版本 |
+| XDG 外的工程编译时报找不到 `\input` / 图片 | 用 Open a Document 选单个 `.tex` 时 portal 只导出了那一个文件 | 改用 **Open a Folder…**，让 portal 导出整个目录树；或 Flatseal 放行目录 |
+| 自定义 `TEXMFHOME` 里的宏包找不到 | 该路径不在 manifest 的默认授权里 | Flatseal / `flatpak override --user --filesystem=/path` 放行后重启 |
 | Typst / Git 面板显示未安装 | 宿主没装，或漏了 `--talk-name=org.freedesktop.Flatpak` | 先确认宿主 `which typst`；再看 finish-args |
 | 外部 PDF 查看器 / 打开文件夹无反应 | 走了 `Gio.AppInfo` 而不是 portal | 检查调用点是否都改用了 `setzer/helpers/uri_launcher.py` |
 | 首次构建卡在 `texlive` 模块 | 该模块只是 `install -d /app/texlive` 造挂载点，卡住通常是后续模块在编译 | 看 `flatpak-builder` 日志定位真实模块 |

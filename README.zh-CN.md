@@ -142,7 +142,7 @@ flatpak install flathub org.freedesktop.Sdk.Extension.texlive//25.08
 
 - WebKit 不在运行时里，帮助页与 Typst 预览改为在系统浏览器中打开，不再内嵌。
 - 打印到物理打印机不受支持；导出 PDF 仍然可以。
-- bundle 会申请宿主文件系统访问与 `org.freedesktop.Flatpak` 总线访问。这是刻意的：外部 PDF 查看器、Typst/Tinymist、PhiTeX、Git 都直接调用宿主自己的工具，所以这层沙盒按设计就不是密不透风的。
+- 沙盒默认可读 Documents、Downloads、Desktop，以及只读的 `~/texmf`。其他位置的工程用菜单里的 **Open a Folder…** 打开：文件选择器会把整个目录树交给沙盒，且授权跨重启保留。必须不经选择器直接使用的路径（自定义 `TEXMFHOME`、固定的外部资源目录）需要 Flatseal 或 `flatpak override`；偏好设置 ▸ 通用 ▸ Flatpak 访问 里可以直接复制这条命令。另外仍申请 `org.freedesktop.Flatpak` 总线权限，因为外部 PDF 查看器、Typst/Tinymist、PhiTeX、Git 都直接调用宿主自己的工具。
 
 更新方式是下载新 bundle 覆盖安装：
 
