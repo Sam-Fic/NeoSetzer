@@ -4,7 +4,7 @@
 
 | 章节 | 覆盖内容 |
 |------|----------|
-| 1 弹层与通知 | Banner、ToastOverlay、菜单生命周期 |
+| 1 弹层与通知 | Banner、ToastOverlay、菜单生命周期、Adw.Dialog 的 Esc 焦点前提 |
 | 2 行与分段控件 | ActionRow、ComboRow、Toggle / ToggleGroup、图标名 |
 | 3 顶栏与容器 | HeaderBar reparent、ScrolledWindow 中的卡片 |
 | 4 文本与绘制 | TextBuffer / TextTag、滚动判稳、离屏截图 |
@@ -42,6 +42,14 @@ content → toast_overlay → toolbar_view → dialog.set_child(...)
 临时菜单在 `closed` 中只用 `GLib.idle_add` 调度清理；idle 里先 `unparent()` 再清目标，并用 popover 身份防止旧菜单误清新菜单。编辑弹窗也要排在清理之后 present，避免 grab 冲突。先例：[ai_page.py](../../setzer/workspace/sidebar/ai_page/ai_page.py)。持久菜单在 `unmap` 时清理右键专属上下文，避免残留到 F12 菜单或下一次右键。
 
 同步 `popup()` 若因事件序列或 grab 冲突立即关闭，延迟到 `GLib.idle_add` 再弹；该延迟只用于确实冲突的入口，不全局照搬。
+
+### 1.4 Adw.Dialog 的 Esc 不是全局 shortcut，依赖焦点在弹窗内
+
+libadwaita 并没有把 Esc 注册在 `AdwDialog` 类上；同窗口弹出的 dialog 由内部 `AdwFloatingSheet` / `AdwBottomSheet` 在 `sheet_bin` 上加一个 **LOCAL** `Gtk.ShortcutController`（libadwaita 1.9.1 源码确认，`present_as_window` 的独立窗口分支才是 MANAGED scope）。LOCAL 的含义是事件必须经过该 widget：焦点在弹窗子树里时 Esc 正常关闭；焦点仍在编辑器或为空时这条 shortcut 收不到，表现为 Esc 完全没反应。
+
+修法不是在各弹窗里再挂一个 Esc 控制器（`DialogView` 曾在 CAPTURE 阶段这么干，抢先 `close()` 破坏内建关闭流程，第二次 present 后 Esc 彻底失效），而是在承载弹窗的窗口冒泡阶段兜底：没人消费 Esc 时才 `get_visible_dialog().close()`。弹窗内的 `Gtk.SearchEntry`（Esc 退出搜索）、快捷键捕获按钮、向导的 Esc 取消都在更里层先消费，不会被兜底抢走。先例：[dialog_viewgtk.py](../../setzer/dialogs/helpers/dialog_viewgtk.py) 的 `DialogEscapeController`，挂在主窗口；同样承载 `Adw.AlertDialog` 的 Agent 终端窗口也挂了一份。PDF 预览窗口没有弹窗，它的 Esc 是「取消框选/清选区 → 收回侧栏」两级语义，见 [pdf_preview_window.py](../../setzer/workspace/pdf_preview_window/pdf_preview_window.py) 的 `_on_key_pressed`。
+
+`Gtk.SearchEntry` 的 Escape 是**类级绑定**（发 `stop-search` 并返回 TRUE，void 信号按已处理计），焦点在搜索框时连冒泡兜底也收不到。可收起的搜索栏应接 `stop-search` 收起搜索态；**常驻过滤框**没有这个中间态，要显式把 Esc 还原成关闭宿主弹窗/弹层（否则该焦点位置 Esc 完全无效）：弹窗用 `close_dialog_on_stop_search(entry)`，弹层直接 `popdown()`。现役落点：命令面板、文献管理/`@string` 弹窗、新建文档向导的主题与包过滤框、PDF 内查找弹层、文档切换/选择弹层。
 
 ## 2 行与分段控件
 

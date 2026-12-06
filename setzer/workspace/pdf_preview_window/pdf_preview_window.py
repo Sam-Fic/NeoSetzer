@@ -30,12 +30,14 @@ target bar）整体 reparent 到本窗口的内容区。模型↔view 引用不�
 - 正向 sync（源→PDF）present 本窗口；反向 sync（PDF→源）present 主窗口，
   多显示器场景下让用户立刻看到跳转结果。
 - 标题跟随活动文档的 PDF 文件名。
+- Esc：有框选/选区/放大镜时先取消它们（与侧栏内一致），否则收回到侧边栏。
 '''
 
 import gi
 gi.require_version('Gtk', '4.0')
+gi.require_version('Gdk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Adw, Gtk, Gio, GLib
+from gi.repository import Adw, Gtk, Gdk, Gio, GLib
 
 import os.path
 
@@ -85,6 +87,13 @@ class PdfPreviewWindow(Adw.Window):
         # 每次 map（present）后重新布局/缩放：首帧 alloc 有效后再算一遍，
         # 不依赖固定 50ms 延时（慢机器/分数缩放下可能来不及）。
         self.connect('map', self._on_map)
+
+        # Esc：阅读器习惯是「先取消临时状态，再收起窗口」。预览视图自带的
+        # CAPTURE 控制器只覆盖焦点在视图里的情况，其余焦点位置由本控制器在
+        # 冒泡阶段接手（见 _on_key_pressed）。
+        self.escape_controller = Gtk.EventControllerKey()
+        self.escape_controller.connect('key-pressed', self._on_key_pressed)
+        self.add_controller(self.escape_controller)
 
         # 跟踪活动文档切换：重连 sync 信号 + 更新标题。
         # 仅在弹出状态下生效（_on_active_doc_changed 内判断）。
@@ -241,6 +250,31 @@ class PdfPreviewWindow(Adw.Window):
         # 关窗 → 收回到侧边栏。pop_in_preview 会把 panel 取回并隐藏本窗口。
         # 不销毁窗口对象，便于下次弹出保留几何状态（位置/大小）。
         self.workspace.pop_in_preview()
+        return True
+
+    def _on_key_pressed(self, controller, keyval, keycode, state):
+        '''Esc：弹窗 > 预览临时状态 > 收回侧边栏。
+
+        预览视图自己的 Esc 处理（取消框选、清选区、关放大镜）挂在该视图的
+        CAPTURE 阶段，只有焦点在视图里时才收到事件。焦点在工具栏或窗口上时
+        这里手动转交一次，避免「取消框选」被跳级成「收起窗口」。
+        '''
+        if keyval != Gdk.KEY_Escape:
+            return False
+        if state & Gtk.accelerator_get_default_mod_mask():
+            return False
+        dialog = self.get_visible_dialog()
+        if dialog is not None:
+            dialog.close()
+            return True
+        doc = self.workspace.get_preview_target_document()
+        preview = getattr(doc, 'preview', None) if doc is not None else None
+        preview_controller = getattr(preview, 'controller', None)
+        if preview_controller is not None and preview_controller.on_key_pressed(
+                controller, keyval, keycode, state):
+            return True
+        # 走 close-request → workspace.pop_in_preview()，窗口对象不销毁。
+        self.close()
         return True
 
     def _connect_active_preview(self):

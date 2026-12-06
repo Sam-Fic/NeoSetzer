@@ -24,6 +24,7 @@ from gi.repository import Adw
 
 from setzer.dialogs.document_wizard.pages.page import Page, PageView
 from setzer.dialogs.document_wizard.wizard_state import LANGUAGE_NONE
+from setzer.dialogs.helpers.dialog_viewgtk import close_dialog_on_stop_search
 
 
 
@@ -322,6 +323,8 @@ class GeneralSettingsPageView(PageView):
         self.packages_search_entry = Gtk.SearchEntry()
         self.packages_search_entry.set_placeholder_text(_('Search packages'))
         self.packages_search_entry.connect('search-changed', self.on_packages_search)
+        # 搜索框会消费 Esc；向导里 Esc 的语义是取消整个弹窗。
+        close_dialog_on_stop_search(self.packages_search_entry)
         self.group_packages.append(self.packages_search_entry)
 
         self.packages_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)

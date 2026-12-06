@@ -16,10 +16,8 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>
 
-import gi
-gi.require_version('Gtk', '4.0')
-
 from setzer.app.service_locator import ServiceLocator
+from setzer.dialogs.helpers.dialog_viewgtk import DialogEscapeController
 from setzer.keyboard_shortcuts.shortcut_accels import ShortcutAccels, SectionNavigationController
 from setzer.keyboard_shortcuts.shortcut_controller_document import ShortcutControllerDocument
 from setzer.keyboard_shortcuts.shortcut_controller_latex import ShortcutControllerLaTeX, register_global_accels
@@ -39,6 +37,10 @@ class Shortcuts(object):
         # document 层的移动行，application accel 做不到放行）。
         self.section_nav_controller = SectionNavigationController()
         self.main_window.add_controller(self.section_nav_controller)
+        # 弹窗 Esc 兜底：焦点不在弹窗子树里时，libadwaita 挂在 sheet_bin 的
+        # LOCAL Esc shortcut 收不到事件（详见 DialogEscapeController）。
+        self.dialog_escape_controller = DialogEscapeController(self.main_window)
+        self.main_window.add_controller(self.dialog_escape_controller)
         # LaTeX 带参动作的加速器（textbf/italic/fraction 等）是窗口级全局
         # 注册，与具体文档无关：应用启动时执行一次即可。此前随每个新建/
         # 打开的文档重复注册，实测每次 0.6-1s——是「新建文档 / 打开文件 /

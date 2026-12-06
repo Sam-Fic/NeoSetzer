@@ -23,6 +23,7 @@ from gi.repository import Gtk, Adw, GLib
 
 from setzer.dialogs.document_wizard.pages.page import Page, PageView
 from setzer.dialogs.document_wizard.beamer_themes import filter_theme_names
+from setzer.dialogs.helpers.dialog_viewgtk import close_dialog_on_stop_search
 from setzer.app.service_locator import ServiceLocator
 
 import os
@@ -146,6 +147,8 @@ class BeamerSettingsPageView(PageView):
         self.theme_search.set_placeholder_text(_('Search themes'))
         self.theme_search.set_tooltip_text(
             _('Filter the available Beamer themes by name.'))
+        # 搜索框会消费 Esc；向导里 Esc 的语义是取消整个弹窗。
+        close_dialog_on_stop_search(self.theme_search)
 
         self.themes_list = Gtk.ListBox()
         self.themes_list.set_can_focus(True)

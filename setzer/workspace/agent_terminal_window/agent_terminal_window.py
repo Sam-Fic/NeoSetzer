@@ -54,6 +54,7 @@ except (ImportError, ValueError):  # 非 X11 平台（Windows / macOS）无此 t
     GdkX11 = None
 
 from setzer.app.service_locator import ServiceLocator
+from setzer.dialogs.helpers.dialog_viewgtk import DialogEscapeController
 
 
 class AgentTerminalWindow(Adw.Window):
@@ -96,6 +97,11 @@ class AgentTerminalWindow(Adw.Window):
         self._panel = None
         # 关窗 = 结束会话 + 收回（不销毁窗口对象，保留几何状态）。
         self.connect('close-request', self._on_close_request)
+        # 关闭标签页确认是个 Adw.AlertDialog，弹在本窗口里。与主窗口同理：
+        # 焦点不在弹窗子树里时原生 Esc 失效，这里只兜底关闭可见弹窗。
+        # Esc 本身归终端进程所有，不拿来关窗口。
+        self.dialog_escape_controller = DialogEscapeController(self)
+        self.add_controller(self.dialog_escape_controller)
 
     def set_panel(self, panel):
         self._panel = panel

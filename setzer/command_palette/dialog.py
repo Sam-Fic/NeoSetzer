@@ -82,6 +82,9 @@ class CommandPaletteDialog(DialogView):
         self.search_entry.set_placeholder_text(_('Search commands'))
         self.search_entry.set_hexpand(True)
         self.search_entry.connect('search-changed', self.on_search_changed)
+        # present 后焦点常驻搜索框，Gtk.SearchEntry 会消费 Esc 并发 stop-search，
+        # 原生弹窗 Esc 收不到。启动器里的 Esc 语义就是关闭面板。
+        self.search_entry.connect('stop-search', self.on_stop_search)
         content.append(self.search_entry)
 
         self.listbox = Gtk.ListBox()
@@ -149,6 +152,9 @@ class CommandPaletteDialog(DialogView):
 
     def on_search_changed(self, entry):
         self.refresh_results()
+
+    def on_stop_search(self, entry):
+        self.close()
 
     def on_key_pressed(self, controller, keyval, keycode, state):
         # 焦点常驻搜索框（GNOME 面板惯例）：方向键只改选中，Home/End 放行给

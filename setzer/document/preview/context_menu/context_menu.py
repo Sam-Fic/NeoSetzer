@@ -340,6 +340,9 @@ class ContextMenu(Observable):
         entry.set_placeholder_text(_('Find in PDF…'))
         entry.connect('activate', self._on_search_next)
         entry.connect('search-changed', self._on_search_changed)
+        # Gtk.SearchEntry 会消费 Esc（stop-search）；重定向为关掉整个查找框，
+        # 否则焦点在输入框时 Esc 毫无反应。
+        entry.connect('stop-search', self._on_search_entry_stop)
 
         prev = Gtk.Button(icon_name='go-up-symbolic')
         prev.set_tooltip_text(_('Previous Match'))
@@ -361,6 +364,10 @@ class ContextMenu(Observable):
 
     def _on_search_closed(self, popover):
         self.current_page_number = None
+
+    def _on_search_entry_stop(self, entry):
+        if self.search_popover is not None:
+            self.search_popover.popdown()
 
     def _popup_search_in_viewport(self):
         # 搜索栏由工具栏/命令面板/右键菜单共用，没有「当前光标」；复用上一次

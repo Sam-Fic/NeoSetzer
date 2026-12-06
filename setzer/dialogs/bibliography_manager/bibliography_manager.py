@@ -172,6 +172,8 @@ class BibliographyManagerDialog(DialogView):
         self.search_entry = Gtk.SearchEntry()
         self.search_entry.set_placeholder_text(_('Search citation key, title, author, or year'))
         self.search_entry.connect('search-changed', self._on_search_changed)
+        # 常驻过滤框没有「退出搜索」中间态；Esc 应与弹窗其它位置一致 = 关闭。
+        self.search_entry.connect('stop-search', self._on_search_stop)
         left.append(self.search_entry)
 
         self.sort_keys = ('key', 'title', 'author', 'year')
@@ -683,6 +685,9 @@ class BibliographyManagerDialog(DialogView):
 
     def _on_search_changed(self, entry):
         self._refresh_entry_rows()
+
+    def _on_search_stop(self, entry):
+        self.close()
 
     def _on_sort_selected(self, selector, parameter):
         if self.store is not None:
@@ -1402,6 +1407,7 @@ class _StringsDialog(DialogView):
         self.search_entry = Gtk.SearchEntry()
         self.search_entry.set_placeholder_text(_('Search string name or value'))
         self.search_entry.connect('search-changed', self._rebuild_rows)
+        self.search_entry.connect('stop-search', self._on_search_stop)
         content.append(self.search_entry)
 
         # Adw.PreferencesPage 是官方的偏好设置滚动容器（内部自带
@@ -1464,6 +1470,9 @@ class _StringsDialog(DialogView):
                 subtitle=_('Use the + button to add one.'))
             self.group.add(empty)
             self._row_widgets.append(empty)
+
+    def _on_search_stop(self, entry):
+        self.close()
 
     def _make_row(self, item):
         row = Adw.ExpanderRow()
