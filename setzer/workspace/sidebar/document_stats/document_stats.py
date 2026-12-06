@@ -27,6 +27,7 @@ import threading
 
 import setzer.workspace.sidebar.document_stats.document_stats_viewgtk as document_stats_section_view
 import setzer.helpers.path as path_helpers
+from setzer.helpers import sandbox
 from setzer.workspace.sidebar.document_stats.stats_text import (
     format_whole_document_markup, format_current_file_markup,
     format_selection_markup,
@@ -305,7 +306,8 @@ class DocumentStats(object):
                 popen_kwargs = dict(stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
                 if sys.platform == 'win32':
                     popen_kwargs['creationflags'] = subprocess.CREATE_NO_WINDOW
-                process = subprocess.Popen(arguments, **popen_kwargs)
+                process = subprocess.Popen(
+                    sandbox.host_fallback_argv(arguments), **popen_kwargs)
             except FileNotFoundError:
                 with self.values_lock:
                     self.texcount_missing = True

@@ -54,6 +54,7 @@ from setzer.app.service_locator import ServiceLocator
 from setzer.document.build_system.builder.builder_build import build_env, popen_no_window
 import setzer.document.build_system.phitex_session.phitex_session as phitex_session
 from setzer.document.magic_comments import parse_magic_comments
+from setzer.helpers import sandbox
 
 # 构建成功到影子编译的防抖窗口：phitex live 每 150 ms 一轮，逐轮跟着跑
 # 原生引擎等于把增量优势全吃掉；合并连续脏标记，停顿一秒后才跑一轮。
@@ -377,7 +378,7 @@ class ShadowSynctexRunner:
         if fingerprint is None:
             return
         engine = detect_engine(self.tex_filename, self.output_directory)
-        if shutil.which(engine) is None:
+        if sandbox.which_on_host(engine) is None:
             return
         shadow = shadow_directory(self.folder)
         try:
@@ -432,7 +433,8 @@ class ShadowSynctexRunner:
                    os.path.basename(self.tex_filename)]
         try:
             process = popen_no_window(
-                command, cwd=os.path.dirname(self.tex_filename) or None,
+                sandbox.host_fallback_argv(command),
+                cwd=os.path.dirname(self.tex_filename) or None,
                 env=build_env(), stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL)
         except (FileNotFoundError, OSError):

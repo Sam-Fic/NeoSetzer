@@ -22,7 +22,7 @@ import subprocess
 import setzer.document.build_system.builder.builder_build as builder_build
 from setzer.app.service_locator import ServiceLocator
 from setzer.helpers.decode_output import decode_process_output
-from setzer.helpers import synctex_query
+from setzer.helpers import sandbox, synctex_query
 from setzer.helpers.synctex_folder import synctex_folder
 
 
@@ -54,6 +54,7 @@ class BuilderBackwardSync(builder_build.BuilderBuild):
         arguments.append(str(query.backward_sync_data['page']) + ':' + str(query.backward_sync_data['x']) + ':' + str(query.backward_sync_data['y']) + ':' + pdf_path)
         arguments.append('-d')
         arguments.append(synctex_dir)
+        arguments = sandbox.host_fallback_argv(arguments)
         try:
             process = builder_build.popen_no_window(arguments, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         except FileNotFoundError:

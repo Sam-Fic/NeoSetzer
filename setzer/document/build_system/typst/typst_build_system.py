@@ -59,6 +59,9 @@ class TypstBuildSystem(Observable):
         self.last_build_start_time = None
         self.document_has_been_built = False
         self.is_auto_build = False
+        # Typst 起不来时 toast 是唯一反馈；每次自动构建都发会复读，只提示
+        # 一次。引擎能跑起来后重置。
+        self._interpreter_error_notified = False
 
         self.build_log_data = {'items': list(), 'error_count': 0,
                                'warning_count': 0, 'badbox_count': 0}
@@ -177,12 +180,13 @@ class TypstBuildSystem(Observable):
         if result_blob.get('error') == 'interpreter_missing':
             self.show_build_state('')
             self.change_build_state('idle')
-            toast.show(_('Typst was not found. Install typst or set its path in Preferences.'))
+            self._notify_interpreter_error(
+                _('Typst was not found. Install typst or set its path in Preferences.'))
             return
         if result_blob.get('error') == 'interpreter_not_working':
             self.show_build_state('error')
             self.change_build_state('idle')
-            toast.show(_('Typst could not be started.'))
+            self._notify_interpreter_error(_('Typst could not be started.'))
             return
 
         pdf_filename = result_blob.get('pdf_filename')
@@ -204,6 +208,7 @@ class TypstBuildSystem(Observable):
         # 预览用 Tinymist 自带的 Web 页面：它一加载完成就能双向跳转，
         # can_sync 由 TypstWebPreview 驱动（见 update_can_sync）。
 
+        self._interpreter_error_notified = False
         error_count = self.get_error_count()
         self.show_build_state('error' if error_count > 0 else 'success')
         self.invalidate_build_log()
@@ -212,6 +217,14 @@ class TypstBuildSystem(Observable):
             ServiceLocator.get_workspace().set_build_log()
         except (AttributeError, TypeError):
             pass
+
+    def _notify_interpreter_error(self, message):
+        '''引擎故障只提示一次：这条路径没有弹窗或日志可看，toast 是唯一
+        反馈，但每轮自动构建都发就成了复读。'''
+        if self._interpreter_error_notified:
+            return
+        self._interpreter_error_notified = True
+        toast.show(message, timeout=5, key='typst_interpreter_error')
 
     # ---- 日志 / 诊断 ------------------------------------------------------
 

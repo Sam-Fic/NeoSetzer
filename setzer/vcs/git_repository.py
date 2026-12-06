@@ -67,7 +67,9 @@ def run_git(args, cwd, timeout=15):
         popen_kwargs['creationflags'] = subprocess.CREATE_NO_WINDOW
     try:
         # Flatpak 下 git 在宿主上：命令经 flatpak-spawn --host 转出去；cwd 是
-        # 宿主的项目目录，--filesystem=host 下同一路径两边可见，无需换算。
+        # 沙盒能看到的路径（XDG 目录的真实路径，或 Open a Folder 导出的
+        # /run/user/.../doc portal 路径），document portal 的 FUSE 挂载在宿主
+        # 同一位置可见，无需换算。
         result = subprocess.run(
             sandbox.host_command('git', args), **popen_kwargs)
     except (FileNotFoundError, subprocess.TimeoutExpired, OSError):

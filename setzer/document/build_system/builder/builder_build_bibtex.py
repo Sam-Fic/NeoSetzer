@@ -22,6 +22,7 @@ import subprocess
 from operator import itemgetter
 
 import setzer.document.build_system.builder.builder_build as builder_build
+from setzer.helpers import sandbox
 from setzer.app.service_locator import ServiceLocator
 
 
@@ -48,7 +49,8 @@ class BuilderBuildBibTeX(builder_build.BuilderBuild):
 
         try:
             process = builder_build.popen_group(
-                arguments, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                sandbox.host_fallback_argv(arguments),
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 cwd=output_directory, env=custom_env)
         except FileNotFoundError:
             self.cleanup_files(query)

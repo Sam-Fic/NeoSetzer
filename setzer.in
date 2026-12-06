@@ -117,6 +117,13 @@ from setzer.app.latex_db import LaTeXDB
 from setzer.settings.document_settings import DocumentSettings
 from setzer.helpers import app_log
 from setzer.helpers import debug_info
+from setzer.helpers import sandbox
+
+# Flatpak：texlive 扩展里的 perl 把 RPATH/@INC 写死在 /usr/lib/sdk/texlive，
+# 挂进应用沙盒后实际在 /app/texlive，不补这两个变量 perl 起不来，texcount /
+# latexmk / biber 全部静默失败（Document Stats 只剩问号）。必须在任何子进程
+# 启动前应用；非 Flatpak 环境没有该目录，调用是空操作。
+sandbox.apply_texlive_perl_env()
 
 # 尽早安装全局异常处理器，确保后续任何代码抛出的未捕获异常都不会静默崩溃。
 # 覆盖：主线程 (sys.excepthook)、非主线程 (threading.excepthook)、GLib 回调。

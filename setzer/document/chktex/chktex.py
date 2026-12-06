@@ -35,7 +35,6 @@
 '''
 
 import os
-import shutil
 import subprocess
 import threading
 
@@ -43,6 +42,8 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Gdk', '4.0')
 from gi.repository import Gdk, GLib, Pango
+
+from setzer.helpers import sandbox
 
 from setzer.app.service_locator import ServiceLocator
 from setzer.helpers.decode_output import decode_process_output
@@ -101,9 +102,9 @@ class ChktexLinter(object):
 
     @staticmethod
     def is_available():
-        '''chktex 是否在 PATH 上。每次现查（which 开销可忽略），
-        安装 chktex 后无需重启应用即可开启。'''
-        return shutil.which('chktex') is not None
+        '''chktex 是否在 PATH 上（Flatpak 下也问宿主）。每次现查（which 开销
+        可忽略），安装 chktex 后无需重启应用即可开启。'''
+        return sandbox.which_on_host('chktex') is not None
 
     def on_settings_changed(self, settings, parameter):
         section, item, value = parameter
@@ -161,7 +162,8 @@ class ChktexLinter(object):
                 # 系统同策略抑制（CREATE_NO_WINDOW）。
                 kwargs['creationflags'] = subprocess.CREATE_NO_WINDOW
             result = subprocess.run(
-                build_chktex_args(), input=text.encode('utf-8'), **kwargs)
+                sandbox.host_fallback_argv(build_chktex_args()),
+                input=text.encode('utf-8'), **kwargs)
         except (OSError, ValueError, subprocess.TimeoutExpired):
             return
         issues = parse_chktex_output(decode_process_output(result.stdout))

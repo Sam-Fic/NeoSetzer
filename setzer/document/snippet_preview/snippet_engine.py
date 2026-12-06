@@ -52,6 +52,7 @@ from setzer.app.service_locator import ServiceLocator
 from setzer.document.snippet_preview.snippet_cache import SnippetCache
 from setzer.document.snippet_preview.snippet_compiler import compile_snippet
 from setzer.document.snippet_preview.snippet_wrapper import cache_key
+from setzer.helpers import sandbox
 from setzer.document.snippet_preview.render import (
     RENDER_DENSITY,
     render_pdf_to_pixbuf,
@@ -69,7 +70,15 @@ class SnippetEngine(object):
         self.cache = SnippetCache(os.path.join(config_folder, cache_subdir))
         # 会话级编译工作目录：刻意不放文档目录——临时 .tex/.pdf 会触发
         # 文档目录的文件监视与重建逻辑（外部 PDF 监视等）。
-        self._work_dir = tempfile.mkdtemp(prefix=work_prefix)
+        # Flatpak 的 /tmp 是沙盒私有的，宿主引擎经 flatpak-spawn 看不到；
+        # 此时改放到应用配置目录（~/.var/app/...），宿主进程同一路径可见。
+        if sandbox.is_flatpak():
+            work_root = os.path.join(config_folder, 'snippet_preview_work')
+            os.makedirs(work_root, exist_ok=True)
+            self._work_dir = tempfile.mkdtemp(
+                prefix=work_prefix, dir=work_root)
+        else:
+            self._work_dir = tempfile.mkdtemp(prefix=work_prefix)
         self._lock = threading.Lock()
         self._running_job = None     # 工作线程正在处理的 (key, density)
         self._pending = None         # 至多一个待编译 (key, wrapped, cwd, density)
@@ -84,7 +93,7 @@ class SnippetEngine(object):
         return self.settings.get_value('preferences', 'latex_interpreter')
 
     def is_engine_available(self):
-        return shutil.which(self.get_engine_name()) is not None
+        return sandbox.which_on_host(self.get_engine_name()) is not None
 
     def get_delivery_failure_reason(self):
         '''本次投递的失败原因（'' = 未知）；仅在回调执行期间有效。
@@ -112,7 +121,7 @@ class SnippetEngine(object):
         (内容, 密度) 各自渲染与缓存（贴图缓存键 = key@密度×10）。
         '''
         engine = self.get_engine_name()
-        if shutil.which(engine) is None:
+        if sandbox.which_on_host(engine) is None:
             return None
         if density is None:
             density = RENDER_DENSITY

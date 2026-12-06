@@ -44,6 +44,8 @@ import os
 
 import subprocess
 
+from setzer.helpers import sandbox
+
 # 编辑前的正文快照目录。放在文档目录的 .neosetzer/ 下（与项目构建配置
 # build.json 同一惯例）：随文档走、应用重启后仍在——agent 跑几分钟期间
 # NeoSetzer 若重启，基线还在，下一次构建仍能出 diff。
@@ -58,6 +60,21 @@ _BASELINE_SUBDIR = os.path.join('.neosetzer', 'ai-baseline')
 #     `git status` 从此永远多一个未跟踪目录，以为是自己弄脏了仓库。
 #   * `.phitex/` 是引擎会话状态，同理。
 _SNAPSHOT_EXCLUDES = ('.neosetzer', '.phitex')
+
+
+def _snapshot_temp_root():
+    '''快照临时目录的父目录；Flatpak 下不能用 /tmp。
+
+    沙盒的 /tmp 是私有的，宿主 git（`flatpak-spawn --host`）读不到里面的
+    GIT_INDEX_FILE。缓存目录在宿主上是同一个真实路径，两边都能看见。
+    '''
+    if not sandbox.is_flatpak():
+        return None
+    root = os.path.join(
+        os.environ.get('XDG_CACHE_HOME') or os.path.expanduser('~/.cache'),
+        'neosetzer', 'phitex-snapshot')
+    os.makedirs(root, exist_ok=True)
+    return root
 
 
 def parse_compare_json(stdout):
@@ -302,7 +319,8 @@ def write_git_snapshot(directory, overrides=None, whole_repo=False):
     if whole_repo:
         try:
             found = subprocess.run(
-                ['git', '-C', workdir, 'rev-parse', '--show-toplevel'],
+                sandbox.host_command(
+                    'git', ['-C', workdir, 'rev-parse', '--show-toplevel']),
                 capture_output=True, text=True, timeout=10)
         except (OSError, subprocess.TimeoutExpired):
             return None
@@ -310,18 +328,21 @@ def write_git_snapshot(directory, overrides=None, whole_repo=False):
             return None
         root = os.path.abspath(found.stdout.strip())
 
-    tempdir = tempfile.mkdtemp(prefix='neosetzer-snapshot-')
+    tempdir = tempfile.mkdtemp(prefix='neosetzer-snapshot-',
+                               dir=_snapshot_temp_root())
     index = os.path.join(tempdir, 'index')
     env = dict(os.environ)
     env['GIT_INDEX_FILE'] = index
-    base = ['git', '-C', root,
-            '-c', 'user.name=neosetzer-snapshot', '-c', 'user.email=neosetzer@localhost']
+    base_args = ['-C', root,
+                 '-c', 'user.name=neosetzer-snapshot',
+                 '-c', 'user.email=neosetzer@localhost']
 
     def run(*arguments, input_text=None):
         try:
-            return subprocess.run(base + list(arguments), env=env,
-                                  input=input_text,
-                                  capture_output=True, text=True, timeout=30)
+            return subprocess.run(
+                sandbox.host_command('git', base_args + list(arguments)), env=env,
+                input=input_text,
+                capture_output=True, text=True, timeout=30)
         except (OSError, subprocess.TimeoutExpired):
             return None
 
@@ -383,7 +404,8 @@ def has_head_commit(directory):
         return False
     try:
         result = subprocess.run(
-            ['git', '-C', directory, 'rev-parse', '--verify', '--quiet', 'HEAD'],
+            sandbox.host_command(
+                'git', ['-C', directory, 'rev-parse', '--verify', '--quiet', 'HEAD']),
             capture_output=True, text=True, timeout=10)
     except (OSError, subprocess.TimeoutExpired):
         return False
@@ -400,7 +422,8 @@ def head_commit(directory):
         return None
     try:
         result = subprocess.run(
-            ['git', '-C', directory, 'rev-parse', '--verify', '--quiet', 'HEAD'],
+            sandbox.host_command(
+                'git', ['-C', directory, 'rev-parse', '--verify', '--quiet', 'HEAD']),
             capture_output=True, text=True, timeout=10)
     except (OSError, subprocess.TimeoutExpired):
         return None
@@ -427,7 +450,8 @@ def rev_file_text(directory, rev, basename):
         return None
     try:
         result = subprocess.run(
-            ['git', '-C', directory, 'show', '{}:{}'.format(rev, basename)],
+            sandbox.host_command(
+                'git', ['-C', directory, 'show', '{}:{}'.format(rev, basename)]),
             capture_output=True, text=True, timeout=30,
             encoding='utf-8', errors='replace')
     except (OSError, subprocess.TimeoutExpired):

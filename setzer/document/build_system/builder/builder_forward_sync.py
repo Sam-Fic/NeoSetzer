@@ -22,7 +22,7 @@ import subprocess
 import setzer.document.build_system.builder.builder_build as builder_build
 from setzer.app.service_locator import ServiceLocator
 from setzer.helpers.decode_output import decode_process_output
-from setzer.helpers import synctex_query
+from setzer.helpers import sandbox, synctex_query
 from setzer.helpers.synctex_folder import synctex_folder
 
 
@@ -67,6 +67,7 @@ class BuilderForwardSync(builder_build.BuilderBuild):
             os.path.splitext(query.tex_filename)[0] + '.pdf', synctex_dir))
         arguments.append('-d')
         arguments.append(synctex_dir)
+        arguments = sandbox.host_fallback_argv(arguments)
         try:
             process = builder_build.popen_no_window(arguments, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         except FileNotFoundError:

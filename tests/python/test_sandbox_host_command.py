@@ -13,6 +13,9 @@
 的 latexmk 被送到宿主，编译直接失败）。所以两个方向都要钉住。
 '''
 
+import os
+import shutil
+import tempfile
 import unittest
 from unittest import mock
 
@@ -202,6 +205,56 @@ class HostFallbackArgvTest(unittest.TestCase):
         # 两边都没有：保持裸命令名，让 Popen 抛 FileNotFoundError，
         # 由构建系统按「引擎缺失」提示用户。
         self.assertEqual(argv, ['tectonic', 'main.tex'])
+
+
+class TexlivePerlEnvTest(unittest.TestCase):
+    '''texlive 扩展里 perl 的运行时路径补齐（issue #8 的根因）。'''
+
+    def _texlive_tree(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        core = os.path.join(root, 'lib', 'perl5', '5.42.0',
+                            'x86_64-linux', 'CORE')
+        os.makedirs(core)
+        os.makedirs(os.path.join(root, 'lib', 'perl5', 'site_perl',
+                                 '5.42.0', 'x86_64-linux'))
+        return root
+
+    def test_discovers_perl_dirs_without_hardcoding_version(self):
+        root = self._texlive_tree()
+        env = sandbox.apply_texlive_perl_env({}, root=root)
+        libs = env['LD_LIBRARY_PATH'].split(os.pathsep)
+        incs = env['PERL5LIB'].split(os.pathsep)
+
+        self.assertIn(os.path.join(root, 'lib'), libs)
+        self.assertIn(os.path.join(root, 'lib', 'perl5', '5.42.0',
+                                   'x86_64-linux', 'CORE'), libs)
+        self.assertIn(os.path.join(root, 'lib', 'perl5', '5.42.0'), incs)
+        self.assertIn(os.path.join(root, 'lib', 'perl5', '5.42.0',
+                                   'x86_64-linux'), incs)
+        self.assertIn(os.path.join(root, 'lib', 'perl5', 'site_perl',
+                                   '5.42.0'), incs)
+        self.assertIn(os.path.join(root, 'lib', 'perl5', 'site_perl',
+                                   '5.42.0', 'x86_64-linux'), incs)
+
+    def test_missing_extension_is_noop(self):
+        env = {'LD_LIBRARY_PATH': '/existing'}
+        result = sandbox.apply_texlive_perl_env(
+            env, root='/nonexistent/texlive')
+        self.assertEqual(result, {'LD_LIBRARY_PATH': '/existing'})
+        self.assertNotIn('PERL5LIB', result)
+
+    def test_existing_values_are_kept_and_deduplicated(self):
+        root = self._texlive_tree()
+        core = os.path.join(root, 'lib', 'perl5', '5.42.0',
+                            'x86_64-linux', 'CORE')
+        env = {'LD_LIBRARY_PATH': os.pathsep.join([core, '/existing']),
+               'PERL5LIB': '/existing/perl'}
+        sandbox.apply_texlive_perl_env(env, root=root)
+        libs = env['LD_LIBRARY_PATH'].split(os.pathsep)
+        self.assertEqual(libs.count(core), 1)
+        self.assertIn('/existing', libs)
+        self.assertIn('/existing/perl', env['PERL5LIB'].split(os.pathsep))
 
 
 if __name__ == '__main__':

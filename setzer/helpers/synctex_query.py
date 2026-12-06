@@ -28,6 +28,7 @@ import subprocess
 import sys
 
 from setzer.app.service_locator import ServiceLocator
+from setzer.helpers import sandbox
 from setzer.helpers.decode_output import decode_process_output
 from setzer.helpers.synctex_folder import synctex_folder
 
@@ -88,7 +89,8 @@ def query_rectangles(tex_filename, pdf_filename, line, synctex_directory, offset
         if sys.platform == 'win32':
             # 与 builder_build.popen_no_window 同理：不弹控制台窗口。
             kwargs['creationflags'] = subprocess.CREATE_NO_WINDOW
-        process = subprocess.Popen(arguments, **kwargs)
+        process = subprocess.Popen(
+            sandbox.host_fallback_argv(arguments), **kwargs)
     except (FileNotFoundError, OSError):
         return []
     try:
@@ -156,7 +158,8 @@ def query_source_position(pdf_filename, page, x, y, synctex_directory, timeout=5
         kwargs = dict(stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         if sys.platform == 'win32':
             kwargs['creationflags'] = subprocess.CREATE_NO_WINDOW
-        process = subprocess.Popen(arguments, **kwargs)
+        process = subprocess.Popen(
+            sandbox.host_fallback_argv(arguments), **kwargs)
     except (FileNotFoundError, OSError):
         return None
     try:

@@ -21,6 +21,7 @@ import os.path
 import subprocess
 
 import setzer.document.build_system.builder.builder_build as builder_build
+from setzer.helpers import sandbox
 
 
 class BuilderBuildBiber(builder_build.BuilderBuild):
@@ -43,7 +44,8 @@ class BuilderBuildBiber(builder_build.BuilderBuild):
         custom_env['BIBINPUTS'] = source_directory + os.pathsep + custom_env.get('BIBINPUTS', '')
         try:
             process = builder_build.popen_group(
-                arguments, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                sandbox.host_fallback_argv(arguments),
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 cwd=self.get_output_directory(query), env=custom_env)
         except FileNotFoundError:
             self.cleanup_files(query)

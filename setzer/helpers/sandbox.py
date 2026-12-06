@@ -15,17 +15,26 @@
 整个模块不碰 gi，因此无 GTK 的单元测试可以直接 import（见
 tests/python/test_sandbox_host_command.py）。'''
 
+import glob
 import os
 import shlex
 import shutil
 import subprocess
 import sys
+import time
 
 
 # flatpak 自己在沙盒根上挂的标记文件，与 FLATPAK_ID 环境变量互为冗余。
 _FLATPAK_INFO_PATH = '/.flatpak-info'
 
 _cache = {'flatpak': None}
+
+# 宿主工具探测结果：name -> (path|None, checked_at)。命中缓存后 snippet
+# hover、字数统计这类高频调用不再每次 fork 一个 flatpak-spawn。未找到的
+# 结果只缓存几秒：用户可能在应用运行期间安装 chktex/texcount，不能要求
+# 重启才能发现。找到的路径缓存到进程结束（工具被卸载/移动是罕见事件）。
+_HOST_PATH_CACHE_TTL_SECONDS = 5.0
+_host_path_cache = {}
 
 
 def is_flatpak():
@@ -46,6 +55,7 @@ def is_flatpak():
 def reset_cache():
     '''清空缓存（测试与「运行中环境变了」的极端场景用）。'''
     _cache['flatpak'] = None
+    _host_path_cache.clear()
 
 
 def flatpak_spawn():
@@ -65,12 +75,30 @@ def which_on_host(name, timeout=3):
     Flatpak 里 `shutil.which` 只看沙盒 PATH，宿主装在 /usr/bin 的 typst
     完全不可见，所以用 `flatpak-spawn --host which` 探测宿主。部分宿主没
     有 `which` 二进制的极端情形，退回常见绝对路径试探。
+
+    结果按 ``_HOST_PATH_CACHE_TTL_SECONDS`` 缓存（命中路径永久缓存，未命中
+    5 秒后重试）：snippet 预览与字数统计会在每次输入/每秒调用，不能每次都
+    fork 一个 flatpak-spawn。
     '''
     if not name:
         return None
     if not is_flatpak():
         return shutil.which(name)
 
+    cached = _host_path_cache.get(name)
+    if cached is not None:
+        path, checked_at = cached
+        if (path is not None or
+                time.monotonic() - checked_at < _HOST_PATH_CACHE_TTL_SECONDS):
+            return path
+
+    path = _probe_host_path(name, timeout)
+    _host_path_cache[name] = (path, time.monotonic())
+    return path
+
+
+def _probe_host_path(name, timeout):
+    '''which_on_host 的未缓存实现。'''
     spawn = flatpak_spawn()
     if spawn is not None:
         # 先走登录 shell：`flatpak-spawn --host` 会把沙盒的环境原样带过去，
@@ -133,8 +161,8 @@ def spawn_argv(argv, flatpak=None):
 
     判据只有一条：`argv[0]` 在沙盒文件系统里存不存在。存在就是沙盒内工具
     （texlive 扩展的 latexmk、随包捆绑的 git），原样执行；不存在就必然是
-    宿主路径（`--filesystem=host` 不覆盖 /usr，宿主 /usr/bin 在沙盒里是
-    空的名字），经 `flatpak-spawn --host` 转到宿主。
+    宿主路径（宿主 /usr/bin 不在沙盒的挂载里，名字解析不到），经
+    `flatpak-spawn --host` 转到宿主。
 
     裸命令名（不含 `/`）原样返回：交给沙盒 PATH 解析，找不到就让 Popen
     抛 FileNotFoundError，由调用方按「工具缺失」处理——与 deb 包的行为
@@ -195,3 +223,72 @@ def host_command(name, args=()):
     if not is_flatpak():
         return [name] + list(args)
     return spawn_argv([which_on_host(name) or name] + list(args))
+
+
+_TEXLIVE_ROOT = '/app/texlive'
+
+
+def _texlive_perl_paths(root):
+    '''按扩展里的实际目录发现 perl 的库目录与 @INC 目录。
+
+    perl 小版本随扩展分支走，写死版本号会在扩展更新后失效，所以遍历
+    `lib/perl5/<版本>/<arch>-linux`。返回 (LD_LIBRARY_PATH 段, PERL5LIB
+    段)；扩展未安装时两者都为空。
+    '''
+    library_dirs = [os.path.join(root, 'lib')]
+    include_dirs = []
+    perl_root = os.path.join(root, 'lib', 'perl5')
+    try:
+        entries = sorted(os.listdir(perl_root))
+    except OSError:
+        return [], []
+
+    for name in entries:
+        version_dir = os.path.join(perl_root, name)
+        if name == 'site_perl' or not name[:1].isdigit():
+            continue
+        if not os.path.isdir(version_dir):
+            continue
+        include_dirs.append(version_dir)
+        for arch_dir in sorted(glob.glob(os.path.join(version_dir, '*-linux'))):
+            include_dirs.append(arch_dir)
+            core_dir = os.path.join(arch_dir, 'CORE')
+            if os.path.isdir(core_dir):
+                library_dirs.append(core_dir)
+        site_dir = os.path.join(perl_root, 'site_perl', name)
+        if os.path.isdir(site_dir):
+            include_dirs.append(site_dir)
+            include_dirs.extend(
+                sorted(glob.glob(os.path.join(site_dir, '*-linux'))))
+    return library_dirs, include_dirs
+
+
+def _prepend_env_paths(env, name, paths):
+    '''把 paths 去重前置到 env[name]，保留调用方已有的值（如终端的配置）。'''
+    merged = []
+    for path in list(paths) + [p for p in env.get(name, '').split(os.pathsep) if p]:
+        if path not in merged:
+            merged.append(path)
+    if merged:
+        env[name] = os.pathsep.join(merged)
+
+
+def apply_texlive_perl_env(env=None, root=_TEXLIVE_ROOT):
+    '''补齐 texlive 扩展里 perl 脚本的运行时搜索路径（原地修改 env）。
+
+    扩展的 perl 在构建时把 RPATH 与 @INC 写死成 /usr/lib/sdk/texlive/...；
+    作为应用扩展挂载后真实路径是 /app/texlive，两个目录都不存在 →
+    `libperl.so: cannot open shared object file` 或找不到 core 模块。
+    texcount / latexmk / biber 全是 perl 进程，一挂全挂；texcount 尤其
+    隐蔽：进程能启动并留下错误文本，统计面板只会一直显示问号。
+
+    deb / Windows / macOS 上没有 /app/texlive，函数直接返回，不做任何事。
+    '''
+    if env is None:
+        env = os.environ
+    library_dirs, include_dirs = _texlive_perl_paths(root)
+    if not include_dirs:
+        return env
+    _prepend_env_paths(env, 'LD_LIBRARY_PATH', library_dirs)
+    _prepend_env_paths(env, 'PERL5LIB', include_dirs)
+    return env

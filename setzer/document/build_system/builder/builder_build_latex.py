@@ -85,7 +85,7 @@ class BuilderBuildLaTeX(builder_build.BuilderBuild):
             if enable_synctex:
                 build_command += ' --synctex'
             build_command += ' "'
-        elif query.build_data['use_latexmk'] and shutil.which('latexmk') is not None:
+        elif query.build_data['use_latexmk'] and sandbox.which_on_host('latexmk') is not None:
             # 构建时再探测一次 latexmk 是否可用：use_latexmk 默认开启后，
             # 未安装 latexmk 的用户第一次编译不应撞上报错——原实现里
             # latexmk 引发的 FileNotFoundError 会以用户所选引擎的名字弹
