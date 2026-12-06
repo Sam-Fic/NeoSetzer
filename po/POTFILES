@@ -284,6 +284,7 @@
 ./setzer/helpers/folder_project.py
 ./setzer/helpers/help_search.py
 ./setzer/helpers/__init__.py
+./setzer/helpers/install_prompts.py
 ./setzer/helpers/interpreter_labels.py
 ./setzer/helpers/malloc_trim.py
 ./setzer/helpers/observable.py

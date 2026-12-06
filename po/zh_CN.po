@@ -2089,7 +2089,7 @@ msgstr "使用 Latexmk"
 
 #: setzer/dialogs/document_properties/document_properties_viewgtk.py:98
 msgid "Use latexmk instead of running the engine directly"
-msgstr "latexmk"
+msgstr "使用 latexmk，而非直接运行引擎"
 
 #: setzer/dialogs/document_properties/document_properties_viewgtk.py:104
 msgid "Cleanup Build Files"

@@ -9,7 +9,7 @@ msgstr ""
 "#-#-#-#-#  sources.pot (NeoSetzer 92)  #-#-#-#-#\n"
 "Project-Id-Version: NeoSetzer 92\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-06 22:29+0800\n"
+"POT-Creation-Date: 2026-12-07 00:55+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -20,7 +20,7 @@ msgstr ""
 "#-#-#-#-#  latexdb.pot (NeoSetzer 92)  #-#-#-#-#\n"
 "Project-Id-Version: NeoSetzer 92\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-06 22:29+0800\n"
+"POT-Creation-Date: 2026-12-07 00:55+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -469,13 +469,13 @@ msgstr ""
 #: setzer/dialogs/go_to_line/go_to_line.py:41
 #: setzer/dialogs/go_to_page/go_to_page.py:42
 #: setzer/dialogs/interpreter_missing/interpreter_missing.py:74
-#: setzer/dialogs/preferences/pages/page_appearance.py:245
-#: setzer/dialogs/preferences/pages/page_appearance.py:403
-#: setzer/dialogs/preferences/pages/page_appearance.py:452
-#: setzer/dialogs/preferences/pages/page_appearance.py:715
-#: setzer/dialogs/preferences/pages/page_appearance.py:1059
+#: setzer/dialogs/preferences/pages/page_appearance.py:241
+#: setzer/dialogs/preferences/pages/page_appearance.py:399
+#: setzer/dialogs/preferences/pages/page_appearance.py:434
+#: setzer/dialogs/preferences/pages/page_appearance.py:697
+#: setzer/dialogs/preferences/pages/page_appearance.py:1021
 #: setzer/dialogs/preferences/pages/page_build_system.py:592
-#: setzer/dialogs/preferences/pages/page_build_system.py:898
+#: setzer/dialogs/preferences/pages/page_build_system.py:868
 #: setzer/dialogs/preferences/pages/page_editor.py:787
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:418
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:507
@@ -630,7 +630,7 @@ msgid "Use a Template…"
 msgstr ""
 
 #: setzer/command_palette/catalog.py:78
-#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:144
+#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:302
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:96
 #: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:306
 msgid "Create Example Project…"
@@ -665,7 +665,7 @@ msgstr ""
 #: setzer/dialogs/close_confirmation/close_confirmation.py:60
 #: setzer/dialogs/document_wizard/document_wizard.py:369
 #: setzer/dialogs/document_wizard/document_wizard.py:396
-#: setzer/dialogs/preferences/pages/page_appearance.py:1062
+#: setzer/dialogs/preferences/pages/page_appearance.py:1024
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:182
 #: setzer/dialogs/preferences/pages/page_snippets.py:568
 #: setzer/dialogs/project_build_configuration_viewgtk.py:162
@@ -988,7 +988,7 @@ msgstr ""
 #: setzer/command_palette/catalog.py:145
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:466
 #: setzer/dialogs/document_wizard/pages/page_general_settings.py:346
-#: setzer/dialogs/preferences/pages/page_appearance.py:807
+#: setzer/dialogs/preferences/pages/page_appearance.py:789
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:205
 msgid "Preview"
 msgstr ""
@@ -2089,7 +2089,7 @@ msgid "Auto Build"
 msgstr ""
 
 #: setzer/dialogs/document_properties/document_properties_viewgtk.py:97
-#: setzer/dialogs/preferences/pages/page_build_system.py:1216
+#: setzer/dialogs/preferences/pages/page_build_system.py:1186
 msgid "Use latexmk"
 msgstr ""
 
@@ -2309,7 +2309,7 @@ msgstr ""
 #: setzer/dialogs/document_wizard/pages/page_beamer_settings.py:173
 #: setzer/dialogs/document_wizard/pages/page_letter_settings.py:349
 #: setzer/dialogs/document_wizard/pages/page_standard_settings.py:165
-#: setzer/dialogs/preferences/pages/page_build_system.py:1205
+#: setzer/dialogs/preferences/pages/page_build_system.py:1175
 msgid "Options"
 msgstr ""
 
@@ -2508,7 +2508,7 @@ msgstr ""
 #: setzer/dialogs/document_wizard/pages/page_general_settings.py:206
 #: setzer/dialogs/document_wizard/pages/page_general_settings.py:259
 #: setzer/dialogs/include_latex_file/include_latex_file_viewgtk.py:106
-#: setzer/dialogs/preferences/pages/page_build_system.py:1360
+#: setzer/dialogs/preferences/pages/page_build_system.py:1330
 msgid "recommended"
 msgstr ""
 
@@ -2585,7 +2585,7 @@ msgstr ""
 #: setzer/dialogs/document_wizard/pages/page_general_settings.py:229
 #: setzer/dialogs/document_wizard/pages/page_general_settings.py:233
 #: setzer/dialogs/document_wizard/pages/page_general_settings.py:363
-#: setzer/dialogs/preferences/pages/page_appearance.py:778
+#: setzer/dialogs/preferences/pages/page_appearance.py:760
 #: setzer/dialogs/preferences/pages/page_editor.py:1111
 msgid "Language"
 msgstr ""
@@ -3178,31 +3178,199 @@ msgstr ""
 msgid "Could not export project package: {error}"
 msgstr ""
 
-#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:59
+#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:71
+#: setzer/dialogs/preferences/pages/page_appearance.py:934
+msgid "Flatpak setup and troubleshooting"
+msgstr ""
+
+#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:72
+#: setzer/dialogs/preferences/pages/page_appearance.py:940
+msgid "Getting started"
+msgstr ""
+
+#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:82
+msgid "Start Writing"
+msgstr ""
+
+#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:175
 #: setzer/workspace/headerbar/headerbar_viewgtk.py:185
 msgid "Welcome to NeoSetzer"
 msgstr ""
 
-#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:69
-msgid "Start Writing"
-msgstr ""
-
-#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:97
+#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:176
 msgid ""
-"Start with a document, then build and preview it. You can reopen these tips "
-"at any time from Preferences."
+"Start with a document, then build and preview it. You can reopen this guide "
+"from Preferences."
 msgstr ""
 
-#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:119
-msgid "Project folders and the sandbox"
+#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:190
+msgid "TeX engines"
 msgstr ""
 
-#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:120
+#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:191
 msgid ""
-"This Flatpak build can read Documents, Downloads and Desktop directly. Use "
-"Open a Folder… for projects elsewhere so the whole folder is shared. Custom "
-"TEXMFHOME paths need Flatseal or the command in Preferences ▸ General ▸ "
-"Flatpak access."
+"NeoSetzer builds PDFs with a TeX engine. The Flatpak package does not "
+"include one."
+msgstr ""
+
+#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:196
+msgid "TeX Live"
+msgstr ""
+
+#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:197
+#, python-brace-format
+msgid ""
+"NeoSetzer uses the Flatpak TeX Live extension or a TeX installation on your "
+"host. If you have neither, install the extension once (3–4 GB), then restart "
+"NeoSetzer: {command}"
+msgstr ""
+
+#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:203
+msgid "Copy the install command"
+msgstr ""
+
+#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:207
+msgid "PhiTeX (optional)"
+msgstr ""
+
+#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:208
+msgid ""
+"A fast incremental compiler with live preview. Install it natively on your "
+"host so phitex is on PATH (other Flatpak apps are not visible), then choose "
+"PhiTeX in Preferences ▸ Build System."
+msgstr ""
+
+#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:214
+#: setzer/dialogs/preferences/pages/page_build_system.py:1012
+#: setzer/dialogs/preferences/pages/page_build_system.py:1016
+#: setzer/dialogs/preferences/pages/page_build_system.py:1099
+#: setzer/dialogs/preferences/pages/page_build_system.py:1120
+msgid "Copy the installation instructions to the clipboard"
+msgstr ""
+
+#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:215
+#: setzer/dialogs/preferences/pages/page_build_system.py:1021
+msgid "Get PhiTeX"
+msgstr ""
+
+#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:219
+msgid "TeX packages"
+msgstr ""
+
+#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:220
+msgid ""
+"The TeX Live extension is read-only, so tlmgr cannot install into it. Put "
+"extra packages in ~/texmf."
+msgstr ""
+
+#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:230
+msgid "Project folders"
+msgstr ""
+
+#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:231
+msgid "The Flatpak sandbox can read only some folders by default."
+msgstr ""
+
+#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:236
+msgid "Default folders"
+msgstr ""
+
+#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:237
+msgid ""
+"Documents, Downloads and Desktop are available directly. ~/texmf is read-"
+"only for personal TeX packages."
+msgstr ""
+
+#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:241
+msgid "Projects elsewhere"
+msgstr ""
+
+#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:242
+msgid ""
+"Use File ▸ Open a Folder… so the whole folder tree is shared with the "
+"sandbox. Opening a single .tex file shares only that file. The grant "
+"survives restarts."
+msgstr ""
+
+#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:247
+msgid "Fixed paths outside those folders"
+msgstr ""
+
+#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:248
+#, python-brace-format
+msgid ""
+"Only if a tool must read a fixed path without the file chooser: run "
+"{command} in a terminal (replace the path), then restart NeoSetzer. Flatseal "
+"can also do this."
+msgstr ""
+
+#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:261
+msgid "Host tools and known differences"
+msgstr ""
+
+#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:262
+msgid ""
+"These features need something outside the sandbox, or work differently in "
+"the Flatpak build."
+msgstr ""
+
+#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:267
+msgid "Host tools"
+msgstr ""
+
+#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:268
+msgid ""
+"Typst, Tinymist, Git and AI agent CLIs run from your host. Install native "
+"host versions and NeoSetzer finds them automatically. Other Flatpak apps are "
+"not visible to the sandbox."
+msgstr ""
+
+#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:274
+msgid "Printing"
+msgstr ""
+
+#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:275
+msgid ""
+"Printing to a physical printer is unavailable. Use File ▸ Export PDF As… and "
+"print the PDF from another app."
+msgstr ""
+
+#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:280
+msgid "Typst preview and Help"
+msgstr ""
+
+#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:281
+msgid ""
+"They open in your system browser because WebKit is not bundled. Typst "
+"preview still refreshes and supports click-to-source."
+msgstr ""
+
+#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:292
+msgid "Try it"
+msgstr ""
+
+#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:293
+msgid ""
+"Create the example project to see the whole workflow, or start writing your "
+"own document."
+msgstr ""
+
+#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:296
+msgid "You can reopen this guide from Preferences."
+msgstr ""
+
+#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:312
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:81
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:83
+msgid "Back"
+msgstr ""
+
+#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:316
+msgid "Next"
+msgstr ""
+
+#: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:382
+msgid "Copy the command"
 msgstr ""
 
 #: setzer/dialogs/first_run_tutorial/tutorial_content.py:58
@@ -4449,7 +4617,8 @@ msgid "Send selection to AI agent"
 msgstr ""
 
 #: setzer/dialogs/open_document/open_document.py:39
-#: setzer/dialogs/preferences/pages/page_appearance.py:798
+#: setzer/dialogs/preferences/pages/page_appearance.py:780
+#: setzer/dialogs/preferences/pages/page_appearance.py:942
 #: setzer/dialogs/preferences/pages/page_editor.py:1121
 #: setzer/document/preview/preview_controller.py:1163
 #: setzer/workspace/actions/actions.py:756
@@ -4513,396 +4682,371 @@ msgstr ""
 msgid "_Add packages"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:243
+#: setzer/dialogs/preferences/pages/page_appearance.py:239
 msgid "Restart required"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:244
+#: setzer/dialogs/preferences/pages/page_appearance.py:240
 msgid "The new language will take effect after the application is restarted."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:246
+#: setzer/dialogs/preferences/pages/page_appearance.py:242
 msgid "Restart"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:322
-#: setzer/dialogs/preferences/pages/page_appearance.py:994
+#: setzer/dialogs/preferences/pages/page_appearance.py:318
+#: setzer/dialogs/preferences/pages/page_appearance.py:956
 msgid "Export settings"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:349
+#: setzer/dialogs/preferences/pages/page_appearance.py:345
 msgid "Could not export settings: {}"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:355
-#: setzer/dialogs/preferences/pages/page_appearance.py:1002
+#: setzer/dialogs/preferences/pages/page_appearance.py:351
+#: setzer/dialogs/preferences/pages/page_appearance.py:964
 msgid "Import settings"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:375
+#: setzer/dialogs/preferences/pages/page_appearance.py:371
 msgid "Could not read settings file: {}"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:378
+#: setzer/dialogs/preferences/pages/page_appearance.py:374
 msgid "Invalid settings file."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:397
+#: setzer/dialogs/preferences/pages/page_appearance.py:393
 msgid "Settings imported. Reopen preferences to see all changes."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:401
+#: setzer/dialogs/preferences/pages/page_appearance.py:397
 msgid "Reset all preferences?"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:402
+#: setzer/dialogs/preferences/pages/page_appearance.py:398
 msgid "Keyboard shortcuts and window layout are kept."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:404
-#: setzer/dialogs/preferences/pages/page_appearance.py:453
-#: setzer/dialogs/preferences/pages/page_appearance.py:716
-#: setzer/dialogs/preferences/pages/page_appearance.py:1011
+#: setzer/dialogs/preferences/pages/page_appearance.py:400
+#: setzer/dialogs/preferences/pages/page_appearance.py:435
+#: setzer/dialogs/preferences/pages/page_appearance.py:698
+#: setzer/dialogs/preferences/pages/page_appearance.py:973
 #: setzer/dialogs/preferences/pages/page_build_system.py:593
 #: setzer/dialogs/preferences/pages/page_editor.py:788
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:508
 msgid "Reset"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:418
-#: setzer/dialogs/preferences/pages/page_appearance.py:503
+#: setzer/dialogs/preferences/pages/page_appearance.py:414
+#: setzer/dialogs/preferences/pages/page_appearance.py:485
 msgid "Preferences reset. Reopen preferences to see all changes."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:445
-#: setzer/dialogs/preferences/pages/page_appearance.py:712
+#: setzer/dialogs/preferences/pages/page_appearance.py:427
+#: setzer/dialogs/preferences/pages/page_appearance.py:694
 #: setzer/dialogs/preferences/pages/page_build_system.py:591
 #: setzer/dialogs/preferences/pages/page_editor.py:786
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:506
 msgid "Reset to defaults?"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:450
+#: setzer/dialogs/preferences/pages/page_appearance.py:432
 msgid ""
 "This resets the settings on this page, including the preview and sidebar "
 "widths. AI settings and keyboard shortcuts are not affected."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:501
+#: setzer/dialogs/preferences/pages/page_appearance.py:483
 msgid ""
 "Preferences reset. Restart the application to apply the language change."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:582
+#: setzer/dialogs/preferences/pages/page_appearance.py:564
 msgid "(active)"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:586
+#: setzer/dialogs/preferences/pages/page_appearance.py:568
 msgid "built-in"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:588
+#: setzer/dialogs/preferences/pages/page_appearance.py:570
 msgid "custom"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:591
+#: setzer/dialogs/preferences/pages/page_appearance.py:573
 msgid "installed"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:593
+#: setzer/dialogs/preferences/pages/page_appearance.py:575
 msgid "not installed"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:602
-#: setzer/dialogs/preferences/pages/page_appearance.py:604
+#: setzer/dialogs/preferences/pages/page_appearance.py:584
+#: setzer/dialogs/preferences/pages/page_appearance.py:586
 msgid "Remove this custom tool"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:622
+#: setzer/dialogs/preferences/pages/page_appearance.py:604
 msgid "No trusted directories yet"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:623
+#: setzer/dialogs/preferences/pages/page_appearance.py:605
 msgid "Check \"Don't ask again\" in the preview dialog to add one."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:636
-#: setzer/dialogs/preferences/pages/page_appearance.py:638
+#: setzer/dialogs/preferences/pages/page_appearance.py:618
+#: setzer/dialogs/preferences/pages/page_appearance.py:620
 msgid "Remove from trusted list"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:649
+#: setzer/dialogs/preferences/pages/page_appearance.py:631
 msgid "The AI agent is turned off."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:713
+#: setzer/dialogs/preferences/pages/page_appearance.py:695
 msgid ""
 "All AI agent settings will be restored to their default values. Custom tools "
 "and trusted directories will be removed."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:747
+#: setzer/dialogs/preferences/pages/page_appearance.py:729
 msgid "General"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:753
+#: setzer/dialogs/preferences/pages/page_appearance.py:735
 msgid "Theme"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:757
+#: setzer/dialogs/preferences/pages/page_appearance.py:739
 msgid "Color scheme"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:766
+#: setzer/dialogs/preferences/pages/page_appearance.py:748
 msgid "Animations"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:770
+#: setzer/dialogs/preferences/pages/page_appearance.py:752
 msgid "Reduce animations"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:772
+#: setzer/dialogs/preferences/pages/page_appearance.py:754
 msgid ""
 "Turn off sidebar sliding, fading and list scrolling animations. Window "
 "opening and closing animations are not affected."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:782
+#: setzer/dialogs/preferences/pages/page_appearance.py:764
 msgid "Interface language"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:783
+#: setzer/dialogs/preferences/pages/page_appearance.py:765
 msgid "Changes take effect after the application is restarted."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:792
+#: setzer/dialogs/preferences/pages/page_appearance.py:774
 msgid "On startup"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:819
+#: setzer/dialogs/preferences/pages/page_appearance.py:801
 msgid "Preview sidebar width"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:820
+#: setzer/dialogs/preferences/pages/page_appearance.py:802
 msgid "Percentage of the window width allocated to the PDF preview."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:829
+#: setzer/dialogs/preferences/pages/page_appearance.py:811
 msgid "Match PDF colors to theme"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:835
+#: setzer/dialogs/preferences/pages/page_appearance.py:817
 msgid "Default zoom"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:837
+#: setzer/dialogs/preferences/pages/page_appearance.py:819
 msgid ""
 "Default zoom mode for the PDF preview. Fit width fills the preview width; "
 "Fit text width fits the text column; Fit height fills the preview height; "
 "Manual starts at 100%."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:841
+#: setzer/dialogs/preferences/pages/page_appearance.py:823
 msgid "Fit width"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:842
+#: setzer/dialogs/preferences/pages/page_appearance.py:824
 msgid "Fit text width"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:843
+#: setzer/dialogs/preferences/pages/page_appearance.py:825
 msgid "Fit height"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:844
+#: setzer/dialogs/preferences/pages/page_appearance.py:826
 msgid "Manual (100%)"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:851
+#: setzer/dialogs/preferences/pages/page_appearance.py:833
 msgid "Sidebar"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:863
+#: setzer/dialogs/preferences/pages/page_appearance.py:845
 #: setzer/widgets/split_resize_handle.py:109
 msgid "Sidebar width"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:864
+#: setzer/dialogs/preferences/pages/page_appearance.py:846
 msgid "Percentage of the window width allocated to the sidebar."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:872
-msgid "Flatpak access"
-msgstr ""
-
-#: setzer/dialogs/preferences/pages/page_appearance.py:874
-msgid ""
-"This build can read Documents, Downloads, Desktop and ~/texmf. Use Open a "
-"Folder… for projects elsewhere. Only if a fixed path outside these folders "
-"is required, grant all host files with the command below; this widens the "
-"sandbox to every host file. Restart NeoSetzer afterwards."
-msgstr ""
-
-#: setzer/dialogs/preferences/pages/page_appearance.py:882
-msgid "Allow all host files"
-msgstr ""
-
-#: setzer/dialogs/preferences/pages/page_appearance.py:884
-msgid "Copy the command, run it in a terminal, then restart NeoSetzer."
-msgstr ""
-
-#: setzer/dialogs/preferences/pages/page_appearance.py:889
-msgid "Copy the command that allows all host files"
-msgstr ""
-
-#: setzer/dialogs/preferences/pages/page_appearance.py:901
+#: setzer/dialogs/preferences/pages/page_appearance.py:854
 msgid "AI settings"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:905
+#: setzer/dialogs/preferences/pages/page_appearance.py:858
 msgid "Enable AI agent"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:906
+#: setzer/dialogs/preferences/pages/page_appearance.py:859
 msgid ""
 "Enables AI Fix in the build log dialog and the agent terminal button in the "
 "header bar"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:910
+#: setzer/dialogs/preferences/pages/page_appearance.py:863
 msgid "Embed agent terminal in the sidebar"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:914
+#: setzer/dialogs/preferences/pages/page_appearance.py:867
 msgid ""
 "Run the agent in the AI Agent sidebar page and keep one session across sends"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:917
+#: setzer/dialogs/preferences/pages/page_appearance.py:870
 msgid ""
 "Embedded terminal (VTE) is not available on this system; an external "
 "terminal is used instead"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:921
+#: setzer/dialogs/preferences/pages/page_appearance.py:874
 msgid "Show document changes as a diff"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:923
+#: setzer/dialogs/preferences/pages/page_appearance.py:876
 msgid ""
 "Snapshot the document as a baseline and show the typeset changes since then "
 "(needs PhiTeX)"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:928
+#: setzer/dialogs/preferences/pages/page_appearance.py:881
 msgid "Active agent tool"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:929
+#: setzer/dialogs/preferences/pages/page_appearance.py:882
 msgid "Used by AI Fix and the agent terminal"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:935
+#: setzer/dialogs/preferences/pages/page_appearance.py:888
 msgid "Terminal command"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:937
+#: setzer/dialogs/preferences/pages/page_appearance.py:890
 msgid ""
 "Leave empty to detect automatically (gnome-terminal / xterm / konsole / …). "
 "Under Flatpak, flatpak-spawn --host is added automatically."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:943
+#: setzer/dialogs/preferences/pages/page_appearance.py:896
 msgid "Agent tools"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:944
+#: setzer/dialogs/preferences/pages/page_appearance.py:897
 msgid ""
 "Built-in presets cannot be removed. Add a custom tool to integrate other "
 "Agent CLIs."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:950
-#: setzer/dialogs/preferences/pages/page_appearance.py:952
+#: setzer/dialogs/preferences/pages/page_appearance.py:903
+#: setzer/dialogs/preferences/pages/page_appearance.py:905
 msgid "Add a custom tool"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:957
+#: setzer/dialogs/preferences/pages/page_appearance.py:910
 msgid "Trusted directories"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:958
+#: setzer/dialogs/preferences/pages/page_appearance.py:911
 msgid ""
 "Directories where the preview dialog is skipped. Click delete to revoke "
 "trust for a project."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:968
+#: setzer/dialogs/preferences/pages/page_appearance.py:921
 msgid "Reset AI settings"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:975
-msgid "First-run tutorial"
+#: setzer/dialogs/preferences/pages/page_appearance.py:935
+msgid "Open the Flatpak setup guide"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:979
-msgid "Show the tutorial again"
+#: setzer/dialogs/preferences/pages/page_appearance.py:937
+msgid "TeX Live, PhiTeX, project folders, host tools and known differences."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:980
-#: setzer/workspace/sidebar/git/git_section.py:627
-msgid "Show"
+#: setzer/dialogs/preferences/pages/page_appearance.py:941
+msgid "Open the getting-started guide"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:988
+#: setzer/dialogs/preferences/pages/page_appearance.py:950
 msgid "Backup and restore"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:989
+#: setzer/dialogs/preferences/pages/page_appearance.py:951
 msgid ""
 "Export your preferences and keyboard shortcuts to a file, or import them on "
 "another machine."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:995
+#: setzer/dialogs/preferences/pages/page_appearance.py:957
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:723
 msgid "Export"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:1003
+#: setzer/dialogs/preferences/pages/page_appearance.py:965
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:730
 #: setzer/dialogs/preferences/pages/page_snippets.py:203
 msgid "Import"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:1010
+#: setzer/dialogs/preferences/pages/page_appearance.py:972
 msgid "Reset all preferences"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:1022
-#: setzer/dialogs/preferences/pages/page_build_system.py:1384
+#: setzer/dialogs/preferences/pages/page_appearance.py:984
+#: setzer/dialogs/preferences/pages/page_build_system.py:1354
 #: setzer/dialogs/preferences/pages/page_editor.py:1342
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:736
 msgid "Reset to defaults"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:1038
+#: setzer/dialogs/preferences/pages/page_appearance.py:1000
 msgid "Add custom tool"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:1073
+#: setzer/dialogs/preferences/pages/page_appearance.py:1035
 msgid "Tool name (unique)"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:1077
+#: setzer/dialogs/preferences/pages/page_appearance.py:1039
 msgid "Executable (such as aider)"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:1081
+#: setzer/dialogs/preferences/pages/page_appearance.py:1043
 msgid "Headed command template"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:1083
+#: setzer/dialogs/preferences/pages/page_appearance.py:1045
 #, python-brace-format
 msgid ""
 "Space-separated args. Use {prompt} / {file} / {cwd} as placeholders. "
@@ -4975,7 +5119,7 @@ msgid "{command} not found"
 msgstr ""
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:330
-#: setzer/dialogs/preferences/pages/page_build_system.py:1127
+#: setzer/dialogs/preferences/pages/page_build_system.py:1097
 msgid "Install it, choose its executable, or add its directory to PATH."
 msgstr ""
 
@@ -5041,88 +5185,57 @@ msgid ""
 "one with the new setting."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:808
-msgid ""
-"Install PhiTeX on this computer for me: https://github.com/accl-kaust/PhiTeX "
-"— a separately built TeX engine I want to use as the LaTeX interpreter in "
-"NeoSetzer. Choose whatever is appropriate for this operating system, verify "
-"what you download, and install it so that `phitex` is on PATH for my user "
-"account without sudo and without writing into system directories. Then check "
-"it works and show me what you did. Do not compile PhiTeX into NeoSetzer or "
-"bundle it in a NeoSetzer package."
-msgstr ""
-
-#: setzer/dialogs/preferences/pages/page_build_system.py:821
-msgid ""
-"Install Typst on this computer for me: https://github.com/typst/typst — the "
-"compiler NeoSetzer uses to build Typst documents. Choose whatever is "
-"appropriate for this operating system, verify what you download, and install "
-"it so that `typst` is on PATH for my user account without sudo and without "
-"writing into system directories. Then check it works and show me what you "
-"did."
-msgstr ""
-
-#: setzer/dialogs/preferences/pages/page_build_system.py:828
-msgid ""
-"Install Tinymist on this computer for me: https://github.com/Myriad-Dreamin/"
-"tinymist — the language server NeoSetzer uses for Typst completion, live "
-"diagnostics and live preview. Choose whatever is appropriate for this "
-"operating system, verify what you download, and install it so that "
-"`tinymist` is on PATH for my user account without sudo and without writing "
-"into system directories. Then check it works and show me what you did."
-msgstr ""
-
-#: setzer/dialogs/preferences/pages/page_build_system.py:857
+#: setzer/dialogs/preferences/pages/page_build_system.py:827
 msgid "Not found"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:884
+#: setzer/dialogs/preferences/pages/page_build_system.py:854
 msgid "Could not change PhiTeX’s update check setting."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:896
+#: setzer/dialogs/preferences/pages/page_build_system.py:866
 msgid "Upgrade PhiTeX?"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:897
+#: setzer/dialogs/preferences/pages/page_build_system.py:867
 msgid ""
 "PhiTeX will download its latest release, verify it and replace its own "
 "binary. NeoSetzer does not download anything. Running sessions are ended so "
 "the next build uses the new version."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:899
-#: setzer/dialogs/preferences/pages/page_build_system.py:1079
+#: setzer/dialogs/preferences/pages/page_build_system.py:869
+#: setzer/dialogs/preferences/pages/page_build_system.py:1049
 msgid "Upgrade"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:919
+#: setzer/dialogs/preferences/pages/page_build_system.py:889
 #, python-brace-format
 msgid "PhiTeX upgraded: {message}"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:920
+#: setzer/dialogs/preferences/pages/page_build_system.py:890
 msgid "PhiTeX upgraded."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:922
+#: setzer/dialogs/preferences/pages/page_build_system.py:892
 msgid "PhiTeX could not be upgraded: the command did not run."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:924
+#: setzer/dialogs/preferences/pages/page_build_system.py:894
 #, python-brace-format
 msgid "PhiTeX could not be upgraded: {message}"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1000
+#: setzer/dialogs/preferences/pages/page_build_system.py:970
 msgid "Build system"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1004
+#: setzer/dialogs/preferences/pages/page_build_system.py:974
 msgid "LaTeX interpreter"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1017
+#: setzer/dialogs/preferences/pages/page_build_system.py:987
 msgid ""
 "No LaTeX interpreter found. To install interpreters in Flatpak, open a "
 "terminal and run the following command:\n"
@@ -5132,14 +5245,14 @@ msgid ""
 "a Folder… so the sandbox can access the whole project tree."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1022
+#: setzer/dialogs/preferences/pages/page_build_system.py:992
 msgid ""
 "No LaTeX interpreter found. For instructions on installing LaTeX see <a "
 "href=\"https://en.wikibooks.org/wiki/LaTeX/Installation\">https://"
 "en.wikibooks.org/wiki/LaTeX/Installation</a>"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1023
+#: setzer/dialogs/preferences/pages/page_build_system.py:993
 msgid ""
 "Please note: the Tectonic backend uses only the V1 command-line interface. "
 "Tectonic.toml configuration files are ignored. For custom build "
@@ -5147,396 +5260,385 @@ msgid ""
 "tectonic-typesetting.github.io/tectonic/\">Tectonic documentation</a>)."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1027
+#: setzer/dialogs/preferences/pages/page_build_system.py:997
 msgid ""
 "PhiTeX builds once to a fixpoint (BibTeX, biber and makeindex included), so "
 "the latexmk options below do not apply. Its PDF is byte-identical to "
 "pdfLaTeX’s, but LuaLaTeX is not supported yet."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1030
+#: setzer/dialogs/preferences/pages/page_build_system.py:1000
 #: setzer/dialogs/project_build_configuration_viewgtk.py:230
 msgid "Interpreter"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1037
+#: setzer/dialogs/preferences/pages/page_build_system.py:1007
 msgid "Install PhiTeX"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1038
+#: setzer/dialogs/preferences/pages/page_build_system.py:1008
 msgid ""
 "Not found on this machine. Copy the instructions and hand them to an AI "
 "agent, or open the project page to install it yourself."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1042
-#: setzer/dialogs/preferences/pages/page_build_system.py:1046
-#: setzer/dialogs/preferences/pages/page_build_system.py:1129
-#: setzer/dialogs/preferences/pages/page_build_system.py:1150
-msgid "Copy the installation instructions to the clipboard"
-msgstr ""
-
-#: setzer/dialogs/preferences/pages/page_build_system.py:1051
-msgid "Get PhiTeX"
-msgstr ""
-
-#: setzer/dialogs/preferences/pages/page_build_system.py:1060
+#: setzer/dialogs/preferences/pages/page_build_system.py:1030
 msgid "PhiTeX"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1066
+#: setzer/dialogs/preferences/pages/page_build_system.py:1036
 msgid "Version"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1070
+#: setzer/dialogs/preferences/pages/page_build_system.py:1040
 msgid "Let PhiTeX check for updates"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1071
+#: setzer/dialogs/preferences/pages/page_build_system.py:1041
 msgid ""
 "PhiTeX checks at most once a day, on its own, from its own binary. NeoSetzer "
 "never downloads or queries anything for it."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1075
+#: setzer/dialogs/preferences/pages/page_build_system.py:1045
 msgid "Upgrade to the latest release"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1078
+#: setzer/dialogs/preferences/pages/page_build_system.py:1048
 msgid ""
 "PhiTeX downloads and verifies its own release. NeoSetzer only runs the "
 "command."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1088
+#: setzer/dialogs/preferences/pages/page_build_system.py:1058
 msgid "Release notes and downloads"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1089
+#: setzer/dialogs/preferences/pages/page_build_system.py:1059
 msgid "Read what changed in each version, or download an installer yourself."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1091
+#: setzer/dialogs/preferences/pages/page_build_system.py:1061
 #: setzer/dialogs/update_page/update_page.py:182
 #: setzer/dialogs/update_page/update_page.py:204
 msgid "Open Releases Page"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1096
+#: setzer/dialogs/preferences/pages/page_build_system.py:1066
 msgid ""
 "Running PhiTeX sessions are ended after an upgrade, so the next build starts "
 "on the new version."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1099
+#: setzer/dialogs/preferences/pages/page_build_system.py:1069
 #: setzer/document/build_widget/build_widget.py:211
 msgid "Typst"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1101
+#: setzer/dialogs/preferences/pages/page_build_system.py:1071
 msgid ""
 "No configuration is needed when typst and tinymist are on PATH. Leave an "
 "executable field empty to find it automatically."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1106
+#: setzer/dialogs/preferences/pages/page_build_system.py:1076
 msgid "Typst executable"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1108
+#: setzer/dialogs/preferences/pages/page_build_system.py:1078
 msgid "Leave empty to search PATH for typst."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1117
-#: setzer/dialogs/preferences/pages/page_build_system.py:1177
+#: setzer/dialogs/preferences/pages/page_build_system.py:1087
+#: setzer/dialogs/preferences/pages/page_build_system.py:1147
 msgid "Clear custom path and search PATH"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1121
-#: setzer/dialogs/preferences/pages/page_build_system.py:1181
+#: setzer/dialogs/preferences/pages/page_build_system.py:1091
+#: setzer/dialogs/preferences/pages/page_build_system.py:1151
 msgid "Choose executable"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1125
+#: setzer/dialogs/preferences/pages/page_build_system.py:1095
 msgid "Typst not found"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1132
+#: setzer/dialogs/preferences/pages/page_build_system.py:1102
 msgid "Get Typst"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1139
+#: setzer/dialogs/preferences/pages/page_build_system.py:1109
 msgid "Use Tinymist language server"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1141
+#: setzer/dialogs/preferences/pages/page_build_system.py:1111
 msgid ""
 "Adds completion, hover, go-to-definition, live diagnostics and live preview "
 "for Typst documents."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1146
+#: setzer/dialogs/preferences/pages/page_build_system.py:1116
 msgid "Tinymist not found"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1148
+#: setzer/dialogs/preferences/pages/page_build_system.py:1118
 msgid ""
 "Typst builds still work without Tinymist. Install it for language features "
 "and live preview."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1153
+#: setzer/dialogs/preferences/pages/page_build_system.py:1123
 msgid "Get Tinymist"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1160
+#: setzer/dialogs/preferences/pages/page_build_system.py:1130
 msgid "Advanced Typst options"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1162
+#: setzer/dialogs/preferences/pages/page_build_system.py:1132
 msgid "Additional compile arguments, font directories and Tinymist path"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1166
+#: setzer/dialogs/preferences/pages/page_build_system.py:1136
 msgid "Tinymist executable"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1168
+#: setzer/dialogs/preferences/pages/page_build_system.py:1138
 msgid ""
 "Leave empty to search PATH for tinymist. Changes apply to newly started "
 "language server sessions."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1185
+#: setzer/dialogs/preferences/pages/page_build_system.py:1155
 msgid "Additional compile arguments"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1187
+#: setzer/dialogs/preferences/pages/page_build_system.py:1157
 msgid ""
 "Shell-style arguments appended to typst compile, for example: --input "
 "stage=final"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1191
+#: setzer/dialogs/preferences/pages/page_build_system.py:1161
 msgid "Font directories"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1193
+#: setzer/dialogs/preferences/pages/page_build_system.py:1163
 msgid ""
 "Directories to search for fonts, separated by the system path separator. Use "
 "the folder button to add one."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1197
+#: setzer/dialogs/preferences/pages/page_build_system.py:1167
 msgid "Clear font directories"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1201
+#: setzer/dialogs/preferences/pages/page_build_system.py:1171
 msgid "Add font directory"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1210
+#: setzer/dialogs/preferences/pages/page_build_system.py:1180
 msgid "Remove helper files after building"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1212
+#: setzer/dialogs/preferences/pages/page_build_system.py:1182
 msgid ""
 "The .log, .dvi and similar helper files are deleted once the PDF is built."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1220
+#: setzer/dialogs/preferences/pages/page_build_system.py:1190
 msgid "Keep a PhiTeX session running"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1221
+#: setzer/dialogs/preferences/pages/page_build_system.py:1191
 msgid ""
 "Rebuild only what the edit affects by reusing one running PhiTeX process per "
 "document. Turning this off re-starts PhiTeX for every build, which "
 "recompiles the whole document each time."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1231
+#: setzer/dialogs/preferences/pages/page_build_system.py:1201
 msgid "Precise SyncTeX in the background"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1232
+#: setzer/dialogs/preferences/pages/page_build_system.py:1202
 msgid ""
 "Only when the PhiTeX session is off: rebuild SyncTeX with the native TeX "
 "engine in the background for accurate PDF-selection mapping. Jumping uses "
 "PhiTeX's own source map while the session runs."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1240
+#: setzer/dialogs/preferences/pages/page_build_system.py:1210
 msgid "PhiTeX sessions after quitting"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1241
+#: setzer/dialogs/preferences/pages/page_build_system.py:1211
 msgid ""
 "A running session makes the next build start instantly. A kept session stays "
 "in the background until you close the document."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1243
+#: setzer/dialogs/preferences/pages/page_build_system.py:1213
 msgid "Keep only the preview document"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1244
+#: setzer/dialogs/preferences/pages/page_build_system.py:1214
 msgid "Keep every open document"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1245
+#: setzer/dialogs/preferences/pages/page_build_system.py:1215
 msgid "Stop all sessions"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1255
+#: setzer/dialogs/preferences/pages/page_build_system.py:1225
 msgid "Output chain"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1258
+#: setzer/dialogs/preferences/pages/page_build_system.py:1228
 msgid ""
 "Needed by PSTricks and psfrag; the interpreter choice is bypassed on this "
 "route."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1260
+#: setzer/dialogs/preferences/pages/page_build_system.py:1230
 msgid "Direct PDF"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1261
+#: setzer/dialogs/preferences/pages/page_build_system.py:1231
 msgid "PDF via PostScript (DVI → dvips → ps2pdf)"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1267
+#: setzer/dialogs/preferences/pages/page_build_system.py:1237
 msgid "Generate SyncTeX for preview sync"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1268
+#: setzer/dialogs/preferences/pages/page_build_system.py:1238
 msgid ""
 "Enables forward/reverse sync between editor and PDF preview. Disabling makes "
 "builds slightly faster."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1272
+#: setzer/dialogs/preferences/pages/page_build_system.py:1242
 msgid "Elapsed-time counter on the build button"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1275
+#: setzer/dialogs/preferences/pages/page_build_system.py:1245
 msgid ""
 "Shown automatically for slower interpreters; hidden with PhiTeX live builds."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1277
+#: setzer/dialogs/preferences/pages/page_build_system.py:1247
 msgid "Show once the build passes a second"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1278
+#: setzer/dialogs/preferences/pages/page_build_system.py:1248
 msgid "Always show"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1279
+#: setzer/dialogs/preferences/pages/page_build_system.py:1249
 msgid "Never show"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1285
+#: setzer/dialogs/preferences/pages/page_build_system.py:1255
 msgid "Auto build"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1289
+#: setzer/dialogs/preferences/pages/page_build_system.py:1259
 msgid "Automatically build and save after changes"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1290
+#: setzer/dialogs/preferences/pages/page_build_system.py:1260
 msgid ""
 "When you stop typing, the document is saved and rebuilt after a short delay."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1294
+#: setzer/dialogs/preferences/pages/page_build_system.py:1264
 msgid "Delay (seconds)"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1296
+#: setzer/dialogs/preferences/pages/page_build_system.py:1266
 msgid "Shorter delays update the preview faster but use more CPU while typing."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1307
+#: setzer/dialogs/preferences/pages/page_build_system.py:1277
 msgid "Pop up build log on auto-build errors"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1309
+#: setzer/dialogs/preferences/pages/page_build_system.py:1279
 msgid ""
 "When auto-build is on, automatically show the build log when errors occur. "
 "Disable to avoid interruptions while typing."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1320
+#: setzer/dialogs/preferences/pages/page_build_system.py:1290
 msgid "Automatically show build log"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1322
+#: setzer/dialogs/preferences/pages/page_build_system.py:1292
 msgid "Only when errors occur"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1323
+#: setzer/dialogs/preferences/pages/page_build_system.py:1293
 msgid "On errors and warnings"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1324
+#: setzer/dialogs/preferences/pages/page_build_system.py:1294
 msgid "On errors, warnings and badboxes"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1325
+#: setzer/dialogs/preferences/pages/page_build_system.py:1295
 msgid "Never"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1331
+#: setzer/dialogs/preferences/pages/page_build_system.py:1301
 msgid "Embedded system commands"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1350
+#: setzer/dialogs/preferences/pages/page_build_system.py:1320
 msgid ""
 "Warning: enable this only if you have to. It can cause security problems "
 "when building files from untrusted sources."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1358
+#: setzer/dialogs/preferences/pages/page_build_system.py:1328
 msgid "System commands"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1360
+#: setzer/dialogs/preferences/pages/page_build_system.py:1330
 msgid "Disable"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1361
+#: setzer/dialogs/preferences/pages/page_build_system.py:1331
 msgid "Enable restricted \\write18{SHELL COMMAND}"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1362
+#: setzer/dialogs/preferences/pages/page_build_system.py:1332
 msgid "Fully enable \\write18{SHELL COMMAND}"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1369
+#: setzer/dialogs/preferences/pages/page_build_system.py:1339
 msgid "Personal TeX tree"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1370
+#: setzer/dialogs/preferences/pages/page_build_system.py:1340
 msgid ""
 "Directory with your own packages, classes and bibliography styles (kpathsea "
 "TEXMFHOME). Applied to every build; leave empty to use your environment or "
 "the TeX Live default (~/texmf)."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1372
+#: setzer/dialogs/preferences/pages/page_build_system.py:1342
 msgid ""
 "The Flatpak build reads ~/texmf and the standard document folders directly. "
-"A custom path outside them needs Flatseal or a flatpak override; see "
-"Preferences ▸ General ▸ Flatpak access."
+"A custom path outside them needs Flatseal or a flatpak override; the first-"
+"run guide has a copyable command."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1377
+#: setzer/dialogs/preferences/pages/page_build_system.py:1347
 msgid "TEXMFHOME directory"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1378
+#: setzer/dialogs/preferences/pages/page_build_system.py:1348
 msgid "A leading \"~\" is expanded to your home folder. Example: ~/.texmf"
 msgstr ""
 
@@ -7860,6 +7962,37 @@ msgid_plural "{n} warnings"
 msgstr[0] ""
 msgstr[1] ""
 
+#: setzer/helpers/install_prompts.py:19
+msgid ""
+"Install PhiTeX on this computer for me: https://github.com/accl-kaust/PhiTeX "
+"— a separately built TeX engine I want to use as the LaTeX interpreter in "
+"NeoSetzer. Choose whatever is appropriate for this operating system, verify "
+"what you download, and install it so that `phitex` is on PATH for my user "
+"account without sudo and without writing into system directories. Then check "
+"it works and show me what you did. Do not compile PhiTeX into NeoSetzer or "
+"bundle it in a NeoSetzer package."
+msgstr ""
+
+#: setzer/helpers/install_prompts.py:30
+msgid ""
+"Install Typst on this computer for me: https://github.com/typst/typst — the "
+"compiler NeoSetzer uses to build Typst documents. Choose whatever is "
+"appropriate for this operating system, verify what you download, and install "
+"it so that `typst` is on PATH for my user account without sudo and without "
+"writing into system directories. Then check it works and show me what you "
+"did."
+msgstr ""
+
+#: setzer/helpers/install_prompts.py:40
+msgid ""
+"Install Tinymist on this computer for me: https://github.com/Myriad-Dreamin/"
+"tinymist — the language server NeoSetzer uses for Typst completion, live "
+"diagnostics and live preview. Choose whatever is appropriate for this "
+"operating system, verify what you download, and install it so that "
+"`tinymist` is on PATH for my user account without sudo and without writing "
+"into system directories. Then check it works and show me what you did."
+msgstr ""
+
 #: setzer/helpers/interpreter_labels.py:23
 msgid "from the document’s % !TEX program comment"
 msgstr ""
@@ -8975,11 +9108,6 @@ msgstr ""
 msgid "Scroll to top"
 msgstr ""
 
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:81
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:83
-msgid "Back"
-msgstr ""
-
 #: setzer/workspace/help_panel/help_panel_viewgtk.py:88
 #: setzer/workspace/help_panel/help_panel_viewgtk.py:90
 msgid "Forward"
@@ -9554,6 +9682,10 @@ msgstr ""
 #: setzer/workspace/sidebar/git/git_section.py:626
 #: setzer/workspace/sidebar/git/git_section.py:636
 msgid "AI is committing in the background…"
+msgstr ""
+
+#: setzer/workspace/sidebar/git/git_section.py:627
+msgid "Show"
 msgstr ""
 
 #: setzer/workspace/sidebar/git/git_section.py:750
