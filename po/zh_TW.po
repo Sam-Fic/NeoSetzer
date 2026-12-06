@@ -1158,7 +1158,7 @@ msgstr "致謝"
 
 #: setzer/dialogs/about/about.py:99
 msgid "translator-credits"
-msgstr "Sam-Fic <https://github.com/Sam-Fic>"
+msgstr "繁體中文翻譯：NeoSetzer 貢獻者"
 
 #: setzer/dialogs/add_remove_packages/add_remove_packages_viewgtk.py:35
 #: setzer/popovers/shortcutsbar/document_menu.py:39

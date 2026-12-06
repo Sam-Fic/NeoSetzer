@@ -1158,8 +1158,7 @@ msgstr "Riconoscimenti"
 msgid "translator-credits"
 msgstr ""
 "Kowalski7cc <kowalski.7cc@gmail.com>\n"
-"Óscar Fernández Díaz <oscfdezdz@tuta.io>\n"
-"Sam-Fic <https://github.com/Sam-Fic>"
+"Óscar Fernández Díaz <oscfdezdz@tuta.io>"
 
 #: setzer/dialogs/add_remove_packages/add_remove_packages_viewgtk.py:35
 #: setzer/popovers/shortcutsbar/document_menu.py:39

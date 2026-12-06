@@ -42,13 +42,12 @@ Translation credit is also shown in the in-app About dialog through each
 
 ## Translators
 
-- German: Stephan Lachnit, Norwid Behrnd, Óscar Fernández Díaz, Sam-Fic
-- Spanish: Daniel Darias Sánchez, Óscar Fernández Díaz, Sam-Fic
-- French: Lyes Saadi, Sam-Fic
-- Italian: Kowalski7cc, Óscar Fernández Díaz, Sam-Fic
-- Portuguese (Brazil): Carlos, Óscar Fernández Díaz, Sam-Fic
-- Simplified Chinese: lumingzh, Sam-Fic
-- Traditional Chinese: Sam-Fic
+- German: Stephan Lachnit, Norwid Behrnd, Óscar Fernández Díaz
+- Spanish: Daniel Darias Sánchez, Óscar Fernández Díaz
+- French: Lyes Saadi
+- Italian: Kowalski7cc, Óscar Fernández Díaz
+- Portuguese (Brazil): Carlos, Óscar Fernández Díaz
+- Simplified Chinese: lumingzh
 
 Additional translators who contributed through the upstream Weblate project
 are credited in the history of the corresponding `po/*.po` files.
