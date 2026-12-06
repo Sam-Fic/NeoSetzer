@@ -39,7 +39,8 @@ class PreviewPanelView(Gtk.Box):
     Pass-12 重构：与左侧栏（Symbols / Document Structure）保持一致的
     "内嵌工具栏 + 内容区" 结构：
       - 顶部 .sidebar-toolbar 工具栏：左侧 page spinner + of N 标签，
-        右侧缩放/放大镜/区域选择/弹出按钮（主题重着色与外部查看器在右键菜单）。
+        右侧放大镜/区域选择/弹出按钮（主题重着色与外部查看器在右键菜单）；
+        缩放四件套悬浮在内容区右下角。
       - 下方 .preview-card 内容区：PDF stack，带边距与圆角，呈"卡片"外观。
     工具栏样式与左侧栏统一（.sidebar-toolbar CSS class），不再使用 Gtk.ActionBar
     （原 ActionBar 在面板顶部绘制了一条 inset 分隔线，与左侧栏样式不一致）。
@@ -139,13 +140,12 @@ class PreviewPanelView(Gtk.Box):
         self.stale_label.add_css_class('heading')
         self.toolbar.append(self.stale_label)
 
-        # 右侧：zoom_out / fit_width / zoom_level / zoom_in / 工具栏开关
+        # 缩放控件：构造后装入内容区右下角的悬浮胶囊（见 stack 构造处）。
         self.zoom_out_button = Gtk.Button(icon_name='loupe-minus-symbolic')
         self.zoom_out_button.set_tooltip_text(_('Zoom out'))
         self.zoom_out_button.update_property(
             [Gtk.AccessibleProperty.LABEL], [_('Zoom out')])
         self.zoom_out_button.add_css_class('flat')
-        self.toolbar.append(self.zoom_out_button)
 
         # ToggleButton：处于 fit_to_width 模式时呈按下（checked）态，状态由
         # presenter 依 zoom_manager.zoom_mode 同步（见 _sync_fit_width_button）。
@@ -155,7 +155,6 @@ class PreviewPanelView(Gtk.Box):
         self.fit_width_button.update_property(
             [Gtk.AccessibleProperty.LABEL], [_('Fit to Width')])
         self.fit_width_button.add_css_class('flat')
-        self.toolbar.append(self.fit_width_button)
 
         self.zoom_level_label = Gtk.Label()
         self.zoom_level_label.set_xalign(0.5)
@@ -173,14 +172,12 @@ class PreviewPanelView(Gtk.Box):
             [Gtk.AccessibleProperty.LABEL], [_('Set zoom level')])
         self.zoom_level_button.add_css_class('flat')
         self.zoom_level_button.set_child(self.zoom_level_label)
-        self.toolbar.append(self.zoom_level_button)
 
         self.zoom_in_button = Gtk.Button(icon_name='loupe-plus-symbolic')
         self.zoom_in_button.set_tooltip_text(_('Zoom in'))
         self.zoom_in_button.update_property(
             [Gtk.AccessibleProperty.LABEL], [_('Zoom in')])
         self.zoom_in_button.add_css_class('flat')
-        self.toolbar.append(self.zoom_in_button)
 
         # 放大镜开关：开启时按住左键显示放大镜；关闭则左键不触发放大镜
         # （悬停光标也恢复普通箭头），便于将来按住拖动选择 PDF 文字等交互。
@@ -375,7 +372,30 @@ class PreviewPanelView(Gtk.Box):
         self.snippet_view = snippet_preview_view.SnippetPreviewView()
         self.stack.add_named(self.snippet_view, 'snippet')
 
-        self.append(self.stack)
+        # ---- 缩放悬浮组：覆盖在内容区右下角（参考 GNOME Papers）----
+        # 单胶囊承载 − / 适应页宽 / 百分比 / +。宿主用面板级 overlay 而非
+        # PreviewView.overlay：片段视图是 stack 的兄弟页，没有 PreviewView。
+        self.zoom_controls = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self.zoom_controls.add_css_class('preview-zoom-controls')
+        self.zoom_controls.set_halign(Gtk.Align.END)   # 不 hexpand：宽度取自然值
+        self.zoom_controls.set_valign(Gtk.Align.END)
+        # 18px（--setzer-spacing-lg）：卡片自身横向 margin 6px，故距卡片内缘
+        # 12px，同时避开滚动条；与 Papers 的 margin 18 同值。
+        self.zoom_controls.set_margin_end(18)
+        self.zoom_controls.set_margin_bottom(18)
+        for widget in (self.zoom_out_button, self.fit_width_button,
+                       self.zoom_level_button, self.zoom_in_button):
+            self.zoom_controls.append(widget)
+        # 初始隐藏；presenter 首次 update_buttons 按内容决定显隐。
+        self.zoom_controls.set_visible(False)
+
+        # stack 的 overflow:HIDDEN 只服务卡片圆角裁剪；胶囊放 overlay 层，
+        # 才不会被裁成半个 pill。
+        self.stack_overlay = Gtk.Overlay()
+        self.stack_overlay.set_vexpand(True)
+        self.stack_overlay.set_child(self.stack)
+        self.stack_overlay.add_overlay(self.zoom_controls)
+        self.append(self.stack_overlay)
 
         # 链接目标提示栏：由 PreviewPanelPresenter 在文档切换时将当前
         # PreviewView 的 target_label_revealer 挂到此处（stack 之外），
@@ -409,7 +429,14 @@ class PreviewPanelView(Gtk.Box):
         name = 'snippet_status' if mode == 'snippet' else 'pdf_status'
         self.stack.set_visible_child_name(name)
 
+    def set_zoom_percentage(self, text):
+        '''百分比写标签，并让 menubutton 的读屏描述带上数值。
 
+        MenuButton 的 LABEL 是「Set zoom level」，读屏听不到百分比；
+        DESCRIPTION 放纯数字文本，不引入新的可译字符串。'''
+        self.zoom_level_label.set_text(text)
+        self.zoom_level_button.update_property(
+            [Gtk.AccessibleProperty.DESCRIPTION], [text])
 
     def set_diff_toggle_visible(self, enabled):
         '''启用/禁用 Diff 档位（**不增删**档位本身）。

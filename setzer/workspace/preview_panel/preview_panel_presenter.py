@@ -1201,6 +1201,7 @@ class PreviewPanelPresenter(object):
     def on_snippet_state_changed(self, tikz):
         '''帧的有无决定 zoom± 的敏感状态（画面本身由片段视图自渲染）。'''
         has_frame = tikz.state.texture is not None
+        self.view.zoom_controls.set_visible(has_frame)
         self.view.zoom_in_button.set_sensitive(has_frame)
         self.view.zoom_out_button.set_sensitive(has_frame)
 
@@ -1432,6 +1433,7 @@ class PreviewPanelPresenter(object):
         # 弹出；PDF 专属控件（页码、缩放、放大镜、区域选择）全部隐藏，
         # 避免给出点了没反应的按钮。
         if doc_preview is not None and getattr(doc_preview, 'is_typst_preview', False):
+            self.view.zoom_controls.set_visible(False)
             for widget in (self.view.magnifier_toggle, self.view.area_select_toggle,
                            self.view.zoom_out_button,
                            self.view.fit_width_button, self.view.zoom_level_button,
@@ -1442,8 +1444,8 @@ class PreviewPanelPresenter(object):
             self.view.detach_button.set_visible(not self.workspace.is_preview_popped_out())
             self._sync_pop_state()
             return
-        # 片段模式下这些按钮的语义都是「对整篇 PDF 操作」：一并隐藏，
-        # 只留两档切换、zoom±、detach 与切到 Help。
+        # 片段模式下整篇 PDF 专属的操作（页码、放大镜、区域选择）一并隐藏，
+        # 只留两档切换、悬浮组的 zoom±、detach 与切到 Help。
         # diff 模式同理收缩工具栏，把空间让给改动导航器：
         #   - magnifier：点击语义在 diff 视图已让给"审阅这一处"；
         #   - detach：为逐处审阅把整块预览弹到别的屏不是当下任务。
@@ -1464,6 +1466,7 @@ class PreviewPanelPresenter(object):
         if snippet_mode:
             # 有帧才谈得上缩放；上下限由视图钳制并弹 toast 提示。
             has_frame = self.view.snippet_view.has_frame()
+            self.view.zoom_controls.set_visible(has_frame)
             self.view.zoom_in_button.set_sensitive(has_frame)
             self.view.zoom_out_button.set_sensitive(has_frame)
             self.view.page_spin.set_sensitive(False)
@@ -1482,6 +1485,11 @@ class PreviewPanelPresenter(object):
             self.view.zoom_in_button.set_sensitive(zoom_level != None and zoom_level < 4)
             self.view.zoom_out_button.set_sensitive(zoom_level != None and zoom_level > 0.25)
 
+        # Diff 空状态页没有可缩放的 PDF（底层文档可能仍有旧 PDF），
+        # 与空白页一样收起悬浮组。
+        zoomable = has_pdf and not (
+            diff_mode and getattr(doc_preview, 'diff_empty_shown', False))
+        self.view.zoom_controls.set_visible(zoomable)
         self._sync_fit_width_button()
 
     def update_zoom_level(self):
@@ -1491,7 +1499,7 @@ class PreviewPanelPresenter(object):
         zoom_level = doc_preview.zoom_manager.get_zoom_level()
 
         if zoom_level != None:
-            self.view.zoom_level_label.set_text('{0:.1f}%'.format(zoom_level * 100))
+            self.view.set_zoom_percentage('{0:.1f}%'.format(zoom_level * 100))
 
     def _on_page_spin_activate(self, spin_button):
         if self.mode == 'snippet':

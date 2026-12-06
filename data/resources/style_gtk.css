@@ -50,6 +50,8 @@ window {
  *
  *   令牌                     数值    用途
  *   setzer_input_fill        0.06    输入框填充
+ *   setzer_fill_hover        0.07    flat 控件悬停填充
+ *   setzer_fill_active       0.14    flat 控件按下填充
  *   setzer_overlay_accent    0.10    强调色提示浮层（拖放高亮）
  *   setzer_overlay_error     0.10    错误色提示浮层（拖放拒绝）
  *   setzer_accent_subtle     0.12    当前项（列表无焦点）
@@ -62,6 +64,8 @@ window {
  *   setzer_shadow_deep       0.25    阴影：徽标等深投影
  */
 @define-color setzer_input_fill alpha(@window_fg_color, 0.06);
+@define-color setzer_fill_hover alpha(@window_fg_color, 0.07);
+@define-color setzer_fill_active alpha(@window_fg_color, 0.14);
 @define-color setzer_overlay_accent alpha(@theme_selected_bg_color, 0.10);
 @define-color setzer_overlay_error alpha(@error_color, 0.10);
 @define-color setzer_accent_subtle alpha(@theme_selected_bg_color, 0.12);
@@ -743,6 +747,41 @@ toolbarview > * > * > * {
 .page-indicator-button label {
     padding: 0;
     margin: 0;
+}
+
+/* 预览右下角悬浮缩放组（− / 适应页宽 / 百分比 / +）。
+ * 浮在不可控的 PDF 内容上，沿用预览错误徽标的「@popover_bg_color +
+ * 软阴影」范式（§3.2、§3.4）：不画 1px 描边，靠阴影表达浮层高度，
+ * 避免在纸面上出现一条多余的细线。
+ * 不用 .osd：它恒为深色，浅色主题下与卡片底色冲突；
+ * 不用 .linked：会把子按钮圆角压成 0，与 pill 外观冲突。
+ * 内距与按钮间距同为 6px（spacing-sm）；34px 高为 Adwaita 按钮默认。 */
+.preview-zoom-controls {
+    padding: 6px;
+    border-radius: 999px;
+    background-color: @popover_bg_color;
+    box-shadow: 0 1px 3px @setzer_shadow_deep;
+}
+.preview-zoom-controls > button,
+.preview-zoom-controls > menubutton > button {
+    min-height: 34px;
+    min-width: 34px;
+    padding: 0;
+    border-radius: 999px;
+}
+.preview-zoom-controls > menubutton > button {
+    /* 百分比靠 label 自身的 width_chars(7) 定宽，按钮只留横向光学留白 */
+    padding: 0 6px;
+    /* 部分主题给 menubutton 内层 button 保留凸起底色，会把胶囊切成三段。
+       只清正常态；hover / active 用下面的令牌补回（USER 优先级会盖过主题）。 */
+    background-color: transparent;
+    box-shadow: none;
+}
+.preview-zoom-controls > menubutton > button:hover {
+    background-color: @setzer_fill_hover;
+}
+.preview-zoom-controls > menubutton > button:active {
+    background-color: @setzer_fill_active;
 }
 
 /* AI 批注编号角标（PDF overlay / AI 侧栏 / 源码 gutter 共用外观）。

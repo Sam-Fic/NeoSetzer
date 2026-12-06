@@ -91,6 +91,25 @@ class TestPreviewToolbarMinWidth(unittest.TestCase):
                       self.body[method_start:method_end])
 
 
+class TestPreviewZoomOverlayPlacement(unittest.TestCase):
+    '''缩放四件套悬浮在内容区右下角，不再占顶部工具栏。'''
+
+    def setUp(self):
+        self.body = PREVIEW_PANEL_VIEW.read_text(encoding='utf-8')
+
+    def test_zoom_buttons_not_in_toolbar(self):
+        for name in ('zoom_out_button', 'fit_width_button',
+                     'zoom_level_button', 'zoom_in_button'):
+            self.assertNotIn('self.toolbar.append(self.%s)' % name, self.body)
+
+    def test_zoom_buttons_in_stack_overlay(self):
+        self.assertIn('self.stack_overlay = Gtk.Overlay()', self.body)
+        self.assertIn('self.stack_overlay.set_child(self.stack)', self.body)
+        self.assertIn('self.stack_overlay.add_overlay(self.zoom_controls)',
+                      self.body)
+        self.assertIn('self.append(self.stack_overlay)', self.body)
+
+
 class TestAdaptiveColumnMinWidth(unittest.TestCase):
     '''三栏下限来自顶部控件测量，不写死像素档位。
 
