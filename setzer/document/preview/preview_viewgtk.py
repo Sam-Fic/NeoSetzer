@@ -192,6 +192,8 @@ class PreviewView(Gtk.Box):
         # 使用 Adw.Banner 以免提示消失后用户不知预览仍可能是旧版本。
         self.toast_overlay = Adw.ToastOverlay()
         self.toast_overlay.set_vexpand(True)
+        # 一条失败链只提示一次 toast：错误徽章常驻，提示消失也不丢状态。
+        self._pdf_load_failed_toast_shown = False
 
         # 内容容器：持续状态 Banner + 预览卡片 + 提示语上下排列。
         # 只有 external_pdf_banner 走 Banner——那是**持续**状态（当前显示的
@@ -274,13 +276,17 @@ class PreviewView(Gtk.Box):
     def show_pdf_load_failed(self):
         self.error_badge.set_visible(True)
         # 自动构建下连着几次构建失败都会走到这里：错误徽章常驻，toast 只在
-        # 一段失败期内说一次（8s 窗口），别把打字打断成 toast 连发。
+        # 一条失败链里说一次；重新加载成功后由 hide_pdf_load_failed 重置。
+        if self._pdf_load_failed_toast_shown:
+            return
+        self._pdf_load_failed_toast_shown = True
         toast.show(_('PDF build failed, showing previous version'),
-                   timeout=4, throttle_ms=8000, key='pdf_build_failed',
+                   timeout=4, key='pdf_build_failed',
                    overlay=self.toast_overlay)
 
     def hide_pdf_load_failed(self):
         self.error_badge.set_visible(False)
+        self._pdf_load_failed_toast_shown = False
 
     def set_layout_data(self, layout_data):
         self.layout_data = layout_data

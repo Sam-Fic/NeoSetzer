@@ -2,11 +2,14 @@ _build
 builddir
 **/__pycache__/
 .flatpak-builder/
+.ruff_cache/
+.screenshots/
 flatpak/
 .codebuddy/
 .workbuddy/
 .vscode/
 .zcode/
+.qoder/
 .trae/
 .box-agent-scratch/
 .box-agent/
