@@ -17,10 +17,13 @@
 
 '''Typst 支持的纯逻辑单测：诊断解析、构建命令、语法解析、LSP 分帧。'''
 
+import ast
 import os
 import subprocess
 import sys
 import unittest
+from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -294,6 +297,31 @@ class LspProtocolTest(unittest.TestCase):
         uri = protocol.path_to_uri(path)
         self.assertTrue(uri.startswith('file://'))
         self.assertEqual(protocol.uri_to_path(uri), os.path.abspath(path))
+
+
+class TypstInterpreterErrorNoticeTest(unittest.TestCase):
+    '''Typst 起不来时 toast 只提示一次，避免每轮自动构建复读。'''
+
+    def _load(self):
+        path = Path(REPO) / 'setzer/document/build_system/typst/typst_build_system.py'
+        tree = ast.parse(path.read_text(encoding='utf-8'))
+        cls = next(node for node in tree.body
+                   if isinstance(node, ast.ClassDef)
+                   and node.name == 'TypstBuildSystem')
+        method = next(node for node in cls.body
+                      if isinstance(node, ast.FunctionDef)
+                      and node.name == '_notify_interpreter_error')
+        namespace = {'toast': mock.Mock()}
+        exec(compile(ast.Module(body=[method], type_ignores=[]),
+                     str(path), 'exec'), namespace)
+        return namespace
+
+    def test_notice_fires_once(self):
+        namespace = self._load()
+        build_system = SimpleNamespace(_interpreter_error_notified=False)
+        namespace['_notify_interpreter_error'](build_system, 'typst missing')
+        namespace['_notify_interpreter_error'](build_system, 'typst missing')
+        namespace['toast'].show.assert_called_once()
 
 
 if __name__ == '__main__':

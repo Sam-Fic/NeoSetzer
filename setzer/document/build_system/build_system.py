@@ -94,6 +94,9 @@ class BuildSystem(Observable):
         # auto_build_autoshow_errors 设置决定是否自动弹出日志弹窗——
         # 自动构建时用户可能正在打字，频繁弹窗打扰写作。
         self.is_auto_build = False
+        # 自动构建下引擎故障的 toast 只提示一次（弹窗被抑制时它是唯一反馈）；
+        # 引擎恢复并产出日志后重置。
+        self._auto_build_error_notified = False
 
         self.document_has_been_built = False
         self.build_time = None
@@ -560,18 +563,40 @@ class BuildSystem(Observable):
     def _show_build_error_dialog(self, dialog_name, error_arg):
         '''构建失败对话框（引擎缺失 / 引擎不可用）的唯一起点。
 
-        PhiTeX 常驻模式的自动构建不弹：这条路径只可能出现在"引擎根本跑不
-        起来"（进程起不来、日志缺失、输出目录不可写），而该模式下自动构建
-        被强制打开、每 150ms 一轮——弹一个模态框等于把键盘焦点从编辑器拽走，
-        用户正在敲的那半个命令就断在那里，正是"报错打断实时编译"的观感。
-        改为只留状态栏/按钮态与 stderr 诊断；手动构建（F5）照旧弹框。
+        返回是否真的弹了。自动构建下：PhiTeX 常驻模式绝不弹（每 150ms 一轮，
+        模态会抢走焦点、打断正在敲的命令）；其他引擎遵循「自动构建报错弹窗」
+        开关（auto_build_autoshow_errors，默认关）。没弹时由调用方补一条
+        toast——弹窗与 toast 只留一个。
         '''
-        if self.is_auto_build and self.is_phitex_live_build():
-            print('NeoSetzer: build error %r (%r) not shown as a dialog: '
-                  'PhiTeX live auto build.' % (dialog_name, error_arg),
-                  file=sys.stderr)
-            return
+        if self.is_auto_build:
+            popups_enabled = False
+            try:
+                popups_enabled = bool(self.settings.get_value(
+                    'preferences', 'auto_build_autoshow_errors'))
+            except Exception:
+                pass
+            if not self.is_phitex_live_build() and popups_enabled:
+                DialogLocator.get_dialog(dialog_name).run(error_arg)
+                return True
+            if self.is_phitex_live_build():
+                print('NeoSetzer: build error %r (%r) not shown as a dialog: '
+                      'PhiTeX live auto build.' % (dialog_name, error_arg),
+                      file=sys.stderr)
+            return False
         DialogLocator.get_dialog(dialog_name).run(error_arg)
+        return True
+
+    def _notify_auto_build_error(self, dialog_name):
+        '''弹窗被抑制时的唯一反馈：同一条引擎故障只提示一次，避免每轮
+        自动构建都复读。'''
+        if self._auto_build_error_notified:
+            return
+        self._auto_build_error_notified = True
+        if dialog_name == 'interpreter_missing':
+            message = _('LaTeX Interpreter is missing.')
+        else:
+            message = _('Building the document failed.')
+        toast.show(message, timeout=5, key='auto_build_error')
 
     def parse_result(self, result_blob):
         '''消费一次构建结果的唯一入口：无论内部哪一步抛异常，构建状态都必须
@@ -650,19 +675,25 @@ class BuildSystem(Observable):
                 if build_blob['error'] == 'interpreter_missing':
                     self.show_build_state('')
                     self.change_build_state('idle')
-                    self._show_build_error_dialog('interpreter_missing', build_blob['error_arg'])
+                    if not self._show_build_error_dialog(
+                            'interpreter_missing', build_blob['error_arg']):
+                        self._notify_auto_build_error('interpreter_missing')
                     return
 
                 if build_blob['error'] == 'interpreter_not_working':
                     self.show_build_state('')
                     self.change_build_state('idle')
-                    self._show_build_error_dialog('building_failed', build_blob['error_arg'])
+                    if not self._show_build_error_dialog(
+                            'building_failed', build_blob['error_arg']):
+                        self._notify_auto_build_error('building_failed')
                     return
 
                 build_blob['log_messages']['BibTeX'] = build_blob['bibtex_log_messages']
                 self.set_build_log_items(build_blob['log_messages'])
                 self.build_time = time.time() - self.last_build_start_time
 
+                # 引擎能跑起来并产出日志，说明先前的引擎故障已恢复。
+                self._auto_build_error_notified = False
                 error_count = self.get_error_count()
                 if error_count > 0:
                     self.show_build_state('error')

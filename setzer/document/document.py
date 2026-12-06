@@ -77,6 +77,9 @@ class Document(Observable):
         self.displayname = ''
         self.filename = None
         self.save_date = None
+        # 保存失败 toast 每条失败链只提示一次：auto-save / auto-build 会反复
+        # 重试，逐次弹 toast 会在磁盘满/权限错误时变成复读。保存成功后重置。
+        self._save_error_notified = False
         self.last_activated = 0
         # 标签页固定状态：会话级 UI 状态（随 workspace.json / .stzs 持久化），
         # Adw.TabPage 的 pin 与固定区图标由 WorkspacePresenter 依据本值同步。
@@ -846,6 +849,7 @@ class Document(Observable):
             return False
 
         self.update_save_date()
+        self._save_error_notified = False
         self.controller.deleted_on_disk_dialog_shown_after_last_save = False
         self.source_buffer.set_modified(False)
         # 通知监听者文档已成功保存（AutoSave 据此删除对应的崩溃恢复临时文件，
@@ -856,11 +860,14 @@ class Document(Observable):
 
     def _show_save_error_toast(self, error_msg):
         # 「非必要不打扰」：磁盘满/权限问题会随自动保存与自动构建反复触发，
-        # 走 helpers.toast 按 key 节流，窗口期内只提示一次（stderr/日志不受影响）。
+        # 一条失败链只提示一次（stderr/日志不受影响），保存成功后重置。
+        if self._save_error_notified:
+            return
+        self._save_error_notified = True
         from setzer.helpers import toast as toast_helpers
         toast_helpers.show(
             _('Could not save document: {error}').format(error=error_msg),
-            timeout=5, throttle_ms=8000, key='save_error')
+            timeout=5, key='save_error')
 
     def update_save_date(self):
         self.save_date = os.path.getmtime(self.filename)

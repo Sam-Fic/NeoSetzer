@@ -5,7 +5,7 @@
 #
 # 理念是「非必要不打扰」：缩放到顶、搜索绕回、普通点击链接、前向同步无 PDF、
 # 构建失败回退旧 PDF、构建被取代——这些是同一个动作重复触发同一句话，逐次
-# 弹 toast 就把反馈变成了噪音。这里只测节流逻辑本身 + 钉住几个接入点。
+# 弹 toast 就把反馈变成了噪音。这里测节流逻辑本身、一次性标志，以及几个接入点。
 
 import ast
 import sys
@@ -114,12 +114,27 @@ class WiringTest(unittest.TestCase):
             self.assertFalse(_builds_adw_toast(method),
                              f'{relative_path}:{method_name} 仍在直接建 Toast')
 
-    def test_pdf_load_failed_toast_is_throttled_wider(self):
-        '''构建失败回退旧 PDF 时会连着触发，窗口要比默认更宽。'''
+    def test_pdf_load_failed_toast_is_one_shot_per_failure_streak(self):
+        '''连续构建失败会反复触发；徽章常驻，toast 每条失败链只提示一次。'''
         method = _class_method('setzer/document/preview/preview_viewgtk.py',
                                'PreviewView', 'show_pdf_load_failed')
-        keywords = {kw.arg for call in _calls(method, 'show') for kw in call.keywords}
-        self.assertIn('throttle_ms', keywords)
+        attrs = {node.attr for node in ast.walk(method)
+                 if isinstance(node, ast.Attribute)}
+        self.assertIn('_pdf_load_failed_toast_shown', attrs)
+
+        hide = _class_method('setzer/document/preview/preview_viewgtk.py',
+                             'PreviewView', 'hide_pdf_load_failed')
+        hide_attrs = {node.attr for node in ast.walk(hide)
+                      if isinstance(node, ast.Attribute)}
+        self.assertIn('_pdf_load_failed_toast_shown', hide_attrs)
+
+    def test_save_error_toast_is_one_shot_per_failure_streak(self):
+        '''磁盘满/权限错误会随自动保存反复触发；一条失败链只提示一次。'''
+        method = _class_method('setzer/document/document.py',
+                               'Document', '_show_save_error_toast')
+        attrs = {node.attr for node in ast.walk(method)
+                 if isinstance(node, ast.Attribute)}
+        self.assertIn('_save_error_notified', attrs)
 
     def test_build_cancelled_toast_silent_for_phitex_live(self):
         '''实时构建每 150ms 一轮，被新构建取代是常态，不该提示。'''

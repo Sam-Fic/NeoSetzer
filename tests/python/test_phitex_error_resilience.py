@@ -304,6 +304,7 @@ class AutoBuildNeverDropsTest(unittest.TestCase):
         auto = SimpleNamespace(
             timers=dict(),
             _retry_counts={document: retries},
+            _skipped_warned=set(),
             MAX_RETRIES=10,
             PHITEX_RETRY_INTERVAL_MS=300,
             RETRY_INTERVAL_MS=1000,
@@ -590,31 +591,56 @@ class QuietErrorFeedbackTest(unittest.TestCase):
                                 {'sys': __import__('sys'),
                                  'DialogLocator': self.dialog_locator})
 
-    def build_system(self, phtiex_live, auto):
-        return SimpleNamespace(is_auto_build=auto,
-                               is_phitex_live_build=lambda: phtiex_live)
+    def build_system(self, phtiex_live, auto, popups=False, notified=False):
+        return SimpleNamespace(
+            is_auto_build=auto,
+            is_phitex_live_build=lambda: phtiex_live,
+            settings=SimpleNamespace(get_value=lambda section, key: popups),
+            _auto_build_error_notified=notified)
 
     def test_phitex_auto_build_does_not_steal_focus(self):
-        self.fns._show_build_error_dialog(
+        shown = self.fns._show_build_error_dialog(
             self.build_system(True, True), 'building_failed', 'output dir')
+        self.assertFalse(shown)
         self.dialog_locator.get_dialog.assert_not_called()
 
     def test_manual_build_still_reports(self):
         build_system = self.build_system(True, False)
-        self.fns._show_build_error_dialog(build_system, 'interpreter_missing',
-                                          'phitex')
+        shown = self.fns._show_build_error_dialog(
+            build_system, 'interpreter_missing', 'phitex')
+        self.assertTrue(shown)
         self.dialog_locator.get_dialog.assert_called_once_with('interpreter_missing')
 
-    def test_other_engines_auto_build_still_reports(self):
-        self.fns._show_build_error_dialog(
-            self.build_system(False, True), 'building_failed', 'x')
+    def test_other_engines_auto_build_reports_when_popups_enabled(self):
+        shown = self.fns._show_build_error_dialog(
+            self.build_system(False, True, popups=True), 'building_failed', 'x')
+        self.assertTrue(shown)
         self.dialog_locator.get_dialog.assert_called_once_with('building_failed')
 
-    def test_error_toasts_are_silent_but_recovery_is_announced(self):
+    def test_other_engines_auto_build_is_silent_by_default(self):
+        '''自动构建引擎错误默认不弹模态（开关默认关），由调用方补一次 toast。'''
+        shown = self.fns._show_build_error_dialog(
+            self.build_system(False, True, popups=False), 'building_failed', 'x')
+        self.assertFalse(shown)
+        self.dialog_locator.get_dialog.assert_not_called()
+
+    def test_suppressed_popup_toast_fires_once(self):
+        '''弹窗被抑制时 toast 是唯一反馈；同一条引擎故障只提示一次。'''
+        toast = mock.Mock()
+        fns = load_methods(BUILD_SYSTEM, 'BuildSystem',
+                           {'_notify_auto_build_error'},
+                           {'toast': toast, '_': lambda text: text})
+        build_system = self.build_system(False, True)
+        fns._notify_auto_build_error(build_system, 'interpreter_missing')
+        fns._notify_auto_build_error(build_system, 'interpreter_missing')
+        toast.show.assert_called_once()
+        self.assertEqual(toast.show.call_args.args[0],
+                         'LaTeX Interpreter is missing.')
+
+    def test_error_toasts_are_silent_and_auto_recovery_stays_silent(self):
         fns = load_methods(BUILD_WIDGET, 'BuildWidget',
                            {'_suppress_result_toast'}, {})
         build_system = mock.Mock()
-        build_system.is_phitex_live_build.return_value = True
         build_system.is_auto_build = True
         widget = SimpleNamespace(_last_toasted_error_count=None)
 
@@ -623,10 +649,11 @@ class QuietErrorFeedbackTest(unittest.TestCase):
         # 错误数变化也不再放行：输入中间态下 0/1/2 会来回跳。
         build_system.get_error_count.return_value = 3
         self.assertTrue(fns._suppress_result_toast(widget, build_system, 'error'))
-        self.assertEqual(widget._last_toasted_error_count, 3)
+        # 自动构建的失败没弹过 toast，不记账。
+        self.assertIsNone(widget._last_toasted_error_count)
 
-        # 修好之后还是要说一声（"我改对了"是用户唯一关心的成功）。
-        self.assertFalse(fns._suppress_result_toast(widget, build_system, 'success'))
+        # 改对了由按钮 Success!、行内标记消失与预览更新表达，不再补 toast。
+        self.assertTrue(fns._suppress_result_toast(widget, build_system, 'success'))
         self.assertEqual(widget._last_toasted_error_count, 0)
 
 

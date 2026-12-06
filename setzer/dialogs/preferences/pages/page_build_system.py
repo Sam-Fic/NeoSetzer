@@ -653,7 +653,11 @@ class PageBuildSystem(object):
             popen_kwargs['creationflags'] = subprocess.CREATE_NO_WINDOW
         for interpreter in ['xelatex', 'pdflatex', 'lualatex', 'tectonic', 'phitex']:
             try:
-                process = subprocess.Popen([interpreter, '--version'], **popen_kwargs)
+                # Flatpak 里沙盒内没有的引擎可能装在宿主上；host_fallback_argv
+                # 会把它转成 flatpak-spawn --host，让宿主 TeX 也能出现在列表里。
+                process = subprocess.Popen(
+                    sandbox.host_fallback_argv([interpreter, '--version']),
+                    **popen_kwargs)
             except FileNotFoundError:
                 pass
             else:
@@ -663,7 +667,9 @@ class PageBuildSystem(object):
 
         latexmk_available = False
         try:
-            process = subprocess.Popen(['latexmk', '--version'], **popen_kwargs)
+            process = subprocess.Popen(
+                sandbox.host_fallback_argv(['latexmk', '--version']),
+                **popen_kwargs)
         except FileNotFoundError:
             pass
         else:
@@ -1007,7 +1013,9 @@ class PageBuildSystemView(Adw.PreferencesPage):
             # 解释器」；写成别的大版本则连挂载都失败。test_app_identity.py 有
             # 断言把这段文案与 manifest 钉在一起，改一边必须改另一边。
             self.no_interpreter_note = _('''No LaTeX interpreter found. To install interpreters in Flatpak, open a terminal and run the following command:
-flatpak install org.freedesktop.Sdk.Extension.texlive//25.08''')
+flatpak install org.freedesktop.Sdk.Extension.texlive//25.08
+
+Projects outside Documents, Downloads or Desktop: open them with File ▸ Open a Folder… so the sandbox can access the whole project tree.''')
         else:
             self.no_interpreter_note = _('No LaTeX interpreter found. For instructions on installing LaTeX see <a href="https://en.wikibooks.org/wiki/LaTeX/Installation">https://en.wikibooks.org/wiki/LaTeX/Installation</a>')
         self.tectonic_note = _('Please note: the Tectonic backend uses only the V1 command-line interface. Tectonic.toml configuration files are ignored. For custom build configuration, switch to another interpreter (see the <a href="https://tectonic-typesetting.github.io/tectonic/">Tectonic documentation</a>).')
@@ -1071,6 +1079,17 @@ flatpak install org.freedesktop.Sdk.Extension.texlive//25.08''')
         self.phitex_upgrade_row.add_suffix(self.phitex_upgrade_button)
         self.phitex_upgrade_row.set_activatable_widget(self.phitex_upgrade_button)
         group_phitex.add(self.phitex_upgrade_row)
+
+        # 与升级并列的浏览入口：升级由 PhiTeX 自己做，这一行只把用户带到
+        # GitHub，看每个版本的发行说明或手动下载安装包。
+        self.phitex_releases_row = Adw.ActionRow()
+        self.phitex_releases_row.set_title(_('Release notes and downloads'))
+        self.phitex_releases_row.set_subtitle(_('Read what changed in each version, or download an installer yourself.'))
+        self.phitex_releases_button = self._create_install_button(
+            _('Open Releases Page'), 'https://github.com/accl-kaust/PhiTeX/releases')
+        self.phitex_releases_row.add_suffix(self.phitex_releases_button)
+        self.phitex_releases_row.set_activatable_widget(self.phitex_releases_button)
+        group_phitex.add(self.phitex_releases_row)
 
         self.phitex_restart_note = _('Running PhiTeX sessions are ended after an upgrade, so the next build starts on the new version.')
 
@@ -1346,7 +1365,10 @@ flatpak install org.freedesktop.Sdk.Extension.texlive//25.08''')
         # —— 个人 TeX 树（上游 issue #182）——
         group_texmf = Adw.PreferencesGroup()
         group_texmf.set_title(_('Personal TeX tree'))
-        group_texmf.set_description(_('Directory with your own packages, classes and bibliography styles (kpathsea TEXMFHOME). Applied to every build; leave empty to use your environment or the TeX Live default (~/texmf).'))
+        texmf_description = _('Directory with your own packages, classes and bibliography styles (kpathsea TEXMFHOME). Applied to every build; leave empty to use your environment or the TeX Live default (~/texmf).')
+        if sandbox.is_flatpak():
+            texmf_description += '\n\n' + _('The Flatpak build reads ~/texmf and the standard document folders directly. A custom path outside them needs Flatseal or a flatpak override; see Preferences ▸ General ▸ Flatpak access.')
+        group_texmf.set_description(texmf_description)
         self.add(group_texmf)
 
         self.option_texmf_home = Adw.EntryRow()

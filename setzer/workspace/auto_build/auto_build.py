@@ -58,6 +58,9 @@ class AutoBuild(object):
         self._retry_counts = dict()
         # 已对“未保存文档无法自动构建”提示过的文档集合，避免每次按键重复弹 toast。
         self._untitled_warned = set()
+        # 本轮「文档忙」片段已提示过放弃的文档：放弃路径会被后续编辑反复命中，
+# 每个忙片段只提示一次。
+        self._skipped_warned = set()
 
         self.workspace.connect('new_document', self.on_new_document)
         self.workspace.connect('document_removed', self.on_document_removed)
@@ -93,6 +96,7 @@ class AutoBuild(object):
         if item == 'auto_build' and not value:
             for document in list(self.timers.keys()):
                 self.cancel_timer(document)
+            self._skipped_warned.clear()
 
     def on_new_document(self, workspace, document):
         if document.is_buildable_document():
@@ -104,6 +108,7 @@ class AutoBuild(object):
             self.cancel_timer(document)
             self._retry_counts.pop(document, None)
             self._untitled_warned.discard(document)
+            self._skipped_warned.discard(document)
             try:
                 document.disconnect('changed', self.on_document_changed)
                 document.disconnect('filename_change', self.on_document_saved)
@@ -194,6 +199,7 @@ class AutoBuild(object):
         了又自动编一次」的极端情况。'''
         for document in list(self.timers.keys()):
             self.cancel_timer(document)
+        self._skipped_warned.clear()
 
     def on_timer(self, document):
         # this is a one-shot timeout, drop the stored id right away
@@ -223,20 +229,15 @@ class AutoBuild(object):
         if target.build_system.get_build_state() in ('building_in_progress', 'building_to_stop'):
             phitex_live = bool(target.build_system.is_phitex_live_build())
             count = self._retry_counts.get(document, 0) + 1
-            # 首次因文档占用而排队时给出一次性提示，让用户知道编辑不会被丢弃
-            # （见项 3：并发构建重试需有 UI 反馈，而非静默重试）。count==1 只在
-            # 每个"忙"片段开头出现，所以每次占用至多一条 toast。
-            # PhiTeX live 下不发这条：自动构建被强制打开、每 150ms 一轮，
-            # 用户没有"要不要排队"的选择，提示只是在打字时闪一条噪音。
-            if count == 1 and not phitex_live:
-                self._show_toast(_('Auto-build deferred — a build is already in progress.'), timeout=2)
-            # 只有传统引擎才允许"放弃"：一次构建一两秒，排到第 11 次说明
-            # 用户其实已经停手，丢弃这次编辑没有观感损失。PhiTeX 的语义相反
-            # ——它就是要不停实时编译，被丢弃的那次正是用户刚敲下的字，所以
-            # 下面绝不清空重试计数、绝不弹 "skipped"。
+            # 排队本身不提示：按钮区正在构建的状态已经说明编辑没丢，等它结束
+            # 就会编。只有排到上限、这次编辑被放弃时才说一声——编辑会重置
+            # retry 计数，用 _skipped_warned 保证每个忙片段只提示一次。
+            # PhiTeX live 下永不放弃编辑，因此也不发任何排队/放弃提示。
             if not phitex_live and count > self.MAX_RETRIES:
                 self._retry_counts.pop(document, None)
-                self._show_toast(_('Auto-build skipped — the document was busy building.'), timeout=3)
+                if document not in self._skipped_warned:
+                    self._skipped_warned.add(document)
+                    self._show_toast(_('Auto-build skipped — the document was busy building.'), timeout=3)
                 return False
             self._retry_counts[document] = count
             # 重试间隔跟着构建节奏走：1s 是为"一次构建一两秒"设计的，PhiTeX
@@ -254,6 +255,8 @@ class AutoBuild(object):
             return False
 
         self._retry_counts.pop(document, None)
+        # 构建真正开始，忙片段结束；下一次占用重新允许提示。
+        self._skipped_warned.discard(document)
 
         # save the edited document if it has unsaved changes, then build.
         if document.source_buffer.get_modified():

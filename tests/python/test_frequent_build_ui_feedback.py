@@ -32,9 +32,8 @@ class ToastSuppressionTest(unittest.TestCase):
     '''F1：结果 toast 只在值得说的时候说。
 
     「非必要不打扰」（docs/ui-guidelines.md）：按钮区常驻的 Success!/Failed(N)!
-    已是每轮构建的完整反馈。成功仅在「从已播报过的失败恢复」时补一条；
-    自动构建（任何引擎）的失败是输入中间态，一律静默；只有手动构建的
-    失败是用户主动等待的结果，保留 toast。
+    已是每轮构建的完整反馈。自动构建（任何引擎，含 PhiTeX live）的结果一律
+    静默且不记账；只有手动构建的失败发 toast，其后的手动成功才算"恢复"。
     '''
 
     def setUp(self):
@@ -66,10 +65,10 @@ class ToastSuppressionTest(unittest.TestCase):
             widget, self.build_system(auto=False), 'success'))
 
     def test_recovery_from_errors_still_announces_success(self):
-        '''用户最关心的恰是"我改对了"，这一条不能哑。'''
+        '''手动构建失败后修好，用户最关心的恰是"我改对了"。'''
         widget = self.widget(last=3)
         self.assertFalse(self.fns._suppress_result_toast(
-            widget, self.build_system(), 'success'))
+            widget, self.build_system(auto=False), 'success'))
         self.assertEqual(widget._last_toasted_error_count, 0)
 
     def test_auto_build_errors_are_silent_on_any_engine(self):
@@ -95,20 +94,48 @@ class ToastSuppressionTest(unittest.TestCase):
             widget, self.build_system(auto=False, error_count=0), 'success'))
         self.assertEqual(widget._last_toasted_error_count, 0)
 
-    def test_auto_failures_are_remembered_and_recovery_announces(self):
-        '''自动失败虽静默，但按钮区 Failed(N)! 已把失败状态播报给用户
-        （v90 设计意图，见 test_phitex_error_resilience）：错误数照常记账，
-        其后的成功触发"我改对了"恢复 toast。'''
+    def test_auto_build_results_are_fully_silent(self):
+        '''自动构建成功/失败都静默，且失败不记账——没弹过 toast 的失败
+        不能在其后的成功里被说成"恢复了"。'''
         widget = self.widget()
         self.assertTrue(self.fns._suppress_result_toast(
             widget, self.build_system(auto=True, error_count=4), 'error'))
-        self.assertEqual(widget._last_toasted_error_count, 4)
-        self.assertFalse(self.fns._suppress_result_toast(
+        self.assertIsNone(widget._last_toasted_error_count)
+        self.assertTrue(self.fns._suppress_result_toast(
             widget, self.build_system(auto=True, error_count=0), 'success'))
+
+    def test_auto_success_is_silent_even_after_announced_failure(self):
+        '''手动失败已播报过，但随后的自动构建成功也不补 toast：恢复已经由
+        按钮、行内标记和预览表达，逐轮再弹只是噪音。'''
+        widget = self.widget(last=3)
+        self.assertTrue(self.fns._suppress_result_toast(
+            widget, self.build_system(auto=True), 'success'))
+        self.assertEqual(widget._last_toasted_error_count, 0)
 
     def test_unrelated_messages_not_affected(self):
         self.assertFalse(self.fns._suppress_result_toast(
             self.widget(), self.build_system(), ''))
+
+
+class ResultToastVisibilityTest(unittest.TestCase):
+    '''有弹窗展示结果时不再补 toast（弹窗与 toast 只留一个）。'''
+
+    def _show(self, is_open):
+        fns = load_method(
+            'setzer/document/build_widget/build_widget.py', 'BuildWidget',
+            {'_show_result_toast_if_log_hidden'},
+            {'ServiceLocator': SimpleNamespace(
+                get_workspace=lambda: SimpleNamespace(
+                    build_log=SimpleNamespace(is_open=is_open)))})
+        owner = SimpleNamespace(_show_toast=mock.Mock())
+        fns._show_result_toast_if_log_hidden(owner, 'Build failed')
+        return owner._show_toast
+
+    def test_open_build_log_wins(self):
+        self._show(True).assert_not_called()
+
+    def test_hidden_build_log_falls_back_to_toast(self):
+        self._show(False).assert_called_once_with('Build failed')
 
 
 class FadeLoopBranchTest(unittest.TestCase):
@@ -209,10 +236,16 @@ class DelayAndRetryTest(unittest.TestCase):
         # "放弃"必须只属于传统引擎：PhiTeX 报错是输入中间态，不能被丢弃。
         self.assertIn('if not phitex_live and count > self.MAX_RETRIES:', source)
 
-    def test_deferred_toast_fires_once_per_busy_episode(self):
+    def test_busy_queue_is_not_toasted(self):
         source = (ROOT / 'setzer/workspace/auto_build/auto_build.py').read_text(encoding='utf-8')
-        # count==1 只在每个"忙"片段开头成立；PhiTeX 下这条提示整个不发。
-        self.assertIn('if count == 1 and not phitex_live:', source)
+        # 按钮区"正在构建"已经是完整反馈，排队本身不再发 toast。
+        self.assertNotIn('Auto-build deferred', source)
+        self.assertIn('count > self.MAX_RETRIES', source)
+        # 放弃提示每个忙片段只发一次（编辑会重置 retry 计数）。
+        self.assertIn('document not in self._skipped_warned', source)
+        self.assertIn('self._skipped_warned.add(document)', source)
+        # 构建真正开始后清掉标记，下一次占用重新允许提示。
+        self.assertIn('self._skipped_warned.discard(document)', source)
 
 
 if __name__ == '__main__':

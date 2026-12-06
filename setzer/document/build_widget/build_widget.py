@@ -60,8 +60,8 @@ class BuildWidget(Observable):
         self.settings = ServiceLocator.get_settings()
 
         self.items = list()
-        # PhiTeX live 自动构建下用于给失败 toast 去重的上一次错误数（见
-        # _suppress_result_toast）。None = 本次编辑会话还没报过。
+        # 已通过 toast 播报过的失败错误数（见 _suppress_result_toast）；
+        # None = 还没播报过。只有手动构建的失败会记账。
         self._last_toasted_error_count = None
 
         self.view = build_widget_view.BuildWidgetView()
@@ -219,17 +219,16 @@ class BuildWidget(Observable):
 
     def on_build_state(self, build_system, message):
         # 「非必要不打扰」：按钮区常驻的 Success!/Failed(N)! 文字已是每轮
-        # 构建的完整反馈（自动构建下最快 150ms 一轮，toast 会叠成墙），行内
-        # 波浪线与预览高亮负责指位置。toast 只承担按钮表达不了的部分：
-        # 成功仅在「从已播报过的失败中恢复」时说一声；失败仅手动构建时报
-        # （自动构建的报错是输入中间态，不是需要处置的事件）。
+        # 构建的完整反馈，行内波浪线与预览高亮负责指位置。自动构建（含
+        # PhiTeX live）的成功/失败都是输入中间态，一律静默；toast 只承担
+        # 手动构建表达不了的部分：失败报错，以及从已播报的失败中恢复。
         suppress_toast = self._suppress_result_toast(build_system, message)
         if message == '':
             self.show_message('')
         elif message == 'success':
             self.show_message(_('Success!'))
             if not suppress_toast:
-                self._show_toast(_('Build succeeded'))
+                self._show_result_toast(_('Build succeeded'))
         elif message == 'error':
             error_count = build_system.get_error_count()
             error_color_rgba = ColorManager.get_ui_color_string('error_color')
@@ -245,25 +244,42 @@ class BuildWidget(Observable):
             message = '<span color="' + error_color_rgba + '">' + failed_text + '</span> (' + error_text + ')!'
             self.show_message(message)
             if not suppress_toast:
-                self._show_toast(_('Build failed') + ' (' + errors_text + ')')
+                self._show_result_toast(_('Build failed') + ' (' + errors_text + ')')
 
     def _suppress_result_toast(self, build_system, message):
         '''本次构建结果要不要发 toast（docs/ui-guidelines.md「非必要不打扰」）。'''
         if message not in ('success', 'error'):
             return False
+        is_auto = bool(getattr(build_system, 'is_auto_build', False))
         if message == 'success':
-            # 仅在「从已播报过的失败恢复」时还是说一声：用户关心的恰是"我改对了"。
             announced, self._last_toasted_error_count = self._last_toasted_error_count, 0
-            return announced in (None, 0)
-        # 失败：自动构建（任何引擎，含 PhiTeX live）一律静默——输入中间态下
-        # 错误数在 0/1/2 来回跳，连发只会打断打字；按钮区 Failed(N)! 与行内
-        # 标记承担反馈。手动构建的失败是用户主动等待的结果，保留 toast。
-        # 失败状态经按钮区常驻的 Failed(N)! 播报（无论 toast 是否静默），
-        # 因此所有失败都记账：其后的成功构成"从失败恢复"，要说一声——
-        # 正是 PhiTeX 打字流里用户最需要的"我改对了"时刻（v90 设计意图，
-        # 见 test_phitex_error_resilience）。
+            # 自动构建的成功也静默：按钮区 Success!、行内标记消失、预览更新
+            # 已经回答了"我改对了"，逐轮再补 toast 只是打字噪音。
+            return is_auto or announced in (None, 0)
+        # 失败：自动构建的报错是输入中间态（错误数在 0/1/2 来回跳），静默
+        # 且不记账——没弹过 toast 的失败，不该在其后的成功里被说成"恢复了"。
+        # 手动构建的失败是用户主动等待的结果，保留 toast 并记账，供恢复播报。
+        if is_auto:
+            return True
         self._last_toasted_error_count = build_system.get_error_count()
-        return bool(getattr(build_system, 'is_auto_build', False))
+        return False
+
+    def _show_result_toast(self, text):
+        '''构建日志弹窗与结果 toast 只留一个。
+
+        日志是否自动打开由 BuildLog 在 build_state 之后（invalidate_build_log）
+        才决定，所以延后一拍再判断：弹窗已经出现就不必再补 toast。
+        '''
+        GLib.idle_add(self._show_result_toast_if_log_hidden, text)
+        return False
+
+    def _show_result_toast_if_log_hidden(self, text):
+        workspace = ServiceLocator.get_workspace()
+        build_log = getattr(workspace, 'build_log', None)
+        if build_log is not None and getattr(build_log, 'is_open', False):
+            return False
+        self._show_toast(text)
+        return False
 
     def _show_toast(self, text):
         main_window = ServiceLocator.get_main_window()
