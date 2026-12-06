@@ -140,6 +140,7 @@ COMMANDS: tuple[CommandDescriptor, ...] = (
     CommandDescriptor('preview-zoom-out', _('Zoom Out PDF'), _('Preview'), 'preview-zoom-out', ('pdf', 'decrease')),
     CommandDescriptor('toggle-snippet-preview', _('TikZ Preview'), _('Preview'), 'toggle-preview-snippet-mode', ('tikz', 'picture', 'snippet', 'preview')),
     CommandDescriptor('toggle-diff-view', _('Diff View'), _('Preview'), 'toggle-diff-view', ('diff', 'changes', 'compare', 'baseline', 'review'), 'diff_view'),
+    CommandDescriptor('toggle-preview-presentation', _('Fullscreen PDF Preview'), _('Preview'), 'toggle-preview-presentation', ('fullscreen', 'pdf', 'preview', 'read', 'presentation'), 'preview_presentation'),
     CommandDescriptor('diff-refresh', _('Refresh Diff'), _('Preview'), 'diff-refresh', ('diff', 'compare', 'reload', 'refresh')),
     CommandDescriptor('diff-set-baseline', _('Set Diff Baseline'), _('Preview'), 'diff-set-baseline', ('diff', 'baseline', 'snapshot', 'compare')),
     CommandDescriptor('diff-clear-baseline', _('Clear Diff Baseline'), _('Preview'), 'diff-clear-baseline', ('diff', 'baseline', 'reset', 'discard')),

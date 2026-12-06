@@ -480,6 +480,8 @@ class Settings(Observable):
         # 而同键只能映射一个动作（后注册覆盖），\left 永远不触发。F4 空闲。
         self.defaults['keyboard_shortcuts']['build_log'] = 'F4'
         self.defaults['keyboard_shortcuts']['preview'] = '<Control><Shift>p'
+        # 全窗口 PDF 预览（编辑器收起）。Ctrl+Shift+F 与现有默认键不冲突。
+        self.defaults['keyboard_shortcuts']['preview_presentation'] = '<Control><Shift>f'
         # Diff 视图（文档变更审阅）。**不能**用 Ctrl+Shift+D：那是下标
         # （subscript）的 LaTeX 快捷键，见下方 select_all_occurrences 与
         # SUBSCRIPT 相关注释。F9 在现有默认键中空闲（F3 留给未来的查找类）。

@@ -55,6 +55,7 @@ class PageShortcuts(object):
         ('Windows and panels', (
             'show_preferences_dialog', 'show_about_dialog', 'help',
             'document_structure', 'symbols', 'build_log', 'preview', 'diff_view',
+            'preview_presentation',
             'command_palette', 'hamburger_menu', 'context_menu',
             'show_shortcuts', 'quit', 'fullscreen')),
         ('Find and replace', ('find', 'find_and_replace', 'find_next',
@@ -203,6 +204,7 @@ class PageShortcuts(object):
                 'forward_sync': _('Forward sync'),
                 'build_log': _('Build log'),
                 'preview': _('Preview'),
+                'preview_presentation': _('Fullscreen PDF preview'),
                 'diff_view': _('Diff view'),
                 'command_palette': _('Command palette'),
                 'hamburger_menu': _('Hamburger menu'),
@@ -275,6 +277,7 @@ class PageShortcuts(object):
                 'symbols': _('Toggle symbols panel'),
                 'build_log': _('Toggle build log panel'),
                 'preview': _('Toggle preview panel'),
+                'preview_presentation': _('Show the PDF preview across the whole window'),
                 'diff_view': _('Toggle the Diff view of document changes'),
                 'command_palette': _('Search and run application commands'),
                 'toggle_comment': _('Comment/uncomment lines'),

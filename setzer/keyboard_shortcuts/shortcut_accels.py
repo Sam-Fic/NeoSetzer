@@ -84,6 +84,7 @@ SETTINGS_KEY_TO_ACTION = {
     'forward_sync': 'win.forward-sync',
     'build_log': 'win.toggle-build-log',
     'preview': 'win.toggle-preview',
+    'preview_presentation': 'win.toggle-preview-presentation',
     'diff_view': 'win.toggle-diff-view',
     'command_palette': 'win.show-command-palette',
     'hamburger_menu': 'win.show-hamburger-menu',

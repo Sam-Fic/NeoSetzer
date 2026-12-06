@@ -132,6 +132,11 @@ class HamburgerMenu(object):
         fullscreen_item = Gio.MenuItem.new(_('Toggle Fullscreen'), 'win.toggle-fullscreen')
 
         section_commands.append_item(fullscreen_item)
+        # 全窗口 PDF 预览：编辑器整列收起，只留 PDF。与系统全屏（F11）
+        # 相互独立，可叠加。
+        pdf_fullscreen_item = Gio.MenuItem.new(
+            _('Fullscreen PDF Preview'), 'win.toggle-preview-presentation')
+        section_commands.append_item(pdf_fullscreen_item)
         self.menu_model.append_section(None, section_commands)
 
         # 当前文档的两个分析对话框自成一段（语义上是文档操作，不是应用设置），
