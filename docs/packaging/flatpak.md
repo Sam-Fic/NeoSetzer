@@ -57,7 +57,7 @@ flatpak override --user --filesystem=/path/to/dir org.cvfosammmm.NeoSetzer
 # 或用 Flatseal 的 Filesystem 页面添加
 ```
 
-改完要重启应用。应用内 **Preferences ▸ General ▸ Flatpak access** 也有一条可复制的 `--filesystem=host` override 命令，供确实需要读取 XDG 之外固定路径的用户使用——默认不申请 host，避免把整个主机交给沙盒。不要为「更安全」删掉 `--talk-name=org.freedesktop.Flatpak`——删了就是宿主工具全部失效，不是加固。
+改完要重启应用。应用内首次引导（**Preferences ▸ General ▸ Flatpak setup and troubleshooting** 可重开）提供一条可复制的按目录放行命令 `flatpak override --user --filesystem=/path/to/folder org.cvfosammmm.NeoSetzer`，供确实需要读取 XDG 之外固定路径的用户使用——默认不申请 host，避免把整个主机交给沙盒。不要为「更安全」删掉 `--talk-name=org.freedesktop.Flatpak`——删了就是宿主工具全部失效，不是加固。
 
 ## 三、沙盒内 / 宿主上的能力划分
 
@@ -76,7 +76,7 @@ texlive 扩展里的 perl 脚本（`latexmk`、`texcount`、`biber`）还多一�
 
 文件访问边界同样约束宿主工具：它们虽然运行在宿主，但应用传给它们的 cwd 与文件名只能是沙盒已授权的真实路径，或 **Open a Folder…** 导出的 portal 路径。宿主装的 TeX 也不会因为 `--filesystem=host` 缺失而额外受限——宿主工具本来就通过 `flatpak-spawn --host` 启动，权限问题只在“应用能否看到工程文件”。
 
-**PhiTeX 刻意不编进包**：它是 AGPL-3.0-only，分发本身允许（GPLv3 §13 明确允许与 AGPLv3 作品合并；独立进程调用更只是聚合），真正的成本是单个二进制约 174 MB、CI 每轮要额外跑 Rust 构建，而且它的发版节奏会与 NeoSetzer 耦合。宿主探测 + 首选项里的安装入口已经覆盖“装了就用”，收益不抵维护成本。
+**PhiTeX 刻意不编进包**：它是 AGPL-3.0-only，分发本身允许（GPLv3 §13 明确允许与 AGPLv3 作品合并；独立进程调用更只是聚合），真正的成本是单个二进制约 174 MB、CI 每轮要额外跑 Rust 构建，而且它的发版节奏会与 NeoSetzer 耦合。宿主探测 + 首选项与首次引导里的安装入口已经覆盖“装了就用”，收益不抵维护成本。
 
 TeX 引擎那一列有意做成「沙盒优先」：用户机器上同时装了发行版 TeX Live 时，构建走扩展里那份，不会一会儿宿主一会儿沙盒。
 
@@ -167,7 +167,7 @@ Flatpak 构建里的降级提示会带一个指向它的链接——这不是客
 - **升 `runtime-version` 时必须同步改 `add-extensions…texlive.version`**，并在首选项文案里同步分支号；只改一个必炸，测试会拦文案那一半。
 - texlive 扩展在 Flathub 上升级大版本（如 `26.08`）后，`25.08` 分支会被保留但不再更新；等运行时换代再跟。
 - 新增宿主侧工具（新编译器、新的外部 CLI）时，走 `sandbox.which_on_host()` + `sandbox.spawn_argv()`，不要直接 `shutil.which` + `Popen`——沙盒里那条路永远返回「未安装」。
-- 改 `finish-args` 的文件访问范围时，同步 README 的 Flatpak 差异段与本节权限说明；首次引导的 Flatpak 提示也引用同一套说法，避免三处漂移。
+- 改 `finish-args` 的文件访问范围时，同步 README 的 Flatpak 差异段与本节权限说明；首次引导的 Flatpak 提示也引用同一套说法，避免多处漂移。
 
 ## 八、排障
 
