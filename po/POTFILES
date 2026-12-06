@@ -1,4 +1,4 @@
-# generated on Sun Dec  6 10:27:08 AM UTC 2026
+# generated on Sun Dec  6 02:19:40 PM UTC 2026
 
 ./data/org.cvfosammmm.NeoSetzer.metainfo.xml.in
 ./data/org.cvfosammmm.NeoSetzer.desktop
@@ -100,6 +100,8 @@
 ./setzer/dialogs/insert_matrix/insert_matrix_controller.py
 ./setzer/dialogs/insert_matrix/insert_matrix_viewgtk.py
 ./setzer/dialogs/insert_matrix/matrix_generator.py
+./setzer/dialogs/insert_snippet/__init__.py
+./setzer/dialogs/insert_snippet/insert_snippet.py
 ./setzer/dialogs/insert_table/__init__.py
 ./setzer/dialogs/insert_table/insert_table_controller.py
 ./setzer/dialogs/insert_table/insert_table_viewgtk.py
@@ -253,6 +255,7 @@
 ./setzer/document/snippet_preview/snippet_wrapper.py
 ./setzer/document/snippet_preview/tikz_preview.py
 ./setzer/document/snippet_preview/tikz_region_finder.py
+./setzer/document/snippet_session.py
 ./setzer/document/spellchecking/__init__.py
 ./setzer/document/spellchecking/spellchecking.py
 ./setzer/document/statusbar/__init__.py
@@ -350,8 +353,11 @@
 ./setzer/settings/document_settings.py
 ./setzer/settings/__init__.py
 ./setzer/settings/settings.py
+./setzer/snippets/importers.py
 ./setzer/snippets/__init__.py
+./setzer/snippets/placeholders.py
 ./setzer/snippets/snippet_expansion.py
+./setzer/snippets/snippet_search.py
 ./setzer/snippets/user_snippets.py
 ./setzer/typst/__init__.py
 ./setzer/typst/lsp/client.py
