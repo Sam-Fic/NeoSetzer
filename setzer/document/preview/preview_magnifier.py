@@ -61,6 +61,12 @@ class PreviewMagnifier(Gtk.DrawingArea):
         # 在 add_overlay_widget 之后注入。Gtk margin 是 gint16（上限
         # 32767px），长 PDF 高缩放下画布坐标会超限导致定位失败。
         self._positioner = None
+        # 定位去重：坐标没变就不重复 move。Gtk.Fixed.move 每次都会
+        # queue_allocate，光标微动 / 静止重绘时这是纯浪费。
+        self._placed_at = None
+        # 显示状态缓存：present_at 每帧都会调，set_visible 是 GTK 调用，
+        # 已可见时不必重复下发。
+        self._shown = False
 
         self.set_content_width(diameter)
         self.set_content_height(diameter)
@@ -81,13 +87,17 @@ class PreviewMagnifier(Gtk.DrawingArea):
 
     def present_at(self, x, y):
         '''把浮窗左上角放到画布坐标 (x, y) 并显示。'''
-        if self._positioner is not None:
-            self._positioner(self, x, y)
-        else:
-            # 兜底：positioner 未注入时退回 margin 定位（短文档无影响）。
-            self.set_margin_start(int(round(x)))
-            self.set_margin_top(int(round(y)))
-        self.set_visible(True)
+        if self._placed_at != (x, y):
+            if self._positioner is not None:
+                self._positioner(self, x, y)
+            else:
+                # 兜底：positioner 未注入时退回 margin 定位（短文档无影响）。
+                self.set_margin_start(int(round(x)))
+                self.set_margin_top(int(round(y)))
+            self._placed_at = (x, y)
+        if not self._shown:
+            self.set_visible(True)
+            self._shown = True
 
     def set_magnified_surface(self, surface):
         '''更新放大内容（renderer 产出的方形 ImageSurface）并重绘。'''
@@ -98,9 +108,12 @@ class PreviewMagnifier(Gtk.DrawingArea):
 
     def dismiss(self):
         '''隐藏浮窗并丢弃内容引用（surface 约 0.9MB，及时释放）。'''
-        if not self.get_visible() and self._surface is None:
+        if not self._shown and self._surface is None:
             return
         self._surface = None
+        self._shown = False
+        # 下次显示可能从别处重新定位：清缓存强制走一次 move。
+        self._placed_at = None
         self.set_visible(False)
 
     def _draw(self, area, ctx, width, height):
@@ -128,6 +141,16 @@ class PreviewMagnifier(Gtk.DrawingArea):
                 # 坐标链很久）。
                 ctx.scale(width / surface_size, height / surface_size)
                 ctx.set_source_surface(self._surface, 0, 0)
+                # 上面那步缩放恰好把 device px 1:1 映射回来（hidpi 抵消），
+                # 此时整幅 blit 本该是纯拷贝，但默认 GOOD 滤波仍会逐像素做
+                # 双线性插值（hidpi=2 时每帧 480² = 23 万像素）。CTM 判定为
+                # 单位缩放且无旋转/切变时改用 NEAREST 走 memcpy 路径；
+                # 比例非 1:1（分数缩放、layout.hidpi 与 widget scale 不一致）
+                # 时保留默认滤波，避免出现锯齿。
+                matrix = ctx.get_matrix()
+                if (abs(matrix.xx - 1.0) < 1e-3 and abs(matrix.yy - 1.0) < 1e-3
+                        and abs(matrix.xy) < 1e-6 and abs(matrix.yx) < 1e-6):
+                    ctx.get_source().set_filter(cairo.Filter.NEAREST)
                 ctx.paint()
         ctx.restore()
 

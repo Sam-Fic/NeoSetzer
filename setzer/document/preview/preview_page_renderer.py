@@ -123,6 +123,13 @@ class PreviewPageRenderer(Observable):
         # 上下文变化）把 pending 置 None 并排空队列，在途任务完成后因身份
         # 不一致被丢弃。
         self._magnifier_cache_pending = None
+        # 镜面裁剪 surface 双缓冲：跟手期间每帧都要重裁一次，恒定新建
+        # ImageSurface（hidpi=2 时 480²×4B ≈ 0.9MB）等于每秒分配数十 MB，
+        # 触发 GC 与缺页抖动，直接吃掉帧时间。裁剪只发生在事件处理里、
+        # 绘制只发生在帧回调里，二者永不交错，两块交替写即安全（正在被
+        # 画的那块永远不是下一次要写的那块）。
+        self._magnifier_crop_buffers = [None, None]
+        self._magnifier_crop_index = 0
 
         # 后台线程惰性启动；结果只通过合并的一次性 idle 交付。
         self._render_thread_started = False
@@ -230,6 +237,8 @@ class PreviewPageRenderer(Observable):
         # 放大镜页级缓存（可达数十 MB）与在途构建任务一并释放。
         self._magnifier_page_cache = None
         self._magnifier_cache_pending = None
+        # 镜面裁剪缓冲（约 2×0.9MB）不再需要。
+        self._magnifier_crop_buffers = [None, None]
         # 禁止新结果入队后释放积压任务和 surface，再投递退出哨兵。
         for result_queue in (self.render_queue, self.render_queue_low_priority,
                              self.rendered_pages_queue, self.magnified_pages_queue):
@@ -364,23 +373,46 @@ class PreviewPageRenderer(Observable):
         return False
 
     def _apply_theme_recolor(self, surface, colors):
-        '''对 ARGB32 surface 做「深色化」处理并返回新 surface。
+        '''对 ARGB32 surface 做「深色化」处理并返回结果 surface。
 
-        1) numpy 按 BGRA 字节序把亮度映射进 alpha（白底变透明）；
+        1) 按 BGRA 字节序把亮度映射进 alpha（白底变透明）；
         2) Gdk 色 colors[0] 以 Operator.IN 着色（保留目标 alpha）。
-        整页渲染与放大镜局部渲染共用；colors[1] 与旧实现一致地不参与着色。'''
+        整页渲染与放大镜局部渲染共用；colors[1] 与旧实现一致地不参与着色。
+
+        性能（放大镜瓦片 1920² ≈ 14.7MB 时旧实现要几百毫秒，直接决定
+        「软帧 → 清晰帧」的延迟）：
+        - 旧实现走 float64 权重（0.3/0.6/0.1），一次运算产生 3 个
+          float64 临时数组（峰值 ~90MB），外加 frombuffer+copy、astype、
+          tobytes、bytearray 四次整幅拷贝；
+        - 现改为 10 位定点整数（307/614/102 ≈ 0.3/0.6/0.1）+ 分块原地
+          写 alpha，峰值临时内存 ~250KB，全程零整幅拷贝。
+        定点权重与 float 版最多相差 1 个 alpha 灰阶，视觉不可辨。'''
         width = surface.get_width()
         height = surface.get_height()
-        buf = surface.get_data()
-        img_data = np.frombuffer(buf, dtype=np.uint8).reshape(height, width, 4).copy()
+        img_data = np.frombuffer(surface.get_data(),
+                                 dtype=np.uint8).reshape(height, width, 4)
+        if not img_data.flags.writeable:
+            # 极少数 surface 后端只给只读缓冲：退回自有缓冲（bytearray 需
+            # 保活，pycairo 的 create_for_data 持有 base 对象引用）。必须
+            # 重新从同一块 bytearray 取视图——直接沿用 .copy() 的数组会让
+            # 下面写的 alpha 与 cairo 实际读的后端内存脱钩。
+            data = bytearray(img_data.tobytes())
+            surface = cairo.ImageSurface.create_for_data(
+                data, cairo.FORMAT_ARGB32, width, height)
+            img_data = np.frombuffer(data, dtype=np.uint8).reshape(
+                height, width, 4)
+        # 分块（32 行）控制 uint32 中间量峰值；块内原地写 alpha 通道，
+        # RGB 留给下面的 Operator.IN 着色覆盖。
+        for y_start in range(0, height, 32):
+            block = img_data[y_start:y_start + 32]
+            luma = (block[..., 0].astype(np.uint32) * 307
+                    + block[..., 1].astype(np.uint32) * 614
+                    + block[..., 2].astype(np.uint32) * 102 + 512) >> 10
+            block[..., 3] = 255 - luma
+        # 像素是绕过 cairo 直接改的：必须 mark_dirty 让后续 Context 看到新数据。
+        surface.mark_dirty()
 
-        alpha = 255 - 0.3 * img_data[..., 0] - 0.6 * img_data[..., 1] - 0.1 * img_data[..., 2]
-        img_data[..., 3] = alpha.astype(np.uint8)
-
-        im_bytes = bytearray(img_data.tobytes())
-        surface = cairo.ImageSurface.create_for_data(im_bytes, cairo.FORMAT_ARGB32, width, height)
         temp_ctx = cairo.Context(surface)
-
         Gdk.cairo_set_source_rgba(temp_ctx, colors[0])
         temp_ctx.set_operator(cairo.Operator.IN)
         temp_ctx.rectangle(0, 0, width, height)
@@ -490,10 +522,17 @@ class PreviewPageRenderer(Observable):
             # 映射到瓦片中心（⚠ 不是原点——原点会让瓦片只含锚点右下方的
             # 内容，光标向左上移动即采样到瓦片外）；越出页面的部分保留
             # 白底，与屏幕纸面一致。
+            # 显式 clip 到瓦片范围：poppler 会遍历整页内容树并逐条发出
+            # 绘制指令，cairo 侧的 clip 让越界指令在设备层直接丢弃，
+            # 不必为它们分配临时缓冲 / 走完整光栅化路径。
+            ctx.save()
+            ctx.rectangle(0, 0, tile_px, tile_px)
+            ctx.clip()
             ctx.scale(density, density)
             ctx.translate(-todo['anchor_x_pt'] + half_pt,
                           -todo['anchor_y_pt'] + half_pt)
             page.render(ctx)
+            ctx.restore()
 
             colors = todo['matching_theme_colors']
             if colors != None:
@@ -614,8 +653,28 @@ class PreviewPageRenderer(Observable):
         采样区是源坐标下以 center 为中心、边长 size_px/density 的正方形
         （源 1 px = 1/density pt；center 的原点取决于源——整页纹理为页面
         左上，瓦片为其锚点）。旋转仅 90° 倍数，正方形旋转后仍轴对齐，
-        paint 全图可精确覆盖。越出源范围的部分保留白底，与屏幕纸面一致。'''
-        surface = cairo.ImageSurface(cairo.Format.ARGB32, size_px, size_px)
+        paint 全图可精确覆盖。越出源范围的部分保留白底，与屏幕纸面一致。
+
+        目标 surface 走双缓冲复用（_magnifier_crop_buffers）：跟手期间
+        每帧重裁，恒定新建 ImageSurface 会每秒分配数十 MB 并拖出 GC 抖动。
+        没有缓冲表（如 AST 单方法测试里的 self=None / 裸命名空间）时退回
+        一次性新建，行为与旧实现一致。'''
+        buffers = getattr(self, '_magnifier_crop_buffers', None)
+        surface = None
+        index = 0
+        if buffers:
+            index = getattr(self, '_magnifier_crop_index', 0) % len(buffers)
+            self._magnifier_crop_index = (index + 1) % len(buffers)
+            surface = buffers[index]
+            if (surface is not None
+                    and (surface.get_width() != size_px
+                         or surface.get_height() != size_px)):
+                # 缩放 / hidpi 变化导致镜面尺寸变了：旧缓冲不可复用。
+                surface = None
+        if surface is None:
+            surface = cairo.ImageSurface(cairo.Format.ARGB32, size_px, size_px)
+            if buffers:
+                buffers[index] = surface
         ctx = cairo.Context(surface)
         ctx.set_source_rgba(1, 1, 1, 1)
         ctx.paint()
