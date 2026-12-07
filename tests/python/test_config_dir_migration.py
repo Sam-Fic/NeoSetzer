@@ -237,7 +237,7 @@ class TestUserDataDirMigration(unittest.TestCase):
             ['org.cvfosammmm.NeoSetzer', 'org.cvfosammmm.Setzer'])
         self.assertTrue(
             migration.user_data_path(self.data_root).endswith(
-                'io.github.Sam_Fic.NeoSetzer'))
+                'io.github.sam_fic.NeoSetzer'))
 
 
 if __name__ == '__main__':

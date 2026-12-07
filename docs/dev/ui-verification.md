@@ -127,14 +127,14 @@ shot() { xwd -root -silent > f.xwd && ffmpeg -y -loglevel error -i f.xwd f.png; 
 ```bash
 niri msg action focus-window --id <N>
 niri msg action screenshot-window --path /tmp/shot.png
-# 窗口 id：niri msg windows | grep -B4 "io.github.Sam_Fic.NeoSetzer"
+# 窗口 id：niri msg windows | grep -B4 "io.github.sam_fic.NeoSetzer"
 ```
 
 **2. 程序化驱动 UI**（窗口级 GAction 全部可用，见 `shortcut_accels.py` 注册的 `win.*` 动作）：
 
 ```bash
-gdbus call --session --dest io.github.Sam_Fic.NeoSetzer \
-  --object-path /io/github/Sam_Fic/NeoSetzer/window/1 \
+gdbus call --session --dest io.github.sam_fic.NeoSetzer \
+  --object-path /io/github/sam_fic/NeoSetzer/window/1 \
   --method org.gtk.Actions.Activate <action> "[]" "{}"
 # 返回 () 即成功
 ```

@@ -25,7 +25,7 @@
 - 用户数据目录（随 app id 改名）：
   ``~/.local/share/org.cvfosammmm.Setzer/``（上游）
   → ``~/.local/share/org.cvfosammmm.NeoSetzer/``（v92）
-  → ``~/.local/share/io.github.Sam_Fic.NeoSetzer/``（当前）
+  → ``~/.local/share/io.github.sam_fic.NeoSetzer/``（当前）
   （用户自定义 LaTeX 源模板）
 
 两处都存放**用户数据**，不能改名了事，否则用户升级后看起来「配置全丢」。
@@ -58,7 +58,7 @@ LEGACY_APP_IDS = (
 )
 
 #: 新 app id（io.github 命名空间）。
-APP_ID = 'io.github.Sam_Fic.NeoSetzer'
+APP_ID = 'io.github.sam_fic.NeoSetzer'
 
 #: 迁移时需要搬运的文件/子目录。
 #:

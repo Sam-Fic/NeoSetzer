@@ -7,8 +7,8 @@ cd "$(dirname "$(realpath "$0")")/.."
 echo "# generated on $(date -u)" > ./po/POTFILES
 
 echo "" >> ./po/POTFILES
-echo "./data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in" >> ./po/POTFILES
-echo "./data/io.github.Sam_Fic.NeoSetzer.desktop" >> ./po/POTFILES
+echo "./data/io.github.sam_fic.NeoSetzer.metainfo.xml.in" >> ./po/POTFILES
+echo "./data/io.github.sam_fic.NeoSetzer.desktop" >> ./po/POTFILES
 # XML 不能与 Python 混在同一次带 --its 的 xgettext 调用中，否则 Python
 # 也会被当作 XML 解析。latexdb 由 update-pot.sh 单独提取。
 

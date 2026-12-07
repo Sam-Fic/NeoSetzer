@@ -47,7 +47,7 @@ git log "v${PREV_VERSION}..HEAD" --oneline
 sed -i "s/version: '[0-9]*'/version: '${NEW_VERSION}'/" meson.build
 ```
 
-在 [data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in](../data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in) 的 `<releases>` 顶部增加：
+在 [data/io.github.sam_fic.NeoSetzer.metainfo.xml.in](../data/io.github.sam_fic.NeoSetzer.metainfo.xml.in) 的 `<releases>` 顶部增加：
 
 ```xml
 <release version="${NEW_VERSION}" date="YYYY-MM-DD">
@@ -64,7 +64,7 @@ sed -i "s/version: '[0-9]*'/version: '${NEW_VERSION}'/" meson.build
 ### 4. 提交并创建标签
 
 ```bash
-git add meson.build CHANGELOG.md data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in \
+git add meson.build CHANGELOG.md data/io.github.sam_fic.NeoSetzer.metainfo.xml.in \
   setzer/dialogs/about/about.py po
 git commit -m "release: version ${NEW_VERSION}"
 git tag -a "v${NEW_VERSION}" -m "NeoSetzer ${NEW_VERSION}"
@@ -123,14 +123,14 @@ gh run list --repo Sam-Fic/NeoSetzer --limit 5
 **合规检查**：发布的每个二进制资产都必须带许可证与第三方声明。
 
 - `.deb`：`dpkg-deb -c` 应能看到 `usr/share/doc/neosetzer/{copyright,COPYING,NOTICE}`；`copyright` 是 Debian 格式，`COPYING` 是 GPL 全文。
-- Flatpak：app 自身要有 `share/licenses/io.github.Sam_Fic.NeoSetzer/{COPYING,NOTICE}`，每个第三方模块还要有 `share/licenses/<module>/` 下的许可证文本；CI 的 smoke test 会逐项断言。
+- Flatpak：app 自身要有 `share/licenses/io.github.sam_fic.NeoSetzer/{COPYING,NOTICE}`，每个第三方模块还要有 `share/licenses/<module>/` 下的许可证文本；CI 的 smoke test 会逐项断言。
 - Windows zip / macOS `.app`：应包含 `share/doc/neosetzer/{COPYING,NOTICE}`；Windows 还应带 MSYS2 的 `share/licenses`，macOS 还会带 Homebrew 的 `share/licenses`（若存在）。
 - 改动打包流程后，确认对应的 `grep -q` / `test -f` 断言仍然通过；这些断言失败时 workflow 不会上传资产。
 - 若新增或移除了第三方组件，同步更新 [NOTICE](../NOTICE)、[AUTHORS.md](../AUTHORS.md) 和 `data/debian/copyright`。
 
 > `Build Flatpak bundle` 产出 `NeoSetzer-<version>-x86_64.flatpak`。它**不含 TeX**：用户首次编译前需自行安装 `org.freedesktop.Sdk.Extension.texlive//26.08`（3–4 GB），发布说明里要写这句。细节见 [Flatpak 打包说明](packaging/flatpak.md)。
 
-> app id 已是 `io.github.Sam_Fic.NeoSetzer`。Flatpak 用户从 v92（`org.cvfosammmm.NeoSetzer`）升级时不会自动继承沙盒数据，发布说明里必须带上 [flatpak.md](packaging/flatpak.md)「从旧 app id 升级」一节里的拷贝命令；`.deb` / 源码用户不需要。
+> app id 已是 `io.github.sam_fic.NeoSetzer`。Flatpak 用户从 v92（`org.cvfosammmm.NeoSetzer`）升级时不会自动继承沙盒数据，发布说明里必须带上 [flatpak.md](packaging/flatpak.md)「从旧 app id 升级」一节里的拷贝命令；`.deb` / 源码用户不需要。
 
 > 资产丢失或需替换时，可手动触发 [promote-artifact.yml](../.github/workflows/promote-artifact.yml)（`workflow_dispatch`，输入 run id、artifact 名与目标 tag）把指定 run 的 artifact 补传到已有 Release。
 
@@ -145,7 +145,7 @@ gh run list --repo Sam-Fic/NeoSetzer --limit 5
 ```bash
 # 修正 meson.build 版本号；若 metainfo 也写错，在同一提交中一并修正
 # 提交、更新标签、强制推送
-git add meson.build data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in
+git add meson.build data/io.github.sam_fic.NeoSetzer.metainfo.xml.in
 git commit -m "chore: fix release metadata for ${NEW_VERSION}"
 git tag -d "v${NEW_VERSION}"
 git tag -a "v${NEW_VERSION}" -m "NeoSetzer ${NEW_VERSION}"
@@ -162,7 +162,7 @@ git push origin +refs/tags/v${NEW_VERSION} master
 - 资产名固定为 `setzer_nightly_amd64.deb`、`NeoSetzer-nightly-x86_64.flatpak`、`setzer_nightly_windows_x64.zip`、`setzer_nightly_macos_arm64.zip`，每次 `--clobber` 覆盖，不在 release 上堆积旧文件。
 - publish 使用 `!cancelled()`：任一平台构建失败仍会上传已成功的资产；Linux 两个缺失才算失败，Windows / macOS 缺失只跳过对应文件。
 - deb 包内版本为 `<meson version>~nightly.YYYYMMDD`，dpkg 排序低于同名正式版，装了 nightly 的用户可以直接升级到正式发布。Flatpak 的 appstream 版本仍是整数，升级靠重新安装 bundle；Windows / macOS 文件名带日期，应用内版本仍是整数。
-- 图标与窗口标记：夜间构建以 `-Dnightly=true` 把 [data/io.github.Sam_Fic.NeoSetzer.Devel.svg](../data/io.github.Sam_Fic.NeoSetzer.Devel.svg) 安装成标准图标名，并让应用启动时给所有窗口挂 libadwaita 的 `devel` 样式类（标题栏显示斜纹水印）；两者**只影响 Linux（deb / Flatpak）**。Windows / macOS 没有配置自定义应用图标，靠文件名区分。
+- 图标与窗口标记：夜间构建以 `-Dnightly=true` 把 [data/io.github.sam_fic.NeoSetzer.Devel.svg](../data/io.github.sam_fic.NeoSetzer.Devel.svg) 安装成标准图标名，并让应用启动时给所有窗口挂 libadwaita 的 `devel` 样式类（标题栏显示斜纹水印）；两者**只影响 Linux（deb / Flatpak）**。Windows / macOS 没有配置自定义应用图标，靠文件名区分。
 - macOS 仍是 ad-hoc 签名、未公证，首次打开需要右键或 `xattr -cr NeoSetzer.app`；Windows zip 未签名，可能触发 SmartScreen。
 - `nightly` 是占位 tag，创建后不再移动；构建日期与 commit 写在 release 说明里。
 - 它始终是 pre-release，不会顶掉 Latest；publish job 有断言防止被误改。

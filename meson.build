@@ -74,7 +74,7 @@ install_data(
 # Flatpak/Flathub 约定：应用许可证放在 share/licenses/<app-id>/。
 install_data(
   files('COPYING', 'NOTICE'),
-  install_dir: join_paths(datadir, 'licenses', 'io.github.Sam_Fic.NeoSetzer'),
+  install_dir: join_paths(datadir, 'licenses', 'io.github.sam_fic.NeoSetzer'),
 )
 
 # install program data

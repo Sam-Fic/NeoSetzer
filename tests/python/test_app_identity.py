@@ -6,7 +6,7 @@
 
 app id 经历两次改名：``org.cvfosammmm.Setzer``（上游）→
 ``org.cvfosammmm.NeoSetzer``（v92 品牌改名）→
-``io.github.Sam_Fic.NeoSetzer``（脱离上游域名）。保留独立 id 不是洁癖
+``io.github.sam_fic.NeoSetzer``（脱离上游域名）。保留独立 id 不是洁癖
 问题，而是**功能性**的：上游 Setzer 用的正是第一个 id，两者同时装在
 一台机器上时会互相冲突：
 
@@ -35,7 +35,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 
 #: 当前 app id。
-APP_ID = 'io.github.Sam_Fic.NeoSetzer'
+APP_ID = 'io.github.sam_fic.NeoSetzer'
 
 #: v92 使用的 app id——只允许出现在注释与迁移代码里。
 PREVIOUS_APP_ID = 'org.cvfosammmm.NeoSetzer'

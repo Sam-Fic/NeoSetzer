@@ -1,7 +1,7 @@
 # NeoSetzer
 
 <div align="center">
-  <img src="data/io.github.Sam_Fic.NeoSetzer.svg" alt="NeoSetzer" width="128" height="128">
+  <img src="data/io.github.sam_fic.NeoSetzer.svg" alt="NeoSetzer" width="128" height="128">
 </div>
 
 [English](README.md)
@@ -141,10 +141,10 @@ flatpak install flathub org.freedesktop.Sdk.Extension.texlive//26.08
 **从旧 app id（`org.cvfosammmm.NeoSetzer`）的版本升级？** Flatpak 把新 id 当成另一个应用，沙盒里的设置不会自动继承。先退出新旧两版，拷一次：
 
 ```bash
-old="$HOME/.var/app/org.cvfosammmm.NeoSetzer"; new="$HOME/.var/app/io.github.Sam_Fic.NeoSetzer"
-mkdir -p "$new/config/neosetzer" "$new/data/io.github.Sam_Fic.NeoSetzer"
+old="$HOME/.var/app/org.cvfosammmm.NeoSetzer"; new="$HOME/.var/app/io.github.sam_fic.NeoSetzer"
+mkdir -p "$new/config/neosetzer" "$new/data/io.github.sam_fic.NeoSetzer"
 cp -a "$old/config/neosetzer/." "$new/config/neosetzer/"
-cp -a "$old/data/org.cvfosammmm.NeoSetzer/." "$new/data/io.github.Sam_Fic.NeoSetzer/"
+cp -a "$old/data/org.cvfosammmm.NeoSetzer/." "$new/data/io.github.sam_fic.NeoSetzer/"
 ```
 
 确认新版正常后用 `flatpak uninstall org.cvfosammmm.NeoSetzer` 删掉旧应用。`.deb` 和源码运行不需要这一步：配置目录名没变，用户模板目录由应用启动时自动迁移。

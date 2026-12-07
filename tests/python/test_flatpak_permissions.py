@@ -18,7 +18,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
-MANIFEST = ROOT / 'io.github.Sam_Fic.NeoSetzer.json'
+MANIFEST = ROOT / 'io.github.sam_fic.NeoSetzer.json'
 
 
 class FlatpakFilesystemTest(unittest.TestCase):

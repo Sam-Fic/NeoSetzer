@@ -246,7 +246,7 @@ def WelcomeScreenView():
 
     # --- top: status page (icon + title) ---
     status = Adw.StatusPage()
-    status.set_icon_name('io.github.Sam_Fic.NeoSetzer-symbolic')
+    status.set_icon_name('io.github.sam_fic.NeoSetzer-symbolic')
     status.set_title(_('Write beautiful documents with ease'))
     status.set_vexpand(False)
     _disable_status_page_internal_scrolling(status)

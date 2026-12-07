@@ -4,6 +4,6 @@
         <comment>NeoSetzer Session</comment>
         <comment xml:lang="zh_CN">NeoSetzer 会话</comment>
         <glob pattern="*.stzs" weight="5"/>
-        <icon name="io.github.Sam_Fic.NeoSetzer"/>
+        <icon name="io.github.sam_fic.NeoSetzer"/>
     </mime-type>
 </mime-info>

@@ -41,9 +41,9 @@ jobs:
     runs-on: ubuntu-24.04
 
     env:
-      FLATPAK_ID: io.github.Sam_Fic.NeoSetzer
+      FLATPAK_ID: io.github.sam_fic.NeoSetzer
       FLATPAK_ARCH: x86_64
-      MANIFEST: io.github.Sam_Fic.NeoSetzer.json
+      MANIFEST: io.github.sam_fic.NeoSetzer.json
       RUNTIME_REPO: https://flathub.org/repo/flathub.flatpakrepo
 
     steps:
@@ -85,7 +85,7 @@ jobs:
           path: |
             ~/.local/share/flatpak
             ~/.cache/flatpak-builder
-          key: flatpak-runtime-${{ hashFiles('io.github.Sam_Fic.NeoSetzer.json') }}
+          key: flatpak-runtime-${{ hashFiles('io.github.sam_fic.NeoSetzer.json') }}
           restore-keys: |
             flatpak-runtime-
 
@@ -172,8 +172,8 @@ jobs:
           LICENSES="$(flatpak run --user --command=python3 "$FLATPAK_ID" -c "import os; print('\n'.join(sorted(os.path.join(r,f) for r,_,fs in os.walk('/app/share/licenses') for f in fs)))")"
           printf '%s\n' "$LICENSES"
           for f in \
-            /app/share/licenses/io.github.Sam_Fic.NeoSetzer/COPYING \
-            /app/share/licenses/io.github.Sam_Fic.NeoSetzer/NOTICE \
+            /app/share/licenses/io.github.sam_fic.NeoSetzer/COPYING \
+            /app/share/licenses/io.github.sam_fic.NeoSetzer/NOTICE \
             /app/share/licenses/boost/LICENSE_1_0.txt \
             /app/share/licenses/poppler/COPYING \
             /app/share/licenses/poppler-data/COPYING \
