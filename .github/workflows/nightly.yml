@@ -1,11 +1,12 @@
 ---
 name: Nightly build
 
-# Linux 夜间构建：每天把 master 的 .deb 与 Flatpak 打包链完整跑一遍，结果
-# 覆盖到 rolling pre-release（固定 tag `nightly`）。目的不是提供稳定下载，
-# 而是让打包漂移在发版前暴露——四个正式打包工作流只在 tag 时运行，问题
-# 往往在发版当天才第一次出现。公开仓库 runner 不计费，主要成本是上游
-# 依赖（Flathub runtime 等）变化带来的失败噪音。
+# 夜间构建：每天把 master 的四个平台打包链完整跑一遍（Linux .deb +
+# Flatpak、Windows x64、macOS arm64），结果覆盖到 rolling pre-release
+# （固定 tag `nightly`）。目的不是提供稳定下载，而是让打包漂移在发版前
+# 暴露——四个正式打包工作流只在 tag 时运行，问题往往在发版当天才第一次
+# 出现。公开仓库 runner 不计费，主要成本是上游（Flathub runtime、MSYS2、
+# Homebrew）变化带来的失败噪音。
 
 on:
   schedule:
@@ -39,11 +40,27 @@ jobs:
     with:
       nightly: true
 
+  build-windows:
+    name: Nightly Windows
+    uses: ./.github/workflows/build-windows.yml
+    with:
+      nightly: true
+
+  build-macos:
+    name: Nightly macOS
+    uses: ./.github/workflows/build-macos.yml
+    with:
+      nightly: true
+
   publish:
     name: Publish nightly pre-release
     needs:
       - build-deb
       - build-flatpak
+      - build-windows
+      - build-macos
+    # 任一平台失败也要发布已成功的资产；只跳过取消的运行，避免半套资产。
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     permissions:
       actions: read
@@ -67,16 +84,25 @@ jobs:
           TAG="nightly"
           DEB="$(find nightly-assets -type f -name '*.deb' -print -quit)"
           FLATPAK="$(find nightly-assets -type f -name '*.flatpak' -print -quit)"
+          WINDOWS="$(find nightly-assets -type f -name '*_windows_x64.zip' -print -quit)"
+          MACOS="$(find nightly-assets -type f -name '*_macos_arm64.zip' -print -quit)"
+          # Linux 两个是硬要求；Windows / macOS 允许缺失（对应构建失败）。
           test -n "$DEB"
           test -n "$FLATPAK"
 
-          # 夜间只做 Linux x86_64；扩平台时同步这里的资产名。
           mkdir -p upload
           install -m644 "$DEB" upload/setzer_nightly_amd64.deb
           install -m644 "$FLATPAK" upload/NeoSetzer-nightly-x86_64.flatpak
+          if [ -n "$WINDOWS" ]; then
+            install -m644 "$WINDOWS" upload/setzer_nightly_windows_x64.zip
+          fi
+          if [ -n "$MACOS" ]; then
+            install -m644 "$MACOS" upload/setzer_nightly_macos_arm64.zip
+          fi
 
           VERSION="$(basename "$DEB" | sed -E 's/^setzer_(.+)_amd64\.deb$/\1/')"
           test -n "$VERSION"
+          BASE_VERSION="${VERSION%%~*}"
           DATE="$(date -u +%Y-%m-%d)"
           SHA="$(printf '%s' "$GITHUB_SHA" | cut -c1-12)"
 
@@ -87,10 +113,12 @@ jobs:
               '' \
               "- 构建时间：${DATE}" \
               "- 提交：[${SHA}](https://github.com/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA})" \
-              "- 包版本：\`${VERSION}\`" \
+              "- 包版本：\`${VERSION}\`（Windows / macOS 应用内版本仍为 ${BASE_VERSION}）" \
               '' \
               '**Linux 系统要求**：Ubuntu 26.04+ / Debian 14+（GTK 4.10+、libadwaita 1.9+）。' \
               'Flatpak bundle 不含 TeX，首次编译前需安装 `org.freedesktop.Sdk.Extension.texlive//25.08`。' \
+              '**Windows**：解压后运行 `ucrt64\bin\setzer.bat`，未签名包可能触发 SmartScreen。' \
+              '**macOS**：ad-hoc 签名、未公证，先 `xattr -cr NeoSetzer.app` 再打开。' \
               '' \
               '```bash' \
               'sudo apt install ./setzer_nightly_amd64.deb' \

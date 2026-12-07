@@ -59,7 +59,7 @@ NeoSetzer runs on **Linux**, **Windows**, and **macOS** from a single codebase. 
 4. **macOS Apple Silicon application** — Download `setzer_<version>_macos_arm64.zip`, extract `NeoSetzer.app`, and see [macOS packaging notes](docs/packaging/macos.md) for the current Gatekeeper and signing status.
 5. **Build from source** (see below) — works on any Linux distribution or Windows (via MSYS2) with the dependencies available.
 
-> **Nightly builds (testing only).** Linux `.deb` and Flatpak artifacts are rebuilt from `master` daily and attached to the [nightly pre-release](https://github.com/Sam-Fic/NeoSetzer/releases/tag/nightly). They can break at any time and are not the recommended installation source.
+> **Nightly builds (testing only).** Linux `.deb`/Flatpak, Windows x64 and macOS arm64 artifacts are rebuilt from `master` daily and attached to the [nightly pre-release](https://github.com/Sam-Fic/NeoSetzer/releases/tag/nightly). They can break at any time and are not the recommended installation source; the Windows and macOS packages are unsigned.
 
 > **Not on Flathub.** This fork is distributed from the [GitHub Releases](https://github.com/Sam-Fic/NeoSetzer/releases) of this repository only. The Flatpak build is a plain `.flatpak` file attached to those releases, not a Flathub listing.
 

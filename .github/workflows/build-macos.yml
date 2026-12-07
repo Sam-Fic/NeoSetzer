@@ -6,6 +6,15 @@ on:
   push:
     tags:
       - 'v*'
+  # 供 nightly.yml 复用。nightly: true 时 zip 文件名带 -nightly.YYYYMMDD；
+  # 调用方 ref 是 master，按 tag 门控的 release-macos 会自动跳过。
+  workflow_call:
+    inputs:
+      nightly:
+        description: 构建文件名带 -nightly.YYYYMMDD 的夜间包
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -64,9 +73,14 @@ jobs:
 
       - name: Build macOS application bundle
         id: package
+        env:
+          NIGHTLY_BUILD: ${{ inputs.nightly || 'false' }}
         run: |
           set -eu
           VERSION="$(sed -n "s/^[[:space:]]*version:[[:space:]]*'\([^']*\)'.*/\1/p" meson.build | head -n 1)"
+          if [ "$NIGHTLY_BUILD" = "true" ]; then
+            VERSION="${VERSION}-nightly.$(date -u +%Y%m%d)"
+          fi
           STAGE_ROOT="$PWD/package-root"
           case "$(uname -m)" in
             arm64) ARCH="arm64" ;;
