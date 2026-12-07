@@ -249,6 +249,11 @@ class SearchBar(Gtk.SearchBar):
         else:
             self.find_row.set_margin_bottom(0)
 
+    def set_replace_all_scope(self, scoped):
+        '''选区模式改按钮文案：不再暗示会替换全文。'''
+        self.replace_all_button.set_label(
+            _('Replace selection') if scoped else _('Replace All'))
+
     def _init_more_menu(self):
         '''构建 ⋮ 按钮的 Gio.Menu 与 action 组。
 

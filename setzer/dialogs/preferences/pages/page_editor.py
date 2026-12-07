@@ -226,6 +226,17 @@ class PageEditor(object):
         self.view.option_auto_reload_on_external_change.connect(
             'notify::active', self.on_switch_toggled, 'auto_reload_on_external_change')
 
+        # 查找栏「在选区中搜索」的自动启用策略（never / always / multiline）。
+        search_scope_values = self.view.search_scope_values
+        current_strategy = self.settings.get_value('preferences', 'auto_find_in_selection')
+        try:
+            strategy_index = search_scope_values.index(current_strategy)
+        except ValueError:
+            strategy_index = 0
+        self.view.option_auto_find_in_selection.set_selected(strategy_index)
+        self.view.option_auto_find_in_selection.connect(
+            'notify::selected', self.on_auto_find_in_selection_changed)
+
         # ---- Git 集成（#216 / #443）----
         self.view.option_git_integration.set_active(
             self.settings.get_value('preferences', 'git_integration'))
@@ -373,6 +384,13 @@ class PageEditor(object):
     def on_combo_row_changed(self, combo_row, pspec, pref_key, values):
         value = values[combo_row.get_selected()]
         self.settings.set_value('preferences', pref_key, value)
+
+    def on_auto_find_in_selection_changed(self, combo_row, pspec):
+        index = combo_row.get_selected()
+        values = self.view.search_scope_values
+        if 0 <= index < len(values):
+            self.settings.set_value(
+                'preferences', 'auto_find_in_selection', values[index])
 
     def _spellchecking_language_index(self, tag):
         '''词典 tag → 下拉索引；保存值不可用时回退 en_US → 首项。'''
@@ -832,6 +850,12 @@ class PageEditor(object):
         self.view.auto_save_delay_row.set_property('value', defaults['auto_save_delay'])
         self.view.option_auto_reload_on_external_change.set_active(
             defaults['auto_reload_on_external_change'])
+        try:
+            strategy_index = self.view.search_scope_values.index(
+                defaults['auto_find_in_selection'])
+        except ValueError:
+            strategy_index = 0
+        self.view.option_auto_find_in_selection.set_selected(strategy_index)
         self.view.option_default_encoding.set_selected(
             self.view.encoding_values.index(defaults['default_encoding']))
         self.view.option_default_line_ending.set_selected(
@@ -1045,6 +1069,24 @@ class PageEditorView(Adw.PreferencesPage):
         self.option_sticky_scroll.set_title(_('Enable sticky scroll for sections'))
         self.option_sticky_scroll.set_subtitle(_('Show the current section header at the top of the editor while scrolling.'))
         group_text_flow.add(self.option_sticky_scroll)
+
+        # Search 组：查找栏的「在选区中搜索」自动策略。与 VS Code 的
+        # editor.find.autoFindInSelection 对应；默认 never。
+        group_search = Adw.PreferencesGroup()
+        group_search.set_title(_('Find and replace'))
+        self.add(group_search)
+
+        self.search_scope_values = ('never', 'always', 'multiline')
+        self.option_auto_find_in_selection = Adw.ComboRow()
+        self.option_auto_find_in_selection.set_title(_('Search in selection'))
+        self.option_auto_find_in_selection.set_subtitle(
+            _('Limit find to the selected text.'))
+        self.option_auto_find_in_selection.set_model(Gtk.StringList.new([
+            _('Never'),
+            _('Always'),
+            _('Multiple lines only'),
+        ]))
+        group_search.add(self.option_auto_find_in_selection)
 
         group_math_preview = Adw.PreferencesGroup()
         group_math_preview.set_title(_('Math preview'))

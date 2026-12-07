@@ -342,6 +342,13 @@ class Settings(Observable):
         # 当检测到外部程序修改磁盘文件时，是否自动静默重载。
         # 仅对本地 buffer 无未保存修改的文档生效；有未保存修改时回退到对话框。
         self.defaults['preferences']['auto_reload_on_external_change'] = True
+        # 查找栏「在选区中搜索」的自动启用策略（与 VS Code 的
+        # editor.find.autoFindInSelection 同名同义）：
+        # never = 不自动限定；always = 有选区就限定；
+        # multiline = 仅多行选区自动限定。默认 never，避免用户只是框选
+        # 一段文字（复制/缩进）后按 Ctrl+F 时，Replace All 的语义被悄悄
+        # 从全文改成选区。
+        self.defaults['preferences']['auto_find_in_selection'] = 'never'
         # 默认编码：新建文档的初始编码，也是无法自动检测编码时的回退。
         self.defaults['preferences']['default_encoding'] = 'utf-8'
         # 默认行尾格式：新建文档的初始换行符。可选 '\n'（LF）、'\r\n'（CRLF）、'\r'（CR）。
