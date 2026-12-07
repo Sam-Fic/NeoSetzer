@@ -164,8 +164,21 @@ class MainWindow(Adw.ApplicationWindow):
         # 三明治布局：[tab_bar, shortcutsbar, tab_view]。
         # tab_bar 在最上：标签条是切换文档的高频入口，靠近标题栏最显眼。
         # shortcutsbar 保持在标签与编辑器之间，不被 tab_bar 遮挡。
+        # shortcutsbar 外面套一层 Overlay：F8 次级菜单在快捷栏隐藏时需要
+        # 一个仍留在原快捷栏位置的锚点，否则 popover 会跟随隐藏控件落到
+        # 窗口左上角。锚点 1x1 且不参与尺寸测量，不会把隐藏后的工具带撑开。
+        self.shortcutsbar_overlay = Gtk.Overlay()
+        self.shortcutsbar_overlay.set_child(self.shortcutsbar)
+        self.shortcutsbar_anchor = Gtk.Box()
+        self.shortcutsbar_anchor.set_size_request(1, 1)
+        self.shortcutsbar_anchor.set_halign(Gtk.Align.END)
+        self.shortcutsbar_anchor.set_valign(Gtk.Align.START)
+        self.shortcutsbar_anchor.set_margin_end(6)
+        self.shortcutsbar_anchor.set_can_target(False)
+        self.shortcutsbar_overlay.add_overlay(self.shortcutsbar_anchor)
+        self.shortcutsbar_overlay.set_measure_overlay(self.shortcutsbar_anchor, False)
         self.document_stack_wrapper.append(self.document_tabs)
-        self.document_stack_wrapper.append(self.shortcutsbar)
+        self.document_stack_wrapper.append(self.shortcutsbar_overlay)
         self.document_stack_wrapper.append(self.document_stack)
 
         # Pass-12: headerbar 只覆盖编辑器区域（document_stack_wrapper），
@@ -362,6 +375,10 @@ class MainWindow(Adw.ApplicationWindow):
         self.content_overlay.set_measure_overlay(self.preview_presentation_surface, False)
         # 进入演示前 preview_help_stack 的可见页，退出时恢复。
         self._presentation_stack_page = 'preview'
+        # 普通进入淡入 surface；退出淡出中折返则改为淡入面板（surface
+        # 此时已不透明）。见 show_preview_presentation。
+        self._presentation_enter_fades_surface = True
+        self._presentation_exit_fading = False
 
         # 加载指示器：全屏白色背景 + 居中 spinner，覆盖整个应用。
         # 在打开文档/新建文档时显示，让用户知道应用正在加载。
@@ -982,6 +999,9 @@ class MainWindow(Adw.ApplicationWindow):
         if self._adaptive_width_idle is not None:
             GLib.Source.remove(self._adaptive_width_idle)
             self._adaptive_width_idle = None
+        # 淡变回调可能引用 presenter/已销毁控件；窗口销毁时直接取消。
+        animation_prefs.cancel_fade(self.preview_presentation_surface)
+        animation_prefs.cancel_fade(self.preview_panel)
         settings = Gtk.Settings.get_default()
         if settings is not None:
             for handler_id in self._adaptive_width_settings_handlers:
@@ -994,26 +1014,50 @@ class MainWindow(Adw.ApplicationWindow):
         '''把预览面板 reparent 进全窗口演示层。
 
         与 PdfPreviewWindow.set_panel 的契约一致：带父控件时先彻底断开，
-        否则 Gtk.Box.append 只打警告并静默丢弃。'''
+        否则 Gtk.Box.append 只打警告并静默丢弃。
+
+        淡变：普通进入让 surface 从 0 淡到 1（编辑器→PDF 交叉淡入）；
+        退出淡出尚未结束又进入时（resume）surface 已不透明，改为把
+        面板从当前 opacity 淡回 1，避免重新露一下就闪。'''
+        resume = self._presentation_exit_fading
+        self._presentation_exit_fading = False
+        surface = self.preview_presentation_surface
+        animation_prefs.cancel_fade(surface)
+        animation_prefs.cancel_fade(panel)
+
         stack = self.preview_help_stack
-        self._presentation_stack_page = stack.get_visible_child_name() or 'preview'
-        try:
+        if panel.get_parent() is stack:
+            # 折返时面板还在 surface，stack 的可见页是 help；此时记录会
+            # 覆盖用户进入前真正的页。
+            self._presentation_stack_page = (
+                stack.get_visible_child_name() or 'preview')
             stack.remove(panel)
-        except Exception:
-            pass
         if panel.get_parent() is not None:
             panel.unparent()
         panel.set_visible(True)
         panel.set_hexpand(True)
         panel.set_vexpand(True)
-        self.preview_presentation_surface.append(panel)
-        self.preview_presentation_surface.set_visible(True)
+        surface.append(panel)
+        surface.set_can_target(True)
+        if resume:
+            self._presentation_enter_fades_surface = False
+        else:
+            panel.set_opacity(1.0)
+            if not surface.get_visible():
+                surface.set_opacity(0.0)
+                surface.set_visible(True)
+            # surface 已可见说明是进入淡入中途重复进入：保留当前
+            # opacity 继续淡向 1。
+            self._presentation_enter_fades_surface = True
         # 遮住的编辑器仍会参与焦点链：整体设为 insensitive，键盘/指针都
         # 不会落回不可见区域（应用级快捷键不受影响）。
         self.mode_stack.set_sensitive(False)
 
     def hide_preview_presentation(self):
         '''把预览面板从演示层收回 preview_help_stack，恢复进入前的页。'''
+        animation_prefs.cancel_fade(self.preview_presentation_surface)
+        animation_prefs.cancel_fade(self.preview_panel)
+        self._presentation_exit_fading = False
         panel = self.preview_panel
         if panel.get_parent() is not None:
             panel.unparent()
@@ -1024,9 +1068,43 @@ class MainWindow(Adw.ApplicationWindow):
             pass
         self.preview_help_stack.set_visible_child_name(
             self._presentation_stack_page or 'preview')
-        self.preview_presentation_surface.set_visible(False)
+        surface = self.preview_presentation_surface
+        surface.set_visible(False)
+        surface.set_opacity(1.0)
+        panel.set_opacity(1.0)
+        surface.set_can_target(True)
         self.mode_stack.set_sensitive(True)
         return panel
+
+    def fade_in_preview_presentation(self):
+        '''进入演示的淡入：普通路径淡 surface（含底色与面板），
+        退出淡出中折返则淡面板。'''
+        if getattr(self, '_presentation_enter_fades_surface', True):
+            animation_prefs.fade_widget(self.preview_presentation_surface, 1.0)
+        else:
+            animation_prefs.fade_widget(self.preview_panel, 1.0)
+
+    def fade_out_preview_presentation(self, on_done):
+        '''退出演示的淡出：surface 保持不透明，只把面板淡到窗口底色。
+
+        底层 preview_help_stack 在演示期间没有预览面板；若整层变透明会
+        先露出 help/空白列，收尾时再切回预览，形成 pop。收尾（hide）
+        由调用方在 on_done 中完成。'''
+        surface = self.preview_presentation_surface
+        if not surface.get_visible():
+            on_done()
+            return
+        # 进入淡入中途退出：surface 可能还是半透明；先补到不透明，
+        # 否则淡出面板时编辑器会从底色里透出来。
+        animation_prefs.cancel_fade(surface)
+        surface.set_opacity(1.0)
+        self._presentation_exit_fading = True
+
+        def finished():
+            self._presentation_exit_fading = False
+            on_done()
+
+        animation_prefs.fade_widget(self.preview_panel, 0.0, on_done=finished)
 
     def _on_presentation_key_pressed(self, controller, keyval, keycode, state):
         '''演示模式下 Esc：先取消预览临时状态，再退出演示。'''

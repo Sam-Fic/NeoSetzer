@@ -478,5 +478,220 @@ class TestSystemReducedMotion(AnimationPrefsTestCase):
         self.assertFalse(ap._system_reduced)
 
 
+class FakeFadeAnimation:
+    '''Adw.TimedAnimation 替身：记录参数，可手动推进/发 done。'''
+
+    def __init__(self, widget, start, target, duration, callback_target):
+        self.widget = widget
+        self.start = start
+        self.target = target
+        self.duration = duration
+        self.callback_target = callback_target
+        self.easing = None
+        self.played = False
+        self.paused = False
+        self.done_handlers = []
+
+    def set_easing(self, easing):
+        self.easing = easing
+
+    def connect(self, signal, handler, *args):
+        assert signal == 'done'
+        self.done_handlers.append((handler, args))
+
+    def play(self):
+        self.played = True
+
+    def pause(self):
+        self.paused = True
+
+    def emit_done(self):
+        for handler, args in self.done_handlers:
+            handler(self, *args)
+
+
+class FakeAdw:
+    class Easing:
+        EASE_OUT_QUAD = 'ease-out-quad'
+
+    class TimedAnimation:
+        @staticmethod
+        def new(widget, start, target, duration, callback_target):
+            return FakeFadeAnimation(
+                widget, start, target, duration, callback_target)
+
+    class CallbackAnimationTarget:
+        @staticmethod
+        def new(callback):
+            return callback
+
+
+class FakeGLib:
+    def __init__(self):
+        self.timeouts = {}
+        self.removed = []
+        self._next_id = 1
+
+    def timeout_add(self, interval, callback, *args):
+        source_id = self._next_id
+        self._next_id += 1
+        self.timeouts[source_id] = (interval, callback, args)
+        return source_id
+
+    def source_remove(self, source_id):
+        self.removed.append(source_id)
+        self.timeouts.pop(source_id, None)
+
+    def fire(self, source_id):
+        interval, callback, args = self.timeouts.pop(source_id)
+        return callback(*args)
+
+
+class FakeFadeWidget:
+    '''带 opacity / mapped / map 信号的控件替身。'''
+
+    def __init__(self, opacity=1.0, mapped=True):
+        self.opacity = opacity
+        self.mapped = mapped
+        self.map_handlers = {}
+        self._next_handler = 1
+        self.opacity_calls = []
+
+    def get_opacity(self):
+        return self.opacity
+
+    def set_opacity(self, value):
+        self.opacity = value
+        self.opacity_calls.append(value)
+
+    def get_mapped(self):
+        return self.mapped
+
+    def connect(self, signal, callback):
+        assert signal == 'map'
+        handler_id = self._next_handler
+        self._next_handler += 1
+        self.map_handlers[handler_id] = callback
+        return handler_id
+
+    def disconnect(self, handler_id):
+        self.map_handlers.pop(handler_id, None)
+
+    def emit_map(self):
+        self.mapped = True
+        for callback in list(self.map_handlers.values()):
+            callback(self)
+
+
+class TestFadeWidget(AnimationPrefsTestCase):
+
+    def setUp(self):
+        super().setUp()
+        original_gtk = ap.Gtk
+        ap.Gtk = SimpleNamespace(Settings=SimpleNamespace(
+            get_default=lambda: FakeGtkSettings(True)))
+        self.addCleanup(setattr, ap, 'Gtk', original_gtk)
+        original_adw = ap.Adw
+        ap.Adw = FakeAdw
+        self.addCleanup(setattr, ap, 'Adw', original_adw)
+        self.glib = FakeGLib()
+        original_glib = ap.GLib
+        ap.GLib = self.glib
+        self.addCleanup(setattr, ap, 'GLib', original_glib)
+
+    def test_reduced_lands_on_target_and_calls_done(self):
+        self.install(True)
+        widget = FakeFadeWidget(opacity=1.0)
+        calls = []
+
+        ap.fade_widget(widget, 0.0, on_done=lambda: calls.append(1))
+
+        self.assertEqual(widget.opacity, 0.0)
+        self.assertEqual(calls, [1])
+        self.assertIsNone(getattr(widget, '_setzer_fade_animation', None))
+
+    def test_normal_mode_starts_animation_and_finishes(self):
+        self.install(False)
+        widget = FakeFadeWidget(opacity=0.0, mapped=True)
+        calls = []
+
+        ap.fade_widget(widget, 1.0, on_done=lambda: calls.append(1))
+        animation = widget._setzer_fade_animation
+        self.assertTrue(animation.played)
+        self.assertEqual(
+            (animation.start, animation.target, animation.duration),
+            (0.0, 1.0, 200))
+        self.assertEqual(animation.easing, FakeAdw.Easing.EASE_OUT_QUAD)
+
+        animation.callback_target(0.6)
+        self.assertEqual(widget.opacity, 0.6)
+        animation.emit_done()
+        self.assertEqual(widget.opacity, 1.0)
+        self.assertEqual(calls, [1])
+        self.assertTrue(animation.paused)
+        self.assertIsNone(widget._setzer_fade_animation)
+
+    def test_stale_done_from_superseded_animation_is_ignored(self):
+        self.install(False)
+        widget = FakeFadeWidget(opacity=0.2, mapped=True)
+
+        ap.fade_widget(widget, 1.0)
+        old = widget._setzer_fade_animation
+        ap.fade_widget(widget, 0.0)
+        new = widget._setzer_fade_animation
+        self.assertIsNot(old, new)
+
+        old.emit_done()
+        # 旧动画的 done 不得把旧 target(1.0) 落到控件上。
+        self.assertEqual(widget.opacity, 0.2)
+        self.assertIs(widget._setzer_fade_animation, new)
+
+    def test_unmapped_waits_for_map(self):
+        self.install(False)
+        widget = FakeFadeWidget(opacity=1.0, mapped=False)
+
+        ap.fade_widget(widget, 0.0)
+        self.assertIsNone(widget._setzer_fade_animation)
+        self.assertEqual(len(widget.map_handlers), 1)
+
+        widget.emit_map()
+        animation = widget._setzer_fade_animation
+        self.assertTrue(animation.played)
+        self.assertEqual((animation.start, animation.target), (1.0, 0.0))
+        self.assertEqual(widget.map_handlers, {})
+
+    def test_cancel_pauses_and_removes_watchdog_without_callback(self):
+        self.install(False)
+        widget = FakeFadeWidget(opacity=0.0, mapped=True)
+        calls = []
+
+        ap.fade_widget(widget, 1.0, on_done=lambda: calls.append(1))
+        animation = widget._setzer_fade_animation
+        watchdog = widget._setzer_fade_watchdog_id
+
+        ap.cancel_fade(widget)
+
+        self.assertTrue(animation.paused)
+        self.assertIn(watchdog, self.glib.removed)
+        self.assertEqual(calls, [])
+        self.assertIsNone(widget._setzer_fade_animation)
+        self.assertIsNone(widget._setzer_fade_done)
+
+    def test_watchdog_forces_finish_when_animation_stalls(self):
+        self.install(False)
+        widget = FakeFadeWidget(opacity=1.0, mapped=True)
+        calls = []
+
+        ap.fade_widget(widget, 0.0, on_done=lambda: calls.append(1))
+        watchdog = widget._setzer_fade_watchdog_id
+        self.assertIn(watchdog, self.glib.timeouts)
+
+        self.assertFalse(self.glib.fire(watchdog))
+
+        self.assertEqual(widget.opacity, 0.0)
+        self.assertEqual(calls, [1])
+        self.assertIsNone(widget._setzer_fade_animation)
+
+
 if __name__ == '__main__':
     unittest.main()

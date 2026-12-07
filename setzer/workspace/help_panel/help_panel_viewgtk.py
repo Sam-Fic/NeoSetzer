@@ -124,9 +124,10 @@ class HelpPanelView(Gtk.Box):
             name='diff', icon_name='view-dual-symbolic',
             tooltip=_('Review changes since the baseline'))
         self.mode_switch.add(self.diff_toggle)
-        self.mode_switch.add(Adw.Toggle(
+        self.help_toggle = Adw.Toggle(
             name='help', icon_name='help-browser-symbolic',
-            tooltip=_('Switch to Help')))
+            tooltip=_('Switch to Help'))
+        self.mode_switch.add(self.help_toggle)
         # Adw.Toggle 是 model，无障碍名落在 ToggleGroup 内部的按钮子件上。
         a11y.label_toggle_group(self.mode_switch)
         self.mode_switch.set_active(3)
@@ -307,6 +308,12 @@ class HelpPanelView(Gtk.Box):
         self.toolbar.append(self.mode_switch)
 
         self.search_result_items = list()
+
+    def set_diff_toggle_state(self, enabled, reason=None):
+        '''禁用时给出原因 tooltip；档位本身常驻，不运行时增删。'''
+        self.diff_toggle.set_enabled(bool(enabled))
+        self.diff_toggle.set_tooltip(
+            reason or _('Review changes since the baseline'))
 
 
 class SearchResultView(Adw.ActionRow):

@@ -18,7 +18,7 @@
 '''「减弱动画」偏好（preferences.reduce_animations）的中枢。
 
 覆盖范围：侧栏/预览栏的滑入滑出、所有 Gtk.Stack 与 Gtk.Revealer 的过渡、
-侧栏列表的滚动动画、SyncTeX 高亮的逐帧淡出。
+侧栏列表的滚动动画、SyncTeX 高亮的逐帧淡出、全屏预览层的淡入淡出。
 **不覆盖**窗口与对话框（如偏好设置窗口）自身的打开/关闭动画 —— 那是窗口
 管理器和 Adw.Window/Adw.Dialog 的呈现动画，用户明确要求保留。
 
@@ -56,6 +56,14 @@ try:
     from gi.repository import Gtk
 except Exception:  # pragma: no cover - 仅在 gi/typelib 缺失时走到
     Gtk = None
+
+try:
+    import gi
+    gi.require_version('Adw', '1')
+    from gi.repository import Adw, GLib
+except Exception:  # pragma: no cover - 仅在 gi/typelib 缺失时走到
+    Adw = None
+    GLib = None
 
 # 经过 set_transition 登记过的控件。弱引用集合：控件销毁后自动摘除，
 # 否则每个文档的搜索栏 revealer 都会被本模块永久持有。
@@ -293,6 +301,140 @@ def set_show_sidebar(split_view, show):
     '''Adw.OverlaySplitView.set_show_sidebar 的减弱动画感知版本。'''
     with no_transition():
         split_view.set_show_sidebar(show)
+
+
+# ---- opacity 淡变（全屏预览层） ----
+
+def fade_widget(widget, target, duration=200, on_done=None):
+    '''把 widget 的 opacity 渐变到 target（0..1）。
+
+    减弱动画时同步落末值并调用 on_done。widget 尚未 mapped 时等到
+    ``map`` 后再启动：AdwAnimation 在未映射控件上 ``play()`` 会同步
+    跳到末值并立即发 ``done``，首帧就看不到淡入。同一控件上的新淡变
+    会先取消未完成的那一次。daemon 看门狗（duration + 150ms）保证
+    控件始终未映射或动画丢失时也能落到末值并回调，避免调用方卡在
+    半透明/未收尾状态。
+    '''
+    _ensure_installed()
+    cancel_fade(widget)
+    if Adw is None or is_reduced():
+        widget.set_opacity(target)
+        if on_done is not None:
+            on_done()
+        return
+    widget._setzer_fade_target = target
+    widget._setzer_fade_done = on_done
+    widget._setzer_fade_duration = duration
+    if GLib is not None:
+        widget._setzer_fade_watchdog_id = GLib.timeout_add(
+            duration + 150, _on_fade_watchdog, widget)
+    if widget.get_mapped():
+        _begin_fade(widget)
+    else:
+        widget._setzer_fade_map_handler = widget.connect(
+            'map', _on_fade_map)
+
+
+def cancel_fade(widget):
+    '''取消未完成淡变：pause 动画、断开 map handler、移除看门狗。
+
+    不调用完成回调，也不改动 opacity；调用方决定接下来落什么值。
+    从未淡变过的控件调用无副作用。
+    '''
+    animation = getattr(widget, '_setzer_fade_animation', None)
+    widget._setzer_fade_animation = None
+    if animation is not None:
+        try:
+            animation.pause()
+        except Exception:
+            pass
+    _disconnect_fade_map(widget)
+    watchdog = getattr(widget, '_setzer_fade_watchdog_id', None)
+    widget._setzer_fade_watchdog_id = None
+    if watchdog is not None and GLib is not None:
+        try:
+            GLib.source_remove(watchdog)
+        except Exception:
+            pass
+    widget._setzer_fade_target = None
+    widget._setzer_fade_done = None
+    widget._setzer_fade_duration = None
+
+
+def _on_fade_map(widget):
+    _disconnect_fade_map(widget)
+    _begin_fade(widget)
+
+
+def _disconnect_fade_map(widget):
+    handler = getattr(widget, '_setzer_fade_map_handler', None)
+    widget._setzer_fade_map_handler = None
+    if handler is not None:
+        try:
+            widget.disconnect(handler)
+        except Exception:
+            pass
+
+
+def _begin_fade(widget):
+    target = getattr(widget, '_setzer_fade_target', None)
+    if target is None:
+        return
+    start = widget.get_opacity()
+    if abs(target - start) < 0.001:
+        _finish_fade(widget)
+        return
+    duration = getattr(widget, '_setzer_fade_duration', 200)
+    animation = Adw.TimedAnimation.new(
+        widget, start, target, duration,
+        Adw.CallbackAnimationTarget.new(widget.set_opacity))
+    animation.set_easing(Adw.Easing.EASE_OUT_QUAD)
+    animation.connect('done', _on_fade_done, widget)
+    # 未映射/全局关动画时 play() 可能同步发 done：先存引用，
+    # done 的身份校验才能通过。
+    widget._setzer_fade_animation = animation
+    animation.play()
+
+
+def _on_fade_done(animation, widget):
+    if getattr(widget, '_setzer_fade_animation', None) is not animation:
+        return
+    _finish_fade(widget)
+
+
+def _on_fade_watchdog(widget):
+    if getattr(widget, '_setzer_fade_watchdog_id', None) is None:
+        return False
+    widget._setzer_fade_watchdog_id = None
+    _finish_fade(widget)
+    return False
+
+
+def _finish_fade(widget):
+    animation = getattr(widget, '_setzer_fade_animation', None)
+    widget._setzer_fade_animation = None
+    if animation is not None:
+        try:
+            animation.pause()
+        except Exception:
+            pass
+    _disconnect_fade_map(widget)
+    watchdog = getattr(widget, '_setzer_fade_watchdog_id', None)
+    widget._setzer_fade_watchdog_id = None
+    if watchdog is not None and GLib is not None:
+        try:
+            GLib.source_remove(watchdog)
+        except Exception:
+            pass
+    target = getattr(widget, '_setzer_fade_target', None)
+    done = getattr(widget, '_setzer_fade_done', None)
+    widget._setzer_fade_target = None
+    widget._setzer_fade_done = None
+    widget._setzer_fade_duration = None
+    if target is not None:
+        widget.set_opacity(target)
+    if done is not None:
+        done()
 
 
 def reset():
