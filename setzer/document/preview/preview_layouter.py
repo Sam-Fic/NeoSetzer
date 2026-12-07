@@ -32,6 +32,19 @@ SynctexRect = namedtuple('SynctexRect', ['page', 'x', 'y', 'width', 'height'])
 # presenter 按 add/del/change 着色。
 DiffRect = namedtuple('DiffRect', ['page', 'x', 'y', 'width', 'height', 'kind'])
 
+# diff 矩形集合的版本号（进程内单调递增，跨 layout 对象也不重复）。
+# presenter 的 overlay 缓存用它当键：原来每帧每页都要把整页矩形重建成一个
+# tuple 再比较（改动多时是几百个 5 元组），现在只需比一个整数。
+# 用模块级计数器而不是 layout 上的自增值：layout 每次重建都会回到 0，
+# 同一 scale 下重建会与旧 layout 撞版本号而误命中缓存。
+_diff_rectangles_version = 0
+
+
+def _next_diff_rectangles_version():
+    global _diff_rectangles_version
+    _diff_rectangles_version += 1
+    return _diff_rectangles_version
+
 
 class PreviewLayouter(Observable):
 
@@ -157,6 +170,9 @@ class PreviewLayouter(Observable):
                 rectangle.get('kind') or 'change',
             )
             layout.diff_rectangles.setdefault(rectangle['page'] - 1, []).append(new_rectangle)
+        # 内容变了就换版本号：presenter 的 overlay 缓存据此失效，不必每帧
+        # 把整页矩形重建成 tuple 再比。
+        layout.diff_rectangles_version = _next_diff_rectangles_version()
 
 
 class PreviewLayout(object):
@@ -179,6 +195,8 @@ class PreviewLayout(object):
         self.rotation = None
         self.visible_synctex_rectangles = dict()
         self.diff_rectangles = dict()
+        # 见 PreviewLayouter.update_diff_rectangles：overlay 缓存的失效键。
+        self.diff_rectangles_version = 0
         # per-page 几何（create_layout 填充）。
         # page_heights[i] 是第 i 页的 canvas 像素高（含 rotation 后的
         # 显示尺寸）；page_y_starts[i] 是第 i 页顶部的 canvas y 坐标。

@@ -165,6 +165,18 @@ class SetResultInViewTest(unittest.TestCase):
         self.assertEqual(fake.loaded, [])
         self.assertIn('diff_state_changed', fake.codes)
 
+    def test_result_outside_diff_still_refreshes_rectangles(self):
+        '''不在 diff 视图时收到新结果：矩形也必须按新结果重算。
+
+        以前只有 show_diff_pdf 才更新 diff_rectangles，于是结果已换、几何
+        还是上一轮的——命中测试、导航器下标、计数兜底都会读到旧几何。
+        '''
+        fake = _FakePreview()
+        _bind(fake, 'set_diff_result')
+        fake.diff_rectangles = [{'page': 1, 'n': 99, 'block_id': 'stale'}]
+        fake.set_diff_result(_result(count=3))
+        self.assertEqual([r['n'] for r in fake.diff_rectangles], [1, 2, 3])
+
     def test_none_result_leaves_diff_view(self):
         fake = _FakePreview()
         _bind(fake, 'set_diff_result')

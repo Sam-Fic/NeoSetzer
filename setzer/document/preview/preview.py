@@ -2144,6 +2144,12 @@ class Preview(Observable):
             return
         self.diff_result = result
         self.diff_failure_detail = self._diff_failure_text(result)
+        # 无论当前是否在看 diff，都按新结果重算矩形。命中测试、导航器下标、
+        # 计数兜底都读 diff_rectangles；只在 show_diff_pdf 里更新会让它与
+        # diff_result 脱节（结果已换、几何还是上一轮的）。show_diff_pdf 之后
+        # 会再算一次，重复计算的成本远小于读到错几何的代价。
+        self.diff_rectangles = self._decorate_diff_rectangles(
+            result.get('rectangles') or list())
         if self.showing_diff_pdf:
             # 正在看 diff：原地换页，别把视图顶回正式 PDF。
             self.show_diff_pdf()
@@ -2351,6 +2357,12 @@ class Preview(Observable):
         """还有多少处改动待看（已接受的不算）。
 
         以 changes 为准：矩形只在有排版坐标时存在，而计数应该永远可算。
+
+        注意它与导航器的 total 不是同一个数：导航按**矩形**（visible_diff_rectangles）
+        走，没有排版坐标的改动点不到、也不进导航；这里按**块**（changes）算，
+        多出来的是"有改动但 compare 没给出坐标"的块。顶部计数因此可能大于
+        导航器的 "N/M"。这是刻意的：计数回答"还有多少块没看"，导航回答
+        "还能跳到哪儿"，两者都不该因为缺坐标而谎报 0。
         """
         result = self.diff_result or {}
         changes = result.get('changes') or ()

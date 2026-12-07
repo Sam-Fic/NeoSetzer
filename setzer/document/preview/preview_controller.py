@@ -27,6 +27,7 @@ import queue
 import time
 import sys
 import os
+import uuid
 
 from setzer.app.service_locator import ServiceLocator
 from setzer.helpers import toast
@@ -41,6 +42,12 @@ from setzer.document.preview.magnifier_geometry import (
 # 放大镜坐标诊断开关（排查「内容与按下点恒定偏移」）：SETZER_MAGNIFIER_DEBUG=1
 # 时，主视图会画出裁剪中心反算回画布坐标的高亮圆点，并打印各段坐标值。
 _MAGNIFIER_DEBUG = os.environ.get('SETZER_MAGNIFIER_DEBUG') == '1'
+
+# 裁剪图文件名的进程内令牌：pid 会被复用，光靠 pid 命名的话新进程可能读到
+# 上一次会话留在 /tmp 的同名旧 PNG。文件名里再加一段随机令牌即可避免，
+# 同时保持"每个 change 一张图"的固定命名（调用方不删图，固定名才不会
+# 无限堆积临时文件）。
+_CROP_TOKEN = uuid.uuid4().hex[:8]
 
 
 class PreviewController(object):
@@ -737,7 +744,14 @@ class PreviewController(object):
             import tempfile
             out_path = os.path.join(
                 tempfile.gettempdir(),
-                'neosetzer-diff-crop-{}-{}.png'.format(session.pid, change_n))
+                'neosetzer-diff-crop-{}-{}-{}.png'.format(
+                    session.pid, _CROP_TOKEN, change_n))
+            # 先删掉上次弹窗留下的同名旧图：万一 png 命令返回 0 却没写出
+            # 新文件，os.path.isfile 会把旧图当成本次结果回填进弹窗。
+            try:
+                os.remove(out_path)
+            except OSError:
+                pass
             returncode, _ = session.png_compare_crop(baseline, change_n, out_path)
             if returncode == 0 and os.path.isfile(out_path):
                 return out_path

@@ -674,7 +674,7 @@ class PreviewPresenter(object):
         ctx.set_operator(cairo.Operator.OVER)
 
     def draw_diff_rectangles(self, ctx, page_number):
-        '''Diff 高亮（仅 diff 视图）：按 kind 着色的持久矩形 + 归属色带。
+        '''Diff 高亮（仅 diff 视图）：按 kind 着色的持久矩形。
 
         与 synctex/文字选择同一 device 叠层机制（分数缩放下与纹理文字严格
         对齐），但有三点不同：固定 alpha 不淡出（这是审阅标注，不是一闪而过
@@ -682,9 +682,9 @@ class PreviewPresenter(object):
         MULTIPLY 在彩色叠加多层时会越叠越黑，diff 高亮需要可预期的颜色。
         正式 PDF 上恒不绘制：矩形坐标属于 diff PDF，页面对不上。
 
-        归属（owner）用左缘一条竖带表达，不参与填充色：kind 已占满红绿蓝
-        琥珀，再拿颜色说归属必然撞车。unknown / external 不画色带——不声称
-        任何归属，比猜一个更诚实。
+        颜色只表达 kind，不表达归属（谁改的）：DiffRect 里没有 owner 字段，
+        归属在弹窗里用文字说明——kind 已占满红绿蓝琥珀，再拿颜色说归属必然
+        撞车。
         '''
         preview = self.preview
         if not preview.showing_diff_pdf or preview.diff_result is None:
@@ -718,11 +718,15 @@ class PreviewPresenter(object):
             ctx.stroke()
 
     def _get_diff_overlay(self, page, rectangles, layout, sw, sh):
-        '''Diff 高亮 → 与纹理同尺寸的 device surface（多色 fill+stroke + 色带）。
+        '''Diff 高亮 → 与纹理同尺寸的 device surface（多色 fill+stroke）。
 
         密度换算同 _get_synctex_overlay（矩形已含 scale_factor）。缓存按
-        (矩形组, kind 组, 归属组, 尺寸) 键控；不同 kind 各画各的颜色，一个
-        surface 承载整页所有 diff 矩形。'''
+        (矩形版本, 尺寸, 调色板, alpha) 键控；不同 kind 各画各的颜色，一个
+        surface 承载整页所有 diff 矩形。
+
+        键里的"矩形版本"是 layout.diff_rectangles_version：update_diff_rectangles
+        每次重算都会换号，所以缓存命中与否与矩形内容严格对应，而不必每帧把
+        整页矩形重建成 tuple 再逐个比较（改动多时那是每帧几百个 5 元组）。'''
         if sw <= 0 or sh <= 0:
             return None
         original_width, original_height = layout.get_page_original_size(page)
@@ -730,9 +734,12 @@ class PreviewPresenter(object):
         dy = sh / int(original_height)
         fill_alpha, stroke_alpha = _diff_alphas()
         colors = tuple(_diff_kind_rgb(kind) for kind in _DIFF_KIND_FALLBACK)
-        key = (tuple((r.x, r.y, r.width, r.height, r.kind)
-                     for r in rectangles), sw, sh, colors,
-               fill_alpha, stroke_alpha)
+        version = getattr(layout, 'diff_rectangles_version', None)
+        if version is None:
+            # 测试桩 / 精简 layout 没有版本号：退回按内容键控（行为不变）。
+            version = tuple((r.x, r.y, r.width, r.height, r.kind)
+                            for r in rectangles)
+        key = (version, sw, sh, colors, fill_alpha, stroke_alpha)
         entry = self._diff_overlay_cache.get(page)
         if entry is not None and entry[1] == key:
             return entry[0]
