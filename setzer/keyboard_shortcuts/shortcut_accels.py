@@ -77,6 +77,8 @@ SETTINGS_KEY_TO_ACTION = {
     'find_next': 'win.find-next',
     'find_previous': 'win.find-previous',
     'help': 'win.show-help-panel',
+    'sidebar_left': 'win.toggle-left-sidebar',
+    'sidebar_right': 'win.toggle-right-sidebar',
     'document_structure': 'win.show-document-structure',
     'symbols': 'win.show-symbols',
     'save_and_build': 'win.save-and-build',
@@ -88,6 +90,7 @@ SETTINGS_KEY_TO_ACTION = {
     'diff_view': 'win.toggle-diff-view',
     'command_palette': 'win.show-command-palette',
     'hamburger_menu': 'win.show-hamburger-menu',
+    'context_menu': 'win.show-context-menu',
     'fullscreen': 'win.toggle-fullscreen',
     'show_preferences_dialog': 'win.show-preferences-dialog',
     'show_about_dialog': 'win.show-about-dialog',
@@ -157,6 +160,8 @@ class ShortcutAccels(object):
             'toggle-preview': self.toggle_preview,
             'show-document-structure': self.show_document_structure,
             'show-symbols': self.show_symbols,
+            'toggle-left-sidebar': self.toggle_left_sidebar,
+            'toggle-right-sidebar': self.toggle_right_sidebar,
             'show-hamburger-menu': self.show_hamburger_menu,
         }
         for name, callback in callbacks.items():
@@ -241,6 +246,24 @@ class ShortcutAccels(object):
             toggle.set_active(False)
         else:
             self.workspace.set_show_symbols_or_document_structure(True, False)
+
+    def toggle_left_sidebar(self, action, parameter):
+        '''F9：左侧栏整体开关（与 headerbar 左侧按钮同一路径）。'''
+        toggle = self.main_window.headerbar.sidebar_toggle
+        if not toggle.get_sensitive():
+            return
+        toggle.set_active(not toggle.get_active())
+
+    def toggle_right_sidebar(self, action, parameter):
+        '''Shift+F9：右侧栏（PDF 预览 / 帮助）整体开关。
+
+        必须翻转 headerbar 的合并 toggle，复用 workspace_controller 的
+        “记住上次显示的是预览还是帮助”逻辑；不要直接改 show_preview/show_help。
+        '''
+        toggle = self.main_window.headerbar.preview_help_toggle
+        if not toggle.get_sensitive():
+            return
+        toggle.set_active(not toggle.get_active())
 
     def show_hamburger_menu(self, action, parameter):
         self.main_window.headerbar.menu_button.popup()

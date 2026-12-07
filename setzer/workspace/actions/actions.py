@@ -881,8 +881,9 @@ Start writing here.
             # 手动构建已覆盖 pending auto-build 倒计时的目的，取消尚未 fire
             # 的倒计时，避免「用户手动编译后倒计时到又自动编一次」。
             self.workspace.auto_build.cancel_pending_for_target(document)
-            # 手动构建：确保 is_auto_build = False，使 build_log 始终遵循
-            # autoshow_build_log 设置弹出日志（不受 auto_build_autoshow_errors 影响）。
+            # 手动构建：确保 is_auto_build = False，使 build_log 按
+            # autoshow_build_log 阈值弹出日志（与自动构建的
+            # auto_build_autoshow_log 互不覆盖）。
             document.build_system.is_auto_build = False
             document.build_system.build_and_forward_sync(active_document)
 
@@ -902,8 +903,9 @@ Start writing here.
             # 手动构建已覆盖 pending auto-build 倒计时的目的，取消尚未 fire
             # 的倒计时，避免「用户手动编译后倒计时到又自动编一次」。
             self.workspace.auto_build.cancel_pending_for_target(document)
-            # 手动构建：确保 is_auto_build = False，使 build_log 始终遵循
-            # autoshow_build_log 设置弹出日志（不受 auto_build_autoshow_errors 影响）。
+            # 手动构建：确保 is_auto_build = False，使 build_log 按
+            # autoshow_build_log 阈值弹出日志（与自动构建的
+            # auto_build_autoshow_log 互不覆盖）。
             document.build_system.is_auto_build = False
             document.build_system.build_and_forward_sync(active_document)
 
@@ -2695,7 +2697,18 @@ Start writing here.
             self.workspace.set_show_preview_or_help(False, True)
 
     def show_context_menu(self, action=None, parameter=''):
-        PopoverManager.create_popover('context_menu').view.popup()
+        '''F8 次级菜单：在打开/关闭之间切换。
+
+        F8 现在是 application accel，焦点可能在侧栏、预览等任意位置，
+        PopoverMenu 自己的按键控制器不保证收到第二次按键，所以在动作层
+        做 toggle。欢迎页没有活动文档时不弹空菜单。'''
+        if self.workspace.get_active_document() is None:
+            return
+        popover = PopoverManager.create_popover('context_menu').view
+        if popover.get_visible():
+            popover.popdown()
+        else:
+            popover.popup()
 
 
     # --- Label context menu actions ------------------------------------------

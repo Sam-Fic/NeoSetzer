@@ -64,6 +64,7 @@ class Settings(Observable):
         else:
             self._migrate_conflicting_shortcut_defaults()
             self._migrate_diff_view_preference()
+            self._migrate_auto_build_log_preference()
             self._drop_removed_preference_keys()
             self._merge_missing_builtin_tools()
 
@@ -84,6 +85,29 @@ class Settings(Observable):
         if 'diff_view_enabled' not in saved:
             saved['diff_view_enabled'] = bool(saved['ai_diff_display'])
         del saved['ai_diff_display']
+        self.pickle()
+
+    def _migrate_auto_build_log_preference(self):
+        '''`auto_build_autoshow_errors` (bool) → `auto_build_autoshow_log` (str)。
+
+        旧模型只有两态：开 = 自动构建沿用手动构建的阈值，关 = 永不自动弹出。
+        新模型给自动构建独立的四档阈值；迁移时「开」展开成当时的手动阈值，
+        「关」落成 'never'，生效行为保持不变。
+
+        `_drop_removed_preference_keys` 会清掉 defaults 里不存在的键，所以
+        迁移必须排在它之前。
+        '''
+        saved = self.data.get('preferences')
+        if not isinstance(saved, dict):
+            return
+        if 'auto_build_autoshow_errors' not in saved:
+            return
+        enabled = bool(saved.pop('auto_build_autoshow_errors'))
+        if 'auto_build_autoshow_log' not in saved:
+            mode = saved.get('autoshow_build_log') if enabled else 'never'
+            if mode not in ('errors', 'errors_warnings', 'all', 'never'):
+                mode = self.defaults['preferences']['autoshow_build_log']
+            saved['auto_build_autoshow_log'] = mode
         self.pickle()
 
     @staticmethod
@@ -167,7 +191,14 @@ class Settings(Observable):
 
         self.defaults['preferences'] = dict()
         self.defaults['preferences']['cleanup_build_files'] = True
+        # 两条构建路径各自决定何时自动弹出构建日志：
+        #   autoshow_build_log        手动构建（F5/F6）
+        #   auto_build_autoshow_log   自动构建（打字停顿触发）
+        # 取值 errors / errors_warnings / all / never。自动构建默认 never：
+        # 文档可能只输入到一半，频繁弹窗会打断写作；状态栏、行内标记与预览
+        # 高亮已给出问题提示，需要弹窗的用户可自行调高。
         self.defaults['preferences']['autoshow_build_log'] = 'errors_warnings'
+        self.defaults['preferences']['auto_build_autoshow_log'] = 'never'
         self.defaults['preferences']['latex_interpreter'] = 'xelatex'
         # Typst：空字符串表示从 PATH 探测 `typst`；可填绝对路径。
         # typst_arguments 追加到 `typst compile` 前（shell 风格分词）；
@@ -221,11 +252,6 @@ class Settings(Observable):
         self.defaults['preferences']['latexmk_output_chain'] = 'pdf'
         self.defaults['preferences']['auto_build'] = False
         self.defaults['preferences']['auto_build_delay'] = 2
-        # 自动构建报错时是否自动弹出构建日志。手动构建（F5/F6）始终遵循
-        # autoshow_build_log；此开关仅影响自动构建路径——用户打字途中触发
-        # 自动构建，文档可能尚未输完导致报错，弹窗打扰写作。默认不弹（状态栏
-        # 与行内标记已有提示），需要弹窗的用户可在 Build System 偏好中开启。
-        self.defaults['preferences']['auto_build_autoshow_errors'] = False
         self.defaults['preferences']['enable_synctex'] = True
         self.defaults['preferences']['color_scheme'] = 'default'
         # 编辑器（GtkSourceView）配色方案 ID。空字符串 = 跟随应用深浅色主题
@@ -476,10 +502,14 @@ class Settings(Observable):
         self.defaults['keyboard_shortcuts']['find_previous'] = '<Control><Shift>g'
         self.defaults['keyboard_shortcuts']['help'] = 'F1'
         self.defaults['keyboard_shortcuts']['document_structure'] = '<Control><Shift>b'
+        # GNOME 约定：F8 次级菜单、F9 左侧栏、F10 主菜单；Shift+F9 作为
+        # 反向/扩展键切右侧栏（HIG：Shift 反转或扩展同一快捷键）。
+        self.defaults['keyboard_shortcuts']['sidebar_left'] = 'F9'
+        self.defaults['keyboard_shortcuts']['sidebar_right'] = '<Shift>F9'
         # symbols 不能用 <Control><Shift>s：与 save_as 相同，而 application
         # accel 同键只能映射一个动作（后注册覆盖），symbols 永远不会触发。
-        # F8 空闲且与 F5/F6/F7（构建组）、F10-F12（界面组）同风格。
-        self.defaults['keyboard_shortcuts']['symbols'] = 'F8'
+        # 原 F8 让给次级菜单后，symbols 迁到空出来的 F12。
+        self.defaults['keyboard_shortcuts']['symbols'] = 'F12'
         self.defaults['keyboard_shortcuts']['save_and_build'] = 'F5'
         self.defaults['keyboard_shortcuts']['build'] = 'F6'
         self.defaults['keyboard_shortcuts']['forward_sync'] = 'F7'
@@ -491,14 +521,17 @@ class Settings(Observable):
         self.defaults['keyboard_shortcuts']['preview_presentation'] = '<Control><Shift>f'
         # Diff 视图（文档变更审阅）。**不能**用 Ctrl+Shift+D：那是下标
         # （subscript）的 LaTeX 快捷键，见下方 select_all_occurrences 与
-        # SUBSCRIPT 相关注释。F9 在现有默认键中空闲（F3 留给未来的查找类）。
-        self.defaults['keyboard_shortcuts']['diff_view'] = 'F9'
+        # SUBSCRIPT 相关注释。原 F9 让给左侧栏后不再占默认键；菜单与命令
+        # 面板仍可达，需要键盘入口的用户可在偏好设置中自行绑定。
+        self.defaults['keyboard_shortcuts']['diff_view'] = ''
         # 命令面板不使用 Ctrl+Shift+P（预览）或 Ctrl+Shift+K（删除行）；
         # Ctrl+. 在现有默认快捷键中空闲，且仍可在 Preferences 中改绑。
         self.defaults['keyboard_shortcuts']['command_palette'] = '<Control>period'
+        # 主菜单 / 次级菜单：F10 主菜单、F8 次级菜单（快捷栏 More 弹出菜单）。
+        # F12 原为次级菜单，现让给 symbols 面板。
         self.defaults['keyboard_shortcuts']['hamburger_menu'] = 'F10'
         self.defaults['keyboard_shortcuts']['fullscreen'] = 'F11'
-        self.defaults['keyboard_shortcuts']['context_menu'] = 'F12'
+        self.defaults['keyboard_shortcuts']['context_menu'] = 'F8'
         self.defaults['keyboard_shortcuts']['show_preferences_dialog'] = '<Control>comma'
         # show_about_dialog 不设默认快捷键：About 对话框在各平台均无专属快捷键，
         # 标准入口是「帮助 ▸ 关于」；且 Ctrl+Shift+H 恰是 Ctrl+H（查找替换）的 Shift
@@ -578,7 +611,8 @@ class Settings(Observable):
 
         首次运行时 defaults 会被整体写入 settings.json，因此仅改 defaults
         无法修复老用户的配置——它们仍保存着冲突的旧默认值：
-        - symbols    = <Control><Shift>s（被 save_as 抢占，从未生效）
+        - symbols    = <Control><Shift>s（被 save_as 抢占，从未生效）或 F8
+          （F8 现让给次级菜单，统一迁到 F12）
         - typewriter = <Control><Shift>t（被硬编码的 reopen 标签页抢占）
         - build_log  = <Control><Shift>l（在 CAPTURE 阶段抢占 left 的 \\left）
         - select_all_occurrences = <Control><Shift>d（与 subscript 冲突）
@@ -586,6 +620,8 @@ class Settings(Observable):
         - left/right = <Control><Shift>l/r（让给多光标「选中所有相同词」）
         - toggle_bookmark/next_bookmark/previous_bookmark = 小写 f2 变体
           （GTK4 功能键 keysym 大小写敏感，'f2' 无法解析，快捷键从未生效）
+        - context_menu = F12（F12 现让给 symbols，迁到 F8）
+        - diff_view = F9（F9 现让给左侧栏；diff 不再占默认键）
         只有当保存值仍等于旧默认值时才改写（说明用户从未主动改过该键，
         或改了也因冲突从未生效）；用户自定义的其他值一律保留。
         '''
@@ -593,7 +629,7 @@ class Settings(Observable):
         if not isinstance(shortcuts, dict):
             return
         migrations = {
-            'symbols': ('<Control><Shift>s', 'F8'),
+            'symbols': ('<Control><Shift>s', 'F12'),
             'typewriter': ('<Control><Shift>t', '<Control><Shift>y'),
             'build_log': ('<Control><Shift>l', 'F4'),
             # 旧默认 <Control>k 从未随版本迁移到新默认 <Control>slash，
@@ -617,12 +653,21 @@ class Settings(Observable):
             'toggle_bookmark': ('<Control>f2', '<Control>F2'),
             'next_bookmark': ('f2', 'F2'),
             'previous_bookmark': ('<Control><Shift>f2', '<Control><Shift>F2'),
+            # F8/F9/F12 重排：F8 次级菜单、F9 左侧栏、F12 symbols。
+            # 只在保存值仍等于旧默认时迁移，用户自定义的键位保留。
+            'context_menu': ('F12', 'F8'),
+            'diff_view': ('F9', ''),
         }
         changed = False
         for action, (old_default, new_default) in migrations.items():
             if shortcuts.get(action) == old_default:
                 shortcuts[action] = new_default
                 changed = True
+        # symbols 有两代旧默认：远古的 <Control><Shift>s 已在上表直接迁到
+        # F12；上一版的 F8 需要单独补一步（现 F8 让给次级菜单）。
+        if shortcuts.get('symbols') == 'F8':
+            shortcuts['symbols'] = 'F12'
+            changed = True
         # 补齐新增的可配置快捷键（如 reopen_last_closed_document）：老用户的已保存
         # 配置中没有这些键，用默认值补上，使其出现在偏好设置编辑器并参与冲突检测、
         # 导入/导出。仅补全缺失键，绝不动用户已自定义的值。

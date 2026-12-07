@@ -468,7 +468,7 @@ Diff 面板（PDF 矩形高亮与文本详情共用一套管线）按「审阅�
 
 - 列表行右键使用 secondary `Gtk.GestureClick`，在 `CAPTURE` 阶段 `CLAIMED`，避免顺带激活该行；双击第二下不重复弹菜单。正文等已有 secondary controller 的区域不重复挂手势。
 - popup 后 `map` 时 `grab_focus()`，保证键盘可立即导航；不能用 `set_can_focus(False)` 代替。
-- `closed → activate` 的清理顺序、临时菜单解挂与同步 `popup()` 冲突重试属于 GTK 生命周期陷阱，实现细节统一见 [dev/gtk-pitfalls.md](dev/gtk-pitfalls.md) 1.3。设计层只要求：清理不得影响动作执行，持久菜单不残留右键上下文到 F12 菜单或下一次右键。
+- `closed → activate` 的清理顺序、临时菜单解挂与同步 `popup()` 冲突重试属于 GTK 生命周期陷阱，实现细节统一见 [dev/gtk-pitfalls.md](dev/gtk-pitfalls.md) 1.3。设计层只要求：清理不得影响动作执行，持久菜单不残留右键上下文到 F8 菜单或下一次右键。
 
 ## 7 轻反馈与打断（非必要不打扰）
 

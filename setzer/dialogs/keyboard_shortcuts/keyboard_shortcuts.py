@@ -84,16 +84,19 @@ class KeyboardShortcutsDialog(object):
             section['items'].append({'title': _('Show the about dialog'), 'shortcut': about_shortcut})
         section['items'].append({'title': _('Show help panel'), 'shortcut': shortcuts.get('help', 'F1')})
         section['items'].append({'title': _('Toggle fullscreen'), 'shortcut': shortcuts.get('fullscreen', 'F11')})
+        section['items'].append({'title': _('Toggle left sidebar'), 'shortcut': shortcuts.get('sidebar_left', 'F9')})
+        section['items'].append({'title': _('Toggle right sidebar'), 'shortcut': shortcuts.get('sidebar_right', '<Shift>F9')})
         section['items'].append({'title': _('Toggle document structure panel'), 'shortcut': shortcuts.get('document_structure', '<ctrl><shift>B')})
-        # symbols 默认已改为 F8、build_log 已改为 F4（分别避免与 save_as、\\left
-        # 冲突），fallback 必须与设置里的新默认值一致，否则老配置缺键时会显示错误。
-        section['items'].append({'title': _('Toggle symbols panel'), 'shortcut': shortcuts.get('symbols', 'F8')})
+        # symbols 默认已改为 F12（F8 让给次级菜单）、build_log 为 F4（避开
+        # \\left），fallback 必须与设置里的默认值一致，否则老配置缺键时
+        # 会显示一个按不出来的键。
+        section['items'].append({'title': _('Toggle symbols panel'), 'shortcut': shortcuts.get('symbols', 'F12')})
         section['items'].append({'title': _('Toggle build log'), 'shortcut': shortcuts.get('build_log', 'F4')})
         section['items'].append({'title': _('Toggle preview panel'), 'shortcut': shortcuts.get('preview', '<ctrl><shift>P')})
         section['items'].append({'title': _('Toggle fullscreen PDF preview'), 'shortcut': shortcuts.get('preview_presentation', '<ctrl><shift>F')})
         section['items'].append({'title': _('Open command palette'), 'shortcut': shortcuts.get('command_palette', '<ctrl>period')})
         section['items'].append({'title': _('Show global menu'), 'shortcut': shortcuts.get('hamburger_menu', 'F10')})
-        section['items'].append({'title': _('Show context menu'), 'shortcut': shortcuts.get('context_menu', 'F12')})
+        section['items'].append({'title': _('Show context menu'), 'shortcut': shortcuts.get('context_menu', 'F8')})
         section['items'].append({'title': _('Show keyboard shortcuts'), 'shortcut': shortcuts.get('show_shortcuts', '<ctrl>question')})
         section['items'].append({'title': _('Quit the application'), 'shortcut': shortcuts.get('quit', '<ctrl>Q')})
         data.append(section)

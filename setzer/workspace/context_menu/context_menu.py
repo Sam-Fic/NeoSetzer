@@ -28,8 +28,8 @@ from setzer.popovers.popover_manager import PopoverManager
 class ContextMenu(object):
     '''Workspace right-click (secondary-button) context menu for documents.
 
-    popover_pointer 与 F12「更多」弹出菜单（PopoverManager 'context_menu' /
-    ContextMenuView）共享同一份 ``Gio.Menu`` model，因此右键菜单与 F12 菜单
+    popover_pointer 与 F8「更多」弹出菜单（PopoverManager 'context_menu' /
+    ContextMenuView）共享同一份 ``Gio.Menu`` model，因此右键菜单与 F8 菜单
     样式与内容完全一致——均为原生 ``Gtk.PopoverMenu``（同汉堡菜单），而非早先
     的 AdwPopoverMenu（Gtk.Popover + ListBox + boxed-list）。LaTeX-only section
     由 ContextMenuView.rebuild_latex_section() 重建，对两个 popover 同时生效
@@ -43,12 +43,12 @@ class ContextMenu(object):
         self.document = None
         self._label_context = None
 
-        # The shortcutsbar "more" popover (F12). Also the source of the shared
+        # The shortcutsbar "more" popover (F8). Also the source of the shared
         # Gio.Menu model — actions.py updates its reset_zoom_button on zoom.
         self.popover_more = PopoverManager.create_popover('context_menu')
 
-        # 右键 popover：原生 Gtk.PopoverMenu，共享 F12 菜单的 model。
-        # 样式（菜单项排版、快捷键标签、分隔线、zoom 行）与 F12 完全一致。
+        # 右键 popover：原生 Gtk.PopoverMenu，共享 F8 菜单的 model。
+        # 样式（菜单项排版、快捷键标签、分隔线、zoom 行）与 F8 完全一致。
         # 定位见 popup_at_cursor：标准上下文菜单——默认光标落在 popover
         # 左上角；下方空间不足时向上翻转，横向空间不足时由 GTK 滑动贴边。
         self.popover_pointer = Gtk.PopoverMenu()
@@ -61,8 +61,8 @@ class ContextMenu(object):
         self.popover_pointer.add_child(self._build_zoom_widget(), 'zoom-controls')
         self.popover_pointer.connect('map', self.on_popover_map)
         self.popover_pointer.connect('unmap', self.on_popover_unmap)
-        # Clear label context when F12 popover is shown, so label items don't
-        # leak from right-click into the F12 menu.
+        # Clear label context when F8 popover is shown, so label items don't
+        # leak from right-click into the F8 menu.
         self.popover_more.view.connect('map', self.on_f12_popover_map)
 
         self.workspace.connect('new_active_document', self.on_new_active_document)
@@ -151,13 +151,13 @@ class ContextMenu(object):
         popover.grab_focus()
 
     def on_f12_popover_map(self, popover):
-        '''Clear label context when F12 popover is shown, so label items don't
-        leak from right-click into the F12 menu.'''
+        '''Clear label context when F8 popover is shown, so label items don't
+        leak from right-click into the F8 menu.'''
         if self._label_context is not None:
             self._label_context = None
             if self.document is not None:
                 self.popover_more.view.rebuild_latex_section(self.document)
-        # 拼写建议是右键专属内容，同样不能泄漏进 F12 菜单。
+        # 拼写建议是右键专属内容，同样不能泄漏进 F8 菜单。
         self.popover_more.view.rebuild_spell_section(None, 0, [])
         self.popover_more.view.rebuild_ai_section(False)
 

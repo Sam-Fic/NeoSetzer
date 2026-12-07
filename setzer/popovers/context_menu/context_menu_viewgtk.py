@@ -89,7 +89,7 @@ def _build_submenu_from_list(items, builder_fn):
 
 
 class ContextMenuView(Gtk.PopoverMenu):
-    '''ShortcutsBar "more" popover (the F12 context menu).
+    '''ShortcutsBar "more" popover (the F8 context menu).
 
     Built from a ``Gio.Menu`` model on a native ``Gtk.PopoverMenu`` — the same
     form as the hamburger menu — instead of the former hand-built
@@ -107,10 +107,10 @@ class ContextMenuView(Gtk.PopoverMenu):
         self.latex_section = Gio.Menu()
         # 拼写建议 section：右键点击拼写错误词时由 rebuild_spell_section()
         # 注入建议/忽略/加词典项，置于菜单最顶部（与主流编辑器一致）。
-        # 空section不渲染任何内容（无分隔线），不影响 F12 菜单常态外观。
+        # 空section不渲染任何内容（无分隔线），不影响 F8 菜单常态外观。
         self.spell_section = Gio.Menu()
         # AI 批注 section：有选区时由 rebuild_ai_section() 注入「添加批注 /
-        # 直发选区」两项；无选区时为空（不渲染）。与 spell 同样不能泄漏进 F12。
+        # 直发选区」两项；无选区时为空（不渲染）。与 spell 同样不能泄漏进 F8。
         self.ai_section = Gio.Menu()
         # 暴露 model 引用供共享：编辑器右键菜单（workspace ContextMenu.popover_pointer）
         # 用同一份 Gio.Menu model，使两者样式与内容完全一致（LaTeX section 重建对两者同效）。
@@ -151,7 +151,7 @@ class ContextMenuView(Gtk.PopoverMenu):
         # （section 内容由 _populate_action_sections() 填充。）
 
         # 折叠操作：Fold All / Unfold All。对任意文档类型可用，随代码折叠功能
-        # 提供。原放在标题栏汉堡菜单，现移入 Shortcut Bar 的汉堡菜单（F12 上下文菜单），
+        # 提供。原放在标题栏汉堡菜单，现移入 Shortcut Bar 的汉堡菜单（F8 上下文菜单），
         # 与行操作等编辑类功能同处一处，更易发现。
         section_folding = Gio.Menu()
         section_folding.append_item(_action_item(_('Fold All'), 'win.fold-all'))

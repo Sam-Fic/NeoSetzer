@@ -248,5 +248,52 @@ class BookmarkShortcutTest(unittest.TestCase):
             self.assertEqual(match.group(1), defaults[settings_key])
 
 
+class SidebarAndMenuKeyTest(unittest.TestCase):
+    '''F8/F9/Shift+F9 重排：动作映射、默认值、显示 fallback 三者一致。'''
+
+    def setUp(self):
+        self.defaults = load_defaults()
+        self.tables = load_dicts()
+
+    def test_actions_are_mapped(self):
+        mapping = self.tables['SETTINGS_KEY_TO_ACTION']
+        self.assertEqual(mapping['sidebar_left'], 'win.toggle-left-sidebar')
+        self.assertEqual(mapping['sidebar_right'], 'win.toggle-right-sidebar')
+        self.assertEqual(mapping['context_menu'], 'win.show-context-menu')
+
+    def test_default_keys(self):
+        self.assertEqual(self.defaults['context_menu'], 'F8')
+        self.assertEqual(self.defaults['symbols'], 'F12')
+        self.assertEqual(self.defaults['sidebar_left'], 'F9')
+        self.assertEqual(self.defaults['sidebar_right'], '<Shift>F9')
+        # Diff 视图不再占默认键，但仍可在偏好设置里绑定。
+        self.assertEqual(self.defaults['diff_view'], '')
+
+    def test_dialog_fallbacks_match_new_defaults(self):
+        dialog = (ROOT / 'setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py').read_text(encoding='utf-8')
+        for settings_key in ('sidebar_left', 'sidebar_right', 'symbols',
+                             'context_menu'):
+            match = re.search(
+                r"shortcuts\.get\('{}', '([^']*)'\)".format(settings_key), dialog)
+            self.assertIsNotNone(
+                match, '{} not listed in shortcuts dialog'.format(settings_key))
+            self.assertEqual(match.group(1), self.defaults[settings_key])
+
+    def test_migration_entries_are_present(self):
+        source = SETTINGS.read_text(encoding='utf-8')
+        for entry in ("'symbols': ('<Control><Shift>s', 'F12')",
+                      "'context_menu': ('F12', 'F8')",
+                      "'diff_view': ('F9', '')"):
+            self.assertIn(entry, source,
+                          'missing F-key migration entry: {}'.format(entry))
+
+    def test_callbacks_are_registered(self):
+        source = ACCELS.read_text(encoding='utf-8')
+        for entry in ("'toggle-left-sidebar': self.toggle_left_sidebar",
+                      "'toggle-right-sidebar': self.toggle_right_sidebar"):
+            self.assertIn(entry, source,
+                          'missing sidebar action callback: {}'.format(entry))
+
+
 if __name__ == '__main__':
     unittest.main()

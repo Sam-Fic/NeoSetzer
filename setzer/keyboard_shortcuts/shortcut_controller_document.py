@@ -60,9 +60,8 @@ class ShortcutControllerDocument(ShortcutController):
         self.create_and_add_shortcut(shortcuts.get('duplicate_line', '<Alt><Shift>d'), self.actions.duplicate_line)
         self.create_and_add_shortcut(shortcuts.get('move_line_up', '<Alt>Up'), self.actions.move_line_up)
         self.create_and_add_shortcut(shortcuts.get('move_line_down', '<Alt>Down'), self.actions.move_line_down)
-        # 编辑器内右键上下文菜单：默认 F12（与 shortcutsbar 按钮、设置一致）。
-        # fallback 必须与新默认值 F12 一致（旧代码曾写 <Shift>F10）。
-        self.create_and_add_shortcut(shortcuts.get('context_menu', 'F12'), self.actions.show_context_menu)
+        # 上下文菜单（F8）是窗口级 application accel（win.show-context-menu），
+        # 不再挂到 source_view：它需要在侧栏、预览等任意焦点下都能唤出。
         self.create_and_add_shortcut(shortcuts.get('toggle_bookmark', '<Control>F2'), self.actions.toggle_bookmark)
         self.create_and_add_shortcut(shortcuts.get('next_bookmark', 'F2'), self.actions.next_bookmark)
         self.create_and_add_shortcut(shortcuts.get('previous_bookmark', '<Control><Shift>F2'), self.actions.previous_bookmark)

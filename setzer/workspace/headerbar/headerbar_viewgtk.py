@@ -62,11 +62,11 @@ class HeaderBar(object):
         # sidebar toggles — 合并为单一按钮控制侧栏显隐
         self.sidebar_toggle = Gtk.ToggleButton()
         self.sidebar_toggle.set_child(Gtk.Image(icon_name='sidebar-show-symbolic'))
-        # tooltip 中的快捷键随设置动态渲染（原先写死 "(F2)"，早已与实际绑定脱节）
-        shortcut_tooltips.set_tooltip(self.sidebar_toggle, _('Toggle sidebar (Document Structure / Symbols)'), 'document_structure', 'symbols')
+        # tooltip 中的快捷键随设置动态渲染（F9 为 GNOME 约定的左侧栏开关）
+        shortcut_tooltips.set_tooltip(self.sidebar_toggle, _('Toggle left sidebar (Document Structure / Symbols)'), 'sidebar_left')
         self.sidebar_toggle.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            [_('Toggle sidebar (Document Structure / Symbols)')])
+            [_('Toggle left sidebar (Document Structure / Symbols)')])
 
         self.widget.pack_start(self.sidebar_toggle)
 
@@ -107,11 +107,11 @@ class HeaderBar(object):
         # preview/help toggle — 合并为单一按钮控制右侧栏显隐
         self.preview_help_toggle = Gtk.ToggleButton()
         self.preview_help_toggle.set_child(Gtk.Image(icon_name='sidebar-show-right-symbolic'))
-        # 原先写死 "(F9)"，实际 preview=Ctrl+Shift+P、help=F1，现随设置动态渲染
-        shortcut_tooltips.set_tooltip(self.preview_help_toggle, _('Toggle preview panel (PDF Preview / Help)'), 'preview', 'help')
+        # Shift+F9 为 GNOME 约定的右侧栏开关（Shift 反转/扩展 F9）
+        shortcut_tooltips.set_tooltip(self.preview_help_toggle, _('Toggle right sidebar (PDF Preview / Help)'), 'sidebar_right')
         self.preview_help_toggle.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            [_('Toggle preview panel (PDF Preview / Help)')])
+            [_('Toggle right sidebar (PDF Preview / Help)')])
 
         # Build log 按钮（标题栏副本）：仅在用户关闭 Shortcuts Bar
         # （Preferences → Editor → Show Shortcuts Bar = False）时显示，

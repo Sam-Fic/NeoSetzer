@@ -75,9 +75,10 @@ class HeaderBar(object):
         # Adw.Breakpoint.add_setter(visible)：本 presenter 频繁 set_visible 这些按钮
         # （welcome/document 模式切换、show/hide_*_toggles），add_setter 会被覆盖。
         # 通过 _compact 标志在 show 路径末尾覆盖隐藏；set_compact 重跑当前模式生效/恢复。
-        # F1/F9 直接操作 toggle 的 set_active（F1/F9 走 application accel，见
-        # shortcut_accels 的 win.show-help-panel / win.toggle-diff-view），不受
-        # set_visible 影响，故隐藏 help_toggle 不会困住用户。
+        # F1 / F9 / Shift+F9 直接操作对应 toggle 的 set_active（都走
+        # application accel：win.show-help-panel / win.toggle-left-sidebar /
+        # win.toggle-right-sidebar），不受 set_visible 影响，故隐藏按钮不会
+        # 困住用户。
         self._compact = False
         # 当前活动文档的 build_system 'build_state' 信号 handler id + 文档引用。
         # 切换文档时重新挂接；_disconnect_build_state_signal 基于 _build_state_doc
@@ -285,7 +286,7 @@ class HeaderBar(object):
 
     def on_show_build_log_state_change(self, workspace, show_build_log):
         '''workspace.show_build_log 改变时（来自任何触发源：shortcutsbar 按钮点击、
-        菜单、F9 快捷键、关弹窗等）同步标题栏 build_log_toggle 的 active 态。
+        菜单、F4 快捷键、关弹窗等）同步标题栏 build_log_toggle 的 active 态。
         在 toggle 已被用户点击后、信号回环前 set_active 会触发 'notify::active'
         但不会再次 'clicked'，故不会形成回环。'''
         if self.view.build_log_toggle.get_active() != show_build_log:

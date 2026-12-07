@@ -77,6 +77,55 @@ class TestMigratePresetsBytes(unittest.TestCase):
         self.assertEqual(result['window_state'], {'width': 1020})
 
 
+class TestMigrateAutoBuildLogPreference(unittest.TestCase):
+    '''旧布尔开关 auto_build_autoshow_errors → 自动构建独立四档阈值。'''
+
+    def _settings(self, preferences):
+        settings = Settings.__new__(Settings)
+        settings.data = {'preferences': dict(preferences)}
+        settings.defaults = {'preferences': {
+            'autoshow_build_log': 'errors_warnings',
+            'auto_build_autoshow_log': 'never',
+        }}
+        settings.pickle = Mock()
+        return settings
+
+    def test_switch_off_maps_to_never(self):
+        settings = self._settings({'auto_build_autoshow_errors': False,
+                                   'autoshow_build_log': 'all'})
+        settings._migrate_auto_build_log_preference()
+        prefs = settings.data['preferences']
+        self.assertEqual(prefs['auto_build_autoshow_log'], 'never')
+        self.assertNotIn('auto_build_autoshow_errors', prefs)
+        settings.pickle.assert_called_once()
+
+    def test_switch_on_reuses_manual_threshold(self):
+        '''旧开关打开 = 自动构建沿用手动阈值，迁移后行为不变。'''
+        settings = self._settings({'auto_build_autoshow_errors': True,
+                                   'autoshow_build_log': 'all'})
+        settings._migrate_auto_build_log_preference()
+        self.assertEqual(settings.data['preferences']['auto_build_autoshow_log'], 'all')
+        self.assertNotIn('auto_build_autoshow_errors', settings.data['preferences'])
+
+    def test_manual_threshold_falls_back_to_default_when_absent(self):
+        settings = self._settings({'auto_build_autoshow_errors': True})
+        settings._migrate_auto_build_log_preference()
+        self.assertEqual(settings.data['preferences']['auto_build_autoshow_log'],
+                         'errors_warnings')
+
+    def test_new_key_already_present_is_kept(self):
+        settings = self._settings({'auto_build_autoshow_errors': True,
+                                   'auto_build_autoshow_log': 'errors'})
+        settings._migrate_auto_build_log_preference()
+        self.assertEqual(settings.data['preferences']['auto_build_autoshow_log'], 'errors')
+
+    def test_no_legacy_key_is_noop(self):
+        settings = self._settings({'autoshow_build_log': 'all'})
+        settings._migrate_auto_build_log_preference()
+        self.assertNotIn('auto_build_autoshow_log', settings.data['preferences'])
+        settings.pickle.assert_not_called()
+
+
 class TestMigrateConflictingShortcutDefaults(unittest.TestCase):
 
     def _settings(self, shortcuts, defaults):
@@ -103,6 +152,47 @@ class TestMigrateConflictingShortcutDefaults(unittest.TestCase):
         self.assertEqual(settings.data['keyboard_shortcuts']['toggle_comment'],
                          '<Control><Alt>k')
         settings.pickle.assert_not_called()
+
+    def test_f_key_reorder_migrates_old_defaults(self):
+        '''F8 symbols / F9 diff / F12 context 三代旧默认迁到新键位。'''
+        shortcuts = {'symbols': 'F8', 'context_menu': 'F12', 'diff_view': 'F9'}
+        defaults = {
+            'symbols': 'F12', 'context_menu': 'F8', 'diff_view': '',
+            'sidebar_left': 'F9', 'sidebar_right': '<Shift>F9',
+        }
+        settings = self._settings(shortcuts, defaults)
+        settings._migrate_conflicting_shortcut_defaults()
+        result = settings.data['keyboard_shortcuts']
+        self.assertEqual(result['symbols'], 'F12')
+        self.assertEqual(result['context_menu'], 'F8')
+        self.assertEqual(result['diff_view'], '')
+        # 新增键由缺失补齐逻辑写入。
+        self.assertEqual(result['sidebar_left'], 'F9')
+        self.assertEqual(result['sidebar_right'], '<Shift>F9')
+        settings.pickle.assert_called_once()
+
+    def test_ancient_symbols_default_goes_straight_to_f12(self):
+        '''更老的 <Control><Shift>s 默认值不能落在已让给次级菜单的 F8。'''
+        shortcuts = {'symbols': '<Control><Shift>s'}
+        defaults = {'symbols': 'F12', 'context_menu': 'F8', 'diff_view': '',
+                    'sidebar_left': 'F9', 'sidebar_right': '<Shift>F9'}
+        settings = self._settings(shortcuts, defaults)
+        settings._migrate_conflicting_shortcut_defaults()
+        self.assertEqual(settings.data['keyboard_shortcuts']['symbols'], 'F12')
+
+    def test_custom_f_key_bindings_are_preserved(self):
+        '''用户手动改过的键不被这次重排覆盖。'''
+        shortcuts = {'symbols': '<Control><Alt>s',
+                     'context_menu': '<Control><Alt>m',
+                     'diff_view': '<Control><Alt>v'}
+        defaults = {'symbols': 'F12', 'context_menu': 'F8', 'diff_view': '',
+                    'sidebar_left': 'F9', 'sidebar_right': '<Shift>F9'}
+        settings = self._settings(shortcuts, defaults)
+        settings._migrate_conflicting_shortcut_defaults()
+        result = settings.data['keyboard_shortcuts']
+        self.assertEqual(result['symbols'], '<Control><Alt>s')
+        self.assertEqual(result['context_menu'], '<Control><Alt>m')
+        self.assertEqual(result['diff_view'], '<Control><Alt>v')
 
 
 class TestEndToEndSettingsMigration(unittest.TestCase):

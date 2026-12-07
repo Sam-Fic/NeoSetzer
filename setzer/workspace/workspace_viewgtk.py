@@ -429,7 +429,7 @@ class MainWindow(Adw.ApplicationWindow):
         # 行为一致：宽窗 inline 推挤，窄窗 overlay drawer（自带 backdrop + 点击外部关闭）。
         # preview_split 之前显式保持 collapsed=False，导致窄窗时预览（min 300px）inline
         # 挤死编辑器（360px 窗口下编辑器仅剩 ~60px）。折叠为 drawer 后编辑器不再被挤，
-        # 预览按需打开（preview_toggle / F9），与 sidebar 行为对称。
+        # 预览按需打开（preview_toggle / Shift+F9），与 sidebar 行为对称。
         # collapsed 属性 presenter 从不触碰（只调 set_show_sidebar），add_setter 无冲突。
         sidebar_breakpoint = Adw.Breakpoint.new(
             Adw.BreakpointCondition.new_length(Adw.BreakpointConditionLengthType.MAX_WIDTH, 700, Adw.LengthUnit.PX))

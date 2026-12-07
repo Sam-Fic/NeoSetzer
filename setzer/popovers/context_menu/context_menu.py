@@ -39,7 +39,7 @@ class ContextMenu(object):
     def on_keypress(self, controller, keyval, keycode, state):
         modifiers = Gtk.accelerator_get_default_mod_mask()
 
-        if keyval == Gdk.keyval_from_name('F12'):
+        if keyval == Gdk.keyval_from_name('F8'):
             if state & modifiers == 0:
                 self.view.popdown()
                 return True
