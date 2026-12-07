@@ -49,6 +49,9 @@ def load_run():
         'builder_build': SimpleNamespace(
             popen_no_window=mock.Mock(return_value=FakeProcess())),
         'decode_process_output': lambda raw: raw,
+        # run 经 sandbox.host_fallback_argv 构造宿主兜底命令；测试只关心
+        # origins/synctex 分支，原样透传。
+        'sandbox': SimpleNamespace(host_fallback_argv=lambda argv: argv),
     }
     exec(compile(ast.Module(body=[run], type_ignores=[]), str(source), 'exec'),
          namespace)

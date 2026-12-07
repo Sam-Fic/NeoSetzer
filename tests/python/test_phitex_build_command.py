@@ -10,6 +10,7 @@ import ast
 import shutil
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[2]
 BUILDER = 'setzer/document/build_system/builder/builder_build_latex.py'
@@ -47,7 +48,11 @@ class BuildCommandTest(unittest.TestCase):
         # 抽出来的是未绑定函数，第一个形参仍是 self；包成 staticmethod
         # 才不会在被当作类属性访问时额外吃掉一个 self。
         cls.get_build_command = staticmethod(load_method(
-            BUILDER, 'BuilderBuildLaTeX', 'get_build_command', {'shutil': shutil}))
+            BUILDER, 'BuilderBuildLaTeX', 'get_build_command',
+            {'shutil': shutil,
+             'sandbox': SimpleNamespace(
+                 which_on_host=shutil.which,
+                 host_fallback_argv=lambda argv: argv)}))
 
     def command(self, interpreter, **overrides):
         # 抽出的函数保留原 self 形参（方法体内不使用），传 None 占位。

@@ -224,6 +224,8 @@ class PinnedBaselineTest(unittest.TestCase):
         review._last_compared_text = None
         review._shutdown = False
         review._agent_active_until = 0.0
+        # clear_baseline → stop_compare 会读外部占位标记（Git 页 PDF diff）。
+        review._external_compare = False
         review.ledger = mock.Mock()
         return review
 

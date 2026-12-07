@@ -131,11 +131,18 @@ class FastTypingMirrorTest(unittest.TestCase):
             partner_start = begin_name_start
 
         target = partner_start + (cursor - edited_start)
-        text = text[:cursor] + char + text[cursor:]
-        if target >= cursor:
+        insert_at = cursor
+        text = text[:insert_at] + char + text[insert_at:]
+        # 对端插入点在本次插入点之后：它的坐标随插入右移一位。
+        if target >= insert_at:
             target += 1
+        cursor = insert_at + 1
         text = text[:target] + char + text[target:]
-        return text, cursor + 1
+        # 生产代码用 insert mark，对端插到光标之前时光标会自动后移；
+        # 这里手工模拟同样的位移，否则端名在第二击时错位（abdc）。
+        if target < cursor:
+            cursor += 1
+        return text, cursor
 
     def test_fast_typing_in_begin_name_keeps_both_names_in_sync(self):
         text = '\\begin{ab}\n\\end{ab}'

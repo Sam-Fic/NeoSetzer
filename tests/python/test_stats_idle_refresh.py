@@ -32,6 +32,9 @@ def load_stats(idle_add, popen):
                                      STDOUT=subprocess.STDOUT,
                                      TimeoutExpired=subprocess.TimeoutExpired),
         'sys': SimpleNamespace(platform='linux'),
+        # run_query 现在经 sandbox.host_fallback_argv 走「沙盒优先、宿主兜底」；
+        # 这里只测 idle 调度语义，原样透传命令即可。
+        'sandbox': SimpleNamespace(host_fallback_argv=lambda argv: argv),
     }
     exec(compile(ast.Module(body=[counter, cls], type_ignores=[]), str(PATH), 'exec'), namespace)
     return namespace['DocumentStats']()

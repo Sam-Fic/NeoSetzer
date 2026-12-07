@@ -446,7 +446,9 @@ class QueryAndShowTest(unittest.TestCase):
             # diff_after_build（它要读 GtkTextBuffer、会碰 preview 的 widget）。
             self.assertEqual(glib.idle_add.call_count, 2)
             retry_callback = glib.idle_add.call_args.args[0]
-            self.assertIs(retry_callback, diff._retry_after_build)
+            # 绑定方法每次属性访问都是新对象，不能比 is；比底层函数。
+            self.assertEqual(retry_callback.__func__,
+                             diff._retry_after_build.__func__)
             # 回调必须是一次性的（返回 False）：diff_after_build 的结果码是
             # truthy 字符串，直接交给 idle_add 会被 GLib 反复重跑。
             with mock.patch.object(diff_review_module.threading, 'Thread') as thread:
@@ -879,14 +881,32 @@ class FullPdfCacheSafetyTest(unittest.TestCase):
         self.assertEqual(result['pdf'], source)
 
     def test_build_accepted_aborts_when_full_pdf_not_preserved(self):
+        # 上次复制失败 → 缓存不可信：_build_accepted_result 会重跑一次
+        # compare 并顺带重试复制；再次失败才以 pdf-copy 中止。
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        source = os.path.join(tmp.name, 'job-diff.pdf')
+        with open(source, 'wb') as handle:
+            handle.write(b'%PDF-1.4 full')
         diff = make_diff('x')
         diff._full_signature = 123
-        diff._full_result = {'changes': [], 'pdf': '/tmp/job-diff.pdf'}
+        diff._full_result = {'changes': [], 'pdf': source}
         diff._full_pdf_preserved = False
-        result, _reference, _is_temp, failure = diff._build_accepted_result(
-            FakeSession(), 123, set(), None)
+        payload = {'pdf': source, 'pages': 1,
+                   'changes': [{'n': 1, 'kind': 'add', 'page': 1,
+                                'bbox': [1, 2, 3, 4], 'file': 'main.tex',
+                                'line': 9, 'old_text': '', 'new_text': 'x'}],
+                   'errors': []}
+        session = FakeSession(stdout=json.dumps(payload))
+        with mock.patch.object(diff_review_module.shutil, 'copyfile',
+                               side_effect=OSError('disk full')):
+            result, _reference, _is_temp, failure = diff._build_accepted_result(
+                session, 123, set(), None)
         self.assertIsNone(result)
         self.assertEqual(failure, 'pdf-copy')
+        # 复制失败的全量结果必须丢弃（含签名），下一轮才会真的重试。
+        self.assertIsNone(diff._full_signature)
+        self.assertIsNone(diff.full_result())
 
 
 if __name__ == '__main__':

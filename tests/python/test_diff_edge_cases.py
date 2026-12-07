@@ -435,6 +435,8 @@ class ToastOnlyForAgentTest(unittest.TestCase):
         ledger = ProvenanceLedger()
         ledger._labels = ([OWNER_AGENT] * agent_rows
                           + [OWNER_YOU] * 2 + [_LABEL_BASELINE])
+        # agent_touched 读 observe/reset 时缓存的计数，不遍历标签。
+        ledger._agent_lines = agent_rows
         return ledger
 
     def test_agent_rows_make_it_true(self):

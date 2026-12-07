@@ -102,6 +102,7 @@ class TestWelcomeScreenActions(unittest.TestCase):
             'win.new-bibtex-document',
             'win.new-from-document-wizard',
             'win.create-example-project',
+            'win.open-folder-dialog',
         })
 
     def test_old_five_button_layout_is_gone(self):
