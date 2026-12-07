@@ -331,6 +331,28 @@ class BuildSystem(Observable):
             self.can_sync = False
         self.add_change_code('can_sync_changed', self.can_sync)
 
+    def _forward_sync_via_origins(self):
+        '''live、watch 会话在且预览已加载 PDF：前向同步走 `session where --at`，
+        不依赖 synctex。
+
+        `session.where_at` 与内置 viewer 的 follow 同源，行号准确；synctex
+        gz 只作为 origins 未命中时的降级数据。
+        '''
+        preview = getattr(self.document, 'preview', None)
+        return bool(self.is_phitex_live_build()
+                    and self._get_phitex_session() is not None
+                    and preview is not None
+                    and preview.poppler_document is not None)
+
+    def can_forward_sync(self):
+        '''源 → PDF 是否可同步：synctex 就绪，或 PhiTeX live 的 origins 可用。
+
+        反向同步的 origins 快路径在预览点击处自行判断，不走这个门控；这里
+        只决定 F7 / Ctrl+点击前向动作是否可用、以及 build 时是否放行
+        forward_sync 查询。
+        '''
+        return bool(self.can_sync or self._forward_sync_via_origins())
+
     def _shadow_sidecar(self):
         '''本文档 synctex 缓存目录的来源标记（无则 None）。'''
         if self.document.filename is None:
@@ -405,7 +427,12 @@ class BuildSystem(Observable):
             runner.notify_dirty()
 
     def forward_sync(self, active_document):
-        if not self.can_sync: return
+        if not self.can_forward_sync(): return
+        # 非 live：前向的精确数据来自影子 synctex；源码已改而影子还没重跑时
+        # 宁可提示，也不能拿陈旧 gz 跳到错位置（与反查直查同一门控）。
+        if not self._forward_sync_via_origins() and not self.synctex_is_fresh():
+            toast.show(_('Sync data is being updated in the background. Try again in a moment.'), timeout=2)
+            return
 
         self.set_forward_sync_arguments(active_document)
         self.set_build_mode('forward_sync')
@@ -982,7 +1009,7 @@ class BuildSystem(Observable):
         return position
 
     def start_building(self):
-        if self.build_mode == 'forward_sync' and not self.has_synctex_file: return
+        if self.build_mode == 'forward_sync' and not self.can_forward_sync(): return
         if self.build_mode == 'backward_sync' and self.backward_sync_data == None: return
         if self.document.filename == None: return
 
@@ -1046,7 +1073,10 @@ class BuildSystem(Observable):
                 project_configuration, project_data)
         elif mode == 'forward_sync':
             query_obj.jobs = ['forward_sync']
-            query_obj.can_sync = True
+            # origins 命中时不需要 gz；只有未命中才会落到 builder_forward_sync
+            # 的 synctex 回退，故这里按 synctex 的真实可用性（含新鲜度）放行，
+            # 不把陈旧影子 gz 当兜底数据。
+            query_obj.can_sync = bool(self.can_sync and self.synctex_is_fresh())
             # F7 纯前向：没有构建 job 来补 session，这里现取当前 watch。
             query_obj.phitex_session = (self._get_phitex_session()
                                         if self.is_phitex_live_build()

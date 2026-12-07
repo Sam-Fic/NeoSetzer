@@ -40,12 +40,17 @@ CI 无显示环境能直接测协议。
   charOffset 按 UTF-8 解码——F3 条：偏移在 Build 持有的文本版本里，编辑
   后 watch 重算）。files 表只增不减：请求带 files_from 拿增量，客户端自己
   把增量拼到旧表上。
+* origins 事件：`{pages, edits}`。`pages` 只列出"应用 edits 增量后答案仍
+  变了"的页；`edits` 是自上次以来的 `[file, at, delta]`，纯字节偏移平移
+  的页不会列出，客户端必须自己平移缓存或整表作废（见
+  origins_event_invalidations）。
 * 反查取最近字形（viewer.js nearest）：线性扫全页，代价
   dx² + 9·dy² + (synth ? 400 : 0)，dx = g.x + 2.5 − x、dy = g.y − 3 − y
   （字形原点相对点击点的经验偏移：基线在字底、点击稍偏右下）；无来源的字
   形直接跳过。origins 坐标与 diff bbox 同一系：**页左上原点、y 向下**
-  （PDF pt，未旋转页），而 NeoSetzer 反查链路上的 y 是 synctex 惯例（页底
-  起向上），换算在调用方：y_top = 页高 − y_bottom。
+  （PDF pt，未旋转页）。NeoSetzer 的预览点击经
+  `Preview._displayed_to_unrotated` 得到的也是同一坐标系，直接传入即可，
+  不做 y 翻转。
 
 AGPL 边界：PhiTeX 只作为子进程/协议对端存在，本模块只是它的客户端解析器。
 '''
@@ -119,6 +124,27 @@ def changed_pages(old_hashes, new_hashes):
         if old != new:
             changed.add(index)
     return changed
+
+
+def origins_event_invalidations(message):
+    '''`origins` 事件 → (是否整表作废, 需要逐页作废的页号)。
+
+    `pages` 只列出"应用 edits 增量后答案仍变了"的页。`edits` 非空表示字节
+    偏移被整体平移（例如插入/删除注释这类不改变排版的编辑），未列出的页
+    缓存也已失效——上游 viewer 在 remote 模式下收到事件便整体清空缓存。
+    这里返回 clear_all=True，让调用方重建而不是自己搬运偏移。
+
+    `pages` 形状不对按整表作废（协议漂移时宁可重建）；页号只接受非 bool
+    的 int，避免 True/False 被当成 1/0。
+    '''
+    if not isinstance(message, dict):
+        return True, ()
+    pages = message.get('pages')
+    edits = message.get('edits')
+    if not isinstance(pages, list) or edits:
+        return True, ()
+    return False, tuple(page for page in pages
+                        if isinstance(page, int) and not isinstance(page, bool))
 
 
 def decode_origins(payload, files):
@@ -257,7 +283,8 @@ def where_to_rectangle(payload):
     '''where --json 的 payload → synctex 矩形惯例 {page,h,v,width,height}。
 
     与 phitex_compare.changes_to_rectangles 同一换算（v = y1 = 底边距页顶），
-    这里单字形/单框够用。page 越界或 bbox 缺失返回 None。
+    这里单字形/单框够用。page < 1、bbox 缺失或退化时返回 None；上界由
+    调用方按自己的 PDF 页数校验——本函数不认识文档。
     '''
     if not isinstance(payload, dict):
         return None

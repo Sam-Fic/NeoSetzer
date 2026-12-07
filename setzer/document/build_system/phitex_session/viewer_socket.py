@@ -27,8 +27,9 @@ setzer/helpers/viewer_protocol.py 的模块注释（本文件对端钉死的实�
   build_system 把它投递给 preview 做页级渲染缓存。
 * origins 按需：request_origins(page, callback)——该页字形映射没做好时
   watch 回 pending，这里按 4ms→8ms→…→100ms 轮询、总上限 10s（viewer 自
-  己的节流参数）；成功后缓存整页（同一页反复反查不重复拉），origins/settled
-  事件到达时整个缓存作废（edits 偏移没有增量搬运，重建比搬运不易错）。
+  己的节流参数）；成功后缓存整页（同一页反复反查不重复拉）。`origins`
+  事件带 `edits`（字节偏移整体平移）时整个缓存作废；否则只作废事件列出
+  的页。`settled` 只刷新页 hash，不动 origins 缓存。
 * 断线自愈：on close/error → 退避 1s→2s→3s 重连（watch 死了连接必然失
   败，下一轮构建 ensure_endpoint 换了 URL 会替换这轮重试）。
 
@@ -260,15 +261,19 @@ class ViewerSocketClient(object):
         if event == 'settled':
             self._refresh_hashes()
         elif event == 'origins':
-            # 这些页的字形偏移要跟新文本对不上号了（edits 增量不搬运，直接
-            # 作废该页缓存，下次用到重新拉）。没带页号就整体作废。
-            pages = message.get('pages')
-            if isinstance(pages, list):
-                for page in pages:
-                    if isinstance(page, int) and not isinstance(page, bool):
-                        self._origins_cache.pop(page, None)
-            else:
+            # pages 只列出"应用 edits 增量后答案仍变了"的页；edits 非空时
+            # 偏移整体平移，未列出的页缓存同样失效（见
+            # viewer_protocol.origins_event_invalidations）。
+            clear_all, pages = viewer_protocol.origins_event_invalidations(
+                message)
+            if clear_all:
                 self._origins_cache.clear()
+            else:
+                for page in pages:
+                    self._origins_cache.pop(page, None)
+            # 形状不对（pages 不是列表）连在途请求一起作废：它们的回复可能
+            # 也来自无法解释的世代。
+            if not isinstance(message.get('pages'), list):
                 self._fail_all_waiters()
 
     def _refresh_hashes(self):
@@ -318,7 +323,9 @@ class ViewerSocketClient(object):
                 return
             callback, waited, delay = current
             json_payload = message.get('json') if message and message.get('ok') else None
-            if message and message.get('ok') and json_payload and not json_payload.get('pending'):
+            if (message and message.get('ok')
+                    and isinstance(json_payload, dict)
+                    and not json_payload.get('pending')):
                 files, glyphs = viewer_protocol.decode_origins(json_payload, self._files)
                 if glyphs is not None:
                     self._files = files
@@ -326,8 +333,12 @@ class ViewerSocketClient(object):
                     self._origins_cache[page] = glyphs
                     callback(glyphs, files)
                     return
-                # 形状不对：按拿不到处理（协议漂移时静默降级到 synctex）。
-            elif waited >= ORIGINS_WAIT_BUDGET_S:
+                # 结构不对（协议漂移）：立即放弃该页，调用方回退 synctex；
+                # 这种回包重试也不会变好，别把 10s 预算耗在轮询上。
+                del self._origins_waiters[page]
+                callback(None, None)
+                return
+            if waited >= ORIGINS_WAIT_BUDGET_S:
                 del self._origins_waiters[page]
                 callback(None, None)
                 return

@@ -303,10 +303,10 @@ class DocumentController(object):
                                 return
 
                     # 不在 ref 命令或环境命令上:执行 forward sync
-                    # forward_sync action 仅在 can_sync 时启用,但 Ctrl+Click
+                    # forward_sync action 仅在可前向同步时启用,但 Ctrl+Click
                     # 绕过 action enablement 直接调用。这里复用相同的可同步
-                    # 判定:不可同步时(PDF 未生成 / 非 LaTeX)弹 toast 提示,
-                    # 避免无声失败让用户困惑「为什么没反应」。
+                    # 判定:不可同步时(PDF 未生成 / 非 LaTeX / 无 origins)弹
+                    # toast 提示,避免无声失败让用户困惑「为什么没反应」。
                     # 判定目标必须和 actions.forward_sync 一致（预览目标：
                     # 显式 root 或 magic/项目配置解析出的 root）——取
                     # root_document or active_document 时，magic root 工程里
@@ -316,7 +316,7 @@ class DocumentController(object):
                     if (sync_document is not None
                             and sync_document.is_latex_document()
                             and sync_build_system is not None
-                            and sync_build_system.can_sync):
+                            and sync_build_system.can_forward_sync()):
                         GLib.idle_add(workspace.actions.forward_sync)
                     else:
                         self._show_sync_unavailable_toast()

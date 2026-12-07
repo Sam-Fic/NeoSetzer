@@ -297,6 +297,11 @@ class TypstBuildSystem(Observable):
         # 不会阻断任何 Typst 路径。
         return True
 
+    def can_forward_sync(self):
+        # 与 LaTeX BuildSystem 同签名：Typst 的前向同步能力由 WebPreview
+        # 决定，没有 synctex/origins 两条通道之分。
+        return bool(self.can_sync)
+
     def is_phitex_live_build(self, text=None):
         return False
 

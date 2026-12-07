@@ -106,6 +106,40 @@ class PageHashesTest(unittest.TestCase):
                          {1})
 
 
+class OriginsEventInvalidationTest(unittest.TestCase):
+    '''origins 事件的缓存作废范围（edits 非空必须整表作废）。'''
+
+    def test_pages_only(self):
+        clear_all, pages = viewer_protocol.origins_event_invalidations(
+            {'event': 'origins', 'pages': [0, 2], 'edits': []})
+        self.assertFalse(clear_all)
+        self.assertEqual(pages, (0, 2))
+
+    def test_edits_clear_everything(self):
+        clear_all, pages = viewer_protocol.origins_event_invalidations(
+            {'event': 'origins', 'pages': [], 'edits': [[0, 12, 4]]})
+        self.assertTrue(clear_all)
+        self.assertEqual(pages, ())
+
+    def test_edits_win_over_listed_pages(self):
+        clear_all, _pages = viewer_protocol.origins_event_invalidations(
+            {'event': 'origins', 'pages': [1], 'edits': [[0, 0, -2]]})
+        self.assertTrue(clear_all)
+
+    def test_malformed_pages_clear_everything(self):
+        clear_all, _pages = viewer_protocol.origins_event_invalidations(
+            {'event': 'origins', 'pages': 'bad', 'edits': []})
+        self.assertTrue(clear_all)
+        self.assertTrue(
+            viewer_protocol.origins_event_invalidations(None)[0])
+
+    def test_page_numbers_filter_bools_and_non_ints(self):
+        clear_all, pages = viewer_protocol.origins_event_invalidations(
+            {'pages': [0, True, False, 1.5, 3, None], 'edits': []})
+        self.assertFalse(clear_all)
+        self.assertEqual(pages, (0, 3))
+
+
 class OriginstDecodeTest(unittest.TestCase):
 
     def test_decodes_words_and_synth_bits(self):

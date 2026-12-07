@@ -209,6 +209,7 @@ GTK ≥ 4.14 的无显示环境下 `Gtk.init()` **成功**、`Gdk.Display.get_de
 - PhiTeX 行号成片错位时，可用 [synctex_line_repair.py](../../setzer/helpers/synctex_line_repair.py) 做模糊匹配；必须保留覆盖率、最低得分和领先第二名的要求，重复行或证据不足时放弃修正，不能猜一个位置。
 - `.synctex.gz` 可能晚于 PDF 写入；等待同步文件时要校验 mtime，避免复制到上一轮产物。
 - `session where --at` 返回的 origins 已是该源码行的字形并集，不能再按 PDF 提取文本二次筛选。
+- viewer 的 `origins` 事件是 `{pages, edits}`：`pages` 只列出"应用 edits 增量后答案仍变了"的页，纯字节偏移平移的页不会出现。`edits` 非空时必须整表作废 origins 缓存（或自己平移并处理跨删除区间的字形），只按 `pages` 清会留下过期字节偏移，Ctrl+点击会跳到错行。
 
 ### 7.3 编译附带同步只高亮，显式正向同步才滚动
 
