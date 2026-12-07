@@ -1014,6 +1014,10 @@ class Document(Observable):
         end_iter.forward_chars(number_of_chars)
         return self.source_buffer.get_text(start_iter, end_iter, False)
 
+    def has_syntax_class(self, text_iter, syntax_class):
+        '''查询语法引擎在 text_iter 处的 context class。'''
+        return self.controller._has_syntax_class(text_iter, syntax_class)
+
     def place_cursor(self, line_number, offset=0):
         _, text_iter = self.source_buffer.get_iter_at_line_offset(line_number, offset)
         self.source_buffer.place_cursor(text_iter)

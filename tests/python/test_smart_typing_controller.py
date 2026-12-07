@@ -8,6 +8,7 @@ import unittest
 from setzer.document.smart_typing import (
     get_smart_quote_insertion,
     is_auto_subscript_group,
+    is_escaped_position,
     is_subscript_group_char,
     should_open_subscript,
 )
@@ -18,7 +19,7 @@ class _FakeGdk:
     GTK maps some of them to control code points rather than 0 (Tab to 9). The
     subscript rule must treat those as untyped keys, so the fake mirrors it.'''
 
-    CONTROL_KEYVALS = {0xFE20: 0, 0xFF08: 8, 0xFF09: 9, 0xFF0D: 13, 0xFF8D: 0}
+    CONTROL_KEYVALS = {0xFE20: 0, 0xFF08: 8, 0xFF09: 9, 0xFF0D: 13, 0xFF8D: 0, 0xFFFF: 0x7F}
 
     class ModifierType:
         CONTROL_MASK = 1 << 2
@@ -129,6 +130,9 @@ class _FakeBuffer:
 
     def get_start_iter(self):
         return _FakeIter(self, 0)
+
+    def get_text(self, start_iter, end_iter, include_hidden=False):
+        return self.text[start_iter.get_offset():end_iter.get_offset()]
 
     def get_iter_at_line(self, line_number):
         if line_number < 0:
@@ -248,6 +252,7 @@ def _load_controller_methods():
         'ServiceLocator': _FakeServiceLocator,
         'get_smart_quote_insertion': get_smart_quote_insertion,
         'is_auto_subscript_group': is_auto_subscript_group,
+        'is_escaped_position': is_escaped_position,
         'is_subscript_group_char': is_subscript_group_char,
         'should_open_subscript': should_open_subscript,
     }
@@ -324,6 +329,12 @@ class SmartQuoteControllerTest(_ControllerBase):
         self.assertTrue(self.controller.handle_smart_quote())
         self.assertEqual(self.buffer.text, "Really?''")
 
+    def test_escaped_quote_keeps_the_literal_character(self):
+        self.controller = self.make_controller('\\', settings=QUOTING)
+
+        self.assertFalse(self.controller.handle_smart_quote())
+        self.assertEqual(self.buffer.text, '\\')
+
     def test_non_spell_checked_contexts_keep_the_literal_quote(self):
         self.controller = self.make_controller(
             r'\verb|', settings=QUOTING, context_classes={'no-spell-check'})
@@ -369,6 +380,14 @@ class AutoSubscriptControllerTest(_ControllerBase):
 
         self.assertFalse(self.controller.handle_smart_subscript(0))
         self.assertEqual(self.buffer.text, 'x_')
+
+    def test_delete_key_is_ignored_inside_a_group(self):
+        self.controller = self.make_controller(
+            'x_{12}', cursor=5, settings=SUBSCRIPTING, context_classes={'math'})
+
+        self.assertFalse(self.controller.handle_smart_subscript(0xFFFF))
+        self.assertEqual(self.buffer.text, 'x_{12}')
+        self.assertEqual(self.buffer.cursor, 5)
 
     def test_outside_math_nothing_happens(self):
         self.controller = self.make_controller('x_', settings=SUBSCRIPTING)

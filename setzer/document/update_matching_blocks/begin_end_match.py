@@ -48,6 +48,11 @@ _BEGIN_END_OPEN_REGEX = re.compile(r'\\(begin|end)\{')
 # ``{`` and the closing ``}``.
 _FORBIDDEN_IN_CONTENT = frozenset('{[(')
 
+# Names accepted by the parser's block regex. Kept in lockstep with
+# parser_latex._BLOCK_SYMBOLS_REGEX_PATTERN so pairing here sees the same
+# environments the rest of the editor does.
+_PAIR_REGEX = re.compile(r'\\(begin|end)\{((?:\w|•|\*)+)\}')
+
 
 def find_cursor_in_begin_end(line, cursor_offset):
     '''Find the rightmost ``\\begin{...}`` or ``\\end{...}`` on the line
@@ -106,3 +111,76 @@ def find_cursor_in_begin_end(line, cursor_offset):
         after = line[cursor_offset:last_close]
         best = (m.group(1), before, after, m.start())
     return best
+
+
+def is_in_line_comment(text, offset):
+    '''Whether ``offset`` sits after an unescaped ``%`` on its line.
+
+    ``\%`` is a literal percent, so parity (not presence) decides. Backslash
+    runs are reset by any other character, which keeps ``\\\\%`` (escaped
+    backslash then comment) a comment.
+    '''
+
+    line_start = text.rfind('\n', 0, offset) + 1
+    backslashes = 0
+    for char in text[line_start:offset]:
+        if char == '\\':
+            backslashes += 1
+        elif char == '%':
+            if backslashes % 2 == 0:
+                return True
+            backslashes = 0
+        else:
+            backslashes = 0
+    return False
+
+
+def find_paired_block(text, cursor_offset):
+    '''Locate the matching ``\\begin{...}`` / ``\\end{...}`` pair around the cursor.
+
+    Returns ``(begin_name_start, begin_name_end, end_name_start,
+    end_name_end)`` when the cursor is inside either name, else ``None``.
+    Names are matched with the same per-name stack the parser uses, so
+    nested same-name environments resolve to the innermost pair. Matches
+    inside line comments are ignored, preventing edits to commented-out
+    blocks from touching live text.
+    '''
+
+    stacks = dict()
+    result = None
+    for match in _PAIR_REGEX.finditer(text):
+        if is_in_line_comment(text, match.start()):
+            continue
+
+        name = match.group(2)
+        name_start = match.start(2)
+        name_end = match.end(2)
+        if match.group(1) == 'begin':
+            stacks.setdefault(name, list()).append((name_start, name_end))
+            continue
+
+        pending = stacks.get(name)
+        if not pending:
+            continue
+        begin_name_start, begin_name_end = pending.pop()
+        if (begin_name_start <= cursor_offset <= begin_name_end
+                or name_start <= cursor_offset <= name_end):
+            result = (begin_name_start, begin_name_end,
+                      name_start, name_end)
+    return result
+
+
+def sync_character(unichar):
+    '''Return the character to mirror for an environment-name key, or None.
+
+    Environment names use the parser's ``\\w`` / ``*`` alphabet, so only
+    letters, digits, underscores and asterisks are mirrored. Control keys
+    (including Delete, which GTK maps to 0x7F rather than 0) never are.
+    '''
+
+    if unichar < 0x20 or unichar == 0x7F or unichar > 0x10FFFF:
+        return None
+    char = chr(unichar)
+    if char.isalnum() or char in '_*':
+        return char
+    return None

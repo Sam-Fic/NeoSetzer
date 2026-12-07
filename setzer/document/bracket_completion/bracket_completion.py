@@ -21,7 +21,12 @@ gi.require_version('Gtk', '4.0')
 from gi.repository import Gtk, Gdk, GLib
 
 from setzer.app.service_locator import ServiceLocator
-from setzer.document.autocomplete.environment_templates import match_environment_tail
+from setzer.document.autocomplete.environment_templates import (
+    match_environment_tail, normalize_environment_name)
+from setzer.document.update_matching_blocks.begin_end_match import (
+    find_cursor_in_begin_end,
+    is_in_line_comment,
+)
 
 
 # on_keypress 每次按键都跑，原实现每次都调 Gdk.keyval_from_name 做字符串→
@@ -74,24 +79,38 @@ class BracketCompletion(object):
             self._reconsider_idle_id = None
 
     def on_settings_changed(self, settings, parameter):
-        section, item, value = parameter
+        item = parameter[1]
 
-        if item == 'enable_bracket_completion':
-            self.autoclose_enabled = value
+        if item in (None, 'enable_bracket_completion'):
+            self.autoclose_enabled = settings.get_value(
+                'preferences', 'enable_bracket_completion')
             if not self.autoclose_enabled:
                 self.reconsider_completion_marks()
-        if item == 'enable_environment_autocomplete':
-            self.environment_autocomplete_enabled = value
-            if not value:
+        if item in (None, 'enable_environment_autocomplete'):
+            self.environment_autocomplete_enabled = settings.get_value(
+                'preferences', 'enable_environment_autocomplete')
+            if not self.environment_autocomplete_enabled:
                 self.reconsider_completion_marks()
-
-        if item == 'bracket_selection':
-            self.bracket_selection_enabled = value
+        if item in (None, 'bracket_selection'):
+            self.bracket_selection_enabled = settings.get_value(
+                'preferences', 'bracket_selection')
 
     def on_keypress(self, controller, keyval, keycode, state):
+        multicursor = getattr(self.document, 'multicursor', None)
+        if multicursor is not None and (
+                multicursor.has_multiple_cursors() or multicursor.is_column_mode()):
+            return False
+
+        self._sync_env_name_at_cursor()
+
         # 环境自动补：输入 \begin{ 时自动补出配对 \end{}（即使补全弹窗已激活）。
-        if keyval == _KEYVAL_BRACELEFT and self.environment_autocomplete_enabled \
-                and self.document.get_chars_at_cursor(-6) == '\\begin':
+        # 有选区时先走包裹逻辑，避免选区被整段环境模板吞掉。
+        if (keyval == _KEYVAL_BRACELEFT
+                and self.environment_autocomplete_enabled
+                and not self.source_buffer.get_has_selection()
+                and self.document.get_chars_at_cursor(-6) == '\\begin'):
+            if self._in_code_context():
+                return False
             self.complete_environment_on_open()
             return True
         if self.document.autocomplete.is_active: return False
@@ -146,11 +165,80 @@ class BracketCompletion(object):
 
     def _reconsider_idle(self):
         self._reconsider_idle_id = None
+        self._sync_env_name_at_cursor()
         self.reconsider_completion_marks()
+        return False
+
+    def _in_code_context(self):
+        '''Whether autoclosing should stay out of the way (literal contexts).'''
+        insert_iter = self.source_buffer.get_iter_at_mark(
+            self.source_buffer.get_insert())
+        line = self.document.get_line(insert_iter.get_line())
+        if is_in_line_comment(line, insert_iter.get_line_offset()):
+            return True
+        return self.document.has_syntax_class(insert_iter, 'code-context')
+
+    def _sync_env_name_at_cursor(self):
+        '''Keep an auto-inserted ``\\end{}`` name in step with ``\\begin{}``.
+
+        The name sync used to run only when the user typed the closing ``}``.
+        The advertised flow is "type the name, press Tab", so Tab (or an arrow
+        key, or clicking away) must leave a complete ``\\end{name}`` behind.
+        The signature ``•`` tail proves this begin came from environment
+        autocomplete; once the body is edited the tail is gone and syncing
+        stops, so later nested ``\\end{...}`` text is never mistaken for the
+        partner.
+        '''
+
+        if not self.environment_autocomplete_enabled:
+            return
+        source_buffer = self.source_buffer
+        if source_buffer.get_has_selection():
+            return
+
+        insert_iter = source_buffer.get_iter_at_mark(source_buffer.get_insert())
+        line = self.document.get_line(insert_iter.get_line())
+        line_offset = insert_iter.get_line_offset()
+        match = find_cursor_in_begin_end(line, line_offset)
+        if match is None or match[0] != 'begin':
+            return
+        backslash_offset = match[3]
+        if is_in_line_comment(line, backslash_offset):
+            return
+
+        name_text = match[1] + match[2]
+        name = normalize_environment_name(name_text)
+        if not name:
+            return
+
+        line_start_offset = insert_iter.get_offset() - line_offset
+        close_brace_offset = line_start_offset + backslash_offset + 7 + len(name_text)
+        after_begin_offset = close_brace_offset + 1
+        end_offset = source_buffer.get_end_iter().get_offset()
+        if after_begin_offset > end_offset:
+            return
+
+        # match_environment_tail 只读尾巴开头几行；截断避免每次按键复制全文。
+        read_end = min(end_offset, after_begin_offset + 4096)
+        after_begin_iter = source_buffer.get_iter_at_offset(after_begin_offset)
+        rest = source_buffer.get_text(
+            after_begin_iter, source_buffer.get_iter_at_offset(read_end), False)
+        if match_environment_tail(rest) is None:
+            return
+
+        self._update_env_end_name(after_begin_iter, name)
+
+    def has_completion_mark_at(self, offset):
+        '''Whether a completion mark ends exactly at ``offset``.'''
+        for marks in self.completion_marks:
+            end_iter = self.source_buffer.get_iter_at_mark(marks[1])
+            if end_iter.get_offset() == offset:
+                return True
         return False
 
     def bracket_selection(self, char):
         if not self.bracket_selection_enabled: return False
+        if self._in_code_context(): return False
 
         # if backslash or opening brackets are typed, don't replace selected text
         # but put a backslash or brackets around it.
@@ -178,6 +266,7 @@ class BracketCompletion(object):
 
     def autoclose_brackets(self, char):
         if not self.autoclose_enabled: return False
+        if self._in_code_context(): return False
 
         closing_char = {'[': ']', '{': '}', '(': ')', '$': '$'}[char]
         if self.document.get_chars_at_cursor(-1) == '\\':
@@ -343,6 +432,10 @@ class BracketCompletion(object):
         name_end = name_start.copy()
         while not name_end.get_char() == '}' and not name_end.is_end():
             name_end.forward_char()
+        # 同名短路：_sync_env_name_at_cursor 会在 buffer changed 的 idle 中反复
+        # 调用，不短路会每次删了重插并再次触发 changed。
+        if source_buffer.get_text(name_start, name_end, False) == begin_name:
+            return
         name_offset = name_start.get_offset()
         source_buffer.begin_user_action()
         try:

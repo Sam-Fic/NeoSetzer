@@ -36,6 +36,7 @@ from setzer.document.smart_list import (
 from setzer.document.smart_typing import (
     get_smart_quote_insertion,
     is_auto_subscript_group,
+    is_escaped_position,
     is_subscript_group_char,
     should_open_subscript,
 )
@@ -837,6 +838,18 @@ class DocumentController(object):
                 else: return False
 
                 insert_iter = self.document.source_buffer.get_iter_at_mark(self.document.source_buffer.get_insert())
+                cursor_offset = insert_iter.get_offset()
+                bracket_completion = getattr(self.document, 'bracket_completion', None)
+                auto_inserted = (bracket_completion is not None
+                                 and bracket_completion.has_completion_mark_at(
+                                     cursor_offset + forward_chars))
+                if not auto_inserted and forward_chars == 1 and self._subscript_mark is not None:
+                    # 自动上下标直接插 }，不经过 BracketCompletion 的 mark；
+                    # 单独放行挂起的组，避免收紧后 Tab 无法跳出 x_{12}。
+                    auto_inserted = self._checked_subscript_group_end(insert_iter) is not None
+                if not auto_inserted:
+                    return False
+
                 insert_iter.forward_chars(forward_chars)
                 self.document.source_buffer.place_cursor(insert_iter)
                 return True
@@ -905,8 +918,15 @@ class DocumentController(object):
         # 这些位置保留字面 "（拼写检查用同一判据，见 spellchecking.py）。
         if self._has_syntax_class(insert_iter, 'no-spell-check'):
             return False
+        line_start_result = buffer.get_iter_at_line(insert_iter.get_line())
+        line_start = line_start_result[1]
+        before_cursor = buffer.get_text(line_start, insert_iter, False)
+        # \" 是分音符命令，不能被换成反引号；前缀末尾反斜杠为奇数即说明
+        # 这个 " 是转义序列的一部分。
+        if is_escaped_position(before_cursor):
+            return False
         insertion = get_smart_quote_insertion(
-            self.document.get_chars_at_iter(insert_iter, -1))
+            before_cursor[-1:], before_cursor[-2:])
         buffer.begin_user_action()
         try:
             buffer.insert_at_cursor(insertion)
@@ -922,12 +942,15 @@ class DocumentController(object):
         跳出时已把光标移到 } 之后。
         '''
         if not self.document.settings.get_value('preferences', 'enable_auto_subscript'):
+            if self._subscript_mark is not None:
+                self._drop_subscript_mark(self._subscript_mark)
             return False
         unichar = Gdk.keyval_to_unicode(keyval)
         # Tab=9 / Return=13 / BackSpace=8 都有非零 unicode，只挡 0 会让规则把它们
         # 当成可打印字符：先跳出组再交回默认处理，结果是「跳出 + 插入制表符」。
-        # 控制字符一律不接管——Tab 的跳出本就由 tab_jump_brackets 负责。
-        if unichar < 0x20:
+        # Delete 的 unicode 是 0x7F（不是 0），同样必须按非打印键忽略，否则会
+        # 先跳出 } 再让默认 Delete 删掉 } 后面的字符。
+        if unichar < 0x20 or unichar == 0x7F:
             return False
         typed_char = chr(unichar)
         buffer = self.document.source_buffer

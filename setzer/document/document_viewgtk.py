@@ -22,6 +22,27 @@ from gi.repository import Gtk, GLib
 from setzer.settings.document_settings import DocumentSettings
 
 
+class _EditorBoxLayout(Gtk.BoxLayout):
+    '''DocumentView 的分配钩子：在子项分配前后校正编辑器滚动锚点。
+
+    Gtk.Box 自带 layout manager；GTK4 在 widget 有 layout manager 时走
+    layout manager 分配、**不再调用** widget 子类的 do_size_allocate vfunc
+    （见 docs/dev/gtk-pitfalls.md 3.3，ShortcutsBar 也踩过）。侧栏开合逐帧
+    改编辑器列宽，只有这里每帧可靠进入，所以锚点逻辑挂在这里。
+    '''
+
+    def do_allocate(self, widget, width, height, baseline):
+        # 分配与重排期间 GTK 自己也会改 vadjustment（value-changed），那不算
+        # 用户滚动，不能据此丢弃锚点。先置位再读几何：捕获时的布局验证也
+        # 可能触发调整值变化。
+        widget._in_size_allocate = True
+        try:
+            widget._before_editor_allocate(width)
+            Gtk.BoxLayout.do_allocate(self, widget, width, height, baseline)
+        finally:
+            widget._after_editor_allocate(width)
+
+
 class DocumentView(Gtk.Box):
 
     def __init__(self, document):
@@ -29,6 +50,18 @@ class DocumentView(Gtk.Box):
         self.set_orientation(Gtk.Orientation.HORIZONTAL)
         self.set_size_request(200, -1)
         self.add_css_class('document')
+
+        # 宽度变化期间的滚动锚点：(字符偏移, 该字符显示行内的像素偏移)。
+        # 整个开合/缩放过程中复用同一个锚点；用户滚动（value-changed）代表
+        # 已重新定位，届时丢弃锚点，下一次宽度变化重新捕获。
+        self._scroll_anchor = None
+        self._source_width_before = 0
+        self._anchor_candidate = None
+        self._allocation_last_width = None
+        self._anchor_settle_id = None
+        self._in_size_allocate = False
+        # 必须显式替换 Gtk.Box 自带的 layout manager，锚点钩子才有机会执行。
+        self.set_layout_manager(_EditorBoxLayout())
 
         # 外层垂直容器：卡片 + 状态栏上下排列。
         self.outer_vbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -63,6 +96,8 @@ class DocumentView(Gtk.Box):
         self.scrolled_window = Gtk.ScrolledWindow()
         self.scrolled_window.set_child(self.source_view)
         self.scrolled_window.set_hexpand(True)
+        self.scrolled_window.get_vadjustment().connect(
+            'value-changed', self._on_editor_scroll_changed)
 
         # margin：左侧占位框。原生行号已在 source_view 内部绘制，故不再为自绘
         # 行号预留宽度；此处保留极窄占位仅作兼容（宽度由 Gutter 动态设为 0）。
@@ -110,6 +145,11 @@ class DocumentView(Gtk.Box):
         self.outer_vbox.append(statusbar_widget)
 
     def do_size_allocate(self, width, height, baseline):
+        # 注意：Gtk.Box 自带 layout manager，GTK4 分配时走 layout manager 而
+        # **跳过本 vfunc**（docs/dev/gtk-pitfalls.md 3.3）。运行时的每帧几何
+        # 钩子是 _EditorBoxLayout.do_allocate；本方法只在无 layout manager 的
+        # 等价路径与单测里被执行，不要在这里追加新的运行时逻辑。
+        #
         # GTK4 没有 GTK3 的 size-allocate 信号；改为覆写虚方法以在
         # 控件实际分配高度变化时更新 source_view 的底部留白。
         # shortcutsbar 与 document_stack 同处一个垂直 Gtk.Box
@@ -129,6 +169,36 @@ class DocumentView(Gtk.Box):
             self._last_allocated_size = size
             for observer in self._size_observers:
                 observer(width, height)
+
+    def _before_editor_allocate(self, width):
+        '''子项分配前：抓取本轮分配前的滚动锚点。
+
+        此时 DocumentView 已拿到新宽度，但 source_view 还没被重新分配，
+        其布局仍是旧列宽下的结果，正好用来记录「顶部字符 + 行内偏移」。
+        '''
+        self._source_width_before = self.source_view.get_allocated_width()
+        self._anchor_candidate = None
+        width_changed = (self._allocation_last_width is not None
+                         and width != self._allocation_last_width)
+        if (width_changed and self._scroll_anchor is None
+                and self._source_width_before > 0):
+            self._anchor_candidate = self._capture_scroll_anchor()
+
+    def _after_editor_allocate(self, width):
+        try:
+            if self.source_view.get_allocated_width() != self._source_width_before:
+                if self._scroll_anchor is None:
+                    self._scroll_anchor = self._anchor_candidate
+                if self._scroll_anchor is not None:
+                    self._restore_scroll_anchor(self._scroll_anchor)
+                    # 此处是同步恢复，TextView 的自动换行布局尚未校验完；
+                    # GTK 随后在空闲里重新校验并按自己的锚点再挪位。
+                    # 校验后（优先级更高）还需要再对齐一次。
+                    self._schedule_scroll_anchor_settle()
+        finally:
+            self._in_size_allocate = False
+            self._anchor_candidate = None
+            self._allocation_last_width = width
 
     def on_insert_text(self, buffer, location_iter, text, text_length):
         '''处理 LaTeX 感知的自动缩进。'''
@@ -204,3 +274,74 @@ class DocumentView(Gtk.Box):
         current = self.source_view.get_bottom_margin()
         if current != margin:
             self.source_view.set_bottom_margin(margin)
+
+    def _schedule_scroll_anchor_settle(self):
+        '''安排一次「校验后」的对齐。
+
+        分配钩子里的恢复发生在 GtkTextView 重新校验换行布局之前，GTK 的
+        changed_handler 会在高优先级空闲里按自己的锚点改 vadjustment，
+        把同步恢复的结果再挪走一点（自动换行开启时最明显）。这里用默认
+        优先级空闲，保证排在校验之后执行。
+        '''
+        if self._anchor_settle_id is None:
+            self._anchor_settle_id = GLib.idle_add(self._settle_scroll_anchor)
+
+    def _settle_scroll_anchor(self):
+        self._anchor_settle_id = None
+        if self._scroll_anchor is None:
+            return False
+        self._in_size_allocate = True
+        try:
+            self._restore_scroll_anchor(self._scroll_anchor)
+        finally:
+            self._in_size_allocate = False
+        return False
+
+    def _capture_scroll_anchor(self):
+        '''记录视口顶部字符的偏移，以及它在其显示行内被卷掉了多少像素。
+
+        vadjustment.value 与 TextView 内部的 anchor 计算同为缓冲坐标（GTK 的
+        value_changed 直接用这个值调 gtk_text_layout_get_line_at_y），因此可以
+        原样作为 get_iter_at_location 的 y。x 传 0 会落进行首字符，取它是为了
+        不受横向滚动影响；get_iter_location().y 是该字符所在**显示行**的顶边，
+        直接相减即行内偏移。
+        '''
+        value = self.scrolled_window.get_vadjustment().get_value()
+        _found, top_iter = self.source_view.get_iter_at_location(0, value)
+        rect = self.source_view.get_iter_location(top_iter)
+        return (top_iter.get_offset(), value - rect.y)
+
+    def _restore_scroll_anchor(self, anchor):
+        char_offset, offset_in_line = anchor
+        buffer = self.source_buffer
+        char_offset = max(0, min(char_offset, buffer.get_char_count()))
+        adjustment = self.scrolled_window.get_vadjustment()
+        # set_value 会同步触发 TextView 对屏上区域的校验；换行布局若在这
+        # 次校验里又改了行高，GTK 会按自己的「逻辑行 + 像素」锚点再挪一次
+        # 值。最多重试两次，让最终位置落在校验后的几何上；亚像素差异
+        # （GTK 把值量化到整像素）不再重试。
+        for _attempt in range(3):
+            rect = self.source_view.get_iter_location(
+                buffer.get_iter_at_offset(char_offset))
+            lower = adjustment.get_lower()
+            upper = max(lower, adjustment.get_upper() - adjustment.get_page_size())
+            value = min(max(rect.y + offset_in_line, lower), upper)
+            if abs(adjustment.get_value() - value) < 1.0:
+                return
+            adjustment.set_value(value)
+            if abs(adjustment.get_value() - value) < 1.0:
+                return
+
+    def _on_editor_scroll_changed(self, adjustment):
+        # 程序化恢复与 GTK 自己的校验都会改 vadjustment。收尾空闲还没跑完
+        # 时（_anchor_settle_id 非空）说明这一轮宽度变化尚未落定，此时的
+        # 变化来自布局校验而非用户操作，不能据此丢弃锚点，否则自动换行
+        # 下每帧都会被 GTK 的调整值重新带偏。
+        if self._in_size_allocate or self._anchor_settle_id is not None:
+            return
+        # 其余情况视为用户滚轮/键盘/程序化跳转：当前位置成为新的基准，
+        # 开合前锁定的旧字符失效。
+        self._clear_scroll_anchor()
+
+    def _clear_scroll_anchor(self):
+        self._scroll_anchor = None

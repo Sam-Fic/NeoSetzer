@@ -5,7 +5,8 @@ import unittest
 
 from setzer.document.autocomplete.environment_templates import (
     begin_argument, environment_name_from_command,
-    get_environment_completion_tail, match_environment_tail)
+    get_environment_completion_tail, match_environment_tail,
+    normalize_environment_name)
 
 
 class EnvironmentTemplatesTest(unittest.TestCase):
@@ -27,6 +28,12 @@ class EnvironmentTemplatesTest(unittest.TestCase):
             get_environment_completion_tail('figure'),
             '\n\t•\n\\end{figure}',
         )
+
+    def test_normalize_environment_name_strips_placeholder(self):
+        self.assertEqual(normalize_environment_name('•figure•'), 'figure')
+        self.assertEqual(normalize_environment_name('  figure  '), 'figure')
+        self.assertEqual(normalize_environment_name('••'), '')
+        self.assertEqual(normalize_environment_name(''), '')
 
 
 class EnvironmentCommandNameTest(unittest.TestCase):

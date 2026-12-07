@@ -8,6 +8,7 @@ from setzer.document.smart_typing import (
     OPENING_QUOTES,
     get_smart_quote_insertion,
     is_auto_subscript_group,
+    is_escaped_position,
     is_subscript_group_char,
     should_open_subscript,
 )
@@ -15,8 +16,9 @@ from setzer.document.smart_typing import (
 
 class SmartQuoteRuleTest(unittest.TestCase):
 
-    def assert_quote(self, previous_char, expected):
-        self.assertEqual(get_smart_quote_insertion(previous_char), expected)
+    def assert_quote(self, previous_char, expected, previous_text=''):
+        self.assertEqual(
+            get_smart_quote_insertion(previous_char, previous_text), expected)
 
     def test_document_start_opens(self):
         self.assert_quote('', OPENING_QUOTES)
@@ -35,6 +37,14 @@ class SmartQuoteRuleTest(unittest.TestCase):
             with self.subTest(char=char):
                 self.assert_quote(char, CLOSING_QUOTES)
 
+    def test_after_closing_delimiters_closes(self):
+        for char in '}])$':
+            with self.subTest(char=char):
+                self.assert_quote(char, CLOSING_QUOTES)
+
+    def test_empty_quote_pair_closes(self):
+        self.assert_quote('`', CLOSING_QUOTES, previous_text='``')
+
     def test_after_quote_characters_closes(self):
         self.assert_quote("'", CLOSING_QUOTES)
         self.assert_quote('"', CLOSING_QUOTES)
@@ -45,9 +55,25 @@ class SmartQuoteRuleTest(unittest.TestCase):
                 self.assert_quote(char, OPENING_QUOTES)
 
     def test_after_opening_delimiters_opens(self):
-        for char in '([{<>$\\&%#_~':
+        for char in '([{<>\\&%#_~':
             with self.subTest(char=char):
                 self.assert_quote(char, OPENING_QUOTES)
+
+
+class EscapedPositionTest(unittest.TestCase):
+
+    def test_single_backslash_escapes_the_next_character(self):
+        self.assertTrue(is_escaped_position('\\'))
+
+    def test_even_backslash_run_does_not_escape(self):
+        self.assertFalse(is_escaped_position('\\\\'))
+
+    def test_only_the_trailing_run_counts(self):
+        self.assertTrue(is_escaped_position('x\\'))
+        self.assertFalse(is_escaped_position('x\\\\'))
+
+    def test_escaped_backslash_then_character_is_not_escaped(self):
+        self.assertFalse(is_escaped_position('\\\\x'))
 
 
 class AutoSubscriptRuleTest(unittest.TestCase):

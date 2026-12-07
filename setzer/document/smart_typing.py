@@ -31,8 +31,9 @@ OPENING_QUOTES = '``'
 CLOSING_QUOTES = "''"
 
 # 光标前是这些标点时，紧随的 " 属于一段引号的收尾（``Really?''、``word.''）。
-# 空白与开括符不在此列，它们后面的 " 开启一段引号。
-_CLOSING_QUOTE_CONTEXT = '!?.,;:\'"'
+# 右括号/右花括号/数学定界符同样常见（``\emph{word}''、``$x$''），空白与
+# 左括号不在此列，它们后面的 " 开启一段引号。
+_CLOSING_QUOTE_CONTEXT = '!?.,;:\'"}])$'
 
 _SCRIPT_MARKERS = '_^'
 
@@ -62,13 +63,24 @@ def is_subscript_group_char(char: str) -> bool:
     return bool(char) and char.isalnum()
 
 
-def get_smart_quote_insertion(previous_char: str) -> str:
+def is_escaped_position(text: str) -> bool:
+    r'''True if the position after ``text`` is escaped by a backslash run.'''
+
+    return _has_odd_trailing_backslashes(text)
+
+
+def get_smart_quote_insertion(previous_char: str,
+                              previous_text: str = '') -> str:
     r'''Return the LaTeX quotation marks that replace a typed ``"``.
 
     ``previous_char`` is the single character before the cursor, or ``''`` at
-    the document start.
+    the document start. ``previous_text`` may carry a longer look-behind so an
+    immediately preceding opening quote closes into an empty pair instead of
+    opening a second one.
     '''
 
+    if previous_text.endswith(OPENING_QUOTES):
+        return CLOSING_QUOTES
     if previous_char and (previous_char.isalnum()
                           or previous_char in _CLOSING_QUOTE_CONTEXT):
         return CLOSING_QUOTES

@@ -37,6 +37,12 @@ def match_environment_tail(text_after_begin: str):
     return _ENVIRONMENT_TAIL_RE.match(text_after_begin)
 
 
+def normalize_environment_name(name: str) -> str:
+    r"""Strip surrounding whitespace and template ``•`` from an env name."""
+
+    return name.strip().strip('•')
+
+
 def begin_argument(command: str):
     r"""Return the raw argument of a ``\begin{...}`` proposal.
 
