@@ -10,7 +10,7 @@ flatpak install --user ./NeoSetzer-<version>-x86_64.flatpak
 
 ### 从旧 app id 升级（v92 及更早）
 
-v92 的 app id 是 `org.cvfosammmm.NeoSetzer`。Flatpak 把不同 app id 当成不同应用，新沙盒不会自动继承旧沙盒里的数据（设置、最近文档、自动保存、代码片段、配色方案、拼写词典、LaTeX 模板）。装新 bundle 前先退出旧版，然后拷一次：
+v92 的 app id 是 `org.cvfosammmm.NeoSetzer`。Flatpak 把不同 app id 当成不同应用，新沙盒不会自动继承旧沙盒里的数据（设置、最近文档、自动保存、代码片段、配色方案、拼写词典、LaTeX 模板）。装新 bundle 前（或先退出新版）把旧数据拷一次：
 
 ```bash
 old="$HOME/.var/app/org.cvfosammmm.NeoSetzer"

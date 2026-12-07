@@ -138,7 +138,7 @@ flatpak install flathub org.freedesktop.Sdk.Extension.texlive//26.08
 
 找不到解释器时，偏好设置里显示的也是这条命令。扩展是只读挂载，`tlmgr` 写不进去，额外宏包放进 `~/texmf`。
 
-**从旧 app id（`org.cvfosammmm.NeoSetzer`）的版本升级？** Flatpak 把新 id 当成另一个应用，沙盒里的设置不会自动继承。先退出旧版，拷一次：
+**从旧 app id（`org.cvfosammmm.NeoSetzer`）的版本升级？** Flatpak 把新 id 当成另一个应用，沙盒里的设置不会自动继承。先退出新旧两版，拷一次：
 
 ```bash
 old="$HOME/.var/app/org.cvfosammmm.NeoSetzer"; new="$HOME/.var/app/io.github.Sam_Fic.NeoSetzer"
