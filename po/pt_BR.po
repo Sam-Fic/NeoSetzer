@@ -677,7 +677,7 @@ msgstr "Abrir Documento"
 
 #: setzer/command_palette/catalog.py:82
 msgid "Open Folder"
-msgstr ""
+msgstr "Abrir pasta"
 
 #: setzer/command_palette/catalog.py:83
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:1373
@@ -954,7 +954,7 @@ msgstr "Inserir tabela"
 
 #: setzer/command_palette/catalog.py:130
 msgid "Insert Snippet"
-msgstr ""
+msgstr "Inserir trecho"
 
 #: setzer/command_palette/catalog.py:131
 #: setzer/dialogs/insert_matrix/insert_matrix_viewgtk.py:59
@@ -1034,7 +1034,7 @@ msgstr "Visão Diff"
 #: setzer/command_palette/catalog.py:143
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:138
 msgid "Fullscreen PDF Preview"
-msgstr ""
+msgstr "Visualização do PDF em tela cheia"
 
 #: setzer/command_palette/catalog.py:144
 #: setzer/document/preview/context_menu/context_menu.py:230
@@ -3133,12 +3133,12 @@ msgstr "Não foi possível exportar o pacote do projeto: {error}"
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:71
 #: setzer/dialogs/preferences/pages/page_appearance.py:934
 msgid "Flatpak setup and troubleshooting"
-msgstr ""
+msgstr "Configuração e solução de problemas do Flatpak"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:72
 #: setzer/dialogs/preferences/pages/page_appearance.py:940
 msgid "Getting started"
-msgstr ""
+msgstr "Primeiros passos"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:82
 msgid "Start Writing"
@@ -3151,36 +3151,36 @@ msgstr "Boas-vindas ao NeoSetzer"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:176
 msgid "Start with a document, then build and preview it. You can reopen this guide from Preferences."
-msgstr ""
+msgstr "Comece com um documento, depois compile e visualize-o. Você pode reabrir este guia em Preferências."
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:190
 msgid "TeX engines"
-msgstr ""
+msgstr "Motores TeX"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:191
 msgid "NeoSetzer builds PDFs with a TeX engine. The Flatpak package does not include one."
-msgstr ""
+msgstr "O NeoSetzer gera PDFs com um motor TeX. O pacote Flatpak não inclui um."
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:196
 msgid "TeX Live"
-msgstr ""
+msgstr "TeX Live"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:197
 #, python-brace-format
 msgid "NeoSetzer uses the Flatpak TeX Live extension or a TeX installation on your host. If you have neither, install the extension once (3–4 GB), then restart NeoSetzer: {command}"
-msgstr ""
+msgstr "O NeoSetzer usa a extensão TeX Live do Flatpak ou uma instalação TeX no host. Se não tiver nenhuma das duas, instale a extensão uma vez (3–4 GB) e reinicie o NeoSetzer: {command}"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:203
 msgid "Copy the install command"
-msgstr ""
+msgstr "Copiar o comando de instalação"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:207
 msgid "PhiTeX (optional)"
-msgstr ""
+msgstr "PhiTeX (opcional)"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:208
 msgid "A fast incremental compiler with live preview. Install it natively on your host so phitex is on PATH (other Flatpak apps are not visible), then choose PhiTeX in Preferences ▸ Build System."
-msgstr ""
+msgstr "Um compilador incremental rápido com visualização ao vivo. Instale-o nativamente no host para que o phitex fique no PATH (outros aplicativos Flatpak não ficam visíveis) e escolha PhiTeX em Preferências ▸ Sistema de compilação."
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:214
 #: setzer/dialogs/preferences/pages/page_build_system.py:1012
@@ -3197,88 +3197,88 @@ msgstr "Obter PhiTeX"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:219
 msgid "TeX packages"
-msgstr ""
+msgstr "Pacotes TeX"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:220
 msgid "The TeX Live extension is read-only, so tlmgr cannot install into it. Put extra packages in ~/texmf."
-msgstr ""
+msgstr "A extensão TeX Live é somente leitura, então o tlmgr não pode instalar nela. Coloque os pacotes adicionais em ~/texmf."
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:230
 msgid "Project folders"
-msgstr ""
+msgstr "Pastas de projeto"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:231
 msgid "The Flatpak sandbox can read only some folders by default."
-msgstr ""
+msgstr "Por padrão, o sandbox do Flatpak só pode ler algumas pastas."
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:236
 msgid "Default folders"
-msgstr ""
+msgstr "Pastas padrão"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:237
 msgid "Documents, Downloads and Desktop are available directly. ~/texmf is read-only for personal TeX packages."
-msgstr ""
+msgstr "Documentos, Downloads e Área de trabalho ficam disponíveis diretamente. ~/texmf é somente leitura, para pacotes TeX pessoais."
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:241
 msgid "Projects elsewhere"
-msgstr ""
+msgstr "Projetos em outros locais"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:242
 msgid "Use File ▸ Open a Folder… so the whole folder tree is shared with the sandbox. Opening a single .tex file shares only that file. The grant survives restarts."
-msgstr ""
+msgstr "Use Arquivo ▸ Abrir uma pasta… para que toda a árvore de pastas seja compartilhada com o sandbox. Abrir um único arquivo .tex compartilha somente esse arquivo. A autorização permanece após reiniciar."
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:247
 msgid "Fixed paths outside those folders"
-msgstr ""
+msgstr "Caminhos fixos fora dessas pastas"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:248
 #, python-brace-format
 msgid "Only if a tool must read a fixed path without the file chooser: run {command} in a terminal (replace the path), then restart NeoSetzer. Flatseal can also do this."
-msgstr ""
+msgstr "Somente se uma ferramenta precisar ler um caminho fixo sem o seletor de arquivos: execute {command} em um terminal (substitua o caminho) e reinicie o NeoSetzer. O Flatseal também pode fazer isso."
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:261
 msgid "Host tools and known differences"
-msgstr ""
+msgstr "Ferramentas do host e diferenças conhecidas"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:262
 msgid "These features need something outside the sandbox, or work differently in the Flatpak build."
-msgstr ""
+msgstr "Esses recursos precisam de algo fora do sandbox ou funcionam de forma diferente no build Flatpak."
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:267
 msgid "Host tools"
-msgstr ""
+msgstr "Ferramentas do host"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:268
 msgid "Typst, Tinymist, Git and AI agent CLIs run from your host. Install native host versions and NeoSetzer finds them automatically. Other Flatpak apps are not visible to the sandbox."
-msgstr ""
+msgstr "Typst, Tinymist, Git e as CLIs de agentes de IA são executados a partir do host. Instale as versões nativas e o NeoSetzer as encontra automaticamente. Outros aplicativos Flatpak não ficam visíveis para o sandbox."
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:274
 msgid "Printing"
-msgstr ""
+msgstr "Impressão"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:275
 msgid "Printing to a physical printer is unavailable. Use File ▸ Export PDF As… and print the PDF from another app."
-msgstr ""
+msgstr "Não é possível imprimir em uma impressora física. Use Arquivo ▸ Exportar PDF como… e imprima o PDF em outro aplicativo."
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:280
 msgid "Typst preview and Help"
-msgstr ""
+msgstr "Visualização do Typst e Ajuda"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:281
 msgid "They open in your system browser because WebKit is not bundled. Typst preview still refreshes and supports click-to-source."
-msgstr ""
+msgstr "Eles abrem no navegador do sistema porque o WebKit não está incluído. A visualização do Typst ainda é atualizada automaticamente e permite clicar para ir ao código-fonte."
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:292
 msgid "Try it"
-msgstr ""
+msgstr "Experimente"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:293
 msgid "Create the example project to see the whole workflow, or start writing your own document."
-msgstr ""
+msgstr "Crie o projeto de exemplo para ver todo o fluxo de trabalho ou comece a escrever seu próprio documento."
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:296
 msgid "You can reopen this guide from Preferences."
-msgstr ""
+msgstr "Você pode reabrir este guia em Preferências."
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:312
 #: setzer/workspace/help_panel/help_panel_viewgtk.py:81
@@ -3288,11 +3288,11 @@ msgstr "Voltar"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:316
 msgid "Next"
-msgstr ""
+msgstr "Avançar"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:382
 msgid "Copy the command"
-msgstr ""
+msgstr "Copiar o comando"
 
 #: setzer/dialogs/first_run_tutorial/tutorial_content.py:58
 msgid "Start with a document"
@@ -3707,15 +3707,15 @@ msgstr "Visualização LaTeX"
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:179
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:244
 msgid "Insert snippet"
-msgstr ""
+msgstr "Inserir trecho"
 
 #: setzer/dialogs/insert_snippet/insert_snippet.py:63
 msgid "Search snippets by name or trigger"
-msgstr ""
+msgstr "Pesquise trechos por nome ou gatilho"
 
 #: setzer/dialogs/insert_snippet/insert_snippet.py:92
 msgid "Use ↑ and ↓ to select, Enter to insert"
-msgstr ""
+msgstr "Use ↑ e ↓ para selecionar, Enter para inserir"
 
 #: setzer/dialogs/insert_snippet/insert_snippet.py:171
 #: setzer/snippets/user_snippets.py:105 setzer/snippets/user_snippets.py:406
@@ -3724,11 +3724,11 @@ msgstr "Não foi possível ler a biblioteca de trechos"
 
 #: setzer/dialogs/insert_snippet/insert_snippet.py:174
 msgid "No matching snippets"
-msgstr ""
+msgstr "Nenhum trecho correspondente"
 
 #: setzer/dialogs/insert_snippet/insert_snippet.py:175
 msgid "Try a different search."
-msgstr ""
+msgstr "Tente outra pesquisa."
 
 #: setzer/dialogs/insert_snippet/insert_snippet.py:177
 #: setzer/dialogs/preferences/pages/page_snippets.py:405
@@ -3739,7 +3739,7 @@ msgstr "Ainda não há trechos"
 
 #: setzer/dialogs/insert_snippet/insert_snippet.py:179
 msgid "Add snippets in Preferences ▸ Editor."
-msgstr ""
+msgstr "Adicione trechos em Preferências ▸ Editor."
 
 #: setzer/dialogs/insert_table/insert_table_controller.py:106
 msgid "The clipboard is unavailable."
@@ -4257,7 +4257,7 @@ msgstr "(Des)ativar pré-visualização"
 
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:93
 msgid "Toggle fullscreen PDF preview"
-msgstr ""
+msgstr "Alternar visualização do PDF em tela cheia"
 
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:94
 msgid "Open command palette"
@@ -4886,15 +4886,15 @@ msgstr "Redefinir as configurações de IA"
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:935
 msgid "Open the Flatpak setup guide"
-msgstr ""
+msgstr "Abrir o guia de configuração do Flatpak"
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:937
 msgid "TeX Live, PhiTeX, project folders, host tools and known differences."
-msgstr ""
+msgstr "TeX Live, PhiTeX, pastas de projeto, ferramentas do host e diferenças conhecidas."
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:941
 msgid "Open the getting-started guide"
-msgstr ""
+msgstr "Abrir o guia de primeiros passos"
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:950
 msgid "Backup and restore"
@@ -5120,6 +5120,10 @@ msgid ""
 "\n"
 "Projects outside Documents, Downloads or Desktop: open them with File ▸ Open a Folder… so the sandbox can access the whole project tree."
 msgstr ""
+"Nenhum interpretador LaTeX encontrado. Para instalar interpretadores no Flatpak, abra um terminal e execute o seguinte comando:\n"
+"flatpak install org.freedesktop.Sdk.Extension.texlive//25.08\n"
+"\n"
+"Projetos fora de Documentos, Downloads ou Área de trabalho: abra-os com Arquivo ▸ Abrir uma pasta… para que o sandbox possa acessar toda a árvore do projeto."
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:992
 msgid "No LaTeX interpreter found. For instructions on installing LaTeX see <a href=\"https://en.wikibooks.org/wiki/LaTeX/Installation\">https://en.wikibooks.org/wiki/LaTeX/Installation</a>"
@@ -5172,11 +5176,11 @@ msgstr "O PhiTeX baixa e verifica a própria versão. O NeoSetzer apenas executa
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1058
 msgid "Release notes and downloads"
-msgstr ""
+msgstr "Notas da versão e downloads"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1059
 msgid "Read what changed in each version, or download an installer yourself."
-msgstr ""
+msgstr "Leia o que mudou em cada versão ou baixe um instalador você mesmo."
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1061
 #: setzer/dialogs/update_page/update_page.py:182
@@ -5454,7 +5458,7 @@ msgstr "Diretório com seus próprios pacotes, classes e estilos de bibliografia
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1342
 msgid "The Flatpak build reads ~/texmf and the standard document folders directly. A custom path outside them needs Flatseal or a flatpak override; the first-run guide has a copyable command."
-msgstr ""
+msgstr "O build Flatpak lê ~/texmf e as pastas de documentos padrão diretamente. Um caminho personalizado fora delas precisa de Flatseal ou de um flatpak override; o guia de primeiro uso tem um comando que pode ser copiado."
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1347
 msgid "TEXMFHOME directory"
@@ -6069,7 +6073,7 @@ msgstr "Log de Compilação"
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:1532
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:214
 msgid "Fullscreen PDF preview"
-msgstr ""
+msgstr "Visualização do PDF em tela cheia"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:208
 msgid "Diff view"
@@ -6210,7 +6214,7 @@ msgstr "(Des)ativar painel de registro de compilação"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:280
 msgid "Show the PDF preview across the whole window"
-msgstr ""
+msgstr "Mostrar a visualização do PDF em toda a janela"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:281
 msgid "Toggle the Diff view of document changes"
@@ -6360,113 +6364,113 @@ msgstr "Importar atalhos"
 #: setzer/dialogs/preferences/pages/page_snippets.py:448
 #: setzer/dialogs/preferences/pages/page_snippets.py:449
 msgid "Import snippets"
-msgstr ""
+msgstr "Importar trechos"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:102
 msgid "Supported snippet files (all)"
-msgstr ""
+msgstr "Arquivos de trechos compatíveis (todos)"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:106
 msgid "NeoSetzer / VS Code JSON (.json, .code-snippets)"
-msgstr ""
+msgstr "JSON do NeoSetzer / VS Code (.json, .code-snippets)"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:109
 msgid "Gummi snippets (.cfg)"
-msgstr ""
+msgstr "Trechos do Gummi (.cfg)"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:111
 msgid "snipMate / UltiSnips snippets (.snippets)"
-msgstr ""
+msgstr "Trechos do snipMate / UltiSnips (.snippets)"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:114
 msgid "yasnippet snippets (.yasnippet)"
-msgstr ""
+msgstr "Trechos do yasnippet (.yasnippet)"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:115
 msgid "Text files (.txt)"
-msgstr ""
+msgstr "Arquivos de texto (.txt)"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:129
 #: setzer/dialogs/preferences/pages/page_snippets.py:135
 #: setzer/snippets/importers.py:46
 msgid "The selected file could not be read"
-msgstr ""
+msgstr "Não foi possível ler o arquivo selecionado"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:145
 msgid "The file contains no snippets."
-msgstr ""
+msgstr "O arquivo não contém nenhum trecho."
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:147
 #: setzer/dialogs/preferences/pages/page_snippets.py:190
 #, python-brace-format
 msgid "…and {count} more problems."
-msgstr ""
+msgstr "…e mais {count} problemas."
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:150
 msgid "Nothing to import"
-msgstr ""
+msgstr "Nada para importar"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:180
 #, python-brace-format
 msgid "Parsed {count} snippets."
-msgstr ""
+msgstr "Foram analisados {count} trechos."
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:183
 #, python-brace-format
 msgid "{count} already exist or repeat in this file."
-msgstr ""
+msgstr "{count} já existem ou se repetem neste arquivo."
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:185
 #, python-brace-format
 msgid "{count} cannot be imported."
-msgstr ""
+msgstr "{count} não podem ser importados."
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:194
 msgid "Import snippets?"
-msgstr ""
+msgstr "Importar trechos?"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:198
 msgid "Skip existing"
-msgstr ""
+msgstr "Ignorar existentes"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:199
 msgid "Overwrite existing"
-msgstr ""
+msgstr "Sobrescrever existentes"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:229
 #, python-brace-format
 msgid "Imported {imported}, updated {updated}, skipped {skipped}, invalid {invalid}."
-msgstr ""
+msgstr "Importados {imported}, atualizados {updated}, ignorados {skipped}, inválidos {invalid}."
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:235
 #, python-brace-format
 msgid "{count} shortcuts could not be imported and were dropped."
-msgstr ""
+msgstr "{count} atalhos não puderam ser importados e foram descartados."
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:246
 msgid "There are no snippets to export."
-msgstr ""
+msgstr "Não há trechos para exportar."
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:250
 #: setzer/dialogs/preferences/pages/page_snippets.py:454
 #: setzer/dialogs/preferences/pages/page_snippets.py:455
 msgid "Export snippets"
-msgstr ""
+msgstr "Exportar trechos"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:274
 #: setzer/dialogs/preferences/pages/page_snippets.py:285
 msgid "The selected file could not be written"
-msgstr ""
+msgstr "Não foi possível gravar o arquivo selecionado"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:287
 msgid "Snippets exported to “{}”"
-msgstr ""
+msgstr "Trechos exportados para “{}”"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:335
 #: setzer/dialogs/preferences/pages/page_snippets.py:692
 #, python-brace-format
 msgid "“{shortcut}” is already used by {owner}. Choose another shortcut."
-msgstr ""
+msgstr "“{shortcut}” já está em uso por {owner}. Escolha outro atalho."
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:354
 msgid "Delete snippet?"
@@ -6484,50 +6488,50 @@ msgstr "Trechos LaTeX"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:385
 msgid "Expand snippets from the completion list, with Tab, or with their own shortcut."
-msgstr ""
+msgstr "Expanda trechos na lista de conclusão, com Tab ou com o próprio atalho deles."
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:389
 msgid "Expand snippets with Tab"
-msgstr ""
+msgstr "Expandir trechos com Tab"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:391
 msgid "Type a snippet trigger and press Tab to expand it."
-msgstr ""
+msgstr "Digite um gatilho de trecho e pressione Tab para expandi-lo."
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:396
 msgid "Suggest snippets in autocomplete"
-msgstr ""
+msgstr "Sugerir trechos no autocompletar"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:398
 msgid "Manual only shows snippets when you open autocomplete yourself."
-msgstr ""
+msgstr "Somente manual mostra os trechos apenas quando você abre o autocompletar."
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:400
 msgid "Automatically"
-msgstr ""
+msgstr "Automaticamente"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:400
 msgid "Manual only"
-msgstr ""
+msgstr "Somente manual"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:404
 msgid "Manage snippets"
-msgstr ""
+msgstr "Gerenciar trechos"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:423
 #, python-brace-format
 msgid "{count} snippet"
 msgid_plural "{count} snippets"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{count} trecho"
+msgstr[1] "{count} trechos"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:443
 msgid "Snippet library"
-msgstr ""
+msgstr "Biblioteca de trechos"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:445
 msgid "Add, edit, import, or export snippets. Changes apply to every document."
-msgstr ""
+msgstr "Adicione, edite, importe ou exporte trechos. As alterações valem para todos os documentos."
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:460
 #: setzer/dialogs/preferences/pages/page_snippets.py:461
@@ -6537,7 +6541,7 @@ msgstr "Adicionar trecho"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:478
 msgid "Add a snippet to type a short trigger and press Tab, or bind a shortcut."
-msgstr ""
+msgstr "Adicione um trecho para digitar um gatilho curto e pressionar Tab, ou atribuir um atalho."
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:506
 #: setzer/dialogs/preferences/pages/page_snippets.py:507
@@ -6554,11 +6558,11 @@ msgstr "Gatilho"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:595
 msgid "Keyboard shortcut"
-msgstr ""
+msgstr "Atalho de teclado"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:597
 msgid "Optional. Click to record a key combination; Backspace clears it."
-msgstr ""
+msgstr "Opcional. Clique para registrar uma combinação de teclas; Backspace limpa."
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:606
 msgid "Snippet body"
@@ -6566,19 +6570,19 @@ msgstr "Conteúdo do trecho"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:621
 msgid "Use •, $1, or ${1:default} to place the cursor; matching numbers are mirrored. Type a short trigger such as ta, or a command such as \\tau."
-msgstr ""
+msgstr "Use •, $1 ou ${1:default} para posicionar o cursor; números iguais são espelhados. Digite um gatilho curto como ta ou um comando como \\tau."
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:644
 msgid "Set shortcut"
-msgstr ""
+msgstr "Definir atalho"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:655
 msgid "Press keys (Esc cancels)"
-msgstr ""
+msgstr "Pressione as teclas (Esc cancela)"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:683
 msgid "Use a key combination with Ctrl, Alt, or Super, or a function key."
-msgstr ""
+msgstr "Use uma combinação de teclas com Ctrl, Alt ou Super, ou uma tecla de função."
 
 #: setzer/dialogs/project_build_configuration.py:126
 msgid "Active"
@@ -7786,15 +7790,15 @@ msgstr "das preferências"
 #: setzer/keyboard_shortcuts/reserved_shortcuts.py:69
 #: setzer/keyboard_shortcuts/reserved_shortcuts.py:72
 msgid "another NeoSetzer action"
-msgstr ""
+msgstr "outra ação do NeoSetzer"
 
 #: setzer/keyboard_shortcuts/reserved_shortcuts.py:80
 msgid "the completion popup"
-msgstr ""
+msgstr "o menu de conclusão"
 
 #: setzer/keyboard_shortcuts/reserved_shortcuts.py:87
 msgid "the snippet “{}”"
-msgstr ""
+msgstr "o trecho “{}”"
 
 #: setzer/keyboard_shortcuts/shortcut_tooltips.py:73
 #: setzer/popovers/helpers/gio_menu_builder.py:144
@@ -7961,7 +7965,7 @@ msgstr "Abrir um Documento…"
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:87
 #: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:302
 msgid "Open a Folder…"
-msgstr ""
+msgstr "Abrir uma pasta…"
 
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:95
 msgid "New Document from Template…"
@@ -8432,68 +8436,68 @@ msgstr "Referência de Página"
 
 #: setzer/snippets/importers.py:62
 msgid "The JSON snippet file is invalid"
-msgstr ""
+msgstr "O arquivo de trechos JSON é inválido"
 
 #: setzer/snippets/importers.py:75
 msgid "“{}” is not a supported snippet file"
-msgstr ""
+msgstr "“{}” não é um arquivo de trechos compatível"
 
 #: setzer/snippets/importers.py:76
 msgid "This file"
-msgstr ""
+msgstr "Este arquivo"
 
 #: setzer/snippets/importers.py:180
 msgid "The JSON snippet file has an unknown format"
-msgstr ""
+msgstr "O arquivo de trechos JSON tem um formato desconhecido"
 
 #: setzer/snippets/importers.py:186
 msgid "The snippet list is invalid"
-msgstr ""
+msgstr "A lista de trechos é inválida"
 
 #: setzer/snippets/importers.py:189 setzer/snippets/importers.py:243
 msgid "Snippet {} is not an object"
-msgstr ""
+msgstr "O trecho {} não é um objeto"
 
 #: setzer/snippets/importers.py:196 setzer/snippets/importers.py:249
 msgid "Snippet {} has no trigger"
-msgstr ""
+msgstr "O trecho {} não tem gatilho"
 
 #: setzer/snippets/importers.py:201 setzer/snippets/importers.py:252
 msgid "Snippet {} has no body"
-msgstr ""
+msgstr "O trecho {} não tem conteúdo"
 
 #: setzer/snippets/importers.py:216
 msgid "Snippet “{}” is not an object"
-msgstr ""
+msgstr "O trecho “{}” não é um objeto"
 
 #: setzer/snippets/importers.py:223
 msgid "Snippet “{}” has no body"
-msgstr ""
+msgstr "O trecho “{}” não tem conteúdo"
 
 #: setzer/snippets/importers.py:228
 msgid "Snippet “{}” has no prefix"
-msgstr ""
+msgstr "O trecho “{}” não tem prefixo"
 
 #: setzer/snippets/importers.py:271 setzer/snippets/importers.py:330
 #: setzer/snippets/importers.py:380
 msgid "Snippet “{}” has an empty body"
-msgstr ""
+msgstr "O trecho “{}” tem conteúdo vazio"
 
 #: setzer/snippets/importers.py:293
 msgid "A Gummi snippet has no trigger"
-msgstr ""
+msgstr "Um trecho do Gummi não tem gatilho"
 
 #: setzer/snippets/importers.py:325
 msgid "A snipMate snippet header is invalid"
-msgstr ""
+msgstr "Um cabeçalho de trecho do snipMate é inválido"
 
 #: setzer/snippets/importers.py:373
 msgid "The yasnippet file has no body separator"
-msgstr ""
+msgstr "O arquivo yasnippet não tem separador de conteúdo"
 
 #: setzer/snippets/importers.py:376
 msgid "The yasnippet file has no key"
-msgstr ""
+msgstr "O arquivo yasnippet não tem chave"
 
 #: setzer/snippets/user_snippets.py:112
 msgid "Snippet name must be text"
@@ -8517,11 +8521,11 @@ msgstr "O gatilho do trecho deve ser texto"
 
 #: setzer/snippets/user_snippets.py:132
 msgid "Snippet trigger must be 2–24 letters or numbers"
-msgstr ""
+msgstr "O gatilho do trecho deve ter de 2 a 24 letras ou números"
 
 #: setzer/snippets/user_snippets.py:135
 msgid "Snippet trigger must be a 2–24 character word or a LaTeX command starting with a backslash"
-msgstr ""
+msgstr "O gatilho do trecho deve ser uma palavra de 2 a 24 caracteres ou um comando LaTeX que comece com barra invertida"
 
 #: setzer/snippets/user_snippets.py:138
 msgid "Snippet trigger is too long"
@@ -8529,19 +8533,19 @@ msgstr "O gatilho do trecho é muito longo"
 
 #: setzer/snippets/user_snippets.py:146
 msgid "Snippet shortcut must be text"
-msgstr ""
+msgstr "O atalho do trecho deve ser texto"
 
 #: setzer/snippets/user_snippets.py:151
 msgid "Snippet shortcut is too long"
-msgstr ""
+msgstr "O atalho do trecho é longo demais"
 
 #: setzer/snippets/user_snippets.py:153
 msgid "Snippet shortcut contains unsupported characters"
-msgstr ""
+msgstr "O atalho do trecho contém caracteres não compatíveis"
 
 #: setzer/snippets/user_snippets.py:156
 msgid "Snippet shortcut must use Ctrl, Alt, or Super, or be a function key"
-msgstr ""
+msgstr "O atalho do trecho deve usar Ctrl, Alt ou Super, ou ser uma tecla de função"
 
 #: setzer/snippets/user_snippets.py:162
 msgid "Snippet body must be text"
@@ -8565,7 +8569,7 @@ msgstr "Já existe um trecho com este gatilho"
 
 #: setzer/snippets/user_snippets.py:384
 msgid "A snippet with this shortcut already exists"
-msgstr ""
+msgstr "Já existe um trecho com este atalho"
 
 #: setzer/snippets/user_snippets.py:393 setzer/snippets/user_snippets.py:432
 msgid "Snippet identifier is invalid"
@@ -8726,27 +8730,27 @@ msgstr "O destino selecionado não é um arquivo local."
 
 #: setzer/workspace/actions/actions.py:715
 msgid "Open a Folder"
-msgstr ""
+msgstr "Abrir uma pasta"
 
 #: setzer/workspace/actions/actions.py:740
 msgid "This folder is not a local directory."
-msgstr ""
+msgstr "Esta pasta não é um diretório local."
 
 #: setzer/workspace/actions/actions.py:745
 msgid "No LaTeX document was found in this folder."
-msgstr ""
+msgstr "Nenhum documento LaTeX foi encontrado nesta pasta."
 
 #: setzer/workspace/actions/actions.py:756
 msgid "Main document"
-msgstr ""
+msgstr "Documento principal"
 
 #: setzer/workspace/actions/actions.py:758
 msgid "Choose the Main Document"
-msgstr ""
+msgstr "Escolher o documento principal"
 
 #: setzer/workspace/actions/actions.py:759
 msgid "This folder contains more than one LaTeX file. Choose the document to build and preview."
-msgstr ""
+msgstr "Esta pasta contém mais de um arquivo LaTeX. Escolha o documento que será compilado e visualizado."
 
 #: setzer/workspace/actions/actions.py:839
 msgid "Clear Recent List?"
@@ -9023,7 +9027,7 @@ msgstr "Sem Pré-visualização"
 
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:1531
 msgid "Exit fullscreen PDF preview"
-msgstr ""
+msgstr "Sair da visualização do PDF em tela cheia"
 
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:170
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:172

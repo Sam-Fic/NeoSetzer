@@ -677,7 +677,7 @@ msgstr "打开文档"
 
 #: setzer/command_palette/catalog.py:82
 msgid "Open Folder"
-msgstr ""
+msgstr "打开文件夹"
 
 #: setzer/command_palette/catalog.py:83
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:1373
@@ -954,7 +954,7 @@ msgstr "插入表格"
 
 #: setzer/command_palette/catalog.py:130
 msgid "Insert Snippet"
-msgstr ""
+msgstr "插入代码片段"
 
 #: setzer/command_palette/catalog.py:131
 #: setzer/dialogs/insert_matrix/insert_matrix_viewgtk.py:59
@@ -1034,7 +1034,7 @@ msgstr "Diff 视图"
 #: setzer/command_palette/catalog.py:143
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:138
 msgid "Fullscreen PDF Preview"
-msgstr ""
+msgstr "全屏 PDF 预览"
 
 #: setzer/command_palette/catalog.py:144
 #: setzer/document/preview/context_menu/context_menu.py:230
@@ -3129,12 +3129,12 @@ msgstr "无法导出项目包：{error}"
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:71
 #: setzer/dialogs/preferences/pages/page_appearance.py:934
 msgid "Flatpak setup and troubleshooting"
-msgstr ""
+msgstr "Flatpak 设置与故障排查"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:72
 #: setzer/dialogs/preferences/pages/page_appearance.py:940
 msgid "Getting started"
-msgstr ""
+msgstr "入门指南"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:82
 msgid "Start Writing"
@@ -3147,36 +3147,36 @@ msgstr "欢迎使用 NeoSetzer"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:176
 msgid "Start with a document, then build and preview it. You can reopen this guide from Preferences."
-msgstr ""
+msgstr "先创建一个文档，然后构建并预览它。你可以随时从首选项重新打开本指南。"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:190
 msgid "TeX engines"
-msgstr ""
+msgstr "TeX 引擎"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:191
 msgid "NeoSetzer builds PDFs with a TeX engine. The Flatpak package does not include one."
-msgstr ""
+msgstr "NeoSetzer 需要一个 TeX 引擎来生成 PDF。Flatpak 软件包本身不包含引擎。"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:196
 msgid "TeX Live"
-msgstr ""
+msgstr "TeX Live"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:197
 #, python-brace-format
 msgid "NeoSetzer uses the Flatpak TeX Live extension or a TeX installation on your host. If you have neither, install the extension once (3–4 GB), then restart NeoSetzer: {command}"
-msgstr ""
+msgstr "NeoSetzer 使用 Flatpak 的 TeX Live 扩展，或宿主机上安装的 TeX。如果两者都没有，请安装一次扩展（3–4 GB），然后重启 NeoSetzer：{command}"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:203
 msgid "Copy the install command"
-msgstr ""
+msgstr "复制安装命令"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:207
 msgid "PhiTeX (optional)"
-msgstr ""
+msgstr "PhiTeX（可选）"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:208
 msgid "A fast incremental compiler with live preview. Install it natively on your host so phitex is on PATH (other Flatpak apps are not visible), then choose PhiTeX in Preferences ▸ Build System."
-msgstr ""
+msgstr "一款支持实时预览的高速增量编译器。请在宿主机上原生安装，使 phitex 进入 PATH（Flatpak 沙箱看不到其它 Flatpak 应用），然后在首选项 ▸ 构建系统中选择 PhiTeX。"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:214
 #: setzer/dialogs/preferences/pages/page_build_system.py:1012
@@ -3193,88 +3193,88 @@ msgstr "获取 PhiTeX"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:219
 msgid "TeX packages"
-msgstr ""
+msgstr "TeX 宏包"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:220
 msgid "The TeX Live extension is read-only, so tlmgr cannot install into it. Put extra packages in ~/texmf."
-msgstr ""
+msgstr "TeX Live 扩展是只读的，tlmgr 无法往里安装。额外的宏包请放到 ~/texmf。"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:230
 msgid "Project folders"
-msgstr ""
+msgstr "工程文件夹"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:231
 msgid "The Flatpak sandbox can read only some folders by default."
-msgstr ""
+msgstr "默认情况下 Flatpak 沙箱只能读取部分文件夹。"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:236
 msgid "Default folders"
-msgstr ""
+msgstr "默认文件夹"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:237
 msgid "Documents, Downloads and Desktop are available directly. ~/texmf is read-only for personal TeX packages."
-msgstr ""
+msgstr "文档、下载和桌面文件夹可直接访问。~/texmf 用于存放个人 TeX 宏包，为只读。"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:241
 msgid "Projects elsewhere"
-msgstr ""
+msgstr "其它位置的工程"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:242
 msgid "Use File ▸ Open a Folder… so the whole folder tree is shared with the sandbox. Opening a single .tex file shares only that file. The grant survives restarts."
-msgstr ""
+msgstr "请用 文件 ▸ 打开文件夹… ，把整个文件夹树共享给沙箱。只打开单个 .tex 文件只会共享该文件。此授权在重启后依然有效。"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:247
 msgid "Fixed paths outside those folders"
-msgstr ""
+msgstr "这些文件夹之外的固定路径"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:248
 #, python-brace-format
 msgid "Only if a tool must read a fixed path without the file chooser: run {command} in a terminal (replace the path), then restart NeoSetzer. Flatseal can also do this."
-msgstr ""
+msgstr "仅当某个工具必须读取不经文件选择器的固定路径时才需要：在终端运行 {command}（替换其中的路径），然后重启 NeoSetzer。也可以用 Flatseal 完成同样设置。"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:261
 msgid "Host tools and known differences"
-msgstr ""
+msgstr "宿主工具与已知差异"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:262
 msgid "These features need something outside the sandbox, or work differently in the Flatpak build."
-msgstr ""
+msgstr "以下功能需要沙箱之外的东西，或在 Flatpak 构建中表现不同。"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:267
 msgid "Host tools"
-msgstr ""
+msgstr "宿主工具"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:268
 msgid "Typst, Tinymist, Git and AI agent CLIs run from your host. Install native host versions and NeoSetzer finds them automatically. Other Flatpak apps are not visible to the sandbox."
-msgstr ""
+msgstr "Typst、Tinymist、Git 和 AI agent 命令行工具都从宿主机运行。安装原生宿主版本后，NeoSetzer 会自动找到它们。沙箱看不到其它 Flatpak 应用。"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:274
 msgid "Printing"
-msgstr ""
+msgstr "打印"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:275
 msgid "Printing to a physical printer is unavailable. Use File ▸ Export PDF As… and print the PDF from another app."
-msgstr ""
+msgstr "无法直接打印到物理打印机。请用 文件 ▸ 导出 PDF 为… ，再用其它应用打印该 PDF。"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:280
 msgid "Typst preview and Help"
-msgstr ""
+msgstr "Typst 预览与帮助"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:281
 msgid "They open in your system browser because WebKit is not bundled. Typst preview still refreshes and supports click-to-source."
-msgstr ""
+msgstr "由于未捆绑 WebKit，它们会在系统浏览器中打开。Typst 预览仍会自动刷新，并支持点击跳转源码。"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:292
 msgid "Try it"
-msgstr ""
+msgstr "试一试"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:293
 msgid "Create the example project to see the whole workflow, or start writing your own document."
-msgstr ""
+msgstr "创建示例工程查看完整工作流程，或直接开始撰写你自己的文档。"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:296
 msgid "You can reopen this guide from Preferences."
-msgstr ""
+msgstr "你可以随时从首选项重新打开本指南。"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:312
 #: setzer/workspace/help_panel/help_panel_viewgtk.py:81
@@ -3284,11 +3284,11 @@ msgstr "后退"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:316
 msgid "Next"
-msgstr ""
+msgstr "下一步"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:382
 msgid "Copy the command"
-msgstr ""
+msgstr "复制命令"
 
 #: setzer/dialogs/first_run_tutorial/tutorial_content.py:58
 msgid "Start with a document"
@@ -3703,15 +3703,15 @@ msgstr "LaTeX 预览"
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:179
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:244
 msgid "Insert snippet"
-msgstr ""
+msgstr "插入代码片段"
 
 #: setzer/dialogs/insert_snippet/insert_snippet.py:63
 msgid "Search snippets by name or trigger"
-msgstr ""
+msgstr "按名称或触发词搜索代码片段"
 
 #: setzer/dialogs/insert_snippet/insert_snippet.py:92
 msgid "Use ↑ and ↓ to select, Enter to insert"
-msgstr ""
+msgstr "用 ↑ 和 ↓ 选择，回车插入"
 
 #: setzer/dialogs/insert_snippet/insert_snippet.py:171
 #: setzer/snippets/user_snippets.py:105 setzer/snippets/user_snippets.py:406
@@ -3720,11 +3720,11 @@ msgstr "无法读取代码片段库"
 
 #: setzer/dialogs/insert_snippet/insert_snippet.py:174
 msgid "No matching snippets"
-msgstr ""
+msgstr "没有匹配的代码片段"
 
 #: setzer/dialogs/insert_snippet/insert_snippet.py:175
 msgid "Try a different search."
-msgstr ""
+msgstr "换个关键词再试试。"
 
 #: setzer/dialogs/insert_snippet/insert_snippet.py:177
 #: setzer/dialogs/preferences/pages/page_snippets.py:405
@@ -3735,7 +3735,7 @@ msgstr "尚无代码片段"
 
 #: setzer/dialogs/insert_snippet/insert_snippet.py:179
 msgid "Add snippets in Preferences ▸ Editor."
-msgstr ""
+msgstr "在 首选项 ▸ 编辑器 中添加代码片段。"
 
 #: setzer/dialogs/insert_table/insert_table_controller.py:106
 msgid "The clipboard is unavailable."
@@ -4253,7 +4253,7 @@ msgstr "切换预览面板"
 
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:93
 msgid "Toggle fullscreen PDF preview"
-msgstr ""
+msgstr "切换全屏 PDF 预览"
 
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:94
 msgid "Open command palette"
@@ -4882,15 +4882,15 @@ msgstr "重置 AI 设置"
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:935
 msgid "Open the Flatpak setup guide"
-msgstr ""
+msgstr "打开 Flatpak 设置指南"
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:937
 msgid "TeX Live, PhiTeX, project folders, host tools and known differences."
-msgstr ""
+msgstr "TeX Live、PhiTeX、工程文件夹、宿主工具与已知差异。"
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:941
 msgid "Open the getting-started guide"
-msgstr ""
+msgstr "打开入门指南"
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:950
 msgid "Backup and restore"
@@ -5116,6 +5116,10 @@ msgid ""
 "\n"
 "Projects outside Documents, Downloads or Desktop: open them with File ▸ Open a Folder… so the sandbox can access the whole project tree."
 msgstr ""
+"未找到 LaTeX 解释器。要在 Flatpak 中安装解释器，请打开终端运行以下命令：\n"
+"flatpak install org.freedesktop.Sdk.Extension.texlive//25.08\n"
+"\n"
+"对于位于 文档、下载或桌面 之外的工程：请用 文件 ▸ 打开文件夹… 打开，使沙箱能访问整个工程树。"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:992
 msgid "No LaTeX interpreter found. For instructions on installing LaTeX see <a href=\"https://en.wikibooks.org/wiki/LaTeX/Installation\">https://en.wikibooks.org/wiki/LaTeX/Installation</a>"
@@ -5168,11 +5172,11 @@ msgstr "PhiTeX 自行下载并校验其发行版。NeoSetzer 只负责运行该�
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1058
 msgid "Release notes and downloads"
-msgstr ""
+msgstr "版本说明与下载"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1059
 msgid "Read what changed in each version, or download an installer yourself."
-msgstr ""
+msgstr "查看每个版本的变化，或自行下载安装包。"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1061
 #: setzer/dialogs/update_page/update_page.py:182
@@ -5450,7 +5454,7 @@ msgstr "存放您自己的宏包、类和文献样式的目录（kpathsea TEXMFH
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1342
 msgid "The Flatpak build reads ~/texmf and the standard document folders directly. A custom path outside them needs Flatseal or a flatpak override; the first-run guide has a copyable command."
-msgstr ""
+msgstr "Flatpak 构建可直接读取 ~/texmf 和标准文档文件夹。它们之外的自定义路径需要用 Flatseal 或 flatpak override 授权；首次运行指南里有可复制的命令。"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1347
 msgid "TEXMFHOME directory"
@@ -6065,7 +6069,7 @@ msgstr "构建日志"
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:1532
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:214
 msgid "Fullscreen PDF preview"
-msgstr ""
+msgstr "全屏 PDF 预览"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:208
 msgid "Diff view"
@@ -6206,7 +6210,7 @@ msgstr "切换构建日志面板"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:280
 msgid "Show the PDF preview across the whole window"
-msgstr ""
+msgstr "让 PDF 预览铺满整个窗口"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:281
 msgid "Toggle the Diff view of document changes"
@@ -6356,113 +6360,113 @@ msgstr "导入快捷键"
 #: setzer/dialogs/preferences/pages/page_snippets.py:448
 #: setzer/dialogs/preferences/pages/page_snippets.py:449
 msgid "Import snippets"
-msgstr ""
+msgstr "导入代码片段"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:102
 msgid "Supported snippet files (all)"
-msgstr ""
+msgstr "支持的代码片段文件（全部）"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:106
 msgid "NeoSetzer / VS Code JSON (.json, .code-snippets)"
-msgstr ""
+msgstr "NeoSetzer / VS Code JSON（.json、.code-snippets）"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:109
 msgid "Gummi snippets (.cfg)"
-msgstr ""
+msgstr "Gummi 代码片段（.cfg）"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:111
 msgid "snipMate / UltiSnips snippets (.snippets)"
-msgstr ""
+msgstr "snipMate / UltiSnips 代码片段（.snippets）"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:114
 msgid "yasnippet snippets (.yasnippet)"
-msgstr ""
+msgstr "yasnippet 代码片段（.yasnippet）"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:115
 msgid "Text files (.txt)"
-msgstr ""
+msgstr "文本文件（.txt）"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:129
 #: setzer/dialogs/preferences/pages/page_snippets.py:135
 #: setzer/snippets/importers.py:46
 msgid "The selected file could not be read"
-msgstr ""
+msgstr "无法读取所选文件"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:145
 msgid "The file contains no snippets."
-msgstr ""
+msgstr "该文件不包含任何代码片段。"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:147
 #: setzer/dialogs/preferences/pages/page_snippets.py:190
 #, python-brace-format
 msgid "…and {count} more problems."
-msgstr ""
+msgstr "……以及另外 {count} 个问题。"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:150
 msgid "Nothing to import"
-msgstr ""
+msgstr "没有可导入的内容"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:180
 #, python-brace-format
 msgid "Parsed {count} snippets."
-msgstr ""
+msgstr "已解析 {count} 个代码片段。"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:183
 #, python-brace-format
 msgid "{count} already exist or repeat in this file."
-msgstr ""
+msgstr "{count} 个已存在，或在本文件内重复。"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:185
 #, python-brace-format
 msgid "{count} cannot be imported."
-msgstr ""
+msgstr "{count} 个无法导入。"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:194
 msgid "Import snippets?"
-msgstr ""
+msgstr "导入代码片段？"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:198
 msgid "Skip existing"
-msgstr ""
+msgstr "跳过已存在的"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:199
 msgid "Overwrite existing"
-msgstr ""
+msgstr "覆盖已存在的"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:229
 #, python-brace-format
 msgid "Imported {imported}, updated {updated}, skipped {skipped}, invalid {invalid}."
-msgstr ""
+msgstr "已导入 {imported} 个，更新 {updated} 个，跳过 {skipped} 个，无效 {invalid} 个。"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:235
 #, python-brace-format
 msgid "{count} shortcuts could not be imported and were dropped."
-msgstr ""
+msgstr "{count} 个快捷键无法导入，已舍弃。"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:246
 msgid "There are no snippets to export."
-msgstr ""
+msgstr "没有可导出的代码片段。"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:250
 #: setzer/dialogs/preferences/pages/page_snippets.py:454
 #: setzer/dialogs/preferences/pages/page_snippets.py:455
 msgid "Export snippets"
-msgstr ""
+msgstr "导出代码片段"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:274
 #: setzer/dialogs/preferences/pages/page_snippets.py:285
 msgid "The selected file could not be written"
-msgstr ""
+msgstr "无法写入所选文件"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:287
 msgid "Snippets exported to “{}”"
-msgstr ""
+msgstr "代码片段已导出到「{}」"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:335
 #: setzer/dialogs/preferences/pages/page_snippets.py:692
 #, python-brace-format
 msgid "“{shortcut}” is already used by {owner}. Choose another shortcut."
-msgstr ""
+msgstr "「{shortcut}」已被 {owner} 占用。请换一个快捷键。"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:354
 msgid "Delete snippet?"
@@ -6480,49 +6484,49 @@ msgstr "LaTeX 代码片段"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:385
 msgid "Expand snippets from the completion list, with Tab, or with their own shortcut."
-msgstr ""
+msgstr "可从补全列表展开代码片段，用 Tab，或用它自己的快捷键。"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:389
 msgid "Expand snippets with Tab"
-msgstr ""
+msgstr "用 Tab 展开代码片段"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:391
 msgid "Type a snippet trigger and press Tab to expand it."
-msgstr ""
+msgstr "输入代码片段触发词后按 Tab 展开它。"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:396
 msgid "Suggest snippets in autocomplete"
-msgstr ""
+msgstr "在自动补全中提示代码片段"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:398
 msgid "Manual only shows snippets when you open autocomplete yourself."
-msgstr ""
+msgstr "「仅手动」只在你自己打开自动补全时才显示代码片段。"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:400
 msgid "Automatically"
-msgstr ""
+msgstr "自动"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:400
 msgid "Manual only"
-msgstr ""
+msgstr "仅手动"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:404
 msgid "Manage snippets"
-msgstr ""
+msgstr "管理代码片段"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:423
 #, python-brace-format
 msgid "{count} snippet"
 msgid_plural "{count} snippets"
-msgstr[0] ""
+msgstr[0] "{count} 个代码片段"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:443
 msgid "Snippet library"
-msgstr ""
+msgstr "代码片段库"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:445
 msgid "Add, edit, import, or export snippets. Changes apply to every document."
-msgstr ""
+msgstr "添加、编辑、导入或导出代码片段。改动对所有文档生效。"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:460
 #: setzer/dialogs/preferences/pages/page_snippets.py:461
@@ -6532,7 +6536,7 @@ msgstr "添加代码片段"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:478
 msgid "Add a snippet to type a short trigger and press Tab, or bind a shortcut."
-msgstr ""
+msgstr "添加代码片段后，输入简短触发词按 Tab 展开，或绑定一个快捷键。"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:506
 #: setzer/dialogs/preferences/pages/page_snippets.py:507
@@ -6549,11 +6553,11 @@ msgstr "触发词"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:595
 msgid "Keyboard shortcut"
-msgstr ""
+msgstr "键盘快捷键"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:597
 msgid "Optional. Click to record a key combination; Backspace clears it."
-msgstr ""
+msgstr "可选。点击以录制按键组合；退格键清除。"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:606
 msgid "Snippet body"
@@ -6561,19 +6565,19 @@ msgstr "片段内容"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:621
 msgid "Use •, $1, or ${1:default} to place the cursor; matching numbers are mirrored. Type a short trigger such as ta, or a command such as \\tau."
-msgstr ""
+msgstr "用 •、$1 或 ${1:default} 指定光标位置；相同编号会镜像同步。触发词可以是简短单词（如 ta）或命令（如 \\tau）。"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:644
 msgid "Set shortcut"
-msgstr ""
+msgstr "设置快捷键"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:655
 msgid "Press keys (Esc cancels)"
-msgstr ""
+msgstr "按下按键（Esc 取消）"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:683
 msgid "Use a key combination with Ctrl, Alt, or Super, or a function key."
-msgstr ""
+msgstr "请使用含 Ctrl、Alt 或 Super 的组合键，或某个功能键。"
 
 #: setzer/dialogs/project_build_configuration.py:126
 msgid "Active"
@@ -7772,15 +7776,15 @@ msgstr "来自偏好设置"
 #: setzer/keyboard_shortcuts/reserved_shortcuts.py:69
 #: setzer/keyboard_shortcuts/reserved_shortcuts.py:72
 msgid "another NeoSetzer action"
-msgstr ""
+msgstr "另一个 NeoSetzer 动作"
 
 #: setzer/keyboard_shortcuts/reserved_shortcuts.py:80
 msgid "the completion popup"
-msgstr ""
+msgstr "补全弹窗"
 
 #: setzer/keyboard_shortcuts/reserved_shortcuts.py:87
 msgid "the snippet “{}”"
-msgstr ""
+msgstr "代码片段「{}」"
 
 #: setzer/keyboard_shortcuts/shortcut_tooltips.py:73
 #: setzer/popovers/helpers/gio_menu_builder.py:144
@@ -7947,7 +7951,7 @@ msgstr "打开文档…"
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:87
 #: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:302
 msgid "Open a Folder…"
-msgstr ""
+msgstr "打开文件夹…"
 
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:95
 msgid "New Document from Template…"
@@ -8418,68 +8422,68 @@ msgstr "页码引用"
 
 #: setzer/snippets/importers.py:62
 msgid "The JSON snippet file is invalid"
-msgstr ""
+msgstr "JSON 代码片段文件无效"
 
 #: setzer/snippets/importers.py:75
 msgid "“{}” is not a supported snippet file"
-msgstr ""
+msgstr "「{}」不是受支持的代码片段文件"
 
 #: setzer/snippets/importers.py:76
 msgid "This file"
-msgstr ""
+msgstr "本文件"
 
 #: setzer/snippets/importers.py:180
 msgid "The JSON snippet file has an unknown format"
-msgstr ""
+msgstr "JSON 代码片段文件格式未知"
 
 #: setzer/snippets/importers.py:186
 msgid "The snippet list is invalid"
-msgstr ""
+msgstr "代码片段列表无效"
 
 #: setzer/snippets/importers.py:189 setzer/snippets/importers.py:243
 msgid "Snippet {} is not an object"
-msgstr ""
+msgstr "代码片段 {} 不是对象"
 
 #: setzer/snippets/importers.py:196 setzer/snippets/importers.py:249
 msgid "Snippet {} has no trigger"
-msgstr ""
+msgstr "代码片段 {} 缺少触发词"
 
 #: setzer/snippets/importers.py:201 setzer/snippets/importers.py:252
 msgid "Snippet {} has no body"
-msgstr ""
+msgstr "代码片段 {} 缺少内容"
 
 #: setzer/snippets/importers.py:216
 msgid "Snippet “{}” is not an object"
-msgstr ""
+msgstr "代码片段「{}」不是对象"
 
 #: setzer/snippets/importers.py:223
 msgid "Snippet “{}” has no body"
-msgstr ""
+msgstr "代码片段「{}」缺少内容"
 
 #: setzer/snippets/importers.py:228
 msgid "Snippet “{}” has no prefix"
-msgstr ""
+msgstr "代码片段「{}」缺少前缀"
 
 #: setzer/snippets/importers.py:271 setzer/snippets/importers.py:330
 #: setzer/snippets/importers.py:380
 msgid "Snippet “{}” has an empty body"
-msgstr ""
+msgstr "代码片段「{}」内容为空"
 
 #: setzer/snippets/importers.py:293
 msgid "A Gummi snippet has no trigger"
-msgstr ""
+msgstr "某个 Gummi 代码片段缺少触发词"
 
 #: setzer/snippets/importers.py:325
 msgid "A snipMate snippet header is invalid"
-msgstr ""
+msgstr "某个 snipMate 代码片段的头部无效"
 
 #: setzer/snippets/importers.py:373
 msgid "The yasnippet file has no body separator"
-msgstr ""
+msgstr "yasnippet 文件缺少内容分隔符"
 
 #: setzer/snippets/importers.py:376
 msgid "The yasnippet file has no key"
-msgstr ""
+msgstr "yasnippet 文件缺少键"
 
 #: setzer/snippets/user_snippets.py:112
 msgid "Snippet name must be text"
@@ -8503,11 +8507,11 @@ msgstr "代码片段触发词必须为文本"
 
 #: setzer/snippets/user_snippets.py:132
 msgid "Snippet trigger must be 2–24 letters or numbers"
-msgstr ""
+msgstr "代码片段触发词必须是 2–24 个字母或数字"
 
 #: setzer/snippets/user_snippets.py:135
 msgid "Snippet trigger must be a 2–24 character word or a LaTeX command starting with a backslash"
-msgstr ""
+msgstr "代码片段触发词必须是 2–24 个字符的单词，或以反斜杠开头的 LaTeX 命令"
 
 #: setzer/snippets/user_snippets.py:138
 msgid "Snippet trigger is too long"
@@ -8515,19 +8519,19 @@ msgstr "代码片段触发词过长"
 
 #: setzer/snippets/user_snippets.py:146
 msgid "Snippet shortcut must be text"
-msgstr ""
+msgstr "代码片段快捷键必须是文本"
 
 #: setzer/snippets/user_snippets.py:151
 msgid "Snippet shortcut is too long"
-msgstr ""
+msgstr "代码片段快捷键过长"
 
 #: setzer/snippets/user_snippets.py:153
 msgid "Snippet shortcut contains unsupported characters"
-msgstr ""
+msgstr "代码片段快捷键包含不支持的字符"
 
 #: setzer/snippets/user_snippets.py:156
 msgid "Snippet shortcut must use Ctrl, Alt, or Super, or be a function key"
-msgstr ""
+msgstr "代码片段快捷键必须含 Ctrl、Alt 或 Super，或是某个功能键"
 
 #: setzer/snippets/user_snippets.py:162
 msgid "Snippet body must be text"
@@ -8551,7 +8555,7 @@ msgstr "已存在使用此触发词的代码片段"
 
 #: setzer/snippets/user_snippets.py:384
 msgid "A snippet with this shortcut already exists"
-msgstr ""
+msgstr "已存在使用该快捷键的代码片段"
 
 #: setzer/snippets/user_snippets.py:393 setzer/snippets/user_snippets.py:432
 msgid "Snippet identifier is invalid"
@@ -8712,27 +8716,27 @@ msgstr "所选目标不是本地文件。"
 
 #: setzer/workspace/actions/actions.py:715
 msgid "Open a Folder"
-msgstr ""
+msgstr "打开文件夹"
 
 #: setzer/workspace/actions/actions.py:740
 msgid "This folder is not a local directory."
-msgstr ""
+msgstr "该文件夹不是本地目录。"
 
 #: setzer/workspace/actions/actions.py:745
 msgid "No LaTeX document was found in this folder."
-msgstr ""
+msgstr "在该文件夹中未找到 LaTeX 文档。"
 
 #: setzer/workspace/actions/actions.py:756
 msgid "Main document"
-msgstr ""
+msgstr "主文档"
 
 #: setzer/workspace/actions/actions.py:758
 msgid "Choose the Main Document"
-msgstr ""
+msgstr "选择主文档"
 
 #: setzer/workspace/actions/actions.py:759
 msgid "This folder contains more than one LaTeX file. Choose the document to build and preview."
-msgstr ""
+msgstr "该文件夹包含多个 LaTeX 文件。请选择要构建和预览的文档。"
 
 #: setzer/workspace/actions/actions.py:839
 msgid "Clear Recent List?"
@@ -9007,7 +9011,7 @@ msgstr "无预览"
 
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:1531
 msgid "Exit fullscreen PDF preview"
-msgstr ""
+msgstr "退出全屏 PDF 预览"
 
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:170
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:172
