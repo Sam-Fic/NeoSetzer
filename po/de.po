@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: setzer\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-07 18:25+0800\n"
+"POT-Creation-Date: 2026-12-08 03:19+0800\n"
 "PO-Revision-Date: 2023-06-28 14:11+0000\n"
 "Last-Translator: Óscar Fernández Díaz <oscfdezdz@users.noreply.hosted.weblate.org>\n"
 "Language-Team: German <https://hosted.weblate.org/projects/setzer/application/de/>\n"
@@ -379,8 +379,8 @@ msgid "Embedded terminal is not available on this system."
 msgstr "Eingebettetes Terminal ist auf diesem System nicht verfügbar."
 
 #: setzer/ai_fix/agent_session.py:142 setzer/ai_fix/annotation_sender.py:267
-#: setzer/dialogs/build_log/build_log_dialog_controller.py:464
-#: setzer/workspace/headerbar/headerbar.py:452
+#: setzer/dialogs/build_log/build_log_dialog_controller.py:463
+#: setzer/workspace/headerbar/headerbar.py:453
 #: setzer/workspace/sidebar/git/git_section.py:565
 msgid "No agent tool configured. Add one in Preferences → General → AI Settings."
 msgstr "Kein Agent-Werkzeug konfiguriert. Fügen Sie eines unter Einstellungen → Allgemein → KI-Einstellungen hinzu."
@@ -388,9 +388,9 @@ msgstr "Kein Agent-Werkzeug konfiguriert. Fügen Sie eines unter Einstellungen �
 #: setzer/ai_fix/agent_session.py:150 setzer/ai_fix/annotation_sender.py:163
 #: setzer/ai_fix/annotation_sender.py:206
 #: setzer/ai_fix/annotation_sender.py:220
-#: setzer/dialogs/build_log/build_log_dialog_controller.py:453
-#: setzer/dialogs/build_log/build_log_dialog_controller.py:525
-#: setzer/workspace/headerbar/headerbar.py:436
+#: setzer/dialogs/build_log/build_log_dialog_controller.py:452
+#: setzer/dialogs/build_log/build_log_dialog_controller.py:524
+#: setzer/workspace/headerbar/headerbar.py:437
 #: setzer/workspace/sidebar/ai_page/ai_page.py:443
 msgid "Please save the document first"
 msgstr "Bitte speichern Sie zuerst das Dokument"
@@ -489,17 +489,17 @@ msgstr "Der Agent-Prozess wird beendet und das Gespräch geht verloren."
 #: setzer/dialogs/go_to_line/go_to_line.py:41
 #: setzer/dialogs/go_to_page/go_to_page.py:42
 #: setzer/dialogs/interpreter_missing/interpreter_missing.py:74
-#: setzer/dialogs/preferences/pages/page_appearance.py:241
-#: setzer/dialogs/preferences/pages/page_appearance.py:399
-#: setzer/dialogs/preferences/pages/page_appearance.py:434
-#: setzer/dialogs/preferences/pages/page_appearance.py:697
-#: setzer/dialogs/preferences/pages/page_appearance.py:1021
-#: setzer/dialogs/preferences/pages/page_build_system.py:592
-#: setzer/dialogs/preferences/pages/page_build_system.py:868
-#: setzer/dialogs/preferences/pages/page_editor.py:805
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:421
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:510
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:650
+#: setzer/dialogs/preferences/pages/page_appearance.py:248
+#: setzer/dialogs/preferences/pages/page_appearance.py:406
+#: setzer/dialogs/preferences/pages/page_appearance.py:441
+#: setzer/dialogs/preferences/pages/page_appearance.py:713
+#: setzer/dialogs/preferences/pages/page_appearance.py:1114
+#: setzer/dialogs/preferences/pages/page_build_system.py:618
+#: setzer/dialogs/preferences/pages/page_build_system.py:895
+#: setzer/dialogs/preferences/pages/page_editor.py:708
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:521
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:614
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:763
 #: setzer/dialogs/preferences/pages/page_snippets.py:196
 #: setzer/dialogs/preferences/pages/page_snippets.py:356
 #: setzer/dialogs/preferences/pages/page_snippets.py:565
@@ -508,22 +508,22 @@ msgstr "Der Agent-Prozess wird beendet und das Gespräch geht verloren."
 #: setzer/dialogs/project_build_configuration_viewgtk.py:340
 #: setzer/dialogs/replace_confirmation/replace_confirmation.py:56
 #: setzer/document/preview/diff_change_dialog.py:76
-#: setzer/document/preview/preview_controller.py:1176
+#: setzer/document/preview/preview_controller.py:1241
 #: setzer/popovers/document_switcher/document_switcher_viewgtk.py:97
-#: setzer/workspace/actions/actions.py:627
-#: setzer/workspace/actions/actions.py:762
-#: setzer/workspace/actions/actions.py:841
+#: setzer/workspace/actions/actions.py:633
+#: setzer/workspace/actions/actions.py:768
+#: setzer/workspace/actions/actions.py:847
 #: setzer/workspace/sidebar/document_structure_page/structure.py:469
 #: setzer/workspace/sidebar/document_structure_page/structure.py:624
-#: setzer/workspace/sidebar/git/git_section.py:828
-#: setzer/workspace/sidebar/git/git_section.py:886
-#: setzer/workspace/sidebar/git/git_section.py:939
+#: setzer/workspace/sidebar/git/git_section.py:834
+#: setzer/workspace/sidebar/git/git_section.py:892
+#: setzer/workspace/sidebar/git/git_section.py:945
 msgid "Cancel"
 msgstr "_Abbrechen"
 
 #: setzer/ai_fix/agent_terminal_tabs.py:288 setzer/app/exception_handler.py:78
 #: setzer/dialogs/document_wizard/document_wizard.py:444
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:383
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:483
 #: setzer/dialogs/preferences/pages/page_snippets.py:152
 #: setzer/document/preview/diff_change_dialog.py:110
 msgid "Close"
@@ -541,14 +541,14 @@ msgid "No annotations to send"
 msgstr "Keine Anmerkungen zu senden"
 
 #: setzer/ai_fix/annotation_sender.py:88 setzer/ai_fix/annotation_sender.py:123
-#: setzer/dialogs/build_log/build_log_dialog_controller.py:448
-#: setzer/workspace/headerbar/headerbar.py:432
+#: setzer/dialogs/build_log/build_log_dialog_controller.py:447
+#: setzer/workspace/headerbar/headerbar.py:433
 msgid "No active document"
 msgstr "Kein aktives Dokument"
 
 #: setzer/ai_fix/annotation_sender.py:94
-#: setzer/workspace/actions/actions.py:1641
-#: setzer/workspace/actions/actions.py:1903
+#: setzer/workspace/actions/actions.py:1649
+#: setzer/workspace/actions/actions.py:1911
 msgid "Select some text first"
 msgstr "Bitte zuerst Text auswählen"
 
@@ -560,13 +560,13 @@ msgid "Copied to clipboard"
 msgstr "In Zwischenablage kopiert"
 
 #: setzer/ai_fix/annotation_sender.py:200
-#: setzer/dialogs/build_log/build_log_dialog_controller.py:442
-#: setzer/workspace/headerbar/headerbar.py:426
+#: setzer/dialogs/build_log/build_log_dialog_controller.py:441
+#: setzer/workspace/headerbar/headerbar.py:427
 msgid "AI agent is disabled. Enable it in Preferences → General → AI Settings."
 msgstr "Der KI-Agent ist deaktiviert. Aktivieren Sie ihn unter Einstellungen → Allgemein → KI-Einstellungen."
 
 #: setzer/ai_fix/annotation_sender.py:256
-#: setzer/dialogs/build_log/build_log_dialog_controller.py:513
+#: setzer/dialogs/build_log/build_log_dialog_controller.py:512
 #: setzer/workspace/sidebar/git/git_section.py:601
 msgid "Added to trusted directories"
 msgstr "Zu vertrauenswürdigen Verzeichnissen hinzugefügt"
@@ -661,7 +661,7 @@ msgid "Recent Documents"
 msgstr "Zuletzt geöffnete Dokumente"
 
 #: setzer/command_palette/catalog.py:80
-#: setzer/dialogs/spellchecking_words/spellchecking_words_viewgtk.py:82
+#: setzer/dialogs/spellchecking_words/spellchecking_words_viewgtk.py:60
 #: setzer/popovers/document_switcher/document_switcher_viewgtk.py:63
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:230
 #: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:321
@@ -682,8 +682,8 @@ msgstr "Ordner öffnen"
 #: setzer/dialogs/close_confirmation/close_confirmation.py:60
 #: setzer/dialogs/document_wizard/document_wizard.py:370
 #: setzer/dialogs/document_wizard/document_wizard.py:397
-#: setzer/dialogs/preferences/pages/page_appearance.py:1024
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:183
+#: setzer/dialogs/preferences/pages/page_appearance.py:1117
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:248
 #: setzer/dialogs/preferences/pages/page_snippets.py:568
 #: setzer/dialogs/project_build_configuration_viewgtk.py:162
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:106
@@ -708,7 +708,7 @@ msgid "Export Project Package"
 msgstr "Projekt-Paket exportieren"
 
 #: setzer/command_palette/catalog.py:88
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:185
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:250
 #: setzer/document/preview/preview_presenter.py:1129
 msgid "Print"
 msgstr "Drucken"
@@ -735,7 +735,7 @@ msgstr "Tab anheften"
 #: setzer/command_palette/catalog.py:93 setzer/command_palette/catalog.py:94
 #: setzer/command_palette/catalog.py:95 setzer/command_palette/catalog.py:96
 #: setzer/command_palette/catalog.py:97
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:203
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:270
 msgid "Build"
 msgstr "Erstellen"
 
@@ -777,28 +777,28 @@ msgstr "Bearbeiten"
 
 #: setzer/command_palette/catalog.py:98
 #: setzer/dialogs/build_log/build_log_dialog_controller.py:354
-#: setzer/dialogs/preferences/pages/page_editor.py:993
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:215
+#: setzer/dialogs/preferences/pages/page_editor.py:889
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:282
 #: setzer/popovers/context_menu/context_menu_viewgtk.py:186
 msgid "Undo"
 msgstr "Rückgängig"
 
 #: setzer/command_palette/catalog.py:99
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:216
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:370
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:283
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:470
 #: setzer/keyboard_shortcuts/reserved_shortcuts.py:39
 #: setzer/popovers/context_menu/context_menu_viewgtk.py:188
 msgid "Redo"
 msgstr "Wiederherstellen"
 
 #: setzer/command_palette/catalog.py:100
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:212
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:279
 #: setzer/popovers/context_menu/context_menu_viewgtk.py:192
 msgid "Cut"
 msgstr "Ausschneiden"
 
 #: setzer/command_palette/catalog.py:101
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:213
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:280
 #: setzer/document/preview/context_menu/context_menu.py:166
 #: setzer/document/preview/context_menu/context_menu.py:245
 #: setzer/popovers/context_menu/context_menu_viewgtk.py:194
@@ -807,7 +807,7 @@ msgid "Copy"
 msgstr "Kopieren"
 
 #: setzer/command_palette/catalog.py:102
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:214
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:281
 #: setzer/popovers/context_menu/context_menu_viewgtk.py:196
 msgid "Paste"
 msgstr "Einfügen"
@@ -822,8 +822,8 @@ msgid "Select All"
 msgstr "Alles auswählen"
 
 #: setzer/command_palette/catalog.py:105
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:102
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:195
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:105
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:260
 #: setzer/dialogs/project_search_replace.py:73
 msgid "Find"
 msgstr "Suchen"
@@ -986,8 +986,8 @@ msgstr "Verkleinern"
 #: setzer/command_palette/catalog.py:136
 #: setzer/popovers/context_menu/context_menu_viewgtk.py:242
 #: setzer/popovers/context_menu/context_menu_viewgtk.py:243
-#: setzer/workspace/context_menu/context_menu.py:127
-#: setzer/workspace/context_menu/context_menu.py:128
+#: setzer/workspace/context_menu/context_menu.py:145
+#: setzer/workspace/context_menu/context_menu.py:146
 msgid "Reset Zoom"
 msgstr "Zurücksetzen"
 
@@ -998,8 +998,8 @@ msgstr "Zurücksetzen"
 #: setzer/command_palette/catalog.py:145 setzer/command_palette/catalog.py:146
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:466
 #: setzer/dialogs/document_wizard/pages/page_general_settings.py:346
-#: setzer/dialogs/preferences/pages/page_appearance.py:789
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:206
+#: setzer/dialogs/preferences/pages/page_appearance.py:804
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:273
 msgid "Preview"
 msgstr "Vorschau"
 
@@ -1054,7 +1054,7 @@ msgid "Application"
 msgstr "Anwendung"
 
 #: setzer/command_palette/catalog.py:147
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:240
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:307
 #: setzer/dialogs/preferences/preferences_viewgtk.py:29
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:179
 msgid "Preferences"
@@ -1078,7 +1078,7 @@ msgstr "Nach Updates suchen…"
 
 # Command palette strings (reviewed 2026-08-21).
 #: setzer/command_palette/catalog.py:151
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:241
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:308
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:198
 msgid "About NeoSetzer"
 msgstr "Über NeoSetzer"
@@ -1275,7 +1275,7 @@ msgstr "URL"
 
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:67
 #: setzer/dialogs/document_properties/document_properties_viewgtk.py:127
-#: setzer/dialogs/preferences/pages/page_editor.py:906
+#: setzer/dialogs/preferences/pages/page_editor.py:802
 msgid "Editor"
 msgstr "Editor"
 
@@ -1464,7 +1464,7 @@ msgid "No keys selected yet."
 msgstr "Noch keine Schlüssel ausgewählt."
 
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:480
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:720
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:833
 msgid "Actions"
 msgstr "Aktionen"
 
@@ -1600,7 +1600,6 @@ msgstr "@string-Makros verwalten"
 
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:1368
 #: setzer/dialogs/preamble_assistant.py:68
-#: setzer/dialogs/spellchecking_words/spellchecking_words_viewgtk.py:43
 msgid "_Close"
 msgstr "_Schließen"
 
@@ -1659,7 +1658,7 @@ msgstr "Änderungen an @string-Makros wurden noch nicht gespeichert."
 
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:1552
 #: setzer/dialogs/close_confirmation/close_confirmation.py:59
-#: setzer/workspace/sidebar/git/git_section.py:829
+#: setzer/workspace/sidebar/git/git_section.py:835
 msgid "Discard"
 msgstr "Verwerfen"
 
@@ -1771,7 +1770,7 @@ msgstr "Alle Typen"
 msgid "Ignored “{label}” warnings"
 msgstr "Warnungen vom Typ „{label}“ ignoriert"
 
-#: setzer/dialogs/build_log/build_log_dialog_controller.py:426
+#: setzer/dialogs/build_log/build_log_dialog_controller.py:425
 msgid "No visible log items to send"
 msgstr "Keine sichtbaren Protokolleinträge zum Senden"
 
@@ -1951,7 +1950,7 @@ msgid "Save document now"
 msgstr "_Speichern"
 
 #: setzer/dialogs/building_failed/building_failed.py:47
-#: setzer/document/build_system/build_system.py:625
+#: setzer/document/build_system/build_system.py:627
 msgid "Building the document failed."
 msgstr "Erstellung des Dokuments fehlgeschlagen."
 
@@ -2104,7 +2103,7 @@ msgid "Auto Build"
 msgstr "Automatische Erstellung"
 
 #: setzer/dialogs/document_properties/document_properties_viewgtk.py:97
-#: setzer/dialogs/preferences/pages/page_build_system.py:1186
+#: setzer/dialogs/preferences/pages/page_build_system.py:1224
 msgid "Use latexmk"
 msgstr "latexmk verwenden"
 
@@ -2361,14 +2360,14 @@ msgstr "Ein: LaTeX-Standardränder (ca. 1 inch / 2,54 cm). Aus: unten eigene Wer
 #: setzer/dialogs/document_wizard/pages/page.py:146
 #: setzer/dialogs/insert_matrix/insert_matrix_viewgtk.py:122
 #: setzer/dialogs/insert_table/insert_table_viewgtk.py:374
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:238
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:305
 msgid "Left"
 msgstr "Links"
 
 #: setzer/dialogs/document_wizard/pages/page.py:147
 #: setzer/dialogs/insert_matrix/insert_matrix_viewgtk.py:123
 #: setzer/dialogs/insert_table/insert_table_viewgtk.py:376
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:239
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:306
 msgid "Right"
 msgstr "Rechts"
 
@@ -2403,7 +2402,7 @@ msgstr "Keine Themen entsprechen dieser Suche."
 #: setzer/dialogs/document_wizard/pages/page_beamer_settings.py:173
 #: setzer/dialogs/document_wizard/pages/page_letter_settings.py:349
 #: setzer/dialogs/document_wizard/pages/page_standard_settings.py:165
-#: setzer/dialogs/preferences/pages/page_build_system.py:1175
+#: setzer/dialogs/preferences/pages/page_build_system.py:1213
 msgid "Options"
 msgstr "Optionen"
 
@@ -2590,7 +2589,7 @@ msgstr "<b>AMS Pakete:</b> mathematische Symbole, Umgebungen, …"
 #: setzer/dialogs/document_wizard/pages/page_general_settings.py:206
 #: setzer/dialogs/document_wizard/pages/page_general_settings.py:259
 #: setzer/dialogs/include_latex_file/include_latex_file_viewgtk.py:106
-#: setzer/dialogs/preferences/pages/page_build_system.py:1330
+#: setzer/dialogs/preferences/pages/page_build_system.py:1358
 msgid "recommended"
 msgstr "empfohlen"
 
@@ -2630,8 +2629,8 @@ msgstr "Wird im \\date{}-Befehl verwendet. \\today für das heutige Datum."
 #: setzer/dialogs/document_wizard/pages/page_general_settings.py:229
 #: setzer/dialogs/document_wizard/pages/page_general_settings.py:233
 #: setzer/dialogs/document_wizard/pages/page_general_settings.py:363
-#: setzer/dialogs/preferences/pages/page_appearance.py:760
-#: setzer/dialogs/preferences/pages/page_editor.py:1153
+#: setzer/dialogs/preferences/pages/page_appearance.py:775
+#: setzer/dialogs/preferences/pages/page_editor.py:1049
 msgid "Language"
 msgstr "Sprache"
 
@@ -3130,12 +3129,12 @@ msgid "Could not export project package: {error}"
 msgstr "Projektpaket konnte nicht exportiert werden: {error}"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:71
-#: setzer/dialogs/preferences/pages/page_appearance.py:934
+#: setzer/dialogs/preferences/pages/page_appearance.py:949
 msgid "Flatpak setup and troubleshooting"
 msgstr "Flatpak-Einrichtung und Fehlerbehebung"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:72
-#: setzer/dialogs/preferences/pages/page_appearance.py:940
+#: setzer/dialogs/preferences/pages/page_appearance.py:955
 msgid "Getting started"
 msgstr "Erste Schritte"
 
@@ -3182,15 +3181,15 @@ msgid "A fast incremental compiler with live preview. Install it natively on you
 msgstr "Ein schneller inkrementeller Compiler mit Live-Vorschau. Installieren Sie ihn nativ auf Ihrem Host, damit phitex im PATH liegt (andere Flatpak-Apps sind nicht sichtbar), und wählen Sie dann PhiTeX unter Einstellungen ▸ Build-System."
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:214
-#: setzer/dialogs/preferences/pages/page_build_system.py:1012
-#: setzer/dialogs/preferences/pages/page_build_system.py:1016
-#: setzer/dialogs/preferences/pages/page_build_system.py:1099
-#: setzer/dialogs/preferences/pages/page_build_system.py:1120
+#: setzer/dialogs/preferences/pages/page_build_system.py:1050
+#: setzer/dialogs/preferences/pages/page_build_system.py:1054
+#: setzer/dialogs/preferences/pages/page_build_system.py:1137
+#: setzer/dialogs/preferences/pages/page_build_system.py:1158
 msgid "Copy the installation instructions to the clipboard"
 msgstr "Installationsanweisung in die Zwischenablage kopieren"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:215
-#: setzer/dialogs/preferences/pages/page_build_system.py:1021
+#: setzer/dialogs/preferences/pages/page_build_system.py:1059
 msgid "Get PhiTeX"
 msgstr "PhiTeX herunterladen"
 
@@ -3662,8 +3661,8 @@ msgid "Number of matrix columns"
 msgstr "Anzahl der Matrixspalten"
 
 #: setzer/dialogs/insert_matrix/insert_matrix_viewgtk.py:109
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:173
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:231
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:176
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:298
 #: setzer/popovers/shortcutsbar/text_menu.py:42
 msgid "Environment"
 msgstr "Umgebung"
@@ -3703,8 +3702,8 @@ msgid "LaTeX Preview"
 msgstr "LaTeX-Vorschau"
 
 #: setzer/dialogs/insert_snippet/insert_snippet.py:51
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:179
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:244
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:182
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:311
 msgid "Insert snippet"
 msgstr "Snippet einfügen"
 
@@ -3923,7 +3922,7 @@ msgid "_Cancel Merge Edit"
 msgstr "Bearbeitung der Verbindung _abbrechen"
 
 #: setzer/dialogs/insert_table/insert_table_viewgtk.py:223
-#: setzer/dialogs/preferences/pages/page_editor.py:913
+#: setzer/dialogs/preferences/pages/page_editor.py:809
 msgid "Appearance"
 msgstr "Erscheinungsbild"
 
@@ -4127,7 +4126,7 @@ msgstr ""
 "Oder wählen Sie unter Einstellungen einen anderen Interpreter."
 
 #: setzer/dialogs/interpreter_missing/interpreter_missing.py:72
-#: setzer/document/build_system/build_system.py:623
+#: setzer/document/build_system/build_system.py:625
 msgid "LaTeX Interpreter is missing."
 msgstr "LaTeX-Interpreter fehlt."
 
@@ -4152,7 +4151,7 @@ msgid "Show recent documents"
 msgstr "Zuletzt geöffnete Dokumente"
 
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:54
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:189
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:254
 #: setzer/workspace/headerbar/headerbar_viewgtk.py:158
 msgid "Show open documents"
 msgstr "Geöffnete Dokumente"
@@ -4186,7 +4185,7 @@ msgid "Reopen the last closed document"
 msgstr "Das zuletzt geschlossene Dokument erneut öffnen"
 
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:67
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:284
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:353
 msgid "Pin or unpin the active document tab"
 msgstr "Dokument-Tab anheften oder lösen"
 
@@ -4203,7 +4202,7 @@ msgid "Save and build .pdf-file from document"
 msgstr "Speichere und kompiliere die .pdf Datei von diesem Dokument"
 
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:72
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:270
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:337
 msgid "Build PDF without saving"
 msgstr "PDF ohne Speichern erstellen"
 
@@ -4236,312 +4235,319 @@ msgid "Toggle fullscreen"
 msgstr "Vollbild umschalten"
 
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:87
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:276
+msgid "Toggle left sidebar"
+msgstr "Linke Seitenleiste ein-/ausblenden"
+
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:88
+msgid "Toggle right sidebar"
+msgstr "Rechte Seitenleiste ein-/ausblenden"
+
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:89
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:345
 msgid "Toggle document structure panel"
 msgstr "Dokumentstruktur anzeigen / verbergen"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:90
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:277
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:93
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:346
 msgid "Toggle symbols panel"
 msgstr "Symbole anzeigen / verbergen"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:91
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:94
 msgid "Toggle build log"
 msgstr "Erstellungsprotokoll ein-/ausblenden"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:92
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:279
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:95
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:348
 msgid "Toggle preview panel"
 msgstr "Vorschau anzeigen / verbergen"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:93
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:96
 msgid "Toggle fullscreen PDF preview"
 msgstr "PDF-Vorschau im Vollbild umschalten"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:94
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:97
 msgid "Open command palette"
 msgstr "Befehlspalette öffnen"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:95
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:98
 msgid "Show global menu"
 msgstr "Hauptmenü anzeigen"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:96
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:99
 msgid "Show context menu"
 msgstr "Kontextmenü anzeigen"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:97
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:188
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:100
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:253
 msgid "Show keyboard shortcuts"
 msgstr "Tastenkürzel anzeigen"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:98
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:101
 msgid "Quit the application"
 msgstr "Anwendung beenden"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:101
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:108
-#: setzer/dialogs/preferences/pages/page_editor.py:1076
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:196
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:104
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:111
+#: setzer/dialogs/preferences/pages/page_editor.py:972
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:261
 msgid "Find and replace"
 msgstr "Suchen und Ersetzen"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:103
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:106
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:109
 msgid "Find the next match"
 msgstr "Nächster Treffer"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:104
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:107
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:110
 msgid "Find the previous match"
 msgstr "Vorheriger Treffer"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:111
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:114
 #: setzer/popovers/context_menu/context_menu_viewgtk.py:228
-#: setzer/workspace/context_menu/context_menu.py:113
+#: setzer/workspace/context_menu/context_menu.py:131
 msgid "Zoom"
 msgstr "Zoom"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:115
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:116
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:192
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:118
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:119
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:257
 #: setzer/popovers/context_menu/context_menu_viewgtk.py:250
 #: setzer/popovers/context_menu/context_menu_viewgtk.py:251
-#: setzer/workspace/context_menu/context_menu.py:135
-#: setzer/workspace/context_menu/context_menu.py:136
+#: setzer/workspace/context_menu/context_menu.py:154
+#: setzer/workspace/context_menu/context_menu.py:155
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:177
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:179
 msgid "Zoom in"
 msgstr "Vergrößern"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:117
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:193
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:120
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:258
 #: setzer/popovers/context_menu/context_menu_viewgtk.py:235
 #: setzer/popovers/context_menu/context_menu_viewgtk.py:236
-#: setzer/workspace/context_menu/context_menu.py:120
-#: setzer/workspace/context_menu/context_menu.py:121
+#: setzer/workspace/context_menu/context_menu.py:138
+#: setzer/workspace/context_menu/context_menu.py:139
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:145
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:147
 msgid "Zoom out"
 msgstr "Verkleinern"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:118
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:194
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:121
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:259
 msgid "Reset zoom"
 msgstr "Zurücksetzen"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:121
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:124
 msgid "Copy and paste"
 msgstr "Kopieren und Einfügen"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:122
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:125
 msgid "Copy selected text to clipboard"
 msgstr "Markierten Text kopieren"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:123
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:126
 msgid "Cut selected text to clipboard"
 msgstr "Markierten Text ausschneiden"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:124
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:127
 msgid "Paste text from clipboard"
 msgstr "Text aus der Zwischenablage einfügen"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:127
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:130
 msgid "Undo and redo"
 msgstr "Rückgängig und Wiederherstellen"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:128
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:131
 msgid "Undo previous text edit"
 msgstr "Letzte Textbearbeitung rückgängig machen"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:129
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:131
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:132
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:134
 msgid "Redo previous text edit"
 msgstr "Letzte Textbearbeitung wiederherstellen"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:134
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:137
 msgid "Selection"
 msgstr "Textauswahl"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:135
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:138
 msgid "Select all text"
 msgstr "Gesamten Text auswählen"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:137
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:140
 msgid "Select next occurrence of the current word"
 msgstr "Nächstes Vorkommen des aktuellen Wortes auswählen"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:138
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:141
 msgid "Select all occurrences of the current word"
 msgstr "Alle Vorkommen des aktuellen Wortes auswählen"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:139
-#: setzer/dialogs/preferences/pages/page_editor.py:1369
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:251
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:142
+#: setzer/dialogs/preferences/pages/page_editor.py:1253
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:318
 msgid "Add cursor above"
 msgstr "Cursor oberhalb hinzufügen"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:140
-#: setzer/dialogs/preferences/pages/page_editor.py:1370
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:252
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:143
+#: setzer/dialogs/preferences/pages/page_editor.py:1254
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:319
 msgid "Add cursor below"
 msgstr "Cursor unterhalb hinzufügen"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:141
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:144
 msgid "Clear extra cursors"
 msgstr "Zusätzliche Cursor entfernen"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:144
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:147
 msgid "Editing"
 msgstr "Bearbeiten"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:145
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:371
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:148
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:471
 #: setzer/keyboard_shortcuts/reserved_shortcuts.py:40
 msgid "Toggle insert / overwrite"
 msgstr "Einfügen / Überschreiben umschalten"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:147
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:150
 msgid "Move current line up"
 msgstr "Aktuelle Zeile nach oben verschieben"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:148
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:151
 msgid "Move current line down"
 msgstr "Aktuelle Zeile nach unten verschieben"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:153
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:369
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:156
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:469
 #: setzer/keyboard_shortcuts/reserved_shortcuts.py:38
 msgid "Go to line"
 msgstr "Zu Zeile gehen"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:154
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:157
 msgid "Delete current line"
 msgstr "Aktuelle Zeile löschen"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:156
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:159
 msgid "Duplicate current line"
 msgstr "Aktuelle Zeile duplizieren"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:157
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:160
 msgid "Toggle bookmark on current line"
 msgstr "Lesezeichen in aktueller Zeile setzen/entfernen"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:158
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:161
 msgid "Go to next bookmark"
 msgstr "Zum nächsten Lesezeichen springen"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:159
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:162
 msgid "Go to previous bookmark"
 msgstr "Zum vorherigen Lesezeichen springen"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:162
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:165
 msgid "LaTeX shortcuts"
 msgstr "LaTeX-Tastenkürzel"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:163
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:166
 msgid "Comment / Uncomment current line(s)"
 msgstr "Zeile aus- / entkommentieren"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:164
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:223
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:167
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:290
 msgid "New line"
 msgstr "Neue Zeile"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:165
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:168
 msgid "Bold text"
 msgstr "Text fett"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:166
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:169
 msgid "Italic text"
 msgstr "Text kursiv"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:167
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:170
 msgid "Underlined text"
 msgstr "Text unterstrichen"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:169
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:172
 msgid "Typewriter text"
 msgstr "Schreibmaschinentext"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:170
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:173
 msgid "Emphasized text"
 msgstr "Hervorgehobener Text"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:171
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:229
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:174
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:296
 msgid "Quotation marks"
 msgstr "Anführungszeichen"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:172
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:230
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:175
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:297
 msgid "List item"
 msgstr "Listeneintrag"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:177
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:242
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:180
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:309
 msgid "Insert table"
 msgstr "Tabelle einfügen"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:178
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:243
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:181
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:310
 msgid "Insert matrix"
 msgstr "Matrix einfügen"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:185
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:188
 msgid "Math shortcuts"
 msgstr "Mathematik-Tastenkürzel"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:186
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:189
 msgid "Inline math section"
 msgstr "Math. Umgebung (inline)"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:187
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:190
 msgid "Display math section"
 msgstr "Math. Umgebung (display)"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:188
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:234
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:191
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:301
 msgid "Equation"
 msgstr "Gleichung"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:189
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:235
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:192
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:302
 #: setzer/popovers/shortcutsbar/math_menu.py:41
 msgid "Subscript"
 msgstr "Tiefgestellt"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:190
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:236
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:193
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:303
 #: setzer/popovers/shortcutsbar/math_menu.py:42
 msgid "Superscript"
 msgstr "Hochgestellt"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:191
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:237
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:194
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:304
 #: setzer/popovers/shortcutsbar/math_menu.py:43
 msgid "Fraction"
 msgstr "Bruchzahl (\\frac)"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:198
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:201
 #: setzer/workspace/sidebar/ai_page/ai_page.py:59
 msgid "AI Agent"
 msgstr "AI-Agent"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:201
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:204
 msgid "Annotate selection for AI agent"
 msgstr "Auswahl für KI-Agent mit Anmerkung versehen"
 
-#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:202
+#: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:205
 msgid "Send selection to AI agent"
 msgstr "Auswahl an KI-Agenten senden"
 
 #: setzer/dialogs/open_document/open_document.py:39
-#: setzer/dialogs/preferences/pages/page_appearance.py:780
-#: setzer/dialogs/preferences/pages/page_appearance.py:942
-#: setzer/dialogs/preferences/pages/page_editor.py:1163
-#: setzer/document/preview/preview_controller.py:1177
-#: setzer/workspace/actions/actions.py:763
+#: setzer/dialogs/preferences/pages/page_appearance.py:795
+#: setzer/dialogs/preferences/pages/page_appearance.py:957
+#: setzer/document/preview/preview_controller.py:1242
+#: setzer/workspace/actions/actions.py:769
 #: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:281
 msgid "Open"
 msgstr "Öffnen"
@@ -4602,356 +4608,383 @@ msgstr "Dies fügt {count} Paketdeklaration(en) in die Präambel des Dokuments e
 msgid "_Add packages"
 msgstr "_Pakete hinzufügen"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:239
+#: setzer/dialogs/preferences/pages/page_appearance.py:246
 msgid "Restart required"
 msgstr "Neustart erforderlich"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:240
+#: setzer/dialogs/preferences/pages/page_appearance.py:247
 msgid "The new language will take effect after the application is restarted."
 msgstr "Die neue Sprache wird nach dem Neustart der Anwendung aktiviert."
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:242
+#: setzer/dialogs/preferences/pages/page_appearance.py:249
 msgid "Restart"
 msgstr "Neustart"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:318
-#: setzer/dialogs/preferences/pages/page_appearance.py:956
+#: setzer/dialogs/preferences/pages/page_appearance.py:325
+#: setzer/dialogs/preferences/pages/page_appearance.py:971
 msgid "Export settings"
 msgstr "Einstellungen exportieren"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:345
+#: setzer/dialogs/preferences/pages/page_appearance.py:352
 msgid "Could not export settings: {}"
 msgstr "Einstellungen konnten nicht exportiert werden: {}"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:351
-#: setzer/dialogs/preferences/pages/page_appearance.py:964
+#: setzer/dialogs/preferences/pages/page_appearance.py:358
+#: setzer/dialogs/preferences/pages/page_appearance.py:979
 msgid "Import settings"
 msgstr "Einstellungen importieren"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:371
+#: setzer/dialogs/preferences/pages/page_appearance.py:378
 msgid "Could not read settings file: {}"
 msgstr "Einstellungsdatei konnte nicht gelesen werden: {}"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:374
+#: setzer/dialogs/preferences/pages/page_appearance.py:381
 msgid "Invalid settings file."
 msgstr "Ungültige Einstellungsdatei."
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:393
+#: setzer/dialogs/preferences/pages/page_appearance.py:400
 msgid "Settings imported. Reopen preferences to see all changes."
 msgstr "Einstellungen importiert. Öffnen Sie die Einstellungen erneut, um alle Änderungen zu sehen."
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:397
+#: setzer/dialogs/preferences/pages/page_appearance.py:404
 msgid "Reset all preferences?"
 msgstr "Alle Einstellungen zurücksetzen?"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:398
+#: setzer/dialogs/preferences/pages/page_appearance.py:405
 msgid "Keyboard shortcuts and window layout are kept."
 msgstr "Tastenkürzel und Fensterlayout bleiben erhalten."
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:400
-#: setzer/dialogs/preferences/pages/page_appearance.py:435
-#: setzer/dialogs/preferences/pages/page_appearance.py:698
-#: setzer/dialogs/preferences/pages/page_appearance.py:973
-#: setzer/dialogs/preferences/pages/page_build_system.py:593
-#: setzer/dialogs/preferences/pages/page_editor.py:806
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:511
+#: setzer/dialogs/preferences/pages/page_appearance.py:407
+#: setzer/dialogs/preferences/pages/page_appearance.py:442
+#: setzer/dialogs/preferences/pages/page_appearance.py:714
+#: setzer/dialogs/preferences/pages/page_appearance.py:988
+#: setzer/dialogs/preferences/pages/page_build_system.py:619
+#: setzer/dialogs/preferences/pages/page_editor.py:709
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:615
 msgid "Reset"
 msgstr "Zurücksetzen"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:414
-#: setzer/dialogs/preferences/pages/page_appearance.py:485
+#: setzer/dialogs/preferences/pages/page_appearance.py:421
+#: setzer/dialogs/preferences/pages/page_appearance.py:493
 msgid "Preferences reset. Reopen preferences to see all changes."
 msgstr "Einstellungen zurückgesetzt. Öffnen Sie die Einstellungen erneut, um alle Änderungen zu sehen."
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:427
-#: setzer/dialogs/preferences/pages/page_appearance.py:694
-#: setzer/dialogs/preferences/pages/page_build_system.py:591
-#: setzer/dialogs/preferences/pages/page_editor.py:804
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:509
+#: setzer/dialogs/preferences/pages/page_appearance.py:434
+#: setzer/dialogs/preferences/pages/page_appearance.py:710
+#: setzer/dialogs/preferences/pages/page_build_system.py:617
+#: setzer/dialogs/preferences/pages/page_editor.py:707
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:613
 msgid "Reset to defaults?"
 msgstr "Auf Standardwerte zurücksetzen?"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:432
+#: setzer/dialogs/preferences/pages/page_appearance.py:439
 msgid "This resets the settings on this page, including the preview and sidebar widths. AI settings and keyboard shortcuts are not affected."
 msgstr "Dies setzt die Einstellungen dieser Seite zurück, einschließlich der Vorschau- und Seitenleistenbreite. KI-Einstellungen und Tastenkombinationen sind nicht betroffen."
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:483
+#: setzer/dialogs/preferences/pages/page_appearance.py:491
 msgid "Preferences reset. Restart the application to apply the language change."
 msgstr "Einstellungen zurückgesetzt. Starten Sie die Anwendung neu, um die Sprachänderung anzuwenden."
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:564
+#: setzer/dialogs/preferences/pages/page_appearance.py:573
 msgid "(active)"
 msgstr "(aktiv)"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:568
+#: setzer/dialogs/preferences/pages/page_appearance.py:577
 msgid "built-in"
 msgstr "integriert"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:570
+#: setzer/dialogs/preferences/pages/page_appearance.py:579
 msgid "custom"
 msgstr "benutzerdefiniert"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:573
+#: setzer/dialogs/preferences/pages/page_appearance.py:582
 msgid "installed"
 msgstr "installiert"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:575
+#: setzer/dialogs/preferences/pages/page_appearance.py:584
 msgid "not installed"
 msgstr "nicht installiert"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:584
-#: setzer/dialogs/preferences/pages/page_appearance.py:586
+#: setzer/dialogs/preferences/pages/page_appearance.py:593
+#: setzer/dialogs/preferences/pages/page_appearance.py:595
 msgid "Remove this custom tool"
 msgstr "Dieses benutzerdefinierte Werkzeug entfernen"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:604
+#: setzer/dialogs/preferences/pages/page_appearance.py:614
+#: setzer/dialogs/preferences/pages/page_appearance.py:1010
 msgid "No trusted directories yet"
 msgstr "Noch keine vertrauenswürdigen Verzeichnisse"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:605
+#: setzer/dialogs/preferences/pages/page_appearance.py:615
 msgid "Check \"Don't ask again\" in the preview dialog to add one."
 msgstr "Aktivieren Sie „Nicht erneut fragen” im Vorschaudialog, um eines hinzuzufügen."
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:618
-#: setzer/dialogs/preferences/pages/page_appearance.py:620
+#: setzer/dialogs/preferences/pages/page_appearance.py:628
+#: setzer/dialogs/preferences/pages/page_appearance.py:630
 msgid "Remove from trusted list"
 msgstr "Aus der Vertrauensliste entfernen"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:631
+#: setzer/dialogs/preferences/pages/page_appearance.py:640
 msgid "The AI agent is turned off."
 msgstr "Der KI-Agent ist ausgeschaltet."
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:695
+#: setzer/dialogs/preferences/pages/page_appearance.py:711
 msgid "All AI agent settings will be restored to their default values. Custom tools and trusted directories will be removed."
 msgstr "Alle KI-Agent-Einstellungen werden auf ihre Standardwerte zurückgesetzt. Benutzerdefinierte Werkzeuge und vertrauenswürdige Verzeichnisse werden entfernt."
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:729
+#: setzer/dialogs/preferences/pages/page_appearance.py:744
 msgid "General"
 msgstr "Allgemein"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:735
+#: setzer/dialogs/preferences/pages/page_appearance.py:750
 msgid "Theme"
 msgstr "Design"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:739
+#: setzer/dialogs/preferences/pages/page_appearance.py:754
 msgid "Color scheme"
 msgstr "Farbschema"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:748
+#: setzer/dialogs/preferences/pages/page_appearance.py:763
 msgid "Animations"
 msgstr "Animationen"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:752
+#: setzer/dialogs/preferences/pages/page_appearance.py:767
 msgid "Reduce animations"
 msgstr "Animationen reduzieren"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:754
+#: setzer/dialogs/preferences/pages/page_appearance.py:769
 msgid "Turn off sidebar sliding, fading and list scrolling animations. Window opening and closing animations are not affected."
 msgstr "Schaltet das Ein- und Ausblenden der Seitenleiste, Überblendungen und Scroll-Animationen in Listen ab. Die Animationen beim Öffnen und Schließen von Fenstern bleiben unberührt."
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:764
+#: setzer/dialogs/preferences/pages/page_appearance.py:779
 msgid "Interface language"
 msgstr "Oberflächensprache"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:765
+#: setzer/dialogs/preferences/pages/page_appearance.py:780
 msgid "Changes take effect after the application is restarted."
 msgstr "Änderungen werden nach dem Neustart der Anwendung aktiviert."
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:774
+#: setzer/dialogs/preferences/pages/page_appearance.py:789
 msgid "On startup"
 msgstr "Beim Start"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:801
+#: setzer/dialogs/preferences/pages/page_appearance.py:816
 msgid "Preview sidebar width"
 msgstr "Breite der Vorschau-Seitenleiste"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:802
+#: setzer/dialogs/preferences/pages/page_appearance.py:817
 msgid "Percentage of the window width allocated to the PDF preview."
 msgstr "Prozentsatz der Fensterbreite, der der PDF-Vorschau zugewiesen ist."
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:811
+#: setzer/dialogs/preferences/pages/page_appearance.py:826
 msgid "Match PDF colors to theme"
 msgstr "PDF-Farben an Design anpassen"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:817
+#: setzer/dialogs/preferences/pages/page_appearance.py:832
 msgid "Default zoom"
 msgstr "Voreingestellter Zoom"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:819
+#: setzer/dialogs/preferences/pages/page_appearance.py:834
 msgid "Default zoom mode for the PDF preview. Fit width fills the preview width; Fit text width fits the text column; Fit height fills the preview height; Manual starts at 100%."
 msgstr "Standard-Zoommodus für die PDF-Vorschau. „Breite einpassen“ füllt die Breite der Vorschau; „Textbreite einpassen“ passt die Textspalte ein; „Höhe einpassen“ füllt die Höhe der Vorschau; „Manuell“ beginnt bei 100 %."
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:823
+#: setzer/dialogs/preferences/pages/page_appearance.py:838
 msgid "Fit width"
 msgstr "Breite einpassen"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:824
+#: setzer/dialogs/preferences/pages/page_appearance.py:839
 msgid "Fit text width"
 msgstr "Textbreite einpassen"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:825
+#: setzer/dialogs/preferences/pages/page_appearance.py:840
 msgid "Fit height"
 msgstr "Höhe einpassen"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:826
+#: setzer/dialogs/preferences/pages/page_appearance.py:841
 msgid "Manual (100%)"
 msgstr "Manuell (100 %)"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:833
+#: setzer/dialogs/preferences/pages/page_appearance.py:849
+msgid "Show document changes as a diff"
+msgstr "Dokumentänderungen als Diff anzeigen"
+
+#: setzer/dialogs/preferences/pages/page_appearance.py:851
+msgid "Snapshot the document as a baseline and show the typeset changes since then (needs PhiTeX)"
+msgstr "Dokument als Basislinie speichern und anschließend die gesetzten Änderungen seitdem anzeigen (benötigt PhiTeX)"
+
+#: setzer/dialogs/preferences/pages/page_appearance.py:857
 msgid "Sidebar"
 msgstr "Seitenleiste"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:845
+#: setzer/dialogs/preferences/pages/page_appearance.py:869
 #: setzer/widgets/split_resize_handle.py:109
 msgid "Sidebar width"
 msgstr "Breite der Seitenleiste"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:846
+#: setzer/dialogs/preferences/pages/page_appearance.py:870
 msgid "Percentage of the window width allocated to the sidebar."
 msgstr "Prozentsatz der Fensterbreite, der der Seitenleiste zugewiesen ist."
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:854
+#: setzer/dialogs/preferences/pages/page_appearance.py:878
 msgid "AI settings"
 msgstr "KI-Einstellungen"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:858
+#: setzer/dialogs/preferences/pages/page_appearance.py:882
 msgid "Enable AI agent"
 msgstr "KI-Agent aktivieren"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:859
+#: setzer/dialogs/preferences/pages/page_appearance.py:883
 msgid "Enables AI Fix in the build log dialog and the agent terminal button in the header bar"
 msgstr "Aktiviert KI-Fix im Dialog des Erstellungsprotokolls und die Schaltfläche für das Agent-Terminal in der Kopfzeile"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:863
+#: setzer/dialogs/preferences/pages/page_appearance.py:887
 msgid "Embed agent terminal in the sidebar"
 msgstr "Agent-Terminal in die Seitenleiste einbetten"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:867
+#: setzer/dialogs/preferences/pages/page_appearance.py:891
 msgid "Run the agent in the AI Agent sidebar page and keep one session across sends"
 msgstr "Der Agent läuft auf der KI-Agent-Seitenleiste und behält eine Sitzung über mehrere Sendungen hinweg bei"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:870
+#: setzer/dialogs/preferences/pages/page_appearance.py:894
 msgid "Embedded terminal (VTE) is not available on this system; an external terminal is used instead"
 msgstr "Eingebettetes Terminal (VTE) ist auf diesem System nicht verfügbar; stattdessen wird ein externes Terminal verwendet"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:874
-msgid "Show document changes as a diff"
-msgstr "Dokumentänderungen als Diff anzeigen"
-
-#: setzer/dialogs/preferences/pages/page_appearance.py:876
-msgid "Snapshot the document as a baseline and show the typeset changes since then (needs PhiTeX)"
-msgstr "Dokument als Basislinie speichern und anschließend die gesetzten Änderungen seitdem anzeigen (benötigt PhiTeX)"
-
-#: setzer/dialogs/preferences/pages/page_appearance.py:881
+#: setzer/dialogs/preferences/pages/page_appearance.py:898
 msgid "Active agent tool"
 msgstr "Aktives Agent-Werkzeug"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:882
+#: setzer/dialogs/preferences/pages/page_appearance.py:899
 msgid "Used by AI Fix and the agent terminal"
 msgstr "Wird von KI-Fix und dem Agent-Terminal verwendet"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:888
+#: setzer/dialogs/preferences/pages/page_appearance.py:905
 msgid "Terminal command"
 msgstr "Terminal-Befehl"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:890
+#: setzer/dialogs/preferences/pages/page_appearance.py:907
 msgid "Leave empty to detect automatically (gnome-terminal / xterm / konsole / …). Under Flatpak, flatpak-spawn --host is added automatically."
 msgstr "Leer lassen, um automatisch zu erkennen (gnome-terminal / xterm / konsole / …). Unter Flatpak wird flatpak-spawn --host automatisch ergänzt."
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:896
+#: setzer/dialogs/preferences/pages/page_appearance.py:913
+#: setzer/dialogs/preferences/pages/page_appearance.py:1069
+#: setzer/dialogs/preferences/pages/page_appearance.py:1074
 msgid "Agent tools"
 msgstr "Agent-Werkzeuge"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:897
-msgid "Built-in presets cannot be removed. Add a custom tool to integrate other Agent CLIs."
-msgstr "Integrierte Voreinstellungen können nicht entfernt werden. Fügen Sie ein benutzerdefiniertes Werkzeug hinzu, um andere Agent-CLIs zu integrieren."
-
-#: setzer/dialogs/preferences/pages/page_appearance.py:903
-#: setzer/dialogs/preferences/pages/page_appearance.py:905
-msgid "Add a custom tool"
-msgstr "Eigenes Werkzeug hinzufügen"
-
-#: setzer/dialogs/preferences/pages/page_appearance.py:910
+#: setzer/dialogs/preferences/pages/page_appearance.py:922
+#: setzer/dialogs/preferences/pages/page_appearance.py:1033
+#: setzer/dialogs/preferences/pages/page_appearance.py:1038
 msgid "Trusted directories"
 msgstr "Vertrauenswürdige Verzeichnisse"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:911
-msgid "Directories where the preview dialog is skipped. Click delete to revoke trust for a project."
-msgstr "Verzeichnisse, in denen der Vorschaudialog übersprungen wird. Klicken Sie auf Löschen, um die Vertrauensstellung für ein Projekt zu widerrufen."
-
-#: setzer/dialogs/preferences/pages/page_appearance.py:921
+#: setzer/dialogs/preferences/pages/page_appearance.py:936
 msgid "Reset AI settings"
 msgstr "KI-Einstellungen zurücksetzen"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:935
+#: setzer/dialogs/preferences/pages/page_appearance.py:950
 msgid "Open the Flatpak setup guide"
 msgstr "Flatpak-Einrichtungsanleitung öffnen"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:937
+#: setzer/dialogs/preferences/pages/page_appearance.py:952
 msgid "TeX Live, PhiTeX, project folders, host tools and known differences."
 msgstr "TeX Live, PhiTeX, Projektordner, Host-Werkzeuge und bekannte Unterschiede."
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:941
+#: setzer/dialogs/preferences/pages/page_appearance.py:956
 msgid "Open the getting-started guide"
 msgstr "Anleitung für die ersten Schritte öffnen"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:950
+#: setzer/dialogs/preferences/pages/page_appearance.py:965
 msgid "Backup and restore"
 msgstr "Sichern und Wiederherstellen"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:951
+#: setzer/dialogs/preferences/pages/page_appearance.py:966
 msgid "Export your preferences and keyboard shortcuts to a file, or import them on another machine."
 msgstr "Exportieren Sie Ihre Einstellungen und Tastenkürzel in eine Datei oder importieren Sie sie auf einem anderen Rechner."
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:957
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:726
+#: setzer/dialogs/preferences/pages/page_appearance.py:972
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:839
 msgid "Export"
 msgstr "Exportieren"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:965
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:733
+#: setzer/dialogs/preferences/pages/page_appearance.py:980
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:846
 #: setzer/dialogs/preferences/pages/page_snippets.py:203
 msgid "Import"
 msgstr "Importieren"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:972
+#: setzer/dialogs/preferences/pages/page_appearance.py:987
 msgid "Reset all preferences"
 msgstr "Alle Einstellungen zurücksetzen"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:984
-#: setzer/dialogs/preferences/pages/page_build_system.py:1354
-#: setzer/dialogs/preferences/pages/page_editor.py:1384
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:739
+#: setzer/dialogs/preferences/pages/page_appearance.py:999
+#: setzer/dialogs/preferences/pages/page_build_system.py:1382
+#: setzer/dialogs/preferences/pages/page_editor.py:1268
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:852
 msgid "Reset to defaults"
 msgstr "Auf Standardwerte zurücksetzen"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:1000
+#: setzer/dialogs/preferences/pages/page_appearance.py:1006
+#, python-brace-format
+msgid "{count} tool"
+msgid_plural "{count} tools"
+msgstr[0] "{count} Werkzeug"
+msgstr[1] "{count} Werkzeuge"
+
+#: setzer/dialogs/preferences/pages/page_appearance.py:1013
+#, python-brace-format
+msgid "{count} directory"
+msgid_plural "{count} directories"
+msgstr[0] "{count} Verzeichnis"
+msgstr[1] "{count} Verzeichnisse"
+
+#: setzer/dialogs/preferences/pages/page_appearance.py:1022
+msgid "Trusted projects"
+msgstr "Vertrauenswürdige Projekte"
+
+#: setzer/dialogs/preferences/pages/page_appearance.py:1024
+msgid "Directories where the preview dialog is skipped. Click delete to revoke trust for a project."
+msgstr "Verzeichnisse, in denen der Vorschaudialog übersprungen wird. Klicken Sie auf Löschen, um die Vertrauensstellung für ein Projekt zu widerrufen."
+
+#: setzer/dialogs/preferences/pages/page_appearance.py:1052
+msgid "Tool library"
+msgstr "Werkzeugbibliothek"
+
+#: setzer/dialogs/preferences/pages/page_appearance.py:1054
+msgid "Built-in presets cannot be removed. Add a custom tool to integrate other Agent CLIs."
+msgstr "Integrierte Voreinstellungen können nicht entfernt werden. Fügen Sie ein benutzerdefiniertes Werkzeug hinzu, um andere Agent-CLIs zu integrieren."
+
+#: setzer/dialogs/preferences/pages/page_appearance.py:1058
+#: setzer/dialogs/preferences/pages/page_appearance.py:1059
+msgid "Add a custom tool"
+msgstr "Eigenes Werkzeug hinzufügen"
+
+#: setzer/dialogs/preferences/pages/page_appearance.py:1093
 msgid "Add custom tool"
 msgstr "Benutzerdefiniertes Werkzeug hinzufügen"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:1035
+#: setzer/dialogs/preferences/pages/page_appearance.py:1128
 msgid "Tool name (unique)"
 msgstr "Werkzeugname (eindeutig)"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:1039
+#: setzer/dialogs/preferences/pages/page_appearance.py:1132
 msgid "Executable (such as aider)"
 msgstr "Programm (etwa aider)"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:1043
+#: setzer/dialogs/preferences/pages/page_appearance.py:1136
 msgid "Headed command template"
 msgstr "Befehlskopfvorlage"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:1045
+#: setzer/dialogs/preferences/pages/page_appearance.py:1138
 #, python-brace-format
 msgid "Space-separated args. Use {prompt} / {file} / {cwd} as placeholders. Example: aider --message {prompt} --no-auto-commits. If left blank or without {prompt}, the prompt is copied to clipboard."
 msgstr "Leerzeichengetrennte Argumente. Verwenden Sie {prompt} / {file} / {cwd} als Platzhalter. Beispiel: aider --message {prompt} --no-auto-commits. Wenn Sie das Feld leer lassen oder ohne {prompt}, wird die Eingabeaufforderung in die Zwischenablage kopiert."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:300
+#: setzer/dialogs/preferences/pages/page_build_system.py:302
 #, python-brace-format
 msgid "Checking whether {command} is available…"
 msgstr "Es wird geprüft, ob {command} verfügbar ist…"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:305
+#: setzer/dialogs/preferences/pages/page_build_system.py:307
 #, python-brace-format
 msgid ""
 "{version}\n"
@@ -4960,159 +4993,176 @@ msgstr ""
 "{version}\n"
 "Pfad: {path}"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:307
+#: setzer/dialogs/preferences/pages/page_build_system.py:309
 #, python-brace-format
 msgid "Found: {path}"
 msgstr "Gefunden: {path}"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:311
+#: setzer/dialogs/preferences/pages/page_build_system.py:313
 #, python-brace-format
 msgid "{command} was found at {path}, but its version check timed out."
 msgstr "{command} wurde unter {path} gefunden, aber die Versionsprüfung hat die Zeit überschritten."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:318
+#: setzer/dialogs/preferences/pages/page_build_system.py:320
 #, python-brace-format
 msgid "The selected {command} file cannot be started. Check the file and its permissions."
 msgstr "Die ausgewählte {command}-Datei kann nicht gestartet werden. Prüfe die Datei und ihre Ausführungsberechtigungen."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:320
+#: setzer/dialogs/preferences/pages/page_build_system.py:322
 #, python-brace-format
 msgid "{command} cannot be started"
 msgstr "{command} kann nicht gestartet werden"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:321
+#: setzer/dialogs/preferences/pages/page_build_system.py:323
 msgid "Choose another executable or clear the custom path to use PATH again."
 msgstr "Wähle eine andere ausführbare Datei oder lösche den benutzerdefinierten Pfad, um erneut PATH zu verwenden."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:323
+#: setzer/dialogs/preferences/pages/page_build_system.py:325
 #, python-brace-format
 msgid "The selected {command} file was not found. Choose another file or clear the custom path."
 msgstr "Die ausgewählte {command}-Datei wurde nicht gefunden. Wähle eine andere Datei oder lösche den benutzerdefinierten Pfad."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:325
+#: setzer/dialogs/preferences/pages/page_build_system.py:327
 #, python-brace-format
 msgid "Custom {command} path not found"
 msgstr "Benutzerdefinierter {command}-Pfad nicht gefunden"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:326
+#: setzer/dialogs/preferences/pages/page_build_system.py:328
 msgid "Choose the executable, or clear the path to search PATH again."
 msgstr "Wähle die ausführbare Datei oder lösche den Pfad, um erneut PATH zu durchsuchen."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:328
+#: setzer/dialogs/preferences/pages/page_build_system.py:330
 #, python-brace-format
 msgid "{command} was not found on PATH."
 msgstr "{command} wurde nicht in PATH gefunden."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:329
+#: setzer/dialogs/preferences/pages/page_build_system.py:331
 #, python-brace-format
 msgid "{command} not found"
 msgstr "{command} nicht gefunden"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:330
-#: setzer/dialogs/preferences/pages/page_build_system.py:1097
+#: setzer/dialogs/preferences/pages/page_build_system.py:332
+#: setzer/dialogs/preferences/pages/page_build_system.py:1135
 msgid "Install it, choose its executable, or add its directory to PATH."
 msgstr "Installiere das Programm, wähle seine ausführbare Datei oder füge sein Verzeichnis zu PATH hinzu."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:368
+#: setzer/dialogs/preferences/pages/page_build_system.py:370
 msgid "Choose the Typst executable"
 msgstr "Typst-Ausführbare Datei wählen"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:369
+#: setzer/dialogs/preferences/pages/page_build_system.py:371
 msgid "Choose the Tinymist executable"
 msgstr "Tinymist-Ausführbare Datei wählen"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:395
+#: setzer/dialogs/preferences/pages/page_build_system.py:397
 msgid "The selected location is not a local file."
 msgstr "Der ausgewählte Ort ist keine lokale Datei."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:402
+#: setzer/dialogs/preferences/pages/page_build_system.py:404
 msgid "Add a font directory"
 msgstr "Schriftverzeichnis hinzufügen"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:424
+#: setzer/dialogs/preferences/pages/page_build_system.py:426
 msgid "The selected location is not a local folder."
 msgstr "Der ausgewählte Ort ist kein lokaler Ordner."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:452
+#: setzer/dialogs/preferences/pages/page_build_system.py:454
 msgid "PhiTeX rebuilds as you type, which needs each edit written to disk first — auto build is always on for it."
 msgstr "PhiTeX erstellt beim Schreiben neu, dazu muss jede Änderung zuerst auf die Platte geschrieben werden — das automatische Erstellen ist hier immer aktiv."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:454
+#: setzer/dialogs/preferences/pages/page_build_system.py:456
 msgid "PhiTeX uses a short fixed delay: an incremental rebuild takes about 20 ms, so a longer wait only delays the preview."
 msgstr "PhiTeX verwendet eine kurze feste Verzögerung: eine inkrementelle Neuerstellung dauert etwa 20 ms, eine längere Wartezeit verzögert nur die Vorschau."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:457
+#: setzer/dialogs/preferences/pages/page_build_system.py:459
 msgid "A running PhiTeX session needs the helper files it writes (.aux, .toc, .bbl) to know what an edit affects, so they are kept."
 msgstr "Eine laufende PhiTeX-Sitzung benötigt die von ihr geschriebenen Hilfsdateien (.aux, .toc, .bbl), um zu erkennen, was eine Änderung betrifft — sie bleiben daher erhalten."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:460
+#: setzer/dialogs/preferences/pages/page_build_system.py:463
 msgid "With a PhiTeX session the build log never pops up on its own: errors show as squiggles in the text and highlighted areas in the preview."
 msgstr "Mit einer PhiTeX-Sitzung öffnet sich das Protokoll nie von selbst: Fehler werden als Welllinien im Text und als markierte Bereiche in der Vorschau gezeigt."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:462
+#: setzer/dialogs/preferences/pages/page_build_system.py:465
 msgid "Auto build is turned off."
 msgstr "Automatisches Erstellen ist ausgeschaltet."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:578
+#: setzer/dialogs/preferences/pages/page_build_system.py:604
 msgid "Only applies while PhiTeX keeps a session running."
 msgstr "Gilt nur, solange PhiTeX eine Sitzung laufen lässt."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:587
+#: setzer/dialogs/preferences/pages/page_build_system.py:613
 msgid "Output chain only applies when latexmk builds the document."
 msgstr "Die Ausgabekette gilt nur, wenn latexmk das Dokument erstellt."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:780
+#: setzer/dialogs/preferences/pages/page_build_system.py:807
 msgid "Changing this ends the running PhiTeX session; the next build starts a new one with the new setting."
 msgstr "Änderungen beenden die laufende PhiTeX-Sitzung; das nächste Erstellen startet eine neue mit der neuen Einstellung."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:827
+#: setzer/dialogs/preferences/pages/page_build_system.py:854
 msgid "Not found"
 msgstr "Nicht gefunden"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:854
+#: setzer/dialogs/preferences/pages/page_build_system.py:881
 msgid "Could not change PhiTeX’s update check setting."
 msgstr "Die Update-Prüfung von PhiTeX ließ sich nicht ändern."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:866
+#: setzer/dialogs/preferences/pages/page_build_system.py:893
 msgid "Upgrade PhiTeX?"
 msgstr "PhiTeX aktualisieren?"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:867
+#: setzer/dialogs/preferences/pages/page_build_system.py:894
 msgid "PhiTeX will download its latest release, verify it and replace its own binary. NeoSetzer does not download anything. Running sessions are ended so the next build uses the new version."
 msgstr "PhiTeX lädt seine neueste Veröffentlichung, prüft sie und ersetzt seine eigene Binärdatei. NeoSetzer lädt nichts herunter. Laufende Sitzungen werden beendet, damit die nächste Erstellung die neue Fassung nutzt."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:869
-#: setzer/dialogs/preferences/pages/page_build_system.py:1049
+#: setzer/dialogs/preferences/pages/page_build_system.py:896
+#: setzer/dialogs/preferences/pages/page_build_system.py:1087
 msgid "Upgrade"
 msgstr "Aktualisieren"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:889
+#: setzer/dialogs/preferences/pages/page_build_system.py:916
 #, python-brace-format
 msgid "PhiTeX upgraded: {message}"
 msgstr "PhiTeX aktualisiert: {message}"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:890
+#: setzer/dialogs/preferences/pages/page_build_system.py:917
 msgid "PhiTeX upgraded."
 msgstr "PhiTeX wurde aktualisiert."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:892
+#: setzer/dialogs/preferences/pages/page_build_system.py:919
 msgid "PhiTeX could not be upgraded: the command did not run."
 msgstr "PhiTeX konnte nicht aktualisiert werden: Der Befehl wurde nicht ausgeführt."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:894
+#: setzer/dialogs/preferences/pages/page_build_system.py:921
 #, python-brace-format
 msgid "PhiTeX could not be upgraded: {message}"
 msgstr "PhiTeX konnte nicht aktualisiert werden: {message}"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:970
+#: setzer/dialogs/preferences/pages/page_build_system.py:980
+msgid "Only when errors occur"
+msgstr "Nur bei Fehlern"
+
+#: setzer/dialogs/preferences/pages/page_build_system.py:981
+msgid "On errors and warnings"
+msgstr "Bei Fehlern und Warnungen"
+
+#: setzer/dialogs/preferences/pages/page_build_system.py:982
+msgid "On errors, warnings and badboxes"
+msgstr "Bei Fehlern, Warnungen und Badboxes"
+
+#: setzer/dialogs/preferences/pages/page_build_system.py:983
+#: setzer/dialogs/preferences/pages/page_editor.py:981
+msgid "Never"
+msgstr "Nie"
+
+#: setzer/dialogs/preferences/pages/page_build_system.py:1008
 msgid "Build system"
 msgstr "Build-System"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:974
+#: setzer/dialogs/preferences/pages/page_build_system.py:1012
 msgid "LaTeX interpreter"
 msgstr "LaTeX-Interpreter"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:987
+#: setzer/dialogs/preferences/pages/page_build_system.py:1025
 msgid ""
 "No LaTeX interpreter found. To install interpreters in Flatpak, open a terminal and run the following command:\n"
 "flatpak install org.freedesktop.Sdk.Extension.texlive//26.08\n"
@@ -5124,273 +5174,273 @@ msgstr ""
 "\n"
 "Projekte außerhalb von Dokumente, Downloads oder Schreibtisch: öffnen Sie sie mit Datei ▸ Ordner öffnen…, damit die Sandbox auf den ganzen Projektbaum zugreifen kann."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:992
+#: setzer/dialogs/preferences/pages/page_build_system.py:1030
 msgid "No LaTeX interpreter found. For instructions on installing LaTeX see <a href=\"https://en.wikibooks.org/wiki/LaTeX/Installation\">https://en.wikibooks.org/wiki/LaTeX/Installation</a>"
 msgstr "Kein LaTeX-Interpreter gefunden. Informationen zur Installation von LaTeX finden Sie auf <a href=\"https://en.wikibooks.org/wiki/LaTeX/Installation\">https://en.wikibooks.org/wiki/LaTeX/Installation</a>"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:993
+#: setzer/dialogs/preferences/pages/page_build_system.py:1031
 msgid "Please note: the Tectonic backend uses only the V1 command-line interface. Tectonic.toml configuration files are ignored. For custom build configuration, switch to another interpreter (see the <a href=\"https://tectonic-typesetting.github.io/tectonic/\">Tectonic documentation</a>)."
 msgstr "Hinweis: Das Tectonic-Backend verwendet nur die V1-Befehlszeilenschnittstelle. Tectonic.toml-Konfigurationsdateien werden ignoriert. Wechseln Sie für eine benutzerdefinierte Erstellungskonfiguration zu einer anderen Engine (siehe <a href=\"https://tectonic-typesetting.github.io/tectonic/\">Tectonic-Dokumentation</a>)."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:997
+#: setzer/dialogs/preferences/pages/page_build_system.py:1035
 msgid "PhiTeX builds once to a fixpoint (BibTeX, biber and makeindex included), so the latexmk options below do not apply. Its PDF is byte-identical to pdfLaTeX’s, but LuaLaTeX is not supported yet."
 msgstr "PhiTeX erstellt in einem Durchlauf bis zum Fixpunkt (BibTeX, biber und makeindex eingeschlossen), daher gelten die latexmk-Optionen unten nicht. Sein PDF ist byteidentisch mit dem von pdfLaTeX, LuaLaTeX wird jedoch noch nicht unterstützt."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1000
+#: setzer/dialogs/preferences/pages/page_build_system.py:1038
 #: setzer/dialogs/project_build_configuration_viewgtk.py:230
 msgid "Interpreter"
 msgstr "LaTeX-Interpreter"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1007
+#: setzer/dialogs/preferences/pages/page_build_system.py:1045
 msgid "Install PhiTeX"
 msgstr "PhiTeX installieren"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1008
+#: setzer/dialogs/preferences/pages/page_build_system.py:1046
 msgid "Not found on this machine. Copy the instructions and hand them to an AI agent, or open the project page to install it yourself."
 msgstr "Auf diesem Rechner nicht gefunden. Kopieren Sie die Anweisungen und übergeben Sie sie einem KI-Agenten, oder öffnen Sie die Projektseite und installieren Sie es selbst."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1030
+#: setzer/dialogs/preferences/pages/page_build_system.py:1068
 msgid "PhiTeX"
 msgstr "PhiTeX"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1036
+#: setzer/dialogs/preferences/pages/page_build_system.py:1074
 msgid "Version"
 msgstr "Version"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1040
+#: setzer/dialogs/preferences/pages/page_build_system.py:1078
 msgid "Let PhiTeX check for updates"
 msgstr "PhiTeX nach Aktualisierungen suchen lassen"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1041
+#: setzer/dialogs/preferences/pages/page_build_system.py:1079
 msgid "PhiTeX checks at most once a day, on its own, from its own binary. NeoSetzer never downloads or queries anything for it."
 msgstr "PhiTeX prüft höchstens einmal täglich selbst, mit seiner eigenen Binärdatei. NeoSetzer lädt dafür nichts herunter und fragt nichts ab."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1045
+#: setzer/dialogs/preferences/pages/page_build_system.py:1083
 msgid "Upgrade to the latest release"
 msgstr "Auf die neueste Veröffentlichung aktualisieren"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1048
+#: setzer/dialogs/preferences/pages/page_build_system.py:1086
 msgid "PhiTeX downloads and verifies its own release. NeoSetzer only runs the command."
 msgstr "PhiTeX lädt seine eigene Veröffentlichung herunter und überprüft sie. NeoSetzer führt nur den Befehl aus."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1058
+#: setzer/dialogs/preferences/pages/page_build_system.py:1096
 msgid "Release notes and downloads"
 msgstr "Versionshinweise und Downloads"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1059
+#: setzer/dialogs/preferences/pages/page_build_system.py:1097
 msgid "Read what changed in each version, or download an installer yourself."
 msgstr "Lesen Sie, was sich in jeder Version geändert hat, oder laden Sie selbst ein Installationsprogramm herunter."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1061
+#: setzer/dialogs/preferences/pages/page_build_system.py:1099
 #: setzer/dialogs/update_page/update_page.py:182
 #: setzer/dialogs/update_page/update_page.py:204
 msgid "Open Releases Page"
 msgstr "Releases-Seite öffnen"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1066
+#: setzer/dialogs/preferences/pages/page_build_system.py:1104
 msgid "Running PhiTeX sessions are ended after an upgrade, so the next build starts on the new version."
 msgstr "Laufende PhiTeX-Sitzungen werden nach einer Aktualisierung beendet, damit die nächste Erstellung die neue Fassung verwendet."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1069
+#: setzer/dialogs/preferences/pages/page_build_system.py:1107
 #: setzer/document/build_widget/build_widget.py:211
 msgid "Typst"
 msgstr "Typst"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1071
+#: setzer/dialogs/preferences/pages/page_build_system.py:1109
 msgid "No configuration is needed when typst and tinymist are on PATH. Leave an executable field empty to find it automatically."
 msgstr "Wenn sich typst und tinymist in PATH befinden, ist keine Konfiguration erforderlich. Lasse ein Feld für ausführbare Dateien leer, um sie automatisch zu finden."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1076
+#: setzer/dialogs/preferences/pages/page_build_system.py:1114
 msgid "Typst executable"
 msgstr "Typst-Programm"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1078
+#: setzer/dialogs/preferences/pages/page_build_system.py:1116
 msgid "Leave empty to search PATH for typst."
 msgstr "Leer lassen, um PATH nach typst zu durchsuchen."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1087
-#: setzer/dialogs/preferences/pages/page_build_system.py:1147
+#: setzer/dialogs/preferences/pages/page_build_system.py:1125
+#: setzer/dialogs/preferences/pages/page_build_system.py:1185
 msgid "Clear custom path and search PATH"
 msgstr "Benutzerdefinierten Pfad löschen und PATH durchsuchen"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1091
-#: setzer/dialogs/preferences/pages/page_build_system.py:1151
+#: setzer/dialogs/preferences/pages/page_build_system.py:1129
+#: setzer/dialogs/preferences/pages/page_build_system.py:1189
 msgid "Choose executable"
 msgstr "Ausführbare Datei wählen"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1095
+#: setzer/dialogs/preferences/pages/page_build_system.py:1133
 msgid "Typst not found"
 msgstr "Typst nicht gefunden"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1102
+#: setzer/dialogs/preferences/pages/page_build_system.py:1140
 msgid "Get Typst"
 msgstr "Typst herunterladen"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1109
+#: setzer/dialogs/preferences/pages/page_build_system.py:1147
 msgid "Use Tinymist language server"
 msgstr "Tinymist-Sprachserver verwenden"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1111
+#: setzer/dialogs/preferences/pages/page_build_system.py:1149
 msgid "Adds completion, hover, go-to-definition, live diagnostics and live preview for Typst documents."
 msgstr "Ergänzt Vervollständigung, Hover, „Gehe zu Definition“, Live-Diagnosen und Live-Vorschau für Typst-Dokumente."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1116
+#: setzer/dialogs/preferences/pages/page_build_system.py:1154
 msgid "Tinymist not found"
 msgstr "Tinymist nicht gefunden"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1118
+#: setzer/dialogs/preferences/pages/page_build_system.py:1156
 msgid "Typst builds still work without Tinymist. Install it for language features and live preview."
 msgstr "Typst-Builds funktionieren auch ohne Tinymist. Installiere Tinymist für Sprachfunktionen und Live-Vorschau."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1123
+#: setzer/dialogs/preferences/pages/page_build_system.py:1161
 msgid "Get Tinymist"
 msgstr "Tinymist herunterladen"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1130
+#: setzer/dialogs/preferences/pages/page_build_system.py:1168
 msgid "Advanced Typst options"
 msgstr "Erweiterte Typst-Optionen"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1132
+#: setzer/dialogs/preferences/pages/page_build_system.py:1170
 msgid "Additional compile arguments, font directories and Tinymist path"
 msgstr "Zusätzliche Build-Argumente, Schriftverzeichnisse und Tinymist-Pfad"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1136
+#: setzer/dialogs/preferences/pages/page_build_system.py:1174
 msgid "Tinymist executable"
 msgstr "Tinymist-Programm"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1138
+#: setzer/dialogs/preferences/pages/page_build_system.py:1176
 msgid "Leave empty to search PATH for tinymist. Changes apply to newly started language server sessions."
 msgstr "Leer lassen, um PATH nach tinymist zu durchsuchen. Änderungen gelten für neu gestartete Sprachserver-Sitzungen."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1155
+#: setzer/dialogs/preferences/pages/page_build_system.py:1193
 msgid "Additional compile arguments"
 msgstr "Zusätzliche Argumente"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1157
+#: setzer/dialogs/preferences/pages/page_build_system.py:1195
 msgid "Shell-style arguments appended to typst compile, for example: --input stage=final"
 msgstr "Shell-artig aufgeteilte Argumente für typst compile, zum Beispiel: --input stage=final"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1161
+#: setzer/dialogs/preferences/pages/page_build_system.py:1199
 msgid "Font directories"
 msgstr "Schriftverzeichnisse"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1163
+#: setzer/dialogs/preferences/pages/page_build_system.py:1201
 msgid "Directories to search for fonts, separated by the system path separator. Use the folder button to add one."
 msgstr "Verzeichnisse für die Schriftensuche, durch den Systempfadtrenner getrennt. Über die Ordnerschaltfläche kannst du sie einzeln hinzufügen."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1167
+#: setzer/dialogs/preferences/pages/page_build_system.py:1205
 msgid "Clear font directories"
 msgstr "Schriftverzeichnisse löschen"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1171
+#: setzer/dialogs/preferences/pages/page_build_system.py:1209
 msgid "Add font directory"
 msgstr "Schriftverzeichnis hinzufügen"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1180
+#: setzer/dialogs/preferences/pages/page_build_system.py:1218
 msgid "Remove helper files after building"
 msgstr "Hilfsdateien nach dem Erstellen entfernen"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1182
+#: setzer/dialogs/preferences/pages/page_build_system.py:1220
 msgid "The .log, .dvi and similar helper files are deleted once the PDF is built."
 msgstr "Die Hilfsdateien (.log, .dvi und ähnliche) werden gelöscht, sobald das PDF erstellt ist."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1190
+#: setzer/dialogs/preferences/pages/page_build_system.py:1228
 msgid "Keep a PhiTeX session running"
 msgstr "PhiTeX-Sitzung dauerhaft laufen lassen"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1191
+#: setzer/dialogs/preferences/pages/page_build_system.py:1229
 msgid "Rebuild only what the edit affects by reusing one running PhiTeX process per document. Turning this off re-starts PhiTeX for every build, which recompiles the whole document each time."
 msgstr "Es wird nur das neu erstellt, was die Änderung betrifft, indem je Dokument ein laufender PhiTeX-Prozess weiterverwendet wird. Ohne diese Option wird PhiTeX bei jedem Erstellen neu gestartet und jedes Mal das gesamte Dokument neu kompiliert."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1201
+#: setzer/dialogs/preferences/pages/page_build_system.py:1239
 msgid "Precise SyncTeX in the background"
 msgstr "Präzises SyncTeX im Hintergrund"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1202
+#: setzer/dialogs/preferences/pages/page_build_system.py:1240
 msgid "Only when the PhiTeX session is off: rebuild SyncTeX with the native TeX engine in the background for accurate PDF-selection mapping. Jumping uses PhiTeX's own source map while the session runs."
 msgstr "Nur wenn die PhiTeX-Sitzung aus ist: SyncTeX im Hintergrund mit der nativen TeX-Engine neu erzeugen, um PDF-Auswahlen genau dem Quelltext zuzuordnen. Beim Springen während der Sitzung nutzt PhiTeX seine eigene Quelltextzuordnung."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1210
+#: setzer/dialogs/preferences/pages/page_build_system.py:1248
 msgid "PhiTeX sessions after quitting"
 msgstr "PhiTeX-Sitzungen nach dem Beenden"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1211
+#: setzer/dialogs/preferences/pages/page_build_system.py:1249
 msgid "A running session makes the next build start instantly. A kept session stays in the background until you close the document."
 msgstr "Eine laufende Sitzung lässt den nächsten Build sofort starten. Eine beibehaltene Sitzung läuft im Hintergrund weiter, bis das Dokument geschlossen wird."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1213
+#: setzer/dialogs/preferences/pages/page_build_system.py:1251
 msgid "Keep only the preview document"
 msgstr "Nur das Vorschaudokument behalten"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1214
+#: setzer/dialogs/preferences/pages/page_build_system.py:1252
 msgid "Keep every open document"
 msgstr "Alle geöffneten Dokumente behalten"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1215
+#: setzer/dialogs/preferences/pages/page_build_system.py:1253
 msgid "Stop all sessions"
 msgstr "Alle Sitzungen beenden"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1225
+#: setzer/dialogs/preferences/pages/page_build_system.py:1263
 msgid "Output chain"
 msgstr "Ausgabe-Kette"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1228
+#: setzer/dialogs/preferences/pages/page_build_system.py:1266
 msgid "Needed by PSTricks and psfrag; the interpreter choice is bypassed on this route."
 msgstr "Von PSTricks und psfrag benötigt; auf diesem Weg wird die Interpreter-Awahl umgangen."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1230
+#: setzer/dialogs/preferences/pages/page_build_system.py:1268
 msgid "Direct PDF"
 msgstr "Direktes PDF"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1231
+#: setzer/dialogs/preferences/pages/page_build_system.py:1269
 msgid "PDF via PostScript (DVI → dvips → ps2pdf)"
 msgstr "PDF via PostScript (DVI → dvips → ps2pdf)"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1237
+#: setzer/dialogs/preferences/pages/page_build_system.py:1275
 msgid "Generate SyncTeX for preview sync"
 msgstr "SyncTeX für Vorschau-Synchronisation erzeugen"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1238
+#: setzer/dialogs/preferences/pages/page_build_system.py:1276
 msgid "Enables forward/reverse sync between editor and PDF preview. Disabling makes builds slightly faster."
 msgstr "Aktiviert Vorwärts-/Rückwärts-Synchronisation zwischen Editor und PDF-Vorschau. Deaktivieren beschleunigt Build-Vorgänge geringfügig."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1242
+#: setzer/dialogs/preferences/pages/page_build_system.py:1280
 msgid "Elapsed-time counter on the build button"
 msgstr "Zeitzähler am Erstellungsknopf"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1245
+#: setzer/dialogs/preferences/pages/page_build_system.py:1283
 msgid "Shown automatically for slower interpreters; hidden with PhiTeX live builds."
 msgstr "Wird bei langsameren Interpretern automatisch angezeigt; bei PhiTeX-Live-Erstellungen ausgeblendet."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1247
+#: setzer/dialogs/preferences/pages/page_build_system.py:1285
 msgid "Show once the build passes a second"
 msgstr "Anzeigen, sobald die Erstellung eine Sekunde überschreitet"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1248
+#: setzer/dialogs/preferences/pages/page_build_system.py:1286
 msgid "Always show"
 msgstr "Immer anzeigen"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1249
+#: setzer/dialogs/preferences/pages/page_build_system.py:1287
 msgid "Never show"
 msgstr "Nie anzeigen"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1255
+#: setzer/dialogs/preferences/pages/page_build_system.py:1293
 msgid "Auto build"
 msgstr "Automatische Erstellung"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1259
+#: setzer/dialogs/preferences/pages/page_build_system.py:1297
 msgid "Automatically build and save after changes"
 msgstr "Nach Änderungen automatisch erstellen und speichern"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1260
+#: setzer/dialogs/preferences/pages/page_build_system.py:1298
 msgid "When you stop typing, the document is saved and rebuilt after a short delay."
 msgstr "Wenn Sie das Tippen beenden, wird das Dokument gespeichert und nach kurzer Verzögerung neu erstellt."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1264
+#: setzer/dialogs/preferences/pages/page_build_system.py:1302
 msgid "Delay (seconds)"
 msgstr "Verzögerung (Sekunden)"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1266
+#: setzer/dialogs/preferences/pages/page_build_system.py:1304
 msgid "Shorter delays update the preview faster but use more CPU while typing."
 msgstr "Kürzere Verzögerungen aktualisieren die Vorschau schneller, verbrauchen beim Tippen jedoch mehr CPU-Leistung."
 
@@ -5406,715 +5456,695 @@ msgstr "Erstellungsprotokoll nach manueller Erstellung anzeigen"
 msgid "Show build log during auto-build"
 msgstr "Erstellungsprotokoll während der automatischen Erstellung anzeigen"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1292
-msgid "Only when errors occur"
-msgstr "Nur bei Fehlern"
-
-#: setzer/dialogs/preferences/pages/page_build_system.py:1293
-msgid "On errors and warnings"
-msgstr "Bei Fehlern und Warnungen"
-
-#: setzer/dialogs/preferences/pages/page_build_system.py:1294
-msgid "On errors, warnings and badboxes"
-msgstr "Bei Fehlern, Warnungen und Badboxes"
-
-#: setzer/dialogs/preferences/pages/page_build_system.py:1295
-#: setzer/dialogs/preferences/pages/page_editor.py:1085
-msgid "Never"
-msgstr "Nie"
-
-#: setzer/dialogs/preferences/pages/page_build_system.py:1301
+#: setzer/dialogs/preferences/pages/page_build_system.py:1329
 msgid "Embedded system commands"
 msgstr "Systembefehle einbetten"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1320
+#: setzer/dialogs/preferences/pages/page_build_system.py:1348
 msgid "Warning: enable this only if you have to. It can cause security problems when building files from untrusted sources."
 msgstr "Vorsicht: nur aktivieren, wenn es sein muss. Es kann zu Sicherheitsproblemen mit Dateien aus nicht vertrauenswürdiger Quelle kommen."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1328
+#: setzer/dialogs/preferences/pages/page_build_system.py:1356
 msgid "System commands"
 msgstr "Systembefehle"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1330
+#: setzer/dialogs/preferences/pages/page_build_system.py:1358
 msgid "Disable"
 msgstr "Deaktiviert"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1331
+#: setzer/dialogs/preferences/pages/page_build_system.py:1359
 msgid "Enable restricted \\write18{SHELL COMMAND}"
 msgstr "Eingeschränkt aktiviertes \\write18{SHELL COMMAND}"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1332
+#: setzer/dialogs/preferences/pages/page_build_system.py:1360
 msgid "Fully enable \\write18{SHELL COMMAND}"
 msgstr "Vollständig aktiviertes \\write18{SHELL COMMAND}"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1339
+#: setzer/dialogs/preferences/pages/page_build_system.py:1367
 msgid "Personal TeX tree"
 msgstr "Persönlicher TeX-Baum"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1340
+#: setzer/dialogs/preferences/pages/page_build_system.py:1368
 msgid "Directory with your own packages, classes and bibliography styles (kpathsea TEXMFHOME). Applied to every build; leave empty to use your environment or the TeX Live default (~/texmf)."
 msgstr "Verzeichnis mit Ihren eigenen Paketen, Klassen und Bibliographiestilen (kpathsea TEXMFHOME). Auf jeden Build angewendet; leer lassen, um Ihre Umgebung oder den TeX-Live-Standard (~/texmf) zu verwenden."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1342
+#: setzer/dialogs/preferences/pages/page_build_system.py:1370
 msgid "The Flatpak build reads ~/texmf and the standard document folders directly. A custom path outside them needs Flatseal or a flatpak override; the first-run guide has a copyable command."
 msgstr "Der Flatpak-Build liest ~/texmf und die Standard-Dokumentordner direkt. Ein eigener Pfad außerhalb davon braucht Flatseal oder einen Flatpak-Override; die Anleitung für die ersten Schritte enthält einen kopierbaren Befehl."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1347
+#: setzer/dialogs/preferences/pages/page_build_system.py:1375
 msgid "TEXMFHOME directory"
 msgstr "TEXMFHOME-Verzeichnis"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1348
+#: setzer/dialogs/preferences/pages/page_build_system.py:1376
 msgid "A leading \"~\" is expanded to your home folder. Example: ~/.texmf"
 msgstr "Ein führendes „~\" wird zu Ihrem Home-Verzeichnis erweitert. Beispiel: ~/.texmf"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:204
+#: setzer/dialogs/preferences/pages/page_editor.py:203
 msgid "Unavailable: install pyenchant and hunspell dictionaries to enable."
 msgstr "Nicht verfügbar: Installieren Sie pyenchant und hunspell-Wörterbücher, um dies zu aktivieren."
 
-#: setzer/dialogs/preferences/pages/page_editor.py:216
+#: setzer/dialogs/preferences/pages/page_editor.py:215
 msgid "Unavailable: install chktex to enable."
 msgstr "Nicht verfügbar: chktex installieren, um es zu aktivieren."
 
-#: setzer/dialogs/preferences/pages/page_editor.py:365
-msgid "Select previous suggestion"
-msgstr "Vorherigen Vorschlag auswählen"
-
-#: setzer/dialogs/preferences/pages/page_editor.py:366
-msgid "Select next suggestion"
-msgstr "Nächsten Vorschlag auswählen"
-
-#: setzer/dialogs/preferences/pages/page_editor.py:367
-msgid "Previous page"
-msgstr "Vorherige Seite"
-
-#: setzer/dialogs/preferences/pages/page_editor.py:368
-msgid "Next page"
-msgstr "Nächste Seite"
-
-#: setzer/dialogs/preferences/pages/page_editor.py:369
-msgid "Accept suggestion"
-msgstr "Vorschlag übernehmen"
-
-#: setzer/dialogs/preferences/pages/page_editor.py:370
-msgid "Dismiss popup"
-msgstr "Fenster schließen"
-
-#: setzer/dialogs/preferences/pages/page_editor.py:376
-msgid "Disabled"
-msgstr "Deaktiviert"
-
-#: setzer/dialogs/preferences/pages/page_editor.py:441
+#: setzer/dialogs/preferences/pages/page_editor.py:402
 msgid "Live TikZ preview is turned off."
 msgstr "Die Live-TikZ-Vorschau ist ausgeschaltet."
 
-#: setzer/dialogs/preferences/pages/page_editor.py:448
+#: setzer/dialogs/preferences/pages/page_editor.py:409
 msgid "Git integration is turned off."
 msgstr "Die Git-Integration ist ausgeschaltet."
 
-#: setzer/dialogs/preferences/pages/page_editor.py:454
+#: setzer/dialogs/preferences/pages/page_editor.py:415
 msgid "Disabled while the system fixed width font is used."
 msgstr "Deaktiviert, solange die Systemfestbreitenschrift verwendet wird."
 
-#: setzer/dialogs/preferences/pages/page_editor.py:482
-msgid "Press a shortcut… (Esc to cancel)"
-msgstr "Tastenkürzel drücken … (Esc zum Abbrechen)"
-
-#: setzer/dialogs/preferences/pages/page_editor.py:565
+#: setzer/dialogs/preferences/pages/page_editor.py:468
 msgid "Font size is too small; clamped to 6pt minimum."
 msgstr "Schriftgröße ist zu klein; auf mindestens 6 pt begrenzt."
 
-#: setzer/dialogs/preferences/pages/page_editor.py:567
+#: setzer/dialogs/preferences/pages/page_editor.py:470
 msgid "Font size is too large; clamped to 24pt maximum."
 msgstr "Schriftgröße ist zu groß; auf höchstens 24 pt begrenzt."
 
-#: setzer/dialogs/preferences/pages/page_editor.py:947
+#: setzer/dialogs/preferences/pages/page_editor.py:843
 msgid "Font"
 msgstr "Satzschrift"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:952
+#: setzer/dialogs/preferences/pages/page_editor.py:848
 msgid "Use the system fixed width font"
 msgstr "Die nichtproportionale Systemschrift verwenden"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:959
+#: setzer/dialogs/preferences/pages/page_editor.py:855
 msgid "Set editor font"
 msgstr "Editor-Schrift festlegen"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:964
+#: setzer/dialogs/preferences/pages/page_editor.py:860
 msgid "Line spacing"
 msgstr "Zeilenabstand"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:965
+#: setzer/dialogs/preferences/pages/page_editor.py:861
 msgid "Extra vertical space between lines in pixels."
 msgstr "Zusätzlicher vertikaler Abstand zwischen Zeilen in Pixeln."
 
-#: setzer/dialogs/preferences/pages/page_editor.py:971
+#: setzer/dialogs/preferences/pages/page_editor.py:867
 msgid "Tab stops"
 msgstr "Tabulatorstopps"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:975
+#: setzer/dialogs/preferences/pages/page_editor.py:871
 msgid "Insert spaces instead of tabs"
 msgstr "Leerzeichen statt Tabulatoren einfügen"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:976
+#: setzer/dialogs/preferences/pages/page_editor.py:872
 msgid "Use spaces when pressing Tab, instead of a tab character."
 msgstr "Beim Drücken von Tab Leerzeichen statt eines Tabulatorzeichens verwenden."
 
-#: setzer/dialogs/preferences/pages/page_editor.py:980
+#: setzer/dialogs/preferences/pages/page_editor.py:876
 msgid "Tab width"
 msgstr "Tabulatorenbreite"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:986
+#: setzer/dialogs/preferences/pages/page_editor.py:882
 msgid "Width of a tab character, in spaces."
 msgstr "Breite eines Tabulatorzeichens, in Leerzeichen."
 
-#: setzer/dialogs/preferences/pages/page_editor.py:997
+#: setzer/dialogs/preferences/pages/page_editor.py:893
 msgid "Maximum undo depth"
 msgstr "Maximale Rückgängig-Tiefe"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1000
+#: setzer/dialogs/preferences/pages/page_editor.py:896
 msgid "0 = unlimited. Lower values save memory for very large documents."
 msgstr "0 = unbegrenzt. Niedrigere Werte sparen Speicher bei sehr großen Dokumenten."
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1010
+#: setzer/dialogs/preferences/pages/page_editor.py:906
 msgid "Display"
 msgstr "Anzeige"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1014
+#: setzer/dialogs/preferences/pages/page_editor.py:910
 msgid "Show line numbers"
 msgstr "Zeilennummern anzeigen"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1018
+#: setzer/dialogs/preferences/pages/page_editor.py:914
 msgid "Show right margin guide"
 msgstr "Hilfslinie für rechten Rand anzeigen"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1022
+#: setzer/dialogs/preferences/pages/page_editor.py:918
 msgid "Right margin column"
 msgstr "Spalte für rechten Rand"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1025
+#: setzer/dialogs/preferences/pages/page_editor.py:921
 msgid "LaTeX documents are typically kept within 80 columns."
 msgstr "LaTeX-Dokumente bleiben typischerweise innerhalb von 80 Spalten."
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1031
+#: setzer/dialogs/preferences/pages/page_editor.py:927
 msgid "Highlight current line"
 msgstr "Aktuelle Zeile hervorheben"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1032
+#: setzer/dialogs/preferences/pages/page_editor.py:928
 msgid "Visually emphasize the line containing the cursor."
 msgstr "Die Zeile mit dem Cursor visuell hervorheben."
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1036
+#: setzer/dialogs/preferences/pages/page_editor.py:932
 msgid "Highlight matching brackets"
 msgstr "Übereinstimmende Klammern hervorheben"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1040
+#: setzer/dialogs/preferences/pages/page_editor.py:936
 msgid "Highlight matching \\begin/\\end"
 msgstr "Übereinstimmende \\begin/\\end hervorheben"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1044
+#: setzer/dialogs/preferences/pages/page_editor.py:940
 msgid "Show line endings"
 msgstr "Zeilenenden anzeigen"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1045
+#: setzer/dialogs/preferences/pages/page_editor.py:941
 msgid "Show ¶ at the end of each line."
 msgstr "¶ am Ende jeder Zeile anzeigen."
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1049
+#: setzer/dialogs/preferences/pages/page_editor.py:945
 msgid "Show whitespace"
 msgstr "Leerzeichen anzeigen"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1050
+#: setzer/dialogs/preferences/pages/page_editor.py:946
 msgid "Show · for spaces and → for tabs."
 msgstr "Leerzeichen als · und Tabulatoren als → anzeigen."
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1055
+#: setzer/dialogs/preferences/pages/page_editor.py:951
 msgid "Text flow"
 msgstr "Textfluss"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1059
+#: setzer/dialogs/preferences/pages/page_editor.py:955
 msgid "Enable line wrapping"
 msgstr "Zeilenumbruch aktivieren"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1060
+#: setzer/dialogs/preferences/pages/page_editor.py:956
 msgid "Wrap long lines instead of scrolling horizontally."
 msgstr "Lange Zeilen umbrechen statt horizontal zu scrollen."
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1064
+#: setzer/dialogs/preferences/pages/page_editor.py:960
 msgid "Enable code folding"
 msgstr "Code-Faltung aktivieren"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1065
+#: setzer/dialogs/preferences/pages/page_editor.py:961
 msgid "Allow collapsing blocks of code such as environments."
 msgstr "Das Einklappen von Codeblöcken wie Umgebungen erlauben."
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1069
+#: setzer/dialogs/preferences/pages/page_editor.py:965
 msgid "Enable sticky scroll for sections"
 msgstr "Fixiertes Scrollen für Abschnitte aktivieren"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1070
+#: setzer/dialogs/preferences/pages/page_editor.py:966
 msgid "Show the current section header at the top of the editor while scrolling."
 msgstr "Den aktuellen Abschnittsheader beim Scrollen oben im Editor anzeigen."
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1081
+#: setzer/dialogs/preferences/pages/page_editor.py:977
 #: setzer/document/search/search_viewgtk.py:296
 msgid "Search in selection"
 msgstr "In Auswahl suchen"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1083
+#: setzer/dialogs/preferences/pages/page_editor.py:979
 msgid "Limit find to the selected text."
 msgstr "Beschränkt die Suche auf den ausgewählten Text."
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1086
+#: setzer/dialogs/preferences/pages/page_editor.py:982
 msgid "Always"
 msgstr "Immer"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1087
+#: setzer/dialogs/preferences/pages/page_editor.py:983
 msgid "Multiple lines only"
 msgstr "Nur bei mehreren Zeilen"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1092
+#: setzer/dialogs/preferences/pages/page_editor.py:988
 msgid "Math preview"
 msgstr "Formelvorschau"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1096
+#: setzer/dialogs/preferences/pages/page_editor.py:992
 msgid "Math preview on hover"
 msgstr "Formelvorschau bei Mouseover"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1097
+#: setzer/dialogs/preferences/pages/page_editor.py:993
 msgid "Show a rendered preview of the formula under the mouse cursor."
 msgstr "Zeigt eine gerenderte Vorschau der Formel unter dem Mauszeiger an."
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1099
+#: setzer/dialogs/preferences/pages/page_editor.py:995
 msgid "Hover over a formula without holding any modifier key. Compiled with the configured LaTeX interpreter using this document's preamble; results are cached."
 msgstr "Fahren Sie ohne Zusatztaste über eine Formel, um sie zu sehen. Kompiliert mit dem eingestellten LaTeX-Interpreter und der Präambel des Dokuments; Ergebnisse werden zwischengespeichert."
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1107
+#: setzer/dialogs/preferences/pages/page_editor.py:1003
 msgid "Figure preview"
 msgstr "Abbildungsvorschau"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1111
+#: setzer/dialogs/preferences/pages/page_editor.py:1007
 msgid "Live TikZ preview"
 msgstr "Live-TikZ-Vorschau"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1112
+#: setzer/dialogs/preferences/pages/page_editor.py:1008
 msgid "Render the tikzpicture under the cursor in the preview sidebar."
 msgstr "Die tikzpicture unter dem Cursor in der Vorschau-Seitenleiste rendern."
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1114
+#: setzer/dialogs/preferences/pages/page_editor.py:1010
 msgid "When the cursor is inside a tikzpicture and you stop typing, the figure is compiled with the root document's preamble and shown in the preview sidebar. The sidebar's file icon switches to this mode; results are cached, so repeated edits are fast."
 msgstr "Befindet sich der Cursor innerhalb einer tikzpicture und Sie hören auf zu tippen, wird die Abbildung mit der Präambel des Hauptdokuments kompiliert und in der Vorschau-Seitenleiste angezeigt. Das Dateisymbol der Seitenleiste wechselt in diesen Modus; Ergebnisse werden zwischengespeichert, daher ist wiederholtes Bearbeiten schnell."
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1121
+#: setzer/dialogs/preferences/pages/page_editor.py:1017
 msgid "Delay before compiling (seconds)"
 msgstr "Verzögerung vor dem Kompilieren (Sekunden)"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1122
+#: setzer/dialogs/preferences/pages/page_editor.py:1018
 msgid "Wait time after the last keystroke."
 msgstr "Wartezeit nach der letzten Eingabe."
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1131
+#: setzer/dialogs/preferences/pages/page_editor.py:1027
 msgid "Linting"
 msgstr "Echtzeitprüfung"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1135
+#: setzer/dialogs/preferences/pages/page_editor.py:1031
 msgid "Real-time linting (chktex)"
 msgstr "Echtzeitprüfung (chktex)"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1137
+#: setzer/dialogs/preferences/pages/page_editor.py:1033
 msgid "Run chktex in the background and underline possible problems"
 msgstr "chktex im Hintergrund ausführen und mögliche Probleme unterstreichen"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1141
+#: setzer/dialogs/preferences/pages/page_editor.py:1037
 msgid "Spell checking"
 msgstr "Rechtschreibprüfung"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1145
+#: setzer/dialogs/preferences/pages/page_editor.py:1041
 msgid "Check spelling as you type"
 msgstr "Rechtschreibung beim Tippen prüfen"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1148
+#: setzer/dialogs/preferences/pages/page_editor.py:1044
 msgid "Commands, math and verbatim regions are skipped. Right-click a marked word for suggestions."
 msgstr "Befehle, Mathe- und verbatim-Bereiche werden übersprungen. Klicken Sie mit der rechten Maustaste auf ein markiertes Wort, um Vorschläge zu erhalten."
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1154
+#: setzer/dialogs/preferences/pages/page_editor.py:1050
 msgid "Dictionary used for spell checking"
 msgstr "Für die Rechtschreibprüfung verwendetes Wörterbuch"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1156
+#: setzer/dialogs/preferences/pages/page_editor.py:1052
 msgid "Additional languages can be installed via hunspell/aspell packages."
 msgstr "Weitere Sprachen lassen sich über hunspell-/aspell-Pakete installieren."
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1160
+#: setzer/dialogs/preferences/pages/page_editor.py:1056
 msgid "Manage words"
 msgstr "Wörter verwalten"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1162
+#: setzer/dialogs/preferences/pages/page_editor.py:1058
 msgid "View and edit ignored words and your user dictionary"
 msgstr "Ignorierte Wörter und Ihr Benutzerwörterbuch ansehen und bearbeiten"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1172
+#: setzer/dialogs/preferences/pages/page_editor.py:1069
 msgid "Interface elements"
 msgstr "Oberflächenelemente"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1176
+#: setzer/dialogs/preferences/pages/page_editor.py:1073
 msgid "Show shortcuts bar"
 msgstr "Kurzzeichenleiste anzeigen"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1180
+#: setzer/dialogs/preferences/pages/page_editor.py:1077
 msgid "Show tab bar"
 msgstr "Registerleiste anzeigen"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1183
+#: setzer/dialogs/preferences/pages/page_editor.py:1080
 msgid "Hidden automatically when only one document is open."
 msgstr "Wird automatisch ausgeblendet, wenn nur ein Dokument geöffnet ist."
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1189
+#: setzer/dialogs/preferences/pages/page_editor.py:1086
 msgid "Auto save"
 msgstr "Automatisches Speichern"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1193
+#: setzer/dialogs/preferences/pages/page_editor.py:1090
 msgid "Enable auto save (crash recovery)"
 msgstr "Automatisches Speichern aktivieren (Absturzwiederherstellung)"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1194
+#: setzer/dialogs/preferences/pages/page_editor.py:1091
 msgid "Periodically save buffer to a temp file for crash recovery"
 msgstr "Puffer regelmäßig in einer temporären Datei für die Absturzwiederherstellung speichern"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1198
+#: setzer/dialogs/preferences/pages/page_editor.py:1095
 msgid "Auto save interval (seconds)"
 msgstr "Intervall für automatisches Speichern (Sekunden)"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1205
+#: setzer/dialogs/preferences/pages/page_editor.py:1102
 msgid "External changes"
 msgstr "Externe Änderungen"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1209
+#: setzer/dialogs/preferences/pages/page_editor.py:1106
 msgid "Automatically reload changed files"
 msgstr "Geänderte Dateien automatisch neu laden"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1214
+#: setzer/dialogs/preferences/pages/page_editor.py:1111
 msgid "Reload files modified by external applications without prompting. Files with unsaved changes always ask first."
 msgstr "Von externen Programmen geänderte Dateien werden ohne Nachfrage neu geladen. Dateien mit ungespeicherten Änderungen werden immer zuerst gefragt."
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1222
+#: setzer/dialogs/preferences/pages/page_editor.py:1119
 msgid "Git integration"
 msgstr "Git-Integration"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1226
+#: setzer/dialogs/preferences/pages/page_editor.py:1123
 msgid "Enable Git integration"
 msgstr "Git-Integration aktivieren"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1227
+#: setzer/dialogs/preferences/pages/page_editor.py:1124
 msgid "Detect repositories and run git commands for open documents"
 msgstr "Repositories erkennen und Git-Befehle für offene Dokumente ausführen"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1231
+#: setzer/dialogs/preferences/pages/page_editor.py:1128
 msgid "Show change marks in the line number column"
 msgstr "Änderungsmarkierungen in der Zeilennummernspalte anzeigen"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1232
+#: setzer/dialogs/preferences/pages/page_editor.py:1129
 msgid "Added, modified and deleted lines relative to HEAD"
 msgstr "Hinzugefügte, geänderte und gelöschte Zeilen relativ zu HEAD"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1236
+#: setzer/dialogs/preferences/pages/page_editor.py:1133
 msgid "Show the Git sidebar panel"
 msgstr "Git-Seitenleistenpanel anzeigen"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1240
+#: setzer/dialogs/preferences/pages/page_editor.py:1137
 msgid "Branch status, recent commits, and pull / commit / push actions"
 msgstr "Branch-Status, letzte Commits sowie Pull-, Commit- und Push-Aktionen"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1245
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:181
+#: setzer/dialogs/preferences/pages/page_editor.py:1142
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:246
 msgid "New document"
 msgstr "Neues LaTeX-Dokument"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1249
+#: setzer/dialogs/preferences/pages/page_editor.py:1146
 msgid "Default encoding"
 msgstr "Voreingestellte Kodierung"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1252
+#: setzer/dialogs/preferences/pages/page_editor.py:1149
 msgid "UTF-8 is the recommended choice for cross-platform collaboration."
 msgstr "Für plattformübergreifende Zusammenarbeit wird UTF-8 empfohlen."
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1254
+#: setzer/dialogs/preferences/pages/page_editor.py:1151
 msgid "UTF-8"
 msgstr "UTF-8"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1255
+#: setzer/dialogs/preferences/pages/page_editor.py:1152
 msgid "ISO-8859-1"
 msgstr "ISO-8859-1"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1256
+#: setzer/dialogs/preferences/pages/page_editor.py:1153
 msgid "Windows-1252"
 msgstr "Windows-1252"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1257
+#: setzer/dialogs/preferences/pages/page_editor.py:1154
 msgid "UTF-16"
 msgstr "UTF-16"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1263
+#: setzer/dialogs/preferences/pages/page_editor.py:1160
 msgid "Default line ending"
 msgstr "Voreingestelltes Zeilenende"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1265
+#: setzer/dialogs/preferences/pages/page_editor.py:1162
 msgid "LF (Unix)"
 msgstr "LF (Unix)"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1266
+#: setzer/dialogs/preferences/pages/page_editor.py:1163
 msgid "CRLF (Windows)"
 msgstr "CRLF (Windows)"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1267
+#: setzer/dialogs/preferences/pages/page_editor.py:1164
 msgid "CR (old macOS)"
 msgstr "CR (altes macOS)"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1274
+#: setzer/dialogs/preferences/pages/page_editor.py:1172
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:216
 msgid "Autocomplete"
 msgstr "Auto-Vervollständigung"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1278
+#: setzer/dialogs/preferences/pages/page_editor.py:1176
 msgid "Suggest matching LaTeX commands"
 msgstr "Passende LaTeX-Befehle vorschlagen"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1279
+#: setzer/dialogs/preferences/pages/page_editor.py:1177
 msgid "Show a completion popup as you type LaTeX commands."
 msgstr "Beim Eingeben von LaTeX-Befehlen ein Vervollständigungsfenster anzeigen."
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1283
-msgid "Manual trigger key"
-msgstr "Taste für manuelle Auslösung"
-
-#: setzer/dialogs/preferences/pages/page_editor.py:1284
-msgid "Press to capture a shortcut that opens the completion popup."
-msgstr "Drücken Sie ein Tastenkürzel, das das Vervollständigungsfenster öffnen soll."
-
-#: setzer/dialogs/preferences/pages/page_editor.py:1291
-msgid "Completion navigation"
-msgstr "Navigation in der Vervollständigung"
-
-#: setzer/dialogs/preferences/pages/page_editor.py:1292
-msgid "Keys used to move and confirm within the completion popup."
-msgstr "Tasten zum Navigieren und Bestätigen im Vervollständigungsfenster."
-
-#: setzer/dialogs/preferences/pages/page_editor.py:1302
+#: setzer/dialogs/preferences/pages/page_editor.py:1186
 msgid "Smart typing"
 msgstr "Intelligentes Tippen"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1306
+#: setzer/dialogs/preferences/pages/page_editor.py:1190
 msgid "Automatically add LaTeX quotation marks"
 msgstr "Automatisch LaTeX-Anführungszeichen hinzufügen"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1307
+#: setzer/dialogs/preferences/pages/page_editor.py:1191
 msgid "Replace a typed \" with `` or '', depending on what precedes the cursor."
 msgstr "Ein eingegebenes \" wird je nach Zeichen vor dem Cursor durch `` oder '' ersetzt."
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1311
+#: setzer/dialogs/preferences/pages/page_editor.py:1195
 msgid "Automatically brace subscripts and superscripts"
 msgstr "Tief- und Hochstellung automatisch in geschweifte Klammern setzen"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1312
+#: setzer/dialogs/preferences/pages/page_editor.py:1196
 #, python-brace-format
 msgid "Turn x_12 into x_{12} while typing in math."
 msgstr "Beim Tippen in Formeln wird x_12 automatisch in x_{12} umgewandelt."
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1316
+#: setzer/dialogs/preferences/pages/page_editor.py:1200
 msgid "Brackets and blocks"
 msgstr "Klammern und Blöcke"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1320
+#: setzer/dialogs/preferences/pages/page_editor.py:1204
 msgid "Automatically add closing brackets"
 msgstr "Automatisch schließende Klammern hinzufügen"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1321
+#: setzer/dialogs/preferences/pages/page_editor.py:1205
 msgid "Insert a matching closing bracket when you type an opening one."
 msgstr "Eine passende schließende Klammer einfügen, wenn Sie eine öffnende eingeben."
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1327
+#: setzer/dialogs/preferences/pages/page_editor.py:1211
 msgid "Wrap selection in brackets"
 msgstr "Auswahl in Klammern einschließen"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1329
+#: setzer/dialogs/preferences/pages/page_editor.py:1213
 msgid "When you type an opening bracket with text selected, wrap the selection instead of replacing it."
 msgstr "Wenn Sie eine öffnende Klammer eingeben, während Text ausgewählt ist, wird die Auswahl eingeschlossen statt ersetzt."
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1334
+#: setzer/dialogs/preferences/pages/page_editor.py:1218
 msgid "Jump over closing brackets with Tab"
 msgstr "Mit Tab über schließende Klammern springen"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1335
+#: setzer/dialogs/preferences/pages/page_editor.py:1219
 msgid "Press Tab to move past an automatically inserted closing bracket."
 msgstr "Drücken Sie Tab, um eine automatisch eingefügte schließende Klammer zu überspringen."
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1339
+#: setzer/dialogs/preferences/pages/page_editor.py:1223
 msgid "Update matching begin / end blocks"
 msgstr "Zusammengehörige begin-/end-Blöcke aktualisieren"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1340
+#: setzer/dialogs/preferences/pages/page_editor.py:1224
 msgid "Keep matching \\begin{} / \\end{} blocks in sync when you edit one."
 msgstr "Zueinander passende \\begin{}- und \\end{}-Blöcke beim Bearbeiten eines davon synchron halten."
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1344
+#: setzer/dialogs/preferences/pages/page_editor.py:1228
 msgid "Automatically add matching \\end{}"
 msgstr "Passendes \\end{} automatisch hinzufügen"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1345
+#: setzer/dialogs/preferences/pages/page_editor.py:1229
 msgid "When you type \\begin{, automatically insert the matching \\end{} (use Tab to jump to the content placeholder)."
 msgstr "Beim Eingeben von \\begin{ automatisch das passende \\end{} einfügen (mit Tab zum Inhaltsplatzhalter springen)."
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1351
+#: setzer/dialogs/preferences/pages/page_editor.py:1235
 msgid "Multi-cursor"
 msgstr "Mehrfachcursor"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1355
+#: setzer/dialogs/preferences/pages/page_editor.py:1239
 msgid "Multi-cursor editing"
 msgstr "Mehrfachcursor-Bearbeitung"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1357
+#: setzer/dialogs/preferences/pages/page_editor.py:1241
 msgid "Place multiple cursors and edit them simultaneously."
 msgstr "Mehrere Cursor platzieren und gleichzeitig bearbeiten."
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1365
+#: setzer/dialogs/preferences/pages/page_editor.py:1249
 msgid "Alt+Click to add or remove a cursor"
 msgstr "Alt+Klick, um einen Cursor hinzuzufügen oder zu entfernen"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1366
+#: setzer/dialogs/preferences/pages/page_editor.py:1250
 msgid "Alt+Drag column selection"
 msgstr "Alt+Ziehen für Spaltenauswahl"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1367
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:249
+#: setzer/dialogs/preferences/pages/page_editor.py:1251
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:316
 msgid "Select next occurrence"
 msgstr "Nächsten Treffer auswählen"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1368
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:250
+#: setzer/dialogs/preferences/pages/page_editor.py:1252
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:317
 msgid "Select all occurrences"
 msgstr "Alle Treffer auswählen"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1371
+#: setzer/dialogs/preferences/pages/page_editor.py:1255
 msgid "Escape clears extra cursors"
 msgstr "Escape löscht zusätzliche Cursor"
 
-#: setzer/dialogs/preferences/pages/page_editor.py:1372
+#: setzer/dialogs/preferences/pages/page_editor.py:1256
 msgid "Edit at all cursors"
 msgstr "An allen Cursor bearbeiten"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:134
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:148
 msgid "Other"
 msgstr "Sonstige"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:182
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:204
+msgid "Manual trigger key"
+msgstr "Taste für manuelle Auslösung"
+
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:205
+msgid "Press to capture a shortcut that opens the completion popup."
+msgstr "Drücken Sie ein Tastenkürzel, das das Vervollständigungsfenster öffnen soll."
+
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:206
+msgid "Select previous suggestion"
+msgstr "Vorherigen Vorschlag auswählen"
+
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:207
+msgid "Select next suggestion"
+msgstr "Nächsten Vorschlag auswählen"
+
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:208
+msgid "Previous page"
+msgstr "Vorherige Seite"
+
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:209
+msgid "Next page"
+msgstr "Nächste Seite"
+
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:210
+msgid "Accept suggestion"
+msgstr "Vorschlag übernehmen"
+
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:211
+msgid "Dismiss popup"
+msgstr "Fenster schließen"
+
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:218
+msgid "Keys used to move and confirm within the completion popup."
+msgstr "Tasten zum Navigieren und Bestätigen im Vervollständigungsfenster."
+
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:247
 msgid "Open document"
 msgstr "Dokument öffnen"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:184
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:249
 msgid "Save as"
 msgstr "Speichern unter"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:186
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:251
 #: setzer/popovers/document_switcher/document_switcher_viewgtk.py:236
 #: setzer/popovers/document_switcher/document_switcher_viewgtk.py:237
 msgid "Close document"
 msgstr "Schließen"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:187
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:252
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:173
 msgid "Quit"
 msgstr "Beenden"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:190
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:255
 msgid "Switch document"
 msgstr "Dokument wechseln"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:191
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:256
 msgid "Show document chooser"
 msgstr "Dokumentauswahl anzeigen"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:197
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:262
 msgid "Find next"
 msgstr "Nächster Treffer"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:198
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:263
 msgid "Find previous"
 msgstr "Vorheriger Treffer"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:199
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:264
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:187
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:286
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:287
 msgid "Help"
 msgstr "Hilfe"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:200
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:265
+msgid "Left sidebar"
+msgstr "Linke Seitenleiste"
+
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:266
+msgid "Right sidebar"
+msgstr "Rechte Seitenleiste"
+
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:267
 msgid "Document structure"
 msgstr "Dokumentstruktur"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:201
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:268
 msgid "Symbols"
 msgstr "Verschiedene Symbole"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:202
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:269
 msgid "Save and build"
 msgstr "Speichern und erstellen"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:204
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:271
 msgid "Forward sync"
 msgstr "Vorwärts"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:205
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:272
 #: setzer/workspace/headerbar/headerbar_viewgtk.py:122
 #: setzer/workspace/headerbar/headerbar_viewgtk.py:124
 #: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:574
 msgid "Build log"
 msgstr "Erstellungsprotokoll"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:207
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1532
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:274
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1564
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:214
 msgid "Fullscreen PDF preview"
 msgstr "PDF-Vorschau im Vollbild"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:208
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:275
 msgid "Diff view"
 msgstr "Diff-Ansicht"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:209
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:276
 msgid "Command palette"
 msgstr "Befehlspalette"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:210
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:277
 msgid "Hamburger menu"
 msgstr "Hauptmenü"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:211
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:278
 msgid "Context menu"
 msgstr "Kontextmenü"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:217
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:284
 msgid "Select all"
 msgstr "Alles auswählen"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:218
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:285
 msgid "Toggle comment"
 msgstr "Kommentar umschalten"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:219
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:286
 msgid "Delete line"
 msgstr "Zeile löschen"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:220
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:287
 msgid "Duplicate line"
 msgstr "Zeile duplizieren"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:221
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:288
 msgid "Move line up"
 msgstr "Zeile nach oben verschieben"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:222
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:289
 msgid "Move line down"
 msgstr "Zeile nach unten verschieben"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:224
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:291
 #: setzer/popovers/shortcutsbar/math_menu.py:76
 #: setzer/popovers/shortcutsbar/text_menu.py:52
 #: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:521
@@ -6123,7 +6153,7 @@ msgstr "Zeile nach unten verschieben"
 msgid "Bold"
 msgstr "fett"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:225
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:292
 #: setzer/popovers/shortcutsbar/math_menu.py:77
 #: setzer/popovers/shortcutsbar/text_menu.py:53
 #: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:538
@@ -6132,230 +6162,242 @@ msgstr "fett"
 msgid "Italic"
 msgstr "kursiv"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:226
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:293
 #: setzer/popovers/shortcutsbar/text_menu.py:54
 msgid "Underline"
 msgstr "unterstrichen"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:227
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:294
 #: setzer/popovers/shortcutsbar/math_menu.py:80
 #: setzer/popovers/shortcutsbar/text_menu.py:56
 msgid "Typewriter"
 msgstr "Schreibmaschine"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:228
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:295
 msgid "Emphasized"
 msgstr "Hervorgehoben"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:232
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:299
 msgid "Inline math"
 msgstr "Inline-Mathe"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:233
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:300
 msgid "Display math"
 msgstr "Display-Mathe"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:245
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:312
 msgid "Close all documents"
 msgstr "Alle schließen"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:246
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:313
 msgid "Restore session"
 msgstr "Sitzung wiederherstellen"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:247
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:314
 msgid "Reopen last closed document"
 msgstr "Zuletzt geschlossenes Dokument erneut öffnen"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:248
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:315
 msgid "Pin tab"
 msgstr "Tab anheften"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:253
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:320
 msgid "Clear multi-cursor"
 msgstr "Mehrfachcursor löschen"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:254
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:321
 msgid "Add AI annotation"
 msgstr "KI-Anmerkung hinzufügen"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:255
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:322
 msgid "Send selection to agent"
 msgstr "Auswahl an den Agenten senden"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:269
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:336
 msgid "Save and build PDF"
 msgstr "Speichern und PDF erstellen"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:271
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:338
 msgid "Sync PDF position to editor"
 msgstr "PDF-Position mit Editor synchronisieren"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:272
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:339
 msgid "Zoom in the whole application"
 msgstr "Gesamte Anwendung vergrößern"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:273
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:340
 msgid "Zoom out the whole application"
 msgstr "Gesamte Anwendung verkleinern"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:274
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:341
 msgid "Reset the application zoom to 100%"
 msgstr "Anwendungszoom auf 100 % zurücksetzen"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:275
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:342
 msgid "Toggle help panel"
 msgstr "Hilfe anzeigen / verbergen"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:278
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:343
+#: setzer/workspace/headerbar/headerbar_viewgtk.py:66
+#: setzer/workspace/headerbar/headerbar_viewgtk.py:69
+msgid "Toggle left sidebar (Document Structure / Symbols)"
+msgstr "Linke Seitenleiste ein-/ausblenden (Dokumentstruktur / Symbole)"
+
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:344
+#: setzer/workspace/headerbar/headerbar_viewgtk.py:111
+#: setzer/workspace/headerbar/headerbar_viewgtk.py:114
+msgid "Toggle right sidebar (PDF Preview / Help)"
+msgstr "Rechte Seitenleiste ein-/ausblenden (PDF-Vorschau / Hilfe)"
+
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:347
 msgid "Toggle build log panel"
 msgstr "Erstellungsprotokoll-Panel ein-/ausblenden"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:280
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:349
 msgid "Show the PDF preview across the whole window"
 msgstr "Die PDF-Vorschau über das ganze Fenster zeigen"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:281
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:350
 msgid "Toggle the Diff view of document changes"
 msgstr "Diff-Ansicht der Dokumentänderungen umschalten"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:282
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:351
 msgid "Search and run application commands"
 msgstr "Anwendungsbefehle suchen und ausführen"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:283
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:352
 msgid "Comment/uncomment lines"
 msgstr "Zeile aus- / entkommentieren"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:285
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:354
 msgid "Select the next occurrence of the selected text or word (multi-cursor)"
 msgstr "Den nächsten Treffer des ausgewählten Textes oder Wortes auswählen (Mehrfachcursor)"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:286
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:355
 msgid "Select all occurrences of the selected text or word (multi-cursor)"
 msgstr "Alle Treffer des ausgewählten Textes oder Wortes auswählen (Mehrfachcursor)"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:287
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:356
 msgid "Add a cursor on the line above (multi-cursor)"
 msgstr "Einen Cursor in der Zeile oberhalb hinzufügen (Mehrfachcursor)"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:288
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:357
 msgid "Add a cursor on the line below (multi-cursor)"
 msgstr "Einen Cursor in der Zeile unterhalb hinzufügen (Mehrfachcursor)"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:289
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:358
 msgid "Clear all additional cursors (multi-cursor)"
 msgstr "Alle zusätzlichen Cursor löschen (Mehrfachcursor)"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:290
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:359
 msgid "Annotate the selected text for the AI agent"
 msgstr "Den ausgewählten Text für den KI-Agenten annotieren"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:291
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:360
 msgid "Send the selected text to the AI agent immediately"
 msgstr "Den ausgewählten Text sofort an den KI-Agenten senden"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:300
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:369
 msgid "Not set"
 msgstr "Nicht festgelegt"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:310
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:386
 msgid "Press shortcut…"
 msgstr "Tastenkombination drücken…"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:314
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:390
 msgid "Press desired key combination, or Escape to cancel"
 msgstr "Gewünschte Tastenkombination drücken oder Escape zum Abbrechen"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:380
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:418
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:480
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:518
 msgid "Shortcut already in use"
 msgstr "Tastenkürzel bereits vergeben"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:381
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:481
 #, python-brace-format
 msgid "“{shortcut}” is reserved for “{function}”, which cannot be rebound. Choose a different key combination."
 msgstr "„{shortcut}“ ist für „{function}“ reserviert und kann nicht umgebunden werden. Wählen Sie eine andere Tastenkombination."
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:419
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:519
 #, python-brace-format
 msgid "This shortcut is currently assigned to \"{other}\". Reassigning it will remove the shortcut from that action."
 msgstr "Dieses Tastenkürzel ist derzeit „{other}“ zugewiesen. Bei Neuzuweisung wird das Kürzel von dieser Aktion entfernt."
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:422
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:522
 msgid "Reassign"
 msgstr "Neu zuweisen"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:524
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:637
 msgid "Import keyboard shortcuts"
 msgstr "Tastenkürzel importieren"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:527
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:669
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:640
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:782
 #: setzer/dialogs/preferences/pages/page_snippets.py:253
 msgid "JSON files"
 msgstr "JSON-Dateien"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:577
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:690
 #, python-brace-format
 msgid "Failed to import shortcuts: {error}"
 msgstr "Import der Tastenkürzel fehlgeschlagen: {error}"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:626
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:739
 #, python-brace-format
 msgid "Imported {n} shortcuts, skipped {m} unknown actions and {k} invalid shortcuts."
 msgstr "{n} Tastenkürzel importiert, {m} unbekannte Aktionen und {k} ungültige Tastenkürzel übersprungen."
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:630
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:743
 #, python-brace-format
 msgid "Imported {n} shortcuts, skipped {m} unknown actions."
 msgstr "{n} Tastenkürzel importiert, {m} unbekannte Aktionen übersprungen."
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:633
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:746
 #, python-brace-format
 msgid "Imported {n} shortcuts, skipped {m} invalid shortcuts."
 msgstr "{n} Tastenkürzel importiert, {m} ungültige Tastenkürzel übersprungen."
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:636
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:749
 #, python-brace-format
 msgid "Imported {n} shortcuts"
 msgstr "{n} Tastenkürzel importiert"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:643
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:756
 #, python-brace-format
 msgid "The imported file conflicts with existing or other imported shortcuts ({n} conflict(s)). Proceeding will assign each conflicting shortcut to the imported action and clear it from the other action(s)."
 msgstr "Die importierte Datei steht in Konflikt mit vorhandenen oder anderen importierten Tastenkürzeln ({n} Konflikt(e)). Beim Fortfahren wird jedes konfliktbehaftete Tastenkürzel der importierten Aktion zugewiesen und bei den anderen Aktionen entfernt."
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:648
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:761
 msgid "Shortcut conflicts in import"
 msgstr "Konflikte beim Import von Tastenkürzeln"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:651
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:764
 msgid "Import and resolve"
 msgstr "Importieren und Konflikte lösen"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:666
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:779
 msgid "Export keyboard shortcuts"
 msgstr "Tastenkürzel exportieren"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:691
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:804
 #, python-brace-format
 msgid "Failed to export shortcuts: {error}"
 msgstr "Export der Tastenkürzel fehlgeschlagen: {error}"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:713
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:826
 msgid "Keyboard shortcuts"
 msgstr "Tastenkürzel"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:722
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:835
 msgid "Click a shortcut button to change it. Press Escape to cancel."
 msgstr "Klicken Sie auf eine Tastenkürzel-Schaltfläche, um es zu ändern. Escape zum Abbrechen."
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:725
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:838
 msgid "Export shortcuts"
 msgstr "Tastenkürzel exportieren"
 
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:732
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:845
 msgid "Import shortcuts"
 msgstr "Tastenkürzel importieren"
 
@@ -6811,53 +6853,54 @@ msgstr "Sitzung speichern"
 msgid "Failed to save session"
 msgstr "Sitzung konnte nicht gespeichert werden"
 
-#: setzer/dialogs/spellchecking_words/spellchecking_words.py:85
+#: setzer/dialogs/spellchecking_words/spellchecking_words.py:60
+msgid "Could not save the user dictionary."
+msgstr "Das Benutzerwörterbuch konnte nicht gespeichert werden."
+
+#: setzer/dialogs/spellchecking_words/spellchecking_words.py:90
 msgid "Your user dictionary is empty."
 msgstr "Ihr Benutzerwörterbuch ist leer."
 
-#: setzer/dialogs/spellchecking_words/spellchecking_words.py:87
+#: setzer/dialogs/spellchecking_words/spellchecking_words.py:92
 msgid "Remove from dictionary"
 msgstr "Aus Wörterbuch entfernen"
 
-#: setzer/dialogs/spellchecking_words/spellchecking_words.py:109
+#: setzer/dialogs/spellchecking_words/spellchecking_words.py:114
 msgid "No words ignored this session."
 msgstr "In dieser Sitzung wurden keine Wörter ignoriert."
 
-#: setzer/dialogs/spellchecking_words/spellchecking_words.py:111
+#: setzer/dialogs/spellchecking_words/spellchecking_words.py:116
 msgid "Stop ignoring"
 msgstr "Nicht mehr ignorieren"
 
-#: setzer/dialogs/spellchecking_words/spellchecking_words_viewgtk.py:39
-msgid "Spell Checking Words"
-msgstr "Rechtschreibprüfung: Wörter"
-
-#: setzer/dialogs/spellchecking_words/spellchecking_words_viewgtk.py:46
-msgid "_Save"
-msgstr "_Speichern"
-
-#: setzer/dialogs/spellchecking_words/spellchecking_words_viewgtk.py:60
+#: setzer/dialogs/spellchecking_words/spellchecking_words_viewgtk.py:36
 msgid "User Dictionary"
 msgstr "Benutzerwörterbuch"
 
-#: setzer/dialogs/spellchecking_words/spellchecking_words_viewgtk.py:62
+#: setzer/dialogs/spellchecking_words/spellchecking_words_viewgtk.py:38
 msgid "Words stored permanently in your personal dictionary. They are saved to a file and will never be marked as misspelled."
 msgstr "Wörter, die dauerhaft in Ihrem persönlichen Wörterbuch gespeichert werden. Sie werden in einer Datei gesichert und nie als falsch geschrieben markiert."
 
-#: setzer/dialogs/spellchecking_words/spellchecking_words_viewgtk.py:66
+#: setzer/dialogs/spellchecking_words/spellchecking_words_viewgtk.py:42
 msgid "Add a word"
 msgstr "Wort hinzufügen"
 
-#: setzer/dialogs/spellchecking_words/spellchecking_words_viewgtk.py:67
+#: setzer/dialogs/spellchecking_words/spellchecking_words_viewgtk.py:43
 msgid "Add"
 msgstr "Hinzufügen"
 
-#: setzer/dialogs/spellchecking_words/spellchecking_words_viewgtk.py:77
+#: setzer/dialogs/spellchecking_words/spellchecking_words_viewgtk.py:55
 msgid "Ignored Words"
 msgstr "Ignorierte Wörter"
 
-#: setzer/dialogs/spellchecking_words/spellchecking_words_viewgtk.py:79
+#: setzer/dialogs/spellchecking_words/spellchecking_words_viewgtk.py:57
 msgid "Words ignored for the current session. They are not saved and will be checked again after restart."
 msgstr "Wörter, die für die aktuelle Sitzung ignoriert werden. Sie werden nicht gespeichert und nach einem Neustart wieder geprüft."
+
+#: setzer/dialogs/spellchecking_words/spellchecking_words_viewgtk.py:66
+#: setzer/dialogs/spellchecking_words/spellchecking_words_viewgtk.py:70
+msgid "Spell Checking Words"
+msgstr "Rechtschreibprüfung: Wörter"
 
 #: setzer/dialogs/update_page/update_page.py:51
 #: setzer/dialogs/update_page/update_page.py:108
@@ -7093,13 +7136,13 @@ msgstr "Der ausgewählte BibTeX-Pfad ist keine reguläre Datei"
 msgid "The bibliography changed outside NeoSetzer"
 msgstr "Die Bibliographie wurde außerhalb von NeoSetzer geändert"
 
-#: setzer/document/build_system/build_system.py:434
+#: setzer/document/build_system/build_system.py:433
 #: setzer/document/preview/preview.py:2630
-#: setzer/workspace/actions/actions.py:1916
+#: setzer/workspace/actions/actions.py:1924
 msgid "Sync data is being updated in the background. Try again in a moment."
 msgstr "Sync-Daten werden im Hintergrund aktualisiert. Bitte versuchen Sie es gleich erneut."
 
-#: setzer/document/build_system/build_system.py:768
+#: setzer/document/build_system/build_system.py:770
 msgid "Previous build cancelled"
 msgstr "Vorherige Erstellung abgebrochen"
 
@@ -7186,7 +7229,7 @@ msgstr "Durchlauf {}"
 msgid "Could not save document: {error}"
 msgstr "Das Dokument konnte nicht gespeichert werden: {error}"
 
-#: setzer/document/document_controller.py:395
+#: setzer/document/document_controller.py:396
 msgid "No PDF available for forward sync. Build the document first."
 msgstr "Keine PDF für die Vorwärtssynchronisation verfügbar. Erstellen Sie das Dokument zuerst."
 
@@ -7352,41 +7395,41 @@ msgstr "Gesetzt"
 msgid "No typeset crop available"
 msgstr "Kein gesetzter Ausschnitt verfügbar"
 
-#: setzer/document/preview/preview_controller.py:709
+#: setzer/document/preview/preview_controller.py:720
 msgid "Reverted in the file on disk. This one cannot be undone with Ctrl+Z because the file was not open."
 msgstr "In die Datei auf der Festplatte zurückgeschrieben. Diese Aktion lässt sich nicht mit Strg+Z rückgängig machen, da die Datei nicht geöffnet war."
 
-#: setzer/document/preview/preview_controller.py:714
+#: setzer/document/preview/preview_controller.py:725
 msgid "Could not locate this block in the current text — nothing was changed."
 msgstr "Dieser Block ließ sich im aktuellen Text nicht finden — nichts wurde geändert."
 
-#: setzer/document/preview/preview_controller.py:716
+#: setzer/document/preview/preview_controller.py:727
 msgid "The document is not editable right now."
 msgstr "Das Dokument ist derzeit nicht bearbeitbar."
 
-#: setzer/document/preview/preview_controller.py:839
-#: setzer/document/preview/preview_controller.py:1124
+#: setzer/document/preview/preview_controller.py:850
+#: setzer/document/preview/preview_controller.py:1189
 msgid "Hold Ctrl and click to open this link"
 msgstr "Strg gedrückt halten und klicken, um diesen Link zu öffnen"
 
-#: setzer/document/preview/preview_controller.py:841
+#: setzer/document/preview/preview_controller.py:852
 #, python-brace-format
 msgid "Go to page {n}"
 msgstr "Zu Seite {n} springen"
 
-#: setzer/document/preview/preview_controller.py:1163
+#: setzer/document/preview/preview_controller.py:1228
 msgid "Could not open link"
 msgstr "Link konnte nicht geöffnet werden"
 
-#: setzer/document/preview/preview_controller.py:1168
+#: setzer/document/preview/preview_controller.py:1233
 msgid "Link blocked: this link type is unsafe"
 msgstr "Link blockiert: Dieser Linktyp ist unsicher"
 
-#: setzer/document/preview/preview_controller.py:1174
+#: setzer/document/preview/preview_controller.py:1239
 msgid "Open local file from this PDF?"
 msgstr "Lokale Datei aus diesem PDF öffnen?"
 
-#: setzer/document/preview/preview_controller.py:1175
+#: setzer/document/preview/preview_controller.py:1240
 #, python-brace-format
 msgid ""
 "This link points to a file on your computer:\n"
@@ -8706,86 +8749,86 @@ msgstr "Nichts zu committen: keine Dateien ausgewählt."
 msgid "Choose File"
 msgstr "Datei wählen"
 
-#: setzer/workspace/actions/actions.py:617
+#: setzer/workspace/actions/actions.py:623
 msgid "No .tex files were found in your Templates folder."
 msgstr "Im Vorlagenordner wurden keine .tex-Dateien gefunden."
 
-#: setzer/workspace/actions/actions.py:624
-#: setzer/workspace/actions/actions.py:654
+#: setzer/workspace/actions/actions.py:630
+#: setzer/workspace/actions/actions.py:660
 msgid "Create document from template"
 msgstr "Dokument aus Vorlage erstellen"
 
-#: setzer/workspace/actions/actions.py:625
+#: setzer/workspace/actions/actions.py:631
 msgid "Choose a LaTeX template, then choose where to create its new copy."
 msgstr "Wählen Sie eine LaTeX-Vorlage und danach den Speicherort für die neue Kopie."
 
-#: setzer/workspace/actions/actions.py:628
+#: setzer/workspace/actions/actions.py:634
 msgid "Choose location"
 msgstr "Speicherort wählen"
 
-#: setzer/workspace/actions/actions.py:675
+#: setzer/workspace/actions/actions.py:681
 msgid "The selected destination is not a local file."
 msgstr "Das ausgewählte Ziel ist keine lokale Datei."
 
-#: setzer/workspace/actions/actions.py:715
+#: setzer/workspace/actions/actions.py:721
 msgid "Open a Folder"
 msgstr "Ordner öffnen"
 
-#: setzer/workspace/actions/actions.py:740
+#: setzer/workspace/actions/actions.py:746
 msgid "This folder is not a local directory."
 msgstr "Dieser Ordner ist kein lokales Verzeichnis."
 
-#: setzer/workspace/actions/actions.py:745
+#: setzer/workspace/actions/actions.py:751
 msgid "No LaTeX document was found in this folder."
 msgstr "In diesem Ordner wurde kein LaTeX-Dokument gefunden."
 
-#: setzer/workspace/actions/actions.py:756
+#: setzer/workspace/actions/actions.py:762
 msgid "Main document"
 msgstr "Hauptdokument"
 
-#: setzer/workspace/actions/actions.py:758
+#: setzer/workspace/actions/actions.py:764
 msgid "Choose the Main Document"
 msgstr "Hauptdokument wählen"
 
-#: setzer/workspace/actions/actions.py:759
+#: setzer/workspace/actions/actions.py:765
 msgid "This folder contains more than one LaTeX file. Choose the document to build and preview."
 msgstr "Dieser Ordner enthält mehr als eine LaTeX-Datei. Wählen Sie das Dokument, das erstellt und in der Vorschau gezeigt werden soll."
 
-#: setzer/workspace/actions/actions.py:839
+#: setzer/workspace/actions/actions.py:845
 msgid "Clear Recent List?"
 msgstr "Liste der zuletzt geöffneten leeren?"
 
-#: setzer/workspace/actions/actions.py:840
+#: setzer/workspace/actions/actions.py:846
 msgid "This does not delete the files themselves."
 msgstr "Die Dateien selbst werden nicht gelöscht."
 
-#: setzer/workspace/actions/actions.py:842
+#: setzer/workspace/actions/actions.py:848
 msgid "Clear"
 msgstr "Leeren"
 
-#: setzer/workspace/actions/actions.py:1947
+#: setzer/workspace/actions/actions.py:1955
 msgid "Select text or an image inside the page area"
 msgstr "Text oder Bild im Seitenbereich auswählen"
 
-#: setzer/workspace/actions/actions.py:1949
-#: setzer/workspace/actions/actions.py:1956
-#: setzer/workspace/actions/actions.py:1966
+#: setzer/workspace/actions/actions.py:1957
+#: setzer/workspace/actions/actions.py:1964
+#: setzer/workspace/actions/actions.py:1974
 msgid "Could not map the PDF selection to source. Build the document first."
 msgstr "Die PDF-Auswahl konnte nicht dem Quelltext zugeordnet werden. Bitte das Dokument zuerst erstellen."
 
-#: setzer/workspace/actions/actions.py:2810
+#: setzer/workspace/actions/actions.py:2828
 msgid "Could not find “{}” in the PDF"
 msgstr "„{}“ wurde im PDF nicht gefunden"
 
-#: setzer/workspace/actions/actions.py:2856
+#: setzer/workspace/actions/actions.py:2874
 msgid "Could not render “{}” as an image"
 msgstr "„{}“ konnte nicht als Bild gerendert werden"
 
-#: setzer/workspace/actions/actions.py:2862
+#: setzer/workspace/actions/actions.py:2880
 msgid "“{}” copied as an image"
 msgstr "„{}“ wurde als Bild kopiert"
 
-#: setzer/workspace/actions/actions.py:2864
+#: setzer/workspace/actions/actions.py:2882
 msgid "Could not copy “{}” as an image"
 msgstr "„{}“ konnte nicht als Bild kopiert werden"
 
@@ -8803,36 +8846,26 @@ msgstr "Dieses Fenster oben halten"
 msgid "Auto-build is not available for unsaved documents. Save the document to enable it."
 msgstr "Automatisches Erstellen ist für nicht gespeicherte Dokumente nicht verfügbar. Speichern Sie das Dokument, um es zu aktivieren."
 
-#: setzer/workspace/headerbar/headerbar.py:386
+#: setzer/workspace/headerbar/headerbar.py:387
 #, python-brace-format
 msgid "Send {n} annotation"
 msgid_plural "Send {n} annotations"
 msgstr[0] "{n} Anmerkung senden"
 msgstr[1] "{n} Anmerkungen senden"
 
-#: setzer/workspace/headerbar/headerbar.py:389
+#: setzer/workspace/headerbar/headerbar.py:390
 #: setzer/workspace/headerbar/headerbar_viewgtk.py:95
 #: setzer/workspace/headerbar/headerbar_viewgtk.py:97
 msgid "Open AI agent in terminal"
 msgstr "KI-Agent im Terminal öffnen"
 
-#: setzer/workspace/headerbar/headerbar.py:466
+#: setzer/workspace/headerbar/headerbar.py:467
 msgid "Agent session ready in the sidebar"
 msgstr "Agent-Sitzung in der Seitenleiste bereit"
 
-#: setzer/workspace/headerbar/headerbar.py:467
+#: setzer/workspace/headerbar/headerbar.py:468
 msgid "Agent session ready in a separate window"
 msgstr "Agent-Sitzung in eigenem Fenster bereit"
-
-#: setzer/workspace/headerbar/headerbar_viewgtk.py:66
-#: setzer/workspace/headerbar/headerbar_viewgtk.py:69
-msgid "Toggle sidebar (Document Structure / Symbols)"
-msgstr "Seitenleiste umschalten (Dokumentstruktur / Symbole)"
-
-#: setzer/workspace/headerbar/headerbar_viewgtk.py:111
-#: setzer/workspace/headerbar/headerbar_viewgtk.py:114
-msgid "Toggle preview panel (PDF Preview / Help)"
-msgstr "Vorschaufenster umschalten (PDF-Vorschau / Hilfe)"
 
 #: setzer/workspace/help_panel/help_panel_presenter.py:60
 #, python-brace-format
@@ -8879,8 +8912,10 @@ msgid "TikZ snippet preview"
 msgstr "TikZ-Ausschnittvorschau"
 
 #: setzer/workspace/help_panel/help_panel_viewgtk.py:125
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:316
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:90
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:494
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:466
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:500
 msgid "Review changes since the baseline"
 msgstr "Änderungen seit der Basislinie ansehen"
 
@@ -8889,142 +8924,144 @@ msgstr "Änderungen seit der Basislinie ansehen"
 msgid "Switch to Help"
 msgstr "Zur Hilfe wechseln"
 
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:149
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:150
 msgid "Search help"
 msgstr "Hilfe durchsuchen"
 
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:192
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:193
 msgid "No results found"
 msgstr "Keine Ergebnisse"
 
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:202
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:203
 msgid "Search Help"
 msgstr "Hilfe durchsuchen"
 
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:203
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:204
 msgid "Type a keyword to search the documentation."
 msgstr "Geben Sie ein Stichwort ein, um die Dokumentation zu durchsuchen."
 
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:244
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:247
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:257
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:245
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:248
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:258
 msgid "JavaScript is disabled"
 msgstr "JavaScript ist deaktiviert"
 
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:263
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:264
 msgid "Help pages render with JavaScript disabled for security. Static documentation displays normally; interactive examples that depend on JavaScript will not run."
 msgstr "Hilfeseiten werden aus Sicherheitsgründen ohne JavaScript dargestellt. Statische Dokumentation wird normal angezeigt; interaktive Beispiele, die JavaScript benötigen, werden nicht ausgeführt."
 
-#: setzer/workspace/help_panel/help_panel_viewgtk.py:288
+#: setzer/workspace/help_panel/help_panel_viewgtk.py:289
 msgid "Help page rendering requires WebKit6. Search is still available — click a result to open it in your web browser."
 msgstr "Die Darstellung von Hilfeseiten erfordert WebKit6. Die Suche ist weiterhin verfügbar — klicken Sie auf ein Ergebnis, um es in Ihrem Webbrowser zu öffnen."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:600
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:611
 #, python-brace-format
 msgid "the last commit ({sha})"
 msgstr "dem letzten Commit ({sha})"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:601
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:612
 msgid "the last commit"
 msgstr "dem letzten Commit"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:603
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:614
 msgid "a snapshot you took"
 msgstr "einer von Ihnen erstellten Momentaufnahme"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:605
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:616
 msgid "the document before the AI task"
 msgstr "das Dokument vor der KI-Aufgabe"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:606
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:617
 msgid "an earlier snapshot"
 msgstr "einer früheren Momentaufnahme"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:655
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:795
-msgid "Diff is turned off in Preferences → General → AI Settings."
-msgstr "Diff ist unter Einstellungen → Allgemein → KI-Einstellungen deaktiviert."
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:642
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:684
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:824
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1653
+msgid "Diff is turned off in Preferences → General → Preview."
+msgstr "Diff ist unter Einstellungen → Allgemein → Vorschau deaktiviert."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:660
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:689
 msgid "Typeset diffs need PhiTeX 1.0.3 or newer."
 msgstr "Gesetzte Diffs benötigen PhiTeX 1.0.3 oder neuer."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:748
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:785
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:777
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:814
 msgid "Set a baseline first."
 msgstr "Setzen Sie zuerst eine Basislinie."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:782
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:811
 msgid "No changes since the baseline."
 msgstr "Keine Änderungen seit der Basislinie."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:788
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1081
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:817
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1113
 msgid "The typeset diff needs a running PhiTeX build."
 msgstr "Der gesetzte Diff benötigt einen laufenden PhiTeX-Build."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:794
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:823
 msgid "Diff works on LaTeX documents only."
 msgstr "Diff funktioniert nur bei LaTeX-Dokumenten."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:796
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:825
 msgid "Save the document before taking a baseline."
 msgstr "Speichern Sie das Dokument, bevor Sie eine Basislinie setzen."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:797
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:826
 msgid "This document has no build chain yet."
 msgstr "Dieses Dokument hat noch keine Build-Kette."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:798
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:827
 msgid "Could not take a baseline snapshot here."
 msgstr "Hier konnte keine Momentaufnahme für eine Basislinie erstellt werden."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:799
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:828
 msgid "This folder is not a Git repository."
 msgstr "Dieser Ordner ist kein Git-Repository."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1082
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1114
 msgid "Could not build the accepted-state preview: a pending change could not be located."
 msgstr "Die Vorschau des akzeptierten Stands konnte nicht erstellt werden: Eine ausstehende Änderung konnte nicht gefunden werden."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1086
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1118
 msgid "Could not build the accepted-state preview."
 msgstr "Die Vorschau des akzeptierten Stands konnte nicht erstellt werden."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1108
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1140
 msgid "Temporary view — only pending changes are marked."
 msgstr "Temporäre Ansicht — nur ausstehende Änderungen werden markiert."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1114
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1146
 msgid "This file is not in the last commit, so all of it shows as added."
 msgstr "Diese Datei ist nicht im letzten Commit enthalten, daher wird alles als neu hinzugefügt angezeigt."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1118
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1150
 msgid "Comparing the working tree with the last commit."
 msgstr "Arbeitsverzeichnis wird mit dem letzten Commit verglichen."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1330
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1362
 msgid "Maximum zoom level reached"
 msgstr "Maximale Zoomstufe erreicht"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1332
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1364
 msgid "Minimum zoom level reached"
 msgstr "Minimale Zoomstufe erreicht"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1379
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1411
 msgid "Build failed — showing the previous PDF"
 msgstr "Erstellung fehlgeschlagen — vorherige PDF wird angezeigt"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1393
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1425
 #, python-brace-format
 msgid "of {total}"
 msgstr "von {total}"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1395
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1427
 msgid "No preview"
 msgstr "Keine Vorschau"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1531
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1563
 msgid "Exit fullscreen PDF preview"
 msgstr "PDF-Vollbildvorschau verlassen"
 
@@ -9078,12 +9115,12 @@ msgstr "Diese Änderung übernehmen (nicht mehr markieren)"
 msgid "Put the cursor inside a tikzpicture to preview it here."
 msgstr "Platzieren Sie den Cursor innerhalb einer tikzpicture, um sie hier zu sehen."
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:496
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:502
 #, python-brace-format
 msgid "{base} — new changes"
 msgstr "{base} — neue Änderungen"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:549
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:555
 msgid "{} change"
 msgid_plural "{} changes"
 msgstr[0] "{} Änderung"
@@ -9412,16 +9449,16 @@ msgstr "Die KI committet im Hintergrund…"
 msgid "Show"
 msgstr "Anzeigen"
 
-#: setzer/workspace/sidebar/git/git_section.py:763
+#: setzer/workspace/sidebar/git/git_section.py:769
 msgid "Could not render a PDF diff — showing the text diff instead."
 msgstr "Konnte keinen PDF-Diff erzeugen — stattdessen wird der Text-Diff angezeigt."
 
-#: setzer/workspace/sidebar/git/git_section.py:821
+#: setzer/workspace/sidebar/git/git_section.py:827
 #, python-format
 msgid "Discard changes in %s?"
 msgstr "Änderungen in %s verwerfen?"
 
-#: setzer/workspace/sidebar/git/git_section.py:823
+#: setzer/workspace/sidebar/git/git_section.py:829
 #, python-format
 msgid ""
 "%s\n"
@@ -9432,7 +9469,7 @@ msgstr ""
 "\n"
 "Diese unversionierte Datei wird endgültig gelöscht."
 
-#: setzer/workspace/sidebar/git/git_section.py:826
+#: setzer/workspace/sidebar/git/git_section.py:832
 #, python-format
 msgid ""
 "%s\n"
@@ -9443,15 +9480,15 @@ msgstr ""
 "\n"
 "Alle nicht committeten Änderungen in dieser Datei gehen verloren."
 
-#: setzer/workspace/sidebar/git/git_section.py:857
+#: setzer/workspace/sidebar/git/git_section.py:863
 msgid "Changes discarded"
 msgstr "Änderungen verworfen"
 
-#: setzer/workspace/sidebar/git/git_section.py:884
+#: setzer/workspace/sidebar/git/git_section.py:890
 msgid "Initialize Git Repository?"
 msgstr "Git-Repository initialisieren?"
 
-#: setzer/workspace/sidebar/git/git_section.py:885
+#: setzer/workspace/sidebar/git/git_section.py:891
 #, python-format
 msgid ""
 "A new repository will be created in:\n"
@@ -9462,15 +9499,15 @@ msgstr ""
 "\n"
 "%s"
 
-#: setzer/workspace/sidebar/git/git_section.py:887
+#: setzer/workspace/sidebar/git/git_section.py:893
 msgid "Initialize"
 msgstr "Initialisieren"
 
-#: setzer/workspace/sidebar/git/git_section.py:936
+#: setzer/workspace/sidebar/git/git_section.py:942
 msgid "Trust This Repository?"
 msgstr "Diesem Repository vertrauen?"
 
-#: setzer/workspace/sidebar/git/git_section.py:937
+#: setzer/workspace/sidebar/git/git_section.py:943
 #, python-format
 msgid ""
 "Pull, commit and push run git commands in this repository, which may execute its hooks:\n"
@@ -9481,15 +9518,15 @@ msgstr ""
 "\n"
 "%s"
 
-#: setzer/workspace/sidebar/git/git_section.py:940
+#: setzer/workspace/sidebar/git/git_section.py:946
 msgid "Trust and Continue"
 msgstr "Vertrauen und fortfahren"
 
-#: setzer/workspace/sidebar/git/git_section.py:975
+#: setzer/workspace/sidebar/git/git_section.py:981
 msgid "Working tree has uncommitted changes. Commit them first, or use a terminal to stash."
 msgstr "Das Arbeitsverzeichnis hat nicht committete Änderungen. Bitte zuerst committen oder im Terminal stash verwenden."
 
-#: setzer/workspace/sidebar/git/git_section.py:1001
+#: setzer/workspace/sidebar/git/git_section.py:1007
 msgid "Nothing to push: this branch has no commits yet."
 msgstr "Nichts zu übertragen: Dieser Branch hat noch keine Commits."
 
@@ -9759,17 +9796,17 @@ msgstr "Sitzung konnte nicht geöffnet werden: {name}"
 msgid "Could not save workspace state: {error}"
 msgstr "Arbeitsbereichszustand konnte nicht gespeichert werden: {error}"
 
-#: setzer/workspace/workspace_viewgtk.py:420
-#: setzer/workspace/workspace_viewgtk.py:685
-#: setzer/workspace/workspace_viewgtk.py:692
+#: setzer/workspace/workspace_viewgtk.py:437
+#: setzer/workspace/workspace_viewgtk.py:702
+#: setzer/workspace/workspace_viewgtk.py:709
 msgid "Drop to open file"
 msgstr "Zum Öffnen der Datei ablegen"
 
-#: setzer/workspace/workspace_viewgtk.py:690
+#: setzer/workspace/workspace_viewgtk.py:707
 #, python-brace-format
 msgid "Will open {count} files"
 msgstr "{count} Dateien werden geöffnet"
 
-#: setzer/workspace/workspace_viewgtk.py:694
+#: setzer/workspace/workspace_viewgtk.py:711
 msgid "Cannot open this file type"
 msgstr "Dieser Dateityp kann nicht geöffnet werden"
