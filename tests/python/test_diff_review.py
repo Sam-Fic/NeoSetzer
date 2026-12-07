@@ -15,6 +15,7 @@
 # 模块 import 依赖 GLib（idle_add 回主线程），无显示环境可直接导入；
 # 测试里统一 mock 掉 GLib 与线程，不真起后台任务。
 
+import ast
 import json
 import os
 import tempfile
@@ -659,6 +660,75 @@ class DiffEntryPointsWiringTest(unittest.TestCase):
         self.assertIn("return False, 'unsupported'", source.replace(
             "'snapshot-failed'", "'unsupported'"))
         self.assertIn('return True, None', source)
+
+
+class DiffPreferencePlacementTest(unittest.TestCase):
+    '''Diff 开关不是 AI 专属：归属 Preview 组、不受 AI 总开关/重置影响。'''
+
+    PAGE = 'setzer/dialogs/preferences/pages/page_appearance.py'
+    PRESENTER = 'setzer/workspace/preview_panel/preview_panel_presenter.py'
+
+    def read(self, path):
+        return (ROOT / path).read_text(encoding='utf-8')
+
+    def _method(self, rel_path, class_name, method_name):
+        source = self.read(rel_path)
+        tree = ast.parse(source)
+        cls = next(node for node in tree.body
+                   if isinstance(node, ast.ClassDef) and node.name == class_name)
+        method = next(node for node in cls.body
+                      if isinstance(node, ast.FunctionDef) and node.name == method_name)
+        return ast.get_source_segment(source, method)
+
+    def test_switch_lives_in_preview_group(self):
+        source = self.read(self.PAGE)
+        self.assertIn('group_preview.add(self.option_diff_view)', source)
+        self.assertNotIn('group_ai_main.add(self.option_diff_view)', source)
+        added = source.index('group_preview.add(self.option_diff_view)')
+        self.assertGreater(
+            added, source.index('group_preview.add(self.option_preview_zoom)'))
+        self.assertLess(added, source.index('group_sidebar = Adw.PreferencesGroup()'))
+
+    def test_ai_switch_does_not_disable_diff_row(self):
+        body = self._method(self.PAGE, 'PageGeneral', 'on_ai_enabled_toggled')
+        self.assertNotIn('option_diff_view', body)
+
+    def test_ai_reset_leaves_diff_preference_alone(self):
+        body = self._method(self.PAGE, 'PageGeneral', 'on_ai_reset_confirmed')
+        self.assertNotIn("'diff_view_enabled'", body)
+        self.assertNotIn('option_diff_view', body)
+
+    def test_page_reset_restores_diff_preference(self):
+        body = self._method(self.PAGE, 'PageGeneral', 'on_reset_confirmed')
+        self.assertIn(
+            "option_diff_view.set_active(defaults['diff_view_enabled'])", body)
+
+    def test_reasons_point_at_preview_preferences(self):
+        source = self.read(self.PRESENTER)
+        self.assertEqual(
+            source.count(
+                'Diff is turned off in Preferences → General → Preview.'), 4)
+        self.assertNotIn('Preferences → General → AI Settings.', source)
+
+    def test_disabling_diff_disables_entry_points(self):
+        '''总开关关闭时，档位置灰、动作/快捷键与 Git 入口一起收掉。'''
+        presenter = self.read(self.PRESENTER)
+        self.assertIn(
+            'diff_view_enabled', self._method(
+                self.PRESENTER, 'PreviewPanelPresenter', 'on_settings_changed'))
+        self.assertIn('_sync_diff_toggle_visibility', presenter)
+        actions = self.read('setzer/workspace/actions/actions.py')
+        self.assertIn("'toggle-diff-view', 'diff-refresh'", actions)
+        self.assertIn(
+            'DIFF_ACCEL_ACTIONS', self.read(
+                'setzer/keyboard_shortcuts/shortcut_accels.py'))
+        self.assertIn(
+            "'diff_view_enabled'", self._method(
+                'setzer/workspace/sidebar/git/git_section.py',
+                'GitSection', '_pdf_diff_session'))
+        self.assertIn(
+            '_diff_row.set_visible', self.read(
+                'setzer/dialogs/preferences/pages/page_shortcuts.py'))
 
 
 class AcceptedPreviewTest(unittest.TestCase):

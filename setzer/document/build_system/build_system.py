@@ -928,20 +928,15 @@ class BuildSystem(Observable):
             return
         preview.notify_page_hashes(hashes)
 
-    def query_origin_position(self, page, x, y):
-        '''origins 精确反查（主线程同步，最长 ~1s）：PDF 点 → 源码位置。
+    def _request_origins_sync(self, page):
+        '''请求某页 origins 并同步等待（主线程，最长 ~1s）。
 
-        page 0-based；x/y 是**页左上原点、y 向下**的 PDF pt（origins 坐标
-        系，与 init_backward_sync 从 layout 拿到的 y_offset 同向，零换算）。
-        返回 {'filename', 'line'(1-based), 'name'} 或 None（连接不在 / 页
-        拿不到 / 无命中字形 / 取不到文件文本）。line 是 1-based，调用方按
-        synctex 交付链的约定 -1 后传入。
-
-        同步等待用嵌套 GLib.MainContext 泵：本机 WS 帧的到达就是主上下文
-        事件，泵它能等到回复而不阻塞其他源（与 Python 重入主循环的经典顾
-        虑不同——这里只跑 ≤1s、无用户输入要处理，反查的交互语义本来就是
-        "等一下跳过去"）。泵重入保护：嵌套泵里再进来直接按拿不到返回。
-        watch 侧未做好的页回 pending，client 自带 4→100ms 轮询。
+        返回 (glyphs, files)；连接不在 / 泵重入 / 超时返回 None。同步等待用
+        嵌套 GLib.MainContext 泵：本机 WS 帧的到达就是主上下文事件，泵它能
+        等到回复而不阻塞其他源（与 Python 重入主循环的经典顾虑不同——这里
+        只跑 ≤1s、无用户输入要处理，反查的交互语义本来就是"等一下跳过去"）。
+        泵重入保护：嵌套泵里再进来直接按拿不到返回。watch 侧未做好的页回
+        pending，client 自带 4→100ms 轮询。
         '''
         client = self.viewer_client
         if not client.connected or getattr(self, '_origin_query_pumping', False):
@@ -966,38 +961,58 @@ class BuildSystem(Observable):
         finally:
             self._origin_query_pumping = False
         if not result:
-            # 超时：结果晚到也不该把 UI 再拽走（反查已退回 synctex 路径）。
+            # 超时：结果晚到也不该把 UI 再拽走（调用方已退回 synctex 路径）。
             client.cancel_origins(page)
             return None
-        glyphs, files = result[0]
+        return result[0]
+
+    def _origin_text(self, name):
+        '''origins 文件表里的相对名 → 源码文本。
+
+        主文档取 buffer（与 synctex 交付链的 active_lines 快照同源）；子文件
+        读盘（save-to-build 流里盘与构建版本一致）。
+        '''
+        document_filename = self.document.get_filename() or ''
+        if name == os.path.basename(document_filename):
+            return self.document.get_all_text()
+        path = os.path.join(os.path.dirname(document_filename), name)
+        try:
+            with open(path, encoding='utf-8', errors='replace') as handle:
+                return handle.read()
+        except OSError:
+            return None
+
+    def _origin_position(self, glyph, files):
+        '''单个 origins 字形 → 源码位置 {filename, line(1-based), name} 或 None。'''
+        project_root = os.path.dirname(self.document.get_filename() or '')
+        return viewer_protocol.origin_to_position(
+            glyph, files, project_root, self._origin_text)
+
+    def query_origin_position(self, page, x, y):
+        '''origins 精确反查（主线程同步，最长 ~1s）：PDF 点 → 源码位置。
+
+        page 0-based；x/y 是**页左上原点、y 向下**的 PDF pt（origins 坐标
+        系，与 init_backward_sync 从 layout 拿到的 y_offset 同向，零换算）。
+        返回 {'filename', 'line'(1-based), 'name'} 或 None（连接不在 / 页
+        拿不到 / 无命中字形 / 取不到文件文本）。line 是 1-based，调用方按
+        synctex 交付链的约定 -1 后传入。
+        '''
+        fetched = self._request_origins_sync(page)
+        if fetched is None:
+            return None
+        glyphs, files = fetched
         if not glyphs:
             return None
         glyph = viewer_protocol.nearest_glyph(glyphs, x, y)
         if glyph is None:
             return None
-        project_root = os.path.dirname(self.document.get_filename() or '')
-        main_name = os.path.basename(self.document.get_filename() or '')
-
-        def _lookup_text(name):
-            # 主文档取 buffer（与 synctex 交付链的 active_lines 快照同源）；
-            # 子文件读盘（save-to-build 流里盘与构建版本一致）。
-            if name == main_name:
-                return self.document.get_all_text()
-            path = os.path.join(project_root, name)
-            try:
-                with open(path, encoding='utf-8', errors='replace') as handle:
-                    return handle.read()
-            except OSError:
-                return None
-
-        position = viewer_protocol.origin_to_position(
-            glyph, files, project_root, _lookup_text)
+        position = self._origin_position(glyph, files)
         if position is None:
             return None
         # 字符级列号：set_synctex_position 用 pdf_line_offset + pdf_line_text
         # 做 PDF 行 → 源码行的对齐；这里两者同源（都是源码行），恒等映射
         # 让光标落在字形对应的精确字符上——origins 的 word-accuracy。
-        text = _lookup_text(position['name'])
+        text = self._origin_text(position['name'])
         if text is not None:
             try:
                 prefix = text.encode('utf-8')[:int(glyph['start'])].decode(
@@ -1009,6 +1024,38 @@ class BuildSystem(Observable):
                 position['column'] = len(line_text)
                 position['line_text'] = line_text
         return position
+
+    def query_origin_positions_in_rect(self, page, rect, tolerance=3.0):
+        '''矩形内 origins 字形 → 源码位置列表（主线程同步，最长 ~1s）。
+
+        rect 为 origins 坐标（页左上原点、y 向下）的 (x1, y1, x2, y2)。
+
+        origins 是逐字形映射：图片本身常无 synctex 记录（PhiTeX 影子 gz 不给
+        图片行盒，view 几何与 edit 采样都落空），但页上的图可能自带 origins
+        字形。故按矩形取字形而不是取最近字形（nearest_glyph 无距离上限，图
+        内部点击会被吸到 caption/标题）。
+
+        按源码字节偏移升序返回 [{'filename', 'name', 'line'(1-based), 'x',
+        'y'}]；连接不在/超时返回 None，页拿不到/矩形内无有来源字形返回 []。
+        '''
+        fetched = self._request_origins_sync(page)
+        if fetched is None:
+            return None
+        glyphs, files = fetched
+        if not glyphs:
+            return []
+        x1, y1, x2, y2 = rect
+        positions = []
+        candidates = (glyph for glyph in glyphs if glyph.get('file') is not None)
+        for glyph in sorted(candidates, key=lambda g: g.get('start', 0)):
+            if not (x1 - tolerance <= glyph['x'] <= x2 + tolerance
+                    and y1 - tolerance <= glyph['y'] <= y2 + tolerance):
+                continue
+            position = self._origin_position(glyph, files)
+            if position is None:
+                continue
+            positions.append(dict(position, x=glyph['x'], y=glyph['y']))
+        return positions
 
     def start_building(self):
         if self.build_mode == 'forward_sync' and not self.can_forward_sync(): return

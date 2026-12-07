@@ -115,7 +115,7 @@ class ContextMenu(Observable):
         self.popover_pointer.insert_action_group('preview-context', group)
         return actions
 
-    def _on_context_action(self, action, name):
+    def _on_context_action(self, action, parameter, name):
         if name == 'copy-text':
             self.preview.copy_selected_text()
             return

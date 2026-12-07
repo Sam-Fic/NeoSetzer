@@ -77,7 +77,14 @@ class PreviewPresentationReparentTest(unittest.TestCase):
             preview_panel=self.panel,
             mode_stack=self.mode_stack,
             _presentation_stack_page='preview',
+            _presentation_exit_fading=False,
         )
+        self.addCleanup(self._cancel_fades)
+
+    def _cancel_fades(self):
+        from setzer.helpers import animation_prefs
+        animation_prefs.cancel_fade(self.surface)
+        animation_prefs.cancel_fade(self.panel)
 
     def test_enter_moves_panel_into_presentation_surface(self):
         MainWindow.show_preview_presentation(self.host, self.panel)
@@ -86,6 +93,9 @@ class PreviewPresentationReparentTest(unittest.TestCase):
         self.assertTrue(self.panel.get_visible())
         self.assertTrue(self.surface.get_visible())
         self.assertFalse(self.mode_stack.get_sensitive())
+        # 普通进入：surface 从 0 淡入，面板本身保持不透明。
+        self.assertEqual(self.surface.get_opacity(), 0.0)
+        self.assertEqual(self.panel.get_opacity(), 1.0)
         # stack 只留下 help 页
         self.assertIs(self.stack.get_first_child(), self.help_panel)
 
@@ -98,6 +108,8 @@ class PreviewPresentationReparentTest(unittest.TestCase):
         self.assertIs(self.panel.get_parent(), self.stack)
         self.assertEqual(self.stack.get_visible_child_name(), 'help')
         self.assertFalse(self.surface.get_visible())
+        self.assertEqual(self.surface.get_opacity(), 1.0)
+        self.assertEqual(self.panel.get_opacity(), 1.0)
         self.assertTrue(self.mode_stack.get_sensitive())
 
     def test_can_enter_again_after_exit(self):
@@ -107,6 +119,42 @@ class PreviewPresentationReparentTest(unittest.TestCase):
 
         self.assertIs(self.panel.get_parent(), self.surface)
         self.assertTrue(self.surface.get_visible())
+
+    def test_resume_during_exit_fade_keeps_panel_and_stack_page(self):
+        # 正常进入后 stack 的可见页变成 help（preview 被移走）。
+        MainWindow.show_preview_presentation(self.host, self.panel)
+        self.stack.set_visible_child_name('help')
+        # 模拟退出淡出进行中：surface 已不透明，面板半透明。
+        self.host._presentation_exit_fading = True
+        self.surface.set_opacity(1.0)
+        self.panel.set_opacity(0.5)
+
+        MainWindow.show_preview_presentation(self.host, self.panel)
+
+        # 不能把 help 记成「进入前的页」，也不能重置面板 opacity。
+        self.assertEqual(self.host._presentation_stack_page, 'preview')
+        self.assertFalse(self.host._presentation_enter_fades_surface)
+        self.assertAlmostEqual(self.panel.get_opacity(), 0.5, places=2)
+        self.assertIs(self.panel.get_parent(), self.surface)
+
+    def test_exit_after_interrupted_enter_snaps_surface_opaque(self):
+        MainWindow.show_preview_presentation(self.host, self.panel)
+        self.assertEqual(self.surface.get_opacity(), 0.0)
+        done = []
+        from unittest import mock
+        from setzer.helpers import animation_prefs
+
+        with mock.patch.object(animation_prefs, 'fade_widget') as fade:
+            MainWindow.fade_out_preview_presentation(
+                self.host, lambda: done.append(1))
+
+        # 面板淡出必须建立在完全不透明的底上。
+        fade.assert_called_once()
+        self.assertIs(fade.call_args.args[0], self.panel)
+        self.assertEqual(fade.call_args.args[1], 0.0)
+        self.assertEqual(self.surface.get_opacity(), 1.0)
+        self.assertTrue(self.host._presentation_exit_fading)
+        self.assertEqual(done, [])
 
 
 if __name__ == '__main__':

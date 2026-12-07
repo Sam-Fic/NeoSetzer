@@ -667,16 +667,14 @@ class Preview(Observable):
         return page, x, y
 
     @staticmethod
-    def _image_rect_at(poppler_page, x, y):
-        '''点击点命中的整图矩形（top-down points，headless 探针确认约定）。'''
-        try:
-            mappings = poppler_page.get_image_mapping()
-        except Exception:
-            return None
-        for mapping in mappings or []:
-            area = mapping.area
-            if area.x1 <= x <= area.x2 and area.y1 <= y <= area.y2:
-                return (area.x1, area.y1, area.x2, area.y2)
+    def _image_rect_at(image_rects, x, y):
+        '''点击点命中的整图矩形（top-down points，headless 探针确认约定）。
+
+        image_rects 为已取好的本页整图矩形列表（_get_area_image_rects
+        带页级缓存）；点击路径上 poppler 的 get_image_mapping 只取一次。'''
+        for rect in image_rects or ():
+            if rect[0] <= x <= rect[2] and rect[1] <= y <= rect[3]:
+                return rect
         return None
 
     def _block_snap_allowed(self):
@@ -685,7 +683,11 @@ class Preview(Observable):
 
     def snap_block_at(self, doc_x, doc_y):
         '''无拖动单击：块吸附。整图走 get_image_mapping（同步、内存）；
-        否则后台线程反查源码块 + 正向逐行并集矩形。均无命中不产生选择。'''
+        否则后台线程反查源码块 + 正向逐行并集矩形。均无命中不产生选择。
+
+        精确解析要发几十次 synctex 子进程，故主线程只负责预提取本页
+        图片矩形与字形盒（都走页级缓存，poppler 每页只取一次），矩形
+        由后台线程解析回来后一次上屏。'''
         self.clear_area_selection()
         if not self._block_snap_allowed():
             return
@@ -693,8 +695,10 @@ class Preview(Observable):
         if hit is None:
             return
         page, x, y = hit
-        poppler_page = self.poppler_document.get_page(page)
-        image_rect = self._image_rect_at(poppler_page, x, y)
+        # 本页整图矩形（带页级缓存）：命中测试、块矩形并入整图与空间
+        # 降级搜索共用同一份，poppler 只取一次。
+        image_rects = self._get_area_image_rects(page)
+        image_rect = self._image_rect_at(image_rects, x, y)
         if image_rect is not None:
             self.block_selection = {'page': page, 'rect': image_rect, 'kind': 'image'}
             self.view.drawing_area.queue_draw()
@@ -716,20 +720,11 @@ class Preview(Observable):
         buffer = self.document.source_buffer
         active_lines = buffer.get_text(buffer.get_start_iter(),
                                        buffer.get_end_iter(), True).splitlines(keepends=True)
-        # 主线程预提取本页整图矩形（线程里不读 poppler），供块矩形
-        # 并入整图与空间降级搜索用。
-        try:
-            image_rects = [(m.area.x1, m.area.y1, m.area.x2, m.area.y2)
-                           for m in (poppler_page.get_image_mapping() or [])]
-        except Exception:
-            image_rects = []
-        # 字形盒主线程预提取：表格/显示数学的 synctex 盒不可靠，
-        # 块吸附视觉矩形用字形聚行连通扩展（见 pdf_annotation_mapper）。
-        try:
-            ok, glyphs = poppler_page.get_text_layout()
-            glyph_rects = [(g.x1, g.y1, g.x2, g.y2) for g in glyphs] if ok else []
-        except Exception:
-            glyph_rects = []
+        # 字形盒主线程预提取（_get_text_layout_glyphs 带页级缓存）：表格/
+        # 显示数学的 synctex 盒不可靠，块吸附视觉矩形用字形聚行连通扩展
+        # （见 pdf_annotation_mapper）。
+        glyphs = self._get_text_layout_glyphs(page)
+        glyph_rects = [(g.x1, g.y1, g.x2, g.y2) for g in glyphs] if glyphs else []
         self._block_request_id += 1
         request_id = self._block_request_id
         pdf_filename = self.pdf_filename

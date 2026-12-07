@@ -122,7 +122,8 @@ class TestPreviewHover(unittest.TestCase):
         controller_cls = load_methods(
             PREVIEW + 'preview_controller.py', 'PreviewController',
             {'on_hover_state_change', '_update_active_text_selection',
-             '_selection_frame_tick'})
+             '_selection_frame_tick', '_schedule_magnifier_update',
+             '_magnifier_frame_tick'})
         self.controller = controller_cls()
         self.controller.view = SimpleNamespace(content=self.content)
         self.controller.preview = SimpleNamespace(text_selection_dragging=False,
@@ -199,6 +200,38 @@ class TestPreviewHover(unittest.TestCase):
         self.content.set_cursor_position(30, 40)
         self.controller._update_magnifier.assert_called_once_with()
         self.content.queue_draw.assert_not_called()
+
+    def test_magnifier_hover_is_coalesced_per_frame(self):
+        # 跟手更新按帧合并：一帧内的多次 motion 只挂一个 tick，帧回调里
+        # 做一次完整更新（页面映射 + 裁剪 + 浮窗定位）。没有 FrameClock
+        # 的桩对象退化为同步更新（上一条用例覆盖）。
+        area = DrawingArea()
+        self.content.content = area
+        self.content.queue_draw = area.queue_draw
+        self.controller._magnifier_tick_id = None
+        self.controller._magnifier_active = True
+
+        self.content.set_cursor_position(30, 40)
+        self.content.set_cursor_position(31, 41)
+        self.content.set_cursor_position(32, 42)
+        self.controller._update_magnifier.assert_not_called()
+        self.assertEqual(len(area.callbacks), 1)
+
+        area.tick(1.0)
+        # 帧合并已对齐刷新率，不再叠加 1/60s 时间节流。
+        self.controller._update_magnifier.assert_called_once_with(throttle=False)
+        self.assertFalse(area.callbacks)
+
+    def test_magnifier_hold_skips_hover_hit_testing(self):
+        # 按住期间光标已固定为 zoom-in，悬停链接 / 角标命中测试是纯浪费
+        # （1000Hz 鼠标下每秒上千次）；松手时由 release 路径重算。
+        self.controller._magnifier_active = True
+        self.content.set_cursor_position(30, 40)
+        self.controller.update_cursor.assert_not_called()
+
+        self.controller._magnifier_active = False
+        self.content.set_cursor_position(31, 41)
+        self.controller.update_cursor.assert_called_once_with()
 
 
 class TestPreviewPageSizes(unittest.TestCase):

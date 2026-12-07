@@ -123,6 +123,11 @@ class PreviewController(object):
         self._MAGNIFIER_DIAMETER = self.view.magnifier.diameter
         self._MAGNIFIER_MIN_INTERVAL_S = 1.0 / 60.0
         self._MAGNIFIER_MIN_MOVE_PX = 3.0
+        # 跟手更新按帧合并：motion / 滚动事件在一次刷新周期内可能到达多次
+        # （1000Hz 鼠标、动能滚动），逐事件做「页面映射 + 裁剪 +
+        # Gtk.Fixed.move」既浪费又触发多余的重新分配。挂一个 FrameClock
+        # tick，帧回调里做一次完整更新（见 _schedule_magnifier_update）。
+        self._magnifier_tick_id = None
         # 视口尺寸变化的延迟处理（合并动画期间的多次 size_changed）。
         self._size_change_idle_id = None
 
@@ -211,12 +216,14 @@ class PreviewController(object):
         self.preview.update_position()
         area_dragging = self.preview.area_drag is not None
         selecting = getattr(self.preview, 'text_selection_dragging', False)
-        if not selecting and not area_dragging:
+        # 按住放大镜期间光标已固定为 zoom-in，悬停链接 / 角标的命中测试
+        # 纯属浪费（松手时 on_primary_button_release 会重新计算）。
+        if not selecting and not area_dragging and not self._magnifier_active:
             self.update_cursor()
         # 放大镜激活期间滚轮滚动：光标视口坐标不变但文档位置变了，
         # 需要重新换算、重渲染并重新定位浮窗。
         if self._magnifier_active:
-            self._update_magnifier()
+            self._schedule_magnifier_update()
         # 滚动时显示每页页码徽章（在 view 的画布 overlay 中摆真正按钮，
         # 每页一个）。徽章画哪一页由 view 根据传入的 visible_pages 决定，
         # controller 只算「哪些页在视口里」、把结果交给 view 去定位。
@@ -365,10 +372,14 @@ class PreviewController(object):
     def on_hover_state_change(self, *arguments):
         # 文字/区域拖动期间跳过链接遍历和 tooltip 刷新，把 motion 时间留给
         # 选区本身；区域框选的光标由 update_cursor 固定为 crosshair。
-        if not self.preview.text_selection_dragging and self.preview.area_drag is None:
+        # 放大镜按住期间同理：光标已是 zoom-in，悬停命中测试对当前手势
+        # 毫无意义，而 motion 事件在 1000Hz 鼠标下每秒可达上千次。
+        if (not self.preview.text_selection_dragging
+                and self.preview.area_drag is None
+                and not self._magnifier_active):
             self.update_cursor()
         if self._magnifier_active and self.preview.area_drag is None:
-            self._update_magnifier()
+            self._schedule_magnifier_update()
         self._update_active_text_selection()
         if self.preview.area_drag is not None:
             self._update_active_area_selection()
@@ -928,6 +939,10 @@ class PreviewController(object):
         # 无论何种状态松开都结束放大镜：即使因边界条件未激活也是无害 no-op。
         if self._magnifier_active:
             self._end_magnifier()
+            # 按住期间跳过了悬停检测（光标固定 zoom-in）；松开后立即恢复
+            # 链接 / 默认光标，否则要等下一次 motion 才会更新。
+            self._current_cursor = None
+            self.update_cursor()
         # 结束拖动选择：提取文本写入主选择，高亮保留在屏幕上（与 Evince
         # 一致），Ctrl+C 可复制到剪贴板。无拖动的单击 → 块吸附。
         if self.preview.text_selection is not None:
@@ -992,6 +1007,15 @@ class PreviewController(object):
         self._magnifier_layout_ref = None
         self._magnifier_last_update_pos = None
         self._magnifier_debug_pos = None
+        # 撤销挂起的帧更新：否则 tick 会在放大镜已结束后再跑一次
+        # （用 getattr：AST 单方法测试的桩对象没有这个属性）。
+        tick_id = getattr(self, '_magnifier_tick_id', None)
+        if tick_id is not None:
+            remove_tick = getattr(getattr(self.view.content, 'content', None),
+                                  'remove_tick_callback', None)
+            if callable(remove_tick):
+                remove_tick(tick_id)
+            self._magnifier_tick_id = None
         self.preview.page_renderer.invalidate_magnifier_requests()
         self.view.magnifier.dismiss()
         self.view.content.queue_draw()
@@ -1001,7 +1025,35 @@ class PreviewController(object):
         '''End the lens after its primary-button gesture finishes.'''
         return self._cancel_magnifier('primary-button-release')
 
-    def _update_magnifier(self, doc_x=None, doc_y=None, page_data=None, force=False):
+    def _schedule_magnifier_update(self):
+        '''把跟手更新合并到下一帧（FrameClock tick）。
+
+        一次刷新周期内可能到达多个 motion / 滚动事件，逐事件做完整更新
+        （页面映射 + 裁剪 + Gtk.Fixed.move）既浪费又触发多余的重新分配。
+        只挂一个 tick，帧回调里做一次：帧率对齐显示器刷新率，且
+        Gtk.Fixed.move 每帧至多一次。'''
+        if getattr(self, '_magnifier_tick_id', None) is not None:
+            return
+        add_tick = getattr(getattr(self.view.content, 'content', None),
+                           'add_tick_callback', None)
+        if not callable(add_tick):
+            # 无 FrameClock 的轻量测试 / 桩对象：退化为同步更新。
+            self._update_magnifier()
+            return
+        self._magnifier_tick_id = add_tick(self._magnifier_frame_tick)
+
+    def _magnifier_frame_tick(self, drawing_area, frame_clock):
+        '''每帧最多消费一次最新光标位置；返回 False 自动注销 tick。'''
+        self._magnifier_tick_id = None
+        if not self._magnifier_active:
+            return False
+        # 帧合并已把更新频率对齐刷新率，不再叠加 1/60s 时间节流（它会把
+        # 120/144Hz 屏压回 60fps）；最小位移阈值仍然生效。
+        self._update_magnifier(throttle=False)
+        return False
+
+    def _update_magnifier(self, doc_x=None, doc_y=None, page_data=None,
+                          force=False, throttle=True):
         '''跟手主循环入口：换算光标文档坐标 → 同步裁剪镜面 → 定位浮窗。
 
         doc_x / doc_y 为 None 时从 content.cursor_* + scrolling_offset 现算
@@ -1010,7 +1062,18 @@ class PreviewController(object):
         变量未绑定在按下瞬间抛 UnboundLocalError。
 
         force=True 跳过节流：页级缓存构建完成的通知路径用，确保清晰帧
-        立即替换软帧（此时光标可能没动，常规节流会把裁剪跳过）。'''
+        立即替换软帧（此时光标可能没动，常规节流会把裁剪跳过）。
+        throttle=False 关闭时间节流：帧合并路径已把频率对齐刷新率。'''
+        # 同步更新已覆盖挂起的帧更新：撤销它，避免同一帧重复裁剪。
+        # （_magnifier_frame_tick 进入时已把 id 清空，不会自我撤销。）
+        tick_id = getattr(self, '_magnifier_tick_id', None)
+        if tick_id is not None:
+            remove_tick = getattr(getattr(self.view.content, 'content', None),
+                                  'remove_tick_callback', None)
+            if callable(remove_tick):
+                remove_tick(tick_id)
+            self._magnifier_tick_id = None
+
         content = self.view.content
         layout = self.preview.layout
         if not self._magnifier_active or layout == None:
@@ -1045,7 +1108,9 @@ class PreviewController(object):
         pos = (doc_x, doc_y)
         last_pos = self._magnifier_last_update_pos
         moved = last_pos is None or abs(pos[0] - last_pos[0]) >= self._MAGNIFIER_MIN_MOVE_PX or abs(pos[1] - last_pos[1]) >= self._MAGNIFIER_MIN_MOVE_PX
-        if force or (now - self._magnifier_last_update_time >= self._MAGNIFIER_MIN_INTERVAL_S and moved):
+        if force or (moved and (not throttle
+                                or now - self._magnifier_last_update_time
+                                >= self._MAGNIFIER_MIN_INTERVAL_S)):
             # 同步裁剪：瓦片命中 → 清晰帧；未就绪/漂出瓦片 → 整页纹理放大
             # 软帧（与屏幕显示同一张图，位置与倍率均正确）。内容与光标严格
             # 一致，不再有异步结果的 stale 丢弃竞态；瓦片构建任务由 renderer
