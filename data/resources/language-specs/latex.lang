@@ -74,7 +74,7 @@
           </include>
         </context>
 
-        <context id="comment-env" style-ref="comment" class="no-spell-check">
+        <context id="comment-env" style-ref="comment" class="no-spell-check code-context">
           <start>\\begin\{comment\}</start>
           <end>\\end\{comment\}</end>
           <include>
@@ -88,7 +88,7 @@
 
     <!-- class="no-spell-check"：verbatim 内容是代码/原文，不参与拼写检查
          （与下方 lstlisting-env 一致；上游 gedit 用 class-disabled 使其可检查） -->
-    <context id="verbatim-env" style-inside="true" style-ref="verbatim" class="no-spell-check">
+    <context id="verbatim-env" style-inside="true" style-ref="verbatim" class="no-spell-check code-context">
       <start>(\\begin)\{(verbatim\*?|alltt)\}</start>
       <end>(\\end)\{(\%{2@start})\}</end>
       <include>
@@ -99,7 +99,7 @@
       </include>
     </context>
 
-    <context id="lstlisting-env" style-inside="true" style-ref="verbatim" class="no-spell-check">
+    <context id="lstlisting-env" style-inside="true" style-ref="verbatim" class="no-spell-check code-context">
       <start>(\\begin)\{(lstlisting|minted)\}</start>
       <end>(\\end)\{(\%{2@start})\}</end>
       <include>
@@ -112,7 +112,7 @@
 
     <!-- Embedded R Code (Sweave package) -->
 
-    <context id="R-block" class="no-spell-check">
+    <context id="R-block" class="no-spell-check code-context">
       <start>(\\begin)\{(Scode|Sinput|Soutput)\}</start>
       <end>(\\end)\{\%{2@start}\}</end>
       <include>
@@ -134,7 +134,7 @@
       </include>
     </context>
 
-    <context id="url-command" class="no-spell-check">
+    <context id="url-command" class="no-spell-check code-context">
       <match extended="true">
         (\\url)            # url command.
         \{                 # Literal opening braces.
@@ -162,7 +162,7 @@
 
       <include>
         <context sub-pattern="1" class="no-spell-check" style-ref="command"/>
-        <context sub-pattern="2" class="no-spell-check"/>
+        <context sub-pattern="2" class="no-spell-check code-context"/>
       </include>
     </context>
 
@@ -183,7 +183,7 @@
 
           If using \verb instead of \lstinline, the brackets cannot be used
         -->
-    <context id="lstinline-curly-brackets" style-inside="true" style-ref="verbatim" class="no-spell-check">
+    <context id="lstinline-curly-brackets" style-inside="true" style-ref="verbatim" class="no-spell-check code-context">
       <start>(\\lstinline)(\[.*?\])?{</start>
       <end>}</end>
       <include>
@@ -191,7 +191,7 @@
       </include>
     </context>
 
-    <context id="lstinline-square-brackets" style-inside="true" style-ref="verbatim" class="no-spell-check">
+    <context id="lstinline-square-brackets" style-inside="true" style-ref="verbatim" class="no-spell-check code-context">
       <!-- square brackets don't match with the pair, and they require an
            optional argument, even if empty -->
       <start>(\\lstinline)(\[.*?\])\[</start>
@@ -201,7 +201,7 @@
       </include>
     </context>
 
-    <context id="lstinline" style-inside="true" style-ref="verbatim" class="no-spell-check">
+    <context id="lstinline" style-inside="true" style-ref="verbatim" class="no-spell-check code-context">
       <start>(\\lstinline)(\[.*?\])?((?!\[)\S)</start>  <!-- ignore when starting with [ -->
       <end>\%{3@start}</end>
       <include>
@@ -209,7 +209,7 @@
       </include>
     </context>
 
-    <context id="mintinline-curly-brackets" style-inside="true" style-ref="verbatim" class="no-spell-check">
+    <context id="mintinline-curly-brackets" style-inside="true" style-ref="verbatim" class="no-spell-check code-context">
       <start>(\\mintinline)(\[.*?\])?\{.+?\}{</start>
       <end>}</end>
       <include>
@@ -217,7 +217,7 @@
       </include>
     </context>
 
-    <context id="mintinline" style-inside="true" style-ref="verbatim" class="no-spell-check">
+    <context id="mintinline" style-inside="true" style-ref="verbatim" class="no-spell-check code-context">
       <start>(\\mintinline)(\[.*?\])?\{.+?\}((?!\[)\S)</start>  <!-- ignore when starting with [ -->
       <end>\%{3@start}</end>
       <include>
@@ -226,7 +226,7 @@
     </context>
 
     <!-- If using \verb instead of \lstinline, the brackets cannot be used -->
-    <context id="verbatim-inline" style-inside="true" style-ref="verbatim" class="no-spell-check">
+    <context id="verbatim-inline" style-inside="true" style-ref="verbatim" class="no-spell-check code-context">
       <start>(\\verb)\*?(\S)</start>
       <end>\%{2@start}</end>
       <include>
