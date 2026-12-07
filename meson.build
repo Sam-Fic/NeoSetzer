@@ -41,6 +41,23 @@ install_subdir(
   install_dir: pymdir,
 )
 
+# 夜间构建的运行时开关：生成 setzer/_build_info.py，由 helpers/build_info.py
+# 读取后决定是否给窗口挂 libadwaita 的 "devel" 样式类（标题栏斜纹）。
+# 源码树与 scripts/dev 没有这个模块，按正式版处理。
+build_info_config = configuration_data()
+if get_option('nightly')
+  build_info_config.set('nightly', 'True')
+else
+  build_info_config.set('nightly', 'False')
+endif
+configure_file(
+  input: 'build_info.py.in',
+  output: '_build_info.py',
+  configuration: build_info_config,
+  install: true,
+  install_dir: join_paths(pymdir, 'setzer'),
+)
+
 # install resources
 install_subdir(
   join_paths('data', 'resources'),

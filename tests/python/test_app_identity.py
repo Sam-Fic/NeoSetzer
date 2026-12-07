@@ -127,6 +127,46 @@ class TestAppIdentityConsistency(unittest.TestCase):
         self.assertTrue(
             (ROOT / 'data/org.cvfosammmm.NeoSetzer.Devel.svg').is_file())
 
+    def test_nightly_build_marks_windows_as_devel(self):
+        # libadwaita 只在窗口带 "devel" 样式类时画标题栏斜纹；把图标换成
+        # Devel 版不会自动生效，必须由应用自己在夜间构建里加类。
+        build = read('meson.build')
+        self.assertIn("get_option('nightly')", build)
+        self.assertIn("'_build_info.py'", build)
+        self.assertIn(
+            "add_css_class('devel')",
+            read('setzer/helpers/build_info.py'))
+        for path in (
+                'setzer/workspace/workspace_viewgtk.py',
+                'setzer/workspace/pdf_preview_window/pdf_preview_window.py',
+                'setzer/workspace/agent_terminal_window/'
+                'agent_terminal_window.py',
+                'setzer/workspace/sidebar/git/diff_dialog.py'):
+            self.assertIn('build_info.apply_devel_style(', read(path), path)
+
+    def test_apply_devel_style_only_touches_nightly_builds(self):
+        from setzer.helpers import build_info
+
+        class StubWindow(object):
+            def __init__(self):
+                self.classes = []
+
+            def add_css_class(self, name):
+                self.classes.append(name)
+
+        original = build_info.NIGHTLY
+        try:
+            build_info.NIGHTLY = False
+            window = StubWindow()
+            build_info.apply_devel_style(window)
+            self.assertEqual(window.classes, [])
+            build_info.NIGHTLY = True
+            window = StubWindow()
+            build_info.apply_devel_style(window)
+            self.assertEqual(window.classes, ['devel'])
+        finally:
+            build_info.NIGHTLY = original
+
     def test_flatpak_manifest_uses_current_app_id(self):
         body = read('{}.json'.format(APP_ID))
         self.assertIn('"id" : "{}"'.format(APP_ID), body)

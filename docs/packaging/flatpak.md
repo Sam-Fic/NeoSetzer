@@ -86,7 +86,7 @@ PhiTeX 的 `systemd-run` scope 在 Flatpak 下被主动关掉（`_scope_runner` 
 
 ## 四、构建
 
-CI：`.github/workflows/build-flatpak.yml`，`v*` tag 触发，产物随 Release 上传。只做 `x86_64`——aarch64 在 GitHub runner 上要走 QEMU，构建时间翻三倍，而字体渲染 / PDF 预览 / 编译时延在模拟环境下没有代表性。同一个 workflow 也被每日夜间构建复用（`nightly: true`，只改文件名），见 [docs/RELEASE.md](../RELEASE.md#nightly-构建)。夜间构建会在缓存步骤之后用 `jq` 给 manifest 的 `setzer` 模块追加 `-Dnightly=true`，把 Devel 图标装成标准图标名；提交里的 manifest 本身不改，缓存键也不受影响。
+CI：`.github/workflows/build-flatpak.yml`，`v*` tag 触发，产物随 Release 上传。只做 `x86_64`——aarch64 在 GitHub runner 上要走 QEMU，构建时间翻三倍，而字体渲染 / PDF 预览 / 编译时延在模拟环境下没有代表性。同一个 workflow 也被每日夜间构建复用（`nightly: true`，只改文件名），见 [docs/RELEASE.md](../RELEASE.md#nightly-构建)。夜间构建会在缓存步骤之后用 `jq` 给 manifest 的 `setzer` 模块追加 `-Dnightly=true`，把 Devel 图标装成标准图标名，并生成 `setzer/_build_info.py`（`NIGHTLY=True`）让应用给所有窗口挂 `devel` 样式类；提交里的 manifest 本身不改，缓存键也不受影响。
 
 本地验证：
 

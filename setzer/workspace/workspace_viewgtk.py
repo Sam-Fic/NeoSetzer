@@ -24,7 +24,7 @@ from gi.repository import Adw, Gtk, GLib, Gio, Gdk
 import os
 
 from setzer.app.service_locator import ServiceLocator
-from setzer.helpers import animation_prefs
+from setzer.helpers import animation_prefs, build_info
 
 import setzer.workspace.headerbar.headerbar_viewgtk as headerbar_view
 import setzer.workspace.shortcutsbar.shortcutsbar_viewgtk as shortcutsbar_view
@@ -62,6 +62,7 @@ class MainWindow(Adw.ApplicationWindow):
 
     def __init__(self, app):
         Adw.ApplicationWindow.__init__(self, application=app)
+        build_info.apply_devel_style(self)
 
         self.app = app
         # 设置最小宽度：使用 breakpoint（窄窗口折叠侧边栏）时 Adw 要求窗口有

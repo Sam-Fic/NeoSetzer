@@ -55,6 +55,7 @@ except (ImportError, ValueError):  # 非 X11 平台（Windows / macOS）无此 t
 
 from setzer.app.service_locator import ServiceLocator
 from setzer.dialogs.helpers.dialog_viewgtk import DialogEscapeController
+from setzer.helpers import build_info
 
 
 class AgentTerminalWindow(Adw.Window):
@@ -64,6 +65,7 @@ class AgentTerminalWindow(Adw.Window):
         self.main_window = ServiceLocator.get_main_window()
 
         Adw.Window.__init__(self)
+        build_info.apply_devel_style(self)
         if self.main_window is not None:
             self.set_transient_for(self.main_window)
         self.set_modal(False)

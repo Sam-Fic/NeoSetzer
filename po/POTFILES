@@ -1,4 +1,4 @@
-# generated on Sun Dec  6 02:19:40 PM UTC 2026
+# generated on Mon Dec  7 09:13:03 AM UTC 2026
 
 ./data/org.cvfosammmm.NeoSetzer.metainfo.xml.in
 ./data/org.cvfosammmm.NeoSetzer.desktop
@@ -273,6 +273,7 @@
 ./setzer/helpers/accelerators.py
 ./setzer/helpers/animation_prefs.py
 ./setzer/helpers/app_log.py
+./setzer/helpers/build_info.py
 ./setzer/helpers/build_status_text.py
 ./setzer/helpers/clamp.py
 ./setzer/helpers/config_dir_migration.py

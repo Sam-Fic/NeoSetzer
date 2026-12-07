@@ -12,6 +12,12 @@ name: Build Flatpak bundle
 
 on:
   workflow_dispatch:
+    inputs:
+      nightly:
+        description: 构建文件名带 -nightly.YYYYMMDD 的夜间 bundle
+        required: false
+        type: boolean
+        default: false
   push:
     tags:
       - 'v*'
@@ -144,6 +150,7 @@ jobs:
       - name: Smoke test bundle
         env:
           BUNDLE: ${{ steps.bundle.outputs.file }}
+          NIGHTLY_BUILD: ${{ inputs.nightly }}
         run: |
           set -eu
           flatpak install --user --noninteractive --bundle "$BUNDLE"
@@ -194,6 +201,12 @@ jobs:
               exit 1
             }
           done
+
+          # 夜间构建会生成 setzer/_build_info.py（NIGHTLY=True）；确认它真的
+          # 装进了 bundle，否则窗口不会挂 devel 类、标题栏也没有斜纹。
+          if [ "${NIGHTLY_BUILD:-}" = "true" ]; then
+            flatpak run --user --command=python3 "$FLATPAK_ID" -c "from setzer._build_info import NIGHTLY; assert NIGHTLY is True, NIGHTLY"
+          fi
 
           flatpak uninstall --user --noninteractive "$FLATPAK_ID"
 
