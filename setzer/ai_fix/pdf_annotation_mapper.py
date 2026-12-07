@@ -1944,23 +1944,26 @@ def _map_sync_inner(document, payload, extra, pdf_filename, tex_filename,
                 return None
             root_lines = _lines_for(document, tex_filename, active_lines,
                                     active_lines_by_file)
-            for mapped in (
-                    _image_origin_mapping(
-                        payload.get('rect'),
-                        extra.get('origin_image_positions'), document,
-                        active_lines, active_lines_by_file,
-                        extra.get('focus_text')),
-                    _image_caption_mapping(
-                        payload.get('rect'), extra.get('glyph_rects'),
-                        payload['page'], tex_filename, root_lines,
-                        pdf_filename, directory, extra.get('focus_text')),
-                    _image_block_mapping(
-                        payload.get('rect'), payload['page'], tex_filename,
-                        root_lines, pdf_filename, directory,
-                        extra.get('focus_text'))):
-                if mapped is not None:
-                    return mapped
-            return None
+            # 逐级尝试，命中即停：写成元组会在循环前把每个兜底都算一遍，
+            # caption 命中时仍会白跑一次 \includegraphics 行盒几何扫描
+            # （最多 40 行 view 查询 + 图内 edit 采样）。
+            mapped = _image_origin_mapping(
+                payload.get('rect'),
+                extra.get('origin_image_positions'), document,
+                active_lines, active_lines_by_file,
+                extra.get('focus_text'))
+            if mapped is not None:
+                return mapped
+            mapped = _image_caption_mapping(
+                payload.get('rect'), extra.get('glyph_rects'),
+                payload['page'], tex_filename, root_lines,
+                pdf_filename, directory, extra.get('focus_text'))
+            if mapped is not None:
+                return mapped
+            return _image_block_mapping(
+                payload.get('rect'), payload['page'], tex_filename,
+                root_lines, pdf_filename, directory,
+                extra.get('focus_text'))
         lines = _lines_for(document, pos['filename'], active_lines,
                            active_lines_by_file)
         if not lines:
@@ -1978,26 +1981,31 @@ def _map_sync_inner(document, payload, extra, pdf_filename, tex_filename,
                 # 环境）：整图选区改走 origins 字形、已反查行向上认图、
                 # 图下方 caption 文本行反查与 \includegraphics 行盒几何。
                 if payload['kind'] == 'image':
-                    for mapped in (
-                            _image_origin_mapping(
-                                payload.get('rect'),
-                                extra.get('origin_image_positions'), document,
-                                active_lines, active_lines_by_file,
-                                extra.get('focus_text')),
-                            _image_line_above_mapping(
-                                pos['filename'], lines, pos.get('line'),
-                                extra.get('focus_text')),
-                            _image_caption_mapping(
-                                payload.get('rect'),
-                                extra.get('glyph_rects'), payload['page'],
-                                pos['filename'], lines, pdf_filename,
-                                directory, extra.get('focus_text')),
-                            _image_block_mapping(
-                                payload.get('rect'), payload['page'],
-                                pos['filename'], lines, pdf_filename,
-                                directory, extra.get('focus_text'))):
-                        if mapped is not None:
-                            return mapped
+                    # 同上：逐级兜底，命中即停，避免 caption 命中后仍
+                    # 白跑 \includegraphics 行盒几何扫描。
+                    mapped = _image_origin_mapping(
+                        payload.get('rect'),
+                        extra.get('origin_image_positions'), document,
+                        active_lines, active_lines_by_file,
+                        extra.get('focus_text'))
+                    if mapped is not None:
+                        return mapped
+                    mapped = _image_line_above_mapping(
+                        pos['filename'], lines, pos.get('line'),
+                        extra.get('focus_text'))
+                    if mapped is not None:
+                        return mapped
+                    mapped = _image_caption_mapping(
+                        payload.get('rect'),
+                        extra.get('glyph_rects'), payload['page'],
+                        pos['filename'], lines, pdf_filename,
+                        directory, extra.get('focus_text'))
+                    if mapped is not None:
+                        return mapped
+                    return _image_block_mapping(
+                        payload.get('rect'), payload['page'],
+                        pos['filename'], lines, pdf_filename,
+                        directory, extra.get('focus_text'))
                 return None
             start, end, kind, _env, _rect = fallback
         return {'filename': pos['filename'], 'start_line': start, 'end_line': end,
