@@ -42,7 +42,7 @@ class InterpreterMissingDialog(object):
 
 TeX Live is not bundled with the Flatpak package. Install the TeX Live SDK extension (3–4 GB), then restart NeoSetzer:
 
-flatpak install org.freedesktop.Sdk.Extension.texlive//25.08
+flatpak install org.freedesktop.Sdk.Extension.texlive//26.08
 
 Or choose a different interpreter in Preferences.''').format(
                 interpreter=interpreter_name)

@@ -6,14 +6,14 @@ Flatpak 版**不上架 Flathub**。发布物是挂到 GitHub Release 上的单�
 flatpak install --user ./NeoSetzer-<version>-x86_64.flatpak
 ```
 
-`--runtime-repo` 已指向 Flathub，所以 `org.gnome.Platform//50`（约 391 MiB）会在安装时自动拉取。
+`--runtime-repo` 已指向 Flathub，所以 `org.gnome.Platform//51`（下载约 435 MB、装后约 1.1 GB）会在安装时自动拉取。
 
 ## 一、TeX 不在包里
 
 这是 Flatpak 版与 `.deb` 版最大的差别，必须在发布说明里写清楚：
 
 ```bash
-flatpak install flathub org.freedesktop.Sdk.Extension.texlive//25.08
+flatpak install flathub org.freedesktop.Sdk.Extension.texlive//26.08
 ```
 
 - 扩展装完 3–4 GB（full texmf + 自带 perl + biber），首装耗时可观。
@@ -26,12 +26,12 @@ flatpak install flathub org.freedesktop.Sdk.Extension.texlive//25.08
 
 | 字段 | 值 | 含义 |
 |---|---|---|
-| `runtime-version` | `50` | GNOME 运行时发布线（GNOME 50） |
-| freedesktop-sdk 底座 | `25.08` | GNOME 50 底下那层 SDK，提供 glibc / libstdc++ / freetype / icu |
-| `add-extensions.…texlive.version` | `25.08` | **必须等于上一行**：用哪个底座编的，就用哪个分支 |
+| `runtime-version` | `51` | GNOME 运行时发布线（GNOME 51） |
+| freedesktop-sdk 底座 | `26.08` | GNOME 51 底下那层 SDK，提供 glibc / libstdc++ / freetype / icu |
+| `add-extensions.…texlive.version` | `26.08` | **必须等于上一行**：用哪个底座编的，就用哪个分支 |
 | TeX Live 发行年份 | `2026` | 扩展内部打的上游 TeX；`25.08` 与 `26.08` 两个分支打的都是 texlive-20260301 |
 
-判据来源：gnome-build-meta 的 `gnome-50` 分支里 `elements/freedesktop-sdk.bst` 钉的是 `freedesktop-sdk-25.08.20`。
+判据来源：gnome-build-meta 的 `gnome-51` 分支里 `elements/freedesktop-sdk.bst` 钉的是 `freedesktop-sdk-26.08.6`。
 
 写错分支的两种失败：
 
@@ -92,7 +92,7 @@ CI：`.github/workflows/build-flatpak.yml`，`v*` tag 触发，产物随 Release
 
 ```bash
 flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
-flatpak install --user flathub org.gnome.Platform//50 org.gnome.Sdk//50
+flatpak install --user flathub org.gnome.Platform//51 org.gnome.Sdk//51
 flatpak-builder --user --force-clean --disable-rofiles-fuse \
   --repo=flatpak-repo --install-deps-from=flathub flatpak-build \
   org.cvfosammmm.NeoSetzer.json
@@ -165,7 +165,8 @@ Flatpak 构建里的降级提示会带一个指向它的链接——这不是客
 ## 七、维护清单
 
 - **升 `runtime-version` 时必须同步改 `add-extensions…texlive.version`**，并在首选项文案里同步分支号；只改一个必炸，测试会拦文案那一半。
-- texlive 扩展在 Flathub 上升级大版本（如 `26.08`）后，`25.08` 分支会被保留但不再更新；等运行时换代再跟。
+- **升 `runtime-version` 时还要核对 numpy wheel 的 ABI**：wheel 的 `cpXXX` 必须等于运行时自带的 Python 小版本（GNOME 51 / freedesktop-sdk 26.08 是 3.14，旧的 50 / 25.08 是 3.13），否则 pip 报 `not a supported wheel on this platform`。查 freedesktop-sdk 对应 tag 的 `elements/include/python3.yml`。
+- texlive 扩展在 Flathub 上升级大版本（如 `27.08`）后，`26.08` 分支会被保留但不再更新；等运行时换代再跟。
 - 新增宿主侧工具（新编译器、新的外部 CLI）时，走 `sandbox.which_on_host()` + `sandbox.spawn_argv()`，不要直接 `shutil.which` + `Popen`——沙盒里那条路永远返回「未安装」。
 - 改 `finish-args` 的文件访问范围时，同步 README 的 Flatpak 差异段与本节权限说明；首次引导的 Flatpak 提示也引用同一套说法，避免多处漂移。
 
@@ -173,7 +174,7 @@ Flatpak 构建里的降级提示会带一个指向它的链接——这不是客
 
 | 症状 | 原因 | 处理 |
 |---|---|---|
-| 装了扩展仍报「找不到 LaTeX 解释器」 | 扩展分支与 manifest 的 ref 不一致 | `flatpak list --app --columns=application,branch` 核对是 `//25.08` |
+| 装了扩展仍报「找不到 LaTeX 解释器」 | 扩展分支与 manifest 的 ref 不一致 | `flatpak list --app --columns=application,branch` 核对是 `//26.08` |
 | 文档统计长期显示 `?`，或 biber 报 `libperl.so: cannot open shared object file` | texlive 扩展的 perl 找不到运行时库：扩展 RPATH 指向构建期 `/usr/lib/sdk/texlive`，挂载后是 `/app/texlive` | 确认 `setzer.in` 在任何子进程前调用了 `sandbox.apply_texlive_perl_env()`；扩展内 perl 在 `/app/texlive/lib/perl5/<版本>/` |
 | `pdflatex: symbol lookup error` / `GLIBC_2.4x not found` | 扩展分支的底座比运行时新 | 同上，改回与 runtime 同底座的版本 |
 | XDG 外的工程编译时报找不到 `\input` / 图片 | 用 Open a Document 选单个 `.tex` 时 portal 只导出了那一个文件 | 改用 **Open a Folder…**，让 portal 导出整个目录树；或 Flatseal 放行目录 |

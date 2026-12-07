@@ -31,7 +31,7 @@ from setzer.dialogs.first_run_tutorial.tutorial_content import (
 
 
 TEXLIVE_INSTALL_COMMAND = (
-    'flatpak install org.freedesktop.Sdk.Extension.texlive//25.08')
+    'flatpak install org.freedesktop.Sdk.Extension.texlive//26.08')
 PHITEX_URL = 'https://github.com/accl-kaust/PhiTeX'
 
 

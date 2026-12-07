@@ -46,7 +46,7 @@ NeoSetzer 在 **Linux**、**Windows** 和 **macOS** 上使用同一套源码运�
 | 平台 | 状态 | 运行时栈 |
 |------|------|----------|
 | Linux（Ubuntu 26.04+、Debian 14+、Fedora、Arch 等） | 完全支持 | 系统 GTK4 + libadwaita 1.9+ |
-| Linux（Flatpak，x86_64） | 已支持，差异见 Flatpak 章节 | `org.gnome.Platform//50` + TeX Live SDK 扩展 |
+| Linux（Flatpak，x86_64） | 已支持，差异见 Flatpak 章节 | `org.gnome.Platform//51` + TeX Live SDK 扩展 |
 | Windows 10/11（x86_64） | 通过 MSYS2 支持 | 便携式 MSYS2 UCRT64 GTK4 栈 |
 | macOS Apple Silicon（ARM64） | 已支持 | 自包含 `.app` 发布包 |
 | WSL（Windows Subsystem for Linux） | 作为 Linux 应用支持 | WSL 内的 Linux 发行版 |
@@ -133,7 +133,7 @@ flatpak install --user ./NeoSetzer-<版本号>-x86_64.flatpak
 **包里不含 TeX Live。** 装好 TeX 之前什么也编译不了，需要自行安装 TeX Live SDK 扩展——下载 3–4 GB，而且分支号必须与运行时的 freedesktop-sdk 底座一致：
 
 ```bash
-flatpak install flathub org.freedesktop.Sdk.Extension.texlive//25.08
+flatpak install flathub org.freedesktop.Sdk.Extension.texlive//26.08
 ```
 
 找不到解释器时，偏好设置里显示的也是这条命令。扩展是只读挂载，`tlmgr` 写不进去，额外宏包放进 `~/texmf`。

@@ -116,7 +116,7 @@ jobs:
               "- 包版本：\`${VERSION}\`（Windows / macOS 应用内版本仍为 ${BASE_VERSION}）" \
               '' \
               '**Linux 系统要求**：Ubuntu 26.04+ / Debian 14+（GTK 4.10+、libadwaita 1.9+）。' \
-              'Flatpak bundle 不含 TeX，首次编译前需安装 `org.freedesktop.Sdk.Extension.texlive//25.08`。' \
+              'Flatpak bundle 不含 TeX，首次编译前需安装 `org.freedesktop.Sdk.Extension.texlive//26.08`。' \
               '**Windows**：解压后运行 `ucrt64\bin\setzer.bat`，未签名包可能触发 SmartScreen。' \
               '**macOS**：ad-hoc 签名、未公证，先 `xattr -cr NeoSetzer.app` 再打开。' \
               '' \

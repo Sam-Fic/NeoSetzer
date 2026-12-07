@@ -980,12 +980,12 @@ class PageBuildSystemView(Adw.PreferencesPage):
         # FLATPAK_ID / /.flatpak-info，不依赖 Xdp 这个可选 typelib。
         if sandbox.is_flatpak():
             # 分支号必须与仓库根 manifest 的 add-extensions version 一致
-            # （org.gnome.Platform//50 的底座是 freedesktop-sdk 25.08）。漏写
+            # （org.gnome.Platform//51 的底座是 freedesktop-sdk 26.08）。漏写
             # 分支时 flatpak 会自己挑一个，挑错就是「装了 4 GB 扩展还报找不到
             # 解释器」；写成别的大版本则连挂载都失败。test_app_identity.py 有
             # 断言把这段文案与 manifest 钉在一起，改一边必须改另一边。
             self.no_interpreter_note = _('''No LaTeX interpreter found. To install interpreters in Flatpak, open a terminal and run the following command:
-flatpak install org.freedesktop.Sdk.Extension.texlive//25.08
+flatpak install org.freedesktop.Sdk.Extension.texlive//26.08
 
 Projects outside Documents, Downloads or Desktop: open them with File ▸ Open a Folder… so the sandbox can access the whole project tree.''')
         else:

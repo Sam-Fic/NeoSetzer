@@ -1,7 +1,8 @@
 {
     "_comment_status": "本 fork 未上架 Flathub（上游 Setzer 已占用另一个 id，与本 manifest 不同，两者不能共存）。发布物是 GitHub Releases 里的 .flatpak bundle，装机用 flatpak install --user 该文件。下划线开头的字段会被 flatpak-builder 忽略（仅告警）。",
-    "_comment_build": "bundle 本身约 30 MB，但用户还要装 org.gnome.Platform//50（391 MiB）与 texlive 扩展（3-4 GB）。构建与排障详见 docs/packaging/flatpak.md。",
-    "_comment_texlive": "texlive 扩展的 version 是 freedesktop-sdk 底座分支，不是 TeX Live 年份：org.gnome.Platform//50 基于 freedesktop-sdk 25.08（见 gnome-build-meta gnome-50 的 elements/freedesktop-sdk.bst），所以这里必须是 25.08。写错分支的后果是 ref 对不上（用户装了扩展也报找不到解释器）或 ABI 不匹配（pdflatex 起不来）。升级 runtime-version 时要同步改这一行。",
+    "_comment_build": "bundle 本身约 30 MB，但用户还要装 org.gnome.Platform//51（下载约 435 MB、装后约 1.1 GB）与 texlive 扩展（3-4 GB）。构建与排障详见 docs/packaging/flatpak.md。",
+    "_comment_texlive": "texlive 扩展的 version 是 freedesktop-sdk 底座分支，不是 TeX Live 年份：org.gnome.Platform//51 基于 freedesktop-sdk 26.08（见 gnome-build-meta gnome-51 的 elements/freedesktop-sdk.bst，钉的是 freedesktop-sdk-26.08.6），所以这里必须是 26.08。写错分支的后果是 ref 对不上（用户装了扩展也报找不到解释器）或 ABI 不匹配（pdflatex 起不来）。升级 runtime-version 时要同步改这一行。",
+    "_comment_python": "numpy 的 cpXXX wheel 必须匹配运行时自带的 Python：GNOME 51 / freedesktop-sdk 26.08 是 Python 3.14（cp314），旧的 50 / 25.08 是 3.13（cp313）。换 runtime-version 后先看 freedesktop-sdk 对应 tag 的 elements/include/python3.yml 再换 wheel，否则 pip 报 'not a supported wheel on this platform'。",
     "_comment_appstream": "关掉 appstream compose：它只用于生成 share/app-info（Flathub 列表用），自建 bundle 不需要。开启时 CI 的 appstreamcli 对本项目 metainfo 报 file-read-error（本地同版本对同一份合并产物 compose 成功），属于该版本与 <releases>/本地化条目的兼容问题，不值得为一份用不上的元数据继续折腾；真要上 Flathub 时再单独排查。",
     "_comment_submodules": "enchant 用官方 dist tarball（release 附件，含已生成的 configure 与 gnulib），不用 git 源码树：其 git 检出没有 configure/meson.build，bootstrap 需要的 gnulib 子模块指向 git.savannah.gnu.org，CI 连不上。pyenchant 是纯 Python 包，没有子模块，仍显式 disable-submodules 以免上游以后加子模块时又卡在下载。",
     "_comment_spellcheck": "拼写检查三件套：hunspell（库）→ enchant（provider）→ pyenchant（ctypes 绑定），词典单独一个模块，org.gnome.Platform 三者都不带。词典落 /app/share/hunspell 即可：enchant 的 hunspell provider 按 g_get_system_data_dirs() 逐项拼 /hunspell 搜索，而 flatpak 把 XDG_DATA_DIRS 设成 /app/share:/usr/share，所以不需要 DICPATH 之类环境变量。安装后的 tag 用 <lang>_<REGION> 对齐 spellchecking.py 的 _LANGUAGE_NAMES（enchant 会把含 '-' 的 tag 当变体过滤掉）。缺任一组件时 spellchecking.py 按 ENCHANT_AVAILABLE=False 静默关闭。",
@@ -9,7 +10,7 @@
     "_comment_filesystem": "不再给 --filesystem=host。默认只放行三个 XDG 目录（工程文件的常见落点）、XDG Templates（从模板新建）与 ~/texmf（kpathsea 默认 TEXMFHOME）。XDG 之外的项目走“打开文件夹”：文件选择器把整个目录树通过 document portal 导出，\\input / 图片 / .bib 与编译产物都在同一棵树里，且授权跨会话保留。只放行 ~/texmf 的只读访问：用户宏包只需读；Flatpak 的运行时目录与 /app 本来就隔离。自定义 TEXMFHOME 或其他固定路径需要用户用 Flatseal 或 flatpak override 放行。",
     "id" : "org.cvfosammmm.NeoSetzer",
     "runtime" : "org.gnome.Platform",
-    "runtime-version" : "50",
+    "runtime-version" : "51",
     "sdk" : "org.gnome.Sdk",
     "_comment_sdk_extensions": "刻意不列 sdk-extensions：构建期没有任何模块需要 TeX 二进制，列上去只会让每次 CI 多拉 2 GB。运行时挂载由下面的 add-extensions 负责，两者互不依赖。",
     "add-extensions" : {
@@ -18,7 +19,7 @@
             "subdirectories" : true,
             "autodelete" : true,
             "no-autodownload" : true,
-            "version" : "25.08"
+            "version" : "26.08"
         }
     },
     "appstream-compose" : false,
@@ -122,16 +123,16 @@
                     "only-arches" : [
                         "x86_64"
                     ],
-                    "url" : "https://files.pythonhosted.org/packages/40/d6/68dd5a83914bbcaf32b3165993f7955979916708cb0156d1e28231e18803/numpy-2.5.5-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
-                    "sha256" : "824025655df929268bfe6b47ed91a00d14209a6f760847cf150be446829e1ce4"
+                    "url" : "https://files.pythonhosted.org/packages/a4/1f/fcdce1061fba2bfb2e9bfda01fbd8132d5f7522a4f7c8e2b2f629d54ee38/numpy-2.5.5-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+                    "sha256" : "c48960d420e90cf305cb1fde0d4e6082cc90512cda87a9acf0b6e04e91cf4abe"
                 },
                 {
                     "type" : "file",
                     "only-arches" : [
                         "aarch64"
                     ],
-                    "url" : "https://files.pythonhosted.org/packages/57/06/de83b859944409bb9058bc6110581a3d7fc1f54d6df1222744911d7f6b19/numpy-2.5.5-cp313-cp313-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl",
-                    "sha256" : "ae2b8285d0b4eed24739c3ca9ec0fa424a0247489c01e1d5fe2815a599e11d33"
+                    "url" : "https://files.pythonhosted.org/packages/26/5b/5cd4b88a64bb57ca6d3bd6a9e057db445544a2179a2ebf985660e0454648/numpy-2.5.5-cp314-cp314-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl",
+                    "sha256" : "cc6eb7502facce90349b4097a26821af224aaa0ab36e78304711cdb544352882"
                 }
             ],
             "cleanup" : [

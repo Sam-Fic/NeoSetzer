@@ -46,7 +46,7 @@ NeoSetzer runs on **Linux**, **Windows**, and **macOS** from a single codebase. 
 | Platform | Status | Runtime stack |
 |----------|--------|---------------|
 | Linux (Ubuntu 26.04+, Debian 14+, Fedora, Arch, ...) | Fully supported | System GTK4 + libadwaita 1.9+ |
-| Linux (Flatpak, x86_64) | Supported, see the Flatpak section for differences | `org.gnome.Platform//50` + TeX Live SDK extension |
+| Linux (Flatpak, x86_64) | Supported, see the Flatpak section for differences | `org.gnome.Platform//51` + TeX Live SDK extension |
 | Windows 10/11 (x86_64) | Supported via MSYS2 | Portable MSYS2 UCRT64 GTK4 stack |
 | macOS Apple Silicon (ARM64) | Supported | Self-contained `.app` release package |
 | WSL (Windows Subsystem for Linux) | Supported as Linux app | Linux distribution inside WSL |
@@ -135,7 +135,7 @@ flatpak install --user ./NeoSetzer-<version>-x86_64.flatpak
 **TeX Live is not bundled.** Nothing compiles until you install the TeX Live SDK extension yourself — it is a 3–4 GB download, and the branch must match the runtime's freedesktop-sdk base:
 
 ```bash
-flatpak install flathub org.freedesktop.Sdk.Extension.texlive//25.08
+flatpak install flathub org.freedesktop.Sdk.Extension.texlive//26.08
 ```
 
 Preferences shows the same command when no interpreter is found. `tlmgr` cannot write into the extension (it is mounted read-only), so install extra packages into `~/texmf`.

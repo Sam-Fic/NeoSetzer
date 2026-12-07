@@ -3,9 +3,9 @@ name: Build Flatpak bundle
 
 # 发布物是单文件 .flatpak bundle，挂到 GitHub Release 上：
 #   flatpak install --user ./NeoSetzer-<version>-x86_64.flatpak
-# 不上架 Flathub。运行时（org.gnome.Platform//50）由 bundle 里的
+# 不上架 Flathub。运行时（org.gnome.Platform//51）由 bundle 里的
 # runtime-repo 指向 Flathub 自动拉取；TeX Live 不在包里，用户按首选项提示
-# 自行安装 org.freedesktop.Sdk.Extension.texlive//25.08。
+# 自行安装 org.freedesktop.Sdk.Extension.texlive//26.08。
 #
 # 只做 x86_64：aarch64 在 GitHub runner 上要走 QEMU 模拟，构建时间翻三倍，
 # 而字体渲染 / PDF 预览 / 编译时延行为在模拟环境下没法代表真机。
@@ -86,7 +86,7 @@ jobs:
       - name: Install runtime and SDK
         run: |
           flatpak install --user --noninteractive flathub \
-            "org.gnome.Platform//50" "org.gnome.Sdk//50"
+            "org.gnome.Platform//51" "org.gnome.Sdk//51"
 
       # 夜间构建换 Devel 图标。setzer 模块的 config-opts 写死在提交的 manifest
       # 里，只能在构建前把 -Dnightly=true 追加进去。放在缓存步骤之后：缓存键
