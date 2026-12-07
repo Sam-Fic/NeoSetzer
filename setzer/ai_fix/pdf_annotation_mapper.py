@@ -26,11 +26,17 @@
     内 → 升级整块。focus 优先用 synctex Column/Offset 截源码子串，退化用
     PDF 提取文本。
   - 块/图片点选 → center 反查 → expand_to_block 整块；focus 为块内 PDF
-    渲染文本（图片无文本时 '(image block)'）。
+    渲染文本（图片无文本时 '(image block)'）。反查/空间降级全落空时按图片
+    矩形逐级兜底（图片不在浮动体环境内的写法，如 minipage + \captionof）：
+    PhiTeX origins 字形 → 已反查行向上认图 → 图下方 caption 文本行反查 →
+    \includegraphics 行盒几何。每级都不跨环境边界猜（\end{ 即停）。
   - 行号经 PhiTeX 修复（correct_synctex_line，传入主线程快照避免跨线程读
     buffer）。
 """
 
+import collections
+import concurrent.futures
+import contextlib
 import os
 import threading
 
@@ -116,6 +122,177 @@ _NUMBER_BOX_MAX_W = 20.0
 _NUMBER_BOX_MAX_H = 15.0
 _NUMBER_BOX_ISOLATION = 20.0
 
+# ---- 性能：查询去重 / 并发 / 索引缓存 ------------------------------------
+# 一次点击选区要发几十上百次 synctex CLI，每次调用都重新解压整份
+# .synctex.gz（大文档单次几十到上百毫秒）。三层削减：
+#   1. 进程级结果缓存（synctex_query 内，键带 gz 指纹，重编译自动失效）；
+#   2. 请求级去重（query_scope：同一次点击内同参数只打一次 subprocess）；
+#   3. 批量查询点小线程池并发（上限 _PARALLEL_MAX_WORKERS）。
+# 另把整页字形聚行与源码块区间表按对象 id 缓存（它们原被同一次点击
+# 重复计算十几次，每次都是全页排序 / 全文件正则扫描）。
+_PARALLEL_MAX_WORKERS = 4
+
+# 几何扫描（edit 失真兜底）的源码行窗口与分批大小。
+_GEOMETRY_SCAN_WINDOW = 60
+_GEOMETRY_BATCH = 8
+
+_SCOPE_STATE = threading.local()
+_UNSET = object()
+
+
+class _QueryScope:
+    '''一次点击内的查询去重表（同参数只打一次 subprocess）。'''
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.view = dict()
+        self.edit = dict()
+
+
+@contextlib.contextmanager
+def query_scope():
+    '''在当前线程建立查询去重作用域。
+
+    已存在外层作用域时复用同一张去重表：嵌套调用（如 _map_sync 里的
+    resolve_block）共享同一次选区的全部查询；退出时恢复外层。'''
+    previous = getattr(_SCOPE_STATE, 'scope', None)
+    if previous is None:
+        _SCOPE_STATE.scope = _QueryScope()
+    try:
+        yield
+    finally:
+        _SCOPE_STATE.scope = previous
+
+
+def _view(tex_filename, pdf_filename, line, directory):
+    '''synctex view 包装：作用域内同参数去重。仍走模块属性以便测试打桩。'''
+    scope = getattr(_SCOPE_STATE, 'scope', None)
+    if scope is None:
+        return synctex_query.query_rectangles(tex_filename, pdf_filename, line,
+                                              directory)
+    key = (os.path.normpath(tex_filename), pdf_filename, directory, line)
+    with scope.lock:
+        if key in scope.view:
+            return scope.view[key]
+    result = synctex_query.query_rectangles(tex_filename, pdf_filename, line,
+                                            directory)
+    with scope.lock:
+        scope.view.setdefault(key, result)
+    return scope.view[key]
+
+
+def _edit(pdf_filename, page, x, y, directory):
+    '''synctex edit 包装：作用域内同参数去重。仍走模块属性以便测试打桩。'''
+    scope = getattr(_SCOPE_STATE, 'scope', None)
+    if scope is None:
+        return synctex_query.query_source_position(pdf_filename, page, x, y,
+                                                   directory)
+    key = (pdf_filename, directory, page, round(x, 2), round(y, 2))
+    with scope.lock:
+        if key in scope.edit:
+            return scope.edit[key]
+    result = synctex_query.query_source_position(pdf_filename, page, x, y,
+                                                 directory)
+    with scope.lock:
+        scope.edit.setdefault(key, result)
+    return scope.edit[key]
+
+
+def _guarded(func, item):
+    '''单个查询的异常兜底：任何失败都当作查不到，不让一次点击整体失败。'''
+    try:
+        return func(item)
+    except Exception:
+        return None
+
+
+def _parallel_map(func, items, max_workers=_PARALLEL_MAX_WORKERS):
+    '''对 items 并发执行 func，按原顺序返回结果列表。
+
+    单元素直接串行（免线程池开销）；每个查询异常按 None 兜底。'''
+    items = list(items)
+    if not items:
+        return []
+    if len(items) == 1:
+        return [_guarded(func, items[0])]
+    scope = getattr(_SCOPE_STATE, 'scope', None)
+    workers = min(max_workers, len(items))
+
+    def _worker(item):
+        # 线程池线程不继承 threading.local：显式带上发起线程的作用域，
+        # 让并发查询与主线程共享同一张去重表。
+        if scope is not None:
+            _SCOPE_STATE.scope = scope
+        return _guarded(func, item)
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+        return list(pool.map(_worker, items))
+
+
+# 整页字形聚行按 id(glyph_rects) 缓存（持有引用保证 id 不被复用）。
+_ROWS_CACHE = collections.OrderedDict()
+_ROWS_CACHE_MAX = 4
+
+# 源码块区间表按 id(lines) 缓存：expand_to_block 原本每次调用都全文件重扫。
+_BLOCK_INDEX_CACHE = collections.OrderedDict()
+_BLOCK_INDEX_CACHE_MAX = 4
+
+
+def _block_ranges(lines):
+    '''源码块区间表 (ranges, owner)；owner 为 行号 → 最内层块 的 O(1) 索引。'''
+    key = id(lines)
+    cached = _BLOCK_INDEX_CACHE.get(key)
+    if cached is not None and cached[0] is lines:
+        _BLOCK_INDEX_CACHE.move_to_end(key)
+        return cached[1]
+    ranges = source_blocks.compute_block_ranges(lines)
+    owner = dict()
+    for entry in ranges:
+        start, end = entry[0], entry[1]
+        for ln in range(start, min(end, len(lines)) + 1):
+            current = owner.get(ln)
+            if (current is None or start > current[0]
+                    or (start == current[0] and end < current[1])):
+                owner[ln] = entry
+    value = (ranges, owner)
+    _BLOCK_INDEX_CACHE[key] = (lines, value)
+    while len(_BLOCK_INDEX_CACHE) > _BLOCK_INDEX_CACHE_MAX:
+        _BLOCK_INDEX_CACHE.popitem(last=False)
+    return value
+
+
+def _expand_to_block(lines, line):
+    '''同 source_blocks.expand_to_block，但复用缓存的块区间索引（O(1)）。'''
+    if not lines:
+        return (line, line, 'line', None)
+    line = max(1, min(line, len(lines)))
+    entry = _block_ranges(lines)[1].get(line)
+    return entry if entry is not None else (line, line, 'line', None)
+
+# 图片行几何兜底：图片不在 figure/table 环境内（minipage + \captionof、
+# \IEEEaftertitletext 等写法）时源码侧根本没有可归属的块，反查与空间降级
+# 都会落空（实测首页 teaser 图报「无法映射」）。\includegraphics 行自身的
+# synctex 盒就是这张图的排版盒，用「行盒与 poppler 图片矩形的交集占图片
+# 面积比」直接认图，不依赖源码块存在。
+_IMAGE_LINE_OVERLAP = 0.5
+
+# 候选 \includegraphics 行上限：每行一次 synctex view 子进程，防极端文档
+# （上百张图）的进程风暴。
+_MAX_IMAGE_LINE_CANDIDATES = 40
+
+# 图片矩形内 edit 反查采样点（相对坐标）：中心 + 四象限，覆盖图片内部
+# synctex 记录稀疏或 view 盒缺失的情形。
+_IMAGE_EDIT_SAMPLES = ((0.5, 0.5), (0.25, 0.25), (0.75, 0.25),
+                       (0.25, 0.75), (0.75, 0.75))
+
+# origins 查询向下扩展的高度（points）：图片下方的 \caption/\captionof 是
+# 图的可靠同块锚（PhiTeX 的 origins 只记文本字形，图本身常无字形）。
+_CAPTION_BAND = 80.0
+
+# 从 caption 行向上找 \includegraphics 的行数上限与下方候选行数上限。
+_CAPTION_SEARCH_LINES = 40
+_CAPTION_CANDIDATES = 8
+
 
 def _rect_contains(rect, x, y, tol=_CLICK_TOL):
     if len(rect) != 4:
@@ -192,8 +369,11 @@ def block_pdf_rect(root_tex, pdf_filename, block_tex, page, start, end,
     \end{行} 记录中与内容区垂直重叠的全宽盒（含右缘公式编号）。
     浮动体（env ∈ _FLOAT_ENVS）额外并入与内容区垂直相邻的整图矩形
     （image_rects 为主线程预提取的 poppler image mapping，top-down points）。
+
+    块内各行的 view 查询并发执行（上限 _PARALLEL_MAX_WORKERS）：一行一个
+    subprocess 是本函数的主要开销，串行时大块要几十次。
     '''
-    x1 = y1 = x2 = y2 = None
+    query_lines = []
     used = 0
     for ln in range(start, end + 1):
         if ln - 1 >= len(lines):
@@ -207,7 +387,12 @@ def block_pdf_rect(root_tex, pdf_filename, block_tex, page, start, end,
         used += 1
         if used > _MAX_BLOCK_LINES:
             break
-        for r in synctex_query.query_rectangles(block_tex, pdf_filename, ln, directory):
+        query_lines.append(ln)
+    x1 = y1 = x2 = y2 = None
+    records = _parallel_map(
+        lambda ln: _view(block_tex, pdf_filename, ln, directory), query_lines)
+    for rects in records:
+        for r in rects or ():
             if r['page'] != page + 1:
                 continue
             rx1, ry1 = r['h'], r['v'] - r['height']
@@ -223,7 +408,7 @@ def block_pdf_rect(root_tex, pdf_filename, block_tex, page, start, end,
         # 公式编号在右缘页边处，内容行盒盖不到；\end{行} 的全宽盒
         # 与公式同高，并入后块矩形覆盖编号区。只取与内容区垂直重叠
         # 的盒，防止 end 行记录混入的上下段落盒污染块矩形。
-        for r in synctex_query.query_rectangles(block_tex, pdf_filename, end, directory):
+        for r in _view(block_tex, pdf_filename, end, directory) or ():
             if r['page'] != page + 1:
                 continue
             rx1, ry1 = r['h'], r['v'] - r['height']
@@ -246,7 +431,15 @@ def block_pdf_rect(root_tex, pdf_filename, block_tex, page, start, end,
 
 def _glyph_rows(glyph_rects):
     '''字形盒聚行：垂直重叠（含 0.5pt 容差，吸收零高标点盒）合并为
-    行簇 (x1, y1, x2, y2)。返回按 y 排序、垂直不相交的行列表。'''
+    行簇 (x1, y1, x2, y2)。返回按 y 排序、垂直不相交的行列表。
+
+    结果按 glyph_rects 对象缓存：一次点击内本函数被调用十几次，每次都
+    对整页几千个字形重新排序。返回的列表是共享对象，调用方只读。'''
+    key = id(glyph_rects)
+    cached = _ROWS_CACHE.get(key)
+    if cached is not None and cached[0] is glyph_rects:
+        _ROWS_CACHE.move_to_end(key)
+        return cached[1]
     rows = []
     for x1, y1, x2, y2 in sorted(glyph_rects, key=lambda r: (r[1], r[0])):
         if x2 <= x1 or y2 < y1:
@@ -257,6 +450,9 @@ def _glyph_rows(glyph_rects):
                         max(r[2], x2), max(r[3], y2))
         else:
             rows.append((x1, y1, x2, y2))
+    _ROWS_CACHE[key] = (glyph_rects, rows)
+    while len(_ROWS_CACHE) > _ROWS_CACHE_MAX:
+        _ROWS_CACHE.popitem(last=False)
     return rows
 
 
@@ -328,12 +524,11 @@ def _row_anchor_line(row, lines, page, block_tex, pdf_filename, directory):
     （实测 "A matrix:" 行反查到定理 label 行），故反查后要求该行
     view 记录里有与字形行几何吻合的盒才认锚。不吻合返回 None。'''
     cx, cy = (row[0] + row[2]) / 2, (row[1] + row[3]) / 2
-    pos = synctex_query.query_source_position(pdf_filename, page + 1, cx, cy,
-                                              directory)
+    pos = _edit(pdf_filename, page + 1, cx, cy, directory)
     if pos is None:
         return None
     ln = pos['line']
-    if source_blocks.expand_to_block(lines, ln)[2] != 'line':
+    if _expand_to_block(lines, ln)[2] != 'line':
         return None
     # 锚必须是段落文本行：\label 等无输出行的 view 记录是周围内容盒
     # （实测含邻块公式盒），几何校验会误认锚导致步进对应脱轨。
@@ -341,7 +536,7 @@ def _row_anchor_line(row, lines, page, block_tex, pdf_filename, directory):
     if (not st or st.startswith('%') or _BOUNDARY_LINE_RE.match(st)
             or source_blocks.is_no_output_line(st)):
         return None
-    for r in synctex_query.query_rectangles(block_tex, pdf_filename, ln, directory):
+    for r in _view(block_tex, pdf_filename, ln, directory) or ():
         if r['page'] != page + 1:
             continue
         if (abs(r['h'] - row[0]) <= 2.0 and abs(r['v'] - r['height'] - row[1]) <= 2.0
@@ -359,8 +554,7 @@ def _prose_line_row(ln, rows, pi, page, block_tex, pdf_filename, directory,
     消费过的行里。'''
     js = (range(pi, min(len(rows), pi + 4)) if reverse
           else range(pi, max(-1, pi - 4), -1))
-    for rec in synctex_query.query_rectangles(block_tex, pdf_filename, ln,
-                                              directory):
+    for rec in _view(block_tex, pdf_filename, ln, directory) or ():
         if rec['page'] != page + 1:
             continue
         ry1 = rec['v'] - rec['height']
@@ -414,7 +608,7 @@ def _visual_block_source(band, glyph_rects, lines, page, block_tex,
                 or source_blocks.is_no_output_line(st)):
             ln += 1
             continue
-        start, end, kind, env = source_blocks.expand_to_block(lines, ln)
+        start, end, kind, env = _expand_to_block(lines, ln)
         if kind != 'line':
             if not _is_visual_env(env) or pi > first:
                 return None
@@ -511,7 +705,7 @@ def _visual_block_source_reverse(band, glyph_rects, lines, page, block_tex,
                 or source_blocks.is_no_output_line(st)):
             ln -= 1
             continue
-        start, end, kind, env = source_blocks.expand_to_block(lines, ln)
+        start, end, kind, env = _expand_to_block(lines, ln)
         if kind != 'line':
             # band 内混入的正文行会被 prose 消费合法吃掉，守卫只看
             # 是否已越过 band 顶部。
@@ -594,21 +788,34 @@ def _row_source_by_geometry(row, lines, pos_line, page, block_tex,
     '''字形行 → 源码行（扫描附近行的 view 记录找几何吻合盒）。
 
     edit 反查失真且该行自身盒不在自己记录里时的兜底：盒总会在某个
-    邻近行的记录里（synctex view 返回相邻内容盒集合）。只认块外文本行。'''
-    for ln in range(max(1, pos_line - 60), min(len(lines), pos_line + 60) + 1):
-        if source_blocks.expand_to_block(lines, ln)[2] != 'line':
+    邻近行的记录里（synctex view 返回相邻内容盒集合）。只认块外文本行。
+
+    按离 pos_line 的距离由近到远分批查询。原实现按行号升序扫到第一个
+    吻合行就返回，拿到的是窗口内行号最小的吻合行而非最近的（与反查行
+    相邻的那个才是真正来源）；距离序同时让常见情形在前一两批就命中。'''
+    candidates = []
+    for ln in range(max(1, pos_line - _GEOMETRY_SCAN_WINDOW),
+                    min(len(lines), pos_line + _GEOMETRY_SCAN_WINDOW) + 1):
+        if _expand_to_block(lines, ln)[2] != 'line':
             continue
         st = lines[ln - 1].strip()
         if (not st or st.startswith('%') or _BOUNDARY_LINE_RE.match(st)
                 or source_blocks.is_no_output_line(st)):
             continue
-        for r in synctex_query.query_rectangles(block_tex, pdf_filename, ln, directory):
-            if r['page'] != page + 1:
-                continue
-            if (abs(r['h'] - row[0]) <= 2.0 and abs(r['v'] - r['height'] - row[1]) <= 2.0
-                    and abs(r['h'] + r['width'] - row[2]) <= 2.0
-                    and abs(r['v'] - row[3]) <= 2.0):
-                return ln
+        candidates.append(ln)
+    candidates.sort(key=lambda ln: (abs(ln - pos_line), ln))
+    for offset in range(0, len(candidates), _GEOMETRY_BATCH):
+        batch = candidates[offset:offset + _GEOMETRY_BATCH]
+        records = _parallel_map(
+            lambda ln: _view(block_tex, pdf_filename, ln, directory), batch)
+        for ln, rects in zip(batch, records):
+            for r in rects or ():
+                if r['page'] != page + 1:
+                    continue
+                if (abs(r['h'] - row[0]) <= 2.0 and abs(r['v'] - r['height'] - row[1]) <= 2.0
+                        and abs(r['h'] + r['width'] - row[2]) <= 2.0
+                        and abs(r['v'] - row[3]) <= 2.0):
+                    return ln
     return None
 
 
@@ -616,7 +823,11 @@ def _paragraph_pdf_rect(glyph_rects, x, y, para, page, block_tex,
                         pdf_filename, directory):
     '''段落视觉矩形：点击种子行附近逐字形行 edit 反查，取归属源码段
     的行；反查失真的行（自身盒缺失落邻块）留洞，用匹配行的垂直跨度
-    夹逼补洞（段落行垂直连续）。无种子/无匹配行返回 None。'''
+    夹逼补洞（段落行垂直连续）。无种子/无匹配行返回 None。
+
+    窗口内全部字形行都反查（并发），不做「连续失真即停」：反查失真
+    常连续好几行，中途停止会连一个匹配行都收不到，点击直接出不了框
+    ——出框优先于收紧矩形。'''
     rows = _glyph_rows(glyph_rects)
     seed = None
     for r in rows:
@@ -625,19 +836,25 @@ def _paragraph_pdf_rect(glyph_rects, x, y, para, page, block_tex,
             break
     if seed is None:
         return None
+    try:
+        seed_index = next(i for i, r in enumerate(rows) if r is seed)
+    except StopIteration:
+        return None
     lo, hi = para
-    matched = []
-    for r in rows:
-        if (r[3] < seed[1] - _PARAGRAPH_ROW_WINDOW
-                or r[1] > seed[3] + _PARAGRAPH_ROW_WINDOW):
-            continue
+
+    def in_para(r):
         cx, cy = (r[0] + r[2]) / 2, (r[1] + r[3]) / 2
-        pos = synctex_query.query_source_position(pdf_filename, page + 1, cx, cy,
-                                                  directory)
-        if pos is not None and lo <= pos['line'] <= hi:
-            matched.append(r)
-            if len(matched) >= _PARAGRAPH_MAX_ROWS:
-                break
+        pos = _edit(pdf_filename, page + 1, cx, cy, directory)
+        return pos is not None and lo <= pos['line'] <= hi
+
+    # 按离种子行的距离由近到远取窗口内前 _PARAGRAPH_MAX_ROWS 行：rows
+    # 按 y 升序而种子行在窗口中部，直接切片会偏向窗口顶部。
+    indexes = [i for i, r in enumerate(rows)
+               if r[3] >= seed[1] - _PARAGRAPH_ROW_WINDOW
+               and r[1] <= seed[3] + _PARAGRAPH_ROW_WINDOW]
+    indexes.sort(key=lambda i: (abs(i - seed_index), i))
+    window = [rows[i] for i in indexes[:_PARAGRAPH_MAX_ROWS]]
+    matched = [r for r, hit in zip(window, _parallel_map(in_para, window)) if hit]
     if not matched:
         return None
     y1 = min(r[1] for r in matched)
@@ -655,18 +872,17 @@ def _prose_row_line(row, lines, page, block_tex, pdf_filename, directory):
     2pt 全边匹配会漏认），故只要求水平/垂直双向半重叠。数学行反查落块
     内（kind!='line'）或几何不吻合，不会被误认成正文。'''
     cx, cy = (row[0] + row[2]) / 2, (row[1] + row[3]) / 2
-    pos = synctex_query.query_source_position(pdf_filename, page + 1, cx, cy,
-                                              directory)
+    pos = _edit(pdf_filename, page + 1, cx, cy, directory)
     if pos is None:
         return None
     ln = pos['line']
-    if source_blocks.expand_to_block(lines, ln)[2] != 'line':
+    if _expand_to_block(lines, ln)[2] != 'line':
         return None
     st = lines[ln - 1].strip() if ln <= len(lines) else ''
     if (not st or st.startswith('%') or _BOUNDARY_LINE_RE.match(st)
             or source_blocks.is_no_output_line(st)):
         return None
-    for r in synctex_query.query_rectangles(block_tex, pdf_filename, ln, directory):
+    for r in _view(block_tex, pdf_filename, ln, directory) or ():
         if r['page'] != page + 1:
             continue
         ry1 = r['v'] - r['height']
@@ -793,12 +1009,22 @@ def _numbered_equation_rect(band, glyph_rects, x, y, lines, page, block_tex,
         seed0 = best[1]
     prose = []
     kept = []
+    candidates = []
     for r in rows:
         if r[3] <= band[1] or r[1] >= band[3] or r[2] <= band[0] or r[0] >= band[2]:
             continue
-        if ((r[2] - r[0] < seed0[2] - seed0[0] and r[0] < seed0[0] - 10.0)
-                or _prose_row_line(r, lines, page, block_tex,
-                                   pdf_filename, directory) is not None):
+        if (r[2] - r[0] < seed0[2] - seed0[0] and r[0] < seed0[0] - 10.0):
+            prose.append(r)
+        else:
+            candidates.append(r)
+    # 几何 cue 判不了的行并发做 synctex 校验（每行 edit + view 两个
+    # 子进程，band 行数多时串行要十几轮）。
+    anchors = _parallel_map(
+        lambda r: _prose_row_line(r, lines, page, block_tex, pdf_filename,
+                                  directory),
+        candidates)
+    for r, anchor in zip(candidates, anchors):
+        if anchor is not None:
             prose.append(r)
         else:
             kept.append(r)
@@ -868,28 +1094,37 @@ def _sub_band_at_click(sub, band, glyph_rects, x, y, lines, page, block_tex,
 
 
 def _fallback_block_at(lines, pos_line, page, x, y, block_tex, pdf_filename,
-                       directory, image_rects, glyph_rects=()):
+                       directory, image_rects, glyph_rects=(), band=_UNSET,
+                       prose_click=_UNSET, src=_UNSET, reverse_done=False):
     '''空间降级：反查行不在块内（或块矩形不含点击点）时，在附近源码块中
     找 PDF 矩形真正覆盖点击点的最小块。synctex 对无记录区域（图片内部、
     公式间隙）会返回最近的**块外**行，仅靠 expand_to_block 会静默失败。
 
     block_tex 为反查命中的文件（块所在文件，可能是 include 子文件）。
     返回 (start, end, kind, env, rect) 或 None。后台线程调用。
+
+    band / prose_click / src / reverse_done 由 resolve_block 传入已算好的
+    视觉归属中间结果（不传时本函数自行计算，行为一致）：resolve_block 在
+    末尾调用本函数时已经把 _visual_block_source 跑过一遍，重算等于把最贵
+    的锚搜索再做一次。
     '''
-    ranges = source_blocks.compute_block_ranges(lines)
-    band = _glyph_band(glyph_rects, x, y) if glyph_rects else None
-    prose_click = False
-    if band is not None:
-        seed = _click_seed_row(_glyph_rows(glyph_rects), band, x, y)
-        prose_click = (seed is not None
-                       and _prose_row_line(seed, lines, page, block_tex,
-                                           pdf_filename, directory) is not None)
+    ranges = _block_ranges(lines)[0]
+    if band is _UNSET:
+        band = _glyph_band(glyph_rects, x, y) if glyph_rects else None
+    if prose_click is _UNSET:
+        prose_click = False
+        if band is not None:
+            seed = _click_seed_row(_glyph_rows(glyph_rects), band, x, y)
+            prose_click = (seed is not None
+                           and _prose_row_line(seed, lines, page, block_tex,
+                                               pdf_filename, directory) is not None)
     if band is not None and not prose_click:
         # 点击在正文行（公式+正文聚成同一 band 等）时不做视觉块
         # 归属，免得整 band 被归给其中的公式块。
-        src = _visual_block_source(band, glyph_rects, lines, page,
-                                   block_tex, pdf_filename, directory, x, y)
-        if src is None:
+        if src is _UNSET:
+            src = _visual_block_source(band, glyph_rects, lines, page,
+                                       block_tex, pdf_filename, directory, x, y)
+        if src is None and not reverse_done:
             src = _visual_block_source_reverse(band, glyph_rects, lines, page,
                                                block_tex, pdf_filename,
                                                directory, x, y)
@@ -930,6 +1165,291 @@ def _fallback_block_at(lines, pos_line, page, x, y, block_tex, pdf_filename,
     return (start, end, kind, env, rect)
 
 
+def _image_source_line(image_rect, lines, page, block_tex, pdf_filename,
+                       directory):
+    r'''图片矩形（top-down points）→ 源码 \includegraphics 行（1-based）。
+
+    图片不在浮动体环境内（minipage + \captionof 等）时源码侧没有可归属的
+    块，edit 反查与 _fallback_block_at 空间降级都会落空；而该行自身的
+    synctex view 盒就是这张图的排版盒。
+
+    两级判定：
+      1) view 几何：行盒与图片矩形的交集面积 ≥ 图片面积的
+         _IMAGE_LINE_OVERLAP，或图片中心落在行盒内（容差 _CLICK_TOL）；
+         多个候选行取交集占比最高者。
+      2) edit 采样（view 不给图片行盒的引擎）：矩形内多点反查，只认落在
+         本文件 \includegraphics 行上的落点，文件不同则不猜。
+
+    无命中返回 None。后台线程调用。
+    '''
+    if (not lines or not isinstance(image_rect, (tuple, list))
+            or len(image_rect) != 4):
+        return None
+    ix1, iy1, ix2, iy2 = image_rect
+    area = (ix2 - ix1) * (iy2 - iy1)
+    if area <= 0:
+        return None
+    cx, cy = (ix1 + ix2) / 2.0, (iy1 + iy2) / 2.0
+    best = None
+    checked = 0
+    for ln, raw in enumerate(lines, start=1):
+        if '\\includegraphics' not in raw or raw.strip().startswith('%'):
+            continue
+        checked += 1
+        if checked > _MAX_IMAGE_LINE_CANDIDATES:
+            break
+        for r in _view(block_tex, pdf_filename, ln, directory) or ():
+            if r['page'] != page + 1:
+                continue
+            rx1, ry1 = r['h'], r['v'] - r['height']
+            rx2, ry2 = r['h'] + r['width'], r['v']
+            ox = min(ix2, rx2) - max(ix1, rx1)
+            oy = min(iy2, ry2) - max(iy1, ry1)
+            if ox <= 0 or oy <= 0:
+                continue
+            ratio = (ox * oy) / area
+            inside = (rx1 - _CLICK_TOL <= cx <= rx2 + _CLICK_TOL
+                      and ry1 - _CLICK_TOL <= cy <= ry2 + _CLICK_TOL)
+            if ratio < _IMAGE_LINE_OVERLAP and not inside:
+                continue
+            if best is None or ratio > best[0]:
+                best = (ratio, ln)
+    if best is not None:
+        return best[1]
+    # view 记录缺失：矩形内多点 edit 反查（与 Ctrl+点击反查同源），只认
+    # 落在本文件 \includegraphics 行上的落点。
+    width, height = ix2 - ix1, iy2 - iy1
+    for fx, fy in _IMAGE_EDIT_SAMPLES:
+        pos = _edit(pdf_filename, page + 1, ix1 + width * fx, iy1 + height * fy,
+                    directory)
+        if pos is None:
+            continue
+        filename = pos.get('filename')
+        if (filename and block_tex
+                and os.path.realpath(filename) != os.path.realpath(block_tex)):
+            continue
+        ln = pos.get('line')
+        if not isinstance(ln, int) or not 1 <= ln <= len(lines):
+            continue
+        raw = lines[ln - 1]
+        if '\\includegraphics' in raw and not raw.strip().startswith('%'):
+            return ln
+    return None
+
+
+def _is_includegraphics_line(raw):
+    '''整行是否含有效 \\includegraphics（注释行不算）。'''
+    return '\\includegraphics' in raw and not raw.strip().startswith('%')
+
+
+def _is_caption_line(raw):
+    '''整行是否含 \\caption / \\captionof（注释行不算）。'''
+    return '\\caption' in raw and not raw.strip().startswith('%')
+
+
+def _nearest_includegraphics_above(lines, line):
+    r'''从 line 向上找最近的 \includegraphics 行（1-based）或 None。
+
+    caption 与图必然在同一 minipage/figure/table 内，故向上搜时遇到非这类
+    环境的 \begin 就停；遇到任何 \end{ 也停——那说明已经离开本块，再往上
+    找到的是上一张图（实测首页 teaser 图下方正文若反查到图外，会被误认成
+    上一张图）。
+    '''
+    for ln in range(line - 1, max(0, line - _CAPTION_SEARCH_LINES) - 1, -1):
+        raw = lines[ln - 1]
+        stripped = raw.strip()
+        if _is_includegraphics_line(raw):
+            return ln
+        if stripped.startswith('%'):
+            continue
+        if stripped.startswith('\\end{'):
+            return None
+        if (stripped.startswith('\\begin{')
+                and not any(env in stripped
+                            for env in ('minipage', 'figure', 'table'))):
+            return None
+    return None
+
+
+def _image_line_mapping(filename, lines, ln, focus_text):
+    '''图片源码行 → 映射 dict（在浮动体块内则扩展整块）。'''
+    start, end, kind, _env = _expand_to_block(lines, ln)
+    if kind == 'line':
+        start = end = ln
+    return {'filename': filename, 'start_line': start, 'end_line': end,
+            'focus_text': focus_text or '', 'focus_kind': 'block'}
+
+
+def _image_line_above_mapping(filename, lines, line, focus_text):
+    r'''已反查到的源码行 → 向上找同块最近的 \includegraphics。
+
+    图片内部 synctex 无记录时反查会落到图下方 caption/说明文字行（图片
+    矩形中心最近的记录），该行与 \includegraphics 同处一个 minipage/
+    figure，直接向上认图即可。不跨环境边界（见 _nearest_includegraphics_above）。
+    '''
+    if not lines or not filename or not isinstance(line, int):
+        return None
+    if not 1 <= line <= len(lines):
+        return None
+    if _is_includegraphics_line(lines[line - 1]):
+        return _image_line_mapping(filename, lines, line, focus_text)
+    target = _nearest_includegraphics_above(lines, line)
+    if target is None:
+        return None
+    return _image_line_mapping(filename, lines, target, focus_text)
+
+
+def _image_caption_mapping(image_rect, glyph_rects, page, filename, lines,
+                           pdf_filename, directory, focus_text):
+    r'''图片下方最近的字形行 → 源码行 → 向上找同块 \includegraphics。
+
+    兜底顺序里的「文本行 synctex」一级：不依赖图片行自身的 synctex 记录
+    （PhiTeX 影子 gz 不给图片行盒，view 几何与图内 edit 采样都落空），也不
+    依赖 origins 通道（一次性 phitex 构建没有 viewer WS），只要求图下方的
+    caption/说明文字行能被反查——文本行的 synctex 记录任何引擎都有。
+
+    只取图片下缘之下 _CAPTION_BAND 内、且横向与图片有重叠的字形行（页眉
+    页脚/旁栏不参与，避免认到别的块），按 y 升序逐行尝试，最近的优先。
+    '''
+    if (not lines or not glyph_rects
+            or not isinstance(image_rect, (tuple, list))
+            or len(image_rect) != 4):
+        return None
+    ix1, iy1, ix2, iy2 = image_rect
+    rows = [r for r in _glyph_rows(glyph_rects)
+            if iy2 - 2 <= r[1] <= iy2 + _CAPTION_BAND
+            and r[0] < ix2 and r[2] > ix1]
+    for row in rows[:_CAPTION_CANDIDATES]:
+        cx = (row[0] + row[2]) / 2.0
+        cy = (row[1] + row[3]) / 2.0
+        pos = _edit(pdf_filename, page + 1, cx, cy, directory)
+        if pos is None:
+            continue
+        pos_filename = pos.get('filename')
+        if (filename and pos_filename
+                and os.path.realpath(pos_filename) != os.path.realpath(filename)):
+            continue
+        ln = pos.get('line')
+        if not isinstance(ln, int) or not 1 <= ln <= len(lines):
+            continue
+        target = _nearest_includegraphics_above(lines, ln)
+        if target is None:
+            continue
+        return _image_line_mapping(pos_filename or filename, lines, target,
+                                   focus_text)
+    return None
+
+
+def _image_block_mapping(image_rect, page, filename, lines, pdf_filename,
+                         directory, focus_text=''):
+    '''整图选区的源码兜底映射（与 _map_sync 的 block/image 返回同构）。
+
+    行落在 figure/table 等块内时扩展为整块；否则只给 \includegraphics 行。
+    '''
+    if not filename:
+        return None
+    ln = _image_source_line(image_rect, lines, page, filename, pdf_filename,
+                            directory)
+    if ln is None:
+        return None
+    return _image_line_mapping(filename, lines, ln, focus_text)
+
+
+def _image_origin_mapping(image_rect, origin_positions, document, active_lines,
+                          active_lines_by_file, focus_text):
+    r'''origins 字形 → 图片源码映射（PhiTeX 无图片 synctex 记录时）。
+
+    两级归属：
+      1) 图片矩形内的字形直接落在 \includegraphics 行 → 用它。
+      2) 图片下缘之下最近的 \caption/\captionof 行 → 向上找同块最近的
+         \includegraphics（origins 只记文本字形时图本身无字形，caption 是
+         图的可靠同块锚）。
+    只认 \includegraphics 行：图片内部若混入文字字形（图中标注）不该把
+    批注带到那些行。后台线程调用（positions 是主线程预取的纯数据）。
+    '''
+    if not origin_positions or not isinstance(image_rect, (tuple, list)):
+        return None
+    positions = origin_positions.get(tuple(image_rect)) or ()
+    if not positions:
+        return None
+    ix1, iy1, ix2, iy2 = image_rect
+    inside = []
+    below = []
+    for position in positions:
+        filename = position.get('filename')
+        ln = position.get('line')
+        if not filename or not isinstance(ln, int):
+            continue
+        lines = _lines_for(document, filename, active_lines,
+                           active_lines_by_file)
+        if not lines or not 1 <= ln <= len(lines):
+            continue
+        x = position.get('x')
+        y = position.get('y')
+        if not isinstance(x, (int, float)) or not isinstance(y, (int, float)):
+            continue
+        if ix1 - 3 <= x <= ix2 + 3 and iy1 - 3 <= y <= iy2 + 3:
+            inside.append((y, filename, ln, lines))
+        elif y > iy2:
+            below.append((y, filename, ln, lines))
+    for _y, filename, ln, lines in sorted(inside, key=lambda entry: entry[0]):
+        if _is_includegraphics_line(lines[ln - 1]):
+            return _image_line_mapping(filename, lines, ln, focus_text)
+    for _y, filename, ln, lines in sorted(below, key=lambda entry: entry[0])[
+            :_CAPTION_CANDIDATES]:
+        if not _is_caption_line(lines[ln - 1]):
+            continue
+        target = _nearest_includegraphics_above(lines, ln)
+        if target is not None:
+            return _image_line_mapping(filename, lines, target, focus_text)
+    return None
+
+
+def _origin_image_positions(document, payload):
+    r'''payload 内各图片矩形 → PhiTeX origins 源码位置（**主线程**调用）。
+
+    origins 查询要泵主上下文（build_system.query_origin_positions_in_rect
+    同步 ≤1s），不能放进后台线程；结果是纯数据 dict，随 extra 传给后台
+    线程判定。非 PhiTeX live / 未连接 / 无该接口返回 None（退回 synctex
+    链）。返回 {rect: [{'filename', 'line', ...}]}，矩形内无字形的键不出现。
+    '''
+    build_system = getattr(document, 'build_system', None)
+    query = getattr(build_system, 'query_origin_positions_in_rect', None)
+    if not callable(query):
+        return None
+    try:
+        if not build_system.is_phitex_live_build():
+            return None
+    except Exception:
+        return None
+    client = getattr(build_system, 'viewer_client', None)
+    if not getattr(client, 'connected', False):
+        return None
+    page = payload.get('page')
+    if not isinstance(page, int) or page < 0:
+        return None
+    kind = payload.get('kind')
+    if kind in ('block', 'image'):
+        rects = [payload.get('rect')]
+    elif kind == 'area':
+        rects = list(payload.get('image_rects') or ())[:4]
+    else:
+        return None
+    result = {}
+    for rect in rects:
+        if not isinstance(rect, (tuple, list)) or len(rect) != 4:
+            continue
+        # 向下扩展 caption 带：图本身常无 origins 字形，下方 caption 是同块锚。
+        query_rect = (rect[0], rect[1], rect[2], rect[3] + _CAPTION_BAND)
+        try:
+            positions = query(page, query_rect)
+        except Exception:
+            continue
+        if positions:
+            result[tuple(rect)] = positions
+    return result or None
+
+
 def resolve_block(document, pdf_filename, page, x, y, active_lines=None,
                   image_rects=(), glyph_rects=(), active_lines_by_file=None):
     '''单击块吸附：反查点击点 → 源码块 → 正向并集矩形（本页）。
@@ -943,19 +1463,29 @@ def resolve_block(document, pdf_filename, page, x, y, active_lines=None,
     显示数学视觉矩形用）。反查行不在块内或块矩形不含点击点时，
     先试正文段落吸附（kind='paragraph'），再走空间降级搜索（图片
     内部等 synctex 无记录区域的典型情形）。
+
+    整个解析在 query_scope 内进行：同一次点击里重复的 synctex 查询
+    （锚搜索、步进、紧框、空间降级高度重叠）只打一次子进程。
     '''
+    with query_scope():
+        return _resolve_block(document, pdf_filename, page, x, y, active_lines,
+                              image_rects, glyph_rects, active_lines_by_file)
+
+
+def _resolve_block(document, pdf_filename, page, x, y, active_lines,
+                   image_rects, glyph_rects, active_lines_by_file):
     tex_filename = document.get_filename()
     if not tex_filename or not pdf_filename:
         return None
     directory = synctex_query.synctex_directory_for_source(tex_filename, pdf_filename)
-    pos = synctex_query.query_source_position(pdf_filename, page + 1, x, y, directory)
+    pos = _edit(pdf_filename, page + 1, x, y, directory)
     if pos is None:
         return None
     lines = _lines_for(document, pos['filename'], active_lines,
                        active_lines_by_file)
     if not lines:
         return None
-    start, end, kind, env = source_blocks.expand_to_block(lines, pos['line'])
+    start, end, kind, env = _expand_to_block(lines, pos['line'])
     rect = None
     band = _glyph_band(glyph_rects, x, y) if glyph_rects else None
     prose_click = False
@@ -970,6 +1500,7 @@ def resolve_block(document, pdf_filename, page, x, y, active_lines=None,
     src = (_visual_block_source(band, glyph_rects, lines, page,
                                 pos['filename'], pdf_filename, directory, x, y)
            if band is not None and not prose_click else None)
+    reverse_done = False
     if (src is None and band is not None and not prose_click
             and kind != 'line' and _is_visual_env(env)):
         # 上方锚也失真（phitex 把数学盒记到上方正文行、公式自身行零
@@ -978,6 +1509,7 @@ def resolve_block(document, pdf_filename, page, x, y, active_lines=None,
         src = _visual_block_source_reverse(band, glyph_rects, lines, page,
                                            pos['filename'], pdf_filename,
                                            directory, x, y)
+        reverse_done = True
     if kind != 'line':
         if band is not None and _is_visual_env(env):
             if not prose_click:
@@ -1026,7 +1558,9 @@ def resolve_block(document, pdf_filename, page, x, y, active_lines=None,
                             'rect': rect}
     fallback = _fallback_block_at(lines, pos['line'], page, x, y,
                                   pos['filename'], pdf_filename,
-                                  directory, image_rects, glyph_rects=glyph_rects)
+                                  directory, image_rects, glyph_rects=glyph_rects,
+                                  band=band, prose_click=prose_click, src=src,
+                                  reverse_done=reverse_done)
     if fallback is None:
         return None
     start, end, kind, env, rect = fallback
@@ -1044,8 +1578,17 @@ def backward_math_redirect(document, pdf_filename, page, x, y, position,
     块内时重定向到块内首个内容行。仅 phitex 启用（其它引擎反查准确，
     不该二次纠正）；点击行经校验为正文时直接放行（交回文本修复路径，
     避免每次正文点击都付出步进查询开销）。position['line'] 为 helper
-    约定的 1-based。后台线程调用。
+    约定的 1-based。后台线程调用。整个判定在 query_scope 内：上方/下方
+    锚步进高度重叠的查询只打一次子进程。
     '''
+    with query_scope():
+        return _backward_math_redirect(document, pdf_filename, page, x, y,
+                                       position, active_lines, glyph_rects,
+                                       directory)
+
+
+def _backward_math_redirect(document, pdf_filename, page, x, y, position,
+                            active_lines, glyph_rects, directory):
     if position is None or not glyph_rects:
         return None
     build_system = getattr(document, 'build_system', None)
@@ -1176,6 +1719,12 @@ def map_selection(preview, document, payload, on_done):
         extra['line_text_a'] = _line_text_at(poppler_document, first, ra.x1, ra.y1)
         extra['line_text_b'] = _line_text_at(poppler_document, last, rb.x2, rb.y2)
 
+    # PhiTeX origins（主线程同步 ≤1s）：图片本身常无 synctex 记录（影子 gz
+    # 不给图片行盒，view 几何与 edit 采样都落空），页上的图可能自带 origins
+    # 字形；按图片矩形取字形，结果是纯数据，随 extra 交给后台线程判定。
+    extra['origin_image_positions'] = _origin_image_positions(build_document,
+                                                              payload)
+
     def _run():
         mapping = _map_sync(build_document, payload, extra, pdf_filename,
                             tex_filename, active_lines, active_lines_by_file)
@@ -1224,17 +1773,55 @@ def _map_area_sync(document, payload, extra, pdf_filename, tex_filename,
     filename = None
     lines = None
     start = end = None
+    origin_positions = extra.get('origin_image_positions')
+
+    def _image_anchor_mapping(rect):
+        r'''图片锚点兜底：PhiTeX origins 字形优先，其次图下方 caption 文本行
+        反查，最后 \includegraphics 行盒几何。
+
+        只在源文件已由先前锚点确定后启用，避免把图片写到别的 include 子
+        文件（跨文件直接跳过，不猜）。
+        '''
+        if filename is None or not lines:
+            return None
+        for mapped in (
+                _image_origin_mapping(rect, origin_positions, document,
+                                      active_lines, active_lines_by_file,
+                                      extra.get('area_text')),
+                _image_caption_mapping(rect, extra.get('glyph_rects'), page,
+                                       filename, lines, pdf_filename,
+                                       directory, extra.get('area_text')),
+                _image_block_mapping(rect, page, filename, lines,
+                                     pdf_filename, directory,
+                                     extra.get('area_text'))):
+            if mapped is None:
+                continue
+            if (os.path.realpath(mapped['filename'])
+                    != os.path.realpath(filename)):
+                continue
+            return mapped
+        return None
+
     for anchor in anchors:
         kind = anchor[0]
         rect = anchor[1]
         cx, cy = anchor[2] if kind == 'vector' else _area_point(rect)
-        pos = synctex_query.query_source_position(
-            pdf_filename, page + 1, cx, cy, directory)
+        pos = _edit(pdf_filename, page + 1, cx, cy, directory)
         if pos is None:
             if kind == 'vector':
                 # 没有源文件线索时无法安全处理 include 工程；不跨文件
                 # 搜索邻近块，避免把空白区域写到别的子 tex。
                 return None
+            if kind == 'image' and filename is not None and lines:
+                # 图片内部 synctex 无记录：origins 字形 / \includegraphics 行盒
+                # 几何兜底（源文件已由先前锚点确定，不跨文件猜）。
+                mapped = _image_anchor_mapping(rect)
+                if mapped is not None:
+                    if start is None:
+                        start, end = mapped['start_line'], mapped['end_line']
+                    else:
+                        start = min(start, mapped['start_line'])
+                        end = max(end, mapped['end_line'])
             continue
         anchor_filename = pos.get('filename')
         if not anchor_filename:
@@ -1259,7 +1846,15 @@ def _map_area_sync(document, payload, extra, pdf_filename, tex_filename,
             if resolved is None:
                 if kind == 'vector':
                     return None
-                continue
+                # 图片不在浮动体环境内（minipage + \captionof 等）：源码侧
+                # 无块可归属。先用已反查到的行向上认图（图片内部无记录时反查
+                # 会落到图下方 caption 行），再走 origins / caption / 行盒几何。
+                resolved = _image_line_above_mapping(
+                    filename, lines, pos.get('line'), extra.get('area_text'))
+                if resolved is None:
+                    resolved = _image_anchor_mapping(rect)
+                if resolved is None:
+                    continue
             if os.path.realpath(resolved['filename']) != os.path.realpath(filename):
                 return None
             if kind == 'vector':
@@ -1283,8 +1878,7 @@ def _map_area_sync(document, payload, extra, pdf_filename, tex_filename,
         elif kind == 'text-last' and extra.get('line_texts'):
             line_text = extra['line_texts'][-1]
         corrected = _corrected_line(document, line_index, line_text, lines)
-        block_start, block_end, block_kind, _env = source_blocks.expand_to_block(
-            lines, corrected)
+        block_start, block_end, block_kind, _env = _expand_to_block(lines, corrected)
         if block_kind != 'line':
             corrected_start, corrected_end = block_start, block_end
         else:
@@ -1312,6 +1906,16 @@ def _map_area_sync(document, payload, extra, pdf_filename, tex_filename,
 
 def _map_sync(document, payload, extra, pdf_filename, tex_filename, active_lines,
               active_lines_by_file=None):
+    '''PDF 选区 → 源码映射（同步）。整个映射在 query_scope 内进行：同一次
+    选区里重复的 synctex 查询（多锚点、块解析、空间降级高度重叠）只打一次
+    子进程。后台线程调用。'''
+    with query_scope():
+        return _map_sync_inner(document, payload, extra, pdf_filename,
+                               tex_filename, active_lines, active_lines_by_file)
+
+
+def _map_sync_inner(document, payload, extra, pdf_filename, tex_filename,
+                    active_lines, active_lines_by_file):
     directory = (synctex_query.synctex_directory_for_source(tex_filename, pdf_filename)
                  if tex_filename else synctex_query.synctex_directory_for(pdf_filename))
 
@@ -1331,15 +1935,37 @@ def _map_sync(document, payload, extra, pdf_filename, tex_filename, active_lines
                     'focus_text': extra.get('focus_text') or '',
                     'focus_kind': 'block'}
         cx, cy = payload['center']
-        pos = synctex_query.query_source_position(
-            pdf_filename, payload['page'] + 1, cx, cy, directory)
+        pos = _edit(pdf_filename, payload['page'] + 1, cx, cy, directory)
         if pos is None:
+            # 图片内部 synctex 常无记录，反查直接落空；整图选区改走 PhiTeX
+            # origins 字形、图下方 caption 文本行反查与 \includegraphics
+            # 行盒几何兜底。
+            if payload['kind'] != 'image' or not tex_filename:
+                return None
+            root_lines = _lines_for(document, tex_filename, active_lines,
+                                    active_lines_by_file)
+            for mapped in (
+                    _image_origin_mapping(
+                        payload.get('rect'),
+                        extra.get('origin_image_positions'), document,
+                        active_lines, active_lines_by_file,
+                        extra.get('focus_text')),
+                    _image_caption_mapping(
+                        payload.get('rect'), extra.get('glyph_rects'),
+                        payload['page'], tex_filename, root_lines,
+                        pdf_filename, directory, extra.get('focus_text')),
+                    _image_block_mapping(
+                        payload.get('rect'), payload['page'], tex_filename,
+                        root_lines, pdf_filename, directory,
+                        extra.get('focus_text'))):
+                if mapped is not None:
+                    return mapped
             return None
         lines = _lines_for(document, pos['filename'], active_lines,
                            active_lines_by_file)
         if not lines:
             return None
-        start, end, kind, _env = source_blocks.expand_to_block(lines, pos['line'])
+        start, end, kind, _env = _expand_to_block(lines, pos['line'])
         if kind == 'line':
             # 反查落在块外行（图片内部等无 synctex 记录区域）：空间降级。
             fallback = _fallback_block_at(
@@ -1348,6 +1974,30 @@ def _map_sync(document, payload, extra, pdf_filename, tex_filename, active_lines
                 extra.get('image_rects', ()),
                 glyph_rects=extra.get('glyph_rects', ()))
             if fallback is None:
+                # 空间降级也找不到覆盖图片的块（源码侧无 figure/table
+                # 环境）：整图选区改走 origins 字形、已反查行向上认图、
+                # 图下方 caption 文本行反查与 \includegraphics 行盒几何。
+                if payload['kind'] == 'image':
+                    for mapped in (
+                            _image_origin_mapping(
+                                payload.get('rect'),
+                                extra.get('origin_image_positions'), document,
+                                active_lines, active_lines_by_file,
+                                extra.get('focus_text')),
+                            _image_line_above_mapping(
+                                pos['filename'], lines, pos.get('line'),
+                                extra.get('focus_text')),
+                            _image_caption_mapping(
+                                payload.get('rect'),
+                                extra.get('glyph_rects'), payload['page'],
+                                pos['filename'], lines, pdf_filename,
+                                directory, extra.get('focus_text')),
+                            _image_block_mapping(
+                                payload.get('rect'), payload['page'],
+                                pos['filename'], lines, pdf_filename,
+                                directory, extra.get('focus_text'))):
+                        if mapped is not None:
+                            return mapped
                 return None
             start, end, kind, _env, _rect = fallback
         return {'filename': pos['filename'], 'start_line': start, 'end_line': end,
@@ -1356,8 +2006,8 @@ def _map_sync(document, payload, extra, pdf_filename, tex_filename, active_lines
     # 文字拖选：首末两点反查。
     page_a, xa, ya = extra['point_a']
     page_b, xb, yb = extra['point_b']
-    pos_a = synctex_query.query_source_position(pdf_filename, page_a + 1, xa, ya, directory)
-    pos_b = synctex_query.query_source_position(pdf_filename, page_b + 1, xb, yb, directory)
+    pos_a = _edit(pdf_filename, page_a + 1, xa, ya, directory)
+    pos_b = _edit(pdf_filename, page_b + 1, xb, yb, directory)
     if pos_a is None and pos_b is None:
         return None
     if pos_a is None:
@@ -1375,7 +2025,7 @@ def _map_sync(document, payload, extra, pdf_filename, tex_filename, active_lines
     start, end = min(la, lb), max(la, lb)
     # 任一端点落在块内 → 升级整块（拖选公式/表格一部分 → 整块上下文）。
     for ln in (la, lb):
-        s, e, kind, _env = source_blocks.expand_to_block(lines, ln)
+        s, e, kind, _env = _expand_to_block(lines, ln)
         if kind != 'line':
             start, end = s, e
             break

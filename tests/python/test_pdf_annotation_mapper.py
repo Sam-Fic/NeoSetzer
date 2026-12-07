@@ -43,6 +43,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path.insert(0, REPO)
 
 from setzer.ai_fix import pdf_annotation_mapper as mapper
+from setzer.ai_fix import source_blocks
 
 
 class FakeBuildSystem:
@@ -361,6 +362,223 @@ class BlockSelectionTest(unittest.TestCase):
                                       '/p/main.pdf', '/p/main.tex', lines)
         self.assertIsNotNone(result)
         self.assertEqual((result['start_line'], result['end_line']), (2, 5))
+        self.assertEqual(result['focus_kind'], 'block')
+
+
+class ImageLineFallbackTest(unittest.TestCase):
+    '''图片不在浮动体环境内（minipage + \\captionof 等）：源码侧无块可
+    归属，反查与空间降级全落空，按图片矩形几何认 \\includegraphics 行。'''
+
+    LINES = ['text\n',
+             '\\begin{minipage}{\\textwidth}\n',
+             '\\includegraphics[width=0.99\\textwidth]{figures/f1.png}\n',
+             '\\captionof{figure}{cap}\n',
+             '\\end{minipage}\n',
+             'more\n']
+
+    IMAGE_RECT = (100, 200, 500, 600)
+
+    @staticmethod
+    def _image_box():
+        # synctex view 盒：v 为 top-down 底边（y2），top-down y1 = v-height。
+        return {'page': 1, 'h': 100, 'v': 600, 'width': 400, 'height': 400}
+
+    def _rects_for_image_line(self, tex, pdf, ln, directory):
+        return [self._image_box()] if ln == 3 else []
+
+    def test_image_in_minipage_maps_to_includegraphics_line(self):
+        payload = {'kind': 'image', 'page': 0, 'rect': self.IMAGE_RECT,
+                   'center': (300, 400)}
+        extra = {'focus_text': '(image block)'}
+        with mock.patch.object(mapper.synctex_query,
+                               'synctex_directory_for_source',
+                               return_value='/cache'), \
+                mock.patch.object(mapper.synctex_query, 'query_source_position',
+                                  return_value=pos(line=3)), \
+                mock.patch.object(mapper.synctex_query, 'query_rectangles',
+                                  side_effect=self._rects_for_image_line):
+            result = mapper._map_sync(FakeDocument(), payload, extra,
+                                      '/p/main.pdf', '/p/main.tex', self.LINES)
+        self.assertIsNotNone(result)
+        self.assertEqual((result['start_line'], result['end_line']), (3, 3))
+        self.assertEqual(result['filename'], '/p/main.tex')
+        self.assertEqual(result['focus_text'], '(image block)')
+        self.assertEqual(result['focus_kind'], 'block')
+
+    def test_image_query_failure_uses_image_geometry(self):
+        # 图片内部 synctex 无记录：反查直接落空，仍按几何认行。
+        payload = {'kind': 'image', 'page': 0, 'rect': self.IMAGE_RECT,
+                   'center': (300, 400)}
+        extra = {'focus_text': '(image block)'}
+        with mock.patch.object(mapper.synctex_query,
+                               'synctex_directory_for_source',
+                               return_value='/cache'), \
+                mock.patch.object(mapper.synctex_query, 'query_source_position',
+                                  return_value=None), \
+                mock.patch.object(mapper.synctex_query, 'query_rectangles',
+                                  side_effect=self._rects_for_image_line):
+            result = mapper._map_sync(FakeDocument(), payload, extra,
+                                      '/p/main.pdf', '/p/main.tex', self.LINES)
+        self.assertIsNotNone(result)
+        self.assertEqual((result['start_line'], result['end_line']), (3, 3))
+
+    def test_image_geometry_mismatch_returns_none(self):
+        # 行盒与图片矩形不吻合（同一行记录的是别处的小盒）→ 不猜。
+        payload = {'kind': 'image', 'page': 0, 'rect': self.IMAGE_RECT,
+                   'center': (300, 400)}
+        elsewhere = {'page': 1, 'h': 0, 'v': 100, 'width': 50, 'height': 50}
+        with mock.patch.object(mapper.synctex_query,
+                               'synctex_directory_for_source',
+                               return_value='/cache'), \
+                mock.patch.object(mapper.synctex_query, 'query_source_position',
+                                  return_value=None), \
+                mock.patch.object(mapper.synctex_query, 'query_rectangles',
+                                  return_value=[elsewhere]):
+            result = mapper._map_sync(FakeDocument(), payload, {},
+                                      '/p/main.pdf', '/p/main.tex', self.LINES)
+        self.assertIsNone(result)
+
+    def test_block_kind_query_failure_still_returns_none(self):
+        # kind='block' 的矩形可能是公式/表格，不按图片几何猜。
+        payload = {'kind': 'block', 'page': 0, 'rect': self.IMAGE_RECT,
+                   'center': (300, 400)}
+        with mock.patch.object(mapper.synctex_query,
+                               'synctex_directory_for_source',
+                               return_value='/cache'), \
+                mock.patch.object(mapper.synctex_query, 'query_source_position',
+                                  return_value=None), \
+                mock.patch.object(mapper.synctex_query, 'query_rectangles',
+                                  side_effect=self._rects_for_image_line):
+            result = mapper._map_sync(FakeDocument(), payload, {},
+                                      '/p/main.pdf', '/p/main.tex', self.LINES)
+        self.assertIsNone(result)
+
+    def test_image_edit_sampling_used_when_view_boxes_missing(self):
+        # view 不给图片行盒（个别引擎）：矩形内 edit 采样认行。
+        payload = {'kind': 'image', 'page': 0, 'rect': self.IMAGE_RECT,
+                   'center': (300, 400)}
+        extra = {'focus_text': '(image block)'}
+        with mock.patch.object(mapper.synctex_query,
+                               'synctex_directory_for_source',
+                               return_value='/cache'), \
+                mock.patch.object(mapper.synctex_query, 'query_source_position',
+                                  return_value=pos(line=3)), \
+                mock.patch.object(mapper.synctex_query, 'query_rectangles',
+                                  return_value=[]):
+            result = mapper._map_sync(FakeDocument(), payload, extra,
+                                      '/p/main.pdf', '/p/main.tex', self.LINES)
+        self.assertIsNotNone(result)
+        self.assertEqual((result['start_line'], result['end_line']), (3, 3))
+
+    def test_image_edit_sampling_ignores_other_file_hits(self):
+        # 反查落在别的文件（图片在 include 子文件）：不拿本文件行号硬套。
+        lines = ['text\n', '\\includegraphics{a.png}\n']
+        with mock.patch.object(mapper.synctex_query, 'query_rectangles',
+                               return_value=[]), \
+                mock.patch.object(mapper.synctex_query, 'query_source_position',
+                                  return_value=pos(filename='/p/child.tex',
+                                                   line=2)):
+            ln = mapper._image_source_line(self.IMAGE_RECT, lines, 0,
+                                           '/p/main.tex', '/p/main.pdf',
+                                           '/cache')
+        self.assertIsNone(ln)
+
+    def test_image_line_inside_figure_expands_to_block(self):
+        lines = ['\\begin{figure}\n', '\\includegraphics{a.png}\n',
+                 '\\caption{cap}\n', '\\end{figure}\n']
+        with mock.patch.object(mapper.synctex_query, 'query_rectangles',
+                               return_value=[self._image_box()]):
+            mapped = mapper._image_block_mapping(
+                self.IMAGE_RECT, 0, '/p/main.tex', lines, '/p/main.pdf',
+                '/cache')
+        self.assertEqual((mapped['start_line'], mapped['end_line']), (1, 4))
+
+    def test_commented_includegraphics_is_skipped(self):
+        lines = ['% \\includegraphics{old.png}\n',
+                 '\\includegraphics{new.png}\n']
+        queried = []
+
+        def fake(tex, pdf, ln, directory):
+            queried.append(ln)
+            return [self._image_box()]
+
+        with mock.patch.object(mapper.synctex_query, 'query_rectangles',
+                               side_effect=fake):
+            ln = mapper._image_source_line(self.IMAGE_RECT, lines, 0,
+                                           '/p/main.tex', '/p/main.pdf',
+                                           '/cache')
+        self.assertEqual(ln, 2)
+        self.assertEqual(queried, [2])
+
+    def test_caption_line_hit_maps_to_includegraphics_above(self):
+        # PhiTeX：图片行无 synctex 记录，反查落到图下方 caption 行 → 向上认图。
+        payload = {'kind': 'image', 'page': 0, 'rect': self.IMAGE_RECT,
+                   'center': (300, 400)}
+        extra = {'focus_text': '(image block)', 'glyph_rects': []}
+        with mock.patch.object(mapper.synctex_query,
+                               'synctex_directory_for_source',
+                               return_value='/cache'), \
+                mock.patch.object(mapper.synctex_query, 'query_source_position',
+                                  return_value=pos(line=4)), \
+                mock.patch.object(mapper.synctex_query, 'query_rectangles',
+                                  return_value=[]):
+            result = mapper._map_sync(FakeDocument(), payload, extra,
+                                      '/p/main.pdf', '/p/main.tex', self.LINES)
+        self.assertIsNotNone(result)
+        self.assertEqual((result['start_line'], result['end_line']), (3, 3))
+
+    def test_caption_glyph_row_used_when_edit_lands_inside_image(self):
+        # 图片内部反查落空（None）：图下方字形行反查到 caption → 向上认图。
+        payload = {'kind': 'image', 'page': 0, 'rect': self.IMAGE_RECT,
+                   'center': (300, 400)}
+        # 图片下缘 600 之下的一行 caption 字形（横向与图片重叠）。
+        extra = {'focus_text': '(image block)',
+                 'glyph_rects': [(100, 610, 400, 620)]}
+        with mock.patch.object(mapper.synctex_query,
+                               'synctex_directory_for_source',
+                               return_value='/cache'), \
+                mock.patch.object(mapper.synctex_query, 'query_source_position',
+                                  side_effect=[None, pos(line=4)]), \
+                mock.patch.object(mapper.synctex_query, 'query_rectangles',
+                                  return_value=[]):
+            result = mapper._map_sync(FakeDocument(), payload, extra,
+                                      '/p/main.pdf', '/p/main.tex', self.LINES)
+        self.assertIsNotNone(result)
+        self.assertEqual((result['start_line'], result['end_line']), (3, 3))
+
+    def test_line_above_stops_at_environment_end(self):
+        # 反查落在 minipage 之后（\end{ 之上）→ 不跨环境认到上一张图。
+        payload = {'kind': 'image', 'page': 0, 'rect': self.IMAGE_RECT,
+                   'center': (300, 400)}
+        extra = {'focus_text': '(image block)', 'glyph_rects': []}
+        with mock.patch.object(mapper.synctex_query,
+                               'synctex_directory_for_source',
+                               return_value='/cache'), \
+                mock.patch.object(mapper.synctex_query, 'query_source_position',
+                                  return_value=pos(line=6)), \
+                mock.patch.object(mapper.synctex_query, 'query_rectangles',
+                                  return_value=[]):
+            result = mapper._map_sync(FakeDocument(), payload, extra,
+                                      '/p/main.pdf', '/p/main.tex', self.LINES)
+        self.assertIsNone(result)
+
+    def test_area_image_anchor_falls_back_to_includegraphics_line(self):
+        payload = {'kind': 'area', 'page': 0, 'rect': (90, 190, 510, 610),
+                   'center': (300, 400), 'line_rects': [],
+                   'image_rects': [self.IMAGE_RECT], 'text': ''}
+        extra = {'line_texts': [], 'area_text': '', 'glyph_rects': [],
+                 'image_rects': [self.IMAGE_RECT]}
+        with mock.patch.object(mapper.synctex_query,
+                               'synctex_directory_for_source',
+                               return_value='/cache'), \
+                mock.patch.object(mapper.synctex_query, 'query_source_position',
+                                  return_value=pos(line=3)), \
+                mock.patch.object(mapper.synctex_query, 'query_rectangles',
+                                  side_effect=self._rects_for_image_line):
+            result = mapper._map_sync(FakeDocument(), payload, extra,
+                                      '/p/main.pdf', '/p/main.tex', self.LINES)
+        self.assertIsNotNone(result)
+        self.assertEqual((result['start_line'], result['end_line']), (3, 3))
         self.assertEqual(result['focus_kind'], 'block')
 
 
@@ -1531,6 +1749,131 @@ class BackwardMathRedirectTest(unittest.TestCase):
 
     def test_none_position_returns_none(self):
         self.assertIsNone(self.run_redirect(None))
+
+
+class QueryScopeTest(unittest.TestCase):
+    '''查询去重作用域：同参数只打一次 synctex 子进程。'''
+
+    def test_same_view_args_queried_once(self):
+        with mock.patch.object(mapper.synctex_query, 'query_rectangles',
+                               return_value=[]) as query:
+            with mapper.query_scope():
+                mapper._view('/p/main.tex', '/p/main.pdf', 3, '/cache')
+                mapper._view('/p/main.tex', '/p/main.pdf', 3, '/cache')
+                mapper._view('/p/main.tex', '/p/main.pdf', 4, '/cache')
+        self.assertEqual(query.call_count, 2)
+
+    def test_same_edit_args_queried_once(self):
+        with mock.patch.object(mapper.synctex_query, 'query_source_position',
+                               return_value=pos(line=1)) as query:
+            with mapper.query_scope():
+                mapper._edit('/p/main.pdf', 1, 10.0, 20.0, '/cache')
+                # 坐标按 0.01pt 量化：10.004 与 10.0 同一查询。
+                mapper._edit('/p/main.pdf', 1, 10.004, 20.0, '/cache')
+                mapper._edit('/p/main.pdf', 1, 10.0, 21.0, '/cache')
+        self.assertEqual(query.call_count, 2)
+
+    def test_without_scope_every_call_queries(self):
+        with mock.patch.object(mapper.synctex_query, 'query_rectangles',
+                               return_value=[]) as query:
+            mapper._view('/p/main.tex', '/p/main.pdf', 3, '/cache')
+            mapper._view('/p/main.tex', '/p/main.pdf', 3, '/cache')
+        self.assertEqual(query.call_count, 2)
+
+    def test_nested_scope_shares_dedup_table(self):
+        # _map_sync 里的 resolve_block 嵌套：共享同一张去重表。
+        with mock.patch.object(mapper.synctex_query, 'query_rectangles',
+                               return_value=[]) as query:
+            with mapper.query_scope():
+                mapper._view('/p/main.tex', '/p/main.pdf', 3, '/cache')
+                with mapper.query_scope():
+                    mapper._view('/p/main.tex', '/p/main.pdf', 3, '/cache')
+        self.assertEqual(query.call_count, 1)
+
+    def test_scope_is_restored_after_exit(self):
+        before = getattr(mapper._SCOPE_STATE, 'scope', None)
+        with mapper.query_scope():
+            self.assertIsNotNone(getattr(mapper._SCOPE_STATE, 'scope', None))
+        self.assertIs(getattr(mapper._SCOPE_STATE, 'scope', None), before)
+
+    def test_parallel_map_shares_caller_scope(self):
+        # 线程池线程不继承 threading.local：并发查询也要去重。
+        with mock.patch.object(mapper.synctex_query, 'query_rectangles',
+                               return_value=[]) as query:
+            with mapper.query_scope():
+                mapper._parallel_map(
+                    lambda ln: mapper._view('/p/main.tex', '/p/main.pdf', ln,
+                                            '/cache'),
+                    [1, 2, 3, 4, 5])
+        self.assertEqual(query.call_count, 5)
+
+
+class BlockIndexCacheTest(unittest.TestCase):
+    '''块区间索引：结果与 source_blocks.expand_to_block 逐项一致，且一次
+    点击内不再全文件重扫。'''
+
+    LINES = ['intro\n', '\\begin{figure}\n', '\\includegraphics{a}\n',
+             '\\begin{minipage}{1cm}\n', 'x\n', '\\end{minipage}\n',
+             '\\caption{cap}\n', '\\end{figure}\n', 'outro\n']
+
+    def test_matches_reference_implementation(self):
+        for ln in list(range(1, len(self.LINES) + 1)) + [0, 999]:
+            self.assertEqual(mapper._expand_to_block(self.LINES, ln),
+                             source_blocks.expand_to_block(self.LINES, ln))
+
+    def test_empty_lines_returns_single_line(self):
+        self.assertEqual(mapper._expand_to_block([], 3), (3, 3, 'line', None))
+
+    def test_ranges_scanned_once_per_lines_object(self):
+        lines = list(self.LINES)
+        with mock.patch.object(mapper.source_blocks, 'compute_block_ranges',
+                               wraps=source_blocks.compute_block_ranges) as scan:
+            mapper._block_ranges(lines)
+            mapper._block_ranges(lines)
+            mapper._expand_to_block(lines, 5)
+        self.assertEqual(scan.call_count, 1)
+
+    def test_distinct_lines_objects_scanned_separately(self):
+        with mock.patch.object(mapper.source_blocks, 'compute_block_ranges',
+                               wraps=source_blocks.compute_block_ranges) as scan:
+            mapper._block_ranges(list(self.LINES))
+            mapper._block_ranges(list(self.LINES))
+        self.assertEqual(scan.call_count, 2)
+
+
+class GlyphRowsCacheTest(unittest.TestCase):
+    '''整页字形聚行按对象缓存（一次点击内被重复调用十几次）。'''
+
+    def test_same_glyph_list_reuses_rows(self):
+        rects = [(10, 10, 20, 20), (15, 12, 30, 22), (40, 30, 50, 40)]
+        self.assertIs(mapper._glyph_rows(rects), mapper._glyph_rows(rects))
+
+
+class RowSourceByGeometryOrderTest(unittest.TestCase):
+    '''按离反查行的距离由近到远扫描：取最近吻合行（原来取行号最小的）。'''
+
+    LINES = ['t1\n', 't2\n', 't3\n', 't4\n', 't5\n']
+    ROW = (10, 10, 100, 20)
+
+    def run_scan(self, pos_line, matching):
+        def view(tex, pdf, ln, directory):
+            return [vbox(10, 10, 100, 20)] if ln in matching else []
+
+        with mock.patch.object(mapper.synctex_query, 'query_rectangles',
+                               side_effect=view):
+            return mapper._row_source_by_geometry(
+                self.ROW, self.LINES, pos_line, 0,
+                '/p/main.tex', '/p/main.pdf', '/cache')
+
+    def test_nearest_matching_line_wins(self):
+        # 行 1 与行 4 的盒都吻合：离反查行 3 更近的是 4（行号升序会拿 1）。
+        self.assertEqual(self.run_scan(3, (1, 4)), 4)
+
+    def test_tie_prefers_lower_line_number(self):
+        self.assertEqual(self.run_scan(3, (2, 4)), 2)
+
+    def test_no_match_returns_none(self):
+        self.assertIsNone(self.run_scan(3, ()))
 
 
 if __name__ == '__main__':

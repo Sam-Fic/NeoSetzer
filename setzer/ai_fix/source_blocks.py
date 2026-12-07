@@ -145,12 +145,21 @@ def expand_to_block(source_lines, line):
 
     返回 (start, end, kind, env_name)。嵌套时取 start 最大者（最内层），
     同 start 取 end 最小者。
+
+    每次调用都会全文件重扫（compute_block_ranges）；同一份源码行被反复
+    查询时改用 expand_to_block_from_ranges + 一份已算好的区间表。
     '''
+    return expand_to_block_from_ranges(compute_block_ranges(source_lines),
+                                       source_lines, line)
+
+
+def expand_to_block_from_ranges(ranges, source_lines, line):
+    '''同 expand_to_block，但复用已计算的块区间表（跳过全文件重扫）。'''
     if not source_lines:
         return (line, line, 'line', None)
     line = max(1, min(line, len(source_lines)))
     best = None
-    for start, end, kind, env_name in compute_block_ranges(source_lines):
+    for start, end, kind, env_name in ranges:
         if start <= line <= end:
             if best is None or start > best[0] or (start == best[0] and end < best[1]):
                 best = (start, end, kind, env_name)
