@@ -5569,18 +5569,16 @@ msgstr ""
 msgid "Shorter delays update the preview faster but use more CPU while typing."
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1277
-msgid "Pop up build log on auto-build errors"
+#: setzer/dialogs/preferences/pages/page_build_system.py:1315
+msgid "Build log pop-ups"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1279
-msgid ""
-"When auto-build is on, automatically show the build log when errors occur. "
-"Disable to avoid interruptions while typing."
+#: setzer/dialogs/preferences/pages/page_build_system.py:1319
+msgid "Show build log after manual builds"
 msgstr ""
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1290
-msgid "Automatically show build log"
+#: setzer/dialogs/preferences/pages/page_build_system.py:1324
+msgid "Show build log during auto-build"
 msgstr ""
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1292

@@ -5395,17 +5395,17 @@ msgstr "Atraso (segundos)"
 msgid "Shorter delays update the preview faster but use more CPU while typing."
 msgstr "Atrasos menores atualizam a pré-visualização mais rapidamente, mas consomem mais CPU enquanto você digita."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1277
-msgid "Pop up build log on auto-build errors"
-msgstr "Exibir registro de compilação em erros de compilação automática"
+#: setzer/dialogs/preferences/pages/page_build_system.py:1315
+msgid "Build log pop-ups"
+msgstr "Pop-ups do log de compilação"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1279
-msgid "When auto-build is on, automatically show the build log when errors occur. Disable to avoid interruptions while typing."
-msgstr "Quando a compilação automática está ativa, exibe automaticamente o registro de compilação quando ocorrem erros. Desative para evitar interrupções ao digitar."
+#: setzer/dialogs/preferences/pages/page_build_system.py:1319
+msgid "Show build log after manual builds"
+msgstr "Mostrar o log de compilação após compilações manuais"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1290
-msgid "Automatically show build log"
-msgstr "Mostrar registro de compilação automaticamente"
+#: setzer/dialogs/preferences/pages/page_build_system.py:1324
+msgid "Show build log during auto-build"
+msgstr "Mostrar o log de compilação durante a compilação automática"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1292
 msgid "Only when errors occur"

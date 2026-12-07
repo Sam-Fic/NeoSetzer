@@ -5391,17 +5391,17 @@ msgstr "延遲（秒）"
 msgid "Shorter delays update the preview faster but use more CPU while typing."
 msgstr "延遲越短，預覽更新越快，但輸入時會耗用更多 CPU。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1277
-msgid "Pop up build log on auto-build errors"
-msgstr "自動建置發生錯誤時彈出建置紀錄"
+#: setzer/dialogs/preferences/pages/page_build_system.py:1315
+msgid "Build log pop-ups"
+msgstr "建置紀錄彈出視窗"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1279
-msgid "When auto-build is on, automatically show the build log when errors occur. Disable to avoid interruptions while typing."
-msgstr "啟用自動建置時，發生錯誤會自動顯示建置紀錄。停用可避免輸入時受到干擾。"
+#: setzer/dialogs/preferences/pages/page_build_system.py:1319
+msgid "Show build log after manual builds"
+msgstr "手動建置後顯示建置紀錄"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1290
-msgid "Automatically show build log"
-msgstr "自動顯示建置紀錄…"
+#: setzer/dialogs/preferences/pages/page_build_system.py:1324
+msgid "Show build log during auto-build"
+msgstr "自動建置期間顯示建置紀錄"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1292
 msgid "Only when errors occur"

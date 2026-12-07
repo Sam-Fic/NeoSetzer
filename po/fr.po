@@ -5387,17 +5387,17 @@ msgstr "Délai (secondes)"
 msgid "Shorter delays update the preview faster but use more CPU while typing."
 msgstr "Des délais plus courts mettent l'aperçu à jour plus vite mais consomment davantage de ressources processeur pendant la saisie."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1277
-msgid "Pop up build log on auto-build errors"
-msgstr "Afficher le journal de compilation en cas d'erreur de compilation automatique"
+#: setzer/dialogs/preferences/pages/page_build_system.py:1315
+msgid "Build log pop-ups"
+msgstr "Fenêtres du journal de compilation"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1279
-msgid "When auto-build is on, automatically show the build log when errors occur. Disable to avoid interruptions while typing."
-msgstr "Lorsque la compilation automatique est activée, le journal de compilation s'affiche automatiquement en cas d'erreur. Désactivez pour éviter les interruptions pendant la saisie."
+#: setzer/dialogs/preferences/pages/page_build_system.py:1319
+msgid "Show build log after manual builds"
+msgstr "Afficher le journal de compilation après une compilation manuelle"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1290
-msgid "Automatically show build log"
-msgstr "Afficher automatiquement le journal de compilation"
+#: setzer/dialogs/preferences/pages/page_build_system.py:1324
+msgid "Show build log during auto-build"
+msgstr "Afficher le journal de compilation pendant la compilation automatique"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1292
 msgid "Only when errors occur"
