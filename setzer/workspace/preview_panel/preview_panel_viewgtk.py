@@ -449,7 +449,7 @@ class PreviewPanelView(Gtk.Box):
         self.zoom_level_button.update_property(
             [Gtk.AccessibleProperty.DESCRIPTION], [text])
 
-    def set_diff_toggle_visible(self, enabled):
+    def set_diff_toggle_visible(self, enabled, reason=None):
         '''启用/禁用 Diff 档位（**不增删**档位本身）。
 
         档位在构造时建好、之后常驻（见 __init__ 的说明）。这里只表达
@@ -457,8 +457,13 @@ class PreviewPanelView(Gtk.Box):
         （置灰），可编译时启用。用禁用而不是移除，既避免了 ToggleGroup
         动态增删的测量缺陷，也让"这份文档不支持 Diff"这件事在界面上可见
         （置灰本身就是解释），而不是档位忽隐忽现。
+
+        `reason` 给"功能开关关闭"这类需要解释的禁用态；普通"文档不支持"
+        继续用默认 tooltip。
         '''
         self.diff_toggle.set_enabled(bool(enabled))
+        self.diff_toggle.set_tooltip(
+            reason or _('Review changes since the baseline'))
 
     def _draw_diff_badge(self, area, ctx, width, height):
         """在 Diff 档（倒数第二档）中心上方画实心小圆点。
@@ -490,7 +495,8 @@ class PreviewPanelView(Gtk.Box):
         """
         self.diff_badge.set_visible(bool(unread))
         toggle = self.mode_switch.get_toggle_by_name('diff')
-        if toggle is not None:
+        # 禁用态（功能关闭 / 文档不支持）保留禁用原因的 tooltip。
+        if toggle is not None and toggle.get_enabled():
             base = _('Review changes since the baseline')
             toggle.set_tooltip(
                 _('{base} — new changes').format(base=base) if unread else base)

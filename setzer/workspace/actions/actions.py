@@ -535,6 +535,12 @@ class Actions(object):
         self.actions['ai-annotate-pdf'].set_enabled(ai_pdf_actions_enabled)
         self.actions['ai-send-pdf'].set_enabled(ai_pdf_actions_enabled)
         self._sync_ai_actions(is_ai_agent_enabled(self.settings))
+        # Diff 总开关关闭时，四个入口动作一并禁用（命令面板随之不提供）。
+        diff_enabled = bool(self.settings.get_value(
+            'preferences', 'diff_view_enabled'))
+        for name in ('toggle-diff-view', 'diff-refresh',
+                     'diff-set-baseline', 'diff-clear-baseline'):
+            self.actions[name].set_enabled(diff_enabled)
         if preview is not None:
             self.actions['preview-recolor'].set_state(
                 GLib.Variant.new_boolean(preview.recolor_pdf))
@@ -815,8 +821,8 @@ Start writing here.
         section, item, value = parameter
         if section != 'preferences':
             return
-        # AI 总开关变化：立即刷新源码侧 AI 动作的 enabled 状态。
-        if item in ('ai_fix_enabled', None):
+        # AI 总开关与 Diff 总开关变化：立即刷新相关动作的 enabled 状态。
+        if item in ('ai_fix_enabled', 'diff_view_enabled', None):
             self.update_actions()
         # reset_preferences() broadcasts item=None after replacing the whole
         # section; read the current value instead of trusting that payload.
@@ -2407,6 +2413,7 @@ Start writing here.
         try:
             self.workspace.context_menu.popover_more.view.reset_zoom_button.set_label(zoom_label)
             self.workspace.context_menu.reset_zoom_button_pointer.set_label(zoom_label)
+            self.workspace.context_menu.reset_zoom_button_keyboard.set_label(zoom_label)
         except AttributeError:
             pass
         for document in self.workspace.open_documents:
@@ -2465,6 +2472,8 @@ Start writing here.
     # --- Diff 视图 -----------------------------------------------------------
 
     def _diff_presenter(self):
+        if not self.settings.get_value('preferences', 'diff_view_enabled'):
+            return None
         panel = getattr(self.main_window, 'preview_panel', None)
         return getattr(panel, 'presenter', None)
 
@@ -2704,11 +2713,7 @@ Start writing here.
         做 toggle。欢迎页没有活动文档时不弹空菜单。'''
         if self.workspace.get_active_document() is None:
             return
-        popover = PopoverManager.create_popover('context_menu').view
-        if popover.get_visible():
-            popover.popdown()
-        else:
-            popover.popup()
+        self.workspace.context_menu.toggle_more_popover()
 
 
     # --- Label context menu actions ------------------------------------------

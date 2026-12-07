@@ -81,17 +81,27 @@ class PageShortcuts(object):
         ('AI Agent', ('ai_add_annotation', 'ai_send_selection')),
     ]
 
+    TRIGGER_IGNORED_KEYVALS = (
+        'Tab', 'ISO_Left_Tab', 'Return', 'KP_Enter', 'Up', 'Down',
+        'Left', 'Right', 'Page_Up', 'Page_Down', 'Home', 'End',
+        'BackSpace', 'Delete',
+    )
+
     def __init__(self, preferences, settings):
         self.view = PageShortcutsView()
         self.preferences = preferences
         self.settings = settings
         self.main_window = ServiceLocator.get_main_window()
         self.shortcut_entries = dict()
+        self.completion_entries = dict()
         self.current_shortcut_button = None
+        self.current_action_name = None
+        self._capture_kind = 'action'
         self.key_controller = None
         self._pending_assignment = None
         self._pending_import = None
         self._ai_group = None
+        self._diff_row = None
         # title/description 字典懒加载缓存：首次调用 get_action_title/
         # get_action_description 时构建（此时 _() 已由 gettext 注入），
         # 后续直接读缓存，不再每次 add_shortcut_row 重建 ~100 项的字典。
@@ -110,6 +120,7 @@ class PageShortcuts(object):
         shortcuts = self.settings.get_value('keyboard_shortcuts', None)
         if shortcuts is None:
             shortcuts = self.settings.defaults['keyboard_shortcuts']
+        self._diff_row = None
 
         # 分类组动态创建，插在导出/导入与重置组之前（display 顺序由 add
         # 先后决定，操作组最后 add，保证"列表在前、操作在后"）。
@@ -127,6 +138,8 @@ class PageShortcuts(object):
                 if action_name in shortcuts:
                     self.add_shortcut_row(action_name, shortcuts[action_name], group)
                     categorized.add(action_name)
+                    if action_name == 'diff_view':
+                        self._diff_row = self.shortcut_entries[action_name]['row']
 
         # 兜底：不在分类里的键（未来新增/导入的未知键）不能凭空消失。
         leftover = [a for a in shortcuts if a not in categorized]
@@ -137,15 +150,24 @@ class PageShortcuts(object):
             for action_name in leftover:
                 self.add_shortcut_row(action_name, shortcuts[action_name], group)
 
+        self._build_completion_group()
+        if self._diff_row is not None:
+            self._diff_row.set_visible(self._diff_view_enabled())
         self.view.add(self.view.group_actions)
         self.view.add(self.view.group_reset)
 
+    def _diff_view_enabled(self):
+        return bool(self.settings.get_value('preferences', 'diff_view_enabled'))
+
     def on_settings_changed(self, settings, parameter):
         section, item, _value = parameter
-        if section != 'preferences' or item not in ('ai_fix_enabled', None):
+        if section != 'preferences' or item not in (
+                'ai_fix_enabled', 'diff_view_enabled', None):
             return
         if self._ai_group is not None:
             self._ai_group.set_visible(_ai_group_visible(self.settings))
+        if self._diff_row is not None:
+            self._diff_row.set_visible(self._diff_view_enabled())
 
     def teardown(self):
         '''断开挂在 settings 上的 handler，使重建时旧页面可被回收。'''
@@ -175,6 +197,48 @@ class PageShortcuts(object):
         }
 
         group.add(row)
+
+    def _completion_key_rows(self):
+        '''补全弹窗的上下文键，读写 preferences 段；末位标记触发键。'''
+        return [
+            ('autocomplete_manual_trigger', _('Manual trigger key'),
+             _('Press to capture a shortcut that opens the completion popup.'), True),
+            ('autocomplete_previous', _('Select previous suggestion'), '', False),
+            ('autocomplete_next', _('Select next suggestion'), '', False),
+            ('autocomplete_previous_page', _('Previous page'), '', False),
+            ('autocomplete_next_page', _('Next page'), '', False),
+            ('autocomplete_accept', _('Accept suggestion'), '', False),
+            ('autocomplete_cancel', _('Dismiss popup'), '', False),
+        ]
+
+    def _build_completion_group(self):
+        group = Adw.PreferencesGroup()
+        group.set_title(_('Autocomplete'))
+        group.set_description(
+            _('Keys used to move and confirm within the completion popup.'))
+        self.view.add(group)
+
+        for row_spec in self._completion_key_rows():
+            setting_name, title, subtitle, is_trigger = row_spec
+            row = Adw.ActionRow()
+            row.set_title(title)
+            if subtitle:
+                row.set_subtitle(subtitle)
+
+            value = self.settings.get_value('preferences', setting_name)
+            button = Gtk.Button()
+            button.set_valign(Gtk.Align.CENTER)
+            button.set_label(self.format_shortcut(value))
+            button.connect('clicked', self.on_completion_button_clicked, setting_name)
+            row.add_suffix(button)
+            row.set_activatable_widget(button)
+            group.add(row)
+
+            self.completion_entries[setting_name] = {
+                'button': button,
+                'value': value,
+                'is_trigger': is_trigger,
+            }
 
     def get_action_title(self, action_name):
         if self._action_titles is None:
@@ -306,11 +370,18 @@ class PageShortcuts(object):
         return shortcut_tooltips.format_shortcut(shortcut)
 
     def on_shortcut_button_clicked(self, button, action_name):
+        self._start_capture(button, 'action', action_name)
+
+    def on_completion_button_clicked(self, button, setting_name):
+        self._start_capture(button, 'preference', setting_name)
+
+    def _start_capture(self, button, kind, name):
         if self.current_shortcut_button:
             self.cancel_shortcut_capture()
 
         self.current_shortcut_button = button
-        self.current_action_name = action_name
+        self.current_action_name = name
+        self._capture_kind = kind
 
         button.set_label(_('Press shortcut…'))
         button.add_css_class('suggested-action')
@@ -335,6 +406,13 @@ class PageShortcuts(object):
 
         shortcut = self.event_to_shortcut(keyval, state)
         if shortcut:
+            if self._capture_kind == 'preference':
+                if self._rejects_completion_key(keyval, state):
+                    return True
+                self.set_completion_key(self.current_action_name, shortcut)
+                self.cancel_shortcut_capture()
+                return True
+
             # 重申自己当前的绑定不算冲突（用户只是确认了原键）。
             shortcuts = self.settings.get_value('keyboard_shortcuts', None)
             if shortcuts is None:
@@ -358,6 +436,23 @@ class PageShortcuts(object):
             return True
 
         return False
+
+    def _rejects_completion_key(self, keyval, state):
+        '''补全键的录入限制：裸空格一律拒绝；触发键再拒绝编辑用的按键。'''
+        entry = self.completion_entries.get(self.current_action_name)
+        if entry is not None and entry['is_trigger']:
+            if Gdk.keyval_name(keyval) in self.TRIGGER_IGNORED_KEYVALS:
+                return True
+        mask = Gtk.accelerator_get_default_mod_mask()
+        return keyval == Gdk.keyval_from_name('space') and (state & mask) == 0
+
+    def set_completion_key(self, setting_name, shortcut):
+        '''上下文键只写 preferences，不参与全局冲突检测与夺键。'''
+        self.settings.set_value('preferences', setting_name, shortcut)
+        entry = self.completion_entries.get(setting_name)
+        if entry is not None:
+            entry['value'] = shortcut
+            entry['button'].set_label(self.format_shortcut(shortcut))
 
     def find_hardcoded_conflict(self, shortcut):
         """Return the display label of a fixed (non-rebindable) function bound
@@ -490,10 +585,14 @@ class PageShortcuts(object):
         if self.current_shortcut_button:
             self.current_shortcut_button.remove_css_class('suggested-action')
             self.current_shortcut_button.set_tooltip_text('')
-            action_name = self.current_action_name
-            if action_name in self.shortcut_entries:
-                shortcut = self.shortcut_entries[action_name]['shortcut']
-                self.current_shortcut_button.set_label(self.format_shortcut(shortcut))
+            name = self.current_action_name
+            if self._capture_kind == 'preference':
+                entry = self.completion_entries.get(name)
+                value = entry['value'] if entry is not None else ''
+            else:
+                entry = self.shortcut_entries.get(name)
+                value = entry['shortcut'] if entry is not None else ''
+            self.current_shortcut_button.set_label(self.format_shortcut(value))
 
         self.current_shortcut_button = None
         self.current_action_name = None
@@ -523,6 +622,15 @@ class PageShortcuts(object):
         response_id = dialog.choose_finish(result)
         if response_id == 'reset':
             self._write_shortcuts(dict(self.settings.defaults['keyboard_shortcuts']))
+            # 上下文键与全局动作分两套存储，重置按钮覆盖本页可见的全部键。
+            for row_spec in self._completion_key_rows():
+                setting_name, _title, _subtitle, _is_trigger = row_spec
+                value = self.settings.defaults['preferences'][setting_name]
+                self.settings.set_value('preferences', setting_name, value)
+                entry = self.completion_entries.get(setting_name)
+                if entry is not None:
+                    entry['value'] = value
+                    entry['button'].set_label(self.format_shortcut(value))
 
     def on_import_clicked(self, button):
         dialog = Gtk.FileDialog()

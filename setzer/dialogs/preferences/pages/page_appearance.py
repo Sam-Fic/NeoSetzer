@@ -26,7 +26,7 @@ import json
 from setzer.app.service_locator import ServiceLocator
 from setzer.ai_fix import agent_runner
 from setzer.ai_fix.presets import default_tools, builtin_names
-from setzer.helpers import sandbox
+from setzer.helpers import a11y, sandbox
 from setzer.helpers.split_widths import (
     SIDEBAR_MIN_FRACTION, SIDEBAR_MAX_FRACTION,
     PREVIEW_MIN_FRACTION, PREVIEW_MAX_FRACTION,
@@ -81,6 +81,10 @@ class PageGeneral(object):
         self._tool_names = []
         self._tool_rows = []
         self._trusted_rows = []
+        self.tools_list_group = AgentToolsListGroup()
+        self.tools_list_page = AgentToolsListPage(self.tools_list_group)
+        self.trusted_dirs_group = TrustedDirsListGroup()
+        self.trusted_dirs_page = TrustedDirsListPage(self.trusted_dirs_group)
         # 重建工具下拉框期间抑制 on_tool_selected 写回：
         # Adw.ComboRow.set_model 会同步自动选中第 0 项并触发 notify::selected，
         # 不加守卫会把用户已保存的 active tool 冲掉为列表第 1 项。
@@ -142,6 +146,12 @@ class PageGeneral(object):
         self.view.option_preview_zoom.connect(
             'notify::selected', self.on_preview_zoom_changed)
 
+        # Diff 已不属 AI 段：基线可来自 Git 提交或手动快照，独立于 AI 总开关。
+        self.view.option_diff_view.set_active(
+            self.settings.get_value('preferences', 'diff_view_enabled'))
+        self.view.option_diff_view.connect(
+            'notify::active', self.on_switch_toggled, 'diff_view_enabled')
+
         # Guide（来自 First Run 页）
         self.view.show_again_button.connect('clicked', self.on_show_again_clicked)
 
@@ -166,18 +176,15 @@ class PageGeneral(object):
         self.view.option_embedded_terminal.connect(
             'notify::active', self.on_switch_toggled, 'ai_fix_embedded_terminal')
 
-        self.view.option_diff_view.set_active(
-            self.settings.get_value('preferences', 'diff_view_enabled'))
-        self.view.option_diff_view.connect(
-            'notify::active', self.on_switch_toggled, 'diff_view_enabled')
-
         self.view.option_tool.connect('notify::selected', self.on_tool_selected)
         self._rebuild_tool_combo()
 
         self.view.option_terminal_cmd.set_text(self.settings.get_value('preferences', 'ai_fix_terminal_cmd') or '')
         self.view.option_terminal_cmd.connect('changed', self.on_terminal_cmd_changed)
 
-        self.view.add_tool_button.connect('clicked', self.on_add_tool_clicked)
+        self.view.agent_tools_row.connect('activated', self.on_manage_tools_clicked)
+        self.view.trusted_dirs_row.connect('activated', self.on_manage_trusted_dirs_clicked)
+        self.tools_list_group.add_button.connect('clicked', self.on_add_tool_clicked)
         self._rebuild_tools_list()
 
         self._rebuild_trusted_dirs_list()
@@ -479,6 +486,7 @@ class PageGeneral(object):
             self.view.option_recolor_pdf.set_active(defaults['recolor_pdf'])
             self.view.option_preview_zoom.set_selected(
                 self.view.preview_zoom_values.index(defaults['preview_zoom']))
+            self.view.option_diff_view.set_active(defaults['diff_view_enabled'])
             if defaults['language'] != previous_language:
                 self._show_toast(_('Preferences reset. Restart the application to apply the language change.'))
             else:
@@ -538,7 +546,7 @@ class PageGeneral(object):
         Adw.PreferencesGroup 的 get_first_child 返回内部 Gtk.Box（非用户行），
         不能直接遍历 remove；故维护列表显式管理（与 welcome_screen 范式一致）。
         '''
-        group = self.view.group_tools
+        group = self.tools_list_group
         for row in self._tool_rows:
             try:
                 group.remove(row)
@@ -553,6 +561,7 @@ class PageGeneral(object):
             row = self._make_tool_row(tool, active_name, builtin_set)
             group.add(row)
             self._tool_rows.append(row)
+        self.view.set_agent_tools_summary(len(tools))
 
     def _make_tool_row(self, tool, active_name, builtin_set):
         name = tool.get('name', '?')
@@ -590,7 +599,7 @@ class PageGeneral(object):
 
     def _rebuild_trusted_dirs_list(self):
         '''清空并重建信任目录列表。用自维护 _trusted_rows 列表 remove。'''
-        group = self.view.group_trusted
+        group = self.trusted_dirs_group
         for row in self._trusted_rows:
             try:
                 group.remove(row)
@@ -599,6 +608,7 @@ class PageGeneral(object):
         self._trusted_rows = []
 
         dirs = self.settings.get_value('preferences', 'ai_fix_trusted_dirs') or []
+        self.view.set_trusted_dirs_summary(len(dirs))
         if not dirs:
             empty = Adw.ActionRow()
             empty.set_title(_('No trusted directories yet'))
@@ -626,12 +636,12 @@ class PageGeneral(object):
     def on_ai_enabled_toggled(self, switch, pspec):
         enabled = switch.get_active()
         # 总开关关闭时所有子项置灰并写明原因（HIG：禁用要解释为什么）。
-        # 含 option_diff_view：AI 自动取基线是本功能最常用的入口，总开关
-        # 关闭后它就没了；手动基线仍然可用，但置灰能说明"为什么没反应"。
+        # Diff 不在此列：基线可以是 Git 提交或手动快照，AI 关闭后仍可用。
         reason = None if enabled else _('The AI agent is turned off.')
         for w in (self.view.option_tool, self.view.option_terminal_cmd,
-                  self.view.option_embedded_terminal, self.view.option_diff_view,
-                  self.view.group_tools, self.view.group_trusted):
+                  self.view.option_embedded_terminal,
+                  self.view.agent_tools_row, self.tools_list_group,
+                  self.view.trusted_dirs_row, self.trusted_dirs_group):
             w.set_sensitive(enabled)
             w.set_tooltip_text(reason)
 
@@ -665,6 +675,12 @@ class PageGeneral(object):
         self.settings.set_value('preferences', 'ai_fix_trusted_dirs', new_dirs)
         self.settings.pickle()
         self._rebuild_trusted_dirs_list()
+
+    def on_manage_tools_clicked(self, row):
+        self.preferences.view.push_subpage(self.tools_list_page)
+
+    def on_manage_trusted_dirs_clicked(self, row):
+        self.preferences.view.push_subpage(self.trusted_dirs_page)
 
     def on_add_tool_clicked(self, button):
         '''打开「添加自定义工具」对话框。'''
@@ -707,7 +723,7 @@ class PageGeneral(object):
             defaults = self.settings.defaults['preferences']
             for key in ('ai_fix_enabled', 'ai_fix_active_tool',
                         'ai_fix_terminal_cmd', 'ai_fix_trusted_dirs', 'ai_fix_tools',
-                        'ai_fix_embedded_terminal', 'diff_view_enabled'):
+                        'ai_fix_embedded_terminal'):
                 self.settings.set_value('preferences', key, defaults[key])
             # 预制提示词用深拷贝，避免与 defaults 共享 dict。
             from setzer.ai_fix.presets import default_annotation_presets
@@ -715,7 +731,6 @@ class PageGeneral(object):
             self.settings.pickle()
             self.view.option_enabled.set_active(defaults['ai_fix_enabled'])
             self.view.option_embedded_terminal.set_active(defaults['ai_fix_embedded_terminal'])
-            self.view.option_diff_view.set_active(defaults['diff_view_enabled'])
             self.view.option_terminal_cmd.set_text(defaults['ai_fix_terminal_cmd'] or '')
             self._rebuild_tool_combo()
             self._rebuild_tools_list()
@@ -828,6 +843,15 @@ class PageGeneralView(Adw.PreferencesPage):
         self.option_preview_zoom.set_model(zoom_model)
         group_preview.add(self.option_preview_zoom)
 
+        # Diff 视图（原在 AI settings 组）：基线可来自 Git 提交或手动快照，
+        # 不依赖 AI，故归入 Preview 组，不随 AI 总开关置灰。
+        self.option_diff_view = Adw.SwitchRow()
+        self.option_diff_view.set_title(_('Show document changes as a diff'))
+        self.option_diff_view.set_subtitle(
+            _('Snapshot the document as a baseline and show the typeset '
+              'changes since then (needs PhiTeX)'))
+        group_preview.add(self.option_diff_view)
+
         # sidebar width
         group_sidebar = Adw.PreferencesGroup()
         group_sidebar.set_title(_('Sidebar'))
@@ -870,13 +894,6 @@ class PageGeneralView(Adw.PreferencesPage):
                 _('Embedded terminal (VTE) is not available on this system; an external terminal is used instead'))
         group_ai_main.add(self.option_embedded_terminal)
 
-        self.option_diff_view = Adw.SwitchRow()
-        self.option_diff_view.set_title(_('Show document changes as a diff'))
-        self.option_diff_view.set_subtitle(
-            _('Snapshot the document as a baseline and show the typeset '
-              'changes since then (needs PhiTeX)'))
-        group_ai_main.add(self.option_diff_view)
-
         self.option_tool = Adw.ComboRow()
         self.option_tool.set_title(_('Active agent tool'))
         self.option_tool.set_subtitle(_('Used by AI Fix and the agent terminal'))
@@ -892,25 +909,23 @@ class PageGeneralView(Adw.PreferencesPage):
               'automatically.'))
         group_ai_main.add(self.option_terminal_cmd)
 
-        self.group_tools = Adw.PreferencesGroup()
-        self.group_tools.set_title(_('Agent tools'))
-        self.group_tools.set_description(_('Built-in presets cannot be removed. Add a custom tool to integrate other Agent CLIs.'))
-        self.add(self.group_tools)
+        self.agent_tools_row = Adw.ActionRow()
+        self.agent_tools_row.set_title(_('Agent tools'))
+        self.agent_tools_row.set_activatable(True)
+        arrow = Gtk.Image.new_from_icon_name('go-next-symbolic')
+        arrow.set_valign(Gtk.Align.CENTER)
+        arrow.add_css_class('dimmed')
+        self.agent_tools_row.add_suffix(arrow)
+        group_ai_main.add(self.agent_tools_row)
 
-        # 添加按钮收进组头 header_suffix（原先是一个空组只为放一个按钮）；
-        # 纯图标按钮须配 tooltip + 无障碍名（§4.3），复用同一文案。
-        self.add_tool_button = Gtk.Button.new_from_icon_name('list-add-symbolic')
-        self.add_tool_button.set_tooltip_text(_('Add a custom tool'))
-        self.add_tool_button.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('Add a custom tool')])
-        self.add_tool_button.set_valign(Gtk.Align.CENTER)
-        self.group_tools.set_header_suffix(self.add_tool_button)
-
-        self.group_trusted = Adw.PreferencesGroup()
-        self.group_trusted.set_title(_('Trusted directories'))
-        self.group_trusted.set_description(_('Directories where the preview dialog is skipped. '
-                                              'Click delete to revoke trust for a project.'))
-        self.add(self.group_trusted)
+        self.trusted_dirs_row = Adw.ActionRow()
+        self.trusted_dirs_row.set_title(_('Trusted directories'))
+        self.trusted_dirs_row.set_activatable(True)
+        arrow = Gtk.Image.new_from_icon_name('go-next-symbolic')
+        arrow.set_valign(Gtk.Align.CENTER)
+        arrow.add_css_class('dimmed')
+        self.trusted_dirs_row.add_suffix(arrow)
+        group_ai_main.add(self.trusted_dirs_row)
 
         # AI 设置独立重置按钮（通用页自身的 reset_button 不含 AI 项）。
         # 标签写明范围：页面上还有第二个 "Reset to defaults"（本页项），
@@ -985,6 +1000,84 @@ class PageGeneralView(Adw.PreferencesPage):
         self.reset_button.set_halign(Gtk.Align.END)
         self.reset_button.add_css_class('destructive-action')
         group_reset.add(self.reset_button)
+
+    def set_agent_tools_summary(self, count):
+        self.agent_tools_row.set_subtitle(
+            ngettext('{count} tool', '{count} tools', count).format(count=count))
+
+    def set_trusted_dirs_summary(self, count):
+        if count <= 0:
+            subtitle = _('No trusted directories yet')
+        else:
+            subtitle = ngettext(
+                '{count} directory', '{count} directories', count).format(count=count)
+        self.trusted_dirs_row.set_subtitle(subtitle)
+
+
+class TrustedDirsListGroup(Adw.PreferencesGroup):
+    '''Full trusted directory list, shown on its own navigation page.'''
+
+    def __init__(self):
+        Adw.PreferencesGroup.__init__(self)
+        self.set_title(_('Trusted projects'))
+        self.set_description(_(
+            'Directories where the preview dialog is skipped. '
+            'Click delete to revoke trust for a project.'))
+
+
+class TrustedDirsListPage(Adw.NavigationPage):
+    '''Secondary preferences page that owns the trusted directory list.'''
+
+    def __init__(self, group):
+        Adw.NavigationPage.__init__(self)
+        self.set_title(_('Trusted directories'))
+
+        toolbar = Adw.ToolbarView()
+        header = Adw.HeaderBar()
+        header.set_show_back_button(True)
+        header.set_title_widget(Adw.WindowTitle(title=_('Trusted directories')))
+        toolbar.add_top_bar(header)
+
+        page = Adw.PreferencesPage()
+        page.add(group)
+        toolbar.set_content(page)
+        self.set_child(toolbar)
+
+
+class AgentToolsListGroup(Adw.PreferencesGroup):
+    '''Full agent tool list, shown on its own navigation page.'''
+
+    def __init__(self):
+        Adw.PreferencesGroup.__init__(self)
+        self.set_title(_('Tool library'))
+        self.set_description(_(
+            'Built-in presets cannot be removed. Add a custom tool to '
+            'integrate other Agent CLIs.'))
+
+        self.add_button = Gtk.Button.new_from_icon_name('list-add-symbolic')
+        self.add_button.set_tooltip_text(_('Add a custom tool'))
+        a11y.label_widget(self.add_button, _('Add a custom tool'))
+        self.add_button.set_valign(Gtk.Align.CENTER)
+        self.set_header_suffix(self.add_button)
+
+
+class AgentToolsListPage(Adw.NavigationPage):
+    '''Secondary preferences page that owns the full agent tool list.'''
+
+    def __init__(self, group):
+        Adw.NavigationPage.__init__(self)
+        self.set_title(_('Agent tools'))
+
+        toolbar = Adw.ToolbarView()
+        header = Adw.HeaderBar()
+        header.set_show_back_button(True)
+        header.set_title_widget(Adw.WindowTitle(title=_('Agent tools')))
+        toolbar.add_top_bar(header)
+
+        page = Adw.PreferencesPage()
+        page.add(group)
+        toolbar.set_content(page)
+        self.set_child(toolbar)
 
 
 class AddCustomToolDialog(object):
