@@ -1,7 +1,7 @@
-# generated on Mon Dec  7 09:13:03 AM UTC 2026
+# generated on Mon Dec  7 10:21:06 AM UTC 2026
 
-./data/org.cvfosammmm.NeoSetzer.metainfo.xml.in
-./data/org.cvfosammmm.NeoSetzer.desktop
+./data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in
+./data/io.github.Sam_Fic.NeoSetzer.desktop
 
 ./setzer/ai_fix/agent_runner.py
 ./setzer/ai_fix/agent_session.py

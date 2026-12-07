@@ -1,7 +1,7 @@
 # NeoSetzer
 
 <div align="center">
-  <img src="data/org.cvfosammmm.NeoSetzer.svg" alt="NeoSetzer" width="128" height="128">
+  <img src="data/io.github.Sam_Fic.NeoSetzer.svg" alt="NeoSetzer" width="128" height="128">
 </div>
 
 [English](README.md)
@@ -137,6 +137,17 @@ flatpak install flathub org.freedesktop.Sdk.Extension.texlive//26.08
 ```
 
 找不到解释器时，偏好设置里显示的也是这条命令。扩展是只读挂载，`tlmgr` 写不进去，额外宏包放进 `~/texmf`。
+
+**从旧 app id（`org.cvfosammmm.NeoSetzer`）的版本升级？** Flatpak 把新 id 当成另一个应用，沙盒里的设置不会自动继承。先退出旧版，拷一次：
+
+```bash
+old="$HOME/.var/app/org.cvfosammmm.NeoSetzer"; new="$HOME/.var/app/io.github.Sam_Fic.NeoSetzer"
+mkdir -p "$new/config/neosetzer" "$new/data/io.github.Sam_Fic.NeoSetzer"
+cp -a "$old/config/neosetzer/." "$new/config/neosetzer/"
+cp -a "$old/data/org.cvfosammmm.NeoSetzer/." "$new/data/io.github.Sam_Fic.NeoSetzer/"
+```
+
+确认新版正常后用 `flatpak uninstall org.cvfosammmm.NeoSetzer` 删掉旧应用。`.deb` 和源码运行不需要这一步：配置目录名没变，用户模板目录由应用启动时自动迁移。
 
 从 `.deb` 版切过来之前值得知道的差异：
 

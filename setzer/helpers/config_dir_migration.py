@@ -22,8 +22,10 @@
 - 配置目录：``~/.config/setzer/`` → ``~/.config/neosetzer/``
   （设置、工作区状态、自动保存副本、用户代码片段、自定义配色方案、
   用户拼写词典）
-- 用户数据目录：``~/.local/share/org.cvfosammmm.Setzer/``
-  → ``~/.local/share/org.cvfosammmm.NeoSetzer/``
+- 用户数据目录（随 app id 改名）：
+  ``~/.local/share/org.cvfosammmm.Setzer/``（上游）
+  → ``~/.local/share/org.cvfosammmm.NeoSetzer/``（v92）
+  → ``~/.local/share/io.github.Sam_Fic.NeoSetzer/``（当前）
   （用户自定义 LaTeX 源模板）
 
 两处都存放**用户数据**，不能改名了事，否则用户升级后看起来「配置全丢」。
@@ -48,11 +50,15 @@ LEGACY_CONFIG_DIRNAME = 'setzer'
 #: 新配置目录名（品牌改名后）。
 CONFIG_DIRNAME = 'neosetzer'
 
-#: 旧 app id（品牌改名前），决定用户数据目录名。
-LEGACY_APP_ID = 'org.cvfosammmm.Setzer'
+#: 历史 app id，从新到旧排列，决定用户数据目录名。
+#: v92 用 ``.NeoSetzer``；品牌改名前（含上游 Setzer）是 ``.Setzer``。
+LEGACY_APP_IDS = (
+    'org.cvfosammmm.NeoSetzer',
+    'org.cvfosammmm.Setzer',
+)
 
-#: 新 app id（品牌改名后）。
-APP_ID = 'org.cvfosammmm.NeoSetzer'
+#: 新 app id（io.github 命名空间）。
+APP_ID = 'io.github.Sam_Fic.NeoSetzer'
 
 #: 迁移时需要搬运的文件/子目录。
 #:
@@ -84,9 +90,14 @@ def config_path(user_config_dir):
     return os.path.join(user_config_dir, CONFIG_DIRNAME)
 
 
+def legacy_user_data_paths(user_data_dir):
+    '''按「新 → 旧」返回历史 app id 的用户数据目录。'''
+    return [os.path.join(user_data_dir, legacy) for legacy in LEGACY_APP_IDS]
+
+
 def legacy_user_data_path(user_data_dir):
-    '''返回旧用户数据目录的完整路径（随 app id 改名）。'''
-    return os.path.join(user_data_dir, LEGACY_APP_ID)
+    '''返回最近一个历史 app id 的用户数据目录（v92 的位置）。'''
+    return legacy_user_data_paths(user_data_dir)[0]
 
 
 def user_data_path(user_data_dir):
@@ -149,16 +160,24 @@ def migrate_user_data_dir(user_data_dir, log=None):
 
     返回迁移的条目名列表（空列表表示无需迁移或无法迁移）。
 
-    旧目录 ``org.cvfosammmm.Setzer/`` 下只有用户自定义的 LaTeX 源模板
+    旧目录（``org.cvfosammmm.NeoSetzer/`` 或上游的
+    ``org.cvfosammmm.Setzer/``）下只有用户自定义的 LaTeX 源模板
     （``document-templates/``），是用户自己写的内容——丢了就是真丢。
+
+    按「新 → 旧」找第一个存在的历史目录；新目录已存在则不合并。
     '''
-    legacy = legacy_user_data_path(user_data_dir)
     target = user_data_path(user_data_dir)
 
-    if not os.path.isdir(legacy):
-        return []
     # 新目录已存在：用户已在新路径上使用过，不合并。
     if os.path.exists(target):
+        return []
+
+    legacy = None
+    for candidate in legacy_user_data_paths(user_data_dir):
+        if os.path.isdir(candidate):
+            legacy = candidate
+            break
+    if legacy is None:
         return []
 
     migrated = []

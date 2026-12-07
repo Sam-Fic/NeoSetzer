@@ -110,7 +110,7 @@ jobs:
             --clean \
             --windowed \
             --name NeoSetzer \
-            --osx-bundle-identifier org.cvfosammmm.NeoSetzer \
+            --osx-bundle-identifier io.github.Sam_Fic.NeoSetzer \
             --paths "$PYTHON_SITE_PACKAGES" \
             --collect-submodules setzer \
             --collect-all gi \

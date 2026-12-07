@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-    <id>org.cvfosammmm.NeoSetzer</id>
+    <id>io.github.Sam_Fic.NeoSetzer</id>
     <metadata_license>CC0-1.0</metadata_license>
     <project_license>GPL-3.0-or-later</project_license>
     <content_rating type="oars-1.1" />
@@ -30,8 +30,8 @@
         </ul>
     </description>
 
-    <launchable type="desktop-id">org.cvfosammmm.NeoSetzer.desktop</launchable>
-    <icon type="stock">org.cvfosammmm.NeoSetzer</icon>
+    <launchable type="desktop-id">io.github.Sam_Fic.NeoSetzer.desktop</launchable>
+    <icon type="stock">io.github.Sam_Fic.NeoSetzer</icon>
     <categories>
         <category>Science</category>
         <category>Office</category>
@@ -66,7 +66,7 @@
     <url type="donation">https://www.patreon.com/cvfosammmm</url>
 
     <provides>
-        <id>org.cvfosammmm.NeoSetzer.desktop</id>
+        <id>io.github.Sam_Fic.NeoSetzer.desktop</id>
     </provides>
 
     <supports>

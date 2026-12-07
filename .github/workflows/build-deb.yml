@@ -144,16 +144,16 @@ jobs:
           grep -q 'usr/share/doc/neosetzer/copyright' package-contents.txt
           grep -q 'usr/share/doc/neosetzer/changelog.Debian.gz' package-contents.txt
           grep -q 'usr/share/doc/neosetzer/COPYING' package-contents.txt
-          grep -q 'usr/share/icons/hicolor/scalable/apps/org.cvfosammmm.NeoSetzer.svg' \
+          grep -q 'usr/share/icons/hicolor/scalable/apps/io.github.Sam_Fic.NeoSetzer.svg' \
             package-contents.txt
 
           # 包装成标准图标名后内容应是选中的那张：nightly 为 Devel 图标。
-          ICON="$PACKAGE_ROOT/usr/share/icons/hicolor/scalable/apps/org.cvfosammmm.NeoSetzer.svg"
+          ICON="$PACKAGE_ROOT/usr/share/icons/hicolor/scalable/apps/io.github.Sam_Fic.NeoSetzer.svg"
           test -f "$ICON"
           if [ "$NIGHTLY_BUILD" = "true" ]; then
-            cmp "$ICON" data/org.cvfosammmm.NeoSetzer.Devel.svg
+            cmp "$ICON" data/io.github.Sam_Fic.NeoSetzer.Devel.svg
           else
-            cmp "$ICON" data/org.cvfosammmm.NeoSetzer.svg
+            cmp "$ICON" data/io.github.Sam_Fic.NeoSetzer.svg
           fi
 
           echo "file=$PACKAGE_FILE" >> "$GITHUB_OUTPUT"

@@ -1,7 +1,7 @@
 # NeoSetzer
 
 <div align="center">
-  <img src="data/org.cvfosammmm.NeoSetzer.svg" alt="NeoSetzer" width="128" height="128">
+  <img src="data/io.github.Sam_Fic.NeoSetzer.svg" alt="NeoSetzer" width="128" height="128">
 </div>
 
 [简体中文](README.zh-CN.md)
@@ -139,6 +139,17 @@ flatpak install flathub org.freedesktop.Sdk.Extension.texlive//26.08
 ```
 
 Preferences shows the same command when no interpreter is found. `tlmgr` cannot write into the extension (it is mounted read-only), so install extra packages into `~/texmf`.
+
+**Upgrading from a build with the old app ID (`org.cvfosammmm.NeoSetzer`)?** Flatpak treats the new ID as a separate app, so sandboxed settings are not inherited. Quit the old build and copy them once:
+
+```bash
+old="$HOME/.var/app/org.cvfosammmm.NeoSetzer"; new="$HOME/.var/app/io.github.Sam_Fic.NeoSetzer"
+mkdir -p "$new/config/neosetzer" "$new/data/io.github.Sam_Fic.NeoSetzer"
+cp -a "$old/config/neosetzer/." "$new/config/neosetzer/"
+cp -a "$old/data/org.cvfosammmm.NeoSetzer/." "$new/data/io.github.Sam_Fic.NeoSetzer/"
+```
+
+Then remove the old app with `flatpak uninstall org.cvfosammmm.NeoSetzer`. `.deb` and source builds do not need this: the config directory name is unchanged and user templates are migrated automatically.
 
 Differences from the `.deb` build worth knowing before you switch:
 

@@ -292,7 +292,8 @@ class DocumentWizard(object):
     def get_document_template_store(self):
         '''Return the private XDG data store for immutable source snapshots.'''
         # app id 改名后用户数据目录随之变化（org.cvfosammmm.Setzer →
-        # org.cvfosammmm.NeoSetzer）。旧目录的迁移在应用启动时统一完成
+        # org.cvfosammmm.NeoSetzer → io.github.Sam_Fic.NeoSetzer）。旧目录的迁移
+        # 在应用启动时统一完成
         # （见 setzer.in 的 migrate_user_data_dir 调用），这里只取路径。
         return UserDocumentTemplateStore(
             config_dir_migration.user_data_path(GLib.get_user_data_dir()))

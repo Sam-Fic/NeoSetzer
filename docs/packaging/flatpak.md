@@ -8,6 +8,28 @@ flatpak install --user ./NeoSetzer-<version>-x86_64.flatpak
 
 `--runtime-repo` 已指向 Flathub，所以 `org.gnome.Platform//51`（下载约 435 MB、装后约 1.1 GB）会在安装时自动拉取。
 
+### 从旧 app id 升级（v92 及更早）
+
+v92 的 app id 是 `org.cvfosammmm.NeoSetzer`。Flatpak 把不同 app id 当成不同应用，新沙盒不会自动继承旧沙盒里的数据（设置、最近文档、自动保存、代码片段、配色方案、拼写词典、LaTeX 模板）。装新 bundle 前先退出旧版，然后拷一次：
+
+```bash
+old="$HOME/.var/app/org.cvfosammmm.NeoSetzer"
+new="$HOME/.var/app/io.github.Sam_Fic.NeoSetzer"
+if [ -d "$old" ]; then
+  mkdir -p "$new/config/neosetzer" "$new/data/io.github.Sam_Fic.NeoSetzer"
+  cp -a "$old/config/neosetzer/." "$new/config/neosetzer/"
+  cp -a "$old/data/org.cvfosammmm.NeoSetzer/." "$new/data/io.github.Sam_Fic.NeoSetzer/"
+fi
+```
+
+旧目录保留作备份；确认新版正常后可以卸载旧 ref：
+
+```bash
+flatpak uninstall org.cvfosammmm.NeoSetzer
+```
+
+Flatseal / `flatpak override` 里针对旧 id 的放行不会继承，需要按新 id 重新加。`.deb` / 源码运行不需要这一步：配置目录名不随 app id 变化，用户模板目录由应用启动时自动迁移。
+
 ## 一、TeX 不在包里
 
 这是 Flatpak 版与 `.deb` 版最大的差别，必须在发布说明里写清楚：
@@ -53,11 +75,11 @@ flatpak install flathub org.freedesktop.Sdk.Extension.texlive//26.08
 打开单个 `.tex` 时 portal 只导出那一个文件，同级文件不可见，所以多文件工程必须用 **Open a Folder…**。自定义 `TEXMFHOME`、固定在 XDG 目录之外的资源路径不在 manifest 里，用户需要自行放行：
 
 ```bash
-flatpak override --user --filesystem=/path/to/dir org.cvfosammmm.NeoSetzer
+flatpak override --user --filesystem=/path/to/dir io.github.Sam_Fic.NeoSetzer
 # 或用 Flatseal 的 Filesystem 页面添加
 ```
 
-改完要重启应用。应用内首次引导（**Preferences ▸ General ▸ Flatpak setup and troubleshooting** 可重开）提供一条可复制的按目录放行命令 `flatpak override --user --filesystem=/path/to/folder org.cvfosammmm.NeoSetzer`，供确实需要读取 XDG 之外固定路径的用户使用——默认不申请 host，避免把整个主机交给沙盒。不要为「更安全」删掉 `--talk-name=org.freedesktop.Flatpak`——删了就是宿主工具全部失效，不是加固。
+改完要重启应用。应用内首次引导（**Preferences ▸ General ▸ Flatpak setup and troubleshooting** 可重开）提供一条可复制的按目录放行命令 `flatpak override --user --filesystem=/path/to/folder io.github.Sam_Fic.NeoSetzer`，供确实需要读取 XDG 之外固定路径的用户使用——默认不申请 host，避免把整个主机交给沙盒。不要为「更安全」删掉 `--talk-name=org.freedesktop.Flatpak`——删了就是宿主工具全部失效，不是加固。
 
 ## 三、沙盒内 / 宿主上的能力划分
 
@@ -95,9 +117,9 @@ flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flath
 flatpak install --user flathub org.gnome.Platform//51 org.gnome.Sdk//51
 flatpak-builder --user --force-clean --disable-rofiles-fuse \
   --repo=flatpak-repo --install-deps-from=flathub flatpak-build \
-  org.cvfosammmm.NeoSetzer.json
+  io.github.Sam_Fic.NeoSetzer.json
 flatpak build-bundle --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo \
-  flatpak-repo /tmp/NeoSetzer-test.flatpak org.cvfosammmm.NeoSetzer
+  flatpak-repo /tmp/NeoSetzer-test.flatpak io.github.Sam_Fic.NeoSetzer
 ```
 
 - manifest 刻意**不列** `sdk-extensions`：构建期没有任何模块需要 TeX 二进制，列上去每次构建要多拉 2 GB。运行时挂载靠 `add-extensions`，两者互不依赖。
@@ -134,9 +156,9 @@ flatpak build-bundle --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo
 
 ```bash
 # 列出 enchant 能看到的词典 tag，应出现 en_US / de_DE / … 共 10 项
-flatpak run --command=enchant-lsmod-2 org.cvfosammmm.NeoSetzer -list-dicts
+flatpak run --command=enchant-lsmod-2 io.github.Sam_Fic.NeoSetzer -list-dicts
 # 确认 pyenchant 能加载词典（应用侧的真实路径）
-flatpak run --command=python3 org.cvfosammmm.NeoSetzer -c \
+flatpak run --command=python3 io.github.Sam_Fic.NeoSetzer -c \
   "import enchant; print(enchant.list_languages()); print(enchant.Dict('en_US').check('document'))"
 ```
 
@@ -187,7 +209,7 @@ Flatpak 构建里的降级提示会带一个指向它的链接——这不是客
 
 ## 九、许可证与第三方声明
 
-Flatpak bundle 会把 poppler、hunspell、词典、VTE、libportal 等第三方组件编进 `/app`，等同于在分发它们；因此每个模块都必须把许可证文本装进 `/app/share/licenses/<module>/`。NeoSetzer 自身的 `COPYING` / `NOTICE` 由 meson 安装到 `/app/share/licenses/org.cvfosammmm.NeoSetzer/`。
+Flatpak bundle 会把 poppler、hunspell、词典、VTE、libportal 等第三方组件编进 `/app`，等同于在分发它们；因此每个模块都必须把许可证文本装进 `/app/share/licenses/<module>/`。NeoSetzer 自身的 `COPYING` / `NOTICE` 由 meson 安装到 `/app/share/licenses/io.github.Sam_Fic.NeoSetzer/`。
 
 实现方式是 manifest 里每个模块的 `post-install`：
 

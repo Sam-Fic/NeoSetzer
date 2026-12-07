@@ -10,7 +10,7 @@
 # - 旧目录保留（复制而非移动），用户可自行清理
 # - 新目录已存在时不合并、不覆盖用户数据
 # - 只搬运当前版本仍在读取的条目（旧的 .pickle 不搬）
-# - 用户数据目录随 app id 改名（~/.local/share/org.cvfosammmm.Setzer/）
+# - 用户数据目录随 app id 改名（上游 .Setzer / v92 .NeoSetzer → io.github）
 # - 缺失旧目录时是 no-op，不抛异常
 
 import os
@@ -196,13 +196,48 @@ class TestUserDataDirMigration(unittest.TestCase):
                   encoding='utf-8') as handle:
             self.assertEqual(handle.read(), '{"templates": ["mine"]}')
 
+    def test_falls_back_to_upstream_legacy_dir(self):
+        # 没跑过 v92、直接从上游 Setzer 升级的用户：只有 .Setzer 目录。
+        upstream = os.path.join(self.data_root, 'org.cvfosammmm.Setzer')
+        os.makedirs(os.path.join(upstream, 'document-templates'))
+        with open(os.path.join(upstream, 'document-templates', 'index.json'),
+                  'w', encoding='utf-8') as handle:
+            handle.write('{"templates": ["upstream"]}')
+
+        migrated = migration.migrate_user_data_dir(self.data_root)
+        self.assertIn('document-templates', migrated)
+        target = os.path.join(
+            migration.user_data_path(self.data_root),
+            'document-templates', 'index.json')
+        self.assertTrue(os.path.isfile(target))
+
+    def test_prefers_most_recent_legacy_dir(self):
+        # 两个历史目录都存在时，优先搬 v92 的 .NeoSetzer，不碰上游的 .Setzer。
+        for legacy_id, marker in (
+                ('org.cvfosammmm.Setzer', 'upstream'),
+                ('org.cvfosammmm.NeoSetzer', 'v92')):
+            folder = os.path.join(
+                self.data_root, legacy_id, 'document-templates')
+            os.makedirs(folder)
+            with open(os.path.join(folder, 'index.json'),
+                      'w', encoding='utf-8') as handle:
+                handle.write('{{"templates": ["{}"]}}'.format(marker))
+
+        migration.migrate_user_data_dir(self.data_root)
+        target = os.path.join(
+            migration.user_data_path(self.data_root),
+            'document-templates', 'index.json')
+        with open(target, encoding='utf-8') as handle:
+            self.assertEqual(handle.read(), '{"templates": ["v92"]}')
+
     def test_user_data_paths_follow_app_id(self):
-        self.assertTrue(
-            migration.legacy_user_data_path(self.data_root).endswith(
-                'org.cvfosammmm.Setzer'))
+        self.assertEqual(
+            [os.path.basename(path) for path in
+             migration.legacy_user_data_paths(self.data_root)],
+            ['org.cvfosammmm.NeoSetzer', 'org.cvfosammmm.Setzer'])
         self.assertTrue(
             migration.user_data_path(self.data_root).endswith(
-                'org.cvfosammmm.NeoSetzer'))
+                'io.github.Sam_Fic.NeoSetzer'))
 
 
 if __name__ == '__main__':

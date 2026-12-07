@@ -4,9 +4,11 @@
 
 '''应用标识符守卫（无界面源码测试）。
 
-品牌从 Setzer 改名为 NeoSetzer 后，app id 从 ``org.cvfosammmm.Setzer``
-改为 ``org.cvfosammmm.NeoSetzer``。这一改动不是洁癖问题，而是**功能性**
-的：上游 Setzer 用的正是旧 id，两者同时装在一台机器上时会互相冲突：
+app id 经历两次改名：``org.cvfosammmm.Setzer``（上游）→
+``org.cvfosammmm.NeoSetzer``（v92 品牌改名）→
+``io.github.Sam_Fic.NeoSetzer``（脱离上游域名）。保留独立 id 不是洁癖
+问题，而是**功能性**的：上游 Setzer 用的正是第一个 id，两者同时装在
+一台机器上时会互相冲突：
 
 1. **D-Bus 抢名字**：app id 决定 GApplication 的总线名字。id 相同则
    第二个实例会把启动请求转给第一个——用户点 NeoSetzer 的图标，弹出的
@@ -33,9 +35,12 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 
 #: 当前 app id。
-APP_ID = 'org.cvfosammmm.NeoSetzer'
+APP_ID = 'io.github.Sam_Fic.NeoSetzer'
 
-#: 上游 Setzer 使用的旧 app id——不能再出现在生效路径上。
+#: v92 使用的 app id——只允许出现在注释与迁移代码里。
+PREVIOUS_APP_ID = 'org.cvfosammmm.NeoSetzer'
+
+#: 上游 Setzer 使用的 app id——不能再出现在生效路径上。
 UPSTREAM_APP_ID = 'org.cvfosammmm.Setzer'
 
 #: 允许保留旧 id 的文件：迁移逻辑必须按旧名查找旧目录；其余为解释改名
@@ -108,7 +113,7 @@ class TestAppIdentityConsistency(unittest.TestCase):
         body = read('data/meson.build')
         for suffix in ('.desktop', '.metainfo.xml.in', '.mime.xml', '.svg'):
             self.assertIn(
-                "org.cvfosammmm.NeoSetzer{}".format(suffix), body,
+                '{}{}'.format(APP_ID, suffix), body,
                 'data/meson.build 未引用新 id 的 {}'.format(suffix))
         self.assertIn(
             'resources/icons/hicolor/scalable/apps/'
@@ -119,13 +124,13 @@ class TestAppIdentityConsistency(unittest.TestCase):
         # desktop / metainfo / About 里的 Icon= 无需随构建类型变化。
         build = read('data/meson.build')
         self.assertIn("get_option('nightly')", build)
-        self.assertIn('org.cvfosammmm.NeoSetzer.Devel.svg', build)
+        self.assertIn('{}.Devel.svg'.format(APP_ID), build)
         self.assertIn("'nightly'", read('meson_options.txt'))
         self.assertIn('-Dnightly=', read('.github/workflows/build-deb.yml'))
         self.assertIn(
             '-Dnightly=true', read('.github/workflows/build-flatpak.yml'))
         self.assertTrue(
-            (ROOT / 'data/org.cvfosammmm.NeoSetzer.Devel.svg').is_file())
+            (ROOT / 'data/{}.Devel.svg'.format(APP_ID)).is_file())
 
     def test_nightly_build_marks_windows_as_devel(self):
         # libadwaita 只在窗口带 "devel" 样式类时画标题栏斜纹；把图标换成

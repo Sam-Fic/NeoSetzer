@@ -134,7 +134,7 @@ install_exception_handler()
 class MainApplicationController(Adw.Application):
 
     def __init__(self):
-        Adw.Application.__init__(self, application_id='org.cvfosammmm.NeoSetzer',
+        Adw.Application.__init__(self, application_id='io.github.Sam_Fic.NeoSetzer',
                                  flags=Gio.ApplicationFlags.HANDLES_OPEN)
 
         self.is_active = False
@@ -233,8 +233,9 @@ class MainApplicationController(Adw.Application):
         app_log.write_session_header(debug_info.build('@setzer_version@'))
         # 首次运行时做一次性目录迁移：品牌改名后配置目录由
         # ~/.config/setzer/ 改为 ~/.config/neosetzer/，用户数据目录随 app id
-        # 由 org.cvfosammmm.Setzer 改为 org.cvfosammmm.NeoSetzer。旧目录保留
-        # 为备份（复制而非移动），用户确认新版本正常后可自行删除。
+        # 由 org.cvfosammmm.Setzer → org.cvfosammmm.NeoSetzer →
+        # io.github.Sam_Fic.NeoSetzer。旧目录保留为备份（复制而非移动），
+        # 用户确认新版本正常后可自行删除。
         #
         # 必须在读设置之前做：get_settings() 会走 get_config_folder()，
         # 那时配置目录已迁移到位；用户数据目录的迁移则不依赖设置，
@@ -510,7 +511,7 @@ exit_status = main_controller.run(sys.argv)
 if main_controller.local_new_document:
     try:
         bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
-        bus.call_sync('org.cvfosammmm.NeoSetzer', '/org/cvfosammmm/NeoSetzer',
+        bus.call_sync('io.github.Sam_Fic.NeoSetzer', '/io/github/Sam_Fic/NeoSetzer',
                       'org.freedesktop.Application', 'ActivateAction',
                       GLib.Variant('(sava{sv})', ('new-document', [], {})),
                       None, Gio.DBusCallFlags.NONE, 2000, None)

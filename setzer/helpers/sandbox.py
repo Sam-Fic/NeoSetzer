@@ -28,7 +28,7 @@ import time
 _FLATPAK_INFO_PATH = '/.flatpak-info'
 
 # 应用 id 的静态兜底值；运行时以 FLATPAK_ID 为准（构建/调试环境可能没有）。
-APP_ID = 'org.cvfosammmm.NeoSetzer'
+APP_ID = 'io.github.Sam_Fic.NeoSetzer'
 
 _cache = {'flatpak': None}
 
