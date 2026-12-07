@@ -24,13 +24,12 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 gi.require_version('GtkSource', '5')
-from gi.repository import Gtk, Adw, Gdk, GLib
+from gi.repository import Gtk, Adw, GLib
 from gi.repository import GtkSource
 from gi.repository import Pango
 
 from setzer.app.service_locator import ServiceLocator
 from setzer.helpers import toast as toast_helpers
-from setzer.helpers.accelerators import MODIFIER_KEYVAL_NAMES
 from setzer.app.font_manager import FontManager
 from setzer.document.spellchecking.spellchecking import SpellChecker
 from setzer.document.chktex.chktex import ChktexLinter
@@ -193,8 +192,8 @@ class PageEditor(object):
                     self.settings.get_value('preferences', 'spellchecking_language')))
             self.view.spellchecking_language_row.connect(
                 'notify::selected', self.on_spellchecking_language_changed)
-            self.view.spellchecking_words_button.connect(
-                'clicked', self.on_manage_words_clicked)
+            self.view.spellchecking_words_row.connect(
+                'activated', self.on_manage_words_clicked)
         else:
             self.view.option_spellchecking.set_active(False)
             self.view.option_spellchecking.set_sensitive(False)
@@ -340,42 +339,6 @@ class PageEditor(object):
             switch.set_active(self.settings.get_value('preferences', setting_name))
             switch.connect('notify::active', self.on_switch_toggled, setting_name)
 
-        accel = self.settings.get_value('preferences', 'autocomplete_manual_trigger')
-        self.view.trigger_button.set_label(self._accel_label(accel))
-        self.view.trigger_button.connect('clicked', self.on_trigger_capture_start)
-
-        # 补全弹窗导航键
-        for setting_name, title in self._nav_key_rows():
-            row = Adw.ActionRow()
-            row.set_title(title)
-            button = Gtk.Button()
-            button.set_valign(Gtk.Align.CENTER)
-            button.set_label(self._accel_label(self.settings.get_value('preferences', setting_name)))
-            button.connect('clicked', self.on_nav_capture_start, setting_name)
-            row.add_suffix(button)
-            row.set_activatable_widget(button)
-            self.view.nav_group.add(row)
-            self.view.nav_buttons[setting_name] = button
-
-    # ---- 自动补全设置（从 page_autocomplete 移入）----
-    # 行标题即完整语义（组描述已交代这是补全弹窗内的导航键），不再配
-    # 复述性副标题。
-    def _nav_key_rows(self):
-        return [
-            ('autocomplete_previous', _('Select previous suggestion')),
-            ('autocomplete_next', _('Select next suggestion')),
-            ('autocomplete_previous_page', _('Previous page')),
-            ('autocomplete_next_page', _('Next page')),
-            ('autocomplete_accept', _('Accept suggestion')),
-            ('autocomplete_cancel', _('Dismiss popup')),
-        ]
-
-    def _accel_label(self, accel):
-        _success, keyval, mods = Gtk.accelerator_parse(accel)
-        if keyval == 0:
-            return _('Disabled')
-        return Gtk.accelerator_get_label(keyval, mods)
-
     def _setup_combo_row(self, combo_row, pref_key, values):
         idx = values.index(self.settings.get_value('preferences', pref_key))
         combo_row.set_selected(idx)
@@ -406,17 +369,15 @@ class PageEditor(object):
             self.settings.set_value('preferences', 'spellchecking_language',
                                     self.spellchecking_languages[index])
 
-    def on_manage_words_clicked(self, button):
-        '''打开「管理词表」对话框：查看/增删用户词典与会话忽略词。
-
-        首次点击时惰性创建（构造 Adw.Dialog 控件树成本不小），之后复用。
-        '''
-        if getattr(self, 'spellchecking_words_dialog', None) is None:
+    def on_manage_words_clicked(self, row):
+        '''推入「管理词表」二级页：用户词典与会话忽略词。'''
+        if getattr(self, 'spellchecking_words_page', None) is None:
             from setzer.dialogs.spellchecking_words.spellchecking_words \
-                import SpellCheckingWordsDialog
-            self.spellchecking_words_dialog = SpellCheckingWordsDialog(
-                self.main_window or ServiceLocator.get_main_window())
-        self.spellchecking_words_dialog.run()
+                import SpellCheckingWordsPageController
+            self.spellchecking_words_page = SpellCheckingWordsPageController()
+        # 右键菜单可能在设置关闭期间新增忽略词或词典词，每次推入前重载。
+        self.spellchecking_words_page.refresh()
+        self.preferences.view.push_subpage(self.spellchecking_words_page.view)
 
     def on_switch_toggled(self, switch, pspec, preference_name):
         self.settings.set_value('preferences', preference_name, switch.get_active())
@@ -465,64 +426,6 @@ class PageEditor(object):
         enabled = self.view.option_multicursor.get_enable_expansion()
         for switch in self.view.multicursor_switches.values():
             switch.set_sensitive(enabled)
-
-    def on_trigger_capture_start(self, button):
-        self._start_capture(button, 'autocomplete_manual_trigger', 'trigger')
-
-    def on_nav_capture_start(self, button, setting_name):
-        self._start_capture(button, setting_name, 'nav')
-
-    def _start_capture(self, button, setting_name, mode):
-        if self._capture_controller is not None:
-            self._cancel_capture()
-            return
-        self._capture_setting = setting_name
-        self._capture_mode = mode
-        self._capture_button = button
-        button.set_label(_('Press a shortcut… (Esc to cancel)'))
-        controller = Gtk.EventControllerKey()
-        controller.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
-        controller.connect('key-pressed', self.on_capture_keypress)
-        self.view.add_controller(controller)
-        self._capture_controller = controller
-
-    def on_capture_keypress(self, controller, keyval, keycode, state):
-        if keyval == Gdk.keyval_from_name('Escape'):
-            self._cancel_capture()
-            return True
-        mask = Gtk.accelerator_get_default_mod_mask()
-        if keyval == Gdk.keyval_from_name('space') and (state & mask) == 0:
-            return True
-        if Gdk.keyval_name(keyval) in MODIFIER_KEYVAL_NAMES:
-            return True
-        if self._capture_mode == 'trigger':
-            ignore = {'Tab', 'ISO_Left_Tab', 'Return', 'KP_Enter', 'Up', 'Down',
-                      'Left', 'Right', 'Page_Up', 'Page_Down', 'Home', 'End',
-                      'BackSpace', 'Delete'}
-            if keyval in {Gdk.keyval_from_name(n) for n in ignore}:
-                return True
-        accel = Gtk.accelerator_name(keyval, state & mask)
-        _success, kv, m = Gtk.accelerator_parse(accel)
-        if kv == 0:
-            self._cancel_capture()
-            return True
-        self.settings.set_value('preferences', self._capture_setting, accel)
-        self._capture_button.set_label(self._accel_label(accel))
-        self._end_capture()
-        return True
-
-    def _end_capture(self):
-        if self._capture_controller is not None:
-            self.view.remove_controller(self._capture_controller)
-            self._capture_controller = None
-        self._capture_setting = None
-        self._capture_mode = None
-        self._capture_button = None
-
-    def _cancel_capture(self):
-        accel = self.settings.get_value('preferences', self._capture_setting)
-        self._capture_button.set_label(self._accel_label(accel))
-        self._end_capture()
 
     def _apply_preview_space_drawer(self):
         '''将 show_line_endings / show_whitespace 设置同步到预览 SourceView。
@@ -890,13 +793,6 @@ class PageEditor(object):
         for setting_name, switch in self.view.multicursor_switches.items():
             switch.set_active(defaults[setting_name])
         self._sync_multicursor_sub_sensitivity()
-        self.view.trigger_button.set_label(self._accel_label(defaults['autocomplete_manual_trigger']))
-        self.settings.set_value('preferences', 'autocomplete_manual_trigger', defaults['autocomplete_manual_trigger'])
-        for name in ('autocomplete_previous', 'autocomplete_next',
-                     'autocomplete_previous_page', 'autocomplete_next_page',
-                     'autocomplete_accept', 'autocomplete_cancel'):
-            self.settings.set_value('preferences', name, defaults[name])
-            self.view.nav_buttons[name].set_label(self._accel_label(defaults[name]))
 
 
 class PageEditorView(Adw.PreferencesPage):
@@ -1160,10 +1056,11 @@ class PageEditorView(Adw.PreferencesPage):
         self.spellchecking_words_row.set_title(_('Manage words'))
         self.spellchecking_words_row.set_subtitle(_(
             'View and edit ignored words and your user dictionary'))
-        self.spellchecking_words_button = Gtk.Button(label=_('Open'))
-        self.spellchecking_words_button.set_valign(Gtk.Align.CENTER)
-        self.spellchecking_words_row.add_suffix(self.spellchecking_words_button)
-        self.spellchecking_words_row.set_activatable_widget(self.spellchecking_words_button)
+        self.spellchecking_words_row.set_activatable(True)
+        arrow = Gtk.Image.new_from_icon_name('go-next-symbolic')
+        arrow.set_valign(Gtk.Align.CENTER)
+        arrow.add_css_class('dimmed')
+        self.spellchecking_words_row.add_suffix(arrow)
         group_spellchecking.add(self.spellchecking_words_row)
 
         # 界面元素显隐：编辑器上方的快捷键栏与多文档标签栏（原先两个单项组
@@ -1269,7 +1166,8 @@ class PageEditorView(Adw.PreferencesPage):
         self.option_default_line_ending.set_model(line_ending_list)
         group_new_doc.add(self.option_default_line_ending)
 
-        # 自动补全设置（从 page_autocomplete 移入）
+        # 自动补全：开关留在 Editor 页；触发键与弹窗导航键在
+        # Keyboard shortcuts 页的 Autocomplete 分组里。
         group_autocomplete = Adw.PreferencesGroup()
         group_autocomplete.set_title(_('Autocomplete'))
         self.add(group_autocomplete)
@@ -1278,20 +1176,6 @@ class PageEditorView(Adw.PreferencesPage):
         self.option_autocomplete.set_title(_('Suggest matching LaTeX commands'))
         self.option_autocomplete.set_subtitle(_('Show a completion popup as you type LaTeX commands.'))
         group_autocomplete.add(self.option_autocomplete)
-
-        row_trigger = Adw.ActionRow()
-        row_trigger.set_title(_('Manual trigger key'))
-        row_trigger.set_subtitle(_('Press to capture a shortcut that opens the completion popup.'))
-        self.trigger_button = Gtk.Button()
-        self.trigger_button.set_valign(Gtk.Align.CENTER)
-        row_trigger.add_suffix(self.trigger_button)
-        group_autocomplete.add(row_trigger)
-
-        self.nav_group = Adw.PreferencesGroup()
-        self.nav_group.set_title(_('Completion navigation'))
-        self.nav_group.set_description(_('Keys used to move and confirm within the completion popup.'))
-        self.add(self.nav_group)
-        self.nav_buttons = dict()
 
         # LaTeX Snippets：Editor 页只保留 Tab 开关与「管理片段」入口；
         # 完整列表在 PageSnippets 的二级页里，避免长列表撑高设置页。

@@ -31,7 +31,7 @@ from setzer.project.preamble_assistant import PreambleAssistant
 class PreambleAssistantDialog(DialogView):
     '''导言区宏包推荐助手。
 
-    标准 DialogView 形态（与 spellchecking_words 等对话框一致）：
+    标准 DialogView 形态（与 insert_image 等对话框一致）：
       - Adw.Dialog + DialogView 基类自带的 Adw.HeaderBar / Adw.ToolbarView，
         浮动呈现时有真正的标题栏（可拖拽、自动关闭按钮）；
       - Close / Add 按钮放标题栏两侧；
@@ -60,7 +60,7 @@ class PreambleAssistantDialog(DialogView):
         self.headerbar.set_title_widget(
             Adw.WindowTitle(title=_('Preamble Assistant')))
         # 隐藏自动窗口控制按钮（右上角 ✕）：已有显式 Close 按钮与 Esc，
-        # 双关闭入口冗余（spellchecking_words 同款做法）。标题栏仍是拖拽热区。
+        # 双关闭入口冗余（DialogView 弹窗通用做法）。标题栏仍是拖拽热区。
         self.headerbar.set_show_start_title_buttons(False)
         self.headerbar.set_show_end_title_buttons(False)
 
@@ -129,7 +129,7 @@ class PreambleAssistantDialog(DialogView):
         scroll.set_child(clamp)
         content.append(scroll)
 
-        # 内容替换基类的 topbox（spellchecking_words 同款做法），保留统一外边距。
+        # 内容替换基类的 topbox（DialogView 通用做法），保留统一外边距。
         self.toolbar_view.set_content(content)
 
         # 记录已加入的行，便于每次 present() 重建列表时清除。

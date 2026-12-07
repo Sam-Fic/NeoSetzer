@@ -449,7 +449,7 @@ class SpellChecker(object):
         self.recheck_all_documents()
 
     # ------------------------------------------------------------------
-    # 词表管理（偏好设置「管理词表」对话框使用）
+    # 词表管理（偏好设置「管理词表」页使用）
     # ------------------------------------------------------------------
 
     @classmethod
@@ -459,7 +459,7 @@ class SpellChecker(object):
 
     @classmethod
     def set_session_ignored_words(cls, words):
-        '''整体设置会话忽略词表（管理对话框点 Save 时调用）。'''
+        '''整体设置会话忽略词表（管理词表页增删时立即调用）。'''
         cls._session_ignored = {w.lower() for w in words if w.strip()}
         cls.recheck_all_documents()
 
@@ -480,7 +480,7 @@ class SpellChecker(object):
 
     @classmethod
     def set_user_dictionary_words(cls, words):
-        '''整体覆写用户词表（管理对话框点 Save 时调用）。
+        '''整体覆写用户词表（管理词表页增删时立即调用）。
 
         一次写入 PWL 文件并重建词典缓存，让各文档 checker 重新加载。
         '''

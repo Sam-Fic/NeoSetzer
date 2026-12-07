@@ -25,40 +25,45 @@ from setzer.helpers import a11y
 from setzer.document.spellchecking.spellchecking import SpellChecker
 
 
-class SpellCheckingWordsDialog(object):
-    '''管理「用户词典」与「会话忽略词」的对话框。
+class SpellCheckingWordsPageController(object):
+    '''管理「用户词典」与「会话忽略词」的二级页控制器。
 
-    编辑先缓冲在本地模型（_dict_words / _ignored_words），只有点击右上角
-    Save 才整体写入数据层（并触发文档重查）；点击关闭/ESC 则放弃修改。
+    每次增删都立即写入数据层并重绘；不再保留 Save 缓冲。
     '''
 
-    def __init__(self, main_window):
-        self.main_window = main_window
-        self.view = view_module.SpellCheckingWordsView(main_window)
+    def __init__(self):
+        self.view = view_module.SpellCheckingWordsPage()
         self._dict_words = set()
         self._ignored_words = set()
         self._dictionary_rows = []
         self._ignored_rows = []
 
-        self.view.save_button.connect('clicked', self.on_save_clicked)
-        self.view.close_button.connect('clicked', lambda *a: self.view.close())
         self.view.dictionary_add_button.connect('clicked', self.on_add_clicked)
         self.view.dictionary_add_entry.connect('activate', self.on_add_clicked)
         self.view.ignored_clear_button.connect('clicked', self.on_clear_ignored_clicked)
 
-    def run(self):
-        '''每次打开时从数据层重新加载，丢弃上次未保存的缓冲。'''
+    def refresh(self):
+        '''每次推入二级页时从数据层重载：关闭期间右键菜单可能改过词表。'''
         self._dict_words = set(SpellChecker.get_user_dictionary_words())
         self._ignored_words = set(SpellChecker.get_session_ignored_words())
+        self.view.dictionary_add_entry.set_text('')
+        self.view.set_dictionary_error(None)
         self.refresh_dictionary()
         self.refresh_ignored()
-        self.view.present(self.main_window)
 
-    def on_save_clicked(self, button):
-        '''将缓冲的改动整体提交到数据层，随后关闭对话框。'''
-        SpellChecker.set_user_dictionary_words(self._dict_words)
+    def _commit_user_dictionary(self):
+        ok = SpellChecker.set_user_dictionary_words(self._dict_words)
+        # 写入可能失败：以磁盘内容为准重绘，避免显示未落盘的状态。
+        self._dict_words = set(SpellChecker.get_user_dictionary_words())
+        self.refresh_dictionary()
+        self.view.set_dictionary_error(
+            None if ok else _('Could not save the user dictionary.'))
+        return ok
+
+    def _commit_ignored(self):
         SpellChecker.set_session_ignored_words(self._ignored_words)
-        self.view.close()
+        self._ignored_words = set(SpellChecker.get_session_ignored_words())
+        self.refresh_ignored()
 
     # ---- 用户词典 ----
 
@@ -69,12 +74,12 @@ class SpellCheckingWordsDialog(object):
         low = word.lower()
         self._dict_words = {w for w in self._dict_words if w.lower() != low}
         self._dict_words.add(word)
-        self.view.dictionary_add_entry.set_text('')
-        self.refresh_dictionary()
+        if self._commit_user_dictionary():
+            self.view.dictionary_add_entry.set_text('')
 
     def on_remove_dictionary_clicked(self, button, word):
         self._dict_words.discard(word)
-        self.refresh_dictionary()
+        self._commit_user_dictionary()
 
     def refresh_dictionary(self):
         for row in self._dictionary_rows:
@@ -94,11 +99,11 @@ class SpellCheckingWordsDialog(object):
 
     def on_unignore_clicked(self, button, word):
         self._ignored_words.discard(word)
-        self.refresh_ignored()
+        self._commit_ignored()
 
     def on_clear_ignored_clicked(self, button):
         self._ignored_words.clear()
-        self.refresh_ignored()
+        self._commit_ignored()
 
     def refresh_ignored(self):
         for row in self._ignored_rows:
