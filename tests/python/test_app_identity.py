@@ -167,6 +167,16 @@ class TestAppIdentityConsistency(unittest.TestCase):
         finally:
             build_info.NIGHTLY = original
 
+    def test_metainfo_developer_id_is_valid(self):
+        # AppStream 1.0 的 developer id 必须全小写，且只允许字母数字与
+        # 标点（下划线既不是 isalnum 也不是 ispunct）。大写或下划线会让
+        # appstreamcli 报 developer-id-invalid，--pedantic 下直接判失败。
+        body = read('data/{}.metainfo.xml.in'.format(APP_ID))
+        match = re.search(r'<developer id="([^"]+)">', body)
+        self.assertIsNotNone(match)
+        devid = match.group(1)
+        self.assertRegex(devid, r'^[a-z0-9.-]+$')
+
     def test_flatpak_manifest_uses_current_app_id(self):
         body = read('{}.json'.format(APP_ID))
         self.assertIn('"id" : "{}"'.format(APP_ID), body)

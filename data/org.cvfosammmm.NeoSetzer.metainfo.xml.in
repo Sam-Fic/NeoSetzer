@@ -12,7 +12,7 @@
          upstream authorship is credited in README.md, AUTHORS.md and the
          in-app About dialog. App ID prefix and developer ID intentionally
          differ here because this fork is not distributed via Flathub. -->
-    <developer id="io.github.Sam_Fic">
+    <developer id="io.github.sam-fic">
         <name translate="no">Sam-Fic</name>
     </developer>
 
