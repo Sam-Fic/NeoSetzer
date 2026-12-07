@@ -16,6 +16,8 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>
 
+import math
+
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
@@ -81,6 +83,119 @@ class PageIndicatorButton(Gtk.Button):
         return self._page_number
 
 
+class TargetBarRevealer(Gtk.Widget):
+    '''单行提示条的缓动滑入容器，替代 Gtk.Revealer 的 SLIDE_UP。
+
+    Gtk.Revealer 的曲线固定为 ease-out-cubic。本控件用 ease-out-quad 自绘
+    竖直展开：减速更明显、尾段更短，150–200ms 范围内不会读成「先冲后蹭」。
+
+    measure/size_allocate 只按 progress 缩放竖直尺寸，子控件始终按完整自然
+    高度分配、顶部对齐，配合 overflow HIDDEN 裁剪——视觉上等同于 SLIDE_UP，
+    文字不会被压缩或省略。对外方法与 Gtk.Revealer 同名，调用方无需区分。
+    '''
+
+    _DURATION_MS = 180
+    _EASING = Adw.Easing.EASE_OUT_QUAD
+
+    def __init__(self):
+        Gtk.Widget.__init__(self)
+        self._child = None
+        self._progress = 0.0
+        self._target = 0.0
+        self._animation = None
+        self._progress_handler = None
+        self.set_overflow(Gtk.Overflow.HIDDEN)
+        self.set_accessible_role(Gtk.AccessibleRole.GROUP)
+
+    def set_progress_handler(self, handler):
+        '''每帧进度回调（0..1），供宿主同步卡片底边距等伴随几何。'''
+        self._progress_handler = handler
+
+    def set_child(self, child):
+        if self._child is child:
+            return
+        if self._child is not None:
+            self._child.unparent()
+        self._child = child
+        if child is not None:
+            child.set_parent(self)
+            child.set_child_visible(self._progress > 0)
+        self.queue_resize()
+
+    def get_child(self):
+        return self._child
+
+    def set_reveal_child(self, reveal):
+        target = 1.0 if reveal else 0.0
+        if target == self._target:
+            return
+        self._target = target
+        self._animate_to(target)
+
+    def get_reveal_child(self):
+        return self._target != 0.0
+
+    def get_child_revealed(self):
+        return self._progress == self._target
+
+    def _animate_to(self, target):
+        if self._animation is not None:
+            self._animation.pause()
+            self._animation = None
+        # 与 Gtk.Revealer 一致：只在启动时读一次减弱动画偏好。
+        if animation_prefs.is_reduced() or self._progress == target:
+            self._set_progress(target)
+            return
+        animation = Adw.TimedAnimation.new(
+            self, self._progress, target, self._DURATION_MS,
+            Adw.CallbackAnimationTarget.new(self._set_progress))
+        animation.set_easing(self._EASING)
+        animation.connect('done', self._on_animation_done)
+        # widget 未 mapped 或全局关闭动画时，play() 会同步 skip 并立刻发
+        # done；必须先存引用，done 的身份判断才能通过。
+        self._animation = animation
+        animation.play()
+
+    def _on_animation_done(self, animation):
+        if animation is not self._animation:
+            return
+        self._animation = None
+        self._set_progress(self._target)
+
+    def _set_progress(self, value):
+        self._progress = value
+        if self._child is not None:
+            self._child.set_child_visible(value > 0)
+        if self._progress_handler is not None:
+            self._progress_handler(value)
+        self.queue_resize()
+
+    def do_measure(self, orientation, for_size):
+        if self._child is None or not self._child.get_visible():
+            return (0, 0, -1, -1)
+        measured = self._child.measure(orientation, for_size)
+        minimum, natural = measured[0], measured[1]
+        if orientation == Gtk.Orientation.VERTICAL:
+            minimum = math.ceil(minimum * self._progress)
+            natural = math.ceil(natural * self._progress)
+        return (minimum, natural, -1, -1)
+
+    def do_size_allocate(self, width, height, baseline):
+        if self._child is None:
+            return
+        measured = self._child.measure(Gtk.Orientation.VERTICAL, width)
+        self._child.allocate(width, measured[1], -1, None)
+
+    def do_dispose(self):
+        if self._animation is not None:
+            self._animation.pause()
+            self._animation = None
+        if self._child is not None:
+            self._child.unparent()
+            self._child = None
+        Gtk.Widget.do_dispose(self)
+
+
 class PreviewView(Gtk.Box):
 
     def __init__(self):
@@ -112,6 +227,11 @@ class PreviewView(Gtk.Box):
         self.card_box.set_hexpand(True)
         self.card_box.set_vexpand(True)
         self.card_box.add_css_class('preview-card')
+        # 主卡片底边距由提示条进度驱动（见 TargetBarRevealer 与
+        # _on_target_bar_progress）：类规则把 CSS 底边距清零，避免和 API
+        # margin 叠加成 12px；初始 6px 与提示条隐藏态一致。
+        self.card_box.add_css_class('preview-page-card')
+        self.card_box.set_margin_bottom(6)
         self.card_box.set_overflow(Gtk.Overflow.HIDDEN)
         self.card_box.append(self.overlay)
 
@@ -215,10 +335,11 @@ class PreviewView(Gtk.Box):
         # 注意：revealer 不加入 self 的 widget tree，而是由 PreviewPanelPresenter
         # 在文档切换时挂到 PreviewPanelView 层级（stack 之外），避免被 stack 的
         # overflow:HIDDEN 裁剪到圆角内。
-        self.target_label_revealer = Gtk.Revealer()
-        animation_prefs.set_transition(
-            self.target_label_revealer, Gtk.RevealerTransitionType.SLIDE_UP, 150)
+        # 不用 Gtk.Revealer：它的曲线固定且尾段偏拖沓。TargetBarRevealer
+        # 用 ease-out-quad，并把进度回调给卡片，底边距与滑入共用同一时钟。
+        self.target_label_revealer = TargetBarRevealer()
         self.target_label_revealer.add_css_class('preview-target-bar')
+        self.target_label_revealer.set_progress_handler(self._on_target_bar_progress)
 
         self.target_label = Gtk.Label()
         self.target_label.add_css_class('caption')
@@ -294,23 +415,15 @@ class PreviewView(Gtk.Box):
     def set_link_target_string(self, target_string):
         if target_string != self._current_link_target:
             self._current_link_target = target_string
-            has_target = target_string != ''
             self.target_label.set_text(target_string)
-            # 减弱动画：.preview-card 的 margin-bottom 过渡（CSS 150ms）原本用来
-            # 配合 Revealer 的 150ms 滑动，避免同时进行时卡片底缘二次跳变。
-            # 减弱模式下 Revealer 已零时长瞬时到位，若这条 CSS 过渡还留着，
-            # 卡片底缘仍会自己滑 6px，看上去像提示栏在轻微上浮/下降。必须在
-            # 切换 target-visible 之前先把过渡关掉（同一次同步调用内不会重排，
-            # 但顺序上先关更稳妥）。
-            if animation_prefs.is_reduced():
-                self.card_box.add_css_class('no-transition')
-            else:
-                self.card_box.remove_css_class('no-transition')
-            self.target_label_revealer.set_reveal_child(has_target)
-            if has_target:
-                self.card_box.add_css_class('target-visible')
-            else:
-                self.card_box.remove_css_class('target-visible')
+            # 卡片 6px 底边距由 _on_target_bar_progress 按同一进度收拢，
+            # 不再走 CSS 过渡：CSS 过渡与 Adw 动画两套时钟不同步时，卡片
+            # 底缘会先被顶起、末尾再回落，看起来像提示条被弹回。
+            self.target_label_revealer.set_reveal_child(target_string != '')
+
+    def _on_target_bar_progress(self, progress):
+        '''与提示条同帧收拢卡片底边距（6px → 0），两处共用一条动画时钟。'''
+        self.card_box.set_margin_bottom(round(6 * (1.0 - progress)))
 
     def set_link_target_at_top(self, at_top):
         '''链接目标提示已在卡片下方，不再需要上下翻转。保留接口兼容。'''

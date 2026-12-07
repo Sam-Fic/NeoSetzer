@@ -502,6 +502,8 @@ Diff 面板（PDF 矩形高亮与文本详情共用一套管线）按「审阅�
 
 所有 Stack / Revealer 过渡统一经 [animation_prefs.py](../setzer/helpers/animation_prefs.py) 的 `set_transition()` 设置，**禁止裸调 `set_transition_type`**——CI 的 AST 检查会拦截（[test_animation_prefs.py](../tests/python/test_animation_prefs.py)），保证「减弱动画」偏好一处生效。
 
+- `Gtk.Revealer` 的曲线固定为 ease-out-cubic；需要别的缓动（如链接目标提示条改用 ease-out-quad）时，用 `Gtk.Widget` 自绘缓动容器（先例：`preview_viewgtk.TargetBarRevealer`）。入口仍必须读 `animation_prefs.is_reduced()` 直接跳末值，同样不得裸调 `set_transition_type/duration`；卡片/容器不要再用 CSS 过渡去配合它，两套时钟不同步会读成“先顶起再回落”。
+
 - `RevealerTransitionType.NONE` 收起时仍按子控件全高申请尺寸；需要完全收起用 Stack `NONE` + duration 0，Revealer 保留滑动 type + duration 0。
 - 减弱动画有两个来源：应用偏好 `reduce_animations` **或** 系统 `gtk-enable-animations=False`（GNOME 无障碍「减少动画」）。[animation_prefs.py](../setzer/helpers/animation_prefs.py) 已取或合并并监听变化，业务代码只读 `is_reduced()`，不要自己读系统设置。
 - 临时翻转 `gtk-enable-animations` 只能经 `animation_prefs.no_transition()`：它会在翻转期间抑制自身的 notify 回调，避免把临时改动记成系统偏好。禁止在别处直接改这个全局开关——那会连带关掉窗口/对话框动画。

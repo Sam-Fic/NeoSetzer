@@ -37,9 +37,41 @@ def load_functions(names):
     return load_class_methods(DOCUMENT_SETTINGS, 'DocumentSettings', names)
 
 
+class FakeAdjustment(object):
+    '''GTK 语义的最小数值模型：value 夹在 [lower, upper - page_size]。'''
+
+    def __init__(self):
+        self.lower = 0.0
+        self.upper = 0.0
+        self.page_size = 0.0
+        self.value = 0.0
+        self.set_upper_calls = []
+
+    def get_upper(self):
+        return self.upper
+
+    def set_upper(self, upper):
+        self.set_upper_calls.append(upper)
+        self.upper = upper
+        self._clamp()
+
+    def set_value(self, value):
+        self.value = value
+        self._clamp()
+
+    def _clamp(self):
+        upper = max(self.lower, self.upper - self.page_size)
+        self.value = min(max(self.value, self.lower), upper)
+
+
 class FakeContent(object):
-    scrolling_offset_x = 0.0
-    scrolling_offset_y = 120.0
+
+    def __init__(self):
+        self.scrolling_offset_x = 0.0
+        self.scrolling_offset_y = 120.0
+        self.width = 800.0
+        self.adjustment_x = FakeAdjustment()
+        self.adjustment_y = FakeAdjustment()
 
 
 class FakeView(object):
@@ -68,9 +100,13 @@ class FakeZoomManager(object):
 
 class FakeLayout(object):
 
-    def __init__(self, page=1, page_top=0):
+    def __init__(self, page=1, page_top=0, canvas_width=1200.0,
+                 canvas_height=5000.0, page_gap=20.0):
         self.page = page
         self.page_top = page_top
+        self.canvas_width = canvas_width
+        self.canvas_height = canvas_height
+        self.page_gap = page_gap
 
     def get_page_by_offset(self, offset):
         return self.page
@@ -108,7 +144,13 @@ class FakePreview(object):
         self.load_calls += 1
 
     def scroll_to_position(self, x, y):
-        self.scroll_calls.append((x, y))
+        content = self.view.content
+        content.adjustment_x.set_value(x)
+        content.adjustment_y.set_value(y)
+        content.scrolling_offset_x = content.adjustment_x.value
+        content.scrolling_offset_y = content.adjustment_y.value
+        self.scroll_calls.append((content.scrolling_offset_x,
+                                  content.scrolling_offset_y))
 
 
 class FakeDocument(object):
@@ -276,6 +318,9 @@ class ZoomManagerPageRestoreTest(unittest.TestCase):
         shell = ZoomLayoutShell(preview, mode='fit_to_width')
         shell._restore_page_pending = 7
         self.on_layout_changed(shell)
+        # 首帧 adjustment 上界为 0，必须先抬高再滚动，否则 600 会被钳成 0。
+        self.assertEqual(
+            preview.view.content.adjustment_y.set_upper_calls, [5000.0])
         self.assertEqual(preview.scroll_calls, [(0.0, 600)])
         self.assertIsNone(shell._restore_page_pending)
 
@@ -286,8 +331,36 @@ class ZoomManagerPageRestoreTest(unittest.TestCase):
         shell._restore_pending = (1.5, 120.0, 'manual')
         shell._restore_page_pending = 7
         self.on_layout_changed(shell)
+        content = preview.view.content
+        self.assertEqual(content.adjustment_y.set_upper_calls, [5000.0])
+        self.assertEqual(content.adjustment_x.set_upper_calls, [1200.0])
         self.assertEqual(preview.scroll_calls, [(1.5, 120.0)])
         self.assertIsNone(shell._restore_page_pending)
+
+    def test_fit_to_text_width_restores_only_vertical_offset(self):
+        preview = FakePreview('/tmp/main.pdf')
+        preview.layout = FakeLayout(page_top=0)
+        content = preview.view.content
+        # 水平居中已由 center_text_horizontally 设好，恢复不再动 x。
+        content.adjustment_x.upper = 1200.0
+        content.scrolling_offset_x = 37.0
+        shell = ZoomLayoutShell(preview, mode='fit_to_text_width')
+        shell._restore_pending = (999.0, 250.0, 'fit_to_text_width')
+        self.on_layout_changed(shell)
+        self.assertEqual(content.adjustment_y.set_upper_calls, [5000.0])
+        self.assertEqual(content.adjustment_x.set_upper_calls, [])
+        self.assertEqual(preview.scroll_calls, [(37.0, 250.0)])
+
+    def test_upper_is_never_lowered(self):
+        preview = FakePreview('/tmp/main.pdf')
+        preview.layout = FakeLayout(page_top=0)
+        content = preview.view.content
+        content.adjustment_y.upper = 9999.0
+        shell = ZoomLayoutShell(preview, mode='manual')
+        shell._restore_pending = (0.0, 120.0, 'manual')
+        self.on_layout_changed(shell)
+        self.assertEqual(content.adjustment_y.set_upper_calls, [9999.0])
+        self.assertEqual(preview.scroll_calls, [(0.0, 120.0)])
 
     def test_pending_kept_until_layout_exists(self):
         preview = FakePreview('/tmp/main.pdf')
@@ -297,6 +370,53 @@ class ZoomManagerPageRestoreTest(unittest.TestCase):
         self.on_layout_changed(shell)
         self.assertEqual(preview.scroll_calls, [])
         self.assertEqual(shell._restore_page_pending, 7)
+
+
+class AutoOffsetShell(object):
+    '''set_zoom_level_auto_offset 的最小运行环境。'''
+
+    def __init__(self, preview, pending):
+        self.preview = preview
+        self.view = preview.view
+        self.zoom_level = 1.0
+        self._restore_pending = pending
+        self._restore_page_pending = None
+        self.set_levels = []
+
+    def set_zoom_level(self, level):
+        # 真实实现发出 layout_changed，由 on_layout_changed 消费 pending。
+        self.zoom_level = level
+        self.set_levels.append(level)
+        self._restore_pending = None
+
+
+class AutoOffsetRestoreTest(unittest.TestCase):
+
+    def setUp(self):
+        namespace = load_class_methods(
+            PREVIEW_ZOOM_MANAGER, 'PreviewZoomManager',
+            {'set_zoom_level_auto_offset'})
+        self.set_auto_offset = namespace['set_zoom_level_auto_offset']
+
+    def _shell(self, pending):
+        preview = FakePreview('/tmp/main.pdf')
+        preview.layout = FakeLayout()
+        preview.view.content.adjustment_x.upper = 1200.0
+        preview.view.content.adjustment_y.upper = 5000.0
+        return AutoOffsetShell(preview, pending), preview
+
+    def test_relative_offset_scroll_skipped_while_restoring(self):
+        shell, preview = self._shell((1.0, 120.0, 'manual'))
+        self.set_auto_offset(shell, 1.25)
+        self.assertEqual(shell.set_levels, [1.25])
+        # 恢复位置由 layout_changed 应用，这里不能再按旧偏移滚一次。
+        self.assertEqual(preview.scroll_calls, [])
+
+    def test_relative_offset_scroll_applies_without_restore(self):
+        shell, preview = self._shell(None)
+        self.set_auto_offset(shell, 1.25)
+        self.assertEqual(shell.set_levels, [1.25])
+        self.assertEqual(preview.scroll_calls, [(100.0, 150.0)])
 
 
 if __name__ == '__main__':

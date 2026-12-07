@@ -152,18 +152,35 @@ class PreviewZoomManager(Observable):
             x, y, mode = self._restore_pending
             self._restore_pending = None
             self._restore_page_pending = None
+            content = self.view.content
+            # 画布尺寸由 PreviewPresenter 以 content width/height 的"尺寸请求"
+            # 设置，下一次分配才反映到 ScrolledWindow 的 adjustment 上界；此刻
+            # 直接 set_value 会被旧上界（启动首帧为 0）钳成 0，恢复位置因此丢失
+            # 且 pending 已清空。先按已知画布尺寸抬高上界再滚动（与
+            # PreviewController._restore_viewport_anchor 同一做法）。
+            content.adjustment_y.set_upper(
+                max(self.preview.layout.canvas_height,
+                    content.adjustment_y.get_upper()))
             if mode == 'fit_to_text_width':
                 # 水平已居中，仅恢复垂直滚动位置。
-                self.preview.scroll_to_position(self.view.content.scrolling_offset_x, y)
+                self.preview.scroll_to_position(content.scrolling_offset_x, y)
             else:
+                content.adjustment_x.set_upper(
+                    max(self.preview.layout.canvas_width,
+                        content.adjustment_x.get_upper()))
                 self.preview.scroll_to_position(x, y)
         elif self._restore_page_pending is not None:
             page = self._restore_page_pending
             self._restore_page_pending = None
             page_top = self.preview.layout.get_page_top(max(0, int(page) - 1))
             if page_top is not None:
+                content = self.view.content
+                # 同上：页码跳转也依赖画布高度，先抬高上界避免被钳到 0。
+                content.adjustment_y.set_upper(
+                    max(self.preview.layout.canvas_height,
+                        content.adjustment_y.get_upper()))
                 self.preview.scroll_to_position(
-                    self.view.content.scrolling_offset_x, page_top)
+                    content.scrolling_offset_x, page_top)
 
     def center_text_horizontally(self):
         '''把 PDF 预览的水平滚动偏移居中到文字内容（页面）中心。
@@ -272,6 +289,12 @@ class PreviewZoomManager(Observable):
             # 无法计算偏移量，直接设置级别即可。
             self.set_zoom_level(zoom_level)
             return
+        # 恢复流程中 set_zoom_level 会触发 layout_changed，由 on_layout_changed
+        # 消费 pending 并恢复保存的位置；此时末尾按"恢复前的偏移"算出的相对
+        # 偏移必须跳过，否则会把刚恢复的位置冲掉（启动恢复时该偏移恒为 0），
+        # 与 _restore_preview_state 对页码 pending 的补挂逻辑目标一致。
+        restoring = (self._restore_pending is not None
+                     or self._restore_page_pending is not None)
         factor = zoom_level / self.zoom_level
 
         x = factor * self.view.content.scrolling_offset_x + (factor - 1) * self.view.content.width / 2
@@ -280,7 +303,8 @@ class PreviewZoomManager(Observable):
         y = (1 - factor) * prev_pages * layout.page_gap + factor * self.view.content.scrolling_offset_y
 
         self.set_zoom_level(zoom_level)
-        self.preview.scroll_to_position(x, y)
+        if not restoring:
+            self.preview.scroll_to_position(x, y)
 
     def set_zoom_level(self, level):
         if level == None: return
