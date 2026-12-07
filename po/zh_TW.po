@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: NeoSetzer\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-07 14:33+0800\n"
+"POT-Creation-Date: 2026-12-07 16:43+0800\n"
 "PO-Revision-Date: 2026-07-27\n"
 "Last-Translator: NeoSetzer contributors\n"
 "Language-Team: Chinese (Traditional)\n"
@@ -1948,7 +1948,7 @@ msgid "Save document now"
 msgstr "立即儲存文件(_S)"
 
 #: setzer/dialogs/building_failed/building_failed.py:47
-#: setzer/document/build_system/build_system.py:621
+#: setzer/document/build_system/build_system.py:625
 msgid "Building the document failed."
 msgstr "檔案建置失敗。"
 
@@ -4070,7 +4070,7 @@ msgid ""
 "\n"
 "TeX Live is not bundled with the Flatpak package. Install the TeX Live SDK extension (3–4 GB), then restart NeoSetzer:\n"
 "\n"
-"flatpak install org.freedesktop.Sdk.Extension.texlive//25.08\n"
+"flatpak install org.freedesktop.Sdk.Extension.texlive//26.08\n"
 "\n"
 "Or choose a different interpreter in Preferences."
 msgstr ""
@@ -4078,7 +4078,7 @@ msgstr ""
 "\n"
 "Flatpak 套件不含 TeX Live。請安裝 TeX Live SDK 擴充（3–4 GB），然後重新啟動 NeoSetzer：\n"
 "\n"
-"flatpak install org.freedesktop.Sdk.Extension.texlive//25.08\n"
+"flatpak install org.freedesktop.Sdk.Extension.texlive//26.08\n"
 "\n"
 "或者在偏好設定中選擇其他解譯器。"
 
@@ -4124,7 +4124,7 @@ msgstr ""
 "或在偏好設定中選擇其他解譯器。"
 
 #: setzer/dialogs/interpreter_missing/interpreter_missing.py:72
-#: setzer/document/build_system/build_system.py:619
+#: setzer/document/build_system/build_system.py:623
 msgid "LaTeX Interpreter is missing."
 msgstr "缺少 LaTeX 直譯器。"
 
@@ -5112,12 +5112,12 @@ msgstr "LaTeX 解譯器"
 #: setzer/dialogs/preferences/pages/page_build_system.py:987
 msgid ""
 "No LaTeX interpreter found. To install interpreters in Flatpak, open a terminal and run the following command:\n"
-"flatpak install org.freedesktop.Sdk.Extension.texlive//25.08\n"
+"flatpak install org.freedesktop.Sdk.Extension.texlive//26.08\n"
 "\n"
 "Projects outside Documents, Downloads or Desktop: open them with File ▸ Open a Folder… so the sandbox can access the whole project tree."
 msgstr ""
 "未找到 LaTeX 直譯器。要在 Flatpak 中安裝直譯器，請開啟終端機執行下列指令：\n"
-"flatpak install org.freedesktop.Sdk.Extension.texlive//25.08\n"
+"flatpak install org.freedesktop.Sdk.Extension.texlive//26.08\n"
 "\n"
 "位於 文件、下載或桌面 之外的專案：請用 檔案 ▸ 開啟資料夾… 開啟，使沙箱能存取整個專案樹。"
 
@@ -7088,13 +7088,13 @@ msgstr "所選 BibTeX 路徑不是一般檔案"
 msgid "The bibliography changed outside NeoSetzer"
 msgstr "參考文獻庫已在 NeoSetzer 外部變更"
 
-#: setzer/document/build_system/build_system.py:430
+#: setzer/document/build_system/build_system.py:434
 #: setzer/document/preview/preview.py:2618
 #: setzer/workspace/actions/actions.py:1916
 msgid "Sync data is being updated in the background. Try again in a moment."
 msgstr "同步資料正在背景更新，請稍候再試。"
 
-#: setzer/document/build_system/build_system.py:764
+#: setzer/document/build_system/build_system.py:768
 msgid "Previous build cancelled"
 msgstr "已取消先前的建置"
 

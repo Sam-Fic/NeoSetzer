@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: setzer\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-07 14:33+0800\n"
+"POT-Creation-Date: 2026-12-07 16:43+0800\n"
 "PO-Revision-Date: 2023-06-28 14:11+0000\n"
 "Last-Translator: Óscar Fernández Díaz <oscfdezdz@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Italian <https://hosted.weblate.org/projects/setzer/application/it/>\n"
@@ -1950,7 +1950,7 @@ msgid "Save document now"
 msgstr "Salva documento ora"
 
 #: setzer/dialogs/building_failed/building_failed.py:47
-#: setzer/document/build_system/build_system.py:621
+#: setzer/document/build_system/build_system.py:625
 msgid "Building the document failed."
 msgstr "La compilazione del documento è fallita."
 
@@ -4072,7 +4072,7 @@ msgid ""
 "\n"
 "TeX Live is not bundled with the Flatpak package. Install the TeX Live SDK extension (3–4 GB), then restart NeoSetzer:\n"
 "\n"
-"flatpak install org.freedesktop.Sdk.Extension.texlive//25.08\n"
+"flatpak install org.freedesktop.Sdk.Extension.texlive//26.08\n"
 "\n"
 "Or choose a different interpreter in Preferences."
 msgstr ""
@@ -4080,7 +4080,7 @@ msgstr ""
 "\n"
 "TeX Live non è incluso nel pacchetto Flatpak. Installa l’estensione SDK di TeX Live (3–4 GB), poi riavvia NeoSetzer:\n"
 "\n"
-"flatpak install org.freedesktop.Sdk.Extension.texlive//25.08\n"
+"flatpak install org.freedesktop.Sdk.Extension.texlive//26.08\n"
 "\n"
 "Oppure scegli un altro interprete nelle Preferenze."
 
@@ -4126,7 +4126,7 @@ msgstr ""
 "Oppure scegli un interprete diverso nelle Preferenze."
 
 #: setzer/dialogs/interpreter_missing/interpreter_missing.py:72
-#: setzer/document/build_system/build_system.py:619
+#: setzer/document/build_system/build_system.py:623
 msgid "LaTeX Interpreter is missing."
 msgstr "Interprete LaTeX non trovato."
 
@@ -5114,12 +5114,12 @@ msgstr "Interprete LaTeX"
 #: setzer/dialogs/preferences/pages/page_build_system.py:987
 msgid ""
 "No LaTeX interpreter found. To install interpreters in Flatpak, open a terminal and run the following command:\n"
-"flatpak install org.freedesktop.Sdk.Extension.texlive//25.08\n"
+"flatpak install org.freedesktop.Sdk.Extension.texlive//26.08\n"
 "\n"
 "Projects outside Documents, Downloads or Desktop: open them with File ▸ Open a Folder… so the sandbox can access the whole project tree."
 msgstr ""
 "Nessun interprete LaTeX trovato. Per installare interpreti in Flatpak, apri un terminale ed esegui il seguente comando:\n"
-"flatpak install org.freedesktop.Sdk.Extension.texlive//25.08\n"
+"flatpak install org.freedesktop.Sdk.Extension.texlive//26.08\n"
 "\n"
 "Progetti fuori da Documenti, Download o Scrivania: aprili con File ▸ Apri una cartella… così il sandbox può accedere all’intero albero del progetto."
 
@@ -7092,13 +7092,13 @@ msgstr "Il percorso BibTeX selezionato non è un file regolare"
 msgid "The bibliography changed outside NeoSetzer"
 msgstr "La bibliografia è cambiata al di fuori di NeoSetzer"
 
-#: setzer/document/build_system/build_system.py:430
+#: setzer/document/build_system/build_system.py:434
 #: setzer/document/preview/preview.py:2618
 #: setzer/workspace/actions/actions.py:1916
 msgid "Sync data is being updated in the background. Try again in a moment."
 msgstr "I dati di sincronizzazione si stanno aggiornando in background. Riprova tra un momento."
 
-#: setzer/document/build_system/build_system.py:764
+#: setzer/document/build_system/build_system.py:768
 msgid "Previous build cancelled"
 msgstr "Compilazione precedente annullata"
 
