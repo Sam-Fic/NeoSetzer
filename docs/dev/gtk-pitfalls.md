@@ -160,6 +160,32 @@ paintable = Gtk.WidgetPaintable.new(widget)
 
 注意离屏渲染时 `@card_bg_color` 等语义色取浅色值，别据此判断暗色主题观感。
 
+### 4.7 宽度变化后的滚动锚点：字符级 + 校验后再对齐
+
+`GtkTextView` 内部的滚动锚点是 `first_para_mark`（首个可见**逻辑行**）+
+`first_para_pixels`。开启自动换行后，列宽变化会重排换行点，逻辑行锚点保不住
+视口顶部的**字符**：侧栏反复开合时每次都会偏一点，逐次累积漂移（关掉自动
+换行不复现，因为没有重排）。
+
+- 字符级锚点：`vadjustment.value` 与 `gtk_text_layout_get_line_at_y` 同为缓冲
+  坐标，可直接作为 `get_iter_at_location(0, value)` 的 y；记录
+  `(iter.get_offset(), value - get_iter_location().y)`（后者是字符在其**显示
+  行**内被卷掉的像素）。恢复用 `get_iter_location(char).y + 偏移`，再按
+  `upper - page_size` 夹取。钩子必须挂在 layout manager 的 `do_allocate`，
+  见 3.3。
+- 同一帧的恢复不够：`size_allocate` 里的 `validate_onscreen` 会触发
+  `changed_handler`，它按 GTK 自己的逻辑行锚点再改一次 `vadjustment`；而且
+  `set_value` 本身也会触发一轮校验。恢复循环最多尝试 3 轮（按重试后的几何
+  重算，GTK 量化到整像素的 <1px 差异直接接受），并额外安排一次默认优先级
+  `GLib.idle_add` 收尾——`GTK_TEXT_VIEW_PRIORITY_VALIDATE` / 重绘都排在它
+  前面，收尾时拿到的是校验后的几何。
+- `value-changed` 不能一概当用户滚动：分配/收尾期间（含收尾 idle 挂起时）
+  GTK 自己的调整必须忽略，否则锚点每帧被清掉、下一帧又按漂移后的位置重新
+  捕获，等于没修。
+- 先例：[document_viewgtk.py](../../setzer/document/document_viewgtk.py)
+  `_EditorBoxLayout` / `_restore_scroll_anchor`，回归测试
+  [test_editor_scroll_anchor.py](../../tests/python/test_editor_scroll_anchor.py)。
+
 ## 5 事件与动画
 
 ### 5.1 手势与修饰键

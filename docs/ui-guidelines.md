@@ -274,6 +274,10 @@ accelerator 字符串对大小写和 keysym 名敏感，写错不报错、只是
 
 别名走 `ACTION_ALIASES`（附加到 settings 主绑定同一个动作的 accel 数组），因此偏好页改主键后别名仍保留，冲突检测也能看到它们。**不要**为别名再造一个 settings 键——那会变成两个可改绑的绑定，用户改了一个另一个还在生效。
 
+**上下文键**
+
+只在特定控件内生效的键（如补全弹窗的触发键与导航键）也放在 Keyboard shortcuts 页，但用**独立分组**，读写 `preferences` 段：它们随该页 `Reset to defaults` 重置，但不参与全局快捷键的导入/导出与夺键冲突检测。不要把这类键并入 `keyboard_shortcuts` 注册表——否则会被误当成全局绑定，既会误报冲突，导入时还可能把全局动作的键「夺走」清空。
+
 **校验**
 
 `tests/python/test_shortcut_display_consistency.py` 钉住上述规则：默认键位串的语法、默认值无重复绑定、注册表与默认值互相对齐、命令面板有键必显示、书签三键大小写与迁移、缩放别名齐备。新增快捷键时先跑它。
@@ -400,7 +404,7 @@ Diff 面板（PDF 矩形高亮与文本详情共用一套管线）按「审阅�
 
 - **Return 键**：确认弹窗创建主按钮后调用 `Adw.Dialog.set_default_widget(主按钮)`（libadwaita 1.5+）。两个例外：破坏性主操作不绑，防误触（先例：project_search_replace 的 Apply All）；已有自己的 Return 语义的不重复绑（先例：wizard 的 EventControllerKey 处理 Return → Next/Create）。表单类弹窗给 `Adw.EntryRow` 加 `set_activates_default(True)`，行内 Return 直通主按钮（先例：外观页 AI 工具表单）。
 - **insensitive 直到可确认**：必选项未定时主按钮 `set_sensitive(False)`，选完置 True；此时 default widget 的 Return 自然无动作，不必再写守卫（先例：insert_image、bibliography save）。
-- **suggested 唯一**：一个 view 只允许一颗 `suggested-action`，给主确认按钮；内容区 / 行内的重复动作按钮（添加、设为激活等）用默认样式（先例：project_build_configuration 的 profile 行按钮与 Add task、spellchecking 的词典添加）。`destructive-action` 只给破坏性动作（行内 Delete 等），同样不参与 Return 绑定。
+- **suggested 唯一**：一个 view 只允许一颗 `suggested-action`，给主确认按钮；内容区 / 行内的重复动作按钮（添加、设为激活等）用默认样式（先例：project_build_configuration 的 profile 行按钮与 Add task）。`destructive-action` 只给破坏性动作（行内 Delete 等），同样不参与 Return 绑定。
 - Esc 关闭由 Adw.Dialog 原生处理，语义即 Cancel（见 [dialog_viewgtk.py](../setzer/dialogs/helpers/dialog_viewgtk.py) 注释），不要在单个弹窗里拦截。原生 Esc 是挂在 floating / bottom sheet 的 `sheet_bin` 上的 LOCAL shortcut，只有焦点在弹窗子树里才生效；焦点在编辑器或为空时（典型：自动构建在后台弹出构建日志）由承载窗口的 `DialogEscapeController` 在冒泡阶段兜底关闭 `visible-dialog`。`Gtk.SearchEntry` 还会先消费 Esc（`stop-search`），焦点在搜索框时上述两条都失效：可收起的搜索栏接 `stop-search` 收起搜索态，常驻过滤框用 `close_dialog_on_stop_search()` 还原「关闭弹窗」，弹层里的搜索框直接 `popdown()`。
 - **标题相对整个 HeaderBar（即窗口全宽）居中**，不随两侧按钮宽度浮动。官方 Adw.HeaderBar 内部是 GtkCenterBox，GtkCenterLayout 全宽居中、仅在标题会被某侧按钮压住时才往内推；两侧按钮宽度不等（Cancel 宽于 Close、Next 换 Create）是常态，标题钉在窗口正中不动——这是刻意设计，否则按钮一变宽标题就跳。不为凑居中去平衡两侧按钮宽度；确有严格真居中需求的特例用 `Adw.HeaderBar:centering-policy=STRICT`（size group 强制两侧等宽）。空间不够时标题先压缩省略（Adw 设 shrink-center-last=FALSE），按钮组保宽。
 
@@ -431,12 +435,12 @@ Diff 面板（PDF 矩形高亮与文本详情共用一套管线）按「审阅�
 | 档 | 宽 | 适用 | 先例 |
 |----|-----|------|------|
 | S | 400 | 选择器/窄工具 | include_latex、include_bibtex、document_switcher/chooser |
-| M | 600 | preferences 风格、表单、列表、面板（默认档） | spellchecking、build_log、palette、insert_image 等 |
+| M | 600 | preferences 风格、表单、列表、面板（默认档） | build_log、palette、insert_image 等 |
 | L | 760 | 带大网格/大预览的构建器 | insert_table（= clamp `WIDE`） |
 | 特例 | — | 档位装不下的有锚点布局 | wizard 840（并排算术）、diff_change 480（预览浮层）、project_search_replace 720 / bibliography_manager 1040（并排双栏，§5.2 豁免的有意拉宽） |
 
 - M 档与 clamp 默认值（600）重合：preferences 风格弹窗的内容宽与 clamp 上限完全咬合，不再出现「窗口 640/680、内容 600」的隐性错位。
-- **高度不设档**：内容驱动，取自然高或按内容定值；修改尺寸时在行内写一句内容依据（如「560：词表可滚动区 + 头尾控件」）。
+- **高度不设档**：内容驱动，取自然高或按内容定值；修改尺寸时在行内写一句内容依据（如 project_build_configuration 的「560：设置页内容 + 头尾控件」）。
 - **可调性是组件天性，不手动设置**：`Adw.Dialog` / `Adw.PreferencesDialog` 从设计上**不可拖拽**（libadwaita 内部对承载窗口 `gtk_window_set_resizable(FALSE)`，也没有 `set_resizable` API），`set_content_width/height` 即设计尺寸，改值即改设计；`Adw.Window` 查看器窗口才可调。禁止给任何 Adw 弹窗写 `set_resizable`——PyGObject 上直接 AttributeError。
 - `Adw.Window` 查看器（git diff、PDF 预览、Agent 终端）**豁免档位**：`default_size` 按内容身份设值并写注释（git diff 980×620 代码审阅横向优先、PDF 520×720 纸张竖版比例、终端 720×520 常规窗口比例）。
 
