@@ -199,13 +199,9 @@ class MainWindow(Adw.ApplicationWindow):
         # PDF 预览弹出为独立窗口后，preview_panel 从 stack 移除，侧栏只保留
         # help 页面（无 status page、无 switch button）。pop_out 时 stack 切到
         # 'help'；pop_in 时 re-add preview_panel 回 'preview'。
-        # 预览↔帮助互斥切换时给页面本身加 CROSSFADE 过渡（200ms 与 libadwaita
-        # 默认动画时长一致）。整体侧栏的滑入/滑出已由 Adw.OverlaySplitView
-        # 的 set_show_sidebar() 提供，这里只补页面间切换的过渡，避免硬切。
-        # 不用 Gtk.Revealer 包裹：那样需重构 widget 树且会与 OverlaySplitView
-        # 的滑入动画叠加产生视觉冲突；Stack 内建 CROSSFADE 更轻量、更合适。
-        animation_prefs.set_transition(
-            self.preview_help_stack, Gtk.StackTransitionType.CROSSFADE, 200)
+        # 预览↔帮助瞬时切页，不加过渡：两页工具栏末尾各有一组窗口按钮，整页
+        # 交叉淡化会让旧按钮先消失、新按钮再随新页淡入，看起来闪一下。侧栏
+        # 整体的滑入/滑出仍由 Adw.OverlaySplitView 的 set_show_sidebar() 提供。
 
         # preview_split: 横向 Adw.OverlaySplitView（预览/帮助在右 = sidebar）。
         # 与 sidebar_split 同款控件，set_show_sidebar() 自带滑入/滑出动画，
@@ -282,9 +278,8 @@ class MainWindow(Adw.ApplicationWindow):
         self.mode_stack.add_named(self.sidebar_split, 'documents')
         # welcome↔documents 模式切换时加 CROSSFADE 过渡（200ms 与 libadwaita
         # 默认动画时长一致）。这是一次性切换，原用 NONE（无过渡）显得硬切，
-        # 与 document_stack / preview_help_stack / headerbar center_widget 的
-        # 过渡风格统一。200ms 与 headerbar 的 welcome↔document 切换等长，
-        # 避免两者动画节奏不一致。
+        # 与 document_stack / headerbar center_widget 的过渡风格统一。200ms
+        # 与 headerbar 的 welcome↔document 切换等长，避免两者动画节奏不一致。
         animation_prefs.set_transition(
             self.mode_stack, Gtk.StackTransitionType.CROSSFADE, 200)
 
@@ -839,7 +834,7 @@ class MainWindow(Adw.ApplicationWindow):
         return controls
 
     def _on_panel_window_controls_changed(self, *args):
-        '''让当前右侧面板承接窗口按钮，并避免与主标题栏重复。
+        '''让右侧面板承接窗口按钮，并避免与主标题栏重复。
 
         Adw.HeaderBar 位于 OverlaySplitView 的 content 侧，右栏展开时会按
         分栏边缘规则删除 end 侧按钮。这里在右栏可见时改由面板工具栏最右端
@@ -847,6 +842,10 @@ class MainWindow(Adw.ApplicationWindow):
         面板移入独立窗口后，恢复主标题栏（独立 PDF 窗口则使用自己的
         Adw.HeaderBar）。显隐不依赖 collapsed：窄屏抽屉打开时也应只有一份
         按钮，且位于当前可见面板的右上角。
+
+        不按当前页区分两组按钮：预览与帮助的按钮位置完全相同，切页时若把
+        旧页那组隐藏、新页那组再显示，会闪一下。右栏展开期间两组都保持
+        visible，由 Gtk.Stack 只 map 当前页来保证屏幕上只有一组。
         '''
         if (not hasattr(self, 'headerbar') or not hasattr(self, 'mode_stack')
                 or not hasattr(self, 'preview_window_controls')
@@ -869,18 +868,21 @@ class MainWindow(Adw.ApplicationWindow):
             # 演示中 headerbar 被整层遮住，窗口按钮必须由预览面板工具栏承接，
             # 否则用户既看不到也点不到最小化/关闭。
             panel_active = True
-            preview_active = True
-            help_active = False
+            preview_controls_visible = True
+            help_controls_visible = False
         else:
+            # 预览弹出后 stack 只剩 help 页，visible_name == 'help' 仍需
+            # 由帮助面板承接按钮。
             panel_active = in_documents and sidebar_shown and (
-                (visible_name == 'preview' and preview_embedded)
-                or visible_name == 'help')
-            preview_active = panel_active and visible_name == 'preview'
-            help_active = panel_active and visible_name == 'help'
+                preview_embedded or visible_name == 'help')
+            preview_controls_visible = panel_active and preview_embedded
+            help_controls_visible = panel_active
         self.preview_window_controls.set_visible(
-            preview_active and not self.preview_window_controls.get_empty())
+            preview_controls_visible
+            and not self.preview_window_controls.get_empty())
         self.help_window_controls.set_visible(
-            help_active and not self.help_window_controls.get_empty())
+            help_controls_visible
+            and not self.help_window_controls.get_empty())
         # set_show_end_title_buttons(False) 会移除 Adw 自动创建的控件；
         # 恢复 True 时由 Adw 按当前分栏状态决定是否重建，不触碰内部子件。
         self.headerbar.widget.set_show_end_title_buttons(not panel_active)

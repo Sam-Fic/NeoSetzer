@@ -189,8 +189,8 @@ class HeaderBar(object):
         self.center_widget.add_named(self.center_button, 'button')
         self.center_widget.add_named(self.center_title_welcome, 'welcome')
         # welcome↔document 模式切换时加 CROSSFADE 过渡（200ms 与 libadwaita
-        # 默认动画时长一致）。与 preview_help_stack / Sidebar 的过渡行为对称，
-        # 避免标题中心区域在打开/关闭文档时硬切。
+        # 默认动画时长一致）。与 Sidebar 的过渡行为对称，避免标题中心区域
+        # 在打开/关闭文档时硬切。
         animation_prefs.set_transition(
             self.center_widget, Gtk.StackTransitionType.CROSSFADE, 200)
 
