@@ -170,9 +170,11 @@ def pair_moves(changes):
     看到的是一红一绿两块，而语义上它是同一段话换了地方（papilot 用 ≥20 个
     字母数字的共享来提名移动）。这里在 compare 结果上做后处理配对：
 
-    1. 归一化指纹完全相等的 del/add 优先配对（每处最多配一次）；
+    1. 归一化指纹完全相等的 del/add 优先配对（每处最多配一次；空指纹不参与）；
     2. 指纹 ≥ MOVE_MIN_CHARS 的剩余项按相似度（difflib ratio ≥
        MOVE_SIMILARITY）贪心配对，相似度高的先配——容忍排版本里的微调。
+       相似度前先过两道廉价上界（长度比、字符多重集），够不到阈值就不建
+       SequenceMatcher，避免大改动时 O(D×A) 次 LCS 卡住主线程。
     配上的双方 kind 改为 'moved'，互记 move_of=n。就地修改，返回原列表。
     '''
     deletions = []
@@ -197,9 +199,15 @@ def pair_moves(changes):
     pending_deletions = []
     addition_by_fingerprint = {}
     for change in additions:
-        addition_by_fingerprint.setdefault(fingerprints[id(change)], []).append(change)
+        fingerprint = fingerprints[id(change)]
+        if not fingerprint:
+            # 空指纹（纯空白/纯标点被删/新增）没有"同一段话"可言：让它们
+            # 靠相等配上会把两处毫不相干的空块标成 moved。
+            continue
+        addition_by_fingerprint.setdefault(fingerprint, []).append(change)
     for change in deletions:
-        matches = addition_by_fingerprint.get(fingerprints[id(change)])
+        fingerprint = fingerprints[id(change)]
+        matches = addition_by_fingerprint.get(fingerprint) if fingerprint else None
         if matches:
             other = matches.pop(0)
             _mark_moved(change, other)
@@ -207,19 +215,35 @@ def pair_moves(changes):
             pending_deletions.append(change)
 
     # 第二轮：长片段按相似度贪心配对（相似度高的先配，配过就消耗掉）。
+    # 这一轮是 O(删除数 × 新增数) 次 SequenceMatcher.ratio()，而 ratio() 内部
+    # 是最长公共子序列，最坏 O(la·lb)：一次大改（几百个段落同时增删）会把
+    # 主线程卡住。所以先加两道廉价上界过滤，过不了的直接不建 matcher。
     pairs = []
     remaining_additions = [change for change in additions
                            if change.get('kind') == 'add']
     for deletion in pending_deletions:
         deletion_fingerprint = fingerprints[id(deletion)]
-        if len(deletion_fingerprint) < MOVE_MIN_CHARS:
+        deletion_length = len(deletion_fingerprint)
+        if deletion_length < MOVE_MIN_CHARS:
             continue
         for addition in remaining_additions:
             addition_fingerprint = fingerprints[id(addition)]
-            if len(addition_fingerprint) < MOVE_MIN_CHARS:
+            addition_length = len(addition_fingerprint)
+            if addition_length < MOVE_MIN_CHARS:
                 continue
-            ratio = difflib.SequenceMatcher(None, deletion_fingerprint,
-                                            addition_fingerprint).ratio()
+            # 上界一：ratio() = 2*M/(la+lb)，而 M ≤ min(la, lb)。所以
+            # 2*min/(la+lb)（即 real_quick_ratio）够不到阈值就必然配不上。
+            if (2.0 * min(deletion_length, addition_length)
+                    / (deletion_length + addition_length)) < MOVE_SIMILARITY:
+                continue
+            matcher = difflib.SequenceMatcher(None, deletion_fingerprint,
+                                              addition_fingerprint)
+            # 上界二：quick_ratio() 按字符多重集算，O(la+lb)，同样是 ratio()
+            # 的上界（公共子序列的字符必在多重集交里）。仍不够就不必付
+            # ratio() 的 O(la·lb)。
+            if matcher.quick_ratio() < MOVE_SIMILARITY:
+                continue
+            ratio = matcher.ratio()
             if ratio >= MOVE_SIMILARITY:
                 pairs.append((ratio, deletion, addition))
     pairs.sort(key=lambda pair: (-pair[0], pair[1].get('n') or 0, pair[2].get('n') or 0))

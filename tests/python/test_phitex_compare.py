@@ -387,6 +387,27 @@ class PairMovesTest(unittest.TestCase):
         phitex_compare.pair_moves(changes)
         self.assertEqual(changes[0]['kind'], 'change')
 
+    def test_empty_fingerprints_do_not_pair(self):
+        # 纯标点/空白的两处增删指纹都是空串：不该被"完全相等"配上。
+        changes = [self._change(1, 'del', old='---'),
+                   self._change(2, 'add', new='***')]
+        phitex_compare.pair_moves(changes)
+        self.assertEqual([c['kind'] for c in changes], ['del', 'add'])
+
+    def test_empty_deletion_does_not_consume_an_addition(self):
+        # 空指纹的删除项不能吃掉一个正常的新增项。
+        changes = [self._change(1, 'del', old='...'),
+                   self._change(2, 'add', new='The proof relies on a diagonal argument.')]
+        phitex_compare.pair_moves(changes)
+        self.assertEqual([c['kind'] for c in changes], ['del', 'add'])
+
+    def test_length_bound_rejects_far_apart_lengths(self):
+        # 长度差太远：2*min/(la+lb) 够不到 0.85，不可能相似，跳过 LCS。
+        changes = [self._change(1, 'del', old='a' * 40),
+                   self._change(2, 'add', new='b' * 400)]
+        phitex_compare.pair_moves(changes)
+        self.assertEqual([c['kind'] for c in changes], ['del', 'add'])
+
     def test_rectangles_carry_moved_kind(self):
         changes = [self._change(1, 'del', old='The proof relies on a diagonal argument.'),
                    {'n': 2, 'kind': 'add', 'page': 1, 'bbox': [1, 2, 3, 4],
