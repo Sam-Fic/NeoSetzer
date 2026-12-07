@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: NeoSetzer 70\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-07 16:43+0800\n"
+"POT-Creation-Date: 2026-12-07 18:21+0800\n"
 "PO-Revision-Date: 2026-07-27 00:00+0000\n"
 "Last-Translator: Carlos <carlos157oliveira@gmail.com>\n"
 "Language-Team: Portuguese (Brazil) <https://hosted.weblate.org/projects/setzer/application/pt_BR/>\n"
@@ -18,215 +18,215 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=n > 1;\n"
 "X-Generator: Weblate 4.18.1-dev\n"
 
-#: data/org.cvfosammmm.NeoSetzer.desktop:2
+#: data/io.github.Sam_Fic.NeoSetzer.desktop:2
 msgid "NeoSetzer"
 msgstr "NeoSetzer"
 
-#: data/org.cvfosammmm.NeoSetzer.desktop:3
+#: data/io.github.Sam_Fic.NeoSetzer.desktop:3
 msgid "LaTeX Editor"
 msgstr "Editor LaTeX"
 
-#: data/org.cvfosammmm.NeoSetzer.desktop:4
+#: data/io.github.Sam_Fic.NeoSetzer.desktop:4
 msgid "Edit LaTeX documents, build them and preview the PDF"
 msgstr "Edite documentos LaTeX, compile-os e visualize o PDF"
 
-#: data/org.cvfosammmm.NeoSetzer.desktop:9
+#: data/io.github.Sam_Fic.NeoSetzer.desktop:9
 msgid "latex;bibtex;tex;editor;pdf;documents;"
 msgstr "latex;bibtex;tex;editor;pdf;documentos;"
 
-#: data/org.cvfosammmm.NeoSetzer.desktop:17
+#: data/io.github.Sam_Fic.NeoSetzer.desktop:17
 #: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:428
 msgid "New Document"
 msgstr "Novo Documento"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:8
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:8
 msgid "Simple yet full-featured LaTeX editor (fork of Setzer)"
 msgstr "Editor de LaTeX simples porém completo (fork do Setzer)"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:20
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:20
 msgid "NeoSetzer lets you Write LaTeX documents with an easy to use yet full-featured editor. It is a fork of the Setzer project."
 msgstr "O NeoSetzer permite escrever documentos LaTeX com um editor fácil de usar e ao mesmo tempo completo. É um fork do projeto Setzer."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:21
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:21
 msgid "Features include:"
 msgstr "Os recursos incluem:"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:23
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:43
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:23
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:43
 msgid "Buttons and shortcuts for many LaTeX elements and special characters"
 msgstr "Botões e atalhos para muitos elementos LaTeX e caracteres especiais"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:24
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:24
 msgid "Comfortable document creation wizard"
 msgstr "Assistente de criação de documentos conveniente"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:25
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:51
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:25
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:51
 msgid "Dark mode"
 msgstr "Modo escuro"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:26
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:55
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:26
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:55
 msgid "Helpful error messages in the build log"
 msgstr "Mensagens de erro úteis no registro de compilação"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:27
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:27
 msgid "Looks great on the Gnome desktop"
 msgstr "Ótima aparência no desktop GNOME"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:28
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:28
 msgid "Good screen to content ratio"
 msgstr "Boa proporção entre tela e conteúdo"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:29
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:29
 msgid "Arguably the best .pdf viewer of any LaTeX editor"
 msgstr "Possivelmente o melhor visualizador de .pdf entre os editores de LaTeX"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:47
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:47
 msgid "Document creation wizard"
 msgstr "Assistente de criação de documentos"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:85
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:85
 msgid "A single-file Flatpak bundle alongside the .deb (host toolchain reached through flatpak-spawn, TeX from the SDK extension), a general Diff review view with per-block accept/revert, persistent recent documents with a collapse toggle, a redesigned update page, in-app update checks, and fixes for build teardown, preview false positives, the start page layout, Flatpak host-tool discovery, the Flatpak missing-interpreter hint, and session-log mirroring with shareable diagnostics."
 msgstr "Um pacote Flatpak de arquivo único ao lado do .deb (ferramentas do host via flatpak-spawn, TeX da extensão do SDK), uma visão Diff geral com aceitar/reverter por bloco, documentos recentes persistentes com opção de ocultar, uma página de atualizações redesenhada, verificação de atualizações no aplicativo e correções no encerramento de compilações, falsos positivos da pré-visualização, layout da página inicial, detecção de ferramentas do host no Flatpak e aviso de interpretador ausente no Flatpak, além de espelhamento do log de sessão com diagnóstico compartilhável."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:90
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:90
 msgid "PhiTeX viewer WebSocket page hashes and per-glyph origins with a character-accurate Ctrl+click fast path, an AI-edit PDF diff view with change navigation, a redesigned Git sidebar with scrolling lists and a standard-window side-by-side diff, plus HIG, shortcut, translation and build-resilience fixes."
 msgstr "Visualizador PhiTeX com hashes de página e origens por glifo via WebSocket, um caminho rápido Ctrl+clique preciso por caractere, uma visualização de diff de PDF para edições de IA com navegação de alterações, uma barra lateral Git redesenhada com listas roláveis e um diff lado a lado em janela padrão, além de correções de HIG, atalhos, traduções e resiliência de build."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:95
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:95
 msgid "An embedded AI agent terminal based on VTE, a redesigned Git sidebar panel with separate commit and push operations, hiding all AI entries when the agent is disabled, glyph-rectangle based PDF click-to-source with paragraph snapping, and many SyncTeX, preview and build-pipeline fixes."
 msgstr "Um terminal de agente de IA embutido baseado em VTE, um painel lateral de Git redesenhado com commit e push separados, ocultação de todas as entradas de IA quando o agente está desativado, salto de clique no PDF para a fonte baseado em glifos com encaixe em parágrafos, e muitas correções de SyncTeX, pré-visualização e do fluxo de compilação."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:100
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:100
 msgid "PhiTeX persistent watch sessions with real-time incremental preview, a PhiTeX version and update page in preferences, a tri-state build timer, line-number drag selection, a whitelisted color scheme grid, and synctex line numbers corrected against the PDF text."
 msgstr "Sessões persistentes do PhiTeX com pré-visualização incremental em tempo real, página de versão e atualizações do PhiTeX nas preferências, temporizador de compilação de três estados, seleção arrastando números de linha, grade de esquemas de cores em lista de permissões e números de linha do synctex corrigidos pelo texto do PDF."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:105
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:105
 msgid "Fixes for a session-restore segfault with untitled documents, command palette focus loss and the Ctrl+/ comment shortcut; tab context menus and several lists and dialogs moved to standard libadwaita widgets; line-number drag selection."
 msgstr "Correções de falha de segmentação na restauração de sessões com documentos sem título, perda de foco da paleta de comandos e do atalho Ctrl+/ de comentários; menus de contexto de abas e várias listas e diálogos migrados para widgets padrão da libadwaita; seleção arrastando números de linha."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:110
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:110
 msgid "Stable preview sidebar sizing when selecting text, icons by completion item kind, reduced-animation fixes for the search bar and replace row, and refreshed symbolic icons."
 msgstr "Largura estável do painel de pré-visualização ao selecionar texto, ícones por tipo de sugestão, correções de animação reduzida para a barra de busca e a linha de substituição, e ícones simbólicos renovados."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:115
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:115
 msgid "A \"Reduce animations\" preference, stutter-free sidebar toggling and gutter rendering, hot-path performance work, a status-bar build result indicator, and the Windows portable build moved to MSYS2 UCRT64."
 msgstr "Preferência «Reduzir animações», alternância da barra lateral e renderização da margem sem engasgos, otimização de caminhos quentes, indicador de resultado de compilação na barra de status e pacote portátil do Windows migrado para MSYS2 UCRT64."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:120
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:120
 msgid "Crash fixes found by static analysis (shortcut capture, build log context menus, AI fix execution), an operable interpreter-missing dialog, and segmented-control state fixes."
 msgstr "Correções de falhas encontradas por análise estática (captura de atalhos, menus de contexto do registro de compilação, execução da correção por IA), diálogo operável quando falta o interpretador e correções de estado dos controles segmentados."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:125
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:125
 msgid "TikZ snippet live preview, math formula hover preview, real-time chktex linting, smart quotes, tab pinning, unused and duplicate label detection, and panel switching unified on libadwaita segmented controls."
 msgstr "Pré-visualização ao vivo de trechos TikZ, pré-visualização de fórmulas matemáticas ao passar o mouse, análise chktex em tempo real, aspas inteligentes, abas fixáveis, detecção de rótulos não usados ou duplicados e alternância de painéis unificada em controles segmentados da libadwaita."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:130
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:130
 msgid "All seven bundled translations completed, and the light seam along the page edges of the application icon fixed."
 msgstr "As sete traduções incluídas foram concluídas e a emenda clara nas bordas das páginas do ícone do aplicativo foi corrigida."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:135
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:135
 msgid "App-wide interface zoom, a new book-style application icon, centered SyncTeX jumps, and lower memory use after builds."
 msgstr "Zoom da interface em todo o aplicativo, um novo ícone de aplicativo em estilo de livro, saltos do SyncTeX centralizados e menor uso de memória após compilar."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:140
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:140
 msgid "Text selection and a magnifier in the preview, Git integration, an agent terminal entry, and multi-cursor editing out of the experimental stage."
 msgstr "Seleção de texto e lupa na pré-visualização, integração com Git, entrada de terminal do agente e edição com múltiplos cursores fora da fase experimental."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:145
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:145
 msgid "Remaining dialogs rebuilt on standard libadwaita widgets, with several long-standing bugs fixed."
 msgstr "Os diálogos restantes foram reconstruídos com widgets padrão do libadwaita e vários bugs antigos foram corrigidos."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:150
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:150
 msgid "Opening documents, restoring sessions and parsing bibliography files are now orders of magnitude faster."
 msgstr "Abrir documentos, restaurar sessões e analisar arquivos de bibliografia estão ordens de magnitude mais rápidos."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:155
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:155
 msgid "Command palette, table and matrix generators, a bibliography manager, user snippets and an interactive example project."
 msgstr "Paleta de comandos, geradores de tabela e matriz, gerenciador de bibliografia, snippets do usuário e um projeto de exemplo interativo."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:160
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:160
 msgid "Renamed to NeoSetzer with a new icon; LaTeX-aware spell checking, image insertion, and automated Debian, Windows and macOS builds."
 msgstr "Renomeado para NeoSetzer com um novo ícone; verificação ortográfica consciente de LaTeX, inserção de imagem e compilações automatizadas para Debian, Windows e macOS."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:165
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:165
 msgid "Theme quick switcher in the menu, rebuilt build log and autocomplete popups, and sharper gutter rendering."
 msgstr "Seletor rápido de tema no menu, popups de registro de compilação e autocompletar reconstruídos e renderização mais nítida da grade lateral."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:170
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:170
 msgid "Native Windows support, with cross-platform paths, terminals and packaging."
 msgstr "Suporte nativo ao Windows, com caminhos, terminais e empacotamento multiplataforma."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:175
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:175
 msgid "Build diagnostics highlighted in the gutter, per-page preview layout with page badges, and begin/end syntax highlighting."
 msgstr "Diagnósticos de compilação destacados na grade lateral, layout de pré-visualização por página com selos de página e realce de sintaxe begin/end."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:180
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:180
 msgid "Build pipeline reworked on a thread pool, an undo depth limit, and several GTK4 compatibility fixes."
 msgstr "O fluxo de compilação foi reformulado sobre um pool de threads, com limite de profundidade do desfazer e várias correções de compatibilidade com GTK4."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:185
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:185
 msgid "First-run tutorial, bookmarks, multi-cursor editing, code folding commands and a global exception handler."
 msgstr "Tutorial de primeira execução, favoritos, edição com múltiplos cursores, comandos de dobradura de código e um tratador global de exceções."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:190
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:190
 msgid "AI fix for build errors, a detached PDF preview window, session snapshots and an improved document wizard."
 msgstr "Correção por IA de erros de compilação, janela destacada de pré-visualização de PDF, instantâneos de sessão e assistente de documento aprimorado."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:195
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:195
 msgid "Clicking in the PDF preview now jumps to the exact source character, and search and replace share a single toolbar."
 msgstr "Clicar na pré-visualização de PDF agora salta para o caractere exato do código-fonte, e localizar e substituir compartilham uma única barra de ferramentas."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:200
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:200
 msgid "Sidebar and help panel interaction refactored, a PDF page jump entry added, and editor settings merged into the appearance page."
 msgstr "A interação da barra lateral e do painel de ajuda foi reformulada, adicionada uma entrada para pular para uma página de PDF e as configurações do editor foram mescladas na página Aparência."
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:205
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:205
 msgid "Fork maintenance release (development continued from v67):"
 msgstr "Versão de manutenção do fork (desenvolvimento continuado a partir da v67):"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:207
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:207
 msgid "UI polish: welcome screen, header bar, document wizard, preview panel"
 msgstr "Polimento da interface: tela de boas-vindas, barra de cabeçalho, assistente de documentos, painel de visualização"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:208
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:208
 msgid "Refactor gutter rendering and preview panel widgets"
 msgstr "Refatoração da renderização da margem de números de linha e dos widgets do painel de visualização"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:209
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:209
 msgid "Add per-PDF theme color matching preference"
 msgstr "Preferência adicionada para adequar a cor do tema a cada PDF"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:210
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:210
 msgid "Default highlight-current-line to on"
 msgstr "Realce da linha atual ativado por padrão"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:211
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:211
 msgid "Packaging: add standard Debian (.deb) build flow"
 msgstr "Empacotamento: fluxo de compilação padrão Debian (.deb)"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:217
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:217
 msgid "Modernize GUI to latest GTK4 and libadwaita standards:"
 msgstr "Modernização da GUI para os padrões mais recentes de GTK4 e libadwaita:"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:219
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:219
 msgid "Upgrade to Adw.PreferencesDialog for preferences"
 msgstr "Preferências migradas para Adw.PreferencesDialog"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:220
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:220
 msgid "Upgrade to Adw.ShortcutsDialog for keyboard shortcuts"
 msgstr "Atalhos de teclado migrados para Adw.ShortcutsDialog"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:221
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:221
 msgid "Replace all deprecated GTK4 API calls"
 msgstr "Substituição de todas as chamadas GTK4 API obsoletas"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:222
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:222
 msgid "Update Flatpak runtime to GNOME 48"
 msgstr "Runtime do Flatpak atualizado para GNOME 48"
 
-#: data/org.cvfosammmm.NeoSetzer.metainfo.xml.in:228
+#: data/io.github.Sam_Fic.NeoSetzer.metainfo.xml.in:228
 msgid "Mostly bugfixes, ..."
 msgstr "Principalmente correções de erros, …"
 
@@ -485,8 +485,8 @@ msgstr "O processo do agente será encerrado e a conversa será perdida."
 #: setzer/dialogs/building_failed/building_failed.py:58
 #: setzer/dialogs/close_confirmation/close_confirmation.py:58
 #: setzer/dialogs/close_confirmation/close_confirmation.py:74
-#: setzer/dialogs/document_wizard/document_wizard.py:368
-#: setzer/dialogs/document_wizard/document_wizard.py:395
+#: setzer/dialogs/document_wizard/document_wizard.py:369
+#: setzer/dialogs/document_wizard/document_wizard.py:396
 #: setzer/dialogs/document_wizard/pages/page_document_class.py:93
 #: setzer/dialogs/go_to_line/go_to_line.py:41
 #: setzer/dialogs/go_to_page/go_to_page.py:42
@@ -510,21 +510,21 @@ msgstr "O processo do agente será encerrado e a conversa será perdida."
 #: setzer/dialogs/project_build_configuration_viewgtk.py:340
 #: setzer/dialogs/replace_confirmation/replace_confirmation.py:56
 #: setzer/document/preview/diff_change_dialog.py:76
-#: setzer/document/preview/preview_controller.py:1162
+#: setzer/document/preview/preview_controller.py:1176
 #: setzer/popovers/document_switcher/document_switcher_viewgtk.py:97
 #: setzer/workspace/actions/actions.py:627
 #: setzer/workspace/actions/actions.py:762
 #: setzer/workspace/actions/actions.py:841
 #: setzer/workspace/sidebar/document_structure_page/structure.py:469
 #: setzer/workspace/sidebar/document_structure_page/structure.py:624
-#: setzer/workspace/sidebar/git/git_section.py:810
-#: setzer/workspace/sidebar/git/git_section.py:868
-#: setzer/workspace/sidebar/git/git_section.py:921
+#: setzer/workspace/sidebar/git/git_section.py:828
+#: setzer/workspace/sidebar/git/git_section.py:886
+#: setzer/workspace/sidebar/git/git_section.py:939
 msgid "Cancel"
 msgstr "_Cancelar"
 
 #: setzer/ai_fix/agent_terminal_tabs.py:288 setzer/app/exception_handler.py:78
-#: setzer/dialogs/document_wizard/document_wizard.py:443
+#: setzer/dialogs/document_wizard/document_wizard.py:444
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:383
 #: setzer/dialogs/preferences/pages/page_snippets.py:152
 #: setzer/document/preview/diff_change_dialog.py:110
@@ -682,8 +682,8 @@ msgstr "Abrir pasta"
 #: setzer/command_palette/catalog.py:83
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:1373
 #: setzer/dialogs/close_confirmation/close_confirmation.py:60
-#: setzer/dialogs/document_wizard/document_wizard.py:369
-#: setzer/dialogs/document_wizard/document_wizard.py:396
+#: setzer/dialogs/document_wizard/document_wizard.py:370
+#: setzer/dialogs/document_wizard/document_wizard.py:397
 #: setzer/dialogs/preferences/pages/page_appearance.py:1024
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:183
 #: setzer/dialogs/preferences/pages/page_snippets.py:568
@@ -711,7 +711,7 @@ msgstr "Exportar pacote do projeto"
 
 #: setzer/command_palette/catalog.py:88
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:185
-#: setzer/document/preview/preview_presenter.py:1122
+#: setzer/document/preview/preview_presenter.py:1129
 msgid "Print"
 msgstr "Imprimir"
 
@@ -1660,7 +1660,7 @@ msgstr "As alterações nas macros @string ainda não foram salvas."
 
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:1552
 #: setzer/dialogs/close_confirmation/close_confirmation.py:59
-#: setzer/workspace/sidebar/git/git_section.py:811
+#: setzer/workspace/sidebar/git/git_section.py:829
 msgid "Discard"
 msgstr "Descartar"
 
@@ -2146,75 +2146,75 @@ msgstr "Largura da Tabulação"
 msgid "Number of spaces per indent level"
 msgstr "Número de espaços por nível de indentação"
 
-#: setzer/dialogs/document_wizard/document_wizard.py:363
+#: setzer/dialogs/document_wizard/document_wizard.py:364
 msgid "Save document template"
 msgstr "Salvar modelo de documento"
 
-#: setzer/dialogs/document_wizard/document_wizard.py:364
+#: setzer/dialogs/document_wizard/document_wizard.py:365
 msgid "Save a snapshot of the current LaTeX source for future documents."
 msgstr "Salva uma cópia do código-fonte LaTeX atual para documentos futuros."
 
-#: setzer/dialogs/document_wizard/document_wizard.py:391
+#: setzer/dialogs/document_wizard/document_wizard.py:392
 msgid "Save as template"
 msgstr "Salvar como modelo"
 
-#: setzer/dialogs/document_wizard/document_wizard.py:435
+#: setzer/dialogs/document_wizard/document_wizard.py:436
 msgid "Enter a document title before creating this document."
 msgstr "Insira um título de documento antes de criar este documento."
 
-#: setzer/dialogs/document_wizard/document_wizard.py:440
+#: setzer/dialogs/document_wizard/document_wizard.py:441
 msgid "Cannot continue"
 msgstr "Não é possível continuar"
 
-#: setzer/dialogs/document_wizard/document_wizard.py:625
-#: setzer/dialogs/document_wizard/document_wizard.py:637
+#: setzer/dialogs/document_wizard/document_wizard.py:626
+#: setzer/dialogs/document_wizard/document_wizard.py:638
 msgid "Your name"
 msgstr "Seu nome"
 
-#: setzer/dialogs/document_wizard/document_wizard.py:626
+#: setzer/dialogs/document_wizard/document_wizard.py:627
 msgid "Your address"
 msgstr "Seu endereço"
 
-#: setzer/dialogs/document_wizard/document_wizard.py:627
+#: setzer/dialogs/document_wizard/document_wizard.py:628
 msgid "Your phone number"
 msgstr "Seu número de telefone"
 
-#: setzer/dialogs/document_wizard/document_wizard.py:634
+#: setzer/dialogs/document_wizard/document_wizard.py:635
 msgid "Destination"
 msgstr "Destinatário"
 
-#: setzer/dialogs/document_wizard/document_wizard.py:635
+#: setzer/dialogs/document_wizard/document_wizard.py:636
 msgid "Address of the destination"
 msgstr "Endereço do destinatário"
 
-#: setzer/dialogs/document_wizard/document_wizard.py:636
+#: setzer/dialogs/document_wizard/document_wizard.py:637
 msgid "Phone number of the destination"
 msgstr "Número de telefone do destinatário"
 
-#: setzer/dialogs/document_wizard/document_wizard.py:638
+#: setzer/dialogs/document_wizard/document_wizard.py:639
 msgid "Dear addressee,"
 msgstr "Prezado destinatário,"
 
-#: setzer/dialogs/document_wizard/document_wizard.py:639
+#: setzer/dialogs/document_wizard/document_wizard.py:640
 msgid "Yours sincerely,"
 msgstr "Atenciosamente,"
 
-#: setzer/dialogs/document_wizard/document_wizard.py:734
-#: setzer/dialogs/document_wizard/document_wizard.py:755
+#: setzer/dialogs/document_wizard/document_wizard.py:735
+#: setzer/dialogs/document_wizard/document_wizard.py:756
 msgid "Other destination"
 msgstr "Outro destinatário"
 
-#: setzer/dialogs/document_wizard/document_wizard.py:735
-#: setzer/dialogs/document_wizard/document_wizard.py:756
+#: setzer/dialogs/document_wizard/document_wizard.py:736
+#: setzer/dialogs/document_wizard/document_wizard.py:757
 msgid "PS: PostScriptum"
 msgstr "PS: Postscriptum"
 
-#: setzer/dialogs/document_wizard/document_wizard.py:736
-#: setzer/dialogs/document_wizard/document_wizard.py:757
+#: setzer/dialogs/document_wizard/document_wizard.py:737
+#: setzer/dialogs/document_wizard/document_wizard.py:758
 msgid "Enclosures"
 msgstr "Anexos"
 
-#: setzer/dialogs/document_wizard/document_wizard.py:856
+#: setzer/dialogs/document_wizard/document_wizard.py:857
 msgid ""
 "% NOTE: The content of your document has been commented out\n"
 "% by the wizard. Just do a CTRL+Z (undo) to put it back in\n"
@@ -2714,7 +2714,7 @@ msgid "Ready to create"
 msgstr "Pronto para criar"
 
 #: setzer/dialogs/document_wizard/pages/page_general_settings.py:362
-#: setzer/document/preview/preview_presenter.py:1191
+#: setzer/document/preview/preview_presenter.py:1198
 #: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:440
 #: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:442
 msgid "Document"
@@ -4541,7 +4541,7 @@ msgstr "Enviar a seleção para o agente de IA"
 #: setzer/dialogs/preferences/pages/page_appearance.py:780
 #: setzer/dialogs/preferences/pages/page_appearance.py:942
 #: setzer/dialogs/preferences/pages/page_editor.py:1163
-#: setzer/document/preview/preview_controller.py:1163
+#: setzer/document/preview/preview_controller.py:1177
 #: setzer/workspace/actions/actions.py:763
 #: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:281
 msgid "Open"
@@ -7095,7 +7095,7 @@ msgid "The bibliography changed outside NeoSetzer"
 msgstr "A bibliografia foi alterada fora do NeoSetzer"
 
 #: setzer/document/build_system/build_system.py:434
-#: setzer/document/preview/preview.py:2618
+#: setzer/document/preview/preview.py:2630
 #: setzer/workspace/actions/actions.py:1916
 msgid "Sync data is being updated in the background. Try again in a moment."
 msgstr "Os dados de sincronização estão sendo atualizados em segundo plano. Tente novamente em instantes."
@@ -7353,41 +7353,41 @@ msgstr "Diagramado"
 msgid "No typeset crop available"
 msgstr "Nenhum recorte diagramado disponível"
 
-#: setzer/document/preview/preview_controller.py:702
+#: setzer/document/preview/preview_controller.py:709
 msgid "Reverted in the file on disk. This one cannot be undone with Ctrl+Z because the file was not open."
 msgstr "Revertido no arquivo no disco. Esta ação não pode ser desfeita com Ctrl+Z porque o arquivo não estava aberto."
 
-#: setzer/document/preview/preview_controller.py:707
+#: setzer/document/preview/preview_controller.py:714
 msgid "Could not locate this block in the current text — nothing was changed."
 msgstr "Não foi possível localizar este bloco no texto atual — nada foi alterado."
 
-#: setzer/document/preview/preview_controller.py:709
+#: setzer/document/preview/preview_controller.py:716
 msgid "The document is not editable right now."
 msgstr "O documento não pode ser editado agora."
 
-#: setzer/document/preview/preview_controller.py:825
-#: setzer/document/preview/preview_controller.py:1110
+#: setzer/document/preview/preview_controller.py:839
+#: setzer/document/preview/preview_controller.py:1124
 msgid "Hold Ctrl and click to open this link"
 msgstr "Segure Ctrl e clique para abrir este link"
 
-#: setzer/document/preview/preview_controller.py:827
+#: setzer/document/preview/preview_controller.py:841
 #, python-brace-format
 msgid "Go to page {n}"
 msgstr "Ir para a página {n}"
 
-#: setzer/document/preview/preview_controller.py:1149
+#: setzer/document/preview/preview_controller.py:1163
 msgid "Could not open link"
 msgstr "Não foi possível abrir o link"
 
-#: setzer/document/preview/preview_controller.py:1154
+#: setzer/document/preview/preview_controller.py:1168
 msgid "Link blocked: this link type is unsafe"
 msgstr "Link bloqueado: este tipo de link não é seguro"
 
-#: setzer/document/preview/preview_controller.py:1160
+#: setzer/document/preview/preview_controller.py:1174
 msgid "Open local file from this PDF?"
 msgstr "Abrir o arquivo local deste PDF?"
 
-#: setzer/document/preview/preview_controller.py:1161
+#: setzer/document/preview/preview_controller.py:1175
 #, python-brace-format
 msgid ""
 "This link points to a file on your computer:\n"
@@ -7418,19 +7418,19 @@ msgstr "Mostrar diff"
 msgid "Failed to typeset the diff; the document may have errors"
 msgstr "Falha ao diagramar o diff; o documento pode ter erros"
 
-#: setzer/document/preview/preview_presenter.py:1076
+#: setzer/document/preview/preview_presenter.py:1083
 msgid "Save Image As"
 msgstr "Salvar imagem como"
 
-#: setzer/document/preview/preview_presenter.py:1181
+#: setzer/document/preview/preview_presenter.py:1188
 msgid "No printer available"
 msgstr "Nenhuma impressora disponível"
 
-#: setzer/document/preview/preview_presenter.py:1186
+#: setzer/document/preview/preview_presenter.py:1193
 msgid "Could not prepare print data"
 msgstr "Não foi possível preparar os dados de impressão"
 
-#: setzer/document/preview/preview_presenter.py:1200
+#: setzer/document/preview/preview_presenter.py:1207
 #, python-brace-format
 msgid "Printing failed: {message}"
 msgstr "Falha na impressão: {message}"
@@ -8790,13 +8790,13 @@ msgstr "“{}” copiado como imagem"
 msgid "Could not copy “{}” as an image"
 msgstr "Não foi possível copiar “{}” como imagem"
 
-#: setzer/workspace/agent_terminal_window/agent_terminal_window.py:70
-#: setzer/workspace/agent_terminal_window/agent_terminal_window.py:76
+#: setzer/workspace/agent_terminal_window/agent_terminal_window.py:72
+#: setzer/workspace/agent_terminal_window/agent_terminal_window.py:78
 msgid "Agent Terminal"
 msgstr "Terminal do agente"
 
-#: setzer/workspace/agent_terminal_window/agent_terminal_window.py:83
-#: setzer/workspace/agent_terminal_window/agent_terminal_window.py:86
+#: setzer/workspace/agent_terminal_window/agent_terminal_window.py:85
+#: setzer/workspace/agent_terminal_window/agent_terminal_window.py:88
 msgid "Keep this window on top"
 msgstr "Manter esta janela em primeiro plano"
 
@@ -9360,11 +9360,11 @@ msgstr "Ir para"
 msgid "Mark as Done"
 msgstr "Marcar como concluído"
 
-#: setzer/workspace/sidebar/git/diff_dialog.py:444
+#: setzer/workspace/sidebar/git/diff_dialog.py:446
 msgid "No changes in this file."
 msgstr "Nenhuma alteração neste arquivo."
 
-#: setzer/workspace/sidebar/git/diff_dialog.py:452
+#: setzer/workspace/sidebar/git/diff_dialog.py:454
 msgid "Diff truncated: too many lines to display."
 msgstr "Diff truncado: linhas demais para exibir."
 
@@ -9413,16 +9413,16 @@ msgstr "A IA está fazendo o commit em segundo plano…"
 msgid "Show"
 msgstr "Mostrar"
 
-#: setzer/workspace/sidebar/git/git_section.py:750
+#: setzer/workspace/sidebar/git/git_section.py:763
 msgid "Could not render a PDF diff — showing the text diff instead."
 msgstr "Não foi possível gerar um diff PDF; exibindo o diff de texto em vez disso."
 
-#: setzer/workspace/sidebar/git/git_section.py:803
+#: setzer/workspace/sidebar/git/git_section.py:821
 #, python-format
 msgid "Discard changes in %s?"
 msgstr "Descartar as alterações em %s?"
 
-#: setzer/workspace/sidebar/git/git_section.py:805
+#: setzer/workspace/sidebar/git/git_section.py:823
 #, python-format
 msgid ""
 "%s\n"
@@ -9433,7 +9433,7 @@ msgstr ""
 "\n"
 "Este arquivo não rastreado será excluído permanentemente."
 
-#: setzer/workspace/sidebar/git/git_section.py:808
+#: setzer/workspace/sidebar/git/git_section.py:826
 #, python-format
 msgid ""
 "%s\n"
@@ -9444,15 +9444,15 @@ msgstr ""
 "\n"
 "Todas as alterações não confirmadas neste arquivo serão perdidas."
 
-#: setzer/workspace/sidebar/git/git_section.py:839
+#: setzer/workspace/sidebar/git/git_section.py:857
 msgid "Changes discarded"
 msgstr "Alterações descartadas"
 
-#: setzer/workspace/sidebar/git/git_section.py:866
+#: setzer/workspace/sidebar/git/git_section.py:884
 msgid "Initialize Git Repository?"
 msgstr "Inicializar repositório Git?"
 
-#: setzer/workspace/sidebar/git/git_section.py:867
+#: setzer/workspace/sidebar/git/git_section.py:885
 #, python-format
 msgid ""
 "A new repository will be created in:\n"
@@ -9463,15 +9463,15 @@ msgstr ""
 "\n"
 "%s"
 
-#: setzer/workspace/sidebar/git/git_section.py:869
+#: setzer/workspace/sidebar/git/git_section.py:887
 msgid "Initialize"
 msgstr "Inicializar"
 
-#: setzer/workspace/sidebar/git/git_section.py:918
+#: setzer/workspace/sidebar/git/git_section.py:936
 msgid "Trust This Repository?"
 msgstr "Confiar neste repositório?"
 
-#: setzer/workspace/sidebar/git/git_section.py:919
+#: setzer/workspace/sidebar/git/git_section.py:937
 #, python-format
 msgid ""
 "Pull, commit and push run git commands in this repository, which may execute its hooks:\n"
@@ -9482,15 +9482,15 @@ msgstr ""
 "\n"
 "%s"
 
-#: setzer/workspace/sidebar/git/git_section.py:922
+#: setzer/workspace/sidebar/git/git_section.py:940
 msgid "Trust and Continue"
 msgstr "Confiar e continuar"
 
-#: setzer/workspace/sidebar/git/git_section.py:957
+#: setzer/workspace/sidebar/git/git_section.py:975
 msgid "Working tree has uncommitted changes. Commit them first, or use a terminal to stash."
 msgstr "A árvore de trabalho tem alterações sem commit. Faça o commit primeiro ou use um terminal para fazer stash."
 
-#: setzer/workspace/sidebar/git/git_section.py:983
+#: setzer/workspace/sidebar/git/git_section.py:1001
 msgid "Nothing to push: this branch has no commits yet."
 msgstr "Nada para enviar: este ramo ainda não tem commits."
 
@@ -9760,17 +9760,17 @@ msgstr "Não foi possível abrir a sessão: {name}"
 msgid "Could not save workspace state: {error}"
 msgstr "Não foi possível salvar o estado da área de trabalho: {error}"
 
-#: setzer/workspace/workspace_viewgtk.py:419
-#: setzer/workspace/workspace_viewgtk.py:684
-#: setzer/workspace/workspace_viewgtk.py:691
+#: setzer/workspace/workspace_viewgtk.py:420
+#: setzer/workspace/workspace_viewgtk.py:685
+#: setzer/workspace/workspace_viewgtk.py:692
 msgid "Drop to open file"
 msgstr "Solte para abrir o arquivo"
 
-#: setzer/workspace/workspace_viewgtk.py:689
+#: setzer/workspace/workspace_viewgtk.py:690
 #, python-brace-format
 msgid "Will open {count} files"
 msgstr "Abrirá {count} arquivos"
 
-#: setzer/workspace/workspace_viewgtk.py:693
+#: setzer/workspace/workspace_viewgtk.py:694
 msgid "Cannot open this file type"
 msgstr "Não é possível abrir este tipo de arquivo"
