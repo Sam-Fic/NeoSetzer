@@ -75,6 +75,9 @@ class ProvenanceLedger(object):
         self._labels = []
         # 自上次观察以来用户键入过的行区间（0-based 闭区间）。
         self._typed_ranges = []
+        # agent 行数缓存：agent_touched() 每次 diff 状态变化都要问一次，
+        # 遍历整份标签是 O(行数)；这里在 observe/reset 时顺手算好。
+        self._agent_lines = 0
 
     # ---- 写入侧（主线程） ----
 
@@ -87,6 +90,7 @@ class ProvenanceLedger(object):
             self.observed_text = text
             self._labels = [_LABEL_BASELINE] * self._line_count(text)
             self._typed_ranges = []
+            self._agent_lines = 0
 
     def note_typed(self, start_line, end_line):
         '''记一次用户键入（0-based 闭区间，坐标为当前 buffer）。
@@ -122,20 +126,41 @@ class ProvenanceLedger(object):
         external_owner = OWNER_AGENT if agent_in_flight else OWNER_YOU
         with self._lock:
             previous_text = self.observed_text
-            previous_labels = list(self._labels)
             typed = list(self._typed_ranges)
             self._typed_ranges = []
 
+            if previous_text is not None and previous_text == text:
+                # 快速路径：正文一个字都没变（构建重跑、只动了 PDF 侧）。
+                # 不做全文 difflib——PhiTeX live 的构建间隔只有十几毫秒，
+                # 每轮一次 O(n²) 的行级比对会直接吃掉主线程。这里只需要把
+                # 键入区间补标进现有标签（与 _relabel 末尾的补标同一语义）。
+                labels = self._labels
+                if len(labels) == self._line_count(text):
+                    for start, end in typed:
+                        for index in range(max(0, start), min(end + 1, len(labels))):
+                            if labels[index] == _LABEL_BASELINE:
+                                labels[index] = OWNER_YOU
+                    self._recount_agent_locked()
+                return
+
+            previous_labels = list(self._labels)
             new_lines = self._split_lines(text)
             if previous_text is None:
                 # 没有基线起点（解除武装后仍在构建）：按来源记外部写入。
                 self.observed_text = text
                 self._labels = [external_owner] * len(new_lines)
+                self._recount_agent_locked()
                 return
             new_labels = self._relabel(previous_text, previous_labels, text,
                                        new_lines, typed, external_owner)
             self.observed_text = text
             self._labels = new_labels
+            self._recount_agent_locked()
+
+    def _recount_agent_locked(self):
+        '''刷新 agent 行数缓存（observe/reset 的收尾，O(行数) 一次）。'''
+        self._agent_lines = sum(1 for label in self._labels
+                                if label == OWNER_AGENT)
 
     # ---- 读取侧（工作线程可调） ----
 
@@ -200,9 +225,12 @@ class ProvenanceLedger(object):
         判据是账本里存不存在 agent 行——它由 observe() 时的
         agent_in_flight 决定，所以"发送后时间窗内的磁盘写入"也会让这里
         为真，覆盖"agent 刚写完、结果还没送达"的瞬间。
+
+        读的是 observe/reset 时算好的计数：这条路径每次 diff 状态变化都会
+        问一次，遍历整份标签是白花的 O(行数)。
         """
         with self._lock:
-            return any(label == OWNER_AGENT for label in self._labels)
+            return self._agent_lines > 0
 
     def counts(self):
         '''当前标签的分布（测试用）。'''

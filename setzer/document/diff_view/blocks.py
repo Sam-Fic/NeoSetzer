@@ -116,8 +116,14 @@ def locate_change(change, current_text):
     定位规则（宁可不做，也不改错地方）：
     1. `new_text` 非空 → 找它的全部出现位置；必须**唯一**命中才返回。
     2. `new_text` 为空（纯删除块）→ 用 `old_text` 的上下文无法定位，
-       此时用行号插入点。
-    3. 任何一步不唯一/越界 → None，调用方给失败反馈。
+       此时用行号插入点，但只在**整行删除**时才认：old_text 自带换行
+       （多行被删），或 compare 指向的那一行现在已经是空的。行中删除
+       没有列号，插到行首就是把旧文本塞进别人的行里——直接拒绝，与
+       `synthetic_change_edit` 同一把尺子。
+    3. 任何一步不唯一/越界/无法确认 → None，调用方给失败反馈。
+
+    行号是 compare 那一刻的坐标，用户在这之后插删过行就会漂移，所以
+    纯删除这条路径**只认"能自证"的形态**（整行），其余一律不做。
     '''
     new_text = change.get('new_text') or ''
     if new_text:
@@ -130,15 +136,27 @@ def locate_change(change, current_text):
             return None
         return first, first + len(needle)
 
-    # 纯删除：在当前正文里没有可搜索的新文本，只能按行号插入回旧文本。
+    # 纯删除：在当前正文里没有可搜索的新文本，只能按行号插回旧文本。
+    # 只认整行删除（见 docstring）：行中删除没有列号，行号又可能已经漂移，
+    # 插到行首等于把旧文本塞进别人的行里。
     line = change.get('line')
     if not isinstance(line, int) or isinstance(line, bool) or line < 1:
         return None
+    old_text = change.get('old_text') or ''
     lines = current_text.split('\n')
-    index = min(line - 1, len(lines))
+    index = line - 1
+    if index >= len(lines):
+        # 行号已经超出当前正文：正文被删改过，行号不可信（越界插入还会
+        # 丢掉行分隔符）。宁可不做。
+        return None
     offset = 0
     for preceding in lines[:index]:
         offset += len(preceding) + 1
+    # 整行删除有两种自证形态：旧文本自己以换行收尾（多行被删），或
+    # compare 指向的那一行现在已经是空的。两者都不成立就是行中删除。
+    whole_line = old_text.endswith('\n') or old_text.endswith('\r')
+    if not whole_line and lines[index].strip():
+        return None
     return offset, offset
 
 
@@ -184,9 +202,9 @@ def synthetic_change_edit(change, current_text):
     规则：
       * new_text 非空：只在 change['line'] 那一行内找唯一命中；行内没有
         或有多处时，退回"全文唯一命中"。仍不唯一则返回 None。
-      * new_text 为空（纯删除）：只有整行删除（old_text 含换行 / 目标行为空）
-        才敢在行首插回；行中删除没有列号，直接拒绝——宁可不给临时预览，
-        也不合成一份错位的旧稿。
+      * new_text 为空（纯删除）：只有整行删除（old_text 以换行收尾 /
+        目标行为空）才敢在行首插回；行中删除没有列号，直接拒绝——宁可
+        不给临时预览，也不合成一份错位的旧稿。
     '''
     new_text = change.get('new_text') or ''
     if new_text:
@@ -212,7 +230,10 @@ def synthetic_change_edit(change, current_text):
         return None
     line_start, line_end = bounds
     whole_line = not current_text[line_start:line_end].strip()
-    if '\n' in old_text or '\r' in old_text or whole_line:
+    # 与 locate_change 同一把尺子：old_text 必须以换行收尾（多行被删），或
+    # 目标行现在是空的。'a\nb' 这种不含尾换行的"多行"插到行首会把后面的
+    # 行接在它尾巴上，同样是错位。
+    if old_text.endswith('\n') or old_text.endswith('\r') or whole_line:
         return line_start, line_start
     return None
 

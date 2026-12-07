@@ -428,7 +428,7 @@ class QueryAndShowTest(unittest.TestCase):
             diff._query_and_show(FakeSession(stdout=json.dumps(payload)), hash('ai_edit'), '/tmp/e2e-diff/main.pdf')
         glib.idle_add.assert_not_called()
 
-    def test_stale_reruns_after_finish(self):
+    def test_stale_reruns_on_main_loop_after_finish(self):
         payload = {'pdf': '/tmp/x.pdf', 'pages': 1, 'changes': [], 'errors': []}
         diff = make_diff(text='ai_edit')
         diff.arm_baseline('/tmp/base.tex', 'baseline text')
@@ -439,11 +439,18 @@ class QueryAndShowTest(unittest.TestCase):
         with mock.patch.object(phitex_compare, 'baseline_matches', return_value=False), \
              mock.patch.object(diff_review_module.PhitexSession, 'supports_compare',
                                return_value=True), \
-             mock.patch.object(diff_review_module.threading, 'Thread') as thread, \
-             mock.patch.object(diff_review_module, 'GLib'):
+             mock.patch.object(diff_review_module, 'GLib') as glib:
             diff._query_and_show(FakeSession(stdout=json.dumps(payload)), hash('ai_edit'), '/tmp/e2e-diff/main.pdf')
-            # 查询结束后 _stale 触发一次补跑（diff_after_build 再起线程）。
-            self.assertEqual(thread.call_count, 1)
+            # 两次投递：交付结果 + 补跑。补跑**不能**在工作线程里直接调
+            # diff_after_build（它要读 GtkTextBuffer、会碰 preview 的 widget）。
+            self.assertEqual(glib.idle_add.call_count, 2)
+            retry_callback = glib.idle_add.call_args.args[0]
+            self.assertIs(retry_callback, diff._retry_after_build)
+            # 回调必须是一次性的（返回 False）：diff_after_build 的结果码是
+            # truthy 字符串，直接交给 idle_add 会被 GLib 反复重跑。
+            with mock.patch.object(diff_review_module.threading, 'Thread') as thread:
+                self.assertFalse(retry_callback('/tmp/e2e-diff/main.pdf'))
+            thread.assert_called_once()
 
 
 class FailedResultTest(unittest.TestCase):

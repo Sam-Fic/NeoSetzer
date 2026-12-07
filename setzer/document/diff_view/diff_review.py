@@ -95,6 +95,11 @@ DIFF_ACCEPTED_QUEUED = 'accepted-queued'  # 临时预览激活，全量比较让
 # （最多是把一处人工改动标成 agent，只影响 toast 是否弹出，不影响 diff 内容）。
 AGENT_ACTIVITY_WINDOW_S = 30 * 60
 
+# 整棵源码树指纹的复用窗口。增量构建每十几毫秒跑一轮门控，而
+# source_fingerprint 要读主文件 + 递归 include 的全文并 sha256；主文件没动
+# 时在这个窗口内直接复用旧值（详见 _project_signature）。
+PROJECT_FINGERPRINT_TTL_S = 0.25
+
 
 class DiffReview(object):
     '''每文档一个；由 BuildSystem 在构建成功后调用。'''
@@ -114,14 +119,25 @@ class DiffReview(object):
         # 基线武装时刻的文件名与文档目录：会话恢复时据此判断基线还能不能
         # 用（文档被另存为/移动后，旧快照指向的是另一个文件）。
         self.baseline_filename = None
+        # 用户显式清过基线（Clear baseline）：此后**不再**自动取 HEAD。
+        # 没有它，用户刚按下"清除基线"，下一次进出 Diff 档位就被
+        # ensure_default_baseline 悄悄重新武装，显式意图被覆盖。
+        # 显式 arm_baseline（Set baseline / AI 发送 / 对比 HEAD）会复位它。
+        self._auto_baseline_suppressed = False
         self._lock = threading.Lock()
         self._running = False
+        # 外部调用方（Git 页 PDF diff）占用 JOB-diff session 的占位标记。
+        # 见 begin_external_compare / end_external_compare。
+        self._external_compare = False
         # compare 比构建慢时，在跑的查询结束后补一次。
         self._stale = False
         self._shutdown = False
         # 上次成功 compare 时的正文 hash：同一文本不重复查询（自动构建会
         # 在 AI 编辑后连着跑好几轮，没有这条守卫每轮都白跑一次 compare）。
         self._last_compared_text = None
+        # 整棵源码树指纹的缓存：(stat 键, 指纹, 采样时刻)。见
+        # _project_signature。
+        self._project_signature_cache = None
         # 全量结果的独立缓存：临时预览会再跑一次 compare，而 PhiTeX 的
         # JOB-diff.pdf 是固定路径、会被覆写。_full_result 里的 pdf 必须
         # 是复制到系统临时目录的副本，切回 Full 时才能和矩形一起还原。
@@ -138,6 +154,9 @@ class DiffReview(object):
         self._accepted_pdf_filename = None
         self._accepted_reference = None
         self._accepted_reference_is_temp = False
+        # 已交付的临时预览请求键 (签名, 接受集合)。相同请求不重排——没有它，
+        # 切回 Full 再切回来（或构建重跑）会重复跑一次合成 compare。
+        self._accepted_delivered_key = None
         # 归属账本：记录"哪些行是谁改的"，见 provenance.py。仅用于给
         # compare 的 changes 标注 owner，不参与"要不要 compare"。
         self.ledger = ProvenanceLedger()
@@ -206,6 +225,10 @@ class DiffReview(object):
         '''
         if self._shutdown or self.baseline_ref is not None:
             return False
+        if getattr(self, '_auto_baseline_suppressed', False):
+            # 用户显式清过基线：不要悄悄替他重新武装（见 __init__）。
+            # 想回到"跟着 Git 动"就显式按一次 Set baseline / 对比 HEAD。
+            return False
         filename = self.document.get_filename()
         if not filename:
             return False
@@ -268,10 +291,12 @@ class DiffReview(object):
         untracked = text is None
         if text is None:
             text = ''
-        # 那些改动已经进了提交，针对它们的"接受"记录不再有意义。
-        preview = getattr(self.document, 'preview', None)
-        if preview is not None:
-            preview.diff_accepted_blocks = set()
+        # 这里**故意不清** diff_accepted_blocks：块指纹是
+        # sha1(kind + old_text + new_text + occurrence)，基线前移后受影响的
+        # 块 old_text 变了，指纹自然失效（重新出现）；没受影响的块指纹不变，
+        # 用户对它们的审阅进度该保住。全量清空会把"跟这次提交无关、用户已
+        # 看过"的块重新弹出来，逼人再审一遍。孤儿 ID（改动已进提交、块消失）
+        # 无害：split_accepted 只认当前结果里的块，load/dump 会去重。
         self.arm_baseline(commit, text, source=BASELINE_GIT)
         # arm_baseline 对 git 通道不重算这个标记；用取文本时的判断结果，
         # 而不是 text == ''（文件本身就是空的时候不该被说成"未跟踪"）。
@@ -308,6 +333,8 @@ class DiffReview(object):
         if source != BASELINE_GIT:
             # 非 git 通道没有"文件是否在提交里"这回事。
             self.baseline_file_untracked = False
+        # 显式武装（Set baseline / AI 发送 / 对比 HEAD）：解除"别自动取基线"。
+        self._auto_baseline_suppressed = False
         self.baseline_ref = ref
         self.baseline_text = text
         self.baseline_source = source
@@ -317,6 +344,7 @@ class DiffReview(object):
         self._cleanup_accepted_reference()
         self._accepted_generation = getattr(self, '_accepted_generation', 0) + 1
         self._accepted_pending = False
+        self._accepted_delivered_key = None
         self.ledger.reset(text)
         # 基线换新后，临时预览缓存已作废。是否立即重排由 presenter 的统一
         # 刷新路径决定（arm_baseline 的调用方都会踢一次刷新），这里不再
@@ -343,11 +371,14 @@ class DiffReview(object):
         self.baseline_source = None
         self.baseline_filename = None
         self.baseline_file_untracked = False
+        # 显式清除：此后不再自动取 HEAD，直到用户显式武装一次基线。
+        self._auto_baseline_suppressed = True
         self._last_compared_text = None
         self._discard_full_result()
         self._accepted_preview_active = False
         self._accepted_generation += 1
         self._accepted_pending = False
+        self._accepted_delivered_key = None
         self._cleanup_accepted_reference()
         self.ledger.reset(None)
         if isinstance(ref, str) and os.path.isabs(ref):
@@ -373,6 +404,7 @@ class DiffReview(object):
         self._accepted_preview_active = False
         self._accepted_generation += 1
         self._accepted_pending = False
+        self._accepted_delivered_key = None
         self._cleanup_accepted_reference()
         self.ledger.reset(None)
 
@@ -418,12 +450,14 @@ class DiffReview(object):
         '''
         if self._shutdown:
             return
-        # 账本无条件记账（即使还没基线）：它同时是"这一轮文档被谁改了"的
-        # 唯一事实来源，预先观察能让随后取的基线起点更准。
+        if self.baseline_ref is None:
+            # 没有基线时账本不记账：arm_baseline 会 reset 掉此前所有观察
+            # （新基线是新起点），预观察的结果一行也留不下，却要付一整轮
+            # 全文 difflib。键入侧同理（_on_typed_lines 无基线时直接返回）。
+            return DIFF_NO_BASELINE
+        # 账本记账必须在 ChangeHighlight 消费脏行之前取走（见 docstring）。
         text = self.document.get_all_text()
         self.ledger.observe(text, agent_in_flight=self.agent_in_flight())
-        if self.baseline_ref is None:
-            return DIFF_NO_BASELINE
         if not PhitexSession.supports_compare():
             # 没有排版级 compare 就**不提供** Diff：档次位在 UI 侧已经置灰，
             # 这里再兜一层（引擎可能刚被切走）。不做文本降级——文本 diff
@@ -473,24 +507,55 @@ class DiffReview(object):
         base = self._hash_text(text)
         if self.baseline_source != BASELINE_GIT:
             return base
+        return (base, self._project_signature())
+
+    def _project_signature(self):
+        '''整棵源码树的内容指纹（git 基线用），带 (mtime, 尺寸, TTL) 缓存。
+
+        source_fingerprint 要读主文件 + 递归 include 的全文并 sha256，而
+        增量构建每十几毫秒就跑一轮门控——每轮都读整棵树太贵。主文件没动
+        且距上次计算不足 PROJECT_FINGERPRINT_TTL_S 时直接复用旧值：子文件
+        的改动最多晚一个 TTL 才被签名捕获，而签名只影响"这一轮要不要
+        compare"，下一轮构建就会补上。
+        '''
         main = self._main_filename()
+        if not main:
+            return None
+        now = time.monotonic()
+        try:
+            stat = os.stat(main)
+            key = (main, stat.st_mtime_ns, stat.st_size)
+        except OSError:
+            key = (main, None, None)
+        cached = self._project_signature_cache
+        if (cached is not None and cached[0] == key
+                and now - cached[2] < PROJECT_FINGERPRINT_TTL_S):
+            return cached[1]
         try:
             from setzer.document.build_system.shadow_synctex.shadow_synctex import (
                 source_fingerprint)
-            project = source_fingerprint(main) if main else None
+            project = source_fingerprint(main)
         except Exception:
             project = None
-        return (base, project)
+        self._project_signature_cache = (key, project, now)
+        return project
 
     def _end_refresh(self):
-        '''撤掉预览上的"刷新中"提示（compare 不会发生时也要撤）。'''
+        '''撤掉预览上的"刷新中"提示（compare 不会发生时也要撤）。
+
+        文档正在销毁时（shutdown 之后）不碰 preview：这条路径会从后台线程
+        的收尾分支被调用，而 preview 随文档一起拆掉，回调里动已销毁的
+        widget 是段错误级别的事故。shutdown 之后那行提示本来也没有读者。
+        '''
+        if self._shutdown:
+            return
         preview = getattr(self.document, 'preview', None)
         if preview is not None:
             preview.end_diff_refresh()
 
     def _spawn_query(self, session, text_hash, pdf_filename):
         with self._lock:
-            if self._running:
+            if self._running or self._external_compare:
                 self._stale = True
                 return
             self._running = True
@@ -498,21 +563,63 @@ class DiffReview(object):
                          args=(session, text_hash, pdf_filename),
                          daemon=True).start()
 
+    def begin_external_compare(self):
+        '''外部调用方（Git 页的「工作区 vs HEAD」PDF diff）要占用 JOB-diff。
+
+        这个 session 是共用的：并发 compare 会互相污染，所以占位期间
+        is_query_running() 报 True（别人不会并发发起），且 stop_compare()
+        不动作（否则关 Diff 视图 / 关文档会把在途的 git compare 掐掉，git
+        页只拿到一个失败结果再兜底文本 diff）。
+
+        返回 False 表示当前已有在途查询，调用方必须放弃（走兜底）。
+        配对调用 end_external_compare()，否则占位永久不释放。
+        '''
+        with self._lock:
+            if self._running or self._external_compare:
+                return False
+            self._external_compare = True
+        return True
+
+    def end_external_compare(self):
+        '''释放 begin_external_compare() 的占位（幂等），并补跑被挡住的那轮。
+
+        被占位挡下的请求都记在 _stale / _accepted_pending 里；不补跑的话它们
+        要等下一次自动构建才有机会重算（合成预览尤其明显：键没变就永远不
+        重排）。补跑走 idle，且此时基线已被 disarm，不会覆盖 Git 页的结果。
+        '''
+        with self._lock:
+            if not self._external_compare:
+                return
+            self._external_compare = False
+            deferred = self._stale or self._accepted_pending
+            self._stale = False
+            self._accepted_pending = False
+        if deferred and not self._shutdown:
+            GLib.idle_add(self._retry_after_build, self._accepted_pdf_filename)
+
     def is_query_running(self):
-        '''是否有在途 compare 查询（主线程读；_running 只在主线程写）。
+        '''是否有在途 compare 查询（主线程读）。
 
         Git 页的 PDF diff（REV='HEAD'）复用同一个 JOB-diff session——该
         session 语义下并发 compare 互相污染，故 git 路径发起前先查此标志，
-        在途时兜底文本 diff。'''
-        return self._running
+        在途时兜底文本 diff。begin_external_compare() 的占位也算在途。
+
+        注意 _running 由后台线程在 finally 里写、主线程在发起前写：这里是
+        跨线程读，没有锁保护（加锁会让每帧状态查询都抢一次互斥锁）。它只被
+        用作"要不要走兜底"的启发式判断，最坏情况是 git 页多跑一次文本 diff
+        或少跑一次——两者都有正确兜底，不存在改坏文档的路径。'''
+        return self._running or self._external_compare
 
     def stop_compare(self):
         '''结束 PhiTeX 的 JOB-diff 旁路构建（用户关闭视图 / 文档关闭）。
 
         后台线程跑：compare_stop 是一条子进程调用，不该卡主线程；watch
         可能已经死了，PhiTeX 对"没在 diff"返回 exit 0，无脑调安全。
+
+        外部占位（begin_external_compare）期间不动作：那道 compare 不是
+        本对象发的，掐掉它只会让 Git 页拿到一个假失败。
         '''
-        if self._shutdown:
+        if self._shutdown or self._external_compare:
             return
         session = self._get_session()
         if session is None:
@@ -526,6 +633,7 @@ class DiffReview(object):
         self._accepted_preview_active = False
         self._accepted_generation += 1
         self._accepted_pending = False
+        self._accepted_delivered_key = None
         self._discard_full_result()
         self._cleanup_accepted_reference()
         try:
@@ -604,7 +712,8 @@ class DiffReview(object):
             # 让主线程统一决策。
             GLib.idle_add(self._show, result)
         else:
-            # 文档已关：没有主线程回调可等，直接收尾。
+            # 文档已关：没有主线程回调可等，直接收尾（_end_refresh 自己会
+            # 因 _shutdown 而不碰 preview）。
             self._end_refresh()
         if retry:
             if self._accepted_preview_active:
@@ -612,7 +721,23 @@ class DiffReview(object):
                 # diff_after_build（accepted 模式会被冻结）。
                 self._accepted_pending = True
             else:
-                self.diff_after_build(pdf_filename)
+                # 补跑必须回主线程：diff_after_build 会读 GtkTextBuffer
+                # （get_all_text）并可能触发 preview 的 widget 回调，在子线程
+                # 里做这些是未定义行为。compare 首跑秒级、增量构建十几毫秒，
+                # 这条分支基本每轮都会走到。
+                GLib.idle_add(self._retry_after_build, pdf_filename)
+
+    def _retry_after_build(self, pdf_filename):
+        '''idle 回调里补跑一次构建门控（恒返回 False：一次性回调）。
+
+        不能直接把 diff_after_build 交给 idle_add——它返回的是结果码字符串
+        （'started' / 'identical' …），truthy 会被 GLib 当成"继续重复调用"，
+        于是每一轮主循环都再跑一次 compare。
+        '''
+        if self._shutdown:
+            return False
+        self.diff_after_build(pdf_filename)
+        return False
 
     def _full_compare(self, session, reference=None):
         '''跑一次全量 compare；返回 (result, compared)。零改动时 result=None。'''
@@ -766,6 +891,8 @@ class DiffReview(object):
         self._accepted_preview_active = active
         self._accepted_generation += 1
         self._accepted_pending = False
+        # 开关状态变了：上一次交付的键不再对应当前请求，必须重新排一次。
+        self._accepted_delivered_key = None
         if not active:
             self._cleanup_accepted_reference()
 
@@ -792,15 +919,25 @@ class DiffReview(object):
                 or generation != self._accepted_generation
                 or self.baseline_ref is None):
             return False
-        with self._lock:
-            if self._running:
-                # 已有 compare（全量或临时）在跑：结束后由结果回调补一轮。
-                self._accepted_pending = True
-                return False
-            self._running = True
+        # 签名前置到加锁之前：_compare_signature 在 git 基线下要读整棵源码树，
+        # 不该在持有 compare 互斥锁时做。
         text = self.document.get_all_text()
         signature = self._compare_signature(text)
         accepted = self.accepted_blocks()
+        key = (signature, frozenset(accepted))
+        if key == self._accepted_delivered_key:
+            # 正文与接受集合都没变：上一份合成结果仍然有效。自动构建连着跑
+            # 时 diff_after_build 每轮都会排队一次重排，而合成 compare 是秒级
+            # 子进程（git 通道还要 write_git_snapshot 的一串 git 调用），
+            # 重排出一份一模一样的结果纯属浪费。
+            return False
+        with self._lock:
+            if self._running or self._external_compare:
+                # 已有 compare（全量或临时）在跑：结束后由结果回调补一轮。
+                # 外部占位（Git 页 PDF diff）同理：JOB-diff session 不能并发。
+                self._accepted_pending = True
+                return False
+            self._running = True
         pdf_filename = self._accepted_pdf_filename
         preview = getattr(self.document, 'preview', None)
         if preview is not None:
@@ -808,12 +945,12 @@ class DiffReview(object):
             preview.add_change_code('diff_state_changed')
         threading.Thread(
             target=self._accepted_query_and_show,
-            args=(generation, signature, accepted, pdf_filename),
+            args=(generation, signature, accepted, pdf_filename, key),
             daemon=True).start()
         return True
 
     def _accepted_query_and_show(self, generation, text_hash, accepted,
-                                 pdf_filename):
+                                 pdf_filename, key=None):
         result = None
         reference = None
         reference_is_temp = False
@@ -844,7 +981,7 @@ class DiffReview(object):
             GLib.idle_add(self._show_accepted_failure, generation, failure)
         else:
             GLib.idle_add(self._show_accepted, generation, result,
-                          reference, reference_is_temp)
+                          reference, reference_is_temp, key)
         if pending and self._accepted_preview_active:
             GLib.idle_add(self._start_accepted_from_idle)
 
@@ -852,17 +989,25 @@ class DiffReview(object):
         '''返回 (result, reference, reference_is_temp, failure)。'''
         if self._shutdown:
             return None, None, False, 'shutdown'
-        if self._full_signature != text_hash:
+        if (self._full_signature != text_hash
+                or not getattr(self, '_full_pdf_preserved', True)):
+            # 缓存缺失，或上次 PDF 复制失败（缓存里的 pdf 指向随时会被覆写的
+            # JOB-diff.pdf）：两种情况都重跑一次全量 compare，后者顺便重试
+            # 复制。只判 signature 会让"复制失败"变成永久死局——合成预览
+            # 每次都失败，直到正文再变。
             full_result, compared = self._full_compare(session)
             if not compared:
                 return None, None, False, 'compare'
-            self._last_compared_text = text_hash
             if not self._cache_full_result(full_result, text_hash):
+                # PDF 没能复制：缓存里的 full_result 指向的是随时会被下一次
+                # compare 覆写的 JOB-diff.pdf，不能留着当"已就绪"。同时不能
+                # 记 _last_compared_text——否则 Full 路径会一直认为"这轮已出过
+                # 结果"而不再重试，用户再也拿不回可用的全量 diff。
+                self._discard_full_result()
                 return None, None, False, 'pdf-copy'
+            self._last_compared_text = text_hash
         else:
             full_result = self._full_result
-            if not getattr(self, '_full_pdf_preserved', True):
-                return None, None, False, 'pdf-copy'
         if self._shutdown:
             return None, None, False, 'shutdown'
         full_changes = (full_result or {}).get('changes') or []
@@ -984,7 +1129,8 @@ class DiffReview(object):
             return None, False, 'snapshot'
         return path, True, None
 
-    def _show_accepted(self, generation, result, reference, reference_is_temp):
+    def _show_accepted(self, generation, result, reference, reference_is_temp,
+                       key=None):
         if (self._shutdown or not self._accepted_preview_active
                 or generation != self._accepted_generation):
             if reference_is_temp and reference:
@@ -999,6 +1145,8 @@ class DiffReview(object):
         self._cleanup_accepted_reference()
         self._accepted_reference = reference if reference_is_temp else None
         self._accepted_reference_is_temp = bool(reference_is_temp)
+        # 记下这份结果对应的 (签名, 接受集合)：相同请求不再重排。
+        self._accepted_delivered_key = key
         anchor = self._visible_block_id(preview)
         preview.set_diff_result(result)
         # 新结果的列表少/多一块：按原锚块把导航下标找回来，避免接受最后
@@ -1012,6 +1160,8 @@ class DiffReview(object):
         if (self._shutdown or not self._accepted_preview_active
                 or generation != self._accepted_generation):
             return False
+        # 失败不记"已交付"：下一次请求必须真的重试。
+        self._accepted_delivered_key = None
         preview = getattr(self.document, 'preview', None)
         if preview is None:
             return False

@@ -93,14 +93,50 @@ class LocateChangeTest(unittest.TestCase):
         item = change(old='old', new='dup')
         self.assertIsNone(blocks.locate_change(item, 'dup\ndup'))
 
-    def test_pure_delete_uses_line_insertion_point(self):
+    def test_pure_delete_of_whole_line_uses_line_insertion_point(self):
+        '''整行删除（compare 指向的那一行现在是空的）：可以按行号插回。'''
         item = change(kind='del', old='removed', new='', line=2)
-        text = 'one\nthree'
+        text = 'one\n\nthree'
         position = blocks.locate_change(item, text)
         self.assertIsNotNone(position)
         start, end = position
         self.assertEqual(start, end)
         self.assertEqual(text[:start], 'one\n')
+
+    def test_pure_delete_of_last_line_appends(self):
+        '''文末整行被删（正文以换行收尾，compare 指向的空行就是删除点）。'''
+        item = change(kind='del', old='removed', new='', line=2)
+        text = 'one\n'
+        position = blocks.locate_change(item, text)
+        self.assertIsNotNone(position)
+        self.assertEqual(position[0], position[1])
+        self.assertEqual(text[:position[0]], 'one\n')
+
+    def test_pure_delete_with_multiline_old_text_is_allowed(self):
+        '''old_text 以换行收尾（多行被删）：形态自证，按行号插回。'''
+        item = change(kind='del', old='a\nb\n', new='', line=2)
+        text = 'one\nthree'
+        position = blocks.locate_change(item, text)
+        self.assertIsNotNone(position)
+        self.assertEqual(text[:position[0]], 'one\n')
+
+    def test_pure_delete_inside_a_line_is_refused(self):
+        '''行中删除没有列号：插到行首会把旧文本塞进别人的行里，必须拒绝。'''
+        item = change(kind='del', old='removed', new='', line=2)
+        text = 'one\nthree'
+        self.assertIsNone(blocks.locate_change(item, text))
+
+    def test_pure_delete_with_out_of_range_line_is_refused(self):
+        '''行号超出当前正文：正文被删改过，行号不可信。'''
+        item = change(kind='del', old='removed', new='', line=9)
+        text = 'one\nthree'
+        self.assertIsNone(blocks.locate_change(item, text))
+
+    def test_pure_delete_past_last_line_is_refused(self):
+        '''正文没有结尾换行时，"文末之后"没有可自证的插入点。'''
+        item = change(kind='del', old='removed', new='', line=2)
+        text = 'one'
+        self.assertIsNone(blocks.locate_change(item, text))
 
 
 class RejectionEditTest(unittest.TestCase):

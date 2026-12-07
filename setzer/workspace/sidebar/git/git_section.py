@@ -712,10 +712,16 @@ class GitSection(object):
             return True
         # 未保存的缓冲区不在磁盘态里，diff 会漏；先落盘（与提交同一纪律）。
         self._save_open_documents()
+        diff_review = getattr(document.build_system, 'diff_review', None)
+        begin = getattr(diff_review, 'begin_external_compare', None) if diff_review else None
+        if callable(begin) and not begin():
+            # 占位失败说明已有在途 compare：JOB-diff session 不能并发，
+            # 走文本 diff 兜底。此时还没 disarm，Diff 视图保持原状。
+            return False
         # 解除 Diff 武装：防止后续自动构建触发的 compare 覆盖本次 git diff
         # 结果（两者共用 preview 的 diff 槽位）。disarm 不打断 JOB-diff——
-        # 紧接着的 git compare 正要用它。
-        diff_review = getattr(document.build_system, 'diff_review', None)
+        # 紧接着的 git compare 正要用它。占位（begin_external_compare）则
+        # 保证在途的 git compare 不会被关视图 / 关文档的 stop_compare 掐掉。
         if diff_review is not None:
             diff_review.disarm()
         self._pdf_diff_running = True
@@ -735,6 +741,13 @@ class GitSection(object):
 
     def _on_pdf_diff_done(self, document, entry, returncode, stdout):
         self._pdf_diff_running = False
+        # 先释放 JOB-diff 占位：之后 stop_compare / 新 compare 才能正常工作。
+        build_system = getattr(document, 'build_system', None)
+        diff_review = getattr(build_system, 'diff_review', None) if build_system else None
+        if diff_review is not None:
+            end = getattr(diff_review, 'end_external_compare', None)
+            if callable(end):
+                end()
         payload = phitex_compare.parse_compare_json(stdout)
         failed = (payload is None
                   or phitex_compare.compare_failed(payload)
@@ -766,6 +779,11 @@ class GitSection(object):
             'errors': payload.get('errors') or [],
             'failed': False,
             'source': 'git',
+            # 比的是哪个版本：弹窗的「Typeset」裁剪图要拿它重跑
+            # `session png --compare`。这里**不能**省：发起前 disarm() 已经
+            # 把 diff_review.baseline_ref 清空了，缺这个键 _make_crop_provider
+            # 会取不到基线，弹窗里永远只有文本、没有排版图。
+            'reference': 'HEAD',
             # 归属：Git 对比的是"工作区 vs HEAD"，变更来源是编辑器之外的
             # 历史——按账本判定会全落到 unknown，但至少要给出这个键，让
             # 下游不必分支（缺键时 UI 会显示"未标注"，与这里一致）。

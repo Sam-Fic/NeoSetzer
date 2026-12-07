@@ -49,6 +49,20 @@ class GitPdfDiffWiringTest(unittest.TestCase):
         # 旧字段名 baseline_path 已不存在于 DiffReview：残留写法是空操作。
         self.assertNotIn('diff_review.baseline_path', self.source)
 
+    def test_external_compare_bracket(self):
+        '''git compare 必须用 begin/end_external_compare 占住 JOB-diff session。
+
+        光靠 disarm 不够：disarm 只阻止**新** compare 发起，而在途的 git
+        compare 仍会被关 Diff 视图 / 关文档触发的 stop_compare 掐掉，本页
+        拿到一个假失败再兜底文本 diff。占位必须在 compare 之前拿到、之后
+        释放（缺了释放会让 JOB-diff 永久不可用）。
+        '''
+        begin = self.index('begin_external_compare')
+        compare = self.index("session.compare('HEAD'")
+        end = self.index('end_external_compare')
+        self.assertLess(begin, compare)
+        self.assertLess(compare, end)
+
     def test_result_carries_git_source(self):
         '''交付的 result 必须带 source='git'（toast 靠它早退）。'''
         source_marker = self.index("'source': 'git'")
@@ -58,6 +72,14 @@ class GitPdfDiffWiringTest(unittest.TestCase):
     def test_failed_flag_mirrors_diff_shape(self):
         '''result 与 DiffReview 同形状：failed 键必须在（diff_result_usable 依赖）。'''
         self.assertIn("'failed'", self.source)
+
+    def test_result_carries_reference(self):
+        '''result 必须带 reference：弹窗的 Typeset 裁剪图靠它重跑 png。
+
+        发起前 disarm() 已清空 diff_review.baseline_ref，缺这个键
+        _make_crop_provider 取不到基线，弹窗里永远只有文本没有排版图。
+        '''
+        self.assertIn("'reference': 'HEAD'", self.source)
 
     def test_file_rows_are_activatable(self):
         '''文件行必须显式 set_activatable(True)：AdwPreferencesRow 默认 False，

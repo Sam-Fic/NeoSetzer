@@ -274,7 +274,13 @@ class PinnedBaselineTest(unittest.TestCase):
             # 幂等：同一提交再问一次不该动。
             self.assertFalse(review.refresh_git_baseline())
 
-    def test_commit_clears_accepted_blocks(self):
+    def test_commit_keeps_accepted_blocks(self):
+        """提交前移**不清**已接受集合：指纹自己会失效。
+
+        基线前移后，受影响的块 old_text 变了 → 指纹变 → 重新出现；没受
+        影响的块指纹不变 → 审阅进度保住。全量清空会逼用户重审一遍与本次
+        提交无关的改动。
+        """
         with tempfile.TemporaryDirectory() as directory:
             git = self._repo(directory)
             main = os.path.join(directory, 'main.tex')
@@ -285,15 +291,56 @@ class PinnedBaselineTest(unittest.TestCase):
 
             review = self._review(main)
             review.ensure_default_baseline()
-            review.document.preview.diff_accepted_blocks = {'stale'}
+            review.document.preview.diff_accepted_blocks = {'still-relevant'}
             with open(main, 'w', encoding='utf-8') as handle:
                 handle.write('v2\n')
             git('add', '-A')
             git('commit', '-qm', 'c2')
 
             review.refresh_git_baseline()
-            # 那些改动进了提交，"接受过"的记录没有意义了。
-            self.assertEqual(review.document.preview.diff_accepted_blocks, set())
+            self.assertEqual(review.document.preview.diff_accepted_blocks,
+                             {'still-relevant'})
+
+    def test_cleared_baseline_is_not_auto_rearmed(self):
+        """显式 Clear baseline 之后，再进 Diff 档不该被悄悄重新武装。
+
+        审计发现的缺陷：presenter 每次进 Diff 档都调 ensure_default_baseline，
+        于是"我刚清了基线"在切一次档位后就被覆盖回 HEAD——显式意图失效。
+        显式 arm_baseline（Set baseline / AI 发送 / 对比 HEAD）才解除抑制。
+        """
+        with tempfile.TemporaryDirectory() as directory:
+            git = self._repo(directory)
+            main = os.path.join(directory, 'main.tex')
+            with open(main, 'w', encoding='utf-8') as handle:
+                handle.write('v1\n')
+            git('add', '-A')
+            git('commit', '-qm', 'c1')
+
+            review = self._review(main)
+            # clear_baseline → stop_compare 会取 build_system；给它一个没有
+            # latex builder 的桩，避免真的起子进程。
+            review.build_system = mock.Mock()
+            review.build_system.builders = {}
+            review._accepted_preview_active = False
+            review._accepted_generation = 0
+            review._accepted_pending = False
+            review._accepted_delivered_key = None
+            review._auto_baseline_suppressed = False
+            review.baseline_file_untracked = False
+
+            self.assertTrue(review.ensure_default_baseline())
+            review.clear_baseline()
+            self.assertIsNone(review.baseline_ref)
+
+            # 切一次档位：不再自动取 HEAD。
+            self.assertFalse(review.ensure_default_baseline())
+            self.assertIsNone(review.baseline_ref)
+
+            # 显式武装一次：抑制解除，之后又能自动取了。
+            review.arm_baseline('/tmp/snapshot.tex', 'v1\n', source='manual')
+            self.assertFalse(review._auto_baseline_suppressed)
+            review.clear_baseline()
+            self.assertFalse(review.ensure_default_baseline())
 
     def test_manual_baseline_is_not_advanced(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -571,14 +618,18 @@ class DescribeRevertTest(unittest.TestCase):
             self.assertFalse(review.describe_revert(None)['available'])
 
 
-class AcceptResetsOnCommitTest(unittest.TestCase):
-    """「接受」是审阅进度：提交之后，那些改动不再是待审内容。
+class AcceptSurvivesCommitTest(unittest.TestCase):
+    """「接受」是审阅进度：基线前移**不清**接受集合，靠指纹自己失效。
 
-    因此基线前移时清掉接受记录——否则新基线下的改动可能沿用旧指纹，
-    出现"明明没看过却已被标记接受"的错配。
+    旧实现基线前移时全量清空接受记录，理由是"新基线下的改动可能沿用旧
+    指纹"。但指纹是内容寻址的（kind + old_text + new_text + occurrence）：
+    提交前移后，受影响的块 old_text 变了 → 指纹变 → 重新出现；没受影响的
+    块指纹不变 → 审阅进度该保住。全量清空会逼用户重审一遍与本次提交无关
+    的改动。孤儿 ID（改动已进提交、块消失）无害：split_accepted 只认当前
+    结果里的块，load/dump 会去重。
     """
 
-    def test_commit_clears_accepted_progress(self):
+    def test_commit_keeps_accepted_progress(self):
         with tempfile.TemporaryDirectory() as directory:
             subprocess.run(['git', 'init', '-q', directory], check=True)
             main = os.path.join(directory, 'main.tex')
@@ -613,4 +664,5 @@ class AcceptResetsOnCommitTest(unittest.TestCase):
             git('commit', '-qm', 'c2')
 
             self.assertTrue(review.refresh_git_baseline())
-            self.assertEqual(review.document.preview.diff_accepted_blocks, set())
+            self.assertEqual(review.document.preview.diff_accepted_blocks,
+                             {'block-a'})
