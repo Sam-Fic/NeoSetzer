@@ -70,6 +70,8 @@ _AI_FROM_PDF = _load_method('_ai_from_pdf')
 _SETTLE = _load_method('_ai_annotate_when_view_settled')
 _DOC_FOR_MAPPING = _load_method('_document_for_mapping')
 _ANCHOR_RECT = _load_method('_annotation_anchor_rect')
+_ANCHOR_TARGET = _load_method('_annotation_anchor_target')
+_PDF_CANVAS_RECT = _load_method('_pdf_anchor_canvas_rect')
 _REANCHOR = _load_method('_ai_reanchor_annotation_popover')
 _PDF_ANCHOR = _load_method('_pdf_annotation_anchor')
 _VALID_PDF_ANCHOR = _load_method('_valid_pdf_annotation_anchor')
@@ -802,6 +804,88 @@ class ReanchorTest(unittest.TestCase):
         self.assertEqual((rect.x, rect.y, rect.width, rect.height), (10, 60, 60, 20))
         self.source_view.buffer_to_window_coords.assert_called_once_with(
             Gtk.TextWindowType.WIDGET, 10, 60)
+
+
+class PresentationAnchorTest(unittest.TestCase):
+    '''演示模式 popover 锚定：必须挂到 PDF 画布。
+
+    源码列位于被设为 insensitive 的 mode_stack 内，popover 若仍挂在
+    source_view 上会整块变灰（灵敏度沿父链继承），位置也落在被遮住的
+    源码列。演示中改用 PDF 锚点换算画布矩形。
+    '''
+
+    def setUp(self):
+        self.drawing_area = mock.Mock()
+        self.viewport = mock.Mock()
+        self.source_view = mock.Mock()
+        preview = SimpleNamespace(
+            view=SimpleNamespace(
+                drawing_area=self.drawing_area,
+                content=SimpleNamespace(view=self.viewport)),
+            original_to_canvas=lambda page, x, y: (100 + x * 2, 200 + y * 2))
+        self.preview = preview
+        self.document = SimpleNamespace(
+            view=SimpleNamespace(source_view=self.source_view))
+        self.workspace = mock.Mock()
+        self.workspace.is_preview_presentation.return_value = True
+        self.fake = SimpleNamespace(
+            workspace=self.workspace,
+            _get_preview=lambda: preview)
+        self.fake._annotation_anchor_target = _ANCHOR_TARGET.__get__(self.fake)
+        self.fake._pdf_anchor_canvas_rect = _PDF_CANVAS_RECT
+        self.fake._annotation_anchor_rect = mock.Mock()
+
+    def test_presentation_anchors_on_pdf_canvas(self):
+        parent, rect = self.fake._annotation_anchor_target(
+            self.document, 5, self.preview,
+            {'page': 0, 'rect': (10, 20, 30, 50)})
+        self.assertIs(parent, self.drawing_area)
+        self.assertEqual((rect.x, rect.y, rect.width, rect.height),
+                         (120, 240, 40, 60))
+        self.fake._annotation_anchor_rect.assert_not_called()
+
+    def test_presentation_without_pdf_anchor_centers_on_viewport(self):
+        parent, rect = self.fake._annotation_anchor_target(
+            self.document, 5, self.preview, None)
+        self.assertIs(parent, self.viewport)
+        self.assertIsNone(rect)
+
+    def test_presentation_falls_back_to_preview_target(self):
+        # 源码快捷键触发时没有 pending preview：仍要挂到当前预览画布，
+        # 不能退回 source_view。
+        parent, rect = self.fake._annotation_anchor_target(
+            self.document, 5, None, None)
+        self.assertIs(parent, self.viewport)
+        self.assertIsNone(rect)
+
+    def test_normal_mode_anchor_stays_on_source_view(self):
+        self.workspace.is_preview_presentation.return_value = False
+        source_rect = mock.Mock()
+        self.fake._annotation_anchor_rect.return_value = source_rect
+        parent, rect = self.fake._annotation_anchor_target(
+            self.document, 5, None, None)
+        self.assertIs(parent, self.source_view)
+        self.assertIs(rect, source_rect)
+
+    def test_invalid_anchor_falls_back_to_viewport(self):
+        parent, rect = self.fake._annotation_anchor_target(
+            self.document, 5, self.preview,
+            {'page': -1, 'rect': (0, 0, 1, 1)})
+        self.assertIs(parent, self.viewport)
+        self.assertIsNone(rect)
+
+    def test_canvas_rect_takes_min_max_and_min_size(self):
+        preview = SimpleNamespace(
+            original_to_canvas=lambda page, x, y: (400 - y, 300 - x))
+        rect = _PDF_CANVAS_RECT(
+            preview, {'page': 0, 'rect': (10, 20, 30, 50)})
+        # 角点逆序也要取 min/max；旋转后的轴对齐矩形同理。
+        self.assertEqual((rect.x, rect.y, rect.width, rect.height),
+                         (350, 270, 30, 20))
+
+        flat = _PDF_CANVAS_RECT(
+            preview, {'page': 0, 'rect': (10, 20, 10, 20)})
+        self.assertEqual((flat.width, flat.height), (1, 1))
 
 
 if __name__ == '__main__':

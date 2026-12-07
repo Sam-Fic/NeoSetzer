@@ -225,7 +225,6 @@ class Actions(object):
         self.add_action('preview-rotate-ccw', self.preview_rotate_ccw)
         self.add_action('preview-open-link', self.preview_open_link)
         self.add_action('preview-copy-link', self.preview_copy_link)
-        self.add_action('preview-copy-text', self.preview_copy_text, GLib.VariantType('i'))
         self.add_action('preview-copy-image', self.preview_copy_image, GLib.VariantType('i'))
         self.add_action('preview-save-image', self.preview_save_image, GLib.VariantType('i'))
         self.add_action('preview-search-pdf', self.preview_search_pdf)
@@ -415,7 +414,8 @@ class Actions(object):
         else: sync_document = self.workspace.get_preview_target_document()
         # 目标可能是未挂工具链的轻量文档（会话恢复后从未激活）。
         sync_build_system = getattr(sync_document, 'build_system', None) if sync_document is not None else None
-        can_sync = sync_build_system != None and sync_build_system.can_sync
+        forward_sync_available = (sync_build_system != None
+                                  and sync_build_system.can_forward_sync())
         can_build = (self.workspace.get_root_or_active_buildable_document() != None)
         can_reset_zoom = UIZoomManager.is_zoomed()
         can_zoom_in = UIZoomManager.can_zoom_in()
@@ -504,7 +504,7 @@ class Actions(object):
         self.actions['outdent'].set_enabled(document_active)
         self.actions['fold-all'].set_enabled(document_active)
         self.actions['unfold-all'].set_enabled(document_active)
-        self.actions['forward-sync'].set_enabled(can_sync)
+        self.actions['forward-sync'].set_enabled(forward_sync_available)
         self.actions['build'].set_enabled(can_build)
         self.actions['save-and-build'].set_enabled(can_build)
         self.actions['show-build-log'].set_enabled(document_active_is_latex)
@@ -526,7 +526,6 @@ class Actions(object):
         self.actions['preview-rotate-ccw'].set_enabled(pdf_actions_enabled)
         self.actions['preview-search-pdf'].set_enabled(pdf_actions_enabled)
         self.actions['preview-show-source'].set_enabled(pdf_actions_enabled)
-        self.actions['preview-copy-text'].set_enabled(pdf_actions_enabled)
         self.actions['preview-copy-image'].set_enabled(pdf_actions_enabled)
         self.actions['preview-save-image'].set_enabled(pdf_actions_enabled)
         self.actions['preview-open-link'].set_enabled(pdf_actions_enabled)
@@ -917,7 +916,7 @@ Start writing here.
         sync_document = self.workspace.get_preview_target_document()
         if sync_document is None: return
         sync_build_system = getattr(sync_document, 'build_system', None)
-        if sync_build_system is None or not sync_build_system.can_sync: return
+        if sync_build_system is None or not sync_build_system.can_forward_sync(): return
 
         sync_build_system.forward_sync(active_document)
 
@@ -1685,14 +1684,21 @@ Start writing here.
         self._present_annotation_popover(
             document, start_offset, end_offset, on_save,
             on_dismiss=clear_pdf_area,
-            allow_external_press=allow_next_area_press)
+            allow_external_press=allow_next_area_press,
+            pdf_preview=pending_preview, pdf_anchor=pending_anchor)
 
     def _present_annotation_popover(self, document, start_offset, end_offset, on_save,
-                                    on_dismiss=None, allow_external_press=None):
+                                    on_dismiss=None, allow_external_press=None,
+                                    pdf_preview=None, pdf_anchor=None):
         '''批注 popover 锚定逻辑：选区末尾 buffer 坐标 → widget 坐标。
 
         源码右键/快捷键与 PDF 反向映射入口（后者先同步选中源码再走
         ai_add_annotation）共用；on_save(comment, preset) 由调用方提供。
+
+        演示模式下源码列被整层遮住且 mode_stack 被设为 insensitive：
+        popover 若仍挂在 source_view 上会整块变灰（灵敏度沿父链继承），
+        位置也落在被遮住的源码列。此时改挂到 PDF 画布，并用待保存的
+        PDF 锚点（页面 + 点坐标）换算画布矩形，让弹窗出现在选区旁。
         '''
         if self._ai_annotation_popover is None:
             from setzer.document.ai_annotations.annotation_popover import AnnotationPopover
@@ -1701,20 +1707,88 @@ Start writing here.
         presets = self.settings.get_value('preferences', 'ai_annotation_presets') or []
         popover.set_presets(presets)
 
-        rect = self._annotation_anchor_rect(document, end_offset)
-        if rect is None:
+        parent, rect = self._annotation_anchor_target(
+            document, end_offset, pdf_preview, pdf_anchor)
+        if parent is None:
             return
-        popover.present_for(document.view.source_view, rect, on_save_cb=on_save,
+        popover.present_for(parent, rect, on_save_cb=on_save,
                             on_dismiss_cb=on_dismiss,
                             allow_external_press_cb=allow_external_press)
+        if rect is None:
+            # 演示中无 PDF 锚点（如源码快捷键触发）：画布居中弹出，
+            # 没有可跟随的 pointing 矩形，不挂重锚链。
+            return
         # 弹出后仍可能有残余布局位移（滚动对齐渐进生效、视图最终分配、
         # 异步高亮改变行高），pointing 矩形固定在 widget 坐标不会跟随。
         # 逐帧重算锚点，直到矩形连续多帧不变（见 _ai_reanchor_annotation_
         # popover）；代际序号保证连续批注重用同一 popover 时，旧重锚链
         # 不得用旧 end_offset 覆盖新弹窗的 pointing。
         self._ai_popover_seq = getattr(self, '_ai_popover_seq', 0) + 1
-        self._ai_reanchor_annotation_popover(document, popover, end_offset,
-                                             seq=self._ai_popover_seq)
+        self._ai_reanchor_annotation_popover(
+            document, popover, end_offset, seq=self._ai_popover_seq,
+            pdf_preview=pdf_preview, pdf_anchor=pdf_anchor)
+
+    def _annotation_anchor_target(self, document, end_offset,
+                                  pdf_preview=None, pdf_anchor=None):
+        '''返回 popover 的 (锚定父件, 指向矩形)；无可用锚点时 (None, None)。
+
+        正常模式锚 source_view（源码选区末尾）。演示模式改锚 PDF 画布：
+        parent 必须位于被设为 insensitive 的 mode_stack 之外，否则
+        popover 继承不可用状态而变灰。
+        '''
+        workspace = getattr(self, 'workspace', None)
+        checker = getattr(workspace, 'is_preview_presentation', None)
+        presenting = callable(checker) and checker() is True
+        if presenting:
+            preview = (pdf_preview if pdf_preview is not None
+                       else self._get_preview())
+            view = getattr(preview, 'view', None)
+            drawing_area = getattr(view, 'drawing_area', None)
+            if drawing_area is not None:
+                rect = self._pdf_anchor_canvas_rect(preview, pdf_anchor)
+                if rect is not None:
+                    return drawing_area, rect
+                # 无 PDF 锚点（如源码快捷键触发）：挂在可见视口上居中
+                # 弹出。不能挂在 drawing_area 上居中——它是整张画布，
+                # 中心可能落在当前视口外。
+                viewport = getattr(getattr(view, 'content', None), 'view', None)
+                return (viewport or drawing_area), None
+        rect = self._annotation_anchor_rect(document, end_offset)
+        if rect is None:
+            return None, None
+        return document.view.source_view, rect
+
+    @staticmethod
+    def _pdf_anchor_canvas_rect(preview, anchor):
+        '''PDF 锚点（页面 0-based + 未旋转点坐标）→ 预览画布指向矩形。
+
+        复用 Preview.original_to_canvas（已处理旋转/缩放/页间距），
+        旋转 90° 的整数倍时两个角点映射后仍轴对齐，取 min/max 即可。
+        '''
+        if preview is None or not isinstance(anchor, dict):
+            return None
+        page = anchor.get('page')
+        rect = anchor.get('rect')
+        if (not isinstance(page, int) or page < 0
+                or not isinstance(rect, (tuple, list)) or len(rect) != 4
+                or not all(isinstance(value, (int, float))
+                           and math.isfinite(value) for value in rect)):
+            return None
+        convert = getattr(preview, 'original_to_canvas', None)
+        if not callable(convert):
+            return None
+        first = convert(page, rect[0], rect[1])
+        second = convert(page, rect[2], rect[3])
+        if first is None or second is None:
+            return None
+        x1, y1 = first
+        x2, y2 = second
+        result = Gdk.Rectangle()
+        result.x = int(min(x1, x2))
+        result.y = int(min(y1, y2))
+        result.width = max(int(abs(x2 - x1)), 1)
+        result.height = max(int(abs(y2 - y1)), 1)
+        return result
 
     def _annotation_anchor_rect(self, document, end_offset):
         '''选区末尾 buffer 坐标 → widget 坐标的 popover 锚定矩形。'''
@@ -1737,7 +1811,8 @@ Start writing here.
 
     def _ai_reanchor_annotation_popover(self, document, popover, end_offset,
                                         last_rect_key=None, stable=0,
-                                        deadline=None, seq=0):
+                                        deadline=None, seq=0,
+                                        pdf_preview=None, pdf_anchor=None):
         '''弹出后逐帧重算锚点，直到矩形连续多帧不变才停（清零制）。
 
         修正弹出后残余布局位移导致的弹窗位置错乱。固定帧数的重锚不够：
@@ -1746,7 +1821,10 @@ Start writing here.
         稳定计数清零，连续 _ai_reanchor_stable_frames 帧不变（≈330ms
         @60Hz）才停，3 秒兜底上限。popover 已关闭/活动文档已切换/已被
         新一次弹出取代（代际序号不符）即停。首帧不查 visible：popup()
-        的 map 是异步的，立即查会误停。'''
+        的 map 是异步的，立即查会误停。
+
+        pdf_preview 非 None 时 popover 锚在 PDF 画布（演示模式），
+        矩形按画布坐标重算；滚动不改变画布坐标，但缩放/旋转会。'''
         import time
         now = time.monotonic()
         if deadline is None:
@@ -1757,7 +1835,13 @@ Start writing here.
             return
         if stable > 0 and not popover.get_visible():
             return
-        rect = self._annotation_anchor_rect(document, end_offset)
+        if pdf_preview is not None:
+            rect = self._pdf_anchor_canvas_rect(pdf_preview, pdf_anchor)
+            tick_widget = getattr(getattr(pdf_preview, 'view', None),
+                                  'drawing_area', None)
+        else:
+            rect = self._annotation_anchor_rect(document, end_offset)
+            tick_widget = None
         if rect is not None:
             rect_key = (rect.x, rect.y, rect.width, rect.height)
             if rect_key != last_rect_key:
@@ -1776,13 +1860,17 @@ Start writing here.
         # 断开，每帧都会重入且永久泄漏。tick 回调返回 False 即自动
         # 注销，正好是一次性链式重排所需的语义。回调签名固定为
         # (widget, frame_clock)，见 scrolling_widget._decel_tick。
+        if tick_widget is None:
+            tick_widget = document.view.source_view
+
         def on_tick(widget, frame_clock):
             self._ai_reanchor_annotation_popover(document, popover,
                                                  end_offset, last_rect_key,
-                                                 stable, deadline, seq)
+                                                 stable, deadline, seq,
+                                                 pdf_preview, pdf_anchor)
             return False
 
-        document.view.source_view.add_tick_callback(on_tick)
+        tick_widget.add_tick_callback(on_tick)
 
     def ai_annotate_pdf(self, action=None, parameter=None):
         '''预览右键「添加 AI 批注」：PDF 选区反查整行/整块 → 同步选中源码
@@ -2476,12 +2564,6 @@ Start writing here.
             # GTK4 移除了 Gdk.Clipboard.set_text()，改用 set_content + ContentProvider。
             Gdk.Display.get_default().get_clipboard().set_content(Gdk.ContentProvider.new_for_value(text))
 
-    def preview_copy_text(self, action, parameter=None):
-        preview = self._get_preview()
-        if preview is None or parameter is None:
-            return
-        preview.copy_page_text(parameter.get_int32())
-
     def preview_copy_image(self, action, parameter=None):
         preview = self._get_preview()
         if preview is None or parameter is None:
@@ -2690,9 +2772,11 @@ Start writing here.
             return
         # Use the search bar to find all \ref{label} occurrences
         search = document.search
-        search.set_mode_search()
+        # 不要用编辑器选区填充搜索词：紧接着就要把查询写成 \ref{label}。
+        search.set_mode_search(seed_from_selection=False, apply_auto_scope=False)
+        # set_text 已经触发 entry 的 changed 信号（on_search_entry_changed），
+        # 不要再手动调一次，否则大文档会白跑两遍搜索。
         search.view.entry.set_text('\\ref{' + label + '}')
-        search.on_search_entry_changed(search.view.entry)
 
     def _phitex_session_for_document(self, document):
         '''活跃文档的 PhiTeX 常驻 session；非 live 构建返回 None。'''
