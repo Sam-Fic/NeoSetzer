@@ -370,6 +370,7 @@ class AiShortcutAccelTest(unittest.TestCase):
              'FIXED_ACCELS': {},
              'AI_ACCEL_ACTIONS': frozenset({
                  'win.ai-add-annotation', 'win.ai-send-selection'}),
+             'DIFF_ACCEL_ACTIONS': frozenset(),
              'is_ai_agent_enabled': is_ai_agent_enabled})
         obj = SimpleNamespace(
             settings=ShortcutFakeSettings(enabled, self.SHORTCUTS),

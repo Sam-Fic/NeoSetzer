@@ -33,9 +33,11 @@ class ContextMenu(object):
     样式与内容完全一致——均为原生 ``Gtk.PopoverMenu``（同汉堡菜单），而非早先
     的 AdwPopoverMenu（Gtk.Popover + ListBox + boxed-list）。LaTeX-only section
     由 ContextMenuView.rebuild_latex_section() 重建，对两个 popover 同时生效
-    （共享 model 中的 latex_section 引用）。zoom 控件是每个 popover 各自的
-    custom child（各持一个 reset 按钮，标签由 actions.py 分别更新），因为
-    Gtk.PopoverMenu.add_child 注册的 custom widget 是 per-popover 的。
+    （共享 model 中的 latex_section 引用）。快捷栏被偏好设置隐藏时，F8 改用
+    popover_keyboard（挂在 headerbar 主菜单按钮上），避免跟随隐藏的 More
+    按钮落到窗口左上角。zoom 控件是每个 popover 各自的 custom child（各持
+    一个 reset 按钮，标签由 actions.py 分别更新），因为 Gtk.PopoverMenu.add_child
+    注册的 custom widget 是 per-popover 的。
     '''
 
     def __init__(self, workspace):
@@ -61,9 +63,25 @@ class ContextMenu(object):
         self.popover_pointer.add_child(self._build_zoom_widget(), 'zoom-controls')
         self.popover_pointer.connect('map', self.on_popover_map)
         self.popover_pointer.connect('unmap', self.on_popover_unmap)
+
+        # 快捷栏隐藏时的 F8 fallback：同一个 model 另挂一个 popover 到
+        # headerbar 主菜单按钮，避免跟隐藏的 More 按钮一起落到窗口左上角。
+        # parent 延迟到首次展开（构造时 headerbar 可能尚未创建）。
+        self.popover_keyboard = Gtk.PopoverMenu()
+        self.popover_keyboard.set_size_request(288, -1)
+        self.popover_keyboard.set_menu_model(self.popover_more.view.model)
+        self.popover_keyboard.add_child(
+            self._build_zoom_widget('reset_zoom_button_keyboard'), 'zoom-controls')
+        self.popover_keyboard.connect('map', self.on_popover_map)
+        self.popover_keyboard.connect('map', self.on_more_popover_map)
+        self.popover_keyboard.connect('unmap', self.on_popover_unmap)
+        self.key_controller_keyboard = Gtk.EventControllerKey()
+        self.key_controller_keyboard.connect('key-pressed', self.on_keyboard_keypress)
+        self.popover_keyboard.add_controller(self.key_controller_keyboard)
+
         # Clear label context when F8 popover is shown, so label items don't
         # leak from right-click into the F8 menu.
-        self.popover_more.view.connect('map', self.on_f12_popover_map)
+        self.popover_more.view.connect('map', self.on_more_popover_map)
 
         self.workspace.connect('new_active_document', self.on_new_active_document)
 
@@ -99,10 +117,10 @@ class ContextMenu(object):
         '''
         self.popover_more.view.rebuild_ai_section(has_selection)
 
-    def _build_zoom_widget(self):
-        '''右键 popover 自己的 zoom 控件行。与 ContextMenuView._build_zoom_widget
-        结构一致（label + 减/重置/增），但 reset 按钮引用存为 reset_zoom_button_pointer，
-        供 actions.py 在缩放变化时更新标签。'''
+    def _build_zoom_widget(self, reset_button_attr='reset_zoom_button_pointer'):
+        '''popover 自己的 zoom 控件行。与 ContextMenuView._build_zoom_widget
+        结构一致（label + 减/重置/增）；reset 按钮引用按调用方传入的属性名
+        保存，供 actions.py 在缩放变化时更新所有 popover 的标签。'''
         box = Gtk.CenterBox()
         box.set_orientation(Gtk.Orientation.HORIZONTAL)
         box.set_margin_start(6)
@@ -123,12 +141,13 @@ class ContextMenu(object):
         button_zoom_out.set_action_name('win.zoom-out')
         inner_box.append(button_zoom_out)
 
-        self.reset_zoom_button_pointer = Gtk.Button.new_with_label(UIZoomManager.get_zoom_percent())
-        self.reset_zoom_button_pointer.set_tooltip_text(_('Reset Zoom'))
-        a11y.label_widget(self.reset_zoom_button_pointer, _('Reset Zoom'))
-        self.reset_zoom_button_pointer.add_css_class('flat')
-        self.reset_zoom_button_pointer.set_action_name('win.reset-zoom')
-        inner_box.append(self.reset_zoom_button_pointer)
+        reset_button = Gtk.Button.new_with_label(UIZoomManager.get_zoom_percent())
+        reset_button.set_tooltip_text(_('Reset Zoom'))
+        a11y.label_widget(reset_button, _('Reset Zoom'))
+        reset_button.add_css_class('flat')
+        reset_button.set_action_name('win.reset-zoom')
+        inner_box.append(reset_button)
+        setattr(self, reset_button_attr, reset_button)
 
         button_zoom_in = Gtk.Button()
         button_zoom_in.set_icon_name('value-increase-symbolic')
@@ -150,9 +169,61 @@ class ContextMenu(object):
     def on_popover_map(self, popover):
         popover.grab_focus()
 
-    def on_f12_popover_map(self, popover):
-        '''Clear label context when F8 popover is shown, so label items don't
-        leak from right-click into the F8 menu.'''
+    def toggle_more_popover(self):
+        '''F8：快捷栏可见时切 More 按钮的 popover；快捷栏被偏好设置隐藏时，
+        改用挂在 headerbar 主菜单按钮上的 fallback popover，避免跟随隐藏
+        控件落到窗口左上角。'''
+        more = self.popover_more.view
+        anchor = more.get_parent()
+        if anchor is not None and anchor.get_mapped():
+            if more.get_visible():
+                more.popdown()
+            else:
+                more.popup()
+            return
+
+        # 快捷栏在 popover 打开期间被隐藏的边缘情况：本次按键只负责收起
+        # 旧 popover，下一次 F8 再打开原快捷栏位置的 fallback。
+        if more.get_visible():
+            more.popdown()
+            return
+        if not self._ensure_keyboard_popover_parent():
+            return
+        if self.popover_keyboard.get_visible():
+            self.popover_keyboard.popdown()
+        else:
+            self.popover_keyboard.popup()
+
+    def _ensure_keyboard_popover_parent(self):
+        '''把 fallback popover 挂到原快捷栏位置的隐形锚点；该锚点不随
+        快捷键栏隐藏而消失，因此菜单不会跑到窗口左上角。旧窗口/测试环境
+        没有锚点时回落到 headerbar 主菜单按钮。'''
+        if self.popover_keyboard.get_parent() is not None:
+            # 锚点存在但所属区域被隐藏（如全窗口预览）时不再弹，避免
+            # popover 又回到左上角。
+            return self.popover_keyboard.get_parent().get_mapped()
+        main_window = getattr(self.workspace, 'main_window', None)
+        anchor = getattr(main_window, 'shortcutsbar_anchor', None)
+        if anchor is None:
+            headerbar = getattr(main_window, 'headerbar', None)
+            anchor = getattr(headerbar, 'menu_button', None)
+        if anchor is None:
+            return False
+        self.popover_keyboard.set_parent(anchor)
+        return True
+
+    def on_keyboard_keypress(self, controller, keyval, keycode, state):
+        # application accel 通常已先处理 F8；这里兜底覆盖焦点在 popover 内
+        # 且 app accel 未生效的情况。
+        modifiers = Gtk.accelerator_get_default_mod_mask()
+        if keyval == Gdk.keyval_from_name('F8') and state & modifiers == 0:
+            self.popover_keyboard.popdown()
+            return True
+        return False
+
+    def on_more_popover_map(self, popover):
+        '''Clear label context when a F8 menu popover is shown, so label items
+        don't leak from right-click into the F8 menu.'''
         if self._label_context is not None:
             self._label_context = None
             if self.document is not None:

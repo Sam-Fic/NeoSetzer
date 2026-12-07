@@ -58,8 +58,12 @@ class FakePreview:
     def __init__(self, text='', payload=None, ai_enabled=False):
         self.text_selection_text = text
         self.payload = payload
+        self.copied_text = False
         self.document = SimpleNamespace(settings=SimpleNamespace(
             get_value=lambda *args: ai_enabled))
+
+    def copy_selected_text(self):
+        self.copied_text = True
 
     def get_selection_payload(self):
         return self.payload
@@ -119,6 +123,12 @@ class ContextActionStateTest(unittest.TestCase):
         menu._sync_context_actions()
         self.assertTrue(menu._context_actions['ai-annotate'].get_enabled())
         self.assertTrue(menu._context_actions['ai-send'].get_enabled())
+
+    def test_copy_action_activation_matches_activate_signal_signature(self):
+        preview = FakePreview(text='hello')
+        menu = _menu(preview)
+        menu._context_actions['copy-text'].activate(None)
+        self.assertTrue(preview.copied_text)
 
 
 if __name__ == '__main__':
