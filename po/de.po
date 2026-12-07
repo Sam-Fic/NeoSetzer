@@ -5654,7 +5654,7 @@ msgstr "Den aktuellen Abschnittsheader beim Scrollen oben im Editor anzeigen."
 #: setzer/dialogs/preferences/pages/page_editor.py:1081
 #: setzer/document/search/search_viewgtk.py:296
 msgid "Search in selection"
-msgstr "Textauswahl"
+msgstr "In Auswahl suchen"
 
 #: setzer/dialogs/preferences/pages/page_editor.py:1083
 msgid "Limit find to the selected text."
