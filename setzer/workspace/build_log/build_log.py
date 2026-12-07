@@ -72,20 +72,24 @@ class BuildLog(Observable):
         self.items = self.document.build_system.build_log_data['items']
         self.signal_finish_adding()
 
-        if just_built and self.has_items(self.settings.get_value('preferences', 'autoshow_build_log')):
-            # 自动构建路径：若用户关闭了 auto_build_autoshow_errors，则不自动弹出
-            # 日志弹窗。避免打字途中触发自动构建、文档尚未输完导致报错时频繁打扰。
-            # 手动构建（F5/F6）is_auto_build 为 False，始终遵循 autoshow_build_log。
-            is_auto = getattr(self.document.build_system, 'is_auto_build', False)
-            if is_auto and not self.settings.get_value('preferences', 'auto_build_autoshow_errors'):
-                return
-            # PhiTeX 常驻 session 下无条件不弹：那个开关的默认值是"开"，而自动
-            # 构建被强制打开、每 150ms 一轮——半条 \textbf{ 就会让面板每秒弹合
-            # 五六次。此时错误已经有行内波浪线、荧光高亮和计数三处表达，面板
-            # 只会挡在编辑器上。用户仍可从菜单手动打开，手动构建(F5)不受影响。
-            if is_auto and self.document.build_system.is_phitex_live_build():
-                return
-            self.workspace.set_show_build_log(True)
+        if not just_built:
+            return
+        # 两条构建路径各用独立阈值：手动构建（F5/F6）用 autoshow_build_log，
+        # 自动构建用 auto_build_autoshow_log（默认 never，避免打字途中被弹窗
+        # 打断）。用户选择 never 时 has_items 直接返回 False，不再弹。
+        is_auto = getattr(self.document.build_system, 'is_auto_build', False)
+        mode = self.settings.get_value(
+            'preferences',
+            'auto_build_autoshow_log' if is_auto else 'autoshow_build_log')
+        if not self.has_items(mode):
+            return
+        # PhiTeX 常驻 session 下无条件不弹：自动构建每 150ms 一轮——半条
+        # \textbf{ 就会让面板每秒弹合五六次。此时错误已经有行内波浪线、荧光
+        # 高亮和计数三处表达，面板只会挡在编辑器上。用户仍可从菜单手动打开，
+        # 手动构建(F5)不受影响。
+        if is_auto and self.document.build_system.is_phitex_live_build():
+            return
+        self.workspace.set_show_build_log(True)
 
     def signal_finish_adding(self):
         self.add_change_code('build_log_finished_adding', self.document.build_system.document_has_been_built)

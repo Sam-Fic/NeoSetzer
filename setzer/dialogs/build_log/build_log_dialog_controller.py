@@ -232,8 +232,8 @@ class BuildLogDialogController(object):
     def _get_filtered_lines(self):
         '''获取当前过滤条件下所有 items 的文本行列表。
 
-        类型可见性始终为全部类型；`autoshow_build_log` 设置项只控制「何时
-        自动弹出」弹窗，不用于过滤内容（内容筛选完全由弹窗内控件决定）。
+        类型可见性始终为全部类型；`autoshow_build_log` / `auto_build_autoshow_log`
+        只控制「何时自动弹出」弹窗，不用于过滤内容（内容筛选完全由弹窗内控件决定）。
         '''
         visible_types = presenter_module.BuildLogDialogPresenter.ALL_TYPES
 
@@ -415,9 +415,8 @@ class BuildLogDialogController(object):
         '''顶栏 AI Fix All 按钮：批量修复当前在弹窗中可见的所有日志项。
 
         跟随筛选：发送的内容 = 用户在 Build Log 弹窗里「看到什么」就发什么。
-        包括 autoshow_build_log 类型筛选（errors/errors_warnings/all）+
-        搜索框文本 + 文件/类型/行号筛选器。Warning / Badbox 也会被纳入，
-        因为有时用户也想修这些（如 Underfull \\hbox 等 badbox）。
+        包括弹窗内的类型筛选 + 搜索框文本 + 文件/类型/行号筛选器。Warning /
+        Badbox 也会被纳入，因为有时用户也想修这些（如 Underfull \\hbox 等 badbox）。
         '''
         if self.presenter is None:
             return

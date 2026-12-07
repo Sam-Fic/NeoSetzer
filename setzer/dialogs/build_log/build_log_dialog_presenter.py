@@ -67,8 +67,8 @@ def classify_warning_type(item_type, description):
 class BuildLogDialogPresenter(object):
     '''同步 build_log.items → dialog view。
 
-    「Automatically show build log」设置项（`autoshow_build_log`）只决定
-    **何时自动弹出**日志弹窗（见 build_log.py 的 update_items/has_items），
+    「构建日志自动弹出阈值」（`autoshow_build_log` / `auto_build_autoshow_log`）
+    只决定**何时自动弹出**日志弹窗（见 build_log.py 的 update_items/has_items），
     **不**用于过滤弹窗内显示的内容。弹窗里显示哪些类型完全由弹窗自身的
     筛选控件（文件 / 类型 / 行号 / 搜索）决定，因此这里始终展示全部三种
     类型，交由窗口内控件进一步筛选。

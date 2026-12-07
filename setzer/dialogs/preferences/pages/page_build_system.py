@@ -126,7 +126,7 @@ class PageBuildSystem(object):
         self.refresh_typst_advanced_state()
         self.refresh_typst_tool_states()
 
-        # Automatically show build log combo
+        # 构建日志弹窗：两条构建路径各自一个阈值下拉。
         self.view.option_autoshow_build_log.set_selected(
             self.autoshow_values.index(self.settings.get_value('preferences', 'autoshow_build_log')))
         self.view.option_autoshow_build_log.connect('notify::selected', self.on_autoshow_selected)
@@ -154,11 +154,13 @@ class PageBuildSystem(object):
         # set_text 在 connect 之前调用：初始化回填不触发写入
         self.view.option_texmf_home.connect('changed', self.on_texmf_home_changed)
 
-        # Auto-build error popup：仅在 auto_build 开启时有意义，故 sensitivity 跟随。
-        self.view.option_auto_build_autoshow_errors.set_active(
-            self.settings.get_value('preferences', 'auto_build_autoshow_errors'))
-        self.view.option_auto_build_autoshow_errors.connect(
-            'notify::active', self.on_switch_toggled, 'auto_build_autoshow_errors')
+        # 自动构建的日志弹窗阈值：仅在 auto_build 开启时有意义，故 sensitivity
+        # 跟随（与延迟行同一套置灰/恢复逻辑）。
+        self.view.option_auto_build_autoshow_log.set_selected(
+            self.autoshow_values.index(
+                self.settings.get_value('preferences', 'auto_build_autoshow_log')))
+        self.view.option_auto_build_autoshow_log.connect(
+            'notify::selected', self.on_auto_build_autoshow_selected)
 
         # PhiTeX live 开关切换会进入/退出强制接管态，四行状态随之重算
         # （on_switch_toggled 只负责写偏好）。
@@ -436,11 +438,11 @@ class PageBuildSystem(object):
     # ---- auto build 四行状态：PhiTeX live 强制接管 / auto_build 置灰 ----
     #
     # 运行时语义见 workspace/auto_build.AutoBuild._auto_build_values：live 下
-    # auto_build 强制开、延迟固定 150 ms、helper files 强制保留、报错弹窗强制
-    # 关。此前偏好页只置灰不改值，开关显示的状态与实际生效值相反（用户看到
-    # "关"却总在自动构建）。这里统一：接管期间把显示值同步为强制值（block
-    # 回调防写回），退出接管恢复存储值；非接管时 auto_build 关闭的从属行
-    # 置灰并写明原因（HIG：禁用要解释为什么）。
+    # auto_build 强制开、延迟固定 150 ms、helper files 强制保留、自动构建的
+    # 日志弹窗强制关。此前偏好页只置灰不改值，开关显示的状态与实际生效值相反
+    # （用户看到"关"却总在自动构建）。这里统一：接管期间把显示值同步为强制值
+    # （block 回调防写回），退出接管恢复存储值；非接管时 auto_build 关闭的从属
+    # 行置灰并写明原因（HIG：禁用要解释为什么）。
 
     def _sync_auto_build_rows(self, phitex_active):
         live = (phitex_active and
@@ -455,8 +457,9 @@ class PageBuildSystem(object):
             self._force_switch_row(
                 self.view.option_cleanup_build_files, False, self.on_switch_toggled,
                 _('A running PhiTeX session needs the helper files it writes (.aux, .toc, .bbl) to know what an edit affects, so they are kept.'))
-            self._force_switch_row(
-                self.view.option_auto_build_autoshow_errors, False, self.on_switch_toggled,
+            self._force_combo_row(
+                self.view.option_auto_build_autoshow_log, 'never',
+                self.on_auto_build_autoshow_selected,
                 _('With a PhiTeX session the build log never pops up on its own: errors show as squiggles in the text and highlighted areas in the preview.'))
         else:
             off_reason = None if stored_auto_build else _('Auto build is turned off.')
@@ -468,13 +471,10 @@ class PageBuildSystem(object):
                 self.view.option_cleanup_build_files,
                 self.settings.get_value('preferences', 'cleanup_build_files'),
                 self.on_switch_toggled)
-            self._restore_switch_row(
-                self.view.option_auto_build_autoshow_errors,
-                self.settings.get_value('preferences', 'auto_build_autoshow_errors'),
-                self.on_switch_toggled)
-            self.view.option_auto_build_autoshow_errors.set_sensitive(
-                bool(stored_auto_build))
-            self.view.option_auto_build_autoshow_errors.set_tooltip_text(off_reason)
+            self._restore_combo_row(
+                self.view.option_auto_build_autoshow_log,
+                self.settings.get_value('preferences', 'auto_build_autoshow_log'),
+                self.on_auto_build_autoshow_selected, off_reason)
 
     def _force_switch_row(self, row, value, handler, reason):
         row.handler_block_by_func(handler)
@@ -493,6 +493,25 @@ class PageBuildSystem(object):
             row.handler_unblock_by_func(handler)
         row.set_sensitive(True)
         row.set_tooltip_text(None)
+
+    def _force_combo_row(self, row, value, handler, reason):
+        row.handler_block_by_func(handler)
+        try:
+            row.set_selected(self.autoshow_values.index(value))
+        finally:
+            row.handler_unblock_by_func(handler)
+        row.set_sensitive(False)
+        row.set_tooltip_text(reason)
+
+    def _restore_combo_row(self, row, value, handler, reason=None):
+        # reason 非空 = 从属行被禁用，同时用 tooltip 解释原因（HIG）。
+        row.handler_block_by_func(handler)
+        try:
+            row.set_selected(self.autoshow_values.index(value))
+        finally:
+            row.handler_unblock_by_func(handler)
+        row.set_sensitive(reason is None)
+        row.set_tooltip_text(reason)
 
     def _force_delay_row(self, reason):
         row = self.view.option_auto_build_delay
@@ -537,6 +556,13 @@ class PageBuildSystem(object):
         if selected == Gtk.INVALID_LIST_POSITION:
             return
         self.settings.set_value('preferences', 'autoshow_build_log', self.autoshow_values[selected])
+
+    def on_auto_build_autoshow_selected(self, combo, pspec):
+        selected = combo.get_selected()
+        if selected == Gtk.INVALID_LIST_POSITION:
+            return
+        self.settings.set_value(
+            'preferences', 'auto_build_autoshow_log', self.autoshow_values[selected])
 
     def on_shell_selected(self, combo, pspec):
         selected = combo.get_selected()
@@ -607,7 +633,8 @@ class PageBuildSystem(object):
                 self.shell_values.index(defaults['build_option_system_commands']))
             self.view.option_auto_build.set_active(defaults['auto_build'])
             self.view.option_auto_build_delay.set_property('value', defaults['auto_build_delay'])
-            self.view.option_auto_build_autoshow_errors.set_active(defaults['auto_build_autoshow_errors'])
+            self.view.option_auto_build_autoshow_log.set_selected(
+                self.autoshow_values.index(defaults['auto_build_autoshow_log']))
             if self.latexmk_available:
                 self.view.option_use_latexmk.set_active(defaults['use_latexmk'])
             self.view.option_output_chain.set_selected(
@@ -946,6 +973,17 @@ class PageBuildSystemView(Adw.PreferencesPage):
         button.update_property([Gtk.AccessibleProperty.LABEL], [label])
         return button
 
+    @staticmethod
+    def _autoshow_model():
+        '''两条构建路径共用的四档日志弹窗阈值文案。'''
+        model = Gtk.StringList()
+        for label in [_('Only when errors occur'),
+                      _('On errors and warnings'),
+                      _('On errors, warnings and badboxes'),
+                      _('Never')]:
+            model.append(label)
+        return model
+
     def _create_install_button(self, label, uri):
         '''与 PhiTeX「Upgrade」同款的普通按钮；点击用系统默认方式打开链接。'''
         button = Gtk.Button(label=label)
@@ -1268,34 +1306,24 @@ Projects outside Documents, Downloads or Desktop: open them with File ▸ Open a
         self.option_auto_build_delay.set_adjustment(adjustment_auto_build)
         group_auto_build.add(self.option_auto_build_delay)
 
-        # 自动构建报错时是否弹出构建日志弹窗。与上方 autoshow_build_log 不同：
-        # autoshow_build_log 控制所有构建路径的日志显示阈值（errors/warnings/all）；
-        # 此开关仅作用于自动构建路径——用户打字途中触发自动构建，文档可能尚未
-        # 输完导致报错，频繁弹窗打扰写作。关闭后自动构建报错不再弹窗，但手动
-        # 构建（F5/F6）仍遵循 autoshow_build_log。
-        self.option_auto_build_autoshow_errors = Adw.SwitchRow()
-        self.option_auto_build_autoshow_errors.set_title(_('Pop up build log on auto-build errors'))
-        self.option_auto_build_autoshow_errors.set_subtitle(
-            _('When auto-build is on, automatically show the build log when errors occur. '
-              'Disable to avoid interruptions while typing.'))
-        group_auto_build.add(self.option_auto_build_autoshow_errors)
-
-        # 组标题与行标题原是 "Automatically show build log" / "Show build log"
-        # 两层复述：改为无标题组 + 单行承载完整语义；选项去掉上游遗留的前导
-        # ".. " 怪格式。
+        # 两条构建路径各有一个独立的四档下拉，互不覆盖：
+        #   手动构建（F5/F6）——默认 errors_warnings；
+        #   自动构建（打字停顿触发）——默认 never，避免输入中途被打断。
+        # 旧版是「手动阈值下拉 + 自动构建是否跟随的开关」，两层语义嵌套，
+        # 读起来像重复；同构的两行让每个下拉只负责一条路径。
         group_build_log = Adw.PreferencesGroup()
+        group_build_log.set_title(_('Build log pop-ups'))
         self.add(group_build_log)
 
         self.option_autoshow_build_log = Adw.ComboRow()
-        self.option_autoshow_build_log.set_title(_('Automatically show build log'))
-        autoshow_model = Gtk.StringList()
-        for label in [_('Only when errors occur'),
-                      _('On errors and warnings'),
-                      _('On errors, warnings and badboxes'),
-                      _('Never')]:
-            autoshow_model.append(label)
-        self.option_autoshow_build_log.set_model(autoshow_model)
+        self.option_autoshow_build_log.set_title(_('Show build log after manual builds'))
+        self.option_autoshow_build_log.set_model(self._autoshow_model())
         group_build_log.add(self.option_autoshow_build_log)
+
+        self.option_auto_build_autoshow_log = Adw.ComboRow()
+        self.option_auto_build_autoshow_log.set_title(_('Show build log during auto-build'))
+        self.option_auto_build_autoshow_log.set_model(self._autoshow_model())
+        group_build_log.add(self.option_auto_build_autoshow_log)
 
         group_shell_escape = Adw.PreferencesGroup()
         group_shell_escape.set_title(_('Embedded system commands'))

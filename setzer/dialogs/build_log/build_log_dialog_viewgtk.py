@@ -203,7 +203,7 @@ class BuildLogDialogView(DialogView):
         self.on_group_toggle_callback = None
 
         # 3 个 group（按 TYPE_ORDER 顺序）。group 内嵌 BuildLogList。
-        # 显隐由 presenter.populate 按 settings.autoshow_build_log 控制。
+        # 显隐由弹窗内的类型筛选控制，不读取自动弹出阈值设置。
         # 每个 group 的内容用 Gtk.Revealer 包裹，支持折叠/展开。
         # TYPE_LABELS 在此运行时构建（_() 需在 gettext.install 后才可用）。
         type_labels = {

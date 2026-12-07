@@ -591,7 +591,7 @@ class QuietErrorFeedbackTest(unittest.TestCase):
                                 {'sys': __import__('sys'),
                                  'DialogLocator': self.dialog_locator})
 
-    def build_system(self, phtiex_live, auto, popups=False, notified=False):
+    def build_system(self, phtiex_live, auto, popups='never', notified=False):
         return SimpleNamespace(
             is_auto_build=auto,
             is_phitex_live_build=lambda: phtiex_live,
@@ -613,14 +613,14 @@ class QuietErrorFeedbackTest(unittest.TestCase):
 
     def test_other_engines_auto_build_reports_when_popups_enabled(self):
         shown = self.fns._show_build_error_dialog(
-            self.build_system(False, True, popups=True), 'building_failed', 'x')
+            self.build_system(False, True, popups='errors'), 'building_failed', 'x')
         self.assertTrue(shown)
         self.dialog_locator.get_dialog.assert_called_once_with('building_failed')
 
     def test_other_engines_auto_build_is_silent_by_default(self):
-        '''自动构建引擎错误默认不弹模态（开关默认关），由调用方补一次 toast。'''
+        '''自动构建引擎错误默认不弹模态（阈值默认 never），由调用方补一次 toast。'''
         shown = self.fns._show_build_error_dialog(
-            self.build_system(False, True, popups=False), 'building_failed', 'x')
+            self.build_system(False, True, popups='never'), 'building_failed', 'x')
         self.assertFalse(shown)
         self.dialog_locator.get_dialog.assert_not_called()
 

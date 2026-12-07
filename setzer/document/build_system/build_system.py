@@ -90,9 +90,8 @@ class BuildSystem(Observable):
 
         # 标记本次构建是否由自动构建（AutoBuild）触发。auto_build.on_timer
         # 在调用 build_and_forward_sync 前置 True；actions.build / save_and_build
-        # 等手动入口置 False。build_log.update_items 据此结合
-        # auto_build_autoshow_errors 设置决定是否自动弹出日志弹窗——
-        # 自动构建时用户可能正在打字，频繁弹窗打扰写作。
+        # 等手动入口置 False。build_log.update_items 据此选择 auto_build_autoshow_log
+        # 或 autoshow_build_log 阈值——两条构建路径各自决定是否弹日志。
         self.is_auto_build = False
         # 自动构建下引擎故障的 toast 只提示一次（弹窗被抑制时它是唯一反馈）；
         # 引擎恢复并产出日志后重置。
@@ -591,15 +590,18 @@ class BuildSystem(Observable):
         '''构建失败对话框（引擎缺失 / 引擎不可用）的唯一起点。
 
         返回是否真的弹了。自动构建下：PhiTeX 常驻模式绝不弹（每 150ms 一轮，
-        模态会抢走焦点、打断正在敲的命令）；其他引擎遵循「自动构建报错弹窗」
-        开关（auto_build_autoshow_errors，默认关）。没弹时由调用方补一条
-        toast——弹窗与 toast 只留一个。
+        模态会抢走焦点、打断正在敲的命令）；其他引擎遵循「自动构建的日志
+        弹窗」阈值（auto_build_autoshow_log，默认 never）——只要不是 never，
+        就视为用户允许自动构建路径打断，引擎故障也按弹窗处理。没弹时由调用
+        方补一条 toast——弹窗与 toast 只留一个。
         '''
         if self.is_auto_build:
             popups_enabled = False
             try:
-                popups_enabled = bool(self.settings.get_value(
-                    'preferences', 'auto_build_autoshow_errors'))
+                mode = self.settings.get_value(
+                    'preferences', 'auto_build_autoshow_log')
+                # 只认四档字符串；旧版 bool 或损坏值一律按"不弹"处理。
+                popups_enabled = isinstance(mode, str) and mode != 'never'
             except Exception:
                 pass
             if not self.is_phitex_live_build() and popups_enabled:

@@ -192,20 +192,21 @@ class FadeLoopBranchTest(unittest.TestCase):
 
 
 class BuildLogPopupTest(unittest.TestCase):
-    '''F2：PhiTeX live 的自动构建不弹日志面板（默认开关是"开"，会被反复触发）。'''
+    '''F2：自动构建的日志弹窗走独立阈值，PhiTeX live 下永不自动弹。'''
 
-    def log(self, live, is_auto, autoshow_errors=True):
+    def log(self, live, is_auto, auto_build_log='errors'):
         fns = load_method('setzer/workspace/build_log/build_log.py', 'BuildLog',
                           {'update_items'}, {})
         build_log = mock.Mock()
         build_log.settings = SimpleNamespace(
-            get_value=lambda section, key: autoshow_errors if key == 'auto_build_autoshow_errors' else 'errors')
+            get_value=lambda section, key: auto_build_log if key == 'auto_build_autoshow_log' else 'errors')
         build_log.document = SimpleNamespace(
             build_system=SimpleNamespace(
                 build_log_data={'items': []},
                 is_auto_build=is_auto,
                 is_phitex_live_build=lambda: live))
-        build_log.has_items = lambda mode: True
+        # 复刻真实 count_items 的 never 语义：never 时没有可展示项。
+        build_log.has_items = lambda mode: mode != 'never'
         build_log.update_items = lambda just_built: fns.update_items(build_log, just_built)
         return build_log
 
@@ -221,6 +222,18 @@ class BuildLogPopupTest(unittest.TestCase):
 
     def test_manual_build_still_opens(self):
         build_log = self.log(live=True, is_auto=False)
+        build_log.update_items(True)
+        build_log.workspace.set_show_build_log.assert_called_once_with(True)
+
+    def test_auto_build_respects_its_own_never_threshold(self):
+        '''自动构建阈值设为 never 时不弹，即使手动阈值仍是 errors。'''
+        build_log = self.log(live=False, is_auto=True, auto_build_log='never')
+        build_log.update_items(True)
+        build_log.workspace.set_show_build_log.assert_not_called()
+
+    def test_manual_build_ignores_auto_build_threshold(self):
+        '''自动构建的 never 不影响手动构建。'''
+        build_log = self.log(live=False, is_auto=False, auto_build_log='never')
         build_log.update_items(True)
         build_log.workspace.set_show_build_log.assert_called_once_with(True)
 
