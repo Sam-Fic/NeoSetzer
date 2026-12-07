@@ -3201,7 +3201,7 @@ msgstr "TeX Live 扩展是只读的，tlmgr 无法往里安装。额外的宏包
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:230
 msgid "Project folders"
-msgstr "工程文件夹"
+msgstr "项目文件夹"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:231
 msgid "The Flatpak sandbox can read only some folders by default."
@@ -3217,7 +3217,7 @@ msgstr "文档、下载和桌面文件夹可直接访问。~/texmf 用于存放�
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:241
 msgid "Projects elsewhere"
-msgstr "其它位置的工程"
+msgstr "其它位置的项目"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:242
 msgid "Use File ▸ Open a Folder… so the whole folder tree is shared with the sandbox. Opening a single .tex file shares only that file. The grant survives restarts."
@@ -3270,7 +3270,7 @@ msgstr "试一试"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:293
 msgid "Create the example project to see the whole workflow, or start writing your own document."
-msgstr "创建示例工程查看完整工作流程，或直接开始撰写你自己的文档。"
+msgstr "创建示例项目查看完整工作流程，或直接开始撰写你自己的文档。"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:296
 msgid "You can reopen this guide from Preferences."
@@ -4886,7 +4886,7 @@ msgstr "打开 Flatpak 设置指南"
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:937
 msgid "TeX Live, PhiTeX, project folders, host tools and known differences."
-msgstr "TeX Live、PhiTeX、工程文件夹、宿主工具与已知差异。"
+msgstr "TeX Live、PhiTeX、项目文件夹、宿主工具与已知差异。"
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:941
 msgid "Open the getting-started guide"
@@ -5119,7 +5119,7 @@ msgstr ""
 "未找到 LaTeX 解释器。要在 Flatpak 中安装解释器，请打开终端运行以下命令：\n"
 "flatpak install org.freedesktop.Sdk.Extension.texlive//25.08\n"
 "\n"
-"对于位于 文档、下载或桌面 之外的工程：请用 文件 ▸ 打开文件夹… 打开，使沙箱能访问整个工程树。"
+"对于位于 文档、下载或桌面 之外的项目：请用 文件 ▸ 打开文件夹… 打开，使沙箱能访问整个项目树。"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:992
 msgid "No LaTeX interpreter found. For instructions on installing LaTeX see <a href=\"https://en.wikibooks.org/wiki/LaTeX/Installation\">https://en.wikibooks.org/wiki/LaTeX/Installation</a>"
