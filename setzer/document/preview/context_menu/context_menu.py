@@ -71,6 +71,7 @@ class ContextMenu(Observable):
         # 其 max-content-height 默认约 400px，超出即滚动。
         # 遍历子树找到该 ScrolledWindow，取消高度限制。
         self._remove_internal_scroll(self.popover_pointer)
+        self._context_actions = self._install_context_actions()
 
         self.search_popover = None
         self.search_entry = None
@@ -96,6 +97,42 @@ class ContextMenu(Observable):
             ContextMenu._remove_internal_scroll(child)
             child = child.get_next_sibling() if hasattr(child, 'get_next_sibling') else None
 
+    # --- Menu-local actions ---------------------------------------------------
+
+    def _create_context_actions(self):
+        group = Gio.SimpleActionGroup.new()
+        actions = {}
+        for name in ('copy-text', 'ai-annotate', 'ai-send'):
+            action = Gio.SimpleAction.new(name, None)
+            action.connect('activate', self._on_context_action, name)
+            group.add_action(action)
+            actions[name] = action
+        return group, actions
+
+    def _install_context_actions(self):
+        '''菜单局部 action：只在本 popover 内解析，按右键上下文置灰。'''
+        group, actions = self._create_context_actions()
+        self.popover_pointer.insert_action_group('preview-context', group)
+        return actions
+
+    def _on_context_action(self, action, name):
+        if name == 'copy-text':
+            self.preview.copy_selected_text()
+            return
+        target = {'ai-annotate': 'win.ai-annotate-pdf',
+                  'ai-send': 'win.ai-send-pdf'}.get(name)
+        main_window = ServiceLocator.get_main_window()
+        if target is None or main_window is None:
+            return
+        main_window.activate_action(target, None)
+
+    def _sync_context_actions(self):
+        self._context_actions['copy-text'].set_enabled(
+            bool(getattr(self.preview, 'text_selection_text', '')))
+        has_selection = self.preview.get_selection_payload() is not None
+        self._context_actions['ai-annotate'].set_enabled(has_selection)
+        self._context_actions['ai-send'].set_enabled(has_selection)
+
     # --- Model construction ---------------------------------------------------
 
     def _build_model(self, page_number, link, diff_change=None):
@@ -110,8 +147,8 @@ class ContextMenu(Observable):
         settings = getattr(getattr(self.preview, 'document', None), 'settings', None)
         if is_ai_agent_enabled(settings):
             ai_section = Gio.Menu()
-            ai_section.append_item(_action_item(_('Add AI Annotation…'), 'win.ai-annotate-pdf'))
-            ai_section.append_item(_action_item(_('Send Selection to Agent'), 'win.ai-send-pdf'))
+            ai_section.append_item(_action_item(_('Add AI Annotation…'), 'preview-context.ai-annotate'))
+            ai_section.append_item(_action_item(_('Send Selection to Agent'), 'preview-context.ai-send'))
             model.append_section(None, ai_section)
 
         # Link-aware section (conditional).
@@ -123,26 +160,21 @@ class ContextMenu(Observable):
                 link_section.append_item(_action_item(_('Copy Link Location'), 'win.preview-copy-link'))
             model.append_section(None, link_section)
 
-        # Page content section.
+        # Page content section. Copy 复制当前文字选区（无选区时置灰）；两项
+        # 图片操作渲染的是整页，命名需明确页级语义，不做命中置灰。
         page_section = Gio.Menu()
+        page_section.append_item(_action_item(_('Copy'), 'preview-context.copy-text'))
         if page_number is not None:
             target = GLib.Variant('i', page_number)
-            copy_item = Gio.MenuItem.new(_('Copy'), 'win.preview-copy-text')
-            copy_item.set_action_and_target_value('win.preview-copy-text', target)
-            page_section.append_item(copy_item)
-
-            copy_img_item = Gio.MenuItem.new(_('Copy Image'), 'win.preview-copy-image')
+            copy_img_item = Gio.MenuItem.new(
+                _('Copy Page as Image'), 'win.preview-copy-image')
             copy_img_item.set_action_and_target_value('win.preview-copy-image', target)
             page_section.append_item(copy_img_item)
 
-            save_img_item = Gio.MenuItem.new(_('Save Image As…'), 'win.preview-save-image')
+            save_img_item = Gio.MenuItem.new(
+                _('Save Page as Image…'), 'win.preview-save-image')
             save_img_item.set_action_and_target_value('win.preview-save-image', target)
             page_section.append_item(save_img_item)
-        else:
-            # No page context — show items disabled (greyed out via no action match).
-            page_section.append_item(_action_item(_('Copy'), 'win.preview-copy-text'))
-            page_section.append_item(_action_item(_('Copy Image'), 'win.preview-copy-image'))
-            page_section.append_item(_action_item(_('Save Image As…'), 'win.preview-save-image'))
         model.append_section(None, page_section)
 
         # Find & Print section.
@@ -209,13 +241,9 @@ class ContextMenu(Observable):
                     _('Copy Link Location'), 'win.preview-copy-link'))
             model.append_section(None, link_section)
 
-        if page_number is not None:
-            page_section = Gio.Menu()
-            copy_item = Gio.MenuItem.new(_('Copy'), 'win.preview-copy-text')
-            copy_item.set_action_and_target_value(
-                'win.preview-copy-text', GLib.Variant('i', page_number))
-            page_section.append_item(copy_item)
-            model.append_section(None, page_section)
+        page_section = Gio.Menu()
+        page_section.append_item(_action_item(_('Copy'), 'preview-context.copy-text'))
+        model.append_section(None, page_section)
 
         find_section = Gio.Menu()
         find_section.append_item(_action_item(
@@ -256,6 +284,7 @@ class ContextMenu(Observable):
         # Rebuild model for current context.
         model = self._build_model(page_number, link, diff_change)
         self.popover_pointer.set_menu_model(model)
+        self._sync_context_actions()
         if getattr(self.preview, 'showing_diff_pdf', False):
             index = None
             if diff_change is not None:

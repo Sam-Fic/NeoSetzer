@@ -1875,8 +1875,14 @@ class Preview(Observable):
 
     # --- Context-menu text / image / print actions ----------------------------
 
-    def copy_page_text(self, page_number):
-        self.presenter.copy_page_text(page_number)
+    def copy_selected_text(self):
+        '''复制当前文字选区到剪贴板；无选区返回 False。'''
+        text = self.text_selection_text
+        if not text:
+            return False
+        Gdk.Display.get_default().get_clipboard().set_content(
+            Gdk.ContentProvider.new_for_value(text))
+        return True
 
     def copy_page_image(self, page_number):
         self.presenter.copy_page_image(page_number)

@@ -417,7 +417,7 @@ class PreviewDiffContextMenuTest(unittest.TestCase):
         self.assertIn('Search in PDF', labels)
         self.assertIn('Show Source', labels)
         for hidden in ('Add AI Annotation…', 'Send Selection to Agent',
-                       'Copy Image', 'Save Image As…', 'Print…',
+                       'Copy Page as Image', 'Save Page as Image…', 'Print…',
                        'Rotate Clockwise', 'Rotate Counterclockwise',
                        'Match theme colors', 'Open in external PDF viewer'):
             self.assertNotIn(hidden, labels)

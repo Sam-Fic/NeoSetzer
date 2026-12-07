@@ -1034,8 +1034,8 @@ class PreviewPresenter(object):
     def _render_page_surface(self, page_number, scale=None):
         '''Render a single page to a cairo surface at the given scale.
 
-        Honors the current preview rotation. Used by "Copy Image" and
-        "Save Image As".
+        Honors the current preview rotation. Used by "Copy Page as Image" and
+        "Save Page as Image".
         '''
         doc = self.preview.poppler_document
         if doc is None: return (None, 0, 0)
@@ -1063,15 +1063,6 @@ class PreviewPresenter(object):
             ctx.scale(scale, scale)
             page.render(ctx)
         return (surface, surf_w, surf_h)
-
-    def copy_page_text(self, page_number):
-        doc = self.preview.poppler_document
-        if doc is None: return
-        text = doc.get_page(page_number).get_text()
-        if text:
-            # GTK4 移除了 Gdk.Clipboard.set_text()，改用 set_content + ContentProvider。
-            # 与下方 copy_page_image 的 new_for_pixbuf 同范式。
-            Gdk.Display.get_default().get_clipboard().set_content(Gdk.ContentProvider.new_for_value(text))
 
     def copy_page_image(self, page_number):
         surface, w, h = self._render_page_surface(page_number)

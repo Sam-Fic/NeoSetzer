@@ -1222,9 +1222,8 @@ class PreviewController(object):
         ctrl = (state & Gdk.ModifierType.CONTROL_MASK) != 0
 
         # Ctrl+C — 把选中文本复制到剪贴板（松开鼠标时已写入主选择）。
-        if ctrl and keyval in (Gdk.KEY_c, Gdk.KEY_C) and self.preview.text_selection_text:
-            Gdk.Display.get_default().get_clipboard().set_content(
-                Gdk.ContentProvider.new_for_value(self.preview.text_selection_text))
+        if (ctrl and keyval in (Gdk.KEY_c, Gdk.KEY_C)
+                and self.preview.copy_selected_text()):
             return True
 
         # Ctrl+G — 跳转到页面
