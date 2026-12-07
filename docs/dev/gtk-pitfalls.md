@@ -144,6 +144,7 @@ GTK4 `TextView.scroll_to_mark` 的对齐跨多帧逐步逼近（实测滚动值�
 
 - 低优先级 `GLib.idle_add` 轮询不可靠：idle 在同一帧内可连跑多次，「连续两次采样相等」在漂移开始前就假稳定；按 idle 次数计的上限（如 attempt >= 120）几十 ms 就烧完。
 - 正确做法：`widget.add_tick_callback`（真帧节拍）+ 判稳标准「锚点矩形（buffer→widget 坐标）连续 N 帧不变」，**矩形一变即清零计数**（清零制，不是固定帧数），外加目标落入可见区检查；重锚同理，矩形变就 `set_pointing_to` 并清零，连续 ~20 帧不变才停，3s 兜底。
+- 重锚的坐标系必须与 `set_pointing_to()` 的父控件一致：popover 挂在 `source_view` 上就用源码 widget 矩形（buffer→widget 换算），只有挂在 PDF 画布上时才用画布矩形。两种模式混用会把画布坐标当源码坐标，弹窗被 GDK 甩到窗口边缘（表现为贴顶边）。
 
 先例：[actions.py](../../setzer/workspace/actions/actions.py) 的 `_ai_annotate_when_view_settled` / `_ai_reanchor_annotation_popover`。
 
@@ -208,6 +209,8 @@ paintable = Gtk.WidgetPaintable.new(widget)
 `GtkWidget.set_height_request`（GTK 4.12+）在当前 PyGObject 绑定上不存在（GTK 库 4.22 也没有），调用即 AttributeError。等价写法 `widget.set_size_request(-1, 72)`。**新 widget 方法用前先 `hasattr` 验证。**
 
 同类误判：设置无障碍属性抛 `TypeError` 时先核对调用形状（`update_property` / `update_state` 需要「属性列表 + 值列表」两个序列），不要归因于 PyGObject 版本并用 `except` 吞掉。先例：结构树 `LEVEL` / 展开状态、符号面板名称因此静默失效，实为单值调用。
+
+`Gtk.Widget.translate_coordinates()` 在 PyGObject 上成功返回 `(x, y)` 二元组、失败返回 `None`（gboolean 返回值被折叠成 None），不是 `(ok, x, y)` 三元组；按三元组取 `[2]` 会抛 `tuple index out of range`。先例：[annotation_popover.py](../../setzer/document/ai_annotations/annotation_popover.py) 的 `_adaptive_position`（曾因此崩溃）。
 
 ## 6 无显示环境与测试
 

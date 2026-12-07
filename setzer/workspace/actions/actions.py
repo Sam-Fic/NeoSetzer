@@ -1715,30 +1715,38 @@ Start writing here.
         presets = self.settings.get_value('preferences', 'ai_annotation_presets') or []
         popover.set_presets(presets)
 
-        parent, rect = self._annotation_anchor_target(
+        parent, rect, canvas_anchored = self._annotation_anchor_target(
             document, end_offset, pdf_preview, pdf_anchor)
         if parent is None:
             return
         popover.present_for(parent, rect, on_save_cb=on_save,
                             on_dismiss_cb=on_dismiss,
                             allow_external_press_cb=allow_external_press)
-        if rect is None:
-            # 演示中无 PDF 锚点（如源码快捷键触发）：画布居中弹出，
-            # 没有可跟随的 pointing 矩形，不挂重锚链。
+        if rect is None or (canvas_anchored and pdf_anchor is None):
+            # 没有可跟随的 pointing 矩形（如演示中无 PDF 锚点的源码
+            # 快捷键触发）：不挂重锚链。
             return
         # 弹出后仍可能有残余布局位移（滚动对齐渐进生效、视图最终分配、
         # 异步高亮改变行高），pointing 矩形固定在 widget 坐标不会跟随。
         # 逐帧重算锚点，直到矩形连续多帧不变（见 _ai_reanchor_annotation_
         # popover）；代际序号保证连续批注重用同一 popover 时，旧重锚链
         # 不得用旧 end_offset 覆盖新弹窗的 pointing。
+        #
+        # 重锚必须沿用弹出时选定的坐标系：只有演示模式（挂在 PDF 画布）
+        # 才算画布矩形；正常模式虽也带 PDF 锚点，但 popover 挂在
+        # source_view 上，喂画布坐标会被 GTK 当成源码坐标而甩到窗口边缘。
         self._ai_popover_seq = getattr(self, '_ai_popover_seq', 0) + 1
         self._ai_reanchor_annotation_popover(
             document, popover, end_offset, seq=self._ai_popover_seq,
-            pdf_preview=pdf_preview, pdf_anchor=pdf_anchor)
+            pdf_preview=pdf_preview if canvas_anchored else None,
+            pdf_anchor=pdf_anchor if canvas_anchored else None)
 
     def _annotation_anchor_target(self, document, end_offset,
                                   pdf_preview=None, pdf_anchor=None):
-        '''返回 popover 的 (锚定父件, 指向矩形)；无可用锚点时 (None, None)。
+        '''返回 popover 的 (锚定父件, 指向矩形, 是否画布坐标)。
+
+        无可用锚点时 (None, None, False)。第三项告知重锚链沿用哪种
+        坐标系：True = PDF 画布矩形（演示模式），False = 源码 widget 矩形。
 
         正常模式锚 source_view（源码选区末尾）。演示模式改锚 PDF 画布：
         parent 必须位于被设为 insensitive 的 mode_stack 之外，否则
@@ -1755,16 +1763,32 @@ Start writing here.
             if drawing_area is not None:
                 rect = self._pdf_anchor_canvas_rect(preview, pdf_anchor)
                 if rect is not None:
-                    return drawing_area, rect
-                # 无 PDF 锚点（如源码快捷键触发）：挂在可见视口上居中
-                # 弹出。不能挂在 drawing_area 上居中——它是整张画布，
-                # 中心可能落在当前视口外。
+                    return drawing_area, rect, True
+                # 无 PDF 锚点（如源码快捷键触发）：锚在可见视口中心。
+                # 不能挂 drawing_area——它是整张画布，中心可能落在当前
+                # 视口外。
                 viewport = getattr(getattr(view, 'content', None), 'view', None)
-                return (viewport or drawing_area), None
+                return (viewport or drawing_area), self._center_rect(viewport), True
         rect = self._annotation_anchor_rect(document, end_offset)
         if rect is None:
-            return None, None
-        return document.view.source_view, rect
+            return None, None, False
+        return document.view.source_view, rect, False
+
+    @staticmethod
+    def _center_rect(widget):
+        '''可见区域中心的 1×1 锚定矩形；未分配尺寸时返回 None。'''
+        if widget is None:
+            return None
+        width = widget.get_width()
+        height = widget.get_height()
+        if width <= 0 or height <= 0:
+            return None
+        rect = Gdk.Rectangle()
+        rect.x = width // 2
+        rect.y = height // 2
+        rect.width = 1
+        rect.height = 1
+        return rect
 
     @staticmethod
     def _pdf_anchor_canvas_rect(preview, anchor):

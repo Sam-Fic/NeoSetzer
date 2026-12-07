@@ -157,7 +157,43 @@ class AnnotationPopover(Gtk.Popover):
         self._allow_external_press_cb = allow_external_press_cb
         if rect is not None:
             self.set_pointing_to(rect)
+        else:
+            # 同一个 popover 会被下一条批注复用：上一轮的 pointing 不能
+            # 带到新锚点（如锚定整行的编辑入口）上。
+            self.set_pointing_to(None)
+        self.set_position(self._adaptive_position(parent, rect))
         self.popup()
+
+    def _adaptive_position(self, parent, rect):
+        '''按锚点上下可用高度选择展开方向，下方更宽裕时向下弹出。
+
+        GTK 默认先试 BOTTOM、放不下才翻转到锚点上方；翻转结果贴着窗口
+        上边缘时会远离锚点。这里主动比较两侧空间：空间够就按更宽裕的
+        一侧放，避免出现「顶边弹窗」。rect 为 None（锚定整个父控件）
+        时按父控件的上下边界计算。
+        '''
+        root = parent.get_root()
+        if root is None:
+            return Gtk.PositionType.BOTTOM
+        translated = parent.translate_coordinates(root, 0, 0)
+        if translated is None:
+            return Gtk.PositionType.BOTTOM
+        origin_y = translated[1]
+        if rect is not None:
+            anchor_top = origin_y + rect.y
+            anchor_bottom = anchor_top + max(rect.height, 1)
+        else:
+            anchor_top = origin_y
+            anchor_bottom = origin_y + parent.get_height()
+        above = max(anchor_top, 0)
+        below = max(root.get_height() - anchor_bottom, 0)
+        measured = self.measure(Gtk.Orientation.VERTICAL, -1)
+        needed = max(measured[1], 1)
+        if below >= needed:
+            return Gtk.PositionType.BOTTOM
+        if above >= needed:
+            return Gtk.PositionType.TOP
+        return Gtk.PositionType.BOTTOM if below >= above else Gtk.PositionType.TOP
 
     def _on_map(self, popover):
         self.text_view.grab_focus()

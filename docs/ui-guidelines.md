@@ -457,6 +457,7 @@ Diff 面板（PDF 矩形高亮与文本详情共用一套管线）按「审阅�
 - `set_pointing_to()` 的矩形必须使用**实际接收右键事件的 widget 坐标系**，popover 也挂在同一 widget 上；不能挂到外层容器，否则会引入 gutter、padding 或布局偏移。
 - 矩形取光标处的 `1×1` 区域：`x=int(x)`、`y=int(y)`、`width=height=1`。
 - 光标默认对齐菜单**左上角**，不是顶边中点。对自建 `Gtk.PopoverMenu` 调用 `set_halign(Gtk.Align.START)`，让 GTK 使用 `SOUTH_WEST → NORTH_WEST` 锚点；RTL 由 GTK 自动镜像。不要用 `set_offset(菜单宽度 / 2, 0)` 抵消默认居中，也不要手算屏幕坐标；纵向空间不足时由 GTK 翻转，横向空间不足时由 GTK 滑动贴边。
+- 大尺寸锚定弹窗（如 AI 批注输入框）不能只依赖 GTK 翻转：下方放不下时它会翻到锚点上方，锚点靠上时结果会贴住窗口顶边。弹窗前按窗口内锚点上下可用高度主动 `set_position()`，下方更宽裕就选 `Gtk.PositionType.BOTTOM`。先例：[annotation_popover.py](../setzer/document/ai_annotations/annotation_popover.py) 的 `_adaptive_position`。
 - 菜单宽度可以随上下文变化，角点锚定不依赖宽度，因此不需要在 popup 前 `measure()`，也不需要缓存实际宽度后重锚。GTK4 的 `Gtk.Widget` 没有 `allocation` 属性，`notify::allocation` 不是可用的宽度变化通知。
 
 参考实现：[Document Structure](../setzer/workspace/sidebar/document_structure_page/structure_viewgtk.py)、[源码右键菜单](../setzer/workspace/context_menu/context_menu.py)、[PDF 右键菜单](../setzer/document/preview/context_menu/context_menu.py)。

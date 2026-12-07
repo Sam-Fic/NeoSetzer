@@ -71,8 +71,10 @@ _SETTLE = _load_method('_ai_annotate_when_view_settled')
 _DOC_FOR_MAPPING = _load_method('_document_for_mapping')
 _ANCHOR_RECT = _load_method('_annotation_anchor_rect')
 _ANCHOR_TARGET = _load_method('_annotation_anchor_target')
+_CENTER_RECT = _load_method('_center_rect')
 _PDF_CANVAS_RECT = _load_method('_pdf_anchor_canvas_rect')
 _REANCHOR = _load_method('_ai_reanchor_annotation_popover')
+_PRESENT_POPOVER = _load_method('_present_annotation_popover')
 _PDF_ANCHOR = _load_method('_pdf_annotation_anchor')
 _VALID_PDF_ANCHOR = _load_method('_valid_pdf_annotation_anchor')
 _AI_ADD_ANNOTATION = _load_method('ai_add_annotation', enabled=False)
@@ -806,6 +808,45 @@ class ReanchorTest(unittest.TestCase):
             Gtk.TextWindowType.WIDGET, 10, 60)
 
 
+class PresentPopoverAnchorModeTest(unittest.TestCase):
+    '''重锚链必须沿用弹出时选定的坐标系。
+
+    正常模式下 popover 挂在 source_view 上；即使这条批注来自 PDF 选区
+    （pending 里带着画布锚点），重锚也只能用源码 widget 矩形。把画布
+    坐标塞给 source_view 上的 popover，会被 GTK 当成源码坐标而甩到
+    窗口边缘——这正是「批注弹窗贴顶边」的成因。
+    '''
+
+    def _present(self, canvas_anchored):
+        parent = object()
+        rect = object()
+        popover = mock.Mock()
+        preview = object()
+        anchor = {'page': 0, 'rect': (1, 2, 3, 4)}
+        fake = SimpleNamespace(
+            _ai_annotation_popover=popover,
+            settings=SimpleNamespace(get_value=lambda *args: []),
+            _annotation_anchor_target=mock.Mock(
+                return_value=(parent, rect, canvas_anchored)),
+            _ai_reanchor_annotation_popover=mock.Mock())
+        _PRESENT_POPOVER(fake, object(), 0, 8, mock.Mock(),
+                         pdf_preview=preview, pdf_anchor=anchor)
+        return popover, fake, preview, anchor
+
+    def test_source_anchor_drops_pdf_canvas_coords_for_reanchor(self):
+        popover, fake, _preview, _anchor = self._present(False)
+        popover.present_for.assert_called_once()
+        kwargs = fake._ai_reanchor_annotation_popover.call_args.kwargs
+        self.assertIsNone(kwargs.get('pdf_preview'))
+        self.assertIsNone(kwargs.get('pdf_anchor'))
+
+    def test_pdf_canvas_anchor_keeps_pdf_coords_for_reanchor(self):
+        _popover, fake, preview, anchor = self._present(True)
+        kwargs = fake._ai_reanchor_annotation_popover.call_args.kwargs
+        self.assertIs(kwargs.get('pdf_preview'), preview)
+        self.assertIs(kwargs.get('pdf_anchor'), anchor)
+
+
 class PresentationAnchorTest(unittest.TestCase):
     '''演示模式 popover 锚定：必须挂到 PDF 画布。
 
@@ -817,6 +858,8 @@ class PresentationAnchorTest(unittest.TestCase):
     def setUp(self):
         self.drawing_area = mock.Mock()
         self.viewport = mock.Mock()
+        self.viewport.get_width.return_value = 300
+        self.viewport.get_height.return_value = 200
         self.source_view = mock.Mock()
         preview = SimpleNamespace(
             view=SimpleNamespace(
@@ -832,47 +875,55 @@ class PresentationAnchorTest(unittest.TestCase):
             workspace=self.workspace,
             _get_preview=lambda: preview)
         self.fake._annotation_anchor_target = _ANCHOR_TARGET.__get__(self.fake)
+        self.fake._center_rect = _CENTER_RECT
         self.fake._pdf_anchor_canvas_rect = _PDF_CANVAS_RECT
         self.fake._annotation_anchor_rect = mock.Mock()
 
     def test_presentation_anchors_on_pdf_canvas(self):
-        parent, rect = self.fake._annotation_anchor_target(
+        parent, rect, canvas = self.fake._annotation_anchor_target(
             self.document, 5, self.preview,
             {'page': 0, 'rect': (10, 20, 30, 50)})
         self.assertIs(parent, self.drawing_area)
+        self.assertTrue(canvas)
         self.assertEqual((rect.x, rect.y, rect.width, rect.height),
                          (120, 240, 40, 60))
         self.fake._annotation_anchor_rect.assert_not_called()
 
     def test_presentation_without_pdf_anchor_centers_on_viewport(self):
-        parent, rect = self.fake._annotation_anchor_target(
+        parent, rect, canvas = self.fake._annotation_anchor_target(
             self.document, 5, self.preview, None)
         self.assertIs(parent, self.viewport)
-        self.assertIsNone(rect)
+        self.assertTrue(canvas)
+        self.assertEqual((rect.x, rect.y, rect.width, rect.height),
+                         (150, 100, 1, 1))
 
     def test_presentation_falls_back_to_preview_target(self):
         # 源码快捷键触发时没有 pending preview：仍要挂到当前预览画布，
         # 不能退回 source_view。
-        parent, rect = self.fake._annotation_anchor_target(
+        parent, rect, canvas = self.fake._annotation_anchor_target(
             self.document, 5, None, None)
         self.assertIs(parent, self.viewport)
-        self.assertIsNone(rect)
+        self.assertTrue(canvas)
+        self.assertEqual((rect.x, rect.y, rect.width, rect.height),
+                         (150, 100, 1, 1))
 
     def test_normal_mode_anchor_stays_on_source_view(self):
         self.workspace.is_preview_presentation.return_value = False
         source_rect = mock.Mock()
         self.fake._annotation_anchor_rect.return_value = source_rect
-        parent, rect = self.fake._annotation_anchor_target(
+        parent, rect, canvas = self.fake._annotation_anchor_target(
             self.document, 5, None, None)
         self.assertIs(parent, self.source_view)
         self.assertIs(rect, source_rect)
+        self.assertFalse(canvas)
 
     def test_invalid_anchor_falls_back_to_viewport(self):
-        parent, rect = self.fake._annotation_anchor_target(
+        parent, rect, canvas = self.fake._annotation_anchor_target(
             self.document, 5, self.preview,
             {'page': -1, 'rect': (0, 0, 1, 1)})
         self.assertIs(parent, self.viewport)
-        self.assertIsNone(rect)
+        self.assertTrue(canvas)
+        self.assertEqual((rect.width, rect.height), (1, 1))
 
     def test_canvas_rect_takes_min_max_and_min_size(self):
         preview = SimpleNamespace(

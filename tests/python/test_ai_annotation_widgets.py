@@ -255,7 +255,9 @@ class AnnotationPopoverLifecycleTest(unittest.TestCase):
             text_view=SimpleNamespace(get_buffer=lambda: mock.Mock()),
             _preset_action=mock.Mock(),
             unparent=mock.Mock(), set_parent=mock.Mock(),
-            set_pointing_to=mock.Mock(), popup=mock.Mock())
+            set_pointing_to=mock.Mock(), set_position=mock.Mock(),
+            _adaptive_position=lambda parent, rect: Gtk.PositionType.BOTTOM,
+            popup=mock.Mock())
 
         def unparent():
             # 模拟 GTK 在 unparent 时同步发 closed。
@@ -281,9 +283,109 @@ class AnnotationPopoverLifecycleTest(unittest.TestCase):
             _reparenting=False,
             text_view=SimpleNamespace(get_buffer=lambda: mock.Mock()),
             _preset_action=mock.Mock(),
-            unparent=mock.Mock(), set_parent=mock.Mock(), popup=mock.Mock())
+            unparent=mock.Mock(), set_parent=mock.Mock(),
+            set_pointing_to=mock.Mock(), set_position=mock.Mock(),
+            _adaptive_position=lambda parent, rect: Gtk.PositionType.BOTTOM,
+            popup=mock.Mock())
         present(popover, object(), None)
         old_dismiss.assert_called_once_with()
+
+    def test_reused_popover_clears_stale_pointing_without_rect(self):
+        # 上一条批注挂过选区矩形；编辑入口（rect=None）必须清掉旧
+        # pointing，否则弹窗仍按上一条批注的位置定位。
+        present = self.load_method('present_for')
+        popover = SimpleNamespace(
+            _on_dismiss_cb=None,
+            _on_save_cb=None,
+            _allow_external_press_cb=None,
+            _reparenting=False,
+            text_view=SimpleNamespace(get_buffer=lambda: mock.Mock()),
+            _preset_action=mock.Mock(),
+            unparent=mock.Mock(), set_parent=mock.Mock(),
+            set_pointing_to=mock.Mock(), set_position=mock.Mock(),
+            _adaptive_position=lambda parent, rect: Gtk.PositionType.BOTTOM,
+            popup=mock.Mock())
+        present(popover, object(), None)
+        popover.set_pointing_to.assert_called_once_with(None)
+
+
+class AnnotationPopoverPlacementTest(unittest.TestCase):
+    '''弹出方向：下方空间宽裕时向下，而不是 GTK 翻转后贴窗口顶边。'''
+
+    def load_method(self, name):
+        import ast
+        path = os.path.join(REPO, 'setzer', 'document', 'ai_annotations',
+                            'annotation_popover.py')
+        with open(path, encoding='utf-8') as handle:
+            tree = ast.parse(handle.read())
+        cls = next(node for node in tree.body
+                   if isinstance(node, ast.ClassDef)
+                   and node.name == 'AnnotationPopover')
+        fn = next(node for node in cls.body
+                  if isinstance(node, ast.FunctionDef) and node.name == name)
+        namespace = {'Gtk': Gtk, 'GLib': GLib, '_': lambda text: text}
+        exec(compile(ast.Module(body=[fn], type_ignores=[]), path, 'exec'),
+             namespace)
+        return namespace[name]
+
+    def make_popover(self, natural_height=180):
+        popover = SimpleNamespace(
+            measure=lambda orientation, for_size: (0, natural_height, 0, 0))
+        return popover
+
+    def make_parent(self, origin_y, height, window_height):
+        root = mock.Mock()
+        root.get_height.return_value = window_height
+        parent = mock.Mock()
+        parent.get_root.return_value = root
+        # GTK4 PyGObject：成功返回 (x, y) 二元组，失败返回 None。
+        parent.translate_coordinates.return_value = (0, origin_y)
+        parent.get_height.return_value = height
+        return parent
+
+    def rect(self, y, height):
+        rect = Gdk.Rectangle()
+        rect.x, rect.y, rect.width, rect.height = 10, y, 20, height
+        return rect
+
+    def test_anchor_near_top_prefers_bottom(self):
+        position = self.load_method('_adaptive_position')
+        result = position(self.make_popover(), self.make_parent(60, 20, 800),
+                          self.rect(40, 20))
+        self.assertEqual(result, Gtk.PositionType.BOTTOM)
+
+    def test_anchor_near_bottom_prefers_top(self):
+        position = self.load_method('_adaptive_position')
+        result = position(self.make_popover(), self.make_parent(60, 20, 800),
+                          self.rect(700, 20))
+        self.assertEqual(result, Gtk.PositionType.TOP)
+
+    def test_center_anchor_prefers_bottom_when_it_fits(self):
+        position = self.load_method('_adaptive_position')
+        result = position(self.make_popover(), self.make_parent(0, 0, 800),
+                          self.rect(380, 20))
+        self.assertEqual(result, Gtk.PositionType.BOTTOM)
+
+    def test_whole_parent_anchor_uses_parent_edges(self):
+        # rect=None（如锚定列表行）：按父控件上下边界比较。
+        position = self.load_method('_adaptive_position')
+        parent = self.make_parent(200, 600, 800)
+        result = position(self.make_popover(), parent, None)
+        self.assertEqual(result, Gtk.PositionType.TOP)
+
+    def test_unrelated_widget_falls_back_to_bottom(self):
+        # translate_coordinates 失败返回 None（未 realize / 不在同一树）。
+        position = self.load_method('_adaptive_position')
+        parent = self.make_parent(0, 0, 800)
+        parent.translate_coordinates.return_value = None
+        result = position(self.make_popover(), parent, self.rect(700, 20))
+        self.assertEqual(result, Gtk.PositionType.BOTTOM)
+
+    def test_neither_side_fits_uses_larger_side(self):
+        position = self.load_method('_adaptive_position')
+        result = position(self.make_popover(500), self.make_parent(0, 0, 800),
+                          self.rect(400, 20))
+        self.assertEqual(result, Gtk.PositionType.TOP)
 
 
 if __name__ == '__main__':
