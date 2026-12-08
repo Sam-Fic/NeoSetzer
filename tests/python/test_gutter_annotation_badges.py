@@ -130,6 +130,9 @@ class FakeContext:
     def translate(self, x, y):
         self.translations.append((x, y))
 
+    def scale(self, sx, sy):
+        pass
+
 
 class GutterHarness:
 
@@ -149,6 +152,7 @@ class GutterHarness:
             get_iter_at_line=lambda line: (True, SimpleNamespace(get_line=lambda: line)))
         self.gutter.source_view = SimpleNamespace(
             get_left_margin=lambda: 12,
+            get_scale_factor=lambda: 1,
             get_line_at_y=lambda y: SimpleNamespace(
                 target_iter=SimpleNamespace(get_line=lambda: 0)),
             get_iter_location=lambda iter_: SimpleNamespace(y=0, height=20),
@@ -168,6 +172,7 @@ class GutterHarness:
         self.gutter.code_folding_visible = True
         self.gutter.code_folding_width = None
         self.gutter.bookmarks_width = None
+        self.gutter.bookmark_icon_size = 12
         self.gutter.annotations_width = 0
         self.gutter.total_width = None
         self.gutter._annotations_by_line = {}
@@ -235,10 +240,10 @@ class AnnotationWidthTest(unittest.TestCase):
                          50 + BADGE_LINE_NUMBER_GAP)
         self.assertEqual(harness.gutter._annotation_slots[0][0][3], BADGE_HEIGHT)
         self.assertEqual(harness.gutter.code_folding_width, 18)
-        self.assertEqual(harness.gutter.bookmarks_width, 12)
-        self.assertEqual(harness.gutter.total_width, 146)
+        self.assertEqual(harness.gutter.bookmarks_width, 24)
+        self.assertEqual(harness.gutter.total_width, 158)
         harness.gutter.document_view.margin.set_size_request.assert_called_with(
-            146, -1)
+            158, -1)
 
     def test_badge_metrics_use_shared_fixed_height(self):
         harness = GutterHarness()
@@ -278,7 +283,7 @@ class AnnotationWidthTest(unittest.TestCase):
         self.assertEqual(ctx.translations[0][0], 106)
         ctx = FakeContext()
         harness.gutter.draw_bookmark(ctx, 0, 0, 20)
-        self.assertEqual(ctx.translations[0][0], 130)
+        self.assertEqual(ctx.translations[0][0], 136)
 
 
 class AnnotationInteractionTest(unittest.TestCase):

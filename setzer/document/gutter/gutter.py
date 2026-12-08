@@ -74,6 +74,7 @@ class Gutter(object):
         self.code_folding_width = None
 
         self.bookmarks_width = None
+        self.bookmark_icon_size = None
         self._bookmark_icon_nodes = dict()
         self.annotations_width = 0
         self._annotations_by_line = dict()
@@ -942,9 +943,10 @@ class Gutter(object):
             self.code_folding_width = 0
 
         # Bookmarks area: always visible, provides toggle for bookmark icons.
-        # 宽度按图标本身取值（默认 12px，随字号略微放大），不再固定占 1.5 字符，
-        # 避免无书签时在文本左侧留下明显空槽。
-        self.bookmarks_width = max(12, round(self.line_height * 0.6))
+        # 列宽 = 图标 + 两侧 --setzer-spacing-sm 留白，与折叠图标列同一节奏；
+        # 图标随行高取 0.6 倍，默认字号下为 12px。
+        self.bookmark_icon_size = max(12, round(self.line_height * 0.6))
+        self.bookmarks_width = self.bookmark_icon_size + 2 * self._GUTTER_ICON_GAP
         total_width += self.bookmarks_width
 
         if total_width != self.total_width or line_numbers_width != self.line_numbers_width:
@@ -1648,21 +1650,25 @@ class Gutter(object):
         if not self.document.bookmarks.has_bookmark(line):
             return
 
-        icon_name = 'bookmark-filled-symbolic'
-        size = self.bookmarks_width
+        icon_name = 'bookmark-symbolic'
+        size = self.bookmark_icon_size
         node = self._get_bookmark_icon_node(icon_name, size)
         if node is None:
-            # Fallback to outline icon if filled version is not available
+            # Fallback to the add-bookmark icon if the plain one is missing
             node = self._get_bookmark_icon_node('bookmark-new-symbolic', size)
         if node is not None:
             # Position: right after code_folding area (or line numbers if no folding)
             x_offset = self.line_numbers_width + self.annotations_width
             if self.code_folding_visible:
                 x_offset += self.code_folding_width
-            x_offset += (self.bookmarks_width - size) / 2
+            x_offset += self._GUTTER_ICON_GAP
             y_offset = offset + (line_height - size) / 2
+            # 图标节点按设备物理像素（size*scale）渲染，而 ctx 已带设备缩放；
+            # 若不抵消，会被再放大 scale 倍，既超出书签列也偏离行中心。
+            scale = self.source_view.get_scale_factor() or 1
             ctx.save()
             ctx.translate(round(x_offset), round(y_offset))
+            ctx.scale(1.0 / scale, 1.0 / scale)
             node.draw(ctx)
             ctx.restore()
 
@@ -1677,10 +1683,12 @@ class Gutter(object):
         if node is not None:
             return node
         theme = Gtk.IconTheme.get_for_display(self.source_view.get_display())
+        # lookup_icon() 缺图标时返回 image-missing 占位图而非 None，必须先用
+        # has_icon() 判断，否则调用方的回退分支永远不生效。
+        if not theme.has_icon(icon_name):
+            return None
         paintable = theme.lookup_icon(icon_name, None, size, scale,
                                       Gtk.TextDirection.NONE, Gtk.IconLookupFlags(0))
-        if paintable is None:
-            return None
         pixel_size = size * scale
         snapshot = Gtk.Snapshot()
         paintable.snapshot(snapshot, pixel_size, pixel_size)
