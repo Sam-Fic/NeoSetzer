@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import builtins
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import json
@@ -69,6 +70,25 @@ class UserSnippet:
             'shortcut': self.shortcut,
         }
 
+    def to_export_dict(self) -> dict[str, str]:
+        '''Return the portable record shared with other users.
+
+        The library index needs a local UUID and timestamps, but a shared
+        snippet pack must not carry them: they are per-machine noise, they
+        make diffs between two exports unreadable, and nothing reads them
+        back on import.  Only the fields the importer and the editor use
+        are written, and an empty shortcut is omitted instead of written
+        as an empty string.
+        '''
+        record = {
+            'name': self.name,
+            'trigger': self.trigger,
+            'body': self.body,
+        }
+        if self.shortcut:
+            record['shortcut'] = self.shortcut
+        return record
+
 
 @dataclass(frozen=True)
 class SnippetImportSummary:
@@ -79,6 +99,9 @@ class SnippetImportSummary:
     skipped: int = 0
     invalid: int = 0
     dropped_shortcuts: int = 0
+    # (trigger, shortcut, owner)：owner 是占用该快捷键的已有片段名或应用动作
+    # 标签；快捷键本身不合法时为空串。导入前的干跑预览靠它给出冲突明细。
+    dropped: tuple[tuple[str, str, str], ...] = ()
     errors: tuple[str, ...] = ()
 
 
@@ -230,24 +253,26 @@ class UserSnippetStore:
         return True
 
     def import_snippets(self, entries, overwrite: bool = False,
-                        reserved_shortcuts=()) -> SnippetImportSummary:
+                        reserved_shortcuts=(), dry_run: bool = False
+                        ) -> SnippetImportSummary:
         '''Validate and merge imported records, writing the index only once.
 
         Existing triggers are skipped by default.  A shortcut that collides
         with another snippet, an application shortcut, or an imported record
         is dropped without losing the snippet body, mirroring the editor's
-        conflict policy.
+        conflict policy.  ``dry_run`` performs the same merge in memory and
+        reports what would happen without touching the index, so the import
+        preview can warn about dropped shortcuts before the user commits.
         '''
         snippets = self._read_index()
         by_trigger = {snippet.trigger.casefold(): snippet for snippet in snippets}
         used_shortcuts = {
-            normalize_accelerator(snippet.shortcut)
+            normalize_accelerator(snippet.shortcut): snippet.name
             for snippet in snippets if snippet.shortcut}
-        reserved_shortcuts = {
-            normalize_accelerator(shortcut) for shortcut in reserved_shortcuts
-            if shortcut}
+        reserved = self._reserved_shortcut_owners(reserved_shortcuts)
         imported = updated = skipped = invalid = dropped = 0
         errors = []
+        dropped_details = []
         changed = False
         timestamp = self._timestamp()
 
@@ -277,16 +302,22 @@ class UserSnippetStore:
                     shortcut = self.validate_shortcut(entry.shortcut)
                 except SnippetStoreError:
                     dropped += 1
-            if shortcut and shortcut in reserved_shortcuts:
-                shortcut = ''
+                    # 无法解析的快捷键只能报出原始值；非字符串没有可展示形式。
+                    raw = entry.shortcut if isinstance(entry.shortcut, str) else ''
+                    dropped_details.append((trigger, raw, ''))
+            if shortcut and shortcut in reserved:
                 dropped += 1
+                dropped_details.append((trigger, shortcut, reserved[shortcut]))
+                shortcut = ''
 
             if existing is not None:
                 previous_shortcut = normalize_accelerator(existing.shortcut)
                 if shortcut and shortcut != previous_shortcut and \
                         shortcut in used_shortcuts:
-                    shortcut = ''
                     dropped += 1
+                    dropped_details.append(
+                        (trigger, shortcut, used_shortcuts[shortcut]))
+                    shortcut = ''
                 record = UserSnippet(
                     identifier=existing.identifier,
                     name=name,
@@ -300,16 +331,17 @@ class UserSnippetStore:
                         snippets[index] = record
                         break
                 by_trigger[key] = record
-                used_shortcuts.discard(previous_shortcut)
+                used_shortcuts.pop(previous_shortcut, None)
                 if shortcut:
-                    used_shortcuts.add(shortcut)
+                    used_shortcuts[shortcut] = name
                 updated += 1
                 changed = True
                 continue
 
             if shortcut and shortcut in used_shortcuts:
-                shortcut = ''
                 dropped += 1
+                dropped_details.append((trigger, shortcut, used_shortcuts[shortcut]))
+                shortcut = ''
             record = UserSnippet(
                 identifier=str(uuid.uuid4()),
                 name=name,
@@ -321,11 +353,11 @@ class UserSnippetStore:
             snippets.append(record)
             by_trigger[key] = record
             if shortcut:
-                used_shortcuts.add(shortcut)
+                used_shortcuts[shortcut] = name
             imported += 1
             changed = True
 
-        if changed:
+        if changed and not dry_run:
             self._write_index_atomic(snippets)
         return SnippetImportSummary(
             imported=imported,
@@ -333,7 +365,27 @@ class UserSnippetStore:
             skipped=skipped,
             invalid=invalid,
             dropped_shortcuts=dropped,
+            dropped=tuple(dropped_details),
             errors=tuple(errors))
+
+    @staticmethod
+    def _reserved_shortcut_owners(reserved_shortcuts) -> dict[str, str]:
+        '''Normalize reserved accelerators into ``{accelerator: owner label}``.
+
+        Accepts a mapping (accelerator to the action or snippet that owns it)
+        or a plain iterable of accelerators whose owner is unknown, so callers
+        that can name the conflict and callers that cannot share one path.
+        '''
+        if isinstance(reserved_shortcuts, Mapping):
+            pairs = reserved_shortcuts.items()
+        else:
+            pairs = ((shortcut, '') for shortcut in reserved_shortcuts)
+        owners = {}
+        for shortcut, owner in pairs:
+            accelerator = normalize_accelerator(shortcut)
+            if accelerator and accelerator not in owners:
+                owners[accelerator] = owner if isinstance(owner, str) else ''
+        return owners
 
     def proposals_for(self, current_word: str) -> list[dict[str, Any]]:
         '''Return autocomplete-compatible candidates matching a prefix.

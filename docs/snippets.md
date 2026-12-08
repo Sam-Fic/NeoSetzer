@@ -1,0 +1,111 @@
+# 用户片段：格式、导入与分享
+
+本文说明 NeoSetzer 用户片段的存储格式、可分享的导入格式、字段映射与已知取舍。实现见 `setzer/snippets/`：
+
+| 模块 | 职责 |
+|------|------|
+| `user_snippets.py` | 本机片段库（`index.json`）、校验、批量导入合并 |
+| `importers.py` | 各外部格式的纯解析（无 GTK 依赖，可 headless 测试） |
+| `placeholders.py` | 片段正文的占位符解析 |
+| `snippet_expansion.py` | 触发器命中规则 |
+| `dialogs/preferences/pages/page_snippets.py` | 偏好设置里的增删改、导入预览、导出 |
+
+## 1 本机片段库
+
+| 项 | 值 |
+|----|-----|
+| 路径 | `<user data>/snippets/index.json`（用户数据目录，见「关于」对话框） |
+| 权限 | 目录 `0700`、文件 `0600` |
+| 顶层结构 | `{"version": 1, "snippets": [...]}` |
+| 记录字段 | `id`（UUID v4）、`name`、`trigger`、`body`、`created_at`、`updated_at`、`shortcut` |
+
+写入一律「临时文件 + `os.replace`」原子替换；读取时单条损坏只丢该条，不会连累整个库。**这是本机索引，不要直接拿来分享**——里面的 UUID 和时间戳只对这台机器有意义。
+
+## 2 可分享格式（导出）
+
+偏好设置 → 编辑 → LaTeX 片段 → 导出，产出：
+
+```json
+{
+  "format": "neosetzer-snippets",
+  "version": 1,
+  "snippets": [
+    {
+      "name": "Enumerate",
+      "trigger": "enum",
+      "body": "\\begin{enumerate}[label=(\\roman*)]\n\t\\item $1\n\\end{enumerate}\n$0",
+      "shortcut": "<Shift><Alt>e"
+    }
+  ]
+}
+```
+
+- 只写 `name` / `trigger` / `body` / `shortcut` 四个字段；`shortcut` 为空时整个键省略。
+- 导出与导入都是 `format: neosetzer-snippets` 的**唯一契约**。加字段属于格式变更，必须同时抬 `version` 并让 `_parse_native_records` 保持向下兼容（未知字段忽略，缺失字段用默认值，不得因新字段整体拒收）。
+
+## 3 支持的导入格式
+
+`parse_import(text, filename)` 按扩展名 + 内容嗅探依次判定：
+
+| 来源 | 判定 | 触发器 | 快捷键 | 正文 |
+|------|------|--------|--------|------|
+| NeoSetzer JSON | `.json` / `{`、`[` 开头且含 `snippets` 数组 | `trigger` | `shortcut` | `body`（数组按行拼接） |
+| VS Code / `.code-snippets` | 同上，记录含 `prefix` | `prefix`（多个各生成一条） | 无 | `body` |
+| Raycast | 数组记录含 `keyword` + `text` | `keyword` | 无 | `text` |
+| Gummi | `.cfg`，或首条非注释行形如 `snippet a,b,c` | 逗号前第 1 段 | 逗号第 2 段 | 后续以 Tab 开头的行 |
+| snipMate / UltiSnips | `.snippets` 或含 `endsnippet` | `snippet <trigger>` | 无 | `endsnippet` 之前的行（`textwrap.dedent`） |
+| yasnippet | 含 `# key:` 与 `# --` | `# key:` 的每个词 | 无 | `# --` 之后 |
+
+### 3.1 Gummi `snippets.cfg` 细节
+
+```
+snippet <trigger>,<accelerator>,<name>
+<TAB>正文第一行
+<TAB>正文第二行
+```
+
+- 正文每行必须以 Tab 开头；只剥一层 Tab，内层缩进保留。
+- **空行即片段结束**，正文里不能出现空行。
+- 快捷键是 GDK keysym 名，书写规则同 [gtk-pitfalls 8.1](dev/gtk-pitfalls.md#81-accelerator-字符串解析大小写敏感)：字母小写、标点用 keysym 名（`semicolon`、`percent`、`colon`、`asterisk`、`underscore`、`equal`），非 ASCII 键同样用 keysym 名（`adiaeresis`、`odiaeresis`）。`<Control>/` 这种写法解析失败，任何导入都救不回来。
+- Gummi 的 `$SELECTED_TEXT` / `$FILENAME` / `$BASENAME` 常量**不支持**，会按字面插入。
+
+## 4 校验与冲突
+
+单条记录在写入前逐条校验，失败计入 `invalid` 并给出行号级错误：
+
+| 字段 | 规则 |
+|------|------|
+| `name` | 非空、≤80 字符、不含控制字符与 `/\` |
+| `trigger` | `\command`（`\[A-Za-z][A-Za-z0-9@]*`）或纯字母数字词，纯词长 **2–24**；总长 ≤80 |
+| `body` | 非空、≤128 KiB、合法 UTF-8 |
+| `shortcut` | GTK accelerator；必须含 Control / Alt / Super，或为 F1–F12；Tab / Return / Escape / 方向键 / Home / End / BackSpace / Delete / space 不可用 |
+
+导入是**合并**，默认不覆盖：
+
+| 情况 | 行为 |
+|------|------|
+| 触发器已存在（含大小写） | 默认跳过；可选「覆盖」 |
+| 同一文件内触发器重复 | 同上，按已存在处理 |
+| 快捷键与已有片段 / 应用动作冲突 | **丢弃快捷键、保留正文**，计入 `dropped_shortcuts` |
+| 快捷键本身不合法 | 同上 |
+
+触发器去重与匹配都走 `casefold`，所以 `ta` 与 `TA`、`vert` 与 `Vert` **无法共存**——第二条会被当成重复。这是故意的：匹配本来就不区分大小写，允许共存会出现「两条都命中、谁赢不确定」。
+
+导入对话框在用户确认**之前**会用 `import_snippets(..., dry_run=True)` 跑一遍同样的合并逻辑（不写库），把将要丢弃的快捷键连同占用者一起列出来。预览按「跳过已存在」的口径统计——选「覆盖」时被覆盖的旧记录会按新记录重算快捷键冲突，实际丢弃数可能略多，导入后的 toast 报的是真实结果。占用者是应用动作时（例如 `<Alt><Shift>l` 被 `\left` 插入动作占用），到偏好设置 → 快捷键里把它挪开再导入，比在文件里改掉自己几十条肌肉记忆划算。
+
+## 5 正文占位符
+
+| 语法 | 含义 |
+|------|------|
+| `$1`、`${1}` | 第 1 个跳转点，同号镜像 |
+| `${1:default}` | 带默认值的跳转点 |
+| `${1\|first,second\|}` | 选择项，取第一个 |
+| `$0` | 最终光标位置 |
+| `•` | 旧式占位符，按可见文本插入 |
+| `\$` | 字面美元符（LaTeX 转义不被吞） |
+
+插入时正文的后续行会自动补上光标所在行的缩进；「Tab 换空格」开启时正文里的 Tab 一并转换。
+
+## 6 Tab 展开的命中边界
+
+触发器必须**整词**结束于光标前：前一个字符不能是字母、数字、`_`、`@`、`\`。因此 `data` 不会命中 `ta`，`\ta` 也不会被普通 `ta` 抢走。这条规则挡不住「`in` → `\infty` 在正文里误触」这类短词冲突——那是配置本身的风险，写片段时用长触发器或改用快捷键。

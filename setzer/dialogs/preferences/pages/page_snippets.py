@@ -159,6 +159,15 @@ class PageSnippets:
         except SnippetStoreError as error:
             self._show_toast(str(error))
             return
+        # 干跑一遍真实的合并逻辑，不写库：这样预览给出的「将丢弃的快捷键」
+        # 与实际导入完全同源，不用在对话框里复制一份冲突判断。
+        try:
+            preview = self.store.import_snippets(
+                import_result.snippets, reserved_shortcuts=self._reserved_shortcuts(),
+                dry_run=True)
+        except SnippetStoreError as error:
+            self._show_toast(str(error))
+            return
         existing_triggers = {snippet.trigger.casefold() for snippet in existing}
         duplicates = 0
         invalid = 0
@@ -183,6 +192,15 @@ class PageSnippets:
                 '{count} already exist or repeat in this file').format(count=duplicates))
         if invalid:
             lines.append(_('{count} cannot be imported').format(count=invalid))
+        if preview.dropped_shortcuts:
+            lines.append(_(
+                '{count} shortcuts could not be imported and were dropped'
+            ).format(count=preview.dropped_shortcuts))
+            for trigger, shortcut, owner in preview.dropped[:4]:
+                detail = shortcut_tooltips.format_shortcut(shortcut)
+                if owner:
+                    detail = '{} · {}'.format(detail, owner)
+                lines.append('    {}: {}'.format(trigger, detail))
         if errors:
             lines.append('')
             lines.extend(errors[:6])
@@ -276,7 +294,7 @@ class PageSnippets:
         content = json.dumps({
             'format': 'neosetzer-snippets',
             'version': 1,
-            'snippets': [snippet.to_dict() for snippet in snippets],
+            'snippets': [snippet.to_export_dict() for snippet in snippets],
         }, ensure_ascii=False, indent=2, sort_keys=True) + '\n'
         try:
             with open(path, 'w', encoding='utf-8', newline='\n') as output_file:
@@ -320,12 +338,20 @@ class PageSnippets:
         return find_accelerator_conflict(shortcut, reserved)
 
     def _reserved_shortcuts(self):
+        '''Return ``{accelerator: owner}`` for shortcuts owned outside the library.
+
+        带占用者标签而非裸集合：导入预览要能说清「Alt+Shift+L 被谁占了」，
+        否则用户只看到「快捷键被丢弃」却不知道去偏好设置里改哪一项。
+        '''
         main_window = getattr(self.preferences, 'main_window', None)
         app = getattr(main_window, 'app', None)
         reserved = collect_reserved_accelerators(self.settings, app, [])
-        return {
-            normalize_accelerator(accelerator)
-            for accelerator, owner in reserved if accelerator}
+        owners = {}
+        for accelerator, owner in reserved:
+            accelerator = normalize_accelerator(accelerator)
+            if accelerator and accelerator not in owners:
+                owners[accelerator] = owner
+        return owners
 
     def on_editor_save(self, editor, snippet, name, trigger, body, shortcut):
         conflict = self._shortcut_conflict(

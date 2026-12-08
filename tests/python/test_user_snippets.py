@@ -48,6 +48,23 @@ class UserSnippetStoreTest(unittest.TestCase):
         self.assertFalse(self.store.delete(snippet.identifier))
         self.assertEqual(self.store.list_snippets(), [])
 
+    def test_export_record_omits_local_metadata(self):
+        snippet = self.store.create('Tau', 'ta', '\\tau', '<Shift><Alt>t')
+        bare = self.store.create('Beta', 'be', '\\beta')
+
+        self.assertEqual(snippet.to_export_dict(), {
+            'name': 'Tau',
+            'trigger': 'ta',
+            'body': '\\tau',
+            'shortcut': '<Shift><Alt>t',
+        })
+        # 空快捷键整个键省略，而不是写成空串：分享文件里不该有噪声字段。
+        self.assertEqual(bare.to_export_dict(), {
+            'name': 'Beta',
+            'trigger': 'be',
+            'body': '\\beta',
+        })
+
     def test_rejects_invalid_or_duplicate_trigger(self):
         self.store.create('Bold', '\\bold', '\\textbf{•}')
 
@@ -419,6 +436,43 @@ class UserSnippetStoreTest(unittest.TestCase):
         self.assertEqual(summary.imported, 1)
         self.assertEqual(summary.dropped_shortcuts, 1)
         self.assertEqual(self.store.list_snippets()[0].shortcut, '')
+
+    def test_bulk_import_reports_who_owns_a_reserved_shortcut(self):
+        entries = [SimpleNamespace(
+            name='Limit', trigger='lim', body='\\lim', shortcut='<Shift><Alt>l')]
+
+        summary = self.store.import_snippets(
+            entries, reserved_shortcuts={'<Alt><Shift>l': 'Left'})
+
+        self.assertEqual(summary.imported, 1)
+        self.assertEqual(summary.dropped_shortcuts, 1)
+        self.assertEqual(
+            summary.dropped, (('lim', '<Shift><Alt>l', 'Left'),))
+        self.assertEqual(self.store.list_snippets()[0].shortcut, '')
+
+    def test_bulk_import_dry_run_reports_without_writing(self):
+        self.store.create('Existing', 'old', 'body', '<Shift><Alt>e')
+        entries = [
+            SimpleNamespace(
+                name='New', trigger='new', body='body', shortcut='<Shift><Alt>e'),
+            SimpleNamespace(
+                name='Other', trigger='other', body='body', shortcut='<Shift><Alt>o'),
+        ]
+
+        summary = self.store.import_snippets(entries, dry_run=True)
+
+        self.assertEqual(summary.imported, 2)
+        self.assertEqual(summary.dropped_shortcuts, 1)
+        self.assertEqual(
+            summary.dropped, (('new', '<Shift><Alt>e', 'Existing'),))
+        self.assertEqual(
+            [snippet.trigger for snippet in self.store.list_snippets()], ['old'])
+
+        committed = self.store.import_snippets(entries)
+        self.assertEqual(committed.imported, summary.imported)
+        self.assertEqual(committed.dropped_shortcuts, summary.dropped_shortcuts)
+        self.assertEqual(committed.dropped, summary.dropped)
+        self.assertEqual(len(self.store.list_snippets()), 3)
 
     def test_bulk_import_reports_invalid_records_without_writing(self):
         entries = [
