@@ -51,7 +51,6 @@ workspace_viewgtk._sync_preview_back_buttons 按 collapsed（以及右侧面板
 '''
 
 import builtins
-import os
 import sys
 import unittest
 from pathlib import Path

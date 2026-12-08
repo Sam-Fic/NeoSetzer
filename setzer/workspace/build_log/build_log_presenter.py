@@ -21,8 +21,6 @@ import sys
 
 from gi.repository import GLib
 
-from setzer.helpers.build_status_text import format_build_status
-
 
 def classify_warning_type(item_type, description):
     '''把一条日志项归类为稳定的「warning 类型」，供「忽略此类 warning」使用。
