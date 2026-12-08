@@ -23,9 +23,21 @@ sys.dont_write_bytecode = True
 
 src_path = os.path.join(os.path.dirname(__file__), '..', '..')
 bld_path = os.path.join(src_path, 'builddir')
+setzer_in = os.path.join(src_path, 'setzer.in')
+setzer_dev = os.path.join(bld_path, 'setzer_dev.py')
 
-if os.path.isdir(bld_path):
+if not os.path.isdir(bld_path):
+    print('Make sure to run `meson setup builddir` first.')
+else:
+    if not os.path.exists(setzer_dev) or os.path.getmtime(setzer_in) > os.path.getmtime(setzer_dev):
+        # 启动入口是 configure_file 的生成物：setzer.in 改过后若直接运行，
+        # 会用旧版启动代码搭配新版 setzer 包，表现为莫名其妙的 AttributeError。
+        # 代跑一次增量构建；内容未变时 meson 不会改写文件，mtime 可能仍然
+        # 偏旧，此时继续运行是安全的。
+        print('builddir/setzer_dev.py is older than setzer.in; running `ninja -C builddir` ...')
+        import subprocess
+        result = subprocess.run(['ninja', '-C', bld_path])
+        if result.returncode != 0:
+            sys.exit(result.returncode)
     sys.path.insert(0, src_path)
     from builddir import setzer_dev
-else:
-    print('Make sure to run `meson builddir` first.')

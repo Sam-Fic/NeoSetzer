@@ -260,6 +260,9 @@ textview gutter {
 .symbols-flowbox {
     margin-left: -3px;
     margin-right: -3px;
+    /* 空网格时负 margin 会把最小宽度算成 -6 并触发 GTK 告警；补 6px 地板
+       抵消，有内容时不影响布局。 */
+    min-width: 6px;
 }
 .symbols-flowbox flowboxchild:hover,
 .symbols-flowbox flowboxchild:active,
