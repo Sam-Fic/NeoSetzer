@@ -154,6 +154,53 @@ class FindTikzpictureAtTest(unittest.TestCase):
         self.assertIsNotNone(region)
         self.assertIn('\\draw (2,2)', region.raw)
 
+    def test_fully_commented_figure_is_ignored(self):
+        text = (
+            '% \\begin{tikzpicture}\n'
+            '% \\draw (0,0);\n'
+            '% \\end{tikzpicture}\n'
+        )
+        blocks = _blocks_for(text)
+        self.assertEqual(len([b for b in blocks if b[4] == 'tikzpicture']), 1)
+        self.assertIsNone(find_tikzpicture_at(blocks, text, text.index('\\draw')))
+
+    def test_escaped_percent_does_not_comment_out_figure(self):
+        text = (
+            '40\\% of the page\n'
+            '\\begin{tikzpicture}\n'
+            '\\node {100\\%};\n'
+            '\\end{tikzpicture}\n'
+        )
+        blocks = _blocks_for(text)
+        region = find_tikzpicture_at(blocks, text, text.index('\\node'))
+        self.assertIsNotNone(region)
+        self.assertIn('100\\%', region.raw)
+
+    def test_commented_inner_marker_does_not_hide_active_outer_figure(self):
+        text = (
+            '\\begin{tikzpicture}\n'
+            '% \\begin{tikzpicture}\n'
+            '\\draw (0,0);\n'
+            '% \\end{tikzpicture}\n'
+            '\\end{tikzpicture}\n'
+        )
+        region = find_tikzpicture_at(
+            _blocks_for(text), text, text.index('\\draw'))
+        self.assertIsNotNone(region)
+        self.assertEqual(region.start, 0)
+
+    def test_commented_verbatim_begin_does_not_hide_later_figure(self):
+        text = (
+            '% \\begin{verbatim}\n'
+            '\\begin{tikzpicture}\n'
+            '\\draw (0,0);\n'
+            '\\end{tikzpicture}\n'
+        )
+        region = find_tikzpicture_at(
+            _blocks_for(text), text, text.index('\\draw'))
+        self.assertIsNotNone(region)
+        self.assertEqual(region.start, text.index('\\begin{tikzpicture}'))
+
     def test_other_environments_are_ignored(self):
         text = (
             '\\begin{figure}\n'

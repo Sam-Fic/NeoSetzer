@@ -2491,8 +2491,30 @@ Start writing here.
         '''预览栏在整篇 PDF / TikZ 片段图之间切换（模式状态归 presenter）。'''
         panel = getattr(self.main_window, 'preview_panel', None)
         presenter = getattr(panel, 'presenter', None)
-        if presenter is not None:
+        if presenter is None:
+            return
+        # 命令面板可在侧栏关闭时触发；只改内部模式不会让面板出现，用户会
+        # 觉得命令没有响应。与 Diff 命令一致，先展开预览。若侧栏原本不可见，
+        # 这次命令应明确进入 snippet，而不是把上次保留的 snippet 模式切回 PDF。
+        workspace = getattr(self, 'workspace', None)
+        preview_was_visible = False
+        if workspace is not None:
+            # workspace.show_preview 是用户偏好；从未编译文档自动收起、
+            # 窄窗抽屉关闭时它仍可能为 True。以 split 的实际状态为准，
+            # 否则隐藏时执行命令可能把保留的 snippet 模式切回 PDF。
+            preview_split = getattr(self.main_window, 'preview_split', None)
+            get_show_sidebar = getattr(preview_split, 'get_show_sidebar', None)
+            if callable(get_show_sidebar):
+                preview_was_visible = bool(get_show_sidebar())
+            else:
+                preview_was_visible = bool(
+                    getattr(workspace, 'show_preview', False)
+                    and not getattr(workspace, 'show_help', False))
+            workspace.set_show_preview_or_help(True, False)
+        if preview_was_visible:
             presenter.toggle_mode()
+        else:
+            presenter.set_mode('snippet')
 
     # --- Diff 视图 -----------------------------------------------------------
 

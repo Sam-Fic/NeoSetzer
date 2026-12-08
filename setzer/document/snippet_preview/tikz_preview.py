@@ -27,8 +27,10 @@ SnippetEngine（见 snippet_engine.py），本类只做「何时做哪一段」�
   更新，取到的 tikzpicture 边界是旧的。
 - **只服务于被展示的文档**：presenter 调 set_tracking(True/False)。
   后台标签页不排程、不起编译器。
-- **图身份去重**：(start, 行数, 长度) 未变则直接复用上一帧，不清屏也不
-  重编——光移动光标不该让图闪一下。
+- **图身份去重**：(start, 图片段全文, root preamble 摘要, cwd, 引擎)
+  未变则直接复用上一帧，不清屏也不重编——光移动光标不该让图闪一下。
+  不能只用行数与长度：``(0,0)`` 改成 ``(1,1)`` 时两者都不变，旧实现
+  会一直显示旧图。
 - **光标不在任何图内时不改变现状**：保留上一帧（用户多半只是在读正文），
   只有在无帧可显示时才给「把光标放进 tikzpicture」的提示。
 - **失败冷却**：同一 (root 签名, 图起点) 连续失败两次即停手，直到换图、
@@ -39,6 +41,7 @@ SnippetEngine（见 snippet_engine.py），本类只做「何时做哪一段」�
 相对路径的 \\includegraphics 解析不了。
 '''
 
+import hashlib
 import os
 from typing import NamedTuple
 
@@ -93,9 +96,10 @@ class TikzPreview(Observable):
         self._tracking = False
         self._timer_id = None
         self._texture = None       # 最近一帧，跨图保留（loading 不白屏）
-        self._shown_key = None     # 已展示/在飞的图身份 (start, 行数, 长度)
+        self._shown_key = None     # 已展示/在飞的图身份（见模块说明）
         self._request_id = None    # 在飞请求；None = 无
         self._retry_policy = RetryPolicy()
+        self._connected_build_system = None
 
         self.settings.connect('settings_changed', self.on_settings_changed)
         self.document.parser.connect('finished_parsing', self.on_parser_finished)
@@ -117,8 +121,14 @@ class TikzPreview(Observable):
         if tracking:
             self._evaluate()
         else:
+            was_loading = self.state.kind == 'loading'
             self._cancel_timer()
             self._cancel_inflight()
+            if was_loading:
+                # 请求已被取消，不能让重新进入时的同 key 去重把它当成仍在飞
+                # 的旧请求，否则面板会一直停在 loading。只使 loading 状态失效；
+                # ready/failed 的已有结果在切回时仍可直接展示。
+                self._shown_key = None
 
     def retry(self):
         '''面板上 Retry 按钮：清除冷却并立即重编当前图。'''
@@ -138,6 +148,15 @@ class TikzPreview(Observable):
                 observable.disconnect(change_code, callback)
             except (TypeError, KeyError, AttributeError, ValueError):
                 pass
+        if self._connected_build_system is not None:
+            for change_code in ('latex_interpreter_changed',
+                                'project_profile_changed'):
+                try:
+                    self._connected_build_system.disconnect(
+                        change_code, self.on_interpreter_changed)
+                except (TypeError, KeyError, AttributeError, ValueError):
+                    pass
+            self._connected_build_system = None
 
     # ---------- 信号 ----------
 
@@ -148,12 +167,51 @@ class TikzPreview(Observable):
         # 打字也会移动光标：这里同样只重排防抖计时器，语义仍是「停下才编」。
         self._schedule()
 
+    def on_interpreter_changed(self, build_system=None):
+        '''文档/项目解释器改变后，让当前图按新引擎重新请求。
+
+        build_system 的 change code 不带 parameter，Observable 会以零参数
+        调用回调，因此这里必须给默认值。
+        '''
+        if self._tracking and self._shown_key is not None:
+            self._evaluate()
+
+    def _sync_build_system_connection(self):
+        '''工具链可能在 TikzPreview 构造之后才挂接（会话恢复的轻量标签）。'''
+        build_system = getattr(self.document, 'build_system', None)
+        if build_system is self._connected_build_system:
+            return
+        if self._connected_build_system is not None:
+            for change_code in ('latex_interpreter_changed',
+                                'project_profile_changed'):
+                try:
+                    self._connected_build_system.disconnect(
+                        change_code, self.on_interpreter_changed)
+                except (TypeError, KeyError, AttributeError, ValueError):
+                    pass
+        self._connected_build_system = build_system
+        if build_system is not None:
+            for change_code in ('latex_interpreter_changed',
+                                'project_profile_changed'):
+                build_system.connect(change_code, self.on_interpreter_changed)
+
     def on_settings_changed(self, settings, parameter):
         section, item, value = parameter
         if section != 'preferences':
             return
+        if item is None:
+            # 整节偏好重置可能同时改变开关、延迟与解释器；直接按当前有效值
+            # 重评，_evaluate 会处理关闭开关的分支。
+            if self._tracking:
+                self._evaluate()
+            return
         if item == 'tikz_preview_delay':
             return  # 下次排程自然读新值
+        if item == 'latex_interpreter':
+            # 缓存身份含引擎；只在跟踪且已有图时重评，避免后台文档起编译。
+            if self._tracking and self._shown_key is not None:
+                self._evaluate()
+            return
         if item != 'tikz_live_preview':
             return
         if value:
@@ -206,6 +264,7 @@ class TikzPreview(Observable):
         self._timer_id = None
         if not self._tracking:
             return
+        self._sync_build_system_connection()
 
         if not DocumentSettings.get_effective_value(
                 self.document, self.settings, 'tikz_live_preview'):
@@ -225,15 +284,39 @@ class TikzPreview(Observable):
         figure = find_tikzpicture_at(blocks, text, self._get_cursor_offset())
 
         if figure is None:
+            # 旧图的编译结果不能在光标已经离开后又把面板切回 ready。
+            self._cancel_inflight()
             self._shown_key = None
             if self._texture is not None:
+                if self.state.kind == 'loading':
+                    # 在飞请求已取消，不能让旧帧一直罩着 loading 遮罩。
+                    self._set_state('ready', self._texture, '')
                 return  # 保留上一帧
             self._set_state('no_picture', None, '')
             return
 
-        figure_key = (figure.start, figure.raw.count('\n'), len(figure.raw))
+        context = resolve_root_context(
+            self.document.get_filename(), text,
+            open_sources=_OpenDocumentTexts())
+
+        # 只用参与独立编译的 root 导言区做去重/冷却身份。root 正文再怎么改
+        # 也不会影响包装文档，不该让当前图重编或重置失败冷却。
+        begin_document = context.text.find('\\begin{document}')
+        # 与 build_figure_document 一致：找不到 begin{document} 时它忽略
+        # root_text 并使用最小导言区，所以此时不能把正文算进 preamble。
+        preamble = context.text[:begin_document] if begin_document != -1 else ''
+        preamble_signature = hashlib.sha256(preamble.encode('utf-8')).digest()
+        figure_digest = hashlib.sha256(figure.raw.encode('utf-8')).digest()
+        engine_name = self.engine.get_engine_name()
+        figure_key = (figure.start, figure_digest, preamble_signature,
+                      context.build_dir, engine_name)
         if not force and figure_key == self._shown_key:
-            return  # 同一张图且没改过：复用上一帧
+            return  # 同一张图且内容与导言区都没改过：复用上一帧
+
+        # 新内容/新图/重试都会取代旧请求；先注销旧 id，避免它稍后覆盖
+        # 当前的 failed/loading 状态。引擎中仍在运行的编译不会被杀死，
+        # 但其回调会因 waiting 条目注销而不再送达本控制器。
+        self._cancel_inflight()
 
         if not self.engine.is_engine_available():
             self._shown_key = figure_key
@@ -246,12 +329,11 @@ class TikzPreview(Observable):
                 'This figure is too large for the live preview'))
             return
 
-        context = resolve_root_context(
-            self.document.get_filename(), text,
-            open_sources=_OpenDocumentTexts())
-
         # 身份不含图内容：改图不算「换了一张图」（见 retry_policy 模块说明）。
-        identity = (context.signature, figure.start)
+        # 导言区摘要同时覆盖磁盘与未保存 root，等长修改也能解除旧冷却；
+        # 不使用 context.signature 的长度代理，避免漏掉等长 preamble 修复。
+        identity = (context.filename, preamble_signature, figure.start,
+                    engine_name)
         if not force and not self._retry_policy.should_attempt(identity):
             self._shown_key = figure_key
             self._set_state('failed', self._texture,

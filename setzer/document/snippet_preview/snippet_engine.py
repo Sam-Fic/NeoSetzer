@@ -90,6 +90,22 @@ class SnippetEngine(object):
     # ---------- 查询 ----------
 
     def get_engine_name(self):
+        '''跟随当前文档的有效 LaTeX 引擎，而非只看全局偏好。
+
+        构建系统的解析链包含 % !TEX program、文档覆盖、项目配置与全局设置；
+        片段若另用全局引擎，fontspec 等依赖可能在主文档正常、在预览里失败。
+        会话恢复的轻量文档尚未挂接 build_system，此时回退全局值；激活后
+        自然读到已挂接的实例。
+        '''
+        build_system = getattr(self.document, 'build_system', None)
+        get_effective = getattr(build_system, 'get_effective_interpreter', None)
+        if callable(get_effective):
+            try:
+                engine = get_effective()
+            except (OSError, UnicodeError, ValueError):
+                engine = None
+            if isinstance(engine, str) and engine and engine != 'default':
+                return engine
         return self.settings.get_value('preferences', 'latex_interpreter')
 
     def is_engine_available(self):

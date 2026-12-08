@@ -206,6 +206,7 @@ foreach t : [
   ['test_tab_pin', 'test_tab_pin.py'],
   ['test_table_generator', 'test_table_generator.py'],
   ['test_target_bar_revealer', 'test_target_bar_revealer.py'],
+  ['test_tikz_preview_controller', 'test_tikz_preview_controller.py'],
   ['test_tikz_region_finder', 'test_tikz_region_finder.py'],
   ['test_toast_throttle', 'test_toast_throttle.py'],
   ['test_ui_zoom', 'test_ui_zoom.py'],

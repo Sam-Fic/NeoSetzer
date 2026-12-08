@@ -117,9 +117,6 @@ def _skip_verbatim(text: str, pos: int, env_name: str) -> Optional[int]:
     return close_at + len(close_marker)
 
 
-_VERBATIM_BEGIN_REGEX = re.compile(r'\\begin\s*\{(?P<begin_env>' + _ENV_NAME + r')\}')
-
-
 def scan_verbatim_spans(text: str) -> List[tuple]:
     '''返回 verbatim 类环境的字面文本区间 [start, end) 列表。
 
@@ -129,20 +126,50 @@ def scan_verbatim_spans(text: str) -> List[tuple]:
     '''
     spans: List[tuple] = []
     pos = 0
-    while True:
-        match = _VERBATIM_BEGIN_REGEX.search(text, pos)
+    while pos < len(text):
+        # 复用完整 token 扫描，而不是单独搜 begin：注释里的
+        # ``\begin{verbatim}`` 不是环境起点，转义的反斜杠同理。真正进入
+        # verbatim 后由 _skip_verbatim 按字面 end 标记跳过。
+        match = _TOKEN_REGEX.search(text, pos)
         if match is None:
             return spans
         env_name = match.group('begin_env')
-        if env_name not in _VERBATIM_ENVIRONMENTS:
+        if env_name in _VERBATIM_ENVIRONMENTS:
+            next_pos = _skip_verbatim(text, match.end(), env_name)
+            if next_pos is None:
+                spans.append((match.start(), len(text)))
+                return spans
+            spans.append((match.start(), next_pos))
+            pos = next_pos
+        else:
             pos = match.end()
+    return spans
+
+
+def scan_comment_spans(text: str) -> List[tuple]:
+    '''返回 LaTeX 行注释区间 [start, end)，含 ``%``，不含换行符。
+
+    与数学 token 扫描共用转义规则：``\\%`` 是字面百分号，不是注释起点；
+    verbatim 环境整体按字面文本跳过，其中的 ``%`` 也不是注释。供按环境
+    标记定位的消费方排除注释掉的示例代码。
+    '''
+    spans: List[tuple] = []
+    pos = 0
+    while pos < len(text):
+        match = _TOKEN_REGEX.search(text, pos)
+        if match is None:
+            break
+        begin_env = match.group('begin_env')
+        if begin_env in _VERBATIM_ENVIRONMENTS:
+            next_pos = _skip_verbatim(text, match.end(), begin_env)
+            if next_pos is None:
+                break
+            pos = next_pos
             continue
-        next_pos = _skip_verbatim(text, match.end(), env_name)
-        if next_pos is None:
-            spans.append((match.start(), len(text)))
-            return spans
-        spans.append((match.start(), next_pos))
-        pos = next_pos
+        if match.group('comment') is not None:
+            spans.append((match.start(), match.end()))
+        pos = match.end()
+    return spans
 
 
 def find_math_regions(text: str) -> List[MathRegion]:
