@@ -4,15 +4,17 @@
 # 高频构建下的四类 UI 反馈抑制。
 #
 # PhiTeX live 强制自动构建、延迟 150ms，等于把"一次构建"从几分钟一次变成
-# 每秒六次。原本被慢节奏掩护过去的反馈会当场变成干扰：结果 toast 叠成墙、
-# 构建日志面板反复弹开、淡出循环变成常驻 60fps 全页重绘。这几条判定就是
-# 那条因果链的落点，值得单独钉住。
+# 每秒六次。原本被慢节奏掩护过去的反馈会当场变成干扰：构建日志面板反复
+# 弹开、淡出循环变成常驻 60fps 全页重绘。构建结果本身已由按钮区与
+# BottomSheet 表达，不再发结果 toast。
 
 import ast
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
+
+from setzer.workspace.build_log import build_log_states
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -26,116 +28,6 @@ def load_method(relative_path, class_name, method_names, namespace):
               and node.name in method_names]
     exec(compile(ast.Module(body=wanted, type_ignores=[]), str(source), 'exec'), namespace)
     return SimpleNamespace(**{node.name: namespace[node.name] for node in wanted})
-
-
-class ToastSuppressionTest(unittest.TestCase):
-    '''F1：结果 toast 只在值得说的时候说。
-
-    「非必要不打扰」（docs/ui-guidelines.md）：按钮区常驻的 Success!/Failed(N)!
-    已是每轮构建的完整反馈。自动构建（任何引擎，含 PhiTeX live）的结果一律
-    静默且不记账；只有手动构建的失败发 toast，其后的手动成功才算"恢复"。
-    '''
-
-    def setUp(self):
-        self.fns = load_method(
-            'setzer/document/build_widget/build_widget.py', 'BuildWidget',
-            {'_suppress_result_toast'}, {})
-
-    def build_system(self, live=True, auto=True, error_count=0):
-        bs = mock.Mock()
-        bs.is_phitex_live_build.return_value = live
-        bs.is_auto_build = auto
-        bs.get_error_count.return_value = error_count
-        return bs
-
-    def widget(self, last=None):
-        return SimpleNamespace(_last_toasted_error_count=last)
-
-    def test_success_is_silent_without_prior_announced_errors(self):
-        widget = self.widget()
-        self.assertTrue(self.fns._suppress_result_toast(
-            widget, self.build_system(), 'success'))
-        widget = self.widget(last=0)
-        self.assertTrue(self.fns._suppress_result_toast(
-            widget, self.build_system(), 'success'))
-
-    def test_success_is_silent_even_for_manual_builds(self):
-        widget = self.widget()
-        self.assertTrue(self.fns._suppress_result_toast(
-            widget, self.build_system(auto=False), 'success'))
-
-    def test_recovery_from_errors_still_announces_success(self):
-        '''手动构建失败后修好，用户最关心的恰是"我改对了"。'''
-        widget = self.widget(last=3)
-        self.assertFalse(self.fns._suppress_result_toast(
-            widget, self.build_system(auto=False), 'success'))
-        self.assertEqual(widget._last_toasted_error_count, 0)
-
-    def test_auto_build_errors_are_silent_on_any_engine(self):
-        '''自动构建报错是打字中间态：PhiTeX live 与传统引擎同样静默。'''
-        widget = self.widget(last=None)
-        self.assertTrue(self.fns._suppress_result_toast(
-            widget, self.build_system(live=True, auto=True, error_count=2), 'error'))
-        self.assertTrue(self.fns._suppress_result_toast(
-            widget, self.build_system(live=False, auto=True, error_count=2), 'error'))
-
-    def test_manual_build_errors_still_toast(self):
-        widget = self.widget(last=None)
-        self.assertFalse(self.fns._suppress_result_toast(
-            widget, self.build_system(live=False, auto=False, error_count=2), 'error'))
-
-    def test_announced_failures_drive_recovery(self):
-        '''手动失败播报并记住错误数；其后的成功才算"恢复"，要播报。'''
-        widget = self.widget(last=None)
-        self.assertFalse(self.fns._suppress_result_toast(
-            widget, self.build_system(auto=False, error_count=4), 'error'))
-        self.assertEqual(widget._last_toasted_error_count, 4)
-        self.assertFalse(self.fns._suppress_result_toast(
-            widget, self.build_system(auto=False, error_count=0), 'success'))
-        self.assertEqual(widget._last_toasted_error_count, 0)
-
-    def test_auto_build_results_are_fully_silent(self):
-        '''自动构建成功/失败都静默，且失败不记账——没弹过 toast 的失败
-        不能在其后的成功里被说成"恢复了"。'''
-        widget = self.widget()
-        self.assertTrue(self.fns._suppress_result_toast(
-            widget, self.build_system(auto=True, error_count=4), 'error'))
-        self.assertIsNone(widget._last_toasted_error_count)
-        self.assertTrue(self.fns._suppress_result_toast(
-            widget, self.build_system(auto=True, error_count=0), 'success'))
-
-    def test_auto_success_is_silent_even_after_announced_failure(self):
-        '''手动失败已播报过，但随后的自动构建成功也不补 toast：恢复已经由
-        按钮、行内标记和预览表达，逐轮再弹只是噪音。'''
-        widget = self.widget(last=3)
-        self.assertTrue(self.fns._suppress_result_toast(
-            widget, self.build_system(auto=True), 'success'))
-        self.assertEqual(widget._last_toasted_error_count, 0)
-
-    def test_unrelated_messages_not_affected(self):
-        self.assertFalse(self.fns._suppress_result_toast(
-            self.widget(), self.build_system(), ''))
-
-
-class ResultToastVisibilityTest(unittest.TestCase):
-    '''有弹窗展示结果时不再补 toast（弹窗与 toast 只留一个）。'''
-
-    def _show(self, is_open):
-        fns = load_method(
-            'setzer/document/build_widget/build_widget.py', 'BuildWidget',
-            {'_show_result_toast_if_log_hidden'},
-            {'ServiceLocator': SimpleNamespace(
-                get_workspace=lambda: SimpleNamespace(
-                    build_log=SimpleNamespace(is_open=is_open)))})
-        owner = SimpleNamespace(_show_toast=mock.Mock())
-        fns._show_result_toast_if_log_hidden(owner, 'Build failed')
-        return owner._show_toast
-
-    def test_open_build_log_wins(self):
-        self._show(True).assert_not_called()
-
-    def test_hidden_build_log_falls_back_to_toast(self):
-        self._show(False).assert_called_once_with('Build failed')
 
 
 class FadeLoopBranchTest(unittest.TestCase):
@@ -192,50 +84,83 @@ class FadeLoopBranchTest(unittest.TestCase):
 
 
 class BuildLogPopupTest(unittest.TestCase):
-    '''F2：自动构建的日志弹窗走独立阈值，PhiTeX live 下永不自动弹。'''
+    '''F2：自动构建只露摘要条，PhiTeX live 下完全不碰面板。'''
 
-    def log(self, live, is_auto, auto_build_log='errors'):
-        fns = load_method('setzer/workspace/build_log/build_log.py', 'BuildLog',
-                          {'update_items'}, {})
+    def log(self, live, is_auto, auto_build_log='errors', state='hidden',
+            auto_shown=False, errors=1, warnings=0, badboxes=0):
+        fns = load_method(
+            'setzer/workspace/build_log/build_log.py', 'BuildLog',
+            {'update_items'}, {'build_log_states': build_log_states})
         build_log = mock.Mock()
         build_log.settings = SimpleNamespace(
-            get_value=lambda section, key: auto_build_log if key == 'auto_build_autoshow_log' else 'errors')
-        build_log.document = SimpleNamespace(
-            build_system=SimpleNamespace(
-                build_log_data={'items': []},
-                is_auto_build=is_auto,
-                is_phitex_live_build=lambda: live))
-        # 复刻真实 count_items 的 never 语义：never 时没有可展示项。
-        build_log.has_items = lambda mode: mode != 'never'
-        build_log.update_items = lambda just_built: fns.update_items(build_log, just_built)
+            get_value=lambda section, key: (
+                auto_build_log if key == 'auto_build_autoshow_log' else 'errors'))
+        build_system = SimpleNamespace(
+            build_log_data={'items': []},
+            document_has_been_built=True,
+            is_auto_build=is_auto,
+            is_phitex_live_build=lambda: live,
+            get_error_count=lambda: errors,
+            get_warning_count=lambda: warnings,
+            get_badbox_count=lambda: badboxes)
+        build_log.document = SimpleNamespace(build_system=build_system)
+        build_log.workspace = SimpleNamespace(
+            get_build_log_state=lambda: state,
+            build_log_auto_shown=auto_shown,
+            request_build_log_state=mock.Mock())
+        build_log.add_change_code = mock.Mock()
+        build_log.items = []
+        build_log.signal_finish_adding = lambda: None
+        build_log.update_items = lambda just_built: fns.update_items(
+            build_log, just_built)
         return build_log
 
-    def test_phitex_live_auto_build_does_not_open_the_panel(self):
+    def test_phitex_live_auto_build_does_not_touch_the_panel(self):
         build_log = self.log(live=True, is_auto=True)
         build_log.update_items(True)
-        build_log.workspace.set_show_build_log.assert_not_called()
+        build_log.workspace.request_build_log_state.assert_not_called()
 
-    def test_other_engine_auto_build_still_opens(self):
+    def test_other_engine_auto_build_peeks(self):
         build_log = self.log(live=False, is_auto=True)
         build_log.update_items(True)
-        build_log.workspace.set_show_build_log.assert_called_once_with(True)
+        build_log.workspace.request_build_log_state.assert_called_once_with(
+            'peek', origin='build')
 
-    def test_manual_build_still_opens(self):
+    def test_manual_build_expands(self):
         build_log = self.log(live=True, is_auto=False)
         build_log.update_items(True)
-        build_log.workspace.set_show_build_log.assert_called_once_with(True)
+        build_log.workspace.request_build_log_state.assert_called_once_with(
+            'expanded', origin='build')
 
     def test_auto_build_respects_its_own_never_threshold(self):
-        '''自动构建阈值设为 never 时不弹，即使手动阈值仍是 errors。'''
         build_log = self.log(live=False, is_auto=True, auto_build_log='never')
         build_log.update_items(True)
-        build_log.workspace.set_show_build_log.assert_not_called()
+        build_log.workspace.request_build_log_state.assert_not_called()
 
     def test_manual_build_ignores_auto_build_threshold(self):
-        '''自动构建的 never 不影响手动构建。'''
         build_log = self.log(live=False, is_auto=False, auto_build_log='never')
         build_log.update_items(True)
-        build_log.workspace.set_show_build_log.assert_called_once_with(True)
+        build_log.workspace.request_build_log_state.assert_called_once_with(
+            'expanded', origin='build')
+
+    def test_auto_shown_panel_hides_after_successful_build(self):
+        build_log = self.log(live=False, is_auto=False, state='expanded',
+                             auto_shown=True, errors=0)
+        build_log.update_items(True)
+        build_log.workspace.request_build_log_state.assert_called_once_with(
+            'hidden', origin='build')
+
+    def test_user_opened_panel_stays_after_success(self):
+        build_log = self.log(live=False, is_auto=False, state='expanded',
+                             auto_shown=False, errors=0)
+        build_log.update_items(True)
+        build_log.workspace.request_build_log_state.assert_not_called()
+
+    def test_auto_shown_panel_with_errors_stays_on_auto_build(self):
+        build_log = self.log(live=False, is_auto=True, state='peek',
+                             auto_shown=True, errors=2)
+        build_log.update_items(True)
+        build_log.workspace.request_build_log_state.assert_not_called()
 
 
 class DelayAndRetryTest(unittest.TestCase):

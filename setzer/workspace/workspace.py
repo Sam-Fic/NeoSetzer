@@ -55,6 +55,7 @@ import setzer.workspace.headerbar.headerbar as headerbar
 import setzer.workspace.sidebar.sidebar as sidebar
 import setzer.workspace.shortcutsbar.shortcutsbar as shortcutsbar
 import setzer.workspace.build_log.build_log as build_log
+import setzer.workspace.build_log.build_log_states as build_log_states
 import setzer.workspace.actions.actions as actions
 from setzer.ai_fix.availability import is_ai_agent_enabled
 from setzer.vcs.git_repository import git_available
@@ -110,8 +111,18 @@ class Workspace(Observable):
 
         self.settings = ServiceLocator.get_settings()
         self._phitex_session_retention_applied = False
+        # 窄窗覆盖式抽屉期间的侧栏/预览状态是临时的，不写入 window_state。
+        # 按左右两侧分别记录：左侧让位折叠只影响侧栏，右侧内联时其开关
+        # 仍应正常持久化。由 WorkspacePresenter 在折叠/展开时开关。
+        self._pane_state_transient = {'sidebar': False, 'preview': False}
 
-        self.show_build_log = self.settings.get_value('window_state', 'show_build_log')
+        self.build_log_state = self.settings.get_value(
+            'window_state', 'build_log_state')
+        if self.build_log_state not in build_log_states.VALID_STATES:
+            self.build_log_state = 'hidden'
+        # 当前可见是否由构建自动打开（运行时，不持久化）。用户手动打开后
+        # 置 False，后续成功构建不再自动关闭它。
+        self.build_log_auto_shown = False
         self.show_preview = self.settings.get_value('window_state', 'show_preview')
         self.show_help = self.settings.get_value('window_state', 'show_help')
         self.show_symbols = self.settings.get_value('window_state', 'show_symbols')
@@ -197,11 +208,13 @@ class Workspace(Observable):
         # 避免覆盖掉 DialogLocator 等已持有引用的实例。
         self.shortcutsbar = shortcutsbar.ShortcutsBar(self)
         self.context_menu = context_menu.ContextMenu(self)
+        # 必须先于 presenter：WorkspacePresenter.__init__ → setup_paneds()
+        # → apply_build_log_state() 会读取 workspace.build_log。
+        self.build_log = build_log.BuildLog(self)
         self.presenter = workspace_presenter.WorkspacePresenter(self)
         self.headerbar = headerbar.HeaderBar(self)
         self.preview_panel = preview_panel.PreviewPanel(self)
         self.help_panel = help_panel.HelpPanel(self)
-        self.build_log = build_log.BuildLog(self)
         self.auto_build = auto_build.AutoBuild(self)
         self.auto_save = auto_save.AutoSave(self)
         self.controller = workspace_controller.WorkspaceController(self)
@@ -1073,7 +1086,9 @@ class Workspace(Observable):
                                  and git_available())
                 self.show_preview = window_state.get('show_preview', self.show_preview)
                 self.show_help = window_state.get('show_help', self.show_help)
-                self.show_build_log = window_state.get('show_build_log', self.show_build_log)
+                self.build_log_state = self._build_log_state_from_window_state(
+                    window_state)
+                self.build_log_auto_shown = False
             self.session_file_opened = filename
             self.update_recently_opened_session_file(filename, notify=True)
             # 结构合法但没有任何文档成功打开（引用的 .tex/.bib 可能已被移动或删除）：
@@ -1449,7 +1464,9 @@ class Workspace(Observable):
             'show_git': self.show_git,
             'show_preview': self.show_preview,
             'show_help': self.show_help,
-            'show_build_log': self.show_build_log,
+            'build_log_state': self.build_log_state,
+            # 兼容仍读旧布尔键的会话文件。
+            'show_build_log': self.build_log_state == 'expanded',
         }
         # save_json 可能因磁盘满/权限失败。捕获并返回 False，让调用方提示用户。
         try:
@@ -2158,6 +2175,31 @@ class Workspace(Observable):
         if ai_page is not None:
             ai_page.reveal_terminal()
 
+    def set_pane_state_transient(self, transient, side=None):
+        '''窄窗抽屉期间的面板显隐只改内存，不写 window_state。
+
+        窄窗下侧栏/预览是覆盖式抽屉：打开抽屉、切换面板页都不代表宽窗
+        布局偏好。进入折叠时 presenter 快照进入前的显隐，退出时恢复，
+        因此这段时间的 set_* 变化不能落盘——否则退出窄窗（或下次启动）
+        会把从未在宽窗打开过的面板自动展开。
+
+        side 为 'sidebar' / 'preview' 时只影响对应一侧；None = 两侧一起
+        （全局窄窗）。左侧单独让位折叠时只冻结侧栏，右侧内联的开关仍
+        正常持久化。
+        '''
+        value = bool(transient)
+        if side is None:
+            for key in self._pane_state_transient:
+                self._pane_state_transient[key] = value
+        elif side in self._pane_state_transient:
+            self._pane_state_transient[side] = value
+
+    def _persist_pane_state(self, item, value):
+        '''写侧栏/预览显隐偏好；对应一侧在窄窗抽屉期间跳过。'''
+        side = 'preview' if item in ('show_preview', 'show_help') else 'sidebar'
+        if not self._pane_state_transient[side]:
+            self.settings.set_value('window_state', item, value)
+
     def set_show_preview_or_help(self, show_preview, show_help):
         # 演示中请求切换预览/帮助 = 想回到分栏视图：先退出演示。放在最前面，
         # 保证即使 show 值未变化（如 F1 切到已激活的帮助）也能离开演示。
@@ -2167,8 +2209,8 @@ class Workspace(Observable):
         if show_preview != self.show_preview or show_help != self.show_help:
             self.show_preview = show_preview
             self.show_help = show_help
-            self.settings.set_value('window_state', 'show_preview', show_preview)
-            self.settings.set_value('window_state', 'show_help', show_help)
+            self._persist_pane_state('show_preview', show_preview)
+            self._persist_pane_state('show_help', show_help)
         # 无论状态是否变化都通知观察者：预览「开启」被记忆但当前文档无 PDF
         # 而自动收起时，按钮同步为未按下；用户再点按钮值不变，仍需触发
         # presenter 的手动展开路径（suppress_unbuilt=False 强制展开）。
@@ -2190,17 +2232,17 @@ class Workspace(Observable):
             self.show_document_structure = show_document_structure
             if ai_cleared:
                 self.show_ai_agent = False
-                self.settings.set_value('window_state', 'show_ai_agent', False)
+                self._persist_pane_state('show_ai_agent', False)
             if git_cleared:
                 self.show_git = False
-                self.settings.set_value('window_state', 'show_git', False)
+                self._persist_pane_state('show_git', False)
             # 同步"上次选中面板"，供隐藏后恢复
             if show_symbols:
                 self.set_sidebar_page('symbols')
             elif show_document_structure:
                 self.set_sidebar_page('document_structure')
-            self.settings.set_value('window_state', 'show_symbols', show_symbols)
-            self.settings.set_value('window_state', 'show_document_structure', show_document_structure)
+            self._persist_pane_state('show_symbols', show_symbols)
+            self._persist_pane_state('show_document_structure', show_document_structure)
             self.add_change_code('set_show_symbols_or_document_structure')
 
     def set_show_ai_agent(self, show):
@@ -2219,16 +2261,16 @@ class Workspace(Observable):
                 self.add_change_code('set_show_symbols_or_document_structure')
             return
         self.show_ai_agent = show
-        self.settings.set_value('window_state', 'show_ai_agent', show)
+        self._persist_pane_state('show_ai_agent', show)
         if show:
             if self.show_symbols or self.show_document_structure:
                 self.show_symbols = False
                 self.show_document_structure = False
-                self.settings.set_value('window_state', 'show_symbols', False)
-                self.settings.set_value('window_state', 'show_document_structure', False)
+                self._persist_pane_state('show_symbols', False)
+                self._persist_pane_state('show_document_structure', False)
             if self.show_git:
                 self.show_git = False
-                self.settings.set_value('window_state', 'show_git', False)
+                self._persist_pane_state('show_git', False)
             self.set_sidebar_page('ai_agent')
         self.add_change_code('set_show_symbols_or_document_structure')
 
@@ -2249,16 +2291,16 @@ class Workspace(Observable):
                 self.add_change_code('set_show_symbols_or_document_structure')
             return
         self.show_git = show
-        self.settings.set_value('window_state', 'show_git', show)
+        self._persist_pane_state('show_git', show)
         if show:
             if self.show_symbols or self.show_document_structure:
                 self.show_symbols = False
                 self.show_document_structure = False
-                self.settings.set_value('window_state', 'show_symbols', False)
-                self.settings.set_value('window_state', 'show_document_structure', False)
+                self._persist_pane_state('show_symbols', False)
+                self._persist_pane_state('show_document_structure', False)
             if self.show_ai_agent:
                 self.show_ai_agent = False
-                self.settings.set_value('window_state', 'show_ai_agent', False)
+                self._persist_pane_state('show_ai_agent', False)
             self.set_sidebar_page('git')
         self.add_change_code('set_show_symbols_or_document_structure')
 
@@ -2279,7 +2321,7 @@ class Workspace(Observable):
             return
         if page != self.sidebar_page:
             self.sidebar_page = page
-            self.settings.set_value('window_state', 'sidebar_page', page)
+            self._persist_pane_state('sidebar_page', page)
 
     def set_show_sidebar(self, show):
         if not show:
@@ -2312,14 +2354,50 @@ class Workspace(Observable):
             else:
                 self.set_show_symbols_or_document_structure(self.show_symbols, self.show_document_structure)
 
+    def request_build_log_state(self, state, origin='user'):
+        '''底部面板三态的唯一写入口。
+
+        origin='user'    用户显式操作：面板归属用户，后续成功构建不自动关。
+        origin='build'   构建自动决策：状态非 hidden 时记为自动打开。
+        origin='neutral' 程序性过渡（跳转后缩成 peek 等）：保持 auto_shown。
+        '''
+        if state not in build_log_states.VALID_STATES:
+            return
+        if origin == 'user':
+            auto_shown = False
+        elif origin == 'build':
+            auto_shown = state != 'hidden'
+        else:
+            auto_shown = self.build_log_auto_shown
+
+        old_state = self.build_log_state
+        self.build_log_state = state
+        self.build_log_auto_shown = auto_shown
+        if state == old_state:
+            return
+
+        self.settings.set_value('window_state', 'build_log_state', state)
+        self.settings.set_value(
+            'window_state', 'show_build_log', state == 'expanded')
+        self.add_change_code('build_log_state_change', (state, origin))
+        if (state == 'expanded') != (old_state == 'expanded'):
+            self.add_change_code(
+                'show_build_log_state_change', state == 'expanded')
+
+    def get_build_log_state(self):
+        return self.build_log_state
+
+    @staticmethod
+    def _build_log_state_from_window_state(window_state):
+        state = window_state.get('build_log_state')
+        if state not in build_log_states.VALID_STATES:
+            # 旧会话只有布尔 show_build_log：True → expanded，否则 hidden。
+            state = 'expanded' if window_state.get('show_build_log') else 'hidden'
+        return state
+
     def set_show_build_log(self, show_build_log):
-        if show_build_log != self.show_build_log:
-            self.show_build_log = show_build_log
-            self.settings.set_value('window_state', 'show_build_log', show_build_log)
-            self.add_change_code('show_build_log_state_change', show_build_log)
+        self.request_build_log_state(
+            'expanded' if show_build_log else 'hidden', origin='user')
 
     def get_show_build_log(self):
-        if self.show_build_log != None:
-            return self.show_build_log
-        else:
-            return False
+        return self.build_log_state == 'expanded'
