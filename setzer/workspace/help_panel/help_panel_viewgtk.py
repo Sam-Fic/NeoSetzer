@@ -321,11 +321,9 @@ class HelpPanelView(Gtk.Box):
 
         self.search_result_items = list()
 
-    def set_diff_toggle_state(self, enabled, reason=None):
-        '''禁用时给出原因 tooltip；档位本身常驻，不运行时增删。'''
+    def set_diff_toggle_state(self, enabled):
+        '''文档不支持 diff 时置灰；档位本身常驻，不运行时增删。'''
         self.diff_toggle.set_enabled(bool(enabled))
-        self.diff_toggle.set_tooltip(
-            reason or _('Review Changes Since the Baseline'))
 
 
 class SearchResultView(Adw.ActionRow):

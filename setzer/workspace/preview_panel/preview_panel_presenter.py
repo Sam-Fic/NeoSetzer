@@ -123,9 +123,6 @@ class PreviewPanelPresenter(object):
 
         if item == 'use_magnifier':
             self.view.magnifier_toggle.set_active(value)
-        elif item == 'diff_view_enabled' or (
-                section == 'preferences' and item is None):
-            self._on_diff_preference_changed()
         elif item == 'ai_fix_enabled':
             if not value:
                 preview = getattr(self.document, 'preview', None)
@@ -133,14 +130,6 @@ class PreviewPanelPresenter(object):
                 if callable(set_area_mode):
                     set_area_mode(False)
             self.update_buttons()
-
-    def _on_diff_preference_changed(self):
-        '''Diff 总开关变化：隐藏入口、必要时退出 Diff 档并同步动作状态。'''
-        if not self._diff_feature_enabled() and self.mode == 'diff':
-            self.set_mode('pdf')
-        self._sync_diff_toggle_visibility(self._target_document() or self.document)
-        self._sync_switch_icons()
-        self._sync_diff_unread(self._target_preview())
 
     def on_new_document(self, workspace, document):
         if document.is_buildable_document():
@@ -282,7 +271,7 @@ class PreviewPanelPresenter(object):
             # 结果消失后连入口一起消失。旧实现按 diff_result 增删档位，
             # 结果一清入口就整个消失——"关掉之后不知道怎么再触发"。
             preview_target = self._target_document() or self.document
-            if self.mode == 'diff' and not self._diff_available(
+            if self.mode == 'diff' and not self._diff_document_supported(
                     preview_target):
                 self.mode = 'pdf'
                 self._sync_mode_switch()
@@ -470,7 +459,7 @@ class PreviewPanelPresenter(object):
         # 判据用**预览目标**而不是 self.document：多文件工程里用户在编辑
         # 子文件（可能是轻量文档、没有 preview），而 PDF/diff 挂在 root 上。
         # 用错对象会让"打开子文件后切不到 Diff"。
-        if mode == 'diff' and not self._diff_available(
+        if mode == 'diff' and not self._diff_document_supported(
                 self._target_document() or self.document):
             mode = 'pdf'
         if mode == 'diff':
@@ -562,8 +551,7 @@ class PreviewPanelPresenter(object):
     def _show_diff_empty(self, preview):
         '''让预览显示 Diff 空状态，并按当前处境填好入口与原因。
 
-        原因（reason）是这一段的关键：老版本在"没有 phitex / 没编译 / 开关
-        关了"时完全是静默的，用户只能看到"什么都没发生"。现在每条都写明。
+        原因（reason）是这一段的关键：老版本在"没有 phitex / 没编译"时完全是静默的，用户只能看到"什么都没发生"。现在每条都写明。
         '''
         if preview is None:
             return
@@ -624,22 +612,9 @@ class PreviewPanelPresenter(object):
         build_system = getattr(document, 'build_system', None) if document else None
         return getattr(build_system, 'diff_review', None)
 
-    def _diff_feature_enabled(self):
-        return bool(self.workspace.settings.get_value(
-            'preferences', 'diff_view_enabled'))
-
-    def _diff_available(self, document):
-        '''功能开关打开且这份文档支持 diff 时，档位才可用。'''
-        return self._diff_document_supported(document) and (
-            self._diff_feature_enabled())
-
     def _sync_diff_toggle_visibility(self, document):
-        '''预览工具栏：功能关闭或文档不支持时置灰，并解释原因。'''
-        feature = self._diff_feature_enabled()
-        self.view.set_diff_toggle_visible(
-            feature and self._diff_document_supported(document),
-            None if feature else _(
-                'Diff is turned off in Preferences → General → Preview'))
+        '''预览工具栏：文档不支持 diff 时置灰档位。'''
+        self.view.set_diff_toggle_visible(self._diff_document_supported(document))
 
     def _diff_document_supported(self, document):
         """档位是否可用：能编译出 PDF 的 LaTeX 文档，且 PhiTeX 支持 compare。
@@ -652,7 +627,6 @@ class PreviewPanelPresenter(object):
           半成品。
 
         刻意**不**看"有没有 diff 结果"——档位常驻是这一版的核心决定。
-        用户偏好 `diff_view_enabled` 由 `_diff_available` 单独叠加。
         """
         if document is None or not document.is_latex_document():
             return False
@@ -679,9 +653,6 @@ class PreviewPanelPresenter(object):
         '''为什么现在看不到 diff（None = 没有特别原因）。'''
         if document is None:
             return None
-        settings = self.workspace.settings
-        if not settings.get_value('preferences', 'diff_view_enabled'):
-            return _('Diff is turned off in Preferences → General → Preview')
         try:
             from setzer.document.build_system.phitex_session.phitex_session import (
                 PhitexSession)
@@ -821,7 +792,6 @@ class PreviewPanelPresenter(object):
     def _report_baseline_failure(self, reason):
         messages = {
             'not-latex': _('Diff works on LaTeX documents only'),
-            'disabled': _('Diff is turned off in Preferences → General → Preview'),
             'unsaved': _('Save the document before taking a baseline'),
             'no-toolchain': _('This document has no build chain yet'),
             'snapshot-failed': _('Could not take a baseline snapshot here'),
@@ -932,9 +902,6 @@ class PreviewPanelPresenter(object):
         后者会让圆点在每次构建后重新亮起，哪怕用户正看着同一批改动。
         """
         preview = preview if preview is not None else self._target_preview()
-        if not self._diff_feature_enabled():
-            self.view.set_diff_unread(False)
-            return
         result = getattr(preview, 'diff_result', None) if preview is not None else None
         if result is None or self.mode == 'diff':
             if self.mode == 'diff' and result is not None:
@@ -1632,7 +1599,6 @@ class PreviewPanelPresenter(object):
         （pdf / snippet / diff / help），diff 档直接亮起，不再归到 pdf 档。'''
         self._syncing_help_switch = True
         try:
-            feature = self._diff_feature_enabled()
             help_panel = self.main_window.help_panel
             if showing_help:
                 name = 'help'
@@ -1643,12 +1609,10 @@ class PreviewPanelPresenter(object):
             else:
                 name = 'pdf'
             help_panel.mode_switch.set_active_name(name)
-            # 与预览侧同源：不可用时置灰；总开关关闭时用 tooltip 说明原因。
+            # 与预览侧同源：文档不支持 diff 时置灰。
             help_panel.set_diff_toggle_state(
-                feature and self._diff_document_supported(
-                    self._target_document() or self.document),
-                None if feature else _(
-                    'Diff is turned off in Preferences → General → Preview'))
+                self._diff_document_supported(
+                    self._target_document() or self.document))
         finally:
             self._syncing_help_switch = False
 

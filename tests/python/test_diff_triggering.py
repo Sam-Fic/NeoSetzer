@@ -76,7 +76,7 @@ class ArmForExternalWriteTest(unittest.TestCase):
         workspace = workspace_module.Workspace.__new__(workspace_module.Workspace)
         workspace._agent_sessions = sessions
         workspace.snapshot_diff_baseline = mock.Mock(
-            return_value=(snapshot_ok, None if snapshot_ok else 'disabled'))
+            return_value=(snapshot_ok, None if snapshot_ok else 'unsaved'))
         diff_review = _DiffReview(has_baseline)
         self.diff_review = diff_review
         self.document = _Document()

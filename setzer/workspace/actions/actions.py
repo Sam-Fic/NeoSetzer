@@ -535,12 +535,6 @@ class Actions(object):
         self.actions['ai-annotate-pdf'].set_enabled(ai_pdf_actions_enabled)
         self.actions['ai-send-pdf'].set_enabled(ai_pdf_actions_enabled)
         self._sync_ai_actions(is_ai_agent_enabled(self.settings))
-        # Diff 总开关关闭时，四个入口动作一并禁用（命令面板随之不提供）。
-        diff_enabled = bool(self.settings.get_value(
-            'preferences', 'diff_view_enabled'))
-        for name in ('toggle-diff-view', 'diff-refresh',
-                     'diff-set-baseline', 'diff-clear-baseline'):
-            self.actions[name].set_enabled(diff_enabled)
         if preview is not None:
             self.actions['preview-recolor'].set_state(
                 GLib.Variant.new_boolean(preview.recolor_pdf))
@@ -821,8 +815,8 @@ Start writing here.
         section, item, value = parameter
         if section != 'preferences':
             return
-        # AI 总开关与 Diff 总开关变化：立即刷新相关动作的 enabled 状态。
-        if item in ('ai_fix_enabled', 'diff_view_enabled', None):
+        # AI 总开关变化：立即刷新相关动作的 enabled 状态。
+        if item in ('ai_fix_enabled', None):
             self.update_actions()
         # reset_preferences() broadcasts item=None after replacing the whole
         # section; read the current value instead of trusting that payload.
@@ -2503,8 +2497,6 @@ Start writing here.
     # --- Diff 视图 -----------------------------------------------------------
 
     def _diff_presenter(self):
-        if not self.settings.get_value('preferences', 'diff_view_enabled'):
-            return None
         panel = getattr(self.main_window, 'preview_panel', None)
         return getattr(panel, 'presenter', None)
 

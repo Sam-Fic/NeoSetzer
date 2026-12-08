@@ -2000,15 +2000,12 @@ class Workspace(Observable):
         get_all_text()，不能绑在 save_to_disk 上。
 
         返回 (ok, reason)。reason 是给 UI 看的失败原因键（None 表示成功）：
-        'not-latex' / 'disabled' / 'unsaved' / 'no-toolchain' / 'snapshot-failed'。
+        'not-latex' / 'unsaved' / 'no-toolchain' / 'snapshot-failed'。
         旧实现只返回 bool，于是"AI 任务跑完却什么都没出现"时用户与开发者
         都无从判断卡在哪一步——这是"出现时机不可预测"的一半来源。
         '''
         if document is None or not document.is_latex_document():
             return False, 'not-latex'
-        settings = ServiceLocator.get_settings()
-        if not settings.get_value('preferences', 'diff_view_enabled'):
-            return False, 'disabled'
         filename = document.get_filename()
         if filename is None:
             return False, 'unsaved'

@@ -63,7 +63,6 @@ class Settings(Observable):
             self.pickle()
         else:
             self._migrate_conflicting_shortcut_defaults()
-            self._migrate_diff_view_preference()
             self._migrate_auto_build_log_preference()
             self._migrate_build_log_state()
             self._drop_removed_preference_keys()
@@ -83,25 +82,6 @@ class Settings(Observable):
             return
         window_state['build_log_state'] = (
             'expanded' if window_state.get('show_build_log') else 'hidden')
-        self.pickle()
-
-    def _migrate_diff_view_preference(self):
-        '''`ai_diff_display` → `diff_view_enabled` 的一次性改名迁移。
-
-        Diff 视图不再只服务"AI 编辑"，偏好项随之改名。用户显式关过这个
-        开关的话，静默回落到默认值会把功能重新打开——必须沿用旧值。
-
-        `_drop_removed_preference_keys` 会删掉新 defaults 里不存在的键，
-        所以迁移必须排在它之前。
-        '''
-        saved = self.data.get('preferences')
-        if not isinstance(saved, dict):
-            return
-        if 'ai_diff_display' not in saved:
-            return
-        if 'diff_view_enabled' not in saved:
-            saved['diff_view_enabled'] = bool(saved['ai_diff_display'])
-        del saved['ai_diff_display']
         self.pickle()
 
     def _migrate_auto_build_log_preference(self):
@@ -454,11 +434,9 @@ class Settings(Observable):
         self.defaults['preferences']['ai_fix_tools'] = default_tools()
         # 内嵌 Agent 终端（侧栏 AI 页，VTE）：关闭或 VTE 缺失时回退外部终端。
         self.defaults['preferences']['ai_fix_embedded_terminal'] = True
-        # 文档变更审阅视图（Diff，PhiTeX session compare）：基线可以是 AI
-        # 任务前的快照、git HEAD 或用户手动取的快照，构建成功后据此对比并
-        # 交付排版级 diff。仅 PhiTeX live 路径实际生效；其他引擎/旧版 phitex
-        # 下走文本 diff 降级（见 DiffReview）。
-        self.defaults['preferences']['diff_view_enabled'] = True
+        # 文档变更审阅视图（Diff，PhiTeX session compare）不设总开关：功能
+        # 常驻，入口显隐由文档自身条件门控（LaTeX + 可产出 PDF + PhiTeX
+        # ≥1.0.3，见 PreviewPanelPresenter._diff_document_supported）。
         # 选区批注的预制提示词（内置 4 个 + 用户可扩）：popover 与 AI 页下拉共用。
         from setzer.ai_fix.presets import default_annotation_presets
         self.defaults['preferences']['ai_annotation_presets'] = default_annotation_presets()

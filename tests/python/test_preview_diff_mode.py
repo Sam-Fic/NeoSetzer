@@ -32,8 +32,7 @@ METHODS = ['set_mode', '_target_preview', '_sync_mode_switch',
            '_on_mode_switch_changed', 'on_diff_state_changed',
            'on_diff_position_changed',
            '_sync_diff_navigator', 'on_diff_nav_previous', 'on_diff_nav_next',
-           '_diff_document_supported', '_diff_feature_enabled',
-           '_diff_available', '_sync_diff_toggle_visibility',
+           '_diff_document_supported', '_sync_diff_toggle_visibility',
            '_target_document', '_target_diff_review',
            '_show_diff_empty', '_baseline_label', '_sync_diff_status',
            '_git_available', '_diff_unavailable_reason',
@@ -92,7 +91,6 @@ class FakeView:
         self.diff_view_switch_visible = False
         self.diff_view_switch_sensitive = True
         self.diff_toggle_visible = False
-        self.diff_toggle_reason = None
         self.diff_end_visible = False
         self.diff_end_requests = []
         self.diff_nav_visible = False
@@ -100,9 +98,8 @@ class FakeView:
         self.diff_nav_handlers = None
         self.diff_refreshing = False
 
-    def set_diff_toggle_visible(self, visible, reason=None):
+    def set_diff_toggle_visible(self, visible):
         self.diff_toggle_visible = visible
-        self.diff_toggle_reason = reason
         if visible and 'diff' not in self.mode_switch.names:
             self.mode_switch.names.append('diff')
         elif not visible and 'diff' in self.mode_switch.names:
@@ -800,28 +797,3 @@ class AcceptedViewSwitchTest(unittest.TestCase):
         presenter.set_mode('pdf')
         self.assertEqual(presenter.diff_preview_mode, 'full')
         self.assertEqual(preview.diff_result, DIFF_RESULT)
-
-
-class DiffFeatureGateTest(unittest.TestCase):
-    '''偏好关闭时档位置灰且不能进入；重新开启后恢复。'''
-
-    def _presenter(self, enabled):
-        presenter = FakePresenter(FakePreview())
-        presenter.workspace.settings.get_value.return_value = enabled
-        return presenter
-
-    def test_disabled_disables_toggle_and_blocks_entry(self):
-        presenter = self._presenter(False)
-        presenter._sync_diff_toggle_visibility(presenter.document)
-        self.assertFalse(presenter.view.diff_toggle_visible)
-        self.assertIn('turned off', presenter.view.diff_toggle_reason)
-        presenter.set_mode('diff')
-        self.assertEqual(presenter.mode, 'pdf')
-
-    def test_enabled_enables_toggle_and_allows_entry(self):
-        presenter = self._presenter(True)
-        presenter._sync_diff_toggle_visibility(presenter.document)
-        self.assertTrue(presenter.view.diff_toggle_visible)
-        self.assertIsNone(presenter.view.diff_toggle_reason)
-        presenter.set_mode('diff')
-        self.assertEqual(presenter.mode, 'diff')

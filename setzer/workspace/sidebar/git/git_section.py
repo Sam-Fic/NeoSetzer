@@ -678,11 +678,9 @@ class GitSection(object):
     def _pdf_diff_session(self, document):
         '''PDF diff 的前置条件检查，通过返回 PhitexSession，否则 None。
 
-        条件：Diff 总开关开启、活动文档有 build_system + preview（可编译
-        可交付）、PhiTeX ≥1.0.3（supports_compare）、watch session 存活、
+        条件：活动文档有 build_system + preview（可编译可交付）、
+        PhiTeX ≥1.0.3（supports_compare）、watch session 存活、
         Diff 无在途 compare（JOB-diff session 并发会互相污染）。'''
-        if not self.settings.get_value('preferences', 'diff_view_enabled'):
-            return None
         build_system = getattr(document, 'build_system', None)
         if build_system is None or getattr(document, 'preview', None) is None:
             return None
@@ -743,10 +741,6 @@ class GitSection(object):
 
     def _on_pdf_diff_done(self, document, entry, returncode, stdout):
         self._pdf_diff_running = False
-        # 查询期间总开关被关掉：不再把结果送进 Diff 档，回到文本 diff。
-        if not self.settings.get_value('preferences', 'diff_view_enabled'):
-            self._show_text_diff(entry)
-            return
         # 先释放 JOB-diff 占位：之后 stop_compare / 新 compare 才能正常工作。
         build_system = getattr(document, 'build_system', None)
         diff_review = getattr(build_system, 'diff_review', None) if build_system else None

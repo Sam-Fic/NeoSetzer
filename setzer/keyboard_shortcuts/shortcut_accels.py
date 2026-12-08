@@ -134,11 +134,6 @@ AI_ACCEL_ACTIONS = frozenset({
     'win.ai-send-selection',
 })
 
-# Diff 总开关关闭时解绑：设置里的键位保留，重新开启即恢复。
-DIFF_ACCEL_ACTIONS = frozenset({
-    'win.toggle-diff-view',
-})
-
 # 不属于任何 settings 键的固定加速器。当前为空：win.go-to-line 的 Ctrl+L 已提升
 # 为可配置键（见 SETTINGS_KEY_TO_ACTION）。保留本表与读取它的兜底分支
 # （shortcut_tooltips.get_detailed_action_label、reserved_shortcuts），未来出现
@@ -213,14 +208,9 @@ class ShortcutAccels(object):
             shortcuts = self.settings.defaults['keyboard_shortcuts']
 
         ai_enabled = is_ai_agent_enabled(self.settings)
-        diff_enabled = bool(self.settings.get_value(
-            'preferences', 'diff_view_enabled'))
         for settings_key, detailed_action in SETTINGS_KEY_TO_ACTION.items():
             if not ai_enabled and detailed_action in AI_ACCEL_ACTIONS:
                 # 显式设空：只跳过会把上一轮注册的 accel 留在 app 上继续吞键。
-                self.app.set_accels_for_action(detailed_action, [])
-                continue
-            if not diff_enabled and detailed_action in DIFF_ACCEL_ACTIONS:
                 self.app.set_accels_for_action(detailed_action, [])
                 continue
             trigger = shortcuts.get(settings_key, '')
@@ -237,9 +227,8 @@ class ShortcutAccels(object):
         section, item, _value = parameter
         if section == 'keyboard_shortcuts':
             self.load_shortcuts()
-        elif section == 'preferences' and item in (
-                'ai_fix_enabled', 'diff_view_enabled', None):
-            # None = 整表重置；关闭时解绑、开启时恢复对应动作的 accel。
+        elif section == 'preferences' and item in ('ai_fix_enabled', None):
+            # None = 整表重置；关闭时解绑、开启时恢复 AI 动作的 accel。
             self.load_shortcuts()
 
     # ---- 仅快捷键使用的动作回调（迁自 ShortcutControllerApp） ----

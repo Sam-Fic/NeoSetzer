@@ -102,7 +102,6 @@ class PageShortcuts(object):
         self._pending_assignment = None
         self._pending_import = None
         self._ai_group = None
-        self._diff_row = None
         # title/description 字典懒加载缓存：首次调用 get_action_title/
         # get_action_description 时构建（此时 _() 已由 gettext 注入），
         # 后续直接读缓存，不再每次 add_shortcut_row 重建 ~100 项的字典。
@@ -121,7 +120,6 @@ class PageShortcuts(object):
         shortcuts = self.settings.get_value('keyboard_shortcuts', None)
         if shortcuts is None:
             shortcuts = self.settings.defaults['keyboard_shortcuts']
-        self._diff_row = None
 
         # 分类组动态创建，插在导出/导入与重置组之前（display 顺序由 add
         # 先后决定，操作组最后 add，保证"列表在前、操作在后"）。
@@ -139,8 +137,6 @@ class PageShortcuts(object):
                 if action_name in shortcuts:
                     self.add_shortcut_row(action_name, shortcuts[action_name], group)
                     categorized.add(action_name)
-                    if action_name == 'diff_view':
-                        self._diff_row = self.shortcut_entries[action_name]['row']
 
         # 兜底：不在分类里的键（未来新增/导入的未知键）不能凭空消失。
         leftover = [a for a in shortcuts if a not in categorized]
@@ -153,23 +149,15 @@ class PageShortcuts(object):
 
         self._build_fixed_group()
         self._build_completion_group()
-        if self._diff_row is not None:
-            self._diff_row.set_visible(self._diff_view_enabled())
         self.view.add(self.view.group_actions)
         self.view.add(self.view.group_reset)
 
-    def _diff_view_enabled(self):
-        return bool(self.settings.get_value('preferences', 'diff_view_enabled'))
-
     def on_settings_changed(self, settings, parameter):
         section, item, _value = parameter
-        if section != 'preferences' or item not in (
-                'ai_fix_enabled', 'diff_view_enabled', None):
+        if section != 'preferences' or item not in ('ai_fix_enabled', None):
             return
         if self._ai_group is not None:
             self._ai_group.set_visible(_ai_group_visible(self.settings))
-        if self._diff_row is not None:
-            self._diff_row.set_visible(self._diff_view_enabled())
 
     def teardown(self):
         '''断开挂在 settings 上的 handler，使重建时旧页面可被回收。'''

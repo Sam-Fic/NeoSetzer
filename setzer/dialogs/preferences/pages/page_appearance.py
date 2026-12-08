@@ -146,12 +146,6 @@ class PageGeneral(object):
         self.view.option_preview_zoom.connect(
             'notify::selected', self.on_preview_zoom_changed)
 
-        # Diff 已不属 AI 段：基线可来自 Git 提交或手动快照，独立于 AI 总开关。
-        self.view.option_diff_view.set_active(
-            self.settings.get_value('preferences', 'diff_view_enabled'))
-        self.view.option_diff_view.connect(
-            'notify::active', self.on_switch_toggled, 'diff_view_enabled')
-
         # Guide（来自 First Run 页）
         self.view.show_again_button.connect('clicked', self.on_show_again_clicked)
 
@@ -486,7 +480,6 @@ class PageGeneral(object):
             self.view.option_recolor_pdf.set_active(defaults['recolor_pdf'])
             self.view.option_preview_zoom.set_selected(
                 self.view.preview_zoom_values.index(defaults['preview_zoom']))
-            self.view.option_diff_view.set_active(defaults['diff_view_enabled'])
             if defaults['language'] != previous_language:
                 self._show_toast(_('Preferences reset. Restart the application to apply the language change.'))
             else:
@@ -842,15 +835,6 @@ class PageGeneralView(Adw.PreferencesPage):
         ])
         self.option_preview_zoom.set_model(zoom_model)
         group_preview.add(self.option_preview_zoom)
-
-        # Diff 视图（原在 AI settings 组）：基线可来自 Git 提交或手动快照，
-        # 不依赖 AI，故归入 Preview 组，不随 AI 总开关置灰。
-        self.option_diff_view = Adw.SwitchRow()
-        self.option_diff_view.set_title(_('Show Document Changes as a Diff'))
-        self.option_diff_view.set_subtitle(
-            _('Snapshot the document as a baseline and show the typeset '
-              'changes since then (needs PhiTeX)'))
-        group_preview.add(self.option_diff_view)
 
         # sidebar width
         group_sidebar = Adw.PreferencesGroup()

@@ -15,7 +15,6 @@
 # 模块 import 依赖 GLib（idle_add 回主线程），无显示环境可直接导入；
 # 测试里统一 mock 掉 GLib 与线程，不真起后台任务。
 
-import ast
 import json
 import os
 import tempfile
@@ -590,8 +589,7 @@ class DiffEntryPointsWiringTest(unittest.TestCase):
         的实参，档位又会随结果消失。
         '''
         source = self.read('setzer/workspace/preview_panel/preview_panel_presenter.py')
-        # 取**多行**那次调用（无预览的分支里是单行 False，另一码事）。
-        marker = 'self.view.set_diff_toggle_visible(\n'
+        marker = 'self.view.set_diff_toggle_visible('
         start = source.index(marker)
         call = source[start:source.index(')', start) + 1]
         self.assertIn('_diff_document_supported', call)
@@ -644,93 +642,45 @@ class DiffEntryPointsWiringTest(unittest.TestCase):
         page = self.read('setzer/dialogs/preferences/pages/page_shortcuts.py')
         self.assertIn("'diff_view'", page)
 
-    def test_preference_renamed_with_migration(self):
-        '''偏好键改名不能把用户关过的开关静默打开。'''
-        settings = self.read('setzer/settings/settings.py')
-        self.assertIn("'diff_view_enabled'", settings)
-        self.assertIn('def _migrate_diff_view_preference', settings)
-        # 迁移必须排到"清理已废弃键"之前，否则旧键先被删、值就丢了。
-        migrate = settings.index('self._migrate_diff_view_preference()')
-        drop = settings.index('self._drop_removed_preference_keys()')
-        self.assertLess(migrate, drop)
-
     def test_presenter_baseline_helper_returns_reason(self):
         '''基线失败要能说明原因（不再静默什么都不发生）。'''
         source = self.read('setzer/workspace/workspace.py')
         self.assertIn('def snapshot_diff_baseline', source)
-        self.assertIn("return False, 'disabled'", source)
         self.assertIn("return False, 'unsupported'", source.replace(
             "'snapshot-failed'", "'unsupported'"))
         self.assertIn('return True, None', source)
 
 
-class DiffPreferencePlacementTest(unittest.TestCase):
-    '''Diff 开关不是 AI 专属：归属 Preview 组、不受 AI 总开关/重置影响。'''
+class DiffNoMasterSwitchTest(unittest.TestCase):
+    '''Diff 没有总开关：功能常驻，入口只由文档自身条件门控
+    （LaTeX / 能产出 PDF / PhiTeX ≥1.0.3，见 _diff_document_supported）。
 
-    PAGE = 'setzer/dialogs/preferences/pages/page_appearance.py'
+    删开关的原因：设置联动的级联（切模式、重载 PDF、刷动作、解绑 accel）
+    会在切换开关时同步执行，曾导致应用卡死闪退；而功能本就有文档级门控，
+    总开关的价值被它覆盖。本类钉住"别再引入总开关"。'''
+
     PRESENTER = 'setzer/workspace/preview_panel/preview_panel_presenter.py'
 
     def read(self, path):
         return (ROOT / path).read_text(encoding='utf-8')
 
-    def _method(self, rel_path, class_name, method_name):
-        source = self.read(rel_path)
-        tree = ast.parse(source)
-        cls = next(node for node in tree.body
-                   if isinstance(node, ast.ClassDef) and node.name == class_name)
-        method = next(node for node in cls.body
-                      if isinstance(node, ast.FunctionDef) and node.name == method_name)
-        return ast.get_source_segment(source, method)
+    def test_preference_key_gone_everywhere(self):
+        for path in sorted((ROOT / 'setzer').rglob('*.py')):
+            self.assertNotIn(
+                'diff_view_enabled',
+                path.read_text(encoding='utf-8'), str(path))
 
-    def test_switch_lives_in_preview_group(self):
-        source = self.read(self.PAGE)
-        self.assertIn('group_preview.add(self.option_diff_view)', source)
-        self.assertNotIn('group_ai_main.add(self.option_diff_view)', source)
-        added = source.index('group_preview.add(self.option_diff_view)')
-        self.assertGreater(
-            added, source.index('group_preview.add(self.option_preview_zoom)'))
-        self.assertLess(added, source.index('group_sidebar = Adw.PreferencesGroup()'))
-
-    def test_ai_switch_does_not_disable_diff_row(self):
-        body = self._method(self.PAGE, 'PageGeneral', 'on_ai_enabled_toggled')
-        self.assertNotIn('option_diff_view', body)
-
-    def test_ai_reset_leaves_diff_preference_alone(self):
-        body = self._method(self.PAGE, 'PageGeneral', 'on_ai_reset_confirmed')
-        self.assertNotIn("'diff_view_enabled'", body)
-        self.assertNotIn('option_diff_view', body)
-
-    def test_page_reset_restores_diff_preference(self):
-        body = self._method(self.PAGE, 'PageGeneral', 'on_reset_confirmed')
-        self.assertIn(
-            "option_diff_view.set_active(defaults['diff_view_enabled'])", body)
-
-    def test_reasons_point_at_preview_preferences(self):
+    def test_no_turned_off_reason_strings(self):
         source = self.read(self.PRESENTER)
-        self.assertEqual(
-            source.count(
-                'Diff is turned off in Preferences → General → Preview'), 4)
-        self.assertNotIn('Preferences → General → AI Settings.', source)
+        self.assertNotIn('Diff is turned off', source)
 
-    def test_disabling_diff_disables_entry_points(self):
-        '''总开关关闭时，档位置灰、动作/快捷键与 Git 入口一起收掉。'''
-        presenter = self.read(self.PRESENTER)
-        self.assertIn(
-            'diff_view_enabled', self._method(
-                self.PRESENTER, 'PreviewPanelPresenter', 'on_settings_changed'))
-        self.assertIn('_sync_diff_toggle_visibility', presenter)
-        actions = self.read('setzer/workspace/actions/actions.py')
-        self.assertIn("'toggle-diff-view', 'diff-refresh'", actions)
-        self.assertIn(
-            'DIFF_ACCEL_ACTIONS', self.read(
-                'setzer/keyboard_shortcuts/shortcut_accels.py'))
-        self.assertIn(
-            "'diff_view_enabled'", self._method(
-                'setzer/workspace/sidebar/git/git_section.py',
-                'GitSection', '_pdf_diff_session'))
-        self.assertIn(
-            '_diff_row.set_visible', self.read(
-                'setzer/dialogs/preferences/pages/page_shortcuts.py'))
+    def test_entry_gating_is_document_support_only(self):
+        source = self.read(self.PRESENTER)
+        self.assertIn('def _diff_document_supported', source)
+        self.assertNotIn('_diff_feature_enabled', source)
+        # 注意别误中 _typeset_diff_available：只拦"功能开关叠加"的旧方法名。
+        self.assertNotIn('def _diff_available', source)
+        self.assertNotIn('self._diff_available(', source)
 
 
 class AcceptedPreviewTest(unittest.TestCase):
