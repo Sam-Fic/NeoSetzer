@@ -82,14 +82,14 @@ class EmptyStateWordingTest(unittest.TestCase):
 
     def test_states_have_distinct_copy(self):
         body = self._set_state_body()
-        self.assertIn("_('No changes')", body)
-        self.assertIn('The document is identical to the baseline.', body)
+        self.assertIn("_('No Changes')", body)
+        self.assertIn('The document is identical to the baseline', body)
         self.assertIn('Set a baseline first', body)
         self.assertIn('matches_baseline', body)
 
     def test_git_first_wording(self):
         body = self._set_state_body()
-        self.assertIn('See what changed since the last commit', body)
+        self.assertIn('See What Changed Since the Last Commit', body)
 
     def test_text_mode_wording_is_gone(self):
         '''文本降级已移除：不该再出现"会给你文本 diff"的承诺。'''

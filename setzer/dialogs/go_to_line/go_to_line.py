@@ -37,7 +37,7 @@ class GoToLineDialog(object):
     def setup(self):
         self.view = Adw.AlertDialog(
             heading=_('Go to Line'),
-            body=_('Enter a line number (1–{lines}).').format(lines=self.line_count))
+            body=_('Enter a line number (1–{lines})').format(lines=self.line_count))
         self.view.add_response('cancel', _('Cancel'))
         self.view.add_response('go', _('Go'))
         self.view.set_response_appearance('go', Adw.ResponseAppearance.SUGGESTED)

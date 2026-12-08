@@ -310,7 +310,7 @@ class PageBuildSystem(object):
             install_row.set_visible(False)
         elif status == 'timeout':
             icon.set_from_icon_name('dialog-warning-symbolic')
-            tooltip = _('{command} was found at {path}, but its version check timed out.').format(
+            tooltip = _('{command} was found at {path}, but its version check timed out').format(
                 command=command, path=path)
             install_row.set_visible(False)
         else:
@@ -320,16 +320,16 @@ class PageBuildSystem(object):
                 tooltip = _('The selected {command} file cannot be started. Check the file and its permissions.').format(
                     command=command)
                 title = _('{command} cannot be started').format(command=command)
-                subtitle = _('Choose another executable or clear the custom path to use PATH again.')
+                subtitle = _('Choose another executable or clear the custom path to use PATH again')
             elif configured:
                 tooltip = _('The selected {command} file was not found. Choose another file or clear the custom path.').format(
                     command=command)
                 title = _('Custom {command} path not found').format(command=command)
-                subtitle = _('Choose the executable, or clear the path to search PATH again.')
+                subtitle = _('Choose the executable, or clear the path to search PATH again')
             else:
-                tooltip = _('{command} was not found on PATH.').format(command=command)
+                tooltip = _('{command} was not found on PATH').format(command=command)
                 title = _('{command} not found').format(command=command)
-                subtitle = _('Install it, choose its executable, or add its directory to PATH.')
+                subtitle = _('Install it, choose its executable, or add its directory to PATH')
             install_row.set_title(title)
             install_row.set_subtitle(subtitle)
             install_link.set_visible(status == 'missing' and not configured)
@@ -394,14 +394,14 @@ class PageBuildSystem(object):
             return
         path = selected.get_path()
         if path is None:
-            self._show_toast(_('The selected location is not a local file.'))
+            self._show_toast(_('The selected location is not a local file'))
             return
         row = getattr(self.view, self.typst_rows[tool]['row_attr'])
         row.set_text(path)
 
     def on_typst_add_font_directory(self, button):
         dialog = Gtk.FileDialog()
-        dialog.set_title(_('Add a font directory'))
+        dialog.set_title(_('Add a Font Directory'))
         dialog.set_modal(True)
         current = toolchain.split_font_directories(
             self.view.option_typst_font_paths.get_text())
@@ -423,7 +423,7 @@ class PageBuildSystem(object):
             return
         path = selected.get_path()
         if path is None:
-            self._show_toast(_('The selected location is not a local folder.'))
+            self._show_toast(_('The selected location is not a local folder'))
             return
         row = self.view.option_typst_font_paths
         row.set_text(toolchain.append_font_directories(row.get_text(), [path]))
@@ -451,18 +451,18 @@ class PageBuildSystem(object):
         if live:
             self._force_switch_row(
                 self.view.option_auto_build, True, self.on_auto_build_toggled,
-                _('PhiTeX rebuilds as you type, which needs each edit written to disk first — auto build is always on for it.'))
+                _('PhiTeX rebuilds as you type, which needs each edit written to disk first — auto build is always on for it'))
             self._force_delay_row(
-                _('PhiTeX uses a short fixed delay: an incremental rebuild takes about 20 ms, so a longer wait only delays the preview.'))
+                _('PhiTeX uses a short fixed delay: an incremental rebuild takes about 20 ms, so a longer wait only delays the preview'))
             self._force_switch_row(
                 self.view.option_cleanup_build_files, False, self.on_switch_toggled,
-                _('A running PhiTeX session needs the helper files it writes (.aux, .toc, .bbl) to know what an edit affects, so they are kept.'))
+                _('A running PhiTeX session needs the helper files it writes (.aux, .toc, .bbl) to know what an edit affects, so they are kept'))
             self._force_combo_row(
                 self.view.option_auto_build_autoshow_log, 'never',
                 self.on_auto_build_autoshow_selected,
-                _('With a PhiTeX session the build log never pops up on its own: errors show as squiggles in the text and highlighted areas in the preview.'))
+                _('With a PhiTeX session the build log never pops up on its own: errors show as squiggles in the text and highlighted areas in the preview'))
         else:
-            off_reason = None if stored_auto_build else _('Auto build is turned off.')
+            off_reason = None if stored_auto_build else _('Auto build is turned off')
             self._restore_switch_row(
                 self.view.option_auto_build, stored_auto_build, self.on_auto_build_toggled)
             self._restore_delay_row(
@@ -601,7 +601,7 @@ class PageBuildSystem(object):
         row.set_sensitive(live)
         row.set_tooltip_text(
             None if live
-            else _('Only applies while PhiTeX keeps a session running.'))
+            else _('Only applies while PhiTeX keeps a session running'))
 
     def update_output_chain_sensitivity(self):
         # 输出链只在 latexmk 路线下有意义（直接引擎路线硬编码直出 PDF）；
@@ -610,11 +610,11 @@ class PageBuildSystem(object):
         self.view.option_output_chain.set_sensitive(active)
         self.view.option_output_chain.set_tooltip_text(
             None if active
-            else _('Output chain only applies when latexmk builds the document.'))
+            else _('Output chain only applies when latexmk builds the document'))
 
     def on_reset_clicked(self, button):
         dialog = Adw.AlertDialog(
-            heading=_('Reset to defaults?'))
+            heading=_('Reset to Defaults?'))
         dialog.add_response('cancel', _('Cancel'))
         dialog.add_response('reset', _('Reset'))
         dialog.set_response_appearance('reset', Adw.ResponseAppearance.DESTRUCTIVE)
@@ -804,7 +804,7 @@ class PageBuildSystem(object):
         # 没有 live session（live_build 关闭）时无 session 可结束，不提示。
         live = (phitex_active and
                 self.settings.get_value('preferences', 'phitex_live_build'))
-        restart_note = _('Changing this ends the running PhiTeX session; the next build starts a new one with the new setting.')
+        restart_note = _('Changing this ends the running PhiTeX session; the next build starts a new one with the new setting')
         for row in (self.view.option_enable_synctex, self.view.option_system_commands):
             row.set_tooltip_text(restart_note if live else None)
         self.view.option_texmf_home.set_tooltip_text(restart_note if live else None)
@@ -878,7 +878,7 @@ class PageBuildSystem(object):
             ok = phitex_session.PhitexSession.set_update_check(enabled)
             if not ok:
                 GLib.idle_add(self._show_toast,
-                              _('Could not change PhiTeX’s update check setting.'))
+                              _('Could not change PhiTeX’s update check setting'))
         threading.Thread(target=apply, daemon=True).start()
 
     def on_phitex_upgrade_clicked(self, button):
@@ -914,9 +914,9 @@ class PageBuildSystem(object):
         if returncode == 0:
             GLib.idle_add(self._end_phitex_sessions)
             message = (_('PhiTeX upgraded: {message}').format(message=output.splitlines()[0])
-                       if output.splitlines() else _('PhiTeX upgraded.'))
+                       if output.splitlines() else _('PhiTeX upgraded'))
         elif returncode is None:
-            message = _('PhiTeX could not be upgraded: the command did not run.')
+            message = _('PhiTeX could not be upgraded: the command did not run')
         else:
             message = _('PhiTeX could not be upgraded: {message}').format(
                 message=output.splitlines()[-1] if output.splitlines() else str(returncode))
@@ -1005,11 +1005,11 @@ class PageBuildSystemView(Adw.PreferencesPage):
 
     def __init__(self):
         Adw.PreferencesPage.__init__(self)
-        self.set_title(_('Build system'))
+        self.set_title(_('Build System'))
         self.set_icon_name('system-run-symbolic')
 
         self.group_interpreter = Adw.PreferencesGroup()
-        self.group_interpreter.set_title(_('LaTeX interpreter'))
+        self.group_interpreter.set_title(_('LaTeX Interpreter'))
         self.add(self.group_interpreter)
 
         # 引擎说明走组的 description，而不是往组里塞裸 Gtk.Label：后者会被
@@ -1075,12 +1075,12 @@ Projects outside Documents, Downloads or Desktop: open them with File ▸ Open a
         group_phitex.add(self.phitex_version_row)
 
         self.phitex_update_check_switch = Adw.SwitchRow()
-        self.phitex_update_check_switch.set_title(_('Let PhiTeX check for updates'))
+        self.phitex_update_check_switch.set_title(_('Let PhiTeX Check for Updates'))
         self.phitex_update_check_switch.set_subtitle(_('PhiTeX checks at most once a day, on its own, from its own binary. NeoSetzer never downloads or queries anything for it.'))
         group_phitex.add(self.phitex_update_check_switch)
 
         self.phitex_upgrade_row = Adw.ActionRow()
-        self.phitex_upgrade_row.set_title(_('Upgrade to the latest release'))
+        self.phitex_upgrade_row.set_title(_('Upgrade to the Latest Release'))
         # "replaces its binary by rename" 是实现细节；用户关心谁下载、谁验证、
         # 应用本身做什么。
         self.phitex_upgrade_row.set_subtitle(_('PhiTeX downloads and verifies its own release. NeoSetzer only runs the command.'))
@@ -1093,15 +1093,15 @@ Projects outside Documents, Downloads or Desktop: open them with File ▸ Open a
         # 与升级并列的浏览入口：升级由 PhiTeX 自己做，这一行只把用户带到
         # GitHub，看每个版本的发行说明或手动下载安装包。
         self.phitex_releases_row = Adw.ActionRow()
-        self.phitex_releases_row.set_title(_('Release notes and downloads'))
-        self.phitex_releases_row.set_subtitle(_('Read what changed in each version, or download an installer yourself.'))
+        self.phitex_releases_row.set_title(_('Release Notes and Downloads'))
+        self.phitex_releases_row.set_subtitle(_('Read what changed in each version, or download an installer yourself'))
         self.phitex_releases_button = self._create_install_button(
             _('Open Releases Page'), 'https://github.com/accl-kaust/PhiTeX/releases')
         self.phitex_releases_row.add_suffix(self.phitex_releases_button)
         self.phitex_releases_row.set_activatable_widget(self.phitex_releases_button)
         group_phitex.add(self.phitex_releases_row)
 
-        self.phitex_restart_note = _('Running PhiTeX sessions are ended after an upgrade, so the next build starts on the new version.')
+        self.phitex_restart_note = _('Running PhiTeX sessions are ended after an upgrade, so the next build starts on the new version')
 
         group_typst = Adw.PreferencesGroup()
         group_typst.set_title(_('Typst'))
@@ -1111,9 +1111,9 @@ Projects outside Documents, Downloads or Desktop: open them with File ▸ Open a
         self.add(group_typst)
 
         self.option_typst_executable = Adw.EntryRow()
-        self.option_typst_executable.set_title(_('Typst executable'))
+        self.option_typst_executable.set_title(_('Typst Executable'))
         self.option_typst_executable.set_tooltip_text(
-            _('Leave empty to search PATH for typst.'))
+            _('Leave empty to search PATH for typst'))
         group_typst.add(self.option_typst_executable)
 
         self.typst_status_icon = Gtk.Image()
@@ -1122,17 +1122,17 @@ Projects outside Documents, Downloads or Desktop: open them with File ▸ Open a
         self.option_typst_executable.add_suffix(self.typst_status_icon)
 
         self.typst_clear_button = self._create_icon_button(
-            'edit-clear-symbolic', _('Clear custom path and search PATH'))
+            'edit-clear-symbolic', _('Clear Custom Path and Search PATH'))
         self.option_typst_executable.add_suffix(self.typst_clear_button)
 
         self.typst_browse_button = self._create_icon_button(
-            'document-open-symbolic', _('Choose executable'))
+            'document-open-symbolic', _('Choose Executable'))
         self.option_typst_executable.add_suffix(self.typst_browse_button)
 
         self.typst_install_row = Adw.ActionRow()
-        self.typst_install_row.set_title(_('Typst not found'))
+        self.typst_install_row.set_title(_('Typst Not Found'))
         self.typst_install_row.set_subtitle(
-            _('Install it, choose its executable, or add its directory to PATH.'))
+            _('Install it, choose its executable, or add its directory to PATH'))
         self.typst_prompt_button = self._create_icon_button(
             'edit-copy-symbolic', _('Copy the installation instructions to the clipboard'))
         self.typst_install_row.add_suffix(self.typst_prompt_button)
@@ -1144,14 +1144,13 @@ Projects outside Documents, Downloads or Desktop: open them with File ▸ Open a
         group_typst.add(self.typst_install_row)
 
         self.option_enable_typst_lsp = Adw.SwitchRow()
-        self.option_enable_typst_lsp.set_title(_('Use Tinymist language server'))
+        self.option_enable_typst_lsp.set_title(_('Use Tinymist Language Server'))
         self.option_enable_typst_lsp.set_subtitle(_(
-            'Adds completion, hover, go-to-definition, live diagnostics and '
-            'live preview for Typst documents.'))
+            'Adds completion, hover, go-to-definition, live diagnostics and live preview for Typst documents'))
         group_typst.add(self.option_enable_typst_lsp)
 
         self.tinymist_install_row = Adw.ActionRow()
-        self.tinymist_install_row.set_title(_('Tinymist not found'))
+        self.tinymist_install_row.set_title(_('Tinymist Not Found'))
         self.tinymist_install_row.set_subtitle(
             _('Typst builds still work without Tinymist. Install it for language features and live preview.'))
         self.tinymist_prompt_button = self._create_icon_button(
@@ -1165,13 +1164,13 @@ Projects outside Documents, Downloads or Desktop: open them with File ▸ Open a
         group_typst.add(self.tinymist_install_row)
 
         self.typst_advanced = Adw.ExpanderRow()
-        self.typst_advanced.set_title(_('Advanced Typst options'))
+        self.typst_advanced.set_title(_('Advanced Typst Options'))
         self.typst_advanced.set_subtitle(
             _('Additional compile arguments, font directories and Tinymist path'))
         group_typst.add(self.typst_advanced)
 
         self.option_tinymist_executable = Adw.EntryRow()
-        self.option_tinymist_executable.set_title(_('Tinymist executable'))
+        self.option_tinymist_executable.set_title(_('Tinymist Executable'))
         self.option_tinymist_executable.set_tooltip_text(
             _('Leave empty to search PATH for tinymist. Changes apply to newly started language server sessions.'))
         self.typst_advanced.add_row(self.option_tinymist_executable)
@@ -1182,31 +1181,31 @@ Projects outside Documents, Downloads or Desktop: open them with File ▸ Open a
         self.option_tinymist_executable.add_suffix(self.tinymist_status_icon)
 
         self.tinymist_clear_button = self._create_icon_button(
-            'edit-clear-symbolic', _('Clear custom path and search PATH'))
+            'edit-clear-symbolic', _('Clear Custom Path and Search PATH'))
         self.option_tinymist_executable.add_suffix(self.tinymist_clear_button)
 
         self.tinymist_browse_button = self._create_icon_button(
-            'document-open-symbolic', _('Choose executable'))
+            'document-open-symbolic', _('Choose Executable'))
         self.option_tinymist_executable.add_suffix(self.tinymist_browse_button)
 
         self.option_typst_arguments = Adw.EntryRow()
-        self.option_typst_arguments.set_title(_('Additional compile arguments'))
+        self.option_typst_arguments.set_title(_('Additional Compile Arguments'))
         self.option_typst_arguments.set_tooltip_text(
             _('Shell-style arguments appended to typst compile, for example: --input stage=final'))
         self.typst_advanced.add_row(self.option_typst_arguments)
 
         self.option_typst_font_paths = Adw.EntryRow()
-        self.option_typst_font_paths.set_title(_('Font directories'))
+        self.option_typst_font_paths.set_title(_('Font Directories'))
         self.option_typst_font_paths.set_tooltip_text(
             _('Directories to search for fonts, separated by the system path separator. Use the folder button to add one.'))
         self.typst_advanced.add_row(self.option_typst_font_paths)
 
         self.typst_font_clear_button = self._create_icon_button(
-            'edit-clear-symbolic', _('Clear font directories'))
+            'edit-clear-symbolic', _('Clear Font Directories'))
         self.option_typst_font_paths.add_suffix(self.typst_font_clear_button)
 
         self.typst_add_font_button = self._create_icon_button(
-            'folder-open-symbolic', _('Add font directory'))
+            'folder-open-symbolic', _('Add Font Directory'))
         self.option_typst_font_paths.add_suffix(self.typst_add_font_button)
 
         group_options = Adw.PreferencesGroup()
@@ -1215,9 +1214,9 @@ Projects outside Documents, Downloads or Desktop: open them with File ▸ Open a
 
         self.option_cleanup_build_files = Adw.SwitchRow()
         # 整句做标题会换行、破坏行高一致；标题用动宾短语，文件清单下沉副标题。
-        self.option_cleanup_build_files.set_title(_('Remove helper files after building'))
+        self.option_cleanup_build_files.set_title(_('Remove Helper Files After Building'))
         self.option_cleanup_build_files.set_subtitle(_(
-            'The .log, .dvi and similar helper files are deleted once the PDF is built.'))
+            'The .log, .dvi and similar helper files are deleted once the PDF is built'))
         group_options.add(self.option_cleanup_build_files)
 
         self.option_use_latexmk = Adw.SwitchRow()
@@ -1225,7 +1224,7 @@ Projects outside Documents, Downloads or Desktop: open them with File ▸ Open a
         group_options.add(self.option_use_latexmk)
 
         self.option_phitex_live_build = Adw.SwitchRow()
-        self.option_phitex_live_build.set_title(_('Keep a PhiTeX session running'))
+        self.option_phitex_live_build.set_title(_('Keep a PhiTeX Session Running'))
         self.option_phitex_live_build.set_subtitle(_('Rebuild only what the edit affects by reusing one running PhiTeX process per document. Turning this off re-starts PhiTeX for every build, which recompiles the whole document each time.'))
         # 仅对 PhiTeX 有意义，初值隐藏，由 update_engine_specific_visibility
         # 在检测结果回来后按需显示（与 option_use_latexmk 的处理一致）。
@@ -1236,7 +1235,7 @@ Projects outside Documents, Downloads or Desktop: open them with File ▸ Open a
         # 有意义，初值隐藏，与 option_phitex_live_build 同条件显示。
         self.option_phitex_shadow_synctex = Adw.SwitchRow()
         # 行标题统一 sentence case（旧串 "…in Background" 大小写不齐）。
-        self.option_phitex_shadow_synctex.set_title(_('Precise SyncTeX in the background'))
+        self.option_phitex_shadow_synctex.set_title(_('Precise SyncTeX in the Background'))
         self.option_phitex_shadow_synctex.set_subtitle(_('Only when the PhiTeX session is off: rebuild SyncTeX with the native TeX engine in the background for accurate PDF-selection mapping. Jumping uses PhiTeX\'s own source map while the session runs.'))
         self.option_phitex_shadow_synctex.set_visible(False)
         group_options.add(self.option_phitex_shadow_synctex)
@@ -1245,7 +1244,7 @@ Projects outside Documents, Downloads or Desktop: open them with File ▸ Open a
         # 持久化 graph 重新载入 5 s 起），但大文档的 watch 会常驻内存。
         # 'none' 同时关闭 systemd 独立 scope，让 watch 随应用一起退出。
         self.option_phitex_session_retention = Adw.ComboRow()
-        self.option_phitex_session_retention.set_title(_('PhiTeX sessions after quitting'))
+        self.option_phitex_session_retention.set_title(_('PhiTeX Sessions After Quitting'))
         self.option_phitex_session_retention.set_subtitle(_('A running session makes the next build start instantly. A kept session stays in the background until you close the document.'))
         session_retention_model = Gtk.StringList()
         for label in [_('Keep only the preview document'),
@@ -1260,10 +1259,10 @@ Projects outside Documents, Downloads or Desktop: open them with File ▸ Open a
         # 编排 latex → dvips → ps2pdf，PSTricks/psfrag 等只在 PostScript 阶段
         # 生效的宏包才能工作；最终产物仍是 PDF，预览不受影响。
         self.option_output_chain = Adw.ComboRow()
-        self.option_output_chain.set_title(_('Output chain'))
+        self.option_output_chain.set_title(_('Output Chain'))
         # 副标题只描述选中第二档才发生的事，选 "Direct PDF" 时读起来是错位的；
         # 改为两档通用的适用条件，链路细节已在第二档选项标签里。
-        self.option_output_chain.set_subtitle(_('Needed by PSTricks and psfrag; the interpreter choice is bypassed on this route.'))
+        self.option_output_chain.set_subtitle(_('Needed by PSTricks and psfrag; the interpreter choice is bypassed on this route'))
         output_chain_model = Gtk.StringList()
         for label in [_('Direct PDF'),
                       _('PDF via PostScript (DVI → dvips → ps2pdf)')]:
@@ -1272,15 +1271,15 @@ Projects outside Documents, Downloads or Desktop: open them with File ▸ Open a
         group_options.add(self.option_output_chain)
 
         self.option_enable_synctex = Adw.SwitchRow()
-        self.option_enable_synctex.set_title(_('Generate SyncTeX for preview sync'))
+        self.option_enable_synctex.set_title(_('Generate SyncTeX for Preview Sync'))
         self.option_enable_synctex.set_subtitle(_('Enables forward/reverse sync between editor and PDF preview. Disabling makes builds slightly faster.'))
         group_options.add(self.option_enable_synctex)
 
         self.option_build_timer = Adw.ComboRow()
-        self.option_build_timer.set_title(_('Elapsed-time counter on the build button'))
+        self.option_build_timer.set_title(_('Elapsed-Time Counter on the Build Button'))
         # 旧副标题解释"为什么 auto 存在"（开发者理由），却没说明默认档 auto
         # 的语义；改为描述 auto 实际做什么。
-        self.option_build_timer.set_subtitle(_('Shown automatically for slower interpreters; hidden with PhiTeX live builds.'))
+        self.option_build_timer.set_subtitle(_('Shown automatically for slower interpreters; hidden with PhiTeX live builds'))
         build_timer_model = Gtk.StringList()
         for label in [_('Show once the build passes a second'),
                       _('Always show'),
@@ -1290,43 +1289,44 @@ Projects outside Documents, Downloads or Desktop: open them with File ▸ Open a
         group_options.add(self.option_build_timer)
 
         group_auto_build = Adw.PreferencesGroup()
-        group_auto_build.set_title(_('Auto build'))
+        group_auto_build.set_title(_('Auto Build'))
         self.add(group_auto_build)
 
         self.option_auto_build = Adw.SwitchRow()
-        self.option_auto_build.set_title(_('Automatically build and save after changes'))
-        self.option_auto_build.set_subtitle(_('When you stop typing, the document is saved and rebuilt after a short delay.'))
+        self.option_auto_build.set_title(_('Automatically Build and Save After Changes'))
+        self.option_auto_build.set_subtitle(_('When you stop typing, the document is saved and rebuilt after a short delay'))
         group_auto_build.add(self.option_auto_build)
 
         self.option_auto_build_delay = Adw.SpinRow()
-        self.option_auto_build_delay.set_title(_('Delay (seconds)'))
+        self.option_auto_build_delay.set_title(_('Delay (Seconds)'))
         self.option_auto_build_delay.set_digits(1)
-        self.option_auto_build_delay.set_subtitle(_('Shorter delays update the preview faster but use more CPU while typing.'))
+        self.option_auto_build_delay.set_subtitle(_('Shorter delays update the preview faster but use more CPU while typing'))
         adjustment_auto_build = Gtk.Adjustment(value=2, lower=0.5, upper=30, step_increment=0.5)
         self.option_auto_build_delay.set_adjustment(adjustment_auto_build)
         group_auto_build.add(self.option_auto_build_delay)
 
         # 两条构建路径各有一个独立的四档下拉，互不覆盖：
         #   手动构建（F5/F6）——默认 errors_warnings；
-        #   自动构建（打字停顿触发）——默认 never，避免输入中途被打断。
+        #   自动构建（打字停顿触发）——默认 errors_warnings，只露摘要条，
+        #   不抢焦点；成功构建后自动消失。
         # 旧版是「手动阈值下拉 + 自动构建是否跟随的开关」，两层语义嵌套，
         # 读起来像重复；同构的两行让每个下拉只负责一条路径。
         group_build_log = Adw.PreferencesGroup()
-        group_build_log.set_title(_('Build log pop-ups'))
+        group_build_log.set_title(_('Build Log Pop-Ups'))
         self.add(group_build_log)
 
         self.option_autoshow_build_log = Adw.ComboRow()
-        self.option_autoshow_build_log.set_title(_('Show build log after manual builds'))
+        self.option_autoshow_build_log.set_title(_('Show Build Log After Manual Builds'))
         self.option_autoshow_build_log.set_model(self._autoshow_model())
         group_build_log.add(self.option_autoshow_build_log)
 
         self.option_auto_build_autoshow_log = Adw.ComboRow()
-        self.option_auto_build_autoshow_log.set_title(_('Show build log during auto-build'))
+        self.option_auto_build_autoshow_log.set_title(_('Show Build Log During Auto-Build'))
         self.option_auto_build_autoshow_log.set_model(self._autoshow_model())
         group_build_log.add(self.option_auto_build_autoshow_log)
 
         group_shell_escape = Adw.PreferencesGroup()
-        group_shell_escape.set_title(_('Embedded system commands'))
+        group_shell_escape.set_title(_('Embedded System Commands'))
         self.add(group_shell_escape)
 
         # 警示说明用「警告图标 + 左对齐警告色文字」的行内说明，不用 Adw.Banner：
@@ -1353,9 +1353,9 @@ Projects outside Documents, Downloads or Desktop: open them with File ▸ Open a
         group_shell_escape.add(shell_warning_box)
 
         self.option_system_commands = Adw.ComboRow()
-        self.option_system_commands.set_title(_('System commands'))
+        self.option_system_commands.set_title(_('System Commands'))
         shell_model = Gtk.StringList()
-        for label in [_('Disable') + ' (' + _('recommended') + ')',
+        for label in [_('Disable') + ' (' + _('Recommended') + ')',
                       _('Enable restricted \\write18{SHELL COMMAND}'),
                       _('Fully enable \\write18{SHELL COMMAND}')]:
             shell_model.append(label)
@@ -1364,7 +1364,7 @@ Projects outside Documents, Downloads or Desktop: open them with File ▸ Open a
 
         # —— 个人 TeX 树（上游 issue #182）——
         group_texmf = Adw.PreferencesGroup()
-        group_texmf.set_title(_('Personal TeX tree'))
+        group_texmf.set_title(_('Personal TeX Tree'))
         texmf_description = _('Directory with your own packages, classes and bibliography styles (kpathsea TEXMFHOME). Applied to every build; leave empty to use your environment or the TeX Live default (~/texmf).')
         if sandbox.is_flatpak():
             texmf_description += '\n\n' + _('The Flatpak build reads ~/texmf and the standard document folders directly. A custom path outside them needs Flatseal or a flatpak override; the first-run guide has a copyable command.')
@@ -1372,14 +1372,14 @@ Projects outside Documents, Downloads or Desktop: open them with File ▸ Open a
         self.add(group_texmf)
 
         self.option_texmf_home = Adw.EntryRow()
-        self.option_texmf_home.set_title(_('TEXMFHOME directory'))
+        self.option_texmf_home.set_title(_('TEXMFHOME Directory'))
         self.option_texmf_home.set_tooltip_text(_('A leading "~" is expanded to your home folder. Example: ~/.texmf'))
         group_texmf.add(self.option_texmf_home)
 
         group_reset = Adw.PreferencesGroup()
         self.add(group_reset)
 
-        self.reset_button = Gtk.Button(label=_('Reset to defaults'))
+        self.reset_button = Gtk.Button(label=_('Reset to Defaults'))
         self.reset_button.set_halign(Gtk.Align.END)
         self.reset_button.add_css_class('destructive-action')
         group_reset.add(self.reset_button)

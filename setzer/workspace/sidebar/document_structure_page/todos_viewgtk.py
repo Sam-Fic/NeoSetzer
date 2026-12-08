@@ -31,8 +31,8 @@ class TodosSectionView(sidebar_list_view.SidebarListView):
         sidebar_list_view.SidebarListView.__init__(self, model)
         self.set_placeholder_info(
             'star-symbolic',
-            _('No to-dos'),
-            _('Add \\todo{...} to keep track of tasks.')
+            _('No To-Dos'),
+            _('Add \\todo{...} to keep track of tasks')
         )
         # 右键菜单上下文：被右键的 todo，win.todo-ctx-* action 激活时读取。
         self._ctx_todo = None
@@ -55,8 +55,8 @@ class TodosSectionView(sidebar_list_view.SidebarListView):
         # 全宽等宽分段：与上方子视图切换器同款布局语言。
         self.show_all_group.set_hexpand(True)
         self.show_all_group.set_homogeneous(True)
-        self.show_all_group.add(Adw.Toggle(name='current', label=_('This document')))
-        self.show_all_group.add(Adw.Toggle(name='all', label=_('All documents')))
+        self.show_all_group.add(Adw.Toggle(name='current', label=_('This Document')))
+        self.show_all_group.add(Adw.Toggle(name='all', label=_('All Documents')))
         self.show_all_group.set_active_name(
             'all' if self.model._show_all else 'current')
         self.show_all_group.connect('notify::active', self._on_show_all_activated)
@@ -90,7 +90,7 @@ class TodosSectionView(sidebar_list_view.SidebarListView):
 
         # Navigation section
         nav_section = Gio.Menu()
-        nav_section.append_item(Gio.MenuItem.new(_('Jump to'), 'win.todo-ctx-jump-to'))
+        nav_section.append_item(Gio.MenuItem.new(_('Jump To'), 'win.todo-ctx-jump-to'))
         menu.append_section(None, nav_section)
 
         # Actions section

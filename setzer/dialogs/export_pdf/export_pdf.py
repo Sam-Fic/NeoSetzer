@@ -32,7 +32,7 @@ class ExportPdfDialog(object):
     def run(self, document):
         pdf_path = document.preview.pdf_filename
         if pdf_path is None or not os.path.exists(pdf_path):
-            self._show_toast(_('No PDF available to export.'))
+            self._show_toast(_('No PDF available to export'))
             return
 
         self.source_path = pdf_path

@@ -47,14 +47,14 @@ class ReplaceConfirmationDialog(object):
             heading = _('Replace all matches of "{original}" with "{replacement}"?').format(original=original, replacement=replacement)
             body = _('Counting matches… The number of occurrences is still being calculated.')
         else:
-            str_occurrences = ngettext('Replacing {amount} occurrence of "{original}" with "{replacement}".', 'Replacing {amount} occurrences of "{original}" with "{replacement}".', number_of_occurrences)
+            str_occurrences = ngettext('Replacing {amount} occurrence of "{original}" with "{replacement}"', 'Replacing {amount} occurrences of "{original}" with "{replacement}"', number_of_occurrences)
             heading = str_occurrences.format(amount=str(number_of_occurrences), original=original, replacement=replacement)
             body = _('Do you really want to do this?')
         self.view = Adw.AlertDialog(
             heading=heading,
             body=body)
         self.view.add_response('cancel', _('Cancel'))
-        self.view.add_response('replace', _('Replace all occurrences'))
+        self.view.add_response('replace', _('Replace All Occurrences'))
         self.view.set_response_appearance('replace', Adw.ResponseAppearance.SUGGESTED)
         self.view.set_default_response('replace')
         self.view.set_close_response('cancel')

@@ -202,7 +202,7 @@ class PageShortcuts(object):
         '''补全弹窗的上下文键，读写 preferences 段；末位标记触发键。'''
         return [
             ('autocomplete_manual_trigger', _('Manual trigger key'),
-             _('Press to capture a shortcut that opens the completion popup.'), True),
+             _('Press to capture a shortcut that opens the completion popup'), True),
             ('autocomplete_previous', _('Select previous suggestion'), '', False),
             ('autocomplete_next', _('Select next suggestion'), '', False),
             ('autocomplete_previous_page', _('Previous page'), '', False),
@@ -215,7 +215,7 @@ class PageShortcuts(object):
         group = Adw.PreferencesGroup()
         group.set_title(_('Autocomplete'))
         group.set_description(
-            _('Keys used to move and confirm within the completion popup.'))
+            _('Keys used to move and confirm within the completion popup'))
         self.view.add(group)
 
         for row_spec in self._completion_key_rows():
@@ -383,7 +383,7 @@ class PageShortcuts(object):
         self.current_action_name = name
         self._capture_kind = kind
 
-        button.set_label(_('Press shortcut…'))
+        button.set_label(_('Press Shortcut…'))
         button.add_css_class('suggested-action')
         # tooltip 补充 Escape 取消提示：group description 已提及，但用户
         # 点击按钮后视线聚焦在按钮上，可能看不到顶部的 group 描述。
@@ -477,7 +477,7 @@ class PageShortcuts(object):
 
     def _show_hardcoded_conflict_dialog(self, shortcut, label):
         dialog = Adw.AlertDialog(
-            heading=_('Shortcut already in use'),
+            heading=_('Shortcut Already in Use'),
             body=_('“{shortcut}” is reserved for “{function}”, which cannot be rebound. Choose a different key combination.').format(
                 shortcut=shortcut, function=label))
         dialog.add_response('close', _('Close'))
@@ -515,7 +515,7 @@ class PageShortcuts(object):
         self._pending_assignment = (action_name, shortcut, conflicting_action)
         other_title = self.get_action_title(conflicting_action)
         dialog = Adw.AlertDialog(
-            heading=_('Shortcut already in use'),
+            heading=_('Shortcut Already in Use'),
             body=_('This shortcut is currently assigned to "{other}". '
                    'Reassigning it will remove the shortcut from that action.').format(other=other_title))
         dialog.add_response('cancel', _('Cancel'))
@@ -610,7 +610,7 @@ class PageShortcuts(object):
 
     def on_reset_clicked(self, button):
         dialog = Adw.AlertDialog(
-            heading=_('Reset to defaults?'))
+            heading=_('Reset to Defaults?'))
         dialog.add_response('cancel', _('Cancel'))
         dialog.add_response('reset', _('Reset'))
         dialog.set_response_appearance('reset', Adw.ResponseAppearance.DESTRUCTIVE)
@@ -634,7 +634,7 @@ class PageShortcuts(object):
 
     def on_import_clicked(self, button):
         dialog = Gtk.FileDialog()
-        dialog.set_title(_('Import keyboard shortcuts'))
+        dialog.set_title(_('Import Keyboard Shortcuts'))
         
         filter_json = Gtk.FileFilter()
         filter_json.set_name(_('JSON files'))
@@ -737,13 +737,13 @@ class PageShortcuts(object):
 
         if skipped_unknown and skipped_invalid:
             self._show_toast(_('Imported {n} shortcuts, skipped {m} unknown actions '
-                               'and {k} invalid shortcuts.').format(
+                               'and {k} invalid shortcuts').format(
                 n=len(imported), m=skipped_unknown, k=skipped_invalid))
         elif skipped_unknown:
-            self._show_toast(_('Imported {n} shortcuts, skipped {m} unknown actions.').format(
+            self._show_toast(_('Imported {n} shortcuts, skipped {m} unknown actions').format(
                 n=len(imported), m=skipped_unknown))
         elif skipped_invalid:
-            self._show_toast(_('Imported {n} shortcuts, skipped {m} invalid shortcuts.').format(
+            self._show_toast(_('Imported {n} shortcuts, skipped {m} invalid shortcuts').format(
                 n=len(imported), m=skipped_invalid))
         else:
             self._show_toast(_('Imported {n} shortcuts').format(n=len(imported)))
@@ -758,10 +758,10 @@ class PageShortcuts(object):
                  'conflicting shortcut to the imported action and clear it from '
                  'the other action(s).').format(n=len(conflicts))
         dialog = Adw.AlertDialog(
-            heading=_('Shortcut conflicts in import'),
+            heading=_('Shortcut Conflicts in Import'),
             body=body + '\n\n' + details)
         dialog.add_response('cancel', _('Cancel'))
-        dialog.add_response('resolve', _('Import and resolve'))
+        dialog.add_response('resolve', _('Import and Resolve'))
         dialog.set_response_appearance('resolve', Adw.ResponseAppearance.SUGGESTED)
         dialog.set_default_response('cancel')
         dialog.set_close_response('cancel')
@@ -776,7 +776,7 @@ class PageShortcuts(object):
 
     def on_export_clicked(self, button):
         dialog = Gtk.FileDialog()
-        dialog.set_title(_('Export keyboard shortcuts'))
+        dialog.set_title(_('Export Keyboard Shortcuts'))
 
         filter_json = Gtk.FileFilter()
         filter_json.set_name(_('JSON files'))
@@ -823,7 +823,7 @@ class PageShortcutsView(Adw.PreferencesPage):
 
     def __init__(self):
         Adw.PreferencesPage.__init__(self)
-        self.set_title(_('Keyboard shortcuts'))
+        self.set_title(_('Keyboard Shortcuts'))
         self.set_icon_name('input-keyboard-symbolic')
 
         # 分类组由控制器 load_shortcuts 动态创建（与快捷键窗口同一套分类），
@@ -835,21 +835,21 @@ class PageShortcutsView(Adw.PreferencesPage):
             _('Click a shortcut button to change it. Press Escape to cancel.'))
 
         export_row = Adw.ActionRow()
-        export_row.set_title(_('Export shortcuts'))
+        export_row.set_title(_('Export Shortcuts'))
         self.export_button = Gtk.Button(label=_('Export'))
         self.export_button.set_valign(Gtk.Align.CENTER)
         export_row.add_suffix(self.export_button)
         self.group_actions.add(export_row)
 
         import_row = Adw.ActionRow()
-        import_row.set_title(_('Import shortcuts'))
+        import_row.set_title(_('Import Shortcuts'))
         self.import_button = Gtk.Button(label=_('Import'))
         self.import_button.set_valign(Gtk.Align.CENTER)
         import_row.add_suffix(self.import_button)
         self.group_actions.add(import_row)
 
         self.group_reset = Adw.PreferencesGroup()
-        self.reset_button = Gtk.Button(label=_('Reset to defaults'))
+        self.reset_button = Gtk.Button(label=_('Reset to Defaults'))
         self.reset_button.set_halign(Gtk.Align.END)
         self.reset_button.add_css_class('destructive-action')
         self.group_reset.add(self.reset_button)

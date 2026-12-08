@@ -93,7 +93,7 @@ class GitSectionView(Gtk.Box):
         self.no_document_status = self._make_status_page(
             'document-open-symbolic',
             _('No Document'),
-            _('Open a saved document to see its Git status.'))
+            _('Open a saved document to see its Git status'))
         self.no_document_status.set_vexpand(True)
         self.no_document_status.set_valign(Gtk.Align.CENTER)
         self.content_stack.add_named(self.no_document_status, 'no-document')
@@ -163,9 +163,9 @@ class GitSectionView(Gtk.Box):
         self.button_push = Gtk.Button()
         self.button_push.add_css_class('flat')
         self.button_push.set_icon_name('base-up-arrow-symbolic')
-        self.button_push.set_tooltip_text(_('Push commits to the remote'))
+        self.button_push.set_tooltip_text(_('Push Commits to the Remote'))
         self.button_push.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('Push commits to the remote')])
+            [Gtk.AccessibleProperty.LABEL], [_('Push Commits to the Remote')])
         self.branch_box.append(self.button_push)
 
         # Commit message 输入区。TextView（VSCode 式多行），placeholder 用
@@ -209,7 +209,7 @@ class GitSectionView(Gtk.Box):
         self.button_commit.set_child(commit_box)
         self.button_commit.set_hexpand(True)
         self.button_commit.add_css_class('suggested-action')
-        self.button_commit.set_tooltip_text(_('Commit the checked files (Ctrl+Enter)'))
+        self.button_commit.set_tooltip_text(_('Commit the Checked Files (Ctrl+Enter)'))
         self.commit_row.append(self.button_commit)
 
         # AI 提交：纯图标按钮。可见性由控制器按 preferences.ai_fix_enabled
@@ -217,10 +217,10 @@ class GitSectionView(Gtk.Box):
         self.button_ai_commit = Gtk.Button(icon_name='ai-slop-symbolic')
         self.button_ai_commit.set_valign(Gtk.Align.FILL)
         self.button_ai_commit.set_tooltip_text(
-            _('Commit the checked files with AI'))
+            _('Commit the Checked Files With AI'))
         self.button_ai_commit.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            [_('Commit the checked files with AI')])
+            [_('Commit the Checked Files With AI')])
         self.commit_row.append(self.button_ai_commit)
 
         # 错误/结果提示（pull 失败、push 无凭据等），默认隐藏。
@@ -265,7 +265,7 @@ class GitSectionView(Gtk.Box):
         # 里垂直居中；高度不够时内部 ScrolledWindow 已开
         # propagate-natural-height，不会自己滚起来。
         self.clean_status = self._make_status_page(
-            'object-select-symbolic', _('Working tree clean'))
+            'object-select-symbolic', _('Working Tree Clean'))
         self.clean_status.set_vexpand(True)
         self.clean_status.set_visible(False)
         self.changes_box.append(self.clean_status)
@@ -297,8 +297,8 @@ class GitSectionView(Gtk.Box):
         # 垂直居中，而不是贴在顶端。
         self.history_empty = self._make_status_page(
             'document-open-recent-symbolic',
-            _('No commits yet'),
-            _('Commit your changes to start building history.'))
+            _('No Commits Yet'),
+            _('Commit your changes to start building history'))
         self.history_empty.set_vexpand(True)
         self.history_empty.set_valign(Gtk.Align.CENTER)
         self.history_empty.set_visible(False)
@@ -308,7 +308,7 @@ class GitSectionView(Gtk.Box):
         self.init_status = self._make_status_page(
             'xsi-git-symbolic',
             _('Not a Git Repository'),
-            _('Track changes and history for this folder with Git.'))
+            _('Track changes and history for this folder with Git'))
         self.init_status.set_vexpand(True)
         self.button_init = Gtk.Button(label=_('Initialize Repository'))
         self.button_init.add_css_class('suggested-action')
@@ -428,18 +428,18 @@ class GitSectionView(Gtk.Box):
         open_button = Gtk.Button()
         open_button.add_css_class('flat')
         open_button.set_icon_name('file-code-symbolic')
-        open_button.set_tooltip_text(_('View file'))
+        open_button.set_tooltip_text(_('View File'))
         open_button.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('View file')])
+            [Gtk.AccessibleProperty.LABEL], [_('View File')])
         open_button.set_valign(Gtk.Align.CENTER)
         row.add_suffix(open_button)
 
         discard = Gtk.Button()
         discard.add_css_class('flat')
         discard.set_icon_name('edit-delete-symbolic')
-        discard.set_tooltip_text(_('Discard changes in this file'))
+        discard.set_tooltip_text(_('Discard Changes in This File'))
         discard.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('Discard changes in this file')])
+            [Gtk.AccessibleProperty.LABEL], [_('Discard Changes in This File')])
         discard.set_valign(Gtk.Align.CENTER)
         row.add_suffix(discard)
 

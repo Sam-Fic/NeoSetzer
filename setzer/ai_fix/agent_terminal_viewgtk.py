@@ -97,13 +97,13 @@ class AgentTerminalView(Gtk.Box):
             session.terminal.set_vexpand(True)
             self.card_stack.add_named(session.terminal, 'terminal')
             self.idle_status = make_status_page(
-                'utilities-terminal-symbolic', _('No active session'),
-                _('Send an annotation or a selection to start the agent in this terminal.'))
+                'utilities-terminal-symbolic', _('No Active Session'),
+                _('Send an annotation or a selection to start the agent in this terminal'))
             self.idle_status.set_vexpand(True)
             self.card_stack.add_named(self.idle_status, 'idle')
         else:
             status = make_status_page(
-                'utilities-terminal-symbolic', _('Embedded terminal unavailable'),
+                'utilities-terminal-symbolic', _('Embedded Terminal Unavailable'),
                 _('VTE is not available on this system. Sending will open the agent '
                   'in an external terminal instead; the prompt is also copied to '
                   'the clipboard.'))

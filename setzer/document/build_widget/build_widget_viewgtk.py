@@ -57,19 +57,19 @@ class BuildWidgetView(Gtk.Box):
         # 构建态 tooltip 基文本；阶段信息经 set_stage 追加其后，clear_stage 复位。
         # 放在 __init__（运行时 gettext 已安装）以便 clear_stage 在 switch_to_building
         # 前调用也不会 AttributeError。
-        self._building_tooltip_base = _('Stop building')
+        self._building_tooltip_base = _('Stop Building')
 
-        shortcut_tooltips.set_tooltip(self.build_button, _('Save and build .pdf-file from document'), 'save_and_build')
+        shortcut_tooltips.set_tooltip(self.build_button, _('Save and Build .pdf-file From Document'), 'save_and_build')
         self.build_button.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            [_('Save and build .pdf-file from document')])
+            [_('Save and Build .pdf-file From Document')])
         self.build_button.add_css_class('suggested-action')
 
         self.clean_button = Gtk.Button()
         self.clean_button.set_child(Gtk.Image(icon_name='edit-clear-all-symbolic'))
-        self.clean_button.set_tooltip_text(_('Cleanup build files'))
+        self.clean_button.set_tooltip_text(_('Cleanup Build Files'))
         self.clean_button.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('Cleanup build files')])
+            [Gtk.AccessibleProperty.LABEL], [_('Cleanup Build Files')])
         self.clean_button.add_css_class('flat')
 
         self.append(self.clean_button)
@@ -90,7 +90,7 @@ class BuildWidgetView(Gtk.Box):
 
     def switch_to_idle(self):
         self.build_button.set_child(self.idle_icon)
-        shortcut_tooltips.set_tooltip(self.build_button, _('Save and build .pdf-file from document'), 'save_and_build')
+        shortcut_tooltips.set_tooltip(self.build_button, _('Save and Build .pdf-file From Document'), 'save_and_build')
         self.build_button.set_action_name('win.save-and-build')
         self.build_button.remove_css_class('destructive-action')
         self.build_button.add_css_class('suggested-action')

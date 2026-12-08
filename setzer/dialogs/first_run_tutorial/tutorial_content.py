@@ -56,8 +56,7 @@ def get_tutorial_tips(save_and_build_shortcut, command_palette_shortcut):
         (
             'document-new-symbolic',
             _('Start with a document'),
-            _('Use the welcome screen to create or open a file, choose '
-              'a template, or try the example document.'),
+            _('Use the welcome screen to create or open a file, choose a template, or try the example document'),
         ),
         (
             'system-run-symbolic',
@@ -76,7 +75,7 @@ def get_tutorial_tips(save_and_build_shortcut, command_palette_shortcut):
             'system-search-symbolic',
             _('Find commands quickly'),
             _('Use {shortcut} to search and run application commands '
-              'when you do not remember where an action is located.').format(
+              'when you do not remember where an action is located').format(
                           shortcut=command_palette_shortcut),
         ),
     ]

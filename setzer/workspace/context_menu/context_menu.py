@@ -135,8 +135,8 @@ class ContextMenu(object):
 
         button_zoom_out = Gtk.Button()
         button_zoom_out.set_icon_name('value-decrease-symbolic')
-        button_zoom_out.set_tooltip_text(_('Zoom out'))
-        a11y.label_widget(button_zoom_out, _('Zoom out'))
+        button_zoom_out.set_tooltip_text(_('Zoom Out'))
+        a11y.label_widget(button_zoom_out, _('Zoom Out'))
         button_zoom_out.add_css_class('flat')
         button_zoom_out.set_action_name('win.zoom-out')
         inner_box.append(button_zoom_out)
@@ -151,8 +151,8 @@ class ContextMenu(object):
 
         button_zoom_in = Gtk.Button()
         button_zoom_in.set_icon_name('value-increase-symbolic')
-        button_zoom_in.set_tooltip_text(_('Zoom in'))
-        a11y.label_widget(button_zoom_in, _('Zoom in'))
+        button_zoom_in.set_tooltip_text(_('Zoom In'))
+        a11y.label_widget(button_zoom_in, _('Zoom In'))
         button_zoom_in.add_css_class('flat')
         button_zoom_in.set_action_name('win.zoom-in')
         inner_box.append(button_zoom_in)

@@ -57,7 +57,7 @@ class SpellCheckingWordsPageController(object):
         self._dict_words = set(SpellChecker.get_user_dictionary_words())
         self.refresh_dictionary()
         self.view.set_dictionary_error(
-            None if ok else _('Could not save the user dictionary.'))
+            None if ok else _('Could not save the user dictionary'))
         return ok
 
     def _commit_ignored(self):
@@ -87,7 +87,7 @@ class SpellCheckingWordsPageController(object):
         self._dictionary_rows = []
         if not self._dict_words:
             self._add_empty_row(self.view.dictionary_group, self._dictionary_rows,
-                                _('Your user dictionary is empty.'))
+                                _('Your user dictionary is empty'))
         for word in sorted(self._dict_words, key=str.lower):
             row = self._make_word_row(word, _('Remove from dictionary'),
                                       'window-close-symbolic',
@@ -111,7 +111,7 @@ class SpellCheckingWordsPageController(object):
         self._ignored_rows = []
         if not self._ignored_words:
             self._add_empty_row(self.view.ignored_group, self._ignored_rows,
-                                _('No words ignored this session.'))
+                                _('No words ignored this session'))
         for word in sorted(self._ignored_words):
             row = self._make_word_row(word, _('Stop ignoring'),
                                       'window-close-symbolic',

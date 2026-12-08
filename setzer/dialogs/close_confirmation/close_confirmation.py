@@ -49,8 +49,8 @@ class CloseConfirmationDialog(object):
 
     def setup(self, document):
         self.view = Adw.AlertDialog(
-            heading=_('Document "{document}" has unsaved changes.').format(document=document.get_displayname()),
-            body=_('If you close without saving, these changes will be lost.'))
+            heading=_('Document "{document}" has unsaved changes').format(document=document.get_displayname()),
+            body=_('If you close without saving, these changes will be lost'))
         # 按钮顺序遵循 GNOME HIG：Cancel（取消）最左、Discard（破坏性）居中、
         # Save（建议操作）最右。Adw.AlertDialog 按添加顺序从左到右排列。
         # 响应映射 (dialog_process_response) 按字符串 response_id 查表，与顺序无关，
@@ -68,7 +68,7 @@ class CloseConfirmationDialog(object):
         # 但纯文本换行会正常显示）。文档名前缀 "•" 便于扫读。
         names = '\n'.join('• ' + d.get_displayname() for d in documents)
         self.view = Adw.AlertDialog(
-            heading=_('You have unsaved changes in {n} documents.').format(n=len(documents)),
+            heading=_('You have unsaved changes in {n} documents').format(n=len(documents)),
             body=_('{names}\n\nIf you close without saving, these changes will be lost.').format(names=names))
         # 与 setup 一致的 HIG 顺序：Cancel / Discard All / Save All。
         self.view.add_response('cancel', _('Cancel'))

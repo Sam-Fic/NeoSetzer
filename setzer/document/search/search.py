@@ -1023,8 +1023,8 @@ class Search(Observable):
 
     def _replace_all_tooltip_text(self):
         if self._search_in_selection:
-            return _('Replace selection')
-        return _('Replace all results')
+            return _('Replace Selection')
+        return _('Replace All Results')
 
     def set_match_counter(self, match_no=-1, total=-1, error_message=None):
         search_bar = self.view
@@ -1038,7 +1038,7 @@ class Search(Observable):
             search_bar.replace_all_button.set_tooltip_text(
                 self._replace_all_tooltip_text())
         elif total == 0:
-            search_bar.match_counter.set_text(_('No matches'))
+            search_bar.match_counter.set_text(_('No Matches'))
             search_bar.prev_button.set_sensitive(False)
             search_bar.next_button.set_sensitive(False)
             search_bar.replace_all_button.set_tooltip_text(
@@ -1068,7 +1068,7 @@ class Search(Observable):
             # 仅在替换模式下预览「将替换 N 处匹配」，避免普通搜索时误导。
             # 选区模式只替换作用域内的匹配，tooltip 不再写 "Replace all"。
             if self._search_in_selection:
-                search_bar.replace_all_button.set_tooltip_text(_('Replace selection'))
+                search_bar.replace_all_button.set_tooltip_text(_('Replace Selection'))
             elif self.search_bar_mode == 'replace':
                 search_bar.replace_all_button.set_tooltip_text(
                     ngettext('Replace all {amount} match',

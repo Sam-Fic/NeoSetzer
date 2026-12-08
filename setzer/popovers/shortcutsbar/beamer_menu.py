@@ -35,5 +35,5 @@ class BeamerMenu(GioMenuBuilder):
         self.add_insert_symbol_item('main', _('Table of Contents'), ['\\begin{frame}\n\t\\tableofcontents\n\\end{frame}'])
         self.add_separator()
         self.add_before_after_item('main', _('Frame'), ['\\begin{frame}\n\t', '\n\\end{frame}'])
-        self.add_before_after_item('main', _('Frame with Title'), ['\\begin{frame}\n\t\\frametitle{•}\n\n\t', '\n\\end{frame}'])
+        self.add_before_after_item('main', _('Frame With Title'), ['\\begin{frame}\n\t\\frametitle{•}\n\n\t', '\n\\end{frame}'])
         self.add_before_after_item('main', _('\\frametitle'), ['\\frametitle{', '}'])

@@ -116,9 +116,9 @@ class AgentTerminalTabs(Gtk.Box):
         self.pop_button = Gtk.Button(icon_name='window-new-symbolic')
         self.pop_button.add_css_class('flat')
         self.pop_button.set_valign(Gtk.Align.START)
-        self.pop_button.set_tooltip_text(_('Open in a separate window'))
+        self.pop_button.set_tooltip_text(_('Open in a Separate Window'))
         self.pop_button.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('Open in a separate window')])
+            [Gtk.AccessibleProperty.LABEL], [_('Open in a Separate Window')])
 
         self.tab_row.append(self.tab_bar)
         self.tab_row.append(self.new_session_button)
@@ -133,11 +133,11 @@ class AgentTerminalTabs(Gtk.Box):
         self.content_stack.add_named(self.tab_view, 'tabs')
         if VTE_AVAILABLE:
             self.empty_card = make_status_card(
-                'utilities-terminal-symbolic', _('No active session'),
-                _('Send an annotation or a selection to start the agent in this terminal.'))
+                'utilities-terminal-symbolic', _('No Active Session'),
+                _('Send an annotation or a selection to start the agent in this terminal'))
         else:
             self.empty_card = make_status_card(
-                'utilities-terminal-symbolic', _('Embedded terminal unavailable'),
+                'utilities-terminal-symbolic', _('Embedded Terminal Unavailable'),
                 _('VTE is not available on this system. Sending will open the agent '
                   'in an external terminal instead; the prompt is also copied to '
                   'the clipboard.'))
@@ -281,9 +281,9 @@ class AgentTerminalTabs(Gtk.Box):
             self._remove_session_page(session, page)
             return
         dialog = Adw.AlertDialog()
-        dialog.set_heading(_('Close this agent session?'))
+        dialog.set_heading(_('Close This Agent Session?'))
         dialog.set_body(
-            _('The agent process will stop and the conversation will be lost.'))
+            _('The agent process will stop and the conversation will be lost'))
         dialog.add_response('cancel', _('Cancel'))
         dialog.add_response('close', _('Close'))
         dialog.set_response_appearance(
@@ -308,11 +308,11 @@ class AgentTerminalTabs(Gtk.Box):
         self._popped_out = popped_out
         if popped_out:
             self.pop_button.set_icon_name('view-restore-symbolic')
-            self.pop_button.set_tooltip_text(_('Dock back into the sidebar'))
+            self.pop_button.set_tooltip_text(_('Dock Back Into the Sidebar'))
             self.pop_button.update_property(
-                [Gtk.AccessibleProperty.LABEL], [_('Dock back into the sidebar')])
+                [Gtk.AccessibleProperty.LABEL], [_('Dock Back Into the Sidebar')])
         else:
             self.pop_button.set_icon_name('window-new-symbolic')
-            self.pop_button.set_tooltip_text(_('Open in a separate window'))
+            self.pop_button.set_tooltip_text(_('Open in a Separate Window'))
             self.pop_button.update_property(
-                [Gtk.AccessibleProperty.LABEL], [_('Open in a separate window')])
+                [Gtk.AccessibleProperty.LABEL], [_('Open in a Separate Window')])

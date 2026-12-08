@@ -56,7 +56,7 @@ class TestWelcomeScreenActions(unittest.TestCase):
         cls.source = ast.unparse(cls.view)
 
     def test_title_is_document_format_neutral_and_description_is_removed(self):
-        self.assertIn("_('Write beautiful documents with ease')", self.source)
+        self.assertIn("_('Write Beautiful Documents With Ease')", self.source)
         self.assertNotIn('Write beautiful LaTeX documents', self.source)
         self.assertNotIn('status.set_description', self.source)
         self.assertNotIn('Start a new document below', self.source)
@@ -66,8 +66,8 @@ class TestWelcomeScreenActions(unittest.TestCase):
         self.assertIn("'document-open-symbolic'", self.source)
         self.assertIn("_('Open')", self.source)
         self.assertIn("_('New LaTeX')", self.source)
-        self.assertIn("_('Open a document')", self.source)
-        self.assertIn("_('New LaTeX document')", self.source)
+        self.assertIn("_('Open a Document')", self.source)
+        self.assertIn("_('New LaTeX Document')", self.source)
         self.assertEqual(helper_source.count("add_css_class('pill')"), 1)
         self.assertIn('content.set_can_shrink(True)', helper_source)
         self.assertIn('Adw.ButtonContent()', helper_source)
@@ -84,7 +84,7 @@ class TestWelcomeScreenActions(unittest.TestCase):
         self.assertIn("set_icon_name('view-more-symbolic')", self.source)
         self.assertIn("add_css_class('circular')", self.source)
         self.assertIn("a11y.label_widget(more_button, more_label)", self.source)
-        self.assertIn("_('More options')", self.source)
+        self.assertIn("_('More Options')", self.source)
         self.assertIn('set_menu_model(more_menu)', self.source)
 
     def test_menu_contains_the_remaining_creation_commands(self):

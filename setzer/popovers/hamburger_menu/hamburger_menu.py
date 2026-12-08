@@ -92,7 +92,7 @@ class HamburgerMenu(object):
         # page's "Use a Template…". Keep the user file-template command too;
         # it creates a saved copy at a location chosen by the user.
         section_new.append(_('Use a Template…'), 'win.new-from-document-wizard')
-        section_new.append(_('New Document from Template…'), 'win.new-from-file-template')
+        section_new.append(_('New Document From Template…'), 'win.new-from-file-template')
         section_new.append(_('Create Example Project…'), 'win.create-example-project')
         self.menu_model.append_section(None, section_new)
 

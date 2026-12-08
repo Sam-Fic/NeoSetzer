@@ -15,7 +15,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>
 
-"""AI 修复「发送前预览/确认」单弹窗视图（Adw.Dialog 范式，镜像 build_log_dialog_viewgtk）。
+"""AI 修复「发送前预览/确认」单弹窗视图（Adw.Dialog 范式）。
 
 设计要点（见 .trae/documents/ai-fix-agent-integration.md §设计概览）：
   * 这一个弹窗就是「是否启动」的确认：用户点「发送」即确认；点「取消」即放弃。
@@ -89,7 +89,7 @@ class PreviewDialogView(DialogView):
         # 说明文字放标准 subtitle 槽位（原为 tooltip），随主题排版自动换行。
         dont_ask_group = Adw.PreferencesGroup()
         self.dont_ask_switch = Adw.SwitchRow(
-            title=_('Don\'t ask again for this project'),
+            title=_('Don\'t Ask Again for This Project'),
             subtitle=_('Skip this preview dialog for the current document\'s directory in the future. '
                        'You can revoke this in Preferences → General → AI Settings → Trusted directories.'))
         dont_ask_group.add(self.dont_ask_switch)

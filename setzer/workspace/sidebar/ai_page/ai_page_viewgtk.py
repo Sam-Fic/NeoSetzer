@@ -143,8 +143,7 @@ class AiPageView(Gtk.Box):
         self.empty_status.set_icon_name('comment-symbolic')
         self.empty_status.set_title(_('No Annotations'))
         self.empty_status.set_description(_(
-            'Select text in the editor and use the right-click menu or shortcut '
-            'to add an AI annotation.'))
+            'Select text in the editor and use the right-click menu or shortcut to add an AI annotation'))
         # 与 document structure 空状态同款外观（48px 图标 / 紧凑字号）。
         self.empty_status.add_css_class('compact')
         self.empty_status.add_css_class('sidebar-empty-state')

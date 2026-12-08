@@ -223,7 +223,7 @@ class AnnotationSender(object):
         prompt = annotation_prompt_builder.build_prompt_for_annotations(
             data, cwd, interpreter=resolve_interpreter(document), presets=presets)
 
-        # 信任门（与 build_log_dialog_controller 一致：realpath 规范化）。
+        # 信任门（与 build_log_controller 一致：realpath 规范化）。
         trusted_dirs = self.settings.get_value('preferences', 'ai_fix_trusted_dirs') or []
         cwd_real = os.path.realpath(cwd)
         trusted_real = {os.path.realpath(d) for d in trusted_dirs}

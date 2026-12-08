@@ -69,7 +69,7 @@ Or choose a different interpreter in Preferences.''').format(interpreter=interpr
         # 两个分支共用同一组响应：无 add_response 的 AlertDialog 一个按钮都
         # 没有，close response 也未注册，模态弹出后无法跳偏好或可靠关闭。
         self.view = Adw.AlertDialog(
-            heading=_('LaTeX Interpreter is missing.'),
+            heading=_('LaTeX Interpreter Is Missing'),
             body=body)
         self.view.add_response('cancel', _('Cancel'))
         self.view.add_response('preferences', _('Go to Preferences'))

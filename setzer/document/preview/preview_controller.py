@@ -722,9 +722,8 @@ class PreviewController(object):
                     timeout=6, key='diff_revert_on_disk')
             return
         messages = {
-            'not-locatable': _('Could not locate this block in the current '
-                               'text — nothing was changed.'),
-            'not-editable': _('The document is not editable right now.'),
+            'not-locatable': _('Could not locate this block in the current text — nothing was changed'),
+            'not-editable': _('The document is not editable right now'),
         }
         message = messages.get(reason)
         if message:
@@ -847,7 +846,7 @@ class PreviewController(object):
                     link_target = link[1]
                     # URI 链接需按住 Ctrl 才打开，悬停时提醒用户，避免误触
                     # 直接打开外部 / 本地链接。
-                    tooltip = _('Hold Ctrl and click to open this link')
+                    tooltip = _('Hold Ctrl and Click to Open This Link')
                 elif link[2] == 'goto':
                     link_target = _('Go to page {n}').format(n=link[1].page_num)
                 break
@@ -1186,7 +1185,7 @@ class PreviewController(object):
 
         读到提示之前用户往往已经连点了两三下，节流避免一句提示排队弹好几遍。
         '''
-        toast.show(_('Hold Ctrl and click to open this link'), timeout=3)
+        toast.show(_('Hold Ctrl and Click to Open This Link'), timeout=3)
         return False
 
     def open_link(self, link):
@@ -1236,7 +1235,7 @@ class PreviewController(object):
     def _confirm_open_file(self, uri):
         '''打开本地文件（file://）前先征得用户同意。'''
         dialog = Adw.AlertDialog(
-            heading=_('Open local file from this PDF?'),
+            heading=_('Open Local File From This PDF?'),
             body=_('This link points to a file on your computer:\n\n{uri}').format(uri=uri))
         dialog.add_response('cancel', _('Cancel'))
         dialog.add_response('open', _('Open'))

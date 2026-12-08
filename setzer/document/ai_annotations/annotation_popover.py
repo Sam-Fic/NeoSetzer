@@ -67,16 +67,16 @@ class AnnotationPopover(Gtk.Popover):
         # label + 下箭头，popover 用 Gio.Menu 有状态 action，选中项自动
         # 打圆点）。
         self.preset_button = Gtk.MenuButton()
-        self.preset_button.set_tooltip_text(_('Preset instruction'))
+        self.preset_button.set_tooltip_text(_('Preset Instruction'))
         self.preset_button.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('Preset instruction')])
+            [Gtk.AccessibleProperty.LABEL], [_('Preset Instruction')])
         self.preset_button.set_hexpand(True)
         self.preset_button.set_can_focus(True)
 
         # spacing=2（§2.2 光学例外）：label 与下拉箭头的微间隙（xs 档一半），
         # 箭头是 label 的附属指示符，不该吃 4px 的独立控件间距。
         preset_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
-        self.preset_label = Gtk.Label(label=_('Custom (no preset)'))
+        self.preset_label = Gtk.Label(label=_('Custom (No Preset)'))
         self.preset_label.set_xalign(0.0)
         self.preset_label.set_ellipsize(Pango.EllipsizeMode.END)
         self.preset_label.set_hexpand(True)
@@ -116,7 +116,7 @@ class AnnotationPopover(Gtk.Popover):
     def set_presets(self, presets):
         '''presets: [{'name', 'instruction'}, ...]；首项恒为「自定义」。'''
         menu = Gio.Menu()
-        item = Gio.MenuItem.new(_('Custom (no preset)'), 'preset.select')
+        item = Gio.MenuItem.new(_('Custom (No Preset)'), 'preset.select')
         item.set_action_and_target_value('preset.select', GLib.Variant('s', ''))
         menu.append_item(item)
         for preset in (presets or []):
@@ -240,7 +240,7 @@ class AnnotationPopover(Gtk.Popover):
     def _on_preset_change_state(self, action, value):
         action.set_state(value)
         name = value.get_string()
-        self.preset_label.set_text(name or _('Custom (no preset)'))
+        self.preset_label.set_text(name or _('Custom (No Preset)'))
 
     def _on_save_clicked(self, button):
         cb = self._on_save_cb

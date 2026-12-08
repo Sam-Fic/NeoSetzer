@@ -80,7 +80,7 @@ class ButtonModeTest(unittest.TestCase):
         bar, _workspace = make_headerbar(annotations(0))
         bar.update_agent_terminal_button_mode()
         self.assertEqual(applied_icon(bar), ['ai-slop-symbolic'])
-        self.assertEqual(applied_tooltips(bar), ['Open AI agent in terminal'])
+        self.assertEqual(applied_tooltips(bar), ['Open AI Agent in Terminal'])
 
     def test_annotations_switch_icon_tooltip_and_a11y_label(self):
         bar, _workspace = make_headerbar(annotations(2))
@@ -112,7 +112,7 @@ class ButtonModeTest(unittest.TestCase):
         bar.update_agent_terminal_button_mode()
         self.assertEqual(applied_icon(bar), ['mail-send-symbolic', 'ai-slop-symbolic'])
         self.assertEqual(applied_tooltips(bar),
-                         ['Send 1 annotation', 'Open AI agent in terminal'])
+                         ['Send 1 annotation', 'Open AI Agent in Terminal'])
 
     def test_no_latex_document_writes_nothing(self):
         bar, _workspace = make_headerbar(annotations(2), has_latex_doc=False)

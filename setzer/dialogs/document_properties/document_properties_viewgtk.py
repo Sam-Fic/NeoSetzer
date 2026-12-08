@@ -82,7 +82,7 @@ class DocumentPropertiesView(DialogView):
 
         # Override build options row
         override_row = Adw.SwitchRow()
-        override_row.set_title(_('Override build options'))
+        override_row.set_title(_('Override Build Options'))
         self.switch_override_build = override_row
         build_group.add(override_row)
 

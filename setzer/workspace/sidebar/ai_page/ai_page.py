@@ -255,14 +255,14 @@ class AiPage(object):
 
         edit_section = Gio.Menu()
         edit_section.append_item(Gio.MenuItem.new(
-            _('Edit annotation'), 'win.ai-ann-ctx-edit'))
+            _('Edit Annotation'), 'win.ai-ann-ctx-edit'))
         edit_section.append_item(Gio.MenuItem.new(
-            _('Copy prompt for this annotation'), 'win.ai-ann-ctx-copy'))
+            _('Copy Prompt for This Annotation'), 'win.ai-ann-ctx-copy'))
         menu.append_section(None, edit_section)
 
         danger_section = Gio.Menu()
         danger_section.append_item(Gio.MenuItem.new(
-            _('Delete annotation'), 'win.ai-ann-ctx-delete'))
+            _('Delete Annotation'), 'win.ai-ann-ctx-delete'))
         menu.append_section(None, danger_section)
 
         return menu

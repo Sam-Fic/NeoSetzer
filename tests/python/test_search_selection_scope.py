@@ -112,7 +112,7 @@ class TestSearchSelectionScope(unittest.TestCase):
     def test_replace_all_button_label_reflects_scope(self):
         view_body = SEARCH_VIEW.read_text(encoding='utf-8')
         self.assertIn('def set_replace_all_scope', view_body)
-        self.assertIn("_('Replace selection')", view_body)
+        self.assertIn("_('Replace Selection')", view_body)
         self.assertIn("_('Replace All')", view_body)
         self.assertIn('self.view.set_replace_all_scope(True)', self.body)
         self.assertIn('self.view.set_replace_all_scope(False)', self.body)

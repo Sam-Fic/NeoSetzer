@@ -153,7 +153,7 @@ class BibliographyManagerDialog(DialogView):
         # 加载且语义一致。
         self.strings_button.set_icon_name('document-edit-symbolic')
         self.strings_button.set_tooltip_text(
-            _('Browse, edit, and import @string macros'))
+            _('Browse, Edit, and Import @string Macros'))
         self.strings_button.connect('clicked', self._on_open_strings_dialog)
         header.append(self.strings_button)
 
@@ -184,7 +184,7 @@ class BibliographyManagerDialog(DialogView):
             _('Sort by Year'),
         ])
         self.sort_selector = Gtk.DropDown.new(self.sort_model, None)
-        self.sort_selector.set_tooltip_text(_('Sort bibliography entries'))
+        self.sort_selector.set_tooltip_text(_('Sort Bibliography Entries'))
         self.sort_selector.connect('notify::selected', self._on_sort_selected)
         left.append(self.sort_selector)
 
@@ -229,7 +229,7 @@ class BibliographyManagerDialog(DialogView):
         self.empty_page = Adw.StatusPage()
         self.empty_page.set_icon_name('library-symbolic')
         self.empty_page.set_title(_('Choose a BibTeX File'))
-        self.empty_page.set_description(_('Choose a bibliography associated with the current document, or open a BibTeX file.'))
+        self.empty_page.set_description(_('Choose a bibliography associated with the current document, or open a BibTeX file'))
         self.empty_page.set_vexpand(True)
         right.append(self.empty_page)
 
@@ -320,7 +320,7 @@ class BibliographyManagerDialog(DialogView):
         group.add(self.type_entry)
         self.key_entry = Adw.EntryRow()
         self.key_entry.set_title(_('Citation Key'))
-        self.key_entry.set_tooltip_text(_('Unique citation key'))
+        self.key_entry.set_tooltip_text(_('Unique Citation Key'))
         group.add(self.key_entry)
 
         # Shared field-popover used by the right-click menu on every
@@ -407,7 +407,7 @@ class BibliographyManagerDialog(DialogView):
         command_row = Adw.ActionRow()
         command_row.set_title(_('Command'))
         self.insert_command_dropdown = Gtk.DropDown.new(self.insert_command_model, None)
-        self.insert_command_dropdown.set_tooltip_text(_('Citation command to insert'))
+        self.insert_command_dropdown.set_tooltip_text(_('Citation Command to Insert'))
         self.insert_command_dropdown.set_valign(Gtk.Align.CENTER)
         self.insert_command_dropdown.connect('notify::selected', self._on_insert_command_changed)
         command_row.add_suffix(self.insert_command_dropdown)
@@ -442,7 +442,7 @@ class BibliographyManagerDialog(DialogView):
         chips_label.add_css_class('heading')
         chips_column.append(chips_label)
         self.cited_chips_empty_label = Gtk.Label(
-            label=_('No keys selected yet.'),
+            label=_('No keys selected yet'),
         )
         self.cited_chips_empty_label.set_halign(Gtk.Align.CENTER)
         self.cited_chips_empty_label.add_css_class('dimmed')
@@ -662,7 +662,7 @@ class BibliographyManagerDialog(DialogView):
             self._set_detail_visibility(False)
             self.empty_page.set_visible(True)
             self.empty_page.set_title(_('No Bibliography Entries Found'))
-            self.empty_page.set_description(_('Add an entry or adjust the search query.'))
+            self.empty_page.set_description(_('Add an entry or adjust the search query'))
 
     def _clear_entry_rows(self):
         child = self.entry_list.get_first_child()
@@ -1010,7 +1010,7 @@ class BibliographyManagerDialog(DialogView):
             self.insert_preview.set_tooltip_text(text)
         else:
             self.insert_preview.set_text(
-                _('No citation keys selected — click an entry to add it.'),
+                _('No citation keys selected — click an entry to add it'),
             )
             self.insert_preview.set_tooltip_text('')
         can_insert = (
@@ -1466,8 +1466,8 @@ class _StringsDialog(DialogView):
             self._row_widgets.append(row)
         if not self._row_widgets:
             empty = Adw.ActionRow(
-                title=_('No @string macros'),
-                subtitle=_('Use the + button to add one.'))
+                title=_('No @string Macros'),
+                subtitle=_('Use the + button to add one'))
             self.group.add(empty)
             self._row_widgets.append(empty)
 
@@ -1546,8 +1546,8 @@ class _StringsDialog(DialogView):
             self.close()
             return
         dialog = Adw.AlertDialog(
-            heading=_('Discard unsaved changes?'),
-            body=_('Changes to @string macros have not been saved yet.'))
+            heading=_('Discard Unsaved Changes?'),
+            body=_('Changes to @string macros have not been saved yet'))
         dialog.add_response('cancel', _('Cancel'))
         dialog.add_response('discard', _('Discard'))
         dialog.set_response_appearance(
@@ -1567,11 +1567,11 @@ class _StringsDialog(DialogView):
         for item in self._items:
             name = item['name'].strip()
             if not name:
-                self._show_local_error(_('Enter a macro name first.'))
+                self._show_local_error(_('Enter a macro name first'))
                 return
             if not item['value'].strip():
                 self._show_local_error(
-                    _('Enter a value for the macro “{name}”.').format(name=name))
+                    _('Enter a value for the macro “{name}”').format(name=name))
                 return
         try:
             # store 的增删改方法不修改内部状态、只返回新文本，因此每个
@@ -1606,7 +1606,7 @@ class _StringsDialog(DialogView):
         if self._dirty:
             # 导入会立即写回并重建缓冲，会丢掉未保存的本地编辑
             self._show_local_error(
-                _('Save or discard your changes before importing.'))
+                _('Save or discard your changes before importing'))
             return
         chooser = Gtk.FileDialog()
         chooser.set_title(_('Choose a BibTeX File to Import'))
@@ -1660,10 +1660,10 @@ class _StringsDialog(DialogView):
 
     @staticmethod
     def _format_import_message(imported_count, skipped, errors):
-        parts = [_('Imported {count} new @string macros.').format(count=imported_count)]
+        parts = [_('Imported {count} new @string macros').format(count=imported_count)]
         if skipped:
             parts.append(
-                _('Skipped {count} duplicate names: {names}.').format(
+                _('Skipped {count} duplicate names: {names}').format(
                     count=len(skipped),
                     names=', '.join(skipped)))
         if errors:

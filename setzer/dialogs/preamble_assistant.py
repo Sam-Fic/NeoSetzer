@@ -69,7 +69,7 @@ class PreambleAssistantDialog(DialogView):
         self.close_button.connect('clicked', lambda *_: self.close())
         self.headerbar.pack_start(self.close_button)
 
-        self.add_button = Gtk.Button.new_with_mnemonic(_('_Add suggested packages'))
+        self.add_button = Gtk.Button.new_with_mnemonic(_('_Add Suggested Packages'))
         self.add_button.add_css_class('suggested-action')
         self.add_button.connect('clicked', self._on_add)
         self.headerbar.pack_end(self.add_button)
@@ -101,7 +101,7 @@ class PreambleAssistantDialog(DialogView):
         status = Adw.StatusPage()
         status.set_icon_name('dialog-information-symbolic')
         status.set_title(
-            _('No missing package suggestions were found in this document.'))
+            _('No Missing Package Suggestions Were Found in This Document'))
         self.stack = Gtk.Stack()
         # Stack 默认垂直 homogeneous，高度取两个子级的最大值——StatusPage
         # 很高，会把 boxed-list 卡片撑满整个弹窗。关掉后卡片高度只跟随
@@ -183,10 +183,10 @@ class PreambleAssistantDialog(DialogView):
             return
         confirmation = Adw.AlertDialog.new(
             _('Add suggested packages?'),
-            _('This inserts {count} package declaration(s) into the document preamble.').format(
+            _('This inserts {count} package declaration(s) into the document preamble').format(
                 count=len(self.suggestions)))
         confirmation.add_response('cancel', _('_Cancel'))
-        confirmation.add_response('add', _('_Add packages'))
+        confirmation.add_response('add', _('_Add Packages'))
         confirmation.set_response_appearance('add',
                                               Adw.ResponseAppearance.SUGGESTED)
         confirmation.set_default_response('cancel')

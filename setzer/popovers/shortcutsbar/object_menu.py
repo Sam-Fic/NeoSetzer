@@ -28,7 +28,7 @@ class ObjectMenu(GioMenuBuilder):
     def __init__(self, popover_manager=None):
         GioMenuBuilder.__init__(self)
 
-        self.add_action_button('main', _('Figure (image inside freestanding block)'), 'win.insert-image-dialog')
+        self.add_action_button('main', _('Figure (Image Inside Freestanding Block)'), 'win.insert-image-dialog')
         self.add_action_button('main', _('Table'), 'win.insert-table-dialog')
         self.add_action_button('main', _('Matrix'), 'win.insert-matrix-dialog')
         self.add_insert_symbol_item('main', _('Inline Image'), ['\\includegraphics[scale=1]{•}'])

@@ -74,7 +74,7 @@ class DocumentSwitcherView(object):
         # 禁用行选择：点击只激活，避免残留 libadwaita 原生 :selected 实底高亮
         # 与统一方案的 accent 半透明底并存（见 row.set_selectable 相关注释）。
         self.set_root_document_row.set_selectable(False)
-        self.set_root_document_row.set_title(_('Set one Document as Root'))
+        self.set_root_document_row.set_title(_('Set One Document as Root'))
         # set_icon_name 自 1.3 废弃，官方等价写法是把图标加为 prefix。
         self.set_root_document_row.add_prefix(Gtk.Image.new_from_icon_name('document-properties-symbolic'))
         self.set_root_document_row.set_tooltip_text(_('Designate a document as the build root'))
@@ -85,7 +85,7 @@ class DocumentSwitcherView(object):
         self.unset_root_document_row.set_selectable(False)
         self.unset_root_document_row.set_title(_('Unset Root Document'))
         self.unset_root_document_row.add_prefix(Gtk.Image.new_from_icon_name('edit-clear-symbolic'))
-        self.unset_root_document_row.set_tooltip_text(_('Remove the root document designation'))
+        self.unset_root_document_row.set_tooltip_text(_('Remove the Root Document Designation'))
         self.root_group.add(self.unset_root_document_row)
         self.root_group.set_visible(False)
         self.page.add(self.root_group)
@@ -95,7 +95,7 @@ class DocumentSwitcherView(object):
         self.explanation_group.set_description(_('Click on a document in the list below to set it as root. The root document will get built, no matter which document you are currently editing, and it will always display in the .pdf preview. The build log will also refer to the root document. This is often useful for working on large projects where typically a top level document (the root) will contain multiple lower level files via include statements.'))
 
         self.cancel_button = Gtk.Button(label=_('Cancel'))
-        self.cancel_button.set_tooltip_text(_('Exit root document selection mode'))
+        self.cancel_button.set_tooltip_text(_('Exit Root Document Selection Mode'))
         self.cancel_button.set_halign(Gtk.Align.CENTER)
         self.cancel_button.set_margin_top(6)
         self.cancel_button.set_margin_bottom(6)
@@ -119,7 +119,7 @@ class DocumentSwitcherView(object):
 
         # 空状态。
         self.empty_group = Adw.PreferencesGroup()
-        self.empty_label = Gtk.Label(label=_('No matching documents'))
+        self.empty_label = Gtk.Label(label=_('No Matching Documents'))
         self.empty_label.add_css_class('dimmed')
         self.empty_label.set_margin_top(12)
         self.empty_group.add(self.empty_label)
@@ -227,14 +227,14 @@ class DocumentSwitcherView(object):
 
         if document.get_is_root():
             root_icon = Gtk.Image(icon_name='starred-symbolic')
-            root_icon.set_tooltip_text(_('Root document'))
+            root_icon.set_tooltip_text(_('Root Document'))
             row.add_suffix(root_icon)
 
         close_button = Gtk.Button.new_from_icon_name('window-close-symbolic')
         close_button.set_has_frame(False)
         close_button.set_valign(Gtk.Align.CENTER)
-        close_button.set_tooltip_text(_('Close document'))
-        a11y.label_widget(close_button, _('Close document'))
+        close_button.set_tooltip_text(_('Close Document'))
+        a11y.label_widget(close_button, _('Close Document'))
         close_button.add_css_class('flat')
         close_button.row = row
         row.add_suffix(close_button)

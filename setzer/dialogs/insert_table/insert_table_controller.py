@@ -103,7 +103,7 @@ class InsertTableController:
     def _on_paste_data(self, button):
         display = Gdk.Display.get_default()
         if display is None:
-            self.view.set_import_status(_('The clipboard is unavailable.'), is_error=True)
+            self.view.set_import_status(_('The clipboard is unavailable'), is_error=True)
             return
         display.get_clipboard().read_text_async(None, self._on_clipboard_text_ready)
 
@@ -111,10 +111,10 @@ class InsertTableController:
         try:
             text = clipboard.read_text_finish(result)
         except GLib.Error:
-            self.view.set_import_status(_('Could not read text from the clipboard.'), is_error=True)
+            self.view.set_import_status(_('Could not read text from the clipboard'), is_error=True)
             return
         if text is None:
-            self.view.set_import_status(_('The clipboard does not contain text table data.'), is_error=True)
+            self.view.set_import_status(_('The clipboard does not contain text table data'), is_error=True)
             return
         self._apply_import_text(text)
 
@@ -138,7 +138,7 @@ class InsertTableController:
         except GLib.Error:
             return
         if file is None:
-            self.view.set_import_status(_('No file was selected for table import.'), is_error=True)
+            self.view.set_import_status(_('No file was selected for table import'), is_error=True)
             return
         file.load_contents_async(None, self._on_import_file_contents_ready)
 
@@ -146,15 +146,15 @@ class InsertTableController:
         try:
             success, contents, etag = file.load_contents_finish(result)
         except GLib.Error:
-            self.view.set_import_status(_('Could not read the selected table file.'), is_error=True)
+            self.view.set_import_status(_('Could not read the selected table file'), is_error=True)
             return
         if not success:
-            self.view.set_import_status(_('Could not read the selected table file.'), is_error=True)
+            self.view.set_import_status(_('Could not read the selected table file'), is_error=True)
             return
         try:
             text = contents.decode('utf-8-sig')
         except UnicodeDecodeError:
-            self.view.set_import_status(_('The selected table file must be UTF-8 encoded.'), is_error=True)
+            self.view.set_import_status(_('The selected table file must be UTF-8 encoded'), is_error=True)
             return
         self._apply_import_text(text)
 
@@ -180,10 +180,10 @@ class InsertTableController:
         self._sync_merge_view()
         self.view.set_environment_sensitive()
         self._refresh_preview()
-        message = _('Imported {rows} rows and {columns} columns.').format(
+        message = _('Imported {rows} rows and {columns} columns').format(
             rows=imported.rows, columns=imported.columns)
         if removed_merges:
-            message += ' ' + _('Cleared {count} merged ranges because imported data replaces the grid.').format(
+            message += ' ' + _('Cleared {count} merged ranges because imported data replaces the grid').format(
                 count=removed_merges)
         self.view.set_import_status(message)
         return True
@@ -191,10 +191,10 @@ class InsertTableController:
     def _import_error_message(self, error):
         message = str(error)
         if message.startswith('Imported table dimensions'):
-            return _('Imported data exceeds the maximum of 30 rows and 12 columns.')
+            return _('Imported data exceeds the maximum of 30 rows and 12 columns')
         if message == 'No table data was found':
-            return _('No table data was found in the imported text.')
-        return _('The imported TSV/CSV data is invalid.')
+            return _('No table data was found in the imported text')
+        return _('The imported TSV/CSV data is invalid')
 
     def _on_size_changed(self, row, pspec):
         if self._resizing:
@@ -223,7 +223,7 @@ class InsertTableController:
         self._refresh_preview()
         if removed_merges:
             self.view.set_merge_status(_(
-                'Removed {count} merged ranges that no longer fit the resized table.').format(
+                'Removed {count} merged ranges that no longer fit the resized table').format(
                     count=len(removed_merges)))
 
     def _on_add_merge(self, button):
@@ -232,7 +232,7 @@ class InsertTableController:
             spec = self._get_spec(self.cell_merges + (candidate,))
         except (TypeError, ValueError):
             self.view.set_merge_error(_(
-                'The selected range must fit inside the table, span at least two cells, and not overlap another merged range.'))
+                'The selected range must fit inside the table, span at least two cells, and not overlap another merged range'))
             return
         self.cell_merges = spec.cell_merges
         self.view.set_merge_error()
@@ -243,7 +243,7 @@ class InsertTableController:
         self.editing_merge = merge
         self.view.set_merge_editor(merge)
         self.view.set_merge_status(_(
-            'Editing merged range: row {row}, column {column}.').format(
+            'Editing merged range: row {row}, column {column}').format(
                 row=merge.row + 1, column=merge.column + 1))
 
     def _on_update_merge(self, button):
@@ -261,7 +261,7 @@ class InsertTableController:
             spec = self._get_spec(updated_merges)
         except (TypeError, ValueError):
             self.view.set_merge_error(_(
-                'The selected range must fit inside the table, span at least two cells, and not overlap another merged range.'))
+                'The selected range must fit inside the table, span at least two cells, and not overlap another merged range'))
             return
         self.cell_merges = spec.cell_merges
         self.editing_merge = None
@@ -324,7 +324,7 @@ class InsertTableController:
         if incompatible:
             self.view.repeat_header_switch.set_active(False)
             self.view.set_merge_error(_(
-                'Header repetition was disabled because a first-row merge spans multiple rows.'))
+                'Header repetition was disabled because a first-row merge spans multiple rows'))
             return False
         return True
 

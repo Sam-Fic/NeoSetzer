@@ -31,8 +31,8 @@ class LabelsSectionView(sidebar_list_view.SidebarListView):
         sidebar_list_view.SidebarListView.__init__(self, model)
         self.set_placeholder_info(
             'tag-symbolic',
-            _('No labels'),
-            _('Add \\label{...} to create references to figures, sections, and more.')
+            _('No Labels'),
+            _('Add \\label{...} to create references to figures, sections, and more')
         )
         # 右键菜单上下文：被右键的 label，win.label-ctx-* action 激活时读取。
         self._ctx_label = None
@@ -73,10 +73,10 @@ class LabelsSectionView(sidebar_list_view.SidebarListView):
         flag = label[3] if len(label) > 3 else None
         if flag == 'unused':
             text, tooltip, css_class = (
-                _('Unused'), _('This label is never referenced.'), 'dimmed')
+                _('Unused'), _('This label is never referenced'), 'dimmed')
         elif flag == 'duplicate':
             text, tooltip, css_class = (
-                _('Duplicate'), _('This label is defined more than once.'), 'error')
+                _('Duplicate'), _('This label is defined more than once'), 'error')
         else:
             return
         badge = Gtk.Label(label=text)

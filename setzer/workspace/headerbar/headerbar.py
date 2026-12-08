@@ -54,7 +54,7 @@ class HeaderBar(object):
         self.activate_welcome_screen_mode()
 
         # 标题栏 Build log 按钮的点击处理：转发到 workspace.set_show_build_log，
-        # 触发统一的 present/close 弹窗逻辑（见 workspace_presenter.update_build_log_visibility）。
+        # 由 workspace 统一改状态（见 workspace_presenter.apply_build_log_state）。
         self.view.build_log_toggle.connect('clicked', self.on_build_log_toggle_clicked)
         # 初始 active 态同步为当前 workspace 状态。
         self.view.build_log_toggle.set_active(self.workspace.get_show_build_log())
@@ -70,8 +70,9 @@ class HeaderBar(object):
         # new_active_document / root_state_change 走 update_toggles 时再收敛。
         self.update_agent_terminal_button_mode()
 
-        # Compact 模式：窄窗（<700px breakpoint）时隐藏 save / help 按钮（有 Ctrl+S、
-        # F1 兜底），缓解 headerbar 在 360px 下的按钮溢出。不能直接用
+        # Compact 模式：窄窗（三栏平铺阈值以下，见 workspace_viewgtk 的动态
+        # breakpoint）时隐藏 save / help 按钮（有 Ctrl+S、F1 兜底），缓解
+        # headerbar 在 360px 下的按钮溢出。不能直接用
         # Adw.Breakpoint.add_setter(visible)：本 presenter 频繁 set_visible 这些按钮
         # （welcome/document 模式切换、show/hide_*_toggles），add_setter 会被覆盖。
         # 通过 _compact 标志在 show 路径末尾覆盖隐藏；set_compact 重跑当前模式生效/恢复。
@@ -280,13 +281,13 @@ class HeaderBar(object):
 
     def on_build_log_toggle_clicked(self, toggle_button, parameter=None):
         '''标题栏 build_log_toggle 点击：转发给 workspace.set_show_build_log。
-        弹窗 present/close 统一在 workspace_presenter.update_build_log_visibility
-        中处理（与 shortcutsbar 内同名按钮共享同一份逻辑）。'''
+        expanded/hidden 的实际呈现统一由 workspace_presenter.apply_build_log_state
+        处理（与 shortcutsbar 内同名按钮共享同一份逻辑）。'''
         self.workspace.set_show_build_log(toggle_button.get_active())
 
     def on_show_build_log_state_change(self, workspace, show_build_log):
         '''workspace.show_build_log 改变时（来自任何触发源：shortcutsbar 按钮点击、
-        菜单、F4 快捷键、关弹窗等）同步标题栏 build_log_toggle 的 active 态。
+        菜单、F4 快捷键、面板关闭等）同步标题栏 build_log_toggle 的 active 态。
         在 toggle 已被用户点击后、信号回环前 set_active 会触发 'notify::active'
         但不会再次 'clicked'，故不会形成回环。'''
         if self.view.build_log_toggle.get_active() != show_build_log:
@@ -387,7 +388,7 @@ class HeaderBar(object):
             tooltip = ngettext('Send {n} annotation', 'Send {n} annotations', count).format(n=count)
             icon_name = 'mail-send-symbolic'
         else:
-            tooltip = _('Open AI agent in terminal')
+            tooltip = _('Open AI Agent in Terminal')
             icon_name = 'ai-slop-symbolic'
         self.view.agent_terminal_icon.set_from_icon_name(icon_name)
         self.view.agent_terminal_button.set_tooltip_text(tooltip)
@@ -415,7 +416,7 @@ class HeaderBar(object):
     def _open_agent_terminal_bare(self):
         '''裸启动 AI Fix 配置的 Agent CLI（无批注时的行为）。
 
-        与 Build Log 的 AI Fix 流程（build_log_dialog_controller._initiate_ai_fix）
+        与 Build Log 的 AI Fix 流程（build_log_controller._initiate_ai_fix）
         共用启用开关与工具配置，但不组词、不查信任目录（无 prompt 发送，
         用户在 TUI 中自行输入并控制对话）、不保存文档。工作目录 = 活动
         文档所在目录。

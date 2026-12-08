@@ -25,7 +25,7 @@ class ProjectSearchReplaceDialog:
 
     def present(self, document):
         if document is None or document.get_filename() is None:
-            self._show_toast(_('Save a LaTeX document before searching its project.'))
+            self._show_toast(_('Save a LaTeX document before searching its project'))
             return
         self.search_service = ProjectSearchReplace(document.get_filename())
         self.plan = None
@@ -59,12 +59,12 @@ class ProjectSearchReplaceDialog:
         self.preview_button = Gtk.Button()
         self.preview_button.set_icon_name('view-paged-symbolic')
         self.preview_button.add_css_class('flat')
-        self.preview_button.set_tooltip_text(_('Preview replacements'))
+        self.preview_button.set_tooltip_text(_('Preview Replacements'))
         self.preview_button.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('Preview replacements')])
+            [Gtk.AccessibleProperty.LABEL], [_('Preview Replacements')])
         self.preview_button.connect('clicked', self._on_preview)
         headerbar.pack_end(self.preview_button)
-        self.apply_button = Gtk.Button.new_with_mnemonic(_('_Apply replacements'))
+        self.apply_button = Gtk.Button.new_with_mnemonic(_('_Apply Replacements'))
         self.apply_button.add_css_class('destructive-action')
         self.apply_button.connect('clicked', self._on_apply)
         headerbar.pack_end(self.apply_button)
@@ -72,15 +72,15 @@ class ProjectSearchReplaceDialog:
         self.search_entry = Adw.EntryRow()
         self.search_entry.set_title(_('Find'))
         self.replace_entry = Adw.EntryRow()
-        self.replace_entry.set_title(_('Replace with'))
+        self.replace_entry.set_title(_('Replace With'))
         form.add(self.search_entry)
         form.add(self.replace_entry)
         self.case_sensitive = Adw.SwitchRow()
-        self.case_sensitive.set_title(_('Match case'))
+        self.case_sensitive.set_title(_('Match Case'))
         self.whole_word = Adw.SwitchRow()
-        self.whole_word.set_title(_('Match whole word'))
+        self.whole_word.set_title(_('Match Whole Word'))
         self.regex = Adw.SwitchRow()
-        self.regex.set_title(_('Regular expression'))
+        self.regex.set_title(_('Regular Expression'))
         form.add(self.case_sensitive)
         form.add(self.whole_word)
         form.add(self.regex)
@@ -130,7 +130,7 @@ class ProjectSearchReplaceDialog:
             query, replacement, blocked_files=blocked, **options)
         matches = self.search_service.search(query, **options)
         lines = [
-            _('Preview: {count} replacement(s) in {files} file(s).').format(
+            _('Preview: {count} replacement(s) in {files} file(s)').format(
                 count=self.plan.replacement_count, files=len(self.plan.files)),
         ]
         for match in matches[:250]:
@@ -140,7 +140,7 @@ class ProjectSearchReplaceDialog:
                 path=relative, line=match.line, column=match.column + 1,
                 preview=match.preview))
         if len(matches) > 250:
-            lines.append(_('Only the first 250 matches are shown.'))
+            lines.append(_('Only the first 250 matches are shown'))
         if blocked:
             lines.append('')
             lines.append(_('Replacement is disabled because these open files have unsaved changes:'))
@@ -153,10 +153,10 @@ class ProjectSearchReplaceDialog:
             return
         confirmation = Adw.AlertDialog.new(
             _('Apply project-wide replacements?'),
-            _('This writes the reviewed replacement plan to {count} file(s).').format(
+            _('This writes the reviewed replacement plan to {count} file(s)').format(
                 count=len(self.plan.files)))
         confirmation.add_response('cancel', _('_Cancel'))
-        confirmation.add_response('apply', _('_Apply replacements'))
+        confirmation.add_response('apply', _('_Apply Replacements'))
         confirmation.set_response_appearance('apply',
                                               Adw.ResponseAppearance.DESTRUCTIVE)
         confirmation.set_default_response('cancel')
@@ -176,7 +176,7 @@ class ProjectSearchReplaceDialog:
             self.apply_button.set_sensitive(False)
             return
         self._reload_open_unchanged_documents(changed)
-        self._show_toast(_('Applied replacements to {count} file(s).').format(
+        self._show_toast(_('Applied replacements to {count} file(s)').format(
             count=len(changed)))
         self.dialog.close()
 

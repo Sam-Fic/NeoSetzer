@@ -21,7 +21,7 @@
 不再有第二个「是否启动」弹窗。设计依据：预览框本来就是给用户最后审阅
 prompt 的机会，发送动作本身就是同意执行。
 
-信任目录由调用方（build_log_dialog_controller）判断：
+信任目录由调用方（build_log_controller）判断：
   * 若 cwd ∈ ai_fix_trusted_dirs → 完全跳过本弹窗，直接执行
   * 否则 present 本弹窗
 本模块不直接读 settings，由调用方注入 trusted 状态。

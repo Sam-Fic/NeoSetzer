@@ -100,7 +100,7 @@ class CommandPaletteDialog(DialogView):
 
         self.empty_status_page = Adw.StatusPage()
         self.empty_status_page.set_icon_name('system-search-symbolic')
-        self.empty_status_page.set_title(_('No commands found'))
+        self.empty_status_page.set_title(_('No Commands Found'))
         self.empty_status_page.set_valign(Gtk.Align.CENTER)
         self.empty_status_page.set_vexpand(True)
         self.empty_status_page.set_visible(False)

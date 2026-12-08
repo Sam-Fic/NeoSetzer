@@ -78,7 +78,7 @@ class StatusBarView(Gtk.Box):
         # 无构建记录时隐藏；flat 按钮承载点击打开构建日志（连接在控制器）。
         self.build_status_button = Gtk.Button()
         self.build_status_button.add_css_class('flat')
-        self.build_status_button.set_tooltip_text(_('Show build log'))
+        self.build_status_button.set_tooltip_text(_('Show Build Log'))
         self.build_status_button.set_visible(False)
         self.build_status_label = Gtk.Label(label='')
         self.build_status_label.add_css_class('caption')

@@ -443,7 +443,7 @@ class DiffWindow(Adw.Window):
             rows = rows[:MAX_DIFF_LINES]
 
         if not rows:
-            empty = Gtk.Label(label=_('No changes in this file.'))
+            empty = Gtk.Label(label=_('No changes in this file'))
             empty.add_css_class('dimmed')
             empty.set_vexpand(True)
             empty.set_valign(Gtk.Align.CENTER)
@@ -451,7 +451,7 @@ class DiffWindow(Adw.Window):
         else:
             self._build_columns(rows)
             if truncated:
-                note = Gtk.Label(label=_('Diff truncated: too many lines to display.'))
+                note = Gtk.Label(label=_('Diff truncated: too many lines to display'))
                 note.add_css_class('dimmed')
                 note.add_css_class('caption')
                 note.set_halign(Gtk.Align.START)

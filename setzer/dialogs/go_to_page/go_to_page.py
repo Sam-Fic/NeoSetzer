@@ -38,7 +38,7 @@ class GoToPageDialog(object):
     def _setup(self):
         self.view = Adw.AlertDialog(
             heading=_('Go to Page'),
-            body=_('Enter a page number (1–{pages}).').format(pages=self.page_count))
+            body=_('Enter a page number (1–{pages})').format(pages=self.page_count))
         self.view.add_response('cancel', _('Cancel'))
         self.view.add_response('go', _('Go'))
         self.view.set_response_appearance('go', Adw.ResponseAppearance.SUGGESTED)

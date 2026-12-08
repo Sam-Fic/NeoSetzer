@@ -224,7 +224,7 @@ class UpdateChecker(object):
         except Exception:
             pass
 
-        message = _('NeoSetzer {version} is available.').format(
+        message = _('NeoSetzer {version} is available').format(
             version=release['version'])
         shown = toast.show(
             message, timeout=8,

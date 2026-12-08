@@ -129,14 +129,14 @@ class AgentSession(Observable):
         if success and was_exited:
             # 子进程自己退出后标签还在，下次发送是全新对话——必须让用户知道
             # 上下文没有接上，不能只报「已就绪」。
-            return (True, _('Previous session had ended; started a new session with {tool}.')
+            return (True, _('Previous session had ended; started a new session with {tool}')
                     .format(tool=self._tool_name()))
         return (success, message)
 
     def spawn(self, cwd):
         '''在 cwd 裸启动 Agent CLI（交互 TUI）。返回 (success, message)。'''
         if not VTE_AVAILABLE or self.terminal is None:
-            return (False, _('Embedded terminal is not available on this system.'))
+            return (False, _('Embedded terminal is not available on this system'))
         tool_config = self._tool_config()
         if tool_config is None:
             return (False, _('No agent tool configured. Add one in Preferences → General → AI Settings.'))
@@ -294,7 +294,7 @@ class AgentSession(Observable):
         self._copy_to_clipboard(prompt)
 
         if not VTE_AVAILABLE or self.terminal is None:
-            return (False, _('Embedded terminal is not available on this system.'))
+            return (False, _('Embedded terminal is not available on this system'))
 
         if self.state == 'running':
             self._inject(prompt)
@@ -308,11 +308,11 @@ class AgentSession(Observable):
             self._pending.append(prompt)
             if was_exited:
                 return (True, _('Previous session had ended; started a new conversation '
-                                 'with {tool} (prompt copied to clipboard as fallback).')
+                                 'with {tool} (prompt copied to clipboard as fallback)')
                         .format(tool=self._tool_name()))
 
         tool_name = self._tool_name()
-        return (True, _('Sent to {tool} (copied to clipboard as fallback).').format(tool=tool_name))
+        return (True, _('Sent to {tool} (copied to clipboard as fallback)').format(tool=tool_name))
 
     def _inject(self, prompt):
         '''bracketed paste 多行注入 + 延迟回车提交。'''

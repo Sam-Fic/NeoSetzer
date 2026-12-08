@@ -191,12 +191,12 @@ class ProjectBuildConfigurationView(DialogView):
         profile_buttons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         profile_buttons.set_halign(Gtk.Align.END)
         profile_buttons.set_margin_top(6)
-        self.add_button = Gtk.Button(label=_('Add profile'))
-        self.duplicate_button = Gtk.Button(label=_('Duplicate profile'))
+        self.add_button = Gtk.Button(label=_('Add Profile'))
+        self.duplicate_button = Gtk.Button(label=_('Duplicate Profile'))
         self.rename_button = Gtk.Button(label=_('Rename'))
         self.delete_button = Gtk.Button(label=_('Delete'))
         self.delete_button.add_css_class('destructive-action')
-        self.active_button = Gtk.Button(label=_('Set active'))
+        self.active_button = Gtk.Button(label=_('Set Active'))
         # 行内管理按钮不用 suggested：主确认 Save 是全弹窗唯一的
         # suggested-action（docs/ui-guidelines.md §6.2）。
         for b in (self.add_button, self.duplicate_button, self.rename_button,
@@ -206,15 +206,15 @@ class ProjectBuildConfigurationView(DialogView):
 
         # ---- 构建设置 ----
         settings_group = Adw.PreferencesGroup()
-        settings_group.set_title(_('Build settings'))
+        settings_group.set_title(_('Build Settings'))
 
-        self.root_document_entry = Adw.EntryRow(title=_('Root document'))
+        self.root_document_entry = Adw.EntryRow(title=_('Root Document'))
         self.file_chooser_button = Gtk.Button(label=_('Browse…'))
         self.file_chooser_button.set_valign(Gtk.Align.CENTER)
         self.root_document_entry.add_suffix(self.file_chooser_button)
         settings_group.add(self.root_document_entry)
 
-        self.output_directory_entry = Adw.EntryRow(title=_('Output directory'))
+        self.output_directory_entry = Adw.EntryRow(title=_('Output Directory'))
         self.folder_chooser_button = Gtk.Button(label=_('Browse…'))
         self.folder_chooser_button.set_valign(Gtk.Align.CENTER)
         self.output_directory_entry.add_suffix(self.folder_chooser_button)
@@ -234,25 +234,25 @@ class ProjectBuildConfigurationView(DialogView):
             ('bibtex', 'BibTeX'),
             ('biber', 'Biber'),
         ))
-        self.bib_backend_combo.set_title(_('Bibliography backend'))
+        self.bib_backend_combo.set_title(_('Bibliography Backend'))
         settings_group.add(self.bib_backend_combo)
 
-        self.additional_arguments_entry = Adw.EntryRow(title=_('Additional arguments'))
+        self.additional_arguments_entry = Adw.EntryRow(title=_('Additional Arguments'))
         self.additional_arguments_entry.set_tooltip_text('-draftmode --shell-escape …')
         settings_group.add(self.additional_arguments_entry)
 
-        self.latexmk_switch = Adw.SwitchRow(title=_('Runs LaTeX repeatedly (latexmk)'))
+        self.latexmk_switch = Adw.SwitchRow(title=_('Runs LaTeX Repeatedly (latexmk)'))
         settings_group.add(self.latexmk_switch)
 
-        self.cleanup_switch = Adw.SwitchRow(title=_('Clean up build files'))
+        self.cleanup_switch = Adw.SwitchRow(title=_('Clean up Build Files'))
         settings_group.add(self.cleanup_switch)
 
-        self.shell_mode_switch = Adw.SwitchRow(title=_('Allow shell escape'))
+        self.shell_mode_switch = Adw.SwitchRow(title=_('Allow Shell Escape'))
         settings_group.add(self.shell_mode_switch)
 
         # ---- 任务序列 ----
         tasks_group = Adw.PreferencesGroup()
-        tasks_group.set_title(_('Build tasks (in order)'))
+        tasks_group.set_title(_('Build Tasks (in Order)'))
 
         tasks_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.tasks_list_box = Gtk.ListBox()
@@ -265,7 +265,7 @@ class ProjectBuildConfigurationView(DialogView):
         # 只会渲染成无标题的浮动行，观感不是下拉控件。
         self.task_add_combo = TextDropDown()
         self.task_add_combo.set_hexpand(True)
-        self.task_add_button = Gtk.Button(label=_('Add task'))
+        self.task_add_button = Gtk.Button(label=_('Add Task'))
         # 行内添加按钮不用 suggested：主确认 Save 是全弹窗唯一的
         # suggested-action（docs/ui-guidelines.md §6.2）。
         add_box.append(self.task_add_combo)
@@ -312,7 +312,7 @@ class ProjectBuildConfigurationView(DialogView):
             callback(file.get_path())
 
     def show_rename_dialog(self, current_name, callback):
-        dialog = Adw.AlertDialog(heading=_('Rename profile'))
+        dialog = Adw.AlertDialog(heading=_('Rename Profile'))
         entry = Gtk.Entry(text=current_name)
         entry.set_activates_default(True)
         entry.connect('realize', lambda e: e.select_region(0, -1))
@@ -335,8 +335,8 @@ class ProjectBuildConfigurationView(DialogView):
 
     def show_confirm_delete(self, name, callback):
         dialog = Adw.AlertDialog(
-            heading=_('Delete profile?'),
-            body=_('The profile «{}» will be removed.').format(name))
+            heading=_('Delete Profile?'),
+            body=_('The profile «{}» will be removed').format(name))
         dialog.add_response('cancel', _('Cancel'))
         dialog.add_response('delete', _('Delete'))
         dialog.set_response_appearance('delete', Adw.ResponseAppearance.DESTRUCTIVE)

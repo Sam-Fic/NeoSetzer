@@ -64,16 +64,16 @@ class HelpPanelView(Gtk.Box):
         self.toolbar.set_halign(Gtk.Align.FILL)
 
         self.home_button = Gtk.Button(icon_name='go-home-symbolic')
-        self.home_button.set_tooltip_text(_('Help home'))
+        self.home_button.set_tooltip_text(_('Help Home'))
         self.home_button.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('Help home')])
+            [Gtk.AccessibleProperty.LABEL], [_('Help Home')])
         self.home_button.add_css_class('flat')
         self.toolbar.append(self.home_button)
 
         self.up_button = Gtk.Button(icon_name='go-up-symbolic')
-        self.up_button.set_tooltip_text(_('Scroll to top'))
+        self.up_button.set_tooltip_text(_('Scroll to Top'))
         self.up_button.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('Scroll to top')])
+            [Gtk.AccessibleProperty.LABEL], [_('Scroll to Top')])
         self.up_button.add_css_class('flat')
         self.toolbar.append(self.up_button)
 
@@ -98,9 +98,9 @@ class HelpPanelView(Gtk.Box):
 
         self.search_button = Gtk.ToggleButton()
         self.search_button.set_icon_name('edit-find-symbolic')
-        self.search_button.set_tooltip_text(_('Search help documentation'))
+        self.search_button.set_tooltip_text(_('Search Help Documentation'))
         self.search_button.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('Search help documentation')])
+            [Gtk.AccessibleProperty.LABEL], [_('Search Help Documentation')])
         self.search_button.add_css_class('flat')
         self.toolbar.append(self.search_button)
 
@@ -113,16 +113,16 @@ class HelpPanelView(Gtk.Box):
         self.mode_switch.set_valign(Gtk.Align.CENTER)
         self.mode_switch.add(Adw.Toggle(
             name='pdf', icon_name='view-paged-symbolic',
-            tooltip=_('Full PDF preview')))
+            tooltip=_('Full PDF Preview')))
         self.mode_switch.add(Adw.Toggle(
             name='snippet', icon_name='image-x-generic-symbolic',
-            tooltip=_('TikZ snippet preview')))
+            tooltip=_('TikZ Snippet Preview')))
         # 与预览工具栏保持同样的四档，顺序也一致：PDF / Snippet / Compare /
         # Help。help 放最后，进入帮助面板后当前档位仍在最右侧。
         # 图标/文案与预览侧一致（view-dual-symbolic 是 Adwaita 里确有的）。
         self.diff_toggle = Adw.Toggle(
             name='diff', icon_name='view-dual-symbolic',
-            tooltip=_('Review changes since the baseline'))
+            tooltip=_('Review Changes Since the Baseline'))
         self.mode_switch.add(self.diff_toggle)
         self.help_toggle = Adw.Toggle(
             name='help', icon_name='help-browser-symbolic',
@@ -190,7 +190,7 @@ class HelpPanelView(Gtk.Box):
         # 左侧栏专属规范，右栏（预览/帮助）用 StatusPage 默认尺寸。
         self.no_results_slate.add_css_class('compact')
         self.no_results_slate.set_icon_name('action-unavailable-symbolic')
-        self.no_results_slate.set_title(_('No results found'))
+        self.no_results_slate.set_title(_('No Results Found'))
         self.no_results_slate.set_visible(False)
         self.no_results_slate.set_vexpand(True)
         self.no_results_slate.set_valign(Gtk.Align.CENTER)
@@ -201,7 +201,7 @@ class HelpPanelView(Gtk.Box):
         self.initial_slate.add_css_class('compact')
         self.initial_slate.set_icon_name('system-search-symbolic')
         self.initial_slate.set_title(_('Search Help'))
-        self.initial_slate.set_description(_('Type a keyword to search the documentation.'))
+        self.initial_slate.set_description(_('Type a keyword to search the documentation'))
         self.initial_slate.set_visible(True)
         self.initial_slate.set_vexpand(True)
         self.initial_slate.set_valign(Gtk.Align.CENTER)
@@ -242,10 +242,10 @@ class HelpPanelView(Gtk.Box):
             # 点击查看详情，避免对绝大多数不依赖 JS 的静态帮助页造成视觉噪声。
             self.js_info_button = Gtk.MenuButton()
             self.js_info_button.set_icon_name('dialog-information-symbolic')
-            self.js_info_button.set_tooltip_text(_('JavaScript is disabled'))
+            self.js_info_button.set_tooltip_text(_('JavaScript Is Disabled'))
             self.js_info_button.add_css_class('flat')
             self.js_info_button.update_property(
-                [Gtk.AccessibleProperty.LABEL], [_('JavaScript is disabled')])
+                [Gtk.AccessibleProperty.LABEL], [_('JavaScript Is Disabled')])
 
             js_popover = Gtk.Popover()
             js_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -255,7 +255,7 @@ class HelpPanelView(Gtk.Box):
             js_box.set_margin_top(12)
             js_box.set_margin_bottom(12)
 
-            js_title = Gtk.Label(label=_('JavaScript is disabled'))
+            js_title = Gtk.Label(label=_('JavaScript Is Disabled'))
             js_title.set_xalign(0)
             js_title.add_css_class('heading')
             js_box.append(js_title)
@@ -313,7 +313,7 @@ class HelpPanelView(Gtk.Box):
         '''禁用时给出原因 tooltip；档位本身常驻，不运行时增删。'''
         self.diff_toggle.set_enabled(bool(enabled))
         self.diff_toggle.set_tooltip(
-            reason or _('Review changes since the baseline'))
+            reason or _('Review Changes Since the Baseline'))
 
 
 class SearchResultView(Adw.ActionRow):

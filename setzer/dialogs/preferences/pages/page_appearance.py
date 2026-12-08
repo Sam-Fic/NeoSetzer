@@ -243,8 +243,8 @@ class PageGeneral(object):
 
     def show_restart_dialog(self):
         dialog = Adw.AlertDialog(
-            heading=_('Restart required'),
-            body=_('The new language will take effect after the application is restarted.'))
+            heading=_('Restart Required'),
+            body=_('The new language will take effect after the application is restarted'))
         dialog.add_response('cancel', _('Cancel'))
         dialog.add_response('restart', _('Restart'))
         dialog.set_response_appearance('restart', Adw.ResponseAppearance.SUGGESTED)
@@ -322,7 +322,7 @@ class PageGeneral(object):
     # ---- backup and restore（来自 Settings Data 页） ----
     def on_export_clicked(self, button):
         dialog = Gtk.FileDialog()
-        dialog.set_title(_('Export settings'))
+        dialog.set_title(_('Export Settings'))
         dialog.set_initial_name('neosetzer-settings.json')
         filter_json = Gtk.FileFilter()
         filter_json.set_name('JSON')
@@ -355,7 +355,7 @@ class PageGeneral(object):
 
     def on_import_clicked(self, button):
         dialog = Gtk.FileDialog()
-        dialog.set_title(_('Import settings'))
+        dialog.set_title(_('Import Settings'))
         filter_json = Gtk.FileFilter()
         filter_json.set_name('JSON')
         filter_json.add_mime_type('application/json')
@@ -378,7 +378,7 @@ class PageGeneral(object):
             self._show_toast(_('Could not read settings file: {}').format(e))
             return
         if not isinstance(incoming, dict):
-            self._show_toast(_('Invalid settings file.'))
+            self._show_toast(_('Invalid settings file'))
             return
 
         imported = {'preferences': 0, 'keyboard_shortcuts': 0}
@@ -401,8 +401,8 @@ class PageGeneral(object):
 
     def on_reset_all_clicked(self, button):
         confirm = Adw.AlertDialog()
-        confirm.set_heading(_('Reset all preferences?'))
-        confirm.set_body(_('Keyboard shortcuts and window layout are kept.'))
+        confirm.set_heading(_('Reset All Preferences?'))
+        confirm.set_body(_('Keyboard shortcuts and window layout are kept'))
         confirm.add_response('cancel', _('Cancel'))
         confirm.add_response('reset', _('Reset'))
         confirm.set_response_appearance('reset', Adw.ResponseAppearance.DESTRUCTIVE)
@@ -431,7 +431,7 @@ class PageGeneral(object):
     # ---- reset ----
     def on_reset_clicked(self, button):
         dialog = Adw.AlertDialog(
-            heading=_('Reset to defaults?'))
+            heading=_('Reset to Defaults?'))
         # 范围写进确认框：本页 reset 与 Backup 组的 "Reset all preferences"
         # 口径不同（这里含窗口布局宽度、不含 AI），不写清楚用户无法区分
         # 两个同名按钮各自重置什么。
@@ -590,9 +590,9 @@ class PageGeneral(object):
             del_btn.set_has_frame(False)
             del_btn.set_valign(Gtk.Align.CENTER)
             del_btn.add_css_class('flat')
-            del_btn.set_tooltip_text(_('Remove this custom tool'))
+            del_btn.set_tooltip_text(_('Remove This Custom Tool'))
             del_btn.update_property(
-                [Gtk.AccessibleProperty.LABEL], [_('Remove this custom tool')])
+                [Gtk.AccessibleProperty.LABEL], [_('Remove This Custom Tool')])
             del_btn.connect('clicked', self.on_delete_tool_clicked, name)
             row.add_suffix(del_btn)
         return row
@@ -611,8 +611,8 @@ class PageGeneral(object):
         self.view.set_trusted_dirs_summary(len(dirs))
         if not dirs:
             empty = Adw.ActionRow()
-            empty.set_title(_('No trusted directories yet'))
-            empty.set_subtitle(_('Check "Don\'t ask again" in the preview dialog to add one.'))
+            empty.set_title(_('No Trusted Directories Yet'))
+            empty.set_subtitle(_('Check "Don\'t ask again" in the preview dialog to add one'))
             empty.set_sensitive(False)
             group.add(empty)
             self._trusted_rows.append(empty)
@@ -625,9 +625,9 @@ class PageGeneral(object):
             del_btn.set_has_frame(False)
             del_btn.set_valign(Gtk.Align.CENTER)
             del_btn.add_css_class('flat')
-            del_btn.set_tooltip_text(_('Remove from trusted list'))
+            del_btn.set_tooltip_text(_('Remove From Trusted List'))
             del_btn.update_property(
-                [Gtk.AccessibleProperty.LABEL], [_('Remove from trusted list')])
+                [Gtk.AccessibleProperty.LABEL], [_('Remove From Trusted List')])
             del_btn.connect('clicked', self.on_delete_trusted_clicked, d)
             row.add_suffix(del_btn)
             group.add(row)
@@ -637,7 +637,7 @@ class PageGeneral(object):
         enabled = switch.get_active()
         # 总开关关闭时所有子项置灰并写明原因（HIG：禁用要解释为什么）。
         # Diff 不在此列：基线可以是 Git 提交或手动快照，AI 关闭后仍可用。
-        reason = None if enabled else _('The AI agent is turned off.')
+        reason = None if enabled else _('The AI agent is turned off')
         for w in (self.view.option_tool, self.view.option_terminal_cmd,
                   self.view.option_embedded_terminal,
                   self.view.agent_tools_row, self.tools_list_group,
@@ -707,7 +707,7 @@ class PageGeneral(object):
 
     def on_ai_reset_clicked(self, button):
         dialog = Adw.AlertDialog(
-            heading=_('Reset to defaults?'),
+            heading=_('Reset to Defaults?'),
             body=_('All AI agent settings will be restored to their default values. '
                    'Custom tools and trusted directories will be removed.'))
         dialog.add_response('cancel', _('Cancel'))
@@ -751,7 +751,7 @@ class PageGeneralView(Adw.PreferencesPage):
         self.add(group_theme)
 
         self.theme_combo = Adw.ComboRow()
-        self.theme_combo.set_title(_('Color scheme'))
+        self.theme_combo.set_title(_('Color Scheme'))
         theme_model = Gtk.StringList()
         for name, _value, _scheme in THEME_MODES:
             theme_model.append(_(name))
@@ -764,7 +764,7 @@ class PageGeneralView(Adw.PreferencesPage):
         self.add(group_animations)
 
         self.option_reduce_animations = Adw.SwitchRow()
-        self.option_reduce_animations.set_title(_('Reduce animations'))
+        self.option_reduce_animations.set_title(_('Reduce Animations'))
         self.option_reduce_animations.set_subtitle(
             _('Turn off sidebar sliding, fading and list scrolling animations. '
               'Window opening and closing animations are not affected.'))
@@ -776,8 +776,8 @@ class PageGeneralView(Adw.PreferencesPage):
         self.add(group_language)
 
         self.language_combo = Adw.ComboRow()
-        self.language_combo.set_title(_('Interface language'))
-        self.language_combo.set_subtitle(_('Changes take effect after the application is restarted.'))
+        self.language_combo.set_title(_('Interface Language'))
+        self.language_combo.set_subtitle(_('Changes take effect after the application is restarted'))
         language_model = Gtk.StringList()
         for name, _value in LANGUAGES:
             language_model.append(_(name))
@@ -786,7 +786,7 @@ class PageGeneralView(Adw.PreferencesPage):
 
         # on startup（应用级/界面设置，归属此通用页）
         group_startup = Adw.PreferencesGroup()
-        group_startup.set_title(_('On startup'))
+        group_startup.set_title(_('On Startup'))
         self.add(group_startup)
 
         self.startup_combo = Adw.ComboRow()
@@ -813,8 +813,8 @@ class PageGeneralView(Adw.PreferencesPage):
         self.preview_width_scale.set_value_pos(Gtk.PositionType.RIGHT)
         self.preview_width_scale.add_mark(50, Gtk.PositionType.BOTTOM, None)
         self.preview_width_row = Adw.ActionRow()
-        self.preview_width_row.set_title(_('Preview sidebar width'))
-        self.preview_width_row.set_subtitle(_('Percentage of the window width allocated to the PDF preview.'))
+        self.preview_width_row.set_title(_('Preview Sidebar Width'))
+        self.preview_width_row.set_subtitle(_('Percentage of the window width allocated to the PDF preview'))
         self.preview_width_row.add_suffix(self.preview_width_scale)
         group_preview.add(self.preview_width_row)
 
@@ -823,13 +823,13 @@ class PageGeneralView(Adw.PreferencesPage):
         # 为偏好以便持久化与重置。
         self.option_recolor_pdf = Adw.SwitchRow()
         # 副标题与标题同一句话，纯复述，删（HIG：不为开关写复述性副标题）。
-        self.option_recolor_pdf.set_title(_('Match PDF colors to theme'))
+        self.option_recolor_pdf.set_title(_('Match PDF Colors to Theme'))
         group_preview.add(self.option_recolor_pdf)
 
         self.option_preview_zoom = Adw.ComboRow()
         # "Default zoom" 在 Preview 组内语境已完整，删副标题；四档模式的
         # 差异说明保留在 tooltip（Fit width 与 Fit text width 不看说明分不清）。
-        self.option_preview_zoom.set_title(_('Default zoom'))
+        self.option_preview_zoom.set_title(_('Default Zoom'))
         self.option_preview_zoom.set_tooltip_text(_(
             'Default zoom mode for the PDF preview. '
             'Fit width fills the preview width; Fit text width fits the text column; '
@@ -846,7 +846,7 @@ class PageGeneralView(Adw.PreferencesPage):
         # Diff 视图（原在 AI settings 组）：基线可来自 Git 提交或手动快照，
         # 不依赖 AI，故归入 Preview 组，不随 AI 总开关置灰。
         self.option_diff_view = Adw.SwitchRow()
-        self.option_diff_view.set_title(_('Show document changes as a diff'))
+        self.option_diff_view.set_title(_('Show Document Changes as a Diff'))
         self.option_diff_view.set_subtitle(
             _('Snapshot the document as a baseline and show the typeset '
               'changes since then (needs PhiTeX)'))
@@ -866,8 +866,8 @@ class PageGeneralView(Adw.PreferencesPage):
         self.sidebar_width_scale.set_value_pos(Gtk.PositionType.RIGHT)
         self.sidebar_width_scale.add_mark(20, Gtk.PositionType.BOTTOM, None)
         self.sidebar_width_row = Adw.ActionRow()
-        self.sidebar_width_row.set_title(_('Sidebar width'))
-        self.sidebar_width_row.set_subtitle(_('Percentage of the window width allocated to the sidebar.'))
+        self.sidebar_width_row.set_title(_('Sidebar Width'))
+        self.sidebar_width_row.set_subtitle(_('Percentage of the window width allocated to the sidebar'))
         self.sidebar_width_row.add_suffix(self.sidebar_width_scale)
         group_sidebar.add(self.sidebar_width_row)
 
@@ -875,16 +875,16 @@ class PageGeneralView(Adw.PreferencesPage):
         #      多个入口共用的配置）。置于 Tutorial/Backup 之前——功能配置区
         #      在前，备份/重置等档案性操作统一放页面末尾。----
         group_ai_main = Adw.PreferencesGroup()
-        group_ai_main.set_title(_('AI settings'))
+        group_ai_main.set_title(_('AI Settings'))
         self.add(group_ai_main)
 
         self.option_enabled = Adw.SwitchRow()
-        self.option_enabled.set_title(_('Enable AI agent'))
+        self.option_enabled.set_title(_('Enable AI Agent'))
         self.option_enabled.set_subtitle(_('Enables AI Fix in the build log dialog and the agent terminal button in the header bar'))
         group_ai_main.add(self.option_enabled)
 
         self.option_embedded_terminal = Adw.SwitchRow()
-        self.option_embedded_terminal.set_title(_('Embed agent terminal in the sidebar'))
+        self.option_embedded_terminal.set_title(_('Embed Agent Terminal in the Sidebar'))
         from setzer.ai_fix.agent_session import VTE_AVAILABLE
         if VTE_AVAILABLE:
             self.option_embedded_terminal.set_subtitle(
@@ -895,14 +895,14 @@ class PageGeneralView(Adw.PreferencesPage):
         group_ai_main.add(self.option_embedded_terminal)
 
         self.option_tool = Adw.ComboRow()
-        self.option_tool.set_title(_('Active agent tool'))
+        self.option_tool.set_title(_('Active Agent Tool'))
         self.option_tool.set_subtitle(_('Used by AI Fix and the agent terminal'))
         group_ai_main.add(self.option_tool)
 
         self.option_terminal_cmd = Adw.EntryRow()
         # EntryRow 没有 subtitle 槽位："(optional)" 与自动检测说明只能走
         # tooltip（合并为一条，避免拆两条悬停提示）。
-        self.option_terminal_cmd.set_title(_('Terminal command'))
+        self.option_terminal_cmd.set_title(_('Terminal Command'))
         self.option_terminal_cmd.set_tooltip_text(
             _('Leave empty to detect automatically (gnome-terminal / xterm / '
               'konsole / …). Under Flatpak, flatpak-spawn --host is added '
@@ -910,7 +910,7 @@ class PageGeneralView(Adw.PreferencesPage):
         group_ai_main.add(self.option_terminal_cmd)
 
         self.agent_tools_row = Adw.ActionRow()
-        self.agent_tools_row.set_title(_('Agent tools'))
+        self.agent_tools_row.set_title(_('Agent Tools'))
         self.agent_tools_row.set_activatable(True)
         arrow = Gtk.Image.new_from_icon_name('go-next-symbolic')
         arrow.set_valign(Gtk.Align.CENTER)
@@ -919,7 +919,7 @@ class PageGeneralView(Adw.PreferencesPage):
         group_ai_main.add(self.agent_tools_row)
 
         self.trusted_dirs_row = Adw.ActionRow()
-        self.trusted_dirs_row.set_title(_('Trusted directories'))
+        self.trusted_dirs_row.set_title(_('Trusted Directories'))
         self.trusted_dirs_row.set_activatable(True)
         arrow = Gtk.Image.new_from_icon_name('go-next-symbolic')
         arrow.set_valign(Gtk.Align.CENTER)
@@ -933,7 +933,7 @@ class PageGeneralView(Adw.PreferencesPage):
         group_ai_reset = Adw.PreferencesGroup()
         self.add(group_ai_reset)
 
-        self.ai_reset_button = Gtk.Button(label=_('Reset AI settings'))
+        self.ai_reset_button = Gtk.Button(label=_('Reset AI Settings'))
         self.ai_reset_button.set_halign(Gtk.Align.END)
         self.ai_reset_button.add_css_class('destructive-action')
         group_ai_reset.add(self.ai_reset_button)
@@ -946,14 +946,13 @@ class PageGeneralView(Adw.PreferencesPage):
         if sandbox.is_flatpak():
             # 名字带 Flatpak 暗示：老用户手动重开时，这里不是“再看一遍
             # 欢迎词”，而是安装与排障入口。
-            group_tutorial.set_title(_('Flatpak setup and troubleshooting'))
-            self.show_again_row.set_title(_('Open the Flatpak setup guide'))
+            group_tutorial.set_title(_('Flatpak Setup and Troubleshooting'))
+            self.show_again_row.set_title(_('Open the Flatpak Setup Guide'))
             self.show_again_row.set_subtitle(_(
-                'TeX Live, PhiTeX, project folders, host tools and known '
-                'differences.'))
+                'TeX Live, PhiTeX, project folders, host tools and known differences'))
         else:
-            group_tutorial.set_title(_('Getting started'))
-            self.show_again_row.set_title(_('Open the getting-started guide'))
+            group_tutorial.set_title(_('Getting Started'))
+            self.show_again_row.set_title(_('Open the Getting-Started Guide'))
         self.show_again_button = Gtk.Button(label=_('Open'))
         self.show_again_button.set_valign(Gtk.Align.CENTER)
         self.show_again_row.add_suffix(self.show_again_button)
@@ -962,13 +961,12 @@ class PageGeneralView(Adw.PreferencesPage):
 
         # backup and restore（来自 Settings Data 页）
         group_backup = Adw.PreferencesGroup()
-        group_backup.set_title(_('Backup and restore'))
-        group_backup.set_description(_('Export your preferences and keyboard shortcuts to a '
-                                        'file, or import them on another machine.'))
+        group_backup.set_title(_('Backup and Restore'))
+        group_backup.set_description(_('Export your preferences and keyboard shortcuts to a file, or import them on another machine'))
         self.add(group_backup)
 
         self.export_row = Adw.ActionRow()
-        self.export_row.set_title(_('Export settings'))
+        self.export_row.set_title(_('Export Settings'))
         self.option_export = Gtk.Button(label=_('Export'))
         self.option_export.set_valign(Gtk.Align.CENTER)
         self.export_row.add_suffix(self.option_export)
@@ -976,7 +974,7 @@ class PageGeneralView(Adw.PreferencesPage):
         group_backup.add(self.export_row)
 
         self.import_row = Adw.ActionRow()
-        self.import_row.set_title(_('Import settings'))
+        self.import_row.set_title(_('Import Settings'))
         self.option_import = Gtk.Button(label=_('Import'))
         self.option_import.set_valign(Gtk.Align.CENTER)
         self.import_row.add_suffix(self.option_import)
@@ -984,7 +982,7 @@ class PageGeneralView(Adw.PreferencesPage):
         group_backup.add(self.import_row)
 
         self.reset_all_row = Adw.ActionRow()
-        self.reset_all_row.set_title(_('Reset all preferences'))
+        self.reset_all_row.set_title(_('Reset All Preferences'))
         self.option_reset_all = Gtk.Button(label=_('Reset'))
         self.option_reset_all.add_css_class('destructive-action')
         self.option_reset_all.set_valign(Gtk.Align.CENTER)
@@ -996,7 +994,7 @@ class PageGeneralView(Adw.PreferencesPage):
         group_reset = Adw.PreferencesGroup()
         self.add(group_reset)
 
-        self.reset_button = Gtk.Button(label=_('Reset to defaults'))
+        self.reset_button = Gtk.Button(label=_('Reset to Defaults'))
         self.reset_button.set_halign(Gtk.Align.END)
         self.reset_button.add_css_class('destructive-action')
         group_reset.add(self.reset_button)
@@ -1019,7 +1017,7 @@ class TrustedDirsListGroup(Adw.PreferencesGroup):
 
     def __init__(self):
         Adw.PreferencesGroup.__init__(self)
-        self.set_title(_('Trusted projects'))
+        self.set_title(_('Trusted Projects'))
         self.set_description(_(
             'Directories where the preview dialog is skipped. '
             'Click delete to revoke trust for a project.'))
@@ -1030,12 +1028,12 @@ class TrustedDirsListPage(Adw.NavigationPage):
 
     def __init__(self, group):
         Adw.NavigationPage.__init__(self)
-        self.set_title(_('Trusted directories'))
+        self.set_title(_('Trusted Directories'))
 
         toolbar = Adw.ToolbarView()
         header = Adw.HeaderBar()
         header.set_show_back_button(True)
-        header.set_title_widget(Adw.WindowTitle(title=_('Trusted directories')))
+        header.set_title_widget(Adw.WindowTitle(title=_('Trusted Directories')))
         toolbar.add_top_bar(header)
 
         page = Adw.PreferencesPage()
@@ -1049,14 +1047,14 @@ class AgentToolsListGroup(Adw.PreferencesGroup):
 
     def __init__(self):
         Adw.PreferencesGroup.__init__(self)
-        self.set_title(_('Tool library'))
+        self.set_title(_('Tool Library'))
         self.set_description(_(
             'Built-in presets cannot be removed. Add a custom tool to '
             'integrate other Agent CLIs.'))
 
         self.add_button = Gtk.Button.new_from_icon_name('list-add-symbolic')
-        self.add_button.set_tooltip_text(_('Add a custom tool'))
-        a11y.label_widget(self.add_button, _('Add a custom tool'))
+        self.add_button.set_tooltip_text(_('Add a Custom Tool'))
+        a11y.label_widget(self.add_button, _('Add a Custom Tool'))
         self.add_button.set_valign(Gtk.Align.CENTER)
         self.set_header_suffix(self.add_button)
 
@@ -1066,12 +1064,12 @@ class AgentToolsListPage(Adw.NavigationPage):
 
     def __init__(self, group):
         Adw.NavigationPage.__init__(self)
-        self.set_title(_('Agent tools'))
+        self.set_title(_('Agent Tools'))
 
         toolbar = Adw.ToolbarView()
         header = Adw.HeaderBar()
         header.set_show_back_button(True)
-        header.set_title_widget(Adw.WindowTitle(title=_('Agent tools')))
+        header.set_title_widget(Adw.WindowTitle(title=_('Agent Tools')))
         toolbar.add_top_bar(header)
 
         page = Adw.PreferencesPage()
@@ -1090,7 +1088,7 @@ class AddCustomToolDialog(object):
     def __init__(self, main_window):
         self.main_window = main_window
         self.view = Adw.Dialog()
-        self.view.set_title(_('Add custom tool'))
+        self.view.set_title(_('Add Custom Tool'))
         # 宽度 480 = §6.5 特例：三条单行 EntryRow 的窄表单，M 档 600 会把
         # 行拉成空条（长提示文案走 tooltip，不撑行宽）。高度 320：三行 +
         # 头尾控件。
@@ -1125,15 +1123,15 @@ class AddCustomToolDialog(object):
         content.append(group)
 
         self.name_entry = Adw.EntryRow()
-        self.name_entry.set_title(_('Tool name (unique)'))
+        self.name_entry.set_title(_('Tool Name (Unique)'))
         group.add(self.name_entry)
 
         self.exec_entry = Adw.EntryRow()
-        self.exec_entry.set_title(_('Executable (such as aider)'))
+        self.exec_entry.set_title(_('Executable (Such as aider)'))
         group.add(self.exec_entry)
 
         self.headed_entry = Adw.EntryRow()
-        self.headed_entry.set_title(_('Headed command template'))
+        self.headed_entry.set_title(_('Headed Command Template'))
         self.headed_entry.set_tooltip_text(
             _('Space-separated args. Use {prompt} / {file} / {cwd} as placeholders. '
               'Example: aider --message {prompt} --no-auto-commits. '

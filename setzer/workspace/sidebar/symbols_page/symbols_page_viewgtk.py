@@ -54,9 +54,9 @@ class SymbolsPageView(Gtk.Box):
         self.search_button.set_icon_name('edit-find-symbolic')
         self.search_button.set_can_focus(True)
         self.search_button.add_css_class('flat')
-        self.search_button.set_tooltip_text(_('Search symbols'))
+        self.search_button.set_tooltip_text(_('Search Symbols'))
         self.search_button.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('Search symbols')])
+            [Gtk.AccessibleProperty.LABEL], [_('Search Symbols')])
         self.toolbar.append(self.search_button)
 
         # 弹性隔断：把顶层面板切换器推到右侧（与 Document Structure 页同构）。

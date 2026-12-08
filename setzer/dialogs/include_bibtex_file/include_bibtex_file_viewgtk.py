@@ -70,7 +70,7 @@ class IncludeBibTeXFileView(DialogView):
         self.set_can_focus(False)
         self.headerbar.set_show_start_title_buttons(False)
         self.headerbar.set_show_end_title_buttons(False)
-        self.headerbar.set_title_widget(Adw.WindowTitle(title=_('Include BibTeX file')))
+        self.headerbar.set_title_widget(Adw.WindowTitle(title=_('Include BibTeX File')))
         self.topbox.set_size_request(400, -1)
 
         self.cancel_button = Gtk.Button.new_with_mnemonic(_('_Cancel'))
@@ -95,7 +95,7 @@ class IncludeBibTeXFileView(DialogView):
         self.content.append(self.bibtex_group)
 
         # 创建 ActionRow
-        self.action_row = Adw.ActionRow(title=_('BibTeX file to include'))
+        self.action_row = Adw.ActionRow(title=_('BibTeX File to Include'))
         self.bibtex_group.add(self.action_row)
 
         # 创建非扁平按钮（标准 Gtk.Button 默认就是非扁平的）
@@ -151,7 +151,7 @@ class IncludeBibTeXFileView(DialogView):
         # 与偏好设置页/文档向导的二进制选项行同款。
         natbib_group = Adw.PreferencesGroup()
         natbib_group.set_margin_top(18)
-        self.natbib_option = Adw.SwitchRow(title=_('Show bibliography styles for the \'natbib\' package'))
+        self.natbib_option = Adw.SwitchRow(title=_('Show Bibliography Styles for the \'natbib\' Package'))
         natbib_group.add(self.natbib_option)
         self.content.append(natbib_group)
 

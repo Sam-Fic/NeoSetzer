@@ -213,7 +213,7 @@ class AgentTerminalTabsTest(unittest.TestCase):
         session.purpose = 'commit'
         tabs = AgentTerminalTabs(FakeSessions([session]))
         page = tabs.tab_view.get_nth_page(0)
-        self.assertIn('Commit the checked files with AI', page.get_tooltip())
+        self.assertIn('Commit the Checked Files With AI', page.get_tooltip())
 
     def test_single_session_keeps_tab_visible(self):
         self.assertFalse(self.tabs.tab_bar.get_autohide())

@@ -402,7 +402,7 @@ def run_headed(tool_config, prompt, cwd, filename, terminal_cmd=None):
     tool_name = tool_config.get('name', 'agent')
     if needs_clipboard_fallback:
         return (True, _('Launched {} in terminal. Prompt copied to clipboard — paste it there.').format(tool_name))
-    return (True, _('Launched {} in terminal.').format(tool_name))
+    return (True, _('Launched {} in terminal').format(tool_name))
 
 
 def run_headed_bare(tool_config, cwd, terminal_cmd=None):
@@ -435,7 +435,7 @@ def run_headed_bare(tool_config, cwd, terminal_cmd=None):
     if not success:
         return (False, message)
 
-    return (True, _('Launched {} in terminal.').format(tool_name))
+    return (True, _('Launched {} in terminal').format(tool_name))
 
 
 def _(s):

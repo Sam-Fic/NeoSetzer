@@ -48,9 +48,7 @@ def format_whole_document_markup(text_words, header_words, outside_words):
     text_words/header_words/outside_words 可为 int 或 '?'（texcount
     缺失或解析失败时）。统一用 str() 转换，避免类型分支。
     '''
-    return _('The whole document has <b>{text_words}</b> words in text, '
-             '<b>{header_words}</b> words in headers and '
-             '<b>{outside_words}</b> words outside text (captions, ...).').format(
+    return _('The whole document has <b>{text_words}</b> words in text, <b>{header_words}</b> words in headers and <b>{outside_words}</b> words outside text (captions, ...)').format(
         text_words=str(text_words),
         header_words=str(header_words),
         outside_words=str(outside_words),
@@ -59,9 +57,7 @@ def format_whole_document_markup(text_words, header_words, outside_words):
 
 def format_current_file_markup(displayname, text_words, header_words, outside_words):
     '''当前文件的统计文案（Pango markup）。'''
-    return _('{file} has <b>{text_words}</b> words in text, '
-             '<b>{header_words}</b> words in headers and '
-             '<b>{outside_words}</b> words outside text (captions, ...).').format(
+    return _('{file} has <b>{text_words}</b> words in text, <b>{header_words}</b> words in headers and <b>{outside_words}</b> words outside text (captions, ...)').format(
         file=displayname,
         text_words=str(text_words),
         header_words=str(header_words),
@@ -76,9 +72,7 @@ def format_chars_lines_markup_whole(chars, chars_no_spaces, lines):
     字符数更贴近「字数」概念。chars 含所有字符（含空白），chars_no_spaces
     排除空格/制表/换行。lines 为逻辑行数。
     '''
-    return _('The whole document has <b>{chars}</b> characters '
-             '(<b>{chars_no_spaces}</b> excluding whitespace) '
-             'and <b>{lines}</b> lines.').format(
+    return _('The whole document has <b>{chars}</b> characters (<b>{chars_no_spaces}</b> excluding whitespace) and <b>{lines}</b> lines').format(
         chars=str(chars),
         chars_no_spaces=str(chars_no_spaces),
         lines=str(lines),
@@ -87,9 +81,7 @@ def format_chars_lines_markup_whole(chars, chars_no_spaces, lines):
 
 def format_chars_lines_markup_current(displayname, chars, chars_no_spaces, lines):
     '''当前文件的字符数/行数（Pango markup）。'''
-    return _('{file} has <b>{chars}</b> characters '
-              '(<b>{chars_no_spaces}</b> excluding whitespace) '
-              'and <b>{lines}</b> lines.').format(
+    return _('{file} has <b>{chars}</b> characters (<b>{chars_no_spaces}</b> excluding whitespace) and <b>{lines}</b> lines').format(
         file=displayname,
         chars=str(chars),
         chars_no_spaces=str(chars_no_spaces),
@@ -103,8 +95,7 @@ def format_selection_markup(words, chars, chars_no_spaces):
     words 按空白分割计数（对 CJK 不完美但与多数编辑器一致）；
     chars 含所有字符，chars_no_spaces 排除空白。CJK 用户主要看 chars。
     '''
-    return _('Selection: <b>{words}</b> words, <b>{chars}</b> characters '
-             '(<b>{chars_no_spaces}</b> excluding whitespace).').format(
+    return _('Selection: <b>{words}</b> words, <b>{chars}</b> characters (<b>{chars_no_spaces}</b> excluding whitespace)').format(
         words=str(words),
         chars=str(chars),
         chars_no_spaces=str(chars_no_spaces),

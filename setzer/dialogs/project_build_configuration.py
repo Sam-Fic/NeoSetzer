@@ -123,7 +123,7 @@ class ProjectBuildConfigurationDialog():
         is_active = self.selected_name == self.active_name
         self.view.active_button.set_sensitive(not is_active)
         self.view.active_button.set_label(
-            _('Active') if is_active else _('Set active'))
+            _('Active') if is_active else _('Set Active'))
 
     def _select_profile(self, name):
         # 切换前先把当前选中 profile 的 UI 改动写回，避免编辑 A 后切到 B 时
@@ -175,17 +175,17 @@ class ProjectBuildConfigurationDialog():
         # 行内操作按钮：Adwaita 标准符号图标（go-up/down + window-close），
         # flat 无边框样式与 page_build_system 的行内删除按钮一致。
         up = Gtk.Button(icon_name='go-up-symbolic')
-        up.set_tooltip_text(_('Move up'))
-        up.update_property([Gtk.AccessibleProperty.LABEL], [_('Move up')])
+        up.set_tooltip_text(_('Move Up'))
+        up.update_property([Gtk.AccessibleProperty.LABEL], [_('Move Up')])
         up.connect('clicked', lambda b: self._move_task(profile, position, -1))
         down = Gtk.Button(icon_name='go-down-symbolic')
-        down.set_tooltip_text(_('Move down'))
-        down.update_property([Gtk.AccessibleProperty.LABEL], [_('Move down')])
+        down.set_tooltip_text(_('Move Down'))
+        down.update_property([Gtk.AccessibleProperty.LABEL], [_('Move Down')])
         down.connect('clicked', lambda b: self._move_task(profile, position, 1))
         remove = Gtk.Button(icon_name='window-close-symbolic')
         remove.add_css_class('destructive-action')
-        remove.set_tooltip_text(_('Remove task'))
-        remove.update_property([Gtk.AccessibleProperty.LABEL], [_('Remove task')])
+        remove.set_tooltip_text(_('Remove Task'))
+        remove.update_property([Gtk.AccessibleProperty.LABEL], [_('Remove Task')])
         remove.connect('clicked', lambda b: self._remove_task(profile, position))
         for button in (up, down, remove):
             button.set_has_frame(False)
@@ -257,7 +257,7 @@ class ProjectBuildConfigurationDialog():
             return
         existing = {p['name'] for p in self.profiles}
         if new_name in existing:
-            self.view.show_message(_('A profile with this name already exists.'))
+            self.view.show_message(_('A profile with this name already exists'))
             return
         profile = self._selected_profile()
         old_name = profile['name']

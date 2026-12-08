@@ -57,13 +57,13 @@ class SearchHistoryPopup(Gtk.Popover):
         header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
         header.set_spacing(6)
 
-        title = Gtk.Label(label=_('Search history'))
+        title = Gtk.Label(label=_('Search History'))
         title.set_halign(Gtk.Align.START)
         title.set_hexpand(True)
         title.add_css_class('heading')
         header.append(title)
 
-        self._clear_button = Gtk.Button(label=_('Clear history'))
+        self._clear_button = Gtk.Button(label=_('Clear History'))
         self._clear_button.add_css_class('flat')
         self._clear_button.add_css_class('destructive-action')
         self._clear_button.set_valign(Gtk.Align.CENTER)
@@ -94,7 +94,7 @@ class SearchHistoryPopup(Gtk.Popover):
         self._empty_status = Adw.StatusPage()
         self._empty_status.add_css_class('compact')
         self._empty_status.set_icon_name('document-open-recent-symbolic')
-        self._empty_status.set_title(_('No history'))
+        self._empty_status.set_title(_('No History'))
         self._empty_status.set_visible(False)
         content.append(self._empty_status)
 
@@ -161,9 +161,9 @@ class SearchHistoryPopup(Gtk.Popover):
         delete_btn.set_icon_name('window-close-symbolic')
         delete_btn.add_css_class('flat')
         delete_btn.set_can_focus(True)
-        delete_btn.set_tooltip_text(_('Remove from history'))
+        delete_btn.set_tooltip_text(_('Remove From History'))
         delete_btn.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('Remove from history')])
+            [Gtk.AccessibleProperty.LABEL], [_('Remove From History')])
         # suffix 盒子默认纵向 fill，会把按钮拉伸到整行高，悬停背景变成
         # 高条；valign=CENTER + 正方形 size_request 让悬停区域是方块。
         delete_btn.set_valign(Gtk.Align.CENTER)

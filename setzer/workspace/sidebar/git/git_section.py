@@ -339,10 +339,10 @@ class GitSection(object):
         有仓库；前三层不满足时分别给 Unavailable / No Document / Init
         空状态，而不是留白。'''
         if not git_available():
-            self.view.show_unavailable(_('The git executable was not found in PATH.'))
+            self.view.show_unavailable(_('The git executable was not found in PATH'))
             return
         if not self.settings.get_value('preferences', 'git_integration'):
-            self.view.show_unavailable(_('Git integration is disabled in Preferences.'))
+            self.view.show_unavailable(_('Git integration is disabled in Preferences'))
             return
         if self.document is None or self.document.get_filename() is None:
             self.view.show_no_document()
@@ -382,8 +382,8 @@ class GitSection(object):
             has_remote and bool(state['branch'])
             and (bool(state['ahead']) or not has_upstream))
         self.view.button_push.set_tooltip_text(
-            _('Push commits to the remote') if has_remote
-            else _('No remote repository is set up for this project.'))
+            _('Push Commits to the Remote') if has_remote
+            else _('No remote repository is set up for this project'))
 
         # 拉取需要 upstream：没有它 git pull 只会吐 "no tracking information"。
         # 先把按钮灰掉，并指向「先推送一次」这条唯一出路。
@@ -391,7 +391,7 @@ class GitSection(object):
         self.view.button_pull.set_tooltip_text(
             _('Update this branch from the remote (fast-forward only)')
             if has_upstream
-            else _('Push this branch once to set its upstream, then you can pull.'))
+            else _('Push this branch once to set its upstream, then you can pull'))
 
         # 改动文件行（勾选状态跨刷新保留，新文件按 untracked 默认值）。
         self._populate_changes(state['changed_files'])
@@ -766,8 +766,7 @@ class GitSection(object):
                 or getattr(document, 'build_system', None) is None):
             # PDF diff 没排出来 / 排出来无可见差异：报一条说明并兜底文本 diff
             # （文本 diff 一定能呈现该文件的改动，哪怕是纯注释级的）。
-            self.show_error(_('Could not render a PDF diff — showing the text diff '
-                              'instead.'))
+            self.show_error(_('Could not render a PDF diff — showing the text diff instead'))
             self._show_text_diff(entry)
             return
         # 与 DiffReview 相同的后处理：移动段落配对 + 块指纹，使 Git 页的
@@ -824,7 +823,7 @@ class GitSection(object):
             return
         full_path = os.path.join(self.repo.root, entry['path'])
         dialog = Adw.AlertDialog()
-        dialog.set_heading(_('Discard changes in %s?') % entry['path'])
+        dialog.set_heading(_('Discard Changes in %s?') % entry['path'])
         if entry['untracked']:
             dialog.set_body(_('%s\n\nThis untracked file will be deleted permanently.')
                             % full_path)
@@ -1004,7 +1003,7 @@ class GitSection(object):
     def do_push(self):
         state = self.repo.state
         if state['branch'] is None:
-            self.show_error(_('Nothing to push: this branch has no commits yet.'))
+            self.show_error(_('Nothing to push: this branch has no commits yet'))
             return
         self.show_error(None)
         self.view.button_push.set_sensitive(False)

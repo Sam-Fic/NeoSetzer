@@ -35,7 +35,7 @@ class DocumentStatsView(Gtk.Box):
         self.set_margin_start(10)  # --setzer-spacing-edge
         self.set_margin_end(10)
 
-        description = Gtk.Label(label=_('These counts are updated after the document is saved.'))
+        description = Gtk.Label(label=_('These counts are updated after the document is saved'))
         description.set_wrap(True)
         description.set_xalign(0)
         description.add_css_class('dimmed')

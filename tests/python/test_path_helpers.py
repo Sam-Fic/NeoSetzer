@@ -23,6 +23,7 @@ get_relative_path 的三个调用方语义都是「产出一段能直接粘贴�
 
 import os
 import unittest
+from datetime import date
 from unittest import mock
 
 import setzer.helpers.path as path_helpers
@@ -74,6 +75,99 @@ class GetRelativePathTest(unittest.TestCase):
         with mock.patch('setzer.helpers.path.os.path.relpath',
                         side_effect=ValueError('path is on mount D:, start on mount C:')):
             self.assertEqual(path_helpers.get_relative_path(filename, '/tmp/proj'), filename)
+
+
+class MakeDefaultSaveNameTest(unittest.TestCase):
+
+    def test_latex_uses_date_and_label(self):
+        self.assertEqual(
+            path_helpers.make_default_save_name(
+                'Untitled Document 1', 'latex', date(2026, 12, 8)),
+            '2026_12_08_Untitled_Document_1.tex')
+
+    def test_bibtex_and_typst_extensions(self):
+        self.assertEqual(
+            path_helpers.make_default_save_name(
+                'Untitled Document 2', 'bibtex', date(2026, 12, 8)),
+            '2026_12_08_Untitled_Document_2.bib')
+        self.assertEqual(
+            path_helpers.make_default_save_name(
+                'Untitled Document 3', 'typst', date(2026, 12, 8)),
+            '2026_12_08_Untitled_Document_3.typ')
+
+    def test_empty_display_name_falls_back_to_untitled(self):
+        self.assertEqual(
+            path_helpers.make_default_save_name('', 'latex', date(2026, 12, 8)),
+            '2026_12_08_Untitled.tex')
+
+    def test_recovered_full_path_display_name_uses_basename(self):
+        # 自动保存恢复可能把已保存文档的完整路径写回 displayname。
+        self.assertEqual(
+            path_helpers.make_default_save_name(
+                '/home/sam/paper.tex', 'latex', date(2026, 12, 8)),
+            '2026_12_08_paper.tex')
+
+    def test_cjk_label_is_preserved(self):
+        self.assertEqual(
+            path_helpers.make_default_save_name(
+                '未命名文档 1', 'latex', date(2026, 12, 8)),
+            '2026_12_08_未命名文档_1.tex')
+
+    def test_leading_dot_cannot_create_hidden_file(self):
+        self.assertEqual(
+            path_helpers.make_default_save_name(
+                '.hidden', 'latex', date(2026, 12, 8)),
+            '2026_12_08_hidden.tex')
+
+    def test_spaces_and_punctuation_become_underscores(self):
+        self.assertEqual(
+            path_helpers.make_default_save_name(
+                'My Draft: v1', 'latex', date(2026, 12, 8)),
+            '2026_12_08_My_Draft_v1.tex')
+
+    def test_unknown_document_type_has_no_date_or_extension(self):
+        self.assertEqual(
+            path_helpers.make_default_save_name(
+                'Notes', 'other', date(2026, 12, 8)),
+            'Notes')
+
+
+class EnsureSaveExtensionTest(unittest.TestCase):
+
+    def test_missing_extension_is_appended(self):
+        self.assertEqual(
+            path_helpers.ensure_save_extension('/tmp/paper', 'latex'),
+            '/tmp/paper.tex')
+        self.assertEqual(
+            path_helpers.ensure_save_extension('/tmp/refs', 'bibtex'),
+            '/tmp/refs.bib')
+        self.assertEqual(
+            path_helpers.ensure_save_extension('/tmp/main', 'typst'),
+            '/tmp/main.typ')
+
+    def test_existing_extension_is_kept(self):
+        self.assertEqual(
+            path_helpers.ensure_save_extension('/tmp/paper.tex', 'latex'),
+            '/tmp/paper.tex')
+        self.assertEqual(
+            path_helpers.ensure_save_extension('/tmp/paper.TEX', 'latex'),
+            '/tmp/paper.TEX')
+
+    def test_explicit_other_extension_is_respected(self):
+        self.assertEqual(
+            path_helpers.ensure_save_extension('/tmp/paper.sty', 'latex'),
+            '/tmp/paper.sty')
+
+    def test_trailing_dot_is_replaced(self):
+        self.assertEqual(
+            path_helpers.ensure_save_extension('/tmp/paper.', 'latex'),
+            '/tmp/paper.tex')
+
+    def test_none_and_unknown_type_are_safe(self):
+        self.assertIsNone(path_helpers.ensure_save_extension(None, 'latex'))
+        self.assertEqual(
+            path_helpers.ensure_save_extension('/tmp/notes', 'other'),
+            '/tmp/notes')
 
 
 if __name__ == '__main__':

@@ -64,9 +64,9 @@ class SearchBar(Gtk.SearchBar):
         self.replace_mode_button.set_child(Gtk.Image(icon_name='go-next-symbolic'))
         self.replace_mode_button.set_can_focus(True)
         self.replace_mode_button.add_css_class('flat')
-        self.replace_mode_button.set_tooltip_text(_('Search and replace'))
+        self.replace_mode_button.set_tooltip_text(_('Search and Replace'))
         self.replace_mode_button.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('Search and replace')])
+            [Gtk.AccessibleProperty.LABEL], [_('Search and Replace')])
         self.replace_mode_button.connect('notify::active', self._on_replace_mode_active_notify)
         self.find_row.append(self.replace_mode_button)
 
@@ -108,9 +108,9 @@ class SearchBar(Gtk.SearchBar):
         self.case_toggle.set_hexpand(False)
         self.case_toggle.add_css_class('flat')
         self.case_toggle.add_css_class('search-toggle')
-        self.case_toggle.set_tooltip_text(_('Match case'))
+        self.case_toggle.set_tooltip_text(_('Match Case'))
         self.case_toggle.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('Match case')])
+            [Gtk.AccessibleProperty.LABEL], [_('Match Case')])
         options_box.append(self.case_toggle)
 
         self.regex_toggle = Gtk.ToggleButton()
@@ -119,9 +119,9 @@ class SearchBar(Gtk.SearchBar):
         self.regex_toggle.set_hexpand(False)
         self.regex_toggle.add_css_class('flat')
         self.regex_toggle.add_css_class('search-toggle')
-        self.regex_toggle.set_tooltip_text(_('Use regular expressions'))
+        self.regex_toggle.set_tooltip_text(_('Use Regular Expressions'))
         self.regex_toggle.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('Use regular expressions')])
+            [Gtk.AccessibleProperty.LABEL], [_('Use Regular Expressions')])
         options_box.append(self.regex_toggle)
 
         self.word_toggle = Gtk.ToggleButton()
@@ -130,9 +130,9 @@ class SearchBar(Gtk.SearchBar):
         self.word_toggle.set_hexpand(False)
         self.word_toggle.add_css_class('flat')
         self.word_toggle.add_css_class('search-toggle')
-        self.word_toggle.set_tooltip_text(_('Match entire word'))
+        self.word_toggle.set_tooltip_text(_('Match Entire Word'))
         self.word_toggle.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('Match entire word')])
+            [Gtk.AccessibleProperty.LABEL], [_('Match Entire Word')])
         options_box.append(self.word_toggle)
 
         # --- overflow menu (⋮): preserve-case / search-in-selection / history ---
@@ -145,9 +145,9 @@ class SearchBar(Gtk.SearchBar):
         self.more_button.set_icon_name('view-more-symbolic')
         self.more_button.set_can_focus(True)
         self.more_button.add_css_class('flat')
-        self.more_button.set_tooltip_text(_('More options'))
+        self.more_button.set_tooltip_text(_('More Options'))
         self.more_button.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('More options')])
+            [Gtk.AccessibleProperty.LABEL], [_('More Options')])
         self._init_more_menu()
         options_box.append(self.more_button)
 
@@ -155,24 +155,24 @@ class SearchBar(Gtk.SearchBar):
 
         self.prev_button = Gtk.Button(icon_name='go-up-symbolic')
         self.prev_button.set_can_focus(True)
-        shortcut_tooltips.set_tooltip(self.prev_button, _('Previous result'), 'find_previous')
+        shortcut_tooltips.set_tooltip(self.prev_button, _('Previous Result'), 'find_previous')
         self.prev_button.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('Previous result')])
+            [Gtk.AccessibleProperty.LABEL], [_('Previous Result')])
         self.find_row.append(self.prev_button)
 
         self.next_button = Gtk.Button(icon_name='go-down-symbolic')
         self.next_button.set_can_focus(True)
-        shortcut_tooltips.set_tooltip(self.next_button, _('Next result'), 'find_next')
+        shortcut_tooltips.set_tooltip(self.next_button, _('Next Result'), 'find_next')
         self.next_button.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('Next result')])
+            [Gtk.AccessibleProperty.LABEL], [_('Next Result')])
         self.find_row.append(self.next_button)
 
         self.close_button = Gtk.Button(icon_name='window-close-symbolic')
         self.close_button.add_css_class('flat')
         self.close_button.set_can_focus(True)
-        self.close_button.set_tooltip_text(_('Close search') + ' (Esc)')
+        self.close_button.set_tooltip_text(_('Close Search') + ' (Esc)')
         self.close_button.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('Close search')])
+            [Gtk.AccessibleProperty.LABEL], [_('Close Search')])
         self.find_row.append(self.close_button)
 
         content.append(self.find_row)
@@ -197,9 +197,9 @@ class SearchBar(Gtk.SearchBar):
         self.replace_history_button.set_icon_name('document-open-recent-symbolic')
         self.replace_history_button.set_can_focus(True)
         self.replace_history_button.add_css_class('flat')
-        self.replace_history_button.set_tooltip_text(_('Replacement history'))
+        self.replace_history_button.set_tooltip_text(_('Replacement History'))
         self.replace_history_button.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('Replacement history')])
+            [Gtk.AccessibleProperty.LABEL], [_('Replacement History')])
         self.replace_history_popup = SearchHistoryPopup()
         self.replace_history_popup.set_parent(self.replace_history_button)
         self.replace_history_button.connect('clicked', self._on_replace_history_button_clicked)
@@ -252,7 +252,7 @@ class SearchBar(Gtk.SearchBar):
     def set_replace_all_scope(self, scoped):
         '''选区模式改按钮文案：不再暗示会替换全文。'''
         self.replace_all_button.set_label(
-            _('Replace selection') if scoped else _('Replace All'))
+            _('Replace Selection') if scoped else _('Replace All'))
 
     def _init_more_menu(self):
         '''构建 ⋮ 按钮的 Gio.Menu 与 action 组。
@@ -291,13 +291,13 @@ class SearchBar(Gtk.SearchBar):
 
         section_options = Gio.Menu()
         section_options.append_item(make_item(
-            _('Preserve case'), 'preserve-case', 'keyboard-caps-lock-wide-symbolic'))
+            _('Preserve Case'), 'preserve-case', 'keyboard-caps-lock-wide-symbolic'))
         section_options.append_item(make_item(
-            _('Search in selection'), 'selection', 'edit-select-all-symbolic'))
+            _('Search in Selection'), 'selection', 'edit-select-all-symbolic'))
 
         section_history = Gio.Menu()
         section_history.append_item(make_item(
-            _('Search history'), 'history', 'document-open-recent-symbolic'))
+            _('Search History'), 'history', 'document-open-recent-symbolic'))
 
         menu = Gio.Menu()
         menu.append_section(None, section_options)

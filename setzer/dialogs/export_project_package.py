@@ -21,13 +21,13 @@ class ExportProjectPackageDialog:
 
     def run(self, document):
         if document is None or document.get_filename() is None:
-            self._show_toast(_('Save a LaTeX document before exporting its project.'))
+            self._show_toast(_('Save a LaTeX document before exporting its project'))
             return
         self.exporter = ProjectPackageExporter(document.get_filename())
         self.plan = self.exporter.create_plan()
         if self.plan.missing_files:
             self._show_toast(
-                _('Project package will record {count} missing dependency file(s).').format(
+                _('Project package will record {count} missing dependency file(s)').format(
                     count=len(self.plan.missing_files)))
         dialog = Gtk.FileDialog()
         dialog.set_modal(True)
@@ -54,7 +54,7 @@ class ExportProjectPackageDialog:
         try:
             self.exporter.export(destination.get_path(), self.plan)
         except FileExistsError:
-            self._show_toast(_('A file with that name already exists; choose a new name.'))
+            self._show_toast(_('A file with that name already exists; choose a new name'))
         except Exception as error:
             self._show_toast(_('Could not export project package: {error}').format(
                 error=str(error)))

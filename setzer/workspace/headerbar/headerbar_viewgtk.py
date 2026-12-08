@@ -63,10 +63,10 @@ class HeaderBar(object):
         self.sidebar_toggle = Gtk.ToggleButton()
         self.sidebar_toggle.set_child(Gtk.Image(icon_name='sidebar-show-symbolic'))
         # tooltip 中的快捷键随设置动态渲染（F9 为 GNOME 约定的左侧栏开关）
-        shortcut_tooltips.set_tooltip(self.sidebar_toggle, _('Toggle left sidebar (Document Structure / Symbols)'), 'sidebar_left')
+        shortcut_tooltips.set_tooltip(self.sidebar_toggle, _('Toggle Left Sidebar (Document Structure / Symbols)'), 'sidebar_left')
         self.sidebar_toggle.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            [_('Toggle left sidebar (Document Structure / Symbols)')])
+            [_('Toggle Left Sidebar (Document Structure / Symbols)')])
 
         self.widget.pack_start(self.sidebar_toggle)
 
@@ -74,9 +74,9 @@ class HeaderBar(object):
         # 最近文档已融合进标题栏大标题的 DocumentSwitcher 对话框中。
         self.open_document_button = Gtk.Button()
         self.open_document_button.set_child(Gtk.Image(icon_name='document-open-symbolic'))
-        shortcut_tooltips.set_tooltip(self.open_document_button, _('Open a document'), 'open_document')
+        shortcut_tooltips.set_tooltip(self.open_document_button, _('Open a Document'), 'open_document')
         self.open_document_button.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('Open a document')])
+            [Gtk.AccessibleProperty.LABEL], [_('Open a Document')])
         self.open_document_button.set_action_name('win.open-document-dialog')
 
         # 新建文档不再占用顶栏：LaTeX / BibTeX / 模板三种入口统一收进
@@ -92,9 +92,9 @@ class HeaderBar(object):
         self.agent_terminal_button = Gtk.Button()
         self.agent_terminal_icon = Gtk.Image(icon_name='ai-slop-symbolic')
         self.agent_terminal_button.set_child(self.agent_terminal_icon)
-        self.agent_terminal_button.set_tooltip_text(_('Open AI agent in terminal'))
+        self.agent_terminal_button.set_tooltip_text(_('Open AI Agent in Terminal'))
         self.agent_terminal_button.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('Open AI agent in terminal')])
+            [Gtk.AccessibleProperty.LABEL], [_('Open AI Agent in Terminal')])
         self.agent_terminal_button.add_css_class('flat')
         self.agent_terminal_button.set_visible(False)
         # AI 按钮：左侧组最右位（pack_start 按调用顺序从左到右排列）。
@@ -108,10 +108,10 @@ class HeaderBar(object):
         self.preview_help_toggle = Gtk.ToggleButton()
         self.preview_help_toggle.set_child(Gtk.Image(icon_name='sidebar-show-right-symbolic'))
         # Shift+F9 为 GNOME 约定的右侧栏开关（Shift 反转/扩展 F9）
-        shortcut_tooltips.set_tooltip(self.preview_help_toggle, _('Toggle right sidebar (PDF Preview / Help)'), 'sidebar_right')
+        shortcut_tooltips.set_tooltip(self.preview_help_toggle, _('Toggle Right Sidebar (PDF Preview / Help)'), 'sidebar_right')
         self.preview_help_toggle.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            [_('Toggle right sidebar (PDF Preview / Help)')])
+            [_('Toggle Right Sidebar (PDF Preview / Help)')])
 
         # Build log 按钮（标题栏副本）：仅在用户关闭 Shortcuts Bar
         # （Preferences → Editor → Show Shortcuts Bar = False）时显示，
@@ -119,9 +119,9 @@ class HeaderBar(object):
         # shortcutsbar 内的同名按钮完全一致，由 HeaderBar presenter 同步。
         self.build_log_toggle = Gtk.ToggleButton()
         self.build_log_toggle.set_child(Gtk.Image(icon_name='build-log-symbolic'))
-        shortcut_tooltips.set_tooltip(self.build_log_toggle, _('Build log'), 'build_log')
+        shortcut_tooltips.set_tooltip(self.build_log_toggle, _('Build Log'), 'build_log')
         self.build_log_toggle.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('Build log')])
+            [Gtk.AccessibleProperty.LABEL], [_('Build Log')])
 
         # 默认隐藏；HeaderBar presenter 根据 show_shortcuts_bar 显隐。
         self.build_log_toggle.set_visible(False)
@@ -155,7 +155,7 @@ class HeaderBar(object):
 
         self.center_button = Gtk.Button()
         self.center_button.add_css_class('header-document-title')
-        shortcut_tooltips.set_tooltip(self.center_button, _('Show open documents'), 'show_open_docs')
+        shortcut_tooltips.set_tooltip(self.center_button, _('Show Open Documents'), 'show_open_docs')
         self.center_button.set_halign(Gtk.Align.CENTER)
         self.center_button.set_child(self.center_box)
         self.center_button.add_css_class('flat')

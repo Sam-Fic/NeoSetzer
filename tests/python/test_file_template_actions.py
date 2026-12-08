@@ -201,7 +201,7 @@ class TestFileTemplateActions(unittest.TestCase):
         _COPY_FILE_TEMPLATE.assert_not_called()
         self.workspace.open_document_by_filename.assert_not_called()
         self.actions._show_file_template_toast.assert_called_once_with(
-            'The selected destination is not a local file.')
+            'The selected destination is not a local file')
 
     def test_copy_error_is_reported_without_opening_document(self):
         _COPY_FILE_TEMPLATE.side_effect = FileTemplateError('destination exists')

@@ -74,8 +74,8 @@ class TextMenu(GioMenuBuilder):
         # text alignment submenu
         self.add_page('text_alignment', _('Alignment'))
         self.add_before_after_item('text_alignment', _('Centered'), ['\\begin{center}\n\t', '\n\\end{center}'], icon='format-justify-center-symbolic')
-        self.add_before_after_item('text_alignment', _('Left-aligned'), ['\\begin{flushleft}\n\t', '\n\\end{flushleft}'], icon='format-justify-left-symbolic')
-        self.add_before_after_item('text_alignment', _('Right-aligned'), ['\\begin{flushright}\n\t', '\n\\end{flushright}'], icon='format-justify-right-symbolic')
+        self.add_before_after_item('text_alignment', _('Left-Aligned'), ['\\begin{flushleft}\n\t', '\n\\end{flushleft}'], icon='format-justify-left-symbolic')
+        self.add_before_after_item('text_alignment', _('Right-Aligned'), ['\\begin{flushright}\n\t', '\n\\end{flushright}'], icon='format-justify-right-symbolic')
 
         # vertical spacing submenu
         self.add_page('vertical_spacing', _('Vertical Spacing'))
@@ -123,7 +123,7 @@ class TextMenu(GioMenuBuilder):
         self.add_page('list_environments', _('List Environments'))
         self.add_before_after_item('list_environments', _('Bulleted List') + ' (itemize)', ['\\begin{itemize}\n\t', '\n\\end{itemize}'])
         self.add_before_after_item('list_environments', _('Numbered List') + ' (enumerate)', ['\\begin{enumerate}\n\t', '\n\\end{enumerate}'])
-        self.add_before_after_item('list_environments', _('List with Bold Labels') + ' (description)', ['\\begin{description}\n\t', '\n\\end{description}'])
+        self.add_before_after_item('list_environments', _('List With Bold Labels') + ' (description)', ['\\begin{description}\n\t', '\n\\end{description}'])
         self.add_separator('list_environments')
         self.add_insert_symbol_item('list_environments', _('List Item'), ['\\item •'], shortcut=key('list_item'))
 

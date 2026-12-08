@@ -57,7 +57,7 @@ def confirm_diff_revert(parent, revert_info, on_confirmed):
     '''撤销前的统一确认；详情弹窗与右键菜单共用，避免文案漂移。'''
     revert_info = revert_info or {}
     confirm = Adw.AlertDialog()
-    confirm.set_heading(_('Revert this change?'))
+    confirm.set_heading(_('Revert This Change?'))
     path = revert_info.get('path') or ''
     if not revert_info.get('undoable', True):
         body = (_('The earlier text will be written to {} on disk. This '
@@ -259,7 +259,7 @@ class DiffChangeDialog(Adw.Dialog):
             return False
         card.remove(placeholder)
         if not path or not os.path.isfile(path):
-            label = Gtk.Label(label=_('No typeset crop available'))
+            label = Gtk.Label(label=_('No Typeset Crop Available'))
             label.add_css_class('caption')
             label.add_css_class('dimmed')
             label.set_margin_top(12)

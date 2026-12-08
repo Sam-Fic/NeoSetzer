@@ -187,9 +187,9 @@ class ContextMenu(Observable):
         view_section = Gio.Menu()
         view_section.append_item(_action_item(_('Rotate Clockwise'), 'win.preview-rotate-cw'))
         view_section.append_item(_action_item(_('Rotate Counterclockwise'), 'win.preview-rotate-ccw'))
-        view_section.append_item(_action_item(_('Match theme colors'), 'win.preview-recolor'))
+        view_section.append_item(_action_item(_('Match Theme Colors'), 'win.preview-recolor'))
         view_section.append_item(_action_item(
-            _('Open in external PDF viewer'), 'win.preview-open-external-viewer'))
+            _('Open in External PDF Viewer'), 'win.preview-open-external-viewer'))
         model.append_section(None, view_section)
 
         # Show Source.
@@ -206,30 +206,30 @@ class ContextMenu(Observable):
         if diff_change is not None:
             change_section = Gio.Menu()
             change_section.append_item(_action_item(
-                _('Review this change…'), 'win.preview-diff-review-change'))
+                _('Review This Change…'), 'win.preview-diff-review-change'))
             if diff_change.get('block_id'):
                 change_section.append_item(_action_item(
-                    _('Accept this change'), 'win.preview-diff-accept-change'))
+                    _('Accept This Change'), 'win.preview-diff-accept-change'))
             controller = getattr(self.preview, 'controller', None)
             can_revert = getattr(controller, 'can_revert_diff_change', None)
             if callable(can_revert) and can_revert(diff_change):
                 change_section.append_item(_action_item(
-                    _('Revert this change…'), 'win.preview-diff-revert-change'))
+                    _('Revert This Change…'), 'win.preview-diff-revert-change'))
             model.append_section(None, change_section)
 
         visible = self.preview.visible_diff_rectangles()
         if visible:
             nav_section = Gio.Menu()
             nav_section.append_item(_action_item(
-                _('Previous change'), 'win.preview-diff-previous-change'))
+                _('Previous Change'), 'win.preview-diff-previous-change'))
             nav_section.append_item(_action_item(
-                _('Next change'), 'win.preview-diff-next-change'))
+                _('Next Change'), 'win.preview-diff-next-change'))
             model.append_section(None, nav_section)
 
         diff_section = Gio.Menu()
         diff_section.append_item(_action_item(_('Refresh Diff'), 'win.diff-refresh'))
         diff_section.append_item(_action_item(
-            _('Show current PDF'), 'win.preview-diff-show-current'))
+            _('Show Current PDF'), 'win.preview-diff-show-current'))
         model.append_section(None, diff_section)
 
         if link is not None:

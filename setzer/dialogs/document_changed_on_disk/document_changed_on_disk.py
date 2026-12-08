@@ -40,10 +40,10 @@ class DocumentChangedOnDiskDialog(object):
 
     def setup(self, document):
         self.view = Adw.AlertDialog(
-            heading=_('Document "{document}" has changed on disk.').format(document=document.get_displayname()),
+            heading=_('Document "{document}" has changed on disk').format(document=document.get_displayname()),
             body=_('Should NeoSetzer reload it now? Reloading will discard your unsaved changes.'))
-        self.view.add_response('keep', _('Keep the current Version'))
-        self.view.add_response('reload', _('Reload from Disk'))
+        self.view.add_response('keep', _('Keep the Current Version'))
+        self.view.add_response('reload', _('Reload From Disk'))
         self.view.set_response_appearance('reload', Adw.ResponseAppearance.DESTRUCTIVE)
         self.view.set_default_response('keep')
         self.view.set_close_response('keep')

@@ -94,8 +94,8 @@ class UpdatePageDialog(Adw.Dialog):
         # 结论；「检查网络」是可行动信息，且不与「Try Again」按钮重复。
         self._set_state(
             'dialog-error-symbolic',
-            _('Could not check for updates'),
-            _('Check your internet connection.'))
+            _('Could Not Check for Updates'),
+            _('Check your internet connection'))
         self._add_error_buttons()
 
     def _build(self):
@@ -219,5 +219,5 @@ class UpdatePageDialog(Adw.Dialog):
         # 走 uri_launcher：沙盒里 Gio.AppInfo 看不到宿主的浏览器。
         opened = uri_launcher.open_uri(self._url, self)
         if not opened:
-            toast.show(_('Could not open the releases page.'), timeout=5,
+            toast.show(_('Could not open the releases page'), timeout=5,
                        overlay=self.toast_overlay)

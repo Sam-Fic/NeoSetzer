@@ -328,7 +328,7 @@ class TypstWebPreview(Observable):
             return False
         filename = self._filename()
         if filename is None:
-            self.view.show_placeholder(_('Save the document to see its preview.'))
+            self.view.show_placeholder(_('Save the document to see its preview'))
             return False
         if self._loaded_url is not None:
             if not HAS_WEBKIT:
@@ -345,7 +345,7 @@ class TypstWebPreview(Observable):
                 target = None
             if target is not None and target is not self.document:
                 self.view.show_placeholder(
-                    _('The preview follows the active document.'))
+                    _('The preview follows the active document'))
                 return False
         session = self._session()
         if session is None or not session.ready:
@@ -387,7 +387,7 @@ class TypstWebPreview(Observable):
             port = result.get('dataPlanePort')
         if not port:
             self.view.show_placeholder(
-                _('Tinymist could not start the preview.'))
+                _('Tinymist could not start the preview'))
             return
         self._port = port
         self._pending_url = 'http://127.0.0.1:%d/' % port
@@ -417,7 +417,7 @@ class TypstWebPreview(Observable):
             message = _('This build has no embedded WebKit. The Typst preview opens in your browser.')
             # 本应用的 Typst 支持是附带功能，为它编 150 MB 的 WebKit 不划算，
             # 重度用户直接推荐专用编辑器。
-            link = _('For serious Typst work, use <a href="https://flathub.org/apps/net.trowell.typesetter">Typesetter</a> — a dedicated Typst editor.')
+            link = _('For serious Typst work, use <a href="https://flathub.org/apps/net.trowell.typesetter">Typesetter</a> — a dedicated Typst editor')
         else:
             message = _('WebKit is not installed, so the Typst preview opens in your browser. Install gir1.2-webkit-6.0 to embed it.')
             link = None

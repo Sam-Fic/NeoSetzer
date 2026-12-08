@@ -43,7 +43,7 @@ class AboutDialog(object):
         self.view.set_version(ServiceLocator.get_setzer_version())
         self.view.set_developer_name('Robert Griesel, Sam-Fic')
         self.view.set_copyright('© 2017–2026 Robert Griesel; © 2026 Sam-Fic')
-        self.view.set_comments(_('NeoSetzer is a LaTeX editor.'))
+        self.view.set_comments(_('NeoSetzer is a LaTeX editor'))
         self.view.set_license_type(Gtk.License.GPL_3_0)
         self.view.set_website('https://github.com/Sam-Fic/NeoSetzer')
         self.view.set_support_url('https://github.com/Sam-Fic/NeoSetzer/discussions')
@@ -70,7 +70,7 @@ class AboutDialog(object):
         self.view.set_developers(('Robert Griesel',))
         # Fork maintainer: shown as a separate credits section with a clickable
         # GitHub link. Adw.AboutDialog auto-detects URLs in credit entries.
-        self.view.add_credit_section(_('Fork maintainer'), ['Sam-Fic https://github.com/Sam-Fic'])
+        self.view.add_credit_section(_('Fork Maintainer'), ['Sam-Fic https://github.com/Sam-Fic'])
         # Upstream contributors with code commits (translators are listed via
         # translator-credits). Names follow their git author identity.
         self.view.add_credit_section(_('Contributors'), [

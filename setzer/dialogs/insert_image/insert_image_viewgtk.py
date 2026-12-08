@@ -121,7 +121,7 @@ class InsertImageView(DialogView):
         save_group.set_title(_('Save Location'))
 
         self.filename_row = Adw.EntryRow()
-        self.filename_row.set_title(_('File name (without extension)'))
+        self.filename_row.set_title(_('File Name (Without Extension)'))
         self.filename_row.set_tooltip_text(_('Base name used when saving the image, without .png'))
         save_group.add(self.filename_row)
 
@@ -133,7 +133,7 @@ class InsertImageView(DialogView):
 
         # description 按 Pango markup 解析，尖括号必须转义，否则会被当成标签。
         save_group.set_description(GLib.markup_escape_text(_(
-            'Image will be saved as PNG into "<document folder>/<subfolder>/<file name>.png".'), -1))
+            'Image will be saved as PNG into "<document folder>/<subfolder>/<file name>.png"'), -1))
 
         content.append(save_group)
 
@@ -142,7 +142,7 @@ class InsertImageView(DialogView):
         layout_group.set_title(_('Layout'))
 
         self.placement_row = Adw.ComboRow()
-        self.placement_row.set_title(_('Float placement'))
+        self.placement_row.set_title(_('Float Placement'))
         self.placement_row.set_subtitle(_('For example [ht] — use "H" for forced in-place (needs float package)'))
 
         # 为下拉列表项设置自定义 factory，使每个选项都有完整文字的悬停气泡
@@ -185,17 +185,17 @@ class InsertImageView(DialogView):
         layout_group.add(self.scale_row)
 
         self.width_row = Adw.EntryRow()
-        self.width_row.set_title(_('Width (optional, such as 0.8\\textwidth)'))
+        self.width_row.set_title(_('Width (Optional, Such as 0.8\\textwidth)'))
         layout_group.add(self.width_row)
 
         self.centered_switch = Adw.SwitchRow()
-        self.centered_switch.set_title(_('Center the image'))
+        self.centered_switch.set_title(_('Center the Image'))
         self.centered_switch.set_subtitle(_('Wrap in \\begin{center}…\\end{center}'))
         self.centered_switch.set_active(True)
         layout_group.add(self.centered_switch)
 
         self.figure_switch = Adw.SwitchRow()
-        self.figure_switch.set_title(_('Use figure environment'))
+        self.figure_switch.set_title(_('Use Figure Environment'))
         self.figure_switch.set_subtitle(_('Floating wrapper with caption &amp; label'))
         self.figure_switch.set_active(True)
         layout_group.add(self.figure_switch)

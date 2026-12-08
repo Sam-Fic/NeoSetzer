@@ -63,7 +63,7 @@ def create_recent_document_row(filename, show_metadata=True):
     info_box.set_valign(Gtk.Align.CENTER)
 
     modified_image = Gtk.Image(icon_name='document-revert-symbolic')
-    modified_image.set_tooltip_text(_('Changed on disk since last opened'))
+    modified_image.set_tooltip_text(_('Changed on Disk Since Last Opened'))
     modified_image.set_visible(False)
     modified_image.add_css_class('dimmed')
     if show_metadata:
@@ -86,7 +86,7 @@ def create_recent_document_row(filename, show_metadata=True):
     info_box.append(pin_button)
     row._pin_button = pin_button
 
-    remove_label = _('Remove from recent list')
+    remove_label = _('Remove From Recent List')
     remove_button = Gtk.Button(icon_name='window-close-symbolic')
     remove_button.set_has_frame(False)
     remove_button.set_valign(Gtk.Align.CENTER)
@@ -139,7 +139,7 @@ def update_recent_section_toggle(button, visible):
         button.remove_css_class('flat')
     else:
         button.add_css_class('flat')
-    label = _('Collapse or expand group')
+    label = _('Collapse or Expand Group')
     button.set_tooltip_text(label)
     a11y.label_widget(button, label)
 
@@ -247,7 +247,7 @@ def WelcomeScreenView():
     # --- top: status page (icon + title) ---
     status = Adw.StatusPage()
     status.set_icon_name('io.github.sam_fic.NeoSetzer-symbolic')
-    status.set_title(_('Write beautiful documents with ease'))
+    status.set_title(_('Write Beautiful Documents With Ease'))
     status.set_vexpand(False)
     _disable_status_page_internal_scrolling(status)
     # 不设固定高度：图标 + 标题的自然高度就是下限，窗口变矮时整页交给外层
@@ -278,16 +278,16 @@ def WelcomeScreenView():
     actions_box.append(primary_box)
 
     open_button = _create_pill_button(
-        'document-open-symbolic', _('Open'), _('Open a document'))
+        'document-open-symbolic', _('Open'), _('Open a Document'))
     open_button.set_action_name('win.open-document-dialog')
     primary_box.append(open_button)
 
     new_latex_button = _create_pill_button(
-        'document-new-symbolic', _('New LaTeX'), _('New LaTeX document'))
+        'document-new-symbolic', _('New LaTeX'), _('New LaTeX Document'))
     new_latex_button.set_action_name('win.new-latex-document')
     primary_box.append(new_latex_button)
 
-    more_label = _('More options')
+    more_label = _('More Options')
     more_button = Gtk.MenuButton()
     more_button.set_icon_name('view-more-symbolic')
     more_button.set_tooltip_text(more_label)
@@ -312,7 +312,7 @@ def WelcomeScreenView():
     recent_header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
     recent_header.set_spacing(12)
 
-    recent_heading = Gtk.Label(label=_('Recent documents'))
+    recent_heading = Gtk.Label(label=_('Recent Documents'))
     recent_heading.set_halign(Gtk.Align.START)
     recent_heading.add_css_class('title-4')
     recent_heading.set_hexpand(True)
@@ -346,8 +346,8 @@ def WelcomeScreenView():
     # shown only when there are no recent documents
     empty_state = Adw.StatusPage()
     empty_state.set_icon_name('document-open-recent-symbolic')
-    empty_state.set_title(_('No recent documents'))
-    empty_state.set_description(_('Documents you open will appear here for quick access.'))
+    empty_state.set_title(_('No Recent Documents'))
+    empty_state.set_description(_('Documents you open will appear here for quick access'))
     empty_state.set_vexpand(False)
     _disable_status_page_internal_scrolling(empty_state)
     empty_state.set_size_request(-1, 300)

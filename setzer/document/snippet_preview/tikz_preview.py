@@ -238,12 +238,12 @@ class TikzPreview(Observable):
         if not self.engine.is_engine_available():
             self._shown_key = figure_key
             self._set_state('failed', self._texture,
-                            _('No LaTeX compiler was found for the snippet preview.'))
+                            _('No LaTeX compiler was found for the snippet preview'))
             return
         if len(figure.raw) > _MAX_FIGURE_CHARS:
             self._shown_key = figure_key
             self._set_state('failed', self._texture, _(
-                'This figure is too large for the live preview.'))
+                'This figure is too large for the live preview'))
             return
 
         context = resolve_root_context(
@@ -264,7 +264,7 @@ class TikzPreview(Observable):
         if request_id is None:
             self._shown_key = figure_key
             self._set_state('failed', self._texture,
-                            _('No LaTeX compiler was found for the snippet preview.'))
+                            _('No LaTeX compiler was found for the snippet preview'))
             return
 
         self._request_id = request_id
@@ -282,7 +282,7 @@ class TikzPreview(Observable):
             return
         reason = self.engine.get_delivery_failure_reason()
         self._retry_policy.record_failure(reason)
-        self._set_state('failed', self._texture, reason or _('Compilation failed.'))
+        self._set_state('failed', self._texture, reason or _('Compilation failed'))
 
     def _set_state(self, kind, texture, message=''):
         self.state = TikzPreviewState(kind, texture, message)

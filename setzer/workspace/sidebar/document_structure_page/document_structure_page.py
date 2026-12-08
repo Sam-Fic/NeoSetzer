@@ -83,7 +83,7 @@ class DocumentStructurePage(Gtk.Box):
         self.no_document_status.add_css_class('sidebar-empty-state')
         self.no_document_status.set_icon_name('document-open-symbolic')
         self.no_document_status.set_title(_('No Document'))
-        self.no_document_status.set_description(_('Open a document to see its structure.'))
+        self.no_document_status.set_description(_('Open a document to see its structure'))
         self.no_document_status.set_vexpand(True)
         self.no_document_status.set_valign(Gtk.Align.CENTER)
 
@@ -195,9 +195,9 @@ class DocumentStructurePage(Gtk.Box):
         self.search_button.set_icon_name('edit-find-symbolic')
         self.search_button.set_can_focus(True)
         self.search_button.add_css_class('flat')
-        self.search_button.set_tooltip_text(_('Search document structure'))
+        self.search_button.set_tooltip_text(_('Search Document Structure'))
         self.search_button.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('Search document structure')])
+            [Gtk.AccessibleProperty.LABEL], [_('Search Document Structure')])
         self.toolbar.append(self.search_button)
 
         # 弹性隔断：把顶层面板切换器推到右侧。

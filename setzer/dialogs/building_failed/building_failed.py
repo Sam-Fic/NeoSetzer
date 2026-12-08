@@ -44,7 +44,7 @@ class BuildingFailedDialog(object):
 
     def setup(self, error_message):
         self.view = Adw.AlertDialog(
-            heading=_('Building the document failed.'),
+            heading=_('Building the Document Failed'),
             body=_('''The build process ended unexpectedly returning "{error_message}".
 
 You can open the build log for more details, copy the error message, or search the web for a solution.''').format(error_message=error_message))

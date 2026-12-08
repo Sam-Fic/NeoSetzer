@@ -38,7 +38,7 @@ class IncludeLaTeXFileView(DialogView):
         self.set_can_focus(False)
         self.headerbar.set_show_start_title_buttons(False)
         self.headerbar.set_show_end_title_buttons(False)
-        self.headerbar.set_title_widget(Adw.WindowTitle(title=_('Include LaTeX file')))
+        self.headerbar.set_title_widget(Adw.WindowTitle(title=_('Include LaTeX File')))
         self.topbox.set_size_request(400, -1)
 
         self.cancel_button = Gtk.Button.new_with_mnemonic(_('_Cancel'))
@@ -86,9 +86,9 @@ class IncludeLaTeXFileView(DialogView):
         self.pathtype_info_button.add_css_class('flat')
         # 说明显示开关：按下态表达说明可见。此前 tooltip/LABEL 全缺——纯图标
         # 按钮读屏无声（§4.3）；tooltip 与无障碍名复用同一文案。
-        self.pathtype_info_button.set_tooltip_text(_('Path type explanation'))
+        self.pathtype_info_button.set_tooltip_text(_('Path Type Explanation'))
         self.pathtype_info_button.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('Path type explanation')])
+            [Gtk.AccessibleProperty.LABEL], [_('Path Type Explanation')])
 
         box = Gtk.CenterBox()
         box.set_orientation(Gtk.Orientation.HORIZONTAL)
@@ -103,7 +103,7 @@ class IncludeLaTeXFileView(DialogView):
             self.description_revealer, Gtk.RevealerTransitionType.SLIDE_DOWN, 250)
         description = Gtk.Label()
         description.set_wrap(True)
-        description.set_markup(_('<b>Relative Path:</b> Set the path relative to the main document. This is useful when the included file is in the same folder as the main document and you want to move around both of them together.') + ' (' + _('recommended') + ')\n\n' + _('<b>Absolute Path:</b> Specify the absolute location of the included file in your filesystem.'))
+        description.set_markup(_('<b>Relative Path:</b> Set the path relative to the main document. This is useful when the included file is in the same folder as the main document and you want to move around both of them together.') + ' (' + _('recommended') + ')\n\n' + _('<b>Absolute Path:</b> Specify the absolute location of the included file in your filesystem'))
         description.set_xalign(0)
         description.set_margin_bottom(18)
         self.description_revealer.set_child(description)

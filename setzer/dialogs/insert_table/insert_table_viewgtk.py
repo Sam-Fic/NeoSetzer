@@ -149,7 +149,7 @@ class InsertTableView(DialogView):
         self.grid_scrolled.set_child(self.cell_grid)
         data_group.add(self.grid_scrolled)
         self.import_format_row = Adw.ComboRow()
-        self.import_format_row.set_title(_('Import format'))
+        self.import_format_row.set_title(_('Import Format'))
         self.import_format_row.set_subtitle(_('Auto uses TSV when the text contains tabs; otherwise it uses comma CSV'))
         self.import_format_row.set_model(Gtk.StringList.new([
             _('Auto (TSV when tabs are present)'),
@@ -181,19 +181,19 @@ class InsertTableView(DialogView):
         self.merges_group.set_title(_('Merge Cells'))
         self.merges_group.set_description(_('Merge a rectangular range. The top-left cell supplies the generated LaTeX content.'))
         self.merge_row_row = Adw.SpinRow()
-        self.merge_row_row.set_title(_('Start row'))
+        self.merge_row_row.set_title(_('Start Row'))
         self.merge_row_row.set_adjustment(Gtk.Adjustment(value=1, lower=1, upper=MAX_ROWS, step_increment=1, page_increment=1))
         self.merges_group.add(self.merge_row_row)
         self.merge_column_row = Adw.SpinRow()
-        self.merge_column_row.set_title(_('Start column'))
+        self.merge_column_row.set_title(_('Start Column'))
         self.merge_column_row.set_adjustment(Gtk.Adjustment(value=1, lower=1, upper=MAX_COLUMNS, step_increment=1, page_increment=1))
         self.merges_group.add(self.merge_column_row)
         self.merge_row_span_row = Adw.SpinRow()
-        self.merge_row_span_row.set_title(_('Rows to merge'))
+        self.merge_row_span_row.set_title(_('Rows to Merge'))
         self.merge_row_span_row.set_adjustment(Gtk.Adjustment(value=1, lower=1, upper=MAX_ROWS, step_increment=1, page_increment=1))
         self.merges_group.add(self.merge_row_span_row)
         self.merge_column_span_row = Adw.SpinRow()
-        self.merge_column_span_row.set_title(_('Columns to merge'))
+        self.merge_column_span_row.set_title(_('Columns to Merge'))
         self.merge_column_span_row.set_adjustment(Gtk.Adjustment(value=2, lower=1, upper=MAX_COLUMNS, step_increment=1, page_increment=1))
         self.merges_group.add(self.merge_column_span_row)
         self.add_merge_button = Gtk.Button.new_with_mnemonic(_('_Add Merge'))
@@ -222,7 +222,7 @@ class InsertTableView(DialogView):
         appearance_group = Adw.PreferencesGroup()
         appearance_group.set_title(_('Appearance'))
         self.style_row = Adw.ComboRow()
-        self.style_row.set_title(_('Rule style'))
+        self.style_row.set_title(_('Rule Style'))
         self.style_row.set_subtitle(_('Plain rules use \\hline; Booktabs uses professional horizontal rules'))
         self.style_row.set_model(Gtk.StringList.new([
             _('Plain rules'),
@@ -230,12 +230,12 @@ class InsertTableView(DialogView):
         ]))
         appearance_group.add(self.style_row)
         self.header_switch = Adw.SwitchRow()
-        self.header_switch.set_title(_('Use first row as header'))
+        self.header_switch.set_title(_('Use First Row as Header'))
         self.header_switch.set_subtitle(_('Add a separating rule below the first row with Booktabs'))
         self.header_switch.set_active(True)
         appearance_group.add(self.header_switch)
         self.repeat_header_switch = Adw.SwitchRow()
-        self.repeat_header_switch.set_title(_('Repeat header on following pages'))
+        self.repeat_header_switch.set_title(_('Repeat Header on Following Pages'))
         self.repeat_header_switch.set_subtitle(_('Repeat the first row when a long table continues on a new page'))
         self.repeat_header_switch.set_active(True)
         appearance_group.add(self.repeat_header_switch)
@@ -244,7 +244,7 @@ class InsertTableView(DialogView):
         wrapper_group = Adw.PreferencesGroup()
         wrapper_group.set_title(_('Table Environment'))
         self.environment_row = Adw.ComboRow()
-        self.environment_row.set_title(_('Output environment'))
+        self.environment_row.set_title(_('Output Environment'))
         self.environment_row.set_subtitle(_('Long tables may continue across pages and are not floating tables'))
         self.environment_row.set_model(Gtk.StringList.new([
             _('Standard table'),
@@ -253,16 +253,16 @@ class InsertTableView(DialogView):
         wrapper_group.add(self.environment_row)
         self.longtable_note = Adw.ActionRow()
         self.longtable_note.set_title(_('Long tables cannot use a table float'))
-        self.longtable_note.set_subtitle(_('Caption and label are placed inside longtable; float placement and centering are unavailable.'))
+        self.longtable_note.set_subtitle(_('Caption and label are placed inside longtable; float placement and centering are unavailable'))
         self.longtable_note.add_css_class('property')
         wrapper_group.add(self.longtable_note)
         self.table_switch = Adw.SwitchRow()
-        self.table_switch.set_title(_('Use table environment'))
+        self.table_switch.set_title(_('Use Table Environment'))
         self.table_switch.set_subtitle(_('Wrap tabular in a floating table with caption and label support'))
         self.table_switch.set_active(True)
         wrapper_group.add(self.table_switch)
         self.placement_row = Adw.ComboRow()
-        self.placement_row.set_title(_('Float placement'))
+        self.placement_row.set_title(_('Float Placement'))
         self.placement_row.set_model(Gtk.StringList.new([
             _('htbp (here, top, bottom, page) — default'),
             _('ht (here, top)'),
@@ -275,7 +275,7 @@ class InsertTableView(DialogView):
         ]))
         wrapper_group.add(self.placement_row)
         self.center_switch = Adw.SwitchRow()
-        self.center_switch.set_title(_('Center the table'))
+        self.center_switch.set_title(_('Center the Table'))
         self.center_switch.set_active(True)
         wrapper_group.add(self.center_switch)
         content.append(wrapper_group)
@@ -358,7 +358,7 @@ class InsertTableView(DialogView):
                          if row_index < len(cells) and column_index < len(cells[row_index])
                          else '')
                 entry.set_text(value)
-                entry.set_tooltip_text(_('Row {row}, column {column}').format(
+                entry.set_tooltip_text(_('Row {row}, Column {column}').format(
                     row=row_index + 1, column=column_index + 1))
                 self.cell_grid.attach(entry, column_index + 1, row_index + 1, 1, 1)
                 entries.append(entry)
@@ -411,32 +411,32 @@ class InsertTableView(DialogView):
             child = next_child
         self.merge_rows = []
         if not merges:
-            placeholder = Gtk.Label(label=_('No merged cells'))
+            placeholder = Gtk.Label(label=_('No Merged Cells'))
             placeholder.add_css_class('dimmed')
             placeholder.set_halign(Gtk.Align.START)
             self.merge_list.append(placeholder)
             return
         for merge in merges:
             row = Adw.ActionRow()
-            row.set_title(_('Merged range: row {row}, column {column}').format(
+            row.set_title(_('Merged Range: Row {row}, Column {column}').format(
                 row=merge.row + 1, column=merge.column + 1))
             row.set_subtitle(_('{rows} rows × {columns} columns').format(
                 rows=merge.row_span, columns=merge.column_span))
             edit_button = Gtk.Button.new_from_icon_name('document-edit-symbolic')
             edit_button.set_has_frame(False)
             edit_button.add_css_class('flat')
-            edit_button.set_tooltip_text(_('Edit this merged range'))
+            edit_button.set_tooltip_text(_('Edit This Merged Range'))
             edit_button.update_property(
-                [Gtk.AccessibleProperty.LABEL], [_('Edit this merged range')])
+                [Gtk.AccessibleProperty.LABEL], [_('Edit This Merged Range')])
             if on_edit is not None:
                 edit_button.connect('clicked', lambda button, item=merge: on_edit(item))
             row.add_suffix(edit_button)
             remove_button = Gtk.Button.new_from_icon_name('user-trash-symbolic')
             remove_button.set_has_frame(False)
             remove_button.add_css_class('flat')
-            remove_button.set_tooltip_text(_('Remove this merged range'))
+            remove_button.set_tooltip_text(_('Remove This Merged Range'))
             remove_button.update_property(
-                [Gtk.AccessibleProperty.LABEL], [_('Remove this merged range')])
+                [Gtk.AccessibleProperty.LABEL], [_('Remove This Merged Range')])
             if on_remove is not None:
                 remove_button.connect('clicked', lambda button, item=merge: on_remove(item))
             row.add_suffix(remove_button)
@@ -475,9 +475,9 @@ class InsertTableView(DialogView):
                     for merge in merges)
                 entry.set_sensitive(not covered)
                 if covered:
-                    entry.set_tooltip_text(_('Covered by a merged cell'))
+                    entry.set_tooltip_text(_('Covered by a Merged Cell'))
                 else:
-                    entry.set_tooltip_text(_('Row {row}, column {column}').format(
+                    entry.set_tooltip_text(_('Row {row}, Column {column}').format(
                         row=row_index + 1, column=column_index + 1))
 
     def get_import_format(self):

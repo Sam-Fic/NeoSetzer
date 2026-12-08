@@ -48,7 +48,7 @@ class AddRemovePackagesDialogView(DialogView):
     def create_add_section(self):
         self.add_group = Adw.PreferencesGroup()
         self.add_group.set_title(_('Available Packages'))
-        self.add_group.set_description(_('Packages you can add to this document.'))
+        self.add_group.set_description(_('Packages you can add to this document'))
         self.content_box.append(self.add_group)
 
         self.add_list = Gtk.ListBox()
@@ -75,7 +75,7 @@ class AddRemovePackagesDialogView(DialogView):
     def create_remove_section(self):
         self.remove_group = Adw.PreferencesGroup()
         self.remove_group.set_title(_('Installed Packages'))
-        self.remove_group.set_description(_('Packages currently used by this document.'))
+        self.remove_group.set_description(_('Packages currently used by this document'))
         self.content_box.append(self.remove_group)
 
         self.remove_list = Gtk.ListBox()

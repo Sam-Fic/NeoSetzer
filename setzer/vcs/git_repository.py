@@ -294,7 +294,7 @@ class GitRepository(Observable):
     def _init_thread(cls, directory, callback):
         code, out = run_git(['init'], directory, timeout=60)
         if code != 0:
-            error = out.strip() or _('Could not initialize the git repository.')
+            error = out.strip() or _('Could not initialize the git repository')
             GLib.idle_add(callback, error, None)
             return False
         # 探测时记下的「不在仓库内」负缓存会挡住刚建好的仓库，必须清掉
@@ -302,7 +302,7 @@ class GitRepository(Observable):
         cls._negative_cache.discard(directory)
         cls._negative_cache.discard(os.path.realpath(directory))
         repo = cls.get_for_path(directory)
-        error = None if repo is not None else _('Repository created but could not be opened.')
+        error = None if repo is not None else _('Repository created but could not be opened')
         GLib.idle_add(callback, error, repo)
         return False
 
@@ -427,7 +427,7 @@ class GitRepository(Observable):
         code, out = run_git(['pull', '--ff-only'], self.root, timeout=120)
         error = None
         if code != 0:
-            error = classify_git_error(out, 'pull') or out.strip() or _('git pull failed.')
+            error = classify_git_error(out, 'pull') or out.strip() or _('git pull failed')
         GLib.idle_add(callback, error)
         return False
 
@@ -444,12 +444,12 @@ class GitRepository(Observable):
             code, out = run_git(['add', '--'] + list(files), self.root)
             if code != 0:
                 error = (classify_git_error(out, 'add') or out.strip()
-                         or _('Staging files failed.'))
+                         or _('Staging files failed'))
         if error is None:
             code, out = run_git(['commit', '-m', message], self.root)
             if code != 0:
                 error = (classify_git_error(out, 'commit') or out.strip()
-                         or _('Commit failed.'))
+                         or _('Commit failed'))
         GLib.idle_add(callback, error)
         return False
 
@@ -483,13 +483,13 @@ class GitRepository(Observable):
                 error = None
                 if code != 0:
                     error = (classify_git_error(out, 'add') or out.strip()
-                             or _('Staging files failed.'))
+                             or _('Staging files failed'))
             else:
                 code, out = run_git(['restore', '--staged', '--'] + paths, self.root)
                 error = None
                 if code != 0:
                     error = (classify_git_error(out, 'restore') or out.strip()
-                             or _('Unstaging files failed.'))
+                             or _('Unstaging files failed'))
             GLib.idle_add(self._stage_done, error, callback)
         return False
 
@@ -516,7 +516,7 @@ class GitRepository(Observable):
         code, out = run_git(args, self.root, timeout=120)
         if code != 0:
             error = (classify_git_error(out, 'push') or out.strip()
-                     or _('Push failed.'))
+                     or _('Push failed'))
         GLib.idle_add(callback, error)
         return False
 
@@ -543,7 +543,7 @@ class GitRepository(Observable):
             except OSError:
                 new_text = ''
         if '\x00' in old_text or '\x00' in new_text:
-            error = _('Binary files cannot be displayed as text.')
+            error = _('Binary files cannot be displayed as text')
         else:
             error = None
         GLib.idle_add(callback, error, old_text, new_text)
@@ -575,7 +575,7 @@ class GitRepository(Observable):
             operation = 'discard'
         code, out = run_git(args, self.root, timeout=60)
         if code != 0:
-            error = classify_git_error(out, operation) or out.strip() or _('Discard failed.')
+            error = classify_git_error(out, operation) or out.strip() or _('Discard failed')
         else:
             error = None
         GLib.idle_add(callback, error)
@@ -621,5 +621,5 @@ def classify_git_error(output, operation):
             return _('Git user name and email are not configured. Set them '
                      'with: git config --global user.name / user.email')
         if 'nothing to commit' in lowered:
-            return _('Nothing to commit: no files were selected.')
+            return _('Nothing to commit: no files were selected')
     return None

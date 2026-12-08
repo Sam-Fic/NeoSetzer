@@ -68,8 +68,8 @@ class FirstRunTutorialDialog(object):
     def setup(self):
         self.view = Adw.Dialog()
         self.view.set_title(
-            _('Flatpak setup and troubleshooting') if sandbox.is_flatpak()
-            else _('Getting started'))
+            _('Flatpak Setup and Troubleshooting') if sandbox.is_flatpak()
+            else _('Getting Started'))
         # Adw.Dialog 按 content 自然撑开，天生不可拖拽（宽高即设计尺寸）；
         # 宽度 M 档 600（docs/ui-guidelines.md §6.5），与内容 clamp 上限重合；
         # 高度内容驱动，避免初次弹出过窄。
@@ -187,7 +187,7 @@ class FirstRunTutorialDialog(object):
         page, box = self.new_page()
         self.add_page_title(
             box,
-            _('TeX engines'),
+            _('TeX Engines'),
             _('NeoSetzer builds PDFs with a TeX engine. The Flatpak package '
               'does not include one.'))
         rows = [
@@ -204,7 +204,7 @@ class FirstRunTutorialDialog(object):
             ),
             self.make_row(
                 'system-run-symbolic',
-                _('PhiTeX (optional)'),
+                _('PhiTeX (Optional)'),
                 _('A fast incremental compiler with live preview. Install it '
                   'natively on your host so phitex is on PATH (other Flatpak '
                   'apps are not visible), then choose PhiTeX in Preferences '
@@ -216,7 +216,7 @@ class FirstRunTutorialDialog(object):
             ),
             self.make_row(
                 'dialog-information-symbolic',
-                _('TeX packages'),
+                _('TeX Packages'),
                 _('The TeX Live extension is read-only, so tlmgr cannot '
                   'install into it. Put extra packages in ~/texmf.')),
         ]
@@ -227,24 +227,24 @@ class FirstRunTutorialDialog(object):
         page, box = self.new_page()
         self.add_page_title(
             box,
-            _('Project folders'),
-            _('The Flatpak sandbox can read only some folders by default.'))
+            _('Project Folders'),
+            _('The Flatpak sandbox can read only some folders by default'))
         override = self.get_flatpak_override_command()
         rows = [
             self.make_row(
                 'folder-symbolic',
-                _('Default folders'),
+                _('Default Folders'),
                 _('Documents, Downloads and Desktop are available directly. '
                   '~/texmf is read-only for personal TeX packages.')),
             self.make_row(
                 'folder-symbolic',
-                _('Projects elsewhere'),
+                _('Projects Elsewhere'),
                 _('Use File ▸ Open a Folder… so the whole folder tree is '
                   'shared with the sandbox. Opening a single .tex file '
                   'shares only that file. The grant survives restarts.')),
             self.make_row(
                 'system-run-symbolic',
-                _('Fixed paths outside those folders'),
+                _('Fixed Paths Outside Those Folders'),
                 _('Only if a tool must read a fixed path without the file '
                   'chooser: run {command} in a terminal (replace the path), '
                   'then restart NeoSetzer. Flatseal can also do this.').format(
@@ -258,13 +258,12 @@ class FirstRunTutorialDialog(object):
         page, box = self.new_page()
         self.add_page_title(
             box,
-            _('Host tools and known differences'),
-            _('These features need something outside the sandbox, or work '
-              'differently in the Flatpak build.'))
+            _('Host Tools and Known Differences'),
+            _('These features need something outside the sandbox, or work differently in the Flatpak build'))
         rows = [
             self.make_row(
                 'system-run-symbolic',
-                _('Host tools'),
+                _('Host Tools'),
                 _('Typst, Tinymist, Git and AI agent CLIs run from your host. '
                   'Install native host versions and NeoSetzer finds them '
                   'automatically. Other Flatpak apps are not visible to the '
@@ -277,7 +276,7 @@ class FirstRunTutorialDialog(object):
                   'app.')),
             self.make_row(
                 'help-browser-symbolic',
-                _('Typst preview and Help'),
+                _('Typst Preview and Help'),
                 _('They open in your system browser because WebKit is not '
                   'bundled. Typst preview still refreshes and supports '
                   'click-to-source.')),
@@ -289,11 +288,10 @@ class FirstRunTutorialDialog(object):
         page, box = self.new_page()
         self.add_page_title(
             box,
-            _('Try it'),
-            _('Create the example project to see the whole workflow, or '
-              'start writing your own document.'))
+            _('Try It'),
+            _('Create the example project to see the whole workflow, or start writing your own document'))
         note = Gtk.Label(
-            label=_('You can reopen this guide from Preferences.'))
+            label=_('You can reopen this guide from Preferences'))
         note.set_xalign(0.0)
         note.set_wrap(True)
         box.append(note)
@@ -379,7 +377,7 @@ class FirstRunTutorialDialog(object):
         button = Gtk.Button()
         button.set_icon_name('edit-copy-symbolic')
         button.set_valign(Gtk.Align.CENTER)
-        label = tooltip or _('Copy the command')
+        label = tooltip or _('Copy the Command')
         button.set_tooltip_text(label)
         a11y.label_widget(button, label)
         button.connect('clicked', self.on_copy_command_clicked, text)

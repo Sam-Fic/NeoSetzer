@@ -35,7 +35,7 @@ class StructureSectionView(structure_widget.StructureWidget):
         self.set_empty_state(
             'document-properties-symbolic',
             _('No document structure'),
-            _('Add \\section{}, \\chapter{}, or other sectioning commands to outline your document.')
+            _('Add \\section{}, \\chapter{}, or other sectioning commands to outline your document')
         )
         # 右键菜单上下文：被右键的节点，win.outline-ctx-* action 激活时读取。
         self._ctx_node = None

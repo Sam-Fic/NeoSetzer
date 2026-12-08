@@ -48,7 +48,7 @@ class InsertSnippetDialog(DialogView):
         self._load_error = None
         self._previous_focus = None
 
-        self.set_title(_('Insert snippet'))
+        self.set_title(_('Insert Snippet'))
         self.set_content_width(600)
         self.set_content_height(480)
 
@@ -168,15 +168,15 @@ class InsertSnippetDialog(DialogView):
 
     def _set_empty_state(self, query):
         if self._load_error is not None:
-            self.empty_page.set_title(_('The snippet library could not be read'))
+            self.empty_page.set_title(_('The Snippet Library Could Not Be Read'))
             self.empty_page.set_description(self._load_error)
         elif query.strip() and self.snippets:
-            self.empty_page.set_title(_('No matching snippets'))
-            self.empty_page.set_description(_('Try a different search.'))
+            self.empty_page.set_title(_('No Matching Snippets'))
+            self.empty_page.set_description(_('Try a different search'))
         else:
-            self.empty_page.set_title(_('No snippets yet'))
+            self.empty_page.set_title(_('No Snippets Yet'))
             self.empty_page.set_description(
-                _('Add snippets in Preferences ▸ Editor.'))
+                _('Add snippets in Preferences ▸ Editor'))
 
     def _create_row(self, snippet):
         row = Adw.ActionRow()

@@ -39,7 +39,7 @@ class FilesSectionView(sidebar_list_view.SidebarListView):
         sidebar_list_view.SidebarListView.__init__(self, model)
         self.set_placeholder_info(
             'folder-symbolic',
-            _('No files'),
+            _('No Files'),
             _('The main document is always shown. Add \\input{...} or \\include{...} to include other files.')
         )
 

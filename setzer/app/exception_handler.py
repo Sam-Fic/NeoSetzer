@@ -99,7 +99,7 @@ def _handle_exception(exc_type, exc_value, exc_tb, thread_name=None):
     )
     # Build user-facing message. Show traceback in an expandable section
     # to avoid overwhelming users while keeping details available.
-    title = _('An unexpected error occurred')
+    title = _('An Unexpected Error Occurred')
     short_msg = str(exc_value) if exc_value else 'No error message'
     # Limit displayed traceback to first 2000 chars to avoid massive dialogs.
     tb_text = formatted.strip()

@@ -192,8 +192,8 @@ class StatusBar(object):
         self.view.build_status_button.set_visible(True)
 
     def on_build_status_clicked(self, button):
-        '''点击构建结果指示：打开构建日志弹窗（set_show_build_log 的
-        present 路径幂等，弹窗已开时无副作用）。'''
+        '''点击构建结果指示：展开底部构建日志面板（set_show_build_log 的
+        状态写入幂等，已展开时无副作用）。'''
         if self._build_log is not None and self._build_log.document is not None:
             self._build_log.workspace.set_show_build_log(True)
 
