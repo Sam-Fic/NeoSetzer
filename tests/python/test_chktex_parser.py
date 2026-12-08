@@ -3,10 +3,19 @@
 
 # Copyright (C) 2026-present Sam-Fic
 #
-# chktex 输出解析与定位的测试：纯逻辑模块（chktex_parser），全程不
-# import gi，headless 环境可跑。
+'''chktex 输出解析、问题定位与调度测试。
 
+解析/定位模块不 import gi，可直接在 headless 环境运行；调度用例从
+chktex.py 抽取方法 AST 执行，避免导入 GTK 依赖。
+'''
+
+import ast
+import copy
+from pathlib import Path
+import threading
+import types
 import unittest
+from unittest.mock import Mock, patch
 
 from setzer.document.chktex.chktex_parser import (
     FORMAT_STRING,
@@ -152,7 +161,128 @@ class BuildChktexArgsTest(unittest.TestCase):
         self.assertEqual(args[-2], '-f')
         self.assertEqual(args[-1], FORMAT_STRING)
         self.assertIn('\t', FORMAT_STRING)
-        self.assertIn('%d', FORMAT_STRING)
+        self.assertIn('%s', FORMAT_STRING)
+
+    def test_format_uses_error_text_not_length(self):
+        # chktex 的 %d 是错误长度（数字），%s 才是违规文本。误用 %d 时
+        # 解析出的 data 是 "6" 之类的长度，locate_span 会退化为整行。
+        self.assertNotIn('%d', FORMAT_STRING)
+        self.assertTrue(FORMAT_STRING.rstrip('\n').endswith('\t%s'))
+
+
+class ChktexSchedulingTest(unittest.TestCase):
+    '''直接从源码抽取调度方法，避免 import chktex.py（依赖 gi）。'''
+
+    @classmethod
+    def setUpClass(cls):
+        path = (Path(__file__).resolve().parents[2]
+                / 'setzer/document/chktex/chktex.py')
+        tree = ast.parse(path.read_text(encoding='utf-8'))
+        cls.class_node = next(
+            node for node in tree.body
+            if isinstance(node, ast.ClassDef) and node.name == 'ChktexLinter')
+        cls.method_names = {
+            'on_settings_changed', '_apply_settings', 'on_buffer_changed',
+            '_on_debounce_timeout', 'schedule_recheck', '_cancel_work',
+        }
+
+    def load_linter(self, glib):
+        class_node = copy.deepcopy(self.class_node)
+        class_node.name = 'ChktexLinterHarness'
+        class_node.body = [
+            node for node in class_node.body
+            if isinstance(node, ast.FunctionDef)
+            and node.name in self.method_names]
+        # on_buffer_changed 的默认延迟来自模块级常量；只抽取类方法时必须
+        # 一并带上，否则首次输入就会 NameError。
+        debounce = ast.Assign(
+            targets=[ast.Name(id='_DEBOUNCE_MS', ctx=ast.Store())],
+            value=ast.Constant(value=800))
+        namespace = {'GLib': glib, 'threading': threading}
+        module = ast.Module(body=[debounce, class_node], type_ignores=[])
+        ast.fix_missing_locations(module)
+        exec(compile(module, '<chktex-harness>', 'exec'), namespace)
+        linter = namespace['ChktexLinterHarness']()
+        linter.enabled = True
+        linter._is_shutdown = False
+        linter._generation = 0
+        linter._debounce_id = None
+        linter.settings = Mock()
+        linter.is_available = Mock(return_value=True)
+        linter._clear_results = Mock()
+        linter.buffer = Mock()
+        linter.buffer.get_start_iter.return_value = 'start'
+        linter.buffer.get_end_iter.return_value = 'end'
+        linter.buffer.get_text.return_value = '\\LaTeX'
+        return linter
+
+    def make_glib(self):
+        glib = types.SimpleNamespace()
+        glib.pending = {}
+        glib.next_id = 0
+
+        def timeout_add(delay, callback):
+            glib.next_id += 1
+            source_id = glib.next_id
+            glib.pending[source_id] = callback
+            return source_id
+
+        def remove(source_id):
+            glib.pending.pop(source_id, None)
+
+        glib.timeout_add = timeout_add
+        glib.Source = types.SimpleNamespace(remove=remove)
+        return glib
+
+    def test_typing_invalidates_inflight_result_and_single_debounce(self):
+        glib = self.make_glib()
+        linter = self.load_linter(glib)
+        with patch('threading.Thread') as thread_cls:
+            linter.schedule_recheck()
+        self.assertIsNone(linter._debounce_id)
+        first_generation = linter._generation
+        thread_cls.assert_called_once()
+
+        linter.on_buffer_changed(linter.buffer)
+        first_source = linter._debounce_id
+        self.assertIn(first_source, glib.pending)
+        self.assertGreater(linter._generation, first_generation)
+        stale_generation = linter._generation
+
+        # 再次输入只保留最新防抖，同时继续推进 generation。
+        linter.on_buffer_changed(linter.buffer)
+        self.assertNotIn(first_source, glib.pending)
+        self.assertEqual(len(glib.pending), 1)
+        self.assertGreater(linter._generation, stale_generation)
+
+    def test_explicit_recheck_cancels_pending_debounce(self):
+        glib = self.make_glib()
+        linter = self.load_linter(glib)
+        linter.on_buffer_changed(linter.buffer)
+        debounce_id = linter._debounce_id
+        with patch('threading.Thread') as thread_cls:
+            linter.schedule_recheck()
+        self.assertNotIn(debounce_id, glib.pending)
+        self.assertIsNone(linter._debounce_id)
+        thread_cls.assert_called_once()
+
+    def test_settings_reset_none_reapplies_current_value(self):
+        glib = self.make_glib()
+        linter = self.load_linter(glib)
+        linter._apply_settings = Mock()
+        linter.on_settings_changed(
+            linter.settings, ('preferences', None, None))
+        linter._apply_settings.assert_called_once_with()
+
+    def test_unrelated_settings_are_ignored(self):
+        glib = self.make_glib()
+        linter = self.load_linter(glib)
+        linter._apply_settings = Mock()
+        linter.on_settings_changed(
+            linter.settings, ('preferences', 'spellchecking_enabled', True))
+        linter.on_settings_changed(
+            linter.settings, ('view', 'chktex_enabled', True))
+        linter._apply_settings.assert_not_called()
 
 
 if __name__ == '__main__':

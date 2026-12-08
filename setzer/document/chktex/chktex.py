@@ -35,6 +35,7 @@
 '''
 
 import os
+import shutil
 import subprocess
 import threading
 
@@ -102,13 +103,21 @@ class ChktexLinter(object):
 
     @staticmethod
     def is_available():
-        '''chktex 是否在 PATH 上（Flatpak 下也问宿主）。每次现查（which 开销
-        可忽略），安装 chktex 后无需重启应用即可开启。'''
+        '''chktex 是否可用。每次现查（which 开销可忽略），安装后无需重启
+        应用即可开启。
+
+        Flatpak 下 which_on_host 会问宿主，但其常见路径兜底不含
+        /app/texlive/bin；chktex 可能由 TeX Live 扩展提供，因此先查
+        沙盒自身 PATH，再问宿主。
+        '''
+        if shutil.which('chktex') is not None:
+            return True
         return sandbox.which_on_host('chktex') is not None
 
     def on_settings_changed(self, settings, parameter):
         section, item, value = parameter
-        if item == 'chktex_enabled':
+        # item is None：reset_preferences() 整表重置，需重读当前值。
+        if section == 'preferences' and item in ('chktex_enabled', None):
             self._apply_settings()
 
     def _apply_settings(self):
@@ -130,8 +139,9 @@ class ChktexLinter(object):
     def on_buffer_changed(self, buffer):
         if not self.enabled or self._is_shutdown:
             return
-        if self._debounce_id is not None:
-            GLib.Source.remove(self._debounce_id)
+        # 立即作废旧在途结果：否则用户继续输入时，上一版全文的检查结果
+        # 仍可能在防抖窗口内回来，按旧行号/旧文本给新内容画波浪线。
+        self._cancel_work()
         self._debounce_id = GLib.timeout_add(_DEBOUNCE_MS, self._on_debounce_timeout)
 
     def _on_debounce_timeout(self):
@@ -143,11 +153,14 @@ class ChktexLinter(object):
         '''立即对当前全文调度一次检查。'''
         if self._is_shutdown or not self.enabled:
             return
-        self._generation += 1
+        # 显式重查（开关/重置）也可能发生在防抖等待期间：先移除旧定时器
+        # 并让在途结果失效，避免重复进程与旧结果覆盖新结果。
+        self._cancel_work()
+        generation = self._generation
         text = self.buffer.get_text(
             self.buffer.get_start_iter(), self.buffer.get_end_iter(), False)
         thread = threading.Thread(
-            target=self._worker, args=(self._generation, text), daemon=True)
+            target=self._worker, args=(generation, text), daemon=True)
         thread.start()
 
     def _worker(self, generation, text):

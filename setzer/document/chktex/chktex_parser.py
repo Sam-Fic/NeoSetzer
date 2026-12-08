@@ -19,11 +19,15 @@
 
 chktex 以机器可读格式运行（见 build_chktex_args）：
 
-    chktex -q -wall -f '%l:%c:%k:%n:%m\t%d\n'
+    chktex -q -wall -f '%l:%c:%k:%n:%m\t%s\n'
 
 每条问题占一行：
 
     行号:列号:种类:编号:消息文本<TAB>违规文本
+
+注意 ``%d`` 在 chktex 的格式语言中是「错误长度（数字）」，违规文本
+必须用 ``%s``；二者混用会让 data 变成 ``3`` 之类的长度值，导致定位
+始终退化为整行。
 
 - 消息文本可能含冒号，左侧只取前 4 个字段，其余整体归为消息；
 - 违规文本（data）放在行尾 TAB 之后，其中的冒号/空格不受干扰；
@@ -41,8 +45,8 @@ from dataclasses import dataclass
 
 # chktex 输出格式：行:列:种类:编号:消息，TAB 之后是违规文本。
 # 把变长文本字段全部放行尾并用 TAB 分隔，保证含冒号的消息/违规文本
-# 都能无歧义切分。
-FORMAT_STRING = '%l:%c:%k:%n:%m\t%d\n'
+# 都能无歧义切分。%s = 违规文本；%d 是错误长度，不能用于定位。
+FORMAT_STRING = '%l:%c:%k:%n:%m\t%s\n'
 
 
 @dataclass(frozen=True)

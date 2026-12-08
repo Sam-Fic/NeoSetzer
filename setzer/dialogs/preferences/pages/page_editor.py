@@ -203,11 +203,11 @@ class PageEditor(object):
                 'Unavailable: install pyenchant and hunspell dictionaries to enable'))
 
         # ---- chktex 实时检查（可选外部依赖，缺 chktex 时置灰）----
+        self._chktex_switch_handler_id = None
         if ChktexLinter.is_available():
             self.view.option_chktex.set_active(
                 self.settings.get_value('preferences', 'chktex_enabled'))
-            self.view.option_chktex.connect(
-                'notify::active', self.on_switch_toggled, 'chktex_enabled')
+            self._connect_chktex_switch()
         else:
             self.view.option_chktex.set_active(False)
             self.view.option_chktex.set_sensitive(False)
@@ -260,6 +260,7 @@ class PageEditor(object):
 
         self.view.auto_save_delay_row.set_property('value', self.settings.get_value('preferences', 'auto_save_delay'))
         self.view.auto_save_delay_row.connect('notify::value', self.preferences.spin_button_changed, 'auto_save_delay')
+        self._sync_auto_save_delay_sensitivity()
 
         # Default encoding / line ending
         self.view.encoding_values = ['utf-8', 'iso-8859-1', 'windows-1252', 'utf-16']
@@ -388,6 +389,8 @@ class PageEditor(object):
             self._sync_tikz_preview_delay_sensitivity()
         elif preference_name == 'git_integration':
             self._sync_git_sub_sensitivity()
+        elif preference_name == 'auto_save_enabled':
+            self._sync_auto_save_delay_sensitivity()
 
     def on_tikz_preview_delay_changed(self, spin_row, pspec):
         # 单位是秒（0.3–10.0，一位小数）：TikzPreview 侧按浮点读取。
@@ -400,6 +403,11 @@ class PageEditor(object):
         self.view.tikz_preview_delay_row.set_sensitive(enabled)
         self.view.tikz_preview_delay_row.set_tooltip_text(
             None if enabled else _('Live TikZ preview is turned off'))
+
+    def _sync_auto_save_delay_sensitivity(self):
+        '''总开关关闭后，间隔控件不应继续表现为可生效。'''
+        enabled = self.view.option_auto_save_enabled.get_active()
+        self.view.auto_save_delay_row.set_sensitive(enabled)
 
     def _sync_git_sub_sensitivity(self):
         '''Git 总开关关闭时两个子开关置灰并写明原因（HIG：禁用要解释为什么）。'''
@@ -509,6 +517,32 @@ class PageEditor(object):
         self.populate_scheme_flowbox()
         self._content_built = True
 
+    def _connect_chktex_switch(self):
+        if self._chktex_switch_handler_id is None:
+            self._chktex_switch_handler_id = self.view.option_chktex.connect(
+                'notify::active', self.on_switch_toggled, 'chktex_enabled')
+
+    def refresh_external_state(self):
+        '''对话框复用时重新探测可选工具：chktex 可能在两次打开之间装好。'''
+        if ChktexLinter.is_available():
+            self.view.option_chktex.set_sensitive(True)
+            self.view.option_chktex.set_subtitle(_(
+                'Run chktex in the background and underline possible problems'))
+            # 先连回调再回填：若开关此前因缺依赖显示为 False，而设置里仍是
+            # True，这次 False→True 会写回并广播，让已存在但停用的文档
+            # linter 立即重新探测并启动，无需重启或手动来回切换。
+            self._connect_chktex_switch()
+            self.view.option_chktex.set_active(
+                self.settings.get_value('preferences', 'chktex_enabled'))
+        else:
+            if self._chktex_switch_handler_id is not None:
+                self.view.option_chktex.disconnect(self._chktex_switch_handler_id)
+                self._chktex_switch_handler_id = None
+            self.view.option_chktex.set_active(False)
+            self.view.option_chktex.set_sensitive(False)
+            self.view.option_chktex.set_subtitle(_(
+                'Unavailable: install chktex to enable'))
+
     def teardown(self):
         '''断开挂在长生命周期对象上的 handler，使重建时旧页面可被回收。'''
         # Settings 是 Observable（非 GObject）：connect 不返回 handler id，
@@ -517,6 +551,12 @@ class PageEditor(object):
             self.settings.disconnect('settings_changed', self.on_settings_changed)
         except Exception:
             pass
+        if self._chktex_switch_handler_id is not None:
+            try:
+                self.view.option_chktex.disconnect(self._chktex_switch_handler_id)
+            except (TypeError, RuntimeError):
+                pass
+            self._chktex_switch_handler_id = None
         if self._style_manager_handler_id is not None:
             try:
                 Adw.StyleManager.get_default().disconnect(self._style_manager_handler_id)
@@ -751,6 +791,7 @@ class PageEditor(object):
         self._sync_tikz_preview_delay_sensitivity()
         self.view.option_auto_save_enabled.set_active(defaults['auto_save_enabled'])
         self.view.auto_save_delay_row.set_property('value', defaults['auto_save_delay'])
+        self._sync_auto_save_delay_sensitivity()
         self.view.option_auto_reload_on_external_change.set_active(
             defaults['auto_reload_on_external_change'])
         try:

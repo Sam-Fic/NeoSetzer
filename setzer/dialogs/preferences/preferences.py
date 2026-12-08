@@ -61,6 +61,7 @@ class PreferencesDialog(object):
                 self._needs_rebuild = False
         else:
             self.page_appearance.refresh_external_state()
+            self.page_editor.refresh_external_state()
             # Typst 工具可能在两次打开之间被安装/删除，重新探测。
             self.page_build_system.refresh_typst_from_settings()
         # 关闭时若停留在某个二级页，重新打开应回到主页面。pop 不带动画，
