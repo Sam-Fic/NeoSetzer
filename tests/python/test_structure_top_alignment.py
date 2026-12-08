@@ -419,8 +419,8 @@ class StructureTopAlignmentTest(unittest.TestCase):
         targets = (
             (os.path.join(REPO, 'setzer/workspace/actions/actions.py'),
              'Actions', 'go_to_line_callback'),
-            (os.path.join(REPO, 'setzer/dialogs/build_log/build_log_dialog_controller.py'),
-             'BuildLogDialogController', 'on_row_activated'),
+            (os.path.join(REPO, 'setzer/workspace/build_log/build_log_controller.py'),
+             'BuildLogPanelController', 'on_row_activated'),
         )
         for path, class_name, method_name in targets:
             with open(path, encoding='utf-8') as source_file:

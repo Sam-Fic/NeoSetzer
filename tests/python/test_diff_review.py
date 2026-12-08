@@ -562,7 +562,7 @@ class WiringGuardTest(unittest.TestCase):
         # 三个 AI 发送入口都要武装基线（漏一个就是"这个入口改了不显示 diff"）。
         for path, needle in (
                 ('setzer/ai_fix/annotation_sender.py', 'snapshot_diff_baseline'),
-                ('setzer/dialogs/build_log/build_log_dialog_controller.py',
+                ('setzer/workspace/build_log/build_log_controller.py',
                  'snapshot_diff_baseline'),
                 ('setzer/workspace/headerbar/headerbar.py', 'snapshot_diff_baseline')):
             source = (ROOT / path).read_text(encoding='utf-8')
@@ -602,7 +602,7 @@ class DiffEntryPointsWiringTest(unittest.TestCase):
 
     def test_empty_state_has_three_entries(self):
         source = self.read('setzer/document/preview/preview_viewgtk.py')
-        for needle in ("_('Set Baseline Now')", "_('Compare with HEAD')",
+        for needle in ("_('Set Baseline Now')", "_('Compare With HEAD')",
                        "_('Refresh')"):
             self.assertIn(needle, source)
         self.assertIn('def set_handlers', source)

@@ -157,8 +157,8 @@ class NotificationSitesTest(unittest.TestCase):
              '_document_for_mapping'),
             ('setzer/workspace/sidebar/document_structure_page/files.py',
              'FilesSection', 'on_row_activated'),
-            ('setzer/dialogs/build_log/build_log_dialog_controller.py',
-             'BuildLogDialogController', 'on_row_activated'),
+            ('setzer/workspace/build_log/build_log_controller.py',
+             'BuildLogPanelController', 'on_row_activated'),
             # 批量拖放常含已打开文件，别堆一串 toast。
             ('setzer/workspace/workspace_viewgtk.py', 'MainWindow',
              '_do_open_dropped_files'),

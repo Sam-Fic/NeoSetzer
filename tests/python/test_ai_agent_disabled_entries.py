@@ -43,8 +43,8 @@ from setzer.workspace.headerbar.headerbar import HeaderBar
 HEADERBAR_SRC = os.path.join(REPO, 'setzer', 'workspace', 'headerbar', 'headerbar.py')
 SIDEBAR_SRC = os.path.join(REPO, 'setzer', 'workspace', 'sidebar', 'sidebar.py')
 WORKSPACE_SRC = os.path.join(REPO, 'setzer', 'workspace', 'workspace.py')
-BUILD_LOG_SRC = os.path.join(REPO, 'setzer', 'dialogs', 'build_log',
-                            'build_log_dialog_controller.py')
+BUILD_LOG_SRC = os.path.join(REPO, 'setzer', 'workspace', 'build_log',
+                            'build_log_controller.py')
 CONTEXT_MENU_SRC = os.path.join(REPO, 'setzer', 'popovers', 'context_menu',
                                'context_menu_viewgtk.py')
 GIT_SECTION_SRC = os.path.join(REPO, 'setzer', 'workspace', 'sidebar', 'git',
@@ -167,7 +167,7 @@ class WorkspaceGuardTest(unittest.TestCase):
 class BuildLogAiButtonTest(unittest.TestCase):
 
     def test_ai_buttons_hidden_when_disabled(self):
-        update = _load_method(BUILD_LOG_SRC, 'BuildLogDialogController',
+        update = _load_method(BUILD_LOG_SRC, 'BuildLogPanelController',
                               'update_ai_availability',
                               {'is_ai_agent_enabled': is_ai_agent_enabled})
         controller = SimpleNamespace(
@@ -182,7 +182,7 @@ class BuildLogAiButtonTest(unittest.TestCase):
             self.assertFalse(lst.ai_fix_enabled)
 
     def test_ai_buttons_shown_when_enabled(self):
-        update = _load_method(BUILD_LOG_SRC, 'BuildLogDialogController',
+        update = _load_method(BUILD_LOG_SRC, 'BuildLogPanelController',
                               'update_ai_availability',
                               {'is_ai_agent_enabled': is_ai_agent_enabled})
         controller = SimpleNamespace(

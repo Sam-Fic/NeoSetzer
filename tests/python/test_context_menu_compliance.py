@@ -38,7 +38,7 @@ if gtk_ready:
     Adw.init()
     from setzer.dialogs.bibliography_manager.bibliography_manager import (
         BibliographyManagerDialog)
-    from setzer.dialogs.build_log.build_log_dialog_viewgtk import BuildLogList
+    from setzer.workspace.build_log.build_log_panel_viewgtk import BuildLogList
     from setzer.document.bibtex.text_utils import protect_cases as protect_cases_fn
     from setzer.document.preview.context_menu.context_menu import (
         ContextMenu as PreviewContextMenu)
@@ -77,7 +77,7 @@ def _menu_buttons(popover):
 class ContextMenuSourceComplianceTest(unittest.TestCase):
 
     def test_build_log_uses_native_menu_model_and_standard_geometry(self):
-        source = _source('setzer/dialogs/build_log/build_log_dialog_viewgtk.py')
+        source = _source('setzer/workspace/build_log/build_log_panel_viewgtk.py')
         self.assertIn('self._row_menu = Gtk.PopoverMenu()', source)
         self.assertIn('Gio.Menu()', source)
         self.assertIn('self._row_menu.set_size_request(288, -1)', source)
@@ -118,7 +118,7 @@ class ContextMenuSourceComplianceTest(unittest.TestCase):
     def test_all_self_managed_menus_use_native_corner_anchor(self):
         paths = (
             'setzer/dialogs/bibliography_manager/bibliography_manager.py',
-            'setzer/dialogs/build_log/build_log_dialog_viewgtk.py',
+            'setzer/workspace/build_log/build_log_panel_viewgtk.py',
             'setzer/document/preview/context_menu/context_menu.py',
             'setzer/popovers/document_switcher/document_switcher.py',
             'setzer/workspace/context_menu/context_menu.py',
@@ -407,19 +407,19 @@ class PreviewDiffContextMenuTest(unittest.TestCase):
         preview = FakeDiffPreview([{'n': 3, 'block_id': 'abc'}])
         sections = _menu_sections(
             self._menu(preview)._build_model(5, None, change))
-        self.assertEqual(sections[0], ['Review this change…', 'Accept this change',
-                                       'Revert this change…'])
-        self.assertEqual(sections[1], ['Previous change', 'Next change'])
+        self.assertEqual(sections[0], ['Review This Change…', 'Accept This Change',
+                                       'Revert This Change…'])
+        self.assertEqual(sections[1], ['Previous Change', 'Next Change'])
         labels = [label for section in sections for label in section]
         self.assertIn('Refresh Diff', labels)
-        self.assertIn('Show current PDF', labels)
+        self.assertIn('Show Current PDF', labels)
         self.assertIn('Copy', labels)
         self.assertIn('Search in PDF', labels)
         self.assertIn('Show Source', labels)
         for hidden in ('Add AI Annotation…', 'Send Selection to Agent',
                        'Copy Page as Image', 'Save Page as Image…', 'Print…',
                        'Rotate Clockwise', 'Rotate Counterclockwise',
-                       'Match theme colors', 'Open in external PDF viewer'):
+                       'Match Theme Colors', 'Open in External PDF Viewer'):
             self.assertNotIn(hidden, labels)
 
     def test_no_change_under_cursor_only_shows_diff_navigation_and_tools(self):
@@ -427,10 +427,10 @@ class PreviewDiffContextMenuTest(unittest.TestCase):
         sections = _menu_sections(
             self._menu(preview)._build_model(5, None, None))
         labels = [label for section in sections for label in section]
-        self.assertNotIn('Review this change…', labels)
-        self.assertNotIn('Accept this change', labels)
-        self.assertNotIn('Revert this change…', labels)
-        self.assertEqual(sections[0], ['Previous change', 'Next change'])
+        self.assertNotIn('Review This Change…', labels)
+        self.assertNotIn('Accept This Change', labels)
+        self.assertNotIn('Revert This Change…', labels)
+        self.assertEqual(sections[0], ['Previous Change', 'Next Change'])
 
     def test_accept_and_revert_are_conditional(self):
         change = {'n': 3, 'file': 'main.tex'}  # no block_id
@@ -441,15 +441,15 @@ class PreviewDiffContextMenuTest(unittest.TestCase):
         preview.can_revert_diff_change = cannot_revert
         sections = _menu_sections(
             self._menu(preview)._build_model(5, None, change))
-        self.assertEqual(sections[0], ['Review this change…'])
+        self.assertEqual(sections[0], ['Review This Change…'])
 
     def test_no_navigation_when_everything_is_accepted(self):
         preview = FakeDiffPreview([])
         sections = _menu_sections(
             self._menu(preview)._build_model(5, None, None))
         labels = [label for section in sections for label in section]
-        self.assertNotIn('Previous change', labels)
-        self.assertNotIn('Next change', labels)
+        self.assertNotIn('Previous Change', labels)
+        self.assertNotIn('Next Change', labels)
 
     def test_diff_hit_test_uses_only_visible_rectangles(self):
         from setzer.document.preview.preview import Preview
