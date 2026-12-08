@@ -21,10 +21,10 @@ gi.require_version('Gtk', '4.0')
 from gi.repository import Gtk
 from gi.repository import Gio
 from gi.repository import GLib
-from gi.repository import Pango
 
 import os.path
 
+from setzer.helpers.ellipsize import ellipsize_middle
 from setzer.helpers.observable import Observable
 
 
@@ -35,7 +35,8 @@ class FilechooserButtonView(Gtk.Button):
 
         self.button_widget = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         self.button_label = Gtk.Label(label=_('(None)'))
-        self.button_label.set_ellipsize(Pango.EllipsizeMode.START)
+        # 文件名保留头尾（扩展名可见），完整路径见 tooltip。
+        ellipsize_middle(self.button_label)
         self.button_widget.append(Gtk.Image(icon_name='document-open-symbolic'))
         self.button_widget.append(self.button_label)
         self.set_child(self.button_widget)

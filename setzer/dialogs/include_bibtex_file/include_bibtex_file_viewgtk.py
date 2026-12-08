@@ -19,12 +19,13 @@
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Gtk, GLib, Adw, Gio, Pango, GObject
+from gi.repository import Gtk, GLib, Adw, Gio, GObject
 
 import os
 
 from setzer.dialogs.helpers.dialog_viewgtk import DialogView
 from setzer.helpers import animation_prefs
+from setzer.helpers.ellipsize import ellipsize_middle
 
 
 class FileChooserButton(Gtk.Button):
@@ -110,7 +111,8 @@ class IncludeBibTeXFileView(DialogView):
         button_box.append(folder_icon)
 
         self.button_label = Gtk.Label(label=_('(None)'))
-        self.button_label.set_ellipsize(Pango.EllipsizeMode.START)
+        # 文件名保留头尾（扩展名可见），完整路径见按钮 tooltip。
+        ellipsize_middle(self.button_label)
         button_box.append(self.button_label)
 
         # 将按钮作为 suffix 嵌入 ActionRow

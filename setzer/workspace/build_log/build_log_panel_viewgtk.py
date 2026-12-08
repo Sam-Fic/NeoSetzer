@@ -21,6 +21,7 @@ gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw, Gdk, Gio, GObject, GLib, Pango
 from setzer.helpers import a11y, animation_prefs
 from setzer.helpers.build_status_text import format_build_status
+from setzer.helpers.ellipsize import ellipsize_row_subtitle
 from setzer.widgets.search_highlight import highlight
 from setzer.workspace.build_log.build_log_presenter import classify_warning_type
 import os.path
@@ -456,6 +457,13 @@ class BuildLogList(Gtk.ListBox):
                 subtitle += ':' + str(line_number)
             row.set_subtitle(highlight(subtitle, self.search_text) if subtitle else '')
             row._full_subtitle = subtitle
+            # 文件名保留头尾（扩展名可见）；tooltip 同时给出完整位置与描述。
+            ellipsize_row_subtitle(row)
+            location = filename
+            if line_number >= 0:
+                location += ':' + str(line_number)
+            row.set_tooltip_text(
+                '{}\n{}'.format(location, description) if description else location)
         row.filename = filename
         row.line_number = line_number
         row.description = description

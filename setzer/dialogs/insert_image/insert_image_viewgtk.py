@@ -21,6 +21,7 @@ gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw, GLib, Pango
 
 from setzer.dialogs.helpers.dialog_viewgtk import DialogView
+from setzer.helpers.ellipsize import ellipsize_row_subtitle
 
 
 class InsertImageView(DialogView):
@@ -97,6 +98,8 @@ class InsertImageView(DialogView):
         self.choose_row = Adw.ActionRow()
         self.choose_row.set_title(_('Image File'))
         self.choose_row.set_subtitle(_('No file chosen'))
+        # 图片路径保留头尾；选中后 tooltip 给出完整路径。
+        ellipsize_row_subtitle(self.choose_row)
         self.choose_button = Gtk.Button.new_with_mnemonic(_('_Choose…'))
         self.choose_button.set_valign(Gtk.Align.CENTER)
         self.choose_row.add_suffix(self.choose_button)
@@ -254,6 +257,7 @@ class InsertImageView(DialogView):
 
     def set_source_file(self, file_path):
         self.choose_row.set_subtitle(file_path)
+        self.choose_row.set_tooltip_text(file_path)
         self.choose_button.set_label(_('Change…'))
         self.insert_button.set_sensitive(self._has_image())
 

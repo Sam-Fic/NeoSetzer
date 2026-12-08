@@ -33,6 +33,8 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw, Pango, Gdk, Gio, GLib
 
+from setzer.helpers.ellipsize import ellipsize_row, ellipsize_row_subtitle
+
 
 def format_commit_date(timestamp):
     '''把 git 的 unix 时间戳格式化为本地时间；缺失时返回空串。'''
@@ -132,7 +134,8 @@ class GitSectionView(Gtk.Box):
 
         self.label_branch = Gtk.Label()
         self.label_branch.set_xalign(0)
-        self.label_branch.set_ellipsize(Pango.EllipsizeMode.END)
+        # 分支名可能很长（feature/xxx-yyy），保留头尾。
+        self.label_branch.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
         self.branch_box.append(self.label_branch)
 
         self.label_ahead_behind = Gtk.Label()
@@ -401,6 +404,9 @@ class GitSectionView(Gtk.Box):
         row.set_title(os.path.basename(entry['path']))
         subtitle = ' · '.join(part for part in (dirname, status_label) if part)
         row.set_subtitle(subtitle or status_label)
+        # 文件名与相对目录都保留头尾，完整路径交给 tooltip。
+        ellipsize_row(row)
+        row.set_tooltip_text(entry['path'])
         # 点击行本体 → 查看文本 diff。AdwPreferencesRow.activatable 默认是
         # False（与直觉相反），不显式置 True 的话整行点击没有任何反应。
         row.set_activatable(True)
@@ -564,9 +570,12 @@ class GitSectionView(Gtk.Box):
             row = Adw.ActionRow()
             row.set_title(commit['subject'] or _('(no commit message)'))
             row.set_subtitle(self._format_history_subtitle(commit))
+            # 副标题是「hash · 作者 · 日期」：头尾都有识别信息，中间省略。
+            ellipsize_row_subtitle(row)
             # 行宽有限，标题/副标题都会被省略；hover 给出完整信息。
-            row.set_tooltip_text('%s\n%s\n%s' % (
+            row.set_tooltip_text('%s\n%s\n%s\n%s' % (
                 commit['subject'] or '',
+                commit['hash'],
                 commit['author'] or '',
                 format_commit_date(commit['timestamp'])))
             self.history_list.append(row)

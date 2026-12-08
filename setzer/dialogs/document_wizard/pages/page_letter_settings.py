@@ -24,6 +24,7 @@ gi.require_version('Adw', '1')
 from gi.repository import Gio, GLib, Gtk, Adw
 
 from setzer.dialogs.document_wizard.pages.page import Page, PageView
+from setzer.helpers.ellipsize import ellipsize_row_subtitle
 from setzer.helpers.text_input_card import create_text_input_card
 
 
@@ -264,6 +265,8 @@ class LetterSettingsPageView(PageView):
         self.logo_row = Adw.ActionRow()
         self.logo_row.set_title(_('Logo'))
         self.logo_row.set_tooltip_text(_('Choose a logo image or PDF to include in the letterhead'))
+        # logo 文件名保留头尾，完整路径由 set_logo_path 写入 tooltip。
+        ellipsize_row_subtitle(self.logo_row)
         self.logo_choose_button = Gtk.Button(label=_('Choose Logo'))
         self.logo_choose_button.add_css_class('flat')
         self.logo_clear_button = Gtk.Button(label=_('Clear Logo'))

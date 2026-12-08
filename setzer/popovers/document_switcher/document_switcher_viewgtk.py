@@ -21,6 +21,7 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw
 from setzer.helpers import a11y
+from setzer.helpers.ellipsize import ellipsize_row
 from setzer.widgets.search_highlight import highlight_fuzzy
 from setzer.workspace.welcome_screen.welcome_screen_viewgtk import (
     create_recent_document_row,
@@ -221,6 +222,8 @@ class DocumentSwitcherView(object):
         directory = os.path.dirname(document.get_filename() or displayname)
         if directory:
             row.set_subtitle(highlight_fuzzy(directory, query))
+        # 文件名与目录都保留头尾（扩展名、路径末端可见），完整路径见 tooltip。
+        ellipsize_row(row)
 
         if is_active:
             row.add_css_class('accent')
@@ -258,6 +261,7 @@ class DocumentSwitcherView(object):
         row.set_title(highlight_fuzzy(basename, query))
         if directory:
             row.set_subtitle(highlight_fuzzy(directory, query))
+        ellipsize_row(row)
         update_recent_document_row(row, pinned)
         return row
 

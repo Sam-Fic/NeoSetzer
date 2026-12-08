@@ -358,7 +358,10 @@ class GitSection(object):
         self.view.show_repository()
 
         # 分支 + ahead/behind
-        self.view.label_branch.set_text(state['branch'] or _('(no commits yet)'))
+        branch_text = state['branch'] or _('(no commits yet)')
+        self.view.label_branch.set_text(branch_text)
+        # 分支名中间省略时，hover 仍可看到完整名称。
+        self.view.label_branch.set_tooltip_text(branch_text)
         marks = []
         if state['ahead']:
             marks.append('↑ %d' % state['ahead'])

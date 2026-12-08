@@ -55,6 +55,7 @@ from setzer.app.color_manager import ColorManager
 from setzer.app.font_manager import FontManager
 from setzer.app.service_locator import ServiceLocator
 from setzer.helpers import build_info
+from setzer.helpers.ellipsize import ellipsize_window_title
 
 
 # 超过这个行数就不做并排渲染（两侧各建一个上万行的 Buffer 会卡）。
@@ -425,6 +426,9 @@ class DiffWindow(Adw.Window):
         self.headerbar = Adw.HeaderBar()
         self.window_title = Adw.WindowTitle(
             title=os.path.basename(path), subtitle=path)
+        # 标题是文件名、副标题是完整路径：中间省略保留扩展名与路径末端。
+        ellipsize_window_title(self.window_title)
+        self.window_title.set_tooltip_text(path)
         self.headerbar.set_title_widget(self.window_title)
         self.toolbar_view.add_top_bar(self.headerbar)
 

@@ -226,6 +226,7 @@ class TestDocumentTitleCompactMode(unittest.TestCase):
         view._evaluate_document_title()
         self.assertEqual(view.document_title.title, 'main.tex')
         self.assertEqual(view.document_title.subtitle, '')
+        self.assertEqual(view.document_title.tooltip, 'main.tex')
 
     def test_two_line_title_collapses_when_too_tall_and_restores(self):
         view = make_title_view(40)
@@ -239,7 +240,8 @@ class TestDocumentTitleCompactMode(unittest.TestCase):
         view.center_button.measure = lambda orientation, width: (32, 32, -1, -1)
         view._evaluate_document_title()
         self.assertEqual(view.document_title.subtitle, '/home/user/project')
-        self.assertIsNone(view.document_title.tooltip)
+        # 副标题中间省略后，展开态也靠 tooltip 提供完整路径。
+        self.assertIn('/home/user/project', view.document_title.tooltip)
 
 
 class TestHeaderbarHeightStyles(unittest.TestCase):

@@ -24,6 +24,7 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Adw, Gtk
 
+from setzer.helpers.ellipsize import ellipsize_row_title
 from setzer.helpers.file_io import read_text_with_encoding
 
 
@@ -101,6 +102,7 @@ class AutosaveRecoveryDialog(object):
             row.set_title(displayname)
             row.set_subtitle(time_str)
             # 文件名可能很长：单行中间省略，完整名称见 tooltip。
+            ellipsize_row_title(row)
             row.set_tooltip_text(displayname)
             row.set_activatable(False)
             listbox.append(row)

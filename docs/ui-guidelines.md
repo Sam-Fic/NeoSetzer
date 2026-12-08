@@ -6,7 +6,7 @@
 |------|----------|
 | 1 设计原则（强制） | 决策优先级、少写自定义 |
 | 2 设计令牌 | 不透明度、间距 |
-| 3 排版与色彩 | 字号、颜色层级、图标、描边、高对比度 |
+| 3 排版与色彩 | 字号、颜色层级、图标、描边、高对比度、长文本省略 |
 | 4 控件规范 | 输入框、窗口失焦、无障碍名称、选择控件语义、快捷键标注 |
 | 5 布局与容器 | 通用布局、限宽、状态反馈、侧栏、滚动与响应式、Diff 审阅 |
 | 6 弹窗与浮层 | 弹窗、HeaderBar 按钮、分段控件、偏好行 |
@@ -150,6 +150,21 @@
 - 主题色缓存必须同时监听 `Adw.StyleManager` 的 `dark` **和** `high-contrast`：只监听 dark 时，开启高对比度后 Cairo 侧（gutter、预览高亮、diff 标记）会一直用旧色，直到用户手动翻一次明暗。
 - 高对比度下约 20% 的半透明填充在纸面上不可辨：提高 alpha 而不是换色（先例：diff 填充 0.20→0.30、描边 0.65→0.95；AI 批注底色 0.25→0.35）。
 - 语义色本身由 libadwaita 按主题给出（含高对比度主题），应用只负责取色与透明度，不要自己为 HC 另写一套固定色。
+
+### 3.6 长文本省略
+
+省略号放哪里取决于「尾部信息是否同样重要」，不取决于控件类型。
+
+| 内容类型 | 省略方式 | 例子 |
+|----------|----------|------|
+| 路径、目录、文件名、分支名等需要保留头尾的内容 | `Pango.EllipsizeMode.MIDDLE`（单行：`set_wrap(False)` + `set_lines(1)`） | 欢迎页最近文档的目录、文档切换器、打开对话框、标题栏文档路径、include bibtex 文件名、git 文件/分支名 |
+| 正文摘录、错误描述、日志行等只需开头信息的内容 | `Pango.EllipsizeMode.END`；需要完整阅读时保持多行换行、不省略 | build log 底部摘要、AI 片段摘录、状态栏/预览提示；build log 错误描述与帮助搜索结果保持换行 |
+
+- **必须给 tooltip**：中间省略会藏起路径中段，行/按钮的 tooltip 要给出完整文本（`row.set_tooltip_text(filename)`），否则用户无法确认是哪个文件。
+- **Adw.ActionRow / Adw.WindowTitle 的标题与副标题默认只能结尾省略**：它们的 `title-lines` / `subtitle-lines` 属性不支持中间省略，必须取出模板内部的 `.title` / `.subtitle` 标签再设置。统一走 [ellipsize.py](../setzer/helpers/ellipsize.py)：`ellipsize_row(row)`（标题+副标题）、`ellipsize_row_title(row)`、`ellipsize_row_subtitle(row)`、`ellipsize_window_title(title_widget)`、`ellipsize_window_title_subtitle(title_widget)`、`ellipsize_middle(label)`。不要在业务代码里复制递归查找标签的逻辑。
+- **重新写入标题/副标题不会丢设置**：`set_title()` / `set_subtitle()` 只改标签文本，之前设置的 `wrap` / `ellipsize` 仍然生效；只有改 `title-lines` / `subtitle-lines` 或显式重设标签属性才会影响省略是否可见。因此行在创建时设置一次即可。
+- `Adw.SidebarItem` 的标题/副标题由 libadwaita 内部渲染，没有可取的标签，无法改中间省略——侧栏条目保持默认结尾省略，靠 tooltip 兜底。
+- 只对**单行**控件做中间省略。允许换行的多行标签（`set_wrap(True)`）不要设置 ellipsize，两者互斥。
 
 ## 4 控件规范
 

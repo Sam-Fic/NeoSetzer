@@ -22,6 +22,7 @@ gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw, GLib
 
 from setzer.helpers import animation_prefs
+from setzer.helpers.ellipsize import ellipsize_window_title
 from setzer.keyboard_shortcuts import shortcut_tooltips
 from setzer.popovers.popover_manager import PopoverManager
 
@@ -145,6 +146,8 @@ class HeaderBar(object):
         self.document_title = Adw.WindowTitle()
         self.document_title.set_title('')
         self.document_title.set_subtitle('')
+        # 标题是文件名、副标题是目录路径：都保留头尾（中间省略），完整内容见 tooltip。
+        ellipsize_window_title(self.document_title)
 
         # 文件名右侧的下箭头，暗示该按钮可点击（展开已打开文档列表）
         self.center_down_arrow = Gtk.Image(icon_name='pan-down-symbolic')
@@ -206,15 +209,18 @@ class HeaderBar(object):
         if not self._document_subtitle_text:
             self._document_title_compact = False
         self.document_title.set_title(self._document_title_text)
+        # 中间省略会藏起文本中段，tooltip 始终给出完整标题与目录。
+        if self._document_subtitle_text:
+            self.document_title.set_tooltip_text(
+                '{}\n{}'.format(self._document_title_text, self._document_subtitle_text))
+        else:
+            self.document_title.set_tooltip_text(self._document_title_text or None)
         if self._document_title_compact:
             # 修改标记变化会频繁刷新标题。已折叠时继续保持单行，避免每次
             # 刷新都先冒出双行、再被 idle 收起造成一帧高度跳动。
             self.document_title.set_subtitle('')
-            self.document_title.set_tooltip_text(
-                '{}\n{}'.format(self._document_title_text, self._document_subtitle_text))
         else:
             self.document_title.set_subtitle(self._document_subtitle_text)
-            self.document_title.set_tooltip_text(None)
         self._schedule_title_relayout()
 
     def _install_title_metrics_listeners(self):
@@ -258,7 +264,7 @@ class HeaderBar(object):
             if self._document_title_compact:
                 self._document_title_compact = False
                 self.document_title.set_subtitle('')
-                self.document_title.set_tooltip_text(None)
+            self.document_title.set_tooltip_text(self._document_title_text or None)
             return False
 
         # 先恢复双行，测量的是实际要显示的内容，而不是上一次折叠后的单行。
@@ -269,13 +275,13 @@ class HeaderBar(object):
         required_height = max(minimum, natural)
         compact = title_needs_compact_mode(required_height)
         self._document_title_compact = compact
+        # 中间省略会藏起路径中段，tooltip 始终给出完整标题与目录。
+        self.document_title.set_tooltip_text(
+            '{}\n{}'.format(self._document_title_text, subtitle))
         if compact:
             self.document_title.set_subtitle('')
-            self.document_title.set_tooltip_text(
-                '{}\n{}'.format(self._document_title_text, subtitle))
         else:
             self.document_title.set_subtitle(subtitle)
-            self.document_title.set_tooltip_text(None)
         return False
 
     def _on_title_button_destroy(self, widget):

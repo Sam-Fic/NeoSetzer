@@ -20,21 +20,10 @@ import os.path
 
 import gi
 gi.require_version('Adw', '1')
-from gi.repository import Adw, Gio, GLib, Gtk, Pango
+from gi.repository import Adw, Gio, GLib, Gtk
 
 from setzer.helpers import a11y
-
-
-def _find_label_with_class(widget, css_class):
-    child = widget.get_first_child()
-    while child is not None:
-        if isinstance(child, Gtk.Label) and child.has_css_class(css_class):
-            return child
-        found = _find_label_with_class(child, css_class)
-        if found is not None:
-            return found
-        child = child.get_next_sibling()
-    return None
+from setzer.helpers.ellipsize import ellipsize_row
 
 
 def create_recent_document_row(filename, show_metadata=True):
@@ -102,12 +91,8 @@ def create_recent_document_row(filename, show_metadata=True):
 
     row.set_title(os.path.basename(filename))
     row.set_subtitle(os.path.dirname(filename))
-    # Adw.ActionRow 的 subtitle-lines 只支持结尾省略；路径需要保留头尾，
-    # 因此直接取模板里的 .subtitle 标签改成单行 + 中间省略。
-    subtitle = _find_label_with_class(row, 'subtitle')
-    if subtitle is not None:
-        subtitle.set_wrap(False)
-        subtitle.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+    # 文件名与目录都保留头尾（扩展名、路径末端可见）；完整路径见 tooltip。
+    ellipsize_row(row)
     row.set_tooltip_text(filename)
     return row
 

@@ -75,9 +75,11 @@ class TestWelcomeScreenActions(unittest.TestCase):
 
     def test_recent_path_is_single_line_with_middle_ellipsis(self):
         factory = ast.unparse(_function(self.tree, 'create_recent_document_row'))
-        self.assertIn("_find_label_with_class(row, 'subtitle')", factory)
-        self.assertIn('set_ellipsize(Pango.EllipsizeMode.MIDDLE)', factory)
-        self.assertIn('set_wrap(False)', factory)
+        # 具体实现集中在 setzer/helpers/ellipsize.py，供其他行组件复用。
+        self.assertIn('ellipsize_row(row)', factory)
+        helper_source = (ROOT / 'setzer/helpers/ellipsize.py').read_text(encoding='utf-8')
+        self.assertIn('set_ellipsize(Pango.EllipsizeMode.MIDDLE)', helper_source)
+        self.assertIn('set_wrap(False)', helper_source)
 
     def test_overflow_is_a_circular_menu_button(self):
         self.assertIn('more_button = Gtk.MenuButton()', self.source)

@@ -32,6 +32,7 @@ gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw
 
 from setzer.dialogs.helpers.dialog_viewgtk import DialogView
+from setzer.helpers.ellipsize import ellipsize_window_title_subtitle
 from setzer.helpers.text_input_card import create_text_input_card
 
 
@@ -52,6 +53,8 @@ class PreviewDialogView(DialogView):
         self.title_widget = Adw.WindowTitle()
         self.title_widget.set_title(_('Send to AI Agent'))
         self.title_widget.set_subtitle('')
+        # 副标题是项目目录：中间省略保留首尾，完整路径见 tooltip。
+        ellipsize_window_title_subtitle(self.title_widget)
         self.headerbar.set_title_widget(self.title_widget)
 
         # 取消按钮（左侧，非 flat）
@@ -106,6 +109,7 @@ class PreviewDialogView(DialogView):
         '''
         self.title_widget.set_title(title)
         self.title_widget.set_subtitle(subtitle)
+        self.title_widget.set_tooltip_text(subtitle or None)
 
     def set_prompt(self, prompt_text):
         '''填入预编辑的 prompt。会替换 buffer 全部内容。'''

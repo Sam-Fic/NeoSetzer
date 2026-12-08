@@ -275,6 +275,7 @@
 ./setzer/helpers/decode_output.py
 ./setzer/helpers/document_state_paths.py
 ./setzer/helpers/drawing.py
+./setzer/helpers/ellipsize.py
 ./setzer/helpers/file_io.py
 ./setzer/helpers/folder_project.py
 ./setzer/helpers/help_search.py

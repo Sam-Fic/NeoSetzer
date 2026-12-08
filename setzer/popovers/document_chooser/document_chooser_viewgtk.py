@@ -16,10 +16,13 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>
 
+import os.path
+
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw
+from setzer.helpers.ellipsize import ellipsize_row
 from setzer.widgets.search_highlight import highlight
 
 
@@ -90,6 +93,9 @@ class DocumentChooserView(object):
         row.set_use_markup(True)
         row.set_title(highlight(filename, ''))
         row.set_subtitle(highlight(folder, ''))
+        # 文件名与目录保留头尾；完整路径见行 tooltip。
+        ellipsize_row(row)
+        row.set_tooltip_text(os.path.join(folder, filename) if folder else filename)
         row.folder = folder
         row.filename = filename
         return row

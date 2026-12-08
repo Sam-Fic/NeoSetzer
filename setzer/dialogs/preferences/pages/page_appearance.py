@@ -27,6 +27,7 @@ from setzer.app.service_locator import ServiceLocator
 from setzer.ai_fix import agent_runner
 from setzer.ai_fix.presets import default_tools, builtin_names
 from setzer.helpers import a11y, sandbox
+from setzer.helpers.ellipsize import ellipsize_row_subtitle, ellipsize_row_title
 from setzer.helpers.split_widths import (
     SIDEBAR_MIN_FRACTION, SIDEBAR_MAX_FRACTION,
     PREVIEW_MIN_FRACTION, PREVIEW_MAX_FRACTION,
@@ -576,6 +577,9 @@ class PageGeneral(object):
         else:
             subtitle_parts.append(_('not installed'))
         row.set_subtitle(' · '.join(subtitle_parts))
+        # 可执行文件路径可能很长：中间省略保留命令名与末尾参数。
+        ellipsize_row_subtitle(row)
+        row.set_tooltip_text(' · '.join(subtitle_parts) or None)
 
         # 删除按钮（仅自定义可删）
         if not is_builtin:
@@ -614,6 +618,9 @@ class PageGeneral(object):
         for d in dirs:
             row = Adw.ActionRow()
             row.set_title(d)
+            # 目录路径很长：中间省略保留开头与末端，tooltip 给完整路径。
+            ellipsize_row_title(row)
+            row.set_tooltip_text(d)
             del_btn = Gtk.Button(icon_name='window-close-symbolic')
             del_btn.set_has_frame(False)
             del_btn.set_valign(Gtk.Align.CENTER)
