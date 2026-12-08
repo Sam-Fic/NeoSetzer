@@ -756,7 +756,7 @@ msgstr "顯示建置記錄"
 
 #: setzer/command_palette/catalog.py:96
 msgid "Close Build Log"
-msgstr "關閉建置日誌"
+msgstr "關閉建置紀錄"
 
 #: setzer/command_palette/catalog.py:97
 msgid "Forward Sync"

@@ -8857,7 +8857,7 @@ msgstr "Automatisches Erstellen ist für nicht gespeicherte Dokumente nicht verf
 
 #: setzer/workspace/build_log/build_log_panel_viewgtk.py:67
 msgid "Expand Build Log"
-msgstr "Build-Log erweitern"
+msgstr "Erstellungsprotokoll erweitern"
 
 #: setzer/workspace/build_log/build_log_panel_viewgtk.py:150
 msgid "Collapse to Summary Bar"

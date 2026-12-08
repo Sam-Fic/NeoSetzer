@@ -750,7 +750,7 @@ msgstr "Salva e compila PDF"
 #: setzer/dialogs/building_failed/building_failed.py:59
 #: setzer/document/statusbar/statusbar_viewgtk.py:81
 msgid "Show Build Log"
-msgstr "Mostra il log di compilazione"
+msgstr "Mostra il registro di compilazione"
 
 #: setzer/command_palette/catalog.py:96
 msgid "Close Build Log"
@@ -5450,15 +5450,15 @@ msgstr "Ritardi più brevi aggiornano l'anteprima più velocemente, ma utilizzan
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1314
 msgid "Build Log Pop-Ups"
-msgstr "Popup del log di compilazione"
+msgstr "Popup del registro di compilazione"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1318
 msgid "Show Build Log After Manual Builds"
-msgstr "Mostra il log di compilazione dopo compilazioni manuali"
+msgstr "Mostra il registro di compilazione dopo compilazioni manuali"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1323
 msgid "Show Build Log During Auto-Build"
-msgstr "Mostra il log di compilazione durante la compilazione automatica"
+msgstr "Mostra il registro di compilazione durante la compilazione automatica"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1328
 msgid "Embedded System Commands"
