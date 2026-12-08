@@ -37,15 +37,13 @@ class TextMenu(GioMenuBuilder):
         self.add_menu_button(_('Vertical Spacing'), 'vertical_spacing')
         self.add_menu_button(_('International Accents'), 'international_accents')
         self.add_separator()
-        self.add_menu_button(_('Sectioning'), 'sectioning')
-        self.add_separator()
         self.add_before_after_item('main', _('Environment'), ['\\begin{•}\n\t', '\n\\end{•}'], shortcut=key('environment'))
         self.add_before_after_item('main', _('Verbatim Environment'), ['\\begin{verbatim}\n\t', '\n\\end{verbatim}'])
         self.add_menu_button(_('List Environments'), 'list_environments')
         self.add_menu_button(_('Quotations'), 'quotations')
-        self.add_separator()
-        self.add_menu_button(_('Cross References'), 'cross_references')
-        self.add_before_after_item('main', _('Footnote'), ['\\footnote{', '}'])
+        # Sectioning / Cross References / Footnote 已从本菜单提升为快捷栏的
+        # 一级下拉（sectioning_menu.py / cross_reference_menu.py）：它们没有
+        # 默认快捷键，埋在两层菜单里等于不可发现。
 
         # font styles submenu
         self.add_page('font_styles', _('Font Styles'))
@@ -101,24 +99,6 @@ class TextMenu(GioMenuBuilder):
         self.add_before_after_item('international_accents', '\\u{}', ['\\u{', '}'], icon='menu-accents-9-symbolic')
         self.add_before_after_item('international_accents', '\\H{}', ['\\H{', '}'], icon='menu-accents-10-symbolic')
 
-        # sectioning submenu
-        self.add_page('sectioning', _('Sectioning'))
-        self.add_insert_symbol_item('sectioning', _('Part'), ['\\part{•}'])
-        self.add_insert_symbol_item('sectioning', _('Chapter'), ['\\chapter{•}'])
-        self.add_insert_symbol_item('sectioning', _('Section'), ['\\section{•}'])
-        self.add_insert_symbol_item('sectioning', _('Subsection'), ['\\subsection{•}'])
-        self.add_insert_symbol_item('sectioning', _('Subsubsection'), ['\\subsubsection{•}'])
-        self.add_insert_symbol_item('sectioning', _('Paragraph'), ['\\paragraph{•}'])
-        self.add_insert_symbol_item('sectioning', _('Subparagraph'), ['\\subparagraph{•}'])
-        self.add_separator('sectioning')
-        self.add_insert_symbol_item('sectioning', _('Part') + '*', ['\\part*{•}'])
-        self.add_insert_symbol_item('sectioning', _('Chapter')+'*', ['\\chapter*{•}'])
-        self.add_insert_symbol_item('sectioning', _('Section')+'*', ['\\section*{•}'])
-        self.add_insert_symbol_item('sectioning', _('Subsection')+'*', ['\\subsection*{•}'])
-        self.add_insert_symbol_item('sectioning', _('Subsubsection')+'*', ['\\subsubsection*{•}'])
-        self.add_insert_symbol_item('sectioning', _('Paragraph')+'*', ['\\paragraph*{•}'])
-        self.add_insert_symbol_item('sectioning', _('Subparagraph')+'*', ['\\subparagraph*{•}'])
-
         # list environments submenu
         self.add_page('list_environments', _('List Environments'))
         self.add_before_after_item('list_environments', _('Bulleted List') + ' (itemize)', ['\\begin{itemize}\n\t', '\n\\end{itemize}'])
@@ -132,10 +112,3 @@ class TextMenu(GioMenuBuilder):
         self.add_before_after_item('quotations', _('Short Quotation') + ' (quote)', ['\\begin{quote}\n\t', '\n\\end{quote}'])
         self.add_before_after_item('quotations', _('Longer Quotation') + ' (quotation)', ['\\begin{quotation}\n\t', '\n\\end{quotation}'])
         self.add_before_after_item('quotations', _('Poetry Quotation') + ' (verse)', ['\\begin{verse}\n\t', '\n\\end{verse}'])
-
-        # cross references submenu
-        self.add_page('cross_references', _('Cross References'))
-        self.add_insert_symbol_item('cross_references', _('Label') + ' (\\label)', ['\\label{•}'])
-        self.add_insert_symbol_item('cross_references', _('Reference') + ' (\\ref)', ['\\ref{•}'])
-        self.add_insert_symbol_item('cross_references', _('Equation Reference') + ' (\\eqref)', ['\\eqref{•}'])
-        self.add_insert_symbol_item('cross_references', _('Page Reference') + ' (\\pageref)', ['\\pageref{•}'])

@@ -104,7 +104,7 @@ class DocumentPropertiesDialog(object):
         self._switch_override_build.handler_unblock_by_func(self._on_build_override_toggled)
         self._sync_build_switches()
 
-        # Interpreter: 只读展示生效值。切换入口在侧栏「文档」菜单，
+        # Interpreter: 只读展示生效值。切换入口在快捷栏「更多 ▸ Document」，
         # Apply 不再写 latex_interpreter。
         self._sync_interpreter_row()
         self._sync_magic_hint()

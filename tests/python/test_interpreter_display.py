@@ -193,17 +193,32 @@ class InterpreterLabelsTest(unittest.TestCase):
 
 
 class MenuRefreshWiringTest(unittest.TestCase):
-    '''菜单模型是静态快照：展开前必须按当前文档重建。'''
+    '''菜单模型是静态快照：必须在「事件发生时」重建，而不是打开菜单时。
 
-    def test_controller_rebuilds_on_open(self):
+    历史坑位：旧实现在 MenuButton 的 notify::active（popover 已打开）里
+    set_menu_model()，把 popover 正在用的模型换掉，popover 被拆、按钮却停在
+    按下态——用户看到的是「点了没反应」。现在改成文档切换 +
+    latex_interpreter_changed 驱动，打开菜单只读模型。
+    '''
+
+    def test_menu_rebuild_is_event_driven_not_activation_driven(self):
         source = (ROOT / SHORTCUTSBAR).read_text(encoding='utf-8')
-        self.assertIn("'notify::active'", source)
-        self.assertIn('rebuild_document_menu', source)
+        self.assertIn('rebuild_static_more_menu', source)
+        self.assertIn('latex_interpreter_changed', source)
+        self.assertNotIn("'notify::active'", source)
+        self.assertNotIn('rebuild_document_menu', source)
 
-    def test_view_rebuild_asks_the_build_system(self):
+    def test_view_never_swaps_the_model_while_open(self):
+        '''视图侧不得再出现「展开瞬间 set_menu_model」的重建入口。'''
         source = (ROOT / SHORTCUTSBAR_VIEW).read_text(encoding='utf-8')
         self.assertIn('describe_interpreter()', source)
         self.assertIn('interpreter_info=interpreter_info', source)
+        self.assertNotIn('rebuild_document_menu', source)
+
+    def test_static_section_is_mutated_in_place(self):
+        '''静态段用 remove_all() 原地刷新，不换按钮上的模型对象。'''
+        source = (ROOT / SHORTCUTSBAR_VIEW).read_text(encoding='utf-8')
+        self.assertIn('self._static_model.remove_all()', source)
 
 
 class DocumentPropertiesConsolidationTest(unittest.TestCase):

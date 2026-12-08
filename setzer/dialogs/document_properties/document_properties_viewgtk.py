@@ -67,8 +67,8 @@ class DocumentPropertiesView(DialogView):
         build_group.set_title(_('Build System'))
 
         # Interpreter row：只读显示当前生效引擎与来源。每文档的切换入口
-        # 统一放在侧栏「文档」菜单，这里不再放第二个下拉，避免同一份选择
-        # 有两处入口、两边状态还会漂移。
+        # 统一放在快捷栏「更多 ▸ Document」，这里不再放第二个下拉，避免同一份
+        # 选择有两处入口、两边状态还会漂移。
         self.row_interpreter = Adw.ActionRow()
         self.row_interpreter.set_title(_('LaTeX Interpreter'))
         build_group.add(self.row_interpreter)

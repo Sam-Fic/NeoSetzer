@@ -28,16 +28,20 @@ from setzer.popovers.popover_manager import PopoverManager
 class ContextMenu(object):
     '''Workspace right-click (secondary-button) context menu for documents.
 
-    popover_pointer 与 F8「更多」弹出菜单（PopoverManager 'context_menu' /
-    ContextMenuView）共享同一份 ``Gio.Menu`` model，因此右键菜单与 F8 菜单
-    样式与内容完全一致——均为原生 ``Gtk.PopoverMenu``（同汉堡菜单），而非早先
-    的 AdwPopoverMenu（Gtk.Popover + ListBox + boxed-list）。LaTeX-only section
-    由 ContextMenuView.rebuild_latex_section() 重建，对两个 popover 同时生效
-    （共享 model 中的 latex_section 引用）。快捷栏被偏好设置隐藏时，F8 改用
-    popover_keyboard（挂在 headerbar 主菜单按钮上），避免跟随隐藏的 More
-    按钮落到窗口左上角。zoom 控件是每个 popover 各自的 custom child（各持
-    一个 reset 按钮，标签由 actions.py 分别更新），因为 Gtk.PopoverMenu.add_child
-    注册的 custom widget 是 per-popover 的。
+    popover_pointer 与 F8 弹出的 popover_keyboard 共享同一份 ``Gio.Menu``
+    model（PopoverManager 'context_menu' / ContextMenuView），因此右键菜单与
+    F8 菜单样式与内容完全一致——均为原生 ``Gtk.PopoverMenu``（同汉堡菜单），
+    而非早先的 AdwPopoverMenu（Gtk.Popover + ListBox + boxed-list）。LaTeX-only
+    section 由 ContextMenuView.rebuild_latex_section() 重建，对两个 popover
+    同时生效（共享 model 中的 latex_section 引用）。
+
+    F8 不再挂在快捷栏的「更多」按钮上（那个按钮随后被改为低频插入菜单，
+    与该菜单重复的 context-menu popover 已删除），一律用挂在
+    ``main_window.shortcutsbar_anchor``（快捷栏右端隐形锚点）上的
+    popover_keyboard：锚点不随快捷栏显隐消失，菜单不会落到窗口左上角。
+    zoom 控件是每个 popover 各自的 custom child（各持一个 reset 按钮，标签
+    由 actions.py 分别更新），因为 Gtk.PopoverMenu.add_child 注册的 custom
+    widget 是 per-popover 的。
     '''
 
     def __init__(self, workspace):
@@ -75,6 +79,14 @@ class ContextMenu(object):
         self.popover_keyboard.connect('map', self.on_popover_map)
         self.popover_keyboard.connect('map', self.on_more_popover_map)
         self.popover_keyboard.connect('unmap', self.on_popover_unmap)
+        # popover_more.view 现在不再被显示（快捷栏那个「更多」按钮改成低频
+        # 插入菜单了），PopoverManager 挂给它的 popup/popdown 通知永远不会触发。
+        # F8 实际使用的是这个 popover，暂停应用级快捷键的通知必须挂在这里，
+        # 否则菜单开着时按 Ctrl+B 之类的键仍会改文档。
+        self.popover_keyboard.connect(
+            'map', lambda widget: PopoverManager.add_change_code('popup', 'context_menu'))
+        self.popover_keyboard.connect(
+            'closed', lambda widget: PopoverManager.add_change_code('popdown', 'context_menu'))
         self.key_controller_keyboard = Gtk.EventControllerKey()
         self.key_controller_keyboard.connect('key-pressed', self.on_keyboard_keypress)
         self.popover_keyboard.add_controller(self.key_controller_keyboard)

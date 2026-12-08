@@ -99,6 +99,12 @@ class ShortcutControllerLaTeX(ShortcutController):
         self.create_and_add_shortcut(shortcuts.get('quotation_marks', '<Control>quotedbl'), self.shortcut_quotes)
 
     def shortcut_quotes(self, accel_group=None, window=None, key=None, mask=None):
-        self.main_window.shortcutsbar.quotes_button.activate()
+        '''Ctrl+" 插入主引号。
+
+        旧实现是 activate() 快捷栏的引号菜单按钮（quotes_button）——重设计后
+        该按钮与其余低频项一起沉进「更多」，没有可点的控件了。直接执行同一
+        个插入动作，德文/法文变体仍在「更多 ▸ Quotes」里选。走控制器而不是
+        app 级 accel：引号只是 LaTeX 文档的语义，Typst/BibTeX 里不该生效。'''
+        self.actions.insert_before_after(None, GLib.Variant('as', ['``', '\'\'']))
 
 

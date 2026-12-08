@@ -22,15 +22,17 @@ from gi.repository import Gtk
 from gi.repository import GLib
 from gi.repository import Gio
 
+from setzer.helpers import a11y
 from setzer.keyboard_shortcuts import shortcut_tooltips
-from setzer.popovers.popover_manager import PopoverManager
 from setzer.popovers.shortcutsbar.document_menu import DocumentMenu
 from setzer.popovers.shortcutsbar.beamer_menu import BeamerMenu
 from setzer.popovers.shortcutsbar.bibliography_menu import BibliographyMenu
+from setzer.popovers.shortcutsbar.cross_reference_menu import CrossReferenceMenu
 from setzer.popovers.shortcutsbar.text_menu import TextMenu
 from setzer.popovers.shortcutsbar.quotes_menu import QuotesMenu
 from setzer.popovers.shortcutsbar.math_menu import MathMenu
 from setzer.popovers.shortcutsbar.object_menu import ObjectMenu
+from setzer.popovers.shortcutsbar.sectioning_menu import SectioningMenu
 
 
 class _NoNaturalWidthLayout(Gtk.BoxLayout):
@@ -76,12 +78,28 @@ class _NoNaturalWidthLayout(Gtk.BoxLayout):
 
 
 class ShortcutsBar(Gtk.Box):
-    '''Icon bar above the editor. Uses libadwaita-style overflow menu
-    (GNOME Builder/Text Editor pattern) instead of fixed-width wrapping:
-    when the window is narrow, the rightmost left-side buttons are hidden
-    from the bar and added to a `view-more-symbolic` popover instead.
-    Public method `set_overflow_count(n)` moves the rightmost n left
-    buttons into the popover; n=0 shows them all inline.
+    '''Icon bar above the editor.
+
+    结构：主栏 8 个高频写作动作，紧跟其后的「更多」，再往右（弹簧推到
+    最右端）是「查找 / 构建日志」。
+
+    设计口径（2026-12 重设计，取代早先的「10 个平铺插入按钮」）：
+    - 只放写作时每分钟都在按的动作。凡是别处已有入口的（新建文档向导在
+      汉堡菜单《Use a Template…》）、或与右键菜单完全重复的（原最右
+      「更多」按钮弹的就是 context_menu 同一份 Gio.Menu），一律不上栏。
+    - 低频插入（Document / Beamer / Text / Math / Quotes）收进「更多」的
+      第二个 section。**不删除功能，只降级入口**。
+    - 窄窗溢出与低频入口共用同一个「更多」按钮：`_overflow_model` 作第一
+      section 动态收纳被挤掉的左侧按钮，`_static_model` 作第二 section 装
+      低频子菜单。
+    - 「更多」的位置紧跟左侧按钮组右端，而不是整条工具栏最右：三点按钮
+      是「这一组放不下的东西在这儿」，GNOME 惯例就是跟在被收起的那一组
+      末尾，视线不用横跨整条栏；最右端留给查找 / 构建日志这类视图开关。
+      早先左侧另有一个三点按钮，窄窗时会出现两个相同图标，那个已经删掉。
+
+    Overflow 沿用 GNOME Builder / Text Editor 的连续 reflow 口径：窗口变窄
+    时把最右侧的左侧按钮从栏上隐藏、挪进菜单，`set_overflow_count(n)` 做
+    这件事；n=0 表示全部内联。
 
     `_NoNaturalWidthLayout.do_allocate` reflows **continuously** based on
     the actual allocated width (instead of discrete Adw.Breakpoints that
@@ -124,76 +142,72 @@ class ShortcutsBar(Gtk.Box):
         self.current_page = 'main' # page being processed
 
         # 可见 left 按钮容器（普通 Gtk.Box，不是 FlowBox——避免 FlowBox
-        # 内部布局对 children 拉伸/换行的副作用）。收起时从 left_box
-        # remove 并加入 overflow menu model。
+        # 内部布局对 children 拉伸/换行的副作用）。窄窗收起时用
+        # set_visible(False) 藏起按钮，并把同名条目写进更多菜单。
         self.left_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
         self.left_box.set_spacing(6)
         self.left_box.set_can_focus(False)
 
-        # 右侧 4 个固定按钮容器
+        # 右侧固定按钮容器（查找 / 构建日志）。「更多」不在这一组：它紧跟
+        # 左侧按钮组，见下方组装顺序。
         self.right_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
         self.right_box.set_spacing(6)
         self.right_box.set_can_focus(False)
 
-        # 中间弹簧：把 right_box 推到最右端（overflow 在 spacer 左侧，紧跟 left_box）
+        # 中间弹簧：把 right_box 推到最右端
         self._spacer = Gtk.Box()
         self._spacer.set_hexpand(True)
 
-        # Overflow button (三点) + popover (native Gtk.PopoverMenu via Gio.Menu)
-        # 位置：紧跟 left_box（左半边按钮组的最右端）——因为收起的是左侧按钮，
-        # 三点按钮应出现在左侧按钮群的末尾，而非整条工具栏的最右。
-        self.overflow_button = Gtk.MenuButton()
-        self.overflow_button.set_icon_name('view-more-symbolic')
-        self.overflow_button.add_css_class('flat')
-        self.overflow_button.set_tooltip_text(_('More Options'))
-        # 不走 shortcut_tooltips.set_tooltip 的 icon-only MenuButton：无障碍名
-        # 单独补（LABEL 复用同一 tooltip 文案，§4.3 不新增 msgid）。
-        self.overflow_button.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('More Options')])
-        self.overflow_button.set_visible(False)  # 宽时隐藏
-        self.overflow_button.set_margin_start(6)
-
+        # 「更多」菜单的两段模型。
+        # 第一段 _overflow_model：窄窗时被挤掉的左侧按钮（reflow 动态重建）。
+        # 第二段 _static_model：低频插入子菜单（文档切换 / 解释器变更时重建）。
+        # 段模型在这里只是被 append_section 引用，GMenuModel 会把子模型的
+        # items-changed 向上转发，因此原地 remove_all() + 重填就能刷新菜单，
+        # 不需要换掉按钮上的模型对象——换模型正是旧「文档」按钮点了不弹的
+        # 原因（在 popover 已打开时 set_menu_model 会把 popover 拆掉）。
         self._overflow_model = Gio.Menu()
-        self.overflow_button.set_menu_model(self._overflow_model)
-        overflow_popover = self.overflow_button.get_popover()
-        if overflow_popover is not None:
-            overflow_popover.add_css_class('menu')
+        self._static_model = Gio.Menu()
+        self._more_model = Gio.Menu()
+        self._more_model.append_section(None, self._overflow_model)
+        self._more_model.append_section(None, self._static_model)
 
         # 按钮元信息：icon_name, tooltip, menu_model (仅 MenuButton 有)
         self._button_meta = {}
 
-        # 组装：left | overflow | spacer(hexpand) | right
-        # overflow 紧跟 left_box；spacer 把 right_box 推到最右端。
+        # 组装：left | more | spacer(hexpand) | right
+        # 「更多」紧跟左侧按钮组：它是「这组放不下的都在这儿」，位置就该贴
+        # 着被收起的那一组末尾（GNOME Builder / Text Editor 同款排布）。
+        # 放在整条栏最右会和右侧的查找 / 构建日志混成一组，语义上是两件事。
         self.append(self.left_box)
-        self.append(self.overflow_button)
+        self.insert_more_button()
         self.append(self._spacer)
         self.append(self.right_box)
 
-        # 创建所有 left button（10 个，顺序：先建 = 最左，后建 = 最右）
+        # 创建所有 left button（8 个，顺序：先建 = 最左，后建 = 最右）
         # self.left_buttons[0] = 最左, self.left_buttons[-1] = 最右
         self.left_buttons = []
-        self.insert_wizard_button()        # 0
-        self.insert_document_button()      # 1
-        self.insert_beamer_button()        # 2
-        self.insert_bibliography_button()  # 3
-        self.insert_object_button()        # 4
-        self.insert_text_button()          # 5
-        self.insert_math_button()          # 6
-        self.insert_quotes_button()        # 7
-        self.insert_bold_button()          # 8
-        self.insert_italic_button()        # 9 (最右)
+        self.insert_bold_button()          # 0
+        self.insert_italic_button()        # 1
+        self.insert_math_inline_button()   # 2
+        self.insert_comment_button()       # 3
+        self.insert_sectioning_button()    # 4
+        self.insert_crossref_button()      # 5
+        self.insert_bibliography_button()  # 6
+        self.insert_object_button()        # 7 (最右)
 
-        # 创建所有 right button（3 个）
-        # 顺序：search | build_log | more（汉堡菜单放在最右端）
+        # 创建所有 right button（2 个）
+        # 顺序：search | build_log（都靠弹簧推到最右端）
         self.insert_search_button()
         self.insert_build_log_button()
-        self.insert_more_button()  # F8 context menu（汉堡菜单，最右）
+        # 先按「无活动文档」建一次低频段，保证菜单在控制器挂上来之前也不是空的；
+        # 打开文档 / 切文档 / 换解释器时由控制器重建。
+        self.rebuild_static_more_menu()
 
         # Overflow state: 0 = 全部 visible
         self._overflow_count = 0
         # 按钮自然宽度缓存。避免在 reflow 热路径中调用 measure()。
         self._button_widths = None
-        # Gio.Menu 重建延迟到 idle：overflow 菜单只在用户点击三点按钮时显示，
+        # Gio.Menu 重建延迟到 idle：更多菜单只在用户点击时显示，
         # 不需要在 reflow（分配阶段）同步重建（会触发 PopoverMenu items-changed
         # 信号处理，造成 threshold 切换时的卡顿）。
         self._menu_refresh_pending = False
@@ -252,9 +266,9 @@ class ShortcutsBar(Gtk.Box):
         cache = {}
         for btn in self.left_buttons:
             cache[id(btn)] = self._measure_width(btn)
-        for btn in [self.button_search, self.button_more, self.button_build_log]:
+        # 「更多」+ 右组（查找 / 构建日志）：都是固定项，不参与收起。
+        for btn in [self.button_more, self.button_search, self.button_build_log]:
             cache[id(btn)] = self._measure_width(btn)
-        cache[id(self.overflow_button)] = self._measure_width(self.overflow_button)
         self._button_widths = cache
 
     def _is_base_visible(self, btn):
@@ -262,7 +276,7 @@ class ShortcutsBar(Gtk.Box):
         latex 文档时隐藏）。reflow 只在 base-visible 的按钮中决定哪些 overflow。'''
         base = getattr(btn, '_base_visible', None)
         if base is None:
-            return True  # 未设置 = 始终可见（如 wizard 按钮）
+            return True  # 未设置 = 始终可见（「更多」与右侧固定按钮）
         return base
 
     def _compute_overflow_target(self, available_width):
@@ -284,11 +298,15 @@ class ShortcutsBar(Gtk.Box):
             left_widths.append(cache.get(id(btn), 36))
         # 右侧按钮用 get_visible（right 按钮不会被 reflow 隐藏）
         right_widths = []
-        for btn in [self.button_search, self.button_more, self.button_build_log]:
+        for btn in [self.button_search, self.button_build_log]:
             if not btn.get_visible():
                 continue
             right_widths.append(cache.get(id(btn), 36))
-        overflow_nat = cache.get(id(self.overflow_button), 36)
+        # 「更多」紧贴左组右端、恒显（只有非 latex 文档时整体隐藏，那时左组
+        # 也已全空），不参与收起，宽度计入 fixed。
+        more_width = 0
+        if self.button_more.get_visible():
+            more_width = cache.get(id(self.button_more), 36)
 
         spacing = 6
         n_left = len(left_widths)
@@ -296,11 +314,9 @@ class ShortcutsBar(Gtk.Box):
 
         left_total = sum(left_widths) + spacing * max(0, n_left - 1)
         right_total = sum(right_widths) + spacing * max(0, n_right - 1)
-        # overflow 按钮恒计入（隐藏时也占判定预算）：提前把它算进 fixed 让
-        # "下一级收起"更早发生，同时保证 target==1 跳过规则不产生裁切区
-        # （见循环后注释）。注意 measure() 返回值含 overflow_button 的
-        # margin_start(6)，此处不再额外加间距，避免重复计费。
-        fixed = right_total + overflow_nat
+        # fixed = 右组 + 「更多」（含其 margin_start 6，measure 已计入）。
+        # 左组与「更多」之间的间距由该 margin 承担，故不再额外加 spacing。
+        fixed = right_total + more_width
 
         # 安全余量：覆盖 measure() 未计入的 box-shadow/border/子像素取整，
         # 同时是"激进收起"档位——数值越大收起越早。详见类常量
@@ -320,10 +336,10 @@ class ShortcutsBar(Gtk.Box):
                     break
             target = min(target, n_left)
 
-        # target == 1 没意义：隐藏 1 个按钮但三点按钮占同等空间，净省 0。
-        # 直接显示全部按钮，跳过这个中间态。
-        if target == 1:
-            target = 0
+        # target == 1 是有效的「最小收起」：更多按钮恒显示（已计入 fixed），
+        # 不因收起而出现，因此只藏 1 个按钮就真的省下了一个按钮宽。早先跳过
+        # 该中间态，是因为当时的三点按钮只在收起时出现，藏 1 个再加一个三点
+        # 净省 0。
 
         return max(0, target)
 
@@ -357,10 +373,10 @@ class ShortcutsBar(Gtk.Box):
         overflow_indices = set(base_visible_indices[-overflow_count:]) if overflow_count > 0 else set()
         overflow_buttons = [self.left_buttons[i] for i in sorted(overflow_indices)]
 
-        # 不能因 n == _overflow_count 就提前返回：update_buttons /
-        # update_wizard_button 会直接 set_visible(base)，把之前被 reflow
-        # 隐藏的按钮重新显示。若此时 target 仍是同一个 n，提前返回便无法
-        # 恢复 overflow 可见性，启动/切文档后整排按钮会超出编辑器宽度。
+        # 不能因 n == _overflow_count 就提前返回：update_buttons 会直接
+        # set_visible(base)，把之前被 reflow 隐藏的按钮重新显示。若此时
+        # target 仍是同一个 n，提前返回便无法恢复 overflow 可见性，启动/
+        # 切文档后整排按钮会超出编辑器宽度。
         # get_visible() 比较让重复分配不产生无意义的 visibility 通知。
         for i, btn in enumerate(self.left_buttons):
             base = self._is_base_visible(btn)
@@ -380,9 +396,6 @@ class ShortcutsBar(Gtk.Box):
                 GLib.idle_add(self._deferred_refresh_overflow_list)
 
         self._overflow_count = n
-        overflow_visible = n > 0
-        if self.overflow_button.get_visible() != overflow_visible:
-            self.overflow_button.set_visible(overflow_visible)
 
     def _deferred_refresh_overflow_list(self):
         self._menu_refresh_pending = False
@@ -417,134 +430,136 @@ class ShortcutsBar(Gtk.Box):
         self.left_box.append(button)
         self.left_buttons.append(button)
 
-    def insert_wizard_button(self):
-        self.wizard_button = Gtk.Button()
-        self.wizard_button.set_icon_name('own-wizard-symbolic')
-        self.wizard_button.add_css_class('flat')
-        self.wizard_button.set_action_name('win.show-document-wizard')
-        shortcut_tooltips.set_tooltip(self.wizard_button, _('Create a Template Document'))
-        self._button_meta[id(self.wizard_button)] = {
-            'icon_name': 'own-wizard-symbolic',
-            'label': _('New Document'),
-            'tooltip': _('Create a template document'),
+    def _create_action_button(self, icon_name, label, action_name,
+                              target=None, tooltip_key=None):
+        '''平铺图标按钮 + `win.*` 动作（点一下就插入）的标准构造。
+
+        tooltip_key 传 keyboard_shortcuts 的动作名，tooltip 里才会带出当前
+        键位并在改键后跟随（§4.5）；无障碍名复用同一文案（§4.3，不新增
+        msgid）。'''
+        button = Gtk.Button()
+        button.set_icon_name(icon_name)
+        button.add_css_class('flat')
+        button.set_action_name(action_name)
+        if target is not None:
+            button.set_action_target_value(target)
+        if tooltip_key is None:
+            shortcut_tooltips.set_tooltip(button, label)
+        else:
+            shortcut_tooltips.set_tooltip(button, label, tooltip_key)
+        a11y.label_widget(button, label)
+        self._button_meta[id(button)] = {
+            'icon_name': icon_name,
+            'label': label,
+            'tooltip': label,
             'menu_model': None,
-            'action_name': 'win.show-document-wizard',
-            'action_target': None,
+            'action_name': action_name,
+            'action_target': target,
         }
+        return button
 
-        self._add_left_button(self.wizard_button)
+    def _create_menu_button(self, icon_name, label, builder):
+        '''下拉按钮 + Gio.Menu 子菜单（插入命令集合）的标准构造。'''
+        button = Gtk.MenuButton()
+        button.set_icon_name(icon_name)
+        # 先给纯文本 tooltip：_setup_menu_button 从它取菜单/溢出项里的 label。
+        button.set_tooltip_text(label)
+        self._setup_menu_button(button, builder)
+        shortcut_tooltips.set_tooltip(button, label)
+        a11y.label_widget(button, label)
+        return button
 
-    def insert_document_button(self):
-        self.document_button = Gtk.MenuButton()
-        self.document_button.set_icon_name('text-x-generic-symbolic')
-        self.document_button.set_tooltip_text(_('Document'))
-        self._setup_menu_button(self.document_button, DocumentMenu())
-        shortcut_tooltips.set_tooltip(self.document_button, _('Document'))
-        self._add_left_button(self.document_button)
+    def insert_bold_button(self):
+        self.bold_button = self._create_action_button(
+            'format-text-bold-symbolic', _('Bold'), 'win.insert-before-after',
+            GLib.Variant('as', ['\\textbf{', '}']), 'bold')
+        self._add_left_button(self.bold_button)
 
-    def rebuild_document_menu(self, document=None):
-        '''重建文档菜单模型。
+    def insert_italic_button(self):
+        self.italic_button = self._create_action_button(
+            'format-text-italic-symbolic', _('Italic'), 'win.insert-before-after',
+            GLib.Variant('as', ['\\textit{', '}']), 'italic')
+        self._add_left_button(self.italic_button)
 
-        菜单里"当前引擎 / 来源"是构建模型那一刻的快照（Gio.Menu 不会跟随
-        之后的数据变化），而生效引擎取决于活动文档、全局偏好和文档开头
-        的 `% !TEX program` 注释——都可能在菜单关闭期间变化，所以每次
-        展开前重建一次。
+    def insert_math_inline_button(self):
+        '''行内公式 `$ … $`。
+
+        原先是 Math 下拉的第一项（两次点击），而它是 LaTeX 写作里出现频率
+        最高的插入，提到一级按钮；Math 下拉本身降级进「更多」。
+        图标沿用 own-math-menu-symbolic（π）。label 复用既有 msgid
+        「Inline Math Section」（MathMenu 里的同一动作），不新增翻译条目。
+        '''
+        self.math_inline_button = self._create_action_button(
+            'own-math-menu-symbolic', _('Inline Math Section'),
+            'win.insert-before-after', GLib.Variant('as', ['$ ', ' $']),
+            'inline_math')
+        self._add_left_button(self.math_inline_button)
+
+    def insert_comment_button(self):
+        '''注释切换。图标用 eye-crossed：语义是「让这段不参与编译」，
+        比 comment-symbolic（对话气泡，更像批注/评论）准确——后者仍留给
+        侧栏批注面板，免得两处入口撞同一个图标。'''
+        self.comment_button = self._create_action_button(
+            'eye-crossed-symbolic', _('Toggle Comment'), 'win.toggle-comment',
+            tooltip_key='toggle_comment')
+        self._add_left_button(self.comment_button)
+
+    def insert_sectioning_button(self):
+        self.sectioning_button = self._create_menu_button(
+            'view-list-ordered-symbolic', _('Sectioning'), SectioningMenu())
+        self._add_left_button(self.sectioning_button)
+
+    def insert_crossref_button(self):
+        '''交叉引用。图标用 interlinked-rectangles：`\\label` / `\\ref` 就是
+        「两个互相指向的锚点」，比 tag-symbolic（单个标签牌，且侧栏「标签」
+        页已在用）更能说明是「引用关系」。'''
+        self.crossref_button = self._create_menu_button(
+            'interlinked-rectangles-symbolic', _('Cross References'),
+            CrossReferenceMenu())
+        self._add_left_button(self.crossref_button)
+
+    def insert_bibliography_button(self):
+        self.bibliography_button = self._create_menu_button(
+            'library-symbolic', _('Bibliography'), BibliographyMenu())
+        self._add_left_button(self.bibliography_button)
+
+    def insert_object_button(self):
+        self.object_button = self._create_menu_button(
+            'insert-object-symbolic', _('Objects'), ObjectMenu())
+        self._add_left_button(self.object_button)
+
+    def rebuild_static_more_menu(self, document=None):
+        '''重建「更多」的第二段：低频插入子菜单。
+
+        为什么不在展开时重建：Gio.Menu 模型是构建那一刻的快照，菜单里的
+        「当前解释器」会随活动文档变化，所以确实需要重建。但旧实现把它挂在
+        按钮的 notify::active（popover 已打开）里 set_menu_model，替换掉正在
+        被 popover 使用的模型 → popover 被拆、按钮却停在按下态，表现为
+        「点了没反应」。现在改成事件驱动：文档切换、解释器变更时重建，
+        打开菜单只读模型。
         '''
         build_system = getattr(document, 'build_system', None) if document else None
         interpreter_info = None
         if build_system is not None:
             interpreter_info = build_system.describe_interpreter()
-        self._setup_menu_button(self.document_button,
-                                DocumentMenu(interpreter_info=interpreter_info))
-        # overflow 菜单里存的是同一模型的副本，需要一并刷新，否则从 overflow
-        # 打开的子菜单还会显示旧标题。
-        if (self.document_button in self._pending_overflow_buttons
-                and not self._menu_refresh_pending):
-            self._menu_refresh_pending = True
-            GLib.idle_add(self._deferred_refresh_overflow_list)
 
-    def insert_beamer_button(self):
-        self.beamer_button = Gtk.MenuButton()
-        self.beamer_button.set_icon_name('x-office-presentation-symbolic')
-        self.beamer_button.set_tooltip_text(_('Beamer'))
-        self._setup_menu_button(self.beamer_button, BeamerMenu())
-        shortcut_tooltips.set_tooltip(self.beamer_button, _('Beamer'))
-        self._add_left_button(self.beamer_button)
+        self._static_model.remove_all()
+        # 非 LaTeX 文档（Typst / BibTeX）没有这些插入的语义：塞进去只会把
+        # \begin{...} 之类的命令写进别的格式里。此时静态段留空，控制器同时
+        # 把「更多」按钮隐藏（update_buttons），栏上只剩查找与构建日志。
+        if document is not None and not document.is_latex_document():
+            return
 
-    def insert_bibliography_button(self):
-        self.bibliography_button = Gtk.MenuButton()
-        self.bibliography_button.set_icon_name('library-symbolic')
-        self.bibliography_button.set_tooltip_text(_('Bibliography'))
-        self._setup_menu_button(self.bibliography_button, BibliographyMenu())
-        shortcut_tooltips.set_tooltip(self.bibliography_button, _('Bibliography'))
-        self._add_left_button(self.bibliography_button)
-
-    def insert_text_button(self):
-        self.text_button = Gtk.MenuButton()
-        self.text_button.set_icon_name('format-text-rich-symbolic')
-        self.text_button.set_tooltip_text(_('Text'))
-        self._setup_menu_button(self.text_button, TextMenu())
-        shortcut_tooltips.set_tooltip(self.text_button, _('Text'))
-        self._add_left_button(self.text_button)
-
-    def insert_quotes_button(self):
-        self.quotes_button = Gtk.MenuButton()
-        self.quotes_button.set_icon_name('own-quotes-symbolic')
-        # 先给纯文本 tooltip 供 _setup_menu_button 提取 label，再注册动态 tooltip
-        self.quotes_button.set_tooltip_text(_('Quotes'))
-        self._setup_menu_button(self.quotes_button, QuotesMenu())
-        shortcut_tooltips.set_tooltip(self.quotes_button, _('Quotes'), 'quotation_marks')
-        self._add_left_button(self.quotes_button)
-
-    def insert_math_button(self):
-        self.math_button = Gtk.MenuButton()
-        self.math_button.set_icon_name('own-math-menu-symbolic')
-        self.math_button.set_tooltip_text(_('Math'))
-        self._setup_menu_button(self.math_button, MathMenu())
-        shortcut_tooltips.set_tooltip(self.math_button, _('Math'))
-        self._add_left_button(self.math_button)
-
-    def insert_object_button(self):
-        self.object_button = Gtk.MenuButton()
-        self.object_button.set_icon_name('insert-object-symbolic')
-        self.object_button.set_tooltip_text(_('Objects'))
-        self._setup_menu_button(self.object_button, ObjectMenu())
-        shortcut_tooltips.set_tooltip(self.object_button, _('Objects'))
-        self._add_left_button(self.object_button)
-
-    def insert_bold_button(self):
-        self.bold_button = Gtk.Button()
-        self.bold_button.set_icon_name('format-text-bold-symbolic')
-        self.bold_button.add_css_class('flat')
-        self.bold_button.set_action_name('win.insert-before-after')
-        self.bold_button.set_action_target_value(GLib.Variant('as', ['\\textbf{', '}']))
-        shortcut_tooltips.set_tooltip(self.bold_button, _('Bold'), 'bold')
-        self._button_meta[id(self.bold_button)] = {
-            'icon_name': 'format-text-bold-symbolic',
-            'label': _('Bold'),
-            'tooltip': _('Bold'),
-            'menu_model': None,
-            'action_name': 'win.insert-before-after',
-            'action_target': GLib.Variant('as', ['\\textbf{', '}']),
-        }
-        self._add_left_button(self.bold_button)
-
-    def insert_italic_button(self):
-        self.italic_button = Gtk.Button()
-        self.italic_button.set_icon_name('format-text-italic-symbolic')
-        self.italic_button.add_css_class('flat')
-        self.italic_button.set_action_name('win.insert-before-after')
-        self.italic_button.set_action_target_value(GLib.Variant('as', ['\\textit{', '}']))
-        shortcut_tooltips.set_tooltip(self.italic_button, _('Italic'), 'italic')
-        self._button_meta[id(self.italic_button)] = {
-            'icon_name': 'format-text-italic-symbolic',
-            'label': _('Italic'),
-            'tooltip': _('Italic'),
-            'menu_model': None,
-            'action_name': 'win.insert-before-after',
-            'action_target': GLib.Variant('as', ['\\textit{', '}']),
-        }
-        self._add_left_button(self.italic_button)
+        builders = (
+            (_('Document'), DocumentMenu(interpreter_info=interpreter_info)),
+            (_('Beamer'), BeamerMenu()),
+            (_('Text'), TextMenu()),
+            (_('Math'), MathMenu()),
+            (_('Quotes'), QuotesMenu()),
+        )
+        for label, builder in builders:
+            builder.finalize()
+            self._static_model.append_submenu(label, builder.model)
 
     # ------- right button construction helpers -------
 
@@ -560,12 +575,29 @@ class ShortcutsBar(Gtk.Box):
         self._add_right_button(self.button_search)
 
     def insert_more_button(self):
+        '''左侧按钮组右端的「更多」：窄窗收起的按钮 + 低频插入子菜单。
+
+        早先这里是第二个「更多」按钮，绑的是 context_menu popover——和编辑器
+        右键菜单共用同一份 Gio.Menu，等于把右键菜单抄了一份到工具栏上。现在
+        F8 的右键菜单改走 context_menu 自己的锚点（shortcutsbar_anchor），
+        这个按钮专职做「主栏放不下的东西都在这儿」。
+
+        位置紧跟 left_box 之后（而不是 right_box）：三点按钮紧邻被收起的那
+        一组按钮，视线不用横跨整条工具栏；right_box 只留视图开关。
+        '''
         self.button_more = Gtk.MenuButton()
         self.button_more.set_icon_name('view-more-symbolic')
         self.button_more.add_css_class('flat')
-        self.button_more.set_popover(PopoverManager.create_popover('context_menu').view)
-        shortcut_tooltips.set_tooltip(self.button_more, _('Context Menu'), 'context_menu')
-        self._add_right_button(self.button_more)
+        self.button_more.set_menu_model(self._more_model)
+        shortcut_tooltips.set_tooltip(self.button_more, _('More Options'))
+        a11y.label_widget(self.button_more, _('More Options'))
+        popover = self.button_more.get_popover()
+        if popover is not None:
+            popover.add_css_class('menu')
+        # left_box 内部是 6px spacing；它是独立子部件，与 left_box 之间没有
+        # 间距可继承，显式补一个 margin_start，视觉上等同组内间距。
+        self.button_more.set_margin_start(6)
+        self.append(self.button_more)
 
     def insert_build_log_button(self):
         self.button_build_log = Gtk.ToggleButton()

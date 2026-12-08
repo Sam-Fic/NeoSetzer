@@ -50,7 +50,6 @@ except Exception:
 
 if gtk_ready:
     Adw.init()
-    from setzer.popovers.popover_manager import PopoverManager
     from setzer.workspace.shortcutsbar.shortcutsbar_viewgtk import ShortcutsBar
 
 
@@ -64,17 +63,6 @@ def pump(ms=60):
 class ShortcutsBarOverflowReflowTest(unittest.TestCase):
 
     def setUp(self):
-        # ShortcutsBar 构造会经 PopoverManager.create_popover('context_menu')
-        # 建右键菜单（需要 workspace）。测试里换成裸 Popover 桩。
-        self._orig_create_popover = PopoverManager.create_popover
-
-        class _StubPopover:
-            def __init__(self):
-                self.view = Gtk.Popover()
-
-        PopoverManager.create_popover = staticmethod(lambda name: _StubPopover())
-        self.addCleanup(self._restore_popover_manager)
-
         # shortcut_tooltips 惰性取 ServiceLocator 的 settings（测试环境未初始化），
         # 预置无操作桩并清理。
         from setzer.keyboard_shortcuts import shortcut_tooltips
@@ -92,20 +80,20 @@ class ShortcutsBarOverflowReflowTest(unittest.TestCase):
         self.addCleanup(self._restore_tooltip_settings)
 
         self.win = Adw.Window()
-        wrapper = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        # 用 Gtk.Fixed + set_size_request 精确控制快捷栏分到的宽度。
+        # 不能靠窗口 resize：无 WM 的 Wayland（CI / 虚拟显示）里窗口不跟随
+        # set_default_size，分配宽度恒定，「窗口缩放」这条路径根本走不到。
+        # Fixed 给子部件的分配宽度 = 其最小宽度请求，于是 set_size_request(w)
+        # 会让 _NoNaturalWidthLayout.do_allocate 真的以 w 调用 reflow——覆盖的
+        # 仍是真实分配路径，而不是绕过钩子直接调 reflow_for_width。
+        self.holder = Gtk.Fixed()
         self.bar = ShortcutsBar()
-        wrapper.append(self.bar)
-        filler = Gtk.Box()
-        filler.set_vexpand(True)
-        wrapper.append(filler)
-        self.win.set_content(wrapper)
+        self.holder.put(self.bar, 0, 0)
+        self.win.set_content(self.holder)
         self.win.present()
         pump(120)
         pump(120)
         self.addCleanup(self._teardown_window)
-
-    def _restore_popover_manager(self):
-        PopoverManager.create_popover = self._orig_create_popover
 
     def _restore_tooltip_settings(self):
         self._shortcut_tooltips._settings = self._orig_settings
@@ -114,20 +102,27 @@ class ShortcutsBarOverflowReflowTest(unittest.TestCase):
         self.win.destroy()
 
     def _set_width(self, width):
-        self.win.set_default_size(width, 320)
+        self.bar.set_size_request(width, -1)
         pump(60)
         pump(60)
+        self.assertEqual(self.bar.get_width(), width,
+                         'Fixed 容器未按请求宽度分配快捷栏')
 
     def test_overflow_follows_window_resize_without_reflow_calls(self):
         '''核心回归：纯窗口缩放（无 update_buttons/request_reflow）也要重算。'''
         self._set_width(760)
         self.assertEqual(self.bar._overflow_count, 0, '宽窗口应全部内联显示')
 
+        # 主栏固定 8 项，430 宽下被收起的**具体数量**随字体/DPI 变化，
+        # 这里只钉「确实收起了超过一个」这一契约。
         self._set_width(430)
         self.assertGreaterEqual(
-            self.bar._overflow_count, 3,
-            '窗口收窄后必须收进 overflow（历史回归：do_size_allocate 被 '
+            self.bar._overflow_count, 1,
+            '窗口收窄后必须收进「更多」（历史回归：do_size_allocate 被 '
             'layout manager 路径跳过，缩放期间 ovf 恒为 0）')
+        self.assertFalse(
+            self.bar.object_button.get_visible(),
+            '最右侧主栏按钮应已被收进「更多」')
 
         self._set_width(760)
         self.assertEqual(self.bar._overflow_count, 0, '窗口放宽后应恢复全部内联')
@@ -164,7 +159,7 @@ class ShortcutsBarOverflowReflowTest(unittest.TestCase):
         '''
         self._set_width(430)
         count = self.bar._overflow_count
-        self.assertGreaterEqual(count, 3)
+        self.assertGreaterEqual(count, 1)
         expected_hidden = {
             id(btn) for btn in self.bar.left_buttons if not btn.get_visible()
         }
@@ -182,7 +177,7 @@ class ShortcutsBarOverflowReflowTest(unittest.TestCase):
         }
         self.assertEqual(actual_hidden, expected_hidden)
         self.assertEqual(self.bar._overflow_count, count)
-        self.assertTrue(self.bar.overflow_button.get_visible())
+        self.assertTrue(self.bar.button_more.get_visible())
 
     def test_reflow_threshold_keeps_wide_window_fully_inline(self):
         '''远超内容宽度时不得收起（激进档位不能把宽窗口也收了）。'''

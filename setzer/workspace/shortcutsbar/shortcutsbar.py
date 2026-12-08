@@ -33,9 +33,6 @@ class ShortcutsBar(object):
 
         self.view.button_search.connect('clicked', self.on_find_button_clicked)
 
-        # 文档菜单展开前重建：子菜单标题要显示当前生效的解释器及其来源。
-        self.view.document_button.connect('notify::active', self.on_document_menu_active)
-
         self.workspace.connect('document_removed', self.on_document_removed)
         self.workspace.connect('new_active_document', self.on_new_active_document)
         self.workspace.connect('show_build_log_state_change', self.update_buttons)
@@ -51,9 +48,15 @@ class ShortcutsBar(object):
             self.document.search.connect('mode_changed', self.update_buttons)
             if self.document.is_buildable_document():
                 self.document.build_system.connect('build_state', self.on_build_state)
-            self.update_wizard_button()
+                self.document.build_system.connect(
+                    'latex_interpreter_changed', self.on_latex_interpreter_changed)
+            self.view.rebuild_static_more_menu(self.document)
             # 启动时按当前编译结果初始化错误样式（如会话恢复了一个上次报错的文档）。
             self._refresh_build_log_error_style(self.document)
+
+        # 按钮构造时默认全可见：非 LaTeX 文档 / 没有可构建文档的初始状态必须
+        # 在这里收敛一次，不能等后续信号（会话恢复的首个文档不会补发）。
+        self.update_buttons()
 
     def on_document_removed(self, workspace=None, parameter=None):
         if self.workspace.active_document == None:
@@ -61,6 +64,8 @@ class ShortcutsBar(object):
                 self.document.search.disconnect('mode_changed', self.update_buttons)
                 if self.document.is_buildable_document():
                     self.document.build_system.disconnect('build_state', self.on_build_state)
+                    self.document.build_system.disconnect(
+                        'latex_interpreter_changed', self.on_latex_interpreter_changed)
                 self._clear_build_log_error_style()
             self.document = None
 
@@ -71,13 +76,19 @@ class ShortcutsBar(object):
             self.document.search.disconnect('mode_changed', self.update_buttons)
             if self.document.is_buildable_document():
                 self.document.build_system.disconnect('build_state', self.on_build_state)
+                self.document.build_system.disconnect(
+                    'latex_interpreter_changed', self.on_latex_interpreter_changed)
 
         self.document = self.workspace.active_document
         if self.document != None:
             self.document.search.connect('mode_changed', self.update_buttons)
             if self.document.is_buildable_document():
                 self.document.build_system.connect('build_state', self.on_build_state)
-            self.update_wizard_button()
+                self.document.build_system.connect(
+                    'latex_interpreter_changed', self.on_latex_interpreter_changed)
+            # 「更多 ▸ Document」里的解释器快照按活动文档重建（不再在展开
+            # 菜单时换模型——那会把正在显示的 popover 拆掉）。
+            self.view.rebuild_static_more_menu(self.document)
             # 切换文档后立刻按新文档当前的编译结果刷新错误样式。
             # 关键修复：切换到无 error 的文档时，按钮必须退出红色状态，
             # 而不能残留上一个文档（曾有 error）的红色样式——因为切换文档本身
@@ -99,16 +110,13 @@ class ShortcutsBar(object):
         if self.document is document:
             self._refresh_build_log_error_style(document)
 
-    def update_wizard_button(self, animate=False):
-        if self.document == None: return
+    def on_latex_interpreter_changed(self, *args):
+        '''解释器变更后刷新「更多 ▸ Document」里的引擎快照。
 
-        # 与其他 latex 按钮一致：latex 文档时常驻显示，纯图标。
-        # is_latex_document() 在文档生命周期内不变，因此只在文档切换时
-        # 调用即可（on_new_active_document / __init__），无需每次按键触发。
-        visible = self.document.is_latex_document()
-        self.view.wizard_button._base_visible = visible
-        self.view.wizard_button.set_visible(visible)
-
+        build_system 的 add_change_code 以无参数形式回调（见
+        setzer/helpers/observable.py），因此这里只能取 *args 忽略实参。'''
+        if self.document is not None:
+            self.view.rebuild_static_more_menu(self.document)
 
     def update_buttons(self, workspace=None, parameter=None):
         if self.document == None: return
@@ -120,17 +128,19 @@ class ShortcutsBar(object):
         # _base_visible 让 reflow 区分"update_buttons 隐藏"和
         # "reflow overflow 隐藏"——reflow 只 overflow base-visible 的按钮，
         # 不会意外显示被 update_buttons 隐藏的非 latex 按钮。
-        for btn in [self.view.beamer_button, self.view.bibliography_button,
-                    self.view.text_button, self.view.quotes_button,
-                    self.view.math_button, self.view.object_button,
-                    self.view.italic_button, self.view.bold_button,
-                    self.view.document_button]:
+        for btn in [self.view.sectioning_button, self.view.crossref_button,
+                    self.view.bibliography_button, self.view.object_button,
+                    self.view.math_inline_button, self.view.comment_button,
+                    self.view.bold_button, self.view.italic_button]:
             btn._base_visible = is_latex
             btn.set_visible(is_latex)
 
         root_or_active_buildable = self.workspace.get_root_or_active_buildable_document()
         self.view.button_build_log.set_active(self.workspace.get_show_build_log())
         self.view.button_build_log.set_visible(root_or_active_buildable is not None)
+        # 非 LaTeX 文档时静态段为空（见 rebuild_static_more_menu），此时
+        # 「更多」只剩一个空菜单，不如整颗隐藏。
+        self.view.button_more.set_visible(is_latex)
 
         # latex 专属按钮可见性变化会改变 left_box 总宽度，需重新计算 overflow
         self.view.request_reflow()
@@ -164,11 +174,6 @@ class ShortcutsBar(object):
 
     def on_build_log_button_clicked(self, toggle_button, parameter=None):
         self.workspace.set_show_build_log(toggle_button.get_active())
-
-    def on_document_menu_active(self, button, parameter=None):
-        if not button.get_active():
-            return
-        self.view.rebuild_document_menu(self.workspace.active_document)
 
     def on_find_button_clicked(self, button=None):
         if button.get_active():
