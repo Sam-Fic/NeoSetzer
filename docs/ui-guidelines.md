@@ -188,13 +188,13 @@
 
 ### 4.3 无障碍名称
 
-- 纯图标按钮除 tooltip 外必须显式给出无障碍名称（`a11y.label_widget(widget, _('…'))`），字符串复用同一 tooltip 文案，避免新增 msgid。**tooltip 不会成为无障碍名**——GTK4 不从 tooltip 推导 name，只有 LABEL 会被朗读。
+- 纯图标按钮除 tooltip 外必须显式给出无障碍名称（`a11y.label_widget(widget, _('…'))`），字符串复用同一 tooltip 文案（**大小写也一致**，tooltip 用 header capitalization 时无障碍名同样使用），避免同一文案拆成两条 msgid。**tooltip 不会成为无障碍名**——GTK4 不从 tooltip 推导 name，只有 LABEL 会被朗读。
 - 无障碍属性属于规格，不是 best-effort：不要用裸 `except: pass` 吞掉设置失败（先例：结构树 `LEVEL` / 展开状态、符号面板 `Insert \xxx` 都曾因此静默失效）。统一走 [a11y.py](../setzer/helpers/a11y.py) 的包装，失败返回 False 交给测试断言。
 - `update_property` / `update_state` 必须传两个**序列**（属性列表 + 值列表）；单值形式在 GTK 4 抛 TypeError。统一走 `a11y.update_property` / `a11y.update_state` / `a11y.label_widget`，[test_a11y_api_signatures.py](../tests/python/test_a11y_api_signatures.py) 会静态拦截单值调用。
 - `Adw.Toggle` 自 libadwaita 1.7 起是 **model 而非 Widget**，没有 `update_property`；纯图标档位在构建/重建 `Adw.ToggleGroup` 后调用 `a11y.label_toggle_group(group)`，由它把 `label`（退回 `tooltip`）补到内部生成的按钮子件上（内部结构见 [gtk-pitfalls 2.2](dev/gtk-pitfalls.md)）。
 - 自绘可点击控件必须保证同一操作有键盘路径，不能只依赖鼠标手势：文档结构展开器用方向键展开/收起；`SplitResizeHandle` 支持 Tab 聚焦 + 左右方向键调宽（Shift 为 1px 精调），聚焦时由 `.split-resize-handle:focus-visible` 画出 2px accent 内描边。
 - 工具图标开关（`Gtk.ToggleButton`）同样属于图标按钮，必须给出无障碍名称，并用按下态表达「开」。
-- 按钮不得用 `set_can_focus(False)` 关闭键盘可达；要避免点击抢焦点用 `set_focus_on_click(False)`，两者作用不同（先例：构建日志弹窗按钮显式 `set_can_focus(True)`）。
+- 按钮不得用 `set_can_focus(False)` 关闭键盘可达；要避免点击抢焦点用 `set_focus_on_click(False)`，两者作用不同（先例：构建日志面板按钮显式 `set_can_focus(True)`）。
 
 ### 4.4 选择控件语义
 
@@ -226,7 +226,7 @@
 |------|------|------|
 | 确认式对话框（Insert / Save / Apply）中的二元选项仍用 `Adw.SwitchRow` | `insert_image`、`insert_table`、`document_wizard`、`project_build_configuration`、`document_properties`、`include_bibtex_file` | HIG 理论建议「需确认才生效」用勾选框；项目统一使用 Adw 行组件，与偏好页样式一致 |
 | 预览「适合宽度」用 `Gtk.ToggleButton` 表示四档 fit 模式中的一档 | [preview_panel_viewgtk.py](../setzer/workspace/preview_panel/preview_panel_viewgtk.py) | 常用档位快捷入口 + 缩放菜单完整档位；presenter 仅在 `fit_to_width` 时置按下 |
-| 构建日志过滤器用 `Gtk.ToggleButton` + 手写 popover | [build_log_dialog_viewgtk.py](../setzer/dialogs/build_log/build_log_dialog_viewgtk.py) | 规避 `Gtk.MenuButton` 在 `Adw.Dialog` 内无法二次点击关闭的已知问题 |
+| 构建日志过滤器用 `Gtk.ToggleButton` + 手写 popover | [build_log_panel_viewgtk.py](../setzer/workspace/build_log/build_log_panel_viewgtk.py) | 规避 `Gtk.MenuButton` 在底部面板 / `Adw.Dialog` 内无法二次点击关闭的已知问题 |
 | 主题选择器用 `Gtk.CheckButton` + `set_group()` 模拟单选并 CSS 重绘为色块 | [theme_selector.py](../setzer/popovers/theme_selector/theme_selector.py) | 自定义主题色块需要 CheckButton 的选中态；已设 `set_focus_on_click(False)` |
 
 ### 4.5 快捷键标注
@@ -331,7 +331,12 @@ accelerator 字符串对大小写和 keysym 名敏感，写错不报错、只是
 
 **容器形态**
 
-- 左侧栏（结构/符号/AI/git 四页）= `sidebar_split`，右栏（预览/帮助共用一个 stack）= `preview_split`，均为 `Adw.OverlaySplitView`；<700px breakpoint 时两者折叠为浮层抽屉。
+- 左侧栏（结构/符号/AI/git 四页）= `sidebar_split`，右栏（预览/帮助共用一个 stack）= `preview_split`，均为 `Adw.OverlaySplitView`。右侧预览/帮助在窗口窄于「三栏平铺最小总宽」时折叠为浮层抽屉；左侧栏更积极让位：右侧内联时，若保留左侧会让编辑器低于 `WINDOW_MIN_WIDTH` 的可用宽度，左侧先折叠为限宽抽屉（`left_sidebar_should_collapse`）；窗口再窄到连三栏最低配置都放不下时两侧都折叠。三栏阈值不是固定像素：由左栏工具栏最小宽 + 编辑器列最小宽（`EDITOR_MIN_WIDTH`）+ 右栏工具栏最小宽实时算出，字体/DPI/缩放变化后重算（`breakpoint.set_condition`），避免在已塞不下三列的宽度上继续挤压。
+- **两栏都打开时不让右栏被压窄**：右栏最小宽按「与折叠状态无关的最坏情况」测量（含返回按钮、面板工具栏里的窗口按钮），既作为 `preview_split` 的折叠阈值，也写进 `preview_split` 的 `min-sidebar-width`（PX 单位，仅内联时；折叠为全宽抽屉时重置为 1）。Adw 会按它把侧栏放宽到内容最小宽，编辑器先让位，因此不会出现右栏工具栏/PDF 被裁切。总宽仍不够时由左侧先让位、再整体折叠为抽屉。
+- **抽屉的退出入口**：`Adw.OverlaySplitView` 折叠时忽略 `sidebar-width-fraction`，直接使用 `max-sidebar-width`（宽窗为了允许大比例拖动设为 4000）。左栏在 `_update_left_collapse` 折叠时把 `max-sidebar-width` 收到 `SIDEBAR_NARROW_MAX_WIDTH`（320sp），抽屉不再铺满整窗，点击抽屉外即可收起；整窗另有 `WINDOW_MIN_WIDTH`（480px）下限，避免折叠后单栏编辑器被卡片/正文边距与行号槽裁切；右栏预览/帮助需要完整宽度（表格/PDF），保留全宽抽屉，靠工具栏行首的返回按钮退出（`setzer/widgets/panel_back_button.py`，`go-previous-symbolic`，文案复用既有 `Back`，预览页位于页码控件左侧）。返回按钮只在该 split view 的 `collapsed` 为真时显示（显隐由 `workspace_viewgtk._sync_preview_back_buttons` 同步），并在收起动画期间保持可见，避免工具栏控件在滑动途中跳位。
+- **窄窗下两个标题栏侧栏开关是单击动作**：抽屉是覆盖式的临时层，按钮只表达「点一下开抽屉 / 再点一下关抽屉」，不保留按下态——折叠时恒为未按下（`workspace_presenter._sync_sidebar_toggle` / `_sync_preview_toggle` 强制），否则只显示编辑器时按钮却显示按下。开/关判断只看 `split.get_show_sidebar()`（抽屉真实显隐，点击外部后为 False），不看被强制熄灭的按钮；抽屉开合由 `workspace_controller._toggle_narrow_sidebar` / `_toggle_narrow_preview_help` 处理，点击后立即 `set_active(False)`（带 `_setzer_syncing` 抑制回写）。右侧折叠/展开由 presenter 监听 `notify::collapsed`：折叠强制关闭抽屉并按快照恢复；左侧让位折叠只收起抽屉，展开时按当前偏好恢复（Adw 展开时会自动显示侧栏，与偏好相反）。
+- **全局窄窗抽屉不写回宽窗布局偏好**：右侧进入折叠时快照进入前的两侧显隐与左栏页（`workspace_presenter._enter_narrow_mode`），这段时间开关抽屉、切换面板只改内存（`workspace.set_pane_state_transient` → `_persist_pane_state` 跳过 `window_state` 写入），右侧退出折叠时按快照恢复（`_leave_narrow_mode_if_expanded`）。因此宽窗里从未打开过的左侧栏，不会因为在窄窗里临时查看过，就在恢复宽窗后自动打开；应用在窄窗下退出也不会把抽屉状态留到下次启动。左侧单独的让位折叠不触发快照，只冻结侧栏一侧的偏好（`set_pane_state_transient(..., side='sidebar')`，右侧内联开关照常持久化），右侧关闭后按当前偏好恢复内联。例外：窄窗里由用户打开的左侧抽屉在离开窄窗前仍是打开的，则保持打开（`left_keeps_open`，`sidebar_split.get_show_sidebar()` 即真实意图——两个 split 都设了 `pin-sidebar`，collapsed 变化不再自动改显隐），窗口变宽到可平铺时直接从覆盖态过渡到内联，不被快照里的“宽窗关着”按掉。
+- **缩放时侧栏不能闪一帧**：`Adw.OverlaySplitView` 默认在 collapsed 变化时自动 show/hide 侧栏；展开时自动 show 会让“宽窗本来关着”的侧栏在覆盖→平铺瞬间先出现再被恢复流程收起。两个 split 都设 `pin-sidebar=True`，显隐完全由 presenter 的 `animation_prefs.set_show_sidebar` 控制（点外部/Esc/滑动手势仍改变 show-sidebar，不受影响）；`workspace_presenter._apply_snapshot_visibility_immediately` 仍在 `notify::collapsed` 的同一调用栈按快照兜底隐藏（只隐藏、不显示，避免顶开仍在让位的左侧抽屉）。折叠阈值本身也留死区：`_update_narrow_breakpoint` 变化小于 16px 不更新，折叠期间不把阈值降到当前窗宽 +16 以下；左侧让位判断有 24px 迟滞——都是为了不让返回/窗口按钮随折叠换位造成的几像素测量差在边界上反复折叠。
 - **组件事实：`Adw.OverlaySplitView` 没有原生可拖拽分隔条**（只有触屏边缘滑动手势，宽度由 `sidebar-width-fraction` 控制，min/max 只是钳制首选值）。NeoSetzer 在左右分栏边缘另加了透明应用级热区 `SplitResizeHandle`，把鼠标水平拖动换算成 fraction；这不是 Adw 原生分隔条，也不会绘制额外分隔线。
 - 左栏拖动范围为 10%–45%，右栏（预览/帮助）为 15%–85%，与偏好设置外观页滑杆共用 `helpers/split_widths.py` 的范围常量；Adw 仍按侧栏与内容的最小宽度做最终分配钳制。`collapsed` 抽屉状态下热区禁用，避免影响窄窗触屏滑动和点击外部关闭。
 - 拖动与滑杆都修改同一个 fraction；`notify::sidebar-width-fraction` 负责防抖持久化，已打开的偏好页滑杆由 `settings_changed` 回填。不要另建像素宽度或第二份比例状态。
@@ -368,7 +373,7 @@ accelerator 字符串对大小写和 keysym 名敏感，写错不报错、只是
 - 一个表面只有一个主纵向滚动层：弹窗、面板、偏好页不嵌套 `ScrolledWindow`。`Adw.PreferencesPage` 自带滚动，再包一层滚动容器会形成双滚动条——偏好内容直接用 `Adw.PreferencesGroup` 装进普通容器（先例：外观设置页）。
 - 顶栏（HeaderBar / ToolbarView）、搜索栏、底部操作区固定，只有内容区滚动。
 - 短列表按内容自然高度（滚动视口内首行 `set_valign(START)`，见 [dev/gtk-pitfalls.md](dev/gtk-pitfalls.md) 3.2），长列表在固定高度滚动区内滚动：不得把窗口或弹窗顶出屏幕，也不得压缩到不可见。
-- 窄窗降级优先用 `Adw.Breakpoint` 调整**结构**，不靠缩小字号或间距硬塞；同一行的图标加文字按钮可用 `Adw.ButtonContent.can-shrink` 省略标签，圆形菜单按钮保持自然宽度。先例：侧栏 <700px 折叠为抽屉（[workspace_viewgtk.py](../setzer/workspace/workspace_viewgtk.py)）、欢迎页两颗胶囊主按钮与圆形溢出菜单、向导自适应布局（[test_wizard_adaptive_layout.py](../tests/python/test_wizard_adaptive_layout.py)）。
+- 窄窗降级优先用 `Adw.Breakpoint` 调整**结构**，不靠缩小字号或间距硬塞；同一行的图标加文字按钮可用 `Adw.ButtonContent.can-shrink` 省略标签，圆形菜单按钮保持自然宽度。先例：侧栏低于三栏平铺阈值（实测动态条件）折叠为抽屉（[workspace_viewgtk.py](../setzer/workspace/workspace_viewgtk.py)）、欢迎页两颗胶囊主按钮与圆形溢出菜单、向导自适应布局（[test_wizard_adaptive_layout.py](../tests/python/test_wizard_adaptive_layout.py)）。
 - 6.5 的双栏宽弹窗依赖桌面宽度，是有意设计；若确需窄窗支持，加 breakpoint 切换单栏视图，而不是缩窄 `set_content_width`。
 - 响应式检查覆盖两个维度：窄**宽度**（折叠、单栏切换）与矮**高度**（滚动区压缩、顶栏与操作区不丢失）。
 
@@ -388,7 +393,7 @@ Diff 面板（PDF 矩形高亮与文本详情共用一套管线）按「审阅�
 
 使用 `Adw.Dialog`、`Adw.PreferencesDialog` 等弹窗组件时，禁止同时保留系统默认右上角关闭按钮（右上角 X）和手动添加的 Close/Cancel 按钮。自建 `Adw.HeaderBar` 的弹窗（`Adw.Dialog` + headerbar 内容）必须在该 **`Adw.HeaderBar`** 上调用 `set_show_end_title_buttons(False)` 禁用默认关闭按钮，仅保留单一手动关闭入口——这是 HeaderBar 的 API，`Adw.Dialog` 本身没有；`Adw.PreferencesDialog` 自带标题栏结构，不适用本条。
 
-例外：无手动关闭按钮的弹窗不调用本 API——默认 X 就是唯一的关闭入口，禁用它会移除唯一的入口（先例：构建日志、Add / Remove Packages、检查更新）。检查更新是状态页型弹窗（`Adw.StatusPage` + 按钮列，没有 Cancel/Close 文字按钮），右上角 X 即唯一入口，Esc 由 `Adw.Dialog` 原生处理。
+例外：无手动关闭按钮的弹窗不调用本 API——默认 X 就是唯一的关闭入口，禁用它会移除唯一的入口（先例：Add / Remove Packages、检查更新）。检查更新是状态页型弹窗（`Adw.StatusPage` + 按钮列，没有 Cancel/Close 文字按钮），右上角 X 即唯一入口，Esc 由 `Adw.Dialog` 原生处理。
 
 ### 6.2 HeaderBar 按钮布局
 
@@ -405,7 +410,7 @@ Diff 面板（PDF 矩形高亮与文本详情共用一套管线）按「审阅�
 - **Return 键**：确认弹窗创建主按钮后调用 `Adw.Dialog.set_default_widget(主按钮)`（libadwaita 1.5+）。两个例外：破坏性主操作不绑，防误触（先例：project_search_replace 的 Apply All）；已有自己的 Return 语义的不重复绑（先例：wizard 的 EventControllerKey 处理 Return → Next/Create）。表单类弹窗给 `Adw.EntryRow` 加 `set_activates_default(True)`，行内 Return 直通主按钮（先例：外观页 AI 工具表单）。
 - **insensitive 直到可确认**：必选项未定时主按钮 `set_sensitive(False)`，选完置 True；此时 default widget 的 Return 自然无动作，不必再写守卫（先例：insert_image、bibliography save）。
 - **suggested 唯一**：一个 view 只允许一颗 `suggested-action`，给主确认按钮；内容区 / 行内的重复动作按钮（添加、设为激活等）用默认样式（先例：project_build_configuration 的 profile 行按钮与 Add task）。`destructive-action` 只给破坏性动作（行内 Delete 等），同样不参与 Return 绑定。
-- Esc 关闭由 Adw.Dialog 原生处理，语义即 Cancel（见 [dialog_viewgtk.py](../setzer/dialogs/helpers/dialog_viewgtk.py) 注释），不要在单个弹窗里拦截。原生 Esc 是挂在 floating / bottom sheet 的 `sheet_bin` 上的 LOCAL shortcut，只有焦点在弹窗子树里才生效；焦点在编辑器或为空时（典型：自动构建在后台弹出构建日志）由承载窗口的 `DialogEscapeController` 在冒泡阶段兜底关闭 `visible-dialog`。`Gtk.SearchEntry` 还会先消费 Esc（`stop-search`），焦点在搜索框时上述两条都失效：可收起的搜索栏接 `stop-search` 收起搜索态，常驻过滤框用 `close_dialog_on_stop_search()` 还原「关闭弹窗」，弹层里的搜索框直接 `popdown()`。
+- Esc 关闭由 Adw.Dialog 原生处理，语义即 Cancel（见 [dialog_viewgtk.py](../setzer/dialogs/helpers/dialog_viewgtk.py) 注释），不要在单个弹窗里拦截。原生 Esc 是挂在 floating / bottom sheet 的 `sheet_bin` 上的 LOCAL shortcut，只有焦点在弹窗子树里才生效；焦点在编辑器或为空时（典型：后台事件弹出确认框）由承载窗口的 `DialogEscapeController` 在冒泡阶段兜底关闭 `visible-dialog`。`Gtk.SearchEntry` 还会先消费 Esc（`stop-search`），焦点在搜索框时上述两条都失效：可收起的搜索栏接 `stop-search` 收起搜索态，常驻过滤框用 `close_dialog_on_stop_search()` 还原「关闭弹窗」，弹层里的搜索框直接 `popdown()`。
 - **标题相对整个 HeaderBar（即窗口全宽）居中**，不随两侧按钮宽度浮动。官方 Adw.HeaderBar 内部是 GtkCenterBox，GtkCenterLayout 全宽居中、仅在标题会被某侧按钮压住时才往内推；两侧按钮宽度不等（Cancel 宽于 Close、Next 换 Create）是常态，标题钉在窗口正中不动——这是刻意设计，否则按钮一变宽标题就跳。不为凑居中去平衡两侧按钮宽度；确有严格真居中需求的特例用 `Adw.HeaderBar:centering-policy=STRICT`（size group 强制两侧等宽）。空间不够时标题先压缩省略（Adw 设 shrink-center-last=FALSE），按钮组保宽。
 
 ### 6.3 分段控件（Adw.ToggleGroup）
@@ -435,7 +440,7 @@ Diff 面板（PDF 矩形高亮与文本详情共用一套管线）按「审阅�
 | 档 | 宽 | 适用 | 先例 |
 |----|-----|------|------|
 | S | 400 | 选择器/窄工具 | include_latex、include_bibtex、document_switcher/chooser |
-| M | 600 | preferences 风格、表单、列表、面板（默认档） | build_log、palette、insert_image 等 |
+| M | 600 | preferences 风格、表单、列表、面板（默认档） | palette、insert_image 等 |
 | L | 760 | 带大网格/大预览的构建器 | insert_table（= clamp `WIDE`） |
 | 特例 | — | 档位装不下的有锚点布局 | wizard 840（并排算术）、diff_change 480（预览浮层）、project_search_replace 720 / bibliography_manager 1040（并排双栏，§5.2 豁免的有意拉宽） |
 
@@ -490,9 +495,9 @@ Diff 面板（PDF 矩形高亮与文本详情共用一套管线）按「审阅�
 - 反馈默认落在能表达清楚的最轻一档。
 - **Banner 与 Toast 的判据**：提示消失后用户会不会失去关键状态或唯一入口？会 → Banner（先例：外部 PDF 变更提醒——提示没了用户就不知道自己在看旧 PDF）；不会、入口已由持久控件表达（如分段档位与结果同生同灭）→ Toast + 动作按钮（[toast.py](../setzer/helpers/toast.py) 支持 `button_label` / `on_button_clicked`）。
 - **编程式打开文档一律静默**（synctex 跳转、侧栏 include、结构树、build log、AI 映射等）：`open_document_by_filename` 保持默认 `notify_if_already_open=False`，只有用户显式发起的打开（文件选择器、最近文档）才传 True。
-- **例行成功不提示**：界面本身已可见的结果不再另发 toast——保存后标题/标签已变化、导出完成即文件选择器关闭、面板切换本身可见、构建结果有按钮区常驻的 Success!/Failed(N)! 文字。
-- **弹窗与 toast 不叠加**：同一结果已经由模态框或自动弹出的构建日志展示时，不再补 toast；只有弹窗被开关抑制、且没有其他界面展现时，才用 toast 承担反馈（且同一条失败只提示一次）。
-- **重复事件必须收敛**：同一原因反复触发的提示走 [toast.py](../setzer/helpers/toast.py) 的 key 节流（先例：预览失败 8s、换行环绕提示）；自动构建循环内的成功/失败结果一律静默（输入中间态不是事件），只有用户主动构建的失败才发 toast；一次性告警用 one-shot 标志位（先例：`auto_build._untitled_warned`、`workspace._persistence_warning_shown`）。
+- **例行成功不提示**：界面本身已可见的结果不再另发 toast——保存后标题/标签已变化、导出完成即文件选择器关闭、面板切换本身可见、构建结果由按钮区常驻的 Success!/Failed(N)! 与构建日志 BottomSheet（peek/expanded）表达，不再发结果 toast。
+- **弹窗与 toast 不叠加**：同一结果已经由模态框或 BottomSheet 展示时，不再补 toast；只有弹窗被开关抑制、且没有其他界面展现时，才用 toast 承担反馈（且同一条失败只提示一次）。
+- **重复事件必须收敛**：同一原因反复触发的提示走 [toast.py](../setzer/helpers/toast.py) 的 key 节流（先例：预览失败 8s、换行环绕提示）；构建结果（成功/失败、自动或手动）一律不发 toast；一次性告警用 one-shot 标志位（先例：`auto_build._untitled_warned`、`workspace._persistence_warning_shown`）。
 - **打断的边界**：只有不可逆/有后果的操作确认、需要用户做选择、需要立即处置的错误才允许模态打断；被动结果（打印失败、保存失败等）走 toast，异常弹窗须节流防连环堆叠（先例：`exception_handler` 30s 窗口）。
 
 ## 8 工程约定
@@ -515,10 +520,34 @@ Diff 面板（PDF 矩形高亮与文本详情共用一套管线）按「审阅�
 
 ### 8.3 界面文案
 
+依据 [GNOME HIG · Writing Style](https://developer.gnome.org/hig/guidelines/writing-style.html)。与本节冲突时以 HIG 为准；确需偏离时在改动说明里给出理由。
+
+#### 8.3.1 总体
+
+- 文案短、准、可扫读；优先用用户熟悉的领域词，不用底层实现术语。
+- 指代界面部件时用 GNOME 标准术语（如 pointer / window），不另造词。
+- 英文源文案用美式英语拼写（color、behavior），专有名词与 API 名保持原样。
+- 保持中性口吻，避免「你 / 我的」；确需指代用户所属物时用「你的」。
+- 不要把一句话拆到多个控件里；避免 `i.e.` / `e.g.` 等拉丁缩写，改写成「即 / 例如」。
 - 省略号统一用 `…`，不用三个英文句点 `...`。
-- 标题、分组、按钮、状态标签与偏好行用 **sentence case**（仅首词大写），专有名词与缩写保持原样。
-- 省略号语义：还需要用户输入或选择（「浏览…」），或动作正在进行（「正在启动预览…」）；即时完成的动作不加。
-- 错误与空状态文案写「发生了什么 + 下一步能做什么」，不写裸 `Failed`，也不把异常堆栈或内部术语当主要说明。
+
+#### 8.3.2 大小写
+
+- **header capitalization**：用于标题、分组、窗口/对话框标题、标签页/视图标题、状态页标题，以及不构成完整句子的短控件标签（按钮、开关、菜单项、工具提示、偏好行）。
+  - 首末词、四字母及以上单词、动词与名词、连字符各段均大写。
+  - 冠词（a/an/the）、连词（and/but/or/nor/for/so/yet）与不超过 3 个字母的介词（as/at/by/in/of/off/on/per/to/up/via）小写。
+  - 专有名词、缩写、文件扩展名与 LaTeX 命令（`\ref`、`\end` 等）保持原样。
+- **sentence capitalization**：用于正文、说明文字，以及会读成句子的控件标签（复选框、单选按钮、滑块、输入框、字段标签、下拉框标签）。只大写首词和专有名词。
+- **heading style**：标题写成短语，省略助动词与冠词（「Three Documents Updated」，不是「Three Documents Have Been Updated」）。确实要写成完整句子时，改用 sentence case，并保持加粗。
+
+#### 8.3.3 标点与省略号
+
+- 单句文案结尾不加句号；只有多句段落才在句间和句末保留句号。
+- 省略号语义：还需要用户输入或选择（「浏览…」），或动作正在进行（「正在启动预览…」）；即时完成的动作不加，`Properties` / `Preferences` 这类只打开窗口的入口也不加。
+
+#### 8.3.4 错误与空状态
+
+- 写「发生了什么 + 下一步能做什么」，不写裸 `Failed`，也不把异常堆栈或内部术语当主要说明。
 - 缺少依赖的提示可包含包名（如 `gir1.2-webkit-6.0`），但安装命令交给帮助与文档，不塞进弹窗正文。
 
 ### 8.4 界面缩放

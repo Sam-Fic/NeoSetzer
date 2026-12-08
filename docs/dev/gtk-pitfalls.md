@@ -85,6 +85,14 @@ libadwaita 并没有把 Esc 注册在 `AdwDialog` 类上；同窗口弹出的 di
 find /usr/share/icons/Adwaita -name '<name>-symbolic.svg'
 ```
 
+### 2.6 不要在 ComboRow 自己的 notify::selected 里重建 model
+
+用户点击下拉项时，`AdwComboRow` 的 `row_activated_cb` 先 `popdown`，再 `set_selected()`；Python 的 `notify::selected` 处理器此时仍处在弹层 `GtkListItem` 的点击/激活信号栈上。在里面 `set_model()` 会销毁并重建整个弹层列表（含正在派发事件的 `GtkListItem`），GTK 回调返回后继续访问该列表项即段错误——终端没有 Python traceback，`flatpak run` 也只静默退出。症状：选中下拉项（尤其非首项）瞬间整个应用消失。
+
+- 选择的持久化只改状态数据，不要顺手重建控件；ComboRow 自己已显示新选中项，模型顺序不必跟着重排。
+- 必须刷新模型时（如选项集合真的变了）用 `GLib.idle_add` 推迟到当前事件派发结束之后，并加可重入守卫。
+- 先例：[page_general_settings.py](../../setzer/dialogs/document_wizard/pages/page_general_settings.py) 的 `update_languages_list` 只调用 gi-free 的 `move_language_to_front` 改映射，`add_languages_list` 仅用于页面构建/加载预设。
+
 ## 3 顶栏与容器
 
 ### 3.1 Adw.HeaderBar.pack_end 是栈式插入，且断言 child 无父
