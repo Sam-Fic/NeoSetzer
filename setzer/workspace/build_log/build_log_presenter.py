@@ -21,6 +21,8 @@ import sys
 
 from gi.repository import GLib
 
+from setzer.helpers.build_status_text import format_build_status
+
 
 def classify_warning_type(item_type, description):
     '''把一条日志项归类为稳定的「warning 类型」，供「忽略此类 warning」使用。
@@ -64,27 +66,27 @@ def classify_warning_type(item_type, description):
     return ('warning:other', _('Warning'))
 
 
-class BuildLogDialogPresenter(object):
-    '''同步 build_log.items → dialog view。
+class BuildLogPanelPresenter(object):
+    '''同步 build_log.items → 底部面板视图。
 
     「构建日志自动弹出阈值」（`autoshow_build_log` / `auto_build_autoshow_log`）
-    只决定**何时自动弹出**日志弹窗（见 build_log.py 的 update_items/has_items），
-    **不**用于过滤弹窗内显示的内容。弹窗里显示哪些类型完全由弹窗自身的
+    只决定**何时自动露出**日志面板（见 build_log.py 的 update_items），
+    **不**用于过滤面板内显示的内容。面板里显示哪些类型完全由面板自身的
     筛选控件（文件 / 类型 / 行号 / 搜索）决定，因此这里始终展示全部三种
-    类型，交由窗口内控件进一步筛选。
+    类型，交由面板内控件进一步筛选。
     '''
 
-    # 弹窗始终展示全部日志类型，内容的筛选交给窗口内的筛选控件。
+    # 面板始终展示全部日志类型，内容的筛选交给面板内的筛选控件。
     ALL_TYPES = {'Error', 'Warning', 'Badbox'}
 
-    def __init__(self, build_log, dialog_view):
+    def __init__(self, build_log, panel_view):
         self.build_log = build_log
-        self.view = dialog_view
+        self.view = panel_view
 
         # build_log 是 Observable；build_log_finished_adding 在 update_items 末尾触发。
         self.build_log.connect('build_log_finished_adding', self.on_build_log_finished_adding)
 
-        # 弹窗关闭时跳过昂贵的行重建（clear_all + 数百行 make_row）。
+        # 面板未展开时跳过昂贵的行重建（clear_all + 数百行 make_row）。
         self._dirty = True
         # 内容签名短路：切换到日志相同的文档或重编译产生相同日志时，签名未变则跳过。
         self._last_signature = None
@@ -145,6 +147,13 @@ class BuildLogDialogPresenter(object):
         )
 
     def on_build_log_finished_adding(self, build_log, has_been_built):
+        # 摘要条在 hidden/peek 下也要保持最新：只读计数 + set_text，成本极低。
+        self._update_status_summary()
+        # 未展开时不重建数百行 / 不重建过滤器下拉；展开时由
+        # BuildLogPanel.ensure_populated() 补一次。
+        if not self.build_log.is_expanded:
+            self._dirty = True
+            return
         self._update_filter_dropdowns()
         self.populate()
 
@@ -213,11 +222,11 @@ class BuildLogDialogPresenter(object):
                 and not self._is_ignored(it)]
 
     def populate(self):
-        '''重建弹窗内容：清空所有 group，按设置项过滤后重新追加 items。
+        '''重建面板内容：清空所有 group，按设置项过滤后重新追加 items。
 
-        优化：弹窗未打开时仅标记 dirty 跳过重建；已打开时若内容签名未变也跳过。
+        优化：面板未展开时仅标记 dirty 跳过重建；已展开时若内容签名未变也跳过。
         '''
-        if not self.build_log.is_open:
+        if not self.build_log.is_expanded:
             self._dirty = True
             return
 
@@ -288,7 +297,7 @@ class BuildLogDialogPresenter(object):
         self.view.page.set_visible(any_visible)
 
         # 滚动回顶
-        scrolled = self.view.page.get_first_child()
+        scrolled = self.view.scroller
         if scrolled is not None:
             scrolled.get_vadjustment().set_value(0)
             scrolled.get_hadjustment().set_value(0)
@@ -397,11 +406,21 @@ class BuildLogDialogPresenter(object):
             return True
         return True
 
+    def _update_status_summary(self):
+        '''刷新 peek 摘要条（bottom-bar）的计数文本。'''
+        document = self.build_log.document
+        build_system = getattr(document, 'build_system', None) if document is not None else None
+        if build_system is None or not getattr(build_system, 'document_has_been_built', False):
+            self.view.bottom_bar.set_summary(0, 0, built=False)
+            return
+        self.view.bottom_bar.set_summary(
+            build_system.get_error_count(), build_system.get_warning_count(), built=True)
+
     def _update_header_title(self, has_been_built_implicit):
         '''根据构建结果更新 HeaderBar 副标题。
 
         原底部面板顶部显示「Building successful (1.23s, no warnings or badboxes).」
-        等状态文本；弹窗化后改为 HeaderBar title=「Build Log」+ subtitle=状态文本。
+        等状态文本；改为面板 HeaderBar title=「Build Log」+ subtitle=状态文本。
         '''
         document = self.build_log.document
         if document is None or document.build_system is None:

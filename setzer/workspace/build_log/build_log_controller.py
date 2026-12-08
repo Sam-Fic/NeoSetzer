@@ -19,20 +19,20 @@ from gi.repository import Gdk, Adw, Gtk, Gio, GLib
 import os.path
 
 # 延迟导入避免循环：controller 引用 presenter 的 ALL_TYPES 常量及 classify_warning_type。
-import setzer.dialogs.build_log.build_log_dialog_presenter as presenter_module
-from setzer.dialogs.build_log.build_log_dialog_presenter import classify_warning_type
+import setzer.workspace.build_log.build_log_presenter as presenter_module
+from setzer.workspace.build_log.build_log_presenter import classify_warning_type
 # agent_runner 是纯 stdlib 模块，无 GTK 依赖，可安全模块级导入：
 # _initiate_ai_fix 与 _execute 都要用，函数局部导入互不可见。
 from setzer.ai_fix import agent_runner
 from setzer.ai_fix.availability import is_ai_agent_enabled
 
 
-class BuildLogDialogController(object):
-    '''处理弹窗内的用户交互：单击行跳转报错行 + Copy All 按钮 + AI 修复按钮。'''
+class BuildLogPanelController(object):
+    '''处理底部面板内的用户交互：单击行跳转报错行 + Copy All 按钮 + AI 修复按钮。'''
 
-    def __init__(self, build_log, dialog_view):
+    def __init__(self, build_log, panel_view):
         self.build_log = build_log
-        self.view = dialog_view
+        self.view = panel_view
         self.presenter = None
 
         # AI 修复 PreviewDialog 懒加载：避免在 controller 构造时即创建 GTK 控件
@@ -135,7 +135,8 @@ class BuildLogDialogController(object):
         2. 若目标文档已打开但非活动文档，调用 set_active_document（无 toast）
         3. 仅当目标文档未打开时，才调用 open_document_by_filename
 
-        成功跳转后关闭 Build Log 对话框，使用户直接进入编辑器。
+        成功跳转后把面板缩成摘要条（peek），既让编辑器回到视野，又保留
+        剩余错误计数；不直接关闭整个面板。
         '''
         if self.build_log.document is None:
             return
@@ -174,8 +175,8 @@ class BuildLogDialogController(object):
                 end.forward_to_line_end()
             target_document.highlight_section(start, end)
 
-        # 关闭 Build Log 对话框，使用户直接进入编辑器
-        self.build_log.view.close()
+        # 缩成摘要条，使用户直接回到编辑器且保留错误计数。
+        self.build_log.request_state('peek', origin='neutral')
 
     def on_copy_all_clicked(self, button):
         '''Copy 所有当前显示的 items（按设置项过滤后），格式 file:line: description per line。'''
@@ -235,7 +236,7 @@ class BuildLogDialogController(object):
         类型可见性始终为全部类型；`autoshow_build_log` / `auto_build_autoshow_log`
         只控制「何时自动弹出」弹窗，不用于过滤内容（内容筛选完全由弹窗内控件决定）。
         '''
-        visible_types = presenter_module.BuildLogDialogPresenter.ALL_TYPES
+        visible_types = presenter_module.BuildLogPanelPresenter.ALL_TYPES
 
         # 获取过滤器值
         file_filter = self.view.filter_popover.get_file_label()
@@ -574,7 +575,7 @@ class BuildLogDialogController(object):
     def _dispatch_toast(self, toast):
         """把已有 toast 对象派发到正确的 toast_overlay（弹窗已打开则弹窗内，否则主窗口）。"""
         try:
-            if self.build_log.is_open and self.view is not None and self.view.toast_overlay is not None:
+            if self.build_log.is_expanded and self.view is not None and self.view.toast_overlay is not None:
                 self.view.toast_overlay.add_toast(toast)
             else:
                 main_window = self._get_main_window()

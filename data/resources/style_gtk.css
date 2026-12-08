@@ -562,11 +562,20 @@ tabbar.agent-session-tabs tabbox.single-tab tab:selected {
     border-radius: 8px;
     background: @card_bg_color;
 }
-/* PDF 主卡片的底边距改由 PreviewView 按提示条进度设置（6px → 0）：
-   清零 CSS 底边距，避免和 API margin 叠加成 12px。其它 .preview-card
-   （状态页 / 片段 / 帮助）仍用上面默认的 6px。 */
-.preview-card.preview-page-card {
+
+/* Build Log 底部面板的宿主已移进预览内容区：外框卡片由宿主容器承担，
+   内部的 PDF / 片段 / 状态卡片不再重复画一遍边距、底色与圆角。
+   外框底边距由 PreviewPanelView.set_target_bar_progress 按提示条进度
+   驱动（API margin + CSS 会叠加，故 CSS 侧清零）。 */
+.preview-content-frame {
     margin-bottom: 0;
+}
+.preview-content-frame .preview-card {
+    margin: 0;
+    border-radius: 0;
+    background: none;
+    /* 高对比度下 .preview-card 会补 1px 内描边；内层不再重复画。 */
+    box-shadow: none;
 }
 
 /*

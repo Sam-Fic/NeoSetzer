@@ -114,7 +114,7 @@ class BuildLogFilterPopover(Gtk.Popover):
 
         # ---- 段 3：Show types——PreferencesGroup("Show types") + 3×Adw.SwitchRow ----
         types_group = Adw.PreferencesGroup()
-        types_group.set_title(_('Show types'))
+        types_group.set_title(_('Show Types'))
         self.error_switch = Adw.SwitchRow(title=_('Errors'))
         self.error_switch.set_active(True)
         types_group.add(self.error_switch)
