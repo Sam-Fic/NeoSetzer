@@ -215,6 +215,9 @@ class MainApplicationController(Adw.Application):
                     DocumentSettings.save_document_state(document)
                 self.workspace.save_to_disk()
                 self.save_window_state()
+                # SIGTERM/会话结束同样属于退出：已全部保存时清掉崩溃备份；
+                # 仍有未保存文档或 deferred 恢复条目时只刷新并保留备份。
+                self.workspace.auto_save.cleanup_on_normal_exit()
                 # 按偏好保留/停止 PhiTeX watch；'preview' 让当前文档的下次
                 # 构建直接复用活进程，其余释放内存。
                 self.workspace.apply_phitex_session_retention()
@@ -351,6 +354,10 @@ class MainApplicationController(Adw.Application):
         # “打开示例文档”时 workspace controller 尚未初始化。
         maybe_show_first_run_tutorial()
 
+        # 崩溃恢复必须等 WorkspaceController 的 idle 会话恢复先排队：
+        # 这样才能把备份合并到已打开的同一路径文档，而不是重复开标签。
+        GLib.idle_add(self.check_autosave_recovery)
+
         # 桌面 Action「New Document」：本次进程即是主实例（冷启动带
         # --new-document）。远程实例的路径见文件末尾的 D-Bus 转交。
         if self.local_new_document:
@@ -474,9 +481,29 @@ class MainApplicationController(Adw.Application):
             unsaved_documents.remove(document)
         self.save_quit(unsaved_documents)
 
+    def check_autosave_recovery(self):
+        '''启动 idle：发现上次崩溃残留时询问恢复/丢弃，只执行一次。'''
+        autosave = getattr(self.workspace, 'auto_save', None)
+        if autosave is None:
+            return False
+        manifest = autosave.get_recovery_manifest()
+        try:
+            if manifest:
+                # 先标记为保留：即使对话框初始化失败或用户在响应前关闭，
+                # 正常退出清理也不能删除这些唯一的崩溃副本。
+                autosave.defer_recovery(manifest)
+                dialog = DialogLocator.get_dialog('autosave_recovery')
+                dialog.run(manifest, autosave)
+        finally:
+            autosave.mark_recovery_checked()
+        return False
+
     def save_state_and_quit(self):
         self.save_window_state()
         self.workspace.save_to_disk()
+        # 仅在所有缓冲区均已保存/移除且没有“稍后恢复”条目时清空。
+        # 保存失败导致仍有 modified 文档时，这里会刷新并保留备份。
+        self.workspace.auto_save.cleanup_on_normal_exit()
         self.workspace.apply_phitex_session_retention()
         self.quit()
 

@@ -28,13 +28,11 @@ from setzer.helpers.file_io import read_text_with_encoding
 
 
 class AutosaveRecoveryDialog(object):
-    '''启动时若检测到 ~/.config/neosetzer/autosave/ 下有残留临时文件，
-    弹此对话框让用户选择恢复或丢弃。
+    '''启动时若检测到 autosave 残留，让用户选择恢复或丢弃。
 
-    恢复策略：对每个 manifest 条目创建一个新 untitled 文档，把临时文件
-    内容填入缓冲区并 set_modified(True)（用户随后可手动 Save As 覆盖原文件
-    或另存）。原文件名仅用于显示在对话框列表中，不直接覆盖磁盘文件——
-    避免在用户不知情下用旧自动保存内容覆盖可能已更新的源文件。'''
+    若会话已恢复的同一标签正文与备份完全一致，只清除重复备份；正文不同
+    或找不到对应标签时新建 untitled 恢复副本，绝不覆盖现有缓冲区或原文件。
+    '''
 
     def __init__(self, main_window, workspace):
         self.main_window = main_window
@@ -50,20 +48,40 @@ class AutosaveRecoveryDialog(object):
         self.setup()
         self.view.choose(self.main_window, None, self.dialog_process_response)
 
-    def setup(self):
-        # 构造文档列表（按时间戳倒序，最近编辑的在前）
-        entries = sorted(
+    @staticmethod
+    def _timestamp(info):
+        try:
+            return float(info.get('timestamp', 0) or 0)
+        except (TypeError, ValueError, OverflowError):
+            return 0.0
+
+    def _sorted_entries(self):
+        return sorted(
             self.manifest.items(),
-            key=lambda kv: kv[1].get('timestamp', 0),
+            key=lambda kv: self._timestamp(kv[1]),
             reverse=True,
         )
+
+    def setup(self):
+        entries = self._sorted_entries()
         names = []
         for temp_path, info in entries:
-            displayname = info.get('displayname') or os.path.basename(temp_path)
-            ts = info.get('timestamp', 0)
-            if ts:
-                dt = GLib.DateTime.new_from_unix_local(ts)
-                time_str = dt.format('%x %H:%M') if dt is not None else ''
+            displayname = (info.get('original_basename')
+                           or info.get('displayname')
+                           or os.path.basename(temp_path))
+            if not isinstance(displayname, str):
+                displayname = os.path.basename(temp_path)
+            ts = self._timestamp(info)
+            try:
+                ts = int(ts)
+            except (ValueError, OverflowError):
+                ts = 0
+            if ts > 0:
+                try:
+                    dt = GLib.DateTime.new_from_unix_local(ts)
+                    time_str = dt.format('%x %H:%M') if dt is not None else ''
+                except (OverflowError, ValueError):
+                    time_str = ''
             else:
                 time_str = ''
             names.append((displayname, time_str))
@@ -74,8 +92,7 @@ class AutosaveRecoveryDialog(object):
             body=_('NeoSetzer did not exit cleanly last time. {n} unsaved document(s) '
                    'were recovered:').format(n=n))
         # extra_child 用 boxed-list 行呈现文档（title=文件名，subtitle=时间），
-        # 替代原单 Label 拼多行 markup 的伪列表；高度随内容收缩，超过
-        # 260px 内部滚动（preamble_assistant 同款范式）。
+        # 高度随内容收缩，超过 260px 内部滚动。
         listbox = Gtk.ListBox()
         listbox.set_selection_mode(Gtk.SelectionMode.NONE)
         listbox.add_css_class('boxed-list')
@@ -83,6 +100,8 @@ class AutosaveRecoveryDialog(object):
             row = Adw.ActionRow()
             row.set_title(displayname)
             row.set_subtitle(time_str)
+            # 文件名可能很长：单行中间省略，完整名称见 tooltip。
+            row.set_tooltip_text(displayname)
             row.set_activatable(False)
             listbox.append(row)
         scrolled = Gtk.ScrolledWindow()
@@ -106,52 +125,173 @@ class AutosaveRecoveryDialog(object):
             self.restore_all()
         elif response_id == 'discard_all':
             try:
-                self.autosave.cleanup_all()
-            except Exception as e:
-                print(f'Warning: autosave.cleanup_all() failed during recovery discard: {e}')
-        # 'cancel' 不处理，临时文件保留供下次启动再问
+                self.autosave.discard_recovery(self.manifest)
+            except Exception as error:
+                print(f'Warning: autosave.discard_recovery() failed during recovery discard: {error}')
+        else:
+            # Cancel：保留文件和 manifest，下次启动再询问；本次正常退出
+            # 也不能把用户选择“稍后处理”的条目清掉。
+            self.autosave.defer_recovery(self.manifest)
+
+    @staticmethod
+    def _same_filename(left, right):
+        if not left or not right:
+            return False
+        try:
+            return os.path.realpath(left) == os.path.realpath(right)
+        except (OSError, ValueError):
+            return left == right
+
+    def _find_matching_document(self, info):
+        '''找到可能已由会话恢复、且正文与备份相同的现有文档。
+
+        这里只做身份匹配；是否可清除备份还由调用方比较正文。任何不同内容
+        都不会写入该文档，而是另建恢复副本。
+        '''
+        original_filename = info.get('original_filename')
+        # 恢复副本可能已分配新的会话 ID；当前 ID 必须优先，否则二次崩溃
+        # 后无法匹配 workspace 会话恢复出的同一个标签。旧 ID 仅用于兼容
+        # 没有当前 ID 的早期 manifest。
+        untitled_id = info.get('untitled_id') or info.get('original_untitled_id')
+        for document in self.workspace.open_documents:
+            if original_filename:
+                if self._same_filename(document.get_filename(), original_filename):
+                    return document
+            elif (untitled_id and document.get_filename() is None
+                  and getattr(document, '_untitled_id', None) == untitled_id):
+                return document
+        return None
+
+    def _prepare_existing_document(self, document):
+        # 会话恢复的非活跃文档可能尚未读盘。先完成懒加载以取消 idle 回调
+        # 并清掉 _content_pending，否则激活时磁盘内容会覆盖恢复内容。
+        load_pending = getattr(document, '_load_content_if_pending', None)
+        if callable(load_pending) and getattr(document, '_content_pending', False):
+            load_pending()
+
+    def _create_recovery_document(self, info):
+        language = info.get('language', 'latex')
+        if language == 'bibtex':
+            document = self.workspace.create_bibtex_document()
+        elif language == 'typst':
+            document = self.workspace.create_typst_document()
+        elif language == 'other':
+            document = self.workspace.create_other_document()
+        else:
+            document = self.workspace.create_latex_document()
+        self.workspace.add_document(document)
+        return document
+
+    @staticmethod
+    def _normalize_newlines(text):
+        return text.replace('\r\n', '\n').replace('\r', '\n')
+
+    def _buffer_text(self, document):
+        get_all_text = getattr(document, 'get_all_text', None)
+        if callable(get_all_text):
+            return get_all_text()
+        return None
+
+    def _apply_recovered_text(self, document, text, encoding, has_bom, info):
+        document.file_encoding = encoding
+        document.has_bom = has_bom
+        if '\r\n' in text:
+            document.line_ending = '\r\n'
+        elif '\r' in text:
+            document.line_ending = '\r'
+        else:
+            document.line_ending = '\n'
+        # 必须经 set_buffer_content：直写 set_text 会触发 undo group，
+        # 随后清空撤销栈可能让延迟的 end_user_action 访问空队列。
+        document.set_buffer_content(text)
+        document.source_buffer.set_modified(True)
+
+        original_filename = info.get('original_filename')
+        recovered_from = original_filename or info.get('recovered_from')
+        if recovered_from:
+            document._autosave_recovered_from = recovered_from
+        original_untitled_id = (info.get('original_untitled_id')
+                                or info.get('untitled_id'))
+        if original_untitled_id:
+            document._autosave_original_untitled_id = original_untitled_id
+
+        # 新建副本时保留可识别的名称；已存在的文档由会话恢复负责名称。
+        if document.get_filename() is None:
+            displayname = None
+            if original_filename:
+                displayname = (info.get('original_basename')
+                               or os.path.basename(original_filename))
+            if not displayname:
+                displayname = info.get('displayname')
+            if displayname:
+                document.set_displayname(displayname)
 
     def restore_all(self):
-        '''把每个临时文件内容作为新 untitled 文档打开，然后清理临时文件。'''
-        for temp_path, info in list(self.manifest.items()):
+        '''恢复全部可读条目；失败的条目保留到下次启动。'''
+        first_restored_document = None
+        for temp_path, info in self._sorted_entries():
             try:
                 text, encoding, has_bom = read_text_with_encoding(temp_path)
-            except OSError:
+            except Exception as error:
+                # 文件可能已被另一个进程清理，或编码检测出现意外错误。
+                # 保留条目，且不能让单个坏文件中断其余文档的恢复。
+                self.autosave.defer_recovery({temp_path: info})
+                if not isinstance(error, OSError):
+                    print(f'Warning: could not read autosave entry {temp_path}: {error}')
                 continue
-            language = info.get('language', 'latex')
-            # 创建新 untitled 文档并填入恢复内容
-            if language == 'bibtex':
-                document = self.workspace.create_bibtex_document()
-            elif language == 'typst':
-                document = self.workspace.create_typst_document()
-            else:
-                document = self.workspace.create_latex_document()
-            self.workspace.add_document(document)
-            # 设置从临时文件检测到的编码和 BOM 状态
-            document.file_encoding = encoding
-            document.has_bom = has_bom
-            # 用临时文件内容替换缓冲区。必须经 set_buffer_content：直写
-            # set_text 会触发 insert-text → _ensure_undo_group 开组，
-            # end_irreversible_action 清空撤销栈后 500ms 定时器
-            # end_user_action 段错误。
-            document.set_buffer_content(text)
-            # 标记为已修改，使 close_confirmation 能捕获（用户需 Save As 才能落地）
-            document.source_buffer.set_modified(True)
-            # 尝试恢复原显示名（add_document 会赋 "Untitled Document N"，
-            # 若原是 untitled 文档则覆盖回原名以保留可识别性）
-            original_displayname = info.get('displayname')
-            if original_displayname:
-                document.set_displayname(original_displayname)
-            # 删除已恢复的临时文件，避免下次启动重复恢复
+
             try:
-                os.remove(temp_path)
-            except OSError:
-                pass
-        # 清空 manifest（所有条目已恢复或跳过）
-        try:
-            os.remove(self.autosave.manifest_path)
-        except OSError:
-            pass
-        # 切换到最后一个恢复的文档，让用户立刻看到内容
-        if self.workspace.open_documents:
-            self.workspace.set_active_document(self.workspace.open_documents[-1])
+                matching_document = self._find_matching_document(info)
+                if matching_document is not None:
+                    try:
+                        self._prepare_existing_document(matching_document)
+                    except OSError:
+                        # 原文件已不可读不影响恢复：恢复文本本身已经读出，
+                        # 但需取消 idle 懒加载，避免之后磁盘读取覆盖恢复内容。
+                        matching_document._content_pending = False
+                        lazy_id = getattr(matching_document, '_lazy_load_idle_id', None)
+                        if lazy_id is not None:
+                            try:
+                                GLib.Source.remove(lazy_id)
+                            except (ValueError, TypeError):
+                                pass
+                            matching_document._lazy_load_idle_id = None
+
+                    current_text = self._buffer_text(matching_document)
+                    if (current_text is not None
+                            and self._normalize_newlines(current_text)
+                            == self._normalize_newlines(text)):
+                        if matching_document.source_buffer.get_modified():
+                            # 正文相同但缓冲区仍 dirty（例如用户输入后撤销
+                            # 回同一内容）：先建立本次实例备份，再删除旧
+                            # 条目，否则此刻崩溃会丢失尚未落盘的修改。
+                            self.autosave.adopt_recovery_path(
+                                matching_document, temp_path)
+                        else:
+                            # 磁盘或未命名会话快照已安全包含同一内容。
+                            self.autosave.discard_recovery_path(
+                                matching_document, temp_path)
+                        continue
+                    # 正文不同：绝不覆盖会话/磁盘版本，按原功能语义新建
+                    # 未命名恢复副本，由用户自行比较和另存。
+                    document = self._create_recovery_document(info)
+                else:
+                    document = self._create_recovery_document(info)
+
+                self._apply_recovered_text(
+                    document, text, encoding, has_bom, info)
+                if first_restored_document is None:
+                    first_restored_document = document
+                # 恢复内容尚未正式保存，不能立即丢弃唯一备份。adopt 会在
+                # 新路径写入成功后清理旧条目；失败则原样保留供下次恢复。
+                self.autosave.adopt_recovery_path(document, temp_path)
+            except Exception as error:
+                # 单个文档创建/恢复失败不能中断其余条目，也不能清掉该备份。
+                self.autosave.defer_recovery({temp_path: info})
+                print(f'Warning: could not restore autosave entry {temp_path}: {error}')
+                continue
+
+        # 列表按时间倒序，切换到本次恢复的最新文档，不要误选无关标签。
+        if (first_restored_document is not None
+                and first_restored_document in self.workspace.open_documents):
+            self.workspace.set_active_document(first_restored_document)

@@ -45,6 +45,7 @@ foreach t : [
   ['test_annotation_prompt_builder', 'test_annotation_prompt_builder.py'],
   ['test_annotation_sender', 'test_annotation_sender.py'],
   ['test_auto_build_phitex_delay', 'test_auto_build_phitex_delay.py'],
+  ['test_autosave_recovery', 'test_autosave_recovery.py'],
   ['test_backward_sync_match', 'test_backward_sync_match.py'],
   ['test_beamer_frames', 'test_beamer_frames.py'],
   ['test_beamer_theme_search', 'test_beamer_theme_search.py'],
