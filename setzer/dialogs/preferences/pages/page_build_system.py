@@ -124,6 +124,9 @@ class PageBuildSystem(object):
         self.view.typst_font_clear_button.connect(
             'clicked', self.on_typst_clear_fonts_clicked)
         self.refresh_typst_advanced_state()
+        # 先按已有配置/打开的 .typ 文档立即判定（老配置用户不等探测、不闪隐），
+        # 探测结果回来后在 _set_typst_status 再更新一次。
+        self._update_typst_group_visibility()
         self.refresh_typst_tool_states()
 
         # 构建日志弹窗：两条构建路径各自一个阈值下拉。
@@ -229,6 +232,7 @@ class PageBuildSystem(object):
         self.view.option_enable_typst_lsp.set_active(
             bool(self.settings.get_value('preferences', 'enable_typst_lsp')))
         self.refresh_typst_advanced_state()
+        self._update_typst_group_visibility()
         self.refresh_typst_tool_states()
 
     def refresh_typst_advanced_state(self):
@@ -249,6 +253,32 @@ class PageBuildSystem(object):
             if source is not None:
                 GLib.source_remove(source)
             self._begin_typst_probe(tool)
+
+    def _typst_context_relevant(self):
+        '''用户是否明显在用 Typst：有自定义配置、主动关过 LSP（默认开）、
+        或当前开着 .typ 文档。
+
+        .typ 构建因引擎缺失失败时 toast 会把用户引进偏好页，那一刻文档必然
+        开着——这是整组默认隐藏后不留死胡同的保证。'''
+        for key in ('typst_executable', 'typst_arguments',
+                    'typst_font_paths', 'tinymist_executable'):
+            if self.settings.get_value('preferences', key):
+                return True
+        if not self.settings.get_value('preferences', 'enable_typst_lsp'):
+            return True
+        for document in ServiceLocator.get_workspace().open_documents:
+            if document.is_typst_document():
+                return True
+        return False
+
+    def _update_typst_group_visibility(self):
+        '''Typst 整组只对用得上的人出现：有上下文线索立即显示，否则等探测
+        找到可执行文件。timeout/unavailable 也算"装了但有问题"——组必须可见
+        才给得出修复入口。checking 占位不参与判定，否则开页瞬间组会闪隐。'''
+        relevant = self._typst_context_relevant() or any(
+            result.get('status') in ('ok', 'timeout', 'unavailable')
+            for result in self.typst_results.values())
+        self.view.group_typst.set_visible(relevant)
 
     def _schedule_typst_probe(self, tool):
         source = self.typst_probe_sources.pop(tool, None)
@@ -342,6 +372,8 @@ class PageBuildSystem(object):
         icon.set_tooltip_text(tooltip)
         icon.update_property([Gtk.AccessibleProperty.LABEL], [tooltip])
         icon.set_visible(True)
+        if status != 'checking':
+            self._update_typst_group_visibility()
 
     def _update_tinymist_visibility(self):
         enabled = self.view.option_enable_typst_lsp.get_active()
@@ -1056,15 +1088,50 @@ Projects outside Documents, Downloads or Desktop: open them with File ▸ Open a
 
         # PhiTeX 自身的版本与更新入口。只在检测到时整组出现，见
         # _apply_interpreter_results。版本读本地 `phitex --version`，零网络。
+        # 三条行为行（live/shadow/retention）也归本组：组显隐 = 装了，
+        # 行显隐 = 被选为解释器，双层条件由 update_engine_specific_visibility 驱动。
         group_phitex = Adw.PreferencesGroup()
         group_phitex.set_title(_('PhiTeX'))
         group_phitex.set_visible(False)
         self.group_phitex = group_phitex
-        self.add(group_phitex)
+        # 位置在常用组之后：add 调用推迟到 Build Log 组创建处，版本/升级
+        # 与行为开关不是日常项，不该把 Options/Auto Build 顶下去。
 
         self.phitex_version_row = Adw.ActionRow()
         self.phitex_version_row.set_title(_('Version'))
         group_phitex.add(self.phitex_version_row)
+
+        self.option_phitex_live_build = Adw.SwitchRow()
+        self.option_phitex_live_build.set_title(_('Keep a PhiTeX Session Running'))
+        self.option_phitex_live_build.set_subtitle(_('Rebuild only what the edit affects by reusing one running PhiTeX process per document. Turning this off re-starts PhiTeX for every build, which recompiles the whole document each time.'))
+        # 仅对 PhiTeX 有意义，初值隐藏，由 update_engine_specific_visibility
+        # 在检测结果回来后按需显示（与 option_use_latexmk 的处理一致）。
+        self.option_phitex_live_build.set_visible(False)
+        group_phitex.add(self.option_phitex_live_build)
+
+        # 影子 synctex：phitex 呈现 + 原生引擎后台精确定位。仅对 PhiTeX
+        # 有意义，初值隐藏，与 option_phitex_live_build 同条件显示。
+        self.option_phitex_shadow_synctex = Adw.SwitchRow()
+        # 行标题统一 sentence case（旧串 "…in Background" 大小写不齐）。
+        self.option_phitex_shadow_synctex.set_title(_('Precise SyncTeX in the Background'))
+        self.option_phitex_shadow_synctex.set_subtitle(_('Only when the PhiTeX session is off: rebuild SyncTeX with the native TeX engine in the background for accurate PDF-selection mapping. Jumping uses PhiTeX\'s own source map while the session runs.'))
+        self.option_phitex_shadow_synctex.set_visible(False)
+        group_phitex.add(self.option_phitex_shadow_synctex)
+
+        # 退出后的 watch 保留策略：留一个活进程是唯一秒开的路径（复用 35 ms，
+        # 持久化 graph 重新载入 5 s 起），但大文档的 watch 会常驻内存。
+        # 'none' 同时关闭 systemd 独立 scope，让 watch 随应用一起退出。
+        self.option_phitex_session_retention = Adw.ComboRow()
+        self.option_phitex_session_retention.set_title(_('PhiTeX Sessions After Quitting'))
+        self.option_phitex_session_retention.set_subtitle(_('A running session makes the next build start instantly. A kept session stays in the background until you close the document.'))
+        session_retention_model = Gtk.StringList()
+        for label in [_('Keep only the preview document'),
+                      _('Keep every open document'),
+                      _('Stop all sessions')]:
+            session_retention_model.append(label)
+        self.option_phitex_session_retention.set_model(session_retention_model)
+        self.option_phitex_session_retention.set_visible(False)
+        group_phitex.add(self.option_phitex_session_retention)
 
         self.phitex_update_check_switch = Adw.SwitchRow()
         self.phitex_update_check_switch.set_title(_('Let PhiTeX Check for Updates'))
@@ -1095,12 +1162,15 @@ Projects outside Documents, Downloads or Desktop: open them with File ▸ Open a
 
         self.phitex_restart_note = _('Running PhiTeX sessions are ended after an upgrade, so the next build starts on the new version')
 
+        # 初值隐藏：探测到 typst/tinymist、有 Typst 自定义配置、或开着
+        # .typ 文档时才显示，见 _update_typst_group_visibility（与 group_phitex 同模式）。
         group_typst = Adw.PreferencesGroup()
         group_typst.set_title(_('Typst'))
         group_typst.set_description(_(
             'No configuration is needed when typst and tinymist are on PATH. '
             'Leave an executable field empty to find it automatically.'))
-        self.add(group_typst)
+        group_typst.set_visible(False)
+        self.group_typst = group_typst
 
         self.option_typst_executable = Adw.EntryRow()
         self.option_typst_executable.set_title(_('Typst Executable'))
@@ -1215,38 +1285,6 @@ Projects outside Documents, Downloads or Desktop: open them with File ▸ Open a
         self.option_use_latexmk.set_title(_('Use latexmk'))
         group_options.add(self.option_use_latexmk)
 
-        self.option_phitex_live_build = Adw.SwitchRow()
-        self.option_phitex_live_build.set_title(_('Keep a PhiTeX Session Running'))
-        self.option_phitex_live_build.set_subtitle(_('Rebuild only what the edit affects by reusing one running PhiTeX process per document. Turning this off re-starts PhiTeX for every build, which recompiles the whole document each time.'))
-        # 仅对 PhiTeX 有意义，初值隐藏，由 update_engine_specific_visibility
-        # 在检测结果回来后按需显示（与 option_use_latexmk 的处理一致）。
-        self.option_phitex_live_build.set_visible(False)
-        group_options.add(self.option_phitex_live_build)
-
-        # 影子 synctex：phitex 呈现 + 原生引擎后台精确定位。仅对 PhiTeX
-        # 有意义，初值隐藏，与 option_phitex_live_build 同条件显示。
-        self.option_phitex_shadow_synctex = Adw.SwitchRow()
-        # 行标题统一 sentence case（旧串 "…in Background" 大小写不齐）。
-        self.option_phitex_shadow_synctex.set_title(_('Precise SyncTeX in the Background'))
-        self.option_phitex_shadow_synctex.set_subtitle(_('Only when the PhiTeX session is off: rebuild SyncTeX with the native TeX engine in the background for accurate PDF-selection mapping. Jumping uses PhiTeX\'s own source map while the session runs.'))
-        self.option_phitex_shadow_synctex.set_visible(False)
-        group_options.add(self.option_phitex_shadow_synctex)
-
-        # 退出后的 watch 保留策略：留一个活进程是唯一秒开的路径（复用 35 ms，
-        # 持久化 graph 重新载入 5 s 起），但大文档的 watch 会常驻内存。
-        # 'none' 同时关闭 systemd 独立 scope，让 watch 随应用一起退出。
-        self.option_phitex_session_retention = Adw.ComboRow()
-        self.option_phitex_session_retention.set_title(_('PhiTeX Sessions After Quitting'))
-        self.option_phitex_session_retention.set_subtitle(_('A running session makes the next build start instantly. A kept session stays in the background until you close the document.'))
-        session_retention_model = Gtk.StringList()
-        for label in [_('Keep only the preview document'),
-                      _('Keep every open document'),
-                      _('Stop all sessions')]:
-            session_retention_model.append(label)
-        self.option_phitex_session_retention.set_model(session_retention_model)
-        self.option_phitex_session_retention.set_visible(False)
-        group_options.add(self.option_phitex_session_retention)
-
         # 输出链（上游 issue #223）：仅 latexmk 路线可切换。'pdfps' 让 latexmk
         # 编排 latex → dvips → ps2pdf，PSTricks/psfrag 等只在 PostScript 阶段
         # 生效的宏包才能工作；最终产物仍是 PDF，预览不受影响。
@@ -1306,6 +1344,12 @@ Projects outside Documents, Downloads or Desktop: open them with File ▸ Open a
         group_build_log = Adw.PreferencesGroup()
         group_build_log.set_title(_('Build Log Pop-Ups'))
         self.add(group_build_log)
+
+        # 引擎管理类分组（PhiTeX / Typst）沉到常用设置之后：解释器选择仍在
+        # 最顶，但版本升级、工具链路径属低频操作，不该把 Options/Auto Build
+        # 顶出首屏。两组自身的显隐条件不变。
+        self.add(group_phitex)
+        self.add(group_typst)
 
         self.option_autoshow_build_log = Adw.ComboRow()
         self.option_autoshow_build_log.set_title(_('Show Build Log After Manual Builds'))
