@@ -5,8 +5,9 @@
 #
 # PhiTeX live 强制自动构建、延迟 150ms，等于把"一次构建"从几分钟一次变成
 # 每秒六次。原本被慢节奏掩护过去的反馈会当场变成干扰：构建日志面板反复
-# 弹开、淡出循环变成常驻 60fps 全页重绘。构建结果本身已由按钮区与
-# BottomSheet 表达，不再发结果 toast。
+# 弹开、淡出循环变成常驻 60fps 全页重绘。现在日志面板按 auto_build_autoshow_log
+# 的用户阈值只露摘要条（非模态），淡出循环仍按高频路径降级；构建结果本身
+# 已由按钮区与 BottomSheet 表达，不再发结果 toast。
 
 import ast
 import unittest
@@ -84,9 +85,9 @@ class FadeLoopBranchTest(unittest.TestCase):
 
 
 class BuildLogPopupTest(unittest.TestCase):
-    '''F2：自动构建只露摘要条，PhiTeX live 下完全不碰面板。'''
+    '''F2：自动构建只露摘要条；PhiTeX live 也按用户阈值生效。'''
 
-    def log(self, live, is_auto, auto_build_log='errors', state='hidden',
+    def log(self, is_auto, auto_build_log='errors', state='hidden',
             auto_shown=False, errors=1, warnings=0, badboxes=0):
         fns = load_method(
             'setzer/workspace/build_log/build_log.py', 'BuildLog',
@@ -99,7 +100,6 @@ class BuildLogPopupTest(unittest.TestCase):
             build_log_data={'items': []},
             document_has_been_built=True,
             is_auto_build=is_auto,
-            is_phitex_live_build=lambda: live,
             get_error_count=lambda: errors,
             get_warning_count=lambda: warnings,
             get_badbox_count=lambda: badboxes)
@@ -115,49 +115,44 @@ class BuildLogPopupTest(unittest.TestCase):
             build_log, just_built)
         return build_log
 
-    def test_phitex_live_auto_build_does_not_touch_the_panel(self):
-        build_log = self.log(live=True, is_auto=True)
-        build_log.update_items(True)
-        build_log.workspace.request_build_log_state.assert_not_called()
-
-    def test_other_engine_auto_build_peeks(self):
-        build_log = self.log(live=False, is_auto=True)
+    def test_auto_build_peeks(self):
+        build_log = self.log(is_auto=True)
         build_log.update_items(True)
         build_log.workspace.request_build_log_state.assert_called_once_with(
             'peek', origin='build')
 
     def test_manual_build_expands(self):
-        build_log = self.log(live=True, is_auto=False)
+        build_log = self.log(is_auto=False)
         build_log.update_items(True)
         build_log.workspace.request_build_log_state.assert_called_once_with(
             'expanded', origin='build')
 
     def test_auto_build_respects_its_own_never_threshold(self):
-        build_log = self.log(live=False, is_auto=True, auto_build_log='never')
+        build_log = self.log(is_auto=True, auto_build_log='never')
         build_log.update_items(True)
         build_log.workspace.request_build_log_state.assert_not_called()
 
     def test_manual_build_ignores_auto_build_threshold(self):
-        build_log = self.log(live=False, is_auto=False, auto_build_log='never')
+        build_log = self.log(is_auto=False, auto_build_log='never')
         build_log.update_items(True)
         build_log.workspace.request_build_log_state.assert_called_once_with(
             'expanded', origin='build')
 
     def test_auto_shown_panel_hides_after_successful_build(self):
-        build_log = self.log(live=False, is_auto=False, state='expanded',
+        build_log = self.log(is_auto=False, state='expanded',
                              auto_shown=True, errors=0)
         build_log.update_items(True)
         build_log.workspace.request_build_log_state.assert_called_once_with(
             'hidden', origin='build')
 
     def test_user_opened_panel_stays_after_success(self):
-        build_log = self.log(live=False, is_auto=False, state='expanded',
+        build_log = self.log(is_auto=False, state='expanded',
                              auto_shown=False, errors=0)
         build_log.update_items(True)
         build_log.workspace.request_build_log_state.assert_not_called()
 
     def test_auto_shown_panel_with_errors_stays_on_auto_build(self):
-        build_log = self.log(live=False, is_auto=True, state='peek',
+        build_log = self.log(is_auto=True, state='peek',
                              auto_shown=True, errors=2)
         build_log.update_items(True)
         build_log.workspace.request_build_log_state.assert_not_called()

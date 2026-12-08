@@ -438,8 +438,9 @@ class PageBuildSystem(object):
     # ---- auto build 四行状态：PhiTeX live 强制接管 / auto_build 置灰 ----
     #
     # 运行时语义见 workspace/auto_build.AutoBuild._auto_build_values：live 下
-    # auto_build 强制开、延迟固定 150 ms、helper files 强制保留、自动构建的
-    # 日志弹窗强制关。此前偏好页只置灰不改值，开关显示的状态与实际生效值相反
+    # auto_build 强制开、延迟固定 150 ms、helper files 强制保留；日志弹窗
+    # 不再强制关——底部面板只露摘要条，按 auto_build_autoshow_log 的用户
+    # 设置生效。此前偏好页只置灰不改值，开关显示的状态与实际生效值相反
     # （用户看到"关"却总在自动构建）。这里统一：接管期间把显示值同步为强制值
     # （block 回调防写回），退出接管恢复存储值；非接管时 auto_build 关闭的从属
     # 行置灰并写明原因（HIG：禁用要解释为什么）。
@@ -457,10 +458,10 @@ class PageBuildSystem(object):
             self._force_switch_row(
                 self.view.option_cleanup_build_files, False, self.on_switch_toggled,
                 _('A running PhiTeX session needs the helper files it writes (.aux, .toc, .bbl) to know what an edit affects, so they are kept'))
-            self._force_combo_row(
-                self.view.option_auto_build_autoshow_log, 'never',
-                self.on_auto_build_autoshow_selected,
-                _('With a PhiTeX session the build log never pops up on its own: errors show as squiggles in the text and highlighted areas in the preview'))
+            self._restore_combo_row(
+                self.view.option_auto_build_autoshow_log,
+                self.settings.get_value('preferences', 'auto_build_autoshow_log'),
+                self.on_auto_build_autoshow_selected, None)
         else:
             off_reason = None if stored_auto_build else _('Auto build is turned off')
             self._restore_switch_row(
@@ -493,15 +494,6 @@ class PageBuildSystem(object):
             row.handler_unblock_by_func(handler)
         row.set_sensitive(True)
         row.set_tooltip_text(None)
-
-    def _force_combo_row(self, row, value, handler, reason):
-        row.handler_block_by_func(handler)
-        try:
-            row.set_selected(self.autoshow_values.index(value))
-        finally:
-            row.handler_unblock_by_func(handler)
-        row.set_sensitive(False)
-        row.set_tooltip_text(reason)
 
     def _restore_combo_row(self, row, value, handler, reason=None):
         # reason 非空 = 从属行被禁用，同时用 tooltip 解释原因（HIG）。

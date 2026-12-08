@@ -33,7 +33,7 @@ class BuildLog(Observable):
         self.items = list()
 
         # 底部面板：view 是 BuildLogPanel（装配 view+presenter+controller）。
-        # 由主窗口的 BuildLogPlacement 负责挂到编辑器列或预览列宿主。
+        # 由主窗口的 BuildLogPlacement 负责挂到编辑器列 / 预览列 / 帮助列宿主。
         self.view = build_log_panel.BuildLogPanel(
             ServiceLocator.get_main_window())
         self.view.wire(self)
@@ -103,8 +103,6 @@ class BuildLog(Observable):
             state=self.workspace.get_build_log_state(),
             auto_shown=self.workspace.build_log_auto_shown,
             is_auto=is_auto,
-            is_phitex_live=(build_system.is_phitex_live_build()
-                            if is_auto else False),
             counts=counts,
             mode=mode,
         )
