@@ -758,14 +758,6 @@ msgstr "顯示建置記錄"
 msgid "Close Build Log"
 msgstr "關閉建置日誌"
 
-#: setzer/workspace/build_log/build_log_panel_viewgtk.py:67
-msgid "Expand Build Log"
-msgstr "展開建置紀錄"
-
-#: setzer/workspace/build_log/build_log_panel_viewgtk.py:150
-msgid "Collapse to Summary Bar"
-msgstr "收合至摘要列"
-
 #: setzer/command_palette/catalog.py:97
 msgid "Forward Sync"
 msgstr "正向同步"
@@ -8847,6 +8839,14 @@ msgstr "保持視窗置頂"
 #: setzer/workspace/auto_build/auto_build.py:168
 msgid "Auto-build is not available for unsaved documents. Save the document to enable it."
 msgstr "自動建構不適用於未儲存的文件。請儲存文件以啟用該功能。"
+
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:67
+msgid "Expand Build Log"
+msgstr "展開建置紀錄"
+
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:150
+msgid "Collapse to Summary Bar"
+msgstr "收合至摘要列"
 
 #: setzer/workspace/headerbar/headerbar.py:387
 #, python-brace-format

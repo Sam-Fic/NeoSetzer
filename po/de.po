@@ -756,14 +756,6 @@ msgstr "Erstellungsprotokoll anzeigen"
 msgid "Close Build Log"
 msgstr "Erstellungsprotokoll schließen"
 
-#: setzer/workspace/build_log/build_log_panel_viewgtk.py:67
-msgid "Expand Build Log"
-msgstr "Build-Log erweitern"
-
-#: setzer/workspace/build_log/build_log_panel_viewgtk.py:150
-msgid "Collapse to Summary Bar"
-msgstr "Auf Zusammenfassungsleiste reduzieren"
-
 #: setzer/command_palette/catalog.py:97
 msgid "Forward Sync"
 msgstr "Vorwärts"
@@ -8862,6 +8854,14 @@ msgstr "Dieses Fenster oben halten"
 #: setzer/workspace/auto_build/auto_build.py:168
 msgid "Auto-build is not available for unsaved documents. Save the document to enable it."
 msgstr "Automatisches Erstellen ist für nicht gespeicherte Dokumente nicht verfügbar. Speichern Sie das Dokument, um es zu aktivieren."
+
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:67
+msgid "Expand Build Log"
+msgstr "Build-Log erweitern"
+
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:150
+msgid "Collapse to Summary Bar"
+msgstr "Auf Zusammenfassungsleiste reduzieren"
 
 #: setzer/workspace/headerbar/headerbar.py:387
 #, python-brace-format

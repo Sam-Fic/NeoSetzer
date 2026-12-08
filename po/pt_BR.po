@@ -758,14 +758,6 @@ msgstr "Exibir log de compilação"
 msgid "Close Build Log"
 msgstr "Fechar registro de compilação"
 
-#: setzer/workspace/build_log/build_log_panel_viewgtk.py:67
-msgid "Expand Build Log"
-msgstr "Expandir Registro de Compilação"
-
-#: setzer/workspace/build_log/build_log_panel_viewgtk.py:150
-msgid "Collapse to Summary Bar"
-msgstr "Recolher para a Barra de Resumo"
-
 #: setzer/command_palette/catalog.py:97
 msgid "Forward Sync"
 msgstr "Sincronização Direta"
@@ -8863,6 +8855,14 @@ msgstr "Manter esta janela em primeiro plano"
 #: setzer/workspace/auto_build/auto_build.py:168
 msgid "Auto-build is not available for unsaved documents. Save the document to enable it."
 msgstr "A compilação automática não está disponível para documentos não salvos. Salve o documento para habilitá-la."
+
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:67
+msgid "Expand Build Log"
+msgstr "Expandir Registro de Compilação"
+
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:150
+msgid "Collapse to Summary Bar"
+msgstr "Recolher para a Barra de Resumo"
 
 #: setzer/workspace/headerbar/headerbar.py:387
 #, python-brace-format
