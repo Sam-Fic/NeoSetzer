@@ -40,7 +40,7 @@ from setzer.dialogs.document_wizard.file_templates import (
     list_file_templates,
 )
 from setzer.example_project.opener import ExampleProjectOpener
-from setzer.helpers import a11y, toast, uri_launcher, viewer_protocol
+from setzer.helpers import a11y, animation_prefs, toast, uri_launcher, viewer_protocol
 from setzer.helpers.folder_project import find_main_documents
 
 
@@ -620,18 +620,18 @@ Start writing here.
         templates = list_file_templates(self._get_templates_directory())
         if not templates:
             self._show_file_template_toast(
-                _('No .tex files were found in your Templates folder.'))
+                _('No .tex files were found in your Templates folder'))
             return
 
         selector = Gtk.DropDown.new_from_strings(
             [template.name for template in templates])
         selector.set_hexpand(True)
         dialog = Adw.AlertDialog(
-            heading=_('Create document from template'),
-            body=_('Choose a LaTeX template, then choose where to create its new copy.'))
+            heading=_('Create Document From Template'),
+            body=_('Choose a LaTeX template, then choose where to create its new copy'))
         dialog.set_extra_child(selector)
         dialog.add_response('cancel', _('Cancel'))
-        dialog.add_response('choose', _('Choose location'))
+        dialog.add_response('choose', _('Choose Location'))
         dialog.set_default_response('choose')
         dialog.set_response_appearance('choose', Adw.ResponseAppearance.SUGGESTED)
         dialog.set_close_response('cancel')
@@ -657,7 +657,7 @@ Start writing here.
     def _choose_file_template_destination(self, source_path):
         dialog = Gtk.FileDialog()
         dialog.set_modal(True)
-        dialog.set_title(_('Create document from template'))
+        dialog.set_title(_('Create Document From Template'))
         dialog.set_initial_name(os.path.basename(source_path))
         active_document = self.workspace.get_active_document()
         initial_directory = active_document.get_dirname() if active_document is not None else ''
@@ -678,7 +678,7 @@ Start writing here.
         destination_path = destination_file.get_path()
         if destination_path is None:
             self._show_file_template_toast(
-                _('The selected destination is not a local file.'))
+                _('The selected destination is not a local file'))
             return
         try:
             copy_file_template(source_path, destination_path)
@@ -743,12 +743,12 @@ Start writing here.
             return
         directory = folder.get_path()
         if not directory:
-            toast.show(_('This folder is not a local directory.'))
+            toast.show(_('This folder is not a local directory'))
             return
 
         candidates = find_main_documents(directory)
         if not candidates:
-            toast.show(_('No LaTeX document was found in this folder.'))
+            toast.show(_('No LaTeX document was found in this folder'))
             return
         if len(candidates) == 1:
             self.workspace.open_document_by_filename_with_spinner(candidates[0])
@@ -843,7 +843,7 @@ Start writing here.
             return
         dialog = Adw.AlertDialog(
             heading=_('Clear Recent List?'),
-            body=_('This does not delete the files themselves.'))
+            body=_('This does not delete the files themselves'))
         dialog.add_response('cancel', _('Cancel'))
         dialog.add_response('clear', _('Clear'))
         dialog.set_response_appearance('clear', Adw.ResponseAppearance.DESTRUCTIVE)
@@ -2720,6 +2720,16 @@ Start writing here.
         按 F1 切到 Help」的分支。'''
         toggle = self.main_window.headerbar.preview_help_toggle
         if not toggle.get_sensitive():
+            return
+        split = self.main_window.preview_split
+        if split.get_collapsed():
+            # 窄窗抽屉按钮不保留按下态（恒为未按下），不能按 toggle 状态
+            # 推断开关：Help 抽屉已开则收起，否则切到 Help 并展开。
+            if split.get_show_sidebar() and self.workspace.show_help:
+                self.workspace.controller.hide_preview_help()
+            else:
+                self.workspace.set_show_preview_or_help(False, True)
+                animation_prefs.set_show_sidebar(split, True)
             return
         if not toggle.get_active():
             toggle.set_active(True)
