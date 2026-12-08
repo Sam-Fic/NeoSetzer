@@ -2359,7 +2359,7 @@ class Workspace(Observable):
 
         origin='user'    用户显式操作：面板归属用户，后续成功构建不自动关。
         origin='build'   构建自动决策：状态非 hidden 时记为自动打开。
-        origin='neutral' 程序性过渡（跳转后缩成 peek 等）：保持 auto_shown。
+        origin='neutral' 程序性过渡：保持 auto_shown 不变。
         '''
         if state not in build_log_states.VALID_STATES:
             return

@@ -247,7 +247,9 @@ class MainWindow(Adw.ApplicationWindow):
         # Build Log 底部宿主已移进 PreviewPanelView 的预览内容区（只在
         # PDF 卡片范围内覆盖，见 preview_panel_viewgtk.content_frame）；
         # 这里只把它暴露给 placement，并让副栏直接承载 preview_help_stack。
+        # 帮助页有同款宿主：右栏显示 Help 时面板留在右栏，不退回编辑器列。
         self.build_log_preview_host = self.preview_panel.build_log_host
+        self.build_log_help_host = self.help_panel.build_log_host
         self.preview_sidebar_overlay = Gtk.Overlay()
         self.preview_sidebar_overlay.set_child(self.preview_help_stack)
         self.preview_split.set_sidebar(self.preview_sidebar_overlay)

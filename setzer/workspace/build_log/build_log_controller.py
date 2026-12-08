@@ -135,8 +135,8 @@ class BuildLogPanelController(object):
         2. 若目标文档已打开但非活动文档，调用 set_active_document（无 toast）
         3. 仅当目标文档未打开时，才调用 open_document_by_filename
 
-        成功跳转后把面板缩成摘要条（peek），既让编辑器回到视野，又保留
-        剩余错误计数；不直接关闭整个面板。
+        跳转不改变面板状态：面板保持展开，用户可以连续点下一条错误；
+        需要让出视野时由用户自行收起。
         '''
         if self.build_log.document is None:
             return
@@ -174,9 +174,6 @@ class BuildLogPanelController(object):
             if not start.ends_line():
                 end.forward_to_line_end()
             target_document.highlight_section(start, end)
-
-        # 缩成摘要条，使用户直接回到编辑器且保留错误计数。
-        self.build_log.request_state('peek', origin='neutral')
 
     def on_copy_all_clicked(self, button):
         '''Copy 所有当前显示的 items（按设置项过滤后），格式 file:line: description per line。'''

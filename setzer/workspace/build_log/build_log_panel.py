@@ -19,7 +19,7 @@
 
 持有视图 + presenter + controller，并把 workspace 的三态
 （hidden / peek / expanded）落到当前 AdwBottomSheet 宿主上。
-宿主由预览面板 / 每个文档的编辑器卡片提供，BuildLogPlacement 负责选择。
+宿主由预览面板 / 帮助面板 / 每个文档的编辑器卡片提供，BuildLogPlacement 负责选择。
 '''
 
 from setzer.helpers import animation_prefs

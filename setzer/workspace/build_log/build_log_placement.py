@@ -17,9 +17,9 @@
 
 '''Build Log 面板的宿主选择与 reparent。
 
-宿主有两类：每个文档编辑器卡片（.editor-card）内部各一个，以及 PDF
-预览列一个。本模块按右栏可见性/当前页/窄窗抽屉/演示层状态与活动文档
-选择宿主，并把同一个面板搬过去。
+宿主有三类：每个文档编辑器卡片（.editor-card）内部各一个、PDF 预览
+列一个、帮助列一个。本模块按右栏可见性/当前页/窄窗抽屉/演示层状态与
+活动文档选择宿主，并把同一个面板搬过去。
 '''
 
 import gi
@@ -103,6 +103,8 @@ class BuildLogPlacement(object):
     def _host_for_kind(self, kind, workspace):
         if kind == 'preview':
             return self.main_window.build_log_preview_host
+        if kind == 'help':
+            return self.main_window.build_log_help_host
         document = workspace.get_active_document()
         view = getattr(document, 'view', None) if document is not None else None
         return getattr(view, 'build_log_host', None)

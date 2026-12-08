@@ -388,15 +388,15 @@
 ./setzer/workspace/auto_build/__init__.py
 ./setzer/workspace/auto_save/auto_save.py
 ./setzer/workspace/auto_save/__init__.py
-./setzer/workspace/build_log/__init__.py
-./setzer/workspace/build_log/build_log.py
 ./setzer/workspace/build_log/build_log_controller.py
 ./setzer/workspace/build_log/build_log_filter_popover.py
 ./setzer/workspace/build_log/build_log_panel.py
 ./setzer/workspace/build_log/build_log_panel_viewgtk.py
 ./setzer/workspace/build_log/build_log_placement.py
 ./setzer/workspace/build_log/build_log_presenter.py
+./setzer/workspace/build_log/build_log.py
 ./setzer/workspace/build_log/build_log_states.py
+./setzer/workspace/build_log/__init__.py
 ./setzer/workspace/context_menu/context_menu.py
 ./setzer/workspace/context_menu/__init__.py
 ./setzer/workspace/headerbar/headerbar.py

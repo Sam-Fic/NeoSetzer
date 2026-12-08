@@ -43,15 +43,9 @@ class DecideStateTest(unittest.TestCase):
 
     def decide(self, **kw):
         defaults = dict(state='hidden', auto_shown=False, is_auto=False,
-                        is_phitex_live=False, counts=counts(errors=1),
-                        mode='errors')
+                        counts=counts(errors=1), mode='errors')
         defaults.update(kw)
         return S.decide_state_after_build(**defaults)
-
-    def test_phitex_live_auto_never_touches_panel(self):
-        self.assertIsNone(self.decide(
-            is_auto=True, is_phitex_live=True, auto_shown=True,
-            state='expanded', counts=counts(errors=0)))
 
     def test_auto_build_peeks_on_threshold(self):
         self.assertEqual(self.decide(is_auto=True), 'peek')
@@ -104,9 +98,9 @@ class HostChoiceTest(unittest.TestCase):
         self.assertEqual(self.choose(
             sidebar_visible=True, visible_child_name='preview'), 'preview')
 
-    def test_help_page_uses_editor_column(self):
+    def test_help_page_uses_help_column(self):
         self.assertEqual(self.choose(
-            sidebar_visible=True, visible_child_name='help'), 'editor')
+            sidebar_visible=True, visible_child_name='help'), 'help')
 
     def test_popped_out_preview_uses_editor_column(self):
         self.assertEqual(self.choose(
@@ -122,8 +116,8 @@ class BudgetTest(unittest.TestCase):
     def test_clamps(self):
         self.assertEqual(S.compute_sheet_budget(0), 160)
         self.assertEqual(S.compute_sheet_budget(200), 160)
-        self.assertEqual(S.compute_sheet_budget(2000), 520)
-        self.assertEqual(S.compute_sheet_budget(800), 360)
+        self.assertEqual(S.compute_sheet_budget(2000), 800)
+        self.assertEqual(S.compute_sheet_budget(800), 560)
 
 
 if __name__ == '__main__':

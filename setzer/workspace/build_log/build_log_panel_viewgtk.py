@@ -220,6 +220,8 @@ class BuildLogPanelView(Gtk.Box):
 
         # 内容：自建 ScrolledWindow（propagate-natural-height + max-content-height）
         # 而不是 Adw.PreferencesPage——后者的内部滚动会把面板撑满整列。
+        # 360 只是首次分配前的兜底，实际值由 BuildLogPlacement 按宿主
+        # 高度算出的预算覆盖（compute_sheet_budget）。
         self.scroller = Gtk.ScrolledWindow()
         self.scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         self.scroller.set_propagate_natural_height(True)

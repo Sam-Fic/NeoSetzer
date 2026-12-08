@@ -25,6 +25,7 @@ VALID_STATES = ('hidden', 'peek', 'expanded')
 
 # 右栏当前显示的面板页名（preview_help_stack 的可见子页）。
 PREVIEW_PAGE = 'preview'
+HELP_PAGE = 'help'
 
 
 def threshold_met(counts, mode):
@@ -43,21 +44,15 @@ def threshold_met(counts, mode):
     return False
 
 
-def decide_state_after_build(state, auto_shown, is_auto, is_phitex_live,
-                             counts, mode):
+def decide_state_after_build(state, auto_shown, is_auto, counts, mode):
     '''一次构建结束后决定面板的新状态；返回 None 表示保持现状。
 
     state       当前 visible 状态（hidden / peek / expanded）
     auto_shown  当前可见是否由构建自动打开
-    is_auto     本次是否自动构建（打字停顿触发）
-    is_phitex_live  是否 PhiTeX 常驻增量构建
+    is_auto     本次是否自动构建（打字停顿触发，含 PhiTeX 常驻增量）
     counts      {'errors': n, 'warnings': n, 'badboxes': n}
     mode        autoshow_build_log / auto_build_autoshow_log 的四档值
     '''
-    # PhiTeX 常驻自动构建每 150ms 一轮：既不弹，也不由它触发收起。
-    if is_auto and is_phitex_live:
-        return None
-
     # 自动打开的面板在成功构建（0 error）后完全消失。用户手动打开的
     # 面板不受影响（auto_shown=False）。
     if auto_shown and counts.get('errors', 0) == 0:
@@ -77,24 +72,27 @@ def decide_state_after_build(state, auto_shown, is_auto, is_phitex_live,
 
 def choose_build_log_host(is_documents_mode, is_presentation, has_buildable_document,
                           sidebar_visible, visible_child_name, preview_popped_out):
-    '''选择面板宿主：'preview' / 'editor' / None（挂起隐藏）。
+    '''选择面板宿主：'preview' / 'help' / 'editor' / None（挂起隐藏）。
 
     - 欢迎页、全窗演示、没有 buildable 文档：None。
     - 右栏可见且当前是 PDF 预览页、预览未弹出独立窗口：'preview'。
-    - 其余（右栏关闭、右栏显示 Help、预览已 pop-out）：'editor'。
+    - 右栏可见且当前是帮助页：'help'（面板留在右栏，不退回编辑器列）。
+    - 其余（右栏关闭、右栏仍显示已 pop-out 的预览页）：'editor'。
     '''
     if not is_documents_mode or is_presentation:
         return None
     if not has_buildable_document:
         return None
-    if (sidebar_visible and visible_child_name == PREVIEW_PAGE
-            and not preview_popped_out):
-        return 'preview'
+    if sidebar_visible:
+        if visible_child_name == PREVIEW_PAGE and not preview_popped_out:
+            return 'preview'
+        if visible_child_name == HELP_PAGE:
+            return 'help'
     return 'editor'
 
 
 def compute_sheet_budget(host_height):
-    '''展开态日志滚动区的最大内容高度（约宿主高度的 45%）。'''
+    '''展开态日志滚动区的最大内容高度（约宿主高度的 70%）。'''
     if host_height <= 0:
         return 160
-    return max(160, min(int(host_height * 0.45), 520))
+    return max(160, min(int(host_height * 0.70), 800))

@@ -43,7 +43,7 @@ class HelpPanelView(Gtk.Box):
     "内嵌工具栏 + 内容区" 结构：
       - 顶部 .sidebar-toolbar 工具栏：home / up / back / next（左侧），
         search_button（右侧）。
-      - 下方 WebView 内容栈 + 搜索页。
+      - 下方内容区（WebView 或降级状态页）与搜索页互斥可见。
     工具栏样式与左侧栏统一（.sidebar-toolbar CSS class），不再使用 Gtk.ActionBar
     （原 ActionBar 顶部有 inset 分隔线，与左侧栏样式不一致）。
     标题栏不再覆盖帮助面板，由 workspace_viewgtk 将 headerbar overlay 移到
@@ -212,7 +212,7 @@ class HelpPanelView(Gtk.Box):
         # 横向对齐归 10px 边缘线体系，Clamp 的居中钉宽与边缘线冲突
         # （docs/ui-guidelines.md §5.5）。改为由 search_content_box 的左右
         # margin 直接控制留白，卡片宽度=侧栏宽-24。
-        # search_content_box 在下方 stack 创建后通过 add_named(..., 'search') 加入。
+        # search_content_box 与 content 互斥可见，二者挂在同一个 content_box 上。
 
         # WebKit 可用时创建 WebView 渲染帮助页面；不可用时降级为 Gtk.Label
         # 占位（显示提示文案）。搜索功能不依赖 WebKit，仍正常工作。
@@ -296,12 +296,24 @@ class HelpPanelView(Gtk.Box):
         # 不用 Gtk.Stack 叠放 content/search 两页：Stack 会把两页重叠，
         # content 页（WebView + preview-card/overflow:hidden）绘制时覆盖并
         # 裁切 search 页边缘（表现为列表两侧被切）。改为互斥可见的两个容器
-        # 直接挂在面板 VBox 上，search 页（红卡片）不再被 content 页遮挡。
+        # 挂在同一个内容容器上，search 页（红卡片）不再被 content 页遮挡。
         self.content.set_vexpand(True)
         self.search_content_box.set_vexpand(True)
-        self.append(self.content)
-        self.append(self.search_content_box)
+        self.content_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.content_box.set_vexpand(True)
+        self.content_box.append(self.content)
+        self.content_box.append(self.search_content_box)
         self.search_content_box.set_visible(False)
+
+        # Build Log 底部宿主：只覆盖工具栏以下的内容区。右栏显示帮助页时，
+        # 构建日志面板挂在这里（而不是退回编辑器列）。帮助页没有预览列那层
+        # 外框卡片（内容页自带 .preview-card、搜索页是平铺列表），故 sheet
+        # 直接铺到面板底边，与帮助页本身的平面布局一致。
+        # 宿主属性（非模态/无拖拽手柄/全宽）由 BuildLogPanel.bind_host 统一配置。
+        self.build_log_host = Adw.BottomSheet()
+        self.build_log_host.set_vexpand(True)
+        self.build_log_host.set_content(self.content_box)
+        self.append(self.build_log_host)
 
         # mode_switch 在窗口控制组之前 append；后者由 MainWindow 接到其后，
         # 仅在主窗口内嵌右栏展开时可见。
