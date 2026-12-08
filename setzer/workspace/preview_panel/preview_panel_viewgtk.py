@@ -41,12 +41,19 @@ class PreviewPanelView(Gtk.Box):
       - 顶部 .sidebar-toolbar 工具栏：左侧 page spinner + of N 标签，
         右侧放大镜/区域选择/弹出按钮（主题重着色与外部查看器在右键菜单）；
         缩放四件套悬浮在内容区右下角。
-      - 下方 .preview-card 内容区：PDF stack，带边距与圆角，呈"卡片"外观。
+      - 下方 .preview-card 内容区：PDF stack，带边距与圆角，呈"卡片"外观；
+        构建日志的 AdwBottomSheet 宿主也放在这层卡片内部，只在卡片范围内
+        覆盖 PDF 下部。
     工具栏样式与左侧栏统一（.sidebar-toolbar CSS class），不再使用 Gtk.ActionBar
     （原 ActionBar 在面板顶部绘制了一条 inset 分隔线，与左侧栏样式不一致）。
     标题栏不再覆盖预览面板，由 workspace_viewgtk 将 headerbar overlay 移到
     document_stack_wrapper 上，预览侧栏整体（含工具栏）与左侧栏行为一致。
     '''
+
+    # 缩放胶囊距卡片内缘的默认间距（原 18px 减去卡片 6px 外边距）。
+    ZOOM_CONTROLS_MARGIN = 12
+    # 卡片底边距：目标提示条滑入时由 set_target_bar_progress 收拢到 0。
+    CARD_BOTTOM_MARGIN = 6
 
     def __init__(self):
         Gtk.Box.__init__(self)
@@ -54,6 +61,9 @@ class PreviewPanelView(Gtk.Box):
         # 宽度下限不写死像素：MainWindow 按本页与帮助页工具栏的最小宽度
         # 统一设置（见 workspace_viewgtk._refresh_adaptive_widths）。
         self.add_css_class('preview')
+        # 构建日志底部面板展开/露头时，缩放胶囊按此额外上移，避免被盖住。
+        self._zoom_bottom_inset = 0
+        self._zoom_bottom_margin = self.ZOOM_CONTROLS_MARGIN
 
         # ---- 顶部内嵌工具栏（与左侧栏 .sidebar-toolbar 统一外观）----
         self.toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
@@ -78,16 +88,16 @@ class PreviewPanelView(Gtk.Box):
         self.mode_switch.set_valign(Gtk.Align.CENTER)
         self.mode_switch.add(Adw.Toggle(
             name='pdf', icon_name='view-paged-symbolic',
-            tooltip=_('Full PDF preview')))
+            tooltip=_('Full PDF Preview')))
         self.mode_switch.add(Adw.Toggle(
             name='snippet', icon_name='image-x-generic-symbolic',
-            tooltip=_('TikZ snippet preview')))
+            tooltip=_('TikZ Snippet Preview')))
         # view-dual-symbolic 是 Adwaita symbolic/actions 里确有的一张
         # （双栏对照的语感）；别用 changes-prevent-symbolic——那名字只在
         # 第三方主题（breeze/HighContrast）里，Adwaita 下会退化成破图标。
         self.diff_toggle = Adw.Toggle(
             name='diff', icon_name='view-dual-symbolic',
-            tooltip=_('Review changes since the baseline'))
+            tooltip=_('Review Changes Since the Baseline'))
         self.mode_switch.add(self.diff_toggle)
         # 帮助档放最后：切到帮助面板（合并了原先独立的 switch to help 按钮）。
         # 弹出预览独立窗口时此档被禁用（见 presenter 的
@@ -142,9 +152,9 @@ class PreviewPanelView(Gtk.Box):
 
         # 缩放控件：构造后装入内容区右下角的悬浮胶囊（见 stack 构造处）。
         self.zoom_out_button = Gtk.Button(icon_name='loupe-minus-symbolic')
-        self.zoom_out_button.set_tooltip_text(_('Zoom out'))
+        self.zoom_out_button.set_tooltip_text(_('Zoom Out'))
         self.zoom_out_button.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('Zoom out')])
+            [Gtk.AccessibleProperty.LABEL], [_('Zoom Out')])
         self.zoom_out_button.add_css_class('flat')
 
         # ToggleButton：处于 fit_to_width 模式时呈按下（checked）态，状态由
@@ -167,16 +177,16 @@ class PreviewPanelView(Gtk.Box):
         self.zoom_level_label.set_ellipsize(Pango.EllipsizeMode.END)
         self.zoom_level_button = Gtk.MenuButton()
         self.zoom_level_button.set_popover(PopoverManager.create_popover('preview_zoom_level').view)
-        self.zoom_level_button.set_tooltip_text(_('Set zoom level'))
+        self.zoom_level_button.set_tooltip_text(_('Set Zoom Level'))
         self.zoom_level_button.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('Set zoom level')])
+            [Gtk.AccessibleProperty.LABEL], [_('Set Zoom Level')])
         self.zoom_level_button.add_css_class('flat')
         self.zoom_level_button.set_child(self.zoom_level_label)
 
         self.zoom_in_button = Gtk.Button(icon_name='loupe-plus-symbolic')
-        self.zoom_in_button.set_tooltip_text(_('Zoom in'))
+        self.zoom_in_button.set_tooltip_text(_('Zoom In'))
         self.zoom_in_button.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('Zoom in')])
+            [Gtk.AccessibleProperty.LABEL], [_('Zoom In')])
         self.zoom_in_button.add_css_class('flat')
 
         # 放大镜开关：开启时按住左键显示放大镜；关闭则左键不触发放大镜
@@ -196,7 +206,7 @@ class PreviewPanelView(Gtk.Box):
         # 才有的 tool-rectangle-symbolic。
         self.area_select_toggle = Gtk.ToggleButton()
         self.area_select_toggle.set_icon_name('edit-select-all-symbolic')
-        area_tooltip = _('Select an area for AI annotation')
+        area_tooltip = _('Select an Area for AI Annotation')
         self.area_select_toggle.set_tooltip_text(area_tooltip)
         self.area_select_toggle.update_property(
             [Gtk.AccessibleProperty.LABEL], [area_tooltip])
@@ -211,7 +221,7 @@ class PreviewPanelView(Gtk.Box):
         # active 态表示当前处于演示；presenter 会同步图标/tooltip/读屏名。
         self.presentation_button = Gtk.ToggleButton()
         self.presentation_button.set_icon_name('view-fullscreen-symbolic')
-        presentation_tooltip = _('Fullscreen PDF preview')
+        presentation_tooltip = _('Fullscreen PDF Preview')
         self.presentation_button.set_tooltip_text(presentation_tooltip)
         self.presentation_button.update_property(
             [Gtk.AccessibleProperty.LABEL], [presentation_tooltip])
@@ -222,9 +232,9 @@ class PreviewPanelView(Gtk.Box):
         # 是 GNOME「新建/弹出窗口」惯用图标。popped_out 状态下此按钮由 presenter 隐藏
         # （独立窗口已 detached，收回走窗口关闭按钮）。
         self.detach_button = Gtk.Button(icon_name='window-new-symbolic')
-        self.detach_button.set_tooltip_text(_('Detach preview to separate window'))
+        self.detach_button.set_tooltip_text(_('Detach Preview to Separate Window'))
         self.detach_button.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('Detach preview to separate window')])
+            [Gtk.AccessibleProperty.LABEL], [_('Detach Preview to Separate Window')])
         self.detach_button.add_css_class('flat')
         self.toolbar.append(self.detach_button)
 
@@ -267,7 +277,7 @@ class PreviewPanelView(Gtk.Box):
         self.diff_view_switch.set_valign(Gtk.Align.CENTER)
         self.diff_view_switch.add(Adw.Toggle(
             name='full', label=_('Full'),
-            tooltip=_('Show all changes since the baseline')))
+            tooltip=_('Show All Changes Since the Baseline')))
         self.diff_view_switch.add(Adw.Toggle(
             name='accepted', label=_('Accepted'),
             tooltip=_('Temporary preview: accepted changes are not marked')))
@@ -283,24 +293,24 @@ class PreviewPanelView(Gtk.Box):
         self.diff_nav.add_css_class('linked')
         self.diff_nav.add_css_class('preview-diff-nav')
         self.diff_nav_prev_button = Gtk.Button(icon_name='go-previous-symbolic')
-        self.diff_nav_prev_button.set_tooltip_text(_('Previous change'))
+        self.diff_nav_prev_button.set_tooltip_text(_('Previous Change'))
         self.diff_nav_prev_button.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('Previous change')])
+            [Gtk.AccessibleProperty.LABEL], [_('Previous Change')])
         self.diff_nav.append(self.diff_nav_prev_button)
         self.diff_nav_label = Gtk.Label()
         self.diff_nav_label.add_css_class('dimmed')
         self.diff_nav_label.set_width_chars(6)
         self.diff_nav.append(self.diff_nav_label)
         self.diff_nav_next_button = Gtk.Button(icon_name='go-next-symbolic')
-        self.diff_nav_next_button.set_tooltip_text(_('Next change'))
+        self.diff_nav_next_button.set_tooltip_text(_('Next Change'))
         self.diff_nav_next_button.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('Next change')])
+            [Gtk.AccessibleProperty.LABEL], [_('Next Change')])
         self.diff_nav.append(self.diff_nav_next_button)
         # "接受当前这块"：审阅时最常用的动作，给一个不必点进弹窗的路径。
         # 图标用 object-select（Adwaita 里确有的一张）。
         self.diff_accept_button = Gtk.Button(icon_name='object-select-symbolic')
         self.diff_accept_button.set_tooltip_text(
-            _('Accept this change (stop marking it)'))
+            _('Accept This Change (Stop Marking It)'))
         self.diff_accept_button.update_property(
             [Gtk.AccessibleProperty.LABEL],
             [_('Accept this change')])
@@ -366,15 +376,15 @@ class PreviewPanelView(Gtk.Box):
         # StatusPage 承担，diff 档由每文档一份的 DiffEmptyView 承担。
         self.pdf_status_page = Adw.StatusPage()
         self.pdf_status_page.set_icon_name('document-properties-symbolic')
-        self.pdf_status_page.set_title(_('No preview available'))
+        self.pdf_status_page.set_title(_('No Preview Available'))
         self.stack.add_named(self._status_card(self.pdf_status_page),
                              'pdf_status')
 
         self.snippet_status_page = Adw.StatusPage()
         self.snippet_status_page.set_icon_name('image-x-generic-symbolic')
-        self.snippet_status_page.set_title(_('TikZ snippet preview'))
+        self.snippet_status_page.set_title(_('TikZ Snippet Preview'))
         self.snippet_status_page.set_description(
-            _('Put the cursor inside a tikzpicture to preview it here.'))
+            _('Put the cursor inside a tikzpicture to preview it here'))
         self.stack.add_named(self._status_card(self.snippet_status_page),
                              'snippet_status')
 
@@ -390,27 +400,56 @@ class PreviewPanelView(Gtk.Box):
         self.zoom_controls.add_css_class('preview-zoom-controls')
         self.zoom_controls.set_halign(Gtk.Align.END)   # 不 hexpand：宽度取自然值
         self.zoom_controls.set_valign(Gtk.Align.END)
-        # 18px（--setzer-spacing-lg）：卡片自身横向 margin 6px，故距卡片内缘
-        # 12px，同时避开滚动条；与 Papers 的 margin 18 同值。
-        self.zoom_controls.set_margin_end(18)
-        self.zoom_controls.set_margin_bottom(18)
+        # 12px：stack_overlay 现在就是卡片内缘（外层卡片边距由 content_frame
+        # 的 .preview-card 承担），故直接距内缘 12px、避开滚动条。
+        # 底部面板出现时由 set_zoom_controls_bottom_inset() 继续上移。
+        self.zoom_controls.set_margin_end(self.ZOOM_CONTROLS_MARGIN)
+        self.zoom_controls.set_margin_bottom(self._zoom_bottom_margin)
         for widget in (self.zoom_out_button, self.fit_width_button,
                        self.zoom_level_button, self.zoom_in_button):
             self.zoom_controls.append(widget)
         # 初始隐藏；presenter 首次 update_buttons 按内容决定显隐。
         self.zoom_controls.set_visible(False)
 
+        # 圆角裁剪在分数缩放下是亚像素抗锯齿的，边缘像素会混入最底层子件
+        # 颜色。PDF 页是白色，直接贴边会在卡片边缘留下 1px 白缝。让 stack
+        # 相对卡片内缘内缩 1px：边缘只与卡片底色混合；sheet/摘要条仍铺满。
+        self.stack_inset = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.stack.set_margin_top(1)
+        self.stack.set_margin_bottom(1)
+        self.stack.set_margin_start(1)
+        self.stack.set_margin_end(1)
+        self.stack_inset.append(self.stack)
+
         # stack 的 overflow:HIDDEN 只服务卡片圆角裁剪；胶囊放 overlay 层，
         # 才不会被裁成半个 pill。
         self.stack_overlay = Gtk.Overlay()
         self.stack_overlay.set_vexpand(True)
-        self.stack_overlay.set_child(self.stack)
+        self.stack_overlay.set_child(self.stack_inset)
         self.stack_overlay.add_overlay(self.zoom_controls)
-        self.append(self.stack_overlay)
+
+        # Build Log 底部宿主放进预览内容区：BottomSheet 的覆盖范围就是
+        # 圆角卡片内部（而不是整个右栏），面板使用库默认外观。外框卡片
+        # 由 content_frame 承担，内层各页卡片不再重复边距/底色/圆角
+        # （见 style_gtk.css 的 .preview-content-frame .preview-card）。
+        self.build_log_host = Adw.BottomSheet()
+        self.build_log_host.set_vexpand(True)
+        self.build_log_host.set_content(self.stack_overlay)
+
+        self.content_frame = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.content_frame.add_css_class('preview-card')
+        self.content_frame.add_css_class('preview-content-frame')
+        self.content_frame.set_overflow(Gtk.Overflow.HIDDEN)
+        self.content_frame.set_vexpand(True)
+        # CSS 已把 .preview-content-frame 的底边距清零，这里用 API margin 作为
+        # 唯一来源，才能和提示条进度逐帧同步（两者会叠加）。
+        self.content_frame.set_margin_bottom(self.CARD_BOTTOM_MARGIN)
+        self.content_frame.append(self.build_log_host)
+        self.append(self.content_frame)
 
         # 链接目标提示栏：由 PreviewPanelPresenter 在文档切换时将当前
-        # PreviewView 的 target_label_revealer 挂到此处（stack 之外），
-        # 避免被 stack 的 overflow:HIDDEN 裁剪到圆角内。
+        # PreviewView 的 target_label_revealer 挂到此处（卡片之外），
+        # 避免被卡片的 overflow:HIDDEN 裁剪。
         self.target_bar_placeholder = Gtk.Box()
         self.target_bar_placeholder.set_hexpand(True)
         self.append(self.target_bar_placeholder)
@@ -449,6 +488,31 @@ class PreviewPanelView(Gtk.Box):
         self.zoom_level_button.update_property(
             [Gtk.AccessibleProperty.DESCRIPTION], [text])
 
+    def set_target_bar_progress(self, progress):
+        '''与链接目标提示条同帧收拢卡片底边距（6px → 0）。
+
+        卡片视觉边界现在是 content_frame，提示条在它下方；进度驱动同一
+        条动画时钟，避免 CSS 过渡与 Adw 动画两套时钟错位造成底缘弹跳。
+        '''
+        self.content_frame.set_margin_bottom(
+            round(self.CARD_BOTTOM_MARGIN * (1.0 - progress)))
+
+    def set_zoom_controls_bottom_inset(self, inset):
+        '''把右下角缩放胶囊上移，避开覆盖在预览区底部的构建日志面板。
+
+        inset 是面板可见高度；0 表示恢复默认贴底位置。只在值变化时写
+        margin，避免布局回调里反复触发重排。
+        '''
+        inset = max(0, int(inset))
+        if inset == self._zoom_bottom_inset:
+            return
+        self._zoom_bottom_inset = inset
+        margin = self.ZOOM_CONTROLS_MARGIN + inset
+        if margin == self._zoom_bottom_margin:
+            return
+        self._zoom_bottom_margin = margin
+        self.zoom_controls.set_margin_bottom(margin)
+
     def set_diff_toggle_visible(self, enabled, reason=None):
         '''启用/禁用 Diff 档位（**不增删**档位本身）。
 
@@ -463,7 +527,7 @@ class PreviewPanelView(Gtk.Box):
         '''
         self.diff_toggle.set_enabled(bool(enabled))
         self.diff_toggle.set_tooltip(
-            reason or _('Review changes since the baseline'))
+            reason or _('Review Changes Since the Baseline'))
 
     def _draw_diff_badge(self, area, ctx, width, height):
         """在 Diff 档（倒数第二档）中心上方画实心小圆点。
@@ -497,7 +561,7 @@ class PreviewPanelView(Gtk.Box):
         toggle = self.mode_switch.get_toggle_by_name('diff')
         # 禁用态（功能关闭 / 文档不支持）保留禁用原因的 tooltip。
         if toggle is not None and toggle.get_enabled():
-            base = _('Review changes since the baseline')
+            base = _('Review Changes Since the Baseline')
             toggle.set_tooltip(
                 _('{base} — new changes').format(base=base) if unread else base)
 

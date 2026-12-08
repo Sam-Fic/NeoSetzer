@@ -639,7 +639,7 @@ class PreviewPanelPresenter(object):
         self.view.set_diff_toggle_visible(
             feature and self._diff_document_supported(document),
             None if feature else _(
-                'Diff is turned off in Preferences → General → Preview.'))
+                'Diff is turned off in Preferences → General → Preview'))
 
     def _diff_document_supported(self, document):
         """档位是否可用：能编译出 PDF 的 LaTeX 文档，且 PhiTeX 支持 compare。
@@ -681,12 +681,12 @@ class PreviewPanelPresenter(object):
             return None
         settings = self.workspace.settings
         if not settings.get_value('preferences', 'diff_view_enabled'):
-            return _('Diff is turned off in Preferences → General → Preview.')
+            return _('Diff is turned off in Preferences → General → Preview')
         try:
             from setzer.document.build_system.phitex_session.phitex_session import (
                 PhitexSession)
             if not PhitexSession.supports_compare():
-                return _('Typeset diffs need PhiTeX 1.0.3 or newer.')
+                return _('Typeset diffs need PhiTeX 1.0.3 or newer')
         except Exception:
             return None
         if diff_review is not None and not diff_review.has_baseline:
@@ -774,7 +774,7 @@ class PreviewPanelPresenter(object):
         if self.diff_preview_mode == 'accepted':
             if not diff_review.has_baseline:
                 if notify:
-                    toast.show(_('Set a baseline first.'), timeout=3,
+                    toast.show(_('Set a baseline first'), timeout=3,
                                key='diff_refresh_nobaseline')
                 return
             if preview is not None:
@@ -808,24 +808,24 @@ class PreviewPanelPresenter(object):
     def _report_refresh_outcome(self, outcome, preview, module):
         '''把"没做成"的原因说给用户听（成功时不打扰：结果自会显示）。'''
         if outcome == module.DIFF_IDENTICAL:
-            toast.show(_('No changes since the baseline.'), timeout=3,
+            toast.show(_('No changes since the baseline'), timeout=3,
                        key='diff_refresh_nochange')
         elif outcome == module.DIFF_NO_BASELINE:
-            toast.show(_('Set a baseline first.'), timeout=3,
+            toast.show(_('Set a baseline first'), timeout=3,
                        key='diff_refresh_nobaseline')
         elif outcome == module.DIFF_NO_SESSION:
-            toast.show(_('The typeset diff needs a running PhiTeX build.'),
+            toast.show(_('The typeset diff needs a running PhiTeX build'),
                        timeout=4, key='diff_refresh_nosession')
 
 
     def _report_baseline_failure(self, reason):
         messages = {
-            'not-latex': _('Diff works on LaTeX documents only.'),
-            'disabled': _('Diff is turned off in Preferences → General → Preview.'),
-            'unsaved': _('Save the document before taking a baseline.'),
-            'no-toolchain': _('This document has no build chain yet.'),
-            'snapshot-failed': _('Could not take a baseline snapshot here.'),
-            'no-git': _('This folder is not a Git repository.'),
+            'not-latex': _('Diff works on LaTeX documents only'),
+            'disabled': _('Diff is turned off in Preferences → General → Preview'),
+            'unsaved': _('Save the document before taking a baseline'),
+            'no-toolchain': _('This document has no build chain yet'),
+            'snapshot-failed': _('Could not take a baseline snapshot here'),
+            'no-git': _('This folder is not a Git repository'),
         }
         message = messages.get(reason)
         if message is None:
@@ -1110,12 +1110,11 @@ class PreviewPanelPresenter(object):
             self._sync_diff_view_switch(preview)
             self._sync_diff_status()
         messages = {
-            'no-session': _('The typeset diff needs a running PhiTeX build.'),
-            'not-locatable': _('Could not build the accepted-state preview: '
-                               'a pending change could not be located.'),
+            'no-session': _('The typeset diff needs a running PhiTeX build'),
+            'not-locatable': _('Could not build the accepted-state preview: a pending change could not be located'),
         }
         toast.show(
-            messages.get(reason, _('Could not build the accepted-state preview.')),
+            messages.get(reason, _('Could not build the accepted-state preview')),
             timeout=5, key='diff_accepted_preview_failed')
 
     def _sync_diff_status(self):
@@ -1137,17 +1136,16 @@ class PreviewPanelPresenter(object):
                             and result.get('temporary_preview'))):
             # 临时视图必须一直说清楚：它不是"相对基线的完整审阅"。
             self.view.set_diff_source_hint(
-                _('Temporary view — only pending changes are marked.'))
+                _('Temporary view — only pending changes are marked'))
         elif untracked:
             # 文件不在基线提交里：整篇都是新增。这是正确语义（一个本该被
             # 跟踪的 .tex 反而被排除在外，本身不是 diff 要纠正的状况），
             # 但需要一句话解释，否则看到满屏"新增"会以为数据坏了。
             self.view.set_diff_source_hint(
-                _('This file is not in the last commit, so all of it shows '
-                  'as added.'))
+                _('This file is not in the last commit, so all of it shows as added'))
         elif result is not None and result.get('source') == 'git':
             self.view.set_diff_source_hint(
-                _('Comparing the working tree with the last commit.'))
+                _('Comparing the working tree with the last commit'))
         else:
             self.view.set_diff_source_hint(None)
         count = preview.visible_change_count() if preview is not None else 0
@@ -1424,7 +1422,7 @@ class PreviewPanelPresenter(object):
                 self.view.page_spin.set_value(current)
                 self.view.paging_of_label.set_text(_('of {total}').format(total=total))
             else:
-                self.view.paging_of_label.set_text(_('No preview'))
+                self.view.paging_of_label.set_text(_('No Preview'))
 
     @staticmethod
     def _hide_stale_banner(document):
@@ -1560,8 +1558,8 @@ class PreviewPanelPresenter(object):
                 'view-restore-symbolic' if presenting else 'view-fullscreen-symbolic')
         finally:
             button._setzer_syncing = False
-        label = (_('Exit fullscreen PDF preview') if presenting
-                 else _('Fullscreen PDF preview'))
+        label = (_('Exit Fullscreen PDF Preview') if presenting
+                 else _('Fullscreen PDF Preview'))
         shortcut_tooltips.set_tooltip(button, label, 'preview_presentation')
         button.update_property([Gtk.AccessibleProperty.LABEL], [label])
         # 演示中只剩 PDF：切到片段/Diff/Help 的档位没有意义（Help 面板在
@@ -1650,7 +1648,7 @@ class PreviewPanelPresenter(object):
                 feature and self._diff_document_supported(
                     self._target_document() or self.document),
                 None if feature else _(
-                    'Diff is turned off in Preferences → General → Preview.'))
+                    'Diff is turned off in Preferences → General → Preview'))
         finally:
             self._syncing_help_switch = False
 
@@ -1695,10 +1693,17 @@ class PreviewPanelPresenter(object):
         parent = revealer.get_parent()
         if parent is not None:
             parent.remove(revealer)
+        # 卡片底边距归面板外框所有，跨文档切换时按当前提示条状态补一次。
+        revealer.set_progress_handler(self.view.set_target_bar_progress)
+        self.view.set_target_bar_progress(
+            1.0 if revealer.get_reveal_child() else 0.0)
         self.view.target_bar_placeholder.append(revealer)
 
     def _detach_target_bar(self):
+        self.view.set_target_bar_progress(0.0)
         placeholder = self.view.target_bar_placeholder
         child = placeholder.get_first_child()
         if child is not None:
+            # 摘下的提示条仍可能因链接目标变化而动画，不能再驱动面板边距。
+            child.set_progress_handler(None)
             placeholder.remove(child)

@@ -222,16 +222,12 @@ class PreviewView(Gtk.Box):
         self.overlay.set_vexpand(True)
         self.overlay.set_child(self.stack)
 
-        # 预览卡片：圆角矩形包裹 PDF 内容
+        # 预览卡片：圆角矩形包裹 PDF 内容。外边距/底色/圆角由预览内容区的
+        # 外框（PreviewPanelView.content_frame）统一承担，这里只负责裁剪。
         self.card_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.card_box.set_hexpand(True)
         self.card_box.set_vexpand(True)
         self.card_box.add_css_class('preview-card')
-        # 主卡片底边距由提示条进度驱动（见 TargetBarRevealer 与
-        # _on_target_bar_progress）：类规则把 CSS 底边距清零，避免和 API
-        # margin 叠加成 12px；初始 6px 与提示条隐藏态一致。
-        self.card_box.add_css_class('preview-page-card')
-        self.card_box.set_margin_bottom(6)
         self.card_box.set_overflow(Gtk.Overflow.HIDDEN)
         self.card_box.append(self.overlay)
 
@@ -242,10 +238,10 @@ class PreviewView(Gtk.Box):
         self.error_badge.set_margin_top(6)
         self.error_badge.set_margin_end(6)
         self.error_badge.set_can_target(False)
-        self.error_badge.set_tooltip_text(_('PDF build failed, showing previous version'))
+        self.error_badge.set_tooltip_text(_('PDF Build Failed, Showing Previous Version'))
         self.error_badge.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            [_('PDF build failed, showing previous version')])
+            [_('PDF Build Failed, Showing Previous Version')])
         self.error_badge.add_css_class('error-badge')
         self.error_badge.set_visible(False)
         self.overlay.add_overlay(self.error_badge)
@@ -336,10 +332,10 @@ class PreviewView(Gtk.Box):
         # 在文档切换时挂到 PreviewPanelView 层级（stack 之外），避免被 stack 的
         # overflow:HIDDEN 裁剪到圆角内。
         # 不用 Gtk.Revealer：它的曲线固定且尾段偏拖沓。TargetBarRevealer
-        # 用 ease-out-quad，并把进度回调给卡片，底边距与滑入共用同一时钟。
+        # 用 ease-out-quad；挂载时由 presenter 把进度回调接到面板外框，
+        # 卡片底边距与滑入共用同一时钟。
         self.target_label_revealer = TargetBarRevealer()
         self.target_label_revealer.add_css_class('preview-target-bar')
-        self.target_label_revealer.set_progress_handler(self._on_target_bar_progress)
 
         self.target_label = Gtk.Label()
         self.target_label.add_css_class('caption')
@@ -358,10 +354,9 @@ class PreviewView(Gtk.Box):
         self.set_link_target_string('')
 
     def get_viewport_width(self):
-        '''滚动视口实际宽度（css px）。预览卡片 .preview-card 有左右
-        各 6px margin，PreviewView 自身的 allocated_width 比视口宽 12px；
-        页面水平 margin 的绘制端用视口宽（adjustment page_size），点击→
-        页面坐标的反算必须用同一基准，否则命中点水平偏移 6px。'''
+        '''滚动视口实际宽度（css px）。卡片外边距已上移到预览内容区的
+        外框上，不再计入 PreviewView 宽度；绘制端、page_size 与点击反算
+        统一用视口宽（content.width），避免滚动条等差异引入水平偏移。'''
         width = self.content.width
         if width and width > 0:
             return width
@@ -416,14 +411,8 @@ class PreviewView(Gtk.Box):
         if target_string != self._current_link_target:
             self._current_link_target = target_string
             self.target_label.set_text(target_string)
-            # 卡片 6px 底边距由 _on_target_bar_progress 按同一进度收拢，
-            # 不再走 CSS 过渡：CSS 过渡与 Adw 动画两套时钟不同步时，卡片
-            # 底缘会先被顶起、末尾再回落，看起来像提示条被弹回。
+            # 卡片外观由外层内容区承担，提示条只负责自身滑入滑出。
             self.target_label_revealer.set_reveal_child(target_string != '')
-
-    def _on_target_bar_progress(self, progress):
-        '''与提示条同帧收拢卡片底边距（6px → 0），两处共用一条动画时钟。'''
-        self.card_box.set_margin_bottom(round(6 * (1.0 - progress)))
 
     def set_link_target_at_top(self, at_top):
         '''链接目标提示已在卡片下方，不再需要上下翻转。保留接口兼容。'''
@@ -467,8 +456,8 @@ class PreviewView(Gtk.Box):
         False 触发淡出。对当前不在 visible_pages 范围内的 revealer 也
         调 False（滚动时那些页滑出视口,自动淡出）。'''
         # 必须与绘制端同基准：layout.canvas_width / 页面 margin 都按视口宽
-        # （content.width）算出。用 allocated_width（比视口宽 12px 的
-        # .preview-card 盒宽）会让徽章相对页面右边缘偏左 6px。
+        # （content.width）算出。不要改用 allocated_width：滚动条等差异
+        # 会让徽章相对页面右边缘偏移。
         window_width = self.get_viewport_width()
         h_margin = layout.get_horizontal_margin(window_width)
         right_edge = layout.canvas_width - (h_margin + 10)
@@ -577,12 +566,12 @@ class BlankSlateView(Gtk.Box):
         else:
             self.stack.set_visible_child_name('status')
             if state == 'never_built':
-                self.status_page.set_title(_('No preview available'))
-                self.status_page.set_description(_('To show a .pdf preview of your document, click the build button in the headerbar.'))
+                self.status_page.set_title(_('No Preview Available'))
+                self.status_page.set_description(_('To show a .pdf preview of your document, click the build button in the headerbar'))
                 self.status_page.set_icon_name('document-properties-symbolic')
             elif state == 'build_failed':
-                self.status_page.set_title(_('Build failed'))
-                self.status_page.set_description(_('Check the build log for errors.'))
+                self.status_page.set_title(_('Build Failed'))
+                self.status_page.set_description(_('Check the build log for errors'))
                 self.status_page.set_icon_name('dialog-error-symbolic')
 
 
@@ -608,10 +597,9 @@ class DiffEmptyView(Gtk.Box):
         self.status_page = Adw.StatusPage()
         self.status_page.add_css_class('compact')
         self.status_page.set_icon_name('view-dual-symbolic')
-        self.status_page.set_title(_('Nothing to compare yet'))
+        self.status_page.set_title(_('Nothing to Compare Yet'))
         self.status_page.set_description(
-            _('Set a baseline first: Diff then shows what changed since '
-              'that point.'))
+            _('Set a baseline first: Diff then shows what changed since that point'))
         self.status_page.set_vexpand(True)
         self.append(self.status_page)
 
@@ -624,13 +612,13 @@ class DiffEmptyView(Gtk.Box):
         # 入口各自配一句"它比的是什么"，避免用户以为三个按钮等价。
         self.baseline_button = self._action_button(
             _('Set Baseline Now'),
-            _('Compare against the document as it is right now'))
+            _('Compare Against the Document as It Is Right Now'))
         self.head_button = self._action_button(
-            _('Compare with HEAD'),
-            _('Compare the working tree against the last commit'))
+            _('Compare With HEAD'),
+            _('Compare the Working Tree Against the Last Commit'))
         self.refresh_button = self._action_button(
             _('Refresh'),
-            _('Re-run the comparison with the current baseline'))
+            _('Re-Run the Comparison With the Current Baseline'))
 
         self._on_set_baseline = None
         self._on_compare_head = None
@@ -709,21 +697,20 @@ class DiffEmptyView(Gtk.Box):
             self._actions_box.reorder_child_after(self.baseline_button,
                                                  self.head_button)
         if not has_baseline:
-            self.status_page.set_title(_('See what changed since the last commit')
+            self.status_page.set_title(_('See What Changed Since the Last Commit')
                                        if head_available
-                                       else _('Nothing to compare yet'))
+                                       else _('Nothing to Compare Yet'))
             self.status_page.set_description(
                 _('Including your own edits and the agent\'s. Nothing to '
                   'commit or install — this is just a view.')
                 if head_available else
-                _('Set a baseline first: Diff then shows what changed since '
-                  'that point.'))
+                _('Set a baseline first: Diff then shows what changed since that point'))
         elif matches_baseline:
-            self.status_page.set_title(_('No changes'))
+            self.status_page.set_title(_('No Changes'))
             self.status_page.set_description(
-                _('The document is identical to the baseline.'))
+                _('The document is identical to the baseline'))
         else:
-            self.status_page.set_title(_('Nothing to compare yet'))
+            self.status_page.set_title(_('Nothing to Compare Yet'))
             if baseline_label:
                 self.status_page.set_description(
                     _('Comparing against: {}. Waiting for a build to produce '

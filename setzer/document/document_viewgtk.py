@@ -18,7 +18,9 @@
 
 import gi
 gi.require_version('Gtk', '4.0')
-from gi.repository import Gtk, GLib
+gi.require_version('Adw', '1')
+from gi.repository import Gtk, Adw, GLib
+from setzer.helpers.split_widths import EDITOR_MIN_WIDTH
 from setzer.settings.document_settings import DocumentSettings
 
 
@@ -48,7 +50,8 @@ class DocumentView(Gtk.Box):
     def __init__(self, document):
         Gtk.Box.__init__(self)
         self.set_orientation(Gtk.Orientation.HORIZONTAL)
-        self.set_size_request(200, -1)
+        # 与 workspace_viewgtk 的窄窗折叠阈值共用同一下限（split_widths）。
+        self.set_size_request(EDITOR_MIN_WIDTH, -1)
         self.add_css_class('document')
 
         # 宽度变化期间的滚动锚点：(字符偏移, 该字符显示行内的像素偏移)。
@@ -113,7 +116,15 @@ class DocumentView(Gtk.Box):
         self.overlay.set_vexpand(True)
         self.overlay.set_child(self.hbox)
 
-        self.vbox.append(self.overlay)
+        # Build Log 宿主放在编辑器卡片内部（.editor-card）：sheet 与摘要条
+        # 只覆盖卡片范围，并被卡片圆角裁剪。每个文档一个宿主，共用面板由
+        # BuildLogPlacement 随活动文档/右栏状态搬到对应宿主上；宿主属性
+        # （非模态/无拖拽手柄/全宽）由 BuildLogPanel 在绑定前统一配置。
+        self.build_log_host = Adw.BottomSheet()
+        self.build_log_host.set_vexpand(True)
+        self.build_log_host.set_content(self.overlay)
+
+        self.vbox.append(self.build_log_host)
         # 状态栏由 StatusBar presenter 创建，document.py 在构造 view 后注入。
         # 此处先占位，document.py 设 self.view.statusbar 后 append。
         self.statusbar = None

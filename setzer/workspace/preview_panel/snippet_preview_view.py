@@ -110,9 +110,9 @@ class SnippetPreviewView(Gtk.Box):
         self.empty_page = Adw.StatusPage()
         self.empty_page.add_css_class('compact')
         self.empty_page.set_icon_name('image-x-generic-symbolic')
-        self.empty_page.set_title(_('TikZ snippet preview'))
+        self.empty_page.set_title(_('TikZ Snippet Preview'))
         self.empty_page.set_description(
-            _('Put the cursor inside a tikzpicture to preview it here.'))
+            _('Put the cursor inside a tikzpicture to preview it here'))
         self.empty_page.set_can_target(False)
         self.empty_page.set_visible(False)
         self.overlay.add_overlay(self.empty_page)
@@ -154,7 +154,7 @@ class SnippetPreviewView(Gtk.Box):
             self._set_status('failed', state.message, True)
         else:
             self._set_status('no_picture', state.message or _(
-                'Put the cursor inside a tikzpicture to preview it here.'), False)
+                'Put the cursor inside a tikzpicture to preview it here'), False)
 
     def show_texture(self, texture):
         self._texture = texture
@@ -177,7 +177,7 @@ class SnippetPreviewView(Gtk.Box):
         show_empty = icon == 'no_picture' and self._texture is None
         if show_empty:
             self.empty_page.set_description(message or _(
-                'Put the cursor inside a tikzpicture to preview it here.'))
+                'Put the cursor inside a tikzpicture to preview it here'))
         self.empty_page.set_visible(show_empty)
         # Adw.Spinner 永远在转，可见性即播放开关（未映射时 frame clock 静止）。
         self.spinner.set_visible(icon == 'loading')

@@ -17,11 +17,12 @@
 
 '''PDF 预览「视口宽基准」一致性单测。
 
-.preview-card 左右各 6px margin，使 PreviewView.get_allocated_width() 比
-真实滚动视口（content.width）宽 12px。页面 margin 的绘制端、点击反算、
-fit-to-width 缩放级别、页码徽章水平定位必须全部用同一个视口宽：
-- fit-to-width 用 allocated 会让页面宽 12px、溢出视口；
-- 页码徽章用 allocated 会让徽章相对页面右边缘偏左 6px。
+卡片外边距由预览内容区的外框承担，PreviewView 不再额外内缩；但页面
+margin 的绘制端、点击反算、fit-to-width 缩放级别、页码徽章水平定位必须
+统一用 content.width，而不是 allocated_width，避免滚动条或未来布局调整
+引入水平偏移：
+- fit-to-width 用 allocated 可能与 page_size 不一致；
+- 页码徽章用 allocated 会相对页面右边缘偏若干像素。
 
 方法体经 AST 提取 exec，注入轻量桩，不依赖 GTK 显示。
 '''

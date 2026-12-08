@@ -104,10 +104,17 @@ class TestPreviewZoomOverlayPlacement(unittest.TestCase):
 
     def test_zoom_buttons_in_stack_overlay(self):
         self.assertIn('self.stack_overlay = Gtk.Overlay()', self.body)
-        self.assertIn('self.stack_overlay.set_child(self.stack)', self.body)
+        self.assertIn('self.stack_inset.append(self.stack)', self.body)
+        self.assertIn('self.stack_overlay.set_child(self.stack_inset)',
+                      self.body)
         self.assertIn('self.stack_overlay.add_overlay(self.zoom_controls)',
                       self.body)
-        self.assertIn('self.append(self.stack_overlay)', self.body)
+        # 内容区外层是圆角卡片框，BottomSheet 宿主与 stack overlay 都在里面。
+        self.assertIn('self.build_log_host.set_content(self.stack_overlay)',
+                      self.body)
+        self.assertIn('self.content_frame.append(self.build_log_host)',
+                      self.body)
+        self.assertIn('self.append(self.content_frame)', self.body)
 
 
 class TestAdaptiveColumnMinWidth(unittest.TestCase):

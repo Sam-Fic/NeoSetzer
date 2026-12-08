@@ -109,8 +109,8 @@ class PreviewZoomManager(Observable):
 
     def update_fit_to_width(self):
         # 与绘制端同基准：页面 margin 用视口宽（content.width）计算，且
-        # ScrolledWindow 的 page_size 也是它。用 allocated_width（比视口
-        # 宽 .preview-card 左右各 6px margin）会让页面宽 12px、溢出视口。
+        # ScrolledWindow 的 page_size 也是它。不要改用 allocated_width：
+        # 滚动条等差异会让页面宽度与视口不一致。
         self.zoom_level_fit_to_width = self.view.get_viewport_width() / (self.preview.page_width * self.preview.layout.hidpi_factor)
 
     def update_fit_to_text_width(self):
@@ -192,9 +192,9 @@ class PreviewZoomManager(Observable):
         if layout is None or self.zoom_level is None:
             return
 
-        # 用实际可视视口宽度（而非外层盒子宽度，后者含 .preview-card 约 6px 的
-        # 左右外边距）计算。绘制时 page 左边界正是按该视口宽度求出的 margin，
-        # 两者一致才能保证文字区域真正水平居中，而非偏左/偏右若干像素。
+        # 用实际可视视口宽度（而非外层盒子宽度）计算。绘制时 page 左边界
+        # 正是按该视口宽度求出的 margin，两者一致才能保证文字区域真正
+        # 水平居中，而非偏左/偏右若干像素。
         viewport_width = self.view.content.adjustment_x.get_page_size()
         if viewport_width <= 0:
             viewport_width = self.view.get_allocated_width()
