@@ -27,7 +27,6 @@ ROOT = Path(__file__).resolve().parents[2]
 BUILD_SYSTEM = 'setzer/document/build_system/build_system.py'
 BUILDER = 'setzer/document/build_system/builder/builder_build_latex.py'
 AUTO_BUILD = 'setzer/workspace/auto_build/auto_build.py'
-BUILD_WIDGET = 'setzer/document/build_widget/build_widget.py'
 
 import setzer.document.build_system.phitex_session.phitex_session as ps
 
@@ -611,17 +610,13 @@ class QuietErrorFeedbackTest(unittest.TestCase):
         self.assertTrue(shown)
         self.dialog_locator.get_dialog.assert_called_once_with('interpreter_missing')
 
-    def test_other_engines_auto_build_reports_when_popups_enabled(self):
-        shown = self.fns._show_build_error_dialog(
-            self.build_system(False, True, popups='errors'), 'building_failed', 'x')
-        self.assertTrue(shown)
-        self.dialog_locator.get_dialog.assert_called_once_with('building_failed')
-
-    def test_other_engines_auto_build_is_silent_by_default(self):
-        '''自动构建引擎错误默认不弹模态（阈值默认 never），由调用方补一次 toast。'''
-        shown = self.fns._show_build_error_dialog(
-            self.build_system(False, True, popups='never'), 'building_failed', 'x')
-        self.assertFalse(shown)
+    def test_other_engines_auto_build_does_not_steal_focus(self):
+        '''日志阈值只管摘要条；自动构建的引擎故障一律走 toast，不弹模态。'''
+        for popups in ('errors', 'errors_warnings', 'all', 'never'):
+            shown = self.fns._show_build_error_dialog(
+                self.build_system(False, True, popups=popups),
+                'building_failed', 'x')
+            self.assertFalse(shown)
         self.dialog_locator.get_dialog.assert_not_called()
 
     def test_suppressed_popup_toast_fires_once(self):
@@ -636,25 +631,6 @@ class QuietErrorFeedbackTest(unittest.TestCase):
         toast.show.assert_called_once()
         self.assertEqual(toast.show.call_args.args[0],
                          'LaTeX Interpreter is missing.')
-
-    def test_error_toasts_are_silent_and_auto_recovery_stays_silent(self):
-        fns = load_methods(BUILD_WIDGET, 'BuildWidget',
-                           {'_suppress_result_toast'}, {})
-        build_system = mock.Mock()
-        build_system.is_auto_build = True
-        widget = SimpleNamespace(_last_toasted_error_count=None)
-
-        build_system.get_error_count.return_value = 2
-        self.assertTrue(fns._suppress_result_toast(widget, build_system, 'error'))
-        # 错误数变化也不再放行：输入中间态下 0/1/2 会来回跳。
-        build_system.get_error_count.return_value = 3
-        self.assertTrue(fns._suppress_result_toast(widget, build_system, 'error'))
-        # 自动构建的失败没弹过 toast，不记账。
-        self.assertIsNone(widget._last_toasted_error_count)
-
-        # 改对了由按钮 Success!、行内标记消失与预览更新表达，不再补 toast。
-        self.assertTrue(fns._suppress_result_toast(widget, build_system, 'success'))
-        self.assertEqual(widget._last_toasted_error_count, 0)
 
 
 if __name__ == '__main__':

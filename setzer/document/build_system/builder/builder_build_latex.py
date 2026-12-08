@@ -242,8 +242,7 @@ class BuilderBuildLaTeX(builder_build.BuilderBuild):
         #   2) PDF 文件存在但是空 / 不是合法 PDF（被中断留下的残骸
         #      如 2910 字节无 trailer dictionary）
         # 都合成一个 error 让上层走 Build failed 路径，否则会出现
-        # "PDF 预览区 toast 说 build failed, showing previous version"
-        # 与"主窗口 toast 说 Build succeeded"互相矛盾的尴尬情况。
+        # "PDF 预览区提示 build failed" 与 "按钮区 Success!" 互相矛盾的情况。
         elif not self._is_pdf_valid(pdf_filename):
             # 清理残骸，避免下次 build 之前被 Poppler 当成有效 PDF 读
             if os.path.isfile(pdf_filename):

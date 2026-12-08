@@ -186,7 +186,7 @@ class TypstBuildSystem(Observable):
         if result_blob.get('error') == 'interpreter_not_working':
             self.show_build_state('error')
             self.change_build_state('idle')
-            self._notify_interpreter_error(_('Typst could not be started.'))
+            self._notify_interpreter_error(_('Typst could not be started'))
             return
 
         pdf_filename = result_blob.get('pdf_filename')

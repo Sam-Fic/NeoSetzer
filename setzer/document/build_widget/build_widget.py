@@ -17,8 +17,8 @@
 # along with this program. If not, see <http://www.gnu.org/licenses/>
 
 import gi
-gi.require_version('Adw', '1')
-from gi.repository import Adw, GLib
+gi.require_version('Gtk', '4.0')
+from gi.repository import GLib
 
 import setzer.document.build_widget.build_widget_viewgtk as build_widget_view
 from setzer.helpers.observable import Observable
@@ -60,9 +60,6 @@ class BuildWidget(Observable):
         self.settings = ServiceLocator.get_settings()
 
         self.items = list()
-        # 已通过 toast 播报过的失败错误数（见 _suppress_result_toast）；
-        # None = 还没播报过。只有手动构建的失败会记账。
-        self._last_toasted_error_count = None
 
         self.view = build_widget_view.BuildWidgetView()
         self.view.build_button.connect('clicked', self.on_build_button_click)
@@ -218,17 +215,13 @@ class BuildWidget(Observable):
         return self._stage_labels.get(job_name, job_name)
 
     def on_build_state(self, build_system, message):
-        # 「非必要不打扰」：按钮区常驻的 Success!/Failed(N)! 文字已是每轮
-        # 构建的完整反馈，行内波浪线与预览高亮负责指位置。自动构建（含
-        # PhiTeX live）的成功/失败都是输入中间态，一律静默；toast 只承担
-        # 手动构建表达不了的部分：失败报错，以及从已播报的失败中恢复。
-        suppress_toast = self._suppress_result_toast(build_system, message)
+        # 构建结果由按钮区常驻的 Success!/Failed(N)! 与构建日志 BottomSheet
+        # （peek/expanded）表达，不再补结果 toast；行内波浪线与预览高亮
+        # 负责指位置。
         if message == '':
             self.show_message('')
         elif message == 'success':
             self.show_message(_('Success!'))
-            if not suppress_toast:
-                self._show_result_toast(_('Build succeeded'))
         elif message == 'error':
             error_count = build_system.get_error_count()
             error_color_rgba = ColorManager.get_ui_color_string('error_color')
@@ -243,50 +236,6 @@ class BuildWidget(Observable):
             error_text = GLib.markup_escape_text(errors_text, -1)
             message = '<span color="' + error_color_rgba + '">' + failed_text + '</span> (' + error_text + ')!'
             self.show_message(message)
-            if not suppress_toast:
-                self._show_result_toast(_('Build failed') + ' (' + errors_text + ')')
-
-    def _suppress_result_toast(self, build_system, message):
-        '''本次构建结果要不要发 toast（docs/ui-guidelines.md「非必要不打扰」）。'''
-        if message not in ('success', 'error'):
-            return False
-        is_auto = bool(getattr(build_system, 'is_auto_build', False))
-        if message == 'success':
-            announced, self._last_toasted_error_count = self._last_toasted_error_count, 0
-            # 自动构建的成功也静默：按钮区 Success!、行内标记消失、预览更新
-            # 已经回答了"我改对了"，逐轮再补 toast 只是打字噪音。
-            return is_auto or announced in (None, 0)
-        # 失败：自动构建的报错是输入中间态（错误数在 0/1/2 来回跳），静默
-        # 且不记账——没弹过 toast 的失败，不该在其后的成功里被说成"恢复了"。
-        # 手动构建的失败是用户主动等待的结果，保留 toast 并记账，供恢复播报。
-        if is_auto:
-            return True
-        self._last_toasted_error_count = build_system.get_error_count()
-        return False
-
-    def _show_result_toast(self, text):
-        '''构建日志弹窗与结果 toast 只留一个。
-
-        日志是否自动打开由 BuildLog 在 build_state 之后（invalidate_build_log）
-        才决定，所以延后一拍再判断：弹窗已经出现就不必再补 toast。
-        '''
-        GLib.idle_add(self._show_result_toast_if_log_hidden, text)
-        return False
-
-    def _show_result_toast_if_log_hidden(self, text):
-        workspace = ServiceLocator.get_workspace()
-        build_log = getattr(workspace, 'build_log', None)
-        if build_log is not None and getattr(build_log, 'is_open', False):
-            return False
-        self._show_toast(text)
-        return False
-
-    def _show_toast(self, text):
-        main_window = ServiceLocator.get_main_window()
-        if hasattr(main_window, 'toast_overlay'):
-            toast = Adw.Toast.new(text)
-            toast.set_timeout(3)
-            main_window.toast_overlay.add_toast(toast)
 
     def on_settings_changed(self, settings, parameter):
         section, item, value = parameter
@@ -386,7 +335,7 @@ class BuildWidget(Observable):
         if self.build_button_state[0] == 'building':
             return
         engine = self._active_interpreter_display()
-        text = _('Save and build .pdf-file from document')
+        text = _('Save and Build .pdf-file From Document')
         if engine:
             text = text + '  ·  ' + engine
         # 显示当前项目生效的构建 profile 名（多发行物/arXiv/出版社/幻灯片等）。

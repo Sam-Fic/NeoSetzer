@@ -589,24 +589,12 @@ class BuildSystem(Observable):
     def _show_build_error_dialog(self, dialog_name, error_arg):
         '''构建失败对话框（引擎缺失 / 引擎不可用）的唯一起点。
 
-        返回是否真的弹了。自动构建下：PhiTeX 常驻模式绝不弹（每 150ms 一轮，
-        模态会抢走焦点、打断正在敲的命令）；其他引擎遵循「自动构建的日志
-        弹窗」阈值（auto_build_autoshow_log，默认 never）——只要不是 never，
-        就视为用户允许自动构建路径打断，引擎故障也按弹窗处理。没弹时由调用
-        方补一条 toast——弹窗与 toast 只留一个。
+        返回是否真的弹了。自动构建下绝不弹：PhiTeX 常驻模式每 150ms 一轮；
+        其他引擎也可能在每次打字停顿重试，模态框会反复抢焦点。BottomSheet
+        摘要条已给出问题计数，细节可在面板里查看，调用方再补一次 toast。
+        手动构建仍按原样弹对话框——弹窗与 toast 只留一个。
         '''
         if self.is_auto_build:
-            popups_enabled = False
-            try:
-                mode = self.settings.get_value(
-                    'preferences', 'auto_build_autoshow_log')
-                # 只认四档字符串；旧版 bool 或损坏值一律按"不弹"处理。
-                popups_enabled = isinstance(mode, str) and mode != 'never'
-            except Exception:
-                pass
-            if not self.is_phitex_live_build() and popups_enabled:
-                DialogLocator.get_dialog(dialog_name).run(error_arg)
-                return True
             if self.is_phitex_live_build():
                 print('NeoSetzer: build error %r (%r) not shown as a dialog: '
                       'PhiTeX live auto build.' % (dialog_name, error_arg),
@@ -622,9 +610,9 @@ class BuildSystem(Observable):
             return
         self._auto_build_error_notified = True
         if dialog_name == 'interpreter_missing':
-            message = _('LaTeX Interpreter is missing.')
+            message = _('LaTeX Interpreter is missing')
         else:
-            message = _('Building the document failed.')
+            message = _('Building the document failed')
         toast.show(message, timeout=5, key='auto_build_error')
 
     def parse_result(self, result_blob):
