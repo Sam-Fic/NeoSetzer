@@ -36,9 +36,14 @@ sys.path.insert(0, REPO)
 import builtins
 builtins._ = lambda s: s
 
-import gi
-gi.require_version('Gtk', '4.0')
-from gi.repository import Gtk
+_IMPORT_ERROR = None
+try:
+    import gi
+    gi.require_version('Gtk', '4.0')
+    from gi.repository import Gtk
+except (ImportError, ValueError) as error:  # 缺 PyGObject / GTK typelib
+    Gtk = None
+    _IMPORT_ERROR = error
 
 from setzer.document.magic_comments import (
     MAX_MAGIC_COMMENT_LINES,
@@ -47,6 +52,11 @@ from setzer.document.magic_comments import (
 )
 
 WORKSPACE_SOURCE = Path(REPO) / 'setzer' / 'workspace' / 'workspace.py'
+
+
+def setUpModule():
+    if Gtk is None:
+        raise unittest.SkipTest('PyGObject/GTK unavailable: %s' % _IMPORT_ERROR)
 
 
 def _workspace_methods(*names):

@@ -42,11 +42,21 @@ from unittest import mock
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, REPO)
 
-import gi
-gi.require_version('Gtk', '4.0')
-from gi.repository import Gtk, GLib, Gdk
+_IMPORT_ERROR = None
+try:
+    import gi
+    gi.require_version('Gtk', '4.0')
+    from gi.repository import Gtk, GLib, Gdk
 
-from setzer.ai_fix import pdf_annotation_mapper
+    from setzer.ai_fix import pdf_annotation_mapper
+except (ImportError, ValueError) as error:  # 缺 PyGObject / GTK typelib
+    Gtk = GLib = Gdk = pdf_annotation_mapper = None
+    _IMPORT_ERROR = error
+
+
+def setUpModule():
+    if pdf_annotation_mapper is None:
+        raise unittest.SkipTest('PyGObject/GTK unavailable: %s' % _IMPORT_ERROR)
 
 SRC = os.path.join(REPO, 'setzer', 'workspace', 'actions', 'actions.py')
 

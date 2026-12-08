@@ -128,6 +128,23 @@ class MagnifierPlacementTest(unittest.TestCase):
         self.assertGreaterEqual(x, 1000)
 
 
+class _RecordingContext:
+
+    '''记录 apply_magnifier_transform 发出的调用序列（锁定实现顺序）。'''
+
+    def __init__(self):
+        self.calls = []
+
+    def translate(self, x, y):
+        self.calls.append(('translate', x, y))
+
+    def rotate(self, radians):
+        self.calls.append(('rotate', radians))
+
+    def scale(self, x, y):
+        self.calls.append(('scale', x, y))
+
+
 class MagnifierTransformTest(unittest.TestCase):
     '''apply_magnifier_transform 坐标约定（回归锁定）。
 
@@ -182,6 +199,25 @@ class MagnifierTransformTest(unittest.TestCase):
         dx, dy = ctx.user_to_device(100.0, 600.0)
         self.assertAlmostEqual(dx, self.SIZE / 2, places=6)
         self.assertAlmostEqual(dy - self.SIZE / 2, 400 * self.DENSITY, places=6)
+
+    def test_transform_centers_the_cursor_before_scaling(self):
+        '''调用序列锁定：先平移到镜心 → 缩放 → 平移到光标点的负偏移。'''
+        ctx = _RecordingContext()
+        apply_magnifier_transform(ctx, 240.0, 4.0, 0, 100.0, 200.0)
+        self.assertEqual(ctx.calls, [
+            ('translate', 120.0, 120.0),
+            ('scale', 4.0, 4.0),
+            ('translate', -100.0, -200.0),
+        ])
+
+    def test_transform_uses_the_presenter_rotation_before_density(self):
+        '''旋转插在缩放之前，且用 presenter 同款 ctx.rotate(radians)。'''
+        ctx = _RecordingContext()
+        apply_magnifier_transform(ctx, 240.0, 4.0, 90, 100.0, 200.0)
+        self.assertEqual(ctx.calls[0], ('translate', 120.0, 120.0))
+        self.assertEqual(ctx.calls[1], ('rotate', math.radians(90)))
+        self.assertEqual(ctx.calls[2], ('scale', 4.0, 4.0))
+        self.assertEqual(ctx.calls[3], ('translate', -100.0, -200.0))
 
 
 class MagnifierUpdatePathTest(unittest.TestCase):

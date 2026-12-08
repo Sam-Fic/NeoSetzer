@@ -57,14 +57,15 @@ class RunHeadedBareTest(unittest.TestCase):
              mock.patch.object(agent_runner, '_which_on_host', return_value='/usr/bin/opencode'):
             success, msg = agent_runner.run_headed_bare(tool, '/tmp/proj')
 
-        assert success is True
-        assert 'opencode' in msg
+        self.assertIs(success, True)
+        self.assertIn('opencode', msg)
         calls = _popen_calls()
-        assert len(calls) == 1
+        self.assertEqual(len(calls), 1)
         final_cmd, kwargs = calls[0]
-        assert final_cmd == ['/usr/bin/gnome-terminal', '--working-directory=/tmp/proj', '--', 'opencode']
-        assert kwargs['cwd'] == '/tmp/proj'
-        assert kwargs['start_new_session'] is True
+        self.assertEqual(final_cmd, ['/usr/bin/gnome-terminal',
+                                     '--working-directory=/tmp/proj', '--', 'opencode'])
+        self.assertEqual(kwargs['cwd'], '/tmp/proj')
+        self.assertTrue(kwargs['start_new_session'])
 
     def test_unavailable_tool(self):
         '''executable 不在 host PATH：返回失败提示，不启动终端。'''
@@ -72,18 +73,18 @@ class RunHeadedBareTest(unittest.TestCase):
         with mock.patch.object(agent_runner, '_which_on_host', return_value=None):
             success, msg = agent_runner.run_headed_bare(tool, '/tmp/proj')
 
-        assert success is False
-        assert 'myagent' in msg
-        assert _popen_calls() == []
+        self.assertIs(success, False)
+        self.assertIn('myagent', msg)
+        self.assertEqual(_popen_calls(), [])
 
     def test_missing_executable_field(self):
         '''tool_config 缺 / 空 executable：返回「未配置可执行文件」失败消息。'''
         tool = {'name': 'myagent', 'executable': ''}
         success, msg = agent_runner.run_headed_bare(tool, '/tmp/proj')
-        assert success is False
-        assert 'myagent' in msg
+        self.assertIs(success, False)
+        self.assertIn('myagent', msg)
         # 不该去探测 PATH，也不该启动终端
-        assert _popen_calls() == []
+        self.assertEqual(_popen_calls(), [])
 
     def test_no_terminal_available(self):
         '''系统无可用终端：返回失败提示。'''
@@ -92,9 +93,9 @@ class RunHeadedBareTest(unittest.TestCase):
              mock.patch.object(agent_runner, '_which_on_host', return_value='/usr/bin/claude'):
             success, msg = agent_runner.run_headed_bare(tool, '/tmp/proj')
 
-        assert success is False
-        assert 'terminal' in msg.lower()
-        assert _popen_calls() == []
+        self.assertIs(success, False)
+        self.assertIn('terminal', msg.lower())
+        self.assertEqual(_popen_calls(), [])
 
     def test_flatpak_wrapping(self):
         '''Flatpak 下命令以 flatpak-spawn --host 包裹。'''
@@ -105,10 +106,10 @@ class RunHeadedBareTest(unittest.TestCase):
              mock.patch.object(agent_runner.shutil, 'which', return_value='/usr/bin/flatpak-spawn'):
             success, msg = agent_runner.run_headed_bare(tool, '/tmp/proj')
 
-        assert success is True
-        final_cmd, _ = _popen_calls()[0]
-        assert final_cmd[:2] == ['/usr/bin/flatpak-spawn', '--host']
-        assert final_cmd[-1] == 'claude'
+        self.assertIs(success, True)
+        final_cmd = _popen_calls()[0][0]
+        self.assertEqual(final_cmd[:2], ['/usr/bin/flatpak-spawn', '--host'])
+        self.assertEqual(final_cmd[-1], 'claude')
 
     def test_tuple_workdir_arg(self):
         '''kitty/konsole 风格 workdir：'--flag' '<cwd>' 空格格式。'''
@@ -119,9 +120,9 @@ class RunHeadedBareTest(unittest.TestCase):
              mock.patch.object(agent_runner, '_which_on_host', return_value='/usr/bin/claude'):
             success, msg = agent_runner.run_headed_bare(tool, '/tmp/proj')
 
-        assert success is True
-        final_cmd, _ = _popen_calls()[0]
-        assert final_cmd == ['/usr/bin/konsole', '--workdir', '/tmp/proj', '-e', 'claude']
+        self.assertIs(success, True)
+        final_cmd = _popen_calls()[0][0]
+        self.assertEqual(final_cmd, ['/usr/bin/konsole', '--workdir', '/tmp/proj', '-e', 'claude'])
 
 
 class RunHeadedTest(unittest.TestCase):
@@ -143,11 +144,11 @@ class RunHeadedTest(unittest.TestCase):
              mock.patch.object(agent_runner, 'is_flatpak', return_value=False):
             success, msg = agent_runner.run_headed(tool, 'fix line 3', '/tmp/proj', '/tmp/proj/main.tex')
 
-        assert success is True
+        self.assertIs(success, True)
         final_cmd, kwargs = _popen_calls()[0]
-        assert final_cmd == ['/usr/bin/gnome-terminal', '--working-directory=/tmp/proj',
-                             '--', 'claude', 'fix line 3']
-        assert kwargs['cwd'] == '/tmp/proj'
+        self.assertEqual(final_cmd, ['/usr/bin/gnome-terminal', '--working-directory=/tmp/proj',
+                                     '--', 'claude', 'fix line 3'])
+        self.assertEqual(kwargs['cwd'], '/tmp/proj')
 
     def test_clipboard_fallback_message(self):
         '''模板不含 {prompt}：走剪贴板兜底，成功消息含粘贴提示。'''
@@ -160,10 +161,10 @@ class RunHeadedTest(unittest.TestCase):
              mock.patch.object(agent_runner, 'is_flatpak', return_value=False):
             success, msg = agent_runner.run_headed(tool, 'the prompt', '/tmp/proj', '/tmp/proj/main.tex')
 
-        assert success is True
-        assert 'clipboard' in msg.lower()
-        final_cmd, _ = _popen_calls()[0]
-        assert final_cmd[-3:] == ['custom', '--flag', '/tmp/proj/main.tex']
+        self.assertIs(success, True)
+        self.assertIn('clipboard', msg.lower())
+        final_cmd = _popen_calls()[0][0]
+        self.assertEqual(final_cmd[-3:], ['custom', '--flag', '/tmp/proj/main.tex'])
 
     def test_failure_propagates(self):
         '''终端启动失败：run_headed 原样透传失败消息。'''
@@ -175,8 +176,8 @@ class RunHeadedTest(unittest.TestCase):
         with mock.patch.object(agent_runner, 'detect_terminal', return_value=None):
             success, msg = agent_runner.run_headed(tool, 'p', '/tmp/proj', None)
 
-        assert success is False
-        assert 'terminal' in msg.lower()
+        self.assertIs(success, False)
+        self.assertIn('terminal', msg.lower())
 
 
 class ResolveToolConfigTest(unittest.TestCase):
@@ -188,9 +189,9 @@ class ResolveToolConfigTest(unittest.TestCase):
         from setzer.ai_fix.presets import builtin_names
         with mock.patch.object(agent_runner, 'check_tool_available', return_value=True):
             result = agent_runner.resolve_tool_config([], 'opencode')
-        assert result is not None
-        assert result['name'] == 'opencode'
-        assert result['name'] in builtin_names()
+        self.assertIsNotNone(result)
+        self.assertEqual(result['name'], 'opencode')
+        self.assertIn(result['name'], builtin_names())
 
     def test_active_tool_available(self):
         '''active_tool_name 命中且 executable 在 PATH：直接返回它。'''
@@ -200,7 +201,7 @@ class ResolveToolConfigTest(unittest.TestCase):
         ]
         with mock.patch.object(agent_runner, 'check_tool_available', return_value=True):
             result = agent_runner.resolve_tool_config(tools, 'opencode')
-        assert result is tools[0]
+        self.assertIs(result, tools[0])
 
     def test_active_tool_unavailable_falls_back_to_first_available(self):
         '''active_tool_name 命中但不可用：遍历列表挑第一个可用的。'''
@@ -213,7 +214,7 @@ class ResolveToolConfigTest(unittest.TestCase):
         with mock.patch.object(agent_runner, 'check_tool_available',
                                side_effect=lambda t: t['name'] == 'claude'):
             result = agent_runner.resolve_tool_config(tools, 'opencode')
-        assert result is tools[1]
+        self.assertIs(result, tools[1])
 
     def test_active_tool_missing_falls_back_to_first_available(self):
         '''active_tool_name 不在列表里：遍历列表挑第一个可用的。'''
@@ -224,7 +225,7 @@ class ResolveToolConfigTest(unittest.TestCase):
         with mock.patch.object(agent_runner, 'check_tool_available',
                                side_effect=lambda t: t['name'] == 'claude'):
             result = agent_runner.resolve_tool_config(tools, 'does-not-exist')
-        assert result is tools[1]
+        self.assertIs(result, tools[1])
 
     def test_nothing_available_returns_first(self):
         '''全部不可用：返回 tools[0]，让上层报具体原因（而不是返回 None）。'''
@@ -234,7 +235,7 @@ class ResolveToolConfigTest(unittest.TestCase):
         ]
         with mock.patch.object(agent_runner, 'check_tool_available', return_value=False):
             result = agent_runner.resolve_tool_config(tools, 'claude')
-        assert result is tools[0]
+        self.assertIs(result, tools[0])
 
 
 if __name__ == '__main__':

@@ -1,228 +1,146 @@
 #!/usr/bin/env python3
-# Copyright (C) 2026-present Sam-Fic
-
 # coding: utf-8
-
-# 单元测试：换行符检测与保留
 #
-# 覆盖：
-# - _detect_line_ending 对 LF / CRLF / CR / 空文件 / 混合的检测
-# - 通过模拟文件读写验证换行符保留流程
+# Copyright (C) 2026-present Sam-Fic
 #
-# 注意：完整的 Document 类需要 GTK，这里只测试可独立运行的逻辑。
+# 单元测试：换行符检测与保存时还原。
+#
+# 直接用 AST 从生产源码提取 Document 的方法（与 test_git_ai_commit 同范式），
+# 不复制实现，生产逻辑改动会直接反映到测试结果：
+# - Document._detect_line_ending：LF / CRLF / CR / 空文件 / 混合的检测优先级
+# - Document.save_to_disk：写入前统一为 LF，再按 self.line_ending 还原
+#
+# Document 类整体需要 GTK，这里只提取这两个方法执行。
 
+import ast
 import os
+from pathlib import Path
+import shutil
+from types import SimpleNamespace
 import tempfile
 import unittest
 
-# 将 _detect_line_ending 逻辑复制为独立函数，避免 GTK 依赖
-# 实际生产代码在 setzer/document/document.py 的 Document 类中
-
-def detect_line_ending(raw_bytes):
-    """检测文件的换行符格式。
-
-    优先级：CRLF > CR > LF（CRLF 包含 CR 子串，需先判定）。
-    空文件返回 LF。
-    """
-    if b'\r\n' in raw_bytes:
-        return '\r\n'
-    if b'\r' in raw_bytes:
-        return '\r'
-    return '\n'
+DOCUMENT_SOURCE = (
+    Path(__file__).resolve().parents[2] / 'setzer' / 'document' / 'document.py')
 
 
-def convert_line_endings(text, target_le):
-    """将文本中的所有换行符统一为 LF，然后转换为目标换行符。"""
-    # 先统一所有换行符为 LF（防御性处理）
-    text = text.replace('\r\n', '\n').replace('\r', '\n')
-    if target_le == '\n':
-        return text
-    return text.replace('\n', target_le)
+def _load_method(name):
+    '''提取 Document 的单个方法并返回未绑定函数（staticmethod 已拆包）。'''
+    tree = ast.parse(DOCUMENT_SOURCE.read_text(encoding='utf-8'))
+    document = next(node for node in tree.body
+                    if isinstance(node, ast.ClassDef) and node.name == 'Document')
+    method = next(node for node in document.body
+                  if isinstance(node, ast.FunctionDef) and node.name == name)
+    namespace = {'os': os}
+    exec(compile(ast.fix_missing_locations(
+        ast.Module(body=[method], type_ignores=[])), str(DOCUMENT_SOURCE), 'exec'),
+        namespace)
+    value = namespace[name]
+    return getattr(value, '__func__', value)
+
+
+detect_line_ending = _load_method('_detect_line_ending')
+save_to_disk = _load_method('save_to_disk')
+
+
+class _FakeDocument:
+    '''save_to_disk 所需的最小 self：真实文件读写 + 换行符状态。'''
+
+    def __init__(self, filename, text, line_ending):
+        self.filename = filename
+        self._text = text
+        self.line_ending = line_ending
+        self.file_encoding = 'utf-8'
+        self.has_bom = False
+        self._content_pending = False
+        self._save_error_notified = False
+        self.controller = SimpleNamespace(
+            deleted_on_disk_dialog_shown_after_last_save=False)
+        self.source_buffer = SimpleNamespace(set_modified=lambda value: None)
+        self.change_codes = []
+
+    def get_all_text(self):
+        return self._text
+
+    def _load_content_if_pending(self):
+        raise AssertionError('懒加载不该在保存时被触发')
+
+    def _prepend_bom(self, encoded, encoding):
+        return b'\xef\xbb\xbf' + encoded
+
+    def _show_save_error_toast(self, message):
+        raise AssertionError('保存不该失败：' + message)
+
+    def update_save_date(self):
+        pass
+
+    def add_change_code(self, code):
+        self.change_codes.append(code)
 
 
 class TestDetectLineEnding(unittest.TestCase):
-    """测试换行符检测逻辑。"""
+    '''_detect_line_ending 优先级：CRLF > CR > LF，空文件 LF。'''
 
     def test_lf_file(self):
-        """纯 LF 文件应检测为 LF。"""
-        data = b'line1\nline2\nline3\n'
-        self.assertEqual(detect_line_ending(data), '\n')
+        self.assertEqual(detect_line_ending(b'line1\nline2\nline3\n'), '\n')
 
     def test_crlf_file(self):
-        """纯 CRLF 文件应检测为 CRLF。"""
-        data = b'line1\r\nline2\r\nline3\r\n'
-        self.assertEqual(detect_line_ending(data), '\r\n')
+        self.assertEqual(detect_line_ending(b'line1\r\nline2\r\nline3\r\n'), '\r\n')
 
     def test_cr_file(self):
-        """纯 CR 文件应检测为 CR。"""
-        data = b'line1\rline2\rline3\r'
-        self.assertEqual(detect_line_ending(data), '\r')
+        self.assertEqual(detect_line_ending(b'line1\rline2\rline3\r'), '\r')
 
     def test_empty_file(self):
-        """空文件应检测为 LF。"""
-        data = b''
-        self.assertEqual(detect_line_ending(data), '\n')
+        self.assertEqual(detect_line_ending(b''), '\n')
 
     def test_single_line_no_ending(self):
-        """单行无换行应检测为 LF。"""
-        data = b'hello world'
-        self.assertEqual(detect_line_ending(data), '\n')
+        self.assertEqual(detect_line_ending(b'hello world'), '\n')
 
-    def test_mixed_crlf_and_cr(self):
-        """混合 CRLF 和 CR 应优先检测为 CRLF。"""
-        data = b'line1\r\nline2\rline3\r\n'
-        self.assertEqual(detect_line_ending(data), '\r\n')
+    def test_mixed_crlf_and_cr_prefers_crlf(self):
+        # CRLF 含 CR 子串，必须先判 CRLF，否则会误判为 CR。
+        self.assertEqual(detect_line_ending(b'line1\r\nline2\rline3\r\n'), '\r\n')
 
     def test_only_cr_without_lf(self):
-        """只有 CR（没有 LF）应检测为 CR。"""
-        data = b'line1\rline2\rline3'
-        self.assertEqual(detect_line_ending(data), '\r')
+        self.assertEqual(detect_line_ending(b'line1\rline2\rline3'), '\r')
 
 
-class TestConvertLineEndings(unittest.TestCase):
-    """测试换行符转换逻辑。"""
-
-    def test_convert_to_lf_noop(self):
-        """目标为 LF 时不应修改内容。"""
-        text = 'line1\nline2\nline3\n'
-        result = convert_line_endings(text, '\n')
-        self.assertEqual(result, text)
-
-    def test_convert_lf_to_crlf(self):
-        """LF 转 CRLF。"""
-        text = 'line1\nline2\nline3\n'
-        result = convert_line_endings(text, '\r\n')
-        self.assertEqual(result, 'line1\r\nline2\r\nline3\r\n')
-
-    def test_convert_lf_to_cr(self):
-        """LF 转 CR。"""
-        text = 'line1\nline2\nline3\n'
-        result = convert_line_endings(text, '\r')
-        self.assertEqual(result, 'line1\rline2\rline3\r')
-
-    def test_no_double_crlf(self):
-        """原始 CRLF 文件被 Python 转为 LF 后，再转回 CRLF 不会出现双重转换。"""
-        # 模拟 CRLF 文件被 Python 默认打开方式转为 LF 后的内容
-        text = 'line1\nline2\nline3\n'
-        result = convert_line_endings(text, '\r\n')
-        self.assertNotIn('\r\r', result)  # 不应出现双重 CR
-        self.assertEqual(result.count('\r\n'), 3)
-
-
-class TestRoundTripPersistence(unittest.TestCase):
-    """测试完整的读取-修改-保存流程中换行符的保留。"""
+class TestSaveRestoresLineEnding(unittest.TestCase):
+    '''save_to_disk：GtkTextBuffer 的 LF 内容写回原换行符格式。'''
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.path = os.path.join(self.tmp, 'test.tex')
 
-    def tearDown(self):
-        import shutil
-        shutil.rmtree(self.tmp, ignore_errors=True)
-
-    def _create_test_file(self, name, content_bytes):
-        path = os.path.join(self.tmp, name)
-        with open(path, 'wb') as f:
-            f.write(content_bytes)
-        return path
-
-    def _read_test_file_raw(self, path):
-        with open(path, 'rb') as f:
+    def _save(self, text, line_ending):
+        document = _FakeDocument(self.path, text, line_ending)
+        self.assertTrue(save_to_disk(document, show_toast=False))
+        self.assertEqual(document.change_codes, ['saved'])
+        with open(self.path, 'rb') as f:
             return f.read()
 
-    def test_crlf_preserved_after_read_modify_save(self):
-        """CRLF 文件读取后修改保存，应仍为 CRLF。"""
-        path = self._create_test_file('test.tex', b'line1\r\nline2\r\nline3\r\n')
+    def test_crlf_restored(self):
+        raw = self._save('line1\nline2_modified\nline3\n', '\r\n')
+        self.assertEqual(raw, b'line1\r\nline2_modified\r\nline3\r\n')
 
-        # 模拟 Document._load_file_content 的流程
-        with open(path, 'rb') as f:
-            raw_bytes = f.read()
-        line_ending = detect_line_ending(raw_bytes)
-        text = raw_bytes.decode('utf-8')
+    def test_cr_restored(self):
+        raw = self._save('line1\nline2_modified\nline3\n', '\r')
+        self.assertEqual(raw, b'line1\rline2_modified\rline3\r')
+        self.assertNotIn(b'\n', raw)
 
-        # 用户修改
-        text = text.replace('line2', 'line2_modified')
+    def test_lf_unchanged(self):
+        raw = self._save('line1\nline2_modified\nline3\n', '\n')
+        self.assertEqual(raw, b'line1\nline2_modified\nline3\n')
 
-        # 模拟 Document.save_to_disk 的流程
-        # 先统一所有换行符为 LF（防御性处理），再转换为目标格式
-        text = text.replace('\r\n', '\n').replace('\r', '\n')
-        if line_ending != '\n':
-            text = text.replace('\n', line_ending)
+    def test_missing_trailing_newline_preserved(self):
+        raw = self._save('line1\nline2\nline3', '\r\n')
+        self.assertEqual(raw, b'line1\r\nline2\r\nline3')
 
-        with open(path, 'wb') as f:
-            f.write(text.encode('utf-8'))
-
-        # 验证换行符未改变
-        raw_after = self._read_test_file_raw(path)
-        self.assertEqual(raw_after, b'line1\r\nline2_modified\r\nline3\r\n')
-        self.assertIn(b'\r\n', raw_after)
-        self.assertNotIn(b'\n', raw_after.replace(b'\r\n', b''))  # 不应有孤立 LF
-
-    def test_cr_preserved_after_read_modify_save(self):
-        """CR 文件读取后修改保存，应仍为 CR。"""
-        path = self._create_test_file('test.tex', b'line1\rline2\rline3\r')
-
-        with open(path, 'rb') as f:
-            raw_bytes = f.read()
-        line_ending = detect_line_ending(raw_bytes)
-        text = raw_bytes.decode('utf-8')
-
-        text = text.replace('line2', 'line2_modified')
-
-        # 模拟 Document.save_to_disk 的流程
-        text = text.replace('\r\n', '\n').replace('\r', '\n')
-        if line_ending != '\n':
-            text = text.replace('\n', line_ending)
-
-        with open(path, 'wb') as f:
-            f.write(text.encode('utf-8'))
-
-        raw_after = self._read_test_file_raw(path)
-        self.assertEqual(raw_after, b'line1\rline2_modified\rline3\r')
-        self.assertNotIn(b'\n', raw_after)  # 不应有 LF
-
-    def test_lf_preserved_after_read_modify_save(self):
-        """LF 文件读取后修改保存，应仍为 LF。"""
-        path = self._create_test_file('test.tex', b'line1\nline2\nline3\n')
-
-        with open(path, 'rb') as f:
-            raw_bytes = f.read()
-        line_ending = detect_line_ending(raw_bytes)
-        text = raw_bytes.decode('utf-8')
-
-        text = text.replace('line2', 'line2_modified')
-
-        # 模拟 Document.save_to_disk 的流程
-        text = text.replace('\r\n', '\n').replace('\r', '\n')
-        if line_ending != '\n':
-            text = text.replace('\n', line_ending)
-
-        with open(path, 'wb') as f:
-            f.write(text.encode('utf-8'))
-
-        raw_after = self._read_test_file_raw(path)
-        self.assertEqual(raw_after, b'line1\nline2_modified\nline3\n')
-
-    def test_newline_ending_preserved(self):
-        """文件末尾无换行符的，应保持无末尾换行符。"""
-        path = self._create_test_file('test.tex', b'line1\r\nline2')
-
-        with open(path, 'rb') as f:
-            raw_bytes = f.read()
-        line_ending = detect_line_ending(raw_bytes)
-        text = raw_bytes.decode('utf-8')
-
-        text = text + '\nline3'
-
-        # 模拟 Document.save_to_disk 的流程
-        text = text.replace('\r\n', '\n').replace('\r', '\n')
-        if line_ending != '\n':
-            text = text.replace('\n', line_ending)
-
-        with open(path, 'wb') as f:
-            f.write(text.encode('utf-8'))
-
-        raw_after = self._read_test_file_raw(path)
-        self.assertEqual(raw_after, b'line1\r\nline2\r\nline3')
+    def test_existing_crlf_in_buffer_is_not_doubled(self):
+        # 防御性归一化：缓冲区若混入 CRLF，不得写回成 CRCRLF。
+        raw = self._save('line1\r\nline2\n', '\r\n')
+        self.assertEqual(raw, b'line1\r\nline2\r\n')
+        self.assertNotIn(b'\r\r', raw)
 
 
 if __name__ == '__main__':

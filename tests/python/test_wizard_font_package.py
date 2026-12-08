@@ -15,7 +15,7 @@
 #   3. 5 个文档类模板在 lmodern (默认) 与 fontspec 下均正确切换字体包行。
 #
 # 通过 ast 提取 DocumentWizard 类定义执行, 绕开 setzer.* 的 Gtk import 链,
-# 与 test_wizard_presets.py / test_wizard_page_map.py 的 gi-free 风格一致。
+# 与 test_wizard_page_map.py 的 gi-free 风格一致。
 
 import ast
 import copy

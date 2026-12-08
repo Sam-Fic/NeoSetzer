@@ -42,8 +42,18 @@ from unittest import mock
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, REPO)
 
-from setzer.ai_fix import pdf_annotation_mapper as mapper
-from setzer.ai_fix import source_blocks
+_IMPORT_ERROR = None
+try:
+    from setzer.ai_fix import pdf_annotation_mapper as mapper
+    from setzer.ai_fix import source_blocks
+except (ImportError, ValueError) as error:  # pdf_annotation_mapper 依赖 Poppler
+    mapper = source_blocks = None
+    _IMPORT_ERROR = error
+
+
+def setUpModule():
+    if mapper is None:
+        raise unittest.SkipTest('PyGObject/Poppler unavailable: %s' % _IMPORT_ERROR)
 
 
 class FakeBuildSystem:
@@ -1479,9 +1489,12 @@ class FallbackNoGuessTest(unittest.TestCase):
 class MapSelectionEntryTest(unittest.TestCase):
 
     def test_preview_root_document_and_all_open_buffers_are_used(self):
-        import gi
-        gi.require_version('Gtk', '4.0')
-        from gi.repository import Gtk
+        try:
+            import gi
+            gi.require_version('Gtk', '4.0')
+            from gi.repository import Gtk
+        except (ImportError, ValueError) as error:  # 缺 PyGObject / GTK typelib
+            raise unittest.SkipTest('PyGObject/GTK unavailable: %s' % error)
 
         root = FakeDocument('/p/root.tex')
         child = FakeDocument('/p/chapter.tex')

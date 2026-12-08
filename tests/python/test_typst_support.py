@@ -32,12 +32,28 @@ sys.path.insert(0, REPO)
 import builtins
 builtins._ = lambda text: text
 
-from setzer.document.build_system.typst import typst_log_parser
-from setzer.document.build_system.typst import builder_build_typst
-from setzer.document.parser.parser_typst import ParserTypst
-from setzer.typst import toolchain
-from setzer.typst.lsp import client as typst_lsp_client
-from setzer.typst.lsp import protocol
+_IMPORT_ERROR = None
+try:
+    import gi
+    gi.require_version('Gtk', '4.0')
+    from gi.repository import Gtk
+
+    from setzer.document.build_system.typst import typst_log_parser
+    from setzer.document.build_system.typst import builder_build_typst
+    from setzer.document.parser.parser_typst import ParserTypst
+    from setzer.typst import toolchain
+    from setzer.typst.lsp import client as typst_lsp_client
+    from setzer.typst.lsp import protocol
+except (ImportError, ValueError) as error:  # 缺 PyGObject / GTK typelib
+    Gtk = None
+    typst_log_parser = builder_build_typst = ParserTypst = None
+    toolchain = typst_lsp_client = protocol = None
+    _IMPORT_ERROR = error
+
+
+def setUpModule():
+    if ParserTypst is None or Gtk is None:
+        raise unittest.SkipTest('PyGObject/GTK unavailable: %s' % _IMPORT_ERROR)
 
 
 class FakeSettings(object):
@@ -227,9 +243,6 @@ class TypstLspSettingsTest(unittest.TestCase):
 class FakeDocument(object):
 
     def __init__(self, text):
-        import gi
-        gi.require_version('Gtk', '4.0')
-        from gi.repository import Gtk
         self.source_buffer = Gtk.TextBuffer()
         self.source_buffer.set_text(text, -1)
         self._is_shutdown = False

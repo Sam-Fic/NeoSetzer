@@ -27,9 +27,19 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 builtins._ = lambda text: text
 
-from gi.repository import Gio
+_IMPORT_ERROR = None
+try:
+    from gi.repository import Gio
 
-from setzer.document.preview.context_menu.context_menu import ContextMenu
+    from setzer.document.preview.context_menu.context_menu import ContextMenu
+except (ImportError, ValueError) as error:  # 缺 PyGObject / GTK typelib
+    Gio = ContextMenu = None
+    _IMPORT_ERROR = error
+
+
+def setUpModule():
+    if ContextMenu is None:
+        raise unittest.SkipTest('PyGObject/GTK unavailable: %s' % _IMPORT_ERROR)
 
 
 def _sections(model):

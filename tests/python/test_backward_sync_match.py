@@ -327,9 +327,12 @@ class BackwardBoundaryRedirectTest(unittest.TestCase):
     LINES = '\\begin{equation}\nE = mc^2\n\\end{equation}'
 
     def _run(self, position):
-        import gi
-        gi.require_version('Gtk', '4.0')
-        from gi.repository import Gtk
+        try:
+            import gi
+            gi.require_version('Gtk', '4.0')
+            from gi.repository import Gtk
+        except (ImportError, ValueError) as error:  # 缺 PyGObject / GTK typelib
+            raise unittest.SkipTest('PyGObject/GTK unavailable: %s' % error)
         from setzer.ai_fix import source_blocks
 
         source = (ROOT / BUILD_SYSTEM).read_text(encoding='utf-8')
