@@ -203,16 +203,10 @@ class PageEditor(object):
                 'Unavailable: install pyenchant and hunspell dictionaries to enable'))
 
         # ---- chktex 实时检查（可选外部依赖，缺 chktex 时置灰）----
+        # 首次初始化与对话框复用走同一流程，确保先连接 notify::active 再
+        # 回填开关：若设置为开而控件此前为关，状态跳变必须广播给 linter。
         self._chktex_switch_handler_id = None
-        if ChktexLinter.is_available():
-            self.view.option_chktex.set_active(
-                self.settings.get_value('preferences', 'chktex_enabled'))
-            self._connect_chktex_switch()
-        else:
-            self.view.option_chktex.set_active(False)
-            self.view.option_chktex.set_sensitive(False)
-            self.view.option_chktex.set_subtitle(_(
-                'Unavailable: install chktex to enable'))
+        self.refresh_external_state()
 
         # 同步到预览 SourceView（初始状态）。
         self._apply_preview_space_drawer()
@@ -522,6 +516,21 @@ class PageEditor(object):
             self._chktex_switch_handler_id = self.view.option_chktex.connect(
                 'notify::active', self.on_switch_toggled, 'chktex_enabled')
 
+    def _reset_chktex_preference(self, value):
+        '''重置开关并确保设置落盘，即使控件因缺依赖无法发出通知。'''
+        handler_id = self._chktex_switch_handler_id
+        if handler_id is not None:
+            self.view.option_chktex.handler_block(handler_id)
+        try:
+            self.view.option_chktex.set_active(value)
+        finally:
+            if handler_id is not None:
+                self.view.option_chktex.handler_unblock(handler_id)
+        # 不可用时回调已断开且控件可能本来就是 False，set_active(False)
+        # 不会产生 notify::active；必须按底层值判断是否需要显式写回。
+        if self.settings.get_value('preferences', 'chktex_enabled') != value:
+            self.settings.set_value('preferences', 'chktex_enabled', value)
+
     def refresh_external_state(self):
         '''对话框复用时重新探测可选工具：chktex 可能在两次打开之间装好。'''
         if ChktexLinter.is_available():
@@ -784,8 +793,9 @@ class PageEditor(object):
         if getattr(self, 'spellchecking_languages', None):
             self.view.spellchecking_language_row.set_selected(
                 self._spellchecking_language_index(defaults['spellchecking_language']))
-        # chktex：开关直接写回（缺 chktex 时开关已置灰，无需特殊处理）。
-        self.view.option_chktex.set_active(defaults['chktex_enabled'])
+        # chktex：缺依赖时回调断开、开关已为 False，单靠 set_active 不一定
+        # 会写回设置，因此由辅助方法比较底层值并显式持久化默认值。
+        self._reset_chktex_preference(defaults['chktex_enabled'])
         self.view.option_tikz_live_preview.set_active(defaults['tikz_live_preview'])
         self.view.tikz_preview_delay_row.set_value(defaults['tikz_preview_delay'])
         self._sync_tikz_preview_delay_sensitivity()

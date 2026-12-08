@@ -184,6 +184,7 @@ class ChktexSchedulingTest(unittest.TestCase):
         cls.method_names = {
             'on_settings_changed', '_apply_settings', 'on_buffer_changed',
             '_on_debounce_timeout', 'schedule_recheck', '_cancel_work',
+            '_apply_results',
         }
 
     def load_linter(self, glib):
@@ -208,8 +209,13 @@ class ChktexSchedulingTest(unittest.TestCase):
         linter._generation = 0
         linter._debounce_id = None
         linter.settings = Mock()
+        linter.document = Mock()
+        linter.issues = ()
+        linter.messages = {}
+        linter.warning_tag = object()
         linter.is_available = Mock(return_value=True)
         linter._clear_results = Mock()
+        linter._worker = Mock()
         linter.buffer = Mock()
         linter.buffer.get_start_iter.return_value = 'start'
         linter.buffer.get_end_iter.return_value = 'end'
@@ -255,6 +261,29 @@ class ChktexSchedulingTest(unittest.TestCase):
         self.assertEqual(len(glib.pending), 1)
         self.assertGreater(linter._generation, stale_generation)
 
+    def test_stale_result_is_rejected_before_touching_buffer(self):
+        glib = self.make_glib()
+        linter = self.load_linter(glib)
+        linter._generation = 2
+        old_issues = (Mock(),)
+
+        applied = linter._apply_results(1, old_issues)
+
+        self.assertFalse(applied)
+        self.assertEqual(linter.issues, ())
+        self.assertEqual(linter.messages, {})
+        linter.buffer.remove_tag.assert_not_called()
+        linter.document.add_change_code.assert_not_called()
+
+    def test_shutdown_rejects_pending_result(self):
+        glib = self.make_glib()
+        linter = self.load_linter(glib)
+        linter._is_shutdown = True
+        linter._generation = 1
+
+        self.assertFalse(linter._apply_results(1, (Mock(),)))
+        linter.buffer.remove_tag.assert_not_called()
+
     def test_explicit_recheck_cancels_pending_debounce(self):
         glib = self.make_glib()
         linter = self.load_linter(glib)
@@ -283,6 +312,137 @@ class ChktexSchedulingTest(unittest.TestCase):
         linter.on_settings_changed(
             linter.settings, ('view', 'chktex_enabled', True))
         linter._apply_settings.assert_not_called()
+
+
+class FakeChktexSwitch:
+    '''模拟 Adw.SwitchRow：值不变时不发 notify，handler 可阻塞/断开。'''
+
+    def __init__(self):
+        self.active = False
+        self.sensitive = True
+        self.handler_id = 7
+        self.callback = None
+        self.blocked = False
+        self.events = []
+
+    def connect(self, signal, callback, preference_name):
+        self.events.append('connect')
+        self.callback = callback
+        return self.handler_id
+
+    def disconnect(self, handler_id):
+        self.events.append('disconnect')
+        self.callback = None
+
+    def handler_block(self, handler_id):
+        self.blocked = True
+
+    def handler_unblock(self, handler_id):
+        self.blocked = False
+
+    def set_active(self, value):
+        self.events.append(('set_active', value))
+        if self.active == value:
+            return
+        self.active = value
+        if self.callback is not None and not self.blocked:
+            self.callback(self, None, 'chktex_enabled')
+
+    def get_active(self):
+        return self.active
+
+    def set_sensitive(self, value):
+        self.sensitive = value
+
+    def set_subtitle(self, text):
+        self.subtitle = text
+
+
+class ChktexPreferenceStateTest(unittest.TestCase):
+    '''抽取偏好页的三个轻量方法，覆盖开关连接顺序与重置写回。'''
+
+    @classmethod
+    def setUpClass(cls):
+        path = (Path(__file__).resolve().parents[2]
+                / 'setzer/dialogs/preferences/pages/page_editor.py')
+        tree = ast.parse(path.read_text(encoding='utf-8'))
+        cls.class_node = next(
+            node for node in tree.body
+            if isinstance(node, ast.ClassDef) and node.name == 'PageEditor')
+        cls.source_path = path
+
+    def load_page(self, available):
+        class_node = copy.deepcopy(self.class_node)
+        class_node.body = [
+            node for node in class_node.body
+            if isinstance(node, ast.FunctionDef) and node.name in {
+                '_connect_chktex_switch', 'refresh_external_state',
+                '_reset_chktex_preference',
+            }]
+        linter_class = Mock()
+        linter_class.is_available.return_value = available
+        namespace = {'ChktexLinter': linter_class, '_': lambda text: text}
+        module = ast.Module(body=[class_node], type_ignores=[])
+        ast.fix_missing_locations(module)
+        exec(compile(module, str(self.source_path), 'exec'), namespace)
+        page = namespace['PageEditor']()
+        page.view = types.SimpleNamespace(option_chktex=FakeChktexSwitch())
+        page._chktex_switch_handler_id = None
+        page.values = {'chktex_enabled': True}
+        page.set_value = Mock(side_effect=self._set_setting(page))
+        page.settings = types.SimpleNamespace(
+            get_value=lambda section, item: page.values[item],
+            set_value=page.set_value)
+
+        def on_switch_toggled(switch, pspec, preference_name):
+            page.settings.set_value(
+                'preferences', preference_name, switch.get_active())
+
+        page.on_switch_toggled = on_switch_toggled
+        return page
+
+    @staticmethod
+    def _set_setting(page):
+        def set_value(section, item, value):
+            page.values[item] = value
+        return set_value
+
+    def test_refresh_connects_before_restoring_saved_active_state(self):
+        page = self.load_page(available=True)
+        switch = page.view.option_chktex
+
+        page.refresh_external_state()
+
+        self.assertEqual(switch.events[0], 'connect')
+        self.assertIn(('set_active', True), switch.events[1:])
+        self.assertEqual(page.values['chktex_enabled'], True)
+        page.set_value.assert_called_once_with(
+            'preferences', 'chktex_enabled', True)
+
+    def test_reset_writes_false_even_when_switch_was_already_false(self):
+        page = self.load_page(available=False)
+        page.refresh_external_state()
+        switch = page.view.option_chktex
+        self.assertFalse(switch.active)
+        self.assertIsNone(page._chktex_switch_handler_id)
+        page.set_value.reset_mock()
+
+        page._reset_chktex_preference(False)
+
+        self.assertFalse(switch.active)
+        page.set_value.assert_called_once_with(
+            'preferences', 'chktex_enabled', False)
+
+    def test_reset_available_switch_does_not_double_write(self):
+        page = self.load_page(available=True)
+        page.refresh_external_state()
+        page.set_value.reset_mock()
+
+        page._reset_chktex_preference(False)
+
+        self.assertFalse(page.view.option_chktex.active)
+        page.set_value.assert_called_once_with(
+            'preferences', 'chktex_enabled', False)
 
 
 if __name__ == '__main__':
