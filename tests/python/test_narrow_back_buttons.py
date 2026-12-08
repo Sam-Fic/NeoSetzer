@@ -38,10 +38,10 @@ window_state，展开后按快照恢复——宽窗里没开过的侧栏不会�
 恢复内联。
 
 例外是「窄窗里打开的左侧抽屉」：它在窗口变宽到可平铺时应保持打开并
-直接转成内联（`left_keeps_open` / `left_drawer_was_open_on_expand`），
-不能被快照里的「宽窗关着」按掉——否则会出现又消失一下。展开时 Adw
-自动 show-sidebar 的闪烁由 `_apply_snapshot_visibility_immediately`
-在同一调用栈按快照处理。
+直接转成内联（`left_keeps_open` / `_left_drawer_is_open`），不能被
+快照里的「宽窗关着」按掉——否则会出现又消失一下。两个 split 都设了
+`pin-sidebar`，Adw 不会在展开时自动 show-sidebar；显隐完全由 presenter
+控制，`_apply_snapshot_visibility_immediately` 再按快照兜底隐藏。
 
 视图层只暴露按钮外观与显隐开关；显示时机由
 workspace_viewgtk._sync_preview_back_buttons 按 collapsed（以及右侧面板
@@ -207,15 +207,20 @@ class TestNarrowDrawerExits(unittest.TestCase):
         # 左侧单独让位折叠时只冻结侧栏偏好；右侧内联开关仍正常持久化。
         self.assertIn("set_pane_state_transient(True, side='sidebar')", presenter)
         self.assertIn("set_pane_state_transient(False, side='sidebar')", presenter)
-        # Adw 展开分栏会自动 show-sidebar；同一调用栈先按快照隐藏，避免闪帧。
+        # Adw 展开分栏不再自动 show-sidebar（pin）；同一调用栈仍按快照兜底。
         self.assertIn('def _apply_snapshot_visibility_immediately(', presenter)
         self.assertIn('_apply_snapshot_visibility_immediately()', presenter)
         # 窄窗里用户打开的左侧抽屉继续打开，随窗口变宽直接转内联，
         # 不能被「宽窗关着」的快照按掉。
         self.assertIn('left_keeps_open', presenter)
-        self.assertIn('left_drawer_was_open_on_expand', presenter)
-        self.assertIn('left_drawer_was_open_on_expand', WORKSPACE_VIEW.read_text(
-            encoding='utf-8'))
+        self.assertIn('_left_drawer_is_open', presenter)
+        # pin-sidebar 后折叠需补瞬时隐藏，避免覆盖态先露一帧再滑出。
+        self.assertIn('set_show_sidebar_immediately(', presenter)
+        workspace_view = WORKSPACE_VIEW.read_text(encoding='utf-8')
+        self.assertIn('self.preview_split.set_pin_sidebar(True)',
+                      workspace_view)
+        self.assertIn('self.sidebar_split.set_pin_sidebar(True)',
+                      workspace_view)
 
         workspace = (REPO / 'setzer/workspace/workspace.py').read_text(
             encoding='utf-8')

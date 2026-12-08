@@ -622,10 +622,10 @@ class WorkspacePresenter(object):
                                and active_document is not None
                                and active_document.is_buildable_document())
         if not self._left_drawer_is_open() and not sidebar_should_show:
-            animation_prefs.set_show_sidebar(
+            animation_prefs.set_show_sidebar_immediately(
                 self.main_window.sidebar_split, False)
         if not self._preview_help_should_show(show_preview, show_help):
-            animation_prefs.set_show_sidebar(
+            animation_prefs.set_show_sidebar_immediately(
                 self.main_window.preview_split, False)
 
     def _on_split_collapsed_changed(self, split, pspec):
@@ -648,7 +648,9 @@ class WorkspacePresenter(object):
             return
         if split.get_collapsed():
             self._enter_narrow_mode()
-            animation_prefs.set_show_sidebar(split, False)
+            # pin-sidebar 关掉了 Adw 折叠时的自动隐藏；这里补瞬时隐藏，
+            # 避免抽屉先以覆盖态露一帧再滑出。
+            animation_prefs.set_show_sidebar_immediately(split, False)
             self._sync_preview_toggle(False)
             return
         # 右栏展开的同一帧里，Adw 已自动显示了侧栏；快照要求关闭时先按住，
@@ -664,7 +666,7 @@ class WorkspacePresenter(object):
             # 的开关只代表临时查看，不能写回 window_state；右侧内联的
             # 开关不受影响，仍正常持久化。
             self.workspace.set_pane_state_transient(True, side='sidebar')
-            animation_prefs.set_show_sidebar(split, False)
+            animation_prefs.set_show_sidebar_immediately(split, False)
             self._sync_sidebar_toggle(False)
             return
         # 退出窄窗的恢复路径会稍后统一落显隐；不要提前按可能已被窄窗
@@ -769,7 +771,7 @@ class WorkspacePresenter(object):
             # 抽屉盖到编辑器上；用户点按钮时才显示。让位期间侧栏抽屉仍是
             # 临时层，继续冻结侧栏偏好（finally 里已一并关闭）。
             self.workspace.set_pane_state_transient(True, side='sidebar')
-            animation_prefs.set_show_sidebar(sidebar_split, False)
+            animation_prefs.set_show_sidebar_immediately(sidebar_split, False)
         else:
             self.update_sidebar_visibility()
         self.update_preview_help_visibility()

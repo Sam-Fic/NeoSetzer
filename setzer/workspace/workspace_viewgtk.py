@@ -112,11 +112,6 @@ class MainWindow(Adw.ApplicationWindow):
         self._left_min_width = 0
         self._panel_min_width = 0
         self._left_collapse_idle = None
-        # 左侧抽屉在折叠态下是否处于打开状态。Adw 展开时会自动把
-        # show-sidebar 置回 True，展开回调里已无法区分「用户本来是开着的」
-        # 和「Adw 自动显示」；在 set_collapsed(False) 之前抓一份给 presenter，
-        # 让「覆盖态→平铺态」保持打开而不是先弹出再消失。
-        self.left_drawer_was_open_on_expand = False
 
     def create_widgets(self):
         self.shortcutsbar = shortcutsbar_view.ShortcutsBar()
@@ -240,6 +235,12 @@ class MainWindow(Adw.ApplicationWindow):
         # 宽度也可由偏好设置外观页滑杆调整，notify 回调负责持久化。
         # 窄窗口下由下方 breakpoint 折叠为浮层抽屉，热区随之禁用。
         self.preview_split = Adw.OverlaySplitView()
+        # 显隐完全由 presenter 管理。默认行为是 collapsed 变化时自动
+        # show/hide 侧栏；展开时自动 show 会让「宽窗本来关着的侧栏」在
+        # 覆盖→平铺瞬间先出现再被恢复流程收起（缩放窗口闪一帧）。pin 之后
+        # 只有显式 set_show_sidebar 才改变显隐；点外部/Esc/手势仍走
+        # show-sidebar，不受影响。
+        self.preview_split.set_pin_sidebar(True)
         self.preview_split.set_content(self.document_stack_overlay)
         # 热区作为 sidebar overlay 浮在预览/帮助内容左缘，不参与宽度测量，
         # 因而不会改变 preview_help_stack 原本的自然宽度与布局。
@@ -290,6 +291,9 @@ class MainWindow(Adw.ApplicationWindow):
         # Adw 本身没有可拖拽分隔条；sidebar_resize_handle 放在内容 overlay
         # 左缘，拖动时修改 sidebar-width-fraction，偏好页滑杆仍可精确调整。
         self.sidebar_split = Adw.OverlaySplitView()
+        # 同 preview_split：显隐由 presenter 控制，避免 Adw 在展开时自动
+        # show-sidebar，导致宽窗里关着的左栏在缩放时闪一下。
+        self.sidebar_split.set_pin_sidebar(True)
         self.sidebar_split.set_sidebar(self.sidebar)
         self.sidebar_split.set_content(self.preview_paned_overlay)
         self.sidebar_split.set_min_sidebar_width(1)
@@ -1190,10 +1194,6 @@ class MainWindow(Adw.ApplicationWindow):
             self.sidebar_split.set_max_sidebar_width(
                 SIDEBAR_NARROW_MAX_WIDTH)
         else:
-            # 记录展开前抽屉是否由用户打开：Adw 展开时会自动 show，
-            # presenter 需要靠它在「覆盖态→平铺态」时保持打开。
-            self.left_drawer_was_open_on_expand = bool(
-                self.sidebar_split.get_show_sidebar())
             self.sidebar_split.set_max_sidebar_width(4000)
             self.sidebar_split.set_collapsed(False)
 
