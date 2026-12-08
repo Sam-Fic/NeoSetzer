@@ -25,6 +25,7 @@ from gi.repository import Gtk, Gio, GLib, Adw
 import os.path
 
 from setzer.app.service_locator import ServiceLocator
+from setzer.helpers.path import ensure_save_extension, make_default_save_name
 
 
 class SaveDocumentDialog(object):
@@ -46,22 +47,18 @@ class SaveDocumentDialog(object):
     def setup(self):
         self.view = Gtk.FileDialog()
         self.view.set_modal(True)
-        self.view.set_title(_('Save document'))
+        self.view.set_title(_('Save Document'))
 
         pathname = self.document.get_filename()
         if pathname != None:
             self.view.set_initial_name(os.path.basename(pathname))
             self.view.set_initial_folder(Gio.File.new_for_path(self.document.get_dirname()))
         else:
-            if self.document.get_document_type() == 'latex':
-                ending = '.tex'
-            elif self.document.get_document_type() == 'bibtex':
-                ending = '.bib'
-            elif self.document.get_document_type() == 'typst':
-                ending = '.typ'
-            else:
-                ending = ''
-            self.view.set_initial_name(ending)
+            # 不能只给 ".tex"：GTK 保存框会选中最后一个点之前的基名，纯扩展名
+            # 没有基名可选，用户一打字就把 .tex 覆盖掉。
+            self.view.set_initial_name(make_default_save_name(
+                self.document.get_displayname(),
+                self.document.get_document_type()))
 
     def dialog_process_response(self, dialog, result):
         try:
@@ -71,7 +68,8 @@ class SaveDocumentDialog(object):
             pass
         else:
             if file != None:
-                filename = file.get_path()
+                filename = ensure_save_extension(
+                    file.get_path(), self.document.get_document_type())
                 self.document.set_filename(filename)
                 if self.document.save_to_disk(show_toast=False):
                     self.workspace.update_recently_opened_document(filename)
