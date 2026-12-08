@@ -145,8 +145,9 @@ class Search(Observable):
             return None
         if start_mark.get_deleted() or end_mark.get_deleted():
             return None
-        start_offset = start_mark.get_iter().get_offset()
-        end_offset = end_mark.get_iter().get_offset()
+        buffer = self.document.source_buffer
+        start_offset = buffer.get_iter_at_mark(start_mark).get_offset()
+        end_offset = buffer.get_iter_at_mark(end_mark).get_offset()
         if start_offset >= end_offset:
             return None
         return (start_offset, end_offset)

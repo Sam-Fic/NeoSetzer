@@ -2327,7 +2327,14 @@ Start writing here.
 
         无附加光标时返回 False：裸 Escape 还有其他用途（如关闭弹窗、
         取消补全），不能无条件吞掉。
+
+        必须过 _mc_enabled：ShortcutControllerDocument 挂在 source_view 的
+        CAPTURE 相位且晚于 document_controller 的 key_controller 挂载，同相位
+        按挂载逆序执行，本动作因此先于 on_keypress 看到 Escape——不门控就会
+        架空「Escape clears extra cursors」子开关。
         """
+        if not self._mc_enabled('multicursor_escape_clear'):
+            return False
         mc = self._get_active_multicursor()
         if mc is None:
             return False

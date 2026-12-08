@@ -334,6 +334,11 @@ class MultiCursor(object):
         settings.set_case_sensitive(False)
         settings.set_at_word_boundaries(False)
         settings.set_regex_enabled(False)
+        # 必须显式关掉：两个调用方都自己实现绕回（select_next_occurrence
+        # 手工回退到 buffer 起点），若 forward() 按默认的 wrap-around 自行
+        # 绕回，select_all_occurrences 的 while True 会反复拿到已经建过光标
+        # 的匹配，永远不结束。
+        settings.set_wrap_around(False)
         return self._search_context
 
     def select_next_occurrence(self):
@@ -432,10 +437,10 @@ class MultiCursor(object):
                 # Add as additional selection
                 self.add_cursor_with_selection(match_start, match_end)
 
-            # Move past this match
+            # 从 match_end 继续，而不是跳过一个字符：紧邻的匹配（"foofoo"）
+            # 恰好从上一个匹配的末尾开始，多跳一个字符就会漏掉它。
+            # 正则已关闭，不存在零长度匹配，故 match_end 严格递增、循环必然终止。
             search_iter = match_end.copy()
-            if not search_iter.forward_char():
-                break
 
         return primary_set
 
