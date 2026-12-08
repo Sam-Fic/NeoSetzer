@@ -630,7 +630,7 @@ class QuietErrorFeedbackTest(unittest.TestCase):
         fns._notify_auto_build_error(build_system, 'interpreter_missing')
         toast.show.assert_called_once()
         self.assertEqual(toast.show.call_args.args[0],
-                         'LaTeX Interpreter is missing.')
+                         'LaTeX Interpreter is missing')
 
 
 if __name__ == '__main__':

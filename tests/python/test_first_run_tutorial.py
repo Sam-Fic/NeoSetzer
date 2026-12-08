@@ -82,7 +82,7 @@ class FirstRunTutorialContentTest(unittest.TestCase):
         self.assertIn('Use {shortcut} to save and build. The PDF opens in the '
                       'preview panel, where you can inspect the result.', messages)
         self.assertIn('Use {shortcut} to search and run application commands '
-                      'when you do not remember where an action is located.', messages)
+                      'when you do not remember where an action is located', messages)
 
 
 class FirstRunTutorialStartupOrderTest(unittest.TestCase):

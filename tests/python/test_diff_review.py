@@ -709,7 +709,7 @@ class DiffPreferencePlacementTest(unittest.TestCase):
         source = self.read(self.PRESENTER)
         self.assertEqual(
             source.count(
-                'Diff is turned off in Preferences → General → Preview.'), 4)
+                'Diff is turned off in Preferences → General → Preview'), 4)
         self.assertNotIn('Preferences → General → AI Settings.', source)
 
     def test_disabling_diff_disables_entry_points(self):
