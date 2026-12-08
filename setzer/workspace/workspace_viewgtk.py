@@ -32,10 +32,16 @@ import setzer.workspace.preview_panel.preview_panel_viewgtk as preview_panel_vie
 import setzer.workspace.help_panel.help_panel_viewgtk as help_panel_view
 import setzer.workspace.sidebar.sidebar_viewgtk as sidebar_view
 import setzer.workspace.welcome_screen.welcome_screen_viewgtk as welcome_screen_view
+import setzer.workspace.build_log.build_log_placement as build_log_placement
 from setzer.widgets.split_resize_handle import SplitResizeHandle
+from setzer.widgets.panel_back_button import create_panel_back_button
 from setzer.helpers.split_widths import (
     SIDEBAR_MIN_FRACTION, SIDEBAR_MAX_FRACTION,
+    SIDEBAR_NARROW_MAX_WIDTH,
     PREVIEW_MIN_FRACTION, PREVIEW_MAX_FRACTION,
+    WINDOW_MIN_WIDTH,
+    left_sidebar_should_collapse,
+    narrow_layout_threshold,
 )
 
 
@@ -66,8 +72,9 @@ class MainWindow(Adw.ApplicationWindow):
 
         self.app = app
         # 设置最小宽度：使用 breakpoint（窄窗口折叠侧边栏）时 Adw 要求窗口有
-        # width-request，否则会告警。360 为 libadwaita 惯用的窄窗口下限。
-        self.set_size_request(360, 550)
+        # width-request，否则会告警。同时作为整窗下限，保证窄到折叠后单栏
+        # 编辑器仍能正常显示（见 WINDOW_MIN_WIDTH 的取值理由）。
+        self.set_size_request(WINDOW_MIN_WIDTH, 550)
 
         self.popoverlay = Gtk.Overlay()
         # ToastOverlay 包裹整个窗口内容，供全局 toast 通知使用
@@ -100,6 +107,16 @@ class MainWindow(Adw.ApplicationWindow):
         # _refresh_adaptive_widths / _watch_display_metrics）。
         self._adaptive_width_idle = None
         self._adaptive_width_settings_handlers = list()
+        # 最近一次实测的最小宽度。do_size_allocate 每帧用它判断左侧栏是否
+        # 需要让位为覆盖抽屉（见 _update_left_collapse），避免每帧重新测量。
+        self._left_min_width = 0
+        self._panel_min_width = 0
+        self._left_collapse_idle = None
+        # 左侧抽屉在折叠态下是否处于打开状态。Adw 展开时会自动把
+        # show-sidebar 置回 True，展开回调里已无法区分「用户本来是开着的」
+        # 和「Adw 自动显示」；在 set_collapsed(False) 之前抓一份给 presenter，
+        # 让「覆盖态→平铺态」保持打开而不是先弹出再消失。
+        self.left_drawer_was_open_on_expand = False
 
     def create_widgets(self):
         self.shortcutsbar = shortcutsbar_view.ShortcutsBar()
@@ -192,11 +209,9 @@ class MainWindow(Adw.ApplicationWindow):
         self.document_stack_overlay = HeaderbarHostOverlay()
         self.document_stack_overlay.set_child(self.document_stack_wrapper)
 
-        # Pass-10: build_log 从底部嵌入式 Gtk.Paned 改为 Adw.Dialog 弹窗
-        # （BuildLogDialog），不再常驻 widget tree。原 build_log_paned（纵向
-        # Gtk.Paned，编辑器在上、build_log 在下）整体移除，preview_paned 直接
-        # 以 document_stack_overlay 为 start_child。build_log 实例由 workspace
-        # 持有（workspace.py:80），按需 present/close。
+        # Build Log 面板的编辑器宿主不再是列级控件：每个 DocumentView 在
+        # 自己的 .editor-card 内部提供一个 AdwBottomSheet，placement 随活动
+        # 文档切换搬运同一个面板（右栏可见时改用预览列宿主）。
         self.preview_panel = preview_panel_view.PreviewPanelView()
 
         self.help_panel = help_panel_view.HelpPanelView()
@@ -228,12 +243,18 @@ class MainWindow(Adw.ApplicationWindow):
         self.preview_split.set_content(self.document_stack_overlay)
         # 热区作为 sidebar overlay 浮在预览/帮助内容左缘，不参与宽度测量，
         # 因而不会改变 preview_help_stack 原本的自然宽度与布局。
+        # Build Log 底部宿主已移进 PreviewPanelView 的预览内容区（只在
+        # PDF 卡片范围内覆盖，见 preview_panel_viewgtk.content_frame）；
+        # 这里只把它暴露给 placement，并让副栏直接承载 preview_help_stack。
+        self.build_log_preview_host = self.preview_panel.build_log_host
         self.preview_sidebar_overlay = Gtk.Overlay()
         self.preview_sidebar_overlay.set_child(self.preview_help_stack)
         self.preview_split.set_sidebar(self.preview_sidebar_overlay)
         self.preview_split.set_sidebar_position(Gtk.PackType.END)  # 预览在右侧
         # min/max 保持宽松；实际拖动范围由 SplitResizeHandle 与偏好滑杆共同
-        # 限制，Adw 仍按子内容最小宽度做最终分配钳制。
+        # 限制，Adw 仍按子内容最小宽度做最终分配钳制。单位用 PX：下面的
+        # min-sidebar-width 来自工具栏实测像素，不能按 SP 再乘一次文本缩放。
+        self.preview_split.set_sidebar_width_unit(Adw.LengthUnit.PX)
         self.preview_split.set_min_sidebar_width(1)
         self.preview_split.set_max_sidebar_width(4000)
         self.preview_split.set_sidebar_width_fraction(0.5)
@@ -241,6 +262,14 @@ class MainWindow(Adw.ApplicationWindow):
         self.help_window_controls = self._create_panel_window_controls()
         self.preview_panel.toolbar.append(self.preview_window_controls)
         self.help_panel.toolbar.append(self.help_window_controls)
+        # 右栏回退按钮：预览/帮助抽屉保留全宽（表格/PDF 需要空间），抽屉盖住
+        # 标题栏时用面板工具栏行首的返回按钮退出。预览放在 page spinner
+        # 之前，帮助放在导航按钮之前；宽窗（inline 侧栏）由
+        # _sync_preview_back_buttons 隐藏。
+        self.preview_back_button = create_panel_back_button()
+        self.preview_panel.toolbar.prepend(self.preview_back_button)
+        self.help_back_button = create_panel_back_button()
+        self.help_panel.toolbar.prepend(self.help_back_button)
         self.preview_split.connect(
             'notify::show-sidebar', self._on_panel_window_controls_changed)
         self.preview_help_stack.connect(
@@ -256,7 +285,7 @@ class MainWindow(Adw.ApplicationWindow):
 
         # sidebar_split: Adw.OverlaySplitView —— 原生可折叠侧边栏。
         # 宽窗口：侧边栏内联（与内容并排，等价原 Gtk.Paned 行为）；
-        # 窄窗口（<700px breakpoint）：侧边栏折叠为浮层抽屉。
+        # 窄窗口（三栏平铺阈值以下，动态计算）：侧边栏折叠为浮层抽屉。
         # sidebar 为 Sidebar(Gtk.Stack)，含 symbols / document_structure 两页，共享同一抽屉。
         # Adw 本身没有可拖拽分隔条；sidebar_resize_handle 放在内容 overlay
         # 左缘，拖动时修改 sidebar-width-fraction，偏好页滑杆仍可精确调整。
@@ -273,6 +302,17 @@ class MainWindow(Adw.ApplicationWindow):
             SIDEBAR_MIN_FRACTION, SIDEBAR_MAX_FRACTION)
         self.preview_paned_overlay.add_overlay(self.sidebar_resize_handle)
         self.preview_paned_overlay.set_measure_overlay(self.sidebar_resize_handle, False)
+
+        # 预览/帮助抽屉的返回按钮显隐：collapsed 由 breakpoint 驱动；面板还
+        # 可能被临时迁出 stack（演示层 / 独立预览窗口），栈页切换也会改变
+        # "哪个面板的工具栏正在显示"，三者都要重算。
+        self.preview_split.connect(
+            'notify::collapsed', self._sync_preview_back_buttons)
+        self.preview_help_stack.connect(
+            'notify::visible-child-name', self._sync_preview_back_buttons)
+        self.preview_panel.connect(
+            'notify::root', self._sync_preview_back_buttons)
+        self._sync_preview_back_buttons()
 
         self.welcome_screen = welcome_screen_view.WelcomeScreenView()
 
@@ -327,6 +367,10 @@ class MainWindow(Adw.ApplicationWindow):
         # Gtk.Overlay 默认不测量 overlay 子件；只取标题栏的 minimum width，
         # 长文件名/目录不会进入下限（省略仍由 Adw.WindowTitle 负责）。
         self.document_stack_overlay.set_measure_overlay(self.headerbar.widget, True)
+
+        # Build Log 面板宿主选择与 reparent。created after all split views /
+        # stacks exist; the panel itself is attached later by BuildLog.__init__.
+        self.build_log_placement = build_log_placement.BuildLogPlacement(self)
 
         # 全屏模式下 headerbar 是浮层，默认隐藏；鼠标移到顶部边缘时弹出。
         # 对带下拉气泡（popover）的按钮（汉堡菜单），点击后
@@ -434,28 +478,30 @@ class MainWindow(Adw.ApplicationWindow):
         self.drop_label.set_vexpand(True)
         self.drop_label.set_valign(Gtk.Align.CENTER)
         self.drop_label.set_halign(Gtk.Align.CENTER)
-        self.drop_label.set_text(_('Drop to open file'))
+        self.drop_label.set_text(_('Drop to Open File'))
         self.drop_highlight.append(self.drop_label)
         # 初始挂到 document_stack_overlay，与 headerbar 初始位置一致（_headerbar_in_welcome=False）；
         # 欢迎模式下 reparent_headerbar(True) 会把 headerbar 与浮层一并迁到 welcome_overlay。
         self.document_stack_overlay.add_overlay(self.drop_highlight)
         self._drop_highlight_in_welcome = False
 
-        # 窄窗口（<700px）自动把侧边栏与预览侧栏折叠为浮层抽屉
-        # （Adw.OverlaySplitView 的 collapsed 属性）。两者同款控件、同一 breakpoint，
-        # 行为一致：宽窗 inline 推挤，窄窗 overlay drawer（自带 backdrop + 点击外部关闭）。
+        # 窄窗口自动把侧边栏与预览侧栏折叠为浮层抽屉（Adw.OverlaySplitView
+        # 的 collapsed 属性）。阈值不是固定像素，而是三栏平铺所需的最小总宽
+        # （左栏最小 + 编辑器列最小 + 右栏最小）；_refresh_adaptive_widths
+        # 实测后再 set_condition 更新，字体/DPI/缩放变大就提前折叠，不在
+        # "其实已塞不下三栏"的宽度上继续挤压三列。
+        # 两者同款控件、同一 breakpoint，但退出方式不同：
+        #   - 左栏抽屉限宽 320sp，抽屉外始终留出可点击的"外部"（点击收起）；
+        #   - 右栏预览/帮助保留全宽（表格/PDF 需要空间），靠工具栏行首的
+        #     返回按钮退出（抽屉可能盖满整窗，没有可点的外部）。
         # preview_split 之前显式保持 collapsed=False，导致窄窗时预览（min 300px）inline
         # 挤死编辑器（360px 窗口下编辑器仅剩 ~60px）。折叠为 drawer 后编辑器不再被挤，
         # 预览按需打开（preview_toggle / Shift+F9），与 sidebar 行为对称。
         # collapsed 属性 presenter 从不触碰（只调 set_show_sidebar），add_setter 无冲突。
-        sidebar_breakpoint = Adw.Breakpoint.new(
-            Adw.BreakpointCondition.new_length(Adw.BreakpointConditionLengthType.MAX_WIDTH, 700, Adw.LengthUnit.PX))
-        sidebar_breakpoint.add_setter(self.sidebar_split, 'collapsed', True)
-        sidebar_breakpoint.add_setter(self.preview_split, 'collapsed', True)
-        # 暴露 narrow breakpoint 引用供 headerbar presenter 比较
-        # （notify::current-breakpoint 触发 compact 模式切换）。
-        self.narrow_breakpoint = sidebar_breakpoint
-        self.add_breakpoint(sidebar_breakpoint)
+        # 700 只是样式测量完成前的占位；首个 idle 会换成实测的三栏总宽。
+        self.narrow_breakpoint = self._build_narrow_breakpoint(700)
+        self._narrow_breakpoint_width = 700
+        self.add_breakpoint(self.narrow_breakpoint)
         # 注意：shortcutsbar overflow 现在由 _NoNaturalWidthLayout.do_allocate
         # 连续测量后动态计算（每像素自适应），不再用 Adw.Breakpoint 阶梯。
         # 钩子必须挂在 layout manager 上：widget 设置了 layout manager 后，
@@ -699,16 +745,16 @@ class MainWindow(Adw.ApplicationWindow):
         files = self._extract_drop_files(target.get_value())
         if not files:
             # preload 尚未拿到文件列表，保持中性提示，避免误闪「无法打开」
-            self.drop_label.set_text(_('Drop to open file'))
+            self.drop_label.set_text(_('Drop to Open File'))
             self.drop_highlight.remove_css_class('drop-reject')
             return
         count = sum(1 for f in files if self._is_acceptable_file(f))
         if count > 1:
             self.drop_label.set_text(_('Will open {count} files').format(count=count))
         elif count == 1:
-            self.drop_label.set_text(_('Drop to open file'))
+            self.drop_label.set_text(_('Drop to Open File'))
         else:
-            self.drop_label.set_text(_('Cannot open this file type'))
+            self.drop_label.set_text(_('Cannot Open This File Type'))
         # 同步描边：有可接受文件→强调色；全不可接受→红色禁止样式
         if count > 0:
             self.drop_highlight.remove_css_class('drop-reject')
@@ -904,11 +950,53 @@ class MainWindow(Adw.ApplicationWindow):
         # set_show_end_title_buttons(False) 会移除 Adw 自动创建的控件；
         # 恢复 True 时由 Adw 按当前分栏状态决定是否重建，不触碰内部子件。
         self.headerbar.widget.set_show_end_title_buttons(not panel_active)
+        # 右栏显隐会改变左侧栏是否需要让位（left_sidebar_should_collapse），
+        # 也会改变工具栏实际包含的窗口按钮，顺带重测一次。
+        self._schedule_left_collapse()
+        self._schedule_adaptive_widths()
+
+    def _sync_preview_back_buttons(self, *args):
+        '''同步右侧预览/帮助抽屉工具栏行首返回按钮的显隐。
+
+        preview_split 折叠（窄窗 breakpoint）时，右栏以覆盖内容区的浮层
+        抽屉出现，标题栏里的侧栏开关被挡住；预览/帮助的工具栏行首返回
+        按钮是抽屉里唯一可见的退出入口。宽窗 inline 侧栏不需要，隐藏后
+        也不参与工具栏最小宽度测量。
+
+        只看 collapsed、不看 show-sidebar：抽屉收起动画期间按钮保持可见，
+        避免它在滑动途中突然消失导致工具栏控件跳位；抽屉收起后整块侧栏
+        未映射，按钮自然不可见也点不到。
+
+        预览与帮助共用同一 stack，面板还可能被临时迁出（演示层 / 独立
+        预览窗口），因此只有仍挂在 stack 里、且正是当前显示页的那块面板
+        才显示返回按钮。
+        '''
+        collapsed = self.preview_split.get_collapsed()
+        # 折叠为全宽抽屉时立刻解除 min-sidebar-width，避免首帧仍按内联
+        # 最小宽把抽屉撑出窗口；展开时先恢复到已测值（随后 idle 再精测）。
+        self.preview_split.set_min_sidebar_width(
+            1 if collapsed else max(1, self._panel_min_width))
+        preview_in_stack = (self.preview_panel.get_parent()
+                            is self.preview_help_stack)
+        visible_page = self.preview_help_stack.get_visible_child_name()
+        self.preview_back_button.set_visible(
+            collapsed and preview_in_stack and visible_page == 'preview')
+        self.help_back_button.set_visible(
+            collapsed and visible_page == 'help')
+        # 返回按钮显隐会改变工具栏最小宽度（侧栏宽度下限来自该测量），
+        # 因此顺带重测一次三栏下限。set_size_request 只在值变化时写入，
+        # 不会与布局通知形成循环。
+        self._schedule_adaptive_widths()
 
     def do_size_allocate(self, width, height, baseline):
         Adw.ApplicationWindow.do_size_allocate(self, width, height, baseline)
+        placement = getattr(self, 'build_log_placement', None)
+        if placement is not None:
+            placement.update_height_budget()
 
         self._sync_headerbar_content_insets()
+        # 不在 allocate 内直接改 collapsed（会 queue_resize）；合并到 idle。
+        self._schedule_left_collapse()
 
     def _sync_headerbar_content_insets(self):
         '''按标题栏实际高度设置编辑器/欢迎页顶部留白。
@@ -963,22 +1051,175 @@ class MainWindow(Adw.ApplicationWindow):
             return
         self._adaptive_width_idle = GLib.idle_add(self._refresh_adaptive_widths)
 
+    def _schedule_left_collapse(self):
+        '''合并到 idle 再改侧栏 collapsed，避免在 allocate 内 queue_resize。'''
+        if self._left_collapse_idle is not None:
+            return
+        self._left_collapse_idle = GLib.idle_add(self._do_update_left_collapse)
+
+    def _do_update_left_collapse(self):
+        self._left_collapse_idle = None
+        self._update_left_collapse()
+        return False
+
+    def _build_narrow_breakpoint(self, max_width):
+        '''创建窄窗折叠 breakpoint：只负责右侧预览/帮助的折叠。
+
+        左侧栏的折叠状态由 _update_left_collapse 动态决定：它比右侧更早
+        让位成覆盖抽屉（见 left_sidebar_should_collapse），不能和右侧共用
+        同一个 setter。抽屉限宽也随折叠状态在 _update_left_collapse 里
+        设置，而不是作为 breakpoint setter。
+        '''
+        breakpoint = Adw.Breakpoint.new(
+            Adw.BreakpointCondition.new_length(
+                Adw.BreakpointConditionLengthType.MAX_WIDTH,
+                max_width, Adw.LengthUnit.PX))
+        breakpoint.add_setter(self.preview_split, 'collapsed', True)
+        return breakpoint
+
+    def _update_narrow_breakpoint(self, max_width):
+        '''把折叠阈值更新为实测的「三栏平铺最小总宽」。
+
+        Adw.Breakpoint:condition 可写，AdwBreakpointBin 监听 notify::condition
+        后会重新判定；不必 remove/add breakpoint，也就不会把 collapsed /
+        max-sidebar-width 临时还原成未应用值造成闪烁。阈值不变时直接跳过。
+        '''
+        max_width = max(0, int(round(max_width)))
+        # 折叠期间阈值绝不能降到当前窗口宽以下：一次测量抖动（例如折叠
+        # 后窗口按钮换到标题栏、工具栏变窄）就会让 breakpoint 立刻判定
+        # “可以展开”，把右栏闪一下又收回。留出与左侧相同的死区。
+        if (self.preview_split.get_collapsed()
+                and self.get_width() > 0):
+            max_width = max(max_width, self.get_width() + 16)
+        if max_width == self._narrow_breakpoint_width:
+            return
+        # 折叠状态会改变工具栏里可见的按钮（返回按钮/窗口按钮），实测值
+        # 可能相差几像素；阈值只有变化超过死区才更新，否则在边界上拖动
+        # 窗口时会让 breakpoint 反复应用/回退，表现为右栏闪一下。
+        if (self._narrow_breakpoint_width > 0
+                and abs(max_width - self._narrow_breakpoint_width) < 16):
+            return
+        self.narrow_breakpoint.set_condition(
+            Adw.BreakpointCondition.new_length(
+                Adw.BreakpointConditionLengthType.MAX_WIDTH,
+                max_width, Adw.LengthUnit.PX))
+        self._narrow_breakpoint_width = max_width
+
     def _refresh_adaptive_widths(self):
-        '''按顶部工具栏的最小宽度更新左右栏宽度下限。
+        '''按顶部工具栏的最小宽度更新左右栏下限、折叠阈值与左侧让位。
 
         左栏取各页工具栏最大值；右栏预览与帮助取同一个值，避免切页时
-        下限跳变。中间列下限由标题栏的 measure-overlay 与 DocumentView
-        的 200px 兜底共同决定，这里不写死像素。
+        下限跳变。右栏最小宽另按折叠状态无关的最坏情况计（见
+        _measure_panel_threshold_width），既用于 breakpoint 阈值，也写进
+        preview_split 的 min-sidebar-width（PX）——Adw 会按它把侧栏放宽，
+        即使 fraction 分配更窄，也不会把右栏工具栏/PDF 压到裁切。
+
+        左侧栏的折叠状态不交给 breakpoint：右侧内联时它要更积极让位，
+        见 _update_left_collapse。
         '''
         self._adaptive_width_idle = None
-        self._request_min_width(
-            self.sidebar, self.sidebar.measure_minimum_width())
-        panel_width = max(
-            self._measure_toolbar_width(self.preview_panel.toolbar),
-            self._measure_toolbar_width(self.help_panel.toolbar))
-        self._request_min_width(self.preview_panel, panel_width)
+        left_width = self.sidebar.measure_minimum_width()
+        self._request_min_width(self.sidebar, left_width)
+        preview_in_stack = (self.preview_panel.get_parent()
+                            is self.preview_help_stack)
+        preview_width = (self._measure_toolbar_width(self.preview_panel.toolbar)
+                         if preview_in_stack else 0)
+        help_width = self._measure_toolbar_width(self.help_panel.toolbar)
+        panel_width = max(preview_width, help_width)
+        if preview_in_stack:
+            self._request_min_width(self.preview_panel, panel_width)
+        else:
+            # 预览弹出独立窗口：主窗口右栏只剩帮助，独立窗口有自身默认尺寸，
+            # 不继承主窗口侧栏的最坏情况下限。
+            if self.preview_panel.get_size_request()[0] != -1:
+                self.preview_panel.set_size_request(-1, -1)
         self._request_min_width(self.help_panel, panel_width)
+        threshold_panel_width = self._measure_panel_threshold_width(
+            preview_width, help_width)
+        self._left_min_width = left_width
+        self._panel_min_width = threshold_panel_width
+        if threshold_panel_width > 0:
+            # 折叠为全宽抽屉时不设下限（窗口可能比工具栏还窄，不能把
+            # 抽屉撑出窗口）；内联时强制侧栏至少容得下完整工具栏。
+            self.preview_split.set_min_sidebar_width(
+                1 if self.preview_split.get_collapsed()
+                else threshold_panel_width)
+        # 测量失败（启动早期还没有页面 / 工具栏未就绪）时保持占位阈值，
+        # 不让 0 下限把折叠阈值拉到窗口最小值。
+        if left_width > 0 and threshold_panel_width > 0:
+            self._update_narrow_breakpoint(
+                narrow_layout_threshold(left_width, threshold_panel_width))
+        self._update_left_collapse()
         return False
+
+    def _update_left_collapse(self, window_width=None):
+        '''按当前窗口宽度决定左侧栏是否折叠为覆盖抽屉（让位给右侧）。
+
+        右侧预览/帮助内联时，左侧栏比右侧更积极让位：保留左侧若会让
+        编辑器低于 WINDOW_MIN_WIDTH 的可用宽度，就把左侧收成限宽抽屉；
+        窄到连三栏最低配置都放不下时，左侧也折叠（右侧由 breakpoint 折叠）。
+        '''
+        if window_width is None:
+            window_width = self.get_width()
+        if (window_width <= 0 or self._left_min_width <= 0
+                or self._panel_min_width <= 0):
+            return
+        right_inline = (self.preview_split.get_show_sidebar()
+                        and not self.preview_split.get_collapsed())
+        left_preferred = round(
+            window_width * self.sidebar_split.get_sidebar_width_fraction())
+        # 阈值附近留死区：折叠/展开会改变窗口按钮归属，实测最小宽有几像素
+        # 差；当前内联时要求明确低于阈值才折叠，当前折叠时要求明确高于
+        # 阈值才展开，避免拖动窗口时左栏在边界反复出现/消失。
+        currently_collapsed = self.sidebar_split.get_collapsed()
+        # 死区略大于 breakpoint 的 16px：右侧 breakpoint 的阈值可能因
+        # 测量死区暂时偏高，右栏先折叠时左侧若立刻展开就会“闪一下”。
+        margin = 24
+        probe_width = (window_width - margin if currently_collapsed
+                       else window_width + margin)
+        collapsed = left_sidebar_should_collapse(
+            probe_width, self._left_min_width, self._panel_min_width,
+            right_inline, left_preferred_width=left_preferred)
+        if self.sidebar_split.get_collapsed() == collapsed:
+            return
+        # 折叠后再收窄 max-sidebar-width：Adw 折叠时忽略 fraction、使用
+        # max-sidebar-width，不收回抽屉会铺满整窗；展开前先还原 4000，
+        # 避免 fraction 分配被抽屉上限钳住。
+        if collapsed:
+            self.sidebar_split.set_collapsed(True)
+            self.sidebar_split.set_max_sidebar_width(
+                SIDEBAR_NARROW_MAX_WIDTH)
+        else:
+            # 记录展开前抽屉是否由用户打开：Adw 展开时会自动 show，
+            # presenter 需要靠它在「覆盖态→平铺态」时保持打开。
+            self.left_drawer_was_open_on_expand = bool(
+                self.sidebar_split.get_show_sidebar())
+            self.sidebar_split.set_max_sidebar_width(4000)
+            self.sidebar_split.set_collapsed(False)
+
+    def _measure_panel_threshold_width(self, preview_width, help_width):
+        '''右栏在「三栏平铺」判定中要预留的最小宽度（与折叠状态无关）。
+
+        返回按钮与窗口控制按钮随 collapsed / show-sidebar 显隐；若阈值
+        直接取当前 measure 结果，折叠边界会随按钮显隐变化而在两档之间
+        来回抖动。这里把当前不可见的选项按自身最小宽度补进去，使折叠与
+        展开两种状态算出同一个值（代价是约一个返回按钮的保守量）。
+        预览面板弹出独立窗口时它已不在右栏里，只按帮助页计算。
+        '''
+        back_width = self._measure_toolbar_width(self.preview_back_button)
+        controls_width = max(
+            self._measure_toolbar_width(self.preview_window_controls),
+            self._measure_toolbar_width(self.help_window_controls))
+        if self.preview_panel.get_parent() is self.preview_help_stack:
+            if not self.preview_back_button.get_visible():
+                preview_width += back_width
+            if not self.preview_window_controls.get_visible():
+                preview_width += controls_width
+        if not self.help_back_button.get_visible():
+            help_width += back_width
+        if not self.help_window_controls.get_visible():
+            help_width += controls_width
+        return max(preview_width, help_width)
 
     @staticmethod
     def _measure_toolbar_width(toolbar):
@@ -999,6 +1240,9 @@ class MainWindow(Adw.ApplicationWindow):
         if self._adaptive_width_idle is not None:
             GLib.Source.remove(self._adaptive_width_idle)
             self._adaptive_width_idle = None
+        if self._left_collapse_idle is not None:
+            GLib.Source.remove(self._left_collapse_idle)
+            self._left_collapse_idle = None
         # 淡变回调可能引用 presenter/已销毁控件；窗口销毁时直接取消。
         animation_prefs.cancel_fade(self.preview_presentation_surface)
         animation_prefs.cancel_fade(self.preview_panel)
@@ -1052,6 +1296,10 @@ class MainWindow(Adw.ApplicationWindow):
         # 遮住的编辑器仍会参与焦点链：整体设为 insensitive，键盘/指针都
         # 不会落回不可见区域（应用级快捷键不受影响）。
         self.mode_stack.set_sensitive(False)
+        # 演示层占满全窗：把构建日志面板从列宿主上摘下（不改三态）。
+        placement = getattr(self, 'build_log_placement', None)
+        if placement is not None:
+            placement.refresh()
 
     def hide_preview_presentation(self):
         '''把预览面板从演示层收回 preview_help_stack，恢复进入前的页。'''
@@ -1074,6 +1322,10 @@ class MainWindow(Adw.ApplicationWindow):
         panel.set_opacity(1.0)
         surface.set_can_target(True)
         self.mode_stack.set_sensitive(True)
+        # 演示结束：按当前右栏状态重新挂回列宿主并重放三态。
+        placement = getattr(self, 'build_log_placement', None)
+        if placement is not None:
+            placement.refresh()
         return panel
 
     def fade_in_preview_presentation(self):
