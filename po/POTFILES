@@ -41,12 +41,6 @@
 ./setzer/dialogs/bibliography_manager/__init__.py
 ./setzer/dialogs/building_failed/building_failed.py
 ./setzer/dialogs/building_failed/__init__.py
-./setzer/dialogs/build_log/build_log_dialog_controller.py
-./setzer/dialogs/build_log/build_log_dialog_presenter.py
-./setzer/dialogs/build_log/build_log_dialog.py
-./setzer/dialogs/build_log/build_log_dialog_viewgtk.py
-./setzer/dialogs/build_log/build_log_filter_popover.py
-./setzer/dialogs/build_log/__init__.py
 ./setzer/dialogs/build_save/build_save.py
 ./setzer/dialogs/build_save/__init__.py
 ./setzer/dialogs/close_confirmation/close_confirmation.py
@@ -378,6 +372,7 @@
 ./setzer/widgets/filechooser_button/filechooser_button.py
 ./setzer/widgets/filechooser_button/__init__.py
 ./setzer/widgets/__init__.py
+./setzer/widgets/panel_back_button.py
 ./setzer/widgets/scrolling_widget/__init__.py
 ./setzer/widgets/scrolling_widget/scrolling_widget.py
 ./setzer/widgets/search_entry/search_entry.py
@@ -391,8 +386,15 @@
 ./setzer/workspace/auto_build/__init__.py
 ./setzer/workspace/auto_save/auto_save.py
 ./setzer/workspace/auto_save/__init__.py
-./setzer/workspace/build_log/build_log.py
 ./setzer/workspace/build_log/__init__.py
+./setzer/workspace/build_log/build_log.py
+./setzer/workspace/build_log/build_log_controller.py
+./setzer/workspace/build_log/build_log_filter_popover.py
+./setzer/workspace/build_log/build_log_panel.py
+./setzer/workspace/build_log/build_log_panel_viewgtk.py
+./setzer/workspace/build_log/build_log_placement.py
+./setzer/workspace/build_log/build_log_presenter.py
+./setzer/workspace/build_log/build_log_states.py
 ./setzer/workspace/context_menu/context_menu.py
 ./setzer/workspace/context_menu/__init__.py
 ./setzer/workspace/headerbar/headerbar.py
