@@ -370,6 +370,15 @@ class Document(Observable):
             except Exception:
                 pass
 
+        # 搜索栏监听 buffer changed / style-scheme 以维护选区作用域高亮，
+        # 关闭文档时取消 idle 并断开这两个信号。
+        search = getattr(self, 'search', None)
+        if search is not None:
+            try:
+                search.shutdown()
+            except Exception:
+                pass
+
         # bookmarks 连接了 source_buffer 的 insert-text / delete-range 信号,
         # 需断开以防止已关闭文档的回调继续被触发。
         bookmarks = getattr(self, 'bookmarks', None)

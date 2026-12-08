@@ -56,14 +56,76 @@ class TestSearchSelectionScope(unittest.TestCase):
                             'def on_search_close_button_click')
         self.assertNotIn('get_line() != end.get_line()', block)
         self.assertIn('self._scope_offsets() is None', block)
+        # 失效时保持受限状态，不能自动 release 后让 Replace All 变成全文。
+        self.assertNotIn('_release_scope(', block)
+        self.assertIn('self.view.replace_all_button.set_sensitive(False)', block)
+
+    def test_invalid_scope_never_falls_back_to_full_document(self):
+        for name, next_name in (
+                ('def _search_next_in_scope', 'def _search_previous_in_scope'),
+                ('def _search_previous_in_scope', 'def _get_scope_matches'),
+                ('def _refresh_scope_search', 'def _show_wrap_around_toast')):
+            block = self._block(name, next_name)
+            self.assertNotIn('self.on_search_next_match()', block)
+            self.assertNotIn('self.on_search_previous_match()', block)
+            self.assertNotIn('_deactivate_invalid_scope()', block)
+            self.assertIn('_show_invalid_scope()', block)
+
+    def test_user_cursor_takeover_clears_current_scope_match(self):
+        block = self._block('def _on_buffer_mark_set',
+                            'def on_match_option_toggled')
+        self.assertIn("'mark-set'", self.body)
+        self.assertIn('buffer.get_selection_bound()', block)
+        self.assertIn('if not self._suppress_scope_capture:', block)
+        self.assertIn('self._clear_scope_current_match()', block)
+        self.assertIn('self._update_pending_scope_from_selection()', block)
+        replace = self._block('def _current_replace_match',
+                              'def update_replace_button')
+        self.assertIn('current = self._scope_current_match', replace)
+        self.assertIn('return None', replace)
 
     def test_scope_navigation_wraps_within_scope(self):
         block = self._block('def _search_next_in_scope',
                             'def _search_previous_in_scope')
-        self.assertIn('forward(buffer.get_iter_at_offset(scope_start))', block)
+        self.assertIn('index >= len(matches)', block)
+        self.assertIn('index = 0', block)
         block = self._block('def _search_previous_in_scope',
-                            'def _refresh_scope_search')
-        self.assertIn('backward(buffer.get_iter_at_offset(scope_end))', block)
+                            'def _get_scope_matches')
+        self.assertIn('index < 0', block)
+        self.assertIn('index = len(matches) - 1', block)
+
+    def test_scope_navigation_preserves_editor_selection(self):
+        block = self._block('def _show_scope_current_match',
+                            'def _show_no_scope_matches')
+        self.assertNotIn('select_range(', block)
+        self.assertNotIn('place_cursor(', block)
+        self.assertIn('scroll_to_iter(', block)
+        # 只有进入作用域时恢复一次原始选区，逐条导航不得再改动它。
+        block = self._block('def _restore_pending_editor_selection',
+                            'def _delete_active_scope_marks')
+        self.assertIn('buffer.select_range(start, end)', block)
+
+    def test_scope_highlights_only_collected_matches(self):
+        block = self._block('def _get_scope_matches',
+                            'def _show_scope_current_match')
+        self.assertIn('self._collect_matches_in_range(offsets[0], offsets[1])',
+                      block)
+        self.assertIn('_render_scope_matches(matches)', block)
+        activate = self._block('def _activate_scope',
+                               'def _auto_scope_requested')
+        self.assertIn('self.search_context.set_highlight(False)', activate)
+        release = self._block('def _release_scope',
+                              'def _add_find_history')
+        self.assertIn('self.search_context.set_highlight(True)', release)
+
+    def test_closing_search_clears_all_highlights(self):
+        block = self._block('def hide_search_bar', 'def shutdown')
+        self.assertIn("self.search_settings.set_search_text('')", block)
+        self.assertIn('self.search_context.set_highlight(False)', block)
+        self.assertIn('self._clear_scope_match_highlights()', block)
+        self.assertIn("self.view.entry.set_text('')", block)
+        # 关闭路径不能重新打开全文搜索高亮。
+        self.assertNotIn('self.search_context.set_highlight(True)', block)
 
     def test_range_collection_checks_match_end_and_advances_zero_length(self):
         block = self._block('def _collect_matches_in_range',
@@ -80,6 +142,16 @@ class TestSearchSelectionScope(unittest.TestCase):
         self.assertIn('begin_user_action()', block)
         self.assertIn('end_user_action()', block)
 
+    def test_single_replace_uses_independent_current_match(self):
+        block = self._block('def _current_replace_match',
+                            'def update_replace_button')
+        self.assertIn('self._scope_current_match', block)
+        self.assertNotIn('self._current_match()',
+                         block[:block.index('return self._current_match()')])
+        click = self._block('def on_replace_button_click',
+                            'def on_replace_all_button_click')
+        self.assertIn('preserve_scope_position=True', click)
+
     def test_search_text_does_not_overwrite_replacement(self):
         block = self._block('def on_search_entry_changed',
                             'def _current_match')
@@ -91,6 +163,17 @@ class TestSearchSelectionScope(unittest.TestCase):
     def test_preserve_case_action_is_not_connected_to_reduced_handler(self):
         self.assertNotIn(
             "preserve_case_action.connect('notify::state'", self.body)
+
+    def test_menu_toggle_actions_have_no_activation_parameter(self):
+        # 无 target 的 GMenu 项只能激活 parameter_type == NULL 的动作。
+        # 给布尔勾选动作误设 'b' 参数类型会让 GtkMenuTrackerItem 永久置灰，
+        # 即使 action.set_enabled(True) 也无法恢复。
+        view_body = SEARCH_VIEW.read_text(encoding='utf-8')
+        for action_name in ('preserve-case', 'selection'):
+            start = view_body.index("'{}'".format(action_name))
+            block = view_body[start:start + 180]
+            self.assertIn("'{}', None,".format(action_name), block)
+            self.assertNotIn("GLib.VariantType.new('b')", block)
 
     def test_empty_query_is_not_overwritten_by_async_count(self):
         block = self._block('def on_occurrences_count_changed',

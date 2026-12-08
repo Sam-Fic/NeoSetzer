@@ -26,6 +26,7 @@ import setzer.document.search.search_viewgtk as search_view
 from setzer.helpers import toast
 from setzer.helpers.observable import Observable
 from setzer.dialogs.dialog_locator import DialogLocator
+from setzer.app.color_manager import ColorManager
 from setzer.app.service_locator import ServiceLocator
 
 
@@ -51,6 +52,9 @@ class Search(Observable):
         self._search_view_hide_timeout_id = None
 
         self.search_settings = GtkSource.SearchSettings()
+        # 普通搜索的绕回由本类显式处理；范围收集也依赖 forward() 在到达
+        # buffer 末尾后停止，而不是自动绕回已收集过的匹配。
+        self.search_settings.set_wrap_around(False)
         self.search_context = GtkSource.SearchContext.new(self.document.source_buffer, self.search_settings)
         self.search_context.set_highlight(True)
 
@@ -83,7 +87,6 @@ class Search(Observable):
         # 会传 (action, pspec) 两个参数，与该 handler 的单参数签名不匹配。
         self._replace_mode_handler = self.view.replace_mode_button.connect('toggled', self.on_replace_mode_toggled)
         self._selection_action_handler = self.view.selection_action.connect('notify::state', self.on_selection_state_changed)
-        self.document.connect('cursor_position_changed', self.on_selection_might_have_changed)
 
         # 选区作用域用 GtkTextMark 保存，而不是 (start, end) offset 快照：
         # 用户编辑、替换后 mark 会自动随文本移动，不会出现"替换变长后越界"
@@ -95,15 +98,34 @@ class Search(Observable):
         # 覆盖编辑器选区，若不先留一份，用户根本没机会勾「在选区中搜索」。
         self._pending_scope_start_mark = None
         self._pending_scope_end_mark = None
-        # 在选区中搜索时计数由 Selection 自己算（GtkSource 的 occurrences-count
-        # 是整篇 buffer 的）。缓存到搜索词/选区变化为止。
-        self._scope_occurrences = None
+        # 在选区中搜索时计数取 _scope_matches 的长度（GtkSource 的
+        # occurrences-count 是整篇 buffer 的）。匹配列表同时用于高亮和前后
+        # 导航；搜索词、作用域或文本变化时失效。
+        self._scope_matches = None
+        self._scope_current_index = -1
+        self._scope_current_match = None
+        self._scope_resume_offset = None
+        self._scope_refresh_idle_id = None
         # 代码里 select_range 也会移动光标，不能让这些程序化选区覆盖用户选中的
         # 作用域；替换循环期间同样屏蔽。
         self._suppress_scope_capture = False
         # 只有在查找栏从关闭变为打开时才用编辑器选区填充搜索词。查找栏已经
         # 打开时再按 Ctrl+F 只应聚焦/全选输入框，不能把用户刚输入的词覆盖掉。
         self._seed_search_from_selection = True
+
+        # 作用域模式不能用 select_range() 逐条选中结果，否则会毁掉用户原来的
+        # 选区并移动光标。普通匹配与当前匹配分别用独立 tag 标出。
+        self._scope_match_tag = None
+        self._scope_current_tag = None
+        self._ensure_scope_highlight_tags()
+        self._scope_style_handler_id = self.document.source_buffer.connect(
+            'notify::style-scheme', self._on_scope_style_scheme_changed)
+        self._scope_changed_handler_id = self.document.source_buffer.connect(
+            'changed', self._on_scope_buffer_changed)
+        # cursor-position 只在 insert 移动时通知；仅改变 selection-bound 的
+        # 拖选不会触发它。直接监听 mark-set 才能覆盖反向选择和光标折叠。
+        self._mark_set_handler_id = self.document.source_buffer.connect(
+            'mark-set', self._on_buffer_mark_set)
 
         # 查找历史 popup：条目选择/删除/显示前填充信号。弹窗本身由视图内
         # ⋮ 菜单的 history action 触发（find_history_button 已移除），此处只挂数据信号。
@@ -118,6 +140,146 @@ class Search(Observable):
         replace_popup.connect('show', self._on_replace_history_show)
 
     # --- Selection scope ---
+
+    def _ensure_scope_highlight_tags(self):
+        if self._scope_match_tag is None:
+            self._scope_match_tag = self.document.source_buffer.create_tag(None)
+        if self._scope_current_tag is None:
+            self._scope_current_tag = self.document.source_buffer.create_tag(None)
+        self._apply_scope_highlight_styles()
+
+    def _apply_scope_highlight_styles(self):
+        '''复用 GtkSourceView 的搜索配色，不另造固定颜色。'''
+        buffer = self.document.source_buffer
+        scheme = buffer.get_style_scheme()
+        match_style = scheme.get_style('search-match') if scheme is not None else None
+        current_style = (scheme.get_style('current-search-match')
+                         if scheme is not None else None)
+        if match_style is not None:
+            match_style.apply(self._scope_match_tag)
+        if current_style is not None:
+            current_style.apply(self._scope_current_tag)
+        else:
+            # 外部方案可能没有 current-search-match。当前项复用选中态的强调
+            # 底色，与普通匹配区分；不改动编辑器的实际 selection tag。
+            accent = ColorManager.get_ui_color_copy('setzer_accent_selected')
+            self._scope_current_tag.set_property('background-rgba', accent)
+        table = buffer.get_tag_table()
+        self._scope_match_tag.set_priority(table.get_size() - 1)
+        self._scope_current_tag.set_priority(table.get_size() - 1)
+
+    def _on_scope_style_scheme_changed(self, *_args):
+        # GtkSourceStyle.apply 只设置方案中显式存在的属性。换用缺少
+        # current-search-match 的方案时，旧方案的 foreground / bold 等不能
+        # 残留在同一个 tag 上，因此直接重建两个匿名 tag。
+        index = self._scope_current_index
+        self._clear_scope_match_highlights()
+        table = self.document.source_buffer.get_tag_table()
+        for tag in (self._scope_match_tag, self._scope_current_tag):
+            table.remove(tag)
+        self._scope_match_tag = None
+        self._scope_current_tag = None
+        self._ensure_scope_highlight_tags()
+        if self._scope_matches:
+            self._render_scope_matches(self._scope_matches)
+            if 0 <= index < len(self._scope_matches):
+                self._show_scope_current_match(index)
+
+    def _clear_scope_match_highlights(self):
+        buffer = self.document.source_buffer
+        for tag in (self._scope_match_tag, self._scope_current_tag):
+            if tag is not None:
+                buffer.remove_tag(tag, buffer.get_start_iter(), buffer.get_end_iter())
+        self._scope_current_match = None
+
+    def _clear_scope_current_match(self):
+        '''用户接管光标后取消“当前结果”，但保留范围内的全部匹配高亮。'''
+        self._scope_current_index = -1
+        self._scope_current_match = None
+        if self._scope_current_tag is not None:
+            buffer = self.document.source_buffer
+            buffer.remove_tag(
+                self._scope_current_tag,
+                buffer.get_start_iter(), buffer.get_end_iter())
+
+    def _invalidate_scope_matches(self, schedule_refresh=False):
+        self._scope_matches = None
+        self._scope_current_index = -1
+        self._scope_current_match = None
+        self._clear_scope_match_highlights()
+        if schedule_refresh and self._search_in_selection and self.search_bar_mode is not None:
+            if self._scope_refresh_idle_id is None:
+                self._scope_refresh_idle_id = GLib.idle_add(
+                    self._refresh_scope_after_buffer_change)
+
+    def _on_scope_buffer_changed(self, _buffer):
+        if not self._search_in_selection:
+            return
+        if self._suppress_scope_capture:
+            # 倒序替换会对每个匹配发一次 changed。此时保留旧 tag，等替换点击
+            # 流程结束后统一清理/重建，避免每替换一项都扫描整个 buffer。
+            self._scope_matches = None
+            self._scope_current_index = -1
+            self._scope_current_match = None
+            return
+        self._invalidate_scope_matches(schedule_refresh=True)
+
+    def _refresh_scope_after_buffer_change(self):
+        self._scope_refresh_idle_id = None
+        if not self._search_in_selection or self.search_bar_mode is None:
+            return False
+        # 单项/全部替换后，点击处理函数已经同步重建匹配列表。此时不能再把
+        # 当前项重置到第一项；用户真实编辑后的失效列表则为 None，需要重建。
+        if self._scope_matches is not None:
+            return False
+        if not self.view.entry.get_text():
+            self._clear_scope_match_highlights()
+            return False
+        # 正则错误信息由搜索词校验路径维护；文档变化后沿用同一展示，不要用
+        # “No Matches”覆盖具体的正则语法错误。
+        regex_error = self.search_context.get_regex_error()
+        if regex_error is not None:
+            self.on_search_entry_changed(self.view.entry)
+            return False
+        matches = self._get_scope_matches()
+        if matches is None:
+            self._show_invalid_scope()
+        elif not matches:
+            self._show_no_scope_matches()
+        else:
+            # 用户正在编辑器中输入/撤销时，只刷新范围高亮和总数。不能像
+            # “修改搜索词”那样自动跳到第一条，否则视图会被拉离光标。
+            self._clear_scope_current_match()
+            self.set_match_counter(-1, len(matches))
+            self.view.replace_all_button.set_sensitive(True)
+            self.update_replace_button()
+        return False
+
+    def _cancel_scope_refresh(self):
+        if self._scope_refresh_idle_id is not None:
+            GLib.source_remove(self._scope_refresh_idle_id)
+            self._scope_refresh_idle_id = None
+
+    def _restore_pending_editor_selection(self):
+        '''打开查找栏后输入框会抢走选区；勾选作用域时恢复用户原来的选区。
+
+        恢复只移动 insert / selection_bound，不改变作用域边界 marks。随后
+        光标事件只更新 pending 副本；active 作用域不会被它覆盖。
+        '''
+        offsets = self._scope_offsets()
+        if offsets is None:
+            offsets = self._pending_scope_offsets()
+        if offsets is None:
+            return
+        buffer = self.document.source_buffer
+        start = buffer.get_iter_at_offset(offsets[0])
+        end = buffer.get_iter_at_offset(offsets[1])
+        previous_suppress = self._suppress_scope_capture
+        self._suppress_scope_capture = True
+        try:
+            buffer.select_range(start, end)
+        finally:
+            self._suppress_scope_capture = previous_suppress
 
     def _delete_active_scope_marks(self):
         buffer = self.document.source_buffer
@@ -173,9 +335,11 @@ class Search(Observable):
         '''把当前编辑器选区记成待用作用域（不立即启用）。'''
         buffer = self.document.source_buffer
         if not buffer.get_has_selection():
+            self._delete_pending_scope_marks()
             return False
         start, end = buffer.get_selection_bounds()
         if start.get_offset() >= end.get_offset():
+            self._delete_pending_scope_marks()
             return False
         if (self._pending_scope_start_mark is not None
                 and not self._pending_scope_start_mark.get_deleted()
@@ -211,7 +375,13 @@ class Search(Observable):
         else:
             return False
         self._search_in_selection = True
-        self._scope_occurrences = None
+        self._scope_matches = None
+        self._scope_current_index = -1
+        self._scope_resume_offset = None
+        # 焦点进入查找框时编辑器选区可能暂时不可见，但 insert / bound 通常
+        # 仍保留。显式恢复可确保用户始终看得到正在搜索的原始范围。
+        self._restore_pending_editor_selection()
+        self.search_context.set_highlight(False)
         self.view.set_replace_all_scope(True)
         return True
 
@@ -245,8 +415,10 @@ class Search(Observable):
         return True
 
     def _release_scope(self, keep_as_pending=True):
-        '''停用作用域；默认把边界转回 pending，方便再次勾选时无需重选。'''
-        if (keep_as_pending and self._pending_scope_start_mark is None
+        '''停用作用域；编辑器选区仍在时保留为 pending，方便再次勾选。'''
+        if (keep_as_pending and self.document.source_buffer.get_has_selection()
+                and self._pending_scope_start_mark is None
+                and self._pending_scope_end_mark is None
                 and self._scope_start_mark is not None):
             self._pending_scope_start_mark = self._scope_start_mark
             self._pending_scope_end_mark = self._scope_end_mark
@@ -255,7 +427,11 @@ class Search(Observable):
         else:
             self._delete_active_scope_marks()
         self._search_in_selection = False
-        self._scope_occurrences = None
+        self._scope_matches = None
+        self._scope_current_index = -1
+        self._scope_resume_offset = None
+        self._clear_scope_match_highlights()
+        self.search_context.set_highlight(True)
         self.view.set_replace_all_scope(False)
 
     # --- History handling ---
@@ -321,17 +497,28 @@ class Search(Observable):
             history.remove(text)
         self.settings.set_value('search_history', 'replace', history)
 
-    def on_selection_might_have_changed(self, document):
+    def _on_buffer_mark_set(self, buffer, location, mark):
+        if mark not in (buffer.get_insert(), buffer.get_selection_bound()):
+            return
+        self.on_selection_might_have_changed(self.document)
+
+    def on_selection_might_have_changed(self, document=None):
         # 搜索栏关闭时它的按钮不可见，也不能被光标事件重新启用。长文档中
         # 每次光标移动都做 SearchContext 匹配探测和 selection action 更新，
         # 对普通编辑是纯浪费；打开/输入搜索时会走各自的刷新路径。
         if self.search_bar_mode is None:
             return
         if not self._suppress_scope_capture:
-            # 用户手动改选区时更新"待用作用域"。程序化 select_range（搜索
-            # 跳转）也走这个信号，必须屏蔽，否则作用域会被当前匹配覆盖。
-            self._update_pending_scope_from_selection()
-            self._scope_occurrences = None
+            if self._search_in_selection:
+                # 活动 scope marks 固定不变。只有真正的用户选区变化才更新
+                # pending 并撤销旧“当前项”；进入作用域时恢复原选区由
+                # _suppress_scope_capture 屏蔽，不能复制出第二份 pending。
+                self._update_pending_scope_from_selection()
+                self._clear_scope_current_match()
+                if self._scope_matches:
+                    self.set_match_counter(-1, len(self._scope_matches))
+            else:
+                self._update_pending_scope_from_selection()
         self.update_replace_button()
         self.update_selection_toggle_sensitivity()
 
@@ -361,6 +548,7 @@ class Search(Observable):
         else:
             self._release_scope(keep_as_pending=True)
         self._pending_match_no = None
+        self._scope_resume_offset = None
         self.on_search_entry_changed(self.view.entry)
         self.update_selection_toggle_sensitivity()
 
@@ -373,25 +561,23 @@ class Search(Observable):
             self.set_mode_search()
 
     def update_selection_toggle_sensitivity(self):
-        '''「在选区中搜索」只要存在可用选区就启用，不再限制跨行。
+        '''维护选区菜单项；作用域固定后不随光标移动改变。
 
-        选项已收进 ⋮ 菜单（Gio.Menu action），故用 set_enabled 置灰——action
-        完全不参与 widget 布局，原「只切 sensitive 不切 visible 以防查找行
-        min 宽度变化、挤压预览侧栏份额」的宽度问题不复存在，但 set_enabled
-        仍是唯一允许的开关（任何 set_visible 都会重新引入宽度跳变风险）。
-
-        作用域一旦启用就不能因为光标/选区变化自动取消：搜索跳转本身就会
-        选中一个单行匹配，旧逻辑在这里把 action 置回 False，随后 Replace All
-        就会退回全文替换。只有显式取消、关闭查找栏或作用域 mark 失效才解除。
+        mark 因全文重载等原因失效时只清空匹配和替换状态，菜单仍保持勾选。
+        若在这里自动取消，Replace All 会静默变成全文替换。用户可显式取消
+        勾选，或重新框选后通过菜单启用新作用域。
         '''
         action = self.view.selection_action
         if self._search_in_selection and self._scope_offsets() is None:
-            action.handler_block(self._selection_action_handler)
-            action.set_state(GLib.Variant.new_boolean(False))
-            action.handler_unblock(self._selection_action_handler)
-            self._release_scope(keep_as_pending=False)
+            self._scope_matches = None
+            self._scope_current_index = -1
+            self._clear_scope_match_highlights()
+            self.set_match_counter(-1, 0)
+            self.view.replace_all_button.set_sensitive(False)
+            self.update_replace_button()
         available = (self._search_in_selection
-                     or self._pending_scope_offsets() is not None)
+                     or self._pending_scope_offsets() is not None
+                     or self.document.source_buffer.get_has_selection())
         self.view.selection_action.set_enabled(available)
 
     def on_search_close_button_click(self, button_object=None):
@@ -408,17 +594,34 @@ class Search(Observable):
         current = self._current_replace_match()
         if current is not None:
             start, end = current
+            old_start_offset = start.get_offset()
+            was_zero_length = old_start_offset == end.get_offset()
             matched_text = start.get_text(end)
             previous_suppress = self._suppress_scope_capture
             self._suppress_scope_capture = True
+            replaced = False
             try:
-                self.search_context.replace(
+                replaced = self.search_context.replace(
                     start, end, self._apply_preserve_case(matched_text, replacement), -1)
+                if replaced and self._search_in_selection:
+                    # replace() 会把两个 iter 重验证到替换文本边界；从新文本
+                    # 末尾继续，替换词本身再次命中时不会立刻被重复替换。
+                    self._scope_resume_offset = end.get_offset()
+                    if was_zero_length and not replacement:
+                        # 删除空匹配不会移动 iter；前进一个字符，避免下一项
+                        # 永远停在刚替换的同一位置。
+                        self._scope_resume_offset += 1
             finally:
                 self._suppress_scope_capture = previous_suppress
+            if not replaced:
+                self.on_search_entry_changed(self.view.entry)
+                return
             self._add_replace_history(replacement)
-            self._scope_occurrences = None
-            self.on_search_next_match()
+            if self._search_in_selection:
+                self.on_search_entry_changed(
+                    self.view.entry, preserve_scope_position=True)
+            else:
+                self.on_search_next_match()
             self.update_replace_button()
 
     def on_replace_all_button_click(self, button_object=None):
@@ -432,12 +635,25 @@ class Search(Observable):
             # 先收集范围内的匹配（dry-run，零长度匹配也显式前进），再倒序替换，
             # 这样替换文本长度变化不会移动后续匹配的 offset，也不会把选区外
             # 的匹配误算进来。
+            if self._scope_offsets() is None:
+                self._show_invalid_scope()
+                return
             count = self._count_matches_in_selection()
             if count == 0:
                 self._refresh_scope_search()
                 return
             if count > 100:
                 def do_replace():
+                    # 确认对话框打开期间用户可能编辑/重载文档或取消作用域。
+                    # 回调执行时必须重新确认仍处于同一个有效作用域。
+                    if not self._search_in_selection:
+                        # 用户已明确取消选区限制；本次确认不再执行任何替换，
+                        # 只按当前全文设置刷新，绝不能补做默认 replace_all。
+                        self.on_search_entry_changed(self.view.entry)
+                        return
+                    if self._scope_offsets() is None:
+                        self._show_invalid_scope()
+                        return
                     self._replace_all_in_selection(replacement)
                     self.on_search_entry_changed(self.view.entry)
                 dialog = DialogLocator.get_dialog('replace_confirmation')
@@ -493,7 +709,11 @@ class Search(Observable):
             if end_offset is not None:
                 if match_start >= end_offset or match_end > end_offset:
                     break
-            matches.append((match_start, match_end))
+            # 正常 forward() 不会返回起点早于 search_iter 的匹配，但正则
+            # lookbehind / 实现细节可能造成跨左边界命中。只跳过这种匹配，
+            # 绝不能把 start_offset 之前的文字加入 tag 或替换列表。
+            if match_start >= start_offset:
+                matches.append((match_start, match_end))
             next_iter = result[2].copy()
             if next_iter.get_offset() <= match_start:
                 if not next_iter.forward_char():
@@ -514,7 +734,7 @@ class Search(Observable):
         if offsets is None:
             return
         self._replace_all_in_range(replacement, offsets[0], offsets[1])
-        self._scope_occurrences = None
+        self._scope_matches = None
 
     def _replace_all_in_range(self, replacement, start_offset, end_offset):
         '''替换 [start_offset, end_offset) 内的所有匹配。
@@ -565,7 +785,7 @@ class Search(Observable):
         self.on_search_next_match(entry, True, record_history=True)
         self.document_view.source_view.grab_focus()
 
-    def on_search_next_match(self, entry=None, include_current_highlight=False, record_history=False):
+    def on_search_next_match(self, entry=None, include_current_highlight=False, record_history=False, show_wrap_toast=True):
         if record_history:
             search_text = self.view.entry.get_text()
             if search_text:
@@ -594,9 +814,10 @@ class Search(Observable):
             result = self.search_context.forward(buffer.get_start_iter())
             if result[0] == True:
                 self._select_match(buffer, result)
-                self._show_wrap_around_toast('next')
+                if show_wrap_toast:
+                    self._show_wrap_around_toast('next')
 
-    def on_search_previous_match(self, entry=None, record_history=False):
+    def on_search_previous_match(self, entry=None, record_history=False, show_wrap_toast=True):
         if record_history:
             search_text = self.view.entry.get_text()
             if search_text:
@@ -620,94 +841,122 @@ class Search(Observable):
             result = self.search_context.backward(buffer.get_end_iter())
             if result[0] == True:
                 self._select_match(buffer, result, reverse=True)
-                self._show_wrap_around_toast('prev')
+                if show_wrap_toast:
+                    self._show_wrap_around_toast('prev')
 
     def _search_next_in_scope(self, buffer):
-        offsets = self._scope_offsets()
-        if offsets is None:
-            self._deactivate_invalid_scope()
-            self.on_search_next_match()
+        matches = self._get_scope_matches()
+        if matches is None:
+            self._show_invalid_scope()
             return
-        scope_start, scope_end = offsets
-        insert_iter = buffer.get_iter_at_mark(buffer.get_insert())
-        bound_iter = buffer.get_iter_at_mark(buffer.get_selection_bound())
-        position = max(insert_iter.get_offset(), bound_iter.get_offset())
-        if position < scope_start or position > scope_end:
-            position = scope_start
-        result = self.search_context.forward(buffer.get_iter_at_offset(position))
-        if result[0] and self._is_in_selection(result[1], result[2]):
-            self._select_match(buffer, result)
+        if not matches:
+            self._show_no_scope_matches()
             return
-        # 作用域内绕回开头；不能从作用域右界之后继续找，那样永远找不到。
-        result = self.search_context.forward(buffer.get_iter_at_offset(scope_start))
-        if result[0] and self._is_in_selection(result[1], result[2]):
-            self._select_match(buffer, result)
+        index = self._scope_current_index + 1
+        if index >= len(matches):
+            index = 0
+        self._show_scope_current_match(index)
+
+    def _search_previous_in_scope(self, buffer):
+        matches = self._get_scope_matches()
+        if matches is None:
+            self._show_invalid_scope()
             return
+        if not matches:
+            self._show_no_scope_matches()
+            return
+        index = self._scope_current_index - 1
+        if index < 0:
+            index = len(matches) - 1
+        self._show_scope_current_match(index)
+
+    def _get_scope_matches(self):
+        '''返回作用域内匹配列表；作用域失效时返回 None。'''
+        if self._scope_offsets() is None:
+            return None
+        if self._scope_matches is None:
+            offsets = self._scope_offsets()
+            matches = self._collect_matches_in_range(offsets[0], offsets[1])
+            self._scope_matches = matches
+            self._render_scope_matches(matches)
+        return self._scope_matches
+
+    def _render_scope_matches(self, matches):
+        buffer = self.document.source_buffer
+        for start_offset, end_offset in matches:
+            if end_offset > start_offset:
+                buffer.apply_tag(
+                    self._scope_match_tag,
+                    buffer.get_iter_at_offset(start_offset),
+                    buffer.get_iter_at_offset(end_offset))
+
+    def _show_scope_current_match(self, index):
+        matches = self._get_scope_matches()
+        if matches is None:
+            self._show_invalid_scope()
+            return
+        if not matches:
+            self._show_no_scope_matches()
+            return
+        if index < 0 or index >= len(matches):
+            return
+        self._scope_current_index = index
+        start_offset, end_offset = matches[index]
+        self._scope_current_match = (start_offset, end_offset)
+        buffer = self.document.source_buffer
+        buffer.remove_tag(
+            self._scope_current_tag, buffer.get_start_iter(), buffer.get_end_iter())
+        if end_offset > start_offset:
+            buffer.apply_tag(
+                self._scope_current_tag,
+                buffer.get_iter_at_offset(start_offset),
+                buffer.get_iter_at_offset(end_offset))
+        # 只滚动到匹配，不调用 buffer.select_range / place_cursor：原始选区
+        # 与光标必须保持不变。
+        self.document_view.source_view.scroll_to_iter(
+            buffer.get_iter_at_offset(start_offset), 0.0, False, 0.0, 0.0)
+        self._pending_match_no = None
+        self.set_match_counter(index + 1, len(matches))
+        self.view.replace_all_button.set_sensitive(True)
+        self.update_replace_button()
+
+    def _show_no_scope_matches(self):
+        self._scope_current_index = -1
+        self._scope_current_match = None
         self._pending_match_no = None
         self.set_match_counter(-1, 0)
         self.view.replace_all_button.set_sensitive(False)
         self.update_replace_button()
 
-    def _search_previous_in_scope(self, buffer):
-        offsets = self._scope_offsets()
-        if offsets is None:
-            self._deactivate_invalid_scope()
-            self.on_search_previous_match()
-            return
-        scope_start, scope_end = offsets
-        insert_iter = buffer.get_iter_at_mark(buffer.get_insert())
-        bound_iter = buffer.get_iter_at_mark(buffer.get_selection_bound())
-        position = min(insert_iter.get_offset(), bound_iter.get_offset())
-        if position < scope_start or position > scope_end:
-            position = scope_end
-        result = self.search_context.backward(buffer.get_iter_at_offset(position))
-        if result[0] and self._is_in_selection(result[1], result[2]):
-            self._select_match(buffer, result, reverse=True)
-            return
-        # 作用域内绕回末尾。
-        result = self.search_context.backward(buffer.get_iter_at_offset(scope_end))
-        if result[0] and self._is_in_selection(result[1], result[2]):
-            self._select_match(buffer, result, reverse=True)
-            return
+    def _show_invalid_scope(self):
+        '''范围已失效时停止搜索/替换，绝不自动转成全文范围。'''
+        self._scope_matches = None
+        self._clear_scope_match_highlights()
+        self._scope_current_index = -1
         self._pending_match_no = None
         self.set_match_counter(-1, 0)
         self.view.replace_all_button.set_sensitive(False)
         self.update_replace_button()
 
     def _refresh_scope_search(self):
-        '''作用域生效时刷新：跳到作用域内第一个匹配，并显示作用域匹配数。'''
-        self._scope_occurrences = None
-        total = self._get_scope_occurrences()
-        offsets = self._scope_offsets()
-        result = None
-        if total > 0 and offsets is not None:
-            buffer = self.search_context.get_buffer()
-            result = self.search_context.forward(buffer.get_iter_at_offset(offsets[0]))
-            if result[0] and not self._is_in_selection(result[1], result[2]):
-                result = None
+        '''刷新作用域高亮、计数并显示一个当前匹配。'''
+        matches = self._get_scope_matches()
+        if matches is None:
+            self._show_invalid_scope()
+            return
+        if not matches:
+            self._show_no_scope_matches()
+            return
 
-        if result is not None:
-            self._select_match(self.search_context.get_buffer(), result)
-            self.view.replace_all_button.set_sensitive(True)
-        else:
-            self._pending_match_no = None
-            self.set_match_counter(-1, 0)
-            self.view.replace_all_button.set_sensitive(False)
-        self.update_replace_button()
-
-    def _get_scope_occurrences(self):
-        if self._scope_occurrences is None:
-            self._scope_occurrences = self._count_matches_in_selection()
-        return self._scope_occurrences
-
-    def _deactivate_invalid_scope(self):
-        '''作用域 mark 已失效（例如 buffer 被整体重载）时静默取消勾选。'''
-        action = self.view.selection_action
-        action.handler_block(self._selection_action_handler)
-        action.set_state(GLib.Variant.new_boolean(False))
-        action.handler_unblock(self._selection_action_handler)
-        self._release_scope(keep_as_pending=False)
-        self.update_selection_toggle_sensitivity()
+        index = 0
+        resume_offset = self._scope_resume_offset
+        if resume_offset is not None:
+            for match_index, (start_offset, _end_offset) in enumerate(matches):
+                if start_offset >= resume_offset:
+                    index = match_index
+                    break
+        self._scope_resume_offset = None
+        self._show_scope_current_match(index)
 
     def _show_wrap_around_toast(self, direction):
         message = _('Reached the end of the document, continuing from the beginning') \
@@ -715,25 +964,8 @@ class Search(Observable):
         # 停在最后一条匹配上连按 Enter 会反复绕回：同一句提示只弹一次。
         toast.show(message, timeout=2)
 
-    def _is_in_selection(self, start_iter, end_iter):
-        offsets = self._scope_offsets()
-        if offsets is None:
-            return False
-        scope_start, scope_end = offsets
-        start_offset = start_iter.get_offset()
-        end_offset = end_iter.get_offset()
-        # 半开区间 [scope_start, scope_end)：零长度匹配落在右边界时不算范围内。
-        return (scope_start <= start_offset and end_offset <= scope_end
-                and start_offset < scope_end)
-
     def _select_match(self, buffer, result, reverse=False):
-        '''统一处理 next/previous 命中的选中 + 滚动 + 计数器更新。
-
-        选区模式不读 GtkSource 的全局 occurrence_position/occurrences-count，
-        改用作用域内统计；普通模式沿用异步 total + _pending_match_no 机制。
-        reverse 仅决定 select_range 的方向（保持光标落在匹配起始/结束侧的
-        语义与原代码一致）。
-        '''
+        '''全文搜索：选中命中、滚动到光标并更新异步匹配计数。'''
         previous_suppress = self._suppress_scope_capture
         self._suppress_scope_capture = True
         try:
@@ -744,12 +976,6 @@ class Search(Observable):
         finally:
             self._suppress_scope_capture = previous_suppress
         self.document.scroll_cursor_onscreen()
-
-        if self._search_in_selection:
-            self._pending_match_no = None
-            self.set_match_counter(-1, self._get_scope_occurrences())
-            self.update_replace_button()
-            return
 
         match_no = self.search_context.get_occurrence_position(result[1], result[2])
         total = self.search_context.get_occurrences_count()
@@ -765,10 +991,11 @@ class Search(Observable):
         '''GtkSource 后台扫描完成时回调：用缓存的 match_no + 新就绪的 total
         更新计数器。若 total 仍为 -1（极端情况下 GtkSource 二次扫描），等下
         一次通知。'''
-        # 选区模式的计数由 _get_scope_occurrences 维护，全局 occurrences 只
-        # 代表整篇文档，不能拿来覆盖作用域计数。空搜索框也不应被迟到的 0
+        # 选区模式的计数由 _scope_matches 维护，全局 occurrences 只代表
+        # 整篇文档，不能拿来覆盖作用域计数。空搜索框也不应被迟到的 0
         # 回调写成「No matches」。
-        if self._search_in_selection or not self.view.entry.get_text():
+        if (self.search_bar_mode is None or self._search_in_selection
+                or not self.view.entry.get_text()):
             return
         total = search_context.get_occurrences_count()
         if total == -1:
@@ -780,11 +1007,18 @@ class Search(Observable):
         else:
             self.set_match_counter(match_no, total)
 
-    def on_search_entry_changed(self, entry):
+    def on_search_entry_changed(self, entry, preserve_scope_position=False):
         search_view = self.view
         self.search_settings.set_search_text(entry.get_text())
-        self._scope_occurrences = None
         self._pending_match_no = None
+        if self._search_in_selection:
+            if not preserve_scope_position:
+                self._scope_resume_offset = None
+            # 查询变化后旧偏移列表和全部 tag 都失效。_scope_resume_offset 不在
+            # 此清除：单项替换正是通过它把下一项定位到被替换匹配之后。
+            self._scope_matches = None
+            self._scope_current_index = -1
+            self._clear_scope_match_highlights()
 
         # scan buffer, then highlight match
         if len(entry.get_text()) > 0:
@@ -816,7 +1050,9 @@ class Search(Observable):
                     # 不再用 while 循环强制同步扫描整本 buffer（大文档每次按键
                     # 阻塞主线程）。改为：立即跳到首个匹配让用户看到结果，总数由
                     # notify::occurrences-count 异步回调刷新计数器。
-                    self.on_search_next_match(entry, include_current_highlight=True)
+                    self.on_search_next_match(
+                        entry, include_current_highlight=True,
+                        show_wrap_toast=False)
                     search_view.replace_all_button.set_sensitive(True)
         else:
             # 空搜索框：不清空搜索状态，但计数器应隐藏（不显示「Searching…」）。
@@ -870,12 +1106,25 @@ class Search(Observable):
         return None
 
     def _current_replace_match(self):
-        '''单个 Replace 只允许替换作用域内（未启用作用域时即全文）的匹配。'''
-        current = self._current_match()
-        if (current is not None and self._search_in_selection
-                and not self._is_in_selection(current[0], current[1])):
-            return None
-        return current
+        '''单个 Replace 只允许替换当前匹配。
+
+        作用域模式的当前项来自独立索引，不依赖编辑器选区（原选区必须保留）。
+        '''
+        buffer = self.document.source_buffer
+        if self._search_in_selection:
+            current = self._scope_current_match
+            if current is None:
+                return None
+            start_offset, end_offset = current
+            offsets = self._scope_offsets()
+            if offsets is None:
+                return None
+            if not (offsets[0] <= start_offset < offsets[1]
+                    and start_offset <= end_offset <= offsets[1]):
+                return None
+            return (buffer.get_iter_at_offset(start_offset),
+                    buffer.get_iter_at_offset(end_offset))
+        return self._current_match()
 
     def update_replace_button(self):
         # Replace 按钮只在替换行可见时有意义；搜索模式下也省掉 _current_match
@@ -896,8 +1145,8 @@ class Search(Observable):
     def hide_search_bar(self):
         # 不再调用 on_search_next_match(None, True)：那是 Esc 关闭搜索时的意外
         # 副作用，会把光标跳到下一个匹配。用户只想关闭搜索栏，应保持光标不动。
-        # 高亮由下方 entry.set_text('') → on_search_entry_changed →
-        # set_search_text('') 清除，GtkSource 会在 search_text 为空时停止高亮。
+        # 退出搜索后也不保留任何命中高亮：不能只依赖 entry 的 changed 信号
+        # （输入框本来为空时不会再发信号），末尾还要显式关闭 context 高亮。
         self.document_view.source_view.grab_focus()
         self.view.set_search_mode(False)
         self.view.replace_revealer.set_reveal_child(False)
@@ -912,18 +1161,45 @@ class Search(Observable):
         action.handler_unblock(self._selection_action_handler)
         action.set_enabled(False)
         self._search_in_selection = False
+        self._cancel_scope_refresh()
         self._delete_all_scope_marks()
-        self._scope_occurrences = None
+        self._scope_matches = None
+        self._scope_current_index = -1
+        self._scope_resume_offset = None
+        self._clear_scope_match_highlights()
         self._pending_match_no = None
         self.view.set_replace_all_scope(False)
-        # 最后清空查找框；此时作用域已复位，changed 回调不会再做选区计数。
+        # 先清空查找框；此时作用域已复位，changed 回调不会再做选区计数。
         self.view.entry.set_text('')
+        self.search_settings.set_search_text('')
+        self.search_context.set_highlight(False)
+        self._clear_match_counter()
+        self.view.entry.remove_css_class('error')
+        self.view.replace_button.set_sensitive(False)
+        self.view.replace_all_button.set_sensitive(False)
+        self.view.prev_button.set_sensitive(False)
+        self.view.next_button.set_sensitive(False)
         self.view.replace_mode_button.handler_block(self._replace_mode_handler)
         self.view.replace_mode_button.set_active(False)
         self.view.replace_mode_button.handler_unblock(self._replace_mode_handler)
         self.search_bar_mode = None
         self.add_change_code('mode_changed')
         self._schedule_search_view_hide()
+
+    def shutdown(self):
+        '''文档关闭时断开 buffer 信号并取消待执行的 idle / 超时回调。'''
+        self._cancel_scope_refresh()
+        if self._search_view_hide_timeout_id is not None:
+            GLib.source_remove(self._search_view_hide_timeout_id)
+            self._search_view_hide_timeout_id = None
+        buffer = self.document.source_buffer
+        for handler_id in (self._scope_style_handler_id,
+                           self._scope_changed_handler_id,
+                           self._mark_set_handler_id):
+            try:
+                buffer.disconnect(handler_id)
+            except (TypeError, ValueError):
+                pass
 
     def _show_search_view(self):
         '''显示搜索栏控件（收起时它被隐藏，以免占用编辑器列的最小宽度）。'''
@@ -961,7 +1237,10 @@ class Search(Observable):
             self._capture_pending_scope()
             self._search_in_selection = False
             self._delete_active_scope_marks()
-            self._scope_occurrences = None
+            self._scope_matches = None
+            self._scope_current_index = -1
+            self._clear_scope_match_highlights()
+            self.search_context.set_highlight(True)
             self.view.set_replace_all_scope(False)
             if apply_auto_scope:
                 self._apply_auto_scope()
@@ -984,7 +1263,10 @@ class Search(Observable):
             self._capture_pending_scope()
             self._search_in_selection = False
             self._delete_active_scope_marks()
-            self._scope_occurrences = None
+            self._scope_matches = None
+            self._scope_current_index = -1
+            self._clear_scope_match_highlights()
+            self.search_context.set_highlight(True)
             self.view.set_replace_all_scope(False)
             self._apply_auto_scope()
         GLib.idle_add(self.search_entry_grab_focus, None)
@@ -1036,12 +1318,14 @@ class Search(Observable):
             search_bar.match_counter.set_text(error_message)
             search_bar.prev_button.set_sensitive(False)
             search_bar.next_button.set_sensitive(False)
+            search_bar.replace_all_button.set_sensitive(False)
             search_bar.replace_all_button.set_tooltip_text(
                 self._replace_all_tooltip_text())
         elif total == 0:
             search_bar.match_counter.set_text(_('No Matches'))
             search_bar.prev_button.set_sensitive(False)
             search_bar.next_button.set_sensitive(False)
+            search_bar.replace_all_button.set_sensitive(False)
             search_bar.replace_all_button.set_tooltip_text(
                 self._replace_all_tooltip_text())
         elif total == -1:
@@ -1053,6 +1337,7 @@ class Search(Observable):
             has_current = match_no > 0
             search_bar.prev_button.set_sensitive(has_current)
             search_bar.next_button.set_sensitive(has_current)
+            search_bar.replace_all_button.set_sensitive(has_current)
             search_bar.replace_all_button.set_tooltip_text(
                 self._replace_all_tooltip_text())
         else:
@@ -1066,6 +1351,7 @@ class Search(Observable):
                 search_bar.match_counter.set_text(str(match_no) + ' of ' + str(total))
             search_bar.prev_button.set_sensitive(True)
             search_bar.next_button.set_sensitive(True)
+            search_bar.replace_all_button.set_sensitive(True)
             # 仅在替换模式下预览「将替换 N 处匹配」，避免普通搜索时误导。
             # 选区模式只替换作用域内的匹配，tooltip 不再写 "Replace all"。
             if self._search_in_selection:
@@ -1088,6 +1374,7 @@ class Search(Observable):
         search_bar.match_counter.set_text('')
         search_bar.prev_button.set_sensitive(False)
         search_bar.next_button.set_sensitive(False)
+        search_bar.replace_all_button.set_sensitive(False)
         search_bar.replace_all_button.set_tooltip_text(
             self._replace_all_tooltip_text())
 

@@ -260,23 +260,27 @@ class SearchBar(Gtk.SearchBar):
         actions 暴露给 search.Search：
         - ``preserve-case`` / ``selection``：布尔 stateful，菜单渲染为勾选项；
           search.py 读 get_state()、监听 notify::state。
-        - ``selection`` 可 set_enabled（跨行选区判断），菜单项原生置灰。
+        - ``selection`` 可 set_enabled（是否存在可用选区），菜单项原生置灰。
         - ``history``：激活后在搜索框下方弹出查找历史 popup。
           菜单项激活会先关闭菜单 popover，故用 idle 延迟弹出，避免同周期
           两个 popover 冲突。
         '''
         self.search_actions = Gio.SimpleActionGroup()
 
+        # 布尔勾选动作按约定不设 activation parameter；菜单点击时由 GAction
+        # 自动切换 state。若把 parameter type 设为 'b' 却不给菜单项 target，
+        # GtkMenuTrackerItem 会判定 can_activate=false，将整项永久置灰，
+        # 并忽略后续 enabled / state 变化。
         self.preserve_case_action = Gio.SimpleAction.new_stateful(
-            'preserve-case', GLib.VariantType.new('b'),
+            'preserve-case', None,
             GLib.Variant.new_boolean(False))
         self.search_actions.add_action(self.preserve_case_action)
 
         self.selection_action = Gio.SimpleAction.new_stateful(
-            'selection', GLib.VariantType.new('b'),
+            'selection', None,
             GLib.Variant.new_boolean(False))
-        # 初始置灰：沿用原「选区开关未选中跨行选区时不可用」的语义——只有
-        # 跨行选区时 update_selection_toggle_sensitivity 才会启用它。
+        # 初始置灰：打开查找栏并捕获到非空选区后，由
+        # update_selection_toggle_sensitivity 启用；作用域启用期间保持可用。
         self.selection_action.set_enabled(False)
         self.search_actions.add_action(self.selection_action)
 

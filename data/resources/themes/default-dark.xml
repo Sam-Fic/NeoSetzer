@@ -60,6 +60,7 @@ along with this program. If not, see <http://www.gnu.org/licenses/>
 
   <!-- Search Matching -->
   <style name="search-match"                background="chameleon3" foreground="aluminium1"/>
+  <style name="current-search-match"        background="orange1" foreground="black" bold="true"/>
 
   <!-- Comments -->
   <style name="def:comment"                 foreground="aluminium4"/>
