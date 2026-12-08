@@ -361,8 +361,8 @@ class DocumentWizard(object):
     def open_save_document_template_dialog(self, button=None):
         source = self.document.get_all_text()
         dialog = Adw.AlertDialog(
-            heading=_('Save document template'),
-            body=_('Save a snapshot of the current LaTeX source for future documents.'))
+            heading=_('Save Document Template'),
+            body=_('Save a snapshot of the current LaTeX source for future documents'))
         entry = Gtk.Entry()
         entry.set_hexpand(True)
         dialog.set_extra_child(entry)
@@ -389,7 +389,7 @@ class DocumentWizard(object):
     def open_save_template_dialog(self):
         '''弹出对话框，将当前设置另存为命名模板（报告 #5）。'''
         dialog = Adw.AlertDialog(
-            heading=_('Save as template'))
+            heading=_('Save as Template'))
         entry = Gtk.Entry()
         entry.set_hexpand(True)
         dialog.set_extra_child(entry)
@@ -433,12 +433,12 @@ class DocumentWizard(object):
         if self.current_page == page_map.GENERAL_PAGE_INDEX:
             plan = self.get_creation_plan()
             if not plan.ready:
-                return (False, _('Enter a document title before creating this document.'))
+                return (False, _('Enter a document title before creating this document'))
         return (True, '')
 
     def _show_validation_error(self, message):
         dialog = Adw.AlertDialog(
-            heading=_('Cannot continue'),
+            heading=_('Cannot Continue'),
             body=message)
         # HIG：按钮标签用动词短语，不用泛化的 OK；按掉即回到表单修改。
         dialog.add_response('close', _('Close'))

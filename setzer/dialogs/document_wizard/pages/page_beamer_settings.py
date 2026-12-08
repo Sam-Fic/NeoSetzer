@@ -139,14 +139,14 @@ class BeamerSettingsPageView(PageView):
     def __init__(self):
         PageView.__init__(self)
 
-        self.headerbar_subtitle = _('Step 2: Beamer settings')
+        self.headerbar_subtitle = _('Step 2: Beamer Settings')
 
         self.theme_names = ['Warsaw', 'Malmoe', 'Luebeck', 'Copenhagen', 'Szeged', 'Singapore', 'Frankfurt', 'Darmstadt', 'Dresden', 'Ilmenau', 'Berlin', 'Hannover', 'Marburg', 'Goettingen', 'PaloAlto', 'Berkeley', 'Montpellier', 'JuanLesPins', 'Antibes', 'Rochester', 'Pittsburgh', 'EastLansing', 'CambridgeUS', 'AnnArbor', 'Madrid', 'Boadilla', 'Bergen', 'default']
 
         self.theme_search = Gtk.SearchEntry()
         self.theme_search.set_placeholder_text(_('Search themes'))
         self.theme_search.set_tooltip_text(
-            _('Filter the available Beamer themes by name.'))
+            _('Filter the available Beamer themes by name'))
         # 搜索框会消费 Esc；向导里 Esc 的语义是取消整个弹窗。
         close_dialog_on_stop_search(self.theme_search)
 
@@ -163,7 +163,7 @@ class BeamerSettingsPageView(PageView):
             self.themes_list.prepend(row)
 
         self.no_themes_label = Gtk.Label(
-            label=_('No themes match this search.'))
+            label=_('No themes match this search'))
         self.no_themes_label.set_halign(Gtk.Align.START)
         self.no_themes_label.set_wrap(True)
         self.no_themes_label.add_css_class('dimmed')
@@ -172,12 +172,12 @@ class BeamerSettingsPageView(PageView):
         self.group_options = Adw.PreferencesGroup()
         self.group_options.set_title(_('Options'))
         self.option_show_navigation = Adw.SwitchRow()
-        self.option_show_navigation.set_title(_('Show navigation buttons'))
+        self.option_show_navigation.set_title(_('Show Navigation Buttons'))
         self.option_show_navigation.set_tooltip_text(_(
             'Show or hide the Beamer navigation bar at the bottom of slides. '
             'Disabling gives a cleaner look for presentations.'))
         self.option_top_align = Adw.SwitchRow()
-        self.option_top_align.set_title(_('Align content to the top of pages'))
+        self.option_top_align.set_title(_('Align Content to the Top of Pages'))
         self.option_top_align.set_subtitle(_('("t" option, it\'s centered by default)'))
         self.option_top_align.set_tooltip_text(_(
             'When enabled, slide content is top-aligned (the [t] option). '

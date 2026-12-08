@@ -134,7 +134,7 @@ class StandardSettingsPageView(PageView):
     def __init__(self):
         PageView.__init__(self)
 
-        self.headerbar_subtitle = _('Step 2: Standard document settings')
+        self.headerbar_subtitle = _('Step 2: Standard Document Settings')
 
         self.set_document_settings_page()
 
@@ -142,7 +142,7 @@ class StandardSettingsPageView(PageView):
         self.group_sectioning = Adw.PreferencesGroup()
         self.group_sectioning.set_title(_('Sectioning'))
         self.sectioning_combo = Adw.ComboRow()
-        self.sectioning_combo.set_title(_('Sectioning level'))
+        self.sectioning_combo.set_title(_('Sectioning Level'))
         self.sectioning_combo.set_tooltip_text(_(
             'Choose the highest sectioning command. '
             '"section" for articles (\\section{}), '
@@ -158,7 +158,7 @@ class StandardSettingsPageView(PageView):
         self.group_sectioning.add(self.sectioning_combo)
 
         self.group_page_format = Adw.PreferencesGroup()
-        self.group_page_format.set_title(_('Page format'))
+        self.group_page_format.set_title(_('Page Format'))
         self.group_page_format.add(self.page_format_combo)
 
         self.group_options = Adw.PreferencesGroup()
@@ -167,12 +167,12 @@ class StandardSettingsPageView(PageView):
         self.group_options.add(self.option_twocolumn)
 
         self.group_font_size = Adw.PreferencesGroup()
-        self.group_font_size.set_title(_('Font size'))
+        self.group_font_size.set_title(_('Font Size'))
         self.group_font_size.add(self.font_size_entry)
 
         self.group_margins = Adw.PreferencesGroup()
-        self.group_margins.set_title(_('Page margins'))
-        self.group_margins.set_description(_('All values are in cm (1 inch ≅ 2.54 cm).'))
+        self.group_margins.set_title(_('Page Margins'))
+        self.group_margins.set_description(_('All values are in cm (1 inch ≅ 2.54 cm)'))
         self.group_margins.add(self.option_default_margins)
         self.group_margins.add(self.margins_button_left)
         self.group_margins.add(self.margins_button_right)

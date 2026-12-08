@@ -23,7 +23,10 @@ from gi.repository import Gtk
 from gi.repository import Adw
 
 from setzer.dialogs.document_wizard.pages.page import Page, PageView
-from setzer.dialogs.document_wizard.wizard_state import LANGUAGE_NONE
+from setzer.dialogs.document_wizard.wizard_state import (
+    LANGUAGE_NONE,
+    move_language_to_front,
+)
 from setzer.dialogs.helpers.dialog_viewgtk import close_dialog_on_stop_search
 
 
@@ -173,14 +176,15 @@ class GeneralSettingsPage(Page):
             self._rebuilding_language_combo = False
 
     def update_languages_list(self, lang):
-        dictionary = self.current_values['languages']
-
-        if lang in dictionary and next(iter(dictionary)) != lang:
-            value = dictionary.pop(lang)
-            dictionary = {lang: value, **dictionary}
-
-            self.current_values['languages'] = dictionary
-            self.add_languages_list(dictionary)
+        languages = self.current_values['languages']
+        if lang not in languages or next(iter(languages)) == lang:
+            return
+        # 当前语言记录在映射首位（生成 babel 时取首键）。这里绝不能重建
+        # ComboRow 的 model：本方法运行在 notify::selected 里，用户点击的
+        # 弹层列表项仍处于激活信号栈上，换掉 model 会销毁该列表项，GTK
+        # 回调返回后继续访问它就会段错误（#11）。ComboRow 自己已经显示
+        # 所选语言，模型无需跟着重排。
+        self.current_values['languages'] = move_language_to_front(languages, lang)
 
 
 class GeneralSettingsPageView(PageView):
@@ -188,34 +192,34 @@ class GeneralSettingsPageView(PageView):
     def __init__(self):
         PageView.__init__(self)
 
-        self.headerbar_subtitle = _('Step 3: General document settings')
+        self.headerbar_subtitle = _('Step 3: General Document Settings')
 
         # Package descriptions (instance-level so gettext _() is resolved at
         # runtime, after gettext.install has run).
         self.package_descriptions = {
             'ams': _('<b>AMS packages:</b> provide mathematical symbols, math-related environments, …') + ' (' + _('recommended') + ')',
-            'textcomp': '<b>textcomp:</b> ' + _('contains symbols to be used in textmode.'),
-            'graphicx': '<b>graphicx:</b> ' + _('include graphics in your document.') + ' (' + _('recommended') + ')',
-            'color': '<b>color:</b> ' + _('foreground and background color.'),
-            'xcolor': '<b>xcolor:</b> ' + _('enables colored text.'),
-            'url': '<b>url:</b> ' + _('type urls with the \\url{..} command without escaping them.'),
-            'hyperref': '<b>hyperref:</b> ' + _('create hyperlinks within your document.'),
-            'theorem': '<b>theorem:</b> ' + _('define theorem environments (like "definition", "lemma", …) with custom styling.'),
-            'listings': '<b>listings:</b> ' + _('provides the \\listing environment for embedding programming code.'),
-            'glossaries': '<b>glossaries:</b> ' + _('create a glossary for your document.'),
-            'parskip': '<b>parskip:</b> ' + _('paragraphs without indentation.') + ' (' + _('recommended') + ')',
+            'textcomp': '<b>textcomp:</b> ' + _('contains symbols to be used in textmode'),
+            'graphicx': '<b>graphicx:</b> ' + _('include graphics in your document') + ' (' + _('recommended') + ')',
+            'color': '<b>color:</b> ' + _('foreground and background color'),
+            'xcolor': '<b>xcolor:</b> ' + _('enables colored text'),
+            'url': '<b>url:</b> ' + _('type urls with the \\url{..} command without escaping them'),
+            'hyperref': '<b>hyperref:</b> ' + _('create hyperlinks within your document'),
+            'theorem': '<b>theorem:</b> ' + _('define theorem environments (like "definition", "lemma", …) with custom styling'),
+            'listings': '<b>listings:</b> ' + _('provides the \\listing environment for embedding programming code'),
+            'glossaries': '<b>glossaries:</b> ' + _('create a glossary for your document'),
+            'parskip': '<b>parskip:</b> ' + _('paragraphs without indentation') + ' (' + _('recommended') + ')',
         }
 
         # Document properties ------------------------------------------------
         self.group_document_properties = Adw.PreferencesGroup()
-        self.group_document_properties.set_title(_('Document properties'))
+        self.group_document_properties.set_title(_('Document Properties'))
 
         self.title_entry = Adw.EntryRow()
         self.title_entry.set_title(_('Title'))
-        self.title_entry.set_tooltip_text(_('Used in the \\title{} command.'))
+        self.title_entry.set_tooltip_text(_('Used in the \\title{} command'))
         self.author_entry = Adw.EntryRow()
         self.author_entry.set_title(_('Author'))
-        self.author_entry.set_tooltip_text(_('Used in the \\author{} command.'))
+        self.author_entry.set_tooltip_text(_('Used in the \\author{} command'))
         self.date_entry = Adw.EntryRow()
         self.date_entry.set_title(_('Date'))
         self.date_entry.set_tooltip_text(_('Used in the \\date{} command. '
@@ -231,8 +235,7 @@ class GeneralSettingsPageView(PageView):
         # 长，在支持的 libadwaita 版本上启用弹窗内搜索。
         self.language_combo = Adw.ComboRow()
         self.language_combo.set_title(_('Language'))
-        self.language_combo.set_tooltip_text(_('The main language for hyphenation patterns and automatic labels '
-                                                '(such as "Abstract" vs "Zusammenfassung").'))
+        self.language_combo.set_tooltip_text(_('The main language for hyphenation patterns and automatic labels (such as "Abstract" vs "Zusammenfassung")'))
         self.language_combo.set_model(Gtk.StringList())
         if hasattr(self.language_combo, 'set_enable_search'):
             self.language_combo.set_enable_search(True)
@@ -248,10 +251,10 @@ class GeneralSettingsPageView(PageView):
         # font_package_codes[index] 反查为存储到 current_values['font_package']
         # 的字符串键。这与 language_codes 的索引↔键映射模式对称。
         self.group_font = Adw.PreferencesGroup()
-        self.group_font.set_title(_('Font package'))
+        self.group_font.set_title(_('Font Package'))
         self.group_font.set_description(_('Select the font package to include in the preamble. lmodern is recommended for pdfLaTeX, fontspec for XeLaTeX/LuaLaTeX.'))
         self.font_package_combo = Adw.ComboRow()
-        self.font_package_combo.set_title(_('Font package'))
+        self.font_package_combo.set_title(_('Font Package'))
 
         font_package_model = Gtk.StringList()
         self.font_package_codes = ['lmodern', 'fontspec', 'none']
@@ -267,7 +270,7 @@ class GeneralSettingsPageView(PageView):
 
         # fontspec 提示（报告 #6）：选 fontspec 时显示，提醒需 XeLaTeX/LuaLaTeX。
         # 组级说明写进 description，而不是塞一个裸标签（会被当成卡片行）。
-        self.fontspec_note = _('fontspec requires XeLaTeX or LuaLaTeX to compile; pdfLaTeX will fail.')
+        self.fontspec_note = _('fontspec requires XeLaTeX or LuaLaTeX to compile; pdfLaTeX will fail')
 
         # Packages -----------------------------------------------------------
         # Category groups: each group is an Adw.PreferencesGroup with a title.
@@ -333,8 +336,8 @@ class GeneralSettingsPageView(PageView):
 
         # 自定义包输入（报告 #2）：逗号分隔的包名，额外插入 preamble。
         self.custom_packages_entry = Adw.EntryRow()
-        self.custom_packages_entry.set_title(_('Other packages'))
-        self.custom_packages_entry.set_tooltip_text(_('Comma-separated package names to include additionally.'))
+        self.custom_packages_entry.set_title(_('Other Packages'))
+        self.custom_packages_entry.set_tooltip_text(_('Comma-separated package names to include additionally'))
         self.packages_box.append(self.custom_packages_entry)
 
         self.group_packages.append(self.packages_box)
@@ -356,7 +359,7 @@ class GeneralSettingsPageView(PageView):
         # subtitle 中且 selectable（可复制）；.property 样式把标题缩小
         # 压暗、值恢复正常字重，替代原先一整段多行 dim label。
         self.group_creation_summary = Adw.PreferencesGroup()
-        self.group_creation_summary.set_title(_('Ready to create'))
+        self.group_creation_summary.set_title(_('Ready to Create'))
         self.summary_rows = {}
         for key, title in (
             ('overview', _('Document')),
@@ -386,7 +389,7 @@ class GeneralSettingsPageView(PageView):
     def set_creation_plan(self, plan):
         '''Render a concise, non-editable description of the pending action.'''
         if plan.mode == 'source-template':
-            self.group_creation_summary.set_title(_('Saved source template'))
+            self.group_creation_summary.set_title(_('Saved Source Template'))
             # 模板模式只有一条说明：其余行隐藏。
             for key, row in self.summary_rows.items():
                 row.set_visible(key == 'overview')
@@ -397,7 +400,7 @@ class GeneralSettingsPageView(PageView):
             return
 
         self.group_creation_summary.set_title(
-            _('Ready to create') if plan.ready else _('Document title required'))
+            _('Ready to Create') if plan.ready else _('Document Title Required'))
         orientation = _('landscape') if plan.landscape else _('portrait')
         package_text = ', '.join(plan.packages) if plan.packages else _('no extra packages')
         for row in self.summary_rows.values():

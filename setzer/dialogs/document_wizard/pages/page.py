@@ -102,7 +102,7 @@ class PageView(Gtk.Box):
 
         # Page format -------------------------------------------------------
         self.page_format_combo = Adw.ComboRow()
-        self.page_format_combo.set_title(_('Page format'))
+        self.page_format_combo.set_title(_('Page Format'))
         self.page_format_combo.set_tooltip_text(_(
             'Select the paper size for the document. '
             'US Letter for North America, A4 for most other regions.'))
@@ -116,21 +116,21 @@ class PageView(Gtk.Box):
 
         # Options -----------------------------------------------------------
         self.option_landscape = Adw.SwitchRow()
-        self.option_landscape.set_title(_('Landscape format'))
+        self.option_landscape.set_title(_('Landscape Format'))
         self.option_landscape.set_tooltip_text(
-            _('Useful for wide tables or figures.'))
+            _('Useful for wide tables or figures'))
 
         self.option_twocolumn = Adw.SwitchRow()
-        self.option_twocolumn.set_title(_('Two-column layout'))
+        self.option_twocolumn.set_title(_('Two-Column Layout'))
         self.option_twocolumn.set_tooltip_text(
-            _('Common for scientific articles and magazines.'))
+            _('Common for scientific articles and magazines'))
 
         # Font size ---------------------------------------------------------
         # A standard Adw.SpinRow, consistent with the margin rows below.
         # 默认 10pt 即 LaTeX 标准默认字号（报告 #14）；book/letter 常用 12pt，
         # 通过 tooltip 给新手提示，避免意外。
         self.font_size_entry = Adw.SpinRow()
-        self.font_size_entry.set_title(_('Font size'))
+        self.font_size_entry.set_title(_('Font Size'))
         self.font_size_entry.set_adjustment(Gtk.Adjustment(value=10, lower=6, upper=18, step_increment=1))
         self.font_size_entry.set_digits(0)
         self.font_size_entry.set_tooltip_text(_('LaTeX standard default is 10pt; 12pt is common for book and letter. '
@@ -138,7 +138,7 @@ class PageView(Gtk.Box):
 
         # Page margins ------------------------------------------------------
         self.option_default_margins = Adw.SwitchRow()
-        self.option_default_margins.set_title(_('Use default margins'))
+        self.option_default_margins.set_title(_('Use Default Margins'))
         self.option_default_margins.set_subtitle(_(
             'On: use LaTeX default margins (about 1 inch / 2.54 cm). '
             'Off: set custom margins below.'))
@@ -155,5 +155,5 @@ class PageView(Gtk.Box):
         row.set_digits(1)
         # 标题已说明是哪条边距、单位在 SpinRow 里可见；tooltip 只补默认值。
         row.set_tooltip_text(
-            _('LaTeX default is approximately 2.54 cm (1 inch).'))
+            _('LaTeX default is approximately 2.54 cm (1 inch)'))
         return row

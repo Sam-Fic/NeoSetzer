@@ -223,7 +223,7 @@ class LetterSettingsPageView(PageView):
     def __init__(self):
         PageView.__init__(self)
 
-        self.headerbar_subtitle = _('Step 2: Letter settings')
+        self.headerbar_subtitle = _('Step 2: Letter Settings')
 
         self.set_document_settings_page()
 
@@ -232,7 +232,7 @@ class LetterSettingsPageView(PageView):
         self.group_sender.set_title(_('Sender'))
         self.sender_name_entry = Adw.EntryRow()
         self.sender_name_entry.set_title(_('Name'))
-        self.sender_name_entry.set_tooltip_text(_('Your name as it appears in the address block.'))
+        self.sender_name_entry.set_tooltip_text(_('Your name as it appears in the address block'))
         self.sender_address_row, self.sender_address_buffer = self._make_address_row(
             _('Address'), _('Your street address or PO box. Use a new line for each address line.'))
         self.sender_place_entry = Adw.EntryRow()
@@ -241,7 +241,7 @@ class LetterSettingsPageView(PageView):
             _('Location printed above the date, such as "Berlin". Only used by scrlttr2.'))
         self.sender_phone_entry = Adw.EntryRow()
         self.sender_phone_entry.set_title(_('Phone'))
-        self.sender_phone_entry.set_tooltip_text(_('Your phone number.'))
+        self.sender_phone_entry.set_tooltip_text(_('Your phone number'))
         self.sender_fax_entry = Adw.EntryRow()
         self.sender_fax_entry.set_title(_('Fax'))
         self.sender_fax_entry.set_tooltip_text(
@@ -257,16 +257,16 @@ class LetterSettingsPageView(PageView):
         self.group_letterhead.set_title(_('Letterhead'))
         self.sender_email_entry = Adw.EntryRow()
         self.sender_email_entry.set_title(_('Email'))
-        self.sender_email_entry.set_tooltip_text(_('Your email address.'))
+        self.sender_email_entry.set_tooltip_text(_('Your email address'))
         self.sender_url_entry = Adw.EntryRow()
         self.sender_url_entry.set_title(_('Website'))
-        self.sender_url_entry.set_tooltip_text(_('Your website address.'))
+        self.sender_url_entry.set_tooltip_text(_('Your website address'))
         self.logo_row = Adw.ActionRow()
         self.logo_row.set_title(_('Logo'))
-        self.logo_row.set_tooltip_text(_('Choose a logo image or PDF to include in the letterhead.'))
-        self.logo_choose_button = Gtk.Button(label=_('Choose logo'))
+        self.logo_row.set_tooltip_text(_('Choose a logo image or PDF to include in the letterhead'))
+        self.logo_choose_button = Gtk.Button(label=_('Choose Logo'))
         self.logo_choose_button.add_css_class('flat')
-        self.logo_clear_button = Gtk.Button(label=_('Clear logo'))
+        self.logo_clear_button = Gtk.Button(label=_('Clear Logo'))
         self.logo_clear_button.add_css_class('flat')
         self.logo_row.add_suffix(self.logo_clear_button)
         self.logo_row.add_suffix(self.logo_choose_button)
@@ -280,22 +280,22 @@ class LetterSettingsPageView(PageView):
         self.group_recipient.set_title(_('Recipient'))
         self.recipient_name_entry = Adw.EntryRow()
         self.recipient_name_entry.set_title(_('Name'))
-        self.recipient_name_entry.set_tooltip_text(_('The name of the person or organization you are writing to.'))
+        self.recipient_name_entry.set_tooltip_text(_('The name of the person or organization you are writing to'))
         self.recipient_address_row, self.recipient_address_buffer = self._make_address_row(
             _('Address'), _('The recipient\'s street address or PO box. Use a new line for each address line.'))
         self.recipient_phone_entry = Adw.EntryRow()
         self.recipient_phone_entry.set_title(_('Phone'))
-        self.recipient_phone_entry.set_tooltip_text(_('The recipient\'s phone number.'))
+        self.recipient_phone_entry.set_tooltip_text(_('The recipient\'s phone number'))
         self.group_recipient.add(self.recipient_name_entry)
         self.group_recipient.add(self.recipient_address_row)
         self.group_recipient.add(self.recipient_phone_entry)
 
         # ---- Letter content ----
         self.group_content = Adw.PreferencesGroup()
-        self.group_content.set_title(_('Letter content'))
+        self.group_content.set_title(_('Letter Content'))
         self.signature_entry = Adw.EntryRow()
         self.signature_entry.set_title(_('Signature'))
-        self.signature_entry.set_tooltip_text(_('Your signature as it appears at the end of the letter.'))
+        self.signature_entry.set_tooltip_text(_('Your signature as it appears at the end of the letter'))
         self.opening_entry = Adw.EntryRow()
         self.opening_entry.set_title(_('Opening'))
         self.opening_entry.set_tooltip_text(_('The salutation, such as "Dear Sir or Madam,"'))
@@ -308,31 +308,31 @@ class LetterSettingsPageView(PageView):
 
         # ---- scrlttr2 envelope controls ----
         self.group_envelope = Adw.PreferencesGroup()
-        self.group_envelope.set_title(_('Envelope and folding'))
+        self.group_envelope.set_title(_('Envelope and Folding'))
         self.option_window_address = Adw.SwitchRow()
-        self.option_window_address.set_title(_('Show window-envelope address field'))
+        self.option_window_address.set_title(_('Show Window-Envelope Address Field'))
         self.option_window_address.set_tooltip_text(_(
-            'Show the recipient address in the position for a windowed envelope.'))
+            'Show the recipient address in the position for a windowed envelope'))
         self.option_backaddress = Adw.SwitchRow()
-        self.option_backaddress.set_title(_('Show return address'))
+        self.option_backaddress.set_title(_('Show Return Address'))
         self.option_backaddress.set_tooltip_text(_(
-            'Show the sender address above the recipient address field.'))
+            'Show the sender address above the recipient address field'))
         self.backaddress_entry = Adw.EntryRow()
-        self.backaddress_entry.set_title(_('Return address text'))
+        self.backaddress_entry.set_title(_('Return Address Text'))
         self.backaddress_entry.set_tooltip_text(_(
             'Text used for the return address. Leave empty to use the sender block.'))
         self.option_foldmarks = Adw.SwitchRow()
-        self.option_foldmarks.set_title(_('Show fold marks'))
+        self.option_foldmarks.set_title(_('Show Fold Marks'))
         self.option_foldmarks.set_tooltip_text(_(
-            'Show marks that help fold the letter for a windowed envelope.'))
+            'Show marks that help fold the letter for a windowed envelope'))
         self.option_hlines = Adw.SwitchRow()
-        self.option_hlines.set_title(_('Show header and footer rules'))
+        self.option_hlines.set_title(_('Show Header and Footer Rules'))
         self.option_hlines.set_tooltip_text(_(
-            'Draw horizontal rules under the header and above the footer.'))
+            'Draw horizontal rules under the header and above the footer'))
         self.option_numericaldate = Adw.SwitchRow()
-        self.option_numericaldate.set_title(_('Use letter-style date'))
+        self.option_numericaldate.set_title(_('Use Letter-Style Date'))
         self.option_numericaldate.set_tooltip_text(_(
-            'Print the date in the spelled-out letter style instead of the numeric ISO form.'))
+            'Print the date in the spelled-out letter style instead of the numeric ISO form'))
         self.group_envelope.add(self.option_window_address)
         self.group_envelope.add(self.option_backaddress)
         self.group_envelope.add(self.backaddress_entry)
@@ -342,7 +342,7 @@ class LetterSettingsPageView(PageView):
 
         # ---- Page format ----
         self.group_page_format = Adw.PreferencesGroup()
-        self.group_page_format.set_title(_('Page format'))
+        self.group_page_format.set_title(_('Page Format'))
         self.group_page_format.add(self.page_format_combo)
 
         self.group_options = Adw.PreferencesGroup()
@@ -351,12 +351,12 @@ class LetterSettingsPageView(PageView):
         self.group_options.add(self.option_twocolumn)
 
         self.group_font_size = Adw.PreferencesGroup()
-        self.group_font_size.set_title(_('Font size'))
+        self.group_font_size.set_title(_('Font Size'))
         self.group_font_size.add(self.font_size_entry)
 
         self.group_margins = Adw.PreferencesGroup()
-        self.group_margins.set_title(_('Page margins'))
-        self.group_margins.set_description(_('All values are in cm (1 inch ≅ 2.54 cm).'))
+        self.group_margins.set_title(_('Page Margins'))
+        self.group_margins.set_description(_('All values are in cm (1 inch ≅ 2.54 cm)'))
         self.group_margins.add(self.option_default_margins)
         self.group_margins.add(self.margins_button_left)
         self.group_margins.add(self.margins_button_right)
@@ -384,4 +384,4 @@ class LetterSettingsPageView(PageView):
             self.logo_row.set_tooltip_text(logo_path)
         else:
             self.logo_row.set_subtitle(_('No logo selected'))
-            self.logo_row.set_tooltip_text(_('Choose a logo image or PDF to include in the letterhead.'))
+            self.logo_row.set_tooltip_text(_('Choose a logo image or PDF to include in the letterhead'))

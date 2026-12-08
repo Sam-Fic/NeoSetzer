@@ -11,6 +11,7 @@ from setzer.dialogs.document_wizard.wizard_state import (
     WIZARD_STATE_VERSION,
     build_default_wizard_state,
     default_sectioning_for_document_class,
+    move_language_to_front,
     normalise_wizard_state,
     sectioning_options_for_document_class,
 )
@@ -75,6 +76,40 @@ class TestSectioningSemantics(unittest.TestCase):
     def test_non_standard_classes_do_not_expose_standard_sectioning(self):
         self.assertEqual(sectioning_options_for_document_class('beamer'), ('none',))
         self.assertEqual(sectioning_options_for_document_class('letter'), ('none',))
+
+
+class TestMoveLanguageToFront(unittest.TestCase):
+    '''#11: choosing a language must only reorder state, never touch GTK.'''
+
+    def test_selected_language_becomes_first_with_rest_kept_in_order(self):
+        languages = {LANGUAGE_NONE: '', 'english': 'English', 'german': 'Deutsch'}
+
+        result = move_language_to_front(languages, 'german')
+
+        self.assertEqual(list(result), ['german', LANGUAGE_NONE, 'english'])
+        self.assertEqual(result['german'], 'Deutsch')
+
+    def test_already_first_returns_equivalent_mapping(self):
+        languages = {'german': 'Deutsch', LANGUAGE_NONE: ''}
+
+        result = move_language_to_front(languages, 'german')
+
+        self.assertEqual(result, languages)
+        self.assertIsNot(result, languages)
+
+    def test_unknown_language_leaves_order_unchanged(self):
+        languages = {LANGUAGE_NONE: '', 'english': 'English'}
+
+        self.assertEqual(
+            move_language_to_front(languages, 'klingon'), languages)
+
+    def test_input_mapping_is_not_mutated(self):
+        languages = {LANGUAGE_NONE: '', 'english': 'English', 'german': 'Deutsch'}
+        original = copy.deepcopy(languages)
+
+        move_language_to_front(languages, 'english')
+
+        self.assertEqual(languages, original)
 
 
 class TestNormaliseWizardState(unittest.TestCase):

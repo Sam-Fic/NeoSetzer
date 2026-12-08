@@ -88,8 +88,8 @@ class DocumentClassPage(Page):
                 return
             identifier = self.view.document_template_ids[selected - 1]
             dialog = Adw.AlertDialog(
-                heading=_('Delete document template?'),
-                body=_('The saved template source will be permanently removed.'))
+                heading=_('Delete Document Template?'),
+                body=_('The saved template source will be permanently removed'))
             dialog.add_response('cancel', _('Cancel'))
             dialog.add_response('delete', _('Delete'))
             dialog.set_response_appearance('delete', Adw.ResponseAppearance.DESTRUCTIVE)
@@ -142,7 +142,7 @@ class DocumentClassPageView(PageView):
     def __init__(self):
         PageView.__init__(self)
 
-        self.headerbar_subtitle = _('Step 1: Choose a document class')
+        self.headerbar_subtitle = _('Step 1: Choose a Document Class')
 
         self.list_rows = dict()
         self.group_lists = list()
@@ -199,15 +199,15 @@ class DocumentClassPageView(PageView):
         self.preview_container.set_size_request(366, -1)
         self.preview_data = list()
         self.preview_data.append({'name': 'article', 'image': 'article1.svg', 'text': _('<b>Article:</b>  For articles in scientific journals, term papers, handouts, short reports, …\n\nThis class on its own is pretty simplistic and is often used as a starting point for more custom layouts.')})
-        self.preview_data.append({'name': 'book', 'image': 'book1.svg', 'text': _('<b>Book:</b>  For actual books containing many chapters and sections.')})
-        self.preview_data.append({'name': 'report', 'image': 'report1.svg', 'text': _('<b>Report:</b>  For longer reports and articles containing more than one chapter, small books, thesis.')})
-        self.preview_data.append({'name': 'letter', 'image': 'letter1.svg', 'text': _('<b>Letter:</b>  For writing letters.')})
+        self.preview_data.append({'name': 'book', 'image': 'book1.svg', 'text': _('<b>Book:</b>  For actual books containing many chapters and sections')})
+        self.preview_data.append({'name': 'report', 'image': 'report1.svg', 'text': _('<b>Report:</b>  For longer reports and articles containing more than one chapter, small books, thesis')})
+        self.preview_data.append({'name': 'letter', 'image': 'letter1.svg', 'text': _('<b>Letter:</b>  For writing letters')})
         self.preview_data.append({'name': 'beamer', 'image': 'beamer1.svg', 'text': _('<b>Beamer:</b>  A class for making presentation slides with LaTeX.\n\nThere are many predefined presentation styles.')})
         # KOMA-Script 类复用对应标准类缩略图，仅文案不同（报告 #4）。
         self.preview_data.append({'name': 'scrartcl', 'image': 'article1.svg', 'text': _('<b>Scrartcl:</b>  KOMA-Script replacement for the article class. Adds many customizations and sensible defaults.')})
-        self.preview_data.append({'name': 'scrreprt', 'image': 'report1.svg', 'text': _('<b>Scrreprt:</b>  KOMA-Script replacement for the report class.')})
-        self.preview_data.append({'name': 'scrbook', 'image': 'book1.svg', 'text': _('<b>Scrbook:</b>  KOMA-Script replacement for the book class.')})
-        self.preview_data.append({'name': 'scrlttr2', 'image': 'letter1.svg', 'text': _('<b>Scrlttr2:</b>  KOMA-Script letter class with advanced features for address, date, and subject layout.')})
+        self.preview_data.append({'name': 'scrreprt', 'image': 'report1.svg', 'text': _('<b>Scrreprt:</b>  KOMA-Script replacement for the report class')})
+        self.preview_data.append({'name': 'scrbook', 'image': 'book1.svg', 'text': _('<b>Scrbook:</b>  KOMA-Script replacement for the book class')})
+        self.preview_data.append({'name': 'scrlttr2', 'image': 'letter1.svg', 'text': _('<b>Scrlttr2:</b>  KOMA-Script letter class with advanced features for address, date, and subject layout')})
         for item in self.preview_data:
             image = async_svg.AsyncSvg(os.path.join(ServiceLocator.get_resources_path(), 'document_wizard', item['image']), 374, 262)
             image.set_margin_bottom(6)
@@ -229,7 +229,7 @@ class DocumentClassPageView(PageView):
         self.group_templates = Adw.PreferencesGroup()
         self.group_templates.set_title(_('Templates'))
         self.templates_combo = Adw.ComboRow()
-        self.templates_combo.set_title(_('Load template'))
+        self.templates_combo.set_title(_('Load Template'))
         # 空状态说明：只有先保存过命名预设，这里才会有选项。
         self.templates_combo.set_tooltip_text(_(
             'Shows your saved presets. Use the ⋮ menu → “Save as Preset” '
@@ -240,9 +240,9 @@ class DocumentClassPageView(PageView):
 
         # #205：用户源模板是完整 LaTeX 快照，不能与上面的向导设置预设混淆。
         self.group_document_templates = Adw.PreferencesGroup()
-        self.group_document_templates.set_title(_('Document templates'))
+        self.group_document_templates.set_title(_('Document Templates'))
         self.document_templates_combo = Adw.ComboRow()
-        self.document_templates_combo.set_title(_('Use document template'))
+        self.document_templates_combo.set_title(_('Use Document Template'))
         # 空状态说明：只有先保存过源模板快照，这里才会有选项。
         self.document_templates_combo.set_tooltip_text(_(
             'Shows your saved document templates. Use the ⋮ menu → '
@@ -264,7 +264,7 @@ class DocumentClassPageView(PageView):
         preview_scroller.set_margin_bottom(6)
         self.group_document_templates.add(preview_scroller)
         self.delete_document_template_button = Gtk.Button.new_with_mnemonic(
-            _('Delete selected document template'))
+            _('Delete Selected Document Template'))
         self.delete_document_template_button.add_css_class('destructive-action')
         self.delete_document_template_button.set_sensitive(False)
         self.delete_document_template_button.set_margin_start(12)
@@ -301,7 +301,7 @@ class DocumentClassPageView(PageView):
 
     def set_document_template_preview(self, preview):
         self.document_template_preview.get_buffer().set_text(
-            preview or _('Select a saved LaTeX source template to preview it here.'))
+            preview or _('Select a saved LaTeX source template to preview it here'))
 
     def set_templates(self, names):
         '''用已保存模板名填充下拉；索引 0 为"不加载"。'''

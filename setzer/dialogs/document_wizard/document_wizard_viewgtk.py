@@ -51,7 +51,7 @@ class DocumentWizardView(DialogView):
         self.center_box.set_vexpand(True)
         self.pages = list()
 
-        self.title_widget = Adw.WindowTitle(title=_('Create a template document'))
+        self.title_widget = Adw.WindowTitle(title=_('Create a Template Document'))
 
         self.cancel_button = Gtk.Button.new_with_mnemonic(_('_Cancel'))
 
@@ -60,16 +60,16 @@ class DocumentWizardView(DialogView):
         self.back_button = Gtk.Button()
         self.back_button.set_icon_name('go-previous-symbolic')
         self.back_button.add_css_class('flat')
-        self.back_button.set_tooltip_text(_('Go to the previous wizard page'))
+        self.back_button.set_tooltip_text(_('Go to the Previous Wizard Page'))
         self.back_button.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('Go to the previous wizard page')])
+            [Gtk.AccessibleProperty.LABEL], [_('Go to the Previous Wizard Page')])
 
         # 使用 Gio.Menu + Gtk.PopoverMenu，与汉堡菜单使用同样的组件。
         self.template_actions_button = Gtk.MenuButton()
         self.template_actions_button.set_icon_name('view-more-symbolic')
-        self.template_actions_button.set_tooltip_text(_('Template actions'))
+        self.template_actions_button.set_tooltip_text(_('Template Actions'))
         self.template_actions_button.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('Template actions')])
+            [Gtk.AccessibleProperty.LABEL], [_('Template Actions')])
         self._wizard_actions = Gio.SimpleActionGroup()
         self.template_actions_button.insert_action_group(
             'wizard', self._wizard_actions)

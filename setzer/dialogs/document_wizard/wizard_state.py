@@ -144,6 +144,24 @@ def build_default_wizard_state(default_page_format, languages):
     }
 
 
+def move_language_to_front(languages, selected):
+    """Return a copy of ``languages`` with ``selected`` as the first entry.
+
+    The wizard records the active babel language as the first key of the
+    mapping, so a picker choice has to be persisted by reordering. Unknown
+    selections leave the mapping unchanged and the input is never mutated.
+    """
+    if not isinstance(languages, dict):
+        return {}
+    if selected not in languages:
+        return dict(languages)
+
+    result = {selected: languages[selected]}
+    result.update(
+        (code, name) for code, name in languages.items() if code != selected)
+    return result
+
+
 def normalise_wizard_state(candidate, defaults):
     """Return a safe complete state using valid values from ``candidate``.
 
