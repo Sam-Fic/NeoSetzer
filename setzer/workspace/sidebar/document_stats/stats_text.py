@@ -48,7 +48,7 @@ def format_whole_document_markup(text_words, header_words, outside_words):
     text_words/header_words/outside_words 可为 int 或 '?'（texcount
     缺失或解析失败时）。统一用 str() 转换，避免类型分支。
     '''
-    return _('The whole document has <b>{text_words}</b> words in text, <b>{header_words}</b> words in headers and <b>{outside_words}</b> words outside text (captions, ...)').format(
+    return _('The whole document has <b>{text_words}</b> words in text, <b>{header_words}</b> words in headers and <b>{outside_words}</b> words outside text (captions, …)').format(
         text_words=str(text_words),
         header_words=str(header_words),
         outside_words=str(outside_words),
@@ -57,7 +57,7 @@ def format_whole_document_markup(text_words, header_words, outside_words):
 
 def format_current_file_markup(displayname, text_words, header_words, outside_words):
     '''当前文件的统计文案（Pango markup）。'''
-    return _('{file} has <b>{text_words}</b> words in text, <b>{header_words}</b> words in headers and <b>{outside_words}</b> words outside text (captions, ...)').format(
+    return _('{file} has <b>{text_words}</b> words in text, <b>{header_words}</b> words in headers and <b>{outside_words}</b> words outside text (captions, …)').format(
         file=displayname,
         text_words=str(text_words),
         header_words=str(header_words),

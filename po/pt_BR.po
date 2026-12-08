@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: NeoSetzer 70\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-08 17:55+0800\n"
+"POT-Creation-Date: 2026-12-08 21:22+0800\n"
 "PO-Revision-Date: 2026-07-27 00:00+0000\n"
 "Last-Translator: Carlos <carlos157oliveira@gmail.com>\n"
 "Language-Team: Portuguese (Brazil) <https://hosted.weblate.org/projects/setzer/application/pt_BR/>\n"
@@ -228,7 +228,7 @@ msgid "Update Flatpak runtime to GNOME 48"
 msgstr "Runtime do Flatpak atualizado para GNOME 48"
 
 #: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:228
-msgid "Mostly bugfixes, ..."
+msgid "Mostly bugfixes, …"
 msgstr "Principalmente correções de erros, …"
 
 #: data/resources/latexdb/packages/general.xml:2
@@ -375,8 +375,8 @@ msgid "Embedded terminal is not available on this system"
 msgstr "O terminal embutido não está disponível neste sistema."
 
 #: setzer/ai_fix/agent_session.py:142 setzer/ai_fix/annotation_sender.py:267
-#: setzer/dialogs/build_log/build_log_dialog_controller.py:463
-#: setzer/workspace/headerbar/headerbar.py:453
+#: setzer/workspace/build_log/build_log_controller.py:464
+#: setzer/workspace/headerbar/headerbar.py:454
 #: setzer/workspace/sidebar/git/git_section.py:565
 msgid "No agent tool configured. Add one in Preferences → General → AI Settings."
 msgstr "Nenhuma ferramenta de agente configurada. Adicione uma em Preferências → Geral → Configurações de IA."
@@ -384,9 +384,9 @@ msgstr "Nenhuma ferramenta de agente configurada. Adicione uma em Preferências 
 #: setzer/ai_fix/agent_session.py:150 setzer/ai_fix/annotation_sender.py:163
 #: setzer/ai_fix/annotation_sender.py:206
 #: setzer/ai_fix/annotation_sender.py:220
-#: setzer/dialogs/build_log/build_log_dialog_controller.py:452
-#: setzer/dialogs/build_log/build_log_dialog_controller.py:524
-#: setzer/workspace/headerbar/headerbar.py:437
+#: setzer/workspace/build_log/build_log_controller.py:453
+#: setzer/workspace/build_log/build_log_controller.py:525
+#: setzer/workspace/headerbar/headerbar.py:438
 #: setzer/workspace/sidebar/ai_page/ai_page.py:443
 msgid "Please save the document first"
 msgstr "Por favor, salve o documento primeiro"
@@ -538,8 +538,8 @@ msgid "No annotations to send"
 msgstr "Nenhuma anotação para enviar"
 
 #: setzer/ai_fix/annotation_sender.py:88 setzer/ai_fix/annotation_sender.py:123
-#: setzer/dialogs/build_log/build_log_dialog_controller.py:447
-#: setzer/workspace/headerbar/headerbar.py:433
+#: setzer/workspace/build_log/build_log_controller.py:448
+#: setzer/workspace/headerbar/headerbar.py:434
 msgid "No active document"
 msgstr "Nenhum documento ativo"
 
@@ -550,20 +550,20 @@ msgid "Select some text first"
 msgstr "Selecione algum texto primeiro"
 
 #: setzer/ai_fix/annotation_sender.py:174
-#: setzer/dialogs/build_log/build_log_dialog_controller.py:187
-#: setzer/dialogs/build_log/build_log_dialog_viewgtk.py:476
+#: setzer/workspace/build_log/build_log_controller.py:188
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:492
 #: setzer/workspace/sidebar/symbols_page/symbols_page.py:341
 msgid "Copied to clipboard"
 msgstr "Copiado para a área de transferência"
 
 #: setzer/ai_fix/annotation_sender.py:200
-#: setzer/dialogs/build_log/build_log_dialog_controller.py:441
-#: setzer/workspace/headerbar/headerbar.py:427
+#: setzer/workspace/build_log/build_log_controller.py:442
+#: setzer/workspace/headerbar/headerbar.py:428
 msgid "AI agent is disabled. Enable it in Preferences → General → AI Settings."
 msgstr "O agente de IA está desativado. Ative-o em Preferências → Geral → Configurações de IA."
 
 #: setzer/ai_fix/annotation_sender.py:256
-#: setzer/dialogs/build_log/build_log_dialog_controller.py:512
+#: setzer/workspace/build_log/build_log_controller.py:513
 #: setzer/workspace/sidebar/git/git_section.py:601
 msgid "Added to trusted directories"
 msgstr "Adicionado aos diretórios confiáveis"
@@ -617,7 +617,7 @@ msgstr "Ver atualização"
 #: setzer/command_palette/catalog.py:88 setzer/command_palette/catalog.py:89
 #: setzer/command_palette/catalog.py:90 setzer/command_palette/catalog.py:91
 #: setzer/command_palette/catalog.py:92
-#: setzer/dialogs/build_log/build_log_filter_popover.py:88
+#: setzer/workspace/build_log/build_log_filter_popover.py:88
 msgid "File"
 msgstr "Arquivo"
 
@@ -755,6 +755,8 @@ msgid "Show Build Log"
 msgstr "Exibir Registro de Compilação"
 
 #: setzer/command_palette/catalog.py:96
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:71
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:146
 msgid "Close Build Log"
 msgstr "Fechar registro de compilação"
 
@@ -778,10 +780,10 @@ msgid "Edit"
 msgstr "Editar"
 
 #: setzer/command_palette/catalog.py:98
-#: setzer/dialogs/build_log/build_log_dialog_controller.py:354
 #: setzer/dialogs/preferences/pages/page_editor.py:889
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:282
 #: setzer/popovers/context_menu/context_menu_viewgtk.py:186
+#: setzer/workspace/build_log/build_log_controller.py:355
 msgid "Undo"
 msgstr "Desfazer"
 
@@ -912,7 +914,7 @@ msgstr "Assistente de documentos"
 #: setzer/command_palette/catalog.py:126 setzer/command_palette/catalog.py:127
 #: setzer/command_palette/catalog.py:128 setzer/command_palette/catalog.py:129
 #: setzer/command_palette/catalog.py:130 setzer/command_palette/catalog.py:131
-#: setzer/document/build_widget/build_widget.py:210
+#: setzer/document/build_widget/build_widget.py:207
 #: setzer/project/build_configuration.py:50
 msgid "LaTeX"
 msgstr "LaTeX"
@@ -986,8 +988,8 @@ msgstr "Expandir tudo"
 #: setzer/popovers/context_menu/context_menu_viewgtk.py:251
 #: setzer/workspace/context_menu/context_menu.py:154
 #: setzer/workspace/context_menu/context_menu.py:155
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:177
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:179
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:187
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:189
 msgid "Zoom In"
 msgstr "Aproximar"
 
@@ -996,8 +998,8 @@ msgstr "Aproximar"
 #: setzer/popovers/context_menu/context_menu_viewgtk.py:236
 #: setzer/workspace/context_menu/context_menu.py:138
 #: setzer/workspace/context_menu/context_menu.py:139
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:145
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:147
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:155
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:157
 msgid "Zoom Out"
 msgstr "Afastar"
 
@@ -1050,7 +1052,7 @@ msgstr "Visão Diff"
 #: setzer/command_palette/catalog.py:143
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:138
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:1562
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:214
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:224
 msgid "Fullscreen PDF Preview"
 msgstr "Visualização do PDF em tela cheia"
 
@@ -1714,251 +1716,6 @@ msgstr "{count} nomes duplicados ignorados: {names}."
 #, python-brace-format
 msgid "Errors: {messages}"
 msgstr "Erros: {messages}"
-
-#: setzer/dialogs/build_log/build_log_dialog_controller.py:153
-msgid "Could not open file"
-msgstr "Não foi possível abrir o arquivo"
-
-#: setzer/dialogs/build_log/build_log_dialog_controller.py:183
-msgid "The log is empty, nothing to copy"
-msgstr "O log está vazio — nada para copiar"
-
-#: setzer/dialogs/build_log/build_log_dialog_controller.py:192
-msgid "The log is empty, nothing to save"
-msgstr "O log está vazio — nada para salvar"
-
-#: setzer/dialogs/build_log/build_log_dialog_controller.py:195
-msgid "Save Build Log As"
-msgstr "Salvar Registro de Compilação Como"
-
-#: setzer/dialogs/build_log/build_log_dialog_controller.py:200
-msgid "Text files"
-msgstr "Arquivos de texto"
-
-#: setzer/dialogs/build_log/build_log_dialog_controller.py:204
-msgid "All files"
-msgstr "Todos os arquivos"
-
-#: setzer/dialogs/build_log/build_log_dialog_controller.py:230
-msgid "Failed to save build log"
-msgstr "Falha ao salvar o registro de compilação"
-
-#: setzer/dialogs/build_log/build_log_dialog_controller.py:268
-#: setzer/dialogs/build_log/build_log_dialog_controller.py:272
-#: setzer/dialogs/build_log/build_log_dialog_presenter.py:173
-#: setzer/dialogs/build_log/build_log_dialog_presenter.py:177
-#: setzer/dialogs/build_log/build_log_dialog_presenter.py:316
-#: setzer/dialogs/build_log/build_log_dialog_presenter.py:320
-#: setzer/dialogs/build_log/build_log_dialog_presenter.py:354
-#: setzer/dialogs/build_log/build_log_dialog_presenter.py:362
-#: setzer/dialogs/build_log/build_log_dialog_presenter.py:365
-#: setzer/dialogs/build_log/build_log_dialog_presenter.py:368
-#: setzer/dialogs/build_log/build_log_dialog_presenter.py:376
-#: setzer/dialogs/build_log/build_log_dialog_presenter.py:379
-#: setzer/dialogs/build_log/build_log_dialog_presenter.py:396
-#: setzer/dialogs/build_log/build_log_filter_popover.py:89
-#: setzer/dialogs/build_log/build_log_filter_popover.py:93
-#: setzer/dialogs/build_log/build_log_filter_popover.py:181
-#: setzer/dialogs/build_log/build_log_filter_popover.py:193
-msgid "All"
-msgstr "Todos"
-
-#: setzer/dialogs/build_log/build_log_dialog_controller.py:284
-#: setzer/dialogs/build_log/build_log_dialog_presenter.py:61
-#: setzer/dialogs/build_log/build_log_dialog_presenter.py:320
-#: setzer/dialogs/build_log/build_log_dialog_presenter.py:390
-msgid "Undefined reference"
-msgstr "Referência indefinida"
-
-#: setzer/dialogs/build_log/build_log_dialog_controller.py:286
-#: setzer/dialogs/build_log/build_log_dialog_presenter.py:320
-#: setzer/dialogs/build_log/build_log_dialog_presenter.py:392
-msgid "Missing package"
-msgstr "Pacote ausente"
-
-#: setzer/dialogs/build_log/build_log_dialog_controller.py:288
-#: setzer/dialogs/build_log/build_log_dialog_presenter.py:320
-#: setzer/dialogs/build_log/build_log_dialog_presenter.py:394
-msgid "Syntax error"
-msgstr "Erro de sintaxe"
-
-#: setzer/dialogs/build_log/build_log_dialog_controller.py:290
-msgid "All types"
-msgstr "Todos os tipos"
-
-#: setzer/dialogs/build_log/build_log_dialog_controller.py:352
-#, python-brace-format
-msgid "Ignored “{label}” warnings"
-msgstr "Avisos “{label}” ignorados"
-
-#: setzer/dialogs/build_log/build_log_dialog_controller.py:425
-msgid "No visible log items to send"
-msgstr "Nenhum item visível no log para enviar"
-
-#: setzer/dialogs/build_log/build_log_dialog_presenter.py:40
-msgid "Overfull \\hbox"
-msgstr "Overfull \\\\hbox"
-
-#: setzer/dialogs/build_log/build_log_dialog_presenter.py:42
-msgid "Underfull \\hbox"
-msgstr "Underfull \\\\hbox"
-
-#: setzer/dialogs/build_log/build_log_dialog_presenter.py:43
-msgid "Badbox"
-msgstr "Badbox"
-
-#: setzer/dialogs/build_log/build_log_dialog_presenter.py:47
-msgid "Error"
-msgstr "Erro"
-
-#: setzer/dialogs/build_log/build_log_dialog_presenter.py:51
-msgid "Font shape"
-msgstr "Estilo da fonte"
-
-#: setzer/dialogs/build_log/build_log_dialog_presenter.py:53
-msgid "LaTeX font"
-msgstr "Fonte LaTeX"
-
-#: setzer/dialogs/build_log/build_log_dialog_presenter.py:57
-#, python-brace-format
-msgid "Package \"{name}\""
-msgstr "Pacote \"{name}\""
-
-#: setzer/dialogs/build_log/build_log_dialog_presenter.py:59
-msgid "Undefined citation"
-msgstr "Citação indefinida"
-
-#: setzer/dialogs/build_log/build_log_dialog_presenter.py:63
-msgid "Undefined references"
-msgstr "Referências indefinidas"
-
-#: setzer/dialogs/build_log/build_log_dialog_presenter.py:64
-msgid "Warning"
-msgstr "Aviso"
-
-#: setzer/dialogs/build_log/build_log_dialog_presenter.py:408
-#: setzer/dialogs/build_log/build_log_dialog_presenter.py:413
-#: setzer/dialogs/build_log/build_log_dialog_presenter.py:447
-#: setzer/dialogs/build_log/build_log_dialog_viewgtk.py:65
-#: setzer/workspace/headerbar/headerbar_viewgtk.py:122
-#: setzer/workspace/headerbar/headerbar_viewgtk.py:124
-#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:574
-msgid "Build Log"
-msgstr "Registro de Compilação"
-
-#: setzer/dialogs/build_log/build_log_dialog_presenter.py:427
-msgid "Building successful"
-msgstr "Compilação sucedida"
-
-#: setzer/dialogs/build_log/build_log_dialog_presenter.py:429
-#, python-brace-format
-msgid "Building failed with {amount} error"
-msgid_plural "Building failed with {amount} errors"
-msgstr[0] "Compilação falha com {amount} erro"
-msgstr[1] "Compilação falha com {amount} erros"
-
-#: setzer/dialogs/build_log/build_log_dialog_presenter.py:434
-msgid "no warnings or badboxes"
-msgstr "sem avisos ou badboxes"
-
-#: setzer/dialogs/build_log/build_log_dialog_presenter.py:436
-#, python-brace-format
-msgid "{amount} warning or badbox"
-msgid_plural "{amount} warnings or badboxes"
-msgstr[0] "{amount} aviso ou badbox"
-msgstr[1] "{amount} avisos ou badboxes"
-
-#: setzer/dialogs/build_log/build_log_dialog_viewgtk.py:71
-#: setzer/dialogs/build_log/build_log_dialog_viewgtk.py:73
-msgid "Copy All Log Entries"
-msgstr "Copiar todas as entradas do log"
-
-#: setzer/dialogs/build_log/build_log_dialog_viewgtk.py:80
-#: setzer/dialogs/build_log/build_log_dialog_viewgtk.py:82
-msgid "Save Log to File"
-msgstr "Salvar o log em arquivo"
-
-#: setzer/dialogs/build_log/build_log_dialog_viewgtk.py:92
-#: setzer/dialogs/build_log/build_log_dialog_viewgtk.py:94
-msgid "Fix All Errors With AI"
-msgstr "Corrigir todos os erros com IA"
-
-#: setzer/dialogs/build_log/build_log_dialog_viewgtk.py:105
-#: setzer/dialogs/build_log/build_log_dialog_viewgtk.py:107
-msgid "Filter Log Entries"
-msgstr "Filtrar entradas do log"
-
-#: setzer/dialogs/build_log/build_log_dialog_viewgtk.py:116
-#: setzer/dialogs/build_log/build_log_dialog_viewgtk.py:118
-msgid "Restore Ignored Warnings"
-msgstr "Restaurar avisos ignorados"
-
-#: setzer/dialogs/build_log/build_log_dialog_viewgtk.py:152
-#: setzer/dialogs/build_log/build_log_dialog_viewgtk.py:154
-msgid "Search Build Log"
-msgstr "Pesquisar no registro de compilação"
-
-#: setzer/dialogs/build_log/build_log_dialog_viewgtk.py:210
-#: setzer/dialogs/build_log/build_log_filter_popover.py:118
-msgid "Errors"
-msgstr "Erros"
-
-#: setzer/dialogs/build_log/build_log_dialog_viewgtk.py:211
-#: setzer/dialogs/build_log/build_log_filter_popover.py:121
-msgid "Warnings"
-msgstr "Avisos"
-
-#: setzer/dialogs/build_log/build_log_dialog_viewgtk.py:212
-#: setzer/dialogs/build_log/build_log_filter_popover.py:124
-msgid "Badboxes"
-msgstr "Badboxes"
-
-#: setzer/dialogs/build_log/build_log_dialog_viewgtk.py:228
-#: setzer/dialogs/build_log/build_log_dialog_viewgtk.py:230
-#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:142
-msgid "Collapse or Expand Group"
-msgstr "Recolher ou expandir o grupo"
-
-#: setzer/dialogs/build_log/build_log_dialog_viewgtk.py:250
-msgid "No Build Log Items to Show"
-msgstr "Nenhum item do registro de compilação para exibir."
-
-#: setzer/dialogs/build_log/build_log_dialog_viewgtk.py:317
-#, python-brace-format
-msgid "Restore {count} ignored warning type(s)"
-msgstr "Restaurar {count} tipo de aviso ignorado"
-
-#: setzer/dialogs/build_log/build_log_dialog_viewgtk.py:439
-#: setzer/dialogs/build_log/build_log_dialog_viewgtk.py:441
-#: setzer/dialogs/build_log/build_log_dialog_viewgtk.py:503
-msgid "Copy to Clipboard"
-msgstr "Copiar para a área de transferência"
-
-#: setzer/dialogs/build_log/build_log_dialog_viewgtk.py:455
-#: setzer/dialogs/build_log/build_log_dialog_viewgtk.py:457
-msgid "Fix This Error With AI"
-msgstr "Corrigir este erro com IA"
-
-#: setzer/dialogs/build_log/build_log_dialog_viewgtk.py:508
-#, python-brace-format
-msgid "Ignore “{label}” warnings"
-msgstr "Ignorar avisos “{label}”"
-
-#: setzer/dialogs/build_log/build_log_filter_popover.py:92
-msgid "Type"
-msgstr "Tipo"
-
-#: setzer/dialogs/build_log/build_log_filter_popover.py:104
-msgid "Lines:"
-msgstr "Linhas:"
-
-#: setzer/dialogs/build_log/build_log_filter_popover.py:109
-msgid "–"
-msgstr "–"
-
-#: setzer/dialogs/build_log/build_log_filter_popover.py:117
-msgid "Show Types"
-msgstr "Mostrar tipos"
 
 #: setzer/dialogs/build_save/build_save.py:36
 #, python-brace-format
@@ -4931,7 +4688,7 @@ msgid "Reset All Preferences"
 msgstr "Redefinir todas as preferências"
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:997
-#: setzer/dialogs/preferences/pages/page_build_system.py:1381
+#: setzer/dialogs/preferences/pages/page_build_system.py:1382
 #: setzer/dialogs/preferences/pages/page_editor.py:1267
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:852
 msgid "Reset to Defaults"
@@ -5252,7 +5009,7 @@ msgid "Running PhiTeX sessions are ended after an upgrade, so the next build sta
 msgstr "As sessões do PhiTeX em execução são encerradas após uma atualização, para que a próxima compilação use a nova versão."
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1107
-#: setzer/document/build_widget/build_widget.py:211
+#: setzer/document/build_widget/build_widget.py:208
 msgid "Typst"
 msgstr "Typst"
 
@@ -5450,63 +5207,63 @@ msgstr "Atraso (segundos)"
 msgid "Shorter delays update the preview faster but use more CPU while typing"
 msgstr "Atrasos menores atualizam a pré-visualização mais rapidamente, mas consomem mais CPU enquanto você digita."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1314
+#: setzer/dialogs/preferences/pages/page_build_system.py:1315
 msgid "Build Log Pop-Ups"
 msgstr "Pop-ups do Registro de Compilação"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1318
+#: setzer/dialogs/preferences/pages/page_build_system.py:1319
 msgid "Show Build Log After Manual Builds"
 msgstr "Mostrar o Registro de Compilação após compilações manuais"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1323
+#: setzer/dialogs/preferences/pages/page_build_system.py:1324
 msgid "Show Build Log During Auto-Build"
 msgstr "Mostrar o Registro de Compilação durante a compilação automática"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1328
+#: setzer/dialogs/preferences/pages/page_build_system.py:1329
 msgid "Embedded System Commands"
 msgstr "Comandos de sistema embutidos"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1347
+#: setzer/dialogs/preferences/pages/page_build_system.py:1348
 msgid "Warning: enable this only if you have to. It can cause security problems when building files from untrusted sources."
 msgstr "Aviso: ative isto apenas se necessário. Pode causar problemas de segurança ao compilar arquivos de fontes não confiáveis."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1355
+#: setzer/dialogs/preferences/pages/page_build_system.py:1356
 msgid "System Commands"
 msgstr "Comandos do sistema"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1357
+#: setzer/dialogs/preferences/pages/page_build_system.py:1358
 msgid "Disable"
 msgstr "Desativar"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1357
+#: setzer/dialogs/preferences/pages/page_build_system.py:1358
 msgid "Recommended"
 msgstr "recomendado"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1358
+#: setzer/dialogs/preferences/pages/page_build_system.py:1359
 msgid "Enable restricted \\write18{SHELL COMMAND}"
 msgstr "Ativar restrito \\write18{COMANDO DO SHELL}"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1359
+#: setzer/dialogs/preferences/pages/page_build_system.py:1360
 msgid "Fully enable \\write18{SHELL COMMAND}"
 msgstr "Ativar totalmente \\write18{COMANDO DO SHELL}"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1366
+#: setzer/dialogs/preferences/pages/page_build_system.py:1367
 msgid "Personal TeX Tree"
 msgstr "Árvore TeX pessoal"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1367
+#: setzer/dialogs/preferences/pages/page_build_system.py:1368
 msgid "Directory with your own packages, classes and bibliography styles (kpathsea TEXMFHOME). Applied to every build; leave empty to use your environment or the TeX Live default (~/texmf)."
 msgstr "Diretório com seus próprios pacotes, classes e estilos de bibliografia (kpathsea TEXMFHOME). Aplicado a cada compilação; deixe vazio para usar seu ambiente ou o padrão do TeX Live (~/texmf)."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1369
+#: setzer/dialogs/preferences/pages/page_build_system.py:1370
 msgid "The Flatpak build reads ~/texmf and the standard document folders directly. A custom path outside them needs Flatseal or a flatpak override; the first-run guide has a copyable command."
 msgstr "O build Flatpak lê ~/texmf e as pastas de documentos padrão diretamente. Um caminho personalizado fora delas precisa de Flatseal ou de um flatpak override; o guia de primeiro uso tem um comando que pode ser copiado."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1374
+#: setzer/dialogs/preferences/pages/page_build_system.py:1375
 msgid "TEXMFHOME Directory"
 msgstr "Diretório TEXMFHOME"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1375
+#: setzer/dialogs/preferences/pages/page_build_system.py:1376
 msgid "A leading \"~\" is expanded to your home folder. Example: ~/.texmf"
 msgstr "Um \"~\" inicial é expandido para sua pasta pessoal. Exemplo: ~/.texmf"
 
@@ -6934,7 +6691,7 @@ msgid "Skip This Version"
 msgstr "Ignorar esta versão"
 
 #: setzer/dialogs/update_page/update_page.py:199
-#: setzer/document/preview/preview_viewgtk.py:382
+#: setzer/document/preview/preview_viewgtk.py:377
 msgid "Try Again"
 msgstr "Tentar novamente"
 
@@ -7137,23 +6894,23 @@ msgstr "A bibliografia foi alterada fora do NeoSetzer"
 msgid "Sync data is being updated in the background. Try again in a moment."
 msgstr "Os dados de sincronização estão sendo atualizados em segundo plano. Tente novamente em instantes."
 
-#: setzer/document/build_system/build_system.py:625
+#: setzer/document/build_system/build_system.py:613
 msgid "LaTeX Interpreter is missing"
 msgstr "Interpretador LaTeX ausente."
 
-#: setzer/document/build_system/build_system.py:627
+#: setzer/document/build_system/build_system.py:615
 msgid "Building the document failed"
 msgstr "Falha ao compilar o documento."
 
-#: setzer/document/build_system/build_system.py:770
+#: setzer/document/build_system/build_system.py:758
 msgid "Previous build cancelled"
 msgstr "Compilação anterior cancelada"
 
-#: setzer/document/build_system/builder/builder_build_latex.py:717
+#: setzer/document/build_system/builder/builder_build_latex.py:716
 msgid "No PDF file was produced. The LaTeX engine exited with code 0 but no output file was written. This usually indicates a toolchain failure, such as xdvipdfmx or the fontloader, that the LaTeX log parser cannot detect."
 msgstr "Nenhum arquivo PDF foi produzido. O mecanismo LaTeX saiu com código 0, mas nenhum arquivo de saída foi gravado. Isso geralmente indica uma falha na cadeia de ferramentas, como em xdvipdfmx ou no carregador de fontes, que o analisador de log do LaTeX não detecta."
 
-#: setzer/document/build_system/builder/builder_build_latex.py:731
+#: setzer/document/build_system/builder/builder_build_latex.py:730
 msgid "No PDF file was produced. The LaTeX engine exited with code 0 but no output file was written. Check the build log for toolchain-level errors (xdvipdfmx, fontloader, kpathsea)."
 msgstr "Nenhum arquivo PDF foi produzido. O mecanismo LaTeX saiu com código 0, mas nenhum arquivo de saída foi gravado. Verifique o log de compilação para erros no nível da cadeia de ferramentas (xdvipdfmx, fontloader, kpathsea)."
 
@@ -7165,51 +6922,46 @@ msgstr "Typst não foi encontrado. Instale o Typst ou defina seu caminho nas Pre
 msgid "Typst could not be started"
 msgstr "Não foi possível iniciar o Typst."
 
-#: setzer/document/build_widget/build_widget.py:212
+#: setzer/document/build_widget/build_widget.py:209
 #: setzer/project/build_configuration.py:51
 msgid "BibTeX"
 msgstr "BibTeX"
 
-#: setzer/document/build_widget/build_widget.py:213
+#: setzer/document/build_widget/build_widget.py:210
 #: setzer/project/build_configuration.py:52
 msgid "Biber"
 msgstr "Biber"
 
-#: setzer/document/build_widget/build_widget.py:214
+#: setzer/document/build_widget/build_widget.py:211
 #: setzer/project/build_configuration.py:53
 msgid "MakeIndex"
 msgstr "MakeIndex"
 
-#: setzer/document/build_widget/build_widget.py:215
+#: setzer/document/build_widget/build_widget.py:212
 #: setzer/project/build_configuration.py:54
 msgid "Glossaries"
 msgstr "Glossários"
 
-#: setzer/document/build_widget/build_widget.py:216
+#: setzer/document/build_widget/build_widget.py:213
 msgid "Sync"
 msgstr "Sincronizar"
 
-#: setzer/document/build_widget/build_widget.py:229
+#: setzer/document/build_widget/build_widget.py:224
 msgid "Success!"
 msgstr "Sucesso!"
 
-#: setzer/document/build_widget/build_widget.py:231
-#: setzer/helpers/build_status_text.py:46
-msgid "Build succeeded"
-msgstr "Compilação bem-sucedida"
-
-#: setzer/document/build_widget/build_widget.py:241
+#: setzer/document/build_widget/build_widget.py:234
 #, python-brace-format
 msgid "{count} error"
 msgid_plural "{count} errors"
 msgstr[0] "{count} erro"
 msgstr[1] "{count} erros"
 
-#: setzer/document/build_widget/build_widget.py:242
+#: setzer/document/build_widget/build_widget.py:235
 msgid "Failed"
 msgstr "Falhou"
 
-#: setzer/document/build_widget/build_widget.py:389
+#: setzer/document/build_widget/build_widget.py:338
 #: setzer/document/build_widget/build_widget_viewgtk.py:62
 #: setzer/document/build_widget/build_widget_viewgtk.py:65
 #: setzer/document/build_widget/build_widget_viewgtk.py:93
@@ -7300,14 +7052,14 @@ msgid "Revert This Change…"
 msgstr "Reverter esta alteração…"
 
 #: setzer/document/preview/context_menu/context_menu.py:224
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:286
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:288
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:296
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:298
 msgid "Previous Change"
 msgstr "Alteração anterior"
 
 #: setzer/document/preview/context_menu/context_menu.py:226
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:295
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:297
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:305
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:307
 msgid "Next Change"
 msgstr "Próxima alteração"
 
@@ -7480,110 +7232,110 @@ msgstr "Falha na impressão: {message}"
 msgid "Scroll page {} to the top"
 msgstr "Rolar a página {} para o topo"
 
-#: setzer/document/preview/preview_viewgtk.py:245
-#: setzer/document/preview/preview_viewgtk.py:248
+#: setzer/document/preview/preview_viewgtk.py:241
+#: setzer/document/preview/preview_viewgtk.py:244
 msgid "PDF Build Failed, Showing Previous Version"
 msgstr "Falha na compilação do PDF, exibindo a versão anterior"
 
-#: setzer/document/preview/preview_viewgtk.py:328
-#: setzer/document/preview/preview_viewgtk.py:380
-#: setzer/document/preview/preview_viewgtk.py:381
+#: setzer/document/preview/preview_viewgtk.py:324
+#: setzer/document/preview/preview_viewgtk.py:375
+#: setzer/document/preview/preview_viewgtk.py:376
 msgid "Reload Preview"
 msgstr "Recarregar visualização"
 
-#: setzer/document/preview/preview_viewgtk.py:380
+#: setzer/document/preview/preview_viewgtk.py:375
 msgid "PDF changed on disk"
 msgstr "O PDF foi alterado no disco"
 
-#: setzer/document/preview/preview_viewgtk.py:381
+#: setzer/document/preview/preview_viewgtk.py:376
 msgid "PDF is no longer available on disk; showing the previous version"
 msgstr "O PDF não está mais disponível no disco; a versão anterior está sendo exibida"
 
-#: setzer/document/preview/preview_viewgtk.py:382
+#: setzer/document/preview/preview_viewgtk.py:377
 msgid "The changed PDF is not ready yet; showing the previous version"
 msgstr "O PDF alterado ainda não está pronto; a versão anterior está sendo exibida"
 
-#: setzer/document/preview/preview_viewgtk.py:404
+#: setzer/document/preview/preview_viewgtk.py:399
 msgid "PDF build failed, showing previous version"
 msgstr "Falha na compilação do PDF, exibindo a versão anterior"
 
-#: setzer/document/preview/preview_viewgtk.py:542
+#: setzer/document/preview/preview_viewgtk.py:531
 msgid "Building…"
 msgstr "Compilando…"
 
-#: setzer/document/preview/preview_viewgtk.py:580
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:369
+#: setzer/document/preview/preview_viewgtk.py:569
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:379
 msgid "No Preview Available"
 msgstr "Pré-visualização não disponível"
 
-#: setzer/document/preview/preview_viewgtk.py:581
+#: setzer/document/preview/preview_viewgtk.py:570
 msgid "To show a .pdf preview of your document, click the build button in the headerbar"
 msgstr "Para mostrar uma pré-visualização .pdf do seu documento, clique no botão de compilação na barra de topo."
 
-#: setzer/document/preview/preview_viewgtk.py:584
+#: setzer/document/preview/preview_viewgtk.py:573
 msgid "Build Failed"
 msgstr "Falha na Compilação"
 
-#: setzer/document/preview/preview_viewgtk.py:585
+#: setzer/document/preview/preview_viewgtk.py:574
 msgid "Check the build log for errors"
 msgstr "Verifique o registro de compilação para erros."
 
-#: setzer/document/preview/preview_viewgtk.py:611
+#: setzer/document/preview/preview_viewgtk.py:600
+#: setzer/document/preview/preview_viewgtk.py:702
 #: setzer/document/preview/preview_viewgtk.py:713
-#: setzer/document/preview/preview_viewgtk.py:724
 msgid "Nothing to Compare Yet"
 msgstr "Nada para comparar ainda"
 
-#: setzer/document/preview/preview_viewgtk.py:613
-#: setzer/document/preview/preview_viewgtk.py:718
+#: setzer/document/preview/preview_viewgtk.py:602
+#: setzer/document/preview/preview_viewgtk.py:707
 msgid "Set a baseline first: Diff then shows what changed since that point"
 msgstr "Defina primeiro uma base: o Diff mostrará então o que mudou desde esse ponto."
 
-#: setzer/document/preview/preview_viewgtk.py:625
+#: setzer/document/preview/preview_viewgtk.py:614
 msgid "Set Baseline Now"
 msgstr "Definir base agora"
 
-#: setzer/document/preview/preview_viewgtk.py:626
+#: setzer/document/preview/preview_viewgtk.py:615
 msgid "Compare Against the Document as It Is Right Now"
 msgstr "Comparar com o documento como está agora"
 
-#: setzer/document/preview/preview_viewgtk.py:628
+#: setzer/document/preview/preview_viewgtk.py:617
 msgid "Compare With HEAD"
 msgstr "Comparar com HEAD"
 
-#: setzer/document/preview/preview_viewgtk.py:629
+#: setzer/document/preview/preview_viewgtk.py:618
 msgid "Compare the Working Tree Against the Last Commit"
 msgstr "Comparar a árvore de trabalho com o último commit"
 
-#: setzer/document/preview/preview_viewgtk.py:631
+#: setzer/document/preview/preview_viewgtk.py:620
 msgid "Refresh"
 msgstr "Atualizar"
 
-#: setzer/document/preview/preview_viewgtk.py:632
+#: setzer/document/preview/preview_viewgtk.py:621
 msgid "Re-Run the Comparison With the Current Baseline"
 msgstr "Repetir a comparação com a base atual"
 
-#: setzer/document/preview/preview_viewgtk.py:711
+#: setzer/document/preview/preview_viewgtk.py:700
 msgid "See What Changed Since the Last Commit"
 msgstr "Veja o que mudou desde o último commit"
 
-#: setzer/document/preview/preview_viewgtk.py:715
+#: setzer/document/preview/preview_viewgtk.py:704
 msgid "Including your own edits and the agent's. Nothing to commit or install — this is just a view."
 msgstr "Incluindo suas próprias edições e as do agente. Nada a commitar ou instalar — é apenas uma visualização."
 
-#: setzer/document/preview/preview_viewgtk.py:720
+#: setzer/document/preview/preview_viewgtk.py:709
 msgid "No Changes"
 msgstr "Sem alterações"
 
-#: setzer/document/preview/preview_viewgtk.py:722
+#: setzer/document/preview/preview_viewgtk.py:711
 msgid "The document is identical to the baseline"
 msgstr "O documento é idêntico à base."
 
-#: setzer/document/preview/preview_viewgtk.py:727
+#: setzer/document/preview/preview_viewgtk.py:716
 msgid "Comparing against: {}. Waiting for a build to produce changes."
 msgstr "Comparando com: {}. Aguardando uma compilação gerar alterações."
 
-#: setzer/document/preview/preview_viewgtk.py:731
+#: setzer/document/preview/preview_viewgtk.py:720
 msgid "A baseline is set. Waiting for a build to produce changes."
 msgstr "Uma base foi definida. Aguardando uma compilação gerar alterações."
 
@@ -7787,6 +7539,10 @@ msgstr "Não foi possível usar a pasta selecionada"
 #: setzer/example_project/project_store.py:102
 msgid "Too many example project copies already exist"
 msgstr "Já existem muitas cópias do projeto de exemplo"
+
+#: setzer/helpers/build_status_text.py:46
+msgid "Build succeeded"
+msgstr "Compilação bem-sucedida"
 
 #: setzer/helpers/build_status_text.py:49
 #, python-brace-format
@@ -8049,8 +7805,8 @@ msgid "Main Menu"
 msgstr "Menu Principal"
 
 #: setzer/popovers/preview_zoom_level/preview_zoom_level_viewgtk.py:48
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:154
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:156
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:164
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:166
 msgid "Fit to Width"
 msgstr "Ajustar para Largura"
 
@@ -8826,19 +8582,19 @@ msgstr "Selecione texto ou uma imagem dentro da área da página"
 msgid "Could not map the PDF selection to source. Build the document first."
 msgstr "Não foi possível mapear a seleção do PDF para o código-fonte. Compile o documento primeiro."
 
-#: setzer/workspace/actions/actions.py:2852
+#: setzer/workspace/actions/actions.py:2862
 msgid "Could not find “{}” in the PDF"
 msgstr "Não foi possível encontrar “{}” no PDF"
 
-#: setzer/workspace/actions/actions.py:2898
+#: setzer/workspace/actions/actions.py:2908
 msgid "Could not render “{}” as an image"
 msgstr "Não foi possível renderizar “{}” como imagem"
 
-#: setzer/workspace/actions/actions.py:2904
+#: setzer/workspace/actions/actions.py:2914
 msgid "“{}” copied as an image"
 msgstr "“{}” copiado como imagem"
 
-#: setzer/workspace/actions/actions.py:2906
+#: setzer/workspace/actions/actions.py:2916
 msgid "Could not copy “{}” as an image"
 msgstr "Não foi possível copiar “{}” como imagem"
 
@@ -8856,32 +8612,275 @@ msgstr "Manter esta janela em primeiro plano"
 msgid "Auto-build is not available for unsaved documents. Save the document to enable it."
 msgstr "A compilação automática não está disponível para documentos não salvos. Salve o documento para habilitá-la."
 
+#: setzer/workspace/build_log/build_log_controller.py:154
+msgid "Could not open file"
+msgstr "Não foi possível abrir o arquivo"
+
+#: setzer/workspace/build_log/build_log_controller.py:184
+msgid "The log is empty, nothing to copy"
+msgstr "O log está vazio — nada para copiar"
+
+#: setzer/workspace/build_log/build_log_controller.py:193
+msgid "The log is empty, nothing to save"
+msgstr "O log está vazio — nada para salvar"
+
+#: setzer/workspace/build_log/build_log_controller.py:196
+msgid "Save Build Log As"
+msgstr "Salvar Registro de Compilação Como"
+
+#: setzer/workspace/build_log/build_log_controller.py:201
+msgid "Text files"
+msgstr "Arquivos de texto"
+
+#: setzer/workspace/build_log/build_log_controller.py:205
+msgid "All files"
+msgstr "Todos os arquivos"
+
+#: setzer/workspace/build_log/build_log_controller.py:231
+msgid "Failed to save build log"
+msgstr "Falha ao salvar o registro de compilação"
+
+#: setzer/workspace/build_log/build_log_controller.py:269
+#: setzer/workspace/build_log/build_log_controller.py:273
+#: setzer/workspace/build_log/build_log_filter_popover.py:89
+#: setzer/workspace/build_log/build_log_filter_popover.py:93
+#: setzer/workspace/build_log/build_log_filter_popover.py:181
+#: setzer/workspace/build_log/build_log_filter_popover.py:193
+#: setzer/workspace/build_log/build_log_presenter.py:180
+#: setzer/workspace/build_log/build_log_presenter.py:184
+#: setzer/workspace/build_log/build_log_presenter.py:323
+#: setzer/workspace/build_log/build_log_presenter.py:327
+#: setzer/workspace/build_log/build_log_presenter.py:361
+#: setzer/workspace/build_log/build_log_presenter.py:369
+#: setzer/workspace/build_log/build_log_presenter.py:372
+#: setzer/workspace/build_log/build_log_presenter.py:375
+#: setzer/workspace/build_log/build_log_presenter.py:383
+#: setzer/workspace/build_log/build_log_presenter.py:386
+#: setzer/workspace/build_log/build_log_presenter.py:403
+msgid "All"
+msgstr "Todos"
+
+#: setzer/workspace/build_log/build_log_controller.py:285
+#: setzer/workspace/build_log/build_log_presenter.py:61
+#: setzer/workspace/build_log/build_log_presenter.py:327
+#: setzer/workspace/build_log/build_log_presenter.py:397
+msgid "Undefined reference"
+msgstr "Referência indefinida"
+
+#: setzer/workspace/build_log/build_log_controller.py:287
+#: setzer/workspace/build_log/build_log_presenter.py:327
+#: setzer/workspace/build_log/build_log_presenter.py:399
+msgid "Missing package"
+msgstr "Pacote ausente"
+
+#: setzer/workspace/build_log/build_log_controller.py:289
+#: setzer/workspace/build_log/build_log_presenter.py:327
+#: setzer/workspace/build_log/build_log_presenter.py:401
+msgid "Syntax error"
+msgstr "Erro de sintaxe"
+
+#: setzer/workspace/build_log/build_log_controller.py:291
+msgid "All types"
+msgstr "Todos os tipos"
+
+#: setzer/workspace/build_log/build_log_controller.py:353
+#, python-brace-format
+msgid "Ignored “{label}” warnings"
+msgstr "Avisos “{label}” ignorados"
+
+#: setzer/workspace/build_log/build_log_controller.py:426
+msgid "No visible log items to send"
+msgstr "Nenhum item visível no log para enviar"
+
+#: setzer/workspace/build_log/build_log_filter_popover.py:92
+msgid "Type"
+msgstr "Tipo"
+
+#: setzer/workspace/build_log/build_log_filter_popover.py:104
+msgid "Lines:"
+msgstr "Linhas:"
+
+#: setzer/workspace/build_log/build_log_filter_popover.py:109
+msgid "–"
+msgstr "–"
+
+#: setzer/workspace/build_log/build_log_filter_popover.py:117
+msgid "Show Types"
+msgstr "Mostrar tipos"
+
+#: setzer/workspace/build_log/build_log_filter_popover.py:118
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:256
+msgid "Errors"
+msgstr "Erros"
+
+#: setzer/workspace/build_log/build_log_filter_popover.py:121
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:257
+msgid "Warnings"
+msgstr "Avisos"
+
+#: setzer/workspace/build_log/build_log_filter_popover.py:124
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:258
+msgid "Badboxes"
+msgstr "Badboxes"
+
 #: setzer/workspace/build_log/build_log_panel_viewgtk.py:67
 msgid "Expand Build Log"
 msgstr "Expandir Registro de Compilação"
+
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:101
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:110
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:139
+#: setzer/workspace/build_log/build_log_presenter.py:425
+#: setzer/workspace/build_log/build_log_presenter.py:430
+#: setzer/workspace/build_log/build_log_presenter.py:464
+#: setzer/workspace/headerbar/headerbar_viewgtk.py:122
+#: setzer/workspace/headerbar/headerbar_viewgtk.py:124
+#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:574
+msgid "Build Log"
+msgstr "Registro de Compilação"
 
 #: setzer/workspace/build_log/build_log_panel_viewgtk.py:150
 msgid "Collapse to Summary Bar"
 msgstr "Recolher para a Barra de Resumo"
 
-#: setzer/workspace/headerbar/headerbar.py:387
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:154
+msgid "Copy All Log Entries"
+msgstr "Copiar todas as entradas do log"
+
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:158
+msgid "Save Log to File"
+msgstr "Salvar o log em arquivo"
+
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:162
+msgid "Fix All Errors With AI"
+msgstr "Corrigir todos os erros com IA"
+
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:170
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:171
+msgid "Filter Log Entries"
+msgstr "Filtrar entradas do log"
+
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:176
+msgid "Restore Ignored Warnings"
+msgstr "Restaurar avisos ignorados"
+
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:184
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:185
+msgid "Search Build Log"
+msgstr "Pesquisar no registro de compilação"
+
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:271
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:142
+msgid "Collapse or Expand Group"
+msgstr "Recolher ou expandir o grupo"
+
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:287
+msgid "No Build Log Items to Show"
+msgstr "Nenhum item do registro de compilação para exibir."
+
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:376
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:379
+#, python-brace-format
+msgid "Restore {count} ignored warning type(s)"
+msgstr "Restaurar {count} tipo de aviso ignorado"
+
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:463
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:464
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:508
+msgid "Copy to Clipboard"
+msgstr "Copiar para a área de transferência"
+
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:473
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:474
+msgid "Fix This Error With AI"
+msgstr "Corrigir este erro com IA"
+
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:513
+#, python-brace-format
+msgid "Ignore “{label}” warnings"
+msgstr "Ignorar avisos “{label}”"
+
+#: setzer/workspace/build_log/build_log_presenter.py:40
+msgid "Overfull \\hbox"
+msgstr "Overfull \\\\hbox"
+
+#: setzer/workspace/build_log/build_log_presenter.py:42
+msgid "Underfull \\hbox"
+msgstr "Underfull \\\\hbox"
+
+#: setzer/workspace/build_log/build_log_presenter.py:43
+msgid "Badbox"
+msgstr "Badbox"
+
+#: setzer/workspace/build_log/build_log_presenter.py:47
+msgid "Error"
+msgstr "Erro"
+
+#: setzer/workspace/build_log/build_log_presenter.py:51
+msgid "Font shape"
+msgstr "Estilo da fonte"
+
+#: setzer/workspace/build_log/build_log_presenter.py:53
+msgid "LaTeX font"
+msgstr "Fonte LaTeX"
+
+#: setzer/workspace/build_log/build_log_presenter.py:57
+#, python-brace-format
+msgid "Package \"{name}\""
+msgstr "Pacote \"{name}\""
+
+#: setzer/workspace/build_log/build_log_presenter.py:59
+msgid "Undefined citation"
+msgstr "Citação indefinida"
+
+#: setzer/workspace/build_log/build_log_presenter.py:63
+msgid "Undefined references"
+msgstr "Referências indefinidas"
+
+#: setzer/workspace/build_log/build_log_presenter.py:64
+msgid "Warning"
+msgstr "Aviso"
+
+#: setzer/workspace/build_log/build_log_presenter.py:444
+msgid "Building successful"
+msgstr "Compilação sucedida"
+
+#: setzer/workspace/build_log/build_log_presenter.py:446
+#, python-brace-format
+msgid "Building failed with {amount} error"
+msgid_plural "Building failed with {amount} errors"
+msgstr[0] "Compilação falha com {amount} erro"
+msgstr[1] "Compilação falha com {amount} erros"
+
+#: setzer/workspace/build_log/build_log_presenter.py:451
+msgid "no warnings or badboxes"
+msgstr "sem avisos ou badboxes"
+
+#: setzer/workspace/build_log/build_log_presenter.py:453
+#, python-brace-format
+msgid "{amount} warning or badbox"
+msgid_plural "{amount} warnings or badboxes"
+msgstr[0] "{amount} aviso ou badbox"
+msgstr[1] "{amount} avisos ou badboxes"
+
+#: setzer/workspace/headerbar/headerbar.py:388
 #, python-brace-format
 msgid "Send {n} annotation"
 msgid_plural "Send {n} annotations"
 msgstr[0] "Enviar {n} anotação"
 msgstr[1] "Enviar {n} anotações"
 
-#: setzer/workspace/headerbar/headerbar.py:390
+#: setzer/workspace/headerbar/headerbar.py:391
 #: setzer/workspace/headerbar/headerbar_viewgtk.py:95
 #: setzer/workspace/headerbar/headerbar_viewgtk.py:97
 msgid "Open AI Agent in Terminal"
 msgstr "Abrir o agente de IA no terminal"
 
-#: setzer/workspace/headerbar/headerbar.py:467
+#: setzer/workspace/headerbar/headerbar.py:468
 msgid "Agent session ready in the sidebar"
 msgstr "Sessão do agente pronta na barra lateral"
 
-#: setzer/workspace/headerbar/headerbar.py:468
+#: setzer/workspace/headerbar/headerbar.py:469
 msgid "Agent session ready in a separate window"
 msgstr "Sessão do agente pronta em uma janela separada"
 
@@ -8938,27 +8937,27 @@ msgid "Search Help Documentation"
 msgstr "Pesquisar na documentação de ajuda"
 
 #: setzer/workspace/help_panel/help_panel_viewgtk.py:116
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:81
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:91
 msgid "Full PDF Preview"
 msgstr "Visualização do PDF completo"
 
 #: setzer/workspace/help_panel/help_panel_viewgtk.py:119
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:84
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:375
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:94
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:385
 #: setzer/workspace/preview_panel/snippet_preview_view.py:113
 msgid "TikZ Snippet Preview"
 msgstr "Visualização de trechos TikZ"
 
 #: setzer/workspace/help_panel/help_panel_viewgtk.py:125
 #: setzer/workspace/help_panel/help_panel_viewgtk.py:316
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:90
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:466
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:500
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:100
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:530
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:564
 msgid "Review Changes Since the Baseline"
 msgstr "Revisar alterações desde a base"
 
 #: setzer/workspace/help_panel/help_panel_viewgtk.py:129
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:97
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:107
 msgid "Switch to Help"
 msgstr "Mudar para a Ajuda"
 
@@ -9103,66 +9102,66 @@ msgstr "Sem Pré-visualização"
 msgid "Exit Fullscreen PDF Preview"
 msgstr "Sair da visualização do PDF em tela cheia"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:170
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:172
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:180
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:182
 msgid "Set Zoom Level"
 msgstr "Definir nível de zoom"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:187
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:190
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:197
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:200
 msgid "Magnifier: hold left mouse button on the PDF to zoom"
 msgstr "Lupa: segurar o botão esquerdo do mouse sobre o PDF para ampliar"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:199
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:209
 msgid "Select an Area for AI Annotation"
 msgstr "Selecionar uma área para anotação de IA"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:225
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:227
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:235
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:237
 msgid "Detach Preview to Separate Window"
 msgstr "Destacar visualização em janela separada"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:237
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:247
 msgid "Updating…"
 msgstr "Atualizando…"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:269
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:279
 msgid "Full"
 msgstr "Completo"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:270
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:280
 msgid "Show All Changes Since the Baseline"
 msgstr "Mostrar todas as alterações desde a linha de base"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:272
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:282
 msgid "Accepted"
 msgstr "Aceito"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:273
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:283
 msgid "Temporary preview: accepted changes are not marked"
 msgstr "Pré-visualização temporária: alterações aceitas não são marcadas"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:303
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:313
 msgid "Accept This Change (Stop Marking It)"
 msgstr "Aceitar esta alteração (parar de marcar)"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:306
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:316
 msgid "Accept this change"
 msgstr "Aceitar esta alteração"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:377
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:387
 #: setzer/workspace/preview_panel/snippet_preview_view.py:115
 #: setzer/workspace/preview_panel/snippet_preview_view.py:157
 #: setzer/workspace/preview_panel/snippet_preview_view.py:180
 msgid "Put the cursor inside a tikzpicture to preview it here"
 msgstr "Coloque o cursor dentro de um tikzpicture para vê-lo aqui."
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:502
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:566
 #, python-brace-format
 msgid "{base} — new changes"
 msgstr "{base} — novas alterações"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:555
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:619
 msgid "{} change"
 msgid_plural "{} changes"
 msgstr[0] "{} alteração"
@@ -9253,13 +9252,13 @@ msgstr "Estas contagens são atualizadas após o documento ser salvo."
 
 #: setzer/workspace/sidebar/document_stats/stats_text.py:51
 #, python-brace-format
-msgid "The whole document has <b>{text_words}</b> words in text, <b>{header_words}</b> words in headers and <b>{outside_words}</b> words outside text (captions, ...)"
-msgstr "O documento inteiro tem <b>{text_words}</b> palavras no texto, <b>{header_words}</b> palavras em cabeçalhos e <b>{outside_words}</b> palavras fora do texto (legendas, ...)."
+msgid "The whole document has <b>{text_words}</b> words in text, <b>{header_words}</b> words in headers and <b>{outside_words}</b> words outside text (captions, …)"
+msgstr "O documento inteiro tem <b>{text_words}</b> palavras no texto, <b>{header_words}</b> palavras em cabeçalhos e <b>{outside_words}</b> palavras fora do texto (legendas, …)."
 
 #: setzer/workspace/sidebar/document_stats/stats_text.py:60
 #, python-brace-format
-msgid "{file} has <b>{text_words}</b> words in text, <b>{header_words}</b> words in headers and <b>{outside_words}</b> words outside text (captions, ...)"
-msgstr "{file} tem <b>{text_words}</b> palavras no texto, <b>{header_words}</b> palavras em cabeçalhos e <b>{outside_words}</b> palavras fora do texto (legendas, ...)."
+msgid "{file} has <b>{text_words}</b> words in text, <b>{header_words}</b> words in headers and <b>{outside_words}</b> words outside text (captions, …)"
+msgstr "{file} tem <b>{text_words}</b> palavras no texto, <b>{header_words}</b> palavras em cabeçalhos e <b>{outside_words}</b> palavras fora do texto (legendas, …)."
 
 #: setzer/workspace/sidebar/document_stats/stats_text.py:75
 #, python-brace-format
@@ -9814,42 +9813,42 @@ msgstr "Nenhum Documento Recente"
 msgid "Documents you open will appear here for quick access"
 msgstr "Os documentos que você abrir aparecerão aqui para acesso rápido."
 
-#: setzer/workspace/workspace.py:256
+#: setzer/workspace/workspace.py:269
 #, python-brace-format
 msgid "{name} is already open"
 msgstr "{name} já está aberto"
 
-#: setzer/workspace/workspace.py:359
+#: setzer/workspace/workspace.py:372
 #, python-brace-format
 msgid "Untitled Document {number}"
 msgstr "Documento sem Título {number}"
 
-#: setzer/workspace/workspace.py:1084
+#: setzer/workspace/workspace.py:1099
 #, python-brace-format
 msgid "Session loaded, but no documents could be opened (files may have been moved or deleted): {name}"
 msgstr "Sessão carregada, mas nenhum documento pôde ser aberto (os arquivos podem ter sido movidos ou excluídos): {name}"
 
-#: setzer/workspace/workspace.py:1100
+#: setzer/workspace/workspace.py:1115
 #, python-brace-format
 msgid "Could not open session: {name}"
 msgstr "Não foi possível abrir a sessão: {name}"
 
-#: setzer/workspace/workspace.py:1388
+#: setzer/workspace/workspace.py:1403
 #, python-brace-format
 msgid "Could not save workspace state: {error}"
 msgstr "Não foi possível salvar o estado da área de trabalho: {error}"
 
-#: setzer/workspace/workspace_viewgtk.py:460
-#: setzer/workspace/workspace_viewgtk.py:725
-#: setzer/workspace/workspace_viewgtk.py:732
+#: setzer/workspace/workspace_viewgtk.py:485
+#: setzer/workspace/workspace_viewgtk.py:752
+#: setzer/workspace/workspace_viewgtk.py:759
 msgid "Drop to Open File"
 msgstr "Solte para abrir o arquivo"
 
-#: setzer/workspace/workspace_viewgtk.py:730
+#: setzer/workspace/workspace_viewgtk.py:757
 #, python-brace-format
 msgid "Will open {count} files"
 msgstr "Abrirá {count} arquivos"
 
-#: setzer/workspace/workspace_viewgtk.py:734
+#: setzer/workspace/workspace_viewgtk.py:761
 msgid "Cannot Open This File Type"
 msgstr "Não é possível abrir este tipo de arquivo"
