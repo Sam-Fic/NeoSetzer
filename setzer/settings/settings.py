@@ -539,6 +539,12 @@ class Settings(Observable):
         self.defaults['keyboard_shortcuts']['preview'] = '<Control><Shift>p'
         # 全窗口 PDF 预览（编辑器收起）。Ctrl+Shift+F 与现有默认键不冲突。
         self.defaults['keyboard_shortcuts']['preview_presentation'] = '<Control><Shift>f'
+        # 预览里「跳转到页面」：此前只在预览视图里硬编码 Ctrl+G，而 Ctrl+G 同时是
+        # find_next 的 application accel（app accel 先于控件控制器命中），所以那个
+        # 键在默认键位下按不出来。现提升为可配置键，默认不占键位（与 diff_view 同
+        # 策略）：不绑键时该功能没有入口，用户在本页绑定后即可用；继续把 Ctrl+G 当
+        # 默认等于绑一个永远抢不到的键，比留空更误导。
+        self.defaults['keyboard_shortcuts']['pdf_goto_page'] = ''
         # Diff 视图（文档变更审阅）。**不能**用 Ctrl+Shift+D：那是下标
         # （subscript）的 LaTeX 快捷键，见下方 select_all_occurrences 与
         # SUBSCRIPT 相关注释。原 F9 让给左侧栏后不再占默认键；菜单与命令
@@ -611,6 +617,10 @@ class Settings(Observable):
         self.defaults['keyboard_shortcuts']['toggle_bookmark'] = '<Control>F2'
         self.defaults['keyboard_shortcuts']['next_bookmark'] = 'F2'
         self.defaults['keyboard_shortcuts']['previous_bookmark'] = '<Control><Shift>F2'
+        # 跳转到行：此前登记在 shortcut_accels.FIXED_ACCELS 里（固定 Ctrl+L，
+        # 不可改绑），现提升为可配置键。默认值不变，老配置缺键时由
+        # _migrate_conflicting_shortcut_defaults 的补全分支填上同一串。
+        self.defaults['keyboard_shortcuts']['go_to_line'] = '<Control>l'
         # Multi-cursor shortcuts (VS Code-style)
         self.defaults['keyboard_shortcuts']['select_next_occurrence'] = '<Control>d'
         # 注意不能用 <Control><Shift>d：那是下标（subscript）快捷键；

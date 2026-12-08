@@ -4,13 +4,15 @@
 # 快捷键「显示层」一致性门禁。
 #
 # 这类缺陷的共同点是：按键本身不生效、界面上却看不出来，或反过来——界面
-# 上显示了一个根本按不出来的键。历史上踩过三次：
+# 上显示了一个根本按不出来的键。历史上踩过四次：
 #   1. 默认键位写成小写 f2（GTK4 keysym 大小写敏感），书签快捷键从未生效，
 #      快捷键窗口该行渲染成空白，而 format_shortcut 的手工兜底把它显示成
 #      "Ctrl+F2"，把错误藏了起来；
 #   2. 菜单 accel 写成 '<Tab>'，渲染成空白列（裸 'Tab' 才对）；
 #   3. 命令面板按 action 名推断 settings 键，Ctrl+L / Ctrl+N / Ctrl+O
-#      三条明明有键却显示为「无快捷键」。
+#      三条明明有键却显示为「无快捷键」；
+#   4. 偏好页与快捷键窗口各写一份固定键清单，加键或提升键位时只动一边，
+#      两个入口的地图从此对不上。
 #
 # 本测试在无显示环境下运行（meson test 的口径），只做字符串与注册表层面的
 # 交叉校验，不实例化任何 widget。
@@ -25,6 +27,8 @@ SETTINGS = ROOT / 'setzer/settings/settings.py'
 ACCELS = ROOT / 'setzer/keyboard_shortcuts/shortcut_accels.py'
 CATALOG = ROOT / 'setzer/command_palette/catalog.py'
 CONTEXT_MENU = ROOT / 'setzer/popovers/context_menu/context_menu_viewgtk.py'
+PREFERENCES_PAGE = ROOT / 'setzer/dialogs/preferences/pages/page_shortcuts.py'
+SHORTCUTS_DIALOG = ROOT / 'setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py'
 
 
 def load_dicts():
@@ -35,9 +39,23 @@ def load_dicts():
         if (isinstance(node, ast.Assign)
                 and isinstance(node.targets[0], ast.Name)):
             name = node.targets[0].id
-            if name in ('SETTINGS_KEY_TO_ACTION', 'ACTION_ALIASES', 'FIXED_ACCELS'):
+            if name in ('SETTINGS_KEY_TO_ACTION', 'ACTION_ALIASES', 'FIXED_ACCELS',
+                        'FIXED_SHORTCUTS'):
                 tables[name] = ast.literal_eval(node.value)
     return tables
+
+
+def load_page_categories():
+    '''Parse PageShortcuts.SHORTCUT_CATEGORIES without importing gi.'''
+    tree = ast.parse(PREFERENCES_PAGE.read_text(encoding='utf-8'))
+    cls = next(node for node in tree.body
+               if isinstance(node, ast.ClassDef) and node.name == 'PageShortcuts')
+    for node in cls.body:
+        if (isinstance(node, ast.Assign)
+                and isinstance(node.targets[0], ast.Name)
+                and node.targets[0].id == 'SHORTCUT_CATEGORIES'):
+            return ast.literal_eval(node.value)
+    raise AssertionError('SHORTCUT_CATEGORIES not found')
 
 
 def load_defaults():
@@ -293,6 +311,115 @@ class SidebarAndMenuKeyTest(unittest.TestCase):
                       "'toggle-right-sidebar': self.toggle_right_sidebar"):
             self.assertIn(entry, source,
                           'missing sidebar action callback: {}'.format(entry))
+
+
+def load_page_action_titles():
+    '''Return the keys of PageShortcuts.get_action_title's title dict.'''
+    tree = ast.parse(PREFERENCES_PAGE.read_text(encoding='utf-8'))
+    for node in ast.walk(tree):
+        if (isinstance(node, ast.Assign)
+                and isinstance(node.targets[0], ast.Attribute)
+                and node.targets[0].attr == '_action_titles'
+                and isinstance(node.value, ast.Dict)):
+            return {ast.literal_eval(key) for key in node.value.keys}
+    raise AssertionError('_action_titles not found')
+
+
+class ShortcutPageCoverageTest(unittest.TestCase):
+    '''设置页是快捷键的唯一地图：可配置键一行不少，固定键单列只读组。
+
+    偏好页与快捷键窗口一度各写一份清单，加键与改键时必然漂移。本组把
+    「快捷键全收进设置页」变成回归约束：新增 keyboard_shortcuts 键必须登记进
+    SHORTCUT_CATEGORIES，新增 application accel 别名必须进 FIXED_SHORTCUTS。
+    '''
+
+    def setUp(self):
+        self.defaults = load_defaults()
+        self.listed = {name
+                       for _title, names in load_page_categories()
+                       for name in names}
+
+    def test_every_configurable_key_is_listed_on_the_page(self):
+        missing = sorted(set(self.defaults) - self.listed)
+        self.assertEqual(
+            missing, [],
+            'these keys work in the app but never appear on the Keyboard '
+            'page: {}'.format(missing))
+
+    def test_page_lists_only_configurable_keys(self):
+        # 分类里写了 settings 没有的键：load_shortcuts 的
+        # ``if action_name in shortcuts`` 会跳过它，等于把死键写进地图。
+        self.assertEqual(sorted(self.listed - set(self.defaults)), [])
+
+    def test_every_listed_key_has_a_row_title(self):
+        # 缺标题时 get_action_title 回落到 settings 键名，页面行会显示
+        # 'fullscreen'、'next_bookmark' 这类 snake_case 原文——既不可读，
+        # 也永远不会进翻译目录。
+        missing = sorted(self.listed - load_page_action_titles())
+        self.assertEqual(
+            missing, [],
+            'these keys render their raw settings name on the Keyboard page: '
+            '{}'.format(missing))
+
+    def test_fixed_group_is_built_from_the_shared_table(self):
+        source = PREFERENCES_PAGE.read_text(encoding='utf-8')
+        self.assertIn('self._build_fixed_group()', source)
+        self.assertIn('for accelerator, title, subtitle in FIXED_SHORTCUTS',
+                      source)
+
+    def test_dialog_shares_the_fixed_table(self):
+        # 固定键在快捷键窗口手写一遍就会与偏好页漂移（此前正是两份清单）。
+        dialog = SHORTCUTS_DIALOG.read_text(encoding='utf-8')
+        self.assertIn('FIXED_SHORTCUTS', dialog)
+        for literal in ("'F3'", "'<Shift>F3'", "'<Control>equal'",
+                        "'<ctrl>Y'", "'Insert'"):
+            self.assertNotIn(literal, dialog,
+                             '{} must come from FIXED_SHORTCUTS'.format(literal))
+
+
+class FixedShortcutsTableTest(unittest.TestCase):
+    '''只读展示的固定键必须真实存在，也不能抢可配置键的位置。'''
+
+    # 由控制器硬编码注册、不在 accel 别名表里的固定键：文档层的 Ctrl+Y、
+    # GtkSourceView 的 Insert、章节导航的 Alt+Up/Down。
+    HARDCODED_ACCELS = frozenset({'<Control>y', 'Insert', '<Alt>Up', '<Alt>Down'})
+    # 章节导航与可配置的移动行同键，按焦点分流（编辑态走 settings）。这是
+    # 唯一允许与默认键位同串的固定项。
+    CONTEXT_SPLIT_ACCELS = frozenset({'<Alt>Up', '<Alt>Down'})
+
+    def setUp(self):
+        self.tables = load_dicts()
+        self.fixed = self.tables['FIXED_SHORTCUTS']
+
+    def test_every_fixed_entry_is_registered(self):
+        aliases = set()
+        for accelerators in self.tables['ACTION_ALIASES'].values():
+            aliases.update(accelerators)
+        for accelerator, _title, _subtitle in self.fixed:
+            self.assertTrue(
+                accelerator in aliases or accelerator in self.HARDCODED_ACCELS,
+                '{} is shown as fixed but nothing registers it'.format(accelerator))
+
+    def test_every_alias_is_shown_as_fixed(self):
+        shown = {accelerator for accelerator, _title, _subtitle in self.fixed}
+        for accelerators in self.tables['ACTION_ALIASES'].values():
+            for accelerator in accelerators:
+                self.assertIn(
+                    accelerator, shown,
+                    '{} is bound but never shown on the Keyboard page'.format(
+                        accelerator))
+
+    def test_fixed_entries_do_not_shadow_configurable_defaults(self):
+        normalized = {
+            ShortcutRegistryCoverageTest._normalize(accelerator)
+            for accelerator in load_defaults().values() if accelerator
+        }
+        for accelerator, _title, _subtitle in self.fixed:
+            if accelerator in self.CONTEXT_SPLIT_ACCELS:
+                continue
+            self.assertNotIn(
+                ShortcutRegistryCoverageTest._normalize(accelerator), normalized,
+                '{} collides with a configurable default binding'.format(accelerator))
 
 
 if __name__ == '__main__':

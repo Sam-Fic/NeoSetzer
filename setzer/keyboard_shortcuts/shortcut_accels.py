@@ -25,8 +25,8 @@
    上下文菜单 13 处），用户在偏好页改键后提示立即漂移；
 2. popover 打开时 Shortcuts 会摘掉整个控制器（引用计数逻辑），导致
    弹出菜单里全局快捷键全部失效（issue 4.5）；
-3. 偏好页冲突检测只能对比 settings 字典里的字符串，看不到 F3 / Ctrl+L
-   这类固定别名，改绑可覆盖它们而不报冲突。
+3. 偏好页冲突检测只能对比 settings 字典里的字符串，看不到 F3 这类固定别名，
+   改绑可覆盖它们而不报冲突。
 
 迁移的关键约束（均经实测验证，勿凭直觉改动）：
 
@@ -56,6 +56,13 @@ from setzer.popovers.popover_manager import PopoverManager
 # settings 键 -> 窗口动作（'win.<name>'）。只收录迁移到 application accel 的
 # 键；未收录的键（剪贴板/行操作/书签/多光标等）仍由 document、LaTeX 层
 # 控制器处理，其绑定值在 settings 字典里，冲突检测直接读 settings。
+#
+# 多光标五个键（select_next_occurrence / select_all_occurrences /
+# add_cursor_above / add_cursor_below / clear_multi_cursor）一律不收录：
+# application accel 在焦点控件的控制器**之前**处理，收进来会让 Ctrl+Shift+L
+# 在焦点位于查找栏、侧栏、PDF 预览时也去改活动文档的选区，与同样只挂在
+# document 层的 Ctrl+D 行为不一致。document 层注册见
+# shortcut_controller_document.py。
 SETTINGS_KEY_TO_ACTION = {
     'new_document': 'win.new-latex-document',
     'open_document': 'win.open-document-dialog',
@@ -73,7 +80,6 @@ SETTINGS_KEY_TO_ACTION = {
     'zoom_out': 'win.zoom-out',
     'reset_zoom': 'win.reset-zoom',
     'find': 'win.start-search',
-    'select_all_occurrences': 'win.select-all-occurrences',
     'find_and_replace': 'win.start-search-and-replace',
     'find_next': 'win.find-next',
     'find_previous': 'win.find-previous',
@@ -101,6 +107,7 @@ SETTINGS_KEY_TO_ACTION = {
     'close_all_documents': 'win.close-all-documents',
     'restore_session': 'win.restore-session',
     'pin_tab': 'win.pin-tab',
+    'go_to_line': 'win.go-to-line',
     'ai_add_annotation': 'win.ai-add-annotation',
     'ai_send_selection': 'win.ai-send-selection',
 }
@@ -132,10 +139,29 @@ DIFF_ACCEL_ACTIONS = frozenset({
     'win.toggle-diff-view',
 })
 
-# 不属于任何 settings 键的固定加速器。
-FIXED_ACCELS = {
-    'win.go-to-line': ['<Control>l'],
-}
+# 不属于任何 settings 键的固定加速器。当前为空：win.go-to-line 的 Ctrl+L 已提升
+# 为可配置键（见 SETTINGS_KEY_TO_ACTION）。保留本表与读取它的兜底分支
+# （shortcut_tooltips.get_detailed_action_label、reserved_shortcuts），未来出现
+# 「有 application accel 但不进偏好页」的键时不必再补一遍链路。
+FIXED_ACCELS = {}
+
+# 不可改绑的键位：ACTION_ALIASES 里的别名、文档层硬编码的 Ctrl+Y，以及
+# GtkSourceView / 章节导航这类按焦点语境生效的内建键。偏好页与快捷键窗口共用
+# 本表只读展示，让用户在同一张地图上看到「按得出来但改不掉」的键。
+# 只收真正需要告知的条目：Ctrl+C 复制、PgUp/PgDn/Space/Home/End 翻页、Esc 关闭
+# 这类系统通用惯例不列，它们只会把页面稀释成键盘说明书。
+# 标题与副标题存英文原文，展示处用 _() 翻译（模块求值时 _ 尚未注入）。
+FIXED_SHORTCUTS = (
+    ('F3', 'Find next match', 'Extra alias, always bound'),
+    ('<Shift>F3', 'Find previous match', 'Extra alias, always bound'),
+    ('<Control>equal', 'Zoom in', 'Extra alias, the unshifted key on US layouts'),
+    ('<Control>KP_Add', 'Zoom in', 'Extra alias, keypad plus'),
+    ('<Control>KP_Subtract', 'Zoom out', 'Extra alias, keypad minus'),
+    ('<Control>y', 'Redo', 'Extra alias, always bound'),
+    ('Insert', 'Toggle insert / overwrite', 'Built into the source view'),
+    ('<Alt>Up', 'Previous section', 'Only while the editor is not focused'),
+    ('<Alt>Down', 'Next section', 'Only while the editor is not focused'),
+)
 
 
 class ShortcutAccels(object):

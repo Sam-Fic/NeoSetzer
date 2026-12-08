@@ -3,12 +3,13 @@
 #
 # 快捷键偏好页的「固定键」冲突守卫。
 #
-# Ctrl+L（跳转行）、Ctrl+Y（重做别名）与 Insert（覆写切换）不在
-# keyboard_shortcuts 设置里、无法重绑定，常规的 settings 冲突检测看不到它们。
-# 守卫缺失时用户可以把可配置键绑到这些键上，改了却不生效且无任何警告。
+# Ctrl+Y（重做别名）与 Insert（覆写切换）不在 keyboard_shortcuts 设置里、
+# 无法重绑定，常规的 settings 冲突检测看不到它们。守卫缺失时用户可以把可配置
+# 键绑到这些键上，改了却不生效且无任何警告。
 # F3 / Shift+F3 不在此列：它们已作为 win.find-next / win.find-previous 的
 # application accel 别名注册，find_conflicting_action 扫 app.get_accels_for_action
-# 时天然可见（由 AliasAccelTest 钉住该覆盖）。这里钉住三件事：
+# 时天然可见（由 AliasAccelTest 钉住该覆盖）。Ctrl+L 同理已提升为可配置键
+# go_to_line，走常规检测。这里钉住三件事：
 #   1. 固定键表本身：每个固定键都要能查到占用标签；
 #   2. 可配置键不在表里（否则正常改绑会被误拦）；
 #   3. on_key_pressed 里守卫先于 settings 冲突检测执行、且放行「重申
@@ -49,7 +50,6 @@ class HardcodedConflictTableTest(unittest.TestCase):
     def test_each_hardcoded_key_reports_its_owner(self):
         # 期望值是英文原文（命名空间里的 _ 为恒等替换）。
         cases = {
-            '<Control>l': 'Go to line',
             '<Control>y': 'Redo',
             'Insert': 'Toggle insert / overwrite',
         }
@@ -67,20 +67,22 @@ class HardcodedConflictTableTest(unittest.TestCase):
 
     def test_configurable_keys_are_not_intercepted(self):
         # 这些键都在 keyboard_shortcuts 设置里（settings 冲突检测的职责范围），
-        # 落进固定键表就会把正常改绑误判成冲突。
+        # 落进固定键表就会把正常改绑误判成冲突。Ctrl+L 提升为 go_to_line 之后
+        # 也属于这一类。
         for shortcut in ('<Control>a', '<Control>s', '<Control>d',
-                         '<Control><Shift>l', '<Alt>Up', 'F2', 'Escape'):
+                         '<Control><Shift>l', '<Control>l', '<Alt>Up', 'F2',
+                         'Escape'):
             self.assertIsNone(self.fns.find_hardcoded_conflict(SimpleNamespace(), shortcut),
                               'configurable key {} must not be treated as '
                               'hardcoded'.format(shortcut))
 
     def test_case_matches_settings_storage_format(self):
         # settings 存的是 accelerator_name 规范串：字母小写、功能键原样。
-        # 表里若写成 '<Control>L' 会永远匹配不到真实事件串。
-        for shortcut in ('<Control>l', '<Control>y'):
+        # 表里若写成 '<Control>Y' 会永远匹配不到真实事件串。
+        for shortcut in ('<Control>y',):
             self.assertIsNotNone(self.fns.find_hardcoded_conflict(SimpleNamespace(), shortcut))
             self.assertIsNone(self.fns.find_hardcoded_conflict(
-                SimpleNamespace(), shortcut.replace('l', 'L').replace('y', 'Y')))
+                SimpleNamespace(), shortcut.replace('y', 'Y')))
 
 
 class GuardOrderingTest(unittest.TestCase):
@@ -114,7 +116,7 @@ class GuardOrderingTest(unittest.TestCase):
 
 
 class AliasAccelTest(unittest.TestCase):
-    '''F3 / Ctrl+L 等固定别名必须挂在 application accel 数组上。
+    '''F3 / Ctrl+= 等固定别名必须挂在 application accel 数组上。
 
     find_conflicting_action 只迭代 keyboard_shortcuts 里的键：别名必须与
     其主绑定同属一个动作（get_accels_for_action 返回含别名的数组），
@@ -128,10 +130,10 @@ class AliasAccelTest(unittest.TestCase):
         # 别名所属动作必须是同一 settings 键映射的目标，扫描才会连带看到别名。
         self.assertEqual(SETTINGS_KEY_TO_ACTION['find_next'], 'win.find-next')
         self.assertEqual(SETTINGS_KEY_TO_ACTION['find_previous'], 'win.find-previous')
-        # Ctrl+L 没有 settings 键（go-to-line 不在偏好页），必须继续留在
-        # 固定键表里兜底——因此它不能被移出 find_hardcoded_conflict。
-        self.assertEqual(FIXED_ACCELS.get('win.go-to-line'), ['<Control>l'])
-        self.assertNotIn('go_to_line', SETTINGS_KEY_TO_ACTION)
+        # Ctrl+L 已提升为可配置键 go_to_line，因此必须离开 FIXED_ACCELS：
+        # 两处都注册时后注册者覆盖，用户改绑看起来无效。
+        self.assertEqual(SETTINGS_KEY_TO_ACTION['go_to_line'], 'win.go-to-line')
+        self.assertNotIn('win.go-to-line', FIXED_ACCELS)
 
     def test_conflict_scan_covers_every_mapped_settings_key(self):
         # 映射表的键必须真实存在于默认键位表里，否则扫描迭代会整体错位。

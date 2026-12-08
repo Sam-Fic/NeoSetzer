@@ -34,8 +34,12 @@ _AUTOCOMPLETE_PREFERENCE_KEYS = (
 
 
 def _hardcoded_shortcuts():
+    '''不来自 settings、也不在 accel 别名表里的固定键位。
+
+    Ctrl+L 已提升为可配置键（go_to_line），由下面的 settings 循环覆盖；
+    F3 / Ctrl+= 等别名由 ACTION_ALIASES 循环覆盖；章节导航的 Alt+Up/Down
+    与可配置的移动行同键，也由 settings 循环覆盖。'''
     return (
-        ('<Control>l', _('Go to line')),
         ('<Control>y', _('Redo')),
         ('Insert', _('Toggle insert / overwrite')),
     )

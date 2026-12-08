@@ -131,7 +131,10 @@ class PreviewController(object):
         # 视口尺寸变化的延迟处理（合并动画期间的多次 size_changed）。
         self._size_change_idle_id = None
 
-        # 键盘导航：PgUp/PgDn 翻页、Home/End 首末页、方向键微调、Ctrl+G 跳页。
+        # 键盘导航：PgUp/PgDn 翻页、Home/End 首末页、方向键微调；跳页读
+        # 可配置键 pdf_goto_page（见 _matches_goto_page_shortcut）。
+        self._goto_page_accel = None
+        self._goto_page_trigger = (0, 0)
         key_controller = Gtk.EventControllerKey()
         key_controller.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
         key_controller.connect('key-pressed', self.on_key_pressed)
@@ -1270,7 +1273,7 @@ class PreviewController(object):
         Home         — 跳到首页
         End          — 跳到末页
         ↑ / ↓        — 微调滚动（50px）
-        Ctrl+G       — 跳转到指定页面
+        跳转到指定页面走可配置键 pdf_goto_page（默认未绑定，见偏好设置）。
         '''
         if keyval == Gdk.KEY_Escape:
             if self.preview.area_drag is not None:
@@ -1304,8 +1307,10 @@ class PreviewController(object):
                 and self.preview.copy_selected_text()):
             return True
 
-        # Ctrl+G — 跳转到页面
-        if ctrl and keyval in (Gdk.KEY_g, Gdk.KEY_G):
+        # 跳转到页面：读可配置键 pdf_goto_page。此前硬编码 Ctrl+G，而 Ctrl+G
+        # 是 find_next 的 application accel，app accel 先于本控制器命中，
+        # 编辑器的「查找下一个」会把这次按键吃掉——跳页从未真正可用。
+        if self._matches_goto_page_shortcut(keyval, state):
             self._show_goto_page_dialog()
             return True
 
@@ -1351,6 +1356,30 @@ class PreviewController(object):
             return True
 
         return False
+
+    def _matches_goto_page_shortcut(self, keyval, state):
+        '''当前按键是否命中设置里的 pdf_goto_page；未绑定则恒 False。
+
+        解析结果按原始串缓存，偏好页改键后串一变就重新解析，因此不必监听
+        settings_changed（预览控件也没有生命周期保证能收到）。
+        '''
+        settings = ServiceLocator.get_settings()
+        shortcuts = settings.get_value('keyboard_shortcuts', None)
+        if shortcuts is None:
+            shortcuts = settings.defaults['keyboard_shortcuts']
+        accelerator = shortcuts.get('pdf_goto_page', '')
+        if accelerator != self._goto_page_accel:
+            self._goto_page_accel = accelerator
+            if accelerator:
+                _ok, parsed_keyval, parsed_mods = Gtk.accelerator_parse(accelerator)
+                self._goto_page_trigger = (parsed_keyval, parsed_mods)
+            else:
+                self._goto_page_trigger = (0, 0)
+        want_keyval, want_mods = self._goto_page_trigger
+        if not want_keyval:
+            return False
+        return (keyval == want_keyval
+                and (state & Gtk.accelerator_get_default_mod_mask()) == want_mods)
 
     def _show_goto_page_dialog(self):
         '''弹出"跳转到页面"对话框。'''

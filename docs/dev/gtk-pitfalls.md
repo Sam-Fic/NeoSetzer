@@ -51,6 +51,28 @@ libadwaita 并没有把 Esc 注册在 `AdwDialog` 类上；同窗口弹出的 di
 
 `Gtk.SearchEntry` 的 Escape 是**类级绑定**（发 `stop-search` 并返回 TRUE，void 信号按已处理计），焦点在搜索框时连冒泡兜底也收不到。可收起的搜索栏应接 `stop-search` 收起搜索态；**常驻过滤框**没有这个中间态，要显式把 Esc 还原成关闭宿主弹窗/弹层（否则该焦点位置 Esc 完全无效）：弹窗用 `close_dialog_on_stop_search(entry)`，弹层直接 `popdown()`。现役落点：命令面板、文献管理/`@string` 弹窗、新建文档向导的主题与包过滤框、PDF 内查找弹层、文档切换/选择弹层。
 
+### 1.5 不要在菜单展开途中 set_menu_model
+
+`Gtk.MenuButton` 的 `notify::active` 在 popover 打开时发出。此时再
+`button.set_menu_model(新模型)` 会替换 popover 正在使用的模型，popover 被拆掉，
+但 `active` 已经是 `True`——按钮停在「按下高亮」，菜单永不出现，再点只是把
+`active` 置回 `False`。用户看到的现象就是「这个按钮点了没反应」。
+
+症状辨识：截图里按钮呈按下态且没有菜单。代码里则是「在
+`notify::active` 里重建模型」。
+
+正确做法是**事件驱动重建**：模型内容随文档/设置变化时刷新，打开菜单只读。
+
+- 静态 `Gio.Menu` 直接原地 `remove_all()` + 重填即可——`GMenu` 会把子模型的
+  `items-changed` 向上转发，popover 原地更新。汉堡菜单的 `tail_section`
+  就是用这个手法在展开状态下换的标签。
+- 需要「动态段 + 固定段」共存时，把两段各自建成 `Gio.Menu`，用
+  `append_section(None, 段模型)` 组合成按钮上的模型；之后只改段模型。
+- 先例：[shortcutsbar_viewgtk.py](../../setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py)
+  的 `rebuild_static_more_menu` + `shortcutsbar.py` 的
+  `latex_interpreter_changed` 连接（历史缺陷：文档菜单在 `notify::active`
+  里重建模型，点了没反应）。
+
 ## 2 行与分段控件
 
 ### 2.1 Adw.PreferencesRow.activatable 默认 False

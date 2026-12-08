@@ -236,8 +236,9 @@
 **唯一数据源**
 
 - 标注文本一律从 `settings['keyboard_shortcuts']` 现取，**禁止在视图里写键位字面量**。用户在偏好页改键后，菜单、tooltip、命令面板、快捷键窗口必须同时跟随，不需要重启或重开文档。
-- 需要在菜单、tooltip、快捷键窗口或冲突检测中展示的应用级固定键，只能登记在 [shortcut_accels.py](../setzer/keyboard_shortcuts/shortcut_accels.py) 的 `ACTION_ALIASES`（跟随某个动作的额外别名）或 `FIXED_ACCELS`（独立固定键）。**不要**在视图里直接写死。Escape、文本编辑控制器等局部按键由相应事件处理路径管理，但同样不能在界面上凭空标注。
+- 需要在菜单、tooltip、快捷键窗口或冲突检测中展示的应用级固定键，只能登记在 [shortcut_accels.py](../setzer/keyboard_shortcuts/shortcut_accels.py) 的 `ACTION_ALIASES`（跟随某个动作的额外别名）、`FIXED_ACCELS`（有 application accel 但不进偏好页的键）或 `FIXED_SHORTCUTS`（在偏好页与快捷键窗口**只读**展示的不可改绑键）。**不要**在视图里直接写死。Escape、文本编辑控制器等局部按键由相应事件处理路径管理，但同样不能在界面上凭空标注。
 - 三个消费面（菜单 / tooltip / 快捷键窗口）必须能查到同一份答案，任一面对不上即为缺陷。
+- **Keyboard 偏好页是全应用快捷键的唯一地图**：`keyboard_shortcuts` 里的每个键都要出现在 `SHORTCUT_CATEGORIES` 的某个分类里（可改绑，按钮式行）；不可改绑的键出现在 `FIXED_SHORTCUTS` 驱动的「固定键」只读组（`Gtk.Label` 后缀，不给捕获按钮）。两者都不许遗漏——遗漏的键用户既看不见也改不掉。系统通用惯例（Ctrl+C 复制、PgUp/PgDn 翻页、Esc 关闭）不进只读组，它们只会把页面稀释成键盘说明书。
 
 **三条渲染通道的分工**
 
@@ -280,7 +281,7 @@ accelerator 字符串对大小写和 keysym 名敏感，写错不报错、只是
 
 **校验**
 
-`tests/python/test_shortcut_display_consistency.py` 钉住上述规则：默认键位串的语法、默认值无重复绑定、注册表与默认值互相对齐、命令面板有键必显示、书签三键大小写与迁移、缩放别名齐备。新增快捷键时先跑它。
+`tests/python/test_shortcut_display_consistency.py` 钉住上述规则：默认键位串的语法、默认值无重复绑定、注册表与默认值互相对齐、命令面板有键必显示、书签三键大小写与迁移、缩放别名齐备、偏好页分类覆盖全部可配置键、固定键表与实际注册互相对齐。新增快捷键时先跑它。
 
 ## 5 布局与容器
 

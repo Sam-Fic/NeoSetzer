@@ -24,6 +24,7 @@ from gi.repository import Adw
 
 from setzer.ai_fix.availability import is_ai_agent_enabled
 from setzer.app.service_locator import ServiceLocator
+from setzer.keyboard_shortcuts.shortcut_accels import FIXED_SHORTCUTS
 
 
 class KeyboardShortcutsDialog(object):
@@ -94,6 +95,10 @@ class KeyboardShortcutsDialog(object):
         section['items'].append({'title': _('Toggle build log'), 'shortcut': shortcuts.get('build_log', 'F4')})
         section['items'].append({'title': _('Toggle preview panel'), 'shortcut': shortcuts.get('preview', '<ctrl><shift>P')})
         section['items'].append({'title': _('Toggle fullscreen PDF preview'), 'shortcut': shortcuts.get('preview_presentation', '<ctrl><shift>F')})
+        # 跳转到页面默认不占键位，绑了才列（空 accelerator 会渲染成空行）。
+        goto_page_shortcut = shortcuts.get('pdf_goto_page')
+        if goto_page_shortcut:
+            section['items'].append({'title': _('Jump to a page in the preview'), 'shortcut': goto_page_shortcut})
         section['items'].append({'title': _('Open command palette'), 'shortcut': shortcuts.get('command_palette', '<ctrl>period')})
         section['items'].append({'title': _('Show global menu'), 'shortcut': shortcuts.get('hamburger_menu', 'F10')})
         section['items'].append({'title': _('Show context menu'), 'shortcut': shortcuts.get('context_menu', 'F8')})
@@ -105,18 +110,15 @@ class KeyboardShortcutsDialog(object):
         section['items'].append({'title': _('Find'), 'shortcut': shortcuts.get('find', '<ctrl>F')})
         section['items'].append({'title': _('Find the next match'), 'shortcut': shortcuts.get('find_next', '<ctrl>G')})
         section['items'].append({'title': _('Find the previous match'), 'shortcut': shortcuts.get('find_previous', '<ctrl><shift>G')})
-        # F3 / Shift+F3 是查找下一个/上一个的额外别名（与 Ctrl+G / Ctrl+Shift+G 并存）。
-        section['items'].append({'title': _('Find the next match'), 'shortcut': 'F3'})
-        section['items'].append({'title': _('Find the previous match'), 'shortcut': '<Shift>F3'})
+        # F3 / Shift+F3 是这两个动作的固定别名，列在末尾的 Fixed shortcuts 段
+        # （与偏好页同源，见 FIXED_SHORTCUTS）。
         section['items'].append({'title': _('Find and replace'), 'shortcut': shortcuts.get('find_and_replace', '<ctrl>H')})
         data.append(section)
 
         section = {'title': _('Zoom'), 'items': list()}
-        # Ctrl+= 是 Ctrl++ 的别名（美式键盘不带 Shift 的那个键产生 'equal'
-        # 而非 'plus'，见 shortcut_accels.ACTION_ALIASES）：单独列一行，和
-        # 上面 F3 别名的呈现方式一致，让用户知道两个键都能放大。
+        # Ctrl+= 与小键盘 +/- 是缩放动作的固定别名，同样列在 Fixed shortcuts
+        # 段（见 shortcut_accels.ACTION_ALIASES）。
         section['items'].append({'title': _('Zoom in'), 'shortcut': shortcuts.get('zoom_in', '<ctrl>plus')})
-        section['items'].append({'title': _('Zoom in'), 'shortcut': '<Control>equal'})
         section['items'].append({'title': _('Zoom out'), 'shortcut': shortcuts.get('zoom_out', '<ctrl>minus')})
         section['items'].append({'title': _('Reset zoom'), 'shortcut': shortcuts.get('reset_zoom', '<ctrl>0')})
         data.append(section)
@@ -130,8 +132,7 @@ class KeyboardShortcutsDialog(object):
         section = {'title': _('Undo and redo'), 'items': list()}
         section['items'].append({'title': _('Undo previous text edit'), 'shortcut': shortcuts.get('undo', '<ctrl>Z')})
         section['items'].append({'title': _('Redo previous text edit'), 'shortcut': shortcuts.get('redo', '<ctrl><shift>Z')})
-        # Ctrl+Y 是"重做"的额外别名（与 Ctrl+Shift+Z 并存，二者均有效）。
-        section['items'].append({'title': _('Redo previous text edit'), 'shortcut': '<ctrl>Y'})
+        # Ctrl+Y 是"重做"的额外别名，列在末尾的 Fixed shortcuts 段。
         data.append(section)
 
         section = {'title': _('Selection'), 'items': list()}
@@ -145,15 +146,16 @@ class KeyboardShortcutsDialog(object):
         data.append(section)
 
         section = {'title': _('Editing'), 'items': list()}
-        section['items'].append({'title': _('Toggle insert / overwrite'), 'shortcut': 'Insert'})
+        # Insert（覆写切换）列在末尾的 Fixed shortcuts 段。
         # move_line_up/down 是可配置快捷键，从设置读取以反映用户改键
         section['items'].append({'title': _('Move current line up'), 'shortcut': shortcuts.get('move_line_up', '<Alt>Up')})
         section['items'].append({'title': _('Move current line down'), 'shortcut': shortcuts.get('move_line_down', '<Alt>Down')})
         # 注：Alt+Up/Down 在编辑器外（如侧栏聚焦时）还用于章节导航（prev/next section），
-        # 由 app 控制器在编辑态返回 False 后交由文档控制器处理，二者上下文互斥。
+        # 由 app 控制器在编辑态返回 False 后交由文档控制器处理，二者上下文互斥；
+        # 章节导航那一对列在 Fixed shortcuts 段。
         # 删除原先「移动单词 / 增减数字」四项：它们在代码里从未注册，属于无效快捷键。
-        # 跳转到行：硬编码 Ctrl+L（编辑器内跳转），不在设置里，写死加速器。
-        section['items'].append({'title': _('Go to line'), 'shortcut': '<ctrl>L'})
+        # 跳转到行现为可配置键（go_to_line，默认 Ctrl+L），从设置读取。
+        section['items'].append({'title': _('Go to line'), 'shortcut': shortcuts.get('go_to_line', '<Control>l')})
         section['items'].append({'title': _('Delete current line'), 'shortcut': shortcuts.get('delete_line', '<ctrl><shift>K')})
         # duplicate_line / 书签三项此前未列入快捷键窗口（均已注册）。
         section['items'].append({'title': _('Duplicate current line'), 'shortcut': shortcuts.get('duplicate_line', '<Alt><Shift>d')})
@@ -204,6 +206,13 @@ class KeyboardShortcutsDialog(object):
             section['items'].append({'title': _('Annotate selection for AI agent'), 'shortcut': shortcuts.get('ai_add_annotation', '<ctrl><alt>A')})
             section['items'].append({'title': _('Send selection to AI agent'), 'shortcut': shortcuts.get('ai_send_selection', '<ctrl><alt>Return')})
             data.append(section)
+
+        # 不可改绑的键位（固定别名与控件内建键）单列一段，与偏好页读同一张表，
+        # 两个入口看到的地图才一致。
+        section = {'title': _('Fixed shortcuts'), 'items': list()}
+        for accelerator, title, _subtitle in FIXED_SHORTCUTS:
+            section['items'].append({'title': _(title), 'shortcut': accelerator})
+        data.append(section)
 
         return data
 

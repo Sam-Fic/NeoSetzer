@@ -28,7 +28,8 @@ from setzer.app.service_locator import ServiceLocator
 from setzer.helpers.accelerators import (
     MODIFIER_KEYVAL_NAMES, normalize_accelerator)
 from setzer.keyboard_shortcuts import shortcut_tooltips
-from setzer.keyboard_shortcuts.shortcut_accels import SETTINGS_KEY_TO_ACTION
+from setzer.keyboard_shortcuts.shortcut_accels import (
+    FIXED_SHORTCUTS, SETTINGS_KEY_TO_ACTION)
 
 
 # 兼容旧调用点；归一逻辑与片段快捷键共用 helpers.accelerators。
@@ -56,7 +57,7 @@ class PageShortcuts(object):
             'show_preferences_dialog', 'show_about_dialog', 'help',
             'sidebar_left', 'sidebar_right',
             'document_structure', 'symbols', 'build_log', 'preview', 'diff_view',
-            'preview_presentation',
+            'preview_presentation', 'pdf_goto_page',
             'command_palette', 'hamburger_menu', 'context_menu',
             'show_shortcuts', 'quit', 'fullscreen')),
         ('Find and replace', ('find', 'find_and_replace', 'find_next',
@@ -68,8 +69,8 @@ class PageShortcuts(object):
                        'select_all_occurrences', 'add_cursor_above',
                        'add_cursor_below', 'clear_multi_cursor')),
         ('Editing', ('delete_line', 'duplicate_line', 'move_line_up',
-                     'move_line_down', 'toggle_bookmark', 'next_bookmark',
-                     'previous_bookmark')),
+                     'move_line_down', 'go_to_line', 'toggle_bookmark',
+                     'next_bookmark', 'previous_bookmark')),
         ('LaTeX shortcuts', ('toggle_comment', 'new_line', 'bold', 'italic',
                              'underline', 'typewriter', 'emphasized',
                              'quotation_marks', 'list_item', 'environment',
@@ -150,6 +151,7 @@ class PageShortcuts(object):
             for action_name in leftover:
                 self.add_shortcut_row(action_name, shortcuts[action_name], group)
 
+        self._build_fixed_group()
         self._build_completion_group()
         if self._diff_row is not None:
             self._diff_row.set_visible(self._diff_view_enabled())
@@ -210,6 +212,29 @@ class PageShortcuts(object):
             ('autocomplete_accept', _('Accept suggestion'), '', False),
             ('autocomplete_cancel', _('Dismiss popup'), '', False),
         ]
+
+    def _build_fixed_group(self):
+        '''不可改绑键位的只读组：别名与内建键，按得出来但改不掉。
+
+        用 Label 而不是捕获按钮，避免用户点了发现没反应；数据来自
+        shortcut_accels.FIXED_SHORTCUTS，快捷键窗口读同一张表。
+        '''
+        group = Adw.PreferencesGroup()
+        group.set_title(_('Fixed shortcuts'))
+        group.set_description(
+            _('These keys belong to a feature or are extra aliases, so they '
+              'cannot be reassigned.'))
+        self.view.add(group)
+
+        for accelerator, title, subtitle in FIXED_SHORTCUTS:
+            row = Adw.ActionRow()
+            row.set_title(_(title))
+            if subtitle:
+                row.set_subtitle(_(subtitle))
+            label = Gtk.Label(label=self.format_shortcut(accelerator))
+            label.set_valign(Gtk.Align.CENTER)
+            row.add_suffix(label)
+            group.add(row)
 
     def _build_completion_group(self):
         group = Adw.PreferencesGroup()
@@ -273,6 +298,7 @@ class PageShortcuts(object):
                 'preview': _('Preview'),
                 'preview_presentation': _('Fullscreen PDF preview'),
                 'diff_view': _('Diff view'),
+                'pdf_goto_page': _('Go to page in PDF'),
                 'command_palette': _('Command palette'),
                 'hamburger_menu': _('Hamburger menu'),
                 'context_menu': _('Context menu'),
@@ -287,6 +313,7 @@ class PageShortcuts(object):
                 'duplicate_line': _('Duplicate line'),
                 'move_line_up': _('Move line up'),
                 'move_line_down': _('Move line down'),
+                'go_to_line': _('Go to line'),
                 'new_line': _('New line'),
                 'bold': _('Bold'),
                 'italic': _('Italic'),
@@ -318,6 +345,13 @@ class PageShortcuts(object):
                 'add_cursor_above': _('Add cursor above'),
                 'add_cursor_below': _('Add cursor below'),
                 'clear_multi_cursor': _('Clear multi-cursor'),
+                # 这四行此前一直缺标题，偏好页把行名渲染成 settings 里的
+                # snake_case 键名（fullscreen / *_bookmark）。文案与汉堡菜单、
+                # 命令面板同源，复用同一 po 条目。
+                'fullscreen': _('Toggle Fullscreen'),
+                'toggle_bookmark': _('Toggle bookmark'),
+                'next_bookmark': _('Next bookmark'),
+                'previous_bookmark': _('Previous bookmark'),
                 'ai_add_annotation': _('Add AI annotation'),
                 'ai_send_selection': _('Send selection to agent')
             }
@@ -348,6 +382,7 @@ class PageShortcuts(object):
                 'preview': _('Toggle preview panel'),
                 'preview_presentation': _('Show the PDF preview across the whole window'),
                 'diff_view': _('Toggle the Diff view of document changes'),
+                'pdf_goto_page': _('Jump to a page while the preview is focused'),
                 'command_palette': _('Search and run application commands'),
                 'toggle_comment': _('Comment/uncomment lines'),
                 'pin_tab': _('Pin or unpin the active document tab'),
@@ -458,15 +493,15 @@ class PageShortcuts(object):
         """Return the display label of a fixed (non-rebindable) function bound
         to ``shortcut``, or ``None``.
 
-        Ctrl+L（跳转行）、Ctrl+Y（重做别名）与 Insert（覆写切换）不在
-        keyboard_shortcuts 设置里、无法重绑定，常规冲突检测看不到它们——
-        不拦的话用户可以把可配置键绑上去，改了却不生效。F3 / Shift+F3 已作
-        为 win.find-next / win.find-previous 的 accel 别名注册，
-        find_conflicting_action 扫 application accel 时天然可见，无需硬列。
-        Alt+Up/Down 不在此列：编辑态语义（移动行）本身就是可配置项，
-        常规检测已覆盖；非编辑态的章节导航与编辑态互斥。"""
+        Ctrl+Y（重做别名）与 Insert（覆写切换）不在 keyboard_shortcuts
+        设置里、无法重绑定，常规冲突检测看不到它们——不拦的话用户可以把
+        可配置键绑上去，改了却不生效。F3 / Shift+F3 已作为 win.find-next /
+        win.find-previous 的 accel 别名注册，find_conflicting_action 扫
+        application accel 时天然可见，无需硬列；Ctrl+L 也已进设置
+        （go_to_line），走同一条常规检测。Alt+Up/Down 不在此列：编辑态语义
+        （移动行）本身就是可配置项，常规检测已覆盖；非编辑态的章节导航与
+        编辑态互斥。"""
         labels = (
-            ('<Control>l', _('Go to line')),
             ('<Control>y', _('Redo')),
             ('Insert', _('Toggle insert / overwrite')),
         )
