@@ -370,6 +370,18 @@ class TestNoTransitionBracket(AnimationPrefsTestCase):
         ap.set_show_sidebar(split_view, False)
         self.assertEqual(calls, [(False, True)])
 
+    def test_immediate_hide_always_disables_animation_then_restores(self):
+        '''折叠时补 Adw 的瞬时隐藏：即使没开减弱动画也要瞬时到位。'''
+        self.install(False)
+        gtk_settings = self.install_gtk()
+        calls = []
+        split_view = SimpleNamespace(
+            set_show_sidebar=lambda show: calls.append(
+                (show, gtk_settings.props['gtk-enable-animations'])))
+        ap.set_show_sidebar_immediately(split_view, False)
+        self.assertEqual(calls, [(False, False)])
+        self.assertTrue(gtk_settings.props['gtk-enable-animations'])
+
 
 RAW_TRANSITION_CALL = re.compile(r'\.set_transition_(?:type|duration)\(')
 

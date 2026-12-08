@@ -85,7 +85,7 @@ class TestMigrateAutoBuildLogPreference(unittest.TestCase):
         settings.data = {'preferences': dict(preferences)}
         settings.defaults = {'preferences': {
             'autoshow_build_log': 'errors_warnings',
-            'auto_build_autoshow_log': 'never',
+            'auto_build_autoshow_log': 'errors_warnings',
         }}
         settings.pickle = Mock()
         return settings
@@ -124,6 +124,44 @@ class TestMigrateAutoBuildLogPreference(unittest.TestCase):
         settings._migrate_auto_build_log_preference()
         self.assertNotIn('auto_build_autoshow_log', settings.data['preferences'])
         settings.pickle.assert_not_called()
+
+
+class TestMigrateBuildLogState(unittest.TestCase):
+    '''旧布尔 show_build_log → 三态 build_log_state。'''
+
+    def _settings(self, window_state):
+        settings = Settings.__new__(Settings)
+        settings.data = {'window_state': dict(window_state)}
+        settings.defaults = {'window_state': {'build_log_state': 'hidden'}}
+        settings.pickle = Mock()
+        return settings
+
+    def test_legacy_true_maps_to_expanded(self):
+        settings = self._settings({'show_build_log': True})
+        settings._migrate_build_log_state()
+        self.assertEqual(settings.data['window_state']['build_log_state'], 'expanded')
+        settings.pickle.assert_called_once()
+
+    def test_legacy_false_maps_to_hidden(self):
+        settings = self._settings({'show_build_log': False})
+        settings._migrate_build_log_state()
+        self.assertEqual(settings.data['window_state']['build_log_state'], 'hidden')
+
+    def test_missing_legacy_key_maps_to_hidden(self):
+        settings = self._settings({})
+        settings._migrate_build_log_state()
+        self.assertEqual(settings.data['window_state']['build_log_state'], 'hidden')
+
+    def test_existing_enum_is_kept(self):
+        settings = self._settings({'show_build_log': True, 'build_log_state': 'peek'})
+        settings._migrate_build_log_state()
+        self.assertEqual(settings.data['window_state']['build_log_state'], 'peek')
+        settings.pickle.assert_not_called()
+
+    def test_invalid_enum_falls_back_using_legacy_bool(self):
+        settings = self._settings({'show_build_log': True, 'build_log_state': 'bogus'})
+        settings._migrate_build_log_state()
+        self.assertEqual(settings.data['window_state']['build_log_state'], 'expanded')
 
 
 class TestMigrateConflictingShortcutDefaults(unittest.TestCase):

@@ -257,23 +257,14 @@ def _default_gtk_settings():
 
 
 @contextmanager
-def no_transition():
-    '''在 with 体内临时关闭工具包级动画。
+def _force_no_transition():
+    '''强制在 with 体内关掉工具包级动画（不依赖减弱动画偏好）。
 
-    给没有 transition 属性的 libadwaita 控件用（Adw.*SplitView 的滑入滑出）。
-    必须是「临时」：gtk-enable-animations 是全局的，常关会把窗口与对话框的
-    打开/关闭动画一起关掉，而那不在减弱范围内。AdwAnimation 在
-    adw_animation_update_state 里读该设置并直接跳到末值，所以只需覆盖到
-    set_show_sidebar 这一次同步调用；with 退出即恢复，此刻尚无其它动画因
-    这次翻转而启动。
-
-    翻转期间置 _suppress_system_notify：这次变化是我们自己造成的，不能再
-    当系统设置变化触发 _recompute_reduced()。
+    仅用于必须瞬时到位的显隐（例如 OverlaySplitView 折叠时的隐藏——
+    Adw 默认隐藏是即时的，pin-sidebar 之后由应用补上）。和 no_transition
+    一样只覆盖同步调用，退出即恢复。
     '''
     global _suppress_system_notify
-    if not is_reduced():
-        yield
-        return
     gtk_settings = _default_gtk_settings()
     if gtk_settings is None:
         yield
@@ -297,9 +288,41 @@ def no_transition():
         _suppress_system_notify = False
 
 
+@contextmanager
+def no_transition():
+    '''在 with 体内临时关闭工具包级动画（仅减弱动画偏好开启时生效）。
+
+    给没有 transition 属性的 libadwaita 控件用（Adw.*SplitView 的滑入滑出）。
+    必须是「临时」：gtk-enable-animations 是全局的，常关会把窗口与对话框的
+    打开/关闭动画一起关掉，而那不在减弱范围内。AdwAnimation 在
+    adw_animation_update_state 里读该设置并直接跳到末值，所以只需覆盖到
+    set_show_sidebar 这一次同步调用；with 退出即恢复，此刻尚无其它动画因
+    这次翻转而启动。
+
+    翻转期间置 _suppress_system_notify：这次变化是我们自己造成的，不能再
+    当系统设置变化触发 _recompute_reduced()。
+    '''
+    if not is_reduced():
+        yield
+        return
+    with _force_no_transition():
+        yield
+
+
 def set_show_sidebar(split_view, show):
     '''Adw.OverlaySplitView.set_show_sidebar 的减弱动画感知版本。'''
     with no_transition():
+        split_view.set_show_sidebar(show)
+
+
+def set_show_sidebar_immediately(split_view, show):
+    '''立即落显隐，不播放滑动动画。
+
+    OverlaySplitView 在 collapsed 变化时默认会瞬时 hide/show；两个 split
+    设了 pin-sidebar 后由应用接管，折叠时必须用这里补上瞬时隐藏，否则
+    会先以覆盖态露一帧再滑出。
+    '''
+    with _force_no_transition():
         split_view.set_show_sidebar(show)
 
 

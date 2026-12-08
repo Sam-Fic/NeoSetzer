@@ -48,6 +48,7 @@ from gi.repository import Gtk, Gio
 
 from setzer.ai_fix.availability import is_ai_agent_enabled
 from setzer.app.service_locator import ServiceLocator
+from setzer.helpers import animation_prefs
 from setzer.keyboard_shortcuts.shortcut_controller import ShortcutController
 from setzer.popovers.popover_manager import PopoverManager
 
@@ -238,6 +239,17 @@ class ShortcutAccels(object):
         toggle = self.main_window.headerbar.sidebar_toggle
         if not toggle.get_sensitive():
             return
+        split = self.main_window.sidebar_split
+        if split.get_collapsed():
+            # 窄窗抽屉的按钮不保留按下态（恒为未按下），不能像宽窗那样用
+            # toggle 状态推断开关；按抽屉真实可见性 + 当前页操作。
+            if (split.get_show_sidebar()
+                    and self.workspace.show_document_structure):
+                self.workspace.set_show_sidebar(False)
+            else:
+                self.workspace.set_show_symbols_or_document_structure(False, True)
+                animation_prefs.set_show_sidebar(split, True)
+            return
         if not toggle.get_active():
             toggle.set_active(True)
             self.workspace.set_show_symbols_or_document_structure(False, True)
@@ -249,6 +261,14 @@ class ShortcutAccels(object):
     def show_symbols(self, action, parameter):
         toggle = self.main_window.headerbar.sidebar_toggle
         if not toggle.get_sensitive():
+            return
+        split = self.main_window.sidebar_split
+        if split.get_collapsed():
+            if split.get_show_sidebar() and self.workspace.show_symbols:
+                self.workspace.set_show_sidebar(False)
+            else:
+                self.workspace.set_show_symbols_or_document_structure(True, False)
+                animation_prefs.set_show_sidebar(split, True)
             return
         if not toggle.get_active():
             toggle.set_active(True)

@@ -65,8 +65,25 @@ class Settings(Observable):
             self._migrate_conflicting_shortcut_defaults()
             self._migrate_diff_view_preference()
             self._migrate_auto_build_log_preference()
+            self._migrate_build_log_state()
             self._drop_removed_preference_keys()
             self._merge_missing_builtin_tools()
+
+    def _migrate_build_log_state(self):
+        '''旧布尔 show_build_log → 三态 build_log_state。
+
+        True（上次完整打开）→ expanded；False/缺失 → hidden。已有合法
+        枚举值以它为准；非法值回落 hidden。
+        '''
+        window_state = self.data.get('window_state')
+        if not isinstance(window_state, dict):
+            return
+        valid = ('hidden', 'peek', 'expanded')
+        if window_state.get('build_log_state') in valid:
+            return
+        window_state['build_log_state'] = (
+            'expanded' if window_state.get('show_build_log') else 'hidden')
+        self.pickle()
 
     def _migrate_diff_view_preference(self):
         '''`ai_diff_display` → `diff_view_enabled` 的一次性改名迁移。
@@ -156,6 +173,9 @@ class Settings(Observable):
         self.defaults['window_state']['show_help'] = False
         self.defaults['window_state']['show_preview'] = True
         self.defaults['window_state']['show_build_log'] = False
+        # 构建日志底部面板三态：hidden / peek / expanded。旧布尔
+        # show_build_log 由 _migrate_build_log_state() 迁移。
+        self.defaults['window_state']['build_log_state'] = 'hidden'
         # todos 侧栏：是否显示所有文档的 todos。True=全部文档, False=仅当前文档。
         self.defaults['window_state']['todos_show_all_documents'] = False
         self.defaults['window_state']['preview_paned_position'] = -1
@@ -191,14 +211,14 @@ class Settings(Observable):
 
         self.defaults['preferences'] = dict()
         self.defaults['preferences']['cleanup_build_files'] = True
-        # 两条构建路径各自决定何时自动弹出构建日志：
+        # 两条构建路径各自决定何时自动露出构建日志面板：
         #   autoshow_build_log        手动构建（F5/F6）
         #   auto_build_autoshow_log   自动构建（打字停顿触发）
-        # 取值 errors / errors_warnings / all / never。自动构建默认 never：
-        # 文档可能只输入到一半，频繁弹窗会打断写作；状态栏、行内标记与预览
-        # 高亮已给出问题提示，需要弹窗的用户可自行调高。
+        # 取值 errors / errors_warnings / all / never。自动构建默认
+        # errors_warnings：BottomSheet 只露摘要条，不抢焦点、不打断输入；
+        # 有错/警告时用户能立即看到计数并展开，成功构建后自动消失。
         self.defaults['preferences']['autoshow_build_log'] = 'errors_warnings'
-        self.defaults['preferences']['auto_build_autoshow_log'] = 'never'
+        self.defaults['preferences']['auto_build_autoshow_log'] = 'errors_warnings'
         self.defaults['preferences']['latex_interpreter'] = 'xelatex'
         # Typst：空字符串表示从 PATH 探测 `typst`；可填绝对路径。
         # typst_arguments 追加到 `typst compile` 前（shell 风格分词）；
@@ -444,7 +464,7 @@ class Settings(Observable):
         self.defaults['preferences']['ai_annotation_presets'] = default_annotation_presets()
         # 「忽略此类 warning」：存放被用户右键忽略的 warning/badbox 类型 key
         #（跨构建稳定，与具体行号/文件名无关）。见
-        # setzer/dialogs/build_log/build_log_dialog_presenter.classify_warning_type。
+        # setzer/workspace/build_log/build_log_presenter.classify_warning_type。
         self.defaults['preferences']['ignored_warning_types'] = []
 
         self.defaults['preferences']['use_system_font'] = True
