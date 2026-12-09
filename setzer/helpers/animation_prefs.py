@@ -310,9 +310,18 @@ def no_transition():
 
 
 def set_show_sidebar(split_view, show):
-    '''Adw.OverlaySplitView.set_show_sidebar 的减弱动画感知版本。'''
-    with no_transition():
-        split_view.set_show_sidebar(show)
+    '''Adw.OverlaySplitView.set_show_sidebar 的减弱动画感知版本。
+
+    调用期间在 split 上打 ``_setzer_syncing_visibility`` 标记：显隐观察者
+    据此区分程序化写入与用户点外部/Esc（后者不经过这里）。
+    '''
+    previous = getattr(split_view, '_setzer_syncing_visibility', False)
+    split_view._setzer_syncing_visibility = True
+    try:
+        with no_transition():
+            split_view.set_show_sidebar(show)
+    finally:
+        split_view._setzer_syncing_visibility = previous
 
 
 def set_show_sidebar_immediately(split_view, show):
@@ -320,10 +329,15 @@ def set_show_sidebar_immediately(split_view, show):
 
     OverlaySplitView 在 collapsed 变化时默认会瞬时 hide/show；两个 split
     设了 pin-sidebar 后由应用接管，折叠时必须用这里补上瞬时隐藏，否则
-    会先以覆盖态露一帧再滑出。
+    会先以覆盖态露一帧再滑出。同样带 ``_setzer_syncing_visibility`` 标记。
     '''
-    with _force_no_transition():
-        split_view.set_show_sidebar(show)
+    previous = getattr(split_view, '_setzer_syncing_visibility', False)
+    split_view._setzer_syncing_visibility = True
+    try:
+        with _force_no_transition():
+            split_view.set_show_sidebar(show)
+    finally:
+        split_view._setzer_syncing_visibility = previous
 
 
 # ---- opacity 淡变（全屏预览层） ----

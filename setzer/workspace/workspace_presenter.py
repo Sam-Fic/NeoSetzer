@@ -96,8 +96,9 @@ class WorkspacePresenter(object):
         # 延迟 + 分配宽度无效时重试。
         self._presentation_zoom_id = None
         self._presentation_zoom_retries = 0
-        # 窄窗覆盖式抽屉：进入前（宽窗）的侧栏/预览显隐与侧栏页快照。
+        # 窄窗覆盖式抽屉：进入前（宽窗）的预览/帮助显隐快照。
         # None = 当前不在窄窗。见 _enter_narrow_mode / _leave_narrow_mode_if_expanded。
+        # 左侧栏不进入快照：它的开/关按普通开关语义随用户操作保留。
         self._pre_narrow_state = None
         # 恢复快照期间抑制 set_show_* 观察者里的即时显隐，统一在恢复末尾按
         # 正常（含「未编译预览自动收起」）语义同步一次，避免两套动画竞争。
@@ -130,10 +131,12 @@ class WorkspacePresenter(object):
 
         # 窄窗（三栏平铺阈值以下）两侧栏都是覆盖式抽屉：折叠/展开由
         # breakpoint 驱动，按钮高亮必须跟着抽屉真实状态走，否则只显示编辑器
-        # 时按钮仍保持按下（Adw 折叠时会自动隐藏侧栏）。展开时延后一拍再按
-        # 用户偏好恢复，避免与 Adw 内部的 set_show_sidebar 顺序竞争。
+        # 时按钮仍保持按下。左侧抽屉的开/关状态按普通开关语义保留，用户点
+        # 外部/Esc 收起后要同步回 workspace，避免窗口拉宽时又按旧偏好打开。
         self.main_window.sidebar_split.connect(
             'notify::collapsed', self._on_split_collapsed_changed)
+        self.main_window.sidebar_split.connect(
+            'notify::show-sidebar', self._on_sidebar_shown_changed)
         self.main_window.preview_split.connect(
             'notify::collapsed', self._on_split_collapsed_changed)
 
@@ -479,11 +482,13 @@ class WorkspacePresenter(object):
         show_sidebar = (active_document is not None
                         and active_document.is_buildable_document()
                         and sidebar_visible_for_latex_docs)
-        # 左侧栏折叠成覆盖抽屉时，切换文档等自动路径不应把抽屉突然弹到
+        # 左侧栏折叠成覆盖抽屉时，切换文档等自动路径不应把抽屉重新弹到
         # 编辑器上；只有显式“打开侧栏/某页”的路径（allow_collapsed=True）
-        # 才允许在折叠状态下显示抽屉。
+        # 才允许在折叠状态下打开抽屉。已经打开的抽屉沿用当前显隐，不因自动
+        # 路径被悄悄收起——它的开/关是普通开关状态。
         if (self.main_window.sidebar_split.get_collapsed()
-                and not allow_collapsed):
+                and not allow_collapsed
+                and not self._left_drawer_is_open()):
             show_sidebar = False
         # Adw.OverlaySplitView 没有 transition-duration 属性，「减弱动画」只能
         # 在这次同步调用期间临时关掉 gtk-enable-animations（见 animation_prefs）。
@@ -610,53 +615,41 @@ class WorkspacePresenter(object):
         '''左侧栏当前是否显示（含窄窗覆盖抽屉）。
 
         sidebar_split 设了 pin-sidebar：collapsed 变化不会自动改
-        show-sidebar，因此展开/折叠两种状态下它都直接反映 presenter
-        最后写入的真实显隐，不需要额外记录展开前的状态。
+        show-sidebar，因此展开/折叠两种状态下它都直接反映当前真实显隐
+        （presenter 程序化写入，或用户点外部/Esc/边缘滑动）。
         '''
         return bool(self.main_window.sidebar_split.get_show_sidebar())
 
     def _apply_snapshot_visibility_immediately(self):
-        '''分栏展开时按快照立刻按住不该出现的侧栏。
+        '''分栏展开时按快照立刻按住不该出现的预览/帮助侧栏。
 
         pin-sidebar 已阻止 Adw 在展开时自动 show-sidebar，正常情况下
         不会再闪；这里保留同一调用栈的兜底，防止其他入口（断点/恢复）
         先显示后隐藏。只做「隐藏」，不在这里打开抽屉。
 
-        左侧例外：sidebar_split 的 show-sidebar 本来就是打开的（用户在
-        窄窗里主动打开），说明它是持续的打开意图，不能被快照的「宽窗
-        关着」按掉——否则覆盖态转平铺时会先冒出来再消失。
+        左侧栏不参与窄窗快照：它的显隐就是用户最后的开关意图，缩放窗口
+        不应改写它。
         '''
         snapshot = self._pre_narrow_state
         if snapshot is None:
             return
-        sidebar_shown, _sidebar_page, show_preview, show_help = snapshot
-        active_document = self.workspace.get_active_document()
-        sidebar_should_show = (sidebar_shown
-                               and active_document is not None
-                               and active_document.is_buildable_document())
-        if not self._left_drawer_is_open() and not sidebar_should_show:
-            animation_prefs.set_show_sidebar_immediately(
-                self.main_window.sidebar_split, False)
+        show_preview, show_help = snapshot
         if not self._preview_help_should_show(show_preview, show_help):
             animation_prefs.set_show_sidebar_immediately(
                 self.main_window.preview_split, False)
 
     def _on_split_collapsed_changed(self, split, pspec):
-        '''窄窗折叠/展开：右侧进入/退出覆盖模式，左侧按让位状态同步。
+        '''窄窗折叠/展开：右侧进入/退出覆盖模式，左侧保持开关状态。
 
         右侧预览/帮助的 collapsed 由 breakpoint 在「三栏放不下」时切换，
         这里负责快照宽窗偏好、收起抽屉、同步按钮，展开时恢复快照。
 
         左侧栏的 collapsed 由 workspace_viewgtk._update_left_collapse 动态
         决定（右侧内联而编辑器不够宽时提前让位），它不是全局窄窗模式，
-        因此不进入快照：折叠时收起抽屉并熄灭按钮，展开时按当前 workspace
-        偏好恢复显隐即可。
+        也不进入快照：折叠时已打开的侧栏继续以覆盖抽屉显示并熄灭按钮，
+        展开时保持当前显隐（以平铺呈现）。
         '''
         if split is self.main_window.sidebar_split:
-            if not split.get_collapsed():
-                # 让位抽屉展开时 Adw 也会自动 show-sidebar；按快照隐藏，
-                # 但展开前用户已经打开的抽屉要继续保持打开（转平铺）。
-                self._apply_snapshot_visibility_immediately()
             self._on_sidebar_split_collapsed_changed()
             return
         if split.get_collapsed():
@@ -672,54 +665,54 @@ class WorkspacePresenter(object):
         GLib.idle_add(self._leave_narrow_mode_if_expanded)
 
     def _on_sidebar_split_collapsed_changed(self):
-        '''左侧栏折叠为抽屉/恢复内联：同步显隐与按钮，不动窄窗快照。'''
+        '''左侧栏折叠为抽屉/恢复内联：保持显隐并同步按钮。'''
         split = self.main_window.sidebar_split
         if split.get_collapsed():
-            # 左侧让位折叠也可能单独发生（右侧仍内联）：此时侧栏抽屉里
-            # 的开关只代表临时查看，不能写回 window_state；右侧内联的
-            # 开关不受影响，仍正常持久化。
-            self.workspace.set_pane_state_transient(True, side='sidebar')
-            animation_prefs.set_show_sidebar_immediately(split, False)
+            # 折叠只是把左栏从内联换成覆盖，不改变用户「打开侧栏」的意图：
+            # 宽窗里开着的侧栏在变窄时继续以 320sp 抽屉显示；若先收起再要求
+            # 用户点一下，等于把没变过的状态当成已关闭。只有本来就关着的
+            # 才确保隐藏。
+            if not self._left_drawer_is_open():
+                animation_prefs.set_show_sidebar_immediately(split, False)
             self._sync_sidebar_toggle(False)
             return
-        # 退出窄窗的恢复路径会稍后统一落显隐；不要提前按可能已被窄窗
-        # 改写的当前状态显示。全局窄窗期间由 _leave_narrow_mode_if_expanded
-        # 恢复并统一关闭 transient。
-        if self._pre_narrow_state is None:
-            self.workspace.set_pane_state_transient(False, side='sidebar')
-            if self._left_drawer_is_open():
-                # 用户在窄窗里打开的抽屉：展开后直接保持显示，避免被
-                # 「未编译自动收起」等宽窗规则在覆盖→平铺的瞬间按掉。
-                animation_prefs.set_show_sidebar(split, True)
-            else:
-                self.update_sidebar_visibility()
+        # 展开同样沿用当前显隐：开着的从覆盖态连续过渡到内联，关着的保持
+        # 关闭。左侧状态就是普通开关状态，不再按窄窗快照恢复。
         self._sync_sidebar_toggle(
             bool(self.workspace.show_symbols or self.workspace.show_document_structure
                  or self.workspace.show_ai_agent or self.workspace.show_git))
 
+    def _on_sidebar_shown_changed(self, split, pspec):
+        '''窄窗里用户收起/打开左侧抽屉时同步回 workspace。
+
+        pin-sidebar 后点外部、Esc、边缘滑动只改 Adw 的 show-sidebar，
+        不经过 workspace。不同步的话，用户关掉覆盖抽屉再把窗口拉宽，
+        会按旧偏好重新出现；这与普通开关的「所见即所得」不一致。
+        程序化显隐由 animation_prefs 打 ``_setzer_syncing_visibility`` 标记。
+        '''
+        if getattr(split, '_setzer_syncing_visibility', False):
+            return
+        if not split.get_collapsed():
+            return
+        self.workspace.set_show_sidebar(split.get_show_sidebar())
+
     def _enter_narrow_mode(self):
-        '''进入窄窗：只快照一次宽窗状态，并暂停面板偏好的落盘。'''
+        '''进入窄窗：只快照右侧预览/帮助，并暂停其偏好落盘。
+
+        左侧栏不参与快照：它的开/关是普通开关状态，缩放窗口本身不应
+        改写用户意图。
+        '''
         if self._pre_narrow_state is not None:
             return
-        self._pre_narrow_state = (
-            bool(self.workspace.show_symbols or self.workspace.show_document_structure
-                 or self.workspace.show_ai_agent or self.workspace.show_git),
-            self.workspace.sidebar_page,
-            bool(self.workspace.show_preview),
-            bool(self.workspace.show_help),
-        )
-        self.workspace.set_pane_state_transient(True)
+        self._pre_narrow_state = (bool(self.workspace.show_preview),
+                                  bool(self.workspace.show_help))
+        self.workspace.set_pane_state_transient(True, side='preview')
 
     def _leave_narrow_mode_if_expanded(self):
-        '''右侧退出覆盖模式时恢复进入前的宽窗显隐与侧栏页。
+        '''右侧退出覆盖模式时恢复进入前的预览/帮助显隐。
 
-        左侧栏可能仍因「让位」（右侧内联但编辑器不够宽）而折叠；此时不能
-        把快照里的“左栏打开”直接落成抽屉，保持抽屉关闭，等右侧关闭后由
-        _on_sidebar_split_collapsed_changed 按偏好恢复到内联。
-
-        例外：离开窄窗前左侧抽屉本来就是打开的（用户在窄窗里主动打开），
-        说明这是持续的打开意图；此时不按快照关闭，保留抽屉/页面，窗口继续
-        变宽时直接由覆盖态过渡到内联（见 left_keeps_open）。
+        左侧栏按普通开关语义保留当前状态：宽窗里开着的抽屉仍是开的，
+        用户收起过的仍是关的，不在这里按快照覆盖。
         '''
         if self.main_window.preview_split.get_collapsed():
             return False
@@ -731,66 +724,17 @@ class WorkspacePresenter(object):
         if snapshot is None:
             return False
         self._pre_narrow_state = None
-        sidebar_shown, sidebar_page, show_preview, show_help = snapshot
-        sidebar_split = self.main_window.sidebar_split
-        # 左侧抽屉当前是否显示。pin-sidebar 让 collapsed 变化不改
-        # show-sidebar，这里的值就是用户/恢复流程最后的真实意图。
-        left_keeps_open = self._left_drawer_is_open()
+        show_preview, show_help = snapshot
         # 快照恢复期间抑制 set_show_* 的即时显隐，末尾统一按正常语义同步，
         # 避免「手动展开（suppress_unbuilt=False）」与「未编译自动收起」
         # 两套动画在一次恢复里来回播放。
         self._restoring_pane_state = True
         try:
-            if left_keeps_open:
-                # 用户在窄窗里打开的左侧抽屉要随窗口变宽转成内联，不能被
-                # 快照的「宽窗关着」按掉；保留当前页面与开关，让它连续
-                # 从覆盖态过渡到平铺态。
-                pass
-            elif sidebar_shown:
-                self.workspace.set_sidebar_page(sidebar_page)
-                if sidebar_page == 'symbols':
-                    self.workspace.set_show_symbols_or_document_structure(True, False)
-                elif sidebar_page == 'ai_agent':
-                    self.workspace.set_show_ai_agent(True)
-                    # AI 总开关可能在窄窗期间关闭：回落到结构页。
-                    if not self.workspace.show_ai_agent:
-                        self.workspace.set_show_symbols_or_document_structure(False, True)
-                elif sidebar_page == 'git':
-                    self.workspace.set_show_git(True)
-                    if not self.workspace.show_git:
-                        self.workspace.set_show_symbols_or_document_structure(False, True)
-                else:
-                    self.workspace.set_show_symbols_or_document_structure(False, True)
-            else:
-                # 侧栏虽然关闭，也要把「上次选中的页」还原成进入窄窗前的
-                # 记忆，避免窄窗里切换面板污染之后宽窗的恢复页。
-                self.workspace.set_sidebar_page(sidebar_page)
-                self.workspace.set_show_sidebar(False)
             self.workspace.set_show_preview_or_help(show_preview, show_help)
         finally:
             self._restoring_pane_state = False
-            self.workspace.set_pane_state_transient(False)
-        # Adw 展开时已自动显示侧栏；快照要求关闭或未编译预览被抑制时，
-        # 这里按宽窗的正常规则落最终状态。
-        if left_keeps_open:
-            # 保持打开：仍是让位抽屉时先继续以覆盖态显示，等宽度够平铺
-            # 时由 _update_left_collapse 展开，自然过渡到内联。
-            if sidebar_split.get_collapsed():
-                self.workspace.set_pane_state_transient(
-                    True, side='sidebar')
-            animation_prefs.set_show_sidebar(sidebar_split, True)
-        elif sidebar_split.get_collapsed():
-            # 左侧仍在让位抽屉：快照里的“打开”只表示宽窗偏好，不要立刻把
-            # 抽屉盖到编辑器上；用户点按钮时才显示。让位期间侧栏抽屉仍是
-            # 临时层，继续冻结侧栏偏好（finally 里已一并关闭）。
-            self.workspace.set_pane_state_transient(True, side='sidebar')
-            animation_prefs.set_show_sidebar_immediately(sidebar_split, False)
-        else:
-            self.update_sidebar_visibility()
+            self.workspace.set_pane_state_transient(False, side='preview')
         self.update_preview_help_visibility()
-        self._sync_sidebar_toggle(
-            bool(self.workspace.show_symbols or self.workspace.show_document_structure
-                 or self.workspace.show_ai_agent or self.workspace.show_git))
         return False
 
     def focus_active_document(self):
@@ -1024,7 +968,8 @@ class WorkspacePresenter(object):
 
         # 初始显隐（首次无动画）：面板三态由 workspace 持久化状态决定。
         self.apply_build_log_state(animate=False)
-        self.main_window.sidebar_split.set_show_sidebar(show_sidebar)
+        animation_prefs.set_show_sidebar_immediately(
+            self.main_window.sidebar_split, show_sidebar)
         self.main_window.preview_split.set_show_sidebar(show_preview_help)
 
         # fraction 变更（偏好设置滑杆或边缘拖动）实时持久化到 settings

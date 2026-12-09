@@ -120,9 +120,9 @@ class Workspace(Observable):
 
         self.settings = ServiceLocator.get_settings()
         self._phitex_session_retention_applied = False
-        # 窄窗覆盖式抽屉期间的侧栏/预览状态是临时的，不写入 window_state。
-        # 按左右两侧分别记录：左侧让位折叠只影响侧栏，右侧内联时其开关
-        # 仍应正常持久化。由 WorkspacePresenter 在折叠/展开时开关。
+        # 右侧预览/帮助在窄窗自动收起期间的状态是临时的，不写入 window_state。
+        # 左侧栏的开/关按普通开关语义正常持久化，不在此冻结。由
+        # WorkspacePresenter 在折叠/展开时开关。
         self._pane_state_transient = {'sidebar': False, 'preview': False}
 
         self.build_log_state = self.settings.get_value(
@@ -2298,16 +2298,17 @@ class Workspace(Observable):
             ai_page.reveal_terminal()
 
     def set_pane_state_transient(self, transient, side=None):
-        '''窄窗抽屉期间的面板显隐只改内存，不写 window_state。
+        '''面板显隐变更只改内存，不写 window_state。
 
-        窄窗下侧栏/预览是覆盖式抽屉：打开抽屉、切换面板页都不代表宽窗
-        布局偏好。进入折叠时 presenter 快照进入前的显隐，退出时恢复，
-        因此这段时间的 set_* 变化不能落盘——否则退出窄窗（或下次启动）
-        会把从未在宽窗打开过的面板自动展开。
+        右侧预览/帮助在窄窗是自动收起的覆盖式抽屉：进入折叠时 presenter
+        快照进入前的显隐，退出时恢复，因此这段时间的 set_* 变化不能落盘，
+        否则退出窄窗（或下次启动）会把从未在宽窗打开过的面板自动展开。
 
-        side 为 'sidebar' / 'preview' 时只影响对应一侧；None = 两侧一起
-        （全局窄窗）。左侧单独让位折叠时只冻结侧栏，右侧内联的开关仍
-        正常持久化。
+        左侧栏不参与该快照：它的开/关按普通开关语义处理，已在窄窗里主动
+        收起/打开的状态会正常持久化。因此当前只有全局窄窗的右侧自动收起
+        会使用 side='preview'。
+
+        side 为 'sidebar' / 'preview' 时只影响对应一侧；None = 两侧一起。
         '''
         value = bool(transient)
         if side is None:

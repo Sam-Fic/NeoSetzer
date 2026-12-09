@@ -31,17 +31,14 @@ SIDEBAR_NARROW_MAX_WIDTH 由这里设置，抽屉外留出可点击区域。
 
 窄窗下两个标题栏侧栏开关还必须是单击动作：折叠时按钮恒为未按下，
 点击开/关覆盖抽屉，不把「抽屉展开」表达成 toggle 的持久按下态。
-右侧折叠是全局窄窗：进入时快照宽窗显隐与左栏页，期间的面板变化不写
-window_state，展开后按快照恢复——宽窗里没开过的侧栏不会因为窄窗里
-看过一眼就在恢复宽窗后自动打开。左侧单独让位折叠不触发快照，但同样
-只冻结侧栏一侧的偏好（右侧内联开关照常持久化），右栏关闭后按当前偏好
-恢复内联。
+右侧折叠是全局窄窗：进入时快照宽窗预览/帮助显隐，期间的预览/帮助变化
+不写 window_state，展开后按快照恢复（PDF 优先让位给编辑器）。
 
-例外是「窄窗里打开的左侧抽屉」：它在窗口变宽到可平铺时应保持打开并
-直接转成内联（`left_keeps_open` / `_left_drawer_is_open`），不能被
-快照里的「宽窗关着」按掉——否则会出现又消失一下。两个 split 都设了
-`pin-sidebar`，Adw 不会在展开时自动 show-sidebar；显隐完全由 presenter
-控制，`_apply_snapshot_visibility_immediately` 再按快照兜底隐藏。
+左侧栏不参与快照：它的开/关就是普通开关状态。折叠只把内联换成覆盖，
+原来开着的继续显示、关着的保持隐藏；用户在覆盖态点外部/Esc 收起后，
+`notify::show-sidebar` 会把关闭意图同步回 workspace，窗口再拉宽也不会
+重新出现。两个 split 都设了 `pin-sidebar`，Adw 不会在展开时自动
+show-sidebar；显隐完全由 presenter 控制。
 
 视图层只暴露按钮外观与显隐开关；显示时机由
 workspace_viewgtk._sync_preview_back_buttons 按 collapsed（以及右侧面板
@@ -63,7 +60,7 @@ builtins._ = getattr(builtins, '_', lambda message: message)
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Gdk, Gtk
+from gi.repository import Adw, Gdk, Gtk
 
 gtk_ready = False
 try:
@@ -74,6 +71,7 @@ except Exception:
 
 if gtk_ready:
     from setzer.widgets.panel_back_button import create_panel_back_button
+    from setzer.workspace.workspace_presenter import WorkspacePresenter
 
 WORKSPACE_VIEW = REPO / 'setzer/workspace/workspace_viewgtk.py'
 SIDEBAR_VIEW = REPO / 'setzer/workspace/sidebar/sidebar_viewgtk.py'
@@ -195,26 +193,56 @@ class TestNarrowDrawerExits(unittest.TestCase):
         self.assertIn('split.get_collapsed():', actions)
         self.assertIn('animation_prefs.set_show_sidebar(split, True)', actions)
 
+    def test_left_drawer_stays_open_when_collapsing(self):
+        '''宽窗开着的左侧栏变窄折叠时继续以覆盖抽屉显示，不先收起。'''
+        presenter = WORKSPACE_PRESENTER.read_text(encoding='utf-8')
+        start = presenter.index('def _on_sidebar_split_collapsed_changed(')
+        end = presenter.index('def _on_sidebar_shown_changed(', start)
+        block = presenter[start:end]
+        # 只有折叠前本来就关闭的侧栏才补瞬时隐藏；开着的沿用原状态。
+        self.assertIn('if not self._left_drawer_is_open():', block)
+        self.assertIn('animation_prefs.set_show_sidebar_immediately(split, False)',
+                      block)
+
+    def test_left_drawer_user_close_is_remembered(self):
+        '''窄窗里点外部收起左侧抽屉要写回 workspace，拉宽后不再出现。'''
+        presenter = WORKSPACE_PRESENTER.read_text(encoding='utf-8')
+        start = presenter.index('def _on_sidebar_shown_changed(')
+        end = presenter.index('def _enter_narrow_mode(', start)
+        block = presenter[start:end]
+        self.assertIn("getattr(split, '_setzer_syncing_visibility', False)",
+                      block)
+        self.assertIn('if not split.get_collapsed():', block)
+        self.assertIn('self.workspace.set_show_sidebar(split.get_show_sidebar())',
+                      block)
+        # 左侧不再按快照恢复：快照只保留右侧预览/帮助两项。
+        self.assertNotIn('left_keeps_open', presenter)
+        self.assertIn('_pre_narrow_state = (bool(self.workspace.show_preview)',
+                      presenter)
+
     def test_narrow_drawer_state_does_not_leak_into_wide_layout(self):
-        '''窄窗抽屉是临时层：宽窗恢复进入前的显隐，且不写回偏好。'''
+        '''右侧窄窗抽屉是临时层：宽窗恢复进入前的显隐，且不写回偏好。
+
+        左侧栏相反：开/关按普通开关语义保留，不进入窄窗快照。
+        '''
         presenter = WORKSPACE_PRESENTER.read_text(encoding='utf-8')
         self.assertIn('self._pre_narrow_state', presenter)
         self.assertIn('def _enter_narrow_mode(', presenter)
         self.assertIn('def _leave_narrow_mode_if_expanded(', presenter)
-        self.assertIn('set_pane_state_transient(True)', presenter)
-        self.assertIn('set_pane_state_transient(False)', presenter)
-        # 左侧单独让位折叠时只冻结侧栏偏好；右侧内联开关仍正常持久化。
-        self.assertIn("set_pane_state_transient(True, side='sidebar')", presenter)
-        self.assertIn("set_pane_state_transient(False, side='sidebar')", presenter)
+        self.assertIn("set_pane_state_transient(True, side='preview')", presenter)
+        self.assertIn("set_pane_state_transient(False, side='preview')", presenter)
+        # 左侧不再冻结偏好：它的关/开要像普通开关一样落盘并在拉宽后保留。
+        self.assertNotIn("side='sidebar'", presenter)
         # Adw 展开分栏不再自动 show-sidebar（pin）；同一调用栈仍按快照兜底。
         self.assertIn('def _apply_snapshot_visibility_immediately(', presenter)
         self.assertIn('_apply_snapshot_visibility_immediately()', presenter)
-        # 窄窗里用户打开的左侧抽屉继续打开，随窗口变宽直接转内联，
-        # 不能被「宽窗关着」的快照按掉。
-        self.assertIn('left_keeps_open', presenter)
         self.assertIn('_left_drawer_is_open', presenter)
-        # pin-sidebar 后折叠需补瞬时隐藏，避免覆盖态先露一帧再滑出。
+        # pin-sidebar 后程序化折叠/收起需补瞬时显隐；animation_prefs 打标，
+        # 与用户点外部/Esc 区分。
         self.assertIn('set_show_sidebar_immediately(', presenter)
+        animation = (REPO / 'setzer/helpers/animation_prefs.py').read_text(
+            encoding='utf-8')
+        self.assertIn('_setzer_syncing_visibility', animation)
         workspace_view = WORKSPACE_VIEW.read_text(encoding='utf-8')
         self.assertIn('self.preview_split.set_pin_sidebar(True)',
                       workspace_view)
@@ -225,7 +253,7 @@ class TestNarrowDrawerExits(unittest.TestCase):
             encoding='utf-8')
         self.assertIn('def set_pane_state_transient(', workspace)
         self.assertIn('def _persist_pane_state(', workspace)
-        # 左右两侧分别冻结：左侧让位折叠不应影响右侧内联开关的持久化。
+        # 左右两侧分别冻结：窄窗期间只冻结预览/帮助一侧。
         self.assertIn("'sidebar': False, 'preview': False", workspace)
         self.assertIn('side in self._pane_state_transient', workspace)
         self.assertIn("'preview' if item in ('show_preview', 'show_help')", workspace)
@@ -235,6 +263,113 @@ class TestNarrowDrawerExits(unittest.TestCase):
             self.assertIn("_persist_pane_state('%s'" % item, workspace)
             self.assertNotIn(
                 "settings.set_value('window_state', '%s'" % item, workspace)
+
+
+@unittest.skipUnless(gtk_ready, 'GTK display not available')
+class TestLeftDrawerStateMachine(unittest.TestCase):
+    '''左侧栏开/关是普通开关状态：折叠只换内联/覆盖形态，不改变意图。'''
+
+    class _Toggle:
+        def __init__(self):
+            self.active = False
+            self._setzer_syncing = False
+
+        def get_active(self):
+            return self.active
+
+        def set_active(self, active):
+            self.active = bool(active)
+
+    class _Workspace:
+        def __init__(self):
+            self.show_symbols = True
+            self.show_document_structure = False
+            self.show_ai_agent = False
+            self.show_git = False
+            self.show_preview = True
+            self.show_help = False
+            self.sidebar_calls = []
+            self._document = type(
+                'DocumentStub', (), {'is_buildable_document': lambda self: True})()
+
+        def get_active_document(self):
+            return self._document
+
+        def set_show_sidebar(self, show):
+            self.sidebar_calls.append(bool(show))
+            self.show_symbols = bool(show)
+            self.show_document_structure = False
+            self.show_ai_agent = False
+            self.show_git = False
+
+        def is_preview_presentation(self):
+            return False
+
+        def set_pane_state_transient(self, transient, side=None):
+            pass
+
+    def setUp(self):
+        split = Adw.OverlaySplitView()
+        split.set_pin_sidebar(True)
+        split.set_sidebar(Gtk.Label(label='sidebar'))
+        split.set_content(Gtk.Label(label='content'))
+        split.set_show_sidebar(True)
+        self.split = split
+        self.workspace = self._Workspace()
+        self.toggle = self._Toggle()
+        headerbar = type('HeaderbarStub', (), {'sidebar_toggle': self.toggle})()
+        main_window = type('MainWindowStub', (), {
+            'sidebar_split': split, 'headerbar': headerbar})()
+        presenter = WorkspacePresenter.__new__(WorkspacePresenter)
+        presenter.main_window = main_window
+        presenter.workspace = self.workspace
+        presenter._pre_narrow_state = None
+        presenter._restoring_pane_state = False
+        presenter.update_preview_help_visibility = lambda *args, **kwargs: None
+        split.connect('notify::show-sidebar', presenter._on_sidebar_shown_changed)
+        self.presenter = presenter
+
+    def test_collapse_keeps_open_drawer_visible(self):
+        self.split.set_collapsed(True)
+        self.presenter._on_sidebar_split_collapsed_changed()
+        self.assertTrue(self.split.get_show_sidebar())
+        self.assertFalse(self.toggle.get_active())
+
+    def test_user_close_survives_widening(self):
+        self.split.set_collapsed(True)
+        self.presenter._on_sidebar_split_collapsed_changed()
+        # 点外部 / Esc 由 Adw 直接改 show-sidebar，不经过 workspace。
+        self.split.set_show_sidebar(False)
+        self.assertEqual(self.workspace.sidebar_calls, [False])
+        self.assertFalse(self.workspace.show_symbols)
+        self.split.set_collapsed(False)
+        self.presenter._on_sidebar_split_collapsed_changed()
+        self.assertFalse(self.split.get_show_sidebar())
+        self.assertFalse(self.toggle.get_active())
+
+    def test_opening_drawer_in_narrow_layout_is_remembered(self):
+        self.split.set_collapsed(True)
+        self.presenter._on_sidebar_split_collapsed_changed()
+        self.split.set_show_sidebar(False)
+        # 边缘滑动 / 程序化重新打开也要同步成普通的打开状态。
+        self.split.set_show_sidebar(True)
+        self.assertEqual(self.workspace.sidebar_calls, [False, True])
+        self.assertTrue(self.workspace.show_symbols)
+
+    def test_automatic_paths_keep_open_drawer_open(self):
+        '''切文档等自动路径不把已打开的抽屉悄悄收起。'''
+        self.split.set_collapsed(True)
+        self.presenter._on_sidebar_split_collapsed_changed()
+        self.presenter.update_sidebar_visibility(False)
+        self.assertTrue(self.split.get_show_sidebar())
+
+    def test_automatic_paths_do_not_open_closed_drawer(self):
+        '''偏好为开但抽屉当前关着时，自动路径仍不应把它弹开。'''
+        self.split.set_collapsed(True)
+        self.split.set_show_sidebar(False)
+        self.workspace.show_symbols = True
+        self.presenter.update_sidebar_visibility(False)
+        self.assertFalse(self.split.get_show_sidebar())
 
 
 if __name__ == '__main__':

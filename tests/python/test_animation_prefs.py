@@ -24,7 +24,6 @@ import unittest
 from unittest import mock
 import weakref
 
-from setzer.app.service_locator import ServiceLocator
 from setzer.helpers import animation_prefs as ap
 
 
@@ -263,7 +262,7 @@ class TestLazyBootstrap(AnimationPrefsTestCase):
 
     def test_without_settings_animations_stay_enabled(self):
         '''取不到 Settings（极早期/headless）时保持既有动画行为，不得抛异常。'''
-        with mock.patch.object(ServiceLocator, 'get_settings', return_value=None):
+        with mock.patch('setzer.app.service_locator.ServiceLocator.get_settings', return_value=None):
             self.assertFalse(ap.is_reduced())
             widget = FakeWidget()
             ap.set_transition(widget, 5, 200)
@@ -272,7 +271,7 @@ class TestLazyBootstrap(AnimationPrefsTestCase):
     def test_bootstraps_from_the_service_locator_when_never_installed(self):
         '''入口脚本陈旧、setzer.in 的 install() 没跑时，偏好仍要生效。'''
         settings = FakeSettings(True)
-        with mock.patch.object(ServiceLocator, 'get_settings',
+        with mock.patch('setzer.app.service_locator.ServiceLocator.get_settings',
                                return_value=settings):
             self.assertTrue(ap.is_reduced())
             widget = FakeWidget()
@@ -289,11 +288,11 @@ class TestLazyBootstrap(AnimationPrefsTestCase):
             def get_value(self, section, item):
                 raise KeyError(item)
 
-        with mock.patch.object(ServiceLocator, 'get_settings',
+        with mock.patch('setzer.app.service_locator.ServiceLocator.get_settings',
                                return_value=Broken(True)):
             self.assertFalse(ap.is_reduced())
         good = FakeSettings(True)
-        with mock.patch.object(ServiceLocator, 'get_settings', return_value=good):
+        with mock.patch('setzer.app.service_locator.ServiceLocator.get_settings', return_value=good):
             self.assertTrue(ap.is_reduced())
 
 
@@ -381,6 +380,20 @@ class TestNoTransitionBracket(AnimationPrefsTestCase):
         ap.set_show_sidebar_immediately(split_view, False)
         self.assertEqual(calls, [(False, False)])
         self.assertTrue(gtk_settings.props['gtk-enable-animations'])
+
+    def test_show_sidebar_marks_programmatic_calls(self):
+        '''程序化显隐期间打标，调用结束恢复调用前的值。'''
+        self.install(False)
+        self.install_gtk()
+        seen = []
+        split_view = SimpleNamespace()
+        split_view.set_show_sidebar = lambda show: seen.append(
+            getattr(split_view, '_setzer_syncing_visibility', False))
+        split_view._setzer_syncing_visibility = True
+        ap.set_show_sidebar(split_view, True)
+        ap.set_show_sidebar_immediately(split_view, False)
+        self.assertEqual(seen, [True, True])
+        self.assertTrue(split_view._setzer_syncing_visibility)
 
 
 RAW_TRANSITION_CALL = re.compile(r'\.set_transition_(?:type|duration)\(')
