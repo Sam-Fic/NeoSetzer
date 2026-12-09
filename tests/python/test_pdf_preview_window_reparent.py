@@ -106,7 +106,12 @@ class PanelReparentTest(unittest.TestCase):
     def test_toolbar_merges_into_headerbar_and_restores_order(self):
         panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        # 真实面板把工具栏包在 Gtk.WindowHandle 里；handle 在子件 unparent()
+        # 后会残留旧 child 指针，必须覆盖这条真实结构。
+        handle = Gtk.WindowHandle()
+        handle.set_child(toolbar)
         panel.toolbar = toolbar
+        panel.toolbar_handle = handle
         page_spin = Gtk.SpinButton.new_with_range(1, 1, 1)
         paging_label = Gtk.Label(label='of 1')
         stale_label = Gtk.Label(label='Build failed')
@@ -123,7 +128,7 @@ class PanelReparentTest(unittest.TestCase):
         ]
         for child in original_children:
             toolbar.append(child)
-        panel.append(toolbar)
+        panel.append(handle)
         diff_bar = Gtk.Box()
         panel.diff_view_bar = diff_bar
         panel.append(diff_bar)
@@ -150,8 +155,11 @@ class PanelReparentTest(unittest.TestCase):
             restored.append(child)
             child = child.get_next_sibling()
         self.assertEqual(restored, original_children)
-        self.assertIs(toolbar.get_parent(), panel)
-        self.assertIs(panel.get_first_child(), toolbar)
+        # 收回后必须真正挂回 handle；只比较 handle.get_child() 不够——
+        # GTK 会保留旧指针，父级却可能仍是 None。
+        self.assertIs(toolbar.get_parent(), handle)
+        self.assertIs(handle.get_child(), toolbar)
+        self.assertIs(panel.get_first_child(), handle)
         self.assertTrue(stale_label.get_hexpand())
 
         # 同一窗口对象会在下次弹出时复用，必须能完整再迁移一次。
@@ -161,6 +169,7 @@ class PanelReparentTest(unittest.TestCase):
         self.assertIs(page_spin.get_parent(), self.window.toolbar_start)
         self.assertIs(mode_switch.get_parent(), self.window.toolbar_end)
         self.window.take_panel()
+        self.assertIs(toolbar.get_parent(), handle)
         self.assertEqual(self.window._toolbar_connections, [])
 
     def test_document_title_ellipsizes_instead_of_widening_window(self):

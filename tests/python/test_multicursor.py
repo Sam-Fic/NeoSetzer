@@ -50,6 +50,15 @@ class _FakeSearchSettings:
     def set_case_sensitive(self, value):
         self.case_sensitive = value
 
+    def get_case_sensitive(self):
+        return self.case_sensitive
+
+    def get_at_word_boundaries(self):
+        return self.at_word_boundaries
+
+    def get_regex_enabled(self):
+        return self.regex_enabled
+
     def set_at_word_boundaries(self, value):
         self.at_word_boundaries = value
 
@@ -778,9 +787,9 @@ class SelectAllOccurrencesTest(_MultiCursorTestCase):
         self.assertEqual(self.anchor_offsets(mc), [9])
 
     def test_finds_occurrences_that_start_where_the_previous_one_ended(self):
-        # "foofoo" 里三个 "fo" 首尾相接：必须从 match_end 继续搜索，
+        # "ababab" 里三个 "ab" 首尾相接：必须从 match_end 继续搜索，
         # 多跳一个字符就会漏掉后两个。
-        mc = self.make('foofoo', cursor=0)
+        mc = self.make('ababab', cursor=0)
         mc.buffer.select_range(self.iter_at(mc, 2), self.iter_at(mc, 0))
         self.assertTrue(mc.select_all_occurrences())
         self.assertEqual(self.cursor_offsets(mc), [4, 6])
@@ -1008,7 +1017,7 @@ class MultiEditTest(_MultiCursorTestCase):
         mc = self.make('abcd\nefgh', cursor=0)
         mc.add_cursors_column(self.iter_at(mc, 1), self.iter_at(mc, 6))
         self.assertTrue(mc.handle_delete('backspace'))
-        self.assertEqual(mc.buffer.text, 'acd\nfgh')
+        self.assertEqual(mc.buffer.text, 'bcd\nfgh')
 
 
 # --------------------------------------------------------------------------

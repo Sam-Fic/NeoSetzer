@@ -21,13 +21,15 @@ import ast
 import os
 import sys
 import unittest
-from types import SimpleNamespace
+from types import MethodType, SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
 
 from setzer.ai_fix import agent_session
 from setzer.ai_fix.presets import build_git_commit_prompt
+from setzer.workspace.sidebar.git.git_section import (
+    entry_index_paths, is_staged_status)
 
 GIT_SECTION_SRC = os.path.join(
     os.path.dirname(__file__), '..', '..', 'setzer', 'workspace', 'sidebar',
@@ -145,7 +147,16 @@ class CommitSelectionTest(unittest.TestCase):
 
     def _controller(self, files):
         repo = SimpleNamespace(root='/repo', state={'changed_files': files})
-        return SimpleNamespace(repo=repo)
+        controller = SimpleNamespace(repo=repo)
+        # 复用生产的 staged/all-changed 路径计算，避免测试复刻 status 解析。
+        helpers = {'entry_index_paths': entry_index_paths,
+                   'is_staged_status': is_staged_status}
+        controller._staged_paths = MethodType(
+            _load_method('_staged_paths', helpers), controller)
+        controller._all_changed_paths = MethodType(
+            _load_method('_all_changed_paths', helpers), controller)
+        controller._unsaved_repo_paths = lambda repo: []
+        return controller
 
     def test_partially_staged_file_only_commits_index(self):
         selection = _load_method('_commit_selection', {})(self._controller([
@@ -173,7 +184,8 @@ class CommitSelectionTest(unittest.TestCase):
         do_commit = _load_method('do_commit', {'_': lambda s: s})
         do_commit(controller, ['a.tex'], 'msg', True, repo=repo, token=3)
         repo.commit.assert_not_called()
-        controller.show_error.assert_called_once()
+        # 开头会先 show_error(None) 清旧错误，这里只关心最终报出失败。
+        controller.show_error.assert_called_with('Commit failed')
 
     def test_old_repository_callback_cannot_clear_new_commit_state(self):
         old_repo = mock.Mock()

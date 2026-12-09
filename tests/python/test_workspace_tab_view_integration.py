@@ -342,6 +342,11 @@ class TabViewClosePageGuardTests(unittest.TestCase):
         sentinel.workspace.actions = actions if actions is not None else Mock()
         sentinel._finish_page = _bound(
             presenter_methods['_finish_page'], sentinel)
+        # _save_then_remove 通过 self._on_close_save_finished 接收保存结果；
+        # sentinel 是 Mock，不绑定的话会把该回调默默替换成 Mock，保存失败
+        # 永远不会走到 close_page_finish。
+        sentinel._on_close_save_finished = _bound(
+            presenter_methods['_on_close_save_finished'], sentinel)
         # _finish_page 内部调 self._page_in_view —— sentinel 是 Mock，会把
         # 该方法自动 Mock 成 truthy，成员检测防线将永远放行。必须真绑定。
         sentinel._page_in_view = _bound(

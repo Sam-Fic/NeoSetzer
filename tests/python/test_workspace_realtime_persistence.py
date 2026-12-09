@@ -154,6 +154,7 @@ class TestWorkspaceRealtimePersistence(unittest.TestCase):
         self.workspace._persistence_source_id = None
         self.workspace.save_to_disk = Mock(return_value=True)
         self.workspace.open_documents = []
+        self.workspace._document_mru = []
         self.workspace._confirmed_closes = weakref.WeakSet()
         self.workspace._document_state_handlers = {}
         self.workspace._untitled_content_path = Mock(

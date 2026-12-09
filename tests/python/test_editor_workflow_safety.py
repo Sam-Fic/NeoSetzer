@@ -201,8 +201,11 @@ class ShortcutAndEncodingContractTests(unittest.TestCase):
             node for node in ast.walk(tree)
             if isinstance(node, ast.FunctionDef) and node.name == 'save_to_disk')
         source = ast.get_source_segment(DOCUMENT.read_text(encoding='utf-8'), save)
-        self.assertNotIn("errors='replace'", source)
-        self.assertNotIn("text.encode('utf-8'", source)
+        # 注释里允许提到 errors='replace'（说明为什么禁用），只检查可执行代码。
+        code = '\n'.join(line for line in source.splitlines()
+                         if not line.lstrip().startswith('#'))
+        self.assertNotIn("errors='replace'", code)
+        self.assertNotIn("text.encode('utf-8'", code)
         self.assertIn('return False', source)
 
 

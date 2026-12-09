@@ -379,7 +379,7 @@ class TableGeneratorTest(unittest.TestCase):
         self.assertIn('replace_cell_merge', table_controller_source)
         self.assertIn('merges_removed_by_resize', table_controller_source)
         self.assertIn('cell_merges=self.cell_merges if cell_merges is None else cell_merges', table_controller_source)
-        self.assertIn("self.document.add_packages(spec.required_packages)", table_controller_source)
+        self.assertIn("document.add_packages(spec.required_packages)", table_controller_source)
         table_view_source = Path(
             os.path.join(REPO, 'setzer/dialogs/insert_table/insert_table_viewgtk.py')).read_text(encoding='utf-8')
         self.assertIn("self.merges_group.set_title(_('Merge Cells'))", table_view_source)

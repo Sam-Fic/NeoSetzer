@@ -200,6 +200,7 @@ foreach t : [
   ['test_spellchecking_scheduling', 'test_spellchecking_scheduling.py'],
   ['test_stats_idle_refresh', 'test_stats_idle_refresh.py'],
   ['test_stats_markup', 'test_stats_markup.py'],
+  ['test_statusbar_narrow_collapse', 'test_statusbar_narrow_collapse.py'],
   ['test_sticky_scroll_throttle', 'test_sticky_scroll_throttle.py'],
   ['test_structure_numbering', 'test_structure_numbering.py'],
   ['test_structure_refresh', 'test_structure_refresh.py'],

@@ -330,6 +330,8 @@ class PreviewAreaToolReentryTest(unittest.TestCase):
         presenter._connected_is_typst = False
         presenter._preview_target.return_value = target_document
         presenter._target_document.return_value = target_document
+        presenter.document = target_document
+        presenter.workspace.open_documents = [target_document]
         presenter._diff_document_supported.return_value = True
         target_document.preview.is_typst_preview = False
         target_document.preview.view.get_parent.return_value = object()

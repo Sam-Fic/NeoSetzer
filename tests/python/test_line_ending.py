@@ -78,6 +78,10 @@ class _FakeDocument:
         self.change_codes.append(code)
 
 
+# 直接复用生产的换行还原逻辑，避免测试里复刻一份实现。
+_FakeDocument._get_text_for_save = _load_method('_get_text_for_save')
+
+
 class TestDetectLineEnding(unittest.TestCase):
     '''_detect_line_ending 优先级：CRLF > CR > LF，空文件 LF。'''
 

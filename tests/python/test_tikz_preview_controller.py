@@ -21,7 +21,7 @@ sys.path.insert(0, TESTS_DIR)
 
 builtins._ = lambda message: message
 
-import conftest_stub
+import conftest_stub  # noqa: F401  # 导入即注入伪 gi（无 GTK 环境兜底）
 
 repository = sys.modules.get('gi.repository')
 if repository is not None and not hasattr(repository, 'GObject'):
@@ -38,6 +38,19 @@ service_locator_module = types.ModuleType('setzer.app.service_locator')
 class ServiceLocator:
     settings = None
     workspace = None
+    config_folder = None
+
+    @staticmethod
+    def get_settings():
+        return ServiceLocator.settings
+
+    @staticmethod
+    def get_workspace():
+        return ServiceLocator.workspace
+
+    @staticmethod
+    def get_config_folder():
+        return ServiceLocator.config_folder
 
 
 service_locator_module.ServiceLocator = ServiceLocator
@@ -281,7 +294,7 @@ class SnippetEngineInterpreterTest(unittest.TestCase):
         namespace = {}
         exec(compile(ast.fix_missing_locations(module), str(source_path), 'exec'),
              namespace)
-        cls.get_engine_name = namespace['get_engine_name']
+        cls.get_engine_name = staticmethod(namespace['get_engine_name'])
 
     def make_engine(self, build_system):
         return types.SimpleNamespace(
@@ -324,7 +337,7 @@ class SnippetCommandOpensPreviewTest(unittest.TestCase):
         namespace = {}
         exec(compile(ast.fix_missing_locations(module), str(source_path), 'exec'),
              namespace)
-        cls.toggle = namespace['toggle_preview_snippet_mode']
+        cls.toggle = staticmethod(namespace['toggle_preview_snippet_mode'])
 
     def make_actions(self, preference_visible, split_visible=None):
         calls = []
