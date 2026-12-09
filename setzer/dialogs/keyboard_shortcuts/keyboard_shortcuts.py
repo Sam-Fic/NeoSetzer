@@ -76,7 +76,7 @@ class KeyboardShortcutsDialog(object):
         section['items'].append({'title': _('Print the current document'), 'shortcut': shortcuts.get('print', '<ctrl>P')})
         data.append(section)
 
-        section = {'title': _('Windows and panels'), 'items': list()}
+        section = {'title': _('Windows and Panels'), 'items': list()}
         section['items'].append({'title': _('Open the preferences dialog'), 'shortcut': shortcuts.get('show_preferences_dialog', '<ctrl>comma')})
         # show_about_dialog 默认未绑定快捷键（About 对话框菜单可达）；
         # 仅当用户在偏好页手动绑定后才在对话框里显示，避免空白行。
@@ -106,7 +106,7 @@ class KeyboardShortcutsDialog(object):
         section['items'].append({'title': _('Quit the application'), 'shortcut': shortcuts.get('quit', '<ctrl>Q')})
         data.append(section)
 
-        section = {'title': _('Find and replace'), 'items': list()}
+        section = {'title': _('Find and Replace'), 'items': list()}
         section['items'].append({'title': _('Find'), 'shortcut': shortcuts.get('find', '<ctrl>F')})
         section['items'].append({'title': _('Find the next match'), 'shortcut': shortcuts.get('find_next', '<ctrl>G')})
         section['items'].append({'title': _('Find the previous match'), 'shortcut': shortcuts.get('find_previous', '<ctrl><shift>G')})
@@ -123,13 +123,13 @@ class KeyboardShortcutsDialog(object):
         section['items'].append({'title': _('Reset zoom'), 'shortcut': shortcuts.get('reset_zoom', '<ctrl>0')})
         data.append(section)
 
-        section = {'title': _('Copy and paste'), 'items': list()}
+        section = {'title': _('Copy and Paste'), 'items': list()}
         section['items'].append({'title': _('Copy selected text to clipboard'), 'shortcut': shortcuts.get('copy', '<ctrl>C')})
         section['items'].append({'title': _('Cut selected text to clipboard'), 'shortcut': shortcuts.get('cut', '<ctrl>X')})
         section['items'].append({'title': _('Paste text from clipboard'), 'shortcut': shortcuts.get('paste', '<ctrl>V')})
         data.append(section)
 
-        section = {'title': _('Undo and redo'), 'items': list()}
+        section = {'title': _('Undo and Redo'), 'items': list()}
         section['items'].append({'title': _('Undo previous text edit'), 'shortcut': shortcuts.get('undo', '<ctrl>Z')})
         section['items'].append({'title': _('Redo previous text edit'), 'shortcut': shortcuts.get('redo', '<ctrl><shift>Z')})
         # Ctrl+Y 是"重做"的额外别名，列在末尾的 Fixed shortcuts 段。
@@ -164,7 +164,7 @@ class KeyboardShortcutsDialog(object):
         section['items'].append({'title': _('Go to previous bookmark'), 'shortcut': shortcuts.get('previous_bookmark', '<Control><Shift>F2')})
         data.append(section)
 
-        section = {'title': _('LaTeX shortcuts'), 'items': list()}
+        section = {'title': _('LaTeX Shortcuts'), 'items': list()}
         section['items'].append({'title': _('Comment / Uncomment current line(s)'), 'shortcut': shortcuts.get('toggle_comment', '<ctrl>slash')})
         section['items'].append({'title': _('New line') + ' (\\\\)', 'shortcut': shortcuts.get('new_line', '<ctrl>Return')})
         section['items'].append({'title': _('Bold text'), 'shortcut': shortcuts.get('bold', '<ctrl>B')})
@@ -187,7 +187,7 @@ class KeyboardShortcutsDialog(object):
                 section['items'].append({'title': title, 'shortcut': accelerator})
         data.append(section)
 
-        section = {'title': _('Math shortcuts'), 'items': list()}
+        section = {'title': _('Math Shortcuts'), 'items': list()}
         section['items'].append({'title': _('Inline math section'), 'shortcut': shortcuts.get('inline_math', '<ctrl>M')})
         section['items'].append({'title': _('Display math section'), 'shortcut': shortcuts.get('display_math', '<ctrl><shift>M')})
         section['items'].append({'title': _('Equation'), 'shortcut': shortcuts.get('equation', '<ctrl><shift>N')})
@@ -209,7 +209,7 @@ class KeyboardShortcutsDialog(object):
 
         # 不可改绑的键位（固定别名与控件内建键）单列一段，与偏好页读同一张表，
         # 两个入口看到的地图才一致。
-        section = {'title': _('Fixed shortcuts'), 'items': list()}
+        section = {'title': _('Fixed Shortcuts'), 'items': list()}
         for accelerator, title, _subtitle in FIXED_SHORTCUTS:
             section['items'].append({'title': _(title), 'shortcut': accelerator})
         data.append(section)

@@ -79,21 +79,25 @@ class HamburgerMenu(object):
         self.menu_model.append_section(None, section_theme)
 
         # 新建文档：原顶栏 Adw.SplitButton（左键新建 LaTeX + 箭头发散菜单）已移除，
-        # 三种入口（LaTeX / BibTeX / 模板）统一收进这里。欢迎页模式下顶栏会迁移到
-        # welcome_overlay 且不显示 open 按钮，而汉堡菜单始终可见，故新建入口在此
-        # 也不会丢失。win.new-latex-document 的默认快捷键为 Ctrl+N（可在偏好设置改）。
+        # 各入口统一收进这里。欢迎页模式下顶栏会迁移到 welcome_overlay 且不显示
+        # open 按钮，而汉堡菜单始终可见，故新建入口在此也不会丢失。
+        # win.new-latex-document 的默认快捷键为 Ctrl+N（可在偏好设置改）。
+        # 除主创建入口（LaTeX）外，其余低频变体收进 New Document 子菜单，
+        # 避免主菜单纵向堆叠（欢迎页的 More Options 也是同一口径）。
         section_new = Gio.Menu()
         section_new.append(_('Open a Document…'), 'win.open-document-dialog')
         section_new.append(_('Open a Folder…'), 'win.open-folder-dialog')
         section_new.append(_('New LaTeX Document'), 'win.new-latex-document')
-        section_new.append(_('New Typst Document'), 'win.new-typst-document')
-        section_new.append(_('New BibTeX Document'), 'win.new-bibtex-document')
+        self.new_document_section = Gio.Menu()
+        self.new_document_section.append(_('New Typst Document'), 'win.new-typst-document')
+        self.new_document_section.append(_('New BibTeX Document'), 'win.new-bibtex-document')
         # The built-in assistant is the tab-mode counterpart of the welcome
         # page's "Use a Template…". Keep the user file-template command too;
         # it creates a saved copy at a location chosen by the user.
-        section_new.append(_('Use a Template…'), 'win.new-from-document-wizard')
-        section_new.append(_('New Document From Template…'), 'win.new-from-file-template')
-        section_new.append(_('Create Example Project…'), 'win.create-example-project')
+        self.new_document_section.append(_('Use a Template…'), 'win.new-from-document-wizard')
+        self.new_document_section.append(_('New Document From Template…'), 'win.new-from-file-template')
+        self.new_document_section.append(_('Create Example Project…'), 'win.create-example-project')
+        section_new.append_submenu(_('New Document'), self.new_document_section)
         self.menu_model.append_section(None, section_new)
 
         # GMenu 的分隔线由 section 自动渲染：每个 append_section 之间出一条标准分隔线，
@@ -127,25 +131,24 @@ class HamburgerMenu(object):
         command_palette = Gio.MenuItem.new(_('Command Palette'), 'win.show-command-palette')
 
         section_commands.append_item(command_palette)
-        # Toggle Fullscreen 属应用级视图命令，按 HIG 放在收尾段
-        # （Preferences/Shortcuts/Help/About）之前的普通 section，不进收尾段。
-        fullscreen_item = Gio.MenuItem.new(_('Toggle Fullscreen'), 'win.toggle-fullscreen')
-
-        section_commands.append_item(fullscreen_item)
+        # 全屏类视图命令低频，且都带快捷键（F11 / Shift+Ctrl+F），
+        # 归入 View 子菜单，主菜单只保留一个入口。
+        self.view_section = Gio.Menu()
+        self.view_section.append(_('Toggle Fullscreen'), 'win.toggle-fullscreen')
         # 全窗口 PDF 预览：编辑器整列收起，只留 PDF。与系统全屏（F11）
         # 相互独立，可叠加。
-        pdf_fullscreen_item = Gio.MenuItem.new(
-            _('Fullscreen PDF Preview'), 'win.toggle-preview-presentation')
-        section_commands.append_item(pdf_fullscreen_item)
+        self.view_section.append(_('Fullscreen PDF Preview'), 'win.toggle-preview-presentation')
+        section_commands.append_submenu(_('View'), self.view_section)
         self.menu_model.append_section(None, section_commands)
 
         # 当前文档的两个分析对话框自成一段（语义上是文档操作，不是应用设置），
         # 与下方收尾段（Preferences/Shortcuts/Help/About）保持一个分隔线。
+        # 两者都低频，收进 Document 子菜单，避免主菜单再展开两行。
         section_document = Gio.Menu()
-        doc_props = Gio.MenuItem.new(_('Document Properties'), 'win.show-document-properties')
-        section_document.append_item(doc_props)
-        preamble_assistant = Gio.MenuItem.new(_('Preamble Assistant'), 'win.show-preamble-assistant')
-        section_document.append_item(preamble_assistant)
+        self.document_section = Gio.Menu()
+        self.document_section.append(_('Document Properties'), 'win.show-document-properties')
+        self.document_section.append(_('Preamble Assistant'), 'win.show-preamble-assistant')
+        section_document.append_submenu(_('Document'), self.document_section)
         self.menu_model.append_section(None, section_document)
 
         # HIG 收尾段固定顺序：Preferences → Keyboard Shortcuts → Help →
@@ -162,14 +165,8 @@ class HamburgerMenu(object):
         close_doc = Gio.MenuItem.new(_('Close Document'), 'win.close-active-document')
 
         section_close.append_item(close_doc)
-        # Reopen Closed Document：原只有 Ctrl+Shift+T 快捷键、无菜单入口，可发现性为零。
-        # 复用 actions 已注册的 win.reopen-last-closed-document action（enabled 状态
-        # 由 update_actions 根据 _closed_document_stack 是否为空管理）。放在 Close 旁边
-        # 语义最近。accel 提示由 application accel 自动渲染（键值来自
-        # keyboard_shortcuts 设置，改键后自动跟随）。
-        reopen_item = Gio.MenuItem.new(_('Reopen Closed Document'), 'win.reopen-last-closed-document')
-
-        section_close.append_item(reopen_item)
+        # Reopen 不进菜单：它本质是 Ctrl+Shift+T 的一键撤销关闭，与 Recent
+        # Documents 高度重叠；快捷键窗口、偏好设置与命令面板仍保留入口。
         quit_item = Gio.MenuItem.new(_('Quit'), 'win.quit')
 
         section_close.append_item(quit_item)

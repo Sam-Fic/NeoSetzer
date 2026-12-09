@@ -60,10 +60,12 @@ class PageBuildSystem(object):
         self.typst_rows = {
             'typst': {
                 'command': 'typst',
+                'name': 'Typst',
                 'row_attr': 'option_typst_executable',
             },
             'tinymist': {
                 'command': 'tinymist',
+                'name': 'Tinymist',
                 'row_attr': 'option_tinymist_executable',
             },
         }
@@ -323,6 +325,7 @@ class PageBuildSystem(object):
         install_link = getattr(view, tool + '_install_link')
         prompt_button = getattr(view, tool + '_prompt_button')
         command = self.typst_rows[tool]['command']
+        name = self.typst_rows[tool]['name']
         status = result.get('status', 'missing')
         path = result.get('path')
         version = result.get('version', '')
@@ -349,16 +352,16 @@ class PageBuildSystem(object):
             if status == 'unavailable':
                 tooltip = _('The selected {command} file cannot be started. Check the file and its permissions.').format(
                     command=command)
-                title = _('{command} cannot be started').format(command=command)
+                title = _('{name} Cannot Be Started').format(name=name)
                 subtitle = _('Choose another executable or clear the custom path to use PATH again')
             elif configured:
                 tooltip = _('The selected {command} file was not found. Choose another file or clear the custom path.').format(
                     command=command)
-                title = _('Custom {command} path not found').format(command=command)
+                title = _('Custom {name} Path Not Found').format(name=name)
                 subtitle = _('Choose the executable, or clear the path to search PATH again')
             else:
                 tooltip = _('{command} was not found on PATH').format(command=command)
-                title = _('{command} not found').format(command=command)
+                title = _('{name} Not Found').format(name=name)
                 subtitle = _('Install it, choose its executable, or add its directory to PATH')
             install_row.set_title(title)
             install_row.set_subtitle(subtitle)
@@ -1001,9 +1004,9 @@ class PageBuildSystemView(Adw.PreferencesPage):
     def _autoshow_model():
         '''两条构建路径共用的四档日志弹窗阈值文案。'''
         model = Gtk.StringList()
-        for label in [_('Only when errors occur'),
-                      _('On errors and warnings'),
-                      _('On errors, warnings and badboxes'),
+        for label in [_('Only When Errors Occur'),
+                      _('On Errors and Warnings'),
+                      _('On Errors, Warnings and Badboxes'),
                       _('Never')]:
             model.append(label)
         return model
