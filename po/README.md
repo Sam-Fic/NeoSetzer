@@ -20,7 +20,7 @@
 
 ## 更新翻译
 
-当源代码新增或修改了可翻译字符串后，需要同步 `.po` 文件。**请使用 `po/sync-po.sh` 脚本，不要手动运行 `msgmerge`。**
+当源代码新增或修改了可翻译字符串后，需要同步 `.po` 文件。**请使用 `po/sync-po.sh`，不要手动运行 `msgmerge`**：默认 fuzzy matching 可能把不相关的旧翻译错配到新 msgid，产生难以 review 的 diff；`sync-po.sh` 使用 `--no-fuzzy-matching`、`--sort-by-file`，并自动清理 obsolete 条目。
 
 ```bash
 # 0. 仅在新增/删除 Python 源文件后重建源文件清单
@@ -42,20 +42,14 @@
 
 不要运行 `ninja -C builddir setzer-pot` 来代替本脚本：Meson 的该目标只读取 `POTFILES`，会覆盖掉 `update-pot.sh` 合并的软件包 XML 条目。误运行后重新执行 `./po/update-pot.sh` 即可；`test_project_manifests.py` 会发现 POT 缺少这些条目。
 
+只同步或校验一种语言时：
+
 ```bash
 ./po/sync-po.sh es
 ./po/sync-po.sh --check es
 ```
 
-### 为什么不用 `msgmerge -U`？
-
-`msgmerge` 默认开启 fuzzy matching，会将不相关的旧翻译错配到新 msgid 上，产生大量难以 review 的 diff 噪音。`sync-po.sh` 使用 `--no-fuzzy-matching` 杜绝错配，`--sort-by-file` 保持条目按源码位置稳定排序，并自动清理 obsolete 条目。
-
-### 提交前检查清单
-
-- [ ] `./po/sync-po.sh --check` 全部通过
-- [ ] `po/setzer.pot` 已通过 `./po/update-pot.sh` 同步至最新（如改动了可翻译字符串）；`./po/sync-po.sh --check` 不检查 POT 新鲜度，`test_project_manifests.py` 会检查
-- [ ] 翻译由人工或大语言模型完成并经过校对，禁用传统机器翻译引擎（Google 翻译、DeepL 等）
+提交前确认 `./po/sync-po.sh --check` 通过，并在改动可翻译字符串后运行过 `./po/update-pot.sh`：`--check` 不检查 POT 新鲜度，`test_project_manifests.py` 会检查。译文可由人工或大语言模型完成并经过校对，禁用传统机器翻译引擎（Google 翻译、DeepL 等）。
 
 ## 批量修改译文
 
