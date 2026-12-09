@@ -33,6 +33,7 @@ along with this program. If not, see <http://www.gnu.org/licenses/>
   <_description>Color scheme using Tango color palette</_description>
 
   <color name="white"                       value="#ffffff"/>
+  <color name="black"                       value="#000000"/>
   <color name="chameleon2"                  value="#73d216"/>
   <color name="chameleon3"                  value="#4e9a06"/>
   <color name="orange1"                     value="#fcaf3e"/>

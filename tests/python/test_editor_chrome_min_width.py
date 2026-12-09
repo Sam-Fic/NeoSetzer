@@ -40,7 +40,56 @@ class TestStatusBarMinWidth(unittest.TestCase):
         self.body = STATUS_VIEW.read_text(encoding='utf-8')
 
     def test_pango_imported(self):
-        self.assertIn('from gi.repository import Gtk, Pango', self.body)
+        self.assertIn('from gi.repository import Gtk, GLib, Pango', self.body)
+
+    def test_statusbar_requests_no_horizontal_width(self):
+        '''折叠不得反馈到编辑列/预览侧栏宽度：状态栏横向 min/nat 恒为 0。
+
+        口径同 ShortcutsBar._NoNaturalWidthLayout；隐藏字段会减少状态栏
+        自然宽度，若它参与宽度请求，「折叠 → 侧栏变宽 → 编辑列变窄 → 再折叠」
+        会级联到只剩行/列。'''
+        self.assertIn('class _StatusbarLayout(Gtk.BoxLayout)', self.body)
+        self.assertIn('self.set_layout_manager(_StatusbarLayout())', self.body)
+        start = self.body.index('class _StatusbarLayout(Gtk.BoxLayout)')
+        end = self.body.index('class StatusBarView(Gtk.Box)', start)
+        block = self.body[start:end]
+        self.assertIn('return (0, 0, -1, -1)', block)
+        # 折叠钩子必须在 layout manager 的 do_allocate 里：设有 layout manager
+        # 后 GTK4 不再调用 widget 的 do_size_allocate（gtk-pitfalls 3.3）。
+        self.assertIn('def do_allocate(self, widget, width, height, baseline):', block)
+        self.assertIn('widget.reflow_for_width(width)', block)
+
+    def test_collapse_never_hides_line_col(self):
+        '''行/列永不隐藏，且隐藏顺序严格按档位表从低优先级开始。'''
+        start = self.body.index('_COLLAPSE_ORDER = (')
+        end = self.body.index('\n', self.body.index(')', start))
+        order = self.body[start:end]
+        for name in ('todos_count_label', 'labels_count_label', 'zoom_label'):
+            self.assertLess(order.index(name), order.index('indent_label'),
+                            '%s 应比缩进更早隐藏' % name)
+        self.assertNotIn('line_col_label', order)
+        self.assertIn('if self._info_total(hidden) <= budget:', self.body)
+
+    def test_info_labels_have_full_text_tooltips(self):
+        '''省略/折叠内容的兜底：tooltip 必须给出完整文本（§3.6）。'''
+        self.assertIn("connect('notify::label', self._on_field_text_changed)",
+                      self.body)
+        start = self.body.index('def _on_field_text_changed')
+        end = self.body.index('@staticmethod', start)
+        self.assertIn('label.set_tooltip_text(label.get_label() or None)',
+                      self.body[start:end])
+
+    def test_text_change_requests_reflow(self):
+        '''文本变化不会改变状态栏分配宽度（横向 nat=0），必须主动补折叠。'''
+        start = self.body.index('def request_reflow')
+        self.assertIn('GLib.idle_add(self._reflow_after_change)',
+                      self.body[start:])
+        self.assertIn('self.request_reflow()',
+                      self.body[self.body.index('def _on_field_text_changed'):
+                                self.body.index('@staticmethod')])
+        # 宽度守卫必须被内容变化失效，否则补折叠会被「宽度没变」短路。
+        self.assertIn('self._last_reflow_width = None',
+                      self.body[self.body.index('def _reflow_after_change'):])
 
     def test_all_labels_ellipsized(self):
         # info 组 7 个标签（循环内一次）+ 构建结果 + 选区行数

@@ -17,15 +17,46 @@
 
 '''编辑器底部状态栏视图。
 
-显示：行号/列号、语法语言、编码、缩进设置、选区行数、构建结果指示。
-位于编辑器圆角卡片下方，与窗口底边之间。
+显示：行号/列号、语法语言、编码、缩进设置、Labels/Todos 计数、应用缩放、
+选区行数、构建结果指示。位于编辑器圆角卡片下方，与窗口底边之间。
 
 布局：左侧信息标签组 + 右侧构建结果与选区行数。
+
+窄宽度策略（两层）：
+1. 折叠——按优先级从低到高依次隐藏左侧字段，保证显示出来的字段永远读得完整；
+2. 省略号 + tooltip——连最高优先级字段都放不下时退化为省略，tooltip 兜全文。
 '''
 
 import gi
 gi.require_version('Gtk', '4.0')
-from gi.repository import Gtk, Pango
+from gi.repository import Gtk, GLib, Pango
+
+
+class _StatusbarLayout(Gtk.BoxLayout):
+    '''状态栏布局：横向不请求宽度，并在每次分配前按实际宽度折叠字段。
+
+    两个必要原因（与 ShortcutsBar._NoNaturalWidthLayout 同源）：
+
+    1. 断开宽度反馈环。折叠会减少状态栏的自然/最小宽度，而
+       Adw.OverlaySplitView 用「总宽 − 内容最小宽」给侧栏封顶：状态栏参与
+       宽度请求时，「折叠 → 预览侧栏变宽 → 编辑列变窄 → 再折叠」会级联到
+       只剩行/列。横向返回 (0, 0) 后状态栏宽度只由编辑列分配决定，折叠
+       只读不写。
+    2. reflow 钩子必须挂在 layout manager 的 do_allocate 上。widget 一旦
+       设有 layout manager，GTK4 就不再调用其 do_size_allocate vfunc
+       （docs/dev/gtk-pitfalls.md 3.3），写在 widget 里等于不存在。
+
+    do_allocate 收到的 width 是扣除自身 margin/padding 后的内容宽度，
+    与 get_width() 的语义一致，因此折叠判定不再另扣内边距。'''
+
+    def do_measure(self, widget, orientation, for_size):
+        if orientation == Gtk.Orientation.HORIZONTAL:
+            return (0, 0, -1, -1)
+        return Gtk.BoxLayout.do_measure(self, widget, orientation, for_size)
+
+    def do_allocate(self, widget, width, height, baseline):
+        widget.reflow_for_width(width)
+        Gtk.BoxLayout.do_allocate(self, widget, width, height, baseline)
 
 
 class StatusBarView(Gtk.Box):
@@ -35,14 +66,32 @@ class StatusBarView(Gtk.Box):
     设置变化/选区变化/构建完成时更新内容与可见性。
     '''
 
+    # info_box 的字段间距，同时用于折叠所需的宽度总和计算。
+    _INFO_SPACING = 12
+    # 折叠安全余量：覆盖 measure() 未计入的 box-shadow/边框与子像素取整。
+    # 口径同 ShortcutsBar._OVERFLOW_SAFETY_MARGIN，只是文本字段被省略号兜住，
+    # 不需要按钮那种「提前一个档位」的激进收起。
+    _COLLAPSE_SAFETY_MARGIN = 16
+
+    # 折叠档位：宽度不足时按此顺序依次隐藏。排序口径是「与当前文档编辑状态
+    # 的关系」——行/列永不隐藏；Labels/Todos 是全文静态统计、Zoom 是全局
+    # 设置，与当前文档关系最弱，先隐藏；语言/编码/缩进最后。
+    _COLLAPSE_ORDER = ('todos_count_label', 'labels_count_label', 'zoom_label',
+                       'indent_label', 'encoding_label', 'language_label')
+
     def __init__(self):
         Gtk.Box.__init__(self, orientation=Gtk.Orientation.HORIZONTAL)
         self.add_css_class('editor-statusbar')
+        # 必须在添加子部件之前设置（见 _StatusbarLayout 文档）。
+        self.set_layout_manager(_StatusbarLayout())
+        self._reflow_pending = False
+        self._last_reflow_width = None
 
         # 左侧信息组：行/列、语言、编码、缩进。
         # 用 spacing 而非分隔符点：点在窄窗口下浪费横向空间，spacing 更紧凑。
-        # spacing=12 对应 --setzer-spacing-md（Gtk.Box.spacing 无法用 CSS 设置）。
-        self.info_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        # spacing 对应 --setzer-spacing-md（Gtk.Box.spacing 无法用 CSS 设置）。
+        self.info_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL,
+                                spacing=self._INFO_SPACING)
         self.info_box.set_halign(Gtk.Align.START)
         self.info_box.set_hexpand(False)
 
@@ -56,18 +105,30 @@ class StatusBarView(Gtk.Box):
         # 故每个文档状态栏都显示同一百分比，在缩放变化时由 actions 统一刷新。
         self.zoom_label = Gtk.Label(label='')
 
-        for label in (self.line_col_label, self.language_label,
-                      self.encoding_label, self.indent_label,
-                      self.labels_count_label, self.todos_count_label,
-                      self.zoom_label):
+        # 视觉顺序（左 → 右），折叠计算按此累加字段宽度与间距。
+        self._info_labels = (self.line_col_label, self.language_label,
+                             self.encoding_label, self.indent_label,
+                             self.labels_count_label, self.todos_count_label,
+                             self.zoom_label)
+        # 折叠档位名 → 控件，隐藏顺序见 _COLLAPSE_ORDER。
+        self._collapsible = [getattr(self, name) for name in self._COLLAPSE_ORDER]
+
+        for label in self._info_labels:
             label.add_css_class('caption')
             label.add_css_class('dimmed')
-            # 省略号模式：标签的最小宽度固定为「…」的宽度，不再随文本长度变化。
-            # 否则状态栏会参与编辑器列的最小宽度计算（Gtk.Box 的横向 min 是
-            # 各子控件 min 之和），而 Adw.OverlaySplitView 用「总宽 − 内容最小宽」
-            # 给侧栏封顶：选中文字时行/列文本变长、选区标签出现，编辑器列 min
-            # 随之变大，预览侧栏就被压得窄于设置里的占比（表现为宽度跳变）。
+            # 省略号是折叠之后的第二层兜底：连行/列都放不下时截断而非裁切。
+            # 注意不能只靠省略号——折叠前的 min 宽度问题依然存在：
+            # Gtk.Box 的横向 min 是各子控件 min 之和，而 Adw.OverlaySplitView
+            # 用「总宽 − 内容最小宽」给侧栏封顶：选中文字时行/列文本变长、
+            # 选区标签出现，编辑器列 min 随之变大，预览侧栏就被压得窄于设置
+            # 里的占比（表现为宽度跳变）。省略号把这些字段对 min 的贡献固定
+            # 为「…」的宽度（另见 _StatusbarLayout 的反馈环说明与
+            # tests/python/test_editor_chrome_min_width.py）。
             label.set_ellipsize(Pango.EllipsizeMode.END)
+            # 文本变化要同步 tooltip（省略号/折叠后取回全文），并重新折叠：
+            # 状态栏横向自然宽度为 0，文本变长不会触发 GTK 重新分配，
+            # 不主动 request_reflow 的话折叠状态会过期。
+            label.connect('notify::label', self._on_field_text_changed)
             self.info_box.append(label)
 
         # 弹性间隔把右侧字段推到窗口右端
@@ -107,9 +168,96 @@ class StatusBarView(Gtk.Box):
         # 选区出现/消失不会再撑大编辑器列的最小宽度（见 info_box 的注释）。
         self.selection_label.set_ellipsize(Pango.EllipsizeMode.END)
         self.selection_label.set_visible(False)
+        self.selection_label.connect('notify::label', self._on_field_text_changed)
+
+        # 右侧项不参与折叠：构建结果与磁盘警告是可操作入口，选区行数是
+        # presenter 控制的瞬时信息。它们的宽度作为折叠判定的固定开销，
+        # 可见性变化时补一次折叠。本视图只改左侧字段可见性，不回环。
+        self._fixed_right_items = (self.disk_warning_button,
+                                   self.build_status_button,
+                                   self.selection_label)
+        for widget in self._fixed_right_items:
+            widget.connect('notify::visible', lambda *_: self.request_reflow())
 
         self.append(self.info_box)
         self.append(self.spacer)
         self.append(self.disk_warning_button)
         self.append(self.build_status_button)
         self.append(self.selection_label)
+
+    # ------- 窄宽度折叠 -------
+
+    def _on_field_text_changed(self, label, _parameter):
+        '''省略/折叠内容的兜底：tooltip 始终给出完整文本（§3.6）。'''
+        label.set_tooltip_text(label.get_label() or None)
+        self.request_reflow()
+
+    @staticmethod
+    def _measure_natural(widget):
+        minimum, natural, _baseline_min, _baseline_nat = widget.measure(
+            Gtk.Orientation.HORIZONTAL, -1)
+        # ellipsize 标签的 natural 是全文宽，minimum 是「…」宽。
+        return max(minimum, natural)
+
+    def _info_total(self, hidden):
+        '''给定隐藏集合时，左侧字段组所需的宽度（含字段间距）。'''
+        widths = [self._measure_natural(label) for label in self._info_labels
+                  if label not in hidden]
+        if not widths:
+            return 0
+        return sum(widths) + self._INFO_SPACING * (len(widths) - 1)
+
+    def _right_total(self):
+        '''当前可见右侧项的宽度。spacer 有 hexpand，项间空隙不额外计。'''
+        return sum(self._measure_natural(widget)
+                   for widget in self._fixed_right_items if widget.get_visible())
+
+    def _compute_hidden(self, available_width):
+        '''纯计算：返回应隐藏的左侧字段集合。行/列永不返回。'''
+        if available_width <= 1:
+            return set()
+        budget = (available_width - self._right_total()
+                  - self._COLLAPSE_SAFETY_MARGIN)
+        hidden = set()
+        for label in self._collapsible:
+            if self._info_total(hidden) <= budget:
+                break
+            hidden.add(label)
+        return hidden
+
+    def reflow_for_width(self, allocated_width):
+        '''按实际分配宽度重算折叠状态。每帧分配都会调用，必须幂等。
+
+        宽度未变时直接返回：measure() 要走 Pango 排版，侧栏开合动画期间本
+        方法每帧进入一次，重复测量白烧主线程（ShortcutsBar 为此缓存按钮
+        宽度，这里用宽度守卫达到同样效果）。文本/可见性变化经
+        request_reflow 显式失效该守卫。'''
+        if allocated_width == self._last_reflow_width:
+            return
+        hidden = self._compute_hidden(allocated_width)
+        for label in self._collapsible:
+            visible = label not in hidden
+            # 只在真的变化时写，避免重复的 visible notify。
+            if label.get_visible() != visible:
+                label.set_visible(visible)
+        self._last_reflow_width = allocated_width
+
+    def request_reflow(self):
+        '''字段文本或右侧项可见性变化后补一次折叠。
+
+        正常折叠在 _StatusbarLayout.do_allocate 里按分配宽度触发，但这些变化
+        不会改变状态栏自身的分配宽度（横向自然宽度为 0），GTK 不会重新分配，
+        折叠状态会过期。用 idle 合并连续变化（拖选时光标逐像素通知）。'''
+        if self._reflow_pending:
+            return
+        self._reflow_pending = True
+        GLib.idle_add(self._reflow_after_change)
+
+    def _reflow_after_change(self):
+        self._reflow_pending = False
+        # 宽度没变也要重算：变的是内容，不是分配。
+        self._last_reflow_width = None
+        allocated_width = self.get_width()
+        if allocated_width > 1:
+            self.reflow_for_width(allocated_width)
+        return False
