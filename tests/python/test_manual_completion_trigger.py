@@ -36,16 +36,31 @@ try:
     import gi
     gi.require_version('Gtk', '4.0')
     gi.require_version('GtkSource', '5')
-    from gi.repository import Gtk, GtkSource
+    from gi.repository import Gdk, Gtk, GtkSource
 
     from setzer.app.latex_db import LaTeXDB
     from setzer.document.autocomplete.autocomplete import Autocomplete
     from setzer.document.autocomplete.autocomplete_controller import (
         AutocompleteController, find_im_context)
 except (ImportError, ValueError) as error:  # 缺 PyGObject / GTK typelib
-    Gtk = GtkSource = LaTeXDB = Autocomplete = AutocompleteController = None
+    Gdk = Gtk = GtkSource = LaTeXDB = Autocomplete = AutocompleteController = None
     find_im_context = None
     _IMPORT_ERROR = error
+
+
+def _display_available():
+    '''GtkSource.View() 之类的控件在无显示环境（CI）里实例化会 SIGSEGV，
+    这类用例必须显式跳过。buffer 类用例不依赖显示，仍照常跑。'''
+    if Gtk is None:
+        return False
+    try:
+        Gtk.init()
+        return Gdk.Display.get_default() is not None
+    except Exception:
+        return False
+
+
+_display_ready = _display_available()
 
 
 _LANGUAGE_SPECS = os.path.join(REPO, 'data', 'resources', 'language-specs')
@@ -260,6 +275,7 @@ class MathModeDetectionTest(unittest.TestCase):
 
 class ImeTrackingTest(unittest.TestCase):
 
+    @unittest.skipUnless(_display_ready, 'needs a GDK display')
     def test_find_im_context_from_source_view(self):
         context = find_im_context(GtkSource.View())
 
