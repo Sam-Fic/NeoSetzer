@@ -20,6 +20,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 
 from setzer.app.service_locator import ServiceLocator
+from setzer.helpers.folder_project import is_beamer_source
 
 
 class ShortcutsBar(object):
@@ -50,7 +51,7 @@ class ShortcutsBar(object):
                 self.document.build_system.connect('build_state', self.on_build_state)
                 self.document.build_system.connect(
                     'latex_interpreter_changed', self.on_latex_interpreter_changed)
-            self.view.rebuild_static_more_menu(self.document)
+            self.view.rebuild_static_more_menu(self.document, self._is_beamer_context())
             # 启动时按当前编译结果初始化错误样式（如会话恢复了一个上次报错的文档）。
             self._refresh_build_log_error_style(self.document)
 
@@ -88,7 +89,7 @@ class ShortcutsBar(object):
                     'latex_interpreter_changed', self.on_latex_interpreter_changed)
             # 「更多 ▸ Document」里的解释器快照按活动文档重建（不再在展开
             # 菜单时换模型——那会把正在显示的 popover 拆掉）。
-            self.view.rebuild_static_more_menu(self.document)
+            self.view.rebuild_static_more_menu(self.document, self._is_beamer_context())
             # 切换文档后立刻按新文档当前的编译结果刷新错误样式。
             # 关键修复：切换到无 error 的文档时，按钮必须退出红色状态，
             # 而不能残留上一个文档（曾有 error）的红色样式——因为切换文档本身
@@ -99,6 +100,22 @@ class ShortcutsBar(object):
 
     def on_root_state_change(self, workspace, state):
         self.update_buttons()
+        # 项目根变化会改变 beamer 判定对象（子文档自身没有 \documentclass）。
+        if self.document is not None:
+            self.view.rebuild_static_more_menu(
+                self.document, self._is_beamer_context())
+
+    def _is_beamer_context(self):
+        '''「更多」里 Beamer 子菜单的显示条件：根文档的文档类是 beamer。
+
+        判定对象取无副作用的 root-or-active 链（显式项目根优先，否则活跃
+        LaTeX 文档），不打开任何文件。取不到 LaTeX 上下文时保守返回 True，
+        让非 beamer 误藏只可能发生在判定明确失败之外的场景。
+        '''
+        target = self.workspace.get_root_or_active_latex_document()
+        if target is None:
+            return True
+        return is_beamer_source(target.get_all_text())
 
     def on_latex_toolchain_ready(self, workspace, document):
         '''延迟挂接的工具链就绪：若正是当前跟踪的文档，按其（恢复出的）
@@ -116,7 +133,7 @@ class ShortcutsBar(object):
         build_system 的 add_change_code 以无参数形式回调（见
         setzer/helpers/observable.py），因此这里只能取 *args 忽略实参。'''
         if self.document is not None:
-            self.view.rebuild_static_more_menu(self.document)
+            self.view.rebuild_static_more_menu(self.document, self._is_beamer_context())
 
     def update_buttons(self, workspace=None, parameter=None):
         if self.document == None: return

@@ -11,7 +11,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from setzer.helpers.folder_project import find_main_documents
+from setzer.helpers.folder_project import find_main_documents, is_beamer_source
 
 
 def write(directory, name, text):
@@ -84,6 +84,28 @@ class FindMainDocumentsTest(unittest.TestCase):
     def test_missing_folder_is_safe(self):
         self.assertEqual(
             find_main_documents(os.path.join(self.folder, 'missing')), [])
+
+
+class IsBeamerSourceTest(unittest.TestCase):
+
+    def test_plain_beamer(self):
+        self.assertTrue(is_beamer_source(
+            '\\documentclass{beamer}\n\\begin{document}\n\\end{document}\n'))
+
+    def test_option_class_list(self):
+        self.assertTrue(is_beamer_source('\\documentclass[12pt]{beamer,handout}\n'))
+
+    def test_article_is_not_beamer(self):
+        self.assertFalse(is_beamer_source('\\documentclass{article}\n'))
+
+    def test_commented_beamer_does_not_count(self):
+        # 模板里常见的注释备选行，不能把 article 文档误判成 beamer。
+        self.assertFalse(is_beamer_source(
+            '% \documentclass{beamer}\n\\documentclass{article}\n'))
+
+    def test_no_documentclass_returns_false(self):
+        self.assertFalse(is_beamer_source('\\chapter{One}\n'))
+        self.assertFalse(is_beamer_source(''))
 
 
 if __name__ == '__main__':

@@ -63,6 +63,19 @@ def _documentclass(document):
     return None
 
 
+def is_beamer_source(document):
+    '''文本的首个真实 ``\\documentclass`` 类名是否含 beamer。
+
+    支持逗号分隔类名列表（``{beamer,12pt}``）；无 ``\\documentclass``
+    （如 subfile 子文档）返回 False。注释掉的类声明不算（模板里常有
+    ``% \\documentclass{beamer}`` 的备选行）。
+    '''
+    class_name = _documentclass(document)
+    if class_name is None:
+        return False
+    return 'beamer' in [name.strip().casefold() for name in class_name.split(',')]
+
+
 def _score(path, folder_name, class_name):
     score = 0
     # A same-named file is the convention most editors and templates follow.

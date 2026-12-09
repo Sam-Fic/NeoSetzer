@@ -533,7 +533,7 @@ class ShortcutsBar(Gtk.Box):
             'insert-object-symbolic', _('Objects'), ObjectMenu())
         self._add_left_button(self.object_button)
 
-    def rebuild_static_more_menu(self, document=None):
+    def rebuild_static_more_menu(self, document=None, is_beamer=True):
         '''重建「更多」的第二段：低频插入子菜单。
 
         为什么不在展开时重建：Gio.Menu 模型是构建那一刻的快照，菜单里的
@@ -557,13 +557,16 @@ class ShortcutsBar(Gtk.Box):
         # \begin{...} 之类的命令写进别的格式里。此时静态段留空，控制器同时
         # 把「更多」按钮隐藏（update_buttons），栏上只剩查找与构建日志。
         if document is None or document.is_latex_document():
-            builders = (
-                (_('Document'), DocumentMenu(interpreter_info=interpreter_info)),
-                (_('Beamer'), BeamerMenu()),
+            builders = [(_('Document'), DocumentMenu(interpreter_info=interpreter_info))]
+            # beamer 片段只对 \documentclass{beamer} 的文档有意义（issue #10）；
+            # 判定不到文档类时调用方保守传 True，宁可多显示不误藏。
+            if is_beamer:
+                builders.append((_('Beamer'), BeamerMenu()))
+            builders.extend((
                 (_('Text'), TextMenu()),
                 (_('Math'), MathMenu()),
                 (_('Quotes'), QuotesMenu()),
-            )
+            ))
             for label, builder in builders:
                 builder.finalize()
                 self._static_model.append_submenu(label, builder.model)
