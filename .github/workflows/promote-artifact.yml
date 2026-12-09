@@ -1,6 +1,10 @@
 ---
 name: Promote build artifact to release
 
+# 手工把某次成功构建产出的制品提升到现有 Release。工作流输入来自人工，
+# 因此每一步都必须自行校验来源：只接受本仓库的受信任构建工作流、成功的
+# run、与 Release tag 指向同一 commit 的 run，以及摘要匹配的制品。
+
 on:
   workflow_dispatch:
     inputs:
@@ -25,22 +29,97 @@ jobs:
   promote:
     name: Upload verified artifact to release
     runs-on: ubuntu-24.04
+    # 若仓库为该 environment 配置了审批/分支策略，会在这里生效。
+    environment: release
+    timeout-minutes: 20
 
     steps:
-      - name: Download the selected artifact
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-        with:
-          name: ${{ inputs.artifact_name }}
-          path: release-asset
-          run-id: ${{ inputs.run_id }}
-          github-token: ${{ github.token }}
+      - name: Download and verify the selected artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+          ARTIFACT_NAME: ${{ inputs.artifact_name }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
 
-      - name: Verify and upload the release asset
+          # 输入先做形状校验，避免把任意字符串拼进 API 路径或文件路径。
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          [[ "$RELEASE_TAG" =~ ^v[0-9A-Za-z._-]+$ ]]
+          [[ "$ARTIFACT_NAME" =~ ^[A-Za-z0-9._+-]+$ ]]
+
+          # 1) 源 run 必须来自本仓库的受信任构建工作流，且已成功完成。
+          run_json=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID")
+          run_repo=$(jq -r '.head_repository.full_name // ""' <<<"$run_json")
+          run_status=$(jq -r '.status' <<<"$run_json")
+          run_conclusion=$(jq -r '.conclusion // ""' <<<"$run_json")
+          run_event=$(jq -r '.event' <<<"$run_json")
+          run_path=$(jq -r '.path' <<<"$run_json")
+          run_sha=$(jq -r '.head_sha' <<<"$run_json")
+
+          [ "$run_repo" = "$GITHUB_REPOSITORY" ]
+          [ "$run_status" = "completed" ]
+          [ "$run_conclusion" = "success" ]
+          [ "$run_event" = "push" ]
+          case "$run_path" in
+            .github/workflows/build-deb.yml|\
+            .github/workflows/build-flatpak.yml|\
+            .github/workflows/build-macos.yml|\
+            .github/workflows/build-windows.yml) ;;
+            *)
+              echo "Refusing artifact from untrusted workflow: $run_path" >&2
+              exit 1
+              ;;
+          esac
+
+          # 2) Release tag 必须真实存在，且其 commit 就是产出该制品的那次提交。
+          tag_json=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG")
+          tag_sha=$(jq -r '.object.sha' <<<"$tag_json")
+          tag_type=$(jq -r '.object.type' <<<"$tag_json")
+          if [ "$tag_type" = "tag" ]; then
+            # annotated tag：解引用到它指向的 commit。
+            tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$tag_sha" \
+              | jq -r '.object.sha')
+          fi
+          [ "$tag_sha" = "$run_sha" ] || {
+            echo "Tag $RELEASE_TAG does not point at the artifact's source commit" >&2
+            exit 1
+          }
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null
+
+          # 3) 制品必须存在、未过期，并按 API 报告的 sha256 摘要校验下载内容。
+          artifacts_json=$(gh api \
+            "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?per_page=100")
+          artifact_id=$(jq -r --arg name "$ARTIFACT_NAME" \
+            '[.artifacts[] | select(.name == $name)][0].id // ""' \
+            <<<"$artifacts_json")
+          [ -n "$artifact_id" ]
+          expired=$(jq -r --argjson id "$artifact_id" \
+            '.artifacts[] | select(.id == $id) | .expired' <<<"$artifacts_json")
+          digest=$(jq -r --argjson id "$artifact_id" \
+            '.artifacts[] | select(.id == $id) | .digest // ""' <<<"$artifacts_json")
+          [ "$expired" = "false" ]
+          [ -n "$digest" ]
+
+          mkdir -p release-asset
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact_id/zip" \
+            > artifact.zip
+          actual="sha256:$(sha256sum artifact.zip | cut -d' ' -f1)"
+          [ "$actual" = "$digest" ] || {
+            echo "Artifact digest mismatch: expected $digest, got $actual" >&2
+            exit 1
+          }
+          unzip -o artifact.zip -d release-asset
+          test -f "release-asset/$ARTIFACT_NAME"
+
+      - name: Upload the verified asset
         env:
           GH_TOKEN: ${{ github.token }}
           ARTIFACT_NAME: ${{ inputs.artifact_name }}
           RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
-          test -f "release-asset/$ARTIFACT_NAME"
-          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null
-          gh release upload "$RELEASE_TAG" "release-asset/$ARTIFACT_NAME" --repo "$GITHUB_REPOSITORY" --clobber
+          set -euo pipefail
+          # 不带 --clobber：Release 上已有同名资产时宁可失败，也不静默覆盖
+          # 已发布的文件。
+          gh release upload "$RELEASE_TAG" "release-asset/$ARTIFACT_NAME" \
+            --repo "$GITHUB_REPOSITORY"
