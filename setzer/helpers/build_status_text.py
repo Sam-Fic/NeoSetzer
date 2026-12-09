@@ -15,7 +15,8 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>
 
-'''状态栏构建结果文本的纯逻辑格式化（gi-free，可单测）。
+'''构建结果的纯逻辑（gi-free，可单测）：状态栏/摘要条文本格式化，以及
+「是否干净构建」判定（状态栏据此隐藏指示）。
 
 翻译在调用时经 builtins._ / builtins.ngettext 解析（由 setzer.in 启动
 时注入）；单元测试环境无注入时回退原文与英文复数规则，与
@@ -38,11 +39,20 @@ def _ngettext(singular, plural, n):
     return singular if n == 1 else plural
 
 
+def is_clean_build(error_count, warning_count):
+    '''0 错误 0 警告 = 干净构建。
+
+    两处口径必须一致：format_build_status 据此给成功文案，状态栏据此决定
+    要不要显示指示（成功已由 PDF 换页、预览栏自动展开与 Log 按钮不变红
+    表达，状态栏再写一行成功纯属重复）。badbox 不计入状态栏，故这里也不看。'''
+    return error_count <= 0 and warning_count <= 0
+
+
 def format_build_status(error_count, warning_count):
     '''最近一次构建的结果文本。0 错误 0 警告视为构建成功；否则按
     "N error(s), M warning(s)" 列出非零项（badbox 不计入状态栏，
     在构建日志中查看）。'''
-    if error_count <= 0 and warning_count <= 0:
+    if is_clean_build(error_count, warning_count):
         return _('Build succeeded')
     parts = []
     if error_count > 0:

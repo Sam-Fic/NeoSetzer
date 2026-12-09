@@ -29,7 +29,7 @@ DocumentView 在 Gtk.Stack 中切换时，对应文档的状态栏自然可见�
 '''
 
 import setzer.document.statusbar.statusbar_viewgtk as statusbar_view
-from setzer.helpers.build_status_text import format_build_status
+from setzer.helpers.build_status_text import format_build_status, is_clean_build
 from setzer.settings.document_settings import DocumentSettings
 from setzer.app.ui_zoom import UIZoomManager
 
@@ -183,14 +183,27 @@ class StatusBar(object):
 
     def update_build_status_field(self):
         '''构建结果指示（纯文本）：根文档最近一次构建的错误/警告数，
-        与构建日志弹窗数字一致。尚未构建过时隐藏按钮。'''
+        与构建日志弹窗数字一致。未构建过、以及 0 错误 0 警告的干净构建
+        都隐藏按钮。
+
+        隐藏成功态：成功已由 PDF 换页、预览栏首次成功后自动展开、Log
+        按钮不变红表达，状态栏再写一行 "Build succeeded" 是重复信息，还要
+        在窄宽度下占掉一个常驻字段。
+        保留警告计数：这是警告唯一的常驻出口——Log 按钮只认错误，peek
+        摘要条会在下一次构建不命中自动弹出阈值时被收掉（build_log_states.py，
+        阈值 mode 决定警告能否续命），行内琥珀底一打字就清空。'''
         document = self._build_log.document if self._build_log is not None else None
         if document is None or not document.build_system.document_has_been_built:
             self.view.build_status_button.set_visible(False)
             return
         data = document.build_system.build_log_data
+        error_count = data['error_count']
+        warning_count = data['warning_count']
+        if is_clean_build(error_count, warning_count):
+            self.view.build_status_button.set_visible(False)
+            return
         self.view.build_status_label.set_text(
-            format_build_status(data['error_count'], data['warning_count']))
+            format_build_status(error_count, warning_count))
         self.view.build_status_button.set_visible(True)
 
     def on_build_status_clicked(self, button):
