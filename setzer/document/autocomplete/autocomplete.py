@@ -57,7 +57,8 @@ _CITE_OPTARG_REGEX = re.compile(
                      sorted(LaTeXDB.dynamic_commands['citations'], key=len, reverse=True))
     + r')\[[^\]\n]*\]\{[^\s{}%\[\]\\]*\Z')
 
-# math mode 检测：光标前奇数个未转义 $ 视为 math mode。
+# math mode 回退检测：仅在 GtkSource 语法类不可用（无 language/旧绑定）时使用，
+# 数光标前奇数个未转义 $。主路径见 Autocomplete._cursor_in_math_mode。
 def _is_in_math_mode(text_before_cursor):
     count = 0
     i = 0
@@ -154,6 +155,8 @@ class Autocomplete(object):
         if self._update_suggestions_idle_id is not None:
             GLib.source_remove(self._update_suggestions_idle_id)
             self._update_suggestions_idle_id = None
+        if self.controller is not None:
+            self.controller.shutdown()
 
     def on_settings_changed(self, settings, parameter):
         section, item, value = parameter
@@ -287,12 +290,51 @@ class Autocomplete(object):
             self.is_active = True
             self.update_suggestions()
         # math mode 内输入单个字母：以该字母为前缀补全 onlymath 命令（希腊字母等）。
-        elif _is_in_math_mode(line_before_cursor) and len(line_before_cursor) > 0 and line_before_cursor[-1].isalpha():
+        elif self._cursor_in_math_mode(insert_iter) and len(line_before_cursor) > 0 and line_before_cursor[-1].isalpha():
             self.context = 'math'
             self.current_word_offset = insert_iter.get_offset() - 1
             self.is_active = True
             self.update_suggestions()
         self.widget.queue_draw()
+
+    def _cursor_in_math_mode(self, text_iter):
+        '''判断 text_iter（通常为光标）是否位于数学区。
+
+        主路径用 GtkSource 语法 context class 'math'：latex.lang 给
+        $...$、$$...$$、\\(...\\)、\\[...\\]、equation 等环境都打了 math 类，
+        并天然排除 \\$、注释与 verbatim。语法引擎不可用（buffer 无 language /
+        旧绑定）时回退到旧的单行 $ 奇偶判断。
+        '''
+        buffer = self.source_buffer
+        try:
+            language = buffer.get_language()
+        except AttributeError:
+            language = None
+
+        if language is not None:
+            try:
+                _, line_start = buffer.get_iter_at_line(text_iter.get_line())
+                line_end = line_start.copy()
+                if not line_end.ends_line():
+                    line_end.forward_to_line_end()
+                buffer.ensure_highlight(line_start, line_end)
+                if buffer.iter_has_context_class(text_iter, 'math'):
+                    return True
+                if not text_iter.ends_line():
+                    return False
+                # 行末的 iter 没有字符可归属，class 恒为空；正敲数学区最后一个
+                # 字符时光标就在这里，改问前一个字符（与 document_controller
+                # 的 _has_syntax_class 同一套回退）。
+                previous = text_iter.copy()
+                if previous.get_offset() == 0:
+                    return False
+                previous.backward_char()
+                return buffer.iter_has_context_class(previous, 'math')
+            except (AttributeError, TypeError):
+                pass
+
+        line_before_cursor = self.document.get_line(text_iter.get_line())[:text_iter.get_line_offset()]
+        return _is_in_math_mode(line_before_cursor)
 
     def deactivate_if_necessary(self):
         # Deactivates autocomplete if certain invariants don't hold
@@ -356,9 +398,13 @@ class Autocomplete(object):
             except SnippetStoreError:
                 # Keep completion usable and retry after a transient stat failure.
                 snippet_revision = object()
+        # LaTeXDB.data_revision 覆盖跨文档 label/bibitem 变化：查询词未变时
+        # 也会在本次 update_suggestions 重算动态提案（刷新时机仍由按键/光标
+        # 触发，不做主动推送）。
         cache_key = (self.current_word, self.last_tabbed_item, self.context,
                      snippet_revision, self._manual_completion,
-                     self.snippet_completion_mode)
+                     self.snippet_completion_mode, self.db_error,
+                     LaTeXDB.data_revision)
         if cache_key != self._last_suggestions_key:
             self._last_suggestions_key = cache_key
             if self.context == 'begin':
@@ -377,10 +423,12 @@ class Autocomplete(object):
                 preamble_end = self._get_preamble_end()
                 if preamble_end is not None and insert_iter.get_offset() > preamble_end:
                     # 优先用 LaTeXDB 预计算的 _preamble_only 布尔；对未预计算的
-                    # 动态项回退到基础名提取（保持报告 #7 行为不变）。
+                    # 动态项回退到基础名提取（保持报告 #7 行为不变）。用户片段
+                    # 的触发词可能恰好与 preamble 命令同名（如 use），不能误隐藏。
                     self.items = [it for it in self.items
-                                  if not it.get('_preamble_only', False)
-                                  and _cmd_base(it.get('command', '')) not in _PREAMBLE_ONLY]
+                                  if it.get('is_snippet', False) or
+                                  (not it.get('_preamble_only', False)
+                                   and _cmd_base(it.get('command', '')) not in _PREAMBLE_ONLY)]
             # items 集合可能已变，重置选中项到首项（与原行为一致）。
             if len(self.items) > 0:
                 self.first_item_index = 0
@@ -736,7 +784,11 @@ class Autocomplete(object):
     def match_current_command_with_buffer(self):
         command = self.items[self.selected_item_index]['command']
         regex = re.escape(command)
-        regex = regex.replace('•', r'\{(?:[^\{\}\(\)\[\]])*\}')
+        # 提案里的 • 是参数占位符，已由花括号/方括号/尖括号包住（\section{•}、
+        # \begin{figure}<•>、\Big(•\Big)）；替换成「不含括号的内容」即可匹配
+        # 用户已输入的实参。旧实现再包一层 \{(...)\} 会要求 {{...}} 双层花括号，
+        # 导致「缓冲区里已是完整命令」的接受路径永远匹配不到。
+        regex = regex.replace('•', r'[^\{\}\(\)\[\]<>]*')
         matching_result = re.match(regex, self.document.get_line_after_offset(self.current_word_offset))
         if matching_result:
             return (self.current_word_offset, self.current_word_offset + matching_result.end())
@@ -749,15 +801,21 @@ class Autocomplete(object):
         self.document.scroll_cursor_onscreen()
 
     def replace_current_word_in_buffer(self, text, select_dot_and_scroll):
-        start_iter = self.source_buffer.get_iter_at_offset(self.current_word_offset)
+        # 先记下偏移：下面的 delete 会让缓冲区同步发出 changed /
+        # notify::cursor-position，on_cursor_position_change 可能因此判定
+        # 「光标回到词起点」并调用 deactivate()，把 current_word_offset 置 None。
+        # 之后再读 self.current_word_offset 会拿 None 调 get_iter_at_offset 崩溃
+        #（见崩溃报告：Argument 2 does not allow None as a value）。
+        word_offset = self.current_word_offset
+        start_iter = self.source_buffer.get_iter_at_offset(word_offset)
 
-        # 手动补全 / math mode 补全时用户输入的是普通单词（al、a），提案
-        # （\alpha）却带反斜杠：两者不是「同一前缀」关系，按后缀追加会得到
-        # alpha / allpha 这类缺反斜杠或重复字符的残文（issue #16）。带反斜杠
-        # 的输入仍走原有后缀追加，避免破坏 \begin{...}、cite 等既有路径。
+        # 提案不一定是「已输入单词 + 后缀」的关系：手动补全时用户输入的是普通
+        # 单词（al）而提案带反斜杠（\alpha），模糊兜底命中的提案（\sction →
+        # \section{•}）更是逐字对不上。此时按后缀追加会得到 allpha / \sctionn
+        # 这类残文（issue #16），必须整体替换已输入的单词。只有提案确实以已
+        # 输入单词开头时才追加后缀，保留 \begin{...}、cite 等既有路径。
         typed_word = self.current_word or ''
-        replace_typed_word = (text.startswith('\\') and
-                              not typed_word.startswith('\\'))
+        replace_typed_word = not text.startswith(typed_word)
         if not replace_typed_word:
             text = text[len(typed_word):]
         text = self.document.replace_tabs_with_spaces_if_set(text)
@@ -774,12 +832,12 @@ class Autocomplete(object):
             try:
                 if replace_typed_word and typed_word:
                     # 删除已输入的普通单词后插入完整命令。不能复用 start_iter：
-                    # delete 会让既有迭代器失效，插入位置用偏移重新取。
+                    # delete 会让既有迭代器失效，插入位置用事先记下的偏移重新取。
                     insert_iter = self.source_buffer.get_iter_at_mark(
                         self.source_buffer.get_insert())
                     self.source_buffer.delete(start_iter, insert_iter)
                     self.source_buffer.insert(
-                        self.source_buffer.get_iter_at_offset(self.current_word_offset),
+                        self.source_buffer.get_iter_at_offset(word_offset),
                         text)
                 else:
                     self.source_buffer.insert_at_cursor(text)

@@ -264,11 +264,20 @@ class AutocompleteWidgetView(Gtk.ListBox):
         if model.current_word is None or si is None or fi is None or (total == 0 and not db_error):
             return
 
-        offset = len(model.current_word)
         selected_row = None
         for i, item in enumerate(model.items[fi:fi + 5]):
-            command_text = '<b>' + GLib.markup_escape_text(item['command'][:offset]) + '</b>'
-            command_text += GLib.markup_escape_text(item['command'][offset:])
+            # 加粗「已输入部分」：命令确实以当前单词开头时按长度；手动补全输入
+            # 的是不带反斜杠的普通单词（al → \alpha）时补上反斜杠再算；模糊命中
+            # （输入与命令不是前缀关系）则不加粗，避免把无关字符标成已输入。
+            command = item['command']
+            if command.startswith(model.current_word):
+                highlight_len = len(model.current_word)
+            elif command.startswith('\\' + model.current_word):
+                highlight_len = len(model.current_word) + 1
+            else:
+                highlight_len = 0
+            command_text = '<b>' + GLib.markup_escape_text(command[:highlight_len]) + '</b>'
+            command_text += GLib.markup_escape_text(command[highlight_len:])
 
             dotlabels = [d for d in item['dotlabels'].split('###') if d]
             for dotlabel in dotlabels:

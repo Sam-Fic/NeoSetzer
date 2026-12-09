@@ -62,6 +62,14 @@ class LaTeXDB():
     # 补全会降级为空列表。autocomplete 据此在补全弹窗显示提示行，避免
     # "补全静默不工作"的问题（UX 报告 #8）。
     last_parse_error = None
+    # labels/bibitems 数据版本号：每次解析或文件集合变化时递增，供 autocomplete
+    # 的 suggestions 缓存失效使用。其它文档新增/删除 label/bibitem 后，即使当前
+    # 查询词未变，缓存键里的版本号变化也会在下一次 update_suggestions 时重算。
+    data_revision = 0
+
+    @staticmethod
+    def _bump_data_revision():
+        LaTeXDB.data_revision += 1
 
     # 常用 LaTeX 环境名，用于 \begin{...} 上下文补全（报告 #7）。自包含、
     # 无需解析文档；命令补全弹窗里输入 \begin{ 后即列出这些环境，选中自动
@@ -374,6 +382,11 @@ class LaTeXDB():
                     LaTeXDB.parse_bibtex_file(filename)
                 LaTeXDB.files[filename]['last_parse'] = st.st_mtime
 
+        # 文件集合本身变化（新增/移除文档、include/bibliography 改动）也会改变
+        # 动态 label/bibitem 集合，即使没有走到 parse_*；统一递增一次版本号。
+        # 解析函数内部也会递增，重复递增无害（只用于缓存失效）。
+        LaTeXDB._bump_data_revision()
+
     @staticmethod
     def get_file_dict(filename):
         if filename in LaTeXDB.files:
@@ -397,6 +410,7 @@ class LaTeXDB():
 
         LaTeXDB.files[pathname]['bibitems'] = bibitems
         LaTeXDB.files[pathname]['labels'] = labels
+        LaTeXDB._bump_data_revision()
 
     def parse_bibtex_file(pathname):
         if pathname not in LaTeXDB.files:
@@ -410,6 +424,7 @@ class LaTeXDB():
             bibitems.add(match.group(2))
 
         LaTeXDB.files[pathname]['bibitems'] = bibitems
+        LaTeXDB._bump_data_revision()
 
     def get_languages_dict():
         if LaTeXDB.languages_dict == None:

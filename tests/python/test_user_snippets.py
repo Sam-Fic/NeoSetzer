@@ -508,6 +508,7 @@ class AutocompleteSnippetRevisionTest(unittest.TestCase):
         self.latex_item = {'command': '\\static', '_preamble_only': False}
         self.latex_db = SimpleNamespace(
             last_parse_error=None,
+            data_revision=0,
             get_items=Mock(return_value=[self.latex_item]),
             get_environment_items=Mock(return_value=[{'command': '\\begin{example}'}]))
         namespace = {'LaTeXDB': self.latex_db, 'SnippetStoreError': SnippetStoreError}

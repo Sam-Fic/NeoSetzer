@@ -24,7 +24,9 @@ r'''手动触发补全（Ctrl+Space）在普通单词前缀上的替换行为（
 
 import os
 import sys
+import tempfile
 import unittest
+from types import SimpleNamespace
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, REPO)
@@ -33,17 +35,45 @@ _IMPORT_ERROR = None
 try:
     import gi
     gi.require_version('Gtk', '4.0')
-    from gi.repository import Gtk
+    gi.require_version('GtkSource', '5')
+    from gi.repository import Gtk, GtkSource
 
+    from setzer.app.latex_db import LaTeXDB
     from setzer.document.autocomplete.autocomplete import Autocomplete
+    from setzer.document.autocomplete.autocomplete_controller import (
+        AutocompleteController, find_im_context)
 except (ImportError, ValueError) as error:  # 缺 PyGObject / GTK typelib
-    Gtk = Autocomplete = None
+    Gtk = GtkSource = LaTeXDB = Autocomplete = AutocompleteController = None
+    find_im_context = None
     _IMPORT_ERROR = error
+
+
+_LANGUAGE_SPECS = os.path.join(REPO, 'data', 'resources', 'language-specs')
 
 
 def setUpModule():
     if Autocomplete is None:
         raise unittest.SkipTest('PyGObject/GTK unavailable: %s' % _IMPORT_ERROR)
+    # 项目 latex.lang 里才有 math context class；必须在任何 get_language('latex')
+    # 之前把项目 language-specs 放到搜索路径最前面。
+    manager = GtkSource.LanguageManager.get_default()
+    search_path = list(manager.get_search_path())
+    if _LANGUAGE_SPECS not in search_path:
+        manager.set_search_path([_LANGUAGE_SPECS] + search_path)
+
+
+def math_buffer(text):
+    r'''构造一个带 latex 语法高亮的 buffer，供数学模式判断测试使用。'''
+    manager = GtkSource.LanguageManager.get_default()
+    language = manager.get_language('latex')
+    if language is None:
+        raise unittest.SkipTest('latex language spec unavailable')
+    buffer = GtkSource.Buffer()
+    buffer.set_language(language)
+    buffer.set_highlight_syntax(True)
+    buffer.set_text(text)
+    buffer.ensure_highlight(buffer.get_start_iter(), buffer.get_end_iter())
+    return buffer
 
 
 class _FakeDocument(object):
@@ -55,6 +85,13 @@ class _FakeDocument(object):
 
     def get_line_after_offset(self, offset):
         start = self.source_buffer.get_iter_at_offset(offset)
+        end = start.copy()
+        if not end.ends_line():
+            end.forward_to_line_end()
+        return self.source_buffer.get_text(start, end, False)
+
+    def get_line(self, line):
+        start = self.source_buffer.get_iter_at_line(line)
         end = start.copy()
         if not end.ends_line():
             end.forward_to_line_end()
@@ -112,6 +149,54 @@ class ReplacePlainWordTest(unittest.TestCase):
 
         self.assertEqual(buffer_text(buffer), '\\alpha')
 
+    def test_fuzzy_proposal_replaces_typed_word(self):
+        r'''模糊兜底提案与输入不是前缀关系（\sction → \section{•}）时不能追加后缀。'''
+        ac, buffer = make_autocomplete('\\sction', 7, 0, '\\sction')
+
+        ac.replace_current_word_in_buffer('\\section{•}', select_dot_and_scroll=False)
+
+        self.assertEqual(buffer_text(buffer), '\\section{•}')
+
+    def test_deactivation_during_delete_does_not_crash(self):
+        r'''删除已输入单词时缓冲区同步触发 changed/cursor-position，可能
+        触发 deactivate() 把 current_word_offset 置 None；替换逻辑必须用
+        事先记下的偏移，否则 get_iter_at_offset(None) 直接崩溃。'''
+        ac, buffer = make_autocomplete('al', 2, 0, 'al')
+        ac.widget = SimpleNamespace(queue_draw=lambda: None)
+        ac._update_suggestions_idle_id = None
+        ac._last_suggestions_key = None
+        buffer.connect('changed', lambda buf: ac.deactivate())
+
+        ac.replace_current_word_in_buffer('\\alpha', select_dot_and_scroll=False)
+
+        self.assertEqual(buffer_text(buffer), '\\alpha')
+        self.assertFalse(ac.is_active)
+
+
+class MatchCommandWithBufferTest(unittest.TestCase):
+    r'''缓冲区已含完整命令时的接受路径（• 占位符 → 已输入实参）。'''
+
+    def _match(self, buffer_text_input, command, cursor_offset):
+        ac, buffer = make_autocomplete(buffer_text_input, cursor_offset, 0, '')
+        ac.items = [{'command': command}]
+        ac.selected_item_index = 0
+        return ac.match_current_command_with_buffer()
+
+    def test_brace_placeholder_matches_typed_argument(self):
+        match = self._match('\\section{Intro}', '\\section{•}', 15)
+
+        self.assertEqual(match, (0, 15))
+
+    def test_bare_placeholder_matches_typed_argument(self):
+        match = self._match('\\Big(x\\Big)', '\\Big(•\\Big)', 11)
+
+        self.assertEqual(match, (0, 11))
+
+    def test_environment_placeholder_matches_typed_name(self):
+        match = self._match('\\begin{figure}', '\\begin{•}', 14)
+
+        self.assertEqual(match, (0, 14))
+
 
 class EnvironmentFromPlainWordTest(unittest.TestCase):
 
@@ -138,6 +223,90 @@ class EnvironmentFromPlainWordTest(unittest.TestCase):
 
         self.assertEqual(buffer_text(buffer),
                          '\\begin{array}\n\t•\n\\end{array}')
+
+
+class MathModeDetectionTest(unittest.TestCase):
+    r'''数学模式判断改以 GtkSource 的 math context class 为准（回退 $ 奇偶）。'''
+
+    def _in_math(self, text, offset):
+        buffer = math_buffer(text)
+        autocomplete = Autocomplete.__new__(Autocomplete)
+        autocomplete.source_buffer = buffer
+        autocomplete.document = _FakeDocument(buffer)
+        return autocomplete._cursor_in_math_mode(buffer.get_iter_at_offset(offset))
+
+    def test_inline_math(self):
+        self.assertTrue(self._in_math('$a$', 1))
+
+    def test_display_math(self):
+        self.assertTrue(self._in_math('$$a$$', 2))
+
+    def test_display_math_at_line_end(self):
+        self.assertTrue(self._in_math('$$a', 3))
+
+    def test_bracket_math(self):
+        self.assertTrue(self._in_math('\\[a\\]', 2))
+        self.assertTrue(self._in_math('\\(a\\)', 2))
+
+    def test_equation_environment(self):
+        self.assertTrue(self._in_math('\\begin{equation}a\\end{equation}', 16))
+
+    def test_escaped_dollar_is_not_math(self):
+        self.assertFalse(self._in_math('\\$a', 2))
+
+    def test_verbatim_is_not_math(self):
+        self.assertFalse(self._in_math('\\begin{verbatim}a\\end{verbatim}', 19))
+
+
+class ImeTrackingTest(unittest.TestCase):
+
+    def test_find_im_context_from_source_view(self):
+        context = find_im_context(GtkSource.View())
+
+        self.assertIsNotNone(context)
+        self.assertIsInstance(context, Gtk.IMContext)
+
+    def test_preedit_signals_toggle_composing(self):
+        controller = AutocompleteController.__new__(AutocompleteController)
+        controller._ime_composing = False
+
+        controller._on_im_preedit_start(None)
+        self.assertTrue(controller.ime_composing)
+
+        controller._on_im_preedit_end(None)
+        self.assertFalse(controller.ime_composing)
+
+
+class DataRevisionTest(unittest.TestCase):
+
+    def setUp(self):
+        self.saved_files = LaTeXDB.files
+        LaTeXDB.files = {}
+
+    def tearDown(self):
+        LaTeXDB.files = self.saved_files
+
+    def test_bump_increments(self):
+        before = LaTeXDB.data_revision
+
+        LaTeXDB._bump_data_revision()
+
+        self.assertEqual(LaTeXDB.data_revision, before + 1)
+
+    def test_parse_latex_file_bumps_revision(self):
+        handle, path = tempfile.mkstemp(suffix='.tex', dir='/tmp')
+        os.close(handle)
+        try:
+            with open(path, 'w', encoding='utf-8') as file:
+                file.write('\\label{sec:one}\n')
+            before = LaTeXDB.data_revision
+
+            LaTeXDB.parse_latex_file(path)
+
+            self.assertGreater(LaTeXDB.data_revision, before)
+            self.assertIn('sec:one', LaTeXDB.files[path]['labels'])
+        finally:
+            os.unlink(path)
 
 
 if __name__ == '__main__':

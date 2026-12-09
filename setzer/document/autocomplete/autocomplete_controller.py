@@ -45,6 +45,37 @@ _NAV_KEY_SETTINGS = {
 }
 
 
+def find_im_context(source_view):
+    '''从视图内部控制器取出系统输入法 IMContext。
+
+    GTK4 的 Gtk.TextView/GtkSource.View 没有公开 get_im_context()，也没有
+    可读的 im-context 属性；但它在构造时挂了一个 Gtk.EventControllerKey，
+    并通过 gtk_event_controller_key_set_im_context() 关联系统输入法。
+    这里用 observe_controllers() 枚举，取第一个带 IMContext 的按键控制器
+    （GtkSource.View 内部另有一个不带 IMContext 的 CAPTURE 控制器，需跳过）。
+
+    取不到（旧绑定/非 GTK4）时返回 None，调用方保持降级行为。
+    '''
+    try:
+        controllers = source_view.observe_controllers()
+    except AttributeError:
+        return None
+    for index in range(controllers.get_n_items()):
+        controller = controllers.get_item(index)
+        if not isinstance(controller, Gtk.EventControllerKey):
+            continue
+        getter = getattr(controller, 'get_im_context', None)
+        if getter is None:
+            continue
+        try:
+            im_context = getter()
+        except (TypeError, AttributeError):
+            continue
+        if im_context is not None:
+            return im_context
+    return None
+
+
 class AutocompleteController(object):
 
     def __init__(self, autocomplete, document):
@@ -63,24 +94,19 @@ class AutocompleteController(object):
         key_controller.connect('key-pressed', self.on_keypress)
         key_controller.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
         self.document.view.source_view.add_controller(key_controller)
+        self._key_controller = key_controller
 
-        # 监听输入法组字信号：preedit-start/end 标记是否正在组字。
-        # 注意：GTK4 的 Gtk.TextView/GtkSource.View 已移除 get_im_context()，
-        # 也没有公开可读的 im-context 属性，其内部 IMContext 无法被外部取得，
-        # 因此 preedit 信号无法可靠挂接。这里做降级：尽量尝试获取（兼容旧绑定 /
-        # 未来暴露），获取不到则跳过组字跟踪（_ime_composing 恒为 False），
-        # 不影响补全主功能，仅 IME 组字期间的 Ctrl+Space 闸门失效（报告 #6/A）。
-        im_context = None
-        try:
-            im_context = self.document.view.source_view.get_im_context()
-        except AttributeError:
-            try:
-                im_context = self.document.view.source_view.get_property('im-context')
-            except (AttributeError, TypeError):
-                im_context = None
-        if im_context is not None:
-            im_context.connect('preedit-start', self._on_im_preedit_start)
-            im_context.connect('preedit-end', self._on_im_preedit_end)
+        # 监听输入法组字信号：preedit-start/end 标记是否正在组字。组字期间
+        # 触发键与导航键都让给输入法（报告 #6/A）。IMContext 从 GtkSourceView
+        # 内部的 EventControllerKey 取得；取不到时降级为不跟踪组字，不影响
+        # 补全主功能，仅组字期间的按键闸门失效。
+        self._im_context = find_im_context(self.document.view.source_view)
+        self._im_preedit_handler_ids = []
+        if self._im_context is not None:
+            self._im_preedit_handler_ids = [
+                self._im_context.connect('preedit-start', self._on_im_preedit_start),
+                self._im_context.connect('preedit-end', self._on_im_preedit_end),
+            ]
 
     def on_keypress(self, controller, keyval, keycode, state):
         modifiers = Gtk.accelerator_get_default_mod_mask()
@@ -89,7 +115,10 @@ class AutocompleteController(object):
             # 仅当补全激活时 Tab 才被接管（接受补全）。未激活时不再自动开补全，
             # 让事件落到 document_controller：用于占位符跳转 / 方括号跳转 / 缩进，
             # 避免 Tab 语义过载（报告 #6）。
-            if state & modifiers == 0 and self.autocomplete.is_active:
+            # 无候选（只有「标签数据库不可用」提示行）时不吞 Tab，否则用户既
+            # 不能缩进也不能跳转占位符，键盘看起来「失灵」。
+            if (state & modifiers == 0 and self.autocomplete.is_active and
+                    self.autocomplete.items):
                 self.autocomplete.tab()
                 return True
 
@@ -114,8 +143,13 @@ class AutocompleteController(object):
 
         # 可配置的弹窗导航键（报告 #6 遗留项：上/下一条、上一页/下一页、接受、取消）。
         # 任意键若被改绑为空字符串（禁用），其 keyval 为 0，跳过即可。
+        # 无候选时只保留取消键：把 Enter/方向键让给编辑器，避免提示行状态下
+        # Return 既不能换行、方向键也不能移动光标（事件被静默吞掉）。
+        has_items = bool(self.autocomplete.items)
         for action, (kv, mods) in self.nav_keys.items():
             if kv == 0:
+                continue
+            if not has_items and action != 'cancel':
                 continue
             if keyval == kv and (state & modifiers) == mods:
                 self._apply_nav(action)
@@ -164,6 +198,27 @@ class AutocompleteController(object):
     def ime_composing(self):
         '''Whether an input method is currently composing text.'''
         return self._ime_composing
+
+    def shutdown(self):
+        '''文档关闭时解绑 IME 信号与按键控制器。
+
+        IME 信号由视图的 IMContext 持有回调引用；不解绑会在文档销毁后
+        继续调用已失效的 AutocompleteController。remove_controller 在
+        视图先被销毁时可能失败，静默忽略即可。
+        '''
+        for handler_id in self._im_preedit_handler_ids:
+            try:
+                self._im_context.disconnect(handler_id)
+            except (TypeError, KeyError, AttributeError):
+                pass
+        self._im_preedit_handler_ids = []
+        self._im_context = None
+        self._ime_composing = False
+        try:
+            self.document.view.source_view.remove_controller(self._key_controller)
+        except (AttributeError, TypeError):
+            pass
+        self._key_controller = None
 
     def _on_im_preedit_start(self, context):
         self._ime_composing = True
