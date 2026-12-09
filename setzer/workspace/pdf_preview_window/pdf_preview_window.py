@@ -245,7 +245,13 @@ class PdfPreviewWindow(Adw.Window):
 
         # toolbar 本身暂时离开 panel。presenter 之后仍可调用
         # toolbar.set_visible(True)，但它没有父对象，不会形成空白第二行。
-        if toolbar.get_parent() is not None:
+        # 必须经 handle 清空 child：直接 unparent() 后 handle 仍持有旧
+        # child 指针，收回时 set_child(同一个 toolbar) 会被当作无变化跳过，
+        # 主窗口预览区顶部整条工具栏就再也挂不回去。
+        handle = getattr(panel, 'toolbar_handle', None)
+        if handle is not None:
+            handle.set_child(None)
+        elif toolbar.get_parent() is not None:
             toolbar.unparent()
         page_spin = getattr(panel, 'page_spin', None)
         paging_label = getattr(panel, 'paging_of_label', None)
@@ -323,6 +329,8 @@ class PdfPreviewWindow(Adw.Window):
             # 工具栏原本挂在 panel 的 Gtk.WindowHandle 里（空白处拖动窗口，
             # 见 preview_panel_viewgtk）；挂回 handle 而不是直接 prepend，
             # 否则会多出一条空 handle 行，且工具栏失去拖动能力。
+            # 先清空再挂：兼容 handle 残留旧 child 指针的情形（见迁移处）。
+            handle.set_child(None)
             handle.set_child(toolbar)
         elif toolbar.get_parent() is None:
             # 原本就是 panel 的第一个子件，位于 diff_view_bar 之前。
