@@ -242,6 +242,14 @@ paintable = Gtk.WidgetPaintable.new(widget)
 
 `Gtk.Widget.translate_coordinates()` 在 PyGObject 上成功返回 `(x, y)` 二元组、失败返回 `None`（gboolean 返回值被折叠成 None），不是 `(ok, x, y)` 三元组；按三元组取 `[2]` 会抛 `tuple index out of range`。先例：[annotation_popover.py](../../setzer/document/ai_annotations/annotation_popover.py) 的 `_adaptive_position`（曾因此崩溃）。
 
+### 5.5 Adw.OverlaySplitView 开合动画会逐帧重排整棵内容子树
+
+Adw 的滑入/滑出不是「只动侧栏」：**侧栏自己保持全宽、被平移并裁剪，但内容列的分配宽度逐帧变化**，于是内容子树每帧重新测量、换行、分配、重绘。1690×990 + 4405 行文档 + PDF 预览实测每帧 update→after-paint 均值 13–15ms（p95 20–40ms），60Hz 勉强、高刷必掉帧；应用自己的 Python 回调只占其中零点几毫秒，**瓶颈是 GTK 的重排，不是 Python**。
+
+**已否决的解法（2026-12-09）：动画期间冻结内容列。** 在 split 与内容之间插一个自定义容器，动画开始前把内容一次性布局成动画结束后的宽度并锚在不动的那条边，水平方向向父级报告最小宽度 0 让 Adw 照旧逐帧分配；每帧工作量确实减半（侧栏 15.2→6.5ms，预览栏 13.3→6.8ms），但**代价是文本不再随动画连续重排，而是在第 0 帧瞬间重排一次**，观感上就是一次明显跳跃（收起时瞬间变宽、展开时瞬间变窄）。冻结与无缝在原理上不可兼得：重排本身是离散的，要省掉逐帧重排就必须把它挪到某一帧集中发生。**要提速只能找不改变观感的减负手段**（例如动画期间抑制 PDF 重渲染这类与文本重排无关的开销），不要动内容列的分配宽度。
+
+若以后仍要尝试类似手法，两个已踩过的坑：`Gtk.Overlay` + `set_size_request` 冻结会产生负宽度分配（`attempt to allocate ... with width -2147481858`），必须自己实现 `do_measure` / `do_size_allocate` 并用 `Gsk.Transform().translate()` 定位子控件；结束判定要用 `add_tick_callback`（见 5.2）加超时兜底，不能只等一帧。
+
 ## 6 无显示环境与测试
 
 ### 6.1 无显示时实例化 Python widget 子类会 SIGSEGV
