@@ -73,6 +73,27 @@ class DefaultBaselineTest(unittest.TestCase):
             # 与当前正文不同：说明"改动"确实可见。
             self.assertFalse(review.matches_current_text())
 
+    def test_nested_file_uses_repository_root_relative_head_path(self):
+        with tempfile.TemporaryDirectory() as directory:
+            _git_repo(directory)
+            chapters = os.path.join(directory, 'chapters')
+            os.makedirs(chapters)
+            main = os.path.join(chapters, 'main.tex')
+            with open(main, 'w', encoding='utf-8') as handle:
+                handle.write('committed nested\n')
+            subprocess.run(['git', '-C', directory, 'add', '-A'], check=True,
+                           capture_output=True)
+            subprocess.run(['git', '-C', directory, '-c', 'user.name=t',
+                            '-c', 'user.email=t@t', 'commit', '-qm', 'nested'],
+                           check=True, capture_output=True)
+            with open(main, 'w', encoding='utf-8') as handle:
+                handle.write('edited nested\n')
+
+            review = self._review(main, 'edited nested\n')
+            self.assertTrue(review.ensure_default_baseline())
+            # 若误用 HEAD:main.tex（相对仓库根），正文会为空。
+            self.assertEqual(review.baseline_text, 'committed nested\n')
+
     def test_untracked_file_gets_empty_baseline(self):
         with tempfile.TemporaryDirectory() as directory:
             _git_repo(directory)

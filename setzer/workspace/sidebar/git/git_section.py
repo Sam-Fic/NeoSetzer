@@ -43,8 +43,9 @@ from setzer.helpers import phitex_compare
 from setzer.helpers import uri_launcher
 from setzer.helpers.toast import show as show_toast
 from setzer.vcs.git_repository import (
-    GitRepository, git_available, is_staged_status)
-from setzer.workspace.sidebar.git.git_section_viewgtk import GitSectionView
+    GitRepository, display_git_text, entry_index_paths, git_available,
+    is_staged_status)
+from setzer.workspace.sidebar.git.git_section_viewgtk import COMMIT_ACCELS, GitSectionView
 from setzer.workspace.sidebar.git.diff_dialog import DiffWindow
 
 # PDF diff（PhiTeX session compare）适用的文件扩展：与
@@ -94,7 +95,13 @@ class GitSection(object):
 
         self._messages = dict()   # repo root → 未提交的 commit message
         self._pdf_diff_running = False
+        self._pdf_diff_token = 0
+        self._text_diff_request = 0
         self._saved_document = None
+        # 每次切换仓库递增；旧仓库的异步写操作回调不得修改当前面板。
+        self._operation_token = 0
+        self._commit_inflight = False
+        self._remote_inflight = None
         # 右键菜单当前作用的文件（菜单关闭后清空）。菜单项 action 不带参数，
         # 目标由它决定——与其它侧栏右键菜单同一套路。
         self._ctx_entry = None
@@ -105,6 +112,7 @@ class GitSection(object):
         self.view.file_row_context_menu_handler = self._show_file_row_menu
 
         workspace.connect('new_active_document', self.on_new_active_document)
+        workspace.connect('document_removed', self.on_document_removed)
         self.settings.connect('settings_changed', self.on_settings_changed)
         self.update_ai_availability()
         self.set_document()
@@ -157,8 +165,36 @@ class GitSection(object):
         entry = self._ctx_entry
         if entry is None or self.repo is None:
             return
+        paths = self._entry_index_paths(entry)
+        if not self._is_trusted():
+            self._request_trust(
+                self._do_stage, paths, wanted, repo=self.repo,
+                token=self._operation_token,
+                on_cancel=lambda: self._set_ctx_staged_state(not wanted))
+            return
+        self._do_stage(paths, wanted)
+
+    def _set_ctx_staged_state(self, staged):
+        main_window = ServiceLocator.get_main_window()
+        action = main_window.lookup_action('git-file-ctx-staged') if main_window else None
+        if action is not None:
+            action.set_state(GLib.Variant.new_boolean(staged))
+
+    @staticmethod
+    def _entry_index_paths(entry):
+        return entry_index_paths(entry)
+
+    def _do_stage(self, paths, wanted, repo=None, token=None):
+        if repo is None:
+            repo = self.repo
+        if token is None:
+            token = self._operation_token
+        if repo is None or repo is not self.repo or token != self._operation_token:
+            return
         self.show_error(None)
-        self.repo.stage_paths([entry['path']], wanted, self.on_stage_done)
+        repo.stage_paths(
+            paths, wanted,
+            lambda error: self.on_stage_done(error, repo, token))
 
     def _ctx_absolute_path(self):
         if self.repo is None or self._ctx_entry is None:
@@ -264,41 +300,75 @@ class GitSection(object):
     def on_new_active_document(self, workspace, document):
         self.set_document()
 
+    def on_document_removed(self, workspace, document):
+        # 与 Document Stats 同理：活动文档清空没有 new_active_document(None)。
+        if workspace.get_active_document() is None:
+            self.set_document()
+
     def on_settings_changed(self, settings, parameter):
         section, item, value = parameter
         if section == 'preferences' and item in ('git_integration', 'git_sidebar_panel'):
             self.set_document()
         elif section == 'preferences' and item == 'ai_fix_enabled':
             self.update_ai_availability()
+        elif section == 'preferences' and item is None:
+            # 整表重置发送 item=None；所有 Git 相关开关都要重新读取，
+            # 否则侧栏会停留在重置前的可见/可用状态。
+            self.set_document()
+            self.update_ai_availability()
 
     def set_document(self):
         document = self.workspace.get_active_document()
+        document_changed = document is not self.document
 
-        # 'saved' 信号跟随活动文档：保存后刷新仓库状态
+        # 'saved' / 'filename_change' 跟随活动文档：保存后刷新状态；
+        # 未命名文档首次保存或 Save As 到另一个目录后，必须重新探测仓库，
+        # 否则面板会停在 No Document，或继续操作另一个旧仓库。
         if document is not self._saved_document:
             if self._saved_document is not None:
-                try:
-                    self._saved_document.disconnect('saved', self.on_document_saved)
-                except KeyError:
-                    pass
+                for change_code, callback in (
+                        ('saved', self.on_document_saved),
+                        ('filename_change', self.on_document_filename_changed),
+                        ('modified_changed', self.on_document_modified_changed)):
+                    try:
+                        self._saved_document.disconnect(change_code, callback)
+                    except (KeyError, AttributeError):
+                        pass
             self._saved_document = document
             if document is not None:
                 document.connect('saved', self.on_document_saved)
+                document.connect('filename_change', self.on_document_filename_changed)
+                document.connect('modified_changed', self.on_document_modified_changed)
 
         self.document = document
-
         repo = None
-        if document is not None:
+        if (document is not None
+                and self.settings.get_value('preferences', 'git_integration')):
             repo = GitRepository.get_for_path(document.get_filename())
+        if document_changed or repo is not self.repo:
+            # 旧文本/PDF 查询即使稍后返回，也不能把旧仓库或旧文档的内容
+            # 显示到当前上下文。
+            self._pdf_diff_token += 1
+            self._pdf_diff_running = False
+            self._text_diff_request += 1
         if repo is not self.repo:
             if self.repo is not None:
-                try:
-                    self.repo.disconnect('state_changed', self.on_repo_state_changed)
-                except KeyError:
-                    pass
+                for change_code, callback in (
+                        ('state_changed', self.on_repo_state_changed),
+                        ('state_error', self.on_repo_state_error)):
+                    try:
+                        self.repo.disconnect(change_code, callback)
+                    except (KeyError, TypeError, AttributeError):
+                        pass
             self.repo = repo
+            self._operation_token += 1
+            self._commit_inflight = False
+            self._remote_inflight = None
+            # 旧 PDF compare 仍可能占用 document 自己的外部查询占位；
+            # 回调会按 token 丢弃结果，但必须允许新文档发起自己的查询。
             if self.repo is not None:
                 self.repo.connect('state_changed', self.on_repo_state_changed)
+                self.repo.connect('state_error', self.on_repo_state_error)
                 # 换仓库：恢复该仓库未提交的 message（会话内记忆）。
                 self._load_message()
 
@@ -308,8 +378,29 @@ class GitSection(object):
         if self.repo is not None:
             self.repo.refresh()
 
+    def on_document_filename_changed(self, document, filename=None):
+        if document is self.document:
+            # Save As 到同仓库的另一路径也会改变 diff 的目标文件。
+            self._pdf_diff_token += 1
+            self._pdf_diff_running = False
+            self._text_diff_request += 1
+            self.set_document()
+
+    def on_document_modified_changed(self, document):
+        if document is self.document:
+            # 首次键入/保存会改变“是否存在可 smart commit 的未保存文档”，
+            # 也会改变 pull 的安全性；modified-changed 只在脏状态翻转时触发。
+            self.update_view()
+
     def on_repo_state_changed(self, repo):
         if repo is self.repo:
+            self.update_view()
+
+    def on_repo_state_error(self, repo, error):
+        if repo is self.repo:
+            if error:
+                self.show_error(error)
+            # 写后刷新失败也要恢复按钮，不能让提交/远程操作永久禁用。
             self.update_view()
 
     def _panel_enabled(self):
@@ -345,6 +436,11 @@ class GitSection(object):
             self.view.show_unavailable(_('Git integration is disabled in Preferences'))
             return
         if self.document is None or self.document.get_filename() is None:
+            # 空状态页会盖住仓库列表，但旧行及其 item_data 仍持有文件路径和
+            # 回调。主动清空，避免最后一个文档关闭后继续保留这些模型。
+            self.view.clear_file_rows()
+            self.view.populate_history([])
+            self._ctx_entry = None
             self.view.show_no_document()
             return
         if self.repo is None:
@@ -358,7 +454,7 @@ class GitSection(object):
         self.view.show_repository()
 
         # 分支 + ahead/behind
-        branch_text = state['branch'] or _('(no commits yet)')
+        branch_text = display_git_text(state['branch']) or _('(no commits yet)')
         self.view.label_branch.set_text(branch_text)
         # 分支名中间省略时，hover 仍可看到完整名称。
         self.view.label_branch.set_tooltip_text(branch_text)
@@ -381,8 +477,11 @@ class GitSection(object):
         # 且不领先 → 灰掉并说明原因，避免点了只得到 "Everything up-to-date"。
         has_remote = bool(state['remotes'])
         has_upstream = state['upstream'] is not None
+        remote_busy = (self._remote_inflight is not None
+                       or self._index_write_busy() or self._commit_inflight)
         self.view.button_push.set_sensitive(
-            has_remote and bool(state['branch'])
+            has_remote and bool(state['branch']) and not self._commit_inflight
+            and not remote_busy
             and (bool(state['ahead']) or not has_upstream))
         self.view.button_push.set_tooltip_text(
             _('Push Commits to the Remote') if has_remote
@@ -390,7 +489,7 @@ class GitSection(object):
 
         # 拉取需要 upstream：没有它 git pull 只会吐 "no tracking information"。
         # 先把按钮灰掉，并指向「先推送一次」这条唯一出路。
-        self.view.button_pull.set_sensitive(has_upstream)
+        self.view.button_pull.set_sensitive(has_upstream and not remote_busy)
         self.view.button_pull.set_tooltip_text(
             _('Update this branch from the remote (fast-forward only)')
             if has_upstream
@@ -429,36 +528,102 @@ class GitSection(object):
         if self.repo is None:
             return
         self.show_error(None)
-        self.repo.stage_paths(
-            [entry['path']], check.get_active(), self.on_stage_done)
+        wanted = check.get_active()
+        paths = self._entry_index_paths(entry)
+        if not self._is_trusted():
+            # 取消信任时把复选框恢复为实际 index 状态，不能留下“已暂存”
+            # 的假象；确认对话框期间的程序性 state_changed 不会触发 toggled。
+            self._request_trust(
+                self._do_stage, paths, wanted, repo=self.repo,
+                token=self._operation_token,
+                on_cancel=lambda: self._restore_file_check(check, not wanted))
+            return
+        self._do_stage(paths, wanted)
 
-    def on_stage_done(self, error):
+    def _restore_file_check(self, check, active):
+        '''程序性恢复勾选值时必须屏蔽 toggled，否则会再次发起 stage 和
+        信任确认，形成“取消后又弹窗”的循环。'''
+        try:
+            check.handler_block_by_func(self.on_file_check_toggled)
+        except (TypeError, AttributeError):
+            pass
+        try:
+            check.set_active(active)
+        finally:
+            try:
+                check.handler_unblock_by_func(self.on_file_check_toggled)
+            except (TypeError, AttributeError):
+                pass
+
+    def on_stage_done(self, error, repo=None, token=None):
+        if repo is not None and repo is not self.repo:
+            return
+        if token is not None and token != self._operation_token:
+            return
         if error:
             self.show_error(error)
+            # 立即按最后一次有效状态恢复复选框；随后 refresh 会给出最终值。
+            self.update_view()
 
     def _staged_paths(self):
         '''当前已暂存的文件（porcelain index 位）。'''
         if self.repo is None or self.repo.state is None:
             return []
-        return [entry['path'] for entry in self.repo.state['changed_files']
-                if is_staged_status(entry['status'])]
+        paths = []
+        for entry in self.repo.state['changed_files']:
+            if not is_staged_status(entry['status']):
+                continue
+            for path in entry_index_paths(entry):
+                if path not in paths:
+                    paths.append(path)
+        return paths
 
     def _all_changed_paths(self):
-        '''全部改动文件：无勾选时默认全部进入暂存（VSCode smart commit）。'''
+        '''全部改动路径：无勾选时默认全部进入暂存（VSCode smart commit）。
+
+        重命名必须包含旧路径，否则 `git add -A -- 新路径` 不会记录旧路径
+        的删除，提交后仓库里会同时留下旧、新两个文件。'''
         if self.repo is None or self.repo.state is None:
             return []
-        return [entry['path'] for entry in self.repo.state['changed_files']]
+        paths = []
+        for entry in self.repo.state['changed_files']:
+            for path in entry_index_paths(entry):
+                if path not in paths:
+                    paths.append(path)
+        # 磁盘尚未变化、只有未保存缓冲区的文档不在 status 里，但 smart
+        # commit 会先保存它；必须提前纳入文件列表，否则按钮可能禁用或漏提交。
+        for path in self._unsaved_repo_paths(self.repo):
+            if path not in paths:
+                paths.append(path)
+        return paths
+
+    def _commit_selection(self):
+        '''返回 (paths, stage_all)。
+
+        有暂存内容时只提交 index，不能把 MM 文件的未暂存工作区改动一起
+        add 进去；完全没有暂存内容时才采用 smart commit：保存并暂存全部。'''
+        staged = self._staged_paths()
+        if staged:
+            return staged, False
+        return self._all_changed_paths(), True
 
     def _current_message(self):
         start = self.view.message_text.get_buffer().get_start_iter()
         end = self.view.message_text.get_buffer().get_end_iter()
         return self.view.message_text.get_buffer().get_text(start, end, False).strip()
 
+    def _index_write_busy(self):
+        repo = self.repo
+        return bool(repo is not None and hasattr(repo, 'is_write_busy')
+                    and repo.is_write_busy())
+
     def _update_commit_sensitivity(self):
         has_files = bool(self._all_changed_paths())
+        busy = (self._commit_inflight or self._index_write_busy()
+                or self._remote_inflight is not None)
         self.view.button_commit.set_sensitive(
-            bool(self._current_message()) and has_files)
-        self.view.button_ai_commit.set_sensitive(has_files)
+            bool(self._current_message()) and has_files and not busy)
+        self.view.button_ai_commit.set_sensitive(has_files and not busy)
 
     def update_ai_availability(self):
         '''AI 总开关关闭时入口消失（不是置灰），开启时重算可用性。'''
@@ -485,81 +650,138 @@ class GitSection(object):
 
     def on_message_key_pressed(self, controller, keyval, keycode, state):
         # Ctrl+Return / Ctrl+KP_Enter 提交；其余键交给输入框（Enter 换行，
-        # 与 VSCode 的多行 message 输入一致）。
-        if (keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter)
-                and state & Gdk.ModifierType.CONTROL_MASK):
-            self.on_commit_clicked(None)
-            return True
+        # 与 VSCode 的多行 message 输入一致）。键位来自共享的固定快捷键表。
+        for accelerator in COMMIT_ACCELS:
+            parsed_accel = Gtk.accelerator_parse(accelerator)
+            if (parsed_accel[0]
+                    and keyval == parsed_accel[1]
+                    and (state & parsed_accel[2]) == parsed_accel[2]):
+                self.on_commit_clicked(None)
+                return True
         return False
 
     def on_commit_clicked(self, button):
-        if not self._panel_enabled() or self.repo is None or self.repo.state is None:
+        if (not self._panel_enabled() or self.repo is None
+                or self.repo.state is None or self._commit_inflight
+                or self._remote_inflight is not None
+                or self._index_write_busy()):
             return
         message = self._current_message()
-        # 无勾选（暂存区为空）→ 默认全部进入暂存（VSCode smart commit）。
-        files = self._staged_paths() or self._all_changed_paths()
+        files, stage_all = self._commit_selection()
         if not message or not files:
             return
         if not self._is_trusted():
-            self._request_trust(self.do_commit, files, message)
+            self._request_trust(
+                self.do_commit, files, message, stage_all, repo=self.repo)
             return
-        self.do_commit(files, message)
+        self.do_commit(files, message, stage_all)
 
-    def do_commit(self, files=None, message=None):
+    def do_commit(self, files=None, message=None, stage_all=False, repo=None,
+                  token=None):
+        if repo is None:
+            repo = self.repo
+        if token is None:
+            token = self._operation_token
+        if repo is None or repo is not self.repo:
+            return
         if message is None:
             message = self._current_message()
         if files is None:
-            files = self._staged_paths() or self._all_changed_paths()
+            files, stage_all = self._commit_selection()
         if not message or not files:
             return
         self.show_error(None)
-        # 先保存仓库内所有有未保存修改的文档，保证提交内容与编辑器一致。
-        self._save_open_documents()
-        self.view.button_commit.set_sensitive(False)
-        self.repo.commit(files, message, self.on_commit_done)
+        # smart commit 要提交磁盘上的最新内容；有暂存内容时不能保存并入
+        # 这些文件的未暂存修改，否则会破坏用户刻意拆分的提交。
+        if stage_all:
+            saved_paths = self._save_open_documents(repo)
+            if saved_paths is None:
+                self.show_error(_('Commit failed'))
+                return
+            for path in saved_paths:
+                if path not in files:
+                    files.append(path)
+        self._commit_inflight = True
+        self._update_commit_sensitivity()
+        repo.commit(files, message,
+                    lambda error: self.on_commit_done(error, repo, token),
+                    stage=stage_all)
 
-    def on_commit_done(self, error):
+    def on_commit_done(self, error, repo=None, token=None):
+        if repo is None:
+            repo = self.repo
+        if token is None:
+            token = self._operation_token
+        if repo is not self.repo or token != self._operation_token:
+            return
+        self._commit_inflight = False
         if error:
             self.show_error(error)
             self._update_commit_sensitivity()
             return
-        # 成功：清空 message（含记忆）并刷新；Changes 清空、历史更新即确认。
-        self._messages[self.repo.root] = ''
+        # 成功：清空 message（含记忆）；_stage_done 已触发状态刷新。
+        self._messages[repo.root] = ''
         self.view.message_text.get_buffer().set_text('')
-        self.repo.refresh()
+        self._update_commit_sensitivity()
 
     # —— AI 提交 ————————————————————————————————————————
 
     def on_ai_commit_clicked(self, button):
-        '''用 AI 提交勾选文件；无勾选时先把全部改动加入暂存。'''
-        if not self._panel_enabled() or self.repo is None or self.repo.state is None:
+        '''用 AI 提交已暂存内容；无暂存内容时先保存并暂存全部改动。'''
+        if (not self._panel_enabled() or self.repo is None
+                or self.repo.state is None or self._commit_inflight
+                or self._remote_inflight is not None
+                or self._index_write_busy()):
             return
         if not is_ai_agent_enabled(self.settings):
             return
-        files = self._staged_paths()
-        if files:
-            self._start_ai_commit(files)
-            return
-        # 没有任何勾选/暂存 → 视为用户希望提交全部改动（与手动 Commit
-        # 的 smart commit 语义一致），交给 AI 决定如何合理拆分提交。
-        files = self._all_changed_paths()
+        files, stage_all = self._commit_selection()
         if not files:
+            return
+        repo = self.repo
+        token = self._operation_token
+        if not stage_all:
+            self._start_ai_commit(
+                files, repo=repo, token=token, stage_all=False)
             return
         self.show_error(None)
         # 先落盘再暂存：否则暂存的是磁盘旧内容，AI 会提交与编辑器不一致的版本。
-        self._save_open_documents()
-        self.repo.stage_paths(
+        saved_paths = self._save_open_documents(repo)
+        if saved_paths is None:
+            self.show_error(_('Commit failed'))
+            return
+        for path in saved_paths:
+            if path not in files:
+                files.append(path)
+        self._commit_inflight = True
+        self._update_commit_sensitivity()
+        repo.stage_paths(
             files, True,
-            lambda error: self.on_stage_all_for_ai_done(error, files))
+            lambda error: self.on_stage_all_for_ai_done(
+                error, files, repo=repo, token=token))
 
-    def on_stage_all_for_ai_done(self, error, files):
+    def on_stage_all_for_ai_done(self, error, files, repo=None, token=None):
+        if repo is None:
+            repo = self.repo
+        if token is None:
+            token = self._operation_token
+        if repo is not self.repo or token != self._operation_token:
+            return
+        self._commit_inflight = False
+        self._update_commit_sensitivity()
         if error:
             self.show_error(error)
             return
-        self._start_ai_commit(files)
+        self._start_ai_commit(files, repo=repo, token=token, stage_all=True)
 
-    def _start_ai_commit(self, files):
+    def _start_ai_commit(self, files, repo=None, token=None, stage_all=False):
         '''组装提示词：未信任目录先走 Send to Agent 预览确认。'''
+        if repo is None:
+            repo = self.repo
+        if token is None:
+            token = self._operation_token
+        if repo is None or repo is not self.repo or token != self._operation_token:
+            return
         agent_runner._ = _
         tool_config = agent_runner.resolve_tool_config(
             self.settings.get_value('preferences', 'ai_fix_tools'),
@@ -568,9 +790,11 @@ class GitSection(object):
             self._toast(_('No agent tool configured. '
                           'Add one in Preferences → General → AI Settings.'))
             return
-        self._save_open_documents()
-        cwd = self.repo.root
-        prompt = build_git_commit_prompt(files, self._current_message(), cwd)
+        # smart commit 的文档已在暂存前保存；仅提交 index 时不再保存缓冲区，
+        # 以免把未暂存修改写入磁盘、破坏用户刻意拆分的提交。
+        cwd = repo.root
+        prompt = build_git_commit_prompt(
+            files, self._current_message(), cwd, staged_only=not stage_all)
         if self._ai_dir_trusted(cwd):
             self._execute_ai_commit(prompt, tool_config, cwd)
             return
@@ -583,7 +807,8 @@ class GitSection(object):
             cwd=cwd,
             on_send_cb=lambda edited_prompt, dont_ask:
             self.on_ai_commit_confirmed(
-                edited_prompt, dont_ask, tool_config, cwd))
+                edited_prompt, dont_ask, tool_config, cwd,
+                repo=repo, token=token))
 
     def _ai_dir_trusted(self, cwd):
         trusted = self.settings.get_value(
@@ -591,7 +816,11 @@ class GitSection(object):
         cwd_real = os.path.realpath(cwd)
         return any(os.path.realpath(d) == cwd_real for d in trusted)
 
-    def on_ai_commit_confirmed(self, prompt, dont_ask, tool_config, cwd):
+    def on_ai_commit_confirmed(self, prompt, dont_ask, tool_config, cwd,
+                               repo=None, token=None):
+        if repo is not None and (repo is not self.repo
+                                 or token != self._operation_token):
+            return
         if dont_ask:
             trusted = list(self.settings.get_value(
                 'preferences', 'ai_fix_trusted_dirs') or [])
@@ -640,16 +869,62 @@ class GitSection(object):
         else:
             self._toast(msg)
 
-    def _save_open_documents(self):
-        root_prefix = self.repo.root + os.sep
+    @staticmethod
+    def _repo_relative_filename(repo, filename):
+        '''filename 的仓库根相对路径；不在仓库内返回 None。
+
+        用词法 abspath 而不是 realpath：仓库内的符号链接文档应按链接本身
+        的路径交给 Git，不能因目标位于仓库外就漏掉。'''
+        if repo is None or not filename:
+            return None
+        root = os.path.realpath(repo.root)
+        absolute = os.path.abspath(filename)
+        try:
+            relative = os.path.relpath(absolute, root)
+        except ValueError:
+            return None
+        if relative == os.pardir or relative.startswith(os.pardir + os.sep):
+            return None
+        return relative.replace(os.sep, '/')
+
+    def _unsaved_repo_paths(self, repo):
+        paths = []
+        workspace = getattr(self, 'workspace', None)
+        if repo is None or workspace is None:
+            return paths
+        for document in workspace.get_all_documents():
+            if not document.source_buffer.get_modified():
+                continue
+            relative = self._repo_relative_filename(repo, document.get_filename())
+            if relative is not None and relative not in paths:
+                paths.append(relative)
+        return paths
+
+    def _has_unsaved_open_documents(self, repo):
+        '''仓库内是否有已修改但尚未落盘的编辑器缓冲区。'''
+        return bool(self._unsaved_repo_paths(repo))
+
+    def _save_open_documents(self, repo=None):
+        '''保存仓库内所有已修改文档。
+
+        全部成功时返回本次实际保存的仓库相对路径列表；任一失败返回 None。
+        返回路径用于 smart commit：旧 status 可能尚未包含“磁盘原本干净、
+        只有未保存缓冲区”的文件，保存后必须把这些新路径加入 `git add -A`。'''
+        if repo is None:
+            repo = self.repo
+        if repo is None:
+            return None
+        saved_paths = []
         for document in self.workspace.get_all_documents():
             filename = document.get_filename()
-            if filename is None:
+            relative = self._repo_relative_filename(repo, filename)
+            if relative is None or not document.source_buffer.get_modified():
                 continue
-            if not filename.startswith(root_prefix):
-                continue
-            if document.source_buffer.get_modified():
-                document.save_to_disk(show_toast=False)
+            if not document.save_to_disk(show_toast=False):
+                return None
+            if relative not in saved_paths:
+                saved_paths.append(relative)
+        return saved_paths
 
     # —— 文件行：diff / 查看文件 / Discard ——————————————————
 
@@ -666,15 +941,24 @@ class GitSection(object):
         '''并排文本 diff 窗口（非 LaTeX 文件，或 PDF diff 不可用时的兜底）。'''
         if self.repo is None:
             return
-        self.repo.file_versions(entry['path'],
-                                lambda error, old_text, new_text, path=entry['path']:
-                                self.on_diff_done(error, old_text, new_text, path))
+        self._text_diff_request += 1
+        request = self._text_diff_request
+        repo = self.repo
+        self.repo.file_versions(
+            entry['path'],
+            lambda error, old_text, new_text, path=entry['path']:
+            self.on_diff_done(error, old_text, new_text, path,
+                              repo=repo, request=request))
 
-    def on_diff_done(self, error, old_text, new_text, path):
-        if error:
-            self.show_error(error)
+    def on_diff_done(self, error, old_text, new_text, path, repo=None,
+                     request=None):
+        if (repo is not None and repo is not self.repo) or (
+                request is not None and request != self._text_diff_request):
             return
-        window = DiffWindow(path, old_text, new_text,
+        if error:
+            self.show_error(display_git_text(error))
+            return
+        window = DiffWindow(display_git_text(path), old_text, new_text,
                             ServiceLocator.get_main_window())
         window.present()
 
@@ -713,8 +997,10 @@ class GitSection(object):
         if self._pdf_diff_running:
             # 已有在途的 PDF diff 查询：不重复发起，也不兜底（等结果）。
             return True
-        # 未保存的缓冲区不在磁盘态里，diff 会漏；先落盘（与提交同一纪律）。
-        self._save_open_documents()
+        # 未保存的缓冲区不在磁盘态里，diff 会漏；保存失败时退回只读的
+        # 文本 diff（它读当前磁盘版本），不假装 PDF 已包含最新编辑。
+        if self._save_open_documents() is None:
+            return False
         diff_review = getattr(document.build_system, 'diff_review', None)
         begin = getattr(diff_review, 'begin_external_compare', None) if diff_review else None
         if callable(begin) and not begin():
@@ -728,29 +1014,35 @@ class GitSection(object):
         if diff_review is not None:
             diff_review.disarm()
         self._pdf_diff_running = True
+        token = self._pdf_diff_token
         threading.Thread(target=self._pdf_diff_query,
-                         args=(session, document, entry),
+                         args=(session, document, entry, token),
                          daemon=True).start()
         return True
 
-    def _pdf_diff_query(self, session, document, entry):
+    def _pdf_diff_query(self, session, document, entry, token=None):
         '''后台线程：`session compare HEAD --json`（子进程，秒级到分钟级）。'''
         try:
             returncode, stdout = session.compare('HEAD', timeout=PDF_DIFF_TIMEOUT_S)
         except Exception:
             returncode, stdout = 1, ''
-        GLib.idle_add(self._on_pdf_diff_done, document, entry, returncode, stdout)
+        GLib.idle_add(self._on_pdf_diff_done, document, entry,
+                      returncode, stdout, token)
         return False
 
-    def _on_pdf_diff_done(self, document, entry, returncode, stdout):
-        self._pdf_diff_running = False
-        # 先释放 JOB-diff 占位：之后 stop_compare / 新 compare 才能正常工作。
+    def _on_pdf_diff_done(self, document, entry, returncode, stdout, token=None):
+        # 即使已切到别的仓库/文档，也要释放旧文档自己的 compare 占位。
         build_system = getattr(document, 'build_system', None)
         diff_review = getattr(build_system, 'diff_review', None) if build_system else None
         if diff_review is not None:
             end = getattr(diff_review, 'end_external_compare', None)
             if callable(end):
                 end()
+        if ((token is not None and token != self._pdf_diff_token)
+                or document is not self.document
+                or not self.settings.get_value('preferences', 'git_integration')):
+            return False
+        self._pdf_diff_running = False
         payload = phitex_compare.parse_compare_json(stdout)
         failed = (payload is None
                   or phitex_compare.compare_failed(payload)
@@ -833,44 +1125,109 @@ class GitSection(object):
         # Enter/Esc 默认走 Cancel：丢弃不可撤销，默认响应须安全侧。
         dialog.set_default_response('cancel')
         dialog.set_close_response('cancel')
-        dialog.connect('response', self.on_discard_confirmed, entry['path'])
+        dialog.connect('response', self.on_discard_confirmed, entry,
+                       self.repo, self._operation_token)
         dialog.present(ServiceLocator.get_main_window())
 
-    def on_discard_confirmed(self, dialog, response, path):
+    def on_discard_confirmed(self, dialog, response, entry, repo=None, token=None):
         if response != 'discard':
             return
+        if repo is None:
+            repo = self.repo
+        if token is None:
+            token = self._operation_token
+        if repo is None or repo is not self.repo or token != self._operation_token:
+            return
         if not self._is_trusted():
-            self._request_trust(self.do_discard, path)
+            self._request_trust(
+                self.do_discard, entry, repo=repo, token=token)
             return
-        self.do_discard(path)
+        self.do_discard(entry, repo=repo, token=token)
 
-    def do_discard(self, path):
+    def do_discard(self, entry, repo=None, token=None):
+        if repo is None:
+            repo = self.repo
+        if token is None:
+            token = self._operation_token
+        if repo is None or repo is not self.repo or token != self._operation_token:
+            return
+        path = entry['path'] if isinstance(entry, dict) else entry
         self.show_error(None)
-        self.repo.discard(path,
-                          lambda error, p=path: self.on_discard_done(error, p))
+        repo.discard(
+            path,
+            lambda error, exists: self.on_discard_done(
+                error, path, exists, repo=repo, token=token,
+                discard_entry=entry if isinstance(entry, dict) else None),
+            entry=entry if isinstance(entry, dict) else None)
 
-    def on_discard_done(self, error, path):
-        if error:
-            self.show_error(error)
+    def on_discard_done(self, error, path, exists_after=True, repo=None,
+                        token=None, discard_entry=None):
+        if repo is None:
+            repo = self.repo
+        if repo is None:
             return
-        self.repo.refresh()
-        # 磁盘已被 git 还原：打开中的文档缓冲区同步重读。
-        self._reload_document_for_path(path)
-        self._toast(_('Changes discarded'))
+        is_current = repo is self.repo and token == self._operation_token
+        if error:
+            if is_current:
+                self.show_error(error)
+            return
+        # _stage_done 已触发 refresh；这里只同步已打开的编辑器。即使期间
+        # 切到了别的仓库，旧仓库中被 discard 的已打开文档仍必须重载。
+        entry = discard_entry
+        if entry is None and repo.state is not None:
+            for candidate in repo.state['changed_files']:
+                if candidate['path'] == path:
+                    entry = candidate
+                    break
+        paths = entry_index_paths(entry) if entry else [path]
+        for candidate_path in paths:
+            self._sync_document_after_discard(
+                candidate_path, exists_after, repo)
+        if is_current:
+            self._toast(_('Changes discarded'))
 
-    def _reload_document_for_path(self, path):
-        '''discard 后同步打开中的文档：磁盘已被 git 还原，编辑器缓冲区必须
-        跟着重读，否则显示的是已丢弃的内容且不标记修改，保存即复活。'''
-        root_prefix = self.repo.root + os.sep
-        target = os.path.realpath(os.path.join(self.repo.root, path))
-        for document in self.workspace.get_all_documents():
+    def _sync_document_after_discard(self, path, exists_after=True, repo=None):
+        '''磁盘还原后同步编辑器；文件被删除时不能调用 reload_from_disk。
+
+        exists_after 只对触发操作的新路径准确；旧路径可能是“重新出现”，
+        因此这里以该候选路径当前是否存在为准，不能共用新路径的结果。'''
+        if repo is None:
+            repo = self.repo
+        if repo is None:
+            return
+        root = os.path.realpath(repo.root)
+        root_prefix = root + os.sep
+        target = os.path.realpath(os.path.join(root, path))
+        exists_after = os.path.isfile(os.path.join(root, path))
+        for document in list(self.workspace.get_all_documents()):
             filename = document.get_filename()
             if filename is None:
                 continue
-            if not filename.startswith(root_prefix):
+            filename_real = os.path.realpath(filename)
+            if not (filename_real == root or filename_real.startswith(root_prefix)):
                 continue
-            if os.path.realpath(filename) == target:
-                document.reload_from_disk()
+            if filename_real != target:
+                continue
+            if exists_after and os.path.isfile(filename):
+                try:
+                    document.reload_from_disk()
+                    controller = getattr(document, 'controller', None)
+                    if controller is not None:
+                        controller.deleted_on_disk_dialog_shown_after_last_save = False
+                        controller.changed_on_disk_dialog_shown_after_last_change = False
+                except (OSError, ValueError):
+                    # 重载与外部删除竞争时交给磁盘监视器提示，不让回调崩溃。
+                    pass
+            else:
+                # 用户已在 discard 确认框明确选择永久放弃内容。此时不能走
+                # 普通“保存后关闭”：保存会把刚删除的文件重新写回。清除
+                # modified 后仍走 workspace.actions.close_document，由现有
+                # TabView 协议完成关闭；不直接 remove_document 绕过 UI。
+                document.source_buffer.set_modified(False)
+                actions = getattr(self.workspace, 'actions', None)
+                close_document = getattr(actions, 'close_document', None)
+                if callable(close_document):
+                    close_document(document)
 
     # —— 快捷初始化（文档所在目录还不是仓库）————————————————
 
@@ -931,27 +1288,48 @@ class GitSection(object):
     def _is_trusted(self):
         return self.repo.root in self.settings.get_value('preferences', 'git_trusted_repos')
 
-    def _request_trust(self, callback, *args):
+    def _request_trust(self, callback, *args, repo=None, token=None,
+                       on_cancel=None):
         '''首次写操作前的仓库信任确认。git hooks 可执行任意命令，
-        打开外来项目时这是真实风险，必须显式确认一次。'''
+        打开外来项目时这是真实风险，必须显式确认一次。
+
+        repo/token 固定发起时的归属：对话框未决期间切换文档，确认后也不能
+        把旧操作或旧路径带到新仓库。'''
+        if repo is None:
+            repo = self.repo
+        if token is None:
+            token = self._operation_token
+        if repo is None:
+            return
         dialog = Adw.AlertDialog()
         dialog.set_heading(_('Trust This Repository?'))
         dialog.set_body(_('Pull, commit and push run git commands in this repository, '
-                          'which may execute its hooks:\n\n%s') % self.repo.root)
+                          'which may execute its hooks:\n\n%s') % repo.root)
         dialog.add_response('cancel', _('Cancel'))
         dialog.add_response('trust', _('Trust and Continue'))
         dialog.set_response_appearance('trust', Adw.ResponseAppearance.SUGGESTED)
         # Enter/Esc 默认走 Cancel：信任仓库会放行 hooks 执行，默认须安全侧。
         dialog.set_default_response('cancel')
         dialog.set_close_response('cancel')
-        dialog.connect('response', self.on_trust_response, callback, args)
+        dialog.connect('response', self.on_trust_response, callback, args,
+                       repo, token, on_cancel)
         dialog.present(ServiceLocator.get_main_window())
 
-    def on_trust_response(self, dialog, response, callback, args):
+    def on_trust_response(self, dialog, response, callback, args, repo=None,
+                          token=None, on_cancel=None):
+        if repo is None:
+            repo = self.repo
+        if token is None:
+            token = self._operation_token
         if response != 'trust':
+            if on_cancel is not None and repo is self.repo and token == self._operation_token:
+                on_cancel()
             return
-        self._trust_repository(self.repo.root)
-        callback(*args)
+        # 只信任发起对话框时展示的仓库，不信任用户后来切到的仓库。
+        self._trust_repository(repo.root)
+        if repo is not self.repo or token != self._operation_token:
+            return
+        callback(*args, repo=repo, token=token)
 
     def _trust_repository(self, root):
         '''把仓库根路径写入信任列表（幂等）。'''
@@ -963,57 +1341,92 @@ class GitSection(object):
             self.settings.set_value('preferences', 'git_trusted_repos', trusted)
 
     def on_pull_clicked(self, button):
-        if not self._panel_enabled() or self.repo is None or self.repo.state is None:
+        if (not self._panel_enabled() or self.repo is None
+                or self.repo.state is None or self._remote_inflight is not None
+                or self._index_write_busy()):
             return
         if not self._is_trusted():
-            self._request_trust(self.do_pull)
+            self._request_trust(self.do_pull, repo=self.repo)
             return
         self.do_pull()
 
-    def do_pull(self):
-        state = self.repo.state
+    def do_pull(self, repo=None, token=None):
+        if repo is None:
+            repo = self.repo
+        if token is None:
+            token = self._operation_token
+        if repo is None or repo is not self.repo or token != self._operation_token:
+            return
+        state = repo.state
         # 脏工作区保护：--ff-only 会失败，先给出明确提示，不留困惑状态。
-        if state['dirty']:
+        # 还要检查尚未保存的编辑器缓冲区：磁盘可能干净，但 pull 后一旦
+        # 用户保存，就会用旧缓冲区覆盖刚拉下来的文件。
+        if state['dirty'] or self._has_unsaved_open_documents(repo):
             self.show_error(_('Working tree has uncommitted changes. Commit them '
                               'first, or use a terminal to stash.'))
             return
         self.show_error(None)
+        self._remote_inflight = 'pull'
         self.view.button_pull.set_sensitive(False)
-        self.repo.pull(self.on_pull_done)
+        repo.pull(lambda error: self.on_pull_done(error, repo, token))
 
-    def on_pull_done(self, error):
-        self.view.button_pull.set_sensitive(True)
+    def on_pull_done(self, error, repo=None, token=None):
+        if repo is None:
+            repo = self.repo
+        if token is None:
+            token = self._operation_token
+        if repo is not self.repo or token != self._operation_token:
+            return
+        self._remote_inflight = None
         if error:
             self.show_error(error)
         else:
             self.show_error(None)
-            self.repo.refresh()
+            # pull 改变 HEAD/upstream，不能只用旧 state 重绘按钮和历史。
+            repo.refresh()
+        self.update_view()
 
     def on_push_clicked(self, button):
-        if not self._panel_enabled() or self.repo is None or self.repo.state is None:
+        if (not self._panel_enabled() or self.repo is None
+                or self.repo.state is None or self._remote_inflight is not None
+                or self._index_write_busy()):
             return
         if not self._is_trusted():
-            self._request_trust(self.do_push)
+            self._request_trust(self.do_push, repo=self.repo)
             return
         self.do_push()
 
-    def do_push(self):
-        state = self.repo.state
+    def do_push(self, repo=None, token=None):
+        if repo is None:
+            repo = self.repo
+        if token is None:
+            token = self._operation_token
+        if repo is None or repo is not self.repo or token != self._operation_token:
+            return
+        state = repo.state
         if state['branch'] is None:
             self.show_error(_('Nothing to push: this branch has no commits yet'))
             return
         self.show_error(None)
+        self._remote_inflight = 'push'
         self.view.button_push.set_sensitive(False)
-        self.repo.push(self.on_push_done)
+        repo.push(lambda error: self.on_push_done(error, repo, token))
 
-    def on_push_done(self, error):
+    def on_push_done(self, error, repo=None, token=None):
+        if repo is None:
+            repo = self.repo
+        if token is None:
+            token = self._operation_token
+        if repo is not self.repo or token != self._operation_token:
+            return
+        self._remote_inflight = None
         if error:
-            # 失败时 update_view 里重算的敏感度可能仍为 True，这里只需先恢复。
             self.show_error(error)
-            self.view.button_push.set_sensitive(True)
         else:
             self.show_error(None)
-            self.repo.refresh()
+            # push 后 ahead/upstream 可能变化；历史不变但分支状态需更新。
+            repo.refresh()
+        self.update_view()
 
     def show_error(self, text):
-        self.view.show_error(text)
+        self.view.show_error(display_git_text(text) if text else None)

@@ -62,6 +62,8 @@ def run_git(args, cwd, timeout=15):
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         timeout=timeout,
+        env=dict(os.environ, GIT_TERMINAL_PROMPT='0',
+                 GIT_LITERAL_PATHSPECS='1'),
     )
     if sys.platform == 'win32':
         popen_kwargs['creationflags'] = subprocess.CREATE_NO_WINDOW
@@ -74,18 +76,72 @@ def run_git(args, cwd, timeout=15):
             sandbox.host_command('git', args), **popen_kwargs)
     except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
         return None, ''
-    return result.returncode, result.stdout.decode('utf-8', errors='replace')
+    # 文件名在 Unix 上是字节串，不一定是合法 UTF-8。surrogateescape 与
+    # os.fsencode 配套，能把原始字节原样传回后续 git 参数；若用 replace，
+    # 路径会变成 U+FFFD，add/discard/open 都会指向不存在的文件。
+    return result.returncode, os.fsdecode(result.stdout)
+
+
+def display_git_text(text):
+    '''把可能含 surrogateescape 字节的 Git 输出转成 GTK 可显示的 UTF-8。'''
+    if text is None:
+        return ''
+    return text.encode('utf-8', errors='replace').decode('utf-8')
+
+
+def _parse_branch_status(line):
+    branch = None
+    upstream = None
+    ahead = 0
+    behind = 0
+    branch_line = line[3:]
+    # 尚无 commit 的仓库：`## No commits yet on main`
+    if branch_line.startswith('No commits yet on '):
+        return branch_line[len('No commits yet on '):], None, 0, 0
+    if branch_line.startswith(('HEAD (no branch)', 'HEAD detached')):
+        # 分离头指针没有可推送的同名分支，不能把说明文字当成分支名；
+        # 即使后面带 ...upstream 也必须先于 '...' 分支判断。
+        return None, None, 0, 0
+    if '...' in branch_line:
+        branch_part, rest = branch_line.split('...', 1)
+        branch = branch_part
+        if ' [' in rest:
+            up, info = rest.split(' [', 1)
+            upstream = up or None
+            for part in info.rstrip(']').split(','):
+                part = part.strip()
+                try:
+                    if part.startswith('ahead '):
+                        ahead = int(part[6:])
+                    elif part.startswith('behind '):
+                        behind = int(part[7:])
+                except ValueError:
+                    pass
+        else:
+            upstream = rest or None
+    else:
+        branch = branch_line
+    return branch, upstream, ahead, behind
 
 
 def parse_status_porcelain(output):
-    '''解析 `git status --porcelain=v1 -b` 输出。
+    '''解析 `git status --porcelain=v1 -b -z` 的 NUL 分隔输出。
 
     返回 (branch, upstream, ahead, behind, changed_files)：
-    - branch/upstream: 字符串或 None（空仓库 / 无 upstream）
+    - branch/upstream: 字符串或 None（空仓库 / 无 upstream / 分离头指针）
     - ahead/behind: int
-    - changed_files: [{'status': 'XY', 'path': 相对路径, 'untracked': bool}, ...]
-      .gitignore 排除项 porcelain 默认不输出，无需额外过滤。
+    - changed_files: [{'status': 'XY', 'path': 工作区/新路径,
+      'index_path': 暂存区/旧路径（仅重命名/复制）, 'untracked': bool}, ...]
+
+    -z 不转义引号、空格、换行和非 ASCII 文件名。重命名条目的字段顺序是
+    “状态 + 新路径 NUL 旧路径 NUL”，旧路径必须单独保留：提交新路径会
+    丢失删除旧路径这一半，unstage/discard 也需要同时处理两侧。
+
+    为兼容旧调用方和测试，非 NUL 输入仍按普通文本格式解析。
     '''
+    if '\x00' in output:
+        return _parse_status_porcelain_z(output)
+
     branch = None
     upstream = None
     ahead = 0
@@ -94,39 +150,70 @@ def parse_status_porcelain(output):
 
     for line in output.splitlines():
         if line.startswith('## '):
-            branch_line = line[3:]
-            # 尚无 commit 的仓库：`## No commits yet on main`
-            if branch_line.startswith('No commits yet on '):
-                branch = branch_line[len('No commits yet on '):]
-                continue
-            if '...' in branch_line:
-                branch_part, rest = branch_line.split('...', 1)
-                branch = branch_part
-                if ' [' in rest:
-                    up, info = rest.split(' [', 1)
-                    upstream = up or None
-                    for part in info.rstrip(']').split(','):
-                        part = part.strip()
-                        try:
-                            if part.startswith('ahead '):
-                                ahead = int(part[6:])
-                            elif part.startswith('behind '):
-                                behind = int(part[7:])
-                        except ValueError:
-                            pass
-                else:
-                    upstream = rest or None
-            else:
-                branch = branch_line
+            branch, upstream, ahead, behind = _parse_branch_status(line)
         elif len(line) >= 4 and line[2] == ' ':
             status = line[:2]
             path = line[3:]
-            # 重命名条目：`R  old -> new`，面向用户只显示新路径
-            if ' -> ' in path:
-                path = path.split(' -> ', 1)[1]
-            files.append({'status': status, 'path': path, 'untracked': status == '??'})
+            old_path = None
+            # 仅兼容手工构造/旧版输出；真实命令走 -z，文件名中的 " -> "
+            # 不会被误当成重命名箭头。
+            if status[0] in ('R', 'C') and ' -> ' in path:
+                old_path, path = path.split(' -> ', 1)
+            entry = {'status': status, 'path': path,
+                     'untracked': status == '??'}
+            if old_path is not None:
+                entry['index_path'] = old_path
+            files.append(entry)
 
     return branch, upstream, ahead, behind, files
+
+
+def _parse_status_porcelain_z(output):
+    tokens = output.split('\x00')
+    branch = upstream = None
+    ahead = behind = 0
+    files = []
+    index = 0
+    while index < len(tokens):
+        token = tokens[index]
+        index += 1
+        if not token:
+            continue
+        if token.startswith('## '):
+            branch, upstream, ahead, behind = _parse_branch_status(token)
+            continue
+        if len(token) < 4 or token[2] != ' ':
+            continue
+        status = token[:2]
+        path = token[3:]
+        old_path = None
+        # R/C 后多跟一个 NUL 字段（原路径），其他状态不能多吃一个字段。
+        if status[0] in ('R', 'C') and index < len(tokens):
+            old_path = tokens[index]
+            index += 1
+        entry = {'status': status, 'path': path,
+                 'untracked': status == '??'}
+        if old_path is not None:
+            entry['index_path'] = old_path
+        files.append(entry)
+    return branch, upstream, ahead, behind, files
+
+
+def entry_index_paths(entry):
+    '''返回写入/还原 index 时需要的路径。
+
+    只有重命名（R）必须同时带旧、新路径；复制（C）的源文件仍独立存在，
+    把源路径传给 add/restore 会误暂存或丢弃它自身的无关改动。'''
+    status = entry.get('status') or ''
+    include_source = 'R' in status[:2]
+    paths = [entry.get('index_path') if include_source else None,
+             entry.get('path')]
+    return list(dict.fromkeys(path for path in paths if path))
+
+
+def entry_worktree_paths(entry):
+    '''返回工作区还原需要的路径；重命名的旧路径不能因“磁盘上不存在”漏掉。'''
+    return entry_index_paths(entry)
 
 
 def is_staged_status(status):
@@ -151,6 +238,8 @@ def parse_log_history(output):
         if len(parts) != 4:
             continue
         short_hash, subject, author, stamp = parts
+        subject = display_git_text(subject)
+        author = display_git_text(author)
         try:
             timestamp = int(stamp)
         except ValueError:
@@ -227,6 +316,7 @@ class GitRepository(Observable):
 
     _cache = dict()          # repo_root -> GitRepository
     _negative_cache = set()  # 已探测、确认不在任何 repo 内的目录
+    _negative_cache_max = 512
 
     def __init__(self, root):
         Observable.__init__(self)
@@ -234,8 +324,11 @@ class GitRepository(Observable):
         self.state = None
         self._state_inflight = False
         self._state_dirty = False
+        self._refresh_after_write_pending = False
         self._diffs = dict()          # filename -> diff marks dict
-        self._diff_inflight = set()
+        self._diff_inflight = {}      # filename -> 请求 generation
+        self._diff_generation = 0
+        self._generation = 0
         self._monitors = []
         self._monitor_debounce_id = None
         # 暂存区写操作串行队列：git add / git restore 都会写 .git/index，
@@ -259,21 +352,30 @@ class GitRepository(Observable):
             return None
         directory = os.path.realpath(directory)
 
-        for root, repo in cls._cache.items():
-            if directory == root or directory.startswith(root + os.sep):
-                return repo
+        # 只复用“目录本身就是仓库根”的缓存。不能因目录位于已知父仓库内
+        # 就直接返回父实例：嵌套仓库 / submodule 的 toplevel 可能不同。
+        cached = cls._cache.get(directory)
+        if cached is not None:
+            return cached
         if directory in cls._negative_cache:
-            # 之前探测不在 repo 内。若该目录后来出现了 .git（git init），
-            # 需重新探测；否则沿用负缓存。
-            if not os.path.exists(os.path.join(directory, '.git')):
+            # .git 可以是目录、worktree 的文件，也可能出现在任一祖先目录。
+            # 任一祖先新出现/存在 .git 都重新探测，兼顾祖先 git init 与
+            # “仓库损坏/所有权可疑”等 rev-parse 暂时失败的情况。
+            if not cls._git_marker_in_ancestors(directory):
                 return None
             cls._negative_cache.discard(directory)
 
         code, out = run_git(['rev-parse', '--show-toplevel'], directory, timeout=5)
         root = out.strip() if code == 0 else None
         if not root:
+            # 浏览大量互不相关的目录时，负缓存不能随路径数无限增长。
+            # 超限淘汰任意旧项；下次访问只是重新执行一次本地 rev-parse。
+            if (directory not in cls._negative_cache
+                    and len(cls._negative_cache) >= cls._negative_cache_max):
+                cls._negative_cache.discard(next(iter(cls._negative_cache)))
             cls._negative_cache.add(directory)
             return None
+        cls._negative_cache.discard(directory)
         root = os.path.realpath(root)
 
         repo = cls._cache.get(root)
@@ -281,6 +383,17 @@ class GitRepository(Observable):
             repo = GitRepository(root)
             cls._cache[root] = repo
         return repo
+
+    @staticmethod
+    def _git_marker_in_ancestors(directory):
+        current = os.path.abspath(directory)
+        while True:
+            if os.path.exists(os.path.join(current, '.git')):
+                return True
+            parent = os.path.dirname(current)
+            if parent == current:
+                return False
+            current = parent
 
     @classmethod
     def init_repository(cls, directory, callback):
@@ -307,9 +420,32 @@ class GitRepository(Observable):
         return False
 
     def _setup_monitors(self):
-        git_dir = os.path.join(self.root, '.git')
-        for name in ('index', 'HEAD'):
-            git_file = Gio.File.new_for_path(os.path.join(git_dir, name))
+        # .git 在 worktree/submodule 中可能只是一个指向真实 gitdir 的文件；
+        # 只监视 root/.git/index 会完全收不到外部变更。logs/HEAD 覆盖
+        # commit/reset/checkout/rebase，packed-refs/config 覆盖部分无 reflog
+        # 的引用更新与 upstream 配置变化。
+        code, out = run_git(['rev-parse', '--absolute-git-dir'], self.root, timeout=5)
+        if code != 0 or not out.strip():
+            git_dir = os.path.join(self.root, '.git')
+        else:
+            git_dir = out.strip().splitlines()[0]
+        code, common_out = run_git(['rev-parse', '--git-common-dir'], self.root, timeout=5)
+        if code == 0 and common_out.strip():
+            common_dir = common_out.strip().splitlines()[0]
+            if not os.path.isabs(common_dir):
+                common_dir = os.path.join(self.root, common_dir)
+            common_dir = os.path.realpath(common_dir)
+        else:
+            common_dir = git_dir
+        targets = [
+            os.path.join(git_dir, 'index'),
+            os.path.join(git_dir, 'HEAD'),
+            os.path.join(git_dir, 'logs', 'HEAD'),
+            os.path.join(common_dir, 'packed-refs'),
+            os.path.join(common_dir, 'config'),
+        ]
+        for target in dict.fromkeys(targets):
+            git_file = Gio.File.new_for_path(target)
             try:
                 monitor = git_file.monitor_file(Gio.FileMonitorFlags.NONE, None)
             except GLib.Error:
@@ -337,22 +473,26 @@ class GitRepository(Observable):
         threading.Thread(target=self.refresh_thread, daemon=True).start()
 
     def refresh_thread(self):
-        code, out = run_git(['status', '--porcelain=v1', '-b'], self.root)
-        branch = upstream = None
-        ahead = behind = 0
-        files = []
+        generation = self._generation
+        code, out = run_git(
+            ['status', '--porcelain=v1', '-b', '-z', '--untracked-files=all'],
+            self.root)
+        if code != 0:
+            # 保留原始 Git 诊断；空输出时不额外制造一条无法翻译/定位的错误。
+            GLib.idle_add(self.refresh_failed, generation, out.strip())
+            return False
+        branch, upstream, ahead, behind, files = parse_status_porcelain(out)
         history = []
         remotes = []
-
-        if code == 0:
-            branch, upstream, ahead, behind, files = parse_status_porcelain(out)
-            # 一次取回历史，最新一条同时充当「最近提交」摘要（原来单独跑 log -1）。
-            _, log_out = run_git(
-                ['log', '-n', str(HISTORY_LIMIT),
-                 '--pretty=format:%h%x1f%s%x1f%an%x1f%ct'], self.root)
+        # 一次取回历史，最新一条同时充当「最近提交」摘要（原来单独跑 log -1）。
+        log_code, log_out = run_git(
+            ['log', '-n', str(HISTORY_LIMIT),
+             '--pretty=format:%h%x1f%s%x1f%an%x1f%ct'], self.root)
+        if log_code == 0:
             history = parse_log_history(log_out)
-            # 没有远程仓库的项目（纯本地版本管理）同样要能用：push 需据此禁用。
-            _, remote_out = run_git(['remote'], self.root)
+        # 没有远程仓库的项目（纯本地版本管理）同样要能用：push 需据此禁用。
+        remote_code, remote_out = run_git(['remote'], self.root)
+        if remote_code == 0:
             remotes = [line.strip() for line in remote_out.splitlines() if line.strip()]
 
         latest = history[0] if history else None
@@ -369,13 +509,39 @@ class GitRepository(Observable):
             'changed_files': files,
             'dirty': bool(files),
         }
-        GLib.idle_add(self.refresh_done, state)
+        GLib.idle_add(self.refresh_done, state, generation)
+        return False
 
-    def refresh_done(self, state):
+    def refresh_failed(self, generation, error):
         self._state_inflight = False
+        if generation != self._generation:
+            return False
+        # 保留上次有效状态，绝不能把一次 status 临时失败渲染成“工作区干净”。
+        self.add_change_code('state_error', error)
+        if self._state_dirty:
+            self._state_dirty = False
+            self.refresh()
+        else:
+            self._refresh_after_write_pending = False
+        return False
+
+    def refresh_done(self, state, generation):
+        self._state_inflight = False
+        # 仓库在刷新期间被移除/替换时丢弃迟到结果；正常缓存实例不会重建，
+        # generation 主要防止测试注入或未来重载造成旧线程回写。
+        if generation != getattr(self, '_generation', 0):
+            return False
         self.state = state
-        # HEAD 可能已变化，旧 diff 全部失效；消费者收到 state_changed 后重新请求。
+        # 若合并期间又有一次刷新排队，当前结果可能仍早于最新写操作；
+        # 等最后一次刷新完成后再开放提交范围选择。
+        if not self._state_dirty:
+            self._refresh_after_write_pending = False
+        # HEAD/index 可能已变化，旧 diff 全部失效；消费者收到 state_changed
+        # 后重新请求。正在运行的 diff 也必须允许重算，否则会永久缓存旧结果。
         self._diffs.clear()
+        # 旧请求仍要占用“在途”直到回调，但 generation 已失效；不能清空
+        # 映射，否则 state_changed 后同一文件会并发跑出多个旧/新 diff。
+        self._diff_generation = getattr(self, '_diff_generation', 0) + 1
         self.add_change_code('state_changed')
         if self._state_dirty:
             self._state_dirty = False
@@ -389,16 +555,43 @@ class GitRepository(Observable):
             return
         if filename in self._diffs or filename in self._diff_inflight:
             return
-        self._diff_inflight.add(filename)
-        threading.Thread(target=self.diff_thread, args=(filename,), daemon=True).start()
+        generation = self._diff_generation
+        self._diff_inflight[filename] = generation
+        threading.Thread(
+            target=self.diff_thread, args=(filename, generation), daemon=True).start()
 
-    def diff_thread(self, filename):
-        code, out = run_git(['diff', 'HEAD', '-U0', '--', filename], self.root)
+    def _diff_paths_for_filename(self, filename):
+        '''重命名条目同时传旧、新路径，并启用 rename 检测；否则只看新
+        路径会把它当成全新文件，gutter 整篇误标为新增。'''
+        paths = [os.path.relpath(filename, self.root).replace(os.sep, '/')]
+        state = self.state
+        if state is not None:
+            target = os.path.realpath(filename)
+            for entry in state['changed_files']:
+                if os.path.realpath(os.path.join(self.root, entry['path'])) != target:
+                    continue
+                if entry.get('index_path') and 'R' in entry['status'][:2]:
+                    paths.insert(0, entry['index_path'])
+                break
+        return list(dict.fromkeys(paths))
+
+    def diff_thread(self, filename, generation):
+        paths = self._diff_paths_for_filename(filename)
+        code, out = run_git(
+            ['diff', 'HEAD', '-M', '-U0', '--'] + paths, self.root)
         marks = parse_num_diff(out) if code == 0 else None
-        GLib.idle_add(self.diff_done, filename, marks)
+        GLib.idle_add(self.diff_done, filename, marks, generation)
+        return False
 
-    def diff_done(self, filename, marks):
-        self._diff_inflight.discard(filename)
+    def diff_done(self, filename, marks, generation):
+        # 只移除自己这一代的登记；不能误删刷新后新请求的在途标记。
+        if self._diff_inflight.get(filename) == generation:
+            del self._diff_inflight[filename]
+        if generation != self._diff_generation:
+            # state_changed 已让消费者重算过，但当时旧请求尚未结束、无法
+            # 发起新请求；现在发一次失效通知，让 gutter 启动新一代 diff。
+            self.add_change_code('diff_changed', filename)
+            return False
         self._diffs[filename] = marks
         self.add_change_code('diff_changed', filename)
         return False
@@ -409,14 +602,21 @@ class GitRepository(Observable):
         return self._diffs.get(filename)
 
     def is_file_untracked(self, filename):
+        '''工作区相对 HEAD 不存在的新文件：未跟踪、首次暂存的 A/AM，以及
+        空仓库中的所有文件。gutter 对这些文件整文件画新增，而不是执行
+        必然失败的 `git diff HEAD` 后显示为空。'''
         state = self.state
-        if state is None or filename is None:
+        if filename is None:
             return False
+        if state is None:
+            return False
+        target = os.path.realpath(filename)
         for entry in state['changed_files']:
-            if not entry['untracked']:
+            absolute = os.path.realpath(os.path.join(self.root, entry['path']))
+            if absolute != target:
                 continue
-            if os.path.realpath(os.path.join(self.root, entry['path'])) == filename:
-                return True
+            status = entry['status']
+            return bool(entry['untracked'] or status.startswith('A'))
         return False
 
     def pull(self, callback):
@@ -431,27 +631,32 @@ class GitRepository(Observable):
         GLib.idle_add(callback, error)
         return False
 
-    def commit(self, files, message, callback):
-        '''add 指定文件 → commit。不推送：很多项目纯本地历史，推送是单独动作。
+    def commit(self, files, message, callback, stage=False):
+        '''提交当前 index；stage=True 时先把 files 的工作区内容加入 index。
 
-        files 为 porcelain 输出的仓库相对路径。callback(error_message 或 None)
-        在主线程回调。'''
-        threading.Thread(target=self.commit_thread, args=(files, message, callback), daemon=True).start()
+        files 为 porcelain 输出的仓库相对路径。调用方负责在 stage=False
+        时只提交已暂存内容，不能再无条件 `git add`：`MM` 文件的暂存块和
+        工作区块必须保持分离。callback(error_message 或 None) 主线程回调。
 
-    def commit_thread(self, files, message, callback):
-        error = None
-        if files:
-            code, out = run_git(['add', '--'] + list(files), self.root)
-            if code != 0:
-                error = (classify_git_error(out, 'add') or out.strip()
-                         or _('Staging files failed'))
-        if error is None:
-            code, out = run_git(['commit', '-m', message], self.root)
-            if code != 0:
-                error = (classify_git_error(out, 'commit') or out.strip()
-                         or _('Commit failed'))
-        GLib.idle_add(callback, error)
-        return False
+        commit 与 stage_paths 共用 _stage_queue，防止用户刚勾选就提交时
+        两个 git 进程争抢 index.lock。'''
+        with self._stage_lock:
+            self._stage_queue.append(
+                ('__commit__', (list(files or []), message, stage), callback))
+            if self._stage_worker:
+                return
+            self._stage_worker = True
+        threading.Thread(target=self._stage_worker_thread, daemon=True).start()
+
+    def is_write_busy(self):
+        '''索引队列未排空，或写操作后的状态尚未刷新完成。
+
+        控制器据此暂时禁用“依据当前勾选状态决定提交范围”的提交按钮，
+        防止旧 state 与新 index 不一致时误走 smart commit。'''
+        with self._stage_lock:
+            if self._stage_worker or self._stage_queue:
+                return True
+        return self._refresh_after_write_pending
 
     def stage_paths(self, paths, staged, callback=None):
         '''把 paths 加入（staged=True）或移出（False）暂存区。
@@ -465,7 +670,7 @@ class GitRepository(Observable):
                 GLib.idle_add(callback, None)
             return
         with self._stage_lock:
-            self._stage_queue.append((paths, staged, callback))
+            self._stage_queue.append((staged, paths, callback))
             if self._stage_worker:
                 return
             self._stage_worker = True
@@ -477,26 +682,64 @@ class GitRepository(Observable):
                 if not self._stage_queue:
                     self._stage_worker = False
                     return False
-                paths, staged, callback = self._stage_queue.pop(0)
-            if staged:
-                code, out = run_git(['add', '--'] + paths, self.root)
-                error = None
-                if code != 0:
-                    error = (classify_git_error(out, 'add') or out.strip()
-                             or _('Staging files failed'))
-            else:
-                code, out = run_git(['restore', '--staged', '--'] + paths, self.root)
-                error = None
-                if code != 0:
-                    error = (classify_git_error(out, 'restore') or out.strip()
-                             or _('Unstaging files failed'))
-            GLib.idle_add(self._stage_done, error, callback)
+                operation, payload, callback = self._stage_queue.pop(0)
+            extra = ()
+            try:
+                if operation == '__commit__':
+                    files, message, stage = payload
+                    error = self._commit_worker(files, message, stage)
+                elif operation == '__discard__':
+                    path, entry = payload
+                    error, exists_after = self._discard_worker(path, entry)
+                    extra = (exists_after,)
+                else:
+                    paths = payload
+                    if operation:
+                        code, out = run_git(['add', '-A', '--'] + paths, self.root)
+                        error = None
+                        if code != 0:
+                            error = (classify_git_error(out, 'add') or out.strip()
+                                     or _('Staging files failed'))
+                    else:
+                        # git reset [<tree-ish>] -- <paths> 在 unborn HEAD（首次
+                        # commit 前）也能把新增条目移出 index；restore --staged
+                        # 默认解析 HEAD，会在空仓库中失败。
+                        code, out = run_git(
+                            ['reset', '-q', '--'] + paths, self.root)
+                        error = None
+                        if code != 0:
+                            error = (classify_git_error(out, 'reset') or out.strip()
+                                     or _('Unstaging files failed'))
+            except Exception as exception:
+                # 任何路径编码/文件系统异常都不能杀死唯一的 index worker，
+                # 否则后续勾选和提交会永久停在“进行中”。
+                error = str(exception) or _('Commit failed')
+                if operation == '__discard__':
+                    extra = (os.path.exists(os.path.join(self.root, payload[0])),)
+            self._refresh_after_write_pending = True
+            GLib.idle_add(self._stage_done, error, callback, *extra)
         return False
 
-    def _stage_done(self, error, callback):
+    def _commit_worker(self, files, message, stage):
+        if stage and files:
+            # -A 同时记录删除；普通 `git add -- path` 在部分 Git 版本/配置下
+            # 不会移除已删除路径。重命名须传旧、新两侧路径。
+            code, out = run_git(['add', '-A', '--'] + files, self.root)
+            if code != 0:
+                return (classify_git_error(out, 'add') or out.strip()
+                        or _('Staging files failed'))
+        # 只提交 index，不用 -a，也不把未勾选的文件带进来。
+        code, out = run_git(['commit', '-m', message], self.root, timeout=120)
+        if code != 0:
+            return (classify_git_error(out, 'commit') or out.strip()
+                    or _('Commit failed'))
+        return None
+
+    def _stage_done(self, error, callback, *args):
+        self._refresh_after_write_pending = True
         self.refresh()
         if callback is not None:
-            callback(error)
+            callback(error, *args)
         return False
 
     def push(self, callback):
@@ -520,28 +763,45 @@ class GitRepository(Observable):
         GLib.idle_add(callback, error)
         return False
 
-    def file_versions(self, path, callback):
+    def file_versions(self, path, callback, old_path=None):
         '''单个文件的「HEAD 版本 / 工作区版本」全文，供并排（VSCode 式）diff。
         callback(error_message 或 None, old_text, new_text) 在主线程回调。
 
         旧版走 `git show HEAD:<path>`（文件不在 HEAD 里——untracked / 刚
-        staged 的新文件——旧版为空串）；新版直接读工作区，文件已删除（D）
-        时新版为空串。二进制（含 NUL）不尝试展示，报错让调用方提示。'''
-        threading.Thread(target=self._file_versions_thread, args=(path, callback),
-                         daemon=True).start()
+        staged 的新文件——旧版为空串）；重命名时 old_path 指向旧文件。
+        新版直接读工作区，文件已删除（D）时新版为空串。二进制（含 NUL）
+        不尝试展示，报错让调用方提示。'''
+        if old_path is None and self.state is not None:
+            for entry in self.state['changed_files']:
+                if (entry['path'] == path and entry.get('index_path')
+                        and 'R' in entry['status'][:2]):
+                    old_path = entry['index_path']
+                    break
+        threading.Thread(target=self._file_versions_thread,
+                          args=(path, callback, old_path), daemon=True).start()
 
-    def _file_versions_thread(self, path, callback):
-        code, old_text = run_git(['show', 'HEAD:' + path], self.root, timeout=60)
-        if code != 0:
+    def _file_versions_thread(self, path, callback, old_path=None):
+        # path 来自仓库根相对的 status；使用 ./ 前缀避免 Git 将以冒号等
+        # 特殊字符开头的文件名误解析为 revision/path 语法。
+        old_path = old_path or path
+        old_code, old_text = run_git(
+            ['show', 'HEAD:./' + old_path], self.root, timeout=60)
+        if old_code != 0:
             old_text = ''
         absolute = os.path.join(self.root, path)
         new_text = ''
         if os.path.isfile(absolute):
             try:
                 with open(absolute, 'rb') as f:
-                    new_text = f.read().decode('utf-8', errors='replace')
+                    raw = f.read()
+                if raw.startswith(b'\xff\xfe') or raw.startswith(b'\xfe\xff'):
+                    # UTF-16 源文件不能按 UTF-8 强制替换后展示。
+                    new_text = raw.decode('utf-16', errors='replace')
+                else:
+                    new_text = raw.decode('utf-8', errors='replace')
             except OSError:
                 new_text = ''
+        old_text = display_git_text(old_text)
         if '\x00' in old_text or '\x00' in new_text:
             error = _('Binary files cannot be displayed as text')
         else:
@@ -549,37 +809,89 @@ class GitRepository(Observable):
         GLib.idle_add(callback, error, old_text, new_text)
         return False
 
-    def discard(self, path, callback):
-        '''丢弃单个文件的工作区改动。callback(error_message 或 None) 主线程回调。
+    def discard(self, path, callback, entry=None):
+        '''丢弃单个文件的全部未提交改动（包括 index 与 worktree）。
 
-        tracked 文件 → `git checkout -- <path>`（恢复到 index/HEAD 版本）；
-        untracked 文件 → `git clean -f -- <path>`（直接删除，.aux/.log 等生成物
-        是主要场景）。调用方必须先弹确认框并过信任门。'''
-        threading.Thread(target=self.discard_thread, args=(path, callback),
-                         daemon=True).start()
+        callback(error_message 或 None, existed_before) 在主线程回调；
+        existed_before 表示丢弃后工作区是否仍有该文件，供控制器决定重读还是
+        关闭已删除文档。untracked 文件用 clean 永久删除；其余文件统一
+        `restore --staged --worktree --source=HEAD`，因此已暂存的新增/删除、
+        重命名也能完整回退，而 checkout -- <path> 对这些状态无效。
 
-    def discard_thread(self, path, callback):
-        untracked = False
-        state = self.state
-        if state is not None:
-            for entry in state['changed_files']:
-                if entry['path'] == path:
-                    untracked = entry['untracked']
+        调用方必须先弹确认框并过信任门。discard 也走 index 写队列，避免与
+        连续勾选/提交争抢 index.lock。'''
+        with self._stage_lock:
+            self._stage_queue.append(
+                ('__discard__', (path, entry), callback))
+            if self._stage_worker:
+                return
+            self._stage_worker = True
+        threading.Thread(target=self._stage_worker_thread, daemon=True).start()
+
+    def _discard_worker(self, path, entry):
+        if entry is None and self.state is not None:
+            for candidate in self.state['changed_files']:
+                if candidate['path'] == path:
+                    entry = candidate
                     break
+        entry = entry or {'path': path, 'status': ' M', 'untracked': False}
+        untracked = bool(entry.get('untracked'))
+        paths = entry_worktree_paths(entry)
+
+        def failed(out, operation):
+            return (classify_git_error(out, operation) or out.strip()
+                    or _('Discard failed')), os.path.exists(
+                        os.path.join(self.root, path))
 
         if untracked:
-            args = ['clean', '-f', '--', path]
-            operation = 'discard-untracked'
+            code, out = run_git(
+                ['clean', '-f', '-d', '--', path], self.root, timeout=60)
+            if code != 0:
+                return failed(out, 'discard-untracked')
         else:
-            args = ['checkout', '--', path]
-            operation = 'discard'
-        code, out = run_git(args, self.root, timeout=60)
-        if code != 0:
-            error = classify_git_error(out, operation) or out.strip() or _('Discard failed')
-        else:
-            error = None
-        GLib.idle_add(callback, error)
-        return False
+            # 首次新增（A / ?? 后又有修改）不在 HEAD：不能 restore --source=HEAD。
+            # 先把这些路径移出 index，再删除工作区文件；HEAD 中存在的路径则
+            # 同时恢复 index 与 worktree。重命名的旧、新路径分别判断。
+            code, tree_out = run_git(
+                ['ls-tree', '-r', '-z', '--name-only', 'HEAD', '--'] + paths,
+                self.root, timeout=30)
+            if code != 0:
+                # 空仓库没有 HEAD：所有暂存路径都是首次新增。其他读取失败
+                # 必须中止，不能据此把用户文件当成新文件删掉。
+                head_code, _head_out = run_git(
+                    ['rev-parse', '--verify', '--quiet', 'HEAD'], self.root, timeout=15)
+                if head_code == 0:
+                    return (tree_out.strip() or _('Discard failed')), os.path.exists(
+                        os.path.join(self.root, path))
+                head_paths = []
+                new_paths = list(paths)
+            else:
+                tracked = {item for item in tree_out.split('\x00') if item}
+                head_paths = [item for item in paths if item in tracked]
+                new_paths = [item for item in paths if item not in tracked]
+            if new_paths:
+                code, out = run_git(
+                    ['reset', '-q', '--'] + new_paths, self.root, timeout=60)
+                if code != 0:
+                    return failed(out, 'discard')
+                for candidate in new_paths:
+                    absolute = os.path.join(self.root, candidate)
+                    try:
+                        if os.path.isdir(absolute) and not os.path.islink(absolute):
+                            import shutil
+                            shutil.rmtree(absolute)
+                        elif os.path.lexists(absolute):
+                            os.remove(absolute)
+                    except OSError as error:
+                        return str(error), os.path.exists(absolute)
+            if head_paths:
+                code, out = run_git(
+                    ['restore', '--source=HEAD', '--staged', '--worktree', '--']
+                    + head_paths, self.root, timeout=60)
+                if code != 0:
+                    return failed(out, 'discard')
+        exists_after = os.path.exists(os.path.join(self.root, path))
+        return None, exists_after
 
 
 def classify_git_error(output, operation):

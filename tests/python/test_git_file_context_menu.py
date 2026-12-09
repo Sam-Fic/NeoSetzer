@@ -347,6 +347,8 @@ class ContextActionBehaviourTest(unittest.TestCase):
         section.workspace = mock.Mock()
         section.show_error = mock.Mock()
         section.on_stage_done = mock.Mock()
+        section._operation_token = 0
+        section._is_trusted = mock.Mock(return_value=True)
         return section
 
     @staticmethod
@@ -361,8 +363,10 @@ class ContextActionBehaviourTest(unittest.TestCase):
         section = self._section()
         action = self._staged_action()
         section._on_ctx_staged_change_state(action, GLib.Variant.new_boolean(True))
-        section.repo.stage_paths.assert_called_once_with(
-            ['sub/a.tex'], True, section.on_stage_done)
+        section.repo.stage_paths.assert_called_once()
+        args = section.repo.stage_paths.call_args.args
+        self.assertEqual(args[:2], (['sub/a.tex'], True))
+        self.assertTrue(callable(args[2]))
         self.assertTrue(action.get_state().get_boolean())
 
     def test_unstaging_passes_false(self):
@@ -370,8 +374,10 @@ class ContextActionBehaviourTest(unittest.TestCase):
         action = self._staged_action()
         action.set_state(GLib.Variant.new_boolean(True))
         section._on_ctx_staged_change_state(action, GLib.Variant.new_boolean(False))
-        section.repo.stage_paths.assert_called_once_with(
-            ['sub/a.tex'], False, section.on_stage_done)
+        section.repo.stage_paths.assert_called_once()
+        args = section.repo.stage_paths.call_args.args
+        self.assertEqual(args[:2], (['sub/a.tex'], False))
+        self.assertTrue(callable(args[2]))
         self.assertFalse(action.get_state().get_boolean())
 
     def test_change_state_syncs_action_state(self):

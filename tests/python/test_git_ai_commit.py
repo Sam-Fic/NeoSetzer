@@ -57,8 +57,12 @@ class GitCommitPromptTest(unittest.TestCase):
         self.assertIn('- src/a.py', prompt)
         self.assertIn('- docs/b.md', prompt)
         self.assertIn('Commit the changes in the following files', prompt)
-        self.assertIn('split them into multiple commits', prompt)
+        self.assertIn('without\n   changing the index', prompt)
         self.assertIn('Do not push', prompt)
+        self.assertIn('Do not run `git add`', prompt)
+        all_prompt = build_git_commit_prompt(
+            ['src/a.py'], cwd='/repo', staged_only=False)
+        self.assertIn('git add -A', all_prompt)
 
     def test_message_hint_appended(self):
         prompt = build_git_commit_prompt(
@@ -135,6 +139,50 @@ class ExecuteAiCommitTest(unittest.TestCase):
             fn(controller, 'PROMPT', {'name': 'pi'}, '/repo')
         manager.remove.assert_called_once_with(session)
         controller._toast.assert_called_once_with('nope')
+
+
+class CommitSelectionTest(unittest.TestCase):
+
+    def _controller(self, files):
+        repo = SimpleNamespace(root='/repo', state={'changed_files': files})
+        return SimpleNamespace(repo=repo)
+
+    def test_partially_staged_file_only_commits_index(self):
+        selection = _load_method('_commit_selection', {})(self._controller([
+            {'path': 'a.tex', 'status': 'MM', 'untracked': False}]))
+        self.assertEqual(selection, (['a.tex'], False))
+
+    def test_unstaged_changes_use_smart_commit(self):
+        selection = _load_method('_commit_selection', {})(self._controller([
+            {'path': 'a.tex', 'status': ' M', 'untracked': False}]))
+        self.assertEqual(selection, (['a.tex'], True))
+
+    def test_rename_commit_contains_both_sides(self):
+        selection = _load_method('_commit_selection', {})(self._controller([
+            {'path': 'new.tex', 'index_path': 'old.tex',
+             'status': 'R ', 'untracked': False}]))
+        self.assertEqual(selection, (['old.tex', 'new.tex'], False))
+
+    def test_failed_save_cancels_smart_commit(self):
+        repo = mock.Mock()
+        controller = SimpleNamespace(
+            repo=repo, _operation_token=3, _commit_inflight=False,
+            _current_message=lambda: 'msg',
+            _save_open_documents=mock.Mock(return_value=None),
+            _update_commit_sensitivity=mock.Mock(), show_error=mock.Mock())
+        do_commit = _load_method('do_commit', {'_': lambda s: s})
+        do_commit(controller, ['a.tex'], 'msg', True, repo=repo, token=3)
+        repo.commit.assert_not_called()
+        controller.show_error.assert_called_once()
+
+    def test_old_repository_callback_cannot_clear_new_commit_state(self):
+        old_repo = mock.Mock()
+        new_repo = mock.Mock()
+        controller = SimpleNamespace(repo=new_repo, _operation_token=4,
+                                     _commit_inflight=True)
+        done = _load_method('on_commit_done', {})
+        done(controller, None, old_repo, 3)
+        self.assertTrue(controller._commit_inflight)
 
 
 if __name__ == '__main__':

@@ -34,6 +34,16 @@ gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw, Pango, Gdk, Gio, GLib
 
 from setzer.helpers.ellipsize import ellipsize_row, ellipsize_row_subtitle
+from setzer.keyboard_shortcuts import shortcut_tooltips
+from setzer.keyboard_shortcuts.shortcut_accels import FIXED_SHORTCUTS
+from setzer.vcs.git_repository import display_git_text
+
+
+# 提交快捷键只在 message TextView 内生效，不来自可自定义的全局快捷键表。
+# 与偏好页 / 快捷键窗口共用 FIXED_SHORTCUTS，避免 tooltip 与实际键位漂移。
+COMMIT_ACCELS = tuple(
+    accelerator for accelerator, title, _subtitle in FIXED_SHORTCUTS
+    if title == 'Commit')
 
 
 def format_commit_date(timestamp):
@@ -212,7 +222,9 @@ class GitSectionView(Gtk.Box):
         self.button_commit.set_child(commit_box)
         self.button_commit.set_hexpand(True)
         self.button_commit.add_css_class('suggested-action')
-        self.button_commit.set_tooltip_text(_('Commit the Checked Files (Ctrl+Enter)'))
+        self.button_commit.set_tooltip_text(
+            _('Commit the Checked Files ({shortcut})').format(
+                shortcut=shortcut_tooltips.format_shortcut(COMMIT_ACCELS[0])))
         self.commit_row.append(self.button_commit)
 
         # AI 提交：纯图标按钮。可见性由控制器按 preferences.ai_fix_enabled
@@ -398,15 +410,16 @@ class GitSectionView(Gtk.Box):
         返回 (row, check_button, open_button, discard_button)。'''
         status = entry['status']
         status_label = STATUS_LABELS.get(status, status)
-        dirname = os.path.dirname(entry['path'])
+        display_path = display_git_text(entry['path'])
+        dirname = os.path.dirname(display_path)
 
         row = Adw.ActionRow()
-        row.set_title(os.path.basename(entry['path']))
+        row.set_title(os.path.basename(display_path))
         subtitle = ' · '.join(part for part in (dirname, status_label) if part)
         row.set_subtitle(subtitle or status_label)
         # 文件名与相对目录都保留头尾，完整路径交给 tooltip。
         ellipsize_row(row)
-        row.set_tooltip_text(entry['path'])
+        row.set_tooltip_text(display_path)
         # 点击行本体 → 查看文本 diff。AdwPreferencesRow.activatable 默认是
         # False（与直觉相反），不显式置 True 的话整行点击没有任何反应。
         row.set_activatable(True)
@@ -568,22 +581,23 @@ class GitSectionView(Gtk.Box):
             return
         for commit in commits:
             row = Adw.ActionRow()
-            row.set_title(commit['subject'] or _('(no commit message)'))
+            row.set_title(display_git_text(commit['subject'])
+                          or _('(no commit message)'))
             row.set_subtitle(self._format_history_subtitle(commit))
             # 副标题是「hash · 作者 · 日期」：头尾都有识别信息，中间省略。
             ellipsize_row_subtitle(row)
             # 行宽有限，标题/副标题都会被省略；hover 给出完整信息。
             row.set_tooltip_text('%s\n%s\n%s\n%s' % (
-                commit['subject'] or '',
+                display_git_text(commit['subject']),
                 commit['hash'],
-                commit['author'] or '',
+                display_git_text(commit['author']),
                 format_commit_date(commit['timestamp'])))
             self.history_list.append(row)
 
     def _format_history_subtitle(self, commit):
         parts = [commit['hash']]
         if commit['author']:
-            parts.append(commit['author'])
+            parts.append(display_git_text(commit['author']))
         date_str = format_commit_date(commit['timestamp'])
         if date_str:
             parts.append(date_str)

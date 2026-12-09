@@ -20,14 +20,18 @@
 import os
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
 
+from setzer.vcs import git_repository as git_module
 from setzer.vcs.git_repository import (
+    GitRepository,
     parse_status_porcelain,
     parse_log_history,
     parse_num_diff,
     classify_git_error,
+    entry_index_paths,
     is_staged_status,
     DIFF_CHANGED_LIMIT,
 )
@@ -72,6 +76,71 @@ class TestParseStatusPorcelain(unittest.TestCase):
         assert branch is None
         assert upstream is None
         assert files == []
+
+    def test_z_paths_are_not_unescaped_or_split_by_newline(self):
+        output = (
+            '## main\x00'
+            ' M "quoted".tex\x00'
+            '?? line\nbreak.tex\x00'
+            '?? snowman-☃.tex\x00'
+        )
+        _, _, _, _, files = parse_status_porcelain(output)
+        self.assertEqual([entry['path'] for entry in files], [
+            '"quoted".tex', 'line\nbreak.tex', 'snowman-☃.tex'])
+
+    def test_z_rename_keeps_old_and_new_paths(self):
+        # 文档约定：to 字段在前，from 字段在后，均以 NUL 分隔。
+        output = '## main\x00R  new dir/a.tex\x00old dir/a.tex\x00 M other.tex\x00'
+        _, _, _, _, files = parse_status_porcelain(output)
+        self.assertEqual(files[0]['path'], 'new dir/a.tex')
+        self.assertEqual(files[0]['index_path'], 'old dir/a.tex')
+        self.assertEqual(entry_index_paths(files[0]),
+                         ['old dir/a.tex', 'new dir/a.tex'])
+        # 重命名的额外字段不能吞掉紧随其后的普通状态记录。
+        self.assertEqual(files[1]['path'], 'other.tex')
+
+    def test_detached_head_is_not_a_branch_name(self):
+        branch, upstream, ahead, behind, _files = parse_status_porcelain(
+            '## HEAD (no branch)\x00')
+        self.assertIsNone(branch)
+        self.assertIsNone(upstream)
+
+
+class TestCommitWorker(unittest.TestCase):
+
+    def _repository(self):
+        repo = GitRepository.__new__(GitRepository)
+        repo.root = '/tmp/repo'
+        return repo
+
+    def test_staged_commit_does_not_add_worktree_edits(self):
+        repo = self._repository()
+        with mock.patch.object(git_module, 'run_git', return_value=(0, '')) as run:
+            self.assertIsNone(repo._commit_worker(['a.tex'], 'msg', False))
+        run.assert_called_once_with(
+            ['commit', '-m', 'msg'], '/tmp/repo', timeout=120)
+
+    def test_smart_commit_stages_deletions_and_renames(self):
+        repo = self._repository()
+        with mock.patch.object(git_module, 'run_git', return_value=(0, '')) as run:
+            self.assertIsNone(repo._commit_worker(
+                ['old.tex', 'new.tex'], 'msg', True))
+        self.assertEqual(run.call_args_list[0], mock.call(
+            ['add', '-A', '--', 'old.tex', 'new.tex'], '/tmp/repo'))
+        self.assertEqual(run.call_args_list[1], mock.call(
+            ['commit', '-m', 'msg'], '/tmp/repo', timeout=120))
+
+
+class TestDiffPaths(unittest.TestCase):
+
+    def test_rename_diff_includes_old_path(self):
+        repo = GitRepository.__new__(GitRepository)
+        repo.root = '/tmp/repo'
+        repo.state = {'changed_files': [{
+            'status': 'R ', 'path': 'chapters/new.tex',
+            'index_path': 'chapters/old.tex', 'untracked': False}]}
+        paths = repo._diff_paths_for_filename('/tmp/repo/chapters/new.tex')
+        self.assertEqual(paths, ['chapters/old.tex', 'chapters/new.tex'])
 
 
 class TestIsStagedStatus(unittest.TestCase):
