@@ -321,6 +321,33 @@ class PreviewPresenter(object):
             self.view.content.queue_draw()
 
     def on_rendered_pages_changed(self, page_renderer):
+        # 页面纹理已有像素预算并会按视口逐出；overlay 与纹理同尺寸，
+        # 必须跟随同一生命周期，否则滚遍长 PDF 后会留下整本的整页位图。
+        # 只清理已经离开渲染工作集的页；尚未完成渲染的目标页仍保留 overlay。
+        rendered_pages = getattr(page_renderer, 'rendered_pages', None)
+        if rendered_pages is not None:
+            # 新跳转到的页可能还没完成渲染，不能因暂时没有纹理就删掉它的
+            # 高亮。活动工作集还包括可见/预取区间与在途渲染请求。
+            active_pages = set(rendered_pages)
+            visible_pages = getattr(page_renderer, 'visible_pages', None)
+            if visible_pages:
+                active_pages.update(range(visible_pages[0], visible_pages[-1] + 1))
+            additional_pages = getattr(page_renderer, 'visible_pages_additional', None)
+            if additional_pages:
+                active_pages.update(range(additional_pages[0], additional_pages[-1] + 1))
+            pending_pages = getattr(page_renderer, '_pending_page_renders', None)
+            if pending_pages:
+                active_pages.update(pending_pages)
+            for cache_name in (
+                    '_selection_overlay_cache', '_synctex_overlay_cache',
+                    '_block_overlay_cache', '_area_overlay_cache',
+                    '_diff_overlay_cache'):
+                cache = getattr(self, cache_name, None)
+                if cache is None:
+                    continue
+                for page in list(cache):
+                    if page not in active_pages:
+                        del cache[page]
         self.view.drawing_area.queue_draw()
 
     def on_scrolling_offset_change(self, *arguments):

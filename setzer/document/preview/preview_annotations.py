@@ -269,6 +269,10 @@ class PreviewAnnotations(object):
         visible = dict()
         jobs = []
         seen_keys = set()
+        # 同一文档可能有数十条待映射批注。SyncTeX 只需要同一份源码行快照，
+        # 原实现却在每条批注上重新抽取并 splitlines 整篇 buffer。按文档
+        # 惰性取一次，且没有待查询任务时完全不复制源码。
+        source_lines_by_document = {}
         retry_needed = False
         for document in self._documents():
             model = getattr(document, 'ai_annotations', None)
@@ -317,10 +321,13 @@ class PreviewAnnotations(object):
                     visible[key] = self._marker_data(
                         document, annotation, anchor)
                     continue
-                lines = document.source_buffer.get_text(
-                    document.source_buffer.get_start_iter(),
-                    document.source_buffer.get_end_iter(), True).splitlines(
-                        keepends=True)
+                lines = source_lines_by_document.get(document)
+                if lines is None:
+                    lines = document.source_buffer.get_text(
+                        document.source_buffer.get_start_iter(),
+                        document.source_buffer.get_end_iter(), True).splitlines(
+                            keepends=True)
+                    source_lines_by_document[document] = lines
                 jobs.append({
                     'marker_key': key,
                     'cache_key': cache_key,

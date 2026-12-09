@@ -203,6 +203,9 @@ headerbar.setzer-headerbar > windowhandle > box {
 headerbar.setzer-headerbar button.headerbar-toolbar-button,
 headerbar.setzer-headerbar menubutton.headerbar-menu-button > button,
 headerbar.setzer-headerbar .header-build-group button,
+headerbar.setzer-headerbar .pdf-preview-toolbar > button,
+headerbar.setzer-headerbar .pdf-preview-toolbar > menubutton > button,
+headerbar.setzer-headerbar .pdf-preview-toolbar > box.preview-diff-nav > button,
 .sidebar-toolbar > button,
 .sidebar-toolbar > menubutton > button,
 .sidebar-toolbar > box.preview-diff-nav > button {
@@ -386,14 +389,14 @@ row.accent {
 }
 
 /*
- * 结构页子视图工具行（todos 的两档切换 This document / All documents）：
- * 页内工具行，位于 Adw.Sidebar 之上。顶距归零：与子视图工具栏的间距由
+ * 侧栏子视图工具行（结构页 todos 的范围切换、预览 Diff 的视图切换与来源）：
+ * 页内工具行，位于面板主工具栏之下。顶距归零：与上方工具栏的间距由
  * .sidebar-toolbar 的 6px 底距单独承担（同第一/二行工具栏之间的节奏，
  * 见 .sidebar-toolbar.subview-row）；水平 edge 档与 .sidebar-toolbar /
  * .sidebar-search-bar 的边缘同一条线；底部留 6px。
  */
 .sidebar-subview-tools {
-    padding: 0 var(--setzer-spacing-edge) 6px;
+    padding: 0 var(--setzer-spacing-edge) var(--setzer-spacing-sm);
 }
 
 /*

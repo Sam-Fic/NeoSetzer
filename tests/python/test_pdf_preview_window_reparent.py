@@ -12,7 +12,8 @@
 面板带父控件时 Gtk.Box.append / Gtk.Stack.add_named 只会打一条警告并
 静默丢弃 —— 独立窗口就整片空白。本测试锁住：
 - set_panel 无论面板是否已有父控件，都要真正挂到窗口内容区并可见/可扩展；
-- take_panel 之后面板完全脱离父控件，可被侧栏重新 add_named。
+- take_panel 之后面板完全脱离父控件，可被侧栏重新 add_named；
+- 合并标题栏时页码在左、操作在右，主窗口专属控件不迁移，收回顺序不变。
 无显示环境整体跳过（GTK 无 display 时实例化自定义子类会段错误）。
 '''
 
@@ -30,7 +31,8 @@ builtins.ngettext = lambda s, p, n: s if n == 1 else p
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Adw, Gdk, Gtk
+gi.require_version('Pango', '1.0')
+from gi.repository import Adw, Gdk, Gtk, Pango
 
 gtk_ready = False
 try:
@@ -100,6 +102,72 @@ class PanelReparentTest(unittest.TestCase):
         stack = Gtk.Stack()
         stack.add_named(panel, 'preview')
         self.assertIs(panel.get_parent(), stack)
+
+    def test_toolbar_merges_into_headerbar_and_restores_order(self):
+        panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        panel.toolbar = toolbar
+        page_spin = Gtk.SpinButton.new_with_range(1, 1, 1)
+        paging_label = Gtk.Label(label='of 1')
+        stale_label = Gtk.Label(label='Build failed')
+        stale_label.set_hexpand(True)
+        mode_switch = Gtk.Button(label='Modes')
+        back_button = Gtk.Button(label='Back')
+        window_controls = Gtk.WindowControls()
+        panel.page_spin = page_spin
+        panel.paging_of_label = paging_label
+        panel.stale_label = stale_label
+        original_children = [
+            back_button, page_spin, paging_label, stale_label,
+            mode_switch, window_controls,
+        ]
+        for child in original_children:
+            toolbar.append(child)
+        panel.append(toolbar)
+        diff_bar = Gtk.Box()
+        panel.diff_view_bar = diff_bar
+        panel.append(diff_bar)
+        self.parent_window.preview_back_button = back_button
+        self.parent_window.preview_window_controls = window_controls
+
+        self.window.set_panel(panel)
+
+        self.assertIs(page_spin.get_parent(), self.window.toolbar_start)
+        self.assertIs(paging_label.get_parent(), self.window.toolbar_start)
+        for child in (stale_label, mode_switch):
+            self.assertIs(child.get_parent(), self.window.toolbar_end)
+        # 主窗口专属控件不迁入独立窗口，也不会丢失。
+        self.assertIsNone(back_button.get_parent())
+        self.assertIsNone(window_controls.get_parent())
+        self.assertIsNone(toolbar.get_parent())
+        self.assertFalse(stale_label.get_hexpand())
+
+        self.window.take_panel()
+
+        restored = []
+        child = toolbar.get_first_child()
+        while child is not None:
+            restored.append(child)
+            child = child.get_next_sibling()
+        self.assertEqual(restored, original_children)
+        self.assertIs(toolbar.get_parent(), panel)
+        self.assertIs(panel.get_first_child(), toolbar)
+        self.assertTrue(stale_label.get_hexpand())
+
+        # 同一窗口对象会在下次弹出时复用，必须能完整再迁移一次。
+        if panel.get_parent() is not None:
+            panel.unparent()
+        self.window.set_panel(panel)
+        self.assertIs(page_spin.get_parent(), self.window.toolbar_start)
+        self.assertIs(mode_switch.get_parent(), self.window.toolbar_end)
+        self.window.take_panel()
+        self.assertEqual(self.window._toolbar_connections, [])
+
+    def test_document_title_ellipsizes_instead_of_widening_window(self):
+        label = self.window.document_title
+        self.assertEqual(label.get_ellipsize(), Pango.EllipsizeMode.MIDDLE)
+        self.assertEqual(label.get_width_chars(), 16)
+        self.assertGreaterEqual(label.get_max_width_chars(), label.get_width_chars())
 
 
 if __name__ == '__main__':

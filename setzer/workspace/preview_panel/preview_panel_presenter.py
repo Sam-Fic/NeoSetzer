@@ -130,6 +130,11 @@ class PreviewPanelPresenter(object):
                 if callable(set_area_mode):
                     set_area_mode(False)
             self.update_buttons()
+        elif item in ('git_integration', None):
+            # 总开关 / 整表重置：及时断开或重建 HEAD 状态监视，并重算
+            # Compare with HEAD 的可用性，不能等切换文档才生效。
+            self._sync_diff_git_watch()
+            self.update_buttons()
 
     def on_new_document(self, workspace, document):
         if document.is_buildable_document():
@@ -160,10 +165,15 @@ class PreviewPanelPresenter(object):
             doc_preview = getattr(document, 'preview', None)
             if doc_preview is not None and doc_preview.view.get_parent() is not None:
                 self.stack.remove(doc_preview.view)
-        # 被跟踪文档正在关闭：TikzPreview.shutdown 会自行清理，这里只丢引用，
-        # 避免之后对已关闭对象调 set_tracking。
+        # 被跟踪文档正在关闭：即使之后没有活动文档切换，也要在这里断开
+        # 面板回调并释放引用。_stop_snippet_tracking 对已 shutdown 控件做了
+        # 防护，不会因 set_tracking(False) 失败而跳过 Observable 断连。
         if getattr(document, 'tikz_preview', None) is self._tracked_tikz:
-            self._tracked_tikz = None
+            self._stop_snippet_tracking()
+        # 最后一个文档关闭后没有 new_active_document(None)。重跑目标解析，
+        # 走空状态分支断开 _connected_preview、Git repo 和 Diff 临时状态。
+        if self.workspace.get_active_document() is None:
+            self.set_preview_document()
 
     def on_new_active_document(self, workspace, document):
         self.set_preview_document()
@@ -202,11 +212,17 @@ class PreviewPanelPresenter(object):
                 and self._diff_view_document is not None
                 and target is not self._diff_view_document):
             old_document = self._diff_view_document
-            old_preview = getattr(old_document, 'preview', None)
-            self._reset_accepted_preview_state(old_document)
-            if old_preview is not None and old_preview.showing_diff_pdf:
-                old_preview.show_main_pdf()
-            self._restore_full_diff_result(old_document)
+            # document_removed 路径上旧文档已经 shutdown；不能再向它的
+            # Preview/DiffReview 发恢复指令，只解除面板侧的状态引用。
+            if old_document in self.workspace.open_documents:
+                old_preview = getattr(old_document, 'preview', None)
+                self._reset_accepted_preview_state(old_document)
+                if old_preview is not None and old_preview.showing_diff_pdf:
+                    old_preview.show_main_pdf()
+                self._restore_full_diff_result(old_document)
+            else:
+                self.diff_preview_mode = 'full'
+                self._diff_view_document = None
         # 切文档 / 切模式都要先停止对旧目标的片段跟踪：只有被展示的文档
         # 该起编译器。
         self._stop_snippet_tracking()
@@ -222,7 +238,10 @@ class PreviewPanelPresenter(object):
                 if self._connected_preview is not new_preview:
                     # 真正离开这份 PDF 时才复位旧工具；同一 Preview 重入
                     # （如打开映射到的子文件）保持连续框选状态与当前区域。
-                    self._connected_preview.set_area_select_mode(False)
+                    # 最后文档关闭时 Preview 已 shutdown，只断信号，不再
+                    # 操作其已释放的 UI/渲染状态。
+                    if self.document in self.workspace.open_documents:
+                        self._connected_preview.set_area_select_mode(False)
             self._connected_preview.disconnect('pdf_changed', self.on_pdf_changed)
             if not self._connected_is_typst:
                 self._connected_preview.disconnect('position_changed', self.on_position_changed)
@@ -640,6 +659,10 @@ class PreviewPanelPresenter(object):
             return False
         filename = document.get_filename()
         try:
+            from setzer.app.service_locator import ServiceLocator
+            if not ServiceLocator.get_settings().get_value(
+                    'preferences', 'git_integration'):
+                return False
             from setzer.helpers import phitex_compare
             from setzer.vcs.git_repository import GitRepository
             if GitRepository.get_for_path(filename) is None:
@@ -672,6 +695,8 @@ class PreviewPanelPresenter(object):
 
     def on_diff_compare_head(self):
         '''以 HEAD 为基线（工作区 vs 最后一次提交）。'''
+        if not self._git_available(self._target_document()):
+            return
         self._take_diff_baseline('git')
 
     def _take_diff_baseline(self, source):
@@ -850,9 +875,13 @@ class PreviewPanelPresenter(object):
         """
         repo = None
         try:
+            from setzer.app.service_locator import ServiceLocator
+            git_enabled = ServiceLocator.get_settings().get_value(
+                'preferences', 'git_integration')
             from setzer.vcs.git_repository import GitRepository
             document = self._target_document()
-            if document is not None and document.get_filename():
+            if (git_enabled and document is not None
+                    and document.get_filename()):
                 repo = GitRepository.get_for_path(document.get_filename())
         except Exception:
             repo = None
@@ -1192,10 +1221,20 @@ class PreviewPanelPresenter(object):
         self.update_buttons()
 
     def _stop_snippet_tracking(self):
-        if self._tracked_tikz is not None:
-            self._tracked_tikz.set_tracking(False)
-            self._tracked_tikz.disconnect('tikz_preview_state_changed', self.on_snippet_state_changed)
-            self._tracked_tikz = None
+        tikz = self._tracked_tikz
+        if tikz is None:
+            return
+        # 先解除面板持有；关闭已 shutdown 的文档时，set_tracking 可能碰到
+        # 已销毁控件，但不能因此跳过 Observable 断连。
+        self._tracked_tikz = None
+        try:
+            tikz.set_tracking(False)
+        except Exception:
+            pass
+        try:
+            tikz.disconnect('tikz_preview_state_changed', self.on_snippet_state_changed)
+        except (KeyError, TypeError, AttributeError):
+            pass
 
     def on_snippet_state_changed(self, tikz):
         '''帧的有无决定 zoom± 的敏感状态（画面本身由片段视图自渲染）。'''
@@ -1507,8 +1546,16 @@ class PreviewPanelPresenter(object):
         self._sync_presentation_state(presenting)
 
     def _is_presentation_active(self):
-        '''全窗口预览演示状态。用 getattr 兜底，兼容只实现部分接口的测试 fake。'''
-        checker = getattr(self.workspace, 'is_preview_presentation', None)
+        '''主窗口演示或独立窗口系统全屏。
+
+        两种形态共用同一个按钮，但状态来源不同：弹出后若仍读主窗口的
+        preview_presentation，按钮就无法反映 PDF 窗口自身的全屏。
+        getattr 兜底，兼容只实现部分接口的测试 fake。'''
+        popped_checker = getattr(self.workspace, 'is_preview_popped_out', None)
+        popped_out = bool(popped_checker()) if callable(popped_checker) else False
+        state_method = ('is_preview_fullscreen' if popped_out
+                        else 'is_preview_presentation')
+        checker = getattr(self.workspace, state_method, None)
         return bool(checker()) if callable(checker) else False
 
     def _sync_presentation_state(self, presenting):
@@ -1529,11 +1576,15 @@ class PreviewPanelPresenter(object):
                  else _('Fullscreen PDF Preview'))
         shortcut_tooltips.set_tooltip(button, label, 'preview_presentation')
         button.update_property([Gtk.AccessibleProperty.LABEL], [label])
-        # 演示中只剩 PDF：切到片段/Diff/Help 的档位没有意义（Help 面板在
-        # 被遮住的侧栏里，点了画面不会变）。detach 也不能与演示并存。
-        self.view.mode_switch.set_visible(not presenting)
+        # 只有主窗口演示需要收起模式切换：那时 Help/侧栏被演示层遮住。
+        # 独立窗口的系统全屏仍保留 PDF / 片段 / Diff 等可用模式。
+        main_checker = getattr(self.workspace, 'is_preview_presentation', None)
+        main_presenting = bool(main_checker()) if callable(main_checker) else False
+        # 主窗口演示中只剩 PDF：切到片段/Diff/Help 的档位没有意义。
+        # detach 也不能与演示并存；独立窗口里它本就因 popped_out 隐藏。
+        self.view.mode_switch.set_visible(not main_presenting)
         self.view.detach_button.set_visible(
-            self.view.detach_button.get_visible() and not presenting)
+            self.view.detach_button.get_visible() and not main_presenting)
 
     def update_zoom_level(self):
         doc_preview = getattr(self.document, 'preview', None) if self.document != None else None

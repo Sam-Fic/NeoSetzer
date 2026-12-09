@@ -41,7 +41,8 @@ import numpy as np
 
 SRC = os.path.join(REPO, 'setzer', 'document', 'preview', 'preview.py')
 _METHODS = ('_tighten_selection_boxes', '_get_line_ink_profiles',
-            '_get_selection_raster', '_get_text_layout_lines')
+            '_get_selection_raster', '_get_text_layout_lines',
+            '_get_text_layout_glyphs')
 
 
 def _load_methods():
@@ -51,7 +52,9 @@ def _load_methods():
     ns = {'cairo': cairo, 'math': math, 'np': np,
           '_TEXT_INK_SCALE': 2.0, '_TEXT_INK_THRESHOLD': 200,
           '_TEXT_INK_RASTER_MAX_PAGES': 4,
-          '_TEXT_INK_BOX_MAX_ENTRIES': 16384}
+          '_TEXT_INK_BOX_MAX_ENTRIES': 16384,
+          '_TEXT_INK_PROFILE_MAX_PAGES': 2,
+          '_TEXT_LAYOUT_MAX_PAGES': 2}
     for name in _METHODS:
         fn = next(n for n in cls.body
                   if isinstance(n, ast.FunctionDef) and n.name == name)
@@ -85,6 +88,7 @@ class FakePreview:
     def __init__(self, raster):
         self._text_ink_raster_cache = {}
         self._text_ink_profile_cache = {}
+        self._text_ink_profile_pages = {}
         self._text_ink_box_cache = {}
         self._text_layout_line_cache = {}
         self._raster = raster
@@ -217,6 +221,55 @@ class SelectionRasterTest(unittest.TestCase):
         second = fake._get_selection_raster(0)
         self.assertIs(first, second)
         self.assertEqual(fake.poppler_document.get_page.call_count, 1)
+
+
+class TextLayoutPageLimitTest(unittest.TestCase):
+
+    def test_glyph_cache_evicts_oldest_page_and_refreshes_on_hit(self):
+        fake = SimpleNamespace(
+            _text_layout_cache={},
+            poppler_document=SimpleNamespace(get_page=lambda page: SimpleNamespace(
+                get_text_layout=lambda: (True, [_glyph(0, 0, 10, 10)]))))
+        fake._get_text_layout_glyphs = _NS['_get_text_layout_glyphs'].__get__(fake)
+
+        for page in range(3):
+            fake._get_text_layout_glyphs(page)
+        self.assertEqual(set(fake._text_layout_cache), {1, 2})
+
+        fake._get_text_layout_glyphs(1)
+        fake._get_text_layout_glyphs(3)
+        self.assertEqual(set(fake._text_layout_cache), {1, 3})
+
+
+class InkProfilePageLimitTest(unittest.TestCase):
+
+    def test_all_lines_of_oldest_page_are_evicted_together(self):
+        fake = FakePreview(None)
+        glyphs = [_glyph(10, 10, 20, 20)]
+        with mock.patch.object(fake, '_get_selection_raster', return_value=None):
+            for page in range(3):
+                # 同一页两行只占一个页名额。
+                fake._get_line_ink_profiles(page, glyphs, 10, 20)
+                fake._get_line_ink_profiles(page, glyphs, 30, 40)
+
+        self.assertEqual(set(fake._text_ink_profile_pages), {1, 2})
+        self.assertNotIn((0, 10, 20), fake._text_ink_profile_cache)
+        self.assertNotIn((0, 30, 40), fake._text_ink_profile_cache)
+        self.assertIn((1, 10, 20), fake._text_ink_profile_cache)
+        self.assertIn((2, 30, 40), fake._text_ink_profile_cache)
+
+    def test_failed_none_profile_is_still_a_cache_hit(self):
+        fake = FakePreview(None)
+        glyphs = [_glyph(10, 10, 20, 20)]
+        with mock.patch.object(fake, '_get_selection_raster',
+                               return_value=None) as raster:
+            first = fake._get_line_ink_profiles(0, glyphs, 10, 20)
+            second = fake._get_line_ink_profiles(0, glyphs, 10, 20)
+
+        self.assertIsNone(first)
+        self.assertIsNone(second)
+        self.assertEqual(raster.call_count, 1)
+        self.assertIn((0, 10, 20), fake._text_ink_profile_cache)
 
 
 if __name__ == '__main__':

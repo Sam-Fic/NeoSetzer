@@ -115,7 +115,7 @@ class DiffChangeDialog(Adw.Dialog):
         header.pack_start(close_button)
         # 右侧：接受（收起这块，不改文档）与撤销（写回旧文本）。
         # 撤销会改用户文档，所以给 destructive 外观 + 二次确认；接受只是
-        # 显示层决定，直接执行。
+        # 显示层决定，使用普通按钮，避免与 Revert 形成两个强强调动作。
         if self._on_revert is not None:
             info = self._revert_info
             undoable = info.get('undoable', True)
@@ -132,7 +132,6 @@ class DiffChangeDialog(Adw.Dialog):
             header.pack_end(self.revert_button)
         if self._on_accept is not None:
             self.accept_button = Gtk.Button(label=_('Accept'))
-            self.accept_button.add_css_class('suggested-action')
             self.accept_button.set_tooltip_text(
                 _('Stop marking this block; the document is not changed'))
             self.accept_button.connect('clicked', self._on_accept_clicked)

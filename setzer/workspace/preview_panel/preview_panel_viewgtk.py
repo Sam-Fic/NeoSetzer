@@ -352,16 +352,22 @@ class PreviewPanelView(Gtk.Box):
         # 只有 400–600px，塞进顶部工具栏会把两个档位名压成 "F…"/"A…"，
         # 临时视图提示也只剩 "…"。独立一行后文字完整可读，又能常驻显示
         # "这是临时视图"的语义（只占 diff 视图存在的时段）。
-        self.diff_view_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        self.diff_view_bar.set_margin_start(12)
-        self.diff_view_bar.set_margin_end(12)
-        self.diff_view_bar.set_margin_top(2)
-        self.diff_view_bar.set_margin_bottom(4)
+        # sm=6：分段控件与来源说明之间的行内间隙。
+        self.diff_view_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        # 复用侧栏第二行工具样式：top=0、水平 edge=10、底部 sm=6。
+        self.diff_view_bar.add_css_class('sidebar-subview-tools')
         self.diff_view_bar.append(self.diff_view_switch)
         self.diff_view_bar.append(self.diff_source_label)
         self.diff_view_bar.set_visible(False)
 
-        self.append(self.toolbar)
+        # 工具栏包进 Gtk.WindowHandle：侧栏顶部不是窗口标题栏，否则整条
+        # 工具栏不可拖动窗口（issue #15）。空白处可拖动 / 双击最大化，
+        # 按钮等子控件仍照常接收点击。弹出独立窗口时工具栏本身会被摘走
+        # 迁进该窗口的 HeaderBar，收回时由 pdf_preview_window 重新挂回
+        # 这个 handle（见 _restore_toolbar），故 handle 需保留为属性。
+        self.toolbar_handle = Gtk.WindowHandle()
+        self.toolbar_handle.set_child(self.toolbar)
+        self.append(self.toolbar_handle)
         self.append(self.diff_view_bar)
 
         # ---- PDF 内容区：带边距 + 圆角的 card ----

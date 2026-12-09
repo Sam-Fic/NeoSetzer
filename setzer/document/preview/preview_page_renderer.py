@@ -205,14 +205,20 @@ class PreviewPageRenderer(Observable):
     def deactivate(self):
         with self.is_active_lock:
             self.is_active = False
+        had_rendered_pages = bool(self.rendered_pages)
         self.rendered_pages = dict()
         with self.visible_pages_lock:
             self.visible_pages = list()
+            self.visible_pages_additional = [0, -1]
         self.page_width = None
         self.pdf_version = None
         self._pending_page_renders.clear()
         # Preview hiding invalidates all in-flight lens surfaces as well.
         self.invalidate_magnifier_requests()
+        if had_rendered_pages:
+            # presenter 借此释放与纹理同尺寸的整页 overlay；空缓存时不发
+            # 额外通知，避免预览状态收敛时产生无意义绘制。
+            self.add_change_code('rendered_pages_changed')
 
     def shutdown(self):
         '''禁止结果交付并取消 idle，唤醒后台线程退出而不阻塞 GTK 线程。'''
@@ -229,6 +235,7 @@ class PreviewPageRenderer(Observable):
         self.rendered_pages = dict()
         with self.visible_pages_lock:
             self.visible_pages = list()
+            self.visible_pages_additional = [0, -1]
         # 清空渲染计数表，丢弃所有积压 todo（perf-12 问题 3：原 shutdown 不清，
         # PDF 切换后旧 PDF 高页号条目残留）。
         with self.page_render_count_lock:

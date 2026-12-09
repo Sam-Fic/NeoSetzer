@@ -114,6 +114,8 @@ class PreviewAreaStateTest(unittest.TestCase):
         )
         namespace = {
             'annotation_geometry': geometry,
+            '_AREA_IMAGE_RECTS_MAX_PAGES': 2,
+            '_TEXT_LAYOUT_MAX_PAGES': 8,
             'Poppler': SimpleNamespace(Rectangle=_Rectangle,
                                        SelectionStyle=SimpleNamespace(LINE=1, GLYPH=2)),
         }
@@ -240,6 +242,19 @@ class PreviewAreaStateTest(unittest.TestCase):
                                   'line_rects': [], 'image_rects': []}
         preview.clear_area_for_context_change()
         self.assertIsNone(preview.area_selection)
+
+    def test_image_rect_cache_evicts_oldest_pages(self):
+        pages = [_Page([]) for index in range(3)]
+        preview = self.make_preview(pages)
+        for page in range(3):
+            self.assertEqual(preview._get_area_image_rects(page), [])
+
+        self.assertEqual(set(preview._area_image_rects_cache), {1, 2})
+        # 访问第 1 页会刷新其 LRU 位置；再访问新页时应淘汰第 2 页。
+        preview._get_area_image_rects(1)
+        preview.poppler_document.pages.append(_Page([]))
+        self.assertEqual(preview._get_area_image_rects(3), [])
+        self.assertEqual(set(preview._area_image_rects_cache), {1, 3})
 
     def test_second_page_uses_its_own_size(self):
         preview = self.make_preview([_Page([]), _Page([])])

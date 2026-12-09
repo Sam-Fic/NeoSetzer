@@ -353,7 +353,8 @@ class TestTextSelectionGeometry(unittest.TestCase):
                                     Poppler=_FakePoppler)
         to_original = _preview_method('_displayed_to_unrotated')
         refine = _preview_method('_refine_selection_region')
-        glyphs = _preview_method('_get_text_layout_glyphs')
+        glyphs = _preview_method('_get_text_layout_glyphs',
+                                 _TEXT_LAYOUT_MAX_PAGES=8)
         scale = 2.0
         layout = SimpleNamespace(
             scale_factor=scale,

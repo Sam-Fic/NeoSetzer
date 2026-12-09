@@ -74,6 +74,13 @@ _TEXT_INK_THRESHOLD = 200
 _TEXT_INK_RASTER_MAX_PAGES = 4
 # 字形墨迹盒缓存上限：长文档全选时不能让每个字符的缓存无限增长。
 _TEXT_INK_BOX_MAX_ENTRIES = 16384
+# 按页保存的文本分析结果只保留最近使用的若干页。它们都可由 Poppler
+# 重建，不能在长文档跨页选择后随访问页数无限累积。
+_TEXT_LAYOUT_MAX_PAGES = 8
+_TEXT_INK_PROFILE_MAX_PAGES = 8
+_AREA_IMAGE_RECTS_MAX_PAGES = 32
+# 块查询还包含点击坐标与 PDF 版本，按查询条数限制而非页数。
+_BLOCK_CACHE_MAX_ENTRIES = 256
 
 
 class Preview(Observable):
@@ -133,6 +140,8 @@ class Preview(Observable):
         # profile 每字形行一次；load_pdf 换文档时整体清空。
         self._text_ink_raster_cache = dict()
         self._text_ink_profile_cache = dict()
+        # profile 一页有多行，单独按访问顺序记录页号，用于按页淘汰。
+        self._text_ink_profile_pages = dict()
         # 每个字形盒的上下墨迹缘：拖动超过同一行时无需重复扫描像素列。
         self._text_ink_box_cache = dict()
         # 字形按行分组后的索引，避免每个 Region 矩形都扫描整页字形。
@@ -706,6 +715,7 @@ class Preview(Observable):
         key = (self.pdf_version, page, round(x, 1), round(y, 1))
         cached = self._block_cache.get(key)
         if cached is not None:
+            self._block_cache[key] = self._block_cache.pop(key)
             self.block_selection = dict(cached, page=page)
             self.view.drawing_area.queue_draw()
             return
@@ -751,6 +761,9 @@ class Preview(Observable):
         # payload 契约只认 'block'/'image'/'text'）。
         result = dict(result, kind='block')
         self._block_cache[key] = result
+        max_entries = _BLOCK_CACHE_MAX_ENTRIES
+        while len(self._block_cache) > max_entries:
+            del self._block_cache[next(iter(self._block_cache))]
         self.block_selection = dict(result, page=page)
         self.view.drawing_area.queue_draw()
         return False
@@ -889,6 +902,7 @@ class Preview(Observable):
     def _get_area_image_rects(self, page):
         cached = self._area_image_rects_cache.get(page)
         if cached is not None:
+            self._area_image_rects_cache[page] = self._area_image_rects_cache.pop(page)
             return cached
         try:
             poppler_page = self.poppler_document.get_page(page)
@@ -897,6 +911,9 @@ class Preview(Observable):
         except Exception:
             rects = []
         self._area_image_rects_cache[page] = rects
+        max_pages = _AREA_IMAGE_RECTS_MAX_PAGES
+        while len(self._area_image_rects_cache) > max_pages:
+            del self._area_image_rects_cache[next(iter(self._area_image_rects_cache))]
         return rects
 
     def _compute_area_selection(self, page, rect, extract_text=True):
@@ -1207,6 +1224,10 @@ class Preview(Observable):
             self._text_layout_line_cache = cache
         cached = cache.get(page)
         if cached is not None and cached[0] is glyphs:
+            # dict 同时充当 LRU：命中页移到末尾，避免跨页选择时一直保留
+            # 最早访问的整页字形行索引。
+            del cache[page]
+            cache[page] = cached
             return cached[1]
         groups = {}
         order = []
@@ -1225,6 +1246,9 @@ class Preview(Observable):
             line_y2 = max(g.y2 for glyph_index, g in entries)
             lines.append((line_y1, line_y2, entries))
         cache[page] = (glyphs, lines)
+        max_pages = _TEXT_LAYOUT_MAX_PAGES
+        while len(cache) > max_pages:
+            del cache[next(iter(cache))]
         return lines
 
     def _tighten_selection_boxes(self, page, glyphs, boxes):
@@ -1303,7 +1327,13 @@ class Preview(Observable):
         测量失败返回 None。'''
         key = (page, round(y1, 1), round(y2, 1))
         if key in self._text_ink_profile_cache:
-            return self._text_ink_profile_cache[key]
+            # None 也是“测量失败”的有效缓存，必须按 key 而非真值命中。
+            cached = self._text_ink_profile_cache.pop(key)
+            self._text_ink_profile_cache[key] = cached
+            profile_pages = getattr(self, '_text_ink_profile_pages', None)
+            if profile_pages is not None and page in profile_pages:
+                profile_pages[page] = profile_pages.pop(page)
+            return cached
         profiles = None
         raster = self._get_selection_raster(page)
         if raster is not None:
@@ -1345,6 +1375,19 @@ class Preview(Observable):
                             bottoms[i] = (py2 - int(last_ink_from_bottom[i])) / s
                     profiles = (px1, tops, bottoms)
         self._text_ink_profile_cache[key] = profiles
+        profile_pages = getattr(self, '_text_ink_profile_pages', None)
+        if profile_pages is None:
+            profile_pages = dict()
+            self._text_ink_profile_pages = profile_pages
+        profile_pages.pop(page, None)
+        profile_pages[page] = None
+        max_pages = _TEXT_INK_PROFILE_MAX_PAGES
+        while len(profile_pages) > max_pages:
+            oldest_page = next(iter(profile_pages))
+            del profile_pages[oldest_page]
+            for profile_key in [item for item in self._text_ink_profile_cache
+                                if item[0] == oldest_page]:
+                del self._text_ink_profile_cache[profile_key]
         return profiles
 
     def _get_selection_raster(self, page):
@@ -1385,7 +1428,9 @@ class Preview(Observable):
         points（页顶左原点，y 向下），与 get_selected_region 的输出
         约定一致。'''
         if page in self._text_layout_cache:
-            return self._text_layout_cache[page]
+            glyphs = self._text_layout_cache.pop(page)
+            self._text_layout_cache[page] = glyphs
+            return glyphs
         try:
             ok, glyphs = self.poppler_document.get_page(page).get_text_layout()
             if not ok:
@@ -1393,6 +1438,9 @@ class Preview(Observable):
         except Exception:
             glyphs = None
         self._text_layout_cache[page] = glyphs
+        max_pages = _TEXT_LAYOUT_MAX_PAGES
+        while len(self._text_layout_cache) > max_pages:
+            del self._text_layout_cache[next(iter(self._text_layout_cache))]
         return glyphs
 
     def _displayed_to_unrotated(self, dx, dy, layout, page):
@@ -1541,6 +1589,7 @@ class Preview(Observable):
             self._text_layout_line_cache = dict()
             self._text_ink_raster_cache = dict()
             self._text_ink_profile_cache = dict()
+            self._text_ink_profile_pages = dict()
             self._text_ink_box_cache = dict()
             self._text_selection_page_cache = dict()
             self._block_cache = dict()
@@ -1641,6 +1690,17 @@ class Preview(Observable):
         self.page_heights = None
         self.layout = None
         self._pending_view_anchor = None
+        # 与成功 load_pdf 一样，所有绑定旧 Poppler 文档的分析结果都要释放；
+        # reset 后不会走 load_pdf 的成功分支，不能等下次打开 PDF 才清理。
+        self._text_layout_cache = dict()
+        self._text_layout_line_cache = dict()
+        self._text_ink_raster_cache = dict()
+        self._text_ink_profile_cache = dict()
+        self._text_ink_profile_pages = dict()
+        self._text_ink_box_cache = dict()
+        self._block_cache = dict()
+        self._area_image_rects_cache = dict()
+        self._text_selection_page_cache = dict()
         self.clear_text_selection()
         if self.pdf_is_stale:
             self.set_pdf_is_stale(False)
@@ -1964,7 +2024,7 @@ class Preview(Observable):
 
         # scroll=False：编译附带的同步只闪高亮、不移动视野。手动/自动编译都走
         # build_and_forward_sync，若每次构建都把预览滚回编辑器光标，用户只是
-        # 打字或在别处读 PDF 时会被反复打断。显式正向同步（F7）仍传默认 True。
+        # 打字或在别处读 PDF 时会被反复打断。显式正向同步（Shift+F7）仍传默认 True。
         #
         # 只有真的发生跳转才发 synctex_forward：该信号唯一消费者是独立预览窗口
         # 的 present()；空结果/越界无目标可看，编译同步则不该把弹出窗口抬到前台。
@@ -2781,6 +2841,25 @@ class Preview(Observable):
         self._stop_external_pdf_monitor()
         self._cancel_pdf_load_retry()
         self._pdf_load_retry_armed = False
+        # 主动释放大对象，即使文档仍被延迟回调或关闭栈短暂引用。
+        for cache_name in (
+                '_text_layout_cache', '_text_layout_line_cache',
+                '_text_ink_raster_cache', '_text_ink_profile_cache',
+                '_text_ink_profile_pages', '_text_ink_box_cache',
+                '_text_selection_page_cache', '_block_cache',
+                '_area_image_rects_cache'):
+            cache = getattr(self, cache_name, None)
+            if cache is not None:
+                cache.clear()
+        presenter = getattr(self, 'presenter', None)
+        if presenter is not None:
+            for cache_name in (
+                    '_selection_overlay_cache', '_synctex_overlay_cache',
+                    '_block_overlay_cache', '_area_overlay_cache',
+                    '_diff_overlay_cache'):
+                cache = getattr(presenter, cache_name, None)
+                if cache is not None:
+                    cache.clear()
         try:
             self.document.settings.disconnect('settings_changed', self._settings_callback)
         except (TypeError, KeyError, AttributeError):

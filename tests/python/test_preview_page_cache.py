@@ -435,6 +435,20 @@ class TestPreviewPageCache(unittest.TestCase):
         self.assertIs(renderer.rendered_pages[0], final)
         self.assertEqual(renderer.main_loop.sources, {})
 
+    def test_deactivate_with_rendered_pages_notifies_overlay_cleanup(self):
+        renderer = _RendererHarness(1, self.cached_page(1))
+        renderer.visible_pages = [0, 0]
+        renderer.visible_pages_additional = [0, 0]
+        renderer.deactivate()
+        self.assertEqual(renderer.rendered_pages, {})
+        self.assertEqual(renderer.visible_pages, [])
+        self.assertEqual(renderer.visible_pages_additional, [0, -1])
+        self.assertEqual(renderer.change_codes, ['rendered_pages_changed'])
+
+        renderer.change_codes.clear()
+        renderer.deactivate()
+        self.assertEqual(renderer.change_codes, [])
+
     def test_pending_idle_stops_when_deactivated_and_resumes_on_activate(self):
         renderer = _RendererHarness(1)
         renderer.activate()

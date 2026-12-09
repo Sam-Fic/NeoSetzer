@@ -51,6 +51,11 @@ class PreviewPanelController(object):
     def on_presentation_button_toggled(self, button):
         if getattr(button, '_setzer_syncing', False):
             return
+        if self.workspace.is_preview_popped_out():
+            # 独立窗口：只请求该顶层窗口的系统全屏。fullscreened 属性由 WM
+            # 异步更新，不能在这里按 is_fullscreen() 立即把按钮拨回。
+            self.workspace.set_preview_fullscreen(button.get_active())
+            return
         self.workspace.set_preview_presentation(button.get_active())
         # 前置条件不满足时 workspace 会拒绝进入；把按钮视觉状态拨回。
         if button.get_active() and not self.workspace.is_preview_presentation():

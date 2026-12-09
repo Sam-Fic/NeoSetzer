@@ -48,7 +48,7 @@ _METHODS = ('draw_rendered_page', 'draw_text_selection_rectangles',
             '_paint_device_overlay', '_get_highlight_overlay',
             '_get_selection_overlay', '_get_synctex_overlay', '_get_block_overlay',
             '_get_area_overlay', 'draw_area_selection',
-            'on_layout_changed', 'on_pdf_changed')
+            'on_layout_changed', 'on_pdf_changed', 'on_rendered_pages_changed')
 
 
 class _Color:
@@ -128,6 +128,7 @@ def _presenter(textures):
                            _synctex_overlay_cache={},
                            _block_overlay_cache={},
                            _area_overlay_cache={},
+                           _diff_overlay_cache={},
                            _current_time_factor=1.0)
     for name in _METHODS:
         setattr(pres, name, _NS[name].__get__(pres))
@@ -309,6 +310,57 @@ class SelectionOverlayCacheTest(unittest.TestCase):
         self.assertEqual(pres._synctex_overlay_cache, {})
         self.assertEqual(pres._block_overlay_cache, {})
         self.assertEqual(pres._area_overlay_cache, {})
+
+
+class OverlayEvictionTest(unittest.TestCase):
+
+    def test_overlays_follow_rendered_page_eviction(self):
+        pres = _presenter({})
+        pres.view = SimpleNamespace(drawing_area=SimpleNamespace(queue_draw=lambda: None))
+        cache_names = (
+            '_selection_overlay_cache', '_synctex_overlay_cache',
+            '_block_overlay_cache', '_area_overlay_cache', '_diff_overlay_cache')
+        for name in cache_names:
+            cache = getattr(pres, name)
+            cache[0] = ('old-page-0',)
+            cache[1] = ('current-page-1',)
+
+        renderer = SimpleNamespace(
+            rendered_pages={1: ['texture']},
+            visible_pages=[1, 1],
+            visible_pages_additional=[1, 1],
+            _pending_page_renders={})
+        pres.on_rendered_pages_changed(renderer)
+
+        for name in cache_names:
+            cache = getattr(pres, name)
+            self.assertNotIn(0, cache, name)
+            self.assertIn(1, cache, name)
+
+    def test_visible_and_pending_pages_keep_overlay_before_texture_arrives(self):
+        pres = _presenter({})
+        pres.view = SimpleNamespace(drawing_area=SimpleNamespace(queue_draw=lambda: None))
+        cache_names = (
+            '_selection_overlay_cache', '_synctex_overlay_cache',
+            '_block_overlay_cache', '_area_overlay_cache', '_diff_overlay_cache')
+        for name in cache_names:
+            cache = getattr(pres, name)
+            cache[0] = ('far-away-page',)
+            cache[5] = ('visible-page-without-texture',)
+            cache[9] = ('pending-page-without-texture',)
+
+        renderer = SimpleNamespace(
+            rendered_pages={},
+            visible_pages=[5, 5],
+            visible_pages_additional=[5, 6],
+            _pending_page_renders={9: ('target', True)})
+        pres.on_rendered_pages_changed(renderer)
+
+        for name in cache_names:
+            cache = getattr(pres, name)
+            self.assertNotIn(0, cache, name)
+            self.assertIn(5, cache, name)
+            self.assertIn(9, cache, name)
 
 
 class SynctexOverlayMappingTest(unittest.TestCase):

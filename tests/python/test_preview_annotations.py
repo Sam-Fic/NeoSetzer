@@ -149,6 +149,7 @@ class FakeBuffer:
         return self.modified
 
     def get_text(self, start, end, include_hidden):
+        self.text_reads = getattr(self, 'text_reads', 0) + 1
         return self.text
 
     def get_start_iter(self):
@@ -317,6 +318,23 @@ class RefreshMappingTest(unittest.TestCase):
         self.assertEqual(generation, 1)
         self.assertEqual(jobs[0]['pdf_filename'], '/p/main.pdf')
         self.assertEqual(jobs[0]['offset'], 3)
+
+    def test_multiple_queries_share_one_source_snapshot_per_document(self):
+        harness = PreviewHarness()
+        harness.annotation['pdf_anchor'] = None
+        second_annotation = {
+            'id': 2, 'number': 5, 'pdf_anchor': None,
+        }
+        harness.document.ai_annotations.get_all = Mock(
+            return_value=[harness.annotation, second_annotation])
+        harness.document.ai_annotations.get_iters = Mock(
+            return_value=(FakeIter(0, 0), FakeIter(5, 5)))
+        harness.obj._refresh_now()
+
+        self.assertEqual(harness.document.source_buffer.text_reads, 1)
+        jobs = harness.obj._start_query.call_args.args[1]
+        self.assertEqual(len(jobs), 2)
+        self.assertIs(jobs[0]['lines'], jobs[1]['lines'])
 
     def test_cross_file_query_uses_root_source_for_synctex_directory(self):
         harness = PreviewHarness()
