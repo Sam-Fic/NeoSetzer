@@ -21,7 +21,6 @@ import os.path
 import sys
 import shutil
 import subprocess
-import shlex
 import threading
 import time
 from operator import itemgetter
@@ -51,27 +50,39 @@ class BuilderBuildLaTeX(builder_build.BuilderBuild):
         self.last_output_directory = None
 
     def get_build_command(self, query, output_directory):
-        '''按引擎拼装完整构建命令（含 tex 文件名）。
+        '''按引擎拼装完整构建命令 argv（含 tex 文件名）。
+
+        返回参数列表而不是 shell 字符串：文件名与输出目录都可能包含空格、
+        &、|、^ 等字符，只有不经过 shell 才能保证它们始终是路径而不是命令
+        分隔符（Windows 的 cmd.exe 尤其如此）。
 
         从 run() 抽出，使各引擎的参数形态可被单测逐一断言而不必真起子进程。
         '''
         build_command_defaults = dict()
         enable_synctex = query.build_data.get('enable_synctex', True)
         if enable_synctex:
-            build_command_defaults['pdflatex'] = 'pdflatex -synctex=1 -interaction=nonstopmode'
-            build_command_defaults['xelatex'] = 'xelatex -synctex=1 -interaction=nonstopmode'
-            build_command_defaults['lualatex'] = 'lualatex --synctex=1 --interaction=nonstopmode'
-            build_command_defaults['tectonic'] = 'tectonic --synctex --keep-logs'
+            build_command_defaults['pdflatex'] = ['pdflatex', '-synctex=1', '-interaction=nonstopmode']
+            build_command_defaults['xelatex'] = ['xelatex', '-synctex=1', '-interaction=nonstopmode']
+            build_command_defaults['lualatex'] = ['lualatex', '--synctex=1', '--interaction=nonstopmode']
+            build_command_defaults['tectonic'] = ['tectonic', '--synctex', '--keep-logs']
         else:
-            build_command_defaults['pdflatex'] = 'pdflatex -interaction=nonstopmode'
-            build_command_defaults['xelatex'] = 'xelatex -interaction=nonstopmode'
-            build_command_defaults['lualatex'] = 'lualatex --interaction=nonstopmode'
-            build_command_defaults['tectonic'] = 'tectonic --keep-logs'
+            build_command_defaults['pdflatex'] = ['pdflatex', '-interaction=nonstopmode']
+            build_command_defaults['xelatex'] = ['xelatex', '-interaction=nonstopmode']
+            build_command_defaults['lualatex'] = ['lualatex', '--interaction=nonstopmode']
+            build_command_defaults['tectonic'] = ['tectonic', '--keep-logs']
+
+        # 项目额外参数在 build_system 里已拆成 token；旧的字符串形式仍被
+        # 现有调用方/测试使用，这里兼容拆一次（不再交给 shell 解释）。
+        extra_arguments = query.build_data.get('additional_arguments') or ()
+        if isinstance(extra_arguments, str):
+            extra_arguments = extra_arguments.split()
+        else:
+            extra_arguments = list(extra_arguments)
 
         latex_interpreter = query.build_data['latex_interpreter']
         if latex_interpreter == 'tectonic':
-            build_command = build_command_defaults[latex_interpreter]
-            build_command += ' --outdir "' + output_directory + '" "'
+            build_command = list(build_command_defaults[latex_interpreter])
+            build_command += ['--outdir', output_directory, query.tex_filename]
         elif latex_interpreter == 'phitex':
             # PhiTeX 一次调用就完成 latexmk 的全部编排（重跑到不动点、BibTeX、
             # biber、makeindex 全部在进程内跑），且 PDF 与 pdflatex 逐字节一致，
@@ -79,12 +90,11 @@ class BuilderBuildLaTeX(builder_build.BuilderBuild):
             # texlive 引擎不同：输出目录是 -o/--output-dir、SynTeX 是 --synctex
             # 开关、文件名是位置参数。引擎由文档自行决定（fontspec → xelatex），
             # 也可由 % !TEX program 注释或 phitex.toml 指定；lualatex 尚不支持。
-            build_command = 'phitex build'
-            build_command += query.build_data['additional_arguments']
-            build_command += ' -o "' + output_directory + '"'
+            build_command = ['phitex', 'build'] + extra_arguments
+            build_command += ['-o', output_directory]
             if enable_synctex:
-                build_command += ' --synctex'
-            build_command += ' "'
+                build_command += ['--synctex']
+            build_command += [query.tex_filename]
         elif query.build_data['use_latexmk'] and sandbox.which_on_host('latexmk') is not None:
             # 构建时再探测一次 latexmk 是否可用：use_latexmk 默认开启后，
             # 未安装 latexmk 的用户第一次编译不应撞上报错——原实现里
@@ -106,15 +116,18 @@ class BuilderBuildLaTeX(builder_build.BuilderBuild):
                 interpreter_option = 'pdf'
             else:
                 interpreter_option = latex_interpreter
-            synctex_flag = ' -synctex=1' if enable_synctex else ''
-            build_command = 'latexmk -' + interpreter_option + synctex_flag + ' -interaction=nonstopmode'
-            build_command += query.build_data['additional_arguments']
-            build_command += ' -output-directory="' + output_directory + '" "'
+            build_command = ['latexmk', '-' + interpreter_option]
+            if enable_synctex:
+                build_command += ['-synctex=1']
+            build_command += ['-interaction=nonstopmode'] + extra_arguments
+            build_command += ['-output-directory=' + output_directory,
+                              query.tex_filename]
         else:
-            build_command = build_command_defaults[latex_interpreter]
-            build_command += query.build_data['additional_arguments']
-            build_command += ' -output-directory="' + output_directory + '" "'
-        return build_command + query.tex_filename + '"'
+            build_command = list(build_command_defaults[latex_interpreter])
+            build_command += extra_arguments
+            build_command += ['-output-directory=' + output_directory,
+                              query.tex_filename]
+        return build_command
 
     def run(self, query):
         # 停止/被新构建取代后 worker 可能才排到执行：直接退出，别起进程。
@@ -170,11 +183,12 @@ class BuilderBuildLaTeX(builder_build.BuilderBuild):
             self.process = self._spawn_process(build_command, os.path.dirname(query.tex_filename))
         except (FileNotFoundError, OSError):
             self.cleanup_files(query)
-            # Unix 路线 shlex.split 后 exec 的是命令首词：latexmk 路线缺失的
-            # 是 latexmk 本身（引擎由 latexmk 内部调用，不经 PATH spawn），
-            # 报 latexmk 而非用户所选引擎，避免误导（配合上方 which 回退，
-            # 此分支仅在 which 与 spawn 之间 latexmk 恰好消失的竞态下触达）。
-            missing_command = 'latexmk' if build_command.startswith('latexmk') else latex_interpreter
+            # exec 的是 argv 首项：latexmk 路线缺失的是 latexmk 本身（引擎由
+            # latexmk 内部调用，不经 PATH spawn），报 latexmk 而非用户所选
+            # 引擎，避免误导（配合上方 which 回退，此分支仅在 which 与 spawn
+            # 之间 latexmk 恰好消失的竞态下触达）。
+            missing_command = ('latexmk' if build_command and build_command[0] == 'latexmk'
+                               else latex_interpreter)
             self.throw_build_error(query, 'interpreter_missing', missing_command)
             return
 
@@ -605,27 +619,27 @@ class BuilderBuildLaTeX(builder_build.BuilderBuild):
     def _spawn_process(self, build_command, cwd):
         '''跨平台启动 LaTeX 构建进程。
 
-        Unix 用 shlex.split 拆分为参数列表（避免 shell=True 的注入风险）；
-        Windows 用 shell=True（cmd.exe 能正确解析双引号包裹的路径）并设
-        CREATE_NO_WINDOW 避免弹出控制台窗口。
+        build_command 是参数列表，直接交给 Popen：不经 shell（Windows 上
+        也不再用 shell=True/cmd.exe），文件名或输出目录里的 &、|、^ 等字符
+        不会被解释成命令分隔符。Windows 仍设 CREATE_NO_WINDOW 避免弹出
+        控制台窗口。
         env 经 build_env 注入 TEXMFHOME（issue #182），其余继承父进程。
 
         一律放进独立进程组（见 builder_build.group_popen_kwargs）：
-        latexmk 会 spawn pdflatex，Windows 的 shell=True 外层是 cmd.exe，
-        只 terminate 父进程两者都会留下继续写文件的孤儿；进程组/进程树
-        才能被 terminate_process_tree 整体收掉。
+        latexmk 会 spawn pdflatex，只 terminate 父进程会留下继续写文件的
+        孤儿；进程组/进程树才能被 terminate_process_tree 整体收掉。
         '''
         if sys.platform == 'win32':
             return subprocess.Popen(
                 build_command, cwd=cwd, env=builder_build.build_env(),
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                shell=True, bufsize=1, text=True, encoding='utf-8',
+                bufsize=1, text=True, encoding='utf-8',
                 errors='replace', **builder_build.group_popen_kwargs())
         else:
             # 沙盒内优先（latexmk / pdflatex 来自 texlive 扩展），沙盒里没有的
             # 引擎（tectonic）才经 flatpak-spawn --host 去宿主跑。
             return subprocess.Popen(
-                sandbox.host_fallback_argv(shlex.split(build_command)),
+                sandbox.host_fallback_argv(build_command),
                 cwd=cwd, env=builder_build.build_env(),
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 bufsize=1, text=True, encoding='utf-8', errors='replace',

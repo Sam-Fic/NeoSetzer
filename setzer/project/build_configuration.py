@@ -88,6 +88,8 @@ _ARGUMENT_PREFIXES_BLOCKED = (
     '-output-directory', '--output-directory', '-jobname', '--jobname',
     '-shell-escape', '--shell-escape', '-shell-restricted',
     '--shell-restricted', '-no-shell-escape', '--no-shell-escape',
+    # MiKTeX 的 write18 别名：与 -shell-escape 等价，同样能执行任意命令。
+    '-enable-write18', '--enable-write18',
     # phitex 的等价逃逸面：-o/--output-dir 与 --copy-pdf 把产物写到校验过的
     # 输出目录之外，--engine 绕过上面的解释器白名单。texlive 系没有以 -o
     # 开头的合法引擎选项（-output-directory 已在列），故前缀 -o 不会误伤。
@@ -408,6 +410,14 @@ class ProjectBuildConfiguration:
         try:
             if os.path.commonpath((folder, candidate)) != folder:
                 return None
-        except ValueError:
+            # abspath 只消掉 ..，不解析符号链接：项目内一个指向项目外的
+            # 链接（如 build -> /tmp）仍能通过上一步。realpath 后再次校验
+            # 包含关系，拒绝逃逸链接；目标尚不存在时 realpath 只解析已存在
+            # 的前缀，同样安全。
+            folder_real = os.path.realpath(folder)
+            candidate_real = os.path.realpath(candidate)
+            if os.path.commonpath((folder_real, candidate_real)) != folder_real:
+                return None
+        except (OSError, ValueError):
             return None
         return candidate

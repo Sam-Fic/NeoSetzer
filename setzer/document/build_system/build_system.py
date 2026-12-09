@@ -20,7 +20,7 @@ from gi.repository import GLib
 
 import sys
 import threading
-import time, re, difflib, unicodedata, os, shlex, traceback
+import time, re, difflib, unicodedata, os, traceback
 
 from setzer.app.service_locator import ServiceLocator
 from setzer.dialogs.dialog_locator import DialogLocator
@@ -211,6 +211,11 @@ class BuildSystem(Observable):
             project_configuration.effective_path(project_data['output_directory'])
             if project_configuration is not None
             and project_data.get('output_directory') else None)
+        # 输出目录的信任边界：建构建/清理阶段据此复核 realpath，防止构建期间
+        # 有人把项目内的输出目录换成指向项目外的符号链接。
+        query_obj.build_data['project_root'] = (
+            project_configuration.folder if project_configuration is not None
+            else None)
         query_obj.build_data['bibliography_backend'] = (
             project_data.get('bibliography_backend') or 'auto')
 
@@ -1107,11 +1112,19 @@ class BuildSystem(Observable):
             use_latexmk = self._effective_build_value(
                 'use_latexmk', project_data)
             output_chain = self.settings.get_value('preferences', 'latexmk_output_chain')
-            build_option_system_commands = (project_data.get('shell_mode')
-                                            or self.settings.get_value(
-                                                'preferences',
-                                                'build_option_system_commands'))
-            additional_arguments = ''
+            # 项目配置只能收紧全局安全策略，不能放宽：全局 disable 时项目
+            # 无法打开 shell escape，全局 restricted 时项目最多保持
+            # restricted。恶意 build.json 因此不能绕过用户的安全选择。
+            shell_mode_order = {'disable': 0, 'restricted': 1, 'enable': 2}
+            global_shell_mode = self.settings.get_value(
+                'preferences', 'build_option_system_commands')
+            project_shell_mode = project_data.get('shell_mode')
+            build_option_system_commands = global_shell_mode
+            if (project_shell_mode in shell_mode_order
+                    and shell_mode_order[project_shell_mode]
+                    < shell_mode_order.get(global_shell_mode, 0)):
+                build_option_system_commands = project_shell_mode
+            additional_arguments = []
 
             if interpreter == 'tectonic':
                 pass
@@ -1121,20 +1134,24 @@ class BuildSystem(Observable):
                 # 外部 TeX/BibTeX/\write18 命令，只有显式放开时才对应
                 # --shell-escape，故 disable/restricted 两档都映射为空。
                 if build_option_system_commands == 'enable':
-                    additional_arguments += ' --shell-escape'
+                    additional_arguments.append('--shell-escape')
             else:
-                lualatex_prefix = ' -' if interpreter == 'lualatex' else ' '
+                shell_flag_prefix = '--' if interpreter == 'lualatex' else '-'
                 if build_option_system_commands == 'disable':
-                    additional_arguments += lualatex_prefix + '-no-shell-escape'
+                    additional_arguments.append(
+                        shell_flag_prefix + 'no-shell-escape')
                 elif build_option_system_commands == 'restricted':
-                    additional_arguments += lualatex_prefix + '-shell-restricted'
+                    additional_arguments.append(
+                        shell_flag_prefix + 'shell-restricted')
                 elif build_option_system_commands == 'enable':
-                    additional_arguments += lualatex_prefix + '-shell-escape'
+                    additional_arguments.append(
+                        shell_flag_prefix + 'shell-escape')
 
             project_arguments = project_data.get('additional_arguments', ())
             if project_arguments:
-                additional_arguments += ' ' + ' '.join(
-                    shlex.quote(argument) for argument in project_arguments)
+                # 校验过的项目参数以独立 argv token 传入，不再拼接 shell 字符串。
+                additional_arguments.extend(project_arguments)
+            additional_arguments = tuple(additional_arguments)
             do_cleanup = self._effective_build_value(
                 'cleanup_build_files', project_data)
             enable_synctex = self._effective_build_value(

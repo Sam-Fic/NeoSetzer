@@ -190,8 +190,24 @@ class BuilderBuild(object):
         '''Return the validated project output directory or the source folder.'''
         output_directory = query.build_data.get('output_directory')
         if isinstance(output_directory, str) and output_directory:
+            project_root = query.build_data.get('project_root')
+            if project_root and not self._is_within(project_root,
+                                                    output_directory):
+                # 构建期间输出目录被换成指向项目外的符号链接：退回源文件
+                # 目录，避免后续清理按固定后缀删除项目外的同名文件。
+                return os.path.dirname(query.tex_filename)
             return output_directory
         return os.path.dirname(query.tex_filename)
+
+    @staticmethod
+    def _is_within(root, path):
+        '''realpath 后 path 是否仍位于 root 内（拒绝符号链接逃逸）。'''
+        try:
+            root_real = os.path.realpath(root)
+            return os.path.commonpath(
+                (root_real, os.path.realpath(path))) == root_real
+        except (OSError, ValueError):
+            return False
 
     def get_output_filename(self, query, ending):
         basename = os.path.splitext(os.path.basename(query.tex_filename))[0]

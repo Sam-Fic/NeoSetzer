@@ -62,12 +62,12 @@ class BuildCommandTest(unittest.TestCase):
         '''phitex 是子命令 + 位置参数：输出目录 -o、SynTeX --synctex。'''
         self.assertEqual(
             self.command('phitex'),
-            'phitex build -o "/out" --synctex "/proj/main.tex"')
+            ['phitex', 'build', '-o', '/out', '--synctex', '/proj/main.tex'])
 
     def test_phitex_omits_synctex_when_disabled(self):
         self.assertEqual(
             self.command('phitex', enable_synctex=False),
-            'phitex build -o "/out" "/proj/main.tex"')
+            ['phitex', 'build', '-o', '/out', '/proj/main.tex'])
 
     def test_phitex_never_routes_through_latexmk(self):
         '''use_latexmk 默认开启，但 phitex 自带到不动点的编排，二次编排会
@@ -79,23 +79,24 @@ class BuildCommandTest(unittest.TestCase):
         command = self.command('phitex', additional_arguments=' --shell-escape')
         self.assertEqual(
             command,
-            'phitex build --shell-escape -o "/out" --synctex "/proj/main.tex"')
+            ['phitex', 'build', '--shell-escape', '-o', '/out', '--synctex',
+             '/proj/main.tex'])
 
     def test_texlive_engines_unchanged(self):
-        '''回归：抽方法后 texlive/tectonic 直连路线与 latexmk 路线逐字不变。'''
+        '''回归：抽方法后 texlive/tectonic 直连路线与 latexmk 路线参数不变。'''
         self.assertEqual(
             self.command('xelatex', use_latexmk=False),
-            'xelatex -synctex=1 -interaction=nonstopmode -output-directory="/out" '
-            '"/proj/main.tex"')
+            ['xelatex', '-synctex=1', '-interaction=nonstopmode',
+             '-output-directory=/out', '/proj/main.tex'])
         self.assertEqual(
             self.command('tectonic', additional_arguments=''),
-            'tectonic --synctex --keep-logs --outdir "/out" "/proj/main.tex"')
+            ['tectonic', '--synctex', '--keep-logs', '--outdir', '/out',
+             '/proj/main.tex'])
+        command = self.command('pdflatex')
         if shutil.which('latexmk'):
-            self.assertTrue(
-                self.command('pdflatex').startswith('latexmk -pdf -synctex=1'))
+            self.assertEqual(command[:3], ['latexmk', '-pdf', '-synctex=1'])
         else:
-            self.assertTrue(
-                self.command('pdflatex').startswith('pdflatex -synctex=1'))
+            self.assertEqual(command[:2], ['pdflatex', '-synctex=1'])
 
 
 class EngineRegistryConsistencyTest(unittest.TestCase):

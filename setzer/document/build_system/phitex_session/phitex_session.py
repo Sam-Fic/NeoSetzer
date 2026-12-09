@@ -62,6 +62,8 @@ class PhitexSession:
         self.tex_filename = tex_filename
         self.output_directory = output_directory
         self.enable_synctex = enable_synctex
+        # build_system 现在传 argv token 元组；旧调用方/测试仍可能传字符串。
+        # 原样保存以保持 config_signature 的比较语义，拆分只在 build() 里做。
         self.additional_arguments = additional_arguments
         self.pid = None
         # viewer 的 HTTP URL（"http://127.0.0.1:PORT/TOKEN/"）：页 hash 与
@@ -286,8 +288,9 @@ class PhitexSession:
         现场物化 PDF，则每次要多花 ~285 ms（它重走一遍完整写出），增量优势
         被全部吃掉——实测数据见 build()。
 
-        引擎自己的参数放在 `--` 之后（session start 的约定）。用 shlex 拆
-        附加参数而不是 shell=True：这些字符串来自项目配置文件，不能执行。
+        引擎自己的参数放在 `--` 之后（session start 的约定）。附加参数以
+        argv token 传入（旧字符串形式在 __init__ 里拆一次），不经 shell，
+        项目配置文件里的内容不可能被当成命令执行。
 
         有 systemd 时整条 start 包在独立 scope 里（见 _scope_runner）：watch
         因此能在应用退出后继续存活，重启后直接复用内存里的增量图；包不动
@@ -297,12 +300,15 @@ class PhitexSession:
         if executable is None:
             return False
         watch_args = ['--exact']
-        try:
-            watch_args += shlex.split(self.additional_arguments or '')
-        except ValueError:
-            # 引号不闭合等项目配置里的畸形值：丢掉附加参数继续构建，
-            # 而不是让整次构建起不来。
-            pass
+        if isinstance(self.additional_arguments, str):
+            try:
+                watch_args += shlex.split(self.additional_arguments or '')
+            except ValueError:
+                # 引号不闭合等项目配置里的畸形值：丢掉附加参数继续构建，
+                # 而不是让整次构建起不来。
+                pass
+        else:
+            watch_args += list(self.additional_arguments)
         if self.output_directory:
             watch_args += ['-o', self.output_directory]
         if self.enable_synctex:

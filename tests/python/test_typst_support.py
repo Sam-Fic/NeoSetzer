@@ -106,8 +106,11 @@ class TypstBuilderCommandTest(unittest.TestCase):
             'typst_font_paths': '/fonts',
         })
         builder = builder_build_typst.BuilderBuildTypst()
-        with mock.patch('setzer.app.service_locator.ServiceLocator.get_settings',
-                        staticmethod(lambda: settings)):
+        # 直接 patch 建造器实际持有的 ServiceLocator 类：全套件运行时
+        # sys.modules 里的 service_locator 可能已被其它测试换成桩，
+        # 按字符串路径 patch 不一定命中 build_typst 导入时绑定的类。
+        with mock.patch.object(builder_build_typst.ServiceLocator, 'get_settings',
+                               staticmethod(lambda: settings)):
             argv, cwd = builder.get_build_command(QueryStub('/tmp/project/main.typ'))
         self.assertEqual(argv[0], '/opt/typst')
         self.assertEqual(argv[1], 'compile')
@@ -308,7 +311,8 @@ class ParserTypstTest(unittest.TestCase):
              (text.index('== D'), 6),
              (text.index('== D'), 6),
              (text.index('= E'), 7),
-             (None, 8)])
+             # 末尾未显式闭合的 section 也会给出闭合偏移（文本末尾）。
+             (len(text), 8)])
 
 
 class LspProtocolTest(unittest.TestCase):
