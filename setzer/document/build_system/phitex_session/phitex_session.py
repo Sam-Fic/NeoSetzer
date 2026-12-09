@@ -346,7 +346,9 @@ class PhitexSession:
         # 2/3 才是 PhiTeX 自己没跑起来，此时不拿旧状态冒充本次结果。
         if returncode not in (0, 1):
             return False, None
-        status = self._first_json_object(stdout)
+        # `--json` 的输出是"一行一个 JSON 对象"的事件流，最终状态在最后一行；
+        # 取第一条可能拿到中间事件而不是本次构建的 Status。
+        status = self._last_json_object(stdout)
         if not isinstance(status, dict):
             status = self.status()
         elif status.get('viewer'):
@@ -365,12 +367,17 @@ class PhitexSession:
             self.viewer_url = status['viewer']
         return status
 
-    def pdf_path(self, status=None):
+    def pdf_path(self, status=None, materialize=True):
         '''本次构建的完整 PDF 绝对路径。
 
         --exact 下 watch 已把 PDF 写好，路径直接取自 status，省掉一次
         `session pdf`（它现场物化完整 PDF，实测多花 ~285 ms）。只有状态里
         没有路径时才退回显式写出。
+
+        materialize=False 时不退回 `session pdf`：status['pdf'] 显式为 null
+        表示这次构建没有产出 PDF（失败的构建），而 watch 的输出目录里仍留着
+        上一次成功的 PDF——`session pdf` 物化出来的正是那份旧产物，拿它当本次
+        结果就是"编译结果不是最后编辑状态"。
         '''
         if isinstance(status, dict):
             candidate = status.get('pdf')
@@ -380,6 +387,10 @@ class PhitexSession:
                 path = os.path.abspath(os.path.normpath(candidate))
                 if os.path.isfile(path):
                     return path
+            elif candidate is None and not materialize:
+                return None
+        if not materialize:
+            return None
         _, stdout = self._call(self._session_args('pdf'), track=True)
         for line in (stdout or '').splitlines():
             candidate = line.strip()
@@ -387,10 +398,24 @@ class PhitexSession:
                 return os.path.abspath(os.path.normpath(candidate))
         return None
 
-    def problems(self):
+    def problems_payload(self):
+        '''`session problems --json` 的完整 payload（含 build 号），读不到 None。
+
+        必须带 build 号：`problems` 永远报"最后一次构建"，而 `wait` 可能返回更早
+        的一次（内容 hash 命中旧构建——把写坏的那行删掉、内容回到曾经编译成功
+        的字节时就是如此）。调用方据此判断两者是否同一次构建，不一致就不能把
+        这份问题列表当本次结果。
+        '''
         _, stdout = self._call(self._session_args('problems', '--json'),
                                track=True)
         payload = self._first_json_object(stdout)
+        if not isinstance(payload, dict):
+            return None
+        return payload
+
+    def problems(self):
+        '''最后一次构建的问题列表（不带 build 号，见 problems_payload）。'''
+        payload = self.problems_payload()
         if not isinstance(payload, dict):
             return None
         return payload.get('problems')
@@ -611,6 +636,24 @@ class PhitexSession:
                 except ValueError:
                     continue
         return None
+
+    @staticmethod
+    def _last_json_object(stdout):
+        '''`--json` 事件流里的最后一个对象（最终状态），坏行跳过。
+
+        `wait --json` 的文档是"one JSON object a line"：中间事件在前、最终
+        Status 在后。取第一条会把事件当成构建状态（实测 1.0.4 每次只有一行，
+        但按文档语义取最后一条才是对的）。
+        '''
+        found = None
+        for line in (stdout or '').splitlines():
+            line = line.strip()
+            if line.startswith('{'):
+                try:
+                    found = json.loads(line)
+                except ValueError:
+                    continue
+        return found
 
 
 # PhiTeX 的 problem.kind 到 NeoSetzer 日志分桶的映射。overfull/underfull 归

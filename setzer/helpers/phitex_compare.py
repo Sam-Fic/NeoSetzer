@@ -457,11 +457,15 @@ def head_commit(directory):
     return commit or None
 
 
-def rev_file_text(directory, rev, basename):
+def rev_file_text(directory, rev, filename):
     '''从 git 对象里读出 rev 版本下某个文件的文本。
 
     `write_git_snapshot` 造出的私有快照是一个真正的提交对象，所以 `HEAD`
     或那个 sha 都能直接 `git show <rev>:<path>` 取到基线当时的文件内容。
+
+    `<rev>:path` 中不以 `./` / `../` 开头的路径相对**仓库根**解释，而
+    directory 可能是仓库子目录。因此统一构造 `./<相对 directory 的路径>`，
+    否则 chapters/main.tex 会被当成仓库根的 main.tex，误判为未跟踪文件。
 
     为什么需要它：基线除了"引用"还要有"正文"——`baseline_matches` 用正文
     判断"当前文本与基线是否一致"。若把当前 buffer 当成基线正文，比较恒为
@@ -470,12 +474,19 @@ def rev_file_text(directory, rev, basename):
     取不到（路径不在该提交里 / git 失败）返回 None，调用方据此放弃这次
     默认基线，保持"没有基线"的空状态。
     '''
-    if not directory or not rev or not basename:
+    if not directory or not rev or not filename:
         return None
+    if os.path.isabs(filename):
+        relative = os.path.relpath(filename, directory)
+    else:
+        relative = filename
+    relative = relative.replace(os.sep, '/')
+    if not relative.startswith(('./', '../')):
+        relative = './' + relative
     try:
         result = subprocess.run(
             sandbox.host_command(
-                'git', ['-C', directory, 'show', '{}:{}'.format(rev, basename)]),
+                'git', ['-C', directory, 'show', '{}:{}'.format(rev, relative)]),
             capture_output=True, text=True, timeout=30,
             encoding='utf-8', errors='replace')
     except (OSError, subprocess.TimeoutExpired):

@@ -49,10 +49,11 @@ def load_methods():
     cls = next(node for node in tree.body
                if isinstance(node, ast.ClassDef)
                and node.name == 'ViewerSocketClient')
-    names = ('_on_message', '_fail_all_waiters')
+    names = ('_on_message', '_fail_all_waiters', '_store_origins')
     nodes = [node for node in cls.body
              if isinstance(node, ast.FunctionDef) and node.name in names]
-    namespace = {'json': json, 'viewer_protocol': viewer_protocol}
+    namespace = {'json': json, 'viewer_protocol': viewer_protocol,
+                 'ORIGINS_CACHE_MAX_PAGES': 2}
     exec(compile(ast.Module(body=nodes, type_ignores=[]), str(source), 'exec'),
          namespace)
     return namespace
@@ -68,7 +69,7 @@ class OriginsCacheTest(unittest.TestCase):
             _origins_waiters={7: (self.failed, 0.0, 4)},
             _closed=False,
             _refresh_hashes=mock.Mock())
-        for name in ('_on_message', '_fail_all_waiters'):
+        for name in ('_on_message', '_fail_all_waiters', '_store_origins'):
             setattr(self.client, name,
                     MethodType(self.ns[name], self.client))
 
@@ -94,6 +95,18 @@ class OriginsCacheTest(unittest.TestCase):
         self.assertEqual(self.client._origins_cache, {})
         self.failed.assert_called_once_with(None, None)
         self.assertEqual(self.client._origins_waiters, {})
+
+    def test_store_origins_evicts_oldest_pages(self):
+        client = SimpleNamespace(_origins_cache={})
+        client._store_origins = MethodType(self.ns['_store_origins'], client)
+
+        for page in range(3):
+            client._store_origins(page, [])
+        self.assertEqual(set(client._origins_cache), {1, 2})
+
+        client._store_origins(1, [])
+        client._store_origins(3, [])
+        self.assertEqual(set(client._origins_cache), {1, 3})
 
 
 if __name__ == '__main__':

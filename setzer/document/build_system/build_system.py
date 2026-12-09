@@ -96,6 +96,10 @@ class BuildSystem(Observable):
         # 自动构建下引擎故障的 toast 只提示一次（弹窗被抑制时它是唯一反馈）；
         # 引擎恢复并产出日志后重置。
         self._auto_build_error_notified = False
+        # PhiTeX live：上一次构建结果对应的 session 构建号，以及它是否与 session
+        # 最新状态不同步（见 _note_phitex_result_freshness）。
+        self.last_phitex_build_number = None
+        self.phitex_result_stale = False
 
         self.document_has_been_built = False
         self.build_time = None
@@ -347,7 +351,7 @@ class BuildSystem(Observable):
         '''源 → PDF 是否可同步：synctex 就绪，或 PhiTeX live 的 origins 可用。
 
         反向同步的 origins 快路径在预览点击处自行判断，不走这个门控；这里
-        只决定 F7 / Ctrl+点击前向动作是否可用、以及 build 时是否放行
+        只决定 Shift+F7 / Ctrl+点击前向动作是否可用、以及 build 时是否放行
         forward_sync 查询。
         '''
         return bool(self.can_sync or self._forward_sync_via_origins())
@@ -568,6 +572,10 @@ class BuildSystem(Observable):
             self.last_build_interpreter = interpreter
         has_result = (forward_sync_result != None or backward_sync_result != None
                       or build_result != None)
+        # PhiTeX live 的新鲜度标记由 builder 写在 query 上（见
+        # run_via_phitex_session）；其它引擎的 query 没有这两个属性。
+        phitex_stale = bool(getattr(query, 'phitex_result_stale', False))
+        phitex_build_number = getattr(query, 'phitex_build_number', None)
         try:
             if has_result:
                 self.parse_result({'build': build_result, 'forward_sync': forward_sync_result, 'backward_sync': backward_sync_result, 'forward_sync_origins': getattr(query, 'forward_sync_origins', False)})
@@ -584,7 +592,38 @@ class BuildSystem(Observable):
                       file=sys.stderr)
                 self.show_build_state('')
                 self.change_build_state('idle')
+            if has_result:
+                self._note_phitex_result_freshness(phitex_stale,
+                                                   phitex_build_number)
         return False   # 一次性 idle，不重复
+
+    def _note_phitex_result_freshness(self, stale, build_number):
+        '''PhiTeX live 的结果与 session 最新状态是否同步；不同步就补一次重查。
+
+        自动编译只由用户编辑触发：一次不同步的结果（`wait` 按内容 hash 命中旧
+        构建、而 `session problems` 报的是另一次构建）会一直停在那儿，直到用户
+        手动 F5。这里把它交给 AutoBuild 排一次重查，不等用户再敲一个字。
+        '''
+        if build_number is None and not stale:
+            return
+        self.last_phitex_build_number = build_number
+        self.phitex_result_stale = bool(stale)
+        workspace = ServiceLocator.get_workspace()
+        auto_build = getattr(workspace, 'auto_build', None)
+        if auto_build is None:
+            return
+        try:
+            if stale:
+                schedule = getattr(auto_build, 'schedule_result_recheck', None)
+                if callable(schedule):
+                    schedule(self.document)
+            else:
+                clear = getattr(auto_build, 'clear_result_recheck', None)
+                if callable(clear):
+                    clear(self.document)
+        except Exception:
+            # 重查只是"别让用户手动 F5"的兜底，任何失败都不该影响构建结果本身。
+            pass
 
     def _show_build_error_dialog(self, dialog_name, error_arg):
         '''构建失败对话框（引擎缺失 / 引擎不可用）的唯一起点。
@@ -683,7 +722,7 @@ class BuildSystem(Observable):
                     phitex=self._phitex_synctex_lines_unreliable(),
                     origins=result_blob.get('forward_sync_origins', False),
                     scroll=(self.build_mode == 'forward_sync'))
-                # build_and_forward_sync 不该把视野拽回光标；只有 F7 滚到目标。
+                # build_and_forward_sync 不该把视野拽回光标；只有显式正向同步（Shift+F7）滚到目标。
                 self.show_build_state('')
 
             if result_blob['build'] != None:
@@ -1114,7 +1153,7 @@ class BuildSystem(Observable):
             # 的 synctex 回退，故这里按 synctex 的真实可用性（含新鲜度）放行，
             # 不把陈旧影子 gz 当兜底数据。
             query_obj.can_sync = bool(self.can_sync and self.synctex_is_fresh())
-            # F7 纯前向：没有构建 job 来补 session，这里现取当前 watch。
+            # 显式正向同步（Shift+F7）：没有构建 job 来补 session，这里现取当前 watch。
             query_obj.phitex_session = (self._get_phitex_session()
                                         if self.is_phitex_live_build()
                                         else None)
@@ -1365,7 +1404,10 @@ class BuildSystem(Observable):
         # 占位符替换：synctex 的 word 可能含 \x1b/\x1c/\x1d/\- 等文本标记，
         # 替换为对应正则片段。保持原行为不变。
         regex_pattern = regex_pattern.replace('\\x1b', r'(?:\w{2,3})').replace('\\x1c', r'(?:\w{2})').replace('\\x1d', r'(?:\w{2,3})').replace('\\-', r'(?:-{0,1})')
-        regex = ServiceLocator.get_regex_object(r'(\W{0,1})' + regex_pattern + r'(\W{0,1})')
+        # 单词来自点击位置，组合数随文档内容无限增长；不能放进 ServiceLocator
+        # 的永久正则表。这里只在本次反向同步期间使用，由 re 模块的有限缓存
+        # 处理真正重复的模式。
+        regex = re.compile(r'(\W{0,1})' + regex_pattern + r'(\W{0,1})')
 
         # 循环不变量提到循环外：offset1/offset2 仅依赖 context 与 word，
         # 与 match 无关。原实现每个 match 都重新计算 context.find(word)。

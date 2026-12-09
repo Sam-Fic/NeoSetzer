@@ -18,6 +18,7 @@
 import ast
 import sys
 import threading
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -93,6 +94,9 @@ class Doc:
 
     def __init__(self):
         self.source_buffer = mock.Mock()
+        self.source_buffer.get_modified.return_value = False
+        # 自动构建空闲轮 / PhiTeX live 忙轮会落盘（见 on_timer）。
+        self.save_to_disk = mock.Mock(return_value=True)
 
 
 class ExecuteQueryTest(unittest.TestCase):
@@ -142,12 +146,15 @@ class QueryDoneTest(unittest.TestCase):
             active_query=query,
             document=SimpleNamespace(filename='/proj/main.tex'),
             last_build_interpreter=None,
-            parse_result=mock.Mock())
+            parse_result=mock.Mock(),
+            _note_phitex_result_freshness=mock.Mock())
         state = FakeState(build_system)
         build_system.change_build_state = state.change_build_state
         self.fns._on_query_done(build_system, query)
         self.assertEqual(build_system.build_state, 'idle')
         self.assertIsNone(build_system.active_query)
+        # 没有结果就没有"结果是否与 session 同步"可言。
+        build_system._note_phitex_result_freshness.assert_not_called()
 
     def test_result_goes_through_parse_result(self):
         query = FakeQuery()
@@ -157,11 +164,30 @@ class QueryDoneTest(unittest.TestCase):
             last_build_interpreter=None,
             parse_result=mock.Mock(),
             change_build_state=mock.Mock(),
-            show_build_state=mock.Mock())
+            show_build_state=mock.Mock(),
+            _note_phitex_result_freshness=mock.Mock())
         self.fns._on_query_done(build_system, query)
         build_system.parse_result.assert_called_once()
         # 收尾交给 parse_result；这里不再重复发 idle 通知。
         build_system.change_build_state.assert_not_called()
+
+    def test_phitex_freshness_flags_are_forwarded(self):
+        '''builder 写在 query 上的构建号 / 不同步标记必须传到新鲜度记账。'''
+        query = FakeQuery()
+        query.build_result = {'pdf_filename': None}
+        query.phitex_build_number = 17
+        query.phitex_result_stale = True
+        build_system = SimpleNamespace(
+            active_query=query, build_state='building_in_progress',
+            document=SimpleNamespace(filename='/proj/main.tex'),
+            last_build_interpreter=None,
+            parse_result=mock.Mock(),
+            change_build_state=mock.Mock(),
+            show_build_state=mock.Mock(),
+            _note_phitex_result_freshness=mock.Mock())
+        self.fns._on_query_done(build_system, query)
+        build_system._note_phitex_result_freshness.assert_called_once_with(
+            True, 17)
 
 
 class ParseResultTest(unittest.TestCase):
@@ -295,11 +321,15 @@ class AutoBuildNeverDropsTest(unittest.TestCase):
 
     def auto_build(self, phitex_live, retries=99):
         document = Doc()
-        target = SimpleNamespace(build_system=SimpleNamespace(
-            get_build_state=lambda: 'building_in_progress',
-            is_phitex_live_build=lambda: phitex_live,
-            recover_if_stalled=mock.Mock(return_value=False),
-            build_and_forward_sync=mock.Mock()))
+        target = SimpleNamespace(
+            # on_timer 保存构建 target 时需要同样的面。
+            source_buffer=document.source_buffer,
+            save_to_disk=mock.Mock(return_value=True),
+            build_system=SimpleNamespace(
+                get_build_state=lambda: 'building_in_progress',
+                is_phitex_live_build=lambda: phitex_live,
+                recover_if_stalled=mock.Mock(return_value=False),
+                build_and_forward_sync=mock.Mock()))
         auto = SimpleNamespace(
             timers=dict(),
             _retry_counts={document: retries},
@@ -311,6 +341,8 @@ class AutoBuildNeverDropsTest(unittest.TestCase):
             schedule_build=mock.Mock(),
             workspace=SimpleNamespace(
                 open_documents=[document],
+                actions=SimpleNamespace(
+                    _build_documents_to_save=lambda root, active: [root, active]),
                 get_magic_root_or_active_latex_document=lambda: target,
                 get_active_document=lambda: document))
         return auto, document, target
@@ -365,6 +397,12 @@ class FakeSession:
         self.build_result = (True, dict())
         self.problems_result = list()
         self.alive_result = True
+        # 错配回归用：按顺序吐出的 status / problems payload（最后一条重复）。
+        self.build_results = None
+        self.problems_payloads = None
+        self.build_calls = 0
+        self.payload_calls = 0
+        self.pdf_path_calls = list()
 
     @property
     def config_signature(self):
@@ -375,15 +413,33 @@ class FakeSession:
         return True
 
     def build(self, timeout=None):
+        if self.build_results:
+            index = min(self.build_calls, len(self.build_results) - 1)
+            self.build_calls += 1
+            return self.build_results[index]
         return self.build_result
 
+    def problems_payload(self):
+        '''`session problems --json` 的完整 payload（带 build 号）。'''
+        if self.problems_payloads:
+            index = min(self.payload_calls, len(self.problems_payloads) - 1)
+            self.payload_calls += 1
+            return self.problems_payloads[index]
+        return {'build': None, 'problems': self.problems_result}
+
     def problems(self):
-        return self.problems_result
+        payload = self.problems_payload()
+        if not isinstance(payload, dict):
+            return None
+        return payload.get('problems')
 
     def status(self):
         return self.build_result[1]
 
-    def pdf_path(self, status=None):
+    def pdf_path(self, status=None, materialize=True):
+        self.pdf_path_calls.append((status, materialize))
+        if not materialize:
+            return None
         return '/proj/out/main.pdf'
 
     def alive(self):
@@ -399,15 +455,26 @@ class PhitexSessionBuildTest(unittest.TestCase):
             to_log_messages=ps.to_log_messages,
             build_succeeded=ps.build_succeeded)
         self.fns = load_methods(BUILDER, 'BuilderBuildLaTeX',
-                                {'run_via_phitex_session', '_revive_phitex_session'},
-                                {'phitex_session': self.phitex})
+                                {'run_via_phitex_session', '_revive_phitex_session',
+                                 '_phitex_problems_for_status',
+                                 '_phitex_status_problems'},
+                                {'phitex_session': self.phitex, 'time': time})
 
     def builder(self, session):
         holder = SimpleNamespace(phitex_session=session,
                                  copy_synctex_file=mock.Mock(return_value=False),
                                  _is_pdf_valid=mock.Mock(return_value=True),
-                                 stop_phitex_session=mock.Mock())
+                                 stop_phitex_session=mock.Mock(),
+                                 # 重试不真的睡：测试只关心"问了几次"。
+                                 _PROBLEMS_ALIGN_ATTEMPTS=3,
+                                 _PROBLEMS_ALIGN_SLEEP_S=0)
         holder._revive_phitex_session = mock.Mock(return_value=None)
+        status_problems = getattr(self.fns._phitex_status_problems, '__func__',
+                                  self.fns._phitex_status_problems)
+        holder._phitex_status_problems = lambda status: status_problems(status)
+        holder._phitex_problems_for_status = (
+            lambda s, status, query: self.fns._phitex_problems_for_status(
+                holder, s, status, query))
         return holder
 
     def run_build(self, session, query=None):

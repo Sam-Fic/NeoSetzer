@@ -283,6 +283,81 @@ class BuilderBuildLaTeX(builder_build.BuilderBuild):
         except Exception:
             return True
 
+    # problems 必须与 status 同构建（见 run_via_phitex_session 的说明）。watch 有
+    # "编辑停顿"防抖：内容改回旧字节后要过一阵才会为当前字节重编，这期间
+    # `session problems` 报的仍是上一次构建。重问 wait 等它追上，最多几次、每次
+    # 很短——绝大多数错配在第一次重问时就对齐了。
+    _PROBLEMS_ALIGN_ATTEMPTS = 3
+    _PROBLEMS_ALIGN_SLEEP_S = 0.12
+
+    @staticmethod
+    def _phitex_status_problems(status):
+        '''status 自带的问题列表（与 pdf / errors 同属一次构建），没有则 None。
+
+        它只有 message + severity，没有 file / line，驱动不了波浪线与跳转，所以
+        只作兜底；带行号的那份仍要向 `session problems` 要。
+        '''
+        if not isinstance(status, dict):
+            return None
+        problems = status.get('problems')
+        return problems if isinstance(problems, list) else None
+
+    def _phitex_problems_for_status(self, session, status, query):
+        '''返回 (status, problems, stale)。
+
+        problems 只在确认与 status 同构建时才取自 `session problems`；错配时重问
+        wait 等 watch 追上，仍对不上就退回 status 自己的列表（宁可丢行号，也
+        不能把另一次构建的问题当本次结果）。stale=True 表示这次结果与 session
+        最新状态不同步，交给上层补一次重查。
+        '''
+        if not isinstance(status, dict):
+            # `wait --json` 没给出可用对象：只能退回 `session status`，可那是
+            # "最后一次构建"，无从证明它读过当前字节——标 stale 让上层补一次重查。
+            if query.force_building_to_stop:
+                return status, None, False
+            status = session.status()
+            if query.force_building_to_stop:
+                return status, None, False
+        status_problems = self._phitex_status_problems(status)
+        status_build = status.get('build') if isinstance(status, dict) else None
+        payload_getter = getattr(session, 'problems_payload', None)
+        attempts = 0
+        while True:
+            if query.force_building_to_stop:
+                return status, status_problems, False
+            payload = payload_getter() if callable(payload_getter) else None
+            if query.force_building_to_stop:
+                return status, status_problems, False
+            if not isinstance(payload, dict):
+                # 读不到：交给调用方用 status 兜底（同构建，不算不同步）。
+                return status, status_problems, False
+            problems = payload.get('problems')
+            if not isinstance(problems, list):
+                return status, status_problems, False
+            payload_build = payload.get('build')
+            if status_build is None or payload_build is None:
+                # 有一边不带 build 号，无从校验：优先用 status 自己的列表（同构建），
+                # 它没有时才用这条。无法证明不同步，故不标 stale——否则在读不到
+                # build 号的旧版 phitex 上每次编辑都会白排几轮重查。
+                if status_problems is not None:
+                    return status, status_problems, False
+                return status, problems, False
+            if payload_build == status_build:
+                return status, problems, False
+            # 不同构建：watch 可能还没为当前字节重编。重问 wait，等它追上。
+            attempts += 1
+            if attempts > self._PROBLEMS_ALIGN_ATTEMPTS:
+                return status, status_problems, True
+            time.sleep(self._PROBLEMS_ALIGN_SLEEP_S)
+            waited, new_status = session.build()
+            if query.force_building_to_stop:
+                return status, status_problems, False
+            if not waited or not isinstance(new_status, dict):
+                return status, status_problems, True
+            status = new_status
+            status_problems = self._phitex_status_problems(status)
+            status_build = status.get('build')
+
     def run_via_phitex_session(self, query, output_directory, enable_synctex):
         '''经常驻 watch 跑一轮构建。
 
@@ -336,42 +411,67 @@ class BuilderBuildLaTeX(builder_build.BuilderBuild):
             if not waited:
                 return False
 
-        problems = session.problems()
+        # 单一事实来源：status 就是"读过当前磁盘字节的那次构建"。problems 必须与
+        # 它同构建才能用——`wait` 按内容 hash 命中旧构建（把写坏的那行删掉、内容
+        # 回到曾经编译成功的字节时就是如此），而 `session problems` 永远报"最后
+        # 一次构建"且没有任何选项能锁定 build 号。混用会让 error_count 来自另一次
+        # 构建：改对后仍报旧错误（自动编译看起来"没重编"），或对有错的文档报成功
+        # 并交付旧 PDF。
+        status, problems, stale = self._phitex_problems_for_status(
+            session, status, query)
         if query.force_building_to_stop:
             return True
+        succeeded = phitex_session.build_succeeded(status)
         if problems is None:
-            # `session problems` 拿不到时用同一次构建的 status 兜底：status 里
-            # 本来就带 problems 与 errors（实测 phitex 1.0.2）。这里绝不能
-            # return False——调用方会据此停掉 session、退回一次性冷启动，而
-            # 报错后的下一键又要全量重编，实时预览就此断档，正是要修的症状。
-            if not isinstance(status, dict):
-                status = session.status()
-                if query.force_building_to_stop:
-                    return True
-            if isinstance(status, dict):
-                problems = status.get('problems')
-            if problems is None:
-                if phitex_session.build_succeeded(status) is True:
-                    problems = []
-                else:
-                    # 连错误数都读不到时按失败处理：宁可让预览停在上一版，
-                    # 也不要把一份可能残缺的 PDF 当成本次成功的结果。
-                    problems = [{'kind': 'error', 'severity': 'error',
-                                 'message': 'PhiTeX reported a failed build '
-                                            'without a problem list.'}]
+            # `session problems` 与 status 的问题列表都读不到时用同一次构建的
+            # status 兜底（它本来就带 errors / ok，实测 phitex 1.0.2 起）。这里
+            # 绝不能 return False——调用方会据此停掉 session、退回一次性冷启动，
+            # 而报错后的下一键又要全量重编，实时预览就此断档，正是要修的症状。
+            if succeeded is True:
+                problems = []
+            else:
+                # 连错误数都读不到时按失败处理：宁可让预览停在上一版，
+                # 也不要把一份可能残缺的 PDF 当成本次成功的结果。
+                problems = [{'kind': 'error', 'severity': 'error',
+                             'message': 'PhiTeX reported a failed build '
+                                        'without a problem list.'}]
 
         root = status.get('root') if isinstance(status, dict) else None
         query.log_messages = phitex_session.to_log_messages(
             problems, root, query.tex_filename)
         query.error_count = sum(len(items['error'])
                                 for items in query.log_messages.values())
+        # status 自己说这次构建有错、问题列表里却一条错误都没有时绝不能当成功：
+        # 列表可能被摘要化，或来自无法校验的通道。
+        if succeeded is False and query.error_count == 0:
+            query.error_count = 1
+            query.log_messages = {
+                query.tex_filename: {
+                    'error': [(None, -1, 'PhiTeX reported errors for this '
+                                         'build without an error entry.')],
+                    'warning': [],
+                    'badbox': [],
+                }
+            }
+
+        # 记下本次结果对应的构建号，以及它是否与 session 最新状态不同步：后者由
+        # BuildSystem 交给 AutoBuild 补一次重查（自动编译只由用户编辑触发，一次
+        # 不同步的结果会一直停在那儿，直到用户手动 F5）。
+        query.phitex_build_number = (status.get('build')
+                                     if isinstance(status, dict) else None)
+        query.phitex_result_stale = bool(stale)
 
         # 有错误时不把 PDF 交给预览（与其它引擎一致，由上层标为 stale）。
         # 与直连路线的差别是这里绝不删文件：那是 watch 自己维护的产物，删掉
         # 只会让下一个增量构建多做一轮无谓的完整写出。
         pdf_filename = None
         if query.error_count == 0:
-            pdf_filename = session.pdf_path(status)
+            # status['pdf'] 显式为 null = 这次构建没产出 PDF：此时不许退到
+            # `session pdf`，它物化的是输出目录里上一次成功的旧 PDF。
+            materialize = not (isinstance(status, dict)
+                               and 'pdf' in status
+                               and status.get('pdf') is None)
+            pdf_filename = session.pdf_path(status, materialize=materialize)
             if query.force_building_to_stop:
                 return True
             if not self._is_pdf_valid(pdf_filename):

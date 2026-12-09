@@ -62,6 +62,10 @@ from setzer.helpers import viewer_protocol
 ORIGINS_POLL_INITIAL_MS = 4
 ORIGINS_POLL_MAX_MS = 100
 ORIGINS_WAIT_BUDGET_S = 10.0
+# 每页 origins 包含大量逐字形 Python 对象；长会话翻阅很多页时不能在
+# watch 未发出失效事件的情况下无限积累。只淘汰最久未访问的页，重新点击
+# 该页时会向 viewer 再请求一次。
+ORIGINS_CACHE_MAX_PAGES = 32
 
 # 断线重连退避：1s → 2s → 3s 封顶、最多 8 次（约半分钟）。watch 真死了不
 # 无限重试耗电——每轮 live 构建的 ensure_endpoint 会把连接重新踢起来（构建
@@ -300,6 +304,7 @@ class ViewerSocketClient(object):
             return
         cached = self._origins_cache.get(page)
         if cached is not None:
+            self._origins_cache[page] = self._origins_cache.pop(page)
             callback(cached, self._files)
             return
         if page in self._origins_waiters:
@@ -307,6 +312,12 @@ class ViewerSocketClient(object):
             return
         self._origins_waiters[page] = (callback, 0.0, ORIGINS_POLL_INITIAL_MS)
         self._poll_origins(page)
+
+    def _store_origins(self, page, glyphs):
+        self._origins_cache.pop(page, None)
+        self._origins_cache[page] = glyphs
+        while len(self._origins_cache) > ORIGINS_CACHE_MAX_PAGES:
+            del self._origins_cache[next(iter(self._origins_cache))]
 
     def cancel_origins(self, page):
         '''作废一次未决请求（调用方超时后不再关心结果；晚到的结果被丢弃）。'''
@@ -330,7 +341,7 @@ class ViewerSocketClient(object):
                 if glyphs is not None:
                     self._files = files
                     del self._origins_waiters[page]
-                    self._origins_cache[page] = glyphs
+                    self._store_origins(page, glyphs)
                     callback(glyphs, files)
                     return
                 # 结构不对（协议漂移）：立即放弃该页，调用方回退 synctex；

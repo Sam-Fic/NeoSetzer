@@ -29,15 +29,17 @@ class AutoBuild(object):
         build after a configurable delay once the user stops typing.
 
         A single instance lives at the workspace level and keeps a
-        debounced timer per document. When the timer fires, the
-        changed document is saved (if dirty) and the root or active
-        LaTeX document is rebuilt. If a build is already running, the
-        attempt is retried shortly afterwards so the latest edits are
-        not lost. '''
+        debounced timer per document. When the timer fires while idle,
+        the changed document and build target are saved (if dirty) and
+        the root or active LaTeX document is rebuilt. If a build is
+        already running, the attempt is retried shortly afterwards so
+        the latest edits are not lost; PhiTeX live additionally saves
+        immediately while busy so its `wait` cannot answer with an
+        older build. '''
 
     RETRY_INTERVAL_MS = 1000
     # 忙重试计数的退避分界：超过之后 PhiTeX 从 300ms 拉长到 RETRY_INTERVAL_MS。
-    # 两个引擎都不设"放弃"——在途构建结束后必须补编最新内容，否则用户停手时
+    # 两种模式都不设"放弃"——在途构建结束后必须补编最新内容，否则用户停手时
     # 磁盘上的最后一次编辑就永远进不了 PDF。
     MAX_RETRIES = 10
     # 传统引擎的延迟下限：一次构建动辄一两秒，间隔再短只会让构建排队堆积。
@@ -49,6 +51,10 @@ class AutoBuild(object):
     PHITEX_DELAY_MS = 150
     # PhiTeX 下的构建忙重试间隔：见 on_timer 的说明。
     PHITEX_RETRY_INTERVAL_MS = 300
+    # 结果与 session 最新构建不同步时的自愈重查（见 schedule_result_recheck）。
+    # 上限防止自旋：watch 的"编辑停顿"防抖实测 ~1.5s，三次足够覆盖。
+    MAX_RECHECKS = 3
+    RECHECK_DELAY_MS = 700
 
     def __init__(self, workspace):
         self.workspace = workspace
@@ -57,6 +63,9 @@ class AutoBuild(object):
         self.timers = dict()
         # maps document -> consecutive retry count (reset on new edit or successful build)
         self._retry_counts = dict()
+        # maps document -> 已排的自愈重查次数（结果与 session 不同步时，见
+        # schedule_result_recheck；新编辑或结果恢复同步后清零）。
+        self._recheck_counts = dict()
         # 已对“未保存文档无法自动构建”提示过的文档集合，避免每次按键重复弹 toast。
         self._untitled_warned = set()
 
@@ -104,6 +113,7 @@ class AutoBuild(object):
         if document.is_buildable_document():
             self.cancel_timer(document)
             self._retry_counts.pop(document, None)
+            self._recheck_counts.pop(document, None)
             self._untitled_warned.discard(document)
             try:
                 document.disconnect('changed', self.on_document_changed)
@@ -124,6 +134,7 @@ class AutoBuild(object):
             self._warn_untitled(document)
             return
         self._retry_counts.pop(document, None)
+        self._recheck_counts.pop(document, None)
         self.schedule_build(document, delay_ms)
 
     def schedule_build_for_reload(self, document):
@@ -154,6 +165,7 @@ class AutoBuild(object):
         if document.get_filename() == None:
             return
         self._retry_counts.pop(document, None)
+        self._recheck_counts.pop(document, None)
         self.schedule_build(document, delay_ms)
 
     def on_document_saved(self, document, filename=None):
@@ -219,10 +231,54 @@ class AutoBuild(object):
         if recover is not None:
             recover()
 
+        build_busy = target.build_system.get_build_state() in (
+            'building_in_progress', 'building_to_stop')
+        phitex_live = (bool(target.build_system.is_phitex_live_build())
+                       if build_busy else False)
+
+        active_document = self.workspace.get_active_document()
+        if active_document == None:
+            active_document = document
+
+        # 空闲时一律先落盘再开编：所有外部构建器（pdflatex/xelatex/lualatex、
+        # latexmk、tectonic、typst）的命令行都只接收文件名，编译内容来自磁盘。
+        # 保存集合复用手动 F5 的依赖遍历：除触发文档与 target（Magic Root /
+        # 活动 root）外，还包括已打开且脏的 input/include、subfile 与 bib；
+        # 只存当前文件会让多文件工程编到旧的依赖内容。
+        #
+        # 忙时只有 PhiTeX live 立即写盘。它的 watch 自己排队读盘，session
+        # wait 又以磁盘 hash 判定"读过当前内容"；不写盘，wait 会立刻把上一轮
+        # PDF 当结果返回。传统引擎/Typst 可能在构建过程中继续读取多文件或
+        # 多遍输入，而 save_to_disk 是非原子截断覆盖，中途写盘有让编译器读到
+        # 半份文件的风险；保持原行为，等空闲后的重试再保存、补编。
+        saved = True
+        if not build_busy or phitex_live:
+            try:
+                documents_to_save = list(
+                    self.workspace.actions._build_documents_to_save(
+                        target, document))
+            except Exception:
+                # 依赖遍历只是"尽量多保存相关文件"，不能让它拖垮自动构建；
+                # 退回至少保存触发文档与 target。
+                documents_to_save = []
+            # 定时器属于触发它的文档；若用户在倒计时期间切走，也要保证这份
+            # 编辑落盘。只以 target/document 为种子，不把当前活动的无关文档
+            # 卷进这次保存。
+            for required_document in (document, target):
+                if not any(required_document is item
+                           for item in documents_to_save):
+                    documents_to_save.append(required_document)
+            for dirty_document in documents_to_save:
+                if dirty_document.source_buffer.get_modified():
+                    if not dirty_document.save_to_disk():
+                        # 保存失败（toast 已由 save_to_disk 弹出）。PhiTeX
+                        # 忙时仍排重试，磁盘恢复后还能补上；闲时跳过本轮。
+                        saved = False
+                        break
+
         # if a build is currently running, retry shortly so the latest
         # edits get built once it finishes instead of being dropped.
-        if target.build_system.get_build_state() in ('building_in_progress', 'building_to_stop'):
-            phitex_live = bool(target.build_system.is_phitex_live_build())
+        if build_busy:
             count = self._retry_counts.get(document, 0) + 1
             # 排队本身不提示：按钮区正在构建的状态已经说明编辑没丢，等它结束
             # 就会编。这里也绝不放弃——在途构建结束后必须补编最新内容，否则
@@ -241,20 +297,43 @@ class AutoBuild(object):
             self.schedule_build(document, retry_ms)
             return False
 
+        # 走到这里说明构建已空闲：之前的忙重试计数（若有）作废，下次编辑从头计。
         self._retry_counts.pop(document, None)
 
-        # save the edited document if it has unsaved changes, then build.
-        if document.source_buffer.get_modified():
-            if not document.save_to_disk():
-                # 保存失败，跳过构建（toast 已由 save_to_disk 弹出）
-                return False
+        if not saved:
+            # 闲分支：写盘失败就不开编，等下一次编辑重新触发。
+            return False
 
-        active_document = self.workspace.get_active_document()
-        if active_document == None:
-            active_document = document
         # 标记本次构建为自动构建触发。build_log.update_items 据此选用
         # auto_build_autoshow_log 阈值（默认 errors_warnings，只露摘要条），
         # 与手动构建的 autoshow_build_log 互不覆盖。
         target.build_system.is_auto_build = True
         target.build_system.build_and_forward_sync(active_document)
         return False
+
+    def schedule_result_recheck(self, document):
+        '''构建结果与 PhiTeX session 的最新构建不同步时，不等用户再编辑就补一次。
+
+        自动编译只由 buffer 'changed' 触发，而"改对了却没重新编译、只有手动 F5
+        才报成功"的另一半原因就在这里：一次不同步的结果（`wait` 按内容 hash 命中
+        旧构建、`session problems` 报的是另一次构建）会一直停在那儿。watch 有
+        "编辑停顿"防抖，稍等再问一次就对齐了，所以这里排一次短延迟的普通构建
+        轮次，而不是要求用户再敲一个字。
+
+        由 BuildSystem._note_phitex_result_freshness 调用；上限防止自旋。
+        '''
+        if document not in self.workspace.open_documents:
+            return
+        if not self._auto_build_values(document)[0]:
+            return
+        if document.get_filename() == None:
+            return
+        count = self._recheck_counts.get(document, 0) + 1
+        if count > self.MAX_RECHECKS:
+            return
+        self._recheck_counts[document] = count
+        self.schedule_build(document, self.RECHECK_DELAY_MS)
+
+    def clear_result_recheck(self, document):
+        '''结果已与 session 同步：清掉重查预算，下次不同步时重新从 1 计。'''
+        self._recheck_counts.pop(document, None)
