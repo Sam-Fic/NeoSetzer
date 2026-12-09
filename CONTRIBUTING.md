@@ -58,6 +58,10 @@ meson test -C builddir
 
 需要真实 widget 的用例必须以 `Gdk.Display.get_default() is not None` 作跳过守卫——无显示环境下 `Gtk.init()` 依然成功，但实例化 Python 定义的 widget 子类会直接 SIGSEGV（详见 [docs/dev/gtk-pitfalls.md](docs/dev/gtk-pitfalls.md) 第 6 节；范例：`test_agent_terminal_tabs.py`）。
 
+- **不要用固定 sleep 等布局**：窗口首次分配尺寸与 popover 的 grab 都要等合成器 configure 回来（本机 niri 实测 0.2~2s 不等），并行跑十几套 GUI 用例时固定 `pump(60)` 会读到全 0 的尺寸。改成 `pump_until(predicate)` 轮询，另有 `tests/python/popover_menu_support.py` 提供菜单等待与「激活菜单项」的统一退化路径。
+- **能弹真实菜单的用例要写退化路径**：GtkPopover 只有在顶层窗口持有合成器焦点时才 map（无焦点/锁屏/Xvfb 下永不 map，连 `GtkModelButton` 都不会构建）。断言菜单项时从菜单模型取绑定动作激活，再 `popdown()` 走同一条 `closed` → 延迟清理链路，别只钉 `get_mapped()`。
+- **要独占显示的套件登记进 `tests/python/meson.build` 的 `exclusive_tests`**（`is_parallel: false`）：量真实分配宽度、popup 真实菜单的用例并行时会互相抢焦点与帧回调。
+
 ### 翻译文件 diff 优化
 
 `sync-po.sh` 会重排 po 条目并刷新行号引用，导致 `git diff` 展示数千行噪音。

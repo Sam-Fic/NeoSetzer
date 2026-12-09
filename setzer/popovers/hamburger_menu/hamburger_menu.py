@@ -336,7 +336,6 @@ class HamburgerMenu(object):
         return False
 
     def close_confirmation_cb(self, parameters):
-        from setzer.dialogs.dialog_locator import DialogLocator
         document = parameters['unsaved_document']
         unsaved_documents = parameters['documents']
         session_filename = parameters['session_filename']

@@ -18,6 +18,21 @@ test_env = environment()
 test_env.set('PYTHONPATH', meson.source_root())
 test_env.set('LC_ALL', 'C')
 
+# 需要独占显示的四组套件（is_parallel: false）。
+#
+# 它们直接量真实窗口的分配尺寸（Fixed 容器给子部件的宽度），或 popup 真实
+# GtkPopover 验证「动作激活先于延迟清理」。窗口首次布局与 popover 的 grab
+# 都要等合成器 configure 回来（本机 niri 实测 0.2~2s 不等），而 meson 默认
+# 并行跑全部用例——十几个 GUI 进程同时往一块显示上开窗时，焦点与帧回调互相
+# 打断，超时随机超限。单跑稳定通过、并行随机失败，正是这一类抖动。
+exclusive_tests = [
+  'test_ai_page_view_toggle',
+  'test_context_menu_compliance',
+  'test_git_file_context_menu',
+  'test_shortcutsbar_overflow_reflow',
+  'test_statusbar_narrow_collapse',
+]
+
 foreach t : [
   ['test_a11y_api_signatures', 'test_a11y_api_signatures.py'],
   ['test_a11y_helpers', 'test_a11y_helpers.py'],
@@ -49,11 +64,13 @@ foreach t : [
   ['test_autosave_recovery', 'test_autosave_recovery.py'],
   ['test_backward_sync_match', 'test_backward_sync_match.py'],
   ['test_beamer_frames', 'test_beamer_frames.py'],
+  ['test_beamer_menu_gating', 'test_beamer_menu_gating.py'],
   ['test_beamer_theme_search', 'test_beamer_theme_search.py'],
   ['test_bibtex_entry_store', 'test_bibtex_entry_store.py'],
   ['test_bibtex_file_session', 'test_bibtex_file_session.py'],
   ['test_bibtex_text_utils', 'test_bibtex_text_utils.py'],
   ['test_build_button_geometry', 'test_build_button_geometry.py'],
+  ['test_build_button_single_switch', 'test_build_button_single_switch.py'],
   ['test_build_log_states', 'test_build_log_states.py'],
   ['test_build_status_text', 'test_build_status_text.py'],
   ['test_build_timer_preference', 'test_build_timer_preference.py'],
@@ -111,6 +128,7 @@ foreach t : [
   ['test_latex_braces', 'test_latex_braces.py'],
   ['test_latex_db_error_flag', 'test_latex_db_error_flag.py'],
   ['test_line_ending', 'test_line_ending.py'],
+  ['test_log_button_build_tint', 'test_log_button_build_tint.py'],
   ['test_line_operations', 'test_line_operations.py'],
   ['test_dialog_list_scroll', 'test_dialog_list_scroll.py'],
   ['test_magic_comments', 'test_magic_comments.py'],
@@ -176,6 +194,7 @@ foreach t : [
   ['test_sandbox_host_command', 'test_sandbox_host_command.py'],
   ['test_save_document_dialog', 'test_save_document_dialog.py'],
   ['test_search_history_popup_scroll', 'test_search_history_popup_scroll.py'],
+  ['test_search_reseed_on_invoke', 'test_search_reseed_on_invoke.py'],
   ['test_search_selection_scope', 'test_search_selection_scope.py'],
   ['test_settings_migration', 'test_settings_migration.py'],
   ['test_settings_realtime_persistence', 'test_settings_realtime_persistence.py'],
@@ -242,5 +261,6 @@ foreach t : [
     args: ['-m', 'unittest', '-v', join_paths(meson.current_source_dir(), t[1])],
     env: test_env,
     workdir: meson.source_root(),
+    is_parallel: not exclusive_tests.contains(t[0]),
   )
 endforeach

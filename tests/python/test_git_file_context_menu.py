@@ -30,7 +30,6 @@
 import builtins
 import os
 import sys
-import time
 import unittest
 from types import SimpleNamespace
 from unittest import mock
@@ -59,6 +58,7 @@ if gtk_ready:
     from setzer.workspace.sidebar.git.git_section_viewgtk import GitSectionView
     from setzer.workspace.sidebar.git.git_section import GitSection
     from setzer.vcs.git_repository import is_staged_status
+    from tests.python import popover_menu_support as menus
 
 
 def _section_labels(model):
@@ -94,29 +94,6 @@ def _section_actions(model):
                 actions.append(value.get_string())
         out.append(actions)
     return out
-
-
-def _pump_until(predicate, limit=300):
-    context = GLib.MainContext.default()
-    for _ in range(limit):
-        context.iteration(False)
-        time.sleep(0.002)
-        if predicate():
-            return True
-    return False
-
-
-def _walk_widgets(widget):
-    yield widget
-    child = widget.get_first_child()
-    while child is not None:
-        yield from _walk_widgets(child)
-        child = child.get_next_sibling()
-
-
-def _menu_buttons(popover):
-    return [widget for widget in _walk_widgets(popover)
-            if type(widget).__name__ == 'GtkModelButton']
 
 
 @unittest.skipUnless(gtk_ready, 'GTK display not available')
@@ -249,17 +226,16 @@ class FileRowMenuRuntimeTest(unittest.TestCase):
         window.present()
 
         try:
-            self.assertTrue(_pump_until(
+            self.assertTrue(menus.pump_until(
                 lambda: window.get_mapped() and row.get_width() > 0))
             popover = view.show_file_row_menu(
                 row, {'path': 'main.tex', 'status': ' M', 'untracked': False},
                 20, 20, lambda popover: None,
                 on_closed=lambda popover: events.append('cleanup'))
-            self.assertTrue(_pump_until(lambda: popover.get_mapped()))
-            buttons = _menu_buttons(popover)
-            self.assertGreaterEqual(len(buttons), 1)
-            buttons[0].emit('clicked')
-            self.assertTrue(_pump_until(lambda: popover.get_parent() is None))
+            menus.wait_popover_shown(self, popover)
+            self.assertGreaterEqual(len(menus.menu_items(popover)), 1)
+            menus.activate_menu_item(self, popover, 0)
+            self.assertTrue(menus.pump_until(lambda: popover.get_parent() is None))
             for _ in range(5):
                 GLib.MainContext.default().iteration(False)
             self.assertEqual(events, ['activate', 'cleanup'])

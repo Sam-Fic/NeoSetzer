@@ -91,7 +91,12 @@ class GitSidebarScrollTest(unittest.TestCase):
         self.window.set_default_size(420, 700)
         self.window.set_child(self.view)
         self.window.present()
-        pump()
+        # 首个 frame 要等合成器 configure 回来（本机实测 0.2~2s 不等），
+        # 固定 pump 会在布局落地前就断言，读到的尺寸全是 0。
+        self.assertTrue(
+            pump_until(lambda: self.view.get_mapped()
+                       and self.view.get_height() > 0),
+            '窗口未完成首次布局')
 
     def tearDown(self):
         self.window.destroy()
@@ -102,7 +107,10 @@ class GitSidebarScrollTest(unittest.TestCase):
             row, _check, _open, _discard = self.view.build_file_row(
                 {'status': ' M', 'path': 'dir/file_%02d.py' % index})
             self.view.append_file_row(row)
-        pump()
+        self.assertTrue(
+            pump_until(lambda: self.view.files_list.get_height() > 0
+                       or not self.view.files_list.get_mapped()),
+            '文件列表未完成布局（尺寸仍为 0）')
 
     def _add_commits(self, count):
         self.view.populate_history([
@@ -110,7 +118,10 @@ class GitSidebarScrollTest(unittest.TestCase):
              'author': 'Sam', 'timestamp': 1700000000 + index}
             for index in range(count)
         ])
-        pump()
+        self.assertTrue(
+            pump_until(lambda: self.view.history_list.get_height() > 0
+                       or not self.view.history_list.get_mapped()),
+            '提交历史未完成布局（尺寸仍为 0）')
 
     def test_lists_live_in_vertical_scrolled_windows(self):
         for attr in ('files_scroller', 'history_scroller'):

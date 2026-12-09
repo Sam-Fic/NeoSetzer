@@ -29,6 +29,7 @@
 import builtins
 import os
 import sys
+import time
 import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -57,6 +58,21 @@ def pump(ms=60):
     loop = GLib.MainLoop()
     GLib.timeout_add(ms, loop.quit)
     loop.run()
+
+
+def pump_until(predicate, limit=2500, interval=0.002):
+    '''迭代主循环直到 predicate 为真。
+
+    分配是异步的：固定 sleep 在并行测试/高负载下会早于 do_allocate 返回，
+    断言就会读到旧宽度（实测 218 个用例并行时随机失败）。
+    '''
+    context = GLib.MainContext.default()
+    for _ in range(limit):
+        context.iteration(False)
+        time.sleep(interval)
+        if predicate():
+            return True
+    return False
 
 
 @unittest.skipUnless(gtk_ready, 'GTK display not available')
@@ -103,10 +119,10 @@ class ShortcutsBarOverflowReflowTest(unittest.TestCase):
 
     def _set_width(self, width):
         self.bar.set_size_request(width, -1)
-        pump(60)
-        pump(60)
-        self.assertEqual(self.bar.get_width(), width,
-                         'Fixed 容器未按请求宽度分配快捷栏')
+        self.assertTrue(
+            pump_until(lambda: self.bar.get_width() == width),
+            'Fixed 容器未按请求宽度分配快捷栏（请求 %s，实际 %s）'
+            % (width, self.bar.get_width()))
 
     def test_overflow_follows_window_resize_without_reflow_calls(self):
         '''核心回归：纯窗口缩放（无 update_buttons/request_reflow）也要重算。'''

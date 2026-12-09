@@ -12,7 +12,6 @@
 import builtins
 from pathlib import Path
 import sys
-import time
 import unittest
 from unittest import mock
 
@@ -45,33 +44,11 @@ if gtk_ready:
     from setzer.popovers.document_switcher.document_switcher import DocumentSwitcher
     from setzer.workspace.sidebar.document_structure_page.structure_viewgtk import (
         StructureSectionView)
+    from tests.python import popover_menu_support as menus
 
 
 def _source(relative_path):
     return (REPO / relative_path).read_text(encoding='utf-8')
-
-
-def _pump_until(predicate, limit=1000):
-    context = GLib.MainContext.default()
-    for _ in range(limit):
-        context.iteration(False)
-        time.sleep(0.005)
-        if predicate():
-            return True
-    return False
-
-
-def _walk_widgets(widget):
-    yield widget
-    child = widget.get_first_child()
-    while child is not None:
-        yield from _walk_widgets(child)
-        child = child.get_next_sibling()
-
-
-def _menu_buttons(popover):
-    return [widget for widget in _walk_widgets(popover)
-            if type(widget).__name__ == 'GtkModelButton']
 
 
 class ContextMenuSourceComplianceTest(unittest.TestCase):
@@ -183,15 +160,14 @@ class DocumentSwitcherContextMenuTest(unittest.TestCase):
         window.present()
 
         try:
-            self.assertTrue(_pump_until(
+            self.assertTrue(menus.pump_until(
                 lambda: window.get_mapped() and row.get_width() > 0))
             popover = self.switcher._show_context_menu(row, self.document, 20, 20)
             popover.connect('closed', lambda *args: events.append('closed'))
-            self.assertTrue(_pump_until(lambda: popover.get_mapped()))
-            buttons = _menu_buttons(popover)
-            self.assertGreaterEqual(len(buttons), 1)
-            buttons[0].emit('clicked')
-            self.assertTrue(_pump_until(lambda: popover.get_parent() is None))
+            menus.wait_popover_shown(self, popover)
+            self.assertGreaterEqual(len(menus.menu_items(popover)), 1)
+            menus.activate_menu_item(self, popover, 0)
+            self.assertTrue(menus.pump_until(lambda: popover.get_parent() is None))
             for _ in range(5):
                 GLib.MainContext.default().iteration(False)
             self.assertEqual(events, ['closed', 'activate'])
@@ -237,14 +213,13 @@ class BuildLogContextMenuTest(unittest.TestCase):
         window.present()
 
         try:
-            self.assertTrue(_pump_until(
+            self.assertTrue(menus.pump_until(
                 lambda: window.get_mapped() and row.get_width() > 0))
             view.on_right_click(mock.Mock(), 1, 20, 20, row)
-            self.assertTrue(_pump_until(lambda: view._row_menu.get_mapped()))
-            buttons = _menu_buttons(view._row_menu)
-            self.assertEqual(len(buttons), 2)
-            buttons[0].emit('clicked')
-            self.assertTrue(_pump_until(lambda: view._row_menu_row is None))
+            menus.wait_popover_shown(self, view._row_menu)
+            self.assertEqual(len(menus.menu_items(view._row_menu)), 2)
+            menus.activate_menu_item(self, view._row_menu, 0)
+            self.assertTrue(menus.pump_until(lambda: view._row_menu_row is None))
             view.on_copy_row_clicked.assert_called_once_with(None, row)
         finally:
             window.destroy()
@@ -266,7 +241,7 @@ class BibliographyFieldContextMenuTest(unittest.TestCase):
         window.present()
 
         try:
-            self.assertTrue(_pump_until(
+            self.assertTrue(menus.pump_until(
                 lambda: window.get_mapped() and entry.get_width() > 0))
             popover = dialog._field_popover
             popover._field_generation = 1
@@ -277,11 +252,10 @@ class BibliographyFieldContextMenuTest(unittest.TestCase):
             rect.width = rect.height = 1
             popover.set_pointing_to(rect)
             popover.popup()
-            self.assertTrue(_pump_until(lambda: popover.get_mapped()))
-            buttons = _menu_buttons(popover)
-            self.assertEqual(len(buttons), 3)
-            buttons[0].emit('clicked')
-            self.assertTrue(_pump_until(lambda: popover._field_target is None))
+            menus.wait_popover_shown(self, popover)
+            self.assertEqual(len(menus.menu_items(popover)), 3)
+            menus.activate_menu_item(self, popover, 0)
+            self.assertTrue(menus.pump_until(lambda: popover._field_target is None))
             dialog._apply_field_transform.assert_called_once_with(protect_cases_fn)
         finally:
             if dialog._field_popover.get_parent() is not None:
@@ -322,17 +296,16 @@ class StructureContextMenuTest(unittest.TestCase):
         window.present()
 
         try:
-            self.assertTrue(_pump_until(
+            self.assertTrue(menus.pump_until(
                 lambda: window.get_mapped() and row.get_width() > 0))
             with mock.patch(
                     'setzer.workspace.sidebar.document_structure_page.structure_viewgtk.ServiceLocator.get_main_window',
                     return_value=main_window):
                 popover = view._show_context_menu(row, node, 20, 20)
-            self.assertTrue(_pump_until(lambda: popover.get_mapped()))
-            buttons = _menu_buttons(popover)
-            self.assertGreaterEqual(len(buttons), 1)
-            buttons[0].emit('clicked')
-            self.assertTrue(_pump_until(lambda: popover.get_parent() is None))
+            menus.wait_popover_shown(self, popover)
+            self.assertGreaterEqual(len(menus.menu_items(popover)), 1)
+            menus.activate_menu_item(self, popover, 0)
+            self.assertTrue(menus.pump_until(lambda: popover.get_parent() is None))
             for _ in range(5):
                 GLib.MainContext.default().iteration(False)
             self.assertEqual(events, ['activate'])

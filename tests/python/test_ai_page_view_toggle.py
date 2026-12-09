@@ -28,7 +28,6 @@
 import builtins
 import os
 import sys
-import time
 import unittest
 from unittest import mock
 
@@ -56,30 +55,7 @@ from setzer.helpers.observable import Observable
 
 if gtk_ready:
     from setzer.workspace.sidebar.ai_page.ai_page import AiPage
-
-
-def _pump_until(predicate, limit=300):
-    context = GLib.MainContext.default()
-    for _ in range(limit):
-        context.iteration(False)
-        time.sleep(0.002)
-        if predicate():
-            return True
-    return False
-
-
-def _walk_widgets(widget):
-    yield widget
-    child = widget.get_first_child()
-    while child is not None:
-        yield from _walk_widgets(child)
-        child = child.get_next_sibling()
-
-
-def _menu_buttons(popover):
-    # GtkModelButton 未导出到 PyGObject，按内部类型名定位真实菜单项。
-    return [widget for widget in _walk_widgets(popover)
-            if type(widget).__name__ == 'GtkModelButton']
+    from tests.python import popover_menu_support as menus
 
 
 class FakeSettings:
@@ -201,20 +177,16 @@ class AiPageViewToggleTest(unittest.TestCase):
                 window.present()
 
                 try:
-                    self.assertTrue(_pump_until(
+                    self.assertTrue(menus.pump_until(
                         lambda: window.get_mapped() and row.get_mapped()
                         and row.get_width() > 0 and row.get_height() > 0))
                     self.ai_page._ctx_entry = entry
                     self.ai_page._ctx_row = row
                     popover = self.ai_page._show_row_menu(row, 20, 20)
-                    mapped = _pump_until(lambda: popover.get_mapped())
-                    self.assertTrue(mapped, (
-                        popover.get_visible(), popover.get_mapped(),
-                        popover.get_parent() is not None, window.is_active()))
-                    buttons = _menu_buttons(popover)
-                    self.assertEqual(len(buttons), 3)
-                    buttons[index].emit('clicked')
-                    self.assertTrue(_pump_until(
+                    menus.wait_popover_shown(self, popover)
+                    self.assertEqual(len(menus.menu_items(popover)), 3)
+                    menus.activate_menu_item(self, popover, index)
+                    self.assertTrue(menus.pump_until(
                         lambda: popover.get_parent() is None))
                     for _ in range(5):
                         GLib.MainContext.default().iteration(False)
