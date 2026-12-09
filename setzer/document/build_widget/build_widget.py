@@ -110,6 +110,14 @@ class BuildWidget(Observable):
             if selfstate[0] != build_button_state[0]:
                 self.build_button_state = build_button_state
                 if build_button_state[0] == 'idle':
+                    # 计时器收尾放在外观切换之前：switch/tooltip 这些调用一旦
+                    # 抛异常会被 Observable 整个吞掉，排在最后的 stop_timer 就
+                    # 不会执行；而 build_button_state 已置成 idle，后续再来
+                    # 的 idle 事件会被上面的状态守卫吞掉，计时器再没有收尾
+                    # 机会——表现为"编译早已结束，按钮还在走秒"。stop 与
+                    # cancel 幂等，提前做无副作用。
+                    self.view.stop_timer()
+                    self.cancel_timer_reveal()
                     self.view.switch_to_idle()
                     self.view.build_button.set_sensitive(True)
                     self.update_build_button_tooltip()
@@ -124,6 +132,7 @@ class BuildWidget(Observable):
                     self._apply_build_timer_policy()
         else:
             self.cancel_timer_reveal()
+            self.view.stop_timer()
             self.view.switch_to_idle()
             self.view.build_button.set_sensitive(True)
             self.update_build_button_tooltip()
@@ -172,6 +181,10 @@ class BuildWidget(Observable):
         self._timer_reveal_id = None
         if self.build_button_state[0] != 'building':
             return False
+        # 还要对 build_system 的真实状态：事件处理抛异常时本侧可能滞后在
+        # 假"building"上，不核对就会在这里补出一个再也没人收的计时器。
+        if self.document.build_system.get_build_state() != 'building_in_progress':
+            return False
         if self.view.timer_active:
             return False
         self.view.timer = max(0, int(time.time() * 1000) - self.build_button_state[1])
@@ -218,6 +231,10 @@ class BuildWidget(Observable):
         # 构建结果由按钮区常驻的 Success!/Failed(N)! 与构建日志 BottomSheet
         # （peek/expanded）表达，不再补结果 toast；行内波浪线与预览高亮
         # 负责指位置。
+        # 计时器收尾先做：下面的取色、复数翻译、markup 拼装若抛异常会被
+        # Observable 吞掉，排在其后的 stop 就够不着（同 on_build_state_change）。
+        self.view.stop_timer()
+        self.cancel_timer_reveal()
         if message == '':
             self.show_message('')
         elif message == 'success':
@@ -262,10 +279,15 @@ class BuildWidget(Observable):
         self._apply_build_timer_policy()
 
     def show_message(self, message=''):
+        '''只收尾计时器，不切按钮外观。
+
+        结果事件（build_state）与状态事件（build_state_change）在同一轮构建
+        里背靠背到达，两边都切一次外观会连闪两下；按钮外观由
+        on_build_state_change 单独驱动（两条路径保证成对到达，含 Typst 与
+        早退分支）。失败红/黄态后续接在 on_build_state 里（issue #10）。
+        '''
         self.view.stop_timer()
         self.cancel_timer_reveal()
-        self.view.switch_to_idle()
-        self.update_build_button_tooltip()
 
     def on_build_button_click(self, button_object=None):
         if self.build_button_state[0] == 'building':

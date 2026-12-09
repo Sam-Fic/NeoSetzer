@@ -104,6 +104,10 @@ class BuildWidgetView(Gtk.Box):
         self.timer_label.set_visible(visible)
 
     def start_timer(self):
+        # 幂等：重复 start 先撤旧源。否则旧 timeout 源泄漏（_timer_timeout_id
+        # 被覆盖，stop_timer 只能撤最后一个），泄漏源会在下一次再构建时
+        # 借 timer_active 复活，一秒跳两下。
+        self.stop_timer()
         self.timer_active = True
         # 1000ms 间隔（原 500ms）：显示精度为 1 秒，无需更高频率。
         # 用 timeout_add_seconds 允许系统聚合定时器以节省功耗。
@@ -115,13 +119,14 @@ class BuildWidgetView(Gtk.Box):
             '{}:{:02}'.format(self.timer // 60000, (self.timer % 60000) // 1000))
 
     def increment_timer(self):
-        if self.timer_active:
-            self.timer += 1000
-            if self.timer // 1000 >= 1:
-                self.refresh_timer()
-        else:
-            self._timer_timeout_id = None
-        return self.timer_active
+        if not self.timer_active:
+            # 返回 False 让 GLib 摘掉本源；不要写 _timer_timeout_id=None——
+            # 它此刻可能已指向别的（更新的）源，清空会丢引用。
+            return False
+        self.timer += 1000
+        if self.timer // 1000 >= 1:
+            self.refresh_timer()
+        return True
 
     def stop_timer(self):
         self.timer_active = False

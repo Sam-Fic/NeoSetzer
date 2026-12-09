@@ -121,6 +121,10 @@ class RevealTest(unittest.TestCase):
         obj._timer_reveal_id = 77
         obj.view.timer_active = active
         obj.view.timer = 0
+        # _reveal_timer 除按钮态外还核对 build_system 的真实状态，桩成与按钮态
+        # 一致；留成裸 Mock 的话守卫恒为假，本组用例会全部退化成"什么都没发生"。
+        obj.document.build_system.get_build_state.return_value = (
+            'building_in_progress' if state == 'building' else 'idle')
         return obj
 
     def test_seeds_the_real_elapsed_time_not_zero(self):
