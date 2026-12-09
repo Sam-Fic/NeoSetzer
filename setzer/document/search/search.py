@@ -110,7 +110,10 @@ class Search(Observable):
         # 作用域；替换循环期间同样屏蔽。
         self._suppress_scope_capture = False
         # 只有在查找栏从关闭变为打开时才用编辑器选区填充搜索词。查找栏已经
-        # 打开时再按 Ctrl+F 只应聚焦/全选输入框，不能把用户刚输入的词覆盖掉。
+        # 打开时再按 Ctrl+F 默认只应聚焦/全选输入框，不能把用户刚输入的词
+        # 覆盖掉；显式再次唤起（start-search / start-search-and-replace，
+        # reseed_if_open=True）例外——此时若编辑器有新的选区，按 VSCode
+        # 口径用它重新取词。
         self._seed_search_from_selection = True
 
         # 作用域模式不能用 select_range() 逐条选中结果，否则会毁掉用户原来的
@@ -567,7 +570,6 @@ class Search(Observable):
         若在这里自动取消，Replace All 会静默变成全文替换。用户可显式取消
         勾选，或重新框选后通过菜单启用新作用域。
         '''
-        action = self.view.selection_action
         if self._search_in_selection and self._scope_offsets() is None:
             self._scope_matches = None
             self._scope_current_index = -1
@@ -1226,9 +1228,11 @@ class Search(Observable):
             self.view.set_visible(False)
         return False
 
-    def set_mode_search(self, seed_from_selection=True, apply_auto_scope=True):
+    def set_mode_search(self, seed_from_selection=True, apply_auto_scope=True,
+                        reseed_if_open=False):
         was_closed = self.search_bar_mode is None
-        self._seed_search_from_selection = seed_from_selection and was_closed
+        self._seed_search_from_selection = seed_from_selection and (
+            was_closed or reseed_if_open)
         self._show_search_view()
         self.view.set_search_mode(True)
         if was_closed:
@@ -1254,9 +1258,10 @@ class Search(Observable):
         self.view.replace_mode_button.handler_unblock(self._replace_mode_handler)
         self.add_change_code('mode_changed')
 
-    def set_mode_replace(self, seed_from_selection=True):
+    def set_mode_replace(self, seed_from_selection=True, reseed_if_open=False):
         was_closed = self.search_bar_mode is None
-        self._seed_search_from_selection = seed_from_selection and was_closed
+        self._seed_search_from_selection = seed_from_selection and (
+            was_closed or reseed_if_open)
         self._show_search_view()
         self.view.set_search_mode(True)
         if was_closed:
@@ -1289,10 +1294,11 @@ class Search(Observable):
             entry.set_text(selection)
 
         entry.grab_focus()
-        entry.set_position(len(entry.get_text()))
+        # 唤起即可打字（同 VSCode）：无论搜索词来自选区种子还是输入框原词，
+        # 一律整段选中——原先选区种子时光标落在末尾，打字成了追加。
+        entry.select_region(0, len(entry.get_text()))
 
         if selection == None:
-            entry.select_region(0, len(entry.get_text()))
             # 查找栏已经打开时再按 Ctrl+F 只聚焦/全选，不重跑搜索把光标
             # 拉回第一个匹配；只有从关闭状态打开才需要初始化结果。
             if seed_selection:

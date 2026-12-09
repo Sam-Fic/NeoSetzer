@@ -2377,12 +2377,14 @@ Start writing here.
 
         if self.workspace.get_active_document() == None: return
 
-        self.workspace.get_active_document().search.set_mode_search()
+        self.workspace.get_active_document().search.set_mode_search(
+            reseed_if_open=True)
 
     def start_search_and_replace(self, action=None, parameter=None):
         if self.workspace.get_active_document() == None: return
 
-        self.workspace.get_active_document().search.set_mode_replace()
+        self.workspace.get_active_document().search.set_mode_replace(
+            reseed_if_open=True)
 
     def find_next(self, action=None, parameter=None):
         if self.workspace.get_active_document() == None: return
