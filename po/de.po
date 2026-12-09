@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: setzer\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-10 03:08+0800\n"
+"POT-Creation-Date: 2026-12-10 03:20+0800\n"
 "PO-Revision-Date: 2023-06-28 14:11+0000\n"
 "Last-Translator: Óscar Fernández Díaz <oscfdezdz@users.noreply.hosted.weblate.org>\n"
 "Language-Team: German <https://hosted.weblate.org/projects/setzer/application/de/>\n"
@@ -375,7 +375,7 @@ msgstr "Eingebettetes Terminal ist auf diesem System nicht verfügbar."
 
 #: setzer/ai_fix/agent_session.py:163 setzer/ai_fix/annotation_sender.py:267
 #: setzer/workspace/build_log/build_log_controller.py:461
-#: setzer/workspace/headerbar/headerbar.py:454
+#: setzer/workspace/headerbar/headerbar.py:460
 #: setzer/workspace/sidebar/git/git_section.py:790
 msgid "No agent tool configured. Add one in Preferences → General → AI Settings."
 msgstr "Kein Agent-Werkzeug konfiguriert. Fügen Sie eines unter Einstellungen → Allgemein → KI-Einstellungen hinzu."
@@ -385,7 +385,7 @@ msgstr "Kein Agent-Werkzeug konfiguriert. Fügen Sie eines unter Einstellungen �
 #: setzer/ai_fix/annotation_sender.py:220
 #: setzer/workspace/build_log/build_log_controller.py:450
 #: setzer/workspace/build_log/build_log_controller.py:522
-#: setzer/workspace/headerbar/headerbar.py:438
+#: setzer/workspace/headerbar/headerbar.py:444
 #: setzer/workspace/sidebar/ai_page/ai_page.py:445
 msgid "Please save the document first"
 msgstr "Bitte speichern Sie zuerst das Dokument"
@@ -539,7 +539,7 @@ msgstr "Keine Anmerkungen zu senden"
 
 #: setzer/ai_fix/annotation_sender.py:88 setzer/ai_fix/annotation_sender.py:123
 #: setzer/workspace/build_log/build_log_controller.py:445
-#: setzer/workspace/headerbar/headerbar.py:434
+#: setzer/workspace/headerbar/headerbar.py:440
 msgid "No active document"
 msgstr "Kein aktives Dokument"
 
@@ -558,7 +558,7 @@ msgstr "In Zwischenablage kopiert"
 
 #: setzer/ai_fix/annotation_sender.py:200
 #: setzer/workspace/build_log/build_log_controller.py:439
-#: setzer/workspace/headerbar/headerbar.py:428
+#: setzer/workspace/headerbar/headerbar.py:434
 msgid "AI agent is disabled. Enable it in Preferences → General → AI Settings."
 msgstr "Der KI-Agent ist deaktiviert. Aktivieren Sie ihn unter Einstellungen → Allgemein → KI-Einstellungen."
 
@@ -757,7 +757,7 @@ msgstr "Speichern und PDF erstellen"
 
 #: setzer/command_palette/catalog.py:95
 #: setzer/dialogs/building_failed/building_failed.py:59
-#: setzer/document/statusbar/statusbar_viewgtk.py:153
+#: setzer/document/statusbar/statusbar_viewgtk.py:163
 msgid "Show Build Log"
 msgstr "Erstellungsprotokoll anzeigen"
 
@@ -851,7 +851,7 @@ msgstr "Suchen"
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:109
 #: setzer/dialogs/preferences/pages/page_editor.py:1025
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:276
-#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:612
+#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:615
 msgid "Find and Replace"
 msgstr "Suchen und Ersetzen"
 
@@ -943,7 +943,7 @@ msgstr "Dokumentenassistent"
 #: setzer/command_palette/catalog.py:127 setzer/command_palette/catalog.py:128
 #: setzer/command_palette/catalog.py:129 setzer/command_palette/catalog.py:130
 #: setzer/command_palette/catalog.py:131 setzer/command_palette/catalog.py:132
-#: setzer/document/build_widget/build_widget.py:207
+#: setzer/document/build_widget/build_widget.py:220
 #: setzer/project/build_configuration.py:50
 msgid "LaTeX"
 msgstr "LaTeX"
@@ -2281,7 +2281,7 @@ msgid "Letter"
 msgstr "Brief"
 
 #: setzer/dialogs/document_wizard/pages/page_document_class.py:156
-#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:562
+#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:564
 msgid "Beamer"
 msgstr "Beamer"
 
@@ -2509,7 +2509,7 @@ msgid "AMS math packages"
 msgstr "AMS Pakete"
 
 #: setzer/dialogs/document_wizard/pages/page_general_settings.py:283
-#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:564
+#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:567
 msgid "Math"
 msgstr "Mathematik"
 
@@ -2518,7 +2518,7 @@ msgid "Graphics"
 msgstr "Grafiken"
 
 #: setzer/dialogs/document_wizard/pages/page_general_settings.py:293
-#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:563
+#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:566
 msgid "Text"
 msgstr "Text"
 
@@ -2556,7 +2556,7 @@ msgstr "Bereit zum Erstellen"
 #: setzer/dialogs/document_wizard/pages/page_general_settings.py:365
 #: setzer/document/preview/preview_presenter.py:1225
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:151
-#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:561
+#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:560
 msgid "Document"
 msgstr "Dokument"
 
@@ -5065,7 +5065,7 @@ msgid "Running PhiTeX sessions are ended after an upgrade, so the next build sta
 msgstr "Laufende PhiTeX-Sitzungen werden nach einer Aktualisierung beendet, damit die nächste Erstellung die neue Fassung verwendet."
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1171
-#: setzer/document/build_widget/build_widget.py:208
+#: setzer/document/build_widget/build_widget.py:221
 msgid "Typst"
 msgstr "Typst"
 
@@ -5868,7 +5868,7 @@ msgstr "Speichern und erstellen"
 #: setzer/workspace/build_log/build_log_presenter.py:464
 #: setzer/workspace/headerbar/headerbar_viewgtk.py:123
 #: setzer/workspace/headerbar/headerbar_viewgtk.py:125
-#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:644
+#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:647
 msgid "Build Log"
 msgstr "Erstellungsprotokoll"
 
@@ -6913,7 +6913,7 @@ msgid "The bibliography changed outside NeoSetzer"
 msgstr "Die Bibliographie wurde außerhalb von NeoSetzer geändert"
 
 #: setzer/document/build_system/build_system.py:442
-#: setzer/document/preview/preview.py:2685
+#: setzer/document/preview/preview.py:2691
 #: setzer/workspace/actions/actions.py:2085
 msgid "Sync data is being updated in the background. Try again in a moment."
 msgstr "Sync-Daten werden im Hintergrund aktualisiert. Bitte versuchen Sie es gleich erneut."
@@ -6946,46 +6946,46 @@ msgstr "Typst wurde nicht gefunden. Installieren Sie Typst oder legen Sie den Pf
 msgid "Typst could not be started"
 msgstr "Typst konnte nicht gestartet werden."
 
-#: setzer/document/build_widget/build_widget.py:209
+#: setzer/document/build_widget/build_widget.py:222
 #: setzer/project/build_configuration.py:51
 msgid "BibTeX"
 msgstr "BibTeX"
 
-#: setzer/document/build_widget/build_widget.py:210
+#: setzer/document/build_widget/build_widget.py:223
 #: setzer/project/build_configuration.py:52
 msgid "Biber"
 msgstr "Biber"
 
-#: setzer/document/build_widget/build_widget.py:211
+#: setzer/document/build_widget/build_widget.py:224
 #: setzer/project/build_configuration.py:53
 msgid "MakeIndex"
 msgstr "MakeIndex"
 
-#: setzer/document/build_widget/build_widget.py:212
+#: setzer/document/build_widget/build_widget.py:225
 #: setzer/project/build_configuration.py:54
 msgid "Glossaries"
 msgstr "Glossare"
 
-#: setzer/document/build_widget/build_widget.py:213
+#: setzer/document/build_widget/build_widget.py:226
 msgid "Sync"
 msgstr "Synchronisieren"
 
-#: setzer/document/build_widget/build_widget.py:224
+#: setzer/document/build_widget/build_widget.py:241
 msgid "Success!"
 msgstr "Erfolg!"
 
-#: setzer/document/build_widget/build_widget.py:234
+#: setzer/document/build_widget/build_widget.py:251
 #, python-brace-format
 msgid "{count} error"
 msgid_plural "{count} errors"
 msgstr[0] "{count} Fehler"
 msgstr[1] "{count} Fehler"
 
-#: setzer/document/build_widget/build_widget.py:235
+#: setzer/document/build_widget/build_widget.py:252
 msgid "Failed"
 msgstr "Fehlgeschlagen"
 
-#: setzer/document/build_widget/build_widget.py:338
+#: setzer/document/build_widget/build_widget.py:360
 #: setzer/document/build_widget/build_widget_viewgtk.py:62
 #: setzer/document/build_widget/build_widget_viewgtk.py:65
 #: setzer/document/build_widget/build_widget_viewgtk.py:93
@@ -6996,7 +6996,7 @@ msgstr "Speichere und kompiliere die .pdf Datei von diesem Dokument"
 msgid "Stop Building"
 msgstr "Erstellung abbrechen"
 
-#: setzer/document/build_widget/build_widget_viewgtk.py:139
+#: setzer/document/build_widget/build_widget_viewgtk.py:144
 msgid "Pass {}"
 msgstr "Durchlauf {}"
 
@@ -7363,39 +7363,39 @@ msgstr "Vergleich mit: {}. Warte auf einen Build, der Änderungen erzeugt."
 msgid "A baseline is set. Waiting for a build to produce changes."
 msgstr "Eine Basislinie ist gesetzt. Warte auf einen Build, der Änderungen erzeugt."
 
-#: setzer/document/search/search.py:962
+#: setzer/document/search/search.py:964
 msgid "Reached the end of the document, continuing from the beginning"
 msgstr "Dokumentende erreicht; am Anfang fortsetzen"
 
-#: setzer/document/search/search.py:963
+#: setzer/document/search/search.py:965
 msgid "Reached the beginning of the document, continuing from the end"
 msgstr "Dokumentanfang erreicht; am Ende fortsetzen"
 
-#: setzer/document/search/search.py:1309 setzer/document/search/search.py:1358
+#: setzer/document/search/search.py:1315 setzer/document/search/search.py:1364
 #: setzer/document/search/search_viewgtk.py:255
 msgid "Replace Selection"
 msgstr "Auswahl ersetzen"
 
-#: setzer/document/search/search.py:1310
+#: setzer/document/search/search.py:1316
 msgid "Replace All Results"
 msgstr "Alle Ergebnisse ersetzen"
 
-#: setzer/document/search/search.py:1325
+#: setzer/document/search/search.py:1331
 msgid "No Matches"
 msgstr "Keine Treffer"
 
-#: setzer/document/search/search.py:1336
+#: setzer/document/search/search.py:1342
 msgid "Searching…"
 msgstr "Suchen …"
 
-#: setzer/document/search/search.py:1349
+#: setzer/document/search/search.py:1355
 #, python-brace-format
 msgid "{total} match"
 msgid_plural "{total} matches"
 msgstr[0] "{total} Treffer"
 msgstr[1] "{total} Treffer"
 
-#: setzer/document/search/search.py:1361
+#: setzer/document/search/search.py:1367
 #, python-brace-format
 msgid "Replace all {amount} match"
 msgid_plural "Replace all {amount} matches"
@@ -7437,8 +7437,8 @@ msgstr "Ganzes Wort suchen"
 
 #: setzer/document/search/search_viewgtk.py:148
 #: setzer/document/search/search_viewgtk.py:150
-#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:630
-#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:631
+#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:633
+#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:634
 #: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:271
 msgid "More Options"
 msgstr "Weitere Optionen"
@@ -7532,11 +7532,11 @@ msgstr "Tabulatoren: {n}"
 msgid "Zoom: {zoom}"
 msgstr "Zoom: {zoom}"
 
-#: setzer/document/statusbar/statusbar.py:208
+#: setzer/document/statusbar/statusbar.py:221
 msgid "Deleted from Disk"
 msgstr "Von der Festplatte gelöscht"
 
-#: setzer/document/statusbar/statusbar.py:210
+#: setzer/document/statusbar/statusbar.py:223
 msgid "Changed on Disk"
 msgstr "Auf der Festplatte geändert"
 
@@ -7576,18 +7576,18 @@ msgstr "Der ausgewählte Ordner konnte nicht verwendet werden"
 msgid "Too many example project copies already exist"
 msgstr "Es existieren bereits zu viele Beispielprojektkopien"
 
-#: setzer/helpers/build_status_text.py:46
+#: setzer/helpers/build_status_text.py:56
 msgid "Build succeeded"
 msgstr "Erstellen erfolgreich"
 
-#: setzer/helpers/build_status_text.py:49
+#: setzer/helpers/build_status_text.py:59
 #, python-brace-format
 msgid "{n} error"
 msgid_plural "{n} errors"
 msgstr[0] "{n} Fehler"
 msgstr[1] "{n} Fehler"
 
-#: setzer/helpers/build_status_text.py:51
+#: setzer/helpers/build_status_text.py:61
 #, python-brace-format
 msgid "{n} warning"
 msgid_plural "{n} warnings"
@@ -8608,19 +8608,19 @@ msgstr "Text oder Bild im Seitenbereich auswählen"
 msgid "Could not map the PDF selection to source. Build the document first."
 msgstr "Die PDF-Auswahl konnte nicht dem Quelltext zugeordnet werden. Bitte das Dokument zuerst erstellen."
 
-#: setzer/workspace/actions/actions.py:3026
+#: setzer/workspace/actions/actions.py:3028
 msgid "Could not find “{}” in the PDF"
 msgstr "„{}“ wurde im PDF nicht gefunden"
 
-#: setzer/workspace/actions/actions.py:3072
+#: setzer/workspace/actions/actions.py:3074
 msgid "Could not render “{}” as an image"
 msgstr "„{}“ konnte nicht als Bild gerendert werden"
 
-#: setzer/workspace/actions/actions.py:3078
+#: setzer/workspace/actions/actions.py:3080
 msgid "“{}” copied as an image"
 msgstr "„{}“ wurde als Bild kopiert"
 
-#: setzer/workspace/actions/actions.py:3080
+#: setzer/workspace/actions/actions.py:3082
 msgid "Could not copy “{}” as an image"
 msgstr "„{}“ konnte nicht als Bild kopiert werden"
 
@@ -8873,24 +8873,24 @@ msgid_plural "{amount} warnings or badboxes"
 msgstr[0] "{amount} Warnung oder Badbox"
 msgstr[1] "{amount} Warnungen oder Badboxen"
 
-#: setzer/workspace/headerbar/headerbar.py:388
+#: setzer/workspace/headerbar/headerbar.py:394
 #, python-brace-format
 msgid "Send {n} annotation"
 msgid_plural "Send {n} annotations"
 msgstr[0] "{n} Anmerkung senden"
 msgstr[1] "{n} Anmerkungen senden"
 
-#: setzer/workspace/headerbar/headerbar.py:391
+#: setzer/workspace/headerbar/headerbar.py:397
 #: setzer/workspace/headerbar/headerbar_viewgtk.py:96
 #: setzer/workspace/headerbar/headerbar_viewgtk.py:98
 msgid "Open AI Agent in Terminal"
 msgstr "KI-Agent im Terminal öffnen"
 
-#: setzer/workspace/headerbar/headerbar.py:468
+#: setzer/workspace/headerbar/headerbar.py:474
 msgid "Agent session ready in the sidebar"
 msgstr "Agent-Sitzung in der Seitenleiste bereit"
 
-#: setzer/workspace/headerbar/headerbar.py:469
+#: setzer/workspace/headerbar/headerbar.py:475
 msgid "Agent session ready in a separate window"
 msgstr "Agent-Sitzung in eigenem Fenster bereit"
 
@@ -9172,7 +9172,7 @@ msgstr "Querverweise"
 msgid "Objects"
 msgstr "Objekte"
 
-#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:565
+#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:568
 msgid "Quotes"
 msgstr "Anführungszeichen"
 
