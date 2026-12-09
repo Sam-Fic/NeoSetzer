@@ -732,6 +732,14 @@ toolbarview > * > * > * {
 }
 
 /*
+ * 无错误但有警告时的 amber 态（issue #10）：warnings-only 构建在状态栏
+ * 计数之外唯一的常驻载体，红色优先（同时有 error 时只上红）。
+ */
+.build-log-warning {
+    color: @warning_color;
+}
+
+/*
  * 预览页码徽章按钮：每个可见页一个，放在画布 overlay 里的真正 Gtk.Button。
  * 本规则只调整尺寸 / 圆角 / 字号 / 颜色。
  *

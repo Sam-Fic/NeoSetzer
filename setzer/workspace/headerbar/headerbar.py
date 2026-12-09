@@ -304,26 +304,32 @@ class HeaderBar(object):
             self.update_agent_terminal_button_visibility()
 
     def on_build_state(self, build_system, message):
-        '''active 文档的编译状态变化：error 时给 build_log_toggle 加红色样式，
-        其它状态清掉。与 shortcutsbar.on_build_state 行为完全对称。'''
-        if message == 'error':
-            self.view.build_log_toggle.add_css_class('build-log-error')
-        else:
-            self._clear_build_log_toggle_error_style()
+        '''active 文档的编译结果事件：按计数重上 build_log_toggle 颜色。
+
+        与 shortcutsbar.on_build_state 行为完全对称（读 counts 不读 message，
+        见彼处注释）。'''
+        self._refresh_build_log_error_style(self.workspace.get_active_document())
 
     def _clear_build_log_toggle_error_style(self):
         self.view.build_log_toggle.remove_css_class('build-log-error')
+        self.view.build_log_toggle.remove_css_class('build-log-warning')
 
     def _refresh_build_log_error_style(self, document):
-        '''根据文档当前的编译结果刷新 build_log_toggle 错误样式：
-        - 文档未编译过 / 编译无 error（error_count == 0）：清除红色
-        - 文档上次编译产生了 error（error_count > 0）：显示红色
+        '''根据文档当前的编译结果刷新 build_log_toggle 着色：
+        - error_count > 0：红（优先）
+        - 无 error 但 warning_count > 0：黄
+        - 未编译过 / 编译干净：清除
         用于文档切换与初始构造，使按钮状态始终跟随当前活动文档，
         而非残留上一个文档的视觉状态。'''
-        has_error = (document is not None and document.is_buildable_document()
-                     and document.build_system.get_error_count() > 0)
-        if has_error:
+        build_system = getattr(document, 'build_system', None) if document is not None else None
+        buildable = (document is not None and document.is_buildable_document()
+                     and build_system is not None)
+        if buildable and build_system.get_error_count() > 0:
             self.view.build_log_toggle.add_css_class('build-log-error')
+            self.view.build_log_toggle.remove_css_class('build-log-warning')
+        elif buildable and build_system.get_warning_count() > 0:
+            self.view.build_log_toggle.add_css_class('build-log-warning')
+            self.view.build_log_toggle.remove_css_class('build-log-error')
         else:
             self._clear_build_log_toggle_error_style()
 

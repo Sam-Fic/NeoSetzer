@@ -163,29 +163,35 @@ class ShortcutsBar(object):
         self.view.request_reflow()
 
     def on_build_state(self, build_system, message):
-        '''构建状态变化时更新 Log 按钮样式：出错变红。'''
-        if message == 'error':
-            self.view.button_build_log.add_css_class('build-log-error')
-        else:
-            self._clear_build_log_error_style()
+        '''构建状态事件到达时按当前计数重上 Log 按钮色（issue #10）。
+
+        不读 message 字符串而读 counts：结果事件总在 set_build_log_items
+        之后发出，计数已是本轮最终值；且 '' 事件（中止/自愈）不清色，
+        红/黄天然挂到下一次构建结果改写计数为止。'''
+        self._refresh_build_log_error_style(self.document)
 
     def _clear_build_log_error_style(self):
         self.view.button_build_log.remove_css_class('build-log-error')
+        self.view.button_build_log.remove_css_class('build-log-warning')
 
     def _refresh_build_log_error_style(self, document):
-        '''根据文档当前的编译结果刷新 build_log 按钮错误样式：
-        - 文档未编译过 / 编译无 error（error_count == 0）：清除红色
-        - 文档上次编译产生了 error（error_count > 0）：显示红色
-        用于文档切换与初始构造，使按钮状态始终跟随当前活动文档，
-        而非残留上一个文档的视觉状态。'''
+        '''根据文档当前的编译结果刷新 build_log 按钮着色：
+        - error_count > 0：红（优先）
+        - 无 error 但 warning_count > 0：黄（warnings-only 的常驻载体）
+        - 未编译过 / 干净构建：清除
+        文档切换、工具链就绪与构建结果事件都走这里，使按钮状态始终跟随
+        当前活动文档，而非残留上一个文档的视觉状态。'''
         # build_system 可能尚未挂接（延迟工具链的文档在激活前不可能成为
-        # 本方法的 document 参数，这里仅防御），无编译结果即无 error。
+        # 本方法的 document 参数，这里仅防御），无编译结果即无色。
         build_system = getattr(document, 'build_system', None) if document is not None else None
-        has_error = (document is not None and document.is_buildable_document()
-                     and build_system is not None
-                     and build_system.get_error_count() > 0)
-        if has_error:
+        buildable = (document is not None and document.is_buildable_document()
+                     and build_system is not None)
+        if buildable and build_system.get_error_count() > 0:
             self.view.button_build_log.add_css_class('build-log-error')
+            self.view.button_build_log.remove_css_class('build-log-warning')
+        elif buildable and build_system.get_warning_count() > 0:
+            self.view.button_build_log.add_css_class('build-log-warning')
+            self.view.button_build_log.remove_css_class('build-log-error')
         else:
             self._clear_build_log_error_style()
 
