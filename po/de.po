@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: setzer\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-09 20:31+0800\n"
+"POT-Creation-Date: 2026-12-10 03:08+0800\n"
 "PO-Revision-Date: 2023-06-28 14:11+0000\n"
 "Last-Translator: Óscar Fernández Díaz <oscfdezdz@users.noreply.hosted.weblate.org>\n"
 "Language-Team: German <https://hosted.weblate.org/projects/setzer/application/de/>\n"
@@ -496,9 +496,9 @@ msgstr "Der Agent-Prozess wird beendet und das Gespräch geht verloren."
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:547
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:640
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:789
-#: setzer/dialogs/preferences/pages/page_snippets.py:214
-#: setzer/dialogs/preferences/pages/page_snippets.py:382
-#: setzer/dialogs/preferences/pages/page_snippets.py:590
+#: setzer/dialogs/preferences/pages/page_snippets.py:215
+#: setzer/dialogs/preferences/pages/page_snippets.py:383
+#: setzer/dialogs/preferences/pages/page_snippets.py:591
 #: setzer/dialogs/project_build_configuration_viewgtk.py:159
 #: setzer/dialogs/project_build_configuration_viewgtk.py:319
 #: setzer/dialogs/project_build_configuration_viewgtk.py:339
@@ -684,7 +684,7 @@ msgstr "Ordner öffnen"
 #: setzer/dialogs/document_wizard/document_wizard.py:397
 #: setzer/dialogs/preferences/pages/page_appearance.py:1104
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:262
-#: setzer/dialogs/preferences/pages/page_snippets.py:593
+#: setzer/dialogs/preferences/pages/page_snippets.py:594
 #: setzer/dialogs/project_build_configuration_viewgtk.py:162
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:110
 msgid "Save"
@@ -757,7 +757,7 @@ msgstr "Speichern und PDF erstellen"
 
 #: setzer/command_palette/catalog.py:95
 #: setzer/dialogs/building_failed/building_failed.py:59
-#: setzer/document/statusbar/statusbar_viewgtk.py:92
+#: setzer/document/statusbar/statusbar_viewgtk.py:153
 msgid "Show Build Log"
 msgstr "Erstellungsprotokoll anzeigen"
 
@@ -1579,7 +1579,7 @@ msgstr "„{key}“ aus dieser Bibliographie löschen? Dies kann rückgängig ge
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:1494
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:1495
 #: setzer/dialogs/document_wizard/pages/page_document_class.py:94
-#: setzer/dialogs/preferences/pages/page_snippets.py:383
+#: setzer/dialogs/preferences/pages/page_snippets.py:384
 #: setzer/dialogs/project_build_configuration_viewgtk.py:197
 #: setzer/dialogs/project_build_configuration_viewgtk.py:340
 #: setzer/popovers/context_menu/context_menu_viewgtk.py:197
@@ -1696,7 +1696,7 @@ msgstr "Verwenden Sie die Schaltfläche +, um eine hinzuzufügen."
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:1479
 #: setzer/dialogs/document_wizard/pages/page_letter_settings.py:235
 #: setzer/dialogs/document_wizard/pages/page_letter_settings.py:285
-#: setzer/dialogs/preferences/pages/page_snippets.py:609
+#: setzer/dialogs/preferences/pages/page_snippets.py:610
 msgid "Name"
 msgstr "Name"
 
@@ -2410,6 +2410,7 @@ msgstr "<b>AMS Pakete:</b> mathematische Symbole, Umgebungen, …"
 #: setzer/dialogs/document_wizard/pages/page_general_settings.py:210
 #: setzer/dialogs/document_wizard/pages/page_general_settings.py:262
 #: setzer/dialogs/include_latex_file/include_latex_file_viewgtk.py:106
+#: setzer/dialogs/preferences/pages/page_build_system.py:1397
 msgid "recommended"
 msgstr "empfohlen"
 
@@ -2940,7 +2941,7 @@ msgid "Export PDF As…"
 msgstr "PDF exportieren als …"
 
 #: setzer/dialogs/export_pdf/export_pdf.py:51
-msgid "PDF Files"
+msgid "PDF files"
 msgstr "PDF-Dateien"
 
 #: setzer/dialogs/export_pdf/export_pdf.py:74
@@ -3565,7 +3566,7 @@ msgid "Try a different search"
 msgstr "Versuchen Sie eine andere Suche."
 
 #: setzer/dialogs/insert_snippet/insert_snippet.py:178
-#: setzer/dialogs/preferences/pages/page_snippets.py:501
+#: setzer/dialogs/preferences/pages/page_snippets.py:502
 msgid "No Snippets Yet"
 msgstr "Noch keine Snippets"
 
@@ -4356,11 +4357,12 @@ msgid "Open"
 msgstr "Öffnen"
 
 #: setzer/dialogs/open_document/open_document.py:47
-msgid "LaTeX, BibTeX and Typst Files"
+msgid "LaTeX, BibTeX and Typst files"
 msgstr "LaTeX-, BibTeX- und Typst-Dateien"
 
 #: setzer/dialogs/open_document/open_document.py:51
-msgid "All Files"
+#: setzer/workspace/build_log/build_log_controller.py:202
+msgid "All files"
 msgstr "Alle Dateien"
 
 #: setzer/dialogs/open_document/open_document.py:114
@@ -4701,7 +4703,7 @@ msgstr "Exportieren"
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:969
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:872
-#: setzer/dialogs/preferences/pages/page_snippets.py:221
+#: setzer/dialogs/preferences/pages/page_snippets.py:222
 msgid "Import"
 msgstr "Importieren"
 
@@ -4931,15 +4933,15 @@ msgid "PhiTeX could not be upgraded: {message}"
 msgstr "PhiTeX konnte nicht aktualisiert werden: {message}"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1007
-msgid "Only When Errors Occur"
+msgid "Only when errors occur"
 msgstr "Nur bei Fehlern"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1008
-msgid "On Errors and Warnings"
+msgid "On errors and warnings"
 msgstr "Bei Fehlern und Warnungen"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1009
-msgid "On Errors, Warnings and Badboxes"
+msgid "On errors, warnings and badboxes"
 msgstr "Bei Fehlern, Warnungen und Badboxes"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1010
@@ -5252,10 +5254,6 @@ msgstr "Systembefehle"
 #: setzer/dialogs/preferences/pages/page_build_system.py:1397
 msgid "Disable"
 msgstr "Deaktiviert"
-
-#: setzer/dialogs/preferences/pages/page_build_system.py:1397
-msgid "Recommended"
-msgstr "empfohlen"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1398
 msgid "Enable restricted \\write18{SHELL COMMAND}"
@@ -6097,7 +6095,7 @@ msgstr "Tastenkürzel importieren"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:666
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:808
-#: setzer/dialogs/preferences/pages/page_snippets.py:271
+#: setzer/dialogs/preferences/pages/page_snippets.py:272
 msgid "JSON files"
 msgstr "JSON-Dateien"
 
@@ -6161,8 +6159,8 @@ msgid "Import Shortcuts"
 msgstr "Tastenkürzel importieren"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:99
-#: setzer/dialogs/preferences/pages/page_snippets.py:473
 #: setzer/dialogs/preferences/pages/page_snippets.py:474
+#: setzer/dialogs/preferences/pages/page_snippets.py:475
 msgid "Import Snippets"
 msgstr "Snippets importieren"
 
@@ -6201,7 +6199,7 @@ msgid "The file contains no snippets"
 msgstr "Die Datei enthält keine Snippets."
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:147
-#: setzer/dialogs/preferences/pages/page_snippets.py:208
+#: setzer/dialogs/preferences/pages/page_snippets.py:209
 #, python-brace-format
 msgid "…and {count} more problems"
 msgstr "… und {count} weitere Probleme."
@@ -6210,183 +6208,183 @@ msgstr "… und {count} weitere Probleme."
 msgid "Nothing to Import"
 msgstr "Nichts zu importieren"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:189
+#: setzer/dialogs/preferences/pages/page_snippets.py:190
 #, python-brace-format
 msgid "Parsed {count} snippets"
 msgstr "{count} Snippets gelesen."
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:192
+#: setzer/dialogs/preferences/pages/page_snippets.py:193
 #, python-brace-format
 msgid "{count} already exist or repeat in this file"
 msgstr "{count} existieren bereits oder kommen in dieser Datei doppelt vor."
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:194
+#: setzer/dialogs/preferences/pages/page_snippets.py:195
 #, python-brace-format
 msgid "{count} cannot be imported"
 msgstr "{count} können nicht importiert werden."
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:197
-#: setzer/dialogs/preferences/pages/page_snippets.py:253
+#: setzer/dialogs/preferences/pages/page_snippets.py:198
+#: setzer/dialogs/preferences/pages/page_snippets.py:254
 #, python-brace-format
 msgid "{count} shortcuts could not be imported and were dropped"
 msgstr "{count} Tastenkombinationen konnten nicht importiert werden und wurden verworfen."
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:212
+#: setzer/dialogs/preferences/pages/page_snippets.py:213
 msgid "Import Snippets?"
 msgstr "Snippets importieren?"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:216
+#: setzer/dialogs/preferences/pages/page_snippets.py:217
 msgid "Skip Existing"
 msgstr "Vorhandene überspringen"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:217
+#: setzer/dialogs/preferences/pages/page_snippets.py:218
 msgid "Overwrite Existing"
 msgstr "Vorhandene überschreiben"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:247
+#: setzer/dialogs/preferences/pages/page_snippets.py:248
 #, python-brace-format
 msgid "Imported {imported}, updated {updated}, skipped {skipped}, invalid {invalid}"
 msgstr "Importiert: {imported}, aktualisiert: {updated}, übersprungen: {skipped}, ungültig: {invalid}."
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:264
+#: setzer/dialogs/preferences/pages/page_snippets.py:265
 msgid "There are no snippets to export"
 msgstr "Es gibt keine Snippets zum Exportieren."
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:268
-#: setzer/dialogs/preferences/pages/page_snippets.py:479
+#: setzer/dialogs/preferences/pages/page_snippets.py:269
 #: setzer/dialogs/preferences/pages/page_snippets.py:480
+#: setzer/dialogs/preferences/pages/page_snippets.py:481
 msgid "Export Snippets"
 msgstr "Snippets exportieren"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:292
-#: setzer/dialogs/preferences/pages/page_snippets.py:303
+#: setzer/dialogs/preferences/pages/page_snippets.py:293
+#: setzer/dialogs/preferences/pages/page_snippets.py:304
 msgid "The selected file could not be written"
 msgstr "Die gewählte Datei konnte nicht geschrieben werden"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:305
+#: setzer/dialogs/preferences/pages/page_snippets.py:306
 msgid "Snippets exported to “{}”"
 msgstr "Snippets exportiert nach „{}“"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:361
-#: setzer/dialogs/preferences/pages/page_snippets.py:717
+#: setzer/dialogs/preferences/pages/page_snippets.py:362
+#: setzer/dialogs/preferences/pages/page_snippets.py:718
 #, python-brace-format
 msgid "“{shortcut}” is already used by {owner}. Choose another shortcut."
 msgstr "„{shortcut}“ wird bereits von {owner} verwendet. Wählen Sie eine andere Tastenkombination."
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:380
+#: setzer/dialogs/preferences/pages/page_snippets.py:381
 msgid "Delete Snippet?"
 msgstr "Snippet löschen?"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:381
+#: setzer/dialogs/preferences/pages/page_snippets.py:382
 msgid "The snippet “{}” will be permanently removed"
 msgstr "Das Snippet „{}“ wird dauerhaft gelöscht."
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:409
-#: setzer/dialogs/preferences/pages/page_snippets.py:551
-#: setzer/dialogs/preferences/pages/page_snippets.py:556
+#: setzer/dialogs/preferences/pages/page_snippets.py:410
+#: setzer/dialogs/preferences/pages/page_snippets.py:552
+#: setzer/dialogs/preferences/pages/page_snippets.py:557
 msgid "LaTeX Snippets"
 msgstr "LaTeX-Snippets"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:411
+#: setzer/dialogs/preferences/pages/page_snippets.py:412
 msgid "Expand snippets from the completion list, with Tab, or with their own shortcut"
 msgstr "Snippets aus der Vervollständigungsliste, mit Tab oder mit ihrer eigenen Tastenkombination expandieren."
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:414
+#: setzer/dialogs/preferences/pages/page_snippets.py:415
 msgid "Expand Snippets With Tab"
 msgstr "Snippets mit Tab expandieren"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:416
+#: setzer/dialogs/preferences/pages/page_snippets.py:417
 msgid "Type a snippet trigger and press Tab to expand it"
 msgstr "Tippen Sie einen Snippet-Auslöser und drücken Sie Tab, um ihn zu expandieren."
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:421
+#: setzer/dialogs/preferences/pages/page_snippets.py:422
 msgid "Suggest snippets in autocomplete"
 msgstr "Snippets in der Auto-Vervollständigung vorschlagen"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:423
+#: setzer/dialogs/preferences/pages/page_snippets.py:424
 msgid "Manual only shows snippets when you open autocomplete yourself"
 msgstr "„Nur manuell“ zeigt Snippets nur, wenn Sie die Auto-Vervollständigung selbst öffnen."
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:425
+#: setzer/dialogs/preferences/pages/page_snippets.py:426
 msgid "Automatically"
 msgstr "Automatisch"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:425
+#: setzer/dialogs/preferences/pages/page_snippets.py:426
 msgid "Manual only"
 msgstr "Nur manuell"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:429
+#: setzer/dialogs/preferences/pages/page_snippets.py:430
 msgid "Manage Snippets"
 msgstr "Snippets verwalten"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:430
-#: setzer/dialogs/preferences/pages/page_snippets.py:445
+#: setzer/dialogs/preferences/pages/page_snippets.py:431
+#: setzer/dialogs/preferences/pages/page_snippets.py:446
 msgid "No snippets yet"
 msgstr "Noch keine Snippets"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:448
+#: setzer/dialogs/preferences/pages/page_snippets.py:449
 #, python-brace-format
 msgid "{count} snippet"
 msgid_plural "{count} snippets"
 msgstr[0] "{count} Snippet"
 msgstr[1] "{count} Snippets"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:468
+#: setzer/dialogs/preferences/pages/page_snippets.py:469
 msgid "Snippet Library"
 msgstr "Snippet-Bibliothek"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:470
+#: setzer/dialogs/preferences/pages/page_snippets.py:471
 msgid "Add, edit, import, or export snippets. Changes apply to every document."
 msgstr "Snippets hinzufügen, bearbeiten, importieren oder exportieren. Änderungen gelten für jedes Dokument."
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:485
 #: setzer/dialogs/preferences/pages/page_snippets.py:486
-#: setzer/dialogs/preferences/pages/page_snippets.py:576
+#: setzer/dialogs/preferences/pages/page_snippets.py:487
+#: setzer/dialogs/preferences/pages/page_snippets.py:577
 msgid "Add Snippet"
 msgstr "Snippet hinzufügen"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:503
+#: setzer/dialogs/preferences/pages/page_snippets.py:504
 msgid "Add a snippet to type a short trigger and press Tab, or bind a shortcut"
 msgstr "Fügen Sie ein Snippet hinzu, um einen kurzen Auslöser zu tippen und Tab zu drücken, oder binden Sie eine Tastenkombination."
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:531
 #: setzer/dialogs/preferences/pages/page_snippets.py:532
+#: setzer/dialogs/preferences/pages/page_snippets.py:533
 msgid "Delete Snippet"
 msgstr "Snippet löschen"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:576
+#: setzer/dialogs/preferences/pages/page_snippets.py:577
 msgid "Edit Snippet"
 msgstr "Snippet bearbeiten"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:614
+#: setzer/dialogs/preferences/pages/page_snippets.py:615
 msgid "Trigger"
 msgstr "Auslöser"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:620
+#: setzer/dialogs/preferences/pages/page_snippets.py:621
 msgid "Keyboard Shortcut"
 msgstr "Tastenkombination"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:622
+#: setzer/dialogs/preferences/pages/page_snippets.py:623
 msgid "Optional. Click to record a key combination; Backspace clears it."
 msgstr "Optional. Klicken Sie, um eine Tastenkombination aufzunehmen; Backspace löscht sie."
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:631
+#: setzer/dialogs/preferences/pages/page_snippets.py:632
 msgid "Snippet body"
 msgstr "Snippet-Text"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:646
+#: setzer/dialogs/preferences/pages/page_snippets.py:647
 msgid "Use •, $1, or ${1:default} to place the cursor; matching numbers are mirrored. Type a short trigger such as ta, or a command such as \\tau."
 msgstr "Verwenden Sie •, $1 oder ${1:default}, um den Cursor zu setzen; gleiche Nummern werden gespiegelt. Tippen Sie einen kurzen Auslöser wie ta oder einen Befehl wie \\tau."
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:669
+#: setzer/dialogs/preferences/pages/page_snippets.py:670
 msgid "Set Shortcut"
 msgstr "Tastenkombination festlegen"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:680
+#: setzer/dialogs/preferences/pages/page_snippets.py:681
 msgid "Press Keys (Esc Cancels)"
 msgstr "Tasten drücken (Esc bricht ab)"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:708
+#: setzer/dialogs/preferences/pages/page_snippets.py:709
 msgid "Use a key combination with Ctrl, Alt, or Super, or a function key"
 msgstr "Verwenden Sie eine Tastenkombination mit Strg, Alt oder Super oder eine Funktionstaste."
 
@@ -8321,7 +8319,7 @@ msgstr "Die yasnippet-Datei hat keinen Texttrenner"
 msgid "The yasnippet file has no key"
 msgstr "Die yasnippet-Datei hat keinen Schlüssel"
 
-#: setzer/snippets/user_snippets.py:128 setzer/snippets/user_snippets.py:458
+#: setzer/snippets/user_snippets.py:128 setzer/snippets/user_snippets.py:465
 msgid "The snippet library could not be read"
 msgstr "Die Snippet-Bibliothek konnte nicht gelesen werden"
 
@@ -8389,35 +8387,35 @@ msgstr "Der Snippet-Inhalt darf nicht leer sein"
 msgid "Snippet body is too large"
 msgstr "Der Snippet-Inhalt ist zu groß"
 
-#: setzer/snippets/user_snippets.py:426
+#: setzer/snippets/user_snippets.py:433
 msgid "A snippet with this trigger already exists"
 msgstr "Ein Snippet mit diesem Auslöser existiert bereits"
 
-#: setzer/snippets/user_snippets.py:436
+#: setzer/snippets/user_snippets.py:443
 msgid "A snippet with this shortcut already exists"
 msgstr "Ein Snippet mit dieser Tastenkombination existiert bereits"
 
-#: setzer/snippets/user_snippets.py:445 setzer/snippets/user_snippets.py:484
+#: setzer/snippets/user_snippets.py:452 setzer/snippets/user_snippets.py:491
 msgid "Snippet identifier is invalid"
 msgstr "Die Snippet-Kennung ist ungültig"
 
-#: setzer/snippets/user_snippets.py:449
+#: setzer/snippets/user_snippets.py:456
 msgid "The selected snippet no longer exists"
 msgstr "Das ausgewählte Snippet existiert nicht mehr"
 
-#: setzer/snippets/user_snippets.py:461
+#: setzer/snippets/user_snippets.py:468
 msgid "The snippet library has an unsupported format"
 msgstr "Die Snippet-Bibliothek hat ein nicht unterstütztes Format"
 
-#: setzer/snippets/user_snippets.py:464
+#: setzer/snippets/user_snippets.py:471
 msgid "The snippet library is invalid"
 msgstr "Die Snippet-Bibliothek ist ungültig"
 
-#: setzer/snippets/user_snippets.py:478 setzer/snippets/user_snippets.py:491
+#: setzer/snippets/user_snippets.py:485 setzer/snippets/user_snippets.py:498
 msgid "Snippet metadata is invalid"
 msgstr "Die Snippet-Metadaten sind ungültig"
 
-#: setzer/snippets/user_snippets.py:526
+#: setzer/snippets/user_snippets.py:533
 msgid "The snippet library could not be written"
 msgstr "Die Snippet-Bibliothek konnte nicht geschrieben werden"
 
@@ -8659,10 +8657,6 @@ msgstr "Erstellungsprotokoll speichern unter"
 #: setzer/workspace/build_log/build_log_controller.py:198
 msgid "Text files"
 msgstr "Textdateien"
-
-#: setzer/workspace/build_log/build_log_controller.py:202
-msgid "All files"
-msgstr "Alle Dateien"
 
 #: setzer/workspace/build_log/build_log_controller.py:228
 msgid "Failed to save build log"

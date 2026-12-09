@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: NeoSetzer\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-09 20:31+0800\n"
+"POT-Creation-Date: 2026-12-10 03:08+0800\n"
 "PO-Revision-Date: 2026-07-27\n"
 "Last-Translator: NeoSetzer contributors\n"
 "Language-Team: Chinese (Traditional)\n"
@@ -498,9 +498,9 @@ msgstr "Agent 程序將停止，對話內容將遺失"
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:547
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:640
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:789
-#: setzer/dialogs/preferences/pages/page_snippets.py:214
-#: setzer/dialogs/preferences/pages/page_snippets.py:382
-#: setzer/dialogs/preferences/pages/page_snippets.py:590
+#: setzer/dialogs/preferences/pages/page_snippets.py:215
+#: setzer/dialogs/preferences/pages/page_snippets.py:383
+#: setzer/dialogs/preferences/pages/page_snippets.py:591
 #: setzer/dialogs/project_build_configuration_viewgtk.py:159
 #: setzer/dialogs/project_build_configuration_viewgtk.py:319
 #: setzer/dialogs/project_build_configuration_viewgtk.py:339
@@ -686,7 +686,7 @@ msgstr "開啟資料夾"
 #: setzer/dialogs/document_wizard/document_wizard.py:397
 #: setzer/dialogs/preferences/pages/page_appearance.py:1104
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:262
-#: setzer/dialogs/preferences/pages/page_snippets.py:593
+#: setzer/dialogs/preferences/pages/page_snippets.py:594
 #: setzer/dialogs/project_build_configuration_viewgtk.py:162
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:110
 msgid "Save"
@@ -759,7 +759,7 @@ msgstr "儲存並建置 PDF"
 
 #: setzer/command_palette/catalog.py:95
 #: setzer/dialogs/building_failed/building_failed.py:59
-#: setzer/document/statusbar/statusbar_viewgtk.py:92
+#: setzer/document/statusbar/statusbar_viewgtk.py:153
 msgid "Show Build Log"
 msgstr "顯示建置記錄"
 
@@ -1578,7 +1578,7 @@ msgstr "要從此參考文獻庫刪除「{key}」嗎？檔案在 NeoSetzer 中�
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:1494
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:1495
 #: setzer/dialogs/document_wizard/pages/page_document_class.py:94
-#: setzer/dialogs/preferences/pages/page_snippets.py:383
+#: setzer/dialogs/preferences/pages/page_snippets.py:384
 #: setzer/dialogs/project_build_configuration_viewgtk.py:197
 #: setzer/dialogs/project_build_configuration_viewgtk.py:340
 #: setzer/popovers/context_menu/context_menu_viewgtk.py:197
@@ -1695,7 +1695,7 @@ msgstr "使用 + 按鈕加入一個"
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:1479
 #: setzer/dialogs/document_wizard/pages/page_letter_settings.py:235
 #: setzer/dialogs/document_wizard/pages/page_letter_settings.py:285
-#: setzer/dialogs/preferences/pages/page_snippets.py:609
+#: setzer/dialogs/preferences/pages/page_snippets.py:610
 msgid "Name"
 msgstr "姓名"
 
@@ -2409,6 +2409,7 @@ msgstr "<b>AMS 套件：</b>提供數學符號、數學相關環境等……"
 #: setzer/dialogs/document_wizard/pages/page_general_settings.py:210
 #: setzer/dialogs/document_wizard/pages/page_general_settings.py:262
 #: setzer/dialogs/include_latex_file/include_latex_file_viewgtk.py:106
+#: setzer/dialogs/preferences/pages/page_build_system.py:1397
 msgid "recommended"
 msgstr "建議"
 
@@ -2939,7 +2940,7 @@ msgid "Export PDF As…"
 msgstr "匯出 PDF 為…"
 
 #: setzer/dialogs/export_pdf/export_pdf.py:51
-msgid "PDF Files"
+msgid "PDF files"
 msgstr "PDF 檔案"
 
 #: setzer/dialogs/export_pdf/export_pdf.py:74
@@ -3564,7 +3565,7 @@ msgid "Try a different search"
 msgstr "換個關鍵字再試試"
 
 #: setzer/dialogs/insert_snippet/insert_snippet.py:178
-#: setzer/dialogs/preferences/pages/page_snippets.py:501
+#: setzer/dialogs/preferences/pages/page_snippets.py:502
 msgid "No Snippets Yet"
 msgstr "尚無程式片段"
 
@@ -4355,11 +4356,12 @@ msgid "Open"
 msgstr "開啟"
 
 #: setzer/dialogs/open_document/open_document.py:47
-msgid "LaTeX, BibTeX and Typst Files"
+msgid "LaTeX, BibTeX and Typst files"
 msgstr "LaTeX、BibTeX 與 Typst 檔案"
 
 #: setzer/dialogs/open_document/open_document.py:51
-msgid "All Files"
+#: setzer/workspace/build_log/build_log_controller.py:202
+msgid "All files"
 msgstr "所有檔案"
 
 #: setzer/dialogs/open_document/open_document.py:114
@@ -4700,7 +4702,7 @@ msgstr "匯出"
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:969
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:872
-#: setzer/dialogs/preferences/pages/page_snippets.py:221
+#: setzer/dialogs/preferences/pages/page_snippets.py:222
 msgid "Import"
 msgstr "匯入"
 
@@ -4928,15 +4930,15 @@ msgid "PhiTeX could not be upgraded: {message}"
 msgstr "PhiTeX 升級失敗：{message}"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1007
-msgid "Only When Errors Occur"
+msgid "Only when errors occur"
 msgstr "僅在出錯時"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1008
-msgid "On Errors and Warnings"
+msgid "On errors and warnings"
 msgstr "出錯或有警告時"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1009
-msgid "On Errors, Warnings and Badboxes"
+msgid "On errors, warnings and badboxes"
 msgstr "出錯、警告或 badbox 時"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1010
@@ -5249,10 +5251,6 @@ msgstr "內嵌系統命令"
 #: setzer/dialogs/preferences/pages/page_build_system.py:1397
 msgid "Disable"
 msgstr "停用"
-
-#: setzer/dialogs/preferences/pages/page_build_system.py:1397
-msgid "Recommended"
-msgstr "建議"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1398
 msgid "Enable restricted \\write18{SHELL COMMAND}"
@@ -6094,7 +6092,7 @@ msgstr "匯入鍵盤快捷鍵"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:666
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:808
-#: setzer/dialogs/preferences/pages/page_snippets.py:271
+#: setzer/dialogs/preferences/pages/page_snippets.py:272
 msgid "JSON files"
 msgstr "JSON 檔案"
 
@@ -6158,8 +6156,8 @@ msgid "Import Shortcuts"
 msgstr "匯入快捷鍵"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:99
-#: setzer/dialogs/preferences/pages/page_snippets.py:473
 #: setzer/dialogs/preferences/pages/page_snippets.py:474
+#: setzer/dialogs/preferences/pages/page_snippets.py:475
 msgid "Import Snippets"
 msgstr "匯入程式片段"
 
@@ -6198,7 +6196,7 @@ msgid "The file contains no snippets"
 msgstr "該檔案不包含任何程式片段"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:147
-#: setzer/dialogs/preferences/pages/page_snippets.py:208
+#: setzer/dialogs/preferences/pages/page_snippets.py:209
 #, python-brace-format
 msgid "…and {count} more problems"
 msgstr "……以及另外 {count} 個問題"
@@ -6207,182 +6205,182 @@ msgstr "……以及另外 {count} 個問題"
 msgid "Nothing to Import"
 msgstr "沒有可匯入的內容"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:189
+#: setzer/dialogs/preferences/pages/page_snippets.py:190
 #, python-brace-format
 msgid "Parsed {count} snippets"
 msgstr "已解析 {count} 個程式片段"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:192
+#: setzer/dialogs/preferences/pages/page_snippets.py:193
 #, python-brace-format
 msgid "{count} already exist or repeat in this file"
 msgstr "{count} 個已存在，或在本檔案內重複"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:194
+#: setzer/dialogs/preferences/pages/page_snippets.py:195
 #, python-brace-format
 msgid "{count} cannot be imported"
 msgstr "{count} 個無法匯入"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:197
-#: setzer/dialogs/preferences/pages/page_snippets.py:253
+#: setzer/dialogs/preferences/pages/page_snippets.py:198
+#: setzer/dialogs/preferences/pages/page_snippets.py:254
 #, python-brace-format
 msgid "{count} shortcuts could not be imported and were dropped"
 msgstr "{count} 個快速鍵無法匯入，已捨棄"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:212
+#: setzer/dialogs/preferences/pages/page_snippets.py:213
 msgid "Import Snippets?"
 msgstr "匯入程式片段？"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:216
+#: setzer/dialogs/preferences/pages/page_snippets.py:217
 msgid "Skip Existing"
 msgstr "略過現有的"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:217
+#: setzer/dialogs/preferences/pages/page_snippets.py:218
 msgid "Overwrite Existing"
 msgstr "覆寫現有的"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:247
+#: setzer/dialogs/preferences/pages/page_snippets.py:248
 #, python-brace-format
 msgid "Imported {imported}, updated {updated}, skipped {skipped}, invalid {invalid}"
 msgstr "已匯入 {imported} 個，更新 {updated} 個，略過 {skipped} 個，無效 {invalid} 個"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:264
+#: setzer/dialogs/preferences/pages/page_snippets.py:265
 msgid "There are no snippets to export"
 msgstr "沒有可匯出的程式片段"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:268
-#: setzer/dialogs/preferences/pages/page_snippets.py:479
+#: setzer/dialogs/preferences/pages/page_snippets.py:269
 #: setzer/dialogs/preferences/pages/page_snippets.py:480
+#: setzer/dialogs/preferences/pages/page_snippets.py:481
 msgid "Export Snippets"
 msgstr "匯出程式片段"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:292
-#: setzer/dialogs/preferences/pages/page_snippets.py:303
+#: setzer/dialogs/preferences/pages/page_snippets.py:293
+#: setzer/dialogs/preferences/pages/page_snippets.py:304
 msgid "The selected file could not be written"
 msgstr "無法寫入所選檔案"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:305
+#: setzer/dialogs/preferences/pages/page_snippets.py:306
 msgid "Snippets exported to “{}”"
 msgstr "程式片段已匯出到「{}」"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:361
-#: setzer/dialogs/preferences/pages/page_snippets.py:717
+#: setzer/dialogs/preferences/pages/page_snippets.py:362
+#: setzer/dialogs/preferences/pages/page_snippets.py:718
 #, python-brace-format
 msgid "“{shortcut}” is already used by {owner}. Choose another shortcut."
 msgstr "「{shortcut}」已被 {owner} 佔用。請換一個快速鍵。"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:380
+#: setzer/dialogs/preferences/pages/page_snippets.py:381
 msgid "Delete Snippet?"
 msgstr "刪除程式片段？"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:381
+#: setzer/dialogs/preferences/pages/page_snippets.py:382
 msgid "The snippet “{}” will be permanently removed"
 msgstr "程式片段「{}」將被永久刪除"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:409
-#: setzer/dialogs/preferences/pages/page_snippets.py:551
-#: setzer/dialogs/preferences/pages/page_snippets.py:556
+#: setzer/dialogs/preferences/pages/page_snippets.py:410
+#: setzer/dialogs/preferences/pages/page_snippets.py:552
+#: setzer/dialogs/preferences/pages/page_snippets.py:557
 msgid "LaTeX Snippets"
 msgstr "LaTeX 程式片段"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:411
+#: setzer/dialogs/preferences/pages/page_snippets.py:412
 msgid "Expand snippets from the completion list, with Tab, or with their own shortcut"
 msgstr "可從補齊清單展開程式片段，用 Tab，或用它自己的快速鍵"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:414
+#: setzer/dialogs/preferences/pages/page_snippets.py:415
 msgid "Expand Snippets With Tab"
 msgstr "用 Tab 展開程式片段"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:416
+#: setzer/dialogs/preferences/pages/page_snippets.py:417
 msgid "Type a snippet trigger and press Tab to expand it"
 msgstr "輸入程式片段觸發詞後按 Tab 展開它"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:421
+#: setzer/dialogs/preferences/pages/page_snippets.py:422
 msgid "Suggest snippets in autocomplete"
 msgstr "在自動完成中提示程式片段"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:423
+#: setzer/dialogs/preferences/pages/page_snippets.py:424
 msgid "Manual only shows snippets when you open autocomplete yourself"
 msgstr "「僅手動」只在您自己開啟自動完成時才顯示程式片段"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:425
+#: setzer/dialogs/preferences/pages/page_snippets.py:426
 msgid "Automatically"
 msgstr "自動"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:425
+#: setzer/dialogs/preferences/pages/page_snippets.py:426
 msgid "Manual only"
 msgstr "僅手動"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:429
+#: setzer/dialogs/preferences/pages/page_snippets.py:430
 msgid "Manage Snippets"
 msgstr "管理程式片段"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:430
-#: setzer/dialogs/preferences/pages/page_snippets.py:445
+#: setzer/dialogs/preferences/pages/page_snippets.py:431
+#: setzer/dialogs/preferences/pages/page_snippets.py:446
 msgid "No snippets yet"
 msgstr "尚無程式片段"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:448
+#: setzer/dialogs/preferences/pages/page_snippets.py:449
 #, python-brace-format
 msgid "{count} snippet"
 msgid_plural "{count} snippets"
 msgstr[0] "{count} 個程式片段"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:468
+#: setzer/dialogs/preferences/pages/page_snippets.py:469
 msgid "Snippet Library"
 msgstr "程式片段庫"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:470
+#: setzer/dialogs/preferences/pages/page_snippets.py:471
 msgid "Add, edit, import, or export snippets. Changes apply to every document."
 msgstr "新增、編輯、匯入或匯出程式片段。變更對所有文件生效。"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:485
 #: setzer/dialogs/preferences/pages/page_snippets.py:486
-#: setzer/dialogs/preferences/pages/page_snippets.py:576
+#: setzer/dialogs/preferences/pages/page_snippets.py:487
+#: setzer/dialogs/preferences/pages/page_snippets.py:577
 msgid "Add Snippet"
 msgstr "新增程式片段"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:503
+#: setzer/dialogs/preferences/pages/page_snippets.py:504
 msgid "Add a snippet to type a short trigger and press Tab, or bind a shortcut"
 msgstr "新增程式片段後，輸入簡短觸發詞按 Tab 展開，或綁定一個快速鍵"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:531
 #: setzer/dialogs/preferences/pages/page_snippets.py:532
+#: setzer/dialogs/preferences/pages/page_snippets.py:533
 msgid "Delete Snippet"
 msgstr "刪除程式片段"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:576
+#: setzer/dialogs/preferences/pages/page_snippets.py:577
 msgid "Edit Snippet"
 msgstr "編輯程式片段"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:614
+#: setzer/dialogs/preferences/pages/page_snippets.py:615
 msgid "Trigger"
 msgstr "觸發詞"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:620
+#: setzer/dialogs/preferences/pages/page_snippets.py:621
 msgid "Keyboard Shortcut"
 msgstr "鍵盤快速鍵"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:622
+#: setzer/dialogs/preferences/pages/page_snippets.py:623
 msgid "Optional. Click to record a key combination; Backspace clears it."
 msgstr "選用。點擊以錄製按鍵組合；退格鍵清除。"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:631
+#: setzer/dialogs/preferences/pages/page_snippets.py:632
 msgid "Snippet body"
 msgstr "程式片段內容"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:646
+#: setzer/dialogs/preferences/pages/page_snippets.py:647
 msgid "Use •, $1, or ${1:default} to place the cursor; matching numbers are mirrored. Type a short trigger such as ta, or a command such as \\tau."
 msgstr "用 •、$1 或 ${1:default} 指定游標位置；相同編號會鏡像同步。觸發詞可以是簡短單字（如 ta）或指令（如 \\tau）。"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:669
+#: setzer/dialogs/preferences/pages/page_snippets.py:670
 msgid "Set Shortcut"
 msgstr "設定快速鍵"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:680
+#: setzer/dialogs/preferences/pages/page_snippets.py:681
 msgid "Press Keys (Esc Cancels)"
 msgstr "按下按鍵（Esc 取消）"
 
-#: setzer/dialogs/preferences/pages/page_snippets.py:708
+#: setzer/dialogs/preferences/pages/page_snippets.py:709
 msgid "Use a key combination with Ctrl, Alt, or Super, or a function key"
 msgstr "請使用含 Ctrl、Alt 或 Super 的組合鍵，或某個功能鍵"
 
@@ -8308,7 +8306,7 @@ msgstr "yasnippet 檔案缺少內容分隔符號"
 msgid "The yasnippet file has no key"
 msgstr "yasnippet 檔案缺少鍵"
 
-#: setzer/snippets/user_snippets.py:128 setzer/snippets/user_snippets.py:458
+#: setzer/snippets/user_snippets.py:128 setzer/snippets/user_snippets.py:465
 msgid "The snippet library could not be read"
 msgstr "無法讀取程式片段庫"
 
@@ -8376,35 +8374,35 @@ msgstr "程式片段內容不可為空白"
 msgid "Snippet body is too large"
 msgstr "程式片段內容過大"
 
-#: setzer/snippets/user_snippets.py:426
+#: setzer/snippets/user_snippets.py:433
 msgid "A snippet with this trigger already exists"
 msgstr "已存在使用此觸發詞的程式片段"
 
-#: setzer/snippets/user_snippets.py:436
+#: setzer/snippets/user_snippets.py:443
 msgid "A snippet with this shortcut already exists"
 msgstr "已存在使用該快速鍵的程式片段"
 
-#: setzer/snippets/user_snippets.py:445 setzer/snippets/user_snippets.py:484
+#: setzer/snippets/user_snippets.py:452 setzer/snippets/user_snippets.py:491
 msgid "Snippet identifier is invalid"
 msgstr "程式片段識別碼無效"
 
-#: setzer/snippets/user_snippets.py:449
+#: setzer/snippets/user_snippets.py:456
 msgid "The selected snippet no longer exists"
 msgstr "所選程式片段已不存在"
 
-#: setzer/snippets/user_snippets.py:461
+#: setzer/snippets/user_snippets.py:468
 msgid "The snippet library has an unsupported format"
 msgstr "程式片段庫格式不受支援"
 
-#: setzer/snippets/user_snippets.py:464
+#: setzer/snippets/user_snippets.py:471
 msgid "The snippet library is invalid"
 msgstr "程式片段庫無效"
 
-#: setzer/snippets/user_snippets.py:478 setzer/snippets/user_snippets.py:491
+#: setzer/snippets/user_snippets.py:485 setzer/snippets/user_snippets.py:498
 msgid "Snippet metadata is invalid"
 msgstr "程式片段中繼資料無效"
 
-#: setzer/snippets/user_snippets.py:526
+#: setzer/snippets/user_snippets.py:533
 msgid "The snippet library could not be written"
 msgstr "無法寫入程式片段庫"
 
@@ -8646,10 +8644,6 @@ msgstr "另存建置紀錄為"
 #: setzer/workspace/build_log/build_log_controller.py:198
 msgid "Text files"
 msgstr "文字檔案"
-
-#: setzer/workspace/build_log/build_log_controller.py:202
-msgid "All files"
-msgstr "所有檔案"
 
 #: setzer/workspace/build_log/build_log_controller.py:228
 msgid "Failed to save build log"

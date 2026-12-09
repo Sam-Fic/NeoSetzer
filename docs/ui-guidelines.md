@@ -564,11 +564,14 @@ Diff 面板（PDF 矩形高亮与文本详情共用一套管线）按「审阅�
 #### 8.3.2 大小写
 
 - **header capitalization**：用于标题、分组、窗口/对话框标题、标签页/视图标题、状态页标题，以及不构成完整句子的短控件标签（按钮、开关、菜单项、工具提示）。
+  - 这里的「菜单项」只指真菜单——主菜单、次级菜单、右键菜单（`GtkPopoverMenu` / `Gio.Menu`），出处 [HIG · Menus](https://developer.gnome.org/hig/patterns/controls/menus.html)：*"Label menu items with verbs for commands and adjectives for settings, using header capitalization."* `Adw.ComboRow` 展开后虽然长得像菜单，**不按这条走**，见下。
   - 偏好行必须按控件类型判断，不能给所有 `Adw.*Row` 一刀切：`Adw.SwitchRow` 的标题用 header；`Adw.ComboRow`、`Adw.EntryRow`、`Adw.SpinRow` 以及其他下拉、输入、字段标签用 sentence；普通 `Adw.ActionRow` / `Adw.ExpanderRow` 的标题按标题短语处理，副标题与说明文字用 sentence。
   - 首末词、四字母及以上单词、动词与名词、连字符各段均大写。
   - 冠词（a/an/the）、连词（and/but/or/nor/for/so/yet）与不超过 3 个字母的介词（as/at/by/in/of/off/on/per/to/up/via）小写。
   - 专有名词、缩写、文件扩展名与 LaTeX 命令（`\ref`、`\end` 等）保持原样。
 - **sentence capitalization**：用于正文、说明文字，以及会读成句子或接续其他内容的控件标签（复选框、单选按钮、滑块、文本输入、字段标签、下拉框标签）。只大写首词和专有名词。
+  - **下拉框的条目也用 sentence**：`Adw.ComboRow` 的 `Gtk.StringList`、`Gtk.DropDown`、以及文件选择器里 `Gtk.FileFilter` 的显示名。出处是模式页而非 writing-style——[HIG · Drop-Down Lists](https://developer.gnome.org/hig/patterns/controls/drop-downs.html)：*"Label drop-down lists using sentence capitalization"* 与 *"Use sentence capitalization for drop-down list items."*
+  - [writing-style 页](https://developer.gnome.org/hig/guidelines/writing-style.html)只说了 combobox 的**标签**用 sentence，对**条目**未置词；不要拿它那句 "menu items → header" 去反推下拉条目，那会得出与模式页相反的结论。判断下拉条目大小写时以模式页为准。
 - **heading style**：普通标题写成短语，省略助动词与冠词（「Three Documents Updated」，不是「Three Documents Have Been Updated」）。
 - **informal heading style**：Toast、Banner 等反馈标题可以写成保留冠词、助动词的完整句子，但必须使用 sentence capitalization；不要同时套用普通标题的省略规则和 header case。示例：`File has changed on disk`、`Save failed`、`App is potentially unsafe`。
 

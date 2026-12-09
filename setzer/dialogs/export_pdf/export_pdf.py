@@ -48,7 +48,7 @@ class ExportPdfDialog(object):
         pdf_filter = Gtk.FileFilter()
         pdf_filter.add_mime_type('application/pdf')
         pdf_filter.add_pattern('*.pdf')
-        pdf_filter.set_name(_('PDF Files'))
+        pdf_filter.set_name(_('PDF files'))
 
         filters_model = Gio.ListStore.new(Gtk.FileFilter)
         filters_model.append(pdf_filter)

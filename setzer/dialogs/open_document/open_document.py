@@ -44,11 +44,11 @@ class OpenDocumentDialog(object):
         latex_filter.add_pattern('*.cls')
         latex_filter.add_pattern('*.sty')
         latex_filter.add_pattern('*.typ')
-        latex_filter.set_name(_('LaTeX, BibTeX and Typst Files'))
+        latex_filter.set_name(_('LaTeX, BibTeX and Typst files'))
 
         all_filter = Gtk.FileFilter()
         all_filter.add_pattern('*')
-        all_filter.set_name(_('All Files'))
+        all_filter.set_name(_('All files'))
 
         filters_model = Gio.ListStore.new(Gtk.FileFilter)
         filters_model.append(latex_filter)

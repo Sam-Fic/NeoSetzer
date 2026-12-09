@@ -691,7 +691,7 @@ class Workspace(Observable):
         elif filename.endswith('.typ'):
             document = self.create_typst_document(attach_preview=attach_preview)
         else:
-            # 兜底：用户通过"All Files"选择的非 TeX/BibTeX 文件（如 .txt/.md）
+            # 兜底：用户通过"All files"选择的非 TeX/BibTeX 文件（如 .txt/.md）
             # 作为纯文本(other)文档打开。
             document = self.create_other_document()
         document.set_filename(filename)

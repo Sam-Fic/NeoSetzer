@@ -1004,9 +1004,9 @@ class PageBuildSystemView(Adw.PreferencesPage):
     def _autoshow_model():
         '''两条构建路径共用的四档日志弹窗阈值文案。'''
         model = Gtk.StringList()
-        for label in [_('Only When Errors Occur'),
-                      _('On Errors and Warnings'),
-                      _('On Errors, Warnings and Badboxes'),
+        for label in [_('Only when errors occur'),
+                      _('On errors and warnings'),
+                      _('On errors, warnings and badboxes'),
                       _('Never')]:
             model.append(label)
         return model
@@ -1394,7 +1394,7 @@ Projects outside Documents, Downloads or Desktop: open them with File ▸ Open a
         self.option_system_commands = Adw.ComboRow()
         self.option_system_commands.set_title(_('System commands'))
         shell_model = Gtk.StringList()
-        for label in [_('Disable') + ' (' + _('Recommended') + ')',
+        for label in [_('Disable') + ' (' + _('recommended') + ')',
                       _('Enable restricted \\write18{SHELL COMMAND}'),
                       _('Fully enable \\write18{SHELL COMMAND}')]:
             shell_model.append(label)
