@@ -545,7 +545,13 @@ class Preview(Observable):
         if state == 'building_in_progress':
             self._suppress_monitor_for_build = True
             self._clear_external_pdf_debounce()
+            self._external_pdf_tracker.note_build_window_start()
         elif state == 'idle':
+            # 窗口关闭：磁盘上这一版是我们自己的构建写出来的，即便这一轮的
+            # 结果没有被消费（手动 F5 顶掉在途构建、正在看 diff PDF、产物
+            # 加载失败都不会走到 accept_current_file）。不记下这一步，之后
+            # 任何一条监控事件都会拿旧签名比出「PDF changed on disk」。
+            self._external_pdf_tracker.note_build_window_end()
             self._suppress_monitor_for_build = False
 
     def reload_external_pdf(self):

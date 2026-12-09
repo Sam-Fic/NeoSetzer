@@ -67,11 +67,22 @@ class ExternalPdfChangeTracker:
     A caller records the signature only after a successful Poppler load.  A
     later different on-disk signature is therefore reliably distinguishable
     from a monitor event produced by NeoSetzer's own already-loaded build.
+
+    ``CHANGED`` is reserved for versions that NeoSetzer's own build chain did
+    not produce: a version written during a build window is attributed to that
+    build even when its result was never loaded (superseded or stopped build,
+    diff PDF view, failed Poppler load).  The price is that an external write
+    landing inside our own build window is absorbed -- the same trade the event
+    suppression already makes, now applied to the version instead of the event.
     """
 
     def __init__(self, pdf_filename: Optional[str] = None):
         self.pdf_filename: Optional[str] = None
         self._accepted_signature: Optional[PdfSignature] = None
+        self._own_build_signature: Optional[PdfSignature] = None
+        # 一次构建窗口的快照：None 表示当前没有窗口开着。用元组包住签名，
+        # 因为"窗口开始时磁盘上没有 PDF"（快照为 None）也是合法快照值。
+        self._build_window: Optional[tuple] = None
         self.state = ExternalPdfState.CURRENT
         self.set_pdf_filename(pdf_filename)
 
@@ -95,6 +106,8 @@ class ExternalPdfChangeTracker:
             return False
         self.pdf_filename = normalised
         self._accepted_signature = None
+        self._own_build_signature = None
+        self._build_window = None
         self.state = ExternalPdfState.CURRENT
         return True
 
@@ -135,6 +148,38 @@ class ExternalPdfChangeTracker:
         self._accepted_signature = self.get_signature()
         self.state = ExternalPdfState.CURRENT
 
+    def note_build_window_start(self) -> None:
+        """Snapshot the on-disk version when NeoSetzer's own build starts.
+
+        The build window is the interval during which Preview deliberately drops
+        every monitor event as "our compiler's own write".  Remembering how the
+        file looked when that window opened lets its close attribute whatever is
+        on disk to this build -- including the builds whose result Preview never
+        loads (a manual F5 superseding an in-flight build, the diff PDF view, a
+        failed Poppler load), which otherwise leave ``_accepted_signature`` on an
+        older version and turn our own output into a reported external change.
+        """
+
+        self._build_window = (self.get_signature(),)
+
+    def note_build_window_end(self) -> bool:
+        """Attribute the on-disk version to our build if it changed during it.
+
+        One-shot: a second call without a matching start (a stray ``idle`` from
+        stop fallback or zombie-state recovery) must not adopt a version that an
+        external program wrote after the real build window closed.
+        """
+
+        if self._build_window is None:
+            return False
+        signature_at_start = self._build_window[0]
+        self._build_window = None
+        current_signature = self.get_signature()
+        if current_signature is None or current_signature == signature_at_start:
+            return False
+        self._own_build_signature = current_signature
+        return True
+
     def inspect_disk_change(self) -> ExternalPdfState:
         """Update and return the state after a debounced monitor event.
 
@@ -148,7 +193,12 @@ class ExternalPdfChangeTracker:
             if self._accepted_signature is not None:
                 self.state = ExternalPdfState.UNAVAILABLE
             return self.state
-        if self._accepted_signature is not None and current_signature != self._accepted_signature:
+        if self._accepted_signature is None:
+            return self.state
+        if (current_signature == self._accepted_signature
+                or current_signature == self._own_build_signature):
+            self.state = ExternalPdfState.CURRENT
+        else:
             self.state = ExternalPdfState.CHANGED
         return self.state
 
@@ -162,4 +212,6 @@ class ExternalPdfChangeTracker:
 
     def clear(self) -> None:
         self._accepted_signature = None
+        self._own_build_signature = None
+        self._build_window = None
         self.state = ExternalPdfState.CURRENT

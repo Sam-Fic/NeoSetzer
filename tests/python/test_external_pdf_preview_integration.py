@@ -300,6 +300,42 @@ class ExternalPdfPreviewIntegrationTest(unittest.TestCase):
             self.assertFalse(callback())
             self.assertEqual(self.preview._external_pdf_state, ExternalPdfState.CHANGED)
 
+    def test_build_whose_result_is_discarded_does_not_report_its_own_pdf(self):
+        '''手动 F5 顶掉在途构建 / diff 视图 / 产物加载失败：这一轮没人 accept，
+        但磁盘上那一版仍是自家构建写的，不得报「PDF changed on disk」。'''
+        with tempfile.TemporaryDirectory() as directory:
+            target = os.path.join(directory, 'document.pdf')
+            self._write_pdf(target, b'%PDF-1.7 first')
+            self.preview._external_pdf_tracker = ExternalPdfChangeTracker(target)
+            self.preview._external_pdf_tracker.accept_current_file()
+
+            self.preview.on_build_state_change(None, 'building_in_progress')
+            self._write_pdf(target, b'%PDF-1.7 built, result discarded')
+            self.preview.on_build_state_change(None, 'idle')
+
+            self.preview._on_external_pdf_file_changed(None, _File(target), None, object())
+            _delay, callback = _FakeGLib.callbacks[self.preview._external_pdf_debounce_id]
+            self.assertFalse(callback())
+            self.assertEqual(self.preview._external_pdf_state, ExternalPdfState.CURRENT)
+            self.assertEqual(self.notifications, [])
+
+    def test_external_write_during_a_build_is_reported_once_the_window_closes(self):
+        '''窗口关闭之后的外部改动照常提示：归属只认窗口内落盘的那一版。'''
+        with tempfile.TemporaryDirectory() as directory:
+            target = os.path.join(directory, 'document.pdf')
+            self._write_pdf(target, b'%PDF-1.7 first')
+            self.preview._external_pdf_tracker = ExternalPdfChangeTracker(target)
+            self.preview._external_pdf_tracker.accept_current_file()
+
+            self.preview.on_build_state_change(None, 'building_in_progress')
+            self.preview.on_build_state_change(None, 'idle')
+            self._write_pdf(target, b'%PDF-1.7 written by another program')
+
+            self.preview._on_external_pdf_file_changed(None, _File(target), None, object())
+            _delay, callback = _FakeGLib.callbacks[self.preview._external_pdf_debounce_id]
+            self.assertFalse(callback())
+            self.assertEqual(self.preview._external_pdf_state, ExternalPdfState.CHANGED)
+
 
 if __name__ == '__main__':
     unittest.main()

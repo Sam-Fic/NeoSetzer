@@ -99,6 +99,66 @@ class ExternalPdfMonitorTest(unittest.TestCase):
             os.remove(target)
             self.assertEqual(tracker.record_reload_failure(), ExternalPdfState.UNAVAILABLE)
 
+    def test_build_window_write_is_ours_even_without_a_load(self):
+        '''构建窗口内落盘的那一版属于自家构建：结果没被加载也不能报外部更改。'''
+        with tempfile.TemporaryDirectory() as directory:
+            target = os.path.join(directory, 'document.pdf')
+            self._write_pdf(target, b'%PDF-1.7 first')
+            tracker = ExternalPdfChangeTracker(target)
+            tracker.accept_current_file()
+
+            tracker.note_build_window_start()
+            self._write_pdf(target, b'%PDF-1.7 rebuilt but result discarded')
+            self.assertTrue(tracker.note_build_window_end())
+
+            self.assertEqual(tracker.inspect_disk_change(), ExternalPdfState.CURRENT)
+
+    def test_external_write_after_the_build_window_is_still_reported(self):
+        '''窗口关闭之后的真实外部改动不受归属影响，照旧提示。'''
+        with tempfile.TemporaryDirectory() as directory:
+            target = os.path.join(directory, 'document.pdf')
+            self._write_pdf(target, b'%PDF-1.7 first')
+            tracker = ExternalPdfChangeTracker(target)
+            tracker.accept_current_file()
+
+            tracker.note_build_window_start()
+            self._write_pdf(target, b'%PDF-1.7 built')
+            tracker.note_build_window_end()
+            self._write_pdf(target, b'%PDF-1.7 edited elsewhere')
+
+            self.assertEqual(tracker.inspect_disk_change(), ExternalPdfState.CHANGED)
+
+    def test_build_window_attribution_is_one_shot(self):
+        '''没有配对 start 的 idle（停止兜底、僵尸态自愈）不许追认外部版本。'''
+        with tempfile.TemporaryDirectory() as directory:
+            target = os.path.join(directory, 'document.pdf')
+            self._write_pdf(target, b'%PDF-1.7 first')
+            tracker = ExternalPdfChangeTracker(target)
+            tracker.accept_current_file()
+
+            tracker.note_build_window_start()
+            self._write_pdf(target, b'%PDF-1.7 built')
+            self.assertTrue(tracker.note_build_window_end())
+            self.assertFalse(tracker.note_build_window_end())
+
+            self._write_pdf(target, b'%PDF-1.7 edited elsewhere')
+            self.assertFalse(tracker.note_build_window_end())
+            self.assertEqual(tracker.inspect_disk_change(), ExternalPdfState.CHANGED)
+
+    def test_untouched_build_window_does_not_adopt_a_later_external_write(self):
+        '''本轮构建根本没动 PDF（失败构建）：窗口快照不能被后来的外部改动命中。'''
+        with tempfile.TemporaryDirectory() as directory:
+            target = os.path.join(directory, 'document.pdf')
+            self._write_pdf(target, b'%PDF-1.7 first')
+            tracker = ExternalPdfChangeTracker(target)
+            tracker.accept_current_file()
+
+            tracker.note_build_window_start()
+            self.assertFalse(tracker.note_build_window_end())
+            self._write_pdf(target, b'%PDF-1.7 edited elsewhere')
+
+            self.assertEqual(tracker.inspect_disk_change(), ExternalPdfState.CHANGED)
+
 
 if __name__ == '__main__':
     unittest.main()
