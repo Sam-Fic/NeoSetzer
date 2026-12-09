@@ -67,6 +67,27 @@ _READY_CAP_MS = 8000
 _PASTE_SUBMIT_DELAY_MS = 80
 
 
+def sanitize_prompt_for_terminal(text):
+    '''移除会被终端解释成控制序列的字符。
+
+    prompt 里包含源码与构建日志，可能夹带 ESC（例如 ``\x1b[201~``）或其他
+    C0/C1 控制字符。bracketed paste 的结束标记正是 ESC[201~：若原样喂给
+    VTE，恶意文档就能提前结束 paste 并注入按键。这里只保留制表符与换行，
+    其余控制字符替换为空格。
+    '''
+    if not text:
+        return ''
+    cleaned = []
+    for character in text:
+        code = ord(character)
+        if character in '\n\t' or not (
+                code < 0x20 or code == 0x7F or 0x80 <= code <= 0x9F):
+            cleaned.append(character)
+        else:
+            cleaned.append(' ')
+    return ''.join(cleaned)
+
+
 class AgentSession(Observable):
     ''' owns one Vte.Terminal + one Agent CLI child process. '''
 
@@ -318,7 +339,9 @@ class AgentSession(Observable):
         '''bracketed paste 多行注入 + 延迟回车提交。'''
         if self.terminal is None:
             return
-        data = b'\x1b[200~' + prompt.encode('utf-8') + b'\x1b[201~'
+        data = (b'\x1b[200~'
+                + sanitize_prompt_for_terminal(prompt).encode('utf-8')
+                + b'\x1b[201~')
         self.terminal.feed_child(data)
         if self._submit_id is not None:
             GLib.source_remove(self._submit_id)

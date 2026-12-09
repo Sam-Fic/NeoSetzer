@@ -34,6 +34,7 @@ flatpak-spawn --host 包裹。
 复制到剪贴板并返回提示串，由 controller 侧 Toast 展示。
 """
 
+import base64
 import shlex
 import shutil
 import subprocess
@@ -115,8 +116,12 @@ TERMINAL_CHAIN = [
     # === Windows 系 ===
     # Windows Terminal: wt --cwd=<dir> -- <command...>
     ('wt',               {'sep': '--', 'workdir_arg': '--cwd'}),
-    # PowerShell: powershell -Command "cd <dir>; <command>"
-    ('powershell',       {'sep': '-Command', 'workdir_arg': None}),
+    # PowerShell: 不能用 -Command 直接接参数——PowerShell 会把后面的参数
+    # 当命令文本再解析一遍。改为 -EncodedCommand，由
+    # _build_terminal_command 生成 base64(UTF-16LE) 脚本，参数用单引号字面量
+    # 转义，prompt 里的 $ / ` / 引号不会被当作命令执行。
+    ('powershell',       {'sep': None, 'workdir_arg': None,
+                          'encoded_command': True, 'prefix': ['-NoProfile']}),
     # cmd: cmd /c "<command>"（workdir 靠 Popen cwd 继承）
     ('cmd',              {'sep': '/c', 'workdir_arg': None}),
 ]
@@ -243,6 +248,19 @@ def render_template(template, prompt, filename, cwd):
     return out
 
 
+def _powershell_encoded_command(inner_args):
+    '''把 Agent 命令编码成 PowerShell -EncodedCommand 需要的 base64 脚本。
+
+    单引号字符串是 PowerShell 的字面量（$ 与反引号都不展开），内部单引号
+    用两个单引号转义；整体以 & 调用，参数不会再被解析成命令文本。
+    '''
+    def quote(argument):
+        return "'" + str(argument).replace("'", "''") + "'"
+
+    script = '& ' + ' '.join(quote(argument) for argument in inner_args)
+    return base64.b64encode(script.encode('utf-16-le')).decode('ascii')
+
+
 def _build_terminal_command(terminal_path, spec, cwd, inner_args):
     '''组装终端启动命令（不启动），供 _launch_in_terminal / launch_plain_terminal 共用。
 
@@ -285,7 +303,11 @@ def _build_terminal_command(terminal_path, spec, cwd, inner_args):
         else:
             final_cmd.extend([workdir_arg + '=' + cwd])
 
-    if inner_args:
+    if inner_args and spec.get('encoded_command'):
+        # PowerShell 只接受一条已编码的脚本，避免把参数当命令文本解析。
+        final_cmd.append('-EncodedCommand')
+        final_cmd.append(_powershell_encoded_command(inner_args))
+    elif inner_args:
         final_cmd.append(sep)
         final_cmd.extend(inner_args)
 
