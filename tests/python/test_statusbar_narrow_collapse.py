@@ -26,11 +26,15 @@
 4. 每个可省略字段都有 tooltip 给出完整文本（docs/ui-guidelines.md §3.6）；
 5. 状态栏的宽度请求既不由字段内容驱动、也不随折叠状态变化（ShortcutsBar
    记录过的正反馈级联：折叠减少状态栏自然宽度 → 预览侧栏封顶变宽 →
-   编辑列变窄 → 再折叠）。'''
+   编辑列变窄 → 再折叠）；
+6. 拖动宽度时同一字段至多翻转一次，阈值附近 ±1px 抖动不翻转——隐藏字段
+   的宽度取自缓存（measure() 对不可见控件返回 (0, 0)），放宽阈值比收窄
+   阈值再让出一个迟滞带。'''
 
 import builtins
 import os
 import sys
+import time
 import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -59,6 +63,21 @@ def pump(ms=60):
     loop = GLib.MainLoop()
     GLib.timeout_add(ms, loop.quit)
     loop.run()
+
+
+def pump_until(predicate, limit=2500, interval=0.002):
+    '''迭代主循环直到 predicate 为真。
+
+    分配是异步的：固定 sleep 在并行测试/高负载下会早于 do_allocate 返回，
+    断言就会读到旧宽度（实测 218 个用例并行时随机失败）。
+    '''
+    context = GLib.MainContext.default()
+    for _ in range(limit):
+        context.iteration(False)
+        time.sleep(interval)
+        if predicate():
+            return True
+    return False
 
 
 # 一组接近真实文档的字段文本（空标签自然宽度为 0，测不出折叠）。
@@ -96,9 +115,14 @@ class StatusBarNarrowCollapseTest(unittest.TestCase):
         previous_requested = getattr(self, '_requested_width', None)
         previous_actual = self.view.get_width()
         self.view.set_size_request(width, -1)
-        pump(60)
-        pump(60)
         self._requested_width = width
+        self.assertTrue(
+            pump_until(lambda: self.view.get_width() != previous_actual),
+            '状态栏未按请求宽度重新分配（请求 %s，仍为 %s）'
+            % (width, previous_actual))
+        # 折叠改可见性会再排一轮分配，等 reflow 与实际宽度对齐。
+        pump_until(lambda: self.view._last_reflow_width == self.view.get_width(),
+                   limit=300)
         # 折叠判定必须按实际分配宽度做：do_allocate 与 get_width 语义一致
         # （都扣除 CSS margin/padding）。绝对值不钉死——同进程里别的测试
         # 装了全局 style provider 时 padding 会生效，请求宽度要少 36px。
@@ -111,6 +135,61 @@ class StatusBarNarrowCollapseTest(unittest.TestCase):
 
     def _visible_info_labels(self):
         return [label for label in self.view._info_labels if label.get_visible()]
+
+    def _force_width(self, width):
+        '''轻量版 _set_width：拖动模拟要逐像素走几百步，不能每步双 pump。'''
+        self.view.set_size_request(width, -1)
+        pump(10)
+
+    def _visibility_row(self):
+        return [label.get_visible() for label in self.view._collapsible]
+
+    def test_narrowing_sweep_does_not_ping_pong(self):
+        '''连续拖窄时同一字段不得反复出现/消失。
+
+        历史回归（2026-12-10）：measure() 对**不可见**控件返回 (0, 0)，
+        隐藏字段被量成 0 → 「全部字段放得下」成立 → 放回 → 又量到真实宽度
+        → 再隐藏。表现为拖动窗口时每 1~2px 翻转一次的高频闪烁（修复前
+        700→400 一趟翻转 21 次）。'''
+        self._set_width(700)
+        flip_counts = [0] * len(self.view._collapsible)
+        previous = self._visibility_row()
+        for width in range(698, 380, -2):
+            self._force_width(width)
+            row = self._visibility_row()
+            for index, (before, after) in enumerate(zip(row, previous)):
+                if before != after:
+                    flip_counts[index] += 1
+            previous = row
+        self.assertEqual(self.view._last_reflow_width, self.view.get_width(),
+                         '逐像素拖动期间分配路径未覆盖（钩子没跑到）')
+        self.assertTrue(all(count <= 1 for count in flip_counts),
+                        '单调收窄时字段出现/消失多次：%s（每字段至多一次）'
+                        % flip_counts)
+
+    def test_jitter_at_threshold_does_not_flip(self):
+        '''阈值附近 ±1px 抖动不得翻转折叠状态。
+
+        分栏 fraction 取整会让分配宽度在 1~2px 间往返（issue #1 记录过同族
+        现象），没有迟滞带时阈值上的字段逐帧跳动。'''
+        self._set_width(700)
+        threshold = None
+        for width in range(698, 380, -2):
+            self._force_width(width)
+            if not all(self._visibility_row()):
+                threshold = width
+                break
+        self.assertIsNotNone(threshold, '未找到第一个折叠阈值，测试前提不成立')
+
+        flips = 0
+        previous = self._visibility_row()
+        for width in (threshold, threshold - 1, threshold + 1, threshold):
+            self._force_width(width)
+            row = self._visibility_row()
+            flips += sum(before != after for before, after in zip(row, previous))
+            previous = row
+        self.assertEqual(flips, 0,
+                         '阈值 %s 附近 ±1px 抖动导致折叠翻转' % threshold)
 
     def test_wide_width_keeps_every_field_inline(self):
         self._set_width(1200)

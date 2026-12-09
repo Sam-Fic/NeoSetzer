@@ -154,6 +154,28 @@ GTK4 中 widget 一旦 `set_layout_manager(...)`，分配走 layout manager 的
   **扣除 widget 自身 margin 的内容宽度**；`gtk_widget_measure` 的返回值
   **含** widget 自身 margin（overflow 按钮自然宽 40 = 分配 34 + margin_start 6）。
 
+### 3.4 `measure()` 对不可见控件返回 (0, 0)
+
+`Gtk.Widget.measure()` 会跳过 `visible=False` 的控件直接返回 `(0, 0, -1, -1)`，
+不报错、不警告。任何「按当前分配宽度决定隐藏哪些子控件」的自适应逻辑，只要
+在判定**现场**调 `measure()`，就会读到自己刚隐藏掉的那个子控件的 0 宽度：
+
+- 隐藏 → 总量变小 → 「放得下」成立 → 放回 → 又量到真实宽度 → 再隐藏，逐帧
+  ping-pong。表现为拖动窗口/分栏手柄时字段高频闪烁（NeoSetzer 状态栏折叠
+  2026-12-10 回归：单调拖窄 700→400 一趟翻转 21 次，每 1~2px 一次）。
+- 正确做法：**缓存每个子控件最后一次可见时的宽度**，判定只用缓存；当前可见的
+  子控件每轮重量一次刷新缓存。刚放回、还没进缓存的字段要在应用可见性后再迭代
+  一轮（跑到不动点），否则会停在「放得下」的错误状态直到下次宽度变化。
+- 迟滞带与缓存是两件事，都要有：缓存消除**状态依赖**的 ping-pong，迟滞带
+  （放宽阈值比收窄阈值多让若干像素）消除**分配宽度本身抖动**（分栏 fraction
+  取整，见 3.3 与 issue #1）导致的阈值打摆。
+- 同族约束：父容器（Gtk.Box 等）算 min/nat 时同样忽略不可见子控件，所以
+  「隐藏子控件」会改变容器对外的宽度请求。自适应容器必须自己把横向 min/nat
+  钉死（见 3.3 的 `_NoNaturalWidthLayout`），否则宽度反馈环叠加这条会震荡。
+- 先例：状态栏折叠 `_refresh_width_cache` / `_COLLAPSE_HYSTERESIS`
+  （[statusbar_viewgtk.py](../../setzer/document/statusbar/statusbar_viewgtk.py)），
+  回归测试 [test_statusbar_narrow_collapse.py](../../tests/python/test_statusbar_narrow_collapse.py)。
+
 ## 4 文本与绘制
 
 ### 4.1 get_iter_at_line* 返回 (ok, iter) 元组

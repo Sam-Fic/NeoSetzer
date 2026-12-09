@@ -96,6 +96,32 @@ class TestStatusBarMinWidth(unittest.TestCase):
         self.assertGreaterEqual(
             self.body.count('set_ellipsize(Pango.EllipsizeMode.END)'), 3)
 
+    def test_collapsible_widths_come_from_cache(self):
+        '''隐藏字段的宽度必须取自缓存，不能现场 measure。
+
+        measure() 对不可见控件返回 (0, 0)：现场量会让「全部字段放得下」用
+        0 成立 → 放回 → 又量到真实宽度 → 再隐藏，拖动窗口时每 1~2px 翻转
+        一次（2026-12-10 高频闪烁回归，真实 GTK 侧由
+        test_statusbar_narrow_collapse.py 钉住）。'''
+        start = self.body.index('def _refresh_width_cache')
+        end = self.body.index('def _info_total', start)
+        block = self.body[start:end]
+        self.assertIn('if label.get_visible():', block)
+        self.assertIn('self._width_cache[label] = self._measure_natural(label)',
+                      block)
+        self.assertIn('self._width_cache.get(label, 0)', self.body)
+        self.assertNotIn('[self._measure_natural(label) for label in self._info_labels',
+                         self.body)
+
+    def test_collapse_uses_hysteresis_band(self):
+        '''放宽阈值必须比收窄阈值再让出一个迟滞带，否则阈值上的 ±1px 抖动
+        会让字段逐帧跳动；判定也须以当前隐藏集合为起点，迟滞带才有意义。'''
+        self.assertIn('_COLLAPSE_HYSTERESIS', self.body)
+        self.assertIn('+ self._COLLAPSE_HYSTERESIS <= budget', self.body)
+        start = self.body.index('def _compute_hidden')
+        end = self.body.index('def _apply_hidden', start)
+        self.assertIn('hidden = set(self._hidden)', self.body[start:end])
+
     def test_selection_label_ellipsized(self):
         # 选区标签是选中文字时 min 宽度变化的直接来源
         start = self.body.index("self.selection_label = Gtk.Label(label='')")

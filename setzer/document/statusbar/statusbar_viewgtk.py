@@ -72,6 +72,10 @@ class StatusBarView(Gtk.Box):
     # 口径同 ShortcutsBar._OVERFLOW_SAFETY_MARGIN，只是文本字段被省略号兜住，
     # 不需要按钮那种「提前一个档位」的激进收起。
     _COLLAPSE_SAFETY_MARGIN = 16
+    # 迟滞带：放回字段要求比隐藏阈值再宽出这么多像素。拖动窗口/分栏手柄时
+    # 分配宽度会有 ±1~2px 取整抖动（issue #1 记录过同族现象），没有迟滞带
+    # 的话阈值上的字段会逐帧出现/消失。
+    _COLLAPSE_HYSTERESIS = 12
 
     # 折叠档位：宽度不足时按此顺序依次隐藏。排序口径是「与当前文档编辑状态
     # 的关系」——行/列永不隐藏；Labels/Todos 是全文静态统计、Zoom 是全局
@@ -86,6 +90,10 @@ class StatusBarView(Gtk.Box):
         self.set_layout_manager(_StatusbarLayout())
         self._reflow_pending = False
         self._last_reflow_width = None
+        # 字段自然宽度缓存：隐藏字段沿用最后一次可见时的值，见
+        # _refresh_width_cache。
+        self._width_cache = {}
+        self._hidden = set()
 
         # 左侧信息组：行/列、语言、编码、缩进。
         # 用 spacing 而非分隔符点：点在窄窗口下浪费横向空间，spacing 更紧凑。
@@ -147,7 +155,9 @@ class StatusBarView(Gtk.Box):
         self.disk_warning_button.set_child(self.disk_warning_label)
 
         # 构建结果指示：根文档最近一次构建的错误/警告数，纯文字无符号。
-        # 无构建记录时隐藏；flat 按钮承载点击打开构建日志（连接在控制器）。
+        # 无构建记录、或 0 错误 0 警告的干净构建时隐藏（成功由 PDF 换页等
+        # 表达，见 StatusBar.update_build_status_field）；flat 按钮承载点击
+        # 打开构建日志（连接在控制器）。
         self.build_status_button = Gtk.Button()
         self.build_status_button.add_css_class('flat')
         self.build_status_button.set_tooltip_text(_('Show Build Log'))
@@ -199,9 +209,20 @@ class StatusBarView(Gtk.Box):
         # ellipsize 标签的 natural 是全文宽，minimum 是「…」宽。
         return max(minimum, natural)
 
+    def _refresh_width_cache(self):
+        '''记录当前可见字段的自然宽度。
+
+        必须缓存：measure() 对**不可见**控件返回 (0, 0)。隐藏字段若按 0 参与
+        「全部字段是否放得下」的判断，就会被放回；放回后又量到真实宽度而再次
+        隐藏——拖动窗口时每 1~2px 翻转一次，表现为高频闪烁（2026-12-10 回归）。
+        隐藏字段沿用最后一次可见时的宽度，判定结果即与可见性历史无关。'''
+        for label in self._info_labels:
+            if label.get_visible():
+                self._width_cache[label] = self._measure_natural(label)
+
     def _info_total(self, hidden):
         '''给定隐藏集合时，左侧字段组所需的宽度（含字段间距）。'''
-        widths = [self._measure_natural(label) for label in self._info_labels
+        widths = [self._width_cache.get(label, 0) for label in self._info_labels
                   if label not in hidden]
         if not widths:
             return 0
@@ -213,17 +234,40 @@ class StatusBarView(Gtk.Box):
                    for widget in self._fixed_right_items if widget.get_visible())
 
     def _compute_hidden(self, available_width):
-        '''纯计算：返回应隐藏的左侧字段集合。行/列永不返回。'''
+        '''返回应隐藏的左侧字段集合。行/列永不返回。
+
+        以当前隐藏集合为起点（而非空集），迟滞带才有意义：收窄时按
+        _COLLAPSE_SAFETY_MARGIN 判定隐藏，放宽时要再多出
+        _COLLAPSE_HYSTERESIS 才放回，两个阈值之间保持稳定。'''
         if available_width <= 1:
-            return set()
+            return set(self._hidden)
         budget = (available_width - self._right_total()
                   - self._COLLAPSE_SAFETY_MARGIN)
-        hidden = set()
+        hidden = set(self._hidden)
+
+        # 先试着放回：按隐藏的相反顺序（档位表尾部先回），且要求多出迟滞带。
+        for label in reversed(self._collapsible):
+            if label not in hidden:
+                continue
+            candidate = hidden - {label}
+            if self._info_total(candidate) + self._COLLAPSE_HYSTERESIS <= budget:
+                hidden = candidate
+            else:
+                break
+        # 再按需隐藏，直到放得下。
         for label in self._collapsible:
             if self._info_total(hidden) <= budget:
                 break
             hidden.add(label)
         return hidden
+
+    def _apply_hidden(self, hidden):
+        for label in self._collapsible:
+            visible = label not in hidden
+            # 只在真的变化时写，避免重复的 visible notify。
+            if label.get_visible() != visible:
+                label.set_visible(visible)
+        self._hidden = hidden
 
     def reflow_for_width(self, allocated_width):
         '''按实际分配宽度重算折叠状态。每帧分配都会调用，必须幂等。
@@ -231,15 +275,19 @@ class StatusBarView(Gtk.Box):
         宽度未变时直接返回：measure() 要走 Pango 排版，侧栏开合动画期间本
         方法每帧进入一次，重复测量白烧主线程（ShortcutsBar 为此缓存按钮
         宽度，这里用宽度守卫达到同样效果）。文本/可见性变化经
-        request_reflow 显式失效该守卫。'''
+        request_reflow 显式失效该守卫。
+
+        迭代到不动点：刚放回的字段这一轮还没进缓存（上一帧不可见，量到 0），
+        应用可见性后重测一次才知道它其实放不下，需要再收回去。正常一帧内
+        1~2 轮收敛。'''
         if allocated_width == self._last_reflow_width:
             return
-        hidden = self._compute_hidden(allocated_width)
-        for label in self._collapsible:
-            visible = label not in hidden
-            # 只在真的变化时写，避免重复的 visible notify。
-            if label.get_visible() != visible:
-                label.set_visible(visible)
+        for _pass in range(len(self._collapsible) + 1):
+            self._refresh_width_cache()
+            hidden = self._compute_hidden(allocated_width)
+            if hidden == self._hidden:
+                break
+            self._apply_hidden(hidden)
         self._last_reflow_width = allocated_width
 
     def request_reflow(self):
