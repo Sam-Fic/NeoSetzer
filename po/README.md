@@ -49,7 +49,7 @@
 ./po/sync-po.sh --check es
 ```
 
-提交前确认 `./po/sync-po.sh --check` 通过，并在改动可翻译字符串后运行过 `./po/update-pot.sh`：`--check` 不检查 POT 新鲜度，`test_project_manifests.py` 会检查。译文可由人工或大语言模型完成并经过校对，禁用传统机器翻译引擎（Google 翻译、DeepL 等）。
+提交前确认 `./po/sync-po.sh --check` 通过，并在改动可翻译字符串后运行过 `./po/update-pot.sh`：`--check` 不检查 POT 新鲜度，`test_project_manifests.py` 会检查。译文由 AI agent（大语言模型）直接完成，无需额外的人工校对步骤；禁用传统机器翻译引擎（Google 翻译、DeepL 等）。
 
 ## 批量修改译文
 
