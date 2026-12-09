@@ -215,10 +215,16 @@ class MenuRefreshWiringTest(unittest.TestCase):
         self.assertIn('interpreter_info=interpreter_info', source)
         self.assertNotIn('rebuild_document_menu', source)
 
-    def test_static_section_is_mutated_in_place(self):
-        '''静态段用 remove_all() 原地刷新，不换按钮上的模型对象。'''
+    def test_static_section_rebuild_avoids_nested_submenu_duplicates(self):
+        '''静态段每次重建整棵模型并换 popover。
+
+        Gtk.PopoverMenu 的嵌套子菜单页面不会被递归销毁，原地 remove_all()
+        重填会持续报 "duplicate child name in GtkStack" 并残留旧页面。
+        '''
         source = (ROOT / SHORTCUTSBAR_VIEW).read_text(encoding='utf-8')
-        self.assertIn('self._static_model.remove_all()', source)
+        self.assertIn('_refresh_more_menu_model', source)
+        self.assertIn('set_popover(None)', source)
+        self.assertNotIn('self._static_model.remove_all()', source)
 
 
 class DocumentPropertiesConsolidationTest(unittest.TestCase):

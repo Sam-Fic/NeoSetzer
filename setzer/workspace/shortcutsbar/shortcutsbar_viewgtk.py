@@ -161,15 +161,18 @@ class ShortcutsBar(Gtk.Box):
         # 「更多」菜单的两段模型。
         # 第一段 _overflow_model：窄窗时被挤掉的左侧按钮（reflow 动态重建）。
         # 第二段 _static_model：低频插入子菜单（文档切换 / 解释器变更时重建）。
-        # 段模型在这里只是被 append_section 引用，GMenuModel 会把子模型的
-        # items-changed 向上转发，因此原地 remove_all() + 重填就能刷新菜单，
-        # 不需要换掉按钮上的模型对象——换模型正是旧「文档」按钮点了不弹的
-        # 原因（在 popover 已打开时 set_menu_model 会把 popover 拆掉）。
+        # 两段每次重建都换成全新的 Gio.Menu，再由 _refresh_more_menu_model()
+        # 换掉按钮上的整棵模型与 popover：Gtk.PopoverMenu 用 GtkStack 承载
+        # 嵌套子菜单，页面名即菜单标签，原地重填不会递归销毁旧子菜单页面，
+        # 会持续报 "duplicate child name in GtkStack" 并残留旧页面（GTK 已知
+        # 问题）。菜单开着时换模型会把 popover 拆掉、按钮停在按下态，因此
+        # 刷新会推迟到 popover 关闭后执行。
         self._overflow_model = Gio.Menu()
         self._static_model = Gio.Menu()
         self._more_model = Gio.Menu()
         self._more_model.append_section(None, self._overflow_model)
         self._more_model.append_section(None, self._static_model)
+        self._more_menu_refresh_pending = False
 
         # 按钮元信息：icon_name, tooltip, menu_model (仅 MenuButton 有)
         self._button_meta = {}
@@ -400,7 +403,7 @@ class ShortcutsBar(Gtk.Box):
     def _deferred_refresh_overflow_list(self):
         self._menu_refresh_pending = False
         buttons = self._pending_overflow_buttons
-        self._overflow_model.remove_all()
+        overflow_model = Gio.Menu()
         for btn in buttons:
             meta = self._button_meta.get(id(btn))
             if meta is None:
@@ -412,7 +415,7 @@ class ShortcutsBar(Gtk.Box):
             label = meta.get('label', meta['tooltip'])
             menu_model = meta.get('menu_model')
             if menu_model is not None:
-                self._overflow_model.append_submenu(label, menu_model)
+                overflow_model.append_submenu(label, menu_model)
             else:
                 item = Gio.MenuItem.new(label, meta.get('action_name'))
                 target = meta.get('action_target')
@@ -420,7 +423,9 @@ class ShortcutsBar(Gtk.Box):
                     item.set_action_and_target_value(meta['action_name'], target)
                 if icon_name:
                     item.set_icon(Gio.ThemedIcon.new(icon_name))
-                self._overflow_model.append_item(item)
+                overflow_model.append_item(item)
+        self._overflow_model = overflow_model
+        self._refresh_more_menu_model()
         return False
 
     # ------- left button construction helpers -------
@@ -537,29 +542,62 @@ class ShortcutsBar(Gtk.Box):
         被 popover 使用的模型 → popover 被拆、按钮却停在按下态，表现为
         「点了没反应」。现在改成事件驱动：文档切换、解释器变更时重建，
         打开菜单只读模型。
+
+        整段换成全新的 Gio.Menu 而非 remove_all() 原地重填：嵌套子菜单的
+        GtkStack 页面不会被递归销毁，原地重填会重复添加同名页面（见 __init__
+        中的说明）。
         '''
         build_system = getattr(document, 'build_system', None) if document else None
         interpreter_info = None
         if build_system is not None:
             interpreter_info = build_system.describe_interpreter()
 
-        self._static_model.remove_all()
+        self._static_model = Gio.Menu()
         # 非 LaTeX 文档（Typst / BibTeX）没有这些插入的语义：塞进去只会把
         # \begin{...} 之类的命令写进别的格式里。此时静态段留空，控制器同时
         # 把「更多」按钮隐藏（update_buttons），栏上只剩查找与构建日志。
-        if document is not None and not document.is_latex_document():
-            return
+        if document is None or document.is_latex_document():
+            builders = (
+                (_('Document'), DocumentMenu(interpreter_info=interpreter_info)),
+                (_('Beamer'), BeamerMenu()),
+                (_('Text'), TextMenu()),
+                (_('Math'), MathMenu()),
+                (_('Quotes'), QuotesMenu()),
+            )
+            for label, builder in builders:
+                builder.finalize()
+                self._static_model.append_submenu(label, builder.model)
+        self._refresh_more_menu_model()
 
-        builders = (
-            (_('Document'), DocumentMenu(interpreter_info=interpreter_info)),
-            (_('Beamer'), BeamerMenu()),
-            (_('Text'), TextMenu()),
-            (_('Math'), MathMenu()),
-            (_('Quotes'), QuotesMenu()),
-        )
-        for label, builder in builders:
-            builder.finalize()
-            self._static_model.append_submenu(label, builder.model)
+    def _refresh_more_menu_model(self):
+        '''用新的 overflow / static 段重组「更多」模型并换掉 popover。'''
+        self._more_model = Gio.Menu()
+        self._more_model.append_section(None, self._overflow_model)
+        self._more_model.append_section(None, self._static_model)
+
+        popover = self.button_more.get_popover()
+        if popover is not None and popover.get_visible():
+            # 菜单开着时换模型会让 popover 被拆、按钮停在按下态（历史坑位）。
+            self._more_menu_refresh_pending = True
+            return
+        self._apply_more_menu_model()
+
+    def _apply_more_menu_model(self):
+        self._more_menu_refresh_pending = False
+        # 先销毁旧 popover 再设置新模型：让 Gtk.PopoverMenu 连同其嵌套
+        # 子菜单页面一起重建，避免旧页面残留。
+        self.button_more.set_popover(None)
+        self.button_more.set_menu_model(self._more_model)
+        popover = self.button_more.get_popover()
+        if popover is not None:
+            popover.add_css_class('menu')
+            popover.connect('closed', self._on_more_popover_closed)
+        return False
+
+    def _on_more_popover_closed(self, popover):
+        if self._more_menu_refresh_pending:
+            self._more_menu_refresh_pending = False
+            GLib.idle_add(self._apply_more_menu_model)
 
     # ------- right button construction helpers -------
 
