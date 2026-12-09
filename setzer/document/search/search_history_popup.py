@@ -165,9 +165,8 @@ class SearchHistoryPopup(Gtk.Popover):
         delete_btn.update_property(
             [Gtk.AccessibleProperty.LABEL], [_('Remove From History')])
         # suffix 盒子默认纵向 fill，会把按钮拉伸到整行高，悬停背景变成
-        # 高条；valign=CENTER + 正方形 size_request 让悬停区域是方块。
+        # 高条；valign=CENTER 保留 Adwaita 图标按钮的自然尺寸与点击区域。
         delete_btn.set_valign(Gtk.Align.CENTER)
-        delete_btn.set_size_request(34, 34)
         delete_btn.connect('clicked', self._on_delete_clicked, row)
         row.add_suffix(delete_btn)
 

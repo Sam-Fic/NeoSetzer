@@ -70,15 +70,15 @@ class DocumentSwitcher(Observable):
         if main_window.lookup_action('tab-ctx-copy-path') is not None:
             return
 
-        def add_action(name, callback):
-            action = Gio.SimpleAction.new(name, GLib.VariantType('s'))
+        def add_action(name, callback, parameter_type=GLib.VariantType('s')):
+            action = Gio.SimpleAction.new(name, parameter_type)
             action.connect('activate', callback)
             main_window.add_action(action)
 
         add_action('tab-ctx-copy-path', self._on_copy_path)
         add_action('tab-ctx-copy-relative-path', self._on_copy_relative_path)
         add_action('tab-ctx-open-folder', self._on_open_containing_folder)
-        add_action('tab-ctx-close-others', self._on_close_others)
+        add_action('tab-ctx-close-others', self._on_close_others, GLib.VariantType('i'))
 
     def _on_copy_path(self, action, parameter):
         filename = parameter.get_string()
@@ -122,12 +122,42 @@ class DocumentSwitcher(Observable):
         uri_launcher.open_uri(folder_uri)
 
     def _on_close_others(self, action, parameter):
-        keep_filename = parameter.get_string()
+        # 用打开列表索引而不是 filename 标识目标：未命名文档没有文件名，
+        # 旧的空字符串 target 会把“保留此未命名标签”误判成关闭它。
+        index = parameter.get_int32() if parameter is not None else -1
+        documents = self.workspace.open_documents
+        if 0 <= index < len(documents):
+            keep_document = documents[index]
+        else:
+            keep_document = self.workspace.get_active_document()
         to_close = [d for d in list(self.workspace.open_documents)
-                    if d.get_filename() != keep_filename]
-        for document in to_close:
-            if not document.source_buffer.get_modified():
-                self.workspace.remove_document(document)
+                    if d is not keep_document]
+        if not to_close:
+            return
+        # 逐个走统一关闭协议。取消/保存失败时停止后续关闭，不能静默跳过
+        # 脏文档，也不能在用户尚未回答时并发弹出多个确认框。
+        queue = list(to_close)
+
+        def _close_next():
+            while queue and queue[0] not in self.workspace.open_documents:
+                queue.pop(0)
+            if not queue:
+                return
+            document = queue.pop(0)
+            presenter = getattr(self.workspace, 'presenter', None)
+            if presenter is None:
+                self.workspace.actions.close_document(document)
+                _close_next()
+                return
+
+            def _one_finished(closed):
+                # 任一取消/保存失败都停止剩余批量关闭，避免越过用户选择。
+                if closed:
+                    _close_next()
+
+            presenter.request_document_close(document, _one_finished)
+
+        _close_next()
 
     def _build_context_menu(self, document):
         menu = Gio.Menu()
@@ -154,8 +184,12 @@ class DocumentSwitcher(Observable):
 
         section_close = Gio.Menu()
         item_close_others = Gio.MenuItem.new(_('Close Others'), 'win.tab-ctx-close-others')
-        item_close_others.set_action_and_target_value('win.tab-ctx-close-others',
-                                                       GLib.Variant('s', filename or ''))
+        try:
+            keep_index = self.workspace.open_documents.index(document)
+        except ValueError:
+            keep_index = -1
+        item_close_others.set_action_and_target_value(
+            'win.tab-ctx-close-others', GLib.Variant('i', keep_index))
         section_close.append_item(item_close_others)
         menu.append_section(None, section_close)
 
@@ -344,13 +378,10 @@ class DocumentSwitcher(Observable):
     def on_close_button_clicked(self, button):
         row = button.row
         document = row.document
-        # 统一走 workspace.remove_document → WorkspacePresenter.on_document_removed
-        # → Adw.TabView close-page 协议（presenter 里统一做 push_closed_document
-        # + modified 检查 + confirm 对话框）。这里不自行 push/confirm，避免
-        # 与 tab view 关闭链路重复弹框。
+        # 先请求标签关闭协议；未保存确认完成前不能从 workspace 删除文档。
         if document == self.workspace.get_active_document():
             self.view.dialog.close()
-        self.workspace.remove_document(document)
+        self.workspace.actions.close_document(document)
 
     def _on_save_new_document_callback(self, parameters):
         self._show_switcher()

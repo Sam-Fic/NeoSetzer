@@ -48,7 +48,7 @@ class ProjectSearchReplaceDialog:
         # 自建 HeaderBar（docs/ui-guidelines.md 规则#1）：悬浮态 Adw.Dialog 会
         # 自带右上角关闭按钮，必须禁掉，仅保留手动 Cancel 单一关闭入口。
         # 规则#2：文字按钮最多 2 个（Cancel / Apply），Preview 降级为 flat
-        # 图标按钮 + tooltip；Apply 是不可逆的全局替换，用 destructive-action。
+        # 图标按钮 + tooltip；Apply 是普通确认动作，不使用 destructive 强强调。
         headerbar = Adw.HeaderBar()
         headerbar.set_show_end_title_buttons(False)
         headerbar.set_title_widget(Adw.WindowTitle(
@@ -65,14 +65,13 @@ class ProjectSearchReplaceDialog:
         self.preview_button.connect('clicked', self._on_preview)
         headerbar.pack_end(self.preview_button)
         self.apply_button = Gtk.Button.new_with_mnemonic(_('_Apply Replacements'))
-        self.apply_button.add_css_class('destructive-action')
         self.apply_button.connect('clicked', self._on_apply)
         headerbar.pack_end(self.apply_button)
         form = Adw.PreferencesGroup()
         self.search_entry = Adw.EntryRow()
         self.search_entry.set_title(_('Find'))
         self.replace_entry = Adw.EntryRow()
-        self.replace_entry.set_title(_('Replace With'))
+        self.replace_entry.set_title(_('Replace with'))
         form.add(self.search_entry)
         form.add(self.replace_entry)
         self.case_sensitive = Adw.SwitchRow()

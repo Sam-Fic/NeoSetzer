@@ -48,6 +48,7 @@ class InsertTableController:
         self.cell_merges = ()
         self.editing_merge = None
         self._resizing = False
+        self.view.connect('closed', self._on_view_closed)
         self._connect_static_signals()
         self._connect_grid_signals()
 
@@ -96,9 +97,14 @@ class InsertTableController:
         if self.view.cell_entries:
             self.view.cell_entries[0][0].grab_focus()
 
+    def _on_view_closed(self, *_args):
+        self.document = None
+        self.editing_merge = None
+
     def _on_cancel(self, button):
+        document = self.document
         self.view.close()
-        self._restore_editor_focus()
+        self._restore_editor_focus(document)
 
     def _on_paste_data(self, button):
         display = Gdk.Display.get_default()
@@ -361,12 +367,15 @@ class InsertTableController:
         if self.document is None:
             return
         spec = self._get_spec()
+        document = self.document
         if spec.required_packages:
-            self.document.add_packages(spec.required_packages)
-        self.document.insert_symbol_at_cursor(spec.render())
+            document.add_packages(spec.required_packages)
+        document.insert_symbol_at_cursor(spec.render())
         self.view.close()
-        self._restore_editor_focus()
+        self._restore_editor_focus(document)
 
-    def _restore_editor_focus(self):
-        if self.document is not None:
-            self.document.view.source_view.grab_focus()
+    def _restore_editor_focus(self, document=None):
+        if document is None:
+            document = self.document
+        if document is not None:
+            document.view.source_view.grab_focus()

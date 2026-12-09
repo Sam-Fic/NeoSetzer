@@ -15,6 +15,8 @@
 # You should have received a copy of the GNU General Public License
 # along with this program at <http://www.gnu.org/licenses/>
 
+import os.path
+
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
@@ -98,7 +100,7 @@ class InsertImageView(DialogView):
         self.choose_row = Adw.ActionRow()
         self.choose_row.set_title(_('Image File'))
         self.choose_row.set_subtitle(_('No file chosen'))
-        # 图片路径保留头尾；选中后 tooltip 给出完整路径。
+        # 图片完整路径保留头尾；选中后 tooltip 给出完整路径。
         ellipsize_row_subtitle(self.choose_row)
         self.choose_button = Gtk.Button.new_with_mnemonic(_('_Choose…'))
         self.choose_button.set_valign(Gtk.Align.CENTER)
@@ -124,7 +126,7 @@ class InsertImageView(DialogView):
         save_group.set_title(_('Save Location'))
 
         self.filename_row = Adw.EntryRow()
-        self.filename_row.set_title(_('File Name (Without Extension)'))
+        self.filename_row.set_title(_('File name (without extension)'))
         self.filename_row.set_tooltip_text(_('Base name used when saving the image, without .png'))
         save_group.add(self.filename_row)
 
@@ -145,7 +147,7 @@ class InsertImageView(DialogView):
         layout_group.set_title(_('Layout'))
 
         self.placement_row = Adw.ComboRow()
-        self.placement_row.set_title(_('Float Placement'))
+        self.placement_row.set_title(_('Float placement'))
         self.placement_row.set_subtitle(_('For example [ht] — use "H" for forced in-place (needs float package)'))
 
         # 为下拉列表项设置自定义 factory，使每个选项都有完整文字的悬停气泡
@@ -188,7 +190,7 @@ class InsertImageView(DialogView):
         layout_group.add(self.scale_row)
 
         self.width_row = Adw.EntryRow()
-        self.width_row.set_title(_('Width (Optional, Such as 0.8\\textwidth)'))
+        self.width_row.set_title(_('Width (optional, such as 0.8\\textwidth)'))
         layout_group.add(self.width_row)
 
         self.centered_switch = Adw.SwitchRow()
@@ -256,9 +258,15 @@ class InsertImageView(DialogView):
             self.preview.set_paintable(None)
 
     def set_source_file(self, file_path):
-        self.choose_row.set_subtitle(file_path)
-        self.choose_row.set_tooltip_text(file_path)
-        self.choose_button.set_label(_('Change…'))
+        if file_path:
+            # 行内只显示文件名；完整路径放在 tooltip，便于区分同名文件。
+            self.choose_row.set_subtitle(os.path.basename(file_path))
+            self.choose_row.set_tooltip_text(file_path)
+            self.choose_button.set_label(_('Change…'))
+        else:
+            self.choose_row.set_subtitle(_('No file chosen'))
+            self.choose_row.set_tooltip_text(None)
+            self.choose_button.set_label(_('_Choose…'))
         self.insert_button.set_sensitive(self._has_image())
 
     def set_filename(self, name):

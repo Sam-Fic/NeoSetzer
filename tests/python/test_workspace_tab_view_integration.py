@@ -103,6 +103,8 @@ presenter_methods = _extract_methods_from_class(
     '_on_tab_view_close_page',
     '_finish_page',
     '_page_in_view',
+    '_notify_close_result',
+    '_on_close_save_finished',
     '_do_release_sync')
 
 
@@ -326,6 +328,9 @@ class TabViewClosePageGuardTests(unittest.TestCase):
         sentinel._selecting = 0
         sentinel._closing_pages = set()
         sentinel._finished_pages = set()
+        sentinel._close_result_callbacks = {}
+        sentinel._notify_close_result = _bound(
+            presenter_methods['_notify_close_result'], sentinel)
         sentinel._page_to_doc = page_to_doc if page_to_doc is not None else {}
         sentinel.workspace = Mock()
         sentinel.workspace._confirmed_closes = set()
@@ -479,6 +484,56 @@ class TabViewClosePageGuardTests(unittest.TestCase):
             bound(tab_view, page)
             callback = calls[0]
             callback({'response': 0})
+            tab_view.close_page_finish.assert_called_once_with(page, True)
+            sentinel.workspace.remove_document.assert_called_once_with(doc)
+        finally:
+            del ns['DialogLocator']
+
+    def test_modified_document_save_waits_for_successful_save(self):
+        '''Save response must not remove a tab until save actually succeeds.'''
+        ns = presenter_methods['_on_tab_view_close_page'].__globals__
+        confirm_calls = []
+        save_calls = []
+
+        class StubConfirmDialog:
+            def run(self, parameters, callback):
+                confirm_calls.append(callback)
+
+        class StubSaveDialog:
+            def save_named(self, document, callback, arguments):
+                save_calls.append((callback, arguments))
+
+        class StubLocator:
+            @staticmethod
+            def get_dialog(name):
+                if name == 'close_confirmation':
+                    return StubConfirmDialog()
+                return StubSaveDialog()
+
+        ns['DialogLocator'] = StubLocator
+        try:
+            doc = self._mock_document(modified=True, filename='/tmp/a.tex')
+            page = object()
+            sentinel, bound = self._harness(page_to_doc={page: doc})
+            tab_view = Mock()
+            bound(tab_view, page)
+            confirm_calls[0]({'response': 2})
+            sentinel.workspace.remove_document.assert_not_called()
+            tab_view.close_page_finish.assert_not_called()
+
+            save_callback, arguments = save_calls[0]
+            arguments['save_success'] = False
+            save_callback(arguments)
+            sentinel.workspace.remove_document.assert_not_called()
+            tab_view.close_page_finish.assert_called_once_with(page, False)
+
+            # Retry the whole close request and report success this time.
+            tab_view.reset_mock()
+            bound(tab_view, page)
+            confirm_calls[-1]({'response': 2})
+            save_callback, arguments = save_calls[-1]
+            arguments['save_success'] = True
+            save_callback(arguments)
             tab_view.close_page_finish.assert_called_once_with(page, True)
             sentinel.workspace.remove_document.assert_called_once_with(doc)
         finally:

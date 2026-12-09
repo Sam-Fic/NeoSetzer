@@ -102,7 +102,7 @@ class PageView(Gtk.Box):
 
         # Page format -------------------------------------------------------
         self.page_format_combo = Adw.ComboRow()
-        self.page_format_combo.set_title(_('Page Format'))
+        self.page_format_combo.set_title(_('Page format'))
         self.page_format_combo.set_tooltip_text(_(
             'Select the paper size for the document. '
             'US Letter for North America, A4 for most other regions.'))
@@ -130,7 +130,7 @@ class PageView(Gtk.Box):
         # 默认 10pt 即 LaTeX 标准默认字号（报告 #14）；book/letter 常用 12pt，
         # 通过 tooltip 给新手提示，避免意外。
         self.font_size_entry = Adw.SpinRow()
-        self.font_size_entry.set_title(_('Font Size'))
+        self.font_size_entry.set_title(_('Font size'))
         self.font_size_entry.set_adjustment(Gtk.Adjustment(value=10, lower=6, upper=18, step_increment=1))
         self.font_size_entry.set_digits(0)
         self.font_size_entry.set_tooltip_text(_('LaTeX standard default is 10pt; 12pt is common for book and letter. '

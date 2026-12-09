@@ -27,6 +27,7 @@ from pathlib import Path
 import unittest
 from unittest.mock import Mock, patch
 import uuid
+import weakref
 
 from tests.python import conftest_stub
 
@@ -153,6 +154,7 @@ class TestWorkspaceRealtimePersistence(unittest.TestCase):
         self.workspace._persistence_source_id = None
         self.workspace.save_to_disk = Mock(return_value=True)
         self.workspace.open_documents = []
+        self.workspace._confirmed_closes = weakref.WeakSet()
         self.workspace._document_state_handlers = {}
         self.workspace._untitled_content_path = Mock(
             side_effect=lambda uid: f'/unused/{uid}.content')
@@ -410,6 +412,52 @@ class TestWorkspaceRealtimePersistence(unittest.TestCase):
         document.adjustment.emit('value-changed')
         self.assertIs(document._untitled_content_saved, True)
         self.assertEqual(self.glib._sources, {})
+
+    def test_confirmed_close_marker_is_visible_only_during_removal_notification(self):
+        document = DocumentStub()
+        document.controller = Mock()
+        document.shutdown = Mock()
+        document.is_latex_document = Mock(return_value=False)
+        self._add_document(document)
+        self.workspace.root_document = None
+        self.workspace.active_document = None
+        self.workspace.preview_popped_out = False
+        self.workspace._cleanup_untitled_content = Mock()
+        observed = []
+
+        def on_document_removed(workspace, removed_document):
+            observed.append(removed_document in workspace._confirmed_closes)
+
+        def notify(change_code, parameter=None):
+            if change_code == 'document_removed':
+                on_document_removed(self.workspace, parameter)
+
+        self.workspace.add_change_code = Mock(side_effect=notify)
+        with patch.dict(_PERSISTENCE_NAMESPACE,
+                        DocumentSettings=Mock(), LaTeXDB=Mock()):
+            self.workspace.remove_document(document, confirmed=True)
+
+        self.assertEqual(observed, [True])
+        self.assertEqual(len(self.workspace._confirmed_closes), 0)
+
+    def test_confirmed_close_marker_is_discarded_if_observer_raises(self):
+        document = DocumentStub()
+        document.controller = Mock()
+        document.shutdown = Mock()
+        document.is_latex_document = Mock(return_value=False)
+        self._add_document(document)
+        self.workspace.root_document = None
+        self.workspace.active_document = None
+        self.workspace.preview_popped_out = False
+        self.workspace._cleanup_untitled_content = Mock()
+        self.workspace.add_change_code = Mock(side_effect=RuntimeError('observer failed'))
+
+        with patch.dict(_PERSISTENCE_NAMESPACE,
+                        DocumentSettings=Mock(), LaTeXDB=Mock()):
+            with self.assertRaises(RuntimeError):
+                self.workspace.remove_document(document, confirmed=True)
+
+        self.assertEqual(len(self.workspace._confirmed_closes), 0)
 
 
 if __name__ == '__main__':

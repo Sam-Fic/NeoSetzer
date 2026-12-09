@@ -353,46 +353,20 @@ class HamburgerMenu(object):
                 self.workspace.remove_document(d, confirmed=True)
             self.restore_session_cb(session_filename)
         elif response == 2:  # save (单)
-            if document.get_filename() == None:
-                DialogLocator.get_dialog('save_document').run(document, self.restore_session_cb, session_filename)
-            else:
-                if document.save_to_disk():
-                    self.restore_session_cb(session_filename)
-                # 保存失败：不恢复会话，toast 已弹出
+            self._save_before_restore([document], session_filename)
         elif response == 3:  # save_all (批量)
-            # 保存所有有 filename 的；无 filename 的逐个弹 save_document。
-            # save_all_processed 跟踪已提示的 untitled，避免取消时无限循环。
-            for d in list(unsaved_documents):
-                if d.get_filename() is not None:
-                    d.save_to_disk()
-            parameters['save_all_processed'] = set()
-            untitled = [d for d in unsaved_documents if d.get_filename() is None]
-            if untitled:
-                first = untitled[0]
-                parameters['save_all_processed'].add(id(first))
-                self.workspace.set_active_document(first)
-                parameters['unsaved_document'] = first
-                DialogLocator.get_dialog('save_document').run(first, self.restore_session_save_all_cb, parameters)
-            else:
+            self._save_before_restore(unsaved_documents, session_filename)
+
+    def _save_before_restore(self, documents, session_filename):
+        def _on_saved(success):
+            if success:
                 self.restore_session_cb(session_filename)
+        self.workspace.actions._save_documents_sequentially(documents, _on_saved)
 
     def restore_session_save_all_cb(self, parameters):
-        '''save_all 模式下逐个 untitled 文档的 save_document 回调。'''
-        from setzer.dialogs.dialog_locator import DialogLocator
-        unsaved_documents = parameters['documents']
-        session_filename = parameters['session_filename']
-        processed = parameters.get('save_all_processed', set())
-        untitled = [d for d in unsaved_documents
-                    if d.get_filename() is None and id(d) not in processed]
-        if untitled:
-            next_doc = untitled[0]
-            processed.add(id(next_doc))
-            self.workspace.set_active_document(next_doc)
-            parameters['unsaved_document'] = next_doc
-            DialogLocator.get_dialog('save_document').run(next_doc, self.restore_session_save_all_cb, parameters)
-        else:
-            # 所有 untitled 已提示过，继续恢复会话（仍有未保存的会再次弹批量对话框）
-            self.restore_session_cb(session_filename)
+        '''兼容旧回调入口；批量保存现由串行队列驱动。'''
+        if parameters.get('save_success'):
+            self.restore_session_cb(parameters['session_filename'])
 
 
 def ServiceLocator_get_main_window():

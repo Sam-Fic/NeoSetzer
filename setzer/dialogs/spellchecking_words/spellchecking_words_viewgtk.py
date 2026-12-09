@@ -39,7 +39,7 @@ class SpellCheckingWordsPage(Adw.NavigationPage):
             'They are saved to a file and will never be marked as misspelled.'))
 
         self.dictionary_add_entry = Adw.EntryRow()
-        self.dictionary_add_entry.set_title(_('Add a Word'))
+        self.dictionary_add_entry.set_title(_('Add a word'))
         self.dictionary_add_button = Gtk.Button(label=_('Add'))
         self.dictionary_add_button.set_valign(Gtk.Align.CENTER)
         self.dictionary_add_entry.add_suffix(self.dictionary_add_button)

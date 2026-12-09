@@ -132,7 +132,12 @@ class HelpPanelView(Gtk.Box):
         a11y.label_toggle_group(self.mode_switch)
         self.mode_switch.set_active(3)
 
-        self.append(self.toolbar)
+        # 工具栏包进 Gtk.WindowHandle：侧栏顶部不是窗口标题栏，否则整条
+        # 工具栏不可拖动窗口（issue #15）。空白处可拖动 / 双击最大化，
+        # 按钮等子控件仍照常接收点击。
+        self.toolbar_handle = Gtk.WindowHandle()
+        self.toolbar_handle.set_child(self.toolbar)
+        self.append(self.toolbar_handle)
 
         # Search page: a single Adw.Clamp wraps the vertical search content,
         # giving native bounded/centered width. The entry sits at the top,
@@ -296,7 +301,7 @@ class HelpPanelView(Gtk.Box):
         # 不用 Gtk.Stack 叠放 content/search 两页：Stack 会把两页重叠，
         # content 页（WebView + preview-card/overflow:hidden）绘制时覆盖并
         # 裁切 search 页边缘（表现为列表两侧被切）。改为互斥可见的两个容器
-        # 挂在同一个内容容器上，search 页（红卡片）不再被 content 页遮挡。
+        # 挂在同一个内容容器上，搜索结果卡片不再被 content 页遮挡。
         self.content.set_vexpand(True)
         self.search_content_box.set_vexpand(True)
         self.content_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)

@@ -117,6 +117,7 @@ class InsertSnippetDialog(DialogView):
         self.search_entry.grab_focus()
 
     def on_closed(self, dialog):
+        self.document = None
         if self._previous_focus is not None:
             self._previous_focus.grab_focus()
         self._previous_focus = None

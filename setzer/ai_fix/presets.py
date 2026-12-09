@@ -192,7 +192,7 @@ def annotation_preset_instruction(presets, name):
 
 
 # Git「AI 提交」预制提示词：面向模型用英文（与批注 / 构建修复一致）。
-# 语义：只允许提交列出的文件，可按逻辑分组拆成多个提交；不推送、不改代码。
+# staged_only=True 时只能提交现有 index；smart commit 才允许暂存列出的路径。
 GIT_COMMIT_PROMPT = '''You are working in the git repository at {cwd}.
 
 Commit the changes in the following files (this is the allowed scope):
@@ -201,13 +201,35 @@ Commit the changes in the following files (this is the allowed scope):
 
 Instructions:
 1. Inspect the changes with `git status` and `git diff --cached`.
+2. Review the staged diff and create the requested commit(s) without
+   changing the index. If several commits are truly required, only an
+   already separated index may be committed independently; never split
+   hunks by resetting or re-staging files.
+3. Commit only content that is already staged. Do not run `git add`,
+   `git commit -a`, `git restore`, `git reset`, or any command that stages
+   unstaged edits or changes the work tree. Never commit, revert, modify or
+   discard any unlisted file.
+4. Write commit messages in the imperative mood: a short subject line and,
+   when useful, a body explaining why.
+5. Do not push.
+6. When done, reply with a one-line summary for each commit you created.
+'''
+
+GIT_COMMIT_ALL_PROMPT = '''You are working in the git repository at {cwd}.
+
+Commit the changes in the following files (this is the allowed scope):
+
+{files}
+
+Instructions:
+1. Inspect the changes with `git status`, `git diff` and `git diff --cached`.
 2. Group the changes into logically coherent commits. If the listed files
    contain unrelated changes, split them into multiple commits; never split
    one logical change across commits.
 3. Stage and commit only paths from the list above. Never stage, commit,
    revert, modify or discard any other file.
-4. If a listed file has unstaged edits, you may run `git add -- <path>` for
-   that listed path to include its current content.
+4. If a listed file has unstaged edits, you may run `git add -A -- <path>`
+   for that listed path to include its current content.
 5. Write commit messages in the imperative mood: a short subject line and,
    when useful, a body explaining why.
 6. Do not push.
@@ -215,10 +237,14 @@ Instructions:
 '''
 
 
-def build_git_commit_prompt(files, message_hint=None, cwd=None):
-    '''组装 AI 提交提示词：勾选文件清单 + 可选的用户草稿信息。'''
+def build_git_commit_prompt(files, message_hint=None, cwd=None, staged_only=True):
+    '''组装 AI 提交提示词：文件清单 + 可选用户草稿。
+
+    默认保护现有 index（只提交暂存块）；仅 smart commit 在调用方确认
+    index 原本为空时传入 staged_only=False。'''
     paths = '\n'.join('- ' + path for path in (files or []))
-    prompt = GIT_COMMIT_PROMPT.format(cwd=cwd or '', files=paths)
+    template = GIT_COMMIT_PROMPT if staged_only else GIT_COMMIT_ALL_PROMPT
+    prompt = template.format(cwd=cwd or '', files=paths)
     hint = (message_hint or '').strip()
     if hint:
         prompt += ('\nThe user drafted this commit message; use it as guidance '

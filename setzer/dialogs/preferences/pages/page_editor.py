@@ -402,6 +402,8 @@ class PageEditor(object):
         '''总开关关闭后，间隔控件不应继续表现为可生效。'''
         enabled = self.view.option_auto_save_enabled.get_active()
         self.view.auto_save_delay_row.set_sensitive(enabled)
+        self.view.auto_save_delay_row.set_tooltip_text(
+            None if enabled else _('Auto Save is turned off'))
 
     def _sync_git_sub_sensitivity(self):
         '''Git 总开关关闭时两个子开关置灰并写明原因（HIG：禁用要解释为什么）。'''
@@ -908,7 +910,7 @@ class PageEditorView(Adw.PreferencesPage):
         group_font.add(self.font_chooser_row)
 
         self.line_spacing_spin = Adw.SpinRow()
-        self.line_spacing_spin.set_title(_('Line Spacing'))
+        self.line_spacing_spin.set_title(_('Line spacing'))
         self.line_spacing_spin.set_subtitle(_('Extra vertical space between lines in pixels'))
         adjustment_line_spacing = Gtk.Adjustment(value=0, lower=0, upper=12, step_increment=1)
         self.line_spacing_spin.set_adjustment(adjustment_line_spacing)
@@ -924,7 +926,7 @@ class PageEditorView(Adw.PreferencesPage):
         group_tab_stops.add(self.option_spaces_instead_of_tabs)
 
         self.tab_width_row = Adw.SpinRow()
-        self.tab_width_row.set_title(_('Tab Width'))
+        self.tab_width_row.set_title(_('Tab width'))
         adjustment = Gtk.Adjustment(value=1, lower=1, upper=8, step_increment=1)
         self.tab_width_row.set_adjustment(adjustment)
         # tab_width 同时决定已有 tab 字符的显示宽度与按 Tab 插入的缩进宽度
@@ -941,7 +943,7 @@ class PageEditorView(Adw.PreferencesPage):
         self.add(group_undo)
 
         self.max_undo_levels_row = Adw.SpinRow()
-        self.max_undo_levels_row.set_title(_('Maximum Undo Depth'))
+        self.max_undo_levels_row.set_title(_('Maximum undo depth'))
         # 首句与标题复述，只留补充信息（0 的含义 + 内存考量，原 tooltip 并入）。
         self.max_undo_levels_row.set_subtitle(_(
             '0 = unlimited. Lower values save memory for very large documents.'))
@@ -966,7 +968,7 @@ class PageEditorView(Adw.PreferencesPage):
         group_display.add(self.option_show_right_margin)
 
         self.right_margin_position_row = Adw.SpinRow()
-        self.right_margin_position_row.set_title(_('Right Margin Column'))
+        self.right_margin_position_row.set_title(_('Right margin column'))
         # 80 列惯例原在 tooltip（不可发现），上提为常显副标题。
         self.right_margin_position_row.set_subtitle(
             _('LaTeX documents are typically kept within 80 columns'))
@@ -1025,7 +1027,7 @@ class PageEditorView(Adw.PreferencesPage):
 
         self.search_scope_values = ('never', 'always', 'multiline')
         self.option_auto_find_in_selection = Adw.ComboRow()
-        self.option_auto_find_in_selection.set_title(_('Search in Selection'))
+        self.option_auto_find_in_selection.set_title(_('Search in selection'))
         self.option_auto_find_in_selection.set_subtitle(
             _('Limit find to the selected text'))
         self.option_auto_find_in_selection.set_model(Gtk.StringList.new([
@@ -1065,7 +1067,7 @@ class PageEditorView(Adw.PreferencesPage):
         group_figure_preview.add(self.option_tikz_live_preview)
 
         self.tikz_preview_delay_row = Adw.SpinRow()
-        self.tikz_preview_delay_row.set_title(_('Delay Before Compiling (Seconds)'))
+        self.tikz_preview_delay_row.set_title(_('Delay before compiling (seconds)'))
         self.tikz_preview_delay_row.set_subtitle(_('Wait time after the last keystroke'))
         adjustment_tikz_delay = Gtk.Adjustment(value=0.6, lower=0.3, upper=10.0, step_increment=0.1)
         self.tikz_preview_delay_row.set_adjustment(adjustment_tikz_delay)
@@ -1143,7 +1145,7 @@ class PageEditorView(Adw.PreferencesPage):
         group_auto_save.add(self.option_auto_save_enabled)
 
         self.auto_save_delay_row = Adw.SpinRow()
-        self.auto_save_delay_row.set_title(_('Auto Save Interval (Seconds)'))
+        self.auto_save_delay_row.set_title(_('Auto save interval (seconds)'))
         adjustment_auto_save = Gtk.Adjustment(value=60, lower=10, upper=600, step_increment=5)
         self.auto_save_delay_row.set_adjustment(adjustment_auto_save)
         group_auto_save.add(self.auto_save_delay_row)
@@ -1194,7 +1196,7 @@ class PageEditorView(Adw.PreferencesPage):
         self.add(group_new_doc)
 
         self.option_default_encoding = Adw.ComboRow()
-        self.option_default_encoding.set_title(_('Default Encoding'))
+        self.option_default_encoding.set_title(_('Default encoding'))
         # "Default" 已暗示用于新建文档，删复述副标题；推荐值上提为常显副标题。
         self.option_default_encoding.set_subtitle(
             _('UTF-8 is the recommended choice for cross-platform collaboration'))
@@ -1208,7 +1210,7 @@ class PageEditorView(Adw.PreferencesPage):
         group_new_doc.add(self.option_default_encoding)
 
         self.option_default_line_ending = Adw.ComboRow()
-        self.option_default_line_ending.set_title(_('Default Line Ending'))
+        self.option_default_line_ending.set_title(_('Default line ending'))
         line_ending_list = Gtk.StringList.new([
             _('LF (Unix)'),
             _('CRLF (Windows)'),
@@ -1317,5 +1319,4 @@ class PageEditorView(Adw.PreferencesPage):
 
         self.reset_button = Gtk.Button(label=_('Reset to Defaults'))
         self.reset_button.set_halign(Gtk.Align.END)
-        self.reset_button.add_css_class('destructive-action')
         group_reset.add(self.reset_button)

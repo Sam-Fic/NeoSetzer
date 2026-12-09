@@ -52,7 +52,9 @@ def create_recent_document_row(filename, show_metadata=True):
     info_box.set_valign(Gtk.Align.CENTER)
 
     modified_image = Gtk.Image(icon_name='document-revert-symbolic')
-    modified_image.set_tooltip_text(_('Changed on Disk Since Last Opened'))
+    modified_tooltip = _('Changed on Disk Since Last Opened')
+    modified_image.set_tooltip_text(modified_tooltip)
+    a11y.label_widget(modified_image, modified_tooltip)
     modified_image.set_visible(False)
     modified_image.add_css_class('dimmed')
     if show_metadata:
@@ -145,15 +147,11 @@ def _disable_status_page_internal_scrolling(status):
         child = child.get_next_sibling()
 
 
-def _create_pill_button(icon_name, label, accessible_label=None):
-    '''Create a standard Adwaita pill button with shrinkable content.'''
-    content = Adw.ButtonContent()
-    content.set_icon_name(icon_name)
-    content.set_label(label)
-    content.set_can_shrink(True)
-
-    button = Gtk.Button()
-    button.set_child(content)
+def _create_pill_button(label, accessible_label=None):
+    '''Create a text-only Adwaita pill button for the welcome actions.'''
+    # HIG: outside header bars, ordinary buttons contain either an icon or a
+    # label, not both. The visible label already identifies these actions.
+    button = Gtk.Button(label=label)
     button.set_hexpand(True)
     # 可见文案保持短小以免被胶囊宽度挤成省略号；完整含义交给
     # tooltip 与无障碍名称。
@@ -262,13 +260,11 @@ def WelcomeScreenView():
     primary_box.set_hexpand(True)
     actions_box.append(primary_box)
 
-    open_button = _create_pill_button(
-        'document-open-symbolic', _('Open'), _('Open a Document'))
+    open_button = _create_pill_button(_('Open'), _('Open a Document'))
     open_button.set_action_name('win.open-document-dialog')
     primary_box.append(open_button)
 
-    new_latex_button = _create_pill_button(
-        'document-new-symbolic', _('New LaTeX'), _('New LaTeX Document'))
+    new_latex_button = _create_pill_button(_('New LaTeX'), _('New LaTeX Document'))
     new_latex_button.set_action_name('win.new-latex-document')
     primary_box.append(new_latex_button)
 
@@ -305,7 +301,6 @@ def WelcomeScreenView():
 
     recent_clear_button = Gtk.Button(label=_('Clear All'))
     recent_clear_button.set_valign(Gtk.Align.CENTER)
-    recent_clear_button.add_css_class('destructive-action')
     recent_clear_button.set_action_name('win.clear-recent-documents')
     recent_header.append(recent_clear_button)
 

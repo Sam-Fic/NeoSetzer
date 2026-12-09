@@ -87,6 +87,10 @@ class DataProvider(Observable):
 
     def on_document_removed(self, workspace, document=None):
         self._sync_document_subscriptions()
+        # 最后一个文档关闭时没有 new_active_document(None)。先同步释放
+        # 当前文档的 is_root/cursor 连接及缓存，再调度空状态刷新。
+        if workspace.get_active_document() is None:
+            self.set_document()
         self._schedule_update_data()
 
     def on_new_active_document(self, workspace, document=None):
@@ -136,6 +140,17 @@ class DataProvider(Observable):
             if self.document != None:
                 self.document.connect('is_root_changed', self.on_is_root_changed)
                 self.document.connect('cursor_position_changed', self.on_cursor_position_changed)
+            else:
+                # update_data 在 None 时提前返回，旧的 include/file 缓存必须
+                # 在这里显式释放，否则仍会通过 dict/list 持有已关闭 Document。
+                self.integrated_includes.clear()
+                self._includes_cache = list()
+                self._files_cache = {
+                    'main': {'filename': None, 'document': None},
+                    'includes': list(),
+                    'bibliographies': list(),
+                }
+                self._offline_files_cache = None
             # 通知文档结构页文档已变更（包括 None）。
             self.add_change_code('document_changed', self.document)
             # update_data（触发四个 section 的 clear_rows + 重建 Adw.ActionRow）
@@ -145,10 +160,11 @@ class DataProvider(Observable):
             self._schedule_update_data()
 
     def update_data(self, *params):
-        if self.document == None: return
-
-        self.update_integrated_includes()
-        self.update_files_cache()
+        if self.document is not None:
+            self.update_integrated_includes()
+            self.update_files_cache()
+        # None 也要通知一次：各 section 的 rows/models 仍可能持有上一份
+        # Document。仅显示统一的无文档状态页不会自动清空这些隐藏列表。
         self.add_change_code('data_updated')
 
     def update_integrated_includes(self):

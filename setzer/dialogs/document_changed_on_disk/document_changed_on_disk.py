@@ -30,7 +30,10 @@ class DocumentChangedOnDiskDialog(object):
         self.callback = None
 
     def run(self, parameters, callback):
-        if parameters['document'] == None: return
+        if parameters['document'] is None:
+            self.parameters = None
+            self.callback = None
+            return
 
         self.parameters = parameters
         self.callback = callback
@@ -50,4 +53,9 @@ class DocumentChangedOnDiskDialog(object):
 
     def dialog_process_response(self, dialog, result):
         response_id = dialog.choose_finish(result)
-        self.callback(response_id == 'reload')
+        callback = self.callback
+        # parameters 同时持有 Document；响应后不能继续留在进程级单例里。
+        self.parameters = None
+        self.callback = None
+        if callback is not None:
+            callback(response_id == 'reload')

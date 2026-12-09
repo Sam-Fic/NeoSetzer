@@ -321,7 +321,7 @@ class LetterSettingsPageView(PageView):
         self.option_backaddress.set_tooltip_text(_(
             'Show the sender address above the recipient address field'))
         self.backaddress_entry = Adw.EntryRow()
-        self.backaddress_entry.set_title(_('Return Address Text'))
+        self.backaddress_entry.set_title(_('Return address text'))
         self.backaddress_entry.set_tooltip_text(_(
             'Text used for the return address. Leave empty to use the sender block.'))
         self.option_foldmarks = Adw.SwitchRow()

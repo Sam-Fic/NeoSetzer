@@ -384,8 +384,6 @@ class FilesSectionView(sidebar_list_view.SidebarListView):
         if document is None:
             return
         workspace = self.model.data_provider.workspace
-        # 统一走 workspace.remove_document → WorkspacePresenter.on_document_removed
-        # → Adw.TabView close-page 协议（在 presenter 里统一做
-        # push_closed_document + modified 检查 + confirm 对话框）。这里不
-        # 再自行 push/confirm，避免与 tab view 关闭链路重复弹框。
-        workspace.remove_document(document)
+        # 统一走 Actions.close_document → TabView close-page 协议，
+        # 未保存确认和保存成功后的移除都由 presenter 串行处理。
+        workspace.actions.close_document(document)

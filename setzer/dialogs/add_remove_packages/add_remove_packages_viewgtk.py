@@ -93,7 +93,6 @@ class AddRemovePackagesDialogView(DialogView):
         self.remove_group.add(self.remove_scrolled_window)
 
         self.remove_button = Gtk.Button(label=_('Remove Package'))
-        self.remove_button.add_css_class('destructive-action')
         self.remove_button.set_halign(Gtk.Align.END)
         self.remove_group.add(self.remove_button)
 

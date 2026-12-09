@@ -87,17 +87,35 @@ class ProjectSearchReplace:
             text = _read_project_text(filename)
             if text is None:
                 continue
+            # 匹配位置单调递增。换行计数和行首查找只扫描相邻匹配之间的
+            # 区间；若每个结果都从文件开头统计，大量匹配时会形成 O(M·N)。
+            line = 1
+            line_start = 0
+            line_end = text.find('\n')
+            previous_match_start = 0
             for match in _nonempty_matches(pattern, text):
-                line = text.count('\n', 0, match.start()) + 1
-                line_start = text.rfind('\n', 0, match.start()) + 1
-                preview_start = max(line_start, match.start() - 48)
-                preview_end = text.find('\n', match.end())
+                match_start = match.start()
+                newlines = text.count('\n', previous_match_start, match_start)
+                if newlines:
+                    line += newlines
+                    last_newline = text.rfind(
+                        '\n', previous_match_start, match_start)
+                    line_start = last_newline + 1
+                    line_end = text.find('\n', line_start)
+                preview_start = max(line_start, match_start - 48)
+                # 同一行上的多个匹配复用行尾。跨行匹配之后仍从 match.end()
+                # 向后查找，保持原有预览范围不变。
+                if line_end != -1 and match.end() <= line_end:
+                    preview_end = line_end
+                else:
+                    preview_end = text.find('\n', match.end())
                 if preview_end == -1:
                     preview_end = min(len(text), match.end() + 48)
                 preview = text[preview_start:preview_end].replace('\t', '    ')
                 matches.append(SearchMatch(
-                    filename, match.start(), match.end(), line,
-                    match.start() - line_start, match.group(0), preview))
+                    filename, match_start, match.end(), line,
+                    match_start - line_start, match.group(0), preview))
+                previous_match_start = match_start
                 if len(matches) >= maximum_matches:
                     return tuple(matches)
         return tuple(matches)

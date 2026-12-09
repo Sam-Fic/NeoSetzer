@@ -92,7 +92,12 @@ class GitPageView(Gtk.Box):
         self.switch_group.set_hexpand(True)
         self.toolbar.append(self.switch_group)
 
-        self.append(self.toolbar)
+        # 工具栏包进 Gtk.WindowHandle：侧栏顶部不是窗口标题栏，否则整条
+        # 工具栏不可拖动窗口（issue #15）。空白处可拖动 / 双击最大化，
+        # 按钮等子控件仍照常接收点击。
+        self.toolbar_handle = Gtk.WindowHandle()
+        self.toolbar_handle.set_child(self.toolbar)
+        self.append(self.toolbar_handle)
 
         # ---- 内容：GitSectionView（vexpand 链路见模块 docstring）----
         content_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)

@@ -24,6 +24,7 @@ import os.path
 import threading
 import time
 import uuid
+import weakref
 
 from setzer.document.document import Document
 from setzer.document.magic_comments import (
@@ -99,12 +100,20 @@ class Workspace(Observable):
         self._recent_loaded = False
 
         self.active_document = None
+        # VS Code 风格最近使用标签栈：越靠后越近。普通激活立即更新；
+        # Ctrl+Tab 循环期间只移动活动指针，不逐项改写历史，松开 Ctrl 后
+        # 由 confirm_document_switch() 一次性提交最终顺序。
+        self._document_mru = []
+        self._document_switch_cycling = False
+        self._document_switch_direction = 0
 
         # 已确认关闭的文档集合：程序批量关闭路径（如 hamburger 会话恢复
         # 的 discard_all / 单文档 discard）已让用户确认过，调 remove_document
         # 时传 confirmed=True 标记，WorkspacePresenter 的 close-page handler
         # 见到会直接移除而不再弹 confirm 对话框，避免重复确认。
-        self._confirmed_closes = set()
+        # 正常在 document_removed 通知结束后立即 discard；WeakSet 再兜底，
+        # 防止异常/重入路径遗留强引用导致整份 Document 无法回收。
+        self._confirmed_closes = weakref.WeakSet()
 
         self.recently_opened_session_files = dict()
         self.session_file_opened = None
@@ -274,10 +283,79 @@ class Workspace(Observable):
                 self.set_active_document(document)
             return document
 
+    def switch_document_mru(self, direction=1):
+        '''Ctrl+Tab / Ctrl+Shift+Tab：在最近使用栈中循环。
+
+        direction=1 向更早使用的文档移动，-1 反向。第一次按键冻结当前
+        MRU，后续重复键沿同一顺序移动；普通标签点击会结束循环并提交。
+        '''
+        mru = getattr(self, '_document_mru', ())
+        documents = [d for d in mru if d in self.open_documents]
+        # 兼容会话恢复或测试直接设置 active_document 的情况。
+        for document in self.open_documents:
+            if document not in documents:
+                documents.insert(0, document)
+        if len(documents) < 2:
+            return
+        active = self.active_document
+        if active not in documents:
+            active = documents[-1]
+        if not getattr(self, '_document_switch_cycling', False):
+            self._document_switch_cycling = True
+            self._document_switch_direction = 1 if direction >= 0 else -1
+            self._document_switch_base = list(documents)
+            try:
+                index = documents.index(active)
+            except ValueError:
+                index = len(documents) - 1
+            self._document_switch_index = index
+        else:
+            step = 1 if direction >= 0 else -1
+            if step != self._document_switch_direction:
+                # 反向键视为从当前位置反向，不重置基准栈。
+                self._document_switch_direction = step
+            self._document_switch_index = getattr(
+                self, '_document_switch_index', documents.index(active))
+        base = getattr(self, '_document_switch_base', documents)
+        step = self._document_switch_direction
+        # MRU 按“旧 → 新”存储：正向(+1)向旧移动，索引递减；
+        # 反向(-1)向新移动，索引递增。
+        self._document_switch_index = (
+            self._document_switch_index - step) % len(base)
+        target = base[self._document_switch_index]
+        if target is not active:
+            self.set_active_document(target, _mru_cycle=True)
+
+    def confirm_document_switch(self):
+        '''Ctrl 释放或用户进行普通导航后，提交循环结束时的 MRU。'''
+        if not getattr(self, '_document_switch_cycling', False):
+            return
+        active = self.active_document
+        self._document_switch_cycling = False
+        self._document_switch_direction = 0
+        self._document_mru = [
+            d for d in getattr(self, '_document_mru', ())
+            if d in self.open_documents]
+        if active in self._document_mru:
+            self._document_mru.remove(active)
+        if active is not None:
+            self._document_mru.append(active)
+
+    def _note_document_activated(self, document, mru_cycle=False):
+        if mru_cycle and getattr(self, '_document_switch_cycling', False):
+            return
+        if getattr(self, '_document_switch_cycling', False):
+            self.confirm_document_switch()
+        if not hasattr(self, '_document_mru'):
+            self._document_mru = []
+        if document in self._document_mru:
+            self._document_mru.remove(document)
+        if document is not None:
+            self._document_mru.append(document)
+
     def switch_to_earliest_open_document(self):
-        document = self.get_earliest_active_document()
-        if document != None:
-            self.set_active_document(document)
+        # 保留旧 API 名称；新快捷键使用 switch_document_mru。
+        self.switch_document_mru(1)
 
     def jump_to_synctex_position(self, document, position):
         '''反查落点统一入口：同文件直接定位；被 include 的子文件打开后定位。
@@ -405,8 +483,6 @@ class Workspace(Observable):
         filename = document.get_filename()
         if filename is not None:
             self.update_recently_opened_document(filename)
-        if confirmed:
-            self._confirmed_closes.add(document)
         self._unwatch_document_state(document)
         if document == self.root_document:
             self.unset_root_document()
@@ -450,6 +526,9 @@ class Workspace(Observable):
                     doc_preview.page_renderer.shutdown()
                 except Exception as e:
                     print(f'Warning: document.preview.page_renderer.shutdown() failed: {e}')
+        self._document_mru = [d for d in self._document_mru if d is not document]
+        if getattr(self, '_document_switch_cycling', False):
+            self.confirm_document_switch()
         self._compact_annotation_numbers()
         if self.active_document == document:
             candidate = self.get_last_active_document()
@@ -459,7 +538,15 @@ class Workspace(Observable):
                 self.set_active_document(candidate)
         # 清理未命名文档的临时内容文件
         self._cleanup_untitled_content(document)
-        self.add_change_code('document_removed', document)
+        # 确认标记只服务于 document_removed 的同步观察者：presenter 据此
+        # 跳过未保存修改对话框。通知结束后立即丢弃，不能留在集合里强引用
+        # 已关闭文档；page 映射先于 close-page 删除的路径不会再消费它。
+        if confirmed:
+            self._confirmed_closes.add(document)
+        try:
+            self.add_change_code('document_removed', document)
+        finally:
+            self._confirmed_closes.discard(document)
         self.add_change_code('ai_annotations_changed', document)
         # 文档列表已变，刷新 LaTeXDB（事件驱动，替代原 3 秒轮询）。
         # 去抖：连续关闭多个文档时合并为一次刷新。
@@ -642,7 +729,7 @@ class Workspace(Observable):
     def get_active_document(self):
         return self.active_document
 
-    def set_active_document(self, document):
+    def set_active_document(self, document, _mru_cycle=False):
         # 同一文档内跳转（如 Document Structure 点击）时，避免无谓发射
         # new_inactive_document / new_active_document 信号，防止 loading
         # spinner 全屏 overlay 显示/隐藏造成界面闪烁。
@@ -680,18 +767,25 @@ class Workspace(Observable):
 
         if self.active_document != None:
             self.active_document.set_last_activated(time.time())
+            self._note_document_activated(document, _mru_cycle)
             self.add_change_code('new_active_document', document)
-            self.set_build_log()
+        elif self._document_switch_cycling:
+            self.confirm_document_switch()
+        # None 也必须同步给 build_log：否则最后一个文档关闭后，它会继续
+        # 持有旧 BuildSystem、日志 items 和信号连接。
+        self.set_build_log()
         self.schedule_persistence()
 
     def set_build_log(self):
         document = self.get_root_or_active_buildable_document()
-        if document != None and hasattr(self, 'build_log'):
+        if hasattr(self, 'build_log'):
             self.build_log.set_document(document)
 
     def get_last_active_document(self):
-        # max/min 是 O(n)，sorted 是 O(n log n)。仅取极值时无需排序。
-        # 这两个方法在文档切换、关闭时被调用，文档数多时差异明显。
+        # 优先使用显式 MRU 栈；会话恢复/旧测试尚未建栈时回退到时间戳。
+        for document in reversed(getattr(self, '_document_mru', ())):
+            if document in self.open_documents:
+                return document
         try:
             return max(self.open_documents, key=lambda val: val.last_activated)
         except ValueError:
@@ -1740,8 +1834,17 @@ class Workspace(Observable):
         return self.preview_popped_out
 
     def is_preview_presentation(self):
-        '''是否处于全窗口 PDF 预览演示（会话级，不持久化）。'''
+        '''是否处于主窗口的全窗口 PDF 预览演示（会话级，不持久化）。'''
         return self.preview_presentation
+
+    def is_preview_fullscreen(self):
+        '''独立 PDF 窗口是否处于系统全屏。
+
+        与 preview_presentation 分开：后者是主窗口内收起编辑器的演示层，
+        不能用来驱动独立窗口的按钮，否则会把面板收回主窗口。'''
+        return bool(self.preview_popped_out
+                    and self.pdf_preview_window is not None
+                    and self.pdf_preview_window.is_fullscreen())
 
     def _can_start_preview_presentation(self):
         '''进入演示的前置条件：LaTeX 目标、已产出 PDF、当前不是片段档。'''
@@ -1779,7 +1882,22 @@ class Workspace(Observable):
         self.preview_presentation = enabled
         self.add_change_code('preview_presentation_changed', enabled)
 
+    def set_preview_fullscreen(self, enabled):
+        '''切换独立 PDF 窗口的系统全屏；主窗口及其演示状态不受影响。'''
+        if not self.preview_popped_out or self.pdf_preview_window is None:
+            return
+        self.pdf_preview_window.present()
+        if enabled:
+            self.pdf_preview_window.fullscreen()
+        else:
+            self.pdf_preview_window.unfullscreen()
+
     def toggle_preview_presentation(self):
+        # 快捷键可能在独立 PDF 窗口聚焦时触发。此时同一个「全屏 PDF」动作
+        # 只切换独立窗口自身，绝不先走 pop_in 再进入主窗口演示。
+        if self.preview_popped_out and self.pdf_preview_window is not None:
+            self.set_preview_fullscreen(not self.is_preview_fullscreen())
+            return
         self.set_preview_presentation(not self.preview_presentation)
 
     def pop_out_preview(self):
@@ -1862,6 +1980,11 @@ class Workspace(Observable):
         if self.main_window is None or self.pdf_preview_window is None:
             self.preview_popped_out = False
             return
+
+        # 关窗收回前先退出系统全屏：下次弹出应恢复普通查看器尺寸，且
+        # reparent 回主窗口时不能留下仍处于 fullscreened 状态的隐藏顶层窗口。
+        if self.pdf_preview_window.is_fullscreen():
+            self.pdf_preview_window.unfullscreen()
 
         # 从独立窗口取回 panel。
         panel = self.pdf_preview_window.take_panel()
@@ -2026,7 +2149,7 @@ class Workspace(Observable):
                 # 版本（空状态页会隐藏 Compare with HEAD）。
                 return False, 'snapshot-failed'
             baseline_text = phitex_compare.rev_file_text(
-                directory, commit, os.path.basename(filename))
+                directory, commit, filename)
             untracked = baseline_text is None
             if baseline_text is None:
                 baseline_text = ''
@@ -2035,10 +2158,12 @@ class Workspace(Observable):
             # 文件不在该提交里：整篇按新增处理，UI 需要一句话解释。
             diff_review.baseline_file_untracked = untracked
             return True, None
-        if self._has_unsaved_changes(document):
+        git_enabled = self.settings.get_value('preferences', 'git_integration')
+        if self._has_unsaved_changes(document) or not git_enabled:
             # 文件通道的语义是"主文件文本换成这份副本"，所以 buffer 里
             # 还没落盘的内容必须进副本——否则下一轮 compare 会把用户
-            # "早就写好的内容"算成"刚发生的改动"。
+            # "早就写好的内容"算成"刚发生的改动"。Git 总开关关闭时也走
+            # 这条纯文件通道，不启动任何 git 子进程。
             ref = phitex_compare.write_baseline(
                 text, os.path.dirname(filename), os.path.basename(filename))
         else:

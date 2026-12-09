@@ -336,7 +336,7 @@ class GeneralSettingsPageView(PageView):
 
         # 自定义包输入（报告 #2）：逗号分隔的包名，额外插入 preamble。
         self.custom_packages_entry = Adw.EntryRow()
-        self.custom_packages_entry.set_title(_('Other Packages'))
+        self.custom_packages_entry.set_title(_('Other packages'))
         self.custom_packages_entry.set_tooltip_text(_('Comma-separated package names to include additionally'))
         self.packages_box.append(self.custom_packages_entry)
 

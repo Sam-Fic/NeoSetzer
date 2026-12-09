@@ -74,6 +74,17 @@ class StatusBarView(Gtk.Box):
         self.spacer = Gtk.Box()
         self.spacer.set_hexpand(True)
 
+        # 外部磁盘变更：只在所属文档的状态栏持续显示，不使用窗口级 Banner，
+        # 也不因为后台文件事件弹出模态框。点击后才打开原有决策对话框。
+        self.disk_warning_button = Gtk.Button()
+        self.disk_warning_button.add_css_class('flat')
+        self.disk_warning_button.add_css_class('warning')
+        self.disk_warning_button.set_visible(False)
+        self.disk_warning_label = Gtk.Label(label='')
+        self.disk_warning_label.add_css_class('caption')
+        self.disk_warning_label.set_ellipsize(Pango.EllipsizeMode.END)
+        self.disk_warning_button.set_child(self.disk_warning_label)
+
         # 构建结果指示：根文档最近一次构建的错误/警告数，纯文字无符号。
         # 无构建记录时隐藏；flat 按钮承载点击打开构建日志（连接在控制器）。
         self.build_status_button = Gtk.Button()
@@ -99,5 +110,6 @@ class StatusBarView(Gtk.Box):
 
         self.append(self.info_box)
         self.append(self.spacer)
+        self.append(self.disk_warning_button)
         self.append(self.build_status_button)
         self.append(self.selection_label)

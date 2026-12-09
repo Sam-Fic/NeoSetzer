@@ -17,6 +17,7 @@ SaveDocumentDialog 的 setup / dialog_process_response，替换 GTK 类，钉住
 
 import ast
 import os
+import types
 from datetime import date
 from pathlib import Path
 import unittest
@@ -121,7 +122,11 @@ def _dialog_methods(*names):
     return {name: namespace[name] for name in names}
 
 
-_DIALOG_METHODS = _dialog_methods('setup', 'dialog_process_response')
+_DIALOG_METHODS = _dialog_methods(
+    'setup', 'run', 'save_named', 'dialog_process_response',
+    '_finish_save_context', '_ask_utf8_conversion',
+    '_on_utf8_conversion_response', '_show_retry_toast',
+    '_on_retry_clicked')
 
 
 class _Document:
@@ -179,6 +184,9 @@ class TestSaveDocumentDialog(unittest.TestCase):
         dialog.document = document
         dialog.callback = None
         dialog.arguments = None
+        dialog._context = None
+        dialog._finish_save_context = types.MethodType(
+            _DIALOG_METHODS['_finish_save_context'], dialog)
         dialog._show_retry_toast = Mock()
         return dialog
 
@@ -224,7 +232,10 @@ class TestSaveDocumentDialog(unittest.TestCase):
         document = _Document()
         dialog = self._make_dialog(document)
 
-        dialog.dialog_process_response(_FileDialog(), _File('/home/sam/my_paper'))
+        dialog.dialog_process_response(
+            _FileDialog(), _File('/home/sam/my_paper'),
+            {'document': document, 'callback': None, 'arguments': None,
+             'previous_filename': None})
 
         self.assertEqual(document.filename, '/home/sam/my_paper.tex')
         self.assertTrue(document.saved)
@@ -236,7 +247,10 @@ class TestSaveDocumentDialog(unittest.TestCase):
         document = _Document()
         dialog = self._make_dialog(document)
 
-        dialog.dialog_process_response(_FileDialog(), _File('/home/sam/paper.sty'))
+        dialog.dialog_process_response(
+            _FileDialog(), _File('/home/sam/paper.sty'),
+            {'document': document, 'callback': None, 'arguments': None,
+             'previous_filename': None})
 
         self.assertEqual(document.filename, '/home/sam/paper.sty')
 
@@ -246,7 +260,10 @@ class TestSaveDocumentDialog(unittest.TestCase):
         dialog.callback = Mock()
         dialog.arguments = {'reason': 'close_all'}
 
-        dialog.dialog_process_response(_FileDialog(), _GLib.Error('dismissed'))
+        dialog.dialog_process_response(
+            _FileDialog(), _GLib.Error('dismissed'),
+            {'document': document, 'callback': dialog.callback,
+             'arguments': dialog.arguments, 'previous_filename': None})
 
         self.assertIsNone(document.filename)
         self.assertFalse(document.saved)
@@ -258,7 +275,10 @@ class TestSaveDocumentDialog(unittest.TestCase):
         document.save_result = False
         dialog = self._make_dialog(document)
 
-        dialog.dialog_process_response(_FileDialog(), _File('/home/sam/my_paper'))
+        dialog.dialog_process_response(
+            _FileDialog(), _File('/home/sam/my_paper'),
+            {'document': document, 'callback': None, 'arguments': None,
+             'previous_filename': None})
 
         dialog._show_retry_toast.assert_called_once()
         dialog.workspace.update_recently_opened_document.assert_not_called()

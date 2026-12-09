@@ -142,7 +142,7 @@ class StandardSettingsPageView(PageView):
         self.group_sectioning = Adw.PreferencesGroup()
         self.group_sectioning.set_title(_('Sectioning'))
         self.sectioning_combo = Adw.ComboRow()
-        self.sectioning_combo.set_title(_('Sectioning Level'))
+        self.sectioning_combo.set_title(_('Sectioning level'))
         self.sectioning_combo.set_tooltip_text(_(
             'Choose the highest sectioning command. '
             '"section" for articles (\\section{}), '

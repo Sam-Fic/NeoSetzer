@@ -50,6 +50,8 @@ class StatusBar(object):
         self._last_line_col_text = ''
         self._last_selection_text = False
         self._selection_label_visible = None
+        self._disk_warning_kind = None
+        self.view.disk_warning_button.connect('clicked', self.on_disk_warning_clicked)
 
         # 动态字段：从 document.file_encoding 读取
         self.update_encoding_display()
@@ -196,6 +198,27 @@ class StatusBar(object):
         状态写入幂等，已展开时无副作用）。'''
         if self._build_log is not None and self._build_log.document is not None:
             self._build_log.workspace.set_show_build_log(True)
+
+    def show_disk_warning(self, kind):
+        '''持续显示外部磁盘状态：kind 为 'changed' 或 'deleted'。'''
+        if kind == self._disk_warning_kind:
+            return
+        self._disk_warning_kind = kind
+        if kind == 'deleted':
+            text = _('Deleted from Disk')
+        else:
+            text = _('Changed on Disk')
+        self.view.disk_warning_label.set_text(text)
+        self.view.disk_warning_button.set_tooltip_text(text)
+        self.view.disk_warning_button.set_visible(True)
+
+    def clear_disk_warning(self):
+        self._disk_warning_kind = None
+        self.view.disk_warning_button.set_visible(False)
+
+    def on_disk_warning_clicked(self, button):
+        '''用户主动处理时才打开决策对话框；后台检测本身不抢焦点。'''
+        self.document.controller.show_disk_warning_dialog()
 
     def shutdown(self):
         '''文档关闭时由 document.shutdown 调用：断开与进程级 build_log

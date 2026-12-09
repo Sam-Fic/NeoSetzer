@@ -1211,8 +1211,8 @@ class DocumentController(object):
 
     def _on_window_active_changed(self, window, gparam):
         '''窗口获得焦点时立即检查外部磁盘变更，缩短用户切回 Setzer 时的
-        感知延迟（原仅靠 2s 轮询）。save_date_loop 内部有 dialog_shown
-        标志位防御重复弹窗。'''
+        感知延迟（原仅靠 2s 轮询）。save_date_loop 内部有 handled 标志位
+        避免重复更新同一警告；决策对话框只由用户点击状态栏入口打开。'''
         if window.is_active():
             # 用 one-shot idle 包装：save_date_loop 返回 continue_save_date_loop
             # （True），若直接传给 idle_add 会被 GLib 当作「返回 True 则重复
@@ -1236,15 +1236,32 @@ class DocumentController(object):
         if deleted:
             self.deleted_on_disk_dialog_shown_after_last_save = True
             self.document.source_buffer.set_modified(True)
-            DialogLocator.get_dialog('document_deleted_on_disk').run({'document': self.document})
+            self.document.statusbar.show_disk_warning('deleted')
         elif changed:
             if self._can_auto_reload_silently():
                 self._schedule_auto_reload()
             else:
                 self.changed_on_disk_dialog_shown_after_last_change = True
-                DialogLocator.get_dialog('document_changed_on_disk').run({'document': self.document}, self.changed_on_disk_cb)
+                self.document.statusbar.show_disk_warning('changed')
 
         return self.continue_save_date_loop
+
+    def show_disk_warning_dialog(self):
+        '''用户点击状态栏中的磁盘警告后，才打开需要做决定的对话框。'''
+        if self.document.filename is None:
+            return
+        deleted, changed = self.document.get_disk_status()
+        if deleted:
+            self.deleted_on_disk_dialog_shown_after_last_save = True
+            DialogLocator.get_dialog('document_deleted_on_disk').run({'document': self.document})
+        elif changed:
+            self.changed_on_disk_dialog_shown_after_last_change = True
+            DialogLocator.get_dialog('document_changed_on_disk').run(
+                {'document': self.document}, self.changed_on_disk_cb)
+        else:
+            # 文件可能在用户点击前已恢复；旧警告不应再打开过期决策框。
+            self.changed_on_disk_dialog_shown_after_last_change = False
+            self.document.update_save_date()
 
     def _can_auto_reload_silently(self):
         '''判断是否满足自动静默重载条件。'''
@@ -1275,7 +1292,7 @@ class DocumentController(object):
         if deleted:
             self.deleted_on_disk_dialog_shown_after_last_save = True
             self.document.source_buffer.set_modified(True)
-            DialogLocator.get_dialog('document_deleted_on_disk').run({'document': self.document})
+            self.document.statusbar.show_disk_warning('deleted')
             return False
         if not changed:
             return False
@@ -1284,7 +1301,7 @@ class DocumentController(object):
         # 触发期间用户若开始编辑，回退到对话框避免覆盖未保存修改。
         if self.document.source_buffer.get_modified():
             self.changed_on_disk_dialog_shown_after_last_change = True
-            DialogLocator.get_dialog('document_changed_on_disk').run({'document': self.document}, self.changed_on_disk_cb)
+            self.document.statusbar.show_disk_warning('changed')
             return False
 
         # 执行静默重载：populate_from_filename 会更新 buffer、modified flag 与 save_date。

@@ -71,6 +71,13 @@ class MainWindow(Adw.ApplicationWindow):
         build_info.apply_devel_style(self)
 
         self.app = app
+        # Ctrl+Tab MRU 循环在松开 Ctrl 时提交。只观察 release，不消费事件，
+        # 因而不会影响输入法、编辑器或其他快捷键。
+        self._document_switch_key_controller = Gtk.EventControllerKey()
+        self._document_switch_key_controller.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        self._document_switch_key_controller.connect(
+            'key-released', self._on_document_switch_key_released)
+        self.add_controller(self._document_switch_key_controller)
         # 设置最小宽度：使用 breakpoint（窄窗口折叠侧边栏）时 Adw 要求窗口有
         # width-request，否则会告警。同时作为整窗下限，保证窄到折叠后单栏
         # 编辑器仍能正常显示（见 WINDOW_MIN_WIDTH 的取值理由）。
@@ -113,6 +120,13 @@ class MainWindow(Adw.ApplicationWindow):
         self._panel_min_width = 0
         self._left_collapse_idle = None
 
+    def _on_document_switch_key_released(self, controller, keyval, keycode, state):
+        if keyval in (Gdk.KEY_Control_L, Gdk.KEY_Control_R):
+            workspace = ServiceLocator.get_workspace()
+            if workspace is not None:
+                workspace.confirm_document_switch()
+        return False
+
     def create_widgets(self):
         self.shortcutsbar = shortcutsbar_view.ShortcutsBar()
 
@@ -125,9 +139,8 @@ class MainWindow(Adw.ApplicationWindow):
         # 不设 expand-tabs：标签按内容收缩，多文档时滚动而非均分占满，
         # 与 gedit / GNOME Text Editor 默认行为一致。
         # 屏蔽 Adw 内置的 Ctrl+Tab / Ctrl+Shift+Tab 快捷键：shortcut_accels 已把
-        # switch_document 注册为 application accel（Ctrl+Tab 默认绑到
-        # switch_to_earliest_open_document）；两者同键并存时胜负取决于注册
-        # 顺序，显式禁用 Adw 内置让 win.switch-document 稳定生效。其它 Adw
+        # 两个方向的 MRU 切页注册为 application accel；两者同键并存时胜负取决于
+        # 注册顺序，显式禁用 Adw 内置让自定义动作稳定生效。其它 Adw
         # 内置（Alt+数字、Page Up/Dn、Home/End）仍启用，给高级用户额外导航。
         ALL_SHORTCUTS = (
             Adw.TabViewShortcuts.CONTROL_TAB
@@ -206,7 +219,7 @@ class MainWindow(Adw.ApplicationWindow):
 
         # Build Log 面板的编辑器宿主不再是列级控件：每个 DocumentView 在
         # 自己的 .editor-card 内部提供一个 AdwBottomSheet，placement 随活动
-        # 文档切换搬运同一个面板（右栏可见时改用预览列宿主）。
+        # 文档切换搬运同一个面板（右栏可见时改用预览列 / 帮助列宿主）。
         self.preview_panel = preview_panel_view.PreviewPanelView()
 
         self.help_panel = help_panel_view.HelpPanelView()

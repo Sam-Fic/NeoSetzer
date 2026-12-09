@@ -418,7 +418,7 @@ class SnippetsGroupView(Adw.PreferencesGroup):
 
         self.completion_modes = ('automatic', 'manual')
         self.completion_mode_row = Adw.ComboRow()
-        self.completion_mode_row.set_title(_('Suggest Snippets in Autocomplete'))
+        self.completion_mode_row.set_title(_('Suggest snippets in autocomplete'))
         self.completion_mode_row.set_subtitle(_(
             'Manual only shows snippets when you open autocomplete yourself'))
         self.completion_mode_row.set_model(Gtk.StringList.new([

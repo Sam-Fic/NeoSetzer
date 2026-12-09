@@ -69,6 +69,28 @@ class ProjectSearchReplaceTest(unittest.TestCase):
             self.assertEqual(blocked_plan.replacement_count, 0)
             self.assertEqual(blocked_plan.files, ())
 
+    def test_reports_lines_and_previews_for_many_and_multiline_matches(self):
+        with tempfile.TemporaryDirectory() as project:
+            long_line = 'target ' * 100
+            text = 'first\n' + long_line + '\nlast target\n'
+            main = self._write(project, 'main.tex', text)
+            search = ProjectSearchReplace(main, project)
+
+            matches = search.search('target')
+            self.assertEqual(len(matches), 101)
+            self.assertEqual([match.line for match in matches[:3]], [2, 2, 2])
+            self.assertEqual(matches[-1].line, 3)
+            self.assertTrue(all('\n' not in match.preview
+                                for match in matches[:-1]))
+            self.assertEqual(matches[0].column, 0)
+            self.assertEqual(matches[1].column, 7)
+
+            multiline = search.search(r'first\n.*?target', regex=True)
+            self.assertEqual(len(multiline), 1)
+            self.assertEqual(multiline[0].line, 1)
+            self.assertEqual(multiline[0].column, 0)
+            self.assertEqual(multiline[0].preview, 'first\n' + long_line)
+
     def test_ignores_zero_length_regex_matches_in_preview_and_plan(self):
         with tempfile.TemporaryDirectory() as project:
             main = self._write(project, 'main.tex', 'abc')

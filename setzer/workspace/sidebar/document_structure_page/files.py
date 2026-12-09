@@ -75,3 +75,6 @@ class FilesSection(object):
     def update_items(self, *params):
         self.includes = self.data_provider.get_includes()
         self.view.populate()
+        if self.data_provider.document is None:
+            self.includes = list()
+            self.view._ctx_item = None

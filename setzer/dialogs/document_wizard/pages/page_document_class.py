@@ -229,7 +229,7 @@ class DocumentClassPageView(PageView):
         self.group_templates = Adw.PreferencesGroup()
         self.group_templates.set_title(_('Templates'))
         self.templates_combo = Adw.ComboRow()
-        self.templates_combo.set_title(_('Load Template'))
+        self.templates_combo.set_title(_('Load template'))
         # 空状态说明：只有先保存过命名预设，这里才会有选项。
         self.templates_combo.set_tooltip_text(_(
             'Shows your saved presets. Use the ⋮ menu → “Save as Preset” '
@@ -242,7 +242,7 @@ class DocumentClassPageView(PageView):
         self.group_document_templates = Adw.PreferencesGroup()
         self.group_document_templates.set_title(_('Document Templates'))
         self.document_templates_combo = Adw.ComboRow()
-        self.document_templates_combo.set_title(_('Use Document Template'))
+        self.document_templates_combo.set_title(_('Use document template'))
         # 空状态说明：只有先保存过源模板快照，这里才会有选项。
         self.document_templates_combo.set_tooltip_text(_(
             'Shows your saved document templates. Use the ⋮ menu → '
@@ -265,7 +265,6 @@ class DocumentClassPageView(PageView):
         self.group_document_templates.add(preview_scroller)
         self.delete_document_template_button = Gtk.Button.new_with_mnemonic(
             _('Delete Selected Document Template'))
-        self.delete_document_template_button.add_css_class('destructive-action')
         self.delete_document_template_button.set_sensitive(False)
         self.delete_document_template_button.set_margin_start(12)
         self.delete_document_template_button.set_margin_end(12)

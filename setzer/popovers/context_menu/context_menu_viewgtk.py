@@ -379,7 +379,7 @@ class ContextMenuView(Gtk.PopoverMenu):
 
             # -- Show in Preview ------------------------------------------------
             # accel 不写：win.forward-sync 已是 application accel，提示由
-            # popover 依实际键位自动渲染（默认 F7，改键后自动跟随）。
+            # popover 依实际键位自动渲染（正向同步默认 Shift+F7，改键后自动跟随）。
             self.latex_section.append_item(
                 _action_item(_('Show in Preview'), 'win.forward-sync'))
 

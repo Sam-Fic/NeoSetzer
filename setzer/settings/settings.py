@@ -267,10 +267,10 @@ class Settings(Observable):
         self.defaults['preferences']['reduce_animations'] = False
         self.defaults['preferences']['language'] = 'en'
         self.defaults['preferences']['recolor_pdf'] = False
-        # PDF 预览放大镜（按住左键放大）开关。默认开启保持既有行为；关闭后
-        # 左键按下不再触发放大镜，悬停光标恢复普通箭头（方便以后做文字选择
-        # 等按住拖动的交互）。预览工具栏有对应切换按钮。
-        self.defaults['preferences']['use_magnifier'] = True
+        # PDF 预览放大镜（按住左键放大）开关。新用户默认关闭：普通左键拖动
+        # 优先用于文字选择，与 Evince / 浏览器等常见 PDF 阅读习惯一致；
+        # 需要放大镜的用户可在预览工具栏显式开启。已有持久化选择不重置。
+        self.defaults['preferences']['use_magnifier'] = False
         # 公式 hover 预览：无修饰键悬停在数学区域上约 0.45s 后弹出该公式的
         # 渲染图（复用文档 preamble 单独编译，按内容哈希缓存）。默认开启
         # 与 use_magnifier 同例；修饰键/拖选/补全窗口期间不触发，可在
@@ -490,6 +490,7 @@ class Settings(Observable):
         self.defaults['keyboard_shortcuts']['show_shortcuts'] = '<Control>question'
         self.defaults['keyboard_shortcuts']['show_open_docs'] = '<Control>t'
         self.defaults['keyboard_shortcuts']['switch_document'] = '<Control>Tab'
+        self.defaults['keyboard_shortcuts']['switch_document_reverse'] = '<Control><Shift>Tab'
         self.defaults['keyboard_shortcuts']['show_document_chooser'] = '<Control><Shift>o'
         self.defaults['keyboard_shortcuts']['zoom_in'] = '<Control>plus'
         self.defaults['keyboard_shortcuts']['zoom_out'] = '<Control>minus'
@@ -510,7 +511,8 @@ class Settings(Observable):
         self.defaults['keyboard_shortcuts']['symbols'] = 'F12'
         self.defaults['keyboard_shortcuts']['save_and_build'] = 'F5'
         self.defaults['keyboard_shortcuts']['build'] = 'F6'
-        self.defaults['keyboard_shortcuts']['forward_sync'] = 'F7'
+        self.defaults['keyboard_shortcuts']['view_pdf'] = 'F7'
+        self.defaults['keyboard_shortcuts']['forward_sync'] = '<Shift>F7'
         # build_log 不能用 <Control><Shift>l：与 left（插入 \left）相同，
         # 而同键只能映射一个动作（后注册覆盖），\left 永远不触发。F4 空闲。
         self.defaults['keyboard_shortcuts']['build_log'] = 'F4'
@@ -665,12 +667,38 @@ class Settings(Observable):
             # 只在保存值仍等于旧默认时迁移，用户自定义的键位保留。
             'context_menu': ('F12', 'F8'),
             'diff_view': ('F9', ''),
+            # F7 改为 TeXstudio/Evince 式“查看 PDF”；原正向同步让位给
+            # Shift+F7。只迁移仍在使用旧默认 F7 的配置。
+            'forward_sync': ('F7', '<Shift>F7'),
         }
         changed = False
+        # F7 重排只对“尚无 view_pdf 键”的旧配置执行一次。升级后该键会被
+        # 持久化，之后即使用户主动清空或改绑，也不能在每次启动重复迁移。
+        migrating_f7 = 'view_pdf' not in shortcuts
+        # F7 让给 view_pdf 前，先确认没有其他用户自定义动作占用它。
+        f7_occupied_by_other = migrating_f7 and any(
+            action not in ('forward_sync', 'view_pdf') and value == 'F7'
+            for action, value in shortcuts.items())
+        shift_f7_occupied = migrating_f7 and any(
+            action != 'forward_sync' and value == '<Shift>F7'
+            for action, value in shortcuts.items())
         for action, (old_default, new_default) in migrations.items():
-            if shortcuts.get(action) == old_default:
-                shortcuts[action] = new_default
-                changed = True
+            if shortcuts.get(action) != old_default:
+                continue
+            if action == 'forward_sync' and not migrating_f7:
+                continue
+            if action == 'forward_sync' and (
+                    f7_occupied_by_other or shift_f7_occupied):
+                # F7/Shift+F7 已被其他自定义动作占用：保持原绑定不动，
+                # 下方将新增 view_pdf 留空，由用户自行选择快捷键。
+                continue
+            shortcuts[action] = new_default
+            changed = True
+        if f7_occupied_by_other or shift_f7_occupied:
+            # 新增 view_pdf 的默认补全在后面；先显式留空。尤其当 Shift+F7
+            # 被占用、forward_sync 保留 F7 时，不能再把 F7 赋给 view_pdf。
+            shortcuts['view_pdf'] = ''
+            changed = True
         # symbols 有两代旧默认：远古的 <Control><Shift>s 已在上表直接迁到
         # F12；上一版的 F8 需要单独补一步（现 F8 让给次级菜单）。
         if shortcuts.get('symbols') == 'F8':

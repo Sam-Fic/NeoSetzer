@@ -62,7 +62,6 @@ class DocumentSwitcherView(object):
         # 欢迎页执行同一动作；没有条目时随分组一起隐藏。
         self.recent_group = Adw.PreferencesGroup()
         self.recent_clear_button = Gtk.Button(label=_('Clear All'))
-        self.recent_clear_button.add_css_class('destructive-action')
         self.recent_clear_button.set_valign(Gtk.Align.CENTER)
         self.recent_clear_button.set_action_name('win.clear-recent-documents')
         self.recent_group.set_header_suffix(self.recent_clear_button)
@@ -230,7 +229,9 @@ class DocumentSwitcherView(object):
 
         if document.get_is_root():
             root_icon = Gtk.Image(icon_name='starred-symbolic')
-            root_icon.set_tooltip_text(_('Root Document'))
+            root_tooltip = _('Root Document')
+            root_icon.set_tooltip_text(root_tooltip)
+            a11y.label_widget(root_icon, root_tooltip)
             row.add_suffix(root_icon)
 
         close_button = Gtk.Button.new_from_icon_name('window-close-symbolic')

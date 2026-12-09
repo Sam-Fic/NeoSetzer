@@ -31,6 +31,7 @@ class CloseConfirmationDialog(object):
         self.main_window = main_window
         self.workspace = workspace
         self.parameters = None
+        self.callback = None
 
     def run(self, parameters, callback):
         if parameters['unsaved_document'] == None: return
@@ -59,7 +60,7 @@ class CloseConfirmationDialog(object):
         self.view.add_response('discard', _('Discard'))
         self.view.add_response('save', _('Save'))
         self.view.set_response_appearance('discard', Adw.ResponseAppearance.DESTRUCTIVE)
-        self.view.set_response_appearance('save', Adw.ResponseAppearance.SUGGESTED)
+        # 同一对话框只保留一个强强调：Discard 的红色警示优先于 Save 的蓝色。
         self.view.set_default_response('cancel')
         self.view.set_close_response('cancel')
 
@@ -75,7 +76,7 @@ class CloseConfirmationDialog(object):
         self.view.add_response('discard_all', _('Discard All'))
         self.view.add_response('save_all', _('Save All'))
         self.view.set_response_appearance('discard_all', Adw.ResponseAppearance.DESTRUCTIVE)
-        self.view.set_response_appearance('save_all', Adw.ResponseAppearance.SUGGESTED)
+        # 与单文档确认一致：只强调破坏性响应，Save All 使用普通样式。
         self.view.set_default_response('cancel')
         self.view.set_close_response('cancel')
 
@@ -90,5 +91,13 @@ class CloseConfirmationDialog(object):
             'discard': 0, 'cancel': 1, 'save': 2,
             'discard_all': 4, 'save_all': 3,
         }
-        self.parameters['response'] = mapping.get(response_id, 1)
-        self.callback(self.parameters)
+        parameters = self.parameters
+        callback = self.callback
+        if parameters is None or callback is None:
+            return
+        parameters['response'] = mapping.get(response_id, 1)
+        # 先解除单例对整批 Document 和回调闭包的持有，再执行可能递归打开
+        # 下一轮确认/保存框的回调，避免清掉新对话的上下文。
+        self.parameters = None
+        self.callback = None
+        callback(parameters)

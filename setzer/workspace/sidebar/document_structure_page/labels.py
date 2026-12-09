@@ -56,7 +56,7 @@ class LabelsSection(object):
         # 与 include 文档合并分析：\ref 常出现在根文档而 \label 在子文件，
         # 单看任一份都会误报「未使用」。仅覆盖已打开的文档——与下方列出的
         # label 集合一致（未打开的 include 没有解析结果，两侧同样受限）。
-        documents = [document]
+        documents = [document] if document is not None else list()
         documents.extend(self.data_provider.integrated_includes.keys())
         definitions = list()
         references = list()
@@ -91,3 +91,8 @@ class LabelsSection(object):
         self.labels = labels
 
         self.view.populate()
+        if document is None:
+            # populate 的签名含 id(None)，从旧文档切到空时一定会重建；
+            # 再清空模型和右键上下文，避免继续持有旧 Document 条目。
+            self.labels = list()
+            self.view._ctx_label = None

@@ -63,14 +63,13 @@ class TestWelcomeScreenActions(unittest.TestCase):
 
     def test_two_primary_buttons_use_pill_style(self):
         helper_source = ast.unparse(self.helper)
-        self.assertIn("'document-open-symbolic'", self.source)
         self.assertIn("_('Open')", self.source)
         self.assertIn("_('New LaTeX')", self.source)
         self.assertIn("_('Open a Document')", self.source)
         self.assertIn("_('New LaTeX Document')", self.source)
         self.assertEqual(helper_source.count("add_css_class('pill')"), 1)
-        self.assertIn('content.set_can_shrink(True)', helper_source)
-        self.assertIn('Adw.ButtonContent()', helper_source)
+        self.assertIn('Gtk.Button(label=label)', helper_source)
+        self.assertNotIn('Adw.ButtonContent()', helper_source)
         self.assertIn('button.set_hexpand(True)', helper_source)
 
     def test_recent_path_is_single_line_with_middle_ellipsis(self):

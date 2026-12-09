@@ -49,10 +49,11 @@ class PageShortcuts(object):
     SHORTCUT_CATEGORIES = [
         ('Documents', (
             'new_document', 'open_document', 'show_document_chooser',
-            'show_open_docs', 'switch_document', 'save', 'save_as',
+            'show_open_docs', 'switch_document', 'switch_document_reverse',
+            'save', 'save_as',
             'close_document', 'close_all_documents', 'restore_session',
             'reopen_last_closed_document', 'pin_tab')),
-        ('Tools', ('print', 'save_and_build', 'build', 'forward_sync')),
+        ('Tools', ('print', 'save_and_build', 'build', 'view_pdf', 'forward_sync')),
         ('Windows and panels', (
             'show_preferences_dialog', 'show_about_dialog', 'help',
             'sidebar_left', 'sidebar_right',
@@ -265,7 +266,8 @@ class PageShortcuts(object):
                 'quit': _('Quit'),
                 'show_shortcuts': _('Show keyboard shortcuts'),
                 'show_open_docs': _('Show open documents'),
-                'switch_document': _('Switch document'),
+                'switch_document': _('Switch to recent document'),
+                'switch_document_reverse': _('Switch to recent document in reverse'),
                 'show_document_chooser': _('Show document chooser'),
                 'zoom_in': _('Zoom in'),
                 'zoom_out': _('Zoom out'),
@@ -281,7 +283,8 @@ class PageShortcuts(object):
                 'symbols': _('Symbols'),
                 'save_and_build': _('Save and build'),
                 'build': _('Build'),
-                'forward_sync': _('Forward sync'),
+                'view_pdf': _('View PDF'),
+                'forward_sync': _('Show current position in PDF'),
                 'build_log': _('Build log'),
                 'preview': _('Preview'),
                 'preview_presentation': _('Fullscreen PDF preview'),
@@ -357,7 +360,7 @@ class PageShortcuts(object):
             self._action_descriptions = {
                 'save_and_build': _('Save and build PDF'),
                 'build': _('Build PDF without saving'),
-                'forward_sync': _('Sync PDF position to editor'),
+                'forward_sync': _('Sync editor position to PDF'),
                 'zoom_in': _('Zoom in the whole application'),
                 'zoom_out': _('Zoom out the whole application'),
                 'reset_zoom': _('Reset the application zoom to 100%'),
@@ -874,5 +877,4 @@ class PageShortcutsView(Adw.PreferencesPage):
         self.group_reset = Adw.PreferencesGroup()
         self.reset_button = Gtk.Button(label=_('Reset to Defaults'))
         self.reset_button.set_halign(Gtk.Align.END)
-        self.reset_button.add_css_class('destructive-action')
         self.group_reset.add(self.reset_button)

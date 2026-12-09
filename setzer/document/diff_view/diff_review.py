@@ -225,6 +225,8 @@ class DiffReview(object):
         '''
         if self._shutdown or self.baseline_ref is not None:
             return False
+        if not self._git_integration_enabled():
+            return False
         if getattr(self, '_auto_baseline_suppressed', False):
             # 用户显式清过基线：不要悄悄替他重新武装（见 __init__）。
             # 想回到"跟着 Git 动"就显式按一次 Set baseline / 对比 HEAD。
@@ -253,8 +255,7 @@ class DiffReview(object):
         commit = phitex_compare.head_commit(directory)
         if not commit:
             return False
-        text = phitex_compare.rev_file_text(directory, commit,
-                                            os.path.basename(filename))
+        text = phitex_compare.rev_file_text(directory, commit, filename)
         # 文件不在该提交里（新建/未跟踪）：整个文件都是新增，基线正文记空串，
         # compare 会把全部内容标成 add——这正是想要的语义（一个本该被跟踪的
         # .tex 反而被排除在外，本身就不是 diff 需要纠正的状况）。这里只记一
@@ -264,6 +265,29 @@ class DiffReview(object):
             text = ''
         self.arm_baseline(commit, text, source=BASELINE_GIT)
         return True
+
+    def _git_integration_enabled(self):
+        '''Git 总开关关闭时，默认 HEAD 基线与提交后跟随都不得启动 git。
+        优先读文档持有的设置（与 Document 同时构造），延迟导入只用于
+        脱离文档的调用/测试。'''
+        settings = getattr(getattr(self, 'document', None), 'settings', None)
+        if settings is not None:
+            try:
+                enabled = settings.get_value('preferences', 'git_integration')
+                if isinstance(enabled, bool):
+                    return enabled
+                # 测试替身常返回 Mock；未显式给出布尔值时保持 Git 可用。
+                return True
+            except Exception:
+                return True
+        try:
+            from setzer.app.service_locator import ServiceLocator
+            enabled = ServiceLocator.get_settings().get_value(
+                'preferences', 'git_integration')
+            return enabled if isinstance(enabled, bool) else True
+        except Exception:
+            # 独立使用 DiffReview 的工具没有设置服务：保持原有 Git 行为。
+            return True
 
     def refresh_git_baseline(self):
         """跟随 git 基线在提交后前移。
@@ -276,7 +300,8 @@ class DiffReview(object):
 
         返回 True 表示基线被前移了。
         """
-        if self._shutdown or self.baseline_source != BASELINE_GIT:
+        if (self._shutdown or self.baseline_source != BASELINE_GIT
+                or not self._git_integration_enabled()):
             return False
         filename = self.document.get_filename()
         if not filename:
@@ -286,8 +311,7 @@ class DiffReview(object):
         commit = phitex_compare.head_commit(directory)
         if not commit or commit == self.baseline_ref:
             return False
-        text = phitex_compare.rev_file_text(directory, commit,
-                                            os.path.basename(filename))
+        text = phitex_compare.rev_file_text(directory, commit, filename)
         untracked = text is None
         if text is None:
             text = ''
@@ -1101,7 +1125,7 @@ class DiffReview(object):
 
     def _synthetic_reference(self, texts):
         '''返回 (reference, reference_is_temp, failure)。'''
-        if self.baseline_source == BASELINE_GIT:
+        if self.baseline_source == BASELINE_GIT and self._git_integration_enabled():
             main = self._main_filename()
             directory = os.path.dirname(main) if main else None
             sha = phitex_compare.write_git_snapshot(

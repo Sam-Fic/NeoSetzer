@@ -97,8 +97,16 @@ class SymbolsPageView(Gtk.Box):
 
         self.search_revealer.set_child(self.search_box)
 
-        self.append(self.toolbar)
-        self.append(self.category_toolbar)
+        # 工具栏包进 Gtk.WindowHandle：侧栏顶部不是窗口标题栏，否则整条
+        # 工具栏不可拖动窗口（issue #15）。WindowHandle 提供与标题栏一致的
+        # 空白处拖动 / 双击最大化行为，按钮等子控件仍照常接收点击。
+        self.toolbar_handle = Gtk.WindowHandle()
+        self.toolbar_handle.set_child(self.toolbar)
+        self.category_toolbar_handle = Gtk.WindowHandle()
+        self.category_toolbar_handle.set_child(self.category_toolbar)
+
+        self.append(self.toolbar_handle)
+        self.append(self.category_toolbar_handle)
         self.append(self.search_revealer)
 
         # Adw.PreferencesPage 提供原生分组标题与滚动；其内部第一个子控件是

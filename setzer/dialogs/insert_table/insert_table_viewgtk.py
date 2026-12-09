@@ -149,7 +149,7 @@ class InsertTableView(DialogView):
         self.grid_scrolled.set_child(self.cell_grid)
         data_group.add(self.grid_scrolled)
         self.import_format_row = Adw.ComboRow()
-        self.import_format_row.set_title(_('Import Format'))
+        self.import_format_row.set_title(_('Import format'))
         self.import_format_row.set_subtitle(_('Auto uses TSV when the text contains tabs; otherwise it uses comma CSV'))
         self.import_format_row.set_model(Gtk.StringList.new([
             _('Auto (TSV when tabs are present)'),
@@ -181,19 +181,19 @@ class InsertTableView(DialogView):
         self.merges_group.set_title(_('Merge Cells'))
         self.merges_group.set_description(_('Merge a rectangular range. The top-left cell supplies the generated LaTeX content.'))
         self.merge_row_row = Adw.SpinRow()
-        self.merge_row_row.set_title(_('Start Row'))
+        self.merge_row_row.set_title(_('Start row'))
         self.merge_row_row.set_adjustment(Gtk.Adjustment(value=1, lower=1, upper=MAX_ROWS, step_increment=1, page_increment=1))
         self.merges_group.add(self.merge_row_row)
         self.merge_column_row = Adw.SpinRow()
-        self.merge_column_row.set_title(_('Start Column'))
+        self.merge_column_row.set_title(_('Start column'))
         self.merge_column_row.set_adjustment(Gtk.Adjustment(value=1, lower=1, upper=MAX_COLUMNS, step_increment=1, page_increment=1))
         self.merges_group.add(self.merge_column_row)
         self.merge_row_span_row = Adw.SpinRow()
-        self.merge_row_span_row.set_title(_('Rows to Merge'))
+        self.merge_row_span_row.set_title(_('Rows to merge'))
         self.merge_row_span_row.set_adjustment(Gtk.Adjustment(value=1, lower=1, upper=MAX_ROWS, step_increment=1, page_increment=1))
         self.merges_group.add(self.merge_row_span_row)
         self.merge_column_span_row = Adw.SpinRow()
-        self.merge_column_span_row.set_title(_('Columns to Merge'))
+        self.merge_column_span_row.set_title(_('Columns to merge'))
         self.merge_column_span_row.set_adjustment(Gtk.Adjustment(value=2, lower=1, upper=MAX_COLUMNS, step_increment=1, page_increment=1))
         self.merges_group.add(self.merge_column_span_row)
         self.add_merge_button = Gtk.Button.new_with_mnemonic(_('_Add Merge'))
@@ -222,7 +222,7 @@ class InsertTableView(DialogView):
         appearance_group = Adw.PreferencesGroup()
         appearance_group.set_title(_('Appearance'))
         self.style_row = Adw.ComboRow()
-        self.style_row.set_title(_('Rule Style'))
+        self.style_row.set_title(_('Rule style'))
         self.style_row.set_subtitle(_('Plain rules use \\hline; Booktabs uses professional horizontal rules'))
         self.style_row.set_model(Gtk.StringList.new([
             _('Plain rules'),
@@ -244,7 +244,7 @@ class InsertTableView(DialogView):
         wrapper_group = Adw.PreferencesGroup()
         wrapper_group.set_title(_('Table Environment'))
         self.environment_row = Adw.ComboRow()
-        self.environment_row.set_title(_('Output Environment'))
+        self.environment_row.set_title(_('Output environment'))
         self.environment_row.set_subtitle(_('Long tables may continue across pages and are not floating tables'))
         self.environment_row.set_model(Gtk.StringList.new([
             _('Standard table'),
@@ -262,7 +262,7 @@ class InsertTableView(DialogView):
         self.table_switch.set_active(True)
         wrapper_group.add(self.table_switch)
         self.placement_row = Adw.ComboRow()
-        self.placement_row.set_title(_('Float Placement'))
+        self.placement_row.set_title(_('Float placement'))
         self.placement_row.set_model(Gtk.StringList.new([
             _('htbp (here, top, bottom, page) — default'),
             _('ht (here, top)'),

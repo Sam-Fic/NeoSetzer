@@ -8,7 +8,7 @@
 # LOCAL shortcut，只有焦点在弹窗子树里时才生效。承载窗口的
 # DialogEscapeController 在冒泡阶段补一次：只在没人消费 Esc、且窗口里确实
 # 有可见 Adw.Dialog 时才关闭它。PDF 预览独立窗口另有窗口级 Esc：先取消
-# 框选/选区，再收回侧边栏。
+# 框选/选区，再退出全屏，非全屏时才收回侧边栏。
 
 import ast
 import unittest
@@ -92,9 +92,10 @@ class PdfPreviewWindowEscapeTest(unittest.TestCase):
                                           '_on_key_pressed', {'Gtk': gtk, 'Gdk': gdk})
         self.controller = mock.Mock()
 
-    def make_window(self, dialog=None, preview=None):
+    def make_window(self, dialog=None, preview=None, fullscreen=False):
         obj = mock.Mock()
         obj.get_visible_dialog.return_value = dialog
+        obj.is_fullscreen.return_value = fullscreen
         doc = mock.Mock() if preview is not None else None
         if doc is not None:
             doc.preview = preview
@@ -115,6 +116,15 @@ class PdfPreviewWindowEscapeTest(unittest.TestCase):
         self.assertTrue(self.on_key_pressed(obj, self.controller, KEY_ESCAPE, 0, 0))
         preview.controller.on_key_pressed.assert_called_once_with(
             self.controller, KEY_ESCAPE, 0, 0)
+        obj.unfullscreen.assert_not_called()
+        obj.close.assert_not_called()
+
+    def test_escape_exits_fullscreen_before_closing_the_window(self):
+        preview = mock.Mock()
+        preview.controller.on_key_pressed.return_value = False
+        obj = self.make_window(preview=preview, fullscreen=True)
+        self.assertTrue(self.on_key_pressed(obj, self.controller, KEY_ESCAPE, 0, 0))
+        obj.unfullscreen.assert_called_once_with()
         obj.close.assert_not_called()
 
     def test_escape_closes_a_visible_dialog_first(self):

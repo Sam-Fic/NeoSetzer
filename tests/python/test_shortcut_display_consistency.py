@@ -381,11 +381,17 @@ class FixedShortcutsTableTest(unittest.TestCase):
     '''只读展示的固定键必须真实存在，也不能抢可配置键的位置。'''
 
     # 由控制器硬编码注册、不在 accel 别名表里的固定键：文档层的 Ctrl+Y、
-    # GtkSourceView 的 Insert、章节导航的 Alt+Up/Down。
-    HARDCODED_ACCELS = frozenset({'<Control>y', 'Insert', '<Alt>Up', '<Alt>Down'})
-    # 章节导航与可配置的移动行同键，按焦点分流（编辑态走 settings）。这是
-    # 唯一允许与默认键位同串的固定项。
-    CONTEXT_SPLIT_ACCELS = frozenset({'<Alt>Up', '<Alt>Down'})
+    # GtkSourceView 的 Insert、Git 提交框的 Ctrl+Return / Ctrl+KP_Enter、
+    # 章节导航的 Alt+Up/Down。
+    HARDCODED_ACCELS = frozenset({
+        '<Control>y', 'Insert', '<Alt>Up', '<Alt>Down',
+        '<Control>Return', '<Control>KP_Enter',
+    })
+    # 上下文键与可配置默认键同串时按焦点分流：章节导航与编辑态移动行，
+    # 以及 Git 提交框内的 Ctrl+Return（编辑器中仍是可配置的换行键）。
+    CONTEXT_SPLIT_ACCELS = frozenset({
+        '<Alt>Up', '<Alt>Down', '<Control>Return', '<Control>KP_Enter',
+    })
 
     def setUp(self):
         self.tables = load_dicts()

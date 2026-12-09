@@ -34,8 +34,10 @@ class InsertImageController():
         self.main_window = main_window
         self.settings = ServiceLocator.get_settings()
         self.view = InsertImageView(main_window)
+        self.document = None
         self.clipboard_texture = None   # 当粘贴流程传入的纹理
         self.source_file_path = None    # 从文件选择的路径
+        self.view.connect('closed', self._on_view_closed)
         self._connect_signals()
 
     def _connect_signals(self):
@@ -58,7 +60,7 @@ class InsertImageController():
         '''
         self.document = document
         self.source_file_path = None
-        self.view.set_source_file(_('No file chosen'))
+        self.view.set_source_file(None)
         self.view.choose_button.set_label(_('_Choose…'))
         self.view.set_preview_texture(None)
         self.view.filename_row.set_text('')
@@ -96,14 +98,26 @@ class InsertImageController():
             # 用户取消保存则不展示（无目录可插入）。
             from setzer.dialogs.dialog_locator import DialogLocator
             DialogLocator.get_dialog('save_document').run(
-                document, lambda _: self._present_if_saved())
+                document,
+                lambda context: self._present_if_saved(document, context),
+                {'_track_save_result': True})
             return
 
         self.view.present(self.main_window)
 
-    def _present_if_saved(self):
-        if self.document.get_dirname() is not None:
-            self.view.present(self.main_window)
+    def _present_if_saved(self, document, context):
+        # 保存框关闭期间用户可能已切换到另一文档；不要把旧文档重新设为
+        # 控制器的当前目标，也不要在旧文档已关闭时打开它的插入对话框。
+        if (not context or not context.get('save_success')
+                or document not in ServiceLocator.get_workspace().open_documents):
+            # 此路径的图片窗口尚未 present，取消保存不会产生 closed 信号。
+            if self.document is document:
+                self.document = None
+                self.clipboard_texture = None
+                self.source_file_path = None
+                self.view.set_preview_texture(None)
+            return
+        self.open(document)
 
     # ------------------------------------------------------------------
     # 信号处理
@@ -119,7 +133,7 @@ class InsertImageController():
         else:
             self.view.set_preview_texture(None)
             self.source_file_path = None
-            self.view.set_source_file(_('No file chosen'))
+            self.view.set_source_file(None)
 
     def _on_filename_changed(self, row):
         self.view.insert_button.set_sensitive(self.view._has_image())
@@ -148,7 +162,7 @@ class InsertImageController():
         if file is not None:
             path = file.get_path()
             self.source_file_path = path
-            self.view.set_source_file(os.path.basename(path))
+            self.view.set_source_file(path)
             # 用文件名（去扩展名）作为默认保存名
             base = os.path.splitext(os.path.basename(path))[0]
             if not self.view.filename_row.get_text():
@@ -162,6 +176,12 @@ class InsertImageController():
 
     def _on_cancel(self, button):
         self.view.close()
+
+    def _on_view_closed(self, *_args):
+        self.document = None
+        self.clipboard_texture = None
+        self.source_file_path = None
+        self.view.set_preview_texture(None)
 
     def _on_insert(self, button):
         self._do_insert()
@@ -260,8 +280,11 @@ class InsertImageController():
         if folder is None:
             # 文档尚未保存：先要求保存
             from setzer.dialogs.dialog_locator import DialogLocator
+            document = self.document
             DialogLocator.get_dialog('save_document').run(
-                self.document, self._after_save_then_insert, {'document_save_action': 'save'})
+                document,
+                lambda context: self._after_save_then_insert(document, context),
+                {'document_save_action': 'save', '_track_save_result': True})
             return
 
         images_dir = self._images_folder(create=True)
@@ -293,10 +316,14 @@ class InsertImageController():
         self.document.insert_symbol_at_cursor(tex)
         self.view.close()
 
-    def _after_save_then_insert(self, arguments):
+    def _after_save_then_insert(self, document, arguments):
         # 文档未保存时先保存；保存完成后剪贴板纹理已丢失，
-        # 改为从文件选择图片重新打开对话框。
-        self.open(self.document, texture=None)
+        # 改为从文件选择图片重新打开对话框。取消/失败不得重开。
+        if not arguments or not arguments.get('save_success'):
+            return
+        if document not in ServiceLocator.get_workspace().open_documents:
+            return
+        self.open(document, texture=None)
 
     def _copy_file(self, src, dst):
         import shutil

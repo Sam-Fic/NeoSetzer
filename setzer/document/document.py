@@ -313,6 +313,15 @@ class Document(Observable):
                 parser.shutdown()
             except (AttributeError, TypeError):
                 pass
+        # 先关闭 Typst/PDF 预览：Web 预览需要通过仍连接的 Tinymist session
+        # 发送 doKillPreview。若先 detach LSP，共享会话还活着时会漏杀任务。
+        preview = getattr(self, 'preview', None)
+        if preview is not None:
+            try:
+                preview.shutdown()
+            except Exception:
+                pass
+
         # Tinymist 语言客户端：didClose + 引用计数释放。
         language_client = getattr(self, 'typst_lsp', None)
         if language_client is not None:
@@ -340,15 +349,6 @@ class Document(Observable):
             self.style_manager.disconnect(self._theme_handler_id)
         except (TypeError, AttributeError):
             pass
-
-        # 取消预览滚动减速动画的 timeout,避免回调在 widget 已销毁后继续
-        # 访问 adjustment 等已释放对象。bibtex/other 文档没有 preview 属性。
-        preview = getattr(self, 'preview', None)
-        if preview is not None:
-            try:
-                preview.shutdown()
-            except Exception:
-                pass
 
         # gutter 连接了 settings 单例信号 + idle 回调 + 减速 timeout,
         # 需显式清理,否则 settings 单例持有 gutter→document 引用导致无法 GC。
@@ -820,9 +820,8 @@ class Document(Observable):
         self._load_content_if_pending()
         return False
 
-    def save_to_disk(self, show_toast=True):
-        if self.filename == None: return False
-
+    def _get_text_for_save(self):
+        '''返回已应用原换行格式的完整正文；内容不可用时返回 None。'''
         # 懒加载安全守卫：内容未加载时缓冲区为空，直接保存会用空内容覆盖
         # 原文件（数据丢失）。先同步加载内容再保存。正常流程下非活跃文档
         # 不会被保存（UI 仅对活跃文档触发保存），此守卫防御 Save All /
@@ -831,7 +830,8 @@ class Document(Observable):
             self._load_content_if_pending()
 
         text = self.get_all_text()
-        if text == None: return False
+        if text is None:
+            return None
 
         # 将 GtkTextBuffer 中的 LF 转换回原始换行符格式
         # 先统一所有换行符为 LF（防御性处理），再转换为目标格式
@@ -839,6 +839,24 @@ class Document(Observable):
         text = text.replace('\r\n', '\n').replace('\r', '\n')
         if line_ending != '\n':
             text = text.replace('\n', line_ending)
+        return text
+
+    def can_encode_with_current_encoding(self):
+        '''保存前检查正文能否由原编码完整表示（含未知编码器）。'''
+        text = self._get_text_for_save()
+        if text is None:
+            return False
+        try:
+            text.encode(self.file_encoding)
+        except (UnicodeEncodeError, LookupError):
+            return False
+        return True
+
+    def save_to_disk(self, show_toast=True):
+        if self.filename == None: return False
+
+        text = self._get_text_for_save()
+        if text == None: return False
 
         try:
             dirname = os.path.dirname(self.filename)
@@ -854,8 +872,14 @@ class Document(Observable):
                 if self.has_bom:
                     encoded = self._prepend_bom(encoded, self.file_encoding)
             except (UnicodeEncodeError, LookupError):
-                encoded = text.encode('utf-8', errors='replace')
-                # BOM 状态不传递给 fallback 编码，保持安全
+                # 不静默换编码，更不能用 errors='replace' 把正文字符写成 '?'。
+                # 交互式保存由 SaveDocumentDialog 询问用户是否显式转为 UTF-8；
+                # 自动保存/后台构建则安全失败并保留 modified 与恢复副本。
+                if show_toast:
+                    self._show_save_error_toast(
+                        _('the document contains characters that cannot be encoded as {encoding}').format(
+                            encoding=self.file_encoding))
+                return False
             with open(self.filename, 'wb') as f:
                 f.write(encoded)
         except OSError as e:
@@ -882,10 +906,17 @@ class Document(Observable):
         from setzer.helpers import toast as toast_helpers
         toast_helpers.show(
             _('Could not save document: {error}').format(error=error_msg),
-            timeout=5, key='save_error')
+            # 保存失败可能意味着内容无法落盘；保留到用户手动关闭，不用短 Toast
+            # 让关键错误自动消失。同一失败链由 _save_error_notified 去重。
+            timeout=0, key='save_error')
 
     def update_save_date(self):
         self.save_date = os.path.getmtime(self.filename)
+        # 成功保存、重新载入或明确处理磁盘版本后，磁盘警告已完成本轮使命；
+        # 文件仍不存在时不会走到这里，Deleted from disk 警告继续保留。
+        statusbar = getattr(self, 'statusbar', None)
+        if statusbar is not None:
+            statusbar.clear_disk_warning()
 
     def get_disk_status(self):
         '''一次 os.stat 返回 (deleted, changed)，供 save_date_loop 每 2s 轮询。

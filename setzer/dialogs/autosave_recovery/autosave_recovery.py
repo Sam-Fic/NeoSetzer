@@ -117,7 +117,7 @@ class AutosaveRecoveryDialog(object):
         self.view.add_response('cancel', _('Cancel'))
         self.view.add_response('restore_all', _('Restore All'))
         self.view.set_response_appearance('discard_all', Adw.ResponseAppearance.DESTRUCTIVE)
-        self.view.set_response_appearance('restore_all', Adw.ResponseAppearance.SUGGESTED)
+        # Restore All 是安全的首选操作，但同一对话框只保留 Discard All 的强强调。
         self.view.set_default_response('restore_all')
         self.view.set_close_response('cancel')
 

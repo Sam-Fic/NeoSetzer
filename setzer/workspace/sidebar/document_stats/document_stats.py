@@ -100,6 +100,7 @@ class DocumentStats(object):
         self._selection_update_idle_id = None
 
         self.workspace.connect('new_active_document', self.on_new_active_document)
+        self.workspace.connect('document_removed', self.on_document_removed)
         self.workspace.connect('root_state_change', self.on_root_state_change)
 
         # update_view 放宽到 2000ms 仅作兜底；run_query 完成后会通过
@@ -127,6 +128,12 @@ class DocumentStats(object):
 
     def on_new_active_document(self, workspace, document):
         self.set_document()
+
+    def on_document_removed(self, workspace, document):
+        # set_active_document(None) 不发送 new_active_document；最后一个
+        # 文档关闭时必须在这里主动断开 selection buffer 并清掉 root 引用。
+        if workspace.get_active_document() is None:
+            self.set_document()
 
     def on_root_state_change(self, workspace, root_state):
         self.set_document()

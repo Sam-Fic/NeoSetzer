@@ -751,7 +751,7 @@ class PageGeneralView(Adw.PreferencesPage):
         self.add(group_theme)
 
         self.theme_combo = Adw.ComboRow()
-        self.theme_combo.set_title(_('Color Scheme'))
+        self.theme_combo.set_title(_('Color scheme'))
         theme_model = Gtk.StringList()
         for name, _value, _scheme in THEME_MODES:
             theme_model.append(_(name))
@@ -776,7 +776,7 @@ class PageGeneralView(Adw.PreferencesPage):
         self.add(group_language)
 
         self.language_combo = Adw.ComboRow()
-        self.language_combo.set_title(_('Interface Language'))
+        self.language_combo.set_title(_('Interface language'))
         self.language_combo.set_subtitle(_('Changes take effect after the application is restarted'))
         language_model = Gtk.StringList()
         for name, _value in LANGUAGES:
@@ -829,7 +829,7 @@ class PageGeneralView(Adw.PreferencesPage):
         self.option_preview_zoom = Adw.ComboRow()
         # "Default zoom" 在 Preview 组内语境已完整，删副标题；四档模式的
         # 差异说明保留在 tooltip（Fit width 与 Fit text width 不看说明分不清）。
-        self.option_preview_zoom.set_title(_('Default Zoom'))
+        self.option_preview_zoom.set_title(_('Default zoom'))
         self.option_preview_zoom.set_tooltip_text(_(
             'Default zoom mode for the PDF preview. '
             'Fit width fills the preview width; Fit text width fits the text column; '
@@ -886,14 +886,14 @@ class PageGeneralView(Adw.PreferencesPage):
         group_ai_main.add(self.option_embedded_terminal)
 
         self.option_tool = Adw.ComboRow()
-        self.option_tool.set_title(_('Active Agent Tool'))
+        self.option_tool.set_title(_('Active agent tool'))
         self.option_tool.set_subtitle(_('Used by AI Fix and the agent terminal'))
         group_ai_main.add(self.option_tool)
 
         self.option_terminal_cmd = Adw.EntryRow()
         # EntryRow 没有 subtitle 槽位："(optional)" 与自动检测说明只能走
         # tooltip（合并为一条，避免拆两条悬停提示）。
-        self.option_terminal_cmd.set_title(_('Terminal Command'))
+        self.option_terminal_cmd.set_title(_('Terminal command'))
         self.option_terminal_cmd.set_tooltip_text(
             _('Leave empty to detect automatically (gnome-terminal / xterm / '
               'konsole / …). Under Flatpak, flatpak-spawn --host is added '
@@ -926,7 +926,7 @@ class PageGeneralView(Adw.PreferencesPage):
 
         self.ai_reset_button = Gtk.Button(label=_('Reset AI Settings'))
         self.ai_reset_button.set_halign(Gtk.Align.END)
-        self.ai_reset_button.add_css_class('destructive-action')
+        # 重置不是立即执行的破坏操作；确认对话框中的最终响应再使用 destructive。
         group_ai_reset.add(self.ai_reset_button)
 
         # ---- 引导入口（首次引导 / Flatpak 设置与疑难解答）----
@@ -975,7 +975,6 @@ class PageGeneralView(Adw.PreferencesPage):
         self.reset_all_row = Adw.ActionRow()
         self.reset_all_row.set_title(_('Reset All Preferences'))
         self.option_reset_all = Gtk.Button(label=_('Reset'))
-        self.option_reset_all.add_css_class('destructive-action')
         self.option_reset_all.set_valign(Gtk.Align.CENTER)
         self.reset_all_row.add_suffix(self.option_reset_all)
         self.reset_all_row.set_activatable_widget(self.option_reset_all)
@@ -987,7 +986,6 @@ class PageGeneralView(Adw.PreferencesPage):
 
         self.reset_button = Gtk.Button(label=_('Reset to Defaults'))
         self.reset_button.set_halign(Gtk.Align.END)
-        self.reset_button.add_css_class('destructive-action')
         group_reset.add(self.reset_button)
 
     def set_agent_tools_summary(self, count):
@@ -1114,15 +1112,15 @@ class AddCustomToolDialog(object):
         content.append(group)
 
         self.name_entry = Adw.EntryRow()
-        self.name_entry.set_title(_('Tool Name (Unique)'))
+        self.name_entry.set_title(_('Tool name (unique)'))
         group.add(self.name_entry)
 
         self.exec_entry = Adw.EntryRow()
-        self.exec_entry.set_title(_('Executable (Such as aider)'))
+        self.exec_entry.set_title(_('Executable (such as aider)'))
         group.add(self.exec_entry)
 
         self.headed_entry = Adw.EntryRow()
-        self.headed_entry.set_title(_('Headed Command Template'))
+        self.headed_entry.set_title(_('Headed command template'))
         self.headed_entry.set_tooltip_text(
             _('Space-separated args. Use {prompt} / {file} / {cwd} as placeholders. '
               'Example: aider --message {prompt} --no-auto-commits. '

@@ -76,9 +76,9 @@ class Sidebar(object):
 
     def on_settings_changed(self, settings, parameter):
         section, item, value = parameter
-        if item == 'ai_fix_enabled':
+        if item == 'ai_fix_enabled' or item is None:
             self.update_ai_panel_availability()
-        elif item in ('git_integration', 'git_sidebar_panel'):
+        if item in ('git_integration', 'git_sidebar_panel') or item is None:
             self.update_git_panel_availability()
 
     def update_ai_panel_availability(self):

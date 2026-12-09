@@ -61,6 +61,7 @@ class DocumentPropertiesDialog(object):
 
     def setup(self):
         self.view = view.DocumentPropertiesView(self.main_window)
+        self.view.connect('closed', self._on_view_closed)
 
         self.view.close_button.connect('clicked', lambda *a: self.view.close())
         self.view.apply_button.connect('clicked', self._on_apply)
@@ -78,6 +79,12 @@ class DocumentPropertiesDialog(object):
         self._combo_tab_width = self.view.combo_tab_width
 
         self._switch_override_build.connect('notify::active', self._on_build_override_toggled)
+
+    def _on_view_closed(self, view, *_args):
+        # 视图对象由 GTK 持有，但控制器是 DialogLocator 中的进程级单例。
+        # setup 每次创建新视图；旧视图的延迟 closed 不能清掉新会话的文档。
+        if view is self.view:
+            self.document = None
 
     def _on_project_configuration_clicked(self, *_args):
         if self.document is None or self.document.filename is None:

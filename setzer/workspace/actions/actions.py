@@ -163,6 +163,7 @@ class Actions(object):
         # 都是渐进生效的，任何一项未停都会改变矩形。60Hz 下 8 帧 ≈ 133ms。
         self._ai_settle_stable_frames = 8
         self._ai_reanchor_stable_frames = 20
+        self.add_action('view-pdf', self.view_pdf)
         self.add_action('forward-sync', self.forward_sync)
 
         # Label context menu actions (right-click on \ref{...})
@@ -266,8 +267,9 @@ class Actions(object):
         self.add_action('diff-refresh', self.refresh_diff_view)
         self.add_action('diff-clear-baseline', self.clear_diff_baseline)
         self.add_action('diff-set-baseline', self.set_diff_baseline)
-        # 全窗口 PDF 预览（编辑器整列收起）。按钮/菜单/命令面板/快捷键
-        # 共用同一状态机：Workspace.preview_presentation。
+        # 全屏 PDF 预览。主窗口走 Workspace.preview_presentation（编辑器整列
+        # 收起）；独立预览窗口走其自身的系统全屏，路由在 Workspace 中分流。
+        # 按钮/菜单/命令面板/快捷键共用这一动作。
         self.add_action(
             'toggle-preview-presentation', self.toggle_preview_presentation)
 
@@ -504,6 +506,7 @@ class Actions(object):
         self.actions['outdent'].set_enabled(document_active)
         self.actions['fold-all'].set_enabled(document_active)
         self.actions['unfold-all'].set_enabled(document_active)
+        self.actions['view-pdf'].set_enabled(document_active)
         self.actions['forward-sync'].set_enabled(forward_sync_available)
         self.actions['build'].set_enabled(can_build)
         self.actions['save-and-build'].set_enabled(can_build)
@@ -545,10 +548,12 @@ class Actions(object):
         self.actions['preview-open-external-viewer'].set_enabled(pdf_actions_enabled)
         self.actions['preview-fit-mode'].set_enabled(self._preview_shows_pdf())
         self.actions['preview-set-zoom-level'].set_enabled(self._preview_shows_pdf())
-        # 演示中即使构建暂时失败也要保持可退出（Esc/按钮另有路径）。
+        # 主窗口演示或独立 PDF 窗口全屏时，即使构建暂时失败也要保持可退出
+        # （Esc/按钮另有路径）。
         presenting = getattr(self.workspace, 'is_preview_presentation', lambda: False)()
+        preview_fullscreen = getattr(self.workspace, 'is_preview_fullscreen', lambda: False)()
         self.actions['toggle-preview-presentation'].set_enabled(
-            pdf_actions_enabled or presenting)
+            pdf_actions_enabled or presenting or preview_fullscreen)
 
         # 每文档 LaTeX 解释器覆盖：活动文档为 LaTeX 时启用并反映当前选择。
         if document_active_is_latex:
@@ -865,19 +870,115 @@ Start writing here.
         self.example_project_opener.choose_and_open()
 
     def save_and_build(self, action=None, parameter=None):
-        if self.workspace.get_active_document() == None: return
-
-        active_document = ServiceLocator.get_workspace().get_active_document()
-        if active_document is not None and active_document.is_typst_document():
+        active_document = self.workspace.get_active_document()
+        if active_document is None:
+            return
+        if active_document.is_typst_document():
             document = self.workspace.get_root_or_active_typst_document()
         else:
             document = self.workspace.get_magic_root_or_active_latex_document()
-        if document == None or active_document == None: return
+        if document is None:
+            return
+        self._save_build_documents_then_build(document, active_document)
 
-        if document.filename == None:
-            DialogLocator.get_dialog('build_save').run(document)
-        else:
-            self.save()
+    def _build_documents_to_save(self, root_document, active_document):
+        '''返回已打开且可能参与本次编译的脏文档。
+
+        从 root 与活动文档沿 include/input/subfile（Typst 为 import/include）
+        以及 bibliography 符号遍历。parser 有防抖，故始终把活动文档作为
+        额外起点，避免刚输入的 include 尚未进入 symbols 时漏掉当前文件。
+        '''
+        from setzer.helpers import path as path_helpers
+
+        result = []
+        seen = {id(root_document), id(active_document)}
+        processed = set()
+        pending = [root_document, active_document]
+
+        def _enqueue(document):
+            if document is None or id(document) in seen:
+                return
+            seen.add(id(document))
+            pending.append(document)
+
+        while pending:
+            document = pending.pop(0)
+            if document is None or id(document) in processed:
+                continue
+            processed.add(id(document))
+            if document not in self.workspace.open_documents:
+                continue
+            # parser 的符号更新有防抖；用户刚输入 include 就按 F5 时不能
+            # 用旧 symbols 决定保存范围。这里直接从当前缓冲区全文重建，
+            # initial_parse 幂等且不写磁盘。
+            parser = getattr(document, 'parser', None)
+            initial_parse = getattr(parser, 'initial_parse', None)
+            if callable(initial_parse):
+                try:
+                    text = document.get_all_text()
+                    if text is not None:
+                        initial_parse(text)
+                except Exception:
+                    # 依赖收集只是额外保护；解析器异常不能阻断主构建路径。
+                    pass
+            if document.source_buffer.get_modified():
+                result.append(document)
+            dirname = document.get_dirname()
+            filename = document.get_filename()
+            if dirname is None or filename is None:
+                continue
+            symbols = getattr(getattr(document, 'parser', None), 'symbols', {})
+            references = list(symbols.get('included_latex_files', []) or [])
+            references.extend(symbols.get('bibliographies', set()) or ())
+            for reference_entry in references:
+                # include 符号通常是 (filename, offset)，但初始/其他 parser
+                # 可能只存文件名字符串；两种形式都要接受。
+                if isinstance(reference_entry, str):
+                    reference = reference_entry
+                else:
+                    reference = reference_entry[0]
+                if not isinstance(reference, str) or not reference.strip():
+                    continue
+                reference = reference.strip()
+                candidates = [reference]
+                # include/import/bibliography 常省略扩展名；只匹配已经打开
+                # 的文档，不会主动打开或扫描磁盘上的其他文件。
+                if not os.path.splitext(reference)[1]:
+                    candidates.extend(
+                        reference + extension
+                        for extension in ('.tex', '.typ', '.bib'))
+                for candidate in candidates:
+                    referenced_filename = path_helpers.get_abspath(
+                        candidate, dirname)
+                    referenced_document = self.workspace.get_document_by_filename(
+                        referenced_filename)
+                    if referenced_document is not None:
+                        _enqueue(referenced_document)
+                        break
+        return result
+
+    def _save_build_documents_then_build(self, document, active_document,
+                                         save_first=True):
+        def _start_build(success):
+            if not success:
+                return
+            # 保存过程中可能又解析出新的 include；只追加一次检查，且不重复
+            # 弹已保存文档的对话框。
+            if save_first:
+                remaining = [
+                    d for d in self._build_documents_to_save(
+                        document, active_document)
+                    if d.source_buffer.get_modified()
+                ]
+                if remaining:
+                    self._save_documents_sequentially(
+                        remaining, lambda ok: _launch(ok))
+                    return
+            _launch(True)
+
+        def _launch(success):
+            if not success:
+                return
             # 手动构建已覆盖 pending auto-build 倒计时的目的，取消尚未 fire
             # 的倒计时，避免「用户手动编译后倒计时到又自动编一次」。
             self.workspace.auto_build.cancel_pending_for_target(document)
@@ -886,28 +987,57 @@ Start writing here.
             # auto_build_autoshow_log 互不覆盖）。
             document.build_system.is_auto_build = False
             document.build_system.build_and_forward_sync(active_document)
+
+        if save_first:
+            documents = self._build_documents_to_save(document, active_document)
+            # 新建但尚未编辑的 root 也必须先命名，否则构建系统没有输出目录。
+            if document.get_filename() is None and document not in documents:
+                documents.insert(0, document)
+            self._save_documents_sequentially(documents, _start_build)
+        elif document.get_filename() is None:
+            # F6 的“不保存”只针对已命名脏文件；root 未命名时构建系统没有
+            # 输出目录，仍必须先让用户选择保存位置，成功后继续构建。
+            context = {'_track_save_result': True}
+            DialogLocator.get_dialog('save_document').run(
+                document, lambda result: _launch(
+                    bool(result and result.get('save_success'))), context)
+        else:
+            _launch(True)
 
     def build(self, action=None, parameter=None):
-        if self.workspace.get_active_document() == None: return
-
-        active_document = ServiceLocator.get_workspace().get_active_document()
-        if active_document is not None and active_document.is_typst_document():
+        active_document = self.workspace.get_active_document()
+        if active_document is None:
+            return
+        if active_document.is_typst_document():
             document = self.workspace.get_root_or_active_typst_document()
         else:
             document = self.workspace.get_magic_root_or_active_latex_document()
-        if document == None or active_document == None: return
+        if document is None:
+            return
+        # F6 保留“不保存已命名脏文件”的高级语义；仅处理未命名 root 的
+        # 必要保存，成功后继续构建。
+        self._save_build_documents_then_build(
+            document, active_document, save_first=False)
 
-        if document.filename == None:
-            DialogLocator.get_dialog('build_save').run(document)
+    def view_pdf(self, action=None, parameter=''):
+        '''F7：查看当前工程 PDF，而不是执行光标位置的正向同步。'''
+        active_document = self.workspace.get_active_document()
+        if active_document is None:
+            return
+        if self.workspace.preview_popped_out and self.workspace.pdf_preview_window is not None:
+            self.workspace.pdf_preview_window.present()
         else:
-            # 手动构建已覆盖 pending auto-build 倒计时的目的，取消尚未 fire
-            # 的倒计时，避免「用户手动编译后倒计时到又自动编一次」。
-            self.workspace.auto_build.cancel_pending_for_target(document)
-            # 手动构建：确保 is_auto_build = False，使 build_log 按
-            # autoshow_build_log 阈值弹出日志（与自动构建的
-            # auto_build_autoshow_log 互不覆盖）。
-            document.build_system.is_auto_build = False
-            document.build_system.build_and_forward_sync(active_document)
+            self.workspace.set_show_preview_or_help(True, False)
+            presenter = getattr(self.workspace.preview_panel, 'preview_panel_presenter', None)
+            if presenter is not None and presenter.get_mode() != 'pdf':
+                presenter.set_mode('pdf')
+
+        preview = self._get_preview()
+        pdf_filename = getattr(preview, 'pdf_filename', None) if preview is not None else None
+        is_typst = active_document.is_typst_document()
+        if not is_typst and (not pdf_filename or not os.path.isfile(pdf_filename)):
+            toast.show(_('No PDF yet. Build the document first (F5).'),
+                       timeout=4, key='view_pdf_missing')
 
     def forward_sync(self, action=None, parameter=''):
         active_document = self.workspace.get_active_document()
@@ -938,7 +1068,7 @@ Start writing here.
         if active_document.filename == None:
             self.save_as()
         else:
-            active_document.save_to_disk()
+            DialogLocator.get_dialog('save_document').save_named(active_document)
 
     def save_as(self, action=None, parameter=None):
         if self.workspace.get_active_document() == None: return
@@ -989,25 +1119,67 @@ Start writing here.
 
     def save_all(self, action=None, parameter=None):
         if self.workspace.get_active_document() == None: return
-
         active_document = self.workspace.get_active_document()
-        return_to_active_document = False
-        documents = self.workspace.get_unsaved_documents()
-        if len(documents) > 0:
-            for document in documents:
-                if document.get_filename() == None:
+        self._save_documents_sequentially(
+            self.workspace.get_unsaved_documents(),
+            on_finished=lambda success: self._restore_after_save_all(
+                active_document))
+
+    def _restore_after_save_all(self, active_document):
+        if active_document in self.workspace.open_documents:
+            self.workspace.set_active_document(active_document)
+
+    def _save_documents_sequentially(self, documents, on_finished,
+                                     stop_on_failure=True):
+        '''逐个保存文档；每个异步 Save As 完成后才处理下一个。
+
+        on_finished(success) 在队列耗尽或首次失败/取消时调用。stop_on_failure
+        为 False 时，调用方仅想尝试普通“保存全部”并继续其余已命名文档；
+        涉及关闭/退出/构建的调用必须使用 True，避免把失败当成成功。
+        '''
+        queue = list(documents)
+
+        def _finish(success):
+            on_finished(success)
+
+        def _save_next():
+            while queue:
+                document = queue.pop(0)
+                if document not in self.workspace.open_documents:
+                    continue
+                # 未命名文档即使缓冲区尚未 modified（例如新建空 root），
+                # 也必须命名后才能编译；已命名且未修改的跳过。
+                filename_getter = getattr(document, 'get_filename', None)
+                filename = filename_getter() if callable(filename_getter) else None
+                if (not document.source_buffer.get_modified()
+                        and filename is not None):
+                    continue
+                if filename is None:
                     self.workspace.set_active_document(document)
-                    return_to_active_document = True
-                    DialogLocator.get_dialog('save_document').run(document)
-                else:
-                    document.save_to_disk()
-            if return_to_active_document == True:
-                # 恢复到「保存全部」开始前的活动文档，而非循环里最后一个文档。
-                # 原代码 set_active_document(document) 中 document 是 for 循环
-                # 的最后一次迭代值——若未保存列表为 [B, C] 而原活动文档是 A，
-                # 且 B 需要另存为对话框，则保存完成后焦点会落在 C（或 B）上，
-                # 而非用户原本所在的 A。
-                self.workspace.set_active_document(active_document)
+                    context = {'_track_save_result': True}
+                    DialogLocator.get_dialog('save_document').run(
+                        document, _after_one, context)
+                    return
+                can_encode = getattr(document, 'can_encode_with_current_encoding', None)
+                if callable(can_encode) and not can_encode():
+                    context = {'_track_save_result': True}
+                    DialogLocator.get_dialog('save_document').save_named(
+                        document, _after_one, context)
+                    return
+                if not document.save_to_disk():
+                    if stop_on_failure:
+                        _finish(False)
+                        return
+                    continue
+            _finish(True)
+
+        def _after_one(context):
+            if not context.get('save_success') and stop_on_failure:
+                _finish(False)
+                return
+            _save_next()
+
+        _save_next()
 
     def save_session(self, action=None, parameter=None):
         if self.workspace.get_active_document() == None: return
@@ -1035,55 +1207,26 @@ Start writing here.
         response = parameters['response']
 
         if response == 0:  # discard (单)：移除当前，继续 close_all
-            self.workspace.remove_document(document)
+            self.workspace.remove_document(document, confirmed=True)
             self.close_all()
         elif response == 4:  # discard_all (批量)：移除所有未保存，继续 close_all
             for d in list(unsaved_documents):
-                self.workspace.remove_document(d)
+                self.workspace.remove_document(d, confirmed=True)
             self.close_all()
         elif response == 2:  # save (单)
-            if document.get_filename() == None:
-                DialogLocator.get_dialog('save_document').run(document, self.close_all)
-            else:
-                if document.save_to_disk():
+            def _after_save(success):
+                if success:
                     self.close_all()
-                # 保存失败：不继续关闭，toast 已弹出
+                # 失败/取消：停留在当前工作区，用户可重新发起关闭。
+            self._save_documents_sequentially([document], _after_save)
         elif response == 3:  # save_all (批量)
-            # 保存所有有 filename 的；无 filename 的逐个弹 save_document。
-            # save_all_processed 记录本次 save_all 流程已提示过的 untitled 文档，
-            # 避免用户取消保存时同一文档被重复提示（无限循环）。
-            for d in list(unsaved_documents):
-                if d.get_filename() is not None:
-                    d.save_to_disk()  # 单个失败不中断批量保存，toast 各自弹出
-            parameters['save_all_processed'] = set()
-            untitled = [d for d in unsaved_documents if d.get_filename() is None]
-            if untitled:
-                first = untitled[0]
-                parameters['save_all_processed'].add(id(first))
-                self.workspace.set_active_document(first)
-                parameters['unsaved_document'] = first
-                DialogLocator.get_dialog('save_document').run(first, self.close_all_save_all_cb, parameters)
-            else:
-                self.close_all()
+            self._save_documents_sequentially(
+                unsaved_documents,
+                lambda success: self.close_all() if success else None)
 
     def close_all_save_all_cb(self, parameters):
-        '''save_all 模式下逐个 untitled 文档的 save_document 回调。
-
-        用户可能取消保存（doc 仍 untitled+modified）；用 save_all_processed
-        集合跳过已提示过的文档，继续下一个。全部提示完后回到 close_all 重新
-        评估——若仍有未保存文档，再次弹批量对话框，用户可选 Discard All 终止。'''
-        unsaved_documents = parameters['documents']
-        processed = parameters.get('save_all_processed', set())
-        untitled = [d for d in unsaved_documents
-                    if d.get_filename() is None and id(d) not in processed]
-        if untitled:
-            next_doc = untitled[0]
-            processed.add(id(next_doc))
-            self.workspace.set_active_document(next_doc)
-            parameters['unsaved_document'] = next_doc
-            DialogLocator.get_dialog('save_document').run(next_doc, self.close_all_save_all_cb, parameters)
-        else:
-            # 所有 untitled 已提示过（保存或取消）。回到 close_all 重新评估。
+        '''兼容旧回调入口；批量保存现由 _save_documents_sequentially 驱动。'''
+        if parameters.get('save_success'):
             self.close_all()
 
     def push_closed_document(self, filename):
@@ -1110,21 +1253,21 @@ Start writing here.
         self.close_document(self.workspace.get_active_document())
 
     def close_document(self, document):
-        '''关闭指定文档的统一入口。
+        '''请求关闭指定文档，统一走 Adw.TabView 的 close-page 协议。
 
-        所有移除路径（标签条 X 按钮 / document_switcher 关闭 / Ctrl+W /
-        files_view 关闭等）最终都汇聚到 workspace.remove_document，经由
-        WorkspacePresenter.on_document_removed → Adw.TabView close-page
-        协议（在 presenter 的 _on_tab_view_close_page 里统一做 modified
-        检查 + close_confirmation 对话框 + close_page_finish）。
-
-        因此本方法只负责「从 workspace 移除」这一件事；push_closed_document
-        与 confirm 都在 presenter 侧统一处理，避免 UI 关闭链路双重弹框 /
-        双重 push。
+        必须先让 presenter 做未保存确认，成功后才能 remove_document。
+        不能先从 workspace 删除：那会立即销毁编辑器、删除自动保存恢复副本，
+        之后即使用户在确认框选择 Cancel 也无法恢复原标签。
         '''
         if document is None or document not in self.workspace.open_documents:
             return
-        self.workspace.remove_document(document)
+        presenter = getattr(self.workspace, 'presenter', None)
+        request_close = getattr(presenter, 'request_document_close', None)
+        if callable(request_close):
+            request_close(document)
+        else:
+            # 无标签视图的测试/启动早期路径；调用方已自行确认时才使用。
+            self.workspace.remove_document(document)
 
     def _pin_or_close_target_document(self):
         '''标签条右键动作的目标文档：菜单打开时为右键命中的标签，否则为
@@ -2538,7 +2681,7 @@ Start writing here.
         presenter.set_mode('pdf' if presenter.get_mode() == 'diff' else 'diff')
 
     def toggle_preview_presentation(self, action=None, parameter=None):
-        '''全窗口 PDF 预览 ↔ 普通分栏。状态与 reparent 由 workspace 管理。'''
+        '''切换主窗口 PDF 演示，或独立 PDF 窗口自身的系统全屏。'''
         self.workspace.toggle_preview_presentation()
 
     def refresh_diff_view(self, action=None, parameter=None):

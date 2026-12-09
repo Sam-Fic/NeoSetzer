@@ -195,10 +195,9 @@ class ProjectBuildConfigurationView(DialogView):
         self.duplicate_button = Gtk.Button(label=_('Duplicate Profile'))
         self.rename_button = Gtk.Button(label=_('Rename'))
         self.delete_button = Gtk.Button(label=_('Delete'))
-        self.delete_button.add_css_class('destructive-action')
         self.active_button = Gtk.Button(label=_('Set Active'))
-        # 行内管理按钮不用 suggested：主确认 Save 是全弹窗唯一的
-        # suggested-action（docs/ui-guidelines.md §6.2）。
+        # 行内管理按钮不用强强调：Save 是全弹窗唯一的 suggested-action；
+        # Delete 的 destructive 外观只保留在最终确认响应上。
         for b in (self.add_button, self.duplicate_button, self.rename_button,
                   self.delete_button, self.active_button):
             profile_buttons.append(b)

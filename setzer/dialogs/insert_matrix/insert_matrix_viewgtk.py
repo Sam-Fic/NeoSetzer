@@ -108,14 +108,14 @@ class InsertMatrixView(DialogView):
         environment_group = Adw.PreferencesGroup()
         environment_group.set_title(_('Environment'))
         self.environment_row = Adw.ComboRow()
-        self.environment_row.set_title(_('Matrix Environment'))
+        self.environment_row.set_title(_('Matrix environment'))
         self.environment_row.set_subtitle(_('Bracketed variants come from amsmath; matrix* requires mathtools'))
         self.environment_row.set_model(Gtk.StringList.new([
             label for environment, label in self.ENVIRONMENT_OPTIONS
         ]))
         environment_group.add(self.environment_row)
         self.alignment_row = Adw.ComboRow()
-        self.alignment_row.set_title(_('Column Alignment'))
+        self.alignment_row.set_title(_('Column alignment'))
         self.alignment_row.set_subtitle(_('Only matrix* supports an alignment argument'))
         self.alignment_row.set_model(Gtk.StringList.new([
             _('Center'),

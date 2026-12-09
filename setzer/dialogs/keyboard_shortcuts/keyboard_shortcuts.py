@@ -53,10 +53,9 @@ class KeyboardShortcutsDialog(object):
         section['items'].append({'title': _('Open a document'), 'shortcut': shortcuts.get('open_document', '<ctrl>O')})
         section['items'].append({'title': _('Show recent documents'), 'shortcut': shortcuts.get('show_document_chooser', '<ctrl><shift>O')})
         section['items'].append({'title': _('Show open documents'), 'shortcut': shortcuts.get('show_open_docs', '<ctrl>T')})
-        # 文案须与实际动作一致：win.switch-document 走
-        # workspace.switch_to_earliest_open_document()，是跳回最早激活的文档，
-        # 不是循环切换到下一个。
-        section['items'].append({'title': _('Switch to the previously active document'), 'shortcut': shortcuts.get('switch_document', '<ctrl>Tab')})
+        # VS Code 风格：按最近使用顺序循环，Shift 反向。
+        section['items'].append({'title': _('Switch to a recent document'), 'shortcut': shortcuts.get('switch_document', '<ctrl>Tab')})
+        section['items'].append({'title': _('Switch to a recent document in reverse'), 'shortcut': shortcuts.get('switch_document_reverse', '<ctrl><shift>Tab')})
         section['items'].append({'title': _('Save the current document'), 'shortcut': shortcuts.get('save', '<ctrl>S')})
         section['items'].append({'title': _('Save the document with a new filename'), 'shortcut': shortcuts.get('save_as', '<ctrl><shift>S')})
         section['items'].append({'title': _('Close the current document'), 'shortcut': shortcuts.get('close_document', '<ctrl>W')})
@@ -71,7 +70,8 @@ class KeyboardShortcutsDialog(object):
         section = {'title': _('Tools'), 'items': list()}
         section['items'].append({'title': _('Save and build .pdf-file from document'), 'shortcut': shortcuts.get('save_and_build', 'F5')})
         section['items'].append({'title': _('Build PDF without saving'), 'shortcut': shortcuts.get('build', 'F6')})
-        section['items'].append({'title': _('Show current position in preview'), 'shortcut': shortcuts.get('forward_sync', 'F7')})
+        section['items'].append({'title': _('View PDF'), 'shortcut': shortcuts.get('view_pdf', 'F7')})
+        section['items'].append({'title': _('Show current position in PDF'), 'shortcut': shortcuts.get('forward_sync', '<shift>F7')})
         # print 此前未列入快捷键窗口（Ctrl+P 已在 app 控制器注册）。
         section['items'].append({'title': _('Print the current document'), 'shortcut': shortcuts.get('print', '<ctrl>P')})
         data.append(section)

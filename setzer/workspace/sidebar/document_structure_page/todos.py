@@ -127,9 +127,10 @@ class TodosSection(object):
     def update_items(self, *params):
         todos = list()
         document = self.data_provider.document
-        # 始终包含当前文档的 todos
-        for todo in document.parser.symbols['todos_with_offset']:
-            todos.append([todo[0], todo[1], document])
+        # 始终包含当前文档的 todos；最后一个文档关闭后为空列表。
+        if document is not None:
+            for todo in document.parser.symbols['todos_with_offset']:
+                todos.append([todo[0], todo[1], document])
         # 若开启「显示所有文档」，追加其他已打开的同类可构建文档的 todos
         if self._show_all and document is not None:
             workspace = self.data_provider.workspace
@@ -160,3 +161,6 @@ class TodosSection(object):
         self.todos = todos
 
         self.view.populate()
+        if document is None:
+            self.todos = list()
+            self.view._ctx_todo = None

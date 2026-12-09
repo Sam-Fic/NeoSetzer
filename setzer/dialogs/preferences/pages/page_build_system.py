@@ -1122,7 +1122,7 @@ Projects outside Documents, Downloads or Desktop: open them with File ▸ Open a
         # 持久化 graph 重新载入 5 s 起），但大文档的 watch 会常驻内存。
         # 'none' 同时关闭 systemd 独立 scope，让 watch 随应用一起退出。
         self.option_phitex_session_retention = Adw.ComboRow()
-        self.option_phitex_session_retention.set_title(_('PhiTeX Sessions After Quitting'))
+        self.option_phitex_session_retention.set_title(_('PhiTeX sessions after quitting'))
         self.option_phitex_session_retention.set_subtitle(_('A running session makes the next build start instantly. A kept session stays in the background until you close the document.'))
         session_retention_model = Gtk.StringList()
         for label in [_('Keep only the preview document'),
@@ -1173,7 +1173,7 @@ Projects outside Documents, Downloads or Desktop: open them with File ▸ Open a
         self.group_typst = group_typst
 
         self.option_typst_executable = Adw.EntryRow()
-        self.option_typst_executable.set_title(_('Typst Executable'))
+        self.option_typst_executable.set_title(_('Typst executable'))
         self.option_typst_executable.set_tooltip_text(
             _('Leave empty to search PATH for typst'))
         group_typst.add(self.option_typst_executable)
@@ -1232,7 +1232,7 @@ Projects outside Documents, Downloads or Desktop: open them with File ▸ Open a
         group_typst.add(self.typst_advanced)
 
         self.option_tinymist_executable = Adw.EntryRow()
-        self.option_tinymist_executable.set_title(_('Tinymist Executable'))
+        self.option_tinymist_executable.set_title(_('Tinymist executable'))
         self.option_tinymist_executable.set_tooltip_text(
             _('Leave empty to search PATH for tinymist. Changes apply to newly started language server sessions.'))
         self.typst_advanced.add_row(self.option_tinymist_executable)
@@ -1251,13 +1251,13 @@ Projects outside Documents, Downloads or Desktop: open them with File ▸ Open a
         self.option_tinymist_executable.add_suffix(self.tinymist_browse_button)
 
         self.option_typst_arguments = Adw.EntryRow()
-        self.option_typst_arguments.set_title(_('Additional Compile Arguments'))
+        self.option_typst_arguments.set_title(_('Additional compile arguments'))
         self.option_typst_arguments.set_tooltip_text(
             _('Shell-style arguments appended to typst compile, for example: --input stage=final'))
         self.typst_advanced.add_row(self.option_typst_arguments)
 
         self.option_typst_font_paths = Adw.EntryRow()
-        self.option_typst_font_paths.set_title(_('Font Directories'))
+        self.option_typst_font_paths.set_title(_('Font directories'))
         self.option_typst_font_paths.set_tooltip_text(
             _('Directories to search for fonts, separated by the system path separator. Use the folder button to add one.'))
         self.typst_advanced.add_row(self.option_typst_font_paths)
@@ -1289,7 +1289,7 @@ Projects outside Documents, Downloads or Desktop: open them with File ▸ Open a
         # 编排 latex → dvips → ps2pdf，PSTricks/psfrag 等只在 PostScript 阶段
         # 生效的宏包才能工作；最终产物仍是 PDF，预览不受影响。
         self.option_output_chain = Adw.ComboRow()
-        self.option_output_chain.set_title(_('Output Chain'))
+        self.option_output_chain.set_title(_('Output chain'))
         # 副标题只描述选中第二档才发生的事，选 "Direct PDF" 时读起来是错位的；
         # 改为两档通用的适用条件，链路细节已在第二档选项标签里。
         self.option_output_chain.set_subtitle(_('Needed by PSTricks and psfrag; the interpreter choice is bypassed on this route'))
@@ -1306,7 +1306,7 @@ Projects outside Documents, Downloads or Desktop: open them with File ▸ Open a
         group_options.add(self.option_enable_synctex)
 
         self.option_build_timer = Adw.ComboRow()
-        self.option_build_timer.set_title(_('Elapsed-Time Counter on the Build Button'))
+        self.option_build_timer.set_title(_('Elapsed-time counter on the build button'))
         # 旧副标题解释"为什么 auto 存在"（开发者理由），却没说明默认档 auto
         # 的语义；改为描述 auto 实际做什么。
         self.option_build_timer.set_subtitle(_('Shown automatically for slower interpreters; hidden with PhiTeX live builds'))
@@ -1328,7 +1328,7 @@ Projects outside Documents, Downloads or Desktop: open them with File ▸ Open a
         group_auto_build.add(self.option_auto_build)
 
         self.option_auto_build_delay = Adw.SpinRow()
-        self.option_auto_build_delay.set_title(_('Delay (Seconds)'))
+        self.option_auto_build_delay.set_title(_('Delay (seconds)'))
         self.option_auto_build_delay.set_digits(1)
         self.option_auto_build_delay.set_subtitle(_('Shorter delays update the preview faster but use more CPU while typing'))
         adjustment_auto_build = Gtk.Adjustment(value=2, lower=0.5, upper=30, step_increment=0.5)
@@ -1352,12 +1352,12 @@ Projects outside Documents, Downloads or Desktop: open them with File ▸ Open a
         self.add(group_typst)
 
         self.option_autoshow_build_log = Adw.ComboRow()
-        self.option_autoshow_build_log.set_title(_('Show Build Log After Manual Builds'))
+        self.option_autoshow_build_log.set_title(_('Show build log after manual builds'))
         self.option_autoshow_build_log.set_model(self._autoshow_model())
         group_build_log.add(self.option_autoshow_build_log)
 
         self.option_auto_build_autoshow_log = Adw.ComboRow()
-        self.option_auto_build_autoshow_log.set_title(_('Show Build Log During Auto-Build'))
+        self.option_auto_build_autoshow_log.set_title(_('Show build log during auto-build'))
         self.option_auto_build_autoshow_log.set_model(self._autoshow_model())
         group_build_log.add(self.option_auto_build_autoshow_log)
 
@@ -1389,7 +1389,7 @@ Projects outside Documents, Downloads or Desktop: open them with File ▸ Open a
         group_shell_escape.add(shell_warning_box)
 
         self.option_system_commands = Adw.ComboRow()
-        self.option_system_commands.set_title(_('System Commands'))
+        self.option_system_commands.set_title(_('System commands'))
         shell_model = Gtk.StringList()
         for label in [_('Disable') + ' (' + _('Recommended') + ')',
                       _('Enable restricted \\write18{SHELL COMMAND}'),
@@ -1408,7 +1408,7 @@ Projects outside Documents, Downloads or Desktop: open them with File ▸ Open a
         self.add(group_texmf)
 
         self.option_texmf_home = Adw.EntryRow()
-        self.option_texmf_home.set_title(_('TEXMFHOME Directory'))
+        self.option_texmf_home.set_title(_('TEXMFHOME directory'))
         self.option_texmf_home.set_tooltip_text(_('A leading "~" is expanded to your home folder. Example: ~/.texmf'))
         group_texmf.add(self.option_texmf_home)
 
@@ -1417,5 +1417,4 @@ Projects outside Documents, Downloads or Desktop: open them with File ▸ Open a
 
         self.reset_button = Gtk.Button(label=_('Reset to Defaults'))
         self.reset_button.set_halign(Gtk.Align.END)
-        self.reset_button.add_css_class('destructive-action')
         group_reset.add(self.reset_button)

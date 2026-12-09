@@ -66,6 +66,7 @@ class SymbolsPage(ScrollAnimatorMixin):
         self.recent_view_size = None
         self.update_recent_widget()
         self.workspace.connect('new_active_document', self.on_new_active_document)
+        self.workspace.connect('document_removed', self.on_document_removed)
 
         self.favorites = ServiceLocator.get_settings().get_value('app_favorite_symbols', 'symbols')
         self.favorites_details = list()
@@ -113,6 +114,13 @@ class SymbolsPage(ScrollAnimatorMixin):
         # 切换文档：把 recent 指向新文档的独立列表并刷新 UI，实现「按文档区分最近符号」。
         self.recent = document.recent_symbols if document is not None else list()
         self.update_recent_widget()
+
+    def on_document_removed(self, workspace, document):
+        # set_active_document(None) 不发送 new_active_document；不能让
+        # self.recent 继续别名持有已关闭 Document.recent_symbols。
+        if workspace.get_active_document() is None:
+            self.recent = list()
+            self.update_recent_widget()
 
     def _get_symbol_attrib(self, category, command):
         '''从分类 XML 取某 command 的属性字典，带缓存。
@@ -522,8 +530,11 @@ class SymbolsPage(ScrollAnimatorMixin):
                 any_symbols_found |= section_found
                 section.set_visible(section_found)
 
-        # 搜索激活时隐藏分类档位行（分区跳转对过滤结果无意义）
-        self.view.category_toolbar.set_visible(not search_active or any_symbols_found)
+        # 搜索激活时隐藏分类档位行（分区跳转对过滤结果无意义）。
+        # 隐藏承载它的 Gtk.WindowHandle 而非内层工具栏：WindowHandle 即便
+        # 子件不可见也会按子件尺寸参与测量，只藏内层会留下一条空行。
+        self.view.category_toolbar_handle.set_visible(
+            not search_active or any_symbols_found)
 
         if search_active and not any_symbols_found:
             self.view.search_entry.add_css_class('error')

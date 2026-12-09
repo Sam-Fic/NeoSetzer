@@ -75,6 +75,7 @@ SETTINGS_KEY_TO_ACTION = {
     'show_shortcuts': 'win.show-shortcuts-dialog',
     'show_open_docs': 'win.show-open-docs',
     'switch_document': 'win.switch-document',
+    'switch_document_reverse': 'win.switch-document-reverse',
     'show_document_chooser': 'win.show-document-chooser',
     'zoom_in': 'win.zoom-in',
     'zoom_out': 'win.zoom-out',
@@ -90,6 +91,7 @@ SETTINGS_KEY_TO_ACTION = {
     'symbols': 'win.show-symbols',
     'save_and_build': 'win.save-and-build',
     'build': 'win.build',
+    'view_pdf': 'win.view-pdf',
     'forward_sync': 'win.forward-sync',
     'build_log': 'win.toggle-build-log',
     'preview': 'win.toggle-preview',
@@ -141,8 +143,8 @@ AI_ACCEL_ACTIONS = frozenset({
 FIXED_ACCELS = {}
 
 # 不可改绑的键位：ACTION_ALIASES 里的别名、文档层硬编码的 Ctrl+Y，以及
-# GtkSourceView / 章节导航这类按焦点语境生效的内建键。偏好页与快捷键窗口共用
-# 本表只读展示，让用户在同一张地图上看到「按得出来但改不掉」的键。
+# GtkSourceView / Git 提交框 / 章节导航这类按焦点语境生效的内建键。偏好页与
+# 快捷键窗口共用本表只读展示，让用户在同一张地图上看到「按得出来但改不掉」的键。
 # 只收真正需要告知的条目：Ctrl+C 复制、PgUp/PgDn/Space/Home/End 翻页、Esc 关闭
 # 这类系统通用惯例不列，它们只会把页面稀释成键盘说明书。
 # 标题与副标题存英文原文，展示处用 _() 翻译（模块求值时 _ 尚未注入）。
@@ -153,6 +155,8 @@ FIXED_SHORTCUTS = (
     ('<Control>KP_Add', 'Zoom in', 'Extra alias, keypad plus'),
     ('<Control>KP_Subtract', 'Zoom out', 'Extra alias, keypad minus'),
     ('<Control>y', 'Redo', 'Extra alias, always bound'),
+    ('<Control>Return', 'Commit', 'Commit message'),
+    ('<Control>KP_Enter', 'Commit', 'Commit message'),
     ('Insert', 'Toggle insert / overwrite', 'Built into the source view'),
     ('<Alt>Up', 'Previous section', 'Only while the editor is not focused'),
     ('<Alt>Down', 'Next section', 'Only while the editor is not focused'),
@@ -183,6 +187,7 @@ class ShortcutAccels(object):
             # can execute it too. Keep the legacy alias for old shortcuts.
             'show-document-chooser': self.show_document_chooser,
             'switch-document': self.switch_document,
+            'switch-document-reverse': self.switch_document_reverse,
             'toggle-build-log': self.toggle_build_log,
             'toggle-preview': self.toggle_preview,
             'show-document-structure': self.show_document_structure,
@@ -240,7 +245,10 @@ class ShortcutAccels(object):
         PopoverManager.get_popover('document_switcher').open()
 
     def switch_document(self, action, parameter):
-        self.workspace.switch_to_earliest_open_document()
+        self.workspace.switch_document_mru(1)
+
+    def switch_document_reverse(self, action, parameter):
+        self.workspace.switch_document_mru(-1)
 
     def toggle_build_log(self, action, parameter):
         self.workspace.set_show_build_log(not self.workspace.get_show_build_log())

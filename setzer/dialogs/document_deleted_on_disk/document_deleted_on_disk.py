@@ -26,6 +26,7 @@ class DocumentDeletedOnDiskDialog(object):
     def __init__(self, main_window):
         self.main_window = main_window
         self.parameters = None
+        self.document = None
 
     def run(self, parameters):
         if parameters['document'] == None: return
@@ -52,8 +53,11 @@ class DocumentDeletedOnDiskDialog(object):
 
     def dialog_process_response(self, dialog, result):
         response = dialog.choose_finish(result)
-        if response == 'save_as':
+        document = self.document
+        self.parameters = None
+        self.document = None
+        if response == 'save_as' and document is not None:
             # 延迟导入避免与 dialog_locator 的循环导入
             # （dialog_locator 顶层 import 本模块）。
             from setzer.dialogs.dialog_locator import DialogLocator
-            DialogLocator.get_dialog('save_document').run(self.document)
+            DialogLocator.get_dialog('save_document').run(document)

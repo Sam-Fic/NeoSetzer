@@ -37,6 +37,7 @@ class InsertMatrixController:
         self.main_window = main_window
         self.view = InsertMatrixView(main_window)
         self.document = None
+        self.view.connect('closed', self._on_view_closed)
         self._connect_signals()
 
     def _connect_signals(self):
@@ -75,9 +76,13 @@ class InsertMatrixController:
         self.view.set_environment_sensitive()
         self._refresh_preview()
 
+    def _on_view_closed(self, *_args):
+        self.document = None
+
     def _on_cancel(self, button):
+        document = self.document
         self.view.close()
-        self._restore_editor_focus()
+        self._restore_editor_focus(document)
 
     def _on_copy(self, button):
         display = Gdk.Display.get_default()
@@ -88,11 +93,16 @@ class InsertMatrixController:
         if self.document is None:
             return
         spec = self._get_spec()
-        self.document.add_packages(spec.required_packages)
-        self.document.insert_symbol_at_cursor(spec.render())
+        document = self.document
+        document.add_packages(spec.required_packages)
+        document.insert_symbol_at_cursor(spec.render())
         self.view.close()
-        self._restore_editor_focus()
+        self._restore_editor_focus(document)
 
-    def _restore_editor_focus(self):
-        if self.document is not None:
-            self.document.view.source_view.grab_focus()
+    def _restore_editor_focus(self, document=None):
+        # closed 信号可能已先把 self.document 清空；焦点恢复使用本次操作的
+        # 局部文档，避免清理引用造成回归。
+        if document is None:
+            document = self.document
+        if document is not None:
+            document.view.source_view.grab_focus()

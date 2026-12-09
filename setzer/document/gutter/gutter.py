@@ -337,9 +337,9 @@ class Gutter(object):
             self.update_size()
             self.drawing_area.queue_draw()
 
-        if item in ('git_integration', 'git_gutter_diff'):
-            # Git 开关变化：关→断开连接清空标记；开→重新建立（文档可能
-            # 此时已在 repo 内）。两种情况都要失效离屏缓存并重绘。
+        if item in ('git_integration', 'git_gutter_diff') or item is None:
+            # Git 开关变化 / 整表重置：关→断开连接清空标记；开→重新建立
+            # （文档可能此时已在 repo 内）。两种情况都失效缓存并重绘。
             self._teardown_git_diff()
             self._setup_git_diff()
             self._gutter_cache = None

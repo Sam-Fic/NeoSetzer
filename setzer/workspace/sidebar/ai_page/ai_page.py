@@ -182,6 +182,8 @@ class AiPage(object):
         file_label.add_css_class('caption')
         file_label.set_xalign(0.0)
         file_label.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+        # 行 tooltip 是批注内容，不含可能为完整路径的文件名。
+        file_label.set_tooltip_text(name)
         header.append(file_label)
 
         line_range = model.get_line_range(annotation)

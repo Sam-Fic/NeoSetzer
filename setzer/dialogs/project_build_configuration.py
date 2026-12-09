@@ -183,7 +183,6 @@ class ProjectBuildConfigurationDialog():
         down.update_property([Gtk.AccessibleProperty.LABEL], [_('Move Down')])
         down.connect('clicked', lambda b: self._move_task(profile, position, 1))
         remove = Gtk.Button(icon_name='window-close-symbolic')
-        remove.add_css_class('destructive-action')
         remove.set_tooltip_text(_('Remove Task'))
         remove.update_property([Gtk.AccessibleProperty.LABEL], [_('Remove Task')])
         remove.connect('clicked', lambda b: self._remove_task(profile, position))

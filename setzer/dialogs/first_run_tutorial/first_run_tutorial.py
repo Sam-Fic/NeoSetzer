@@ -295,11 +295,8 @@ class FirstRunTutorialDialog(object):
         note.set_xalign(0.0)
         note.set_wrap(True)
         box.append(note)
-        example_content = Adw.ButtonContent()
-        example_content.set_icon_name('document-template-symbolic')
-        example_content.set_label(_('Create Example Project…'))
-        example_button = Gtk.Button()
-        example_button.set_child(example_content)
+        # 普通内容区按钮按 HIG 只保留文字，不额外叠加装饰图标。
+        example_button = Gtk.Button(label=_('Create Example Project…'))
         example_button.add_css_class('pill')
         example_button.set_halign(Gtk.Align.CENTER)
         example_button.connect('clicked', self.on_open_example_clicked)

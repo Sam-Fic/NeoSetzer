@@ -75,6 +75,9 @@ class WorkspacePresenter(object):
         # close_page_finish / close_page 会触发 page_belongs_to_this_view
         # 断言，_finish_page / on_document_removed 用本集合做最终防线。
         self._finished_pages = weakref.WeakSet()
+        # 外部串行批量关闭（如 Close Others）的一次性结果回调，按 Document
+        # 索引。成功移除或用户取消/保存失败时都会恰好通知一次。
+        self._close_result_callbacks = {}
 
         # sidebar-width-fraction 的变更源是偏好设置滑杆和侧栏边缘拖动。
         # notify 触发节奏跟随拖动，可能连续多次。原实现每次 set_value →
@@ -281,6 +284,12 @@ class WorkspacePresenter(object):
                     self._selecting -= 1
 
         if self.workspace.active_document == None:
+            # 取消尚未执行的文档视图激活；否则 timeout 会通过 pending view
+            # 继续持有刚关闭文档的编辑器。
+            if self._dpa_timeout_id is not None:
+                GLib.Source.remove(self._dpa_timeout_id)
+                self._dpa_timeout_id = None
+            self._pending_document_view = None
             # 无文档可预览：先退回普通布局，再切欢迎页。
             if self.workspace.is_preview_presentation():
                 self.workspace.set_preview_presentation(False)
@@ -325,6 +334,10 @@ class WorkspacePresenter(object):
     def _do_activate_from_welcome(self):
         '''首次从欢迎页切换到文档模式的延迟执行。
         由 on_new_active_document 通过 idle_add 调度，确保 spinner 已在首帧渲染。'''
+        # idle 排队期间最后一个文档可能已关闭；on_document_removed 已切回
+        # 欢迎页，这里不能再进入文档布局或调度后续激活。
+        if self.workspace.get_active_document() is None:
+            return False
         self.main_window.mode_stack.set_visible_child_name('documents')
         self.main_window.reparent_headerbar(to_welcome=False)
         self._dpa_timeout_id = GLib.timeout_add(50, self._deferred_post_activate)
@@ -1161,6 +1174,39 @@ class WorkspacePresenter(object):
         self._finished_pages.add(page)
         tab_view.close_page_finish(page, confirm)
 
+    def request_document_close(self, document, result_callback=None):
+        '''从 Ctrl+W、文档切换器等入口请求关闭标签。
+
+        Adw.TabView.close_page() 会同步发出 close-page，由下方唯一处理器
+        决定是否弹确认。不要在这里先删 _doc_to_page 映射或 workspace 文档。
+        result_callback(closed: bool) 仅供串行批量关闭使用。
+        '''
+        if result_callback is not None:
+            self._close_result_callbacks[document] = result_callback
+        page = self._doc_to_page.get(document)
+        if page is None or page in self._finished_pages:
+            self.workspace.remove_document(document)
+            self._notify_close_result(document, True)
+            return
+        if page in self._closing_pages:
+            return
+        if page.get_pinned():
+            self._notify_close_result(document, False)
+            return
+        self._selecting += 1
+        try:
+            self.main_window.document_stack.close_page(page)
+        finally:
+            self._selecting -= 1
+
+    def _notify_close_result(self, document, closed):
+        callbacks = getattr(self, '_close_result_callbacks', None)
+        if not callbacks:
+            return
+        callback = callbacks.pop(document, None)
+        if callback is not None:
+            callback(closed)
+
     def _on_tab_view_close_page(self, tab_view, page):
         '''Adw.TabView close-page signal 处理器——关闭协议的唯一切口。
 
@@ -1224,6 +1270,7 @@ class WorkspacePresenter(object):
             try:
                 self._finish_page(tab_view, page, True)
                 self.workspace.remove_document(document)
+                self._notify_close_result(document, True)
             finally:
                 self._selecting -= 1
 
@@ -1236,6 +1283,7 @@ class WorkspacePresenter(object):
             # 记账：否则用户之后再次点 X（走 _do_remove）会被幂等守卫拦截、
             # 不再 finish，留下一个 closing=True 的幽灵标签页。
             self._finished_pages.discard(page)
+            self._notify_close_result(document, False)
 
         # 已确认关闭（程序批量路径如会话恢复 discard）直接移除，不再弹 confirm。
         if document in self.workspace._confirmed_closes:
@@ -1243,16 +1291,37 @@ class WorkspacePresenter(object):
             _do_remove()
             return True
 
+        def _save_then_remove():
+            if document.get_filename() is None:
+                parameters = {'unsaved_document': document}
+                DialogLocator.get_dialog('save_document').run(
+                    document, self._on_close_save_finished,
+                    {'_track_save_result': True,
+                     'parameters': parameters, 'remove': _do_remove,
+                     'cancel': _cancel})
+            else:
+                # 已命名文档也可能遇到编码转换询问；由同一个按次绑定的
+                # 保存回调决定关闭还是保留标签。
+                DialogLocator.get_dialog('save_document').save_named(
+                    document, self._on_close_save_finished,
+                    {'_track_save_result': True,
+                     'remove': _do_remove, 'cancel': _cancel})
+
         # push_closed_document 已在 on_document_removed 统一处理。
         if document.source_buffer.get_modified():
             dialog = DialogLocator.get_dialog('close_confirmation')
-            # 对话框回调收到的是 parameters dict（含 'response' 数字码：
-            # discard=0 / cancel=1 / save=2，未知回落 1）。cancel 必须
-            # 走 _cancel 保留标签页；旧写法把 dict 当布尔判断，永远真值，
-            # 导致 Cancel/Esc 也会关闭并丢失未保存修改。
-            dialog.run({'unsaved_document': document},
-                       lambda parameters: _cancel()
-                       if parameters.get('response') == 1 else _do_remove())
+            # response: discard=0 / cancel=1 / save=2。Save 必须等待真实
+            # 保存结果；失败或用户取消另存为时不得执行 _do_remove。
+            def _on_confirmation(parameters):
+                response = parameters.get('response')
+                if response == 0:
+                    _do_remove()
+                elif response == 2:
+                    _save_then_remove()
+                else:
+                    _cancel()
+
+            dialog.run({'unsaved_document': document}, _on_confirmation)
             # 异步对话框挂起期间必须 STOP：返回 False 会让默认处理器在
             # emission 结束时立即 auto-finish（confirm=TRUE）拆掉标签页，
             # 用户还没作答标签就消失了，Cancel 无从恢复。STOP 后 page 保持
@@ -1261,6 +1330,13 @@ class WorkspacePresenter(object):
 
         _do_remove()
         return True
+
+    def _on_close_save_finished(self, context):
+        '''标签关闭流程中 Save As／编码确认结束后的唯一续接点。'''
+        if context.get('save_success'):
+            context['remove']()
+        else:
+            context['cancel']()
 
     def _refresh_page_label(self, document):
         '''把 document 的 displayname / modified 状态推到 Adw.TabPage.title。

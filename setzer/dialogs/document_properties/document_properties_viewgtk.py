@@ -128,7 +128,7 @@ class DocumentPropertiesView(DialogView):
 
         # Indent mode row
         indent_row = Adw.ComboRow()
-        indent_row.set_title(_('Indent Mode'))
+        indent_row.set_title(_('Indent mode'))
         indent_model = Gtk.StringList.new(indent_labels)
         indent_row.set_model(indent_model)
         self.combo_indent_mode = indent_row
@@ -136,7 +136,7 @@ class DocumentPropertiesView(DialogView):
 
         # Tab width row
         tab_width_row = Adw.ComboRow()
-        tab_width_row.set_title(_('Tab Width'))
+        tab_width_row.set_title(_('Tab width'))
         tab_width_row.set_subtitle(_('Number of spaces per indent level'))
         tab_width_model = Gtk.StringList.new(tab_width_labels)
         tab_width_row.set_model(tab_width_model)

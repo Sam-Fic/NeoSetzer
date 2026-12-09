@@ -101,6 +101,8 @@ class StructureSection(object):
             return
         self._disconnect_scroll_subscription()
         self._scroll_document = document
+        if document is None:
+            return
         view = getattr(document, 'view', None)
         scrolled = getattr(view, 'scrolled_window', None)
         if scrolled is None:
@@ -188,6 +190,9 @@ class StructureSection(object):
         else:
             self.collapsed = set()
         self._current_document = new_document
+        # 最后文档关闭不发 new_active_document(None)；在这里同步断开旧
+        # editor adjustment，避免滚动信号和 _scroll_document 继续持有它。
+        self._sync_scroll_subscription()
 
     def toggle_node(self, offset):
         '''折叠/展开某个有子节点的节。offset 为节点稳定偏移（block[0]）。
@@ -301,6 +306,20 @@ class StructureSection(object):
         # 这处理了在 data_updated 信号之前发生的文档切换
         if self._current_document is not self.data_provider.document:
             self.on_document_changed(self.data_provider, self.data_provider.document)
+
+        if self.data_provider.document is None:
+            # 隐藏的 Structure 列表也必须释放 nodes/row map 中的 Document
+            # 引用；无文档状态页本身不会销毁这些行和模型。
+            self.nodes = list()
+            self.nodes_in_line = list()
+            self._row_map.clear()
+            self._current_highlight_row = None
+            self._last_highlight_doc = None
+            self._last_highlight_node = None
+            self.view._ctx_node = None
+            self.view.clear_rows()
+            self.view.set_empty_state_visible(True)
+            return
 
         sections = dict()
 
