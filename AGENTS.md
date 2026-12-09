@@ -8,7 +8,7 @@
 | po 大面积格式 diff / blame 被归一化污染 | [po/README.md](po/README.md)「规范形态与归一化」 |
 | 创建或修改 UI / 设计（弹窗、颜色、间距、组件等） | [docs/ui-guidelines.md](docs/ui-guidelines.md) |
 | 写 GTK / libadwaita 代码（API 坑位、崩溃、静默失败）；改 PDF 正向/反向 SyncTeX 跳转或编译后滚动行为 | [docs/dev/gtk-pitfalls.md](docs/dev/gtk-pitfalls.md) |
-| UI 目检 / 端到端验证（Xvfb、niri 桌面、截图） | [docs/dev/ui-verification.md](docs/dev/ui-verification.md) |
+| UI 目检 / 人工验证（Xvfb、niri 桌面、截图、无障碍树） | [docs/dev/ui-verification.md](docs/dev/ui-verification.md) |
 | 发版（版本号、CHANGELOG、tag） | [docs/RELEASE.md](docs/RELEASE.md) |
 | 打包（Debian / Windows / macOS） | [docs/packaging/](docs/packaging/) |
 | 运行测试（`meson test`、`python -m unittest`） | [CONTRIBUTING.md](CONTRIBUTING.md)「代码贡献」 |
@@ -23,4 +23,4 @@
 - **丢弃项必须具名**：禁止 `_, x = ...` 式解包。`_` 是 builtins 注入的翻译函数，元组丢弃项会把 str 写进模块全局遮蔽它，此后该模块的 `_(...)` 全部报 TypeError（详见 [docs/ui-guidelines.md](docs/ui-guidelines.md) 8.1）。
 - **多行提交信息写 `/tmp/msg_*.txt` 后 `git commit -F`**：`-m` 里的 `\n` 会留字面量。
 - **纯格式变更单独成 commit，并登记 [.git-blame-ignore-revs](.git-blame-ignore-revs)**：归一化、批量重排不与语义改动混提，避免 blame 污染（po 详见 [po/README.md](po/README.md)「规范形态与归一化」）。
-- **不要操作电脑，仅写代码**：只负责编写与修改代码，并通过静态阅读检查代码逻辑；不要编译、运行或执行任何构建/运行命令。
+- **不要通过 GUI 自动化操作电脑来测试程序**：禁止模拟鼠标点击、键盘输入、触摸或浏览器自动化等输入行为；允许运行普通脚本、单元/集成测试和静态检查，编译/构建仍需用户明确要求。需要人工 UI 交互验证时，交给用户操作。

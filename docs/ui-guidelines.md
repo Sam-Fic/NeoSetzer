@@ -97,12 +97,14 @@
 
 | 用途 | 语义色 |
 |------|--------|
-| 窗口 / 侧栏 / 对话框 | `@window_bg_color` |
+| 主窗口与普通窗口表面 | `@window_bg_color` |
+| 侧栏导航表面 | `@sidebar_bg_color` |
+| 对话框 | `@dialog_bg_color` |
 | 编辑器 / 预览内容区 | `@view_bg_color` |
 | 卡片 | `@card_bg_color` |
 | 浮层 / 悬浮控件 | `@popover_bg_color` |
 
-- 不新增自定义表面色。
+- 不新增自定义表面色。上表按控件实际使用的 Adwaita 表面变量填写；若某个具体表面要刻意与 `window_bg_color` 统一，必须在选择器或 libadwaita 变量层显式覆盖，并同步核对对应的 backdrop 变量，不能只改其中一张颜色表。
 - 次要文字只用 `.dimmed`（libadwaita 1.7 起替代废弃的 `dim-label`；底层官方 `--dim-opacity`，高对比度下自动增强）这一级；不再出现 0.6 / 0.85 / 0.9 等临时透明度或自造灰字。
 - 分隔线、描边统一用 `@borders`；禁止 `#e3e3e3`、`rgba(128,128,128,…)`、`alpha(currentColor,…)` 这类固定灰值。
 - 强调色与语义色（错误、警告、diff 红绿、批注高亮）不属于灰阶层级，可保留；但不要为浅色/深色主题各写一套固定灰值，主题自适应交给语义色。
@@ -203,7 +205,7 @@
 
 ### 4.3 无障碍名称
 
-- 纯图标按钮除 tooltip 外必须显式给出无障碍名称（`a11y.label_widget(widget, _('…'))`），字符串复用同一 tooltip 文案（**大小写也一致**，tooltip 用 header capitalization 时无障碍名同样使用），避免同一文案拆成两条 msgid。**tooltip 不会成为无障碍名**——GTK4 不从 tooltip 推导 name，只有 LABEL 会被朗读。
+- 所有纯图标按钮都必须显式给出无障碍名称（`a11y.label_widget(widget, _('…'))`）。主窗口标题栏控件还应有 tooltip；其他区域只在确有补充价值时提供，不把 tooltip 当必需项，也不依赖它传达关键信息。已有 tooltip 时，无障碍名直接复用同一文案（**大小写也一致**），避免拆成两条 msgid；同一容器内若一个控件提供 tooltip，其余同类控件也应提供。**tooltip 不会成为无障碍名**——GTK4 不从 tooltip 推导 name，只有 LABEL 会被朗读。
 - 无障碍属性属于规格，不是 best-effort：不要用裸 `except: pass` 吞掉设置失败（先例：结构树 `LEVEL` / 展开状态、符号面板 `Insert \xxx` 都曾因此静默失效）。统一走 [a11y.py](../setzer/helpers/a11y.py) 的包装，失败返回 False 交给测试断言。
 - `update_property` / `update_state` 必须传两个**序列**（属性列表 + 值列表）；单值形式在 GTK 4 抛 TypeError。统一走 `a11y.update_property` / `a11y.update_state` / `a11y.label_widget`，[test_a11y_api_signatures.py](../tests/python/test_a11y_api_signatures.py) 会静态拦截单值调用。
 - `Adw.Toggle` 自 libadwaita 1.7 起是 **model 而非 Widget**，没有 `update_property`；纯图标档位在构建/重建 `Adw.ToggleGroup` 后调用 `a11y.label_toggle_group(group)`，由它把 `label`（退回 `tooltip`）补到内部生成的按钮子件上（内部结构见 [gtk-pitfalls 2.2](dev/gtk-pitfalls.md)）。
@@ -239,7 +241,7 @@
 
 | 场景 | 位置 | 理由 |
 |------|------|------|
-| 确认式对话框（Insert / Save / Apply）中的二元选项仍用 `Adw.SwitchRow` | `insert_image`、`insert_table`、`document_wizard`、`project_build_configuration`、`document_properties`、`include_bibtex_file` | HIG 理论建议「需确认才生效」用勾选框；项目统一使用 Adw 行组件，与偏好页样式一致 |
+| 确认式对话框（Insert / Save / Apply）中的二元选项使用 `Adw.SwitchRow` | `insert_image`、`insert_table`、`document_wizard`、`project_build_configuration`、`document_properties`、`include_bibtex_file` | HIG 总体更推荐开关，并未规定「需确认才生效」必须用复选框；项目统一使用 Adw 行组件，与偏好页样式一致。若标签无法清楚表达开关两态，改用复选框或单选按钮 |
 | 预览「适合宽度」用 `Gtk.ToggleButton` 表示四档 fit 模式中的一档 | [preview_panel_viewgtk.py](../setzer/workspace/preview_panel/preview_panel_viewgtk.py) | 常用档位快捷入口 + 缩放菜单完整档位；presenter 仅在 `fit_to_width` 时置按下 |
 | 构建日志过滤器用 `Gtk.ToggleButton` + 手写 popover | [build_log_panel_viewgtk.py](../setzer/workspace/build_log/build_log_panel_viewgtk.py) | 规避 `Gtk.MenuButton` 在底部面板 / `Adw.Dialog` 内无法二次点击关闭的已知问题 |
 | 主题选择器用 `Gtk.CheckButton` + `set_group()` 模拟单选并 CSS 重绘为色块 | [theme_selector.py](../setzer/popovers/theme_selector/theme_selector.py) | 自定义主题色块需要 CheckButton 的选中态；已设 `set_focus_on_click(False)` |
@@ -294,6 +296,12 @@ accelerator 字符串对大小写和 keysym 名敏感，写错不报错、只是
 
 只在特定控件内生效的键（如补全弹窗的触发键与导航键）也放在 Keyboard shortcuts 页，但用**独立分组**，读写 `preferences` 段：它们随该页 `Reset to defaults` 重置，但不参与全局快捷键的导入/导出与夺键冲突检测。不要把这类键并入 `keyboard_shortcuts` 注册表——否则会被误当成全局绑定，既会误报冲突，导入时还可能把全局动作的键「夺走」清空。
 
+**访问键（mnemonic / Alt+字母）**
+
+- 访问键与可自定义的应用快捷键是两套机制：按钮、复选框、单选按钮、带标签输入控件和菜单项按 HIG 提供访问键；不要把它们登记进 `keyboard_shortcuts`，也不要求在右侧显示 `Alt+X` 标注。
+- 标签使用 `_` 标记助记字符，并启用相应的 `use-underline`；同一窗口/菜单内避免重复。优先选用标签首字母或发音显著的辅音，翻译可按各语言习惯调整助记字母。
+- 没有可见标签的纯图标按钮、动态内容或会产生歧义的控件不强行添加访问键；改用 tooltip、无障碍名称和既有快捷键保证可发现性。
+
 **校验**
 
 `tests/python/test_shortcut_display_consistency.py` 钉住上述规则：默认键位串的语法、默认值无重复绑定、注册表与默认值互相对齐、命令面板有键必显示、书签三键大小写与迁移、缩放别名齐备、偏好页分类覆盖全部可配置键、固定键表与实际注册互相对齐。新增快捷键时先跑它。
@@ -333,8 +341,9 @@ accelerator 字符串对大小写和 keysym 名敏感，写错不报错、只是
 | 缺少可选依赖 | 明确缺什么、影响范围、安装或替代路径；不伪装成普通「无内容」 | [web_preview.py](../setzer/typst/preview/web_preview.py)、agent terminal 不可用页 |
 | 前置条件不满足 | 与「没有改动」区分，各给原因与入口（如 Diff 的无基线与无改动是两种状态） | [diff_review.py](../setzer/document/diff_view/diff_review.py) |
 
-- 同一状态只用一种反馈通道，不在 Spinner、Banner、Toast、模态框之间重复播报（通道选择见 §7）。
-- `Adw.Spinner` 没有 `start()` / `stop()`，可见性即播放开关：隐藏状态层，不要让静止 spinner 留在页面上。
+- 同一状态只用一种反馈通道，不在 Spinner、局部持续状态、Toast、模态框之间重复播报（通道选择见 §7）。
+- Spinner 只用于无法立即显示现有内容、且确实需要等待的加载；可能在极短时间内完成的操作应延迟显示或不显示，避免一闪而过。已有内容刷新时优先保留旧内容。整窗空白加载层只用于启动、会话恢复等阻塞性初始化，不用于普通保存、构建或面板切换。
+- `Adw.Spinner` 没有 `start()` / `stop()`，可见性即播放开关：隐藏状态层，不要让静止 spinner 留在页面上。尺寸按具体加载层级选择，不为凑图标档位覆盖；当前全局 48px、预览/更新等局部 32px 是既有视觉锚点。
 - 状态文案遵守 §8.3。
 
 ### 5.4 文本密集区的轻量入口
@@ -389,7 +398,7 @@ accelerator 字符串对大小写和 keysym 名敏感，写错不报错、只是
 - 一个表面只有一个主纵向滚动层：弹窗、面板、偏好页不嵌套 `ScrolledWindow`。`Adw.PreferencesPage` 自带滚动，再包一层滚动容器会形成双滚动条——偏好内容直接用 `Adw.PreferencesGroup` 装进普通容器（先例：外观设置页）。
 - 顶栏（HeaderBar / ToolbarView）、搜索栏、底部操作区固定，只有内容区滚动。
 - 短列表按内容自然高度（滚动视口内首行 `set_valign(START)`，见 [dev/gtk-pitfalls.md](dev/gtk-pitfalls.md) 3.2），长列表在固定高度滚动区内滚动：不得把窗口或弹窗顶出屏幕，也不得压缩到不可见。
-- 窄窗降级优先用 `Adw.Breakpoint` 调整**结构**，不靠缩小字号或间距硬塞；同一行的图标加文字按钮可用 `Adw.ButtonContent.can-shrink` 省略标签，圆形菜单按钮保持自然宽度。先例：侧栏低于三栏平铺阈值（实测动态条件）折叠为抽屉（[workspace_viewgtk.py](../setzer/workspace/workspace_viewgtk.py)）、欢迎页两颗胶囊主按钮与圆形溢出菜单、向导自适应布局（[test_wizard_adaptive_layout.py](../tests/python/test_wizard_adaptive_layout.py)）。
+- 窄窗降级优先用 `Adw.Breakpoint` 调整**结构**，不靠缩小字号或间距硬塞。普通内容区按钮遵守 HIG「图标或文字二选一」；标题栏工具按钮、分段控件，以及图标承载状态/对象身份而非装饰的 chip（如文献引用条目）属于例外，可用 `Adw.ButtonContent` 同时呈现图标与文字。例外中的文字设 `can-shrink`，圆形菜单按钮保持自然宽度。先例：侧栏低于三栏平铺阈值（实测动态条件）折叠为抽屉（[workspace_viewgtk.py](../setzer/workspace/workspace_viewgtk.py)）、向导自适应布局（[test_wizard_adaptive_layout.py](../tests/python/test_wizard_adaptive_layout.py)）。欢迎页与首次引导的胶囊主按钮使用纯文字，不再添加装饰图标。
 - 6.5 的双栏宽弹窗依赖桌面宽度，是有意设计；若确需窄窗支持，加 breakpoint 切换单栏视图，而不是缩窄 `set_content_width`。
 - 响应式检查覆盖两个维度：窄**宽度**（折叠、单栏切换）与矮**高度**（滚动区压缩、顶栏与操作区不丢失）。
 
@@ -415,17 +424,17 @@ Diff 面板（PDF 矩形高亮与文本详情共用一套管线）按「审阅�
 
 | 位置 | 控件 | 约束 |
 |------|------|------|
-| 左侧 | Cancel / Close | 文字按钮，最多 2 个文字按钮中的 1 个 |
+| start 侧（LTR 为左） | Cancel / Close | 文字按钮，最多 2 个文字按钮中的 1 个 |
 | 中间 | 次要操作 | 统一降级为 flat 图标按钮并配套 tooltip |
-| 右侧 | 主确认按钮 | 带 `suggested-action` 样式 |
+| end 侧（LTR 为右） | 主确认按钮 | 通常带 `suggested-action`；与破坏性响应并存时按下方唯一性规则取舍 |
 
-即 HIG 的 action dialog 形态：标题栏两颗主按钮，Cancel 在左、肯定按钮在右。肯定按钮用具体动词（Insert / Save / Include），禁用 OK / Done 这类泛化标签。Cancel 不加 `.flat`——官方样式里 headerbar 只有图标按钮默认扁平，文字按钮自带淡底就是官方长相。
+即 HIG 的 action dialog 形态：标题栏两颗主按钮，Cancel 在 start、肯定按钮在 end，由 GTK 按文字方向镜像。肯定按钮用具体动词（Insert / Save / Include），禁用 OK / Done 这类泛化标签。Cancel 不加 `.flat`——官方样式里 headerbar 只有图标按钮默认扁平，文字按钮自带淡底就是官方长相。
 
 行为细则（HIG dialogs / buttons 页口径）：
 
 - **Return 键**：确认弹窗创建主按钮后调用 `Adw.Dialog.set_default_widget(主按钮)`（libadwaita 1.5+）。两个例外：破坏性主操作不绑，防误触（先例：project_search_replace 的 Apply All）；已有自己的 Return 语义的不重复绑（先例：wizard 的 EventControllerKey 处理 Return → Next/Create）。表单类弹窗给 `Adw.EntryRow` 加 `set_activates_default(True)`，行内 Return 直通主按钮（先例：外观页 AI 工具表单）。
 - **insensitive 直到可确认**：必选项未定时主按钮 `set_sensitive(False)`，选完置 True；此时 default widget 的 Return 自然无动作，不必再写守卫（先例：insert_image、bibliography save）。
-- **suggested 唯一**：一个 view 只允许一颗 `suggested-action`，给主确认按钮；内容区 / 行内的重复动作按钮（添加、设为激活等）用默认样式（先例：project_build_configuration 的 profile 行按钮与 Add task）。`destructive-action` 只给破坏性动作（行内 Delete 等），同样不参与 Return 绑定。
+- **强强调每视图至多一个**：HIG 的口径是同一个视图中，`suggested-action` 与 `destructive-action` 合计至多一个。普通 action dialog 的唯一主确认按钮可用 suggested；删除/丢弃/还原磁盘版本等破坏性或不可恢复操作可用 destructive，此时同一对话框内的 Save / Restore / Apply 等安全动作不再加 suggested。内容区 / 行内的重复动作按钮（添加、设为激活等）用默认样式；列表中重复出现的 Delete / Reset 也不逐行刷红，改用普通或 flat 图标按钮，在确认对话框中再将唯一的最终破坏性响应标红。构建按钮在 idle / building 两态间切换 suggested / destructive 是同一位置的互斥状态，不算两个并存按钮；任何强强调动作都不绑定危险的默认 Return。
 - Esc 关闭由 Adw.Dialog 原生处理，语义即 Cancel（见 [dialog_viewgtk.py](../setzer/dialogs/helpers/dialog_viewgtk.py) 注释），不要在单个弹窗里拦截。原生 Esc 是挂在 floating / bottom sheet 的 `sheet_bin` 上的 LOCAL shortcut，只有焦点在弹窗子树里才生效；焦点在编辑器或为空时（典型：后台事件弹出确认框）由承载窗口的 `DialogEscapeController` 在冒泡阶段兜底关闭 `visible-dialog`。`Gtk.SearchEntry` 还会先消费 Esc（`stop-search`），焦点在搜索框时上述两条都失效：可收起的搜索栏接 `stop-search` 收起搜索态，常驻过滤框用 `close_dialog_on_stop_search()` 还原「关闭弹窗」，弹层里的搜索框直接 `popdown()`。
 - **标题相对整个 HeaderBar（即窗口全宽）居中**，不随两侧按钮宽度浮动。官方 Adw.HeaderBar 内部是 GtkCenterBox，GtkCenterLayout 全宽居中、仅在标题会被某侧按钮压住时才往内推；两侧按钮宽度不等（Cancel 宽于 Close、Next 换 Create）是常态，标题钉在窗口正中不动——这是刻意设计，否则按钮一变宽标题就跳。不为凑居中去平衡两侧按钮宽度；确有严格真居中需求的特例用 `Adw.HeaderBar:centering-policy=STRICT`（size group 强制两侧等宽）。空间不够时标题先压缩省略（Adw 设 shrink-center-last=FALSE），按钮组保宽。
 
@@ -447,7 +456,7 @@ Diff 面板（PDF 矩形高亮与文本详情共用一套管线）按「审阅�
 | 数值 | `Adw.SpinRow` |
 | 文本输入 | `Adw.EntryRow` |
 
-确认式对话框（Insert / Save / Apply）同样使用上表行组件；这是 4.4 登记的例外。
+确认式对话框（Insert / Save / Apply）同样使用上表行组件；开关选型的理由见 4.4，不再援引「确认后生效必须用复选框」的旧说法。
 
 ### 6.5 弹窗默认尺寸与可调性
 
@@ -502,19 +511,23 @@ Diff 面板（PDF 矩形高亮与文本详情共用一套管线）按「审阅�
 
 | 层级 | 组件 | 适用 |
 |------|------|------|
-| 最轻 | 状态栏 / 行内标记 | 界面本身已能表达结果 |
-| 轻 | `Adw.Banner` | 需要持续可见但不必打断的提示 |
-| 中 | `Adw.Toast` | 非模态的结果反馈（复制成功、已加入信任目录等） |
-| 重 | `Adw.AlertDialog` | 需要用户做出决定的场景，遵守 6.1 |
-| 最重 | 模态弹窗 | 不可逆 / 有后果的操作确认、需要立即处置的错误 |
+| 最轻 | 状态栏 / 行内标记 / 相关区域的持续状态 | 界面本身已能表达结果，或状态只属于某个面板 |
+| 轻 | `Adw.Toast` | 非模态的事件反馈（复制成功、已加入信任目录等），可带一个直接相关的动作 |
+| 重 | `Adw.AlertDialog` | 用户明确操作后需要做出决定的场景，遵守 6.1 |
+| 最重 | 模态弹窗 | 用户主动触发的不可逆 / 有后果操作确认；不得用于未经用户操作就弹出的后台事件 |
 
 - 反馈默认落在能表达清楚的最轻一档。
-- **Banner 与 Toast 的判据**：提示消失后用户会不会失去关键状态或唯一入口？会 → Banner（先例：外部 PDF 变更提醒——提示没了用户就不知道自己在看旧 PDF）；不会、入口已由持久控件表达（如分段档位与结果同生同灭）→ Toast + 动作按钮（[toast.py](../setzer/helpers/toast.py) 支持 `button_label` / `on_button_clicked`）。
+- **不新增窗口级全局 `Adw.Banner`**：主窗口的 Shortcutsbar 使全局提示条的位置和节奏难以协调，不在顶栏/快捷栏附近插入横贯窗口的 Banner。此为项目对 HIG 的明确布局例外，不是 Banner 组件本身不可用。
+- **内容视图内部的持续状态可以保留**：PDF 预览、文献管理等具体视图顶部、只影响该内容的 `Adw.Banner` 或等价持续状态不属于窗口级全局 Banner（先例：外部 PDF 变更、文献库外部修改）。新实现优先复用所属面板已有的状态区，不把局部提示提升到主窗口层。
+- **局部持续状态与 Toast 的判据**：提示消失后用户会不会失去关键状态或唯一入口？会，且状态只属于某个内容视图 → 放在该视图内部持续显示；若无法提供合适的局部状态区，可用 `timeout=0` 的 Toast 保留到用户处理，但不得重复堆叠。不会、入口已由持久控件表达 → 普通 Toast + 动作按钮（[toast.py](../setzer/helpers/toast.py) 支持 `button_label` / `on_button_clicked`）。
+- **严重错误不能一概用短 Toast**：简单、非关键错误才用自动消失的 Toast。保存失败、打印失败等若可能造成内容丢失、需要重试/另存/选择处理方式，应使用所属文档或面板内的持续错误状态、可重试的 `timeout=0` Toast，或在用户点击「查看/重试」后打开对话框；不得用几秒消失的提示替代关键错误信息。
 - **编程式打开文档一律静默**（synctex 跳转、侧栏 include、结构树、build log、AI 映射等）：`open_document_by_filename` 保持默认 `notify_if_already_open=False`，只有用户显式发起的打开（文件选择器、最近文档）才传 True。
 - **例行成功不提示**：界面本身已可见的结果不再另发 toast——保存后标题/标签已变化、导出完成即文件选择器关闭、面板切换本身可见、构建结果由按钮区常驻的 Success!/Failed(N)! 与构建日志 BottomSheet（peek/expanded）表达，不再发结果 toast。
 - **弹窗与 toast 不叠加**：同一结果已经由模态框或 BottomSheet 展示时，不再补 toast；只有弹窗被开关抑制、且没有其他界面展现时，才用 toast 承担反馈（且同一条失败只提示一次）。
 - **重复事件必须收敛**：同一原因反复触发的提示走 [toast.py](../setzer/helpers/toast.py) 的 key 节流（先例：预览失败 8s、换行环绕提示）；构建结果（成功/失败、自动或手动）一律不发 toast；一次性告警用 one-shot 标志位（先例：`auto_build._untitled_warned`、`workspace._persistence_warning_shown`）。
-- **打断的边界**：只有不可逆/有后果的操作确认、需要用户做选择、需要立即处置的错误才允许模态打断；被动结果（打印失败、保存失败等）走 toast，异常弹窗须节流防连环堆叠（先例：`exception_handler` 30s 窗口）。
+- **打断的边界**：对话框只作为用户明确操作的直接结果出现。外部文件变化、自动恢复、后台构建/保存等未经当前用户操作触发的事件，不直接抢焦点或弹出模态框；优先使用相关文档/面板内的持续状态、非模态 Toast（必要时 `timeout=0`）或系统通知。确实必须由用户立即决定否则无法继续的安全场景，先在本节登记具体例外并说明为什么非模态入口不足；节流只能防止连环弹窗，不能把意外弹窗变成合规交互。
+  - 已迁移：单个文档的外部磁盘变更/删除显示在所属文档状态栏，用户点击后才打开决策对话框；不使用全局 Banner。
+  - 待迁移：启动时的崩溃恢复目前仍会询问是否恢复；后续应改为窗口内非模态恢复入口，但不得在用户选择前丢弃恢复数据。未处理异常的开发诊断弹窗是另一项现有例外，仍须节流并提供日志出口（先例：`exception_handler` 30s 窗口）。
 
 ## 8 工程约定
 
@@ -549,17 +562,20 @@ Diff 面板（PDF 矩形高亮与文本详情共用一套管线）按「审阅�
 
 #### 8.3.2 大小写
 
-- **header capitalization**：用于标题、分组、窗口/对话框标题、标签页/视图标题、状态页标题，以及不构成完整句子的短控件标签（按钮、开关、菜单项、工具提示、偏好行）。
+- **header capitalization**：用于标题、分组、窗口/对话框标题、标签页/视图标题、状态页标题，以及不构成完整句子的短控件标签（按钮、开关、菜单项、工具提示）。
+  - 偏好行必须按控件类型判断，不能给所有 `Adw.*Row` 一刀切：`Adw.SwitchRow` 的标题用 header；`Adw.ComboRow`、`Adw.EntryRow`、`Adw.SpinRow` 以及其他下拉、输入、字段标签用 sentence；普通 `Adw.ActionRow` / `Adw.ExpanderRow` 的标题按标题短语处理，副标题与说明文字用 sentence。
   - 首末词、四字母及以上单词、动词与名词、连字符各段均大写。
   - 冠词（a/an/the）、连词（and/but/or/nor/for/so/yet）与不超过 3 个字母的介词（as/at/by/in/of/off/on/per/to/up/via）小写。
   - 专有名词、缩写、文件扩展名与 LaTeX 命令（`\ref`、`\end` 等）保持原样。
-- **sentence capitalization**：用于正文、说明文字，以及会读成句子的控件标签（复选框、单选按钮、滑块、输入框、字段标签、下拉框标签）。只大写首词和专有名词。
-- **heading style**：标题写成短语，省略助动词与冠词（「Three Documents Updated」，不是「Three Documents Have Been Updated」）。确实要写成完整句子时，改用 sentence case，并保持加粗。
+- **sentence capitalization**：用于正文、说明文字，以及会读成句子或接续其他内容的控件标签（复选框、单选按钮、滑块、文本输入、字段标签、下拉框标签）。只大写首词和专有名词。
+- **heading style**：普通标题写成短语，省略助动词与冠词（「Three Documents Updated」，不是「Three Documents Have Been Updated」）。
+- **informal heading style**：Toast、Banner 等反馈标题可以写成保留冠词、助动词的完整句子，但必须使用 sentence capitalization；不要同时套用普通标题的省略规则和 header case。示例：`File has changed on disk`、`Save failed`、`App is potentially unsafe`。
 
 #### 8.3.3 标点与省略号
 
 - 单句文案结尾不加句号；只有多句段落才在句间和句末保留句号。
-- 省略号语义：还需要用户输入或选择（「浏览…」），或动作正在进行（「正在启动预览…」）；即时完成的动作不加，`Properties` / `Preferences` 这类只打开窗口的入口也不加。
+- 省略号语义：执行动作前还需要用户进一步输入、选择或确认，例如 `Save As…`、`Find…`、`Delete…`。确认框里最终立即执行的按钮（`Delete`、`Save`）不加；`Properties` / `Preferences` 这类只打开窗口、标签本身不表示动作的入口也不加。
+- `Building…`、`Starting Preview…` 等进行中状态不是动作按钮：省略号表示等待中的持续状态，不与命令入口的「尚需输入/确认」混为一条判定。能明确给出进度或结果时优先写具体状态，避免长期停留在空泛的省略号。
 
 #### 8.3.4 错误与空状态
 

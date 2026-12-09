@@ -11,6 +11,7 @@ flatpak/
 .zcode/
 .qoder/
 .trae/
+.qwen/
 .trae-html-share-packages/
 .box-agent-scratch/
 .box-agent/
@@ -71,6 +72,6 @@ AppDir/
 # Local build helper script (contains machine-specific paths)
 _meson.sh
 
-# Website media: videos are hosted on Cloudflare R2 and linked from
-# website/media.json; only posters and the manifest belong in the repository.
-website/media/
+# Website (暂时不跟踪，后续上线时再解除)
+website/
+.github/workflows/pages.yml

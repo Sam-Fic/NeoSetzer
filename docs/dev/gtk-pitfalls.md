@@ -272,7 +272,7 @@ GTK ≥ 4.14 的无显示环境下 `Gtk.init()` **成功**、`Gdk.Display.get_de
 
 ### 7.3 编译附带同步只高亮，显式正向同步才滚动
 
-`set_synctex_rectangles(..., scroll=False)` 只显示高亮，不移动视野，也不发出用于抬起独立预览窗口的 `synctex_forward`。手动编译、自动编译和保存并编译都走这一行为；只有 F7 / 工具栏的显式正向同步使用 `scroll=True`。空结果、无目标矩形或 `_scroll_to_rectangle()` 失败时也不应抬窗。回归测试：[test_preview_build_no_scroll.py](../../tests/python/test_preview_build_no_scroll.py)。
+`set_synctex_rectangles(..., scroll=False)` 只显示高亮，不移动视野，也不发出用于抬起独立预览窗口的 `synctex_forward`。手动编译、自动编译和保存并编译都走这一行为；只有 Shift+F7 / 工具栏的显式正向同步使用 `scroll=True`（F7 仅查看 PDF）。空结果、无目标矩形或 `_scroll_to_rectangle()` 失败时也不应抬窗。回归测试：[test_preview_build_no_scroll.py](../../tests/python/test_preview_build_no_scroll.py)。
 
 ## 8 快捷键解析
 
@@ -307,5 +307,5 @@ GTK4 的 accelerator 解析写错不报错、只是永不触发或渲染成空�
 ## 相关文档
 
 - [ui-guidelines.md](../ui-guidelines.md) — 设计规范（令牌、控件语义、打扰阶梯）
-- [ui-verification.md](ui-verification.md) — UI 目检流程（Xvfb / niri）
+- [ui-verification.md](ui-verification.md) — UI 目检与人工验证流程（Xvfb / niri）
 - [CONTRIBUTING.md](../../CONTRIBUTING.md) — 测试注册与无显示约定
