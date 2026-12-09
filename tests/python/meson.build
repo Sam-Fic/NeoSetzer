@@ -114,6 +114,7 @@ foreach t : [
   ['test_line_operations', 'test_line_operations.py'],
   ['test_dialog_list_scroll', 'test_dialog_list_scroll.py'],
   ['test_magic_comments', 'test_magic_comments.py'],
+  ['test_manual_completion_trigger', 'test_manual_completion_trigger.py'],
   ['test_matching_blocks_regex', 'test_matching_blocks_regex.py'],
   ['test_matching_blocks_sync', 'test_matching_blocks_sync.py'],
   ['test_math_preview_cache', 'test_math_preview_cache.py'],

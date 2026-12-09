@@ -594,6 +594,12 @@ class Autocomplete(object):
         begin_offset = self.current_word_offset
 
         line_after = self.document.get_line_after_offset(begin_offset)
+        # 手动补全 / math mode 补全时用户只输入了普通单词（beg、\beg），缓冲区
+        # 里没有 \begin{ 结构，无法在既有 begin 上改名或补尾巴；此时整体替换成
+        # 完整的环境模板，否则下面 unclosed 匹配失败直接返回 False，表现为
+        # 「选中环境后什么也没发生」（issue #16）。
+        if re.match(r'\\begin\{', line_after) is None:
+            return self._insert_environment_template(end_name)
         closed = re.match(r'\\begin\{[^{}\n]*\}', line_after)
         body_dot_offset = None
         has_end = False
@@ -671,6 +677,18 @@ class Autocomplete(object):
         self.move_cursor_to_offset(after_offset)
         return True
 
+    def _insert_environment_template(self, end_name):
+        r'''把普通单词前缀（如 beg）整体替换为完整环境模板。
+
+        _complete_begin_environment 负责改写缓冲区里已有的 \begin{...} 结构；
+        手动补全时这段结构并不存在，只能按完整模板（begin + 占位符 + end）
+        整段替换，并复用 replace_current_word_in_buffer 的缩进与撤销分组。
+        '''
+        tail = get_environment_completion_tail(end_name)
+        command = '\\begin{' + end_name + '}' + tail
+        self.replace_current_word_in_buffer(command, select_dot_and_scroll=True)
+        return True
+
     def _select_dot_at(self, offset):
         '''精确选中 offset 处的占位符 •；输入时即替换，不会留下字面量。'''
         source_buffer = self.source_buffer
@@ -733,7 +751,15 @@ class Autocomplete(object):
     def replace_current_word_in_buffer(self, text, select_dot_and_scroll):
         start_iter = self.source_buffer.get_iter_at_offset(self.current_word_offset)
 
-        text = text[len(self.current_word):]
+        # 手动补全 / math mode 补全时用户输入的是普通单词（al、a），提案
+        # （\alpha）却带反斜杠：两者不是「同一前缀」关系，按后缀追加会得到
+        # alpha / allpha 这类缺反斜杠或重复字符的残文（issue #16）。带反斜杠
+        # 的输入仍走原有后缀追加，避免破坏 \begin{...}、cite 等既有路径。
+        typed_word = self.current_word or ''
+        replace_typed_word = (text.startswith('\\') and
+                              not typed_word.startswith('\\'))
+        if not replace_typed_word:
+            text = text[len(typed_word):]
         text = self.document.replace_tabs_with_spaces_if_set(text)
         text = self.document.indent_text_with_whitespace_at_iter(text, start_iter)
 
@@ -746,7 +772,17 @@ class Autocomplete(object):
         try:
             self.source_buffer.begin_user_action()
             try:
-                self.source_buffer.insert_at_cursor(text)
+                if replace_typed_word and typed_word:
+                    # 删除已输入的普通单词后插入完整命令。不能复用 start_iter：
+                    # delete 会让既有迭代器失效，插入位置用偏移重新取。
+                    insert_iter = self.source_buffer.get_iter_at_mark(
+                        self.source_buffer.get_insert())
+                    self.source_buffer.delete(start_iter, insert_iter)
+                    self.source_buffer.insert(
+                        self.source_buffer.get_iter_at_offset(self.current_word_offset),
+                        text)
+                else:
+                    self.source_buffer.insert_at_cursor(text)
             finally:
                 self.source_buffer.end_user_action()
         finally:
