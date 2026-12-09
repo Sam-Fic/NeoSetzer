@@ -41,21 +41,19 @@ NeoSetzer keeps Setzer's familiar edit–build–preview workflow while adding a
 
 ## Platform Support
 
-NeoSetzer runs on **Linux**, **Windows**, and **macOS** from a single codebase. No platform fork or separate build is required.
-
-| Platform | Status | Runtime stack |
-|----------|--------|---------------|
-| Linux (Ubuntu 26.04+, Debian 14+, Fedora, Arch, ...) | Fully supported | System GTK4 + libadwaita 1.9+ |
-| Linux (Flatpak, x86_64) | Supported, see the Flatpak section for differences | `org.gnome.Platform//51` + TeX Live SDK extension |
-| Windows 10/11 (x86_64) | Supported via MSYS2 | Portable MSYS2 UCRT64 GTK4 stack |
-| macOS Apple Silicon (ARM64) | Supported | Self-contained `.app` release package |
-| WSL (Windows Subsystem for Linux) | Supported as Linux app | Linux distribution inside WSL |
+| Platform | Runtime stack |
+|----------|---------------|
+| Linux (Ubuntu 26.04+, Debian 14+, Fedora, Arch, ...) | System GTK4 + libadwaita 1.9+ |
+| Linux (Flatpak, x86_64) | `org.gnome.Platform//51` + TeX Live SDK extension |
+| Windows 10/11 (x86_64) | Portable MSYS2 UCRT64 GTK4 stack |
+| macOS Apple Silicon (ARM64) | Self-contained `.app` release package |
+| WSL (Windows Subsystem for Linux) | Linux distribution inside WSL |
 
 ## Installation
 
-1. **Windows portable zip** — `setzer_<version>_windows_x64.zip` in the [GitHub Releases](https://github.com/Sam-Fic/NeoSetzer/releases) of this fork. Extract anywhere and run `ucrt64\bin\setzer.bat`; no MSYS2 or installer needed. See [Using the portable zip](#using-the-portable-zip).
-2. **Debian/Ubuntu package** — Prebuilt `.deb` packages are published in the [GitHub Releases](https://github.com/Sam-Fic/NeoSetzer/releases) of this fork. Check there for the latest build. The package name is `neosetzer` (it replaces the upstream `setzer` package from the Debian repositories); the installed command stays `setzer`.
-3. **Flatpak bundle** — `NeoSetzer-<version>-x86_64.flatpak` in the same Releases page. See [Running NeoSetzer on Flatpak](#running-neosetzer-on-flatpak); note that TeX Live is not bundled.
+1. **Debian/Ubuntu package** — Prebuilt `.deb` packages are published in the [GitHub Releases](https://github.com/Sam-Fic/NeoSetzer/releases) of this fork. Check there for the latest build. The package name is `neosetzer` (it replaces the upstream `setzer` package from the Debian repositories); the installed command stays `setzer`.
+2. **Flatpak bundle** — `NeoSetzer-<version>-x86_64.flatpak` in the same Releases page. See [Running NeoSetzer on Flatpak](#running-neosetzer-on-flatpak); note that TeX Live is not bundled.
+3. **Windows portable zip** — `setzer_<version>_windows_x64.zip` in the [GitHub Releases](https://github.com/Sam-Fic/NeoSetzer/releases) of this fork. Extract anywhere and run `ucrt64\bin\setzer.bat`; no MSYS2 or installer needed. See [Using the portable zip](#using-the-portable-zip).
 4. **macOS Apple Silicon application** — Download `setzer_<version>_macos_arm64.zip`, extract `NeoSetzer.app`, and see [macOS packaging notes](docs/packaging/macos.md) for the current Gatekeeper and signing status.
 5. **Build from source** (see below) — works on any Linux distribution or Windows (via MSYS2) with the dependencies available.
 
@@ -235,22 +233,7 @@ build log; the preview panel asks for Tinymist.
 > your main writing workflow, use
 > [Typesetter](https://flathub.org/apps/net.trowell.typesetter) instead — a
 > dedicated Typst editor in Rust + GTK (source on
-> [Codeberg](https://codeberg.org/haydn/typesetter)) with native live preview,
-> click-to-jump, bibliography management and templates.
-
-## Packaging
-
-### Debian/Ubuntu (`.deb`)
-
-See [docs/packaging/debian.md](docs/packaging/debian.md) for the Debian package and release workflow.
-
-### Flatpak
-
-See [docs/packaging/flatpak.md](docs/packaging/flatpak.md) for the manifest, the CI bundle workflow, the sandbox/host capability split and the known gaps.
-
-### Windows (portable zip / installer)
-
-See [docs/packaging/windows.md](docs/packaging/windows.md) for the Windows portable-package workflow, and [docs/packaging/macos.md](docs/packaging/macos.md) for the macOS application-package workflow.
+> [Codeberg](https://codeberg.org/haydn/typesetter)).
 
 ## Getting in touch
 

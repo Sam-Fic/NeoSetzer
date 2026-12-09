@@ -41,21 +41,19 @@ NeoSetzer 保留 Setzer 熟悉的「编辑—构建—预览」工作流，同�
 
 ## 平台支持
 
-NeoSetzer 在 **Linux**、**Windows** 和 **macOS** 上使用同一套源码运行，无需平台分支或单独构建。
-
-| 平台 | 状态 | 运行时栈 |
-|------|------|----------|
-| Linux（Ubuntu 26.04+、Debian 14+、Fedora、Arch 等） | 完全支持 | 系统 GTK4 + libadwaita 1.9+ |
-| Linux（Flatpak，x86_64） | 已支持，差异见 Flatpak 章节 | `org.gnome.Platform//51` + TeX Live SDK 扩展 |
-| Windows 10/11（x86_64） | 通过 MSYS2 支持 | 便携式 MSYS2 UCRT64 GTK4 栈 |
-| macOS Apple Silicon（ARM64） | 已支持 | 自包含 `.app` 发布包 |
-| WSL（Windows Subsystem for Linux） | 作为 Linux 应用支持 | WSL 内的 Linux 发行版 |
+| 平台 | 运行时栈 |
+|------|----------|
+| Linux（Ubuntu 26.04+、Debian 14+、Fedora、Arch 等） | 系统 GTK4 + libadwaita 1.9+ |
+| Linux（Flatpak，x86_64） | `org.gnome.Platform//51` + TeX Live SDK 扩展 |
+| Windows 10/11（x86_64） | 便携式 MSYS2 UCRT64 GTK4 栈 |
+| macOS Apple Silicon（ARM64） | 自包含 `.app` 发布包 |
+| WSL（Windows Subsystem for Linux） | WSL 内的 Linux 发行版 |
 
 ## 安装
 
-1. **Windows 便携 zip**——本 fork 的 [GitHub Releases](https://github.com/Sam-Fic/NeoSetzer/releases) 中的 `setzer_<版本号>_windows_x64.zip`。解压到任意目录后运行 `ucrt64\bin\setzer.bat` 即可，无需 MSYS2、无需安装程序。详见[使用便携 zip](#使用便携-zip)。
-2. **Debian 系软件包**——预编译的 `.deb` 包已发布在本 fork 的 [GitHub Releases](https://github.com/Sam-Fic/NeoSetzer/releases) 中。请在那里查看最新构建版本。deb 包名是 `neosetzer`（顶替 Debian 官方仓库里上游的 `setzer` 包），安装后的命令仍是 `setzer`。
-3. **Flatpak bundle**——同一个 Releases 页面里的 `NeoSetzer-<版本号>-x86_64.flatpak`。见[在 Flatpak 上运行 NeoSetzer](#在-flatpak-上运行-neosetzer)；注意包里**不含** TeX Live。
+1. **Debian 系软件包**——预编译的 `.deb` 包已发布在本 fork 的 [GitHub Releases](https://github.com/Sam-Fic/NeoSetzer/releases) 中。请在那里查看最新构建版本。deb 包名是 `neosetzer`（顶替 Debian 官方仓库里上游的 `setzer` 包），安装后的命令仍是 `setzer`。
+2. **Flatpak bundle**——同一个 Releases 页面里的 `NeoSetzer-<版本号>-x86_64.flatpak`。见[在 Flatpak 上运行 NeoSetzer](#在-flatpak-上运行-neosetzer)；注意包里**不含** TeX Live。
+3. **Windows 便携 zip**——本 fork 的 [GitHub Releases](https://github.com/Sam-Fic/NeoSetzer/releases) 中的 `setzer_<版本号>_windows_x64.zip`。解压到任意目录后运行 `ucrt64\bin\setzer.bat` 即可，无需 MSYS2、无需安装程序。详见[使用便携 zip](#使用便携-zip)。
 4. **macOS Apple Silicon 应用包**——下载 `setzer_<版本号>_macos_arm64.zip` 并解压 `NeoSetzer.app`；当前 Gatekeeper 与签名状态见 [macOS 打包说明](docs/packaging/macos.md)。
 5. **从源码构建**（见下文）——适用于任何 Linux 发行版或 Windows（通过 MSYS2），只要依赖可用。
 
@@ -228,22 +226,7 @@ Typst 支持使用官方 `typst` 命令行编译器。请从
 > 语言服务、预览面板。如果 Typst 是你的主要写作方式，建议改用
 > [Typesetter](https://flathub.org/apps/net.trowell.typesetter)——专为 Typst
 > 做的编辑器（Rust + GTK，源码在
-> [Codeberg](https://codeberg.org/haydn/typesetter)），自带实时预览、点击跳转、
-> 参考文献管理与模板。
-
-## 打包
-
-### Debian/Ubuntu（`.deb`）
-
-Debian 软件包与发布流程见 [docs/packaging/debian.md](docs/packaging/debian.md)。
-
-### Flatpak
-
-manifest、CI 打包流程、沙盒与宿主的能力划分以及已知差距见 [docs/packaging/flatpak.md](docs/packaging/flatpak.md)。
-
-### Windows（便携 zip / 安装程序）
-
-Windows 便携包流程见 [docs/packaging/windows.md](docs/packaging/windows.md)，macOS 应用包流程见 [docs/packaging/macos.md](docs/packaging/macos.md)。
+> [Codeberg](https://codeberg.org/haydn/typesetter)）。
 
 ## 联系方式
 
