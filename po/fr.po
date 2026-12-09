@@ -768,12 +768,12 @@ msgstr "Fermer le journal de compilation"
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:73
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:286
 msgid "View PDF"
-msgstr ""
+msgstr "Afficher le PDF"
 
 #: setzer/command_palette/catalog.py:98
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:287
 msgid "Show Current Position in PDF"
-msgstr ""
+msgstr "Afficher la position actuelle dans le PDF"
 
 #: setzer/command_palette/catalog.py:99 setzer/command_palette/catalog.py:100
 #: setzer/command_palette/catalog.py:101 setzer/command_palette/catalog.py:102
@@ -3980,11 +3980,11 @@ msgstr "Afficher les documents ouverts"
 
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:57
 msgid "Switch to a recent document"
-msgstr ""
+msgstr "Passer à un document récent"
 
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:58
 msgid "Switch to a recent document in reverse"
-msgstr ""
+msgstr "Passer à un document récent en sens inverse"
 
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:59
 msgid "Save the current document"
@@ -4030,7 +4030,7 @@ msgstr "Compiler le PDF sans enregistrer"
 
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:74
 msgid "Show current position in PDF"
-msgstr ""
+msgstr "Afficher la position actuelle dans le PDF"
 
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:76
 msgid "Print the current document"
@@ -5815,11 +5815,11 @@ msgstr "Afficher les documents ouverts"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:269
 msgid "Switch to Recent Document"
-msgstr ""
+msgstr "Passer au Document Récent"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:270
 msgid "Switch to Recent Document in Reverse"
-msgstr ""
+msgstr "Passer au Document Récent en Sens Inverse"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:271
 msgid "Show Document Chooser"
@@ -5968,7 +5968,7 @@ msgstr "Enregistrer et compiler le PDF"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:363
 msgid "Sync editor position to PDF"
-msgstr ""
+msgstr "Synchroniser la position de l’éditeur avec le PDF"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:364
 msgid "Zoom in the whole application"
@@ -6594,16 +6594,16 @@ msgstr "Enregistrer le document"
 
 #: setzer/dialogs/save_document/save_document.py:181
 msgid "Convert this document to UTF-8?"
-msgstr ""
+msgstr "Convertir ce document en UTF-8 ?"
 
 #: setzer/dialogs/save_document/save_document.py:182
 #, python-brace-format
 msgid "The text contains characters that cannot be saved with {encoding}. The file has not been changed. Convert the file encoding to UTF-8? If your LaTeX document declares a different input encoding, check its inputenc package option as well."
-msgstr ""
+msgstr "Le texte contient des caractères qui ne peuvent pas être enregistrés avec {encoding}. Le fichier n’a pas été modifié. Voulez-vous convertir l’encodage du fichier en UTF-8 ? Si votre document LaTeX déclare un autre encodage d’entrée, vérifiez également son option de paquet inputenc."
 
 #: setzer/dialogs/save_document/save_document.py:187
 msgid "Convert and Save"
-msgstr ""
+msgstr "Convertir et enregistrer"
 
 #: setzer/dialogs/save_document/save_document.py:220
 msgid "Save failed. The disk may be full or you may not have permission to write the file."
@@ -6996,7 +6996,7 @@ msgstr "Passe {}"
 #: setzer/document/document.py:880
 #, python-brace-format
 msgid "the document contains characters that cannot be encoded as {encoding}"
-msgstr ""
+msgstr "le document contient des caractères qui ne peuvent pas être encodés en {encoding}"
 
 #: setzer/document/document.py:908
 #, python-brace-format
@@ -8589,7 +8589,7 @@ msgstr "Effacer"
 
 #: setzer/workspace/actions/actions.py:1039
 msgid "No PDF yet. Build the document first (F5)."
-msgstr ""
+msgstr "Pas encore de PDF. Compilez d’abord le document (F5)."
 
 #: setzer/workspace/actions/actions.py:2116
 msgid "Select text or an image inside the page area"

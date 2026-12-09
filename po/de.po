@@ -771,12 +771,12 @@ msgstr "Erstellungsprotokoll schließen"
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:73
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:286
 msgid "View PDF"
-msgstr ""
+msgstr "PDF anzeigen"
 
 #: setzer/command_palette/catalog.py:98
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:287
 msgid "Show Current Position in PDF"
-msgstr ""
+msgstr "Aktuelle Position in PDF anzeigen"
 
 #: setzer/command_palette/catalog.py:99 setzer/command_palette/catalog.py:100
 #: setzer/command_palette/catalog.py:101 setzer/command_palette/catalog.py:102
@@ -3987,11 +3987,11 @@ msgstr "Geöffnete Dokumente"
 
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:57
 msgid "Switch to a recent document"
-msgstr ""
+msgstr "Zu zuletzt geöffnetem Dokument wechseln"
 
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:58
 msgid "Switch to a recent document in reverse"
-msgstr ""
+msgstr "Rückwärts zu zuletzt geöffnetem Dokument wechseln"
 
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:59
 msgid "Save the current document"
@@ -4037,7 +4037,7 @@ msgstr "PDF ohne Speichern erstellen"
 
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:74
 msgid "Show current position in PDF"
-msgstr ""
+msgstr "Aktuelle Position in PDF anzeigen"
 
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:76
 msgid "Print the current document"
@@ -5822,11 +5822,11 @@ msgstr "Geöffnete Dokumente"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:269
 msgid "Switch to Recent Document"
-msgstr ""
+msgstr "Zu Zuletzt Geöffnetem Dokument Wechseln"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:270
 msgid "Switch to Recent Document in Reverse"
-msgstr ""
+msgstr "Rückwärts Zu Zuletzt Geöffnetem Dokument Wechseln"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:271
 msgid "Show Document Chooser"
@@ -5975,7 +5975,7 @@ msgstr "Speichern und PDF erstellen"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:363
 msgid "Sync editor position to PDF"
-msgstr ""
+msgstr "Editorposition an PDF synchronisieren"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:364
 msgid "Zoom in the whole application"
@@ -6601,16 +6601,16 @@ msgstr "Dokument speichern"
 
 #: setzer/dialogs/save_document/save_document.py:181
 msgid "Convert this document to UTF-8?"
-msgstr ""
+msgstr "Dieses Dokument in UTF-8 konvertieren?"
 
 #: setzer/dialogs/save_document/save_document.py:182
 #, python-brace-format
 msgid "The text contains characters that cannot be saved with {encoding}. The file has not been changed. Convert the file encoding to UTF-8? If your LaTeX document declares a different input encoding, check its inputenc package option as well."
-msgstr ""
+msgstr "Der Text enthält Zeichen, die nicht mit {encoding} gespeichert werden können. Die Datei wurde nicht geändert. Die Dateikodierung in UTF-8 konvertieren? Falls Ihr LaTeX-Dokument eine andere Eingabekodierung deklariert, prüfen Sie auch dessen inputenc-Paketoption."
 
 #: setzer/dialogs/save_document/save_document.py:187
 msgid "Convert and Save"
-msgstr ""
+msgstr "Konvertieren und speichern"
 
 #: setzer/dialogs/save_document/save_document.py:220
 msgid "Save failed. The disk may be full or you may not have permission to write the file."
@@ -7003,7 +7003,7 @@ msgstr "Durchlauf {}"
 #: setzer/document/document.py:880
 #, python-brace-format
 msgid "the document contains characters that cannot be encoded as {encoding}"
-msgstr ""
+msgstr "das Dokument enthält Zeichen, die nicht als {encoding} kodiert werden können"
 
 #: setzer/document/document.py:908
 #, python-brace-format
@@ -8596,7 +8596,7 @@ msgstr "Leeren"
 
 #: setzer/workspace/actions/actions.py:1039
 msgid "No PDF yet. Build the document first (F5)."
-msgstr ""
+msgstr "Noch kein PDF. Erstellen Sie zuerst das Dokument (F5)."
 
 #: setzer/workspace/actions/actions.py:2116
 msgid "Select text or an image inside the page area"

@@ -773,12 +773,12 @@ msgstr "关闭构建日志"
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:73
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:286
 msgid "View PDF"
-msgstr ""
+msgstr "查看 PDF"
 
 #: setzer/command_palette/catalog.py:98
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:287
 msgid "Show Current Position in PDF"
-msgstr ""
+msgstr "在 PDF 中显示当前位置"
 
 #: setzer/command_palette/catalog.py:99 setzer/command_palette/catalog.py:100
 #: setzer/command_palette/catalog.py:101 setzer/command_palette/catalog.py:102
@@ -3986,11 +3986,11 @@ msgstr "显示打开的文档"
 
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:57
 msgid "Switch to a recent document"
-msgstr ""
+msgstr "切换到最近的文档"
 
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:58
 msgid "Switch to a recent document in reverse"
-msgstr ""
+msgstr "反向切换到最近的文档"
 
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:59
 msgid "Save the current document"
@@ -4036,7 +4036,7 @@ msgstr "不保存即构建 PDF"
 
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:74
 msgid "Show current position in PDF"
-msgstr ""
+msgstr "在 PDF 中显示当前位置"
 
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:76
 msgid "Print the current document"
@@ -5819,11 +5819,11 @@ msgstr "显示打开的文档"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:269
 msgid "Switch to Recent Document"
-msgstr ""
+msgstr "切换到最近使用的文档"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:270
 msgid "Switch to Recent Document in Reverse"
-msgstr ""
+msgstr "反向切换到最近使用的文档"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:271
 msgid "Show Document Chooser"
@@ -5972,7 +5972,7 @@ msgstr "保存并构建 PDF"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:363
 msgid "Sync editor position to PDF"
-msgstr ""
+msgstr "将编辑器位置同步到 PDF"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:364
 msgid "Zoom in the whole application"
@@ -6596,16 +6596,16 @@ msgstr "保存文档"
 
 #: setzer/dialogs/save_document/save_document.py:181
 msgid "Convert this document to UTF-8?"
-msgstr ""
+msgstr "将此文档转换为 UTF-8？"
 
 #: setzer/dialogs/save_document/save_document.py:182
 #, python-brace-format
 msgid "The text contains characters that cannot be saved with {encoding}. The file has not been changed. Convert the file encoding to UTF-8? If your LaTeX document declares a different input encoding, check its inputenc package option as well."
-msgstr ""
+msgstr "文本中包含无法用 {encoding} 保存的字符。文件尚未更改。是否将文件编码转换为 UTF-8？如果你的 LaTeX 文档声明了不同的输入编码，也请一并检查其 inputenc 宏包选项。"
 
 #: setzer/dialogs/save_document/save_document.py:187
 msgid "Convert and Save"
-msgstr ""
+msgstr "转换并保存"
 
 #: setzer/dialogs/save_document/save_document.py:220
 msgid "Save failed. The disk may be full or you may not have permission to write the file."
@@ -6997,7 +6997,7 @@ msgstr "传给 {}"
 #: setzer/document/document.py:880
 #, python-brace-format
 msgid "the document contains characters that cannot be encoded as {encoding}"
-msgstr ""
+msgstr "文档中包含无法以 {encoding} 编码的字符"
 
 #: setzer/document/document.py:908
 #, python-brace-format
@@ -8583,7 +8583,7 @@ msgstr "清空"
 
 #: setzer/workspace/actions/actions.py:1039
 msgid "No PDF yet. Build the document first (F5)."
-msgstr ""
+msgstr "还没有 PDF。请先构建文档（F5）。"
 
 #: setzer/workspace/actions/actions.py:2116
 msgid "Select text or an image inside the page area"
