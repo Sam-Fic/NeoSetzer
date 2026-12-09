@@ -278,7 +278,8 @@ class FileRowMenuRuntimeTest(unittest.TestCase):
 
         self.assertIs(popover, menu_type.return_value)
         popover.set_size_request.assert_called_once_with(288, -1)
-        popover.set_offset.assert_called_once_with(144, 0)
+        popover.set_halign.assert_called_once_with(Gtk.Align.START)
+        popover.set_offset.assert_not_called()
         rect = popover.set_pointing_to.call_args.args[0]
         self.assertEqual((rect.x, rect.y, rect.width, rect.height), (23, 41, 1, 1))
 

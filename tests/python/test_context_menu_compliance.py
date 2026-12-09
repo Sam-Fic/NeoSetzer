@@ -161,6 +161,8 @@ class DocumentSwitcherContextMenuTest(unittest.TestCase):
 
     def setUp(self):
         self.switcher = DocumentSwitcher.__new__(DocumentSwitcher)
+        self.switcher.workspace = mock.Mock()
+        self.switcher.workspace.open_documents = []
         self.document = mock.Mock()
         self.document.get_filename.return_value = '/tmp/main.tex'
 
