@@ -168,13 +168,14 @@ class PageSnippets:
         except SnippetStoreError as error:
             self._show_toast(str(error))
             return
-        existing_triggers = {snippet.trigger.casefold() for snippet in existing}
+        existing_triggers = {snippet.trigger for snippet in existing}
         duplicates = 0
         invalid = 0
         seen = set()
         errors = list(import_result.errors)
         for entry in import_result.snippets:
-            key = entry.trigger.strip().casefold()
+            # 触发器大小写敏感（\pi 与 \Pi 是两条片段），预览必须与入库同规则。
+            key = entry.trigger.strip()
             if key in existing_triggers or key in seen:
                 duplicates += 1
             seen.add(key)

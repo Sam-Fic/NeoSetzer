@@ -257,15 +257,17 @@ class UserSnippetStore:
                         ) -> SnippetImportSummary:
         '''Validate and merge imported records, writing the index only once.
 
-        Existing triggers are skipped by default.  A shortcut that collides
-        with another snippet, an application shortcut, or an imported record
-        is dropped without losing the snippet body, mirroring the editor's
-        conflict policy.  ``dry_run`` performs the same merge in memory and
-        reports what would happen without touching the index, so the import
-        preview can warn about dropped shortcuts before the user commits.
+        Existing triggers are matched case-sensitively and skipped by default:
+        ``pi`` and ``Pi`` are distinct snippets because LaTeX distinguishes
+        ``\\pi`` from ``\\Pi``.  A shortcut that collides with another snippet,
+        an application shortcut, or an imported record is dropped without
+        losing the snippet body, mirroring the editor's conflict policy.
+        ``dry_run`` performs the same merge in memory and reports what would
+        happen without touching the index, so the import preview can warn
+        about dropped shortcuts before the user commits.
         '''
         snippets = self._read_index()
-        by_trigger = {snippet.trigger.casefold(): snippet for snippet in snippets}
+        by_trigger = {snippet.trigger: snippet for snippet in snippets}
         used_shortcuts = {
             normalize_accelerator(snippet.shortcut): snippet.name
             for snippet in snippets if snippet.shortcut}
@@ -290,7 +292,7 @@ class UserSnippetStore:
                     errors.append(str(error))
                 continue
 
-            key = trigger.casefold()
+            key = trigger
             existing = by_trigger.get(key)
             if existing is not None and not overwrite:
                 skipped += 1
@@ -390,6 +392,10 @@ class UserSnippetStore:
     def proposals_for(self, current_word: str) -> list[dict[str, Any]]:
         '''Return autocomplete-compatible candidates matching a prefix.
 
+        The prefix comparison is case-sensitive so that accepting a proposal
+        inserts the command the user actually typed towards: offering ``\\Pi``
+        while typing ``\\pi`` would silently insert the wrong symbol.
+
         Plain-word triggers are included here for manually opened completion;
         automatic completion still decides when to activate, so ordinary prose
         is not interrupted by a popup on every letter.
@@ -399,7 +405,7 @@ class UserSnippetStore:
         if not current_word.startswith('\\') and \
                 not _PLAIN_TRIGGER_RE.fullmatch(current_word):
             return []
-        prefix = current_word.casefold()
+        prefix = current_word
         try:
             snippets = self.list_snippets()
         except SnippetStoreError:
@@ -408,7 +414,7 @@ class UserSnippetStore:
             return []
         proposals = []
         for snippet in snippets:
-            if snippet.trigger.casefold().startswith(prefix):
+            if snippet.trigger.startswith(prefix):
                 proposals.append({
                     'command': snippet.trigger,
                     'description': snippet.name,
@@ -421,8 +427,9 @@ class UserSnippetStore:
 
     def _validate_unique_trigger(self, snippets: list[UserSnippet], trigger: str,
                                  ignored_identifier: str | None = None):
+        # 精确比较：LaTeX 里 \pi 与 \Pi 是不同的命令，触发器不该折叠大小写。
         if any(snippet.identifier != ignored_identifier and
-               snippet.trigger.casefold() == trigger.casefold() for snippet in snippets):
+               snippet.trigger == trigger for snippet in snippets):
             raise SnippetStoreError(_('A snippet with this trigger already exists'))
 
     @staticmethod

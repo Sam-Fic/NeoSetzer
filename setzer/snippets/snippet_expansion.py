@@ -43,17 +43,19 @@ def _is_boundary(text: str, start_index: int) -> bool:
 
 def find_trigger_at_cursor(line_before_cursor: str,
                            snippets: Iterable[UserSnippet]) -> TriggerMatch | None:
-    '''Find the longest snippet trigger ending the line before the cursor.'''
+    '''Find the longest snippet trigger ending the line before the cursor.
+
+    Triggers match case-sensitively: LaTeX itself distinguishes ``\\pi`` from
+    ``\\Pi``, so folding case here would silently expand the wrong one.
+    '''
     if not isinstance(line_before_cursor, str):
         return None
-    folded_line = line_before_cursor.casefold()
     best_match = None
     for snippet in snippets:
         trigger = snippet.trigger
         if not trigger:
             continue
-        folded_trigger = trigger.casefold()
-        if not folded_line.endswith(folded_trigger):
+        if not line_before_cursor.endswith(trigger):
             continue
         start_index = len(line_before_cursor) - len(trigger)
         if start_index < 0 or not _is_boundary(line_before_cursor, start_index):

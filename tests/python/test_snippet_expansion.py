@@ -50,14 +50,28 @@ class FindTriggerTest(unittest.TestCase):
         self.assertIsNotNone(match)
         self.assertEqual(match.start_index, 2)
 
-    def test_prefers_longest_and_is_case_insensitive(self):
+    def test_prefers_longest_trigger(self):
         snippets = [make_snippet('ta'), make_snippet('tau')]
 
-        match = find_trigger_at_cursor('TAU', snippets)
+        match = find_trigger_at_cursor('tau', snippets)
 
         self.assertIsNotNone(match)
         self.assertEqual(match.snippet.trigger, 'tau')
         self.assertEqual(match.start_index, 0)
+
+    def test_trigger_matching_is_case_sensitive(self):
+        snippets = [make_snippet('ta'), make_snippet('tau')]
+
+        # LaTeX 里 \pi / \Pi、\tau / \Tau 都能是真实命令，大小写不能折叠。
+        self.assertIsNone(find_trigger_at_cursor('TAU', snippets))
+        self.assertIsNone(find_trigger_at_cursor('Ta', [make_snippet('ta')]))
+
+    def test_case_variants_are_distinct_triggers(self):
+        snippets = [make_snippet('pi', '\\pi'), make_snippet('Pi', '\\Pi')]
+
+        self.assertEqual(find_trigger_at_cursor('pi', snippets).snippet.body, '\\pi')
+        self.assertEqual(find_trigger_at_cursor('Pi', snippets).snippet.body, '\\Pi')
+        self.assertIsNone(find_trigger_at_cursor('PI', snippets))
 
     def test_no_match_for_empty_or_too_short_text(self):
         self.assertIsNone(find_trigger_at_cursor('', [make_snippet('ta')]))

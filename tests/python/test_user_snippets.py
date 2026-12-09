@@ -69,13 +69,24 @@ class UserSnippetStoreTest(unittest.TestCase):
         self.store.create('Bold', '\\bold', '\\textbf{•}')
 
         with self.assertRaises(SnippetStoreError):
-            self.store.create('Duplicate', '\\BOLD', 'duplicate')
+            self.store.create('Duplicate', '\\bold', 'duplicate')
         with self.assertRaises(SnippetStoreError):
             self.store.create('Too short', 'b', 'text')
         with self.assertRaises(SnippetStoreError):
             self.store.create('Invalid punctuation', '\\bold-text', 'text')
         with self.assertRaises(SnippetStoreError):
             self.store.create('Empty', '\\empty', '   ')
+
+    def test_case_variants_are_distinct_triggers(self):
+        # \pi 与 \Pi 都是真实命令，触发器按原样比较，不折叠大小写。
+        self.store.create('Lower pi', '\\pi', '\\pi')
+        self.store.create('Upper Pi', '\\Pi', '\\Pi')
+
+        self.assertEqual(
+            {snippet.trigger for snippet in self.store.list_snippets()},
+            {'\\pi', '\\Pi'})
+        with self.assertRaises(SnippetStoreError):
+            self.store.create('Duplicate lower', '\\pi', '\\pi')
 
     def test_plain_word_trigger_and_shortcut_round_trip(self):
         snippet = self.store.create('Tau', 'ta', '\\tau', '<Alt><Shift>e')
@@ -130,18 +141,23 @@ class UserSnippetStoreTest(unittest.TestCase):
         self.assertEqual(proposals[0]['insert_text'], '\\tau')
         self.assertEqual(self.store.proposals_for('\\ta'), [])
 
-    def test_proposals_are_casefolded_sorted_and_autocomplete_compatible(self):
+    def test_proposals_match_prefix_case_sensitively(self):
         self.store.create('Math bold', '\\MathBold', '\\mathbf{•}')
         self.store.create('Matrix', '\\matrix', '\\begin{matrix}\n•\n\\end{matrix}')
         self.store.create('Section', '\\sectionnote', '\\section{•}')
 
         proposals = self.store.proposals_for('\\ma')
-
-        self.assertEqual([item['command'] for item in proposals], ['\\MathBold', '\\matrix'])
-        self.assertEqual(proposals[0]['description'], 'Math bold')
+        self.assertEqual([item['command'] for item in proposals], ['\\matrix'])
         self.assertEqual(proposals[0]['dotlabels'], '')
         self.assertTrue(proposals[0]['is_snippet'])
-        self.assertEqual(proposals[0]['insert_text'], '\\mathbf{•}')
+        self.assertEqual(
+            proposals[0]['insert_text'], '\\begin{matrix}\n•\n\\end{matrix}')
+
+        # 敲 \Ma 只该看到 \MathBold，否则点一下会插进大小写不对的命令。
+        upper = self.store.proposals_for('\\Ma')
+        self.assertEqual([item['command'] for item in upper], ['\\MathBold'])
+        self.assertEqual(upper[0]['description'], 'Math bold')
+        self.assertEqual(upper[0]['insert_text'], '\\mathbf{•}')
         self.assertEqual(self.store.proposals_for('matrix'), [])
 
     def test_ignores_damaged_record_but_keeps_valid_entries(self):
@@ -174,8 +190,8 @@ class UserSnippetStoreTest(unittest.TestCase):
                 patch('setzer.snippets.user_snippets.sorted', create=True, wraps=sorted) as sort:
             for prefix, expected in (
                     ('\\', ['\\MathBold', '\\matrix', '\\sectionnote']),
-                    ('\\m', ['\\MathBold', '\\matrix']),
-                    ('\\MA', ['\\MathBold', '\\matrix']),
+                    ('\\m', ['\\matrix']),
+                    ('\\M', ['\\MathBold']),
                     ('\\matr', ['\\matrix']),
                     ('\\missing', [])):
                 self.assertEqual([item['command'] for item in self.store.proposals_for(prefix)], expected)
@@ -265,9 +281,9 @@ class UserSnippetStoreTest(unittest.TestCase):
         other = UserSnippetStore(self.temporary_directory.name)
         second = other.create('Second', '\\second', 'second')
         with self.assertRaises(SnippetStoreError):
-            self.store.create('Duplicate', '\\SECOND', 'duplicate')
+            self.store.create('Duplicate', '\\second', 'duplicate')
         with self.assertRaises(SnippetStoreError):
-            self.store.update(first.identifier, 'Duplicate', '\\SECOND', 'duplicate')
+            self.store.update(first.identifier, 'Duplicate', '\\second', 'duplicate')
         with self.assertRaises(SnippetStoreError):
             self.store.update(first.identifier, 'Empty', '\\first', ' ')
         with self.assertRaises(SnippetStoreError):
@@ -382,7 +398,7 @@ class UserSnippetStoreTest(unittest.TestCase):
         self.store.create('Existing', 'old', 'body')
         entries = [
             SimpleNamespace(name='Tau', trigger='ta', body='\\tau', shortcut=''),
-            SimpleNamespace(name='Old copy', trigger='OLD', body='changed', shortcut=''),
+            SimpleNamespace(name='Old copy', trigger='old', body='changed', shortcut=''),
         ]
 
         summary = self.store.import_snippets(entries)
@@ -394,6 +410,20 @@ class UserSnippetStoreTest(unittest.TestCase):
         self.assertEqual(triggers, {'old', 'ta'})
         existing = next(s for s in self.store.list_snippets() if s.trigger == 'old')
         self.assertEqual(existing.body, 'body')
+
+    def test_bulk_import_treats_case_variants_as_separate_snippets(self):
+        entries = [
+            SimpleNamespace(name='Lower pi', trigger='\\pi', body='\\pi', shortcut=''),
+            SimpleNamespace(name='Upper Pi', trigger='\\Pi', body='\\Pi', shortcut=''),
+        ]
+
+        summary = self.store.import_snippets(entries)
+
+        self.assertEqual(summary.imported, 2)
+        self.assertEqual(summary.skipped, 0)
+        self.assertEqual(
+            {snippet.trigger for snippet in self.store.list_snippets()},
+            {'\\pi', '\\Pi'})
 
     def test_bulk_import_overwrites_existing_trigger(self):
         created = self.store.create('Existing', 'old', 'body')
