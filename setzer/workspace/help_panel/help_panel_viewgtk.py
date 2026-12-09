@@ -236,8 +236,11 @@ class HelpPanelView(Gtk.Box):
             self.settings.set_enable_javascript_markup(False)
             self.settings.set_enable_developer_extras(False)
             self.settings.set_enable_page_cache(False)
-            # Make help pages scroll smoothly with touchpads/mice.
-            self.settings.set_enable_smooth_scrolling(True)
+            # 关闭 WebKit 自带的平滑滚动：它把每次滚轮事件包成固定缓动曲线的
+            # 整段滑动，且不跟随桌面/无障碍设置，手感与普通浏览器不一致。
+            # 关闭后滚轮按格立即滚动，触控板仍按原始增量连续滚动。
+            # 部分 WebKitGTK 版本该项默认为 True，必须显式关闭。
+            self.settings.set_enable_smooth_scrolling(False)
 
             # JavaScript 已禁用的可见指示器：原实现仅静默 set_enable_javascript(False)，
             # 若某帮助页依赖 JS 渲染（数学公式、交互示例），用户看到空白却不知原因。
