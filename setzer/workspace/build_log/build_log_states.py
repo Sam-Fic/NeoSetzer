@@ -53,9 +53,12 @@ def decide_state_after_build(state, auto_shown, is_auto, counts, mode):
     counts      {'errors': n, 'warnings': n, 'badboxes': n}
     mode        autoshow_build_log / auto_build_autoshow_log 的四档值
     '''
-    # 自动打开的面板在成功构建（0 error）后完全消失。用户手动打开的
-    # 面板不受影响（auto_shown=False）。
-    if auto_shown and counts.get('errors', 0) == 0:
+    # 自动打开的面板，在后续构建不再命中自动弹出阈值时完全消失。收起判据
+    # 必须与弹出判据同用 threshold_met，不能只看硬错误数：warnings/badboxes
+    # 命中的面板若按 "errors==0" 收，下一次同样命中门槛的构建反而把它关掉，
+    # 表现为「每点一次编译弹一次、再点一次关一次」的状态翻转。用户手动打开
+    # 的面板不受影响（auto_shown=False）。
+    if auto_shown and not threshold_met(counts, mode):
         return 'hidden'
 
     if is_auto:

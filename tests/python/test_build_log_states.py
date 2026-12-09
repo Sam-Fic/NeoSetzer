@@ -67,6 +67,30 @@ class DecideStateTest(unittest.TestCase):
             auto_shown=True, state='expanded',
             counts=counts(errors=0)), 'hidden')
 
+    def test_auto_shown_warnings_only_panel_stays_under_its_mode(self):
+        # issue: 弹出按 threshold_met、收起却按 errors==0，导致
+        # errors_warnings/all 档下 warnings/badboxes 命中的面板，下一次
+        # 同样命中门槛的构建反而被关掉——表现为逐次构建状态翻转。
+        self.assertIsNone(self.decide(
+            auto_shown=True, state='expanded',
+            counts=counts(warnings=2), mode='errors_warnings'))
+        self.assertIsNone(self.decide(
+            auto_shown=True, state='expanded',
+            counts=counts(badboxes=1), mode='all'))
+
+    def test_auto_shown_peek_stays_for_warnings_only_auto_build(self):
+        self.assertIsNone(self.decide(
+            auto_shown=True, is_auto=True, state='peek',
+            counts=counts(warnings=1), mode='errors_warnings'))
+
+    def test_auto_shown_panel_hides_when_next_build_below_threshold(self):
+        self.assertEqual(self.decide(
+            auto_shown=True, state='expanded',
+            counts=counts(warnings=1), mode='errors'), 'hidden')
+        self.assertEqual(self.decide(
+            auto_shown=True, state='expanded',
+            counts=counts(), mode='all'), 'hidden')
+
     def test_user_panel_stays_after_success(self):
         self.assertIsNone(self.decide(
             auto_shown=False, state='expanded',
