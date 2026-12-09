@@ -123,6 +123,9 @@ class FakeWorkspace(Observable):
     def get_all_documents(self):
         return self.open_documents.copy()
 
+    def get_active_document(self):
+        return self.active_document
+
     def get_root_or_active_latex_document(self):
         if self.active_document is None:
             return None
@@ -405,7 +408,9 @@ class TestStructureRefresh(unittest.TestCase):
         self.assertFalse(temporary.connected_functions)
         self.assertFalse(temporary.parser.connected_functions)
         self.drain_once()
-        self.updated.assert_not_called()
+        # 无文档状态也要发一次 data_updated，让各 section 清空仍持有旧
+        # Document 的隐藏 rows/models（见 DataProvider.update_data 注释）。
+        self.updated.assert_called_once_with(self.provider)
         self.workspace.activate(self.root)
         self.drain_once()
         for document in list(self.workspace.open_documents):

@@ -179,8 +179,12 @@ class StructureSection(object):
         '''
         self._row_map[(id(node['item'][0]), node['offset'])] = row
 
-    def on_document_changed(self, data_provider, new_document):
-        """文档切换时，保存旧文档的折叠状态并加载新文档的。"""
+    def on_document_changed(self, data_provider, new_document=None):
+        """文档切换时，保存旧文档的折叠状态并加载新文档的。
+
+        Observable 在 add_change_code 的 parameter 为 None 时只回调 self，
+        因此文档关到空时这里只会收到 data_provider 一个实参。
+        """
         # 保存旧文档的折叠状态
         if self._current_document is not None:
             self._current_document.collapsed_sections = set(self.collapsed)

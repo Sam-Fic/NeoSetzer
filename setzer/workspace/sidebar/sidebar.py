@@ -122,7 +122,9 @@ class Sidebar(object):
         active = (stack.get_visible_child() is self.document_structure_page)
         self.document_stats_section.set_active(active)
 
-    def on_document_changed(self, data_provider, document):
+    def on_document_changed(self, data_provider, document=None):
+        # Observable 的 parameter 为 None 时只回调 self，最后一个文档关闭
+        # 时 document 走默认值 None。
         if document is None:
             self.document_structure_page.show_no_document()
         else:
