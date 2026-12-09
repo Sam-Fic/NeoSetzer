@@ -193,31 +193,29 @@ class BibTeXEntryStore:
 
     def list_entries(self, query: str = '', sort_by: str = 'key') -> tuple[BibTeXEntry, ...]:
         '''Return filtered entries with deterministic key, title, author, or year order.'''
-        sort_fields = {
-            'key': lambda entry: entry.key,
-            'title': lambda entry: entry.get('title'),
-            'author': lambda entry: entry.get('author'),
-            'year': lambda entry: entry.get('year'),
-        }
-        if sort_by not in sort_fields:
+        if sort_by not in ('key', 'title', 'author', 'year'):
             raise ValueError('sort_by must be key, title, author, or year')
         needle = (query or '').casefold().strip()
         result = []
         for entry in self.entries:
-            searchable = ' '.join((
-                entry.key,
-                entry.entry_type,
-                entry.get('title'),
-                entry.get('author'),
-                entry.get('year'),
-            )).casefold()
-            if not needle or needle in searchable:
-                result.append(entry)
-        selected_field = sort_fields[sort_by]
-        return tuple(sorted(
-            result,
-            key=lambda entry: (selected_field(entry).casefold(), entry.key.casefold(), entry.key),
-        ))
+            fields = (entry.field_map if needle or sort_by != 'key' else None)
+            if needle:
+                searchable = ' '.join((
+                    entry.key,
+                    entry.entry_type,
+                    fields.get('title', ''),
+                    fields.get('author', ''),
+                    fields.get('year', ''),
+                )).casefold()
+                if needle not in searchable:
+                    continue
+            # 排序键每条目只计算一次，避免 key 函数和过滤阶段反复重建
+            # field_map；搜索框连续输入时这是主要的纯 Python 分配开销。
+            sort_value = entry.key if sort_by == 'key' else fields.get(sort_by, '')
+            result.append((sort_value.casefold(), entry.key.casefold(),
+                           entry.key, entry))
+        result.sort(key=lambda item: item[:3])
+        return tuple(item[3] for item in result)
 
     def get_entry(self, key: str) -> BibTeXEntry | None:
         for entry in self.entries:

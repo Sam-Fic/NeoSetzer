@@ -282,6 +282,8 @@ class TypstWebPreview(Observable):
         self._loaded_url = None
         self._starting = False
         self._closed = False
+        self._start_session = None
+        self._kill_requested = False
         self._poll_count = 0
         self._poll_source = None
         self._ready_source = None
@@ -321,7 +323,15 @@ class TypstWebPreview(Observable):
                 self._show_browser_action()
             return
         self._poll_count = 0
-        self._schedule_start()
+        # 已有轮询链时只重置计数；重复 timeout_add 会覆盖 source id，
+        # 导致旧链无法在 shutdown 时取消。
+        if self._poll_source is None:
+            self._schedule_start()
+
+    def _on_poll(self):
+        # timeout 已触发，先清空 source id；回调返回 False 后 GLib 不会再移除它。
+        self._poll_source = None
+        return self._schedule_start()
 
     def _schedule_start(self):
         if self._closed:
@@ -355,7 +365,8 @@ class TypstWebPreview(Observable):
                 self.view.show_placeholder(
                     _('Tinymist is not available. Typst preview needs tinymist.'))
                 return False
-            self._poll_source = GLib.timeout_add(_POLL_INTERVAL_MS, self._schedule_start)
+            if self._poll_source is None:
+                self._poll_source = GLib.timeout_add(_POLL_INTERVAL_MS, self._on_poll)
             return False
         self._start_preview(session, filename)
         return False
@@ -364,6 +375,8 @@ class TypstWebPreview(Observable):
         if self._starting or self._closed:
             return
         self._starting = True
+        self._start_session = session
+        self._kill_requested = False
         self.view.show_placeholder(_('Starting preview…'))
 
         root = ''
@@ -381,7 +394,14 @@ class TypstWebPreview(Observable):
     def _on_preview_started(self, result, error):
         self._starting = False
         if self._closed:
+            # shutdown 时启动请求仍在途，无法确认服务端是否已创建任务。
+            # 现在响应已返回，补发一次 kill；_start_session 不依赖可能已
+            # detach 的 document.typst_lsp。
+            self._kill_preview()
             return
+        # 正常响应后不再需要额外持有 session；后续关闭仍可从 document 取得，
+        # 且 Document.shutdown 已调整为先于 LSP detach 关闭预览。
+        self._start_session = None
         port = None
         if isinstance(result, dict):
             port = result.get('dataPlanePort')
@@ -540,6 +560,22 @@ class TypstWebPreview(Observable):
             GLib.source_remove(self._page_poll_source)
             self._page_poll_source = None
 
+    def _kill_preview(self):
+        '''停止当前任务；启动请求在途时由完成回调再次调用。'''
+        if self._kill_requested or self._starting:
+            return
+        session = self._start_session or self._session()
+        if session is not None:
+            try:
+                session.execute_command(
+                    'tinymist.doKillPreview', [self._task_id],
+                    lambda result, error: None)
+            except Exception:
+                pass
+        self._kill_requested = True
+        # 不在启动请求在途时释放 session：完成回调还要用它补发 kill。
+        self._start_session = None
+
     def shutdown(self):
         if self._closed:
             return
@@ -555,10 +591,8 @@ class TypstWebPreview(Observable):
             self.document.disconnect('filename_change', self.on_filename_change)
         except (TypeError, KeyError, AttributeError):
             pass
-        session = self._session()
-        if session is not None and self._loaded_url is not None:
-            session.execute_command(
-                'tinymist.doKillPreview', [self._task_id], lambda result, error: None)
+        if self._loaded_url is not None or self._starting:
+            self._kill_preview()
         if self.view.web_view is not None:
             self.view.web_view.stop_loading()
 
@@ -569,10 +603,7 @@ class TypstWebPreview(Observable):
         if self._loaded_url is None:
             self._schedule_start()
             return
-        session = self._session()
-        if session is not None:
-            session.execute_command(
-                'tinymist.doKillPreview', [self._task_id], lambda result, error: None)
+        self._kill_preview()
         self._port = None
         self._loaded_url = None
         self.can_sync = False

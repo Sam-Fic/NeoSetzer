@@ -162,14 +162,12 @@ class TypstLspUi(object):
             label.set_wrap(True)
             label.set_max_width_chars(60)
             label.set_xalign(0.0)
-            label.set_margin_top(8)
-            label.set_margin_bottom(8)
-            label.set_margin_start(10)
-            label.set_margin_end(10)
+            # 外围留白使用 Adw.Popover contents 的内边距，不重复叠加 margin。
             popover.set_child(label)
             self._hover_popover = popover
         else:
-            self._hover_popover.set_child(Gtk.Label(label=text))
+            # 复用同一个 Label：重建会丢掉 wrap / 最大宽度 / 对齐设置。
+            self._hover_popover.get_child().set_text(text)
         popover = self._hover_popover
         if popover.get_parent() is None:
             popover.set_parent(self.source_view)
@@ -282,11 +280,13 @@ class TypstLspUi(object):
             label = item.get('label') or item.get('insertText') or ''
             detail = item.get('detail') or ''
             row = Gtk.ListBoxRow()
-            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            # xs=4：补全项标题与详情的同组紧凑间距。
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
             box.set_margin_top(4)
             box.set_margin_bottom(4)
-            box.set_margin_start(8)
-            box.set_margin_end(8)
+            # sm=6：补全项内容的水平内边距。
+            box.set_margin_start(6)
+            box.set_margin_end(6)
             title = Gtk.Label(label=label)
             title.set_xalign(0.0)
             box.append(title)

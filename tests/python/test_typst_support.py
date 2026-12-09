@@ -283,6 +283,33 @@ class ParserTypstTest(unittest.TestCase):
         self.assertEqual(blocks[0][1], text.index('= C'))
         self.assertEqual(blocks[1][3], 4)
 
+    def test_initial_parse_cancels_pending_buffer_change_parse(self):
+        parser = ParserTypst(FakeDocument('= First\n'))
+        parser._parse_text = mock.Mock()
+        parser.add_change_code = mock.Mock()
+        parser._parse_timer = 123
+        with mock.patch('setzer.document.parser.parser_typst.GLib.source_remove') as remove:
+            parser.initial_parse('= First\n')
+
+        remove.assert_called_once_with(123)
+        self.assertIsNone(parser._parse_timer)
+        parser._parse_text.assert_called_once_with('= First\n')
+
+    def test_nested_headings_close_all_open_sections_once(self):
+        text = '= A\ntext\n== B\nmore\n=== C\ndeep\n== D\n= E\nend\n'
+        parser = ParserTypst(FakeDocument(text))
+        parser.initial_parse(text)
+        blocks = parser.symbols['blocks']
+        self.assertEqual([block[5] for block in blocks],
+                         ['A', 'B', 'C', 'D', 'E'])
+        self.assertEqual(
+            [(block[1], block[3]) for block in blocks],
+            [(text.index('= E'), 7),
+             (text.index('== D'), 6),
+             (text.index('== D'), 6),
+             (text.index('= E'), 7),
+             (None, 8)])
+
 
 class LspProtocolTest(unittest.TestCase):
 

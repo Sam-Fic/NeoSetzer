@@ -81,10 +81,13 @@ class ParserTypst(Observable):
         self.document.source_buffer.connect('insert-text', self.on_insert_text)
         self.document.source_buffer.connect('delete-range', self.on_text_deleted)
 
-    def shutdown(self):
+    def _cancel_pending_parse(self):
         if self._parse_timer is not None:
             GLib.source_remove(self._parse_timer)
             self._parse_timer = None
+
+    def shutdown(self):
+        self._cancel_pending_parse()
 
     # ---- 编辑增量入口 ----------------------------------------------------
 
@@ -114,6 +117,10 @@ class ParserTypst(Observable):
     # ---- 全量解析 --------------------------------------------------------
 
     def initial_parse(self, text):
+        # set_text 可能已经触发 insert-text 并安排了防抖解析。打开路径随后
+        # 显式执行首次全量解析，必须取消旧任务，否则 200ms 后会把同一文件
+        # 再扫一遍并重复通知大纲、折叠和 sticky scroll。
+        self._cancel_pending_parse()
         self.last_edit = None
         self._parse_text(text)
         self.add_change_code('finished_parsing')
@@ -205,17 +212,37 @@ class ParserTypst(Observable):
                 includes.append((include_match.group(1), line_start + include_match.start()))
 
         # 标题 block：结束于下一个同级或更高级标题（父节包含子节），
-        # 没有则到文末。这样折叠父节会连同子节一起收起。
+        # 没有则到文末。这样折叠父节会连同子节一起收起。按文档顺序遇到
+        # 新标题时，一次性结算所有在此结束的旧标题，避免为每个标题向后
+        # 重复扫描（标题多时是 O(H²)），也避免反复从头统计换行。
         text_length = len(text)
+        # 与原 text.count('\n', 0, offset) 的行号口径一致；只在相邻标题
+        # 之间累计，避免每个标题都从头扫描全文。
+        previous_heading_offset = 0
+        newline_count = 0
+        heading_newline_counts = []
+        for heading in headings:
+            heading_offset = heading['offset']
+            newline_count += text.count(
+                '\n', previous_heading_offset, heading_offset)
+            heading_newline_counts.append(newline_count)
+            previous_heading_offset = heading_offset
+
+        end_offsets = [text_length] * len(headings)
+        end_lines = [
+            max(self.number_of_lines - 1, heading['line'])
+            for heading in headings
+        ]
+        open_headings = []
         for index, heading in enumerate(headings):
-            end_offset = text_length
-            for later in headings[index + 1:]:
-                if later['level'] <= heading['level']:
-                    end_offset = later['offset']
-                    break
-            end_line = text.count('\n', 0, end_offset)
-            if end_offset >= text_length:
-                end_line = max(self.number_of_lines - 1, heading['line'])
+            while (open_headings
+                   and headings[open_headings[-1]]['level'] >= heading['level']):
+                previous = open_headings.pop()
+                end_offsets[previous] = heading['offset']
+                end_lines[previous] = heading_newline_counts[index]
+            open_headings.append(index)
+
+        for heading, end_offset, end_line in zip(headings, end_offsets, end_lines):
             blocks.append([
                 heading['offset'],
                 end_offset if end_offset > heading['offset'] else None,

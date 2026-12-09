@@ -16,9 +16,14 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>
 
+from gi.repository import GLib
+
 from setzer.document.bibtex.entry_store import BibTeXEntryStore
 
 from setzer.helpers.observable import Observable
+
+
+_DEBOUNCE_MS = 200
 
 
 class ParserBibTeX(Observable):
@@ -39,31 +44,54 @@ class ParserBibTeX(Observable):
         self.symbols['packages'] = set()
         self.symbols['packages_detailed'] = dict()
         self.symbols['blocks'] = list()
+        self._parse_timer = None
 
         self.document.source_buffer.connect('insert-text', self.on_text_inserted)
         self.document.source_buffer.connect('delete-range', self.on_text_deleted)
 
     #@timer
     def on_text_deleted(self, buffer, start_iter, end_iter):
-        start_offset = start_iter.get_offset()
-        end_offset = end_iter.get_offset()
-        self.text = self.text[:start_offset] + self.text[end_offset:]
-        self.parse_symbols(self.text)
+        self._schedule_parse()
 
     #@timer
     def on_text_inserted(self, buffer, location_iter, text, text_length):
-        offset = location_iter.get_offset()
-        self.text = self.text[:offset] + text + self.text[offset:]
-        self.parse_symbols(self.text)
+        self._schedule_parse()
+
+    def _schedule_parse(self):
+        # 完整 entry store 还会解析字段、校验重复键；连续输入时每个按键都
+        # 重建整份模型会让大书目卡顿。与 LaTeX/Typst 相同，停止输入后只
+        # 取一次全文并解析，编辑回调里也不做整份字符串切片拼接。
+        if self._parse_timer is not None:
+            GLib.source_remove(self._parse_timer)
+        self._parse_timer = GLib.timeout_add(_DEBOUNCE_MS, self._flush_parse)
+
+    def _flush_parse(self):
+        self._parse_timer = None
+        if getattr(self.document, '_is_shutdown', False):
+            return False
+        buffer = self.document.source_buffer
+        text = buffer.get_text(
+            buffer.get_start_iter(), buffer.get_end_iter(), True)
+        self.parse_symbols(text)
+        return False
+
+    def shutdown(self):
+        if self._parse_timer is not None:
+            GLib.source_remove(self._parse_timer)
+            self._parse_timer = None
 
     #@timer
     def parse_symbols(self, text):
+        parse_timer = getattr(self, '_parse_timer', None)
+        if parse_timer is not None:
+            GLib.source_remove(parse_timer)
+        self._parse_timer = None
+        self.text = text
         store = BibTeXEntryStore(text)
         self.symbols['bibitems'] = {entry.key for entry in store.entries}
 
     def initial_parse(self, text):
         '''Populate keys when a BibTeX file is loaded via ``set_text``.'''
-        self.text = text
         self.parse_symbols(text)
 
 
