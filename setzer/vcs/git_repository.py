@@ -67,13 +67,23 @@ def run_git(args, cwd, timeout=15):
     )
     if sys.platform == 'win32':
         popen_kwargs['creationflags'] = subprocess.CREATE_NO_WINDOW
+    # 自动刷新会在打开文档后立刻跑 status/diff/log/rev-parse，此时仓库还
+    # 没经过用户的信任确认。本地 .git/config 可以指定 core.fsmonitor 等
+    # 「命令型」配置，让只读命令顺带执行任意程序；命令行 -c 优先级最高，
+    # 逐项压掉这些入口。--no-pager 防止 pager 配置起外部进程。
+    harden_args = [
+        '-c', 'core.fsmonitor=false',
+        '-c', 'log.showSignature=false',
+        '--no-pager',
+    ]
     try:
         # Flatpak 下 git 在宿主上：命令经 flatpak-spawn --host 转出去；cwd 是
         # 沙盒能看到的路径（XDG 目录的真实路径，或 Open a Folder 导出的
         # /run/user/.../doc portal 路径），document portal 的 FUSE 挂载在宿主
         # 同一位置可见，无需换算。
         result = subprocess.run(
-            sandbox.host_command('git', args), **popen_kwargs)
+            sandbox.host_command('git', harden_args + list(args)),
+            **popen_kwargs)
     except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
         return None, ''
     # 文件名在 Unix 上是字节串，不一定是合法 UTF-8。surrogateescape 与
@@ -577,8 +587,11 @@ class GitRepository(Observable):
 
     def diff_thread(self, filename, generation):
         paths = self._diff_paths_for_filename(filename)
+        # --no-ext-diff/--no-textconv：仓库配置里的 external diff 或
+        # textconv 驱动同样能在 diff 时执行外部命令，这里一律关掉。
         code, out = run_git(
-            ['diff', 'HEAD', '-M', '-U0', '--'] + paths, self.root)
+            ['diff', 'HEAD', '-M', '-U0', '--no-ext-diff', '--no-textconv',
+             '--'] + paths, self.root)
         marks = parse_num_diff(out) if code == 0 else None
         GLib.idle_add(self.diff_done, filename, marks, generation)
         return False

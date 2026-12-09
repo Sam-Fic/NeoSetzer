@@ -269,6 +269,7 @@ class BaselineChannelChoiceTest(unittest.TestCase):
         diff_review = mock.Mock()
         document.build_system = mock.Mock(diff_review=diff_review)
         workspace._agent_sessions = None
+        workspace.settings = settings
         self.document = document
         self.diff_review = diff_review
         self.settings = settings
@@ -361,9 +362,16 @@ class GitAvailabilityTest(unittest.TestCase):
         document.get_filename.return_value = '/tmp/proj/main.tex'
         return document
 
+    def _settings(self):
+        settings = mock.Mock()
+        settings.get_value.return_value = True
+        return settings
+
     def test_repo_without_commit_is_unavailable(self):
         presenter = self._presenter()
-        with mock.patch('setzer.vcs.git_repository.GitRepository.get_for_path',
+        with mock.patch('setzer.app.service_locator.ServiceLocator.get_settings',
+                        staticmethod(self._settings)), \
+             mock.patch('setzer.vcs.git_repository.GitRepository.get_for_path',
                         return_value=object()), \
              mock.patch('setzer.helpers.phitex_compare.has_head_commit',
                         return_value=False):
@@ -371,7 +379,9 @@ class GitAvailabilityTest(unittest.TestCase):
 
     def test_repo_with_commit_is_available(self):
         presenter = self._presenter()
-        with mock.patch('setzer.vcs.git_repository.GitRepository.get_for_path',
+        with mock.patch('setzer.app.service_locator.ServiceLocator.get_settings',
+                        staticmethod(self._settings)), \
+             mock.patch('setzer.vcs.git_repository.GitRepository.get_for_path',
                         return_value=object()), \
              mock.patch('setzer.helpers.phitex_compare.has_head_commit',
                         return_value=True):
