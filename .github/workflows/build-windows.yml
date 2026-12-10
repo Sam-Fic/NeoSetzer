@@ -51,6 +51,7 @@ jobs:
             mingw-w64-ucrt-x86_64-python-gobject
             mingw-w64-ucrt-x86_64-python-numpy
             mingw-w64-ucrt-x86_64-python-pip
+            mingw-w64-ucrt-x86_64-gcc
 
       - name: Check out source
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -111,19 +112,50 @@ jobs:
           find "$PACKAGE_ROOT" -type d -name __pycache__ -prune -exec rm -rf {} +
           find "$PACKAGE_ROOT" -type f -name '*.pyc' -delete
 
+          # 原生启动器。.bat 双击必然弹一个 cmd 控制台、且资源管理器只能显示
+          # 脚本图标；setzer.exe 用 GUI 子系统（无控制台），并把自己定位到
+          # 同目录的 pythonw.exe + setzer 脚本，图标由 rc 嵌入（nightly 用
+          # Devel 版）。.bat 保留：需要看 traceback 时还能用。
+          LAUNCHER_BUILD="$PWD/launcher-build"
+          rm -rf "$LAUNCHER_BUILD"
+          mkdir -p "$LAUNCHER_BUILD"
+          if [ "$NIGHTLY_BUILD" = "true" ]; then
+            LAUNCHER_ICON="$PWD/data/io.github.sam_fic.NeoSetzer.Devel.ico"
+          else
+            LAUNCHER_ICON="$PWD/data/io.github.sam_fic.NeoSetzer.ico"
+          fi
+          cp "$LAUNCHER_ICON" "$LAUNCHER_BUILD/app.ico"
+          printf '1 ICON "app.ico"\n' > "$LAUNCHER_BUILD/launcher.rc"
+          (cd "$LAUNCHER_BUILD" && windres launcher.rc -O coff -o launcher.o)
+          # 不排除任何 DLL：MSYS2 运行时 DLL 已经整目录复制到 bin，启动器
+          # 与 pythonw.exe 用同一套即可。
+          gcc -O2 -s -Wall -Wextra -Wl,--subsystem,windows \
+            tools/windows/setzer-launcher.c "$LAUNCHER_BUILD/launcher.o" \
+            -o "$PACKAGE_ROOT/bin/setzer.exe" -lshell32
+          test -f "$PACKAGE_ROOT/bin/setzer.exe"
+
           test -f "$PACKAGE_ROOT/bin/setzer.bat"
           test -f "$PACKAGE_ROOT/bin/python.exe"
           test -d "$PACKAGE_ROOT/share/Setzer/resources"
           test -f "$PACKAGE_ROOT/share/doc/neosetzer/COPYING"
           test -f "$PACKAGE_ROOT/share/icons/Adwaita/index.theme"
           test -f "$PACKAGE_ROOT/share/icons/Adwaita/symbolic/actions/document-open-symbolic.svg"
+          # 应用自身图标：窗口 / 任务栏 / Alt-Tab 全靠图标主题按标准 id 找它。
+          # 多尺寸 PNG 必须存在，否则 Win32 后端只能从 SVG 得到一张 48px 位图，
+          # 小图标会被缩糊。
+          test -f "$PACKAGE_ROOT/share/icons/hicolor/32x32/apps/io.github.sam_fic.NeoSetzer.png"
+          test -f "$PACKAGE_ROOT/share/icons/hicolor/256x256/apps/io.github.sam_fic.NeoSetzer.png"
+          test -f "$PACKAGE_ROOT/share/icons/hicolor/scalable/apps/io.github.sam_fic.NeoSetzer.svg"
           (cd "$(dirname "$PACKAGE_ROOT")" && zip -qr "$PACKAGE_FILE" ucrt64)
           unzip -l "$PACKAGE_FILE" > package-contents.txt
           grep -q 'ucrt64/bin/setzer.bat' package-contents.txt
+          grep -q 'ucrt64/bin/setzer.exe' package-contents.txt
           grep -q 'ucrt64/share/Setzer/resources' package-contents.txt
           grep -q 'ucrt64/share/doc/neosetzer/COPYING' package-contents.txt
           grep -q 'ucrt64/share/icons/Adwaita/index.theme' package-contents.txt
           grep -q 'ucrt64/share/icons/Adwaita/symbolic/actions/document-open-symbolic.svg' package-contents.txt
+          grep -q 'ucrt64/share/icons/hicolor/32x32/apps/io.github.sam_fic.NeoSetzer.png' package-contents.txt
+          grep -q 'ucrt64/share/icons/hicolor/256x256/apps/io.github.sam_fic.NeoSetzer.png' package-contents.txt
 
           echo "artifact_file=$(cygpath -w "$PACKAGE_FILE")" >> "$GITHUB_OUTPUT"
           echo "release_file=$PACKAGE_FILE" >> "$GITHUB_OUTPUT"
