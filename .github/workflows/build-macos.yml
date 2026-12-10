@@ -115,6 +115,9 @@ jobs:
             --collect-submodules setzer \
             --collect-all gi \
             --collect-all cairo \
+            --hidden-import gi.repository.GtkSource \
+            --add-binary "$(brew --prefix gtksourceview5)/lib/libgtksourceview-5.0.dylib:." \
+            --add-data "$(brew --prefix gtksourceview5)/share/gtksourceview-5:share/gtksourceview-5" \
             --add-data "$STAGE_ROOT/usr/share/doc:share/doc" \
             --add-data "$STAGE_ROOT/usr/share/licenses:share/licenses" \
             --add-data "$STAGE_ROOT/usr/share/Setzer:share/Setzer" \
@@ -130,6 +133,20 @@ jobs:
           test -f dist-pyinstaller/NeoSetzer.app/Contents/Resources/share/doc/neosetzer/COPYING
           test -f dist-pyinstaller/NeoSetzer.app/Contents/Resources/share/icons/Adwaita/index.theme
           test -f dist-pyinstaller/NeoSetzer.app/Contents/Resources/share/icons/Adwaita/symbolic/actions/document-open-symbolic.svg
+          # --version does not initialize GTK. Resolve the library and its
+          # transitive dependencies before signing, without Homebrew search paths.
+          test -f dist-pyinstaller/NeoSetzer.app/Contents/Resources/share/gtksourceview-5/language-specs/latex.lang
+          env -u DYLD_LIBRARY_PATH -u DYLD_FALLBACK_LIBRARY_PATH python3 - <<'PY'
+          import ctypes
+          import subprocess
+          from pathlib import Path
+          lib = Path('dist-pyinstaller/NeoSetzer.app/Contents/Frameworks/libgtksourceview-5.0.dylib').resolve()
+          dependencies = subprocess.check_output(['otool', '-L', str(lib)], text=True)
+          assert '/opt/homebrew/' not in dependencies, dependencies
+          assert '/usr/local/' not in dependencies, dependencies
+          source = ctypes.CDLL(str(lib))
+          assert source.gtk_source_get_major_version() == 5
+          PY
           codesign --force --deep --sign - dist-pyinstaller/NeoSetzer.app
           codesign --verify --deep --strict dist-pyinstaller/NeoSetzer.app
           dist-pyinstaller/NeoSetzer.app/Contents/MacOS/NeoSetzer --version

@@ -33,7 +33,7 @@ def _module_version(module):
         return '{}.{}.{}'.format(module.get_major_version(),
                                  module.get_minor_version(),
                                  module.get_micro_version())
-    except (AttributeError, TypeError):
+    except Exception:  # Diagnostic collection must never prevent startup.
         return 'unknown'
 
 
@@ -47,7 +47,7 @@ def _gui_versions():
         gi.require_version('Adw', '1')
         gi.require_version('GtkSource', '5')
         from gi.repository import Adw, Gtk, GtkSource
-    except (ImportError, ValueError):
+    except Exception:  # GI may raise GLib.GError while resolving a typelib.
         return versions
     versions['gtk'] = _module_version(Gtk)
     versions['libadwaita'] = _module_version(Adw)

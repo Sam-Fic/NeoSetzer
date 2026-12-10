@@ -24,6 +24,18 @@ def _patch_gui(gtk='4.20.3', libadwaita='1.8.0',
 
 class TestDebugInfo(unittest.TestCase):
 
+    def test_lazy_library_resolution_failure_is_nonfatal(self):
+        module = mock.Mock()
+        module.get_major_version.side_effect = RuntimeError('missing shared library')
+        self.assertEqual(debug_info._module_version(module), 'unknown')
+
+    def test_gui_import_failure_is_nonfatal(self):
+        gi = mock.Mock()
+        gi.require_version.side_effect = RuntimeError('typelib load failed')
+        with mock.patch.dict('sys.modules', {'gi': gi}):
+            versions = debug_info._gui_versions()
+        self.assertTrue(all(value == 'unknown' for value in versions.values()))
+
     def test_build_lists_environment(self):
         with _patch_gui(), \
                 mock.patch.object(debug_info, '_package', return_value='Flatpak'), \
