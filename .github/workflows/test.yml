@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   test:
-    name: Test on Ubuntu 24.04
+    name: Test on Ubuntu 24.04 (minimum GTK compatibility)
     runs-on: ubuntu-24.04
 
     steps:
