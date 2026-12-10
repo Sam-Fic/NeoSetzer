@@ -24,37 +24,56 @@
 高于收益，编译出错时引擎名本来就在构建日志里。
 '''
 
+import importlib
 import os
 import platform
 
 
 def _module_version(module):
+    '''取主/次/微版本。
+
+    这些属性会真正调用共享库里的符号：typelib 能加载、但对应 dylib 不在时，
+    抛的是 gi.repository.GLib.GError 而不是 AttributeError。诊断信息是尽力
+    而为，任何异常都不该把启动流程带走——issue #17 的 macOS 包正是死在这里。
+    '''
     try:
         return '{}.{}.{}'.format(module.get_major_version(),
                                  module.get_minor_version(),
                                  module.get_micro_version())
-    except (AttributeError, TypeError):
+    except Exception:
         return 'unknown'
 
 
-def _gui_versions():
-    '''GTK / libadwaita / GtkSourceView / PyGObject 版本。'''
-    versions = {'gtk': 'unknown', 'libadwaita': 'unknown',
-                'gtksourceview': 'unknown', 'pygobject': 'unknown'}
+def _namespace_version(namespace, api_version):
+    '''导入一个 GI 命名空间并返回版本；缺失或损坏时返回 unknown。'''
     try:
         import gi
-        gi.require_version('Gtk', '4.0')
-        gi.require_version('Adw', '1')
-        gi.require_version('GtkSource', '5')
-        from gi.repository import Adw, Gtk, GtkSource
-    except (ImportError, ValueError):
-        return versions
-    versions['gtk'] = _module_version(Gtk)
-    versions['libadwaita'] = _module_version(Adw)
-    versions['gtksourceview'] = _module_version(GtkSource)
-    info = getattr(gi, 'version_info', None)
-    if info:
-        versions['pygobject'] = '.'.join(str(part) for part in info)
+        gi.require_version(namespace, api_version)
+        module = importlib.import_module('gi.repository.' + namespace)
+    except Exception:
+        return 'unknown'
+    return _module_version(module)
+
+
+def _gui_versions():
+    '''GTK / libadwaita / GtkSourceView / PyGObject 版本。
+
+    三个命名空间分别探测：其中之一坏掉（典型是 typelib 指向的 dylib 没打进
+    包）时，其余版本仍要能报出来，方便定位到底是哪个库缺了。
+    '''
+    versions = {
+        'gtk': _namespace_version('Gtk', '4.0'),
+        'libadwaita': _namespace_version('Adw', '1'),
+        'gtksourceview': _namespace_version('GtkSource', '5'),
+        'pygobject': 'unknown',
+    }
+    try:
+        import gi
+        info = getattr(gi, 'version_info', None)
+        if info:
+            versions['pygobject'] = '.'.join(str(part) for part in info)
+    except Exception:
+        pass
     return versions
 
 

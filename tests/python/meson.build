@@ -130,6 +130,7 @@ foreach t : [
   ['test_latex_db_error_flag', 'test_latex_db_error_flag.py'],
   ['test_line_ending', 'test_line_ending.py'],
   ['test_log_button_build_tint', 'test_log_button_build_tint.py'],
+  ['test_macos_packaging', 'test_macos_packaging.py'],
   ['test_line_operations', 'test_line_operations.py'],
   ['test_dialog_list_scroll', 'test_dialog_list_scroll.py'],
   ['test_magic_comments', 'test_magic_comments.py'],

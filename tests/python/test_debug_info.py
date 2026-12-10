@@ -59,6 +59,27 @@ class TestDebugInfo(unittest.TestCase):
         self.assertNotIn('Locale:', text)
         self.assertNotIn('Log:', text)
 
+    def test_module_version_survives_broken_library(self):
+        # typelib 能找到、dylib 不在时，取版本号抛的是 GLib.GError（issue #17）。
+        # 诊断信息必须降级成 unknown，而不是把启动流程带走。
+        broken = mock.Mock()
+        broken.get_major_version.side_effect = RuntimeError(
+            'gi-invoke-error-quark: Could not locate '
+            'gtk_source_get_major_version (1)')
+        self.assertEqual(debug_info._module_version(broken), 'unknown')
+
+    def test_gui_versions_probes_namespaces_independently(self):
+        def fake(namespace, api_version):
+            return {'Gtk': '4.20.3', 'Adw': '1.8.0'}.get(namespace, 'unknown')
+
+        with mock.patch.object(debug_info, '_namespace_version',
+                               side_effect=fake):
+            versions = debug_info._gui_versions()
+
+        self.assertEqual(versions['gtk'], '4.20.3')
+        self.assertEqual(versions['libadwaita'], '1.8.0')
+        self.assertEqual(versions['gtksourceview'], 'unknown')
+
 
 if __name__ == '__main__':
     unittest.main()

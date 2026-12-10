@@ -4,7 +4,7 @@ NeoSetzer 提供 **macOS Apple Silicon（ARM64）** 应用包。正式产物由 
 
 ## 使用发布包
 
-解压 ZIP 后会得到 `NeoSetzer.app`。应用包已包含 NeoSetzer 的 Python 代码、GTK4/libadwaita 运行时、资源、翻译，以及 **Adwaita symbolic 图标主题**，无需用户预装 Homebrew、Python 或 GTK。
+解压 ZIP 后会得到 `NeoSetzer.app`。应用包已包含 NeoSetzer 的 Python 代码、GTK4/libadwaita/GtkSourceView 运行时、资源、翻译，以及 **Adwaita symbolic 图标主题**，无需用户预装 Homebrew、Python 或 GTK。
 
 当前发布包使用临时签名，**尚未经过 Apple Notarization**。首次启动若被 Gatekeeper 阻止，请在系统“隐私与安全性”中确认打开；确认来源可信后，也可以执行：
 
@@ -24,6 +24,33 @@ macOS 包不单独创建 Release。请遵循 [Debian 发布流程](debian.md#正
 | `share/icons/Adwaita/index.theme` | GTK 主题索引。 |
 | 代表性 symbolic SVG 图标 | 防止非 GNOME 平台图标回退失败。 |
 | Python site-packages 与 NumPy | 保证应用和预览模块的启动依赖完整。 |
+| `Contents/Frameworks/libgtksourceview-5.0.dylib` | GtkSourceView 运行库（经 typelib 延迟加载，PyInstaller 看不到）。 |
+| `Contents/Frameworks/libpoppler-glib.8.dylib` | Poppler GLib 绑定，PDF 预览同样经 typelib 延迟加载。 |
+| `share/gtksourceview-5/` | GtkSourceView 语言定义（`latex.lang` 等）与配色样式。 |
+
+## GtkSourceView / Poppler 与 typelib 校验
+
+这两个库不是通过 Mach-O 链接进入进程的，而是运行期由 GObject Introspection
+按 typelib 里记录的 `shared-library` 名字 `dlopen` 进内存。PyInstaller 只顺着
+链接关系收集 dylib，因此**只拷 typelib 会得到「元数据在、库不在」的包**：应用
+能启动，但第一次取 GtkSourceView 版本、建缓冲区或打开 PDF 时抛 `GLib.GError`
+退出（issue #17 正是前者）。
+
+打包脚本因此用 PyInstaller 的 `--add-binary` 显式加入两个 dylib（它会接着递归
+收集依赖并改写成包内 `@rpath`），用 `--add-data` 补 `share/gtksourceview-5`，
+然后在签名前做两层检查：
+
+1. 清空 `DYLD_*` 搜索路径后 `ctypes.CDLL` 真正加载这两个 dylib，并调用
+   `gtk_source_get_major_version()`——只查文件存在挡不住依赖缺失，也挡不住
+   依赖路径没被改写成包内路径；
+2. `tools/macos/verify_bundle_typelibs.py` 扫描 `setzer/` 里所有
+   `gi.require_version`，逐个读取包内 typelib 的 `shared-library` 字段，确认
+   对应文件确实在 `Contents/Frameworks` 里。应用不 require 的命名空间（如
+   `Vte`、`GdkX11`）在 macOS 上没有 typelib，会被跳过，不会误报。
+
+macOS 的 `--version` 只打印版本号就退出，不初始化 GTK，所以不能当作启动冒烟；
+这两道检查是当前能自动拦住此类问题的最便宜手段。将来新增通过 GI 延迟加载
+的依赖时，只要源码里有对应的 `gi.require_version`，就会被第 2 道检查覆盖。
 
 ## CI 运行器
 
@@ -46,6 +73,8 @@ gh run rerun <run-id> --repo Sam-Fic/NeoSetzer --failed
 3. 先在 `master` 上手动触发一次构建（`gh workflow run build-macos.yml --ref master`），确认任务能被调度且打包成功，再随 `v*` 标签发版。
 
 发布包在 macOS 15 环境下用 Homebrew 依赖构建，更旧的 macOS 版本不在验证范围内。
+issue #17 报告了 macOS 26 上的启动崩溃（GtkSourceView 未打进包），由上面的
+typelib 校验覆盖；除此之外没有在 macOS 15 以外的系统上做人工验证。
 
 ## 本地构建说明
 

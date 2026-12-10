@@ -105,6 +105,18 @@ jobs:
               "$STAGE_ROOT/usr/share/doc/neosetzer/third-party-licenses/" || true
           fi
 
+          # GI 延迟加载的库：PyInstaller 只认 Mach-O 链接关系，看不到 typelib
+          # 里记录的 dlopen 名字，必须显式 --add-binary；PyInstaller 会接着递归
+          # 收集它们的依赖，并把所有路径改写成包内 @rpath。
+          # GtkSourceView 缺库会让应用启动约 2 秒后取版本号时抛 GLib.GError
+          # 退出（issue #17），Poppler 缺库则在打开 PDF 预览时以同样方式失败。
+          GTV_LIB="$(brew --prefix gtksourceview5)/lib/libgtksourceview-5.0.dylib"
+          GTV_DATA="$(brew --prefix gtksourceview5)/share/gtksourceview-5"
+          POPPLER_LIB="$(brew --prefix poppler)/lib/libpoppler-glib.8.dylib"
+          test -f "$GTV_LIB" || { echo "missing $GTV_LIB" >&2; exit 1; }
+          test -d "$GTV_DATA" || { echo "missing $GTV_DATA" >&2; exit 1; }
+          test -f "$POPPLER_LIB" || { echo "missing $POPPLER_LIB" >&2; exit 1; }
+
           python3 -m PyInstaller \
             --noconfirm \
             --clean \
@@ -115,6 +127,9 @@ jobs:
             --collect-submodules setzer \
             --collect-all gi \
             --collect-all cairo \
+            --add-binary "$GTV_LIB:." \
+            --add-binary "$POPPLER_LIB:." \
+            --add-data "$GTV_DATA:share/gtksourceview-5" \
             --add-data "$STAGE_ROOT/usr/share/doc:share/doc" \
             --add-data "$STAGE_ROOT/usr/share/licenses:share/licenses" \
             --add-data "$STAGE_ROOT/usr/share/Setzer:share/Setzer" \
@@ -130,6 +145,40 @@ jobs:
           test -f dist-pyinstaller/NeoSetzer.app/Contents/Resources/share/doc/neosetzer/COPYING
           test -f dist-pyinstaller/NeoSetzer.app/Contents/Resources/share/icons/Adwaita/index.theme
           test -f dist-pyinstaller/NeoSetzer.app/Contents/Resources/share/icons/Adwaita/symbolic/actions/document-open-symbolic.svg
+          # GI 延迟加载的库已用 --add-binary / --add-data 加进来；这里先确认
+          # 它们真的落在包里，再真正加载一次——只查文件存在挡不住依赖缺失，
+          # 也挡不住 PyInstaller 没把依赖路径改写成包内 @rpath。
+          APP="$PWD/dist-pyinstaller/NeoSetzer.app"
+          test -f "$APP/Contents/Frameworks/libgtksourceview-5.0.dylib"
+          test -f "$APP/Contents/Frameworks/libpoppler-glib.8.dylib"
+          # 语言定义缺失时编辑器会静默退回纯文本高亮，必须在打包期挡住。
+          test -f "$APP/Contents/Resources/share/gtksourceview-5/language-specs/latex.lang"
+          test -d "$APP/Contents/Resources/share/gtksourceview-5/styles"
+          # 清掉 DYLD 搜索路径，确保解析的是包内副本而不是构建机上的 Homebrew。
+          env -u DYLD_LIBRARY_PATH -u DYLD_FALLBACK_LIBRARY_PATH \
+            python3 - "$APP" <<'PY'
+          import ctypes
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          frameworks = Path(sys.argv[1]) / 'Contents' / 'Frameworks'
+          for name in ('libgtksourceview-5.0.dylib', 'libpoppler-glib.8.dylib'):
+              library = (frameworks / name).resolve()
+              dependencies = subprocess.check_output(['otool', '-L', str(library)], text=True)
+              # 依赖应全部改写成 @rpath；残留 Homebrew 绝对路径说明 PyInstaller
+              # 没收集到该依赖，到用户机器上必然加载失败。
+              assert '/opt/homebrew/' not in dependencies, dependencies
+              assert '/usr/local/' not in dependencies, dependencies
+              ctypes.CDLL(str(library))
+
+          source = ctypes.CDLL(str((frameworks / 'libgtksourceview-5.0.dylib').resolve()))
+          assert source.gtk_source_get_major_version() == 5
+          PY
+          # typelib 记录的共享库都要真的在 Frameworks 里，否则就是 issue #17
+          # 那类「启动后才崩」的包；`--version` 不初始化 GTK，拦不住。
+          python3 tools/macos/verify_bundle_typelibs.py "$APP"
+
           codesign --force --deep --sign - dist-pyinstaller/NeoSetzer.app
           codesign --verify --deep --strict dist-pyinstaller/NeoSetzer.app
           dist-pyinstaller/NeoSetzer.app/Contents/MacOS/NeoSetzer --version
@@ -138,6 +187,9 @@ jobs:
           grep -q 'NeoSetzer.app/Contents/MacOS/NeoSetzer' package-contents.txt
           grep -q 'NeoSetzer.app/Contents/Resources/share/doc/neosetzer/COPYING' package-contents.txt
           grep -q 'NeoSetzer.app/Contents/Resources/share/Setzer/resources' package-contents.txt
+          grep -q 'NeoSetzer.app/Contents/Frameworks/libgtksourceview-5.0.dylib' package-contents.txt
+          grep -q 'NeoSetzer.app/Contents/Frameworks/libpoppler-glib.8.dylib' package-contents.txt
+          grep -q 'NeoSetzer.app/Contents/Resources/share/gtksourceview-5/language-specs/latex.lang' package-contents.txt
           grep -q 'NeoSetzer.app/Contents/Resources/share/icons/Adwaita/index.theme' package-contents.txt
           grep -q 'NeoSetzer.app/Contents/Resources/share/icons/Adwaita/symbolic/actions/document-open-symbolic.svg' package-contents.txt
 
