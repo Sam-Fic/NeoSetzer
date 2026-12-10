@@ -53,7 +53,7 @@ NeoSetzer keeps Setzer's familiar edit–build–preview workflow while adding a
 
 1. **Debian/Ubuntu package** — Prebuilt `.deb` packages are published in the [GitHub Releases](https://github.com/Sam-Fic/NeoSetzer/releases) of this fork. Check there for the latest build. The package name is `neosetzer` (it replaces the upstream `setzer` package from the Debian repositories); the installed command stays `setzer`.
 2. **Flatpak bundle** — `NeoSetzer-<version>-x86_64.flatpak` in the same Releases page. See [Running NeoSetzer on Flatpak](#running-neosetzer-on-flatpak); note that TeX Live is not bundled.
-3. **Windows portable zip** — `setzer_<version>_windows_x64.zip` in the [GitHub Releases](https://github.com/Sam-Fic/NeoSetzer/releases) of this fork. Extract anywhere and run `ucrt64\bin\setzer.bat`; no MSYS2 or installer needed. See [Using the portable zip](#using-the-portable-zip).
+3. **Windows portable zip** — `setzer_<version>_windows_x64.zip` in the [GitHub Releases](https://github.com/Sam-Fic/NeoSetzer/releases) of this fork. Extract anywhere and run `ucrt64\bin\setzer.exe`; no MSYS2 or installer needed. See [Using the portable zip](#using-the-portable-zip).
 4. **macOS Apple Silicon application** — Download `setzer_<version>_macos_arm64.zip`, extract `NeoSetzer.app`, and see [macOS packaging notes](docs/packaging/macos.md) for the current Gatekeeper and signing status.
 5. **Build from source** (see below) — works on any Linux distribution or Windows (via MSYS2) with the dependencies available.
 
@@ -184,11 +184,13 @@ There are two ways to get it running:
    > Expand-Archive setzer_74_windows_x64.zip -DestinationPath D:\Apps\NeoSetzer
    > ```
 
-3. Run **`ucrt64\bin\setzer.bat`** inside the extracted folder — double-click it in File Explorer, or call it from cmd / PowerShell.
+3. Run **`ucrt64\bin\setzer.exe`** inside the extracted folder — double-click it in File Explorer, or call it from cmd / PowerShell. It starts without a console window and shows the NeoSetzer icon in the taskbar and in File Explorer.
 
-   > **PowerShell note:** run it *without* quotes, or prefix it with the call operator (`& "…\setzer.bat"`). A bare quoted path is treated as a string and only echoed, not executed.
+   > **PowerShell note:** run it *without* quotes, or prefix it with the call operator (`& "…\setzer.exe"`). A bare quoted path is treated as a string and only echoed, not executed.
 
-4. To pin it to the taskbar or Start menu, create a shortcut to `setzer.bat` (right-click → "Send to" → "Desktop (create shortcut)").
+   > Need the console output for troubleshooting? Run `setzer.bat` in the same folder instead; it keeps a console and prints tracebacks.
+
+4. To pin it to the taskbar or Start menu, create a shortcut to `setzer.exe` (right-click → "Send to" → "Desktop (create shortcut)").
 
 To uninstall, just delete the folder. Your settings live in `%LOCALAPPDATA%\setzer` (i.e. `C:\Users\<you>\AppData\Local\setzer`) and are kept across versions — remove that folder too if you want a completely clean state.
 

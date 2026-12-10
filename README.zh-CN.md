@@ -53,7 +53,7 @@ NeoSetzer 保留 Setzer 熟悉的「编辑—构建—预览」工作流，同�
 
 1. **Debian 系软件包**——预编译的 `.deb` 包已发布在本 fork 的 [GitHub Releases](https://github.com/Sam-Fic/NeoSetzer/releases) 中。请在那里查看最新构建版本。deb 包名是 `neosetzer`（顶替 Debian 官方仓库里上游的 `setzer` 包），安装后的命令仍是 `setzer`。
 2. **Flatpak bundle**——同一个 Releases 页面里的 `NeoSetzer-<版本号>-x86_64.flatpak`。见[在 Flatpak 上运行 NeoSetzer](#在-flatpak-上运行-neosetzer)；注意包里**不含** TeX Live。
-3. **Windows 便携 zip**——本 fork 的 [GitHub Releases](https://github.com/Sam-Fic/NeoSetzer/releases) 中的 `setzer_<版本号>_windows_x64.zip`。解压到任意目录后运行 `ucrt64\bin\setzer.bat` 即可，无需 MSYS2、无需安装程序。详见[使用便携 zip](#使用便携-zip)。
+3. **Windows 便携 zip**——本 fork 的 [GitHub Releases](https://github.com/Sam-Fic/NeoSetzer/releases) 中的 `setzer_<版本号>_windows_x64.zip`。解压到任意目录后运行 `ucrt64\bin\setzer.exe` 即可，无需 MSYS2、无需安装程序。详见[使用便携 zip](#使用便携-zip)。
 4. **macOS Apple Silicon 应用包**——下载 `setzer_<版本号>_macos_arm64.zip` 并解压 `NeoSetzer.app`；当前 Gatekeeper 与签名状态见 [macOS 打包说明](docs/packaging/macos.md)。
 5. **从源码构建**（见下文）——适用于任何 Linux 发行版或 Windows（通过 MSYS2），只要依赖可用。
 
@@ -182,11 +182,13 @@ NeoSetzer 原生支持 Windows。GTK4 运行时栈由 **MSYS2** 提供（这是 
    > Expand-Archive setzer_74_windows_x64.zip -DestinationPath D:\Apps\NeoSetzer
    > ```
 
-3. 运行解压目录下的 **`ucrt64\bin\setzer.bat`**——在资源管理器里双击，或从 cmd / PowerShell 调用。
+3. 运行解压目录下的 **`ucrt64\bin\setzer.exe`**——在资源管理器里双击，或从 cmd / PowerShell 调用。它不打开控制台窗口，任务栏与资源管理器里的图标都是 NeoSetzer。
 
-   > **PowerShell 注意：** 运行时**不要加引号**，或者在前面加调用运算符（`& "…\setzer.bat"`）。只加引号的路径会被当作字符串回显，不会执行。
+   > **PowerShell 注意：** 运行时**不要加引号**，或者在前面加调用运算符（`& "…\setzer.exe"`）。只加引号的路径会被当作字符串回显，不会执行。
 
-4. 想固定到任务栏或开始菜单，给 `setzer.bat` 创建一个快捷方式即可（右键 →「发送到」→「桌面快捷方式」）。
+   > 排错需要控制台输出时，改运行同目录的 `setzer.bat`，它会保留控制台并打印 traceback。
+
+4. 想固定到任务栏或开始菜单，给 `setzer.exe` 创建一个快捷方式即可（右键 →「发送到」→「桌面快捷方式」）。
 
 卸载时直接删除该文件夹即可。个人设置保存在 `%LOCALAPPDATA%\setzer`（即 `C:\Users\<你的用户名>\AppData\Local\setzer`），跨版本保留——想彻底清理的话把这个目录一并删掉。
 
