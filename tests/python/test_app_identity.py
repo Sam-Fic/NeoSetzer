@@ -119,6 +119,35 @@ class TestAppIdentityConsistency(unittest.TestCase):
             'resources/icons/hicolor/scalable/apps/'
             '{}-symbolic.svg'.format(APP_ID), body)
 
+    def test_entry_point_sets_window_icon_name(self):
+        # Windows 便携包没有 .desktop，窗口 / 任务栏图标只能靠 GTK 的
+        # icon-name 从图标主题查找；漏掉这一步时 GTK 不给窗口设图标，
+        # Windows 会回退到启动器 python.exe 的图标。
+        body = read('setzer.in')
+        self.assertIn(
+            "Gtk.Window.set_default_icon_name('{}')".format(APP_ID), body)
+
+    def test_hicolor_app_icons_are_installed_for_every_platform(self):
+        # 图标安装必须留在「Windows 跳过」分支之外，且每个尺寸都有 PNG：
+        # GTK 的 Win32 后端只吃图标主题解析出的位图，只有 SVG 时它只拿到
+        # 一张 48px 纹理，任务栏小图标会被缩糊。
+        build = read('data/meson.build')
+        windows_guard = build.index("host_machine.system() != 'windows'")
+        install = build.index('install_subdir(')
+        self.assertLess(
+            install, windows_guard,
+            '应用图标的安装被放进了 Windows 跳过分支，便携包会没有窗口图标')
+        self.assertIn("join_paths('icons', 'devel', 'hicolor')", build)
+        for root in ('icons', 'icons/devel'):
+            for size in ('16x16', '24x24', '32x32', '48x48', '64x64',
+                         '128x128', '256x256'):
+                path = ROOT.joinpath(
+                    'data', root, 'hicolor', size, 'apps', APP_ID + '.png')
+                self.assertTrue(path.is_file(), str(path))
+                self.assertEqual(
+                    path.read_bytes()[:8], b'\x89PNG\r\n\x1a\n',
+                    '{} 不是有效的 PNG（占位文件或渲染失败）'.format(path))
+
     def test_nightly_build_uses_devel_icon(self):
         # 夜间构建用 -Dnightly=true 把 Devel 图标安装成标准图标名；
         # desktop / metainfo / About 里的 Icon= 无需随构建类型变化。

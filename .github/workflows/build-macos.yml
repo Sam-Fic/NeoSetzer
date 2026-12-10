@@ -50,7 +50,8 @@ jobs:
             gtksourceview5 \
             poppler \
             libsoup \
-            gobject-introspection
+            gobject-introspection \
+            librsvg
 
       - name: Install Python packaging dependencies
         run: |
@@ -91,10 +92,39 @@ jobs:
           PYTHON_SITE_PACKAGES=""
 
           test -n "$VERSION"
-          rm -rf "$STAGE_ROOT" build-pyinstaller dist-pyinstaller "$PACKAGE_FILE" package-contents.txt
+          rm -rf "$STAGE_ROOT" build-icon build-pyinstaller dist-pyinstaller \
+            NeoSetzer.icns "$PACKAGE_FILE" package-contents.txt
           DESTDIR="$STAGE_ROOT" meson install -C builddir
           PYTHON_SITE_PACKAGES="$(find "$STAGE_ROOT" -type d -path '*/site-packages' | head -n 1)"
           test -n "$PYTHON_SITE_PACKAGES"
+
+          # 应用图标（Dock / Finder）。PyInstaller 不传 --icon 时会塞进自带的
+          # icon-windowed.icns，用户看到的是 PyInstaller 默认图标而不是 NeoSetzer，
+          # 所以这里从 data/ 里的 SVG（nightly 用 Devel 版）现场生成 .icns。
+          # 源 SVG 的 viewBox 不是正方形（1215×1245），--keep-aspect-ratio 让它
+          # 完整落在 1024×1024 画布内，不做非等比拉伸。
+          if [ "$NIGHTLY_BUILD" = "true" ]; then
+            ICON_SVG="$PWD/data/io.github.sam_fic.NeoSetzer.Devel.svg"
+          else
+            ICON_SVG="$PWD/data/io.github.sam_fic.NeoSetzer.svg"
+          fi
+          ICONSET="$PWD/build-icon/NeoSetzer.iconset"
+          mkdir -p "$ICONSET"
+          rsvg-convert --width 1024 --height 1024 --keep-aspect-ratio \
+            "$ICON_SVG" --output "$PWD/build-icon/icon-1024.png"
+          # iconutil 只接受正方形图标；librsvg 若因版本差异忽略
+          # --keep-aspect-ratio，这里直接失败而不是打出一个坏包。
+          ICON_SIZE="$(sips -g pixelWidth -g pixelHeight "$PWD/build-icon/icon-1024.png" |
+            awk '/pixelWidth:/{w=$2} /pixelHeight:/{h=$2} END{print w "x" h}')"
+          test "$ICON_SIZE" = "1024x1024"
+          for size in 16 32 128 256 512; do
+            sips -z "$size" "$size" "$PWD/build-icon/icon-1024.png" \
+              --out "$ICONSET/icon_${size}x${size}.png" >/dev/null
+            sips -z "$((size * 2))" "$((size * 2))" "$PWD/build-icon/icon-1024.png" \
+              --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
+          done
+          iconutil --convert icns --output "$PWD/NeoSetzer.icns" "$ICONSET"
+          test -s "$PWD/NeoSetzer.icns"
 
           # 许可证文本：meson 安装 COPYING/NOTICE；Homebrew 若提供
           # share/licenses，也一并收进 bundle（GTK/GLib 等运行库）。
@@ -122,6 +152,7 @@ jobs:
             --clean \
             --windowed \
             --name NeoSetzer \
+            --icon "$PWD/NeoSetzer.icns" \
             --osx-bundle-identifier io.github.sam_fic.NeoSetzer \
             --paths "$PYTHON_SITE_PACKAGES" \
             --collect-submodules setzer \
@@ -134,6 +165,7 @@ jobs:
             --add-data "$STAGE_ROOT/usr/share/licenses:share/licenses" \
             --add-data "$STAGE_ROOT/usr/share/Setzer:share/Setzer" \
             --add-data "$STAGE_ROOT/usr/share/locale:share/locale" \
+            --add-data "$STAGE_ROOT/usr/share/icons/hicolor:share/icons/hicolor" \
             --add-data "$(brew --prefix adwaita-icon-theme)/share/icons/Adwaita:share/icons/Adwaita" \
             --add-data "$(brew --prefix)/share/glib-2.0/schemas:share/glib-2.0/schemas" \
             --add-data "$(brew --prefix)/lib/girepository-1.0:lib/girepository-1.0" \
@@ -145,6 +177,30 @@ jobs:
           test -f dist-pyinstaller/NeoSetzer.app/Contents/Resources/share/doc/neosetzer/COPYING
           test -f dist-pyinstaller/NeoSetzer.app/Contents/Resources/share/icons/Adwaita/index.theme
           test -f dist-pyinstaller/NeoSetzer.app/Contents/Resources/share/icons/Adwaita/symbolic/actions/document-open-symbolic.svg
+          # 图标：bundle 里必须是自家 .icns，Info.plist 必须指向它（而不是
+          # PyInstaller 的 icon-windowed.icns）；hicolor 应用图标供 About 对话框使用。
+          test -f dist-pyinstaller/NeoSetzer.app/Contents/Resources/NeoSetzer.icns
+          test "$(plutil -extract CFBundleIconFile raw -o - dist-pyinstaller/NeoSetzer.app/Contents/Info.plist)" = "NeoSetzer.icns"
+          test -f dist-pyinstaller/NeoSetzer.app/Contents/Resources/share/icons/hicolor/scalable/apps/io.github.sam_fic.NeoSetzer.svg
+          # bundle 版本：PyInstaller 的命令行没有版本参数，缺省写成 0.0.0。
+          # Finder 的「显示简介」、system_profiler 和 macOS 崩溃报告里的 Version
+          # 都读 plist，跟上 meson 版本后，用户报障时才能对应到具体构建。
+          # 必须早于 codesign：签名会封住 Info.plist，签完再改会破坏签名。
+          # CFBundleVersion 只放数字部分（nightly 的日期后缀不是合法格式）。
+          PLIST="dist-pyinstaller/NeoSetzer.app/Contents/Info.plist"
+          BASE_VERSION="${VERSION%%-*}"
+          if plutil -extract CFBundleShortVersionString raw -o - "$PLIST" >/dev/null 2>&1; then
+            plutil -replace CFBundleShortVersionString -string "$VERSION" "$PLIST"
+          else
+            plutil -insert CFBundleShortVersionString -string "$VERSION" "$PLIST"
+          fi
+          if plutil -extract CFBundleVersion raw -o - "$PLIST" >/dev/null 2>&1; then
+            plutil -replace CFBundleVersion -string "$BASE_VERSION" "$PLIST"
+          else
+            plutil -insert CFBundleVersion -string "$BASE_VERSION" "$PLIST"
+          fi
+          test "$(plutil -extract CFBundleShortVersionString raw -o - "$PLIST")" = "$VERSION"
+          test "$(plutil -extract CFBundleVersion raw -o - "$PLIST")" = "$BASE_VERSION"
           # GI 延迟加载的库已用 --add-binary / --add-data 加进来；这里先确认
           # 它们真的落在包里，再真正加载一次——只查文件存在挡不住依赖缺失，
           # 也挡不住 PyInstaller 没把依赖路径改写成包内 @rpath。
@@ -190,6 +246,8 @@ jobs:
           grep -q 'NeoSetzer.app/Contents/Frameworks/libgtksourceview-5.0.dylib' package-contents.txt
           grep -q 'NeoSetzer.app/Contents/Frameworks/libpoppler-glib.8.dylib' package-contents.txt
           grep -q 'NeoSetzer.app/Contents/Resources/share/gtksourceview-5/language-specs/latex.lang' package-contents.txt
+          grep -q 'NeoSetzer.app/Contents/Resources/NeoSetzer.icns' package-contents.txt
+          grep -q 'NeoSetzer.app/Contents/Resources/share/icons/hicolor/scalable/apps/io.github.sam_fic.NeoSetzer.svg' package-contents.txt
           grep -q 'NeoSetzer.app/Contents/Resources/share/icons/Adwaita/index.theme' package-contents.txt
           grep -q 'NeoSetzer.app/Contents/Resources/share/icons/Adwaita/symbolic/actions/document-open-symbolic.svg' package-contents.txt
 

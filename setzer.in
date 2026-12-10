@@ -130,6 +130,14 @@ sandbox.apply_texlive_perl_env()
 from setzer.app.exception_handler import install as install_exception_handler
 install_exception_handler()
 
+# 窗口图标。GTK 按 icon-name 从图标主题查找，并在窗口 realize 时交给后端：
+# X11 写成 _NET_WM_ICON，Win32 用 WM_SETICON 设成窗口的 ICON_BIG / ICON_SMALL。
+# 不设的话 Windows 会一路回退到窗口类图标，也就是启动器 python.exe 的图标
+# （任务栏、Alt-Tab 都是 Python 的蓝黄图标）。图标本体随包安装在
+# share/icons/hicolor（见 data/meson.build），主题搜索路径在 do_activate 里
+# 追加；这里只登记名称，全部窗口（含对话框）都会用到。
+Gtk.Window.set_default_icon_name('io.github.sam_fic.NeoSetzer')
+
 
 class MainApplicationController(Adw.Application):
 

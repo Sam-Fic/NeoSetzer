@@ -80,6 +80,63 @@ class TestWorkflowBundlesGtkSourceView(unittest.TestCase):
                       self.body)
 
 
+class TestWorkflowEmbedsAppIcon(unittest.TestCase):
+    '''应用包图标回归守卫。
+
+    PyInstaller 缺省会把自带的 `icon-windowed.icns` 放进 bundle，并把
+    `Info.plist` 的 `CFBundleIconFile` 指向它，Dock / Finder 显示的就是
+    PyInstaller 的默认图标（v92 的 macOS 包正是如此）。因此打包脚本必须
+    从仓库里的 SVG 生成 `.icns` 并显式传 `--icon`，同时校验 plist 指向。
+    '''
+
+    def setUp(self):
+        self.body = WORKFLOW.read_text(encoding='utf-8')
+
+    def test_icns_is_generated_from_repo_svg(self):
+        self.assertIn('data/io.github.sam_fic.NeoSetzer.svg', self.body)
+        self.assertIn('data/io.github.sam_fic.NeoSetzer.Devel.svg', self.body)
+        for tool in ('rsvg-convert', 'sips', 'iconutil'):
+            with self.subTest(tool=tool):
+                self.assertIn(tool, self.body)
+
+    def test_icns_is_passed_to_pyinstaller(self):
+        self.assertIn('--icon "$PWD/NeoSetzer.icns"', self.body)
+
+    def test_bundle_icon_and_hicolor_icon_are_verified(self):
+        self.assertIn('CFBundleIconFile', self.body)
+        self.assertIn('Contents/Resources/NeoSetzer.icns', self.body)
+        self.assertIn('share/icons/hicolor', self.body)
+
+
+class TestWorkflowSetsBundleVersion(unittest.TestCase):
+    '''bundle 版本字段守卫。
+
+    PyInstaller 的命令行没有版本参数，缺省把 `CFBundleShortVersionString` 写成
+    `0.0.0`；Finder「显示简介」和 macOS 崩溃报告读的就是它。打包脚本必须在
+    `codesign` 之前用 plutil 改成项目版本，且 `CFBundleVersion` 不能带 nightly
+    的连字符后缀。
+    '''
+
+    def setUp(self):
+        self.body = WORKFLOW.read_text(encoding='utf-8')
+
+    def test_short_version_is_written_from_project_version(self):
+        self.assertIn(
+            'plutil -replace CFBundleShortVersionString -string "$VERSION"',
+            self.body)
+
+    def test_bundle_version_is_numeric_only(self):
+        self.assertIn('BASE_VERSION="${VERSION%%-*}"', self.body)
+        self.assertIn(
+            'plutil -replace CFBundleVersion -string "$BASE_VERSION"',
+            self.body)
+
+    def test_version_patch_precedes_signing(self):
+        patch = self.body.index('plutil -replace CFBundleShortVersionString')
+        sign = self.body.index('codesign --force --deep --sign -')
+        self.assertLess(patch, sign, '签名后改 Info.plist 会破坏签名')
+
+
 class TestTypelibParser(unittest.TestCase):
 
     def test_reads_shared_library(self):

@@ -21,6 +21,9 @@ macOS 包不单独创建 Release。请遵循 [Debian 发布流程](debian.md#正
 | 路径或资源 | 用途 |
 |---|---|
 | `NeoSetzer.app` | macOS 应用包。 |
+| `Contents/Resources/NeoSetzer.icns`，且 `Info.plist` 的 `CFBundleIconFile` 指向它 | Dock / Finder 应用图标。 |
+| `Contents/Resources/share/icons/hicolor/`（多尺寸 PNG + scalable SVG） | About 对话框等按标准图标名查找的应用图标。 |
+| `Info.plist` 的 `CFBundleShortVersionString` / `CFBundleVersion` | 与 `meson.build` 版本一致；Finder「显示简介」和崩溃报告读这里。 |
 | `share/icons/Adwaita/index.theme` | GTK 主题索引。 |
 | 代表性 symbolic SVG 图标 | 防止非 GNOME 平台图标回退失败。 |
 | Python site-packages 与 NumPy | 保证应用和预览模块的启动依赖完整。 |
@@ -51,6 +54,40 @@ macOS 包不单独创建 Release。请遵循 [Debian 发布流程](debian.md#正
 macOS 的 `--version` 只打印版本号就退出，不初始化 GTK，所以不能当作启动冒烟；
 这两道检查是当前能自动拦住此类问题的最便宜手段。将来新增通过 GI 延迟加载
 的依赖时，只要源码里有对应的 `gi.require_version`，就会被第 2 道检查覆盖。
+
+## 应用图标
+
+应用图标不在仓库里存 `.icns`，而是构建时从 `data/io.github.sam_fic.NeoSetzer.svg`
+（nightly 构建用 `data/io.github.sam_fic.NeoSetzer.Devel.svg`）生成，保证与 Linux /
+Windows 包、`metainfo` 用同一份素材：
+
+1. `rsvg-convert` 渲染 1024×1024 PNG（源 SVG 的 viewBox 不是正方形，用
+   `--keep-aspect-ratio` 留边而不是拉伸）；
+2. `sips` 生成 16/32/128/256/512 及各自 `@2x` 的 `.iconset`；
+3. `iconutil` 打包成 `NeoSetzer.icns`，通过 PyInstaller `--icon` 传给 bundle。
+
+**不要省略 `--icon`**：PyInstaller 缺省时会写入自带的 `icon-windowed.icns`，并把
+`CFBundleIconFile` 指向它，用户看到的是 PyInstaller 的默认图标（v92 的 macOS
+包就是这样，bundle 里只有 `icon-windowed.icns`）。CI 会校验 `.icns` 文件名与
+`Info.plist` 一致。
+
+改图只需改 `data/` 里的 SVG；`.icns` 由流水线现算，不需要提交二进制。macOS 会缓存
+应用图标，替换 `.app` 后若 Dock/Finder 仍显示旧图标，执行 `killall Dock`，或把 app
+移到别处再移回。
+
+## bundle 版本
+
+`Info.plist` 的 `CFBundleShortVersionString` 由打包脚本在 `codesign` 之前用
+`plutil` 写成 `meson.build` 的版本（nightly 带 `-nightly.YYYYMMDD` 后缀），
+`CFBundleVersion` 只写数字部分（如 `92`）——带连字符的串不是合法 bundle 版本，
+将来接 Notarization 时不该踩这颗雷。两者写完会回读校验。
+
+PyInstaller 的命令行没有版本参数，缺省写 `0.0.0`。应用内的版本号、About 对话框和
+更新检查走的是构建期写入的 `setzer_version`，不受这个字段影响；但 Finder「显示
+简介」、`system_profiler` 和 macOS 崩溃报告读的是 plist。留 `0.0.0` 的代价是
+线上崩溃报告无法对应到具体构建，所以这里对齐。
+
+真要改 app 版本号仍然只改 `meson.build`，不要手改 `Info.plist`。
 
 ## CI 运行器
 

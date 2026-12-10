@@ -30,7 +30,10 @@ config_dev = config
 # 后即可在开发入口生效，无需先 meson install。Windows 同样适用。
 config_dev.set('localedir_path', join_paths(meson.current_build_dir(), 'po'))
 config_dev.set('resources_path', join_paths(meson.source_root(), 'data', 'resources'))
-config_dev.set('app_icons_path', join_paths(meson.source_root(), 'data'))
+# 开发模式的图标主题搜索路径指向源码里的 hicolor 布局（data/icons/hicolor），
+# 与安装后 share/icons/hicolor 的结构一致；窗口图标按标准 id 查找才能命中，
+# 否则开发运行时会退回启动器的图标（Windows 上是 python.exe 的图标）。
+config_dev.set('app_icons_path', join_paths(meson.source_root(), 'data', 'icons'))
 
 # install translations
 subdir('po')
