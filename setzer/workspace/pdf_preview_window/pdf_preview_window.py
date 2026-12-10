@@ -207,10 +207,15 @@ class PdfPreviewWindow(Adw.Window):
             self._sync_presentation_shortcut()
 
     def _on_fullscreened_changed(self, window, parameter):
+        fullscreen = self.is_fullscreen()
+        # WM/标题栏直接切换全屏也要落盘，不只依赖 set_preview_fullscreen 的请求值。
+        settings = getattr(self.workspace, 'settings', None)
+        if settings is not None:
+            settings.set_value('window_state', 'preview_fullscreen', fullscreen)
         panel = self._panel
         presenter = getattr(panel, 'presenter', None) if panel is not None else None
         if presenter is not None:
-            presenter._sync_presentation_state(self.is_fullscreen())
+            presenter._sync_presentation_state(fullscreen)
         actions_obj = getattr(self.workspace, 'actions', None)
         if actions_obj is not None:
             actions_obj.update_actions()

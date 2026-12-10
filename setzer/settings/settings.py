@@ -152,6 +152,11 @@ class Settings(Observable):
         self.defaults['window_state']['sidebar_width_fraction'] = 0.20
         self.defaults['window_state']['show_help'] = False
         self.defaults['window_state']['show_preview'] = True
+        # 预览布局：是否弹出独立窗口、独立窗口是否系统全屏、是否全窗口预览演示。
+        # 只记状态（v1 不记独立窗口几何）；三者互斥。
+        self.defaults['window_state']['preview_popped_out'] = False
+        self.defaults['window_state']['preview_fullscreen'] = False
+        self.defaults['window_state']['preview_presentation'] = False
         self.defaults['window_state']['show_build_log'] = False
         # 构建日志底部面板三态：hidden / peek / expanded。旧布尔
         # show_build_log 由 _migrate_build_log_state() 迁移。
@@ -733,15 +738,16 @@ class Settings(Observable):
         self.pickle()
 
     def _merge_missing_builtin_tools(self):
-        '''把新版新增的内置 Agent 工具补进已持久化的 ai_fix_tools。
+        '''把新版新增的内置 Agent 工具/字段补进已持久化的 ai_fix_tools。
 
         ai_fix_tools 一旦持久化，unpickle 会原样读回——旧版本 settings.json
-        的工具列表不含后来加入 BUILTIN_TOOLS 的预设（如 pi），且内置预设
-        不可经 UI 删除，用户永远等不到它出现，只能「重置 AI 设置」。
-        加载时补齐缺失项：同名以已保存版本为准（内置模板可编辑，不覆盖
-        用户的修改），自定义工具与顺序不动；键未持久化过则不处理（get_value
-        直接回退含全量内置的 defaults）。与 _drop_removed_preference_keys
-        同范式：有变更才 pickle。
+        的工具列表不含后来加入 BUILTIN_TOOLS 的预设（如 pi），也不含后来
+        新增的字段（如 message_template），且内置预设不可经 UI 删除，用户
+        永远等不到它出现，只能「重置 AI 设置」。加载时补齐：同名工具以已
+        保存版本为准（内置模板可编辑，不覆盖用户的修改），只补缺失的
+        message_template 键；自定义工具与顺序不动。键未持久化过则不处理
+        （get_value 直接回退含全量内置的 defaults）。与
+        _drop_removed_preference_keys 同范式：有变更才 pickle。
         '''
         saved = self.data.get('preferences')
         if not isinstance(saved, dict) or 'ai_fix_tools' not in saved:

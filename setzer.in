@@ -385,8 +385,17 @@ class MainApplicationController(Adw.Application):
             self.settings.set_value('window_state', 'width', surface.get_width())
             self.settings.set_value('window_state', 'height', surface.get_height())
         self.settings.set_value('window_state', 'is_maximized', main_window.is_maximized())
-        self.settings.set_value('window_state', 'show_help', self.workspace.show_help)
-        self.settings.set_value('window_state', 'show_preview', self.workspace.show_preview)
+        # 预览弹出期间侧栏显隐是自动收起的临时状态（收回时按弹出前快照恢复），
+        # 不是用户偏好：只保留弹出前的值，保证收回 / 下次启动时侧栏按原样恢复。
+        popped_out = self.workspace.is_preview_popped_out()
+        if not popped_out:
+            self.settings.set_value('window_state', 'show_help', self.workspace.show_help)
+            self.settings.set_value('window_state', 'show_preview', self.workspace.show_preview)
+        self.settings.set_value('window_state', 'preview_popped_out', popped_out)
+        self.settings.set_value('window_state', 'preview_fullscreen',
+                                self.workspace.is_preview_fullscreen())
+        self.settings.set_value('window_state', 'preview_presentation',
+                                self.workspace.is_preview_presentation())
         self.settings.set_value('window_state', 'show_symbols', self.workspace.show_symbols)
         self.settings.set_value('window_state', 'show_document_structure', self.workspace.show_document_structure)
         self.settings.set_value('window_state', 'show_ai_agent', self.workspace.show_ai_agent)

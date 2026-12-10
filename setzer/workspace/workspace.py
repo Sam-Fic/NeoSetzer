@@ -161,18 +161,19 @@ class Workspace(Observable):
             # AI Agent / Git 面板不存在时，记忆值回落到结构页。
             self.sidebar_page = 'document_structure'
 
-        # PDF 预览弹出独立窗口状态。不跨会话持久化（v1）：每次启动默认内嵌侧边栏，
-        # 用户按需弹出。pdf_preview_window 懒创建（首次 pop_out 时构造），收回时
-        # 仅隐藏不销毁，保留几何状态（位置/大小）便于再次弹出。
-        # 注意：pop_out 不改 show_preview（避免污染持久化状态）——侧边栏收起由
-        # update_preview_help_visibility 的 popped_out 分支处理（preview 不再算作
-        # 需要展开侧栏的理由，因预览已在独立窗口）。这样退出时 show_preview 仍为
-        # 原值，下次启动恢复正确。
+        # PDF 预览布局状态：是否弹出独立窗口、独立窗口是否系统全屏、是否全窗口
+        # 预览演示。三者互斥且跨会话持久化（preview_* 键），启动恢复在文档就绪
+        # 后由 restore_preview_state() 执行；独立窗口的大小/位置仍不持久化。
+        # pdf_preview_window 懒创建（首次 pop_out 时构造），收回时仅隐藏不销毁，
+        # 保留本次会话内的几何状态便于再次弹出。
+        # 注意：pop_out 的自动收栏不应污染侧栏显隐偏好（由 _persist_pane_state
+        # 在弹出期间跳过 show_preview/show_help 写入），退出时保留弹出前的显隐值，
+        # 收回时按快照恢复。
         self.preview_popped_out = False
         self.pdf_preview_window = None
-        # 全窗口 PDF 预览演示（编辑器整列收起，不进入系统全屏）。
-        # 会话级状态，不持久化：每次启动默认回到普通分栏布局。
         self.preview_presentation = False
+        self._show_preview_before_popout = None
+        self._show_help_before_popout = None
         self._loading_count = 0
 
         # Agent 终端弹出独立窗口状态（同 preview 弹出模式，不跨会话持久化）。
@@ -1833,8 +1834,26 @@ class Workspace(Observable):
     def is_preview_popped_out(self):
         return self.preview_popped_out
 
+    def restore_preview_state(self):
+        '''启动会话恢复：按上次退出时的预览布局恢复。
+
+        必须在会话文档恢复并激活之后调用（pop_out 需要可构建文档；演示恢复
+        还需要已加载的 pdf_filename）。任一前置条件不满足时保持内嵌，退出时
+        按实际值写回，不会留下脏状态。'''
+        if self.preview_popped_out or self.preview_presentation:
+            return
+        if self.settings.get_value('window_state', 'preview_popped_out'):
+            restore_fullscreen = self.settings.get_value(
+                'window_state', 'preview_fullscreen')
+            self.pop_out_preview()
+            if self.preview_popped_out and restore_fullscreen:
+                self.set_preview_fullscreen(True)
+            return
+        if self.settings.get_value('window_state', 'preview_presentation'):
+            self.set_preview_presentation(True)
+
     def is_preview_presentation(self):
-        '''是否处于主窗口的全窗口 PDF 预览演示（会话级，不持久化）。'''
+        '''是否处于主窗口的全窗口 PDF 预览演示（跨会话恢复布局）。'''
         return self.preview_presentation
 
     def is_preview_fullscreen(self):
@@ -1880,6 +1899,7 @@ class Workspace(Observable):
             # set_show_preview_or_help，后者在演示中会触发“退出演示”兜底。
             self.pop_in_preview()
         self.preview_presentation = enabled
+        self.settings.set_value('window_state', 'preview_presentation', enabled)
         self.add_change_code('preview_presentation_changed', enabled)
 
     def set_preview_fullscreen(self, enabled):
@@ -1891,6 +1911,8 @@ class Workspace(Observable):
             self.pdf_preview_window.fullscreen()
         else:
             self.pdf_preview_window.unfullscreen()
+        # 请求值先落盘；WM 异步确认后的实际值由 _on_fullscreened_changed 校正。
+        self.settings.set_value('window_state', 'preview_fullscreen', bool(enabled))
 
     def toggle_preview_presentation(self):
         # 快捷键可能在独立 PDF 窗口聚焦时触发。此时同一个「全屏 PDF」动作
@@ -1950,6 +1972,7 @@ class Workspace(Observable):
         self.pdf_preview_window.set_panel(panel)
 
         self.preview_popped_out = True
+        self.settings.set_value('window_state', 'preview_popped_out', True)
         # 禁用分段控件的 help 档（预览/帮助/片段切换）：help 留在侧边栏，
         # 独立窗口里"切到帮助"无意义。pop_in 时恢复。
         try:
@@ -1979,6 +2002,8 @@ class Workspace(Observable):
             return
         if self.main_window is None or self.pdf_preview_window is None:
             self.preview_popped_out = False
+            self.settings.set_value('window_state', 'preview_popped_out', False)
+            self.settings.set_value('window_state', 'preview_fullscreen', False)
             return
 
         # 关窗收回前先退出系统全屏：下次弹出应恢复普通查看器尺寸，且
@@ -2010,6 +2035,9 @@ class Workspace(Observable):
             pass
 
         self.preview_popped_out = False
+        self.settings.set_value('window_state', 'preview_popped_out', False)
+        # 独立窗口全屏随 detach 结束失效：下次弹出从普通尺寸开始。
+        self.settings.set_value('window_state', 'preview_fullscreen', False)
 
         # 隐藏独立窗口（保留对象以便下次弹出复用几何状态）。
         self.pdf_preview_window.set_visible(False)
@@ -2319,6 +2347,10 @@ class Workspace(Observable):
 
     def _persist_pane_state(self, item, value):
         '''写侧栏/预览显隐偏好；对应一侧在窄窗抽屉期间跳过。'''
+        # 弹出期间侧栏显隐是自动收起的临时状态（pop_in 会按弹出前快照恢复），
+        # 不是用户偏好：整段跳过，保留弹出前的值供收回 / 下次启动恢复。
+        if self.preview_popped_out and item in ('show_preview', 'show_help'):
+            return
         side = 'preview' if item in ('show_preview', 'show_help') else 'sidebar'
         if not self._pane_state_transient[side]:
             self.settings.set_value('window_state', item, value)

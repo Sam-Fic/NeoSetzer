@@ -101,6 +101,8 @@ class WorkspaceController(object):
             # populate_from_disk 可能未触发 _loading_start/finish（data 为 None
             # 时提前返回），显式 hide 兜底，避免 spinner 永久停留。
             self.main_window.hide_loading_spinner()
+        # 文档已恢复并激活：按上次退出时的布局恢复预览（分离/全屏/演示）。
+        self.workspace.restore_preview_state()
         GLib.idle_add(self._restore_document_states)
         return False
 
