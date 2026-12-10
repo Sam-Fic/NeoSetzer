@@ -36,7 +36,9 @@ import threading
 from setzer.app.service_locator import ServiceLocator
 from setzer.ai_fix import agent_runner
 from setzer.ai_fix.availability import is_ai_agent_enabled
-from setzer.ai_fix.presets import build_git_commit_prompt
+from setzer.ai_fix.commit_message import clean_commit_message, truncate_diff
+from setzer.ai_fix.presets import (
+    build_git_commit_prompt, build_git_message_prompt, message_template_for)
 from setzer.document.build_system.phitex_session.phitex_session import PhitexSession
 from setzer.helpers import path as path_helpers
 from setzer.helpers import phitex_compare
@@ -84,7 +86,7 @@ class GitSection(object):
         self.view.button_pull.connect('clicked', self.on_pull_clicked)
         self.view.button_push.connect('clicked', self.on_push_clicked)
         self.view.button_commit.connect('clicked', self.on_commit_clicked)
-        self.view.button_ai_commit.connect('clicked', self.on_ai_commit_clicked)
+        self.view.button_ai_commit.connect('clicked', self.on_generate_message_clicked)
         self.view.button_init.connect('clicked', self.on_init_clicked)
         self.view.message_text.get_buffer().connect('changed', self.on_message_changed)
 
@@ -102,12 +104,17 @@ class GitSection(object):
         self._operation_token = 0
         self._commit_inflight = False
         self._remote_inflight = None
+        # 生成提交信息是后台只读任务；generation 递增使迟到结果失效。
+        self._message_generating = False
+        self._message_generation = 0
+        self._ai_commit_action = None
         # 右键菜单当前作用的文件（菜单关闭后清空）。菜单项 action 不带参数，
         # 目标由它决定——与其它侧栏右键菜单同一套路。
         self._ctx_entry = None
         self._ctx_popover = None
 
         self._register_context_actions()
+        self._register_ai_commit_action()
         # 视图只负责定位与弹出，菜单内容/状态由控制器给（它持有 repo 与信任流程）。
         self.view.file_row_context_menu_handler = self._show_file_row_menu
 
@@ -153,6 +160,25 @@ class GitSection(object):
         # 成功路径上改 state，其余情况保持原值，语义不依赖信号顺序。
         staged_action.connect('change-state', self._on_ctx_staged_change_state)
         main_window.add_action(staged_action)
+
+    def _register_ai_commit_action(self):
+        '''注册拆分按钮箭头菜单里的「AI Agent 提交」动作。
+
+        SplitButton 的 menu-model 用 win.git-ai-commit 解析到窗口动作组，
+        与文件行右键菜单同一套做法；主键不经过这个 action。
+        '''
+        main_window = ServiceLocator.get_main_window()
+        if main_window is None:
+            return
+        action = main_window.lookup_action('git-ai-commit')
+        if action is None:
+            action = Gio.SimpleAction.new('git-ai-commit', None)
+            action.connect('activate', self.on_ai_commit_menu_activated)
+            main_window.add_action(action)
+        self._ai_commit_action = action
+
+    def on_ai_commit_menu_activated(self, action, parameter):
+        self.on_ai_commit_clicked(None)
 
     def _on_ctx_staged_change_state(self, action, value):
         '''把「新勾选值」交给 stage_paths；state 随即更新为最新值（成功
@@ -364,6 +390,9 @@ class GitSection(object):
             self._operation_token += 1
             self._commit_inflight = False
             self._remote_inflight = None
+            self._message_generation += 1
+            self._message_generating = False
+            self.view.set_generating(False)
             # 旧 PDF compare 仍可能占用 document 自己的外部查询占位；
             # 回调会按 token 丢弃结果，但必须允许新文档发起自己的查询。
             if self.repo is not None:
@@ -619,18 +648,29 @@ class GitSection(object):
 
     def _update_commit_sensitivity(self):
         has_files = bool(self._all_changed_paths())
-        busy = (self._commit_inflight or self._index_write_busy()
+        busy = (self._commit_inflight or self._message_generating
+                or self._index_write_busy()
                 or self._remote_inflight is not None)
         self.view.button_commit.set_sensitive(
             bool(self._current_message()) and has_files and not busy)
         self.view.button_ai_commit.set_sensitive(has_files and not busy)
+        action = getattr(self, '_ai_commit_action', None)
+        if action is not None:
+            action.set_enabled(
+                bool(is_ai_agent_enabled(self.settings)
+                     and has_files and not busy))
 
     def update_ai_availability(self):
         '''AI 总开关关闭时入口消失（不是置灰），开启时重算可用性。'''
         enabled = is_ai_agent_enabled(self.settings)
         self.view.button_ai_commit.set_visible(enabled)
+        action = getattr(self, '_ai_commit_action', None)
+        if action is not None:
+            action.set_enabled(enabled)
         if enabled:
             self._update_commit_sensitivity()
+        else:
+            self.view.button_ai_commit.set_sensitive(False)
 
     def on_message_changed(self, buffer):
         start = buffer.get_start_iter()
@@ -663,6 +703,7 @@ class GitSection(object):
     def on_commit_clicked(self, button):
         if (not self._panel_enabled() or self.repo is None
                 or self.repo.state is None or self._commit_inflight
+                or self._message_generating
                 or self._remote_inflight is not None
                 or self._index_write_busy()):
             return
@@ -724,12 +765,150 @@ class GitSection(object):
         self.view.message_text.get_buffer().set_text('')
         self._update_commit_sensitivity()
 
+    # —— AI 生成提交信息 ——————————————————————————————
+
+    def on_generate_message_clicked(self, button):
+        '''根据当前改动生成提交信息，只回填输入框，不提交。'''
+        if (not self._panel_enabled() or self.repo is None
+                or self.repo.state is None or self._commit_inflight
+                or self._message_generating
+                or self._remote_inflight is not None
+                or self._index_write_busy()):
+            return
+        if not is_ai_agent_enabled(self.settings):
+            return
+        agent_runner._ = _
+        tool_config = agent_runner.resolve_tool_config(
+            self.settings.get_value('preferences', 'ai_fix_tools'),
+            self.settings.get_value('preferences', 'ai_fix_active_tool'))
+        if tool_config is None:
+            self._toast(_('No agent tool configured. '
+                          'Add one in Preferences → General → AI Settings.'))
+            return
+        if message_template_for(tool_config) is None:
+            self._toast(_('{tool} cannot generate commit messages. '
+                          'Choose another tool or set a message template in '
+                          'Preferences → General → AI Settings.')
+                        .format(tool=tool_config.get('name', 'agent')))
+            return
+        files, stage_all = self._commit_selection()
+        if not files:
+            return
+        repo = self.repo
+        token = self._operation_token
+        # smart commit 会提交磁盘上的最新内容；生成提交信息也要基于同一份
+        # 内容，因此先保存仓库内打开的文档。只提交暂存内容时不保存，避免把
+        # 未暂存编辑写进磁盘。
+        if stage_all:
+            saved_paths = self._save_open_documents(repo)
+            if saved_paths is None:
+                self.show_error(_('Could not save the open documents'))
+                return
+            for path in saved_paths:
+                if path not in files:
+                    files.append(path)
+
+        self.show_error(None)
+        self._message_generating = True
+        self._message_generation += 1
+        generation = self._message_generation
+        draft = self._current_message()
+        self.view.set_generating(True)
+        self._update_commit_sensitivity()
+        threading.Thread(
+            target=self._generate_message_thread,
+            args=(repo, token, generation, tool_config, files,
+                  not stage_all, draft),
+            daemon=True).start()
+
+    def _generate_message_thread(self, repo, token, generation, tool_config,
+                                 files, staged_only, draft):
+        '''后台读取 diff → 组 prompt → 跑一次性 Agent 命令。'''
+        try:
+            context = repo.message_context(files, staged_only)
+            if context.get('error'):
+                GLib.idle_add(
+                    self.on_message_generated, False, '', context['error'],
+                    repo, token, generation)
+                return False
+            # prompt 走 argv：Unix 单参数上限 128 KiB，Windows 命令行总长
+            # 32 KiB。留足历史/文件清单的余量。
+            limit = 24000 if os.name == 'nt' else 60000
+            diff_text = truncate_diff(context.get('diff', ''), limit)
+            prompt = build_git_message_prompt(
+                files, context.get('untracked'), context.get('history'),
+                diff_text, stat_text=context.get('stat'),
+                draft=draft, cwd=repo.root)
+            ok, stdout, error = agent_runner.run_once(
+                tool_config, prompt, repo.root)
+        except Exception as exception:
+            ok, stdout, error = False, '', str(exception)
+        GLib.idle_add(
+            self.on_message_generated, ok, stdout, error,
+            repo, token, generation)
+        return False
+
+    def on_message_generated(self, ok, stdout, error, repo, token, generation):
+        if generation != self._message_generation:
+            return False
+        if repo is not self.repo or token != self._operation_token:
+            return False
+        self._message_generating = False
+        self.view.set_generating(False)
+        self._update_commit_sensitivity()
+        if not is_ai_agent_enabled(self.settings):
+            return False
+        if not ok:
+            self.show_error(_('Could not generate a commit message'))
+            detail = (error or '').strip()
+            if detail:
+                self._toast(detail[:200])
+            return False
+        message = clean_commit_message(stdout)
+        if not message:
+            self.show_error(_('Could not generate a commit message'))
+            return False
+        self.show_error(None)
+        current = self._current_message()
+        if current and current != message:
+            self._confirm_replace_message(message, repo, token)
+        else:
+            self._apply_generated_message(message)
+        return False
+
+    def _confirm_replace_message(self, message, repo, token):
+        dialog = Adw.AlertDialog(
+            heading=_('Replace Commit Message?'),
+            body=_('The message currently in the box will be replaced.'))
+        dialog.add_response('cancel', _('Cancel'))
+        dialog.add_response('replace', _('Replace'))
+        dialog.set_response_appearance(
+            'replace', Adw.ResponseAppearance.SUGGESTED)
+        dialog.set_default_response('cancel')
+        dialog.set_close_response('cancel')
+
+        def on_response(dialog, response):
+            if (response == 'replace' and repo is self.repo
+                    and token == self._operation_token):
+                self._apply_generated_message(message)
+
+        dialog.connect('response', on_response)
+        dialog.present(ServiceLocator.get_main_window())
+
+    def _apply_generated_message(self, message):
+        buffer = self.view.message_text.get_buffer()
+        buffer.begin_user_action()
+        buffer.set_text(message)
+        buffer.place_cursor(buffer.get_start_iter())
+        buffer.end_user_action()
+
     # —— AI 提交 ————————————————————————————————————————
 
     def on_ai_commit_clicked(self, button):
         '''用 AI 提交已暂存内容；无暂存内容时先保存并暂存全部改动。'''
         if (not self._panel_enabled() or self.repo is None
                 or self.repo.state is None or self._commit_inflight
+                or self._message_generating
                 or self._remote_inflight is not None
                 or self._index_write_busy()):
             return

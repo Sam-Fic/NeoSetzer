@@ -1070,7 +1070,7 @@ class AgentToolsListPage(Adw.NavigationPage):
 class AddCustomToolDialog(object):
     '''添加自定义 Agent 工具的小弹窗。
 
-    简单表单：name / executable / headed_template。
+    简单表单：name / executable / headed_template / message_template。
     模板字段以空格分隔（如 `claude {prompt}`），保存时拆成 list。
     '''
 
@@ -1078,11 +1078,11 @@ class AddCustomToolDialog(object):
         self.main_window = main_window
         self.view = Adw.Dialog()
         self.view.set_title(_('Add Custom Tool'))
-        # 宽度 480 = §6.5 特例：三条单行 EntryRow 的窄表单，M 档 600 会把
-        # 行拉成空条（长提示文案走 tooltip，不撑行宽）。高度 320：三行 +
+        # 宽度 480 = §6.5 特例：四条单行 EntryRow 的窄表单，M 档 600 会把
+        # 行拉成空条（长提示文案走 tooltip，不撑行宽）。高度 400：四行 +
         # 头尾控件。
         self.view.set_content_width(480)
-        self.view.set_content_height(320)
+        self.view.set_content_height(400)
 
         headerbar = Adw.HeaderBar()
         headerbar.set_show_start_title_buttons(False)
@@ -1127,10 +1127,19 @@ class AddCustomToolDialog(object):
               'If left blank or without {prompt}, the prompt is copied to clipboard.'))
         group.add(self.headed_entry)
 
+        self.message_entry = Adw.EntryRow()
+        self.message_entry.set_title(_('Commit message template (optional)'))
+        self.message_entry.set_tooltip_text(
+            _('One-shot command that prints only the commit message and exits. '
+              'Use {prompt} as placeholder. Example: pi --print --no-tools {prompt}. '
+              'Leave blank to disable AI-generated commit messages for this tool.'))
+        group.add(self.message_entry)
+
         self._on_save_cb = None
         # EntryRow 内 Return 直通弹窗主按钮（Adw.EntryRow 自带
         # activates-default，docs/ui-guidelines.md §6.2）。
-        for entry in (self.name_entry, self.exec_entry, self.headed_entry):
+        for entry in (self.name_entry, self.exec_entry, self.headed_entry,
+                      self.message_entry):
             entry.set_activates_default(True)
         self.cancel_button.connect('clicked', lambda b: self.view.close())
         self.save_button.connect('clicked', self._on_save_clicked)
@@ -1143,6 +1152,7 @@ class AddCustomToolDialog(object):
         name = self.name_entry.get_text().strip()
         executable = self.exec_entry.get_text().strip()
         headed_text = self.headed_entry.get_text().strip()
+        message_text = self.message_entry.get_text().strip()
 
         if not name or not executable:
             # 简单校验失败：保留弹窗让用户改
@@ -1152,6 +1162,7 @@ class AddCustomToolDialog(object):
             'name': name,
             'executable': executable,
             'headed_template': headed_text.split() if headed_text else [executable],
+            'message_template': message_text.split() if message_text else [],
             'builtin': False,
         }
         cb = self._on_save_cb

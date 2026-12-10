@@ -17,15 +17,16 @@
 
 """调用外部 Agent CLI 的运行器。
 
-仅保留有头模式（`run_headed`）：在主线程同步启动外部终端窗口跑 Agent 的
-交互式 TUI。`start_new_session=True` 让终端脱离 Setzer 进程组，Setzer 退出
-不杀终端。组装方式因终端而异（见 TERMINAL_CHAIN 注释）。Flatpak 下用
+有头模式（`run_headed`）：在主线程同步启动外部终端窗口跑 Agent 的交互式
+TUI。`start_new_session=True` 让终端脱离 Setzer 进程组，Setzer 退出不杀
+终端。组装方式因终端而异（见 TERMINAL_CHAIN 注释）。Flatpak 下用
 flatpak-spawn --host 包裹。
 
-无头模式（后台 subprocess）已移除：Agent 在后台直接修改文件存在安全风险
-（用户看不到过程、无法审批）。有头模式让用户在终端里看到 Agent 的每一步
-操作，更安全。文件重载由 Setzer 现有的 2 秒轮询机制
-（auto_reload_on_external_change）自动完成。
+无头自动改文件模式已移除：Agent 在后台直接修改文件存在安全风险（用户看
+不到过程、无法审批）。保留 `run_once` 仅用于「生成提交信息」这类只读任务：
+捕获 stdout 回填输入框，不写 index、不提交；安全边界由工具模板（如
+`pi --no-tools`、`codex exec --sandbox read-only`）保证。文件重载由 Setzer
+现有的 2 秒轮询机制（auto_reload_on_external_change）自动完成。
 
 模板渲染：把 `{prompt}` / `{file}` / `{cwd}` 占位符替换为实际值后整体作为列表
 传给 Popen（不用 shell=True，避免转义与注入问题）。
@@ -35,11 +36,13 @@ flatpak-spawn --host 包裹。
 """
 
 import base64
+import os
 import shlex
 import shutil
 import subprocess
 import sys
 
+from setzer.ai_fix.commit_message import strip_ansi
 from setzer.ai_fix.presets import PLACEHOLDER_PROMPT, PLACEHOLDER_FILE, PLACEHOLDER_CWD, default_tools
 from setzer.helpers import sandbox
 
@@ -458,6 +461,80 @@ def run_headed_bare(tool_config, cwd, terminal_cmd=None):
         return (False, message)
 
     return (True, _('Launched {} in terminal').format(tool_name))
+
+
+def _stderr_tail(text, limit=500):
+    '''失败提示只取末尾一段，避免把整段日志塞进侧栏。'''
+    text = strip_ansi(text or '').strip()
+    if len(text) > limit:
+        return '…' + text[-limit:]
+    return text
+
+
+def run_once(tool_config, prompt, cwd, timeout=120):
+    '''一次性执行只读 Agent 命令，返回 (ok, stdout, error)。
+
+    用工具配置里的 message_template（必须含 {prompt}）跑非交互模式，捕获
+    stdout 作为提交信息。与 run_headed 不同：这里需要读输出，所以不把
+    stdio 丢进 DEVNULL；进程仍在独立会话里，超时可整树终止。
+
+    模板由内置预设/用户配置决定，本函数不猜测 CLI 的权限参数；安全边界
+    由模板本身（如 pi --no-tools、codex exec --sandbox read-only）保证。
+    '''
+    template = tool_config.get('message_template') or []
+    if not any(isinstance(arg, str) and PLACEHOLDER_PROMPT in arg
+               for arg in template):
+        return (False, '', _('This agent tool cannot generate commit messages.'))
+    executable = tool_config.get('executable')
+    if not executable:
+        return (False, '', _('{tool} has no executable configured. '
+                             'Set one in Preferences → General → AI Settings.')
+                .format(tool=tool_config.get('name', 'agent')))
+    resolved = _which_on_host(executable)
+    if resolved is None:
+        return (False, '', _('{tool} is not available on this system. '
+                             'Check the executable name in Preferences → '
+                             'General → AI Settings.')
+                .format(tool=tool_config.get('name', 'agent')))
+
+    rendered = render_template(
+        [resolved] + list(template[1:]), prompt, None, cwd)
+    final_cmd = sandbox.spawn_argv(rendered)
+    env = dict(os.environ)
+    env.update({'NO_COLOR': '1', 'TERM': 'dumb',
+                'GIT_TERMINAL_PROMPT': '0'})
+
+    from setzer.document.build_system.builder.builder_build import (
+        popen_group, terminate_process_tree)
+    try:
+        process = popen_group(
+            final_cmd, cwd=cwd or None, stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            encoding='utf-8', errors='replace', env=env)
+    except FileNotFoundError:
+        return (False, '', _('Agent executable not found: {}').format(executable))
+    except OSError as error:
+        return (False, '', _('Failed to start {}: {}').format(executable, error))
+
+    try:
+        stdout, stderr = process.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        terminate_process_tree(process)
+        try:
+            stdout, stderr = process.communicate(timeout=5)
+        except subprocess.TimeoutExpired:
+            stdout, stderr = '', ''
+        return (False, stdout or '',
+                _('The agent tool did not finish in time.'))
+
+    if process.returncode != 0:
+        return (False, stdout or '',
+                _stderr_tail(stderr) or
+                _('The agent tool exited with code {}.').format(process.returncode))
+    if not (stdout or '').strip():
+        return (False, '', _stderr_tail(stderr) or
+                _('The agent tool returned no output.'))
+    return (True, stdout, None)
 
 
 def _(s):

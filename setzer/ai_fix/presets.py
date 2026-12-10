@@ -23,10 +23,13 @@
   - headed_template:  有头模式命令模板（仅 Agent 命令本身，终端由 agent_runner 包裹）。
                       所有内置预设均自动发送 {prompt}，无需手动粘贴。
                       支持 {prompt} / {file} / {cwd} 占位符。
+  - message_template: 一次性只读命令模板，stdout 即提交信息（空列表 = 不支持）。
+                      只允许 {prompt}；不走 stdin，避免多一套管道协议。
   - builtin:          True 表示内置预设（不可删除，可编辑/重置）。
 
-无头模式已移除（安全考虑：Agent 在后台直接修改文件不安全）。
-仅保留有头模式：用户在终端里看到 Agent 的每一步操作。
+无头自动改文件模式已移除（安全考虑：Agent 在后台直接修改文件不安全）。
+保留有头模式（用户在终端里看到 Agent 的每一步操作）；另有 message_template
+用于只读的一次性提交信息生成，stdout 回填输入框，不写 index、不提交。
 
 CLI 调用形式已核实（opencode / pi / codebuddy 2026-11 本机 PTY 实测；
 claude / codex / gemini / aider 2026-11 web 核实官方文档，本机未装）：
@@ -66,42 +69,65 @@ BUILTIN_TOOLS = [
         'name': 'opencode',
         'executable': 'opencode',
         'headed_template': ['opencode', '--prompt', '{prompt}'],
+        # `opencode run` 没有只读开关；提示词要求不使用工具，默认权限不
+        # 跳过审批。2026-12 本机核实的只有 `run` 子命令本身。
+        'message_template': ['opencode', 'run', '{prompt}'],
         'builtin': True,
     },
     {
         'name': 'claude',
         'executable': 'claude',
         'headed_template': ['claude', '{prompt}'],
+        # --print + --output-format text：一次性输出，退出即结束。
+        'message_template': ['claude', '--print', '--output-format', 'text',
+                             '{prompt}'],
         'builtin': True,
     },
     {
         'name': 'codex',
         'executable': 'codex',
         'headed_template': ['codex', '{prompt}'],
+        # exec 的默认沙盒即只读；显式写出，避免版本差异。
+        'message_template': ['codex', 'exec', '--sandbox', 'read-only',
+                             '--color', 'never', '{prompt}'],
         'builtin': True,
     },
     {
         'name': 'gemini',
         'executable': 'gemini',
         'headed_template': ['gemini', '-i', '{prompt}'],
+        'message_template': ['gemini', '--prompt', '{prompt}'],
         'builtin': True,
     },
     {
         'name': 'aider',
         'executable': 'aider',
         'headed_template': ['aider', '--message', '{prompt}', '--no-auto-commits'],
+        # 官方仅有 --message + --chat-mode ask；stdout 混有版本/模型/Token/Cost
+# 横幅，ask 模式也不保证不写历史文件，没有干净的只读一次性输出。
+        'message_template': [],
         'builtin': True,
     },
     {
         'name': 'pi',
         'executable': 'pi',
         'headed_template': ['pi', '--', '{prompt}'],
+        # --no-tools 硬关闭工具；其余关闭会话/扩展/上下文文件，保证只读
+        # 且输出稳定。2026-12 本机 pi 1.1.0 `--help` 核实。
+        'message_template': ['pi', '--print', '--no-tools', '--no-session',
+                             '--no-extensions', '--no-skills',
+                             '--no-context-files', '--', '{prompt}'],
         'builtin': True,
     },
     {
         'name': 'codebuddy',
         'executable': 'codebuddy',
         'headed_template': ['codebuddy', '{prompt}'],
+        # 官方 CLI 参考（2026-12）：-p/--print 打印响应后退出；
+# --output-format text 只把纯文本响应写到 stdout；--tools "" 关闭全部
+# 内置工具。因此这条命令是只读的，且输出无需剥离横幅。
+        'message_template': ['codebuddy', '--print', '--output-format', 'text',
+                             '--tools', '', '{prompt}'],
         'builtin': True,
     },
 ]
@@ -121,6 +147,23 @@ def builtin_names():
     return [t['name'] for t in BUILTIN_TOOLS]
 
 
+def message_template_for(tool):
+    '''返回工具的一次性提交信息模板；不支持时返回 None。
+
+    空列表、字段缺失、非 list、或模板不含 {prompt} 都视为不支持——宁可不
+    生成，也不把用户 prompt 当成 CLI 子命令参数乱传。
+    '''
+    if not isinstance(tool, dict):
+        return None
+    template = tool.get('message_template')
+    if not isinstance(template, list) or not template:
+        return None
+    if not any(isinstance(arg, str) and PLACEHOLDER_PROMPT in arg
+               for arg in template):
+        return None
+    return list(template)
+
+
 def merge_missing_builtins(tools):
     '''把已保存工具列表中缺失的内置预设补进去（按内置顺序追加到尾部）。
 
@@ -130,23 +173,40 @@ def merge_missing_builtins(tools):
     为准（内置模板可编辑，不覆盖用户的修改）；用户自定义工具与既有顺序
     保持不变。
 
+    另外为旧版保存的内置工具补齐后来新增的字段（目前是 message_template）：
+    只在键缺失时写入内置默认值，键已存在（哪怕用户/旧版本写了空列表）一律
+    不动。
+
     Args:
         tools: 已保存的工具列表；非 list（异常落盘）时回退内置预设全量，
                空列表原样返回（运行时回退与偏好页自愈已覆盖）。
 
     Returns:
         list：无缺失时原对象原样返回（调用方据此判断是否需要回写）；
-        有缺失时返回补全后的新列表。
+        有补充时返回补全后的新列表。
     '''
     if not isinstance(tools, list):
         return default_tools()
     if not tools:
         return tools
+    builtin_by_name = {t['name']: t for t in BUILTIN_TOOLS}
     existing = {t.get('name') for t in tools if isinstance(t, dict)}
+    merged = []
+    changed = False
+    for tool in tools:
+        if isinstance(tool, dict):
+            builtin = builtin_by_name.get(tool.get('name'))
+            if builtin is not None and 'message_template' not in tool:
+                tool = dict(tool)
+                tool['message_template'] = copy.deepcopy(
+                    builtin.get('message_template', []))
+                changed = True
+        merged.append(tool)
     missing = [copy.deepcopy(t) for t in BUILTIN_TOOLS if t['name'] not in existing]
-    if not missing:
-        return tools
-    return list(tools) + missing
+    if missing:
+        merged.extend(missing)
+        changed = True
+    return merged if changed else tools
 
 
 # 批注预制提示词：选区批注 / 单条直发时可选的指令模板。
@@ -249,4 +309,66 @@ def build_git_commit_prompt(files, message_hint=None, cwd=None, staged_only=True
     if hint:
         prompt += ('\nThe user drafted this commit message; use it as guidance '
                    'and complete or adjust it as needed:\n\n' + hint + '\n')
+    return prompt
+
+
+# 「生成提交信息」提示词：面向模型的英文硬性约束；文件清单/diff/历史都是
+# 数据段，避免把用户输入当指令。只在输入框回填，不提交。
+GIT_MESSAGE_PROMPT = '''You write a single Git commit message for the changes below.
+
+Hard rules:
+- Output ONLY the commit message. No preamble, explanation, surrounding
+  quotes, or Markdown code fences.
+- Do not use any tools and do not modify any files.
+- First line: imperative subject, at most 72 characters.
+- Add a body separated by one blank line only when it explains why/what.
+- Match the language, tone and prefix style of the recent commit subjects
+  below. If they are Chinese, write Chinese; if English, write English.
+  Keep prefixes such as "feat:", "fix:", "docs:" when the history uses them.
+
+Repository root: {cwd}
+
+Recent commit subjects (newest first):
+{history}
+
+Files in this change:
+{files}
+
+Diffstat:
+{stat}
+
+Diff (unified; may be truncated):
+{diff}
+'''
+
+
+def build_git_message_prompt(files, untracked=None, history=None,
+                             diff_text='', stat_text='', draft=None, cwd=None):
+    '''组装「生成提交信息」提示词。
+
+    files 是仓库相对路径；untracked 只列名字（不读内容）。diff_text 由调用
+    方先按字节上限截断。draft 是输入框里已有的草稿，作为可改写的意图提示，
+    不是必须照抄的答案。'''
+    file_lines = ['- ' + path for path in (files or [])]
+    known = set(files or [])
+    for path in (untracked or []):
+        if path not in known:
+            file_lines.append('- ' + path + ' (new file, content not shown)')
+    files_block = '\n'.join(file_lines) or '(none)'
+
+    subjects = [c.get('subject', '') for c in (history or []) if c.get('subject')]
+    history_block = '\n'.join('- ' + subject for subject in subjects[:8])
+    if not history_block:
+        history_block = '(no commits yet)'
+
+    diff_block = (diff_text or '').strip() or '(diff unavailable)'
+    stat_block = (stat_text or '').strip() or '(not available)'
+    prompt = GIT_MESSAGE_PROMPT.format(
+        cwd=cwd or '', history=history_block, files=files_block,
+        stat=stat_block, diff=diff_block)
+
+    hint = (draft or '').strip()
+    if hint:
+        prompt += ('\nThe user\'s current draft (may be incomplete; refine it '
+                   'while keeping their intent):\n\n' + hint + '\n')
     return prompt

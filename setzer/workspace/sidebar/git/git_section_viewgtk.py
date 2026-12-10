@@ -204,6 +204,15 @@ class GitSectionView(Gtk.Box):
         self.message_placeholder.set_margin_start(9)
         self.message_placeholder.add_css_class('dimmed')
         self.message_overlay.add_overlay(self.message_placeholder)
+
+        # 生成提交信息期间显示；Adw.Spinner 可见即旋转，无需手动 start。
+        self.message_spinner = Adw.Spinner()
+        self.message_spinner.set_halign(Gtk.Align.END)
+        self.message_spinner.set_valign(Gtk.Align.START)
+        self.message_spinner.set_margin_top(8)
+        self.message_spinner.set_margin_end(8)
+        self.message_spinner.set_visible(False)
+        self.message_overlay.add_overlay(self.message_spinner)
         self.changes_box.append(self.message_overlay)
 
         # Commit 主按钮 + AI 提交按钮同一行：主按钮占满剩余宽度，
@@ -227,15 +236,22 @@ class GitSectionView(Gtk.Box):
                 shortcut=shortcut_tooltips.format_shortcut(COMMIT_ACCELS[0])))
         self.commit_row.append(self.button_commit)
 
-        # AI 提交：纯图标按钮。可见性由控制器按 preferences.ai_fix_enabled
+        # AI 拆分按钮：主键生成提交信息并填入输入框；箭头菜单保留原
+        # 「AI Agent 提交」动作。可见性由控制器按 preferences.ai_fix_enabled
         # 控制（AI 入口关闭时整个消失，而不是置灰）。
-        self.button_ai_commit = Gtk.Button(icon_name='ai-slop-symbolic')
+        self.button_ai_commit = Adw.SplitButton()
+        self.button_ai_commit.set_icon_name('ai-slop-symbolic')
         self.button_ai_commit.set_valign(Gtk.Align.FILL)
         self.button_ai_commit.set_tooltip_text(
-            _('Commit the Checked Files With AI'))
+            _('Generate Commit Message With AI'))
+        self.button_ai_commit.set_dropdown_tooltip(_('More AI Actions'))
+        ai_menu = Gio.Menu()
+        ai_menu.append_item(Gio.MenuItem.new(
+            _('Commit the Checked Files With AI'), 'win.git-ai-commit'))
+        self.button_ai_commit.set_menu_model(ai_menu)
         self.button_ai_commit.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            [_('Commit the Checked Files With AI')])
+            [_('Generate Commit Message With AI')])
         self.commit_row.append(self.button_ai_commit)
 
         # 错误/结果提示（pull 失败、push 无凭据等），默认隐藏。
@@ -377,6 +393,10 @@ class GitSectionView(Gtk.Box):
 
     def set_message_placeholder_visible(self, visible):
         self.message_placeholder.set_visible(visible)
+
+    def set_generating(self, generating):
+        '''生成提交信息时在输入框右上角转圈。'''
+        self.message_spinner.set_visible(bool(generating))
 
     def show_error(self, text):
         if text:

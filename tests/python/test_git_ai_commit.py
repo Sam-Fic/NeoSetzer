@@ -197,5 +197,154 @@ class CommitSelectionTest(unittest.TestCase):
         self.assertTrue(controller._commit_inflight)
 
 
+class GenerateMessageTest(unittest.TestCase):
+
+    def _generate(self, **overrides):
+        resolve = mock.Mock(return_value={'name': 'pi'})
+        thread = mock.Mock()
+        fn = _load_method('on_generate_message_clicked', {
+            'is_ai_agent_enabled': lambda settings: True,
+            'agent_runner': SimpleNamespace(resolve_tool_config=resolve),
+            'message_template_for': lambda tool: ['pi', '--print', '{prompt}'],
+            'threading': SimpleNamespace(Thread=thread),
+            '_': lambda s: s,
+        })
+        controller = SimpleNamespace(
+            _panel_enabled=lambda: True,
+            repo=SimpleNamespace(state={}, root='/repo'),
+            settings=mock.Mock(),
+            _operation_token=5,
+            _commit_inflight=False,
+            _message_generating=False,
+            _remote_inflight=None,
+            _index_write_busy=lambda: False,
+            _commit_selection=mock.Mock(return_value=(['a.tex'], False)),
+            _save_open_documents=mock.Mock(return_value=[]),
+            _current_message=mock.Mock(return_value=''),
+            _message_generation=0,
+            _generate_message_thread=mock.Mock(),
+            show_error=mock.Mock(),
+            _toast=mock.Mock(),
+            view=mock.Mock(),
+            _update_commit_sensitivity=mock.Mock(),
+        )
+        for key, value in overrides.items():
+            setattr(controller, key, value)
+        fn(controller, None)
+        return controller, resolve, thread
+
+    def test_blocked_while_already_generating(self):
+        controller, resolve, thread = self._generate(_message_generating=True)
+        resolve.assert_not_called()
+        thread.assert_not_called()
+        controller.view.set_generating.assert_not_called()
+
+    def test_unsupported_tool_toasts(self):
+        resolve = mock.Mock(return_value={'name': 'aider'})
+        fn = _load_method('on_generate_message_clicked', {
+            'is_ai_agent_enabled': lambda settings: True,
+            'agent_runner': SimpleNamespace(resolve_tool_config=resolve),
+            'message_template_for': lambda tool: None,
+            'threading': SimpleNamespace(Thread=mock.Mock()),
+            '_': lambda s: s,
+        })
+        controller = SimpleNamespace(
+            _panel_enabled=lambda: True,
+            repo=SimpleNamespace(state={}),
+            settings=mock.Mock(),
+            _commit_inflight=False,
+            _message_generating=False,
+            _remote_inflight=None,
+            _index_write_busy=lambda: False,
+            _toast=mock.Mock(),
+        )
+        fn(controller, None)
+        controller._toast.assert_called_once()
+        self.assertIn('aider', controller._toast.call_args.args[0])
+
+    def test_smart_commit_saves_open_documents_and_starts_thread(self):
+        saved = mock.Mock(return_value=['b.tex'])
+        controller, resolve, thread = self._generate(
+            _commit_selection=mock.Mock(return_value=(['a.tex'], True)),
+            _save_open_documents=saved,
+        )
+        saved.assert_called_once_with(controller.repo)
+        self.assertTrue(controller._message_generating)
+        self.assertEqual(controller._message_generation, 1)
+        controller.view.set_generating.assert_called_once_with(True)
+        controller._update_commit_sensitivity.assert_called_once()
+        thread.assert_called_once()
+        files = thread.call_args.kwargs['args'][4]
+        self.assertIn('a.tex', files)
+        self.assertIn('b.tex', files)
+
+    @staticmethod
+    def _result_controller(**overrides):
+        controller = SimpleNamespace(
+            repo=SimpleNamespace(root='/repo'),
+            settings=mock.Mock(),
+            _message_generation=2,
+            _operation_token=7,
+            _message_generating=True,
+            view=mock.Mock(),
+            _update_commit_sensitivity=mock.Mock(),
+            show_error=mock.Mock(),
+            _toast=mock.Mock(),
+            _current_message=mock.Mock(return_value=''),
+            _apply_generated_message=mock.Mock(),
+            _confirm_replace_message=mock.Mock(),
+        )
+        for key, value in overrides.items():
+            setattr(controller, key, value)
+        return controller
+
+    def _generated(self, controller, ok=True, stdout='feat: x', error=None,
+                   repo=None, token=7, generation=2):
+        fn = _load_method('on_message_generated', {
+            'is_ai_agent_enabled': lambda settings: True,
+            'clean_commit_message': lambda raw: (raw or '').strip(),
+            '_': lambda s: s,
+        })
+        fn(controller, ok, stdout, error, repo or controller.repo,
+           token, generation)
+
+    def test_stale_generation_is_discarded(self):
+        controller = self._result_controller()
+        self._generated(controller, generation=1)
+        self.assertTrue(controller._message_generating)
+        controller.view.set_generating.assert_not_called()
+        controller._apply_generated_message.assert_not_called()
+
+    def test_old_repository_result_is_discarded(self):
+        controller = self._result_controller()
+        self._generated(controller, repo=SimpleNamespace(root='/other'))
+        self.assertTrue(controller._message_generating)
+
+    def test_success_fills_empty_box(self):
+        controller = self._result_controller()
+        self._generated(controller, stdout='feat: x\n\nbody')
+        self.assertFalse(controller._message_generating)
+        controller.view.set_generating.assert_called_once_with(False)
+        controller._apply_generated_message.assert_called_once_with(
+            'feat: x\n\nbody')
+        controller._confirm_replace_message.assert_not_called()
+
+    def test_existing_draft_asks_confirmation(self):
+        controller = self._result_controller(
+            _current_message=mock.Mock(return_value='old draft'))
+        self._generated(controller, stdout='feat: new')
+        controller._apply_generated_message.assert_not_called()
+        controller._confirm_replace_message.assert_called_once_with(
+            'feat: new', controller.repo, 7)
+
+    def test_failure_shows_error(self):
+        controller = self._result_controller()
+        self._generated(controller, ok=False, stdout='', error='boom')
+        controller.show_error.assert_called_with(
+            'Could not generate a commit message')
+        controller._toast.assert_called_once_with('boom')
+        controller._apply_generated_message.assert_not_called()
+
+
 if __name__ == '__main__':
     unittest.main()

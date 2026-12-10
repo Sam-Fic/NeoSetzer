@@ -45,6 +45,22 @@ DIFF_CHANGED_LIMIT = 2000
 HISTORY_LIMIT = 12
 
 
+def message_diff_args(files, staged_only, stat=False):
+    '''构造「生成提交信息」用的 diff 命令。
+
+    staged_only=True 只看 index；否则看 HEAD 到工作区的全部改动。
+    --no-ext-diff/--no-textconv 必须保留：仓库配置里的 external diff 与
+    textconv 都能执行外部程序，而这个流程只应该读文本。
+    '''
+    args = ['diff', '--cached' if staged_only else 'HEAD']
+    if stat:
+        args.append('--stat')
+    args.extend(['--no-color', '--no-ext-diff', '--no-textconv', '-M',
+                 '-U3', '--'])
+    args.extend(list(files or []))
+    return args
+
+
 def git_available():
     # Flatpak 沙盒里 git 装在宿主上，GLib.find_program_in_path 只看沙盒 PATH。
     if sandbox.which_on_host('git') is not None:
@@ -312,6 +328,15 @@ def parse_num_diff(output):
         'changed_count': changed,
         'degraded': changed > DIFF_CHANGED_LIMIT,
     }
+
+
+def _missing_head(output):
+    '''判断 git diff 失败是否只是「仓库还没有首个提交」。'''
+    text = (output or '').lower()
+    return 'head' in text and (
+        'ambiguous argument' in text
+        or 'unknown revision' in text
+        or 'bad revision' in text)
 
 
 class GitRepository(Observable):
@@ -631,6 +656,44 @@ class GitRepository(Observable):
             status = entry['status']
             return bool(entry['untracked'] or status.startswith('A'))
         return False
+
+    def message_context(self, files, staged_only):
+        '''读取生成提交信息所需的 diff 文本（同步，供后台线程调用）。
+
+        返回 {'diff', 'stat', 'untracked', 'history', 'error'}。未跟踪文件
+        只给名字：读内容会引入二进制/权限/Windows 路径差异，收益不足以抵
+        消复杂度。出错时 diff/stat 为空串、error 为可展示文本。
+        '''
+        code, diff = run_git(
+            message_diff_args(files, staged_only), self.root, timeout=30)
+        effective_staged = staged_only
+        if code != 0 and not staged_only and _missing_head(diff):
+            # 新仓库还没有首个提交：`git diff HEAD` 必然失败。退回 index，
+            # 文件清单仍由调用方提供，足以描述一次初始提交。
+            effective_staged = True
+            code, diff = run_git(
+                message_diff_args(files, True), self.root, timeout=30)
+        if code != 0:
+            return {
+                'diff': '', 'stat': '', 'untracked': [],
+                'history': [],
+                'error': (diff or '').strip() or _('git diff failed'),
+            }
+        _stat_code, stat = run_git(
+            message_diff_args(files, effective_staged, stat=True), self.root,
+            timeout=30)
+        state = self.state or {}
+        in_scope = set(files or [])
+        untracked = [entry['path'] for entry in state.get('changed_files', [])
+                     if entry.get('untracked')
+                     and entry['path'] in in_scope]
+        return {
+            'diff': diff or '',
+            'stat': stat or '',
+            'untracked': untracked,
+            'history': list(state.get('history') or []),
+            'error': None,
+        }
 
     def pull(self, callback):
         '''git pull --ff-only。callback(error_message 或 None) 在主线程回调。'''

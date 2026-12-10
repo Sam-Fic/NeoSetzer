@@ -1,0 +1,318 @@
+#!/usr/bin/env python3
+# coding: utf-8
+
+# Copyright (C) 2026-present Sam-Fic
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/>
+
+'''AI 生成提交信息：提示词/清洗/截断与 Git 上下文测试（不构造 GTK）。'''
+
+import os
+import sys
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
+
+from setzer.ai_fix import agent_runner
+from setzer.ai_fix.commit_message import (
+    TRUNCATION_MARKER, clean_commit_message, truncate_diff)
+from setzer.ai_fix.presets import (
+    BUILTIN_TOOLS, build_git_message_prompt, merge_missing_builtins,
+    message_template_for)
+from setzer.vcs.git_repository import GitRepository, message_diff_args
+
+
+class TruncateDiffTest(unittest.TestCase):
+
+    @staticmethod
+    def _block(name, body='+line\n' * 20):
+        return 'diff --git a/%s b/%s\n--- a/%s\n+++ b/%s\n@@ -1 +1 @@\n%s' % (
+            name, name, name, name, body)
+
+    def test_under_limit_is_unchanged(self):
+        text = self._block('a.tex')
+        self.assertEqual(truncate_diff(text, 100000), text)
+
+    def test_keeps_whole_file_blocks(self):
+        first = self._block('a.tex')
+        second = self._block('b.tex')
+        limit = (len(first.encode('utf-8'))
+                 + len(TRUNCATION_MARKER.encode('utf-8')) + 20)
+        result = truncate_diff(first + second, limit)
+        self.assertIn(first.rstrip(), result)
+        self.assertNotIn('b.tex', result)
+        self.assertIn(TRUNCATION_MARKER, result)
+
+    def test_first_block_too_large_cuts_at_line_boundary(self):
+        text = self._block('huge.tex', body='+line\n' * 1000)
+        result = truncate_diff(text, 200)
+        self.assertLessEqual(len(result.encode('utf-8')), 200 + 30)
+        self.assertIn(TRUNCATION_MARKER, result)
+        self.assertTrue(result.startswith('diff --git a/huge.tex'))
+
+    def test_binary_block_is_preserved(self):
+        binary = ('diff --git a/x.pdf b/x.pdf\n'
+                  'Binary files a/x.pdf and b/x.pdf differ\n')
+        self.assertEqual(truncate_diff(binary, 1000), binary)
+
+
+class CleanCommitMessageTest(unittest.TestCase):
+
+    def test_strips_ansi_and_crlf(self):
+        raw = '\x1b[32mfeat: add x\x1b[0m\r\n'
+        self.assertEqual(clean_commit_message(raw), 'feat: add x')
+
+    def test_prefers_fenced_block(self):
+        raw = 'Here is the message:\n```text\nfix: y\n\nbody\n```\nDone.'
+        self.assertEqual(clean_commit_message(raw), 'fix: y\n\nbody')
+
+    def test_drops_leading_label(self):
+        raw = 'Here is the commit message:\n\nfix: z'
+        self.assertEqual(clean_commit_message(raw), 'fix: z')
+
+    def test_strips_wrapping_quotes(self):
+        self.assertEqual(clean_commit_message('"feat: quoted"'), 'feat: quoted')
+
+    def test_empty_input(self):
+        self.assertEqual(clean_commit_message(''), '')
+        self.assertEqual(clean_commit_message(None), '')
+        self.assertEqual(clean_commit_message('  \n  '), '')
+
+
+class MessagePromptTest(unittest.TestCase):
+
+    def test_contains_history_files_diff_and_rules(self):
+        prompt = build_git_message_prompt(
+            ['a.tex', 'b.tex'],
+            untracked=['new.tex'],
+            history=[{'subject': 'feat: 添加预览'},
+                     {'subject': 'fix: 修复编译'}],
+            diff_text='diff --git a/a.tex b/a.tex\n+hello',
+            stat_text='a.tex | 1 +', cwd='/repo')
+        self.assertIn('/repo', prompt)
+        self.assertIn('feat: 添加预览', prompt)
+        self.assertIn('fix: 修复编译', prompt)
+        self.assertIn('- a.tex', prompt)
+        self.assertIn('- new.tex (new file, content not shown)', prompt)
+        self.assertIn('+hello', prompt)
+        self.assertIn('a.tex | 1 +', prompt)
+        self.assertIn('Output ONLY the commit message', prompt)
+        self.assertIn('Markdown code fences', prompt)
+        self.assertIn('Match the language', prompt)
+        self.assertNotIn('current draft', prompt)
+
+    def test_draft_appended_as_hint(self):
+        prompt = build_git_message_prompt(
+            ['a.tex'], diff_text='x', draft='Fix typo', cwd='/repo')
+        self.assertIn("current draft", prompt)
+        self.assertIn('Fix typo', prompt)
+
+    def test_empty_diff_has_fallback(self):
+        prompt = build_git_message_prompt(['a.tex'], diff_text='', cwd='/repo')
+        self.assertIn('(diff unavailable)', prompt)
+
+
+class MessageTemplateTest(unittest.TestCase):
+
+    def test_builtins_have_message_template(self):
+        for tool in BUILTIN_TOOLS:
+            self.assertIsInstance(tool.get('message_template'), list, tool['name'])
+        aider = next(t for t in BUILTIN_TOOLS if t['name'] == 'aider')
+        self.assertEqual(aider['message_template'], [])
+        codebuddy = next(t for t in BUILTIN_TOOLS if t['name'] == 'codebuddy')
+        self.assertEqual(
+            codebuddy['message_template'][:5],
+            ['codebuddy', '--print', '--output-format', 'text', '--tools'])
+        self.assertEqual(codebuddy['message_template'][5], '')
+        self.assertEqual(codebuddy['message_template'][-1], '{prompt}')
+
+    def test_template_requires_prompt_placeholder(self):
+        self.assertIsNone(message_template_for({}))
+        self.assertIsNone(message_template_for({'message_template': []}))
+        self.assertIsNone(message_template_for(
+            {'message_template': ['tool', 'run']}))
+        template = message_template_for(
+            {'message_template': ['tool', 'run', '{prompt}']})
+        self.assertEqual(template, ['tool', 'run', '{prompt}'])
+        # 返回副本，调用方改它不能污染配置。
+        template.append('extra')
+        self.assertEqual(
+            message_template_for(
+                {'message_template': ['tool', 'run', '{prompt}']}),
+            ['tool', 'run', '{prompt}'])
+
+
+class MergeBuiltinFieldsTest(unittest.TestCase):
+
+    def test_backfills_message_template_without_touching_headed(self):
+        saved = [{'name': 'pi', 'executable': 'pi',
+                  'headed_template': ['my-pi', '{prompt}'],
+                  'builtin': True}]
+        merged = merge_missing_builtins(saved)
+        self.assertIsNot(merged, saved)
+        pi = next(t for t in merged if t['name'] == 'pi')
+        self.assertEqual(pi['headed_template'], ['my-pi', '{prompt}'])
+        self.assertIn('--no-tools', pi['message_template'])
+        self.assertNotIn('message_template', saved[0])
+
+    def test_existing_empty_template_is_not_overwritten(self):
+        saved = [{'name': 'pi', 'executable': 'pi',
+                  'headed_template': ['pi', '{prompt}'],
+                  'message_template': [], 'builtin': True}]
+        merged = merge_missing_builtins(saved)
+        pi = next(t for t in merged if t['name'] == 'pi')
+        self.assertEqual(pi['message_template'], [])
+
+    def test_no_change_returns_same_object(self):
+        saved = [dict(t) for t in BUILTIN_TOOLS]
+        self.assertIs(merge_missing_builtins(saved), saved)
+
+
+class MessageDiffArgsTest(unittest.TestCase):
+
+    def test_staged_uses_cached(self):
+        args = message_diff_args(['a.tex'], staged_only=True)
+        self.assertEqual(args[:2], ['diff', '--cached'])
+        self.assertIn('--no-ext-diff', args)
+        self.assertIn('--no-textconv', args)
+        self.assertEqual(args[-1], 'a.tex')
+
+    def test_all_uses_head_and_stat(self):
+        args = message_diff_args(['a.tex'], staged_only=False, stat=True)
+        self.assertEqual(args[:2], ['diff', 'HEAD'])
+        self.assertIn('--stat', args)
+
+
+class MessageContextTest(unittest.TestCase):
+
+    def _repo(self):
+        repo = object.__new__(GitRepository)
+        repo.root = '/repo'
+        repo.state = {
+            'changed_files': [
+                {'path': 'a.tex', 'untracked': False},
+                {'path': 'new.tex', 'untracked': True},
+                {'path': 'outside.tex', 'untracked': True},
+            ],
+            'history': [{'subject': 'feat: x'}],
+        }
+        return repo
+
+    def test_returns_diff_stat_untracked_and_history(self):
+        repo = self._repo()
+        with mock.patch('setzer.vcs.git_repository.run_git') as run_git:
+            run_git.side_effect = [(0, 'DIFF'), (0, 'STAT')]
+            context = repo.message_context(
+                ['a.tex', 'new.tex'], staged_only=False)
+        self.assertEqual(context['diff'], 'DIFF')
+        self.assertEqual(context['stat'], 'STAT')
+        self.assertEqual(context['untracked'], ['new.tex'])
+        self.assertEqual(context['history'], [{'subject': 'feat: x'}])
+        self.assertIsNone(context['error'])
+        first_args = run_git.call_args_list[0].args[0]
+        self.assertEqual(first_args[:2], ['diff', 'HEAD'])
+
+    def test_staged_only_excludes_untracked_outside_scope(self):
+        repo = self._repo()
+        with mock.patch('setzer.vcs.git_repository.run_git') as run_git:
+            run_git.side_effect = [(0, ''), (0, '')]
+            context = repo.message_context(['a.tex'], staged_only=True)
+        self.assertEqual(context['untracked'], [])
+        self.assertEqual(run_git.call_args_list[0].args[0][:2],
+                         ['diff', '--cached'])
+
+    def test_missing_head_falls_back_to_index(self):
+        repo = self._repo()
+        with mock.patch('setzer.vcs.git_repository.run_git') as run_git:
+            run_git.side_effect = [
+                (128, "fatal: ambiguous argument 'HEAD': unknown revision"),
+                (0, 'DIFF'), (0, 'STAT')]
+            context = repo.message_context(['a.tex'], staged_only=False)
+        self.assertIsNone(context['error'])
+        self.assertEqual(context['diff'], 'DIFF')
+        self.assertEqual(run_git.call_args_list[1].args[0][:2],
+                         ['diff', '--cached'])
+
+    def test_diff_failure_is_reported(self):
+        repo = self._repo()
+        with mock.patch('setzer.vcs.git_repository.run_git') as run_git:
+            run_git.return_value = (1, 'fatal: bad revision')
+            context = repo.message_context(['a.tex'], staged_only=False)
+        self.assertEqual(context['diff'], '')
+        self.assertIn('fatal: bad revision', context['error'])
+        self.assertEqual(run_git.call_count, 1)
+
+
+class RunOnceTest(unittest.TestCase):
+
+    TOOL = {
+        'name': 'pi',
+        'executable': 'pi',
+        'message_template': ['pi', '--print', '{prompt}'],
+    }
+
+    def _run(self, returncode=0, stdout='feat: x\n', stderr=''):
+        process = mock.Mock()
+        process.returncode = returncode
+        process.communicate.return_value = (stdout, stderr)
+        with mock.patch.object(
+                agent_runner, '_which_on_host', return_value='/usr/bin/pi'), \
+                mock.patch('setzer.document.build_system.builder.'
+                           'builder_build.popen_group',
+                           return_value=process) as popen, \
+                mock.patch('setzer.document.build_system.builder.'
+                           'builder_build.terminate_process_tree'):
+            result = agent_runner.run_once(
+                dict(self.TOOL), 'PROMPT', '/repo', timeout=5)
+        return result, popen, process
+
+    def test_builds_argv_from_resolved_executable(self):
+        result, popen, _process = self._run()
+        self.assertEqual(result, (True, 'feat: x\n', None))
+        argv = popen.call_args.args[0]
+        self.assertEqual(argv[0], '/usr/bin/pi')
+        self.assertEqual(argv[1:3], ['--print', 'PROMPT'])
+        self.assertEqual(popen.call_args.kwargs['cwd'], '/repo')
+
+    def test_nonzero_exit_reports_clean_stderr(self):
+        result, _popen, _process = self._run(
+            returncode=2, stdout='', stderr='\x1b[31mboom\x1b[0m')
+        ok, _stdout, error = result
+        self.assertFalse(ok)
+        self.assertEqual(error, 'boom')
+
+    def test_empty_output_is_failure(self):
+        result, _popen, _process = self._run(stdout='  \n')
+        ok, _stdout, error = result
+        self.assertFalse(ok)
+        self.assertIn('no output', error)
+
+    def test_template_without_prompt_is_rejected(self):
+        ok, _stdout, error = agent_runner.run_once(
+            {'name': 'x', 'executable': 'x',
+             'message_template': ['x', 'run']}, 'PROMPT', '/repo')
+        self.assertFalse(ok)
+        self.assertIn('cannot generate', error)
+
+    def test_missing_executable_is_rejected(self):
+        with mock.patch.object(agent_runner, '_which_on_host',
+                               return_value=None):
+            ok, _stdout, error = agent_runner.run_once(
+                dict(self.TOOL), 'PROMPT', '/repo')
+        self.assertFalse(ok)
+        self.assertIn('not available', error)
+
+
+if __name__ == '__main__':
+    unittest.main()
