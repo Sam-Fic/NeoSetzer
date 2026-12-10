@@ -1,4 +1,30 @@
-# GNOME 桌面集成（.desktop / icon / mime / metainfo / man）仅适用于 Linux。
+# 应用图标：所有平台都安装，不能放进下面的 Linux 分支。
+#
+# Windows 便携包没有 .desktop，窗口 / 任务栏 / Alt-Tab 的图标完全由
+# Gtk.Window 的 icon-name 从图标主题按标准 id 查找（见 setzer.in）。GTK 的
+# Win32 后端拿的是图标主题解析出来的位图：只有 scalable SVG 时它只查到一张
+# 48px 纹理，任务栏 16/32px 小图标靠 Windows 缩放，会明显发糊。因此这里同时
+# 安装多尺寸 PNG（hicolor 的尺寸目录，GTK 内置 index.theme 兜底）。
+#
+# nightly 沿用 Linux 的做法：Devel 图标装成标准 id，desktop / metainfo /
+# 窗口 icon-name 都不随构建类型变化。
+app_icon = 'io.github.sam_fic.NeoSetzer.svg'
+app_icon_png_dir = 'icons/hicolor'
+if get_option('nightly')
+  app_icon = 'io.github.sam_fic.NeoSetzer.Devel.svg'
+  app_icon_png_dir = join_paths('icons', 'devel', 'hicolor')
+endif
+install_data(
+  files(app_icon),
+  rename: 'io.github.sam_fic.NeoSetzer.svg',
+  install_dir: join_paths(datadir, 'icons', 'hicolor', 'scalable', 'apps'),
+)
+install_subdir(
+  app_icon_png_dir,
+  install_dir: join_paths(datadir, 'icons'),
+)
+
+# GNOME 桌面集成（.desktop / mime / metainfo / man）仅适用于 Linux。
 # Windows 无这些概念，跳过安装以避免 meson 报错或产生无用文件。
 if host_machine.system() != 'windows'
 
@@ -11,18 +37,6 @@ if host_machine.system() != 'windows'
     po_dir: join_paths(meson.source_root(), 'po'),
     install: true,
     install_dir: join_paths(datadir, 'applications'),
-  )
-
-  # icon。nightly 只换源文件，安装名仍是标准 id：desktop / metainfo /
-  # About 里的 Icon= 都按标准 id 查找，不需要跟着构建类型变化。
-  app_icon = 'io.github.sam_fic.NeoSetzer.svg'
-  if get_option('nightly')
-    app_icon = 'io.github.sam_fic.NeoSetzer.Devel.svg'
-  endif
-  install_data(
-    files(app_icon),
-    rename: 'io.github.sam_fic.NeoSetzer.svg',
-    install_dir: join_paths(datadir, 'icons', 'hicolor', 'scalable', 'apps'),
   )
 
   # symbolic app icon
