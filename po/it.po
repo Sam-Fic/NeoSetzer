@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: setzer\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-10 03:20+0800\n"
+"POT-Creation-Date: 2026-12-11 01:08+0800\n"
 "PO-Revision-Date: 2023-06-28 14:11+0000\n"
 "Last-Translator: Óscar Fernández Díaz <oscfdezdz@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Italian <https://hosted.weblate.org/projects/setzer/application/it/>\n"
@@ -334,35 +334,60 @@ msgstr "inserisce URL con il comando \\\\url{..} senza sottoporli a escape."
 msgid "enables colored text."
 msgstr "Abilita testo colorato"
 
-#: setzer/ai_fix/agent_runner.py:334
+#: setzer/ai_fix/agent_runner.py:336
 msgid "Terminal executable not found: {}"
 msgstr "Eseguibile del terminale non trovato: {}"
 
-#: setzer/ai_fix/agent_runner.py:336
+#: setzer/ai_fix/agent_runner.py:338
 msgid "Failed to launch terminal: {}"
 msgstr "Impossibile avviare il terminale: {}"
 
-#: setzer/ai_fix/agent_runner.py:358 setzer/ai_fix/agent_runner.py:380
+#: setzer/ai_fix/agent_runner.py:360 setzer/ai_fix/agent_runner.py:382
 msgid "No terminal emulator available. Install gnome-terminal / xterm or set a custom terminal in Preferences."
 msgstr "Nessun emulatore di terminale disponibile. Installa gnome-terminal / xterm o imposta un terminale personalizzato in Preferenze."
 
-#: setzer/ai_fix/agent_runner.py:426
+#: setzer/ai_fix/agent_runner.py:428
 msgid "Launched {} in terminal. Prompt copied to clipboard — paste it there."
 msgstr "Avviato {} nel terminale. Prompt copiato negli appunti — incollalo lì."
 
-#: setzer/ai_fix/agent_runner.py:427 setzer/ai_fix/agent_runner.py:460
+#: setzer/ai_fix/agent_runner.py:429 setzer/ai_fix/agent_runner.py:462
 msgid "Launched {} in terminal"
 msgstr "Avviato {} nel terminale."
 
-#: setzer/ai_fix/agent_runner.py:450
+#: setzer/ai_fix/agent_runner.py:452 setzer/ai_fix/agent_runner.py:489
 #, python-brace-format
 msgid "{tool} has no executable configured. Set one in Preferences → General → AI Settings."
 msgstr "{tool} non ha un eseguibile configurato. Impostane uno in Impostazioni → Generale → Impostazioni IA."
 
-#: setzer/ai_fix/agent_runner.py:453 setzer/ai_fix/agent_session.py:167
+#: setzer/ai_fix/agent_runner.py:455 setzer/ai_fix/agent_runner.py:494
+#: setzer/ai_fix/agent_session.py:167
 #, python-brace-format
 msgid "{tool} is not available on this system. Check the executable name in Preferences → General → AI Settings."
 msgstr "{tool} non è disponibile su questo sistema. Verifica il nome dell’eseguibile in Impostazioni → Generale → Impostazioni IA."
+
+#: setzer/ai_fix/agent_runner.py:486
+msgid "This agent tool cannot generate commit messages."
+msgstr "Questo strumento agente non può generare messaggi di commit."
+
+#: setzer/ai_fix/agent_runner.py:514
+msgid "Agent executable not found: {}"
+msgstr "Eseguibile dell'agente non trovato: {}"
+
+#: setzer/ai_fix/agent_runner.py:516
+msgid "Failed to start {}: {}"
+msgstr "Impossibile avviare {}: {}"
+
+#: setzer/ai_fix/agent_runner.py:527
+msgid "The agent tool did not finish in time."
+msgstr "Lo strumento agente non ha terminato in tempo."
+
+#: setzer/ai_fix/agent_runner.py:532
+msgid "The agent tool exited with code {}."
+msgstr "Lo strumento agente è terminato con codice {}."
+
+#: setzer/ai_fix/agent_runner.py:535
+msgid "The agent tool returned no output."
+msgstr "Lo strumento agente non ha restituito alcun output."
 
 #: setzer/ai_fix/agent_session.py:153
 #, python-brace-format
@@ -376,7 +401,8 @@ msgstr "Il terminale integrato non è disponibile su questo sistema."
 #: setzer/ai_fix/agent_session.py:163 setzer/ai_fix/annotation_sender.py:267
 #: setzer/workspace/build_log/build_log_controller.py:461
 #: setzer/workspace/headerbar/headerbar.py:460
-#: setzer/workspace/sidebar/git/git_section.py:790
+#: setzer/workspace/sidebar/git/git_section.py:784
+#: setzer/workspace/sidebar/git/git_section.py:967
 msgid "No agent tool configured. Add one in Preferences → General → AI Settings."
 msgstr "Nessuno strumento agente configurato. Aggiungine uno in Impostazioni → Generale → Impostazioni IA."
 
@@ -512,9 +538,10 @@ msgstr "Il processo dell'agente verrà arrestato e la conversazione andrà persa
 #: setzer/workspace/actions/actions.py:846
 #: setzer/workspace/sidebar/document_structure_page/structure.py:492
 #: setzer/workspace/sidebar/document_structure_page/structure.py:647
-#: setzer/workspace/sidebar/git/git_section.py:1122
-#: setzer/workspace/sidebar/git/git_section.py:1245
-#: setzer/workspace/sidebar/git/git_section.py:1308
+#: setzer/workspace/sidebar/git/git_section.py:881
+#: setzer/workspace/sidebar/git/git_section.py:1299
+#: setzer/workspace/sidebar/git/git_section.py:1422
+#: setzer/workspace/sidebar/git/git_section.py:1485
 msgid "Cancel"
 msgstr "Annulla"
 
@@ -564,7 +591,7 @@ msgstr "L’agente IA è disattivato. Attivalo in Impostazioni → Generale → 
 
 #: setzer/ai_fix/annotation_sender.py:256
 #: setzer/workspace/build_log/build_log_controller.py:510
-#: setzer/workspace/sidebar/git/git_section.py:833
+#: setzer/workspace/sidebar/git/git_section.py:1010
 msgid "Added to trusted directories"
 msgstr "Aggiunto alle directory attendibili"
 
@@ -1721,7 +1748,7 @@ msgstr "Le modifiche alle macro @string non sono ancora state salvate."
 
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:1549
 #: setzer/dialogs/close_confirmation/close_confirmation.py:60
-#: setzer/workspace/sidebar/git/git_section.py:1123
+#: setzer/workspace/sidebar/git/git_section.py:1300
 msgid "Discard"
 msgstr "Scarta"
 
@@ -4777,6 +4804,15 @@ msgstr "Template comando con intestazione"
 msgid "Space-separated args. Use {prompt} / {file} / {cwd} as placeholders. Example: aider --message {prompt} --no-auto-commits. If left blank or without {prompt}, the prompt is copied to clipboard."
 msgstr "Argomenti separati da spazi. Usare {prompt} / {file} / {cwd} come segnaposto. Esempio: aider --message {prompt} --no-auto-commits. Se lasciato vuoto o senza {prompt}, il prompt viene copiato negli appunti."
 
+#: setzer/dialogs/preferences/pages/page_appearance.py:1131
+msgid "Commit message template (optional)"
+msgstr "Modello del messaggio di commit (facoltativo)"
+
+#: setzer/dialogs/preferences/pages/page_appearance.py:1133
+#, python-brace-format
+msgid "One-shot command that prints only the commit message and exits. Use {prompt} as placeholder. Example: pi --print --no-tools {prompt}. Leave blank to disable AI-generated commit messages for this tool."
+msgstr "Comando one-shot che stampa solo il messaggio di commit ed esce. Usa {prompt} come segnaposto. Esempio: pi --print --no-tools {prompt}. Lascia vuoto per disattivare i messaggi di commit generati dall'IA per questo strumento."
+
 #: setzer/dialogs/preferences/pages/page_build_system.py:335
 #, python-brace-format
 msgid "Checking whether {command} is available…"
@@ -7467,6 +7503,7 @@ msgid "Replacement History"
 msgstr "Cronologia sostituzioni"
 
 #: setzer/document/search/search_viewgtk.py:208
+#: setzer/workspace/sidebar/git/git_section.py:882
 msgid "Replace"
 msgstr "Sostituisci"
 
@@ -7726,13 +7763,13 @@ msgstr "Altri documenti"
 
 #: setzer/popovers/document_switcher/document_switcher.py:169
 #: setzer/workspace/sidebar/document_structure_page/files_viewgtk.py:245
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:520
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:540
 msgid "Copy Path"
 msgstr "Copia percorso"
 
 #: setzer/popovers/document_switcher/document_switcher.py:174
 #: setzer/workspace/sidebar/document_structure_page/files_viewgtk.py:246
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:521
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:541
 msgid "Copy Relative Path"
 msgstr "Copia percorso relativo"
 
@@ -8458,73 +8495,77 @@ msgstr "WebKit non è installato, quindi l'anteprima Typst si apre nel browser. 
 msgid "Open preview in browser"
 msgstr "Apri anteprima nel browser"
 
-#: setzer/vcs/git_repository.py:420
+#: setzer/vcs/git_repository.py:436
 msgid "Could not initialize the git repository"
 msgstr "Impossibile inizializzare il repository Git."
 
-#: setzer/vcs/git_repository.py:428
+#: setzer/vcs/git_repository.py:444
 msgid "Repository created but could not be opened"
 msgstr "Repository creato ma non è stato possibile aprirlo."
 
-#: setzer/vcs/git_repository.py:643
+#: setzer/vcs/git_repository.py:664
+msgid "git diff failed"
+msgstr "git diff non riuscito"
+
+#: setzer/vcs/git_repository.py:690
 msgid "git pull failed"
 msgstr "git pull non riuscito."
 
-#: setzer/vcs/git_repository.py:715 setzer/vcs/git_repository.py:743
+#: setzer/vcs/git_repository.py:762 setzer/vcs/git_repository.py:790
 msgid "Staging files failed"
 msgstr "Preparazione dei file non riuscita."
 
-#: setzer/vcs/git_repository.py:725
+#: setzer/vcs/git_repository.py:772
 msgid "Unstaging files failed"
 msgstr "Rimozione dei file dall'area di staging non riuscita."
 
-#: setzer/vcs/git_repository.py:729 setzer/vcs/git_repository.py:748
-#: setzer/workspace/sidebar/git/git_section.py:699
-#: setzer/workspace/sidebar/git/git_section.py:751
+#: setzer/vcs/git_repository.py:776 setzer/vcs/git_repository.py:795
+#: setzer/workspace/sidebar/git/git_section.py:740
+#: setzer/workspace/sidebar/git/git_section.py:928
 msgid "Commit failed"
 msgstr "Commit non riuscito."
 
-#: setzer/vcs/git_repository.py:775
+#: setzer/vcs/git_repository.py:822
 msgid "Push failed"
 msgstr "Push non riuscito."
 
-#: setzer/vcs/git_repository.py:819
+#: setzer/vcs/git_repository.py:866
 msgid "Binary files cannot be displayed as text"
 msgstr "I file binari non possono essere mostrati come testo."
 
-#: setzer/vcs/git_repository.py:856 setzer/vcs/git_repository.py:877
+#: setzer/vcs/git_repository.py:903 setzer/vcs/git_repository.py:924
 msgid "Discard failed"
 msgstr "Scarto non riuscito."
 
-#: setzer/vcs/git_repository.py:920
+#: setzer/vcs/git_repository.py:967
 msgid "Local and remote histories diverged. NeoSetzer only supports fast-forward pulls — please resolve this in a terminal (git pull / rebase)."
 msgstr "Le cronologie locale e remota sono diverse. NeoSetzer supporta solo pull fast-forward — risolvere in un terminale (git pull / rebase)."
 
-#: setzer/vcs/git_repository.py:924
+#: setzer/vcs/git_repository.py:971
 msgid "Working tree has uncommitted changes. Commit them first or use a terminal to stash."
 msgstr "L’albero di lavoro ha modifiche di cui non è stato fatto il commit. Eseguire prima il commit o usare un terminale per lo stash."
 
-#: setzer/vcs/git_repository.py:927
+#: setzer/vcs/git_repository.py:974
 msgid "Could not reach the remote repository. Check your network connection."
 msgstr "Impossibile raggiungere il repository remoto. Verificare la connessione di rete."
 
-#: setzer/vcs/git_repository.py:935
+#: setzer/vcs/git_repository.py:982
 msgid "No remote repository is set up for this project. Add one in a terminal: git remote add origin <url>"
 msgstr "Nessun repository remoto configurato per questo progetto. Aggiungine uno in un terminale: git remote add origin <url>"
 
-#: setzer/vcs/git_repository.py:938
+#: setzer/vcs/git_repository.py:985
 msgid "Push failed: no stored credentials for this remote. Please configure a credential helper in a terminal (git config credential.helper). NeoSetzer never stores tokens or passwords."
 msgstr "Push non riuscito: nessuna credenziale salvata per questo remoto. Configurare un credential helper in un terminale (git config credential.helper). NeoSetzer non memorizza mai token né password."
 
-#: setzer/vcs/git_repository.py:943
+#: setzer/vcs/git_repository.py:990
 msgid "Push rejected: the remote has new commits. Pull first."
 msgstr "Push rifiutato: il remoto ha nuovi commit. Eseguire prima il pull."
 
-#: setzer/vcs/git_repository.py:946
+#: setzer/vcs/git_repository.py:993
 msgid "Git user name and email are not configured. Set them with: git config --global user.name / user.email"
 msgstr "Nome utente e email Git non sono configurati. Impostarli con: git config --global user.name / user.email"
 
-#: setzer/vcs/git_repository.py:949
+#: setzer/vcs/git_repository.py:996
 msgid "Nothing to commit: no files were selected"
 msgstr "Niente di cui fare il commit: nessun file selezionato."
 
@@ -9439,61 +9480,83 @@ msgstr "Nessuna modifica in questo file."
 msgid "Diff truncated: too many lines to display"
 msgstr "Diff troncato: troppe righe da mostrare."
 
-#: setzer/workspace/sidebar/git/git_section.py:433
+#: setzer/workspace/sidebar/git/git_section.py:462
 msgid "The git executable was not found in PATH"
 msgstr "L'eseguibile git non è stato trovato in PATH."
 
-#: setzer/workspace/sidebar/git/git_section.py:436
+#: setzer/workspace/sidebar/git/git_section.py:465
 msgid "Git integration is disabled in Preferences"
 msgstr "L’integrazione Git è disattivata nelle Preferenze."
 
-#: setzer/workspace/sidebar/git/git_section.py:457
+#: setzer/workspace/sidebar/git/git_section.py:486
 msgid "(no commits yet)"
 msgstr "(ancora nessun commit)"
 
-#: setzer/workspace/sidebar/git/git_section.py:470
+#: setzer/workspace/sidebar/git/git_section.py:499
 msgid "synced"
 msgstr "sincronizzato"
 
-#: setzer/workspace/sidebar/git/git_section.py:487
+#: setzer/workspace/sidebar/git/git_section.py:516
 #: setzer/workspace/sidebar/git/git_section_viewgtk.py:179
 #: setzer/workspace/sidebar/git/git_section_viewgtk.py:181
 msgid "Push Commits to the Remote"
 msgstr "Invia i commit al remoto"
 
-#: setzer/workspace/sidebar/git/git_section.py:488
+#: setzer/workspace/sidebar/git/git_section.py:517
 msgid "No remote repository is set up for this project"
 msgstr "Nessun repository remoto configurato per questo progetto."
 
-#: setzer/workspace/sidebar/git/git_section.py:494
+#: setzer/workspace/sidebar/git/git_section.py:523
 #: setzer/workspace/sidebar/git/git_section_viewgtk.py:170
 #: setzer/workspace/sidebar/git/git_section_viewgtk.py:173
 msgid "Update this branch from the remote (fast-forward only)"
 msgstr "Aggiorna questo branch dal remoto (solo fast-forward)"
 
-#: setzer/workspace/sidebar/git/git_section.py:496
+#: setzer/workspace/sidebar/git/git_section.py:525
 msgid "Push this branch once to set its upstream, then you can pull"
 msgstr "Invia questo ramo una volta per impostarne l’upstream, poi potrai fare pull."
 
-#: setzer/workspace/sidebar/git/git_section.py:858
-#: setzer/workspace/sidebar/git/git_section.py:868
+#: setzer/workspace/sidebar/git/git_section.py:788
+#, python-brace-format
+msgid "{tool} cannot generate commit messages. Choose another tool or set a message template in Preferences → General → AI Settings."
+msgstr "{tool} non può generare messaggi di commit. Scegli un altro strumento o imposta un modello di messaggio in Preferenze → Generale → Impostazioni IA."
+
+#: setzer/workspace/sidebar/git/git_section.py:804
+msgid "Could not save the open documents"
+msgstr "Impossibile salvare i documenti aperti"
+
+#: setzer/workspace/sidebar/git/git_section.py:860
+#: setzer/workspace/sidebar/git/git_section.py:867
+msgid "Could not generate a commit message"
+msgstr "Impossibile generare un messaggio di commit"
+
+#: setzer/workspace/sidebar/git/git_section.py:879
+msgid "Replace Commit Message?"
+msgstr "Sostituire il messaggio di commit?"
+
+#: setzer/workspace/sidebar/git/git_section.py:880
+msgid "The message currently in the box will be replaced."
+msgstr "Il messaggio attualmente nel campo verrà sostituito."
+
+#: setzer/workspace/sidebar/git/git_section.py:1035
+#: setzer/workspace/sidebar/git/git_section.py:1045
 msgid "AI is committing in the background…"
 msgstr "L’IA sta eseguendo il commit in background…"
 
-#: setzer/workspace/sidebar/git/git_section.py:859
+#: setzer/workspace/sidebar/git/git_section.py:1036
 msgid "Show"
 msgstr "Mostra"
 
-#: setzer/workspace/sidebar/git/git_section.py:1058
+#: setzer/workspace/sidebar/git/git_section.py:1235
 msgid "Could not render a PDF diff — showing the text diff instead"
 msgstr "Impossibile generare il diff PDF — viene mostrato il diff testuale."
 
-#: setzer/workspace/sidebar/git/git_section.py:1115
+#: setzer/workspace/sidebar/git/git_section.py:1292
 #, python-format
 msgid "Discard Changes in %s?"
 msgstr "Scartare le modifiche in %s?"
 
-#: setzer/workspace/sidebar/git/git_section.py:1117
+#: setzer/workspace/sidebar/git/git_section.py:1294
 #, python-format
 msgid ""
 "%s\n"
@@ -9504,7 +9567,7 @@ msgstr ""
 "\n"
 "Questo file non tracciato verrà eliminato definitivamente."
 
-#: setzer/workspace/sidebar/git/git_section.py:1120
+#: setzer/workspace/sidebar/git/git_section.py:1297
 #, python-format
 msgid ""
 "%s\n"
@@ -9515,15 +9578,15 @@ msgstr ""
 "\n"
 "Tutte le modifiche non committate in questo file andranno perse."
 
-#: setzer/workspace/sidebar/git/git_section.py:1187
+#: setzer/workspace/sidebar/git/git_section.py:1364
 msgid "Changes discarded"
 msgstr "Modifiche scartate"
 
-#: setzer/workspace/sidebar/git/git_section.py:1243
+#: setzer/workspace/sidebar/git/git_section.py:1420
 msgid "Initialize Git Repository?"
 msgstr "Inizializzare il repository Git?"
 
-#: setzer/workspace/sidebar/git/git_section.py:1244
+#: setzer/workspace/sidebar/git/git_section.py:1421
 #, python-format
 msgid ""
 "A new repository will be created in:\n"
@@ -9534,15 +9597,15 @@ msgstr ""
 "\n"
 "%s"
 
-#: setzer/workspace/sidebar/git/git_section.py:1246
+#: setzer/workspace/sidebar/git/git_section.py:1423
 msgid "Initialize"
 msgstr "Inizializza"
 
-#: setzer/workspace/sidebar/git/git_section.py:1305
+#: setzer/workspace/sidebar/git/git_section.py:1482
 msgid "Trust This Repository?"
 msgstr "Considerare attendibile questo repository?"
 
-#: setzer/workspace/sidebar/git/git_section.py:1306
+#: setzer/workspace/sidebar/git/git_section.py:1483
 #, python-format
 msgid ""
 "Pull, commit and push run git commands in this repository, which may execute its hooks:\n"
@@ -9553,15 +9616,15 @@ msgstr ""
 "\n"
 "%s"
 
-#: setzer/workspace/sidebar/git/git_section.py:1309
+#: setzer/workspace/sidebar/git/git_section.py:1486
 msgid "Trust and Continue"
 msgstr "Considera attendibile e continua"
 
-#: setzer/workspace/sidebar/git/git_section.py:1365
+#: setzer/workspace/sidebar/git/git_section.py:1542
 msgid "Working tree has uncommitted changes. Commit them first, or use a terminal to stash."
 msgstr "L’albero di lavoro ha modifiche di cui non è stato fatto il commit. Eseguire prima il commit o usare un terminale per lo stash."
 
-#: setzer/workspace/sidebar/git/git_section.py:1408
+#: setzer/workspace/sidebar/git/git_section.py:1585
 msgid "Nothing to push: this branch has no commits yet"
 msgstr "Niente da inviare: questo ramo non ha ancora commit."
 
@@ -9609,75 +9672,83 @@ msgstr "Git non disponibile"
 msgid "Commit message"
 msgstr "Messaggio di commit"
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:221
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:230
 msgid "Commit"
 msgstr "Commit"
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:226
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:235
 #, python-brace-format
 msgid "Commit the Checked Files ({shortcut})"
 msgstr "Esegui il commit dei file selezionati ({shortcut})"
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:235
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:238
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:246
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:254
+msgid "Generate Commit Message With AI"
+msgstr "Genera messaggio di commit con l'IA"
+
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:247
+msgid "More AI Actions"
+msgstr "Altre azioni IA"
+
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:250
 msgid "Commit the Checked Files With AI"
 msgstr "Esegui il commit dei file selezionati con l’IA"
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:283
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:299
 msgid "Working Tree Clean"
 msgstr "Albero di lavoro pulito"
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:315
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:331
 msgid "No Commits Yet"
 msgstr "Ancora nessun commit"
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:316
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:332
 msgid "Commit your changes to start building history"
 msgstr "Esegui il commit delle modifiche per iniziare a costruire la cronologia."
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:325
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:341
 msgid "Not a Git Repository"
 msgstr "Non è un repository Git"
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:326
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:342
 msgid "Track changes and history for this folder with Git"
 msgstr "Tieni traccia delle modifiche e della cronologia di questa cartella con Git."
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:328
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:344
 msgid "Initialize Repository"
 msgstr "Inizializza repository"
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:450
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:452
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:470
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:472
 msgid "View File"
 msgstr "Mostra file"
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:459
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:461
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:479
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:481
 msgid "Discard Changes in This File"
 msgstr "Scarta le modifiche in questo file"
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:511
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:531
 msgid "Open in Editor"
 msgstr "Apri nell’editor"
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:512
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:532
 msgid "View Changes"
 msgstr "Vedi modifiche"
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:516
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:536
 msgid "Staged"
 msgstr "In stage"
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:523
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:543
 msgid "Show in File Manager"
 msgstr "Mostra nel gestore file"
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:528
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:548
 msgid "Discard Changes…"
 msgstr "Scarta modifiche…"
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:585
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:605
 msgid "(no commit message)"
 msgstr "(nessun messaggio di commit)"
 
