@@ -1,12 +1,18 @@
 ---
 name: Nightly build
 
-# 夜间构建：每天把 master 的四个平台打包链完整跑一遍（Linux .deb +
-# Flatpak、Windows x64、macOS arm64），结果覆盖到 rolling pre-release
-# （固定 tag `nightly`）。目的不是提供稳定下载，而是让打包漂移在发版前
-# 暴露——四个正式打包工作流只在 tag 时运行，问题往往在发版当天才第一次
-# 出现。公开仓库 runner 不计费，主要成本是上游（Flathub runtime、MSYS2、
-# Homebrew）变化带来的失败噪音。
+# 夜间构建：每天把 master 的打包链跑一遍（Linux .deb + Flatpak、Windows
+# x64），结果覆盖到 rolling pre-release（固定 tag `nightly`）。目的不是提供
+# 稳定下载，而是让打包漂移在发版前暴露——正式打包工作流只在 tag 时运行，
+# 问题往往在发版当天才第一次出现。公开仓库 runner 不计费，主要成本是上游
+# （Flathub runtime、MSYS2、Homebrew）变化带来的失败噪音。
+#
+# macOS arm64 单独由下面的 nightly-macos 编排 job 处理：它把 macOS 打包
+# dispatch 成独立 run 并反复重试，直到排到 Apple Silicon runner 或达到上限。
+# 这样做是因为「The job was not acquired by Runner」这类容量失败发生在任何
+# step 之前，单次排队的等待窗口由 GitHub 调度器决定、用户不可配；唯一能延长
+# 总等待的办法就是失败后自动重新排队。不能在同一个 run 里用 `gh run rerun`
+# 重试——那会连编排 job 自己一起重跑形成死循环，所以改成 dispatch 独立 run。
 
 on:
   schedule:
@@ -17,10 +23,12 @@ on:
 # 被调用的 build workflow 里仍有按 tag 门控的 release job，它静态声明
 # `actions: read, contents: write`；reusable workflow 的权限上限由调用方
 # 决定，所以这里必须放行 write，否则整个 workflow 在启动阶段就会失败。
-# 两个 build job 仍被被调 workflow 自己的 `permissions: contents: read`
-# 压回只读，能写的只有 tag 时被跳过的 release 和下面的 publish。
+# 三个 build job 仍被被调 workflow 自己的 `permissions: contents: read`
+# 压回只读，能写的只有 tag 时被跳过的 release、下面的 publish，以及
+# nightly-macos 编排 job（它要 dispatch macOS run 并把产物传到 nightly
+# release）。
 permissions:
-  actions: read
+  actions: write
   contents: write
 
 concurrency:
@@ -46,20 +54,15 @@ jobs:
     with:
       nightly: true
 
-  build-macos:
-    name: Nightly macOS
-    uses: ./.github/workflows/build-macos.yml
-    with:
-      nightly: true
-
   publish:
     name: Publish nightly pre-release
     needs:
       - build-deb
       - build-flatpak
       - build-windows
-      - build-macos
     # 任一平台失败也要发布已成功的资产；只跳过取消的运行，避免半套资产。
+    # macOS 不在这里：它由下面的 nightly-macos 编排 job 单独重试并上传，
+    # 因为 arm64 runner 排队可能耗时很久，不该阻塞其余平台的发布。
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     permissions:
@@ -147,3 +150,124 @@ jobs:
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" \
             --prerelease --title "Nightly builds" --notes-file nightly-notes.md
           gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" upload/* --clobber
+
+  # macOS arm64 单独走这里：dispatch 独立 run + 失败退避重试，直到排到
+  # Apple Silicon runner。主 publish（上面）不等它，避免 arm64 排队阻塞
+  # 其余平台发布。重试之所以安全，是因为每次 dispatch 出去的是独立 run，
+  # 不会像 `gh run rerun` 那样把本 job 一起重跑形成死循环。
+  nightly-macos:
+    name: Nightly macOS (retry until an arm64 runner is acquired)
+    needs: [publish]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    # 12 轮 ×（单轮排队上限 900s + 退避 120s）≈ 204min，留足余量低于 6h 上限。
+    timeout-minutes: 330
+    permissions:
+      actions: write   # gh workflow run 派发 + 读产物
+      contents: write  # 上传到 nightly release
+
+    steps:
+      - name: Dispatch macOS build, retrying until it acquires a runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          REF: ${{ github.ref_name }}
+        run: |
+          set -eu
+
+          WF="build-macos.yml"
+          MAX_ATTEMPTS=12
+          # 单轮轮询上限 900s：覆盖 GitHub 调度器自己的排队窗口（约十几分钟）。
+          POLL_TIMEOUT=900
+          POLL_INTERVAL=30
+          BACKOFF=120
+
+          latest_dispatch_id() {
+            gh run list --repo "$REPO" --workflow "$WF" \
+              --event workflow_dispatch --branch "$REF" --limit 1 \
+              --json databaseId --jq '.[0].databaseId // empty'
+          }
+
+          # macOS 是 best-effort：耗尽重试只告警，不让整个 nightly 变红。
+          trap 'echo "::warning::macOS nightly 在 ${MAX_ATTEMPTS} 轮重试后仍未排到 arm64 runner，本次不更新 macOS 资产（其余平台已由 publish 发布）。"' EXIT
+
+          for attempt in $(seq 1 "$MAX_ATTEMPTS"); do
+            echo "=== 第 ${attempt}/${MAX_ATTEMPTS} 轮：dispatch ${WF} (ref=${REF}, nightly=true) ==="
+
+            PREV_ID="$(latest_dispatch_id || true)"
+            gh workflow run "$WF" --repo "$REPO" --ref "$REF" -f nightly=true
+
+            # 等新 run 注册：轮询直到 latest id 变化（避免误取 dispatch 前的旧 run）。
+            RUN_ID=""
+            for _ in $(seq 1 20); do
+              sleep 15
+              CAND="$(latest_dispatch_id || true)"
+              if [ -n "$CAND" ] && [ "$CAND" != "$PREV_ID" ]; then
+                RUN_ID="$CAND"
+                break
+              fi
+            done
+            if [ -z "$RUN_ID" ]; then
+              echo "未能确认新 dispatch 的 run id，退避后重试。"
+              sleep "$BACKOFF"
+              continue
+            fi
+            echo "macOS run id=${RUN_ID}"
+
+            # 轮询到终态或本轮超时。
+            waited=0
+            while [ "$waited" -lt "$POLL_TIMEOUT" ]; do
+              STATUS="$(gh run view "$RUN_ID" --repo "$REPO" --json status --jq .status)"
+              echo "  status=${STATUS} (waited ${waited}s)"
+              if [ "$STATUS" = "completed" ]; then break; fi
+              sleep "$POLL_INTERVAL"
+              waited=$((waited + POLL_INTERVAL))
+            done
+
+            CONCLUSION="$(gh run view "$RUN_ID" --repo "$REPO" --json conclusion --jq '.conclusion // "null"')"
+            echo "本轮结束：status 已终态，conclusion=${CONCLUSION}"
+
+            if [ "$CONCLUSION" = "success" ]; then
+              echo "macOS 构建成功（run ${RUN_ID}）。"
+              echo "run_id=${RUN_ID}" >> "$GITHUB_OUTPUT"
+              trap - EXIT
+              break
+            fi
+
+            # 失败（典型是 not acquired by Runner 的容量/排队失败）→ 退避重试。
+            echo "本轮未成功（conclusion=${CONCLUSION}），${BACKOFF}s 后重新 dispatch。"
+            sleep "$BACKOFF"
+          done
+
+      - name: Download macOS artifact and upload to the nightly release
+        if: steps.macos.outputs.run_id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ steps.macos.outputs.run_id }}
+        run: |
+          set -eu
+
+          TAG="nightly"
+
+          # 产物名形如 setzer_<版本>~nightly.YYYYMMDD_macos_arm64.zip；
+          # 传到 release 时统一改成稳定名 setzer_nightly_macos_arm64.zip。
+          # 一次查询同时取出 id 与 name，避免两次调用结果不一致。
+          read -r ARTIFACT_ID ARTIFACT_NAME < <(gh api "repos/${REPO}/actions/runs/${RUN_ID}/artifacts" \
+            --jq '.artifacts[] | select(.name | endswith("_macos_arm64.zip")) | "\(.id) \(.name)"' | head -n1)
+          test -n "${ARTIFACT_ID:-}" && test -n "${ARTIFACT_NAME:-}"
+          echo "artifact id=${ARTIFACT_ID} name=${ARTIFACT_NAME}"
+
+          rm -rf macos-asset && mkdir macos-asset
+          gh api "repos/${REPO}/actions/artifacts/${ARTIFACT_ID}/zip" \
+            > "macos-asset/setzer_nightly_macos_arm64.zip"
+
+          # publish job 已创建 nightly release（Linux 资产），这里只补 macOS；
+          # --clobber 覆盖前一天的同名资产。release 不存在时兜底创建，避免空指针。
+          if ! gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release create "$TAG" --repo "$REPO" --prerelease \
+              --title "Nightly builds" --notes "Nightly builds (macOS asset uploaded separately)."
+          fi
+          gh release upload "$TAG" --repo "$REPO" \
+            "macos-asset/setzer_nightly_macos_arm64.zip" --clobber
+          echo "macOS nightly 资产已更新到 release ${TAG}。"

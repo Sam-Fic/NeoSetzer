@@ -160,7 +160,8 @@ git push origin +refs/tags/v${NEW_VERSION} master
 
 - 范围：`.deb` 与 Flatpak（Linux `x86_64`）、Windows x64 zip、macOS arm64 zip。
 - 资产名固定为 `setzer_nightly_amd64.deb`、`NeoSetzer-nightly-x86_64.flatpak`、`setzer_nightly_windows_x64.zip`、`setzer_nightly_macos_arm64.zip`，每次 `--clobber` 覆盖，不在 release 上堆积旧文件。
-- publish 使用 `!cancelled()`：任一平台构建失败仍会上传已成功的资产；Linux 两个缺失才算失败，Windows / macOS 缺失只跳过对应文件。
+- publish 使用 `!cancelled()`：任一平台构建失败仍会上传已成功的资产；Linux 两个缺失才算失败，Windows 缺失只跳过对应文件。
+- **macOS 不在主 publish 里**：arm64 runner 排队可能耗时很久，不该阻塞其余平台发布。macOS 由单独的 `nightly-macos` 编排 job 处理（见下），拿到产物后自行上传到同一 release。
 - deb 包内版本为 `<meson version>~nightly.YYYYMMDD`，dpkg 排序低于同名正式版，装了 nightly 的用户可以直接升级到正式发布。Flatpak 的 appstream 版本仍是整数，升级靠重新安装 bundle；Windows / macOS 文件名带日期，应用内版本仍是整数。
 - 图标与窗口标记：夜间构建以 `-Dnightly=true` 把 [data/io.github.sam_fic.NeoSetzer.Devel.svg](../data/io.github.sam_fic.NeoSetzer.Devel.svg) 安装成标准图标名，并让应用启动时给所有窗口挂 libadwaita 的 `devel` 样式类（标题栏显示斜纹水印）；两者**只影响 Linux（deb / Flatpak）**。Windows / macOS 没有配置自定义应用图标，靠文件名区分。
 - macOS 仍是 ad-hoc 签名（包内二进制由 CI inside-out 逐个签好，不会报「已损坏」）、未公证，首次打开要在**系统设置 → 隐私与安全性**点「仍要打开」，macOS 15 起右键打开已不再提供绕过入口；Windows zip 未签名，可能触发 SmartScreen。
@@ -169,7 +170,18 @@ git push origin +refs/tags/v${NEW_VERSION} master
 - 计划任务在仓库 60 天无提交后会被 GitHub 自动停用；重新启用即可。
 - 失败通常来自上游（Flathub runtime、MSYS2、Homebrew）而不是本仓库提交；GitHub 会把计划任务失败通知发给最后修改该 workflow 的人。
 
-四个构建 workflow 通过 `workflow_call` 复用（`nightly: true`），不要为 nightly 复制 YAML。加平台时给对应 workflow 加 `workflow_call`，再在 nightly.yml 增加 job 和 publish 资产名。
+### macOS 重试编排（nightly-macos job）
+
+Apple Silicon runner 是公共池，容量紧张时任务排队十几分钟后以 `The job was not acquired by Runner` 取消，而且这个失败发生在**任何 step 之前**，单次排队的等待窗口由 GitHub 调度器决定、无法配置。nightly 里 `nightly-macos` job 用「反复重新排队」来等效延长等待：
+
+- 主 `publish` 完成后，`nightly-macos` 用 `gh workflow run` 把 `build-macos.yml`（`nightly: true`）**dispatch 成独立 run**，轮询到终态。
+- 单轮排队上限 900s（覆盖调度器自己的窗口）；未成功就退避 120s 再 dispatch，最多 12 轮（job `timeout-minutes: 330`）。
+- 拿到成功的 run 后，下载 `_macos_arm64.zip` 产物、改名 `setzer_nightly_macos_arm64.zip`、`--clobber` 上传到 `nightly` release。
+- macOS 是 best-effort：耗尽重试只发 `::warning::`，**不让整个 nightly 变红**，也不影响已发布的 Linux / Windows 资产。
+
+> 为什么不用 `gh run rerun` 重试：那会连 `nightly-macos` job 自己一起重跑，形成死循环。dispatch 独立 run 才能安全地反复重试。
+
+三个 Linux / Windows 构建 workflow 通过 `workflow_call` 复用（`nightly: true`），不要为 nightly 复制 YAML；macOS 则由 `nightly-macos` 以 `workflow_dispatch` 派发。加平台时给对应 workflow 加 `workflow_call`，再在 nightly.yml 增加 job 和 publish 资产名。
 
 ## 常见错误
 
