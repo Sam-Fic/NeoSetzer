@@ -74,6 +74,8 @@ jobs:
 
       - name: Build macOS application bundle
         id: package
+        # 显式指定 bash：签名循环用到 `read -d ''` 与进程替换，不是 POSIX sh 语法。
+        shell: bash
         env:
           NIGHTLY_BUILD: ${{ inputs.nightly || 'false' }}
         run: |
@@ -235,9 +237,24 @@ jobs:
           # 那类「启动后才崩」的包；`--version` 不初始化 GTK，拦不住。
           python3 tools/macos/verify_bundle_typelibs.py "$APP"
 
-          codesign --force --deep --sign - dist-pyinstaller/NeoSetzer.app
-          codesign --verify --deep --strict dist-pyinstaller/NeoSetzer.app
-          dist-pyinstaller/NeoSetzer.app/Contents/MacOS/NeoSetzer --version
+          # 签名一律 inside-out，不用 codesign --deep：Apple 明确说 --deep 只签它自己
+          # 扫得到的文件，还会把同一套签名参数与 entitlements 套给所有嵌套代码。这里
+          # 先按 Mach-O 魔数逐个签包内二进制（几百个 Homebrew dylib 与 Python 扩展，
+          # 不靠文件名后缀猜），再 deepest-first 封嵌套 bundle，最后封 .app。
+          # 漏签的报错不是「无法验证开发者」那种能放行的弹窗，而是「已损坏，无法打开」，
+          # 用户侧没有任何绕过入口，所以签完还要复查一遍有没有漏网的。
+          while IFS= read -r -d '' binary; do
+            codesign --force --sign - "$binary"
+          done < <(python3 tools/macos/verify_bundle_signatures.py --list "$APP")
+          find "$APP" -mindepth 1 -depth \( -name '*.framework' -o -name '*.bundle' \
+            -o -name '*.xpc' -o -name '*.app' \) -print0 |
+            while IFS= read -r -d '' nested; do
+              codesign --force --sign - "$nested"
+            done
+          codesign --force --sign - "$APP"
+          python3 tools/macos/verify_bundle_signatures.py --check "$APP"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          "$APP/Contents/MacOS/NeoSetzer" --version
           ditto -c -k --sequesterRsrc --keepParent dist-pyinstaller/NeoSetzer.app "$PACKAGE_FILE"
           unzip -l "$PACKAGE_FILE" > package-contents.txt
           grep -q 'NeoSetzer.app/Contents/MacOS/NeoSetzer' package-contents.txt
