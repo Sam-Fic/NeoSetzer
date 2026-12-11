@@ -6,11 +6,18 @@ NeoSetzer 提供 **macOS Apple Silicon（ARM64）** 应用包。正式产物由 
 
 解压 ZIP 后会得到 `NeoSetzer.app`。应用包已包含 NeoSetzer 的 Python 代码、GTK4/libadwaita/GtkSourceView 运行时、资源、翻译，以及 **Adwaita symbolic 图标主题**，无需用户预装 Homebrew、Python 或 GTK。
 
-当前发布包使用临时签名，**尚未经过 Apple Notarization**。首次启动若被 Gatekeeper 阻止，请在系统“隐私与安全性”中确认打开；确认来源可信后，也可以执行：
+当前发布包是 **ad-hoc 签名**（`codesign --sign -`，没有 Developer ID 证书），因此**不可能通过 Apple Notarization**。首次启动被 Gatekeeper 拦下是预期行为，不代表包有问题：
+
+1. 双击一次 `NeoSetzer.app`，让系统记下「已阻止」；
+2. 打开 **系统设置 → 隐私与安全性**，在「安全性」区点 **NeoSetzer 仍要打开**，验证密码后即可正常启动，之后不再提示。
+
+macOS 15（Sequoia）及更新版本已经取消 Finder 里 Control/右键「打开」的绕过入口，必须走上面这条路。清除隔离属性只作为兜底，别当首选——`xattr -cr NeoSetzer.app` 等于自己关掉苹果对下载来源的检查：
 
 ```bash
-xattr -dr com.apple.quarantine NeoSetzer.app
+xattr -cr NeoSetzer.app
 ```
+
+> 若提示的是「**NeoSetzer.app 已损坏**，无法打开」，那不是 Gatekeeper 放行问题，而是包内有二进制没签上名。这个报错没有任何用户侧绕过入口，请带版本号与系统版本提 issue；CI 侧的守卫见下面「签名」一节。
 
 ## 正式发布
 
@@ -30,6 +37,7 @@ macOS 包不单独创建 Release。请遵循 [Debian 发布流程](debian.md#正
 | `Contents/Frameworks/libgtksourceview-5.0.dylib` | GtkSourceView 运行库（经 typelib 延迟加载，PyInstaller 看不到）。 |
 | `Contents/Frameworks/libpoppler-glib.8.dylib` | Poppler GLib 绑定，PDF 预览同样经 typelib 延迟加载。 |
 | `share/gtksourceview-5/` | GtkSourceView 语言定义（`latex.lang` 等）与配色样式。 |
+| 包内每个 Mach-O 都带签名 | 漏签的包在用户侧报「已损坏，无法打开」，且无法绕过；见「签名」一节。 |
 
 ## GtkSourceView / Poppler 与 typelib 校验
 
@@ -54,6 +62,38 @@ macOS 包不单独创建 Release。请遵循 [Debian 发布流程](debian.md#正
 macOS 的 `--version` 只打印版本号就退出，不初始化 GTK，所以不能当作启动冒烟；
 这两道检查是当前能自动拦住此类问题的最便宜手段。将来新增通过 GI 延迟加载
 的依赖时，只要源码里有对应的 `gi.require_version`，就会被第 2 道检查覆盖。
+
+## 签名
+
+包内**每一个** Mach-O 都必须有自己的签名：arm64 内核拒绝加载未签名镜像，
+Gatekeeper 在首启时还会检查嵌套代码。漏签的表现不是「无法验证开发者」那种可以
+放行的弹窗，而是「已损坏，无法打开」。PyInstaller 的包里有几百个 Homebrew dylib
+与 Python 扩展模块，因此 CI 按 inside-out 顺序签名，**不使用 `codesign --deep`**：
+Apple 明确说 `--deep` 只签它自己扫得到的文件，并且会把同一套签名参数与
+entitlements 套给所有嵌套代码。
+
+顺序见 [build-macos.yml](../../.github/workflows/build-macos.yml)：
+
+1. `tools/macos/verify_bundle_signatures.py --list` 按 Mach-O 魔数（不是按文件名
+   后缀猜）列出包内全部二进制，逐个 `codesign --force --sign -`；
+2. `find -mindepth 1 -depth` 以 deepest-first 封嵌套 bundle（`.framework` /
+   `.bundle` / `.xpc` / 嵌套 `.app`）。当前产物里没有这些，留着是为了以后
+   引入 helper 时不会退化成漏签；
+3. 最后封 `NeoSetzer.app`；
+4. `verify_bundle_signatures.py --check` 复查包内不存在未签名 Mach-O，再跑
+   `codesign --verify --deep --strict`（**校验**时用 `--deep` 遍历嵌套代码是
+   Apple 推荐的写法，与签名时用 `--deep` 是两回事）。
+
+`.app` 一旦封签就封住了 `Info.plist` 与目录结构，所以 bundle 版本、typelib 校验
+都必须早于第 1 步；这条顺序由 `tests/python/test_macos_packaging.py` 锁住。
+
+ad-hoc 签名只解决「签名结构正确」，不改变 Gatekeeper 的结论。将来接 Developer ID
+时在这个顺序上补三件事即可：`--options runtime --timestamp`，一份带
+`com.apple.security.cs.disable-library-validation` 的 entitlements——包里的
+GTK/Poppler/GtkSourceView 来自 Homebrew，运行期由 GI typelib `dlopen`，Team ID 不是
+打包者的，开启库校验会直接加载失败（代价是硬化运行时被削弱一档，要在文档里写
+清楚）。公证票据用 `stapler staple` 写进 `.app` 内部，随 ZIP 一起分发，不需要改成
+dmg / pkg。
 
 ## 应用图标
 
@@ -124,4 +164,5 @@ macOS 打包涉及 GTK、PyGObject、libadwaita、Python 运行时和 PyInstalle
 | Apple Silicon（M1/M2/M3/M4） | 已支持并由 CI 验证。 |
 | Intel Mac（x64） | 暂未提供发布包。 |
 | Universal 双架构包 | 暂未提供。 |
-| Developer ID 签名与 Notarization | 尚未配置；需提供 Apple Developer 凭据后单独接入。 |
+| 包内二进制签名 | CI 按 inside-out 逐个 ad-hoc 签名并复查，签名结构可靠；首启仍需用户在系统设置里放行。 |
+| Developer ID 签名与 Notarization | 尚未配置；需提供 Apple Developer 凭据后单独接入，要补的参数见「签名」一节末尾。 |

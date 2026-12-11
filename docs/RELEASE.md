@@ -163,7 +163,7 @@ git push origin +refs/tags/v${NEW_VERSION} master
 - publish 使用 `!cancelled()`：任一平台构建失败仍会上传已成功的资产；Linux 两个缺失才算失败，Windows / macOS 缺失只跳过对应文件。
 - deb 包内版本为 `<meson version>~nightly.YYYYMMDD`，dpkg 排序低于同名正式版，装了 nightly 的用户可以直接升级到正式发布。Flatpak 的 appstream 版本仍是整数，升级靠重新安装 bundle；Windows / macOS 文件名带日期，应用内版本仍是整数。
 - 图标与窗口标记：夜间构建以 `-Dnightly=true` 把 [data/io.github.sam_fic.NeoSetzer.Devel.svg](../data/io.github.sam_fic.NeoSetzer.Devel.svg) 安装成标准图标名，并让应用启动时给所有窗口挂 libadwaita 的 `devel` 样式类（标题栏显示斜纹水印）；两者**只影响 Linux（deb / Flatpak）**。Windows / macOS 没有配置自定义应用图标，靠文件名区分。
-- macOS 仍是 ad-hoc 签名、未公证，首次打开需要右键或 `xattr -cr NeoSetzer.app`；Windows zip 未签名，可能触发 SmartScreen。
+- macOS 仍是 ad-hoc 签名（包内二进制由 CI inside-out 逐个签好，不会报「已损坏」）、未公证，首次打开要在**系统设置 → 隐私与安全性**点「仍要打开」，macOS 15 起右键打开已不再提供绕过入口；Windows zip 未签名，可能触发 SmartScreen。
 - `nightly` 是占位 tag，创建后不再移动；构建日期与 commit 写在 release 说明里。
 - 它始终是 pre-release，不会顶掉 Latest；publish job 有断言防止被误改。
 - 计划任务在仓库 60 天无提交后会被 GitHub 自动停用；重新启用即可。
