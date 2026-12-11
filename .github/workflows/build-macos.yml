@@ -3,10 +3,20 @@ name: Build macOS package
 
 on:
   workflow_dispatch:
+    # nightly.yml 的 nightly-macos 编排 job 会以 nightly=true dispatch 本
+    # workflow（独立 run，便于失败后反复重新排队）。默认 false，保持手动
+    # 触发即正式包的行为不变。inputs 上下文对 dispatch 与 workflow_call 都
+    # 生效，下面的构建脚本无需区分触发方式。
+    inputs:
+      nightly:
+        description: 构建文件名带 -nightly.YYYYMMDD 的夜间包
+        required: false
+        type: boolean
+        default: false
   push:
     tags:
       - 'v*'
-  # 供 nightly.yml 复用。nightly: true 时 zip 文件名带 -nightly.YYYYMMDD；
+  # 供 reusable 调用方复用。nightly: true 时 zip 文件名带 -nightly.YYYYMMDD；
   # 调用方 ref 是 master，按 tag 门控的 release-macos 会自动跳过。
   workflow_call:
     inputs:
