@@ -17,12 +17,13 @@ import re
 
 _LIST_ENVIRONMENTS = frozenset(('enumerate',))
 
-# Required argument groups, inserted right after ``\begin{name}``.  Only
-# arguments without which the environment cannot compile: skipping a required
-# ``{•}`` is a compile error the user notices immediately, so it earns a tab
-# stop.  Optional arguments (``figure``'s ``[htbp]``, ``minipage``'s ``[pos]``)
-# are deliberately absent — tabbing past one would leave a literal ``•`` or an
-# empty ``[]`` in the source, which the user then has to delete by hand.
+# Required argument groups, used when the accepted proposal does not spell out
+# its own arguments (the plain environment-name list).  Only arguments without
+# which the environment cannot compile: skipping a required ``{•}`` is a
+# compile error the user notices immediately, so it earns a tab stop.  Proposals
+# from the static command database carry richer groups (``[•]{•}`` for
+# ``\begin{array}[•]{•}``) and those win — the popup must not promise
+# ``[pos]{cols}`` and then insert only ``{cols}``.
 _ENVIRONMENT_ARGUMENTS = {
     'alignat': '{•}',
     'alignat*': '{•}',
@@ -48,6 +49,10 @@ _ENVIRONMENT_TAIL_RE = re.compile(
     r'^(?:\[[^\]\n]*\]|\{[^{}\n]*\})*'
     r'[ \t]*\r?\n[ \t]*(?:\\item[ \t]+)?(•)[ \t]*\r?\n[ \t]*'
     r'\\end\{([^{}\n]*)\}')
+
+# Consecutive ``[...]`` / ``{...}`` groups right after ``\begin{name}``.
+_ARGUMENTS_RE = re.compile(r'(?:\[[^\]\n]*\]|\{[^{}\n]*\})*')
+_SINGLE_ARGUMENT_RE = re.compile(r'\[[^\]\n]*\]|\{[^{}\n]*\}')
 
 
 def match_environment_tail(text_after_begin: str):
@@ -98,16 +103,22 @@ def environment_name_from_command(command: str):
     return None if argument is None or argument == '•' else argument
 
 
-def get_environment_completion_tail(environment_name: str) -> str:
+def get_environment_completion_tail(environment_name: str,
+                                    body_prefix: str = '') -> str:
     r"""Return the body placeholder and matching ``\end`` for an environment.
 
     ``enumerate`` is a list environment whose body must begin with ``\item``
     to compile.  Other environments preserve NeoSetzer's historical single
-    placeholder behavior.
+    placeholder behavior.  ``body_prefix`` overrides that default when the
+    completed proposal carried its own body prefix (``\begin{enumerate}\item``
+    expands to one ``\item``, never two).
     """
 
-    item_prefix = '\\item ' if environment_name.casefold() in _LIST_ENVIRONMENTS else ''
-    return '\n\t' + item_prefix + '•\n\\end{' + environment_name + '}'
+    if body_prefix:
+        body_prefix = body_prefix.rstrip() + ' '
+    elif environment_name.casefold() in _LIST_ENVIRONMENTS:
+        body_prefix = '\\item '
+    return '\n\t' + body_prefix + '•\n\\end{' + environment_name + '}'
 
 
 def get_environment_arguments(environment_name: str) -> str:
@@ -120,14 +131,66 @@ def get_environment_arguments(environment_name: str) -> str:
     return _ENVIRONMENT_ARGUMENTS.get(normalize_environment_name(environment_name).casefold(), '')
 
 
-def get_environment_source(environment_name: str) -> str:
-    r"""Return the whole source an environment completion inserts.
+def parse_environment_command(command: str):
+    r"""Split a ``\begin{...}`` proposal into name, arguments and body prefix.
 
-    Begin, required arguments, body placeholder and the paired ``\end`` in one
-    string: ``•`` marks every tab stop in the order they must be filled, which
-    is what ``Document.insert_template_text`` needs to build a Tab sequence.
+    Static proposals carry their own argument groups — and, for list
+    environments, a trailing ``\item``: ``\begin{minipage}[•][•]{•}``,
+    ``\begin{enumerate}\item``.  A completion that rebuilds the template from
+    the environment name alone promises ``[pos]{cols}`` in the popup and then
+    inserts ``{•}``, silently dropping what the user picked.
+
+    Returns ``(name, arguments, body_prefix)``, where ``arguments`` is the raw
+    text of the consecutive ``[...]``/``{...}`` groups right after the name
+    (``''`` when there are none) and ``body_prefix`` whatever follows them.
+    Returns ``None`` for non-``\begin`` commands or an empty argument.
     """
 
-    return ('\\begin{' + environment_name + '}' +
-            get_environment_arguments(environment_name) +
-            get_environment_completion_tail(environment_name))
+    if not command.startswith('\\begin{'):
+        return None
+    close = command.find('}')
+    if close <= 7:
+        return None
+    name = command[7:close]
+    rest = command[close + 1:]
+    arguments = _ARGUMENTS_RE.match(rest).group(0)
+    return name, arguments, rest[len(arguments):]
+
+
+def arguments_have_content(arguments: str) -> bool:
+    r"""Whether argument groups hold something other than ``•``/whitespace.
+
+    ``{•}``, ``{}`` and ``[]`` are template placeholders a previous completion
+    left behind and may be replaced; ``{cc}`` or ``[htbp]`` are user content
+    that a later completion must not overwrite.
+    """
+
+    for group in _SINGLE_ARGUMENT_RE.findall(arguments):
+        inner = group[1:-1].strip()
+        if inner and inner != '•':
+            return True
+    return False
+
+
+def leading_arguments(text: str) -> str:
+    r"""Return the ``[...]``/``{...}`` groups that open ``text``, ``''`` if none."""
+
+    return _ARGUMENTS_RE.match(text).group(0)
+
+
+def get_environment_source(environment_name: str, arguments=None,
+                           body_prefix: str = '') -> str:
+    r"""Return the whole source an environment completion inserts.
+
+    Begin, arguments, body placeholder and the paired ``\end`` in one string:
+    ``•`` marks every tab stop in the order they must be filled, which is what
+    ``Document.insert_template_text`` needs to build a Tab sequence.
+    ``arguments`` is the argument groups of the accepted proposal when it had
+    any (``[•]{•}`` for ``\begin{array}[•]{•}``); ``None`` falls back to the
+    required-arguments table below.
+    """
+
+    if arguments is None:
+        arguments = get_environment_arguments(environment_name)
+    return ('\\begin{' + environment_name + '}' + arguments +
+            get_environment_completion_tail(environment_name, body_prefix))

@@ -26,9 +26,9 @@ import setzer.document.autocomplete.autocomplete_controller as autocomplete_cont
 import setzer.document.autocomplete.autocomplete_widget as autocomplete_widget
 from setzer.app.latex_db import LaTeXDB
 from setzer.document.autocomplete.environment_templates import (
-    begin_argument, environment_name_from_command,
-    get_environment_source, match_environment_tail,
-    normalize_environment_name)
+    arguments_have_content, leading_arguments, get_environment_source,
+    match_environment_tail, normalize_environment_name,
+    parse_environment_command)
 from setzer.app.service_locator import ServiceLocator
 from setzer.snippets.user_snippets import SnippetStoreError, UserSnippetStore
 
@@ -542,8 +542,8 @@ class Autocomplete(object):
 
         result = self.match_current_command_with_buffer()
         if result != None:
-            end_name = self._selected_begin_environment_name()
-            if end_name is None or not self._complete_begin_environment(end_name):
+            environment = self._selected_begin_environment()
+            if environment is None or not self._complete_begin_environment(*environment):
                 start, end = result
                 self.move_cursor_to_offset(end)
             self.deactivate()
@@ -560,9 +560,9 @@ class Autocomplete(object):
                 self.last_tabbed_item = self.items[self.selected_item_index]['command']
                 if (lcp == command and command.startswith('\\begin{') and
                         not self.items[self.selected_item_index].get('is_snippet')):
-                    end_name = begin_argument(command)
-                    if end_name is not None:
-                        self._complete_begin_environment(end_name)
+                    environment = parse_environment_command(command)
+                    if environment is not None:
+                        self._complete_begin_environment(*environment)
                     else:
                         self.replace_current_word_in_buffer(command, select_dot_and_scroll=True)
                     self.deactivate()
@@ -591,28 +591,27 @@ class Autocomplete(object):
 
         result = self.match_current_command_with_buffer()
         if result != None:
-            end_name = self._selected_begin_environment_name()
-            if end_name is None or not self._complete_begin_environment(end_name):
+            environment = self._selected_begin_environment()
+            if environment is None or not self._complete_begin_environment(*environment):
                 start, end = result
                 self.move_cursor_to_offset(end)
         else:
             command = item['command']
-            if command.startswith('\\begin{'):
-                end_name = begin_argument(command)
-                if end_name is not None:
-                    self._complete_begin_environment(end_name)
-                else:
-                    self.replace_current_word_in_buffer(command, select_dot_and_scroll=True)
+            environment = parse_environment_command(command)
+            if environment is not None:
+                self._complete_begin_environment(*environment)
             else:
                 self.replace_current_word_in_buffer(command, select_dot_and_scroll=True)
 
         self.deactivate()
 
-    def _selected_begin_environment_name(self):
-        r'''返回当前选中项的环境名（command 形如 \begin{figure}），否则 None。
+    def _selected_begin_environment(self):
+        r'''返回当前选中项的环境补全规格，否则 None。
 
-        用于 tab()/submit() 在「名字已输完、与缓冲区完全匹配」的提前返回
-        分支里仍把环境名同步到已自动补的 \end{}（issue #5）。
+        规格是 ``parse_environment_command`` 的 ``(名, 参数串, 正文前缀)``：
+        静态提案自带参数（``\begin{array}[•]{•}``）与列表环境的 ``\item``，
+        重建模板时必须沿用它们，否则弹窗显示 ``[pos]{cols}``、插入却是
+        ``{•}``，用户选中的东西被悄悄丢掉。
         '''
         if not self.items or self.selected_item_index is None:
             return None
@@ -622,9 +621,10 @@ class Autocomplete(object):
         # 用户片段（触发词）不是环境项，不能按 \begin{} 改写缓冲区。
         if item.get('is_snippet'):
             return None
-        return environment_name_from_command(item['command'])
+        return parse_environment_command(item['command'])
 
-    def _complete_begin_environment(self, end_name):
+    def _complete_begin_environment(self, end_name, arguments=None,
+                                    body_prefix=''):
         r'''把当前 \begin{...}（或普通单词前缀）补成完整环境模板。
 
         环境名、必填参数、正文占位符与配对 \end 一次性写好，再交给
@@ -638,10 +638,16 @@ class Autocomplete(object):
         - 手写的 \begin{...}（可紧邻同名 \end，中间只有空白）：换成模板，
           \end 随之重写，不重复插入。
         - 名字没闭合 / 只是普通单词前缀（手动补全输入 beg）：换到光标处。
+
+        ``arguments``/``body_prefix`` 来自被接受的提案（``\begin{array}[•]{•}``
+        的 ``[•]{•}``、``\begin{enumerate}\item`` 的 ``\item``）。缓冲区里已经
+        填了实参（``{cc}``、``[htbp]``）时以用户内容为准，提案参数只在仍是
+        ``•``/空括号时替换。
         '''
         begin_offset = self.current_word_offset
         if begin_offset is None:
             return False
+        arguments = arguments or None
         source_buffer = self.source_buffer
         cursor_offset = source_buffer.get_iter_at_mark(
             source_buffer.get_insert()).get_offset()
@@ -655,8 +661,14 @@ class Autocomplete(object):
                 text_after_begin = source_buffer.get_text(
                     source_buffer.get_iter_at_offset(close_offset),
                     source_buffer.get_end_iter(), False)
+                existing_arguments = leading_arguments(text_after_begin)
+                if arguments_have_content(existing_arguments):
+                    arguments = existing_arguments
                 tail_match = match_environment_tail(text_after_begin)
                 if tail_match is not None:
+                    if (not body_prefix and
+                            '\\item' in text_after_begin[:tail_match.end()]):
+                        body_prefix = '\\item'
                     region_end = close_offset + tail_match.end()
                 else:
                     # 只认紧邻（中间仅空白）且名字相容的 \end{...}：避免把
@@ -668,7 +680,9 @@ class Autocomplete(object):
                             closed.group(0)[7:-1], manual_end.group(1))):
                         region_end = close_offset + manual_end.end()
                     else:
-                        region_end = close_offset
+                        # 已填的参数属于替换范围，否则会留在新模板后面变成
+                        # 第二份参数（\begin{array}{•}...{cc}）。
+                        region_end = close_offset + len(existing_arguments)
             else:
                 unclosed = re.match(r'\\begin\{[A-Za-z0-9*]*', line_after)
                 region_end = begin_offset + (
@@ -680,7 +694,8 @@ class Autocomplete(object):
         # 先把光标停在区间末端，未闭合名字与手写尾部才能一起换掉。
         self.move_cursor_to_offset(region_end)
         self.document.insert_template_text(
-            get_environment_source(end_name), start_offset=begin_offset)
+            get_environment_source(end_name, arguments, body_prefix),
+            start_offset=begin_offset)
         return True
 
     @staticmethod

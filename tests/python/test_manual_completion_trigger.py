@@ -437,6 +437,70 @@ class EnvironmentTabAcceptTest(unittest.TestCase):
         self.assertEqual(
             buffer.get_iter_at_mark(buffer.get_insert()).get_offset(), len(text))
 
+    def test_optional_argument_of_the_accepted_proposal_is_inserted(self):
+        r'''弹窗显示 \begin{array}[pos]{cols}，插入却只有 {cols}（截图问题）。'''
+        ac, buffer = self._ready('\\begin{arra', 11, '\\begin{arra',
+                                 ['\\begin{array}[•]{•}'])
+
+        ac.submit()
+
+        text = buffer_text(buffer)
+        self.assertEqual(text, '\\begin{array}[•]{•}\n\t•\n\\end{array}')
+        # 第一个停靠点是可选参数 [•]（\begin{array} 占 13 字符），不是列格式。
+        bounds = buffer.get_selection_bounds()
+        self.assertEqual((bounds[0].get_offset(), bounds[1].get_offset()),
+                         (14, 15))
+
+    def test_every_argument_group_of_the_proposal_is_kept(self):
+        ac, buffer = self._ready('\\begin{mini', 11, '\\begin{mini',
+                                 ['\\begin{minipage}[•][•]{•}'])
+
+        ac.submit()
+
+        self.assertEqual(
+            buffer_text(buffer),
+            '\\begin{minipage}[•][•]{•}\n\t•\n\\end{minipage}')
+
+    def test_list_proposal_gets_exactly_one_item(self):
+        r'''\begin{enumerate}\item 的正文前缀与默认 \item 不能叠加。'''
+        ac, buffer = self._ready('\\begin{enum', 11, '\\begin{enum',
+                                 ['\\begin{enumerate}\\item'])
+
+        ac.submit()
+
+        self.assertEqual(buffer_text(buffer),
+                         '\\begin{enumerate}\n\t\\item •\n\\end{enumerate}')
+
+    def test_bare_proposal_still_gets_the_required_argument(self):
+        r'''环境列表项只有 \begin{tabular}，必填参数表要补上 {•}。'''
+        ac, buffer = self._ready('\\begin{tabu', 11, '\\begin{tabu',
+                                 ['\\begin{tabular}'])
+
+        ac.submit()
+
+        self.assertEqual(buffer_text(buffer),
+                         '\\begin{tabular}{•}\n\t•\n\\end{tabular}')
+
+    def test_typed_arguments_survive_accepting_a_placeholdered_proposal(self):
+        r'''用户已写 {cc}，补全不能把它换回 •。'''
+        ac, buffer = self._ready('\\begin{array}{cc}', 18, '\\begin{array}',
+                                 ['\\begin{array}[•]{•}'])
+
+        ac.submit()
+
+        self.assertEqual(buffer_text(buffer),
+                         '\\begin{array}{cc}\n\t•\n\\end{array}')
+
+    def test_match_path_also_keeps_typed_arguments(self):
+        r'''缓冲区已带实参且与提案匹配（走 _selected_begin_environment）时同理。'''
+        ac, buffer = self._ready('\\begin{array}[t]{cc}', 21, '\\begin{array}',
+                                 ['\\begin{array}[•]{•}'])
+
+        ac.submit()
+
+        self.assertEqual(buffer_text(buffer),
+                         '\\begin{array}[t]{cc}\n\t•\n\\end{array}')
+
 
 class EnvironmentOnOpenTabstopsTest(unittest.TestCase):
     r'''手动打字的路径：输入 \begin{ 自动补出的尾巴同样要有 Tab 序列。

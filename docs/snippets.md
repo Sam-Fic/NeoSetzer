@@ -129,7 +129,12 @@ Insert 菜单、`<Alt><Shift>F`（`\frac{•}{•}`）、`<Alt><Shift>L/R`（`\l
 
 打字补出配对 `\end` 的那条路径（`bracket_completion.complete_environment_on_open`）也走同一张模板：`\begin{` 触发时插入 `{}` + 正文 `•` + `\end{}`，并以 `activate_session=False` 建 session —— 首个停靠点不抢光标，光标留在 `{}` 里等环境名，第一次 Tab 落到正文，第二次 Tab 越过 `\end{名}`。`•` 同时是结构标记（`_ENVIRONMENT_TAIL_RE` 靠它认出自动尾巴），所以模板文本里照旧保留它，session 只是额外给这个位置挂了 mark。
 
-只插入**必填**参数，关键字记在 `environment_templates._ENVIRONMENT_ARGUMENTS`：`array`/`tabular`/`longtable`/`minipage`/`thebibliography`/`column` 的 `{•}`，`tabularx`/`tabular*`/`tabulary`/`wrapfigure` 的 `{•}{•}`，`alignat` 的 `{•}`。可选参数（`figure` 的 `[htbp]`、`minipage` 的 `[pos]`）故意不插：跳过时会在正文里留一个 `•` 或一个空 `[]`，用户还得手删，比不插更烦。要加环境只改那张表，尾部识别（`_ENVIRONMENT_TAIL_RE`）已经允许参数组出现在 `•` 之前。
+参数来自两方面，按优先级取：
+
+1. **被接受的提案自身带的参数串**（`environment_templates.parse_environment_command`）。静态命令库里有 `\begin{array}[•]{•}`、`\begin{minipage}[•][•]{•}`、`\begin{table}[•]`、`\begin{enumerate}\item` 这些带参变体，弹窗里 `•` 显示为 `pos`/`cols` 之类的名字。用户点的是哪一条，插入的就是哪一条的参数——否则弹窗写着 `[pos]{cols}`、插进去只有 `{cols}`，选中的东西被悄悄丢掉。`\item` 这类正文前缀同样带过来，且不会和 `enumerate` 的默认 `\item` 叠加。
+2. **必填参数表**（`_ENVIRONMENT_ARGUMENTS`），仅在提案本身没写参数时兜底（环境名列表里的裸 `\begin{array}`）。`array`/`tabular`/`longtable`/`minipage`/`thebibliography`/`column` 的 `{•}`，`tabularx`/`tabular*`/`tabulary`/`wrapfigure` 的 `{•}{•}`，`alignat` 的 `{•}`。
+
+缓冲区里已经填了实参（`{cc}`、`[t]`）时以用户内容为准：补全只在参数仍是 `•`/空括号时替换。要加环境只改那张表，尾部识别（`_ENVIRONMENT_TAIL_RE`）已经允许参数组出现在 `•` 之前。
 
 遗留：自动补全弹窗展开的**普通命令**提案（`\frac{•}{•}`、`\section{•}` 等）仍走旧的 `select_first_dot_around_cursor` / `select_next_placeholder`（光标前向 5 行内盲搜 `•`），只保证「第一个 `•` 被选中」，没有完整 Tab 序列。那条路径的 `•` 没有结构语义，换过去的唯一前提是候选文本本身就够干净；改动面比环境大，未纳入本次。
 
