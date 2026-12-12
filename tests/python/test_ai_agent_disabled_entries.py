@@ -367,22 +367,25 @@ class AiShortcutAccelTest(unittest.TestCase):
             SHORTCUT_ACCELS_SRC, 'ShortcutAccels', 'load_shortcuts',
             {'SETTINGS_KEY_TO_ACTION': self.MAPPING,
              'ACTION_ALIASES': {},
-             'FIXED_ACCELS': {},
-             'AI_ACCEL_ACTIONS': frozenset({
-                 'win.ai-add-annotation', 'win.ai-send-selection'}),
-             'is_ai_agent_enabled': is_ai_agent_enabled})
+             'FIXED_ACCELS': {}})
         obj = SimpleNamespace(
             settings=ShortcutFakeSettings(enabled, self.SHORTCUTS),
             app=mock.Mock())
         fn(obj)
         return obj
 
-    def test_ai_accels_unbound_when_disabled(self):
+    def test_ai_accels_stay_bound_when_disabled(self):
+        '''AI 关闭时不再解绑这两个 accel。
+
+        解绑/重绑会让 GTK 在切换那一刻重建整窗快捷键分派（16000+ 控件实测约
+        2 秒），所以改成始终注册、靠动作的 enabled 状态挡住行为。回归防护：
+        这里断言关闭状态下依旧是 settings 里的绑定值。
+        '''
         obj = self._load(False)
         obj.app.set_accels_for_action.assert_any_call(
-            'win.ai-add-annotation', [])
+            'win.ai-add-annotation', ['<Control><Alt>a'])
         obj.app.set_accels_for_action.assert_any_call(
-            'win.ai-send-selection', [])
+            'win.ai-send-selection', ['<Control><Alt>Return'])
         obj.app.set_accels_for_action.assert_any_call('win.save', ['<Control>s'])
 
     def test_ai_accels_restored_when_enabled(self):

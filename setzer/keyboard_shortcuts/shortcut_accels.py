@@ -46,7 +46,6 @@ import gi
 gi.require_version('Gtk', '4.0')
 from gi.repository import Gtk, Gio
 
-from setzer.ai_fix.availability import is_ai_agent_enabled
 from setzer.app.service_locator import ServiceLocator
 from setzer.helpers import animation_prefs
 from setzer.keyboard_shortcuts.shortcut_controller import ShortcutController
@@ -129,12 +128,20 @@ ACTION_ALIASES = {
     'win.zoom-out': ['<Control>KP_Subtract'],
 }
 
-# AI 总开关关闭时解绑的 accel：只清 application accel，settings 里的绑定值
-# 原样保留，重新开启时按原映射恢复。
-AI_ACCEL_ACTIONS = frozenset({
-    'win.ai-add-annotation',
-    'win.ai-send-selection',
-})
+# 说明：AI 总开关（preferences/ai_fix_enabled）**不参与** accel 注册。
+#
+# 早期实现是「关闭时把 win.ai-add-annotation / win.ai-send-selection 的 accel 显式
+# 设空，重新开启时按 settings 恢复」，目的是让关闭 AI 后那两个组合键不再被应用
+# 吃掉。实测这条路径的代价高得离谱：对已注册的动作再 set_accels_for_action 一次，
+# 哪怕只是把同一条 accel 重写成另一种修饰键顺序，GTK 也要在主线程重建窗口的整
+# 套快捷键分派——本机（16000+ 控件、示例文档、偏好设置对话框打开）实测 2.0 秒，
+# 表现就是「拨一下 AI 开关，界面僵住两秒」。而且这笔开销与改几条无关，只要一次
+# 真实变更就付一次，去重也降不下来（只改 2 条和改 48 条一样是 2 秒）。
+#
+# 权衡后改为：两条 AI accel 始终注册，关闭 AI 时靠动作本身的 enabled 状态挡住
+# 行为。副作用仅是关闭期间这两个组合键仍被应用消费（与 app 内其它「动作被禁用但
+# accel 仍在」的键一致，例如未打开文档时的 Ctrl+S）。这样开关切换不再触碰 accel
+# 表，GTK 侧零重建。
 
 # 不属于任何 settings 键的固定加速器。当前为空：win.go-to-line 的 Ctrl+L 已提升
 # 为可配置键（见 SETTINGS_KEY_TO_ACTION）。保留本表与读取它的兜底分支
@@ -207,33 +214,47 @@ class ShortcutAccels(object):
         '''把 settings 里的全部窗口级键（含别名）注册为 application accel。
 
         空键（如 show_about_dialog 默认未绑定）会清空该动作的 accel 数组，
-        表示「未分配」。'''
+        表示「未分配」。
+
+        写入前与上一次已注册的值比对，只提交真正变化的动作：GTK 每收到一次
+        accel 变更，就要在主线程里重建窗口的快捷键分派（实测一次约 2 秒，见
+        文件里关于「AI 总开关不参与 accel 注册」的说明）。而 load_shortcuts 是一次全量
+        重注册，任何一次设置变更都会把几十项原样重发一遍。
+        '''
         shortcuts = self.settings.get_value('keyboard_shortcuts', None)
         if shortcuts is None:
             shortcuts = self.settings.defaults['keyboard_shortcuts']
 
-        ai_enabled = is_ai_agent_enabled(self.settings)
+        applied = getattr(self, '_applied_accels', None)
+        if applied is None:
+            applied = self._applied_accels = {}
+
+        def register(detailed_action, accels):
+            if applied.get(detailed_action) == accels:
+                return
+            applied[detailed_action] = accels
+            self.app.set_accels_for_action(detailed_action, accels)
+
         for settings_key, detailed_action in SETTINGS_KEY_TO_ACTION.items():
-            if not ai_enabled and detailed_action in AI_ACCEL_ACTIONS:
-                # 显式设空：只跳过会把上一轮注册的 accel 留在 app 上继续吞键。
-                self.app.set_accels_for_action(detailed_action, [])
-                continue
             trigger = shortcuts.get(settings_key, '')
             accels = [trigger] if trigger else []
             accels += ACTION_ALIASES.get(detailed_action, [])
-            self.app.set_accels_for_action(detailed_action, accels)
+            register(detailed_action, accels)
 
         for detailed_action, accels in FIXED_ACCELS.items():
             if detailed_action in SETTINGS_KEY_TO_ACTION.values():
                 continue
-            self.app.set_accels_for_action(detailed_action, list(accels))
+            register(detailed_action, list(accels))
 
     def on_settings_changed(self, settings, parameter):
         section, item, _value = parameter
         if section == 'keyboard_shortcuts':
             self.load_shortcuts()
-        elif section == 'preferences' and item in ('ai_fix_enabled', None):
-            # None = 整表重置；关闭时解绑、开启时恢复 AI 动作的 accel。
+        elif section == 'preferences' and item is None:
+            # None = 整表重置（导入设置 / Reset all preferences）。
+            # ai_fix_enabled 不在此列：AI 总开关不影响 accel 注册，见文件里
+            # 「AI 总开关不参与 accel 注册」的说明——以前这里会触发全量重注册，正是
+            # 「拨一下 AI 开关卡两秒」的来源。
             self.load_shortcuts()
 
     # ---- 仅快捷键使用的动作回调（迁自 ShortcutControllerApp） ----
