@@ -166,7 +166,7 @@ class BuildLogPanelView(Gtk.Box):
         # Filter 按钮 + 手动 Popover：Gtk.MenuButton 在底部面板/弹窗里偶现
         # 无法二次点击关闭，沿用旧实现的手动 popup/popdown。
         self.filter_button = Gtk.ToggleButton()
-        self.filter_button.set_child(Gtk.Image(icon_name='edit-select-all-symbolic'))
+        self.filter_button.set_child(Gtk.Image(icon_name='filter-symbolic'))
         self.filter_button.add_css_class('flat')
         self.filter_button.set_tooltip_text(_('Filter Log Entries'))
         a11y.label_widget(self.filter_button, _('Filter Log Entries'))
