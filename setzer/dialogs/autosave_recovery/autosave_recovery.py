@@ -16,6 +16,7 @@
 # along with this program. If not, see <http://www.gnu.org/licenses/>
 
 import os
+import sys
 
 from gi.repository import GLib
 
@@ -129,7 +130,7 @@ class AutosaveRecoveryDialog(object):
             try:
                 self.autosave.discard_recovery(self.manifest)
             except Exception as error:
-                print(f'Warning: autosave.discard_recovery() failed during recovery discard: {error}')
+                print(f'Warning: autosave.discard_recovery() failed during recovery discard: {error}', file=sys.stderr)
         else:
             # Cancel：保留文件和 manifest，下次启动再询问；本次正常退出
             # 也不能把用户选择“稍后处理”的条目清掉。
@@ -239,7 +240,7 @@ class AutosaveRecoveryDialog(object):
                 # 保留条目，且不能让单个坏文件中断其余文档的恢复。
                 self.autosave.defer_recovery({temp_path: info})
                 if not isinstance(error, OSError):
-                    print(f'Warning: could not read autosave entry {temp_path}: {error}')
+                    print(f'Warning: could not read autosave entry {temp_path}: {error}', file=sys.stderr)
                 continue
 
             try:
@@ -290,7 +291,7 @@ class AutosaveRecoveryDialog(object):
             except Exception as error:
                 # 单个文档创建/恢复失败不能中断其余条目，也不能清掉该备份。
                 self.autosave.defer_recovery({temp_path: info})
-                print(f'Warning: could not restore autosave entry {temp_path}: {error}')
+                print(f'Warning: could not restore autosave entry {temp_path}: {error}', file=sys.stderr)
                 continue
 
         # 列表按时间倒序，切换到本次恢复的最新文档，不要误选无关标签。

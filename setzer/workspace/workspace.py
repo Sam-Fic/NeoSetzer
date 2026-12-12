@@ -21,6 +21,7 @@ gi.require_version('Adw', '1')
 from gi.repository import GLib, Adw
 import os
 import os.path
+import sys
 import threading
 import time
 import uuid
@@ -495,14 +496,14 @@ class Workspace(Observable):
         try:
             document.controller.shutdown()
         except Exception as e:
-            print(f'Warning: document.controller.shutdown() failed: {e}')
+            print(f'Warning: document.controller.shutdown() failed: {e}', file=sys.stderr)
 
         # 断开 settings / style_manager 单例信号连接 + 取消挂起的
         # _init_deferred_features idle 回调。详见 Document.shutdown 文档。
         try:
             document.shutdown()
         except Exception as e:
-            print(f'Warning: document.shutdown() failed: {e}')
+            print(f'Warning: document.shutdown() failed: {e}', file=sys.stderr)
 
         self.open_documents.remove(document)
         is_buildable = getattr(document, 'is_buildable_document', None)
@@ -520,13 +521,13 @@ class Workspace(Observable):
                 try:
                     doc_build_system.shutdown()
                 except Exception as e:
-                    print(f'Warning: document.build_system.shutdown() failed: {e}')
+                    print(f'Warning: document.build_system.shutdown() failed: {e}', file=sys.stderr)
             doc_preview = getattr(document, 'preview', None)
             if doc_preview is not None:
                 try:
                     doc_preview.page_renderer.shutdown()
                 except Exception as e:
-                    print(f'Warning: document.preview.page_renderer.shutdown() failed: {e}')
+                    print(f'Warning: document.preview.page_renderer.shutdown() failed: {e}', file=sys.stderr)
         self._document_mru = [d for d in self._document_mru if d is not document]
         if getattr(self, '_document_switch_cycling', False):
             self.confirm_document_switch()
@@ -609,14 +610,14 @@ class Workspace(Observable):
             except (KeyError, TypeError, ValueError, AttributeError) as e:
                 # 收窄捕获范围：状态文件字段缺失/类型异常不应中断挂接流程，
                 # 也不应吞掉编程错误（如 NameError）。
-                print(f'Warning: could not apply pending latex state: {e}')
+                print(f'Warning: could not apply pending latex state: {e}', file=sys.stderr)
 
         # Diff 基线：会话恢复时文档是轻量构造的（没有 build_system），
         # 基线先寄存在文档上；工具链就绪这一刻才装得上。
         try:
             DocumentSettings.apply_pending_diff_baseline(document)
         except (KeyError, TypeError, ValueError, AttributeError) as e:
-            print(f'Warning: could not apply pending diff baseline: {e}')
+            print(f'Warning: could not apply pending diff baseline: {e}', file=sys.stderr)
 
         if document in self.open_documents:
             self.add_change_code('latex_toolchain_ready', document)
@@ -1082,7 +1083,7 @@ class Workspace(Observable):
             atomic_write_text(path, content)
             return True
         except Exception as e:
-            print(f'Warning: could not save untitled content: {e}')
+            print(f'Warning: could not save untitled content: {e}', file=sys.stderr)
             return False
 
     def _load_untitled_content(self, untitled_id):
@@ -1094,7 +1095,7 @@ class Workspace(Observable):
             with open(path, 'r', encoding='utf-8') as f:
                 return f.read()
         except Exception as e:
-            print(f'Warning: could not load untitled content: {e}')
+            print(f'Warning: could not load untitled content: {e}', file=sys.stderr)
             return None
 
     def _cleanup_untitled_content(self, document):
@@ -1106,7 +1107,7 @@ class Workspace(Observable):
                 if os.path.isfile(path):
                     os.remove(path)
             except Exception as e:
-                print(f'Warning: could not remove untitled content: {e}')
+                print(f'Warning: could not remove untitled content: {e}', file=sys.stderr)
 
     def load_documents_from_session_file_with_spinner(self, filename):
         '''用户触发的 .stzs 会话文件打开：先显示 spinner，延迟约一帧再实际加载

@@ -24,6 +24,7 @@ KeyError。因此每个用例在 setUp 用 make_glib_stub() 构建独立桩实�
 
 import ast
 from pathlib import Path
+import sys
 import unittest
 from unittest.mock import Mock, patch
 import uuid
@@ -56,7 +57,11 @@ def _workspace_members(*names):
     if missing:
         raise AssertionError('Workspace methods missing from production source: ' + repr(missing))
     module = ast.Module(body=selected, type_ignores=[])
-    namespace = {'GLib': None}
+    namespace = {'GLib': None,
+                 # 抽取出的方法以这个字典为 __globals__，生产代码里引用的
+                 # 每个模块级名字都得在这里备一份，否则运行到那行就是
+                 # NameError（诊断 print 的 file=sys.stderr 就撞过这个坑）。
+                 'sys': sys}
     exec(compile(ast.fix_missing_locations(module), str(WORKSPACE_SOURCE), 'exec'), namespace)
     return {name: namespace[name] for name in names}, namespace
 

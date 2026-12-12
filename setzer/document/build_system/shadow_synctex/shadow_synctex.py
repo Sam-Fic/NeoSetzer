@@ -44,6 +44,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import traceback
@@ -365,7 +366,7 @@ class ShadowSynctexRunner:
         except Exception:
             # 影子旁路绝不影响主构建链：异常只记录，本轮放弃。
             print('NeoSetzer: shadow synctex worker raised ({}):'.format(
-                self.tex_filename))
+                self.tex_filename), file=sys.stderr)
             traceback.print_exc()
         finally:
             with self._lock:

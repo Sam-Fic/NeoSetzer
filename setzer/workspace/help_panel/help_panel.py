@@ -32,6 +32,7 @@ except (ValueError, ImportError):
     HAS_WEBKIT = False
 
 import os.path
+import sys
 import pickle
 import json
 from string import Template
@@ -149,7 +150,7 @@ class HelpPanel(Observable):
                         AttributeError, ValueError) as e:
                     # 索引文件损坏或 Python 版本不兼容时不应让应用崩溃。
                     # 回退到空索引：用户仍可浏览帮助页面，仅搜索功能不可用。
-                    print(f'Warning: failed to load help search index: {e}')
+                    print(f'Warning: failed to load help search index: {e}', file=sys.stderr)
                     self.search_index = []
             # 构建模糊搜索用的 trigram 索引（纯逻辑见 help_search.py）。
             # 与 search_index 同生命周期，首次搜索时随索引一起懒加载。

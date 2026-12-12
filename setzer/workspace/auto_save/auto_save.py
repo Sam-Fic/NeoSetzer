@@ -36,6 +36,7 @@ import hashlib
 import json
 import os
 import os.path
+import sys
 import time
 import uuid
 
@@ -473,7 +474,7 @@ class AutoSave(object):
                 try:
                     self.write_temp_file(document)
                 except Exception as error:
-                    print(f'Warning: could not refresh autosave on exit: {error}')
+                    print(f'Warning: could not refresh autosave on exit: {error}', file=sys.stderr)
 
         # deferred 可能属于尚未处理的旧恢复条目；即使当前文档也有修改，
         # 上面的刷新已先保护最新正文，这里仍不能清空其余保留条目。
