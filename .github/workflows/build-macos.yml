@@ -220,8 +220,13 @@ jobs:
           test -f "$APP/Contents/Frameworks/libgtksourceview-5.0.dylib"
           test -f "$APP/Contents/Frameworks/libpoppler-glib.8.dylib"
           # 语言定义缺失时编辑器会静默退回纯文本高亮，必须在打包期挡住。
-          test -f "$APP/Contents/Resources/share/gtksourceview-5/language-specs/latex.lang"
-          test -d "$APP/Contents/Resources/share/gtksourceview-5/styles"
+          # GtkSourceView 5.x 已把内置语言定义与配色编译进 dylib 的 GResource，
+          # Homebrew 的 share/gtksourceview-5 下只剩 .rng/.dtd 校验 schema，一个
+          # .lang 文件都没有；应用真正加载的是自带的 data/resources（装到
+          # share/Setzer/resources），由 service_locator 注册为 LanguageManager
+          # 与 StyleSchemeManager 的搜索路径，所以要查包内自带的那一份。
+          test -f "$APP/Contents/Resources/share/Setzer/resources/language-specs/latex.lang"
+          test -f "$APP/Contents/Resources/share/Setzer/resources/themes/default.xml"
           # 清掉 DYLD 搜索路径，确保解析的是包内副本而不是构建机上的 Homebrew。
           env -u DYLD_LIBRARY_PATH -u DYLD_FALLBACK_LIBRARY_PATH \
             python3 - "$APP" <<'PY'
@@ -272,7 +277,7 @@ jobs:
           grep -q 'NeoSetzer.app/Contents/Resources/share/Setzer/resources' package-contents.txt
           grep -q 'NeoSetzer.app/Contents/Frameworks/libgtksourceview-5.0.dylib' package-contents.txt
           grep -q 'NeoSetzer.app/Contents/Frameworks/libpoppler-glib.8.dylib' package-contents.txt
-          grep -q 'NeoSetzer.app/Contents/Resources/share/gtksourceview-5/language-specs/latex.lang' package-contents.txt
+          grep -q 'NeoSetzer.app/Contents/Resources/share/Setzer/resources/language-specs/latex.lang' package-contents.txt
           grep -q 'NeoSetzer.app/Contents/Resources/NeoSetzer.icns' package-contents.txt
           grep -q 'NeoSetzer.app/Contents/Resources/share/icons/hicolor/scalable/apps/io.github.sam_fic.NeoSetzer.svg' package-contents.txt
           grep -q 'NeoSetzer.app/Contents/Resources/share/icons/Adwaita/index.theme' package-contents.txt

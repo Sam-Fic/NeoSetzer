@@ -85,10 +85,26 @@ class TestWorkflowBundlesGtkSourceView(unittest.TestCase):
                        '--add-binary "$POPPLER_LIB:."',
                        '--add-data "$GTV_DATA:share/gtksourceview-5"',
                        'libgtksourceview-5.0.dylib',
-                       'libpoppler-glib.8.dylib',
-                       'language-specs/latex.lang']:
+                       'libpoppler-glib.8.dylib']:
             with self.subTest(needle=needle):
                 self.assertIn(needle, self.body)
+
+    def test_bundled_language_definitions_are_checked(self):
+        '''语言定义要查应用自带的那份，不能查 Homebrew 目录。
+
+        GtkSourceView 5.x 把内置语言定义与配色编译进 dylib 的 GResource，
+        Homebrew 的 `share/gtksourceview-5` 下只剩 `.rng`/`.dtd` 校验 schema，
+        一个 `.lang` 都没有。应用真正加载的是自带的 `data/resources`（装到
+        `share/Setzer/resources`），由 `service_locator` 注册为搜索路径。
+        按旧假设写 `share/gtksourceview-5/language-specs/latex.lang` 会让打包
+        步骤在 PyInstaller 成功后静默 `exit 1`（日志里没有额外输出）。
+        '''
+        self.assertIn(
+            'share/Setzer/resources/language-specs/latex.lang', self.body)
+        self.assertIn('share/Setzer/resources/themes/default.xml', self.body)
+        self.assertNotIn(
+            'share/gtksourceview-5/language-specs/latex.lang', self.body)
+        self.assertNotIn('share/gtksourceview-5/styles', self.body)
 
     def test_typelib_gate_runs_after_build_and_before_signing(self):
         build = self.body.index('python3 -m PyInstaller')

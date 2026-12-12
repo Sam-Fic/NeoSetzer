@@ -36,7 +36,8 @@ macOS 包不单独创建 Release。请遵循 [Debian 发布流程](debian.md#正
 | Python site-packages 与 NumPy | 保证应用和预览模块的启动依赖完整。 |
 | `Contents/Frameworks/libgtksourceview-5.0.dylib` | GtkSourceView 运行库（经 typelib 延迟加载，PyInstaller 看不到）。 |
 | `Contents/Frameworks/libpoppler-glib.8.dylib` | Poppler GLib 绑定，PDF 预览同样经 typelib 延迟加载。 |
-| `share/gtksourceview-5/` | GtkSourceView 语言定义（`latex.lang` 等）与配色样式。 |
+| `share/Setzer/resources/` | 应用自带的语言定义（`latex.lang` 等）与配色样式，由 `service_locator` 注册为搜索路径。 |
+| `share/gtksourceview-5/` | GtkSourceView 的语言定义校验 schema（`.rng`/`.dtd`）与字体；语言定义与配色本身编译在 dylib 的 GResource 里。 |
 | 包内每个 Mach-O 都带签名 | 漏签的包在用户侧报「已损坏，无法打开」，且无法绕过；见「签名」一节。 |
 
 ## GtkSourceView / Poppler 与 typelib 校验
@@ -48,8 +49,8 @@ macOS 包不单独创建 Release。请遵循 [Debian 发布流程](debian.md#正
 退出（issue #17 正是前者）。
 
 打包脚本因此用 PyInstaller 的 `--add-binary` 显式加入两个 dylib（它会接着递归
-收集依赖并改写成包内 `@rpath`），用 `--add-data` 补 `share/gtksourceview-5`，
-然后在签名前做两层检查：
+收集依赖并改写成包内 `@rpath`），用 `--add-data` 补 `share/gtksourceview-5`
+的语言定义校验 schema 与字体，然后在签名前做两层检查：
 
 1. 清空 `DYLD_*` 搜索路径后 `ctypes.CDLL` 真正加载这两个 dylib，并调用
    `gtk_source_get_major_version()`——只查文件存在挡不住依赖缺失，也挡不住
