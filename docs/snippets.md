@@ -132,7 +132,14 @@ Insert 菜单、`<Alt><Shift>F`（`\frac{•}{•}`）、`<Alt><Shift>L/R`（`\l
 参数来自两方面，按优先级取：
 
 1. **被接受的提案自身带的参数串**（`environment_templates.parse_environment_command`）。静态命令库里有 `\begin{array}[•]{•}`、`\begin{minipage}[•][•]{•}`、`\begin{table}[•]`、`\begin{enumerate}\item` 这些带参变体，弹窗里 `•` 显示为 `pos`/`cols` 之类的名字。用户点的是哪一条，插入的就是哪一条的参数——否则弹窗写着 `[pos]{cols}`、插进去只有 `{cols}`，选中的东西被悄悄丢掉。`\item` 这类正文前缀同样带过来，且不会和 `enumerate` 的默认 `\item` 叠加。
+
+参数组的**形状**不止 `[...]` 与 `{...}`：静态库还用 beamer 的 overlay 说明 `<2->` 和 `picture` 的 `(w,h)`。`_ARGUMENT_GROUP` 把这四种都算参数；漏掉一种，提案里的参数就会被当成正文前缀塞进正文行，得到 `\begin{picture}\n\t(•,•) •\n\end{picture}` 这种编不过的源码（`_ENVIRONMENT_TAIL_RE` 同步支持四种，否则带这类参数的自动尾巴认不出来，接受提案时会再插一份 `\end`）。
+
 2. **必填参数表**（`_ENVIRONMENT_ARGUMENTS`），仅在提案本身没写参数时兜底（环境名列表里的裸 `\begin{array}`）。`array`/`tabular`/`longtable`/`minipage`/`thebibliography`/`column` 的 `{•}`，`tabularx`/`tabular*`/`tabulary`/`wrapfigure` 的 `{•}{•}`，`alignat` 的 `{•}`。
+
+列表环境（`enumerate`/`itemize`/`description`）的正文默认带 `\item `：没有它，插入的模板填完就编译失败（"perhaps a missing \item"）；右键菜单「Wrap in Environment」的三条列表模板同样在 `before` 末尾补了 `\item `。
+
+打字路径也补齐了：`\begin{` 自动补出的尾巴在环境名敲成列表环境之后，由 `bracket_completion._ensure_list_item` 从 `\begin` 起整段重写（换成带 `\item` 的正文并新建 session）。之所以连 `\begin{名}` 一起重写而不是只改尾巴，是因为 `SnippetSession` 只在自己区间包含光标时存活，而这时光标还在环境名里——只替换尾巴会让 session 立刻结束，Tab 退回旧的 `•` 盲搜。`\begin{名}` 重写后逐字节相同，光标与括号上的 completion mark 都不受影响。
 
 缓冲区里已经填了实参（`{cc}`、`[t]`）时以用户内容为准：补全只在参数仍是 `•`/空括号时替换。要加环境只改那张表，尾部识别（`_ENVIRONMENT_TAIL_RE`）已经允许参数组出现在 `•` 之前。
 

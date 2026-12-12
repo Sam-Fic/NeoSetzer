@@ -7,7 +7,7 @@ from setzer.document.autocomplete.environment_templates import (
     begin_argument, environment_name_from_command,
     get_environment_arguments, get_environment_completion_tail,
     get_environment_source, match_environment_tail,
-    normalize_environment_name)
+    normalize_environment_name, parse_environment_command)
 
 
 class EnvironmentTemplatesTest(unittest.TestCase):
@@ -87,6 +87,11 @@ class EnvironmentArgumentsTest(unittest.TestCase):
         self.assertEqual(get_environment_arguments('tabular'), '{•}')
         self.assertEqual(get_environment_arguments('thebibliography'), '{•}')
 
+    def test_arguments_without_a_static_proposal_are_covered_too(self):
+        # letter / subfigure 在静态库里没有带参变体，靠这张表补必填参数。
+        self.assertEqual(get_environment_arguments('letter'), '{•}')
+        self.assertEqual(get_environment_arguments('subfigure'), '{•}')
+
     def test_two_required_arguments_keep_their_order(self):
         # tabularx / tabular* / tabulary：{宽度}{列格式}；wrapfigure：{位置}{宽度}
         for name in ('tabularx', 'tabular*', 'tabulary', 'wrapfigure'):
@@ -104,9 +109,53 @@ class EnvironmentArgumentsTest(unittest.TestCase):
         self.assertEqual(get_environment_source('enumerate'),
                          '\\begin{enumerate}\n\t\\item •\n\\end{enumerate}')
 
+    def test_every_list_environment_gets_an_item(self):
+        r'''itemize / description 同样不能没有 \item，否则直接编译失败。'''
+        for name in ('itemize', 'description'):
+            self.assertEqual(
+                get_environment_source(name),
+                '\\begin{' + name + '}\n\t\\item •\n\\end{' + name + '}',
+            )
+
     def test_generic_template_has_no_arguments(self):
         self.assertEqual(get_environment_source('•'),
                          '\\begin{•}\n\t•\n\\end{•}')
+
+
+class EnvironmentCommandParseTest(unittest.TestCase):
+    r'''parse_environment_command：把静态提案拆成 (名, 参数串, 正文前缀)。
+
+    参数组不止 ``[]`` 与 ``{}``。静态库里 beamer 的 overlay 用 ``<2->``、
+    picture 用 ``(w,h)``；漏掉一种形状，提案自带的参数就会被当成正文前缀
+    塞进正文行，插入结果变成
+    ``\begin{picture}\n\t(•,•) •\n\end{picture}``，源码直接编不过。
+    '''
+
+    def test_bracket_and_brace_groups(self):
+        self.assertEqual(parse_environment_command('\\begin{array}[•]{•}'),
+                         ('array', '[•]{•}', ''))
+
+    def test_overlay_spec_is_an_argument(self):
+        self.assertEqual(parse_environment_command('\\begin{proof}<•><•>'),
+                         ('proof', '<•><•>', ''))
+
+    def test_parenthesis_arguments(self):
+        self.assertEqual(
+            parse_environment_command('\\begin{picture}(•,•)(•,•)'),
+            ('picture', '(•,•)(•,•)', ''))
+
+    def test_mixed_shapes_keep_their_order(self):
+        self.assertEqual(
+            parse_environment_command('\\begin{altenv}<•>{•}{•}{•}{•}<•>'),
+            ('altenv', '<•>{•}{•}{•}{•}<•>', ''))
+
+    def test_body_prefix_follows_the_arguments(self):
+        self.assertEqual(parse_environment_command('\\begin{itemize}[<•>]\\item'),
+                         ('itemize', '[<•>]', '\\item'))
+
+    def test_non_begin_commands_are_rejected(self):
+        self.assertIsNone(parse_environment_command('\\section{•}'))
+        self.assertIsNone(parse_environment_command('\\begin{}'))
 
 
 class EnvironmentTailMatchTest(unittest.TestCase):
@@ -150,6 +199,12 @@ class EnvironmentTailMatchTest(unittest.TestCase):
 
         self.assertEqual(match.group(2), 'tabular')
         self.assertEqual(match.end(), len('{•}\n\t•\n\\end{tabular}'))
+
+    def test_overlay_and_parenthesis_arguments_are_part_of_the_tail(self):
+        # beamer 的 <2-> 与 picture 的 (w,h) 与 {•} 一样算参数组，否则带这类
+        # 参数的自动尾巴认不出来，接受提案时会再插一份 \end。
+        self.assert_body_placeholder('<2->\n\t•\n\\end{proof}', 6)
+        self.assert_body_placeholder('(•,•)\n\t•\n\\end{picture}', 7)
 
     def test_user_written_body_is_not_a_tail(self):
         self.assertIsNone(match_environment_tail('\n\tSome text\n\\end{figure}'))

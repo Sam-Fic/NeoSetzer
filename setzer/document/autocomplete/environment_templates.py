@@ -15,7 +15,7 @@ from __future__ import annotations
 import re
 
 
-_LIST_ENVIRONMENTS = frozenset(('enumerate',))
+_LIST_ENVIRONMENTS = frozenset(('enumerate', 'itemize', 'description'))
 
 # Required argument groups, used when the accepted proposal does not spell out
 # its own arguments (the plain environment-name list).  Only arguments without
@@ -29,8 +29,10 @@ _ENVIRONMENT_ARGUMENTS = {
     'alignat*': '{•}',
     'array': '{•}',
     'column': '{•}',
+    'letter': '{•}',
     'longtable': '{•}',
     'minipage': '{•}',
+    'subfigure': '{•}',
     'tabular': '{•}',
     'tabular*': '{•}{•}',
     'tabularx': '{•}{•}',
@@ -46,13 +48,20 @@ _ENVIRONMENT_ARGUMENTS = {
 # may be spaces when tabs are converted by preferences.  Group 1 is the body
 # placeholder position, group 2 the ``\end`` environment name.
 _ENVIRONMENT_TAIL_RE = re.compile(
-    r'^(?:\[[^\]\n]*\]|\{[^{}\n]*\})*'
+    r'^(?:\[[^\]\n]*\]|\{[^{}\n]*\}|<[^<>\n]*>|\([^()\n]*\))*'
     r'[ \t]*\r?\n[ \t]*(?:\\item[ \t]+)?(•)[ \t]*\r?\n[ \t]*'
     r'\\end\{([^{}\n]*)\}')
 
-# Consecutive ``[...]`` / ``{...}`` groups right after ``\begin{name}``.
-_ARGUMENTS_RE = re.compile(r'(?:\[[^\]\n]*\]|\{[^{}\n]*\})*')
-_SINGLE_ARGUMENT_RE = re.compile(r'\[[^\]\n]*\]|\{[^{}\n]*\}')
+# Every argument group shape the static command database uses right after
+# ``\begin{name}``: ``[options]`` (tabular's [pos], beamer's [options]),
+# ``{required}``, beamer's overlay spec ``<2->`` and picture's ``(w,h)``.
+# Missing a shape is not a cosmetic issue: ``\begin{picture}(•,•)`` used to be
+# split as "name picture, no arguments, body prefix (•,•)", so the completion
+# produced ``\begin{picture}\n\t(•,•) •\n\end{picture}`` — the arguments were
+# dumped into the body line and the source no longer compiles.
+_ARGUMENT_GROUP = r'\[[^\]\n]*\]|\{[^{}\n]*\}|<[^<>\n]*>|\([^()\n]*\)'
+_ARGUMENTS_RE = re.compile(r'(?:' + _ARGUMENT_GROUP + r')*')
+_SINGLE_ARGUMENT_RE = re.compile(_ARGUMENT_GROUP)
 
 
 def match_environment_tail(text_after_begin: str):
@@ -103,21 +112,34 @@ def environment_name_from_command(command: str):
     return None if argument is None or argument == '•' else argument
 
 
+def list_environment_body_prefix(environment_name: str) -> str:
+    r"""Return the ``\item`` a list environment's body needs, ``''`` if none.
+
+    ``enumerate``/``itemize``/``description`` cannot compile without it, so
+    every entry point that builds a body has to add the same prefix.
+    """
+
+    if normalize_environment_name(environment_name).casefold() in _LIST_ENVIRONMENTS:
+        return '\\item '
+    return ''
+
+
 def get_environment_completion_tail(environment_name: str,
                                     body_prefix: str = '') -> str:
     r"""Return the body placeholder and matching ``\end`` for an environment.
 
-    ``enumerate`` is a list environment whose body must begin with ``\item``
-    to compile.  Other environments preserve NeoSetzer's historical single
-    placeholder behavior.  ``body_prefix`` overrides that default when the
-    completed proposal carried its own body prefix (``\begin{enumerate}\item``
-    expands to one ``\item``, never two).
+    List environments (``enumerate``, ``itemize``, ``description``) cannot
+    compile without an ``\item``, so their body starts with one; the body
+    placeholder alone would be the first thing the user types and LaTeX would
+    fail with "perhaps a missing \item".  ``body_prefix`` overrides that
+    default when the completed proposal carried its own body prefix
+    (``\begin{enumerate}\item`` expands to one ``\item``, never two).
     """
 
     if body_prefix:
         body_prefix = body_prefix.rstrip() + ' '
-    elif environment_name.casefold() in _LIST_ENVIRONMENTS:
-        body_prefix = '\\item '
+    else:
+        body_prefix = list_environment_body_prefix(environment_name)
     return '\n\t' + body_prefix + '•\n\\end{' + environment_name + '}'
 
 

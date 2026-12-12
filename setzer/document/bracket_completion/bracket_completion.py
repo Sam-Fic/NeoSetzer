@@ -22,6 +22,7 @@ from gi.repository import Gtk, Gdk, GLib
 
 from setzer.app.service_locator import ServiceLocator
 from setzer.document.autocomplete.environment_templates import (
+    get_environment_completion_tail, list_environment_body_prefix,
     match_environment_tail, normalize_environment_name)
 from setzer.document.update_matching_blocks.begin_end_match import (
     find_cursor_in_begin_end,
@@ -226,7 +227,62 @@ class BracketCompletion(object):
         if match_environment_tail(rest) is None:
             return
 
-        self._update_env_end_name(after_begin_iter, name)
+        # _update_env_end_name 会修改 buffer，传进去的迭代器随即失效，所以用
+        # 偏移量交接。
+        self._update_env_end_name(
+            source_buffer.get_iter_at_offset(after_begin_offset), name)
+        self._ensure_list_item(
+            line_start_offset + backslash_offset, after_begin_offset, name)
+
+    def _ensure_list_item(self, begin_start_offset, after_begin_offset,
+                          environment_name):
+        r'''Give a list environment's body its ``\item`` once the name is known.
+
+        ``\begin{itemize}`` cannot compile without an ``\item``.  The popup
+        path inserts one (``environment_templates``), but ``\begin{`` autoclose
+        only knows the body placeholder until the user types the name, so
+        typing ``\begin{itemize}`` used to leave a bare ``•`` body while the
+        popup handed out ``\item •`` — the same environment behaving
+        differently depending on how it was created.
+
+        The rewrite starts at ``\begin`` rather than at the closing brace: a
+        ``SnippetSession`` only lives while the cursor stays inside its range,
+        and here the cursor is still inside the name's braces.  Replacing just
+        the tail would put the range after the cursor, the session would finish
+        on the spot and Tab would fall back to the old blind ``•`` search.
+        ``\begin{name}`` comes out byte-identical, so the cursor offset and the
+        completion marks around the braces stay valid.
+
+        Short-circuits as soon as the body already carries an ``\item``, which
+        also keeps this idempotent across the idle calls of
+        ``_sync_env_name_at_cursor``.
+        '''
+        if not list_environment_body_prefix(environment_name):
+            return
+        source_buffer = self.source_buffer
+        end_iter = source_buffer.get_end_iter()
+        # 只读尾巴开头几行；与 _sync_env_name_at_cursor 一样截断，避免每次
+        # 按键都复制全文。
+        read_end = min(end_iter.get_offset(), after_begin_offset + 4096)
+        after_begin_iter = source_buffer.get_iter_at_offset(after_begin_offset)
+        rest = source_buffer.get_text(
+            after_begin_iter, source_buffer.get_iter_at_offset(read_end), False)
+        tail_match = match_environment_tail(rest)
+        if tail_match is None or '\\item' in rest[:tail_match.start(1)]:
+            return
+
+        cursor_offset = source_buffer.get_iter_at_mark(
+            source_buffer.get_insert()).get_offset()
+        # 选区就是替换范围：insert_template_text 按选区取 replace_from/to，
+        # 顺带把新尾巴的 session 建起来（光标在 begin 名里，别抢走）。
+        source_buffer.select_range(
+            source_buffer.get_iter_at_offset(begin_start_offset),
+            source_buffer.get_iter_at_offset(after_begin_offset + tail_match.end()))
+        self.document.insert_template_text(
+            '\\begin{' + environment_name + '}' +
+            get_environment_completion_tail(environment_name),
+            activate_session=False)
+        source_buffer.place_cursor(source_buffer.get_iter_at_offset(cursor_offset))
 
     def has_completion_mark_at(self, offset):
         '''Whether a completion mark ends exactly at ``offset``.'''

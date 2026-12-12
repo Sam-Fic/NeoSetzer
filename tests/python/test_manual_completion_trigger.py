@@ -461,6 +461,40 @@ class EnvironmentTabAcceptTest(unittest.TestCase):
             buffer_text(buffer),
             '\\begin{minipage}[•][•]{•}\n\t•\n\\end{minipage}')
 
+    def test_overlay_spec_stays_on_the_begin_line(self):
+        r'''beamer 的 <2-> 是参数，不能落到正文行（\begin{proof}<•><•>）。'''
+        ac, buffer = self._ready('\\begin{proo', 11, '\\begin{proo',
+                                 ['\\begin{proof}<•><•>'])
+
+        ac.submit()
+
+        text = buffer_text(buffer)
+        self.assertEqual(text, '\\begin{proof}<•><•>\n\t•\n\\end{proof}')
+        # 两个 overlay 各是一个停靠点，正文最后。
+        first = buffer.get_selection_bounds()
+        self.assertEqual((first[0].get_offset(), first[1].get_offset()), (14, 15))
+
+    def test_parenthesis_arguments_stay_on_the_begin_line(self):
+        r'''picture 的 (w,h) 同样是参数，旧实现会把它塞进正文行。'''
+        ac, buffer = self._ready('\\begin{pictur', 13, '\\begin{pictur',
+                                 ['\\begin{picture}(•,•)'])
+
+        ac.submit()
+
+        self.assertEqual(buffer_text(buffer),
+                         '\\begin{picture}(•,•)\n\t•\n\\end{picture}')
+
+    def test_overlay_tail_is_not_inserted_twice(self):
+        r'''带 <2-> 的自动尾巴要被认成尾巴：只改名，不再插一份 \end。'''
+        ac, buffer = self._ready('\\begin{proof}<2->\n\t•\n\\end{proof}', 13,
+                                 '\\begin{proof}',
+                                 ['\\begin{proof}<•><•>'])
+
+        ac.submit()
+
+        self.assertEqual(buffer_text(buffer),
+                         '\\begin{proof}<2->\n\t•\n\\end{proof}')
+
     def test_list_proposal_gets_exactly_one_item(self):
         r'''\begin{enumerate}\item 的正文前缀与默认 \item 不能叠加。'''
         ac, buffer = self._ready('\\begin{enum', 11, '\\begin{enum',
@@ -576,6 +610,46 @@ class EnvironmentOnOpenTabstopsTest(unittest.TestCase):
         self.assertEqual(
             buffer.get_iter_at_mark(buffer.get_insert()).get_offset(), len(text))
         self.assertIsNone(bracket.document.snippet_session)
+
+
+    def test_list_environment_body_gets_an_item(self):
+        r'''打字补全：\begin{itemize} 的正文必须带 \item，否则编译失败。'''
+        bracket, buffer = self.bracket('\\begin')
+        bracket.complete_environment_on_open()
+        self.type_name(buffer, 'itemize')
+
+        bracket._sync_env_name_at_cursor()
+
+        text = buffer_text(buffer)
+        self.assertEqual(text, '\\begin{itemize}\n\t\\item •\n\\end{itemize}')
+        # 重写整条模板后 session 仍是活的（光标在环境名里，第一个 Tab 落正文）。
+        session = bracket.document.snippet_session
+        self.assertIsNotNone(session)
+        self.assertTrue(session.next_stop())
+        body = text.index('\\item •') + len('\\item ')
+        self.assertEqual(self.selection(buffer), (body, body + 1))
+
+    def test_non_list_environment_body_stays_plain(self):
+        bracket, buffer = self.bracket('\\begin')
+        bracket.complete_environment_on_open()
+        self.type_name(buffer, 'figure')
+
+        bracket._sync_env_name_at_cursor()
+
+        self.assertEqual(buffer_text(buffer),
+                         '\\begin{figure}\n\t•\n\\end{figure}')
+
+    def test_item_is_not_inserted_twice(self):
+        r'''_sync_env_name_at_cursor 在 idle 里反复跑，不能每跑一次加一个 \item。'''
+        bracket, buffer = self.bracket('\\begin')
+        bracket.complete_environment_on_open()
+        self.type_name(buffer, 'enumerate')
+        bracket._sync_env_name_at_cursor()
+
+        bracket._sync_env_name_at_cursor()
+
+        self.assertEqual(buffer_text(buffer),
+                         '\\begin{enumerate}\n\t\\item •\n\\end{enumerate}')
 
 
 class MathModeDetectionTest(unittest.TestCase):
