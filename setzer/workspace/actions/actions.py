@@ -1571,50 +1571,22 @@ Start writing here.
         if parameter == None: return
 
         document = self.workspace.get_active_document()
-        document.source_buffer.begin_user_action()
-
         before, after = parameter[0], parameter[1]
         bounds = document.source_buffer.get_selection_bounds()
         if len(bounds) > 1:
-            text = before + document.source_buffer.get_text(*bounds, False) + after
-            text = document.replace_tabs_with_spaces_if_set(text)
-
-            document.source_buffer.delete_selection(False, False)
-
-            insert_iter = document.source_buffer.get_iter_at_mark(document.source_buffer.get_insert())
-            text = document.indent_text_with_whitespace_at_iter(text, insert_iter)
-
-            document.source_buffer.insert_at_cursor(text)
+            text = before + document.source_buffer.get_text(bounds[0], bounds[1], False) + after
         else:
             text = before + '•' + after
-            text = document.replace_tabs_with_spaces_if_set(text)
-            insert_iter = document.source_buffer.get_iter_at_mark(document.source_buffer.get_insert())
-            text = document.indent_text_with_whitespace_at_iter(text, insert_iter)
-            document.source_buffer.insert_at_cursor(text)
-
-        document.select_first_dot_around_cursor(offset_before=len(text), offset_after=0)
-        document.source_buffer.end_user_action()
+        # 选区替换、缩进、占位符 Tab 序列统一交给 insert_template_text：
+        # 无选区时 '•' 成为第一个 tabstop，末尾隐式 $0 让 Tab 能跳出闭合符。
+        document.insert_template_text(text)
 
     def insert_symbol(self, action=None, parameter=None):
         if self.workspace.get_active_document() == None: return
         if parameter == None: return
 
         document = self.workspace.get_active_document()
-        document.source_buffer.begin_user_action()
-
-        text = parameter[0]
-        text = document.replace_tabs_with_spaces_if_set(text)
-        insert_iter = document.source_buffer.get_iter_at_mark(document.source_buffer.get_insert())
-        text = document.indent_text_with_whitespace_at_iter(text, insert_iter)
-
-        bounds = document.source_buffer.get_selection_bounds()
-
-        if len(bounds) > 1:
-            document.source_buffer.delete_selection(False, False)
-
-        document.source_buffer.insert_at_cursor(text)
-        document.select_first_dot_around_cursor(offset_before=len(text), offset_after=0)
-        document.source_buffer.end_user_action()
+        document.insert_template_text(parameter[0])
 
     def transform_text(self, action=None, parameter=None):
         '''Apply a text transformation to the active document selection.
@@ -1667,7 +1639,6 @@ Start writing here.
 
         document = self.workspace.get_active_document()
         document.insert_text_after_packages_if_possible(parameter[0])
-        document.select_first_dot_around_cursor(offset_before=len(parameter[0]), offset_after=0)
         document.scroll_cursor_onscreen()
 
     def insert_before_document_end(self, action, parameter):

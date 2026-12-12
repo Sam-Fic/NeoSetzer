@@ -46,7 +46,7 @@ import setzer.document.update_matching_blocks.update_matching_blocks as update_m
 import setzer.document.autocomplete.autocomplete as autocomplete
 import setzer.document.snippet_expansion_controller as snippet_expansion_controller
 import setzer.document.snippet_session as snippet_session
-from setzer.snippets.placeholders import parse_snippet_body
+from setzer.snippets.placeholders import parse_snippet_body, parse_template_body
 import setzer.document.begin_end_highlight.begin_end_highlight as begin_end_highlight
 import setzer.document.spellchecking.spellchecking as spellchecking
 import setzer.document.build_diagnostics.build_diagnostics as build_diagnostics
@@ -77,6 +77,8 @@ class Document(Observable):
         Observable.__init__(self)
         self.language = language
         self.snippet_session = None
+        # 插入模板/片段时抑制视图的 \begin 自动缩进（见 _insert_parsed_body）。
+        self._suppress_auto_indent = False
 
         self.displayname = ''
         self.filename = None
@@ -1100,7 +1102,6 @@ class Document(Observable):
         self.insert_text_after_packages_if_possible(text)
 
     def insert_text_after_packages_if_possible(self, text):
-        self.source_buffer.begin_user_action()
         package_data = self.parser.symbols['packages_detailed']
         if package_data:
             # 找所有 \usepackage match 中最大的 end offset，确定插入位置。
@@ -1127,9 +1128,9 @@ class Document(Observable):
                 self.source_buffer.place_cursor(result[0])
                 text = '\n' + text
 
-        self.source_buffer.delete_selection(False, False)
-        self.source_buffer.insert_at_cursor(text)
-        self.source_buffer.end_user_action()
+        # 插入点已由 place_cursor 定好，交给模板插入：\usetheme{•} 这类带占位符
+        # 的条目由此获得 Tab 序列，纯 \usepackage 文本的渲染结果不变。
+        self.insert_template_text(text)
 
     def remove_packages(self, packages):
         packages_data = self.parser.symbols['packages_detailed']
@@ -1168,36 +1169,75 @@ class Document(Observable):
             self.source_buffer.insert_at_cursor(text)
 
     def insert_symbol_at_cursor(self, text):
-        '''在光标处插入一段文本，保持与 insert_symbol 动作一致的缩进/制表符处理。'''
-        text = self.replace_tabs_with_spaces_if_set(text)
-        insert_iter = self.source_buffer.get_iter_at_mark(self.source_buffer.get_insert())
-        text = self.indent_text_with_whitespace_at_iter(text, insert_iter)
-        self.source_buffer.begin_user_action()
-        self.source_buffer.insert_at_cursor(text)
-        self.source_buffer.end_user_action()
+        '''在光标处插入一段文本，占位符与 insert_symbol 动作走同一条 Tab 序列。'''
+        self.insert_template_text(text)
 
     def insert_snippet_text(self, text, start_offset=None):
         '''Insert a snippet body as one undo action, replacing from start_offset.'''
+        self._insert_parsed_body(text, parse_snippet_body, start_offset)
+
+    def insert_template_text(self, text, start_offset=None):
+        '''Insert a built-in template: ``•`` is a tabstop, ``$`` stays text.
+
+        Built-in insert actions hand over literal LaTeX source that may contain
+        math dollars, so the body is parsed with ``parse_template_body``. The
+        resulting session gives the insert a real Tab sequence — every ``•``
+        in order, then the implicit final cursor past the inserted text — which
+        the old ``select_first_dot_around_cursor`` path never had: Tab stopped
+        at the last ``•`` and the cursor stayed inside the closing brace.
+        '''
+        self._insert_parsed_body(text, parse_template_body, start_offset)
+
+    def _insert_parsed_body(self, text, parse_body, start_offset=None):
+        '''Shared insert path for snippets and built-in templates.
+
+        Replacing an existing range takes its bounds from the selection when
+        there is one, so a selection that was made backwards (cursor on the
+        anchor side) is still replaced whole; ``start_offset`` is the fallback
+        for trigger expansion, where only the typed word has to go.
+        '''
         self.finish_snippet_session()
         text = self.replace_tabs_with_spaces_if_set(text)
         insert_iter = self.source_buffer.get_iter_at_mark(self.source_buffer.get_insert())
-        if start_offset is None:
+        bounds = self.source_buffer.get_selection_bounds()
+        if len(bounds) > 1:
+            replace_from = bounds[0].get_offset()
+            replace_to = bounds[1].get_offset()
+        elif start_offset is not None:
+            replace_from = start_offset
+            replace_to = insert_iter.get_offset()
+        else:
+            replace_from = None
+            replace_to = None
+
+        if replace_from is None:
             start_iter = insert_iter.copy()
             insert_start = insert_iter.get_offset()
         else:
-            start_iter = self.source_buffer.get_iter_at_offset(start_offset)
-            insert_start = start_offset
+            start_iter = self.source_buffer.get_iter_at_offset(replace_from)
+            insert_start = replace_from
         text = self.indent_text_with_whitespace_at_iter(text, start_iter)
-        parsed = parse_snippet_body(text)
+        parsed = parse_body(text)
 
-        self.source_buffer.begin_user_action()
+        # 正文自己做过缩进对齐；DocumentView 的 \begin 自动缩进只跟进插入起点
+        # 之后的第一行，会在片段里凭空多缩一级（\begin{equation*}\n\begin{split}
+        # 变成只有 \begin{split} 缩进、其余行不缩），所以与 autocomplete /
+        # bracket_completion 插入模板时一样抑制它。
+        self._suppress_auto_indent = True
         try:
-            if start_offset is not None:
-                self.source_buffer.delete(start_iter, insert_iter)
-                self.source_buffer.place_cursor(start_iter)
-            self.source_buffer.insert_at_cursor(parsed.text)
+            self.source_buffer.begin_user_action()
+            try:
+                if replace_from is not None:
+                    self.source_buffer.delete(
+                        self.source_buffer.get_iter_at_offset(replace_from),
+                        self.source_buffer.get_iter_at_offset(replace_to))
+                    self.source_buffer.place_cursor(
+                        self.source_buffer.get_iter_at_offset(replace_from))
+                self.source_buffer.insert_at_cursor(parsed.text)
+            finally:
+                self.source_buffer.end_user_action()
         finally:
-            self.source_buffer.end_user_action()
+            self._suppress_auto_indent = False
 
         if parsed.occurrences:
             self.snippet_session = snippet_session.SnippetSession(

@@ -106,7 +106,26 @@ snippet <trigger>,<accelerator>,<name>
 | `•` | 旧式占位符，按可见文本插入 |
 | `\$` | 字面美元符（LaTeX 转义不被吞） |
 
-插入时正文的后续行会自动补上光标所在行的缩进；「Tab 换空格」开启时正文里的 Tab 一并转换。
+插入时正文的后续行会自动补上光标所在行的缩进；「Tab 换空格」开启时正文里的 Tab 一并转换。正文自己的相对缩进按原样保留，所以多行环境模板要在片段里**自己写缩进**：
+
+```
+\begin{equation*}
+	\begin{split}
+	$1
+	\end{split}
+\end{equation*}
+$0
+```
+
+插入期间会显式关掉编辑器视图的 `\begin` 自动缩进（`_suppress_auto_indent`）。那条自动缩进只跟进插入起点之后的第一行，放任它跑会在片段里凭空多缩一级——`\begin{equation*}` 后面只有 `\begin{split}` 缩进、其余正文不缩，正是「split 那块缩进不对」的成因。
+
+### 5.1 内置插入动作
+
+Insert 菜单、`<Alt><Shift>F`（`\frac{•}{•}`）、`<Alt><Shift>L/R`（`\left •` / `\right •`）、符号面板、表格/矩阵对话框，以及 beamer 菜单的 `\usetheme{•}` 都走 `Document.insert_template_text`：正文里的 `•` 按出现顺序成为 tabstop，末尾由 `SnippetSession` 补隐式 `$0`。因此 Tab 能依次填完占位符再跳出插入文本——`\frac` 填完分母按 Tab 落到 `}` 之后，不再卡在分母里（旧实现只有 `•` 搜索，最后一个 `•` 之后没有停靠点）。
+
+这条路径**不解析 `$`**（`parse_template_body`）：内置插入的文本和调用时选中的文本都可能含数学 `$`，`$1$` 若按片段语法解析会被当成 tabstop 吞掉。`•` 仍按可见文本渲染，与旧行为一致——不填就留在正文里，需要自己删。
+
+遗留：`\begin{` 自动补全（`bracket_completion`）和自动补全弹窗展开的命令提案仍走旧的 `select_next_placeholder`（光标前向 5 行内盲搜 `•`）。它们的 `•` 同时充当环境模板的结构标记（`end_name == '•'`、`environment_templates` 正则），改成 session 需要一并调整模板识别，未纳入本次改动。
 
 ## 6 Tab 展开的命中边界
 

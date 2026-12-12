@@ -93,9 +93,24 @@ def parse_snippet_body(body: str) -> ParsedSnippet:
     - ``•`` legacy placeholder (kept as visible text, like before);
     - ``\\$`` stays literal, so LaTeX's escaped dollar is not parsed.
     '''
-    if not isinstance(body, str) or not body:
-        return ParsedSnippet('', ())
+    return _parse(body, parse_dollars=True)
 
+
+def parse_template_body(text: str) -> ParsedSnippet:
+    '''Parse a built-in insert template where only ``•`` is a placeholder.
+
+    Built-in insert actions (Insert menu, shortcuts, symbol panel, table and
+    matrix dialogs) insert literal LaTeX source, and the text can carry math
+    dollars — ``$1$`` included. ``$`` is therefore plain text here, so a
+    template can never swallow a formula into a numbered tabstop. ``•`` keeps
+    its legacy rendering (visible text) and becomes an ordered tabstop, which
+    gives these inserts a Tab sequence ending at the implicit final cursor
+    instead of trapping the cursor inside the last brace.
+    '''
+    return _parse(text, parse_dollars=False)
+
+
+def _scan_tokens(body: str, parse_dollars: bool) -> list:
     tokens = []
     text_parts = []
 
@@ -107,7 +122,8 @@ def parse_snippet_body(body: str) -> ParsedSnippet:
     index = 0
     while index < len(body):
         character = body[index]
-        if character == '\\' and index + 1 < len(body) and body[index + 1] == '$':
+        if (parse_dollars and character == '\\' and index + 1 < len(body)
+                and body[index + 1] == '$'):
             text_parts.append('\\$')
             index += 2
             continue
@@ -116,7 +132,7 @@ def parse_snippet_body(body: str) -> ParsedSnippet:
             tokens.append(_Placeholder(None, '•'))
             index += 1
             continue
-        if character == '$':
+        if parse_dollars and character == '$':
             parsed = _parse_dollar(body, index)
             if parsed is not None:
                 flush_text()
@@ -126,6 +142,14 @@ def parse_snippet_body(body: str) -> ParsedSnippet:
         text_parts.append(character)
         index += 1
     flush_text()
+    return tokens
+
+
+def _parse(body: str, parse_dollars: bool) -> ParsedSnippet:
+    if not isinstance(body, str) or not body:
+        return ParsedSnippet('', ())
+
+    tokens = _scan_tokens(body, parse_dollars)
 
     explicit_numbers = {
         token.number for token in tokens

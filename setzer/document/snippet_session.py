@@ -75,44 +75,60 @@ class SnippetSession(object):
             return None
         return self.buffer.get_iter_at_mark(mark)
 
-    def _active_occurrence(self):
-        group = self._groups.get(self._active_number)
-        if not group or self._active_index >= len(group):
+    def _occurrence(self, number, index):
+        group = self._groups.get(number)
+        if not group or index >= len(group):
             return None
-        return group[self._active_index]
+        return group[index]
+
+    def _active_occurrence(self):
+        return self._occurrence(self._active_number, self._active_index)
 
     def _activate(self, number):
+        '''Move to the first occurrence of ``number``.
+
+        Returns False when that stop no longer exists — its marks were deleted
+        or removed from the buffer.  A caller must not consume the key in that
+        case: swallowing Tab while the cursor stays put looks like a dead
+        editor and leaves the user pressing it again.
+        '''
         self._flush_pending_mirror()
-        self._active_number = number
-        self._active_index = 0
-        occurrence = self._active_occurrence()
+        occurrence = self._occurrence(number, 0)
         if occurrence is None:
-            return
+            return False
         start = self._mark_iter(occurrence[0])
         end = self._mark_iter(occurrence[1])
         if start is None or end is None:
-            return
+            return False
+        self._active_number = number
+        self._active_index = 0
         if start.equal(end):
             self.buffer.place_cursor(start)
         else:
             self.buffer.select_range(start, end)
         self.document.scroll_cursor_onscreen()
+        return True
+
+    def _advance(self, numbers):
+        for number in numbers:
+            if self._activate(number):
+                if number == 0:
+                    self.finish()
+                return True
+        return False
 
     def next_stop(self):
         '''Move forward; return False when the session has just finished.'''
         if self._completed:
             return False
         if self._active_number is None:
-            self._activate(self._stop_numbers[0])
-            return True
+            if self._advance(self._stop_numbers):
+                return True
+            self.finish()
+            return False
         index = self._stop_numbers.index(self._active_number)
-        if index + 1 < len(self._stop_numbers):
-            next_number = self._stop_numbers[index + 1]
-            self._activate(next_number)
-            if next_number == 0:
-                self.finish()
+        if self._advance(self._stop_numbers[index + 1:]):
             return True
-        self._flush_pending_mirror()
         self.finish()
         return False
 
@@ -121,10 +137,9 @@ class SnippetSession(object):
         if self._completed or self._active_number is None:
             return False
         index = self._stop_numbers.index(self._active_number)
-        if index == 0:
-            return False
-        self._activate(self._stop_numbers[index - 1])
-        return True
+        if self._advance(reversed(self._stop_numbers[:index])):
+            return True
+        return False
 
     def finish(self):
         if self._completed:
