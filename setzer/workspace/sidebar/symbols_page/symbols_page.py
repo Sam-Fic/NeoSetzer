@@ -24,7 +24,9 @@ import setzer.workspace.sidebar.symbols_page.symbols_page_viewgtk as symbols_pag
 from setzer.app.service_locator import ServiceLocator
 from setzer.helpers.symbol_categories import is_valid_category
 from setzer.helpers.scroll_animator import ScrollAnimatorMixin
-from setzer.workspace.sidebar.symbols_page.symbol_preview import attach_symbol_hover_preview, attach_symbol_context_menu
+from setzer.workspace.sidebar.symbols_page.symbol_preview import (
+    attach_symbol_hover_preview, attach_symbol_context_menu,
+    release_symbol_popovers)
 from setzer.settings.document_settings import DocumentSettings
 
 import xml.etree.ElementTree as ET
@@ -57,11 +59,18 @@ class SymbolsPage(ScrollAnimatorMixin):
         # 下一/上一段时多个 timeout 同时写 adjustment 造成抖动；widget 销毁
         # 时（duration 0.2s 内）timeout 仍访问已释放的 scrolled_window。
         self._scroll_timeout_id = None
+        # 「记入最近」的待办队列与 idle id。见 _queue_recent_symbol：
+        # 激活信号是 FlowBox 自己在事件分发栈上发出的，回调里就地增删它自己的
+        # 子件既不安全（正在派发的 child 可能被销毁），也会让连点时的插入次数
+        # 与列表刷新次数互相打断。
+        self._pending_recent = list()
+        self._recent_idle_id = None
 
         # 最近符号按文档区分：数据来源于当前活动文档的 recent_symbols（每文档独立），
         # 切换文档时由 on_new_active_document 重新指向并刷新 UI。无活动文档时退化为空列表。
         active_document = self.workspace.get_active_document()
         self.recent = active_document.recent_symbols if active_document is not None else list()
+        self._normalize_entries(self.recent)
         self.recent_details = list()
         self.recent_view_size = None
         self.update_recent_widget()
@@ -69,6 +78,7 @@ class SymbolsPage(ScrollAnimatorMixin):
         self.workspace.connect('document_removed', self.on_document_removed)
 
         self.favorites = ServiceLocator.get_settings().get_value('app_favorite_symbols', 'symbols')
+        self._normalize_entries(self.favorites)
         self.favorites_details = list()
         self._favorites_commands = {item[1] for item in self.favorites}
         self.update_favorites_widget()
@@ -101,18 +111,52 @@ class SymbolsPage(ScrollAnimatorMixin):
 
     def _on_destroy(self, widget=None):
         self._cancel_scroll_animation()
+        for attribute in ('_search_idle_id', '_recent_idle_id'):
+            source_id = getattr(self, attribute, None)
+            if source_id is not None:
+                try:
+                    GLib.Source.remove(source_id)
+                except (ValueError, RuntimeError):
+                    pass
+                setattr(self, attribute, None)
+        self._pending_recent = list()
+        # 注意：不要在这里遍历 recent_details / favorites_details 去释放弹出层。
+        # 实测 GTK 先 finalize 子件、后发父件的 destroy：此时访问那些按钮
+        # 包装对象是踩已释放内存（直接段错误）。运行期摘除条目走
+        # _dispose_symbol_entry，那里才有可靠的时机。
+
+    @staticmethod
+    def _as_entry(item):
+        '''把一条符号记录统一成 (folder, command) 元组。
+
+        状态文件和设置里持久化的是 JSON 数组（list），运行时新条目是 tuple。
+        list 与 tuple 永不相等，原实现直接 `list.remove(item)` / `item in list`
+        因此在读到旧记录的会话里永远匹配不上：取消收藏删不掉（重启又回来）、
+        最近列表去重失效并越过 20 条上限。
+        '''
+        return (item[0], item[1])
+
+    def _normalize_entries(self, entries):
+        '''就地归一化并丢弃结构不合法的条目，保持与 document/settings 列表的别名。'''
+        entries[:] = [self._as_entry(item) for item in entries
+                      if isinstance(item, (list, tuple)) and len(item) >= 2]
+        return entries
 
     def update_recent_widget(self):
         # 切文档或初始化时先清空，避免与上一文档的最近符号列表重叠。
-        while self.view.symbols_view_recent.get_first_child() is not None:
-            self.view.symbols_view_recent.remove(self.view.symbols_view_recent.get_first_child())
+        # 摘除必须走 _dispose_symbol_entry：它先收掉挂在按钮上的预览气泡。
+        for entry in list(self.recent_details):
+            self._dispose_symbol_entry(entry, self.view.symbols_view_recent)
         self.recent_details = list()
-        for item in [item for item in self.recent]:
+        for item in list(self.recent):
             self.add_recent_symbol_to_flowbox(item)
 
     def on_new_active_document(self, workspace=None, document=None):
         # 切换文档：把 recent 指向新文档的独立列表并刷新 UI，实现「按文档区分最近符号」。
         self.recent = document.recent_symbols if document is not None else list()
+        self._normalize_entries(self.recent)
+        # 上一个文档排队的「记入最近」不能落到新文档头上。
+        self._pending_recent = list()
         self.update_recent_widget()
 
     def on_document_removed(self, workspace, document):
@@ -156,31 +200,147 @@ class SymbolsPage(ScrollAnimatorMixin):
         return cache.get(command)
 
     def on_recent_activated(self, flowbox, child):
-        if self.workspace.active_document is None:
+        symbol_data = getattr(child, 'symbol_data', None)
+        if symbol_data is None:
             return
-        category, command = child.symbol_data
+        category, command = symbol_data
+        return self._insert_symbol(category, command)
+
+    def _insert_symbol(self, folder, command):
+        '''插入符号的唯一入口：插入一次、记一次最近、把键盘焦点还给编辑器。
+
+        三条调用点（主列表 / Recent / Favorites / 右键菜单）原先各自重复
+        「insert_symbol + add_recent_symbol」，且没有任何一条把焦点送回编辑器，
+        也没有任何一条把列表改动推迟出当前事件分发栈。集中到这里后这三件事
+        对所有入口一致。
+        '''
+        document = self.workspace.get_active_document()
+        if document is None or not command:
+            return False
         self.workspace.actions.insert_symbol(None, [command])
-        self.add_recent_symbol((category, command))
+        self._queue_recent_symbol(folder, command)
+        self._restore_editor_focus(document)
         return True
 
-    def remove_recent_symbol(self, item):
-        self.recent.remove(item)
+    def _queue_recent_symbol(self, folder, command):
+        '''把「记入最近」推迟到 idle 执行。
+
+        child-activated 是 GtkFlowBox 在自己的点击/激活分发栈上发出的信号。
+        回调里就地增删同一个 FlowBox 的子件（原实现直接调 add_recent_symbol，
+        它 remove + insert 一堆 FlowBoxChild），等于在信号派发途中拆掉正在
+        派发的那个子件：轻则这次激活被吞、重则 C 侧继续访问已销毁的 child
+        指针。docs/dev/gtk-pitfalls.md §2.6 记录的 ComboRow 段错误是同一类。
+
+        推迟还顺带解决「连点次数对不上」：多次点击的记最近合并成一次刷新，
+        Recent 列表不会在两次点击之间反复重排（重排会把 Recent 分组下方的
+        符号整体推移，指针位置下的目标就换人了）。
+        '''
+        self._pending_recent.append((folder, command))
+        if self._recent_idle_id is None:
+            self._recent_idle_id = GLib.idle_add(self._flush_recent_queue)
+
+    def _flush_recent_queue(self):
+        self._recent_idle_id = None
+        pending = self._pending_recent
+        self._pending_recent = list()
+        # 同一命令在一次刷新里只处理一次（保留最后一次的位置）：连点同一个
+        # 符号 5 次不该让 Recent 列表做 5 轮 remove + insert。
+        collapsed = list()
+        seen = set()
+        for item in reversed(pending):
+            if item[1] in seen:
+                continue
+            seen.add(item[1])
+            collapsed.append(item)
+        collapsed.reverse()
+        for folder, command in collapsed:
+            self.add_recent_symbol((folder, command), save=False)
+        if collapsed:
+            self.save_recent()
+        return False
+
+    def _restore_editor_focus(self, document):
+        '''插入后把键盘焦点送回编辑器。
+
+        GtkSourceView 只在拥有焦点时绘制插入光标。原实现点完侧栏按钮焦点
+        留在按钮上，用户看到的就是「光标从编辑器里消失了」，接着敲字还会
+        打进侧栏。按钮已设 focus-on-click=False（见 ui-guidelines 关于按钮
+        抢焦点的规范），这里再兜一层覆盖右键菜单路径：菜单 popover 关闭时
+        GTK 会把焦点还给锚点按钮。
+
+        用 idle 而不是同步 grab_focus：child-activated 还在按钮按下的事件
+        分发栈上，同步抢焦点会被随后的按钮/菜单焦点处理覆盖掉。
+        '''
+        def _grab():
+            if self.workspace.get_active_document() is not document:
+                return False
+            # 搜索框里正在过滤符号时不抢焦点：那里的焦点本来就在一个真正
+            # 能继续输入的地方，抢回编辑器会打断连续挑选。
+            if self._focus_is_in_search():
+                return False
+            source_view = getattr(document, 'source_view', None)
+            if source_view is None or not source_view.get_mapped():
+                return False
+            source_view.grab_focus()
+            return False
+        GLib.idle_add(_grab)
+
+    def _focus_is_in_search(self):
+        root = self.view.get_root()
+        if root is None:
+            return False
+        focus = root.get_focus()
+        while focus is not None:
+            if focus is self.view.search_entry:
+                return True
+            if focus is self.view:
+                return False
+            focus = focus.get_parent()
+        return False
+
+    def _dispose_symbol_entry(self, entry, flowbox):
+        '''从 FlowBox 上摘掉一条符号条目，并先释放它挂着的弹出层。
+
+        顺序不能反：Gtk.Popover 通过 set_parent 是按钮的子控件，直接销毁
+        按钮只会留下一个仍处于 mapped 的 popup 表面（GTK 仅打 warning，不
+        回收）。留下的表面会盖住符号网格并永久吞掉那块区域的点击。
+        '''
+        if len(entry) < 6:
+            return
+        child = entry[5]
+        if child is None:
+            return
+        button = child.get_child()
+        if button is not None:
+            release_symbol_popovers(button)
+        if child.get_parent() is flowbox:
+            flowbox.remove(child)
+
+    def remove_recent_symbol(self, item, save=True):
+        item = self._as_entry(item)
+        for entry in [entry for entry in self.recent if entry[1] == item[1]]:
+            self.recent.remove(entry)
         for symbol in [symbol for symbol in self.recent_details]:
             if item[1] == symbol[1]:
-                self.view.symbols_view_recent.remove(symbol[5])
+                self._dispose_symbol_entry(symbol, self.view.symbols_view_recent)
                 self.recent_details.remove(symbol)
-        self.save_recent()
+        if save:
+            self.save_recent()
 
-    def add_recent_symbol(self, new_item):
+    def add_recent_symbol(self, new_item, save=True):
+        new_item = self._as_entry(new_item)
         for item in [item for item in self.recent]:
             if item[1] == new_item[1]:
-                self.remove_recent_symbol(item)
-        if len(self.recent) >= 20:
-            self.remove_recent_symbol(self.recent[0])
+                self.remove_recent_symbol(item, save=False)
+        # 用 while 而不是 if：原实现只裁一次，一旦列表因格式不一致多出条目
+        # 就永远停在上限之上。
+        while len(self.recent) >= 20:
+            self.remove_recent_symbol(self.recent[0], save=False)
 
         self.recent.append(new_item)
         self.add_recent_symbol_to_flowbox(new_item)
-        self.save_recent()
+        if save:
+            self.save_recent()
 
     def add_recent_symbol_to_flowbox(self, item):
         # 共用 _append_symbol_to_flowbox 构建/插入逻辑；仅在 attrib 缺失时
@@ -206,7 +366,15 @@ class SymbolsPage(ScrollAnimatorMixin):
         attrib = self._get_symbol_attrib(category, command)
         if attrib is None:
             return None
-        symbol = [attrib['file'].rsplit('.')[0], attrib['command'], attrib.get('package', None), int(attrib.get('original_width', 10)), int(attrib.get('original_height', 10))]
+        # 属性缺项/非数字（手改过的 XML、旧版本残留）不能让整个面板构建炸掉：
+        # 当作「查不到」处理，由调用方清理该条目。
+        try:
+            icon_name = attrib['file'].rsplit('.')[0]
+            original_width = int(attrib.get('original_width', 10))
+            original_height = int(attrib.get('original_height', 10))
+        except (KeyError, ValueError):
+            return None
+        symbol = [icon_name, attrib['command'], attrib.get('package', None), original_width, original_height]
         size = max(symbol[3], symbol[4])
 
         image = Gtk.Image(icon_name='sidebar-' + symbol[0] + '-symbolic')
@@ -218,6 +386,11 @@ class SymbolsPage(ScrollAnimatorMixin):
 
         button = Gtk.Button(child=image)
         button.add_css_class('flat')
+        # 点击不抢焦点：符号按钮是「往编辑器里插一段文本」的输入类按钮，
+        # 焦点必须留在编辑器里，否则 GtkSourceView 不再绘制插入光标（用户
+        # 看到的就是「光标消失」）。用 focus-on-click 而不是 can-focus，
+        # 键盘可达性不受影响（ui-guidelines「按钮不得关闭键盘可达」）。
+        button.set_focus_on_click(False)
         button.set_tooltip_text(tooltip_text)
         button.update_property([Gtk.AccessibleProperty.LABEL], [_('Insert') + ' ' + symbol[1]])
         # 悬停时弹出放大预览（放大版符号 + LaTeX 命令 + 收藏切换按钮）。
@@ -232,6 +405,9 @@ class SymbolsPage(ScrollAnimatorMixin):
             favorite_toggle_func=self.toggle_favorite_symbol)
         child = Gtk.FlowBoxChild()
         child.set_child(button)
+        # FlowBox 的 child 同样不该在点击时接管焦点（FlowBox 会自行把焦点
+        # 拨到 child 上，同样会让编辑器丢光标）。
+        child.set_focus_on_click(False)
         # 点击只需 (category_folder, command) 即可重新插入并更新 recency / 收藏。
         child.symbol_data = (category, command)
         symbol.append(child)
@@ -246,10 +422,14 @@ class SymbolsPage(ScrollAnimatorMixin):
     # 但点击/悬停预览都基于 (folder, command)，且 hover 气泡提供收藏切换按钮。
 
     def update_favorites_widget(self):
-        for item in [item for item in self.favorites]:
+        for entry in list(self.favorites_details):
+            self._dispose_symbol_entry(entry, self.view.symbols_view_favorites)
+        self.favorites_details = list()
+        for item in list(self.favorites):
             self.add_favorite_symbol_to_flowbox(item)
 
     def add_favorite_symbol(self, new_item):
+        new_item = self._as_entry(new_item)
         # 去重：已收藏则忽略（保持首次收藏顺序）。O(1) set 查重替代线性扫描。
         if new_item[1] in self._favorites_commands:
             return
@@ -260,23 +440,37 @@ class SymbolsPage(ScrollAnimatorMixin):
         self.save_favorites()
 
     def remove_favorite_symbol(self, item):
-        if item in self.favorites:
-            self.favorites.remove(item)
+        item = self._as_entry(item)
+        # 按命令匹配而不是 `item in self.favorites`：旧记录是 JSON 读回来的
+        # list，与运行时 tuple 永不相等，取消收藏会静默失败（重启又出现）。
+        for entry in [entry for entry in self.favorites if entry[1] == item[1]]:
+            self.favorites.remove(entry)
         self._favorites_commands.discard(item[1])
         for symbol in [symbol for symbol in self.favorites_details]:
             if item[1] == symbol[1]:
-                self.view.symbols_view_favorites.remove(symbol[5])
+                self._dispose_symbol_entry(symbol, self.view.symbols_view_favorites)
                 self.favorites_details.remove(symbol)
         if len(self.favorites) == 0:
             self.view.favorites_group.set_visible(False)
         self.save_favorites()
 
     def toggle_favorite_symbol(self, folder, command):
-        item = (folder, command)
+        '''右键菜单的收藏开关：推迟到 idle 执行。
+
+        菜单的 anchor 按钮就在 Favorites 列表里，在该 PopoverMenu 的动作
+        分发栈上同步删掉它，等于把正在派发事件的弹层（连同锚点）拆了——
+        与 docs/dev/gtk-pitfalls.md §2.6 的段错误同一类。
+        '''
+        GLib.idle_add(self._apply_favorite_toggle, (folder, command))
+        return True
+
+    def _apply_favorite_toggle(self, item):
+        folder, command = item
         if command in self._favorites_commands:
-            self.remove_favorite_symbol(item)
+            self.remove_favorite_symbol((folder, command))
         else:
-            self.add_favorite_symbol(item)
+            self.add_favorite_symbol((folder, command))
+        return False
 
     def is_favorite_symbol(self, folder, command):
         return command in self._favorites_commands
@@ -300,12 +494,10 @@ class SymbolsPage(ScrollAnimatorMixin):
             self.remove_favorite_symbol(item)
 
     def on_flowbox_activated(self, flowbox, child, symbols_view):
-        if self.workspace.active_document is None:
+        symbol = getattr(child, 'symbol_data', None)
+        if symbol is None:
             return
-        symbol = child.symbol_data
-        self.workspace.actions.insert_symbol(None, [symbol[1]])
-        self.add_recent_symbol((symbols_view.symbol_folder, symbol[1]))
-        return True
+        return self._insert_symbol(symbols_view.symbol_folder, symbol[1])
 
     def wire_favorites(self):
         '''为主列表（SidebarSymbolsList）的每个符号按钮挂载 hover 预览与右键菜单。
@@ -333,10 +525,7 @@ class SymbolsPage(ScrollAnimatorMixin):
 
     def _context_insert_symbol(self, folder, command):
         '''右键菜单「Insert」：与左键一致——插入符号并把本次使用记为最近符号。'''
-        if self.workspace.active_document is None:
-            return
-        self.workspace.actions.insert_symbol(None, [command])
-        self.add_recent_symbol((folder, command))
+        self._insert_symbol(folder, command)
 
     def _context_copy_symbol(self, command):
         '''右键菜单「Copy LaTeX Command」：把 LaTeX 命令复制到系统剪贴板。'''
@@ -519,16 +708,24 @@ class SymbolsPage(ScrollAnimatorMixin):
             self.view.labels[i + offset].set_visible(symbols_found)
             self.view.placeholders[i + offset].set_visible(symbols_found)
 
-        # 搜索激活时，也需要过滤 Recent 和 Favorites 分组
-        if search_active:
-            for section_idx in [0, 1]:  # Recent, Favorites
-                section = self.view.labels[section_idx]
+        # Recent / Favorites 分组的可见性：搜索时按命中与否隐藏，搜索清空后
+        # 必须还原。原实现只在 search_active 分支里 set_visible，清空搜索词时
+        # 不还原——搜过一次没命中的 Favorites 分组此后就一直消失（Recent 同理），
+        # 直到页面重建才回来。
+        for section_idx in [0, 1]:  # Recent, Favorites
+            section = self.view.labels[section_idx]
+            if search_active:
                 section_found = any(
                     self._symbol_matches_search(sym, search_words)
                     for sym in (self.recent_details if section_idx == 0 else self.favorites_details)
                 )
                 any_symbols_found |= section_found
                 section.set_visible(section_found)
+            elif section_idx == 0:
+                section.set_visible(True)
+            else:
+                # Favorites 无收藏时整组隐藏（与 __init__ 一致）。
+                section.set_visible(len(self.favorites) > 0)
 
         # 搜索激活时隐藏分类档位行（分区跳转对过滤结果无意义）。
         # 隐藏承载它的 Gtk.WindowHandle 而非内层工具栏：WindowHandle 即便

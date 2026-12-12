@@ -25,6 +25,13 @@ from gi.repository import Gtk, Gdk, Gio, GLib
 # （docs/ui-guidelines.md §3.3）。
 PREVIEW_PIXEL_SIZE = 64
 
+# 悬停多久才弹出预览。enter 即弹的原实现有个隐蔽后果：预览是独立的 popup
+# 表面，而侧栏符号网格一格只有 40px 上下，气泡必然盖住相邻符号。连点时上一
+# 个气泡还没收起来，鼠标已经落到下一个符号上，那一下 press 就被气泡吃掉——
+# FlowBox 收不到 press，这次点击既没插入也没报错，表现为「点了几次却只插了
+# 几个」。加上驻留延迟后，连续点击的间隔远短于该值，预览根本不会弹出。
+HOVER_DELAY_MS = 450
+
 # 全局标记：当前是否有符号的右键上下文菜单处于打开状态。
 # 右键菜单打开期间必须禁止 hover 预览气泡弹出，否则两个 Popover 会互相遮挡
 # 「打架」（预览气泡是非 autohide 的，会盖在菜单上且不随点击消失）。
@@ -36,11 +43,38 @@ def _is_context_menu_open():
     return _context_menu_open[0]
 
 
+def release_symbol_popovers(widget):
+    '''销毁符号按钮之前必须调用：把它挂着的 Popover 先 popdown 并 unparent。
+
+    Gtk.Popover 通过 set_parent() 成为锚点按钮的**子控件**。按钮被销毁时
+    GTK 不会替你回收这些子件，只打一条
+    ``Finalizing GtkButton ..., but it still has children left: GtkPopover``
+    警告（实测：popup 表面继续留在屏幕上，非 autohide 的预览气泡就那样悬在
+    原地，按钮本身已经没了）。留下的 popup 表面会**永久吞掉它覆盖区域内的
+    点击**——符号网格正好在它下面，于是表现为「越点越不灵」。
+
+    调用点：SymbolsPage 从 Recent / Favorites 列表里摘除条目时（见
+    _dispose_symbol_entry）。注意页面销毁时**不要**这样回收：GTK 先 finalize
+    子件再发父件的 destroy，那时访问按钮是踩已释放内存。
+    （症状、警告原文与 finalize 顺序实测见 docs/dev/gtk-pitfalls.md §1.6。）
+    '''
+    for attribute in ('_hover_popover', '_context_menu'):
+        popover = getattr(widget, attribute, None)
+        if popover is None:
+            continue
+        setattr(widget, attribute, None)
+        if popover.get_visible():
+            popover.popdown()
+        if popover.get_parent() is not None:
+            popover.unparent()
+
+
 def attach_symbol_hover_preview(button, symbol):
     '''为符号按钮挂载 hover 预览 Popover：放大版符号 + LaTeX 命令（+ 包名）。
 
     symbol 结构为 [icon_name_suffix, command, package, w, h, ...]，与
-    SidebarSymbolsList 及 recent 列表保持一致。鼠标进入时弹出，离开时收起。
+    SidebarSymbolsList 及 recent 列表保持一致。指针驻留 HOVER_DELAY_MS 后
+    弹出，离开或按下即收起。
 
     收藏操作已统一收进右键上下文菜单（见 attach_symbol_context_menu），
     hover 预览只负责展示，不再带收藏按钮。
@@ -48,9 +82,10 @@ def attach_symbol_hover_preview(button, symbol):
     Popover 懒创建：主列表约 10 个分类 × 每分类数十到上百符号 = 数百到上千
     按钮，原实现为每个按钮立即构造完整 Popover + Image + Label (+ Button)，
     绝大多数永不被打开却常驻内存并参与样式匹配/a11y 注册，拖慢启动。改为
-    首次 hover 时按需构造并缓存于 button._hover_popover，后续 hover 复用。
-    启动时数百个 Popover 的构造降为 0，运行时仅按需创建用户实际悬停的符号。
+    首次悬停（且驻留够久）时按需构造并缓存于 button._hover_popover，后续
+    悬停复用。启动时数百个 Popover 的构造降为 0。
     '''
+
     def _build_popover():
         popover = Gtk.Popover()
         popover.set_has_arrow(True)
@@ -58,9 +93,13 @@ def attach_symbol_hover_preview(button, symbol):
         # seat grab，而右键上下文菜单（同样是该 button 上的 autohide Popover）
         # 与它在同一时刻出现时，两者的 seat grab 会相互打架：上下文菜单拿不到
         # autohide 抓取，于是点击空白处无法关闭菜单（只有点菜单项才消失）。
-        # 关闭 autohide 后，本气泡完全不抢占 seat grab，由 on_leave 自行收起，
-        # 右键菜单即可干净地获得抓取。
+        # 关闭 autohide 后，本气泡完全不抢占 seat grab，由 leave / 按下自行
+        # 收起，右键菜单即可干净地获得抓取。
         popover.set_autohide(False)
+        # 弹到按钮右侧（编辑区上方）而不是默认的下方：侧栏符号网格一格只有
+        # 40px 左右，往下弹会盖住下面两三行符号，而那里正是用户下一眼要点的
+        # 地方——气泡盖住的符号点不动。右侧是文档区，不挡任何可点控件。
+        popover.set_position(Gtk.PositionType.RIGHT)
 
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         box.set_spacing(6)
@@ -84,25 +123,42 @@ def attach_symbol_hover_preview(button, symbol):
         popover.set_child(box)
         return popover
 
-    def on_enter(controller, x, y):
-        # 右键菜单打开期间不弹预览气泡，避免两个 Popover 互相遮挡。
+    def _cancel_reveal():
+        source_id = getattr(button, '_hover_timeout_id', None)
+        if source_id is not None:
+            GLib.Source.remove(source_id)
+            button._hover_timeout_id = None
+
+    def _popdown():
+        _cancel_reveal()
+        popover = getattr(button, '_hover_popover', None)
+        if popover is not None and popover.get_visible():
+            popover.popdown()
+
+    def _reveal():
+        button._hover_timeout_id = None
+        # 右键菜单期间不弹，避免非 autohide 的预览气泡盖在菜单上。
         if _is_context_menu_open():
-            return
+            return False
+        if button.get_root() is None:
+            return False
         popover = getattr(button, '_hover_popover', None)
         if popover is None:
             popover = _build_popover()
             button._hover_popover = popover
-        refresh = getattr(popover, '_refresh_favorite_label', None)
-        if refresh is not None:
-            refresh()
         if popover.get_parent() is None:
             popover.set_parent(button)
         popover.popup()
+        return False
+
+    def on_enter(controller, x, y):
+        if _is_context_menu_open():
+            return
+        _cancel_reveal()
+        button._hover_timeout_id = GLib.timeout_add(HOVER_DELAY_MS, _reveal)
 
     def on_leave(controller):
-        popover = getattr(button, '_hover_popover', None)
-        if popover is not None:
-            popover.popdown()
+        _popdown()
 
     motion = Gtk.EventControllerMotion()
     motion.connect('enter', on_enter)
@@ -123,6 +179,11 @@ def attach_symbol_context_menu(button, symbol, folder=None,
     copy_func(command)：把 LaTeX 命令复制到剪贴板。
     favorite_state_func(folder, command) -> bool / favorite_toggle_func(folder, command)：
     二者齐备时菜单显示「Add/Remove from Favorites」项，并按当前状态切换文案。
+
+    菜单模型（PopoverMenu）同样懒创建：动作组必须常驻（菜单模型绑定
+    'symbol-context.*'），但 PopoverMenu 只在首次右键时构造。原实现给每个符号
+    按钮立即 set_parent 一个 PopoverMenu，上千个按钮就是上千个常驻子件，
+    退出时逐个触发 `Finalizing GtkButton ... still has children left`。
     '''
     command = symbol[1]
 
@@ -165,35 +226,35 @@ def attach_symbol_context_menu(button, symbol, folder=None,
         menu.append(_('Copy LaTeX Command'), 'symbol-context.copy')
         return menu
 
-    gesture = Gtk.GestureClick()
-    gesture.set_button(Gdk.BUTTON_SECONDARY)
-    gesture.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+    def on_menu_map(popover):
+        # 菜单映射后抢键盘焦点：方向键/回车可在菜单内导航，并让 autohide
+        #（点击空白处关闭）的抓取稳定生效（与项目中其它菜单一致）。
+        popover.grab_focus()
 
-    popover = getattr(button, '_context_menu', None)
-    if popover is None:
-        popover = Gtk.PopoverMenu()
-        popover.set_parent(button)
-        popover.set_has_arrow(False)
-        popover.set_size_request(288, -1)
-        popover.set_halign(Gtk.Align.START)
-        popover.set_autohide(True)
+    def on_menu_unmap(popover):
+        # 标记必须在 unmap 时复位：菜单无论怎么消失（点条目、点空白、
+        # 锚点被销毁）都会经过这里，否则 hover 预览会被永久禁用。
+        _context_menu_open[0] = False
 
-        def on_menu_map(p):
-            # 菜单映射后抢键盘焦点：方向键/回车可在菜单内导航，并让 autohide
-            #（点击空白处关闭）的抓取稳定生效（与项目中其它菜单一致）。
-            p.grab_focus()
-
-        def on_menu_unmap(p):
-            _context_menu_open[0] = False
-
-        popover.connect('map', on_menu_map)
-        popover.connect('unmap', on_menu_unmap)
-        button._context_menu = popover
+    def _context_menu():
+        popover = getattr(button, '_context_menu', None)
+        if popover is None:
+            popover = Gtk.PopoverMenu()
+            popover.set_parent(button)
+            popover.set_has_arrow(False)
+            popover.set_size_request(288, -1)
+            popover.set_halign(Gtk.Align.START)
+            popover.set_autohide(True)
+            popover.connect('map', on_menu_map)
+            popover.connect('unmap', on_menu_unmap)
+            button._context_menu = popover
+        return popover
 
     def on_pressed(gesture, n_press, x, y):
         gesture.set_state(Gtk.EventSequenceState.CLAIMED)
         if n_press != 1 or gesture.get_current_button() != Gdk.BUTTON_SECONDARY:
             return
+        popover = _context_menu()
         # 进入「右键菜单打开」状态：期间任何符号的 hover 预览都不再弹出，
         # 否则非 autohide 的预览气泡会盖在菜单上与之打架。
         _context_menu_open[0] = True
@@ -210,10 +271,28 @@ def attach_symbol_context_menu(button, symbol, folder=None,
         rect.width = 1
         rect.height = 1
         popover.set_pointing_to(rect)
-        GLib.idle_add(popover.popup)
+
+        def _popup_when_attached():
+            # 延迟到 idle 弹出：press 事件序列还没结束就 popup 会因 grab
+            # 冲突被立刻关掉（docs/dev/gtk-pitfalls.md §1.3）。
+            if popover.get_parent() is None or button.get_root() is None:
+                # 锚点已经没了（条目在此期间被摘除）：不能再弹，也不能让
+                # 「菜单打开」标记永久为 True——那会禁掉所有 hover 预览。
+                _context_menu_open[0] = False
+                return False
+            popover.popup()
+            if not popover.get_visible():
+                _context_menu_open[0] = False
+            return False
+
+        # GLib.idle_add(popover.popup) 的带守卫版本：见 _popup_when_attached。
+        GLib.idle_add(_popup_when_attached)
         # 释放手势对本次事件序列的占用，使右键菜单能干净地建立 autohide 抓取
         #（参考 document/context_menu/context_menu.py 的 popup_at_cursor 做法）。
         gesture.reset()
 
+    gesture = Gtk.GestureClick()
+    gesture.set_button(Gdk.BUTTON_SECONDARY)
+    gesture.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
     gesture.connect('pressed', on_pressed)
     button.add_controller(gesture)

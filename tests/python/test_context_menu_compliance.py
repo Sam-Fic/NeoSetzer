@@ -82,7 +82,11 @@ class ContextMenuSourceComplianceTest(unittest.TestCase):
         self.assertIn('popover.set_halign(Gtk.Align.START)', source)
         self.assertNotIn('set_offset(', source)
         self.assertIn('popover.set_pointing_to(rect)', source)
-        self.assertIn('GLib.idle_add(popover.popup)', source)
+        # 弹出必须延后到 idle（press 序列未结束就 popup 会被 grab 冲突立即关掉）。
+        # 延迟入口是带守卫的 _popup_when_attached：锚点在此期间被摘除时不能再
+        # popup，并且要复位「菜单打开」标记，否则 hover 预览会被永久禁掉。
+        self.assertIn('GLib.idle_add(_popup_when_attached)', source)
+        self.assertIn('def _popup_when_attached():', source)
 
     def test_structure_menu_defers_cleanup_and_separates_delete(self):
         source = _source(

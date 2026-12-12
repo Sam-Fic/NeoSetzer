@@ -4,7 +4,7 @@
 
 | 章节 | 覆盖内容 |
 |------|----------|
-| 1 弹层与通知 | Banner、ToastOverlay、菜单生命周期、Adw.Dialog 的 Esc 焦点前提 |
+| 1 弹层与通知 | Banner、ToastOverlay、菜单生命周期、Popover 与锚点的销毁顺序、Adw.Dialog 的 Esc 焦点前提 |
 | 2 行与分段控件 | ActionRow、ComboRow、Toggle / ToggleGroup、图标名 |
 | 3 顶栏与容器 | HeaderBar reparent、ScrolledWindow 中的卡片 |
 | 4 文本与绘制 | TextBuffer / TextTag、滚动判稳、离屏截图 |
@@ -72,6 +72,39 @@ libadwaita 并没有把 Esc 注册在 `AdwDialog` 类上；同窗口弹出的 di
   的 `rebuild_static_more_menu` + `shortcutsbar.py` 的
   `latex_interpreter_changed` 连接（历史缺陷：文档菜单在 `notify::active`
   里重建模型，点了没反应）。
+
+### 1.6 Popover 是锚点的子控件：锚点销毁前必须 popdown + unparent
+
+`Gtk.Popover` 通过 `set_parent(widget)` 成为锚点的**子控件**。锚点被销毁时
+GTK 不会替你回收它，只在 finalize 时打一条警告：
+
+```
+Gtk-WARNING **: Finalizing GtkButton 0x..., but it still has children left:
+   - GtkPopover 0x...
+```
+
+后果不是「泄漏一点内存」那么温和：**popup 表面留在原地且仍处于 mapped**，
+覆盖区域内所有点击都归它，下面的按钮再也点不动（非 autohide 的 hover 气泡
+还会一直悬在屏幕上）。符号面板的「点几次只插几个」就是这么来的：每悬停一次
+再触发一次列表重建，就多一块吃点击的隐形表面。
+
+正确顺序是先收弹层、再拆锚点：
+
+```python
+if popover.get_visible():
+    popover.popdown()
+if popover.get_parent() is not None:
+    popover.unparent()
+```
+
+先例：[symbol_preview.py](../../setzer/workspace/sidebar/symbols_page/symbol_preview.py)
+的 `release_symbol_popovers()`，由 SymbolsPage 在摘除 Recent / Favorites 条目
+前调用。同理，给「上千个按钮」的列表逐项 `set_parent` 一个常驻菜单也是错
+的——按需构造，否则退出时逐个刷 warning。
+
+**不要在 `destroy` 里遍历子件做这件事**：实测 GTK 先 finalize 子件、后发父件
+的 `destroy`，此时在回调里访问那些子控件的包装对象是踩已释放内存（直接
+SIGSEGV）。运行期在「确定要摘掉某个子件」的地方清理，销毁期的回收交给 GTK。
 
 ## 2 行与分段控件
 

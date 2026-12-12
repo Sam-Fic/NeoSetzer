@@ -248,6 +248,10 @@ class SidebarSymbolsList(Gtk.FlowBox):
             # 再放进 Gtk.FlowBoxChild；点击经 FlowBox 的 child-activated 信号处理。
             button = Gtk.Button(child=image)
             button.add_css_class('flat')
+            # 点击不抢焦点：插入符号时焦点必须留在编辑器里，GtkSourceView
+            # 只在有焦点时绘制插入光标（否则用户看到「光标消失」）。
+            # 设 focus-on-click 而非 can-focus，键盘可达性不受影响。
+            button.set_focus_on_click(False)
             button.set_tooltip_text(tooltip_text)
             label_prop = getattr(Gtk.AccessibleProperty, 'LABEL', None)
             # update_property 要求「属性列表 + 值列表」；早期传两个单值会
@@ -258,6 +262,8 @@ class SidebarSymbolsList(Gtk.FlowBox):
             # 在页面初始化完成后统一挂载：此时才能拿到 favorites 回调。
             child = Gtk.FlowBoxChild()
             child.set_child(button)
+            # FlowBox 会把点击焦点拨到 child 上，同样会让编辑器丢光标。
+            child.set_focus_on_click(False)
             child.symbol_data = symbol
             symbol.append(child)
             self.visible_symbols.append(symbol)

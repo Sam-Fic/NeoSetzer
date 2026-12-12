@@ -18,19 +18,21 @@ test_env = environment()
 test_env.set('PYTHONPATH', meson.source_root())
 test_env.set('LC_ALL', 'C')
 
-# 需要独占显示的四组套件（is_parallel: false）。
+# 需要独占显示的套件（is_parallel: false）。
 #
 # 它们直接量真实窗口的分配尺寸（Fixed 容器给子部件的宽度），或 popup 真实
-# GtkPopover 验证「动作激活先于延迟清理」。窗口首次布局与 popover 的 grab
-# 都要等合成器 configure 回来（本机 niri 实测 0.2~2s 不等），而 meson 默认
-# 并行跑全部用例——十几个 GUI 进程同时往一块显示上开窗时，焦点与帧回调互相
-# 打断，超时随机超限。单跑稳定通过、并行随机失败，正是这一类抖动。
+# GtkPopover 验证「动作激活先于延迟清理」，或断言焦点归属（符号页插入后
+# 必须回到编辑器）。窗口首次布局与 popover 的 grab 都要等合成器 configure
+# 回来（本机 niri 实测 0.2~2s 不等），而 meson 默认并行跑全部用例——十几个
+# GUI 进程同时往一块显示上开窗时，焦点与帧回调互相打断，超时随机超限。
+# 单跑稳定通过、并行随机失败，正是这一类抖动。
 exclusive_tests = [
   'test_ai_page_view_toggle',
   'test_context_menu_compliance',
   'test_git_file_context_menu',
   'test_shortcutsbar_overflow_reflow',
   'test_statusbar_narrow_collapse',
+  'test_symbols_page_insert',
 ]
 
 foreach t : [
@@ -230,6 +232,7 @@ foreach t : [
   ['test_structure_top_alignment', 'test_structure_top_alignment.py'],
   ['test_symbol_categories', 'test_symbol_categories.py'],
   ['test_symbols_page_category_toggle', 'test_symbols_page_category_toggle.py'],
+  ['test_symbols_page_insert', 'test_symbols_page_insert.py'],
   ['test_synctex_edit_parse', 'test_synctex_edit_parse.py'],
   ['test_tab_pin', 'test_tab_pin.py'],
   ['test_table_generator', 'test_table_generator.py'],
