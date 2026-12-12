@@ -44,6 +44,7 @@ class TestDebugInfo(unittest.TestCase):
         self.assertIn('Locale: zh_CN.UTF-8', lines)
         self.assertIn('Log: /home/u/.cache/neosetzer/neosetzer.log', lines)
         self.assertTrue(any(line.startswith('OS: ') for line in lines))
+        self.assertTrue(any(line.startswith('Arch: ') for line in lines))
         self.assertTrue(any(line.startswith('Python: ') for line in lines))
 
     def test_optional_fields_and_unknown_version(self):

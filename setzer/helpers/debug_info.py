@@ -109,6 +109,9 @@ def build(version=None):
     lines = [
         'NeoSetzer version: {}'.format(version or 'unknown'),
         'OS: {} {}'.format(platform.system(), platform.release()),
+        # 架构必须记：两种轮子的 ABI（numpy cpXXX）、TeX Live 的 bin 目录名
+        # 和运行时扩展都按 x86_64 / aarch64 分叉，缺了就分不清是谁的包坏了。
+        'Arch: {}'.format(platform.machine() or 'unknown'),
         'Python: {}'.format(platform.python_version()),
     ]
     gui = _gui_versions()
