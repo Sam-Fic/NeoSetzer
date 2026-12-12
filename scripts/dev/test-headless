@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# 在本机用独立 Xvfb 跑测试，避免需要真实 widget 的用例弹窗到用户桌面。
+# 用法：./scripts/dev/test-headless [meson test 的参数...]
+#
+# 不要直接 `meson test -C builddir`：本机有桌面会话时，十几个 GUI 用例的
+# `Gdk.Display.get_default() is not None` 守卫会通过，窗口直接弹到当前桌面。
+set -euo pipefail
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+builddir="${NEOSETZER_BUILDDIR:-$repo_root/builddir}"
+
+if [[ ! -d "$builddir" ]]; then
+    echo "Make sure to run \`meson setup builddir\` first." >&2
+    exit 1
+fi
+
+for tool in Xvfb xvfb-run xauth meson; do
+    if ! command -v "$tool" >/dev/null 2>&1; then
+        echo "Missing '$tool'; install xvfb / meson first." >&2
+        exit 1
+    fi
+done
+
+cd "$repo_root"
+
+# 关键：本机会话多为 Wayland。只给 xvfb-run 换 DISPLAY 而不覆盖后端，
+# GTK4 仍会走 Wayland 连回真实桌面，窗口照弹。必须显式强制 X11。
+export GDK_BACKEND=x11
+
+exec xvfb-run -a -s '-screen 0 1400x900x24' meson test -C "$builddir" "$@"

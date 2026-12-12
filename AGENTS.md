@@ -11,7 +11,7 @@
 | UI 目检 / 人工验证（Xvfb、niri 桌面、截图、无障碍树） | [docs/dev/ui-verification.md](docs/dev/ui-verification.md) |
 | 发版（版本号、CHANGELOG、tag） | [docs/RELEASE.md](docs/RELEASE.md) |
 | 打包（Debian / Windows / macOS） | [docs/packaging/](docs/packaging/) |
-| 运行测试（`meson test`、`python -m unittest`） | [CONTRIBUTING.md](CONTRIBUTING.md)「代码贡献」 |
+| 运行测试（`meson test`、`python -m unittest`） | [CONTRIBUTING.md](CONTRIBUTING.md)「代码贡献」；**在本机跑一律用 `./scripts/dev/test-headless`，禁止直接 `meson test`（GUI 用例会弹窗到用户桌面）** |
 | 静态检查（ruff，`_`/`ngettext` 注入约定） | [CONTRIBUTING.md](CONTRIBUTING.md)「静态检查」 + [ruff.toml](ruff.toml) |
 | 写/改用户片段、新增导入格式、改导出格式或导入冲突策略 | [docs/snippets.md](docs/snippets.md) |
 | 示例项目结构与 Magic Comment | [data/resources/example_project/README.md](data/resources/example_project/README.md) |
@@ -23,4 +23,5 @@
 - **丢弃项必须具名**：禁止 `_, x = ...` 式解包。`_` 是 builtins 注入的翻译函数，元组丢弃项会把 str 写进模块全局遮蔽它，此后该模块的 `_(...)` 全部报 TypeError（详见 [docs/ui-guidelines.md](docs/ui-guidelines.md) 8.1）。
 - **多行提交信息写 `/tmp/msg_*.txt` 后 `git commit -F`**：`-m` 里的 `\n` 会留字面量。
 - **纯格式变更单独成 commit，并登记 [.git-blame-ignore-revs](.git-blame-ignore-revs)**：归一化、批量重排不与语义改动混提，避免 blame 污染（po 详见 [po/README.md](po/README.md)「规范形态与归一化」）。
+- **在本机跑测试一律用 `./scripts/dev/test-headless`**：它用 Xvfb + `GDK_BACKEND=x11` 隔离显示，避免 GUI 用例弹窗到用户桌面；禁止直接 `meson test`（Wayland 会话下会弹窗打断用户）。工具参数原样透传，如 `./scripts/dev/test-headless test_persistence`。CI 的无显示环境不受此约束。
 - **不要通过 GUI 自动化操作电脑来测试程序**：禁止模拟鼠标点击、键盘输入、触摸或浏览器自动化等输入行为；允许运行普通脚本、单元/集成测试和静态检查，编译/构建仍需用户明确要求。需要人工 UI 交互验证时，交给用户操作。

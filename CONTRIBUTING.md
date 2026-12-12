@@ -44,9 +44,16 @@ ruff check . --no-cache
 
 ### 测试
 
+**本机一律用 headless 包装脚本跑测试**，不要直接 `meson test -C builddir`：
+
 ```bash
-meson test -C builddir
+./scripts/dev/test-headless                    # 全部测试
+./scripts/dev/test-headless test_persistence   # 只跑指定测试，其余参数同理透传
 ```
+
+脚本用 `xvfb-run` 起独立虚拟显示，并强制 `GDK_BACKEND=x11`，让需要真实 widget 的用例在里面开窗，不弹到你的桌面。直接 `meson test` 时，本机若为 Wayland 会话（`XDG_SESSION_TYPE=wayland`），那些用例的 `Gdk.Display.get_default() is not None` 守卫会拿到真实显示，窗口直接弹到当前桌面、打断工作。只给 `xvfb-run` 换 `DISPLAY` 而不覆盖后端无效——GTK4 仍会走 Wayland 连回真实桌面，所以 `GDK_BACKEND=x11` 这一步不能省。
+
+CI 是无显示环境，继续走它自己的 `meson test`（无 display 时 GUI 用例自动跳过）；这个脚本是本机开发用的，不进 CI 流程。脚本只包装显示层，其余参数原样传给 `meson test`，下面的 meson 约定照常适用。
 
 几条硬约定（都源于真实事故）：
 
