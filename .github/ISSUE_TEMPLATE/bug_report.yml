@@ -1,0 +1,123 @@
+name: Bug report
+description: A crash, a hang, or behaviour that is plainly wrong
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Read this first — the log usually contains the answer.**
+
+        NeoSetzer mirrors everything it writes to stderr into a session log and installs a
+        global handler for uncaught Python exceptions, so most reports can be triaged from
+        that one file.
+
+        | Install | Log location |
+        |---|---|
+        | Flatpak (release bundle or nightly) | `~/.var/app/io.github.sam_fic.NeoSetzer/cache/neosetzer/neosetzer.log` |
+        | Debian package, or built from source | `${XDG_CACHE_HOME:-~/.cache}/neosetzer/neosetzer.log` |
+        | Windows | `%LOCALAPPDATA%\NeoSetzer\logs\neosetzer.log` |
+        | macOS | `~/Library/Logs/NeoSetzer/neosetzer.log` |
+
+        The log rotates on every start, so after a crash the session that died is the
+        `neosetzer.log.1` file. **Copy it out before restarting twice** — only two files
+        are kept.
+
+        `faulthandler` is enabled, so even a hard segfault writes the Python stack of
+        every thread into that file. It does **not** go to the terminal, so a silent
+        `flatpak run` is not evidence of a silent crash.
+
+  - type: dropdown
+    id: failure-mode
+    attributes:
+      label: How did it fail?
+      options:
+        - The window disappeared with no message (native crash)
+        - An "An Unexpected Error Occurred" dialog appeared (caught Python exception)
+        - It froze or stopped responding
+        - Wrong behaviour, no crash
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: NeoSetzer version
+      description: The version line from About. The whole debug info block there (version, GTK / libadwaita / GtkSourceView versions, session type, log path) is copyable — paste it under "Anything else".
+      placeholder: e.g. 1.2.3, or nightly-20261212
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install
+    attributes:
+      label: How is NeoSetzer installed?
+      options:
+        - Flatpak — release bundle from GitHub Releases
+        - Flatpak — nightly
+        - Debian package
+        - Windows installer
+        - macOS app bundle
+        - Built from source
+    validations:
+      required: true
+
+  - type: dropdown
+    id: session
+    attributes:
+      label: Platform and display server
+      options:
+        - Linux — Wayland
+        - Linux — X11
+        - Windows
+        - macOS
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Numbered steps starting from a fresh launch. If it only happens with a specific document, say what is in it (project or single file, document language, LaTeX packages in use).
+      placeholder: |
+        1. Open NeoSetzer
+        2. ...
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: Paste the contents of `neosetzer.log` / `neosetzer.log.1` from the paths above, or drag the files into this box to attach them. If you cannot get a log, explain why.
+      render: shell
+    validations:
+      required: true
+
+  - type: markdown
+    attributes:
+      value: |
+        ---
+
+        **Only needed if the window vanished silently** (a native crash) and the log has no
+        Python traceback. C-level symbols come from the runtime, not from NeoSetzer:
+
+        ```
+        flatpak install flathub org.gnome.Sdk.Debug//51
+        flatpak update
+        flatpak-coredumpctl io.github.sam_fic.NeoSetzer
+        (gdb) bt full
+        ```
+
+        Install the symbols **before** reproducing the crash — if the app or runtime updates
+        in between, the coredump no longer matches the symbols. This needs
+        `systemd-coredump` on the host. For an interactive gdb session you also need the
+        SDK: `flatpak run --command=sh --devel io.github.sam_fic.NeoSetzer`.
+
+        Paste the backtrace under "Anything else".
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: Screenshots, screen recordings, the About dialog's debug info block, backtraces, and whether the same thing happens outside Flatpak.
