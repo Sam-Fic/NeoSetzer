@@ -32,6 +32,16 @@
 
 import sys, os.path
 
+# Windows 包用 GUI 子系统启动（setzer.exe 链接 --subsystem,windows），进程没有
+# 控制台，Python 会把 sys.stdout / sys.stderr 置为 None。任何 print() 随即抛
+# AttributeError，而这些 print 多半在 except 块里——等于在错误处理路径上再炸
+# 一次，把真正的诊断信息盖掉。启动最早期先兜住，保证诊断代码本身不会崩；
+# app_log.start() 之后 stdout 会改指向日志 tee（见 app_log.start）。
+if sys.stdout is None:
+    sys.stdout = sys.stderr if sys.stderr is not None else open(os.devnull, 'w')
+if sys.stderr is None:
+    sys.stderr = open(os.devnull, 'w')
+
 
 def _prepend_search_path(variable_name, path):
     '''将打包资源目录加入 GTK/GLib 的搜索路径，且不覆盖用户已有配置。'''
@@ -129,6 +139,13 @@ sandbox.apply_texlive_perl_env()
 # 覆盖：主线程 (sys.excepthook)、非主线程 (threading.excepthook)、GLib 回调。
 from setzer.app.exception_handler import install as install_exception_handler
 install_exception_handler()
+
+# 接管 GLib 的日志写入器，让 GTK / GDK / GtkSourceView 在 C 层产生的
+# critical / warning 也进会话日志。必须早于 GTK 初始化：display 连接、
+# 主题加载、portal 读取都在那之后紧接着发生，晚装就漏掉那一阶段最典型的
+# 一条 assertion。日志文件此时还没打开，写入器会先只输出到 stderr，
+# app_log.start() 之后自动并入文件（见 app_log._emit_glib_record）。
+app_log.install_glib_log_writer()
 
 # 窗口图标。GTK 按 icon-name 从图标主题查找，并在窗口 realize 时交给后端：
 # X11 写成 _NET_WM_ICON，Win32 用 WM_SETICON 设成窗口的 ICON_BIG / ICON_SMALL。
