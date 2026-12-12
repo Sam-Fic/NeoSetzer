@@ -31,6 +31,7 @@ from setzer.settings.document_settings import DocumentSettings
 
 import xml.etree.ElementTree as ET
 import os
+import time
 
 
 class SymbolsPage(ScrollAnimatorMixin):
@@ -65,6 +66,10 @@ class SymbolsPage(ScrollAnimatorMixin):
         # 与列表刷新次数互相打断。
         self._pending_recent = list()
         self._recent_idle_id = None
+        # 上一次符号激活的 (command, monotonic)。鼠标的 GtkButton::clicked 与
+        # 键盘的 FlowBox child-activated 会在一次干净点击上同时到达，用极短的
+        # 时间窗把它们合成一次插入，见 _insert_from_activation。
+        self._last_activation = None
 
         # 最近符号按文档区分：数据来源于当前活动文档的 recent_symbols（每文档独立），
         # 切换文档时由 on_new_active_document 重新指向并刷新 UI。无活动文档时退化为空列表。
@@ -92,7 +97,7 @@ class SymbolsPage(ScrollAnimatorMixin):
 
         # 主列表符号的 hover 预览需要在页面初始化完成后挂载（才能拿到
         # favorites 回调），故在此统一补挂。
-        self.wire_favorites()
+        self.wire_main_list_widgets()
 
         self.view.scrolled_window.get_hadjustment().connect('changed', self.on_symbols_view_size_allocate)
         self.view.scrolled_window.get_vadjustment().connect('changed', self.on_scroll_or_resize)
@@ -203,8 +208,57 @@ class SymbolsPage(ScrollAnimatorMixin):
         symbol_data = getattr(child, 'symbol_data', None)
         if symbol_data is None:
             return
-        category, command = symbol_data
-        return self._insert_symbol(category, command)
+        return self._insert_from_activation(*symbol_data)
+
+    def on_flowbox_activated(self, flowbox, child, symbols_view):
+        symbol = getattr(child, 'symbol_data', None)
+        if symbol is None:
+            return
+        return self._insert_from_activation(symbols_view.symbol_folder, symbol[1])
+
+    def _wire_symbol_button(self, button, entry):
+        '''把一次鼠标点击接到插入上（entry 为 (folder, command)）。
+
+        为什么不用 GtkFlowBox 的 child-activated 当主入口——它的判据太严：
+
+        - GtkGestureClick 在指针移动超过 gtk-dnd-drag-threshold（默认 8px）时
+          会 `_gtk_gesture_click_stop()` 并发 stopped（gtkgestureclick.c 的
+          gtk_gesture_click_update）。
+        - GtkFlowBox 的 stopped 回调把 priv->active_child 置 NULL
+          （gtkflowbox.c 的 gtk_flow_box_click_gesture_stopped），于是 released
+          里的 `active_child == get_child_at_pos()` 不成立，child-activated
+          根本不发。
+
+        结果就是：按下去的 20px 图标上手指抖一下、或触控板轻点带几像素位移，
+        这次点击被 FlowBox 静默丢弃——「点好几下才偶尔插出来一个」。侧栏一格
+        才 40px，8px 的门槛很容易越过。
+
+        GtkButton 的判据是 `gtk_widget_contains(release_x, release_y)`
+        （gtkbutton.c 的 click_released_cb）：只要松手时指针还在按钮上就发
+        clicked，与漂移无关。所以鼠标走 clicked，FlowBox 的信号只用于键盘
+        （Space/Enter 经 gtk_flow_box_child_activate，和手势无关）。
+
+        两条通路在「干净的点击」上会同时触发（Clicked 先、child-activated 后），
+        用 _insert_from_activation 的时间窗去重，避免一次点击插两次。
+        '''
+        button.connect('clicked', self._on_symbol_button_clicked, entry)
+
+    def _on_symbol_button_clicked(self, button, entry):
+        folder, command = entry
+        return self._insert_from_activation(folder, command)
+
+    def _insert_from_activation(self, folder, command):
+        '''鼠标的 clicked 与键盘的 child-activated 汇合点，按时间窗去重。
+
+        一次物理点击最多插入一次：两条信号同属一次松手，间隔在微秒级；
+        两次真实点击不可能在 10ms 内完成。只比较命令，不同符号互不影响。
+        '''
+        now = time.monotonic()
+        last = self._last_activation
+        if last is not None and last[0] == command and now - last[1] < 0.01:
+            return False
+        self._last_activation = (command, now)
+        return self._insert_symbol(folder, command)
 
     def _insert_symbol(self, folder, command):
         '''插入符号的唯一入口：插入一次、记一次最近、把键盘焦点还给编辑器。
@@ -410,6 +464,9 @@ class SymbolsPage(ScrollAnimatorMixin):
         child.set_focus_on_click(False)
         # 点击只需 (category_folder, command) 即可重新插入并更新 recency / 收藏。
         child.symbol_data = (category, command)
+        # 插入走 GtkButton::clicked，而不是 FlowBox 的 child-activated：见
+        # _wire_symbol_button 的长注释（FlowBox 会吃掉指针轻微漂移的点击）。
+        self._wire_symbol_button(button, child.symbol_data)
         symbol.append(child)
         details_list.append(symbol)
 
@@ -493,19 +550,14 @@ class SymbolsPage(ScrollAnimatorMixin):
                 item, self.view.symbols_view_favorites, self.favorites_details) is None:
             self.remove_favorite_symbol(item)
 
-    def on_flowbox_activated(self, flowbox, child, symbols_view):
-        symbol = getattr(child, 'symbol_data', None)
-        if symbol is None:
-            return
-        return self._insert_symbol(symbols_view.symbol_folder, symbol[1])
-
-    def wire_favorites(self):
-        '''为主列表（SidebarSymbolsList）的每个符号按钮挂载 hover 预览与右键菜单。
+    def wire_main_list_widgets(self):
+        '''为主列表（SidebarSymbolsList）的每个符号按钮挂载点击、hover 预览与右键菜单。
 
         主列表按钮在 SymbolsPageView 构造时创建，早于本页面实例，故无法在
-        构造期拿到 favorites 回调；统一在此（self 已就绪）补挂右键上下文菜单
-        （hover 预览只负责展示、不带收藏，收藏统一走右键菜单）。Recent /
-        Favorites 列表的按钮在各自 add_* 方法中创建，已直接挂载，无需重复。
+        构造期拿到 favorites 回调；统一在此（self 已就绪）补挂点击入口与右键
+        上下文菜单（hover 预览只负责展示、不带收藏，收藏统一走右键菜单）。
+        Recent / Favorites 列表的按钮在 _append_symbol_to_flowbox 中创建，已直接
+        挂载，无需重复。
         '''
         for symbols_view in self.view.symbols_views:
             folder = symbols_view.symbol_folder
@@ -514,6 +566,7 @@ class SymbolsPage(ScrollAnimatorMixin):
                 button = child.get_child()
                 symbol = child.symbol_data
                 if button is not None and symbol is not None:
+                    self._wire_symbol_button(button, (folder, symbol[1]))
                     attach_symbol_hover_preview(button, symbol)
                     attach_symbol_context_menu(
                         button, symbol, folder=folder,

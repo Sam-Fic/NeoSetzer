@@ -8,7 +8,7 @@
 | 2 行与分段控件 | ActionRow、ComboRow、Toggle / ToggleGroup、图标名 |
 | 3 顶栏与容器 | HeaderBar reparent、ScrolledWindow 中的卡片 |
 | 4 文本与绘制 | TextBuffer / TextTag、滚动判稳、离屏截图 |
-| 5 事件与动画 | 手势、FrameClock、过渡动画、绑定可用性 |
+| 5 事件与动画 | 手势、FlowBox 丢点击、FrameClock、过渡动画、绑定可用性 |
 | 6 无显示环境与测试 | headless SIGSEGV、守卫判据、属性探查 |
 | 7 SyncTeX 与预览跳转 | 非 TeX 输入、坐标解析、文本匹配、编译后滚动边界 |
 | 8 快捷键解析 | accelerator 字符串书写规则 |
@@ -304,6 +304,20 @@ Adw 的滑入/滑出不是「只动侧栏」：**侧栏自己保持全宽、被�
 **已否决的解法（2026-12-09）：动画期间冻结内容列。** 在 split 与内容之间插一个自定义容器，动画开始前把内容一次性布局成动画结束后的宽度并锚在不动的那条边，水平方向向父级报告最小宽度 0 让 Adw 照旧逐帧分配；每帧工作量确实减半（侧栏 15.2→6.5ms，预览栏 13.3→6.8ms），但**代价是文本不再随动画连续重排，而是在第 0 帧瞬间重排一次**，观感上就是一次明显跳跃（收起时瞬间变宽、展开时瞬间变窄）。冻结与无缝在原理上不可兼得：重排本身是离散的，要省掉逐帧重排就必须把它挪到某一帧集中发生。**要提速只能找不改变观感的减负手段**（例如动画期间抑制 PDF 重渲染这类与文本重排无关的开销），不要动内容列的分配宽度。
 
 若以后仍要尝试类似手法，两个已踩过的坑：`Gtk.Overlay` + `set_size_request` 冻结会产生负宽度分配（`attempt to allocate ... with width -2147481858`），必须自己实现 `do_measure` / `do_size_allocate` 并用 `Gsk.Transform().translate()` 定位子控件；结束判定要用 `add_tick_callback`（见 5.2）加超时兜底，不能只等一帧。
+
+### 5.6 GtkFlowBox 会静默丢弃「指针漂移」的点击
+
+`GtkFlowBox::child-activated` 的判据比想象中严得多，**点击会凭空消失，没有任何日志**：
+
+- `GtkGestureClick` 在指针移动超过 `gtk-dnd-drag-threshold`（默认 **8px**）时调用 `_gtk_gesture_click_stop()` 并发 `stopped`（`gtkgestureclick.c` 的 `gtk_gesture_click_update`）。
+- `GtkFlowBox` 的 `stopped` 回调把 `priv->active_child` 置 NULL（`gtk_flow_box_click_gesture_stopped`）。
+- `released` 里 `priv->active_child == gtk_flow_box_get_child_at_pos()` 不成立 → **`child-activated` 根本不发**。
+
+对比 `GtkButton`：`click_released_cb` 只判 `gtk_widget_contains(widget, 松手点)`，松手还在按钮上就发 `clicked`，与漂移无关。所以同一根手指点在按钮上，`clicked` 会来、`child-activated` 不来——一个 40px 的图标格子，8px 门槛被越过太容易（触控板轻点、手指抖动、点击时手在移动）。
+
+**写法**：单元格里包着 `GtkButton` 时，用 `GtkButton::clicked` 当鼠标激活主通路，FlowBox 的 `child-activated` 只留给键盘（Space/Enter 走 `gtk_flow_box_child_activate`，与手势无关）。一次干净的点击两条都会来（`GtkButton` 的 `GtkGestureClick` 在 CAPTURE 阶段，先于 FlowBox 的 BUBBLE 阶段手势），必须去重——用极短的（10ms）时间窗把同一次松手合成一次插入。先例：[symbols_page.py](../../setzer/workspace/sidebar/symbols_page/symbols_page.py) 的 `_wire_symbol_button` / `_insert_from_activation`。
+
+同类风险：任何「点击靠 `GtkFlowBox` / `Gtk.ListBox` 的 activated 信号」的入口都会这样丢点击，哪怕子件是按钮也补不回来——要么改走子件自己的 `clicked`，要么接受 8px 门槛。
 
 ## 6 无显示环境与测试
 

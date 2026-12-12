@@ -31,6 +31,7 @@
 import builtins
 from pathlib import Path
 import sys
+import time
 import unittest
 from unittest import mock
 
@@ -172,6 +173,16 @@ class SymbolsPageInsertTest(unittest.TestCase):
         view = self._main_view()
         self.page.on_flowbox_activated(view, view.get_first_child(), view)
 
+    def _click_first_main_symbol(self):
+        '''走 GtkButton::clicked（真实鼠标点击的主通路）。'''
+        button = self._first_main_child().get_child()
+        button.emit('clicked')
+
+    def _flowbox_activate_first_main_symbol(self):
+        '''走 FlowBox::child-activated（键盘 Space/Enter 的通路）。'''
+        view = self._main_view()
+        view.emit('child-activated', view.get_first_child())
+
     def _recent_children(self):
         children = list()
         child = self.page.view.symbols_view_recent.get_first_child()
@@ -187,9 +198,36 @@ class SymbolsPageInsertTest(unittest.TestCase):
         self.assertEqual(self.workspace.actions.inserted, [GREEK_ALPHA])
 
     def test_repeated_activation_inserts_once_per_click(self):
+        # 两次真实点击不可能落在同一个 10ms 去重窗里，这里按人类节奏间隔。
         for _ in range(5):
             self._activate_first_main_symbol()
+            time.sleep(0.012)
         self.assertEqual(self.workspace.actions.inserted, [GREEK_ALPHA] * 5)
+
+    def test_mouse_click_inserts_even_when_flowbox_drops_the_activation(self):
+        '''回归：指针在按下与松手之间漂移超过 gtk-dnd-drag-threshold（8px）时，
+        GtkGestureClick 发 stopped，GtkFlowBox 把 active_child 置 NULL，于是
+        child-activated 根本不发——原实现据此判「没点」，点击被静默吞掉。
+        GtkButton 只看松手点在不在按钮上，所以 clicked 照样发。'''
+        self._click_first_main_symbol()
+        self.assertEqual(self.workspace.actions.inserted, [GREEK_ALPHA])
+
+    def test_clean_click_inserts_once_not_twice(self):
+        # 干净的点击两条通路都会来（clicked 先、child-activated 后），只能插一次。
+        self._click_first_main_symbol()
+        self._flowbox_activate_first_main_symbol()
+        self.assertEqual(self.workspace.actions.inserted, [GREEK_ALPHA])
+
+    def test_keyboard_activation_still_inserts(self):
+        # 键盘走 FlowBox，没有 clicked 参与。
+        self._flowbox_activate_first_main_symbol()
+        self.assertEqual(self.workspace.actions.inserted, [GREEK_ALPHA])
+
+    def test_two_fast_but_distinct_clicks_both_insert(self):
+        self._click_first_main_symbol()
+        time.sleep(0.012)
+        self._click_first_main_symbol()
+        self.assertEqual(self.workspace.actions.inserted, [GREEK_ALPHA] * 2)
 
     def test_activation_without_document_is_ignored(self):
         self.workspace.active_document = None
@@ -282,6 +320,14 @@ class SymbolsPageInsertTest(unittest.TestCase):
         self.assertIsNone(popover.get_parent())
         self.assertFalse(popover.get_visible())
         self.assertEqual(len(self.page.recent_details), 0)
+
+    def test_recent_button_click_inserts_once(self):
+        child = self._recent_children()[0]
+        button = child.get_child()
+        # 鼠标：clicked，随后 FlowBox 也可能来一次 child-activated。
+        button.emit('clicked')
+        self.page.on_recent_activated(self.page.view.symbols_view_recent, child)
+        self.assertEqual(self.workspace.actions.inserted, [GREEK_BETA])
 
     def test_recent_activation_defers_child_rebuild(self):
         child = self._recent_children()[0]

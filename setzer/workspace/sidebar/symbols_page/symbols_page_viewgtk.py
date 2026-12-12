@@ -258,7 +258,7 @@ class SidebarSymbolsList(Gtk.FlowBox):
             # 抛 TypeError 并被 except 吞掉，整列符号按钮一直没有名字。
             a11y.update_property(
                 button, label_prop, _('Insert') + ' ' + symbol[1])
-            # 主列表符号的 hover 预览（含收藏按钮）由 SymbolsPage.wire_favorites
+            # 主列表符号的点击入口与 hover 预览（含右键菜单）由 SymbolsPage.wire_main_list_widgets
             # 在页面初始化完成后统一挂载：此时才能拿到 favorites 回调。
             child = Gtk.FlowBoxChild()
             child.set_child(button)
