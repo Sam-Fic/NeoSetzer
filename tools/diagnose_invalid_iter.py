@@ -14,6 +14,7 @@
 方便定位到底是哪段代码在 buffer 修改后复用了旧的 Gtk.TextIter。
 '''
 
+import ctypes
 import sys
 import os
 import traceback
@@ -30,23 +31,51 @@ from gi.repository import GLib
 WARN_TEXT = 'Invalid text buffer iterator'
 
 
+def _field_text(field):
+    '''取 GLogField 的文本值。
+
+    PyGObject 没有把 ``GLogField.value``（gconstpointer）转成 str，拿到的是
+    地址整数；直接和字符串比较永远不成立，所以必须用 ctypes 读 NUL 结尾
+    字符串。这里曾因此从未命中过目标警告。
+    '''
+    value = getattr(field, 'value', None)
+    if isinstance(value, bytes):
+        return value.decode('utf-8', 'backslashreplace')
+    if isinstance(value, int):
+        if not value:
+            return ''
+        try:
+            return ctypes.string_at(value).decode('utf-8', 'backslashreplace')
+        except (ValueError, OSError, ctypes.ArgumentError):
+            return ''
+    return '' if value is None else str(value)
+
+
 def _writer(level, fields, n_fields, user_data):
     '''全局日志写入器：截获所有 GLib 日志（含结构化日志）。
-    命中目标警告时打印当前 Python 调用栈，随后交还默认处理。'''
+
+    命中目标警告时打印当前 Python 调用栈。注意必须自己把消息写回 stderr
+    并返回 HANDLED：GLib 在 writer 返回 UNHANDLED 时**不会**转交默认
+    writer，消息会直接消失（实测 PyGObject 3.56 / GLib 2.8x）。
+    '''
+    data = {}
     try:
-        message = None
-        for field in fields:
-            if getattr(field, 'key', None) == 'MESSAGE':
-                message = field.value
-                break
+        for field in fields or ():
+            key = getattr(field, 'key', None)
+            if key:
+                data[key] = _field_text(field)
     except Exception:
-        message = None
-    if message and WARN_TEXT in str(message):
+        pass
+    message = data.get('MESSAGE', '')
+    if message and WARN_TEXT in message:
         sys.stderr.write('\n===== [diagnose] 捕获失效迭代器警告 =====\n')
         traceback.print_stack()
         sys.stderr.write('===== [diagnose] 调用栈结束 =====\n')
         sys.stderr.flush()
-    return GLib.LogWriterOutput.UNHANDLED
+    if message:
+        sys.stderr.write('[{}] {}\n'.format(data.get('GLIB_DOMAIN', 'GLib'), message))
+        sys.stderr.flush()
+    return GLib.LogWriterOutput.HANDLED
 
 
 try:
