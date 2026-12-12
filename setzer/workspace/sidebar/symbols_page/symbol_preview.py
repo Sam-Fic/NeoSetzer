@@ -25,11 +25,19 @@ from gi.repository import Gtk, Gdk, Gio, GLib
 # （docs/ui-guidelines.md §3.3）。
 PREVIEW_PIXEL_SIZE = 64
 
-# 悬停多久才弹出预览。enter 即弹的原实现有个隐蔽后果：预览是独立的 popup
-# 表面，而侧栏符号网格一格只有 40px 上下，气泡必然盖住相邻符号。连点时上一
-# 个气泡还没收起来，鼠标已经落到下一个符号上，那一下 press 就被气泡吃掉——
-# FlowBox 收不到 press，这次点击既没插入也没报错，表现为「点了几次却只插了
-# 几个」。加上驻留延迟后，连续点击的间隔远短于该值，预览根本不会弹出。
+# 悬停多久才弹出预览。enter 即弹的原实现有两个后果：
+#
+# 1. 预览是独立的 popup 表面，而侧栏符号网格一格只有 40px 上下，气泡必然
+#    盖住相邻几格（实测：94×100 的气泡锚在第二列，向右盖住同排两列、向下
+#    盖住两行）。被盖住的那几格在气泡收起前收不到 press。气泡只在 leave 时
+#    收起，指针停在原处连点同一个符号时它一直悬着，一旦手抖落到邻格，那一
+#    下就白点了。
+# 2. 每次插入都会重建 Recent 列表。若被悬停的按钮正好在 Recent 里，它会连同
+#    挂在它上面、正处于 mapped 状态的气泡一起被销毁（见 release_symbol_popovers
+#    的注释），留下吃点击的残骸。
+#
+# 加上驻留延迟后，连续点击的间隔远短于该值，气泡根本不会出现；停留查看时才
+# 弹，指针一离开就收起。
 HOVER_DELAY_MS = 450
 
 # 全局标记：当前是否有符号的右键上下文菜单处于打开状态。
@@ -93,13 +101,9 @@ def attach_symbol_hover_preview(button, symbol):
         # seat grab，而右键上下文菜单（同样是该 button 上的 autohide Popover）
         # 与它在同一时刻出现时，两者的 seat grab 会相互打架：上下文菜单拿不到
         # autohide 抓取，于是点击空白处无法关闭菜单（只有点菜单项才消失）。
-        # 关闭 autohide 后，本气泡完全不抢占 seat grab，由 leave / 按下自行
+        # 关闭 autohide 后，本气泡完全不抢占 seat grab，由 leave 自行
         # 收起，右键菜单即可干净地获得抓取。
         popover.set_autohide(False)
-        # 弹到按钮右侧（编辑区上方）而不是默认的下方：侧栏符号网格一格只有
-        # 40px 左右，往下弹会盖住下面两三行符号，而那里正是用户下一眼要点的
-        # 地方——气泡盖住的符号点不动。右侧是文档区，不挡任何可点控件。
-        popover.set_position(Gtk.PositionType.RIGHT)
 
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         box.set_spacing(6)
