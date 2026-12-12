@@ -287,25 +287,22 @@ class BracketCompletion(object):
         return True
 
     def complete_environment_on_open(self):
-        r'''输入 \begin{ 时自动补出配对的 \begin{} 与 \end{}（含内容占位符 •）。'''
+        r'''输入 \begin{ 时自动补出配对的 \begin{} 与 \end{}（含内容占位符 •）。
+
+        尾巴走 insert_template_text，正文 ``•`` 因此是一个真实 tabstop：
+        名字填完后按 Tab 落到正文，正文填完再按 Tab 跳出 \end 之后。旧实现
+        只把 ``•`` 当字符选中，正文之后没有停靠点，Tab 只能当缩进（#16）。
+        这里不激活首个停靠点——光标要留在 {} 里继续输环境名。
+        '''
         source_buffer = self.source_buffer
-        insert_iter = source_buffer.get_iter_at_mark(source_buffer.get_insert())
-        # 多行尾巴按当前行缩进对齐；document_viewgtk 的 \begin 自动缩进会再
-        # 加一级，叠加后正文会深一层，故这次插入显式抑制它。
-        tail = self.document.replace_tabs_with_spaces_if_set('\n\t•\n\\end{}')
-        tail = self.document.indent_text_with_whitespace_at_iter(tail, insert_iter)
-        self.document._suppress_auto_indent = True
-        try:
-            source_buffer.begin_user_action()
-            try:
-                source_buffer.insert_at_cursor('{}' + tail)
-            finally:
-                source_buffer.end_user_action()
-        finally:
-            self.document._suppress_auto_indent = False
+        # 多行尾巴按当前行缩进对齐、\begin 自动缩进的抑制与空格化 tab 都由
+        # insert_template_text 一并处理（与补全路径共用同一条插入流程）。
+        insert_offset = source_buffer.get_iter_at_mark(
+            source_buffer.get_insert()).get_offset()
+        self.document.insert_template_text('{}\n\t•\n\\end{}',
+                                           activate_session=False)
         # 光标退回 \begin{} 的花括号内，便于继续输入环境名
-        insert_iter = source_buffer.get_iter_at_mark(source_buffer.get_insert())
-        insert_iter.backward_chars(len(tail) + 1)
+        insert_iter = source_buffer.get_iter_at_offset(insert_offset + 1)
         source_buffer.place_cursor(insert_iter)
         self.add_completion_marks(insert_iter, 1, 1)
         self.reconsider_completion_marks()

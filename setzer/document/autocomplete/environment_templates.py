@@ -17,21 +17,48 @@ import re
 
 _LIST_ENVIRONMENTS = frozenset(('enumerate',))
 
-# Tail that environment completion leaves right after the begin's closing
-# brace: the body placeholder and ``\end``. Indentation may be spaces when
-# tabs are converted by preferences. Group 1 is the body placeholder position.
+# Required argument groups, inserted right after ``\begin{name}``.  Only
+# arguments without which the environment cannot compile: skipping a required
+# ``{•}`` is a compile error the user notices immediately, so it earns a tab
+# stop.  Optional arguments (``figure``'s ``[htbp]``, ``minipage``'s ``[pos]``)
+# are deliberately absent — tabbing past one would leave a literal ``•`` or an
+# empty ``[]`` in the source, which the user then has to delete by hand.
+_ENVIRONMENT_ARGUMENTS = {
+    'alignat': '{•}',
+    'alignat*': '{•}',
+    'array': '{•}',
+    'column': '{•}',
+    'longtable': '{•}',
+    'minipage': '{•}',
+    'tabular': '{•}',
+    'tabular*': '{•}{•}',
+    'tabularx': '{•}{•}',
+    'tabulary': '{•}{•}',
+    'thebibliography': '{•}',
+    'wrapfigure': '{•}{•}',
+}
+
+# Tail that environment completion leaves right after the begin's arguments:
+# the body placeholder and ``\end{name}``.  The optional leading groups are the
+# required arguments above, so a completion that carries ``{•}`` still counts
+# as an auto-inserted tail and is renamed rather than duplicated.  Indentation
+# may be spaces when tabs are converted by preferences.  Group 1 is the body
+# placeholder position, group 2 the ``\end`` environment name.
 _ENVIRONMENT_TAIL_RE = re.compile(
-    r'^[ \t]*\r?\n[ \t]*(?:\\item[ \t]+)?(•)[ \t]*\r?\n[ \t]*\\end\{')
+    r'^(?:\[[^\]\n]*\]|\{[^{}\n]*\})*'
+    r'[ \t]*\r?\n[ \t]*(?:\\item[ \t]+)?(•)[ \t]*\r?\n[ \t]*'
+    r'\\end\{([^{}\n]*)\}')
 
 
 def match_environment_tail(text_after_begin: str):
     r"""Match the auto-inserted tail that follows ``\begin{...}``.
 
     ``text_after_begin`` must start right after the begin argument's closing
-    ``}``. Returns the ``re.Match`` (group 1 is the body ``•`` placeholder) or
-    ``None`` when no such tail exists, so completions can tell whether a
-    paired ``\end{}`` is already present and must be renamed instead of being
-    inserted again.
+    ``}``.  Required argument groups (``{•}``) may precede the tail and are
+    consumed with it.  Returns the ``re.Match`` — group 1 is the body ``•``
+    placeholder, group 2 the ``\end`` environment name — or ``None`` when no
+    such tail exists, so completions can tell whether a paired ``\end{}`` is
+    already present and must be renamed instead of being inserted again.
     """
 
     return _ENVIRONMENT_TAIL_RE.match(text_after_begin)
@@ -81,3 +108,26 @@ def get_environment_completion_tail(environment_name: str) -> str:
 
     item_prefix = '\\item ' if environment_name.casefold() in _LIST_ENVIRONMENTS else ''
     return '\n\t' + item_prefix + '•\n\\end{' + environment_name + '}'
+
+
+def get_environment_arguments(environment_name: str) -> str:
+    r"""Return the required argument groups of an environment, ``''`` if none.
+
+    The groups carry ``•`` placeholders, so they become the first tab stops of
+    the completion and the body ends up last.
+    """
+
+    return _ENVIRONMENT_ARGUMENTS.get(normalize_environment_name(environment_name).casefold(), '')
+
+
+def get_environment_source(environment_name: str) -> str:
+    r"""Return the whole source an environment completion inserts.
+
+    Begin, required arguments, body placeholder and the paired ``\end`` in one
+    string: ``•`` marks every tab stop in the order they must be filled, which
+    is what ``Document.insert_template_text`` needs to build a Tab sequence.
+    """
+
+    return ('\\begin{' + environment_name + '}' +
+            get_environment_arguments(environment_name) +
+            get_environment_completion_tail(environment_name))

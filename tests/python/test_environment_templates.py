@@ -5,7 +5,8 @@ import unittest
 
 from setzer.document.autocomplete.environment_templates import (
     begin_argument, environment_name_from_command,
-    get_environment_completion_tail, match_environment_tail,
+    get_environment_arguments, get_environment_completion_tail,
+    get_environment_source, match_environment_tail,
     normalize_environment_name)
 
 
@@ -70,6 +71,44 @@ class EnvironmentCommandNameTest(unittest.TestCase):
         self.assertIsNone(begin_argument('\\section{Intro}'))
 
 
+class EnvironmentArgumentsTest(unittest.TestCase):
+    r'''必填参数随环境插入并成为 Tab 停靠点；可选参数故意不插。
+
+    可选参数（figure 的 [htbp]、minipage 的 [pos]）插进来就是一个空 [] 或
+    跳过时残留的 •，用户还得自己删——比不插更烦。
+    '''
+
+    def test_argumentless_environments_insert_nothing(self):
+        for name in ('equation', 'figure', 'align', 'enumerate', 'tikzpicture'):
+            self.assertEqual(get_environment_arguments(name), '')
+
+    def test_required_arguments_are_inserted(self):
+        self.assertEqual(get_environment_arguments('array'), '{•}')
+        self.assertEqual(get_environment_arguments('tabular'), '{•}')
+        self.assertEqual(get_environment_arguments('thebibliography'), '{•}')
+
+    def test_two_required_arguments_keep_their_order(self):
+        # tabularx / tabular* / tabulary：{宽度}{列格式}；wrapfigure：{位置}{宽度}
+        for name in ('tabularx', 'tabular*', 'tabulary', 'wrapfigure'):
+            self.assertEqual(get_environment_arguments(name), '{•}{•}')
+
+    def test_lookup_is_case_insensitive_and_ignores_placeholders(self):
+        self.assertEqual(get_environment_arguments('Minipage'), '{•}')
+        self.assertEqual(get_environment_arguments('•tabular•'), '{•}')
+
+    def test_source_is_begin_arguments_body_and_end(self):
+        self.assertEqual(get_environment_source('tabularx'),
+                         '\\begin{tabularx}{•}{•}\n\t•\n\\end{tabularx}')
+
+    def test_source_of_a_list_environment_keeps_the_item(self):
+        self.assertEqual(get_environment_source('enumerate'),
+                         '\\begin{enumerate}\n\t\\item •\n\\end{enumerate}')
+
+    def test_generic_template_has_no_arguments(self):
+        self.assertEqual(get_environment_source('•'),
+                         '\\begin{•}\n\t•\n\\end{•}')
+
+
 class EnvironmentTailMatchTest(unittest.TestCase):
     r'''match_environment_tail 决定 tab()/submit() 是复用已有 \end{} 还是再插一份。
 
@@ -99,6 +138,18 @@ class EnvironmentTailMatchTest(unittest.TestCase):
 
     def test_crlf_line_endings(self):
         self.assert_body_placeholder('\r\n\t•\r\n\\end{figure}', 3)
+
+    def test_required_arguments_are_part_of_the_tail(self):
+        # 带必填参数的尾巴（tabularx：{宽度}{列格式}）仍算自动补的尾巴，
+        # 否则改名时会再插一份 \end。
+        self.assert_body_placeholder('{•}{•}\n\t•\n\\end{tabularx}', 8)
+        self.assert_body_placeholder('{0.5\\textwidth}\n\t•\n\\end{tabularx}', 17)
+
+    def test_end_name_is_captured(self):
+        match = match_environment_tail('{•}\n\t•\n\\end{tabular}')
+
+        self.assertEqual(match.group(2), 'tabular')
+        self.assertEqual(match.end(), len('{•}\n\t•\n\\end{tabular}'))
 
     def test_user_written_body_is_not_a_tail(self):
         self.assertIsNone(match_environment_tail('\n\tSome text\n\\end{figure}'))

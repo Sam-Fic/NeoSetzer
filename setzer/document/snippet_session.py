@@ -30,7 +30,17 @@ class SnippetSession(object):
     leave a half-updated ``\\begin{env} ... \\end{env}`` pair behind.
     '''
 
-    def __init__(self, document, parsed: ParsedSnippet, start_offset: int):
+    def __init__(self, document, parsed: ParsedSnippet, start_offset: int,
+                 activate: bool = True):
+        '''``activate=False`` leaves the cursor where the caller puts it.
+
+        The ``\\begin{`` autoclose inserts ``{}`` plus the body placeholder and
+        then moves the cursor back inside the braces to type the environment
+        name.  Activating the first stop would drag it to the body; with no
+        active stop the first Tab still walks to that body and the next one
+        leaves the ``\\end``.
+        '''
+
         self.document = document
         self.buffer = document.source_buffer
         self._completed = False
@@ -62,7 +72,8 @@ class SnippetSession(object):
             self.buffer.connect('undo', self._on_undo_redo),
             self.buffer.connect('redo', self._on_undo_redo),
         ]
-        self._activate(self._stop_numbers[0])
+        if activate:
+            self._activate(self._stop_numbers[0])
 
     def _create_mark(self, offset, left_gravity):
         mark = self.buffer.create_mark(

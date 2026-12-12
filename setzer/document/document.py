@@ -1176,7 +1176,7 @@ class Document(Observable):
         '''Insert a snippet body as one undo action, replacing from start_offset.'''
         self._insert_parsed_body(text, parse_snippet_body, start_offset)
 
-    def insert_template_text(self, text, start_offset=None):
+    def insert_template_text(self, text, start_offset=None, activate_session=True):
         '''Insert a built-in template: ``•`` is a tabstop, ``$`` stays text.
 
         Built-in insert actions hand over literal LaTeX source that may contain
@@ -1185,10 +1185,16 @@ class Document(Observable):
         in order, then the implicit final cursor past the inserted text — which
         the old ``select_first_dot_around_cursor`` path never had: Tab stopped
         at the last ``•`` and the cursor stayed inside the closing brace.
-        '''
-        self._insert_parsed_body(text, parse_template_body, start_offset)
 
-    def _insert_parsed_body(self, text, parse_body, start_offset=None):
+        ``activate_session=False`` keeps the cursor wherever the caller places
+        it; the session then waits for the first Tab instead of jumping to the
+        first tabstop (``\\begin{`` autoclose types the name before that).
+        '''
+        self._insert_parsed_body(text, parse_template_body, start_offset,
+                                 activate_session)
+
+    def _insert_parsed_body(self, text, parse_body, start_offset=None,
+                            activate_session=True):
         '''Shared insert path for snippets and built-in templates.
 
         Replacing an existing range takes its bounds from the selection when
@@ -1241,7 +1247,7 @@ class Document(Observable):
 
         if parsed.occurrences:
             self.snippet_session = snippet_session.SnippetSession(
-                self, parsed, insert_start)
+                self, parsed, insert_start, activate=activate_session)
         self.scroll_cursor_onscreen()
 
     def finish_snippet_session(self):
