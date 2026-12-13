@@ -531,6 +531,7 @@ alltt / lstlisting / minted / R 块 / `\url` / lstinline / mintinline / `\verb` 
 
 ```python
 b.set_text('one\n'); b.set_modified(False)          # 保存：记录栈位 P1
+b.begin_user_action(); b.insert(end, ' X'); b.end_user_action()
 b.set_modified(False)                                # 保存：记录栈位 P2
 b.apply_tag(tag, b.get_start_iter(), b.get_end_iter())   # 诊断/折叠/高亮：栈位移动
 b.undo(); b.undo()                                   # 正文回到 'one\n'
@@ -555,6 +556,7 @@ False——可"栈位对上了"并不等于"内容等于磁盘"：未命名文�
 
 结论：**保存点必须按内容判定**。`Document` 在成功写盘 / 读盘时存一份缓冲区全文基线
 （`capture_save_point`），在撤销重做收尾的 idle、500 ms 打字分组计时器与程序化编辑组
+收尾（`user_action_group`）三处比对（`_reconcile_save_point`），相等才
 `set_modified(False)`——所有消费方都只读 `modified_changed`，改标志即可全线跟随。
 四个坑位：
 
@@ -624,6 +626,22 @@ Adw 的滑入/滑出不是「只动侧栏」：**侧栏自己保持全宽、被�
 
 同类风险：任何「点击靠 `GtkFlowBox` / `Gtk.ListBox` 的 activated 信号」的入口都会这样丢点击，哪怕子件是按钮也补不回来——要么改走子件自己的 `clicked`，要么接受 8px 门槛。
 
+### 5.7 GTK4 的 `GtkTextBuffer` 不归一化 `\r`，`get_text()` 会把 CRLF 原样还给你
+
+GTK3 时代 `gtk_text_buffer_real_insert_text()` 会把插入文本里的 `\r\n` / `\r` 折成 `\n`，很多人据此以为「缓冲区内部一律 LF，原始换行符只能外部记录」。GTK4 **没有这段代码**：只有 `\n` 算段落分隔，`\r` 是普通字符，原样存、原样回。实测（gtksourceview 5）：
+
+```python
+b = GtkSource.Buffer(); b.set_text('a\r\nb\rc\n')
+b.get_text(b.get_start_iter(), b.get_end_iter(), True)  # 'a\r\nb\rc\n'
+b.get_line_count()                                      # 4，不是 3
+```
+
+三个后果：
+
+- **行号与 `\r`**：`get_line_count()` / `get_iter_at_line()` 只认 `\n`，`\r` 所在的「行」不会另起一行，但渲染时可能被当成控制字符画出来。凡是拿缓冲区文本做行匹配、块吸附、diff 归一化的地方，都要自己先 `\r\n|\r|\n → \n`（先例：[blocks.py](../../setzer/document/diff_view/blocks.py) 的 `_normalize`、[prompt_builder.py](../../setzer/ai_fix/prompt_builder.py) 的 `rstrip('\r')`）。
+- **保存链路不能假设「缓冲区已归一化」**：`Document._get_text_for_save()` 必须以缓冲区实际内容为准做统一替换，且只能一趟（分步 `replace` 会把 `\r\n` 变成 `\r\r\n`）。统一走 [line_ending.py](../../setzer/helpers/line_ending.py) 的 `convert_line_endings`，别再散写 `replace` 链。
+- **单元测试别复刻这份误解**：AST 提取保存逻辑的用例（[test_line_ending.py](../../tests/python/test_line_ending.py)）里，`_FakeDocument.get_all_text()` 返回混入 `\r` 的文本才是真实场景。
+
 ## 6 无显示环境与测试
 
 ### 6.1 无显示时实例化 Python widget 子类会 SIGSEGV
@@ -670,6 +688,18 @@ GTK4 的 accelerator 解析写错不报错、只是永不触发或渲染成空�
 | 标点用 keysym 名 | `<Control>slash`、`<Control>period`、`<Control>quotedbl` | `<Control>/` | 解析失败 |
 
 校验：[test_shortcut_display_consistency.py](../../tests/python/test_shortcut_display_consistency.py) 钉住默认键位串语法、无重复绑定、注册表对齐与别名齐备。
+
+### 8.2 CAPTURE 抢键会遮蔽控件内置绑定，隐形硬编码键用户无从取消
+
+挂在 `source_view` 捕获相位的快捷键控制器（[shortcut_controller_document.py](../../setzer/keyboard_shortcuts/shortcut_controller_document.py)）与 `on_keypress` 都先于 GtkTextView / GtkSourceView 自己的绑定看到按键，回调返回 `True` 即消费，上游内置行为**静默失效**。上游绑定不在本项目代码里，只能查源码：
+
+- `<Ctrl><Shift>Up/Down` = 按段落扩展选区。`gtktextview.c` 的 `add_move_binding` 在注册 `<Ctrl>Up/Down`（`GTK_MOVEMENT_PARAGRAPHS`）时**连带注册**一份 `modmask | GDK_SHIFT_MASK` 的选择扩展版，光看 `Ctrl+↑/↓` 那一行想不到它顺带占了下拉键。
+- `<Alt>Up/Down` = GtkSourceView 的 `move-lines`，`<Alt><Shift>Up/Down` = `move-viewport`。
+- 桌面侧：`<Ctrl><Alt>Up/Down` 是 GNOME 的 switch-to-workspace，`<Ctrl><Shift><Alt>Up/Down` 是 move-to-workspace（本机 `gsettings get org.gnome.desktop.wm.keybindings move-to-workspace-down` 可查）。
+
+因此新增箭头键位时，修饰键从少到多的四档里通常只剩一档真空闲，动手前先按上面的表核一遍。
+
+另一类同源的坑是**在按键处理器里硬编码组合键**：它不进 `keyboard_shortcuts` 默认值、不进偏好设置 Keyboard 页、不进快捷键窗口，也不进冲突检测，用户改绑别的动作后它照样抢键，且没有任何地方能看到它。键位一律走 `settings['keyboard_shortcuts']` + `create_and_add_shortcut(shortcuts.get(...))`；确实要固定不可改绑的，登记进 `shortcut_accels.FIXED_SHORTCUTS`（并在 `test_shortcut_display_consistency.HARDCODED_ACCELS` 里出现）。先例：曾有一条 `<Ctrl><Alt>Up/Down` 添加光标的硬编码分支与可配置键同功能同门控，现已删除；门禁 `CaptureKeyConsumptionTest` 会在任何人再写一条地图外的组合键时报出该键串。
 
 ## 9 无障碍与主题状态
 

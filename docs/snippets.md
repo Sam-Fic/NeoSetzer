@@ -117,7 +117,7 @@ snippet <trigger>,<accelerator>,<name>
 $0
 ```
 
-插入期间会显式关掉编辑器视图的 `\begin` 自动缩进（`_suppress_auto_indent`）。那条自动缩进只跟进插入起点之后的第一行，放任它跑会在片段里凭空多缩一级——`\begin{equation*}` 后面只有 `\begin{split}` 缩进、其余正文不缩，正是「split 那块缩进不对」的成因。
+插入期间会显式关掉编辑器视图的 `\begin` 自动缩进（`_suppress_auto_indent`）。那条自动缩进会对插入块内每一行链式校正（紧跟 `\begin` 的行 +1 级），而片段正文已由 `indent_text_with_whitespace_at_iter` 按插入点对齐过，放任自动缩进再跑一遍会把 `\begin` 后的正文行叠出多一级——正是当年「split 那块缩进不对」的成因。
 
 ### 5.1 内置插入动作
 
