@@ -141,8 +141,8 @@ class KeyboardShortcutsDialog(object):
         # 多光标此前未列入快捷键窗口（均已注册，默认值与控制器一致）。
         section['items'].append({'title': _('Select next occurrence of the current word'), 'shortcut': shortcuts.get('select_next_occurrence', '<ctrl>D')})
         section['items'].append({'title': _('Select all occurrences of the current word'), 'shortcut': shortcuts.get('select_all_occurrences', '<ctrl><shift>L')})
-        section['items'].append({'title': _('Add cursor above'), 'shortcut': shortcuts.get('add_cursor_above', '<ctrl><shift>Up')})
-        section['items'].append({'title': _('Add cursor below'), 'shortcut': shortcuts.get('add_cursor_below', '<ctrl><shift>Down')})
+        section['items'].append({'title': _('Add cursor above'), 'shortcut': shortcuts.get('add_cursor_above', '<Alt><Shift>Up')})
+        section['items'].append({'title': _('Add cursor below'), 'shortcut': shortcuts.get('add_cursor_below', '<Alt><Shift>Down')})
         section['items'].append({'title': _('Clear extra cursors'), 'shortcut': shortcuts.get('clear_multi_cursor', 'Escape')})
         data.append(section)
 

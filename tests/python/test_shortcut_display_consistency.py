@@ -12,7 +12,11 @@
 #   3. 命令面板按 action 名推断 settings 键，Ctrl+L / Ctrl+N / Ctrl+O
 #      三条明明有键却显示为「无快捷键」；
 #   4. 偏好页与快捷键窗口各写一份固定键清单，加键或提升键位时只动一边，
-#      两个入口的地图从此对不上。
+#      两个入口的地图从此对不上；
+#   5. document_controller.on_keypress 里硬编码了一份 Ctrl+Alt+Up/Down「上/下
+#      方添加光标」，与可配置键同功能同门控，却不在偏好页、快捷键窗口、冲突
+#      检测任何一处——用户改绑也关不掉。键位迁到 Alt+Shift+Up/Down 的同时补上
+#      CaptureKeyConsumptionTest，杜绝下一条隐形键。
 #
 # 本测试在无显示环境下运行（meson test 的口径），只做字符串与注册表层面的
 # 交叉校验，不实例化任何 widget。
@@ -29,6 +33,18 @@ CATALOG = ROOT / 'setzer/command_palette/catalog.py'
 CONTEXT_MENU = ROOT / 'setzer/popovers/context_menu/context_menu_viewgtk.py'
 PREFERENCES_PAGE = ROOT / 'setzer/dialogs/preferences/pages/page_shortcuts.py'
 SHORTCUTS_DIALOG = ROOT / 'setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py'
+DOCUMENT_CONTROLLER = ROOT / 'setzer/document/document_controller.py'
+DOCUMENT_SHORTCUTS = ROOT / 'setzer/keyboard_shortcuts/shortcut_controller_document.py'
+SHORTCUTS_PACKAGE = ROOT / 'setzer/keyboard_shortcuts'
+
+# Gdk.ModifierType.*_MASK → accel 串里的修饰键名。
+MODIFIER_MASKS = {
+    'CONTROL_MASK': 'Control',
+    'SHIFT_MASK': 'Shift',
+    'ALT_MASK': 'Alt',
+    'META_MASK': 'Super',
+    'SUPER_MASK': 'Super',
+}
 
 
 def load_dicts():
@@ -76,6 +92,180 @@ def load_commands():
             key = ast.literal_eval(node.args[5]) if len(node.args) > 5 else None
             commands.append((identifier, action, key))
     return commands
+
+
+def load_keyval_constants(tree):
+    '''模块级 ``_KEYVAL_D = Gdk.keyval_from_name('d')`` → {'_KEYVAL_D': 'd'}。'''
+    constants = {}
+    for node in tree.body:
+        if (isinstance(node, ast.Assign)
+                and isinstance(node.targets[0], ast.Name)
+                and node.targets[0].id.startswith('_KEYVAL_')
+                and isinstance(node.value, ast.Call) and node.value.args):
+            try:
+                constants[node.targets[0].id] = ast.literal_eval(node.value.args[0])
+            except (ValueError, SyntaxError):
+                continue
+    return constants
+
+
+def _keyval_name(node, constants):
+    '''认得出 ``_KEYVAL_D`` 与 ``Gdk.KEY_d`` 两种写法，其余返回 None。'''
+    if isinstance(node, ast.Name):
+        return constants.get(node.id)
+    if isinstance(node, ast.Attribute) and node.attr.startswith('KEY_'):
+        return node.attr[len('KEY_'):]
+    return None
+
+
+def _positive_modifiers(node, local_masks):
+    '''表达式中被正向检查的修饰键；``not (...)`` 包住的子树不计。'''
+    if isinstance(node, ast.UnaryOp):
+        if isinstance(node.op, ast.Not):
+            return set()
+        return _positive_modifiers(node.operand, local_masks)
+    mods = set()
+    if isinstance(node, ast.Attribute) and node.attr in MODIFIER_MASKS:
+        mods.add(MODIFIER_MASKS[node.attr])
+    elif isinstance(node, ast.Name) and node.id in local_masks:
+        mods.update(local_masks[node.id])
+    for child in ast.iter_child_nodes(node):
+        mods.update(_positive_modifiers(child, local_masks))
+    return mods
+
+
+def load_consumed_key_combos(path):
+    '''抽出文件里所有按键处理器主张的「修饰键 + 键」组合，形如 ``<Control><Alt>Up``。
+
+    判定刻意宽松：只要一个 if 同时比较 ``keyval == <某个键>`` 又正向检查了
+    Control/Alt/Super，就算应用主张这把键，不追问它最终有没有 return True——
+    宁可多报，也不能漏掉一条偏好页与冲突检测都看不见的键。纯 Shift 组合不计：
+    Shift+方向键是编辑器原生的扩选键，本应用从不主张。
+    '''
+    tree = ast.parse(path.read_text(encoding='utf-8'))
+    constants = load_keyval_constants(tree)
+
+    combos = set()
+    for handler in (node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)):
+        # ``ctrl_alt = CONTROL | ALT`` 这类局部掩码别名与直接写掩码等价。
+        local_masks = {}
+        for node in ast.walk(handler):
+            if (isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)
+                    and isinstance(node.value, ast.BinOp)):
+                mods = _positive_modifiers(node.value, local_masks)
+                if mods:
+                    local_masks[node.targets[0].id] = mods
+
+        for node in ast.walk(handler):
+            if not isinstance(node, ast.If):
+                continue
+            keys = set()
+            for sub in ast.walk(node.test):
+                if (isinstance(sub, ast.Compare) and len(sub.ops) == 1
+                        and isinstance(sub.ops[0], ast.Eq)
+                        and isinstance(sub.left, ast.Name) and sub.left.id == 'keyval'):
+                    key = _keyval_name(sub.comparators[0], constants)
+                    if key:
+                        keys.add(key)
+            mods = _positive_modifiers(node.test, local_masks)
+            if not keys or not (mods & {'Control', 'Alt', 'Super'}):
+                continue
+            prefix = ''.join('<%s>' % name for name in ('Control', 'Shift', 'Alt', 'Super')
+                             if name in mods)
+            combos.update(prefix + key for key in keys)
+    return combos
+
+
+def registered_accels():
+    '''用户能发现的键位并集：可配置默认值 ∪ 固定别名 ∪ 固定键表 ∪ 已登记硬编码键。'''
+    tables = load_dicts()
+    accels = {value for value in load_defaults().values() if value}
+    for accelerators in tables['ACTION_ALIASES'].values():
+        accels.update(accelerators)
+    for accelerator, _title, _subtitle in tables['FIXED_SHORTCUTS']:
+        accels.add(accelerator)
+    accels.update(FixedShortcutsTableTest.HARDCODED_ACCELS)
+    return {ShortcutRegistryCoverageTest._normalize(accel) for accel in accels if accel}
+
+
+class AddCursorKeyTest(unittest.TestCase):
+    '''「上/下方添加光标」键位重排：默认值、显示 fallback、迁移链三处一致。
+
+    Ctrl+Shift+↑/↓ 是 GtkTextView 内建的按段落扩展选区（gtktextview.c 的
+    add_move_binding 会连带注册 Shift 扩展版），文档层 CAPTURE 抢走它会让键盘
+    用户失去段落选择，因此这组键迁到 Alt+Shift+↑/↓。
+    '''
+
+    def test_defaults_are_alt_shift_arrows(self):
+        defaults = load_defaults()
+        self.assertEqual(defaults['add_cursor_above'], '<Alt><Shift>Up')
+        self.assertEqual(defaults['add_cursor_below'], '<Alt><Shift>Down')
+
+    def test_fallbacks_match_settings_defaults(self):
+        # 两处 fallback 与默认值逐字符相同，否则老配置缺键时会显示一个按不出来的键。
+        defaults = load_defaults()
+        for path in (SHORTCUTS_DIALOG, DOCUMENT_SHORTCUTS):
+            source = path.read_text(encoding='utf-8')
+            for settings_key in ('add_cursor_above', 'add_cursor_below'):
+                match = re.search(
+                    r"shortcuts\.get\('{}', '([^']*)'\)".format(settings_key), source)
+                self.assertIsNotNone(
+                    match, '{} not listed in {}'.format(settings_key, path.name))
+                self.assertEqual(match.group(1), defaults[settings_key])
+
+    def test_both_legacy_defaults_migrate(self):
+        source = SETTINGS.read_text(encoding='utf-8')
+        for entry in ("'add_cursor_above': ('<Control><Alt>Up', '<Alt><Shift>Up')",
+                      "'add_cursor_below': ('<Control><Alt>Down', '<Alt><Shift>Down')",
+                      "if shortcuts.get('add_cursor_above') == '<Control><Shift>Up':",
+                      "if shortcuts.get('add_cursor_below') == '<Control><Shift>Down':"):
+            self.assertIn(entry, source,
+                          'missing add_cursor migration entry: {}'.format(entry))
+
+    def test_no_hardcoded_duplicate_binding(self):
+        # Ctrl+Alt+↑/↓ 曾作为隐形第二绑定硬编码在按键处理器里：同功能、同门控，
+        # 却不出现在偏好页与冲突检测中，用户改绑也关不掉。只允许走可配置键。
+        self.assertNotIn('ctrl_alt', DOCUMENT_CONTROLLER.read_text(encoding='utf-8'))
+
+
+class CaptureKeyConsumptionTest(unittest.TestCase):
+    '''按键处理器主张的每个组合键都必须在某张地图上有名有姓。
+
+    隐形硬编码键的代价不是「按不出来」，而是「按得出来却无从取消」：它不进
+    偏好设置、不进快捷键窗口、也不进冲突检测，用户改绑别的动作后它照样抢键。
+
+    范围只覆盖文档按键处理器。补全 / 片段 / 预览那几个同相位控制器的组合键要么
+    由 preferences 里的上下文键驱动（补全触发键、接受键，刻意不参与全局冲突检测），
+    要么是无修饰键的裸键，都不属于「地图外的可配置键位」。
+    '''
+
+    def test_handler_combos_are_discoverable(self):
+        registered = registered_accels()
+        offenders = sorted(
+            combo for combo in load_consumed_key_combos(DOCUMENT_CONTROLLER)
+            if ShortcutRegistryCoverageTest._normalize(combo) not in registered)
+        self.assertEqual(
+            offenders, [],
+            'combos consumed by document key handlers but bound nowhere user-visible: {} '
+            '— make them configurable in keyboard_shortcuts or list them in '
+            'FIXED_SHORTCUTS / HARDCODED_ACCELS'.format(offenders))
+
+    def test_literal_shortcut_registrations_are_discoverable(self):
+        # create_and_add_shortcut 直接写字面键串（不走 shortcuts.get）同样必须可见。
+        registered = registered_accels()
+        offenders = []
+        for path in sorted(SHORTCUTS_PACKAGE.glob('*.py')):
+            tree = ast.parse(path.read_text(encoding='utf-8'))
+            for node in ast.walk(tree):
+                if (isinstance(node, ast.Call)
+                        and getattr(node.func, 'attr', None) == 'create_and_add_shortcut'
+                        and node.args and isinstance(node.args[0], ast.Constant)
+                        and isinstance(node.args[0].value, str)):
+                    accel = node.args[0].value
+                    if ShortcutRegistryCoverageTest._normalize(accel) not in registered:
+                        offenders.append('{}:{}'.format(path.name, accel))
+        self.assertEqual(offenders, [],
+                         'literal accels registered nowhere visible: {}'.format(offenders))
 
 
 class ShortcutLiteralSyntaxTest(unittest.TestCase):
