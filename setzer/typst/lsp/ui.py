@@ -219,6 +219,8 @@ class TypstLspUi(object):
         offset = protocol.position_to_offset(document.get_all_text(), {
             'line': line, 'character': character})
         iterator = document.source_buffer.get_iter_at_offset(offset)
+        # 同 client.reveal_position：目标行可能落在折叠区内，先展开再落光标。
+        document.unfold_for_reveal(iterator.get_line())
         document.source_buffer.place_cursor(iterator)
         document.view.source_view.scroll_to_iter(iterator, 0.0, False, 0.0, 0.3)
 

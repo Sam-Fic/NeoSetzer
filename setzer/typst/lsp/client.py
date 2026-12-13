@@ -245,6 +245,9 @@ class TypstLanguageClient(object):
         # Gtk.TextBuffer.get_iter_at_offset 返回单个 TextIter（不是
         # (success, iter) 元组），解包会直接抛 TypeError。
         iterator = buffer.get_iter_at_offset(offset)
+        # 目标行可能落在折叠区内（Typst 也有 blocks 折叠区域），先展开；
+        # 保留原有的 0.3 对齐，不套 reveal_line 以免改滚动语义。
+        document.unfold_for_reveal(iterator.get_line())
         buffer.place_cursor(iterator)
         document.view.source_view.scroll_to_iter(iterator, 0.0, False, 0.0, 0.3)
 
