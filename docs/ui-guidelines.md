@@ -17,6 +17,7 @@
 
 - 所有 UI 改动遵循 GNOME HIG 与 Adwaita：优先复用 libadwaita 标准样式类和语义色，尽量少写自定义样式。
 - 取值优先级（从高到低）：组件默认值 → 语义色 / 标准样式类 → 设计令牌 → 自定义 CSS（必须注释说明前三级为何不适用）。
+- 用户可见的概念必须是用户概念。内部实现（会话快照、缓存、索引、临时文件）不升格为可命名、可管理的对象：需要持久化的状态默认自动处理（启动即恢复上次的文档与面板状态）；只有可跨机器复用的东西才以普通文件类型出现，入口走「打开文件」与命令面板，不进主菜单、不另设应用内最近列表（现行例子：`.stzs` 工作区文件）。
 
 ## 2 设计令牌
 
@@ -357,17 +358,18 @@ accelerator 字符串对大小写和 keysym 名敏感，写错不报错、只是
 
 **容器形态**
 
-- 左侧栏（结构/符号/AI/git 四页）= `sidebar_split`，右栏（预览/帮助共用一个 stack）= `preview_split`，均为 `Adw.OverlaySplitView`。右侧预览/帮助在窗口窄于「三栏平铺最小总宽」时折叠为浮层抽屉；左侧栏更积极让位：右侧内联时，若保留左侧会让编辑器低于 `WINDOW_MIN_WIDTH` 的可用宽度，左侧先折叠为限宽抽屉（`left_sidebar_should_collapse`）；窗口再窄到连三栏最低配置都放不下时两侧都折叠。三栏阈值不是固定像素：由左栏工具栏最小宽 + 编辑器列最小宽（`EDITOR_MIN_WIDTH`）+ 右栏工具栏最小宽实时算出，字体/DPI/缩放变化后重算（`breakpoint.set_condition`），避免在已塞不下三列的宽度上继续挤压。
+- **帮助不是右栏的一页**：LaTeX 手册是与当前文档无关的参考资料，右栏三档（PDF / TikZ / Diff）却都是同一份源码的投影——并进同一个分段控件会在概念上撒谎，还会带来两个真实缺陷（查手册顶掉正在看的预览；帮助显隐跟着文档走，没有 LaTeX 文档时 F1 直接失效）。现在它是独立单例窗口（`setzer/workspace/help_window/help_window.py`，`Adw.Window` + `Adw.ToolbarView`，`set_transient_for(main_window)` 且非模态，关窗只隐藏以保留 WebView 历史/搜索词/几何），`show-help` 动作常驻启用、不受文档前提限制。入口：F1 / 汉堡菜单 / 命令面板（`Open Help` 与手册页结果）、以及编辑器里 Shift+F1 的光标处速查（`setzer/document/command_peek/`）。application accel 不进独立顶层窗口，窗口内的 Ctrl+F 由它自己的 `Gtk.ShortcutController`（GLOBAL 作用域）接管。
+- 左侧栏（结构/符号/AI/git 四页）= `sidebar_split`，右栏（只有 PDF 预览一个面板）= `preview_split`，均为 `Adw.OverlaySplitView`。右侧预览在窗口窄于「三栏平铺最小总宽」时折叠为浮层抽屉；左侧栏更积极让位：右侧内联时，若保留左侧会让编辑器低于 `WINDOW_MIN_WIDTH` 的可用宽度，左侧先折叠为限宽抽屉（`left_sidebar_should_collapse`）；窗口再窄到连三栏最低配置都放不下时两侧都折叠。三栏阈值不是固定像素：由左栏工具栏最小宽 + 编辑器列最小宽（`EDITOR_MIN_WIDTH`）+ 右栏工具栏最小宽实时算出，字体/DPI/缩放变化后重算（`breakpoint.set_condition`），避免在已塞不下三列的宽度上继续挤压。
 - **两栏都打开时不让右栏被压窄**：右栏最小宽按「与折叠状态无关的最坏情况」测量（含返回按钮、面板工具栏里的窗口按钮），既作为 `preview_split` 的折叠阈值，也写进 `preview_split` 的 `min-sidebar-width`（PX 单位，仅内联时；折叠为全宽抽屉时重置为 1）。Adw 会按它把侧栏放宽到内容最小宽，编辑器先让位，因此不会出现右栏工具栏/PDF 被裁切。总宽仍不够时由左侧先让位、再整体折叠为抽屉。
-- **抽屉的退出入口**：`Adw.OverlaySplitView` 折叠时忽略 `sidebar-width-fraction`，直接使用 `max-sidebar-width`（宽窗为了允许大比例拖动设为 4000）。左栏在 `_update_left_collapse` 折叠时把 `max-sidebar-width` 收到 `SIDEBAR_NARROW_MAX_WIDTH`（320sp），抽屉不再铺满整窗，点击抽屉外即可收起；整窗另有 `WINDOW_MIN_WIDTH`（480px）下限，避免折叠后单栏编辑器被卡片/正文边距与行号槽裁切；右栏预览/帮助需要完整宽度（表格/PDF），保留全宽抽屉，靠工具栏行首的返回按钮退出（`setzer/widgets/panel_back_button.py`，`go-previous-symbolic`，文案复用既有 `Back`，预览页位于页码控件左侧）。返回按钮只在该 split view 的 `collapsed` 为真时显示（显隐由 `workspace_viewgtk._sync_preview_back_buttons` 同步），并在收起动画期间保持可见，避免工具栏控件在滑动途中跳位。
-- **窄窗下两个标题栏侧栏开关是单击动作**：覆盖抽屉是浮在内容上的临时视觉层（左侧的开/关状态仍按普通开关持久化），按钮只表达「点一下开抽屉 / 再点一下关抽屉」，不保留按下态——折叠时恒为未按下（`workspace_presenter._sync_sidebar_toggle` / `_sync_preview_toggle` 强制），否则只显示编辑器时按钮却显示按下。开/关判断只看 `split.get_show_sidebar()`（抽屉真实显隐，点击外部后为 False），不看被强制熄灭的按钮；抽屉开合由 `workspace_controller._toggle_narrow_sidebar` / `_toggle_narrow_preview_help` 处理，点击后立即 `set_active(False)`（带 `_setzer_syncing` 抑制回写）。右侧折叠/展开由 presenter 监听 `notify::collapsed`：折叠强制关闭抽屉并按快照恢复；左侧折叠只切换内联/覆盖，显隐沿用折叠前的状态（开着的侧栏继续以覆盖态显示，不先收起要求再点开）。窄窗里用户点外部/Esc 收起左侧抽屉时，`notify::show-sidebar` 会把关闭意图写回 workspace，窗口再拉宽也不会重新出现。
-- **全局窄窗只冻结右侧预览/帮助**：右侧进入折叠时快照进入前的 preview/help 显隐（`workspace_presenter._enter_narrow_mode`），这段时间只有预览/帮助开关改动不写 `window_state`（`workspace.set_pane_state_transient(..., side='preview')`），右侧退出折叠时按快照恢复（`_leave_narrow_mode_if_expanded`）。左侧栏不进入快照：它按普通开关语义保留开/关，开着的折叠后继续以覆盖态显示，用户收起后窗口拉宽也不再出现；左侧的偏好变更照常持久化。切文档等自动路径只在抽屉关着时保持关闭，不会把已打开的抽屉弹开或悄悄收起。
-- **缩放时侧栏不能闪一帧**：`Adw.OverlaySplitView` 默认在 collapsed 变化时自动 show/hide 侧栏；展开时自动 show 会让“宽窗本来关着”的侧栏在覆盖→平铺瞬间先出现再被恢复流程收起。两个 split 都设 `pin-sidebar=True`，显隐完全由 presenter 的 `animation_prefs.set_show_sidebar` 控制（点外部/Esc/滑动手势仍改变 show-sidebar，不受影响）；`workspace_presenter._apply_snapshot_visibility_immediately` 仍在 `notify::collapsed` 的同一调用栈按快照兜底隐藏右侧预览/帮助（只隐藏、不显示，避免顶开覆盖抽屉）。折叠阈值本身也留死区：`_update_narrow_breakpoint` 变化小于 16px 不更新，折叠期间不把阈值降到当前窗宽 +16 以下；左侧让位判断有 24px 迟滞——都是为了不让返回/窗口按钮随折叠换位造成的几像素测量差在边界上反复折叠。
+- **抽屉的退出入口**：`Adw.OverlaySplitView` 折叠时忽略 `sidebar-width-fraction`，直接使用 `max-sidebar-width`（宽窗为了允许大比例拖动设为 4000）。左栏在 `_update_left_collapse` 折叠时把 `max-sidebar-width` 收到 `SIDEBAR_NARROW_MAX_WIDTH`（320sp），抽屉不再铺满整窗，点击抽屉外即可收起；整窗另有 `WINDOW_MIN_WIDTH`（480px）下限，避免折叠后单栏编辑器被卡片/正文边距与行号槽裁切；右栏预览需要完整宽度（表格/PDF），保留全宽抽屉，靠工具栏行首的返回按钮退出（`setzer/widgets/panel_back_button.py`，`go-previous-symbolic`，文案复用既有 `Back`，预览页位于页码控件左侧）。返回按钮只在该 split view 的 `collapsed` 为真时显示（显隐由 `workspace_viewgtk._sync_preview_back_buttons` 同步），并在收起动画期间保持可见，避免工具栏控件在滑动途中跳位。
+- **窄窗下两个标题栏侧栏开关是单击动作**：覆盖抽屉是浮在内容上的临时视觉层（左侧的开/关状态仍按普通开关持久化），按钮只表达「点一下开抽屉 / 再点一下关抽屉」，不保留按下态——折叠时恒为未按下（`workspace_presenter._sync_sidebar_toggle` / `_sync_preview_toggle` 强制），否则只显示编辑器时按钮却显示按下。开/关判断只看 `split.get_show_sidebar()`（抽屉真实显隐，点击外部后为 False），不看被强制熄灭的按钮；抽屉开合由 `workspace_controller._toggle_narrow_sidebar` / `_toggle_narrow_preview` 处理，点击后立即 `set_active(False)`（带 `_setzer_syncing` 抑制回写）。右侧折叠/展开由 presenter 监听 `notify::collapsed`：折叠强制关闭抽屉并按快照恢复；左侧折叠只切换内联/覆盖，显隐沿用折叠前的状态（开着的侧栏继续以覆盖态显示，不先收起要求再点开）。窄窗里用户点外部/Esc 收起左侧抽屉时，`notify::show-sidebar` 会把关闭意图写回 workspace，窗口再拉宽也不会重新出现。
+- **全局窄窗只冻结右侧预览**：右侧进入折叠时快照进入前的 preview 显隐（`workspace_presenter._enter_narrow_mode`），这段时间只有预览开关改动不写 `window_state`（`workspace.set_pane_state_transient(..., side='preview')`），右侧退出折叠时按快照恢复（`_leave_narrow_mode_if_expanded`）。左侧栏不进入快照：它按普通开关语义保留开/关，开着的折叠后继续以覆盖态显示，用户收起后窗口拉宽也不再出现；左侧的偏好变更照常持久化。切文档等自动路径只在抽屉关着时保持关闭，不会把已打开的抽屉弹开或悄悄收起。
+- **缩放时侧栏不能闪一帧**：`Adw.OverlaySplitView` 默认在 collapsed 变化时自动 show/hide 侧栏；展开时自动 show 会让“宽窗本来关着”的侧栏在覆盖→平铺瞬间先出现再被恢复流程收起。两个 split 都设 `pin-sidebar=True`，显隐完全由 presenter 的 `animation_prefs.set_show_sidebar` 控制（点外部/Esc/滑动手势仍改变 show-sidebar，不受影响）；`workspace_presenter._apply_snapshot_visibility_immediately` 仍在 `notify::collapsed` 的同一调用栈按快照兜底隐藏右侧预览（只隐藏、不显示，避免顶开覆盖抽屉）。折叠阈值本身也留死区：`_update_narrow_breakpoint` 变化小于 16px 不更新，折叠期间不把阈值降到当前窗宽 +16 以下；左侧让位判断有 24px 迟滞——都是为了不让返回/窗口按钮随折叠换位造成的几像素测量差在边界上反复折叠。
 - **组件事实：`Adw.OverlaySplitView` 没有原生可拖拽分隔条**（只有触屏边缘滑动手势，宽度由 `sidebar-width-fraction` 控制，min/max 只是钳制首选值）。NeoSetzer 在左右分栏边缘另加了透明应用级热区 `SplitResizeHandle`，把鼠标水平拖动换算成 fraction；这不是 Adw 原生分隔条，也不会绘制额外分隔线。
-- 左栏拖动范围为 10%–45%，右栏（预览/帮助）为 15%–85%，与偏好设置外观页滑杆共用 `helpers/split_widths.py` 的范围常量；Adw 仍按侧栏与内容的最小宽度做最终分配钳制。`collapsed` 抽屉状态下热区禁用，避免影响窄窗触屏滑动和点击外部关闭。
+- 左栏拖动范围为 10%–45%，右栏（预览）为 15%–85%，与偏好设置外观页滑杆共用 `helpers/split_widths.py` 的范围常量；Adw 仍按侧栏与内容的最小宽度做最终分配钳制。`collapsed` 抽屉状态下热区禁用，避免影响窄窗触屏滑动和点击外部关闭。
 - 拖动与滑杆都修改同一个 fraction；`notify::sidebar-width-fraction` 负责防抖持久化，已打开的偏好页滑杆由 `settings_changed` 回填。不要另建像素宽度或第二份比例状态。
 - 拖动只是鼠标快捷方式，等价的键盘入口必须存在：`SplitResizeHandle` 可 Tab 聚焦，左右方向键调宽（Shift 为 1px 精调，见 §4.3），偏好页滑杆是另一条可达路径。拖动换算（含 RTL 镜像、NaN/无穷防护、边界钳制）统一走 [split_widths.py](../setzer/helpers/split_widths.py)，新增拖动入口不得绕过该模块。
-- **宽度下限按顶部工具栏自适应**：左右栏都不写死像素下限。`MainWindow` 在样式生效后测量各栏顶部 `.sidebar-toolbar` 的最小宽度——左栏取各页（含第二行子视图/分类行）最大值，右栏预览与帮助取同一值——再作为该栏的 `set_size_request` 下限；实宽仍随 fraction 走。字体、DPI、缩放变化时重新测量。中间列下限由标题栏（`document_stack_overlay` 的 measure-overlay，只取 minimum）与 `DocumentView` 的 200px 兜底共同决定。
+- **宽度下限按顶部工具栏自适应**：左右栏都不写死像素下限。`MainWindow` 在样式生效后测量各栏顶部 `.sidebar-toolbar` 的最小宽度——左栏取各页（含第二行子视图/分类行）最大值，右栏取预览工具栏的值——再作为该栏的 `set_size_request` 下限；实宽仍随 fraction 走。字体、DPI、缩放变化时重新测量。中间列下限由标题栏（`document_stack_overlay` 的 measure-overlay，只取 minimum）与 `DocumentView` 的 200px 兜底共同决定。
 
 **宽度策略：不用 Clamp**
 
@@ -386,7 +388,7 @@ accelerator 字符串对大小写和 keysym 名敏感，写错不报错、只是
 **空状态**
 
 - **左侧栏专属**：`Adw.StatusPage` + `.compact` + `.sidebar-empty-state`（min-height 220px），图标 64px——HIG 图标档位 16/32/64/128，空状态属「占位图形」取 64，禁 48（§3.3）。左栏空间窄，缩小空态避免喧宾夺主。
-- **右栏（预览/帮助）用默认尺寸**：右栏一般足够宽，不缺 StatusPage 默认那档呼吸感，空态只挂 `.compact`，不加 `.sidebar-empty-state`。紧凑空态不外溢到右栏。
+- **右栏（预览）用默认尺寸**：右栏一般足够宽，不缺 StatusPage 默认那档呼吸感，空态只挂 `.compact`，不加 `.sidebar-empty-state`。紧凑空态不外溢到右栏。
 - `Adw.Sidebar` 过滤后为空时用其内建 placeholder 机制接管空态，不另摆 StatusPage。
 
 **滚动**
@@ -441,8 +443,9 @@ Diff 面板（PDF 矩形高亮与文本详情共用一套管线）按「审阅�
 
 ### 6.3 分段控件（Adw.ToggleGroup）
 
-面板/模式切换统一用 `Adw.ToggleGroup` 分段控件（先例：预览/帮助工具栏、侧栏面板切换），不用互斥 `Gtk.ToggleButton` 组。
+面板/模式切换统一用 `Adw.ToggleGroup` 分段控件（先例：预览工具栏 pdf/snippet/diff 三档、侧栏面板切换），不用互斥 `Gtk.ToggleButton` 组。
 
+- **一档一个「当前文档的投影」**：预览工具栏的档位是同一份源码的三种呈现（PDF / TikZ 片段 / Diff），因此可以并列；与当前文档无关的资料（LaTeX 手册）不属于任何一档——帮助曾是第四档，2026-12 改为独立参考资料窗口（`setzer/workspace/help_window/help_window.py`），因为它与文档无关，且查手册会顶掉正在看的预览。
 - 恒有一档激活。`get_active()` 是 guint 索引，未选中时返回 `G_MAXUINT` 而非负数，兜底判断必须写 `active >= group.get_n_toggles()`，不要写 `active < 0`（永不成立）。
 - 程序化 `set_active` 触发的回调，用 `_syncing_*` 标志位压掉，防止同步循环。
 

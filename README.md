@@ -196,16 +196,22 @@ To uninstall, just delete the folder. Your settings live in `%LOCALAPPDATA%\setz
 
 > **Do I still need MSYS2?** No. Everything is bundled. Do **not** add the extracted `ucrt64\bin` to your system `PATH` — if you also have MSYS2 installed, the two GTK4 stacks can shadow each other and cause hard-to-diagnose DLL errors.
 >
-> **LaTeX is still a separate install.** The zip contains the editor, not a LaTeX distribution — see "Installing a LaTeX distribution on Windows" below.
+> **LaTeX is still a separate install.** The zip contains the editor, not a LaTeX distribution — see [Installing a LaTeX distribution](#installing-a-latex-distribution) below.
 
 ### Build from source (Windows)
 
 To build from source on Windows, install [MSYS2](https://www.msys2.org/), then follow the dependency installation and build steps in [docs/packaging/windows.md](docs/packaging/windows.md).
 
-## Building your documents from within the app
+## Installing a LaTeX distribution
 
-To build your documents from within the app you have to install a LaTeX interpreter. For example if you want to build with XeLaTeX, on Ubuntu this can be installed like so:
-`apt-get install texlive-xetex`
+NeoSetzer is an editor; it does not bundle a TeX engine. Install a distribution for your platform before building documents. The interpreter must be on `PATH` (a custom path can be set in Preferences → Build System).
+
+- **Windows:** `winget install -e --id MiKTeX.MiKTeX`, or download the MiKTeX installer from <https://miktex.org/download>. MiKTeX can install missing packages on the fly.
+- **macOS:** `brew install --cask mactex`, or download MacTeX from <https://tug.org/mactex/>. For a smaller download use `brew install --cask basictex` and add packages with `tlmgr` as needed.
+- **Linux (Debian/Ubuntu):** `sudo apt install texlive-latex-base` (add `texlive-xetex` / `texlive-latex-extra` for XeLaTeX and extra packages). Fedora: `sudo dnf install texlive-scheme-medium`. Arch: `sudo pacman -S texlive-core`.
+- **Flatpak:** install the TeX Live SDK extension with `flatpak install org.freedesktop.Sdk.Extension.texlive//26.08`, then restart NeoSetzer. Host-installed TeX is also detected.
+
+## Building your documents from within the app
 
 To specify a build command open the "Preferences" dialog and choose the command you want to use under "LaTeX Interpreter".
 

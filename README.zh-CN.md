@@ -200,10 +200,16 @@ NeoSetzer 原生支持 Windows。GTK4 运行时栈由 **MSYS2** 提供（这是 
 
 在 Windows 上从源码构建，需先安装 [MSYS2](https://www.msys2.org/)，然后按 [docs/packaging/windows.md](docs/packaging/windows.md) 中的依赖安装和构建步骤操作。
 
-## 在应用内构建文档
+## 安装 LaTeX 发行版
 
-要使用应用内构建功能，你需要安装 LaTeX 解释器。例如，如果你想使用 XeLaTeX 构建，在 Ubuntu 上可以这样安装：
-`apt-get install texlive-xetex`
+NeoSetzer 是编辑器，不自带 TeX 引擎。构建文档前请先按你的平台安装发行版；解释器需在 `PATH` 中（也可在「偏好设置 → 构建系统」里指定自定义路径）。
+
+- **Windows：** `winget install -e --id MiKTeX.MiKTeX`，或从 <https://miktex.org/download> 下载 MiKTeX 安装程序。MiKTeX 可按需自动安装缺失的宏包。
+- **macOS：** `brew install --cask mactex`，或从 <https://tug.org/mactex/> 下载 MacTeX。想要更小的下载体积可用 `brew install --cask basictex`，再用 `tlmgr` 按需补装宏包。
+- **Linux（Debian/Ubuntu）：** `sudo apt install texlive-latex-base`（XeLaTeX 和更多宏包再加 `texlive-xetex` / `texlive-latex-extra`）。Fedora：`sudo dnf install texlive-scheme-medium`。Arch：`sudo pacman -S texlive-core`。
+- **Flatpak：** 运行 `flatpak install org.freedesktop.Sdk.Extension.texlive//26.08` 安装 TeX Live SDK 扩展，然后重启 NeoSetzer。宿主系统上安装的 TeX 也会被检测到。
+
+## 在应用内构建文档
 
 要指定构建命令，请打开"偏好设置"对话框，在"LaTeX 解释器"下选择你想要的命令。
 
