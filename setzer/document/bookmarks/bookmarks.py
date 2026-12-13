@@ -24,6 +24,10 @@ class Bookmarks(Observable):
     Bookmarks are stored as a sorted list of line numbers. When the document
     content changes, bookmark positions are updated via direct buffer
     signals (insert-text and delete-range) to maintain relative positions.
+
+    Persistence attaches each bookmark's line text as a content anchor
+    (same idea as code folding regions), so bookmarks re-anchor by content
+    after external changes instead of silently drifting by line number.
     """
 
     def __init__(self, document):
@@ -33,6 +37,9 @@ class Bookmarks(Observable):
 
         # Sorted list of line numbers that have bookmarks (0-based).
         self._bookmarks = list()
+        # 懒加载文档在内容就绪前收到的持久化数据，原样暂存，等
+        # _load_file_content 载入内容后按锚点重锚应用。
+        self._pending_restore = None
 
         self.source_buffer.connect('insert-text', self.on_text_insert)
         self.source_buffer.connect('delete-range', self.on_text_delete)
@@ -48,9 +55,16 @@ class Bookmarks(Observable):
         except (TypeError, AttributeError):
             pass
 
+    def _is_loading_from_disk(self):
+        '''程序化整篇读盘（set_text）期间为 True：此时 delete-range/insert-text
+        信号是"清空旧内容+写入新内容"，增量平移会把所有书签塌缩到 0 行再
+        平移到越界。跳过信号，改由重载前后 snapshot_anchors/restore_from_anchors
+        按内容锚点重定位（与 code_folding 的整篇载入语义一致）。'''
+        return getattr(self.document, '_loading_from_disk', False)
+
     def on_text_insert(self, buffer, iter, text, length):
         """Track text insertion to update bookmark line numbers."""
-        if not self._bookmarks:
+        if not self._bookmarks or self._is_loading_from_disk():
             return
         insert_line = iter.get_line()
         new_lines = text.count('\n')
@@ -63,7 +77,7 @@ class Bookmarks(Observable):
 
     def on_text_delete(self, buffer, start, end):
         """Track text deletion to update bookmark line numbers."""
-        if not self._bookmarks:
+        if not self._bookmarks or self._is_loading_from_disk():
             return
         delete_start_line = start.get_line()
         delete_end_line = end.get_line()
@@ -151,16 +165,109 @@ class Bookmarks(Observable):
                 return line
         return self._bookmarks[-1]
 
-    # -- Persistence --
+    # -- Content anchors --
 
-    def load_bookmarks_from_data(self, bookmark_lines):
-        """Load bookmarks from a list of line numbers (from persisted state)."""
+    def _line_text(self, line):
+        '''返回第 line 行（0-based）的文本内容（不含换行符）；越界返回 None。'''
         line_count = self.source_buffer.get_line_count()
-        self._bookmarks = sorted(set(
-            b for b in bookmark_lines if 0 <= b < line_count
-        ))
+        if line < 0 or line >= line_count:
+            return None
+        start = self.source_buffer.get_iter_at_line(line)[1]
+        stop = start.copy()
+        if not stop.ends_line():
+            stop.forward_to_line_end()
+        return self.source_buffer.get_text(start, stop, False)
+
+    def _resolve_anchors(self, anchors):
+        """按内容锚点把 [(line, text)] 重定位到当前缓冲区，返回行号列表。
+
+        行号处文本一致 → 直接用；否则全缓冲区找距原行号最近的同文本行
+        （文档他处增删行后书签跟随内容）；无匹配视为该行已被删除，丢弃。
+        """
+        line_count = self.source_buffer.get_line_count()
+        text_index = None
+        resolved = set()
+        for line, text in anchors:
+            if 0 <= line < line_count and self._line_text(line) == text:
+                resolved.add(line)
+                continue
+            if text is None:
+                continue
+            if text_index is None:
+                text_index = {}
+                for i in range(line_count):
+                    text_index.setdefault(self._line_text(i), []).append(i)
+            candidates = text_index.get(text)
+            if candidates:
+                resolved.add(min(candidates, key=lambda i: abs(i - line)))
+        return sorted(resolved)
+
+    def snapshot_anchors(self):
+        '''当前书签的 (行号, 行文本) 快照，供程序化重载后重锚。'''
+        return [(line, self._line_text(line)) for line in self._bookmarks]
+
+    def restore_from_anchors(self, anchors):
+        '''按 snapshot_anchors 的快照重锚书签（重载后内容已就位时调用）。'''
+        self._bookmarks = self._resolve_anchors(anchors)
         self.add_change_code('bookmarks_changed')
 
+    # -- Persistence --
+
+    def load_bookmarks_from_data(self, bookmark_data):
+        """Load bookmarks from persisted state.
+
+        接受新格式 [{'line': int, 'text': str}, ...]（按内容锚点重锚）与
+        旧格式 [int, ...]（仅行号，越界过滤，兼容老状态文件）。
+        懒加载文档内容未就绪时先暂存，等 _load_file_content 载入后应用。
+        """
+        if getattr(self.document, '_content_pending', False):
+            self._pending_restore = list(bookmark_data)
+            return
+        self._apply_data(bookmark_data)
+
+    def _apply_data(self, bookmark_data):
+        '''按内容锚点把持久化数据落到当前缓冲区（内容必须已就绪）。'''
+        legacy_lines = []
+        anchors = []
+        for entry in bookmark_data:
+            if isinstance(entry, dict):
+                line = entry.get('line')
+                if isinstance(line, int):
+                    anchors.append((line, entry.get('text')))
+            elif isinstance(entry, int):
+                legacy_lines.append(entry)
+        line_count = self.source_buffer.get_line_count()
+        restored = set(b for b in legacy_lines if 0 <= b < line_count)
+        restored.update(self._resolve_anchors(anchors))
+        self._bookmarks = sorted(restored)
+        self.add_change_code('bookmarks_changed')
+
+    def has_pending_restore(self):
+        """Whether persisted bookmark data awaits content load."""
+        return self._pending_restore is not None
+
+    def apply_pending_restore(self):
+        '''内容就绪后应用暂存的持久化数据（幂等，无暂存时 no-op）。
+
+        走 _apply_data 而非 load_bookmarks_from_data：调用方已保证内容
+        就位，不受 _content_pending 标志影响。
+        '''
+        if self._pending_restore is None:
+            return
+        pending = self._pending_restore
+        self._pending_restore = None
+        self._apply_data(pending)
+
     def get_data_for_persistence(self):
-        """Return bookmark data for persistence (list of line numbers)."""
-        return list(self._bookmarks)
+        """Return bookmark data for persistence.
+
+        每项附带该行文本作为内容锚点，恢复时不依赖绝对行号。
+        懒加载文档的书签尚未应用（_pending_restore）时原样写回暂存数据，
+        避免内容未加载就把空状态覆盖进状态文件。
+        """
+        if self._pending_restore is not None:
+            return list(self._pending_restore)
+        return [
+            {'line': line, 'text': self._line_text(line)}
+            for line in self._bookmarks
+        ]
