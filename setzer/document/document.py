@@ -1064,6 +1064,51 @@ class Document(Observable):
         _, text_iter = self.source_buffer.get_iter_at_line_offset(line_number, offset)
         self.source_buffer.place_cursor(text_iter)
 
+    def unfold_for_reveal(self, start_line, end_line=None):
+        '''折叠感知定位的共享底层：展开与闭区间 [start_line, end_line] 的隐藏
+        部分重叠的折叠区域，返回是否发生变化。
+
+        reveal_line / reveal_cursor 内部使用；自带 scroll_to_iter 对齐语义的
+        调用点（搜索作用域视图、Typst LSP、AI 侧栏、PDF 选区）直接调本方法，
+        使「折叠区内的目标不可见」这一不变量只有一处定义。无折叠时只是一次
+        带早退的 region 扫描，不触碰 tag 与 buffer。'''
+        folding = getattr(self, 'code_folding', None)
+        if folding is None or not folding.has_folded_regions():
+            return False
+        if end_line is None:
+            end_line = start_line
+        return folding.unfold_regions_overlapping(start_line, end_line)
+
+    def reveal_line(self, line, offset=0, mode='onscreen', margin_lines=5, grab_focus=False):
+        '''统一的"跳到第 line 行"漏斗：先展开、再落光标、再滚动。
+
+        顺序不可颠倒：place_cursor 同步触发 notify::cursor-position 的自动滚动
+        （on_cursor_position_change），折叠未解开时那一步用的是塌缩几何，会把
+        目标判成"已在视口内"而完全不滚动。mode ∈ onscreen / center / top / context。
+        命中高亮（highlight_section）留在调用方，只有构建日志与 synctex 需要。'''
+        self.unfold_for_reveal(line)
+        self.place_cursor(line, offset)
+        if mode == 'center':
+            self.scroll_cursor_to_center()
+        elif mode == 'top':
+            self.scroll_cursor_to_top()
+        elif mode == 'context':
+            self.scroll_cursor_with_context()
+        else:
+            self.scroll_cursor_onscreen(margin_lines=margin_lines)
+        if grab_focus:
+            self.source_view.grab_focus()
+
+    def reveal_cursor(self, mode='center'):
+        '''光标已由他人落点（synctex 块吸附 + 词级精修）时的漏斗：展开光标所在行
+        并按 mode 滚动，不移动光标、不改选区。'''
+        cursor_iter = self.source_buffer.get_iter_at_mark(self.source_buffer.get_insert())
+        self.unfold_for_reveal(cursor_iter.get_line())
+        if mode == 'onscreen':
+            self.scroll_cursor_onscreen()
+        else:
+            self.scroll_cursor_to_center()
+
     def apply_restored_cursor(self):
         '''应用会话恢复的光标位置及（可选）选区范围。
         由 _restore_document_states（idle，内容已加载）与 _load_file_content
@@ -1079,9 +1124,20 @@ class Document(Observable):
             if 0 <= cursor_offset <= end_offset:
                 insert_iter = buf.get_iter_at_offset(cursor_offset)
                 sel_bound = getattr(self, '_restore_selection_bound_offset', None)
-                if sel_bound is not None and 0 <= sel_bound <= end_offset and sel_bound != cursor_offset:
+                bound_iter = None
+                if (sel_bound is not None and 0 <= sel_bound <= end_offset
+                        and sel_bound != cursor_offset):
+                    bound_iter = buf.get_iter_at_offset(sel_bound)
+                # 恢复位置落在折叠区内时必须先展开：隐藏行的几何塌缩到一点，
+                # 光滚动只会停在折叠头，用户看到的是"文档停在了别的地方"，
+                # 上次编辑位置反倒不见了。
+                lines = [insert_iter.get_line()]
+                if bound_iter is not None:
+                    lines.append(bound_iter.get_line())
+                self.unfold_for_reveal(min(lines), max(lines))
+                if bound_iter is not None:
                     buf.move_mark(buf.get_insert(), insert_iter)
-                    buf.move_mark(buf.get_selection_bound(), buf.get_iter_at_offset(sel_bound))
+                    buf.move_mark(buf.get_selection_bound(), bound_iter)
                 else:
                     buf.place_cursor(insert_iter)
         except Exception:
@@ -1620,7 +1676,19 @@ class Document(Observable):
                 margin_pixels = margin_lines * line_height
             else:
                 margin_pixels = 0
-            if (visible_rect.height > 0 and
+            # 被折叠隐藏的整段字符，get_iter_location 一律返回隐藏段末端的同一个
+            # 点（实测 GtkSource 5.18：折叠 11..20 时这十行的 y 完全相同）。折叠
+            # 段落在视口内时那个点就在视口内，可见性短路据此把隐藏光标判成"已
+            # 可见"。注意本守卫只回答"该不该滚"：文本仍是隐藏的，滚过去也不会
+            # 凭空可见，要看见内容必须展开（unfold_for_reveal / reveal_* 漏斗，
+            # 会话恢复在 apply_restored_cursor 里自己展开）。守卫兜的是滚了才有
+            # 意义的落点：undo 撤进折叠区、多光标、侧栏打开文档时的光标位置。
+            # 可见性的唯一可靠判据是 tag，不是几何。
+            code_folding = getattr(self, 'code_folding', None)
+            cursor_hidden = (code_folding is not None and
+                             cursor_iter.has_tag(code_folding.tag))
+            if (not cursor_hidden and
+                    visible_rect.height > 0 and
                     cursor_loc.y >= visible_rect.y + margin_pixels and
                     cursor_loc.y + cursor_loc.height <= visible_rect.y + visible_rect.height - margin_pixels):
                 return
