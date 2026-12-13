@@ -34,12 +34,14 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('GtkSource', '5')
 
-from gi.repository import Gtk, GtkSource, GLib
+from gi.repository import Gdk, Gtk, GtkSource, GLib
 
 gtk_ready = False
 try:
     Gtk.init()
-    gtk_ready = True
+    # GTK ≥4.14 起 Gtk.init() 无显示也能成功，但随后实例化 widget 会在 GTK
+    # 内部段错误（CI headless 实测），必须查是否真有显示。
+    gtk_ready = Gdk.Display.get_default() is not None
 except Exception:
     gtk_ready = False
 

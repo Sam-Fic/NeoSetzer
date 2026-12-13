@@ -50,7 +50,10 @@ class SearchBar(Gtk.SearchBar):
         # 这里设置的过渡类型。
         revealer = self.get_first_child()
         if isinstance(revealer, Gtk.Revealer):
-            revealer.set_transition_type(Gtk.RevealerTransitionType.SLIDE_UP)
+            # 过渡必须经 animation_prefs 登记，否则「减弱动画」管不到这根 revealer。
+            animation_prefs.set_transition(
+                revealer, Gtk.RevealerTransitionType.SLIDE_UP,
+                revealer.get_transition_duration())
 
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         # 间距改为 0：find/replace 两行之间的间距由 find_row 动态下边距控制，

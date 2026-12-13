@@ -163,9 +163,12 @@ try:
     import gi
     gi.require_version('Gtk', '4.0')
     gi.require_version('Adw', '1')
-    from gi.repository import Adw, Gtk
-    GTK_AVAILABLE = bool(Gtk.init_check())
-except (ImportError, ValueError):
+    from gi.repository import Adw, Gdk, Gtk
+    Gtk.init()
+    # GTK ≥4.14 起 Gtk.init() / init_check() 无显示也能成功，但随后实例化
+    # widget 会在 GTK 内部段错误（CI headless 实测），必须查是否真有显示。
+    GTK_AVAILABLE = Gdk.Display.get_default() is not None
+except Exception:
     GTK_AVAILABLE = False
 
 
