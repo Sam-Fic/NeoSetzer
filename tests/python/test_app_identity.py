@@ -161,6 +161,22 @@ class TestAppIdentityConsistency(unittest.TestCase):
         self.assertTrue(
             (ROOT / 'data/{}.Devel.svg'.format(APP_ID)).is_file())
 
+    def test_every_platform_workflow_passes_nightly_to_meson(self):
+        # 漏传 -Dnightly 的后果是同一次构建里两种身份：Windows 启动器用
+        # Devel .ico、macOS 的 .icns 由 Devel SVG 现算，而包内 hicolor 图标
+        # 与 _build_info.py 的 NIGHTLY 仍是正式版。四个平台构建入口都要传。
+        for workflow in ('build-deb.yml', 'build-flatpak.yml',
+                         'build-windows.yml', 'build-macos.yml'):
+            with self.subTest(workflow=workflow):
+                body = read('.github/workflows/' + workflow)
+                self.assertIn('NIGHTLY_BUILD', body)
+                self.assertIn('nightly', body)
+        for workflow in ('build-deb.yml', 'build-windows.yml',
+                         'build-macos.yml'):
+            with self.subTest(workflow=workflow):
+                self.assertIn('-Dnightly=',
+                              read('.github/workflows/' + workflow))
+
     def test_nightly_build_marks_windows_as_devel(self):
         # libadwaita 只在窗口带 "devel" 样式类时画标题栏斜纹；把图标换成
         # Devel 版不会自动生效，必须由应用自己在夜间构建里加类。

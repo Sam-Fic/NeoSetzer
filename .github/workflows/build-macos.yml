@@ -78,8 +78,15 @@ jobs:
           test "$project_version" = "$tag_version"
 
       - name: Configure and compile
+        env:
+          NIGHTLY_BUILD: ${{ inputs.nightly || 'false' }}
         run: |
-          meson setup builddir --prefix=/usr --buildtype=release
+          # nightly 必须传给 meson：它决定安装哪套 hicolor 图标（Devel 版装成
+          # 标准图标名）以及 setzer/_build_info.py 的 NIGHTLY。漏传会让 .icns
+          # 用 Devel 图、包内 hicolor 图标和 devel 窗口标记却还是正式版，同一次
+          # 构建出现两种身份。deb 工作流用同样的写法。
+          meson setup builddir --prefix=/usr --buildtype=release \
+            -Dnightly="${NIGHTLY_BUILD:-false}"
           meson compile -C builddir
 
       - name: Build macOS application bundle

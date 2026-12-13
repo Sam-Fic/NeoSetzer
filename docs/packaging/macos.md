@@ -107,6 +107,12 @@ Windows 包、`metainfo` 用同一份素材：
 2. `sips` 生成 16/32/128/256/512 及各自 `@2x` 的 `.iconset`；
 3. `iconutil` 打包成 `NeoSetzer.icns`，通过 PyInstaller `--icon` 传给 bundle。
 
+`.icns` 不是唯一一处图标身份：包内 `share/icons/hicolor/` 下的 PNG 与 SVG、
+`setzer/_build_info.py` 的 `NIGHTLY`（决定窗口是否挂 `devel` 斜纹样式）都由
+`meson setup -Dnightly=` 决定。打包脚本的 `NIGHTLY_BUILD` 必须同时传给 meson 和
+`.icns` 生成步骤，否则同一次构建会出现「Dock 图标是 Devel 版、About 对话框图标
+和窗口标记却是正式版」的错配。
+
 **不要省略 `--icon`**：PyInstaller 缺省时会写入自带的 `icon-windowed.icns`，并把
 `CFBundleIconFile` 指向它，用户看到的是 PyInstaller 的默认图标（v92 的 macOS
 包就是这样，bundle 里只有 `icon-windowed.icns`）。CI 会校验 `.icns` 文件名与
