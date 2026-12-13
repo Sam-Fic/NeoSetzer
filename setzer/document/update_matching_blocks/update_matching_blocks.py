@@ -20,6 +20,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 from gi.repository import Gtk, Gdk
 
+from setzer.document import ime_preedit
 from setzer.document.update_matching_blocks.begin_end_match import (
     find_cursor_in_begin_end,
     find_paired_block,
@@ -56,6 +57,10 @@ class UpdateMatchingBlocks(object):
             self.is_enabled = settings.get_value('preferences', 'update_matching_blocks')
 
     def on_keypress(self, controller, keyval, keycode, state):
+        # 组字期间敲的字母是拼音而不是环境名：同步改写配对的 \end{} 名字并
+        # 吞键，输入法随后又把字母插进名字里。让路给输入法。
+        if ime_preedit.is_composing(self.document):
+            return False
         if self.document.autocomplete.is_active:
             return False
         if not self.is_enabled:
@@ -128,8 +133,7 @@ class UpdateMatchingBlocks(object):
 
         target_offset = partner_start + (cursor_offset - edited_start)
 
-        buffer.begin_user_action()
-        try:
+        with self.document.user_action_group():
             if keyval == _KEYVAL_BACKSPACE:
                 if target_offset >= cursor_offset:
                     target_offset -= 1
@@ -149,8 +153,6 @@ class UpdateMatchingBlocks(object):
                     target_offset += 1
                 buffer.insert_at_cursor(char)
                 buffer.insert(buffer.get_iter_at_offset(target_offset), char)
-        finally:
-            buffer.end_user_action()
 
         return True
 

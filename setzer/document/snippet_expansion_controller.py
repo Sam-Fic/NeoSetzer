@@ -28,6 +28,7 @@ gi.require_version('Gtk', '4.0')
 from gi.repository import Gtk, Gdk
 
 from setzer.app.service_locator import ServiceLocator
+from setzer.document import ime_preedit
 from setzer.helpers.accelerators import (
     MODIFIER_KEYVAL_NAMES, normalize_accelerator)
 from setzer.snippets.snippet_expansion import (
@@ -76,6 +77,11 @@ class SnippetExpansionController(object):
             autocomplete = getattr(self.document, 'autocomplete', None)
             if autocomplete is not None and autocomplete.is_active:
                 session = None
+        if session is not None and self._ime_composing():
+            # 组字期间 Tab / Shift+Tab 是候选词翻页，Escape 是取消组字：都不该被
+            # 读成占位符跳转。展开分支另有纯谓词把关（should_expand_* 的
+            # ime_composing 入参），这里补上会话这条路。
+            return False
         if session is not None:
             if keyval == _KEYVAL_ESCAPE:
                 session.finish()
@@ -190,9 +196,7 @@ class SnippetExpansionController(object):
         return self.document.view.source_view.get_editable()
 
     def _ime_composing(self):
-        autocomplete = getattr(self.document, 'autocomplete', None)
-        controller = getattr(autocomplete, 'controller', None)
-        return bool(getattr(controller, 'ime_composing', False))
+        return ime_preedit.is_composing(self.document)
 
     def _deactivate_autocomplete(self):
         autocomplete = getattr(self.document, 'autocomplete', None)

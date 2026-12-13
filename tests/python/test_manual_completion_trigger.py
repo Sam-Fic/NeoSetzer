@@ -22,6 +22,7 @@ r'''手动触发补全（Ctrl+Space）在普通单词前缀上的替换行为（
 或重复字符的残文；环境提案还会因缓冲区里没有 \begin{ 结构而什么都不做。
 '''
 
+import contextlib
 import os
 import sys
 import tempfile
@@ -41,16 +42,16 @@ try:
     from setzer.app.latex_db import LaTeXDB
     from setzer.document import snippet_session
     from setzer.document.autocomplete.autocomplete import Autocomplete
-    from setzer.document.autocomplete.autocomplete_controller import (
-        AutocompleteController, find_im_context)
     from setzer.document.bracket_completion.bracket_completion import (
         BracketCompletion)
+    from setzer.document.update_matching_blocks.update_matching_blocks import (
+        UpdateMatchingBlocks)
     from setzer.snippets.placeholders import parse_template_body
 except (ImportError, ValueError) as error:  # 缺 PyGObject / GTK typelib
-    Gdk = Gtk = GtkSource = LaTeXDB = Autocomplete = AutocompleteController = None
+    Gdk = Gtk = GtkSource = LaTeXDB = Autocomplete = None
     BracketCompletion = None
+    UpdateMatchingBlocks = None
     snippet_session = parse_template_body = None
-    find_im_context = None
     _IMPORT_ERROR = error
 
 
@@ -127,6 +128,37 @@ def _document_insert_parsed_body():
     return _INSERT_PARSED_BODY
 
 
+_CONTROLLER_SOURCE = os.path.join('setzer', 'document', 'document_controller.py')
+_HAS_SYNTAX_CLASS = None
+
+
+def _controller_has_syntax_class():
+    r'''取出真实的 DocumentController._has_syntax_class 绑到假 document 上。
+
+    字面上下文判据（ensure_highlight 加行末借前一字符 class 的回退）必须在
+    测试里用真实现，另写一遍只会测到假货。
+    '''
+    global _HAS_SYNTAX_CLASS
+    if _HAS_SYNTAX_CLASS is not None:
+        return _HAS_SYNTAX_CLASS
+    import ast
+    path = os.path.join(REPO, _CONTROLLER_SOURCE)
+    with open(path, encoding='utf-8') as handle:
+        tree = ast.parse(handle.read())
+    cls = next(node for node in tree.body
+               if isinstance(node, ast.ClassDef)
+               and node.name == 'DocumentController')
+    function = next(node for node in cls.body
+                    if isinstance(node, ast.FunctionDef)
+                    and node.name == '_has_syntax_class')
+    module = ast.Module(body=[function], type_ignores=[])
+    ast.fix_missing_locations(module)
+    namespace = {}
+    exec(compile(module, path, 'exec'), namespace)
+    _HAS_SYNTAX_CLASS = namespace['_has_syntax_class']
+    return _HAS_SYNTAX_CLASS
+
+
 class _FakeDocument(object):
     '''Autocomplete 用到的最小 Document 接口，line 文本直接读真实 buffer。'''
 
@@ -135,15 +167,24 @@ class _FakeDocument(object):
         self.snippet_session = None
         self._suppress_auto_indent = False
         # BracketCompletion 接受提案后会调 autocomplete.deactivate()。
-        self.autocomplete = SimpleNamespace(deactivate=lambda: None)
+        # is_active 让 on_keypress 的弹窗闸门在假 document 上也能跑通。
+        self.autocomplete = SimpleNamespace(deactivate=lambda: None, is_active=False)
 
     def get_chars_at_cursor(self, number_of_chars):
-        # 与真 Document 同义：取光标处往后 number_of_chars 个字符。
-        start = self.source_buffer.get_iter_at_mark(
-            self.source_buffer.get_insert())
-        end = start.copy()
-        end.forward_chars(number_of_chars)
-        return self.source_buffer.get_text(start, end, False)
+        return self.get_chars_at_iter(self.source_buffer.get_iter_at_mark(
+            self.source_buffer.get_insert()), number_of_chars)
+
+    def get_chars_at_iter(self, start_iter, number_of_chars):
+        # 与真 Document.get_chars_at_iter 同义：负数往回取。
+        end_iter = start_iter.copy()
+        end_iter.forward_chars(number_of_chars)
+        return self.source_buffer.get_text(start_iter, end_iter, False)
+
+    def get_selected_text(self):
+        bounds = self.source_buffer.get_selection_bounds()
+        if len(bounds) == 2:
+            return self.source_buffer.get_text(bounds[0], bounds[1], True)
+        return None
 
     def get_line_after_offset(self, offset):
         start = self.source_buffer.get_iter_at_offset(offset)
@@ -160,6 +201,10 @@ class _FakeDocument(object):
         if not end.ends_line():
             end.forward_to_line_end()
         return self.source_buffer.get_text(start, end, False)
+
+    def has_syntax_class(self, text_iter, syntax_class):
+        return _controller_has_syntax_class()(
+            SimpleNamespace(document=self), text_iter, syntax_class)
 
     def replace_tabs_with_spaces_if_set(self, text):
         return text
@@ -179,6 +224,20 @@ class _FakeDocument(object):
     def insert_template_text(self, text, start_offset=None, activate_session=True):
         _document_insert_parsed_body()(self, text, parse_template_body,
                                        start_offset, activate_session)
+
+    @contextlib.contextmanager
+    def user_action_group(self):
+        '''真 Document 同名助手的假件：只保留 begin/end_user_action 这一层。
+
+        关闭既有打字组（_close_undo_group）、嵌套计数与保存点对账
+        （_reconcile_save_point）都是 DocumentController 的内部状态，本文件的用例
+        只看缓冲区结果，不需要它们。
+        '''
+        self.source_buffer.begin_user_action()
+        try:
+            yield
+        finally:
+            self.source_buffer.end_user_action()
 
 
 class _AutoTailSentinel(object):
@@ -756,6 +815,177 @@ class EnvironmentOnOpenTabstopsTest(unittest.TestCase):
         self.assertEqual(buffer_text(buffer), '\\begin{fig}\n\n\\end{document}')
 
 
+class BackspaceDeletionTest(unittest.TestCase):
+    r'''退格成对删除自动补全的括号对：只吃空的、由本编辑器补出的配对。
+
+    mark 几何直接由 add_completion_marks 造出来，与 autoclose_brackets 落下的
+    start/end 一致，避免把 code-context 判断等无关依赖搬进用例。
+    '''
+
+    def bracket(self, text, cursor_offset, len_before, len_after, marks=True):
+        buffer = Gtk.TextBuffer()
+        buffer.set_text(text)
+        buffer.place_cursor(buffer.get_iter_at_offset(cursor_offset))
+        bracket = BracketCompletion.__new__(BracketCompletion)
+        bracket.document = _FakeDocument(buffer)
+        bracket.source_buffer = buffer
+        bracket.autoclose_enabled = True
+        bracket.environment_autocomplete_enabled = False
+        bracket.completion_marks = []
+        if marks:
+            insert_iter = buffer.get_iter_at_mark(buffer.get_insert())
+            bracket.add_completion_marks(insert_iter, len_before, len_after)
+        return bracket, buffer
+
+    def buffer_text(self, buffer):
+        return buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), False)
+
+    def cursor(self, buffer):
+        return buffer.get_iter_at_mark(buffer.get_insert()).get_offset()
+
+    def test_empty_paren_pair_deletes_both(self):
+        bracket, buffer = self.bracket('()', 1, 1, 1)
+
+        self.assertTrue(bracket.handle_autoclosing_bracket_backspace())
+
+        self.assertEqual(self.buffer_text(buffer), '')
+        self.assertEqual(self.cursor(buffer), 0)
+        self.assertEqual(bracket.completion_marks, [])
+
+    def test_empty_brace_pair_deletes_both(self):
+        bracket, buffer = self.bracket('{}', 1, 1, 1)
+
+        self.assertTrue(bracket.handle_autoclosing_bracket_backspace())
+
+        self.assertEqual(self.buffer_text(buffer), '')
+        self.assertEqual(self.cursor(buffer), 0)
+
+    def test_empty_dollar_pair_deletes_both(self):
+        bracket, buffer = self.bracket('$$', 1, 1, 1)
+
+        self.assertTrue(bracket.handle_autoclosing_bracket_backspace())
+
+        self.assertEqual(self.buffer_text(buffer), '')
+        self.assertEqual(self.cursor(buffer), 0)
+
+    def test_escaped_pair_keeps_the_typed_backslash(self):
+        r'''\{|}（前导反斜杠是用户自己打的）只删自动补出的 { 与 \}。'''
+        bracket, buffer = self.bracket('\\{\\}', 2, 2, 2)
+
+        self.assertTrue(bracket.handle_autoclosing_bracket_backspace())
+
+        self.assertEqual(self.buffer_text(buffer), '\\')
+        self.assertEqual(self.cursor(buffer), 1)
+
+    def test_content_inside_falls_through(self):
+        r'''光标前是内容而非开括号时，交回普通单字符退格，mark 不动。'''
+        bracket, buffer = self.bracket('(a)', 2, 1, 1)
+
+        self.assertFalse(bracket.handle_autoclosing_bracket_backspace())
+
+        self.assertEqual(self.buffer_text(buffer), '(a)')
+        self.assertEqual(len(bracket.completion_marks), 1)
+
+    def test_hand_typed_pair_without_mark_is_left_alone(self):
+        bracket, buffer = self.bracket('()', 1, 1, 1, marks=False)
+
+        self.assertFalse(bracket.handle_autoclosing_bracket_backspace())
+
+        self.assertEqual(self.buffer_text(buffer), '()')
+        self.assertEqual(self.cursor(buffer), 1)
+
+    def test_disabled_setting_deletes_nothing(self):
+        bracket, buffer = self.bracket('()', 1, 1, 1)
+        bracket.autoclose_enabled = False
+
+        self.assertFalse(bracket.handle_autoclosing_bracket_backspace())
+
+        self.assertEqual(self.buffer_text(buffer), '()')
+
+    def test_selection_is_left_to_the_user(self):
+        bracket, buffer = self.bracket('()', 1, 1, 1)
+        buffer.select_range(buffer.get_start_iter(), buffer.get_end_iter())
+
+        self.assertFalse(bracket.handle_autoclosing_bracket_backspace())
+
+        self.assertEqual(self.buffer_text(buffer), '()')
+
+
+class BracketSelectionTest(unittest.TestCase):
+    r'''选区包裹定界符：前导反斜杠时闭合侧一起转义。
+
+    判据是产物两侧的定界符同形。漏掉 ``$`` 时 ``\x`` 选中 ``x`` 按 ``$``
+    得到 ``\$x$``——左侧被反斜杠吃成字面美元、右侧是真数学定界符，编译报
+    数学不闭合（autoclose 路径早已对 4 个字符都补偿，见 autoclose_brackets）。
+    '''
+
+    def wrap(self, text, sel_start, sel_end, char):
+        buffer = Gtk.TextBuffer()
+        buffer.set_text(text)
+        buffer.select_range(buffer.get_iter_at_offset(sel_start),
+                            buffer.get_iter_at_offset(sel_end))
+        bracket = BracketCompletion.__new__(BracketCompletion)
+        bracket.document = _FakeDocument(buffer)
+        bracket.source_buffer = buffer
+        bracket.bracket_selection_enabled = True
+        # 只验包裹文本，不把 code-context（需真实语法高亮与 controller）搬进来。
+        bracket._in_code_context = lambda: False
+
+        self.assertTrue(bracket.bracket_selection(char))
+        return buffer
+
+    def text(self, buffer):
+        return buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), False)
+
+    def selection(self, buffer):
+        bounds = buffer.get_selection_bounds()
+        return (bounds[0].get_offset(), bounds[1].get_offset())
+
+    def test_dollar_after_backslash_escapes_both_sides(self):
+        r'''回归用例：前导 ``\`` 与闭合侧一起成对，产出 ``\$x\$`` 而非 ``\$x$``。'''
+        buffer = self.wrap('\\x', 1, 2, '$')
+
+        self.assertEqual(self.text(buffer), '\\$x\\$')
+        self.assertEqual(self.selection(buffer), (2, 3))
+
+    def test_dollar_without_leading_backslash_stays_plain(self):
+        buffer = self.wrap('ab', 1, 2, '$')
+
+        self.assertEqual(self.text(buffer), 'a$b$')
+        self.assertEqual(self.selection(buffer), (2, 3))
+
+    def test_brackets_after_backslash_still_escape_their_closing(self):
+        for char, opening, closing in (('{', '\\{', '\\}'),
+                                       ('[', '\\[', '\\]'),
+                                       ('(', '\\(', '\\)')):
+            with self.subTest(char=char):
+                buffer = self.wrap('\\x', 1, 2, char)
+
+                self.assertEqual(self.text(buffer), opening + 'x' + closing)
+                self.assertEqual(self.selection(buffer), (2, 3))
+
+    def test_backslash_key_only_prefixes_the_selection(self):
+        r'''按 ``\`` 包裹没有闭合侧，补偿不适用于它（否则多出游离反斜杠）。'''
+        buffer = self.wrap('\\x', 1, 2, '\\')
+
+        self.assertEqual(self.text(buffer), '\\\\x')
+        self.assertEqual(self.selection(buffer), (2, 3))
+
+    def test_disabled_setting_leaves_selection(self):
+        buffer = Gtk.TextBuffer()
+        buffer.set_text('\\x')
+        buffer.select_range(buffer.get_iter_at_offset(1),
+                            buffer.get_iter_at_offset(2))
+        bracket = BracketCompletion.__new__(BracketCompletion)
+        bracket.document = _FakeDocument(buffer)
+        bracket.source_buffer = buffer
+        bracket.bracket_selection_enabled = False
+
+        self.assertFalse(bracket.bracket_selection('$'))
+
+        self.assertEqual(self.text(buffer), '\\x')
+
+
 class MathModeDetectionTest(unittest.TestCase):
     r'''数学模式判断改以 GtkSource 的 math context class 为准（回退 $ 奇偶）。'''
 
@@ -789,24 +1019,380 @@ class MathModeDetectionTest(unittest.TestCase):
         self.assertFalse(self._in_math('\\begin{verbatim}a\\end{verbatim}', 19))
 
 
-class ImeTrackingTest(unittest.TestCase):
+class LiteralContextActivationTest(unittest.TestCase):
+    r'''注释与 verbatim 等字面上下文里不弹补全：接受候选会把模板写进原文。
 
-    @unittest.skipUnless(_display_ready, 'needs a GDK display')
-    def test_find_im_context_from_source_view(self):
-        context = find_im_context(GtkSource.View())
+    用真 GtkSource.Buffer + 项目自带 latex.lang（setUpModule 已把 language-specs
+    放到搜索路径最前），这样 code-context 判据走的是发行版实际生效的那份 spec。
+    '''
 
-        self.assertIsNotNone(context)
-        self.assertIsInstance(context, Gtk.IMContext)
+    def autocomplete(self, text, cursor_offset=None):
+        buffer = math_buffer(text)
+        if cursor_offset is None:
+            cursor_offset = len(buffer_text(buffer))
+        buffer.place_cursor(buffer.get_iter_at_offset(cursor_offset))
+        ac = Autocomplete.__new__(Autocomplete)
+        ac.source_buffer = buffer
+        ac.document = _FakeDocument(buffer)
+        ac.is_enabled = True
+        ac.is_active = False
+        ac.context = None
+        ac.current_word_offset = 0
+        ac.current_word = None
+        ac.items = []
+        ac.selected_item_index = None
+        ac.first_item_index = None
+        ac.last_tabbed_item = None
+        ac.db_error = False
+        ac._manual_completion = False
+        ac._last_suggestions_key = None
+        ac._update_suggestions_idle_id = None
+        ac.widget = SimpleNamespace(queue_draw=lambda: None)
+        # 候选内容不是本用例关心的部分（那需要 LaTeXDB），只看是否激活。
+        ac.update_suggestions = lambda: None
+        return ac, buffer
 
-    def test_preedit_signals_toggle_composing(self):
-        controller = AutocompleteController.__new__(AutocompleteController)
-        controller._ime_composing = False
+    def activate(self, text, cursor_offset=None, manual=False):
+        ac, buffer = self.autocomplete(text, cursor_offset)
+        ac.activate_if_possible(manual=manual)
+        return ac
 
-        controller._on_im_preedit_start(None)
-        self.assertTrue(controller.ime_composing)
+    def test_command_in_line_comment_does_not_activate(self):
+        self.assertFalse(self.activate('Some text % \\se').is_active)
 
-        controller._on_im_preedit_end(None)
-        self.assertFalse(controller.ime_composing)
+    def test_command_in_plain_text_still_activates(self):
+        self.assertTrue(self.activate('Some text \\se').is_active)
+
+    def test_escaped_percent_is_not_a_comment(self):
+        self.assertTrue(self.activate('50\\% \\se').is_active)
+
+    def test_begin_braces_in_comment_do_not_activate(self):
+        self.assertFalse(self.activate('% \\begin{do').is_active)
+
+    def test_manual_trigger_in_comment_does_not_activate(self):
+        self.assertFalse(self.activate('% wor', manual=True).is_active)
+
+    def test_manual_trigger_in_plain_text_still_activates(self):
+        self.assertTrue(self.activate('wor', manual=True).is_active)
+
+    def test_verbatim_body_does_not_activate(self):
+        text = '\\begin{verbatim}\n\\se\n\\end{verbatim}'
+        self.assertFalse(self.activate(text, cursor_offset=20).is_active)
+
+    def test_verb_inline_does_not_activate(self):
+        self.assertFalse(self.activate('\\verb|\\se|', cursor_offset=9).is_active)
+
+    def test_url_argument_does_not_activate(self):
+        self.assertFalse(self.activate('\\url{a \\se}', cursor_offset=10).is_active)
+
+    def test_math_body_still_activates(self):
+        self.assertTrue(self.activate('$\\se$', cursor_offset=3).is_active)
+
+    def test_percent_typed_after_an_activated_word_closes_the_popup(self):
+        r'''弹窗存活时补一个 %：前缀已不再是命令，继续悬着只会被接受成原文。'''
+        ac, buffer = self.autocomplete('\\foo%')
+        ac.is_active = True
+        ac.current_word_offset = 0
+        ac.current_word = '\\foo'
+
+        ac.deactivate_if_necessary()
+
+        self.assertFalse(ac.is_active)
+
+    def test_active_popup_in_plain_text_stays_open(self):
+        ac, buffer = self.autocomplete('\\foo')
+        ac.is_active = True
+        ac.current_word_offset = 0
+        ac.current_word = '\\foo'
+
+        ac.deactivate_if_necessary()
+
+        self.assertTrue(ac.is_active)
+
+
+class ImeGateTest(unittest.TestCase):
+    r'''组字期间括号配对与 begin/end 名字同步都必须让路。
+
+    两个入口的闸门都在第一行，因此只需假 document 带上
+    controller.ime_preedit；不组字时的行为由本文件其余用例覆盖。
+    '''
+
+    def editing(self, cls, text, composing, cursor_offset=None):
+        # GtkSource.Buffer：BracketCompletion 的 code-context 判据要
+        # ensure_highlight / iter_has_context_class，纯 Gtk.TextBuffer 没有。
+        buffer = math_buffer(text)
+        buffer.set_text(text)
+        if cursor_offset is None:
+            cursor_offset = len(text)
+        buffer.place_cursor(buffer.get_iter_at_offset(cursor_offset))
+        document = _FakeDocument(buffer)
+        document.multicursor = None
+        document.autocomplete = SimpleNamespace(
+            is_active=False, deactivate=lambda: None)
+        document.controller = SimpleNamespace(
+            ime_preedit=SimpleNamespace(is_composing=composing))
+        module = cls.__new__(cls)
+        module.document = document
+        module.source_buffer = buffer
+        module.autoclose_enabled = True
+        module.environment_autocomplete_enabled = False
+        module.bracket_selection_enabled = True
+        module.completion_marks = []
+        module._reconsider_idle_id = None
+        module.is_enabled = True
+        return module, buffer
+
+    def test_bracket_pairing_yields_while_composing(self):
+        bracket, buffer = self.editing(BracketCompletion, 'x', True)
+
+        handled = bracket.on_keypress(None, Gdk.KEY_parenleft, 0, 0)
+
+        self.assertFalse(handled)
+        self.assertEqual(buffer_text(buffer), 'x')
+
+    def test_bracket_paired_backspace_yields_while_composing(self):
+        bracket, buffer = self.editing(
+            BracketCompletion, '()', True, cursor_offset=1)
+
+        handled = bracket.on_keypress(None, Gdk.KEY_BackSpace, 0, 0)
+
+        self.assertFalse(handled)
+        self.assertEqual(buffer_text(buffer), '()')
+
+    def test_begin_end_sync_yields_while_composing(self):
+        matcher, buffer = self.editing(
+            UpdateMatchingBlocks, '\\begin{doc}', True)
+
+        handled = matcher.on_keypress(None, Gdk.KEY_e, 0, 0)
+
+        self.assertFalse(handled)
+        self.assertEqual(buffer_text(buffer), '\\begin{doc}')
+
+    def test_bracket_pairing_still_works_when_not_composing(self):
+        bracket, buffer = self.editing(BracketCompletion, 'x', False)
+
+        handled = bracket.on_keypress(None, Gdk.KEY_parenleft, 0, 0)
+
+        self.assertTrue(handled)
+        self.assertEqual(buffer_text(buffer), 'x()')
+
+
+class PopupJumpOutTest(unittest.TestCase):
+    r'''补全弹窗激活时，按闭合括号仍要能跳出自动补出的括号对。
+
+    is_active 守卫曾坐在 on_keypress 所有分支之前，一并屏蔽了跳出判据：打完
+    ``{\textbf``（候选列表出现）再按 ``}`` 被按字面插入，得到 ``{\textbf}}``。
+    跳出判据只问「光标后正好是这个闭合字符」+「配对由本编辑器补出（completion_marks
+    覆盖）」，与弹窗无关，所以移到守卫之前；退格与开括号仍留在守卫之后——它们会改动
+    候选的查询串，这里一并锁住，防止守卫被整段删掉。
+    '''
+
+    def scene(self, opening, typed='', before=''):
+        r'''按真实打字顺序搭现场：（手打 before）→ 开括号触发自动补全 → 续写 typed。
+
+        开括号那一刻弹窗还没出现（命令名才是查询串），补完才置 is_active，与线上
+        一致。mark 几何因此由 autoclose_brackets 自己落下，end_mark 随后续插入自动
+        后移，不用在用例里手摆。
+        '''
+        buffer = math_buffer('x')
+        buffer.set_text('x')
+        buffer.place_cursor(buffer.get_iter_at_offset(1))
+        document = _FakeDocument(buffer)
+        document.multicursor = None
+        deactivated = []
+        document.autocomplete = SimpleNamespace(
+            is_active=False, deactivate=lambda: deactivated.append(True))
+        document.controller = SimpleNamespace(
+            ime_preedit=SimpleNamespace(is_composing=False))
+        bracket = BracketCompletion.__new__(BracketCompletion)
+        bracket.document = document
+        bracket.source_buffer = buffer
+        bracket.autoclose_enabled = True
+        bracket.environment_autocomplete_enabled = False
+        bracket.bracket_selection_enabled = True
+        bracket.completion_marks = []
+        bracket._reconsider_idle_id = None
+
+        if before:
+            buffer.insert_at_cursor(before)
+        opening_keyval = {'[': Gdk.KEY_bracketleft, '{': Gdk.KEY_braceleft,
+                          '(': Gdk.KEY_parenleft, '$': Gdk.KEY_dollar}[opening]
+        self.assertTrue(bracket.on_keypress(None, opening_keyval, 0, 0))
+        if typed:
+            buffer.insert_at_cursor(typed)
+        document.autocomplete.is_active = True
+        return bracket, buffer, deactivated
+
+    def cursor(self, buffer):
+        return buffer.get_iter_at_mark(buffer.get_insert()).get_offset()
+
+    def test_closing_brace_jumps_out_of_the_autoclosed_pair(self):
+        r'''用户报的那条链路：``{|}`` 打完 \textbf 按 } 要跳出，不是插第二个 }。'''
+        bracket, buffer, deactivated = self.scene('{', '\\textbf')
+        self.assertEqual(buffer_text(buffer), 'x{\\textbf}')
+
+        handled = bracket.on_keypress(None, Gdk.KEY_braceright, 0, 0)
+
+        self.assertTrue(handled)
+        self.assertEqual(buffer_text(buffer), 'x{\\textbf}')
+        self.assertEqual(self.cursor(buffer), 10)
+        # 光标已移出括号，残留候选按 Enter 会把命令插到括号外，所以必须关掉。
+        self.assertEqual(deactivated, [True])
+        self.assertEqual(bracket.completion_marks, [])
+
+    def test_every_paired_key_jumps_out_with_popup_active(self):
+        for opening, closing_keyval, closing in [
+                ('[', Gdk.KEY_bracketright, ']'),
+                ('{', Gdk.KEY_braceright, '}'),
+                ('(', Gdk.KEY_parenright, ')'),
+                # $ 无独立开/闭键，跳出走同一张表：$x$ 里按 $ 是收尾，不是第三个 $。
+                ('$', Gdk.KEY_dollar, '$')]:
+            with self.subTest(closing=closing):
+                bracket, buffer, deactivated = self.scene(opening, '\\alpha')
+                before = buffer_text(buffer)
+
+                handled = bracket.on_keypress(None, closing_keyval, 0, 0)
+
+                self.assertTrue(handled)
+                self.assertEqual(buffer_text(buffer), before)
+                self.assertEqual(deactivated, [True])
+
+    def test_backspace_still_defers_to_the_popup(self):
+        r'''弹窗激活时退格删的是查询串里的字符，成对删除必须让路。'''
+        bracket, buffer, deactivated = self.scene('{')
+
+        handled = bracket.on_keypress(None, Gdk.KEY_BackSpace, 0, 0)
+
+        self.assertFalse(handled)
+        self.assertEqual(buffer_text(buffer), 'x{}')
+        self.assertEqual(deactivated, [])
+
+    def test_opening_bracket_still_defers_to_the_popup(self):
+        r'''弹窗激活时不插新的成对括号：闭合侧凭空多出来会污染候选的查询串。'''
+        bracket, buffer, deactivated = self.scene('{')
+
+        handled = bracket.on_keypress(None, Gdk.KEY_braceleft, 0, 0)
+
+        self.assertFalse(handled)
+        self.assertEqual(buffer_text(buffer), 'x{}')
+
+    def test_backslash_still_defers_to_the_popup(self):
+        r'''\ 是命令补全的主要查询字符，即便夹在自动补出的 \{\} 里也不抢。'''
+        bracket, buffer, deactivated = self.scene('{', before='\\')
+        self.assertEqual(buffer_text(buffer), 'x\\{\\}')
+        self.assertEqual(self.cursor(buffer), 3)
+
+        handled = bracket.on_keypress(None, Gdk.KEY_backslash, 0, 0)
+
+        self.assertFalse(handled)
+        self.assertEqual(self.cursor(buffer), 3)
+        self.assertEqual(deactivated, [])
+
+    def test_pair_without_mark_is_left_to_the_view(self):
+        r'''没有 completion mark 的闭合括号不是本编辑器补出的，不抢键。
+
+        手打 \frac{1}{2} 后光标紧邻 } 再按 } 仍按字面插入（Tab 跳括号不看 mark，
+        是另一条规则，见 test_tab_jump_brackets）。
+        '''
+        bracket, buffer, deactivated = self.scene('{', '\\textbf')
+        bracket.completion_marks = []
+
+        handled = bracket.on_keypress(None, Gdk.KEY_braceright, 0, 0)
+
+        self.assertFalse(handled)
+        self.assertEqual(buffer_text(buffer), 'x{\\textbf}')
+        self.assertEqual(deactivated, [])
+
+
+class EscapedClosingJumpTest(unittest.TestCase):
+    r'''按闭合键要越过转义形态的闭合串 ``\}` ``\)`` ``\]`` ``\$``。
+
+    ``autoclose_brackets`` 在前一个字符是 ``\`` 时把闭合侧写成 LaTeX 命令形式，
+    退格成对删除（``handle_autoclosing_bracket_backspace``）与 Tab 跳括号
+    （``DocumentController.jump_over_closing_bracket``）都认这两种形态，唯独打字跳过
+    只比对单个闭合字符：``\{\textbf\}`` 里按 ``}`` 会插出 ``\{\textbf}\}``。
+    mark 几何由 add_completion_marks 直接摆成 autoclose_brackets 落下的样子
+    （转义形态前移 2、后移 2），因此不需要真实视图，纯 buffer 就能跑。
+    '''
+
+    def bracket(self, text, cursor_offset, len_before=2, len_after=2,
+                marks=True, active=False):
+        buffer = Gtk.TextBuffer()
+        buffer.set_text(text)
+        buffer.place_cursor(buffer.get_iter_at_offset(cursor_offset))
+        document = _FakeDocument(buffer)
+        deactivated = []
+        document.autocomplete = SimpleNamespace(
+            is_active=active, deactivate=lambda: deactivated.append(True))
+        bracket = BracketCompletion.__new__(BracketCompletion)
+        bracket.document = document
+        bracket.source_buffer = buffer
+        bracket.autoclose_enabled = True
+        bracket.environment_autocomplete_enabled = False
+        bracket.completion_marks = []
+        if marks:
+            bracket.add_completion_marks(
+                buffer.get_iter_at_mark(buffer.get_insert()), len_before, len_after)
+        return bracket, buffer, deactivated
+
+    def cursor(self, buffer):
+        return buffer.get_iter_at_mark(buffer.get_insert()).get_offset()
+
+    def test_closing_key_jumps_over_the_escaped_closing(self):
+        for opening, closing, closing_keyval in [
+                ('{', '}', Gdk.KEY_braceright),
+                ('(', ')', Gdk.KEY_parenright),
+                ('[', ']', Gdk.KEY_bracketright),
+                ('$', '$', Gdk.KEY_dollar)]:
+            with self.subTest(closing=closing):
+                # x \ <open> a <cursor> \ <close> —— 光标夹在内容与转义闭合串之间。
+                text = 'x\\' + opening + 'a\\' + closing
+                bracket, buffer, deactivated = self.bracket(text, 4)
+
+                jumped = bracket.handle_autoclosing_bracket_overwrite(closing)
+
+                self.assertTrue(jumped)
+                self.assertEqual(buffer_text(buffer), text)
+                self.assertEqual(self.cursor(buffer), 6)
+
+    def test_closing_key_still_jumps_over_the_plain_closing(self):
+        r'''单字符闭合侧（未转义那对）仍是跳 1 格，不能被新判据带偏。'''
+        bracket, buffer, deactivated = self.bracket('x{a}', 3, 1, 1)
+
+        self.assertTrue(bracket.handle_autoclosing_bracket_overwrite('}'))
+
+        self.assertEqual(buffer_text(buffer), 'x{a}')
+        self.assertEqual(self.cursor(buffer), 4)
+
+    def test_backslash_still_lands_inside_the_escaped_closing(self):
+        r'''\ 仍按原语义复用已有反斜杠：光标落到 '\' 与 '}' 之间，不是越过去。'''
+        bracket, buffer, deactivated = self.bracket('x\\{a\\}', 4)
+
+        self.assertTrue(bracket.handle_autoclosing_bracket_overwrite('\\'))
+
+        self.assertEqual(buffer_text(buffer), 'x\\{a\\}')
+        self.assertEqual(self.cursor(buffer), 5)
+
+    def test_escaped_closing_without_mark_is_left_to_the_view(self):
+        r'''没有 mark 覆盖就不是本编辑器补出的对，不抢键。'''
+        bracket, buffer, deactivated = self.bracket('x\\{a\\}', 4, marks=False)
+
+        self.assertFalse(bracket.handle_autoclosing_bracket_overwrite('}'))
+
+        self.assertEqual(buffer_text(buffer), 'x\\{a\\}')
+        self.assertEqual(self.cursor(buffer), 4)
+
+    def test_escaped_closing_jumps_with_popup_active(self):
+        r'''整条链路：\{\textbf|\} 且候选列表开着，按 } 要跳出而不是插字面 }。'''
+        bracket, buffer, deactivated = self.bracket(
+            'x\\{\\textbf\\}', 10, len_before=9, active=True)
+
+        handled = bracket.on_keypress(None, Gdk.KEY_braceright, 0, 0)
+
+        self.assertTrue(handled)
+        self.assertEqual(buffer_text(buffer), 'x\\{\\textbf\\}')
+        self.assertEqual(self.cursor(buffer), 12)
+        self.assertEqual(deactivated, [True])
 
 
 class DataRevisionTest(unittest.TestCase):

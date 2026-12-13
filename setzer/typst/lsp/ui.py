@@ -27,6 +27,7 @@ gi.require_version('Gdk', '4.0')
 from gi.repository import Gtk, Gdk, GLib
 
 from setzer.app.service_locator import ServiceLocator
+from setzer.document import ime_preedit
 from setzer.typst.lsp import protocol
 
 
@@ -232,6 +233,10 @@ class TypstLspUi(object):
     # Esc 关闭；与 LaTeX 的自研补全弹窗互不影响。
 
     def _on_key_pressed(self, controller, keyval, keycode, state):
+        # 组字期间 Ctrl+Space 多半是输入法的开关/候选键，不抢（与
+        # AutocompleteController 的手动触发闸门一致）。
+        if ime_preedit.is_composing(self.document):
+            return False
         if (state & Gdk.ModifierType.CONTROL_MASK
                 and keyval == Gdk.KEY_space):
             self._request_completion()
@@ -327,10 +332,9 @@ class TypstLspUi(object):
                 self.document.get_all_text(), range_value)
             replace_start = buffer.get_iter_at_offset(min(start_offset, end_offset))
             replace_end = buffer.get_iter_at_offset(max(start_offset, end_offset))
-            buffer.begin_user_action()
-            buffer.delete(replace_start, replace_end)
-            buffer.insert(replace_start, new_text)
-            buffer.end_user_action()
+            with self.document.user_action_group():
+                buffer.delete(replace_start, replace_end)
+                buffer.insert(replace_start, new_text)
         else:
             while not start.starts_line():
                 previous = start.copy()
@@ -339,10 +343,9 @@ class TypstLspUi(object):
                     start = previous
                 else:
                     break
-            buffer.begin_user_action()
-            buffer.delete(start, insert)
-            buffer.insert(start, new_text)
-            buffer.end_user_action()
+            with self.document.user_action_group():
+                buffer.delete(start, insert)
+                buffer.insert(start, new_text)
         if self._completion_popover is not None:
             self._completion_popover.popdown()
 

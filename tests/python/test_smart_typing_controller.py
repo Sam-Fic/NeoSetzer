@@ -2,6 +2,7 @@
 # coding: utf-8
 
 import ast
+import contextlib
 from pathlib import Path
 import unittest
 
@@ -213,6 +214,14 @@ class _FakeDocument:
     def is_latex_document(self):
         return self.language == 'latex'
 
+    @contextlib.contextmanager
+    def user_action_group(self):
+        self.source_buffer.begin_user_action()
+        try:
+            yield
+        finally:
+            self.source_buffer.end_user_action()
+
     def get_chars_at_iter(self, text_iter, count):
         if count >= 0:
             raise NotImplementedError
@@ -228,6 +237,7 @@ _METHOD_NAMES = (
     '_drop_subscript_mark',
     '_completion_popup_is_active',
     '_has_syntax_class',
+    '_ime_composing',
 )
 
 
@@ -266,13 +276,16 @@ _METHODS = _load_controller_methods()
 class _ControllerBase(unittest.TestCase):
 
     def make_controller(self, text, cursor=None, settings=None, context_classes=(),
-                        classes_by_offset=(), language='latex'):
+                        classes_by_offset=(), language='latex', ime_composing=False):
         controller = type('Controller', (), dict(_METHODS))()
         document = _FakeDocument(
             text, cursor, _FakeSettings(settings or {}), context_classes,
             classes_by_offset, language)
         controller.document = document
         controller._subscript_mark = None
+        # 生产代码里 tracker 由 DocumentController 建；这里只喂它要读的那个布尔。
+        controller.ime_preedit = type(
+            'Tracker', (), {'is_composing': ime_composing})()
         return controller
 
     @property
@@ -623,6 +636,34 @@ class RulesEntryPointTest(_ControllerBase):
 
         self.assertTrue(self.press(ord('1')))
         self.assertEqual(self.buffer.text, 'x_{1}')
+
+    def test_composition_leaves_the_quote_key_to_the_input_method(self):
+        '''Both rules listen to keys the input method is using mid-composition:
+        " is typed as part of pinyin-era input, and taking the key at capture
+        means the IMContext never sees it.'''
+        self.controller = self.make_controller(
+            'word', settings=QUOTING, ime_composing=True)
+
+        self.assertFalse(self.press(ord('"')))
+        self.assertEqual(self.buffer.text, 'word')
+        self.assertEqual((self.buffer.begin_count, self.buffer.end_count), (0, 0))
+
+    def test_composition_leaves_the_script_character_to_the_input_method(self):
+        self.controller = self.make_controller(
+            'x_', settings=SUBSCRIPTING, context_classes={'math'},
+            ime_composing=True)
+
+        self.assertFalse(self.press(ord('1')))
+        self.assertEqual(self.buffer.text, 'x_')
+
+    def test_missing_tracker_reads_as_not_composing(self):
+        # Documents built in tests (or half-constructed ones) may have no
+        # tracker; the rules must then behave exactly as before the gate.
+        self.controller = self.make_controller('word', settings=QUOTING)
+        self.controller.ime_preedit = None
+
+        self.assertFalse(self.controller._ime_composing())
+        self.assertTrue(self.press(ord('"')))
 
 
 class EndOfLineContextClassTest(_ControllerBase):

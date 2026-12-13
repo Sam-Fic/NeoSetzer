@@ -14,8 +14,11 @@
 # 覆盖偏好设置「Multi-Cursor」分组下的 8 个子开关各自的执行点。
 
 import ast
+import contextlib
 import pathlib
 import unittest
+from collections import deque
+from types import SimpleNamespace
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -210,6 +213,13 @@ class _FakeIter:
         newline = self.buffer.text.find('\n', self.offset)
         self.offset = len(self.buffer.text) if newline == -1 else newline
 
+    def forward_line(self):
+        newline = self.buffer.text.find('\n', self.offset)
+        if newline == -1:
+            return False
+        self.offset = newline + 1
+        return True
+
     def compare(self, other):
         if self.offset < other.offset:
             return -1
@@ -235,11 +245,15 @@ class _FakeTagTable:
 
 
 class _FakeBuffer:
-    '''GtkTextBuffer 的 mark / 选区 / 编辑子集。
+    '''GtkTextBuffer 的 mark / 选区 / 编辑 / 撤销子集。
 
     mark 重力语义照 GTK 实现：插入时 right-gravity（left_gravity=False）的
     mark 落到新文本之后，left-gravity 的留在原位；删除时落在 [start, end]
     内的 mark 一律塌到 start。
+
+    撤销栈同样照实测行为建模（本机真实 GtkSource 5.18 探针验证）：undo 只还原
+    文本，mark 靠重力自动回位，主 caret 落到编辑点，自定义 mark 的增删不进栈。
+    所以这里撤销的是「文本操作」，不会把 MultiCursor 删掉的 anchor 还回来。
     '''
 
     def __init__(self, text='', cursor=0):
@@ -252,6 +266,83 @@ class _FakeBuffer:
         self.applied_tags = []
         self.begin_count = 0
         self.end_count = 0
+        self.handlers = {}
+        self._next_handler_id = 0
+        self.undo_stack = []
+        self.redo_stack = []
+        self._pending_group = []
+        self._action_depth = 0
+        self._applying = False
+
+    # --- signals ---
+
+    def connect(self, signal, handler):
+        self._next_handler_id += 1
+        self.handlers[self._next_handler_id] = (signal, handler)
+        return self._next_handler_id
+
+    def disconnect(self, handler_id):
+        self.handlers.pop(handler_id, None)
+
+    def _emit(self, signal):
+        for name, handler in self.handlers.values():
+            if name == signal:
+                handler(self)
+
+    # --- undo stack ---
+
+    def _record(self, kind, start, end, text):
+        if self._applying:
+            return
+        op = (kind, start, end, text)
+        if self._action_depth == 0:
+            # 组外编辑：独立成一个撤销单元（生产里由 Document 的 user-action
+            # 分组兜底，摘出来单测的 MultiCursor 不经过那条路径）。
+            self.undo_stack.append([op])
+            return
+        self._pending_group.append(op)
+
+    @staticmethod
+    def _inverse(op):
+        kind, start, end, text = op
+        if kind == 'insert':
+            return ('delete', start, end, text)
+        return ('insert', start, start, text)
+
+    def undo(self):
+        # RUN_LAST：处理器先跑，真正的还原在其后（与 GtkSource 一致）
+        self._emit('undo')
+        if not self.undo_stack:
+            return
+        group = self.undo_stack.pop()
+        self._applying = True
+        try:
+            for op in reversed(group):
+                self._apply(self._inverse(op))
+        finally:
+            self._applying = False
+        self.redo_stack.append(group)
+
+    def redo(self):
+        self._emit('redo')
+        if not self.redo_stack:
+            return
+        group = self.redo_stack.pop()
+        self._applying = True
+        try:
+            for op in group:
+                self._apply(op)
+        finally:
+            self._applying = False
+        self.undo_stack.append(group)
+
+    def _apply(self, op):
+        kind, start, end, text = op
+        if kind == 'insert':
+            self.insert(self.get_iter_at_offset(start), text)
+        else:
+            self.delete(self.get_iter_at_offset(start),
+                        self.get_iter_at_offset(end))
 
     # --- marks ---
 
@@ -326,12 +417,18 @@ class _FakeBuffer:
 
     def begin_user_action(self):
         self.begin_count += 1
+        self._action_depth += 1
 
     def end_user_action(self):
         self.end_count += 1
+        self._action_depth = max(self._action_depth - 1, 0)
+        if self._action_depth == 0 and self._pending_group:
+            self.undo_stack.append(self._pending_group)
+            self._pending_group = []
 
     def insert(self, text_iter, text):
         position = text_iter.get_offset()
+        self._record('insert', position, position + len(text), text)
         for mark in self._all_marks():
             if mark.offset > position or (mark.offset == position and not mark.left_gravity):
                 mark.offset += len(text)
@@ -344,6 +441,7 @@ class _FakeBuffer:
             start, end = end, start
         if start == end:
             return
+        self._record('delete', start, end, self.text[start:end])
         for mark in self._all_marks():
             if mark.offset > end:
                 mark.offset -= end - start
@@ -375,6 +473,68 @@ class _FakeDrawingArea:
         self.draw_count += 1
 
 
+class _Source:
+    '''GLib.Source 的 remove：只把 idle 从待执行队列里摘掉。'''
+
+    @staticmethod
+    def remove(source_id):
+        _FakeGLib.removed.add(source_id)
+
+
+class _FakeGLib:
+    '''GLib 替身：idle_add 只记账，由测试显式 drain。
+
+    这顺带验证了重建确实被推迟——undo 信号是 RUN_LAST，处理器跑的时候撤销还没
+    发生，同步重建 mark 会读到旧文本。
+    '''
+
+    idles = []
+    removed = set()
+    _next_id = 1
+
+    Source = _Source
+
+    @classmethod
+    def reset(cls):
+        cls.idles = []
+        cls.removed = set()
+        cls._next_id = 1
+
+    @classmethod
+    def idle_add(cls, func):
+        source_id = cls._next_id
+        cls._next_id += 1
+        cls.idles.append((source_id, func))
+        return source_id
+
+    @classmethod
+    def drain(cls):
+        pending = [(i, f) for (i, f) in cls.idles if i not in cls.removed]
+        cls.idles = []
+        cls.removed = set()
+        for _source_id, func in pending:
+            func()
+
+
+class _FakeActionRefresher:
+
+    def __init__(self):
+        self.refresh_count = 0
+
+    def update_actions(self):
+        self.refresh_count += 1
+
+
+class _FakeServiceLocator:
+    '''附加选区变化要能通知 actions 刷新菜单敏感态。'''
+
+    workspace = type('W', (), {'actions': _FakeActionRefresher()})()
+
+    @classmethod
+    def get_workspace(cls):
+        return cls.workspace
+
+
 # --------------------------------------------------------------------------
 # AST 摘取
 # --------------------------------------------------------------------------
@@ -402,6 +562,7 @@ _MULTICURSOR_METHOD_NAMES = (
     'has_multiple_cursors',
     'is_column_mode',
     'clear_all',
+    'shutdown',
     '_clear_all_cursors',
     '_cursor_offsets',
     'add_cursor_at_iter',
@@ -426,11 +587,53 @@ _MULTICURSOR_METHOD_NAMES = (
     '_queue_draw',
     '_add_selection_tag',
     '_remove_tag',
+    'has_any_selection',
+    '_notify_state_changed',
+    '_selection_ranges',
+    '_cursor_line_numbers',
+    '_line_bounds',
+    'get_selection_texts',
+    'cut_selections',
+    '_delete_line',
+    '_record_consumed_selections',
+    '_forget_consumed',
+    '_on_buffer_undo',
+    '_on_buffer_redo',
+    '_queue_resync',
+    '_resync_after_undo_redo',
+    '_cursor_rows',
+    '_restore_consumed_selections',
+    '_drop_consumed_restorations',
+    '_attach_selection',
+    '_sync_selection_tags',
 )
 
 _MULTICURSOR_METHODS = _load_methods(
     MULTICURSOR_SRC, 'MultiCursor', _MULTICURSOR_METHOD_NAMES,
-    {'GtkSource': _FakeGtkSource, 'ColorManager': _FakeColorManager})
+    {'GtkSource': _FakeGtkSource, 'ColorManager': _FakeColorManager,
+     'GLib': _FakeGLib, 'ServiceLocator': _FakeServiceLocator})
+
+
+class _FakeController:
+    '''只暴露 actions 层要读的那一条链：controller.ime_preedit.is_composing。'''
+
+    def __init__(self, ime_composing):
+        self.ime_preedit = type('Tracker', (), {'is_composing': ime_composing})()
+
+
+class _FakeImePreedit:
+    '''setzer.document.ime_preedit 的 gi-free 替身。
+
+    读法与真实实现同构（document.controller.ime_preedit.is_composing）；真
+    tracker 的状态机由 tests/python/test_ime_preedit.py 覆盖，这里只提供
+    actions 层需要的注入点。
+    '''
+
+    @staticmethod
+    def is_composing(document):
+        controller = getattr(document, 'controller', None)
+        tracker = getattr(controller, 'ime_preedit', None)
+        return bool(tracker is not None and tracker.is_composing)
 
 
 _ACTION_METHOD_NAMES = (
@@ -441,27 +644,67 @@ _ACTION_METHOD_NAMES = (
     'select_all_occurrences',
     'add_cursor_above',
     'add_cursor_below',
+    '_active_multicursor',
+    '_multicursor_multiedit',
+    'copy',
+    'cut',
 )
 
 _ACTION_METHODS = _load_methods(
-    ACTIONS_SRC, 'Actions', _ACTION_METHOD_NAMES, {})
+    ACTIONS_SRC, 'Actions', _ACTION_METHOD_NAMES,
+    {'ime_preedit': _FakeImePreedit})
 
 
 # --------------------------------------------------------------------------
 # 被测对象
 # --------------------------------------------------------------------------
 
-class _MultiCursor:
-    '''跳过真正的 __init__（它要挂 overlay / 连信号），只留方法依赖的状态。'''
+class _FakeGroupDocument:
+    '''user_action_group 的最小替身：只负责括起 buffer 的 begin/end_user_action。
+
+    真实实现还会先关掉信号版打字组、抑制嵌套并做保存点对账；桩里的
+    _FakeBuffer 没有那条链路，一次成组即可维持 begin/end 计数断言。名字与下方
+    面向 actions 的 _FakeDocument 分开，两者构造参数不同，不能混用。
+    '''
 
     def __init__(self, buffer):
         self.buffer = buffer
+
+    @contextlib.contextmanager
+    def user_action_group(self):
+        self.buffer.begin_user_action()
+        try:
+            yield
+        finally:
+            self.buffer.end_user_action()
+
+
+class _MultiCursor:
+    '''跳过真正的 __init__（它要挂 overlay / 连信号），只留方法依赖的状态。
+
+    undo / redo 处理器由测试基类显式连到假 buffer，模拟生产里的 connect。
+    '''
+
+    def __init__(self, buffer):
+        self.buffer = buffer
+        # handle_insert / handle_delete / cut_selections 经 document 的
+        # user_action_group 成组，桩得给出一个最小替身。
+        self.document = _FakeGroupDocument(buffer)
         self.cursors = []
         self._tag_counter = 0
         self._column_mode = False
         self._draw_area = _FakeDrawingArea()
         self._search_context = None
-        self._suppress_handlers = False
+        self._consumed = deque(maxlen=200)
+        self._resync_queue = deque()
+        self._resync_idle_id = None
+        # shutdown() 需要的清理对象：真实 __init__ 会挂 overlay、滚动与尺寸观察器
+        self._overlay = None
+        self._scroll_handlers = []
+        self._document_view = SimpleNamespace(remove_size_observer=lambda cb: None)
+        self._changed_handler = None
+        self._undo_handler = None
+        self._redo_handler = None
 
 
 for _name in _MULTICURSOR_METHOD_NAMES:
@@ -478,18 +721,33 @@ class _FakeSettings:
 
 
 class _FakeMultiCursor:
-    '''只记录调用：用于验证 actions 层的设置门控。'''
+    '''只记录调用：用于验证 actions 层的设置门控与剪贴板取数。'''
 
-    def __init__(self, multiple=True, column=False):
+    def __init__(self, multiple=True, column=False, texts=(), cut_text=None,
+                 has_selection=True):
         self.multiple = multiple
         self.column = column
         self.calls = []
+        self.texts = list(texts)
+        self.cut_text = cut_text
+        self.selection = has_selection
 
     def has_multiple_cursors(self):
         return self.multiple
 
     def is_column_mode(self):
         return self.column
+
+    def has_any_selection(self):
+        return self.selection
+
+    def get_selection_texts(self):
+        self.calls.append('get_selection_texts')
+        return self.texts
+
+    def cut_selections(self):
+        self.calls.append('cut_selections')
+        return self.cut_text
 
     def clear_all(self):
         self.calls.append('clear_all')
@@ -507,10 +765,46 @@ class _FakeMultiCursor:
         self.calls.append('add_cursor_below')
 
 
+class _FakeClipboard:
+
+    def __init__(self):
+        self.set_values = []
+
+    def set(self, text):
+        self.set_values.append(text)
+
+
+class _FakeClipboardSourceView:
+
+    def __init__(self):
+        self.clipboard = _FakeClipboard()
+        self.emitted = []
+
+    def get_clipboard(self):
+        return self.clipboard
+
+    def emit(self, signal_name):
+        self.emitted.append(signal_name)
+
+
 class _FakeDocument:
 
-    def __init__(self, multicursor):
+    def __init__(self, multicursor, ime_composing=False):
         self.multicursor = multicursor
+        self.source_view = _FakeClipboardSourceView()
+        self.closed_groups = 0
+        self.deleted = []
+        # DocumentController 同步构造 tracker；测试只需喂它要读的那个布尔。
+        self.controller = _FakeController(ime_composing)
+
+    def _close_undo_group(self):
+        self.closed_groups += 1
+
+    def delete_selection(self):
+        self.deleted.append('delete_selection')
+
+    def get_selected_text(self):
+        return None
 
 
 class _FakeWorkspace:
@@ -539,8 +833,35 @@ for _name in _ACTION_METHOD_NAMES:
 
 class _MultiCursorTestCase(unittest.TestCase):
 
+    def setUp(self):
+        _FakeGLib.reset()
+        _FakeServiceLocator.workspace.actions.refresh_count = 0
+
     def make(self, text, cursor=0):
-        return _MultiCursor(_FakeBuffer(text, cursor))
+        mc = _MultiCursor(_FakeBuffer(text, cursor))
+        # 生产里由 MultiCursor.__init__ 连接并保存 handler id，桩跳过了
+        # __init__，这里照它那样连并记下 id（shutdown 要靠 id 断开）。
+        mc._undo_handler = mc.buffer.connect('undo', mc._on_buffer_undo)
+        mc._redo_handler = mc.buffer.connect('redo', mc._on_buffer_redo)
+        return mc
+
+    def undo(self, mc):
+        '''撤销 + 排空 idle：重建只在 idle 里做，不在信号回调里同步做。'''
+        mc.buffer.undo()
+        _FakeGLib.drain()
+
+    def redo(self, mc):
+        mc.buffer.redo()
+        _FakeGLib.drain()
+
+    def selected_ranges(self, mc):
+        '''当前挂着选区的光标区间 [(start, end)]，按文档序。'''
+        ranges = []
+        for _cursor_mark, anchor_mark, _tag in mc.cursors:
+            if anchor_mark is None:
+                continue
+            ranges.append((anchor_mark.offset, _cursor_mark.offset))
+        return sorted(ranges)
 
     def iter_at(self, mc, offset):
         return mc.buffer.get_iter_at_offset(offset)
@@ -1061,12 +1382,14 @@ class ActionGatingTest(unittest.TestCase):
         ('clear_multi_cursor', 'multicursor_escape_clear', 'clear_all'),
     )
 
-    def make_actions(self, multicursor=None, document=_UNSET, **overrides):
+    def make_actions(self, multicursor=None, document=_UNSET, ime_composing=False,
+                     **overrides):
         values = dict(_DEFAULT_PREFS)
         values.update(overrides)
         if document is _UNSET:
             document = _FakeDocument(
-                _FakeMultiCursor() if multicursor is None else multicursor)
+                _FakeMultiCursor() if multicursor is None else multicursor,
+                ime_composing=ime_composing)
         return _Actions(_FakeSettings(values), _FakeWorkspace(document))
 
     def test_each_action_honours_its_own_switch(self):
@@ -1098,6 +1421,27 @@ class ActionGatingTest(unittest.TestCase):
         self.assertFalse(actions.clear_multi_cursor())
         self.assertEqual(mc.calls, [])
 
+    def test_escape_is_left_to_the_input_method_while_composing(self):
+        r'''组字中按 Esc 是「取消组字」。本动作先于 on_keypress 的 IME 闸门
+        看到 Escape（同相位挂载逆序），所以让路必须做在这里，光给 on_keypress
+        加闸门挡不住。'''
+        mc = _FakeMultiCursor()
+        actions = self.make_actions(multicursor=mc, ime_composing=True)
+
+        self.assertFalse(actions.clear_multi_cursor())
+        self.assertEqual(mc.calls, [])
+
+    def test_chord_actions_are_not_gated_by_composition(self):
+        r'''Ctrl 系和弦仍归编辑器：组字中照样能加选区、加列光标。'''
+        for method, recorded in (
+                ('select_next_occurrence', 'select_next_occurrence'),
+                ('add_cursor_above', 'add_cursor_above')):
+            with self.subTest(method=method):
+                mc = _FakeMultiCursor()
+                actions = self.make_actions(multicursor=mc, ime_composing=True)
+                self.assertTrue(getattr(actions, method)())
+                self.assertEqual(mc.calls, [recorded])
+
     def test_returns_false_without_an_active_document(self):
         actions = self.make_actions(document=None)
         for method, _switch, _recorded in self.GATED_ACTIONS:
@@ -1109,6 +1453,325 @@ class ActionGatingTest(unittest.TestCase):
         for method, _switch, _recorded in self.GATED_ACTIONS:
             with self.subTest(method=method):
                 self.assertFalse(getattr(actions, method)())
+
+
+# --------------------------------------------------------------------------
+# 跨光标剪贴板（MultiCursor 侧取数与剪切）
+# --------------------------------------------------------------------------
+
+class ClipboardCopyTest(_MultiCursorTestCase):
+    '''Ctrl+C 的取数契约：有选区拼选区，全无选区时取各光标所在整行。'''
+
+    def test_selections_are_joined_in_document_order(self):
+        mc = self.make('one two three', cursor=13)
+        mc.add_cursor_with_selection(self.iter_at(mc, 0), self.iter_at(mc, 3))
+        mc.add_cursor_with_selection(self.iter_at(mc, 8), self.iter_at(mc, 13))
+        self.assertEqual(mc.get_selection_texts(), ['one', 'three'])
+
+    def test_overlapping_selections_are_merged_once(self):
+        mc = self.make('abcdef', cursor=0)
+        mc.add_cursor_with_selection(self.iter_at(mc, 1), self.iter_at(mc, 4))
+        mc.add_cursor_with_selection(self.iter_at(mc, 2), self.iter_at(mc, 5))
+        self.assertEqual(mc.get_selection_texts(), ['bcde'])
+
+    def test_bare_cursors_copy_their_whole_lines(self):
+        mc = self.make('aaa\nbbb\nccc', cursor=0)
+        mc.add_cursor_at_iter(self.iter_at(mc, 5))
+        mc.add_cursor_at_iter(self.iter_at(mc, 9))
+        self.assertEqual(mc.get_selection_texts(), ['aaa', 'bbb', 'ccc'])
+
+    def test_two_cursors_on_one_line_copy_that_line_once(self):
+        mc = self.make('aaa\nbbb', cursor=1)
+        mc.add_cursor_at_iter(self.iter_at(mc, 2))
+        self.assertEqual(mc.get_selection_texts(), ['aaa'])
+
+    def test_column_mode_skips_the_primary_caret_line(self):
+        mc = self.make('aaa\nbbb\nccc', cursor=1)
+        mc.add_cursors_column(self.iter_at(mc, 0), self.iter_at(mc, 5))
+        self.assertEqual(mc.get_selection_texts(), ['a', 'b'])
+
+    def test_has_any_selection_sees_tag_only_selections(self):
+        mc = self.make('abcdef', cursor=0)
+        self.assertFalse(mc.has_any_selection())
+        mc.add_cursor_with_selection(self.iter_at(mc, 1), self.iter_at(mc, 3))
+        self.assertTrue(mc.has_any_selection())
+
+    def test_extra_selection_asked_actions_to_refresh(self):
+        '''附加选区不发 notify::has-selection，得自己通知，否则菜单一直灰置。'''
+        mc = self.make('abcdef', cursor=0)
+        mc.add_cursor_with_selection(self.iter_at(mc, 1), self.iter_at(mc, 3))
+        self.assertGreater(_FakeServiceLocator.workspace.actions.refresh_count, 0)
+
+
+class MultiCutTest(_MultiCursorTestCase):
+    '''Ctrl+X 与复制对称：一个 user-action 删掉所有区段。'''
+
+    def test_cut_removes_every_selection_and_returns_the_text(self):
+        mc = self.make('one two three', cursor=13)
+        mc.add_cursor_with_selection(self.iter_at(mc, 0), self.iter_at(mc, 3))
+        mc.add_cursor_with_selection(self.iter_at(mc, 8), self.iter_at(mc, 13))
+        self.assertEqual(mc.cut_selections(), 'one\nthree')
+        self.assertEqual(mc.buffer.text, ' two ')
+        self.assert_user_actions_balanced(mc)
+        self.assertEqual(self.anchor_offsets(mc), [None, None])
+
+    def test_cut_with_bare_cursors_removes_whole_lines(self):
+        mc = self.make('aaa\nbbb\nccc', cursor=1)
+        mc.add_cursor_at_iter(self.iter_at(mc, 5))
+        self.assertEqual(mc.cut_selections(), 'aaa\nbbb')
+        self.assertEqual(mc.buffer.text, 'ccc')
+
+    def test_cutting_the_last_line_swallows_the_preceding_newline(self):
+        mc = self.make('aaa\nbbb\nccc', cursor=5)
+        mc.add_cursor_at_iter(self.iter_at(mc, 9))
+        self.assertEqual(mc.cut_selections(), 'bbb\nccc')
+        self.assertEqual(mc.buffer.text, 'aaa')
+
+    def test_cut_without_cursor_state_is_a_no_op(self):
+        mc = self.make('abc', cursor=0)
+        self.assertIsNone(mc.cut_selections())
+        self.assertEqual((mc.buffer.begin_count, mc.buffer.end_count), (0, 0))
+
+    def test_cut_on_empty_lines_keeps_the_text(self):
+        """光标全在空行上：没有东西可剪，也不该白清空剪贴板。"""
+        mc = self.make('\n', cursor=0)
+        mc.add_cursor_at_iter(self.iter_at(mc, 1))
+        self.assertIsNone(mc.cut_selections())
+        self.assertEqual(mc.buffer.text, '\n')
+        self.assertEqual((mc.buffer.begin_count, mc.buffer.end_count), (0, 0))
+
+
+# --------------------------------------------------------------------------
+# 撤销 / 重做后的状态重同步
+# --------------------------------------------------------------------------
+
+class UndoResyncTest(_MultiCursorTestCase):
+    '''维护者的 repro：多光标打字盖过选区 → Ctrl+Z → 再打字必须替换而非追加。
+
+    GtkSource 的撤销只还原文本：实测 mark 会靠重力自动回位，但
+    _consume_selections 删掉的 anchor 回不来，所以回填得由这里做，且只在文本
+    确实原样重现时才动（不数撤销步，避免被搜索替换 / 外部重载错位带偏）。
+    '''
+
+    def make_selected(self):
+        mc = self.make('one two three', cursor=13)
+        mc.add_cursor_with_selection(self.iter_at(mc, 4), self.iter_at(mc, 7))
+        return mc
+
+    def test_typing_consumes_the_selection(self):
+        mc = self.make_selected()
+        mc.handle_insert('X')
+        self.assertEqual(self.anchor_offsets(mc), [None])
+        self.assertEqual(mc.buffer.text, 'one X threeX')
+
+    def test_undo_brings_the_selection_back(self):
+        mc = self.make_selected()
+        mc.handle_insert('X')
+        self.undo(mc)
+        self.assertEqual(mc.buffer.text, 'one two three')
+        self.assertEqual(self.selected_ranges(mc), [(4, 7)])
+        self.assertEqual(mc.buffer.applied_tags[-1][1:], (4, 7))
+
+    def test_typing_after_undo_replaces_instead_of_appending(self):
+        mc = self.make_selected()
+        mc.handle_insert('X')
+        self.undo(mc)
+        mc.handle_insert('Y')
+        self.assertEqual(mc.buffer.text, 'one Y threeY')
+
+    def test_redo_consumes_the_selection_again(self):
+        mc = self.make_selected()
+        mc.handle_insert('X')
+        self.undo(mc)
+        self.redo(mc)
+        self.assertEqual(mc.buffer.text, 'one X threeX')
+        self.assertEqual(self.anchor_offsets(mc), [None])
+
+    def test_undo_of_an_unrelated_edit_invents_no_selection(self):
+        mc = self.make_selected()
+        mc.handle_insert('X')
+        mc.buffer.begin_user_action()
+        mc.buffer.insert(mc.buffer.get_end_iter(), '!')
+        mc.buffer.end_user_action()
+        self.undo(mc)
+        self.assertEqual(mc.buffer.text, 'one X threeX')
+        self.assertEqual(self.anchor_offsets(mc), [None])
+
+    def test_restoration_waits_for_the_undo_to_finish(self):
+        '''undo 信号是 RUN_LAST：此刻撤销还没发生，必须推到 idle。'''
+        mc = self.make_selected()
+        mc.handle_insert('X')
+        mc.buffer.undo()
+        self.assertEqual(self.anchor_offsets(mc), [None])
+        _FakeGLib.drain()
+        self.assertEqual(self.anchor_offsets(mc), [4])
+
+    def test_cursors_collapsed_onto_one_offset_are_merged(self):
+        mc = self.make('abcdef', cursor=0)
+        first = mc.buffer.create_mark(None, self.iter_at(mc, 3), False)
+        second = mc.buffer.create_mark(None, self.iter_at(mc, 3), False)
+        mc.cursors.append((first, None, None))
+        mc.cursors.append((second, None, None))
+        mc._queue_resync('undo')
+        _FakeGLib.drain()
+        self.assertEqual(len(mc.cursors), 1)
+        self.assertIn(second, mc.buffer.deleted_marks)
+
+    def test_a_cursor_on_the_primary_caret_survives_resync(self):
+        '''撤销会把主 caret 放到编辑点，与它重合的附加光标不能因此被吃掉。
+
+        双份插入由 _collect_edit_ranges 的重叠区间合并挡掉，不靠删光标。
+        '''
+        mc = self.make('abcdef', cursor=2)
+        cursor_mark = mc.buffer.create_mark(None, self.iter_at(mc, 2), False)
+        mc.cursors.append((cursor_mark, None, None))
+        mc._queue_resync('undo')
+        _FakeGLib.drain()
+        self.assertEqual(self.cursor_offsets(mc), [2])
+        mc.handle_insert('X')
+        self.assertEqual(mc.buffer.text, 'abXcdef')
+
+    def test_zero_width_anchor_is_dropped_with_its_tag(self):
+        mc = self.make('abcdef', cursor=0)
+        cursor_mark = mc.buffer.create_mark(None, self.iter_at(mc, 3), False)
+        anchor_mark = mc.buffer.create_mark(None, self.iter_at(mc, 3), True)
+        tag = mc._add_selection_tag(self.iter_at(mc, 2), self.iter_at(mc, 3))
+        mc.cursors.append((cursor_mark, anchor_mark, tag))
+        mc._queue_resync('undo')
+        _FakeGLib.drain()
+        self.assertEqual(self.anchor_offsets(mc), [None])
+        self.assertIn(anchor_mark, mc.buffer.deleted_marks)
+        self.assertEqual(mc.buffer.tag_table.removed, [tag])
+
+    def test_column_mode_exits_when_the_line_count_changes(self):
+        mc = self.make('aaa\nbbb\nccc', cursor=0)
+        mc.add_cursors_column(self.iter_at(mc, 0), self.iter_at(mc, 5))
+        self.assertTrue(mc.is_column_mode())
+        mc._queue_resync('undo')
+        mc.buffer.text = 'aaa'
+        _FakeGLib.drain()
+        self.assertFalse(mc.is_column_mode())
+
+    def test_clearing_cursors_forgets_pending_restorations(self):
+        mc = self.make_selected()
+        mc.handle_insert('X')
+        mc.clear_all()
+        self.undo(mc)
+        self.assertEqual(mc.cursors, [])
+
+    def test_only_the_latest_record_per_cursor_survives(self):
+        mc = self.make_selected()
+        mc.handle_insert('X')
+        self.undo(mc)
+        mc.handle_insert('Y')
+        self.assertEqual(len(mc._consumed), 1)
+        self.undo(mc)
+        self.assertEqual(self.selected_ranges(mc), [(4, 7)])
+
+    def test_unrelated_redo_keeps_the_restored_selection(self):
+        """重做的不是那次多光标编辑时，已还原的选区不该被顺手收掉。"""
+        mc = self.make_selected()
+        mc.handle_insert('X')
+        self.undo(mc)
+        self.assertEqual(self.anchor_offsets(mc), [4])
+        mc._queue_resync('redo')
+        _FakeGLib.drain()
+        self.assertEqual(self.anchor_offsets(mc), [4])
+
+
+# --------------------------------------------------------------------------
+# 文档关闭
+# --------------------------------------------------------------------------
+
+class ShutdownTest(_MultiCursorTestCase):
+    '''文档关闭后不得再有撤销回调去动已释放的 mark / tag。'''
+
+    def test_shutdown_detaches_undo_and_redo_handlers(self):
+        mc = self.make('one two three', cursor=13)
+        mc.add_cursor_with_selection(self.iter_at(mc, 4), self.iter_at(mc, 7))
+        mc.handle_insert('X')
+        mc.shutdown()
+        self.assertEqual(mc.buffer.handlers, {})
+        self.assertEqual(mc.cursors, [])
+        self.assertEqual(len(mc._consumed), 0)
+        self.assertIsNone(mc._resync_idle_id)
+        mc.buffer.undo()
+        _FakeGLib.drain()
+        self.assertEqual(mc.cursors, [])
+
+
+# --------------------------------------------------------------------------
+# actions 层的跨光标剪贴板
+# --------------------------------------------------------------------------
+
+class ClipboardActionTest(unittest.TestCase):
+    '''win.copy / win.cut 在多光标下取全部光标，而不是只有主选区。'''
+
+    def make_actions(self, multicursor, **overrides):
+        values = dict(_DEFAULT_PREFS)
+        values.update(overrides)
+        document = _FakeDocument(multicursor)
+        return _Actions(_FakeSettings(values), _FakeWorkspace(document)), document
+
+    def test_copy_joins_every_selection(self):
+        mc = _FakeMultiCursor(texts=['alpha', 'beta'])
+        actions, document = self.make_actions(mc)
+        actions.copy()
+        self.assertEqual(document.source_view.clipboard.set_values, ['alpha\nbeta'])
+
+    def test_copy_without_anything_selected_writes_nothing(self):
+        mc = _FakeMultiCursor(texts=[])
+        actions, document = self.make_actions(mc)
+        actions.copy()
+        self.assertEqual(document.source_view.clipboard.set_values, [])
+
+    def test_copy_falls_back_to_the_primary_selection(self):
+        mc = _FakeMultiCursor(multiple=False, column=False)
+        actions, document = self.make_actions(mc)
+        document.get_selected_text = lambda: 'primary-only'
+        actions.copy()
+        self.assertEqual(document.source_view.clipboard.set_values, ['primary-only'])
+
+    def test_cut_uses_multi_cursor_and_closes_the_undo_group(self):
+        mc = _FakeMultiCursor(cut_text='alpha\nbeta')
+        actions, document = self.make_actions(mc)
+        actions.cut()
+        self.assertEqual(mc.calls, ['cut_selections'])
+        self.assertEqual(document.source_view.clipboard.set_values, ['alpha\nbeta'])
+        self.assertEqual(document.closed_groups, 1)
+
+    def test_cut_without_anything_to_cut_does_nothing(self):
+        mc = _FakeMultiCursor(cut_text=None)
+        actions, document = self.make_actions(mc)
+        actions.cut()
+        self.assertEqual(document.source_view.clipboard.set_values, [])
+        self.assertEqual(document.closed_groups, 0)
+
+    def test_cut_falls_back_when_multiedit_is_disabled(self):
+        mc = _FakeMultiCursor()
+        actions, document = self.make_actions(mc, multicursor_multiedit=False)
+        # 有主选区时退回删除选区；无选区则复制/剪切整行（另见 test_line_operations）。
+        document.get_selected_text = lambda: 'primary-only'
+        actions.cut()
+        self.assertNotIn('cut_selections', mc.calls)
+        self.assertEqual(document.deleted, ['delete_selection'])
+
+    def test_copy_falls_back_when_multiedit_is_disabled(self):
+        '''复制与剪切同源分流：关掉多点编辑后两者都退回主选区。'''
+        mc = _FakeMultiCursor(texts=['alpha'])
+        actions, document = self.make_actions(mc, multicursor_multiedit=False)
+        document.get_selected_text = lambda: 'primary-only'
+        actions.copy()
+        self.assertEqual(mc.calls, [])
+        self.assertEqual(document.source_view.clipboard.set_values, ['primary-only'])
+
+    def test_master_switch_disables_the_multi_cursor_clipboard_path(self):
+        mc = _FakeMultiCursor(texts=['alpha'])
+        actions, document = self.make_actions(mc, multicursor_enabled=False)
+        document.get_selected_text = lambda: 'primary-only'
+        actions.copy()
+        self.assertEqual(mc.calls, [])
+        self.assertEqual(document.source_view.clipboard.set_values, ['primary-only'])
 
 
 if __name__ == '__main__':

@@ -29,6 +29,7 @@ from setzer.app.font_manager import FontManager
 from setzer.document.snippet_preview import math_preview
 from setzer.document.snippet_preview.math_preview_popover import MathPreviewPopover
 from setzer.settings.document_settings import DocumentSettings
+from setzer.document import ime_preedit
 from setzer.document.smart_list import (
     SmartListNewlineKind,
     get_smart_list_newline_action,
@@ -65,6 +66,11 @@ _KEYVAL_QUOTEDBL = Gdk.keyval_from_name('quotedbl')
 # 再交给默认处理移动主光标，避免隐形光标滞留原地。
 _NAV_KEYVALS = (_KEYVAL_UP, _KEYVAL_DOWN, _KEYVAL_LEFT, _KEYVAL_RIGHT,
                 _KEYVAL_HOME, _KEYVAL_END, _KEYVAL_PAGE_UP, _KEYVAL_PAGE_DOWN)
+# 组字期间被输入法用于「取消 / 选词 / 翻页」的控制键。Return/Tab/BackSpace 的
+# keyval_to_unicode 非零（13/9/8），理论上能被可打印判定兜住，但 Escape、
+# KP_Enter 与 ISO_Left_Tab 都是 0，判不出来——整组显式列出，不依赖这个巧合。
+_IME_YIELD_KEYVALS = (_KEYVAL_ESCAPE, _KEYVAL_RETURN, _KEYVAL_KP_ENTER,
+                      _KEYVAL_TAB, _KEYVAL_ISO_LEFT_TAB) + _NAV_KEYVALS
 
 # Alt+Drag 列选的最小有效位移（逻辑像素）。drag-begin 即 CLAIM 序列，
 # 但最终位移小于该值时按"带抖动的点击"兜底成 Alt+Click（见
@@ -121,6 +127,10 @@ class DocumentController(object):
         self.scrolling_controller.connect('scroll', self.on_scroll)
         self.scrolling_controller.connect('decelerate', self.on_decelerate)
         self.view.scrolled_window.add_controller(self.scrolling_controller)
+
+        # 输入法组字状态。挂在这里而不是各子系统里：本类由 Document.__init__
+        # 同步构造且与文档类型无关，typst / bibtex 同样受保护。
+        self.ime_preedit = ime_preedit.ImePreeditTracker(self.view.source_view)
 
         key_controller = Gtk.EventControllerKey()
         key_controller.connect('key-pressed', self.on_keypress)
@@ -212,6 +222,12 @@ class DocumentController(object):
     def shutdown(self):
         '''文档关闭时由 workspace.remove_document 调用，移除 500ms 轮询定时器。'''
         self.continue_save_date_loop = False
+        # 输入法组字信号由视图的 IMContext 持有回调引用，不解绑会在文档
+        # 销毁后继续回调已失效的 tracker。
+        try:
+            self.ime_preedit.shutdown()
+        except (AttributeError, TypeError):
+            pass
         # 公式 hover 预览：取消驻留定时器，避免文档关闭后回调访问已销毁的
         # buffer / popover（motion controller 随 source_view 销毁自动断开）。
         self._math_hover_cancel_timer()
@@ -234,6 +250,29 @@ class DocumentController(object):
             if main_window is not None:
                 main_window.disconnect(self._window_active_handler)
             self._window_active_handler = None
+
+    def _ime_composing(self):
+        '''输入法正在组字（preedit）。tracker 缺失时按未组字降级。'''
+        tracker = getattr(self, 'ime_preedit', None)
+        return bool(tracker is not None and tracker.is_composing)
+
+    def _ime_owns_keypress(self, keyval, state, modifiers):
+        '''组字期间这个键属于输入法，还是留在编辑器。
+
+        带 Ctrl/Alt 的和弦是编辑器自己的命令（Ctrl+S 保存、Ctrl+Z 撤销、
+        Ctrl+D 加选区……），组字中照常可用；例外是 Backspace / Delete——
+        拼音引擎把 Ctrl+Backspace / Ctrl+Delete 用作删掉一个音节，让编辑器
+        逐光标删除会把正文和组字一起改坏。无修饰键的可打印键与取消/选词/
+        翻页键一律归输入法。
+        '''
+        if keyval in (_KEYVAL_BACKSPACE, _KEYVAL_DELETE):
+            return True
+        if state & modifiers & (Gdk.ModifierType.CONTROL_MASK
+                                | Gdk.ModifierType.ALT_MASK):
+            return False
+        if keyval in _IME_YIELD_KEYVALS:
+            return True
+        return Gdk.keyval_to_unicode(keyval) > 0
 
     def _is_mc_enabled(self, feature=None):
         '''多光标设置门控：总开关 multicursor_enabled 关闭时全部停用；
@@ -411,6 +450,9 @@ class DocumentController(object):
         # 失去焦点时关闭 undo 分组，避免切走后再切回时 Ctrl+Z 仍作用于
         # 上一段连续输入。
         self.document._close_undo_group()
+        # 焦点离开后不可能还在组字，但 preedit-end 在切输入法等场景可能不发；
+        # 残留的 True 会让所有打字规则静默失效，这里按活动 preedit 校正一次。
+        self.ime_preedit.on_focus_out()
 
     def _update_ctrl_cursor(self, controller):
         r'''Ctrl 按下时切换为 pointer 光标，提示可 Ctrl+Click 跳转
@@ -710,6 +752,13 @@ class DocumentController(object):
         elif keyval == Gdk.KEY_Z and (state & modifiers & Gdk.ModifierType.CONTROL_MASK) and (state & modifiers & Gdk.ModifierType.SHIFT_MASK):
             self.document._close_undo_group()
 
+        # 输入法组字期间的让路：CAPTURE 早于视图内部的 IM 过滤器，此刻连提交键
+        # （空格/Return/数字）的 preedit 都还没结束，flag 仍为 True。让路的判据
+        # 见 _ime_owns_keypress。
+        if self._ime_composing() and self._ime_owns_keypress(
+                keyval, state, modifiers):
+            return False
+
         mc = getattr(self.document, 'multicursor', None)
         if mc is None:
             return False
@@ -735,18 +784,6 @@ class DocumentController(object):
                 ) == (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK) \
                 and self._is_mc_enabled('multicursor_select_all'):
             mc.select_all_occurrences()
-            return True
-
-        # Ctrl+Alt+Up/Down: 每行上/下方添加光标。必须同时带 Ctrl 与 Alt
-        # （只带 Alt 的 Alt+Up/Down 是移动行，不能误触）。
-        ctrl_alt = Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK
-        if keyval == _KEYVAL_UP and state & modifiers & ctrl_alt == ctrl_alt \
-                and self._is_mc_enabled('multicursor_add_above'):
-            mc.add_cursor_above()
-            return True
-        if keyval == _KEYVAL_DOWN and state & modifiers & ctrl_alt == ctrl_alt \
-                and self._is_mc_enabled('multicursor_add_below'):
-            mc.add_cursor_below()
             return True
 
         # 纯导航键（无修饰键或仅 Shift）：折叠附加光标后交给默认处理移动
@@ -872,8 +909,7 @@ class DocumentController(object):
         if action is None:
             return False
 
-        buffer.begin_user_action()
-        try:
+        with self.document.user_action_group():
             if action.kind == SmartListNewlineKind.CONTINUE:
                 buffer.insert_at_cursor('\n' + action.indentation + '\\item ')
             else:
@@ -883,8 +919,6 @@ class DocumentController(object):
                 # Inserting only a newline leaves one blank line and moves the
                 # cursor outside the list on the next line.
                 buffer.insert_at_cursor('\n')
-        finally:
-            buffer.end_user_action()
         return True
 
     def on_smart_typing_keypress(self, controller, keyval, keycode, state):
@@ -892,8 +926,11 @@ class DocumentController(object):
 
         独立于 on_keypress：multicursor 与其它编辑器子系统一样由 idle 延迟构造，
         on_keypress 在它还不存在时直接早退，规则不该跟着失效。多光标时整体让路——
-        只改主光标会让各光标内容不一致。
+        只改主光标会让各光标内容不一致。输入法组字时同样整体让路：这两条规则
+        吃的正是 " 与字母数字，抢下来输入法就收不到键。
         '''
+        if self._ime_composing():
+            return False
         modifiers = Gtk.accelerator_get_default_mod_mask()
         if state & modifiers & (Gdk.ModifierType.CONTROL_MASK
                                 | Gdk.ModifierType.ALT_MASK):
@@ -928,11 +965,8 @@ class DocumentController(object):
             return False
         insertion = get_smart_quote_insertion(
             before_cursor[-1:], before_cursor[-2:])
-        buffer.begin_user_action()
-        try:
+        with self.document.user_action_group():
             buffer.insert_at_cursor(insertion)
-        finally:
-            buffer.end_user_action()
         return True
 
     def handle_smart_subscript(self, keyval):
@@ -974,11 +1008,8 @@ class DocumentController(object):
                 self._has_syntax_class(insert_iter, 'math')):
             return False
 
-        buffer.begin_user_action()
-        try:
+        with self.document.user_action_group():
             buffer.insert_at_cursor('{' + typed_char + '}')
-        finally:
-            buffer.end_user_action()
         insert_iter = buffer.get_iter_at_mark(buffer.get_insert())
         insert_iter.backward_char()
         # right gravity：组内继续插字符时 mark 随之后移，始终停在 } 上。
@@ -1082,27 +1113,26 @@ class DocumentController(object):
             else:
                 lines_to_edit.add(primary.get_line())
 
-        buffer.begin_user_action()
-        for line_num in sorted(lines_to_edit, reverse=True):
-            found, line_start = buffer.get_iter_at_line(line_num)
-            if not found:
-                continue
+        with self.document.user_action_group():
+            for line_num in sorted(lines_to_edit, reverse=True):
+                found, line_start = buffer.get_iter_at_line(line_num)
+                if not found:
+                    continue
 
-            line_text = self.document.get_line(line_num)
-            if outdent:
-                if line_text.startswith('\t'):
-                    end_iter = line_start.copy()
-                    end_iter.forward_char()
-                    buffer.delete(line_start, end_iter)
-                elif line_text.startswith(' '):
-                    remove = min(len(line_text) - len(line_text.lstrip()), tab_width)
-                    if remove > 0:
+                line_text = self.document.get_line(line_num)
+                if outdent:
+                    if line_text.startswith('\t'):
                         end_iter = line_start.copy()
-                        end_iter.forward_chars(remove)
+                        end_iter.forward_char()
                         buffer.delete(line_start, end_iter)
-            else:
-                buffer.insert(line_start, indent_unit)
-        buffer.end_user_action()
+                    elif line_text.startswith(' '):
+                        remove = min(len(line_text) - len(line_text.lstrip()), tab_width)
+                        if remove > 0:
+                            end_iter = line_start.copy()
+                            end_iter.forward_chars(remove)
+                            buffer.delete(line_start, end_iter)
+                else:
+                    buffer.insert(line_start, indent_unit)
         mc._queue_draw()
 
     def indent_selection(self, outdent=False):
@@ -1121,30 +1151,29 @@ class DocumentController(object):
         first_line = start.get_line()
         last_line = end.get_line() if end.get_line_offset() > 0 else max(end.get_line() - 1, first_line)
 
-        buffer.begin_user_action()
-        for line_number in range(first_line, last_line + 1):
-            found, line_start = buffer.get_iter_at_line(line_number)
-            if outdent:
-                # 删除行首至多一个缩进单元（空格数不超过 tab_width 或单个 \t）。
-                line_text = self.document.get_line(line_number)
-                if line_text.startswith('\t'):
-                    delete_end = line_start.copy()
-                    delete_end.forward_char()
-                    buffer.delete(line_start, delete_end)
-                elif line_text.startswith(' '):
-                    spaces = 0
-                    for ch in line_text:
-                        if ch == ' ':
-                            spaces += 1
-                        else:
-                            break
-                    remove = min(spaces, tab_width)
-                    delete_end = line_start.copy()
-                    delete_end.forward_chars(remove)
-                    buffer.delete(line_start, delete_end)
-            else:
-                buffer.insert(line_start, indent_unit)
-        buffer.end_user_action()
+        with self.document.user_action_group():
+            for line_number in range(first_line, last_line + 1):
+                found, line_start = buffer.get_iter_at_line(line_number)
+                if outdent:
+                    # 删除行首至多一个缩进单元（空格数不超过 tab_width 或单个 \t）。
+                    line_text = self.document.get_line(line_number)
+                    if line_text.startswith('\t'):
+                        delete_end = line_start.copy()
+                        delete_end.forward_char()
+                        buffer.delete(line_start, delete_end)
+                    elif line_text.startswith(' '):
+                        spaces = 0
+                        for ch in line_text:
+                            if ch == ' ':
+                                spaces += 1
+                            else:
+                                break
+                        remove = min(spaces, tab_width)
+                        delete_end = line_start.copy()
+                        delete_end.forward_chars(remove)
+                        buffer.delete(line_start, delete_end)
+                else:
+                    buffer.insert(line_start, indent_unit)
 
     def on_scroll(self, controller, dx, dy):
         # 滚动后文本相对视口移动，锚定在区域起点的预览弹窗会错位：直接收起
@@ -1237,6 +1266,9 @@ class DocumentController(object):
         if deleted:
             self.deleted_on_disk_dialog_shown_after_last_save = True
             self.document.source_buffer.set_modified(True)
+            # 文件已不在磁盘上：缓冲区内容与"上次保存"不再等价，保存点作废，
+            # 否则用户撤销回原文会把 `*` 抹掉而磁盘上根本没有这份内容。
+            self.document.invalidate_save_point()
             self.document.statusbar.show_disk_warning('deleted')
         elif changed:
             if self._can_auto_reload_silently():
@@ -1293,6 +1325,8 @@ class DocumentController(object):
         if deleted:
             self.deleted_on_disk_dialog_shown_after_last_save = True
             self.document.source_buffer.set_modified(True)
+            # 同上：等待重载期间文件被删，缓冲区已无磁盘对照物。
+            self.document.invalidate_save_point()
             self.document.statusbar.show_disk_warning('deleted')
             return False
         if not changed:
@@ -1309,9 +1343,11 @@ class DocumentController(object):
         workspace = ServiceLocator.get_workspace()
         workspace._loading_start()
         try:
-            self.document.populate_from_filename()
+            self.document.populate_from_filename(preserve_view=True)
         finally:
             workspace._loading_finish()
+        # 静默重载的唯一可见反馈：告知文件被外部改动并已重新加载。
+        toast.show(_('Reloaded from disk (changed externally)'), key='auto_reload')
         # 重载磁盘内容后唤醒 auto-build 倒计时（普通编辑经 'changed' 信号，
         # 但读盘期间 _loading_from_disk 使该信号被抑制，需显式触发）。
         workspace.auto_build.schedule_build_for_reload(self.document)
@@ -1326,7 +1362,7 @@ class DocumentController(object):
             workspace = ServiceLocator.get_workspace()
             workspace._loading_start()
             try:
-                self.document.populate_from_filename()
+                self.document.populate_from_filename(preserve_view=True)
             finally:
                 workspace._loading_finish()
             self.document.source_buffer.set_modified(False)
@@ -1334,5 +1370,9 @@ class DocumentController(object):
             workspace.auto_build.schedule_build_for_reload(self.document)
         else:
             self.document.source_buffer.set_modified(True)
+            # 用户选了「保留当前版本」：磁盘上是别人的内容，缓冲区与上次保存
+            # 的对应关系断裂，保存点作废（重载分支走 populate_from_filename，
+            # 由 _load_file_content 重新建立基线）。
+            self.document.invalidate_save_point()
         self.changed_on_disk_dialog_shown_after_last_change = False
         self.document.update_save_date()

@@ -31,6 +31,7 @@ from setzer.document.autocomplete.environment_templates import (
     parse_environment_command)
 from setzer.app.service_locator import ServiceLocator
 from setzer.document.snippet_session import session_covers
+from setzer.document.update_matching_blocks.begin_end_match import is_in_line_comment
 from setzer.snippets.user_snippets import SnippetStoreError, UserSnippetStore
 
 
@@ -240,7 +241,6 @@ class Autocomplete(object):
     def activate_if_possible(self, manual=False):
         # No activation if autocomplete is disabled.
         if not self.is_enabled: return
-        self._manual_completion = bool(manual)
 
         # Triggered on tab, if ac is inactive,
         # also when text is inserted, if it is a single character.
@@ -254,6 +254,13 @@ class Autocomplete(object):
 
         insert_iter = self.source_buffer.get_iter_at_mark(self.source_buffer.get_insert())
         line_before_cursor = self.document.get_line(insert_iter.get_line())[:insert_iter.get_line_offset()]
+
+        # 字面上下文（% 注释、verbatim/\verb/\url/lstlisting/minted…）里
+        # \foo 只是原文，接受候选会把 \section{•} 这类模板写进去。手动
+        # Ctrl+Space 同样拦下：害处来自写入，不是来自触发方式。
+        if self._in_literal_context(insert_iter, line_before_cursor):
+            return
+        self._manual_completion = bool(manual)
 
         # \begin{...} 上下文优先：光标在 \begin{ 花括号内时补全环境名（报告 #7）。
         begin_match = _BEGIN_REGEX.search(line_before_cursor)
@@ -298,6 +305,20 @@ class Autocomplete(object):
             self.is_active = True
             self.update_suggestions()
         self.widget.queue_draw()
+
+    def _in_literal_context(self, text_iter, line_before_cursor):
+        r'''光标是否处在 % 注释或 verbatim / \verb / \url / minted 等字面上下文。
+
+        判据与 BracketCompletion._in_code_context 一致，两层缺一不可：
+        latex.lang 的行内 % 注释只给 style-ref="comment"，不带 code-context
+        class，必须按文本判；其余字面环境（verbatim / alltt / lstlisting /
+        minted / R 块 / \url / lstinline / mintinline / \verb，含跨行）统一
+        带 code-context，交给语法引擎查。数学区是 "no-spell-check math"，
+        不在其中，所以公式里的命令补全不受影响。
+        '''
+        if is_in_line_comment(line_before_cursor, len(line_before_cursor)):
+            return True
+        return self.document.has_syntax_class(text_iter, 'code-context')
 
     def _cursor_in_math_mode(self, text_iter):
         '''判断 text_iter（通常为光标）是否位于数学区。
@@ -345,6 +366,13 @@ class Autocomplete(object):
 
         start_iter = self.source_buffer.get_iter_at_offset(self.current_word_offset)
         insert_iter = self.source_buffer.get_iter_at_mark(self.source_buffer.get_insert())
+        # 弹窗存活期间把光标挪进注释或 verbatim（例如打完 \foo 再补一个 %）：
+        # 前缀已经不是真命令，继续悬着只会被接受成原文里的模板。
+        line_before_cursor = self.document.get_line(insert_iter.get_line())[
+            :insert_iter.get_line_offset()]
+        if self._in_literal_context(insert_iter, line_before_cursor):
+            self.deactivate()
+            return
         if start_iter.get_line() != insert_iter.get_line() or start_iter.get_offset() >= insert_iter.get_offset():
             self.deactivate()
 
