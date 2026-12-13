@@ -832,29 +832,33 @@ class DocumentController(object):
                     return True
 
                 if not self.document.settings.get_value('preferences', 'tab_jump_brackets'): return False
-                chars_at_cursor = self.document.get_chars_at_cursor(2)
-                if chars_at_cursor in ['\\}', '\\)', '\\]']: forward_chars = 2
-                elif len(chars_at_cursor) > 0 and chars_at_cursor[0] in ['}', ')', ']']: forward_chars = 1
-                else: return False
-
-                insert_iter = self.document.source_buffer.get_iter_at_mark(self.document.source_buffer.get_insert())
-                cursor_offset = insert_iter.get_offset()
-                bracket_completion = getattr(self.document, 'bracket_completion', None)
-                auto_inserted = (bracket_completion is not None
-                                 and bracket_completion.has_completion_mark_at(
-                                     cursor_offset + forward_chars))
-                if not auto_inserted and forward_chars == 1 and self._subscript_mark is not None:
-                    # 自动上下标直接插 }，不经过 BracketCompletion 的 mark；
-                    # 单独放行挂起的组，避免收紧后 Tab 无法跳出 x_{12}。
-                    auto_inserted = self._checked_subscript_group_end(insert_iter) is not None
-                if not auto_inserted:
-                    return False
-
-                insert_iter.forward_chars(forward_chars)
-                self.document.source_buffer.place_cursor(insert_iter)
-                return True
+                return self.jump_over_closing_bracket()
 
         return False
+
+    def jump_over_closing_bracket(self):
+        '''Move the cursor past the closing bracket that starts at the cursor.
+
+        Returns False when the cursor does not sit right before one; Tab then
+        falls through to GtkSourceView and inserts indentation.  Whether the
+        bracket came from BracketCompletion or from the user's own typing makes
+        no difference: the preference promises "press Tab to move past a
+        closing bracket", and requiring a completion mark meant a hand written
+        ``\\frac{1}{2}`` could never Tab out of its denominator.
+        '''
+        chars_at_cursor = self.document.get_chars_at_cursor(2)
+        if chars_at_cursor in ['\\}', '\\)', '\\]']:
+            forward_chars = 2
+        elif len(chars_at_cursor) > 0 and chars_at_cursor[0] in ['}', ')', ']']:
+            forward_chars = 1
+        else:
+            return False
+
+        buffer = self.document.source_buffer
+        insert_iter = buffer.get_iter_at_mark(buffer.get_insert())
+        insert_iter.forward_chars(forward_chars)
+        buffer.place_cursor(insert_iter)
+        return True
 
     def handle_smart_list_newline(self):
         '''Continue or exit a literal LaTeX ``\\item`` at the current line end.

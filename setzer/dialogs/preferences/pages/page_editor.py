@@ -1268,7 +1268,7 @@ class PageEditorView(Adw.PreferencesPage):
 
         self.option_tab_jump_brackets = Adw.SwitchRow()
         self.option_tab_jump_brackets.set_title(_('Jump Over Closing Brackets With Tab'))
-        self.option_tab_jump_brackets.set_subtitle(_('Press Tab to move past an automatically inserted closing bracket'))
+        self.option_tab_jump_brackets.set_subtitle(_('Press Tab to move past a closing bracket'))
         group_brackets.add(self.option_tab_jump_brackets)
 
         self.option_update_matching_blocks = Adw.SwitchRow()

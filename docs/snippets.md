@@ -125,6 +125,8 @@ Insert 菜单、`<Alt><Shift>F`（`\frac{•}{•}`）、`<Alt><Shift>L/R`（`\l
 
 这条路径**不解析 `$`**（`parse_template_body`）：内置插入的文本和调用时选中的文本都可能含数学 `$`，`$1$` 若按片段语法解析会被当成 tabstop 吞掉。`•` 仍按可见文本渲染，与旧行为一致——不填就留在正文里，需要自己删。
 
+没有 session 的文本（手打的 `\frac{1}{2}`、自己敲出来的 `)`）走另一条出口：Tab 落到 `DocumentController.jump_over_closing_bracket`，光标紧邻 `}` `)` `]` 或 `\}` `\)` `\]` 就直接移到其后，否则才交给 GtkSourceView 插缩进。括号是**自动补出的还是手打的**不再是条件——旧实现要求括号带 BracketCompletion 的 completion mark，结果手打 `\frac{1}{2}` 在分母后按 Tab 只会插四个空格。偏好「用 Tab 跳过闭合括号」（`tab_jump_brackets`）控制这条路径。
+
 环境补全（`\begin{fig` + 补全弹窗 / 手动补全输入 `beg`）走同一条路：`_complete_begin_environment` 把 `\begin{名}`、必填参数、正文 `•` 与配对的 `\end{名}` 一次性拼成模板交给 `Document.insert_template_text`，所以 Tab 能依次走过每个参数与正文，最后跳出 `\end`（旧实现只 `select_range` 单个 `•`，最后一个 `•` 之后没有停靠点）。
 
 打字补出配对 `\end` 的那条路径（`bracket_completion.complete_environment_on_open`）也走同一张模板：`\begin{` 触发时插入 `{}` + 正文 `•` + `\end{}`，并以 `activate_session=False` 建 session —— 首个停靠点不抢光标，光标留在 `{}` 里等环境名，第一次 Tab 落到正文，第二次 Tab 越过 `\end{名}`。`•` 同时是结构标记（`_ENVIRONMENT_TAIL_RE` 靠它认出自动尾巴），所以模板文本里照旧保留它，session 只是额外给这个位置挂了 mark。
@@ -143,7 +145,7 @@ Insert 菜单、`<Alt><Shift>F`（`\frac{•}{•}`）、`<Alt><Shift>L/R`（`\l
 
 缓冲区里已经填了实参（`{cc}`、`[t]`）时以用户内容为准：补全只在参数仍是 `•`/空括号时替换。要加环境只改那张表，尾部识别（`_ENVIRONMENT_TAIL_RE`）已经允许参数组出现在 `•` 之前。
 
-遗留：自动补全弹窗展开的**普通命令**提案（`\frac{•}{•}`、`\section{•}` 等）仍走旧的 `select_first_dot_around_cursor` / `select_next_placeholder`（光标前向 5 行内盲搜 `•`），只保证「第一个 `•` 被选中」，没有完整 Tab 序列。那条路径的 `•` 没有结构语义，换过去的唯一前提是候选文本本身就够干净；改动面比环境大，未纳入本次。
+遗留：自动补全弹窗展开的**普通命令**提案（`\frac{•}{•}`、`\section{•}` 等）仍走旧的 `select_first_dot_around_cursor` / `select_next_placeholder`（光标前向 5 行内盲搜 `•`），只保证「第一个 `•` 被选中」，没有完整 Tab 序列；填完最后一个 `•` 后按 Tab 靠上面那条括号跳转落地，因此能跳出 `}`，但不会有末尾停靠点。那条路径的 `•` 没有结构语义，换过去的唯一前提是候选文本本身就够干净；改动面比环境大，未纳入本次。
 
 ## 6 Tab 展开的命中边界
 

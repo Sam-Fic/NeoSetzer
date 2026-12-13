@@ -234,6 +234,7 @@ foreach t : [
   ['test_symbols_page_category_toggle', 'test_symbols_page_category_toggle.py'],
   ['test_symbols_page_insert', 'test_symbols_page_insert.py'],
   ['test_synctex_edit_parse', 'test_synctex_edit_parse.py'],
+  ['test_tab_jump_brackets', 'test_tab_jump_brackets.py'],
   ['test_tab_pin', 'test_tab_pin.py'],
   ['test_table_generator', 'test_table_generator.py'],
   ['test_target_bar_revealer', 'test_target_bar_revealer.py'],

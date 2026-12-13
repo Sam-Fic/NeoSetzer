@@ -284,14 +284,6 @@ class BracketCompletion(object):
             activate_session=False)
         source_buffer.place_cursor(source_buffer.get_iter_at_offset(cursor_offset))
 
-    def has_completion_mark_at(self, offset):
-        '''Whether a completion mark ends exactly at ``offset``.'''
-        for marks in self.completion_marks:
-            end_iter = self.source_buffer.get_iter_at_mark(marks[1])
-            if end_iter.get_offset() == offset:
-                return True
-        return False
-
     def bracket_selection(self, char):
         if not self.bracket_selection_enabled: return False
         if self._in_code_context(): return False
