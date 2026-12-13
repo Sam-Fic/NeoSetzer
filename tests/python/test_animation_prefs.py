@@ -453,8 +453,8 @@ class TestSidebarVisibilityUsesHelper(unittest.TestCase):
         self.assertIn('animation_prefs.set_show_sidebar', body)
         self.assertNotIn('sidebar_split.set_show_sidebar', body)
 
-    def test_update_preview_help_visibility(self):
-        body = self._method_source('update_preview_help_visibility')
+    def test_update_preview_visibility(self):
+        body = self._method_source('update_preview_visibility')
         self.assertIn('animation_prefs.set_show_sidebar', body)
         self.assertNotIn('preview_split.set_show_sidebar', body)
 

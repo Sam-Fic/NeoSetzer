@@ -105,7 +105,6 @@ class TestRecentDocumentsPersistence(unittest.TestCase):
         self.workspace.pathname = self.pathname
         self.workspace.recently_opened_documents = dict()
         self.workspace.pinned_recent_documents = set()
-        self.workspace.recently_opened_session_files = dict()
         self.workspace._recent_loaded = False
         self.workspace.active_document = None
         self.workspace.root_document = None
@@ -127,7 +126,6 @@ class TestRecentDocumentsPersistence(unittest.TestCase):
                 'open_documents': {},
                 'untitled_documents': {},
                 'recently_opened_documents': documents,
-                'recently_opened_session_files': {},
                 'pinned_recent_documents': list(pinned or []),
             }, file)
 
