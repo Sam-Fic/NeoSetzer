@@ -19,7 +19,7 @@
 
 import gi
 gi.require_version('Gtk', '4.0')
-from gi.repository import Gtk, Gio, Gdk, Adw, GLib
+from gi.repository import Gtk, Gio, Gdk, Adw
 
 import copy
 
@@ -31,12 +31,7 @@ from setzer.dialogs.document_wizard.pages.page_beamer_settings import BeamerSett
 from setzer.dialogs.document_wizard.pages.page_general_settings import GeneralSettingsPage
 from setzer.dialogs.document_wizard import page_map
 from setzer.app.service_locator import ServiceLocator
-from setzer.helpers import config_dir_migration
 from setzer.app.latex_db import LaTeXDB
-from setzer.dialogs.document_wizard.user_document_templates import (
-    TemplateStoreError,
-    UserDocumentTemplateStore,
-)
 from setzer.dialogs.document_wizard.wizard_state import (
     LANGUAGE_NONE,
     build_default_wizard_state,
@@ -78,8 +73,6 @@ class DocumentWizard(object):
     def run(self, document):
         self.document = document
         self.completed = False
-        self.selected_document_template_id = None
-        self.selected_document_template_name = None
 
         self.init_current_values()
         # 先读预设（load_presets 现只读 settings → self.presets，不再遍历页面），
@@ -88,9 +81,6 @@ class DocumentWizard(object):
         self.presets = None
         self.load_presets()
         self.setup()
-        self.view._wizard_actions.lookup_action(
-            'save-document-template').set_enabled(
-            document.is_latex_document())
 
         self.current_page = -1
         self.goto_page(page_map.DOCUMENT_CLASS_PAGE_INDEX)
@@ -108,24 +98,15 @@ class DocumentWizard(object):
             return
         self.save_presets()
 
-        if self.selected_document_template_id is not None:
-            try:
-                template_start = self.get_document_template_store().load(
-                    self.selected_document_template_id)
-            except TemplateStoreError as error:
-                self._show_validation_error(str(error))
-                return
-            template_end = ''
-        else:
-            document_class = self.current_values['document_class']
-            # 用 getattr 替代 eval:既避免任意代码执行风险(若 presets 被篡改,
-            # document_class 可能是任意字符串),也使方法不存在时抛出更清晰的
-            # AttributeError 而非 SyntaxError/NameError。
-            try:
-                get_insert_text = getattr(self, 'get_insert_text_' + document_class)
-            except AttributeError:
-                return
-            template_start, template_end = get_insert_text()
+        document_class = self.current_values['document_class']
+        # 用 getattr 替代 eval:既避免任意代码执行风险(若 presets 被篡改,
+        # document_class 可能是任意字符串),也使方法不存在时抛出更清晰的
+        # AttributeError 而非 SyntaxError/NameError。
+        try:
+            get_insert_text = getattr(self, 'get_insert_text_' + document_class)
+        except AttributeError:
+            return
+        template_start, template_end = get_insert_text()
         self.insert_template(template_start, template_end)
         self.completed = True
 
@@ -187,10 +168,6 @@ class DocumentWizard(object):
         save_preset_action = Gio.SimpleAction.new('save-as-preset', None)
         save_preset_action.connect('activate', lambda *_: self.open_save_template_dialog())
         self.view._wizard_actions.add_action(save_preset_action)
-
-        save_doc_template_action = Gio.SimpleAction.new('save-document-template', None)
-        save_doc_template_action.connect('activate', lambda *_: self.open_save_document_template_dialog())
-        self.view._wizard_actions.add_action(save_doc_template_action)
 
         key_controller = Gtk.EventControllerKey()
         key_controller.connect('key-pressed', self.on_keypress)
@@ -288,27 +265,9 @@ class DocumentWizard(object):
             page.load_presets(self.current_values)
         return True
 
-    # ---- 用户 LaTeX 源模板（上游 #205） -------------------------------
-    def get_document_template_store(self):
-        '''Return the private XDG data store for immutable source snapshots.'''
-        # app id 改名后用户数据目录随之变化（org.cvfosammmm.Setzer →
-        # org.cvfosammmm.NeoSetzer → io.github.sam_fic.NeoSetzer）。旧目录的迁移
-        # 在应用启动时统一完成
-        # （见 setzer.in 的 migrate_user_data_dir 调用），这里只取路径。
-        return UserDocumentTemplateStore(
-            config_dir_migration.user_data_path(GLib.get_user_data_dir()))
-
-    def get_document_templates(self):
-        try:
-            return self.get_document_template_store().list_templates()
-        except TemplateStoreError:
-            return []
-
     def get_creation_plan(self):
         '''Describe the pending creation mode without inspecting GTK widgets.'''
-        return build_creation_plan(
-            self.current_values,
-            getattr(self, 'selected_document_template_name', None))
+        return build_creation_plan(self.current_values)
 
     def refresh_creation_controls(self):
         '''Synchronise Create sensitivity and the final-page summary when built.'''
@@ -319,72 +278,6 @@ class DocumentWizard(object):
         if hasattr(self, 'pages') and self.pages[general_page_index] is not None:
             self.pages[general_page_index].view.set_creation_plan(plan)
         return plan
-
-    def select_document_template(self, identifier):
-        if identifier is None:
-            self.selected_document_template_id = None
-            self.selected_document_template_name = None
-            self.refresh_creation_controls()
-            return True
-        try:
-            templates = self.get_document_template_store().list_templates()
-            template = next(item for item in templates if item.identifier == identifier)
-            self.get_document_template_store().load(identifier)
-        except (StopIteration, TemplateStoreError):
-            return False
-        self.selected_document_template_id = identifier
-        self.selected_document_template_name = template.name
-        self.refresh_creation_controls()
-        return True
-
-    def get_selected_document_template_preview(self):
-        '''Return the immutable source snapshot for a read-only wizard preview.'''
-        if self.selected_document_template_id is None:
-            return None
-        try:
-            return self.get_document_template_store().load(
-                self.selected_document_template_id)
-        except TemplateStoreError:
-            return None
-
-    def delete_document_template(self, identifier):
-        try:
-            deleted = self.get_document_template_store().delete(identifier)
-        except TemplateStoreError:
-            return False
-        if deleted and self.selected_document_template_id == identifier:
-            self.selected_document_template_id = None
-            self.selected_document_template_name = None
-            self.refresh_creation_controls()
-        return deleted
-
-    def open_save_document_template_dialog(self, button=None):
-        source = self.document.get_all_text()
-        dialog = Adw.AlertDialog(
-            heading=_('Save Document Template'),
-            body=_('Save a snapshot of the current LaTeX source for future documents'))
-        entry = Gtk.Entry()
-        entry.set_hexpand(True)
-        dialog.set_extra_child(entry)
-        dialog.add_response('cancel', _('Cancel'))
-        dialog.add_response('save', _('Save'))
-        dialog.set_default_response('save')
-        dialog.set_response_appearance('save', Adw.ResponseAppearance.SUGGESTED)
-        dialog.set_close_response('cancel')
-
-        def on_response(dialog, response):
-            if response != 'save':
-                return
-            try:
-                self.get_document_template_store().save(entry.get_text(), source)
-            except TemplateStoreError as error:
-                self._show_validation_error(str(error))
-                return
-            document_class_page = self.pages[page_map.DOCUMENT_CLASS_PAGE_INDEX]
-            document_class_page.refresh_document_templates()
-
-        dialog.connect('response', on_response)
-        dialog.present(self.view)
 
     def open_save_template_dialog(self):
         '''弹出对话框，将当前设置另存为命名模板（报告 #5）。'''

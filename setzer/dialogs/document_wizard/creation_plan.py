@@ -13,7 +13,6 @@ LETTER_CLASSES = frozenset(('letter', 'scrlttr2'))
 class CreationPlan:
     """A small, presentation-neutral description of the pending create action."""
 
-    mode: str
     document_class: str
     title_required: bool
     ready: bool
@@ -22,21 +21,19 @@ class CreationPlan:
     page_format: str | None
     landscape: bool
     packages: tuple[str, ...]
-    template_name: str | None = None
 
 
-def build_creation_plan(state, source_template_name=None):
-    """Return a safe plan for normal wizard or immutable source-template mode."""
+def build_creation_plan(state):
+    """Return a safe plan for the wizard's own settings."""
     if not isinstance(state, dict):
         state = {}
     document_class = state.get('document_class')
     if not isinstance(document_class, str):
         document_class = 'article'
 
-    source_mode = isinstance(source_template_name, str) and bool(source_template_name)
-    title_required = not source_mode and document_class not in LETTER_CLASSES
+    title_required = document_class not in LETTER_CLASSES
     title = state.get('title')
-    ready = source_mode or not title_required or (isinstance(title, str) and bool(title.strip()))
+    ready = not title_required or (isinstance(title, str) and bool(title.strip()))
 
     languages = state.get('languages')
     language = next(iter(languages), None) if isinstance(languages, dict) and languages else None
@@ -55,7 +52,6 @@ def build_creation_plan(state, source_template_name=None):
             if isinstance(name, str) and enabled is True))
 
     return CreationPlan(
-        mode='source-template' if source_mode else 'wizard-settings',
         document_class=document_class,
         title_required=title_required,
         ready=ready,
@@ -66,5 +62,4 @@ def build_creation_plan(state, source_template_name=None):
                      if isinstance(settings.get('page_format'), str) else None),
         landscape=settings.get('is_landscape') is True,
         packages=selected_packages,
-        template_name=source_template_name if source_mode else None,
     )

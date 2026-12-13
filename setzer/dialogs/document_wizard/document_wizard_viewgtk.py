@@ -51,7 +51,7 @@ class DocumentWizardView(DialogView):
         self.center_box.set_vexpand(True)
         self.pages = list()
 
-        self.title_widget = Adw.WindowTitle(title=_('Create a Template Document'))
+        self.title_widget = Adw.WindowTitle(title=_('New Document'))
 
         self.cancel_button = Gtk.Button.new_with_mnemonic(_('_Cancel'))
 
@@ -67,17 +67,17 @@ class DocumentWizardView(DialogView):
         # 使用 Gio.Menu + Gtk.PopoverMenu，与汉堡菜单使用同样的组件。
         self.template_actions_button = Gtk.MenuButton()
         self.template_actions_button.set_icon_name('view-more-symbolic')
-        self.template_actions_button.set_tooltip_text(_('Template Actions'))
+        # 这里的动作只与向导自身的设置预设有关，不叫“模板”——模板是
+        # Templates 文件夹里的 .tex 文件（菜单的 “New Document from Template…”）。
+        self.template_actions_button.set_tooltip_text(_('Preset Actions'))
         self.template_actions_button.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('Template Actions')])
+            [Gtk.AccessibleProperty.LABEL], [_('Preset Actions')])
         self._wizard_actions = Gio.SimpleActionGroup()
         self.template_actions_button.insert_action_group(
             'wizard', self._wizard_actions)
         template_menu_model = Gio.Menu()
         template_menu_model.append(
             _('Save as _Preset'), 'wizard.save-as-preset')
-        template_menu_model.append(
-            _('Save _Document Template'), 'wizard.save-document-template')
         self.template_actions_button.set_menu_model(template_menu_model)
 
         self.next_button = Gtk.Button.new_with_mnemonic(_('_Next'))

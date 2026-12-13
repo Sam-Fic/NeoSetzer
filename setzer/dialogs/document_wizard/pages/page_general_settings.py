@@ -388,17 +388,6 @@ class GeneralSettingsPageView(PageView):
 
     def set_creation_plan(self, plan):
         '''Render a concise, non-editable description of the pending action.'''
-        if plan.mode == 'source-template':
-            self.group_creation_summary.set_title(_('Saved Source Template'))
-            # 模板模式只有一条说明：其余行隐藏。
-            for key, row in self.summary_rows.items():
-                row.set_visible(key == 'overview')
-            self.summary_rows['overview'].set_subtitle(_(
-                '“{}” will be inserted exactly as saved. Document class, language, '
-                'package, and metadata settings above will not be applied.').format(
-                    plan.template_name))
-            return
-
         self.group_creation_summary.set_title(
             _('Ready to Create') if plan.ready else _('Document Title Required'))
         orientation = _('landscape') if plan.landscape else _('portrait')

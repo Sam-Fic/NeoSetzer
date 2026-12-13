@@ -41,7 +41,7 @@ class TestWizardAdaptiveLayout(unittest.TestCase):
         self.assertIn('Gio.Menu()', source)
         self.assertIn('set_menu_model', source)
         self.assertIn("'wizard.save-as-preset'", source)
-        self.assertIn("'wizard.save-document-template'", source)
+        self.assertNotIn("'wizard.save-document-template'", source)
         self.assertIn('self.headerbar.pack_start(self.template_actions_button)', source)
         self.assertNotIn('template_actions_box.append(self.save_template_button)', source)
         self.assertNotIn(
@@ -107,18 +107,19 @@ class TestWizardAdaptiveLayout(unittest.TestCase):
         self.assertIn('other_row.get_parent().unselect_row(other_row)', clear_source)
         self.assertIn('self.view.list = current_row.get_parent()', clear_source)
 
-    def test_template_combos_explain_their_empty_state(self):
-        '''两个模板下拉必须用 tooltip 说明：只有先保存过才会有选项。'''
+    def test_template_combo_explains_its_empty_state(self):
+        '''预设下拉必须用 tooltip 说明：只有先保存过才会有选项。
+
+        向导里只有“预设”（wizard settings），没有源模板：模板已合并为
+        ~/Templates 里的 .tex 文件，入口在菜单的 “New Document from Template…”。
+        '''
         source = method_source(
             'setzer/dialogs/document_wizard/pages/page_document_class.py',
             'DocumentClassPageView')
         self.assertIn('self.templates_combo.set_tooltip_text(', source)
         self.assertIn('“Save as Preset”', source)
         self.assertIn('otherwise only “None” is listed.', source)
-        self.assertIn(
-            'self.document_templates_combo.set_tooltip_text(', source)
-        self.assertIn('“Save Document Template”', source)
-        self.assertIn('otherwise only “Use wizard settings” is listed.', source)
+        self.assertNotIn('document_templates_combo', source)
 
 if __name__ == '__main__':
     unittest.main()
