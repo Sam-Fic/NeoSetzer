@@ -18,7 +18,7 @@
 '''编辑器底部状态栏视图。
 
 显示：行号/列号、语法语言、编码、缩进设置、Labels/Todos 计数、应用缩放、
-选区行数、构建结果指示。位于编辑器圆角卡片下方，与窗口底边之间。
+选区行数、构建结果指示、片段占位符进度。位于编辑器圆角卡片下方，与窗口底边之间。
 
 布局：左侧信息标签组 + 右侧构建结果与选区行数。
 
@@ -169,6 +169,19 @@ class StatusBarView(Gtk.Box):
         self.build_status_label.set_ellipsize(Pango.EllipsizeMode.END)
         self.build_status_button.set_child(self.build_status_label)
 
+        # 占位符进度：插入片段/模板后，待填位置在 buffer 里是零宽的
+        # （见 setzer/snippets/placeholders.py），光标能指出「在哪」，
+        # 但说不出「还有几个、按什么键走下一个」。这一格就是那句话，
+        # 只在会话存活时可见，会话结束后立刻消失。
+        self.tabstop_label = Gtk.Label(label='')
+        self.tabstop_label.add_css_class('caption')
+        self.tabstop_label.add_css_class('dimmed')
+        self.tabstop_label.set_halign(Gtk.Align.END)
+        # 与其他瞬时字段同理：不合入折叠档位，也不让文本变化撑大最小宽度。
+        self.tabstop_label.set_ellipsize(Pango.EllipsizeMode.END)
+        self.tabstop_label.set_visible(False)
+        self.tabstop_label.connect('notify::label', self._on_field_text_changed)
+
         # 右侧选区词数：仅有选区时可见（无选区时 set_visible(False)）
         self.selection_label = Gtk.Label(label='')
         self.selection_label.add_css_class('caption')
@@ -185,6 +198,7 @@ class StatusBarView(Gtk.Box):
         # 可见性变化时补一次折叠。本视图只改左侧字段可见性，不回环。
         self._fixed_right_items = (self.disk_warning_button,
                                    self.build_status_button,
+                                   self.tabstop_label,
                                    self.selection_label)
         for widget in self._fixed_right_items:
             widget.connect('notify::visible', lambda *_: self.request_reflow())
@@ -193,6 +207,7 @@ class StatusBarView(Gtk.Box):
         self.append(self.spacer)
         self.append(self.disk_warning_button)
         self.append(self.build_status_button)
+        self.append(self.tabstop_label)
         self.append(self.selection_label)
 
     # ------- 窄宽度折叠 -------

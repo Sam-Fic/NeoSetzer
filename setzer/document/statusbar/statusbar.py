@@ -58,14 +58,17 @@ class StatusBar(object):
         self.view.language_label.set_text(
             _LANGUAGE_LABELS.get(document.language, document.language))
 
-        # 初始刷新一次（行/列、缩进、选区、labels/todos 计数、缩放）
+        # 初始刷新一次（行/列、缩进、选区、labels/todos 计数、缩放、占位符进度）
         self.update_cursor_fields()
         self.update_indent_field()
         self.update_labels_todos_count()
         self.update_zoom_field()
+        self.update_tabstop_field()
 
         # 监听光标移动：行/列与选区词数都依赖光标位置
         document.connect('cursor_position_changed', self.on_cursor_position_changed)
+        # 监听片段会话建立/结束：零宽占位符的「第几个/共几个」只能由会话说
+        document.connect('snippet_session_changed', self.on_snippet_session_changed)
         # 监听设置变化：缩进设置（spaces_instead_of_tabs / tab_width）可被用户在偏好中改
         self.settings.connect('settings_changed', self.on_settings_changed)
         # 监听 per-document 设置变化：覆盖值改变时也需刷新缩进显示
@@ -86,6 +89,9 @@ class StatusBar(object):
 
     def on_cursor_position_changed(self, document):
         self.update_cursor_fields()
+        # 同一会话内换停靠点不改文本、不换会话，只有光标动；「第几个/共几个」
+        # 必须跟着光标刷新，否则 Tab 走两步状态栏还停在 1/3。
+        self.update_tabstop_field()
 
     def on_settings_changed(self, settings, parameter):
         # 设置变化范围广（不止缩进），但状态栏仅关心缩进相关项。
@@ -137,6 +143,34 @@ class StatusBar(object):
                     self.view.selection_label.set_visible(True)
                     self._selection_label_visible = True
             self._last_selection_text = selection_text
+
+    def on_snippet_session_changed(self, document, session=None):
+        # Observable 只在参数非 None 时传第二个实参（会话结束就是 None），
+        # 所以这里必须给默认值。
+        self.update_tabstop_field()
+
+    def update_tabstop_field(self):
+        '''显示片段占位符进度，会话结束后隐藏。
+
+        零宽占位符把「待填位置」交给光标表达——位置看得见，但「这是一个
+        有顺序的填写序列、现在第几个、还有几个」没有别的出口。这一格只在
+        会话存活且已停在某个 tabstop 上时出现：``activate=False`` 插入的
+        尾巴（``\\begin{`` 自动补全）在用户按下第一次 Tab 之前没有活跃
+        停靠点，此时不显示，免得在用户还在打环境名时就报进度。
+        '''
+        session = self.document.snippet_session
+        progress = session.progress() if session is not None else None
+        if not progress:
+            self.view.tabstop_label.set_visible(False)
+            return
+        index, total = progress
+        text = _('Tab Stop {index}/{total}').format(index=index, total=total)
+        self.view.tabstop_label.set_text(text)
+        # tooltip 兜住全文（省略号之后仍能读到「第几个/共几个」），再补上按键；
+        # 两条 msgid 分开，翻译时不必把进度数字拼进句子里。
+        self.view.tabstop_label.set_tooltip_text(
+            text + ' · ' + _('Tab: next stop · Shift+Tab: previous stop · Esc: leave'))
+        self.view.tabstop_label.set_visible(True)
 
     def update_indent_field(self):
         '''更新缩进设置标签。'''
