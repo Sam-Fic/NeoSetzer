@@ -139,8 +139,32 @@ class TestSearchSelectionScope(unittest.TestCase):
         block = self._block('def _replace_all_in_range',
                             'def _apply_preserve_case')
         self.assertIn('reversed(matches)', block)
-        self.assertIn('begin_user_action()', block)
-        self.assertIn('end_user_action()', block)
+        # 时，替换发出的 insert/delete 会经信号再叠一层应用组，把之后的打字并进
+        # 同一条 undo。
+        # 程序化选区不得覆盖用户锁定的作用域。
+        self.assertIn('self._suppress_scope_capture = True', block)
+        self.assertIn('self._suppress_scope_capture = previous_suppress', block)
+
+    def test_bulk_replace_all_routes_through_preserve_case_path(self):
+        # >100 / 计数未就绪的确认对话框必须传 on_confirm 并委托
+        # _replace_all_whole_document；否则 replace_confirmation 落到原生
+        # search_context.replace_all，勾选的「保留大小写」被静默丢弃。
+        block = self._block('def on_replace_all_button_click',
+                            'def _replace_all_whole_document')
+        dialog = block[block.index('number_of_occurrences > 100'):]
+        self.assertIn('self._replace_all_whole_document(replacement)', dialog)
+        self.assertIn('on_confirm=do_replace', dialog)
+        # 全文路径不得在点击处理里旁路直调原生 replace_all。
+        self.assertNotIn('search_context.replace_all(', block)
+
+    def test_whole_document_replace_honours_preserve_case_at_exec_time(self):
+        # 勾选状态与刷新都收进同一方法，小批量与对话框确认两条路径共用。
+        block = self._block('def _replace_all_whole_document',
+                            'def _set_folding_caveat')
+        self.assertIn('preserve_case_action.get_state().get_boolean()', block)
+        self.assertIn('_replace_all_in_range(replacement, 0, None)', block)
+        self.assertIn('self.search_context.replace_all(replacement, -1)', block)
+        self.assertIn('self.on_search_entry_changed(self.view.entry)', block)
 
     def test_single_replace_uses_independent_current_match(self):
         block = self._block('def _current_replace_match',

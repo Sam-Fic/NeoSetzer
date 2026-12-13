@@ -676,21 +676,50 @@ class Search(Observable):
         # 少量替换（1–100）直接执行，降低高频确认摩擦。阈值原为 50，调至 100
         # 以减少经常做大量替换的用户的弹窗频次（仍保留对真正大批量替换的防护）。
         if number_of_occurrences > 100 or number_of_occurrences < 0:
+            def do_replace():
+                # 勾选状态须在执行时刻读取：对话框打开期间可能已变化；
+                # preserve-case 走逐匹配映射路径，绝不能落回原生 replace_all。
+                self._replace_all_whole_document(replacement)
             dialog = DialogLocator.get_dialog('replace_confirmation')
-            dialog.run(original, replacement, number_of_occurrences, self.search_context)
+            dialog.run(original, replacement, number_of_occurrences, self.search_context,
+                       on_confirm=do_replace)
         else:
-            if self.view.preserve_case_action.get_state().get_boolean():
-                # preserve-case 必须逐匹配映射替换文本的大小写，GtkSource 原生
-                # replace_all 不支持，故走收集 + 倒序替换路径（整篇范围）。
-                self._replace_all_in_range(replacement, 0, None)
-            else:
-                previous_suppress = self._suppress_scope_capture
-                self._suppress_scope_capture = True
-                try:
-                    self.search_context.replace_all(replacement, -1)
-                finally:
-                    self._suppress_scope_capture = previous_suppress
-            self.on_search_entry_changed(self.view.entry)
+            self._replace_all_whole_document(replacement)
+
+    def _replace_all_whole_document(self, replacement):
+        '''全文替换所有匹配，随后刷新计数与按钮状态。
+
+        preserve-case 必须逐匹配映射替换文本的大小写，GtkSource 原生
+        replace_all 不支持，故走收集 + 倒序替换路径（整篇范围）。
+        不刷新会把已消失的匹配继续算在计数器上。
+        '''
+        if self.view.preserve_case_action.get_state().get_boolean():
+            self._replace_all_in_range(replacement, 0, None)
+        else:
+            previous_suppress = self._suppress_scope_capture
+            self._suppress_scope_capture = True
+            try:
+                self.search_context.replace_all(replacement, -1)
+            finally:
+                self._suppress_scope_capture = previous_suppress
+        self.on_search_entry_changed(self.view.entry)
+
+    def _set_folding_caveat(self, search_bar, shown):
+        '''有折叠时给计数器挂一句 tooltip：折叠区内的匹配不参与搜索与替换。
+
+        GtkSource.SearchContext 按 invisible tag 跳过隐藏文本（实测见 gtk-pitfalls
+        4.13），所以"N of M"里的 M 只数可见区域，且被跳过的数量无法事后测出
+        （摘掉 tag 也不会让 SearchContext 重扫）。计数本身没有错，用户需要知道的
+        是它的口径。用 tooltip 而不是 toast：这是常驻前提，不是一次性结果。'''
+        if not shown:
+            search_bar.match_counter.set_tooltip_text(None)
+            return
+        folding = getattr(self.document, 'code_folding', None)
+        if folding is None or not folding.has_folded_regions():
+            search_bar.match_counter.set_tooltip_text(None)
+            return
+        search_bar.match_counter.set_tooltip_text(
+            _('Matches inside folded regions are neither counted nor replaced.'))
 
     def _collect_matches_in_range(self, start_offset, end_offset):
         '''收集 [start_offset, end_offset) 内的全部匹配，返回 (start, end) 列表。
@@ -967,7 +996,10 @@ class Search(Observable):
         toast.show(message, timeout=2)
 
     def _select_match(self, buffer, result, reverse=False):
-        '''全文搜索：选中命中、滚动到光标并更新异步匹配计数。'''
+        '''全文搜索：选中命中、滚动到光标并更新异步匹配计数。
+
+        命中不需要考虑折叠：GtkSource.SearchContext 会跳过 invisible tag 覆盖的
+        文本，折叠区内的匹配压根不会成为命中（实测见 gtk-pitfalls 4.13）。'''
         previous_suppress = self._suppress_scope_capture
         self._suppress_scope_capture = True
         try:
@@ -1369,6 +1401,7 @@ class Search(Observable):
             else:
                 search_bar.replace_all_button.set_tooltip_text(
                     self._replace_all_tooltip_text())
+        self._set_folding_caveat(search_bar, error_message is None)
 
     def _clear_match_counter(self):
         '''空搜索框时隐藏计数器并重置导航/替换按钮灵敏度。
@@ -1378,6 +1411,7 @@ class Search(Observable):
         '''
         search_bar = self.view
         search_bar.match_counter.set_text('')
+        search_bar.match_counter.set_tooltip_text(None)
         search_bar.prev_button.set_sensitive(False)
         search_bar.next_button.set_sensitive(False)
         search_bar.replace_all_button.set_sensitive(False)
