@@ -145,6 +145,18 @@ class EscapeMarkupTest(unittest.TestCase):
                 self.assertNotIn('row.set_title(snippet.name)', text)
                 self.assertNotIn("row.set_subtitle('  ·  '.join(parts))", text)
 
+    def test_structure_filter_compares_raw_title(self):
+        # get_title() 返回转义后的 markup 串（"A &amp; B"）：过滤拿它比对，
+        # 标题里带 & / < / > 的章节永远搜不到，搜 "amp" 反而误命中。
+        text = source('setzer/workspace/sidebar/document_structure_page/structure_widget.py')
+        start = text.index('def filter_rows')
+        block = text[start:text.index('def _highlight_row', start)]
+        code = '\n'.join(line for line in block.splitlines()
+                         if not line.lstrip().startswith('#'))
+        self.assertIn("getattr(child, '_title_text', None)", code)
+        self.assertIn('title_lower = title_text.lower()', code)
+        self.assertNotIn("(child.get_title() or '').lower()", code)
+
 
 GTK_AVAILABLE = False
 try:

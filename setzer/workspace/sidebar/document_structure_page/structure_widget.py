@@ -277,9 +277,17 @@ class StructureWidget(Gtk.Box):
             if isinstance(child, Adw.ActionRow):
                 # 标题/副标题在 make_row 后不变，首次计算小写化并缓存于 row，
                 # 避免每次按键对每行调 get_title()（C 调用）+ .lower()（新分配）。
+                #
+                # 过滤必须用**原文**：Adw.ActionRow.set_title 解析 Pango markup，
+                # get_title() 返回的是转义串（"A &amp; B"），拿它比对会让标题里
+                # 带 & / < / > 的章节永远搜不到，搜 "amp" 反而误命中。
+                # _title_text 是 structure_viewgtk.make_row 保存的原文。
+                title_text = getattr(child, '_title_text', None)
+                if title_text is None:
+                    title_text = child.get_title() or ''
                 title_lower = getattr(child, '_filter_title_lower', None)
                 if title_lower is None:
-                    title_lower = (child.get_title() or '').lower()
+                    title_lower = title_text.lower()
                     child._filter_title_lower = title_lower
                 subtitle_lower = getattr(child, '_filter_subtitle_lower', None)
                 if subtitle_lower is None:
