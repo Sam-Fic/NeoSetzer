@@ -76,6 +76,14 @@ class StickyScroll(Observable):
         self.drawing_area.set_visible(self.visible)
         self.view.overlay.add_overlay(self.drawing_area)
 
+        # 标题条点击跳转到对应章节源码行。这里刻意不做 multicursor 式的
+        # set_can_target(False) 穿透：条背景不透明，放行点击穿透只会把光标
+        # 挪到看不见的文字上。未命中任何节时不 claim，事件照常下传。
+        self._click = Gtk.GestureClick()
+        self._click.set_button(Gdk.BUTTON_PRIMARY)
+        self._click.connect('pressed', self._on_pressed)
+        self.drawing_area.add_controller(self._click)
+
         self.layout = Pango.Layout(self.source_view.get_pango_context())
         self.layout.set_ellipsize(Pango.EllipsizeMode.END)
         # 章节类型标签（Part/Section/...）用的第二个 Layout。draw 里原本每节
@@ -277,6 +285,34 @@ class StickyScroll(Observable):
             return 0
         line_height = FontManager.get_line_height(self.source_view)
         return (len(current_sections) + max(0, extra_margin_lines)) * line_height
+
+    def _section_at_y(self, y):
+        '''按标题条内像素位置反查命中的节，与 draw 的 y_cursor 推进一致。
+
+        第 i 个 current_sections 占 [i*h, (i+1)*h)；下一节部分探出
+        （_next_section 非空且 _offset > 0）时占 [n*h, n*h + offset)。
+        未命中返回 None。'''
+        if y < 0:
+            return None
+        height = self._section_height
+        if height <= 0:
+            return None
+        count = len(self.current_sections)
+        if y < count * height:
+            return self.current_sections[int(y // height)]
+        if self._next_section is not None and self._offset > 0:
+            if count * height <= y < count * height + self._offset:
+                return self._next_section
+        return None
+
+    def _on_pressed(self, gesture, n_press, x, y):
+        section = self._section_at_y(y)
+        if section is None:
+            return
+        # claim 必须在 pressed 回调内完成，否则 source_view 会先收到这次
+        # press，把光标落到标题条下被遮住的行上。
+        gesture.claim()
+        self.document.reveal_line(section[2], mode='top', grab_focus=True)
 
     def _get_section_visibility(self, blocks):
         '''_compute_section_visibility 的记忆化包装。
@@ -609,3 +645,4 @@ class StickyScroll(Observable):
             pass
 
         self.drawing_area = None
+        self._click = None
