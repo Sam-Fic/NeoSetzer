@@ -46,7 +46,7 @@ import setzer.workspace.help_panel.help_panel_viewgtk as help_panel_view
 
 class HelpWindow(Adw.Window):
 
-    def __init__(self, workspace):
+    def __init__(self, workspace, page=None):
         self.workspace = workspace
         self.main_window = getattr(workspace, 'main_window', None)
         if self.main_window is None:
@@ -78,16 +78,30 @@ class HelpWindow(Adw.Window):
         self.nav_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         for button in (self.view.home_button, self.view.up_button,
                        self.view.back_button, self.view.next_button):
+            # 与主窗口标题栏同一套按钮盒模型：.setzer-headerbar 里由 CSS 去掉
+            # 按钮自身的上下 padding（style_gtk.css 的
+            # headerbar.setzer-headerbar button.headerbar-toolbar-button），
+            # 不打这个类会叠出 40px 高、把 46px 基线顶起来。
+            button.add_css_class('headerbar-toolbar-button')
             self.nav_box.append(button)
         self.headerbar.pack_start(self.nav_box)
 
         self.action_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self.view.search_button.add_css_class('headerbar-toolbar-button')
         self.action_box.append(self.view.search_button)
         if self.view.js_info_button is not None:
+            self.view.js_info_button.add_css_class('headerbar-menu-button')
             self.action_box.append(self.view.js_info_button)
         self.headerbar.pack_end(self.action_box)
 
-        self.toolbar_view.set_content(self.view)
+        # 内容区顶边留 6px：.preview-card 的边距是「上 0 / 其余 6px」——它原本
+        # 紧贴侧栏工具栏下沿。在独立窗口里沿用这套边距会让卡片顶边直接顶着
+        # 标题栏（左右下都有 6px、上面没有），看着像被削掉了圆角。包裹一层
+        # 补上这 6px，四边对称；搜索页同样受益。
+        self.content_area = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.content_area.set_margin_top(6)
+        self.content_area.append(self.view)
+        self.toolbar_view.set_content(self.content_area)
         self.set_content(self.toolbar_view)
 
         # 关窗 = 隐藏（保留几何与 WebView 状态），不是销毁。
@@ -108,6 +122,12 @@ class HelpWindow(Adw.Window):
         self.add_controller(self.shortcut_controller)
 
         # 模型接管视图：构造 controller / presenter、注入配色、加载首页。
+        # 初始页要在 attach 之前落进模型：presenter 构造时就按 current_uri
+        # 加载一次，先加载首页再 open_page 会闪一下手册封面才跳到目标页
+        # （命令面板选页、速查「打开完整页」都走这条路）。
+        if page:
+            self.workspace.help_panel.set_uri(
+                self.workspace.help_panel.path + '/' + page)
         workspace.help_panel.attach_view(self.view)
 
     def _on_close_request(self, window):
@@ -135,7 +155,12 @@ class HelpWindow(Adw.Window):
         return True
 
     def open_page(self, uri_ending):
-        '''定位到手册内某页（供将来接入命令面板结果、编辑器内命令摘录的入口）。'''
+        '''定位到手册内某页。
+
+        命令面板的帮助结果与编辑器里的 Shift+F1 速查都经 ``workspace.
+        open_help_window(page)`` 走到这里：窗口已经显示时直接换页，不再
+        重开（WebView 历史保留，后退仍能回到上一页）。
+        '''
         self.workspace.help_panel.set_uri(
             self.workspace.help_panel.path + '/' + uri_ending)
 

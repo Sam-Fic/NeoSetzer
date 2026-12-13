@@ -244,6 +244,7 @@ foreach t : [
   ['test_table_generator', 'test_table_generator.py'],
   ['test_target_bar_revealer', 'test_target_bar_revealer.py'],
   ['test_template_insert_tabstops', 'test_template_insert_tabstops.py'],
+  ['test_text_view_geometry', 'test_text_view_geometry.py'],
   ['test_tikz_preview_controller', 'test_tikz_preview_controller.py'],
   ['test_tikz_region_finder', 'test_tikz_region_finder.py'],
   ['test_toast_throttle', 'test_toast_throttle.py'],

@@ -1,4 +1,4 @@
-# generated on Sun Dec 13 01:46:26 PM UTC 2026
+# generated on Sun Dec 13 02:44:57 PM UTC 2026
 
 ./data/io.github.sam_fic.NeoSetzer.metainfo.xml.in
 ./data/io.github.sam_fic.NeoSetzer.desktop
@@ -302,6 +302,7 @@
 ./setzer/helpers/synctex_query.py
 ./setzer/helpers/system_language.py
 ./setzer/helpers/text_input_card.py
+./setzer/helpers/text_view_geometry.py
 ./setzer/helpers/timer.py
 ./setzer/helpers/toast.py
 ./setzer/helpers/update_check.py

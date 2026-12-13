@@ -22,11 +22,12 @@
 这是命令面板帮助搜索源的补充：面板适合「我记得名字但不知道在哪」，
 速查适合「手已经在命令上」。
 
-锚点：popover 挂在源码视图上，``set_pointing_to`` 用光标的
-``get_iter_location`` 矩形（buffer 坐标 = 源码 widget 坐标，见
-docs/dev/gtk-pitfalls.md §4.4 的坐标一致性要求）。不启用逐帧重锚：
-这是瞬态速查，滚动或编辑时直接收起（见 ``_close_on_change``），比钉在
-一个已经漂走的位置上更诚实。
+锚点：popover 挂在源码视图上，``set_pointing_to`` 需要**控件坐标**，而
+``get_iter_location`` 给的是缓冲坐标（不含滚动量），必须经
+``helpers/text_view_geometry.iter_widget_rect`` 换算——见
+docs/dev/gtk-pitfalls.md §4.4 的坐标一致性要求。不启用逐帧重锚：这是
+瞬态速查，滚动或编辑时直接收起（见 ``_close_on_change``），比钉在一个
+已经漂走的位置上更诚实。
 '''
 
 import gi
@@ -35,6 +36,7 @@ from gi.repository import Gtk
 
 from setzer.helpers import toast
 from setzer.helpers.latex_command_at_cursor import command_at_offset
+from setzer.helpers.text_view_geometry import iter_widget_rect
 
 
 class CommandPeek(object):
@@ -178,7 +180,7 @@ class CommandPeek(object):
         if popover.get_parent() is not None:
             popover.unparent()
         popover.set_parent(source_view)
-        popover.set_pointing_to(source_view.get_iter_location(insert))
+        popover.set_pointing_to(iter_widget_rect(source_view, insert))
 
         self.popover = popover
         self._source_view = source_view

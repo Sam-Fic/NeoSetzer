@@ -1839,8 +1839,10 @@ class Workspace(Observable):
         编辑器摘录给定页面，F1 / 菜单项不传，保持上次读到的地方。
         '''
         if self.help_window is None:
-            self.help_window = help_window.HelpWindow(self)
-        if page:
+            # 首次打开就把目标页交给构造函数：presenter 只加载一次
+            # current_uri，事后再 open_page 会先闪手册首页再跳过去。
+            self.help_window = help_window.HelpWindow(self, page)
+        elif page:
             self.help_window.open_page(page)
         self.help_window.present()
 

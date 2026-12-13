@@ -60,7 +60,6 @@ def command_at_offset(line, offset):
         return None
 
     for match in _ENVIRONMENT.finditer(line):
-        start, end = match.span(1)
         # 环境按「整个 \begin{...} / \end{...} 构造」命中：光标停在
         # \begin、花括号、环境名或右花括号上都算。环境名本身是 {} 里的
         # 独立记号，没必要让用户在四个字符里对位。

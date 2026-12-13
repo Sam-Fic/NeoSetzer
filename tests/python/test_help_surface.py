@@ -108,7 +108,15 @@ class HelpWindowLifecycle(unittest.TestCase):
         block_end = self.workspace.index('def is_help_window_open(', block_start)
         block = self.workspace[block_start:block_end]
         self.assertIn('def open_help_window(self, page=None):', block)
+        # 首次打开交给构造函数（只加载一次），已打开时才换页。
+        self.assertIn('help_window.HelpWindow(self, page)', block)
+        self.assertIn('elif page:', block)
         self.assertIn('self.help_window.open_page(page)', block)
+        # 构造时先落初始页再 attach：否则 presenter 先载首页、再跳页。
+        window = source('setzer/workspace/help_window/help_window.py')
+        self.assertIn('def __init__(self, workspace, page=None):', window)
+        attach = window.index('workspace.help_panel.attach_view(self.view)')
+        self.assertLess(window.index('self.workspace.help_panel.set_uri('), attach)
 
     def test_help_visibility_is_not_persisted(self):
         settings = Settings.__new__(Settings)
@@ -116,6 +124,20 @@ class HelpWindowLifecycle(unittest.TestCase):
         settings.set_defaults()
         self.assertNotIn('show_help', settings.defaults['window_state'])
         self.assertNotIn('show_help', self.workspace)
+
+    def test_quit_save_does_not_write_help_visibility(self):
+        '''退出保存曾残留 window_state.show_help 写回：
+        键已随帮助拆出右栏删除，Workspace 也没有该属性，关窗时直接
+        AttributeError——窗口关不掉。这里锁住 setzer.in 的 save_window_state。'''
+        entry = source('setzer.in')
+        start = entry.index('def save_window_state(')
+        end = entry.index('def on_window_close(', start)
+        # 注释里可以提这个名字（解释为什么不再写），只看真正的代码行。
+        block = '\n'.join(
+            line for line in entry[start:end].splitlines()
+            if not line.lstrip().startswith('#'))
+        self.assertNotIn('show_help', block)
+        self.assertNotIn('workspace.show_help', block)
 
 
 class HelpEntryPoints(unittest.TestCase):
@@ -165,9 +187,14 @@ class CommandPeekSource(unittest.TestCase):
         self.assertIn('self.workspace.open_help_window(uri_ending)', self.peek)
 
     def test_peek_anchors_on_the_source_view(self):
-        # popover 挂在源码视图上，pointing 用源码 widget 矩形（gtk-pitfalls §4.4）。
+        # popover 挂在源码视图上，pointing 必须是**控件坐标**：get_iter_location
+        # 给的是缓冲坐标（不含滚动量），直接塞进去会让弹窗在滚动后指错位置
+        # （gtk-pitfalls §4.4）。换算走 helpers/text_view_geometry。
         self.assertIn('popover.set_parent(source_view)', self.peek)
-        self.assertIn('source_view.get_iter_location(insert)', self.peek)
+        self.assertIn('set_pointing_to(iter_widget_rect(source_view, insert))',
+                      self.peek)
+        self.assertNotIn('set_pointing_to(source_view.get_iter_location',
+                         self.peek)
         # 瞬态速查：滚动/编辑即收起，不做逐帧重锚。
         self.assertIn("buffer.connect('changed'", self.peek)
         self.assertIn("'value-changed'", self.peek)
