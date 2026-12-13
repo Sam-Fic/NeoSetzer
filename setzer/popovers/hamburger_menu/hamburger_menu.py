@@ -69,6 +69,11 @@ class HamburgerMenu(object):
         section_new = Gio.Menu()
         section_new.append(_('Open a Document…'), 'win.open-document-dialog')
         section_new.append(_('Open a Folder…'), 'win.open-folder-dialog')
+        # 「打开已打开的文档」（Ctrl+T 文档切换器）原先挂在 Recent Documents
+        # 子菜单顶部，跟最近列表的文件条目混在一起。它是打开/切换入口，不是
+        # 最近列表的管理项，移到三个「打开」入口之后语义连续；顶栏中间按钮
+        # 在欢迎页模式下不显示，这里必须保留菜单可达性。
+        section_new.append(_('Open Documents'), 'win.show-open-docs')
         section_new.append(_('New LaTeX Document'), 'win.new-latex-document')
         self.new_document_section = Gio.Menu()
         self.new_document_section.append(_('New Typst Document'), 'win.new-typst-document')
@@ -188,21 +193,55 @@ class HamburgerMenu(object):
         self.tail_section.remove_all()
         self._populate_tail_section()
 
-    def build_recent_documents_submenu(self):
+    def build_recent_documents_submenu(self, entries):
+        '''重建 Recent Documents 子菜单。
+
+        子菜单只承载最近文档本身；管理/破坏性动作（清空最近列表）另起一段
+        放在末尾（docs/ui-guidelines.md §6.6：危险操作单独成段并置末）。
+        「Open Documents」与「Show recent documents」不再出现在这里：前者是
+        打开入口（见 build_static_items），后者是显示偏好（见偏好设置）。
+        '''
         self.recent_documents_section.remove_all()
-        # Management commands stay available even when the welcome page is
-        # hidden behind open tabs. Pin/remove for individual files live in
-        # the document switcher's recent rows.
-        self.recent_documents_section.append(
-            _('Open Documents'), 'win.show-open-docs')
-        clear_item = Gio.MenuItem.new(_('Clear All'), 'win.clear-recent-documents')
+
+        files_section = Gio.Menu()
+        if not entries:
+            # 空的子菜单在 popover 里就是一块空白板，看起来像渲染失败。
+            # 放一条无 action 的占位行，让「这里确实没有」可见。
+            files_section.append_item(Gio.MenuItem.new(_('No Recent Documents'), None))
+        else:
+            for label, filename in entries:
+                menu_item = Gio.MenuItem.new(label, 'win.open-recent-document')
+                menu_item.set_action_and_target_value(
+                    'win.open-recent-document', GLib.Variant('s', filename))
+                files_section.append_item(menu_item)
+        self.recent_documents_section.append_section(None, files_section)
+
+        actions_section = Gio.Menu()
+        clear_item = Gio.MenuItem.new(_('Clear Recent Documents'), 'win.clear-recent-documents')
         clear_item.set_attribute_value(
             'hidden-when', GLib.Variant('s', 'action-disabled'))
-        self.recent_documents_section.append_item(clear_item)
-        # Reuse the established shortcut label; the parent submenu already
-        # supplies the recent-documents context.
-        self.recent_documents_section.append(
-            _('Show recent documents'), 'win.toggle-recent-documents')
+        actions_section.append_item(clear_item)
+        self.recent_documents_section.append_section(None, actions_section)
+
+    def _recent_menu_entries(self, items):
+        '''文件路径 → (菜单标签, 文件名)。
+
+        只写 basename 会让不同目录下的同名文件在菜单里完全一样（例如两个
+        main.tex 无法区分）。同名时追加所在目录名，菜单里仍看不出位置的
+        再用完整路径兜底。
+        '''
+        basenames = [os.path.basename(item['filename']) for item in items]
+        entries = []
+        for item in items:
+            filename = item['filename']
+            label = os.path.basename(filename)
+            if basenames.count(label) > 1:
+                parent = os.path.basename(os.path.dirname(filename))
+                label = '{} ({})'.format(label, parent) if parent else filename
+                if [e[0] for e in entries].count(label) > 0:
+                    label = filename
+            entries.append((label, filename))
+        return entries
 
     def on_update_recently_opened_documents(self, workspace, recently_opened_documents):
         items = list(recently_opened_documents.values())
@@ -219,13 +258,7 @@ class HamburgerMenu(object):
             return
         self._recent_documents_signature = signature
 
-        self.build_recent_documents_submenu()
-        for item in top_items:
-            filename = item['filename']
-            displayname = os.path.basename(filename)
-            menu_item = Gio.MenuItem.new(displayname, 'win.open-recent-document')
-            menu_item.set_action_and_target_value('win.open-recent-document', GLib.Variant('s', filename))
-            self.recent_documents_section.append_item(menu_item)
+        self.build_recent_documents_submenu(self._recent_menu_entries(top_items))
 
     def get_menu_button(self):
         button = Gtk.MenuButton()

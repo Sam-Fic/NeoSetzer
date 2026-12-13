@@ -49,9 +49,16 @@ class GoToPageDialog(object):
         entry.set_input_purpose(Gtk.InputPurpose.DIGITS)
         entry.set_placeholder_text(_('Page number'))
         entry.connect('insert-text', self._on_insert_text)
-        entry.connect('activate', lambda e: self.view.response('go'))
+        entry.connect('activate', self._on_activate)
         self.entry = entry
         self.view.set_extra_child(entry)
+
+    def _on_activate(self, entry):
+        # 与 GoToLineDialog 同：激活默认控件（Go 按钮）才会既响应又关窗，
+        # Adw.AlertDialog 没有 response() 方法，emit('response') 不关窗。
+        default_widget = self.view.get_default_widget()
+        if default_widget is not None:
+            default_widget.activate()
 
     def _on_insert_text(self, entry, text, length, position):
         filtered = ''.join(ch for ch in text if ch.isdigit())

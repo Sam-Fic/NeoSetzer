@@ -32,7 +32,7 @@ class GoToLineDialog(object):
         self.callback = callback
         self.current_line = current_line
         self.setup()
-        self.view.choose(self.main_window, None, self._dialog_process_response)
+        self.view.choose(self.main_window, None, self.dialog_process_response)
 
     def setup(self):
         self.view = Adw.AlertDialog(
@@ -51,10 +51,18 @@ class GoToLineDialog(object):
             entry.set_text(str(self.current_line))
             # 选中全部文本，用户可直接输入新数字或按 Enter 跳到当前行。
             entry.connect('realize', lambda e: e.select_region(0, -1))
-        entry.connect('insert-text', self._on_insert_text)
-        entry.connect('activate', lambda e: self.view.response('go'))
+        entry.connect('insert-text', self.on_insert_text)
+        entry.connect('activate', self.on_activate)
         self.entry = entry
         self.view.set_extra_child(entry)
+
+    def on_activate(self, entry):
+        # Adw.AlertDialog 没有 response() 方法；直接 emit('response') 能拿到响应
+        # 却不会关窗。激活默认控件（set_default_response 绑的就是 Go 按钮）才与
+        # 用户点击同路：既触发响应，也自动关闭。
+        default_widget = self.view.get_default_widget()
+        if default_widget is not None:
+            default_widget.activate()
 
     def on_insert_text(self, entry, text, length, position):
         # 过滤非数字字符：阻止其插入。
