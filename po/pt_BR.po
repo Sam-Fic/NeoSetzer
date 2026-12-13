@@ -7338,60 +7338,64 @@ msgstr "Comparando com: {}. Aguardando uma compilação gerar alterações."
 msgid "A baseline is set. Waiting for a build to produce changes."
 msgstr "Uma base foi definida. Aguardando uma compilação gerar alterações."
 
-#: setzer/document/search/search.py:964
+#: setzer/document/search/search.py:830
+msgid "Matches inside folded regions are neither counted nor replaced."
+msgstr "As correspondências dentro de regiões recolhidas não são contadas nem substituídas."
+
+#: setzer/document/search/search.py:1103
 msgid "Reached the end of the document, continuing from the beginning"
 msgstr "Fim do documento alcançado; continuar a partir do início"
 
-#: setzer/document/search/search.py:965
+#: setzer/document/search/search.py:1104
 msgid "Reached the beginning of the document, continuing from the end"
 msgstr "Início do documento alcançado; continuar a partir do fim"
 
-#: setzer/document/search/search.py:1315 setzer/document/search/search.py:1364
+#: setzer/document/search/search.py:1469 setzer/document/search/search.py:1518
 #: setzer/document/search/search_viewgtk.py:255
 msgid "Replace Selection"
 msgstr "Substituir seleção"
 
-#: setzer/document/search/search.py:1316
+#: setzer/document/search/search.py:1470
 msgid "Replace All Results"
 msgstr "Substituir todos os resultados"
 
-#: setzer/document/search/search.py:1331
+#: setzer/document/search/search.py:1485
 msgid "No Matches"
 msgstr "Nenhuma correspondência"
 
-#: setzer/document/search/search.py:1342
+#: setzer/document/search/search.py:1496
 msgid "Searching…"
 msgstr "Pesquisando…"
 
-#: setzer/document/search/search.py:1355
+#: setzer/document/search/search.py:1509
 #, python-brace-format
 msgid "{total} match"
 msgid_plural "{total} matches"
 msgstr[0] "{total} correspondência"
 msgstr[1] "{total} correspondências"
 
-#: setzer/document/search/search.py:1367
+#: setzer/document/search/search.py:1521
 #, python-brace-format
 msgid "Replace all {amount} match"
 msgid_plural "Replace all {amount} matches"
 msgstr[0] "Substituir todas as {amount} correspondência"
 msgstr[1] "Substituir todas as {amount} correspondências"
 
-#: setzer/document/search/search_history_popup.py:60
+#: setzer/document/search/search_history_popup.py:61
 #: setzer/document/search/search_viewgtk.py:304
 msgid "Search History"
 msgstr "Histórico de pesquisa"
 
-#: setzer/document/search/search_history_popup.py:66
+#: setzer/document/search/search_history_popup.py:67
 msgid "Clear History"
 msgstr "Limpar histórico"
 
-#: setzer/document/search/search_history_popup.py:97
+#: setzer/document/search/search_history_popup.py:98
 msgid "No History"
 msgstr "Sem histórico"
 
-#: setzer/document/search/search_history_popup.py:164
-#: setzer/document/search/search_history_popup.py:166
+#: setzer/document/search/search_history_popup.py:167
+#: setzer/document/search/search_history_popup.py:169
 msgid "Remove From History"
 msgstr "Remover do histórico"
 

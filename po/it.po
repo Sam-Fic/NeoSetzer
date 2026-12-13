@@ -7336,60 +7336,64 @@ msgstr "Confronto con: {}. In attesa di una compilazione che produca modifiche."
 msgid "A baseline is set. Waiting for a build to produce changes."
 msgstr "Una base è impostata. In attesa di una compilazione che produca modifiche."
 
-#: setzer/document/search/search.py:964
+#: setzer/document/search/search.py:830
+msgid "Matches inside folded regions are neither counted nor replaced."
+msgstr "Le corrispondenze nelle regioni compresse non vengono conteggiate né sostituite."
+
+#: setzer/document/search/search.py:1103
 msgid "Reached the end of the document, continuing from the beginning"
 msgstr "Raggiunta la fine del documento; si continua dall'inizio"
 
-#: setzer/document/search/search.py:965
+#: setzer/document/search/search.py:1104
 msgid "Reached the beginning of the document, continuing from the end"
 msgstr "Raggiunto l'inizio del documento; si continua dalla fine"
 
-#: setzer/document/search/search.py:1315 setzer/document/search/search.py:1364
+#: setzer/document/search/search.py:1469 setzer/document/search/search.py:1518
 #: setzer/document/search/search_viewgtk.py:255
 msgid "Replace Selection"
 msgstr "Sostituisci selezione"
 
-#: setzer/document/search/search.py:1316
+#: setzer/document/search/search.py:1470
 msgid "Replace All Results"
 msgstr "Sostituisci tutti i risultati"
 
-#: setzer/document/search/search.py:1331
+#: setzer/document/search/search.py:1485
 msgid "No Matches"
 msgstr "Nessuna corrispondenza"
 
-#: setzer/document/search/search.py:1342
+#: setzer/document/search/search.py:1496
 msgid "Searching…"
 msgstr "Ricerca…"
 
-#: setzer/document/search/search.py:1355
+#: setzer/document/search/search.py:1509
 #, python-brace-format
 msgid "{total} match"
 msgid_plural "{total} matches"
 msgstr[0] "{total} corrispondenza"
 msgstr[1] "{total} corrispondenze"
 
-#: setzer/document/search/search.py:1367
+#: setzer/document/search/search.py:1521
 #, python-brace-format
 msgid "Replace all {amount} match"
 msgid_plural "Replace all {amount} matches"
 msgstr[0] "Sostituisci tutte le {amount} corrispondenza"
 msgstr[1] "Sostituisci tutte le {amount} corrispondenze"
 
-#: setzer/document/search/search_history_popup.py:60
+#: setzer/document/search/search_history_popup.py:61
 #: setzer/document/search/search_viewgtk.py:304
 msgid "Search History"
 msgstr "Cronologia ricerche"
 
-#: setzer/document/search/search_history_popup.py:66
+#: setzer/document/search/search_history_popup.py:67
 msgid "Clear History"
 msgstr "Svuota cronologia"
 
-#: setzer/document/search/search_history_popup.py:97
+#: setzer/document/search/search_history_popup.py:98
 msgid "No History"
 msgstr "Nessuna cronologia"
 
-#: setzer/document/search/search_history_popup.py:164
-#: setzer/document/search/search_history_popup.py:166
+#: setzer/document/search/search_history_popup.py:167
+#: setzer/document/search/search_history_popup.py:169
 msgid "Remove From History"
 msgstr "Rimuovi dalla cronologia"
 
