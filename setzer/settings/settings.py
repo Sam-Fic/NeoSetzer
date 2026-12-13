@@ -417,6 +417,13 @@ class Settings(Observable):
         # 一段文字（复制/缩进）后按 Ctrl+F 时，Replace All 的语义被悄悄
         # 从全文改成选区。
         self.defaults['preferences']['auto_find_in_selection'] = 'never'
+        # 查找栏匹配选项（区分大小写 / 正则 / 整词 / 替换保留大小写）：应用级
+        # 全局开关，和查找历史一样跨文档、跨重启共享。默认全 False 等于控件初始
+        # 状态；生效与同步链路见 document/search/search.py。
+        self.defaults['preferences']['search_match_case'] = False
+        self.defaults['preferences']['search_regex'] = False
+        self.defaults['preferences']['search_whole_word'] = False
+        self.defaults['preferences']['search_preserve_case'] = False
         # 默认编码：新建文档的初始编码，也是无法自动检测编码时的回退。
         self.defaults['preferences']['default_encoding'] = 'utf-8'
         # 默认行尾格式：新建文档的初始换行符。可选 '\n'（LF）、'\r\n'（CRLF）、'\r'（CR）。
@@ -651,10 +658,15 @@ class Settings(Observable):
         # 注意不能用 <Control><Shift>d：那是下标（subscript）快捷键；
         # 与功能文档/偏好设置描述保持一致使用 <Control><Shift>l。
         self.defaults['keyboard_shortcuts']['select_all_occurrences'] = '<Control><Shift>l'
-        # 不用 <Control><Alt>Up/Down：被 GNOME 工作区切换
-        # （switch-to-workspace-up/down）全局抢占，应用收不到这些键。
-        self.defaults['keyboard_shortcuts']['add_cursor_above'] = '<Control><Shift>Up'
-        self.defaults['keyboard_shortcuts']['add_cursor_below'] = '<Control><Shift>Down'
+        # <Control><Alt>Up/Down 被 GNOME 工作区切换（switch-to-workspace-up/down）
+        # 全局抢占，应用收不到；<Control><Shift>Up/Down 恰是 GtkTextView 内建的
+        # 「按段落扩展选区」（gtktextview.c 的 add_move_binding 会连带注册 Shift
+        # 扩展版），文档层 CAPTURE 抢键会让纯键盘用户永久失去段落选择。三修饰的
+        # <Control><Shift><Alt>Up/Down 又被 GNOME「移动窗口到工作区」占用；箭头键
+        # 里只剩 <Alt><Shift>Up/Down 可用——它只与 GtkSourceView 的 viewport 滚动
+        # 重叠，且与 <Alt>Up/Down（移动行）、<Alt><Shift>d（复制行）同族。
+        self.defaults['keyboard_shortcuts']['add_cursor_above'] = '<Alt><Shift>Up'
+        self.defaults['keyboard_shortcuts']['add_cursor_below'] = '<Alt><Shift>Down'
         self.defaults['keyboard_shortcuts']['clear_multi_cursor'] = 'Escape'
         # AI 批注：Ctrl+Alt+A 添加批注、Ctrl+Alt+Return 直发选区。两个组合在
         # 现有默认快捷键中均空闲（Ctrl+Alt+P 已被 pin_tab 占用，风格一致）。
@@ -671,7 +683,9 @@ class Settings(Observable):
         - typewriter = <Control><Shift>t（被硬编码的 reopen 标签页抢占）
         - build_log  = <Control><Shift>l（在 CAPTURE 阶段抢占 left 的 \\left）
         - select_all_occurrences = <Control><Shift>d（与 subscript 冲突）
-        - add_cursor_above/below = <Control><Alt>Up/Down（被 GNOME 抢占）
+        - add_cursor_above/below = <Control><Alt>Up/Down（被 GNOME 抢占）与
+          <Control><Shift>Up/Down（抢了 GtkTextView 内建的按段落扩展选区），
+          两代旧默认统一迁到 <Alt><Shift>Up/Down
         - left/right = <Control><Shift>l/r（让给多光标「选中所有相同词」）
         - toggle_bookmark/next_bookmark/previous_bookmark = 小写 f2 变体
           （GTK4 功能键 keysym 大小写敏感，'f2' 无法解析，快捷键从未生效）
@@ -695,10 +709,12 @@ class Settings(Observable):
             # 旧值 <Control><Shift>d 与下标（subscript）快捷键冲突，
             # 「选中所有相同词」从未按预期生效，迁到文档宣称的 <Control><Shift>l。
             'select_all_occurrences': ('<Control><Shift>d', '<Control><Shift>l'),
-            # <Control><Alt>Up/Down 被 GNOME 工作区切换全局抢占，
-            # 「上/下方添加光标」从未生效，迁到 <Control><Shift>Up/Down。
-            'add_cursor_above': ('<Control><Alt>Up', '<Control><Shift>Up'),
-            'add_cursor_below': ('<Control><Alt>Down', '<Control><Shift>Down'),
+            # 两代旧默认一并迁到 <Alt><Shift>Up/Down：gen1 <Control><Alt>Up/Down
+            # 被 GNOME 工作区切换全局抢占，在 GNOME 下从未生效（非 GNOME 合成器下
+            # 能收到，但当时只靠 document_controller 里一条不进任何键位地图的隐藏
+            # 硬编码分支生效，该分支已删除——留着它等于死键，照迁避免功能断档）。
+            'add_cursor_above': ('<Control><Alt>Up', '<Alt><Shift>Up'),
+            'add_cursor_below': ('<Control><Alt>Down', '<Alt><Shift>Down'),
             # <Control><Shift>l/r 让给多光标「选中所有相同词」，
             # \left/\right 插入迁到 <Alt><Shift>l/r（保持左右配对）。
             'left': ('<Control><Shift>l', '<Alt><Shift>l'),
@@ -748,6 +764,15 @@ class Settings(Observable):
         # F12；上一版的 F8 需要单独补一步（现 F8 让给次级菜单）。
         if shortcuts.get('symbols') == 'F8':
             shortcuts['symbols'] = 'F12'
+            changed = True
+        # add_cursor_above/below 也有两代旧默认：gen1 <Control><Alt>Up/Down 已在
+        # 上表直接迁到终值；上一版默认 <Control><Shift>Up/Down 单独补一步——这把
+        # 键要还给 GtkTextView 内建的按段落扩展选区。
+        if shortcuts.get('add_cursor_above') == '<Control><Shift>Up':
+            shortcuts['add_cursor_above'] = '<Alt><Shift>Up'
+            changed = True
+        if shortcuts.get('add_cursor_below') == '<Control><Shift>Down':
+            shortcuts['add_cursor_below'] = '<Alt><Shift>Down'
             changed = True
         # 补齐新增的可配置快捷键（如 reopen_last_closed_document）：老用户的已保存
         # 配置中没有这些键，用默认值补上，使其出现在偏好设置编辑器并参与冲突检测、

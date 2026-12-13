@@ -32,12 +32,21 @@ from setzer.app.service_locator import ServiceLocator
 
 class Search(Observable):
 
+    # 应用级持久化的匹配选项键（settings 的 preferences 节）。顺序与查找栏里
+    # 三个开关 + ⋮ 菜单「保留大小写」一一对应；「在选区中搜索」不在其中——它
+    # 绑定某个文档的一次性选区，跨标签恢复只会指向无关文本。
+    MATCH_OPTION_KEYS = ('search_match_case', 'search_regex',
+                         'search_whole_word', 'search_preserve_case')
+
     def __init__(self, document, document_view):
         Observable.__init__(self)
 
         self.view = search_view.SearchBar()
         self.search_bar_mode = None
         self.settings = ServiceLocator.get_settings()
+        # 程序化拨匹配开关时压掉回写与重跑（见 on_settings_changed）。先于信号
+        # 连接初始化，保证任何回调读到它都不会 AttributeError。
+        self._syncing_match_options = False
 
         self.document_view = document_view
         self.document = document
@@ -82,9 +91,16 @@ class Search(Observable):
         self.view.case_toggle.connect('toggled', self.on_match_option_toggled)
         self.view.regex_toggle.connect('toggled', self.on_match_option_toggled)
         self.view.word_toggle.connect('toggled', self.on_match_option_toggled)
+        # 匹配选项是应用级偏好：按上次的使用情况拨好开关再开始找文档。
+        self._restore_match_options()
+
         # 保留大小写只影响替换文本，不参与搜索扫描；_apply_preserve_case 直接读
         # action 状态即可。不要把它接到 on_match_option_toggled：notify::state
         # 会传 (action, pspec) 两个参数，与该 handler 的单参数签名不匹配。
+        self._preserve_case_handler = self.view.preserve_case_action.connect(
+            'notify::state', self.on_preserve_case_state_changed)
+        # 每文档一份 Search，各自的开关要跟随其他标签页的改动，所以订阅全局设置。
+        self.settings.connect('settings_changed', self.on_settings_changed)
         self._replace_mode_handler = self.view.replace_mode_button.connect('toggled', self.on_replace_mode_toggled)
         self._selection_action_handler = self.view.selection_action.connect('notify::state', self.on_selection_state_changed)
 
@@ -527,12 +543,106 @@ class Search(Observable):
 
     def on_match_option_toggled(self, toggle_button=None):
         '''Apply case / regex / whole-word flags to GtkSource.SearchSettings
-        and re-run the current search so the highlights and counter update.'''
+        and re-run the current search so the highlights and counter update.
+
+        同时把三项写进全局设置（应用级偏好，跨标签页与跨重启共享）。
+        '''
+        # 程序化拨控件（构造读回、别处开关的广播回灌）都带着守卫进来：那些路径
+        # 自己已经写好 SearchSettings，并由 on_settings_changed 决定要不要重跑。
+        # 这里若照跑，收起的查找栏会被别的标签页拉去跳首个匹配。
+        if self._syncing_match_options:
+            return
+        self._apply_match_option_flags()
+        for key, toggle in (('search_match_case', self.view.case_toggle),
+                            ('search_regex', self.view.regex_toggle),
+                            ('search_whole_word', self.view.word_toggle)):
+            self._persist_match_option(key, toggle.get_active())
+        # 重新执行当前搜索（若搜索框非空），刷新高亮与计数。
+        self.on_search_entry_changed(self.view.entry)
+
+    def _apply_match_option_flags(self):
+        '''把三个开关的当前状态推给本文档的 GtkSource.SearchSettings。'''
         self.search_settings.set_case_sensitive(self.view.case_toggle.get_active())
         self.search_settings.set_regex_enabled(self.view.regex_toggle.get_active())
         self.search_settings.set_at_word_boundaries(self.view.word_toggle.get_active())
-        # 重新执行当前搜索（若搜索框非空），刷新高亮与计数。
-        self.on_search_entry_changed(self.view.entry)
+
+    def _get_match_option_state(self, key):
+        if key == 'search_match_case':
+            return self.view.case_toggle.get_active()
+        if key == 'search_regex':
+            return self.view.regex_toggle.get_active()
+        if key == 'search_whole_word':
+            return self.view.word_toggle.get_active()
+        return self.view.preserve_case_action.get_state().get_boolean()
+
+    def _set_match_option_state(self, key, value):
+        '''按设置值拨控件；bool() 兜住手改 settings.json 写进的非布尔值。
+
+        守卫可嵌套：保存上一层的值再恢复，避免内层调用提前放开回写。
+        '''
+        value = bool(value)
+        previous = self._syncing_match_options
+        self._syncing_match_options = True
+        try:
+            if key == 'search_preserve_case':
+                self.view.preserve_case_action.set_state(GLib.Variant.new_boolean(value))
+            elif key == 'search_match_case':
+                self.view.case_toggle.set_active(value)
+            elif key == 'search_regex':
+                self.view.regex_toggle.set_active(value)
+            elif key == 'search_whole_word':
+                self.view.word_toggle.set_active(value)
+        finally:
+            self._syncing_match_options = previous
+
+    def _restore_match_options(self):
+        '''把全局设置里的四个开关回灌到本文档，返回是否要重跑当前搜索。
+
+        值相同的键不重拨、也不重设 SearchSettings（`set_active` 同值不发信号，
+        重设一遍纯属白扫 buffer）；发起方自己的写盘广播回来时正是这种情况。
+        新建文档时控件与设置同为默认值，跳过同样正确。
+        '''
+        changed = False
+        for key in self.MATCH_OPTION_KEYS:
+            value = bool(self.settings.get_value('preferences', key))
+            if self._get_match_option_state(key) != value:
+                self._set_match_option_state(key, value)
+                changed = True
+        if not changed:
+            return False
+        self._apply_match_option_flags()
+        return (self.search_bar_mode is not None
+                and bool(self.view.entry.get_text()))
+
+    def _persist_match_option(self, key, value):
+        '''只在值真的变了时写设置：同步链路里常会拿旧值再确认一遍。'''
+        if self.settings.get_value('preferences', key) != value:
+            self.settings.set_value('preferences', key, value)
+
+    def on_preserve_case_state_changed(self, action, gparam=None):
+        '''⋮ 菜单勾选「保留大小写」：只写设置，不重跑搜索。
+
+        它只影响替换文本的大小写映射，命中集合不变。
+        '''
+        if not self._syncing_match_options:
+            self._persist_match_option('search_preserve_case',
+                                       action.get_state().get_boolean())
+
+    def on_settings_changed(self, settings, parameter):
+        '''全局匹配选项变化（别的标签页拨的，或偏好重置/导入整节改写）。
+
+        一律以设置为准回灌，不信广播携带的单键值：`reset_preferences` 发的是
+        (preferences, None, None)，此时只有 data 里是新默认。回灌只在本文档查找
+        栏开着且有搜索词时才重跑搜索——on_search_entry_changed 会跳到首个匹配并
+        滚动视图，收起的查找栏不该被别人的开关拉走阅读位置。
+        '''
+        section, item, _value = parameter
+        if section != 'preferences':
+            return
+        if item is not None and item not in self.MATCH_OPTION_KEYS:
+            return
+        if self._restore_match_options():
+            self.on_search_entry_changed(self.view.entry)
 
     def on_selection_state_changed(self, action=None, gparam=None):
         '''⋮ 菜单「在选区中搜索」勾选项变化。
@@ -773,7 +883,7 @@ class Search(Observable):
         先收集再倒序替换：替换文本长度变化只影响已经处理过的后半段，前面
         尚未替换的匹配 offset 不会漂移；同时避免正向循环里"替换后重新命中
         同一零长度位置"（例如正则 $ 在文末插入文本后再次匹配）导致的无限
-        追加。整个替换包在 begin/end_user_action 内作为单个 undo 步骤。
+        追加。整个替换包在 document.user_action_group() 内作为单个 undo 步骤。
         '''
         matches = self._collect_matches_in_range(start_offset, end_offset)
         if not matches:
@@ -782,17 +892,16 @@ class Search(Observable):
         buffer = self.search_context.get_buffer()
         previous_suppress = self._suppress_scope_capture
         self._suppress_scope_capture = True
-        buffer.begin_user_action()
         try:
-            for match_start, match_end in reversed(matches):
-                start_iter = buffer.get_iter_at_offset(match_start)
-                end_iter = buffer.get_iter_at_offset(match_end)
-                matched_text = buffer.get_text(start_iter, end_iter, False)
-                self.search_context.replace(
-                    start_iter, end_iter,
-                    self._apply_preserve_case(matched_text, replacement), -1)
+            with self.document.user_action_group():
+                for match_start, match_end in reversed(matches):
+                    start_iter = buffer.get_iter_at_offset(match_start)
+                    end_iter = buffer.get_iter_at_offset(match_end)
+                    matched_text = buffer.get_text(start_iter, end_iter, False)
+                    self.search_context.replace(
+                        start_iter, end_iter,
+                        self._apply_preserve_case(matched_text, replacement), -1)
         finally:
-            buffer.end_user_action()
             self._suppress_scope_capture = previous_suppress
 
     def _apply_preserve_case(self, matched_text, replacement):
@@ -813,8 +922,11 @@ class Search(Observable):
         return replacement
 
     def on_search_entry_activate(self, entry=None):
-        self.on_search_next_match(entry, True, record_history=True)
-        self.document_view.source_view.grab_focus()
+        # 输入搜索词时 on_search_entry_changed 已预选首条，回车只做「下一条」；
+        # include_current_highlight=True 会从选区起点起搜，命中仍是当前这条。
+        # 焦点留在输入框（同 F3 / ↓）：既能连续回车，也避免落回编辑器后紧接着
+        # 打字把选中的匹配删掉。
+        self.on_search_next_match(entry, record_history=True)
 
     def on_search_next_match(self, entry=None, include_current_highlight=False, record_history=False, show_wrap_toast=True):
         if record_history:
@@ -1226,6 +1338,18 @@ class Search(Observable):
         if self._search_view_hide_timeout_id is not None:
             GLib.source_remove(self._search_view_hide_timeout_id)
             self._search_view_hide_timeout_id = None
+        # settings 是进程级单例：不摘掉 settings_changed 观察，关闭的文档会被
+        # 单例持续引用而无法回收，后续设置变更还会回调到失效实例上。
+        try:
+            self.settings.disconnect('settings_changed', self.on_settings_changed)
+        except (TypeError, KeyError, AttributeError):
+            pass
+        try:
+            handler_id = getattr(self, '_preserve_case_handler', None)
+            if handler_id is not None:
+                self.view.preserve_case_action.disconnect(handler_id)
+        except (TypeError, ValueError, AttributeError):
+            pass
         buffer = self.document.source_buffer
         for handler_id in (self._scope_style_handler_id,
                            self._scope_changed_handler_id,
