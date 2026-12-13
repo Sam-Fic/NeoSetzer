@@ -271,7 +271,7 @@ class EnsureToolchainTest(unittest.TestCase):
         # 挂接后必须重估一次侧栏显隐：否则「未编译就收起预览栏」的旧判定
         # 会把刚有 PDF 的目标继续收在侧栏外。
         self.ns['GLib'].idle_add.assert_called_once_with(
-            presenter.workspace.presenter.update_preview_help_visibility, False)
+            presenter.workspace.presenter.update_preview_visibility, False)
 
     def test_existing_toolchain_is_left_alone(self):
         presenter = self.make_presenter()

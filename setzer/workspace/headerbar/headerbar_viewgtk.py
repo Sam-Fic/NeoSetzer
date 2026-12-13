@@ -105,18 +105,17 @@ class HeaderBar(object):
         self.hamburger = PopoverManager.create_popover('hamburger_menu')
         self.menu_button = self.hamburger.get_menu_button()
 
-        # preview/help toggle — 合并为单一按钮控制右侧栏显隐
-        self.preview_help_toggle = Gtk.ToggleButton()
-        self.preview_help_toggle.set_child(Gtk.Image(icon_name='sidebar-show-right-symbolic'))
+        # PDF 预览开关：右栏只剩预览一件事（帮助已迁到独立窗口）。
+        self.preview_toggle = Gtk.ToggleButton()
+        self.preview_toggle.set_child(Gtk.Image(icon_name='sidebar-show-right-symbolic'))
         # Shift+F9 为 GNOME 约定的右侧栏开关（Shift 反转/扩展 F9）
-        shortcut_tooltips.set_tooltip(self.preview_help_toggle, _('Toggle Right Sidebar (PDF Preview / Help)'), 'sidebar_right')
-        self.preview_help_toggle.update_property(
-            [Gtk.AccessibleProperty.LABEL],
-            [_('Toggle Right Sidebar (PDF Preview / Help)')])
+        shortcut_tooltips.set_tooltip(self.preview_toggle, _('Toggle PDF Preview'), 'sidebar_right')
+        self.preview_toggle.update_property(
+            [Gtk.AccessibleProperty.LABEL], [_('Toggle PDF Preview')])
 
         # Build log 按钮（标题栏副本）：仅在用户关闭 Shortcuts Bar
         # （Preferences → Editor → Show Shortcuts Bar = False）时显示，
-        # 紧贴 preview_help_toggle 左侧。点击行为 / 变红错误提示与
+        # 紧贴 preview_toggle 左侧。点击行为 / 变红错误提示与
         # shortcutsbar 内的同名按钮完全一致，由 HeaderBar presenter 同步。
         self.build_log_toggle = Gtk.ToggleButton()
         self.build_log_toggle.set_child(Gtk.Image(icon_name='build-log-symbolic'))
@@ -135,7 +134,7 @@ class HeaderBar(object):
         # AI Agent 入口移到左侧组最右（见上方 pack_start），与文档操作同侧。
         # build_log_toggle 左侧的 build_wrapper 不受快捷栏开关影响，位置稳定。
         self.widget.pack_end(self.menu_button)
-        self.widget.pack_end(self.preview_help_toggle)
+        self.widget.pack_end(self.preview_toggle)
         self.widget.pack_end(self.build_log_toggle)
         self.widget.pack_end(self.build_wrapper)
 
@@ -169,7 +168,7 @@ class HeaderBar(object):
         # 创建的 build/clean 按钮由 .header-build-group 后代选择器覆盖。
         for toolbar_button in (
                 self.sidebar_toggle, self.open_document_button,
-                self.agent_terminal_button, self.preview_help_toggle,
+                self.agent_terminal_button, self.preview_toggle,
                 self.build_log_toggle, self.center_button):
             toolbar_button.add_css_class('headerbar-toolbar-button')
         self.menu_button.add_css_class('headerbar-menu-button')

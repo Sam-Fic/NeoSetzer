@@ -107,7 +107,7 @@ class HostChoiceTest(unittest.TestCase):
     def choose(self, **kw):
         defaults = dict(is_documents_mode=True, is_presentation=False,
                         has_buildable_document=True, sidebar_visible=False,
-                        visible_child_name='preview', preview_popped_out=False)
+                        preview_popped_out=False)
         defaults.update(kw)
         return S.choose_build_log_host(**defaults)
 
@@ -118,17 +118,13 @@ class HostChoiceTest(unittest.TestCase):
     def test_no_buildable_document_suspends(self):
         self.assertIsNone(self.choose(has_buildable_document=False))
 
-    def test_preview_page_uses_preview_column(self):
-        self.assertEqual(self.choose(
-            sidebar_visible=True, visible_child_name='preview'), 'preview')
-
-    def test_help_page_uses_help_column(self):
-        self.assertEqual(self.choose(
-            sidebar_visible=True, visible_child_name='help'), 'help')
+    def test_visible_sidebar_uses_preview_column(self):
+        # 右栏只剩预览一页（帮助已迁到独立窗口），可见即挂预览列。
+        self.assertEqual(self.choose(sidebar_visible=True), 'preview')
 
     def test_popped_out_preview_uses_editor_column(self):
         self.assertEqual(self.choose(
-            sidebar_visible=True, visible_child_name='preview',
+            sidebar_visible=True,
             preview_popped_out=True), 'editor')
 
     def test_closed_sidebar_uses_editor_column(self):

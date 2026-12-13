@@ -46,7 +46,7 @@ class Search(Observable):
         # 只在竖直方向收起 Revealer，水平方向的最小宽度照常上报，并进入编辑器
         # 列（Gtk.Box 横向 min 取各可见子控件的 min）。而 Adw.OverlaySplitView
         # 给侧栏分配宽度时用「总宽 − 内容最小宽」封顶，于是预览侧栏会被压得
-        # 窄于设置里的占比（默认 1020px 窗口下约 39%，设置是 50%）。因此搜索栏
+        # 窄于设置里的占比（1200px 级窗口下约 39%，设置是 50%）。因此搜索栏
         # 收起时隐藏整个控件，让它的最小宽度归零；打开前再显示回来。
         self.view.set_visible(False)
         self._search_view_hide_timeout_id = None

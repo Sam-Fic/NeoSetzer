@@ -71,19 +71,17 @@ class PreviewPanelView(Gtk.Box):
         self.toolbar.set_valign(Gtk.Align.START)
         self.toolbar.set_halign(Gtk.Align.FILL)
 
-        # 模式/面板切换（整篇 PDF / 片段图 / 帮助 / Diff）：Adw.ToggleGroup
-        # 分段控件（图标档）。四档纯图标、无文字，tooltip 兼作无障碍名。
-        # presenter 按**档位名**裁决（不按索引），help 档切到帮助面板，
-        # 其余是预览内容模式。恒有一档亮着。
+        # 预览内容模式切换（整篇 PDF / TikZ 片段图 / Diff）：Adw.ToggleGroup
+        # 分段控件（图标档）。三档纯图标、无文字，tooltip 兼作无障碍名。
+        # presenter 按**档位名**裁决（不按索引），恒有一档亮着。
         #
-        # 四档**全部在构造时建好**，之后不再增删：
-        #   * 档位本来就已经常驻（Diff 跟着"能不能产出 PDF"走，不跟结果走），
-        #     动态增删的前提消失了；
-        #   * 而且 Adw.ToggleGroup 动态 add 之后不会重新测量底板——实测第 4 个
-        #     档位会带着白色选中底"悬"在胶囊底板之外（截图确认过），是真实
-        #     的视觉缺陷。静态建好就没有这个问题。
-        # 「没有结果时不该有死档位」由空状态页解决（进去有解释与入口），
-        # 不再靠隐藏档位。
+        # 三档都是「当前文档的投影」：同一份源码、随文档切换、按文档存状态。
+        # 帮助曾经作为第四档挂在这里，那是分类错误——LaTeX2e 手册与当前文档
+        # 无关，塞进同一个分段控件会让查手册顶掉正在看的 PDF。它现在是独立
+        # 参考资料窗口（help_window.py），这里的档位不该再出现。
+        #
+        # 档位**全部在构造时建好**，之后不再增删：Adw.ToggleGroup 动态 add
+        # 之后不会重新测量底板，新档位会带着选中底"悬"在胶囊底板之外。
         self.mode_switch = Adw.ToggleGroup()
         self.mode_switch.set_valign(Gtk.Align.CENTER)
         self.mode_switch.add(Adw.Toggle(
@@ -99,13 +97,6 @@ class PreviewPanelView(Gtk.Box):
             name='diff', icon_name='view-dual-symbolic',
             tooltip=_('Review Changes Since the Baseline'))
         self.mode_switch.add(self.diff_toggle)
-        # 帮助档放最后：切到帮助面板（合并了原先独立的 switch to help 按钮）。
-        # 弹出预览独立窗口时此档被禁用（见 presenter 的
-        # on_preview_pop_state_changed 与 workspace.pop_out / pop_in）。
-        self.help_toggle = Adw.Toggle(
-            name='help', icon_name='help-browser-symbolic',
-            tooltip=_('Switch to Help'))
-        self.mode_switch.add(self.help_toggle)
         # Adw.Toggle 是 model，无障碍名落在 ToggleGroup 内部的按钮子件上。
         a11y.label_toggle_group(self.mode_switch)
         self.mode_switch.set_active(0)
@@ -378,8 +369,8 @@ class PreviewPanelView(Gtk.Box):
         self.stack.set_overflow(Gtk.Overflow.HIDDEN)
 
         # 各模式的空状态页（§5.3：无内容时不留白板）。PDF / 片段两档各有
-        # 一份，文案与各自「什么时候会有内容」对应；help 档由帮助面板的
-        # StatusPage 承担，diff 档由每文档一份的 DiffEmptyView 承担。
+        # 一份，文案与各自「什么时候会有内容」对应；diff 档由每文档一份的
+        # DiffEmptyView 承担。
         self.pdf_status_page = Adw.StatusPage()
         self.pdf_status_page.set_icon_name('document-properties-symbolic')
         self.pdf_status_page.set_title(_('No Preview Available'))
@@ -480,8 +471,8 @@ class PreviewPanelView(Gtk.Box):
     def show_mode_status(self, mode):
         '''显示当前模式对应的空状态页（PDF / 片段）。
 
-        help 与 diff 各有自己的状态视图（帮助面板 / DiffEmptyView），
-        不在本 stack 里；这里按 mode 兜底到 PDF，避免切模式时留在错误页。'''
+        diff 有自己的状态视图（DiffEmptyView），不在本 stack 里；这里按
+        mode 兜底到 PDF，避免切模式时留在错误页。'''
         name = 'snippet_status' if mode == 'snippet' else 'pdf_status'
         self.stack.set_visible_child_name(name)
 

@@ -343,9 +343,7 @@ class SnippetCommandOpensPreviewTest(unittest.TestCase):
         calls = []
         workspace = types.SimpleNamespace(
             show_preview=preference_visible,
-            show_help=False,
-            set_show_preview_or_help=lambda show, help: calls.append(
-                ('show', show, help)))
+            set_show_preview=lambda show: calls.append(('show', show)))
         presenter = types.SimpleNamespace(
             toggle_mode=lambda: calls.append(('toggle',)),
             set_mode=lambda mode: calls.append(('set_mode', mode)))
@@ -363,19 +361,19 @@ class SnippetCommandOpensPreviewTest(unittest.TestCase):
     def test_visible_preview_keeps_toggle_semantics(self):
         actions, calls = self.make_actions(True, True)
         self.toggle(actions)
-        self.assertEqual(calls, [('show', True, False), ('toggle',)])
+        self.assertEqual(calls, [('show', True), ('toggle',)])
 
     def test_hidden_preview_opens_directly_in_snippet_mode(self):
         actions, calls = self.make_actions(False, False)
         self.toggle(actions)
-        self.assertEqual(calls, [('show', True, False),
+        self.assertEqual(calls, [('show', True),
                                  ('set_mode', 'snippet')])
 
     def test_auto_collapsed_preview_opens_in_snippet_mode(self):
         # 偏好仍为 True，但未编译文档曾把面板自动收起。
         actions, calls = self.make_actions(True, False)
         self.toggle(actions)
-        self.assertEqual(calls, [('show', True, False),
+        self.assertEqual(calls, [('show', True),
                                  ('set_mode', 'snippet')])
 
 

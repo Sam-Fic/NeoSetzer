@@ -31,17 +31,13 @@ class WorkspaceController(object):
         self.main_window = ServiceLocator.get_main_window()
 
         self._syncing_toggles = False
-        # 「上次开启的面板」记忆，供按钮从关闭状态点亮时恢复：
-        # (show_preview, show_help) 布尔元组。
-        self._last_preview_help = (True, False)
 
         self.main_window.headerbar.sidebar_toggle.connect('toggled', self.on_sidebar_toggle_toggled)
-        self.main_window.headerbar.preview_help_toggle.connect('toggled', self.on_preview_help_toggle_toggled)
-        # 窄窗抽屉返回按钮（预览/帮助工具栏行首）：与标题栏对应开关的关闭
-        # 路径共用同一套状态回写。左栏不设返回按钮——窄窗抽屉本身已限宽，
+        self.main_window.headerbar.preview_toggle.connect('toggled', self.on_preview_toggle_toggled)
+        # 窄窗抽屉返回按钮（预览工具栏行首）：与标题栏开关的关闭路径共用
+        # 同一套状态回写。左栏不设返回按钮——窄窗抽屉本身已限宽，
         # 点击抽屉外即可收起（见 workspace_viewgtk 的 breakpoint setter）。
-        self.main_window.preview_back_button.connect('clicked', self.on_preview_help_back_clicked)
-        self.main_window.help_back_button.connect('clicked', self.on_preview_help_back_clicked)
+        self.main_window.preview_back_button.connect('clicked', self.on_preview_back_clicked)
         # 左栏各页是在 Sidebar 构造时才加进 stack 的；create_widgets 里排的
         # 首个测量 idle 可能早于页面就位而测到 0。这里再排一次，保证窄窗
         # 折叠阈值（三栏最小宽之和）用的是真实工具栏宽度。
@@ -181,58 +177,38 @@ class WorkspaceController(object):
         finally:
             toggle_button._setzer_syncing = False
 
-    def on_preview_help_back_clicked(self, button):
-        '''窄窗抽屉返回：收起右栏（预览/帮助）。'''
-        self.hide_preview_help()
+    def on_preview_back_clicked(self, button):
+        '''窄窗抽屉返回：收起右栏预览。'''
+        self.hide_preview()
 
-    def hide_preview_help(self):
-        '''收起右栏并记忆本次面板：所有关闭入口共用同一语义。
+    def hide_preview(self):
+        '''收起右栏预览。所有关闭入口共用同一语义：
 
-        入口包括标题栏 toggle、抽屉返回按钮、F1/Help 菜单与窄窗单击。
-        记录面板是「再次打开时恢复上次预览/帮助页」的来源；走同一入口
-        才不会因返回按钮/快捷键绕过记忆而让下次打开退回默认预览。
+        入口包括标题栏 toggle、抽屉返回按钮与窄窗单击。右栏只有预览，
+        不再需要「记住上次显示的是预览还是帮助」。
         '''
-        if self.workspace.show_help:
-            self._last_preview_help = (False, True)
-        elif self.workspace.show_preview:
-            self._last_preview_help = (True, False)
-        self.workspace.set_show_preview_or_help(False, False)
+        self.workspace.set_show_preview(False)
 
-    def on_preview_help_toggle_toggled(self, toggle_button, parameter=None):
+    def on_preview_toggle_toggled(self, toggle_button, parameter=None):
         # 程序化状态同步（presenter._sync_preview_toggle）也会触发 toggled：
-        # 跳过，避免按同步后的按钮状态回写 show_preview/show_help。
+        # 跳过，避免按同步后的按钮状态回写 show_preview。
         if getattr(toggle_button, '_setzer_syncing', False):
             return
         split = self.main_window.preview_split
         if split.get_collapsed():
-            self._toggle_narrow_preview_help(split, toggle_button)
+            self._toggle_narrow_preview(split, toggle_button)
             return
-        show = toggle_button.get_active()
-        if self.workspace.is_preview_popped_out():
-            # 预览已弹出独立窗口：toggle 控制 help 开关（侧栏只显示帮助）。
-            # show_preview 在 popped_out 时被忽略，故 toggle 直接操作 show_help。
-            self.workspace.set_show_preview_or_help(False, show)
-            return
-        if show:
-            if not self.workspace.show_preview and not self.workspace.show_help:
-                self.workspace.set_show_preview_or_help(*self._last_preview_help)
-            else:
-                self.workspace.set_show_preview_or_help(self.workspace.show_preview, self.workspace.show_help)
+        if toggle_button.get_active():
+            # 该入口无条件通知观察者（suppress_unbuilt=False 强制展开），
+            # 即使偏好已是「开」也能重新打开被无 PDF 抑制收起的侧栏。
+            self.workspace.set_show_preview(True)
         else:
-            self.hide_preview_help()
+            self.hide_preview()
 
-    def _toggle_narrow_preview_help(self, split, toggle_button):
+    def _toggle_narrow_preview(self, split, toggle_button):
         '''窄窗抽屉右侧栏：按钮是一次性动作，开/关抽屉但不保留按下态。'''
         if split.get_show_sidebar():
-            self.hide_preview_help()
+            self.hide_preview()
         else:
-            if self.workspace.is_preview_popped_out():
-                target = (False, True)
-            else:
-                target = (self.workspace.show_preview, self.workspace.show_help)
-                if not target[0] and not target[1]:
-                    target = self._last_preview_help
-            # 该入口无条件通知观察者（suppress_unbuilt=False 强制展开），
-            # 即使偏好已是「开」也能重新打开被外部点击收起的抽屉。
-            self.workspace.set_show_preview_or_help(*target)
+            self.workspace.set_show_preview(True)
         self._reset_toggle_active(toggle_button)

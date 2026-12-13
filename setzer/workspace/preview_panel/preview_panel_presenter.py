@@ -51,8 +51,6 @@ class PreviewPanelPresenter(object):
         # 踢回 pdf，而随后本方法又落到 diff 空状态页，就会出现"档位是
         # pdf、主区域却是 compare 空状态"的错位。
         self._entering_diff = False
-        # 帮助面板分段控件由 _sync_help_switch 回写时的抑制标志。
-        self._syncing_help_switch = False
 
         # Diff 档内部的第二层切换：全量（基线→当前）或已接受态临时预览。
         # 临时预览是快照，离开 Diff 档/切换文档时回到 full。
@@ -101,15 +99,11 @@ class PreviewPanelPresenter(object):
 
         # 帮助面板工具栏的分段控件（与预览工具栏相同的三档）：点 pdf/snippet
         # 档切回预览（并顺带设好预览内部模式），help 档保持现状。
-        self.main_window.help_panel.mode_switch.connect(
-            'notify::active', self._on_help_switch_changed)
 
         # 反向挂到 view，便于其它地方（如 workspace_presenter 切换同步）
         # 通过 main_window.preview_panel.presenter 访问。
         self.view.presenter = self
 
-        # 按实际显示的面板同步一次分段控件（图标档始终展示"目标面板"）。
-        self._sync_switch_icons()
         self._sync_mode_switch()
         self._sync_mode_action_state()
         self.update_label()
@@ -186,9 +180,6 @@ class PreviewPanelPresenter(object):
         # 收回后恢复可见。update_buttons 也会顺带刷新按钮敏感状态。
         self.view.detach_button.set_visible(
             not popped_out and not self._is_presentation_active())
-        # 弹出时禁用分段控件的 help 档（侧栏只显示 help，"切到帮助"无意义）
-        # 并隐藏帮助面板的 switch 按钮；收回后恢复。
-        self._sync_pop_state()
         self.update_buttons()
 
     def _preview_target(self):
@@ -453,7 +444,7 @@ class PreviewPanelPresenter(object):
         # 布局分配期间操作 OverlaySplitView。
         workspace_presenter = getattr(self.workspace, 'presenter', None)
         if workspace_presenter is not None:
-            GLib.idle_add(workspace_presenter.update_preview_help_visibility, False)
+            GLib.idle_add(workspace_presenter.update_preview_visibility, False)
 
     # ---------- 模式（整篇 PDF / TikZ 片段图） ----------
 
@@ -1186,9 +1177,9 @@ class PreviewPanelPresenter(object):
             self._sync_mode_switch()
             return
         if name == 'help':
-            # help 档：整个右侧边栏切到帮助面板（合并的原 switch to help）。
+            # 历史遗留档位名（旧版把帮助塞在第四档）：现在的分组控件里不该
+            # 再有它，收到就把档位拨回当前模式，避免停在全灭状态。
             self._sync_mode_switch()
-            self.workspace.set_show_preview_or_help(False, True)
             return
         self.set_mode(name)
 
@@ -1484,7 +1475,6 @@ class PreviewPanelPresenter(object):
                 not self.workspace.is_preview_popped_out() and not presenting)
             self.view.presentation_button.set_visible(False)
             self.view.presentation_button.set_sensitive(False)
-            self._sync_pop_state()
             self._sync_presentation_state(presenting)
             return
         # 片段模式下整篇 PDF 专属的操作（页码、放大镜、区域选择）一并隐藏，
@@ -1511,8 +1501,6 @@ class PreviewPanelPresenter(object):
         self.view.presentation_button.set_visible(not snippet_mode or presenting)
         self.view.presentation_button.set_sensitive(presentable or presenting)
         self._sync_diff_navigator()
-        # 同步分段控件 help 档与帮助面板 switch 按钮的弹出态可见性。
-        self._sync_pop_state()
 
         if snippet_mode:
             # 有帧才谈得上缩放；上下限由视图钳制并弹 toast 提示。
@@ -1580,7 +1568,7 @@ class PreviewPanelPresenter(object):
         # 独立窗口的系统全屏仍保留 PDF / 片段 / Diff 等可用模式。
         main_checker = getattr(self.workspace, 'is_preview_presentation', None)
         main_presenting = bool(main_checker()) if callable(main_checker) else False
-        # 主窗口演示中只剩 PDF：切到片段/Diff/Help 的档位没有意义。
+        # 主窗口演示中只剩 PDF：切到片段/Diff 的档位没有意义。
         # detach 也不能与演示并存；独立窗口里它本就因 popped_out 隐藏。
         self.view.mode_switch.set_visible(not main_presenting)
         self.view.detach_button.set_visible(
@@ -1625,80 +1613,6 @@ class PreviewPanelPresenter(object):
         # 已处于 fit_to_width 时模式未变、不发 zoom_mode_changed，而 ToggleButton
         # 的 clicked 默认处理已把 active 翻成 False，故此处无条件回写一次。
         self._sync_fit_width_button()
-
-    def _sync_switch_icons(self):
-        '''按当前显示的面板，同步两侧的分段控件与帮助面板 switch 档。
-
-        - 预览在侧栏显示时：预览工具栏 group 停在当前模式档（pdf/snippet），
-          help 档可用；帮助面板 group 同步亮同一模式档（此时它不在屏幕上，
-          只是为了切回时状态正确）。
-        - 帮助面板在侧栏显示时：两个 group 的 help 档亮起；预览 group 的
-          help 档禁用（点击无意义——已在 Help）；帮助面板 group 全档可用，
-          点 pdf/snippet 即切回预览。
-        '''
-        visible_name = self.main_window.preview_help_stack.get_visible_child_name()
-        showing_help = visible_name != 'preview'
-        self._sync_help_switch(showing_help)
-        self._sync_pop_state()
-
-    def _sync_help_switch(self, showing_help):
-        '''同步帮助面板的分段控件：帮助面板显示时亮 help 档，否则亮当前
-        预览模式档。set_active_name 触发的 notify 回调由 _syncing_help_switch
-        压掉，不会反向触发切换。
-
-        按 name 定位（与预览那组一致）：帮助面板这组与预览组一样有四档
-        （pdf / snippet / diff / help），diff 档直接亮起，不再归到 pdf 档。'''
-        self._syncing_help_switch = True
-        try:
-            help_panel = self.main_window.help_panel
-            if showing_help:
-                name = 'help'
-            elif self.mode == 'diff':
-                name = 'diff'
-            elif self.mode == 'snippet':
-                name = 'snippet'
-            else:
-                name = 'pdf'
-            help_panel.mode_switch.set_active_name(name)
-            # 与预览侧同源：文档不支持 diff 时置灰。
-            help_panel.set_diff_toggle_state(
-                self._diff_document_supported(
-                    self._target_document() or self.document))
-        finally:
-            self._syncing_help_switch = False
-
-    def _on_help_switch_changed(self, group, parameter):
-        '''帮助面板分段控件的档位变化。
-
-        help 档：已在此面板，同步回亮即可。pdf/snippet/diff 档：把整个右侧
-        边栏切回预览，并设好预览内部模式。若这次变化是 _sync_help_switch
-        自己写出的（_syncing_help_switch），直接忽略。'''
-        if self._syncing_help_switch:
-            return
-        name = group.get_active_name()
-        if name is None or name == 'help':
-            # 全灭兜底（get_active_name 无选中返回 None）与 help 档同一处理：
-            # 拨回 help 档，恒有一档亮着。
-            self._sync_help_switch(True)
-            return
-        # 切回预览并选中对应内部模式；set_mode 内部会 _sync_mode_switch。
-        if name == 'diff':
-            self.set_mode('diff')
-        elif name == 'pdf':
-            self.set_mode('pdf')
-        else:
-            self.set_mode('snippet')
-        self.workspace.set_show_preview_or_help(True, False)
-
-    def _sync_pop_state(self):
-        '''预览弹出/收回后的两个分段控件同步。
-
-        弹出时：预览 group 的 help 档禁用（侧栏只显示 help，"切到帮助"
-        无意义），帮助面板 group 整体禁用（侧栏上根本没有帮助面板，无面板
-        可切）。收回时恢复。'''
-        popped_out = self.workspace.is_preview_popped_out()
-        self.view.help_toggle.set_enabled(not popped_out)
-        self.main_window.help_panel.mode_switch.set_sensitive(not popped_out)
 
     def _attach_target_bar(self, preview_view):
         # Typst 的 Web 预览没有 PDF 目标栏（目标始终是当前文档）。

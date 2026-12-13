@@ -125,7 +125,7 @@ class WorkspacePresenter(object):
         # 激活时才建工具链）：latex_toolchain_ready 时补连 build_state。
         self.workspace.connect('latex_toolchain_ready', self.on_latex_toolchain_ready)
         self.workspace.connect('set_show_symbols_or_document_structure', self.on_set_show_symbols_or_document_structure)
-        self.workspace.connect('set_show_preview_or_help', self.on_set_show_preview_or_help)
+        self.workspace.connect('set_show_preview', self.on_set_show_preview)
         self.workspace.connect('build_log_state_change', self.on_build_log_state_change)
         self.settings.connect('settings_changed', self.on_settings_changed)
 
@@ -234,7 +234,7 @@ class WorkspacePresenter(object):
         # 编译成功后重新评估预览侧栏显隐。用 idle 延迟到当前 build_state
         # 通知链完成之后，避免在 build 回调中同步操作 OverlaySplitView。
         if message == 'success':
-            GLib.idle_add(self.update_preview_help_visibility)
+            GLib.idle_add(self.update_preview_visibility)
 
     def on_document_removed(self, workspace, document):
         # 文档已从 workspace 移除。这里只做 UI 清理 + 关闭 adw 的 page。
@@ -384,7 +384,7 @@ class WorkspacePresenter(object):
             GLib.idle_add(self._deferred_focus)
         self.update_sidebar_visibility(False)
         self.refresh_build_log_if_open()
-        self.update_preview_help_visibility(False)
+        self.update_preview_visibility(False)
         # 首次激活完成后隐藏 loading spinner
         self.main_window.hide_loading_spinner()
         return False
@@ -407,7 +407,7 @@ class WorkspacePresenter(object):
             if target is None or not target.is_latex_document():
                 self.workspace.set_preview_presentation(False)
         self.apply_build_log_state()
-        self.update_preview_help_visibility(False)
+        self.update_preview_visibility(False)
 
     def on_new_inactive_document(self, workspace, document):
         if document.is_latex_document():
@@ -440,37 +440,17 @@ class WorkspacePresenter(object):
         if not self._restoring_pane_state:
             self.update_sidebar_visibility(allow_collapsed=True)
 
-    def on_set_show_preview_or_help(self, workspace):
-        show_preview = self.workspace.show_preview
-        # 预览已弹出独立窗口时，侧栏只显示帮助（无 status page）。
-        # show_preview 被忽略——预览在独立窗口，侧栏仅保留 help。
-        if self.workspace.is_preview_popped_out():
-            show_preview = False
-
-        if show_preview:
-            self.main_window.preview_help_stack.set_visible_child_name('preview')
-            self.focus_active_document()
-        elif self.workspace.show_help:
-            self.main_window.preview_help_stack.set_visible_child_name('help')
-            # HelpPanelView 用 content / search_content_box 两个互斥容器（非 Stack），
-            # 搜索页可见时清空搜索框并聚焦。
-            if self.main_window.help_panel.search_content_box.get_visible():
-                self.main_window.help_panel.search_entry.set_text('')
-                self.main_window.help_panel.search_entry.grab_focus()
-            else:
-                self.focus_active_document()
-        else:
-            self.focus_active_document()
-        # 所有切换路径（按钮 / 快捷键 / 状态恢复）都收口于此，
-        # 顺手同步两个 switch 按钮的图标，确保始终展示"目标面板"图标，
-        # 不依赖任何私有状态布尔。
-        self.main_window.preview_panel.presenter._sync_switch_icons()
-        # 用户手动切换预览/帮助：即使文档从未编译也展开（显示 "No preview
+    def on_set_show_preview(self, workspace):
+        # 右栏只有预览一页，不存在"切到哪一页"的问题；帮助有自己的窗口。
+        # 预览已弹出独立窗口时右栏没有内容可显示：_preview_should_show 内部
+        # 按 popped_out 一律按关闭处理，这里不再另算一份局部状态。
+        self.focus_active_document()
+        # 用户手动开关预览：即使文档从未编译也展开（显示 "No preview
         # available" 占位，提示用户点编译按钮）。suppress_unbuilt=False 跳过
         # 「从未编译则抑制」的自动展开逻辑。窄窗快照恢复期间由
         # _leave_narrow_mode_if_expanded 统一按正常语义同步。
         if not self._restoring_pane_state:
-            self.update_preview_help_visibility(suppress_unbuilt=False)
+            self.update_preview_visibility(suppress_unbuilt=False)
 
     def on_build_log_state_change(self, workspace, parameter):
         self.apply_build_log_state()
@@ -528,8 +508,7 @@ class WorkspacePresenter(object):
         presenter = getattr(panel, 'presenter', None)
         return presenter is not None and presenter.get_mode() == 'snippet'
 
-    def _preview_help_should_show(self, show_preview, show_help,
-                                  suppress_unbuilt=True):
+    def _preview_should_show(self, show_preview, suppress_unbuilt=True):
         '''按显隐偏好与文档状态计算右栏是否应该显示。
 
         `suppress_unbuilt` 为 False 时用于用户手动打开预览（即使从未编译
@@ -537,19 +516,18 @@ class WorkspacePresenter(object):
         '''
         target_doc = self.workspace.get_preview_target_document()
         if self.workspace.is_preview_popped_out():
-            # 预览已 detach 到独立窗口：侧栏只显示帮助（无 status page、无 switch button）。
-            # show_preview 不再算展开理由——预览在独立窗口，侧栏仅保留 help。
-            # pop_out 时已将 show_preview 置 False（自动收起一次），用户可开关 help 来展开侧栏。
-            return bool(show_help and target_doc is not None)
-        visible = bool((show_preview or show_help) and target_doc is not None)
+            # 预览已 detach 到独立窗口：右栏没有可显示的内容。
+            # pop_out 时已把 show_preview 置 False 并收起侧栏。
+            return False
+        visible = bool(show_preview and target_doc is not None)
         # 新建/从未编译过的文档没有 PDF，预览侧栏只会显示空白占位（"No preview
         # available"）。自动展开（文档激活时）默认抑制，避免无意义地占据屏幕空间。
         # 一旦文档首次编译成功（document_has_been_built=True）或重新打开时磁盘上
         # 已有 PDF（poppler_document 非 None），恢复正常显隐
         # （on_build_state 在编译成功后回调本方法重新评估）。
         # 用户手动点预览按钮时传 suppress_unbuilt=False，始终展开（显示占位提示
-        # 用户去编译）。help 侧栏与编译无关，始终尊重用户设置，不受此抑制影响。
-        if (suppress_unbuilt and visible and show_preview and not show_help
+        # 用户去编译）。
+        if (suppress_unbuilt and visible
                 and not self._preview_panel_shows_snippet()):
             # target_doc 可能是未挂接工具链的根文档（会话恢复后从未激活）：
             # 无 build_system / preview 视同「从未编译且无 PDF」，抑制自动展开。
@@ -561,30 +539,28 @@ class WorkspacePresenter(object):
                 return False
         return visible
 
-    def update_preview_help_visibility(self, animate=True, suppress_unbuilt=True):
-        show_preview = self.workspace.show_preview
-        show_help = self.workspace.show_help
-        preview_help_visible = self._preview_help_should_show(
-            show_preview, show_help, suppress_unbuilt)
+    def update_preview_visibility(self, animate=True, suppress_unbuilt=True):
+        preview_visible = self._preview_should_show(
+            self.workspace.show_preview, suppress_unbuilt)
         # preview_split 为 Adw.OverlaySplitView，set_show_sidebar() 自带滑入/滑出动画
-        # （与 sidebar_split 一致），故 toggle preview / help 有滑入动画。
-        animation_prefs.set_show_sidebar(self.main_window.preview_split, preview_help_visible)
+        # （与 sidebar_split 一致），故 toggle preview 有滑入动画。
+        animation_prefs.set_show_sidebar(self.main_window.preview_split, preview_visible)
         # 按钮无条件跟随面板真实状态：无 PDF 自动收起时按钮也要取消高亮，
         # 否则出现「面板已收起、按钮仍按下」的错位。
-        self._sync_preview_toggle(preview_help_visible)
+        self._sync_preview_toggle(preview_visible)
 
     def _sync_preview_toggle(self, active):
         '''把预览按钮高亮同步为面板实际状态（程序化同步，非用户操作）。
 
         set_active 会同步触发 'toggled'；打标让控制器回调跳过，避免它按
-        同步后的状态回写 workspace.show_preview/show_help（例如无 PDF 自动
-        收起时把用户的「预览开启」记忆错误清掉，切回已编译文档后预览就
-        不会自动恢复）。
+        同步后的状态回写 workspace.show_preview（例如无 PDF 自动收起时
+        把用户的「预览开启」记忆错误清掉，切回已编译文档后预览就不会
+        自动恢复）。
         '''
         # 窄窗折叠时右栏是覆盖式抽屉：按钮等效单击动作，不保留按下态。
         if self.main_window.preview_split.get_collapsed():
             active = False
-        toggle = self.main_window.headerbar.preview_help_toggle
+        toggle = self.main_window.headerbar.preview_toggle
         if toggle.get_active() == active:
             return
         toggle._setzer_syncing = True
@@ -633,8 +609,8 @@ class WorkspacePresenter(object):
         snapshot = self._pre_narrow_state
         if snapshot is None:
             return
-        show_preview, show_help = snapshot
-        if not self._preview_help_should_show(show_preview, show_help):
+        show_preview = snapshot
+        if not self._preview_should_show(show_preview):
             animation_prefs.set_show_sidebar_immediately(
                 self.main_window.preview_split, False)
 
@@ -704,8 +680,7 @@ class WorkspacePresenter(object):
         '''
         if self._pre_narrow_state is not None:
             return
-        self._pre_narrow_state = (bool(self.workspace.show_preview),
-                                  bool(self.workspace.show_help))
+        self._pre_narrow_state = bool(self.workspace.show_preview)
         self.workspace.set_pane_state_transient(True, side='preview')
 
     def _leave_narrow_mode_if_expanded(self):
@@ -717,24 +692,24 @@ class WorkspacePresenter(object):
         if self.main_window.preview_split.get_collapsed():
             return False
         if self.workspace.is_preview_presentation():
-            # 整窗演示期间不改分栏显隐（set_show_preview_or_help 会退出
+            # 整窗演示期间不改分栏显隐（set_show_preview 会退出
             # 演示）；保持快照，等演示结束后再补恢复。
             return False
         snapshot = self._pre_narrow_state
         if snapshot is None:
             return False
         self._pre_narrow_state = None
-        show_preview, show_help = snapshot
+        show_preview = snapshot
         # 快照恢复期间抑制 set_show_* 的即时显隐，末尾统一按正常语义同步，
         # 避免「手动展开（suppress_unbuilt=False）」与「未编译自动收起」
         # 两套动画在一次恢复里来回播放。
         self._restoring_pane_state = True
         try:
-            self.workspace.set_show_preview_or_help(show_preview, show_help)
+            self.workspace.set_show_preview(show_preview)
         finally:
             self._restoring_pane_state = False
             self.workspace.set_pane_state_transient(False, side='preview')
-        self.update_preview_help_visibility()
+        self.update_preview_visibility()
         return False
 
     def focus_active_document(self):
@@ -765,8 +740,6 @@ class WorkspacePresenter(object):
         if presenter is not None:
             presenter.set_preview_document()
             presenter.update_buttons()
-            presenter._sync_switch_icons()
-            presenter._sync_pop_state()
         self._refresh_preview_chrome()
         fade_in = getattr(self.main_window,
                           'fade_in_preview_presentation', None)
@@ -805,11 +778,9 @@ class WorkspacePresenter(object):
         presenter = getattr(panel, 'presenter', None)
         if presenter is not None:
             presenter.update_buttons()
-            presenter._sync_switch_icons()
-            presenter._sync_pop_state()
         self._refresh_preview_chrome()
-        # 面板回到 stack 后按进入前的 show_preview/show_help 恢复侧栏。
-        self.update_preview_help_visibility()
+        # 面板回到右栏后按进入前的 show_preview 恢复侧栏。
+        self.update_preview_visibility()
         # 若窄窗展开时正在演示，快照恢复被推迟到这里（窗口已展开才有动作）。
         if self._pre_narrow_state is not None:
             GLib.idle_add(self._leave_narrow_mode_if_expanded)
@@ -934,8 +905,9 @@ class WorkspacePresenter(object):
         show_sidebar = (active_document is not None
                         and active_document.is_buildable_document()
                         and sidebar_visible_for_latex_docs)
-        preview_help_visible_for_latex_docs = self.workspace.show_preview or self.workspace.show_help
-        show_preview_help = self.workspace.get_root_or_active_buildable_document() and preview_help_visible_for_latex_docs
+        # 右栏只有预览：有没有 buildable 文档决定它能否显示。
+        show_preview_panel = (self.workspace.get_root_or_active_buildable_document()
+                              and self.workspace.show_preview)
 
         sidebar_fraction = self.workspace.settings.get_value('window_state', 'sidebar_width_fraction')
         preview_fraction = self.workspace.settings.get_value('window_state', 'preview_width_fraction')
@@ -963,14 +935,11 @@ class WorkspacePresenter(object):
         elif self.workspace.show_ai_agent: self.main_window.sidebar.set_visible_child_name('ai_agent')
         elif self.workspace.show_git: self.main_window.sidebar.set_visible_child_name('git')
 
-        if self.workspace.show_preview: self.main_window.preview_help_stack.set_visible_child_name('preview')
-        elif self.workspace.show_help: self.main_window.preview_help_stack.set_visible_child_name('help')
-
         # 初始显隐（首次无动画）：面板三态由 workspace 持久化状态决定。
         self.apply_build_log_state(animate=False)
         animation_prefs.set_show_sidebar_immediately(
             self.main_window.sidebar_split, show_sidebar)
-        self.main_window.preview_split.set_show_sidebar(show_preview_help)
+        self.main_window.preview_split.set_show_sidebar(show_preview_panel)
 
         # fraction 变更（偏好设置滑杆或边缘拖动）实时持久化到 settings
         # （仅更新内存 dict，pickle 在关闭及延迟保存时落盘）。
@@ -980,7 +949,7 @@ class WorkspacePresenter(object):
         self._sync_sidebar_toggle(
             self.workspace.show_symbols or self.workspace.show_document_structure
             or self.workspace.show_ai_agent or self.workspace.show_git)
-        self._sync_preview_toggle(self.workspace.show_preview or self.workspace.show_help)
+        self._sync_preview_toggle(self.workspace.show_preview)
 
     def on_sidebar_width_changed(self, split, pspec):
         # 去抖：拖动期间仅缓存最新值，idle 时一次性 set_value。

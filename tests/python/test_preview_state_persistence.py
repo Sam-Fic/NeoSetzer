@@ -197,9 +197,8 @@ class TestPreviewStateWrites(unittest.TestCase):
         fake = Mock()
         fake.preview_popped_out = True
         fake._pane_state_transient = {'sidebar': False, 'preview': False}
-        # 自动收栏与弹出期间的 help 切换都是临时状态，pop_in 会按快照恢复。
-        for item in ('show_preview', 'show_help'):
-            self.persist_pane(fake, item, False)
+        # 弹出期间的自动收栏是临时状态，pop_in 会按快照恢复。
+        self.persist_pane(fake, 'show_preview', False)
         fake.settings.set_value.assert_not_called()
 
     def test_embedded_show_preview_is_persisted(self):

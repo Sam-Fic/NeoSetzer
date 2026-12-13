@@ -9,20 +9,23 @@
 #
 # This program is distributed in the hope that it will be useful,
 # but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 # GNU General Public License for more details.
 #
 # You should have received a copy of the GNU General Public License
-# along with this program. If not, see <http://www.gnu.org/licenses/>
+# along with this program.  If not, see <http://www.gnu.org/licenses/>
 
 '''全窗口 PDF 预览演示的面板 reparent 契约。
 
-面板带父控件时 Gtk.Box.append / Gtk.Stack.add_named 只会警告并静默丢弃，
-演示层就会整片空白。本测试锁住：
-- show_preview_presentation 把面板从 stack 移入演示层，并禁用被遮住的
-  mode_stack；
-- hide_preview_presentation 把面板送回 stack，恢复进入前的可见页；
+面板带父控件时 Gtk.Box.append / Gtk.Overlay.set_child 的同类调用会先要求
+摘链，否则只会警告并静默丢弃，演示层就会整片空白。本测试锁住：
+- show_preview_presentation 把面板从右栏 overlay 移入演示层，腾空 overlay，
+  并禁用被遮住的 mode_stack；
+- hide_preview_presentation 把面板挂回 overlay，恢复层次；
 - 退出后可再次进入（父控件清理干净）。
+
+右栏现在只承载预览一个面板（帮助已移出为独立窗口），所以这里不再有
+stack 页记忆：退出只需把面板放回 overlay 的 child 位置。
 
 不构造 MainWindow：方法只依赖几个 widget 属性，用 SimpleNamespace 承载
 即可；GTK 无 display 时整体跳过。
@@ -61,22 +64,18 @@ if gtk_ready:
 class PreviewPresentationReparentTest(unittest.TestCase):
 
     def setUp(self):
-        self.stack = Gtk.Stack()
+        self.overlay = Gtk.Overlay()
         self.panel = Gtk.Box()
-        self.help_panel = Gtk.Box()
-        self.stack.add_named(self.panel, 'preview')
-        self.stack.add_named(self.help_panel, 'help')
-        self.stack.set_visible_child_name('preview')
+        self.overlay.set_child(self.panel)
 
         self.surface = Gtk.Box()
         self.surface.set_visible(False)
         self.mode_stack = Gtk.Box()
         self.host = types.SimpleNamespace(
-            preview_help_stack=self.stack,
+            preview_sidebar_overlay=self.overlay,
             preview_presentation_surface=self.surface,
             preview_panel=self.panel,
             mode_stack=self.mode_stack,
-            _presentation_stack_page='preview',
             _presentation_exit_fading=False,
         )
         self.addCleanup(self._cancel_fades)
@@ -96,17 +95,16 @@ class PreviewPresentationReparentTest(unittest.TestCase):
         # 普通进入：surface 从 0 淡入，面板本身保持不透明。
         self.assertEqual(self.surface.get_opacity(), 0.0)
         self.assertEqual(self.panel.get_opacity(), 1.0)
-        # stack 只留下 help 页
-        self.assertIs(self.stack.get_first_child(), self.help_panel)
+        # 右栏 overlay 被腾空，不会留着半挂的面板。
+        self.assertIsNone(self.overlay.get_child())
 
-    def test_exit_restores_stack_and_previous_page(self):
-        self.stack.set_visible_child_name('help')
+    def test_exit_restores_panel_into_overlay(self):
         MainWindow.show_preview_presentation(self.host, self.panel)
         returned = MainWindow.hide_preview_presentation(self.host)
 
         self.assertIs(returned, self.panel)
-        self.assertIs(self.panel.get_parent(), self.stack)
-        self.assertEqual(self.stack.get_visible_child_name(), 'help')
+        self.assertIs(self.panel.get_parent(), self.overlay)
+        self.assertIs(self.overlay.get_child(), self.panel)
         self.assertFalse(self.surface.get_visible())
         self.assertEqual(self.surface.get_opacity(), 1.0)
         self.assertEqual(self.panel.get_opacity(), 1.0)
@@ -118,12 +116,11 @@ class PreviewPresentationReparentTest(unittest.TestCase):
         MainWindow.show_preview_presentation(self.host, self.panel)
 
         self.assertIs(self.panel.get_parent(), self.surface)
+        self.assertIsNone(self.overlay.get_child())
         self.assertTrue(self.surface.get_visible())
 
-    def test_resume_during_exit_fade_keeps_panel_and_stack_page(self):
-        # 正常进入后 stack 的可见页变成 help（preview 被移走）。
+    def test_resume_during_exit_fade_keeps_panel_and_fade_mode(self):
         MainWindow.show_preview_presentation(self.host, self.panel)
-        self.stack.set_visible_child_name('help')
         # 模拟退出淡出进行中：surface 已不透明，面板半透明。
         self.host._presentation_exit_fading = True
         self.surface.set_opacity(1.0)
@@ -131,8 +128,8 @@ class PreviewPresentationReparentTest(unittest.TestCase):
 
         MainWindow.show_preview_presentation(self.host, self.panel)
 
-        # 不能把 help 记成「进入前的页」，也不能重置面板 opacity。
-        self.assertEqual(self.host._presentation_stack_page, 'preview')
+        # 不能被记成「普通进入」（那会把 surface 从 0 重新淡入），
+        # 也不能重置面板 opacity。
         self.assertFalse(self.host._presentation_enter_fades_surface)
         self.assertAlmostEqual(self.panel.get_opacity(), 0.5, places=2)
         self.assertIs(self.panel.get_parent(), self.surface)

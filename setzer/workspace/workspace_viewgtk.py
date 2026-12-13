@@ -24,12 +24,11 @@ from gi.repository import Adw, Gtk, GLib, Gio, Gdk
 import os
 
 from setzer.app.service_locator import ServiceLocator
-from setzer.helpers import animation_prefs, build_info
+from setzer.helpers import animation_prefs, build_info, gtk_containers
 
 import setzer.workspace.headerbar.headerbar_viewgtk as headerbar_view
 import setzer.workspace.shortcutsbar.shortcutsbar_viewgtk as shortcutsbar_view
 import setzer.workspace.preview_panel.preview_panel_viewgtk as preview_panel_view
-import setzer.workspace.help_panel.help_panel_viewgtk as help_panel_view
 import setzer.workspace.sidebar.sidebar_viewgtk as sidebar_view
 import setzer.workspace.welcome_screen.welcome_screen_viewgtk as welcome_screen_view
 import setzer.workspace.build_log.build_log_placement as build_log_placement
@@ -219,34 +218,24 @@ class MainWindow(Adw.ApplicationWindow):
 
         # Build Log 面板的编辑器宿主不再是列级控件：每个 DocumentView 在
         # 自己的 .editor-card 内部提供一个 AdwBottomSheet，placement 随活动
-        # 文档切换搬运同一个面板（右栏可见时改用预览列 / 帮助列宿主）。
+        # 文档切换搬运同一个面板（右栏可见时改用预览列宿主）。
         self.preview_panel = preview_panel_view.PreviewPanelView()
-
-        self.help_panel = help_panel_view.HelpPanelView()
 
         self.sidebar = sidebar_view.Sidebar()
 
         self.preview_paned_overlay = Gtk.Overlay()
-        self.preview_help_stack = Gtk.Stack()
-        # Pass-12: 预览/帮助侧栏不再覆盖标题栏区域——headerbar 已移到
-        # document_stack_overlay 上，侧栏顶部有自己的 .sidebar-toolbar 工具栏。
-        # 侧栏整体（含工具栏）与左侧栏行为一致：占自己的空间，不被标题栏覆盖。
-        self.preview_help_stack.add_named(self.preview_panel, 'preview')
-        self.preview_help_stack.add_named(self.help_panel, 'help')
-        # PDF 预览弹出为独立窗口后，preview_panel 从 stack 移除，侧栏只保留
-        # help 页面（无 status page、无 switch button）。pop_out 时 stack 切到
-        # 'help'；pop_in 时 re-add preview_panel 回 'preview'。
-        # 预览↔帮助瞬时切页，不加过渡：两页工具栏末尾各有一组窗口按钮，整页
-        # 交叉淡化会让旧按钮先消失、新按钮再随新页淡入，看起来闪一下。侧栏
-        # 整体的滑入/滑出仍由 Adw.OverlaySplitView 的 set_show_sidebar() 提供。
 
-        # preview_split: 横向 Adw.OverlaySplitView（预览/帮助在右 = sidebar）。
+        # preview_split: 横向 Adw.OverlaySplitView（PDF 预览在右 = sidebar）。
         # 与 sidebar_split 同款控件，set_show_sidebar() 自带滑入/滑出动画，
-        # 因此 toggle preview / toggle help 能得到与 toggle document structure 一致的
+        # 因此 toggle preview 能得到与 toggle document structure 一致的
         # 滑入动画。Adw 本身没有可拖拽分隔条；preview_resize_handle 在侧栏
         # 左缘提供透明应用级热区，拖动仍只修改 sidebar-width-fraction。
         # 宽度也可由偏好设置外观页滑杆调整，notify 回调负责持久化。
         # 窄窗口下由下方 breakpoint 折叠为浮层抽屉，热区随之禁用。
+        #
+        # 右栏只承载预览：帮助是独立参考资料窗口（help_window.py），不再
+        # 与预览共用同一个 stack——把资料塞进「当前文档的投影」这一列，
+        # 既会让查手册顶掉正在看的 PDF，也会让帮助显隐跟着文档状态走。
         self.preview_split = Adw.OverlaySplitView()
         # 显隐完全由 presenter 管理。默认行为是 collapsed 变化时自动
         # show/hide 侧栏；展开时自动 show 会让「宽窗本来关着的侧栏」在
@@ -255,16 +244,14 @@ class MainWindow(Adw.ApplicationWindow):
         # show-sidebar，不受影响。
         self.preview_split.set_pin_sidebar(True)
         self.preview_split.set_content(self.document_stack_overlay)
-        # 热区作为 sidebar overlay 浮在预览/帮助内容左缘，不参与宽度测量，
-        # 因而不会改变 preview_help_stack 原本的自然宽度与布局。
+        # 热区作为 sidebar overlay 浮在预览内容左缘，不参与宽度测量，
+        # 因而不会改变预览面板原本的自然宽度与布局。
         # Build Log 底部宿主已移进 PreviewPanelView 的预览内容区（只在
         # PDF 卡片范围内覆盖，见 preview_panel_viewgtk.content_frame）；
-        # 这里只把它暴露给 placement，并让副栏直接承载 preview_help_stack。
-        # 帮助页有同款宿主：右栏显示 Help 时面板留在右栏，不退回编辑器列。
+        # 这里只把它暴露给 placement，并让副栏直接承载预览面板。
         self.build_log_preview_host = self.preview_panel.build_log_host
-        self.build_log_help_host = self.help_panel.build_log_host
         self.preview_sidebar_overlay = Gtk.Overlay()
-        self.preview_sidebar_overlay.set_child(self.preview_help_stack)
+        self.preview_sidebar_overlay.set_child(self.preview_panel)
         self.preview_split.set_sidebar(self.preview_sidebar_overlay)
         self.preview_split.set_sidebar_position(Gtk.PackType.END)  # 预览在右侧
         # min/max 保持宽松；实际拖动范围由 SplitResizeHandle 与偏好滑杆共同
@@ -275,21 +262,14 @@ class MainWindow(Adw.ApplicationWindow):
         self.preview_split.set_max_sidebar_width(4000)
         self.preview_split.set_sidebar_width_fraction(0.5)
         self.preview_window_controls = self._create_panel_window_controls()
-        self.help_window_controls = self._create_panel_window_controls()
         self.preview_panel.toolbar.append(self.preview_window_controls)
-        self.help_panel.toolbar.append(self.help_window_controls)
-        # 右栏回退按钮：预览/帮助抽屉保留全宽（表格/PDF 需要空间），抽屉盖住
+        # 右栏回退按钮：预览抽屉保留全宽（表格/PDF 需要空间），抽屉盖住
         # 标题栏时用面板工具栏行首的返回按钮退出。预览放在 page spinner
-        # 之前，帮助放在导航按钮之前；宽窗（inline 侧栏）由
-        # _sync_preview_back_buttons 隐藏。
+        # 之前；宽窗（inline 侧栏）由 _sync_preview_back_buttons 隐藏。
         self.preview_back_button = create_panel_back_button()
         self.preview_panel.toolbar.prepend(self.preview_back_button)
-        self.help_back_button = create_panel_back_button()
-        self.help_panel.toolbar.prepend(self.help_back_button)
         self.preview_split.connect(
             'notify::show-sidebar', self._on_panel_window_controls_changed)
-        self.preview_help_stack.connect(
-            'notify::visible-child-name', self._on_panel_window_controls_changed)
         self.preview_panel.connect(
             'notify::root', self._on_panel_window_controls_changed)
         self.preview_resize_handle = SplitResizeHandle(
@@ -322,13 +302,10 @@ class MainWindow(Adw.ApplicationWindow):
         self.preview_paned_overlay.add_overlay(self.sidebar_resize_handle)
         self.preview_paned_overlay.set_measure_overlay(self.sidebar_resize_handle, False)
 
-        # 预览/帮助抽屉的返回按钮显隐：collapsed 由 breakpoint 驱动；面板还
-        # 可能被临时迁出 stack（演示层 / 独立预览窗口），栈页切换也会改变
-        # "哪个面板的工具栏正在显示"，三者都要重算。
+        # 预览抽屉的返回按钮显隐：collapsed 由 breakpoint 驱动；面板还可能
+        # 被临时迁出右栏（演示层 / 独立预览窗口），两者都要重算。
         self.preview_split.connect(
             'notify::collapsed', self._sync_preview_back_buttons)
-        self.preview_help_stack.connect(
-            'notify::visible-child-name', self._sync_preview_back_buttons)
         self.preview_panel.connect(
             'notify::root', self._sync_preview_back_buttons)
         self._sync_preview_back_buttons()
@@ -367,7 +344,7 @@ class MainWindow(Adw.ApplicationWindow):
         # 兜底值与实际高度一致，首帧 headerbar 尚未分配时编辑器卡片/标签条
         # 不会比侧栏卡片高/低一像素闪一下。welcome_screen 同样留上边距，
         # 否则欢迎页顶部的图标/标题会被浮层 headerbar 遮住。
-        # Pass-12: preview_panel / help_panel 不再设 margin_top——它们不再
+        # Pass-12: preview_panel 不再设 margin_top——它不再
         # 被标题栏覆盖（侧栏有自己的 .sidebar-toolbar 工具栏）。
         self.document_stack_wrapper.set_margin_top(headerbar_view.HEADERBAR_FALLBACK_HEIGHT)
         self.welcome_screen.set_margin_top(headerbar_view.HEADERBAR_FALLBACK_HEIGHT)
@@ -405,7 +382,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.headerbar.sidebar_toggle.connect('clicked', self._on_headerbar_clicked)
         self.headerbar.open_document_button.connect('clicked', self._on_headerbar_clicked)
         self.headerbar.center_button.connect('clicked', self._on_headerbar_clicked)
-        self.headerbar.preview_help_toggle.connect('clicked', self._on_headerbar_clicked)
+        self.headerbar.preview_toggle.connect('clicked', self._on_headerbar_clicked)
         # Gtk.MenuButton（汉堡菜单）没有 clicked 信号，用 activate 替代。
         self.headerbar.menu_button.connect('activate', self._on_menu_button_activate)
 
@@ -436,8 +413,6 @@ class MainWindow(Adw.ApplicationWindow):
         self.content_overlay.add_overlay(self.preview_presentation_surface)
         # 不参与窗口最小宽度测量：preview_panel 工具栏自带 set_size_request 下限。
         self.content_overlay.set_measure_overlay(self.preview_presentation_surface, False)
-        # 进入演示前 preview_help_stack 的可见页，退出时恢复。
-        self._presentation_stack_page = 'preview'
         # 普通进入淡入 surface；退出淡出中折返则改为淡入面板（surface
         # 此时已不透明）。见 show_preview_presentation。
         self._presentation_enter_fades_surface = True
@@ -917,7 +892,7 @@ class MainWindow(Adw.ApplicationWindow):
         return controls
 
     def _on_panel_window_controls_changed(self, *args):
-        '''让右侧面板承接窗口按钮，并避免与主标题栏重复。
+        '''让右侧预览面板承接窗口按钮，并避免与主标题栏重复。
 
         Adw.HeaderBar 位于 OverlaySplitView 的 content 侧，右栏展开时会按
         分栏边缘规则删除 end 侧按钮。这里在右栏可见时改由面板工具栏最右端
@@ -926,18 +901,14 @@ class MainWindow(Adw.ApplicationWindow):
         Adw.HeaderBar）。显隐不依赖 collapsed：窄屏抽屉打开时也应只有一份
         按钮，且位于当前可见面板的右上角。
 
-        不按当前页区分两组按钮：预览与帮助的按钮位置完全相同，切页时若把
-        旧页那组隐藏、新页那组再显示，会闪一下。右栏展开期间两组都保持
-        visible，由 Gtk.Stack 只 map 当前页来保证屏幕上只有一组。
+        右栏只有预览这一页，不再有"两份按钮交替显示"的问题。
         '''
         if (not hasattr(self, 'headerbar') or not hasattr(self, 'mode_stack')
-                or not hasattr(self, 'preview_window_controls')
-                or not hasattr(self, 'help_window_controls')):
+                or not hasattr(self, 'preview_window_controls')):
             return
 
         in_documents = self.mode_stack.get_visible_child_name() == 'documents'
         sidebar_shown = self.preview_split.get_show_sidebar()
-        visible_name = self.preview_help_stack.get_visible_child_name()
         # pop_out_preview() 会把 preview_panel 搬到 PdfPreviewWindow。
         # 直接比较 root，避免 gtk_widget_is_ancestor() 容易混淆的参数方向；
         # 面板尚未 rooted 时 get_root() 为 None，同样按未嵌入处理。
@@ -951,21 +922,10 @@ class MainWindow(Adw.ApplicationWindow):
             # 演示中 headerbar 被整层遮住，窗口按钮必须由预览面板工具栏承接，
             # 否则用户既看不到也点不到最小化/关闭。
             panel_active = True
-            preview_controls_visible = True
-            help_controls_visible = False
         else:
-            # 预览弹出后 stack 只剩 help 页，visible_name == 'help' 仍需
-            # 由帮助面板承接按钮。
-            panel_active = in_documents and sidebar_shown and (
-                preview_embedded or visible_name == 'help')
-            preview_controls_visible = panel_active and preview_embedded
-            help_controls_visible = panel_active
+            panel_active = in_documents and sidebar_shown and preview_embedded
         self.preview_window_controls.set_visible(
-            preview_controls_visible
-            and not self.preview_window_controls.get_empty())
-        self.help_window_controls.set_visible(
-            help_controls_visible
-            and not self.help_window_controls.get_empty())
+            panel_active and not self.preview_window_controls.get_empty())
         # set_show_end_title_buttons(False) 会移除 Adw 自动创建的控件；
         # 恢复 True 时由 Adw 按当前分栏状态决定是否重建，不触碰内部子件。
         self.headerbar.widget.set_show_end_title_buttons(not panel_active)
@@ -975,33 +935,28 @@ class MainWindow(Adw.ApplicationWindow):
         self._schedule_adaptive_widths()
 
     def _sync_preview_back_buttons(self, *args):
-        '''同步右侧预览/帮助抽屉工具栏行首返回按钮的显隐。
+        '''同步右侧预览抽屉工具栏行首返回按钮的显隐。
 
         preview_split 折叠（窄窗 breakpoint）时，右栏以覆盖内容区的浮层
-        抽屉出现，标题栏里的侧栏开关被挡住；预览/帮助的工具栏行首返回
-        按钮是抽屉里唯一可见的退出入口。宽窗 inline 侧栏不需要，隐藏后
-        也不参与工具栏最小宽度测量。
+        抽屉出现，标题栏里的侧栏开关被挡住；预览工具栏行首返回按钮是抽屉
+        里唯一可见的退出入口。宽窗 inline 侧栏不需要，隐藏后也不参与工具栏
+        最小宽度测量。
 
         只看 collapsed、不看 show-sidebar：抽屉收起动画期间按钮保持可见，
         避免它在滑动途中突然消失导致工具栏控件跳位；抽屉收起后整块侧栏
         未映射，按钮自然不可见也点不到。
 
-        预览与帮助共用同一 stack，面板还可能被临时迁出（演示层 / 独立
-        预览窗口），因此只有仍挂在 stack 里、且正是当前显示页的那块面板
-        才显示返回按钮。
+        面板还可能被临时迁出（演示层 / 独立预览窗口），因此只有仍挂在
+        右栏容器里时才显示返回按钮。
         '''
         collapsed = self.preview_split.get_collapsed()
         # 折叠为全宽抽屉时立刻解除 min-sidebar-width，避免首帧仍按内联
         # 最小宽把抽屉撑出窗口；展开时先恢复到已测值（随后 idle 再精测）。
         self.preview_split.set_min_sidebar_width(
             1 if collapsed else max(1, self._panel_min_width))
-        preview_in_stack = (self.preview_panel.get_parent()
-                            is self.preview_help_stack)
-        visible_page = self.preview_help_stack.get_visible_child_name()
-        self.preview_back_button.set_visible(
-            collapsed and preview_in_stack and visible_page == 'preview')
-        self.help_back_button.set_visible(
-            collapsed and visible_page == 'help')
+        preview_in_panel = (self.preview_panel.get_parent()
+                            is self.preview_sidebar_overlay)
+        self.preview_back_button.set_visible(collapsed and preview_in_panel)
         # 返回按钮显隐会改变工具栏最小宽度（侧栏宽度下限来自该测量），
         # 因此顺带重测一次三栏下限。set_size_request 只在值变化时写入，
         # 不会与布局通知形成循环。
@@ -1139,22 +1094,19 @@ class MainWindow(Adw.ApplicationWindow):
         self._adaptive_width_idle = None
         left_width = self.sidebar.measure_minimum_width()
         self._request_min_width(self.sidebar, left_width)
-        preview_in_stack = (self.preview_panel.get_parent()
-                            is self.preview_help_stack)
+        preview_in_panel = (self.preview_panel.get_parent()
+                            is self.preview_sidebar_overlay)
         preview_width = (self._measure_toolbar_width(self.preview_panel.toolbar)
-                         if preview_in_stack else 0)
-        help_width = self._measure_toolbar_width(self.help_panel.toolbar)
-        panel_width = max(preview_width, help_width)
-        if preview_in_stack:
-            self._request_min_width(self.preview_panel, panel_width)
+                         if preview_in_panel else 0)
+        if preview_in_panel:
+            self._request_min_width(self.preview_panel, preview_width)
         else:
-            # 预览弹出独立窗口：主窗口右栏只剩帮助，独立窗口有自身默认尺寸，
-            # 不继承主窗口侧栏的最坏情况下限。
+            # 预览弹出独立窗口：面板不在主窗口里，独立窗口有自身默认尺寸，
+            # 不继承主窗口侧栏的下限。
             if self.preview_panel.get_size_request()[0] != -1:
                 self.preview_panel.set_size_request(-1, -1)
-        self._request_min_width(self.help_panel, panel_width)
         threshold_panel_width = self._measure_panel_threshold_width(
-            preview_width, help_width)
+            preview_width)
         self._left_min_width = left_width
         self._panel_min_width = threshold_panel_width
         if threshold_panel_width > 0:
@@ -1212,29 +1164,23 @@ class MainWindow(Adw.ApplicationWindow):
             self.sidebar_split.set_max_sidebar_width(4000)
             self.sidebar_split.set_collapsed(False)
 
-    def _measure_panel_threshold_width(self, preview_width, help_width):
+    def _measure_panel_threshold_width(self, preview_width):
         '''右栏在「三栏平铺」判定中要预留的最小宽度（与折叠状态无关）。
 
         返回按钮与窗口控制按钮随 collapsed / show-sidebar 显隐；若阈值
         直接取当前 measure 结果，折叠边界会随按钮显隐变化而在两档之间
         来回抖动。这里把当前不可见的选项按自身最小宽度补进去，使折叠与
         展开两种状态算出同一个值（代价是约一个返回按钮的保守量）。
-        预览面板弹出独立窗口时它已不在右栏里，只按帮助页计算。
         '''
         back_width = self._measure_toolbar_width(self.preview_back_button)
-        controls_width = max(
-            self._measure_toolbar_width(self.preview_window_controls),
-            self._measure_toolbar_width(self.help_window_controls))
-        if self.preview_panel.get_parent() is self.preview_help_stack:
+        controls_width = self._measure_toolbar_width(
+            self.preview_window_controls)
+        if self.preview_panel.get_parent() is self.preview_sidebar_overlay:
             if not self.preview_back_button.get_visible():
                 preview_width += back_width
             if not self.preview_window_controls.get_visible():
                 preview_width += controls_width
-        if not self.help_back_button.get_visible():
-            help_width += back_width
-        if not self.help_window_controls.get_visible():
-            help_width += controls_width
-        return max(preview_width, help_width)
+        return preview_width
 
     @staticmethod
     def _measure_toolbar_width(toolbar):
@@ -1284,15 +1230,13 @@ class MainWindow(Adw.ApplicationWindow):
         animation_prefs.cancel_fade(surface)
         animation_prefs.cancel_fade(panel)
 
-        stack = self.preview_help_stack
-        if panel.get_parent() is stack:
-            # 折返时面板还在 surface，stack 的可见页是 help；此时记录会
-            # 覆盖用户进入前真正的页。
-            self._presentation_stack_page = (
-                stack.get_visible_child_name() or 'preview')
-            stack.remove(panel)
+        # 演示层接管面板：先从右栏（或演示层自身，折返时）摘下来——
+        # 带父控件时 append 只打警告并静默丢弃。
         if panel.get_parent() is not None:
             panel.unparent()
+        # overlay 不会因 unparent 清掉内部引用；一并清空，右栏槽位才真正
+        # 空出来（否则它仍声称 panel 是自己的子件）。
+        gtk_containers.clear_overlay_child(self.preview_sidebar_overlay)
         panel.set_visible(True)
         panel.set_hexpand(True)
         panel.set_vexpand(True)
@@ -1317,7 +1261,7 @@ class MainWindow(Adw.ApplicationWindow):
             placement.refresh()
 
     def hide_preview_presentation(self):
-        '''把预览面板从演示层收回 preview_help_stack，恢复进入前的页。'''
+        '''把预览面板从演示层收回右栏。'''
         animation_prefs.cancel_fade(self.preview_presentation_surface)
         animation_prefs.cancel_fade(self.preview_panel)
         self._presentation_exit_fading = False
@@ -1325,12 +1269,9 @@ class MainWindow(Adw.ApplicationWindow):
         if panel.get_parent() is not None:
             panel.unparent()
         panel.set_visible(True)
-        try:
-            self.preview_help_stack.add_named(panel, 'preview')
-        except Exception:
-            pass
-        self.preview_help_stack.set_visible_child_name(
-            self._presentation_stack_page or 'preview')
+        # overlay 在 unparent 后仍留着旧 child 引用，直接 set_child 会被
+        # 静默丢弃（面板变孤儿、右栏空白），先清空再挂。
+        gtk_containers.attach_overlay_child(self.preview_sidebar_overlay, panel)
         surface = self.preview_presentation_surface
         surface.set_visible(False)
         surface.set_opacity(1.0)
@@ -1354,7 +1295,7 @@ class MainWindow(Adw.ApplicationWindow):
     def fade_out_preview_presentation(self, on_done):
         '''退出演示的淡出：surface 保持不透明，只把面板淡到窗口底色。
 
-        底层 preview_help_stack 在演示期间没有预览面板；若整层变透明会
+        底层右栏在演示期间没有预览面板；若整层变透明会
         先露出 help/空白列，收尾时再切回预览，形成 pop。收尾（hide）
         由调用方在 on_done 中完成。'''
         surface = self.preview_presentation_surface
@@ -1606,7 +1547,7 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _on_headerbar_clicked(self, button):
         '''无 popover 的 headerbar 按钮（sidebar_toggle / 主操作区 /
-        preview_help_toggle / center）：点击后取消待隐藏计时，保持顶栏可见。'''
+        preview_toggle / center）：点击后取消待隐藏计时，保持顶栏可见。'''
         if not (self._is_fullscreen and self._headerbar_visible_in_fullscreen):
             return
         self._cancel_hide_headerbar()

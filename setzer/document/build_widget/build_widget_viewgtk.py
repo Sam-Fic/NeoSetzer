@@ -40,7 +40,7 @@ class BuildWidgetView(Gtk.Box):
 
         # idle 状态直接用一个 Image 作 child，与标题栏其它 Gtk.Button(icon_name=...)
         # 的构造完全一致，避免多余的 Gtk.Box 包裹导致图标对齐/尺寸不一致。
-        self.idle_icon = Gtk.Image(icon_name='system-run-symbolic')
+        self.idle_icon = Gtk.Image(icon_name='media-playback-start-symbolic')
         self.build_button.set_child(self.idle_icon)
 
         self.active_icon = Gtk.Image(icon_name='process-stop-symbolic')

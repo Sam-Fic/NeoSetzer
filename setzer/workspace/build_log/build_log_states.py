@@ -23,11 +23,6 @@ build_log_placement.py / build_log_panel*.py 中，本模块不导入 gi。
 
 VALID_STATES = ('hidden', 'peek', 'expanded')
 
-# 右栏当前显示的面板页名（preview_help_stack 的可见子页）。
-PREVIEW_PAGE = 'preview'
-HELP_PAGE = 'help'
-
-
 def threshold_met(counts, mode):
     '''自动弹出门槛是否满足。counts 需含 errors / warnings / badboxes。'''
     if mode == 'never':
@@ -74,23 +69,22 @@ def decide_state_after_build(state, auto_shown, is_auto, counts, mode):
 
 
 def choose_build_log_host(is_documents_mode, is_presentation, has_buildable_document,
-                          sidebar_visible, visible_child_name, preview_popped_out):
-    '''选择面板宿主：'preview' / 'help' / 'editor' / None（挂起隐藏）。
+                          sidebar_visible, preview_popped_out):
+    '''选择面板宿主：'preview' / 'editor' / None（挂起隐藏）。
 
     - 欢迎页、全窗演示、没有 buildable 文档：None。
-    - 右栏可见且当前是 PDF 预览页、预览未弹出独立窗口：'preview'。
-    - 右栏可见且当前是帮助页：'help'（面板留在右栏，不退回编辑器列）。
-    - 其余（右栏关闭、右栏仍显示已 pop-out 的预览页）：'editor'。
+    - 右栏可见且预览未弹成独立窗口：'preview'（面板随预览列）。
+    - 其余（右栏关闭、预览已 detach、片段/Diff 档）：'editor'。
+
+    右栏只有预览一件事，不再有"帮助列"这种宿主：帮助是独立窗口，
+    构建日志不属于它。
     '''
     if not is_documents_mode or is_presentation:
         return None
     if not has_buildable_document:
         return None
-    if sidebar_visible:
-        if visible_child_name == PREVIEW_PAGE and not preview_popped_out:
-            return 'preview'
-        if visible_child_name == HELP_PAGE:
-            return 'help'
+    if sidebar_visible and not preview_popped_out:
+        return 'preview'
     return 'editor'
 
 

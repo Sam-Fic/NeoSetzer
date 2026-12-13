@@ -41,8 +41,10 @@ class FakeWorkspace:
     def __init__(self):
         self.calls = []
 
-    def set_show_preview_or_help(self, show_preview, show_help):
-        self.calls.append((show_preview, show_help))
+    # 右栏只剩预览一页：显隐只有 set_show_preview 一个入口（帮助已迁到
+    # 独立窗口，不再有「预览还是帮助」的二选一）。
+    def set_show_preview(self, show_preview):
+        self.calls.append(show_preview)
 
 
 class FakePresenter:
@@ -93,7 +95,7 @@ class ShowDiffViewTest(unittest.TestCase):
         self.subject.show_diff_view()
 
         self.ServiceLocator.get_workspace.assert_called_once_with()
-        self.assertEqual(self.workspace.calls, [(True, False)])
+        self.assertEqual(self.workspace.calls, [True])
         self.assertEqual(self.main_window.preview_panel.presenter.modes, ['diff'])
 
     def test_main_window_without_workspace_attribute_still_works(self):

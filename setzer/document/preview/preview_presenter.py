@@ -276,7 +276,7 @@ class PreviewPresenter(object):
         workspace = ServiceLocator.get_workspace()
         if workspace is None:
             return
-        workspace.set_show_preview_or_help(True, False)
+        workspace.set_show_preview(True)
         # 预览已弹出独立窗口时侧栏不再承载 PDF，diff 在那扇窗口里看，
         # 这里的 set_mode 只负责侧栏档位，仍然安全（set_mode 自己会回落）。
         presenter.set_mode('diff')

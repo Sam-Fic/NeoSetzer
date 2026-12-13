@@ -17,9 +17,9 @@
 
 '''Build Log 面板的宿主选择与 reparent。
 
-宿主有三类：每个文档编辑器卡片（.editor-card）内部各一个、PDF 预览
-列一个、帮助列一个。本模块按右栏可见性/当前页/窄窗抽屉/演示层状态与
-活动文档选择宿主，并把同一个面板搬过去。
+宿主有两类：每个文档编辑器卡片（.editor-card）内部各一个、PDF 预览列
+一个。本模块按右栏可见性/窄窗抽屉/演示层状态与活动文档选择宿主，并把
+同一个面板搬过去。帮助是独立窗口，不承载构建日志。
 '''
 
 import gi
@@ -45,8 +45,6 @@ class BuildLogPlacement(object):
         mw = main_window
         mw.preview_split.connect('notify::show-sidebar', self._schedule_refresh)
         mw.preview_split.connect('notify::collapsed', self._schedule_refresh)
-        mw.preview_help_stack.connect(
-            'notify::visible-child-name', self._schedule_refresh)
         mw.preview_panel.connect('notify::root', self._schedule_refresh)
         mw.mode_stack.connect(
             'notify::visible-child-name', self._schedule_refresh)
@@ -96,15 +94,12 @@ class BuildLogPlacement(object):
             has_buildable_document=(
                 workspace.get_root_or_active_buildable_document() is not None),
             sidebar_visible=mw.preview_split.get_show_sidebar(),
-            visible_child_name=mw.preview_help_stack.get_visible_child_name(),
             preview_popped_out=workspace.is_preview_popped_out(),
         )
 
     def _host_for_kind(self, kind, workspace):
         if kind == 'preview':
             return self.main_window.build_log_preview_host
-        if kind == 'help':
-            return self.main_window.build_log_help_host
         document = workspace.get_active_document()
         view = getattr(document, 'view', None) if document is not None else None
         return getattr(view, 'build_log_host', None)

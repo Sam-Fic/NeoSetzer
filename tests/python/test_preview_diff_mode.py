@@ -68,7 +68,7 @@ def load_methods(relative_path, class_name, method_names, namespace):
 class FakeModeSwitch:
     '''Adw.ToggleGroup 的最小替身：按 name 增删与激活。'''
 
-    def __init__(self, names=('pdf', 'snippet', 'help')):
+    def __init__(self, names=('pdf', 'snippet')):
         self.names = list(names)
         self.active_name = 'pdf'
 
@@ -85,7 +85,7 @@ class FakeModeSwitch:
 
 
 class FakeView:
-    def __init__(self, names=('pdf', 'snippet', 'help')):
+    def __init__(self, names=('pdf', 'snippet')):
         self.mode_switch = FakeModeSwitch(names)
         self.diff_view_switch = FakeModeSwitch(('full', 'accepted'))
         self.diff_view_switch_visible = False
@@ -274,7 +274,7 @@ class FakeWorkspace:
     def __init__(self, preview):
         self._preview = preview
         self.actions = FakeActions()
-        self.preview_or_help_calls = []
+        self.preview_calls = []
         # 空状态页要读偏好（开关关了就写明原因）与文档列表。
         self.settings = mock.Mock()
         self.settings.get_value.return_value = True
@@ -294,8 +294,8 @@ class FakeWorkspace:
         document.build_system = mock.Mock(diff_review=diff_review)
         return document
 
-    def set_show_preview_or_help(self, *args):
-        self.preview_or_help_calls.append(args)
+    def set_show_preview(self, *args):
+        self.preview_calls.append(args)
 
     def get_all_documents(self):
         return []
@@ -304,7 +304,7 @@ class FakeWorkspace:
 class FakePresenter:
     '''由抽取出来的真方法 + 最小桩组成的假 presenter。'''
 
-    def __init__(self, preview, names=('pdf', 'snippet', 'help')):
+    def __init__(self, preview, names=('pdf', 'snippet')):
         self.mode = 'pdf'
         self._diff_seen_result = None
         self.view = FakeView(names)
@@ -413,7 +413,7 @@ class SetModeDiffTest(unittest.TestCase):
         # 面板还没建过 diff 档（例如结果送达时面板没连着）：set_mode 要
         # 自己补档位，否则 _sync_mode_switch 会把它降级回 pdf。
         preview = FakePreview(DIFF_RESULT)
-        presenter = FakePresenter(preview, names=('pdf', 'snippet', 'help'))
+        presenter = FakePresenter(preview, names=('pdf', 'snippet'))
         self.assertNotIn('diff', presenter.view.mode_switch.names)
         presenter.set_mode('diff')
         self.assertIn('diff', presenter.view.mode_switch.names)
@@ -440,7 +440,7 @@ class SyncModeSwitchTest(unittest.TestCase):
         # 档位不在时 set_active_name 会对未知名字打 CRITICAL 并拒绝，所以
         # 必须先在 _sync_mode_switch 里降级——这条兜住"结果已清但档位还没
         # 被移除"的窗口期。
-        presenter = FakePresenter(FakePreview(DIFF_RESULT), names=('pdf', 'snippet', 'help'))
+        presenter = FakePresenter(FakePreview(DIFF_RESULT), names=('pdf', 'snippet'))
         presenter.mode = 'diff'
         presenter._sync_mode_switch()
         self.assertEqual(presenter.mode, 'pdf')
@@ -449,11 +449,13 @@ class SyncModeSwitchTest(unittest.TestCase):
 
 class ModeSwitchChangedTest(unittest.TestCase):
 
-    def test_help_by_name(self):
+    def test_help_by_name_is_a_legacy_fallback(self):
+        # 帮助已迁到独立参考资料窗口，分段控件里不再有 help 档：收到遗留的
+        # 'help' 名字时拨回当前模式即可，不能再去切右栏（那里只剩预览）。
         presenter = FakePresenter(FakePreview(DIFF_RESULT))
         presenter.view.mode_switch.active_name = 'help'
         presenter._on_mode_switch_changed(presenter.view.mode_switch, None)
-        self.assertEqual(presenter.workspace.preview_or_help_calls, [(False, True)])
+        self.assertEqual(presenter.workspace.preview_calls, [])
         # 拨回当前模式，恒有一档亮着。
         self.assertEqual(presenter.view.mode_switch.active_name, 'pdf')
 
@@ -689,7 +691,7 @@ class RealToggleGroupTest(unittest.TestCase):
         if Gdk.Display.get_default() is None:
             self.skipTest('no display')
 
-    def test_four_toggles_and_diff_activates(self):
+    def test_three_toggles_and_diff_activates(self):
         import builtins
         builtins._ = getattr(builtins, '_', lambda message: message)
         from setzer.workspace.preview_panel.preview_panel_viewgtk import (
@@ -698,7 +700,8 @@ class RealToggleGroupTest(unittest.TestCase):
         group = view.mode_switch
         names = [group.get_toggle(i).get_name()
                  for i in range(group.get_n_toggles())]
-        self.assertEqual(names, ['pdf', 'snippet', 'diff', 'help'])
+        # 右栏只剩三档：PDF / TikZ 片段 / Diff。帮助是独立窗口，不占档位。
+        self.assertEqual(names, ['pdf', 'snippet', 'diff'])
         group.set_active_name('diff')
         self.assertEqual(group.get_active_name(), 'diff')
         self.assertEqual(group.get_active(), 2)
@@ -712,7 +715,7 @@ class RealToggleGroupTest(unittest.TestCase):
         view.set_diff_toggle_visible(False)
         group = view.mode_switch
         # 不增删：档位仍在，只是被禁用。
-        self.assertEqual(group.get_n_toggles(), 4)
+        self.assertEqual(group.get_n_toggles(), 3)
         self.assertFalse(group.get_toggle_by_name('diff').get_enabled())
         view.set_diff_toggle_visible(True)
         self.assertTrue(group.get_toggle_by_name('diff').get_enabled())

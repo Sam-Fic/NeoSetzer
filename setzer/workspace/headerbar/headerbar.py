@@ -77,7 +77,7 @@ class HeaderBar(object):
         # （welcome/document 模式切换、show/hide_*_toggles），add_setter 会被覆盖。
         # 通过 _compact 标志在 show 路径末尾覆盖隐藏；set_compact 重跑当前模式生效/恢复。
         # F1 / F9 / Shift+F9 直接操作对应 toggle 的 set_active（都走
-        # application accel：win.show-help-panel / win.toggle-left-sidebar /
+        # application accel：win.show-help / win.toggle-left-sidebar /
         # win.toggle-right-sidebar），不受 set_visible 影响，故隐藏按钮不会
         # 困住用户。
         self._compact = False
@@ -179,7 +179,7 @@ class HeaderBar(object):
 
     def activate_welcome_screen_mode(self):
         self.hide_sidebar_toggles()
-        self.hide_preview_help_toggles()
+        self.hide_preview_toggles()
         self.view.open_document_button.set_visible(False)
         self.view.center_button.set_sensitive(False)
         self.view.center_widget.set_visible_child_name('welcome')
@@ -222,12 +222,12 @@ class HeaderBar(object):
             self.hide_sidebar_toggles()
 
         if self.workspace.get_root_or_active_latex_document():
-            self.show_preview_help_toggles()
+            self.show_preview_toggles()
         else:
-            self.hide_preview_help_toggles()
+            self.hide_preview_toggles()
 
         # 标题栏 build_log_toggle 显隐需要叠加在 update_toggles 调用链中：
-        # show_preview_help_toggles 已经基于「有 root/active latex 文档」判断，
+        # show_preview_toggles 已经基于「有 root/active latex 文档」判断，
         # 而 build_log_toggle 的额外条件是「show_shortcuts_bar=False」。
         # 在 update_toggles 末尾统一收敛，避免在 welcome 模式或非 latex 文档时
         # 误显。
@@ -242,21 +242,21 @@ class HeaderBar(object):
         self.view.sidebar_toggle.set_visible(False)
         self.view.sidebar_toggle.set_sensitive(False)
 
-    def hide_preview_help_toggles(self):
-        self.view.preview_help_toggle.set_visible(False)
-        self.view.preview_help_toggle.set_sensitive(False)
+    def hide_preview_toggles(self):
+        self.view.preview_toggle.set_visible(False)
+        self.view.preview_toggle.set_sensitive(False)
 
     def show_sidebar_toggles(self):
         self.view.sidebar_toggle.set_visible(True)
         self.view.sidebar_toggle.set_sensitive(True)
 
-    def show_preview_help_toggles(self):
-        self.view.preview_help_toggle.set_visible(True)
-        self.view.preview_help_toggle.set_sensitive(True)
+    def show_preview_toggles(self):
+        self.view.preview_toggle.set_visible(True)
+        self.view.preview_toggle.set_sensitive(True)
 
     def set_compact(self, compact):
         '''窄窗 compact 模式开关。设标志后重跑当前模式的可见性逻辑，
-        让 activate_document_mode / show_preview_help_toggles 末尾的 compact
+        让 activate_document_mode / show_preview_toggles 末尾的 compact
         覆盖生效（compact=True）或恢复（compact=False）。幂等。
 
         不能只 set_visible：welcome/document 模式与 toggle 状态共同决定可见性，
