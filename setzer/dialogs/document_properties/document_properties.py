@@ -24,6 +24,7 @@ import setzer.dialogs.document_properties.document_properties_viewgtk as view
 from setzer.dialogs.project_build_configuration import ProjectBuildConfigurationDialog
 from setzer.helpers import sandbox
 from setzer.helpers.interpreter_labels import interpreter_name, interpreter_source
+from setzer.helpers.line_ending import normalize_line_ending
 from setzer.settings.document_settings import DocumentSettings
 from setzer.app.service_locator import ServiceLocator
 
@@ -308,7 +309,14 @@ class DocumentPropertiesDialog(object):
             value = self._tab_width_options[tw_idx][1]
             DocumentSettings.set_document_override(doc, 'tab_width', value)
 
-        # Line ending：就地统一缓冲区行尾（单个 undo 步骤），下一次保存落盘。
-        doc.set_line_ending(self._line_ending_values[self._combo_line_ending.get_selected()])
+        # Line ending：只有用户真的换了目标才就地统一缓冲区（单个 undo 步骤）。
+        # 打开对话框只为改别的属性时不能顺手把混合行尾的缓冲区改写并置脏，
+        # 否则会冒出一个来源不明的 `*`。混合文件的显式转换走命令面板。
+        ending_index = self._combo_line_ending.get_selected()
+        if 0 <= ending_index < len(self._line_ending_values):
+            ending = self._line_ending_values[ending_index]
+            current = normalize_line_ending(getattr(doc, 'line_ending', '\n'))
+            if ending != current:
+                doc.set_line_ending(ending)
 
         self.view.close()

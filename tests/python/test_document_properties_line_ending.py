@@ -56,6 +56,18 @@ class TestLineEndingRowContract(unittest.TestCase):
         self.assertIn('_line_ending_counts', controller)
         self.assertIn('is_mixed', controller)
 
+    def test_apply_only_converts_when_selection_changed(self):
+        # 打开对话框只为改别的属性就点保存时，不能顺手把混合行尾的缓冲区
+        # 改写并置脏——那会冒出一个来源不明的 `*`。
+        controller = CONTROLLER.read_text(encoding='utf-8')
+        apply_body = controller[controller.index('def _on_apply'):]
+        code = '\n'.join(line for line in apply_body.splitlines()
+                         if not line.lstrip().startswith('#'))
+        self.assertIn('if ending != current:', code)
+        self.assertIn('normalize_line_ending', code)
+        self.assertIn('doc.set_line_ending(ending)', code)
+        self.assertNotIn('doc.set_line_ending(self._line_ending_values[', code)
+
 
 if __name__ == '__main__':
     unittest.main()
