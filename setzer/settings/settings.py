@@ -25,6 +25,7 @@ import os.path
 import pickle
 
 from setzer.helpers.observable import Observable
+from setzer.helpers import system_language
 from setzer.helpers.persistence import (
     load_json, save_json, migrate_pickle_to_json,
 )
@@ -65,8 +66,32 @@ class Settings(Observable):
             self._migrate_conflicting_shortcut_defaults()
             self._migrate_auto_build_log_preference()
             self._migrate_build_log_state()
+            self._migrate_language_default_to_system()
             self._drop_removed_preference_keys()
             self._merge_missing_builtin_tools()
+
+    def _migrate_language_default_to_system(self):
+        '''旧版默认界面语言 'en' → 'system'（跟随系统）。
+
+        旧实现的默认值写死 'en'，且首次运行会整份 default 落盘，所以所有
+        老用户的 preferences.language 都是持久化过的值，其中绝大多数从未
+        动过这项设置、存的正是当年的默认 'en'。只改 defaults 不迁移，这批
+        用户永远停在英文界面。
+
+        ``language_system_migration_done``（defaults 里默认 True）保证只跑
+        一次：迁移后用户显式选回英文，存的是 'en' + 标记 True，重启后不会
+        被再次改成「跟随系统」。显式选过其他语言（'de' 等）的值不动，只补
+        标记。
+        '''
+        saved = self.data.get('preferences')
+        if not isinstance(saved, dict):
+            return
+        if saved.get('language_system_migration_done'):
+            return
+        saved['language_system_migration_done'] = True
+        if saved.get('language') == 'en':
+            saved['language'] = system_language.SYSTEM
+        self.pickle()
 
     def _migrate_build_log_state(self):
         '''旧布尔 show_build_log → 三态 build_log_state。
@@ -134,8 +159,12 @@ class Settings(Observable):
 
     def set_defaults(self):
         self.defaults['window_state'] = dict()
-        self.defaults['window_state']['width'] = 1020
-        self.defaults['window_state']['height'] = 550
+        # 0 表示「还没有保存过窗口尺寸」。首次启动的尺寸不在这里写死：它按
+        # 显示器推导（setzer/helpers/window_size.py，调用点在 setzer.in），
+        # 否则小屏会溢出、大屏又装不下欢迎页。关闭窗口时这里会被写回实际
+        # 像素尺寸，之后每次启动都用用户自己的大小。
+        self.defaults['window_state']['width'] = 0
+        self.defaults['window_state']['height'] = 0
         self.defaults['window_state']['is_maximized'] = False
         self.defaults['window_state']['show_symbols'] = False
         self.defaults['window_state']['show_document_structure'] = False
@@ -150,7 +179,6 @@ class Settings(Observable):
         self.defaults['window_state']['sidebar_page'] = 'document_structure'
         self.defaults['window_state']['sidebar_paned_position'] = -1
         self.defaults['window_state']['sidebar_width_fraction'] = 0.20
-        self.defaults['window_state']['show_help'] = False
         self.defaults['window_state']['show_preview'] = True
         # 预览布局：是否弹出独立窗口、独立窗口是否系统全屏、是否全窗口预览演示。
         # 只记状态（v1 不记独立窗口几何）；三者互斥。
@@ -270,7 +298,16 @@ class Settings(Observable):
         # SyncTeX 高亮淡出等应用内动画（窗口与对话框自身的打开/关闭动画不受
         # 影响）。默认关闭 = 保持既有观感。见 setzer/helpers/animation_prefs.py。
         self.defaults['preferences']['reduce_animations'] = False
-        self.defaults['preferences']['language'] = 'en'
+        # 界面语言。默认「跟随系统」：宿主系统是什么语言就用什么语言
+        # （'system' 的解析见 setzer/helpers/system_language.py）——写死 'en'
+        # 会让任何非英语系统的用户第一次启动就得到英文界面，还得自己去偏好
+        # 里翻。显式选择仍存具体 locale 代码（'zh_CN'、'de'…），优先于系统。
+        self.defaults['preferences']['language'] = system_language.SYSTEM
+        # 「写死英文 → 跟随系统」的一次性迁移标记。默认 True = 已迁移（新装
+        # 用户直接吃新默认值，不需要迁移）；旧配置没有本键，加载时由
+        # _migrate_language_default_to_system 补上并把 'en' 改成 'system'。
+        # 只跑一次，之后显式选回英文的用户不会被反复掰回「跟随系统」。
+        self.defaults['preferences']['language_system_migration_done'] = True
         self.defaults['preferences']['recolor_pdf'] = False
         # PDF 预览放大镜（按住左键放大）开关。新用户默认关闭：普通左键拖动
         # 优先用于文字选择，与 Evince / 浏览器等常见 PDF 阅读习惯一致；
@@ -505,6 +542,9 @@ class Settings(Observable):
         self.defaults['keyboard_shortcuts']['find_next'] = '<Control>g'
         self.defaults['keyboard_shortcuts']['find_previous'] = '<Control><Shift>g'
         self.defaults['keyboard_shortcuts']['help'] = 'F1'
+        # 光标处命令速查：Shift 扩展同一主题（帮助），F1 开手册窗口、
+        # Shift+F1 就地查当前命令——与「Shift 反转/扩展同一动作」的惯例一致。
+        self.defaults['keyboard_shortcuts']['command_help'] = '<Shift>F1'
         self.defaults['keyboard_shortcuts']['document_structure'] = '<Control><Shift>b'
         # GNOME 约定：F8 次级菜单、F9 左侧栏、F10 主菜单；Shift+F9 作为
         # 反向/扩展键切右侧栏（HIG：Shift 反转或扩展同一快捷键）。

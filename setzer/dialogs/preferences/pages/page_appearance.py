@@ -26,7 +26,8 @@ import json
 from setzer.app.service_locator import ServiceLocator
 from setzer.ai_fix import agent_runner
 from setzer.ai_fix.presets import default_tools, builtin_names
-from setzer.helpers import a11y, sandbox
+from setzer.helpers import a11y, install_guide, sandbox
+from setzer.helpers import system_language
 from setzer.helpers.ellipsize import ellipsize_row_subtitle, ellipsize_row_title
 from setzer.helpers.split_widths import (
     SIDEBAR_MIN_FRACTION, SIDEBAR_MAX_FRACTION,
@@ -39,8 +40,9 @@ from setzer.helpers.split_widths import (
 # 翻译在 init()/view.__init__ 构建模型时进行（运行时已注入 _）。
 #
 # 维护契约：此处的英文字符串（'System'/'Light'/'Dark'）是 .po 文件中的
-# 翻译 msgid。若修改显示名称，必须同步更新 .po 文件，否则运行时翻译
-# 会回退到未翻译的英文。Python 无编译期检查，依赖人工保证一致性。
+# 翻译 msgid。显示名经 _theme_mode_label() 里的字面量 _() 调用翻译并顺带
+# 让 xgettext 提取到 POT——元组元素本身是变量，xgettext 提不出来。新增模式
+# 时必须在那个字典里补一条字面量，否则该选项永远显示英文。
 THEME_MODES = [
     ('System', 'system', Adw.ColorScheme.DEFAULT),
     ('Light', 'light', Adw.ColorScheme.FORCE_LIGHT),
@@ -49,7 +51,10 @@ THEME_MODES = [
 
 # language: display name -> stored value (locale code); 通过 gettext 的 languages 参数在重启后生效
 # 同 THEME_MODES：英文名是翻译 msgid，修改需同步 .po 文件。
+# 首位 'system' = 跟随宿主系统界面语言（新装用户默认值），运行时由
+# helpers/system_language 解析成具体语言代码；其余项是显式选择，优先于系统。
 LANGUAGES = [
+    ('System', system_language.SYSTEM),
     ('English', 'en'),
     ('简体中文', 'zh_CN'),
     ('繁體中文', 'zh_TW'),
@@ -60,12 +65,39 @@ LANGUAGES = [
     ('Português (Brasil)', 'pt_BR'),
 ]
 
-# startup: display name -> stored value; 同 THEME_MODES/LANGUAGES 维护契约：
-# 英文名为翻译 msgid，修改需同步 .po 文件。
-STARTUP_MODES = [
-    ('Last session', 'last_session'),
-    ('Empty workspace', 'empty'),
-]
+def _theme_mode_label(value, display_name):
+    '''主题模式的本地化显示名。
+
+    字典里的字面量 ``_()`` 调用同时充当 xgettext 提取锚点：THEME_MODES 的
+    显示名是元组元素，xgettext 只认字面量，运行时按变量查表翻译的写法提不出
+    msgid，译文就永远落空。未登记的模式回退到元组里的英文名。
+    '''
+    labels = {
+        'system': _('System'),
+        'light': _('Light'),
+        'dark': _('Dark'),
+    }
+    return labels.get(value, _(display_name))
+
+
+def _system_language_suffix():
+    '''「跟随系统」解析出的语言在 LANGUAGES 里的原生自名（如「简体中文」）。
+
+    只用于在选项里显示「跟随系统（简体中文）」，让用户知道选了它实际会得到
+    哪种界面语言——语言名是各语言的自称，本身不翻译。解析不出来（系统
+    locale 缺失、语言不在列表里）返回语言代码本身，完全无法判定返回空串。
+    '''
+    code = system_language.primary()
+    if not code:
+        return ''
+    # primary() 给的是完整 locale（如 de_DE），而 LANGUAGES 里登记的是基
+    # 语言码（如 de）。先按完整码找，找不到再退到基语言码——否则系统是
+    # de_DE.UTF-8 时下拉里显示的是「System (de_DE)」而不是「System (Deutsch)」。
+    for candidate in (code, code.split('_', 1)[0]):
+        for name, value in LANGUAGES:
+            if value == candidate:
+                return name
+    return code
 
 
 class PageGeneral(object):
@@ -115,11 +147,11 @@ class PageGeneral(object):
         self.view.language_combo.set_selected(lang_index)
         self.view.language_combo.connect('notify::selected', self.on_language_changed)
 
-        # on startup（应用级/界面设置，归属此通用页）
-        current_startup = self.settings.get_value('preferences', 'on_startup')
-        startup_index = next((i for i, m in enumerate(STARTUP_MODES) if m[1] == current_startup), 0)
-        self.view.startup_combo.set_selected(startup_index)
-        self.view.startup_combo.connect('notify::selected', self.on_startup_selected)
+        # on startup（应用级/界面设置，归属此通用页）：布尔开关，不是模式选择。
+        self.view.option_restore_last_session.set_active(
+            self._restore_last_session_enabled())
+        self.view.option_restore_last_session.connect(
+            'notify::active', self.on_restore_last_session_toggled)
 
         # preview width fraction
         fraction = self.settings.get_value('window_state', 'preview_width_fraction')
@@ -232,8 +264,14 @@ class PageGeneral(object):
         self.settings.pickle()
         self.show_restart_dialog()
 
-    def on_startup_selected(self, combo, pspec=None):
-        value = STARTUP_MODES[combo.get_selected()][1]
+    def _restore_last_session_enabled(self):
+        '''启动开关状态。存储值沿用 last_session / empty 两个字符串：旧设置
+        文件与 workspace_controller 的启动分支都按这两个值判断，换存储类型
+        会让已有用户配置失配。'''
+        return self.settings.get_value('preferences', 'on_startup') != 'empty'
+
+    def on_restore_last_session_toggled(self, switch_row, pspec=None):
+        value = 'last_session' if switch_row.get_active() else 'empty'
         self.settings.set_value('preferences', 'on_startup', value)
 
     def show_restart_dialog(self):
@@ -464,9 +502,8 @@ class PageGeneral(object):
                 self.view.language_combo.handler_unblock_by_func(self.on_language_changed)
             self.settings.set_value('preferences', 'language', current_lang)
             self.settings.pickle()
-            current_startup = defaults['on_startup']
-            startup_index = next((i for i, m in enumerate(STARTUP_MODES) if m[1] == current_startup), 0)
-            self.view.startup_combo.set_selected(startup_index)
+            self.view.option_restore_last_session.set_active(
+                defaults['on_startup'] != 'empty')
             # 直接写设置并驱动分栏：拖动保存的是连续小数，即使滑杆整数
             # 显示恰好不变、不触发 value-changed，也必须恢复精确默认值。
             preview_default = self.settings.defaults['window_state']['preview_width_fraction']
@@ -753,8 +790,8 @@ class PageGeneralView(Adw.PreferencesPage):
         self.theme_combo = Adw.ComboRow()
         self.theme_combo.set_title(_('Color scheme'))
         theme_model = Gtk.StringList()
-        for name, _value, _scheme in THEME_MODES:
-            theme_model.append(_(name))
+        for name, mode_value, _scheme in THEME_MODES:
+            theme_model.append(_theme_mode_label(mode_value, name))
         self.theme_combo.set_model(theme_model)
         group_theme.add(self.theme_combo)
 
@@ -779,25 +816,34 @@ class PageGeneralView(Adw.PreferencesPage):
         self.language_combo.set_title(_('Interface language'))
         self.language_combo.set_subtitle(_('Changes take effect after the application is restarted'))
         language_model = Gtk.StringList()
-        for name, _value in LANGUAGES:
-            language_model.append(_(name))
+        for name, value in LANGUAGES:
+            if value == system_language.SYSTEM:
+                # 字面量 _('System') 同时充当 xgettext 提取锚点：其余显示名是
+                # 各语言原生自名（English、Deutsch…），不需要也不该翻译；只有
+                # 这一项是真正的 UI 文案。删掉这个字面量会让译名退回英文。
+                label = _('System')
+                suffix = _system_language_suffix()
+                if suffix:
+                    label = '{} ({})'.format(label, suffix)
+                language_model.append(label)
+            else:
+                language_model.append(_(name))
         self.language_combo.set_model(language_model)
         group_language.add(self.language_combo)
 
         # on startup（应用级/界面设置，归属此通用页）
+        # GNOME 惯例是直接恢复上次的工作状态，没有「会话模式」可选。这里只
+        # 留一个开关覆盖唯一的例外：想留着文档但下次启动不重开（关掉所有
+        # 文档再退出本来就是空工作区，不需要为此再设一个模式）。
         group_startup = Adw.PreferencesGroup()
         group_startup.set_title(_('On Startup'))
         self.add(group_startup)
 
-        self.startup_combo = Adw.ComboRow()
-        # 行标题 "Open" + 组标题 "On startup" 已表达完整语义，两个选项
-        # （Last session / Empty workspace）本身就是说明，不再配副标题复述。
-        self.startup_combo.set_title(_('Open'))
-        startup_model = Gtk.StringList()
-        for name, _value in STARTUP_MODES:
-            startup_model.append(_(name))
-        self.startup_combo.set_model(startup_model)
-        group_startup.add(self.startup_combo)
+        self.option_restore_last_session = Adw.SwitchRow()
+        self.option_restore_last_session.set_title(_('Reopen Documents from Last Time'))
+        self.option_restore_last_session.set_subtitle(
+            _('Otherwise NeoSetzer starts with an empty workspace'))
+        group_startup.add(self.option_restore_last_session)
 
         # preview width
         group_preview = Adw.PreferencesGroup()
@@ -894,10 +940,7 @@ class PageGeneralView(Adw.PreferencesPage):
         # EntryRow 没有 subtitle 槽位："(optional)" 与自动检测说明只能走
         # tooltip（合并为一条，避免拆两条悬停提示）。
         self.option_terminal_cmd.set_title(_('Terminal command'))
-        self.option_terminal_cmd.set_tooltip_text(
-            _('Leave empty to detect automatically (gnome-terminal / xterm / '
-              'konsole / …). Under Flatpak, flatpak-spawn --host is added '
-              'automatically.'))
+        self.option_terminal_cmd.set_tooltip_text(install_guide.terminal_command_tooltip())
         group_ai_main.add(self.option_terminal_cmd)
 
         self.agent_tools_row = Adw.ActionRow()

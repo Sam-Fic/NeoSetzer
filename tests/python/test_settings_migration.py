@@ -17,6 +17,7 @@ from unittest.mock import Mock
 from tests.python import conftest_stub  # noqa: F401  必须先注入伪 gi
 
 from setzer.helpers.persistence import load_json, migrate_pickle_to_json
+from setzer.helpers import system_language
 from setzer.settings.settings import Settings
 
 
@@ -231,6 +232,74 @@ class TestMigrateConflictingShortcutDefaults(unittest.TestCase):
         self.assertEqual(result['symbols'], '<Control><Alt>s')
         self.assertEqual(result['context_menu'], '<Control><Alt>m')
         self.assertEqual(result['diff_view'], '<Control><Alt>v')
+
+
+class TestMigrateLanguageDefaultToSystem(unittest.TestCase):
+    '''旧默认界面语言 'en' → 'system'（跟随系统），只跑一次。'''
+
+    def _settings(self, preferences):
+        settings = Settings.__new__(Settings)
+        settings.data = {'preferences': dict(preferences)}
+        settings.defaults = {'preferences': {
+            'language': 'system',
+            'language_system_migration_done': True,
+        }}
+        settings.pickle = Mock()
+        return settings
+
+    def test_old_default_en_becomes_system(self):
+        settings = self._settings({'language': 'en'})
+        settings._migrate_language_default_to_system()
+        prefs = settings.data['preferences']
+        self.assertEqual(prefs['language'], 'system')
+        self.assertTrue(prefs['language_system_migration_done'])
+        settings.pickle.assert_called_once()
+
+    def test_explicit_other_language_is_preserved(self):
+        '''显式选过德语等语言的用户不该被改成跟随系统，只补标记。'''
+        settings = self._settings({'language': 'de'})
+        settings._migrate_language_default_to_system()
+        prefs = settings.data['preferences']
+        self.assertEqual(prefs['language'], 'de')
+        self.assertTrue(prefs['language_system_migration_done'])
+        settings.pickle.assert_called_once()
+
+    def test_missing_language_key_is_left_to_defaults(self):
+        settings = self._settings({'tab_width': 2})
+        settings._migrate_language_default_to_system()
+        prefs = settings.data['preferences']
+        self.assertNotIn('language', prefs)
+        self.assertTrue(prefs['language_system_migration_done'])
+
+    def test_already_migrated_config_is_noop(self):
+        '''迁移过之后显式选回英文，重启不能又被掰成跟随系统。'''
+        settings = self._settings({'language': 'en',
+                                   'language_system_migration_done': True})
+        settings._migrate_language_default_to_system()
+        self.assertEqual(settings.data['preferences']['language'], 'en')
+        settings.pickle.assert_not_called()
+
+    def test_no_preferences_section_is_noop(self):
+        settings = Settings.__new__(Settings)
+        settings.data = {}
+        settings.defaults = {'preferences': {}}
+        settings.pickle = Mock()
+        settings._migrate_language_default_to_system()
+        settings.pickle.assert_not_called()
+
+
+class TestLanguageDefaults(unittest.TestCase):
+    '''新装用户的默认界面语言就是「跟随系统」。'''
+
+    def test_language_defaults_to_system(self):
+        settings = Settings.__new__(Settings)
+        settings.data = {}
+        settings.defaults = {}
+        Settings.set_defaults(settings)
+        preferences = settings.defaults['preferences']
+        self.assertEqual(preferences['language'], system_language.SYSTEM)
+        # 标记默认 True：新装用户不需要迁移，老配置缺这个键才触发。
+        self.assertTrue(preferences['language_system_migration_done'])
 
 
 class TestEndToEndSettingsMigration(unittest.TestCase):
