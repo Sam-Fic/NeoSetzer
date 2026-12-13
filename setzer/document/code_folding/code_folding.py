@@ -151,17 +151,31 @@ class CodeFolding(Observable):
             return self.folding_regions_by_line[line]
         return None
 
-    def unfold_region_containing_line(self, line):
-        '''展开包含指定行的所有已折叠区域（含嵌套祖先），使该行可见。
-        用于错误跳转等场景：目标行若落在折叠区内会被隐藏，跳转前先展开。'''
+    def has_folded_regions(self):
+        '''是否存在任何折叠区域。跳转/替换路径的快速路径：未折叠时调用方
+        无需触碰 tag 与 buffer，成本仅一次带早退的扫描。'''
+        return any(region['is_folded'] for region in self.folding_regions.values())
+
+    def unfold_regions_overlapping(self, start_line, end_line):
+        '''展开与闭区间 [start_line, end_line] 的隐藏部分有重叠的所有已折叠
+        区域（含嵌套祖先），返回是否发生变化。
+
+        _hide_region 从起始行的行尾开始打 tag，折叠头行始终可见，故隐藏行集合
+        恰为 (starting_line, ending_line]；与 [start_line, end_line] 重叠即
+        starting_line < end_line and ending_line >= start_line。start == end 时
+        与旧的单行判据逐字等价。
+
+        跨折叠边界的多行命中必须走区间版：只按末行展开会漏掉「头行可见、主体
+        被藏」的区域；只按首行展开则漏掉起点在可见区、尾部伸进折叠的命中。'''
         changed = False
         for region in self.folding_regions.values():
-            if region['is_folded'] and region['starting_line'] < line <= region['ending_line']:
+            if region['is_folded'] and region['starting_line'] < end_line and region['ending_line'] >= start_line:
                 region['is_folded'] = False
                 self._show_region(region)
                 changed = True
         if changed:
             self.add_change_code('folding_state_changed')
+        return changed
 
     def fold(self, region):
         region['is_folded'] = True
