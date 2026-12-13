@@ -54,6 +54,14 @@ class FirstRunTutorialContentTest(unittest.TestCase):
                     DEFAULT_SHORTCUTS['save_and_build'],
                 )
 
+    def test_defaults_match_current_shortcuts(self):
+        self.assertEqual(DEFAULT_SHORTCUTS['save_and_build'], 'F5')
+        self.assertEqual(DEFAULT_SHORTCUTS['view_pdf'], 'F7')
+        self.assertEqual(DEFAULT_SHORTCUTS['document_structure'],
+                         '<Control><Shift>b')
+        self.assertEqual(DEFAULT_SHORTCUTS['command_palette'],
+                         '<Control>period')
+
     def test_tips_keep_workflow_order_and_insert_shortcuts(self):
         messages = []
 
@@ -62,7 +70,8 @@ class FirstRunTutorialContentTest(unittest.TestCase):
             return message
 
         with patch.object(tutorial_content, '_', translate, create=True):
-            tips = get_tutorial_tips('F5', 'Ctrl+.')
+            tips = get_tutorial_tips(
+                'F5', 'F7', 'Ctrl+Shift+B', 'Ctrl+.')
 
         self.assertEqual(len(tips), 4)
         self.assertEqual([tip[0] for tip in tips], [
@@ -78,11 +87,25 @@ class FirstRunTutorialContentTest(unittest.TestCase):
             'Find commands quickly',
         ])
         self.assertIn('F5', tips[1][2])
+        self.assertIn('F7', tips[1][2])
+        self.assertIn('Ctrl+Shift+B', tips[2][2])
         self.assertIn('Ctrl+.', tips[3][2])
-        self.assertIn('Use {shortcut} to save and build. The PDF opens in the '
-                      'preview panel, where you can inspect the result.', messages)
-        self.assertIn('Use {shortcut} to search and run application commands '
-                      'when you do not remember where an action is located', messages)
+        self.assertIn('Main Menu ▸ Command Palette', tips[3][2])
+        self.assertIn('Press {shortcut} to save and build; the PDF opens in '
+                      'the preview panel. Use {view_pdf_shortcut} to view it '
+                      'again', messages)
+        self.assertIn('Press {shortcut} to open Document Structure in the '
+                      'sidebar, then select a heading to jump to it', messages)
+        self.assertIn('Press {shortcut} or open Main Menu ▸ Command Palette '
+                      'to search and run application commands', messages)
+
+    def test_tutorial_does_not_reference_removed_file_menu(self):
+        source_path = pathlib.Path(__file__).resolve().parents[2] / (
+            'setzer/dialogs/first_run_tutorial/first_run_tutorial.py')
+        source = source_path.read_text(encoding='utf-8')
+
+        self.assertNotIn('File ▸', source)
+        self.assertIn('Main Menu ▸', source)
 
 
 class FirstRunTutorialStartupOrderTest(unittest.TestCase):

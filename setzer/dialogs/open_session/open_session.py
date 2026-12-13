@@ -37,11 +37,11 @@ class OpenSessionDialog(object):
     def setup(self):
         self.view = Gtk.FileDialog()
         self.view.set_modal(True)
-        self.view.set_title(_('Load Session'))
+        self.view.set_title(_('Open Workspace'))
 
         file_filter = Gtk.FileFilter()
         file_filter.add_pattern('*.stzs')
-        file_filter.set_name(_('NeoSetzer Session'))
+        file_filter.set_name(_('NeoSetzer Workspace'))
         self.view.set_default_filter(file_filter)
 
     def dialog_process_response(self, dialog, result):

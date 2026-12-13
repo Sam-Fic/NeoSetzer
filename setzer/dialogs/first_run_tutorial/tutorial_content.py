@@ -25,6 +25,8 @@ creation and accelerator rendering.
 
 DEFAULT_SHORTCUTS = {
     'save_and_build': 'F5',
+    'view_pdf': 'F7',
+    'document_structure': '<Control><Shift>b',
     'command_palette': '<Control>period',
 }
 
@@ -45,9 +47,11 @@ def get_configured_shortcut(settings, action_name):
     return value if isinstance(value, str) and value.strip() else default
 
 
-def get_tutorial_tips(save_and_build_shortcut, command_palette_shortcut):
+def get_tutorial_tips(save_and_build_shortcut, view_pdf_shortcut,
+                      document_structure_shortcut, command_palette_shortcut):
     '''Return the ordered, translated tutorial content.
 
+    Shortcut labels are supplied by the dialog so custom bindings stay accurate.
     The application installs ``_`` before dialogs are created. Unit tests can
     provide an identity translator in this module's globals without importing
     GTK or the application bootstrap.
@@ -56,26 +60,30 @@ def get_tutorial_tips(save_and_build_shortcut, command_palette_shortcut):
         (
             'document-new-symbolic',
             _('Start with a document'),
-            _('Use the welcome screen to create or open a file, choose a template, or try the example document'),
+            _('Use Open or New LaTeX on the welcome screen. More Options has '
+              'New Document from Template…, Document Wizard… and '
+              'Create Example Project…'),
         ),
         (
             'system-run-symbolic',
             _('Build and preview your PDF'),
-            _('Use {shortcut} to save and build. The PDF opens in the '
-              'preview panel, where you can inspect the result.').format(
-                          shortcut=save_and_build_shortcut),
+            _('Press {shortcut} to save and build; the PDF opens in the '
+              'preview panel. Use {view_pdf_shortcut} to view it again').format(
+                          shortcut=save_and_build_shortcut,
+                          view_pdf_shortcut=view_pdf_shortcut),
         ),
         (
             'view-list-symbolic',
             _('Navigate with document structure'),
-            _('Use Document Structure to move between headings in a '
-              'long document. Select an entry to jump to its title.'),
+            _('Press {shortcut} to open Document Structure in the sidebar, '
+              'then select a heading to jump to it').format(
+                          shortcut=document_structure_shortcut),
         ),
         (
             'system-search-symbolic',
             _('Find commands quickly'),
-            _('Use {shortcut} to search and run application commands '
-              'when you do not remember where an action is located').format(
+            _('Press {shortcut} or open Main Menu ▸ Command Palette to search '
+              'and run application commands').format(
                           shortcut=command_palette_shortcut),
         ),
     ]

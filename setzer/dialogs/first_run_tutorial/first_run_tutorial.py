@@ -168,15 +168,28 @@ class FirstRunTutorialDialog(object):
             row.add_suffix(action)
         return row
 
+    @staticmethod
+    def get_guide_group_title():
+        '''偏好页里容纳「重新打开引导」按钮的分组标题（与当前构建一致）。'''
+        return (_('Flatpak Setup and Troubleshooting') if sandbox.is_flatpak()
+                else _('Getting Started'))
+
+    def get_reopen_path(self):
+        return _('Main Menu ▸ Preferences ▸ General ▸ {group}').format(
+            group=self.get_guide_group_title())
+
     def build_welcome_page(self):
         page, box = self.new_page()
         self.add_page_title(
             box,
             _('Welcome to NeoSetzer'),
-            _('Start with a document, then build and preview it. You can '
-              'reopen this guide from Preferences.'))
+            _('Create or open a document, then build and preview it. You can '
+              'reopen this guide from {path}').format(
+                  path=self.get_reopen_path()))
         tips = get_tutorial_tips(
             self.get_shortcut_label('save_and_build'),
+            self.get_shortcut_label('view_pdf'),
+            self.get_shortcut_label('document_structure'),
             self.get_shortcut_label('command_palette'),
         )
         self.add_rows(
@@ -207,8 +220,8 @@ class FirstRunTutorialDialog(object):
                 _('PhiTeX (Optional)'),
                 _('A fast incremental compiler with live preview. Install it '
                   'natively on your host so phitex is on PATH (other Flatpak '
-                  'apps are not visible), then choose PhiTeX in Preferences '
-                  '▸ Build System.'),
+                  'apps are not visible), then set Main Menu ▸ Preferences '
+                  '▸ Build System ▸ Interpreter to PhiTeX'),
                 [self.create_copy_button(
                     install_prompts.phitex(),
                     _('Copy the installation instructions to the clipboard')),
@@ -239,9 +252,9 @@ class FirstRunTutorialDialog(object):
             self.make_row(
                 'folder-symbolic',
                 _('Projects Elsewhere'),
-                _('Use File ▸ Open a Folder… so the whole folder tree is '
-                  'shared with the sandbox. Opening a single .tex file '
-                  'shares only that file. The grant survives restarts.')),
+                _('Use Main Menu ▸ Open a Folder… so the whole folder tree '
+                  'is shared with the sandbox. Opening a single .tex file '
+                  'shares only that file. The grant survives restarts')),
             self.make_row(
                 'system-run-symbolic',
                 _('Fixed Paths Outside Those Folders'),
@@ -264,7 +277,7 @@ class FirstRunTutorialDialog(object):
             self.make_row(
                 'system-run-symbolic',
                 _('Host Tools'),
-                _('Typst, Tinymist, Git and AI agent CLIs run from your host. '
+                _('Typst, Tinymist, Git and AI agent tools run from your host. '
                   'Install native host versions and NeoSetzer finds them '
                   'automatically. Other Flatpak apps are not visible to the '
                   'sandbox.')),
@@ -272,8 +285,8 @@ class FirstRunTutorialDialog(object):
                 'document-print-symbolic',
                 _('Printing'),
                 _('Printing to a physical printer is unavailable. Use '
-                  'File ▸ Export PDF As… and print the PDF from another '
-                  'app.')),
+                  'Main Menu ▸ Export PDF As… and print the PDF from another '
+                  'app')),
             self.make_row(
                 'help-browser-symbolic',
                 _('Typst Preview and Help'),
@@ -291,7 +304,8 @@ class FirstRunTutorialDialog(object):
             _('Try It'),
             _('Create the example project to see the whole workflow, or start writing your own document'))
         note = Gtk.Label(
-            label=_('You can reopen this guide from Preferences'))
+            label=_('You can reopen this guide from {path}').format(
+                path=self.get_reopen_path()))
         note.set_xalign(0.0)
         note.set_wrap(True)
         box.append(note)

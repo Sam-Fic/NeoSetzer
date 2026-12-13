@@ -75,7 +75,7 @@ class AiPageView(Gtk.Box):
         self.view_toggle.add_css_class('round')
         self.view_toggle.set_valign(Gtk.Align.CENTER)
         self.view_toggle.set_homogeneous(True)
-        tooltips = {'annotations': _('Annotations'), 'agent': _('Agent CLI')}
+        tooltips = {'annotations': _('Annotations'), 'agent': _('Agent Terminal')}
         for name, icon_name in AI_VIEW_OPTIONS:
             self.view_toggle.add(Adw.Toggle(
                 name=name, icon_name=icon_name, tooltip=tooltips[name]))

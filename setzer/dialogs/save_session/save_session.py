@@ -40,13 +40,13 @@ class SaveSessionDialog(object):
     def setup(self):
         self.view = Gtk.FileDialog()
         self.view.set_modal(True)
-        self.view.set_title(_('Save Session'))
+        self.view.set_title(_('Save Workspace As'))
 
         # 与 OpenSessionDialog 一致的 .stzs 过滤器，避免用户误存为其他扩展名
         # 导致下次打开时找不到文件。
         file_filter = Gtk.FileFilter()
         file_filter.add_pattern('*.stzs')
-        file_filter.set_name(_('NeoSetzer Session'))
+        file_filter.set_name(_('NeoSetzer Workspace'))
         self.view.set_default_filter(file_filter)
 
         if self.workspace.session_file_opened != None:
@@ -56,8 +56,8 @@ class SaveSessionDialog(object):
             document = self.workspace.get_root_or_active_latex_document()
             # 默认文件名：取根/活动文档基名 + .stzs（如 report.tex → report.stzs）。
             # 不用原默认 '.stzs'——点开头在 Linux 上是隐藏文件，用户在文件选择器
-            # 中看不到，多次保存还会互相覆盖。无文档时退回 'session.stzs'。
-            default_name = 'session.stzs'
+            # 中看不到，多次保存还会互相覆盖。无文档时退回 'workspace.stzs'。
+            default_name = 'workspace.stzs'
             if document != None:
                 pathname = document.get_filename()
                 if pathname != None:
@@ -82,7 +82,7 @@ class SaveSessionDialog(object):
                 except Exception:
                     success = False
                 if not success:
-                    self._show_toast(_('Failed to save session'))
+                    self._show_toast(_('Failed to save workspace'))
 
     def _show_toast(self, text):
         '''与 BuildWidget._show_toast 同模式：通过 main_window.toast_overlay 弹出
