@@ -126,10 +126,9 @@ class IncludeLaTeXFile(object):
 
         text = '\\input{' + self.get_display_filename() + '}'
 
-        self.document.source_buffer.begin_user_action()
-        self.document.source_buffer.delete_selection(False, False)
-        self.document.source_buffer.insert_at_cursor(text)
-        self.document.source_buffer.end_user_action()
+        with self.document.user_action_group():
+            self.document.source_buffer.delete_selection(False, False)
+            self.document.source_buffer.insert_at_cursor(text)
         self.document.scroll_cursor_onscreen()
 
 

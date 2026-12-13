@@ -556,12 +556,11 @@ class StructureSection(object):
                 close_brace.forward_char()
             if depth == 0:
                 close_brace.backward_char()
-                document.source_buffer.begin_user_action()
-                open_brace_offset = open_brace.get_offset()
-                document.source_buffer.delete(open_brace, close_brace)
-                open_brace = document.source_buffer.get_iter_at_offset(open_brace_offset)
-                document.source_buffer.insert(open_brace, new_title)
-                document.source_buffer.end_user_action()
+                with document.user_action_group():
+                    open_brace_offset = open_brace.get_offset()
+                    document.source_buffer.delete(open_brace, close_brace)
+                    open_brace = document.source_buffer.get_iter_at_offset(open_brace_offset)
+                    document.source_buffer.insert(open_brace, new_title)
 
     def _rename_label_in_document(self, document, old_label, new_label):
         labels_with_offset = document.parser.symbols.get('labels_with_offset', [])
@@ -588,12 +587,11 @@ class StructureSection(object):
                 close_brace.backward_char()
                 after_close = close_brace.copy()
                 after_close.forward_char()
-                document.source_buffer.begin_user_action()
-                label_start_offset = label_start.get_offset()
-                document.source_buffer.delete(label_start, after_close)
-                label_start = document.source_buffer.get_iter_at_offset(label_start_offset)
-                document.source_buffer.insert(label_start, '\\label{' + new_label + '}')
-                document.source_buffer.end_user_action()
+                with document.user_action_group():
+                    label_start_offset = label_start.get_offset()
+                    document.source_buffer.delete(label_start, after_close)
+                    label_start = document.source_buffer.get_iter_at_offset(label_start_offset)
+                    document.source_buffer.insert(label_start, '\\label{' + new_label + '}')
 
     def _update_label_references(self, old_label, new_label):
         import re
@@ -604,29 +602,28 @@ class StructureSection(object):
             text = doc.get_all_text()
             if old_label not in text:
                 continue
-            buffer.begin_user_action()
-            search_iter = buffer.get_start_iter()
-            while True:
-                result = search_iter.forward_search('{' + old_label + '}', Gtk.TextSearchFlags.VISIBLE_ONLY, None)
-                if result is None:
-                    break
-                match_start, match_end = result
-                before_start = match_start.copy()
-                before_start.backward_chars(5)
-                before_text = buffer.get_text(before_start, match_start, False)
-                if before_text.endswith('\\ref{') or before_text.endswith('\\eqref{') or before_text.endswith('\\pageref{') or before_text.endswith('\\autoref{'):
-                    full_start = before_start
-                    match_end_copy = match_end.copy()
-                    full_text = buffer.get_text(full_start, match_end_copy, False)
-                    new_full_text = pattern.sub(r'\1' + new_label + r'\2', full_text)
-                    full_start_offset = full_start.get_offset()
-                    buffer.delete(full_start, match_end_copy)
-                    full_start = buffer.get_iter_at_offset(full_start_offset)
-                    buffer.insert(full_start, new_full_text)
-                    search_iter = buffer.get_iter_at_offset(full_start_offset + len(new_full_text))
-                else:
-                    search_iter = match_end
-            buffer.end_user_action()
+            with doc.user_action_group():
+                search_iter = buffer.get_start_iter()
+                while True:
+                    result = search_iter.forward_search('{' + old_label + '}', Gtk.TextSearchFlags.VISIBLE_ONLY, None)
+                    if result is None:
+                        break
+                    match_start, match_end = result
+                    before_start = match_start.copy()
+                    before_start.backward_chars(5)
+                    before_text = buffer.get_text(before_start, match_start, False)
+                    if before_text.endswith('\\ref{') or before_text.endswith('\\eqref{') or before_text.endswith('\\pageref{') or before_text.endswith('\\autoref{'):
+                        full_start = before_start
+                        match_end_copy = match_end.copy()
+                        full_text = buffer.get_text(full_start, match_end_copy, False)
+                        new_full_text = pattern.sub(r'\1' + new_label + r'\2', full_text)
+                        full_start_offset = full_start.get_offset()
+                        buffer.delete(full_start, match_end_copy)
+                        full_start = buffer.get_iter_at_offset(full_start_offset)
+                        buffer.insert(full_start, new_full_text)
+                        search_iter = buffer.get_iter_at_offset(full_start_offset + len(new_full_text))
+                    else:
+                        search_iter = match_end
 
     def delete_section(self, node):
         block = node.get('block', None)
@@ -656,11 +653,10 @@ class StructureSection(object):
         if dialog.choose_finish(result) != 'delete':
             return
 
-        document.source_buffer.begin_user_action()
-        start_iter = document.source_buffer.get_iter_at_offset(start_offset)
-        end_iter = document.source_buffer.get_iter_at_offset(end_offset + 1)
-        document.source_buffer.delete(start_iter, end_iter)
-        document.source_buffer.end_user_action()
+        with document.user_action_group():
+            start_iter = document.source_buffer.get_iter_at_offset(start_offset)
+            end_iter = document.source_buffer.get_iter_at_offset(end_offset + 1)
+            document.source_buffer.delete(start_iter, end_iter)
 
     def promote_section(self, node):
         block = node.get('block', None)
@@ -713,12 +709,11 @@ class StructureSection(object):
             # Try with different backslash handling
             new_command_text = '\\' + new_type
 
-        document.source_buffer.begin_user_action()
-        # 记录偏移后重新取迭代器：buffer 被修改后既有迭代器失效
-        # （GTK 会报 "Invalid text buffer iterator" 警告），不能复用。
-        delete_offset = start_iter.get_offset()
-        document.source_buffer.delete(start_iter, end_iter)
-        document.source_buffer.insert(
-            document.source_buffer.get_iter_at_offset(delete_offset),
-            new_command_text)
-        document.source_buffer.end_user_action()
+        with document.user_action_group():
+            # 记录偏移后重新取迭代器：buffer 被修改后既有迭代器失效
+            # （GTK 会报 "Invalid text buffer iterator" 警告），不能复用。
+            delete_offset = start_iter.get_offset()
+            document.source_buffer.delete(start_iter, end_iter)
+            document.source_buffer.insert(
+                document.source_buffer.get_iter_at_offset(delete_offset),
+                new_command_text)

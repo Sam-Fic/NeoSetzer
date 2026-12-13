@@ -7,12 +7,20 @@
 # the Free Software Foundation, either version 3 of the License, or
 # (at your option) any later version.
 
+from collections import deque
+
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('GtkSource', '5')
-from gi.repository import Gtk, GtkSource, Gdk
+from gi.repository import Gtk, GtkSource, Gdk, GLib
 
 from setzer.app.color_manager import ColorManager
+from setzer.app.service_locator import ServiceLocator
+
+
+# 已消耗选区的回填记录条数上限，对齐 preferences.max_undo_levels 的默认值：
+# 超出撤销栈深度的记录永远不会被回填，留着只是占内存。
+_CONSUMED_LIMIT = 200
 
 
 class MultiCursor(object):
@@ -34,8 +42,10 @@ class MultiCursor(object):
       click so the native caret does not move)
     - Alt+Drag column selection
     - Ctrl+D / Ctrl+Shift+L select next/all occurrences
-    - Ctrl+Alt+Up/Down add cursor on line above/below
+    - Alt+Shift+Up/Down add cursor on line above/below
     - Multi-cursor insert (incl. newline), backspace/delete and indent
+    - Multi-cursor copy / cut / paste
+    - Selection re-sync after undo and redo
     """
 
     def __init__(self, document):
@@ -92,11 +102,25 @@ class MultiCursor(object):
         # shifted automatically by GTK; only the painting needs refresh).
         self._changed_handler = self.buffer.connect('changed', self._queue_draw)
 
-        # Suppress handler during multi-cursor edits
-        self._suppress_handlers = False
-
         # Track search context for select-next-occurrence
         self._search_context = None
+
+        # Undo coherence. Undo restores text, not marks: _consume_selections
+        # deletes the anchor of a typed-over selection, so after Ctrl+Z the
+        # cursor ends up *behind* the restored text and the next keystroke
+        # appends instead of replacing. Every multi-cursor edit records
+        # (cursor mark, replaced text) and undo re-selects it — but only after
+        # checking the buffer really shows that text again, which is why no
+        # undo-step counter is needed (search-and-replace, external reload and
+        # every other direct begin/end_user_action caller would desync one).
+        self._consumed = deque(maxlen=_CONSUMED_LIMIT)
+        self._resync_queue = deque()
+        self._resync_idle_id = None
+
+        # undo/redo 是 RUN_LAST 信号：本回调先于真正的撤销执行，因此只记状态、
+        # 把重建推到 idle（此时文本已还原，_in_undo 也已被 Document 清掉）。
+        self._undo_handler = self.buffer.connect('undo', self._on_buffer_undo)
+        self._redo_handler = self.buffer.connect('redo', self._on_buffer_redo)
 
     def shutdown(self):
         """Clean up signals and marks."""
@@ -129,9 +153,39 @@ class MultiCursor(object):
                 pass
             self._changed_handler = None
 
+        for handler in (self._undo_handler, self._redo_handler):
+            try:
+                self.buffer.disconnect(handler)
+            except Exception:
+                pass
+        self._undo_handler = None
+        self._redo_handler = None
+        if self._resync_idle_id is not None:
+            try:
+                GLib.Source.remove(self._resync_idle_id)
+            except Exception:
+                pass
+            self._resync_idle_id = None
+        self._resync_queue.clear()
+        self._consumed.clear()
+
     def _queue_draw(self, *args):
         if self._draw_area is not None:
             self._draw_area.queue_draw()
+
+    def _notify_state_changed(self):
+        """让 Copy/Cut 的菜单敏感态跟上附加选区。
+
+        附加选区是 tag 而非 buffer 选区，notify::has-selection 不会为它发信号，
+        所以光标集合每次变化都得自己通知一次。update_actions 是 idle 去抖的，
+        逐键调用没有代价。
+        """
+        try:
+            workspace = ServiceLocator.get_workspace()
+            if workspace is not None:
+                workspace.actions.update_actions()
+        except Exception:
+            pass
 
     # --- Cursor management ---
 
@@ -144,6 +198,22 @@ class MultiCursor(object):
 
     def is_column_mode(self):
         return self._column_mode
+
+    def has_any_selection(self):
+        """True when the primary selection or any additional selection has text.
+
+        Copy/Cut 的启用判据：附加选区只是 tag，buffer 层面 get_has_selection()
+        看不见它，菜单会误判成「无选区」。
+        """
+        if self.buffer.get_has_selection():
+            return True
+        for cursor_mark, anchor_mark, _tag in self.cursors:
+            if anchor_mark is None:
+                continue
+            if (self.buffer.get_iter_at_mark(cursor_mark).get_offset() !=
+                    self.buffer.get_iter_at_mark(anchor_mark).get_offset()):
+                return True
+        return False
 
     def clear_all(self):
         """Remove all additional cursors and selections."""
@@ -158,9 +228,13 @@ class MultiCursor(object):
             if tag is not None:
                 self._remove_tag(tag)
         self.cursors.clear()
+        # 光标都没了，回填记录里引用的 mark 也随上面一起删掉了——留着会让
+        # 之后的 undo 拿悬空 mark 去取偏移。
+        self._consumed.clear()
 
         self._column_mode = False
         self._queue_draw()
+        self._notify_state_changed()
 
     def _cursor_offsets(self):
         """Offsets of all additional cursors (selection ends included)."""
@@ -192,6 +266,7 @@ class MultiCursor(object):
         mark = self.buffer.create_mark(None, iter_pos, False)
         self.cursors.append((mark, None, None))
         self._queue_draw()
+        self._notify_state_changed()
 
     def add_cursor_with_selection(self, start_iter, end_iter):
         """Add an additional cursor with a selection range."""
@@ -207,17 +282,20 @@ class MultiCursor(object):
         tag = self._add_selection_tag(start_iter, end_iter)
         self.cursors.append((cursor_mark, anchor_mark, tag))
         self._queue_draw()
+        self._notify_state_changed()
 
     def remove_last_cursor(self):
         """Remove the most recently added cursor."""
         if self.cursors:
             cursor_mark, anchor_mark, tag = self.cursors.pop()
+            self._forget_consumed(cursor_mark)
             self.buffer.delete_mark(cursor_mark)
             if anchor_mark is not None:
                 self.buffer.delete_mark(anchor_mark)
             if tag is not None:
                 self._remove_tag(tag)
             self._queue_draw()
+            self._notify_state_changed()
 
     def remove_cursor_at_offset(self, offset, tolerance=2):
         """Remove cursor nearest to the given offset (within tolerance chars)."""
@@ -232,12 +310,14 @@ class MultiCursor(object):
 
         if best_idx >= 0:
             cursor_mark, anchor_mark, tag = self.cursors.pop(best_idx)
+            self._forget_consumed(cursor_mark)
             self.buffer.delete_mark(cursor_mark)
             if anchor_mark is not None:
                 self.buffer.delete_mark(anchor_mark)
             if tag is not None:
                 self._remove_tag(tag)
             self._queue_draw()
+            self._notify_state_changed()
 
     def add_cursors_column(self, anchor_iter, active_iter, additive=False):
         """Create column selection (one cursor per line in range)."""
@@ -566,10 +646,8 @@ class MultiCursor(object):
         if not self.has_multiple_cursors() and not self._column_mode:
             return False
 
-        self._suppress_handlers = True
-        try:
-            self.buffer.begin_user_action()
-
+        self._record_consumed_selections()
+        with self.document.user_action_group():
             # In column mode the primary caret sits at a rectangle corner
             # already covered by the column cursors — editing it too would
             # duplicate input at that corner.
@@ -584,12 +662,9 @@ class MultiCursor(object):
                 insert_iter = self.buffer.get_iter_at_offset(start_offset)
                 self.buffer.insert(insert_iter, text)
 
-            self.buffer.end_user_action()
-        finally:
-            self._suppress_handlers = False
-
         self._consume_selections()
         self._queue_draw()
+        self._notify_state_changed()
         return True
 
     def handle_delete(self, delete_type):
@@ -601,10 +676,8 @@ class MultiCursor(object):
         if not self.has_multiple_cursors() and not self._column_mode:
             return False
 
-        self._suppress_handlers = True
-        try:
-            self.buffer.begin_user_action()
-
+        self._record_consumed_selections()
+        with self.document.user_action_group():
             ranges = []
             include_primary = not self._column_mode
 
@@ -647,12 +720,9 @@ class MultiCursor(object):
                 end_iter = self.buffer.get_iter_at_offset(end)
                 self.buffer.delete(start_iter, end_iter)
 
-            self.buffer.end_user_action()
-        finally:
-            self._suppress_handlers = False
-
         self._consume_selections()
         self._queue_draw()
+        self._notify_state_changed()
         return True
 
     def _adjacent_char_range(self, iter_pos, delete_type):
@@ -669,6 +739,272 @@ class MultiCursor(object):
         if next_iter.forward_char():
             return (offset, offset + 1)
         return (offset, offset)
+
+    # --- Clipboard (copy / cut across every cursor) ---
+
+    def _selection_ranges(self):
+        """Non-empty edit ranges in document order, overlaps merged."""
+        return [(start, end)
+                for start, end in self._collect_edit_ranges(
+                    include_primary=not self._column_mode)
+                if start < end]
+
+    def _cursor_line_numbers(self):
+        """Ascending unique line numbers of all cursors.
+
+        列选模式下主 caret 停在矩形角落，那一行已被列光标覆盖，重复计入会让
+        该行被复制 / 删除两次。
+        """
+        lines = set()
+        if not self._column_mode:
+            lines.add(self.buffer.get_iter_at_mark(
+                self.buffer.get_insert()).get_line())
+        for cursor_mark, _anchor_mark, _tag in self.cursors:
+            lines.add(self.buffer.get_iter_at_mark(cursor_mark).get_line())
+        return sorted(lines)
+
+    def _line_bounds(self, line_number):
+        """(start_iter, end_iter) over a line's text, newline excluded."""
+        found, start = self.buffer.get_iter_at_line(line_number)
+        if not found:
+            return None
+        end = start.copy()
+        if not end.ends_line():
+            end.forward_to_line_end()
+        return start, end
+
+    def get_selection_texts(self):
+        """Text of every selection in document order; whole lines if none.
+
+        与 VS Code 一致：有任一区段非空就只取这些区段，否则取每个光标所在整行
+        （同一行只算一次）。调用方用换行拼接。空列表表示没有可复制的内容。
+        """
+        ranges = self._selection_ranges()
+        if ranges:
+            return [self.buffer.get_text(
+                        self.buffer.get_iter_at_offset(start),
+                        self.buffer.get_iter_at_offset(end), False)
+                    for start, end in ranges]
+        texts = []
+        for line_number in self._cursor_line_numbers():
+            bounds = self._line_bounds(line_number)
+            if bounds is not None:
+                texts.append(self.buffer.get_text(bounds[0], bounds[1], False))
+        return texts
+
+    def cut_selections(self):
+        """Cut every selection (or line) as a single undo step.
+
+        Returns the newline-joined text, or None when there is nothing to cut.
+        """
+        if not self.has_multiple_cursors() and not self._column_mode:
+            return None
+        texts = self.get_selection_texts()
+        ranges = self._selection_ranges()
+        if not ranges and not any(texts):
+            # 每处光标都落在空行上：剪切移不掉任何东西，此时连返回 None 一起
+            # 保住剪贴板原内容，别让一次空操作清了用户复制好的东西。
+            return None
+
+        self._record_consumed_selections()
+        with self.document.user_action_group():
+            if ranges:
+                for start, end in reversed(ranges):
+                    self.buffer.delete(self.buffer.get_iter_at_offset(start),
+                                       self.buffer.get_iter_at_offset(end))
+            else:
+                for line_number in reversed(self._cursor_line_numbers()):
+                    self._delete_line(line_number)
+
+        self._consume_selections()
+        self._queue_draw()
+        self._notify_state_changed()
+        return '\n'.join(texts)
+
+    def _delete_line(self, line_number):
+        """Remove a whole line together with its newline."""
+        bounds = self._line_bounds(line_number)
+        if bounds is None:
+            return
+        start, end = bounds
+        if not end.forward_line():
+            # 末行后面没有换行符可吞，改吞行首前那个，否则留下空行
+            if start.get_offset() > 0:
+                start.backward_char()
+        self.buffer.delete(start, end)
+
+    # --- Undo / redo coherence ---
+
+    def _record_consumed_selections(self):
+        """Remember what each selection holds before an edit replaces it."""
+        for cursor_mark, anchor_mark, _tag in self.cursors:
+            if anchor_mark is None:
+                continue
+            cursor_offset = self.buffer.get_iter_at_mark(
+                cursor_mark).get_offset()
+            anchor_offset = self.buffer.get_iter_at_mark(
+                anchor_mark).get_offset()
+            if cursor_offset == anchor_offset:
+                continue
+            text = self.buffer.get_text(
+                self.buffer.get_iter_at_offset(min(anchor_offset, cursor_offset)),
+                self.buffer.get_iter_at_offset(max(anchor_offset, cursor_offset)),
+                False)
+            if text:
+                # 一个光标只留最新一条记录：留旧记录会让 undo / redo 反复拿到同一
+                # 光标的多份文本，回填与回收的先后次序就得靠运气。
+                self._forget_consumed(cursor_mark)
+                # [光标, 原文, 是否已回填]——回填标记让 redo 能把选区再收回去
+                self._consumed.append([cursor_mark, text, False])
+
+    def _forget_consumed(self, cursor_mark):
+        """Drop records of a removed cursor: its mark is deleted along with it."""
+        for entry in list(self._consumed):
+            if entry[0] is cursor_mark:
+                self._consumed.remove(entry)
+
+    def _on_buffer_undo(self, buffer):
+        self._queue_resync('undo')
+
+    def _on_buffer_redo(self, buffer):
+        self._queue_resync('redo')
+
+    def _queue_resync(self, kind):
+        if not self.cursors and not self._consumed:
+            return
+        # 信号是 RUN_LAST，此刻撤销还没发生：行数要现在就记，重建留到 idle。
+        self._resync_queue.append((kind, self.buffer.get_line_count()))
+        if self._resync_idle_id is None:
+            self._resync_idle_id = GLib.idle_add(self._resync_after_undo_redo)
+
+    def _resync_after_undo_redo(self):
+        """Re-align cursor marks and selection tags with the restored text."""
+        self._resync_idle_id = None
+        pending = list(self._resync_queue)
+        self._resync_queue.clear()
+        if not self.cursors:
+            return False
+        for kind, line_count in pending:
+            if kind == 'undo':
+                self._restore_consumed_selections()
+            else:
+                self._drop_consumed_restorations()
+            if self._column_mode and line_count != self.buffer.get_line_count():
+                # 撤销改动了行布局，列选矩形已经盖不住当初那几行
+                self._column_mode = False
+        self._sync_selection_tags()
+        self._queue_draw()
+        self._notify_state_changed()
+        return False
+
+    def _cursor_rows(self):
+        """Map each cursor mark to its index in self.cursors."""
+        return {cursor_mark: index
+                for index, (cursor_mark, _anchor, _tag) in enumerate(self.cursors)}
+
+    def _restore_consumed_selections(self):
+        """Re-select text that typing consumed, when undo brought it back.
+
+        自校验而不是数撤销步：文本没有原样出现在光标前面，就说明这次撤销还原的
+        不是我们的多光标编辑（搜索替换、外部重载等都走同一个 undo 栈），那就
+        什么都不动——错位的猜测比不猜更糟。
+        """
+        rows = self._cursor_rows()
+        for entry in self._consumed:
+            cursor_mark, text, restored = entry
+            if restored or cursor_mark not in rows:
+                continue
+            index = rows[cursor_mark]
+            if self.cursors[index][1] is not None:
+                continue
+            offset = self.buffer.get_iter_at_mark(cursor_mark).get_offset()
+            start_offset = offset - len(text)
+            if start_offset < 0:
+                continue
+            if self.buffer.get_text(
+                    self.buffer.get_iter_at_offset(start_offset),
+                    self.buffer.get_iter_at_offset(offset), False) != text:
+                continue
+            self._attach_selection(index, start_offset, offset)
+            entry[2] = True
+
+    def _drop_consumed_restorations(self):
+        """Redo put the typed text back: the selection is consumed once more."""
+        rows = self._cursor_rows()
+        for entry in self._consumed:
+            cursor_mark, text, restored = entry
+            if not restored:
+                continue
+            index = rows.get(cursor_mark)
+            if index is None:
+                entry[2] = False
+                continue
+            offset = self.buffer.get_iter_at_mark(cursor_mark).get_offset()
+            start_offset = offset - len(text)
+            if (start_offset >= 0 and self.buffer.get_text(
+                    self.buffer.get_iter_at_offset(start_offset),
+                    self.buffer.get_iter_at_offset(offset), False) == text):
+                # 原文本还原样在光标前：这次重做没碰它，别误收选区
+                continue
+            entry[2] = False
+            cursor_mark, anchor_mark, tag = self.cursors[index]
+            if anchor_mark is None:
+                continue
+            self.buffer.delete_mark(anchor_mark)
+            if tag is not None:
+                self._remove_tag(tag)
+            self.cursors[index] = (cursor_mark, None, None)
+
+    def _attach_selection(self, index, start_offset, end_offset):
+        """Give the cursor at ``index`` an anchor and highlight over the range."""
+        cursor_mark = self.cursors[index][0]
+        start = self.buffer.get_iter_at_offset(start_offset)
+        end = self.buffer.get_iter_at_offset(end_offset)
+        # left gravity：之后在选区起点插文本时，起点留在原位
+        anchor_mark = self.buffer.create_mark(None, start, True)
+        tag = self._add_selection_tag(start, end)
+        self.cursors[index] = (cursor_mark, anchor_mark, tag)
+
+    def _sync_selection_tags(self):
+        """Drop zero-width anchors, re-highlight survivors, merge coincident cursors.
+
+        撤销还原文本后，anchor 可能塌成零宽，两个附加光标也可能叠到同一偏移——叠
+        在一起的光标并掉，`get_cursor_count` 才不会虚高。与主 caret 重合**不**并：
+        `_collect_edit_ranges` 已经合并重叠区间，不会产生双份插入，而撤销 / 重做恰好
+        会把主 caret 放到编辑点上，顺手删掉就是白丢一个光标。
+        """
+        seen = set()
+        kept = []
+        for cursor_mark, anchor_mark, tag in self.cursors:
+            cursor_offset = self.buffer.get_iter_at_mark(
+                cursor_mark).get_offset()
+            anchor_offset = None
+            if anchor_mark is not None:
+                anchor_offset = self.buffer.get_iter_at_mark(
+                    anchor_mark).get_offset()
+                if anchor_offset == cursor_offset:
+                    self.buffer.delete_mark(anchor_mark)
+                    if tag is not None:
+                        self._remove_tag(tag)
+                    anchor_mark, tag, anchor_offset = None, None, None
+            if cursor_offset in seen:
+                if anchor_mark is not None:
+                    self.buffer.delete_mark(anchor_mark)
+                if tag is not None:
+                    self._remove_tag(tag)
+                self.buffer.delete_mark(cursor_mark)
+                self._forget_consumed(cursor_mark)
+                continue
+            if anchor_mark is not None:
+                self._remove_tag(tag)
+                start = self.buffer.get_iter_at_offset(
+                    min(anchor_offset, cursor_offset))
+                end = self.buffer.get_iter_at_offset(
+                    max(anchor_offset, cursor_offset))
+                tag = self._add_selection_tag(start, end)
+            seen.add(cursor_offset)
+            kept.append((cursor_mark, anchor_mark, tag))
+        self.cursors = kept
 
     # --- Signal handlers ---
 

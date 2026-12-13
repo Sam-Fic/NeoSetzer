@@ -18,6 +18,7 @@ beamer 菜单）以前只把 `•` 插进正文，Tab 由 document.select_next_p
 
 from types import SimpleNamespace
 import ast
+import contextlib
 import unittest
 
 from tests.python import conftest_stub  # noqa: F401  必须先注入伪 gi
@@ -303,6 +304,15 @@ class _DeadStopTest(unittest.TestCase):
 DOCUMENT_SOURCE = 'setzer/document/document.py'
 
 
+@contextlib.contextmanager
+def _buffer_group(buffer):
+    buffer.begin_user_action()
+    try:
+        yield
+    finally:
+        buffer.end_user_action()
+
+
 def _load_insert_parsed_body():
     '''取出 Document._insert_parsed_body，用假 document 驱动它。'''
     with open(DOCUMENT_SOURCE, encoding='utf-8') as handle:
@@ -322,9 +332,10 @@ def _load_insert_parsed_body():
 class _SuppressViewAutoIndentTest(unittest.TestCase):
     '''插入片段时不能顺手触发文档视图的 ``\\begin`` 自动缩进。
 
-    DocumentView.on_insert_text 只跟进插入起点之后的第一行：多行片段的第二行
-    会凭空多缩一级（\\begin{equation*} 下的 \\begin{split} 变成缩进、其余正文
-    不缩），正文相对缩进全被打乱。
+    DocumentView.on_insert_text 会对插入块内每一行链式校正缩进：片段插入时
+    已自己按当前行对齐过（indent_text_with_whitespace_at_iter），再叠一层
+    \\begin +1 会把正文整体多缩一级（\\begin{equation*} 下的 \\begin{split}
+    起全部偏深），正文相对缩进全被打乱。
     '''
 
     def test_snippet_insert_keeps_the_view_auto_indent_off(self):
@@ -334,6 +345,7 @@ class _SuppressViewAutoIndentTest(unittest.TestCase):
             source_buffer=buffer,
             settings=None,
             snippet_session=None,
+            user_action_group=lambda: _buffer_group(buffer),
             scroll_cursor_onscreen=lambda: None,
             finish_snippet_session=lambda: None,
             replace_tabs_with_spaces_if_set=lambda text: text,
@@ -365,6 +377,7 @@ class _SelectionReplaceTest(unittest.TestCase):
         document = SimpleNamespace(
             source_buffer=buffer,
             snippet_session=None,
+            user_action_group=lambda: _buffer_group(buffer),
             scroll_cursor_onscreen=lambda: None,
             finish_snippet_session=lambda: None,
             replace_tabs_with_spaces_if_set=lambda value: value,

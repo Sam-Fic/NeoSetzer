@@ -27,6 +27,7 @@ newline），末行永远没有换行符，必须单独处理。
 
 import ast
 import builtins
+import contextlib
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -50,7 +51,7 @@ except Exception:
     gtk_ready = False
 
 METHODS = ('duplicate_line', 'delete_line', 'move_line_up', 'move_line_down',
-           '_move_line')
+           '_move_line', 'copy', 'cut', '_current_line_text')
 
 
 def _load_methods():
@@ -73,8 +74,34 @@ class LineOperationsTest(unittest.TestCase):
         self.buffer = GtkSource.Buffer()
         self.document = mock.Mock()
         self.document.source_buffer = self.buffer
+
+        @contextlib.contextmanager
+        def _user_action_group():
+            self.buffer.begin_user_action()
+            try:
+                yield
+            finally:
+                self.buffer.end_user_action()
+        self.document.user_action_group = _user_action_group
         self.actions.workspace = mock.Mock()
         self.actions.workspace.get_active_document.return_value = self.document
+        # copy/cut 的多光标分流本用例不覆盖，强制走单光标路径。
+        self.actions._multicursor_multiedit = lambda: None
+
+        def _selected_text():
+            bounds = self.buffer.get_selection_bounds()
+            if len(bounds) != 2:
+                return None
+            return self.buffer.get_text(bounds[0], bounds[1], True)
+        # copy/cut 以 document.get_selected_text() 判定有无选区，令其反映真 buffer。
+        self.document.get_selected_text.side_effect = _selected_text
+
+    def _clipboard_text(self):
+        """最近一次写进剪贴板的文本（source_view 是 Mock，捕获 set 入参）。"""
+        set_mock = self.document.source_view.get_clipboard.return_value.set
+        if not set_mock.call_args_list:
+            return None
+        return set_mock.call_args_list[-1].args[0]
 
     def _set(self, text, line=0, offset=0):
         self.buffer.set_text(text)
@@ -138,6 +165,53 @@ class LineOperationsTest(unittest.TestCase):
         self._select_lines(1, 2)
         self.actions.move_line_up()
         self.assertEqual(self._text(), 'B\nC\nA\nD')
+
+    def test_copy_without_selection_copies_current_line_with_newline(self):
+        self._set('A\nB\nC', line=1)
+        self.actions.copy()
+        self.assertEqual(self._clipboard_text(), 'B\n')
+        self.assertEqual(self._text(), 'A\nB\nC')
+
+    def test_copy_without_selection_on_buffer_last_line(self):
+        self._set('A\nB', line=1)
+        self.actions.copy()
+        self.assertEqual(self._clipboard_text(), 'B')
+
+    def test_copy_with_selection_copies_selection(self):
+        self._set('A\nB\nC', line=0)
+        start = self.buffer.get_iter_at_line_offset(1, 0)[1]
+        end = self.buffer.get_iter_at_line_offset(1, 1)[1]
+        self.buffer.select_range(start, end)
+        self.actions.copy()
+        self.assertEqual(self._clipboard_text(), 'B')
+        self.assertEqual(self._text(), 'A\nB\nC')
+
+    def test_cut_without_selection_copies_and_deletes_line(self):
+        self._set('A\nB\nC', line=1)
+        self.actions.cut()
+        self.assertEqual(self._clipboard_text(), 'B\n')
+        self.assertEqual(self._text(), 'A\nC')
+
+    def test_cut_without_selection_on_buffer_last_line(self):
+        self._set('A\nB', line=1)
+        self.actions.cut()
+        self.assertEqual(self._clipboard_text(), 'B')
+        self.assertEqual(self._text(), 'A')
+
+    def test_cut_with_selection_deletes_selection(self):
+        self._set('A\nB\nC', line=0)
+        start = self.buffer.get_iter_at_line_offset(1, 0)[1]
+        end = self.buffer.get_iter_at_line_offset(1, 1)[1]
+        self.buffer.select_range(start, end)
+
+        def _delete(*_args):
+            sel_start, sel_end = self.buffer.get_selection_bounds()
+            self.buffer.delete(sel_start, sel_end)
+        self.document.delete_selection.side_effect = _delete
+
+        self.actions.cut()
+        self.assertEqual(self._clipboard_text(), 'B')
+        self.assertEqual(self._text(), 'A\n\nC')
 
 
 if __name__ == '__main__':

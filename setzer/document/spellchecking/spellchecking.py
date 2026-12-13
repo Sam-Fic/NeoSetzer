@@ -24,9 +24,9 @@
 LaTeX 感知的跳过策略（两层）：
 1. GtkSourceView context class——自带的 latex.lang 已为数学（$…$、\\[…\\]、
    equation 等）、命令名（\\textbf）、verbatim/lstlisting、环境名、
-   documentclass/usepackage/include 参数标注了 ``no-spell-check`` class，
-   通过 ``GtkSource.Buffer.iter_has_context_class()`` 查询，语法引擎保证
-   与高亮结果一致（含跨行数学环境）。
+   documentclass/usepackage/include 参数、% 行注释与 comment 环境标注了
+   ``no-spell-check`` class，通过 ``GtkSource.Buffer.iter_has_context_class()``
+   查询，语法引擎保证与高亮结果一致（含跨行数学环境）。
 2. 补充正则——latex.lang 未覆盖的「引用/标签/文件路径」类参数
    （\\label{fig:intro}、\\cite{...}、\\includegraphics{...} 等）是标识符
    而非自然语言，检查只会误报，用 _ARG_SKIP_RE 按行跳过。
@@ -425,11 +425,10 @@ class SpellChecker(object):
         end = buf.get_iter_at_offset(offset + len(word))
         if buf.get_text(start, end, False) != word:
             return False
-        buf.begin_user_action()
-        buf.delete(start, end)
-        buf.place_cursor(buf.get_iter_at_offset(offset))
-        buf.insert_at_cursor(suggestion)
-        buf.end_user_action()
+        with self.document.user_action_group():
+            buf.delete(start, end)
+            buf.place_cursor(buf.get_iter_at_offset(offset))
+            buf.insert_at_cursor(suggestion)
         return True
 
     @classmethod

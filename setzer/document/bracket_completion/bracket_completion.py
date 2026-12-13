@@ -21,6 +21,7 @@ gi.require_version('Gtk', '4.0')
 from gi.repository import Gtk, Gdk, GLib
 
 from setzer.app.service_locator import ServiceLocator
+from setzer.document import ime_preedit
 from setzer.document.snippet_session import session_covers
 from setzer.document.autocomplete.environment_templates import (
     get_environment_completion_tail, list_environment_body_prefix,
@@ -42,6 +43,23 @@ _KEYVAL_DOLLAR = Gdk.keyval_from_name('dollar')
 _KEYVAL_BRACKETRIGHT = Gdk.keyval_from_name('bracketright')
 _KEYVAL_BRACERIGHT = Gdk.keyval_from_name('braceright')
 _KEYVAL_PARENRIGHT = Gdk.keyval_from_name('parenright')
+_KEYVAL_BACKSPACE = Gdk.keyval_from_name('BackSpace')
+
+
+# autoclose_brackets 与退格成对删除共用的开→闭映射，bracket_selection 也拿它
+# 的键判定「转义后是否 LaTeX 定界符命令」（bracket_selection 的 '\\' 项是
+# "包裹选区加反斜杠"，语义不同，保留它自己的字典）。
+_OPEN_TO_CLOSING = {'[': ']', '{': '}', '(': ')', '$': '$'}
+
+
+# 补全弹窗激活时也要放行的「跳出」键：keyval → handle_autoclosing_bracket_overwrite
+# 的字符参数。开括号、$ 的「新开一对」与退格不在表里——它们会改动弹窗的查询串，须让位。
+_JUMP_OUT_KEYVALS = {
+    _KEYVAL_BRACKETRIGHT: ']',
+    _KEYVAL_BRACERIGHT: '}',
+    _KEYVAL_PARENRIGHT: ')',
+    _KEYVAL_DOLLAR: '$',
+}
 
 
 class BracketCompletion(object):
@@ -98,26 +116,45 @@ class BracketCompletion(object):
                 'preferences', 'bracket_selection')
 
     def on_keypress(self, controller, keyval, keycode, state):
+        # 组字期间 ( ) [ ] { } $ \ 与退格都属于输入法：中文层下它们要产出
+        # 全角括号，成对退格还会在拼音回退时误删配对。整体让路。
+        if ime_preedit.is_composing(self.document):
+            return False
+
         multicursor = getattr(self.document, 'multicursor', None)
         if multicursor is not None and (
                 multicursor.has_multiple_cursors() or multicursor.is_column_mode()):
             return False
 
+        has_selection = self.source_buffer.get_has_selection()
         self._sync_env_name_at_cursor()
 
         # 环境自动补：输入 \begin{ 时自动补出配对 \end{}（即使补全弹窗已激活）。
         # 有选区时先走包裹逻辑，避免选区被整段环境模板吞掉。
         if (keyval == _KEYVAL_BRACELEFT
                 and self.environment_autocomplete_enabled
-                and not self.source_buffer.get_has_selection()
+                and not has_selection
                 and self.document.get_chars_at_cursor(-6) == '\\begin'):
             if self._in_code_context():
                 return False
             self.complete_environment_on_open()
             return True
+
+        # 按闭合括号跳出自动补出的括号对：判据只有「光标后正好是这个闭合字符」+
+        # 「该配对由本编辑器补出（completion_marks 覆盖）」，与补全弹窗无关。旧版整段
+        # 落在 is_active 守卫之后，于是打完 {\textbf（弹窗出现）再按 } 被按字面插入，
+        # 得到 {\textbf}}。命中即吞键并关弹窗：光标移出括号后 deactivate_if_necessary
+        # 仍判定弹窗有效（同线且在查询起点之后），残留候选按 Enter 会把命令插到括号外。
+        if not has_selection:
+            jump_char = _JUMP_OUT_KEYVALS.get(keyval)
+            if (jump_char is not None
+                    and self.handle_autoclosing_bracket_overwrite(jump_char)):
+                self.document.autocomplete.deactivate()
+                return True
+
         if self.document.autocomplete.is_active: return False
 
-        if self.source_buffer.get_has_selection():
+        if has_selection:
             if keyval == _KEYVAL_BACKSLASH:
                 return self.bracket_selection('\\')
             if keyval == _KEYVAL_BRACKETLEFT:
@@ -129,10 +166,13 @@ class BracketCompletion(object):
             if keyval == _KEYVAL_DOLLAR:
                 return self.bracket_selection('$')
         else:
-            # $ 无独立开/闭键，需先判定“光标后已存在自动补全的 $”再决定跳过还是开启
+            # 退格成对删除：光标落在空自动补全的括号内时，一并删掉闭合侧，
+            # 避免留下孤立 ')'（判据见 handle_autoclosing_bracket_backspace）。
+            if keyval == _KEYVAL_BACKSPACE:
+                return self.handle_autoclosing_bracket_backspace()
+
+            # $ 的「跳过已有自动补全的 $」已由跳出分支处理，这里只开新的一对。
             if keyval == _KEYVAL_DOLLAR:
-                if self.handle_autoclosing_bracket_overwrite('$'):
-                    return True
                 return self.autoclose_brackets('$')
 
             if keyval == _KEYVAL_BRACKETLEFT:
@@ -142,12 +182,6 @@ class BracketCompletion(object):
             if keyval == _KEYVAL_PARENLEFT:
                 return self.autoclose_brackets('(')
 
-            if keyval == _KEYVAL_BRACKETRIGHT:
-                return self.handle_autoclosing_bracket_overwrite(']')
-            if keyval == _KEYVAL_BRACERIGHT:
-                return self.handle_autoclosing_bracket_overwrite('}')
-            if keyval == _KEYVAL_PARENRIGHT:
-                return self.handle_autoclosing_bracket_overwrite(')')
             if keyval == _KEYVAL_BACKSLASH:
                 return self.handle_autoclosing_bracket_overwrite('\\')
 
@@ -319,38 +353,36 @@ class BracketCompletion(object):
 
         bounds = self.source_buffer.get_selection_bounds()
         closing_char = {'[': ']', '{': '}', '(': ')', '$': '$', '\\': ''}[char]
-        if self.document.get_chars_at_iter(bounds[0], -1) == '\\' and char in ['[', '{', '(']:
+        # 前一个字符是 '\' 时闭合侧一起转义，让新形成的 \{…\}、\[…\]、\(…\)、
+        # \$…\$ 两侧同形（与 autoclose_brackets 同一约定）。'_OPEN_TO_CLOSING'
+        # 的键正好是「转义后成为 LaTeX 定界符命令」的那几个；'\\' 不在其中——
+        # 它的 closing 是空串，补偿只会追加一个游离反斜杠。
+        if self.document.get_chars_at_iter(bounds[0], -1) == '\\' and char in _OPEN_TO_CLOSING:
             closing_char = '\\' + closing_char
         offset_start = bounds[0].get_offset()
         text = char + self.document.get_selected_text() + closing_char
 
-        self.source_buffer.begin_user_action()
-        try:
+        with self.document.user_action_group():
+            # user_action_group 的 finally 保证 end_user_action 总被调用：若
+            # delete_selection 或 insert_at_cursor 抛异常（buffer 被外部修改等），
+            # 不关闭的 user-action 会把后续所有编辑合并进这一步，破坏 undo 粒度。
             self.source_buffer.delete_selection(True, True)
             self.source_buffer.insert_at_cursor(text)
             start_iter = self.source_buffer.get_iter_at_offset(offset_start + 1)
             end_iter = self.source_buffer.get_iter_at_offset(offset_start + len(text) - len(closing_char))
             self.source_buffer.select_range(start_iter, end_iter)
-        finally:
-            # try/finally 保证 end_user_action 总被调用：若 delete_selection 或
-            # insert_at_cursor 抛异常（buffer 被外部修改等），不保护的化后续所有
-            # 编辑会被合并进这个未关闭的 user-action，破坏 undo 粒度。
-            self.source_buffer.end_user_action()
         return True
 
     def autoclose_brackets(self, char):
         if not self.autoclose_enabled: return False
         if self._in_code_context(): return False
 
-        closing_char = {'[': ']', '{': '}', '(': ')', '$': '$'}[char]
+        closing_char = _OPEN_TO_CLOSING[char]
         if self.document.get_chars_at_cursor(-1) == '\\':
             closing_char = '\\' + closing_char
 
-        self.source_buffer.begin_user_action()
-        try:
+        with self.document.user_action_group():
             self.source_buffer.insert_at_cursor(char + closing_char)
-        finally:
-            self.source_buffer.end_user_action()
 
         insert_iter = self.source_buffer.get_iter_at_mark(self.source_buffer.get_insert())
         insert_iter.backward_chars(len(closing_char))
@@ -423,27 +455,36 @@ class BracketCompletion(object):
         # are just skipped over when they are typed and a similar bracket is already present
         # at the cursor.
 
-        if not self.document.get_chars_at_cursor(1) == char: return False
+        # 闭合侧有两种形态：autoclose_brackets 在前一个字符是 '\' 时把它写成 LaTeX
+        # 命令形式（\}、\]、\)、\$，共 2 字符）。按闭合键要整串越过才能和 end_mark
+        # （add_completion_marks 设在闭合串末尾）对齐——退格成对删除与 Tab 跳括号都认
+        # 这两种形态，这里只比对单个字符会让 \{\textbf|\} 里的 } 插成 \{\textbf}\}。
+        # char 为 '\\' 是另一套语义（复用已有反斜杠），见下面的分支。
+        if char == '\\':
+            if self.document.get_chars_at_cursor(1) != '\\': return False
+            skip_chars = 2
+        else:
+            chars_at_cursor = self.document.get_chars_at_cursor(2)
+            if chars_at_cursor.startswith('\\' + char):
+                skip_chars = 2
+            elif chars_at_cursor.startswith(char):
+                skip_chars = 1
+            else:
+                return False
 
         # 直接遍历 self.completion_marks（通常 0-1 项）而非 insert_iter.get_marks()，
         # 后者会返回该位置上所有 mark（含 GTK 内置的 insert / selection_bound），
         # 在每次按键时徒增一次完整 mark 集合迭代开销。
         insert_iter = self.source_buffer.get_iter_at_mark(self.source_buffer.get_insert())
-        # char 为 ]/}) 时跳 1 个字符（单个闭合括号）；char 为 '\\' 时跳 2 个，
-        # 因为 autoclose_brackets 在前一个字符是 '\' 时会把闭合括号扩展为 LaTeX
-        # 命令形式（\}、\]、\)），共 2 个字符。跳 2 才能越过整个 LaTeX 闭合对，
-        # 与 completion_marks 里 end_mark 的位置（add_completion_marks 在闭合串
-        # 末尾设的 mark）对齐。
         target_iter = insert_iter.copy()
-        target_iter.forward_chars(2 if char == '\\' else 1)
+        target_iter.forward_chars(skip_chars)
         target_offset = target_iter.get_offset()
 
         for start_mark, end_mark in self.completion_marks:
             end_iter = self.source_buffer.get_iter_at_mark(end_mark)
             if end_iter.get_offset() == target_offset:
                 start_iter = self.source_buffer.get_iter_at_mark(start_mark)
-                self.source_buffer.begin_user_action()
-                try:
+                with self.document.user_action_group():
                     if char == '\\':
                         # '\\' 不是闭合括号而是 LaTeX 命令前缀。用户在已自动补全
                         # 的 '\}' 处再按 '\' 时，不重复插入反斜杠（否则变成 '\\}'
@@ -454,8 +495,12 @@ class BracketCompletion(object):
                         self.source_buffer.place_cursor(target_iter)
                     else:
                         self.source_buffer.place_cursor(target_iter)
-                        # 环境自动补：配对的 \begin{} 后含 \end{} 内容占位符，跳过右括号后跳到占位符
-                        if self.environment_autocomplete_enabled:
+                        # 环境自动补：配对的 \begin{} 后含 \end{} 内容占位符，跳过右括号后跳到占位符。
+                        # 限定 skip_chars == 1：环境对的闭合侧永远是单个 }，下面那套
+                        # 区间计算也按「end_mark 往回一格就是 }」前提；转义形态命中的
+                        # 是 \{…\} 这种外层对，拿它的环境名会读错区间。
+                        if (self.environment_autocomplete_enabled
+                                and skip_chars == 1):
                             rest = self.source_buffer.get_text(target_iter, self.source_buffer.get_end_iter(), False)
                             tail_match = match_environment_tail(rest)
                             # 归属判据用 \begin{…} 的闭合花括号：end_iter 指向该
@@ -484,10 +529,64 @@ class BracketCompletion(object):
                                     self.source_buffer.get_iter_at_offset(dot_offset))
                                 self.document.scroll_cursor_onscreen()
                                 self.document.autocomplete.deactivate()
-                finally:
-                    self.source_buffer.end_user_action()
                 self.reconsider_completion_marks()
                 return True
+
+        return False
+
+    def handle_autoclosing_bracket_backspace(self):
+        r'''退格成对删除由自动补全插入的空括号对。
+
+        仅当光标恰好夹在「开括号 + 紧跟其后的闭合括号」之间、且这段配对是本
+        编辑器自动补出（completion_marks 覆盖）时触发：手打的 ``( | )`` 没有
+        mark，括号里已有内容时光标前不是开括号——两种情况都落回普通单字符退格。
+        删除区间只含自动补出的两侧，光标左侧用户自己打的 ``\``（如 ``\{`` 的
+        前导反斜杠、``\left(`` 的 ``\left``）不属于配对，保留。
+        '''
+        if not self.autoclose_enabled: return False
+
+        source_buffer = self.source_buffer
+        if source_buffer.get_has_selection(): return False
+
+        insert_iter = source_buffer.get_iter_at_mark(source_buffer.get_insert())
+        cursor_offset = insert_iter.get_offset()
+        if cursor_offset == 0: return False
+
+        opening = source_buffer.get_text(
+            source_buffer.get_iter_at_offset(cursor_offset - 1), insert_iter, False)
+        closing_char = _OPEN_TO_CLOSING.get(opening)
+        if closing_char is None: return False
+
+        # autoclose_brackets 在前一个字符是 '\' 时把闭合侧扩成 LaTeX 命令形式
+        # （\) \] \} \$），共 2 字符；先试转义形态再试单字符形态。
+        for closing in ('\\' + closing_char, closing_char):
+            end_offset = cursor_offset + len(closing)
+            after = source_buffer.get_text(
+                insert_iter, source_buffer.get_iter_at_offset(end_offset), False)
+            if after != closing:
+                continue
+
+            matched_pair = None
+            for marks in self.completion_marks:
+                start_mark, end_mark = marks
+                if (source_buffer.get_iter_at_mark(end_mark).get_offset() == end_offset
+                        and source_buffer.get_iter_at_mark(start_mark).get_offset() < cursor_offset):
+                    matched_pair = marks
+                    break
+            if matched_pair is None:
+                continue
+
+            with self.document.user_action_group():
+                source_buffer.delete(
+                    source_buffer.get_iter_at_offset(cursor_offset - 1),
+                    source_buffer.get_iter_at_offset(end_offset))
+                source_buffer.place_cursor(
+                    source_buffer.get_iter_at_offset(cursor_offset - 1))
+
+            for mark in matched_pair:
+                source_buffer.delete_mark(mark)
+            self.completion_marks.remove(matched_pair)
+            return True
 
         return False
 
@@ -509,11 +608,8 @@ class BracketCompletion(object):
         if source_buffer.get_text(name_start, name_end, False) == begin_name:
             return
         name_offset = name_start.get_offset()
-        source_buffer.begin_user_action()
-        try:
+        with self.document.user_action_group():
             source_buffer.delete(name_start, name_end)
             source_buffer.insert(source_buffer.get_iter_at_offset(name_offset), begin_name)
-        finally:
-            source_buffer.end_user_action()
 
 

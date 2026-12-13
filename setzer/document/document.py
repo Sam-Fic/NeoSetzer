@@ -23,6 +23,7 @@ gi.require_version('Adw', '1')
 from gi.repository import GtkSource, Gtk, GObject, Adw, GLib, Gdk
 
 import os.path, stat, time
+import contextlib
 
 from setzer.helpers.file_io import detect_encoding
 
@@ -92,6 +93,9 @@ class Document(Observable):
         self._pinned = False
         # 记录原始文件的换行符格式（'\n' | '\r\n' | '\r'），用于保存时还原
         self.line_ending = '\n'
+        # 该文件三类终止符各有多少（LineEndingCounts），供文档属性报出构成；
+        # 未命名 / 尚未读盘的文档为 None。
+        self._line_ending_counts = None
         # 每文档「最近使用」符号列表，结构同 favorites：[(category, command), ...]。
         # 由 DocumentSettings 随文档状态文件持久化（仅 filename 非空时落盘），
         # 区别于全局 app_recent_symbols——最近符号按文档区分，切文档即切换列表。
@@ -125,6 +129,24 @@ class Document(Observable):
         # undo/redo 期间置 True，使 _ensure_undo_group 跳过——undo manager 修改
         # buffer 时触发的 insert-text/delete-range 不应再开新 user action 组。
         self._in_undo = False
+        # 命令自包 begin/end_user_action 的嵌套深度：>0 时 _ensure_undo_group 直接
+        # 早退，避免在命令已开组的情况下再叠一层应用组并挂 500ms 定时器（否则命令
+        # 结束后打字会被并进同一条 undo）。见 user_action_group。
+        self._action_group_nesting = 0
+        # 保存点基线：上次成功写盘 / 读盘那一刻的缓冲区全文。GTK 的 modified
+        # 判定是「撤销栈位置是否等于 set_modified(False) 时记录的栈位」，而保存
+        # 之后应用还会因诊断 / 折叠 / 搜索高亮 / 批注施加标签改动、打字又被
+        # 500ms 合并成一个用户动作组——栈位一错开，撤销回原文后 modified 仍是
+        # True（实测见 docs/dev/gtk-pitfalls.md 4.14）。gtksourceview 5 又不导出
+        # 栈深度（Buffer 只有 can-undo / can-redo），无法按「距保存点几步」纠正，
+        # 只能按内容比对。None = 当前没有可信保存点（未命名文档、外部删文件、
+        # 恢复副本写入等）。
+        self._save_point_text = None
+        # 「无法证明干净」闩锁：没有可信基线时发生过编辑。GTK 在撤销回它记录的
+        # 栈位时会自行把 modified 清成 False，而那恰恰是无法证明内容与磁盘一致
+        # 的状态（未命名文档没有磁盘对照物、基线已作废），所以要在对账时把标志
+        # 补回来，否则"未命名文档编辑后保持脏"这类判定根本不成立。
+        self._dirty_unverified = False
         self.source_buffer.connect('insert-text', self._on_buffer_insert_text)
         self.source_buffer.connect('delete-range', self._on_buffer_delete_range)
         self.source_buffer.connect('undo', self._on_buffer_undo)
@@ -418,9 +440,9 @@ class Document(Observable):
             except Exception:
                 pass
 
-        # multicursor 连接了 source_view 的 draw 信号和 source_buffer 的
-        # cursor/insert/delete 信号，也挂载了 overlay，需清理以防止
-        # 已关闭文档的回调继续触发和 UI 残留。
+        # multicursor 连接了 source_buffer 的 changed / undo / redo 信号，挂了
+        # 滚动 adjustment 与尺寸观察器，也挂载了 overlay，需清理以防止已关闭
+        # 文档的回调继续触发和 UI 残留。
         mc = getattr(self, 'multicursor', None)
         if mc is not None:
             try:
@@ -544,6 +566,10 @@ class Document(Observable):
     def set_filename(self, filename):
         if filename == None:
             self.filename = filename
+            # 维持「有保存点基线 ⇒ 有文件名」这条不变式：基线记录的是"内容与
+            # 某个磁盘文件一致"，文件名一旦没了（磁盘上被删、Save As 前放弃）
+            # 这个断言就不再成立，留着会让未命名文档被误判成已保存。
+            self.invalidate_save_point()
         else:
             self.filename = os.path.realpath(filename)
         self.add_change_code('filename_change', filename)
@@ -617,27 +643,25 @@ class Document(Observable):
     def set_last_activated(self, date):
         self.last_activated = date
 
-    def populate_from_filename(self):
+    def populate_from_filename(self, preserve_view=False):
         if self.filename == None: return False
         if not os.path.isfile(self.filename):
             self.set_filename(None)
             return False
 
-        self._load_file_content()
+        self._load_file_content(preserve_view=preserve_view)
         return True
 
     @staticmethod
     def _detect_line_ending(raw_bytes):
-        '''检测文件的换行符格式。
+        '''检测文件的换行符格式：终止符里出现最多的那种，平票 LF > CRLF > CR。
 
-        优先级：CRLF > CR > LF（CRLF 包含 CR 子串，需先判定）。
-        空文件返回 LF。
+        按计数判定，不按"见过一次 \\r\\n 就算 CRLF 文件"：后者会让 2002 行 LF
+        混 1 行 CRLF 的文件在保存时被整体改写成 CRLF——git 管理的工程里就是
+        整篇 diff 加 blame 漂移。空文件与无终止符返回 LF。
         '''
-        if b'\r\n' in raw_bytes:
-            return '\r\n'
-        if b'\r' in raw_bytes:
-            return '\r'
-        return '\n'
+        from setzer.helpers.line_ending import dominant_line_ending
+        return dominant_line_ending(raw_bytes)
 
     @staticmethod
     def _strip_bom_bytes(raw_bytes):
@@ -688,7 +712,7 @@ class Document(Observable):
         finally:
             self._loading_from_disk = prev
 
-    def _load_file_content(self):
+    def _load_file_content(self, preserve_view=False):
         '''读取文件内容并填入 source_buffer。
 
         从 populate_from_filename 抽出，供懒加载复用：会话恢复时非活跃文档
@@ -697,12 +721,36 @@ class Document(Observable):
         因为懒加载文档在 _restore_document_states idle 时缓冲区尚为空，
         偏移恢复会失败——此处补做。
 
-        同时检测原始换行符格式（CRLF / CR / LF）并缓存，保存时还原。
-        GtkTextBuffer 内部统一用 LF，不保留原始换行符，需要外部记录。
+        同时检测原始换行符格式（CRLF / CR / LF）并按文件缓存计数，保存时按
+        多数那种统一。缓冲区其实原样留着 \\r（GTK4 的 GtkTextBuffer 只做 \\n
+        断行，实测 set_text("a\\r\\nb\\rc\\n") 回读不变、行数为 4），但"留着"
+        不等于"是用户想要的"：从 PDF / 文献粘贴进来的段落会带行内 \\r，保存
+        时要按判定结果统一掉，所以仍需外部记录目标格式与构成计数。
+
+        preserve_view=True 用于「已打开文档的重载」（外部改动自动重载、
+        对话框重载、git discard 同步）：抹除缓冲区之前先记录当前光标/
+        选区/滚动，复用 _restore_* 恢复链路，重载后跳回原位而非第 1 行。
+        首次打开 / 会话恢复走默认 False，行为不变。
         '''
+        if preserve_view:
+            buf = self.source_buffer
+            self._restore_cursor_offset = buf.get_iter_at_mark(
+                buf.get_insert()).get_offset()
+            self._restore_selection_bound_offset = buf.get_iter_at_mark(
+                buf.get_selection_bound()).get_offset()
+            scrolled_window = getattr(getattr(self, 'view', None),
+                                      'scrolled_window', None)
+            if scrolled_window is not None:
+                try:
+                    self._restore_scroll_offset = \
+                        scrolled_window.get_vadjustment().get_value()
+                except Exception:
+                    pass
         # 先用二进制读原始字节，检测换行符格式
         with open(self.filename, 'rb') as f:
             raw_bytes = f.read()
+        from setzer.helpers.line_ending import count_line_endings
+        self._line_ending_counts = count_line_endings(raw_bytes)
         self.line_ending = self._detect_line_ending(raw_bytes)
 
         # 先去掉 BOM（如果存在），再用正确的编码解码
@@ -723,6 +771,14 @@ class Document(Observable):
         # 的 on_document_changed。此处的 changed 并非用户编辑（会话恢复/懒加载
         # /文件打开），auto_build 据此标志跳过，避免每次启动都白白重编一次。
         # 用 try/finally 保证异常路径也能复位，否则该文档后续真实编辑会被永久忽略。
+        # 书签重载锚点快照：_loading_from_disk 置位期间 Bookmarks 的信号回调
+        # 被跳过（整篇 set_text 的"全删全插"会先把书签塌缩到 0 行再平移到
+        # 越界），位置改由载入后的内容锚点重锚恢复。必须在 set_text 之前取，
+        # 此时缓冲区还是旧内容。
+        bookmarks_snapshot = (
+            self.bookmarks.snapshot_anchors()
+            if getattr(self, 'bookmarks', None) is not None else []
+        )
         self._loading_from_disk = True
         try:
             # 清除上一份内容的编辑记录：程序化载入没有增量编辑语义，若残留
@@ -735,6 +791,9 @@ class Document(Observable):
             # action 期间开组（否则 500ms 后 end_user_action 段错误）。
             self.set_buffer_content(text)
             self.source_buffer.set_modified(False)
+            # 建立保存点：基线读缓冲区实际内容，不直接用解码出的 text——
+            # 比对两侧必须同源，否则预筛与整串比较永远对不上。
+            self.capture_save_point()
 
             # set_text 会以单次 insert-text 信号提交全部内容，若不拦截，
             # parser 的防抖器会在 ~200ms 后再跑一遍全量解析并 emit
@@ -747,7 +806,17 @@ class Document(Observable):
                 initial_parse(text)
         finally:
             self._loading_from_disk = False
-        self.place_cursor(0, 0)
+        # 书签定位恢复：懒加载首载优先应用状态文件中暂存的持久化数据
+        # （load_document_state 在 buffer 为空时只存不应用）；普通重载则按
+        # 载入前的快照重锚。两者都走内容锚点，外部改动后不静默错位。
+        bookmarks = getattr(self, 'bookmarks', None)
+        if bookmarks is not None:
+            if bookmarks.has_pending_restore():
+                bookmarks.apply_pending_restore()
+            elif bookmarks_snapshot:
+                bookmarks.restore_from_anchors(bookmarks_snapshot)
+        if not preserve_view:
+            self.place_cursor(0, 0)
         self.update_save_date()
 
         # 更新状态栏的编码显示（已在 __init__ 初始化，这里根据实际检测结果更新）
@@ -777,9 +846,9 @@ class Document(Observable):
         '''从磁盘重载缓冲区（git discard 后同步编辑器显示）。
 
         复用 _load_file_content 的全部纪律（编码/BOM/换行检测、gutter 预置宽、
-        set_buffer_content 的撤销栈守卫、initial_parse）；_restore_cursor_offset
-        / _restore_scroll_offset 属性此时不存在，相关恢复自然跳过。'''
-        self._load_file_content()
+        set_buffer_content 的撤销栈守卫、initial_parse）；preserve_view=True
+        让重载后光标/滚动跳回原位而非第 1 行。'''
+        self._load_file_content(preserve_view=True)
 
     def _load_content_if_pending(self):
         '''懒加载入口：若文档内容尚未加载（_content_pending），同步加载。
@@ -822,6 +891,47 @@ class Document(Observable):
         self._load_content_if_pending()
         return False
 
+    def set_line_ending(self, ending):
+        '''把缓冲区里所有行尾就地统一成 ending，并记下保存目标格式。
+
+        只替换终止符本身、且不整篇 set_text：书签 / 折叠 / AI 批注这些缓冲区
+        观察者本来就跟着增量编辑平移，整篇替换反而是它们没有预案的路径。
+        倒序应用替换区间，前面的偏移就不会被后面的改动影响。文本真的变了，
+        所以 modified 由缓冲区自己置位，整段包在一个 undo 步骤里可一键回退。
+
+        ``_line_ending_counts`` 描述的是**磁盘**上的构成，这里刻意不动它——
+        改完缓冲区还没写盘，副标题要继续报旧构成直到保存成功。
+        返回是否改动了缓冲区内容。
+        '''
+        from setzer.helpers.line_ending import (
+            VALID_LINE_ENDINGS, mismatched_terminators)
+        if ending not in VALID_LINE_ENDINGS:
+            return False
+        text = self.get_all_text()
+        if text is None:
+            return False
+        self.line_ending = ending
+        replacements = mismatched_terminators(text, ending)
+        if not replacements:
+            return False
+        buffer = self.source_buffer
+        # 成组纪律与 user_action_group 一致，只用既有的 _close_undo_group 与
+        # _undo_group_depth：入口收掉尚未落定的打字组（否则命令被并进上一次输入），
+        # 抬 depth 让编辑期间的 insert-text / delete-range 不再回到 _ensure_undo_group
+        # 嵌套第二层（实测裸 begin/end 后紧随的 Ctrl+Z 取不到这一步），收尾一并合组
+        # 并撤掉编辑期间挂上的定时器——留着它会在 500ms 后提前关掉下一次打字的组。
+        self._close_undo_group()
+        buffer.begin_user_action()
+        self._undo_group_depth = 1
+        try:
+            for start, end in reversed(replacements):
+                buffer.delete(buffer.get_iter_at_offset(start),
+                              buffer.get_iter_at_offset(end))
+                buffer.insert(buffer.get_iter_at_offset(start), ending)
+        finally:
+            self._close_undo_group()
+        return True
+
     def _get_text_for_save(self):
         '''返回已应用原换行格式的完整正文；内容不可用时返回 None。'''
         # 懒加载安全守卫：内容未加载时缓冲区为空，直接保存会用空内容覆盖
@@ -835,13 +945,13 @@ class Document(Observable):
         if text is None:
             return None
 
-        # 将 GtkTextBuffer 中的 LF 转换回原始换行符格式
-        # 先统一所有换行符为 LF（防御性处理），再转换为目标格式
-        line_ending = getattr(self, 'line_ending', '\n')
-        text = text.replace('\r\n', '\n').replace('\r', '\n')
-        if line_ending != '\n':
-            text = text.replace('\n', line_ending)
-        return text
+        # 缓冲区里的终止符本就是混合的：读盘进来的行保留原样 \r，编辑中新
+        # 插入的只有 \n。按判定出的目标格式统一一趟（一趟，避免 \r\n 被
+        # 二次替换成 \r\r\n）。
+        from setzer.helpers.line_ending import (
+            convert_line_endings, normalize_line_ending)
+        return convert_line_endings(
+            text, normalize_line_ending(getattr(self, 'line_ending', '\n')))
 
     def can_encode_with_current_encoding(self):
         '''保存前检查正文能否由原编码完整表示（含未知编码器）。'''
@@ -855,6 +965,11 @@ class Document(Observable):
         return True
 
     def save_to_disk(self, show_toast=True):
+        # 函数级导入：本方法被 tests/python/test_line_ending.py 用 AST 提取后
+        # 在 {'os': os} 的最小命名空间里执行，模块级名字那里看不到。
+        from setzer.helpers.persistence import (
+            atomic_write_user_file, file_matches_bytes)
+
         if self.filename == None: return False
 
         text = self._get_text_for_save()
@@ -867,7 +982,8 @@ class Document(Observable):
             if dirname:
                 os.makedirs(dirname, exist_ok=True)
 
-            # 使用二进制模式写入，避免 Python 在文本模式下额外转换换行符
+            # 编码 + BOM 在写之前全部算完：任何编码错误都发生在落盘动作之前，
+            # 失败时磁盘上仍是完整的旧文件。
             try:
                 encoded = text.encode(self.file_encoding)
                 # 如果原文件有 BOM，保存时保留 BOM 状态
@@ -882,17 +998,26 @@ class Document(Observable):
                         _('the document contains characters that cannot be encoded as {encoding}').format(
                             encoding=self.file_encoding))
                 return False
-            with open(self.filename, 'wb') as f:
-                f.write(encoded)
+            # 内容未变则根本不碰磁盘：原子替换每次都会换新 inode 并刷新 mtime，
+            # 一次没改过东西的 Ctrl+S 也会把 latexmk -pvc 之类的外部轮询点着。
+            if not file_matches_bytes(self.filename, encoded):
+                atomic_write_user_file(self.filename, encoded)
         except OSError as e:
             if show_toast:
                 self._show_save_error_toast(str(e))
             return False
 
+        # 磁盘上的换行符构成已经等于刚写出去的内容：刷新计数，否则文档属性
+        # 里的「Mixed on disk」会在文件被统一之后继续报载入时的旧状态。
+        from setzer.helpers.line_ending import count_line_endings
+        self._line_ending_counts = count_line_endings(text)
         self.update_save_date()
         self._save_error_notified = False
         self.controller.deleted_on_disk_dialog_shown_after_last_save = False
         self.source_buffer.set_modified(False)
+        # 保存成功后缓冲区内容确实等于磁盘：登记保存点，之后撤销 / 手工改回
+        # 这份内容时由 _reconcile_save_point 再次清 modified。
+        self.capture_save_point()
         # 通知监听者文档已成功保存（AutoSave 据此删除对应的崩溃恢复临时文件，
         # 避免下次启动误把已保存的旧版本当作可恢复内容）。无参数，与 'changed'
         # 同模式：回调签名 callback(document)。
@@ -1192,35 +1317,31 @@ class Document(Observable):
         packages_data = self.parser.symbols['packages_detailed']
         for package in packages:
             if package in packages_data:
-                self.source_buffer.begin_user_action()
-
-                # 原实现对每个 match 调 get_text 取出文本与 match_obj.group(0)
-                # 比较验证 buffer 未变。但 remove_packages 在 begin_user_action
-                # 内执行，期间 buffer 不会被外部并发修改；parser 数据在 buffer
-                # 变化时同步刷新。若 parser 数据过期，正确做法是重新解析而非逐
-                # match 验证。移除 N 次 get_text（GtkTextIter→C→Python 字符串
-                # 分配）调用，直接按 offset 删除。
-                for package_match in reversed(packages_data[package]):
-                    offset, match_obj = package_match
-                    start_iter = self.source_buffer.get_iter_at_offset(offset)
-                    end_iter = self.source_buffer.get_iter_at_offset(offset + match_obj.end() - match_obj.start())
-                    if start_iter.get_line_offset() == 0:
-                        start_iter.backward_char()
-                    self.source_buffer.delete(start_iter, end_iter)
-
-                self.source_buffer.end_user_action()
+                with self.user_action_group():
+                    # 原实现对每个 match 调 get_text 取出文本与 match_obj.group(0)
+                    # 比较验证 buffer 未变。但 remove_packages 在成组内执行，期间
+                    # buffer 不会被外部并发修改；parser 数据在 buffer 变化时同步刷新。
+                    # 若 parser 数据过期，正确做法是重新解析而非逐 match 验证。移除
+                    # N 次 get_text（GtkTextIter→C→Python 字符串分配）调用，直接按
+                    # offset 删除。
+                    for package_match in reversed(packages_data[package]):
+                        offset, match_obj = package_match
+                        start_iter = self.source_buffer.get_iter_at_offset(offset)
+                        end_iter = self.source_buffer.get_iter_at_offset(offset + match_obj.end() - match_obj.start())
+                        if start_iter.get_line_offset() == 0:
+                            start_iter.backward_char()
+                        self.source_buffer.delete(start_iter, end_iter)
 
     def insert_before_document_end(self, text):
         end_iter = self.source_buffer.get_end_iter()
         result = end_iter.backward_search('\\end{document}', Gtk.TextSearchFlags.VISIBLE_ONLY, None)
         if result != None:
-            self.source_buffer.begin_user_action()
-            self.source_buffer.place_cursor(result[0])
-            self.source_buffer.insert_at_cursor('''
+            with self.user_action_group():
+                self.source_buffer.place_cursor(result[0])
+                self.source_buffer.insert_at_cursor('''
 ''' + text + '''
 
 ''')
-            self.source_buffer.end_user_action()
         else:
             self.source_buffer.insert_at_cursor(text)
 
@@ -1281,14 +1402,12 @@ class Document(Observable):
         text = self.indent_text_with_whitespace_at_iter(text, start_iter)
         parsed = parse_body(text)
 
-        # 正文自己做过缩进对齐；DocumentView 的 \begin 自动缩进只跟进插入起点
-        # 之后的第一行，会在片段里凭空多缩一级（\begin{equation*}\n\begin{split}
-        # 变成只有 \begin{split} 缩进、其余行不缩），所以与 autocomplete /
-        # bracket_completion 插入模板时一样抑制它。
+        # 正文自己做过缩进对齐；DocumentView 的 \begin 自动缩进会对插入块内
+        # 每一行链式校正，紧跟 \begin 的正文行会被再叠一级，与片段自带的对齐
+        # 打架，所以与 autocomplete / bracket_completion 插入模板时一样抑制它。
         self._suppress_auto_indent = True
         try:
-            self.source_buffer.begin_user_action()
-            try:
+            with self.user_action_group():
                 if replace_from is not None:
                     self.source_buffer.delete(
                         self.source_buffer.get_iter_at_offset(replace_from),
@@ -1296,8 +1415,6 @@ class Document(Observable):
                     self.source_buffer.place_cursor(
                         self.source_buffer.get_iter_at_offset(replace_from))
                 self.source_buffer.insert_at_cursor(parsed.text)
-            finally:
-                self.source_buffer.end_user_action()
         finally:
             self._suppress_auto_indent = False
 
@@ -1355,6 +1472,10 @@ class Document(Observable):
         return '\n'.join(lines)
 
     def on_modified_change(self, buffer):
+        # 没有可信基线时发生编辑 = 从此无法证明缓冲区等于磁盘，记下闩锁；
+        # _reconcile_save_point 会在 GTK 自行把标志清掉之后把它补回来。
+        if buffer.get_modified() and self._save_point_text is None:
+            self._dirty_unverified = True
         self.add_change_code('modified_changed')
 
     def on_change(self, buffer):
@@ -1446,6 +1567,11 @@ class Document(Observable):
         # 先于默认 handler 即真正的撤销/重做执行）中置位，idle 清除。
         if getattr(self, '_in_undo', False):
             return
+        # 命令正通过 user_action_group 自包 begin/end 时跳过：它的 insert/delete
+        # 同样触发本信号，若在此开应用组会叠一层并把 500ms 定时器留到命令结束后，
+        # 使紧随其后的打字被并进同一条 undo。命令的成组由 user_action_group 负责。
+        if self._action_group_nesting:
+            return
         if self._undo_group_depth == 0:
             self.source_buffer.begin_user_action()
             self._undo_group_depth = 1
@@ -1453,11 +1579,36 @@ class Document(Observable):
             GLib.Source.remove(self._undo_timeout_id)
         self._undo_timeout_id = GLib.timeout_add(500, self._on_undo_timeout)
 
+    @contextlib.contextmanager
+    def user_action_group(self):
+        '''把一段程序化编辑包成单个 undo 步骤，且不吞并后续打字。
+
+        行操作 / 全部替换 / 多光标 / 括号补全等命令自带 begin/end_user_action，但它
+        们的 insert/delete 会经 insert-text/delete-range 信号回到 _ensure_undo_group
+        再叠一层应用组并挂 500ms 定时器，命令结束后打字被并进同一条 undo。走本助手：
+        入口先关掉尚未落定的打字组（修反向合并：先打字再执行命令），随后抑制信号版
+        开组，只保留这一层 begin/end；finally 保证异常时也能闭合。结束时补一次
+        _reconcile_save_point——程序化写入不再经定时器做保存点对账。
+        '''
+        self._close_undo_group()
+        self._action_group_nesting += 1
+        self.source_buffer.begin_user_action()
+        try:
+            yield
+        finally:
+            self.source_buffer.end_user_action()
+            self._action_group_nesting -= 1
+            self._reconcile_save_point()
+
     def _on_undo_timeout(self):
         # 定时器回调：source 由返回 False 自动移除，先清 id 再调 _close_undo_group，
         # 使后者不会重复 remove 一个正在派发的 source。
         self._undo_timeout_id = None
         self._close_undo_group()
+        # 这条 500ms 计时器就是现成的「用户停顿」信号，顺带做一次保存点比对：
+        # 覆盖手工删回原文、replace-all / 括号补全 / 片段插入等程序化写入
+        # （它们同样经 insert-text 挂上本计时器），且远离编辑信号发射栈。
+        self._reconcile_save_point()
         return False
 
     def _close_undo_group(self):
@@ -1489,7 +1640,66 @@ class Document(Observable):
 
     def _end_undo_redo(self):
         self._in_undo = False
+        # undo / redo 信号是 RUN_LAST：本 idle 跑到时默认处理器已完成实际的
+        # 撤销 / 重做，此时读到的才是回退后的内容，能即时把 `*` 收掉
+        # （最多闪现一帧），不必等 500ms 的分组计时器。
+        self._reconcile_save_point()
         return False
+
+    # ------------------------------------------------------------------
+    # 保存点：内容回到上次保存 / 读盘那一刻时清掉 modified
+    # ------------------------------------------------------------------
+    def capture_save_point(self):
+        '''把当前缓冲区内容登记为保存点基线。
+
+        只在内容确实等于磁盘时调用（成功写盘、读盘 / 重载）。基线取缓冲区
+        文本而非文件字节：缓冲区里 \\r 原样保留，与 get_all_text() 同源才比得上。
+        '''
+        self._save_point_text = self.get_all_text()
+        # 内容已证明等于磁盘：闩锁随之失效。
+        self._dirty_unverified = False
+
+    def invalidate_save_point(self):
+        '''作废保存点：此后除非真正保存 / 读盘，不会因内容相符自动清脏。
+
+        给「缓冲区内容与磁盘不一致却被程序性标脏 / 清脏」的路径用：磁盘文件
+        被删、外部改动后选「保留当前版本」、崩溃恢复副本写入、git discard
+        掉一个已不在磁盘上的文件。漏掉这一步，用户在这些状态下撤销回原文
+        会抹掉 `*`，而磁盘上其实是另一份内容。
+        '''
+        self._save_point_text = None
+        # 此刻已经脏着的话（不少调用点先 invalidate 再 set_modified(True)，
+        # 而 True→True 不会发 modified-changed 信号），就地补上闩锁；否则后续
+        # 撤销会让 GTK 把它判成"没有未保存内容"，关标签时不再提示。
+        if self.source_buffer.get_modified():
+            self._dirty_unverified = True
+
+    def _reconcile_save_point(self):
+        '''内容等于保存点时清 modified；无法证明干净时把标志补回来。
+
+        标题栏 `*`、关窗确认、AutoSave 恢复副本、保存前构建全部只看
+        source_buffer.get_modified()，经 Observable 的 'modified_changed'
+        变更码扩散（on_modified_change 桥接 GTK 的 modified-changed），因此
+        这里只需改标志，不需要动任何消费方。
+        '''
+        if self._is_shutdown or getattr(self, '_loading_from_disk', False):
+            return
+        buffer = self.source_buffer
+        if self._save_point_text is None:
+            # 没有可信基线（未命名文档、外部删文件、恢复副本写入后）：既无从
+            # 判定"等于磁盘"，还得把 GTK 撤销时自行清掉的 modified 补回来——
+            # 它只按撤销栈位置判定，并不知道磁盘上其实是另一份内容。
+            if self._dirty_unverified and not buffer.get_modified():
+                buffer.set_modified(True)
+            return
+        if not buffer.get_modified():
+            return
+        # O(1) 预筛：字数不同必然不等于基线，打字热路径绝不落到取全文那步。
+        if buffer.get_char_count() != len(self._save_point_text):
+            return
+        if self.get_all_text() != self._save_point_text:
+            return
+        buffer.set_modified(False)
 
     def _on_buffer_paste_done(self, buffer, clipboard):
         self._close_undo_group()

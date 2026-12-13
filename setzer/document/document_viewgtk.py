@@ -87,6 +87,7 @@ class DocumentView(Gtk.Box):
         # 的 \begin / \end 调整缩进。
         self.source_buffer = self.source_view.get_buffer()
         self.source_buffer.connect('insert-text', self.on_insert_text)
+        self._indent_anchor_seq = 0
 
         self.source_view.set_left_margin(12)
         self.source_view.set_right_margin(12)
@@ -217,41 +218,75 @@ class DocumentView(Gtk.Box):
         # 再在这里按 \begin 加一级会把正文多缩进一层。
         if getattr(self.document, '_suppress_auto_indent', False):
             return
+        # 打开文件时 set_text 会整篇走一次 insert-text；文档缩进由作者决定，
+        # 不能被逐块重排（详见 Document._loading_from_disk）。
+        if getattr(self.document, '_loading_from_disk', False):
+            return
         if '\n' not in text:
             return
         if not self.document.is_latex_document():
             return
 
-        new_line = location_iter.get_line() + 1
-        GLib.idle_add(self._adjust_latex_indent, new_line)
+        # idle 回调跑的是信号之后的时刻，裸行号会被连续粘贴或上方编辑顶偏；
+        # 用唯一命名 mark 锚定插入起点，回调里再取实际行号。
+        self._indent_anchor_seq += 1
+        mark_name = 'setzer-indent-anchor-%d' % self._indent_anchor_seq
+        buffer.create_mark(mark_name, location_iter, True)
+        GLib.idle_add(self._reindent_inserted_block, mark_name,
+                      text.count('\n'))
+
+    def _reindent_inserted_block(self, mark_name, line_count):
+        '''对插入块内 start_line+1 .. start_line+line_count 逐行链式校正缩进。'''
+        if getattr(self.document, '_is_shutdown', False):
+            return False
+        buffer = self.source_buffer
+        mark = buffer.get_mark(mark_name)
+        if mark is None:
+            return False
+        start_line = buffer.get_iter_at_mark(mark).get_line()
+        try:
+            # 整块修正合成一个撤销步（user_action_group 分组，_set_line_indent 不再自行分组）。
+            with self.document.user_action_group():
+                for offset in range(1, line_count + 1):
+                    if start_line + offset >= buffer.get_line_count():
+                        break
+                    self._adjust_latex_indent(start_line + offset)
+        finally:
+            buffer.delete_mark(mark)
+        return False
 
     def _adjust_latex_indent(self, line_number):
         document = self.document
 
         prev_line = line_number - 1
         if prev_line < 0:
-            return False
+            return
 
         prev_text = document.get_line(prev_line)
-        stripped = prev_text.strip()
+        prev_stripped = prev_text.strip()
+        prev_ws = len(prev_text) - len(prev_text.lstrip())
 
         current_line_text = document.get_line(line_number)
-        ws_len = len(current_line_text) - len(current_line_text.lstrip())
+        current_ws = len(current_line_text) - len(current_line_text.lstrip())
 
         use_spaces = DocumentSettings.get_effective_value(document, document.settings, 'spaces_instead_of_tabs')
         tab_width = DocumentSettings.get_effective_value(document, document.settings, 'tab_width')
+        level = tab_width if use_spaces else 1
 
-        if stripped.startswith('\\begin{'):
-            ws_len = ws_len + tab_width if use_spaces else ws_len + 1
-        elif stripped.startswith('\\end{'):
-            ws_len = max(0, ws_len - tab_width) if use_spaces else max(0, ws_len - 1)
+        # 链式校正：目标值取前一行（可能刚被本轮改过）的最终缩进，块内
+        # 多层 \begin 才能逐级累加；普通行不动，保留粘贴内容自带的相对缩进。
+        current_stripped = current_line_text.strip()
+        if prev_stripped.startswith('\\begin{'):
+            ws_len = prev_ws + level
+        elif current_stripped.startswith('\\end{'):
+            ws_len = max(0, prev_ws - level)
+        elif prev_stripped.startswith('\\end{'):
+            ws_len = max(0, prev_ws - level)
         else:
-            return False
+            return
 
-        if ws_len != len(current_line_text) - len(current_line_text.lstrip()):
+        if ws_len != current_ws:
             self._set_line_indent(line_number, ws_len)
-
-        return False
 
     def _set_line_indent(self, line_number, ws_len):
         buffer = self.source_buffer
@@ -269,12 +304,10 @@ class DocumentView(Gtk.Box):
         else:
             new_ws = '\t' * ws_len
 
-        buffer.begin_user_action()
         buffer.delete(line_start, iter_after_ws)
         # delete 会失效 line_start，需重新获取
         line_start = buffer.get_iter_at_line(line_number)[1]
         buffer.insert(line_start, new_ws)
-        buffer.end_user_action()
 
     def _update_bottom_margin(self, height):
         # 底部留白 = 编辑区高度的 30%，夹在 [60, 200] px 之间。

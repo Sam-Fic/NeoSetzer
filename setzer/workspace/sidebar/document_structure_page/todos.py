@@ -87,8 +87,7 @@ class TodosSection(object):
         if depth == 0:
             close_brace.backward_char()
             buffer = document.source_buffer
-            buffer.begin_user_action()
-            try:
+            with document.user_action_group():
                 # 全程用偏移量定位：buffer 每次删除都会使既有迭代器失效
                 # （GTK 报 "Invalid text buffer iterator" 警告），不能跨删除复用。
                 start_offset = start_iter.get_offset()
@@ -111,8 +110,6 @@ class TodosSection(object):
                     end_offset = start_offset + 1
                 buffer.delete(buffer.get_iter_at_offset(start_offset),
                               buffer.get_iter_at_offset(end_offset))
-            finally:
-                buffer.end_user_action()
 
     def toggle_show_all(self, show_all):
         '''切换是否显示所有打开文档的 todos。同时持久化到 settings。'''

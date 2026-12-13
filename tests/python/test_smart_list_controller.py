@@ -2,6 +2,7 @@
 # coding: utf-8
 
 import ast
+import contextlib
 from pathlib import Path
 import unittest
 
@@ -74,6 +75,14 @@ class _FakeDocument:
 
     def __init__(self, text, cursor=None):
         self.source_buffer = _FakeBuffer(text, cursor)
+
+    @contextlib.contextmanager
+    def user_action_group(self):
+        self.source_buffer.begin_user_action()
+        try:
+            yield
+        finally:
+            self.source_buffer.end_user_action()
 
     def get_line(self, line_number):
         return self.source_buffer.text.split('\n')[line_number]

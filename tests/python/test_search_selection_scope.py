@@ -13,10 +13,13 @@
 3. 搜索跳转不得自动取消作用域，作用域只由显式操作/关闭/失效解除；
 4. 选区替换按 end <= 范围右界收集，零长度匹配显式前进，并从后往前替换；
 5. 搜索词变化不得覆盖用户已输入的替换词；
-6. Preserve case 的 action 不接 notify::state（pspec 会多一个参数）。
+6. Preserve case 的 action 接 notify::state 时用能吃 (action, pspec) 的专用
+   handler，不得复用单参数的 on_match_option_toggled。
 '''
 
 from pathlib import Path
+import ast
+import re
 import unittest
 
 
@@ -139,8 +142,12 @@ class TestSearchSelectionScope(unittest.TestCase):
         block = self._block('def _replace_all_in_range',
                             'def _apply_preserve_case')
         self.assertIn('reversed(matches)', block)
+        # 成组必须走 Document.user_action_group：裸调 buffer.begin/end_user_action
         # 时，替换发出的 insert/delete 会经信号再叠一层应用组，把之后的打字并进
         # 同一条 undo。
+        self.assertIn('with self.document.user_action_group():', block)
+        self.assertNotIn('begin_user_action()', block)
+        self.assertNotIn('end_user_action()', block)
         # 程序化选区不得覆盖用户锁定的作用域。
         self.assertIn('self._suppress_scope_capture = True', block)
         self.assertIn('self._suppress_scope_capture = previous_suppress', block)
@@ -184,9 +191,27 @@ class TestSearchSelectionScope(unittest.TestCase):
                            'def set_match_counter')
         self.assertIn("self.search_bar_mode == 'replace'", grab)
 
-    def test_preserve_case_action_is_not_connected_to_reduced_handler(self):
-        self.assertNotIn(
-            "preserve_case_action.connect('notify::state'", self.body)
+    def _method_args(self):
+        tree = ast.parse(self.body)
+        cls = next(node for node in tree.body
+                   if isinstance(node, ast.ClassDef) and node.name == 'Search')
+        return {node.name: node.args.args for node in cls.body
+                if isinstance(node, ast.FunctionDef)}
+
+    def test_preserve_case_state_handler_accepts_pspec(self):
+        # notify::state 的实参是 (action, pspec)。挂到单参数的
+        # on_match_option_toggled 上会 TypeError（点菜单直接失效），所以
+        # preserve-case 用自己的双参数 handler。
+        target = re.search(
+            r"preserve_case_action\.connect\(\s*'notify::state',\s*self\.(\w+)",
+            self.body)
+        self.assertIsNotNone(target)
+        self.assertEqual(target.group(1), 'on_preserve_case_state_changed')
+
+        handlers = self._method_args()
+        self.assertGreaterEqual(len(handlers['on_preserve_case_state_changed']), 3)
+        # 反向保护：toggle 信号专用的 handler 不得被拿去接 notify::state。
+        self.assertEqual(len(handlers['on_match_option_toggled']), 2)
 
     def test_menu_toggle_actions_have_no_activation_parameter(self):
         # 无 target 的 GMenu 项只能激活 parameter_type == NULL 的动作。
