@@ -35,6 +35,7 @@ from setzer.command_palette.catalog import (
     HelpPageDescriptor,
     help_page_results,
     normalize,
+    prioritize_exact_page,
     update_recent_command_ids,
 )
 from setzer.keyboard_shortcuts.shortcut_tooltips import get_detailed_action_label
@@ -238,9 +239,12 @@ class CommandPaletteDialog(DialogView):
         help_panel = getattr(self.workspace, 'help_panel', None)
         if help_panel is None:
             return []
-        return help_page_results(
+        pages = help_page_results(
             help_panel.search_pages(query, limit=HELP_RESULT_LIMIT),
             limit=HELP_RESULT_LIMIT)
+        # 同名的页排到最前（去重、仍按 HELP_RESULT_LIMIT 截断）。
+        return prioritize_exact_page(
+            pages, help_panel.find_page(query), HELP_RESULT_LIMIT)
 
     def create_group_header(self, group: CommandResultGroup):
         return self.create_section_header(group.identifier)

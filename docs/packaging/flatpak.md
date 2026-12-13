@@ -173,7 +173,7 @@ flatpak run --command=python3 io.github.sam_fic.NeoSetzer -c \
 | **打印到物理打印机** | **缺失** | 打印走 `Gtk.PrintUnixDialog` + `Gtk.PrintJob` 直连 libcups（为绕开 Ubuntu 26.04 / GNOME 50 上 portal 打印被静默丢弃的问题，见 `preview_presenter.print_pdf` 注释）。Flatpak 沙盒里没有 CUPS socket，打印机列表会是空的；导出 PDF 仍可用。要修就得在 `is_flatpak()` 时改走 portal 路径，并承担那个已知的 Papers 服务坑 |
 | 拼写检查 | **已支持** | 随包编译 hunspell → enchant → pyenchant，并带 10 种词典（`en_US` `en_GB` `de_DE` `fr_FR` `es_ES` `it_IT` `pt_PT` `nl_NL` `pl_PL` `ru_RU`）。见下面「拼写检查」一节 |
 | Typst 预览 | 降级 | WebKitGTK 不在 `org.gnome.Platform` 里。`HAS_WEBKIT=False` 时不内嵌：预览区给一个「Open preview in browser」按钮，把 Tinymist 的 `127.0.0.1:<port>` 页面交给宿主浏览器（flatpak 默认与宿主共享网络命名空间，能直连）。**实时刷新与「点预览跳源码」都保留**；丢的是内嵌显示、翻页/缩放工具栏与页码记忆。Flatpak 下额外推荐专用 Typst 编辑器（见下） |
-| 帮助面板内嵌浏览器 | 降级 | 内容区换成占位说明；搜索仍可用，点结果用系统浏览器打开 HTML；后退/前进/上一级/主页按钮禁用 |
+| 帮助窗口内嵌浏览器 | 降级 | 内容区换成占位说明；搜索仍可用，点结果用系统浏览器打开 HTML；后退/前进/上一级/主页按钮禁用 |
 | （可选）把 WebKit 编进包 | 未做 | 能一次补齐上面两项，代价是 +130–160 MB 与每次构建多 30–40 分钟。当前不值得 |
 | 终端窗口聚焦 | 降级 | `wmctrl` 在宿主，沙盒内探测不到；不影响终端本身启动 |
 | 自动更新 | 与 deb 同级 | 下载新 bundle 后 `flatpak install --reinstall` 覆盖 |

@@ -65,7 +65,7 @@ NeoSetzer 在 Ubuntu 上开发和测试。
 
 > **支持的发行版：** 预编译 `.deb` 需要 **GTK 4.10+**、**libadwaita 1.9+**（GNOME 50 或更新；应用还使用了 `Adw.ToggleGroup`、`Adw.Spinner`、`Adw.ShortcutsDialog`、`Adw.Sidebar`）和 **Python 3.10+**，这些版本约束已写入包的 `Depends`，因此适用于 **Ubuntu 26.04 及以上**、**Debian 14（forky）及以上**。更旧的发行版不满足约束：apt 会直接拒绝安装（Ubuntu 24.04 自带 libadwaita 1.5、Ubuntu 25.10 自带 1.8），从源码运行也不行（上述 GI 绑定在导入时就要求对应版本），请升级系统。
 >
-> `gir1.2-webkit-6.0` 和 `gir1.2-vte-3.91` 都是**可选**依赖（Recommends）。WebKit 用于帮助面板内嵌浏览器和 Typst Web 预览的内嵌显示：缺少时帮助页与 Typst 预览都改用系统浏览器（装上 `gir1.2-webkit-6.0` 即可内嵌）。VTE 用于 AI 内嵌终端：缺少时 AI 发送回退到外部终端 + 剪贴板。两者都不影响应用正常启动。
+> `gir1.2-webkit-6.0` 和 `gir1.2-vte-3.91` 都是**可选**依赖（Recommends）。WebKit 用于帮助窗口内嵌浏览器和 Typst Web 预览的内嵌显示：缺少时帮助页与 Typst 预览都改用系统浏览器（装上 `gir1.2-webkit-6.0` 即可内嵌）。VTE 用于 AI 内嵌终端：缺少时 AI 发送回退到外部终端 + 剪贴板。两者都不影响应用正常启动。
 
 1. 运行以下命令安装前置软件包：
 

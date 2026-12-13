@@ -40,6 +40,10 @@ _CONTROL_WORD = re.compile(r'\\([A-Za-z]+)')
 # 环境名：\begin{tabular} / \end{tabular}，允许花括号内侧空白。
 _ENVIRONMENT = re.compile(r'\\(?:begin|end)\s*\{([^{}]*)\}')
 
+# 索引标题/章节里的分词（``\neq`` → ['neq']，``tabular environment`` →
+# ['tabular', 'environment']）：比较命令名时忽略反斜杠与标点。
+_WORD = re.compile(r'[a-z0-9]+')
+
 
 def command_at_offset(line, offset):
     '''返回光标处的 ``(name, is_environment)``；不在命令上时返回 ``None``。
@@ -69,3 +73,43 @@ def command_at_offset(line, offset):
         if start <= offset <= end:
             return (match.group(1), False)
     return None
+
+
+def _words(text):
+    return _WORD.findall((text or '').lower())
+
+
+def pick_page(name, rows):
+    '''在帮助索引行里挑出与命令名最贴切的一页；无命中返回 ``None``。
+
+    rows 为 ``[[uri_ending, title, section], ...]``（整份索引或其中的一段）。
+
+    为什么不直接用模糊搜索的前几名：``\\tabular`` 的结果里挤满了 "tabular"
+    章节下的 ``\\arrayrulewidth``、``&amp;`` 之类条目——它们确实在讲
+    tabular，但不是**这条命令**的那一页。速查要的是标题本身就等于命令名
+    的那一条，所以这里按「标题整体 / 标题以它开头 / 标题含它 / 章节命中」
+    排序，同一档内保持索引顺序（稳定、可预测）。
+    '''
+    target = _words(name)
+    if not target:
+        return None
+    best = None
+    best_score = 0
+    for row in rows:
+        title = _words(row[1])
+        section = _words(row[2])
+        if title == target:
+            score = 100
+        elif title[:len(target)] == target:
+            score = 80
+        elif all(word in title for word in target):
+            score = 60
+        elif section == target:
+            score = 40
+        elif all(word in section for word in target):
+            score = 20
+        else:
+            continue
+        if score > best_score:
+            best, best_score = row, score
+    return best

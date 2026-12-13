@@ -11,7 +11,7 @@
 
 import unittest
 
-from setzer.helpers.latex_command_at_cursor import command_at_offset
+from setzer.helpers.latex_command_at_cursor import command_at_offset, pick_page
 
 
 def at(line, caret_token='|'):
@@ -78,6 +78,36 @@ class TestNonHits(unittest.TestCase):
 
     def test_offset_beyond_line_end_is_quiet(self):
         self.assertIsNone(command_at_offset('\\tabular', 99))
+
+
+class TestPickPage(unittest.TestCase):
+    '''速查要在索引里挑「这条命令的那一页」，不是模糊搜索的前几名。'''
+
+    ROWS = [
+        ['latex2e_8.html#index-_0026', '&amp;', 'tabular'],
+        ['latex2e_8.html#index-_005c_005c-for-tabular', '\\\\ for tabular', 'tabular'],
+        ['latex2e_8.html#index-tabular-environment', 'tabular environment', 'tabular'],
+        ['latex2e_16.html#index-_005cneq', '\\neq', 'Math symbols'],
+        ['latex2e_6.html#index-_005csection', '\\section', 'Sectioning'],
+    ]
+
+    def test_title_prefix_wins_over_same_section_entries(self):
+        # 'tabular' 段落里的 & / \\ 条目不该抢走 "tabular environment"。
+        self.assertEqual(
+            pick_page('tabular', self.ROWS)[0],
+            'latex2e_8.html#index-tabular-environment')
+
+    def test_titles_are_compared_without_the_backslash(self):
+        self.assertEqual(
+            pick_page('neq', self.ROWS)[0], 'latex2e_16.html#index-_005cneq')
+        self.assertEqual(
+            pick_page('section', self.ROWS)[0],
+            'latex2e_6.html#index-_005csection')
+
+    def test_unknown_command_returns_none(self):
+        self.assertIsNone(pick_page('aligned', self.ROWS))
+        self.assertIsNone(pick_page('', self.ROWS))
+        self.assertIsNone(pick_page('tabular', []))
 
 
 if __name__ == '__main__':

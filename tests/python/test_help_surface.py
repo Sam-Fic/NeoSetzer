@@ -159,7 +159,9 @@ class CommandPeekSource(unittest.TestCase):
         self.peek = source('setzer/document/command_peek/command_peek.py')
 
     def test_peek_reuses_the_help_index_and_opens_the_window(self):
-        self.assertIn('help_panel.search_pages(name', self.peek)
+        # 先按名字精确找页，找不到才退回模糊搜索结果的头一条。
+        self.assertIn('help_panel.find_page(name)', self.peek)
+        self.assertIn('help_panel.search_pages(name, limit=1)', self.peek)
         self.assertIn('self.workspace.open_help_window(uri_ending)', self.peek)
 
     def test_peek_anchors_on_the_source_view(self):

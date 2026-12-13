@@ -13,6 +13,7 @@ from setzer.command_palette.catalog import (
     RECENT_COMMAND_LIMIT,
     help_page_results,
     normalize,
+    prioritize_exact_page,
     prioritize_recent,
     search,
     update_recent_command_ids,
@@ -183,6 +184,23 @@ class CommandPaletteHelpSourceTest(unittest.TestCase):
         self.assertEqual(pages[0].identifier, 'help:latex2e_8.html#tabular')
         self.assertEqual(help_page_results(rows, limit=2), pages[:2])
         self.assertEqual(help_page_results(rows, limit=0), [])
+
+    def test_exact_page_is_moved_first_without_duplicates(self):
+        fuzzy = help_page_results([
+            ['latex2e_8.html#index-_0026', '&amp;', 'tabular'],
+            ['latex2e_8.html#index-tabular-environment', 'tabular environment', 'tabular'],
+        ])
+        exact = ['latex2e_8.html#index-tabular-environment',
+                 'tabular environment', 'tabular']
+        pages = prioritize_exact_page(fuzzy, exact, limit=5)
+        self.assertEqual([page.uri_ending for page in pages], [
+            'latex2e_8.html#index-tabular-environment',
+            'latex2e_8.html#index-_0026',
+        ])
+        # 索引里没有同名页时保持模糊顺序。
+        self.assertEqual(prioritize_exact_page(fuzzy, None, limit=5), fuzzy)
+        self.assertEqual(prioritize_exact_page(fuzzy, exact, limit=1)[0].uri_ending,
+                         'latex2e_8.html#index-tabular-environment')
 
     def test_dialog_renders_help_group_and_routes_selection_to_window(self):
         source = Path(

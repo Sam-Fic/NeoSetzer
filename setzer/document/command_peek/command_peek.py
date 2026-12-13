@@ -37,11 +37,6 @@ from setzer.helpers import toast
 from setzer.helpers.latex_command_at_cursor import command_at_offset
 
 
-# 手册结果取几条：只要一条「最像」的，多取几条用于在没有任何页命中时
-# 判断「索引里真的没有」而不是「第一条恰好为空」。与命令面板一致地取 3。
-LOOKUP_LIMIT = 3
-
-
 class CommandPeek(object):
 
     def __init__(self, workspace):
@@ -64,14 +59,14 @@ class CommandPeek(object):
         if target is None:
             return
         source_view, insert, name, is_environment = target
-        pages = self._lookup(name)
-        if not pages:
+        page = self._lookup(name)
+        if page is None:
             toast.show(
                 _('No help found for {command}').format(
                     command=self._display_name(name, is_environment)),
                 timeout=3, key='command_peek_missing')
             return
-        self._present(source_view, insert, name, is_environment, pages[0])
+        self._present(source_view, insert, name, is_environment, page)
 
     def popdown(self):
         popover = self.popover
@@ -111,11 +106,21 @@ class CommandPeek(object):
         return source_view, insert, name, is_environment
 
     def _lookup(self, name):
-        '''查手册索引；返回 ``[[uri_ending, title, section], ...]``。'''
+        '''查手册索引，返回 ``[uri_ending, title, section]``；没有则 None。
+
+        用精确页查找而不是模糊搜索：``\\tabular`` 的模糊结果里会混进同一章节
+        下的 ``\\arrayrulewidth`` 之类条目，速查不该把它们当成「这条命令」。
+        '''
         help_panel = getattr(self.workspace, 'help_panel', None)
         if help_panel is None:
-            return []
-        return help_panel.search_pages(name, limit=LOOKUP_LIMIT)
+            return None
+        page = help_panel.find_page(name)
+        if page is not None:
+            return page
+        # 索引里没有同名页时退回模糊搜索的头一条：``\aligned`` 只作为 align
+        # 环境的一部分出现，能跳到那页仍远好于只弹一句「没找到」。
+        pages = help_panel.search_pages(name, limit=1)
+        return pages[0] if pages else None
 
     @staticmethod
     def _display_name(name, is_environment):
@@ -168,6 +173,7 @@ class CommandPeek(object):
 
         popover.set_child(box)
         popover.connect('closed', self._on_closed)
+        popover.connect('destroy', self._on_destroy)
 
         if popover.get_parent() is not None:
             popover.unparent()
@@ -205,17 +211,27 @@ class CommandPeek(object):
     def _on_closed(self, popover):
         self._teardown()
 
-    def _teardown(self):
-        popover = self.popover
-        if popover is None:
-            return
-        self.popover = None
+    def _on_destroy(self, popover):
+        '''自毁（如文档关闭带走源码视图）时只放手，不再碰已销毁的控件。'''
+        self._disconnect_handlers()
+        if self.popover is popover:
+            self.popover = None
+        self._source_view = None
+
+    def _disconnect_handlers(self):
         for emitter, handler_id in self._handlers:
             try:
                 emitter.disconnect(handler_id)
             except (TypeError, AttributeError):
                 pass
         self._handlers = []
+
+    def _teardown(self):
+        popover = self.popover
+        if popover is None:
+            return
+        self.popover = None
+        self._disconnect_handlers()
         if popover.get_parent() is not None:
             popover.unparent()
         source_view = self._source_view

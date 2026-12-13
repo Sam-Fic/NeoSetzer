@@ -1,5 +1,21 @@
 # Changelog
 
+## 未发布
+
+### 主要改进
+
+- **帮助迁出右栏，改为独立的资料窗口**：帮助此前和 PDF 预览并列在右栏分段控件里，但它并不描述当前文档，和「当前文档的投影」不是同级视图，放在一起既让三档分段控件多出一档非文档页，也让帮助被「有没有打开 LaTeX 文档」这条闸门卡住。现在按 F1 打开独立的单例窗口，导航、搜索、JS 提示都在窗口自己的标题栏里；关窗只隐藏，浏览位置、搜索词与窗口尺寸都留着，再按 F1 回到原处。右栏因此收敛为单一内容：只有 PDF 预览（PDF / 片段 / Diff 三档不变）。
+- **命令面板可搜帮助手册**：命令面板的搜索框同时检索手册页，新增「帮助页面」分组，回车直接跳到对应页面；查询与某页标题整体对齐时该页置顶，避免搜 `\tabular` 先给出同一章里的相邻符号。索引仍按需懒加载，从不搜帮助的会话不产生磁盘开销。
+- **Shift+F1 速查光标处的命令**：光标停在控制词或 `\begin{...}` 环境里按 Shift+F1，编辑器内就地弹出该命令的手册条目（命令名作标题，章节只在与之不同的时候显示），可一键跳到完整页面（定位到确切那一页，而非模糊命中的第一条）。光标处没有命令、或手册里查不到时给出提示；弹出层随编辑与滚动自动收起，焦点回到编辑器。
+
+### Improvements
+
+- **feat**: Help leaves the right sidebar for its own reference window. It used to sit next to the PDF preview in the sidebar's segmented control, but it does not describe the current document, so it is not the same class of view as the preview; keeping it there also added a non-document segment to a three-way switch and gated help behind "a LaTeX document is open". F1 now opens a singleton window that owns its navigation, search and JS notices in its own header bar. Closing it only hides it, so the page, the search term and the window geometry are still there when F1 brings it back. The right sidebar is consequently a single surface: the PDF preview only (the PDF / Snippet / Diff segments are unchanged).
+- **feat**: The command palette searches the reference manual alongside commands. Pages appear under a "Help Pages" group and open on Enter; a page whose title matches the query as a whole is pinned to the top, so searching for `\tabular` no longer surfaces neighbouring symbols from the same chapter first. The index is still loaded lazily, so a session that never searches help pays nothing on disk.
+- **feat**: **Shift+F1 peeks at the command under the cursor.** With the caret inside a control word or a `\begin{...}` environment, Shift+F1 opens the matching manual entry right in the editor (the command as the title, the section only when it differs), with a button that opens the full page at the exact page rather than the first fuzzy hit. A caret with no command, or a command the manual does not cover, reports that instead; the popover closes itself on edits and scrolling and hands focus back to the editor.
+
+---
+
 ## v92 — 2026-12-06
 
 ### 主要改进

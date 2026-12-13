@@ -67,7 +67,7 @@ NeoSetzer is developed and tested on Ubuntu.
 
 > **Supported distributions:** The prebuilt `.deb` requires **GTK 4.10+**, **libadwaita 1.9+** (GNOME 50 or newer; the app also uses `Adw.ToggleGroup`, `Adw.Spinner`, `Adw.ShortcutsDialog` and `Adw.Sidebar`) and **Python 3.10+**; these constraints are declared in its `Depends`, so it targets **Ubuntu 26.04 or newer** and **Debian 14 (forky) or newer**. Older releases do not satisfy the constraints: apt refuses the install (e.g. Ubuntu 24.04 ships libadwaita 1.5, Ubuntu 25.10 ships 1.8), and building from source does not help either (the GI bindings above are resolved at import time). Upgrade the system instead.
 >
-> `gir1.2-webkit-6.0` and `gir1.2-vte-3.91` are **optional** dependencies (Recommends). WebKit powers the help panel's embedded browser and the embedded Typst web preview: without it, help pages and the Typst preview both open in the system browser (install `gir1.2-webkit-6.0` to embed them). VTE powers the embedded AI agent terminal: without it, AI sending falls back to an external terminal plus the clipboard. The app starts normally without either.
+> `gir1.2-webkit-6.0` and `gir1.2-vte-3.91` are **optional** dependencies (Recommends). WebKit powers the help window's embedded browser and the embedded Typst web preview: without it, help pages and the Typst preview both open in the system browser (install `gir1.2-webkit-6.0` to embed them). VTE powers the embedded AI agent terminal: without it, AI sending falls back to an external terminal plus the clipboard. The app starts normally without either.
 
 1. Run the following command to install prerequisite packages:
 

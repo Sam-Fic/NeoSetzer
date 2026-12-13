@@ -209,6 +209,24 @@ GTK4 中 widget 一旦 `set_layout_manager(...)`，分配走 layout manager 的
   （[statusbar_viewgtk.py](../../setzer/document/statusbar/statusbar_viewgtk.py)），
   回归测试 [test_statusbar_narrow_collapse.py](../../tests/python/test_statusbar_narrow_collapse.py)。
 
+### 3.5 `Gtk.Overlay` 不因 child 的 `unparent()` 放手
+
+把面板在「右栏 overlay → 演示层 → 独立窗口」之间搬移时，`unparent()` 只改了
+`child.get_parent()`，**overlay 内部仍持有那个 child 的引用**：
+`overlay.get_child()` 继续返回它（此时它已挂在别处），而
+`overlay.set_child(same_child)` 会被当成「已经有子件」**静默丢弃**——面板变成
+孤儿，右栏空白，没有任何 warning（实测 GTK 4.22 / PyGObject）。
+
+- 正确做法：往 overlay 里挂面板前先 `overlay.set_child(None)` 打断残留引用，
+  搬走面板时也顺手清空。统一封装在
+  [helpers/gtk_containers.py](../../setzer/helpers/gtk_containers.py) 的
+  `attach_overlay_child` / `clear_overlay_child`，不要各处手写。
+- 判据只能用 `child.get_parent() is overlay`，**不要**用 `overlay.get_child()`
+  推断「面板还在右栏」。
+- 先例：`workspace_viewgtk.show/hide_preview_presentation`、
+  `workspace.pop_out_preview` / `pop_in_preview`；回归测试
+  [test_preview_presentation.py](../../tests/python/test_preview_presentation.py)。
+
 ## 4 文本与绘制
 
 ### 4.1 get_iter_at_line* 返回 (ok, iter) 元组

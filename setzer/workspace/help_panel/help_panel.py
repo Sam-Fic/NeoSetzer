@@ -44,6 +44,7 @@ from setzer.widgets.search_highlight import highlight_words
 from setzer.helpers.observable import Observable
 from setzer.helpers.persistence import load_json, load_pickle_restricted
 from setzer.helpers.help_search import build_trigram_index, search as fuzzy_search
+from setzer.helpers.latex_command_at_cursor import pick_page
 import setzer.workspace.help_panel.help_panel_controller as help_panel_controller
 import setzer.workspace.help_panel.help_panel_presenter as help_panel_presenter
 from setzer.app.service_locator import ServiceLocator
@@ -189,6 +190,23 @@ class HelpPanel(Observable):
             self.search_results_blank.pop()
 
         self.add_change_code('uri_changed', self.current_uri)
+
+    def find_page(self, name):
+        '''按命令名精确找手册页（光标处速查用）；找不到返回 ``None``。
+
+        与 search_pages 的区别：后者是「模糊搜索的用户界面」，返回的是
+        一组可能相关的条目；速查需要的是**这条命令**对应的那一页，模糊
+        前几名往往落在同一章节下的相邻符号上（见
+        helpers/latex_command_at_cursor.pick_page 的说明）。
+
+        返回 ``[uri_ending, title, section]``。
+        '''
+        index = self._ensure_search_index()
+        if not index:
+            return None
+        # 索引项是 ``[key, uri_ending, title, section]``：去掉 key，与
+        # search_pages 的返回形状保持一致（调用方只认后三项）。
+        return pick_page(name, [item[1:] for item in index])
 
     def search_pages(self, query, limit=8):
         '''检索手册页面，返回 ``[[uri_ending, title, section], ...]``。

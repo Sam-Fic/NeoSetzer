@@ -301,6 +301,24 @@ def help_page_results(rows: Iterable[Sequence[str]],
     return results
 
 
+def prioritize_exact_page(pages: Iterable[HelpPageDescriptor],
+                          exact: Sequence[str] | None,
+                          limit: int = HELP_RESULT_LIMIT) -> list[HelpPageDescriptor]:
+    '''把同名页排到最前，去重后截断。
+
+    模糊结果常被同一章节的相邻符号占满（搜 "tabular" 先给
+    ``\\arrayrulewidth`` 之类），而用户要的多半是那页本身。exact 为
+    ``[uri_ending, title, section]`` 或 None（索引里没有同名页）。
+    '''
+
+    ordered = list(pages)
+    if exact is not None:
+        best = HelpPageDescriptor(exact[0], exact[1], exact[2])
+        ordered = [best] + [page for page in ordered
+                            if page.uri_ending != best.uri_ending]
+    return ordered[:limit]
+
+
 class CommandCatalog:
 
     def __init__(self, actions, commands: Iterable[CommandDescriptor] = COMMANDS):
