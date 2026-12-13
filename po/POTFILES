@@ -1,4 +1,4 @@
-# generated on Thu Dec 10 05:08:22 PM UTC 2026
+# generated on Sun Dec 13 01:46:26 PM UTC 2026
 
 ./data/io.github.sam_fic.NeoSetzer.metainfo.xml.in
 ./data/io.github.sam_fic.NeoSetzer.desktop
@@ -68,7 +68,6 @@
 ./setzer/dialogs/document_wizard/pages/page_letter_settings.py
 ./setzer/dialogs/document_wizard/pages/page.py
 ./setzer/dialogs/document_wizard/pages/page_standard_settings.py
-./setzer/dialogs/document_wizard/user_document_templates.py
 ./setzer/dialogs/document_wizard/wizard_state.py
 ./setzer/dialogs/export_pdf/export_pdf.py
 ./setzer/dialogs/export_project_package.py
@@ -190,6 +189,8 @@
 ./setzer/document/chktex/__init__.py
 ./setzer/document/code_folding/code_folding.py
 ./setzer/document/code_folding/__init__.py
+./setzer/document/command_peek/command_peek.py
+./setzer/document/command_peek/__init__.py
 ./setzer/document/diff_view/blocks.py
 ./setzer/document/diff_view/diff_review.py
 ./setzer/document/diff_view/__init__.py
@@ -279,10 +280,13 @@
 ./setzer/helpers/ellipsize.py
 ./setzer/helpers/file_io.py
 ./setzer/helpers/folder_project.py
+./setzer/helpers/gtk_containers.py
 ./setzer/helpers/help_search.py
 ./setzer/helpers/__init__.py
+./setzer/helpers/install_guide.py
 ./setzer/helpers/install_prompts.py
 ./setzer/helpers/interpreter_labels.py
+./setzer/helpers/latex_command_at_cursor.py
 ./setzer/helpers/malloc_trim.py
 ./setzer/helpers/observable.py
 ./setzer/helpers/path.py
@@ -296,12 +300,14 @@
 ./setzer/helpers/synctex_folder.py
 ./setzer/helpers/synctex_line_repair.py
 ./setzer/helpers/synctex_query.py
+./setzer/helpers/system_language.py
 ./setzer/helpers/text_input_card.py
 ./setzer/helpers/timer.py
 ./setzer/helpers/toast.py
 ./setzer/helpers/update_check.py
 ./setzer/helpers/uri_launcher.py
 ./setzer/helpers/viewer_protocol.py
+./setzer/helpers/window_size.py
 ./setzer/helpers/zoom_css.py
 ./setzer/helpers/zoom_math.py
 ./setzer/keyboard_shortcuts/__init__.py
@@ -409,6 +415,8 @@
 ./setzer/workspace/help_panel/help_panel.py
 ./setzer/workspace/help_panel/help_panel_viewgtk.py
 ./setzer/workspace/help_panel/__init__.py
+./setzer/workspace/help_window/help_window.py
+./setzer/workspace/help_window/__init__.py
 ./setzer/workspace/__init__.py
 ./setzer/workspace/pdf_preview_window/__init__.py
 ./setzer/workspace/pdf_preview_window/pdf_preview_window.py
