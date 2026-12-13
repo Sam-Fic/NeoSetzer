@@ -457,6 +457,11 @@ class RecoveryDocument:
     def set_buffer_content(self, text):
         self.text = text
 
+    def invalidate_save_point(self):
+        # 真实 Document 在恢复副本写入后作废保存点基线（副本尚未落盘，
+        # 撤销回恢复文本不该被当成"已保存"）。
+        self.save_point_invalidated = True
+
     def set_modified(self, modified):
         self.modified = modified
 

@@ -1394,14 +1394,11 @@ class DiffReview(object):
         except AttributeError:
             pass
         try:
-            buffer.begin_user_action()
-            try:
+            with target.user_action_group():
                 buffer.delete(buffer.get_iter_at_offset(start),
                               buffer.get_iter_at_offset(end))
                 if replacement:
                     buffer.insert(buffer.get_iter_at_offset(start), replacement)
-            finally:
-                buffer.end_user_action()
         except Exception:
             return False, 'not-editable'
         return True, None
@@ -1420,9 +1417,11 @@ class DiffReview(object):
                     return False
         except OSError:
             return False
+        # 原子替换：就地截断写入中途 ENOSPC 或断电会把用户的子文件截掉半截，
+        # 而这条路径没有 buffer、也没有撤销余地。保留原文件权限位。
+        from setzer.helpers.persistence import atomic_write_user_file
         try:
-            with open(path, 'w', encoding='utf-8') as handle:
-                handle.write(new_text)
+            atomic_write_user_file(path, new_text.encode('utf-8'))
         except OSError:
             return False
         return True

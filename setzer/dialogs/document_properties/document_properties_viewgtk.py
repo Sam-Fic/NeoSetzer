@@ -143,6 +143,18 @@ class DocumentPropertiesView(DialogView):
         self.combo_tab_width = tab_width_row
         editor_group.add(tab_width_row)
 
+        # Line ending row：文件属性而非偏好，所以不给 "Follow global default"，
+        # 也不写进 DocumentSettings。subtitle 由控制器按实际构成填写。
+        line_ending_row = Adw.ComboRow()
+        line_ending_row.set_title(_('Line Ending'))
+        line_ending_row.set_model(Gtk.StringList.new([
+            _('LF (Unix)'),
+            _('CRLF (Windows)'),
+            _('CR (classic Mac)'),
+        ]))
+        self.combo_line_ending = line_ending_row
+        editor_group.add(line_ending_row)
+
         content.append(editor_group)
 
         self.topbox.append(content)

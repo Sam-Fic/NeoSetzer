@@ -7,8 +7,8 @@ from dataclasses import dataclass
 import hashlib
 import os
 import re
-import tempfile
 
+from setzer.helpers.persistence import atomic_write_user_file
 from setzer.project.files import MAX_SOURCE_BYTES, TEXT_EXTENSIONS, ProjectFileResolver
 
 
@@ -64,8 +64,9 @@ class ReplacementPlan:
                 raise ValueError('A project file changed after replacement preview')
             current[replacement_file.filename] = data
         for replacement_file in self.files:
-            _atomic_write_text(replacement_file.filename,
-                               replacement_file.replacement_text)
+            atomic_write_user_file(
+                replacement_file.filename,
+                replacement_file.replacement_text.encode('utf-8'))
         return tuple(file.filename for file in self.files)
 
 
@@ -201,24 +202,6 @@ def _read_project_text(filename):
             return file.read().decode('utf-8')
     except (OSError, UnicodeDecodeError):
         return None
-
-
-def _atomic_write_text(filename, text):
-    directory = os.path.dirname(filename)
-    descriptor, temporary = tempfile.mkstemp(prefix='.neosetzer-replace-',
-                                            dir=directory)
-    try:
-        with os.fdopen(descriptor, 'wb') as file:
-            file.write(text.encode('utf-8'))
-            file.flush()
-            os.fsync(file.fileno())
-        os.replace(temporary, filename)
-    except Exception:
-        try:
-            os.unlink(temporary)
-        except OSError:
-            pass
-        raise
 
 
 def _digest(text):

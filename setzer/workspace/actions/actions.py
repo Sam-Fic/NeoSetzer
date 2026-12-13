@@ -29,6 +29,7 @@ from setzer.dialogs.dialog_locator import DialogLocator
 from setzer.app.ui_zoom import UIZoomManager
 from setzer.popovers.popover_manager import PopoverManager
 from setzer.settings.document_settings import DocumentSettings
+from setzer.document import ime_preedit
 from setzer.document.command_peek import command_peek
 from setzer.document.bibtex.text_utils import (
     latex_to_unicode,
@@ -45,6 +46,7 @@ from setzer.dialogs.document_wizard.file_templates import (
 from setzer.example_project.opener import ExampleProjectOpener
 from setzer.helpers import a11y, toast, uri_launcher, viewer_protocol
 from setzer.helpers.folder_project import find_main_documents
+from setzer.widgets.search_highlight import escape_markup
 
 
 class Actions(object):
@@ -285,6 +287,11 @@ class Actions(object):
 
         self.add_action('show-preferences-dialog', self.show_preferences_dialog)
         self.add_action('show-document-properties', self.show_document_properties)
+        # 换行符统一入口：混合换行符的文件此前会在保存时被按"见过一次 CRLF"
+        # 整篇改写而毫无提示。这两个动作把选择权交回用户（命令面板可见，
+        # 不进快捷键表——不是高频操作）。
+        self.add_action('convert-line-ending-lf', self.convert_line_ending_lf)
+        self.add_action('convert-line-ending-crlf', self.convert_line_ending_crlf)
         self.add_action('show-shortcuts-dialog', self.show_shortcuts_dialog)
         self.add_action('show-command-palette', self.show_command_palette)
         self.add_action('show-about-dialog', self.show_about_dialog)
@@ -462,6 +469,8 @@ class Actions(object):
         # 欢迎页（无任何文档）模式下必须灰显：两者回调原本只是静默 return，
         # 菜单可点却毫无反应，属于误导。
         self.actions['show-document-properties'].set_enabled(document_active)
+        self.actions['convert-line-ending-lf'].set_enabled(document_active)
+        self.actions['convert-line-ending-crlf'].set_enabled(document_active)
         # 导言区助手依赖已保存的 LaTeX 文档（未保存的 untitled 文档没有磁盘
         # 路径，preamble 分析无从谈起）。目标文档解析同 headerbar 的 UI
         # 敏感态，条件与回调前置检查一致。
@@ -480,8 +489,12 @@ class Actions(object):
         self.actions['insert-matrix-dialog'].set_enabled(document_active_is_latex)
         self.actions['redo'].set_enabled(document_active and document.source_buffer.get_can_redo())
         self.actions['undo'].set_enabled(document_active and document.source_buffer.get_can_undo())
-        self.actions['cut'].set_enabled(has_selection)
-        self.actions['copy'].set_enabled(has_selection)
+        # 无选区时复制/剪切作用于光标整行，因此只要有活动文档即可用，不再按
+        # 选区门控（否则右键菜单项在无选区时误灰）。delete-selection 仍看选区。
+        self.actions['cut'].set_enabled(document_active)
+        self.actions['copy'].set_enabled(document_active)
+        # delete-selection 仍只看主选区：它的回调是 buffer.delete_selection，
+        # 语义就是「主选区」，不随多光标扩。
         self.actions['delete-selection'].set_enabled(has_selection)
         self.actions['paste'].set_enabled(document_active)
         self.actions['select-all'].set_enabled(document_active)
@@ -723,7 +736,8 @@ Start writing here.
     def _show_file_template_toast(self, message):
         if self.main_window is None or not hasattr(self.main_window, 'toast_overlay'):
             return
-        toast = Adw.Toast.new(message)
+        # 错误串含目标路径，toast 标题按 markup 解析，需转义。
+        toast = Adw.Toast.new(escape_markup(message))
         toast.set_timeout(5)
         self.main_window.toast_overlay.add_toast(toast)
 
@@ -1535,22 +1549,21 @@ Start writing here.
         else:
             first_line = last_line = buffer.get_iter_at_mark(buffer.get_insert()).get_line()
 
-        buffer.begin_user_action()
-        # 自底向上复制，避免行号偏移。
-        for line_number in range(last_line, first_line - 1, -1):
-            found, line_start = buffer.get_iter_at_line(line_number)
-            line_end = line_start.copy()
-            line_end.forward_to_line_end()
-            if line_end.get_offset() < buffer.get_char_count():
-                # 行后有换行符：连同换行一起复制，副本落在下一行。
-                line_end.forward_char()
-                line_text = buffer.get_slice(line_start, line_end, False)
-            else:
-                # 缓冲区末行（GtkSourceBuffer 不保存文件末尾换行）：补一个前导
-                # 换行再复制，复制后缓冲区仍不以换行结尾。
-                line_text = '\n' + buffer.get_slice(line_start, line_end, False)
-            buffer.insert(line_end, line_text)
-        buffer.end_user_action()
+        with document.user_action_group():
+            # 自底向上复制，避免行号偏移。
+            for line_number in range(last_line, first_line - 1, -1):
+                found, line_start = buffer.get_iter_at_line(line_number)
+                line_end = line_start.copy()
+                line_end.forward_to_line_end()
+                if line_end.get_offset() < buffer.get_char_count():
+                    # 行后有换行符：连同换行一起复制，副本落在下一行。
+                    line_end.forward_char()
+                    line_text = buffer.get_slice(line_start, line_end, False)
+                else:
+                    # 缓冲区末行（GtkSourceBuffer 不保存文件末尾换行）：补一个前导
+                    # 换行再复制，复制后缓冲区仍不以换行结尾。
+                    line_text = '\n' + buffer.get_slice(line_start, line_end, False)
+                buffer.insert(line_end, line_text)
         document.scroll_cursor_onscreen()
 
     def delete_line(self, action=None, parameter=None):
@@ -1566,20 +1579,19 @@ Start writing here.
         else:
             first_line = last_line = buffer.get_iter_at_mark(buffer.get_insert()).get_line()
 
-        buffer.begin_user_action()
-        # 自底向上删除，避免行号偏移。
-        for line_number in range(last_line, first_line - 1, -1):
-            found, line_start = buffer.get_iter_at_line(line_number)
-            line_end = line_start.copy()
-            line_end.forward_to_line_end()
-            if line_end.get_offset() < buffer.get_char_count():
-                # 行后有换行符：连同换行一起删除。
-                line_end.forward_char()
-            elif line_start.get_offset() > 0:
-                # 缓冲区末行（无换行）：连带前一个换行一起删除，避免留下空行。
-                line_start.backward_char()
-            buffer.delete(line_start, line_end)
-        buffer.end_user_action()
+        with document.user_action_group():
+            # 自底向上删除，避免行号偏移。
+            for line_number in range(last_line, first_line - 1, -1):
+                found, line_start = buffer.get_iter_at_line(line_number)
+                line_end = line_start.copy()
+                line_end.forward_to_line_end()
+                if line_end.get_offset() < buffer.get_char_count():
+                    # 行后有换行符：连同换行一起删除。
+                    line_end.forward_char()
+                elif line_start.get_offset() > 0:
+                    # 缓冲区末行（无换行）：连带前一个换行一起删除，避免留下空行。
+                    line_start.backward_char()
+                buffer.delete(line_start, line_end)
 
     def move_line_up(self, action=None, parameter=None):
         self._move_line(-1)
@@ -1604,43 +1616,42 @@ Start writing here.
         if direction < 0 and first_line == 0: return
         if direction > 0 and last_line == line_count - 1: return
 
-        buffer.begin_user_action()
-        if direction < 0:
-            # 与上一行交换：取出上一行整行，删除后插到选区所在块之后。
-            # 删除上一行后选区块整体上移一行，块尾落在 last_line - 1 行。
-            upper_start = buffer.get_iter_at_line(first_line - 1)[1]
-            upper_end = buffer.get_iter_at_line(first_line)[1]
-            block = buffer.get_slice(upper_start, upper_end, False)
-            buffer.delete(upper_start, upper_end)
-            insert_at = buffer.get_iter_at_line(last_line - 1)[1]
-            insert_at.forward_to_line_end()
-            if insert_at.get_offset() < buffer.get_char_count():
-                insert_at.forward_char()
-                buffer.insert(insert_at, block)
+        with document.user_action_group():
+            if direction < 0:
+                # 与上一行交换：取出上一行整行，删除后插到选区所在块之后。
+                # 删除上一行后选区块整体上移一行，块尾落在 last_line - 1 行。
+                upper_start = buffer.get_iter_at_line(first_line - 1)[1]
+                upper_end = buffer.get_iter_at_line(first_line)[1]
+                block = buffer.get_slice(upper_start, upper_end, False)
+                buffer.delete(upper_start, upper_end)
+                insert_at = buffer.get_iter_at_line(last_line - 1)[1]
+                insert_at.forward_to_line_end()
+                if insert_at.get_offset() < buffer.get_char_count():
+                    insert_at.forward_char()
+                    buffer.insert(insert_at, block)
+                else:
+                    # 选区块是缓冲区末尾且末行无换行：补换行并去掉块尾换行。
+                    buffer.insert(insert_at, '\n' + block[:-1])
             else:
-                # 选区块是缓冲区末尾且末行无换行：补换行并去掉块尾换行。
-                buffer.insert(insert_at, '\n' + block[:-1])
-        else:
-            # 与下一行交换：取 last_line+1 行块，移到 first_line 之前。
-            lower_start = buffer.get_iter_at_line(last_line + 1)[1]
-            if last_line + 2 <= line_count - 1:
-                lower_end = buffer.get_iter_at_line(last_line + 2)[1]
-            else:
-                lower_end = buffer.get_end_iter()
-            block = buffer.get_slice(lower_start, lower_end, False)
-            block_lacks_newline = not block.endswith('\n')
-            if block_lacks_newline:
-                block += '\n'
-            buffer.delete(lower_start, lower_end)
-            upper_start = buffer.get_iter_at_line(first_line)[1]
-            buffer.insert(upper_start, block)
-            if block_lacks_newline:
-                # 原末行无换行：搬移后选区块末尾多出一个换行，去掉以保持原形态。
-                end = buffer.get_end_iter()
-                start = end.copy()
-                start.backward_char()
-                buffer.delete(start, end)
-        buffer.end_user_action()
+                # 与下一行交换：取 last_line+1 行块，移到 first_line 之前。
+                lower_start = buffer.get_iter_at_line(last_line + 1)[1]
+                if last_line + 2 <= line_count - 1:
+                    lower_end = buffer.get_iter_at_line(last_line + 2)[1]
+                else:
+                    lower_end = buffer.get_end_iter()
+                block = buffer.get_slice(lower_start, lower_end, False)
+                block_lacks_newline = not block.endswith('\n')
+                if block_lacks_newline:
+                    block += '\n'
+                buffer.delete(lower_start, lower_end)
+                upper_start = buffer.get_iter_at_line(first_line)[1]
+                buffer.insert(upper_start, block)
+                if block_lacks_newline:
+                    # 原末行无换行：搬移后选区块末尾多出一个换行，去掉以保持原形态。
+                    end = buffer.get_end_iter()
+                    start = end.copy()
+                    start.backward_char()
+                    buffer.delete(start, end)
         document.scroll_cursor_onscreen()
 
     def indent(self, action=None, parameter=None):
@@ -1756,8 +1767,7 @@ Start writing here.
             return
         document = self.workspace.get_active_document()
         buffer = document.source_buffer
-        buffer.begin_user_action()
-        try:
+        with document.user_action_group():
             bounds = buffer.get_selection_bounds()
             if len(bounds) > 1:
                 start, end = bounds
@@ -1774,8 +1784,6 @@ Start writing here.
                     replace_start, replace_end = buffer.get_bounds()
                     buffer.delete(replace_start, replace_end)
                     buffer.insert_at_cursor(rewritten)
-        finally:
-            buffer.end_user_action()
 
     def insert_after_packages(self, action=None, parameter=None):
         if self.workspace.get_active_document() == None: return
@@ -2452,37 +2460,34 @@ Start writing here.
 
         document = self.workspace.get_active_document()
         marker = '//' if document.is_typst_document() else '%'
-        document.source_buffer.begin_user_action()
+        with document.user_action_group():
+            bounds = document.source_buffer.get_selection_bounds()
 
-        bounds = document.source_buffer.get_selection_bounds()
+            if len(bounds) > 1:
+                end = (bounds[1].get_line() + 1) if (bounds[1].get_line_index() > 0) else bounds[1].get_line()
+                line_numbers = list(range(bounds[0].get_line(), end))
+            else:
+                line_numbers = [document.source_buffer.get_iter_at_mark(document.source_buffer.get_insert()).get_line()]
 
-        if len(bounds) > 1:
-            end = (bounds[1].get_line() + 1) if (bounds[1].get_line_index() > 0) else bounds[1].get_line()
-            line_numbers = list(range(bounds[0].get_line(), end))
-        else:
-            line_numbers = [document.source_buffer.get_iter_at_mark(document.source_buffer.get_insert()).get_line()]
-
-        do_comment = False
-        for line_number in line_numbers:
-            line = document.get_line(line_number)
-            if not line.lstrip().startswith(marker):
-                do_comment = True
-
-        if do_comment:
-            for line_number in line_numbers:
-                found, line_iter = document.source_buffer.get_iter_at_line(line_number)
-                document.source_buffer.insert(line_iter, marker)
-        else:
+            do_comment = False
             for line_number in line_numbers:
                 line = document.get_line(line_number)
-                offset = len(line) - len(line.lstrip())
-                found, start = document.source_buffer.get_iter_at_line(line_number)
-                start.forward_chars(offset)
-                end = start.copy()
-                end.forward_chars(len(marker))
-                document.source_buffer.delete(start, end)
+                if not line.lstrip().startswith(marker):
+                    do_comment = True
 
-        document.source_buffer.end_user_action()
+            if do_comment:
+                for line_number in line_numbers:
+                    found, line_iter = document.source_buffer.get_iter_at_line(line_number)
+                    document.source_buffer.insert(line_iter, marker)
+            else:
+                for line_number in line_numbers:
+                    line = document.get_line(line_number)
+                    offset = len(line) - len(line.lstrip())
+                    found, start = document.source_buffer.get_iter_at_line(line_number)
+                    start.forward_chars(offset)
+                    end = start.copy()
+                    end.forward_chars(len(marker))
+                    document.source_buffer.delete(start, end)
 
     def start_search(self, action=None, parameter=None):
         # 帮助窗口里的 Ctrl+F 由该窗口自己的快捷键控制器处理（application
@@ -2554,7 +2559,7 @@ Start writing here.
         return True
 
     def add_cursor_above(self, action=None, parameter=None):
-        """在当前光标所在位置上方行添加光标（默认 Ctrl+Shift+Up）。"""
+        """在当前光标所在位置上方行添加光标（默认 Alt+Shift+Up）。"""
         if not self._mc_enabled('multicursor_add_above'):
             return False
         mc = self._get_active_multicursor()
@@ -2564,7 +2569,7 @@ Start writing here.
         return True
 
     def add_cursor_below(self, action=None, parameter=None):
-        """在当前光标所在位置下方行添加光标（默认 Ctrl+Shift+Down）。"""
+        """在当前光标所在位置下方行添加光标（默认 Alt+Shift+Down）。"""
         if not self._mc_enabled('multicursor_add_below'):
             return False
         mc = self._get_active_multicursor()
@@ -2583,8 +2588,13 @@ Start writing here.
         CAPTURE 相位且晚于 document_controller 的 key_controller 挂载，同相位
         按挂载逆序执行，本动作因此先于 on_keypress 看到 Escape——不门控就会
         架空「Escape clears extra cursors」子开关。
+
+        同理，输入法组字中的 Escape 是「取消组字」：本动作跑在 on_keypress 的
+        IME 闸门之前，必须自己让路，否则清掉光标的同时拼音还挂在屏幕上。
         """
         if not self._mc_enabled('multicursor_escape_clear'):
+            return False
+        if ime_preedit.is_composing(self.workspace.get_active_document()):
             return False
         mc = self._get_active_multicursor()
         if mc is None:
@@ -2594,29 +2604,140 @@ Start writing here.
         mc.clear_all()
         return True
 
-    def cut(self, action=None, parameter=None):
-        if self.workspace.get_active_document() == None: return
+    def _multicursor_multiedit(self):
+        """编辑类剪贴板操作（剪切 / 粘贴）额外要求「多点编辑」子开关开启。"""
+        if not self._mc_enabled('multicursor_multiedit'):
+            return None
+        return self._active_multicursor()
 
+    def _active_multicursor(self):
+        """总开关开启且活动文档确有附加光标时返回 MultiCursor，否则 None。
+
+        返回 None 即「按单光标原语义走」，调用方无需再判空。
+        """
+        if not self.settings.get_value('preferences', 'multicursor_enabled'):
+            return None
+        mc = self._get_active_multicursor()
+        if mc is None or not (mc.has_multiple_cursors() or mc.is_column_mode()):
+            return None
+        return mc
+
+    def _current_line_text(self, buffer):
+        r'''返回光标所在整行文本；行后有换行则连同换行一起返回。
+
+        对齐 VS Code / Sublime / JetBrains 的无选区复制语义：粘贴落在下一行。
+        GtkSource.Buffer 不保存文件末尾换行，缓冲区末行本就无换行则只取行文本、
+        不凭空补换行。行边界处理与 duplicate_line 一致。
+        '''
+        line = buffer.get_iter_at_mark(buffer.get_insert()).get_line()
+        found, start = buffer.get_iter_at_line(line)
+        if not found:
+            return None
+        end = start.copy()
+        end.forward_to_line_end()
+        if end.get_offset() < buffer.get_char_count():
+            end.forward_char()
+        return buffer.get_slice(start, end, False)
+
+    def cut(self, action=None, parameter=None):
+        document = self.workspace.get_active_document()
+        if document is None:
+            return
+
+        mc = self._multicursor_multiedit()
+        if mc is not None:
+            text = mc.cut_selections()
+            if text is None:
+                return
+            document.source_view.get_clipboard().set(text)
+            # 一次剪切 = 一个撤销单元，与原生粘贴的 _on_buffer_paste_done 同构
+            document._close_undo_group()
+            return
+
+        had_selection = document.get_selected_text() is not None
         self.copy()
-        self.workspace.get_active_document().delete_selection()
+        if had_selection:
+            document.delete_selection()
+        else:
+            # 无选区：delete_line 在无选区时正好删除光标所在整行。
+            self.delete_line()
 
     def copy(self, action=None, parameter=None):
-        if self.workspace.get_active_document() == None: return
-
         document = self.workspace.get_active_document()
+        if document is None:
+            return
+
+        mc = self._multicursor_multiedit()
+        if mc is not None:
+            texts = mc.get_selection_texts()
+            if texts:
+                document.source_view.get_clipboard().set('\n'.join(texts))
+            return
+
         text = document.get_selected_text()
-        if text != None:
-            clipboard = document.source_view.get_clipboard()
-            clipboard.set(text)
+        if text is None:
+            # 无选区：复制光标所在整行（含行尾换行），对齐主流编辑器。
+            text = self._current_line_text(document.source_buffer)
+        if text is None:
+            return
+        clipboard = document.source_view.get_clipboard()
+        clipboard.set(text)
 
     def paste(self, action=None, parameter=None):
         if self.workspace.get_active_document() == None: return
 
         document = self.workspace.get_active_document()
         clipboard = document.source_view.get_clipboard()
-        # 异步探测剪贴板是否含图片纹理；含图片则进入插入对话框，
-        # 否则维持原有纯文本粘贴路径（零回归）。
+        # 文本优先：剪贴板含 text/* 时直接走 GtkTextView 原生粘贴——同步、无异步
+        # 探测、不会被图片劫持，也不受图片所有者无响应影响。无文本时（如截图等纯
+        # 图片）才探测纹理，命中则弹插入图片对话框。
+        if self._clipboard_has_text(clipboard):
+            mc = self._multicursor_multiedit()
+            if mc is not None:
+                # emit('paste-clipboard') 只认主 caret：多光标必须自己取回文本，
+                # 再交给 handle_insert 逐光标插入（整批已是一个撤销组）。
+                clipboard.read_text_async(
+                    None, self._on_multicursor_paste_text, document)
+                return
+            document.source_view.emit('paste-clipboard')
+            return
         clipboard.read_value_async(Gdk.Texture, GLib.PRIORITY_DEFAULT, None, self._paste_clipboard_read, document)
+
+    def _on_multicursor_paste_text(self, clipboard, result, document):
+        """把剪贴板文本整段插到每个光标，而不是只落主光标。"""
+        try:
+            text = clipboard.read_text_finish(result)
+        except Exception:
+            text = None
+        if text is None or getattr(document, '_is_shutdown', False):
+            return
+        mc = getattr(document, 'multicursor', None)
+        if mc is None or not (mc.has_multiple_cursors() or mc.is_column_mode()):
+            # 异步读取期间附加光标被清掉（Esc / 导航键）：交回原生粘贴，
+            # 至少主光标拿到文本，不要让这次 Ctrl+V 静默消失。
+            document.source_view.emit('paste-clipboard')
+            return
+        mc.handle_insert(text)
+        document._close_undo_group()
+
+    def _clipboard_has_text(self, clipboard):
+        r'''同步判定剪贴板是否含可粘贴文本表示。
+
+        仅看格式、不读数据（Wayland 下 data-offer 的 mime 即时可得）。含图但无
+        文本时返回 False，交由纹理探测决定是否弹图片对话框。任何异常一律返回
+        False 回退到纹理探测路径（其失败仍会 emit paste-clipboard，不会静默丢文本）。
+        '''
+        try:
+            formats = clipboard.get_formats()
+            if formats is None:
+                return False
+            mime_types = formats.get_mime_types()
+        except Exception:
+            return False
+        for mime_type in mime_types:
+            if mime_type.startswith('text/') or mime_type in ('UTF8_STRING', 'STRING', 'TEXT'):
+                return True
+        return False
 
     def _paste_clipboard_read(self, clipboard, result, document):
         try:
@@ -2979,6 +3100,23 @@ Start writing here.
         if self.workspace.get_active_document() == None: return
         document = self.workspace.get_active_document()
         DialogLocator.get_dialog('document_properties').run(document)
+
+    def convert_line_ending_lf(self, action=None, parameter=''):
+        self._convert_active_line_ending('\n')
+
+    def convert_line_ending_crlf(self, action=None, parameter=''):
+        self._convert_active_line_ending('\r\n')
+
+    def _convert_active_line_ending(self, ending):
+        '''命令面板入口：把当前文档的行尾就地统一成 ending。
+
+        判定与展示都在 Document 侧（set_line_ending / _line_ending_counts），
+        文档属性对话框走同一个方法，两条入口不会各写一套脏标记逻辑。
+        '''
+        document = self.workspace.get_active_document()
+        if document is None:
+            return
+        document.set_line_ending(ending)
 
     def show_shortcuts_dialog(self, action=None, parameter=''):
         DialogLocator.get_dialog('keyboard_shortcuts').run()

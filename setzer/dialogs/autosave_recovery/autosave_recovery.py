@@ -187,7 +187,8 @@ class AutosaveRecoveryDialog(object):
 
     @staticmethod
     def _normalize_newlines(text):
-        return text.replace('\r\n', '\n').replace('\r', '\n')
+        from setzer.helpers.line_ending import convert_line_endings
+        return convert_line_endings(text, '\n')
 
     def _buffer_text(self, document):
         get_all_text = getattr(document, 'get_all_text', None)
@@ -196,18 +197,22 @@ class AutosaveRecoveryDialog(object):
         return None
 
     def _apply_recovered_text(self, document, text, encoding, has_bom, info):
+        from setzer.helpers.line_ending import (
+            count_line_endings, dominant_line_ending)
         document.file_encoding = encoding
         document.has_bom = has_bom
-        if '\r\n' in text:
-            document.line_ending = '\r\n'
-        elif '\r' in text:
-            document.line_ending = '\r'
-        else:
-            document.line_ending = '\n'
+        # 与打开文件同一套判定（多数表决，平票 LF > CRLF > CR），否则恢复出来的
+        # 文档会在下一次保存时按"见过一次 \r\n"整篇改写换行符。
+        counts = count_line_endings(text)
+        document._line_ending_counts = counts
+        document.line_ending = dominant_line_ending(counts)
         # 必须经 set_buffer_content：直写 set_text 会触发 undo group，
         # 随后清空撤销栈可能让延迟的 end_user_action 访问空队列。
         document.set_buffer_content(text)
         document.source_buffer.set_modified(True)
+        # 恢复副本尚未落盘，且它正是「与磁盘不同」的那份内容：不能用它当保存点，
+        # 否则用户撤销回恢复文本就会清掉 `*`，关掉标签把这份唯一副本丢掉。
+        document.invalidate_save_point()
 
         original_filename = info.get('original_filename')
         recovered_from = original_filename or info.get('recovered_from')

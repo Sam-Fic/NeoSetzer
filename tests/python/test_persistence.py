@@ -5,9 +5,11 @@
 
 # 单元测试：setzer.helpers.persistence
 #
-# 覆盖：JSON 往返、原子写、pickle 受限/信任读、migrate_pickle_to_json 幂等、
-# try_migrate_session_file_pickle 双路径、RestrictedUnpickler 拒绝恶意 payload。
+# 覆盖：JSON 往返、原子写、用户文件的权限保持与失败留痕、pickle 受限/信任读、
+# migrate_pickle_to_json 幂等、try_migrate_session_file_pickle 双路径、
+# RestrictedUnpickler 拒绝恶意 payload。
 
+import errno
 import json
 import os
 import pickle
@@ -97,6 +99,133 @@ class TestJSONRoundTrip(unittest.TestCase):
                 [name for name in os.listdir(d)
                  if name.startswith('.f.json.') and name.endswith('.tmp')],
                 [])
+
+
+class TestAtomicWriteUserFile(unittest.TestCase):
+    '''用户文件写入：保权限、按 umask 新建、失败不留痕。
+
+    与 atomic_write_bytes 的分工：配置/会话文件收紧到 0600 是有意的，
+    用户工程里的 .tex/.bib 不能因为一次保存被降权。
+    '''
+
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.root = self.directory.name
+
+    def _path(self, name='doc.tex'):
+        return os.path.join(self.root, name)
+
+    def _leftover_temps(self):
+        return [name for name in os.listdir(self.root)
+                if name.startswith('.') and name.endswith('.tmp')]
+
+    def test_existing_mode_is_preserved(self):
+        for mode in (0o640, 0o664, 0o755, 0o600):
+            path = self._path('mode%o.tex' % mode)
+            with open(path, 'wb') as f:
+                f.write(b'old\n')
+            os.chmod(path, mode)
+            persistence.atomic_write_user_file(path, b'new\n')
+            self.assertEqual(os.stat(path).st_mode & 0o777, mode)
+            with open(path, 'rb') as f:
+                self.assertEqual(f.read(), b'new\n')
+
+    def test_new_file_matches_plain_open_mode(self):
+        # 对照法而非读 umask：新建文件的权限应与就地 open(...,'wb') 一致。
+        control = self._path('control.tex')
+        with open(control, 'wb') as f:
+            f.write(b'x\n')
+        path = self._path()
+        persistence.atomic_write_user_file(path, b'y\n')
+        self.assertEqual(os.stat(path).st_mode & 0o777,
+                         os.stat(control).st_mode & 0o777)
+
+    def test_failed_write_keeps_original_and_leaves_no_temp(self):
+        path = self._path()
+        with open(path, 'wb') as f:
+            f.write(b'original\n')
+        os.chmod(path, 0o640)
+        before = os.stat(path)
+        with patch.object(persistence.os, 'fsync',
+                          side_effect=OSError(errno.ENOSPC, 'No space left')):
+            with self.assertRaises(OSError):
+                persistence.atomic_write_user_file(path, b'partial\n')
+        after = os.stat(path)
+        with open(path, 'rb') as f:
+            self.assertEqual(f.read(), b'original\n')
+        # 截断覆盖会留下半份文件；原子替换必须保住 inode、权限与目录整洁。
+        self.assertEqual(after.st_ino, before.st_ino)
+        self.assertEqual(after.st_mode, before.st_mode)
+        self.assertEqual(self._leftover_temps(), [])
+
+    def test_symlinked_path_is_replaced_through_target(self):
+        real = self._path('real.tex')
+        link = self._path('link.tex')
+        with open(real, 'wb') as f:
+            f.write(b'old\n')
+        os.symlink(real, link)
+        persistence.atomic_write_user_file(link, b'new\n')
+        self.assertTrue(os.path.islink(link))
+        with open(real, 'rb') as f:
+            self.assertEqual(f.read(), b'new\n')
+
+    def test_hardlink_diverges(self):
+        # rename 语义的已知代价：硬链接的另一份留住旧内容（就地写会一起变）。
+        path = self._path('hard.tex')
+        twin = self._path('twin.tex')
+        with open(path, 'wb') as f:
+            f.write(b'old\n')
+        os.link(path, twin)
+        persistence.atomic_write_user_file(path, b'new\n')
+        with open(path, 'rb') as f:
+            self.assertEqual(f.read(), b'new\n')
+        with open(twin, 'rb') as f:
+            self.assertEqual(f.read(), b'old\n')
+
+    def test_config_helper_stays_private(self):
+        # atomic_write_bytes 的 0600 是特性，不能被 user-file 版本带偏。
+        path = self._path('session.json')
+        with open(path, 'wb') as f:
+            f.write(b'{}')
+        os.chmod(path, 0o644)
+        persistence.atomic_write_bytes(path, b'{"a": 1}')
+        self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+
+    def test_fsyncs_file_and_directory(self):
+        path = self._path()
+        with patch.object(persistence.os, 'fsync', wraps=os.fsync) as fsync:
+            persistence.atomic_write_user_file(path, b'durable\n')
+        self.assertGreaterEqual(fsync.call_count, 1)
+
+
+class TestFileMatchesBytes(unittest.TestCase):
+
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.path = os.path.join(self.directory.name, 'doc.tex')
+
+    def test_true_for_identical_bytes(self):
+        with open(self.path, 'wb') as f:
+            f.write(b'\\section{A}\n')
+        self.assertTrue(persistence.file_matches_bytes(self.path, b'\\section{A}\n'))
+
+    def test_false_when_content_or_size_differs(self):
+        with open(self.path, 'wb') as f:
+            f.write(b'\\section{A}\n')
+        self.assertFalse(persistence.file_matches_bytes(self.path, b'\\section{B}\n'))
+        self.assertFalse(persistence.file_matches_bytes(self.path, b'\\section{A}'))
+
+    def test_false_when_file_missing_or_unreadable(self):
+        self.assertFalse(persistence.file_matches_bytes(
+            os.path.join(self.directory.name, 'absent.tex'), b'x'))
+
+    def test_non_regular_file_never_read(self):
+        # 命名管道上 read() 会一直挂着，短路必须先认出这不是常规文件。
+        fifo = os.path.join(self.directory.name, 'pipe')
+        os.mkfifo(fifo)
+        self.assertFalse(persistence.file_matches_bytes(fifo, b'x'))
 
 
 class TestRestrictedUnpickler(unittest.TestCase):

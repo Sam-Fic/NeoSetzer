@@ -527,6 +527,43 @@ class SubFileRevertTest(unittest.TestCase):
             with open(path, encoding='utf-8') as handle:
                 self.assertEqual(handle.read(), 'now different\n')
 
+    def test_on_disk_write_keeps_file_mode(self):
+        """写回用户子文件不能顺带改权限：0640 存完还是 0640。"""
+        from setzer.helpers import persistence
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, 'x.tex')
+            with open(path, 'w', encoding='utf-8') as handle:
+                handle.write('old text\n')
+            os.chmod(path, 0o640)
+            with mock.patch.object(persistence, 'atomic_write_user_file',
+                                   wraps=persistence.atomic_write_user_file) as write:
+                ok = dr_module.DiffReview._revert_on_disk(
+                    path, 'old text\n', 0, 3, 'new')
+            self.assertTrue(ok)
+            self.assertEqual(write.call_count, 1)
+            self.assertEqual(os.stat(path).st_mode & 0o777, 0o640)
+            with open(path, encoding='utf-8') as handle:
+                self.assertEqual(handle.read(), 'new text\n')
+
+    def test_on_disk_write_failure_leaves_original_intact(self):
+        """写盘中途失败（ENOSPC 等）不许留下半份文件——这条路径没有 undo。"""
+        import errno as errno_module
+        from setzer.helpers import persistence
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, 'x.tex')
+            with open(path, 'w', encoding='utf-8') as handle:
+                handle.write('old text\n')
+            with mock.patch.object(persistence.os, 'fsync',
+                                   side_effect=OSError(errno_module.ENOSPC,
+                                                       'No space left')):
+                ok = dr_module.DiffReview._revert_on_disk(
+                    path, 'old text\n', 0, 3, 'new')
+            self.assertFalse(ok)
+            with open(path, encoding='utf-8') as handle:
+                self.assertEqual(handle.read(), 'old text\n')
+            self.assertEqual([name for name in os.listdir(directory)
+                              if name.endswith('.tmp')], [])
+
 
 class AutoRefreshWiringTest(unittest.TestCase):
     """提交后自动前移 + 重算：订阅仓库 state_changed。

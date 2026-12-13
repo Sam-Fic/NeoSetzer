@@ -139,6 +139,25 @@ class CommandPaletteCatalogTest(unittest.TestCase):
         self.assertEqual(snippet_command.settings_shortcut_key, 'insert_snippet_dialog')
         self.assertEqual(search((snippet_command,), 'template'), [snippet_command])
 
+    def test_global_catalog_includes_searchable_line_ending_commands(self):
+        # 换行符入口必须真的接到已注册的动作上，否则面板里是一条灰掉的死命令。
+        conversions = tuple(
+            command for command in COMMANDS
+            if command.identifier in ('convert-line-ending-lf', 'convert-line-ending-crlf'))
+        self.assertEqual([command.action_name for command in conversions],
+                         ['convert-line-ending-lf', 'convert-line-ending-crlf'])
+        self.assertEqual([command.category for command in conversions], ['Edit', 'Edit'])
+        lf, crlf = conversions
+        self.assertEqual(search((lf, crlf), 'crlf'), [crlf])
+        self.assertEqual(search((lf, crlf), 'windows'), [crlf])
+        self.assertEqual(set(search((lf, crlf), 'eol')), {lf, crlf})
+        actions_source = Path(
+            os.path.join(REPO, 'setzer/workspace/actions/actions.py')).read_text(encoding='utf-8')
+        for name in ('convert-line-ending-lf', 'convert-line-ending-crlf'):
+            self.assertIn(f"self.add_action('{name}'", actions_source)
+            self.assertIn(f"self.actions['{name}'].set_enabled(document_active)",
+                          actions_source)
+
     def test_dialog_renders_groups_and_refreshes_shortcuts_while_open(self):
         source = Path(
             os.path.join(REPO, 'setzer/command_palette/dialog.py')).read_text(encoding='utf-8')

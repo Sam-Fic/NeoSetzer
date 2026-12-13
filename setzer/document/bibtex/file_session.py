@@ -22,9 +22,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 import builtins
 import hashlib
-import os
 from pathlib import Path
-import tempfile
+
+from setzer.helpers.persistence import atomic_write_user_file
 
 
 def _(message: str) -> str:
@@ -81,28 +81,7 @@ class BibTeXFileSession:
         if self.has_external_change():
             raise BibTeXExternalChangeError(_('The bibliography changed outside NeoSetzer'))
         raw = text.encode('utf-8')
-        descriptor = None
-        temporary_path = None
-        try:
-            descriptor, temporary_path = tempfile.mkstemp(
-                prefix=f'.{self.path.name}.', suffix='.tmp', dir=str(self.path.parent),
-            )
-            with os.fdopen(descriptor, 'wb') as temporary_file:
-                descriptor = None
-                temporary_file.write(raw)
-                temporary_file.flush()
-                os.fsync(temporary_file.fileno())
-            os.replace(temporary_path, self.path)
-            temporary_path = None
-            _fsync_directory(self.path.parent)
-        finally:
-            if descriptor is not None:
-                os.close(descriptor)
-            if temporary_path is not None:
-                try:
-                    os.unlink(temporary_path)
-                except FileNotFoundError:
-                    pass
+        atomic_write_user_file(str(self.path), raw)
         self.text = text
         self._fingerprint = _fingerprint(self.path, raw)
 
@@ -119,17 +98,3 @@ def _fingerprint(path: Path, raw: bytes) -> _Fingerprint:
         mtime_ns=stat.st_mtime_ns,
         size=stat.st_size,
     )
-
-
-def _fsync_directory(directory: Path) -> None:
-    '''Persist the atomic rename metadata when the platform supports it.'''
-    try:
-        descriptor = os.open(str(directory), os.O_RDONLY)
-    except OSError:
-        return
-    try:
-        os.fsync(descriptor)
-    except OSError:
-        pass
-    finally:
-        os.close(descriptor)

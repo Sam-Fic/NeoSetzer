@@ -52,6 +52,10 @@ class DocumentPropertiesDialog(object):
             ('8', 8),
         ]
 
+        # 换行符是文件属性，没有 "跟随全局默认" 这一档；顺序与视图里的
+        # StringList 一致（见 document_properties_viewgtk 的 combo_line_ending）。
+        self._line_ending_values = ['\n', '\r\n', '\r']
+
     def run(self, document):
         self.document = document
         if self.view is None:
@@ -77,6 +81,7 @@ class DocumentPropertiesDialog(object):
         # Editor group
         self._combo_indent_mode = self.view.combo_indent_mode
         self._combo_tab_width = self.view.combo_tab_width
+        self._combo_line_ending = self.view.combo_line_ending
 
         self._switch_override_build.connect('notify::active', self._on_build_override_toggled)
 
@@ -128,6 +133,43 @@ class DocumentPropertiesDialog(object):
         tab_width_override = DocumentSettings.get_document_override(doc, 'tab_width')
         self._sync_combo(self._combo_tab_width, tab_width_override, None,
                          self._tab_width_options, tab_width)
+
+        # Line ending
+        self._sync_line_ending_row()
+
+    def _sync_line_ending_row(self):
+        '''显示当前保存目标，并把磁盘上的构成摊开在副标题里。
+
+        混合文件以前会被整篇改写成多数格式而毫无提示（2003 行里 1 行 CRLF
+        就是 2003 行 diff）。现在把数字摆出来，用户能看见也能改。
+        '''
+        doc = self.document
+        from setzer.helpers.line_ending import normalize_line_ending
+        ending = normalize_line_ending(
+            getattr(doc, 'line_ending', '\n') if doc is not None else '\n')
+        self._combo_line_ending.set_selected(self._line_ending_values.index(ending))
+        counts = getattr(doc, '_line_ending_counts', None) if doc is not None else None
+        target = {
+            '\n': _('LF'),
+            '\r\n': _('CRLF'),
+            '\r': _('CR'),
+        }[ending]
+        if counts is None or counts.total() == 0:
+            self._combo_line_ending.set_subtitle(
+                _('Saving writes {target}.').format(target=target))
+            return
+        if not counts.is_mixed:
+            self._combo_line_ending.set_subtitle(ngettext(
+                '{n} line uses {target}.', '{n} lines use {target}.', counts.total()
+            ).format(n=counts.total(), target=target))
+            return
+        parts = []
+        for value, label in ((counts.lf, 'LF'), (counts.crlf, 'CRLF'), (counts.cr, 'CR')):
+            if value:
+                parts.append('{n} {label}'.format(n=value, label=label))
+        self._combo_line_ending.set_subtitle(
+            _('Mixed on disk: {counts}. Saving writes {target}.').format(
+                counts=', '.join(parts), target=target))
 
     def _sync_interpreter_row(self):
         '''只读行：显示当前生效的引擎及其来源（注释 / 本文档 / 项目 / 偏好）。'''
@@ -265,5 +307,8 @@ class DocumentPropertiesDialog(object):
         else:
             value = self._tab_width_options[tw_idx][1]
             DocumentSettings.set_document_override(doc, 'tab_width', value)
+
+        # Line ending：就地统一缓冲区行尾（单个 undo 步骤），下一次保存落盘。
+        doc.set_line_ending(self._line_ending_values[self._combo_line_ending.get_selected()])
 
         self.view.close()

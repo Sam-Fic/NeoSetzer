@@ -148,6 +148,8 @@ COMMANDS: tuple[CommandDescriptor, ...] = (
     CommandDescriptor('next-bookmark', _('Next Bookmark'), _('Edit'), 'next-bookmark', ('bookmark', 'navigation')),
     CommandDescriptor('previous-bookmark', _('Previous Bookmark'), _('Edit'), 'previous-bookmark', ('bookmark', 'navigation')),
     CommandDescriptor('clear-bookmarks', _('Clear Bookmarks'), _('Edit'), 'clear-bookmarks', ('bookmark', 'remove')),
+    CommandDescriptor('convert-line-ending-lf', _('Change Line Endings to LF'), _('Edit'), 'convert-line-ending-lf', ('eol', 'unix', 'newline', 'line ending')),
+    CommandDescriptor('convert-line-ending-crlf', _('Change Line Endings to CRLF'), _('Edit'), 'convert-line-ending-crlf', ('eol', 'windows', 'crlf', 'newline', 'line ending')),
     CommandDescriptor('wizard', _('Document Wizard'), _('LaTeX'), 'show-document-wizard', ('wizard', 'latex', 'layout')),
     CommandDescriptor('packages', _('Manage Packages'), _('LaTeX'), 'add-remove-packages-dialog', ('package', 'latex')),
     CommandDescriptor('preamble-assistant', _('Preamble Assistant'), _('LaTeX'), 'show-preamble-assistant', ('package', 'preamble', 'suggestions', 'dependencies')),

@@ -252,11 +252,12 @@ class AutoSave(object):
         text = document.get_all_text()
         if text is None:
             return False
-        # 将 GtkTextBuffer 中的 LF 转换回原始换行符格式。
-        line_ending = getattr(document, 'line_ending', '\n')
-        text = text.replace('\r\n', '\n').replace('\r', '\n')
-        if line_ending != '\n':
-            text = text.replace('\n', line_ending)
+        # 与真正保存同源地还原换行符：恢复副本要和磁盘版本比对判重，两者
+        # 换行不一致会被当成"内容不同"而多留一份可恢复条目。
+        from setzer.helpers.line_ending import (
+            convert_line_endings, normalize_line_ending)
+        line_ending = normalize_line_ending(getattr(document, 'line_ending', '\n'))
+        text = convert_line_endings(text, line_ending)
         temp_path = self.get_temp_filename(document)
         try:
             # 使用文档的原编码保存（保留 BOM 状态，fallback 到 utf-8）。

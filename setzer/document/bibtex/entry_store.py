@@ -31,6 +31,8 @@ import builtins
 import re
 from typing import Mapping
 
+from setzer.helpers.line_ending import dominant_line_ending
+
 
 _ENTRY_START = re.compile(r'@(?P<entry_type>[A-Za-z][A-Za-z0-9_-]*)\s*(?P<delimiter>[{(])')
 _KEY_PATTERN = re.compile(r'^[^\s,{}()]+$')
@@ -649,7 +651,8 @@ def _validate_entry_type(entry_type: str) -> str:
 
 
 def _line_ending_for(text: str) -> str:
-    return '\r\n' if '\r\n' in text else '\n'
+    '''按文件里占多数的终止符渲染新字段，避免一行杂散 CRLF 带偏整个 .bib。'''
+    return dominant_line_ending(text)
 
 
 def render_string(name: str, value: str, value_kind: str = 'braced',

@@ -66,7 +66,9 @@
 
     <context id="comment">
       <include>
-        <context id="end-line-comment" style-ref="comment">
+        <!-- class 与下方 comment-env 对齐（上游 gedit 未标注）：% 注释同样是
+             被注释掉的文本，不参与拼写检查、按代码上下文处理 -->
+        <context id="end-line-comment" style-ref="comment" class="no-spell-check code-context">
           <start>%</start>
           <end>$</end>
           <include>

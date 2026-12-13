@@ -188,10 +188,9 @@ class WorkspacePresenter(object):
         # 双向映射：set_active_document / set_selected_page 都从映射回查。
         self._doc_to_page[document] = page
         self._page_to_doc[page] = document
-        # 把 page 的 title / tooltip / icon 接到 document 的 displayname /
-        # filename / 文件类型图标。脏点用 Adw.TabPage 内的 indicator-icon
-        # (AdwTabView 自带「+」溢出菜单) 与 page.title 后缀的「•」组合：
-        # 标题文字由我们控制，indicator-icon 给 root/build 状态。
+        # 把 page 的 title / tooltip 接到 document 的 displayname / filename，
+        # 未保存状态用 Adw.TabPage 的 indicator-icon 圆点（见
+        # _refresh_page_label）；类型图标只在 pinned 页通过 set_icon 出现。
         self._refresh_page_label(document)
         # 订阅 document 信号：displayname / filename 变化 → 刷 page.title；
         # modified-changed → 切「•」与 indicator-icon；is_root 变化 → 刷
@@ -1253,9 +1252,13 @@ class WorkspacePresenter(object):
             context['cancel']()
 
     def _refresh_page_label(self, document):
-        '''把 document 的 displayname / modified 状态推到 Adw.TabPage.title。
-        Adw.TabView 自带的 tabbar 渲染 page.title 为可见文字；modified 状态
-        在 title 末尾追加「•」前缀（gedit 风格），保留 Adw 暗主题。
+        '''把 document 的 displayname / 未保存状态推到 Adw.TabPage。
+
+        标题文字只用 displayname（不带脏标记）；未保存状态走 Adw.TabPage 的
+        indicator-icon —— libadwaita 唯一的每页状态徽标：普通标签画在标题最
+        左侧、pinned 标签居中并顶掉类型图标；indicator-activatable 默认 FALSE
+        （adw-tab-view.c 的 paramspec），AdwTab 会关掉 can_target，因此它只是
+        视觉标记，不会呈现可点击的按钮底。
         '''
         page = self._doc_to_page.get(document)
         if page is None:
@@ -1265,18 +1268,23 @@ class WorkspacePresenter(object):
         filename = document.get_filename()
         if filename is not None:
             page.set_tooltip(filename)
-        # 根文档星标：用 page 的 indicator-activatable 标；indicator-icon 留
-        # 空白图（default-icon 是 set_default_icon 设的统一图标）。这里更
-        # 优雅的做法是 root 文档 page 改用 set_loading=False + needs_attention
-        # 组合，但 gedit 风格里根文档没有特殊视觉（标题栏的星标已足够）。
-        # 暂不附加 indicator。
+        # Adwaita 图标主题没有"未保存"的现成图标（无 document-modified /
+        # document-edited-symbolic），用随应用自带的 document-dirty-symbolic。
+        # indicator-tooltip 在 adw-tab.ui 里绑的是 tooltip-markup，吃 Pango
+        # 标记 —— 只放固定译文，绝不能拼文件名。
+        if document.source_buffer.get_modified():
+            page.set_indicator_icon(Gio.ThemedIcon.new('document-dirty-symbolic'))
+            page.set_indicator_tooltip(_('Unsaved changes'))
+        else:
+            # icon 可传 None，但 Adw.TabPage.set_indicator_tooltip 的形参不允许
+            # None（实测 TypeError），清状态只能给空串。
+            page.set_indicator_icon(None)
+            page.set_indicator_tooltip('')
+        # 根文档不再另加 indicator：该槽位已用于未保存标记，根 / 构建状态在
+        # 顶栏与侧栏已有明确呈现。
 
     def _get_page_title(self, document):
-        '''构造标签条显示文字。
-        规则：displayname（包含未保存「•」前缀时本身已是「• File」），按
-        gedit 风格保留原 displayname。modified 状态由 document.displayname
-        已经反映（在 document.py 中加 '•' 前缀），不需要这里再加。
-        '''
+        '''构造标签条显示文字：只用 displayname，脏标记由 indicator-icon 承担。'''
         return document.get_displayname()
 
     def on_document_pin_state_changed(self, workspace, document):
@@ -1310,9 +1318,8 @@ class WorkspacePresenter(object):
         self._refresh_page_label(document)
 
     def _on_document_modified_changed(self, document, value=None):
-        # document.displayname 已经包含 dirty 状态前缀（document.py 处理），
-        # 这里只刷 label 即可。如果未来想用 indicator-icon 显示独立 dirty
-        # 标记，可在此切 page.set_indicator_activatable。
+        # 脏↔净既可能来自编辑，也可能来自"撤销回保存点"后的自动清脏
+        # （Document._reconcile_save_point），一律重刷标签与 indicator。
         self._refresh_page_label(document)
 
     def _on_document_is_root_changed(self, document, value=None):

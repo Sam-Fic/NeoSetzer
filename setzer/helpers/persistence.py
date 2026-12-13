@@ -25,11 +25,14 @@
   ``load_pickle_trusted``；用户交换的 .stzs 文件不可信，用
   ``load_pickle_restricted``（仅允许 builtins 容器类型，阻断 RCE）。
 - 写入用原子替换（先写 .tmp 再 os.replace），避免崩溃留下半写文件。
+  本机的配置/会话文件走 ``atomic_write_bytes``（固定 0600）；用户自己的
+  文档走 ``atomic_write_user_file``，保留目标文件原有权限位。
 '''
 
 import json
 import os
 import pickle
+import stat
 import tempfile
 
 
@@ -59,7 +62,12 @@ def _fsync_directory(directory):
 
 
 def atomic_write_bytes(path, data):
-    '''Durably replace ``path`` with bytes using a unique sibling temp file.'''
+    '''Durably replace ``path`` with bytes using a unique sibling temp file.
+
+    结果权限位是 mkstemp 的 0600——配置、会话、崩溃恢复副本都住在用户私有
+    数据目录里，收紧权限是有意的。写用户项目里的文档要用
+    ``atomic_write_user_file``，它保留原有权限位。
+    '''
     directory = os.path.dirname(os.path.abspath(path))
     basename = os.path.basename(path)
     descriptor, temporary = tempfile.mkstemp(
@@ -77,6 +85,90 @@ def atomic_write_bytes(path, data):
         except OSError:
             pass
         raise
+
+
+def _open_exclusive_temp(directory, basename):
+    '''Create a unique temp file whose mode is whatever the umask dictates.
+
+    ``mkstemp`` 只能给出 0600；这里要的是"跟 ``open(path, 'wb')`` 建出来的
+    文件权限一致"，所以用 O_CREAT|O_EXCL 把模式交给内核按 umask 折算。
+    不去读 umask 本身：``os.umask()`` 是读改写，本进程有构建线程与 PhiTeX
+    socket 线程并发建文件，那个窗口会让并发创建拿到 0666。
+    '''
+    for _ in range(64):
+        temporary = os.path.join(
+            directory, f'.{basename}.{os.urandom(6).hex()}.tmp')
+        try:
+            return os.open(temporary,
+                           os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666), temporary
+        except FileExistsError:
+            continue
+    raise OSError('could not create a temporary file in ' + directory)
+
+
+def atomic_write_user_file(path, data):
+    '''Durably replace a file the user owns, keeping its mode and group.
+
+    保存用户文档不能顺带改权限：一个 0644 的 ``.tex`` 存完仍是 0644，目标
+    不存在时按 umask 建（与就地 ``open(path, 'wb')`` 一致）。
+
+    代价是 rename 语义而非就地截断：目标文件有硬链接时会分叉（旧链接留住
+    旧内容），且保存需要对**目录**有写权限——目录只读、文件可写的场景会
+    失败并抛 OSError，交由调用方提示。
+    '''
+    target = os.path.realpath(path)
+    directory = os.path.dirname(target) or os.curdir
+    mode = group = None
+    try:
+        existing = os.stat(target)
+    except FileNotFoundError:
+        pass
+    else:
+        mode = stat.S_IMODE(existing.st_mode)
+        group = existing.st_gid
+    descriptor, temporary = _open_exclusive_temp(directory, os.path.basename(target))
+    try:
+        with os.fdopen(descriptor, 'wb') as file:
+            if mode is not None:
+                os.fchmod(file.fileno(), mode)
+            # 尽力跟上原文件的属组（共享工程目录常靠 setgid 组权限协作）；
+            # 非该组成员或不是属主时内核会拒绝，这不影响内容与权限。
+            if group is not None and hasattr(os, 'fchown'):
+                try:
+                    os.fchown(file.fileno(), -1, group)
+                except OSError:
+                    pass
+            file.write(data)
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(temporary, target)
+        _fsync_directory(directory)
+    except Exception:
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+        raise
+
+
+def file_matches_bytes(path, data):
+    '''Return whether ``path`` already holds exactly ``data``.
+
+    空保存（内容未变的 Ctrl+S）据此跳过落盘：原子替换每次都会换新 inode 并
+    刷新 mtime，``latexmk -pvc`` 这类外部轮询会被一次无意义的保存点着。
+    只认常规文件——命名管道或设备文件上 read() 会直接挂住。
+    '''
+    try:
+        info = os.stat(path)
+    except OSError:
+        return False
+    if not stat.S_ISREG(info.st_mode) or info.st_size != len(data):
+        return False
+    try:
+        with open(path, 'rb') as file:
+            return file.read() == data
+    except OSError:
+        return False
 
 
 def atomic_write_text(path, text, encoding='utf-8'):

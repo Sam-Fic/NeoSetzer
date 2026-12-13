@@ -32,6 +32,13 @@ class BibTeXFileSessionTest(unittest.TestCase):
         self.assertEqual(session.text, updated)
         self.assertFalse(any(path.name.startswith('.references.bib.') for path in self.path.parent.iterdir()))
 
+    def test_write_preserves_file_mode(self):
+        # mkstemp 建出来的临时文件是 0600，直接 os.replace 会把 .bib 降权。
+        self.path.chmod(0o640)
+        session = BibTeXFileSession(str(self.path))
+        session.write_text('@article{one,\n  title = {Updated}\n}\n')
+        self.assertEqual(self.path.stat().st_mode & 0o777, 0o640)
+
     def test_rejects_external_modification_without_overwriting_file(self):
         session = BibTeXFileSession(str(self.path))
         externally_changed = '@book{outside, title = {External}}\n'

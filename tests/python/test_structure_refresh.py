@@ -85,6 +85,12 @@ class FakeParser(TrackedObservable):
 class FakeDocument(TrackedObservable):
     set_filename = DocumentFilename.set_filename
 
+    def invalidate_save_point(self):
+        # 真实 Document 的 set_filename(None) 会作废保存点基线（缓冲区不再
+        # 对应任何磁盘文件）。本桩只需接住这个调用：基线语义由
+        # test_save_point.py 负责，这里考察的是文件名变化的刷新链路。
+        self.save_point_invalidated = True
+
     def __init__(self, filename, latex=True):
         super().__init__()
         self.filename = filename
