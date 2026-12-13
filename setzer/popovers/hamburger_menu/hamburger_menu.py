@@ -41,30 +41,12 @@ class HamburgerMenu(object):
         # 文档时触发。若列表内容（filename+date+pin state）未变，签名短路避免
         # remove_all + 重建 10 个 Gio.MenuItem。必须在首次填充菜单前初始化。
         self._recent_documents_signature = None
-        self._recent_sessions_signature = None
 
         self.build_static_items()
-        self.build_session_submenu()
         self.on_update_recently_opened_documents(
             workspace, workspace.recently_opened_documents)
-        self.on_update_recently_opened_session_files(
-            workspace, workspace.recently_opened_session_files)
 
-        self.register_actions()
-
-        self.workspace.connect('update_recently_opened_session_files', self.on_update_recently_opened_session_files)
         self.workspace.connect('update_recently_opened_documents', self.on_update_recently_opened_documents)
-
-    def register_actions(self):
-        main_window = ServiceLocator_get_main_window()
-        # Restore Previous Session: open the session file chooser
-        action_restore = Gio.SimpleAction.new('restore-session', None)
-        action_restore.connect('activate', self.on_restore_session_click, None)
-        main_window.add_action(action_restore)
-        # Open a specific recent session file
-        action_open = Gio.SimpleAction.new('open-session-file', GLib.VariantType('s'))
-        action_open.connect('activate', self.on_restore_session_click)
-        main_window.add_action(action_open)
 
     def build_static_items(self):
 
@@ -91,11 +73,11 @@ class HamburgerMenu(object):
         self.new_document_section = Gio.Menu()
         self.new_document_section.append(_('New Typst Document'), 'win.new-typst-document')
         self.new_document_section.append(_('New BibTeX Document'), 'win.new-bibtex-document')
-        # The built-in assistant is the tab-mode counterpart of the welcome
-        # page's "Use a Template…". Keep the user file-template command too;
-        # it creates a saved copy at a location chosen by the user.
-        self.new_document_section.append(_('Use a Template…'), 'win.new-from-document-wizard')
-        self.new_document_section.append(_('New Document From Template…'), 'win.new-from-file-template')
+        # 模板只有一个入口、一套存储：~/Templates 里的 .tex 文件。
+        # 向导不是“模板”——它是按文档类/纸张/语言生成新文档的表单，
+        # 因此标签里不再出现 Template，避免与新模板入口抢同一个词。
+        self.new_document_section.append(_('New Document from Template…'), 'win.new-from-file-template')
+        self.new_document_section.append(_('Document Wizard…'), 'win.new-from-document-wizard')
         self.new_document_section.append(_('Create Example Project…'), 'win.create-example-project')
         section_new.append_submenu(_('New Document'), self.new_document_section)
         self.menu_model.append_section(None, section_new)
@@ -114,6 +96,9 @@ class HamburgerMenu(object):
 
         section_save.append_item(save_as)
         section_save.append(_('Save All Documents'), 'win.save-all')
+        # 模板是 ~/Templates 里的普通 .tex 文件：保存＝往那里写一个文件。
+        # 紧跟在其它 Save 项之后，用户不必再去别处找“怎么做一个模板”。
+        section_save.append(_('Save as Template…'), 'win.save-document-as-template')
         # Export PDF As…：把 build 生成的 PDF 另存到其他位置（副本，不改源文件）。
         section_save.append(_('Export PDF As…'), 'win.export-pdf-as')
         print_item = Gio.MenuItem.new(_('Print…'), 'win.print')
@@ -123,9 +108,6 @@ class HamburgerMenu(object):
 
         self.recent_documents_section = Gio.Menu()
         self.menu_model.append_submenu(_('Recent Documents'), self.recent_documents_section)
-
-        self.session_section = Gio.Menu()
-        self.menu_model.append_submenu(_('Session'), self.session_section)
 
         section_commands = Gio.Menu()
         command_palette = Gio.MenuItem.new(_('Command Palette'), 'win.show-command-palette')
@@ -179,9 +161,9 @@ class HamburgerMenu(object):
         shortcuts = Gio.MenuItem.new(_('Keyboard Shortcuts'), 'win.show-shortcuts-dialog')
 
         self.tail_section.append_item(shortcuts)
-        # Help 打开应用内帮助侧栏，行为同 win.show-help-panel；F1 提示由
+        # Help 打开独立的帮助窗口，行为同 win.show-help；F1 提示由
         # GtkPopoverMenu 依 application accel 自动渲染，改键后自动跟随。
-        help_item = Gio.MenuItem.new(_('Help'), 'win.show-help-panel')
+        help_item = Gio.MenuItem.new(_('Help'), 'win.show-help')
 
         self.tail_section.append_item(help_item)
         if self._update_version is None:
@@ -205,17 +187,6 @@ class HamburgerMenu(object):
         self._update_version = version
         self.tail_section.remove_all()
         self._populate_tail_section()
-
-    def build_session_submenu(self):
-        self.session_section.remove_all()
-        restore = Gio.MenuItem.new(_('Restore Previous Session…'), 'win.restore-session')
-
-        self.session_section.append_item(restore)
-        self.session_section.append(_('Save Current Session…'), 'win.save-session')
-        # Recent Sessions 作为 labeled section，自带分隔线，无需手动 separator
-        self.recent_section = Gio.Menu()
-        self.recent_item = Gio.MenuItem.new_section(_('Recent Sessions'), self.recent_section)
-        self.session_section.append_item(self.recent_item)
 
     def build_recent_documents_submenu(self):
         self.recent_documents_section.remove_all()
@@ -256,23 +227,6 @@ class HamburgerMenu(object):
             menu_item.set_action_and_target_value('win.open-recent-document', GLib.Variant('s', filename))
             self.recent_documents_section.append_item(menu_item)
 
-    def on_update_recently_opened_session_files(self, workspace, recently_opened_session_files):
-        items = list(recently_opened_session_files.values())
-        # 菜单里用 basename（避免一长串路径）；展示全部（最多 15 个，受容量上限约束）。
-        sorted_items = sorted(items, key=lambda val: val['date'], reverse=True)
-        signature = tuple((item['filename'], item['date']) for item in sorted_items)
-        if signature == self._recent_sessions_signature:
-            return
-        self._recent_sessions_signature = signature
-
-        self.recent_section.remove_all()
-        for item in sorted_items:
-            filename = item['filename']
-            displayname = os.path.basename(filename)
-            menu_item = Gio.MenuItem.new(displayname, 'win.open-session-file')
-            menu_item.set_action_and_target_value('win.open-session-file', GLib.Variant('s', filename))
-            self.recent_section.append_item(menu_item)
-
     def get_menu_button(self):
         button = Gtk.MenuButton()
         button.set_icon_name('open-menu-symbolic')
@@ -289,85 +243,6 @@ class HamburgerMenu(object):
             settings = ServiceLocator_get_settings()
             settings.connect('settings_changed', self.theme_selector.update_from_settings)
         return button
-
-    def on_restore_session_click(self, action, parameter):
-        from setzer.dialogs.dialog_locator import DialogLocator
-        if parameter is None:
-            DialogLocator.get_dialog('open_session').run(self.restore_session_cb)
-        else:
-            filename = parameter.unpack()
-            self.restore_session_cb(filename)
-
-    def restore_session_cb(self, filename):
-        if filename == None: return
-
-        from setzer.dialogs.dialog_locator import DialogLocator
-        unsaved_documents = self.workspace.get_unsaved_documents()
-        if len(unsaved_documents) > 0:
-            self.workspace.set_active_document(unsaved_documents[0])
-            dialog = DialogLocator.get_dialog('close_confirmation')
-            # 传 'documents' 字段：≥2 个未保存文档时弹批量对话框（多文档路径用批量）。
-            dialog.run({'unsaved_document': unsaved_documents[0], 'documents': unsaved_documents, 'session_filename': filename}, self.close_confirmation_cb)
-        else:
-            # 先尝试加载；仅当加载成功才关闭旧文档，避免坏 session 文件导致
-            # 旧文档被关、用户两手空空。加载失败（load 已弹 toast）则回滚加载
-            # 过程中可能已部分添加的文档，保持旧文档不变。
-            # 显示 spinner 并延迟约一帧（16ms）执行重操作，让 spinner 先画出来。
-            main_window = ServiceLocator_get_main_window()
-            if main_window is not None and hasattr(main_window, 'show_loading_spinner'):
-                main_window.show_loading_spinner()
-                GLib.timeout_add(16, self._do_restore_session, filename)
-            else:
-                self._do_restore_session(filename)
-
-    def _do_restore_session(self, filename):
-        '''timeout 回调：spinner 渲染后执行会话加载 + 旧文档清理。'''
-        old_documents = set(self.workspace.get_all_documents())
-        if self.workspace.load_documents_from_session_file(filename):
-            for document in old_documents:
-                self.workspace.remove_document(document, confirmed=True)
-        else:
-            for document in set(self.workspace.get_all_documents()) - old_documents:
-                self.workspace.remove_document(document, confirmed=True)
-            # 加载失败：未触发 set_active_document，显式 hide 兜底。
-            main_window = ServiceLocator_get_main_window()
-            if main_window is not None and hasattr(main_window, 'hide_loading_spinner'):
-                main_window.hide_loading_spinner()
-        return False
-
-    def close_confirmation_cb(self, parameters):
-        document = parameters['unsaved_document']
-        unsaved_documents = parameters['documents']
-        session_filename = parameters['session_filename']
-        response = parameters['response']
-
-        if response == 0:  # discard (单)：移除当前，继续恢复会话
-            self.workspace.remove_document(document, confirmed=True)
-            self.restore_session_cb(session_filename)
-        elif response == 4:  # discard_all (批量)：移除所有未保存，继续恢复会话
-            for d in list(unsaved_documents):
-                self.workspace.remove_document(d, confirmed=True)
-            self.restore_session_cb(session_filename)
-        elif response == 2:  # save (单)
-            self._save_before_restore([document], session_filename)
-        elif response == 3:  # save_all (批量)
-            self._save_before_restore(unsaved_documents, session_filename)
-
-    def _save_before_restore(self, documents, session_filename):
-        def _on_saved(success):
-            if success:
-                self.restore_session_cb(session_filename)
-        self.workspace.actions._save_documents_sequentially(documents, _on_saved)
-
-    def restore_session_save_all_cb(self, parameters):
-        '''兼容旧回调入口；批量保存现由串行队列驱动。'''
-        if parameters.get('save_success'):
-            self.restore_session_cb(parameters['session_filename'])
-
-
-def ServiceLocator_get_main_window():
-    from setzer.app.service_locator import ServiceLocator
-    return ServiceLocator.get_main_window()
 
 
 def ServiceLocator_get_settings():

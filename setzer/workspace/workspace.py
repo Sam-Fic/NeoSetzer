@@ -41,6 +41,7 @@ import setzer.document.preview.preview as preview
 import setzer.typst.lsp.client as typst_lsp_client
 import setzer.typst.lsp.ui as typst_lsp_ui
 import setzer.typst.preview.web_preview as typst_web_preview
+from setzer.helpers import gtk_containers
 from setzer.helpers.observable import Observable
 from setzer.helpers.persistence import (
     atomic_write_text, load_json, save_json, migrate_pickle_to_json,
@@ -50,6 +51,7 @@ import setzer.workspace.workspace_presenter as workspace_presenter
 import setzer.workspace.workspace_controller as workspace_controller
 import setzer.workspace.preview_panel.preview_panel as preview_panel
 import setzer.workspace.help_panel.help_panel as help_panel
+import setzer.workspace.help_window.help_window as help_window
 import setzer.workspace.pdf_preview_window.pdf_preview_window as pdf_preview_window
 import setzer.workspace.agent_terminal_window.agent_terminal_window as agent_terminal_window
 import setzer.workspace.welcome_screen.welcome_screen as welcome_screen
@@ -116,7 +118,6 @@ class Workspace(Observable):
         # 防止异常/重入路径遗留强引用导致整份 Document 无法回收。
         self._confirmed_closes = weakref.WeakSet()
 
-        self.recently_opened_session_files = dict()
         self.session_file_opened = None
 
         self.settings = ServiceLocator.get_settings()
@@ -134,7 +135,6 @@ class Workspace(Observable):
         # 置 False，后续成功构建不再自动关闭它。
         self.build_log_auto_shown = False
         self.show_preview = self.settings.get_value('window_state', 'show_preview')
-        self.show_help = self.settings.get_value('window_state', 'show_help')
         self.show_symbols = self.settings.get_value('window_state', 'show_symbols')
         self.show_document_structure = self.settings.get_value('window_state', 'show_document_structure')
         # AI Agent 总开关（Preferences → AI Settings）关闭时，入口在界面上
@@ -168,13 +168,18 @@ class Workspace(Observable):
         # pdf_preview_window 懒创建（首次 pop_out 时构造），收回时仅隐藏不销毁，
         # 保留本次会话内的几何状态便于再次弹出。
         # 注意：pop_out 的自动收栏不应污染侧栏显隐偏好（由 _persist_pane_state
-        # 在弹出期间跳过 show_preview/show_help 写入），退出时保留弹出前的显隐值，
+        # 在弹出期间跳过 show_preview 写入），退出时保留弹出前的显隐值，
         # 收回时按快照恢复。
         self.preview_popped_out = False
         self.pdf_preview_window = None
         self.preview_presentation = False
         self._show_preview_before_popout = None
-        self._show_help_before_popout = None
+
+        # 帮助是独立参考资料窗口（不是右栏的一页）：懒创建单例，关窗只隐藏。
+        # 与预览不同，它的显隐不持久化、也不参与任何分栏状态——资料窗口
+        # 没有"上次开着"的语义，重启后安静地不存在才对。
+        self.help_window = None
+
         self._loading_count = 0
 
         # Agent 终端弹出独立窗口状态（同 preview 弹出模式，不跨会话持久化）。
@@ -819,12 +824,10 @@ class Workspace(Observable):
     def _update_recently_opened(self, target_dict, filename, max_capacity,
                                 change_code, date=None, notify=True):
         '''共享逻辑：检查文件存在 → 容量上限 evict → 更新字典 → 通知观察者。
-        被 update_recently_opened_document 和 update_recently_opened_session_file
-        共用，避免两处维护（容量阈值、evict 策略、change_code 名称）导致行为漂移。
 
         Args:
-            target_dict: recently_opened_documents 或 recently_opened_session_files。
-            max_capacity: 容量上限（document=50, session_file=15）。
+            target_dict: 最近条目字典（filename → {'filename', 'date'}）。
+            max_capacity: 容量上限（最近文档 = 50）。
             change_code: 通知观察者的 change code 名称。
             date: 条目日期；None 则取当前 time.time()。
             notify: 是否发射 change_code。批量恢复（populate_from_disk）传 False，
@@ -838,10 +841,8 @@ class Workspace(Observable):
         else:
             if date == None: date = time.time()
             # 容量上限触发时只删一个最旧条目；用 min O(n) 替代 sorted O(n log n)。
-            # 统一为「insert 前 evict」（>= max），与 update_recently_opened_document
-            # 原语义一致；session_file 原为「insert 后 evict」（> max），end-state
-            # 容量相同，但统一后避免了「重新打开已存在文件时被 evict 的是刚插入
-            # 的旧日期条目」的边界行为差异，语义更直观。
+            # evict 发生在 insert 前（>= max），避免「重新打开已存在文件时被
+            # evict 的是刚插入的旧日期条目」这一边界行为。
             if len(target_dict) >= max_capacity:
                 oldest = min(target_dict.values(), key=lambda val: val['date'])
                 del(target_dict[oldest['filename']])
@@ -886,18 +887,6 @@ class Workspace(Observable):
 
     def is_pinned_recent_document(self, filename):
         return filename in self.pinned_recent_documents
-
-    def update_recently_opened_session_file(self, filename, date=None, notify=True):
-        self._update_recently_opened(
-            self.recently_opened_session_files, filename, 15,
-            'update_recently_opened_session_files', date, notify,
-        )
-
-    def remove_recently_opened_session_file(self, filename):
-        try:
-            del(self.recently_opened_session_files[filename])
-        except KeyError:
-            pass
 
     def _load_workspace_data(self):
         '''读取 workspace.json（必要时先把旧 workspace.pickle 迁移过来）。
@@ -960,7 +949,6 @@ class Workspace(Observable):
         if data is None:
             # 兼容：迁移失败或文件不存在时直接返回（保留原 EOFError 行为）
             self.add_change_code('update_recently_opened_documents', self.recently_opened_documents)
-            self.add_change_code('update_recently_opened_session_files', self.recently_opened_session_files)
             return
         # 最近文档先于文档恢复落位：下面恢复打开的文档要读文件、还可能抛
         # 异常（单个损坏的文档不该把历史一起带走），最近文档是纯记录，先灌
@@ -1001,15 +989,8 @@ class Workspace(Observable):
                 self.help_panel.search_results_blank = data['recent_help_searches']
             except KeyError:
                 pass
-            try:
-                recently_opened_session_files = data['recently_opened_session_files'].values()
-            except KeyError:
-                recently_opened_session_files = []
-            for item in recently_opened_session_files:
-                self.update_recently_opened_session_file(item['filename'], item['date'], notify=False)
             self._restore_active_filename = active_filename
             self.add_change_code('update_recently_opened_documents', self.recently_opened_documents)
-            self.add_change_code('update_recently_opened_session_files', self.recently_opened_session_files)
         finally:
             self._loading_finish()
 
@@ -1181,18 +1162,17 @@ class Workspace(Observable):
                                  and self.settings.get_value('preferences', 'git_sidebar_panel')
                                  and git_available())
                 self.show_preview = window_state.get('show_preview', self.show_preview)
-                self.show_help = window_state.get('show_help', self.show_help)
                 self.build_log_state = self._build_log_state_from_window_state(
                     window_state)
                 self.build_log_auto_shown = False
             self.session_file_opened = filename
-            self.update_recently_opened_session_file(filename, notify=True)
+            self._remember_workspace_file(filename)
             # 结构合法但没有任何文档成功打开（引用的 .tex/.bib 可能已被移动或删除）：
             # 仍视为加载成功（不回滚），但提示用户，避免"静默清空工作区"。
             if opened_count == 0 and len(data['open_documents']) > 0:
                 self._notify_session_load_error(
                     filename,
-                    _('Session loaded, but no documents could be opened (files may have been moved or deleted): {name}').format(name=os.path.basename(filename))
+                    _('Workspace opened, but no documents could be loaded (files may have been moved or deleted): {name}').format(name=os.path.basename(filename))
                 )
             return True
         except (KeyError, TypeError, ValueError, AttributeError):
@@ -1204,12 +1184,27 @@ class Workspace(Observable):
             self._loading_finish()
 
     def _notify_session_load_error(self, filename, message=None):
-        '''session 文件解析/结构失败，或加载后无任何文档打开时弹 toast 告知用户。'''
+        '''工作区文件解析/结构失败，或加载后无任何文档打开时弹 toast 告知用户。'''
         main_window = ServiceLocator.get_main_window()
         if main_window and hasattr(main_window, 'toast_overlay'):
             if message is None:
-                message = _('Could not open session: {name}').format(name=os.path.basename(filename))
+                message = _('Could not open workspace: {name}').format(name=os.path.basename(filename))
             GLib.idle_add(self._do_show_toast, main_window, message)
+
+    def _remember_workspace_file(self, filename):
+        '''把工作区文件登记到 GTK 的最近文件库。
+
+        .stzs 只是普通文件类型，应用不再维护自己的「最近工作区」列表：
+        登记之后文件选择器的「最近」列能看到它，其它应用也读同一份记录。
+        登记失败静默忽略——它只影响便利性，不影响打开/保存本身。
+        '''
+        try:
+            gi.require_version('Gtk', '4.0')
+            from gi.repository import Gio, Gtk
+            uri = Gio.File.new_for_path(filename).get_uri()
+            Gtk.RecentManager.get_default().add_item(uri)
+        except Exception:
+            pass
 
     def _restore_document_state(self, document, item, root_document_filename,
                                 typst_root_document_filename=None):
@@ -1478,7 +1473,6 @@ class Workspace(Observable):
             'open_documents': open_documents,
             'untitled_documents': untitled_documents,
             'recently_opened_documents': recent_documents,
-            'recently_opened_session_files': self.recently_opened_session_files,
             'pinned_recent_documents': pinned_recent_documents,
             'recent_help_searches': getattr(self, 'help_panel', None) and self.help_panel.search_results_blank
         }
@@ -1559,7 +1553,6 @@ class Workspace(Observable):
             'show_ai_agent': self.show_ai_agent,
             'show_git': self.show_git,
             'show_preview': self.show_preview,
-            'show_help': self.show_help,
             'build_log_state': self.build_log_state,
             # 兼容仍读旧布尔键的会话文件。
             'show_build_log': self.build_log_state == 'expanded',
@@ -1570,7 +1563,7 @@ class Workspace(Observable):
         except (OSError, TypeError, ValueError):
             return False
         self.session_file_opened = session_filename
-        self.update_recently_opened_session_file(session_filename, notify=True)
+        self._remember_workspace_file(session_filename)
         return True
 
     def get_unsaved_documents(self):
@@ -1835,6 +1828,30 @@ class Workspace(Observable):
     def is_preview_popped_out(self):
         return self.preview_popped_out
 
+    def open_help_window(self, page=None):
+        '''打开或聚焦帮助窗口。
+
+        所有帮助入口（F1、汉堡菜单、命令面板、编辑器里的命令摘录）收口于此：
+        单例懒创建，已在前面时只 present——参考资料窗口没有「再按一次关掉」
+        的语义，F1 重复按不该把它藏起来。
+
+        page 是手册内某页的 uri_ending（如 ``g_tabular.html``）：命令面板与
+        编辑器摘录给定页面，F1 / 菜单项不传，保持上次读到的地方。
+        '''
+        if self.help_window is None:
+            self.help_window = help_window.HelpWindow(self)
+        if page:
+            self.help_window.open_page(page)
+        self.help_window.present()
+
+    def is_help_window_open(self):
+        return (self.help_window is not None
+                and self.help_window.get_visible())
+
+    def close_help_window(self):
+        if self.help_window is not None:
+            self.help_window.set_visible(False)
+
     def restore_preview_state(self):
         '''启动会话恢复：按上次退出时的预览布局恢复。
 
@@ -1897,7 +1914,7 @@ class Workspace(Observable):
             return
         if enabled and self.preview_popped_out:
             # 必须在 preview_presentation 置位前 pop_in：pop_in 会调用
-            # set_show_preview_or_help，后者在演示中会触发“退出演示”兜底。
+            # set_show_preview，后者在演示中会触发“退出演示”兜底。
             self.pop_in_preview()
         self.preview_presentation = enabled
         self.settings.set_value('window_state', 'preview_presentation', enabled)
@@ -1931,11 +1948,9 @@ class Workspace(Observable):
         - stack 内含所有文档的 preview.view，切文档时独立窗口自动跟随
         - 模型↔view 引用不变，SyncTeX 双向跳转继续工作
 
-        侧边栏只保留帮助页面（无 status page、无 switch button）：preview_panel
-        搬走后 stack 切到 'help'。右侧栏收起一次——pop_out 时将 show_preview 置
-        False（保存原值），update_preview_help_visibility 的 popped_out 分支不再
-        把 show_preview 当作展开理由，仅 help 可展开侧栏。用户可开关 help 来
-        展开/收起侧栏。pop_in 时恢复原 show_preview 值。
+        面板搬走后右栏是空的（右栏现在只承载预览；帮助有自己的窗口），
+        因此顺手把它收起一次：pop_out 时把 show_preview 置 False 并保存原值，
+        popped_out 分支不再把 show_preview 当作展开理由，pop_in 时按快照恢复。
         '''
         if self.preview_popped_out:
             return
@@ -1952,44 +1967,28 @@ class Workspace(Observable):
         if self.pdf_preview_window is None:
             self.pdf_preview_window = pdf_preview_window.PdfPreviewWindow(self)
 
-        # reparent preview_panel：从 preview_help_stack 取出，放进独立窗口。
-        panel = self.main_window.preview_panel
-        stack = self.main_window.preview_help_stack
-        current_visible = stack.get_visible_child_name()
-        try:
-            stack.remove(panel)
-        except Exception:
-            pass
-        # 移除可能失败（面板这时已不在 stack 里，或 stack 状态异常）。
+        # reparent preview_panel：从右栏侧栏容器取出，放进独立窗口。
         # 面板带着父控件时 append 只会触发 GTK 警告并被静默丢弃，
         # 独立窗口就整片空白——先把父子关系彻底断开。
+        panel = self.main_window.preview_panel
         if panel.get_parent() is not None:
             panel.unparent()
-        # 侧边栏切到 help：预览已弹出，侧栏只保留帮助（无 status page）。
-        # 仅当用户当前在看 preview 时才切（若已在看 help 则不动）。
-        if current_visible == 'preview':
-            stack.set_visible_child_name('help')
+        # overlay 不因 unparent 放手，主动清空右栏槽位。
+        gtk_containers.clear_overlay_child(
+            self.main_window.preview_sidebar_overlay)
         # panel 进入独立窗口（连接 sync 信号 + 更新标题）。
         self.pdf_preview_window.set_panel(panel)
 
         self.preview_popped_out = True
         self.settings.set_value('window_state', 'preview_popped_out', True)
-        # 禁用分段控件的 help 档（预览/帮助/片段切换）：help 留在侧边栏，
-        # 独立窗口里"切到帮助"无意义。pop_in 时恢复。
-        try:
-            panel.presenter._sync_pop_state()
-        except AttributeError:
-            pass
 
-        # 主动收起侧栏一次（pop_out 的视觉反馈）：无论 show_preview / show_help
-        # 当前状态如何，都收起侧栏。保存原值，pop_in 时恢复。
-        # 用户可手动重新展开侧栏（toggle 会设 show_help=True 显示帮助页面）。
+        # 主动收起侧栏一次（pop_out 的视觉反馈）：右栏唯一的内容已搬进
+        # 独立窗口，留着一条空侧栏没有意义。保存原值，pop_in 时恢复。
         self._show_preview_before_popout = self.show_preview
-        self._show_help_before_popout = self.show_help
-        if self.show_preview or self.show_help:
-            self.set_show_preview_or_help(False, False)
+        if self.show_preview:
+            self.set_show_preview(False)
         else:
-            self.presenter.update_preview_help_visibility(False)
+            self.presenter.update_preview_visibility(False)
 
         self.pdf_preview_window.present()
         # map 之后立刻再排一次布局/重绘：跨 surface 搬移后子控件可能停在
@@ -2017,23 +2016,15 @@ class Workspace(Observable):
         if panel is None:
             panel = self.main_window.preview_panel
 
-        # reparent 回 preview_help_stack 的 'preview' 槽位。
-        stack = self.main_window.preview_help_stack
-        # 同 pop_out：带父控件的 add_named 会被 GTK 静默丢弃，先断开。
+        # reparent 回右栏（preview_sidebar_overlay 的唯一子件）。
+        # 同 pop_out：带父控件的 set_child 会被 GTK 静默丢弃，先断开；
+        # overlay 还会保留 unparent 前的旧 child 引用，须由
+        # attach_overlay_child 先清空（否则同样静默丢弃，面板变孤儿）。
         if panel.get_parent() is not None:
             panel.unparent()
         panel.set_visible(True)
-        try:
-            stack.add_named(panel, 'preview')
-        except Exception:
-            pass
-        stack.set_visible_child_name('preview')
-
-        # 恢复分段控件 help 档可用（预览收回侧栏，可再切到帮助）。
-        try:
-            panel.presenter._sync_pop_state()
-        except (AttributeError, RuntimeError):
-            pass
+        gtk_containers.attach_overlay_child(
+            self.main_window.preview_sidebar_overlay, panel)
 
         self.preview_popped_out = False
         self.settings.set_value('window_state', 'preview_popped_out', False)
@@ -2043,19 +2034,16 @@ class Workspace(Observable):
         # 隐藏独立窗口（保留对象以便下次弹出复用几何状态）。
         self.pdf_preview_window.set_visible(False)
 
-        # 恢复 pop_out 时保存的 show_preview / show_help 值：pop_out 将两者
-        # 都置 False 以主动收起侧栏，现在预览回到侧栏，需恢复原值。
-        self.main_window.preview_panel.presenter._sync_switch_icons()
+        # 恢复 pop_out 时保存的 show_preview：pop_out 置 False 以主动收起
+        # 侧栏，现在预览已经回到侧栏，需恢复原值。
         saved_preview = getattr(self, '_show_preview_before_popout', None)
-        saved_help = getattr(self, '_show_help_before_popout', None)
         self._show_preview_before_popout = None
-        self._show_help_before_popout = None
-        target_preview = saved_preview if saved_preview is not None else self.show_preview
-        target_help = saved_help if saved_help is not None else self.show_help
-        if target_preview != self.show_preview or target_help != self.show_help:
-            self.set_show_preview_or_help(target_preview, target_help)
+        target_preview = (saved_preview if saved_preview is not None
+                          else self.show_preview)
+        if target_preview != self.show_preview:
+            self.set_show_preview(target_preview)
         else:
-            self.presenter.update_preview_help_visibility(False)
+            self.presenter.update_preview_visibility(False)
 
         # 在所有 reparent 和布局操作完成后，延迟更新缩放。
         # 确保从独立窗口回到侧边栏后，fit 模式的缩放能正确适应新宽度。
@@ -2329,7 +2317,7 @@ class Workspace(Observable):
     def set_pane_state_transient(self, transient, side=None):
         '''面板显隐变更只改内存，不写 window_state。
 
-        右侧预览/帮助在窄窗是自动收起的覆盖式抽屉：进入折叠时 presenter
+        右侧预览在窄窗是自动收起的覆盖式抽屉：进入折叠时 presenter
         快照进入前的显隐，退出时恢复，因此这段时间的 set_* 变化不能落盘，
         否则退出窄窗（或下次启动）会把从未在宽窗打开过的面板自动展开。
 
@@ -2350,27 +2338,31 @@ class Workspace(Observable):
         '''写侧栏/预览显隐偏好；对应一侧在窄窗抽屉期间跳过。'''
         # 弹出期间侧栏显隐是自动收起的临时状态（pop_in 会按弹出前快照恢复），
         # 不是用户偏好：整段跳过，保留弹出前的值供收回 / 下次启动恢复。
-        if self.preview_popped_out and item in ('show_preview', 'show_help'):
+        if self.preview_popped_out and item == 'show_preview':
             return
-        side = 'preview' if item in ('show_preview', 'show_help') else 'sidebar'
+        side = 'preview' if item == 'show_preview' else 'sidebar'
         if not self._pane_state_transient[side]:
             self.settings.set_value('window_state', item, value)
 
-    def set_show_preview_or_help(self, show_preview, show_help):
-        # 演示中请求切换预览/帮助 = 想回到分栏视图：先退出演示。放在最前面，
-        # 保证即使 show 值未变化（如 F1 切到已激活的帮助）也能离开演示。
+    def set_show_preview(self, show_preview):
+        '''开关右栏 PDF 预览（右栏现在只有这一件事）。
+
+        帮助不再是右栏的一页，所以这里只处理预览：不再有「预览还是帮助」
+        的二选一，"记住上次显示哪个面板"那套状态随之消失。
+        '''
+        # 演示中请求切换预览 = 想回到分栏视图：先退出演示。放在最前面，
+        # 保证即使 show 值未变化也能离开演示。
         # 进入演示的路径不会走到这里（pop_in 在 preview_presentation 置位前完成）。
         if self.preview_presentation:
             self.set_preview_presentation(False)
-        if show_preview != self.show_preview or show_help != self.show_help:
+        show_preview = bool(show_preview)
+        if show_preview != self.show_preview:
             self.show_preview = show_preview
-            self.show_help = show_help
             self._persist_pane_state('show_preview', show_preview)
-            self._persist_pane_state('show_help', show_help)
         # 无论状态是否变化都通知观察者：预览「开启」被记忆但当前文档无 PDF
         # 而自动收起时，按钮同步为未按下；用户再点按钮值不变，仍需触发
         # presenter 的手动展开路径（suppress_unbuilt=False 强制展开）。
-        self.add_change_code('set_show_preview_or_help')
+        self.add_change_code('set_show_preview')
 
     def set_show_symbols_or_document_structure(self, show_symbols, show_document_structure):
         # 演示中打开左栏 = 回到分栏视图。仅对“打开某页”生效：收起路径

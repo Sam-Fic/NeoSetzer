@@ -283,6 +283,15 @@ class TestAppIdentityConsistency(unittest.TestCase):
             'org.freedesktop.Sdk.Extension.texlive//{}'.format(branch), tutorial,
             '首次引导的 Flatpak 安装命令缺分支号或与 manifest 不一致')
 
+    def test_flatpak_hint_uses_current_folder_menu_path(self):
+        page = read('setzer/dialogs/preferences/pages/page_build_system.py')
+        self.assertNotIn(
+            'File ▸', page,
+            '首选项的 Flatpak 提示仍指向已不存在的 File 菜单')
+        self.assertIn(
+            'Main Menu ▸ Open a Folder…', page,
+            '首选项的 Flatpak 提示缺当前「主菜单 ▸ 打开文件夹…」路径')
+
     def test_macos_bundle_identifier_uses_current_app_id(self):
         body = read('.github/workflows/build-macos.yml')
         self.assertIn(

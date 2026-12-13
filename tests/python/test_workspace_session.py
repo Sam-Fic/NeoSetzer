@@ -42,7 +42,6 @@ def make_legacy_session_data():
             'show_symbols': True,
             'show_document_structure': False,
             'show_preview': True,
-            'show_help': False,
             'show_build_log': False,
         },
     }
