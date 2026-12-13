@@ -478,7 +478,8 @@ class MainApplicationController(Adw.Application):
         # 不是用户偏好：只保留弹出前的值，保证收回 / 下次启动时侧栏按原样恢复。
         popped_out = self.workspace.is_preview_popped_out()
         if not popped_out:
-            self.settings.set_value('window_state', 'show_help', self.workspace.show_help)
+            # 帮助是独立资料窗口，开合不入 window_state（没有 show_help 键，
+            # 见 tests/python/test_help_surface.py）。
             self.settings.set_value('window_state', 'show_preview', self.workspace.show_preview)
         self.settings.set_value('window_state', 'preview_popped_out', popped_out)
         self.settings.set_value('window_state', 'preview_fullscreen',
