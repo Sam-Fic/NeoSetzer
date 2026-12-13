@@ -168,6 +168,10 @@ jobs:
 
     steps:
       - name: Dispatch macOS build, retrying until it acquires a runner
+        # 下一步用 steps.macos.outputs.run_id 判断要不要上传，id 必须在这里
+        # 声明；漏了的话输出恒为空，上传被静默跳过而 job 仍是 success，
+        # release 上的 macOS 资产会一直停在旧构建。
+        id: macos
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}

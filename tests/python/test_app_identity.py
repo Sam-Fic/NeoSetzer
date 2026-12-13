@@ -177,6 +177,19 @@ class TestAppIdentityConsistency(unittest.TestCase):
                 self.assertIn('-Dnightly=',
                               read('.github/workflows/' + workflow))
 
+    def test_nightly_macos_orchestrator_exposes_step_output(self):
+        # nightly-macos 的第二步靠 steps.macos.outputs.run_id 判断要不要上传。
+        # dispatch 步骤漏写 `id: macos` 时该输出恒为空：上传被静默跳过，job
+        # 仍然报 success，release 上的 macOS 资产却停在旧构建。这里统一校验
+        # nightly.yml 里所有 steps.<id>.outputs 引用都有对应的 id 声明。
+        body = read('.github/workflows/nightly.yml')
+        self.assertIn('id: macos', body)
+        refs = re.findall(r'steps\.([A-Za-z0-9_-]+)\.outputs', body)
+        self.assertTrue(refs)
+        for ref in refs:
+            with self.subTest(ref=ref):
+                self.assertIn('id: {}'.format(ref), body)
+
     def test_nightly_build_marks_windows_as_devel(self):
         # libadwaita 只在窗口带 "devel" 样式类时画标题栏斜纹；把图标换成
         # Devel 版不会自动生效，必须由应用自己在夜间构建里加类。
