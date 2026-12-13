@@ -7,7 +7,7 @@
 | 1 弹层与通知 | Banner、ToastOverlay、菜单生命周期、Popover 与锚点的销毁顺序、Adw.Dialog 的 Esc 焦点前提 |
 | 2 行与分段控件 | ActionRow、ComboRow、Toggle / ToggleGroup、图标名 |
 | 3 顶栏与容器 | HeaderBar reparent、ScrolledWindow 中的卡片 |
-| 4 文本与绘制 | TextBuffer / TextTag、滚动判稳、离屏截图 |
+| 4 文本与绘制 | TextBuffer / TextTag、滚动判稳、折叠隐形区域与跳转可见性、离屏截图、输入法组字 |
 | 5 事件与动画 | 手势、FlowBox 丢点击、FrameClock、过渡动画、绑定可用性 |
 | 6 无显示环境与测试 | headless SIGSEGV、守卫判据、属性探查 |
 | 7 SyncTeX 与预览跳转 | 非 TeX 输入、坐标解析、文本匹配、编译后滚动边界 |
@@ -291,10 +291,296 @@ paintable = Gtk.WidgetPaintable.new(widget)
   `_EditorBoxLayout` / `_restore_scroll_anchor`，回归测试
   [test_editor_scroll_anchor.py](../../tests/python/test_editor_scroll_anchor.py)。
 
+### 4.8 用户数据进 title/subtitle 前必须转义（部分 API 吃 Pango markup）
+
+libadwaita 里**会解析** Pango markup 的只有这几处（`use-markup` 默认 TRUE）：
+
+| API | 字段 |
+|-----|------|
+| `Adw.ActionRow` / 其它 `Adw.PreferencesRow` | `title`、`subtitle` |
+| `Adw.PreferencesGroup` | `title`、`description` |
+| `Adw.StatusPage` | **`description`**（`title` 反而是纯文本） |
+| `Adw.Toast` | `title` |
+
+**纯文本**、不需要转义的：`Adw.WindowTitle`、`Adw.SidebarItem` /
+`Adw.SidebarSection`、`Adw.Dialog` / `Gtk.Window` 的标题、`Adw.Banner.title`、
+`Gtk.Label.set_text()`、所有 `set_tooltip_text()`（GTK 内部会转义）。这张表是
+在 Xvfb 里逐个控件塞 `A & B <C>` 实测出来的，不是猜的。
+
+解析失败**不会抛异常**：GTK 打一条 `Failed to set text '…' from markup due to
+error parsing markup` WARNING，然后整段文本丢弃——行看起来是空的、toast 看起来
+没弹，用户以为是"数据没加载"，极难从界面反推原因。
+
+LaTeX 内容必踩：`&`（`matrix` / `align` 的列分隔）、`<`、`>` 到处都是；
+文件路径、git 提交信息、编译器输出同理。规则：
+
+- 用户/磁盘/编译器来源的文本一律 `escape_markup()`
+  （[search_highlight.py](../../setzer/widgets/search_highlight.py)）后再 set；
+- 只有 `highlight()` / `highlight_fuzzy()` 这类自己拼 markup 的地方直接传；
+- 想彻底关掉解析就用 `set_use_markup(False)`，但同一个控件别混用两种来源；
+- toast 一律走 [helpers/toast.py](../../setzer/helpers/toast.py) 或各模块的
+  `_toast()` / `_show_toast()` 出口，转义只在那一个出口做一次。
+
+先例：[insert_snippet.py](../../setzer/dialogs/insert_snippet/insert_snippet.py)、
+[welcome_screen_viewgtk.py](../../setzer/workspace/welcome_screen/welcome_screen_viewgtk.py)、
+[git_section_viewgtk.py](../../setzer/workspace/sidebar/git/git_section_viewgtk.py)，
+回归测试 [test_row_markup_escape.py](../../tests/python/test_row_markup_escape.py)
+（含真实 `Adw.ActionRow` 往返）。
+
+### 4.9 GtkSource 撤销只动文本：mark 会靠重力回位，但删掉的 mark 回不来
+
+多光标（[multicursor.py](../../setzer/document/multicursor/multicursor.py)）用自定义
+`Gtk.TextMark` 记附加光标、`Gtk.TextTag` 画附加选区。实测（Gtk 4.22 / GtkSource 5.18）
+`buffer.undo()` 的语义边界：
+
+- **mark 不用自己同步**：撤销删回插入的文本时，right-gravity 的 mark 自动回到插入前的
+  偏移；重做再去。tag 覆盖的区间同样全程保持正确。以为"mark 没人重同步"而去手工搬
+  偏移，反而会搬错。
+- **自定义 mark 的创建 / 删除不进撤销栈**：打字盖过选区时 `_consume_selections()` 删掉
+  anchor，撤销只还原文本，anchor 不会复活——光标停在恢复文本**之后**，下一次打字变成
+  追加而不是替换。要还原选区只能自己记（本项目记 `(光标 mark, 原文)`，撤销后校验缓冲区
+  里确实重新出现该文本再重建 anchor + tag；文本对不上就不动，避免被搜索替换、外部重载
+  这些同样写撤销栈的操作带偏）。
+- **主 caret 落在编辑点**，不回到撤销前的位置（原生行为，别去"修正"它）。它因此可能与某个
+  附加光标重合——**不要**把重合的光标删掉（撤销 / 重做会白吃光标）：双份插入已由
+  `_collect_edit_ranges` 的重叠区间合并挡下。
+- `undo` / `redo` 是 **RUN_LAST** 信号：`connect` 的回调先于默认处理器，也就是**撤销还没
+  发生**。此刻读 buffer 全是旧值，任何重建都要推到 `GLib.idle_add`（`Document`
+  的 `_in_undo` 也在这一步清掉，见 [document.py](../../setzer/document/document.py) 的
+  `_on_buffer_undo`）。
+
+### 4.10 剪贴板与选区感知的两个盲区
+
+- `source_view.emit('paste-clipboard')` 是 GtkTextView 的原生粘贴，**只认主 caret**；多光标
+  下要自己 `clipboard.read_text_async(...)` 取回文本再逐光标插入。
+- 用 `Gtk.TextTag` 画出来的"附加选区"不是 buffer 选区：`get_has_selection()` 为 False，
+  `notify::has-selection` 也不发信号。因此菜单里 Copy/Cut 的 enabled 判据必须自己加一路
+  （见 [actions.py](../../setzer/workspace/actions/actions.py) 的 `has_multi_selection`），
+  并在光标集合每次变化时主动 `actions.update_actions()`（该方法已 idle 去抖，逐键调用无
+  代价）。挂到重绘钩子上能少写几处，但滚动 / resize 也会走那里。
+
+### 4.11 输入法组字期间不要抢键：CAPTURE 早于 IM 过滤
+
+CJK 用户症状：组字（preedit）时敲 `"` 变成 ``` `` ```、敲 `(` 出半角 `()`、多光标把拼音
+字母插到每个光标、Enter 选候选词顺带续行一个 `\item`。根因是相位顺序：编辑器所有
+`Gtk.EventControllerKey` 都挂在 **CAPTURE**，而 GtkTextView 是在自己的内部按键控制器里
+才把事件喂给 IMContext 的——**祖先 widget 的 capture → 目标 widget 的 capture（按挂载
+逆序）→ 视图内部 IM 过滤**。控制器返回 True 之后输入法永远收不到这个键。
+
+- 判据只能问 IMContext：`preedit-start` / `preedit-end` 是 **`Gtk.IMContext`** 上的信号
+  （不是 TextView，也不是控制器），回调只带 `context` 一个参数。
+- GTK4 的 `Gtk.TextView` / `GtkSource.View` **没有公开 `get_im_context()`**，也读不到
+  `im-context` 属性。唯一入口是 `view.observe_controllers()` 里那个带 IMContext 的
+  `Gtk.EventControllerKey`（视图内部另有一个**不带** IMContext 的 CAPTURE 控制器，必须跳过）。
+- 状态要挂在与文档类型无关、且**同步**构造的对象上：`autocomplete` / `bracket_completion` /
+  `snippet_expansion` 都是 LaTeX 专属且由 idle 延迟构造，把组字状态放在它们身上，typst /
+  bibtex 与 idle 未跑完的窗口期就没有任何保护。现役落点：`DocumentController.ime_preedit`。
+- 只连 `preedit-start/end` 会卡死：外部输入法在切引擎等场景可能漏发 `preedit-end`，
+  残留的 True 让所有打字规则静默失效。GTK4 保证组字结束时 `preedit-changed` 会以**空串**
+  再发一次（Gtk-4.0.gir），所以把 changed 也接上做权威派生，并在失焦时用
+  `get_preedit_string()` 校正一次（只降不升）。取元组首项写 `[0]`，不要用 `_, ...` 解包。
+- 闸门要放在**每个**吃键入口的第一行，别只挡「可打印键」：`keyval_to_unicode` 对
+  Escape / KP_Enter / ISO_Left_Tab 都返回 0，光靠可打印判定会漏掉它们；Return / Tab /
+  BackSpace 恰好非零（13/9/8），但别依赖这个巧合，整组显式列出
+  （`_IME_YIELD_KEYVALS`）。Delete 的 unicode 是 0x7F，不是 0。
+- **让路的边界**：无修饰键的可打印键与取消/选词/翻页键（Esc、Return、Tab、Shift+Tab、
+  Backspace、Delete、裸方向键）归输入法；带 Ctrl/Alt 的和弦留在编辑器（Ctrl+S 保存、
+  Ctrl+Z 撤销在组字中也得可用）。唯一例外是 `Ctrl+Backspace` / `Ctrl+Delete`——拼音引擎
+  用它们删掉一个音节，所以这两把删除键无论有没有修饰都让路。
+- **别以为给 `document_controller.on_keypress` 加了闸门就挡住了裸键**：
+  `ShortcutControllerDocument` 挂在同一 source_view 的 CAPTURE 且**挂载更晚 → 先跑**，
+  裸 Escape 的「清除多光标」走的是 [actions.py](../../setzer/workspace/actions/actions.py)
+  的 `clear_multi_cursor`。让路必须做在动作里（返回 False 让键继续传播），否则
+  清掉光标的同时拼音还挂在屏幕上。同理要复查其他裸键 accel（目前只有 F2 翻页书签，
+  输入法不占功能键）。
+- 残留缺陷（不可探测，别再尝试补救）：中文输入法在「英文标点」开关下，`"` `(` 不进
+  preedit 而是直接 commit，闸门拿不到任何信号。多光标激活时**全新开始**的组字同样进不了
+  输入法——正解是放弃在 CAPTURE 里吞可打印键、改为监听 insert-text 把提交文本镜像到各副
+  光标，属架构级改动。
+- **弹层里的搜索框尚未同治**（同一个坑的另一半）：命令面板在 dialog 上挂 CAPTURE
+  处理器接管 ↑/↓/Enter（[dialog.py](../../setzer/command_palette/dialog.py)
+  `on_key_pressed`），祖先的 capture 早于搜索框自身的 IM 过滤，所以组字中按 Enter 选词会
+  直接激活选中行。`insert_snippet`、快捷键录制等 CAPTURE 用例同理，其中「录制按键」是
+  刻意为之，不该加闸门。要给弹层补闸门时，对**该输入控件**的 IMContext 建 tracker
+  （`ImePreeditTracker(entry)` 即可，`find_im_context` 对任何文本控件都成立），不要复用
+  编辑器的。
+
+先例：[ime_preedit.py](../../setzer/document/ime_preedit.py)（`find_im_context` +
+`ImePreeditTracker` + `is_composing(document)`），消费点见
+[document_controller.py](../../setzer/document/document_controller.py) 的
+`_ime_composing`、[bracket_completion.py](../../setzer/document/bracket_completion/bracket_completion.py)、
+[update_matching_blocks.py](../../setzer/document/update_matching_blocks/update_matching_blocks.py)、
+[autocomplete_controller.py](../../setzer/document/autocomplete/autocomplete_controller.py)、
+[snippet_expansion_controller.py](../../setzer/document/snippet_expansion_controller.py)、
+[typst/lsp/ui.py](../../setzer/typst/lsp/ui.py)；回归测试
+[test_ime_preedit.py](../../tests/python/test_ime_preedit.py)（含真 `GtkSource.View` 的
+preedit 信号往返）。
+
+### 4.12 判「字面上下文」要两层：`%` 注释按文本判，其余问 code-context
+
+在注释或 verbatim 里弹命令补全 / 自动配对括号，接受之后就把 `\section{•}` 这类模板写进了
+原文。判据不能只问语法引擎：项目自带的
+[latex.lang](../../data/resources/language-specs/latex.lang) 给行内 `%` 注释只挂了
+`style-ref="comment"`，**不带** `code-context` class，只有 `\begin{comment}` / verbatim /
+alltt / lstlisting / minted / R 块 / `\url` / lstinline / mintinline / `\verb` 才带
+`no-spell-check code-context`。所以两层缺一不可：
+
+- `%` 注释：`is_in_line_comment(line, offset)`
+  （[begin_end_match.py](../../setzer/document/update_matching_blocks/begin_end_match.py)，
+  按反斜杠奇偶判定，`\%` 不算注释）。
+- 其余字面环境：`document.has_syntax_class(iter, 'code-context')`。
+
+**别用 `no-spell-check` 代替**——命令名、`\label` 参数与数学区都带它，会连坐误伤。也**别用
+`'comment'` / `'verbatim'` class**：这两个 class 在本项目的 spec 里不存在。行末的 iter 没有
+字符可归属，`_has_syntax_class` 已带「借前一字符」回退，跨行环境由解析器继承状态，无需扫全文。
+
+先例：[bracket_completion.py](../../setzer/document/bracket_completion/bracket_completion.py)
+的 `_in_code_context`、[autocomplete.py](../../setzer/document/autocomplete/autocomplete.py)
+的 `_in_literal_context`；回归测试
+[test_manual_completion_trigger.py](../../tests/python/test_manual_completion_trigger.py) 的
+`LiteralContextActivationTest`（真 `GtkSource.Buffer` + 项目 language-specs）。
+
+### 4.13 代码折叠是隐形 tag：跳转前必须展开，否则视图"看起来"已经到位
+
+本项目**不用** GtkSourceView 的 `code-folding`，而是
+[code_folding.py](../../setzer/document/code_folding/code_folding.py) 给 buffer 打一个
+`invisible=1` 的 tag（`invisible_region`）藏起区块。三个后果：
+
+1. **隐藏集合是 `(starting_line, ending_line]`，不含头行。**
+   `_hide_region` 从起始行的 `forward_to_line_end()` 开始打 tag，折叠标题始终可见。
+   判"这行看不看得见"要用这个半开区间，别写成闭区间——按头行展开等于什么都没做。
+2. **整段隐藏字符塌缩到同一个几何点，位置不可用于判断可见性。** Xvfb + GtkSource
+   5.18 实测：折叠 11..20 后，这十行的 `get_iter_location().y` **完全相同**（等于
+   隐藏段末端那一行本该在的位置），未折叠行之间仍按行高等距推进。折叠块只要有一部分
+   在视口内，那个塌缩点就在视口内，于是
+   [document.py](../../setzer/document/document.py) 里 `scroll_cursor_onscreen` 的
+   可见性短路把看不见的光标判成"已在视口内"并直接 `return`——症状是**按了跳转键、
+   视图一动不动**（书签、Ctrl+L、SynTeX 反查这类按行号落点的路径最容易踩）。
+   判可见性只有一个可靠口径：`iter.has_tag(code_folding.tag)`（先例：
+   [gutter.py](../../setzer/document/gutter/gutter.py) 画行号时用同一个 `has_tag`
+   跳过隐藏行，且其注释早已说明折叠行的 `get_iter_location` 不保证与可见行单调）。
+3. **`GtkSource.SearchContext` 会跳过隐形 tag 覆盖的文本，所以搜索与替换压根碰不到
+   折叠内容——方向和大家的直觉相反。** Xvfb + GtkSource 5.18 实测：60 行各含同一
+   词，未折叠 `get_occurrences_count() == 60`，折叠 11..20 后变成 **50**；对只出现在
+   折叠区内的词 `forward()` 直接返回未命中；此时 `replace_all()` 之后展开检查，
+   隐藏正文**一字未改**。于是：
+   - "全部替换静默改写隐藏正文"不成立，真正发生的是静默**排除**；
+   - 计数口径是"可见区内 N 处"，用户不知道还有 M−N 处存在。这条只能说明、不能事后
+     统计：摘掉 tag（甚至 `_show_region` + 跑一轮主循环）都不会让 SearchContext 重新
+     扫描，被排除的数量测不出来。做法是给计数器挂 tooltip
+     （`Search._set_folding_caveat`），而不是 toast——这是常驻前提，不是一次性结果。
+   - 搜索路径因此**不需要** `unfold_for_reveal`：命中不可能落在隐藏文本上。
+
+**规则：所有"用户主动跳过去看"的路径一律走 `Document` 上的定位漏斗，不要手搓**
+`place_cursor` + `scroll_cursor_*`（历史上 13 条路径里只有构建日志做了展开）：
+
+| 入口 | 用在 |
+|------|------|
+| `document.reveal_line(line, mode=..., grab_focus=True)` | 已知目标行：跳行、书签、大纲 / TODO / 标签、`\ref`→`\label`、`\begin/\end` 配对、构建日志错误行 |
+| `document.reveal_cursor(mode='center')` | 光标已由他人落点：SynTeX 反查（块吸附 + 词级精修之后，**不是**在 `set_synctex_position` 里面） |
+| `document.reveal_cursor(mode='onscreen')` | 不移动光标、只把已有光标带到可见处：文件面板双击打开子文件 |
+| `document.unfold_for_reveal(start_line, end_line)` | 自带 `scroll_to_iter` 对齐语义、无法套漏斗的路径：Typst LSP 跳转、AI 批注侧栏、PDF 选区映射（**搜索不在其中**，见上面第 3 条） |
+
+另外 `Document.apply_restored_cursor`（会话恢复光标/选区）自己按恢复区间调
+`unfold_for_reveal`：这条不走漏斗（它恢复的是 mark 而不是"跳过去"），但不展开的话
+用户打开文档会看见"光标停在别处"——滚动到一个塌缩点并不会让隐藏文本变可见。
+
+**顺序不可颠倒：先展开，再落光标，最后滚动。** `buffer.place_cursor` 会同步触发
+`notify::cursor-position` → `on_cursor_position_change` → 自动滚动；折叠未解开时那一步
+读到的就是塌缩几何。滚动模式（`onscreen` / `center` / `top` / `context`）沿用
+`scroll_cursor_*` 四个既有方法，漏斗不自己写滚动；`highlight_section` 留在调用方。
+
+**展开后同步滚动就够，不必上 §4.4 的 tick 判稳机。** `_show_region` 摘掉 tag 后
+`scroll_to_mark` 会按新几何重新 validate；§4.4 的 ~100ms 渐进漂移只咬**像素锚定**的
+消费者（`popover.set_pointing_to`），那条链自己有 settle loop，且其"锚点矩形一变就
+清零稳定计数"的判据天然容忍展开引起的重排。sticky 标题条同理不构成竞态：
+`on_folding_state_changed` **同步**置空 `_visibility_cache` 与 `_last_first_line`
+（只有重绘走 `_schedule_refresh` 的 idle），而 `get_navigation_reserved_height` 按需
+惰性重算，所以"先展开、随后算保留高度"读到的是展开后的结果。
+
+**`cursor_hidden` 守卫是兜底，不是主修复。** 实测（行高 18px、视口 220px，三组折叠
+构型）：只有"折叠段足够长、塌缩点落进可见区"那一组会让 `scroll_cursor_onscreen` 的
+落点 differ（约 13px），另两组两种实现同结果。也就是说用户报的"计数涨、视图不动"
+由漏斗的展开消除，守卫只兜住"光标已被别人放到隐藏行"的窗口（如 `apply_restored_cursor`
+展开之前那一步），所以它只需要静态钉桩，不该为它写依赖像素的断言。
+
+**编辑类路径不要展开。** 补全、片段、括号匹配、键入后的 `scroll_cursor_onscreen()`
+本来就发生在用户眼皮底下，在这些地方展开折叠等于和用户对着干。
+
+回归测试：[test_code_folding_reveal.py](../../tests/python/test_code_folding_reveal.py)
+（真 buffer：隐藏集合口径、区间判据与单行等价、嵌套内层保持隐藏、批量只发一次
+`folding_state_changed`；真窗口布局：隐藏段塌缩到同一点、`reveal_line` 之后目标
+确实落进可见区并且视口移动过、`mode='top'` 时 `scroll_cursor_to_top` 向 sticky 索取
+保留高度发生在展开**之后**、`SearchContext` 确实跳过隐藏匹配且 `replace_all`
+不改动隐藏正文）、
+[test_fold_aware_reveal.py](../../tests/python/test_fold_aware_reveal.py)（钉住"展开早于
+落光标"、各调用点走漏斗、搜索路径**不**接展开、选区模式仍不动光标、
+`set_synctex_position` 不滚动）。
+
+**测滚动要钉住视口高度，否则断言随环境翻脸。** 没有窗口管理器时 `Gtk.Window`
+直接铺满屏幕，`set_default_size()` 被忽略；`ScrolledWindow` 的
+`set_max_content_height()` 还要 `set_propagate_natural_height(True)` 才生效，且它
+只影响 natural，不影响 toplevel 拿到的分配。真窗口用例里把滚动区包进一层
+`set_vexpand(False)` + `valign=START` 的 `Box`，视口才会稳定等于
+`max_content_height`——不然"整篇都装得下、滚动不该发生"会被读成"跳转没生效"。
+
+### 4.14 `modified` 的保存点按**撤销栈位置**判定：会卡 True，也会误判干净
+
+直觉上 `Gtk.TextBuffer` 的 `modified` 像是"内容与磁盘不同"，其实它是"当前撤销栈位置
+不等于 `set_modified(False)` 那一刻记录的栈位置"。于是这些真实场景会把标志卡在 True：
+
+```python
+b.set_text('one\n'); b.set_modified(False)          # 保存：记录栈位 P1
+b.set_modified(False)                                # 保存：记录栈位 P2
+b.apply_tag(tag, b.get_start_iter(), b.get_end_iter())   # 诊断/折叠/高亮：栈位移动
+b.undo(); b.undo()                                   # 正文回到 'one\n'
+b.get_modified()   # True —— 内容已经等于磁盘，`*` 却不肯灭
+```
+
+`apply_tag` 本身不改正文（单独测甚至不进撤销栈、也不会置脏），但它与应用的 500 ms
+打字合并组、`begin_irreversible_action` 的整篇写入一起让"栈位"与"保存那一刻"错开，
+撤销就再也踩不回那个点。NeoSetzer 保存后必然还会动标签（构建诊断、代码折叠、搜索高亮、
+AI 批注、拼写波浪线），所以这条路径是常态而非边角。
+
+**同一个机制也会反向误报。** 撤销只要回到它记录的那个栈位，GTK 就把 `modified` 清成
+False——可"栈位对上了"并不等于"内容等于磁盘"：未命名文档压根没有磁盘对照物；基线因
+外部删文件、恢复副本写入、换行符目标改变而作废后，磁盘上是另一份内容。这两种情况下
+用户全部撤销，标志灭了、关标签不再提示，改动就这么丢了。所以判定必须双向：相等才清，
+**无从证明就得补脏**。
+
+**没有可用的纠正手段**：gtksourceview 5.18 / GTK 4.22 的 `GtkSource.Buffer` 只暴露
+`get_can_undo()` / `get_can_redo()`，`GtkSource.UndoManager` 与 `Gtk.UndoManager` 都没有
+导出到 GI typelib（`change-completed` / `apply-edit` / `change-recorded` 信号查询结果均为
+不存在），拿不到栈深度，也就算不出"距保存点还差几步"。
+
+结论：**保存点必须按内容判定**。`Document` 在成功写盘 / 读盘时存一份缓冲区全文基线
+（`capture_save_point`），在撤销重做收尾的 idle、500 ms 打字分组计时器与程序化编辑组
+`set_modified(False)`——所有消费方都只读 `modified_changed`，改标志即可全线跟随。
+四个坑位：
+
+1. 基线取 `get_all_text()` 的缓冲区文本，不取文件字节也不取 `_get_text_for_save()`
+   的结果：缓冲区里 `\r` 是**原样保留**的（GTK4 不再把 `\r` 规范成 `\n`），编码后
+   的文本永远比不上。
+2. 比对要在 `get_char_count()` 预筛之后——它与 `len(get_text())` 口径一致（emoji、
+   `\\r`、制表符、空串都验过），能在打字热路径上 O(1) 早退，不取全文。
+3. 只能在 idle / timeout 里清标志：`insert-text` / `changed` 的默认处理器收尾时会把
+   `modified` 重新置 True，在信号发射过程中改等于白改。
+4. 补脏靠闩锁而不是比对：`on_modified_change` 在**无基线**状态下看到标志转 True 就置
+   `_dirty_unverified`，对账时发现"标志被清但基线仍缺失"就 `set_modified(True)` 补回。
+   `invalidate_save_point` 在已脏时要就地置闩锁——很多调用点先 invalidate 再
+   `set_modified(True)`，而 True→True 不发 `modified-changed`，漏了这一步闩锁永远
+   建不起来。`set_filename(None)` 必须作废基线，以维持「有基线 ⇒ 有文件名」的不变式。
+
+回归测试：[test_save_point.py](../../tests/python/test_save_point.py)（基线同源、预筛
+不取全文、闩锁双向、失败保存不移动基线、reconcile 不碰用户动作组、强制置脏处必须
+`invalidate_save_point` 且该门禁自带反向对照、标签页 indicator 同步）与
+[test_save_point_undo.py](../../tests/python/test_save_point_undo.py)（**真**
+`GtkSource.Buffer`：复现"保存后施加标签 → 撤销回原文 → 标志不灭"、`get_char_count()`
+与全文长度在 emoji / `\\r` / 制表符下同口径、CRLF 与重做往返、未命名与基线作废后补脏）。
+
 ## 5 事件与动画
 
 ### 5.1 手势与修饰键
-
 - 同一手势组内 `GestureDrag` 的 `drag-begin` 先于 `GestureClick` 的 `pressed` 触发；两者可共存，按下时都会收到事件（先例：[gutter.py](../../setzer/document/gutter/gutter.py) 的拖动选行）。
 - PyGObject 没有 `Gdk.Event.get_current_event()`；读修饰键用 `controller.get_current_event()` + `event.get_modifier_state()`。
 - **触摸板捏合只有 1 个 sequence**：`GtkGestureZoom` 识别触摸板 pinch 时用的是事件自带的 `n_fingers == 2`（`gtk_gesture_zoom_filter_event`），而 `gtk_gesture_get_sequences()` 只登记一个 sequence——Wayland 的 `emit_gesture_pinch_event` 传单个 `GDK_SLOT_TO_EVENT_SEQUENCE(...)`，X11 的 XI2 分支显式传 `NULL`（源码注释 `FIXME make up sequences`）。因此**不要用 `len(gesture.get_sequences()) < 2` 判断「是否双指」**，那会让触摸板捏合恒定被丢弃（先例：ScrollingWidget 的捏合缩放曾因此从未生效）。双指过滤交给手势自己；中心点用 `get_bounding_box_center()`，它对触摸板走 `gtk_gesture_get_point` 返回指针位置，是有效坐标。
