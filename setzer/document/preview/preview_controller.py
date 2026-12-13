@@ -922,6 +922,12 @@ class PreviewController(object):
                     self._begin_magnifier(x_offset, y_offset)
                 else:
                     self.preview.begin_text_selection(x_offset, y_offset)
+                    # 拖选开始即把键盘焦点收到预览滚动区：复制 / 剪切的快捷键
+                    # 控制器挂在 source_view 上，焦点留在编辑器时 Ctrl+C 到不了
+                    # 本视图的 CAPTURE 键控制器（它只覆盖焦点在预览内的情况），
+                    # 选中的文字就复制不出来。画布自身不可聚焦，焦点落在
+                    # ScrollingWidget 的 ScrolledWindow 上，按键经父链冒泡到这里。
+                    self.view.content.view.grab_focus()
                     self.view.content.queue_draw()
             return True
 
