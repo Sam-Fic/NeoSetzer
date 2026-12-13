@@ -9,7 +9,6 @@ from setzer.command_palette.catalog import (
     COMMANDS,
     CommandCatalog,
     CommandDescriptor,
-    HELP_RESULT_LIMIT,
     HelpPageDescriptor,
     RECENT_COMMAND_LIMIT,
     help_page_results,
