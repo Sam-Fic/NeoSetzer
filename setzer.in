@@ -75,7 +75,7 @@ import cairo  # noqa: F401 —— 见上方注释：pycairo 必须先于 import 
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Gtk
+from gi.repository import Gtk, Gdk
 from gi.repository import Gio
 from gi.repository import Adw, GLib
 
@@ -122,12 +122,15 @@ from setzer.app.ui_zoom import UIZoomManager
 from setzer.app.update_checker import UpdateChecker
 from setzer.helpers import animation_prefs
 from setzer.helpers import config_dir_migration
+from setzer.dialogs.document_wizard import file_templates
 from setzer.popovers.popover_manager import PopoverManager
 from setzer.app.latex_db import LaTeXDB
 from setzer.settings.document_settings import DocumentSettings
 from setzer.helpers import app_log
 from setzer.helpers import debug_info
 from setzer.helpers import sandbox
+from setzer.helpers import system_language
+from setzer.helpers.window_size import first_run_window_size, is_saved_window_size
 
 # Flatpak：texlive 扩展里的 perl 把 RPATH/@INC 写死在 /usr/lib/sdk/texlive，
 # 挂进应用沙盒后实际在 /app/texlive，不补这两个变量 perl 起不来，texcount /
@@ -269,10 +272,30 @@ class MainApplicationController(Adw.Application):
         # 那时配置目录已迁移到位；用户数据目录的迁移则不依赖设置，
         # 但要早于任何读写模板的代码。
         config_dir_migration.migrate_user_data_dir(GLib.get_user_data_dir())
-        # 先读取用户语言偏好，再初始化 gettext，使界面语言选择生效
+        # 旧私有模板库（用户数据目录下的 document-templates/，UUID 快照文件 +
+        # index.json）已并入 ~/Templates：模板就是普通 .tex 文件，用户可编辑、
+        # 共享、备份。把旧快照导出成 <名字>.tex，随后程序不再读写私有库；
+        # 导出完把 index.json 改名为 .migrated，避免每次启动重复导出。
+        try:
+            file_templates.migrate_legacy_template_store(
+                config_dir_migration.user_data_path(GLib.get_user_data_dir()),
+                file_templates.get_templates_directory(),
+                log=app_log.write_raw)
+        except Exception:
+            # 迁移失败不能拦住启动：旧目录仍然是完整的备份。
+            pass
+        # 先读取用户语言偏好，再初始化 gettext，使界面语言选择生效。
+        # 'system'（默认值）= 跟随宿主系统界面语言，候选表由
+        # helpers/system_language 按 gettext 自身的优先级解析（Windows 上
+        # 环境变量通常为空，改问 Win32 的 UI 语言）。无法判定时传 None，
+        # 由 gettext 自己再看一遍环境变量。
         self.settings = ServiceLocator.get_settings()
-        lang = self.settings.get_value('preferences', 'language') or None
-        languages = [lang] if lang else None
+        lang = self.settings.get_value('preferences', 'language')
+        if lang in (None, '', system_language.SYSTEM):
+            lang = None
+            languages = system_language.gettext_languages() or None
+        else:
+            languages = [lang]
         # gettext.install() 不支持 languages 参数，故用 translation() 显式指定
         # 界面语言（优先于系统环境变量 LANG/LANGUAGE），再注入全局 _ / ngettext。
         # 开发模式 localedir 为构建目录下的 po/（见 meson.build config_dev）；若该处
@@ -294,15 +317,17 @@ class MainApplicationController(Adw.Application):
         # 日期/时间显示（GLib.DateTime.format 的 %x/%X）依赖 C 库 LC_TIME。
         # gettext 已按 lang 加载界面译文，但 LC_TIME 默认仍是 C/POSIX，不显式
         # setlocale 则时间戳不会本地化（如德语应为 29.07.2026 而非 2026-07-29）。
-        # 仅设置 LC_TIME，避免影响数字格式等其他分类。用户未显式选语言时
-        # 用空串 '' 跟随系统环境变量（LANG/LANGUAGE）。locale 未安装则静默跳过。
+        # 仅设置 LC_TIME，避免影响数字格式等其他分类。跟随系统时取
+        # LANGUAGE > LC_ALL > LC_MESSAGES > LANG 链里该管的那个值（环境为空
+        # 时是平台检测结果）；'' = 不本地化。locale 未安装则静默跳过。
+        lc_time_locale = lang or system_language.time_locale()
         try:
-            if lang:
-                locale.setlocale(locale.LC_TIME, lang)
-            else:
-                locale.setlocale(locale.LC_TIME, '')
+            locale.setlocale(locale.LC_TIME, lc_time_locale)
         except locale.Error:
-            pass
+            try:
+                locale.setlocale(locale.LC_TIME, '')
+            except locale.Error:
+                pass
 
         # get settings
         self.settings = ServiceLocator.get_settings()
@@ -363,8 +388,7 @@ class MainApplicationController(Adw.Application):
             self.main_window.maximize()
         else:
             self.main_window.unmaximize()
-        self.main_window.set_default_size(self.settings.get_value('window_state', 'width'),
-                                          self.settings.get_value('window_state', 'height'))
+        self.restore_window_geometry()
         self.main_window.present()
 
         self.main_window.connect('close-request', self.on_window_close)
@@ -395,6 +419,46 @@ class MainApplicationController(Adw.Application):
 
         # ① 周期快照：每 30 秒保存工作区布局与每文档状态，避免崩溃/断电丢失布局。
         GLib.timeout_add_seconds(30, self.periodic_snapshot)
+
+    def restore_window_geometry(self):
+        '''恢复主窗口尺寸：有保存值就用保存值，首次启动按显示器推导。
+
+        首次启动（settings 里 width/height 仍为默认的 0）不能写死常量：
+        1020×550 装不下欢迎页，而调大的常量在 1366×768 上又会溢出屏幕。
+        尺寸细节见 setzer/helpers/window_size.py；关闭窗口时 save_window_state
+        会把实际像素尺寸写回，此后永远走保存值这条分支。
+
+        旧版用户（保存值恰好是旧默认 1020×550）也走推导分支：那是旧版的
+        默认值而不是用户的选择，否则改了默认值对老用户毫无作用。
+        '''
+        width = self.settings.get_value('window_state', 'width')
+        height = self.settings.get_value('window_state', 'height')
+        if not is_saved_window_size(width, height):
+            width, height = first_run_window_size(*self.get_screen_size())
+        self.main_window.set_default_size(int(width), int(height))
+
+    def get_screen_size(self):
+        '''当前显示器尺寸（逻辑像素）；取不到时返回 (None, None)。
+
+        优先取窗口所在那块屏，窗口还没有 surface（首次启动、present 之前）
+        时退回第一块屏。Gdk.Monitor.get_geometry() 是显示器分辨率，不含
+        面板/窗口管理器装饰——那部分由 window_size.SCREEN_MARGIN 留白处理。
+        '''
+        display = self.main_window.get_display() or Gdk.Display.get_default()
+        if display is None:
+            return (None, None)
+        monitor = None
+        surface = self.main_window.get_surface()
+        if surface is not None:
+            monitor = display.get_monitor_at_surface(surface)
+        if monitor is None:
+            monitors = display.get_monitors()
+            if monitors.get_n_items() > 0:
+                monitor = monitors.get_item(0)
+        if monitor is None:
+            return (None, None)
+        geometry = monitor.get_geometry()
+        return (geometry.width, geometry.height)
 
     def start_update_check(self):
         self.update_checker.start()
