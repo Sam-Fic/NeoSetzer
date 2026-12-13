@@ -20,18 +20,19 @@
 折叠阈值不是固定像素，而是三栏平铺所需的最小总宽（左栏 toolbar
 最小宽 + 编辑器列 EDITOR_MIN_WIDTH + 右栏 toolbar 最小宽），由
 workspace_viewgtk._refresh_adaptive_widths 实测后写回 breakpoint 的
-condition；breakpoint 只折叠右侧预览/帮助。左侧栏更积极：右侧内联时
+condition；breakpoint 只折叠右侧预览。左侧栏更积极：右侧内联时
 若保留左侧会把编辑器压到低于 WINDOW_MIN_WIDTH，左侧先折叠为覆盖抽屉
 （left_sidebar_should_collapse / _update_left_collapse），抽屉限宽
 SIDEBAR_NARROW_MAX_WIDTH 由这里设置，抽屉外留出可点击区域。
 
-右栏预览/帮助保留全宽抽屉（表格/PDF 需要空间），在两个面板工具栏行首
-各放一个返回按钮（预览页位于页码控件左侧）；内联时其 `min-sidebar-width`
-按含窗口按钮/返回按钮的实测最小宽兜底，不会被 fraction 压窄裁切。
+右栏预览保留全宽抽屉（PDF 需要空间），在面板工具栏行首放一个返回按钮
+（位于页码控件左侧）；内联时其 `min-sidebar-width` 按含窗口按钮/返回
+按钮的实测最小宽兜底，不会被 fraction 压窄裁切。帮助已移出右栏（独立
+资料窗口，见 help_window），因此这里只校验预览一条路径。
 
 窄窗下两个标题栏侧栏开关还必须是单击动作：折叠时按钮恒为未按下，
 点击开/关覆盖抽屉，不把「抽屉展开」表达成 toggle 的持久按下态。
-右侧折叠是全局窄窗：进入时快照宽窗预览/帮助显隐，期间的预览/帮助变化
+右侧折叠是全局窄窗：进入时快照宽窗预览显隐，期间的预览变化
 不写 window_state，展开后按快照恢复（PDF 优先让位给编辑器）。
 
 左侧栏不参与快照：它的开/关就是普通开关状态。折叠只把内联换成覆盖，
@@ -139,20 +140,18 @@ class TestNarrowDrawerExits(unittest.TestCase):
         # 左侧动态让位同样留死区。
         self.assertIn('probe_width', source)
 
-    def test_preview_and_help_get_leading_back_buttons(self):
-        '''右栏保留全宽抽屉，两个面板都在工具栏最左端退出。'''
+    def test_preview_gets_leading_back_button(self):
+        '''右栏保留全宽抽屉，预览面板在工具栏最左端退出。'''
         source = WORKSPACE_VIEW.read_text(encoding='utf-8')
         self.assertIn(
             'self.preview_panel.toolbar.prepend(self.preview_back_button)',
             source)
-        self.assertIn(
-            'self.help_panel.toolbar.prepend(self.help_back_button)',
-            source)
+        # 帮助不再是右栏的一页，右栏里不应再出现第二个返回按钮。
+        self.assertNotIn('help_back_button', source)
         controller = WORKSPACE_CONTROLLER.read_text(encoding='utf-8')
         self.assertIn(
             "self.main_window.preview_back_button.connect('clicked'", controller)
-        self.assertIn(
-            "self.main_window.help_back_button.connect('clicked'", controller)
+        self.assertNotIn('help_back_button', controller)
 
     def test_window_has_min_width_floor(self):
         '''整窗有最小总宽度，折叠成单栏后编辑器不会被压到裁切。'''
@@ -164,7 +163,7 @@ class TestNarrowDrawerExits(unittest.TestCase):
         '''窄窗侧栏按钮是单击动作：开/关抽屉用抽屉显隐判断，按钮不保留按下。'''
         controller = WORKSPACE_CONTROLLER.read_text(encoding='utf-8')
         self.assertIn('def _toggle_narrow_sidebar(', controller)
-        self.assertIn('def _toggle_narrow_preview_help(', controller)
+        self.assertIn('def _toggle_narrow_preview(', controller)
         self.assertIn('def _reset_toggle_active(', controller)
         # 只按 split 的真实显隐判断，不能被强制熄灭的按钮状态带偏。
         self.assertIn('if split.get_collapsed():', controller)
@@ -188,10 +187,11 @@ class TestNarrowDrawerExits(unittest.TestCase):
         accels = SHORTCUT_ACCELS.read_text(encoding='utf-8')
         self.assertGreaterEqual(accels.count('split.get_collapsed():'), 2)
 
-        # Help 菜单 / F1 同样不能借 toggle 状态推断。
+        # Help 不再借分栏状态推断：F1 / 菜单项直接开独立资料窗口，与
+        # 抽屉是否展开无关，也不该再走「预览还是帮助」的二选一入口。
         actions = WORKSPACE_ACTIONS.read_text(encoding='utf-8')
-        self.assertIn('split.get_collapsed():', actions)
-        self.assertIn('animation_prefs.set_show_sidebar(split, True)', actions)
+        self.assertIn('self.workspace.open_help_window()', actions)
+        self.assertNotIn('set_show_preview_or_help', actions)
 
     def test_left_drawer_stays_open_when_collapsing(self):
         '''宽窗开着的左侧栏变窄折叠时继续以覆盖抽屉显示，不先收起。'''
@@ -215,9 +215,9 @@ class TestNarrowDrawerExits(unittest.TestCase):
         self.assertIn('if not split.get_collapsed():', block)
         self.assertIn('self.workspace.set_show_sidebar(split.get_show_sidebar())',
                       block)
-        # 左侧不再按快照恢复：快照只保留右侧预览/帮助两项。
+        # 左侧不再按快照恢复：快照只保留右侧预览一项。
         self.assertNotIn('left_keeps_open', presenter)
-        self.assertIn('_pre_narrow_state = (bool(self.workspace.show_preview)',
+        self.assertIn('self._pre_narrow_state = bool(self.workspace.show_preview)',
                       presenter)
 
     def test_narrow_drawer_state_does_not_leak_into_wide_layout(self):
@@ -253,11 +253,14 @@ class TestNarrowDrawerExits(unittest.TestCase):
             encoding='utf-8')
         self.assertIn('def set_pane_state_transient(', workspace)
         self.assertIn('def _persist_pane_state(', workspace)
-        # 左右两侧分别冻结：窄窗期间只冻结预览/帮助一侧。
+        # 左右两侧分别冻结：窄窗期间只冻结预览一侧。
         self.assertIn("'sidebar': False, 'preview': False", workspace)
         self.assertIn('side in self._pane_state_transient', workspace)
-        self.assertIn("'preview' if item in ('show_preview', 'show_help')", workspace)
-        for item in ('show_preview', 'show_help', 'show_symbols',
+        self.assertIn("side = 'preview' if item == 'show_preview' else 'sidebar'",
+                      workspace)
+        # show_help 已随帮助窗口一起离开分栏体系：不再有持久化键。
+        self.assertNotIn('show_help', workspace)
+        for item in ('show_preview', 'show_symbols',
                      'show_document_structure', 'show_ai_agent', 'show_git',
                      'sidebar_page'):
             self.assertIn("_persist_pane_state('%s'" % item, workspace)
@@ -287,7 +290,6 @@ class TestLeftDrawerStateMachine(unittest.TestCase):
             self.show_ai_agent = False
             self.show_git = False
             self.show_preview = True
-            self.show_help = False
             self.sidebar_calls = []
             self._document = type(
                 'DocumentStub', (), {'is_buildable_document': lambda self: True})()
@@ -325,7 +327,7 @@ class TestLeftDrawerStateMachine(unittest.TestCase):
         presenter.workspace = self.workspace
         presenter._pre_narrow_state = None
         presenter._restoring_pane_state = False
-        presenter.update_preview_help_visibility = lambda *args, **kwargs: None
+        presenter.update_preview_visibility = lambda *args, **kwargs: None
         split.connect('notify::show-sidebar', presenter._on_sidebar_shown_changed)
         self.presenter = presenter
 

@@ -108,7 +108,8 @@ class HelpPanelController(object):
                 # 无 WebKit 时 'content' 页只是状态页，退出搜索后留在搜索页
                 # 不如保持搜索结果可见（用户可能还想看结果）。
                 pass
-            self.help_panel.workspace.presenter.focus_active_document()
+            # 焦点交还帮助页本身，不要在帮助窗口里把焦点扔回主窗口编辑器
+            # （那会让用户下一次击键突然写进 .tex）。
 
     def open_search(self):
         '''打开帮助搜索页并聚焦搜索输入框。

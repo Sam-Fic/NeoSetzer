@@ -88,7 +88,11 @@ class HelpPanel(Observable):
         Observable.__init__(self)
 
         self.workspace = workspace
-        self.view = ServiceLocator.get_main_window().help_panel
+        # 视图由 HelpWindow 持有并在首次打开时创建：帮助是独立参考资料窗口，
+        # 不给主窗口预建 WebView（那是启动期的无谓开销，也可能让从未用过
+        # 帮助的用户白白付出一次 WebKit 进程初始化）。attach_view() 之前
+        # 本模块只有纯模型状态，update_colors 等视图相关方法自动跳过。
+        self.view = None
 
         self.path = 'file://' + os.path.join(ServiceLocator.get_resources_path(), 'help')
         self.home_uri = self.path + '/latex2e_0.html'
@@ -114,8 +118,8 @@ class HelpPanel(Observable):
         self.search_results = self.search_results_blank
         self.query = ''
 
-        self.controller = help_panel_controller.HelpPanelController(self, self.view)
-        self.presenter = help_panel_presenter.HelpPanelPresenter(self, self.view)
+        self.controller = None
+        self.presenter = None
 
         self.add_change_code('search_query_changed')
 
@@ -128,6 +132,20 @@ class HelpPanel(Observable):
         # 帮助页是 WebKit 渲染，不吃 GtkSettings:gtk-xft-dpi（那是 GTK 自己的
         # Pango 通路），所以应用缩放必须显式乘进注入的样式表并重注册。
         UIZoomManager.add_observer(self._on_app_zoom_changed)
+        self.update_colors()
+
+    def attach_view(self, view):
+        '''把 HelpWindow 里的帮助视图接上模型（首次打开窗口时调用一次）。
+
+        模型先于视图存在：搜索索引、历史与配色都在窗口打开前就可能被访问
+        （命令面板的帮助结果、主题切换的重着色），所以 controller /
+        presenter 只能在拿到视图时构造。重复 attach 同一视图是幂等的。
+        '''
+        if self.view is view and self.controller is not None:
+            return
+        self.view = view
+        self.controller = help_panel_controller.HelpPanelController(self, view)
+        self.presenter = help_panel_presenter.HelpPanelPresenter(self, view)
         self.update_colors()
 
     def _on_app_zoom_changed(self, zoom_level=None):
@@ -172,32 +190,54 @@ class HelpPanel(Observable):
 
         self.add_change_code('uri_changed', self.current_uri)
 
+    def search_pages(self, query, limit=8):
+        '''检索手册页面，返回 ``[[uri_ending, title, section], ...]``。
+
+        帮助窗口的搜索页与命令面板共用一个结果源：命令面板输入 ``tabular``
+        也应当能直接跳到手册那一页，而不是让用户先开窗口再搜一次。模糊匹配
+        逻辑在 helpers/help_search（trigram 逐词 Jaccard），索引仍然只在首次
+        使用时加载——从未搜过帮助的会话不为命令面板多付一次反序列化。
+
+        空查询、索引缺失或损坏时返回空列表（调用方自行处理"无结果"）。
+        '''
+        if not query.strip():
+            return []
+        index = self._ensure_search_index()
+        if not index or self._trigram_index is None:
+            return []
+        results = []
+        for idx in fuzzy_search(query, index, self._trigram_index, limit=limit):
+            item = index[idx]
+            results.append([item[1], item[2], item[3]])
+        return results
+
     def set_search_query(self, query):
         self.query = query
         if query == '':
             self.search_results = self.search_results_blank
         else:
-            words = query.split()
             # 预小写化查询词：高亮与模糊搜索都用小写比较。
-            words_lower = [w.lower() for w in words]
+            words_lower = [w.lower() for w in query.split()]
             self.search_results = list()
-            index = self._ensure_search_index()
             # 模糊搜索逻辑见 setzer.helpers.help_search：trigram 逐词 Jaccard，
-            # 全词精确子串命中优先 → 部分命中 → 纯模糊相似度，至多 8 项。
-            ranked_idxs = fuzzy_search(query, index, self._trigram_index)
-            for idx in ranked_idxs:
-                item = index[idx]
+            # 全词精确子串命中优先 → 部分命中 → 纯模糊相似度，至多 8 项
+            # （search_pages 的默认 limit，与 UI 显示上限一致）。
+            for uri_ending, title, section in self.search_pages(query):
                 # 高亮用查询词子串：模糊匹配项可能不含完整查询词，
                 # 此时 highlight_words 不会插入 <b> 标记，结果仅显示原文（可接受）。
-                headline = highlight_words(item[2], words_lower, unescape_html=True)
-                location = highlight_words(item[3], words_lower, unescape_html=True)
-                self.search_results.append([item[1], headline, location])
+                self.search_results.append([
+                    uri_ending,
+                    highlight_words(title, words_lower, unescape_html=True),
+                    highlight_words(section, words_lower, unescape_html=True),
+                ])
         self.add_change_code('search_query_changed')
 
     def update_colors(self):
         # 无 WebKit 时跳过样式注入：WebView 不存在，CSS 无注入目标。
+        # 窗口尚未打开（view 为 None）同理：没有任何可着色的 WebView，
+        # 打开时 attach_view() 会补一次。
         # view.user_content_manager 在无 WebKit 时为 None（见 viewgtk.py）。
-        if not HAS_WEBKIT:
+        if not HAS_WEBKIT or self.view is None:
             return
 
         # 单次 safe_substitute 替换全部颜色变量，替代原 5 次链式 str.replace。

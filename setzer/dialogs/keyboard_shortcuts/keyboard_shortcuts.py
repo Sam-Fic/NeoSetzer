@@ -60,7 +60,7 @@ class KeyboardShortcutsDialog(object):
         section['items'].append({'title': _('Save the document with a new filename'), 'shortcut': shortcuts.get('save_as', '<ctrl><shift>S')})
         section['items'].append({'title': _('Close the current document'), 'shortcut': shortcuts.get('close_document', '<ctrl>W')})
         section['items'].append({'title': _('Close all open documents'), 'shortcut': shortcuts.get('close_all_documents', '<ctrl><shift>W')})
-        section['items'].append({'title': _('Restore a previously saved session'), 'shortcut': shortcuts.get('restore_session', '<ctrl><shift>J')})
+        section['items'].append({'title': _('Open a saved workspace'), 'shortcut': shortcuts.get('restore_session', '<ctrl><shift>J')})
         # 重开最近关闭的文档：现为可配置项（默认 Ctrl+Shift+T，浏览器惯例），
         # 从设置读取以反映用户改键；与 show_open_docs (Ctrl+T) 仅差一个 Shift。
         section['items'].append({'title': _('Reopen the last closed document'), 'shortcut': shortcuts.get('reopen_last_closed_document', '<ctrl><shift>T')})
@@ -83,7 +83,8 @@ class KeyboardShortcutsDialog(object):
         about_shortcut = shortcuts.get('show_about_dialog')
         if about_shortcut:
             section['items'].append({'title': _('Show the about dialog'), 'shortcut': about_shortcut})
-        section['items'].append({'title': _('Show help panel'), 'shortcut': shortcuts.get('help', 'F1')})
+        section['items'].append({'title': _('Open the LaTeX reference manual'), 'shortcut': shortcuts.get('help', 'F1')})
+        section['items'].append({'title': _('Show the manual page for the command at the cursor'), 'shortcut': shortcuts.get('command_help', '<Shift>F1')})
         section['items'].append({'title': _('Toggle fullscreen'), 'shortcut': shortcuts.get('fullscreen', 'F11')})
         section['items'].append({'title': _('Toggle left sidebar'), 'shortcut': shortcuts.get('sidebar_left', 'F9')})
         section['items'].append({'title': _('Toggle right sidebar'), 'shortcut': shortcuts.get('sidebar_right', '<Shift>F9')})

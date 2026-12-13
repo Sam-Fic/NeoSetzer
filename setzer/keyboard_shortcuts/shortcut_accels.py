@@ -83,7 +83,8 @@ SETTINGS_KEY_TO_ACTION = {
     'find_and_replace': 'win.start-search-and-replace',
     'find_next': 'win.find-next',
     'find_previous': 'win.find-previous',
-    'help': 'win.show-help-panel',
+    'help': 'win.show-help',
+    'command_help': 'win.command-help',
     'sidebar_left': 'win.toggle-left-sidebar',
     'sidebar_right': 'win.toggle-right-sidebar',
     'document_structure': 'win.show-document-structure',
@@ -275,7 +276,7 @@ class ShortcutAccels(object):
         self.workspace.set_show_build_log(not self.workspace.get_show_build_log())
 
     def toggle_preview(self, action, parameter):
-        toggle = self.main_window.headerbar.preview_help_toggle
+        toggle = self.main_window.headerbar.preview_toggle
         if toggle.get_sensitive():
             toggle.set_active(not toggle.get_active())
 
@@ -330,12 +331,12 @@ class ShortcutAccels(object):
         toggle.set_active(not toggle.get_active())
 
     def toggle_right_sidebar(self, action, parameter):
-        '''Shift+F9：右侧栏（PDF 预览 / 帮助）整体开关。
+        '''Shift+F9：右侧栏（PDF 预览）整体开关。
 
-        必须翻转 headerbar 的合并 toggle，复用 workspace_controller 的
-        “记住上次显示的是预览还是帮助”逻辑；不要直接改 show_preview/show_help。
+        必须翻转 headerbar 的 toggle，走 workspace_controller 的统一开关
+        路径；不要直接改 show_preview。
         '''
-        toggle = self.main_window.headerbar.preview_help_toggle
+        toggle = self.main_window.headerbar.preview_toggle
         if not toggle.get_sensitive():
             return
         toggle.set_active(not toggle.get_active())
