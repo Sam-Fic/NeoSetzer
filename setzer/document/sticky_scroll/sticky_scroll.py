@@ -73,6 +73,9 @@ class StickyScroll(Observable):
         self.drawing_area.set_halign(Gtk.Align.FILL)
         self.drawing_area.set_vexpand(False)
         self.drawing_area.add_css_class('sticky-scroll')
+        # GTK4 的 CSS 不支持 cursor 属性（写了会报 "No property named cursor"），
+        # 指针光标只能在代码里设。标题条可点击跳转，给出可点反馈。
+        self.drawing_area.set_cursor_from_name('pointer')
         self.drawing_area.set_visible(self.visible)
         self.view.overlay.add_overlay(self.drawing_area)
 
