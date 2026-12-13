@@ -101,6 +101,7 @@ class TestWelcomeScreenActions(unittest.TestCase):
         self.assertEqual(actions, {
             'win.new-typst-document',
             'win.new-bibtex-document',
+            'win.new-from-file-template',
             'win.new-from-document-wizard',
             'win.create-example-project',
             'win.open-folder-dialog',

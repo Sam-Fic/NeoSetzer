@@ -29,6 +29,7 @@ from setzer.dialogs.dialog_locator import DialogLocator
 from setzer.app.ui_zoom import UIZoomManager
 from setzer.popovers.popover_manager import PopoverManager
 from setzer.settings.document_settings import DocumentSettings
+from setzer.document.command_peek import command_peek
 from setzer.document.bibtex.text_utils import (
     latex_to_unicode,
     protect_cases,
@@ -37,10 +38,12 @@ from setzer.document.bibtex.text_utils import (
 from setzer.dialogs.document_wizard.file_templates import (
     FileTemplateError,
     copy_file_template,
+    get_templates_directory,
     list_file_templates,
+    save_file_template,
 )
 from setzer.example_project.opener import ExampleProjectOpener
-from setzer.helpers import a11y, animation_prefs, toast, uri_launcher, viewer_protocol
+from setzer.helpers import a11y, toast, uri_launcher, viewer_protocol
 from setzer.helpers.folder_project import find_main_documents
 
 
@@ -52,6 +55,8 @@ class Actions(object):
         self.settings = ServiceLocator.get_settings()
 
         self.actions = dict()
+        # 光标处命令速查的 popover 宿主（懒创建：从不速查的会话零开销）。
+        self._command_peek = None
         # 最近关闭的已保存文档 filename 栈，供 Ctrl+Shift+T 重开（仅保留最多 5 个）。
         self._closed_document_stack = []
         # idle 去抖 id：update_actions 被多路信号频繁触发（modified_changed、
@@ -63,6 +68,7 @@ class Actions(object):
         self.add_action('new-typst-document', self.new_typst_document)
         self.add_action('new-bibtex-document', self.new_bibtex_document)
         self.add_action('new-from-file-template', self.new_from_file_template)
+        self.add_action('save-document-as-template', self.save_document_as_template)
         self.add_action('new-from-document-wizard', self.new_from_document_wizard)
         self.add_action('create-example-project', self.create_example_project)
         self.add_action('open-document-dialog', self.open_document_dialog)
@@ -93,6 +99,10 @@ class Actions(object):
         self.add_action('save-as', self.save_as)
         self.add_action('save-all', self.save_all)
         self.add_action('save-session', self.save_session)
+        # 打开工作区（.stzs）。内部名沿用 restore-session：快捷键设置键
+        # restore_session（Ctrl+Shift+J）与用户已保存的配置都绑在这个名字上，
+        # 改名要连设置一起迁移；用户可见文案已是「Open Workspace」。
+        self.add_action('restore-session', self.open_workspace)
         self.add_action('export-pdf-as', self.export_pdf_as)
         self.add_action('export-project-package', self.export_project_package)
         self.add_action('print', self.print_document)
@@ -280,9 +290,11 @@ class Actions(object):
         self.add_action('show-about-dialog', self.show_about_dialog)
         self.add_action('check-for-updates', self.check_for_updates)
         self.add_action('show-context-menu', self.show_context_menu)
-        # Help 侧栏开关（汉堡菜单 Help 项入口）；F1 走 application accel
-        # 直接激活本动作（win.show-help-panel），行为与旧控制器一致。
-        self.add_action('show-help-panel', self.show_help_panel)
+        # 打开帮助窗口（汉堡菜单 Help 项与 F1 共用）：帮助是独立参考资料
+        # 窗口，与右栏预览无任何关系，所以这里不再有任何"侧栏"语义。
+        self.add_action('show-help', self.show_help)
+        # 光标处速查（Shift+F1）：不打开窗口，在编辑器原地弹一个 popover。
+        self.add_action('command-help', self.show_command_help)
         # toggle-fullscreen 使用 PropertyAction 绑定 MainWindow.fullscreened 属性，
         # 无需手工 set_state / 回调——GTK 自动翻转布尔属性并同步 UI。
         fullscreen_action = Gio.PropertyAction.new('toggle-fullscreen', self.main_window, 'fullscreened')
@@ -456,12 +468,12 @@ class Actions(object):
         latex_target = self.workspace.get_root_or_active_latex_document()
         self.actions['show-preamble-assistant'].set_enabled(
             latex_target is not None and latex_target.get_filename() is not None)
-        # Help 面板挂在文档列的 preview_help_stack 里，欢迎页根本没有这个容器；
-        # show_help_panel() 的实际闸门是 headerbar.preview_help_toggle 的
-        # sensitive（只在有 root/active LaTeX 文档时显示并置为可点）。不跟随
-        # 该条件的话，欢迎页（以及纯 BibTeX / Typst 会话）的「帮助」与 F1
-        # 都是可点却静默 return 的死项。
-        self.actions['show-help-panel'].set_enabled(latex_target is not None)
+        # 帮助不需要任何文档前提：LaTeX 手册是全局参考资料，欢迎页、
+        # 纯 BibTeX / Typst 会话里都该能用。动作常驻启用。
+        self.actions['show-help'].set_enabled(True)
+        # 光标处速查需要一份 LaTeX 源码视图才有「光标处的命令」可言。
+        # （Typst 也有自己的手册，但索引是 LaTeX2e 的，查了只会给错页。）
+        self.actions['command-help'].set_enabled(document_active_is_latex)
         self.actions['add-remove-packages-dialog'].set_enabled(document_active_is_latex)
         self.actions['insert-snippet-dialog'].set_enabled(document_active_is_latex)
         self.actions['insert-table-dialog'].set_enabled(document_active_is_latex)
@@ -483,6 +495,7 @@ class Actions(object):
         self.actions['insert-after-packages'].set_enabled(document_active_is_latex)
         self.actions['add-packages'].set_enabled(document_active_is_latex)
         self.actions['show-document-wizard'].set_enabled(document_active_is_latex)
+        self.actions['save-document-as-template'].set_enabled(document_active_is_latex)
         self.actions['include-bibtex-file'].set_enabled(document_active_is_latex)
         self.actions['manage-bibliography'].set_enabled(document_active_is_latex or document_active_is_bibtex)
         self.actions['include-latex-file'].set_enabled(document_active_is_latex)
@@ -616,10 +629,10 @@ Start writing here.
 
     def new_from_file_template(self, action=None, parameter=None):
         '''Create and open a new document from one top-level user .tex template.'''
-        templates = list_file_templates(self._get_templates_directory())
+        templates_directory = get_templates_directory()
+        templates = list_file_templates(templates_directory)
         if not templates:
-            self._show_file_template_toast(
-                _('No .tex files were found in your Templates folder'))
+            self._show_empty_template_library_dialog(templates_directory)
             return
 
         selector = Gtk.DropDown.new_from_strings(
@@ -627,7 +640,7 @@ Start writing here.
         selector.set_hexpand(True)
         dialog = Adw.AlertDialog(
             heading=_('Create Document From Template'),
-            body=_('Choose a LaTeX template, then choose where to create its new copy'))
+            body=_('Pick a template from your Templates folder, then choose where to save the new copy'))
         dialog.set_extra_child(selector)
         dialog.add_response('cancel', _('Cancel'))
         dialog.add_response('choose', _('Choose Location'))
@@ -646,12 +659,33 @@ Start writing here.
         dialog.connect('response', on_response)
         dialog.present(self.main_window)
 
-    def _get_templates_directory(self):
-        '''Return the user's XDG Templates folder, with ~/Templates as fallback.'''
-        directory = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_TEMPLATES)
-        if directory:
-            return directory
-        return os.path.join(os.path.expanduser('~'), 'Templates')
+    def _show_empty_template_library_dialog(self, templates_directory):
+        '''Explain where templates live instead of dead-ending on a toast.'''
+        try:
+            os.makedirs(templates_directory, exist_ok=True)
+        except OSError:
+            # 建不出目录（权限/只读挂载）也不该炸：后面的「打开模板目录」
+            # 入口照样能用，用户自己放 .tex 进去即可。
+            pass
+        dialog = Adw.AlertDialog(
+            heading=_('No Templates Yet'),
+            body=_(
+                'Templates are ordinary LaTeX files in “{}”. Add a .tex file '
+                'there — or save one from this app — and it will show up here.'
+            ).format(templates_directory))
+        dialog.add_response('close', _('Close'))
+        dialog.add_response('open', _('Open Templates Folder'))
+        dialog.set_default_response('open')
+        dialog.set_response_appearance('open', Adw.ResponseAppearance.SUGGESTED)
+        dialog.set_close_response('close')
+
+        def on_response(alert, response):
+            if response == 'open':
+                uri_launcher.open_uri(
+                    GLib.filename_to_uri(templates_directory), self.main_window)
+
+        dialog.connect('response', on_response)
+        dialog.present(self.main_window)
 
     def _choose_file_template_destination(self, source_path):
         dialog = Gtk.FileDialog()
@@ -692,6 +726,42 @@ Start writing here.
         toast = Adw.Toast.new(message)
         toast.set_timeout(5)
         self.main_window.toast_overlay.add_toast(toast)
+
+    def save_document_as_template(self, action=None, parameter=None):
+        '''Write the active LaTeX document's source into the Templates folder.'''
+        document = self.workspace.get_active_document()
+        if document is None or not document.is_latex_document():
+            return
+        source = document.get_all_text()
+        templates_directory = get_templates_directory()
+        dialog = Adw.AlertDialog(
+            heading=_('Save as Template'),
+            body=_('The active document is saved as a .tex file in your Templates folder'))
+        entry = Gtk.Entry()
+        entry.set_hexpand(True)
+        entry.set_text(document.get_displayname())
+        entry.select_region(0, -1)
+        dialog.set_extra_child(entry)
+        dialog.add_response('cancel', _('Cancel'))
+        dialog.add_response('save', _('Save'))
+        dialog.set_default_response('save')
+        dialog.set_response_appearance('save', Adw.ResponseAppearance.SUGGESTED)
+        dialog.set_close_response('cancel')
+
+        def on_response(alert, response):
+            if response != 'save':
+                return
+            try:
+                path = save_file_template(
+                    templates_directory, entry.get_text(), source)
+            except FileTemplateError as error:
+                self._show_file_template_toast(str(error))
+                return
+            self._show_file_template_toast(
+                _('Template saved to {}').format(path))
+
+        dialog.connect('response', on_response)
+        dialog.present(self.main_window)
 
     def new_bibtex_document(self, action=None, parameter=None):
         main_window = ServiceLocator.get_main_window()
@@ -1027,7 +1097,7 @@ Start writing here.
         if self.workspace.preview_popped_out and self.workspace.pdf_preview_window is not None:
             self.workspace.pdf_preview_window.present()
         else:
-            self.workspace.set_show_preview_or_help(True, False)
+            self.workspace.set_show_preview(True)
             presenter = getattr(self.workspace.preview_panel, 'preview_panel_presenter', None)
             if presenter is not None and presenter.get_mode() != 'pdf':
                 presenter.set_mode('pdf')
@@ -1124,6 +1194,84 @@ Start writing here.
             self.workspace.get_unsaved_documents(),
             on_finished=lambda success: self._restore_after_save_all(
                 active_document))
+
+    def open_workspace(self, action=None, parameter=None):
+        '''打开保存过的工作区（.stzs）。
+
+        工作区文件就是普通文件类型：入口只有文件选择器、双击与命令面板，
+        应用内不维护自己的最近列表（GTK 文件选择器的「最近」由
+        workspace 登记到 Gtk.RecentManager，见 workspace._remember_workspace_file）。
+        '''
+        DialogLocator.get_dialog('open_session').run(
+            self._on_workspace_file_selected)
+
+    def _on_workspace_file_selected(self, filename):
+        if filename is None:
+            return
+        unsaved_documents = self.workspace.get_unsaved_documents()
+        if len(unsaved_documents) > 0:
+            self.workspace.set_active_document(unsaved_documents[0])
+            dialog = DialogLocator.get_dialog('close_confirmation')
+            # 传 'documents' 字段：≥2 个未保存文档时弹批量对话框（多文档路径用批量）。
+            dialog.run({
+                'unsaved_document': unsaved_documents[0],
+                'documents': unsaved_documents,
+                'workspace_filename': filename,
+            }, self._on_workspace_close_confirmation)
+            return
+        self._load_workspace(filename)
+
+    def _load_workspace(self, filename):
+        '''显示 spinner 并延迟约一帧（16ms）执行重活，让 spinner 先画出来。'''
+        main_window = self.main_window
+        if main_window is not None and hasattr(main_window, 'show_loading_spinner'):
+            main_window.show_loading_spinner()
+            GLib.timeout_add(16, self._do_load_workspace, filename)
+        else:
+            self._do_load_workspace(filename)
+
+    def _do_load_workspace(self, filename):
+        '''timeout 回调：spinner 渲染后加载工作区并清掉旧文档。
+
+        先加载、成功才关旧文档：坏文件不该让旧文档一起消失。加载失败
+        （load 内部已弹 toast）则回滚加载过程中可能已部分添加的文档。
+        '''
+        old_documents = set(self.workspace.get_all_documents())
+        if self.workspace.load_documents_from_session_file(filename):
+            for document in old_documents:
+                self.workspace.remove_document(document, confirmed=True)
+        else:
+            for document in set(self.workspace.get_all_documents()) - old_documents:
+                self.workspace.remove_document(document, confirmed=True)
+            # 加载失败：未触发 set_active_document，显式 hide 兜底。
+            main_window = self.main_window
+            if main_window is not None and hasattr(main_window, 'hide_loading_spinner'):
+                main_window.hide_loading_spinner()
+        return False
+
+    def _on_workspace_close_confirmation(self, parameters):
+        document = parameters['unsaved_document']
+        unsaved_documents = parameters['documents']
+        filename = parameters['workspace_filename']
+        response = parameters['response']
+
+        if response == 0:  # discard (单)：移除当前，继续打开工作区
+            self.workspace.remove_document(document, confirmed=True)
+            self._on_workspace_file_selected(filename)
+        elif response == 4:  # discard_all (批量)
+            for d in list(unsaved_documents):
+                self.workspace.remove_document(d, confirmed=True)
+            self._on_workspace_file_selected(filename)
+        elif response == 2:  # save (单)
+            self._save_before_open_workspace([document], filename)
+        elif response == 3:  # save_all (批量)
+            self._save_before_open_workspace(unsaved_documents, filename)
+
+    def _save_before_open_workspace(self, documents, filename):
+        def _on_saved(success):
+            if success:
+                self._on_workspace_file_selected(filename)
+        self._save_documents_sequentially(documents, _on_saved)
 
     def _restore_after_save_all(self, active_document):
         if active_document in self.workspace.open_documents:
@@ -2338,14 +2486,8 @@ Start writing here.
         document.source_buffer.end_user_action()
 
     def start_search(self, action=None, parameter=None):
-        # 当帮助面板获得键盘焦点时，Ctrl+F 应打开帮助搜索并聚焦输入框，
-        # 而不是启动编辑器查找栏（编辑器查找栏的 Ctrl+F 仅在文档中生效）。
-        help_view = self.main_window.help_panel
-        focused_widget = self.main_window.get_focus()
-        if help_view is not None and focused_widget is not None and help_view.is_ancestor(focused_widget):
-            self.workspace.help_panel.controller.open_search()
-            return
-
+        # 帮助窗口里的 Ctrl+F 由该窗口自己的快捷键控制器处理（application
+        # accel 不会进入独立顶层窗口）。这里只处理编辑器查找。
         if self.workspace.get_active_document() == None: return
 
         self.workspace.get_active_document().search.set_mode_search(
@@ -2624,9 +2766,8 @@ Start writing here.
                 preview_was_visible = bool(get_show_sidebar())
             else:
                 preview_was_visible = bool(
-                    getattr(workspace, 'show_preview', False)
-                    and not getattr(workspace, 'show_help', False))
-            workspace.set_show_preview_or_help(True, False)
+                    getattr(workspace, 'show_preview', False))
+            workspace.set_show_preview(True)
         if preview_was_visible:
             presenter.toggle_mode()
         else:
@@ -2650,7 +2791,7 @@ Start writing here.
             return
         workspace = self.workspace
         if workspace is not None:
-            workspace.set_show_preview_or_help(True, False)
+            workspace.set_show_preview(True)
         presenter.set_mode('pdf' if presenter.get_mode() == 'diff' else 'diff')
 
     def toggle_preview_presentation(self, action=None, parameter=None):
@@ -2851,30 +2992,25 @@ Start writing here.
         if checker is not None:
             checker.check(manual=True)
 
-    def show_help_panel(self, action=None, parameter=None):
-        '''切换 Help 侧栏（汉堡菜单 Help 项与 F1 共用本实现——F1 是
-        win.show-help-panel 的 application accel），包括「当前显示预览时
-        按 F1 切到 Help」的分支。'''
-        toggle = self.main_window.headerbar.preview_help_toggle
-        if not toggle.get_sensitive():
-            return
-        split = self.main_window.preview_split
-        if split.get_collapsed():
-            # 窄窗抽屉按钮不保留按下态（恒为未按下），不能按 toggle 状态
-            # 推断开关：Help 抽屉已开则收起，否则切到 Help 并展开。
-            if split.get_show_sidebar() and self.workspace.show_help:
-                self.workspace.controller.hide_preview_help()
-            else:
-                self.workspace.set_show_preview_or_help(False, True)
-                animation_prefs.set_show_sidebar(split, True)
-            return
-        if not toggle.get_active():
-            toggle.set_active(True)
-            self.workspace.set_show_preview_or_help(False, True)
-        elif self.workspace.show_help:
-            toggle.set_active(False)
-        else:
-            self.workspace.set_show_preview_or_help(False, True)
+    def show_help(self, action=None, parameter=None):
+        '''打开/聚焦帮助窗口（汉堡菜单 Help 项与 F1 共用）。
+
+        帮助是独立参考资料窗口：不占用右栏、不受"当前有没有 LaTeX 文档"
+        限制。窗口已打开时只 present，不做开关翻转——F1 重复按不该把
+        手册藏起来。
+        '''
+        self.workspace.open_help_window()
+
+    def show_command_help(self, action=None, parameter=None):
+        '''Shift+F1：在光标处速查当前 LaTeX 命令。
+
+        与 show_help 的区别是「不离开编辑器」：不打开窗口、不打乱预览，
+        只弹一个 popover；再按一次收起（这是瞬态速查，不是资料窗口，
+        开关语义成立）。无命令命中时给一条 toast，而不是弹一个空框。
+        '''
+        if self._command_peek is None:
+            self._command_peek = command_peek.CommandPeek(self.workspace)
+        self._command_peek.toggle()
 
     def show_context_menu(self, action=None, parameter=''):
         '''F8 次级菜单：在打开/关闭之间切换。
