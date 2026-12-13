@@ -46,9 +46,7 @@ class TodosSection(object):
         document = todo[2]
         line_number = document.source_buffer.get_iter_at_offset(todo[1]).get_line()
         self.data_provider.workspace.set_active_document(document)
-        document.place_cursor(line_number)
-        document.scroll_cursor_with_context()
-        self.data_provider.workspace.active_document.view.source_view.grab_focus()
+        document.reveal_line(line_number, mode='context', grab_focus=True)
 
     def copy_todo(self, todo):
         if todo is None:

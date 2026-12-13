@@ -364,6 +364,9 @@ class AiPage(object):
         self.workspace.set_active_document(document)
 
         def scroll():
+            # 批注区间若落在折叠区内不可见，先展开再落光标与滚动（保留下方
+            # 自定义的 0.1 对齐，不套 reveal_line 以免改滚动语义）。
+            document.unfold_for_reveal(iters[0].get_line(), iters[-1].get_line())
             document.source_buffer.place_cursor(iters[0])
             view = document.view.source_view
             view.scroll_to_iter(iters[0], 0.1, False, 0.0, 0.0)

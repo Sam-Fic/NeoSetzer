@@ -399,7 +399,10 @@ class Workspace(Observable):
             build_system = getattr(document, 'build_system', None)
             if build_system is not None:
                 build_system.set_synctex_position(document, position)
-            document.scroll_cursor_to_center()
+            # 光标已由 set_synctex_position 按块吸附 + 词级精修落好，这里只做
+            # 「展开该行的折叠 + 居中」；漏斗必须在块吸附之后，否则展开的是
+            # synctex 报的原始边界行而非真正落点行。
+            document.reveal_cursor(mode='center')
             return
         if target is not None and os.path.isfile(target):
             # synctex 指哪打哪：显式 root / magic root / 无 root 一视同仁。
@@ -421,7 +424,7 @@ class Workspace(Observable):
                 build_system = getattr(target_document, 'build_system', None)
                 if build_system is not None:
                     build_system.set_synctex_position(target_document, position)
-                    target_document.scroll_cursor_to_center()
+                    target_document.reveal_cursor(mode='center')
 
     def allocate_annotation_number(self):
         '''工作区内单调分配 AI 批注内部创建序号；显示编号另行紧凑重排。'''

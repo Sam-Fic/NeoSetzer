@@ -166,9 +166,7 @@ class StructureSection(object):
         if document is None:
             return
         self.data_provider.workspace.set_active_document(document)
-        document.place_cursor(line_number)
-        document.scroll_cursor_to_top()
-        self.data_provider.workspace.active_document.view.source_view.grab_focus()
+        document.reveal_line(line_number, mode='top', grab_focus=True)
 
     def register_row(self, row, node):
         '''以 (文档, 稳定偏移) 为键登记行。

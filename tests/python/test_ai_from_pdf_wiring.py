@@ -109,6 +109,7 @@ class AiFromPdfTest(unittest.TestCase):
         self.buffer.set_text('line1\nline2\nline3\nline4\n', -1)
         self.target = SimpleNamespace(
             source_buffer=self.buffer,
+            unfold_for_reveal=mock.Mock(),
             scroll_cursor_to_center=mock.Mock())
         self.sender = mock.Mock()
         self.workspace = mock.Mock()
@@ -284,6 +285,7 @@ class AiFromPdfTest(unittest.TestCase):
         child_buffer = Gtk.TextBuffer()
         child_buffer.set_text('c1\nc2\nc3\n', -1)
         child = SimpleNamespace(source_buffer=child_buffer,
+                                unfold_for_reveal=mock.Mock(),
                                 scroll_cursor_to_center=mock.Mock(),
                                 get_filename=lambda: '/p/chapter.tex')
         self.target.get_filename = lambda: '/p/main.tex'
@@ -543,6 +545,7 @@ class SettleHarness(unittest.TestCase):
         self.target = SimpleNamespace(
             source_buffer=self.buffer,
             view=SimpleNamespace(source_view=self.source_view),
+            unfold_for_reveal=mock.Mock(),
             scroll_cursor_to_center=mock.Mock())
         self.fake = SimpleNamespace(
             ai_add_annotation=mock.Mock(),
@@ -566,6 +569,7 @@ class SettleHarness(unittest.TestCase):
         return SimpleNamespace(
             source_buffer=self.buffer,
             view=SimpleNamespace(source_view=view),
+            unfold_for_reveal=mock.Mock(),
             scroll_cursor_to_center=mock.Mock())
 
     def _start(self, target=None, deadline=None):

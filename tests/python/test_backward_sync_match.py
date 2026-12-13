@@ -408,7 +408,8 @@ def _fake_document(filename, with_build_system=True):
         document.build_system = SimpleNamespace(
             set_synctex_position=lambda target, position: events.append(
                 ('position', position['line'])))
-    document.scroll_cursor_to_center = lambda: events.append(('scroll',))
+    # 折叠感知定位漏斗：展开光标所在行后居中（见 Document.reveal_cursor）。
+    document.reveal_cursor = lambda mode='center': events.append(('scroll',))
     return document
 
 

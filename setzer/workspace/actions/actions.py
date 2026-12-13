@@ -1478,10 +1478,7 @@ Start writing here.
         line_count = buffer.get_line_count()
         if line < 1 or line > line_count: return
 
-        insert_iter = buffer.get_iter_at_line(line - 1)[1]
-        buffer.place_cursor(insert_iter)
-        document.scroll_cursor_to_center()
-        document.view.source_view.grab_focus()
+        document.reveal_line(line - 1, mode='center', grab_focus=True)
 
     def toggle_bookmark(self, action=None, parameter=None):
         """Toggle a bookmark on the current line."""
@@ -1503,8 +1500,7 @@ Start writing here.
         current_line = cursor_iter.get_line()
         next_line = document.bookmarks.get_next_bookmark_line(current_line)
         if next_line is not None:
-            buffer.place_cursor(buffer.get_iter_at_line(next_line)[1])
-            document.scroll_cursor_onscreen(margin_lines=0)
+            document.reveal_line(next_line, margin_lines=0)
 
     def previous_bookmark(self, action=None, parameter=None):
         """Navigate to the previous bookmark."""
@@ -1516,8 +1512,7 @@ Start writing here.
         current_line = cursor_iter.get_line()
         prev_line = document.bookmarks.get_previous_bookmark_line(current_line)
         if prev_line is not None:
-            buffer.place_cursor(buffer.get_iter_at_line(prev_line)[1])
-            document.scroll_cursor_onscreen()
+            document.reveal_line(prev_line)
 
     def clear_bookmarks(self, action=None, parameter=None):
         """Clear all bookmarks in the active document."""
@@ -2265,6 +2260,10 @@ Start writing here.
             # 故意传 (end, start)：光标放在选区末尾 = popover 锚点，
             # scroll_cursor_to_center 居中的才是锚点本身。传 (start, end)
             # 会居中选区起点，长选区时锚点落到视口外，settle 等不到。
+            # 映射区间若落在折叠区内不可见，先展开（select_range 之前，
+            # 否则自动滚动用的是塌缩几何）；滚动与 settle 链本身保持原样，
+            # 其"锚点矩形变化即清零稳定计数"的判据天然容忍展开引起的重排。
+            target.unfold_for_reveal(start.get_line(), end.get_line())
             buffer.select_range(end, start)
             target.scroll_cursor_to_center()
             # 等滚动/布局稳定再弹 popover：立即弹出时 buffer→widget 坐标
@@ -3041,9 +3040,7 @@ Start writing here.
         if match:
             offset = match.start()
             line = document.source_buffer.get_iter_at_offset(offset).get_line()
-            document.place_cursor(line)
-            document.scroll_cursor_with_context(context_lines=2)
-            document.view.source_view.grab_focus()
+            document.reveal_line(line, mode='context', grab_focus=True)
         else:
             # Check included documents
             workspace = self.workspace
@@ -3058,9 +3055,7 @@ Start writing here.
                     workspace.set_active_document(doc)
                     offset = match.start()
                     line = doc.source_buffer.get_iter_at_offset(offset).get_line()
-                    doc.place_cursor(line)
-                    doc.scroll_cursor_with_context(context_lines=2)
-                    doc.view.source_view.grab_focus()
+                    doc.reveal_line(line, mode='context', grab_focus=True)
                     return
 
     def copy_ref_label(self, action=None, parameter=None):

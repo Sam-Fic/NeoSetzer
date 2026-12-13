@@ -298,9 +298,10 @@ class DocumentController(object):
                                 _, partner_span = pair
                                 buffer = active_document.source_buffer
                                 partner_iter = buffer.get_iter_at_offset(partner_span[0])
-                                buffer.place_cursor(partner_iter)
-                                active_document.scroll_cursor_onscreen()
-                                active_document.view.source_view.grab_focus()
+                                active_document.reveal_line(
+                                    partner_iter.get_line(),
+                                    offset=partner_iter.get_line_offset(),
+                                    grab_focus=True)
                                 return
 
                     # 不在 ref 命令或环境命令上:执行 forward sync

@@ -69,7 +69,9 @@ class FilesSection(object):
         # document 可能为 None（文件不存在/无法打开），此时不继续操作。
         if document is None:
             return
-        document.scroll_cursor_onscreen()
+        # 该文档的光标可能停在折叠区内：直接 scroll_cursor_onscreen 只会滚到
+        # 塌缩点，文本仍旧隐藏，先展开再滚（见 Document.reveal_cursor）。
+        document.reveal_cursor(mode='onscreen')
         self.data_provider.workspace.active_document.view.source_view.grab_focus()
 
     def update_items(self, *params):

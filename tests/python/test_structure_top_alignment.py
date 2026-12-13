@@ -30,6 +30,12 @@ _SCROLL_TO_CENTER = _load_method(
 _SCROLL_WITH_CONTEXT = _load_method(
     os.path.join(REPO, 'setzer/document/document.py'),
     'Document', 'scroll_cursor_with_context')
+_UNFOLD_FOR_REVEAL = _load_method(
+    os.path.join(REPO, 'setzer/document/document.py'),
+    'Document', 'unfold_for_reveal')
+_REVEAL_LINE = _load_method(
+    os.path.join(REPO, 'setzer/document/document.py'),
+    'Document', 'reveal_line')
 _STICKY_RESERVED_HEIGHT = _load_method(
     os.path.join(REPO, 'setzer/document/sticky_scroll/sticky_scroll.py'),
     'StickyScroll', 'get_navigation_reserved_height', {
@@ -140,9 +146,13 @@ class _Document:
         })()
         self.source_buffer = _SourceBuffer(calls)
 
-    def place_cursor(self, line_number):
+    def place_cursor(self, line_number, offset=0):
         self.calls.append(('cursor', line_number))
 
+    # 跳转一律走 Document 上的折叠感知漏斗；假文档没有 code_folding，
+    # unfold_for_reveal 直接早退，记录下来的序列仍是「落光标 → 滚动」。
+    unfold_for_reveal = _UNFOLD_FOR_REVEAL
+    reveal_line = _REVEAL_LINE
     scroll_cursor_to_top = _SCROLL_TO_TOP
     scroll_cursor_to_center = _SCROLL_TO_CENTER
     scroll_cursor_with_context = _SCROLL_WITH_CONTEXT
@@ -402,18 +412,27 @@ class StructureTopAlignmentTest(unittest.TestCase):
             ('focus',),
         ])
 
-    def test_jump_to_definition_has_no_onscreen_navigation_branch(self):
-        path = os.path.join(REPO, 'setzer/workspace/actions/actions.py')
+    def _method_calls(self, path, class_name, method_name):
         with open(path, encoding='utf-8') as source_file:
             tree = ast.parse(source_file.read())
         class_node = next(node for node in tree.body
-                          if isinstance(node, ast.ClassDef) and node.name == 'Actions')
+                          if isinstance(node, ast.ClassDef) and node.name == class_name)
         method = next(node for node in class_node.body
-                      if isinstance(node, ast.FunctionDef) and node.name == 'jump_to_definition')
-        calls = [node.func.attr for node in ast.walk(method)
-                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)]
-        self.assertEqual(calls.count('scroll_cursor_with_context'), 2)
-        self.assertNotIn('scroll_cursor_onscreen', calls)
+                      if isinstance(node, ast.FunctionDef) and node.name == method_name)
+        return [node for node in ast.walk(method)
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)]
+
+    def _attrs(self, calls):
+        return [node.func.attr for node in calls]
+
+    def test_jump_to_definition_has_no_onscreen_navigation_branch(self):
+        calls = self._method_calls(
+            os.path.join(REPO, 'setzer/workspace/actions/actions.py'),
+            'Actions', 'jump_to_definition')
+        # 两个分支都收口到漏斗，滚动模式由漏斗内部决定
+        self.assertEqual(self._attrs(calls).count('reveal_line'), 2)
+        self.assertNotIn('scroll_cursor_with_context', self._attrs(calls))
+        self.assertNotIn('scroll_cursor_onscreen', self._attrs(calls))
 
     def test_go_to_line_and_build_log_use_centered_navigation(self):
         targets = (
@@ -423,16 +442,17 @@ class StructureTopAlignmentTest(unittest.TestCase):
              'BuildLogPanelController', 'on_row_activated'),
         )
         for path, class_name, method_name in targets:
-            with open(path, encoding='utf-8') as source_file:
-                tree = ast.parse(source_file.read())
-            class_node = next(node for node in tree.body
-                              if isinstance(node, ast.ClassDef) and node.name == class_name)
-            method = next(node for node in class_node.body
-                          if isinstance(node, ast.FunctionDef) and node.name == method_name)
-            calls = [node.func.attr for node in ast.walk(method)
-                     if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)]
-            self.assertIn('scroll_cursor_to_center', calls, f'{class_name}.{method_name}')
-            self.assertNotIn('scroll_cursor_onscreen', calls, f'{class_name}.{method_name}')
+            calls = self._method_calls(path, class_name, method_name)
+            centered = [node for node in calls
+                        if node.func.attr == 'reveal_line' and
+                        any(keyword.arg == 'mode' and
+                            isinstance(keyword.value, ast.Constant) and
+                            keyword.value.value == 'center' for keyword in node.keywords)]
+            self.assertTrue(centered, f'{class_name}.{method_name} 未以居中模式走定位漏斗')
+            self.assertNotIn('scroll_cursor_to_center', self._attrs(calls),
+                             f'{class_name}.{method_name} 仍手搓滚动')
+            self.assertNotIn('scroll_cursor_onscreen', self._attrs(calls),
+                             f'{class_name}.{method_name}')
 
     def test_unopenable_include_stops_before_cursor_or_scroll_access(self):
         calls = []
