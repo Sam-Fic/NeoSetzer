@@ -30,7 +30,7 @@ import threading
 from gi.repository import Gio
 
 from setzer.app.service_locator import ServiceLocator
-from setzer.helpers import install_prompts, sandbox
+from setzer.helpers import install_guide, install_prompts, sandbox
 import setzer.document.build_system.phitex_session.phitex_session as phitex_session
 from setzer.typst import toolchain
 
@@ -1052,9 +1052,9 @@ class PageBuildSystemView(Adw.PreferencesPage):
             self.no_interpreter_note = _('''No LaTeX interpreter found. To install interpreters in Flatpak, open a terminal and run the following command:
 flatpak install org.freedesktop.Sdk.Extension.texlive//26.08
 
-Projects outside Documents, Downloads or Desktop: open them with File ▸ Open a Folder… so the sandbox can access the whole project tree.''')
+Projects outside Documents, Downloads or Desktop: open them with Main Menu ▸ Open a Folder… so the sandbox can access the whole project tree.''')
         else:
-            self.no_interpreter_note = _('No LaTeX interpreter found. For instructions on installing LaTeX see <a href="https://en.wikibooks.org/wiki/LaTeX/Installation">https://en.wikibooks.org/wiki/LaTeX/Installation</a>')
+            self.no_interpreter_note = install_guide.missing_latex_note()
         self.tectonic_note = _('Please note: the Tectonic backend uses only the V1 command-line interface. Tectonic.toml configuration files are ignored. For custom build configuration, switch to another interpreter (see the <a href="https://tectonic-typesetting.github.io/tectonic/">Tectonic documentation</a>).')
         # 组级说明只留两条用户决策需要的事实（fixpoint → latexmk 选项不适用；
         # LuaLaTeX 不支持）。"session 之外编辑不再即时"属运行时观感，四句段落

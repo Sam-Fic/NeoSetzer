@@ -44,7 +44,7 @@ import sys
 
 from setzer.ai_fix.commit_message import strip_ansi
 from setzer.ai_fix.presets import PLACEHOLDER_PROMPT, PLACEHOLDER_FILE, PLACEHOLDER_CWD, default_tools
-from setzer.helpers import sandbox
+from setzer.helpers import install_guide, sandbox
 
 
 # 终端检测链：按优先级尝试。
@@ -358,8 +358,7 @@ def launch_plain_terminal(cwd, terminal_cmd=None):
     '''
     terminal_info = detect_terminal(terminal_cmd)
     if terminal_info is None:
-        return (False, _('No terminal emulator available. '
-                          'Install gnome-terminal / xterm or set a custom terminal in Preferences.'))
+        return (False, install_guide.missing_terminal_message())
 
     terminal_path, spec = terminal_info
     final_cmd = _build_terminal_command(terminal_path, spec, cwd, [])
@@ -380,8 +379,7 @@ def _launch_in_terminal(agent_args, cwd, terminal_cmd=None):
     '''
     terminal_info = detect_terminal(terminal_cmd)
     if terminal_info is None:
-        return (False, _('No terminal emulator available. '
-                          'Install gnome-terminal / xterm or set a custom terminal in Preferences.'))
+        return (False, install_guide.missing_terminal_message())
 
     terminal_path, spec = terminal_info
     final_cmd = _build_terminal_command(terminal_path, spec, cwd, agent_args)

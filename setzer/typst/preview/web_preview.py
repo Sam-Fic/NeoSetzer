@@ -45,7 +45,7 @@ except (ValueError, ImportError):
     HAS_WEBKIT = False
 
 from setzer.app.service_locator import ServiceLocator
-from setzer.helpers import sandbox, uri_launcher
+from setzer.helpers import install_guide, sandbox, uri_launcher
 from setzer.helpers.observable import Observable
 
 
@@ -439,7 +439,7 @@ class TypstWebPreview(Observable):
             # 重度用户直接推荐专用编辑器。
             link = _('For serious Typst work, use <a href="https://flathub.org/apps/net.trowell.typesetter">Typesetter</a> — a dedicated Typst editor')
         else:
-            message = _('WebKit is not installed, so the Typst preview opens in your browser. Install gir1.2-webkit-6.0 to embed it.')
+            message = install_guide.missing_webkit_message()
             link = None
         # flatpak 默认与宿主共享网络命名空间，宿主浏览器能直连这个
         # 127.0.0.1 端口；页面实时刷新与「点预览跳源码」由 Tinymist 维持。

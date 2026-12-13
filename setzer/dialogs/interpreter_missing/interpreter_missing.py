@@ -20,7 +20,7 @@ import gi
 gi.require_version('Adw', '1')
 from gi.repository import Adw
 
-from setzer.helpers import sandbox
+from setzer.helpers import install_guide, sandbox
 
 
 class InterpreterMissingDialog(object):
@@ -46,26 +46,10 @@ flatpak install org.freedesktop.Sdk.Extension.texlive//26.08
 
 Or choose a different interpreter in Preferences.''').format(
                 interpreter=interpreter_name)
-        # latexmk 在主流发行版上是独立包（texlive-latex-base 等集合不包含它），
-        # 缺 latexmk 时给出针对性的安装提示与关闭入口，而非误导用户装引擎。
-        elif interpreter_name == 'latexmk':
-            body = _('''NeoSetzer is configured to run builds through "latexmk", which seems to be missing on this system.
-
-You can install it with:
-• Ubuntu/Debian: sudo apt install latexmk
-• Fedora: sudo dnf install latexmk
-• Arch Linux: sudo pacman -S latexmk
-
-Or turn off latexmk in Preferences ▸ Build System.''')
+        # 原生构建按宿主系统给安装方式：Windows 走 winget/MiKTeX，macOS 走
+        # Homebrew/MacTeX，Linux 保持原有发行版命令。Flatpak 分支在上面提前返回。
         else:
-            body = _('''NeoSetzer is configured to use "{interpreter}" which seems to be missing on this system.
-
-You can install it with:
-• Ubuntu/Debian: sudo apt install texlive-latex-base
-• Fedora: sudo dnf install texlive-scheme-medium
-• Arch Linux: sudo pacman -S texlive-core
-
-Or choose a different interpreter in Preferences.''').format(interpreter=interpreter_name)
+            body = install_guide.interpreter_missing_body(interpreter_name)
         # 两个分支共用同一组响应：无 add_response 的 AlertDialog 一个按钮都
         # 没有，close response 也未注册，模态弹出后无法跳偏好或可靠关闭。
         self.view = Adw.AlertDialog(

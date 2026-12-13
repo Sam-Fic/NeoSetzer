@@ -21,12 +21,17 @@
 （那是 Agent 终端的行为）；不同终端的 workdir 写法由既有 spec 表决定。
 '''
 
+import builtins
 import os
 import sys
 import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
+
+# install_guide 的文案在调用时取 builtins._；无显示测试环境没有 setzer.in
+# 注入它，补一个恒等实现。agent_runner 自己的 _ 仍优先，行为不变。
+builtins._ = getattr(builtins, '_', lambda text: text)
 
 from setzer.ai_fix import agent_runner
 
