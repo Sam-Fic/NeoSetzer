@@ -365,6 +365,18 @@ class TestLiveSync(unittest.TestCase):
         self.assertEqual(a.view.regex_toggle.set_active.call_count, 0)
         self.assertEqual(a.search_settings.set_regex_enabled.call_count, 1)
 
+    def test_preserve_case_peer_syncs_without_rescanning(self):
+        # 「保留大小写」只影响替换文本，命中集合不变：别的标签页拨它时，
+        # 本文档只回灌开关，不该重扫 buffer 并把查找位置拉回首个匹配。
+        a = make_search(self.methods, settings=self.settings,
+                        states={'search_preserve_case': True})
+        b = make_search(self.methods, settings=self.settings,
+                        bar_mode='replace', entry_text='foo')
+        b.on_search_entry_changed.reset_mock()
+        a.on_preserve_case_state_changed(a.view.preserve_case_action, mock.Mock())
+        self.assertTrue(b.view.preserve_case_action.value)
+        b.on_search_entry_changed.assert_not_called()
+
     def test_whole_section_reset_follows_defaults(self):
         # reset_preferences 换掉整节 dict 后发 (preferences, None, None)：
         # 已打开的标签页要跟着回默认，否则按钮与落盘状态长期背离。

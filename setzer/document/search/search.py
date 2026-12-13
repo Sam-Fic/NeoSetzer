@@ -596,22 +596,29 @@ class Search(Observable):
             self._syncing_match_options = previous
 
     def _restore_match_options(self):
-        '''把全局设置里的四个开关回灌到本文档，返回是否要重跑当前搜索。
+        '''把全局设置里的四个开关回灌到本文档，返回是否需要重跑当前搜索。
 
         值相同的键不重拨、也不重设 SearchSettings（`set_active` 同值不发信号，
         重设一遍纯属白扫 buffer）；发起方自己的写盘广播回来时正是这种情况。
         新建文档时控件与设置同为默认值，跳过同样正确。
+
+        只有「区分大小写 / 正则 / 整词」会改变命中集合，才返回 True 让调用方
+        重跑；「保留大小写」只影响替换文本，别的标签页拨它时不该把本文档的
+        查找位置拉回首个匹配（与 on_preserve_case_state_changed 的口径一致）。
         '''
         changed = False
+        rescans = False
         for key in self.MATCH_OPTION_KEYS:
             value = bool(self.settings.get_value('preferences', key))
             if self._get_match_option_state(key) != value:
                 self._set_match_option_state(key, value)
                 changed = True
+                if key != 'search_preserve_case':
+                    rescans = True
         if not changed:
             return False
         self._apply_match_option_flags()
-        return (self.search_bar_mode is not None
+        return (rescans and self.search_bar_mode is not None
                 and bool(self.view.entry.get_text()))
 
     def _persist_match_option(self, key, value):

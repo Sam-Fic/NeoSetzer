@@ -42,6 +42,16 @@ class SearchBar(Gtk.SearchBar):
         self.set_show_close_button(False)
         self.set_search_mode(False)
 
+        # Gtk.SearchBar 内部的 Revealer 默认用 SLIDE_DOWN：子控件相对搜索栏
+        # 底边固定不动，只由不断升高的裁剪窗口露出，看起来像被「擦除」。
+        # 改成 SLIDE_UP 后子控件与裁剪窗口一起上移，搜索栏以「向上平移」的
+        # 方式出现。内部 Revealer 是 SearchBar 的首个子控件（见 GTK 源码
+        # gtk_search_bar_init），set_search_mode 只动 reveal-child，不会覆盖
+        # 这里设置的过渡类型。
+        revealer = self.get_first_child()
+        if isinstance(revealer, Gtk.Revealer):
+            revealer.set_transition_type(Gtk.RevealerTransitionType.SLIDE_UP)
+
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         # 间距改为 0：find/replace 两行之间的间距由 find_row 动态下边距控制，
         # 否则 replace_revealer 未展开时仍会占据 content 的 6px 间距，导致搜索
