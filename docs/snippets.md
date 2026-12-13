@@ -103,7 +103,7 @@ snippet <trigger>,<accelerator>,<name>
 | `${1:default}` | 带默认值的跳转点 |
 | `${1\|first,second\|}` | 选择项，取第一个 |
 | `$0` | 最终光标位置 |
-| `•` | 旧式占位符，按可见文本插入 |
+| `•` | 旧式跳转点，按出现顺序等价于下一个 `$n`；**零宽**，不进正文 |
 | `\$` | 字面美元符（LaTeX 转义不被吞） |
 
 插入时正文的后续行会自动补上光标所在行的缩进；「Tab 换空格」开启时正文里的 Tab 一并转换。正文自己的相对缩进按原样保留，所以多行环境模板要在片段里**自己写缩进**：
@@ -123,29 +123,46 @@ $0
 
 Insert 菜单、`<Alt><Shift>F`（`\frac{•}{•}`）、`<Alt><Shift>L/R`（`\left •` / `\right •`）、符号面板、表格/矩阵对话框，以及 beamer 菜单的 `\usetheme{•}` 都走 `Document.insert_template_text`：正文里的 `•` 按出现顺序成为 tabstop，末尾由 `SnippetSession` 补隐式 `$0`。因此 Tab 能依次填完占位符再跳出插入文本——`\frac` 填完分母按 Tab 落到 `}` 之后，不再卡在分母里（旧实现只有 `•` 搜索，最后一个 `•` 之后没有停靠点）。
 
-这条路径**不解析 `$`**（`parse_template_body`）：内置插入的文本和调用时选中的文本都可能含数学 `$`，`$1$` 若按片段语法解析会被当成 tabstop 吞掉。`•` 仍按可见文本渲染，与旧行为一致——不填就留在正文里，需要自己删。
+这条路径**不解析 `$`**（`parse_template_body`）：内置插入的文本和调用时选中的文本都可能含数学 `$`，`$1$` 若按片段语法解析会被当成 tabstop 吞掉。
+
+`•` 是**零宽跳转点**，解析出来只是 `ParsedSnippet.occurrences` 里的一个空区间（`start == end`），不写字形进 buffer。以前它按可见文本插入，代价是三重的：`\frac{•}{•}` 不填就把 `•` 留在正文里、保存时原样写进 `.tex`（pdflatex 直接报 "Unicode character • not set up for use with LaTeX"）；`select_next_placeholder` 靠文本搜 `•` 找跳转点，用户手打的 `abc • def` 会被 Tab 选中并静默替换；零宽化之后「这段是不是本程序写的」只能靠活着的 `SnippetSession` 判断，不再从字形猜（见 5.2）。
 
 没有 session 的文本（手打的 `\frac{1}{2}`、自己敲出来的 `)`）走另一条出口：Tab 落到 `DocumentController.jump_over_closing_bracket`，光标紧邻 `}` `)` `]` 或 `\}` `\)` `\]` 就直接移到其后，否则才交给 GtkSourceView 插缩进。括号是**自动补出的还是手打的**不再是条件——旧实现要求括号带 BracketCompletion 的 completion mark，结果手打 `\frac{1}{2}` 在分母后按 Tab 只会插四个空格。偏好「用 Tab 跳过闭合括号」（`tab_jump_brackets`）控制这条路径。
 
 环境补全（`\begin{fig` + 补全弹窗 / 手动补全输入 `beg`）走同一条路：`_complete_begin_environment` 把 `\begin{名}`、必填参数、正文 `•` 与配对的 `\end{名}` 一次性拼成模板交给 `Document.insert_template_text`，所以 Tab 能依次走过每个参数与正文，最后跳出 `\end`（旧实现只 `select_range` 单个 `•`，最后一个 `•` 之后没有停靠点）。
 
-打字补出配对 `\end` 的那条路径（`bracket_completion.complete_environment_on_open`）也走同一张模板：`\begin{` 触发时插入 `{}` + 正文 `•` + `\end{}`，并以 `activate_session=False` 建 session —— 首个停靠点不抢光标，光标留在 `{}` 里等环境名，第一次 Tab 落到正文，第二次 Tab 越过 `\end{名}`。`•` 同时是结构标记（`_ENVIRONMENT_TAIL_RE` 靠它认出自动尾巴），所以模板文本里照旧保留它，session 只是额外给这个位置挂了 mark。
+打字补出配对 `\end` 的那条路径（`bracket_completion.complete_environment_on_open`）也走同一张模板：`\begin{` 触发时插入 `{}` + 正文跳转点 + `\end{}`，并以 `activate_session=False` 建 session —— 首个停靠点不抢光标，光标留在 `{}` 里等环境名，第一次 Tab 落到正文，第二次 Tab 越过 `\end{名}`。
 
 参数来自两方面，按优先级取：
 
 1. **被接受的提案自身带的参数串**（`environment_templates.parse_environment_command`）。静态命令库里有 `\begin{array}[•]{•}`、`\begin{minipage}[•][•]{•}`、`\begin{table}[•]`、`\begin{enumerate}\item` 这些带参变体，弹窗里 `•` 显示为 `pos`/`cols` 之类的名字。用户点的是哪一条，插入的就是哪一条的参数——否则弹窗写着 `[pos]{cols}`、插进去只有 `{cols}`，选中的东西被悄悄丢掉。`\item` 这类正文前缀同样带过来，且不会和 `enumerate` 的默认 `\item` 叠加。
 
-参数组的**形状**不止 `[...]` 与 `{...}`：静态库还用 beamer 的 overlay 说明 `<2->` 和 `picture` 的 `(w,h)`。`_ARGUMENT_GROUP` 把这四种都算参数；漏掉一种，提案里的参数就会被当成正文前缀塞进正文行，得到 `\begin{picture}\n\t(•,•) •\n\end{picture}` 这种编不过的源码（`_ENVIRONMENT_TAIL_RE` 同步支持四种，否则带这类参数的自动尾巴认不出来，接受提案时会再插一份 `\end`）。
+参数组的**形状**不止 `[...]` 与 `{...}`：静态库还用 beamer 的 overlay 说明 `<2->` 和 `picture` 的 `(w,h)`。`_ARGUMENT_GROUP` 把这四种都算参数；漏掉一种，提案里的参数就会被当成正文前缀塞进正文行，得到 `\begin{picture}\n\t()\n\end{picture}` 这种编不过的源码（`_ENVIRONMENT_TAIL_RE` 同步支持四种，否则带这类参数的自动尾巴认不出来，接受提案时会再插一份 `\end`）。
 
 2. **必填参数表**（`_ENVIRONMENT_ARGUMENTS`），仅在提案本身没写参数时兜底（环境名列表里的裸 `\begin{array}`）。`array`/`tabular`/`longtable`/`minipage`/`thebibliography`/`column` 的 `{•}`，`tabularx`/`tabular*`/`tabulary`/`wrapfigure` 的 `{•}{•}`，`alignat` 的 `{•}`。
 
 列表环境（`enumerate`/`itemize`/`description`）的正文默认带 `\item `：没有它，插入的模板填完就编译失败（"perhaps a missing \item"）；右键菜单「Wrap in Environment」的三条列表模板同样在 `before` 末尾补了 `\item `。
 
-打字路径也补齐了：`\begin{` 自动补出的尾巴在环境名敲成列表环境之后，由 `bracket_completion._ensure_list_item` 从 `\begin` 起整段重写（换成带 `\item` 的正文并新建 session）。之所以连 `\begin{名}` 一起重写而不是只改尾巴，是因为 `SnippetSession` 只在自己区间包含光标时存活，而这时光标还在环境名里——只替换尾巴会让 session 立刻结束，Tab 退回旧的 `•` 盲搜。`\begin{名}` 重写后逐字节相同，光标与括号上的 completion mark 都不受影响。
+打字路径也补齐了：`\begin{` 自动补出的尾巴在环境名敲成列表环境之后，由 `bracket_completion._ensure_list_item` 从 `\begin` 起整段重写（换成带 `\item` 的正文并新建 session）。之所以连 `\begin{名}` 一起重写而不是只改尾巴，是因为 `SnippetSession` 只在自己区间包含光标时存活，而这时光标还在环境名里——只替换尾巴会让 session 立刻结束，Tab 落到括号跳转/缩进，正文那一停就没了。`\begin{名}` 重写后逐字节相同，光标与括号上的 completion mark 都不受影响。
 
-缓冲区里已经填了实参（`{cc}`、`[t]`）时以用户内容为准：补全只在参数仍是 `•`/空括号时替换。要加环境只改那张表，尾部识别（`_ENVIRONMENT_TAIL_RE`）已经允许参数组出现在 `•` 之前。
+缓冲区里已经填了实参（`{cc}`、`[t]`）时以用户内容为准：补全只在参数仍是空跳转点/空括号时替换。要加环境只改那张表，尾部识别（`_ENVIRONMENT_TAIL_RE`）已经允许参数组出现在正文跳转点之前。
 
-遗留：自动补全弹窗展开的**普通命令**提案（`\frac{•}{•}`、`\section{•}` 等）仍走旧的 `select_first_dot_around_cursor` / `select_next_placeholder`（光标前向 5 行内盲搜 `•`），只保证「第一个 `•` 被选中」，没有完整 Tab 序列；填完最后一个 `•` 后按 Tab 靠上面那条括号跳转落地，因此能跳出 `}`，但不会有末尾停靠点。那条路径的 `•` 没有结构语义，换过去的唯一前提是候选文本本身就够干净；改动面比环境大，未纳入本次。
+### 5.2 谁是「自动插入的」
+
+跳转点零宽之后，手写的空环境和自动补出的尾巴在**文本上完全同形**：`\begin{fig}\n\n\end{fig}` 两种来源长得一模一样。所有靠「文本里有 `•`」当证据的判断都失效了，改成两条明确判据：
+
+- **`\end{}` 的归属**（`bracket_completion._auto_tail_is_ours`）：写尾巴的路径全部经过 `Document.insert_template_text`，而它一定会建 `SnippetSession`。所以「会话区间覆盖这个 `}`」就是「这段是本程序写的」的证据；不覆盖就不改名、不吞用户内容。
+- **接受提案时复用还是重插 `\end`**（`autocomplete._complete_begin_environment`）：同样要求 `tail_match` 与 `session_covers(document, close_offset - 1)` 同时成立。缺后者时，用户在 `\begin{fig}` 里手写的空环境会被当成自动尾巴，`\end{document}` 这类内容会被改写。
+
+两条判据都问**区间覆盖**（`SnippetSession.covers` / 模块级 `session_covers`），而不是「有没有会话」。区别在别处插入留下的活跃会话：光标离开区间会结束会话，所以两者通常等价，但那是一条不相干的规则——把它当归属证据，等于让会话生命周期一变就误改手写的 `\end`。`session_covers` 对没有区间信息的测试替身回退为「有会话就算」，真实会话总有 `covers`。
+
+`_ENVIRONMENT_TAIL_RE` 的正文捕获组从「吃掉 `•` 字形」改成零宽捕获（`()`），`start(1)` 语义不变，三处调用者（`dot_offset` 计算、`region_end`、`\item` 判定）无需改动。
+
+### 5.3 占位符看得见吗
+
+零宽之后光标本身就是位置指示器：停在 `\frac{}` 的括号里、停在正文空行上，位置一目了然；带默认值的跳转点（`${1:env}`）照旧选中默认值。光标表达不了的是**顺序**——「这是一个待填序列、现在第几个、还有几个、怎么走下一个」。这部分交给状态栏：会话存活且有活跃停靠点时显示 `占位符 2/3`（tooltip 写明 `Tab` / `Shift+Tab` / `Esc`），会话一结束立刻消失。
+
+实现上 `Document.snippet_session` 是属性，四个写入点（构造清空、插入建立、显式结束、会话自己结束）都经过它，setter 发 `snippet_session_changed` 通知状态栏；会话内换停靠点不改文本也不换会话，靠 `cursor_position_changed` 刷新。状态栏这一格走右侧「固定项」通道（与选区行数、构建结果同档），**不参与窄宽度折叠**——它在会话期间是唯一的位置提示，被折叠掉就等于没有。
 
 ## 6 Tab 展开的命中边界
 

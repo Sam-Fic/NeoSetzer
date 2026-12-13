@@ -134,6 +134,16 @@ class _FakeDocument(object):
         self.source_buffer = buffer
         self.snippet_session = None
         self._suppress_auto_indent = False
+        # BracketCompletion 接受提案后会调 autocomplete.deactivate()。
+        self.autocomplete = SimpleNamespace(deactivate=lambda: None)
+
+    def get_chars_at_cursor(self, number_of_chars):
+        # 与真 Document 同义：取光标处往后 number_of_chars 个字符。
+        start = self.source_buffer.get_iter_at_mark(
+            self.source_buffer.get_insert())
+        end = start.copy()
+        end.forward_chars(number_of_chars)
+        return self.source_buffer.get_text(start, end, False)
 
     def get_line_after_offset(self, offset):
         start = self.source_buffer.get_iter_at_offset(offset)
@@ -157,9 +167,6 @@ class _FakeDocument(object):
     def indent_text_with_whitespace_at_iter(self, text, start_iter):
         return text
 
-    def select_first_dot_around_cursor(self, offset_before, offset_after):
-        pass
-
     def scroll_cursor_onscreen(self):
         pass
 
@@ -174,13 +181,41 @@ class _FakeDocument(object):
                                        start_offset, activate_session)
 
 
-def make_autocomplete(text, cursor_offset, word_offset, current_word):
+class _AutoTailSentinel(object):
+    r'''占位符零宽后，手写的空环境与自动插入的尾巴同形。
+
+    实现靠「会话区间覆盖这段尾巴」区分二者（只有 insert_template_text 建
+    会话）。那些以「已有自动尾巴」为前置条件的用例需要这段证据；这里用一个
+    覆盖任意 offset 的哨兵补上，而不是把真实的 BracketCompletion 也搬进来。
+    '''
+
+    def finish(self):
+        pass
+
+    def covers(self, offset):
+        return True
+
+
+class _SessionElsewhere(object):
+    r'''区间不覆盖当前 ``\begin`` 的会话：只证明「别处插入过片段」。'''
+
+    def finish(self):
+        pass
+
+    def covers(self, offset):
+        return False
+
+
+def make_autocomplete(text, cursor_offset, word_offset, current_word,
+                      auto_tail=False):
     buffer = Gtk.TextBuffer()
     buffer.set_text(text)
     buffer.place_cursor(buffer.get_iter_at_offset(cursor_offset))
     autocomplete = Autocomplete.__new__(Autocomplete)
     autocomplete.source_buffer = buffer
     autocomplete.document = _FakeDocument(buffer)
+    if auto_tail:
+        autocomplete.document.snippet_session = _AutoTailSentinel()
     autocomplete.current_word_offset = word_offset
     autocomplete.current_word = current_word
     return autocomplete, buffer
@@ -190,26 +225,36 @@ def buffer_text(buffer):
     return buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), False)
 
 
+def rendered(template):
+    r'''把含 ``•`` 的模板渲染成实际写进 buffer 的零宽文本。
+
+    ``•`` 是源文件语法，不进入文档正文（见 placeholders.parse_template_body）。
+    断言因此写成 ``rendered('...•...')``：模板本身保持可读，期望值自动跟随
+    零宽语义，不用在每处硬编码 ``\t\n`` 这种看不出意图的空行。
+    '''
+    return parse_template_body(template).text
+
+
 class ReplacePlainWordTest(unittest.TestCase):
 
     def test_plain_word_is_replaced_by_full_command(self):
         ac, buffer = make_autocomplete('al', 2, 0, 'al')
 
-        ac.replace_current_word_in_buffer('\\alpha', select_dot_and_scroll=False)
+        ac.replace_current_word_in_buffer('\\alpha')
 
         self.assertEqual(buffer_text(buffer), '\\alpha')
 
     def test_single_letter_completion_keeps_backslash(self):
         ac, buffer = make_autocomplete('a', 1, 0, 'a')
 
-        ac.replace_current_word_in_buffer('\\alpha', select_dot_and_scroll=False)
+        ac.replace_current_word_in_buffer('\\alpha')
 
         self.assertEqual(buffer_text(buffer), '\\alpha')
 
     def test_typed_backslash_command_still_appends_suffix(self):
         ac, buffer = make_autocomplete('\\alph', 5, 0, '\\alph')
 
-        ac.replace_current_word_in_buffer('\\alpha', select_dot_and_scroll=False)
+        ac.replace_current_word_in_buffer('\\alpha')
 
         self.assertEqual(buffer_text(buffer), '\\alpha')
 
@@ -217,9 +262,10 @@ class ReplacePlainWordTest(unittest.TestCase):
         r'''模糊兜底提案与输入不是前缀关系（\sction → \section{•}）时不能追加后缀。'''
         ac, buffer = make_autocomplete('\\sction', 7, 0, '\\sction')
 
-        ac.replace_current_word_in_buffer('\\section{•}', select_dot_and_scroll=False)
+        ac.replace_current_word_in_buffer('\\section{•}')
 
-        self.assertEqual(buffer_text(buffer), '\\section{•}')
+        # 提案里的 • 是零宽 tabstop，不再以字形写进正文。
+        self.assertEqual(buffer_text(buffer), '\\section{}')
 
     def test_deactivation_during_delete_does_not_crash(self):
         r'''删除已输入单词时缓冲区同步触发 changed/cursor-position，可能
@@ -231,7 +277,7 @@ class ReplacePlainWordTest(unittest.TestCase):
         ac._last_suggestions_key = None
         buffer.connect('changed', lambda buf: ac.deactivate())
 
-        ac.replace_current_word_in_buffer('\\alpha', select_dot_and_scroll=False)
+        ac.replace_current_word_in_buffer('\\alpha')
 
         self.assertEqual(buffer_text(buffer), '\\alpha')
         self.assertFalse(ac.is_active)
@@ -269,24 +315,21 @@ class EnvironmentFromPlainWordTest(unittest.TestCase):
 
         self.assertTrue(ac._complete_begin_environment('array'))
 
-        self.assertEqual(buffer_text(buffer),
-                         '\\begin{array}{•}\n\t•\n\\end{array}')
+        self.assertEqual(buffer_text(buffer), rendered('\\begin{array}{•}\n\t•\n\\end{array}'))
 
     def test_generic_environment_template_from_plain_word(self):
         ac, buffer = make_autocomplete('beg', 3, 0, 'beg')
 
         self.assertTrue(ac._complete_begin_environment('•'))
 
-        self.assertEqual(buffer_text(buffer),
-                         '\\begin{•}\n\t•\n\\end{•}')
+        self.assertEqual(buffer_text(buffer), rendered('\\begin{•}\n\t•\n\\end{•}'))
 
     def test_begin_context_still_rewrites_existing_name(self):
         ac, buffer = make_autocomplete('\\begin{arra', 11, 0, '\\begin{arra')
 
         self.assertTrue(ac._complete_begin_environment('array'))
 
-        self.assertEqual(buffer_text(buffer),
-                         '\\begin{array}{•}\n\t•\n\\end{array}')
+        self.assertEqual(buffer_text(buffer), rendered('\\begin{array}{•}\n\t•\n\\end{array}'))
 
 
 class EnvironmentTabstopsTest(unittest.TestCase):
@@ -305,30 +348,34 @@ class EnvironmentTabstopsTest(unittest.TestCase):
             return None
         return (bounds[0].get_offset(), bounds[1].get_offset())
 
+    def cursor(self, buffer):
+        # 零宽停靠点用 place_cursor 激活，没有选区；断言看光标。
+        return buffer.get_iter_at_mark(buffer.get_insert()).get_offset()
+
     def test_completion_starts_a_tab_session_on_the_first_argument(self):
         ac, buffer = make_autocomplete('beg', 3, 0, 'beg')
 
         ac._complete_begin_environment('tabularx')
 
         text = buffer_text(buffer)
-        self.assertEqual(text, '\\begin{tabularx}{•}{•}\n\t•\n\\end{tabularx}')
+        self.assertEqual(text, rendered('\\begin{tabularx}{•}{•}\n\t•\n\\end{tabularx}'))
         self.assertIsNotNone(self.session(ac))
         # 第一个停靠点是最靠前的必填参数（宽度），不是正文。
-        first_arg = text.index('{•}') + 1
-        self.assertEqual(self.selection(buffer), (first_arg, first_arg + 1))
+        first_arg = text.index('{}') + 1
+        self.assertEqual(self.cursor(buffer), first_arg)
 
     def test_tab_walks_arguments_then_body_then_leaves_the_environment(self):
         ac, buffer = make_autocomplete('beg', 3, 0, 'beg')
         ac._complete_begin_environment('tabularx')
         session = self.session(ac)
         text = buffer_text(buffer)
-        second_arg = text.index('{•}', text.index('{•}') + 1) + 1
-        body = text.index('\n\t•') + 2
+        second_arg = text.index('{}', text.index('{}') + 1) + 1
+        body = text.index('\n\t\n') + 2
 
         self.assertTrue(session.next_stop())
-        self.assertEqual(self.selection(buffer), (second_arg, second_arg + 1))
+        self.assertEqual(self.cursor(buffer), second_arg)
         self.assertTrue(session.next_stop())
-        self.assertEqual(self.selection(buffer), (body, body + 1))
+        self.assertEqual(self.cursor(buffer), body)
         # 正文之后是隐式 $0：Tab 跳出插入文本，光标不再被关在 \end 前。
         self.assertTrue(session.next_stop())
         self.assertIsNone(self.selection(buffer))
@@ -337,22 +384,22 @@ class EnvironmentTabstopsTest(unittest.TestCase):
 
     def test_existing_auto_tail_is_renamed_not_duplicated(self):
         r'''光标还在环境名里时，必须复用已有的 \end{}（issue #5）。'''
-        ac, buffer = make_autocomplete('\\begin{fig}\n\t•\n\\end{}', 7, 0,
-                                       '\\begin{fig')
+        ac, buffer = make_autocomplete(
+            rendered('\\begin{fig}\n\t•\n\\end{}'), 7, 0,
+            '\\begin{fig', auto_tail=True)
 
         self.assertTrue(ac._complete_begin_environment('figure'))
 
-        self.assertEqual(buffer_text(buffer),
-                         '\\begin{figure}\n\t•\n\\end{figure}')
+        self.assertEqual(buffer_text(buffer), rendered('\\begin{figure}\n\t•\n\\end{figure}'))
 
     def test_arguments_are_added_to_an_existing_auto_tail(self):
-        ac, buffer = make_autocomplete('\\begin{tab}\n\t•\n\\end{}', 7, 0,
-                                       '\\begin{tab')
+        ac, buffer = make_autocomplete(
+            rendered('\\begin{tab}\n\t•\n\\end{}'), 7, 0,
+            '\\begin{tab', auto_tail=True)
 
         self.assertTrue(ac._complete_begin_environment('tabular'))
 
-        self.assertEqual(buffer_text(buffer),
-                         '\\begin{tabular}{•}\n\t•\n\\end{tabular}')
+        self.assertEqual(buffer_text(buffer), rendered('\\begin{tabular}{•}\n\t•\n\\end{tabular}'))
 
     def test_hand_written_begin_and_end_are_rewritten_once(self):
         ac, buffer = make_autocomplete('\\begin{fig}\\end{fig}', 7, 0,
@@ -360,8 +407,7 @@ class EnvironmentTabstopsTest(unittest.TestCase):
 
         self.assertTrue(ac._complete_begin_environment('figure'))
 
-        self.assertEqual(buffer_text(buffer),
-                         '\\begin{figure}\n\t•\n\\end{figure}')
+        self.assertEqual(buffer_text(buffer), rendered('\\begin{figure}\n\t•\n\\end{figure}'))
 
     def test_unrelated_end_is_left_alone(self):
         r'''紧邻的是别的环境（\end{document} 之类）时不能吞掉。'''
@@ -370,8 +416,7 @@ class EnvironmentTabstopsTest(unittest.TestCase):
 
         self.assertTrue(ac._complete_begin_environment('figure'))
 
-        self.assertEqual(buffer_text(buffer),
-                         '\\begin{figure}\n\t•\n\\end{figure}\n\\end{document}')
+        self.assertEqual(buffer_text(buffer), rendered('\\begin{figure}\n\t•\n\\end{figure}\n\\end{document}'))
 
     def test_environment_without_required_arguments_starts_on_the_body(self):
         ac, buffer = make_autocomplete('beg', 3, 0, 'beg')
@@ -379,16 +424,16 @@ class EnvironmentTabstopsTest(unittest.TestCase):
         ac._complete_begin_environment('equation')
 
         text = buffer_text(buffer)
-        self.assertEqual(text, '\\begin{equation}\n\t•\n\\end{equation}')
-        body = text.index('\n\t•') + 2
-        self.assertEqual(self.selection(buffer), (body, body + 1))
+        self.assertEqual(text, rendered('\\begin{equation}\n\t•\n\\end{equation}'))
+        body = text.index('\n\t\n') + 2
+        self.assertEqual(self.cursor(buffer), body)
 
 
 class EnvironmentTabAcceptTest(unittest.TestCase):
     r'''从 Tab 接受提案的完整路径：\begin{ 的自动尾巴不能被重复插入。'''
 
-    def _ready(self, text, cursor, word, items):
-        ac, buffer = make_autocomplete(text, cursor, 0, word)
+    def _ready(self, text, cursor, word, items, auto_tail=False):
+        ac, buffer = make_autocomplete(text, cursor, 0, word, auto_tail)
         ac.widget = SimpleNamespace(queue_draw=lambda: None)
         ac.is_active = True
         ac._update_suggestions_idle_id = None
@@ -398,40 +443,43 @@ class EnvironmentTabAcceptTest(unittest.TestCase):
         ac.first_item_index = 0
         return ac, buffer
 
+    def cursor(self, buffer):
+        # 零宽停靠点用 place_cursor 激活，没有选区；断言看光标。
+        return buffer.get_iter_at_mark(buffer.get_insert()).get_offset()
+
     def test_two_tabs_complete_the_name_and_sync_the_end(self):
         r'''第一次 Tab 补全名字，第二次 Tab 接受：\end{} 必须跟着改名。'''
-        ac, buffer = self._ready('\\begin{fig}\n\t•\n\\end{}', 10,
-                                 '\\begin{fig}',
-                                 ['\\begin{figure}', '\\begin{figure*}'])
+        ac, buffer = self._ready(
+            rendered('\\begin{fig}\n\t•\n\\end{}'), 10,
+            '\\begin{fig}',
+            ['\\begin{figure}', '\\begin{figure*}'], auto_tail=True)
 
         ac.tab()
-        self.assertEqual(buffer_text(buffer),
-                         '\\begin{figure}\n\t•\n\\end{}')
+        self.assertEqual(buffer_text(buffer), rendered('\\begin{figure}\n\t•\n\\end{}'))
 
         ac.current_word = '\\begin{figure}'
         ac.items = [{'command': '\\begin{figure}'}]
         ac.last_tabbed_item = '\\begin{figure}'
         ac.tab()
 
-        self.assertEqual(buffer_text(buffer),
-                         '\\begin{figure}\n\t•\n\\end{figure}')
+        self.assertEqual(buffer_text(buffer), rendered('\\begin{figure}\n\t•\n\\end{figure}'))
         self.assertIsNotNone(ac.document.snippet_session)
 
     def test_accepting_a_finished_environment_still_hands_out_a_tab_sequence(self):
         r'''名字已经输完、尾巴已在，Tab 也要把 • 变停靠点（issue #16 后续）。'''
-        ac, buffer = self._ready('\\begin{figure}\n\t•\n\\end{figure}', 14,
-                                 '\\begin{figure}', ['\\begin{figure}'])
+        ac, buffer = self._ready(
+            rendered('\\begin{figure}\n\t•\n\\end{figure}'), 14,
+            '\\begin{figure}', ['\\begin{figure}'], auto_tail=True)
 
         ac.tab()
 
         text = buffer_text(buffer)
-        self.assertEqual(text, '\\begin{figure}\n\t•\n\\end{figure}')
+        self.assertEqual(text, rendered('\\begin{figure}\n\t•\n\\end{figure}'))
         session = ac.document.snippet_session
         self.assertIsNotNone(session)
-        body = text.index('\n\t•') + 2
-        bounds = buffer.get_selection_bounds()
-        self.assertEqual((bounds[0].get_offset(), bounds[1].get_offset()),
-                         (body, body + 1))
+        # 正文停靠点零宽：断言光标停在缩进之后，而不是有选区。
+        body = text.index('\n\t\n') + 2
+        self.assertEqual(self.cursor(buffer), body)
         # Tab 之后直接跳出 \end，光标落在文本末尾。
         self.assertTrue(session.next_stop())
         self.assertEqual(
@@ -445,11 +493,10 @@ class EnvironmentTabAcceptTest(unittest.TestCase):
         ac.submit()
 
         text = buffer_text(buffer)
-        self.assertEqual(text, '\\begin{array}[•]{•}\n\t•\n\\end{array}')
+        self.assertEqual(text, rendered('\\begin{array}[•]{•}\n\t•\n\\end{array}'))
         # 第一个停靠点是可选参数 [•]（\begin{array} 占 13 字符），不是列格式。
-        bounds = buffer.get_selection_bounds()
-        self.assertEqual((bounds[0].get_offset(), bounds[1].get_offset()),
-                         (14, 15))
+        # 零宽停靠点不产生选区，光标就是它的位置。
+        self.assertEqual(self.cursor(buffer), 14)
 
     def test_every_argument_group_of_the_proposal_is_kept(self):
         ac, buffer = self._ready('\\begin{mini', 11, '\\begin{mini',
@@ -457,9 +504,7 @@ class EnvironmentTabAcceptTest(unittest.TestCase):
 
         ac.submit()
 
-        self.assertEqual(
-            buffer_text(buffer),
-            '\\begin{minipage}[•][•]{•}\n\t•\n\\end{minipage}')
+        self.assertEqual(buffer_text(buffer), rendered('\\begin{minipage}[•][•]{•}\n\t•\n\\end{minipage}'))
 
     def test_overlay_spec_stays_on_the_begin_line(self):
         r'''beamer 的 <2-> 是参数，不能落到正文行（\begin{proof}<•><•>）。'''
@@ -469,10 +514,9 @@ class EnvironmentTabAcceptTest(unittest.TestCase):
         ac.submit()
 
         text = buffer_text(buffer)
-        self.assertEqual(text, '\\begin{proof}<•><•>\n\t•\n\\end{proof}')
+        self.assertEqual(text, rendered('\\begin{proof}<•><•>\n\t•\n\\end{proof}'))
         # 两个 overlay 各是一个停靠点，正文最后。
-        first = buffer.get_selection_bounds()
-        self.assertEqual((first[0].get_offset(), first[1].get_offset()), (14, 15))
+        self.assertEqual(self.cursor(buffer), 14)
 
     def test_parenthesis_arguments_stay_on_the_begin_line(self):
         r'''picture 的 (w,h) 同样是参数，旧实现会把它塞进正文行。'''
@@ -481,19 +525,18 @@ class EnvironmentTabAcceptTest(unittest.TestCase):
 
         ac.submit()
 
-        self.assertEqual(buffer_text(buffer),
-                         '\\begin{picture}(•,•)\n\t•\n\\end{picture}')
+        self.assertEqual(buffer_text(buffer), rendered('\\begin{picture}(•,•)\n\t•\n\\end{picture}'))
 
     def test_overlay_tail_is_not_inserted_twice(self):
         r'''带 <2-> 的自动尾巴要被认成尾巴：只改名，不再插一份 \end。'''
-        ac, buffer = self._ready('\\begin{proof}<2->\n\t•\n\\end{proof}', 13,
-                                 '\\begin{proof}',
-                                 ['\\begin{proof}<•><•>'])
+        ac, buffer = self._ready(
+            rendered('\\begin{proof}<2->\n\t•\n\\end{proof}'), 13,
+            '\\begin{proof}',
+            ['\\begin{proof}<•><•>'], auto_tail=True)
 
         ac.submit()
 
-        self.assertEqual(buffer_text(buffer),
-                         '\\begin{proof}<2->\n\t•\n\\end{proof}')
+        self.assertEqual(buffer_text(buffer), rendered('\\begin{proof}<2->\n\t•\n\\end{proof}'))
 
     def test_list_proposal_gets_exactly_one_item(self):
         r'''\begin{enumerate}\item 的正文前缀与默认 \item 不能叠加。'''
@@ -502,8 +545,7 @@ class EnvironmentTabAcceptTest(unittest.TestCase):
 
         ac.submit()
 
-        self.assertEqual(buffer_text(buffer),
-                         '\\begin{enumerate}\n\t\\item •\n\\end{enumerate}')
+        self.assertEqual(buffer_text(buffer), rendered('\\begin{enumerate}\n\t\\item •\n\\end{enumerate}'))
 
     def test_bare_proposal_still_gets_the_required_argument(self):
         r'''环境列表项只有 \begin{tabular}，必填参数表要补上 {•}。'''
@@ -512,8 +554,7 @@ class EnvironmentTabAcceptTest(unittest.TestCase):
 
         ac.submit()
 
-        self.assertEqual(buffer_text(buffer),
-                         '\\begin{tabular}{•}\n\t•\n\\end{tabular}')
+        self.assertEqual(buffer_text(buffer), rendered('\\begin{tabular}{•}\n\t•\n\\end{tabular}'))
 
     def test_typed_arguments_survive_accepting_a_placeholdered_proposal(self):
         r'''用户已写 {cc}，补全不能把它换回 •。'''
@@ -522,8 +563,7 @@ class EnvironmentTabAcceptTest(unittest.TestCase):
 
         ac.submit()
 
-        self.assertEqual(buffer_text(buffer),
-                         '\\begin{array}{cc}\n\t•\n\\end{array}')
+        self.assertEqual(buffer_text(buffer), rendered('\\begin{array}{cc}\n\t•\n\\end{array}'))
 
     def test_match_path_also_keeps_typed_arguments(self):
         r'''缓冲区已带实参且与提案匹配（走 _selected_begin_environment）时同理。'''
@@ -532,8 +572,7 @@ class EnvironmentTabAcceptTest(unittest.TestCase):
 
         ac.submit()
 
-        self.assertEqual(buffer_text(buffer),
-                         '\\begin{array}[t]{cc}\n\t•\n\\end{array}')
+        self.assertEqual(buffer_text(buffer), rendered('\\begin{array}[t]{cc}\n\t•\n\\end{array}'))
 
 
 class EnvironmentOnOpenTabstopsTest(unittest.TestCase):
@@ -567,13 +606,17 @@ class EnvironmentOnOpenTabstopsTest(unittest.TestCase):
             return None
         return (bounds[0].get_offset(), bounds[1].get_offset())
 
+    def cursor(self, buffer):
+        # 零宽停靠点用 place_cursor 激活，没有选区；断言看光标。
+        return buffer.get_iter_at_mark(buffer.get_insert()).get_offset()
+
     def test_open_inserts_the_tail_and_keeps_the_cursor_in_the_braces(self):
         r'''buffer 里此时只有 \begin（{ 那一下被本函数吞掉）。'''
         bracket, buffer = self.bracket('\\begin')
 
         bracket.complete_environment_on_open()
 
-        self.assertEqual(buffer_text(buffer), '\\begin{}\n\t•\n\\end{}')
+        self.assertEqual(buffer_text(buffer), rendered('\\begin{}\n\t•\n\\end{}'))
         self.assertEqual(
             buffer.get_iter_at_mark(buffer.get_insert()).get_offset(), 7)
         self.assertIsNotNone(bracket.document.snippet_session)
@@ -588,8 +631,8 @@ class EnvironmentOnOpenTabstopsTest(unittest.TestCase):
         self.assertTrue(session.next_stop())
 
         text = buffer_text(buffer)
-        body = text.index('\n\t•') + 2
-        self.assertEqual(self.selection(buffer), (body, body + 1))
+        body = text.index('\n\t\n') + 2
+        self.assertEqual(self.cursor(buffer), body)
 
     def test_tab_after_the_body_leaves_the_end(self):
         r'''正文填完再 Tab，光标越过 \end{figure}，而不是缩进一格。'''
@@ -600,7 +643,7 @@ class EnvironmentOnOpenTabstopsTest(unittest.TestCase):
         bracket._sync_env_name_at_cursor()
 
         self.assertTrue(session.next_stop())
-        buffer.delete(*buffer.get_selection_bounds())
+        # 零宽停靠点：光标已落在正文位置，直接写字即可。
         buffer.insert_at_cursor('hello')
 
         self.assertTrue(session.next_stop())
@@ -621,13 +664,13 @@ class EnvironmentOnOpenTabstopsTest(unittest.TestCase):
         bracket._sync_env_name_at_cursor()
 
         text = buffer_text(buffer)
-        self.assertEqual(text, '\\begin{itemize}\n\t\\item •\n\\end{itemize}')
+        self.assertEqual(text, rendered('\\begin{itemize}\n\t\\item •\n\\end{itemize}'))
         # 重写整条模板后 session 仍是活的（光标在环境名里，第一个 Tab 落正文）。
         session = bracket.document.snippet_session
         self.assertIsNotNone(session)
         self.assertTrue(session.next_stop())
-        body = text.index('\\item •') + len('\\item ')
-        self.assertEqual(self.selection(buffer), (body, body + 1))
+        body = text.index('\\item ') + len('\\item ')
+        self.assertEqual(self.cursor(buffer), body)
 
     def test_non_list_environment_body_stays_plain(self):
         bracket, buffer = self.bracket('\\begin')
@@ -636,8 +679,7 @@ class EnvironmentOnOpenTabstopsTest(unittest.TestCase):
 
         bracket._sync_env_name_at_cursor()
 
-        self.assertEqual(buffer_text(buffer),
-                         '\\begin{figure}\n\t•\n\\end{figure}')
+        self.assertEqual(buffer_text(buffer), rendered('\\begin{figure}\n\t•\n\\end{figure}'))
 
     def test_item_is_not_inserted_twice(self):
         r'''_sync_env_name_at_cursor 在 idle 里反复跑，不能每跑一次加一个 \item。'''
@@ -648,8 +690,70 @@ class EnvironmentOnOpenTabstopsTest(unittest.TestCase):
 
         bracket._sync_env_name_at_cursor()
 
-        self.assertEqual(buffer_text(buffer),
-                         '\\begin{enumerate}\n\t\\item •\n\\end{enumerate}')
+        self.assertEqual(buffer_text(buffer), rendered('\\begin{enumerate}\n\t\\item •\n\\end{enumerate}'))
+
+    def test_a_hand_typed_tail_is_never_renamed(self):
+        r'''手写的空环境与自动尾巴同形：没有会话就不许改名。
+
+        正文停靠点零宽之后，``\begin{fig}\n\n\end{document}`` 与自动补出的
+        ``\begin{fig}\n\t\n\end{fig}`` 在文本上分不开。旧判据「文本里有 •」
+        已经失效，只剩「活着的 SnippetSession」——没有它时必须原地不动，
+        否则用户手写的 ``\end{document}`` 会被改成 ``\end{fig}``。
+        '''
+        bracket, buffer = self.bracket('\\begin{fig}\n\n\\end{document}')
+        buffer.place_cursor(buffer.get_iter_at_offset(10))
+
+        bracket._sync_env_name_at_cursor()
+
+        self.assertEqual(buffer_text(buffer), '\\begin{fig}\n\n\\end{document}')
+        self.assertIsNone(bracket.document.snippet_session)
+
+    def test_typing_the_closing_brace_syncs_the_end_name(self):
+        r'''敲下自动补出环境的闭合 '}' 时，\\end{} 的名字必须同步上。
+
+        这条路径走 BracketCompletion.handle_autoclosing_bracket_overwrite：
+        它要问「这个自动尾巴是不是本程序写的」，判据是会话区间是否覆盖
+        \\begin{…} 的闭合花括号。判据函数曾被调用时漏传 offset 参数，
+        每敲一次 '}' 就抛 TypeError，名字永远同步不上。
+        '''
+        bracket, buffer = self.bracket('\\begin')
+        bracket.complete_environment_on_open()
+        self.type_name(buffer, 'figure')
+        # 光标停在 '}' 之前，右边就是自动补出的那个 '}'。
+        buffer.place_cursor(buffer.get_iter_at_offset(13))
+
+        bracket.handle_autoclosing_bracket_overwrite('}')
+
+        self.assertEqual(
+            buffer_text(buffer), rendered('\\begin{figure}\n\t•\n\\end{figure}'))
+
+    def test_typing_the_closing_brace_leaves_a_foreign_tail_alone(self):
+        r'''归属判据要真的被问：会话不覆盖这段尾巴时不得改名。'''
+        bracket, buffer = self.bracket('\\begin')
+        bracket.complete_environment_on_open()
+        self.type_name(buffer, 'figure')
+        buffer.place_cursor(buffer.get_iter_at_offset(13))
+        bracket.document.snippet_session = _SessionElsewhere()
+
+        bracket.handle_autoclosing_bracket_overwrite('}')
+
+        self.assertEqual(
+            buffer_text(buffer), rendered('\\begin{figure}\n\t•\n\\end{}'))
+
+    def test_a_session_elsewhere_does_not_claim_a_hand_typed_tail(self):
+        r'''别处的活跃会话不是「这段尾巴是我写的」的证据。
+
+        ``_auto_tail_is_ours`` 以前只问「有没有会话」。光标离开区间会结束
+        会话，所以两者通常等价——但那是不相干的规则，会话生命周期一变就会
+        误改手写的 ``\end``。判据应该是「会话区间覆盖这个 ``\begin``」。
+        '''
+        bracket, buffer = self.bracket('\\begin{fig}\n\n\\end{document}')
+        buffer.place_cursor(buffer.get_iter_at_offset(10))
+        bracket.document.snippet_session = _SessionElsewhere()
+
+        bracket._sync_env_name_at_cursor()
+
+        self.assertEqual(buffer_text(buffer), '\\begin{fig}\n\n\\end{document}')
 
 
 class MathModeDetectionTest(unittest.TestCase):

@@ -162,49 +162,55 @@ class EnvironmentTailMatchTest(unittest.TestCase):
     r'''match_environment_tail 决定 tab()/submit() 是复用已有 \end{} 还是再插一份。
 
     issue #5：光标后是自动补的尾巴时必须只改环境名，不能重复插入。
+
+    正文停靠点（源文件里的 ``•``）在 buffer 里是零宽的，所以这里的样本文本
+    就在 ``\n\t`` 之后直接换行；group 1 只标记位置，不消费字符。
     '''
 
     def assert_body_placeholder(self, text, expected_offset=None):
         match = match_environment_tail(text)
         self.assertIsNotNone(match, f'{text!r} should match an environment tail')
-        self.assertEqual(text[match.start(1)], '•')
+        self.assertEqual(match.start(1), match.end(1))
         if expected_offset is not None:
             self.assertEqual(match.start(1), expected_offset)
 
     def test_auto_paired_tail(self):
         # text 从 \begin{} 的收尾 '}' 之后开始。
-        self.assert_body_placeholder('\n\t•\n\\end{}', 2)
+        self.assert_body_placeholder('\n\t\n\\end{}', 2)
 
-    def test_template_tail_with_placeholder_in_end_braces(self):
-        # 经 \begin{•} 模板插入时 end 里会留下 •，group(1) 仍应指向 body 的 •。
-        self.assert_body_placeholder('\n\t•\n\\end{•}', 2)
+    def test_template_tail_with_zero_width_name(self):
+        # 经 \begin{•} 模板插入时 end 里也只剩零宽停靠点，括号是空的。
+        match = match_environment_tail('\n\t\n\\end{}')
+
+        self.assertEqual(match.group(2), '')
+        self.assertEqual(match.start(1), 2)
 
     def test_list_tail_with_item(self):
-        self.assert_body_placeholder('\n\t\\item •\n\\end{enumerate}', 8)
+        self.assert_body_placeholder('\n\t\\item \n\\end{enumerate}', 8)
 
     def test_spaces_instead_of_tabs(self):
-        self.assert_body_placeholder('\n    •\n\\end{figure}', 5)
+        self.assert_body_placeholder('\n    \n\\end{figure}', 5)
 
     def test_crlf_line_endings(self):
-        self.assert_body_placeholder('\r\n\t•\r\n\\end{figure}', 3)
+        self.assert_body_placeholder('\r\n\t\r\n\\end{figure}', 3)
 
     def test_required_arguments_are_part_of_the_tail(self):
         # 带必填参数的尾巴（tabularx：{宽度}{列格式}）仍算自动补的尾巴，
         # 否则改名时会再插一份 \end。
-        self.assert_body_placeholder('{•}{•}\n\t•\n\\end{tabularx}', 8)
-        self.assert_body_placeholder('{0.5\\textwidth}\n\t•\n\\end{tabularx}', 17)
+        self.assert_body_placeholder('{}{}\n\t\n\\end{tabularx}', 6)
+        self.assert_body_placeholder('{0.5\\textwidth}\n\t\n\\end{tabularx}', 17)
 
     def test_end_name_is_captured(self):
-        match = match_environment_tail('{•}\n\t•\n\\end{tabular}')
+        match = match_environment_tail('{}\n\t\n\\end{tabular}')
 
         self.assertEqual(match.group(2), 'tabular')
-        self.assertEqual(match.end(), len('{•}\n\t•\n\\end{tabular}'))
+        self.assertEqual(match.end(), len('{}\n\t\n\\end{tabular}'))
 
     def test_overlay_and_parenthesis_arguments_are_part_of_the_tail(self):
-        # beamer 的 <2-> 与 picture 的 (w,h) 与 {•} 一样算参数组，否则带这类
+        # beamer 的 <2-> 与 picture 的 (w,h) 与 {} 一样算参数组，否则带这类
         # 参数的自动尾巴认不出来，接受提案时会再插一份 \end。
-        self.assert_body_placeholder('<2->\n\t•\n\\end{proof}', 6)
-        self.assert_body_placeholder('(•,•)\n\t•\n\\end{picture}', 7)
+        self.assert_body_placeholder('<2->\n\t\n\\end{proof}', 6)
+        self.assert_body_placeholder('()\n\t\n\\end{picture}', 4)
 
     def test_user_written_body_is_not_a_tail(self):
         self.assertIsNone(match_environment_tail('\n\tSome text\n\\end{figure}'))
@@ -212,8 +218,8 @@ class EnvironmentTailMatchTest(unittest.TestCase):
     def test_missing_end_is_not_a_tail(self):
         self.assertIsNone(match_environment_tail('}'))
         self.assertIsNone(match_environment_tail(''))
-        self.assertIsNone(match_environment_tail('\n\t•\n'))
-        self.assertIsNone(match_environment_tail('•}\n\t•\n\\end{}'))
+        self.assertIsNone(match_environment_tail('\n\t\n'))
+        self.assertIsNone(match_environment_tail('}\n\t\n\\end{}'))
 
 
 if __name__ == '__main__':

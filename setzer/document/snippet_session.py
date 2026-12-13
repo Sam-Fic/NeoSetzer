@@ -152,6 +152,26 @@ class SnippetSession(object):
             return True
         return False
 
+    def progress(self):
+        '''``(index, total)`` of the active stop, or None when there is none.
+
+        ``total`` counts stop *numbers*, not occurrences: a mirrored stop
+        (``$1`` twice, or ``\\begin{env}`` paired with ``\\end{env}``) is one
+        step of the sequence.  The implicit final stop (number 0, "leave the
+        snippet") is not counted — activating it ends the session, so it can
+        never be the reported position.
+
+        The status bar shows this instead of a visible placeholder glyph: the
+        stops are zero-width in the buffer, so "how many are left" is the only
+        piece of state the caret cannot express.
+        '''
+        if self._completed or self._active_number is None:
+            return None
+        stops = [number for number in self._stop_numbers if number > 0]
+        if self._active_number not in stops:
+            return None
+        return (stops.index(self._active_number) + 1, len(stops))
+
     def finish(self):
         if self._completed:
             return
@@ -192,11 +212,22 @@ class SnippetSession(object):
 
     def _cursor_inside(self):
         cursor = self.buffer.get_iter_at_mark(self.buffer.get_insert())
+        return self.covers(cursor.get_offset())
+
+    def covers(self, offset):
+        '''Whether ``offset`` lies inside the range this session was inserted at.
+
+        Ownership checks (``\\begin{}`` tail detection) used to ask only "is a
+        session alive?".  That is nearly equivalent in practice — moving the
+        cursor out of the range ends the session — but it couples two unrelated
+        lifetimes: a session started by an insert elsewhere would vouch for a
+        hand-written tail.  Asking the range directly says what is meant.
+        '''
         start = self._mark_iter(self._boundary_start)
         end = self._mark_iter(self._boundary_end)
         if start is None or end is None:
             return False
-        return start.get_offset() <= cursor.get_offset() <= end.get_offset()
+        return start.get_offset() <= offset <= end.get_offset()
 
     def _adopt_cursor_occurrence(self):
         cursor_offset = self.buffer.get_iter_at_mark(
@@ -261,3 +292,22 @@ class SnippetSession(object):
         finally:
             self._updating = False
         return False
+
+
+def session_covers(document, offset):
+    '''Whether ``document``'s live session was inserted over ``offset``.
+
+    Ownership checks (``\\begin{}`` tail detection) ask "is this range ours?",
+    not "is any session alive?".  A session started by an insert elsewhere in
+    the buffer would otherwise vouch for a hand-written tail; that the cursor
+    leaving the range ends such a session is a separate rule, not evidence.
+    A stub without range information keeps the old "a session exists" answer so
+    small test doubles need not grow a range.
+    '''
+    session = getattr(document, 'snippet_session', None)
+    if session is None:
+        return False
+    covers = getattr(session, 'covers', None)
+    if covers is None:
+        return True
+    return covers(offset)

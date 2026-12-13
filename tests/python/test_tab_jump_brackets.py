@@ -127,5 +127,39 @@ class _TabJumpTests(unittest.TestCase):
             self.assertEqual(controller.document.source_buffer.cursor, cursor)
 
 
+class _TabNeverChasesBulletsTest(unittest.TestCase):
+    r'''Tab 不再在文本里盲搜 ``•``。
+
+    旧 ``on_keypress`` 的 Tab 分支先调 ``document.select_next_placeholder()``：
+    从光标往后 5 行找第一个 ``•`` 并选中它。占位符零宽化之后，buffer 里
+    出现的 ``•`` 只可能是用户自己写的，而那条路径会把它选中——再打字就是
+    静默替换用户内容；``\begin{itemize}\n\t\item •`` 这类片段里更是把
+    ``\item`` 后的项目符号当成待填项。
+
+    这些方法已经删掉，Tab 只剩「跳出闭合括号」和「缩进」两个出口。用源码
+    断言锁住，防止有人重新接线：删掉方法体却留着调用点，是这次修复里最容易
+    回退的一步。
+    '''
+
+    CONTROLLER = Path(__file__).parents[2] / 'setzer/document/document_controller.py'
+    DOCUMENT = Path(__file__).parents[2] / 'setzer/document/document.py'
+    REMOVED = ('select_next_placeholder', 'select_previous_placeholder',
+               'dot_selected', 'select_first_dot_around_cursor')
+
+    def test_the_keypress_handler_no_longer_calls_them(self):
+        source = self.CONTROLLER.read_text(encoding='utf-8')
+
+        for name in self.REMOVED:
+            self.assertNotIn(name, source, name)
+
+    def test_document_no_longer_implements_them(self):
+        tree = ast.parse(self.DOCUMENT.read_text(encoding='utf-8'))
+        defined = {node.name for node in ast.walk(tree)
+                   if isinstance(node, ast.FunctionDef)}
+
+        for name in self.REMOVED:
+            self.assertNotIn(name, defined, name)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -1183,8 +1183,8 @@ class Document(Observable):
         math dollars, so the body is parsed with ``parse_template_body``. The
         resulting session gives the insert a real Tab sequence — every ``•``
         in order, then the implicit final cursor past the inserted text — which
-        the old ``select_first_dot_around_cursor`` path never had: Tab stopped
-        at the last ``•`` and the cursor stayed inside the closing brace.
+        the old "select the first ``•`` glyph" path never had: Tab stopped at
+        the last ``•`` and the cursor stayed inside the closing brace.
 
         ``activate_session=False`` keeps the cursor wherever the caller places
         it; the session then waits for the first Tab instead of jumping to the
@@ -1255,6 +1255,29 @@ class Document(Observable):
         if session is not None:
             session.finish()
             self.snippet_session = None
+
+    @property
+    def snippet_session(self):
+        '''The live tabstop session for the last inserted snippet, or None.
+
+        Zero-width stops mean the buffer text no longer tells whether an
+        inserted snippet is still waiting for input, so this attribute *is*
+        that state.  Observers (status bar, ``\\begin{`` tail ownership) read
+        it; nothing should infer it from the text.
+        '''
+        return self._snippet_session
+
+    @snippet_session.setter
+    def snippet_session(self, session):
+        # 写点只有四处：构造时清空、插入时建立、显式结束、会话自己结束
+        # （SnippetSession.finish）。全走这个 setter，所以中转通知一定与
+        # 真实生命周期一致——不要去监听 buffer 的 changed/cursor-position
+        # 猜会话是否还活着，那条路对 Esc 结束会话（不动光标也不改文本）
+        # 完全失明。
+        previous = getattr(self, '_snippet_session', None)
+        self._snippet_session = session
+        if previous is not session:
+            self.add_change_code('snippet_session_changed', session)
 
     def replace_tabs_with_spaces_if_set(self, text):
         if self.settings.get_value('preferences', 'spaces_instead_of_tabs'):
@@ -1414,45 +1437,6 @@ class Document(Observable):
 
     def _on_buffer_paste_done(self, buffer, clipboard):
         self._close_undo_group()
-
-    def select_first_dot_around_cursor(self, offset_before, offset_after):
-        end_iter = self.source_buffer.get_iter_at_mark(self.source_buffer.get_insert())
-        start_iter = end_iter.copy()
-        start_iter.backward_chars(offset_before)
-        end_iter.forward_chars(offset_after)
-        result = start_iter.forward_search('•', 0, end_iter)
-        if result != None:
-            self.source_buffer.select_range(result[0], result[1])
-
-    def select_next_placeholder(self):
-        if self.dot_selected():
-            insert = self.source_buffer.get_selection_bounds()[1]
-        else:
-            insert = self.source_buffer.get_iter_at_mark(self.source_buffer.get_insert())
-
-        limit_iter = insert.copy()
-        limit_iter.forward_lines(5)
-        limit_iter.backward_chars(1)
-        result = insert.forward_search('•', Gtk.TextSearchFlags.VISIBLE_ONLY, limit_iter)
-        if result != None:
-            self.source_buffer.select_range(result[0], result[1])
-            self.scroll_cursor_onscreen()
-
-    def select_previous_placeholder(self):
-        if self.dot_selected():
-            insert = self.source_buffer.get_selection_bounds()[0]
-        else:
-            insert = self.source_buffer.get_iter_at_mark(self.source_buffer.get_insert())
-
-        limit_iter = insert.copy()
-        limit_iter.backward_lines(5)
-        result = insert.backward_search('•', Gtk.TextSearchFlags.VISIBLE_ONLY, limit_iter)
-        if result != None:
-            self.source_buffer.select_range(result[0], result[1])
-            self.scroll_cursor_onscreen()
-
-    def dot_selected(self):
-        return self.get_selected_text() == '•'
 
     def highlight_section(self, start_iter, end_iter):
         # 立即清除已有高亮：快速连续点击 PDF 不同位置时，旧高亮不应等自己的

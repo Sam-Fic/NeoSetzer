@@ -806,19 +806,18 @@ class DocumentController(object):
 
         if keyval in [_KEYVAL_TAB, _KEYVAL_ISO_LEFT_TAB]:
             if state & modifiers == Gdk.ModifierType.SHIFT_MASK:
-                # Shift+Tab：选区存在时反缩进，否则回退到 previous placeholder。
+                # Shift+Tab：选区存在时反缩进，否则交回 GtkSourceView 反缩进当前行。
+                # 逆向遍历 tabstop 由 SnippetExpansionController 在 CAPTURE 阶段用
+                # 会话的 mark 完成；这里不能再拿文本搜占位符（见下方 Tab 分支说明）。
                 if self.document.source_buffer.get_has_selection():
                     self.indent_selection(outdent=True)
                     return True
-                self.document.select_previous_placeholder()
-                if self.document.dot_selected():
-                    return True
             else:
-                # Tab：选区存在时缩进，否则处理 placeholder / 括号跳转。
+                # Tab：选区存在时缩进，否则处理括号跳转。
                 if self.document.source_buffer.get_has_selection():
                     self.indent_selection(outdent=False)
                     return True
-                # 非 LaTeX 文档（BibTeX 等）无 placeholder / 括号跳转：
+                # 非 LaTeX 文档（BibTeX 等）无括号跳转：
                 # 直接插入缩进字符（Tab 或空格，取决于偏好设置）。
                 if not self.document.is_latex_document():
                     if DocumentSettings.get_effective_value(self.document, self.document.settings, 'spaces_instead_of_tabs'):
@@ -826,9 +825,6 @@ class DocumentController(object):
                         self.document.source_buffer.insert_at_cursor(' ' * tab_width)
                     else:
                         self.document.source_buffer.insert_at_cursor('\t')
-                    return True
-                self.document.select_next_placeholder()
-                if self.document.dot_selected():
                     return True
 
                 if not self.document.settings.get_value('preferences', 'tab_jump_brackets'): return False

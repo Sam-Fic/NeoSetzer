@@ -90,7 +90,7 @@ def parse_snippet_body(body: str) -> ParsedSnippet:
     - ``$1`` / ``${1}`` / ``${1:default}`` numbered tabstops;
     - ``${1|first,second|}`` choices use the first value;
     - ``$0`` final cursor;
-    - ``•`` legacy placeholder (kept as visible text, like before);
+    - ``•`` zero-width tabstop (source-file syntax, never reaches the buffer);
     - ``\\$`` stays literal, so LaTeX's escaped dollar is not parsed.
     '''
     return _parse(body, parse_dollars=True)
@@ -102,10 +102,15 @@ def parse_template_body(text: str) -> ParsedSnippet:
     Built-in insert actions (Insert menu, shortcuts, symbol panel, table and
     matrix dialogs) insert literal LaTeX source, and the text can carry math
     dollars — ``$1$`` included. ``$`` is therefore plain text here, so a
-    template can never swallow a formula into a numbered tabstop. ``•`` keeps
-    its legacy rendering (visible text) and becomes an ordered tabstop, which
-    gives these inserts a Tab sequence ending at the implicit final cursor
-    instead of trapping the cursor inside the last brace.
+    template can never swallow a formula into a numbered tabstop.
+
+    ``•`` is a zero-width tabstop: it is source-file syntax, not document
+    content. The rendered text carries no placeholder glyph at all, so a
+    template that is saved or compiled before every stop is filled leaves valid
+    LaTeX behind instead of a stray ``•``. Keeping the glyph out of the buffer
+    is also what lets the editor stop guessing: nothing can ``forward_search``
+    for a placeholder any more, so tabstop navigation is driven purely by the
+    session's marks.
     '''
     return _parse(text, parse_dollars=False)
 
@@ -129,7 +134,12 @@ def _scan_tokens(body: str, parse_dollars: bool) -> list:
             continue
         if character == '•':
             flush_text()
-            tokens.append(_Placeholder(None, '•'))
+            # 零宽停靠点：``•`` 是片段源文件里的语法，不是要写进文档的字符。
+            # 之前它把自己的字形当作默认值渲染（default='•'），于是占位符变成
+            # 一个真实的 ``•`` 字形，必须靠 forward_search 找回、会跟着文件落盘、
+            # 也让「这是不是自动插入的」只能靠文本形态猜。这里保留 None，
+            # ``_parse`` 的 defaults 不收它，渲染出空串，occurrence 成为零宽区间。
+            tokens.append(_Placeholder(None, None))
             index += 1
             continue
         if parse_dollars and character == '$':
@@ -179,6 +189,12 @@ def _parse(body: str, parse_dollars: bool) -> ParsedSnippet:
             occurrences.append(PlaceholderOccurrence(0, length, length))
             continue
         default = defaults.get(token.number, '')
+        # 默认值里也可能出现 ``•``（``${1:•}``、``${1:\\frac{•}{•}}``）：它
+        # 同样是片段源文件的语法，不是要写进文档的字符。``${...}`` 的内容不
+        # 递归解析，所以这一步必须在这里做——否则「解析产物永不含 •」这条
+        # 不变量会在片段路径上开一个口子，``•`` 又能以字形进 buffer。
+        if '•' in default:
+            default = default.replace('•', '')
         start = length
         rendered.append(default)
         length += len(default)

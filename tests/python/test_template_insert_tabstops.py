@@ -9,8 +9,9 @@ beamer 菜单）以前只把 `•` 插进正文，Tab 由 document.select_next_p
 在光标前后 5 行内盲搜 `•`：最后一个 `•` 之后没有停靠点，Tab 落空，光标被
 关在闭合花括号里（\frac{•}{•} 填完分母无法跳出）。
 
-现在这些插入走 parse_template_body + SnippetSession：`•` 按顺序成为
-tabstop，末尾补隐式 $0，Tab 能一路走到插入文本之外。
+现在这些插入走 parse_template_body + SnippetSession：`•` 是零宽 tabstop，
+不再以字形进入正文，末尾补隐式 $0，Tab 能一路走到插入文本之外。零宽停靠点
+靠 place_cursor 激活，因此断言用 cursor 而不是 selection。
 
 测试用假 buffer + 假 GLib，不依赖 GTK 显示环境。
 '''
@@ -21,7 +22,7 @@ import unittest
 
 from tests.python import conftest_stub  # noqa: F401  必须先注入伪 gi
 from setzer.document import snippet_session
-from setzer.snippets.placeholders import parse_template_body
+from setzer.snippets.placeholders import parse_snippet_body, parse_template_body
 
 
 class _FakeIter:
@@ -84,7 +85,28 @@ class _FakeBuffer:
         pass
 
     def get_selection_bounds(self):
-        return ()
+        if self.selection is None:
+            return ()
+        return (self.get_iter_at_offset(self.selection[0]),
+                self.get_iter_at_offset(self.selection[1]))
+
+    def delete(self, start_iter, end_iter):
+        start = start_iter.get_offset()
+        end = end_iter.get_offset()
+        if end <= start:
+            return
+        delta = end - start
+        self.text = self.text[:start] + self.text[end:]
+        for mark in self.marks:
+            if mark.offset > end:
+                mark.offset -= delta
+            elif mark.offset > start:
+                mark.offset = start
+        if self._insert_mark.offset > end:
+            self._insert_mark.offset -= delta
+        elif self._insert_mark.offset > start:
+            self._insert_mark.offset = start
+        self.selection = None
 
 
     def _shift_marks(self, offset, delta):
@@ -154,16 +176,43 @@ class _TemplateTabstopTest(unittest.TestCase):
     def test_fraction_tabs_out_of_the_denominator(self):
         parsed = self.insert('\\frac{•}{•}')
 
-        self.assertEqual(parsed.text, '\\frac{•}{•}')
-        self.assertEqual(self.buffer.selection, (6, 7))
+        self.assertEqual(parsed.text, '\\frac{}{}')
+        self.assertIsNone(self.buffer.selection)
+        self.assertEqual(self.buffer.cursor, 6)
 
         self.assertTrue(self.session.next_stop())
-        self.assertEqual(self.buffer.selection, (9, 10))
+        self.assertEqual(self.buffer.cursor, 8)
 
         self.assertTrue(self.session.next_stop())
         self.assertIsNone(self.buffer.selection)
         self.assertEqual(self.buffer.cursor, len(parsed.text))
         self.assertIsNone(self.document.snippet_session)
+
+    def test_progress_counts_the_stop_being_edited(self):
+        '''状态栏的「第几个/共几个」：零宽停靠点唯一的可见性出口。'''
+        self.insert('\\frac{•}{•}')
+
+        self.assertEqual(self.session.progress(), (1, 2))
+        self.assertTrue(self.session.next_stop())
+        self.assertEqual(self.session.progress(), (2, 2))
+        self.assertTrue(self.session.next_stop())
+        self.assertIsNone(self.session.progress())
+
+    def test_progress_counts_stops_not_mirror_copies(self):
+        '''镜像字段（同一编号多处出现）是一步，不是多步。'''
+        parsed = parse_snippet_body('${1:alpha} and $1')
+        self.buffer.insert_at_cursor(parsed.text)
+        self.session = snippet_session.SnippetSession(self.document, parsed, 0)
+
+        self.assertEqual(self.session.progress(), (1, 1))
+
+    def test_a_session_without_an_active_stop_reports_no_progress(self):
+        '''activate=False 的尾巴：用户按第一次 Tab 之前没有活跃停靠点。'''
+        parsed = parse_template_body('\\begin{•}\n•\n\\end{•}')
+        self.session = snippet_session.SnippetSession(
+            self.document, parsed, 0, activate=False)
+
+        self.assertIsNone(self.session.progress())
 
     def test_finished_template_hands_tab_back_to_indentation(self):
         self.insert('\\left •')
@@ -174,17 +223,17 @@ class _TemplateTabstopTest(unittest.TestCase):
     def test_ordered_placeholders_follow_the_template(self):
         self.insert('\\begin{enumerate}\n\t•\n\\end{enumerate}')
 
-        self.assertEqual(self.buffer.selection, (19, 20))
+        self.assertEqual(self.buffer.cursor, 19)
         self.assertTrue(self.session.next_stop())
         self.assertEqual(self.buffer.cursor, len(self.buffer.text))
 
     def test_math_dollars_stay_literal_in_a_template(self):
         parsed = self.insert('$ • $')
 
-        self.assertEqual(parsed.text, '$ • $')
-        self.assertEqual(self.buffer.selection, (2, 3))
+        self.assertEqual(parsed.text, '$  $')
+        self.assertEqual(self.buffer.cursor, 2)
         self.assertTrue(self.session.next_stop())
-        self.assertEqual(self.buffer.cursor, 5)
+        self.assertEqual(self.buffer.cursor, 4)
 
     def test_a_template_without_placeholders_has_no_occurrences(self):
         parsed = parse_template_body('\\usepackage{amsmath}')
@@ -204,18 +253,18 @@ class _TemplateParseTest(unittest.TestCase):
     def test_math_with_a_number_is_not_swallowed(self):
         parsed = parse_template_body('$1$ •')
 
-        self.assertEqual(parsed.text, '$1$ •')
+        self.assertEqual(parsed.text, '$1$ ')
         self.assertEqual(
             [(item.number, item.start, item.end) for item in parsed.occurrences],
-            [(1, 4, 5)])
+            [(1, 4, 4)])
 
     def test_bullets_are_numbered_in_order(self):
         parsed = parse_template_body('a•b•c')
 
-        self.assertEqual(parsed.text, 'a•b•c')
+        self.assertEqual(parsed.text, 'abc')
         self.assertEqual(
             [(item.number, item.start, item.end) for item in parsed.occurrences],
-            [(1, 1, 2), (2, 3, 4)])
+            [(1, 1, 1), (2, 2, 2)])
 
 
 class _DeadStopTest(unittest.TestCase):
@@ -242,7 +291,7 @@ class _DeadStopTest(unittest.TestCase):
         self.buffer.delete_mark(dead_end)
 
         self.assertTrue(self.session.next_stop())
-        self.assertEqual(self.buffer.selection, (9, 10))
+        self.assertEqual(self.buffer.cursor, 8)
 
     def test_a_session_without_reachable_stops_hands_tab_back(self):
         for mark in list(self.session._marks):
@@ -298,3 +347,62 @@ class _SuppressViewAutoIndentTest(unittest.TestCase):
 
         self.assertEqual(auto_indent_seen, [True])
         self.assertFalse(document._suppress_auto_indent)
+
+
+class _SelectionReplaceTest(unittest.TestCase):
+    r'''有选区时 ``insert_template_text`` 是「替换选区」，不是「再插一份」。
+
+    ``_FakeBuffer.get_selection_bounds`` 以前恒返回空元组，这条分支等于没测。
+    零宽化之后它仍是唯一「先删后插」的路径，而且 session 的 ``insert_start``
+    必须落在替换后的起点——偏一格，Tab 序列就会跳到错位的位置。
+    '''
+
+    def make_document(self, text, selection):
+        buffer = _FakeBuffer()
+        buffer.text = text
+        buffer.selection = selection
+        buffer._insert_mark.offset = selection[1] if selection else len(text)
+        document = SimpleNamespace(
+            source_buffer=buffer,
+            snippet_session=None,
+            scroll_cursor_onscreen=lambda: None,
+            finish_snippet_session=lambda: None,
+            replace_tabs_with_spaces_if_set=lambda value: value,
+            indent_text_with_whitespace_at_iter=lambda value, start: value,
+            _suppress_auto_indent=False)
+        return document, buffer
+
+    def insert(self, document, template):
+        _load_insert_parsed_body()(document, template, parse_template_body, None)
+
+    def test_selection_is_replaced_by_the_template(self):
+        document, buffer = self.make_document('abc', (0, 3))
+        self.insert(document, '\\textbf{•}')
+
+        self.assertEqual(buffer.text, '\\textbf{}')
+        self.assertIsNone(buffer.selection)
+        # 零宽停靠点用 place_cursor 激活，光标落在 { 之后。
+        self.assertEqual(buffer.cursor, len('\\textbf{'))
+        self.assertEqual(document.snippet_session.progress(), (1, 1))
+
+    def test_replacement_starts_where_the_selection_started(self):
+        document, buffer = self.make_document('xxabcxx', (2, 5))
+        self.insert(document, '\\section{•}')
+
+        self.assertEqual(buffer.text, 'xx\\section{}xx')
+        self.assertEqual(buffer.cursor, 2 + len('\\section{'))
+
+    def test_template_without_a_stop_leaves_no_session(self):
+        document, buffer = self.make_document('abc', (0, 3))
+        self.insert(document, '\\textbf{x}')
+
+        self.assertEqual(buffer.text, '\\textbf{x}')
+        self.assertIsNone(document.snippet_session)
+
+    def test_no_selection_inserts_at_the_cursor(self):
+        document, buffer = self.make_document('abc', None)
+        buffer.place_cursor(buffer.get_iter_at_offset(3))
+        self.insert(document, '\\frac{•}{•}')
+
+        self.assertEqual(buffer.text, 'abc\\frac{}{}')
+        self.assertEqual(buffer.cursor, 3 + len('\\frac{'))

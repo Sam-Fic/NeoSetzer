@@ -30,6 +30,7 @@ from setzer.document.autocomplete.environment_templates import (
     match_environment_tail, normalize_environment_name,
     parse_environment_command)
 from setzer.app.service_locator import ServiceLocator
+from setzer.document.snippet_session import session_covers
 from setzer.snippets.user_snippets import SnippetStoreError, UserSnippetStore
 
 
@@ -564,10 +565,10 @@ class Autocomplete(object):
                     if environment is not None:
                         self._complete_begin_environment(*environment)
                     else:
-                        self.replace_current_word_in_buffer(command, select_dot_and_scroll=True)
+                        self.replace_current_word_in_buffer(command)
                     self.deactivate()
                 else:
-                    self.replace_current_word_in_buffer(lcp, select_dot_and_scroll=False)
+                    self.replace_current_word_in_buffer(lcp)
                     if lcp == command:
                         self.deactivate()
 
@@ -601,7 +602,7 @@ class Autocomplete(object):
             if environment is not None:
                 self._complete_begin_environment(*environment)
             else:
-                self.replace_current_word_in_buffer(command, select_dot_and_scroll=True)
+                self.replace_current_word_in_buffer(command)
 
         self.deactivate()
 
@@ -665,7 +666,13 @@ class Autocomplete(object):
                 if arguments_have_content(existing_arguments):
                     arguments = existing_arguments
                 tail_match = match_environment_tail(text_after_begin)
-                if tail_match is not None:
+                # 正文停靠点零宽后，手写的空环境（\begin{fig}\n\n\end{fig}）
+                # 与自动插入的尾巴同形。只有 insert_template_text 会建会话，
+                # 所以会话区间覆盖这个 \begin{...} 才是「这段是本程序写的」
+                # 的证据；没有它就走下面的手写 \end 路径，不把用户内容当尾巴
+                # 吞掉。只问「有没有会话」会把别处插入的会话算成这里的证据。
+                if tail_match is not None and session_covers(
+                        self.document, close_offset - 1):
                     if (not body_prefix and
                             '\\item' in text_after_begin[:tail_match.end()]):
                         body_prefix = '\\item'
@@ -741,14 +748,23 @@ class Autocomplete(object):
         self.source_buffer.place_cursor(new_cursor_iter)
         self.document.scroll_cursor_onscreen()
 
-    def replace_current_word_in_buffer(self, text, select_dot_and_scroll):
-        # 先记下偏移：下面的 delete 会让缓冲区同步发出 changed /
+    def replace_current_word_in_buffer(self, text):
+        '''Replace the typed word with a proposal and start its tabstop session.
+
+        Proposals carry ``•`` for their arguments. The insert goes through
+        ``insert_template_text`` so those placeholders become zero-width
+        tabstops of a real ``SnippetSession`` — the same path as Insert-menu
+        templates and snippet expansion. This method used to write ``•`` into
+        the buffer verbatim and then hunt it back with a ``forward_search``
+        over raw text; without a session, Tab then wandered off to any ``•``
+        within five lines, including ones the user typed.
+        '''
+        # 先记下偏移：下面的替换会让缓冲区同步发出 changed /
         # notify::cursor-position，on_cursor_position_change 可能因此判定
         # 「光标回到词起点」并调用 deactivate()，把 current_word_offset 置 None。
         # 之后再读 self.current_word_offset 会拿 None 调 get_iter_at_offset 崩溃
         #（见崩溃报告：Argument 2 does not allow None as a value）。
         word_offset = self.current_word_offset
-        start_iter = self.source_buffer.get_iter_at_offset(word_offset)
 
         # 提案不一定是「已输入单词 + 后缀」的关系：手动补全时用户输入的是普通
         # 单词（al）而提案带反斜杠（\alpha），模糊兜底命中的提案（\sction →
@@ -759,36 +775,12 @@ class Autocomplete(object):
         replace_typed_word = not text.startswith(typed_word)
         if not replace_typed_word:
             text = text[len(typed_word):]
-        text = self.document.replace_tabs_with_spaces_if_set(text)
-        text = self.document.indent_text_with_whitespace_at_iter(text, start_iter)
 
-        # try/finally 确保 end_user_action 总被调用：若 insert_at_cursor 抛异常
-        # （如 buffer 被外部修改或未来引入只读模式），不调用 end_user_action 会让
-        # 后续所有编辑被合并进同一个 undo 单元，破坏撤销粒度。
-        # 片段已自行缩进，抑制 document_viewgtk 的 \begin 自动缩进叠加。
-        document = self.document
-        document._suppress_auto_indent = True
-        try:
-            self.source_buffer.begin_user_action()
-            try:
-                if replace_typed_word and typed_word:
-                    # 删除已输入的普通单词后插入完整命令。不能复用 start_iter：
-                    # delete 会让既有迭代器失效，插入位置用事先记下的偏移重新取。
-                    insert_iter = self.source_buffer.get_iter_at_mark(
-                        self.source_buffer.get_insert())
-                    self.source_buffer.delete(start_iter, insert_iter)
-                    self.source_buffer.insert(
-                        self.source_buffer.get_iter_at_offset(word_offset),
-                        text)
-                else:
-                    self.source_buffer.insert_at_cursor(text)
-            finally:
-                self.source_buffer.end_user_action()
-        finally:
-            document._suppress_auto_indent = False
-
-        if select_dot_and_scroll:
-            self.document.select_first_dot_around_cursor(offset_before=len(text), offset_after=0)
-            self.document.scroll_cursor_onscreen()
+        # 空格化 Tab、按行缩进对齐、抑制视图 \begin 自动缩进、建立会话，这四件
+        # 事 insert_template_text 全部负责；这里不要再自己做一遍。
+        if replace_typed_word and typed_word:
+            self.document.insert_template_text(text, start_offset=word_offset)
+        else:
+            self.document.insert_template_text(text)
 
 

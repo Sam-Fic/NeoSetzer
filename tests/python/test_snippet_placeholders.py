@@ -2,7 +2,7 @@
 
 import unittest
 
-from setzer.snippets.placeholders import parse_snippet_body
+from setzer.snippets.placeholders import parse_snippet_body, parse_template_body
 
 
 class ParseSnippetBodyTest(unittest.TestCase):
@@ -24,10 +24,11 @@ class ParseSnippetBodyTest(unittest.TestCase):
     def test_mirrored_placeholder_uses_the_default_everywhere(self):
         parsed = parse_snippet_body('\\begin{${1:env}}\n•\n\\end{$1}')
 
-        self.assertEqual(parsed.text, '\\begin{env}\n•\n\\end{env}')
+        # ``•`` 是源文件语法，零宽，不进文档正文。
+        self.assertEqual(parsed.text, '\\begin{env}\n\n\\end{env}')
         self.assertEqual(
             [(item.number, item.start, item.end) for item in parsed.occurrences],
-            [(1, 7, 10), (2, 12, 13), (1, 19, 22)])
+            [(1, 7, 10), (2, 12, 12), (1, 18, 21)])
 
     def test_final_cursor_is_a_zero_length_occurrence(self):
         parsed = parse_snippet_body('\\tau$0')
@@ -37,13 +38,13 @@ class ParseSnippetBodyTest(unittest.TestCase):
             [(item.number, item.start, item.end) for item in parsed.occurrences],
             [(0, 4, 4)])
 
-    def test_legacy_bullets_become_ordered_placeholders(self):
+    def test_bullets_become_zero_width_ordered_placeholders(self):
         parsed = parse_snippet_body('a•b•c')
 
-        self.assertEqual(parsed.text, 'a•b•c')
+        self.assertEqual(parsed.text, 'abc')
         self.assertEqual(
             [(item.number, item.start, item.end) for item in parsed.occurrences],
-            [(1, 1, 2), (2, 3, 4)])
+            [(1, 1, 1), (2, 2, 2)])
 
     def test_escaped_dollar_is_not_parsed_as_a_placeholder(self):
         parsed = parse_snippet_body('price: \\$5')
@@ -80,6 +81,62 @@ class ParseSnippetBodyTest(unittest.TestCase):
 
         self.assertEqual(parsed.text, '')
         self.assertEqual(parsed.occurrences, ())
+
+
+class NoBulletReachesTheBufferTest(unittest.TestCase):
+    r'''``•`` 只活在片段源文件里，解析产物必须是可直接落盘的 LaTeX。
+
+    以前 ``•`` 以字形进入 buffer（``_Placeholder(None, '•')``），保存时
+    ``_get_text_for_save`` 原样交出全部文本，于是 ``\frac{•}{•}`` 会被写进
+    ``.tex``，pdflatex 报 "Unicode character • not set up for use with LaTeX"。
+    零宽化之后解析层就是最后一道闸：两个入口都不能漏出这个字符。
+    '''
+
+    TEMPLATES = (
+        '\\frac{•}{•}',
+        '\\begin{•}\n\t•\n\\end{•}',
+        '$ • $',
+        '\\left( • \\right)',
+        '\\begin{itemize}\n\t\\item •\n\\end{itemize}',
+    )
+
+    def test_no_template_body_keeps_the_bullet(self):
+        for template in self.TEMPLATES:
+            self.assertNotIn('•', parse_template_body(template).text, template)
+
+    def test_no_snippet_body_keeps_the_bullet(self):
+        for template in self.TEMPLATES:
+            self.assertNotIn('•', parse_snippet_body(template).text, template)
+
+    def test_every_bullet_becomes_a_zero_width_stop(self):
+        parsed = parse_template_body('\\frac{•}{•}')
+
+        for occurrence in parsed.occurrences:
+            self.assertEqual(occurrence.start, occurrence.end)
+
+    def test_bullet_inside_a_default_value_is_dropped_too(self):
+        r'''默认值不是后门：``${1:•}`` 也不能把字形漏进 buffer。
+
+        ``${...}`` 的内容不递归解析，所以零宽化必须在渲染默认值时再做一次。
+        漏掉这一步，``•`` 就只剩这一条路能进 buffer（``${1:\frac{•}{•}}``
+        这种嵌套默认值同样会被剥净）。
+        '''
+        cases = {
+            '${1:•}': '',
+            '${1|•,b|}': '',
+            'x${1:a•b}y': 'xaby',
+            '${1:\\frac{•}{•}}': '\\frac{}{}',
+        }
+        for body, expected in cases.items():
+            parsed = parse_snippet_body(body)
+            self.assertNotIn('•', parsed.text, body)
+            self.assertEqual(parsed.text, expected, body)
+
+    def test_bullet_in_a_default_keeps_the_stop_at_zero_width(self):
+        parsed = parse_snippet_body('${1:•}')
+
+        self.assertEqual([(o.number, o.start, o.end) for o in parsed.occurrences],
+                         [(1, 0, 0)])
 
 
 if __name__ == '__main__':

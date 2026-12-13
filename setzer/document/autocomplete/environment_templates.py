@@ -45,11 +45,16 @@ _ENVIRONMENT_ARGUMENTS = {
 # the body placeholder and ``\end{name}``.  The optional leading groups are the
 # required arguments above, so a completion that carries ``{•}`` still counts
 # as an auto-inserted tail and is renamed rather than duplicated.  Indentation
-# may be spaces when tabs are converted by preferences.  Group 1 is the body
-# placeholder position, group 2 the ``\end`` environment name.
+# may be spaces when tabs are converted by preferences.
+#
+# Group 1 is the body stop and is deliberately zero-width: ``•`` is source-file
+# syntax that never reaches the buffer, so the body line is empty.  Keeping the
+# group empty preserves the contract callers already rely on — ``start(1)`` is
+# where the cursor belongs once the name is known — without requiring a
+# placeholder glyph to exist in the text.
 _ENVIRONMENT_TAIL_RE = re.compile(
     r'^(?:\[[^\]\n]*\]|\{[^{}\n]*\}|<[^<>\n]*>|\([^()\n]*\))*'
-    r'[ \t]*\r?\n[ \t]*(?:\\item[ \t]+)?(•)[ \t]*\r?\n[ \t]*'
+    r'[ \t]*\r?\n[ \t]*(?:\\item[ \t]+)?()[ \t]*\r?\n[ \t]*'
     r'\\end\{([^{}\n]*)\}')
 
 # Every argument group shape the static command database uses right after
@@ -69,10 +74,10 @@ def match_environment_tail(text_after_begin: str):
 
     ``text_after_begin`` must start right after the begin argument's closing
     ``}``.  Required argument groups (``{•}``) may precede the tail and are
-    consumed with it.  Returns the ``re.Match`` — group 1 is the body ``•``
-    placeholder, group 2 the ``\end`` environment name — or ``None`` when no
-    such tail exists, so completions can tell whether a paired ``\end{}`` is
-    already present and must be renamed instead of being inserted again.
+    consumed with it.  Returns the ``re.Match`` — group 1 is the zero-width body
+    stop, group 2 the ``\end`` environment name — or ``None`` when no such tail
+    exists, so completions can tell whether a paired ``\end{}`` is already
+    present and must be renamed instead of being inserted again.
     """
 
     return _ENVIRONMENT_TAIL_RE.match(text_after_begin)

@@ -21,6 +21,7 @@ gi.require_version('Gtk', '4.0')
 from gi.repository import Gtk, Gdk, GLib
 
 from setzer.app.service_locator import ServiceLocator
+from setzer.document.snippet_session import session_covers
 from setzer.document.autocomplete.environment_templates import (
     get_environment_completion_tail, list_environment_body_prefix,
     match_environment_tail, normalize_environment_name)
@@ -179,16 +180,37 @@ class BracketCompletion(object):
             return True
         return self.document.has_syntax_class(insert_iter, 'code-context')
 
+    def _auto_tail_is_ours(self, offset):
+        r'''Whether the ``\begin{}`` tail at ``offset`` was inserted by this editor.
+
+        The body stop is zero-width, so the text alone cannot separate an
+        auto-inserted tail (``\begin{fig}\n\t\n\end{fig}``) from a hand-typed
+        empty environment that happens to look identical.  Every path that
+        writes a tail goes through ``Document.insert_template_text``, which
+        starts a ``SnippetSession`` over exactly that range — so a live session
+        covering the ``}`` is the evidence the text is missing.  Requiring it
+        here is what keeps ``_sync_env_name_at_cursor`` from renaming a
+        ``\end{document}`` the user wrote by hand.
+
+        The check asks the session whether it *covers* the offset, not merely
+        whether one exists.  A session started by an insert elsewhere in the
+        buffer says nothing about this tail; the cursor-leaves-the-range rule
+        usually ends such a session first, but relying on that would tie tail
+        ownership to an unrelated lifetime.
+        '''
+        return session_covers(self.document, offset)
+
     def _sync_env_name_at_cursor(self):
         '''Keep an auto-inserted ``\\end{}`` name in step with ``\\begin{}``.
 
         The name sync used to run only when the user typed the closing ``}``.
         The advertised flow is "type the name, press Tab", so Tab (or an arrow
         key, or clicking away) must leave a complete ``\\end{name}`` behind.
-        The signature ``•`` tail proves this begin came from environment
-        autocomplete; once the body is edited the tail is gone and syncing
-        stops, so later nested ``\\end{...}`` text is never mistaken for the
-        partner.
+        Ownership comes from the live snippet session: the body stop is
+        zero-width now, so no ``•`` glyph marks the tail any more. Once the
+        session ends (the body is edited, the cursor leaves, or undo fires),
+        syncing stops, so a later hand-written ``\\end{...}`` is never mistaken
+        for the partner.
         '''
 
         if not self.environment_autocomplete_enabled:
@@ -224,7 +246,11 @@ class BracketCompletion(object):
         after_begin_iter = source_buffer.get_iter_at_offset(after_begin_offset)
         rest = source_buffer.get_text(
             after_begin_iter, source_buffer.get_iter_at_offset(read_end), False)
-        if match_environment_tail(rest) is None:
+        # match_environment_tail 只认文本形态；零宽停靠点让手写的空环境与
+        # 自动插入的尾巴长得一模一样。会话存活且区间覆盖这个 } 才是「这段是
+        # 本程序写的」的证据，两者同时成立才同步名字。
+        if (match_environment_tail(rest) is None
+                or not self._auto_tail_is_ours(close_brace_offset)):
             return
 
         # _update_env_end_name 会修改 buffer，传进去的迭代器随即失效，所以用
@@ -432,7 +458,13 @@ class BracketCompletion(object):
                         if self.environment_autocomplete_enabled:
                             rest = self.source_buffer.get_text(target_iter, self.source_buffer.get_end_iter(), False)
                             tail_match = match_environment_tail(rest)
-                            if tail_match is not None:
+                            # 归属判据用 \begin{…} 的闭合花括号：end_iter 指向该
+                            # '}' 之后一位，往回一格才是括号本身。会话区间覆盖它，
+                            # 才说明这个自动尾巴是本程序写的（手写空环境同形，
+                            # 但没有会话覆盖）。
+                            if (tail_match is not None
+                                    and self._auto_tail_is_ours(
+                                        end_iter.get_offset() - 1)):
                                 # 读取 \begin{} 环境名并同步到已插入的 \end{}。
                                 # end_mark 在 '}' 之后，环境名区间须排除这个 '}'。
                                 name_start = start_iter.copy()
@@ -440,22 +472,17 @@ class BracketCompletion(object):
                                 name_end = end_iter.copy()
                                 name_end.backward_char()
                                 begin_name = self.source_buffer.get_text(name_start, name_end, False)
-                                # 模板路径可能在花括号里残留占位符 •，它不属于
-                                # 环境名，不能写进 \end{}。
+                                # 模板路径不会把 • 写进花括号（零宽停靠点），这里
+                                # 只做防御性剥除：万一有人手打了 • 当环境名。
                                 begin_name = begin_name.strip().strip('•')
                                 # 先记下偏移量：_update_env_end_name 会修改 buffer，
                                 # 跨修改复用 target_iter 会得到失效迭代器。
                                 dot_offset = target_iter.get_offset() + tail_match.start(1)
                                 self._update_env_end_name(target_iter, begin_name)
-                                # 精确选中 body 占位符：光标放在 • 之后，输入即替换。
-                                dot_start = self.source_buffer.get_iter_at_offset(dot_offset)
-                                if dot_start.get_char() == '•':
-                                    self.source_buffer.select_range(
-                                        dot_start,
-                                        self.source_buffer.get_iter_at_offset(dot_offset + 1))
-                                    self.document.scroll_cursor_onscreen()
-                                else:
-                                    self.source_buffer.place_cursor(dot_start)
+                                # 正文停靠点是零宽区间：把光标放过去，输入即写入。
+                                self.source_buffer.place_cursor(
+                                    self.source_buffer.get_iter_at_offset(dot_offset))
+                                self.document.scroll_cursor_onscreen()
                                 self.document.autocomplete.deactivate()
                 finally:
                     self.source_buffer.end_user_action()
