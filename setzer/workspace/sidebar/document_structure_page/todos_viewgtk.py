@@ -30,7 +30,7 @@ class TodosSectionView(sidebar_list_view.SidebarListView):
     def __init__(self, model):
         sidebar_list_view.SidebarListView.__init__(self, model)
         self.set_placeholder_info(
-            'star-symbolic',
+            'circle-check-cross-symbolic',
             _('No To-Dos'),
             _('Add \\todo{...} to keep track of tasks')
         )
@@ -80,7 +80,7 @@ class TodosSectionView(sidebar_list_view.SidebarListView):
             key = id(document)
             if key not in self._sections:
                 self.add_section(key, document.get_displayname())
-            item = self.make_item(todo[0], icon_name='starred-symbolic')
+            item = self.make_item(todo[0], icon_name='circle-check-cross-symbolic')
             item.item_data = todo
             self.append_item(key, item)
         self.select_first()
