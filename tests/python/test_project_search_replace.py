@@ -35,6 +35,16 @@ class ProjectSearchReplaceTest(unittest.TestCase):
             with open(chapter, encoding='utf-8') as file:
                 self.assertIn('replacement', file.read())
 
+    def test_replacement_preserves_file_mode(self):
+        # 项目级替换曾经用 mkstemp 直接换掉文件，把共享工程里的 0664 降成 0600。
+        with tempfile.TemporaryDirectory() as project:
+            main = self._write(project, 'main.tex', 'Target term\n')
+            os.chmod(main, 0o640)
+            plan = ProjectSearchReplace(main, project).create_replacement_plan(
+                'Target', 'Replacement')
+            plan.apply()
+            self.assertEqual(os.stat(main).st_mode & 0o777, 0o640)
+
     def test_respects_word_matching_and_open_buffer_blocks(self):
         with tempfile.TemporaryDirectory() as project:
             main = self._write(project, 'main.tex', 'cat category cat\n')

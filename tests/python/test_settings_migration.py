@@ -233,6 +233,54 @@ class TestMigrateConflictingShortcutDefaults(unittest.TestCase):
         self.assertEqual(result['context_menu'], '<Control><Alt>m')
         self.assertEqual(result['diff_view'], '<Control><Alt>v')
 
+    def test_ancient_add_cursor_default_goes_straight_to_alt_shift(self):
+        '''gen1 的 <Control><Alt>Up/Down 不能停在上一版默认的 Ctrl+Shift+Up/Down：
+        那把键是 GtkTextView 内建的按段落扩展选区，抢回去等于让键盘用户失去
+        段落选择。'''
+        shortcuts = {'add_cursor_above': '<Control><Alt>Up',
+                     'add_cursor_below': '<Control><Alt>Down'}
+        defaults = {'add_cursor_above': '<Alt><Shift>Up',
+                    'add_cursor_below': '<Alt><Shift>Down'}
+        settings = self._settings(shortcuts, defaults)
+        settings._migrate_conflicting_shortcut_defaults()
+        result = settings.data['keyboard_shortcuts']
+        self.assertEqual(result['add_cursor_above'], '<Alt><Shift>Up')
+        self.assertEqual(result['add_cursor_below'], '<Alt><Shift>Down')
+
+    def test_previous_add_cursor_default_migrates_to_alt_shift(self):
+        '''gen2 的 <Control><Shift>Up/Down 走表后的补一步（同 symbols 的 F8→F12）。'''
+        shortcuts = {'add_cursor_above': '<Control><Shift>Up',
+                     'add_cursor_below': '<Control><Shift>Down'}
+        defaults = {'add_cursor_above': '<Alt><Shift>Up',
+                    'add_cursor_below': '<Alt><Shift>Down'}
+        settings = self._settings(shortcuts, defaults)
+        settings._migrate_conflicting_shortcut_defaults()
+        result = settings.data['keyboard_shortcuts']
+        self.assertEqual(result['add_cursor_above'], '<Alt><Shift>Up')
+        self.assertEqual(result['add_cursor_below'], '<Alt><Shift>Down')
+
+    def test_custom_add_cursor_binding_is_preserved_and_idempotent(self):
+        '''用户自定义的键位保留；已迁移过的配置二次运行不再改动、也不再落盘。'''
+        shortcuts = {'add_cursor_above': '<Alt><Shift>k',
+                     'add_cursor_below': '<Control>Page_Up'}
+        defaults = {'add_cursor_above': '<Alt><Shift>Up',
+                    'add_cursor_below': '<Alt><Shift>Down'}
+        settings = self._settings(shortcuts, defaults)
+        settings._migrate_conflicting_shortcut_defaults()
+        result = settings.data['keyboard_shortcuts']
+        self.assertEqual(result['add_cursor_above'], '<Alt><Shift>k')
+        self.assertEqual(result['add_cursor_below'], '<Control>Page_Up')
+        settings.pickle.assert_not_called()
+
+        settings = self._settings(
+            {'add_cursor_above': '<Alt><Shift>Up',
+             'add_cursor_below': '<Alt><Shift>Down'}, defaults)
+        settings._migrate_conflicting_shortcut_defaults()
+        self.assertEqual(settings.data['keyboard_shortcuts'],
+                         {'add_cursor_above': '<Alt><Shift>Up',
+                          'add_cursor_below': '<Alt><Shift>Down'})
+        settings.pickle.assert_not_called()
+
 
 class TestMigrateLanguageDefaultToSystem(unittest.TestCase):
     '''旧默认界面语言 'en' → 'system'（跟随系统），只跑一次。'''

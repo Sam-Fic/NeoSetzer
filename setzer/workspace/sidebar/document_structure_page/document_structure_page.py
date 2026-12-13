@@ -34,7 +34,7 @@ SUBVIEW_OPTIONS = (
     ('structure', 'catlog-symbolic', 'Document Structure'),
     ('files', 'folder-symbolic', 'Files'),
     ('labels', 'tag-symbolic', 'Labels'),
-    ('todos', 'star-symbolic', 'To-Dos'),
+    ('todos', 'circle-check-cross-symbolic', 'To-Dos'),
     ('stats', 'info-outline-symbolic', 'Document Stats'),
 )
 

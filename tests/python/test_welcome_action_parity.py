@@ -24,6 +24,7 @@ ACTIONS = ROOT / 'setzer/workspace/actions/actions.py'
 WELCOME_VIEW = ROOT / 'setzer/workspace/welcome_screen/welcome_screen_viewgtk.py'
 HAMBURGER = ROOT / 'setzer/popovers/hamburger_menu/hamburger_menu.py'
 SWITCHER = ROOT / 'setzer/popovers/document_switcher/document_switcher_viewgtk.py'
+PREFERENCES = ROOT / 'setzer/dialogs/preferences/pages/page_appearance.py'
 CATALOG = ROOT / 'setzer/command_palette/catalog.py'
 
 
@@ -122,10 +123,31 @@ class WelcomeActionParityTest(unittest.TestCase):
             'open-folder-dialog',
             'open-recent-document',
             'clear-recent-documents',
-            'toggle-recent-documents',
             'show-open-docs',
         ):
             self.assertIn(action, actions)
+
+    def test_recent_documents_menu_lists_only_documents(self):
+        '''Recent Documents 子菜单只放文档条目，管理动作不得混排。
+
+        显隐开关是持久显示偏好，入口收进偏好设置的 General 页；清空是破坏
+        性动作，单独成段置于列表之后（ui-guidelines §6.6）。
+        '''
+        source = read(HAMBURGER)
+        self.assertNotIn('toggle-recent-documents', menu_actions(source))
+        recent_body = self._function_source(source, 'build_recent_documents_submenu')
+        self.assertNotIn('win.show-open-docs', recent_body)
+        self.assertNotIn('win.toggle-recent-documents', recent_body)
+        preferences = read(PREFERENCES)
+        self.assertIn("'show_recent_documents'", preferences)
+        self.assertIn('Adw.SwitchRow()', preferences)
+
+    @staticmethod
+    def _function_source(source, name):
+        for node in ast.walk(ast.parse(source)):
+            if isinstance(node, ast.FunctionDef) and node.name == name:
+                return ast.get_source_segment(source, node) or ''
+        raise AssertionError('function not found: ' + name)
 
     def test_recent_rows_share_pin_and_remove_actions(self):
         welcome = read(WELCOME_VIEW)
