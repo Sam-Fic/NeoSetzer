@@ -41,6 +41,7 @@ from setzer.document.ai_annotations.annotation_badge import (
     BADGE_STYLE_CLASS,
 )
 from setzer.document.ai_annotations.annotation_popover import AnnotationPopover
+from setzer.widgets.search_highlight import escape_markup
 from setzer.workspace.sidebar.ai_page.ai_page_viewgtk import AiPageView
 
 
@@ -461,6 +462,7 @@ class AiPage(object):
         try:
             main_window = ServiceLocator.get_main_window()
             if main_window is not None and hasattr(main_window, 'toast_overlay'):
-                main_window.toast_overlay.add_toast(Adw.Toast.new(message))
+                main_window.toast_overlay.add_toast(
+                    Adw.Toast.new(escape_markup(message)))
         except Exception:
             pass

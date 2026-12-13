@@ -13,6 +13,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from setzer.widgets.search_highlight import escape_markup
+
 ROOT = Path(__file__).resolve().parents[2]
 SESSION = 'setzer/document/build_system/phitex_session/phitex_session.py'
 PAGE = 'setzer/dialogs/preferences/pages/page_build_system.py'
@@ -122,7 +124,8 @@ class PageStateTest(unittest.TestCase):
               'ServiceLocator': service_locator_class()}
         self.apply = load_method(PAGE, 'PageBuildSystem', '_apply_phitex_state', ns)
         self.end = load_method(PAGE, 'PageBuildSystem', '_end_phitex_sessions', ns)
-        toast_ns = dict(ns, Adw=mock.Mock())
+        # _show_toast 在 Adw.Toast.new 前转义文案（gtk-pitfalls §4.8）。
+        toast_ns = dict(ns, Adw=mock.Mock(), escape_markup=escape_markup)
         self.toast = load_method(PAGE, 'PageBuildSystem', '_show_toast', toast_ns)
 
     def page(self):

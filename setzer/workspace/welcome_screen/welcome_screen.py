@@ -21,6 +21,7 @@ import os
 from gi.repository import GLib
 
 from setzer.app.service_locator import ServiceLocator
+from setzer.widgets.search_highlight import escape_markup
 from setzer.workspace.welcome_screen.welcome_screen_viewgtk import (
     create_recent_document_row,
     update_recent_document_row,
@@ -168,8 +169,9 @@ class WelcomeScreen(object):
             return
 
         if not row.get_title():
-            row.set_title(os.path.basename(filename))
-            row.set_subtitle(os.path.dirname(filename))
+            # 路径进 title/subtitle 前必须转义（Pango markup，gtk-pitfalls §4.8）。
+            row.set_title(escape_markup(os.path.basename(filename)))
+            row.set_subtitle(escape_markup(os.path.dirname(filename)))
 
         parts = []
         try:

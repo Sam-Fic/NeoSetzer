@@ -37,6 +37,7 @@ from setzer.helpers.ellipsize import ellipsize_row, ellipsize_row_subtitle
 from setzer.keyboard_shortcuts import shortcut_tooltips
 from setzer.keyboard_shortcuts.shortcut_accels import FIXED_SHORTCUTS
 from setzer.vcs.git_repository import display_git_text
+from setzer.widgets.search_highlight import escape_markup
 
 
 # 提交快捷键只在 message TextView 内生效，不来自可自定义的全局快捷键表。
@@ -434,9 +435,11 @@ class GitSectionView(Gtk.Box):
         dirname = os.path.dirname(display_path)
 
         row = Adw.ActionRow()
-        row.set_title(os.path.basename(display_path))
+        # title/subtitle 按 Pango markup 解析（gtk-pitfalls §4.8）：文件名与
+        # 目录里的 `&` / `<` / `>` 必须转义，否则整行文本被丢弃。
+        row.set_title(escape_markup(os.path.basename(display_path)))
         subtitle = ' · '.join(part for part in (dirname, status_label) if part)
-        row.set_subtitle(subtitle or status_label)
+        row.set_subtitle(escape_markup(subtitle or status_label))
         # 文件名与相对目录都保留头尾，完整路径交给 tooltip。
         ellipsize_row(row)
         row.set_tooltip_text(display_path)
@@ -601,9 +604,12 @@ class GitSectionView(Gtk.Box):
             return
         for commit in commits:
             row = Adw.ActionRow()
-            row.set_title(display_git_text(commit['subject'])
-                          or _('(no commit message)'))
-            row.set_subtitle(self._format_history_subtitle(commit))
+            # 提交标题/作者是任意文本（`&` 极常见），进 markup 前必须转义。
+            row.set_title(escape_markup(
+                display_git_text(commit['subject'])
+                or _('(no commit message)')))
+            row.set_subtitle(escape_markup(
+                self._format_history_subtitle(commit)))
             # 副标题是「hash · 作者 · 日期」：头尾都有识别信息，中间省略。
             ellipsize_row_subtitle(row)
             # 行宽有限，标题/副标题都会被省略；hover 给出完整信息。

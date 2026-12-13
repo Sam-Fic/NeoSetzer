@@ -28,6 +28,7 @@ from setzer.keyboard_shortcuts.reserved_shortcuts import collect_reserved_accele
 from setzer.snippets.importers import parse_import
 from setzer.snippets.user_snippets import (
     UserSnippet, UserSnippetStore, SnippetStoreError)
+from setzer.widgets.search_highlight import escape_markup
 
 
 class PageSnippets:
@@ -458,7 +459,8 @@ class SnippetsGroupView(Adw.PreferencesGroup):
 
     def set_error(self, message):
         self.error_row.set_visible(bool(message))
-        self.error_row.set_title(message or '')
+        # 错误串可能含用户目录路径，行标题按 markup 解析，需转义。
+        self.error_row.set_title(escape_markup(message) if message else '')
 
 
 class SnippetsListGroup(Adw.PreferencesGroup):
@@ -508,7 +510,8 @@ class SnippetsListGroup(Adw.PreferencesGroup):
 
     def set_error(self, message):
         self.error_row.set_visible(bool(message))
-        self.error_row.set_title(message or '')
+        # 错误串可能含用户目录路径，行标题按 markup 解析，需转义。
+        self.error_row.set_title(escape_markup(message) if message else '')
 
     def populate(self, snippets, on_edit, on_delete):
         for row in self.rows:
@@ -518,13 +521,16 @@ class SnippetsListGroup(Adw.PreferencesGroup):
 
         for snippet in snippets:
             row = Adw.ActionRow()
-            row.set_title(snippet.name)
+            # title/subtitle 默认按 Pango markup 解析（use_markup = TRUE）：
+            # 片段名与正文里的 `&` / `<` / `>` 必须先转义，否则整行文本
+            # 被 set_markup 丢弃。
+            row.set_title(escape_markup(snippet.name))
             parts = [snippet.trigger]
             shortcut = shortcut_tooltips.format_shortcut(snippet.shortcut)
             if shortcut:
                 parts.append(shortcut)
             parts.append(self._body_summary(snippet.body))
-            row.set_subtitle('  ·  '.join(parts))
+            row.set_subtitle(escape_markup('  ·  '.join(parts)))
             row.set_activatable(True)
             row.connect('activated', lambda _row, value=snippet: on_edit(None, value))
 

@@ -16,6 +16,7 @@ import 本模块不碰 gi：GTK 依赖放在 `show` 内部，纯逻辑的 `shoul
 '''
 
 import time
+from setzer.widgets.search_highlight import escape_markup
 
 DEFAULT_THROTTLE_MS = 2500
 
@@ -70,7 +71,9 @@ def show(message, timeout=3, throttle_ms=DEFAULT_THROTTLE_MS, key=None,
             if main_window is None or not hasattr(main_window, 'toast_overlay'):
                 return False
             overlay = main_window.toast_overlay
-        toast = Adw.Toast.new(message)
+        # Adw.Toast 的 title 按 Pango markup 解析（gtk-pitfalls §4.8）：
+        # 消息里带文件名/命令输出，`&` `<` `>` 会让整条文案被丢弃。
+        toast = Adw.Toast.new(escape_markup(message))
         toast.set_timeout(timeout)
         if button_label:
             toast.set_button_label(button_label)

@@ -27,6 +27,7 @@ from gi.repository import Adw, Gdk
 from setzer.helpers import uri_launcher
 
 from setzer.app.service_locator import ServiceLocator
+from setzer.widgets.search_highlight import escape_markup
 
 
 class BuildingFailedDialog(object):
@@ -81,6 +82,7 @@ You can open the build log for more details, copy the error message, or search t
     def _show_toast(self, text):
         main_window = ServiceLocator.get_main_window()
         if hasattr(main_window, 'toast_overlay'):
-            toast = Adw.Toast.new(text)
+            # 编译输出常含 `<` `&`，toast 标题按 markup 解析，需转义。
+            toast = Adw.Toast.new(escape_markup(text))
             toast.set_timeout(3)
             main_window.toast_overlay.add_toast(toast)

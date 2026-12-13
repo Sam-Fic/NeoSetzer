@@ -20,6 +20,8 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw
 
+from setzer.widgets.search_highlight import escape_markup
+
 
 class SpellCheckingWordsPage(Adw.NavigationPage):
     '''管理「用户词典」与「会话忽略词」的二级设置页。
@@ -78,4 +80,6 @@ class SpellCheckingWordsPage(Adw.NavigationPage):
 
     def set_dictionary_error(self, message):
         self.dictionary_error_row.set_visible(bool(message))
-        self.dictionary_error_row.set_title(message or '')
+        # 错误串里可能带词典文件路径，行标题按 markup 解析，需转义。
+        self.dictionary_error_row.set_title(
+            escape_markup(message) if message else '')

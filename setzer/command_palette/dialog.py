@@ -40,6 +40,7 @@ from setzer.command_palette.catalog import (
 )
 from setzer.keyboard_shortcuts.shortcut_tooltips import get_detailed_action_label
 from setzer.dialogs.helpers.dialog_viewgtk import DialogView
+from setzer.widgets.search_highlight import escape_markup
 
 
 def _(message: str) -> str:
@@ -306,9 +307,11 @@ class CommandPaletteDialog(DialogView):
         row.set_activatable(True)
         row.set_selectable(True)
         # 手册索引的标题/章节是文档原文（英文），不做翻译：它们是书名页
-        # 的标题，硬翻会与页面正文对不上。
-        row.set_title(page.title)
-        row.set_subtitle(page.section)
+        # 的标题，硬翻会与页面正文对不上。原文里有 `&`（如 "Subscripts &
+        # superscripts"），行文本按 Pango markup 解析，必须转义
+        # （gtk-pitfalls §4.8）。
+        row.set_title(escape_markup(page.title))
+        row.set_subtitle(escape_markup(page.section))
 
         category = Gtk.Label(label=_('Help'))
         category.add_css_class('dimmed')

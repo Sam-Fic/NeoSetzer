@@ -30,6 +30,7 @@ from setzer.dialogs.helpers.dialog_viewgtk import (
 from setzer.keyboard_shortcuts import shortcut_tooltips
 from setzer.snippets.snippet_search import search_snippets
 from setzer.snippets.user_snippets import SnippetStoreError, UserSnippetStore
+from setzer.widgets.search_highlight import escape_markup
 
 
 def _(message: str) -> str:
@@ -170,7 +171,8 @@ class InsertSnippetDialog(DialogView):
     def _set_empty_state(self, query):
         if self._load_error is not None:
             self.empty_page.set_title(_('The Snippet Library Could Not Be Read'))
-            self.empty_page.set_description(self._load_error)
+            # 错误串里带用户目录路径，同样按 markup 解析，必须转义。
+            self.empty_page.set_description(escape_markup(self._load_error))
         elif query.strip() and self.snippets:
             self.empty_page.set_title(_('No Matching Snippets'))
             self.empty_page.set_description(_('Try a different search'))
@@ -182,13 +184,17 @@ class InsertSnippetDialog(DialogView):
     def _create_row(self, snippet):
         row = Adw.ActionRow()
         row.snippet = snippet
-        row.set_title(snippet.name)
+        # Adw.PreferencesRow 的 title/subtitle 默认按 Pango markup 解析
+        # （use_markup = TRUE）：片段名、触发器和正文都是用户写的 LaTeX，
+        # `&`（对齐环境）、`<`、`>` 遍地都是，不转义会让 set_markup 解析失败，
+        # 整行文本被丢弃并在控制台留一条 WARNING。
+        row.set_title(escape_markup(snippet.name))
         parts = [snippet.trigger]
         shortcut = shortcut_tooltips.format_shortcut(snippet.shortcut)
         if shortcut:
             parts.append(shortcut)
         parts.append(self._body_summary(snippet.body))
-        row.set_subtitle('  ·  '.join(parts))
+        row.set_subtitle(escape_markup('  ·  '.join(parts)))
         row.set_activatable(True)
         return row
 

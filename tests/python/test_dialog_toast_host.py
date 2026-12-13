@@ -12,6 +12,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from setzer.widgets.search_highlight import escape_markup
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -38,8 +40,11 @@ class PreferencesPageToastTest(unittest.TestCase):
     '''偏好页的 toast。'''
 
     def setUp(self):
+        # _show_toast 出口会在 Adw.Toast.new 前转义文案（gtk-pitfalls §4.8），
+        # exec 出来的函数体按模块全局解析这个名字，桩命名空间里也要给。
         self.ns = {'Adw': mock.Mock(),
                    '_': lambda text: text,
+                   'escape_markup': escape_markup,
                    'ServiceLocator': service_locator_class()}
 
     def page(self):

@@ -20,6 +20,7 @@ from gi.repository import Adw, Gio, GLib, Gtk
 
 from setzer.app.service_locator import ServiceLocator
 from setzer.example_project.project_store import ExampleProjectError, ExampleProjectStore
+from setzer.widgets.search_highlight import escape_markup
 
 
 class ExampleProjectOpener:
@@ -74,6 +75,7 @@ class ExampleProjectOpener:
     def _show_toast(self, message, timeout):
         if self.parent_window is None or not hasattr(self.parent_window, 'toast_overlay'):
             return
-        toast = Adw.Toast.new(message)
+        # toast 标题按 Pango markup 解析，见 gtk-pitfalls §4.8。
+        toast = Adw.Toast.new(escape_markup(message))
         toast.set_timeout(timeout)
         self.parent_window.toast_overlay.add_toast(toast)

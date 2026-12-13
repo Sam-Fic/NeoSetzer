@@ -31,6 +31,7 @@ from setzer.app.latex_db import LaTeXDB
 from setzer.helpers import a11y
 from setzer.dialogs.helpers.dialog_viewgtk import DialogView
 from setzer.helpers.text_input_card import create_text_input_card
+from setzer.widgets.search_highlight import escape_markup
 from setzer.document.bibtex.entry_store import (
     BibTeXEntry,
     BibTeXEntryError,
@@ -628,8 +629,9 @@ class BibliographyManagerDialog(DialogView):
             # 呈现，跟随主题明暗；add_prefix 是 ActionRow 标准的“装饰
             # 图标”槽位。复用不需手拼 Gtk.Box + 多个 Gtk.Label。
             action_row = Adw.ActionRow()
-            action_row.set_title(entry.key)
-            action_row.set_subtitle(self._entry_summary(entry))
+            action_row.set_title(escape_markup(entry.key))
+            # 摘要含 bib 条目的 title/author，`&` 极其常见（gtk-pitfalls §4.8）。
+            action_row.set_subtitle(escape_markup(self._entry_summary(entry)))
             # 多选用 Gtk.CheckButton 作 prefix：Adwaita 偏好多选用
             # 复选框（不是开关）作列表项的勾选控件（GNOME Files、
             # Builder 的多选模式都是 CheckButton + ActionRow）。
@@ -880,11 +882,8 @@ class BibliographyManagerDialog(DialogView):
         command = getattr(self, 'insert_command_selected', '\\cite')
         text = self._build_citation_text(command, [self.selected_entry.key], locator)
         buffer = self.document.source_buffer
-        buffer.begin_user_action()
-        try:
+        with self.document.user_action_group():
             buffer.insert_at_cursor(text)
-        finally:
-            buffer.end_user_action()
         self.document.scroll_cursor_onscreen()
         LaTeXDB.schedule_parse_included_files()
         self._update_insert_preview()
@@ -893,7 +892,7 @@ class BibliographyManagerDialog(DialogView):
     def _on_insert_citation_multi(self, button):
         r'''根据侧栏设置插入多选引用，复用现有 buffer 插入路径。
 
-        - 使用 begin_user_action/end_user_action 让 Ctrl+Z 一次回退整
+        - 使用 user_action_group 让 Ctrl+Z 一次回退整
           个插入，避免与现有 _apply_text 的 undo 语义不一致。
         - 插入文本由 _build_citation_text 集中生成，与预览完全一致。
         - 插入成功后保留 cited_keys 与命令/locator 选择——用户常常需
@@ -914,11 +913,8 @@ class BibliographyManagerDialog(DialogView):
         if not text:
             return
         buffer = self.document.source_buffer
-        buffer.begin_user_action()
-        try:
+        with self.document.user_action_group():
             buffer.insert_at_cursor(text)
-        finally:
-            buffer.end_user_action()
         self.document.scroll_cursor_onscreen()
         LaTeXDB.schedule_parse_included_files()
         count = len(self.cited_keys)
@@ -1092,11 +1088,8 @@ class BibliographyManagerDialog(DialogView):
             if current_text != self.loaded_text:
                 raise BibTeXExternalChangeError(_('The open BibTeX document changed. Reload before saving.'))
             buffer = target_document.source_buffer
-            buffer.begin_user_action()
-            try:
+            with target_document.user_action_group():
                 buffer.set_text(text)
-            finally:
-                buffer.end_user_action()
             parser = getattr(target_document, 'parser', None)
             if parser is not None and hasattr(parser, 'parse_symbols'):
                 parser.parse_symbols(text)
@@ -1503,8 +1496,11 @@ class _StringsDialog(DialogView):
     def _update_row_display(item):
         if item['row'] is None:
             return
-        item['row'].set_title(item['name'].strip() or _('(untitled)'))
-        item['row'].set_subtitle(item['value'].strip() or _('No value'))
+        # 字段名/值来自用户编辑的 bib 源码，含 `&` 等 markup 敏感字符。
+        item['row'].set_title(escape_markup(
+            item['name'].strip() or _('(untitled)')))
+        item['row'].set_subtitle(escape_markup(
+            item['value'].strip() or _('No value')))
 
     def _on_name_changed(self, entry, item):
         item['name'] = entry.get_text()

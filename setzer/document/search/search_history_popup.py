@@ -10,6 +10,7 @@ gi.require_version('Adw', '1')
 from gi.repository import Gtk, GObject, Adw
 
 from setzer.helpers import animation_prefs
+from setzer.widgets.search_highlight import escape_markup
 
 
 class SearchHistoryPopup(Gtk.Popover):
@@ -155,7 +156,9 @@ class SearchHistoryPopup(Gtk.Popover):
         row.set_activatable(True)
         # ActionRow 标题自带 ellipsize，无需原 60 字手动截断；
         # 换行符压平为单行显示，row._text 仍保留原文供信号使用。
-        row.set_title(text.replace('\n', ' '))
+        # 查询串是用户原样输入（可能含 `&` / `<`），行标题按 Pango markup
+        # 解析，必须转义（gtk-pitfalls §4.8）。
+        row.set_title(escape_markup(text.replace('\n', ' ')))
 
         delete_btn = Gtk.Button()
         delete_btn.set_icon_name('window-close-symbolic')

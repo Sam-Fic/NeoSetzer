@@ -47,6 +47,7 @@ from setzer.helpers.toast import show as show_toast
 from setzer.vcs.git_repository import (
     GitRepository, display_git_text, entry_index_paths, git_available,
     is_staged_status)
+from setzer.widgets.search_highlight import escape_markup
 from setzer.workspace.sidebar.git.git_section_viewgtk import COMMIT_ACCELS, GitSectionView
 from setzer.workspace.sidebar.git.diff_dialog import DiffWindow
 
@@ -1403,6 +1404,9 @@ class GitSection(object):
                 # modified 后仍走 workspace.actions.close_document，由现有
                 # TabView 协议完成关闭；不直接 remove_document 绕过 UI。
                 document.source_buffer.set_modified(False)
+                # 文件已被 git 删除且用户确认永久放弃：磁盘上没有对照物，
+                # 保存点作废，避免后续编辑 + 撤销被误判为"已保存"。
+                document.invalidate_save_point()
                 actions = getattr(self.workspace, 'actions', None)
                 close_document = getattr(actions, 'close_document', None)
                 if callable(close_document):
@@ -1458,7 +1462,8 @@ class GitSection(object):
         try:
             main_window = ServiceLocator.get_main_window()
             if main_window is not None and hasattr(main_window, 'toast_overlay'):
-                main_window.toast_overlay.add_toast(Adw.Toast.new(message))
+                main_window.toast_overlay.add_toast(
+                    Adw.Toast.new(escape_markup(message)))
         except Exception:
             pass  # toast 失败不影响主流程
 

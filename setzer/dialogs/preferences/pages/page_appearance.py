@@ -33,6 +33,7 @@ from setzer.helpers.split_widths import (
     SIDEBAR_MIN_FRACTION, SIDEBAR_MAX_FRACTION,
     PREVIEW_MIN_FRACTION, PREVIEW_MAX_FRACTION,
 )
+from setzer.widgets.search_highlight import escape_markup
 
 
 # theme mode: display name -> stored value -> Adw.ColorScheme
@@ -153,6 +154,12 @@ class PageGeneral(object):
         self.view.option_restore_last_session.connect(
             'notify::active', self.on_restore_last_session_toggled)
 
+        # 欢迎页最近文档显隐：布尔开关，走通用写回。
+        self.view.option_show_recent_documents.set_active(
+            bool(self.settings.get_value('preferences', 'show_recent_documents')))
+        self.view.option_show_recent_documents.connect(
+            'notify::active', self.on_switch_toggled, 'show_recent_documents')
+
         # preview width fraction
         fraction = self.settings.get_value('window_state', 'preview_width_fraction')
         self.view.preview_width_scale.set_value(int(fraction * 100))
@@ -222,9 +229,10 @@ class PageGeneral(object):
     def refresh_external_state(self):
         '''回填对话框关闭期间可能被其它入口改写的偏好。
 
-        目前绕过本对话框写设置、且本页有对应控件的入口只有三处：
+        目前绕过本对话框写设置、且本页有对应控件的入口有四处：
         主题选择器（app_theme_mode）、预览工具栏（recolor_pdf）、
-        AI 批注的“不再询问”（ai_fix_trusted_dirs）。其余偏好只能在本对话框
+        AI 批注的“不再询问”（ai_fix_trusted_dirs）、欢迎页标题行的
+        最近文档显隐按钮（show_recent_documents）。其余偏好只能在本对话框
         内修改，无需刷新。整表改写（导入/全部重置）走 invalidate() 重建。
         '''
         self._refreshing = True
@@ -234,6 +242,8 @@ class PageGeneral(object):
             self.view.theme_combo.set_selected(theme_index)
             self.view.option_recolor_pdf.set_active(
                 bool(self.settings.get_value('preferences', 'recolor_pdf')))
+            self.view.option_show_recent_documents.set_active(
+                bool(self.settings.get_value('preferences', 'show_recent_documents')))
             # 工具可能在两次打开之间被安装/删除，副标题里的 installed 状态需要重算。
             self._rebuild_tools_list()
             self._rebuild_trusted_dirs_list()
@@ -304,6 +314,15 @@ class PageGeneral(object):
     # ---- preview / sidebar width ----
     def on_settings_changed(self, settings, parameter):
         section, item, value = parameter
+        if section == 'preferences':
+            # 欢迎页标题行的显隐按钮可能在偏好对话框打开时改设置：只在值真的
+            # 不同的时候回填，避免与 on_switch_toggled 互相触发。
+            if item in (None, 'show_recent_documents'):
+                enabled = bool(self.settings.get_value(
+                    'preferences', 'show_recent_documents'))
+                if self.view.option_show_recent_documents.get_active() != enabled:
+                    self.view.option_show_recent_documents.set_active(enabled)
+            return
         if section != 'window_state':
             return
         if item == 'preview_width_fraction':
@@ -457,9 +476,10 @@ class PageGeneral(object):
         # 先试偏好对话框：它在主窗口之上，走主窗口的 overlay 会被挡住。
         preferences_view = getattr(self.preferences, 'view', None)
         if preferences_view is not None and hasattr(preferences_view, 'add_toast'):
-            preferences_view.add_toast(Adw.Toast(title=message))
+            preferences_view.add_toast(Adw.Toast(title=escape_markup(message)))
         elif self.view.toast_overlay is not None:
-            self.view.toast_overlay.add_toast(Adw.Toast(title=message))
+            self.view.toast_overlay.add_toast(
+                Adw.Toast(title=escape_markup(message)))
 
     # ---- reset ----
     def on_reset_clicked(self, button):
@@ -504,6 +524,8 @@ class PageGeneral(object):
             self.settings.pickle()
             self.view.option_restore_last_session.set_active(
                 defaults['on_startup'] != 'empty')
+            self.view.option_show_recent_documents.set_active(
+                bool(defaults.get('show_recent_documents', True)))
             # 直接写设置并驱动分栏：拖动保存的是连续小数，即使滑杆整数
             # 显示恰好不变、不触发 value-changed，也必须恢复精确默认值。
             preview_default = self.settings.defaults['window_state']['preview_width_fraction']
@@ -844,6 +866,20 @@ class PageGeneralView(Adw.PreferencesPage):
         self.option_restore_last_session.set_subtitle(
             _('Otherwise NeoSetzer starts with an empty workspace'))
         group_startup.add(self.option_restore_last_session)
+
+        # 欢迎页「最近文档」区块的显隐开关。原先它是汉堡菜单 Recent Documents
+        # 子菜单里的一个勾选项——一个持久显示偏好挤在文件列表里，既不好找也
+        # 不属于那个列表的语境。欢迎页标题行保留就地切换按钮，这里补上
+        # 偏好设置里的常驻入口（标签页模式下也能改）。
+        group_welcome = Adw.PreferencesGroup()
+        group_welcome.set_title(_('Welcome Page'))
+        self.add(group_welcome)
+
+        self.option_show_recent_documents = Adw.SwitchRow()
+        self.option_show_recent_documents.set_title(_('Show Recent Documents'))
+        self.option_show_recent_documents.set_subtitle(
+            _('List recently opened documents on the welcome page'))
+        group_welcome.add(self.option_show_recent_documents)
 
         # preview width
         group_preview = Adw.PreferencesGroup()

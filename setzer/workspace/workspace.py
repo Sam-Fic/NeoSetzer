@@ -47,6 +47,7 @@ from setzer.helpers.persistence import (
     atomic_write_text, load_json, save_json, migrate_pickle_to_json,
     try_migrate_session_file_pickle,
 )
+from setzer.widgets.search_highlight import escape_markup
 import setzer.workspace.workspace_presenter as workspace_presenter
 import setzer.workspace.workspace_controller as workspace_controller
 import setzer.workspace.preview_panel.preview_panel as preview_panel
@@ -1533,7 +1534,8 @@ class Workspace(Observable):
             GLib.idle_add(self._do_show_toast, main_window, message)
 
     def _do_show_toast(self, main_window, message):
-        toast = Adw.Toast.new(message)
+        # toast 标题按 Pango markup 解析，见 gtk-pitfalls §4.8。
+        toast = Adw.Toast.new(escape_markup(message))
         toast.set_timeout(5)
         main_window.toast_overlay.add_toast(toast)
         return False

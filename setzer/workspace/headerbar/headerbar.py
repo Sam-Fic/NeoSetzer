@@ -24,6 +24,7 @@ import os.path
 
 from setzer.ai_fix.availability import is_ai_agent_enabled
 from setzer.app.service_locator import ServiceLocator
+from setzer.widgets.search_highlight import escape_markup
 
 
 class HeaderBar(object):
@@ -505,6 +506,7 @@ class HeaderBar(object):
         try:
             main_window = ServiceLocator.get_main_window()
             if main_window is not None and hasattr(main_window, 'toast_overlay'):
-                main_window.toast_overlay.add_toast(Adw.Toast.new(message))
+                main_window.toast_overlay.add_toast(
+                    Adw.Toast.new(escape_markup(message)))
         except Exception:
             pass  # toast 失败不影响主流程

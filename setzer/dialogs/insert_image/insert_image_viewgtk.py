@@ -24,6 +24,7 @@ from gi.repository import Gtk, Adw, GLib, Pango
 
 from setzer.dialogs.helpers.dialog_viewgtk import DialogView
 from setzer.helpers.ellipsize import ellipsize_row_subtitle
+from setzer.widgets.search_highlight import escape_markup
 
 
 class InsertImageView(DialogView):
@@ -260,7 +261,9 @@ class InsertImageView(DialogView):
     def set_source_file(self, file_path):
         if file_path:
             # 行内只显示文件名；完整路径放在 tooltip，便于区分同名文件。
-            self.choose_row.set_subtitle(os.path.basename(file_path))
+            # 副标题按 Pango markup 解析，文件名里的 `&` / `<` 必须转义
+            # （gtk-pitfalls §4.8）。
+            self.choose_row.set_subtitle(escape_markup(os.path.basename(file_path)))
             self.choose_row.set_tooltip_text(file_path)
             self.choose_button.set_label(_('Change…'))
         else:

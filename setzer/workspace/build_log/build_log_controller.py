@@ -18,6 +18,8 @@
 from gi.repository import Gdk, Adw, Gtk, Gio, GLib
 import os.path
 
+from setzer.widgets.search_highlight import escape_markup
+
 # 延迟导入避免循环：controller 引用 presenter 的 ALL_TYPES 常量及 classify_warning_type。
 import setzer.workspace.build_log.build_log_presenter as presenter_module
 from setzer.workspace.build_log.build_log_presenter import classify_warning_type
@@ -344,7 +346,10 @@ class BuildLogPanelController(object):
         if self.presenter is not None:
             self.presenter.refresh()
         self._update_restore_button()
-        toast = Adw.Toast.new(_('Ignored “{label}” warnings').format(label=label))
+        # label 来自编译器输出，含 `<` `&` 时整条 toast 文案会被 markup
+        # 解析丢弃，需转义（gtk-pitfalls §4.8）。
+        toast = Adw.Toast.new(escape_markup(
+            _('Ignored “{label}” warnings').format(label=label)))
         toast.set_timeout(6)
         toast.set_button_label(_('Undo'))
         toast.connect('button-clicked', self._on_undo_ignore, key)
@@ -562,7 +567,7 @@ class BuildLogPanelController(object):
     def _toast(self, message):
         '''显示 toast：若弹窗已打开用弹窗的 toast_overlay，否则用主窗口的。'''
         try:
-            self._dispatch_toast(Adw.Toast.new(message))
+            self._dispatch_toast(Adw.Toast.new(escape_markup(message)))
         except Exception:
             pass  # toast 失败不影响主流程
 

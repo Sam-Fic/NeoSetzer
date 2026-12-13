@@ -26,6 +26,7 @@ from setzer.app.latex_db import LaTeXDB
 from setzer.dialogs.helpers.dialog_viewgtk import DialogView
 from setzer.helpers import clamp as clamp_tiers
 from setzer.project.preamble_assistant import PreambleAssistant
+from setzer.widgets.search_highlight import escape_markup
 
 
 class PreambleAssistantDialog(DialogView):
@@ -168,9 +169,11 @@ class PreambleAssistantDialog(DialogView):
                 if suggestion.available_in_database else \
                 _('not listed in NeoSetzer’s package database')
             row = Adw.ActionRow()
-            row.set_title(suggestion.insertion)
-            row.set_subtitle('{reason} ({availability})'.format(
-                reason=suggestion.reason, availability=availability))
+            # 插入内容是原文 LaTeX（`&`、`<` 都可能出现），行文本按
+            # Pango markup 解析，必须转义（gtk-pitfalls §4.8）。
+            row.set_title(escape_markup(suggestion.insertion))
+            row.set_subtitle(escape_markup('{reason} ({availability})'.format(
+                reason=suggestion.reason, availability=availability)))
             # 默认副标题单行省略；此处允许完整换行显示原因与可用性说明。
             row.set_subtitle_lines(0)
             row.set_activatable(False)

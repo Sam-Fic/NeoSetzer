@@ -26,6 +26,7 @@ from gi.repository import Gio, GLib, Gtk, Adw
 from setzer.dialogs.document_wizard.pages.page import Page, PageView
 from setzer.helpers.ellipsize import ellipsize_row_subtitle
 from setzer.helpers.text_input_card import create_text_input_card
+from setzer.widgets.search_highlight import escape_markup
 
 
 class LetterSettingsPage(Page):
@@ -383,7 +384,8 @@ class LetterSettingsPageView(PageView):
         logo_path = logo_path or ''
         self.logo_clear_button.set_sensitive(bool(logo_path))
         if logo_path:
-            self.logo_row.set_subtitle(os.path.basename(logo_path))
+            # 副标题按 Pango markup 解析，文件名需转义（gtk-pitfalls §4.8）。
+            self.logo_row.set_subtitle(escape_markup(os.path.basename(logo_path)))
             self.logo_row.set_tooltip_text(logo_path)
         else:
             self.logo_row.set_subtitle(_('No logo selected'))

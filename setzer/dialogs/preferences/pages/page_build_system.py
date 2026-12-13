@@ -33,6 +33,7 @@ from setzer.app.service_locator import ServiceLocator
 from setzer.helpers import install_guide, install_prompts, sandbox
 import setzer.document.build_system.phitex_session.phitex_session as phitex_session
 from setzer.typst import toolchain
+from setzer.widgets.search_highlight import escape_markup
 
 
 class PageBuildSystem(object):
@@ -979,7 +980,8 @@ class PageBuildSystem(object):
         看不到也点不到。Adw.PreferencesDialog 自带 add_toast（libadwaita
         1.5+），不需要我们自己包一层 ToastOverlay。
         '''
-        toast = Adw.Toast.new(text)
+        # toast 标题按 Pango markup 解析，见 gtk-pitfalls §4.8。
+        toast = Adw.Toast.new(escape_markup(text))
         toast.set_timeout(timeout)
         preferences_view = getattr(self.preferences, 'view', None)
         if preferences_view is not None and hasattr(preferences_view, 'add_toast'):

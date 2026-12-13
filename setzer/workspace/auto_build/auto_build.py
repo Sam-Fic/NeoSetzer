@@ -22,6 +22,7 @@ from gi.repository import GObject, GLib, Adw
 
 from setzer.app.service_locator import ServiceLocator
 from setzer.settings.document_settings import DocumentSettings
+from setzer.widgets.search_highlight import escape_markup
 
 
 class AutoBuild(object):
@@ -182,7 +183,8 @@ class AutoBuild(object):
     def _show_toast(self, text, timeout=3):
         main_window = ServiceLocator.get_main_window()
         if hasattr(main_window, 'toast_overlay'):
-            toast = Adw.Toast.new(text)
+            # toast 标题按 Pango markup 解析，见 gtk-pitfalls §4.8。
+            toast = Adw.Toast.new(escape_markup(text))
             toast.set_timeout(timeout)
             main_window.toast_overlay.add_toast(toast)
 
@@ -248,9 +250,10 @@ class AutoBuild(object):
         #
         # 忙时只有 PhiTeX live 立即写盘。它的 watch 自己排队读盘，session
         # wait 又以磁盘 hash 判定"读过当前内容"；不写盘，wait 会立刻把上一轮
-        # PDF 当结果返回。传统引擎/Typst 可能在构建过程中继续读取多文件或
-        # 多遍输入，而 save_to_disk 是非原子截断覆盖，中途写盘有让编译器读到
-        # 半份文件的风险；保持原行为，等空闲后的重试再保存、补编。
+        # PDF 当结果返回。传统引擎/Typst 会在构建过程中继续读取多文件或输入
+        # 多遍，中途换掉源文件会让某一 pass 读到比它正在编译的版本更新的
+        # 内容；保存本身已是原子替换（编译器不会读到半份文件），延后仍是为了
+        # 让本轮构建读到的版本自洽。保持原行为，等空闲后的重试再保存、补编。
         saved = True
         if not build_busy or phitex_live:
             try:

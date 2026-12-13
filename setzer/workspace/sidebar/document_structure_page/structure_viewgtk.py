@@ -26,6 +26,7 @@ from gi.repository import Gtk, Gdk, Adw, Gio, GLib
 import setzer.workspace.sidebar.document_structure_page.structure_widget as structure_widget
 from setzer.app.service_locator import ServiceLocator
 from setzer.helpers import a11y
+from setzer.widgets.search_highlight import escape_markup
 
 
 class StructureSectionView(structure_widget.StructureWidget):
@@ -147,7 +148,10 @@ class StructureSectionView(structure_widget.StructureWidget):
             prefix_box.append(spacer)
         prefix_box.append(Gtk.Image(icon_name=icon_name))
         row.add_prefix(prefix_box)
-        row.set_title(text)
+        # row.set_title() 的文本按 Pango markup 解析（gtk-pitfalls §4.8）：
+        # 标题来自 LaTeX 章节命令，`&` / `<` / `>` 必须转义，否则整行文本
+        # 被丢弃。`_title_text` 仍存原文，供搜索高亮重新拼 markup。
+        row.set_title(escape_markup(text))
         row._title_text = text
         self._capture_row_labels(row, text)
         # 标题可能被容器宽度截断（ellipsize），hover 时给出完整文本。
