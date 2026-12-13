@@ -74,7 +74,12 @@ def update_property(widget, prop, value):
 
 
 def update_state(widget, state, value):
-    '''同 :func:`update_property`，用于 Gtk.AccessibleState 状态。'''
+    '''同 :func:`update_property`，用于 Gtk.AccessibleState 状态。
+
+    ``value`` 的类型由状态本身决定：布尔状态（DISABLED、HIDDEN…）传 bool，
+    tristate 状态（EXPANDED、CHECKED、SELECTED…）传 int，类型不匹配时 GTK
+    会断言失败并刷 ``g_value_get_*`` 警告。
+    '''
     if widget is None or state is None:
         return False
     update = getattr(widget, 'update_state', None)

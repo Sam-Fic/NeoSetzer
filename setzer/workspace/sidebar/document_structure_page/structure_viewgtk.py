@@ -167,10 +167,11 @@ class StructureSectionView(structure_widget.StructureWidget):
         a11y.update_property(row, level_prop, level + 1)
         # 暴露展开/收起状态给屏幕阅读器（仅对有子节点的行有意义）。
         # EXPANDED 属于 Gtk.AccessibleState（不是 Property），update_state
-        # 同样要求序列形式。
+        # 同样要求序列形式。其值类型是 tristate（int），传 Python bool 会让
+        # GTK 的 g_value_get_int 断言失败并刷警告，这里显式传 1/0。
         expanded_state = getattr(Gtk.AccessibleState, 'EXPANDED', None)
         if has_children:
-            a11y.update_state(row, expanded_state, expanded)
+            a11y.update_state(row, expanded_state, 1 if expanded else 0)
         # Right-click context menu: attach GestureClick with button=3 (secondary)
         row.right_click_gesture = Gtk.GestureClick()
         row.right_click_gesture.set_button(3)
