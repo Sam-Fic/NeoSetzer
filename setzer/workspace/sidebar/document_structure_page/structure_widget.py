@@ -327,8 +327,9 @@ class StructureWidget(Gtk.Box):
     def _highlight_row(self, row, query, title_lower, subtitle_lower):
         '''Bold the matched substring of a row's title/subtitle via Pango markup.
 
-        Adw.ActionRow.set_title() only accepts plain text, so the highlight is
-        applied to the captured title/subtitle Gtk.Label widgets.'''
+        Adw.ActionRow.set_title() 解析 Pango markup（gtk-pitfalls §4.8），所以
+        行标题是**转义后**的字符串；这里必须回到 ``_title_text`` 原文再重新拼
+        markup，否则同一次转义会被叠加两次。'''
         title_text = getattr(row, '_title_text', None)
         if title_text is None:
             title_text = row.get_title() or ''
