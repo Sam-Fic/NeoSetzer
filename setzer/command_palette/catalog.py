@@ -32,6 +32,9 @@ def _(message: str) -> str:
 
 
 RECENT_COMMAND_LIMIT = 8
+# 命令面板里手册结果的显示上限：命令本身已经占了几行，手册再多就会
+# 把「真正要执行的命令」挤出可视区。与帮助窗口搜索页的 8 项不同值。
+HELP_RESULT_LIMIT = 6
 
 
 @dataclass(frozen=True)
@@ -59,6 +62,25 @@ class CommandDescriptor:
 
 
 @dataclass(frozen=True)
+class HelpPageDescriptor:
+    '''一条"打开手册某页"的命令面板结果。
+
+    与 CommandDescriptor 的区别：它不经过 GAction——手册页是数据而非动作，
+    选中即 ``workspace.open_help_window(uri_ending)``。identifier 只用于
+    ``test``/调试定位，不写进最近命令列表（快速查手册不该把「最近命令」
+    挤满）。
+    '''
+
+    uri_ending: str
+    title: str
+    section: str
+
+    @property
+    def identifier(self) -> str:
+        return 'help:' + self.uri_ending
+
+
+@dataclass(frozen=True)
 class CommandResultGroup:
     '''A command-palette section with a homogeneous executable state.'''
 
@@ -74,7 +96,8 @@ COMMANDS: tuple[CommandDescriptor, ...] = (
     CommandDescriptor('new-latex', _('New LaTeX Document'), _('File'), 'new-latex-document', ('new', 'document', 'tex'), 'new_document'),
     CommandDescriptor('new-typst', _('New Typst Document'), _('File'), 'new-typst-document', ('new', 'document', 'typst', 'typ')),
     CommandDescriptor('new-bibtex', _('New BibTeX Document'), _('File'), 'new-bibtex-document', ('new', 'bibliography', 'bib')),
-    CommandDescriptor('new-from-document-wizard', _('Use a Template…'), _('File'), 'new-from-document-wizard', ('new', 'template', 'wizard', 'document class')),
+    CommandDescriptor('new-from-file-template', _('New Document from Template…'), _('File'), 'new-from-file-template', ('new', 'template', 'templates', 'file', 'copy')),
+    CommandDescriptor('new-from-document-wizard', _('Document Wizard…'), _('File'), 'new-from-document-wizard', ('new', 'wizard', 'document class', 'layout')),
     CommandDescriptor('create-example-project', _('Create Example Project…'), _('File'), 'create-example-project', ('example', 'project', 'demo', 'latex')),
     CommandDescriptor('open-recent-documents', _('Recent Documents'), _('File'), 'show-open-docs', ('recent', 'documents', 'switcher', 'history'), 'show_open_docs'),
     CommandDescriptor('clear-recent-documents', _('Clear All'), _('File'), 'clear-recent-documents', ('recent', 'history', 'clear')),
@@ -83,6 +106,11 @@ COMMANDS: tuple[CommandDescriptor, ...] = (
     CommandDescriptor('save', _('Save'), _('File'), 'save', ('write', 'document')),
     CommandDescriptor('save-as', _('Save As'), _('File'), 'save-as', ('write', 'rename', 'document')),
     CommandDescriptor('save-all', _('Save All'), _('File'), 'save-all', ('write', 'documents')),
+    # 工作区（.stzs）是普通文件类型，不进主菜单：低频、且「会话」作为名词
+    # 不该出现在菜单里。命令面板是它唯一的常驻入口（另有双击 .stzs 与
+    # 文件选择器）。内部动作名仍是 restore-session / save-session。
+    CommandDescriptor('open-workspace', _('Open Workspace…'), _('File'), 'restore-session', ('workspace', 'session', 'layout', 'restore', 'documents', 'open')),
+    CommandDescriptor('save-workspace', _('Save Workspace As…'), _('File'), 'save-session', ('workspace', 'session', 'layout', 'documents', 'save')),
     CommandDescriptor('export-pdf', _('Export PDF As'), _('File'), 'export-pdf-as', ('export', 'pdf')),
     CommandDescriptor('export-project-package', _('Export Project Package'), _('File'), 'export-project-package', ('export', 'project', 'zip', 'archive')),
     CommandDescriptor('print', _('Print'), _('File'), 'print', ('printer', 'pdf')),
@@ -120,7 +148,7 @@ COMMANDS: tuple[CommandDescriptor, ...] = (
     CommandDescriptor('next-bookmark', _('Next Bookmark'), _('Edit'), 'next-bookmark', ('bookmark', 'navigation')),
     CommandDescriptor('previous-bookmark', _('Previous Bookmark'), _('Edit'), 'previous-bookmark', ('bookmark', 'navigation')),
     CommandDescriptor('clear-bookmarks', _('Clear Bookmarks'), _('Edit'), 'clear-bookmarks', ('bookmark', 'remove')),
-    CommandDescriptor('wizard', _('Document Wizard'), _('LaTeX'), 'show-document-wizard', ('new', 'template', 'latex')),
+    CommandDescriptor('wizard', _('Document Wizard'), _('LaTeX'), 'show-document-wizard', ('wizard', 'latex', 'layout')),
     CommandDescriptor('packages', _('Manage Packages'), _('LaTeX'), 'add-remove-packages-dialog', ('package', 'latex')),
     CommandDescriptor('preamble-assistant', _('Preamble Assistant'), _('LaTeX'), 'show-preamble-assistant', ('package', 'preamble', 'suggestions', 'dependencies')),
     CommandDescriptor('include-bibtex', _('Include BibTeX File'), _('LaTeX'), 'include-bibtex-file', ('bibliography', 'bib')),
@@ -148,6 +176,10 @@ COMMANDS: tuple[CommandDescriptor, ...] = (
     CommandDescriptor('preferences', _('Preferences'), _('Application'), 'show-preferences-dialog', ('settings', 'options'), 'show_preferences_dialog'),
     CommandDescriptor('document-properties', _('Document Properties'), _('Application'), 'show-document-properties', ('settings', 'document')),
     CommandDescriptor('keyboard-shortcuts', _('Keyboard Shortcuts'), _('Application'), 'show-shortcuts-dialog', ('shortcuts', 'help'), 'show_shortcuts'),
+    # 帮助是独立资料窗口（不是右栏一页），所以它有自己的分类；查手册与
+    # 改设置是两件事，混在 Application 里会让人以为 Help 也在设置里。
+    CommandDescriptor('open-help', _('Open Help'), _('Help'), 'show-help', ('help', 'manual', 'documentation', 'reference', 'latex2e', 'handbook', 'browse'), 'help'),
+    CommandDescriptor('command-help', _('Help for the Command at the Cursor'), _('Help'), 'command-help', ('help', 'command', 'cursor', 'latex', 'reference', 'peek'), 'command_help'),
     CommandDescriptor('check-for-updates', _('Check for Updates…'), _('Application'), 'check-for-updates', ('update', 'version', 'new')),
     CommandDescriptor('about', _('About NeoSetzer'), _('Application'), 'show-about-dialog', ('about', 'help'), 'show_about_dialog'),
     CommandDescriptor('fullscreen', _('Toggle Fullscreen'), _('Application'), 'toggle-fullscreen', ('fullscreen', 'window'), 'fullscreen'),
@@ -253,8 +285,23 @@ def search(commands: Iterable[CommandDescriptor], query: str) -> list[CommandDes
     ]
 
 
+def help_page_results(rows: Iterable[Sequence[str]],
+                      limit: int = HELP_RESULT_LIMIT) -> list[HelpPageDescriptor]:
+    '''把帮助索引的原始行（``[uri_ending, title, section]``）包装成面板结果。
+
+    截断放在这里而不是对话框里：手册索引有 2080 项，面板只显示前几行，
+    顺序与截断都属于可测的纯逻辑。
+    '''
+
+    results = []
+    for row in rows:
+        if len(results) >= limit:
+            break
+        results.append(HelpPageDescriptor(row[0], row[1], row[2]))
+    return results
+
+
 class CommandCatalog:
-    """Adapt command descriptors to the workspace's existing Gio actions."""
 
     def __init__(self, actions, commands: Iterable[CommandDescriptor] = COMMANDS):
         self.actions = actions

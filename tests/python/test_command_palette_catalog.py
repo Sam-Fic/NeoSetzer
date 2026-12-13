@@ -9,7 +9,10 @@ from setzer.command_palette.catalog import (
     COMMANDS,
     CommandCatalog,
     CommandDescriptor,
+    HELP_RESULT_LIMIT,
+    HelpPageDescriptor,
     RECENT_COMMAND_LIMIT,
+    help_page_results,
     normalize,
     prioritize_recent,
     search,
@@ -151,6 +154,52 @@ class CommandPaletteCatalogTest(unittest.TestCase):
     def test_execute_refuses_disabled_action(self):
         self.assertFalse(self.catalog.execute(self.preferences))
         self.assertEqual(self.fake_preferences.activations, [])
+
+
+class CommandPaletteHelpSourceTest(unittest.TestCase):
+    '''帮助相关的两条命令 + 手册结果源。'''
+
+    def test_help_commands_are_searchable_and_bound(self):
+        open_help = next(
+            command for command in COMMANDS if command.identifier == 'open-help')
+        self.assertEqual(open_help.action_name, 'show-help')
+        self.assertEqual(open_help.category, 'Help')
+        # F1：settings 键是 'help'，不按 action 名推断（show_help 对不上）。
+        self.assertEqual(open_help.settings_shortcut_key, 'help')
+        self.assertEqual(search((open_help,), 'manual'), [open_help])
+
+        peek = next(
+            command for command in COMMANDS if command.identifier == 'command-help')
+        self.assertEqual(peek.action_name, 'command-help')
+        self.assertEqual(peek.settings_shortcut_key, 'command_help')
+        self.assertEqual(search((peek,), 'cursor'), [peek])
+
+    def test_help_page_results_wrap_and_truncate(self):
+        rows = [['latex2e_8.html#tabular', 'tabular environment', 'tabular'],
+                ['latex2e_8.html#align', 'align environment', 'eqnarray'],
+                ['latex2e_8.html#math', 'math formulas', 'Math formulas']]
+        pages = help_page_results(rows)
+        self.assertEqual(pages[0], HelpPageDescriptor(
+            'latex2e_8.html#tabular', 'tabular environment', 'tabular'))
+        self.assertEqual(pages[0].identifier, 'help:latex2e_8.html#tabular')
+        self.assertEqual(help_page_results(rows, limit=2), pages[:2])
+        self.assertEqual(help_page_results(rows, limit=0), [])
+
+    def test_dialog_renders_help_group_and_routes_selection_to_window(self):
+        source = Path(
+            os.path.join(REPO, 'setzer/command_palette/dialog.py')).read_text(
+                encoding='utf-8')
+
+        self.assertIn("'help': _('Help Pages')", source)
+        self.assertIn('def search_help_pages(', source)
+        self.assertIn('help_panel.search_pages(', source)
+        self.assertIn('def create_help_row(', source)
+        # 手册行与命令行共用同一套方向键选择序列。
+        self.assertIn('self.command_rows.append(row)', source)
+        self.assertIn('def open_help_page(', source)
+        self.assertIn('self.workspace.open_help_window(page.uri_ending)', source)
+        # 手册页不是 GAction，执行路径必须与 execute() 分开。
+        self.assertIn("getattr(row, 'help_page', None)", source)
 
 
 if __name__ == '__main__':

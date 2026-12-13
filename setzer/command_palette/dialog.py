@@ -31,6 +31,10 @@ from setzer.command_palette.catalog import (
     CommandCatalog,
     CommandDescriptor,
     CommandResultGroup,
+    HELP_RESULT_LIMIT,
+    HelpPageDescriptor,
+    help_page_results,
+    normalize,
     update_recent_command_ids,
 )
 from setzer.keyboard_shortcuts.shortcut_tooltips import get_detailed_action_label
@@ -48,6 +52,7 @@ GROUP_TITLES = {
     'all': _('All Commands'),
     'available': _('Available Commands'),
     'unavailable': _('Unavailable in Current Context'),
+    'help': _('Help Pages'),
 }
 
 
@@ -60,7 +65,8 @@ class CommandPaletteDialog(DialogView):
         self.workspace = workspace
         self.catalog = CommandCatalog(workspace.actions)
         self.settings = ServiceLocator.get_settings()
-        self.commands: list[CommandDescriptor] = []
+        # 可激活行的选择序列：命令与手册页共用一套方向键/Enter 逻辑，
+        # 所以两行列表必须等长对齐（手册页行也进 command_rows）。
         self.command_rows: list[Adw.ActionRow] = []
         self._previous_focus = None
         self._settings_handler = None
@@ -79,7 +85,7 @@ class CommandPaletteDialog(DialogView):
         self.topbox.append(content)
 
         self.search_entry = Gtk.SearchEntry()
-        self.search_entry.set_placeholder_text(_('Search commands'))
+        self.search_entry.set_placeholder_text(_('Search commands and help pages'))
         self.search_entry.set_hexpand(True)
         self.search_entry.connect('search-changed', self.on_search_changed)
         # present 后焦点常驻搜索框，Gtk.SearchEntry 会消费 Esc 并发 stop-search，
@@ -170,6 +176,9 @@ class CommandPaletteDialog(DialogView):
         return False
 
     def on_row_activated(self, listbox, row):
+        if getattr(row, 'help_page', None) is not None:
+            self.open_help_page(row.help_page)
+            return
         command = getattr(row, 'command', None)
         if command is not None:
             self.execute(command)
@@ -191,9 +200,8 @@ class CommandPaletteDialog(DialogView):
         self.settings.set_value('app_command_palette', 'recent_commands', recent)
 
     def refresh_results(self):
-        groups = self.catalog.search_groups(
-            self.search_entry.get_text(), self.get_recent_command_ids())
-        self.commands = []
+        query = self.search_entry.get_text()
+        groups = self.catalog.search_groups(query, self.get_recent_command_ids())
         self.clear_rows()
         for group in groups:
             self.listbox.append(self.create_group_header(group))
@@ -201,15 +209,43 @@ class CommandPaletteDialog(DialogView):
                 row = self.create_row(command, group.available)
                 self.listbox.append(row)
                 if group.available:
-                    self.commands.append(command)
                     self.command_rows.append(row)
-        has_results = bool(groups)
+        # 手册结果排在命令之后：命令是可执行动作，用户打一个词多半是想执行；
+        # 手册页是"顺带查一下"的补充。空查询不显示（2080 页里没有"全部"可言）。
+        help_pages = self.search_help_pages(query)
+        if help_pages:
+            self.listbox.append(self.create_section_header('help'))
+            for page in help_pages:
+                row = self.create_help_row(page)
+                self.listbox.append(row)
+                self.command_rows.append(row)
+        has_results = bool(groups) or bool(help_pages)
         self.listbox.set_visible(has_results)
         self.empty_status_page.set_visible(not has_results)
         if self.command_rows:
             self.listbox.select_row(self.command_rows[0])
 
+    def search_help_pages(self, query: str) -> list[HelpPageDescriptor]:
+        '''查询手册索引，把命中的页面包装成面板结果。
+
+        索引与模糊匹配逻辑归 HelpPanel（帮助窗口的搜索页用的是同一份，
+        见 HelpPanel.search_pages）：面板这里只负责"要不要显示"和限量。
+        模型层自己保证索引缺失时返回空列表，因此从不搜帮助的会话里这里
+        只是一次空查询，不会碰磁盘。
+        '''
+        if not normalize(query):
+            return []
+        help_panel = getattr(self.workspace, 'help_panel', None)
+        if help_panel is None:
+            return []
+        return help_page_results(
+            help_panel.search_pages(query, limit=HELP_RESULT_LIMIT),
+            limit=HELP_RESULT_LIMIT)
+
     def create_group_header(self, group: CommandResultGroup):
+        return self.create_section_header(group.identifier)
+
+    def create_section_header(self, identifier: str):
         row = Gtk.ListBoxRow()
         row.set_activatable(False)
         row.set_selectable(False)
@@ -217,7 +253,7 @@ class CommandPaletteDialog(DialogView):
         # GROUP_TITLES 在模块导入期求值，早于 gettext 注入，值仍是英文原文；
         # 此处运行时再包一层才拿到译文。导入期调用兼作 xgettext 的 msgid
         # 提取锚，不可删（同 catalog.py COMMANDS 的双保险模式）。
-        label = Gtk.Label(label=_(GROUP_TITLES[group.identifier]))
+        label = Gtk.Label(label=_(GROUP_TITLES[identifier]))
         label.add_css_class('heading')
         label.add_css_class('dimmed')
         label.set_halign(Gtk.Align.START)
@@ -258,29 +294,64 @@ class CommandPaletteDialog(DialogView):
 
         return row
 
+    def create_help_row(self, page: HelpPageDescriptor):
+        '''一条手册结果：标题即页面标题，副标题是所在章节。'''
+        row = Adw.ActionRow()
+        row.help_page = page
+        row.command = None
+        row.set_activatable(True)
+        row.set_selectable(True)
+        # 手册索引的标题/章节是文档原文（英文），不做翻译：它们是书名页
+        # 的标题，硬翻会与页面正文对不上。
+        row.set_title(page.title)
+        row.set_subtitle(page.section)
+
+        category = Gtk.Label(label=_('Help'))
+        category.add_css_class('dimmed')
+        category.set_halign(Gtk.Align.END)
+        row.add_suffix(category)
+        return row
+
     def select_relative(self, offset: int):
-        if not self.commands:
+        if not self.command_rows:
             return
         selected = self.listbox.get_selected_row()
         try:
             current = self.command_rows.index(selected)
         except ValueError:
             current = 0
-        self.select_index(max(0, min(current + offset, len(self.commands) - 1)))
+        self.select_index(max(0, min(current + offset, len(self.command_rows) - 1)))
 
     def select_index(self, index: int):
-        if not self.commands or not 0 <= index < len(self.commands):
+        if not 0 <= index < len(self.command_rows):
             return
         # 只改选中不抢焦点：焦点留在搜索框，之后继续打字仍进查询框。
         self.listbox.select_row(self.command_rows[index])
 
     def activate_selected(self) -> bool:
         row = self.listbox.get_selected_row()
-        command = getattr(row, 'command', None) if row is not None else None
+        if row is None:
+            return False
+        page = getattr(row, 'help_page', None)
+        if page is not None:
+            self.open_help_page(page)
+            return True
+        command = getattr(row, 'command', None)
         if command is None:
             return False
         self.execute(command)
         return True
+
+    def open_help_page(self, page: HelpPageDescriptor):
+        '''打开帮助窗口并定位到选中的手册页。'''
+        self.close()
+        # 与 execute 同理：先关本面板，下一帧再开窗口，避免两个呈现流程
+        # 在同一帧里抢主窗口的输入/焦点。
+        GLib.idle_add(self._open_help_page, page)
+
+    def _open_help_page(self, page: HelpPageDescriptor) -> bool:
+        self.workspace.open_help_window(page.uri_ending)
+        return GLib.SOURCE_REMOVE
 
     def execute(self, command: CommandDescriptor):
         # Re-check enablement at execution time: the active document or preview
