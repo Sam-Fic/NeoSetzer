@@ -25,3 +25,4 @@
 - **纯格式变更单独成 commit，并登记 [.git-blame-ignore-revs](.git-blame-ignore-revs)**：归一化、批量重排不与语义改动混提，避免 blame 污染（po 详见 [po/README.md](po/README.md)「规范形态与归一化」）。
 - **在本机跑测试一律用 `./scripts/dev/test-headless`**：它用 Xvfb + `GDK_BACKEND=x11` 隔离显示，避免 GUI 用例弹窗到用户桌面；禁止直接 `meson test`（Wayland 会话下会弹窗打断用户）。工具参数原样透传，如 `./scripts/dev/test-headless test_persistence`。CI 的无显示环境不受此约束。
 - **不要通过 GUI 自动化操作电脑来测试程序**：禁止模拟鼠标点击、键盘输入、触摸或浏览器自动化等输入行为；允许运行普通脚本、单元/集成测试和静态检查，编译/构建仍需用户明确要求。需要人工 UI 交互验证时，交给用户操作。
+- **禁止代用户回复 issue**
