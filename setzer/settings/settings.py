@@ -20,6 +20,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Gdk', '4.0')
 from gi.repository import Gtk, Gdk, GLib
+import copy
 import os
 import os.path
 import pickle
@@ -29,6 +30,98 @@ from setzer.helpers import system_language
 from setzer.helpers.persistence import (
     load_json, save_json, migrate_pickle_to_json,
 )
+
+
+# 设置文件的导出格式标识与版本。导入时据此区分「本程序生成的文件」与
+# 任意 JSON，并拒绝更高版本写入的未知结构。
+SETTINGS_FILE_FORMAT = 'neosetzer-settings'
+SETTINGS_FILE_VERSION = 1
+
+# 枚举型偏好：导入时只接受列出的取值，否则偏好页下拉框的 .index() 会抛错。
+# 未列出的字符串键只做类型校验（如路径、字体、快捷键等自由文本）。
+_IMPORT_ENUM_VALUES = {
+    'autoshow_build_log': ('errors', 'errors_warnings', 'all', 'never'),
+    'auto_build_autoshow_log': ('errors', 'errors_warnings', 'all', 'never'),
+    'build_option_system_commands': ('disable', 'restricted', 'enable'),
+    'latexmk_output_chain': ('pdf', 'pdfps'),
+    'build_timer': ('auto', 'always', 'never'),
+    'phitex_session_retention': ('preview', 'all', 'none'),
+    'preview_zoom': ('fit_to_width', 'fit_to_text_width', 'fit_to_height', 'manual'),
+    'default_encoding': ('utf-8', 'iso-8859-1', 'windows-1252', 'utf-16'),
+    'default_line_ending': ('\n', '\r\n', '\r'),
+    'app_theme_mode': ('system', 'light', 'dark'),
+    'on_startup': ('last_session', 'empty'),
+    'auto_find_in_selection': ('never', 'always', 'multiline'),
+    'snippet_completion_mode': ('automatic', 'manual'),
+    'latex_interpreter': ('xelatex', 'pdflatex', 'lualatex', 'tectonic', 'phitex'),
+    'language': (system_language.SYSTEM, 'en', 'zh_CN', 'zh_TW', 'de', 'es',
+                 'fr', 'it', 'pt_BR'),
+}
+
+# 数值型偏好的允许区间，与偏好页 SpinRow 的 adjustment 保持一致。
+_IMPORT_NUMBER_RANGES = {
+    'tab_width': (1, 8),
+    'max_undo_levels': (0, 10000),
+    'right_margin_position': (40, 200),
+    'line_spacing': (0, 12),
+    'tikz_preview_delay': (0.3, 10.0),
+    'auto_save_delay': (10, 600),
+    'auto_build_delay': (0.5, 30.0),
+    'editor_font_zoom_level': (0.1, 10.0),
+    'ui_zoom_level': (0.1, 10.0),
+}
+
+
+def _is_string_list(value):
+    return all(isinstance(item, str) for item in value)
+
+
+def _is_tool_list(value):
+    '''AI 工具列表：每项必须是带非空 name 的字典，模板字段须为字符串列表。'''
+    for tool in value:
+        if not isinstance(tool, dict):
+            return False
+        name = tool.get('name')
+        if not isinstance(name, str) or not name.strip():
+            return False
+        for field in ('executable', 'headed_template', 'message_template'):
+            item = tool.get(field)
+            if item is None:
+                continue
+            if field == 'executable':
+                if not isinstance(item, str):
+                    return False
+            elif not isinstance(item, list) or not _is_string_list(item):
+                return False
+        if 'builtin' in tool and not isinstance(tool['builtin'], bool):
+            return False
+    return True
+
+
+def _is_annotation_preset_list(value):
+    '''批注预制提示词：每项必须是带 name 的字典，instruction 为字符串。'''
+    for preset in value:
+        if not isinstance(preset, dict):
+            return False
+        if not isinstance(preset.get('name'), str):
+            return False
+        if not isinstance(preset.get('instruction', ''), str):
+            return False
+        if 'read_only' in preset and not isinstance(preset['read_only'], bool):
+            return False
+    return True
+
+
+# 结构敏感的列表型偏好：除「是列表」外还要逐项校验。
+_IMPORT_LIST_VALIDATORS = {
+    'ai_fix_trusted_dirs': _is_string_list,
+    'ai_fix_annotation_trusted_dirs': _is_string_list,
+    'ai_fix_git_trusted_dirs': _is_string_list,
+    'git_trusted_repos': _is_string_list,
+    'ignored_warning_types': _is_string_list,
+    'ai_fix_tools': _is_tool_list,
+    'ai_annotation_presets': _is_annotation_preset_list,
+}
 
 
 class Settings(Observable):
@@ -60,7 +153,10 @@ class Settings(Observable):
                                migrate_value=self._migrate_presets_bytes)
 
         if not self.unpickle():
-            self.data = self.defaults
+            # 必须是深拷贝：直接别名到 defaults 后，用户每次 set_value 修改
+            # 嵌套的列表 / 字典（如 tab_width 之外的 ai_fix_tools）都会同时
+            # 改写默认值，重置时从被污染的 defaults 取值，表现为「重置无效」。
+            self.data = copy.deepcopy(self.defaults)
             self.pickle()
         else:
             self._migrate_conflicting_shortcut_defaults()
@@ -477,6 +573,11 @@ class Settings(Observable):
         # 已信任目录列表：勾「此项目不再提示」后追加；按项目=按文档目录。
         # Preferences 页可手动移除以撤销信任。
         self.defaults['preferences']['ai_fix_trusted_dirs'] = []
+        # 批注发送与 Git AI 提交是不同操作，不能共享编译修复的“不再询问”
+        # 授权。旧键 ai_fix_trusted_dirs 继续只服务编译修复；新键从空开始，
+        # 避免升级后把既有授权静默扩大到其他高影响操作。
+        self.defaults['preferences']['ai_fix_annotation_trusted_dirs'] = []
+        self.defaults['preferences']['ai_fix_git_trusted_dirs'] = []
         # Agent 工具列表（内置 5 个 + 用户自定义）。每个元素结构见
         # setzer/ai_fix/presets.py。default_tools() 返回深拷贝避免污染常量。
         from setzer.ai_fix.presets import default_tools
@@ -932,6 +1033,65 @@ class Settings(Observable):
 
     def reset_preferences(self):
         '''Reset all preferences to default values.'''
-        self.data['preferences'] = dict(self.defaults['preferences'])
+        # 深拷贝：preferences 里有 ai_fix_tools / ai_annotation_presets 等
+        # 嵌套列表与字典。浅拷贝会让重置后的 data 与 defaults 共享这些对象，
+        # 用户随后添加自定义工具就会把默认值一起改掉。
+        self.data['preferences'] = copy.deepcopy(self.defaults['preferences'])
         self.schedule_persistence()
         self.add_change_code('settings_changed', ('preferences', None, None))
+
+    def is_valid_imported_value(self, section, key, value):
+        '''判断导入文件里的一项设置能否安全写回。
+
+        只按键名收下任意 JSON 值，会让坏数据直接进入设置：枚举值不在候选
+        表里时偏好页的下拉框 ``.index()`` 会抛错（整页打不开），列表 / 字典
+        结构不对时 AI 页按字典读取会崩溃。这里按 defaults 的类型逐项校验，
+        并对枚举、数值区间与已知的列表结构做额外检查。非法项由调用方跳过
+        并计数，不让一个坏值拖垮整次导入。
+        '''
+        section_defaults = self.defaults.get(section)
+        if not isinstance(section_defaults, dict) or key not in section_defaults:
+            return False
+
+        # 快捷键：空字符串表示未绑定，其余必须是 GTK accelerator 字符串。
+        if section == 'keyboard_shortcuts':
+            return isinstance(value, str)
+        if section != 'preferences':
+            return False
+
+        default = section_defaults[key]
+        if isinstance(default, bool):
+            if not isinstance(value, bool):
+                return False
+        elif isinstance(default, (int, float)):
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                return False
+            if not self._number_in_import_range(key, value):
+                return False
+        elif isinstance(default, str):
+            if not isinstance(value, str):
+                return False
+            allowed = _IMPORT_ENUM_VALUES.get(key)
+            if allowed is not None and value not in allowed:
+                return False
+        elif isinstance(default, list):
+            if not isinstance(value, list):
+                return False
+            validator = _IMPORT_LIST_VALIDATORS.get(key)
+            if validator is not None and not validator(value):
+                return False
+        elif isinstance(default, dict):
+            if not isinstance(value, dict):
+                return False
+        else:
+            return False
+        return True
+
+    @staticmethod
+    def _number_in_import_range(key, value):
+        '''数值型偏好的区间校验；未登记区间的数值项只做类型校验。'''
+        bounds = _IMPORT_NUMBER_RANGES.get(key)
+        if bounds is None:
+            return True
+        lower, upper = bounds
+        return lower <= value <= upper

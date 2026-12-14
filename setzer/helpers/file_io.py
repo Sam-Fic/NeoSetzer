@@ -15,6 +15,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
+import codecs
 import os
 
 # chardet UniversalDetector 增量喂入的块大小：高置信度时最多消费这些字节，
@@ -22,12 +23,14 @@ import os
 _ENCODING_SAMPLE_BYTES = 65536
 
 
-def read_text_with_encoding(filepath):
+def read_text_with_encoding(filepath, fallback='utf-8'):
     """Read a text file with automatic encoding detection.
 
     Reads the file as binary first, then detects encoding using BOM check,
     UTF-8 strict try, chardet (if available), and a smarter fallback
-    with locale-prioritized ordering.
+    with locale-prioritized ordering. ``fallback`` is used only when every
+    detection strategy fails (it comes from the user's default-encoding
+    preference; invalid codec names fall back to UTF-8).
 
     Returns (text, encoding, has_bom) tuple where encoding is the detected
     encoding and has_bom indicates if the original file had a BOM.
@@ -35,7 +38,7 @@ def read_text_with_encoding(filepath):
     with open(filepath, 'rb') as f:
         raw_bytes = f.read()
 
-    encoding, has_bom = detect_encoding(raw_bytes)
+    encoding, has_bom = detect_encoding(raw_bytes, fallback=fallback)
 
     # Strip BOM from raw bytes if present, then decode
     # This ensures BOM is never in the text content
@@ -90,7 +93,7 @@ def _prepend_bom(encoded_bytes, encoding):
     return encoded_bytes
 
 
-def detect_encoding(raw_bytes):
+def detect_encoding(raw_bytes, fallback='utf-8'):
     """Detect encoding of raw bytes using multiple strategies.
 
     Strategy order:
@@ -101,12 +104,19 @@ def detect_encoding(raw_bytes):
     5. Language-script scoring: decode with CJK encodings, score by
        character counts in each script range
     6. Locale-prioritized fallback (for edge cases with short texts)
-    7. Final fallback: 'utf-8'
+    7. Final fallback: ``fallback`` (default 'utf-8'), validated as a codec
 
     Returns (encoding, has_bom) tuple. The encoding name does NOT include
     the BOM suffix (e.g., 'utf-8' not 'utf-8-sig'); has_bom indicates whether
     the original file had a BOM.
     """
+    # 用户可在偏好里把「默认编码」当成检测失败时的回退；非法名称直接
+    # 忽略，避免后续 decode 抛 LookupError。
+    try:
+        codecs.lookup(fallback)
+    except (LookupError, TypeError):
+        fallback = 'utf-8'
+
     # 1. BOM check
     bom_info = _check_bom(raw_bytes)
     if bom_info is not None:
@@ -146,7 +156,8 @@ def detect_encoding(raw_bytes):
     if locale_encoding is not None:
         return locale_encoding, False
 
-    return 'utf-8', False
+    # 7. 用户偏好里的「默认编码」作为最终回退。
+    return fallback, False
 
 
 def _check_bom(raw_bytes):
