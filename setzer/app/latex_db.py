@@ -32,7 +32,9 @@ class LaTeXDB():
     static_proposals = dict()
     all_commands = list()
     dynamic_commands = dict()
-    dynamic_commands['references'] = ['\\ref*', '\\ref', '\\pageref*', '\\pageref', '\\eqref']
+    dynamic_commands['references'] = ['\\ref*', '\\ref', '\\pageref*', '\\pageref', '\\eqref',
+                                      '\\autoref', '\\Autoref', '\\cref', '\\Cref', '\\vref',
+                                      '\\Vref', '\\nameref', '\\cpageref', '\\Cpageref']
     dynamic_commands['citations'] = ['\\citet*', '\\citet', '\\citep*', '\\citep', '\\citealt', '\\citealp', '\\citeauthor*', '\\citeauthor', '\\citeyearpar', '\\citeyear', '\\textcite', '\\parencite', '\\autocite', '\\cite']
     # 预编译 ref/cite 命令前缀的正则。原 get_dynamic_proposals 每次按键都
     # 重新 '|' + re.escape + .replace + ServiceLocator.get_regex_object：
@@ -311,6 +313,10 @@ class LaTeXDB():
     def get_dynamic_proposals(word):
         # 使用 init 时预编译的 ref/cite 正则，避免每次按键重新构建字符串 +
         # 重新查表。原实现每次都做 '|' + re.escape + .replace + 哈希查表。
+        multi_key = LaTeXDB._split_multi_key_query(word)
+        if multi_key is not None:
+            return LaTeXDB._get_multi_key_proposals(*multi_key)
+
         ref_match = LaTeXDB._ref_regex.match(word) if LaTeXDB._ref_regex is not None else None
         cite_match = LaTeXDB._cite_regex.match(word) if LaTeXDB._cite_regex is not None else None
         if ref_match != None:
@@ -329,7 +335,7 @@ class LaTeXDB():
         seen = set()
         prefix = matching.group(1)
         for file in LaTeXDB.files.values():
-            for value in file[key]:
+            for value in file.get(key, ()):
                 command = prefix + '{' + value + '}'
                 score = _fuzzy_match_score(word, command)
                 if score is not None and command not in seen:
@@ -341,6 +347,62 @@ class LaTeXDB():
         commands = [c for _, c in commands]
         return commands
 
+    @staticmethod
+    def _split_multi_key_query(word):
+        r'''识别「参数内已有逗号」的查询，返回 (head, typed, partial, key)。
+
+        \cref{fig:a,fig: 这类多键引用/引用列表原先会让 fuzzy 匹配整串失败，
+        弹窗直接消失，第二个键没有任何候选。只在参数里出现逗号时接管，
+        单键路径（含带页码可选项的 cite）保持原行为。
+        '''
+        for regex, key in ((LaTeXDB._ref_regex, 'labels'),
+                           (LaTeXDB._cite_regex, 'bibitems')):
+            if regex is None:
+                continue
+            match = regex.match(word)
+            if match is None:
+                continue
+            remainder = word[match.end():]
+            argument = re.match(r'(\[[^\]\n]*\])?\{([^{}\n]*)\Z', remainder)
+            if argument is None:
+                continue
+            keys_text = argument.group(2)
+            if ',' not in keys_text:
+                continue
+            parts = keys_text.split(',')
+            typed = [part.strip() for part in parts[:-1] if part.strip()]
+            # 可选项（\pageref[p.~1]{a,b）并入 head，补全替换时不能丢掉。
+            head = match.group(1) + (argument.group(1) or '')
+            return head, typed, parts[-1].strip(), key
+        return None
+
+    @staticmethod
+    def _get_multi_key_proposals(head, typed_keys, partial, key):
+        r'''为逗号后的新键生成提案：保留已输入的键，只补当前键。'''
+        proposals = list()
+        seen = set()
+        partial_lower = partial.lower()
+        for file in LaTeXDB.files.values():
+            for value in file.get(key, ()):
+                if value in typed_keys:
+                    continue
+                if partial_lower and not value.lower().startswith(partial_lower):
+                    continue
+                command = head + '{' + ','.join(list(typed_keys) + [value]) + '}'
+                if command in seen:
+                    continue
+                seen.add(command)
+                proposals.append({'command': command, 'description': '',
+                                  'lowpriority': False, 'dotlabels': ''})
+        proposals.sort(key=lambda item: (not item['command'].startswith(
+            head + '{' + (','.join(typed_keys) + ',' if typed_keys else '')),
+            item['command'].lower()))
+        return proposals
+
+    # include 递归扫描上限：防止循环 include（a 引 b、b 引 a）或异常工程
+    # 把刷新拖成无限循环。
+    _MAX_INCLUDE_DEPTH = 8
+
     def parse_included_files():
         # 直接读 ServiceLocator.workspace 属性，而非调用 get_workspace()：
         # 后者在 workspace 尚未注入时会主动发出 RuntimeWarning（init-order
@@ -349,38 +411,67 @@ class LaTeXDB():
         workspace = ServiceLocator.workspace
         if workspace == None: return
 
+        fallback_dirname = None
+        try:
+            root_document = workspace.get_root_or_active_latex_document()
+        except AttributeError:
+            root_document = None
+        if root_document is not None:
+            fallback_dirname = root_document.get_dirname()
+
         files = dict()
-        for document in ServiceLocator.get_workspace().open_documents:
-            if document.get_filename() != None:
-                files[document.get_filename()] = LaTeXDB.get_file_dict(document.get_filename())
-                files[document.get_filename()]['includes'] = list()
+        queue = list()
+        visited = set()
 
-                dirname = document.get_dirname()
-                for filename, offset in document.parser.symbols['included_latex_files']:
-                    filename = path_helpers.get_abspath(filename, dirname)
-                    files[document.get_filename()]['includes'].append(filename)
-                    files[filename] = LaTeXDB.get_file_dict(filename)
-                for filename in document.parser.symbols['bibliographies']:
-                    filename = path_helpers.get_abspath(filename, dirname)
-                    files[document.get_filename()]['includes'].append(filename)
-                    files[filename] = LaTeXDB.get_file_dict(filename)
-        LaTeXDB.files = files
+        def _register(filename, text):
+            file_dict = LaTeXDB.get_file_dict(filename)
+            file_dict['includes'] = list()
+            LaTeXDB._apply_source_text(file_dict, text, filename)
+            files[filename] = file_dict
+            visited.add(filename)
+            return file_dict
 
-        for filename, file_dict in LaTeXDB.files.items():
-            # 单次 os.stat 替代原 isfile + getmtime 双 stat：FileNotFoundError 即
-            # 文件不存在，st_mtime 兼用。last_parse 改记 mtime 而非 time.time()，
-            # 消除「当前时间 vs 文件 mtime」的时序窗口——若文件在 stat 后立即被改，
-            # 原实现 time.time() > last_modified 会跳过下次解析导致补全过期。
-            try:
-                st = os.stat(filename)
-            except FileNotFoundError:
+        # 已打开文档优先用编辑器缓冲区：刚敲下但尚未保存的 \label 也应立即
+        # 出现在补全里。懒加载（内容尚未读入）的文档回退读盘。
+        for document in workspace.open_documents:
+            filename = document.get_filename()
+            if filename == None:
                 continue
-            if file_dict['last_parse'] < st.st_mtime:
-                if filename.endswith('.tex'):
-                    LaTeXDB.parse_latex_file(filename)
-                elif filename.endswith('.bib'):
-                    LaTeXDB.parse_bibtex_file(filename)
-                LaTeXDB.files[filename]['last_parse'] = st.st_mtime
+            text = LaTeXDB._document_text(document)
+            if text is None:
+                text = LaTeXDB._read_text_file(filename)
+            _register(filename, text)
+            queue.append((filename, document.get_dirname(), text, 0))
+
+        # 沿 include 图递归：未打开的嵌套 include 也要进入数据库，否则多文件
+        # 工程里第二层章节的 label/bibitem 永远补不出来。
+        while queue:
+            filename, dirname, text, depth = queue.pop(0)
+            if text is None or dirname is None or depth >= LaTeXDB._MAX_INCLUDE_DEPTH:
+                continue
+            symbols = LaTeXDB._source_symbols(text)
+            for include in symbols['includes']:
+                resolved = path_helpers.get_abspath_with_fallback(
+                    include, dirname, fallback_dirname)
+                if files[filename]['includes'] is not None:
+                    files[filename]['includes'].append(resolved)
+                if resolved in visited:
+                    continue
+                disk_text = LaTeXDB._read_text_file(resolved)
+                _register(resolved, disk_text)
+                queue.append((resolved, os.path.dirname(resolved), disk_text,
+                              depth + 1))
+            for bibliography in symbols['bibliographies']:
+                resolved = path_helpers.get_abspath_with_fallback(
+                    bibliography, dirname, fallback_dirname)
+                if files[filename]['includes'] is not None:
+                    files[filename]['includes'].append(resolved)
+                if resolved in visited:
+                    continue
+                disk_text = LaTeXDB._read_text_file(resolved)
+                _register(resolved, disk_text)
+
+        LaTeXDB.files = files
 
         # 文件集合本身变化（新增/移除文档、include/bibliography 改动）也会改变
         # 动态 label/bibitem 集合，即使没有走到 parse_*；统一递增一次版本号。
@@ -388,42 +479,112 @@ class LaTeXDB():
         LaTeXDB._bump_data_revision()
 
     @staticmethod
-    def get_file_dict(filename):
-        if filename in LaTeXDB.files:
-            return LaTeXDB.files[filename]
-        else:
-            return {'last_parse': -1, 'bibitems': list(), 'labels': list(), 'includes': list()}
+    def _document_text(document):
+        r'''取已加载文档的缓冲区全文；懒加载文档返回 None（改读磁盘）。'''
+        if getattr(document, '_content_pending', False):
+            return None
+        try:
+            text = document.get_all_text()
+        except Exception:
+            return None
+        return text if isinstance(text, str) else None
 
-    def parse_latex_file(pathname):
-        if pathname not in LaTeXDB.files:
-            LaTeXDB.files[pathname] = LaTeXDB.get_file_dict(pathname)
-        with open(pathname, 'r', encoding='utf-8', errors='replace') as f:
-            text = f.read()
-        labels = set()
-        bibitems = set()
-        latex_parser_regex = ServiceLocator.get_regex_object(r'\\(label|include|input|bibliography|addbibresource)\{((?:\s|\w|\:|\.|,)*)\}|\\(usepackage)(?:\[.*\]){0,1}\{((?:\s|\w|\:|,)*)\}|\\(bibitem)(?:\[.*\]){0,1}\{((?:\s|\w|\:)*)\}')
-        for match in latex_parser_regex.finditer(text):
-            if match.group(1) == 'label':
-                labels.add(match.group(2).strip())
-            elif match.group(5) == 'bibitem':
-                bibitems.add(match.group(6).strip())
+    @staticmethod
+    def _read_text_file(filename):
+        try:
+            with open(filename, 'r', encoding='utf-8', errors='replace') as file:
+                return file.read()
+        except OSError:
+            return None
 
-        LaTeXDB.files[pathname]['bibitems'] = bibitems
-        LaTeXDB.files[pathname]['labels'] = labels
-        LaTeXDB._bump_data_revision()
+    @staticmethod
+    def _source_symbols(text):
+        from setzer.document.parser.parser_latex import ParserLaTeX
+        return ParserLaTeX.extract_source_symbols(text)
 
-    def parse_bibtex_file(pathname):
-        if pathname not in LaTeXDB.files:
-            LaTeXDB.files[pathname] = LaTeXDB.get_file_dict(pathname)
-        with open(pathname, 'r', encoding='utf-8', errors='replace') as f:
-            text = f.read()
+    @staticmethod
+    def _extract_bibitems(text):
         bibitems = set()
         for match in LaTeXDB._bibtex_entry_regex.finditer(text):
             if match.group(1).lower() in ('comment', 'string', 'preamble'):
                 continue
             bibitems.add(match.group(2))
+        return bibitems
 
-        LaTeXDB.files[pathname]['bibitems'] = bibitems
+    @staticmethod
+    def _apply_source_text(file_dict, text, filename):
+        r'''把一份源码的 label/reference/include 写入 file_dict。'''
+        if text is None:
+            return
+        if os.path.splitext(filename)[1].lower() == '.bib':
+            file_dict['bibitems'] = LaTeXDB._extract_bibitems(text)
+            return
+        symbols = LaTeXDB._source_symbols(text)
+        file_dict['labels'] = symbols['labels']
+        file_dict['bibitems'] = symbols['bibitems']
+        file_dict['references'] = symbols['references']
+
+    @staticmethod
+    def reachable_files(start_filename):
+        r'''从 start_filename 沿已收录的 include 图返回可达文件（含自身）。'''
+        if not start_filename or start_filename not in LaTeXDB.files:
+            return tuple()
+        result = list()
+        seen = set()
+        pending = [start_filename]
+        while pending:
+            filename = pending.pop(0)
+            if filename in seen:
+                continue
+            seen.add(filename)
+            result.append(filename)
+            file_dict = LaTeXDB.files.get(filename)
+            if file_dict is None:
+                continue
+            for include in file_dict.get('includes', ()) or ():
+                if isinstance(include, str) and include not in seen:
+                    pending.append(include)
+        return tuple(result)
+
+    @staticmethod
+    def reachable_references(start_filename):
+        r'''start_filename 可达文件里出现过的全部 \ref 目标。'''
+        references = list()
+        for filename in LaTeXDB.reachable_files(start_filename):
+            file_dict = LaTeXDB.files.get(filename)
+            if file_dict:
+                references.extend(file_dict.get('references', ()) or ())
+        return tuple(references)
+
+    @staticmethod
+    def get_file_dict(filename):
+        if filename in LaTeXDB.files:
+            return LaTeXDB.files[filename]
+        else:
+            return {'last_parse': -1, 'bibitems': set(), 'labels': set(),
+                    'references': set(), 'includes': list()}
+
+    def parse_latex_file(pathname):
+        if pathname not in LaTeXDB.files:
+            LaTeXDB.files[pathname] = LaTeXDB.get_file_dict(pathname)
+        text = LaTeXDB._read_text_file(pathname)
+        LaTeXDB._apply_source_text(LaTeXDB.files[pathname], text, pathname)
+        try:
+            LaTeXDB.files[pathname]['last_parse'] = os.stat(pathname).st_mtime
+        except OSError:
+            pass
+        LaTeXDB._bump_data_revision()
+
+    def parse_bibtex_file(pathname):
+        if pathname not in LaTeXDB.files:
+            LaTeXDB.files[pathname] = LaTeXDB.get_file_dict(pathname)
+        text = LaTeXDB._read_text_file(pathname)
+        if text is not None:
+            LaTeXDB.files[pathname]['bibitems'] = LaTeXDB._extract_bibitems(text)
+        try:
+            LaTeXDB.files[pathname]['last_parse'] = os.stat(pathname).st_mtime
+        except OSError:
+            pass
         LaTeXDB._bump_data_revision()
 
     def get_languages_dict():

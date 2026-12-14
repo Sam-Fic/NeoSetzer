@@ -60,6 +60,18 @@ _CITE_OPTARG_REGEX = re.compile(
                      sorted(LaTeXDB.dynamic_commands['citations'], key=len, reverse=True))
     + r')\[[^\]\n]*\]\{[^\s{}%\[\]\\]*\Z')
 
+# ref/cite 命令的花括号参数形态（含逗号分隔的多键）。仅用于手动触发
+# （Ctrl+Space）：自动模式仍走「先输入 \命令 再续打」的既有激活路径，
+# 不改变每个 '{' 都弹窗的节奏。手动触发覆盖「粘贴了半截 \cite{key1,ke」
+# 或光标已停在参数中间再唤起补全的场景。
+_DYNAMIC_ARG_REGEX = re.compile(
+    '(?:' + '|'.join(
+        re.escape(command) for command in sorted(
+            LaTeXDB.dynamic_commands['references']
+            + LaTeXDB.dynamic_commands['citations'],
+            key=len, reverse=True))
+    + r')(?:\[[^\]\n]*\])?\{[^\s{}%\[\]\\]*\Z')
+
 # math mode 回退检测：仅在 GtkSource 语法类不可用（无 language/旧绑定）时使用，
 # 数光标前奇数个未转义 $。主路径见 Autocomplete._cursor_in_math_mode。
 def _is_in_math_mode(text_before_cursor):
@@ -284,6 +296,19 @@ class Autocomplete(object):
             self.update_suggestions()
             self.widget.queue_draw()
             return
+
+        # 手动触发时允许从命令参数内部激活（含多键引用的逗号之后）。
+        if manual:
+            dynamic_arg_match = _DYNAMIC_ARG_REGEX.search(line_before_cursor)
+            if dynamic_arg_match:
+                self.context = None
+                self.current_word_offset = (insert_iter.get_offset()
+                                            - len(line_before_cursor)
+                                            + dynamic_arg_match.start())
+                self.is_active = True
+                self.update_suggestions()
+                self.widget.queue_draw()
+                return
 
         self.context = None
         matching_result = _ACTIVATE_REGEX.search(line_before_cursor)
@@ -569,26 +594,42 @@ class Autocomplete(object):
         if self.items == None or len(self.items) == 0: return
         if self.selected_item_index == None: return
 
+        item = self.items[self.selected_item_index]
+        is_snippet = bool(item.get('is_snippet'))
+
         result = self.match_current_command_with_buffer()
         if result != None:
-            environment = self._selected_begin_environment()
-            if environment is None or not self._complete_begin_environment(*environment):
-                start, end = result
-                self.move_cursor_to_offset(end)
+            # A complete snippet trigger is a request to expand, not a request to
+            # move over already typed text. Without this, Tab on \tau or \frac
+            # (triggers that also exist as LaTeX commands) only closed the popup;
+            # expansion then needed a second Tab through
+            # SnippetExpansionController, while Enter expanded immediately.
+            if is_snippet and self.current_word == item['command']:
+                self.replace_current_word_with_snippet(item['insert_text'])
+            else:
+                environment = self._selected_begin_environment()
+                if environment is None or not self._complete_begin_environment(*environment):
+                    start, end = result
+                    self.move_cursor_to_offset(end)
             self.deactivate()
         else:
-            command = self.items[self.selected_item_index]['command']
+            command = item['command']
             matching_prefix = command[:len(self.current_word) + 1]
             matching_items = [item for item in self.items if item['command'].startswith(matching_prefix)]
             lcp = os.path.commonprefix([item['command'] for item in matching_items])
             matching_result = re.match(re.escape(lcp), self.document.get_line_after_offset(self.current_word_offset))
             if matching_result:
-                self.last_tabbed_item = self.items[self.selected_item_index]['command']
+                self.last_tabbed_item = command
                 self.move_cursor_to_offset(self.current_word_offset + len(lcp))
             else:
-                self.last_tabbed_item = self.items[self.selected_item_index]['command']
-                if (lcp == command and command.startswith('\\begin{') and
-                        not self.items[self.selected_item_index].get('is_snippet')):
+                self.last_tabbed_item = command
+                if is_snippet and lcp == command:
+                    # Tab is about to insert the whole trigger: complete it as the
+                    # snippet body in one step, like submit() does.
+                    self.replace_current_word_with_snippet(item['insert_text'])
+                    self.deactivate()
+                elif (lcp == command and command.startswith('\\begin{') and
+                        not is_snippet):
                     environment = parse_environment_command(command)
                     if environment is not None:
                         self._complete_begin_environment(*environment)

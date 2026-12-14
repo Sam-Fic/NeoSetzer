@@ -46,12 +46,12 @@ try:
         BracketCompletion)
     from setzer.document.update_matching_blocks.update_matching_blocks import (
         UpdateMatchingBlocks)
-    from setzer.snippets.placeholders import parse_template_body
+    from setzer.snippets.placeholders import parse_snippet_body, parse_template_body
 except (ImportError, ValueError) as error:  # 缺 PyGObject / GTK typelib
     Gdk = Gtk = GtkSource = LaTeXDB = Autocomplete = None
     BracketCompletion = None
     UpdateMatchingBlocks = None
-    snippet_session = parse_template_body = None
+    snippet_session = parse_template_body = parse_snippet_body = None
     _IMPORT_ERROR = error
 
 
@@ -224,6 +224,11 @@ class _FakeDocument(object):
     def insert_template_text(self, text, start_offset=None, activate_session=True):
         _document_insert_parsed_body()(self, text, parse_template_body,
                                        start_offset, activate_session)
+
+    def insert_snippet_text(self, text, start_offset=None):
+        # 与真 Document.insert_snippet_text 一致：片段体按 $1/• 解析。
+        _document_insert_parsed_body()(self, text, parse_snippet_body,
+                                       start_offset)
 
     @contextlib.contextmanager
     def user_action_group(self):
@@ -632,6 +637,57 @@ class EnvironmentTabAcceptTest(unittest.TestCase):
         ac.submit()
 
         self.assertEqual(buffer_text(buffer), rendered('\\begin{array}[t]{cc}\n\t•\n\\end{array}'))
+
+
+class SnippetTabAcceptTest(unittest.TestCase):
+    r'''补全弹窗里的片段触发器：第一次 Tab 就展开，与 Enter 一致。
+
+    触发器常与普通 LaTeX 命令同名（\tau、\frac）。旧 tab() 走普通命令路径，
+    只把光标移到已输入文本末尾并关闭弹窗，必须再按一次 Tab 才由
+    SnippetExpansionController 展开。
+    '''
+
+    def _ready(self, text, current_word, items):
+        ac, buffer = make_autocomplete(text, len(text), 0, current_word)
+        ac.widget = SimpleNamespace(queue_draw=lambda: None)
+        ac.is_active = True
+        ac._update_suggestions_idle_id = None
+        ac._last_suggestions_key = None
+        ac.items = items
+        ac.selected_item_index = 0
+        ac.first_item_index = 0
+        return ac, buffer
+
+    def test_complete_trigger_expands_on_first_tab(self):
+        body = '\\tau_{•}'
+        ac, buffer = self._ready('\\tau', '\\tau', [
+            {'command': '\\tau', 'insert_text': body, 'is_snippet': True},
+            {'command': '\\tau'}])
+
+        ac.tab()
+
+        self.assertEqual(buffer_text(buffer), rendered(body))
+        self.assertIsNotNone(ac.document.snippet_session)
+        self.assertFalse(ac.is_active)
+
+    def test_tab_that_completes_the_trigger_expands_it(self):
+        body = '\\frac{•}{•}'
+        ac, buffer = self._ready('\\fra', '\\fra', [
+            {'command': '\\frac', 'insert_text': body, 'is_snippet': True}])
+
+        ac.tab()
+
+        self.assertEqual(buffer_text(buffer), rendered(body))
+        self.assertFalse(ac.is_active)
+
+    def test_static_command_tab_still_just_moves_over_typed_text(self):
+        ac, buffer = self._ready('\\alpha', '\\alpha', [
+            {'command': '\\alpha'}])
+
+        ac.tab()
+
+        self.assertEqual(buffer_text(buffer), '\\alpha')
+        self.assertFalse(ac.is_active)
 
 
 class EnvironmentOnOpenTabstopsTest(unittest.TestCase):

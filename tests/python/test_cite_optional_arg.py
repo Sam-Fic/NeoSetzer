@@ -123,6 +123,37 @@ class TestCiteDynamicProposals(unittest.TestCase):
         commands = [p['command'] for p in LaTeXDB.get_dynamic_proposals(r'\autocite[34]{')]
         self.assertEqual(len(commands), len(set(commands)))
 
+    def test_multi_key_reference_keeps_typed_keys(self):
+        r"""\cref{fig:a,se 只补当前键，已输入的键原样保留。"""
+        commands = [p['command'] for p in
+                    LaTeXDB.get_dynamic_proposals(r'\cref{fig:a,se')]
+        self.assertEqual(commands, [r'\cref{fig:a,sec:intro}'])
+
+    def test_multi_key_citation_lists_remaining_keys(self):
+        commands = [p['command'] for p in
+                    LaTeXDB.get_dynamic_proposals(r'\cite{smith2020,en')]
+        self.assertEqual(commands, [r'\cite{smith2020,endsley2011}'])
+
+    def test_multi_key_already_typed_key_is_not_repeated(self):
+        for word in (r'\cref{sec:intro,', r'\cite{smith2020,'):
+            commands = [p['command'] for p in
+                        LaTeXDB.get_dynamic_proposals(word)]
+            self.assertNotIn(word + 'sec:intro}', commands)
+            self.assertNotIn(word + 'smith2020}', commands)
+
+    def test_multi_key_with_page_option_keeps_option(self):
+        commands = [p['command'] for p in
+                    LaTeXDB.get_dynamic_proposals(r'\pageref[p.~1]{fig:a,se')]
+        self.assertEqual(commands, [r'\pageref[p.~1]{fig:a,sec:intro}'])
+
+    def test_extended_reference_commands_propose_labels(self):
+        r"""\Cref/\nameref 等此前不在动态名单，弹窗永远为空。"""
+        for word in (r'\cref{sec:', r'\Cref{sec:', r'\nameref{sec:',
+                     r'\autoref{sec:', r'\vref{sec:'):
+            commands = [p['command'] for p in
+                        LaTeXDB.get_dynamic_proposals(word)]
+            self.assertIn(word + 'intro}', commands)
+
 
 class TestCiteOptargActivationRegex(unittest.TestCase):
     """激活正则：命中 issue #312 形态，不误伤其他带可选参数的命令。"""
