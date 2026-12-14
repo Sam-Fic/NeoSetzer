@@ -140,20 +140,28 @@ class LspTransport(object):
                 GLib.idle_add(self.on_exit)
 
     def _dispatch(self, message):
+        # JSON-RPC 消息可能是 null、数字或数组；不能让畸形消息终止读取线程。
+        if not isinstance(message, dict):
+            return
         if 'id' in message and ('result' in message or 'error' in message):
+            request_id = message['id']
+            if isinstance(request_id, (dict, list)):
+                return
             with self._lock:
-                callback = self._pending.pop(message['id'], None)
+                callback = self._pending.pop(request_id, None)
             if callback is not None:
                 GLib.idle_add(callback, message.get('result'), message.get('error'))
             return
         if 'id' in message and 'method' in message:
             if self.on_request is not None:
-                self.on_request(message)
+                # on_request 会打开文档、操作 GTK；读取线程只负责投递。
+                # 捕获 transport，避免排队期间 stop() 清空 service.transport。
+                GLib.idle_add(self.on_request, message, self)
             else:
                 self.respond(message['id'], result=None)
             return
         if 'method' in message and self.on_notification is not None:
-            self.on_notification(message)
+            GLib.idle_add(self.on_notification, message)
 
     def _drain_stderr(self):
         try:

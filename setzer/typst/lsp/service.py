@@ -65,6 +65,7 @@ class TinymistSession(object):
             return False
         transport = LspTransport(on_notification=self._on_notification,
                                  on_request=self._on_request)
+        transport.on_exit = lambda stopped=transport: self._on_transport_exit(stopped)
         try:
             # Flatpak 下 tinymist 在宿主上，须经 flatpak-spawn --host 启动。
             transport.start(sandbox.spawn_argv([executable, 'lsp']),
@@ -134,13 +135,22 @@ class TinymistSession(object):
         for method, params in pending_notifications:
             transport.send_notification(method, params)
 
+    def _on_transport_exit(self, transport=None):
+        '''服务进程意外退出后不能继续宣称 ready，否则请求会被静默丢弃。'''
+        if transport is not None and self.transport is not transport:
+            # 旧进程的退出通知不能清掉后来重启的新会话状态。
+            return
+        if transport is not None:
+            self.transport = None
+        self.ready = False
+        self.available = False
+        self.capabilities = dict()
+
     def stop(self):
         if self.transport is not None:
             self.transport.stop()
         self.transport = None
-        self.ready = False
-        self.available = False
-        self.capabilities = dict()
+        self._on_transport_exit()
 
     # ---- 文档与请求 ------------------------------------------------------
 
@@ -183,25 +193,35 @@ class TinymistSession(object):
     def _on_notification(self, message):
         if message.get('method') == 'textDocument/publishDiagnostics':
             params = message.get('params') or {}
+            if not isinstance(params, dict):
+                return
             for listener in list(self.listeners):
                 try:
                     listener.on_diagnostics(params)
                 except Exception:
                     pass
 
-    def _on_request(self, message):
+    def _on_request(self, message, transport=None):
+        if transport is None:
+            transport = self.transport
+        if transport is None:
+            return
         method = message.get('method')
         request_id = message.get('id')
+        params = message.get('params') or {}
+        if not isinstance(params, dict):
+            params = {}
         if method == 'workspace/configuration':
-            items = (message.get('params') or {}).get('items') or []
-            self.transport.respond(request_id, result=[{} for _ in items])
+            items = params.get('items') or []
+            if not isinstance(items, (list, tuple)):
+                items = []
+            transport.respond(request_id, result=[{} for _ in items])
         elif method in ('client/registerCapability', 'client/unregisterCapability',
                         'window/workDoneProgress/create'):
-            self.transport.respond(request_id, result=None)
+            transport.respond(request_id, result=None)
         elif method == 'workspace/applyEdit':
-            self.transport.respond(request_id, result={'applied': False})
+            transport.respond(request_id, result={'applied': False})
         elif method == 'window/showDocument':
-            params = message.get('params') or {}
             for listener in list(self.listeners):
                 handler = getattr(listener, 'on_show_document', None)
                 if handler is not None:
@@ -209,9 +229,9 @@ class TinymistSession(object):
                         handler(params)
                     except Exception:
                         pass
-            self.transport.respond(request_id, result={'success': True})
+            transport.respond(request_id, result={'success': True})
         else:
-            self.transport.respond(request_id, result=None)
+            transport.respond(request_id, result=None)
 
 
 class TinymistManager(object):

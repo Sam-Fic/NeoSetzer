@@ -59,7 +59,11 @@ class TypstLanguageClient(object):
         workspace = ServiceLocator.get_workspace()
         root = None
         if workspace is not None:
-            root = getattr(workspace, 'typst_root_document', None)
+            root_getter = getattr(workspace, 'get_typst_root_for_document', None)
+            if root_getter is not None:
+                root = root_getter(self.document)
+            else:
+                root = getattr(workspace, 'typst_root_document', None)
         if root is not None and root.get_filename() is not None:
             return os.path.dirname(root.get_filename())
         if self.document.get_filename() is not None:
