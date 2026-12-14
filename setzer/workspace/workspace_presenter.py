@@ -18,12 +18,13 @@
 
 from gi.repository import Gio, GLib, Gtk, Gdk
 
+import os
 import weakref
 
 from setzer.ai_fix.availability import is_ai_agent_enabled
 from setzer.app.service_locator import ServiceLocator
 from setzer.app.font_manager import FontManager
-from setzer.helpers import animation_prefs
+from setzer.helpers import animation_prefs, toast
 from setzer.dialogs.dialog_locator import DialogLocator
 
 
@@ -191,7 +192,8 @@ class WorkspacePresenter(object):
         # 把 page 的 title / tooltip 接到 document 的 displayname / filename，
         # 未保存状态用 Adw.TabPage 的 indicator-icon 圆点（见
         # _refresh_page_label）；类型图标只在 pinned 页通过 set_icon 出现。
-        self._refresh_page_label(document)
+        # 新文档可能让已有同名标签需要显示父目录，因此重算全部标题。
+        self._refresh_all_page_titles()
         # 订阅 document 信号：displayname / filename 变化 → 刷 page.title；
         # modified-changed → 切「•」与 indicator-icon；is_root 变化 → 刷
         # page.parent（root 文档的 page 是其它 page 的 parent）。
@@ -284,6 +286,10 @@ class WorkspacePresenter(object):
                     self.main_window.document_stack.close_page(page)
                 finally:
                     self._selecting -= 1
+
+        # page 已从映射移除，批量重算只访问仍打开的文档。关闭同名文件后，
+        # 其余标签可能不再需要父目录前缀。
+        self._refresh_all_page_titles()
 
         if self.workspace.active_document == None:
             # 取消尚未执行的文档视图激活；否则 timeout 会通过 pending view
@@ -1087,6 +1093,28 @@ class WorkspacePresenter(object):
         self._finished_pages.add(page)
         tab_view.close_page_finish(page, confirm)
 
+    def _show_pinned_close_feedback(self, document):
+        '''固定页拒绝关闭时说明原因，并提供一次性的解除固定入口。
+
+        批量“关闭其他”也会经过这里；动作按钮只关闭用户指定的这个文档，
+        不自动继续队列，以免一次点击产生用户未预期的连环关闭。
+        '''
+        def _unpin_and_close():
+            if document not in self.workspace.open_documents:
+                return
+            if self.workspace.is_document_pinned(document):
+                self.workspace.toggle_pin_document(document)
+            self.request_document_close(document)
+
+        toast.show(
+            _('Pinned tabs cannot be closed. Unpin the tab first.'),
+            timeout=5,
+            # 动作按钮绑定本文档；不能让另一个固定标签的提示被节流后，
+            # 仍显示/保留上一个文档的“Unpin and Close”动作。
+            key='pinned-tab-close:{}'.format(id(document)),
+            button_label=_('Unpin and Close'),
+            on_button_clicked=_unpin_and_close)
+
     def request_document_close(self, document, result_callback=None):
         '''从 Ctrl+W、文档切换器等入口请求关闭标签。
 
@@ -1104,6 +1132,7 @@ class WorkspacePresenter(object):
         if page in self._closing_pages:
             return
         if page.get_pinned():
+            self._show_pinned_close_feedback(document)
             self._notify_close_result(document, False)
             return
         self._selecting += 1
@@ -1169,8 +1198,11 @@ class WorkspacePresenter(object):
             # 默认协议（默认处理器 finish(page, !pinned)）：放行默认处理器
             # 以 confirm=False 拒绝并复位 closing 状态。unpin 后即可正常
             # 关闭；程序化批量路径（_confirmed_closes）在 on_document_removed
-            # 里先解除页面 pin，不经过本分支。
+            # 里先解除页面 pin，不经过本分支。静默拒绝会让快捷键像失灵，
+            # 因此所有用户入口都在这里说明原因并提供解除固定动作。
             self._closing_pages.discard(page)
+            self._show_pinned_close_feedback(document)
+            self._notify_close_result(document, False)
             return False
 
         def _do_remove():
@@ -1251,19 +1283,20 @@ class WorkspacePresenter(object):
         else:
             context['cancel']()
 
-    def _refresh_page_label(self, document):
-        '''把 document 的 displayname / 未保存状态推到 Adw.TabPage。
+    def _refresh_page_label(self, document, title=None):
+        '''把 document 的标题 / 未保存状态推到 Adw.TabPage（title 已算好时直接复用）。
 
-        标题文字只用 displayname（不带脏标记）；未保存状态走 Adw.TabPage 的
-        indicator-icon —— libadwaita 唯一的每页状态徽标：普通标签画在标题最
-        左侧、pinned 标签居中并顶掉类型图标；indicator-activatable 默认 FALSE
-        （adw-tab-view.c 的 paramspec），AdwTab 会关掉 can_target，因此它只是
-        视觉标记，不会呈现可点击的按钮底。
+        标题文字不带脏标记；未保存状态走 Adw.TabPage 的 indicator-icon ——
+        libadwaita 唯一的每页状态徽标：普通标签画在标题最左侧、pinned 标签
+        居中并顶掉类型图标；indicator-activatable 默认 FALSE（adw-tab-view.c
+        的 paramspec），AdwTab 会关掉 can_target，因此它只是视觉标记，不会
+        呈现可点击的按钮底。
         '''
         page = self._doc_to_page.get(document)
         if page is None:
             return
-        title = self._get_page_title(document)
+        if title is None:
+            title = self._get_page_title(document)
         page.set_title(title)
         filename = document.get_filename()
         if filename is not None:
@@ -1283,9 +1316,47 @@ class WorkspacePresenter(object):
         # 根文档不再另加 indicator：该槽位已用于未保存标记，根 / 构建状态在
         # 顶栏与侧栏已有明确呈现。
 
+    def _refresh_all_page_titles(self):
+        '''文档新增 / 移除 / 改名后重算全部标签标题。
+
+        同名文件只能靠父目录区分，而增删或改名都会改变「是否同名」，
+        因此这几条路径要整体重算；纯脏标记刷新仍只更新单个标签。
+        '''
+        titles = self._get_page_titles()
+        for document in list(self._doc_to_page):
+            self._refresh_page_label(document, titles.get(document))
+
+    def _get_page_titles(self):
+        '''返回以文件名为准的短标题；重名时才补上能区分它们的最短父目录。'''
+        documents = list(self._doc_to_page)
+        titles = {document: document.get_basename() for document in documents}
+        groups = dict()
+        for document in documents:
+            filename = document.get_filename()
+            if filename is None:
+                continue
+            basename = os.path.basename(filename)
+            key = os.path.normcase(basename).casefold()
+            groups.setdefault(key, []).append(document)
+
+        for group in groups.values():
+            if len(group) < 2:
+                continue
+            filenames = [document.get_filename() for document in group]
+            try:
+                common_dir = os.path.commonpath(
+                    [os.path.dirname(filename) for filename in filenames])
+                for document, filename in zip(group, filenames):
+                    titles[document] = os.path.relpath(filename, common_dir)
+            except ValueError:
+                # Windows 跨盘符时没有公共前缀，退回完整路径。
+                for document, filename in zip(group, filenames):
+                    titles[document] = filename
+        return titles
+
     def _get_page_title(self, document):
-        '''构造标签条显示文字：只用 displayname，脏标记由 indicator-icon 承担。'''
-        return document.get_displayname()
+        '''标签文字只用文件名，脏标记由 indicator-icon 承担。'''
+        return self._get_page_titles().get(document, document.get_basename())
 
     def on_document_pin_state_changed(self, workspace, document):
         self._apply_page_pin(document)
@@ -1315,7 +1386,8 @@ class WorkspacePresenter(object):
                     document.get_document_type(), 'document-other-symbolic')
 
     def _on_document_displayname_changed(self, document, value=None):
-        self._refresh_page_label(document)
+        # A rename can create or resolve a basename collision for other tabs.
+        self._refresh_all_page_titles()
 
     def _on_document_modified_changed(self, document, value=None):
         # 脏↔净既可能来自编辑，也可能来自"撤销回保存点"后的自动清脏

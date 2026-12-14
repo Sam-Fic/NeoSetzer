@@ -402,10 +402,10 @@ class TabDirtyIndicatorTests(unittest.TestCase):
     def refresh(self, modified):
         presenter_methods = class_methods(
             PRESENTER, 'WorkspacePresenter', '_refresh_page_label',
-            '_get_page_title',
+            '_get_page_title', '_get_page_titles',
             Gio=types.SimpleNamespace(ThemedIcon=types.SimpleNamespace(
                 new=lambda name: ('themed', name))),
-            _=lambda text: text)
+            _=lambda text: text, os=os)
         calls = {}
         page = types.SimpleNamespace(
             set_title=lambda title: calls.setdefault('title', []).append(title),
@@ -413,14 +413,13 @@ class TabDirtyIndicatorTests(unittest.TestCase):
             set_indicator_icon=lambda icon: calls.setdefault('icon', []).append(icon),
             set_indicator_tooltip=lambda tooltip: calls.setdefault(
                 'indicator_tooltip', []).append(tooltip))
-        document = types.SimpleNamespace(
-            source_buffer=FakeBuffer('body\n', modified),
-            get_displayname=lambda: 'doc.tex',
-            get_filename=lambda: '/tmp/doc.tex')
-        presenter = types.SimpleNamespace(
-            # AdwTabPage 映射只需要 .get()；SimpleNamespace 不能当 dict 键。
-            _doc_to_page=types.SimpleNamespace(get=lambda key: page))
+        # SimpleNamespace 不可哈希，不能当 _doc_to_page 的键。
+        document = _TabDocument('/tmp/doc.tex')
+        document.source_buffer = FakeBuffer('body\n', modified)
+        presenter = types.SimpleNamespace(_doc_to_page={document: page})
         presenter._get_page_title = bind(presenter_methods['_get_page_title'],
+                                         presenter)
+        presenter._get_page_titles = bind(presenter_methods['_get_page_titles'],
                                          presenter)
         bind(presenter_methods['_refresh_page_label'], presenter)(document)
         return calls
@@ -456,6 +455,57 @@ class TabDirtyIndicatorTests(unittest.TestCase):
         for line in tooltip_lines:
             self.assertNotIn('filename', line)
             self.assertNotIn('displayname', line)
+
+
+class _TabDocument:
+    '''可哈希的文档桩：SimpleNamespace 不可哈希，不能当 _doc_to_page 的键。'''
+
+    def __init__(self, filename, basename=None):
+        self._filename = filename
+        self._basename = basename
+
+    def get_filename(self):
+        return self._filename
+
+    def get_basename(self):
+        if self._basename is not None:
+            return self._basename
+        return os.path.basename(self._filename)
+
+
+class TabTitleTests(unittest.TestCase):
+
+    def titles(self, paths):
+        methods = class_methods(
+            PRESENTER, 'WorkspacePresenter', '_get_page_title', '_get_page_titles',
+            os=os)
+        documents = [_TabDocument(path) for path in paths]
+        presenter = types.SimpleNamespace(_doc_to_page=dict.fromkeys(documents))
+        presenter._get_page_titles = bind(methods['_get_page_titles'], presenter)
+        presenter._get_page_title = bind(methods['_get_page_title'], presenter)
+        return [presenter._get_page_title(document) for document in documents]
+
+    def test_unique_basenames_do_not_show_directories(self):
+        self.assertEqual(
+            self.titles(['/project/main.tex', '/project/chapters/intro.tex']),
+            ['main.tex', 'intro.tex'])
+
+    def test_duplicate_basenames_are_disambiguated_by_directory(self):
+        self.assertEqual(
+            self.titles(['/project/a/main.tex', '/project/b/main.tex',
+                         '/project/b/notes.tex']),
+            ['a/main.tex', 'b/main.tex', 'notes.tex'])
+
+    def test_untitled_documents_keep_their_display_name(self):
+        methods = class_methods(
+            PRESENTER, 'WorkspacePresenter', '_get_page_title', '_get_page_titles',
+            os=os)
+        document = _TabDocument(None, basename='Untitled Document 1')
+        presenter = types.SimpleNamespace(_doc_to_page={document: object()})
+        presenter._get_page_titles = bind(methods['_get_page_titles'], presenter)
+        presenter._get_page_title = bind(methods['_get_page_title'], presenter)
+
+        self.assertEqual(presenter._get_page_title(document), 'Untitled Document 1')
 
 
 if __name__ == '__main__':

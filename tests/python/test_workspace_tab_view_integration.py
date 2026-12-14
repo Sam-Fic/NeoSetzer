@@ -39,9 +39,10 @@ The crucial invariants we want to keep:
 import ast
 import unittest
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from tests.python import conftest_stub  # noqa: F401 - installs the GI stub
+from setzer.helpers import toast as toast_helper
 
 
 # ---- AST extract helpers ----
@@ -70,7 +71,7 @@ def _extract_methods_from_class(source_path, class_name, *method_names):
             '{} methods missing in {}: {}'.format(
                 class_name, source_path, sorted(missing)))
     module = ast.Module(body=selected, type_ignores=[])
-    namespace = {}
+    namespace = {'_': lambda text: text, 'toast': toast_helper}
     exec(compile(ast.fix_missing_locations(module), str(source_path), 'exec'),
          namespace)
     return {name: namespace[name] for name in method_names}
@@ -94,9 +95,11 @@ PRESENTER_SRC = (
 )
 
 
-# Pull just the two methods we need from each source file.
+# Pull just the methods we need from each source file.
 actions_methods = _extract_methods_from_class(
-    ACTIONS_SRC, 'Actions', 'close_active_document', 'close_document')
+    ACTIONS_SRC, 'Actions',
+    'close_active_document', 'close_document', 'close_tab',
+    '_pin_or_close_target_document')
 presenter_methods = _extract_methods_from_class(
     PRESENTER_SRC, 'WorkspacePresenter',
     '_on_tab_view_selected_page_changed',
@@ -104,6 +107,8 @@ presenter_methods = _extract_methods_from_class(
     '_finish_page',
     '_page_in_view',
     '_notify_close_result',
+    '_show_pinned_close_feedback',
+    'request_document_close',
     '_on_close_save_finished',
     '_do_release_sync')
 
@@ -155,6 +160,107 @@ class ActionsCloseContractTests(unittest.TestCase):
 
         close_document('A')  # in open_documents
         fake_actions._do_close.assert_called_once_with('A')
+
+    def test_close_tab_delegates_pinned_target_without_silent_return(self):
+        sentinel = Mock()
+        document = object()
+        sentinel._pin_or_close_target_document = _bound(
+            actions_methods['_pin_or_close_target_document'], sentinel)
+        sentinel.workspace.tab_context_menu = None
+        sentinel.workspace.is_document_pinned.return_value = True
+        sentinel.workspace.get_active_document.return_value = document
+        close_document = Mock()
+        sentinel.close_document = close_document
+
+        _bound(actions_methods['close_tab'], sentinel)()
+
+        close_document.assert_called_once_with(document)
+
+    def test_close_tab_uses_context_menu_target(self):
+        sentinel = Mock()
+        active_document = object()
+        target_document = object()
+        sentinel._pin_or_close_target_document = _bound(
+            actions_methods['_pin_or_close_target_document'], sentinel)
+        sentinel.workspace.tab_context_menu.get_target_document.return_value = target_document
+        sentinel.workspace.get_active_document.return_value = active_document
+        sentinel.close_document = Mock()
+
+        _bound(actions_methods['close_tab'], sentinel)()
+
+        sentinel.close_document.assert_called_once_with(target_document)
+        sentinel.workspace.get_active_document.assert_not_called()
+
+
+class PinnedCloseFeedbackTests(unittest.TestCase):
+
+    def _harness(self, document, page_pinned=True):
+        sentinel = Mock()
+        page = Mock()
+        page.get_pinned.return_value = page_pinned
+        sentinel._doc_to_page = {document: page}
+        sentinel._finished_pages = set()
+        sentinel._closing_pages = set()
+        sentinel._close_result_callbacks = {}
+        sentinel._selecting = 0
+        sentinel.workspace.open_documents = [document]
+        sentinel.workspace.is_document_pinned.return_value = True
+
+        def _unpin(target):
+            sentinel.workspace.is_document_pinned.return_value = False
+            page.get_pinned.return_value = False
+
+        sentinel.workspace.toggle_pin_document.side_effect = _unpin
+        sentinel.main_window.document_stack = Mock()
+        sentinel._notify_close_result = _bound(
+            presenter_methods['_notify_close_result'], sentinel)
+        sentinel._show_pinned_close_feedback = _bound(
+            presenter_methods['_show_pinned_close_feedback'], sentinel)
+        request_close = _bound(
+            presenter_methods['request_document_close'], sentinel)
+        sentinel.request_document_close = request_close
+        return sentinel, request_close
+
+    def test_pinned_request_shows_action_and_notifies_not_closed(self):
+        document = object()
+        callback = Mock()
+        sentinel, request_close = self._harness(document)
+
+        with patch.object(toast_helper, 'show') as show_toast:
+            request_close(document, callback)
+
+        sentinel.main_window.document_stack.close_page.assert_not_called()
+        callback.assert_called_once_with(False)
+        show_toast.assert_called_once()
+        self.assertEqual(show_toast.call_args.kwargs['button_label'], 'Unpin and Close')
+
+    def test_toast_action_unpins_then_retries_close(self):
+        document = object()
+        sentinel, request_close = self._harness(document)
+        page = sentinel._doc_to_page[document]
+
+        with patch.object(toast_helper, 'show') as show_toast:
+            request_close(document)
+            action = show_toast.call_args.kwargs['on_button_clicked']
+
+        action()
+
+        sentinel.workspace.toggle_pin_document.assert_called_once_with(document)
+        sentinel.main_window.document_stack.close_page.assert_called_once_with(page)
+
+    def test_toast_action_does_not_close_document_removed_while_toast_visible(self):
+        document = object()
+        sentinel, request_close = self._harness(document)
+
+        with patch.object(toast_helper, 'show') as show_toast:
+            request_close(document)
+            action = show_toast.call_args.kwargs['on_button_clicked']
+
+        sentinel.workspace.open_documents = []
+        action()
+
+        sentinel.workspace.toggle_pin_document.assert_not_called()
+        sentinel.main_window.document_stack.close_page.assert_not_called()
 
 
 class TabViewSelectedPageGuardTests(unittest.TestCase):
@@ -331,6 +437,8 @@ class TabViewClosePageGuardTests(unittest.TestCase):
         sentinel._close_result_callbacks = {}
         sentinel._notify_close_result = _bound(
             presenter_methods['_notify_close_result'], sentinel)
+        sentinel._show_pinned_close_feedback = _bound(
+            presenter_methods['_show_pinned_close_feedback'], sentinel)
         sentinel._page_to_doc = page_to_doc if page_to_doc is not None else {}
         sentinel.workspace = Mock()
         sentinel.workspace._confirmed_closes = set()
@@ -385,11 +493,14 @@ class TabViewClosePageGuardTests(unittest.TestCase):
             actions=actions,
         )
         tab_view = Mock()
-        result = bound(tab_view, page)
+        with patch.object(toast_helper, 'show') as show_toast:
+            result = bound(tab_view, page)
         self.assertFalse(result)
         tab_view.close_page_finish.assert_not_called()
         sentinel.workspace.remove_document.assert_not_called()
         self.assertNotIn(page, sentinel._closing_pages)
+        show_toast.assert_called_once()
+        self.assertEqual(show_toast.call_args.kwargs['button_label'], 'Unpin and Close')
 
     def test_unknown_page_propagates_to_default_handler(self):        # Unknown page: the handler must return False so libadwaita's
         # default class handler auto-finishes (confirm=True for
