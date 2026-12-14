@@ -198,32 +198,50 @@ class MainApplicationController(Adw.Application):
             self.activate()
             self.is_active = True
 
-        # open first session file if any
+        # 外部入口（文件管理器双击、命令行参数）拿到的是文件列表，而不是
+        # 应用内的选择器回调。.stzs 会替换整个工作区，必须等它加载完再打开
+        # 同一批参数里的普通文档，否则这些文档会被“移除旧文档”一并清掉。
+        workspace_filenames = []
+        document_filenames = []
         for file in files:
-            if file.get_path().endswith('.stzs'):
-                filename = file.get_path()
+            filename = file.get_path()
+            if filename is None:
+                continue
+            if filename.endswith('.stzs'):
+                workspace_filenames.append(filename)
+            elif filename.endswith(('.tex', '.bib', '.cls', '.sty', '.typ')):
+                document_filenames.append(filename)
 
-                documents = self.workspace.get_all_documents()
-                unsaved_documents = self.workspace.get_unsaved_documents()
-                dialog = DialogLocator.get_dialog('close_confirmation')
-                not_save_to_close_documents = dialog.run(unsaved_documents)['not_save_to_close_documents']
+        self._open_workspace_filenames(workspace_filenames, document_filenames)
 
-                if len(not_save_to_close_documents) == 0:
-                    if documents != None:
-                        for document in documents:
-                            self.workspace.remove_document(document)
-                    self.workspace.load_documents_from_session_file(filename)
+    def _open_workspace_filenames(self, workspace_filenames, document_filenames):
+        '''按顺序加载 .stzs，全部处理完后再打开普通文档。
 
-        # open latex and bibtex files
-        for file in files:
-            if file.get_path().endswith('.tex') or file.get_path().endswith('.bib') or file.get_path().endswith('.cls') or file.get_path().endswith('.sty') or file.get_path().endswith('.typ'):
-                document_candidate = self.workspace.get_document_by_filename(file.get_path())
+        工作区切换确认被取消时不再尝试剩余工作区，但普通文档仍会打开
+        （与直接双击 .tex 的既有行为一致）。
+        '''
+        if not workspace_filenames:
+            self._open_document_filenames(document_filenames)
+            return
+
+        filename = workspace_filenames[0]
+        remaining_workspaces = workspace_filenames[1:]
+
+        def _continue(loaded):
+            self._open_workspace_filenames(
+                remaining_workspaces if loaded else [], document_filenames)
+
+        self.workspace.actions.open_workspace_file(filename, _continue)
+
+    def _open_document_filenames(self, filenames):
+        for filename in filenames:
+            document_candidate = self.workspace.get_document_by_filename(filename)
+            if document_candidate != None:
+                self.workspace.set_active_document(document_candidate)
+            else:
+                document_candidate = self.workspace.create_document_from_filename(filename)
                 if document_candidate != None:
                     self.workspace.set_active_document(document_candidate)
-                else:
-                    document_candidate = self.workspace.create_document_from_filename(file.get_path())
-                    if document_candidate != None:
-                        self.workspace.set_active_document(document_candidate)
 
     def do_activate(self):
         if not self.is_active:
@@ -516,7 +534,9 @@ class MainApplicationController(Adw.Application):
         document = parameters['unsaved_document']
         unsaved_documents = parameters['documents']
 
-        if parameters['response'] == 0:  # discard (单个放弃)
+        if parameters['response'] == 1:  # cancel：保留文档，也取消待执行的重启
+            self.cancel_pending_language_restart()
+        elif parameters['response'] == 0:  # discard (单个放弃)
             # 用户已在关闭确认中明确放弃，告知 presenter 不再重复确认。
             self.workspace.remove_document(document, confirmed=True)
             unsaved_documents.remove(document)
@@ -542,6 +562,10 @@ class MainApplicationController(Adw.Application):
     def _on_quit_saved(self, success):
         if success:
             self.save_quit()
+        else:
+            # Save As cancel / encoding confirmation cancel should not leave
+            # a one-shot restart armed for a later ordinary quit.
+            self.cancel_pending_language_restart()
 
     def save_quit_save_all_cb(self, parameters):
         '''兼容旧回调入口；批量保存现由串行队列驱动。'''
@@ -569,6 +593,20 @@ class MainApplicationController(Adw.Application):
             autosave.mark_recovery_checked()
         return False
 
+    def request_language_restart(self):
+        '''Walk the normal save/quit path, then replace this process.
+
+        The marker is consumed only after save_state_and_quit has verified
+        that the normal shutdown path reached the actual quit. Cancelling a
+        save confirmation or failing to save must leave the process running
+        and must not leave a pending restart behind.
+        '''
+        self._restart_after_quit = True
+        self.save_quit()
+
+    def cancel_pending_language_restart(self):
+        self._restart_after_quit = False
+
     def save_state_and_quit(self):
         self.save_window_state()
         self.workspace.save_to_disk()
@@ -576,6 +614,8 @@ class MainApplicationController(Adw.Application):
         # 保存失败导致仍有 modified 文档时，这里会刷新并保留备份。
         self.workspace.auto_save.cleanup_on_normal_exit()
         self.workspace.apply_phitex_session_retention()
+        # Keep the one-shot marker until run() returns so do_shutdown() also
+        # runs before the top-level launcher replaces this process.
         self.quit()
 
     def periodic_snapshot(self):
@@ -600,6 +640,12 @@ argparser.parse_args()
 
 main_controller = MainApplicationController()
 exit_status = main_controller.run(sys.argv)
+
+# Language restart is requested through save_quit(), so this point is reached
+# only after save confirmation, workspace cleanup and do_shutdown(). Do not
+# relaunch when the user cancelled or a save failed (the marker is cleared).
+if getattr(main_controller, '_restart_after_quit', False):
+    os.execv(sys.executable, [sys.executable] + sys.argv)
 
 # --new-document 且本次进程是远程激活（主实例已在运行）：run() 返回 0 但
 # 主实例什么都没做——把 app 级 action 经 org.freedesktop.Application 转交。

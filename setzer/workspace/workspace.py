@@ -428,25 +428,10 @@ class Workspace(Observable):
                     target_document.reveal_cursor(mode='center')
 
     def allocate_annotation_number(self):
-        '''工作区内单调分配 AI 批注内部创建序号；显示编号另行紧凑重排。'''
+        '''分配工作区内单调递增、删除后不回收的可见批注编号。'''
         number = self._next_annotation_number
         self._next_annotation_number += 1
         return number
-
-    def _compact_annotation_numbers(self):
-        '''按稳定创建顺序把当前工作区显示编号重排为 1..N。'''
-        entries = []
-        for document in self.open_documents:
-            model = getattr(document, 'ai_annotations', None)
-            if model is None:
-                continue
-            for annotation in model.get_all():
-                sequence = annotation.get('sequence', annotation.get('number', annotation['id']))
-                entries.append((sequence, document.get_filename() or '',
-                                annotation['id'], annotation))
-        entries.sort(key=lambda entry: entry[:3])
-        for number, entry in enumerate(entries, start=1):
-            entry[3]['number'] = number
 
     def add_document(self, document):
         if document in self.open_documents: return False
@@ -454,7 +439,6 @@ class Workspace(Observable):
         annotations = getattr(document, 'ai_annotations', None)
         if annotations is not None:
             annotations.set_number_allocator(self.allocate_annotation_number)
-            annotations.set_number_compactor(self._compact_annotation_numbers)
 
         if document.get_filename() == None:
             increment = ServiceLocator.get_increment('untitled_documents_added')
@@ -467,7 +451,6 @@ class Workspace(Observable):
             self.open_typst_documents.append(document)
         self._watch_document_state(document)
         DocumentSettings.load_document_state(document)
-        self._compact_annotation_numbers()
         self.add_change_code('new_document', document)
         self.add_change_code('ai_annotations_changed', document)
         # 新打开的 LaTeX 文档若已有根文档日志（如会话恢复后），立即同步其
@@ -540,7 +523,6 @@ class Workspace(Observable):
         self._document_mru = [d for d in self._document_mru if d is not document]
         if getattr(self, '_document_switch_cycling', False):
             self.confirm_document_switch()
-        self._compact_annotation_numbers()
         if self.active_document == document:
             candidate = self.get_last_active_document()
             if candidate == None:
@@ -723,6 +705,17 @@ class Workspace(Observable):
             self.add_document(document)
             return document
         else:
+            # 文件在读取前已被删除 / 移走：文档不进入工作区，但构造函数已
+            # 挂上 2s 磁盘轮询与各类单例信号。不回收会让对象无法 GC，并
+            # 继续对不存在的路径做 stat。
+            try:
+                document.controller.shutdown()
+            except Exception as e:
+                print(f'Warning: document.controller.shutdown() failed: {e}', file=sys.stderr)
+            try:
+                document.shutdown()
+            except Exception as e:
+                print(f'Warning: document.shutdown() failed: {e}', file=sys.stderr)
             return None
 
     def get_document_by_filename(self, filename):
@@ -974,7 +967,12 @@ class Workspace(Observable):
                 is_active = (item['filename'] == active_filename)
                 # 非活跃文档：lazy 读盘 + 不挂 Preview/Build 工具链（激活时
                 # set_active_document 补挂），把启动成本从 O(N) 降到 O(1)。
-                document = self.create_document_from_filename(item['filename'], lazy=not is_active, with_loading_indicator=False, attach_preview=is_active)
+                # 命令行文件可能已先于延迟会话恢复打开。复用同一真实路径的
+                # 现有文档，避免为同一文件创建第二个对象和标签页；会话中的
+                # 光标、滚动、固定及根文档状态仍在下面统一恢复。
+                document = self.get_document_by_filename(item['filename'])
+                if document is None:
+                    document = self.create_document_from_filename(item['filename'], lazy=not is_active, with_loading_indicator=False, attach_preview=is_active)
                 if document != None:
                     self._restore_document_state(
                         document, item, root_document_filename,
@@ -1108,53 +1106,183 @@ class Workspace(Observable):
         '''timeout 回调：spinner 已渲染后执行实际的会话文件加载。'''
         success = self.load_documents_from_session_file(filename)
         if not success:
-            # 加载失败（文件损坏/无可信结构）：load_documents_from_session_file
-            # 未触发 _loading_start/finish，也不会 set_active_document，故
-            # 显式 hide 兜底，避免 spinner 永久停留。
+            # 解析阶段失败时 load 尚未触发 _loading_start/finish；显式 hide
+            # 兜底，避免 spinner 永久停留。
             main_window = ServiceLocator.get_main_window()
             if main_window is not None and hasattr(main_window, 'hide_loading_spinner'):
                 main_window.hide_loading_spinner()
         return False
 
-    def load_documents_from_session_file(self, filename):
+    @staticmethod
+    def _session_document_available(filename):
+        '''会话里的文档是否仍可打开（存在且当前用户可读）。
+
+        预检与真正加载都走这里：前者据此列出缺失文件，后者防止预检之后、
+        加载之前文件被移走时，懒加载分支把“空文档”当成成功打开的标签。
+        '''
+        try:
+            return os.path.isfile(filename) and os.access(filename, os.R_OK)
+        except (OSError, TypeError, ValueError):
+            return False
+
+    @staticmethod
+    def _session_document_entries(data):
+        '''校验并返回 .stzs 的 open_documents 条目（按激活时间排序）。
+
+        结构不合法时抛 KeyError/TypeError/ValueError，由调用方统一按
+        “工作区文件损坏”处理；不要在这里静默跳过坏条目，否则又会回到
+        “部分文档悄悄消失”的老路。
+        '''
+        entries = data['open_documents']
+        if not isinstance(entries, dict):
+            raise TypeError('open_documents is not a dict')
+        items = list(entries.values())
+        for item in items:
+            if not isinstance(item, dict):
+                raise TypeError('session document entry is not a dict')
+            filename = item['filename']
+            if not isinstance(filename, str) or not filename:
+                raise ValueError('session document entry has no filename')
+        return sorted(items, key=lambda val: val['last_activated'])
+
+    @staticmethod
+    def _relocated_session_filename(filename, relocated_files):
+        '''把 root/active 等会话字段映射到用户重新定位后的新路径。'''
+        if filename is None or not relocated_files:
+            return filename
+        return relocated_files.get(filename, filename)
+
+    def inspect_session_file(self, filename):
+        '''只读预检 .stzs：解析并列出已不存在的文档，不触碰当前工作区。
+
+        返回 (data, missing)。data 为 None 表示文件损坏/结构不合法（已弹
+        toast）；missing 是缺失文档的原始路径，按会话中的激活顺序排列。
+        调用方必须先让用户决定继续、取消或重新定位，再调用
+        load_documents_from_session_file。
+        '''
+        data, _was_pickle = try_migrate_session_file_pickle(filename)
+        if data is None:
+            self._notify_session_load_error(filename)
+            return None, []
+        try:
+            entries = self._session_document_entries(data)
+        except (KeyError, TypeError, ValueError):
+            self._notify_session_load_error(filename)
+            return None, []
+        missing = [
+            item['filename'] for item in entries
+            if not self._session_document_available(item['filename'])
+        ]
+        return data, missing
+
+    def _rollback_session_documents(self, documents):
+        '''加载失败时移除本次调用新建的文档，保持当前工作区原样。
+
+        只处理本方法记录过的对象，绝不碰调用前已打开的标签；单个移除失败
+        只记警告，继续清理其余文档，避免回滚本身掩盖原始错误。
+        '''
+        for document in reversed(documents):
+            try:
+                if document in self.open_documents:
+                    self.remove_document(document, confirmed=True)
+            except Exception as e:
+                print(f'Warning: could not roll back session document: {e}',
+                      file=sys.stderr)
+
+    def load_documents_from_session_file(self, filename, data=None,
+                                         skip_missing=False,
+                                         relocated_files=None):
+        '''把 .stzs 的内容加载到工作区。
+
+        data 可由 inspect_session_file 预先解析传入，避免重复读盘。
+        relocated_files 把会话中的旧路径映射到用户重新定位后的新路径。
+        skip_missing=True 仅用于用户已明确选择“打开其余文档”；默认遇到
+        缺失文件就返回 False，不添加任何文档。加载中途失败会回滚本次新建
+        的文档，保证“失败即保留原现场”。
+
+        返回 True 仅当工作区确实被成功打开；结构合法但一个文档都没打开
+        （全部文件失效）也返回 False，调用方不得据此清空旧标签。
+        '''
         # .stzs 是用户交换文件，可能不可信：先试 JSON（新格式），失败回退到
         # RestrictedUnpickler（仅允许 builtins 容器类型，阻断 RCE）。
-        data, was_pickle = try_migrate_session_file_pickle(filename)
         if data is None:
-            # 文件既非合法 JSON 也非受限 pickle：原实现静默 return，用户无感知。
-            # 改为弹 toast 告知是哪个文件加载失败（与 save_session 的失败反馈对称）。
-            self._notify_session_load_error(filename)
-            return False
+            data, _was_pickle = try_migrate_session_file_pickle(filename)
+            if data is None:
+                # 文件既非合法 JSON 也非受限 pickle：原实现静默 return，用户无感知。
+                # 改为弹 toast 告知是哪个文件加载失败（与 save_session 的失败反馈对称）。
+                self._notify_session_load_error(filename)
+                return False
+        relocated_files = relocated_files or {}
         self._loading_start()
+        opened_documents = []
         try:
             try:
-                root_document_filename = data['root_document_filename']
-            except KeyError:
-                root_document_filename = None
-            typst_root_document_filename = data.get('typst_root_document_filename')
-            active_filename = data.get('active_document_filename')
-            opened_count = 0
-            for item in sorted(data['open_documents'].values(), key=lambda val: val['last_activated']):
-                is_active = (item['filename'] == active_filename)
+                entries = self._session_document_entries(data)
+            except (KeyError, TypeError, ValueError):
+                # 结构残缺（缺 open_documents / data 非 dict 等）视为加载失败。
+                self._notify_session_load_error(filename)
+                return False
+            root_document_filename = self._relocated_session_filename(
+                data.get('root_document_filename'), relocated_files)
+            typst_root_document_filename = self._relocated_session_filename(
+                data.get('typst_root_document_filename'), relocated_files)
+            active_filename = self._relocated_session_filename(
+                data.get('active_document_filename'), relocated_files)
+            resolved_entries = []
+            missing = []
+            for item in entries:
+                source_filename = item['filename']
+                target_filename = relocated_files.get(
+                    source_filename, source_filename)
+                if not self._session_document_available(target_filename):
+                    missing.append(source_filename)
+                    continue
+                resolved_entries.append((item, target_filename))
+            if missing and not skip_missing:
+                # 调用方没有先询问用户：不添加任何文档，也不关闭旧标签。
+                self._notify_session_load_error(
+                    filename,
+                    ngettext(
+                        'Workspace was not opened: {count} document could not be found.',
+                        'Workspace was not opened: {count} documents could not be found.',
+                        len(missing)).format(count=len(missing)))
+                return False
+            if entries and not resolved_entries:
+                # 即使调用方传了 skip_missing，也绝不把“全部失效”当成成功。
+                self._notify_session_load_error(
+                    filename,
+                    _('Workspace was not opened: none of its documents could be loaded (files may have been moved or deleted): {name}').format(name=os.path.basename(filename))
+                )
+                return False
+            for item, target_filename in resolved_entries:
+                is_active = (target_filename == active_filename)
                 # 与 populate_from_disk 一致：非活跃文档 lazy 读盘且不挂
                 # Preview/Build 工具链，激活时补挂；避免打开会话文件时为
                 # 每个文档同步构造一整套 Preview GTK 控件。
-                document = self.create_document_from_filename(item['filename'], lazy=not is_active, with_loading_indicator=False, attach_preview=is_active)
+                document = self.create_document_from_filename(
+                    target_filename, lazy=not is_active,
+                    with_loading_indicator=False, attach_preview=is_active)
                 if document is None:
-                    continue
-                opened_count += 1
+                    raise OSError(target_filename)
+                opened_documents.append(document)
+                # root 标记按映射后的新路径匹配；item 本身保留原始路径，
+                # 只在这个文档需要重新定位时复制并改写文件名。
+                restore_item = item
+                if target_filename != item['filename']:
+                    restore_item = dict(item)
+                    restore_item['filename'] = target_filename
                 self._restore_document_state(
-                    document, item, root_document_filename,
+                    document, restore_item, root_document_filename,
                     typst_root_document_filename)
-            if len(self.open_documents) > 0:
+            if opened_documents:
                 if active_filename:
-                    target = next((d for d in self.open_documents if d.get_filename() == active_filename), None)
+                    target = next((d for d in opened_documents if d.get_filename() == active_filename), None)
                     if target is not None:
                         self.set_active_document(target)
                     else:
-                        self.set_active_document(self.open_documents[-1])
+                        self.set_active_document(opened_documents[-1])
                 else:
-                    self.set_active_document(self.open_documents[-1])
+                    self.set_active_document(opened_documents[-1])
             # 恢复窗口状态
             window_state = data.get('window_state')
             if window_state:
@@ -1171,17 +1299,10 @@ class Workspace(Observable):
                 self.build_log_auto_shown = False
             self.session_file_opened = filename
             self._remember_workspace_file(filename)
-            # 结构合法但没有任何文档成功打开（引用的 .tex/.bib 可能已被移动或删除）：
-            # 仍视为加载成功（不回滚），但提示用户，避免"静默清空工作区"。
-            if opened_count == 0 and len(data['open_documents']) > 0:
-                self._notify_session_load_error(
-                    filename,
-                    _('Workspace opened, but no documents could be loaded (files may have been moved or deleted): {name}').format(name=os.path.basename(filename))
-                )
             return True
-        except (KeyError, TypeError, ValueError, AttributeError):
-            # 结构残缺（缺 open_documents / data 非 dict 等）视为加载失败，提示用户。
-            # 原实现会抛未捕获异常直接崩溃。
+        except (KeyError, TypeError, ValueError, AttributeError, OSError):
+            # 加载中途失败：先回滚本次新建的文档，旧工作区保持原样。
+            self._rollback_session_documents(opened_documents)
             self._notify_session_load_error(filename)
             return False
         finally:
@@ -1424,7 +1545,6 @@ class Workspace(Observable):
         document = self._annotation_models.get(model)
         if document is None or document not in self.open_documents:
             return
-        self._compact_annotation_numbers()
         refresh_id = self._annotation_refresh_ids.pop(document, None)
         if refresh_id is not None:
             try:
@@ -1660,9 +1780,8 @@ class Workspace(Observable):
     def get_annotation_entries(self):
         '''[(document, annotation), ...]：跨所有打开文档，按 AI 页的显示顺序。
 
-        跨文档批注的唯一查询点（侧栏 Send All 与顶栏发送态共用）。排序键里的
-        get_number 是 _compact_annotation_numbers 的产物，归 Workspace 所有，
-        所以这个收集器也放这儿而不是侧栏私有方法里。'''
+        跨文档批注的唯一查询点（侧栏 Send All 与顶栏发送态共用）。编号由
+        Workspace 统一单调分配，所以这个收集器也放这儿而不是侧栏私有方法里。'''
         entries = []
         for document in self.open_documents:
             model = getattr(document, 'ai_annotations', None)

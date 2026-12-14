@@ -1,4 +1,4 @@
-# generated on Sun Dec 13 05:26:31 PM UTC 2026
+# generated on Mon Dec 14 08:43:54 AM UTC 2026
 
 ./data/io.github.sam_fic.NeoSetzer.metainfo.xml.in
 ./data/io.github.sam_fic.NeoSetzer.desktop
@@ -133,6 +133,8 @@
 ./setzer/dialogs/spellchecking_words/spellchecking_words_viewgtk.py
 ./setzer/dialogs/update_page/__init__.py
 ./setzer/dialogs/update_page/update_page.py
+./setzer/dialogs/workspace_missing_documents/__init__.py
+./setzer/dialogs/workspace_missing_documents/workspace_missing_documents.py
 ./setzer/document/ai_annotations/ai_annotations.py
 ./setzer/document/ai_annotations/annotation_badge.py
 ./setzer/document/ai_annotations/annotation_popover.py

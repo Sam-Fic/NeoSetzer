@@ -130,6 +130,36 @@ class LineOperationsTest(unittest.TestCase):
         self.actions.duplicate_line()
         self.assertEqual(self._text(), 'A\nB\nB')
 
+    def test_duplicate_selected_lines_as_block(self):
+        self._set('A\nB\nC\nD')
+        self._select_lines(1, 2)
+        self.actions.duplicate_line()
+        self.assertEqual(self._text(), 'A\nB\nC\nB\nC\nD')
+        self.assertEqual(self._selected_text(), 'B\nC\n')
+
+        # 副本保持选中，连续复制只追加一块，而不是把原块和副本一起再复制。
+        self.actions.duplicate_line()
+        self.assertEqual(self._text(), 'A\nB\nC\nB\nC\nB\nC\nD')
+        self.assertEqual(self._selected_text(), 'B\nC\n')
+
+    def test_duplicate_selected_single_line_as_block(self):
+        self._set('A\nB\nC')
+        self._select_lines(1, 1)
+        self.actions.duplicate_line()
+        self.assertEqual(self._text(), 'A\nB\nB\nC')
+        self.assertEqual(self._selected_text(), 'B\n')
+
+    def test_duplicate_selected_lines_as_block_at_eof(self):
+        self._set('A\nB\nC')
+        self._select_lines(1, 2)
+        self.actions.duplicate_line()
+        self.assertEqual(self._text(), 'A\nB\nC\nB\nC')
+        self.assertEqual(self._selected_text(), 'B\nC')
+
+        self.actions.duplicate_line()
+        self.assertEqual(self._text(), 'A\nB\nC\nB\nC\nB\nC')
+        self.assertEqual(self._selected_text(), 'B\nC')
+
     def test_delete_line_removes_current_line(self):
         self._set('A\nB\nC', line=1)
         self.actions.delete_line()
@@ -165,6 +195,64 @@ class LineOperationsTest(unittest.TestCase):
         self._select_lines(1, 2)
         self.actions.move_line_up()
         self.assertEqual(self._text(), 'B\nC\nA\nD')
+
+    def _selected_text(self):
+        bounds = self.buffer.get_selection_bounds()
+        if len(bounds) != 2:
+            return None
+        return self.buffer.get_text(bounds[0], bounds[1], False)
+
+    def test_move_selected_lines_up_keeps_selection(self):
+        '''回归：上移后选区留在原位置，紧接的下移会把相邻行一起搬走。'''
+        self._set('A\nB\nC\nD')
+        self._select_lines(1, 2)
+        self.actions.move_line_up()
+        self.assertEqual(self._text(), 'B\nC\nA\nD')
+        self.assertEqual(self._selected_text(), 'B\nC\n')
+
+        self.actions.move_line_down()
+        self.assertEqual(self._text(), 'A\nB\nC\nD')
+
+    def test_move_selected_lines_down_keeps_selection(self):
+        self._set('A\nB\nC\nD')
+        self._select_lines(1, 2)
+        self.actions.move_line_down()
+        self.assertEqual(self._text(), 'A\nD\nB\nC')
+        self.assertEqual(self._selected_text(), 'B\nC')
+
+        self.actions.move_line_up()
+        self.assertEqual(self._text(), 'A\nB\nC\nD')
+
+    def test_move_selected_lines_repeatedly_keeps_block(self):
+        self._set('A\nB\nC\nD\nE\nF')
+        self._select_lines(2, 3)
+        for _ in range(2):
+            self.actions.move_line_down()
+        self.assertEqual(self._text(), 'A\nB\nE\nF\nC\nD')
+        self.assertEqual(self._selected_text(), 'C\nD')
+
+        for _ in range(2):
+            self.actions.move_line_up()
+        self.assertEqual(self._text(), 'A\nB\nC\nD\nE\nF')
+        self.assertEqual(self._selected_text(), 'C\nD\n')
+
+    def test_move_line_down_keeps_cursor_on_moved_line(self):
+        self._set('A\nB\nC', line=0)
+        self.actions.move_line_down()
+        cursor = self.buffer.get_iter_at_mark(self.buffer.get_insert())
+        self.assertEqual((cursor.get_line(), cursor.get_line_offset()), (1, 0))
+
+        self.actions.move_line_down()
+        self.assertEqual(self._text(), 'B\nC\nA')
+
+    def test_move_line_up_keeps_cursor_on_moved_line(self):
+        self._set('A\nB\nC', line=2)
+        self.actions.move_line_up()
+        cursor = self.buffer.get_iter_at_mark(self.buffer.get_insert())
+        self.assertEqual((cursor.get_line(), cursor.get_line_offset()), (1, 0))
+
+        self.actions.move_line_up()
+        self.assertEqual(self._text(), 'C\nA\nB')
 
     def test_copy_without_selection_copies_current_line_with_newline(self):
         self._set('A\nB\nC', line=1)

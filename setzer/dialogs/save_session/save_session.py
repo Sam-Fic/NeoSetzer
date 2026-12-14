@@ -20,7 +20,7 @@
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Gtk, Gio, Adw
+from gi.repository import Gtk, Gio, GLib, Adw
 
 import os.path
 
@@ -34,6 +34,82 @@ class SaveSessionDialog(object):
         self.workspace = workspace
 
     def run(self):
+        untitled_documents = [
+            document for document in self.workspace.open_documents
+            if document.get_filename() is None]
+        if untitled_documents:
+            self._ask_about_untitled_documents(untitled_documents)
+            return
+        self._choose_workspace_file()
+
+    def _ask_about_untitled_documents(self, documents):
+        count = len(documents)
+        body = ngettext(
+            '{count} untitled document is not included in a workspace file.',
+            '{count} untitled documents are not included in a workspace file.',
+            count).format(count=count)
+        body += ' ' + _('Save them first if you want their contents to travel '
+                        'with the workspace.')
+        dialog = Adw.AlertDialog(
+            heading=_('Save Workspace Without Untitled Documents?'),
+            body=body)
+        # Adw.AlertDialog stacks responses in reverse add order: add the
+        # lowest-priority response first so the recommended "Save Documents
+        # First" appears on top and Cancel stays last at the bottom.
+        dialog.add_response('cancel', _('_Cancel'))
+        dialog.add_response('continue', _('_Continue Without Them'))
+        dialog.add_response('save_documents', _('_Save Documents First'))
+        dialog.set_response_appearance(
+            'save_documents', Adw.ResponseAppearance.SUGGESTED)
+        dialog.set_default_response('save_documents')
+        dialog.set_close_response('cancel')
+        dialog.choose(
+            self.main_window, None,
+            lambda alert, result: self._on_untitled_response(
+                alert, result, documents))
+
+    def _on_untitled_response(self, dialog, result, documents):
+        try:
+            response = dialog.choose_finish(result)
+        except GLib.Error:
+            return
+        if response == 'save_documents':
+            self._save_untitled_then_choose(documents)
+        elif response == 'continue':
+            self._choose_workspace_file()
+
+    def _save_untitled_then_choose(self, documents):
+        '''Save each untitled draft through the normal Save As flow, then
+        continue to the workspace file chooser. A cancel/failure aborts the
+        workspace export instead of silently leaving drafts behind.'''
+        from setzer.dialogs.dialog_locator import DialogLocator
+        queue = list(documents)
+
+        def save_next():
+            while queue:
+                document = queue.pop(0)
+                if (document not in self.workspace.open_documents
+                        or document.get_filename() is not None):
+                    continue
+                self.workspace.set_active_document(document)
+                context = {'_track_save_result': True}
+                DialogLocator.get_dialog('save_document').run(
+                    document, after_one, context)
+                return
+            self._choose_workspace_file()
+
+        def after_one(save_result):
+            if not save_result or not save_result.get('save_success'):
+                if save_result and not save_result.get('save_cancelled'):
+                    self._show_toast(
+                        _('Workspace was not saved because a document could '
+                          'not be saved'))
+                return
+            save_next()
+
+        save_next()
+
+    def _choose_workspace_file(self):
         self.setup()
         self.view.save(self.main_window, None, self.dialog_process_response)
 

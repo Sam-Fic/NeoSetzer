@@ -46,6 +46,7 @@ from setzer.dialogs.document_wizard.file_templates import (
 from setzer.example_project.opener import ExampleProjectOpener
 from setzer.helpers import a11y, toast, uri_launcher, viewer_protocol
 from setzer.helpers.folder_project import find_main_documents
+from setzer.vcs.git_repository import git_available
 from setzer.widgets.search_highlight import escape_markup
 
 
@@ -177,6 +178,10 @@ class Actions(object):
         self._ai_reanchor_stable_frames = 20
         self.add_action('view-pdf', self.view_pdf)
         self.add_action('forward-sync', self.forward_sync)
+        # 侧栏面板开关：命令面板里「Git」「AI Agent」两条入口。启用条件在
+        # _update_actions_now 按文档与偏好同步（与侧栏切换器档位的显示一致）。
+        self.add_action('toggle-ai-panel', self.toggle_ai_panel)
+        self.add_action('toggle-git-panel', self.toggle_git_panel)
 
         # Label context menu actions (right-click on \ref{...})
         self.add_action('jump-to-definition', self.jump_to_definition, GLib.VariantType('s'))
@@ -542,6 +547,27 @@ class Actions(object):
         self.actions['zoom-in'].set_enabled(can_zoom_in)
         self.actions['zoom-out'].set_enabled(can_zoom_out)
 
+        # 视图开关的启用条件与标题栏按钮 / 侧栏档位的判据保持一致：命令面板
+        # 里列出点了没反应的条目等同于死命令。侧栏页与预览/日志开关由
+        # ShortcutAccels 直接注册在主窗口上（不在 self.actions 字典），故用
+        # lookup_action 取；尚未注册时（Actions 早于 ShortcutAccels 初始化）
+        # 跳过，由 ShortcutAccels 创建完成后的首次刷新补齐。
+        view_toggle_states = {
+            'toggle-preview': latex_target is not None,
+            'toggle-left-sidebar': document_active_is_latex,
+            'show-document-structure': document_active_is_latex,
+            'show-symbols': document_active_is_latex,
+            'toggle-build-log': can_build,
+            'toggle-ai-panel': can_build and is_ai_agent_enabled(self.settings),
+            'toggle-git-panel': (can_build
+                                 and self.settings.get_value('preferences', 'git_sidebar_panel')
+                                 and git_available()),
+        }
+        for view_action_name, view_action_enabled in view_toggle_states.items():
+            view_action = self.main_window.lookup_action(view_action_name)
+            if view_action is not None:
+                view_action.set_enabled(view_action_enabled)
+
         # Preview context menu: sync recolor state and enable/disable.
         # 敏感度跟「预览目标文档」（预览栏实际展示的 PDF）：跨文件跳转后
         # 活跃文档是 include 子文件（无 PDF），预览栏仍展示 root 的 PDF，
@@ -831,7 +857,7 @@ Start writing here.
 
         candidates = find_main_documents(directory)
         if not candidates:
-            toast.show(_('No LaTeX document was found in this folder'))
+            toast.show(_('No LaTeX or Typst document was found in this folder'))
             return
         if len(candidates) == 1:
             self.workspace.open_document_by_filename_with_spinner(candidates[0])
@@ -845,7 +871,7 @@ Start writing here.
         a11y.label_widget(selector, _('Main document'))
         dialog = Adw.AlertDialog(
             heading=_('Choose the Main Document'),
-            body=_('This folder contains more than one LaTeX file. '
+            body=_('This folder contains more than one main document. '
                    'Choose the document to build and preview.'))
         dialog.set_extra_child(selector)
         dialog.add_response('cancel', _('Cancel'))
@@ -904,8 +930,8 @@ Start writing here.
         section, item, value = parameter
         if section != 'preferences':
             return
-        # AI 总开关变化：立即刷新相关动作的 enabled 状态。
-        if item in ('ai_fix_enabled', None):
+        # AI 总开关 / Git 侧栏面板偏好变化：立即刷新相关动作的 enabled 状态。
+        if item in ('ai_fix_enabled', 'git_sidebar_panel', None):
             self.update_actions()
         # reset_preferences() broadcasts item=None after replacing the whole
         # section; read the current value instead of trusting that payload.
@@ -978,6 +1004,9 @@ Start writing here.
         seen = {id(root_document), id(active_document)}
         processed = set()
         pending = [root_document, active_document]
+        # 子文件里按主文档目录写的相对路径（\input{sections/method}）按 LaTeX
+        # 的解析顺序应回退到根文档目录，否则脏文件不会被 F5 一起保存。
+        root_dirname = root_document.get_dirname() if root_document is not None else None
 
         def _enqueue(document):
             if document is None or id(document) in seen:
@@ -1032,8 +1061,8 @@ Start writing here.
                         reference + extension
                         for extension in ('.tex', '.typ', '.bib'))
                 for candidate in candidates:
-                    referenced_filename = path_helpers.get_abspath(
-                        candidate, dirname)
+                    referenced_filename = path_helpers.get_abspath_with_fallback(
+                        candidate, dirname, root_dirname)
                     referenced_document = self.workspace.get_document_by_filename(
                         referenced_filename)
                     if referenced_document is not None:
@@ -1098,6 +1127,22 @@ Start writing here.
             document = self.workspace.get_magic_root_or_active_latex_document()
         if document is None:
             return
+        # F6 有意保留“不保存已命名脏文件”的高级语义，但界面不能让它看起来
+        # 像普通构建：磁盘上的旧内容会被编译，PDF/错误列表也不包含刚写的
+        # 修改。先给出明确提示，并直接提供 Save and Build 出口。
+        dirty_documents = [
+            item for item in self._build_documents_to_save(
+                document, active_document)
+            if (item.get_filename() is not None
+                and item.source_buffer.get_modified())]
+        if dirty_documents:
+            toast.show(
+                _('Building the last saved version. '
+                  'Unsaved changes are not included.'),
+                timeout=5,
+                key='build_without_saving:{}'.format(id(document)),
+                button_label=_('Save and Build'),
+                on_button_clicked=self.save_and_build)
         # F6 保留“不保存已命名脏文件”的高级语义；仅处理未命名 root 的
         # 必要保存，成功后继续构建。
         self._save_build_documents_then_build(
@@ -1135,6 +1180,20 @@ Start writing here.
         if sync_build_system is None or not sync_build_system.can_forward_sync(): return
 
         sync_build_system.forward_sync(active_document)
+
+    def toggle_ai_panel(self, action=None, parameter=''):
+        '''命令面板的「AI Agent」：已在 AI 页则收起侧栏，否则切到该页。'''
+        if self.workspace.show_ai_agent:
+            self.workspace.set_show_sidebar(False)
+        else:
+            self.workspace.set_show_ai_agent(True)
+
+    def toggle_git_panel(self, action=None, parameter=''):
+        '''命令面板的「Git」：已在 Git 页则收起侧栏，否则切到该页。'''
+        if self.workspace.show_git:
+            self.workspace.set_show_sidebar(False)
+        else:
+            self.workspace.set_show_git(True)
 
     def show_build_log(self, action=None, parameter=''):
         self.workspace.set_show_build_log(True)
@@ -1216,12 +1275,67 @@ Start writing here.
         应用内不维护自己的最近列表（GTK 文件选择器的「最近」由
         workspace 登记到 Gtk.RecentManager，见 workspace._remember_workspace_file）。
         '''
-        DialogLocator.get_dialog('open_session').run(
-            self._on_workspace_file_selected)
+        DialogLocator.get_dialog('open_session').run(self.open_workspace_file)
 
-    def _on_workspace_file_selected(self, filename):
+    def open_workspace_file(self, filename, on_finished=None):
+        '''按路径打开 .stzs 工作区（文件选择器、文件管理器、命令行共用）。
+
+        先做只读预检，确认文件可解析且引用的文档都还在，再询问是否替换
+        当前工作区。这样坏文件、缺失文件或用户在缺失提示里取消时，当前
+        标签和未保存修改都不会被动过。on_finished(loaded) 在流程结束时
+        恰好调用一次，外部入口据此继续打开其余文件。
+        '''
         if filename is None:
+            self._finish_workspace_open(on_finished, False)
             return
+
+        data, missing = self.workspace.inspect_session_file(filename)
+        if data is None:
+            self._finish_workspace_open(on_finished, False)
+            return
+        if missing:
+            self._ask_about_missing_workspace_documents(
+                filename, data, missing, on_finished)
+            return
+        self._confirm_workspace_replacement(filename, data, on_finished)
+
+    def _finish_workspace_open(self, on_finished, loaded):
+        '''工作区打开流程的统一出口：保证回调只触发一次。'''
+        if on_finished is not None:
+            on_finished(loaded)
+
+    def _ask_about_missing_workspace_documents(self, filename, data, missing,
+                                               on_finished):
+        '''先处理缺失文件，再决定是否关闭当前文档。
+
+        顺序很重要：若先走“未保存文档”确认，用户可能在丢弃/保存之后才
+        在缺失提示里取消，当前现场已经回不去了。
+        '''
+        DialogLocator.get_dialog('workspace_missing_documents').run({
+            'workspace_filename': filename,
+            'workspace_data': data,
+            'missing': missing,
+            'available_count': len(data['open_documents']) - len(missing),
+            'on_finished': on_finished,
+        }, self._on_missing_workspace_documents_response)
+
+    def _on_missing_workspace_documents_response(self, parameters):
+        response = parameters['response']
+        on_finished = parameters.get('on_finished')
+        if response == 'cancel':
+            self._finish_workspace_open(on_finished, False)
+            return
+        self._confirm_workspace_replacement(
+            parameters['workspace_filename'],
+            parameters['workspace_data'],
+            on_finished,
+            skip_missing=(response == 'continue'),
+            relocated_files=parameters.get('relocations') or {})
+
+    def _confirm_workspace_replacement(self, filename, data, on_finished=None,
+                                       skip_missing=False,
+                                       relocated_files=None):
+        '''确认替换当前工作区：有未保存文档时先走 close_confirmation。'''
         unsaved_documents = self.workspace.get_unsaved_documents()
         if len(unsaved_documents) > 0:
             self.workspace.set_active_document(unsaved_documents[0])
@@ -1231,27 +1345,41 @@ Start writing here.
                 'unsaved_document': unsaved_documents[0],
                 'documents': unsaved_documents,
                 'workspace_filename': filename,
+                'workspace_data': data,
+                'skip_missing': skip_missing,
+                'relocated_files': relocated_files or {},
+                'on_finished': on_finished,
             }, self._on_workspace_close_confirmation)
             return
-        self._load_workspace(filename)
+        self._load_workspace(
+            filename, data, on_finished, skip_missing, relocated_files)
 
-    def _load_workspace(self, filename):
+    def _load_workspace(self, filename, data, on_finished=None,
+                        skip_missing=False, relocated_files=None):
         '''显示 spinner 并延迟约一帧（16ms）执行重活，让 spinner 先画出来。'''
         main_window = self.main_window
         if main_window is not None and hasattr(main_window, 'show_loading_spinner'):
             main_window.show_loading_spinner()
-            GLib.timeout_add(16, self._do_load_workspace, filename)
+            GLib.timeout_add(
+                16, self._do_load_workspace, filename, data, on_finished,
+                skip_missing, relocated_files)
         else:
-            self._do_load_workspace(filename)
+            self._do_load_workspace(
+                filename, data, on_finished, skip_missing, relocated_files)
 
-    def _do_load_workspace(self, filename):
+    def _do_load_workspace(self, filename, data, on_finished=None,
+                           skip_missing=False, relocated_files=None):
         '''timeout 回调：spinner 渲染后加载工作区并清掉旧文档。
 
-        先加载、成功才关旧文档：坏文件不该让旧文档一起消失。加载失败
-        （load 内部已弹 toast）则回滚加载过程中可能已部分添加的文档。
+        加载使用预检时已解析的数据，避免用户做出选择后又读到另一个版本。
+        先加载、成功才关旧文档：坏文件不该让旧文档一起消失。加载失败时
+        工作区层会回滚本次新建的文档，这里再兜底清理并隐藏 spinner。
         '''
         old_documents = set(self.workspace.get_all_documents())
-        if self.workspace.load_documents_from_session_file(filename):
+        loaded = self.workspace.load_documents_from_session_file(
+            filename, data=data, skip_missing=skip_missing,
+            relocated_files=relocated_files)
+        if loaded:
             for document in old_documents:
                 self.workspace.remove_document(document, confirmed=True)
         else:
@@ -1261,30 +1389,45 @@ Start writing here.
             main_window = self.main_window
             if main_window is not None and hasattr(main_window, 'hide_loading_spinner'):
                 main_window.hide_loading_spinner()
+        self._finish_workspace_open(on_finished, loaded)
         return False
 
     def _on_workspace_close_confirmation(self, parameters):
         document = parameters['unsaved_document']
         unsaved_documents = parameters['documents']
         filename = parameters['workspace_filename']
+        data = parameters['workspace_data']
+        skip_missing = parameters.get('skip_missing', False)
+        relocated_files = parameters.get('relocated_files') or {}
+        on_finished = parameters.get('on_finished')
         response = parameters['response']
 
-        if response == 0:  # discard (单)：移除当前，继续打开工作区
-            self.workspace.remove_document(document, confirmed=True)
-            self._on_workspace_file_selected(filename)
-        elif response == 4:  # discard_all (批量)
-            for d in list(unsaved_documents):
-                self.workspace.remove_document(d, confirmed=True)
-            self._on_workspace_file_selected(filename)
+        if response == 1:  # cancel：保留文档，也放弃这次工作区切换
+            self._finish_workspace_open(on_finished, False)
+        elif response in (0, 4):
+            # discard / discard_all：不要先删文档。等新工作区真正加载成功，
+            # _do_load_workspace 会统一关闭全部旧标签；加载失败时这些未保存
+            # 文档仍然原样留在屏幕上，不会因为一次失败的切换而丢失。
+            self._load_workspace(filename, data, on_finished,
+                                 skip_missing, relocated_files)
         elif response == 2:  # save (单)
-            self._save_before_open_workspace([document], filename)
+            self._save_before_open_workspace(
+                [document], filename, data, skip_missing, relocated_files,
+                on_finished)
         elif response == 3:  # save_all (批量)
-            self._save_before_open_workspace(unsaved_documents, filename)
+            self._save_before_open_workspace(
+                unsaved_documents, filename, data, skip_missing,
+                relocated_files, on_finished)
 
-    def _save_before_open_workspace(self, documents, filename):
+    def _save_before_open_workspace(self, documents, filename, data,
+                                    skip_missing=False, relocated_files=None,
+                                    on_finished=None):
         def _on_saved(success):
             if success:
-                self._on_workspace_file_selected(filename)
+                self._load_workspace(filename, data, on_finished,
+                                     skip_missing, relocated_files)
+            else:
+                self._finish_workspace_open(on_finished, False)
         self._save_documents_sequentially(documents, _on_saved)
 
     def _restore_after_save_all(self, active_document):
@@ -1322,8 +1465,20 @@ Start writing here.
                     DialogLocator.get_dialog('save_document').run(
                         document, _after_one, context)
                     return
+                # 外部修改与编码不可表示都需要先问用户，统一走
+                # SaveDocumentDialog：冲突时弹比较/重载/覆盖/取消，不能只让
+                # save_to_disk 在队列里静默失败——否则 F5 / 保存全部 / 关闭
+                # 全部只看到 toast，无法当场处理。无冲突时仍直接落盘，保持
+                # 批量保存的同步快路径。
+                needs_dialog = False
+                check_disk_change = getattr(
+                    document, 'has_external_disk_change', None)
+                if callable(check_disk_change) and check_disk_change():
+                    needs_dialog = True
                 can_encode = getattr(document, 'can_encode_with_current_encoding', None)
                 if callable(can_encode) and not can_encode():
+                    needs_dialog = True
+                if needs_dialog:
                     context = {'_track_save_result': True}
                     DialogLocator.get_dialog('save_document').save_named(
                         document, _after_one, context)
@@ -1449,11 +1604,9 @@ Start writing here.
     def close_tab(self, action=None, parameter=None):
         '''关闭标签条右键菜单的目标标签（无菜单时关闭活跃文档）。
         未保存确认等协议统一走 close_document → remove_document 链路。
-        Pinned 目标不关闭：libadwaita 默认协议拒绝关闭 pinned 页，
-        菜单项已禁用，这里兜底快捷键等绕过菜单的路径。'''
+        Pinned 目标由 presenter 拒绝关闭并显示原因与解除固定动作；
+        这里不能提前静默返回，否则快捷键和命令面板会像失灵一样。'''
         document = self._pin_or_close_target_document()
-        if document is not None and self.workspace.is_document_pinned(document):
-            return
         self.close_document(document)
 
     def reopen_last_closed_document(self, action=None, parameter=None):
@@ -1550,20 +1703,31 @@ Start writing here.
             first_line = last_line = buffer.get_iter_at_mark(buffer.get_insert()).get_line()
 
         with document.user_action_group():
-            # 自底向上复制，避免行号偏移。
-            for line_number in range(last_line, first_line - 1, -1):
-                found, line_start = buffer.get_iter_at_line(line_number)
-                line_end = line_start.copy()
-                line_end.forward_to_line_end()
-                if line_end.get_offset() < buffer.get_char_count():
-                    # 行后有换行符：连同换行一起复制，副本落在下一行。
-                    line_end.forward_char()
-                    line_text = buffer.get_slice(line_start, line_end, False)
+            # 整块复制选区：副本必须紧跟原块，而不是逐行插到各自后面
+            # （否则 A、B 会得到 A、A、B、B，打乱段落 / 列表结构）。
+            block_start = buffer.get_iter_at_line(first_line)[1]
+            if last_line + 1 < buffer.get_line_count():
+                block_end = buffer.get_iter_at_line(last_line + 1)[1]
+            else:
+                block_end = buffer.get_end_iter()
+            block = buffer.get_slice(block_start, block_end, False)
+            if not block.endswith('\n'):
+                # 选区到缓冲区末尾且末行无换行：补一个分隔换行再整体插入。
+                block = '\n' + block
+            buffer.insert(block_end, block)
+
+            if has_selection:
+                # 插入发生在选区末端，GTK 会把选区扩成「原块+副本」；
+                # 显式选中副本，避免连续复制时 2→4→8 行地指数扩张。
+                copy_line_count = last_line - first_line + 1
+                copy_first_line = last_line + 1
+                copy_last_line = last_line + copy_line_count
+                copy_start = buffer.get_iter_at_line(copy_first_line)[1]
+                if copy_last_line + 1 < buffer.get_line_count():
+                    copy_end = buffer.get_iter_at_line(copy_last_line + 1)[1]
                 else:
-                    # 缓冲区末行（GtkSourceBuffer 不保存文件末尾换行）：补一个前导
-                    # 换行再复制，复制后缓冲区仍不以换行结尾。
-                    line_text = '\n' + buffer.get_slice(line_start, line_end, False)
-                buffer.insert(line_end, line_text)
+                    copy_end = buffer.get_end_iter()
+                buffer.select_range(copy_start, copy_end)
         document.scroll_cursor_onscreen()
 
     def delete_line(self, action=None, parameter=None):
@@ -1611,7 +1775,9 @@ Start writing here.
             first_line = start.get_line()
             last_line = end.get_line() if end.get_line_offset() > 0 else max(end.get_line() - 1, first_line)
         else:
-            first_line = last_line = buffer.get_iter_at_mark(buffer.get_insert()).get_line()
+            insert = buffer.get_iter_at_mark(buffer.get_insert())
+            first_line = last_line = insert.get_line()
+            cursor_line_offset = insert.get_line_offset()
 
         if direction < 0 and first_line == 0: return
         if direction > 0 and last_line == line_count - 1: return
@@ -1652,6 +1818,26 @@ Start writing here.
                     start = end.copy()
                     start.backward_char()
                     buffer.delete(start, end)
+
+            # 编辑会按旧标记调整选区，且不保证仍覆盖搬移后的行块；
+            # 显式选回新位置，否则连续上移/下移会按错误的行范围卷入相邻行。
+            new_first_line = first_line + direction
+            if has_selection:
+                new_last_line = last_line + direction
+                new_start = buffer.get_iter_at_line(new_first_line)[1]
+                if new_last_line + 1 < buffer.get_line_count():
+                    new_end = buffer.get_iter_at_line(new_last_line + 1)[1]
+                else:
+                    new_end = buffer.get_end_iter()
+                # insert 放在块尾，滚动与后续输入位置与普通拖选一致。
+                buffer.select_range(new_end, new_start)
+            else:
+                line_start = buffer.get_iter_at_line(new_first_line)[1]
+                line_end = line_start.copy()
+                line_end.forward_to_line_end()
+                offset = min(cursor_line_offset, line_end.get_line_offset())
+                buffer.place_cursor(
+                    buffer.get_iter_at_line_offset(new_first_line, offset)[1])
         document.scroll_cursor_onscreen()
 
     def indent(self, action=None, parameter=None):
@@ -3196,6 +3382,23 @@ Start writing here.
                     doc.reveal_line(line, mode='context', grab_focus=True)
                     return
 
+            # 目标 \label 位于尚未打开的 include 文件：用 LaTeXDB 的磁盘索引
+            # 找到所属文件并打开，而不是静默无反应。
+            from setzer.app.latex_db import LaTeXDB
+            for filename, file_dict in list(LaTeXDB.files.items()):
+                if label not in (file_dict.get('labels') or ()):
+                    continue
+                doc = workspace.open_document_by_filename(filename)
+                if doc is None or not doc.is_latex_document():
+                    return
+                text = doc.get_all_text()
+                match = re.search(pattern, text)
+                if match:
+                    offset = match.start()
+                    line = doc.source_buffer.get_iter_at_offset(offset).get_line()
+                    doc.reveal_line(line, mode='context', grab_focus=True)
+                return
+
     def copy_ref_label(self, action=None, parameter=None):
         r'''Copy \ref{label} to clipboard.'''
         if parameter is None:
@@ -3221,14 +3424,28 @@ Start writing here.
         clipboard.set('\\autoref{' + label + '}')
 
     def find_all_refs(self, action=None, parameter=None):
-        '''Search for all \ref{label} occurrences in the document.'''
+        r'''列出某个 label 在整个工程里的全部引用。
+
+        旧实现把搜索词设成字面量 \ref{label}，既漏掉 \eqref/\cref/多键引用等
+        写法，又只在当前文档内搜索。改为复用项目搜索对话框的正则搜索：
+        结果带「文件:行:列」，覆盖根文档可达的全部文本文件。
+        '''
         if parameter is None:
             return
         label = parameter.get_string()
         document = self.workspace.get_active_document()
         if document is None:
             return
-        # Use the search bar to find all \ref{label} occurrences
+        if document.get_filename() is not None:
+            import re as re_module
+            pattern = (
+                r'\\(?:ref|eqref|pageref|autoref|Autoref|cref|Cref|vref|Vref|'
+                r'nameref|cpageref|Cpageref)\*?(?:\[[^\]\n]*\])?\{[^{}\n]*'
+                + re_module.escape(label) + r'[^{}\n]*\}')
+            DialogLocator.get_dialog('project_search_replace').present(
+                document, initial_query=pattern, regex=True)
+            return
+        # 未保存文档没有工程目录：退回单文档搜索栏。
         search = document.search
         # 不要用编辑器选区填充搜索词：紧接着就要把查询写成 \ref{label}。
         search.set_mode_search(seed_from_selection=False, apply_auto_scope=False)

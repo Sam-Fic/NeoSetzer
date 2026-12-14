@@ -44,6 +44,7 @@ from setzer.dialogs.preamble_assistant import PreambleAssistantDialog
 from setzer.dialogs.save_document.save_document import SaveDocumentDialog
 from setzer.dialogs.save_session.save_session import SaveSessionDialog
 from setzer.dialogs.update_page.update_page import UpdatePageDialog
+from setzer.dialogs.workspace_missing_documents.workspace_missing_documents import WorkspaceMissingDocumentsDialog
 from setzer.dialogs.insert_image.insert_image_controller import InsertImageController
 from setzer.dialogs.insert_snippet.insert_snippet import InsertSnippetDialog
 from setzer.dialogs.insert_table.insert_table_controller import InsertTableController
@@ -82,6 +83,7 @@ class DialogLocator():
         dialogs['save_document'] = SaveDocumentDialog(main_window, workspace)
         dialogs['save_session'] = SaveSessionDialog(main_window, workspace)
         dialogs['update_page'] = UpdatePageDialog(main_window)
+        dialogs['workspace_missing_documents'] = WorkspaceMissingDocumentsDialog(main_window, workspace)
         dialogs['insert_image'] = InsertImageController(main_window)
         dialogs['insert_snippet'] = InsertSnippetDialog(main_window)
         dialogs['insert_table'] = InsertTableController(main_window)
