@@ -28,8 +28,12 @@ from setzer.app.service_locator import ServiceLocator
 from setzer.helpers.accelerators import (
     MODIFIER_KEYVAL_NAMES, normalize_accelerator)
 from setzer.keyboard_shortcuts import shortcut_tooltips
+from setzer.keyboard_shortcuts.reserved_shortcuts import (
+    ACTION, COMPLETION, SNIPPET, action_owners, completion_owners,
+    find_shortcut_owner, snippet_owners)
 from setzer.keyboard_shortcuts.shortcut_accels import (
     FIXED_SHORTCUTS, SETTINGS_KEY_TO_ACTION)
+from setzer.snippets.user_snippets import SnippetStoreError, UserSnippetStore
 
 
 # 兼容旧调用点；归一逻辑与片段快捷键共用 helpers.accelerators。
@@ -102,8 +106,10 @@ class PageShortcuts(object):
         self._capture_kind = 'action'
         self.key_controller = None
         self._pending_assignment = None
+        self._pending_owner_assignment = None
         self._pending_import = None
         self._ai_group = None
+        self._snippet_store_instance = None
         # title/description 字典懒加载缓存：首次调用 get_action_title/
         # get_action_description 时构建（此时 _() 已由 gettext 注入），
         # 后续直接读缓存，不再每次 add_shortcut_row 重建 ~100 项的字典。
@@ -253,6 +259,7 @@ class PageShortcuts(object):
                 'button': button,
                 'value': value,
                 'is_trigger': is_trigger,
+                'title': title,
             }
 
     def get_action_title(self, action_name):
@@ -438,7 +445,16 @@ class PageShortcuts(object):
             if self._capture_kind == 'preference':
                 if self._rejects_completion_key(keyval, state):
                     return True
-                self.set_completion_key(self.current_action_name, shortcut)
+                conflict = self.find_completion_conflict(
+                    self.current_action_name, shortcut)
+                if conflict is not None:
+                    self._show_completion_conflict_dialog(
+                        self.current_action_name, shortcut, conflict)
+                else:
+                    # 补全键只在弹窗打开时生效，但 application accel 在焦点
+                    # 控件之前处理：与动作同键会让补全键永远收不到事件。
+                    self._assign_shortcut_value(
+                        COMPLETION, self.current_action_name, shortcut)
                 self.cancel_shortcut_capture()
                 return True
 
@@ -460,7 +476,10 @@ class PageShortcuts(object):
                 # _pending_assignment 已保存待分配信息，对话框回调中使用。
                 self._show_conflict_dialog(self.current_action_name, shortcut, conflicting_action)
             else:
-                self.set_shortcut(self.current_action_name, shortcut)
+                # 应用动作此前从不检查片段占用：同一组合键可以同时属于动作
+                # 与片段，实际谁生效取决于焦点与事件传播顺序。
+                self._assign_shortcut_value(
+                    ACTION, self.current_action_name, shortcut)
             self.cancel_shortcut_capture()
             return True
 
@@ -476,12 +495,52 @@ class PageShortcuts(object):
         return keyval == Gdk.keyval_from_name('space') and (state & mask) == 0
 
     def set_completion_key(self, setting_name, shortcut):
-        '''上下文键只写 preferences，不参与全局冲突检测与夺键。'''
+        '''Write a completion-popup shortcut and refresh its row.'''
         self.settings.set_value('preferences', setting_name, shortcut)
         entry = self.completion_entries.get(setting_name)
         if entry is not None:
             entry['value'] = shortcut
             entry['button'].set_label(self.format_shortcut(shortcut))
+
+    def find_completion_conflict(self, setting_name, shortcut):
+        '''Return another completion action using the same key.
+
+        These bindings are active in the same popup, so duplicates make one
+        action unreachable. Conflicts with application actions and snippets
+        are deliberately handled by ``find_cross_source_owner``: they need
+        the shared ownership labels and a different reassignment path.
+        '''
+        target = _normalize_shortcut(shortcut)
+        for other_name, entry in self.completion_entries.items():
+            if other_name == setting_name:
+                continue
+            if _normalize_shortcut(entry.get('value') or '') == target:
+                return other_name
+        return None
+
+    def _show_completion_conflict_dialog(self, setting_name, shortcut, conflict):
+        other_title = self.completion_entries[conflict]['title']
+        self._pending_assignment = (setting_name, shortcut, conflict)
+        dialog = Adw.AlertDialog(
+            heading=_('Completion Shortcut Already in Use'),
+            body=_('“{other}” already uses this shortcut in the completion popup. '
+                   'Reassigning it will clear the shortcut from that action.').format(
+                       other=other_title))
+        dialog.add_response('cancel', _('Cancel'))
+        dialog.add_response('reassign', _('Reassign'))
+        dialog.set_response_appearance('reassign', Adw.ResponseAppearance.SUGGESTED)
+        dialog.set_default_response('cancel')
+        dialog.set_close_response('cancel')
+        dialog.choose(self.preferences.view, None,
+                      self.on_completion_conflict_response)
+
+    def on_completion_conflict_response(self, dialog, result):
+        response_id = dialog.choose_finish(result)
+        if response_id == 'reassign' and self._pending_assignment is not None:
+            setting_name, shortcut, conflict = self._pending_assignment
+            self.set_completion_key(conflict, '')
+            self._assign_shortcut_value(COMPLETION, setting_name, shortcut)
+        self._pending_assignment = None
 
     def find_hardcoded_conflict(self, shortcut):
         """Return the display label of a fixed (non-rebindable) function bound
@@ -540,6 +599,138 @@ class PageShortcuts(object):
                     return other_action
         return None
 
+    def _completion_owner_label(self, setting_name):
+        entry = self.completion_entries.get(setting_name)
+        title = entry.get('title') if entry is not None else None
+        if not title:
+            return _('the completion popup')
+        return '{} ({})'.format(title, _('the completion popup'))
+
+    def _snippet_store(self):
+        '''共用 Editor 页的片段存储，避免两份缓存看到不同的 revision。'''
+        page_snippets = getattr(self.preferences, 'page_snippets', None)
+        store = getattr(page_snippets, 'store', None)
+        if store is not None:
+            return store
+        if self._snippet_store_instance is None:
+            self._snippet_store_instance = UserSnippetStore(
+                ServiceLocator.get_config_folder())
+        return self._snippet_store_instance
+
+    def _list_snippets(self):
+        try:
+            return self._snippet_store().list_snippets()
+        except SnippetStoreError:
+            return []
+
+    def find_cross_source_owner(self, shortcut, kind, identifier):
+        '''Return an owner outside the group currently being edited.
+
+        动作改键时检查补全键与片段；补全键改键时检查动作与片段。同组内的
+        重名仍由各自的专用检测处理，提示文案更贴切。
+        '''
+        owners = []
+        if kind == COMPLETION:
+            owners.extend(action_owners(
+                self.settings, self.main_window.app,
+                label_resolver=self.get_action_title))
+        else:
+            owners.extend(completion_owners(
+                self.settings, label_resolver=self._completion_owner_label))
+        owners.extend(snippet_owners(self._list_snippets()))
+        return find_shortcut_owner(
+            shortcut, owners, ignore_kind=kind, ignore_identifier=identifier)
+
+    def _assign_shortcut_value(self, kind, identifier, shortcut):
+        '''落盘前再查一次同组与跨组占用，冲突则继续询问而不是静默覆盖。'''
+        if kind == COMPLETION:
+            conflict = self.find_completion_conflict(identifier, shortcut)
+            if conflict is not None:
+                self._show_completion_conflict_dialog(identifier, shortcut, conflict)
+                return
+        else:
+            conflict = self.find_conflicting_action(identifier, shortcut)
+            if conflict is not None:
+                self._show_conflict_dialog(identifier, shortcut, conflict)
+                return
+        owner = self.find_cross_source_owner(shortcut, kind, identifier)
+        if owner is not None:
+            self._handle_cross_source_owner(kind, identifier, shortcut, owner)
+            return
+        if kind == COMPLETION:
+            self.set_completion_key(identifier, shortcut)
+        else:
+            self.set_shortcut(identifier, shortcut)
+
+    def _handle_cross_source_owner(self, kind, identifier, shortcut, owner):
+        if owner.kind == ACTION and not owner.identifier:
+            # 固定键（Ctrl+Y / Insert）不可夺走，只提示换键。
+            self._show_hardcoded_conflict_dialog(shortcut, owner.label)
+            return
+        self._show_owner_conflict_dialog(kind, identifier, shortcut, owner)
+
+    def _show_owner_conflict_dialog(self, kind, identifier, shortcut, owner):
+        self._pending_owner_assignment = (kind, identifier, shortcut, owner)
+        dialog = Adw.AlertDialog(
+            heading=_('Shortcut Already in Use'),
+            body=_('This shortcut is currently assigned to {owner}. '
+                   'Reassigning it will remove the shortcut from the previous '
+                   'owner.').format(owner=owner.label))
+        dialog.add_response('cancel', _('Cancel'))
+        if owner.kind == SNIPPET:
+            dialog.add_response('reassign', _('Remove from Snippet'))
+        else:
+            dialog.add_response('reassign', _('Reassign'))
+        dialog.set_response_appearance('reassign', Adw.ResponseAppearance.SUGGESTED)
+        dialog.set_default_response('cancel')
+        dialog.set_close_response('cancel')
+        dialog.choose(self.preferences.view, None,
+                      self.on_owner_conflict_response)
+
+    def on_owner_conflict_response(self, dialog, result):
+        response_id = dialog.choose_finish(result)
+        pending = self._pending_owner_assignment
+        self._pending_owner_assignment = None
+        if response_id != 'reassign' or pending is None:
+            return
+        kind, identifier, shortcut, owner = pending
+        if not self._clear_shortcut_owner(owner):
+            return
+        self._assign_shortcut_value(kind, identifier, shortcut)
+
+    def _clear_shortcut_owner(self, owner):
+        '''清掉冲突方的绑定；写不进去时返回 False，调用方不落新键。'''
+        if owner.kind == SNIPPET:
+            return self.clear_snippet_shortcut(owner.identifier)
+        if owner.kind == COMPLETION:
+            self.set_completion_key(owner.identifier, '')
+            return True
+        if owner.kind == ACTION and owner.identifier:
+            self.set_shortcut(owner.identifier, '')
+            return True
+        return False
+
+    def clear_snippet_shortcut(self, identifier):
+        '''Remove one snippet's shortcut and refresh the snippet library.'''
+        store = self._snippet_store()
+        try:
+            snippet = next(
+                (item for item in store.list_snippets()
+                 if item.identifier == identifier),
+                None)
+            if snippet is None:
+                return True
+            store.update(
+                snippet.identifier, snippet.name, snippet.trigger,
+                snippet.body, '')
+        except (SnippetStoreError, OSError) as error:
+            self._show_toast(str(error))
+            return False
+        page_snippets = getattr(self.preferences, 'page_snippets', None)
+        if page_snippets is not None:
+            page_snippets.refresh()
+        return True
+
     def _show_conflict_dialog(self, action_name, shortcut, conflicting_action):
         self._pending_assignment = (action_name, shortcut, conflicting_action)
         other_title = self.get_action_title(conflicting_action)
@@ -559,7 +750,7 @@ class PageShortcuts(object):
         if response_id == 'reassign' and self._pending_assignment is not None:
             action_name, shortcut, conflicting_action = self._pending_assignment
             self.set_shortcut(conflicting_action, '')
-            self.set_shortcut(action_name, shortcut)
+            self._assign_shortcut_value(ACTION, action_name, shortcut)
         self._pending_assignment = None
 
     def event_to_shortcut(self, keyval, state):
@@ -639,7 +830,9 @@ class PageShortcuts(object):
 
     def on_reset_clicked(self, button):
         dialog = Adw.AlertDialog(
-            heading=_('Reset to Defaults?'))
+            heading=_('Reset Keyboard Shortcuts?'),
+            body=_('This restores the application and completion shortcuts on this page. '
+                   'Other preferences are not affected.'))
         dialog.add_response('cancel', _('Cancel'))
         dialog.add_response('reset', _('Reset'))
         dialog.set_response_appearance('reset', Adw.ResponseAppearance.DESTRUCTIVE)
@@ -878,6 +1071,6 @@ class PageShortcutsView(Adw.PreferencesPage):
         self.group_actions.add(import_row)
 
         self.group_reset = Adw.PreferencesGroup()
-        self.reset_button = Gtk.Button(label=_('Reset to Defaults'))
+        self.reset_button = Gtk.Button(label=_('Reset Keyboard Shortcuts'))
         self.reset_button.set_halign(Gtk.Align.END)
         self.group_reset.add(self.reset_button)

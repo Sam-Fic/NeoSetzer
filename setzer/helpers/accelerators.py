@@ -74,6 +74,38 @@ def is_acceptable_shortcut(accelerator):
     return any(item in ('Control', 'Alt', 'Super') for item in modifiers)
 
 
+def canonicalize_accelerator(accelerator):
+    '''Return GTK's canonical spelling of ``accelerator``.
+
+    Three outcomes, because this helper is also used from gi-free modules:
+
+    - ``''`` when GTK cannot parse the string (``<Control>/``,
+      ``<Control>f2``, unknown keysyms). Such a shortcut would be stored and
+      then never fire, so the store rejects it.
+    - ``None`` when GTK is unavailable (headless unit tests): callers keep the
+      syntax-checked value instead of failing the whole library.
+    - otherwise the canonical form from ``Gtk.accelerator_name``, which
+      lowercases letters and orders modifiers the way conflict detection
+      compares them (``<Control>S`` -> ``<Control>s``).
+    '''
+    accelerator = normalize_accelerator(accelerator)
+    if not accelerator:
+        return ''
+    try:
+        import gi
+        gi.require_version('Gtk', '4.0')
+        from gi.repository import Gtk
+    except (ImportError, ValueError):
+        return None
+    success, keyval, modifiers = Gtk.accelerator_parse(accelerator)
+    if not success or not keyval:
+        return ''
+    # GTK 的 modifier 顺序与项目内的 CANONICAL_MODIFIER_ORDER 不同
+    # （Control+Shift 会写成 <Shift><Control>），再归一一次，保证存储串与
+    # 冲突比较、偏好页展示用的是同一种写法。
+    return normalize_accelerator(Gtk.accelerator_name(keyval, modifiers))
+
+
 def find_accelerator_conflict(shortcut, reserved):
     '''Return the label of the first reserved accelerator equal to shortcut.'''
     target = normalize_accelerator(shortcut)
