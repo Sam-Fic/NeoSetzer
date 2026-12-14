@@ -64,14 +64,14 @@ def parse_import(text: str, filename: str = '') -> ImportResult:
     if suffix in ('.json', '.code-snippets') or stripped.startswith(('{', '[')):
         try:
             data = json.loads(text)
-        except json.JSONDecodeError:
+        except ValueError:
             try:
                 data = json.loads(_strip_json_comments(text))
-            except json.JSONDecodeError:
+            except ValueError:
                 try:
                     data = json.loads(_strip_trailing_commas(
                         _strip_json_comments(text)))
-                except json.JSONDecodeError:
+                except ValueError:
                     return ImportResult((), (_('The JSON snippet file is invalid'),))
         return _annotate(_parse_json(data))
 

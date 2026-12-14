@@ -476,7 +476,7 @@ class UserSnippetStore:
                 raw_index = json.load(index_file)
         except FileNotFoundError:
             return []
-        except (OSError, UnicodeError, json.JSONDecodeError) as error:
+        except (OSError, UnicodeError, ValueError) as error:
             # UnicodeError：文件是合法 JSON 字节但不是合法 UTF-8 时，
             # open(...).read() 在 json 之前就抛 UnicodeDecodeError。它不属于
             # OSError，漏掉会穿透到偏好页与选择器（它们只捕获

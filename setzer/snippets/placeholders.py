@@ -127,15 +127,30 @@ def _math_dollar_positions(body: str) -> set[int]:
     return positions
 
 
+def _placeholder_number(text):
+    '''Return a tabstop index, or None for non-ASCII/overlong digits.
+
+    ``str.isdigit()`` accepts characters such as superscript ² which ``int``
+    rejects. Limit is comfortably above any meaningful tabstop count and
+    avoids Python's integer-string conversion digit limit.
+    '''
+    if not text or len(text) > 9 or not all('0' <= char <= '9' for char in text):
+        return None
+    return int(text)
+
+
 def _parse_dollar(body: str, index: int):
     next_index = index + 1
     if next_index >= len(body):
         return None
-    if body[next_index].isdigit():
+    if '0' <= body[next_index] <= '9':
         end = next_index
-        while end < len(body) and body[end].isdigit():
+        while end < len(body) and '0' <= body[end] <= '9':
             end += 1
-        return _Placeholder(int(body[next_index:end])), end
+        number = _placeholder_number(body[next_index:end])
+        if number is None:
+            return None
+        return _Placeholder(number), end
     if body[next_index] != '{':
         return None
     braced = _read_braced(body, next_index + 1)
@@ -143,14 +158,19 @@ def _parse_dollar(body: str, index: int):
         return None
     content, end = braced
     number_text, separator, default = content.partition(':')
-    if not number_text.isdigit() and not separator:
+    if not number_text.isascii() or not number_text.isdigit():
+        if separator:
+            return None
         number_text, pipe, choices = content.partition('|')
-        if pipe and choices.endswith('|') and number_text.isdigit():
-            default = choices[:-1].split(',')[0]
-            separator = ':'
-    if not number_text.isdigit():
+        if not (pipe and choices.endswith('|')
+                and number_text.isascii() and number_text.isdigit()):
+            return None
+        default = choices[:-1].split(',')[0]
+        separator = ':'
+    number = _placeholder_number(number_text)
+    if number is None:
         return None
-    return _Placeholder(int(number_text), default if separator else None), end
+    return _Placeholder(number, default if separator else None), end
 
 
 def parse_snippet_body(body: str) -> ParsedSnippet:
