@@ -689,15 +689,50 @@ class QuietErrorFeedbackTest(unittest.TestCase):
     def test_suppressed_popup_toast_fires_once(self):
         '''弹窗被抑制时 toast 是唯一反馈；同一条引擎故障只提示一次。'''
         toast = mock.Mock()
-        fns = load_methods(BUILD_SYSTEM, 'BuildSystem',
-                           {'_notify_auto_build_error'},
-                           {'toast': toast, '_': lambda text: text})
+        dialog_locator = mock.Mock()
+        fns = load_methods(
+            BUILD_SYSTEM, 'BuildSystem', {'_notify_auto_build_error'},
+            {'toast': toast, '_': lambda text: text,
+             'DialogLocator': dialog_locator,
+             'ServiceLocator': mock.Mock()})
         build_system = self.build_system(False, True)
-        fns._notify_auto_build_error(build_system, 'interpreter_missing')
-        fns._notify_auto_build_error(build_system, 'interpreter_missing')
+        fns._notify_auto_build_error(
+            build_system, 'interpreter_missing', 'phitex')
+        fns._notify_auto_build_error(
+            build_system, 'interpreter_missing', 'phitex')
         toast.show.assert_called_once()
         self.assertEqual(toast.show.call_args.args[0],
                          'LaTeX Interpreter is missing')
+        self.assertEqual(toast.show.call_args.kwargs['button_label'],
+                         'Installation Help')
+        toast.show.call_args.kwargs['on_button_clicked']()
+        dialog_locator.get_dialog.assert_called_once_with(
+            'interpreter_missing')
+        dialog_locator.get_dialog.return_value.run.assert_called_once_with(
+            'phitex')
+
+    def test_build_failure_toast_opens_build_log(self):
+        '''引擎无法工作时，toast 动作直接打开已有构建日志。'''
+        toast = mock.Mock()
+        dialog_locator = mock.Mock()
+        workspace = mock.Mock()
+        service_locator = mock.Mock()
+        service_locator.get_workspace.return_value = workspace
+        fns = load_methods(
+            BUILD_SYSTEM, 'BuildSystem', {'_notify_auto_build_error'},
+            {'toast': toast, '_': lambda text: text,
+             'DialogLocator': dialog_locator,
+             'ServiceLocator': service_locator})
+        build_system = self.build_system(False, True)
+        fns._notify_auto_build_error(build_system, 'building_failed')
+        toast.show.assert_called_once()
+        self.assertEqual(toast.show.call_args.args[0],
+                         'Building the document failed')
+        self.assertEqual(toast.show.call_args.kwargs['button_label'],
+                         'Show Build Log')
+        toast.show.call_args.kwargs['on_button_clicked']()
+        workspace.set_show_build_log.assert_called_once_with(True)
+        dialog_locator.get_dialog.assert_not_called()
 
 
 if __name__ == '__main__':

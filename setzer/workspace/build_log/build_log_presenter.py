@@ -262,7 +262,7 @@ class BuildLogPanelPresenter(object):
             lst.search_text = self.search_text
 
         # 按阶段分隔日志：在类型 group 内，当连续 item 的 stage (item[1])
-        # 发生变化时，插入一个 stage header 行（'LaTeX' 或 'BibTeX'）。
+        # 发生变化时，插入一个 stage header 行（'LaTeX' / 'BibTeX' / 'Biber'）。
         # 主文档（LaTeX）的 item 连续出现时不重复插入 header。
         any_visible = False
         last_stage_by_type = {}

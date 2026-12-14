@@ -284,6 +284,7 @@ class BuilderBuildLaTeX(builder_build.BuilderBuild):
                                   'has_synctex_file': query.can_sync,
                                   'log_messages': query.log_messages,
                                   'bibtex_log_messages': query.bibtex_log_messages,
+                                  'biber_log_messages': getattr(query, 'biber_log_messages', None),
                                   'error': None,
                                   'error_arg': None}
 
@@ -533,6 +534,7 @@ class BuilderBuildLaTeX(builder_build.BuilderBuild):
                                   'has_synctex_file': query.can_sync,
                                   'log_messages': query.log_messages,
                                   'bibtex_log_messages': query.bibtex_log_messages,
+                                  'biber_log_messages': getattr(query, 'biber_log_messages', None),
                                   'error': None,
                                   'error_arg': None}
         return True

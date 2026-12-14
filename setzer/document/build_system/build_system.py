@@ -521,7 +521,7 @@ class BuildSystem(Observable):
                 for item in main_items[key]:
                     build_log_items.append((type_name, 'LaTeX', main_filename, item[1], item[2]))
             for filename, items in other_filenames:
-                stage = 'BibTeX' if filename == 'BibTeX' else 'LaTeX'
+                stage = filename if filename in ('BibTeX', 'Biber') else 'LaTeX'
                 for item in items[key]:
                     build_log_items.append((type_name, stage, filename, item[1], item[2]))
 
@@ -647,17 +647,28 @@ class BuildSystem(Observable):
         DialogLocator.get_dialog(dialog_name).run(error_arg)
         return True
 
-    def _notify_auto_build_error(self, dialog_name):
+    def _notify_auto_build_error(self, dialog_name, error_arg=None):
         '''弹窗被抑制时的唯一反馈：同一条引擎故障只提示一次，避免每轮
-        自动构建都复读。'''
+        自动构建都复读。Toast 动作给出下一步；只有用户点击后才打开
+        安装指引/构建日志，不恢复自动构建期间的模态弹窗。'''
         if self._auto_build_error_notified:
             return
         self._auto_build_error_notified = True
         if dialog_name == 'interpreter_missing':
             message = _('LaTeX Interpreter is missing')
+            button_label = _('Installation Help')
+
+            def on_button_clicked():
+                DialogLocator.get_dialog('interpreter_missing').run(error_arg)
         else:
             message = _('Building the document failed')
-        toast.show(message, timeout=5, key='auto_build_error')
+            button_label = _('Show Build Log')
+
+            def on_button_clicked():
+                ServiceLocator.get_workspace().set_show_build_log(True)
+        toast.show(message, timeout=5, key='auto_build_error',
+                   button_label=button_label,
+                   on_button_clicked=on_button_clicked)
 
     def parse_result(self, result_blob):
         '''消费一次构建结果的唯一入口：无论内部哪一步抛异常，构建状态都必须
@@ -738,7 +749,8 @@ class BuildSystem(Observable):
                     self.change_build_state('idle')
                     if not self._show_build_error_dialog(
                             'interpreter_missing', build_blob['error_arg']):
-                        self._notify_auto_build_error('interpreter_missing')
+                        self._notify_auto_build_error(
+                            'interpreter_missing', build_blob['error_arg'])
                     return
 
                 if build_blob['error'] == 'interpreter_not_working':
@@ -750,6 +762,9 @@ class BuildSystem(Observable):
                     return
 
                 build_blob['log_messages']['BibTeX'] = build_blob['bibtex_log_messages']
+                biber_messages = build_blob.get('biber_log_messages')
+                if biber_messages is not None:
+                    build_blob['log_messages']['Biber'] = biber_messages
                 self.set_build_log_items(build_blob['log_messages'])
                 self.build_time = time.time() - self.last_build_start_time
 
