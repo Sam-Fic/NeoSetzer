@@ -81,6 +81,31 @@ class FindMainDocumentsTest(unittest.TestCase):
             '\\documentclass{article}\n')
         self.assertEqual(find_main_documents(self.folder), [main])
 
+    def test_top_level_typst_document_is_a_candidate(self):
+        main = write(self.folder, 'main.typ', '#set text(size: 11pt)\n')
+        self.assertEqual(find_main_documents(self.folder), [main])
+
+    def test_nested_latex_main_is_found_when_top_level_has_no_main(self):
+        chapter = write(self.folder, 'chapter.tex', '\\section{One}\n')
+        os.mkdir(os.path.join(self.folder, 'src'))
+        main = write(
+            os.path.join(self.folder, 'src'), 'main.tex',
+            '\\documentclass{article}\n')
+        self.assertEqual(find_main_documents(self.folder), [main])
+        self.assertNotEqual(find_main_documents(self.folder), [chapter])
+
+    def test_nested_typst_main_is_found(self):
+        os.mkdir(os.path.join(self.folder, 'paper'))
+        main = write(
+            os.path.join(self.folder, 'paper'), 'main.typ',
+            '#set document(title: "Paper")\n')
+        self.assertEqual(find_main_documents(self.folder), [main])
+
+    def test_nested_typst_library_is_not_offered_as_a_main(self):
+        os.mkdir(os.path.join(self.folder, 'src'))
+        write(os.path.join(self.folder, 'src'), 'lib.typ', '#let x = 1\n')
+        self.assertEqual(find_main_documents(self.folder), [])
+
     def test_missing_folder_is_safe(self):
         self.assertEqual(
             find_main_documents(os.path.join(self.folder, 'missing')), [])
