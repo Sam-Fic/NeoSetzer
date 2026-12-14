@@ -44,9 +44,17 @@ gi.require_version('Adw', '1')
 gi.require_version('Pango', '1.0')
 from gi.repository import Adw, Gtk, Gdk, Gio, GLib, Pango
 
+import builtins
 import os.path
 
 from setzer.helpers import build_info
+
+
+def _(s):
+    '''翻译函数。运行时委托 builtins._（由 setzer.in 注入 trans.gettext），
+    未注入时回退到原字符串——便于开发/测试。'''
+    fn = getattr(builtins, '_', None)
+    return s if fn is None else fn(s)
 
 
 class PdfPreviewWindow(Adw.Window):
@@ -65,7 +73,7 @@ class PdfPreviewWindow(Adw.Window):
         if self.main_window is not None:
             self.set_transient_for(self.main_window)
         self.set_modal(False)
-        self.set_title('PDF Preview')
+        self.set_title(_('PDF Preview'))
         # 查看器窗口豁免 §6.5 档位：纸张竖版比例（520×720）。
         self.set_default_size(520, 720)
 
@@ -80,7 +88,7 @@ class PdfPreviewWindow(Adw.Window):
         self.headerbar.set_show_end_title_buttons(True)
         # 单行可省略标题：不能让长文件名参与窗口最小宽度测量，否则窗口会被
         # 一个长 PDF 名撑到超出屏幕。完整文件名保留在 tooltip 与 WM 标题中。
-        self.document_title = Gtk.Label(label='PDF Preview')
+        self.document_title = Gtk.Label(label=_('PDF Preview'))
         self.document_title.add_css_class('heading')
         self.document_title.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
         self.document_title.set_width_chars(16)
@@ -588,9 +596,9 @@ class PdfPreviewWindow(Adw.Window):
             self._update_title(doc)
         else:
             self._preview = None
-            self.document_title.set_label('PDF Preview')
+            self.document_title.set_label(_('PDF Preview'))
             self.document_title.set_tooltip_text(None)
-            self.set_title('PDF Preview')
+            self.set_title(_('PDF Preview'))
 
     def _disconnect_active_preview(self):
         if self._preview is not None:
@@ -629,7 +637,7 @@ class PdfPreviewWindow(Adw.Window):
             title = os.path.basename(pdf)
         else:
             name = doc.get_displayname()
-            title = name if name else 'PDF Preview'
+            title = name if name else _('PDF Preview')
         self.document_title.set_label(title)
         self.document_title.set_tooltip_text(title)
         self.set_title(title)

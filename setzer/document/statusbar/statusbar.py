@@ -282,9 +282,9 @@ class StatusBar(object):
         labels = set()
         todos = set()
         # 当前文档
-        for label_name, _ in document.parser.symbols.get('labels_with_offset', []):
+        for label_name, label_offset in document.parser.symbols.get('labels_with_offset', []):
             labels.add(label_name)
-        for todo_text, _ in document.parser.symbols.get('todos_with_offset', []):
+        for todo_text, todo_offset in document.parser.symbols.get('todos_with_offset', []):
             todos.add(todo_text)
         # 已打开的 LaTeX 文档（子文件 / 关联文件）
         if workspace is not None:
@@ -293,9 +293,9 @@ class StatusBar(object):
                     continue
                 if not doc.is_latex_document():
                     continue
-                for label_name, _ in doc.parser.symbols.get('labels_with_offset', []):
+                for label_name, label_offset in doc.parser.symbols.get('labels_with_offset', []):
                     labels.add(label_name)
-                for todo_text, _ in doc.parser.symbols.get('todos_with_offset', []):
+                for todo_text, todo_offset in doc.parser.symbols.get('todos_with_offset', []):
                     todos.add(todo_text)
-        self.view.labels_count_label.set_text('Labels: {}'.format(len(labels)))
-        self.view.todos_count_label.set_text('Todos: {}'.format(len(todos)))
+        self.view.labels_count_label.set_text(_('Labels: {n}').format(n=len(labels)))
+        self.view.todos_count_label.set_text(_('To-Dos: {n}').format(n=len(todos)))

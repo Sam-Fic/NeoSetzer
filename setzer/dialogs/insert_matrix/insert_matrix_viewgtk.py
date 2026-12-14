@@ -39,6 +39,9 @@ class InsertMatrixView(DialogView):
         ('l', 'Left'),
         ('r', 'Right'),
     )
+    # (环境值, 展示名)。取值走这里（见 get_environment）；展示名在 __init__
+    # 里另以字面量 _() 列表填入 ComboRow，两处顺序必须一致（xgettext 只提取
+    # 字面量调用，与 insert_table_viewgtk 同款写法）。
     ENVIRONMENT_OPTIONS = (
         (ENVIRONMENTS[0], 'pmatrix — round brackets ( )'),
         (ENVIRONMENTS[1], 'bmatrix — square brackets [ ]'),
@@ -111,7 +114,13 @@ class InsertMatrixView(DialogView):
         self.environment_row.set_title(_('Matrix environment'))
         self.environment_row.set_subtitle(_('Bracketed variants come from amsmath; matrix* requires mathtools'))
         self.environment_row.set_model(Gtk.StringList.new([
-            label for environment, label in self.ENVIRONMENT_OPTIONS
+            _('pmatrix — round brackets ( )'),
+            _('bmatrix — square brackets [ ]'),
+            _('Bmatrix — curly braces { }'),
+            _('vmatrix — vertical bars | |'),
+            _('Vmatrix — double vertical bars ‖ ‖'),
+            _('matrix — no delimiters'),
+            _('matrix* — no delimiters, column alignment (mathtools)'),
         ]))
         environment_group.add(self.environment_row)
         self.alignment_row = Adw.ComboRow()
