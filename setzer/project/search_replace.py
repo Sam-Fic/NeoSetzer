@@ -166,6 +166,24 @@ class ProjectSearchReplace:
         return _pattern_error(query, case_sensitive=case_sensitive,
                               regex=regex, whole_word=whole_word)
 
+    def replacement_error(self, query, replacement, *, case_sensitive=False,
+                          regex=False, whole_word=False):
+        '''Validate backreferences/escapes in ``replacement`` without scanning.
+
+        ``Match.expand`` raises ``re.error`` for bad escapes and ``IndexError``
+        for unknown group names. ``Pattern.sub(..., count=0)`` performs the
+        same replacement compilation even when the subject is empty, so the
+        dialog can reject an invalid replacement before building a preview.
+        '''
+        pattern = _compile_pattern(query, case_sensitive, regex, whole_word)
+        if pattern is None or not isinstance(replacement, str):
+            return None
+        try:
+            pattern.sub(replacement, '', count=0)
+        except (re.error, IndexError) as error:
+            return error
+        return None
+
     def search(self, query, *, case_sensitive=False, regex=False,
                whole_word=False, maximum_matches=MAX_MATCHES):
         pattern = _compile_pattern(query, case_sensitive, regex, whole_word)

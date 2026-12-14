@@ -192,9 +192,17 @@ class ProjectSearchReplaceDialog:
         query = self.search_entry.get_text()
         message = ''
         if query and self.search_service is not None:
-            error = self.search_service.pattern_error(query, **self._options())
+            options = self._options()
+            error = self.search_service.pattern_error(query, **options)
             if error is not None:
                 message = self._format_pattern_error(error)
+            else:
+                replacement_error = self.search_service.replacement_error(
+                    query, self.replace_entry.get_text(), **options)
+                if replacement_error is not None:
+                    message = _('Invalid replacement: {error}').format(
+                        error=getattr(replacement_error, 'msg',
+                                      str(replacement_error)))
         self._set_pattern_error(message)
         return message
 
