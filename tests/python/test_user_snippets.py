@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, PropertyMock, patch
 
+from setzer.helpers.accelerators import canonicalize_accelerator
 from setzer.snippets.user_snippets import SnippetStoreError, UserSnippetStore
 
 
@@ -21,6 +22,46 @@ class UserSnippetStoreTest(unittest.TestCase):
 
     def tearDown(self):
         self.temporary_directory.cleanup()
+
+    def test_name_may_contain_slashes(self):
+        # 名称只用于展示，不作路径：VS Code 的 `Figure/Table`、`\frac`
+        # 这类描述不能把整条片段判废。
+        first = self.store.create('Fraction / binomial', '\\frac', 'body')
+        second = self.store.create('\\textbf', '\\bf', 'body')
+
+        self.assertEqual(first.name, 'Fraction / binomial')
+        self.assertEqual(second.name, '\\textbf')
+
+    def test_invalid_keysym_shortcut_is_rejected_when_gtk_is_available(self):
+        if canonicalize_accelerator('<Control>/') is None:
+            self.skipTest('GTK is unavailable in this environment')
+
+        for shortcut in ('<Control>/', '<Control>f2'):
+            with self.subTest(shortcut=shortcut):
+                with self.assertRaises(SnippetStoreError):
+                    self.store.create('Bad', 'bad', 'body', shortcut)
+
+    def test_shortcut_is_canonicalized_when_gtk_is_available(self):
+        if canonicalize_accelerator('<Control>S') is None:
+            self.skipTest('GTK is unavailable in this environment')
+
+        snippet = self.store.create('Save', 'sv', 'body', '<Control>S')
+
+        self.assertEqual(snippet.shortcut, '<Control>s')
+
+    def test_invalid_utf8_library_raises_store_error(self):
+        os.makedirs(self.store.directory)
+        Path(self.store.index_path).write_bytes(
+            b'{"version": 1, "snippets": ["\xff"]}')
+
+        with self.assertRaises(SnippetStoreError):
+            self.store.list_snippets()
+
+    def test_unwritable_directory_raises_store_error(self):
+        with patch('setzer.snippets.user_snippets.os.makedirs',
+                   side_effect=PermissionError('denied')):
+            with self.assertRaises(SnippetStoreError):
+                self.store.create('Tau', 'ta', '\\tau')
 
     def test_create_persists_and_normalizes_body(self):
         snippet = self.store.create('Section', '\\sec', '\\section{•}\r\n')
@@ -76,6 +117,32 @@ class UserSnippetStoreTest(unittest.TestCase):
             self.store.create('Invalid punctuation', '\\bold-text', 'text')
         with self.assertRaises(SnippetStoreError):
             self.store.create('Empty', '\\empty', '   ')
+
+    def test_name_accepts_path_separators_because_it_is_display_only(self):
+        # 名称不参与路径拼接，`/`、`\` 只影响展示；VS Code 片段的
+        # description 常写成 `Figure/Table`、`\frac`，不能因此判整条记录无效。
+        snippet = self.store.create('Fraction / binomial', '\\frac', '\\frac{•}{•}')
+
+        self.assertEqual(snippet.name, 'Fraction / binomial')
+        self.assertEqual(self.store.create('\\frac preview', '\\frp', '\\frac').name,
+                         '\\frac preview')
+
+        entries = [SimpleNamespace(
+            name='Figure/Table \\ref', trigger='figtab', body='\\ref{•}', shortcut='')]
+        summary = self.store.import_snippets(entries)
+
+        self.assertEqual(summary.imported, 1)
+        self.assertEqual(summary.invalid, 0)
+        self.assertIn('Figure/Table \\ref',
+                      [item.name for item in self.store.list_snippets()])
+
+    def test_name_rejects_control_characters_and_overlong_text(self):
+        with self.assertRaises(SnippetStoreError):
+            self.store.create('Two\nlines', '\\nl', 'text')
+        with self.assertRaises(SnippetStoreError):
+            self.store.create('x' * 81, '\\long', 'text')
+        with self.assertRaises(SnippetStoreError):
+            self.store.create('', '\\blank', 'text')
 
     def test_case_variants_are_distinct_triggers(self):
         # \pi 与 \Pi 都是真实命令，触发器按原样比较，不折叠大小写。

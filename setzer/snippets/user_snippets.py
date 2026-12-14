@@ -22,7 +22,7 @@ import uuid
 from typing import Any
 
 from setzer.helpers.accelerators import (
-    is_acceptable_shortcut, normalize_accelerator)
+    canonicalize_accelerator, is_acceptable_shortcut, normalize_accelerator)
 
 
 STORE_DIRECTORY = 'snippets'
@@ -138,7 +138,9 @@ class UserSnippetStore:
             raise SnippetStoreError(_('Snippet name cannot be empty'))
         if len(name) > MAX_NAME_LENGTH:
             raise SnippetStoreError(_('Snippet name is too long'))
-        if any(ord(character) < 32 or character in '/\\' for character in name):
+        # 名称只用于展示，从不参与路径拼接：斜杠与反斜杠必须放行，
+        # 否则 VS Code 片段里 `Figure/Table`、`\frac` 这类常见描述会被整条判废。
+        if any(ord(character) < 32 for character in name):
             raise SnippetStoreError(_('Snippet name contains unsupported characters'))
         return name
 
@@ -170,14 +172,27 @@ class UserSnippetStore:
         shortcut = normalize_accelerator(shortcut)
         if not shortcut:
             return ''
-        if len(shortcut) > MAX_SHORTCUT_LENGTH:
-            raise SnippetStoreError(_('Snippet shortcut is too long'))
         if any(character.isspace() or ord(character) < 32 for character in shortcut):
             raise SnippetStoreError(_('Snippet shortcut contains unsupported characters'))
         if not is_acceptable_shortcut(shortcut):
             raise SnippetStoreError(_(
                 'Snippet shortcut must use Ctrl, Alt, or Super, or be a function key'))
-        return shortcut
+        # 语法检查看不出 keysym 是否存在：`<Control>/`、`<Control>f2` 都能通过
+        # 上面的修饰键判断，但 GTK 解析失败后就永远不会触发。存储边界再问一次
+        # GTK，同时把 `<Control>S` 归一成 `<Control>s`，让冲突比较与
+        # accelerator_name 的存储格式一致。无 GTK（无头单测）时保持原值。
+        canonical = canonicalize_accelerator(shortcut)
+        if canonical is None:
+            canonical = shortcut
+        if not canonical:
+            raise SnippetStoreError(_(
+                'Snippet shortcut is not a valid key combination'))
+        if len(canonical) > MAX_SHORTCUT_LENGTH:
+            raise SnippetStoreError(_('Snippet shortcut is too long'))
+        if not is_acceptable_shortcut(canonical):
+            raise SnippetStoreError(_(
+                'Snippet shortcut must use Ctrl, Alt, or Super, or be a function key'))
+        return canonical
 
     @staticmethod
     def validate_body(body: str) -> str:
@@ -461,7 +476,11 @@ class UserSnippetStore:
                 raw_index = json.load(index_file)
         except FileNotFoundError:
             return []
-        except (OSError, json.JSONDecodeError) as error:
+        except (OSError, UnicodeError, json.JSONDecodeError) as error:
+            # UnicodeError：文件是合法 JSON 字节但不是合法 UTF-8 时，
+            # open(...).read() 在 json 之前就抛 UnicodeDecodeError。它不属于
+            # OSError，漏掉会穿透到偏好页与选择器（它们只捕获
+            # SnippetStoreError），表现为整页加载失败。
             raise SnippetStoreError(_('The snippet library could not be read')) from error
 
         if not isinstance(raw_index, dict) or raw_index.get('version') != STORE_VERSION:
@@ -512,12 +531,18 @@ class UserSnippetStore:
             pass
 
     def _write_index_atomic(self, snippets: list[UserSnippet]):
-        self._ensure_directory()
         content = json.dumps({
             'version': STORE_VERSION,
             'snippets': [snippet.to_dict() for snippet in snippets],
         }, ensure_ascii=False, indent=2, sort_keys=True) + '\n'
-        descriptor, temporary_path = tempfile.mkstemp(prefix='.new-', dir=self.directory, text=True)
+        try:
+            # 目录创建与临时文件创建都在 try 内：配置目录只读、磁盘满或
+            # 路径被文件占用时，这两个调用同样抛 OSError，不能只包住写入段。
+            self._ensure_directory()
+            descriptor, temporary_path = tempfile.mkstemp(
+                prefix='.new-', dir=self.directory, text=True)
+        except OSError as error:
+            raise SnippetStoreError(_('The snippet library could not be written')) from error
         try:
             os.fchmod(descriptor, 0o600)
             with os.fdopen(descriptor, 'w', encoding='utf-8', newline='\n') as output_file:

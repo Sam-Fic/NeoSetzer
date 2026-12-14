@@ -35,9 +35,22 @@ class ImportedSnippet:
 class ImportResult:
     snippets: tuple[ImportedSnippet, ...]
     errors: tuple[str, ...]
+    #: 能导入但会按字面插入、可能编译不过或行为不符的构造（VS Code 变量、
+    #: 嵌套占位符、UltiSnips 动态插值）。与 errors 分开，避免把「能导入」
+    #: 说成「导入失败」。
+    warnings: tuple[str, ...] = ()
 
 
 _SNIPPET_HEADER_RE = re.compile(r'^snippet\s+(.+)$')
+
+# VS Code 的 ``$TM_FILENAME`` / ``$CURRENT_YEAR`` 与 UltiSnips 的 ``$VISUAL``
+# 在这里都没有求值环境，只能按字面插入。负向后顾排除 LaTeX 的 ``\$``。
+_EDITOR_VARIABLE_RE = re.compile(r'(?<!\\)\$[A-Z][A-Z0-9_]*')
+# ``${1:${2:inner}}``：解析器不递归解析默认值，内层会原样留在正文里。
+_NESTED_PLACEHOLDER_RE = re.compile(r'\$\{\d+:[^{}]*\$\{')
+# UltiSnips 的 Python / Vimscript 插值；``$VISUAL`` 本身已被上面的变量规则
+# 覆盖，这里只补 ``${VISUAL}`` 与反引号插值，避免同一条片段报两次。
+_DYNAMIC_INTERPOLATION_RE = re.compile(r'`![pv]|\$\{VISUAL\}')
 
 
 def parse_import(text: str, filename: str = '') -> ImportResult:
@@ -60,20 +73,52 @@ def parse_import(text: str, filename: str = '') -> ImportResult:
                         _strip_json_comments(text)))
                 except json.JSONDecodeError:
                     return ImportResult((), (_('The JSON snippet file is invalid'),))
-        return _parse_json(data)
+        return _annotate(_parse_json(data))
 
     if '# key:' in text and '# --' in text:
-        return _parse_yasnippet(text, filename)
+        return _annotate(_parse_yasnippet(text, filename))
 
     if suffix == '.snippets' or 'endsnippet' in text:
-        return _parse_snipmate(text)
+        return _annotate(_parse_snipmate(text))
 
     if suffix == '.cfg' or _looks_like_gummi(text):
-        return _parse_gummi(text)
+        return _annotate(_parse_gummi(text))
 
     return ImportResult((), (
         _('“{}” is not a supported snippet file').format(
             filename or _('This file')),))
+
+
+def _annotate(result: ImportResult) -> ImportResult:
+    '''Attach portability warnings to an otherwise successful parse.'''
+    warnings = []
+    for snippet in result.snippets:
+        warnings.extend(_body_warnings(snippet.name, snippet.body))
+    if not warnings:
+        return result
+    return ImportResult(result.snippets, result.errors, tuple(warnings))
+
+
+def _body_warnings(name: str, body: str) -> list[str]:
+    '''Report constructs that import fine but will not expand as expected.'''
+    warnings = []
+    variables = []
+    for variable in _EDITOR_VARIABLE_RE.findall(body):
+        if variable == '$SELECTED_TEXT' or variable in variables:
+            continue
+        variables.append(variable)
+        warnings.append(_(
+            'Snippet “{}” uses {}, which will be inserted literally').format(
+                name, variable))
+    if _NESTED_PLACEHOLDER_RE.search(body):
+        warnings.append(_(
+            'Snippet “{}” contains a nested placeholder, which will be '
+            'inserted literally').format(name))
+    if _DYNAMIC_INTERPOLATION_RE.search(body):
+        warnings.append(_(
+            'Snippet “{}” uses dynamic interpolation, which is not supported'
+        ).format(name))
+    return warnings
 
 
 def _looks_like_gummi(text: str) -> bool:

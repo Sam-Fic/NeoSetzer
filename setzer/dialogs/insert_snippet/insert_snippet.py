@@ -81,6 +81,10 @@ class InsertSnippetDialog(DialogView):
         self.empty_page = Adw.StatusPage()
         self.empty_page.set_icon_name('system-search-symbolic')
         self.empty_page.set_vexpand(True)
+        self.manage_button = Gtk.Button(label=_('Manage Snippets'))
+        self.manage_button.set_halign(Gtk.Align.CENTER)
+        self.manage_button.connect('clicked', self.on_manage_clicked)
+        self.empty_page.set_child(self.manage_button)
 
         self.stack = Gtk.Stack()
         self.stack.set_vhomogeneous(False)
@@ -169,6 +173,9 @@ class InsertSnippetDialog(DialogView):
         self.listbox.select_row(self.rows[0])
 
     def _set_empty_state(self, query):
+        # 只有「库里一条都没有」才给管理入口；搜索无结果和读取错误都应
+        # 留在原地，否则用户点一下就被带去偏好设置，问题却没解释。
+        self.manage_button.set_visible(False)
         if self._load_error is not None:
             self.empty_page.set_title(_('The Snippet Library Could Not Be Read'))
             # 错误串里带用户目录路径，同样按 markup 解析，必须转义。
@@ -180,6 +187,13 @@ class InsertSnippetDialog(DialogView):
             self.empty_page.set_title(_('No Snippets Yet'))
             self.empty_page.set_description(
                 _('Add snippets in Preferences ▸ Editor'))
+            self.manage_button.set_visible(True)
+
+    def on_manage_clicked(self, button):
+        self.close()
+        # 设置弹窗由主窗口的 win.show-preferences-dialog 动作打开；
+        # 与汉堡菜单、命令面板走同一条入口。
+        self.main_window.activate_action('show-preferences-dialog', None)
 
     def _create_row(self, snippet):
         row = Adw.ActionRow()

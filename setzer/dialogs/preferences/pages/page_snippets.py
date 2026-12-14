@@ -11,6 +11,8 @@
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 
 import gi
 gi.require_version('Gtk', '4.0')
@@ -26,6 +28,8 @@ from setzer.helpers.text_input_card import create_text_input_card
 from setzer.keyboard_shortcuts import shortcut_tooltips
 from setzer.keyboard_shortcuts.reserved_shortcuts import collect_reserved_accelerators
 from setzer.snippets.importers import parse_import
+from setzer.snippets.placeholders import unclosed_placeholder_count
+from setzer.snippets.snippet_search import search_snippets
 from setzer.snippets.user_snippets import (
     UserSnippet, UserSnippetStore, SnippetStoreError)
 from setzer.widgets.search_highlight import escape_markup
@@ -209,6 +213,16 @@ class PageSnippets:
             if len(errors) > 6:
                 lines.append(_('…and {count} more problems').format(
                     count=len(errors) - 6))
+        if import_result.warnings:
+            lines.append('')
+            lines.append(_(
+                '{count} snippets use syntax that will be inserted literally'
+            ).format(count=len(import_result.warnings)))
+            lines.extend('    ' + warning
+                         for warning in import_result.warnings[:6])
+            if len(import_result.warnings) > 6:
+                lines.append(_('…and {count} more warnings').format(
+                    count=len(import_result.warnings) - 6))
 
         dialog = Adw.AlertDialog(
             heading=_('Import Snippets?'),
@@ -298,12 +312,27 @@ class PageSnippets:
             'version': 1,
             'snippets': [snippet.to_export_dict() for snippet in snippets],
         }, ensure_ascii=False, indent=2, sort_keys=True) + '\n'
+        # 与片段库同一套原子写：覆盖已有分享文件时中途失败不会留下半截 JSON。
+        temporary_path = None
         try:
-            with open(path, 'w', encoding='utf-8', newline='\n') as output_file:
+            descriptor, temporary_path = tempfile.mkstemp(
+                prefix='.neosetzer-snippets-', suffix='.json',
+                dir=os.path.dirname(os.path.abspath(path)), text=True)
+            with os.fdopen(descriptor, 'w', encoding='utf-8', newline='\n') as output_file:
                 output_file.write(content)
+                output_file.flush()
+                os.fsync(output_file.fileno())
+            os.replace(temporary_path, path)
+            temporary_path = None
         except OSError:
             self._show_toast(_('The selected file could not be written'))
             return
+        finally:
+            if temporary_path is not None:
+                try:
+                    os.unlink(temporary_path)
+                except OSError:
+                    pass
         self._show_toast(_('Snippets exported to “{}”').format(
             file.get_basename() or path))
 
@@ -374,7 +403,7 @@ class PageSnippets:
         except SnippetStoreError as error:
             editor.set_error(str(error))
             return
-        editor.close()
+        editor.close_after_save()
         self.refresh()
 
     def on_delete_clicked(self, button, snippet):
@@ -495,6 +524,13 @@ class SnippetsListGroup(Adw.PreferencesGroup):
         header_buttons.append(self.add_button)
         self.set_header_suffix(header_buttons)
 
+        self.search_entry = Gtk.SearchEntry()
+        self.search_entry.set_placeholder_text(
+            _('Search snippets by name or trigger'))
+        self.search_entry.set_hexpand(True)
+        self.search_entry.connect('search-changed', self.on_search_changed)
+        self.add(self.search_entry)
+
         self.error_row = Adw.ActionRow()
         self.error_row.add_css_class('error')
         self.error_row.set_visible(False)
@@ -507,19 +543,46 @@ class SnippetsListGroup(Adw.PreferencesGroup):
         self.empty_row.set_activatable(False)
         self.add(self.empty_row)
         self.rows = []
+        self._snippets = []
+        self._on_edit = None
+        self._on_delete = None
 
     def set_error(self, message):
         self.error_row.set_visible(bool(message))
         # 错误串可能含用户目录路径，行标题按 markup 解析，需转义。
         self.error_row.set_title(escape_markup(message) if message else '')
 
+    def on_search_changed(self, entry):
+        self._render()
+
     def populate(self, snippets, on_edit, on_delete):
+        self._snippets = list(snippets)
+        self._on_edit = on_edit
+        self._on_delete = on_delete
+        self.search_entry.set_sensitive(bool(snippets))
+        self._render()
+
+    def _render(self):
         for row in self.rows:
             self.remove(row)
         self.rows = []
-        self.empty_row.set_visible(not snippets)
 
-        for snippet in snippets:
+        query = self.search_entry.get_text()
+        matches = search_snippets(self._snippets, query)
+        if not matches:
+            if query.strip() and self._snippets:
+                self.empty_row.set_title(_('No Matching Snippets'))
+                self.empty_row.set_subtitle(_('Try a different search'))
+            else:
+                self.empty_row.set_title(_('No Snippets Yet'))
+                self.empty_row.set_subtitle(_(
+                    'Add a snippet to type a short trigger and press Tab, '
+                    'or bind a shortcut'))
+            self.empty_row.set_visible(True)
+            return
+        self.empty_row.set_visible(False)
+
+        for snippet in matches:
             row = Adw.ActionRow()
             # title/subtitle 默认按 Pango markup 解析（use_markup = TRUE）：
             # 片段名与正文里的 `&` / `<` / `>` 必须先转义，否则整行文本
@@ -532,14 +595,15 @@ class SnippetsListGroup(Adw.PreferencesGroup):
             parts.append(self._body_summary(snippet.body))
             row.set_subtitle(escape_markup('  ·  '.join(parts)))
             row.set_activatable(True)
-            row.connect('activated', lambda _row, value=snippet: on_edit(None, value))
+            row.connect('activated',
+                        lambda _row, value=snippet: self._on_edit(None, value))
 
             delete_button = Gtk.Button.new_from_icon_name('user-trash-symbolic')
             delete_button.set_tooltip_text(_('Delete Snippet'))
             a11y.label_widget(delete_button, _('Delete Snippet'))
             delete_button.set_valign(Gtk.Align.CENTER)
             delete_button.add_css_class('flat')
-            delete_button.connect('clicked', on_delete, snippet)
+            delete_button.connect('clicked', self._on_delete, snippet)
             row.add_suffix(delete_button)
             self.add(row)
             self.rows.append(row)
@@ -580,6 +644,7 @@ class SnippetEditorDialog(Adw.Dialog):
         self.on_validate_shortcut = on_validate_shortcut
         self._shortcut = snippet.shortcut if snippet else ''
         self._capture_controller = None
+        self._allow_close = False
         self.set_title(_('Edit Snippet') if snippet else _('Add Snippet'))
         # 宽度 M 档 600（docs/ui-guidelines.md §6.5）；高度内容驱动。
         # 表单：固定设计尺寸，不可拖拽。
@@ -651,12 +716,22 @@ class SnippetEditorDialog(Adw.Dialog):
 
         hint = Gtk.Label(label=_(
             'Use •, $1, or ${1:default} to place the cursor; matching numbers '
-            'are mirrored. Type a short trigger such as ta, or a command such as \\tau.'))
+            'are mirrored. $SELECTED_TEXT inserts the current selection. '
+            'Type a short trigger such as ta, or a command such as \\tau.'))
         hint.set_halign(Gtk.Align.START)
         hint.add_css_class('dimmed')
         hint.add_css_class('caption')
         hint.set_wrap(True)
         content.append(hint)
+
+        self.body_warning_label = Gtk.Label()
+        self.body_warning_label.set_halign(Gtk.Align.START)
+        self.body_warning_label.set_wrap(True)
+        self.body_warning_label.add_css_class('warning')
+        self.body_warning_label.add_css_class('caption')
+        self.body_warning_label.set_visible(False)
+        content.append(self.body_warning_label)
+        self.body_buffer.connect('changed', self._update_body_warning)
 
         self.error_label = Gtk.Label()
         self.error_label.set_halign(Gtk.Align.START)
@@ -670,6 +745,77 @@ class SnippetEditorDialog(Adw.Dialog):
         self.set_default_widget(self.save_button)
         self.name_row.set_activates_default(True)
         self.trigger_row.set_activates_default(True)
+
+        self._initial_state = self._current_state()
+        self._discard_dialog_open = False
+        # Adw.Dialog 的 close-attempt 是 void 信号，不能靠返回值拦截；正确
+        # 做法是脏表单时把 can-close 置 False，用户按 Cancel / Esc 时信号
+        # 发出、对话框不关，这里再弹确认。保存成功走 close_after_save()。
+        self.set_can_close(True)
+        self.connect('close-attempt', self._on_close_attempt)
+        self.name_row.connect('notify::text', self._on_field_changed)
+        self.trigger_row.connect('notify::text', self._on_field_changed)
+
+    def _current_state(self):
+        start, end = self.body_buffer.get_bounds()
+        return (
+            self.name_row.get_text(),
+            self.trigger_row.get_text(),
+            self.body_buffer.get_text(start, end, False),
+            self._shortcut,
+        )
+
+    def _is_dirty(self):
+        initial = getattr(self, '_initial_state', None)
+        return initial is not None and self._current_state() != initial
+
+    def _on_field_changed(self, row, pspec):
+        self._sync_can_close()
+
+    def _sync_can_close(self):
+        self.set_can_close(self._allow_close or not self._is_dirty())
+
+    def close_after_save(self):
+        '''Close from the Save path, bypassing the discard prompt.'''
+        self._allow_close = True
+        self.set_can_close(True)
+        Adw.Dialog.close(self)
+
+    def _on_close_attempt(self, dialog):
+        if self._allow_close or not self._is_dirty() or self._discard_dialog_open:
+            return
+        self._discard_dialog_open = True
+        alert = Adw.AlertDialog(
+            heading=_('Discard Changes?'),
+            body=_('The changes to this snippet will be lost.'))
+        alert.add_response('cancel', _('Keep Editing'))
+        alert.add_response('discard', _('Discard'))
+        alert.set_response_appearance('discard', Adw.ResponseAppearance.DESTRUCTIVE)
+        alert.set_default_response('cancel')
+        alert.set_close_response('cancel')
+        alert.choose(self, None, self._on_discard_response)
+
+    def _on_discard_response(self, dialog, result):
+        self._discard_dialog_open = False
+        try:
+            response = dialog.choose_finish(result)
+        except Exception:
+            return
+        if response == 'discard':
+            self._allow_close = True
+            self.set_can_close(True)
+            Adw.Dialog.close(self)
+
+    def _update_body_warning(self, buffer):
+        start, end = buffer.get_bounds()
+        count = unclosed_placeholder_count(buffer.get_text(start, end, False))
+        self.body_warning_label.set_visible(bool(count))
+        if count:
+            self.body_warning_label.set_text(ngettext(
+                '{count} unclosed placeholder will be inserted literally',
+                '{count} unclosed placeholders will be inserted literally',
+                count).format(count=count))
+        self._sync_can_close()
 
     def _shortcut_label(self):
         if not self._shortcut:
@@ -736,6 +882,7 @@ class SnippetEditorDialog(Adw.Dialog):
             self.shortcut_button.remove_controller(self._capture_controller)
             self._capture_controller = None
         self._update_shortcut_button()
+        self._sync_can_close()
 
     def _on_save_clicked(self, button):
         start, end = self.body_buffer.get_bounds()

@@ -147,6 +147,45 @@ class YasnippetImportTest(unittest.TestCase):
         self.assertEqual(result.snippets[0].body, '\\tau')
 
 
+class ImportWarningTest(unittest.TestCase):
+
+    def test_vscode_variables_are_reported_but_still_imported(self):
+        result = parse_import('''{
+          "file": {"prefix": "fn", "body": "% $TM_FILENAME\\n$0"}
+        }''', 'pack.code-snippets')
+
+        self.assertEqual(len(result.snippets), 1)
+        self.assertEqual(len(result.warnings), 1)
+        self.assertIn('$TM_FILENAME', result.warnings[0])
+
+    def test_latex_escaped_dollar_is_not_a_variable(self):
+        result = parse_import('''{
+          "price": {"prefix": "pr", "body": "\\\\$TM is literal"}
+        }''', 'pack.code-snippets')
+
+        self.assertEqual(result.warnings, ())
+
+    def test_selected_text_token_is_not_reported(self):
+        result = parse_import('''{
+          "wrap": {"prefix": "wr", "body": "\\\\textbf{$SELECTED_TEXT}"}
+        }''', 'pack.code-snippets')
+
+        self.assertEqual(result.warnings, ())
+
+    def test_nested_placeholder_and_dynamic_interpolation_are_reported(self):
+        nested = parse_import('''{
+          "n": {"prefix": "nn", "body": "${1:${2:inner}}"}
+        }''', 'x.code-snippets')
+        dynamic = parse_import(
+            'snippet dy "Dynamic"\n`!p snip.rv = "x"\nendsnippet\n',
+            'x.snippets')
+
+        self.assertEqual(len(nested.warnings), 1)
+        self.assertIn('nested placeholder', nested.warnings[0])
+        self.assertEqual(len(dynamic.warnings), 1)
+        self.assertIn('dynamic interpolation', dynamic.warnings[0])
+
+
 class DetectionTest(unittest.TestCase):
 
     def test_rejects_unknown_text(self):
