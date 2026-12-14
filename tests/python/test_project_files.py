@@ -87,6 +87,31 @@ class ProjectFileResolverTest(unittest.TestCase):
             self.assertEqual(project_files.missing_files, ())
             self.assertIn(image, project_files.files)
 
+    def test_missing_extensionless_includegraphics_keeps_source_reference(self):
+        with tempfile.TemporaryDirectory() as project:
+            main = self._write(
+                project, 'main.tex', r'\includegraphics{figures/plot}')
+
+            project_files = ProjectFileResolver(main, project).collect()
+
+            self.assertEqual(
+                project_files.missing_files,
+                (os.path.join(project, 'figures/plot'),))
+            self.assertNotIn(
+                os.path.join(project, 'figures/plot.pdf'),
+                project_files.missing_files)
+
+    def test_extensionless_includegraphics_accepts_jpeg_candidate(self):
+        with tempfile.TemporaryDirectory() as project:
+            main = self._write(project, 'main.tex',
+                               r'\includegraphics{figures/photo}')
+            image = self._write(project, 'figures/photo.jpeg', '')
+
+            project_files = ProjectFileResolver(main, project).collect()
+
+            self.assertEqual(project_files.missing_files, ())
+            self.assertIn(image, project_files.files)
+
     def test_commented_and_verbatim_dependencies_are_ignored(self):
         with tempfile.TemporaryDirectory() as project:
             main = self._write(project, 'main.tex', r'''\input{chapter}

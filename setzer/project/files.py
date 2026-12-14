@@ -179,7 +179,15 @@ class ProjectFileResolver:
                               if self._inside_project(candidate)]
                 if candidates:
                     chosen = next((candidate for candidate in candidates
-                                   if os.path.isfile(candidate)), candidates[0])
+                                   if os.path.isfile(candidate)), None)
+                    if chosen is None:
+                        chosen = candidates[0]
+                        if (command == 'includegraphics'
+                                and not os.path.splitext(value)[1]):
+                            # 所有 graphicx 扩展名都不存在时，无法知道用户指的
+                            # 是哪一个候选。保留无扩展名引用，避免把 .pdf 误报
+                            # 成唯一缺失文件，也让用户能按源码中的名字核对。
+                            chosen = os.path.splitext(chosen)[0]
                     dependencies.append((chosen, command))
                     break
         for match in _TWO_ARG_IMPORT_RE.finditer(source):
