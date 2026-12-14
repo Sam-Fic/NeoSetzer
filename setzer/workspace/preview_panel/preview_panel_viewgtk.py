@@ -19,10 +19,11 @@
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Adw, Gtk, Pango
+from gi.repository import Adw, Gio, GLib, Gtk, Pango
 
 from setzer.app.color_manager import ColorManager
 from setzer.helpers import a11y
+from setzer.keyboard_shortcuts import shortcut_tooltips
 from setzer.popovers.popover_manager import PopoverManager
 
 # ngettext 在生产环境由启动脚本注入 builtins；这里取 builtins 上的那份，
@@ -31,6 +32,31 @@ import builtins as _builtins
 import gettext as _gettext
 _ngettext = getattr(_builtins, 'ngettext', _gettext.ngettext)
 import setzer.workspace.preview_panel.snippet_preview_view as snippet_preview_view
+
+
+class _PreviewToolbarLayout(Gtk.BoxLayout):
+    '''按实际分配宽度收敛预览页头，并断开侧栏宽度反馈环。
+
+    与 ShortcutsBar / StatusBar 同理：横向 min/nat 返回 0，工具栏不再把
+    整排按钮的宽度经 preview_panel → Adw.OverlaySplitView 反向写回侧栏。
+    收敛钩子必须位于 layout manager 的 do_allocate；设有 layout manager 的
+    Gtk.Box 不会执行 widget 自己的 do_size_allocate（gtk-pitfalls 3.3）。
+    '''
+
+    def __init__(self, view):
+        Gtk.BoxLayout.__init__(self)
+        # toolbar 是普通 Gtk.Box，不是 PreviewPanelView；不能把回调的
+        # widget 当成视图调用 reflow_for_width。
+        self.view = view
+
+    def do_measure(self, widget, orientation, for_size):
+        if orientation == Gtk.Orientation.HORIZONTAL:
+            return (0, 0, -1, -1)
+        return Gtk.BoxLayout.do_measure(self, widget, orientation, for_size)
+
+    def do_allocate(self, widget, width, height, baseline):
+        self.view.reflow_for_width(width)
+        Gtk.BoxLayout.do_allocate(self, widget, width, height, baseline)
 
 
 class PreviewPanelView(Gtk.Box):
@@ -55,11 +81,29 @@ class PreviewPanelView(Gtk.Box):
     # 卡片底边距：目标提示条滑入时由 set_target_bar_progress 收拢到 0。
     CARD_BOTTOM_MARGIN = 6
 
+    # 收起顺序：先隐藏瞬时状态与低频操作，再隐藏演示和页码总数。Diff 导航
+    # 放在演示之前；整组收起后，上一处/下一处/接受当前块仍可从 More 菜单
+    # 操作。返回按钮、窗口按钮、模式切换与页码输入框不参与收起。
+    _COLLAPSE_ORDER = (
+        'diff_refreshing_label', 'diff_count_label',
+        'detach_button', 'magnifier_toggle', 'area_select_toggle',
+        'diff_nav', 'presentation_button', 'paging_of_label',
+    )
+    # 判定余量覆盖按钮阴影、CSS 取整与 1px 渲染误差；放宽时额外要求一个
+    # 迟滞带，避免分栏宽度 ±1px 抖动让按钮反复进出 More 菜单。
+    _REFLOW_SAFETY_MARGIN = 4
+    _REFLOW_HYSTERESIS = 8
+    # .sidebar-toolbar 左右各 10px（--setzer-spacing-edge）。do_allocate
+    # 的宽度已扣除它；写给面板/分栏的 size request 是外宽，需要加回。
+    _TOOLBAR_HORIZONTAL_PADDING = 20
+    _ACTIONABLE_OVERFLOW = frozenset((
+        'magnifier_toggle', 'area_select_toggle', 'presentation_button',
+        'detach_button', 'diff_nav'))
+
     def __init__(self):
         Gtk.Box.__init__(self)
         self.set_orientation(Gtk.Orientation.VERTICAL)
-        # 宽度下限不写死像素：MainWindow 按本页与帮助页工具栏的最小宽度
-        # 统一设置（见 workspace_viewgtk._refresh_adaptive_widths）。
+        # 横向尺寸由实际分配决定，不把整排按钮的自然宽度反向写回分栏。
         self.add_css_class('preview')
         # 构建日志底部面板展开/露头时，缩放胶囊按此额外上移，避免被盖住。
         self._zoom_bottom_inset = 0
@@ -70,6 +114,27 @@ class PreviewPanelView(Gtk.Box):
         self.toolbar.add_css_class('sidebar-toolbar')
         self.toolbar.set_valign(Gtk.Align.START)
         self.toolbar.set_halign(Gtk.Align.FILL)
+        # 必须在添加子件前设置。窗口/分栏宽度变化经 do_allocate 触发收敛，
+        # 而不是依赖异步 resize 回调（拖动时会有明显延迟）。
+        toolbar_layout = _PreviewToolbarLayout(self)
+        # 替换 layout manager 会丢失 Gtk.Box 原先的 spacing；必须显式同步，
+        # 否则实际排列与收敛求和会使用两套间距。
+        toolbar_layout.set_spacing(self.toolbar.get_spacing())
+        self.toolbar.set_layout_manager(toolbar_layout)
+        self._reflow_enabled = True
+        self._last_reflow_width = None
+        self._last_content_width = 0
+        self._width_cache = {}
+        self._collapsed = set()
+        self._base_visible = {}
+        self._applying_visibility = False
+        self._reflow_pending = False
+        self._overflow_menu_pending = False
+        self._overflow_menu_dirty = False
+        self._menu_actions = {}
+        self._menu_action_sources = {}
+        self._menu_action_group = None
+        self._more_button_width = 0
 
         # 预览内容模式切换（整篇 PDF / TikZ 片段图 / Diff）：Adw.ToggleGroup
         # 分段控件（图标档）。三档纯图标、无文字，tooltip 兼作无障碍名。
@@ -308,6 +373,31 @@ class PreviewPanelView(Gtk.Box):
         self.diff_nav.append(self.diff_accept_button)
         self.diff_nav.set_visible(False)
         self._on_diff_accept_current = None
+        for widget in self._reflow_widgets():
+            self._base_visible[widget] = widget.get_visible()
+            widget.connect(
+                'notify::visible', self._on_external_visibility_changed)
+            if isinstance(widget, Gtk.Label):
+                widget.connect('notify::label', self._on_reflow_content_changed)
+            else:
+                widget.connect('notify::sensitive',
+                               self._on_button_state_changed)
+                if isinstance(widget, Gtk.ToggleButton):
+                    widget.connect('notify::active',
+                                   self._on_button_state_changed)
+        self.diff_nav_label.connect(
+            'notify::label',
+            lambda label, parameter: self._on_reflow_content_changed(
+                self.diff_nav))
+        self.page_spin.connect('notify::value', self._on_reflow_content_changed)
+        self.page_spin.connect('notify::visible',
+                               self._on_core_item_visibility_changed)
+        self.mode_switch.connect('notify::visible',
+                                 self._on_core_item_visibility_changed)
+        for button in (self.diff_nav_prev_button, self.diff_nav_next_button,
+                       self.diff_accept_button):
+            button.connect('notify::sensitive',
+                           self._on_button_state_changed)
         self.diff_accept_button.connect(
             'clicked', lambda button: self._on_diff_accept_current
             and self._on_diff_accept_current())
@@ -338,6 +428,19 @@ class PreviewPanelView(Gtk.Box):
         self.diff_badge.set_draw_func(self._draw_diff_badge)
         self.mode_switch_overlay.add_overlay(self.diff_badge)
         self.toolbar.append(self.mode_switch_overlay)
+
+        # 窄宽收纳入口：被收起的按钮/状态在这里仍可操作。默认在首次 reflow
+        # 确认没有溢出项后隐藏；位置在模式切换之后、主窗口窗口按钮之前。
+        self.more_button = Gtk.MenuButton()
+        self.more_button.set_icon_name('view-more-symbolic')
+        self.more_button.add_css_class('flat')
+        self.more_button.connect(
+            'notify::active', self._on_more_button_active_changed)
+        shortcut_tooltips.set_tooltip(self.more_button, _('More Options'))
+        a11y.label_widget(self.more_button, _('More Options'))
+        # 首次分配前保持可见，让 _refresh_width_cache 量到真实宽度；宽窗
+        # 的第一次 do_allocate 会在绘制前把它收起，不会闪一帧。
+        self.toolbar.append(self.more_button)
 
         # Diff 内部视图（全量 / 已接受态）与来源说明单独一行：侧栏常见宽度
         # 只有 400–600px，塞进顶部工具栏会把两个档位名压成 "F…"/"A…"，
@@ -451,6 +554,387 @@ class PreviewPanelView(Gtk.Box):
         self.target_bar_placeholder.set_hexpand(True)
         self.append(self.target_bar_placeholder)
 
+    # ------- 窄宽度连续收敛 -------
+
+    def set_reflow_enabled(self, enabled):
+        '''独立预览窗口使用原生 HeaderBar 布局，暂停面板内的宽度收敛。
+
+        搬迁前由 PdfPreviewWindow 关闭，并把仍被收纳的控件恢复为基础可见；
+        收回主窗口后重新开启。暂停期间不得再用旧的分配宽度计算可见性。'''
+        self._reflow_enabled = bool(enabled)
+        self._last_reflow_width = None
+        if not enabled:
+            # 独立窗口的 HeaderBar 有自己的宽度策略：恢复所有基础可见项，
+            # 不把侧栏窄宽状态（以及 More 按钮）带过去。
+            self._applying_visibility = True
+            try:
+                for widget in self._reflow_widgets():
+                    widget.set_visible(self._is_base_visible(widget))
+                self.more_button.set_visible(False)
+            finally:
+                self._applying_visibility = False
+            self._collapsed = set()
+            self._last_content_width = 0
+        else:
+            self.request_reflow()
+
+    def set_item_visible(self, widget, visible):
+        '''presenter 设置基础可见性的唯一入口（兼容无通知的重复隐藏）。'''
+        visible = bool(visible)
+        self._base_visible[widget] = visible
+        if widget in self._reflow_widgets():
+            shown = visible and (
+                not self._reflow_enabled or widget not in self._collapsed)
+        else:
+            shown = visible
+        if widget.get_visible() != shown:
+            self._applying_visibility = True
+            try:
+                widget.set_visible(shown)
+            finally:
+                self._applying_visibility = False
+        self._last_reflow_width = None
+        if widget in self._actionable_widgets():
+            self._schedule_overflow_menu_refresh()
+        # 立即在当前宽度重算：重新显示一个刚恢复基础可见性的按钮时，不能
+        # 一直等到下一次窗口 resize 才决定它是否应进入 overflow。
+        if self._reflow_enabled and self._last_content_width > 1:
+            self.reflow_for_width(self._last_content_width)
+        else:
+            self.request_reflow()
+
+    def _on_external_visibility_changed(self, widget, parameter):
+        '''区分 presenter 的基础可见性变化与本视图的收敛隐藏。
+
+        presenter 仍沿用既有 set_visible() 调用，不要求逐个改成新 API。
+        非收敛期间的 visible 通知视为基础状态；收敛期间由 _apply_collapsed
+        发出的通知只是同一结果的回声，不能把 _base_visible 改成 False。'''
+        if not self._applying_visibility:
+            self._base_visible[widget] = bool(widget.get_visible())
+            self._last_reflow_width = None
+            self.request_reflow()
+
+    def _is_base_visible(self, widget):
+        return self._base_visible.get(widget, True)
+
+    def _on_reflow_content_changed(self, widget, parameter=None):
+        # 隐藏控件 measure()=0：不可见时保留最后有效宽度，供恢复判定使用。
+        if widget.get_visible():
+            self._width_cache.pop(widget, None)
+        self._last_reflow_width = None
+        self.request_reflow()
+
+    def _on_core_item_visibility_changed(self, widget, parameter):
+        '''页码输入框/模式切换不参与收起，但会改变核心宽度。'''
+        self._last_reflow_width = None
+        self.request_reflow()
+        if self._reflow_enabled:
+            GLib.idle_add(self._notify_core_width_changed)
+
+    def _notify_core_width_changed(self):
+        '''通知主窗口重算 inline 侧栏下限与三栏折叠阈值。'''
+        window = self.get_root()
+        refresh = getattr(window, '_schedule_adaptive_widths', None)
+        if callable(refresh):
+            refresh()
+        return False
+
+    def _on_button_state_changed(self, widget, parameter):
+        # 已打开的菜单不能换模型，但 action 的 enabled/state 可以就地更新；
+        # 模型结构（哪些项出现）等菜单关闭后再重建。
+        for name, source in self._menu_action_sources.items():
+            if source is not widget:
+                continue
+            action = self._menu_actions.get(name)
+            if action is None:
+                continue
+            action.set_enabled(widget.get_sensitive())
+            if isinstance(widget, Gtk.ToggleButton):
+                action.set_state(
+                    GLib.Variant.new_boolean(widget.get_active()))
+        self._schedule_overflow_menu_refresh()
+
+    def request_reflow(self):
+        '''文本、计数或模式变化后补算；这些变化不改变工具栏的分配宽度。'''
+        if self._reflow_pending or not self._reflow_enabled:
+            return
+        self._reflow_pending = True
+        GLib.idle_add(self._reflow_after_change)
+
+    def _reflow_after_change(self):
+        self._reflow_pending = False
+        if not self._reflow_enabled:
+            return False
+        self._last_reflow_width = None
+        width = self._last_content_width
+        if width <= 1:
+            outer_width = self.toolbar.get_width()
+            width = max(1, outer_width - self._TOOLBAR_HORIZONTAL_PADDING)
+        if width > 1:
+            self.reflow_for_width(width)
+        return False
+
+    @staticmethod
+    def _measure_natural(widget):
+        minimum, natural, _baseline_min, _baseline_nat = widget.measure(
+            Gtk.Orientation.HORIZONTAL, -1)
+        return max(minimum, natural)
+
+    def _refresh_width_cache(self):
+        '''隐藏控件 measure() 返回 0，必须缓存其最后可见宽度。'''
+        for widget in self._reflow_widgets():
+            if widget.get_visible():
+                self._width_cache[widget] = self._measure_natural(widget)
+        if self.more_button.get_visible():
+            self._more_button_width = self._measure_natural(self.more_button)
+
+    def _reflow_widgets(self):
+        return tuple(getattr(self, name) for name in self._COLLAPSE_ORDER)
+
+    def _toolbar_children(self):
+        children = []
+        child = self.toolbar.get_first_child()
+        while child is not None:
+            children.append(child)
+            child = child.get_next_sibling()
+        return children
+
+    def _toolbar_spacing_total(self, visible_count):
+        if visible_count <= 1:
+            return 0
+        spacing = self.toolbar.get_spacing()
+        return spacing * (visible_count - 1)
+
+    def _required_width(self, collapsed):
+        '''候选可见子件按完整自然宽度排列所需的内容宽度。
+
+        与 layout manager 的 do_allocate 宽度同口径（已扣除 CSS padding）。
+        stale_label 是 hexpand 弹簧，空文本时宽 0、有文本时允许省略，但它
+        仍是 Box 的一个子件并占据两侧 spacing，因此计入数量、宽度记 0。'''
+        total = 0
+        visible_count = 0
+        for child in self._toolbar_children():
+            if child is self.more_button:
+                continue
+            if child in collapsed:
+                continue
+            if child in self._reflow_widgets() and not self._is_base_visible(child):
+                continue
+            if not child.get_visible() and child not in collapsed:
+                # 候选恢复项当前虽不可见，仍按缓存宽度判断恢复后能否放下；
+                # 非收敛子件（如尚未显示的返回按钮）不做候选恢复。
+                if child not in self._reflow_widgets():
+                    continue
+            if child is self.stale_label:
+                if not child.get_visible():
+                    continue
+                width = 0
+            else:
+                width = self._width_cache.get(child)
+                if width is None:
+                    width = self._measure_natural(child)
+                if width <= 0 and child in self._reflow_widgets():
+                    # 启动早期不可见控件量到 0，不能据此误判“放得下”。
+                    width = 34 if isinstance(child, Gtk.Button) else 0
+            total += width
+            visible_count += 1
+        if self._has_actionable_overflow(collapsed):
+            total += self._more_button_width or self._measure_natural(
+                self.more_button)
+            visible_count += 1
+        return total + self._toolbar_spacing_total(visible_count)
+
+    def _actionable_widgets(self):
+        return tuple(getattr(self, name) for name in self._ACTIONABLE_OVERFLOW)
+
+    def _has_actionable_overflow(self, collapsed):
+        return any(widget in collapsed and self._is_base_visible(widget)
+                   for widget in self._actionable_widgets())
+
+    def _compute_collapsed(self, allocated_width):
+        if allocated_width <= 1 or not self._reflow_enabled:
+            return set(self._collapsed)
+        budget = allocated_width - self._REFLOW_SAFETY_MARGIN
+        collapsed = set(self._collapsed)
+
+        # 先尝试放回：按收起顺序的逆序恢复，并要求迟滞带。以当前集合为
+        # 起点，阈值附近的 ±1px 分配抖动不会造成来回翻转。
+        for name in reversed(self._COLLAPSE_ORDER):
+            widget = getattr(self, name)
+            if widget not in collapsed or not self._is_base_visible(widget):
+                continue
+            candidate = collapsed - {widget}
+            if self._required_width(candidate) + self._REFLOW_HYSTERESIS <= budget:
+                collapsed = candidate
+            else:
+                break
+
+        # 再按优先级收起，直到所有保留项完整放得下。
+        for name in self._COLLAPSE_ORDER:
+            if self._required_width(collapsed) <= budget:
+                break
+            widget = getattr(self, name)
+            if self._is_base_visible(widget):
+                collapsed.add(widget)
+        return collapsed
+
+    def _apply_collapsed(self, collapsed):
+        changed = collapsed != self._collapsed
+        self._applying_visibility = True
+        try:
+            for widget in self._reflow_widgets():
+                visible = self._is_base_visible(widget) and widget not in collapsed
+                if widget.get_visible() != visible:
+                    widget.set_visible(visible)
+            self.more_button.set_visible(
+                self._has_actionable_overflow(collapsed))
+        finally:
+            self._applying_visibility = False
+        self._collapsed = set(collapsed)
+        if changed:
+            self._schedule_overflow_menu_refresh()
+
+    def reflow_for_width(self, content_width):
+        '''按 layout manager 给出的内容宽度在分配前同步收敛。'''
+        if not self._reflow_enabled or content_width <= 1:
+            return
+        if content_width == self._last_reflow_width:
+            return
+        self._last_reflow_width = content_width
+        self._last_content_width = content_width
+        collapsed = set(self._collapsed)
+        for _pass in range(len(self._COLLAPSE_ORDER) + 1):
+            self._refresh_width_cache()
+            collapsed = self._compute_collapsed(content_width)
+            if collapsed == self._collapsed:
+                break
+            self._apply_collapsed(collapsed)
+        # 即使集合没变，也要重新应用基础可见性：presenter 可能刚刚直接
+        # show 过某个本应收起的按钮。
+        self._apply_collapsed(collapsed)
+
+    def _on_more_button_active_changed(self, button, parameter):
+        if not button.get_active() and self._overflow_menu_dirty:
+            self._schedule_overflow_menu_refresh()
+
+    def _schedule_overflow_menu_refresh(self):
+        self._overflow_menu_dirty = True
+        if self._overflow_menu_pending:
+            return
+        # Gtk.MenuButton 的 popover 正在使用模型时调用 set_menu_model 会
+        # 拆掉 popover，按钮可能停在按下态（gtk-pitfalls 1.5）。等关闭后
+        # 由 notify::active 再调度。
+        if self.more_button.get_active():
+            return
+        self._overflow_menu_pending = True
+        GLib.idle_add(self._refresh_overflow_menu)
+
+    def _refresh_overflow_menu(self):
+        self._overflow_menu_pending = False
+        if self.more_button.get_active():
+            return False
+        # 菜单只承载可操作项；纯状态标签收起后不生成不可点击的菜单项。
+        model = Gio.Menu()
+        for name in self._COLLAPSE_ORDER:
+            widget = getattr(self, name)
+            if widget not in self._collapsed or not self._is_base_visible(widget):
+                continue
+            if name in ('paging_of_label', 'diff_refreshing_label',
+                        'diff_count_label'):
+                continue
+            if name == 'diff_nav':
+                submenu = Gio.Menu()
+                for action_name, label, source in (
+                        ('previous', _('Previous Change'), self.diff_nav_prev_button),
+                        ('next', _('Next Change'), self.diff_nav_next_button),
+                        ('accept', _('Accept This Change (Stop Marking It)'),
+                         self.diff_accept_button)):
+                    action = self._ensure_button_action(
+                        'diff-' + action_name, source)
+                    item = Gio.MenuItem.new(
+                        label, 'preview-panel.diff-' + action_name)
+                    item.set_attribute_value(
+                        'hidden-when', GLib.Variant('s', 'action-disabled'))
+                    action.set_enabled(source.get_sensitive())
+                    submenu.append_item(item)
+                model.append_submenu(
+                    _('Review Changes Since the Baseline'), submenu)
+                continue
+            item = self._create_overflow_item(name, widget)
+            if item is not None:
+                model.append_item(item)
+        self.more_button.set_menu_model(model)
+        self._overflow_menu_dirty = False
+        return False
+
+    def _create_overflow_item(self, name, widget):
+        '''为收起的按钮建立等价菜单项，点击仍走原按钮的控制器。'''
+        labels = {
+            'magnifier_toggle':
+                _('Magnifier: hold left mouse button on the PDF to zoom'),
+            'area_select_toggle': _('Select an Area for AI Annotation'),
+            'detach_button': _('Detach Preview to Separate Window'),
+        }
+        action_names = {
+            'magnifier_toggle': 'magnifier',
+            'area_select_toggle': 'area-select',
+            'detach_button': 'detach',
+        }
+        if name == 'presentation_button':
+            # 演示动作已有全局快捷键、命令面板和独立窗口 action 接线，
+            # 菜单直接复用，避免再复制一份路由。
+            label = (_('Exit Fullscreen PDF Preview') if widget.get_active()
+                     else _('Fullscreen PDF Preview'))
+            item = Gio.MenuItem.new(label, 'win.toggle-preview-presentation')
+        elif name in labels:
+            action_name = action_names[name]
+            action = self._ensure_button_action(action_name, widget)
+            action.set_enabled(widget.get_sensitive())
+            item = Gio.MenuItem.new(
+                labels[name], 'preview-panel.' + action_name)
+        else:
+            return None
+        item.set_attribute_value(
+            'hidden-when', GLib.Variant('s', 'action-disabled'))
+        return item
+
+    def _ensure_button_action(self, name, widget):
+        '''把原按钮的 clicked/toggled 暴露为 preview-panel.* 菜单动作。'''
+        action = self._menu_actions.get(name)
+        if action is not None:
+            return action
+        if isinstance(widget, Gtk.ToggleButton):
+            action = Gio.SimpleAction.new_stateful(
+                name, None, GLib.Variant.new_boolean(widget.get_active()))
+        else:
+            action = Gio.SimpleAction.new(name, None)
+
+        def activate(action, parameter, source=widget):
+            if isinstance(source, Gtk.ToggleButton):
+                source.set_active(not source.get_active())
+            else:
+                source.emit('clicked')
+
+        action.connect('activate', activate)
+        if self._menu_action_group is None:
+            self._menu_action_group = Gio.SimpleActionGroup()
+            # 挂在面板而不是 toolbar：工具栏的直接子件会在独立窗口中搬迁，
+            # action group 留在面板上，两个顶层窗口都能沿祖先链解析。
+            self.insert_action_group('preview-panel', self._menu_action_group)
+        self._menu_action_group.add_action(action)
+        self._menu_actions[name] = action
+        self._menu_action_sources[name] = widget
+        return action
+
+    def core_minimum_width(self):
+        '''返回窄宽布局必须保留的核心内容宽度（不含 CSS padding）。
+
+        主窗口把它作为侧栏宽度请求；Gtk.Widget 的 measure 会把自身 CSS
+        padding 加回，因此这里与 do_allocate 一样只算子件排列区。
+        可收起项按「全部收进 More 菜单」计算，避免当前模式和计数让阈值跳动。'''
+        return (self._required_width(set(self._reflow_widgets()))
+                + self._TOOLBAR_HORIZONTAL_PADDING)
+
     @staticmethod
     def _on_stale_label_changed(label, parameter=None):
         '''失败提示被省略时，tooltip 仍提供完整句子。'''
@@ -558,7 +1042,7 @@ class PreviewPanelView(Gtk.Box):
                 _('{base} — new changes').format(base=base) if unread else base)
 
     def set_diff_refreshing(self, refreshing):
-        self.diff_refreshing_label.set_visible(bool(refreshing))
+        self.set_item_visible(self.diff_refreshing_label, refreshing)
 
     def set_diff_source_hint(self, text):
         '''Diff 视图第二行的一行来源说明（None/空串 = 隐藏）。
@@ -605,16 +1089,16 @@ class PreviewPanelView(Gtk.Box):
         """
         if not count:
             self.diff_count_label.set_text('')
-            self.diff_count_label.set_visible(False)
+            self.set_item_visible(self.diff_count_label, False)
             return
         self.diff_count_label.set_text(
             _ngettext('{} change', '{} changes', count).format(count))
-        self.diff_count_label.set_visible(True)
+        self.set_item_visible(self.diff_count_label, True)
 
     def set_diff_nav_visible(self, visible):
         '''导航器跟着 diff 档走：只有正看着 diff PDF 且确有改动时才给
         （否则一排 0/0 的死按钮只是占位）。'''
-        self.diff_nav.set_visible(visible)
+        self.set_item_visible(self.diff_nav, visible)
 
     def set_diff_nav_state(self, index, total):
         '''index 0-based、total 为改动处数：更新 "2/9" 与两端禁用。

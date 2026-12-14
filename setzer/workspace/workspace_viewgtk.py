@@ -1096,10 +1096,16 @@ class MainWindow(Adw.ApplicationWindow):
         self._request_min_width(self.sidebar, left_width)
         preview_in_panel = (self.preview_panel.get_parent()
                             is self.preview_sidebar_overlay)
-        preview_width = (self._measure_toolbar_width(self.preview_panel.toolbar)
+        preview_width = (self.preview_panel.core_minimum_width()
                          if preview_in_panel else 0)
         if preview_in_panel:
-            self._request_min_width(self.preview_panel, preview_width)
+            # 折叠为全宽抽屉时窗口本身可能比工具栏自然宽度窄：不能给面板
+            # 写最小宽度把抽屉顶出屏幕。横向收敛器会按实际宽度收起按钮。
+            if self.preview_split.get_collapsed():
+                if self.preview_panel.get_size_request()[0] != -1:
+                    self.preview_panel.set_size_request(-1, -1)
+            else:
+                self._request_min_width(self.preview_panel, preview_width)
         else:
             # 预览弹出独立窗口：面板不在主窗口里，独立窗口有自身默认尺寸，
             # 不继承主窗口侧栏的下限。
@@ -1167,19 +1173,18 @@ class MainWindow(Adw.ApplicationWindow):
     def _measure_panel_threshold_width(self, preview_width):
         '''右栏在「三栏平铺」判定中要预留的最小宽度（与折叠状态无关）。
 
-        返回按钮与窗口控制按钮随 collapsed / show-sidebar 显隐；若阈值
-        直接取当前 measure 结果，折叠边界会随按钮显隐变化而在两档之间
-        来回抖动。这里把当前不可见的选项按自身最小宽度补进去，使折叠与
-        展开两种状态算出同一个值（代价是约一个返回按钮的保守量）。
+        core_minimum_width 只包含当前可见的窗口按钮；返回按钮与窗口按钮随
+        collapsed / show-sidebar 显隐。两者隐藏时都按自身宽度补入，使折叠、
+        展开以及预览开关各状态算出同一个值，避免 breakpoint 边界抖动。
         '''
-        back_width = self._measure_toolbar_width(self.preview_back_button)
-        controls_width = self._measure_toolbar_width(
-            self.preview_window_controls)
-        if self.preview_panel.get_parent() is self.preview_sidebar_overlay:
-            if not self.preview_back_button.get_visible():
-                preview_width += back_width
-            if not self.preview_window_controls.get_visible():
-                preview_width += controls_width
+        if self.preview_panel.get_parent() is not self.preview_sidebar_overlay:
+            return preview_width
+        if not self.preview_back_button.get_visible():
+            preview_width += self._measure_hidden_control_width(
+                self.preview_back_button)
+        if not self.preview_window_controls.get_visible():
+            preview_width += self._measure_hidden_control_width(
+                self.preview_window_controls)
         return preview_width
 
     @staticmethod
@@ -1187,6 +1192,21 @@ class MainWindow(Adw.ApplicationWindow):
         result = toolbar.measure(Gtk.Orientation.HORIZONTAL, -1)
         minimum = result[0]
         return minimum if minimum > 0 else 0
+
+    @staticmethod
+    def _measure_hidden_control_width(widget):
+        '''measure() 对不可见控件返回 0；临时显示以取得当前主题的真实宽度。
+
+        这里只在 idle 宽度测量中同步切换并恢复 visible，不经过绘制，也不
+        触发窗口按钮归属变化（监听的是 empty/root/show-sidebar，而不是
+        visible）。不要用固定 108/34 代替：字体、缩放与 WM 布局都会改变它。'''
+        was_visible = widget.get_visible()
+        if not was_visible:
+            widget.set_visible(True)
+        width = MainWindow._measure_toolbar_width(widget)
+        if not was_visible:
+            widget.set_visible(False)
+        return width
 
     @staticmethod
     def _request_min_width(widget, width):

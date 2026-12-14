@@ -25,6 +25,18 @@ from setzer.keyboard_shortcuts import shortcut_tooltips
 from gi.repository import GLib, Gtk
 
 
+def _set_tool_item_visible(view, widget, visible):
+    '''更新基础可见性；窄宽收纳中的按钮由视图决定是否真正显示。
+
+    独立加载 presenter 方法的测试桩可能只有普通 Mock 控件，因此保留
+    set_visible 回退，且不要求宿主一定是完整的 PreviewPanelView。'''
+    setter = getattr(view, 'set_item_visible', None)
+    if callable(setter):
+        setter(widget, visible)
+    else:
+        widget.set_visible(bool(visible))
+
+
 class PreviewPanelPresenter(object):
 
     def __init__(self, workspace):
@@ -175,10 +187,14 @@ class PreviewPanelPresenter(object):
     def on_root_state_change(self, workspace, root_state):
         self.set_preview_document()
 
+    def _set_tool_item_visible(self, widget, visible):
+        _set_tool_item_visible(self.view, widget, visible)
+
     def on_preview_pop_state_changed(self, workspace, popped_out):
         # 弹出后 preview_panel 搬进独立窗口，detach 按钮在那里无意义（收回走窗口 X）；
         # 收回后恢复可见。update_buttons 也会顺带刷新按钮敏感状态。
-        self.view.detach_button.set_visible(
+        self._set_tool_item_visible(
+            self.view.detach_button,
             not popped_out and not self._is_presentation_active())
         self.update_buttons()
 
@@ -349,7 +365,7 @@ class PreviewPanelPresenter(object):
         button = self.view.area_select_toggle
         ai_enabled = is_ai_agent_enabled(self.workspace.settings)
         # AI 总开关关闭时入口直接消失，与其它 AI 批注入口一致。
-        button.set_visible(not hide_for_mode and ai_enabled)
+        self._set_tool_item_visible(button, not hide_for_mode and ai_enabled)
         # 激活后仍须可点击取消，不能把按下态按钮本身设为 insensitive。
         button.set_sensitive(available)
         active = bool(getattr(doc_preview, 'area_select_mode', False))
@@ -1374,29 +1390,38 @@ class PreviewPanelPresenter(object):
         return False
 
     def update_label(self):
+        # 兼容只提供普通 label mock 的单方法测试桩：完整视图会把可见性
+        # 区分为“基础显示”和“窄宽临时收纳”。
+        def set_paging_visible(visible):
+            setter = getattr(self.view, 'set_item_visible', None)
+            if callable(setter):
+                setter(self.view.paging_of_label, visible)
+            else:
+                self.view.paging_of_label.set_visible(bool(visible))
+
         if self.mode == 'snippet':
             # 片段模式没有页码；编译状态与失败原因显示在片段视图自身的
             # 状态层（叠在图上，窄侧栏也看得见），工具栏不再占位。
             self.view.page_spin.set_visible(False)
-            self.view.paging_of_label.set_visible(False)
+            set_paging_visible(False)
             self.view.stale_label.set_text('')
             return
         if self.document == None:
             self.view.page_spin.set_visible(False)
-            self.view.paging_of_label.set_visible(False)
+            set_paging_visible(False)
             self.view.stale_label.set_text('')
         else:
             preview = getattr(self.document, 'preview', None)
             if preview is None:
                 # 工具链未挂接：与「无文档」同样显示占位。
                 self.view.page_spin.set_visible(False)
-                self.view.paging_of_label.set_visible(False)
+                set_paging_visible(False)
                 self.view.stale_label.set_text('')
                 return
             if getattr(preview, 'is_typst_preview', False):
                 # Web 预览自带页码（页面内），面板不再重复显示。
                 self.view.page_spin.set_visible(False)
-                self.view.paging_of_label.set_visible(False)
+                set_paging_visible(False)
                 self.view.stale_label.set_text('')
                 return
             # diff 视图里"构建失败—显示上一版 PDF"说的是正式 PDF，与眼前
@@ -1407,7 +1432,7 @@ class PreviewPanelPresenter(object):
             else:
                 self.view.stale_label.set_text('')
             self.view.page_spin.set_visible(True)
-            self.view.paging_of_label.set_visible(True)
+            set_paging_visible(True)
             if preview.poppler_document != None:
                 total = preview.poppler_document.get_n_pages()
                 if preview.layout != None:
@@ -1467,13 +1492,14 @@ class PreviewPanelPresenter(object):
             for widget in (self.view.magnifier_toggle, self.view.area_select_toggle,
                            self.view.zoom_out_button,
                            self.view.fit_width_button, self.view.zoom_level_button,
-                           self.view.zoom_in_button, self.view.page_spin,
-                           self.view.paging_of_label):
+                           self.view.zoom_in_button, self.view.page_spin):
                 widget.set_visible(False)
+            self._set_tool_item_visible(self.view.paging_of_label, False)
             self.view.stale_label.set_text('')
-            self.view.detach_button.set_visible(
+            self._set_tool_item_visible(
+                self.view.detach_button,
                 not self.workspace.is_preview_popped_out() and not presenting)
-            self.view.presentation_button.set_visible(False)
+            self._set_tool_item_visible(self.view.presentation_button, False)
             self.view.presentation_button.set_sensitive(False)
             self._sync_presentation_state(presenting)
             return
@@ -1483,14 +1509,16 @@ class PreviewPanelPresenter(object):
         #   - magnifier：点击语义在 diff 视图已让给"审阅这一处"；
         #   - detach：为逐处审阅把整块预览弹到别的屏不是当下任务。
         hide_for_mode = snippet_mode or diff_mode
-        self.view.magnifier_toggle.set_visible(not hide_for_mode)
+        self._set_tool_item_visible(
+            self.view.magnifier_toggle, not hide_for_mode)
         self._sync_area_tool(doc_preview, has_pdf, hide_for_mode)
         self.view.zoom_out_button.set_visible(True)
         self.view.fit_width_button.set_visible(not snippet_mode)
         self.view.zoom_level_button.set_visible(not snippet_mode)
         self.view.zoom_in_button.set_visible(True)
         # 弹出状态下隐藏 detach 按钮（preview_panel 已在独立窗口内，收回走窗口 X）。
-        self.view.detach_button.set_visible(
+        self._set_tool_item_visible(
+            self.view.detach_button,
             not self.workspace.is_preview_popped_out()
             and not diff_mode and not presenting)
         # 演示只对整篇 PDF 有意义（diff 也是整篇 PDF）；片段档不提供入口。
@@ -1498,7 +1526,8 @@ class PreviewPanelPresenter(object):
         # poppler_document 是否已加载（构建刚完成时两者可能差一拍）。
         presentable = (has_pdf or
                        getattr(doc_preview, 'pdf_filename', None) is not None)
-        self.view.presentation_button.set_visible(not snippet_mode or presenting)
+        self._set_tool_item_visible(
+            self.view.presentation_button, not snippet_mode or presenting)
         self.view.presentation_button.set_sensitive(presentable or presenting)
         self._sync_diff_navigator()
 
@@ -1571,8 +1600,8 @@ class PreviewPanelPresenter(object):
         # 主窗口演示中只剩 PDF：切到片段/Diff 的档位没有意义。
         # detach 也不能与演示并存；独立窗口里它本就因 popped_out 隐藏。
         self.view.mode_switch.set_visible(not main_presenting)
-        self.view.detach_button.set_visible(
-            self.view.detach_button.get_visible() and not main_presenting)
+        if main_presenting:
+            self._set_tool_item_visible(self.view.detach_button, False)
 
     def update_zoom_level(self):
         doc_preview = getattr(self.document, 'preview', None) if self.document != None else None

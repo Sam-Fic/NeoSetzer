@@ -610,7 +610,7 @@ class ToggleViewGuardTest(unittest.TestCase):
         不再随档位显隐。'''
         source = (ROOT / PRESENTER).read_text(encoding='utf-8')
         self.assertIn('hide_for_mode = snippet_mode or diff_mode', source)
-        self.assertIn('self.view.magnifier_toggle.set_visible(not hide_for_mode)',
+        self.assertIn('self._set_tool_item_visible(\n            self.view.magnifier_toggle, not hide_for_mode)',
                       source)
         self.assertIn('and not diff_mode', source)
 

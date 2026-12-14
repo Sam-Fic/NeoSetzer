@@ -252,6 +252,12 @@ class PdfPreviewWindow(Adw.Window):
         if toolbar is None or not hasattr(toolbar, 'get_first_child'):
             return False
 
+        # HeaderBar 的左右两组有自己的宽度分配，不运行侧栏的连续收敛；
+        # 先恢复被收纳控件，避免把临时隐藏状态和 More 按钮搬进新窗口。
+        set_reflow_enabled = getattr(panel, 'set_reflow_enabled', None)
+        if callable(set_reflow_enabled):
+            set_reflow_enabled(False)
+
         self._toolbar = toolbar
         self._toolbar_children = self._collect_toolbar_children(toolbar)
         self._main_window_controls = set(self._main_window_toolbar_controls())
@@ -354,6 +360,9 @@ class PdfPreviewWindow(Adw.Window):
             if self._stale_label_max_chars is not None:
                 self._stale_label.set_max_width_chars(
                     self._stale_label_max_chars)
+        set_reflow_enabled = getattr(panel, 'set_reflow_enabled', None)
+        if callable(set_reflow_enabled):
+            set_reflow_enabled(True)
         self._stale_label = None
         self._toolbar = None
         self._toolbar_children = []
