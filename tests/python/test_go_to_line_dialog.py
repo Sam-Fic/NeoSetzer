@@ -69,6 +69,7 @@ class _FakeEntry:
         self.selected_region = None
         self.placeholder = None
         self.input_purpose = None
+        self.css_classes = set()
         _FakeEntry.instances.append(self)
 
     def connect(self, signal_name, handler):
@@ -84,11 +85,24 @@ class _FakeEntry:
     def set_placeholder_text(self, text):
         self.placeholder = text
 
+    def set_hexpand(self, hexpand):
+        self.hexpand = hexpand
+
     def set_text(self, text):
         self.text = text
+        # Gtk.Editable emits 'changed' after the text is replaced.  Emitting it
+        # here makes validation behave like the real widget in tests.
+        if 'changed' in self.handlers:
+            self.emit('changed')
 
     def get_text(self):
         return self.text
+
+    def add_css_class(self, name):
+        self.css_classes.add(name)
+
+    def remove_css_class(self, name):
+        self.css_classes.discard(name)
 
     def get_position(self):
         return self.position
@@ -104,6 +118,41 @@ class _FakeEntry:
         self.text = self.text[:position] + text + self.text[position:]
         self.position = position + len(text)
         return True
+
+
+class _FakeLabel:
+    def __init__(self):
+        self.text = ''
+        self.visible = True
+        self.css_classes = set()
+
+    def set_xalign(self, xalign):
+        self.xalign = xalign
+
+    def set_wrap(self, wrap):
+        self.wrap = wrap
+
+    def add_css_class(self, name):
+        self.css_classes.add(name)
+
+    def set_text(self, text):
+        self.text = text
+
+    def set_visible(self, visible):
+        self.visible = visible
+
+
+class _FakeBox:
+    def __init__(self, orientation=None, spacing=None):
+        self.orientation = orientation
+        self.spacing = spacing
+        self.children = []
+
+    def set_hexpand(self, hexpand):
+        self.hexpand = hexpand
+
+    def append(self, child):
+        self.children.append(child)
 
 
 class _FakeButton:
@@ -143,6 +192,7 @@ class _FakeAlertDialog:
         self.handlers = {}
         self.closed = False
         self.response_log = []
+        self.response_enabled = {}
         _FakeAlertDialog.instances.append(self)
 
     def add_response(self, response_id, label):
@@ -151,6 +201,12 @@ class _FakeAlertDialog:
 
     def set_response_appearance(self, response_id, appearance):
         self.appearances[response_id] = appearance
+
+    def set_response_enabled(self, response_id, enabled):
+        self.response_enabled[response_id] = enabled
+
+    def get_response_enabled(self, response_id):
+        return self.response_enabled.get(response_id, True)
 
     def set_default_response(self, response_id):
         self.default_response = response_id
@@ -202,6 +258,9 @@ class _Adw:
 class _Gtk:
     InputPurpose = _InputPurpose
     Entry = _FakeEntry
+    Label = _FakeLabel
+    Box = _FakeBox
+    Orientation = type('Orientation', (), {'VERTICAL': 'vertical'})
 
 
 # --- AST 装载与名字解析契约 -------------------------------------------------
@@ -298,7 +357,8 @@ class GoToLineDialogTest(unittest.TestCase):
         self.dialog = _GO_TO_LINE_DIALOG(object())
         self.dialog.run(100, self.jumps.append, current_line=7)
         self.view = _FakeAlertDialog.instances[-1]
-        self.entry = self.view.extra_child
+        self.entry = self.view.extra_child.children[0]
+        self.error_label = self.view.extra_child.children[1]
 
     def test_dialog_is_wired_with_cancel_and_suggested_go(self):
         self.assertEqual(self.view.heading, 'Go to Line')
@@ -310,6 +370,7 @@ class GoToLineDialogTest(unittest.TestCase):
         self.assertEqual(self.view.close_response, 'cancel')
         self.assertEqual(self.entry.input_purpose, 'digits')
         self.assertEqual(self.entry.placeholder, 'Line number')
+        self.assertTrue(self.view.get_response_enabled('go'))
 
     def test_current_line_is_prefilled_and_selected(self):
         # 预选中全部文本：直接打字换行号，直接回车跳当前行。
@@ -321,10 +382,12 @@ class GoToLineDialogTest(unittest.TestCase):
         _FakeAlertDialog.instances.clear()
         dialog = _GO_TO_LINE_DIALOG(object())
         dialog.run(100, self.jumps.append)
-        entry = _FakeAlertDialog.instances[-1].extra_child
+        view = _FakeAlertDialog.instances[-1]
+        entry = view.extra_child.children[0]
 
         self.assertEqual(entry.text, '')
         self.assertNotIn('realize', entry.handlers)
+        self.assertFalse(view.get_response_enabled('go'))
 
     def test_enter_jumps_and_closes(self):
         # 真机踩过两个坑：self.view.response() 不存在（AttributeError）；
@@ -350,6 +413,14 @@ class GoToLineDialogTest(unittest.TestCase):
                 self.view.emit('response', 'go')
 
                 self.assertEqual(self.jumps, [])
+                self.assertFalse(self.view.get_response_enabled('go'))
+                if text:
+                    self.assertTrue(self.error_label.visible)
+                    self.assertEqual(
+                        self.error_label.text,
+                        'Enter a line number between 1 and 100')
+                else:
+                    self.assertFalse(self.error_label.visible)
 
     def test_cancel_does_not_jump(self):
         self.entry.set_text('42')
