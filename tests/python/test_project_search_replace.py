@@ -1,15 +1,166 @@
 #!/usr/bin/env python3
 # coding: utf-8
 
+import ast
 import os
 import tempfile
 import unittest
+from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 from setzer.project.search_replace import (
     ProjectSearchReplace,
+    ReplacementApplyResult,
+    ReplacementFailure,
     MAX_SOURCE_BYTES,
 )
+
+
+def load_dialog_method(method_name, namespace):
+    source = (Path(__file__).resolve().parents[2]
+              / 'setzer/dialogs/project_search_replace.py')
+    tree = ast.parse(source.read_text(encoding='utf-8'))
+    cls = next(node for node in tree.body
+               if isinstance(node, ast.ClassDef)
+               and node.name == 'ProjectSearchReplaceDialog')
+    fn = next(node for node in cls.body
+              if isinstance(node, ast.FunctionDef)
+              and node.name == method_name)
+    exec(compile(ast.Module(body=[fn], type_ignores=[]),
+                 str(source), 'exec'), namespace)
+    return namespace[method_name]
+
+
+class ProjectSearchReplaceDialogTest(unittest.TestCase):
+
+    def setUp(self):
+        self.ns = {'Adw': mock.Mock(), 'os': os, '_': lambda text: text}
+        self.dialog = SimpleNamespace(
+            _undo_plan=None,
+            _undo_filenames=(),
+            _plan_is_current=lambda: True,
+            _skipped_files=(),
+            preview_buffer=mock.Mock(),
+            apply_button=mock.Mock(),
+            _invalidate_plan=mock.Mock(),
+            _show_toast=mock.Mock(),
+            _reload_open_unchanged_documents=mock.Mock(),
+            _on_undo_clicked=mock.Mock(),
+            _on_confirmation=mock.Mock(),
+            workspace=SimpleNamespace(open_documents=()),
+            main_window=SimpleNamespace(toast_overlay=mock.Mock()),
+            dialog=mock.Mock(),
+            toast_overlay=mock.Mock())
+        self.dialog.dialog.get_mapped.return_value = True
+
+    def test_partial_apply_accumulates_undo_targets(self):
+        record = load_dialog_method(
+            '_record_applied_for_undo', self.ns)
+        first_plan = mock.Mock()
+        retry_plan = mock.Mock()
+
+        self.assertEqual(
+            record(self.dialog, first_plan, ('a.tex',)),
+            (first_plan, ('a.tex',)))
+        self.assertEqual(
+            record(self.dialog, retry_plan, ('b.tex',)),
+            (first_plan, ('a.tex', 'b.tex')))
+        # 重试全部失败时仍保留此前已改文件，界面才能继续提供撤销。
+        self.assertEqual(
+            record(self.dialog, retry_plan, ()),
+            (first_plan, ('a.tex', 'b.tex')))
+
+    def test_undo_restores_files_and_reloads_unchanged_documents(self):
+        undo = load_dialog_method('_on_undo_clicked', self.ns)
+        self.dialog.workspace = SimpleNamespace(open_documents=(
+            SimpleNamespace(get_filename=lambda: 'a.tex',
+                            source_buffer=SimpleNamespace(
+                                get_modified=lambda: False)),))
+        plan = mock.Mock()
+        plan.undo.return_value = ReplacementApplyResult(('a.tex',), ())
+
+        undo(self.dialog, None, plan, ('a.tex',))
+
+        plan.undo.assert_called_once_with(('a.tex',))
+        self.dialog._reload_open_unchanged_documents.assert_called_once_with(
+            ('a.tex',))
+        self.dialog._show_toast.assert_called_once_with('Restored 1 file(s)')
+
+    def test_undo_skips_when_an_affected_file_has_unsaved_changes(self):
+        undo = load_dialog_method('_on_undo_clicked', self.ns)
+        self.dialog.workspace = SimpleNamespace(open_documents=(
+            SimpleNamespace(get_filename=lambda: 'a.tex',
+                            source_buffer=SimpleNamespace(
+                                get_modified=lambda: True)),))
+        plan = mock.Mock()
+
+        undo(self.dialog, None, plan, ('a.tex',))
+
+        plan.undo.assert_not_called()
+        self.dialog._reload_open_unchanged_documents.assert_not_called()
+        message = self.dialog._show_toast.call_args[0][0]
+        self.assertIn('unsaved changes', message)
+
+    def test_undo_reports_external_changes_without_reloading(self):
+        undo = load_dialog_method('_on_undo_clicked', self.ns)
+        plan = mock.Mock()
+        plan.undo.side_effect = ValueError('changed')
+
+        undo(self.dialog, None, plan, ('a.tex',))
+
+        self.dialog._reload_open_unchanged_documents.assert_not_called()
+        message = self.dialog._show_toast.call_args[0][0]
+        self.assertIn('changed after the replacement', message)
+
+    def test_undo_reports_partial_failure(self):
+        undo = load_dialog_method('_on_undo_clicked', self.ns)
+        plan = mock.Mock()
+        plan.undo.return_value = ReplacementApplyResult(
+            ('a.tex',), (ReplacementFailure('b.tex', 'disk full'),))
+
+        undo(self.dialog, None, plan, ('a.tex', 'b.tex'))
+
+        self.dialog._show_toast.assert_called_once_with(
+            'Restored 1 file(s); 1 failed')
+
+    def test_undo_toast_prefers_dialog_or_falls_back_to_main_window(self):
+        show = load_dialog_method('_show_undo_toast', self.ns)
+        toast = self.ns['Adw'].Toast.new.return_value
+        plan = mock.Mock()
+
+        show(self.dialog, plan, ('a.tex',), 'Done')
+        self.dialog.toast_overlay.add_toast.assert_called_once_with(toast)
+        toast.set_button_label.assert_called_with('Undo')
+        self.assertEqual(toast.connect.call_args[0][0], 'button-clicked')
+        self.assertEqual(toast.connect.call_args[0][2:], (plan, ('a.tex',)))
+
+        toast.reset_mock()
+        show(self.dialog, plan, ('a.tex',), 'Done', prefer_dialog=False)
+        self.dialog.main_window.toast_overlay.add_toast.assert_called_once_with(
+            toast)
+
+    def test_apply_confirmation_states_scan_scope_and_skipped_count(self):
+        apply = load_dialog_method('_on_apply', self.ns)
+        self.dialog.plan = SimpleNamespace(
+            files=('a.tex',),
+            blocked_files=(),
+            search_text='old',
+            replacement_text='new',
+            replacement_count=1)
+        confirm = self.ns['Adw'].AlertDialog.new
+
+        apply(self.dialog)
+        body = confirm.call_args[0][1]
+        self.assertIn('Only readable UTF-8 text files', body)
+
+        confirm.reset_mock()
+        self.dialog._skipped_files = (('latin1.tex', 'not_utf8'),
+                                      ('huge.tex', 'too_large'))
+        apply(self.dialog)
+        body = confirm.call_args[0][1]
+        self.assertIn('2 file(s) were skipped', body)
+        self.assertIn('will be left unchanged', body)
 
 
 class ProjectSearchReplaceTest(unittest.TestCase):
@@ -158,6 +309,75 @@ class ProjectSearchReplaceTest(unittest.TestCase):
             self.assertEqual(retry.failures, ())
             with open(second, encoding='utf-8') as file:
                 self.assertEqual(file.read(), 'done\n')
+
+    def test_whole_word_regex_groups_alternation_expression(self):
+        with tempfile.TemporaryDirectory() as project:
+            main = self._write(project, 'main.tex', 'foobar\nfoo\nbar\n')
+            search = ProjectSearchReplace(main, project)
+
+            matches = search.search(
+                'foo|bar', regex=True, whole_word=True)
+            self.assertEqual(
+                [match.matched_text for match in matches], ['foo', 'bar'])
+
+            plan = search.create_replacement_plan(
+                'foo|bar', 'X', regex=True, whole_word=True)
+            result = plan.apply()
+            self.assertEqual(result.changed, (main,))
+            with open(main, encoding='utf-8') as file:
+                self.assertEqual(file.read(), 'foobar\nX\nX\n')
+
+    def test_undo_restores_applied_files(self):
+        with tempfile.TemporaryDirectory() as project:
+            first = self._write(project, 'a.tex', 'target\n')
+            second = self._write(project, 'b.tex', 'target\n')
+            plan = ProjectSearchReplace(first, project).create_replacement_plan(
+                'target', 'done')
+            applied = plan.apply()
+
+            restored = plan.undo(applied.changed)
+
+            self.assertEqual(set(restored.changed), {first, second})
+            self.assertEqual(restored.failures, ())
+            with open(first, encoding='utf-8') as file:
+                self.assertEqual(file.read(), 'target\n')
+            with open(second, encoding='utf-8') as file:
+                self.assertEqual(file.read(), 'target\n')
+
+    def test_undo_refuses_when_file_changed_after_replacement(self):
+        with tempfile.TemporaryDirectory() as project:
+            first = self._write(project, 'a.tex', 'target\n')
+            second = self._write(project, 'b.tex', 'target\n')
+            plan = ProjectSearchReplace(first, project).create_replacement_plan(
+                'target', 'done')
+            applied = plan.apply()
+            self._write(project, 'a.tex', 'manual edit after replace\n')
+
+            with self.assertRaises(ValueError):
+                plan.undo(applied.changed)
+
+            # 预检在写任何文件之前完成：第二份不能先被恢复成半套状态。
+            with open(first, encoding='utf-8') as file:
+                self.assertEqual(file.read(), 'manual edit after replace\n')
+            with open(second, encoding='utf-8') as file:
+                self.assertEqual(file.read(), 'done\n')
+
+    def test_undo_can_restore_only_a_partial_apply_subset(self):
+        with tempfile.TemporaryDirectory() as project:
+            first = self._write(project, 'a.tex', 'target\n')
+            second = self._write(project, 'b.tex', 'target\n')
+            plan = ProjectSearchReplace(first, project).create_replacement_plan(
+                'target', 'done')
+            plan.apply()
+            self._write(project, 'b.tex', 'later external edit\n')
+
+            restored = plan.undo((first,))
+
+            self.assertEqual(restored.changed, (first,))
+            with open(first, encoding='utf-8') as file:
+                self.assertEqual(file.read(), 'target\n')
+            with open(second, encoding='utf-8') as file:
+                self.assertEqual(file.read(), 'later external edit\n')
 
     def test_invalid_regex_exposes_syntax_error_for_the_dialog(self):
         search = ProjectSearchReplace('/tmp/main.tex', '/tmp')

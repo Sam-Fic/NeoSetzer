@@ -116,6 +116,41 @@ class ReplacementPlan:
                 changed.append(replacement_file.filename)
         return ReplacementApplyResult(tuple(changed), tuple(failures))
 
+    def undo(self, filenames=None):
+        '''Restore original contents of applied files if still unchanged.
+
+        The same stale-check discipline as ``apply``: before touching any
+        file, every target must still match the replacement text this plan
+        wrote.  That keeps undo from clobbering a file edited after the
+        replacement.  ``filenames`` limits undo to a partial apply's changed
+        subset; omitted means every file in the plan.
+        '''
+        selected = None if filenames is None else {os.path.abspath(name)
+                                                    for name in filenames}
+        entries = tuple(
+            replacement_file for replacement_file in self.files
+            if selected is None or replacement_file.filename in selected)
+        if not entries:
+            return ReplacementApplyResult((), ())
+        for replacement_file in entries:
+            data = _read_project_text(replacement_file.filename)
+            if (data is None
+                    or _digest(data) != _digest(replacement_file.replacement_text)):
+                raise ValueError('A project file changed after the replacement')
+        restored = []
+        failures = []
+        for replacement_file in entries:
+            try:
+                atomic_write_user_file(
+                    replacement_file.filename,
+                    replacement_file.original_text.encode('utf-8'))
+            except OSError as error:
+                failures.append(ReplacementFailure(
+                    replacement_file.filename, str(error)))
+            else:
+                restored.append(replacement_file.filename)
+        return ReplacementApplyResult(tuple(restored), tuple(failures))
+
 
 class ProjectSearchReplace:
     '''Search local project text files without touching editor buffers.'''
@@ -228,7 +263,7 @@ class ProjectSearchReplace:
 def _pattern_expression(query, regex, whole_word):
     expression = query if regex else re.escape(query)
     if whole_word:
-        expression = r'(?<!\w)' + expression + r'(?!\w)'
+        expression = r'(?<!\w)(?:' + expression + r')(?!\w)'
     return expression
 
 

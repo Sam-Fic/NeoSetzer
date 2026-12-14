@@ -22,6 +22,9 @@ class ProjectSearchReplaceDialog:
         self.plan = None
         self._plan_signature = None
         self.search_service = None
+        self._skipped_files = ()
+        self._undo_plan = None
+        self._undo_filenames = ()
         self._build_view()
 
     def present(self, document, initial_query=None, regex=False):
@@ -31,6 +34,9 @@ class ProjectSearchReplaceDialog:
         self.search_service = ProjectSearchReplace(document.get_filename())
         self.plan = None
         self._plan_signature = None
+        self._skipped_files = ()
+        self._undo_plan = None
+        self._undo_filenames = ()
         self.preview_buffer.set_text('')
         self._set_pattern_error('')
         self.apply_button.set_sensitive(False)
@@ -164,6 +170,9 @@ class ProjectSearchReplaceDialog:
     def _invalidate_plan(self):
         self.plan = None
         self._plan_signature = None
+        self._skipped_files = ()
+        self._undo_plan = None
+        self._undo_filenames = ()
         self.apply_button.set_sensitive(False)
 
     def _on_plan_input_changed(self, *_args):
@@ -226,6 +235,7 @@ class ProjectSearchReplaceDialog:
         self._plan_signature = self._current_signature()
         matches = self.search_service.search(query, **options)
         skipped = self.search_service.unsearchable_files()
+        self._skipped_files = tuple(skipped)
         lines = [
             _('Search scope: {path}').format(
                 path=self.search_service.project_root),
@@ -274,6 +284,13 @@ class ProjectSearchReplaceDialog:
             return
         if not self.plan.files or self.plan.blocked_files:
             return
+        scope_note = _('Only readable UTF-8 text files up to the size limit '
+                       'are scanned; other files are left unchanged.')
+        if self._skipped_files:
+            scope_note = _(
+                '{count} file(s) were skipped (not readable UTF-8 text or '
+                'too large) and will be left unchanged.').format(
+                    count=len(self._skipped_files))
         confirmation = Adw.AlertDialog.new(
             _('Apply project-wide replacements?'),
             _('Replace “{search}” with “{replacement}”. '
@@ -281,7 +298,7 @@ class ProjectSearchReplaceDialog:
                 search=self.plan.search_text,
                 replacement=self.plan.replacement_text,
                 count=self.plan.replacement_count,
-                files=len(self.plan.files)))
+                files=len(self.plan.files)) + '\n\n' + scope_note)
         confirmation.add_response('cancel', _('_Cancel'))
         confirmation.add_response('apply', _('_Apply Replacements'))
         confirmation.set_response_appearance('apply',
@@ -308,15 +325,72 @@ class ProjectSearchReplaceDialog:
             self._show_toast(str(error))
             self._invalidate_plan()
             return
+        undo_plan, undo_filenames = self._record_applied_for_undo(
+            plan, apply_result.changed)
         self._reload_open_unchanged_documents(apply_result.changed)
         if apply_result.failures:
-            self._show_apply_result(apply_result)
+            self._show_apply_result(
+                apply_result, undo_plan, undo_filenames)
             return
-        self._show_toast(_('Applied replacements to {count} file(s)').format(
-            count=len(apply_result.changed)))
+        message = _('Applied replacements to {count} file(s)').format(
+            count=len(undo_filenames) or len(apply_result.changed))
         self.dialog.close()
+        if undo_plan is not None and undo_filenames:
+            self._show_undo_toast(
+                undo_plan, undo_filenames, message, prefer_dialog=False)
+        else:
+            self._show_toast(message)
 
-    def _show_apply_result(self, result):
+    def _record_applied_for_undo(self, plan, changed):
+        if changed:
+            if self._undo_plan is None:
+                # 第一次部分成功时保留完整计划；后续重试只处理剩余文件，
+                # 撤销时仍需要首份计划里的 original_text。
+                self._undo_plan = plan
+                self._undo_filenames = ()
+            known = set(self._undo_filenames)
+            self._undo_filenames = self._undo_filenames + tuple(
+                filename for filename in changed if filename not in known)
+        return self._undo_plan, self._undo_filenames
+
+    def _show_undo_toast(self, plan, filenames, message, prefer_dialog=True):
+        toast = Adw.Toast.new(message)
+        toast.set_timeout(10)
+        toast.set_button_label(_('Undo'))
+        toast.connect('button-clicked', self._on_undo_clicked,
+                      plan, tuple(filenames))
+        if prefer_dialog and self.dialog.get_mapped():
+            self.toast_overlay.add_toast(toast)
+        elif hasattr(self.main_window, 'toast_overlay'):
+            self.main_window.toast_overlay.add_toast(toast)
+
+    def _on_undo_clicked(self, toast, plan, filenames):
+        filenames = tuple(filenames)
+        if not filenames:
+            return
+        targets = set(filenames)
+        for document in self.workspace.open_documents:
+            if (document.get_filename() in targets
+                    and document.source_buffer.get_modified()):
+                self._show_toast(
+                    _('Undo skipped: an affected open file has unsaved changes'))
+                return
+        try:
+            result = plan.undo(filenames)
+        except ValueError:
+            self._show_toast(
+                _('Undo failed: a project file changed after the replacement'))
+            return
+        self._reload_open_unchanged_documents(result.changed)
+        if result.failures:
+            self._show_toast(
+                _('Restored {restored} file(s); {failed} failed').format(
+                    restored=result.applied_count, failed=result.failed_count))
+        else:
+            self._show_toast(_('Restored {count} file(s)').format(
+                count=result.applied_count))
+
+    def _show_apply_result(self, result, undo_plan=None, undo_filenames=()):
         total = result.applied_count + result.failed_count
         lines = [
             _('Applied replacements to {applied} of {total} file(s).').format(
@@ -335,13 +409,22 @@ class ProjectSearchReplaceDialog:
         lines.append('')
         lines.append(_('Only the failed files remain in the plan. '
                        'Apply again to retry them.'))
+        if undo_plan is not None and undo_filenames:
+            lines.append('')
+            lines.append(_('Choose Undo in the notification to restore the '
+                           'updated files.'))
         self.preview_buffer.set_text('\n'.join(lines))
         if self.plan is not None:
             self.plan = self.plan.without_files(result.changed)
             self.apply_button.set_sensitive(
                 bool(self.plan.files) and not self.plan.blocked_files)
-        self._show_toast(_('Applied {applied} file(s); {failed} failed').format(
-            applied=result.applied_count, failed=result.failed_count))
+        message = _('Applied {applied} file(s); {failed} failed').format(
+            applied=result.applied_count, failed=result.failed_count)
+        if undo_plan is not None and undo_filenames:
+            self._show_undo_toast(
+                undo_plan, undo_filenames, message, prefer_dialog=True)
+        else:
+            self._show_toast(message)
 
     def _relative_name(self, filename):
         return os.path.relpath(filename, self.search_service.project_root)
