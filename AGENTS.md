@@ -10,7 +10,7 @@
 | 写 GTK / libadwaita 代码（API 坑位、崩溃、静默失败）；改 PDF 正向/反向 SyncTeX 跳转或编译后滚动行为 | [docs/dev/gtk-pitfalls.md](docs/dev/gtk-pitfalls.md) |
 | UI 目检 / 人工验证（Xvfb、niri 桌面、截图、无障碍树） | [docs/dev/ui-verification.md](docs/dev/ui-verification.md) |
 | 发版（版本号、CHANGELOG、tag） | [docs/RELEASE.md](docs/RELEASE.md) |
-| 打包（Debian / Windows / macOS） | [docs/packaging/](docs/packaging/) |
+| 打包（Debian / Flatpak / Windows / macOS） | [docs/packaging/](docs/packaging/) |
 | 运行测试（`meson test`、`python -m unittest`） | [CONTRIBUTING.md](CONTRIBUTING.md)「代码贡献」；**在本机跑一律用 `./scripts/dev/test-headless`，禁止直接 `meson test`（GUI 用例会弹窗到用户桌面）** |
 | 静态检查（ruff，`_`/`ngettext` 注入约定） | [CONTRIBUTING.md](CONTRIBUTING.md)「静态检查」 + [ruff.toml](ruff.toml) |
 | 写/改用户片段、新增导入格式、改导出格式或导入冲突策略 | [docs/snippets.md](docs/snippets.md) |
@@ -24,5 +24,8 @@
 - **多行提交信息写 `/tmp/msg_*.txt` 后 `git commit -F`**：`-m` 里的 `\n` 会留字面量。
 - **纯格式变更单独成 commit，并登记 [.git-blame-ignore-revs](.git-blame-ignore-revs)**：归一化、批量重排不与语义改动混提，避免 blame 污染（po 详见 [po/README.md](po/README.md)「规范形态与归一化」）。
 - **在本机跑测试一律用 `./scripts/dev/test-headless`**：它用 Xvfb + `GDK_BACKEND=x11` 隔离显示，避免 GUI 用例弹窗到用户桌面；禁止直接 `meson test`（Wayland 会话下会弹窗打断用户）。工具参数原样透传，如 `./scripts/dev/test-headless test_persistence`。CI 的无显示环境不受此约束。
-- **不要通过 GUI 自动化操作电脑来测试程序**：禁止模拟鼠标点击、键盘输入、触摸或浏览器自动化等输入行为；允许运行普通脚本、单元/集成测试和静态检查，编译/构建仍需用户明确要求。需要人工 UI 交互验证时，交给用户操作。
+- **不要在真实桌面上用模拟输入操作程序**：禁止模拟鼠标点击、键盘输入、触摸或浏览器自动化等输入行为；其余需要人工 UI 交互验证的场景交给用户操作。
+- **界面验证只在用户明确允许后进行**：用虚拟显示器（如 Xvfb）开窗口、截图等界面验证，须用户明确允许，且不得让窗口出现在用户的主显示器上；`./scripts/dev/test-headless` 跑测试属常规开发流程，不受此限。
+- **重新运行 `meson`/`ninja` 构建需用户明确要求**：纯 Python 源码改动用 `./scripts/dev/setzer.dev` 直接跑，无需构建。
+- **写代码不必顺手补翻译**：新代码实现、功能开发时不负责翻译补充（补译各语言 po、打磨译文）；新增字符串保持未翻译状态即可，由用户或单独流程处理。上面的 pot 生成/同步机制仍照常执行，用户明确要求补译时再做。
 - **禁止代用户回复 issue**
