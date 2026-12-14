@@ -105,6 +105,29 @@ class AiPageView(Gtk.Box):
         self.content_stack = Gtk.Stack()
         self.content_stack.set_vexpand(True)
 
+        # 批注工具箱：撤销删除 / 重新发送上次批注 / 查看上次 prompt。
+        # 放在批注档顶部、列表之上且不随列表显隐——删除最后一条批注后
+        # 列表切到空态，撤销入口仍须可达。用 .linked 分段按钮组表达同组
+        # 次要操作（与结构页工具行同款 .sidebar-subview-tools 边距）。
+        self.actions_tools = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        self.actions_tools.add_css_class('sidebar-subview-tools')
+        self.action_group = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        self.action_group.add_css_class('linked')
+        self.action_group.set_hexpand(True)
+        self.undo_button = self._make_action_button(
+            'edit-undo-symbolic', _('Undo Delete'))
+        self.resend_button = self._make_action_button(
+            'mail-send-symbolic', _('Resend Last Sent'))
+        self.view_prompt_button = self._make_action_button(
+            'dialog-information-symbolic', _('View Last Prompt'))
+        for button in (self.undo_button, self.resend_button,
+                       self.view_prompt_button):
+            self.action_group.append(button)
+        self.actions_tools.append(self.action_group)
+        self.undo_button.set_sensitive(False)
+        self.resend_button.set_sensitive(False)
+        self.view_prompt_button.set_sensitive(False)
+
         # Send All：整行图标+文字按钮放批注档顶部（git 页 Commit 行同款
         # suggested-action；图标与批注行的「发送单条」一致）。放档内不放
         # 工具栏：终端档不该出现它，空列表时随 'list' 子页一起隐藏。
@@ -162,9 +185,25 @@ class AiPageView(Gtk.Box):
         self.list_stack.add_named(self.empty_status, 'empty')
         self.list_stack.set_visible_child_name('empty')
 
-        self.content_stack.add_named(self.list_stack, 'annotations')
+        annotations_view = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        annotations_view.set_vexpand(True)
+        annotations_view.append(self.actions_tools)
+        annotations_view.append(self.list_stack)
+        self.content_stack.add_named(annotations_view, 'annotations')
         self.content_stack.add_named(self.terminal_panel, 'agent')
         self.append(self.content_stack)
+
+    def _make_action_button(self, icon_name, tooltip):
+        button = Gtk.Button(icon_name=icon_name)
+        button.set_hexpand(True)
+        button.set_tooltip_text(tooltip)
+        a11y.label_widget(button, tooltip)
+        return button
+
+    def set_action_sensitivity(self, can_undo, can_resend, can_view_prompt):
+        self.undo_button.set_sensitive(bool(can_undo))
+        self.resend_button.set_sensitive(bool(can_resend))
+        self.view_prompt_button.set_sensitive(bool(can_view_prompt))
 
     # ---- 视图档位 / 内容栈 ----
 

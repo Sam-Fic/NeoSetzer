@@ -258,6 +258,98 @@ class AiPageViewToggleTest(unittest.TestCase):
         self.assertEqual(
             ai_page.terminal_tabs.content_stack.get_visible_child_name(), 'empty')
 
+    def test_action_toolbar_structure_and_sensitivity(self):
+        self.ai_page.sender = mock.Mock()
+        self.ai_page.sender.can_resend.return_value = False
+        self.ai_page.sender.has_last_prompt.return_value = False
+        self.ai_page.rebuild_list()
+        self.assertTrue(self.view.actions_tools.has_css_class('sidebar-subview-tools'))
+        self.assertTrue(self.view.action_group.has_css_class('linked'))
+        self.assertEqual(len(self.view.action_group.get_children()
+                             if hasattr(self.view.action_group, 'get_children')
+                             else [self.view.undo_button, self.view.resend_button,
+                                   self.view.view_prompt_button]), 3)
+        for button, tooltip in (
+                (self.view.undo_button, 'Undo Delete'),
+                (self.view.resend_button, 'Resend Last Sent'),
+                (self.view.view_prompt_button, 'View Last Prompt')):
+            self.assertFalse(button.get_sensitive())
+            self.assertEqual(button.get_tooltip_text(), tooltip)
+        self.view.set_action_sensitivity(True, False, True)
+        self.assertTrue(self.view.undo_button.get_sensitive())
+        self.assertFalse(self.view.resend_button.get_sensitive())
+        self.assertTrue(self.view.view_prompt_button.get_sensitive())
+
+    def test_sent_row_label_and_undo_resend_view_prompt_wiring(self):
+        model = mock.Mock()
+        model.get_tooltip_text.return_value = 'tip'
+        model.get_number.return_value = 3
+        model.get_line_range.return_value = (2, 2)
+        model.get_text.return_value = 'two'
+        document = mock.Mock()
+        document.ai_annotations = model
+        document.get_displayname.return_value = 'doc.tex'
+        document.get_filename.return_value = '/tmp/doc.tex'
+        annotation = {'id': 'a', 'number': 3, 'comment': '', 'preset': None,
+                      'sent': True}
+        row = self.ai_page._build_row(document, annotation)
+        labels = []
+
+        def collect(widget):
+            if isinstance(widget, Gtk.Label):
+                labels.append(widget.get_label())
+            child = widget.get_first_child()
+            while child is not None:
+                collect(child)
+                child = child.get_next_sibling()
+
+        collect(row)
+        self.assertIn('Sent — waiting for the agent', labels)
+
+        # 删除快照 → 撤销恢复
+        snapshot = {'text': 'two', 'number': 3}
+        model.snapshot_for_undo.return_value = snapshot
+        model.restore.return_value = {'id': 'b'}
+        self.ai_page.sender = mock.Mock()
+        self.ai_page.sender.can_resend.return_value = False
+        self.ai_page.sender.has_last_prompt.return_value = False
+        self.ai_page._ctx_entry = (document, annotation)
+        self.ai_page._on_ctx_delete(None, None)
+        model.snapshot_for_undo.assert_called_once_with('a')
+        model.remove.assert_called_once_with('a')
+        self.assertEqual(self.ai_page._last_deleted, (document, snapshot))
+        self.workspace.open_documents.append(document)
+        self.ai_page.on_undo_delete_clicked(None)
+        model.restore.assert_called_once_with(snapshot)
+        self.assertIsNone(self.ai_page._last_deleted)
+
+        self.ai_page.sender.resend_last = mock.Mock()
+        self.ai_page.on_resend_last_clicked(None)
+        self.ai_page.sender.resend_last.assert_called_once()
+
+        self.ai_page.sender.last_prompt.return_value = 'LAST PROMPT'
+        with mock.patch.object(self.ai_page, '_present_last_prompt_dialog') as present:
+            self.ai_page.on_view_last_prompt_clicked(None)
+        present.assert_called_once_with('LAST PROMPT')
+        self.ai_page.sender.last_prompt.return_value = None
+        with mock.patch.object(self.ai_page, '_toast') as toast:
+            self.ai_page.on_view_last_prompt_clicked(None)
+        toast.assert_called_once_with('No prompt has been sent yet')
+
+    def test_undo_delete_failure_toasts(self):
+        model = mock.Mock()
+        model.restore.return_value = None
+        document = mock.Mock()
+        document.ai_annotations = model
+        self.workspace.open_documents.append(document)
+        self.ai_page._last_deleted = (document, {'text': 'x'})
+        self.ai_page.sender = mock.Mock()
+        self.ai_page.sender.can_resend.return_value = False
+        self.ai_page.sender.has_last_prompt.return_value = False
+        self.ai_page._toast = mock.Mock()
+        self.ai_page.on_undo_delete_clicked(None)
+        self.ai_page._toast.assert_called_once_with('Could not restore the annotation')
+
     def test_new_session_button_adds_tab(self):
         before = len(self.manager.sessions)
         self.manager.new_session()

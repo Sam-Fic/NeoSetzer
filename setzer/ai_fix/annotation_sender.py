@@ -31,7 +31,7 @@ import os
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Adw, Gdk
+from gi.repository import Adw, Gdk, GLib
 
 from setzer.app.service_locator import ServiceLocator
 from setzer.ai_fix import agent_runner
@@ -48,14 +48,22 @@ class AnnotationSender(object):
         self._preview_dialog = None
         # 直发选区时的默认预制提示词（AI 页工具栏下拉同步）。
         self.default_preset = None
+        # 最近一次真正派发的 prompt 与对应批注入口，供「查看上次 prompt」
+        # 与「重新发送」使用。
+        self._last_prompt = None
+        self._last_entries = []
 
     # ---- 公开入口 ----
 
     def send_annotations(self, entries, on_sent=None):
         '''批量发送批注。entries: [(document, annotation_dict), ...]。
 
-        on_sent: 发送成功后的终端落点回调。顶栏按钮要「侧栏没开就弹独立窗口」，
-        与侧栏 Send All 的强开侧栏不同；省略时保持默认落点。'''
+        不同工作目录（或不同文档语言）的批注拆成独立批次依次发送，
+        避免把 A 项目的摘录提到 B 项目的会话/工作目录里执行；前一批成功
+        后才派发下一批，取消/失败则剩余批注保持待发送。
+
+        on_sent: 首批发送成功后的终端落点回调。顶栏按钮要「侧栏没开就弹
+        独立窗口」，与侧栏 Send All 的强开侧栏不同；省略时保持默认落点。'''
         if not entries:
             self._toast(_('No annotations to send'))
             return
@@ -69,18 +77,46 @@ class AnnotationSender(object):
         for document in documents:
             if not self._save_document(document):
                 return
-        data = []
-        sent_entries = []
+        batches = []
+        batch_by_key = {}
         for document, annotation in entries:
             entry_data = self._annotation_data(document, annotation)
             if entry_data is None:
                 continue  # mark 已失效（如外部重载），跳过
-            data.append(entry_data)
-            sent_entries.append((document, annotation))
-        if not data:
+            key = (document.get_dirname(), entry_data.get('language', 'latex'))
+            batch = batch_by_key.get(key)
+            if batch is None:
+                batch = {
+                    'document': document,
+                    'data': [],
+                    'entries': [],
+                }
+                batch_by_key[key] = batch
+                batches.append(batch)
+            batch['data'].append(entry_data)
+            batch['entries'].append((document, annotation))
+        if not batches:
             self._toast(_('No annotations to send'))
             return
-        self._send_data(data, documents[0], sent_entries, on_sent=on_sent)
+        self._dispatch_batches(batches, 0, on_sent)
+
+    def _dispatch_batches(self, batches, index, on_sent):
+        '''发送第 index 批；成功后在空闲回调里接续下一批。'''
+        if index >= len(batches):
+            return
+        batch = batches[index]
+        on_complete = None
+        if index + 1 < len(batches):
+            def on_complete():
+                GLib.idle_add(self._next_batch_idle, batches, index + 1, on_sent)
+        self._send_data(
+            batch['data'], batch['document'], batch['entries'],
+            on_sent=on_sent if index == 0 else None,
+            on_complete=on_complete)
+
+    def _next_batch_idle(self, batches, index, on_sent):
+        self._dispatch_batches(batches, index, on_sent)
+        return False
 
     def send_selection(self, document, comment='', preset=None):
         '''单条直发：当前选区作为临时批注发送（不落批注模型）。'''
@@ -109,6 +145,7 @@ class AnnotationSender(object):
             'text': document.source_buffer.get_text(start, end, False),
             'comment': comment,
             'preset': preset,
+            'language': self._document_language(document),
         }]
         self._send_data(data, document)
 
@@ -144,27 +181,37 @@ class AnnotationSender(object):
             'preset': preset,
             'focus_text': mapping.get('focus_text', ''),
             'focus_kind': mapping.get('focus_kind', 'pdf-text'),
+            'language': self._document_language(document),
         }]
         self._send_data(data, document)
 
     def copy_prompt(self, entries):
-        '''把批注对应的 prompt 复制到剪贴板（不发送、不保存文档、不移除批注）。'''
+        '''把批注对应的 prompt 复制到剪贴板（不发送、不保存文档、不移除批注）。
+
+        不保存文档时摘录可能含未保存改动：上下文直接取各文档的编辑器
+        缓冲区，preamble 也改称「当前编辑器内容」而不是「磁盘内容」。'''
         data = []
-        for document, annotation in entries:
-            entry_data = self._annotation_data(document, annotation)
+        document = None
+        for document_entry, annotation in entries:
+            entry_data = self._annotation_data(document_entry, annotation)
             if entry_data is not None:
                 data.append(entry_data)
-        if not data:
+                if document is None:
+                    document = document_entry
+        if not data or document is None:
             self._toast(_('No annotations to send'))
             return
-        document = entries[0][0]
         cwd = document.get_dirname()
         if not cwd:
             self._toast(_('Please save the document first'))
             return
         presets = self.settings.get_value('preferences', 'ai_annotation_presets')
+        language = data[0].get('language', self._document_language(document))
         prompt = annotation_prompt_builder.build_prompt_for_annotations(
-            data, cwd, interpreter=resolve_interpreter(document), presets=presets)
+            data, cwd,
+            interpreter=self._resolve_engine(document, language),
+            presets=presets, language=language, saved=False,
+            source_lines=self._buffer_source_lines(entries))
         try:
             display = Gdk.Display.get_default()
             if display is not None:
@@ -172,6 +219,41 @@ class AnnotationSender(object):
         except Exception:
             pass
         self._toast(_('Copied to clipboard'))
+
+    # ---- 上次发送 / 重发 ----
+
+    def last_prompt(self):
+        '''最近一次派发的 prompt；尚未发送过返回 None。'''
+        return self._last_prompt
+
+    def has_last_prompt(self):
+        return bool(self._last_prompt)
+
+    def can_resend(self):
+        return bool(self._valid_last_entries())
+
+    def resend_last(self):
+        '''用当前批注内容重新发送上一次派发过的批注（mark 失效的跳过）。'''
+        entries = self._valid_last_entries()
+        if not entries:
+            self._toast(_('No annotations to resend'))
+            return
+        self.send_annotations(entries)
+
+    def _valid_last_entries(self):
+        entries = []
+        for document, annotation_id in self._last_entries:
+            model = getattr(document, 'ai_annotations', None)
+            if model is None:
+                continue
+            getter = getattr(model, 'get_by_id', None)
+            annotation = getter(annotation_id) if callable(getter) else None
+            if annotation is None:
+                continue
+            if model.get_line_range(annotation) is None:
+                continue
+            entries.append((document, annotation))
+        return entries
 
     # ---- 内部 ----
 
@@ -193,7 +275,43 @@ class AnnotationSender(object):
             'preset': annotation.get('preset'),
             'focus_text': (annotation.get('focus') or {}).get('text', ''),
             'focus_kind': (annotation.get('focus') or {}).get('kind', 'pdf-text'),
+            'language': self._document_language(document),
         }
+
+    def _document_language(self, document):
+        language = getattr(document, 'language', None)
+        if language == 'typst':
+            return 'typst'
+        if language == 'bibtex':
+            return 'bibtex'
+        return 'latex'
+
+    def _resolve_engine(self, document, language):
+        if language == 'typst':
+            try:
+                configured = self.settings.get_value('preferences', 'typst_executable')
+            except Exception:
+                configured = None
+            return configured or 'typst'
+        return resolve_interpreter(document)
+
+    def _buffer_source_lines(self, entries):
+        '''从各文档编辑器缓冲区取源码行（不读盘），键为绝对路径。'''
+        lines = {}
+        for document, _annotation in entries:
+            filename = document.get_filename()
+            if not filename or filename in lines:
+                continue
+            buffer = getattr(document, 'source_buffer', None)
+            if buffer is None:
+                continue
+            try:
+                start, end = buffer.get_start_iter(), buffer.get_end_iter()
+                text = buffer.get_text(start, end, True)
+                lines[filename] = text.splitlines(keepends=True)
+            except Exception:
+                continue
+        return lines
 
     def _check_enabled(self):
         if not self.settings.get_value('preferences', 'ai_fix_enabled'):
@@ -212,16 +330,21 @@ class AnnotationSender(object):
             self.workspace.snapshot_diff_baseline(document, source='ai')
         return saved
 
-    def _send_data(self, data, document, sent_entries=None, on_sent=None):
-        '''sent_entries: 成功发送后需从批注模型移除的 [(document, annotation)]；
-        选区直发（不落模型）传 None。on_sent 见 send_annotations。'''
+    def _send_data(self, data, document, sent_entries=None, on_sent=None,
+                   on_complete=None):
+        '''sent_entries: 发送成功后标记为已发送的 [(document, annotation)]；
+        选区直发（不落模型）传 None。on_sent 见 send_annotations；
+        on_complete 在本批成功派发后调用（多目录批次接续）。'''
         cwd = document.get_dirname()
         if not cwd:
             self._toast(_('Please save the document first'))
             return
         presets = self.settings.get_value('preferences', 'ai_annotation_presets')
+        language = (data[0].get('language') if data else None) \
+            or self._document_language(document)
         prompt = annotation_prompt_builder.build_prompt_for_annotations(
-            data, cwd, interpreter=resolve_interpreter(document), presets=presets)
+            data, cwd, interpreter=self._resolve_engine(document, language),
+            presets=presets, language=language)
 
         # 批注发送使用独立授权：编译修复时的“不再询问”不能自动放行这里。
         trusted_dirs = self.settings.get_value(
@@ -229,7 +352,8 @@ class AnnotationSender(object):
         cwd_real = os.path.realpath(cwd)
         trusted_real = {os.path.realpath(d) for d in trusted_dirs}
         if cwd_real in trusted_real:
-            self._execute(prompt, cwd, document, sent_entries, on_sent=on_sent)
+            self._execute(prompt, cwd, document, sent_entries, on_sent=on_sent,
+                          on_complete=on_complete)
             return
 
         agent_runner._ = _
@@ -241,11 +365,12 @@ class AnnotationSender(object):
             tool_name=(tool_config or {}).get('name', 'agent'),
             cwd=cwd,
             on_send_cb=lambda edited_prompt, dont_ask: self._on_send_confirmed(
-                edited_prompt, dont_ask, cwd, document, sent_entries, on_sent),
+                edited_prompt, dont_ask, cwd, document, sent_entries, on_sent,
+                on_complete),
         )
 
     def _on_send_confirmed(self, prompt, dont_ask, cwd, document, sent_entries=None,
-                           on_sent=None):
+                           on_sent=None, on_complete=None):
         if dont_ask:
             trusted = self.settings.get_value(
                 'preferences', 'ai_fix_annotation_trusted_dirs') or []
@@ -257,18 +382,26 @@ class AnnotationSender(object):
                     'preferences', 'ai_fix_annotation_trusted_dirs', trusted)
                 self.settings.pickle()
                 self._toast(_('Added to trusted directories'))
-        self._execute(prompt, cwd, document, sent_entries, on_sent=on_sent)
+        self._execute(prompt, cwd, document, sent_entries, on_sent=on_sent,
+                      on_complete=on_complete)
 
     def _tool_config(self):
         active = self.settings.get_value('preferences', 'ai_fix_active_tool')
         tools = self.settings.get_value('preferences', 'ai_fix_tools')
         return agent_runner.resolve_tool_config(tools, active)
 
-    def _execute(self, prompt, cwd, document, sent_entries=None, on_sent=None):
+    def _execute(self, prompt, cwd, document, sent_entries=None, on_sent=None,
+                 on_complete=None):
         tool_config = self._tool_config()
         if tool_config is None:
             self._toast(_('No agent tool configured. Add one in Preferences → General → AI Settings.'))
             return
+
+        self._last_prompt = prompt
+        self._last_entries = [
+            (entry_document, annotation['id'])
+            for entry_document, annotation in (sent_entries or [])
+        ]
 
         embedded = (agent_session_module.VTE_AVAILABLE
                     and self.settings.get_value('preferences', 'ai_fix_embedded_terminal'))
@@ -278,9 +411,8 @@ class AnnotationSender(object):
 
             def on_done(success, msg, _session_used):
                 if success:
-                    # 发送成功：批注已完成使命，从列表移除（annotations_changed
-                    # 信号自动触发 AI 页重建）。
-                    self._remove_sent(sent_entries)
+                    # 已投递≠已完成：保留批注并标记为已发送/等待处理，不再发送即删除。
+                    self._mark_sent(sent_entries)
                     # 让用户看到终端：默认切到侧栏 AI 页并切到终端档；已弹出则抬起
                     # 独立窗口。调用方给了 on_sent 就按它自己的落点规则办（顶栏按钮
                     # 的规则是侧栏没开时弹独立窗口）。
@@ -289,6 +421,8 @@ class AnnotationSender(object):
                     else:
                         self.workspace.set_show_ai_agent(True)
                         self.workspace.reveal_agent_terminal()
+                    if on_complete is not None:
+                        on_complete()
                 self._toast(msg)
 
             from setzer.ai_fix.agent_sessions import send_with_tool_confirmation
@@ -307,15 +441,26 @@ class AnnotationSender(object):
         success, msg = agent_runner.run_headed(
             tool_config, prompt, cwd, document.get_filename(), terminal_cmd=terminal_cmd)
         if success:
-            self._remove_sent(sent_entries)
+            self._mark_sent(sent_entries)
+            if on_complete is not None:
+                on_complete()
         self._toast(msg)
 
-    def _remove_sent(self, sent_entries):
-        '''发送成功后移除已发出的批注；失败/取消则保留供重试。'''
+    def _mark_sent(self, sent_entries):
+        '''发送成功：标记为已发送/等待处理；失败/取消则保持未发送。'''
         for document, annotation in (sent_entries or []):
             model = getattr(document, 'ai_annotations', None)
-            if model is not None:
-                model.remove(annotation['id'])
+            if model is None:
+                continue
+            mark_sent = getattr(model, 'mark_sent', None)
+            if callable(mark_sent):
+                mark_sent(annotation['id'], True)
+                continue
+            if isinstance(annotation, dict):
+                annotation['sent'] = True
+            notify = getattr(model, '_notify_annotations_changed', None)
+            if callable(notify):
+                notify()
 
     def _get_preview_dialog(self):
         if self._preview_dialog is None:

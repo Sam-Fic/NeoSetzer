@@ -56,6 +56,7 @@ class FakeModel:
         self.annotations = annotations
         self.invalid_ids = set(invalid_ids)
         self.removed = []
+        self.marked = []
 
     def get_line_range(self, annotation):
         if annotation['id'] in self.invalid_ids:
@@ -65,27 +66,42 @@ class FakeModel:
     def get_text(self, annotation):
         return 'snippet'
 
+    def get_by_id(self, annotation_id):
+        for annotation in self.annotations:
+            if annotation.get('id') == annotation_id:
+                return annotation
+        return None
+
+    def mark_sent(self, annotation_id, sent=True):
+        self.marked.append((annotation_id, sent))
+        annotation = self.get_by_id(annotation_id)
+        if annotation is not None:
+            annotation['sent'] = sent
+
     def remove(self, annotation_id):
         self.removed.append(annotation_id)
 
 
 class FakeDocument:
-    def __init__(self, model):
+    def __init__(self, model, directory='/tmp', filename=None, language='latex'):
         self.ai_annotations = model
         self.saved = 0
+        self.directory = directory
+        self.filename = filename or (directory.rstrip('/') + '/doc.tex')
+        self.language = language
 
     def get_filename(self):
-        return '/tmp/doc.tex'
+        return self.filename
 
     def get_dirname(self):
-        return '/tmp'
+        return self.directory
 
     def save_to_disk(self):
         self.saved += 1
         return True
 
 
-def make_sender(embedded=True, send_success=True):
+def make_sender(embedded=True, send_success=True, trusted=None):
     session = mock.Mock()
     session.send.return_value = (send_success, 'msg')
     workspace = mock.Mock()
@@ -93,7 +109,7 @@ def make_sender(embedded=True, send_success=True):
         'ai_fix_enabled': True,
         'ai_fix_embedded_terminal': embedded,
         # 批注直发的信任键独立于编译修复（报告 #9）：本用例只覆盖批注路径。
-        'ai_fix_annotation_trusted_dirs': ['/tmp'],
+        'ai_fix_annotation_trusted_dirs': ['/tmp'] if trusted is None else trusted,
         'ai_annotation_presets': [],
         'ai_fix_active_tool': 'opencode',
         'ai_fix_tools': [{'name': 'opencode', 'executable': 'opencode'}],
@@ -104,61 +120,67 @@ def make_sender(embedded=True, send_success=True):
     return sender, session
 
 
-class RemoveSentTest(unittest.TestCase):
+class MarkSentTest(unittest.TestCase):
 
-    def test_remove_sent_removes_each_entry(self):
+    def test_mark_sent_marks_each_entry_without_removing(self):
         sender, _session = make_sender()
         model = FakeModel([])
         document = FakeDocument(model)
-        sender._remove_sent([(document, {'id': 'a'}), (document, {'id': 'b'})])
-        self.assertEqual(model.removed, ['a', 'b'])
-
-    def test_remove_sent_none_is_noop(self):
-        sender, _session = make_sender()
-        sender._remove_sent(None)  # 选区直发路径：无批注可移除
-
-
-class ExecuteRemovalTest(unittest.TestCase):
-
-    def test_embedded_success_removes_annotations(self):
-        sender, session = make_sender(embedded=True, send_success=True)
-        model = FakeModel([])
-        document = FakeDocument(model)
-        with mock.patch.object(sender_module.agent_session_module, 'VTE_AVAILABLE', True), \
-                mock.patch.object(sender, '_tool_config', return_value={'name': 'opencode'}):
-            sender._execute('prompt', '/tmp', document, [(document, {'id': 'a'})])
-        session.send.assert_called_once()
-        self.assertEqual(model.removed, ['a'])
-
-    def test_embedded_failure_keeps_annotations(self):
-        sender, _session = make_sender(embedded=True, send_success=False)
-        model = FakeModel([])
-        document = FakeDocument(model)
-        with mock.patch.object(sender_module.agent_session_module, 'VTE_AVAILABLE', True), \
-                mock.patch.object(sender, '_tool_config', return_value={'name': 'opencode'}):
-            sender._execute('prompt', '/tmp', document, [(document, {'id': 'a'})])
+        sender._mark_sent([(document, {'id': 'a'}), (document, {'id': 'b'})])
+        self.assertEqual(model.marked, [('a', True), ('b', True)])
         self.assertEqual(model.removed, [])
 
-    def test_external_success_removes_annotations(self):
+    def test_mark_sent_none_is_noop(self):
+        sender, _session = make_sender()
+        sender._mark_sent(None)  # 选区直发路径：无批注可标记
+
+
+class ExecuteSentStateTest(unittest.TestCase):
+
+    def test_embedded_success_marks_sent(self):
+        sender, session = make_sender(embedded=True, send_success=True)
+        model = FakeModel([{'id': 'a'}])
+        document = FakeDocument(model)
+        with mock.patch.object(sender_module.agent_session_module, 'VTE_AVAILABLE', True), \
+                mock.patch.object(sender, '_tool_config', return_value={'name': 'opencode'}):
+            sender._execute('prompt', '/tmp', document, [(document, model.annotations[0])])
+        session.send.assert_called_once()
+        self.assertEqual(model.marked, [('a', True)])
+        self.assertTrue(model.annotations[0]['sent'])
+        self.assertEqual(model.removed, [])
+
+    def test_embedded_failure_keeps_unsent(self):
+        sender, _session = make_sender(embedded=True, send_success=False)
+        model = FakeModel([{'id': 'a'}])
+        document = FakeDocument(model)
+        with mock.patch.object(sender_module.agent_session_module, 'VTE_AVAILABLE', True), \
+                mock.patch.object(sender, '_tool_config', return_value={'name': 'opencode'}):
+            sender._execute('prompt', '/tmp', document, [(document, model.annotations[0])])
+        self.assertEqual(model.marked, [])
+        self.assertFalse(model.annotations[0].get('sent', False))
+
+    def test_external_success_marks_sent(self):
         sender, _session = make_sender(embedded=False)
-        model = FakeModel([])
+        model = FakeModel([{'id': 'a'}])
         document = FakeDocument(model)
         with mock.patch.object(sender_module.agent_session_module, 'VTE_AVAILABLE', False), \
                 mock.patch.object(sender, '_tool_config', return_value={'name': 'opencode'}), \
                 mock.patch.object(sender_module.agent_runner, 'run_headed',
                                   return_value=(True, 'ok')):
-            sender._execute('prompt', '/tmp', document, [(document, {'id': 'a'})])
-        self.assertEqual(model.removed, ['a'])
+            sender._execute('prompt', '/tmp', document, [(document, model.annotations[0])])
+        self.assertEqual(model.marked, [('a', True)])
+        self.assertEqual(model.removed, [])
 
-    def test_external_failure_keeps_annotations(self):
+    def test_external_failure_keeps_unsent(self):
         sender, _session = make_sender(embedded=False)
-        model = FakeModel([])
+        model = FakeModel([{'id': 'a'}])
         document = FakeDocument(model)
         with mock.patch.object(sender_module.agent_session_module, 'VTE_AVAILABLE', False), \
                 mock.patch.object(sender, '_tool_config', return_value={'name': 'opencode'}), \
                 mock.patch.object(sender_module.agent_runner, 'run_headed',
                                   return_value=(False, 'fail')):
-            sender._execute('prompt', '/tmp', document, [(document, {'id': 'a'})])
+            sender._execute('prompt', '/tmp', document, [(document, model.annotations[0])])
+        self.assertEqual(model.marked, [])
         self.assertEqual(model.removed, [])
 
 
@@ -167,7 +189,7 @@ class CopyPromptTest(unittest.TestCase):
     def test_copy_prompt_copies_without_sending_or_removing(self):
         '''复制 prompt：上剪贴板，但不发送、不保存文档、不移除批注。'''
         model = FakeModel([{'id': 'a', 'comment': '', 'preset': None}])
-        document = FakeDocument(model)
+        document = MappedDocument(model, ['unsaved editor line'])
         sender, session = make_sender()
         clipboard = mock.Mock()
         display = mock.Mock()
@@ -179,7 +201,12 @@ class CopyPromptTest(unittest.TestCase):
         clipboard.set.assert_called_once()
         prompt = clipboard.set.call_args[0][0]
         self.assertIn('snippet', prompt)
+        # 未保存场景：上下文来自编辑器缓冲区，preamble 不再声称磁盘内容。
+        self.assertIn('unsaved editor line', prompt)
+        self.assertIn('current editor contents', prompt)
+        self.assertNotIn('saved immediately before', prompt)
         self.assertEqual(model.removed, [])
+        self.assertEqual(model.marked, [])
         self.assertEqual(document.saved, 0)
         session.send.assert_not_called()
 
@@ -224,6 +251,12 @@ class FakeBuffer:
         if 0 <= line < len(self.lines):
             return True, FakeIter(self, line)
         return False, None
+
+    def get_start_iter(self):
+        return FakeIter(self, 0)
+
+    def get_end_iter(self):
+        return FakeIter(self, len(self.lines) - 1)
 
     def get_text(self, start, end, include_hidden):
         return '\n'.join(self.lines[start.line:end.line + 1])
@@ -317,6 +350,120 @@ class SendMappedTest(unittest.TestCase):
                 mock.patch.object(sender_module, 'resolve_interpreter', return_value='pdflatex'):
             sender.send_mapped(document, MAPPING)
         self.assertEqual(model.removed, [])
+
+
+class BatchDispatchTest(unittest.TestCase):
+    '''跨目录/跨语言拆分发送：失败不继续，全部失败保留未发送。'''
+
+    def _sync_idle(self):
+        return mock.patch.object(
+            sender_module.GLib, 'idle_add',
+            side_effect=lambda fn, *args: (fn(*args), False)[1])
+
+    def test_cross_directory_batches_are_separate_and_marked_on_success(self):
+        sender, session = make_sender(
+            embedded=True, send_success=True, trusted=['/tmp/a', '/tmp/b'])
+        model_a = FakeModel([{'id': 'a'}])
+        model_b = FakeModel([{'id': 'b'}])
+        doc_a = FakeDocument(model_a, directory='/tmp/a')
+        doc_b = FakeDocument(model_b, directory='/tmp/b')
+        with self._sync_idle(), \
+                mock.patch.object(sender_module.agent_session_module, 'VTE_AVAILABLE', True), \
+                mock.patch.object(sender, '_tool_config', return_value={'name': 'opencode'}):
+            sender.send_annotations([
+                (doc_a, model_a.annotations[0]),
+                (doc_b, model_b.annotations[0]),
+            ])
+        self.assertEqual(session.send.call_count, 2)
+        cwds = [call.args[0] for call in sender.workspace.get_agent_session.call_args_list]
+        self.assertEqual(cwds, ['/tmp/a', '/tmp/b'])
+        self.assertEqual(model_a.marked, [('a', True)])
+        self.assertEqual(model_b.marked, [('b', True)])
+        self.assertEqual(model_a.removed, [])
+        self.assertEqual(model_b.removed, [])
+
+    def test_failure_stops_before_next_batch(self):
+        sender, session = make_sender(
+            embedded=True, send_success=False, trusted=['/tmp/a', '/tmp/b'])
+        model_a = FakeModel([{'id': 'a'}])
+        model_b = FakeModel([{'id': 'b'}])
+        doc_a = FakeDocument(model_a, directory='/tmp/a')
+        doc_b = FakeDocument(model_b, directory='/tmp/b')
+        with self._sync_idle(), \
+                mock.patch.object(sender_module.agent_session_module, 'VTE_AVAILABLE', True), \
+                mock.patch.object(sender, '_tool_config', return_value={'name': 'opencode'}):
+            sender.send_annotations([
+                (doc_a, model_a.annotations[0]),
+                (doc_b, model_b.annotations[0]),
+            ])
+        self.assertEqual(session.send.call_count, 1)
+        self.assertEqual(model_a.marked, [])
+        self.assertEqual(model_b.marked, [])
+
+    def test_preview_cancel_does_not_mark_or_dispatch_next_batch(self):
+        sender, session = make_sender(
+            embedded=True, send_success=True, trusted=[])
+        model = FakeModel([{'id': 'a'}])
+        document = FakeDocument(model)
+        preview = mock.Mock()
+        sender._get_preview_dialog = lambda: preview
+        with mock.patch.object(sender_module, 'ServiceLocator') as locator:
+            locator.get_main_window.return_value = None
+            sender.send_annotations([(document, model.annotations[0])])
+        preview.present_for.assert_called_once()
+        session.send.assert_not_called()
+        self.assertEqual(model.marked, [])
+        self.assertEqual(model.removed, [])
+
+    def test_same_dir_different_language_splits_batches(self):
+        sender, session = make_sender(embedded=True, send_success=True)
+        model_tex = FakeModel([{'id': 'tex'}])
+        model_typ = FakeModel([{'id': 'typ'}])
+        doc_tex = FakeDocument(model_tex, language='latex')
+        doc_typ = FakeDocument(model_typ, language='typst',
+                               filename='/tmp/doc.typ')
+        with self._sync_idle(), \
+                mock.patch.object(sender_module.agent_session_module, 'VTE_AVAILABLE', True), \
+                mock.patch.object(sender, '_tool_config', return_value={'name': 'opencode'}):
+            sender.send_annotations([
+                (doc_tex, model_tex.annotations[0]),
+                (doc_typ, model_typ.annotations[0]),
+            ])
+        self.assertEqual(session.send.call_count, 2)
+        self.assertEqual(model_tex.marked, [('tex', True)])
+        self.assertEqual(model_typ.marked, [('typ', True)])
+
+
+class LastPromptResendTest(unittest.TestCase):
+
+    def test_success_records_prompt_and_resend_uses_current_content(self):
+        sender, session = make_sender(embedded=True, send_success=True)
+        model = FakeModel([{'id': 'a', 'comment': '', 'preset': None}])
+        document = MappedDocument(model, ['alpha beta'])
+        with mock.patch.object(sender_module.agent_session_module, 'VTE_AVAILABLE', True), \
+                mock.patch.object(sender, '_tool_config', return_value={'name': 'opencode'}), \
+                mock.patch.object(sender_module, 'resolve_interpreter', return_value='pdflatex'):
+            sender.send_annotations([(document, model.annotations[0])])
+        self.assertTrue(sender.has_last_prompt())
+        self.assertIn('snippet', sender.last_prompt())
+        self.assertTrue(sender.can_resend())
+        model.get_text = lambda annotation: 'new snippet'
+        with mock.patch.object(sender, 'send_annotations') as send:
+            sender.resend_last()
+        send.assert_called_once()
+        entries = send.call_args.args[0]
+        self.assertEqual(len(entries), 1)
+        self.assertIs(entries[0][0], document)
+        self.assertIs(entries[0][1], model.annotations[0])
+
+    def test_invalid_last_entry_cannot_resend(self):
+        sender, _session = make_sender()
+        model = FakeModel([{'id': 'dead'}], invalid_ids=('dead',))
+        document = FakeDocument(model)
+        sender._last_entries = [(document, 'dead')]
+        self.assertFalse(sender.can_resend())
+        sender.resend_last()
+        self.assertFalse(sender.has_last_prompt())
 
 
 class AnnotationDataFocusTest(unittest.TestCase):

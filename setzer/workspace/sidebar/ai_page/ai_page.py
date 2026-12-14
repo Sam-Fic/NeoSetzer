@@ -36,6 +36,7 @@ from gi.repository import Gtk, Adw, Gdk, Gio, GLib, Pango
 
 from setzer.app.service_locator import ServiceLocator
 from setzer.ai_fix.agent_terminal_tabs import AgentTerminalTabs
+from setzer.helpers import a11y
 from setzer.document.ai_annotations.annotation_badge import (
     BADGE_HEIGHT,
     BADGE_STYLE_CLASS,
@@ -74,11 +75,18 @@ class AiPage(object):
         self._ctx_row = None
         self._ctx_popover = None
         self._row_menu_model = self._build_row_menu_model()
+        # 最近一次删除的批注快照 (document, snapshot)，供工具栏撤销恢复。
+        self._last_deleted = None
+        self._last_prompt_dialog = None
 
         self.workspace.connect('new_document', self.on_document_list_changed)
         self.workspace.connect('document_removed', self.on_document_list_changed)
 
         self.view.send_all_button.connect('clicked', self.on_send_all_clicked)
+        self.view.undo_button.connect('clicked', self.on_undo_delete_clicked)
+        self.view.resend_button.connect('clicked', self.on_resend_last_clicked)
+        self.view.view_prompt_button.connect(
+            'clicked', self.on_view_last_prompt_clicked)
         # 档位（ToggleGroup 无 toggled 信号）：notify::active 驱动内容栈。
         self.view.view_toggle.connect('notify::active', self.on_view_toggle)
         # 会话的关闭交给标签页自身的关闭按钮（AgentTerminalTabs）。
@@ -94,6 +102,9 @@ class AiPage(object):
         return self.workspace.get_annotation_entries()
 
     def on_document_list_changed(self, workspace, document):
+        if (self._last_deleted is not None
+                and self._last_deleted[0] not in self.workspace.open_documents):
+            self._last_deleted = None
         self._sync_annotation_signals()
         self.rebuild_list()
 
@@ -146,6 +157,26 @@ class AiPage(object):
         for document, annotation in entries:
             list_box.append(self._build_row(document, annotation))
         self.view.set_has_annotations(bool(entries))
+        self._update_action_sensitivity()
+
+    def _update_action_sensitivity(self):
+        can_undo = self._last_deleted is not None
+        can_resend = False
+        can_view_prompt = False
+        can_resend_fn = getattr(self.sender, 'can_resend', None)
+        has_last_fn = getattr(self.sender, 'has_last_prompt', None)
+        if callable(can_resend_fn):
+            try:
+                can_resend = bool(can_resend_fn())
+            except Exception:
+                can_resend = False
+        if callable(has_last_fn):
+            try:
+                can_view_prompt = bool(has_last_fn())
+            except Exception:
+                can_view_prompt = False
+        self.view.set_action_sensitivity(
+            can_undo, can_resend, can_view_prompt)
 
     def _build_row(self, document, annotation):
         row = Gtk.ListBoxRow()
@@ -232,6 +263,15 @@ class AiPage(object):
             request_label.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
             request_label.set_max_width_chars(36)
             box.append(request_label)
+
+        if annotation.get('sent'):
+            sent_label = Gtk.Label(label=_('Sent — waiting for the agent'))
+            sent_label.add_css_class('caption')
+            sent_label.add_css_class('dimmed')
+            sent_label.set_xalign(0.0)
+            sent_label.set_wrap(True)
+            sent_label.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
+            box.append(sent_label)
 
         row.set_child(box)
 
@@ -414,7 +454,102 @@ class AiPage(object):
         if self._ctx_entry is None:
             return
         document, annotation = self._ctx_entry
-        document.ai_annotations.remove(annotation['id'])
+        model = document.ai_annotations
+        snapshot = None
+        snapshot_fn = getattr(model, 'snapshot_for_undo', None)
+        if callable(snapshot_fn):
+            try:
+                snapshot = snapshot_fn(annotation['id'])
+            except Exception:
+                snapshot = None
+        model.remove(annotation['id'])
+        if snapshot is not None:
+            self._last_deleted = (document, snapshot)
+        self._update_action_sensitivity()
+
+    # ---- 工具栏动作 ----
+
+    def on_undo_delete_clicked(self, button):
+        if self._last_deleted is None:
+            return
+        document, snapshot = self._last_deleted
+        self._last_deleted = None
+        model = getattr(document, 'ai_annotations', None)
+        restore = getattr(model, 'restore', None)
+        restored = None
+        if (document in self.workspace.open_documents
+                and callable(restore)):
+            try:
+                restored = restore(snapshot)
+            except Exception:
+                restored = None
+        if restored is None:
+            self._toast(_('Could not restore the annotation'))
+        self._update_action_sensitivity()
+
+    def on_resend_last_clicked(self, button):
+        resend = getattr(self.sender, 'resend_last', None)
+        if callable(resend):
+            resend()
+        self._update_action_sensitivity()
+
+    def on_view_last_prompt_clicked(self, button):
+        getter = getattr(self.sender, 'last_prompt', None)
+        prompt = getter() if callable(getter) else None
+        if not prompt:
+            self._toast(_('No prompt has been sent yet'))
+            return
+        self._present_last_prompt_dialog(prompt)
+
+    def _present_last_prompt_dialog(self, prompt):
+        main_window = ServiceLocator.get_main_window()
+        if main_window is None:
+            return
+        dialog = Adw.Dialog()
+        dialog.set_title(_('Last Prompt'))
+        dialog.set_content_width(560)
+        dialog.set_content_height(480)
+        header = Adw.HeaderBar()
+        copy_button = Gtk.Button(icon_name='edit-copy-symbolic')
+        copy_tooltip = _('Copy Prompt')
+        copy_button.set_tooltip_text(copy_tooltip)
+        a11y.label_widget(copy_button, copy_tooltip)
+        copy_button.connect('clicked', self._copy_last_prompt, prompt)
+        header.pack_end(copy_button)
+        toolbar_view = Adw.ToolbarView()
+        toolbar_view.add_top_bar(header)
+        scrolled = Gtk.ScrolledWindow()
+        scrolled.set_vexpand(True)
+        scrolled.set_hexpand(True)
+        text_view = Gtk.TextView()
+        text_view.set_editable(False)
+        text_view.set_cursor_visible(False)
+        text_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+        text_view.set_monospace(True)
+        text_view.set_margin_top(12)
+        text_view.set_margin_bottom(12)
+        text_view.set_margin_start(12)
+        text_view.set_margin_end(12)
+        text_view.get_buffer().set_text(prompt)
+        scrolled.set_child(text_view)
+        toolbar_view.set_content(scrolled)
+        dialog.set_child(toolbar_view)
+
+        def on_closed(dialog_widget):
+            if self._last_prompt_dialog is dialog_widget:
+                self._last_prompt_dialog = None
+        dialog.connect('closed', on_closed)
+        self._last_prompt_dialog = dialog
+        dialog.present(main_window)
+
+    def _copy_last_prompt(self, button, prompt):
+        try:
+            display = Gdk.Display.get_default()
+            if display is not None:
+                display.get_clipboard().set(prompt)
+                self._toast(_('Copied to clipboard'))
+        except Exception:
+            pass
 
     # ---- 工具栏 ----
 

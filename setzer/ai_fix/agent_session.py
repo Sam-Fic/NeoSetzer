@@ -399,7 +399,7 @@ class AgentSession(Observable):
                         .format(tool=self._tool_name()))
 
         tool_name = self._tool_name()
-        return (True, _('Sent to {tool} (copied to clipboard as fallback)').format(tool=tool_name))
+        return (True, _('Prompt delivered to {tool}; waiting for the agent (copied to clipboard as fallback)').format(tool=tool_name))
 
     def _inject(self, prompt):
         '''bracketed paste 多行注入 + 延迟回车提交。'''
