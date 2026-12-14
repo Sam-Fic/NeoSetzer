@@ -118,9 +118,10 @@ COMMANDS: tuple[CommandDescriptor, ...] = (
     CommandDescriptor('close-all', _('Close All Documents'), _('File'), 'close-all-documents', ('close', 'tabs'), 'close_all_documents'),
     CommandDescriptor('reopen', _('Reopen Last Closed Document'), _('File'), 'reopen-last-closed-document', ('restore', 'tab'), 'reopen_last_closed_document'),
     CommandDescriptor('pin-tab', _('Pin Tab'), _('File'), 'pin-tab', ('pin', 'tab', 'document'), 'pin_tab'),
-    CommandDescriptor('build', _('Build PDF'), _('Build'), 'build', ('compile', 'latex', 'pdf')),
+    CommandDescriptor('build', _('Build PDF Without Saving'), _('Build'), 'build', ('compile', 'latex', 'pdf')),
     CommandDescriptor('save-build', _('Save and Build PDF'), _('Build'), 'save-and-build', ('compile', 'latex', 'pdf')),
-    CommandDescriptor('build-log', _('Show Build Log'), _('Build'), 'show-build-log', ('compile', 'output', 'log'), 'build_log'),
+    CommandDescriptor('build-log', _('Show Build Log'), _('Build'), 'show-build-log', ('compile', 'output', 'log', 'panel'), 'build_log'),
+    CommandDescriptor('toggle-build-log', _('Build Log'), _('Build'), 'toggle-build-log', ('compile', 'output', 'log', 'panel', 'show', 'hide'), 'build_log'),
     CommandDescriptor('close-build-log', _('Close Build Log'), _('Build'), 'close-build-log', ('compile', 'output', 'log')),
     CommandDescriptor('view-pdf', _('View PDF'), _('Build'), 'view-pdf', ('preview', 'pdf', 'view'), 'view_pdf'),
     CommandDescriptor('forward-sync', _('Show Current Position in PDF'), _('Build'), 'forward-sync', ('synctex', 'preview', 'pdf'), 'forward_sync'),
@@ -165,6 +166,15 @@ COMMANDS: tuple[CommandDescriptor, ...] = (
     CommandDescriptor('zoom-in', _('Zoom In'), _('View'), 'zoom-in', ('font', 'increase')),
     CommandDescriptor('zoom-out', _('Zoom Out'), _('View'), 'zoom-out', ('font', 'decrease')),
     CommandDescriptor('reset-zoom', _('Reset Zoom'), _('View'), 'reset-zoom', ('font', 'default')),
+    # 视图开关：面板显隐是最高频的视图操作，命令面板必须能搜到。这些
+    # 动作由 ShortcutAccels 注册在窗口上（不进 Actions 的动作字典），
+    # CommandCatalog.get_action 会回落到 main_window.lookup_action。
+    CommandDescriptor('toggle-left-sidebar', _('Toggle Left Sidebar'), _('View'), 'toggle-left-sidebar', ('sidebar', 'panel', 'left sidebar', 'show', 'hide', 'structure', 'symbols'), 'sidebar_left'),
+    CommandDescriptor('document-structure', _('Document Structure'), _('View'), 'show-document-structure', ('sidebar', 'panel', 'structure', 'outline', 'sections', 'table of contents'), 'document_structure'),
+    CommandDescriptor('symbols', _('Symbols'), _('View'), 'show-symbols', ('sidebar', 'panel', 'symbols', 'math', 'unicode'), 'symbols'),
+    CommandDescriptor('git-panel', _('Git'), _('View'), 'toggle-git-panel', ('sidebar', 'panel', 'git', 'version control', 'changes', 'diff')),
+    CommandDescriptor('ai-panel', _('AI Agent'), _('View'), 'toggle-ai-panel', ('sidebar', 'panel', 'ai', 'agent', 'assistant', 'chat')),
+    CommandDescriptor('toggle-preview', _('Toggle PDF Preview'), _('Preview'), 'toggle-preview', ('preview', 'pdf', 'panel', 'sidebar', 'right sidebar', 'show', 'hide'), 'preview'),
     CommandDescriptor('preview-search', _('Search in PDF'), _('Preview'), 'preview-search-pdf', ('find', 'pdf', 'preview')),
     CommandDescriptor('preview-source', _('Show Source from PDF'), _('Preview'), 'preview-show-source', ('synctex', 'pdf', 'source')),
     CommandDescriptor('preview-zoom-in', _('Zoom In PDF'), _('Preview'), 'preview-zoom-in', ('pdf', 'increase')),
@@ -328,7 +338,15 @@ class CommandCatalog:
         self.commands = tuple(commands)
 
     def get_action(self, command: CommandDescriptor):
-        return self.actions.actions.get(command.action_name)
+        action = self.actions.actions.get(command.action_name)
+        if action is None:
+            # 视图开关（侧栏 / 预览 / 构建日志）由 ShortcutAccels 直接注册在
+            # 主窗口上，不经过 Actions.add_action，因此不在动作字典里。命令
+            # 面板与快捷键必须共用同一实现，这里回落到窗口动作。
+            main_window = getattr(self.actions, 'main_window', None)
+            if main_window is not None:
+                action = main_window.lookup_action(command.action_name)
+        return action
 
     def is_available(self, command: CommandDescriptor) -> bool:
         action = self.get_action(command)

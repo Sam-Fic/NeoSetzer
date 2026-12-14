@@ -210,6 +210,11 @@ class ShortcutAccels(object):
             action = Gio.SimpleAction.new(name, None)
             action.connect('activate', callback)
             self.main_window.add_action(action)
+        # 这些动作不进 Actions 的动作字典，Actions 的启用状态同步只能按名字
+        # 在窗口上查（见 Actions._update_actions_now）。Actions 初始化早于本
+        # 类，首轮同步时它们还不存在，这里补一次，避免欢迎页等场景残留默认
+        # 的「可用」状态。
+        self.workspace.actions.update_actions()
 
     def load_shortcuts(self):
         '''把 settings 里的全部窗口级键（含别名）注册为 application accel。
