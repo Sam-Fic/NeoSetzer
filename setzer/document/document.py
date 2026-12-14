@@ -28,6 +28,7 @@ import codecs
 
 from setzer.helpers.file_io import detect_encoding
 from setzer.helpers.line_ending import normalize_line_ending
+from setzer.document.update_matching_blocks.begin_end_match import is_in_line_comment
 
 import setzer.document.document_controller as document_controller
 import setzer.document.document_presenter as document_presenter
@@ -179,7 +180,7 @@ class Document(Observable):
         self.code_folding = code_folding.CodeFolding(self)
         self.bookmarks = bookmarks.Bookmarks(self)
         # AI 批注（选区锚定 + 高亮）：与 bookmarks 同样直连 source_buffer
-        # 信号，需随文档 shutdown 断开。仅内存态，不参与会话恢复。
+        # 信号，需随文档 shutdown 断开；批注随文档状态持久化。
         self.ai_annotations = ai_annotations.AiAnnotations(self)
         self.build_diagnostics = build_diagnostics.BuildDiagnostics(self)
         # 片段预览（仅 LaTeX）：共用的编译引擎（临时目录 + 缓存 + 编译编排）
@@ -234,6 +235,9 @@ class Document(Observable):
             encoding = 'utf-8'
         self.file_encoding = encoding
         self.has_bom = False
+        # 读盘时是否用 U+FFFD 替换过无法解码的字节。为 True 时保存前需用户
+        # 明确确认，否则第一次 Ctrl+S 就会把原字节永久替换掉。
+        self._has_decode_errors = False
         self.line_ending = normalize_line_ending(
             self.settings.get_value('preferences', 'default_line_ending'))
         # 程序化读盘期间（_load_file_content 的 set_text）置 True。set_text 会
@@ -790,12 +794,21 @@ class Document(Observable):
         fallback_encoding = getattr(self, 'file_encoding', '') or 'utf-8'
         self.file_encoding, self.has_bom = detect_encoding(
             raw_bytes, fallback=fallback_encoding)
+        self._has_decode_errors = False
         try:
+            text = raw_bytes_no_bom.decode(self.file_encoding)
+        except UnicodeDecodeError:
+            self._has_decode_errors = True
             text = raw_bytes_no_bom.decode(self.file_encoding, errors='replace')
         except LookupError:
             self.file_encoding = 'utf-8'
             self.has_bom = False
-            text = raw_bytes_no_bom.decode(self.file_encoding, errors='replace')
+            try:
+                text = raw_bytes_no_bom.decode(self.file_encoding)
+            except UnicodeDecodeError:
+                self._has_decode_errors = True
+                text = raw_bytes_no_bom.decode(
+                    self.file_encoding, errors='replace')
 
         # 预置行号宽度：在 set_text 之前用文件真实行数把 gutter 宽度算好，
         # 避免大文档加载后行数从 0 跳到几千时行号区域“突然变宽”的跳变。
@@ -852,6 +865,12 @@ class Document(Observable):
                 bookmarks.apply_pending_restore()
             elif bookmarks_snapshot:
                 bookmarks.restore_from_anchors(bookmarks_snapshot)
+        annotations = getattr(self, 'ai_annotations', None)
+        if annotations is not None:
+            has_pending = getattr(annotations, 'has_pending_restore', None)
+            apply_pending = getattr(annotations, 'apply_pending_restore', None)
+            if callable(has_pending) and callable(apply_pending) and has_pending():
+                apply_pending()
         if not preserve_view:
             self.place_cursor(0, 0)
         self.update_save_date()
@@ -1004,13 +1023,34 @@ class Document(Observable):
             return False
         return True
 
-    def save_to_disk(self, show_toast=True, allow_overwrite_external=False):
+    def has_unconfirmed_decode_errors(self):
+        '''读盘时发生过替换解码，且替换字符仍留在当前正文中。'''
+        if not getattr(self, '_has_decode_errors', False):
+            return False
+        if getattr(self, '_content_pending', False):
+            self._load_content_if_pending()
+        text = self.get_all_text()
+        return text is not None and '\ufffd' in text
+
+    def save_to_disk(self, show_toast=True, allow_overwrite_external=False,
+                     allow_decode_loss=False):
         # 函数级导入：本方法被 tests/python/test_line_ending.py 用 AST 提取后
         # 在 {'os': os} 的最小命名空间里执行，模块级名字那里看不到。
         from setzer.helpers.persistence import (
             atomic_write_user_file, file_matches_bytes)
 
         if self.filename == None: return False
+
+        has_decode_errors = getattr(
+            self, 'has_unconfirmed_decode_errors', None)
+        if (not allow_decode_loss and callable(has_decode_errors)
+                and has_decode_errors()):
+            if show_toast:
+                from setzer.helpers import toast as toast_helpers
+                toast_helpers.show(
+                    _('Not saved: parts of the file could not be decoded'),
+                    timeout=5, key='save_decode_error')
+            return False
 
         # 保存前轻量磁盘版本检查：外部程序改过同一文件时，不能拿手里的旧
         # 缓冲区直接覆盖。交互式保存由 SaveDocumentDialog 提前询问用户
@@ -1070,6 +1110,9 @@ class Document(Observable):
         self._save_error_notified = False
         self.controller.deleted_on_disk_dialog_shown_after_last_save = False
         self.source_buffer.set_modified(False)
+        # 已按用户确认或保留下来的内容写盘，此后磁盘字节与正文一致，
+        # 不再需要每次保存重复提示替换解码损失。
+        self._has_decode_errors = False
         # 保存成功后缓冲区内容确实等于磁盘：登记保存点，之后撤销 / 手工改回
         # 这份内容时由 _reconcile_save_point 再次清 modified。
         self.capture_save_point()
@@ -1333,6 +1376,20 @@ class Document(Observable):
     def has_syntax_class(self, text_iter, syntax_class):
         '''查询语法引擎在 text_iter 处的 context class。'''
         return self.controller._has_syntax_class(text_iter, syntax_class)
+
+    def is_in_literal_context(self, text_iter):
+        '''text_iter 是否位于 % 行内注释或 verbatim / lstlisting 等字面环境。
+
+        与 BracketCompletion._in_code_context、Autocomplete._in_literal_context
+        同一判据：注释按文本判（\\% 转义不计），其余字面环境查 code-context。
+        '''
+        line = self.get_line(text_iter.get_line())
+        if is_in_line_comment(line, text_iter.get_line_offset()):
+            return True
+        has_syntax_class = getattr(self, 'has_syntax_class', None)
+        if callable(has_syntax_class):
+            return has_syntax_class(text_iter, 'code-context')
+        return False
 
     def place_cursor(self, line_number, offset=0):
         _, text_iter = self.source_buffer.get_iter_at_line_offset(line_number, offset)

@@ -58,24 +58,77 @@ class SaveDocumentDialog(object):
             return
         self._save_named_context(context)
 
-    def _save_named_context(self, context, allow_overwrite_external=False):
-        '''执行已命名文档的实际保存（编码不可表示时先询问转 UTF-8）。
+    def _save_named_context(self, context, allow_overwrite_external=False,
+                            allow_decode_loss=False):
+        '''执行已命名文档的实际保存（解码损失、编码不可表示时先询问用户）。
 
         allow_overwrite_external 只由用户在冲突对话框里明确选择「覆盖保存」
-        时置 True；其余路径（含自动构建）遇到外部修改一律安全失败。
+        时置 True；allow_decode_loss 只由用户在解码损失确认框里明确选择
+        「仍然保存」时置 True。其余路径（含自动构建）遇到这两类风险一律
+        安全失败。
         '''
         document = context['document']
         context['allow_overwrite_external'] = allow_overwrite_external
+        context['allow_decode_loss'] = allow_decode_loss
+        has_decode_errors = getattr(
+            document, 'has_unconfirmed_decode_errors', None)
+        if (not allow_decode_loss and callable(has_decode_errors)
+                and has_decode_errors()):
+            self._ask_decode_loss_confirmation(context)
+            return
         can_encode = getattr(document, 'can_encode_with_current_encoding', None)
         if callable(can_encode) and not can_encode():
             self._ask_utf8_conversion(context)
             return
-        if document.save_to_disk(
-                show_toast=True,
-                allow_overwrite_external=allow_overwrite_external):
+        save_kwargs = {
+            'show_toast': True,
+            'allow_overwrite_external': allow_overwrite_external,
+        }
+        if allow_decode_loss:
+            save_kwargs['allow_decode_loss'] = True
+        if document.save_to_disk(**save_kwargs):
             self._finish_save_context(context, True)
             return
         self._finish_save_context(context, False)
+
+    def _ask_decode_loss_confirmation(self, context):
+        '''读盘时发生过替换解码：覆盖原文件前要求用户明确确认。'''
+        document = context['document']
+        encoding = getattr(document, 'file_encoding', '')
+        dialog = Adw.AlertDialog(
+            heading=_('Some content could not be decoded'),
+            body=_('Parts of this file could not be decoded as {encoding} and were '
+                   'replaced with replacement characters (U+FFFD). Saving will '
+                   'permanently overwrite those bytes. Save anyway?').format(
+                       encoding=encoding))
+        dialog.add_response('cancel', _('Cancel'))
+        dialog.add_response('save', _('Save Anyway'))
+        dialog.set_response_appearance('save', Adw.ResponseAppearance.DESTRUCTIVE)
+        dialog.set_default_response('cancel')
+        dialog.set_close_response('cancel')
+        dialog.choose(
+            self.main_window, None,
+            lambda alert, result: self._on_decode_loss_response(
+                alert, result, context))
+
+    def _on_decode_loss_response(self, dialog, result, context):
+        try:
+            response_id = dialog.choose_finish(result)
+        except GLib.Error:
+            response_id = 'cancel'
+        if response_id != 'save':
+            self._finish_save_context(context, False, cancelled=True)
+            return
+        if 'pending_save_filename' in context:
+            filename = context.pop('pending_save_filename')
+            self._save_selected_filename(
+                context, filename, allow_decode_loss=True)
+            return
+        self._save_named_context(
+            context,
+            allow_overwrite_external=context.get(
+                'allow_overwrite_external', False),
+            allow_decode_loss=True)
 
     def _ask_save_conflict(self, context):
         '''外部修改与本地缓冲区冲突：让用户选择比较 / 重载 / 覆盖 / 取消。'''
@@ -88,7 +141,10 @@ class SaveDocumentDialog(object):
     def _on_save_conflict_response(self, response_id, context):
         document = context['document']
         if response_id == 'overwrite':
-            self._save_named_context(context, allow_overwrite_external=True)
+            self._save_named_context(
+                context,
+                allow_overwrite_external=True,
+                allow_decode_loss=context.get('allow_decode_loss', False))
             return
         if response_id == 'reload':
             controller = getattr(document, 'controller', None)
@@ -179,6 +235,12 @@ class SaveDocumentDialog(object):
         filename = ensure_save_extension(
             file.get_path(), document.get_document_type())
         document.set_filename(filename)
+        has_decode_errors = getattr(
+            document, 'has_unconfirmed_decode_errors', None)
+        if callable(has_decode_errors) and has_decode_errors():
+            context['pending_save_filename'] = filename
+            self._ask_decode_loss_confirmation(context)
+            return
         if document.save_to_disk(show_toast=False):
             self.workspace.update_recently_opened_document(filename)
             self._finish_save_context(context, True)
@@ -196,6 +258,40 @@ class SaveDocumentDialog(object):
         self._show_retry_toast(
             document, filename, context.get('previous_filename'),
             context.get('previous_disk_signature'))
+        self._finish_save_context(context, False)
+
+    def _save_selected_filename(self, context, filename,
+                                allow_decode_loss=False):
+        '''解码损失已确认后，对另存为选定的路径落盘。'''
+        document = context['document']
+        has_decode_errors = getattr(
+            document, 'has_unconfirmed_decode_errors', None)
+        if (not allow_decode_loss and callable(has_decode_errors)
+                and has_decode_errors()):
+            context['pending_save_filename'] = filename
+            self._ask_decode_loss_confirmation(context)
+            return
+        save_kwargs = {'show_toast': False}
+        if allow_decode_loss:
+            save_kwargs['allow_decode_loss'] = True
+        if document.save_to_disk(**save_kwargs):
+            self.workspace.update_recently_opened_document(filename)
+            self._finish_save_context(context, True)
+            return
+
+        can_encode = getattr(document, 'can_encode_with_current_encoding', None)
+        if callable(can_encode) and not can_encode():
+            context['allow_decode_loss'] = allow_decode_loss
+            self._ask_utf8_conversion(context)
+            return
+
+        # save_to_disk 返回 False，用带重试按钮的 toast 提示。本次操作已经
+        # 失败，调用方不得继续关闭/退出/构建；重试是下一次独立保存。
+        # 失败分支会在 _finish_save_context 里恢复旧文件名，所以 toast 必须
+        # 记住用户选择的新路径，重试时写回该路径而不是旧文件。
+        self._show_retry_toast(
+            document, filename, context.get('previous_filename'),
+            context.get('previous_disk_signature'), allow_decode_loss)
         self._finish_save_context(context, False)
 
     def _finish_save_context(self, context, success, cancelled=False):
@@ -277,24 +373,30 @@ class SaveDocumentDialog(object):
         document = context['document']
         document.file_encoding = 'utf-8'
         document.has_bom = False
-        # 编码确认可能接在「覆盖保存」之后（冲突对话框 → 转 UTF-8），
-        # 沿用那次用户授权，否则会再次被冲突检查拦下。
-        if document.save_to_disk(
-                show_toast=False,
-                allow_overwrite_external=context.get(
-                    'allow_overwrite_external', False)):
+        # 编码确认可能接在「覆盖保存」或解码损失确认之后，沿用那些授权，
+        # 否则会再次被前置检查拦下。
+        save_kwargs = {
+            'show_toast': False,
+            'allow_overwrite_external': context.get(
+                'allow_overwrite_external', False),
+        }
+        if context.get('allow_decode_loss', False):
+            save_kwargs['allow_decode_loss'] = True
+        if document.save_to_disk(**save_kwargs):
             self.workspace.update_recently_opened_document(document.get_filename())
             self._finish_save_context(context, True)
         else:
             self._show_retry_toast(
                 document, document.get_filename(),
                 context.get('previous_filename'),
-                context.get('previous_disk_signature'))
+                context.get('previous_disk_signature'),
+                context.get('allow_decode_loss', False))
             self._finish_save_context(context, False)
 
     def _show_retry_toast(self, document=None, target_filename=None,
                           previous_filename=None,
-                          previous_disk_signature=None):
+                          previous_disk_signature=None,
+                          allow_decode_loss=False):
         if document is None:
             document = self.document
         main_window = ServiceLocator.get_main_window()
@@ -304,12 +406,13 @@ class SaveDocumentDialog(object):
             toast.set_button_label(_('Retry'))
             toast.connect('button-clicked', self._on_retry_clicked, document,
                           target_filename, previous_filename,
-                          previous_disk_signature)
+                          previous_disk_signature, allow_decode_loss)
             main_window.toast_overlay.add_toast(toast)
 
     def _on_retry_clicked(self, toast, document=None, target_filename=None,
                           previous_filename=None,
-                          previous_disk_signature=None):
+                          previous_disk_signature=None,
+                          allow_decode_loss=False):
         if document is None:
             document = self.document
         if document is None:
@@ -320,7 +423,10 @@ class SaveDocumentDialog(object):
         if (target_filename is not None
                 and document.get_filename() != target_filename):
             document.set_filename(target_filename)
-        if document.save_to_disk(show_toast=False):
+        save_kwargs = {'show_toast': False}
+        if allow_decode_loss:
+            save_kwargs['allow_decode_loss'] = True
+        if document.save_to_disk(**save_kwargs):
             if target_filename is not None:
                 self.workspace.update_recently_opened_document(target_filename)
             return
@@ -331,4 +437,4 @@ class SaveDocumentDialog(object):
                 document._disk_signature = previous_disk_signature
         self._show_retry_toast(
             document, target_filename, previous_filename,
-            previous_disk_signature)
+            previous_disk_signature, allow_decode_loss)
