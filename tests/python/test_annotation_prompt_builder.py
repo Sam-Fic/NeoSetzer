@@ -400,5 +400,52 @@ class FocusTest(unittest.TestCase):
         self.assertNotIn('specifically highlighted', prompt)
 
 
+
+class LanguageAndUnsavedTest(unittest.TestCase):
+    '''Typst/BibTeX 项目声明与围栏；复制 prompt 未保存契约。'''
+
+    def test_typst_language_preamble_and_fence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = make_file(tmp, 'main.typ', ['= Heading', 'Body text'])
+            prompt = apb.build_prompt_for_annotations(
+                [dict(ann(path, 1, 1, text='= Heading'), language='typst')],
+                tmp, interpreter='typst', language='typst')
+        self.assertIn('You are working on a Typst project.', prompt)
+        self.assertIn('Typst compiler: typst.', prompt)
+        self.assertIn('```typst', prompt)
+        self.assertNotIn('LaTeX project', prompt)
+        self.assertNotIn('```latex', prompt)
+
+    def test_bibtex_language_preamble_and_fence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = make_file(tmp, 'refs.bib', ['@article{key, title={T}}'])
+            prompt = apb.build_prompt_for_annotations(
+                [dict(ann(path, 1, 1, text='@article{key, title={T}}'),
+                      language='bibtex')],
+                tmp, interpreter='pdflatex', language='bibtex')
+        self.assertIn('You are working on a BibTeX project.', prompt)
+        self.assertIn('```bibtex', prompt)
+        self.assertNotIn('```latex', prompt)
+
+    def test_saved_false_does_not_claim_disk_contents(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = make_file(tmp, 'a.tex', ['disk old'])
+            prompt = apb.build_prompt_for_annotations(
+                [ann(path, 1, 1, text='buffer new')], tmp, saved=False,
+                source_lines={path: ['buffer new\n']})
+        self.assertIn('current editor contents', prompt)
+        self.assertIn('buffer new', prompt)
+        self.assertNotIn('disk old', prompt)
+        self.assertNotIn('saved immediately before', prompt)
+
+    def test_source_lines_override_disk_snapshot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = make_file(tmp, 'a.tex', ['disk old'])
+            prompt = apb.build_prompt_for_annotations(
+                [ann(path, 1, 1, text='buffer new')], tmp,
+                source_lines={path: ['buffer new\n']})
+        self.assertIn('buffer new', prompt)
+        self.assertNotIn('disk old', prompt)
+
 if __name__ == '__main__':
     unittest.main()

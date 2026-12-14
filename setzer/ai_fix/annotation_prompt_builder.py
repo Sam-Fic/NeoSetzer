@@ -79,16 +79,55 @@ FINAL_EDIT_INSTRUCTION = (
     'minimal and focused; briefly summarize what you changed afterwards.')
 
 
-def _context_preamble(cwd, interpreter):
+def _normalize_language(language):
+    value = (language or 'latex').lower()
+    if value in ('bib', 'bibtex'):
+        return 'bibtex'
+    if value == 'typst':
+        return 'typst'
+    return 'latex'
+
+
+def _fence_language(language):
+    return _normalize_language(language)
+
+
+def _context_preamble(cwd, interpreter, language='latex', saved=True):
     '''上下文契约：让模型跳过重复定位，直接开始推理/执行。'''
+    norm = _normalize_language(language)
+    if norm == 'typst':
+        project_line = (
+            'You are working on a Typst project. Working directory: {}. '
+            'Typst compiler: {}.'.format(cwd or '(unsaved)', interpreter))
+    elif norm == 'bibtex':
+        project_line = (
+            'You are working on a BibTeX project. Working directory: {}. '
+            'LaTeX/BibTeX engine used for this document: {}.'.format(
+                cwd or '(unsaved)', interpreter))
+    else:
+        project_line = (
+            'You are working on a LaTeX project. Working directory: {}. '
+            'LaTeX engine used for this document: {}.'.format(
+                cwd or '(unsaved)', interpreter))
+    if saved:
+        source_line = (
+            '- The files below were saved immediately before this message; the '
+            'excerpts are verbatim copies of the current on-disk content.')
+        line_number_line = (
+            '- Line numbers are exact, 1-based, and refer to the current on-disk files.')
+    else:
+        source_line = (
+            '- The excerpts below are verbatim copies of the current editor '
+            'contents, including unsaved changes; they may differ from the files on disk.')
+        line_number_line = (
+            '- Line numbers are exact, 1-based, and refer to the current editor '
+            'contents (not necessarily the on-disk files).')
     return '\n'.join([
-        'You are working on a LaTeX project. Working directory: {}. '
-        'LaTeX engine used for this document: {}.'.format(cwd or '(unsaved)', interpreter),
+        project_line,
         '',
         'Context contract (important):',
-        '- The files below were saved immediately before this message; the excerpts '
-        'are verbatim copies of the current on-disk content.',
-        '- Line numbers are exact, 1-based, and refer to the current on-disk files.',
+        source_line,
+        line_number_line,
         '- Do NOT re-read these files merely to locate the quoted passages: the '
         'excerpts already contain what you need. Start reasoning directly using '
         'the given file paths and line numbers.',
@@ -102,13 +141,14 @@ def _context_preamble(cwd, interpreter):
     ])
 
 
-def _format_numbered_lines(source_lines, start, end, markers=None):
-    '''把 [start, end]（1-based 闭区间）格式化为带行号的 latex 代码块。
+def _format_numbered_lines(source_lines, start, end, markers=None,
+                           language='latex'):
+    '''把 [start, end]（1-based 闭区间）格式化为带行号的代码块。
 
     markers: {line_no: marker_text}，附加在行尾（如批注起点标记）。
     '''
     markers = markers or {}
-    lines = ['```latex']
+    lines = ['```{}'.format(_fence_language(language))]
     for ln in range(start, end + 1):
         text = source_lines[ln - 1].rstrip('\n').rstrip('\r')
         marker = markers.get(ln, '')
@@ -223,15 +263,21 @@ def _annotation_request(ann, presets, shared_texts):
     return DEFAULT_REVIEW_INSTRUCTION
 
 
-def build_prompt_for_annotations(annotations, cwd, interpreter='default', presets=None):
+def build_prompt_for_annotations(annotations, cwd, interpreter='default',
+                                 presets=None, language='latex', saved=True,
+                                 source_lines=None):
     '''批量批注的 prompt。
 
     Args:
         annotations: list[dict]，每条含 filename / start_line / end_line /
             text（选区原文）/ comment / preset。行号 1-based，发送时刻现算。
+            可选 language 字段覆盖单条批注的代码围栏语言。
         cwd: str，工作目录（绝对路径）。
-        interpreter: str，LaTeX 引擎名。
+        interpreter: str，构建器/引擎名（LaTeX 解释器或 Typst 编译器）。
         presets: 预制提示词列表（settings.ai_annotation_presets），None 用内置。
+        language: 'latex' / 'typst' / 'bibtex'，项目语言。
+        saved: False 表示摘录取自编辑器缓冲区（可能含未保存改动）。
+        source_lines: 可选 {filename: list[str]}，直接提供源码行，替代读盘。
 
     Returns:
         str: 完整 prompt。annotations 为空返回空串。
@@ -242,7 +288,7 @@ def build_prompt_for_annotations(annotations, cwd, interpreter='default', preset
         from setzer.ai_fix.presets import ANNOTATION_PRESETS
         presets = ANNOTATION_PRESETS
 
-    parts = [_context_preamble(cwd, interpreter), '']
+    parts = [_context_preamble(cwd, interpreter, language, saved), '']
 
     shared = _shared_instructions(annotations, presets)
     shared_texts = {text for _label, text in shared}
@@ -265,6 +311,10 @@ def build_prompt_for_annotations(annotations, cwd, interpreter='default', preset
             parts.append('Absolute path: {}'.format(filename))
         parts.append('')
 
+        group_language = _normalize_language(
+            group[0].get('language') or language)
+        fence = _fence_language(group_language)
+
         # 各批注：行区间 + 要求 + 选区 verbatim
         for idx, ann in enumerate(group, start=1):
             number = _annotation_number(ann, idx)
@@ -279,7 +329,7 @@ def build_prompt_for_annotations(annotations, cwd, interpreter='default', preset
                 parts.append(EDIT_REQUEST)
             parts.append('Annotated passage (verbatim):')
             selection = (ann.get('text') or '').rstrip('\n')
-            parts.append('```latex\n{}\n```'.format(selection))
+            parts.append('```{}\n{}\n```'.format(fence, selection))
             focus_text = (ann.get('focus_text') or '').strip()
             if focus_text:
                 # PDF 派生批注：整行/整块仅作上下文，单独强调用户实际选中部分。
@@ -287,16 +337,19 @@ def build_prompt_for_annotations(annotations, cwd, interpreter='default', preset
                              'context. The user specifically highlighted:')
                 if ann.get('focus_kind') == 'pdf-text':
                     parts.append('(rendered PDF text; may differ from the source)')
-                parts.append('```latex\n{}\n```'.format(focus_text))
+                parts.append('```{}\n{}\n```'.format(fence, focus_text))
             parts.append('')
 
         # 上下文：小文件全贴，大文件合并区间摘录
-        source_lines = _read_file_lines(filename) if filename else None
-        if not source_lines:
+        if source_lines is not None and filename in source_lines:
+            file_lines = source_lines[filename]
+        else:
+            file_lines = _read_file_lines(filename) if filename else None
+        if not file_lines:
             parts.append('(source context unavailable — read the file if needed)')
             parts.append('')
             continue
-        total = len(source_lines)
+        total = len(file_lines)
 
         if total <= WHOLE_FILE_MAX_LINES:
             marker_lists = {}
@@ -305,7 +358,8 @@ def build_prompt_for_annotations(annotations, cwd, interpreter='default', preset
                     _annotation_marker(ann, idx))
             markers = {line: '  <-- ' + '; '.join(items)
                        for line, items in marker_lists.items()}
-            block = _format_numbered_lines(source_lines, 1, total, markers)
+            block = _format_numbered_lines(file_lines, 1, total, markers,
+                                           language=group_language)
             if total_chars + len(block) <= MAX_SOURCE_CHARS:
                 parts.append('Full file content (with exact line numbers):')
                 parts.append(block)
@@ -324,7 +378,8 @@ def build_prompt_for_annotations(annotations, cwd, interpreter='default', preset
                         markers[ann['start_line']] += '; ' + marker
                     else:
                         markers[ann['start_line']] = '  <-- ' + marker
-                block = _format_numbered_lines(source_lines, s, e, markers)
+                block = _format_numbered_lines(file_lines, s, e, markers,
+                                               language=group_language)
                 if total_chars + len(block) > MAX_SOURCE_CHARS:
                     truncated = True
                     parts.append('(further context truncated to avoid prompt length limit)')
@@ -352,9 +407,12 @@ def build_prompt_for_annotations(annotations, cwd, interpreter='default', preset
 
 def build_prompt_for_selection(filename, start_line, end_line, text, cwd,
                                comment='', preset=None, interpreter='default',
-                               presets=None):
+                               presets=None, language='latex', saved=True,
+                               source_lines=None):
     '''单条直发（右键「Send Selection to Agent」）：同格式包一条临时批注。'''
     return build_prompt_for_annotations(
         [{'filename': filename, 'start_line': start_line, 'end_line': end_line,
-          'text': text, 'comment': comment, 'preset': preset}],
-        cwd, interpreter=interpreter, presets=presets)
+          'text': text, 'comment': comment, 'preset': preset,
+          'language': language}],
+        cwd, interpreter=interpreter, presets=presets, language=language,
+        saved=saved, source_lines=source_lines)
