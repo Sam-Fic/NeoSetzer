@@ -128,7 +128,7 @@ class InsertImageView(DialogView):
 
         self.filename_row = Adw.EntryRow()
         self.filename_row.set_title(_('File name (without extension)'))
-        self.filename_row.set_tooltip_text(_('Base name used when saving the image, without .png'))
+        self.filename_row.set_tooltip_text(_('Base name used when saving the image; the actual extension depends on the image format'))
         save_group.add(self.filename_row)
 
         self.subdir_row = Adw.EntryRow()
@@ -139,7 +139,8 @@ class InsertImageView(DialogView):
 
         # description 按 Pango markup 解析，尖括号必须转义，否则会被当成标签。
         save_group.set_description(GLib.markup_escape_text(_(
-            'Image will be saved as PNG into "<document folder>/<subfolder>/<file name>.png"'), -1))
+            'Saved into "<document folder>/<subfolder>/". Clipboard images are saved as PNG; '
+            'SVG is converted to PDF to stay scalable; other unsupported formats are converted to PNG.'), -1))
 
         content.append(save_group)
 
