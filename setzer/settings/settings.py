@@ -27,6 +27,7 @@ import pickle
 
 from setzer.helpers.observable import Observable
 from setzer.helpers import system_language
+from setzer.helpers.accelerators import ACTION_ALIAS_DEFAULTS
 from setzer.helpers.persistence import (
     load_json, save_json, migrate_pickle_to_json,
 )
@@ -1050,6 +1051,8 @@ class Settings(Observable):
         并计数，不让一个坏值拖垮整次导入。
         '''
         section_defaults = self.defaults.get(section)
+        if section == 'keyboard_shortcuts' and key in ACTION_ALIAS_DEFAULTS:
+            return isinstance(value, str)
         if not isinstance(section_defaults, dict) or key not in section_defaults:
             return False
 

@@ -232,6 +232,7 @@ foreach t : [
   ['test_shadow_synctex', 'test_shadow_synctex.py'],
   ['test_shortcut_display_consistency', 'test_shortcut_display_consistency.py'],
   ['test_shortcut_hardcoded_conflict', 'test_shortcut_hardcoded_conflict.py'],
+  ['test_shortcut_alias_reassignment', 'test_shortcut_alias_reassignment.py'],
   ['test_shortcutsbar_layout', 'test_shortcutsbar_layout.py'],
   ['test_shortcutsbar_overflow_reflow', 'test_shortcutsbar_overflow_reflow.py'],
   ['test_show_diff_view_entry', 'test_show_diff_view_entry.py'],

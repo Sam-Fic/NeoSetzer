@@ -25,8 +25,8 @@
    上下文菜单 13 处），用户在偏好页改键后提示立即漂移；
 2. popover 打开时 Shortcuts 会摘掉整个控制器（引用计数逻辑），导致
    弹出菜单里全局快捷键全部失效（issue 4.5）；
-3. 偏好页冲突检测只能对比 settings 字典里的字符串，看不到 F3 这类固定别名，
-   改绑可覆盖它们而不报冲突。
+3. 偏好页冲突检测若只遍历主 settings 项，会看不到 F3 这类别名，改绑可覆盖
+   它们而不报冲突。现在主绑定与别名都通过统一的绑定迭代器参与检测。
 
 迁移的关键约束（均经实测验证，勿凭直觉改动）：
 
@@ -38,13 +38,17 @@
   （独立 toplevel），其中按键不会触发主窗口的 win.* 加速器（实测为 0），
   快捷键捕获不受干扰。
 - 同一个键只能映射到一个 action（后注册者覆盖），因此改绑冲突必须由
-  偏好页拦下——find_conflicting_action 基于 app.get_accels_for_action
-  扫描本表注册的全部动作。
+  偏好页拦下——find_conflicting_action 扫描主绑定与全部别名，并定位到
+  需要清空的那一个绑定 ID。
 '''
 
 import gi
 gi.require_version('Gtk', '4.0')
 from gi.repository import Gtk, Gio
+
+from setzer.helpers.accelerators import (
+    ACTION_ALIASES, alias_owner_action, alias_setting_key,
+    normalize_accelerator)
 
 from setzer.app.service_locator import ServiceLocator
 from setzer.helpers import animation_prefs
@@ -114,20 +118,70 @@ SETTINGS_KEY_TO_ACTION = {
     'ai_send_selection': 'win.ai-send-selection',
 }
 
-# 固定别名键：不来自设置、无法在偏好页改绑，作为 accel 数组的附加项并入
-# 对应动作（文档快捷键窗口与冲突检测都能看到它们）。
-ACTION_ALIASES = {
-    'win.find-next': ['F3'],
-    'win.find-previous': ['<Shift>F3'],
-    # 缩放：默认绑的是 keysym 'plus'（keyval 43），而美式键盘上不带 Shift 的
-    # 那个键产生的是 'equal'（keyval 61）——按 Ctrl+= 拿不到 43，等于最常见的
-    # 一次按键被静默丢掉，必须 Ctrl+Shift+= 才生效。主流编辑器（VS Code、
-    # Firefox、Chrome）都是 Ctrl+= 与 Ctrl++ 并行，这里用别名补齐同一惯例。
-    # 小键盘的 + / - 是另外的 keysym（KP_Add / KP_Subtract），同理补上，
-    # 否则只有小键盘的用户无法缩放。
-    'win.zoom-in': ['<Control>equal', '<Control>KP_Add'],
-    'win.zoom-out': ['<Control>KP_Subtract'],
+# ACTION_ALIASES and alias_setting_key are imported above for compatibility
+# with existing registry/tests.  The single source of truth lives in
+# helpers.accelerators so settings can validate hidden IDs without GTK.
+ACTION_ALIAS_BINDINGS = {
+    alias_setting_key(detailed_action, accelerator): (settings_key, accelerator)
+    for settings_key, detailed_action in SETTINGS_KEY_TO_ACTION.items()
+    for accelerator in ACTION_ALIASES.get(detailed_action, ())
 }
+ACTION_ALIAS_OWNERS = {
+    binding_id: alias_owner_action(binding_id, SETTINGS_KEY_TO_ACTION)
+    for binding_id in ACTION_ALIAS_BINDINGS
+}
+
+
+def iter_shortcut_bindings(shortcuts):
+    '''Yield ``(binding_id, owner_action, accelerator)`` for every binding.
+
+    A present-but-empty alias entry means the user removed it through conflict
+    reassignment.  Only an absent key falls back to its historical default.
+    '''
+    yielded = set()
+    for binding_id, accelerator in shortcuts.items():
+        owner = ACTION_ALIAS_OWNERS.get(binding_id, binding_id)
+        yielded.add(binding_id)
+        yield binding_id, owner, accelerator
+    for binding_id, (owner, accelerator) in ACTION_ALIAS_BINDINGS.items():
+        if binding_id not in yielded:
+            yield binding_id, owner, accelerator
+
+
+def action_uses_accelerator(settings_key, accelerator, shortcuts):
+    '''Whether an action's primary binding or one of its aliases uses a key.'''
+    target = normalize_accelerator(accelerator)
+    owner = ACTION_ALIAS_OWNERS.get(settings_key, settings_key)
+    return any(
+        action_owner == owner and normalize_accelerator(value) == target
+        for _binding_id, action_owner, value in iter_shortcut_bindings(shortcuts)
+    )
+
+
+def action_accelerators(settings_key, shortcuts):
+    '''Return unique active primary and alias accelerators for one action.'''
+    accels = []
+    seen = set()
+    for _binding_id, owner, accelerator in iter_shortcut_bindings(shortcuts):
+        if owner != settings_key or not accelerator:
+            continue
+        normalized = normalize_accelerator(accelerator)
+        if normalized in seen:
+            continue
+        seen.add(normalized)
+        accels.append(accelerator)
+    return accels
+
+
+def is_fixed_shortcut_enabled(shortcuts, accelerator):
+    '''Whether a read-only fixed/alias row still has its default binding.'''
+    target = normalize_accelerator(accelerator)
+    for binding_id, (_owner, alias) in ACTION_ALIAS_BINDINGS.items():
+        if normalize_accelerator(alias) != target:
+            continue
+        current = shortcuts.get(binding_id, alias)
+        return normalize_accelerator(current) == target
+    return True
 
 # 说明：AI 总开关（preferences/ai_fix_enabled）**不参与** accel 注册。
 #
@@ -150,15 +204,16 @@ ACTION_ALIASES = {
 # 「有 application accel 但不进偏好页」的键时不必再补一遍链路。
 FIXED_ACCELS = {}
 
-# 不可改绑的键位：ACTION_ALIASES 里的别名、文档层硬编码的 Ctrl+Y，以及
-# GtkSourceView / Git 提交框 / 章节导航这类按焦点语境生效的内建键。偏好页与
-# 快捷键窗口共用本表只读展示，让用户在同一张地图上看到「按得出来但改不掉」的键。
+# 只读展示的键位：默认别名、文档层硬编码的 Ctrl+Y，以及 GtkSourceView /
+# Git 提交框 / 章节导航这类按焦点语境生效的内建键。别名没有独立编辑行，但
+# 在冲突 Reassign 后会被移除并从本表的展示中过滤；其余内建键不可改绑。
+# 偏好页与快捷键窗口共用本表，让用户看到当前仍有效的固定键与别名。
 # 只收真正需要告知的条目：Ctrl+C 复制、PgUp/PgDn/Space/Home/End 翻页、Esc 关闭
 # 这类系统通用惯例不列，它们只会把页面稀释成键盘说明书。
 # 标题与副标题存英文原文，展示处用 _() 翻译（模块求值时 _ 尚未注入）。
 FIXED_SHORTCUTS = (
-    ('F3', 'Find next match', 'Extra alias, always bound'),
-    ('<Shift>F3', 'Find previous match', 'Extra alias, always bound'),
+    ('F3', 'Find next match', 'Extra alias until reassigned'),
+    ('<Shift>F3', 'Find previous match', 'Extra alias until reassigned'),
     ('<Control>equal', 'Zoom in', 'Extra alias, the unshifted key on US layouts'),
     ('<Control>KP_Add', 'Zoom in', 'Extra alias, keypad plus'),
     ('<Control>KP_Subtract', 'Zoom out', 'Extra alias, keypad minus'),
@@ -242,9 +297,7 @@ class ShortcutAccels(object):
             self.app.set_accels_for_action(detailed_action, accels)
 
         for settings_key, detailed_action in SETTINGS_KEY_TO_ACTION.items():
-            trigger = shortcuts.get(settings_key, '')
-            accels = [trigger] if trigger else []
-            accels += ACTION_ALIASES.get(detailed_action, [])
+            accels = action_accelerators(settings_key, shortcuts)
             register(detailed_action, accels)
 
         for detailed_action, accels in FIXED_ACCELS.items():

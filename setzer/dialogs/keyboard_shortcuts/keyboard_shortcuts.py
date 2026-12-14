@@ -24,7 +24,8 @@ from gi.repository import Adw
 
 from setzer.ai_fix.availability import is_ai_agent_enabled
 from setzer.app.service_locator import ServiceLocator
-from setzer.keyboard_shortcuts.shortcut_accels import FIXED_SHORTCUTS
+from setzer.keyboard_shortcuts.shortcut_accels import (
+    FIXED_SHORTCUTS, is_fixed_shortcut_enabled)
 
 
 class KeyboardShortcutsDialog(object):
@@ -208,10 +209,12 @@ class KeyboardShortcutsDialog(object):
             section['items'].append({'title': _('Send selection to AI agent'), 'shortcut': shortcuts.get('ai_send_selection', '<ctrl><alt>Return')})
             data.append(section)
 
-        # 不可改绑的键位（固定别名与控件内建键）单列一段，与偏好页读同一张表，
-        # 两个入口看到的地图才一致。
+        # 固定键与默认别名单列一段，与偏好页读同一张表；已在冲突重分配中
+        # 移除的别名会被过滤，两个入口看到的地图才与实际注册一致。
         section = {'title': _('Fixed Shortcuts'), 'items': list()}
         for accelerator, title, _subtitle in FIXED_SHORTCUTS:
+            if not is_fixed_shortcut_enabled(shortcuts, accelerator):
+                continue
             section['items'].append({'title': _(title), 'shortcut': accelerator})
         data.append(section)
 

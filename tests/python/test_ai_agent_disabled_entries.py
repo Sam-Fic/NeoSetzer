@@ -363,10 +363,13 @@ class AiShortcutAccelTest(unittest.TestCase):
                'save': 'win.save'}
 
     def _load(self, enabled):
+        from setzer.keyboard_shortcuts.shortcut_accels import (
+            action_accelerators)
         fn = _load_method(
             SHORTCUT_ACCELS_SRC, 'ShortcutAccels', 'load_shortcuts',
             {'SETTINGS_KEY_TO_ACTION': self.MAPPING,
              'ACTION_ALIASES': {},
+             'action_accelerators': action_accelerators,
              'FIXED_ACCELS': {}})
         obj = SimpleNamespace(
             settings=ShortcutFakeSettings(enabled, self.SHORTCUTS),

@@ -26,13 +26,15 @@ import re
 from setzer.ai_fix.availability import is_ai_agent_enabled
 from setzer.app.service_locator import ServiceLocator
 from setzer.helpers.accelerators import (
-    MODIFIER_KEYVAL_NAMES, normalize_accelerator)
+    ACTION_ALIAS_DEFAULTS, MODIFIER_KEYVAL_NAMES, normalize_accelerator)
 from setzer.keyboard_shortcuts import shortcut_tooltips
 from setzer.keyboard_shortcuts.reserved_shortcuts import (
     ACTION, COMPLETION, SNIPPET, action_owners, completion_owners,
     find_shortcut_owner, snippet_owners)
 from setzer.keyboard_shortcuts.shortcut_accels import (
-    FIXED_SHORTCUTS, SETTINGS_KEY_TO_ACTION)
+    ACTION_ALIAS_BINDINGS, ACTION_ALIAS_OWNERS, FIXED_SHORTCUTS,
+    action_uses_accelerator, is_fixed_shortcut_enabled,
+    iter_shortcut_bindings)
 from setzer.snippets.user_snippets import SnippetStoreError, UserSnippetStore
 
 
@@ -109,6 +111,7 @@ class PageShortcuts(object):
         self._pending_owner_assignment = None
         self._pending_import = None
         self._ai_group = None
+        self._fixed_shortcut_rows = {}
         self._snippet_store_instance = None
         # title/description 字典懒加载缓存：首次调用 get_action_title/
         # get_action_description 时构建（此时 _() 已由 gettext 注入），
@@ -147,7 +150,11 @@ class PageShortcuts(object):
                     categorized.add(action_name)
 
         # 兜底：不在分类里的键（未来新增/导入的未知键）不能凭空消失。
-        leftover = [a for a in shortcuts if a not in categorized]
+        # 别名是主动作的一部分，单独显示会造成同一功能的重复行。
+        leftover = [
+            a for a in shortcuts
+            if a not in categorized and a not in ACTION_ALIAS_OWNERS
+        ]
         if leftover:
             group = Adw.PreferencesGroup()
             group.set_title(_('Other'))
@@ -162,6 +169,13 @@ class PageShortcuts(object):
 
     def on_settings_changed(self, settings, parameter):
         section, item, _value = parameter
+        if section == 'keyboard_shortcuts':
+            shortcuts = self.settings.get_value('keyboard_shortcuts', None)
+            if shortcuts is None:
+                shortcuts = self.settings.defaults['keyboard_shortcuts']
+            for accelerator, row in self._fixed_shortcut_rows.items():
+                row.set_visible(is_fixed_shortcut_enabled(shortcuts, accelerator))
+            return
         if section != 'preferences' or item not in ('ai_fix_enabled', None):
             return
         if self._ai_group is not None:
@@ -218,11 +232,16 @@ class PageShortcuts(object):
         group = Adw.PreferencesGroup()
         group.set_title(_('Fixed Shortcuts'))
         group.set_description(
-            _('These keys belong to a feature or are extra aliases, so they '
-              'cannot be reassigned.'))
+            _('These built-in keys and extra aliases have no separate row. '
+              'If an alias is reassigned to another action, it disappears here.'))
         self.view.add(group)
 
+        shortcuts = self.settings.get_value('keyboard_shortcuts', None)
+        if shortcuts is None:
+            shortcuts = self.settings.defaults['keyboard_shortcuts']
         for accelerator, title, subtitle in FIXED_SHORTCUTS:
+            if not is_fixed_shortcut_enabled(shortcuts, accelerator):
+                continue
             row = Adw.ActionRow()
             row.set_title(_(title))
             if subtitle:
@@ -231,6 +250,8 @@ class PageShortcuts(object):
             label.set_valign(Gtk.Align.CENTER)
             row.add_suffix(label)
             group.add(row)
+            if accelerator in ACTION_ALIAS_DEFAULTS.values():
+                self._fixed_shortcut_rows[accelerator] = row
 
     def _build_completion_group(self):
         group = Adw.PreferencesGroup()
@@ -462,19 +483,23 @@ class PageShortcuts(object):
             shortcuts = self.settings.get_value('keyboard_shortcuts', None)
             if shortcuts is None:
                 shortcuts = self.settings.defaults['keyboard_shortcuts']
-            if shortcut != shortcuts.get(self.current_action_name):
+            if not action_uses_accelerator(
+                    self.current_action_name, shortcut, shortcuts):
                 hardcoded = self.find_hardcoded_conflict(shortcut)
                 if hardcoded is not None:
                     # 固定功能不可夺走：提示换键，不落盘。
                     self._show_hardcoded_conflict_dialog(shortcut, hardcoded)
                     self.cancel_shortcut_capture()
                     return True
-            conflicting_action = self.find_conflicting_action(self.current_action_name, shortcut)
-            if conflicting_action is not None:
+            conflict = self.find_conflicting_action(self.current_action_name, shortcut)
+            if conflict is not None:
                 # 有冲突：弹确认对话框，让用户决定是否从其他操作夺走此快捷键。
                 # cancel_shortcut_capture 在对话框弹出后立即执行，但
                 # _pending_assignment 已保存待分配信息，对话框回调中使用。
-                self._show_conflict_dialog(self.current_action_name, shortcut, conflicting_action)
+                conflicting_action, _binding_id = conflict
+                self._show_conflict_dialog(
+                    self.current_action_name, shortcut, conflicting_action,
+                    conflict)
             else:
                 # 应用动作此前从不检查片段占用：同一组合键可以同时属于动作
                 # 与片段，实际谁生效取决于焦点与事件传播顺序。
@@ -548,10 +573,9 @@ class PageShortcuts(object):
 
         Ctrl+Y（重做别名）与 Insert（覆写切换）不在 keyboard_shortcuts
         设置里、无法重绑定，常规冲突检测看不到它们——不拦的话用户可以把
-        可配置键绑上去，改了却不生效。F3 / Shift+F3 已作为 win.find-next /
-        win.find-previous 的 accel 别名注册，find_conflicting_action 扫
-        application accel 时天然可见，无需硬列；Ctrl+L 也已进设置
-        （go_to_line），走同一条常规检测。Alt+Up/Down 不在此列：编辑态语义
+        可配置键绑上去，改了却不生效。F3 / Shift+F3 是可单独清空的隐藏
+        绑定项，find_conflicting_action 的统一迭代器会覆盖它们，无需硬列；
+        Ctrl+L 也已进设置（go_to_line），走同一条常规检测。Alt+Up/Down 不在此列：编辑态语义
         （移动行）本身就是可配置项，常规检测已覆盖；非编辑态的章节导航与
         编辑态互斥。"""
         labels = (
@@ -574,29 +598,27 @@ class PageShortcuts(object):
         dialog.choose(self.preferences.view, None, None)
 
     def find_conflicting_action(self, action_name, shortcut):
-        '''Return the name of another action already bound to ``shortcut``,
-        or ``None`` if there is no conflict.
+        '''Return ``(owner_action, binding_id)`` for another action's key.
 
-        已迁移到 application accel 的键以 app.get_accels_for_action 的返回
-        为权威来源（同时覆盖主绑定与 F3 之类的固定别名）；未迁移的键
-        （document 层剪贴板键、LaTeX 插入键）回落到 settings 里的绑定值。'''
+        ``binding_id`` differs from ``owner_action`` for removable aliases.
+        Primary and alias settings entries are scanned directly so the result
+        identifies the exact entry to clear.  All entries belonging to the
+        action being edited are exempt, including its aliases.
+        '''
         shortcuts = self.settings.get_value('keyboard_shortcuts', None)
         if shortcuts is None:
             shortcuts = self.settings.defaults['keyboard_shortcuts']
         target = _normalize_shortcut(shortcut)
-        app = self.main_window.app
-        for other_action, other_shortcut in shortcuts.items():
-            if other_action == action_name:
+        owner_action = ACTION_ALIAS_OWNERS.get(action_name, action_name)
+        for binding_id, other_action, configured in iter_shortcut_bindings(shortcuts):
+            if other_action == owner_action or not configured:
                 continue
-            effective = []
-            detailed_action = SETTINGS_KEY_TO_ACTION.get(other_action)
-            if detailed_action is not None:
-                effective = app.get_accels_for_action(detailed_action)
-            if not effective and other_shortcut:
-                effective = [other_shortcut]
-            for accel in effective:
-                if accel and _normalize_shortcut(accel) == target:
-                    return other_action
+            # Check the entry's own value rather than the action's combined
+            # accel array: the array contains the primary binding and every
+            # alias, so scanning it from the primary entry would attribute an
+            # alias collision to the wrong settings ID.
+            if _normalize_shortcut(configured) == target:
+                return other_action, binding_id
         return None
 
     def _completion_owner_label(self, setting_name):
@@ -643,6 +665,15 @@ class PageShortcuts(object):
 
     def _assign_shortcut_value(self, kind, identifier, shortcut):
         '''落盘前再查一次同组与跨组占用，冲突则继续询问而不是静默覆盖。'''
+        if kind == ACTION:
+            shortcuts = self.settings.get_value('keyboard_shortcuts', None)
+            if shortcuts is None:
+                shortcuts = self.settings.defaults['keyboard_shortcuts']
+            if action_uses_accelerator(identifier, shortcut, shortcuts):
+                # Re-confirming an alias is not a request to promote it to
+                # the primary binding.  Writing it there would register the
+                # same accelerator twice and replace the visible primary key.
+                return
         if kind == COMPLETION:
             conflict = self.find_completion_conflict(identifier, shortcut)
             if conflict is not None:
@@ -651,7 +682,9 @@ class PageShortcuts(object):
         else:
             conflict = self.find_conflicting_action(identifier, shortcut)
             if conflict is not None:
-                self._show_conflict_dialog(identifier, shortcut, conflict)
+                conflicting_action, _binding_id = conflict
+                self._show_conflict_dialog(
+                    identifier, shortcut, conflicting_action, conflict)
                 return
         owner = self.find_cross_source_owner(shortcut, kind, identifier)
         if owner is not None:
@@ -731,8 +764,11 @@ class PageShortcuts(object):
             page_snippets.refresh()
         return True
 
-    def _show_conflict_dialog(self, action_name, shortcut, conflicting_action):
-        self._pending_assignment = (action_name, shortcut, conflicting_action)
+    def _show_conflict_dialog(self, action_name, shortcut, conflicting_action,
+                              conflict=None):
+        if conflict is None:
+            conflict = (conflicting_action, conflicting_action)
+        self._pending_assignment = (action_name, shortcut, conflict)
         other_title = self.get_action_title(conflicting_action)
         dialog = Adw.AlertDialog(
             heading=_('Shortcut Already in Use'),
@@ -748,8 +784,9 @@ class PageShortcuts(object):
     def on_conflict_dialog_response(self, dialog, result):
         response_id = dialog.choose_finish(result)
         if response_id == 'reassign' and self._pending_assignment is not None:
-            action_name, shortcut, conflicting_action = self._pending_assignment
-            self.set_shortcut(conflicting_action, '')
+            action_name, shortcut, conflict = self._pending_assignment
+            conflicting_action, binding_id = conflict
+            self.set_shortcut(binding_id, '')
             self._assign_shortcut_value(ACTION, action_name, shortcut)
         self._pending_assignment = None
 
@@ -783,9 +820,13 @@ class PageShortcuts(object):
         return _normalize_shortcut(raw)
 
     def set_shortcut(self, action_name, shortcut):
-        shortcuts = self.settings.get_value('keyboard_shortcuts', None)
-        if shortcuts is None:
-            shortcuts = dict(self.settings.defaults['keyboard_shortcuts'])
+        stored = self.settings.get_value('keyboard_shortcuts', None)
+        if not isinstance(stored, dict):
+            stored = self.settings.defaults['keyboard_shortcuts']
+        # get_value(item=None) may return defaults directly when data has no
+        # such section.  Copy before mutating so removing an alias cannot
+        # permanently change the in-memory defaults used by Reset.
+        shortcuts = dict(stored)
 
         shortcuts[action_name] = shortcut
         # 写设置即触发 settings_changed：ShortcutAccels 随之重注册
@@ -843,7 +884,9 @@ class PageShortcuts(object):
     def on_reset_confirmed(self, dialog, result):
         response_id = dialog.choose_finish(result)
         if response_id == 'reset':
-            self._write_shortcuts(dict(self.settings.defaults['keyboard_shortcuts']))
+            defaults = dict(self.settings.defaults['keyboard_shortcuts'])
+            defaults.update(ACTION_ALIAS_DEFAULTS)
+            self._write_shortcuts(defaults)
             # 上下文键与全局动作分两套存储，重置按钮覆盖本页可见的全部键。
             for row_spec in self._completion_key_rows():
                 setting_name, _title, _subtitle, _is_trigger = row_spec
@@ -884,7 +927,8 @@ class PageShortcuts(object):
                 skipped_unknown = 0
                 skipped_invalid = 0
                 for action_name, shortcut in raw.items():
-                    if action_name not in self.settings.defaults['keyboard_shortcuts']:
+                    if (action_name not in self.settings.defaults['keyboard_shortcuts']
+                            and action_name not in ACTION_ALIAS_DEFAULTS):
                         skipped_unknown += 1
                         continue
                     normalized = self._normalize_imported_shortcut(shortcut)
@@ -921,30 +965,37 @@ class PageShortcuts(object):
         return _normalize_shortcut(Gtk.accelerator_name(keyval, mods))
 
     def _find_conflicts_in_set(self, shortcuts):
-        '''返回 [(shortcut, [action, ...]), ...]，即被 >1 个 action 绑定的快捷键
-        （未分配 '' 不计入）。'''
+        '''Return accelerator collisions across primary and alias bindings.
+
+        Each entry is ``(shortcut, [binding_id, ...])``.  Hidden aliases are
+        included even when absent from an imported partial table because the
+        runtime would otherwise restore their default value after import.
+        '''
         by_shortcut = {}
-        for action, shortcut in shortcuts.items():
+        for binding_id, owner, shortcut in iter_shortcut_bindings(shortcuts):
             if not shortcut:
                 continue
-            by_shortcut.setdefault(shortcut, []).append(action)
-        return [(sc, acts) for sc, acts in by_shortcut.items() if len(acts) > 1]
+            normalized = _normalize_shortcut(shortcut)
+            entries = by_shortcut.setdefault(normalized, [])
+            if owner not in {entry_owner for _entry_id, entry_owner in entries}:
+                entries.append((binding_id, owner))
+        return [
+            (sc, entries)
+            for sc, entries in by_shortcut.items() if len(entries) > 1
+        ]
 
     def _resolve_conflicts(self, merged, imported):
-        '''就地解决合并集里的重复绑定，保证写回后无冲突。
-
-        规则：每个冲突组内保留一个“胜出项”，其余清空。胜出项优先取导入项，
-        同一组内多个导入项则取合并顺序中最后出现的那一个。'''
-        for _sc, acts in self._find_conflicts_in_set(merged):
+        '''Clear losing action owners, including all their alias entries.'''
+        for _sc, entries in self._find_conflicts_in_set(merged):
             winner = None
-            for action in acts:
-                if action in imported:
-                    winner = action  # 最后一个导入项胜出
+            for binding_id, owner in entries:
+                if binding_id in imported:
+                    winner = owner  # 最后一个导入项胜出
             if winner is None:
-                winner = acts[-1]
-            for action in acts:
-                if action != winner:
-                    merged[action] = ''
+                winner = entries[-1][1]
+            for binding_id, owner in entries:
+                if owner != winner:
+                    merged[binding_id] = ''
         return merged
 
     def _apply_import(self, imported, skipped_unknown, skipped_invalid, resolve):
@@ -1015,9 +1066,10 @@ class PageShortcuts(object):
         try:
             file = dialog.save_finish(result)
             if file:
-                shortcuts = self.settings.get_value('keyboard_shortcuts', None)
-                if shortcuts is None:
-                    shortcuts = self.settings.defaults['keyboard_shortcuts']
+                shortcuts = dict(self.settings.get_value('keyboard_shortcuts', None)
+                                 or self.settings.defaults['keyboard_shortcuts'])
+                for binding_id, (_owner, accelerator) in ACTION_ALIAS_BINDINGS.items():
+                    shortcuts.setdefault(binding_id, accelerator)
 
                 with open(file.get_path(), 'w', encoding='utf-8') as f:
                     json.dump(shortcuts, f, indent=2)

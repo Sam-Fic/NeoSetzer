@@ -48,16 +48,25 @@ MODIFIER_MASKS = {
 
 
 def load_dicts():
-    '''Parse the two registry tables without importing gi.'''
+    '''Parse registry tables without importing gi.'''
     tree = ast.parse(ACCELS.read_text(encoding='utf-8'))
     tables = {}
     for node in tree.body:
         if (isinstance(node, ast.Assign)
                 and isinstance(node.targets[0], ast.Name)):
             name = node.targets[0].id
-            if name in ('SETTINGS_KEY_TO_ACTION', 'ACTION_ALIASES', 'FIXED_ACCELS',
+            if name in ('SETTINGS_KEY_TO_ACTION', 'FIXED_ACCELS',
                         'FIXED_SHORTCUTS'):
                 tables[name] = ast.literal_eval(node.value)
+    # 别名默认值与隐藏 ID 规则位于 gi-free 的 accelerators 模块，供设置层
+    # 直接复用；其余动作映射仍从 shortcut_accels 的静态表读取。
+    accelerator_tree = ast.parse(
+        (ROOT / 'setzer/helpers/accelerators.py').read_text(encoding='utf-8'))
+    for node in accelerator_tree.body:
+        if (isinstance(node, ast.Assign)
+                and isinstance(node.targets[0], ast.Name)
+                and node.targets[0].id == 'ACTION_ALIASES'):
+            tables['ACTION_ALIASES'] = ast.literal_eval(node.value)
     return tables
 
 
@@ -410,7 +419,8 @@ class ZoomAliasTest(unittest.TestCase):
                       self.tables['ACTION_ALIASES'].get('win.zoom-out', []))
 
     def test_zoom_defaults_stay_in_settings(self):
-        # 别名是附加项，主绑定仍必须来自 settings（可在偏好页改绑）。
+        # 别名是附加项，主绑定仍必须来自 settings（可在偏好页改绑）；
+        # 别名自身的隐藏项只用于精确移除，不替代主绑定。
         mapping = self.tables['SETTINGS_KEY_TO_ACTION']
         self.assertEqual(mapping['zoom_in'], 'win.zoom-in')
         self.assertEqual(mapping['zoom_out'], 'win.zoom-out')

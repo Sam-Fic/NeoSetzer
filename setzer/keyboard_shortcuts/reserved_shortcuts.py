@@ -29,7 +29,7 @@ from dataclasses import dataclass
 
 from setzer.helpers.accelerators import normalize_accelerator
 from setzer.keyboard_shortcuts.shortcut_accels import (
-    ACTION_ALIASES, FIXED_ACCELS, SETTINGS_KEY_TO_ACTION)
+    ACTION_ALIAS_OWNERS, FIXED_ACCELS, iter_shortcut_bindings)
 
 
 ACTION = 'action'
@@ -63,8 +63,8 @@ class ShortcutOwner:
 def _hardcoded_shortcuts():
     '''不来自 settings、也不在 accel 别名表里的固定键位。
 
-    Ctrl+L 已提升为可配置键（go_to_line），由 settings 循环覆盖；
-    F3 / Ctrl+= 等别名由 ACTION_ALIASES 循环覆盖；章节导航的 Alt+Up/Down
+    Ctrl+L 已提升为可配置键（go_to_line），由绑定迭代器覆盖；
+    F3 / Ctrl+= 等隐藏别名同样由绑定迭代器覆盖；章节导航的 Alt+Up/Down
     与可配置的移动行同键，也由 settings 循环覆盖。'''
     return (
         ('<Control>y', _('Redo')),
@@ -82,9 +82,9 @@ def _configured_shortcuts(settings):
 def action_owners(settings, app, label_resolver=None):
     '''Return every accelerator owned by an application action.
 
-    ``app.get_accels_for_action`` is authoritative for migrated actions
-    because it also exposes fixed aliases such as F3; settings remain the
-    fallback for the keys still handled by document-level controllers.
+    Primary and hidden alias entries are scanned directly, so each owner also
+    carries the exact binding ID to clear during reassignment.  ``app`` remains
+    part of the API for callers but is not needed for this enumeration.
     ``label_resolver`` lets a preferences page substitute translated action
     titles for the generic owner label.
     '''
@@ -93,29 +93,15 @@ def action_owners(settings, app, label_resolver=None):
         for accelerator, label in _hardcoded_shortcuts()
     ]
 
-    for action_name, configured in _configured_shortcuts(settings).items():
+    shortcuts = _configured_shortcuts(settings)
+    for binding_id, action_name, configured in iter_shortcut_bindings(shortcuts):
         if not configured:
             continue
-        effective = []
-        detailed_action = SETTINGS_KEY_TO_ACTION.get(action_name)
-        if detailed_action is not None and app is not None:
-            try:
-                effective = list(app.get_accels_for_action(detailed_action))
-            except Exception:
-                effective = []
-        if not effective:
-            effective = [configured]
         label = (_('another NeoSetzer action') if label_resolver is None
                  else label_resolver(action_name))
-        for accelerator in effective:
-            if accelerator:
-                owners.append(
-                    ShortcutOwner(accelerator, label, ACTION, action_name))
+        owners.append(
+            ShortcutOwner(configured, label, ACTION, binding_id))
 
-    for accelerators in ACTION_ALIASES.values():
-        for accelerator in accelerators:
-            owners.append(ShortcutOwner(
-                accelerator, _('another NeoSetzer action'), ACTION))
     for accelerators in FIXED_ACCELS.values():
         for accelerator in accelerators:
             owners.append(ShortcutOwner(
@@ -156,16 +142,21 @@ def find_shortcut_owner(shortcut, owners, ignore_kind=None,
                         ignore_identifier=None):
     '''Return the first owner of ``shortcut``, or ``None``.
 
-    ``ignore_kind`` / ``ignore_identifier`` exempt the entry currently being
-    edited, so re-confirming its own key is not reported as a conflict.
+    ``ignore_kind`` / ``ignore_identifier`` exempt the action currently being
+    edited.  Hidden alias IDs resolve to their owning action for this check,
+    so re-confirming any key of the same action is not a conflict.
     '''
     target = normalize_accelerator(shortcut)
     if not target:
         return None
+    ignored_action = ACTION_ALIAS_OWNERS.get(ignore_identifier, ignore_identifier)
     for owner in owners:
-        if (ignore_kind is not None and owner.kind == ignore_kind
-                and owner.identifier == ignore_identifier):
-            continue
+        if ignore_kind is not None and owner.kind == ignore_kind:
+            owner_action = ACTION_ALIAS_OWNERS.get(
+                owner.identifier, owner.identifier)
+            if owner.identifier == ignore_identifier or (
+                    ignore_kind == ACTION and owner_action == ignored_action):
+                continue
         if normalize_accelerator(owner.accelerator) == target:
             return owner
     return None

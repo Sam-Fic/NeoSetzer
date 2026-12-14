@@ -25,6 +25,17 @@ from collections.abc import Mapping
 # Gtk.accelerator_name 可能返回任意顺序，冲突比较前必须归一。
 CANONICAL_MODIFIER_ORDER = ('Control', 'Shift', 'Alt', 'Super')
 
+# 与主绑定一起注册的额外加速器。每个别名在 keyboard_shortcuts 中拥有独立的
+# 隐藏设置项，因此冲突重分配可以只移走被夺走的那个键，而不清空整个动作。
+ACTION_ALIASES = {
+    'win.find-next': ['F3'],
+    'win.find-previous': ['<Shift>F3'],
+    # 美式键盘的未缩放 plus 键产生 equal；小键盘则使用独立的 KP_* keysym。
+    'win.zoom-in': ['<Control>equal', '<Control>KP_Add'],
+    'win.zoom-out': ['<Control>KP_Subtract'],
+}
+
+
 # 这些键在编辑器里有固定语义（补全导航、取消、缩进等），不能作为片段快捷键。
 _RESERVED_KEYS = {
     'Tab', 'ISO_Left_Tab', 'Return', 'KP_Enter', 'Escape',
@@ -58,6 +69,38 @@ def normalize_accelerator(raw):
     ordered = [item for item in CANONICAL_MODIFIER_ORDER if item in modifiers]
     ordered += [item for item in modifiers if item not in CANONICAL_MODIFIER_ORDER]
     return ''.join('<{}>'.format(item) for item in ordered) + key
+
+
+def alias_setting_key(detailed_action, accelerator):
+    '''Return the hidden settings ID for one independently removable alias.'''
+    action_name = detailed_action.split('.', 1)[-1].replace('-', '_')
+    normalized = normalize_accelerator(accelerator).lower()
+    key_name = re.sub(r'[^a-z0-9]+', '_', normalized).strip('_')
+    return '{}_alias_{}'.format(action_name, key_name)
+
+
+# Hidden keyboard_shortcuts entries -> their default accelerator.  These are
+# deliberately not part of defaults['keyboard_shortcuts']: absence means the
+# default should be used, while an explicit empty string means the alias was
+# removed by conflict reassignment.  They also stay out of the preferences
+# page's ordinary action rows.
+ACTION_ALIAS_DEFAULTS = {
+    alias_setting_key(detailed_action, accelerator): accelerator
+    for detailed_action, accelerators in ACTION_ALIASES.items()
+    for accelerator in accelerators
+}
+
+
+def alias_owner_action(binding_id, action_names):
+    '''Resolve a hidden alias settings ID to its owning settings action.'''
+    for detailed_action, accelerators in ACTION_ALIASES.items():
+        owner = action_names.get(detailed_action)
+        if owner is None:
+            continue
+        for accelerator in accelerators:
+            if alias_setting_key(detailed_action, accelerator) == binding_id:
+                return owner
+    return binding_id
 
 
 def is_acceptable_shortcut(accelerator):

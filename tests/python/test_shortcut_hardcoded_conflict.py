@@ -6,9 +6,9 @@
 # Ctrl+Y（重做别名）与 Insert（覆写切换）不在 keyboard_shortcuts 设置里、
 # 无法重绑定，常规的 settings 冲突检测看不到它们。守卫缺失时用户可以把可配置
 # 键绑到这些键上，改了却不生效且无任何警告。
-# F3 / Shift+F3 不在此列：它们已作为 win.find-next / win.find-previous 的
-# application accel 别名注册，find_conflicting_action 扫 app.get_accels_for_action
-# 时天然可见（由 AliasAccelTest 钉住该覆盖）。Ctrl+L 同理已提升为可配置键
+# F3 / Shift+F3 不在此列：它们是可单独清空的隐藏绑定项，
+# find_conflicting_action 的统一绑定迭代器会覆盖（由 AliasAccelTest 与
+# test_shortcut_alias_reassignment 钉住）。Ctrl+L 同理已提升为可配置键
 # go_to_line，走常规检测。这里钉住三件事：
 #   1. 固定键表本身：每个固定键都要能查到占用标签；
 #   2. 可配置键不在表里（否则正常改绑会被误拦）；
@@ -58,9 +58,9 @@ class HardcodedConflictTableTest(unittest.TestCase):
                              'fixed key {} must be reported'.format(shortcut))
 
     def test_f3_aliases_are_not_hardcoded(self):
-        # F3 / Shift+F3 是 win.find-next/-previous 的 accel 别名，冲突走
-        # find_conflicting_action 的 get_accels_for_action 扫描；留在固定键
-        # 表里会以错误的来源（'Find' 标签）拦截本应走「换键」对话框的改绑。
+        # F3 / Shift+F3 是 win.find-next/-previous 的可移除别名，冲突走
+        # find_conflicting_action 的绑定扫描；留在不可改绑的硬编码表里会以
+        # 错误来源拦截本应走「Reassign」对话框的改绑。
         for shortcut in ('F3', '<Shift>F3'):
             self.assertIsNone(self.fns.find_hardcoded_conflict(SimpleNamespace(), shortcut),
                               'alias key {} belongs to accel scanning'.format(shortcut))
@@ -100,7 +100,7 @@ class GuardOrderingTest(unittest.TestCase):
         source = SOURCE.read_text(encoding='utf-8')
         # 「重申当前绑定」的放行判断必须出现在固定键守卫之前，否则用户
         # 确认原键也会被弹窗拦截。
-        exempt_pos = source.find('shortcuts.get(self.current_action_name)')
+        exempt_pos = source.find('action_uses_accelerator(')
         guard_pos = source.find('find_hardcoded_conflict(shortcut)')
         self.assertGreater(exempt_pos, 0)
         self.assertGreater(guard_pos, exempt_pos)
@@ -116,11 +116,10 @@ class GuardOrderingTest(unittest.TestCase):
 
 
 class AliasAccelTest(unittest.TestCase):
-    '''F3 / Ctrl+= 等固定别名必须挂在 application accel 数组上。
+    '''F3 / Ctrl+= 等默认别名必须挂在 application accel 数组上。
 
-    find_conflicting_action 只迭代 keyboard_shortcuts 里的键：别名必须与
-    其主绑定同属一个动作（get_accels_for_action 返回含别名的数组），
-    否则用户把 F3 绑到别处不会被拦。'''
+    别名与其主绑定同属一个动作，并拥有独立隐藏设置 ID；冲突扫描必须覆盖
+    这些 ID，否则用户把 F3 绑到别处不会被拦，或清空时误伤主绑定。'''
 
     def test_find_aliases_live_in_accel_arrays(self):
         from setzer.keyboard_shortcuts.shortcut_accels import (
