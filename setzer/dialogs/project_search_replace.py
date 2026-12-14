@@ -20,18 +20,27 @@ class ProjectSearchReplaceDialog:
         self.main_window = main_window
         self.workspace = workspace
         self.plan = None
+        self._plan_signature = None
         self.search_service = None
         self._build_view()
 
-    def present(self, document):
+    def present(self, document, initial_query=None, regex=False):
         if document is None or document.get_filename() is None:
             self._show_toast(_('Save a LaTeX document before searching its project'))
             return
         self.search_service = ProjectSearchReplace(document.get_filename())
         self.plan = None
+        self._plan_signature = None
         self.preview_buffer.set_text('')
+        self._set_pattern_error('')
         self.apply_button.set_sensitive(False)
+        if initial_query is not None:
+            self.search_entry.set_text(initial_query)
+            self.regex.set_active(bool(regex))
         self.dialog.present(self.main_window)
+        if initial_query is not None:
+            # 「查找全部引用」这类只读查询：直接跑一次预览，用户打开即有结果。
+            self._on_preview()
 
     def _build_view(self):
         self.dialog = Adw.Dialog()
@@ -70,9 +79,22 @@ class ProjectSearchReplaceDialog:
         form = Adw.PreferencesGroup()
         self.search_entry = Adw.EntryRow()
         self.search_entry.set_title(_('Find'))
+        self.pattern_error_label = Gtk.Label()
+        self.pattern_error_label.set_xalign(0)
+        self.pattern_error_label.set_wrap(True)
+        self.pattern_error_label.add_css_class('error')
+        self.pattern_error_label.set_margin_top(6)
+        self.pattern_error_label.set_margin_bottom(6)
+        self.pattern_error_label.set_margin_start(12)
+        self.pattern_error_label.set_margin_end(12)
+        self.pattern_error_row = Adw.PreferencesRow()
+        self.pattern_error_row.set_activatable(False)
+        self.pattern_error_row.set_child(self.pattern_error_label)
+        self.pattern_error_row.set_visible(False)
         self.replace_entry = Adw.EntryRow()
         self.replace_entry.set_title(_('Replace with'))
         form.add(self.search_entry)
+        form.add(self.pattern_error_row)
         form.add(self.replace_entry)
         self.case_sensitive = Adw.SwitchRow()
         self.case_sensitive.set_title(_('Match Case'))
@@ -84,6 +106,14 @@ class ProjectSearchReplaceDialog:
         form.add(self.whole_word)
         form.add(self.regex)
         content.append(form)
+        # 任何查找词、替换词或匹配选项的变化都会让已生成的计划失效。信号
+        # 统一接到同一处，避免新增选项时忘记清空旧计划。
+        self.search_entry.connect('changed', self._on_plan_input_changed)
+        self.replace_entry.connect('changed', self._on_plan_input_changed)
+        self.case_sensitive.connect(
+            'notify::active', self._on_plan_input_changed)
+        self.whole_word.connect('notify::active', self._on_plan_input_changed)
+        self.regex.connect('notify::active', self._on_plan_input_changed)
 
         self.preview_buffer = Gtk.TextBuffer()
         preview = Gtk.TextView(buffer=self.preview_buffer)
@@ -120,15 +150,85 @@ class ProjectSearchReplaceDialog:
                 blocked.append(document.get_filename())
         return tuple(blocked)
 
+    def _current_signature(self):
+        return (self.search_entry.get_text(),
+                self.replace_entry.get_text(),
+                self.case_sensitive.get_active(),
+                self.whole_word.get_active(),
+                self.regex.get_active())
+
+    def _plan_is_current(self):
+        return (self.plan is not None
+                and self._plan_signature == self._current_signature())
+
+    def _invalidate_plan(self):
+        self.plan = None
+        self._plan_signature = None
+        self.apply_button.set_sensitive(False)
+
+    def _on_plan_input_changed(self, *_args):
+        '''Invalidate the reviewed plan as soon as its inputs change.'''
+        had_plan = self.plan is not None
+        self._invalidate_plan()
+        error_message = self._refresh_pattern_error()
+        if had_plan:
+            if not self.search_entry.get_text():
+                message = _('Enter text to find.')
+            else:
+                message = (error_message
+                           or _('The replacement plan is out of date. Preview again.'))
+            self.preview_buffer.set_text(message)
+
+    def _refresh_pattern_error(self):
+        query = self.search_entry.get_text()
+        message = ''
+        if query and self.search_service is not None:
+            error = self.search_service.pattern_error(query, **self._options())
+            if error is not None:
+                message = self._format_pattern_error(error)
+        self._set_pattern_error(message)
+        return message
+
+    def _set_pattern_error(self, message):
+        self.pattern_error_label.set_text(message or '')
+        self.pattern_error_row.set_visible(bool(message))
+        if message:
+            self.search_entry.add_css_class('error')
+        else:
+            self.search_entry.remove_css_class('error')
+
+    @staticmethod
+    def _format_pattern_error(error):
+        message = _('Invalid regular expression: {error}').format(
+            error=getattr(error, 'msg', str(error)))
+        position = getattr(error, 'pos', None)
+        if isinstance(position, int) and position >= 0:
+            message += ' ' + _('(at position {position})').format(
+                position=position + 1)
+        return message
+
     def _on_preview(self, *_args):
         query = self.search_entry.get_text()
         replacement = self.replace_entry.get_text()
         options = self._options()
+        error_message = self._refresh_pattern_error()
+        if not query:
+            self._invalidate_plan()
+            self.preview_buffer.set_text(_('Enter text to find.'))
+            return
+        if error_message:
+            self._invalidate_plan()
+            self.preview_buffer.set_text(error_message)
+            return
         blocked = self._modified_open_files()
         self.plan = self.search_service.create_replacement_plan(
             query, replacement, blocked_files=blocked, **options)
+        self._plan_signature = self._current_signature()
         matches = self.search_service.search(query, **options)
+        skipped = self.search_service.unsearchable_files()
         lines = [
+            _('Search scope: {path}').format(
+                path=self.search_service.project_root),
             _('Preview: {count} replacement(s) in {files} file(s)').format(
                 count=self.plan.replacement_count, files=len(self.plan.files)),
         ]
@@ -140,20 +240,48 @@ class ProjectSearchReplaceDialog:
                 preview=match.preview))
         if len(matches) > 250:
             lines.append(_('Only the first 250 matches are shown'))
-        if blocked:
+        # 只有「确实含有待替换内容」的脏文件才阻止应用：无关文档开着没保存
+        # 不应该让整个项目替换不可用。判定由 ReplacementPlan 按候选过滤。
+        if self.plan.blocked_files:
             lines.append('')
             lines.append(_('Replacement is disabled because these open files have unsaved changes:'))
-            lines.extend('• ' + os.path.basename(filename) for filename in blocked)
+            lines.extend('• ' + os.path.basename(filename)
+                         for filename in self.plan.blocked_files)
+        if skipped:
+            lines.append('')
+            lines.append(_('Skipped files that are not UTF-8 text or exceed the size limit:'))
+            for filename, reason in skipped:
+                lines.append('• {} ({})'.format(
+                    os.path.relpath(filename, self.search_service.project_root),
+                    self._skipped_reason_text(reason)))
         self.preview_buffer.set_text('\n'.join(lines))
-        self.apply_button.set_sensitive(bool(self.plan.files) and not blocked)
+        self.apply_button.set_sensitive(
+            bool(self.plan.files) and not self.plan.blocked_files)
+
+    @staticmethod
+    def _skipped_reason_text(reason):
+        if reason == 'too_large':
+            return _('too large')
+        if reason == 'not_utf8':
+            return _('not UTF-8')
+        return _('unreadable')
 
     def _on_apply(self, *_args):
-        if self.plan is None or not self.plan.files or self.plan.blocked_files:
+        if not self._plan_is_current():
+            self._invalidate_plan()
+            self._show_toast(
+                _('The replacement plan is out of date. Preview again.'))
+            return
+        if not self.plan.files or self.plan.blocked_files:
             return
         confirmation = Adw.AlertDialog.new(
             _('Apply project-wide replacements?'),
-            _('This writes the reviewed replacement plan to {count} file(s)').format(
-                count=len(self.plan.files)))
+            _('Replace “{search}” with “{replacement}”. '
+              'This writes {count} replacement(s) to {files} file(s).').format(
+                search=self.plan.search_text,
+                replacement=self.plan.replacement_text,
+                count=self.plan.replacement_count,
+                files=len(self.plan.files)))
         confirmation.add_response('cancel', _('_Cancel'))
         confirmation.add_response('apply', _('_Apply Replacements'))
         confirmation.set_response_appearance('apply',
@@ -168,16 +296,55 @@ class ProjectSearchReplaceDialog:
             return
         if response != 'apply':
             return
+        plan = self.plan
+        if plan is None or not self._plan_is_current():
+            self._invalidate_plan()
+            self._show_toast(
+                _('The replacement plan is out of date. Preview again.'))
+            return
         try:
-            changed = self.plan.apply()
+            apply_result = plan.apply()
         except ValueError as error:
             self._show_toast(str(error))
-            self.apply_button.set_sensitive(False)
+            self._invalidate_plan()
             return
-        self._reload_open_unchanged_documents(changed)
+        self._reload_open_unchanged_documents(apply_result.changed)
+        if apply_result.failures:
+            self._show_apply_result(apply_result)
+            return
         self._show_toast(_('Applied replacements to {count} file(s)').format(
-            count=len(changed)))
+            count=len(apply_result.changed)))
         self.dialog.close()
+
+    def _show_apply_result(self, result):
+        total = result.applied_count + result.failed_count
+        lines = [
+            _('Applied replacements to {applied} of {total} file(s).').format(
+                applied=result.applied_count, total=total),
+        ]
+        if result.changed:
+            lines.append('')
+            lines.append(_('Updated files:'))
+            lines.extend('• ' + self._relative_name(filename)
+                         for filename in result.changed)
+        lines.append('')
+        lines.append(_('These files could not be written:'))
+        for failure in result.failures:
+            lines.append('• {}: {}'.format(
+                self._relative_name(failure.filename), failure.error))
+        lines.append('')
+        lines.append(_('Only the failed files remain in the plan. '
+                       'Apply again to retry them.'))
+        self.preview_buffer.set_text('\n'.join(lines))
+        if self.plan is not None:
+            self.plan = self.plan.without_files(result.changed)
+            self.apply_button.set_sensitive(
+                bool(self.plan.files) and not self.plan.blocked_files)
+        self._show_toast(_('Applied {applied} file(s); {failed} failed').format(
+            applied=result.applied_count, failed=result.failed_count))
+
+    def _relative_name(self, filename):
+        return os.path.relpath(filename, self.search_service.project_root)
 
     def _reload_open_unchanged_documents(self, changed):
         changed = set(changed)

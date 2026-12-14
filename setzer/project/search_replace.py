@@ -36,6 +36,28 @@ class ReplacementFile:
 
 
 @dataclass(frozen=True)
+class ReplacementFailure:
+    filename: str
+    error: str
+
+
+@dataclass(frozen=True)
+class ReplacementApplyResult:
+    '''Outcome of one write pass; some files may have been updated already.'''
+
+    changed: tuple[str, ...]
+    failures: tuple[ReplacementFailure, ...]
+
+    @property
+    def applied_count(self):
+        return len(self.changed)
+
+    @property
+    def failed_count(self):
+        return len(self.failures)
+
+
+@dataclass(frozen=True)
 class ReplacementPlan:
     search_text: str
     replacement_text: str
@@ -46,6 +68,19 @@ class ReplacementPlan:
     def replacement_count(self):
         return sum(file.replacement_count for file in self.files)
 
+    def without_files(self, filenames):
+        '''Return a plan for the files that were not written yet.
+
+        Partial write failures are reported per file; the dialog keeps only the
+        failed entries so a retry cannot re-check (and reject) the files that
+        already succeeded.
+        '''
+        removed = set(filenames)
+        return ReplacementPlan(
+            self.search_text, self.replacement_text,
+            tuple(file for file in self.files if file.filename not in removed),
+            self.blocked_files)
+
     def apply(self):
         '''Atomically replace each unchanged planned file.
 
@@ -54,20 +89,32 @@ class ReplacementPlan:
         Per-file atomic replacement protects each write from interruption; a
         cross-filesystem transaction is not possible, so callers retain this
         immutable plan as the preview/audit record.
+
+        Write failures are collected instead of aborting the whole pass: files
+        before the failing one are already on disk, and the caller needs the
+        exact success/failure split to explain the partial result and retry only
+        the remaining files.  A stale preview still raises ``ValueError`` before
+        any write happens.
         '''
         if self.blocked_files:
             raise ValueError('The replacement plan contains blocked files')
-        current = {}
         for replacement_file in self.files:
             data = _read_project_text(replacement_file.filename)
             if data is None or _digest(data) != replacement_file.original_digest:
                 raise ValueError('A project file changed after replacement preview')
-            current[replacement_file.filename] = data
+        changed = []
+        failures = []
         for replacement_file in self.files:
-            atomic_write_user_file(
-                replacement_file.filename,
-                replacement_file.replacement_text.encode('utf-8'))
-        return tuple(file.filename for file in self.files)
+            try:
+                atomic_write_user_file(
+                    replacement_file.filename,
+                    replacement_file.replacement_text.encode('utf-8'))
+            except OSError as error:
+                failures.append(ReplacementFailure(
+                    replacement_file.filename, str(error)))
+            else:
+                changed.append(replacement_file.filename)
+        return ReplacementApplyResult(tuple(changed), tuple(failures))
 
 
 class ProjectSearchReplace:
@@ -77,6 +124,12 @@ class ProjectSearchReplace:
         self.root_filename = os.path.abspath(root_filename)
         self.project_root = os.path.abspath(project_root or
                                             os.path.dirname(self.root_filename))
+
+    def pattern_error(self, query, *, case_sensitive=False, regex=False,
+                      whole_word=False):
+        '''Return the ``re.error`` for an invalid expression, else ``None``.'''
+        return _pattern_error(query, case_sensitive=case_sensitive,
+                              regex=regex, whole_word=whole_word)
 
     def search(self, query, *, case_sensitive=False, regex=False,
                whole_word=False, maximum_matches=MAX_MATCHES):
@@ -158,17 +211,53 @@ class ProjectSearchReplace:
                     filenames.add(filename)
         return tuple(sorted(filenames))
 
+    def unsearchable_files(self):
+        r'''项目文本文件中无法按 UTF-8 搜索的条目与原因。
+
+        预览里显式列出：否则「替换看起来已经全项目生效」其实静默跳过了
+        非 UTF-8 或超大文件。
+        '''
+        skipped = []
+        for filename in self._text_filenames():
+            reason = _unsearchable_reason(filename)
+            if reason is not None:
+                skipped.append((filename, reason))
+        return tuple(skipped)
+
+
+def _pattern_expression(query, regex, whole_word):
+    expression = query if regex else re.escape(query)
+    if whole_word:
+        expression = r'(?<!\w)' + expression + r'(?!\w)'
+    return expression
+
 
 def _compile_pattern(query, case_sensitive, regex, whole_word):
     if not isinstance(query, str) or not query:
         return None
-    expression = query if regex else re.escape(query)
-    if whole_word:
-        expression = r'(?<!\w)' + expression + r'(?!\w)'
     try:
-        return re.compile(expression, 0 if case_sensitive else re.IGNORECASE)
+        return re.compile(
+            _pattern_expression(query, regex, whole_word),
+            0 if case_sensitive else re.IGNORECASE)
     except re.error:
         return None
+
+
+def _pattern_error(query, *, case_sensitive=False, regex=False, whole_word=False):
+    '''Return the ``re.error`` for an invalid expression, else ``None``.
+
+    ``_compile_pattern`` deliberately collapses "empty" and "invalid" into
+    ``None`` for the search path.  The dialog needs to tell those apart: an
+    invalid regular expression must not be presented as "0 replacements".
+    '''
+    if not isinstance(query, str) or not query:
+        return None
+    try:
+        re.compile(_pattern_expression(query, regex, whole_word),
+                   0 if case_sensitive else re.IGNORECASE)
+    except re.error as error:
+        return error
+    return None
 
 
 def _nonempty_matches(pattern, text):
@@ -202,6 +291,20 @@ def _read_project_text(filename):
             return file.read().decode('utf-8')
     except (OSError, UnicodeDecodeError):
         return None
+
+
+def _unsearchable_reason(filename):
+    '''返回无法搜索的原因键（too_large / not_utf8 / unreadable），可搜索返回 None。'''
+    try:
+        if os.path.getsize(filename) > MAX_SOURCE_BYTES:
+            return 'too_large'
+        with open(filename, 'rb') as file:
+            file.read().decode('utf-8')
+    except UnicodeDecodeError:
+        return 'not_utf8'
+    except OSError:
+        return 'unreadable'
+    return None
 
 
 def _digest(text):
