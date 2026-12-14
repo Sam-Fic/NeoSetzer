@@ -80,17 +80,22 @@ class BuilderForwardSync(builder_build.BuilderBuild):
         if getattr(query, 'force_building_to_stop', False):
             self.stop_running()
             return
-        try:
-            process.wait(5)
-        except subprocess.TimeoutExpired:
-            pass
-
         rectangles = list()
         if process != None:
+            # communicate 同时排空 stdout/stderr。外部 synctex 挂起时不能无限
+            # 占住唯一的 build worker；超时后杀进程并放弃本次查询。
+            try:
+                stdout = process.communicate(timeout=10)[0]
+            except subprocess.TimeoutExpired:
+                try:
+                    process.kill()
+                    stdout = process.communicate(timeout=2)[0]
+                except (OSError, subprocess.TimeoutExpired):
+                    stdout = b''
             # 三级容错解码（UTF-8 → 系统代码页 → replace）：synctex 出错时
             # 在中文 Windows 上输出 GBK 文本，硬按 UTF-8 解码会抛
             # UnicodeDecodeError 使后台线程崩溃（Windows 用户实测报告）。
-            raw = decode_process_output(process.communicate()[0])
+            raw = decode_process_output(stdout)
             self.process = None
             # 解析交给 synctex_query.parse_view_output：增量编译的改动高亮
             # 要做同一次查询，两处各存一份输出正则迟早漂移。

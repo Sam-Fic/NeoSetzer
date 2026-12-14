@@ -24,7 +24,7 @@ class FakeProcess:
     def wait(self, timeout):
         return 0
 
-    def communicate(self):
+    def communicate(self, timeout=None):
         return b'', b''
 
     def kill(self):

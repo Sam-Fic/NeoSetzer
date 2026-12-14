@@ -68,14 +68,22 @@ class BuilderBackwardSync(builder_build.BuilderBuild):
             self.stop_running()
             return
 
-        process.wait()
-
         result = None
         if process != None:
+            # 与正向查询一致：无超时 wait/communicate 会让挂起的 synctex
+            # 永久占住构建 worker。超时后终止并返回无结果。
+            try:
+                stdout = process.communicate(timeout=10)[0]
+            except subprocess.TimeoutExpired:
+                try:
+                    process.kill()
+                    stdout = process.communicate(timeout=2)[0]
+                except (OSError, subprocess.TimeoutExpired):
+                    stdout = b''
             # 三级容错解码（UTF-8 → 系统代码页 → replace）：synctex 出错时
             # 在中文 Windows 上输出 GBK 文本，硬按 UTF-8 解码会抛
             # UnicodeDecodeError 使后台线程崩溃（Windows 用户实测报告）。
-            raw = decode_process_output(process.communicate()[0])
+            raw = decode_process_output(stdout)
             self.process = None
 
             match = self.backward_synctex_regex.search(raw)
