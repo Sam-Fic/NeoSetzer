@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: NeoSetzer\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-14 16:56+0800\n"
+"POT-Creation-Date: 2026-12-15 02:40+0800\n"
 "PO-Revision-Date: 2026-07-27\n"
 "Last-Translator: NeoSetzer contributors\n"
 "Language-Team: Chinese (Traditional)\n"
@@ -346,12 +346,12 @@ msgid "Failed to launch terminal: {}"
 msgstr "啟動終端機失敗：{}"
 
 #: setzer/ai_fix/agent_runner.py:430
-msgid "Launched {} in terminal. Prompt copied to clipboard — paste it there."
-msgstr "已在終端機啟動 {}。提示已複製到剪貼簿 — 請於該處貼上。"
+msgid "Opened {} in terminal. The prompt was not submitted automatically — copied to clipboard; paste it there."
+msgstr "已在終端機開啟 {}。提示詞未自動送出——已複製到剪貼簿；請在終端機中貼上。"
 
-#: setzer/ai_fix/agent_runner.py:431 setzer/ai_fix/agent_runner.py:464
-msgid "Launched {} in terminal"
-msgstr "已在終端機啟動 {}"
+#: setzer/ai_fix/agent_runner.py:431
+msgid "Opened {} in terminal with the prompt — review and submit it there."
+msgstr "已在終端機開啟 {} 並預填提示詞——請檢視後送出。"
 
 #: setzer/ai_fix/agent_runner.py:454 setzer/ai_fix/agent_runner.py:491
 #, python-brace-format
@@ -363,6 +363,10 @@ msgstr "{tool} 尚未設定可執行檔。請在偏好設定 → 一般 → AI �
 #, python-brace-format
 msgid "{tool} is not available on this system. Check the executable name in Preferences → General → AI Settings."
 msgstr "{tool} 在此系統上不可用。請在偏好設定 → 一般 → AI 設定中檢查可執行檔名稱。"
+
+#: setzer/ai_fix/agent_runner.py:464
+msgid "Opened {} in terminal"
+msgstr "已在終端機開啟 {}"
 
 #: setzer/ai_fix/agent_runner.py:488
 msgid "This agent tool cannot generate commit messages."
@@ -402,21 +406,22 @@ msgstr "上一個工作階段已結束，已用 {tool} 啟動新工作階段"
 msgid "Embedded terminal is not available on this system"
 msgstr "此系統不支援內嵌終端"
 
-#: setzer/ai_fix/agent_session.py:209 setzer/ai_fix/annotation_sender.py:270
-#: setzer/workspace/build_log/build_log_controller.py:463
+#: setzer/ai_fix/agent_session.py:209 setzer/ai_fix/annotation_sender.py:397
+#: setzer/workspace/build_log/build_log_controller.py:470
 #: setzer/workspace/headerbar/headerbar.py:461
 #: setzer/workspace/sidebar/git/git_section.py:786
-#: setzer/workspace/sidebar/git/git_section.py:970
+#: setzer/workspace/sidebar/git/git_section.py:966
 msgid "No agent tool configured. Add one in Preferences → General → AI Settings."
 msgstr "未設定 Agent 工具。請在偏好設定 → 一般 → AI 設定中新增。"
 
-#: setzer/ai_fix/agent_session.py:217 setzer/ai_fix/annotation_sender.py:163
-#: setzer/ai_fix/annotation_sender.py:206
-#: setzer/ai_fix/annotation_sender.py:220
-#: setzer/workspace/build_log/build_log_controller.py:452
-#: setzer/workspace/build_log/build_log_controller.py:524
+#: setzer/ai_fix/agent_session.py:217 setzer/ai_fix/annotation_sender.py:206
+#: setzer/ai_fix/annotation_sender.py:324
+#: setzer/ai_fix/annotation_sender.py:340
+#: setzer/workspace/build_log/build_log_controller.py:455
+#: setzer/workspace/build_log/build_log_controller.py:586
+#: setzer/workspace/build_log/build_log_controller.py:591
 #: setzer/workspace/headerbar/headerbar.py:445
-#: setzer/workspace/sidebar/ai_page/ai_page.py:449
+#: setzer/workspace/sidebar/ai_page/ai_page.py:584
 msgid "Please save the document first"
 msgstr "請先儲存檔案"
 
@@ -435,8 +440,8 @@ msgstr "上一個工作階段已結束，已用 {tool} 開始新對話（提示�
 
 #: setzer/ai_fix/agent_session.py:402
 #, python-brace-format
-msgid "Sent to {tool} (copied to clipboard as fallback)"
-msgstr "已傳送到 {tool}（同時複製到剪貼簿備援）"
+msgid "Prompt delivered to {tool}; waiting for the agent (copied to clipboard as fallback)"
+msgstr "提示詞已傳送至 {tool}；正在等待 Agent 回覆（已複製到剪貼簿備援）"
 
 #: setzer/ai_fix/agent_sessions.py:114
 msgid "Agent Tool Changed"
@@ -477,8 +482,9 @@ msgstr "Agent 工具已變更"
 #: setzer/dialogs/project_build_configuration_viewgtk.py:350
 #: setzer/dialogs/project_build_configuration_viewgtk.py:370
 #: setzer/dialogs/replace_confirmation/replace_confirmation.py:56
-#: setzer/dialogs/save_document/save_document.py:258
-#: setzer/dialogs/workspace_missing_documents/workspace_missing_documents.py:93
+#: setzer/dialogs/save_document/save_document.py:104
+#: setzer/dialogs/save_document/save_document.py:354
+#: setzer/dialogs/workspace_missing_documents/workspace_missing_documents.py:94
 #: setzer/document/preview/diff_change_dialog.py:76
 #: setzer/document/preview/preview_controller.py:1249
 #: setzer/popovers/document_switcher/document_switcher_viewgtk.py:97
@@ -488,10 +494,10 @@ msgstr "Agent 工具已變更"
 #: setzer/workspace/actions/actions.py:956
 #: setzer/workspace/sidebar/document_structure_page/structure.py:501
 #: setzer/workspace/sidebar/document_structure_page/structure.py:653
-#: setzer/workspace/sidebar/git/git_section.py:884
-#: setzer/workspace/sidebar/git/git_section.py:1308
-#: setzer/workspace/sidebar/git/git_section.py:1434
-#: setzer/workspace/sidebar/git/git_section.py:1498
+#: setzer/workspace/sidebar/git/git_section.py:885
+#: setzer/workspace/sidebar/git/git_section.py:1343
+#: setzer/workspace/sidebar/git/git_section.py:1469
+#: setzer/workspace/sidebar/git/git_section.py:1533
 msgid "Cancel"
 msgstr "取消(_C)"
 
@@ -582,40 +588,46 @@ msgstr "關閉"
 msgid "Dock Back Into the Sidebar"
 msgstr "收回側邊欄"
 
-#: setzer/ai_fix/annotation_sender.py:60 setzer/ai_fix/annotation_sender.py:81
-#: setzer/ai_fix/annotation_sender.py:135
-#: setzer/ai_fix/annotation_sender.py:158
+#: setzer/ai_fix/annotation_sender.py:68 setzer/ai_fix/annotation_sender.py:99
+#: setzer/ai_fix/annotation_sender.py:172
+#: setzer/ai_fix/annotation_sender.py:202
 msgid "No annotations to send"
 msgstr "沒有可傳送的批註"
 
-#: setzer/ai_fix/annotation_sender.py:88 setzer/ai_fix/annotation_sender.py:123
-#: setzer/workspace/build_log/build_log_controller.py:447
+#: setzer/ai_fix/annotation_sender.py:124
+#: setzer/ai_fix/annotation_sender.py:160
+#: setzer/workspace/build_log/build_log_controller.py:450
 #: setzer/workspace/headerbar/headerbar.py:441
 msgid "No active document"
 msgstr "沒有作用中的檔案"
 
-#: setzer/ai_fix/annotation_sender.py:94
+#: setzer/ai_fix/annotation_sender.py:130
 #: setzer/workspace/actions/actions.py:2094
 #: setzer/workspace/actions/actions.py:2380
 msgid "Select some text first"
 msgstr "請先選取文字"
 
-#: setzer/ai_fix/annotation_sender.py:174
+#: setzer/ai_fix/annotation_sender.py:221
 #: setzer/workspace/build_log/build_log_controller.py:184
 #: setzer/workspace/build_log/build_log_panel_viewgtk.py:502
+#: setzer/workspace/sidebar/ai_page/ai_page.py:550
 #: setzer/workspace/sidebar/symbols_page/symbols_page.py:591
 msgid "Copied to clipboard"
 msgstr "已複製到剪貼簿"
 
-#: setzer/ai_fix/annotation_sender.py:200
+#: setzer/ai_fix/annotation_sender.py:239
+msgid "No annotations to resend"
+msgstr "沒有可重新傳送的批註"
+
+#: setzer/ai_fix/annotation_sender.py:318
 #: setzer/workspace/build_log/build_log_controller.py:441
 #: setzer/workspace/headerbar/headerbar.py:435
 msgid "AI agent is disabled. Enable it in Preferences → General → AI Settings."
 msgstr "AI 代理已停用。請在偏好設定 → 一般 → AI 設定中啟用。"
 
-#: setzer/ai_fix/annotation_sender.py:259
-#: setzer/workspace/build_log/build_log_controller.py:512
-#: setzer/workspace/sidebar/git/git_section.py:1015
+#: setzer/ai_fix/annotation_sender.py:384
+#: setzer/workspace/build_log/build_log_controller.py:570
+#: setzer/workspace/sidebar/git/git_section.py:1014
 msgid "Added to trusted directories"
 msgstr "已加入信任目錄"
 
@@ -878,6 +890,7 @@ msgstr "編輯"
 #: setzer/command_palette/catalog.py:128
 #: setzer/dialogs/preferences/pages/page_editor.py:951
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:308
+#: setzer/dialogs/project_search_replace.py:359
 #: setzer/popovers/context_menu/context_menu_viewgtk.py:186
 #: setzer/workspace/build_log/build_log_controller.py:354
 msgid "Undo"
@@ -925,7 +938,7 @@ msgstr "全選"
 #: setzer/command_palette/catalog.py:135
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:111
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:283
-#: setzer/dialogs/project_search_replace.py:81
+#: setzer/dialogs/project_search_replace.py:87
 msgid "Find"
 msgstr "尋找"
 
@@ -938,7 +951,7 @@ msgid "Find and Replace"
 msgstr "尋找與取代"
 
 #: setzer/command_palette/catalog.py:137
-#: setzer/dialogs/project_search_replace.py:64
+#: setzer/dialogs/project_search_replace.py:70
 msgid "Search and Replace in Project"
 msgstr "在專案中搜尋與取代"
 
@@ -1160,7 +1173,7 @@ msgstr "Git"
 
 #: setzer/command_palette/catalog.py:176
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:204
-#: setzer/workspace/sidebar/ai_page/ai_page.py:60
+#: setzer/workspace/sidebar/ai_page/ai_page.py:61
 msgid "AI Agent"
 msgstr "AI Agent"
 
@@ -1865,7 +1878,7 @@ msgstr "@string 巨集的變更尚未儲存"
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:1545
 #: setzer/dialogs/close_confirmation/close_confirmation.py:60
 #: setzer/dialogs/preferences/pages/page_snippets.py:792
-#: setzer/workspace/sidebar/git/git_section.py:1309
+#: setzer/workspace/sidebar/git/git_section.py:1344
 msgid "Discard"
 msgstr "丟棄"
 
@@ -2085,8 +2098,8 @@ msgstr "本文件的「% !TEX program = {engine}」註解會覆寫為它選擇�
 #: setzer/dialogs/insert_matrix/insert_matrix_viewgtk.py:68
 #: setzer/dialogs/insert_table/insert_table_viewgtk.py:92
 #: setzer/dialogs/preamble_assistant.py:191
-#: setzer/dialogs/project_search_replace.py:65
-#: setzer/dialogs/project_search_replace.py:285
+#: setzer/dialogs/project_search_replace.py:71
+#: setzer/dialogs/project_search_replace.py:302
 #: setzer/dialogs/save_session/save_session.py:59
 msgid "_Cancel"
 msgstr "取消(_C)"
@@ -6823,125 +6836,156 @@ msgstr "刪除設定檔？"
 msgid "The profile «{}» will be removed"
 msgstr "設定檔「{}」將被移除"
 
-#: setzer/dialogs/project_search_replace.py:29
+#: setzer/dialogs/project_search_replace.py:32
 msgid "Save a LaTeX document before searching its project"
 msgstr "搜尋專案前請先儲存 LaTeX 文件"
 
-#: setzer/dialogs/project_search_replace.py:71
-#: setzer/dialogs/project_search_replace.py:73
+#: setzer/dialogs/project_search_replace.py:77
+#: setzer/dialogs/project_search_replace.py:79
 msgid "Preview Replacements"
 msgstr "預覽取代效果"
 
-#: setzer/dialogs/project_search_replace.py:76
-#: setzer/dialogs/project_search_replace.py:286
+#: setzer/dialogs/project_search_replace.py:82
+#: setzer/dialogs/project_search_replace.py:303
 msgid "_Apply Replacements"
 msgstr "套用替換(_A)"
 
-#: setzer/dialogs/project_search_replace.py:95
+#: setzer/dialogs/project_search_replace.py:101
 msgid "Replace with"
 msgstr "替換為"
 
-#: setzer/dialogs/project_search_replace.py:100
+#: setzer/dialogs/project_search_replace.py:106
 #: setzer/document/search/search_viewgtk.py:124
 #: setzer/document/search/search_viewgtk.py:126
 msgid "Match Case"
 msgstr "區分大小寫"
 
-#: setzer/dialogs/project_search_replace.py:102
+#: setzer/dialogs/project_search_replace.py:108
 msgid "Match Whole Word"
 msgstr "全字符合"
 
-#: setzer/dialogs/project_search_replace.py:104
+#: setzer/dialogs/project_search_replace.py:110
 msgid "Regular Expression"
 msgstr "正規表示式"
 
-#: setzer/dialogs/project_search_replace.py:176
-#: setzer/dialogs/project_search_replace.py:217
+#: setzer/dialogs/project_search_replace.py:185
+#: setzer/dialogs/project_search_replace.py:226
 msgid "Enter text to find."
 msgstr "請輸入要尋找的文字。"
 
-#: setzer/dialogs/project_search_replace.py:179
-#: setzer/dialogs/project_search_replace.py:273
-#: setzer/dialogs/project_search_replace.py:303
+#: setzer/dialogs/project_search_replace.py:188
+#: setzer/dialogs/project_search_replace.py:283
+#: setzer/dialogs/project_search_replace.py:320
 msgid "The replacement plan is out of date. Preview again."
 msgstr "取代計畫已過期，請重新預覽。"
 
-#: setzer/dialogs/project_search_replace.py:202
+#: setzer/dialogs/project_search_replace.py:211
 #, python-brace-format
 msgid "Invalid regular expression: {error}"
 msgstr "規則表達式無效：{error}"
 
-#: setzer/dialogs/project_search_replace.py:206
+#: setzer/dialogs/project_search_replace.py:215
 #, python-brace-format
 msgid "(at position {position})"
 msgstr "（位置 {position}）"
 
-#: setzer/dialogs/project_search_replace.py:230
+#: setzer/dialogs/project_search_replace.py:240
 #, python-brace-format
 msgid "Search scope: {path}"
 msgstr "搜尋範圍：{path}"
 
-#: setzer/dialogs/project_search_replace.py:232
+#: setzer/dialogs/project_search_replace.py:242
 #, python-brace-format
 msgid "Preview: {count} replacement(s) in {files} file(s)"
 msgstr "預覽：{files} 個檔案共 {count} 處替換"
 
-#: setzer/dialogs/project_search_replace.py:242
+#: setzer/dialogs/project_search_replace.py:252
 msgid "Only the first 250 matches are shown"
 msgstr "僅顯示前 250 處符合"
 
-#: setzer/dialogs/project_search_replace.py:247
+#: setzer/dialogs/project_search_replace.py:257
 msgid "Replacement is disabled because these open files have unsaved changes:"
 msgstr "以下已開啟的檔案有未儲存的變更，替換已被停用："
 
-#: setzer/dialogs/project_search_replace.py:252
+#: setzer/dialogs/project_search_replace.py:262
 msgid "Skipped files that are not UTF-8 text or exceed the size limit:"
 msgstr "已跳過不是 UTF-8 文字或超出大小限制的檔案："
 
-#: setzer/dialogs/project_search_replace.py:264
+#: setzer/dialogs/project_search_replace.py:274
 msgid "too large"
 msgstr "檔案過大"
 
-#: setzer/dialogs/project_search_replace.py:266
+#: setzer/dialogs/project_search_replace.py:276
 msgid "not UTF-8"
 msgstr "非 UTF-8"
 
-#: setzer/dialogs/project_search_replace.py:267
+#: setzer/dialogs/project_search_replace.py:277
 msgid "unreadable"
 msgstr "無法讀取"
 
-#: setzer/dialogs/project_search_replace.py:278
+#: setzer/dialogs/project_search_replace.py:287
+msgid "Only readable UTF-8 text files up to the size limit are scanned; other files are left unchanged."
+msgstr "僅掃描未超出大小限制且可讀取的 UTF-8 文字檔案；其他檔案維持不變。"
+
+#: setzer/dialogs/project_search_replace.py:291
+#, python-brace-format
+msgid "{count} file(s) were skipped (not readable UTF-8 text or too large) and will be left unchanged."
+msgstr "已跳過 {count} 個檔案（非可讀的 UTF-8 文字或超出大小限制），這些檔案將維持不變。"
+
+#: setzer/dialogs/project_search_replace.py:295
 msgid "Apply project-wide replacements?"
 msgstr "在整個專案中套用替換？"
 
-#: setzer/dialogs/project_search_replace.py:279
+#: setzer/dialogs/project_search_replace.py:296
 #, python-brace-format
 msgid "Replace “{search}” with “{replacement}”. This writes {count} replacement(s) to {files} file(s)."
 msgstr "將「{search}」取代為「{replacement}」。這會將 {count} 處取代寫入 {files} 個檔案。"
 
-#: setzer/dialogs/project_search_replace.py:315
+#: setzer/dialogs/project_search_replace.py:335
 #, python-brace-format
 msgid "Applied replacements to {count} file(s)"
 msgstr "已對 {count} 個檔案套用替換"
 
-#: setzer/dialogs/project_search_replace.py:322
+#: setzer/dialogs/project_search_replace.py:376
+msgid "Undo skipped: an affected open file has unsaved changes"
+msgstr "已跳過復原：受影響的已開啟檔案有未儲存的變更"
+
+#: setzer/dialogs/project_search_replace.py:382
+msgid "Undo failed: a project file changed after the replacement"
+msgstr "復原失敗：取代後專案檔案已產生變更"
+
+#: setzer/dialogs/project_search_replace.py:387
+#, python-brace-format
+msgid "Restored {restored} file(s); {failed} failed"
+msgstr "已復原 {restored} 個檔案；{failed} 個失敗"
+
+#: setzer/dialogs/project_search_replace.py:390
+#, python-brace-format
+msgid "Restored {count} file(s)"
+msgstr "已復原 {count} 個檔案"
+
+#: setzer/dialogs/project_search_replace.py:396
 #, python-brace-format
 msgid "Applied replacements to {applied} of {total} file(s)."
 msgstr "已取代 {total} 個檔案中的 {applied} 個。"
 
-#: setzer/dialogs/project_search_replace.py:327
+#: setzer/dialogs/project_search_replace.py:401
 msgid "Updated files:"
 msgstr "已更新的檔案："
 
-#: setzer/dialogs/project_search_replace.py:331
+#: setzer/dialogs/project_search_replace.py:405
 msgid "These files could not be written:"
 msgstr "以下檔案無法寫入："
 
-#: setzer/dialogs/project_search_replace.py:336
+#: setzer/dialogs/project_search_replace.py:410
 msgid "Only the failed files remain in the plan. Apply again to retry them."
 msgstr "計畫中僅保留失敗的檔案。再次套用即可重試。"
 
-#: setzer/dialogs/project_search_replace.py:343
+#: setzer/dialogs/project_search_replace.py:414
+msgid "Choose Undo in the notification to restore the updated files."
+msgstr "請在通知中選擇「復原」以恢復已更新的檔案。"
+
+#: setzer/dialogs/project_search_replace.py:421
 #, python-brace-format
 msgid "Applied {applied} file(s); {failed} failed"
 msgstr "已取代 {applied} 個檔案；{failed} 個失敗"
@@ -6969,28 +7013,41 @@ msgstr "確定要這樣做嗎？"
 msgid "Replace All Occurrences"
 msgstr "取代全部出現位置"
 
-#: setzer/dialogs/save_document/save_document.py:145
+#: setzer/dialogs/save_document/save_document.py:99
+msgid "Some content could not be decoded"
+msgstr "部分內容無法解碼"
+
+#: setzer/dialogs/save_document/save_document.py:100
+#, python-brace-format
+msgid "Parts of this file could not be decoded as {encoding} and were replaced with replacement characters (U+FFFD). Saving will permanently overwrite those bytes. Save anyway?"
+msgstr "此檔案的部分內容無法以 {encoding} 解碼，已被取代為替換字元 (U+FFFD)。儲存將永久覆寫這些位元組。仍要儲存嗎？"
+
+#: setzer/dialogs/save_document/save_document.py:105
+msgid "Save Anyway"
+msgstr "仍然儲存"
+
+#: setzer/dialogs/save_document/save_document.py:201
 msgid "Save Document"
 msgstr "儲存文件"
 
-#: setzer/dialogs/save_document/save_document.py:253
+#: setzer/dialogs/save_document/save_document.py:349
 msgid "Convert this document to UTF-8?"
 msgstr "將此文件轉換為 UTF-8？"
 
-#: setzer/dialogs/save_document/save_document.py:254
+#: setzer/dialogs/save_document/save_document.py:350
 #, python-brace-format
 msgid "The text contains characters that cannot be saved with {encoding}. The file has not been changed. Convert the file encoding to UTF-8? If your LaTeX document declares a different input encoding, check its inputenc package option as well."
 msgstr "文字中包含無法以 {encoding} 儲存的字元。檔案尚未變更。是否要將檔案編碼轉換為 UTF-8？如果您的 LaTeX 文件宣告了不同的輸入編碼，也請一併檢查其 inputenc 巨集套件選項。"
 
-#: setzer/dialogs/save_document/save_document.py:259
+#: setzer/dialogs/save_document/save_document.py:355
 msgid "Convert and Save"
 msgstr "轉換並儲存"
 
-#: setzer/dialogs/save_document/save_document.py:302
+#: setzer/dialogs/save_document/save_document.py:404
 msgid "Save failed. The disk may be full or you may not have permission to write the file."
 msgstr "保存失敗，可能是磁碟已滿或權限不足"
 
-#: setzer/dialogs/save_document/save_document.py:304
+#: setzer/dialogs/save_document/save_document.py:406
 #: setzer/workspace/preview_panel/snippet_preview_view.py:101
 msgid "Retry"
 msgstr "重試"
@@ -7137,37 +7194,42 @@ msgstr "找不到檔案"
 msgid "Missing Documents"
 msgstr "遺失的文件"
 
-#: setzer/dialogs/workspace_missing_documents/workspace_missing_documents.py:96
+#: setzer/dialogs/workspace_missing_documents/workspace_missing_documents.py:97
 #, python-brace-format
 msgid "Open Available ({count})"
 msgstr "開啟可用文件（{count}）"
 
-#: setzer/dialogs/workspace_missing_documents/workspace_missing_documents.py:97
+#: setzer/dialogs/workspace_missing_documents/workspace_missing_documents.py:98
 msgid "Locate…"
 msgstr "定位…"
 
-#: setzer/dialogs/workspace_missing_documents/workspace_missing_documents.py:132
+#: setzer/dialogs/workspace_missing_documents/workspace_missing_documents.py:133
 #, python-brace-format
 msgid "Locate Missing Document {current} of {total}: {name}"
 msgstr "定位遺失文件 {current}/{total}：{name}"
 
-#: setzer/dialogs/workspace_missing_documents/workspace_missing_documents.py:136
+#: setzer/dialogs/workspace_missing_documents/workspace_missing_documents.py:137
 #, python-brace-format
 msgid "Locate Missing Document: {name}"
 msgstr "定位遺失文件：{name}"
 
-#: setzer/document/ai_annotations/ai_annotations.py:139
+#: setzer/document/ai_annotations/ai_annotations.py:144
 #: setzer/document/preview/preview_annotations.py:626
-#: setzer/workspace/sidebar/ai_page/ai_page.py:179
+#: setzer/workspace/sidebar/ai_page/ai_page.py:210
 #, python-brace-format
 msgid "AI Annotation {number}"
 msgstr "AI 批註 {number}"
 
-#: setzer/document/ai_annotations/ai_annotations.py:146
-#: setzer/workspace/sidebar/ai_page/ai_page.py:192
+#: setzer/document/ai_annotations/ai_annotations.py:151
+#: setzer/workspace/sidebar/ai_page/ai_page.py:223
 #, python-brace-format
 msgid "lines {range}"
 msgstr "第 {range} 行"
+
+#: setzer/document/ai_annotations/ai_annotations.py:159
+#: setzer/workspace/sidebar/ai_page/ai_page.py:268
+msgid "Sent — waiting for the agent"
+msgstr "已傳送——等待 Agent 回覆"
 
 #: setzer/document/ai_annotations/annotation_popover.py:51
 msgid "AI Annotation"
@@ -7449,16 +7511,20 @@ msgstr "游標處沒有 LaTeX 指令"
 msgid "Open Full Page"
 msgstr "開啟完整頁面"
 
-#: setzer/document/document.py:1026
+#: setzer/document/document.py:1051
+msgid "Not saved: parts of the file could not be decoded"
+msgstr "未儲存：檔案部分內容無法解碼"
+
+#: setzer/document/document.py:1066
 msgid "Not saved: the file has changed on disk"
 msgstr "未儲存：檔案已在磁碟上被變更"
 
-#: setzer/document/document.py:1053
+#: setzer/document/document.py:1093
 #, python-brace-format
 msgid "the document contains characters that cannot be encoded as {encoding}"
 msgstr "文件中包含無法以 {encoding} 編碼的字元"
 
-#: setzer/document/document.py:1095
+#: setzer/document/document.py:1138
 #, python-brace-format
 msgid "Could not save document: {error}"
 msgstr "無法儲存文件：{error}"
@@ -7467,7 +7533,7 @@ msgstr "無法儲存文件：{error}"
 msgid "No PDF available for forward sync. Build the document first."
 msgstr "沒有可用於正向同步的 PDF。請先建置文件。"
 
-#: setzer/document/document_controller.py:1344
+#: setzer/document/document_controller.py:1360
 msgid "Reloaded from disk (changed externally)"
 msgstr "已從磁碟重新載入（外部修改）"
 
@@ -7925,7 +7991,7 @@ msgid "Replacement History"
 msgstr "取代紀錄"
 
 #: setzer/document/search/search_viewgtk.py:221
-#: setzer/workspace/sidebar/git/git_section.py:885
+#: setzer/workspace/sidebar/git/git_section.py:886
 msgid "Replace"
 msgstr "取代"
 
@@ -9096,77 +9162,77 @@ msgstr "重度使用 Typst 時，建議改用 <a href=\"https://flathub.org/apps
 msgid "Open preview in browser"
 msgstr "在瀏覽器中開啟預覽"
 
-#: setzer/vcs/git_repository.py:445
+#: setzer/vcs/git_repository.py:503
 msgid "Could not initialize the git repository"
 msgstr "無法初始化 Git 倉庫"
 
-#: setzer/vcs/git_repository.py:453
+#: setzer/vcs/git_repository.py:511
 msgid "Repository created but could not be opened"
 msgstr "倉庫已建立，但無法開啟"
 
-#: setzer/vcs/git_repository.py:680
+#: setzer/vcs/git_repository.py:739
 msgid "git diff failed"
 msgstr "git diff 失敗"
 
-#: setzer/vcs/git_repository.py:706
+#: setzer/vcs/git_repository.py:774
 msgid "git pull failed"
 msgstr "git pull 失敗"
 
-#: setzer/vcs/git_repository.py:778 setzer/vcs/git_repository.py:806
+#: setzer/vcs/git_repository.py:846 setzer/vcs/git_repository.py:874
 msgid "Staging files failed"
 msgstr "暫存檔案失敗"
 
-#: setzer/vcs/git_repository.py:788
+#: setzer/vcs/git_repository.py:856
 msgid "Unstaging files failed"
 msgstr "取消暫存檔案失敗"
 
-#: setzer/vcs/git_repository.py:792 setzer/vcs/git_repository.py:811
+#: setzer/vcs/git_repository.py:860 setzer/vcs/git_repository.py:879
 #: setzer/workspace/sidebar/git/git_section.py:741
-#: setzer/workspace/sidebar/git/git_section.py:931
+#: setzer/workspace/sidebar/git/git_section.py:1039
 msgid "Commit failed"
 msgstr "提交失敗"
 
-#: setzer/vcs/git_repository.py:838
+#: setzer/vcs/git_repository.py:906
 msgid "Push failed"
 msgstr "推送失敗"
 
-#: setzer/vcs/git_repository.py:882
+#: setzer/vcs/git_repository.py:950
 msgid "Binary files cannot be displayed as text"
 msgstr "二進位檔案無法以文字形式顯示"
 
-#: setzer/vcs/git_repository.py:919 setzer/vcs/git_repository.py:940
+#: setzer/vcs/git_repository.py:987 setzer/vcs/git_repository.py:1008
 msgid "Discard failed"
 msgstr "丟棄失敗"
 
-#: setzer/vcs/git_repository.py:983
+#: setzer/vcs/git_repository.py:1051
 msgid "Local and remote histories diverged. NeoSetzer only supports fast-forward pulls — please resolve this in a terminal (git pull / rebase)."
 msgstr "本地與遠端歷史已分叉。NeoSetzer 僅支援快進式拉取——請在終端機中處理（git pull / rebase）。"
 
-#: setzer/vcs/git_repository.py:987
+#: setzer/vcs/git_repository.py:1055
 msgid "Working tree has uncommitted changes. Commit them first or use a terminal to stash."
 msgstr "工作區有未提交的變更。請先提交，或在終端機中用 git stash 暫存。"
 
-#: setzer/vcs/git_repository.py:990
+#: setzer/vcs/git_repository.py:1058
 msgid "Could not reach the remote repository. Check your network connection."
 msgstr "無法連線遠端儲存庫。請檢查網路連線。"
 
-#: setzer/vcs/git_repository.py:998
+#: setzer/vcs/git_repository.py:1066
 msgid "No remote repository is set up for this project. Add one in a terminal: git remote add origin <url>"
 msgstr "此專案沒有設定遠端倉庫。請在終端機中加入：git remote add origin <url>"
 
-#: setzer/vcs/git_repository.py:1001
+#: setzer/vcs/git_repository.py:1069
 msgid "Push failed: no stored credentials for this remote. Please configure a credential helper in a terminal (git config credential.helper). NeoSetzer never stores tokens or passwords."
 msgstr "推送失敗：此遠端沒有已儲存的憑證。請在終端機中設定憑證助手（git config credential.helper）。NeoSetzer 絕不會儲存權杖或密碼。"
 
-#: setzer/vcs/git_repository.py:1006
+#: setzer/vcs/git_repository.py:1074
 msgid "Push rejected: the remote has new commits. Pull first."
 msgstr "推送被拒絕：遠端有新提交。請先拉取。"
 
-#: setzer/vcs/git_repository.py:1009
+#: setzer/vcs/git_repository.py:1077
 msgid "Git user name and email are not configured. Set them with: git config --global user.name / user.email"
 msgstr "尚未設定 Git 使用者名稱和信箱。請用以下命令設定：git config --global user.name / user.email"
 
-#: setzer/vcs/git_repository.py:1012
+#: setzer/vcs/git_repository.py:1080
 msgid "Nothing to commit: no files were selected"
 msgstr "沒有可提交的內容：未選取任何檔案"
 
@@ -9825,31 +9891,47 @@ msgstr "物件"
 msgid "Quotes"
 msgstr "引號"
 
-#: setzer/workspace/sidebar/ai_page/ai_page.py:158
+#: setzer/workspace/sidebar/ai_page/ai_page.py:189
 msgid "From a PDF selection"
 msgstr "來自 PDF 選取範圍"
 
-#: setzer/workspace/sidebar/ai_page/ai_page.py:202
+#: setzer/workspace/sidebar/ai_page/ai_page.py:233
 msgid "Jump to source"
 msgstr "跳轉到原始碼"
 
-#: setzer/workspace/sidebar/ai_page/ai_page.py:203
+#: setzer/workspace/sidebar/ai_page/ai_page.py:234
 msgid "Send this annotation"
 msgstr "傳送此批註"
 
-#: setzer/workspace/sidebar/ai_page/ai_page.py:261
+#: setzer/workspace/sidebar/ai_page/ai_page.py:301
 msgid "Edit Annotation"
 msgstr "編輯批註"
 
-#: setzer/workspace/sidebar/ai_page/ai_page.py:263
+#: setzer/workspace/sidebar/ai_page/ai_page.py:303
 msgid "Copy Prompt for This Annotation"
 msgstr "複製此批註的 prompt"
 
-#: setzer/workspace/sidebar/ai_page/ai_page.py:268
+#: setzer/workspace/sidebar/ai_page/ai_page.py:308
 msgid "Delete Annotation"
 msgstr "刪除批註"
 
-#: setzer/workspace/sidebar/ai_page/ai_page.py:453
+#: setzer/workspace/sidebar/ai_page/ai_page.py:487
+msgid "Could not restore the annotation"
+msgstr "無法復原批註"
+
+#: setzer/workspace/sidebar/ai_page/ai_page.py:500
+msgid "No prompt has been sent yet"
+msgstr "尚未傳送任何 prompt"
+
+#: setzer/workspace/sidebar/ai_page/ai_page.py:509
+msgid "Last Prompt"
+msgstr "上次 prompt"
+
+#: setzer/workspace/sidebar/ai_page/ai_page.py:514
+msgid "Copy Prompt"
+msgstr "複製 prompt"
+
+#: setzer/workspace/sidebar/ai_page/ai_page.py:588
 msgid "Started a new agent session"
 msgstr "已開啟新的 Agent 工作階段"
 
@@ -9858,14 +9940,26 @@ msgid "Annotations"
 msgstr "批註"
 
 #: setzer/workspace/sidebar/ai_page/ai_page_viewgtk.py:118
+msgid "Undo Delete"
+msgstr "復原刪除"
+
+#: setzer/workspace/sidebar/ai_page/ai_page_viewgtk.py:120
+msgid "Resend Last Sent"
+msgstr "重新傳送上次批註"
+
+#: setzer/workspace/sidebar/ai_page/ai_page_viewgtk.py:122
+msgid "View Last Prompt"
+msgstr "檢視上次 prompt"
+
+#: setzer/workspace/sidebar/ai_page/ai_page_viewgtk.py:141
 msgid "Send All"
 msgstr "全部傳送"
 
-#: setzer/workspace/sidebar/ai_page/ai_page_viewgtk.py:149
+#: setzer/workspace/sidebar/ai_page/ai_page_viewgtk.py:172
 msgid "No Annotations"
 msgstr "暫無批註"
 
-#: setzer/workspace/sidebar/ai_page/ai_page_viewgtk.py:151
+#: setzer/workspace/sidebar/ai_page/ai_page_viewgtk.py:174
 msgid "Select text in the editor and use the right-click menu or shortcut to add an AI annotation"
 msgstr "在編輯器中選取文字，使用右鍵選單或快捷鍵新增 AI 批註"
 
@@ -10130,38 +10224,38 @@ msgstr "{tool} 無法產生提交訊息。請換一個工具，或在「偏好�
 msgid "Could not save the open documents"
 msgstr "無法儲存開啟的文件"
 
-#: setzer/workspace/sidebar/git/git_section.py:863
-#: setzer/workspace/sidebar/git/git_section.py:870
+#: setzer/workspace/sidebar/git/git_section.py:864
+#: setzer/workspace/sidebar/git/git_section.py:871
 msgid "Could not generate a commit message"
 msgstr "無法產生提交訊息"
 
-#: setzer/workspace/sidebar/git/git_section.py:882
+#: setzer/workspace/sidebar/git/git_section.py:883
 msgid "Replace Commit Message?"
 msgstr "取代提交訊息？"
 
-#: setzer/workspace/sidebar/git/git_section.py:883
+#: setzer/workspace/sidebar/git/git_section.py:884
 msgid "The message currently in the box will be replaced."
 msgstr "輸入框中目前的訊息將被取代。"
 
-#: setzer/workspace/sidebar/git/git_section.py:1041
-#: setzer/workspace/sidebar/git/git_section.py:1054
+#: setzer/workspace/sidebar/git/git_section.py:1076
+#: setzer/workspace/sidebar/git/git_section.py:1089
 msgid "AI is committing in the background…"
 msgstr "AI 正在背景下提交…"
 
-#: setzer/workspace/sidebar/git/git_section.py:1042
+#: setzer/workspace/sidebar/git/git_section.py:1077
 msgid "Show"
 msgstr "顯示"
 
-#: setzer/workspace/sidebar/git/git_section.py:1244
+#: setzer/workspace/sidebar/git/git_section.py:1279
 msgid "Could not render a PDF diff — showing the text diff instead"
 msgstr "無法產生 PDF diff——改為顯示文字 diff"
 
-#: setzer/workspace/sidebar/git/git_section.py:1301
+#: setzer/workspace/sidebar/git/git_section.py:1336
 #, python-format
 msgid "Discard Changes in %s?"
 msgstr "丟棄 %s 中的變更？"
 
-#: setzer/workspace/sidebar/git/git_section.py:1303
+#: setzer/workspace/sidebar/git/git_section.py:1338
 #, python-format
 msgid ""
 "%s\n"
@@ -10172,7 +10266,7 @@ msgstr ""
 "\n"
 "該未追蹤檔案將被永久刪除。"
 
-#: setzer/workspace/sidebar/git/git_section.py:1306
+#: setzer/workspace/sidebar/git/git_section.py:1341
 #, python-format
 msgid ""
 "%s\n"
@@ -10183,15 +10277,15 @@ msgstr ""
 "\n"
 "該檔案中所有未提交的變更將遺失。"
 
-#: setzer/workspace/sidebar/git/git_section.py:1373
+#: setzer/workspace/sidebar/git/git_section.py:1408
 msgid "Changes discarded"
 msgstr "已丟棄變更"
 
-#: setzer/workspace/sidebar/git/git_section.py:1432
+#: setzer/workspace/sidebar/git/git_section.py:1467
 msgid "Initialize Git Repository?"
 msgstr "初始化 Git 倉庫？"
 
-#: setzer/workspace/sidebar/git/git_section.py:1433
+#: setzer/workspace/sidebar/git/git_section.py:1468
 #, python-format
 msgid ""
 "A new repository will be created in:\n"
@@ -10202,15 +10296,15 @@ msgstr ""
 "\n"
 "%s"
 
-#: setzer/workspace/sidebar/git/git_section.py:1435
+#: setzer/workspace/sidebar/git/git_section.py:1470
 msgid "Initialize"
 msgstr "初始化"
 
-#: setzer/workspace/sidebar/git/git_section.py:1495
+#: setzer/workspace/sidebar/git/git_section.py:1530
 msgid "Trust This Repository?"
 msgstr "信任此儲存庫？"
 
-#: setzer/workspace/sidebar/git/git_section.py:1496
+#: setzer/workspace/sidebar/git/git_section.py:1531
 #, python-format
 msgid ""
 "Pull, commit and push run git commands in this repository, which may execute its hooks:\n"
@@ -10221,15 +10315,15 @@ msgstr ""
 "\n"
 "%s"
 
-#: setzer/workspace/sidebar/git/git_section.py:1499
+#: setzer/workspace/sidebar/git/git_section.py:1534
 msgid "Trust and Continue"
 msgstr "信任並繼續"
 
-#: setzer/workspace/sidebar/git/git_section.py:1555
+#: setzer/workspace/sidebar/git/git_section.py:1590
 msgid "Working tree has uncommitted changes. Commit them first, or use a terminal to stash."
 msgstr "工作區有未提交的變更。請先提交，或在終端機中用 git stash 暫存。"
 
-#: setzer/workspace/sidebar/git/git_section.py:1598
+#: setzer/workspace/sidebar/git/git_section.py:1633
 msgid "Nothing to push: this branch has no commits yet"
 msgstr "沒有可推送的內容：此分支還沒有提交"
 
@@ -10498,7 +10592,7 @@ msgstr "未開啟工作區：其文件皆無法載入（檔案可能已被移動
 msgid "Could not open workspace: {name}"
 msgstr "無法開啟工作區：{name}"
 
-#: setzer/workspace/workspace.py:1617
+#: setzer/workspace/workspace.py:1635
 #, python-brace-format
 msgid "Could not save workspace state: {error}"
 msgstr "無法儲存工作區狀態：{error}"

@@ -9,7 +9,7 @@ msgstr ""
 "#-#-#-#-#  sources.pot (NeoSetzer 92)  #-#-#-#-#\n"
 "Project-Id-Version: NeoSetzer 92\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-14 16:56+0800\n"
+"POT-Creation-Date: 2026-12-15 02:40+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -20,7 +20,7 @@ msgstr ""
 "#-#-#-#-#  latexdb.pot (NeoSetzer 92)  #-#-#-#-#\n"
 "Project-Id-Version: NeoSetzer 92\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-14 16:56+0800\n"
+"POT-Creation-Date: 2026-12-15 02:40+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -320,11 +320,13 @@ msgid "Failed to launch terminal: {}"
 msgstr ""
 
 #: setzer/ai_fix/agent_runner.py:430
-msgid "Launched {} in terminal. Prompt copied to clipboard — paste it there."
+msgid ""
+"Opened {} in terminal. The prompt was not submitted automatically — copied "
+"to clipboard; paste it there."
 msgstr ""
 
-#: setzer/ai_fix/agent_runner.py:431 setzer/ai_fix/agent_runner.py:464
-msgid "Launched {} in terminal"
+#: setzer/ai_fix/agent_runner.py:431
+msgid "Opened {} in terminal with the prompt — review and submit it there."
 msgstr ""
 
 #: setzer/ai_fix/agent_runner.py:454 setzer/ai_fix/agent_runner.py:491
@@ -340,6 +342,10 @@ msgstr ""
 msgid ""
 "{tool} is not available on this system. Check the executable name in "
 "Preferences → General → AI Settings."
+msgstr ""
+
+#: setzer/ai_fix/agent_runner.py:464
+msgid "Opened {} in terminal"
 msgstr ""
 
 #: setzer/ai_fix/agent_runner.py:488
@@ -382,22 +388,23 @@ msgstr ""
 msgid "Embedded terminal is not available on this system"
 msgstr ""
 
-#: setzer/ai_fix/agent_session.py:209 setzer/ai_fix/annotation_sender.py:270
-#: setzer/workspace/build_log/build_log_controller.py:463
+#: setzer/ai_fix/agent_session.py:209 setzer/ai_fix/annotation_sender.py:397
+#: setzer/workspace/build_log/build_log_controller.py:470
 #: setzer/workspace/headerbar/headerbar.py:461
 #: setzer/workspace/sidebar/git/git_section.py:786
-#: setzer/workspace/sidebar/git/git_section.py:970
+#: setzer/workspace/sidebar/git/git_section.py:966
 msgid ""
 "No agent tool configured. Add one in Preferences → General → AI Settings."
 msgstr ""
 
-#: setzer/ai_fix/agent_session.py:217 setzer/ai_fix/annotation_sender.py:163
-#: setzer/ai_fix/annotation_sender.py:206
-#: setzer/ai_fix/annotation_sender.py:220
-#: setzer/workspace/build_log/build_log_controller.py:452
-#: setzer/workspace/build_log/build_log_controller.py:524
+#: setzer/ai_fix/agent_session.py:217 setzer/ai_fix/annotation_sender.py:206
+#: setzer/ai_fix/annotation_sender.py:324
+#: setzer/ai_fix/annotation_sender.py:340
+#: setzer/workspace/build_log/build_log_controller.py:455
+#: setzer/workspace/build_log/build_log_controller.py:586
+#: setzer/workspace/build_log/build_log_controller.py:591
 #: setzer/workspace/headerbar/headerbar.py:445
-#: setzer/workspace/sidebar/ai_page/ai_page.py:449
+#: setzer/workspace/sidebar/ai_page/ai_page.py:584
 msgid "Please save the document first"
 msgstr ""
 
@@ -418,7 +425,9 @@ msgstr ""
 
 #: setzer/ai_fix/agent_session.py:402
 #, python-brace-format
-msgid "Sent to {tool} (copied to clipboard as fallback)"
+msgid ""
+"Prompt delivered to {tool}; waiting for the agent (copied to clipboard as "
+"fallback)"
 msgstr ""
 
 #: setzer/ai_fix/agent_sessions.py:114
@@ -460,8 +469,9 @@ msgstr ""
 #: setzer/dialogs/project_build_configuration_viewgtk.py:350
 #: setzer/dialogs/project_build_configuration_viewgtk.py:370
 #: setzer/dialogs/replace_confirmation/replace_confirmation.py:56
-#: setzer/dialogs/save_document/save_document.py:258
-#: setzer/dialogs/workspace_missing_documents/workspace_missing_documents.py:93
+#: setzer/dialogs/save_document/save_document.py:104
+#: setzer/dialogs/save_document/save_document.py:354
+#: setzer/dialogs/workspace_missing_documents/workspace_missing_documents.py:94
 #: setzer/document/preview/diff_change_dialog.py:76
 #: setzer/document/preview/preview_controller.py:1249
 #: setzer/popovers/document_switcher/document_switcher_viewgtk.py:97
@@ -471,10 +481,10 @@ msgstr ""
 #: setzer/workspace/actions/actions.py:956
 #: setzer/workspace/sidebar/document_structure_page/structure.py:501
 #: setzer/workspace/sidebar/document_structure_page/structure.py:653
-#: setzer/workspace/sidebar/git/git_section.py:884
-#: setzer/workspace/sidebar/git/git_section.py:1308
-#: setzer/workspace/sidebar/git/git_section.py:1434
-#: setzer/workspace/sidebar/git/git_section.py:1498
+#: setzer/workspace/sidebar/git/git_section.py:885
+#: setzer/workspace/sidebar/git/git_section.py:1343
+#: setzer/workspace/sidebar/git/git_section.py:1469
+#: setzer/workspace/sidebar/git/git_section.py:1533
 msgid "Cancel"
 msgstr ""
 
@@ -567,40 +577,46 @@ msgstr ""
 msgid "Dock Back Into the Sidebar"
 msgstr ""
 
-#: setzer/ai_fix/annotation_sender.py:60 setzer/ai_fix/annotation_sender.py:81
-#: setzer/ai_fix/annotation_sender.py:135
-#: setzer/ai_fix/annotation_sender.py:158
+#: setzer/ai_fix/annotation_sender.py:68 setzer/ai_fix/annotation_sender.py:99
+#: setzer/ai_fix/annotation_sender.py:172
+#: setzer/ai_fix/annotation_sender.py:202
 msgid "No annotations to send"
 msgstr ""
 
-#: setzer/ai_fix/annotation_sender.py:88 setzer/ai_fix/annotation_sender.py:123
-#: setzer/workspace/build_log/build_log_controller.py:447
+#: setzer/ai_fix/annotation_sender.py:124
+#: setzer/ai_fix/annotation_sender.py:160
+#: setzer/workspace/build_log/build_log_controller.py:450
 #: setzer/workspace/headerbar/headerbar.py:441
 msgid "No active document"
 msgstr ""
 
-#: setzer/ai_fix/annotation_sender.py:94
+#: setzer/ai_fix/annotation_sender.py:130
 #: setzer/workspace/actions/actions.py:2094
 #: setzer/workspace/actions/actions.py:2380
 msgid "Select some text first"
 msgstr ""
 
-#: setzer/ai_fix/annotation_sender.py:174
+#: setzer/ai_fix/annotation_sender.py:221
 #: setzer/workspace/build_log/build_log_controller.py:184
 #: setzer/workspace/build_log/build_log_panel_viewgtk.py:502
+#: setzer/workspace/sidebar/ai_page/ai_page.py:550
 #: setzer/workspace/sidebar/symbols_page/symbols_page.py:591
 msgid "Copied to clipboard"
 msgstr ""
 
-#: setzer/ai_fix/annotation_sender.py:200
+#: setzer/ai_fix/annotation_sender.py:239
+msgid "No annotations to resend"
+msgstr ""
+
+#: setzer/ai_fix/annotation_sender.py:318
 #: setzer/workspace/build_log/build_log_controller.py:441
 #: setzer/workspace/headerbar/headerbar.py:435
 msgid "AI agent is disabled. Enable it in Preferences → General → AI Settings."
 msgstr ""
 
-#: setzer/ai_fix/annotation_sender.py:259
-#: setzer/workspace/build_log/build_log_controller.py:512
-#: setzer/workspace/sidebar/git/git_section.py:1015
+#: setzer/ai_fix/annotation_sender.py:384
+#: setzer/workspace/build_log/build_log_controller.py:570
+#: setzer/workspace/sidebar/git/git_section.py:1014
 msgid "Added to trusted directories"
 msgstr ""
 
@@ -850,6 +866,7 @@ msgstr ""
 #: setzer/command_palette/catalog.py:128
 #: setzer/dialogs/preferences/pages/page_editor.py:951
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:308
+#: setzer/dialogs/project_search_replace.py:359
 #: setzer/popovers/context_menu/context_menu_viewgtk.py:186
 #: setzer/workspace/build_log/build_log_controller.py:354
 msgid "Undo"
@@ -913,7 +930,7 @@ msgstr ""
 #: setzer/command_palette/catalog.py:135
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:111
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:283
-#: setzer/dialogs/project_search_replace.py:81
+#: setzer/dialogs/project_search_replace.py:87
 msgid "Find"
 msgstr ""
 
@@ -926,7 +943,7 @@ msgid "Find and Replace"
 msgstr ""
 
 #: setzer/command_palette/catalog.py:137
-#: setzer/dialogs/project_search_replace.py:64
+#: setzer/dialogs/project_search_replace.py:70
 msgid "Search and Replace in Project"
 msgstr ""
 
@@ -1148,7 +1165,7 @@ msgstr ""
 
 #: setzer/command_palette/catalog.py:176
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:204
-#: setzer/workspace/sidebar/ai_page/ai_page.py:60
+#: setzer/workspace/sidebar/ai_page/ai_page.py:61
 msgid "AI Agent"
 msgstr ""
 
@@ -1858,7 +1875,7 @@ msgstr ""
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:1545
 #: setzer/dialogs/close_confirmation/close_confirmation.py:60
 #: setzer/dialogs/preferences/pages/page_snippets.py:792
-#: setzer/workspace/sidebar/git/git_section.py:1309
+#: setzer/workspace/sidebar/git/git_section.py:1344
 msgid "Discard"
 msgstr ""
 
@@ -2084,8 +2101,8 @@ msgstr ""
 #: setzer/dialogs/insert_matrix/insert_matrix_viewgtk.py:68
 #: setzer/dialogs/insert_table/insert_table_viewgtk.py:92
 #: setzer/dialogs/preamble_assistant.py:191
-#: setzer/dialogs/project_search_replace.py:65
-#: setzer/dialogs/project_search_replace.py:285
+#: setzer/dialogs/project_search_replace.py:71
+#: setzer/dialogs/project_search_replace.py:302
 #: setzer/dialogs/save_session/save_session.py:59
 msgid "_Cancel"
 msgstr ""
@@ -7042,127 +7059,162 @@ msgstr ""
 msgid "The profile «{}» will be removed"
 msgstr ""
 
-#: setzer/dialogs/project_search_replace.py:29
+#: setzer/dialogs/project_search_replace.py:32
 msgid "Save a LaTeX document before searching its project"
 msgstr ""
 
-#: setzer/dialogs/project_search_replace.py:71
-#: setzer/dialogs/project_search_replace.py:73
+#: setzer/dialogs/project_search_replace.py:77
+#: setzer/dialogs/project_search_replace.py:79
 msgid "Preview Replacements"
 msgstr ""
 
-#: setzer/dialogs/project_search_replace.py:76
-#: setzer/dialogs/project_search_replace.py:286
+#: setzer/dialogs/project_search_replace.py:82
+#: setzer/dialogs/project_search_replace.py:303
 msgid "_Apply Replacements"
 msgstr ""
 
-#: setzer/dialogs/project_search_replace.py:95
+#: setzer/dialogs/project_search_replace.py:101
 msgid "Replace with"
 msgstr ""
 
-#: setzer/dialogs/project_search_replace.py:100
+#: setzer/dialogs/project_search_replace.py:106
 #: setzer/document/search/search_viewgtk.py:124
 #: setzer/document/search/search_viewgtk.py:126
 msgid "Match Case"
 msgstr ""
 
-#: setzer/dialogs/project_search_replace.py:102
+#: setzer/dialogs/project_search_replace.py:108
 msgid "Match Whole Word"
 msgstr ""
 
-#: setzer/dialogs/project_search_replace.py:104
+#: setzer/dialogs/project_search_replace.py:110
 msgid "Regular Expression"
 msgstr ""
 
-#: setzer/dialogs/project_search_replace.py:176
-#: setzer/dialogs/project_search_replace.py:217
+#: setzer/dialogs/project_search_replace.py:185
+#: setzer/dialogs/project_search_replace.py:226
 msgid "Enter text to find."
 msgstr ""
 
-#: setzer/dialogs/project_search_replace.py:179
-#: setzer/dialogs/project_search_replace.py:273
-#: setzer/dialogs/project_search_replace.py:303
+#: setzer/dialogs/project_search_replace.py:188
+#: setzer/dialogs/project_search_replace.py:283
+#: setzer/dialogs/project_search_replace.py:320
 msgid "The replacement plan is out of date. Preview again."
 msgstr ""
 
-#: setzer/dialogs/project_search_replace.py:202
+#: setzer/dialogs/project_search_replace.py:211
 #, python-brace-format
 msgid "Invalid regular expression: {error}"
 msgstr ""
 
-#: setzer/dialogs/project_search_replace.py:206
+#: setzer/dialogs/project_search_replace.py:215
 #, python-brace-format
 msgid "(at position {position})"
 msgstr ""
 
-#: setzer/dialogs/project_search_replace.py:230
+#: setzer/dialogs/project_search_replace.py:240
 #, python-brace-format
 msgid "Search scope: {path}"
 msgstr ""
 
-#: setzer/dialogs/project_search_replace.py:232
+#: setzer/dialogs/project_search_replace.py:242
 #, python-brace-format
 msgid "Preview: {count} replacement(s) in {files} file(s)"
 msgstr ""
 
-#: setzer/dialogs/project_search_replace.py:242
+#: setzer/dialogs/project_search_replace.py:252
 msgid "Only the first 250 matches are shown"
 msgstr ""
 
-#: setzer/dialogs/project_search_replace.py:247
+#: setzer/dialogs/project_search_replace.py:257
 msgid "Replacement is disabled because these open files have unsaved changes:"
 msgstr ""
 
-#: setzer/dialogs/project_search_replace.py:252
+#: setzer/dialogs/project_search_replace.py:262
 msgid "Skipped files that are not UTF-8 text or exceed the size limit:"
 msgstr ""
 
-#: setzer/dialogs/project_search_replace.py:264
+#: setzer/dialogs/project_search_replace.py:274
 msgid "too large"
 msgstr ""
 
-#: setzer/dialogs/project_search_replace.py:266
+#: setzer/dialogs/project_search_replace.py:276
 msgid "not UTF-8"
 msgstr ""
 
-#: setzer/dialogs/project_search_replace.py:267
+#: setzer/dialogs/project_search_replace.py:277
 msgid "unreadable"
 msgstr ""
 
-#: setzer/dialogs/project_search_replace.py:278
+#: setzer/dialogs/project_search_replace.py:287
+msgid ""
+"Only readable UTF-8 text files up to the size limit are scanned; other files "
+"are left unchanged."
+msgstr ""
+
+#: setzer/dialogs/project_search_replace.py:291
+#, python-brace-format
+msgid ""
+"{count} file(s) were skipped (not readable UTF-8 text or too large) and will "
+"be left unchanged."
+msgstr ""
+
+#: setzer/dialogs/project_search_replace.py:295
 msgid "Apply project-wide replacements?"
 msgstr ""
 
-#: setzer/dialogs/project_search_replace.py:279
+#: setzer/dialogs/project_search_replace.py:296
 #, python-brace-format
 msgid ""
 "Replace “{search}” with “{replacement}”. This writes {count} replacement(s) "
 "to {files} file(s)."
 msgstr ""
 
-#: setzer/dialogs/project_search_replace.py:315
+#: setzer/dialogs/project_search_replace.py:335
 #, python-brace-format
 msgid "Applied replacements to {count} file(s)"
 msgstr ""
 
-#: setzer/dialogs/project_search_replace.py:322
+#: setzer/dialogs/project_search_replace.py:376
+msgid "Undo skipped: an affected open file has unsaved changes"
+msgstr ""
+
+#: setzer/dialogs/project_search_replace.py:382
+msgid "Undo failed: a project file changed after the replacement"
+msgstr ""
+
+#: setzer/dialogs/project_search_replace.py:387
+#, python-brace-format
+msgid "Restored {restored} file(s); {failed} failed"
+msgstr ""
+
+#: setzer/dialogs/project_search_replace.py:390
+#, python-brace-format
+msgid "Restored {count} file(s)"
+msgstr ""
+
+#: setzer/dialogs/project_search_replace.py:396
 #, python-brace-format
 msgid "Applied replacements to {applied} of {total} file(s)."
 msgstr ""
 
-#: setzer/dialogs/project_search_replace.py:327
+#: setzer/dialogs/project_search_replace.py:401
 msgid "Updated files:"
 msgstr ""
 
-#: setzer/dialogs/project_search_replace.py:331
+#: setzer/dialogs/project_search_replace.py:405
 msgid "These files could not be written:"
 msgstr ""
 
-#: setzer/dialogs/project_search_replace.py:336
+#: setzer/dialogs/project_search_replace.py:410
 msgid "Only the failed files remain in the plan. Apply again to retry them."
 msgstr ""
 
-#: setzer/dialogs/project_search_replace.py:343
+#: setzer/dialogs/project_search_replace.py:414
+msgid "Choose Undo in the notification to restore the updated files."
+msgstr ""
+
+#: setzer/dialogs/project_search_replace.py:421
 #, python-brace-format
 msgid "Applied {applied} file(s); {failed} failed"
 msgstr ""
@@ -7192,15 +7244,31 @@ msgstr ""
 msgid "Replace All Occurrences"
 msgstr ""
 
-#: setzer/dialogs/save_document/save_document.py:145
+#: setzer/dialogs/save_document/save_document.py:99
+msgid "Some content could not be decoded"
+msgstr ""
+
+#: setzer/dialogs/save_document/save_document.py:100
+#, python-brace-format
+msgid ""
+"Parts of this file could not be decoded as {encoding} and were replaced with "
+"replacement characters (U+FFFD). Saving will permanently overwrite those "
+"bytes. Save anyway?"
+msgstr ""
+
+#: setzer/dialogs/save_document/save_document.py:105
+msgid "Save Anyway"
+msgstr ""
+
+#: setzer/dialogs/save_document/save_document.py:201
 msgid "Save Document"
 msgstr ""
 
-#: setzer/dialogs/save_document/save_document.py:253
+#: setzer/dialogs/save_document/save_document.py:349
 msgid "Convert this document to UTF-8?"
 msgstr ""
 
-#: setzer/dialogs/save_document/save_document.py:254
+#: setzer/dialogs/save_document/save_document.py:350
 #, python-brace-format
 msgid ""
 "The text contains characters that cannot be saved with {encoding}. The file "
@@ -7209,17 +7277,17 @@ msgid ""
 "option as well."
 msgstr ""
 
-#: setzer/dialogs/save_document/save_document.py:259
+#: setzer/dialogs/save_document/save_document.py:355
 msgid "Convert and Save"
 msgstr ""
 
-#: setzer/dialogs/save_document/save_document.py:302
+#: setzer/dialogs/save_document/save_document.py:404
 msgid ""
 "Save failed. The disk may be full or you may not have permission to write "
 "the file."
 msgstr ""
 
-#: setzer/dialogs/save_document/save_document.py:304
+#: setzer/dialogs/save_document/save_document.py:406
 #: setzer/workspace/preview_panel/snippet_preview_view.py:101
 msgid "Retry"
 msgstr ""
@@ -7374,36 +7442,41 @@ msgstr ""
 msgid "Missing Documents"
 msgstr ""
 
-#: setzer/dialogs/workspace_missing_documents/workspace_missing_documents.py:96
+#: setzer/dialogs/workspace_missing_documents/workspace_missing_documents.py:97
 #, python-brace-format
 msgid "Open Available ({count})"
 msgstr ""
 
-#: setzer/dialogs/workspace_missing_documents/workspace_missing_documents.py:97
+#: setzer/dialogs/workspace_missing_documents/workspace_missing_documents.py:98
 msgid "Locate…"
 msgstr ""
 
-#: setzer/dialogs/workspace_missing_documents/workspace_missing_documents.py:132
+#: setzer/dialogs/workspace_missing_documents/workspace_missing_documents.py:133
 #, python-brace-format
 msgid "Locate Missing Document {current} of {total}: {name}"
 msgstr ""
 
-#: setzer/dialogs/workspace_missing_documents/workspace_missing_documents.py:136
+#: setzer/dialogs/workspace_missing_documents/workspace_missing_documents.py:137
 #, python-brace-format
 msgid "Locate Missing Document: {name}"
 msgstr ""
 
-#: setzer/document/ai_annotations/ai_annotations.py:139
+#: setzer/document/ai_annotations/ai_annotations.py:144
 #: setzer/document/preview/preview_annotations.py:626
-#: setzer/workspace/sidebar/ai_page/ai_page.py:179
+#: setzer/workspace/sidebar/ai_page/ai_page.py:210
 #, python-brace-format
 msgid "AI Annotation {number}"
 msgstr ""
 
-#: setzer/document/ai_annotations/ai_annotations.py:146
-#: setzer/workspace/sidebar/ai_page/ai_page.py:192
+#: setzer/document/ai_annotations/ai_annotations.py:151
+#: setzer/workspace/sidebar/ai_page/ai_page.py:223
 #, python-brace-format
 msgid "lines {range}"
+msgstr ""
+
+#: setzer/document/ai_annotations/ai_annotations.py:159
+#: setzer/workspace/sidebar/ai_page/ai_page.py:268
+msgid "Sent — waiting for the agent"
 msgstr ""
 
 #: setzer/document/ai_annotations/annotation_popover.py:51
@@ -7697,20 +7770,24 @@ msgstr ""
 msgid "No PDF available for forward sync. Build the document first."
 msgstr ""
 
-#: setzer/document/document_controller.py:1344
+#: setzer/document/document_controller.py:1360
 msgid "Reloaded from disk (changed externally)"
 msgstr ""
 
-#: setzer/document/document.py:1026
+#: setzer/document/document.py:1051
+msgid "Not saved: parts of the file could not be decoded"
+msgstr ""
+
+#: setzer/document/document.py:1066
 msgid "Not saved: the file has changed on disk"
 msgstr ""
 
-#: setzer/document/document.py:1053
+#: setzer/document/document.py:1093
 #, python-brace-format
 msgid "the document contains characters that cannot be encoded as {encoding}"
 msgstr ""
 
-#: setzer/document/document.py:1095
+#: setzer/document/document.py:1138
 #, python-brace-format
 msgid "Could not save document: {error}"
 msgstr ""
@@ -8184,7 +8261,7 @@ msgid "Replacement History"
 msgstr ""
 
 #: setzer/document/search/search_viewgtk.py:221
-#: setzer/workspace/sidebar/git/git_section.py:885
+#: setzer/workspace/sidebar/git/git_section.py:886
 msgid "Replace"
 msgstr ""
 
@@ -9372,88 +9449,88 @@ msgstr ""
 msgid "Open preview in browser"
 msgstr ""
 
-#: setzer/vcs/git_repository.py:445
+#: setzer/vcs/git_repository.py:503
 msgid "Could not initialize the git repository"
 msgstr ""
 
-#: setzer/vcs/git_repository.py:453
+#: setzer/vcs/git_repository.py:511
 msgid "Repository created but could not be opened"
 msgstr ""
 
-#: setzer/vcs/git_repository.py:680
+#: setzer/vcs/git_repository.py:739
 msgid "git diff failed"
 msgstr ""
 
-#: setzer/vcs/git_repository.py:706
+#: setzer/vcs/git_repository.py:774
 msgid "git pull failed"
 msgstr ""
 
-#: setzer/vcs/git_repository.py:778 setzer/vcs/git_repository.py:806
+#: setzer/vcs/git_repository.py:846 setzer/vcs/git_repository.py:874
 msgid "Staging files failed"
 msgstr ""
 
-#: setzer/vcs/git_repository.py:788
+#: setzer/vcs/git_repository.py:856
 msgid "Unstaging files failed"
 msgstr ""
 
-#: setzer/vcs/git_repository.py:792 setzer/vcs/git_repository.py:811
+#: setzer/vcs/git_repository.py:860 setzer/vcs/git_repository.py:879
 #: setzer/workspace/sidebar/git/git_section.py:741
-#: setzer/workspace/sidebar/git/git_section.py:931
+#: setzer/workspace/sidebar/git/git_section.py:1039
 msgid "Commit failed"
 msgstr ""
 
-#: setzer/vcs/git_repository.py:838
+#: setzer/vcs/git_repository.py:906
 msgid "Push failed"
 msgstr ""
 
-#: setzer/vcs/git_repository.py:882
+#: setzer/vcs/git_repository.py:950
 msgid "Binary files cannot be displayed as text"
 msgstr ""
 
-#: setzer/vcs/git_repository.py:919 setzer/vcs/git_repository.py:940
+#: setzer/vcs/git_repository.py:987 setzer/vcs/git_repository.py:1008
 msgid "Discard failed"
 msgstr ""
 
-#: setzer/vcs/git_repository.py:983
+#: setzer/vcs/git_repository.py:1051
 msgid ""
 "Local and remote histories diverged. NeoSetzer only supports fast-forward "
 "pulls — please resolve this in a terminal (git pull / rebase)."
 msgstr ""
 
-#: setzer/vcs/git_repository.py:987
+#: setzer/vcs/git_repository.py:1055
 msgid ""
 "Working tree has uncommitted changes. Commit them first or use a terminal to "
 "stash."
 msgstr ""
 
-#: setzer/vcs/git_repository.py:990
+#: setzer/vcs/git_repository.py:1058
 msgid "Could not reach the remote repository. Check your network connection."
 msgstr ""
 
-#: setzer/vcs/git_repository.py:998
+#: setzer/vcs/git_repository.py:1066
 msgid ""
 "No remote repository is set up for this project. Add one in a terminal: git "
 "remote add origin <url>"
 msgstr ""
 
-#: setzer/vcs/git_repository.py:1001
+#: setzer/vcs/git_repository.py:1069
 msgid ""
 "Push failed: no stored credentials for this remote. Please configure a "
 "credential helper in a terminal (git config credential.helper). NeoSetzer "
 "never stores tokens or passwords."
 msgstr ""
 
-#: setzer/vcs/git_repository.py:1006
+#: setzer/vcs/git_repository.py:1074
 msgid "Push rejected: the remote has new commits. Pull first."
 msgstr ""
 
-#: setzer/vcs/git_repository.py:1009
+#: setzer/vcs/git_repository.py:1077
 msgid ""
 "Git user name and email are not configured. Set them with: git config --"
 "global user.name / user.email"
 msgstr ""
 
-#: setzer/vcs/git_repository.py:1012
+#: setzer/vcs/git_repository.py:1080
 msgid "Nothing to commit: no files were selected"
 msgstr ""
 
@@ -10132,31 +10209,47 @@ msgstr ""
 msgid "Quotes"
 msgstr ""
 
-#: setzer/workspace/sidebar/ai_page/ai_page.py:158
+#: setzer/workspace/sidebar/ai_page/ai_page.py:189
 msgid "From a PDF selection"
 msgstr ""
 
-#: setzer/workspace/sidebar/ai_page/ai_page.py:202
+#: setzer/workspace/sidebar/ai_page/ai_page.py:233
 msgid "Jump to source"
 msgstr ""
 
-#: setzer/workspace/sidebar/ai_page/ai_page.py:203
+#: setzer/workspace/sidebar/ai_page/ai_page.py:234
 msgid "Send this annotation"
 msgstr ""
 
-#: setzer/workspace/sidebar/ai_page/ai_page.py:261
+#: setzer/workspace/sidebar/ai_page/ai_page.py:301
 msgid "Edit Annotation"
 msgstr ""
 
-#: setzer/workspace/sidebar/ai_page/ai_page.py:263
+#: setzer/workspace/sidebar/ai_page/ai_page.py:303
 msgid "Copy Prompt for This Annotation"
 msgstr ""
 
-#: setzer/workspace/sidebar/ai_page/ai_page.py:268
+#: setzer/workspace/sidebar/ai_page/ai_page.py:308
 msgid "Delete Annotation"
 msgstr ""
 
-#: setzer/workspace/sidebar/ai_page/ai_page.py:453
+#: setzer/workspace/sidebar/ai_page/ai_page.py:487
+msgid "Could not restore the annotation"
+msgstr ""
+
+#: setzer/workspace/sidebar/ai_page/ai_page.py:500
+msgid "No prompt has been sent yet"
+msgstr ""
+
+#: setzer/workspace/sidebar/ai_page/ai_page.py:509
+msgid "Last Prompt"
+msgstr ""
+
+#: setzer/workspace/sidebar/ai_page/ai_page.py:514
+msgid "Copy Prompt"
+msgstr ""
+
+#: setzer/workspace/sidebar/ai_page/ai_page.py:588
 msgid "Started a new agent session"
 msgstr ""
 
@@ -10165,14 +10258,26 @@ msgid "Annotations"
 msgstr ""
 
 #: setzer/workspace/sidebar/ai_page/ai_page_viewgtk.py:118
+msgid "Undo Delete"
+msgstr ""
+
+#: setzer/workspace/sidebar/ai_page/ai_page_viewgtk.py:120
+msgid "Resend Last Sent"
+msgstr ""
+
+#: setzer/workspace/sidebar/ai_page/ai_page_viewgtk.py:122
+msgid "View Last Prompt"
+msgstr ""
+
+#: setzer/workspace/sidebar/ai_page/ai_page_viewgtk.py:141
 msgid "Send All"
 msgstr ""
 
-#: setzer/workspace/sidebar/ai_page/ai_page_viewgtk.py:149
+#: setzer/workspace/sidebar/ai_page/ai_page_viewgtk.py:172
 msgid "No Annotations"
 msgstr ""
 
-#: setzer/workspace/sidebar/ai_page/ai_page_viewgtk.py:151
+#: setzer/workspace/sidebar/ai_page/ai_page_viewgtk.py:174
 msgid ""
 "Select text in the editor and use the right-click menu or shortcut to add an "
 "AI annotation"
@@ -10460,38 +10565,38 @@ msgstr ""
 msgid "Could not save the open documents"
 msgstr ""
 
-#: setzer/workspace/sidebar/git/git_section.py:863
-#: setzer/workspace/sidebar/git/git_section.py:870
+#: setzer/workspace/sidebar/git/git_section.py:864
+#: setzer/workspace/sidebar/git/git_section.py:871
 msgid "Could not generate a commit message"
 msgstr ""
 
-#: setzer/workspace/sidebar/git/git_section.py:882
+#: setzer/workspace/sidebar/git/git_section.py:883
 msgid "Replace Commit Message?"
 msgstr ""
 
-#: setzer/workspace/sidebar/git/git_section.py:883
+#: setzer/workspace/sidebar/git/git_section.py:884
 msgid "The message currently in the box will be replaced."
 msgstr ""
 
-#: setzer/workspace/sidebar/git/git_section.py:1041
-#: setzer/workspace/sidebar/git/git_section.py:1054
+#: setzer/workspace/sidebar/git/git_section.py:1076
+#: setzer/workspace/sidebar/git/git_section.py:1089
 msgid "AI is committing in the background…"
 msgstr ""
 
-#: setzer/workspace/sidebar/git/git_section.py:1042
+#: setzer/workspace/sidebar/git/git_section.py:1077
 msgid "Show"
 msgstr ""
 
-#: setzer/workspace/sidebar/git/git_section.py:1244
+#: setzer/workspace/sidebar/git/git_section.py:1279
 msgid "Could not render a PDF diff — showing the text diff instead"
 msgstr ""
 
-#: setzer/workspace/sidebar/git/git_section.py:1301
+#: setzer/workspace/sidebar/git/git_section.py:1336
 #, python-format
 msgid "Discard Changes in %s?"
 msgstr ""
 
-#: setzer/workspace/sidebar/git/git_section.py:1303
+#: setzer/workspace/sidebar/git/git_section.py:1338
 #, python-format
 msgid ""
 "%s\n"
@@ -10499,7 +10604,7 @@ msgid ""
 "This untracked file will be deleted permanently."
 msgstr ""
 
-#: setzer/workspace/sidebar/git/git_section.py:1306
+#: setzer/workspace/sidebar/git/git_section.py:1341
 #, python-format
 msgid ""
 "%s\n"
@@ -10507,15 +10612,15 @@ msgid ""
 "All uncommitted changes in this file will be lost."
 msgstr ""
 
-#: setzer/workspace/sidebar/git/git_section.py:1373
+#: setzer/workspace/sidebar/git/git_section.py:1408
 msgid "Changes discarded"
 msgstr ""
 
-#: setzer/workspace/sidebar/git/git_section.py:1432
+#: setzer/workspace/sidebar/git/git_section.py:1467
 msgid "Initialize Git Repository?"
 msgstr ""
 
-#: setzer/workspace/sidebar/git/git_section.py:1433
+#: setzer/workspace/sidebar/git/git_section.py:1468
 #, python-format
 msgid ""
 "A new repository will be created in:\n"
@@ -10523,15 +10628,15 @@ msgid ""
 "%s"
 msgstr ""
 
-#: setzer/workspace/sidebar/git/git_section.py:1435
+#: setzer/workspace/sidebar/git/git_section.py:1470
 msgid "Initialize"
 msgstr ""
 
-#: setzer/workspace/sidebar/git/git_section.py:1495
+#: setzer/workspace/sidebar/git/git_section.py:1530
 msgid "Trust This Repository?"
 msgstr ""
 
-#: setzer/workspace/sidebar/git/git_section.py:1496
+#: setzer/workspace/sidebar/git/git_section.py:1531
 #, python-format
 msgid ""
 "Pull, commit and push run git commands in this repository, which may execute "
@@ -10540,17 +10645,17 @@ msgid ""
 "%s"
 msgstr ""
 
-#: setzer/workspace/sidebar/git/git_section.py:1499
+#: setzer/workspace/sidebar/git/git_section.py:1534
 msgid "Trust and Continue"
 msgstr ""
 
-#: setzer/workspace/sidebar/git/git_section.py:1555
+#: setzer/workspace/sidebar/git/git_section.py:1590
 msgid ""
 "Working tree has uncommitted changes. Commit them first, or use a terminal "
 "to stash."
 msgstr ""
 
-#: setzer/workspace/sidebar/git/git_section.py:1598
+#: setzer/workspace/sidebar/git/git_section.py:1633
 msgid "Nothing to push: this branch has no commits yet"
 msgstr ""
 
@@ -10834,7 +10939,7 @@ msgstr ""
 msgid "Could not open workspace: {name}"
 msgstr ""
 
-#: setzer/workspace/workspace.py:1617
+#: setzer/workspace/workspace.py:1635
 #, python-brace-format
 msgid "Could not save workspace state: {error}"
 msgstr ""
