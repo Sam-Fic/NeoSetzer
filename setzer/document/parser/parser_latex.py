@@ -20,6 +20,7 @@ from gi.repository import GLib
 
 import bisect
 import heapq
+import re
 
 from setzer.app.service_locator import ServiceLocator
 from setzer.helpers.observable import Observable
@@ -41,7 +42,24 @@ from setzer.document.parser.structure_numbering import (
 # ServiceLocator.get_regex_object(...) 哈希查表（compiled 对象虽被缓存，
 # 但每次按键查表本身也是无谓开销）。提到模块级一次性查表，热路径只取
 # 已编译对象直接 finditer。
-_OTHER_SYMBOLS_REGEX_PATTERN = (r'\\(label|include|input|subfile|subimport|bibliography|addbibresource|todo)(?:\[[^\{\[]*\]){0,1}\{((?:\s|\w|\:|\.|,|\/|\\|\'|-|\"|\(|\))*)\}|\\(usepackage)(?:\[[^\{\[]*\]){0,1}\{((?:\s|\w|\:|,)*)\}|\\(bibitem)(?:\[.*\]){0,1}\{((?:\s|\w|\:)*)\}')
+_OTHER_SYMBOLS_REGEX_PATTERN = (r'\\(label|include|input|subfile|bibliography|addbibresource|todo)(?:\[[^\{\[]*\]){0,1}\{((?:\s|\w|\:|\.|,|\/|\\|\'|-|\"|\(|\))*)\}|\\(usepackage)(?:\[[^\{\[]*\]){0,1}\{((?:\s|\w|\:|,)*)\}|\\(bibitem)(?:\[.*\]){0,1}\{((?:\s|\w|\:)*)\}')
+
+# 两参数导入命令：\subimport{chapters/}{intro}、\import{dir}{file} 等。
+# 旧实现把第一个花括号参数（目录）当成文件名并补 .tex，既漏掉真正的子文档，
+# 又在依赖列表里留下一个不存在的 chapters.tex。
+_TWO_ARG_IMPORT_REGEX_PATTERN = r'\\(subimport|subincludefrom|import|inputfrom|includefrom)\*?\s*\{([^{}]*)\}\s*\{([^{}]*)\}'
+
+# 注释与字面环境屏蔽用的扫描正则。屏蔽后文本与原文等长（只把内容换成空格、
+# 保留换行），因此 match 偏移可直接用于结构/引用定位。
+_MASK_TOKEN_REGEX = re.compile(r'[\\%]')
+_MASK_VERBATIM_ENV_REGEX = re.compile(
+    r'\\(?:begin)\{(verbatim\*?|Verbatim\*?|lstlisting|minted|comment|alltt)\}')
+_MASK_VERB_REGEX = re.compile(r'\\verb\*?(?![A-Za-z])')
+
+# 供 LaTeXDB / 项目依赖扫描复用的已编译提取器（与 parser 的符号正则同源，
+# 保证「已打开文档按缓冲区解析」与「未打开文件按磁盘解析」结果一致）。
+_SOURCE_SYMBOLS_REGEX = re.compile(_OTHER_SYMBOLS_REGEX_PATTERN)
+_SOURCE_TWO_ARG_IMPORTS = re.compile(_TWO_ARG_IMPORT_REGEX_PATTERN)
 
 # 项目级配置依赖：KOMA 信件选项（.lco/.loc）与自定义文档类（.cls）。
 # 该规则与 _OTHER_SYMBOLS_REGEX_PATTERN 分离，以保持后者的 group 编号稳定。
@@ -53,6 +71,9 @@ _PROJECT_DEPENDENCIES_REGEX_PATTERN = r'\\(LoadLetterOption|documentclass)\s*(?:
 # 开头的更长命令名；(?<!\\) 排除换行 \\ 之后紧跟 "ref" 文本的罕见情形。
 # 与 _OTHER_SYMBOLS_REGEX_PATTERN 分离以保持二者的 group 编号稳定。
 _REF_COMMANDS_REGEX_PATTERN = r'(?<!\\)\\(ref|eqref|pageref|autoref|cref|Cref|vref|nameref|cpageref|Cpageref)\*?(?:\[[^\{\[]*\])?\{((?:\s|\w|\:|\.|,|\/|-|\(|\))*)\}'
+
+# \ref 族提取器的共享编译副本（LaTeXDB / 项目扫描使用，见 extract_source_symbols）。
+_SOURCE_REFS = re.compile(_REF_COMMANDS_REGEX_PATTERN)
 
 # 块级符号正则只处理换行和环境边界。章节标题由轻量定位正则配合
 # 平衡花括号扫描器读取，以支持 \textit{...} 等嵌套 LaTeX 命令。
@@ -73,6 +94,7 @@ class ParserLaTeX(Observable):
         self.number_of_lines = 0
         self.block_symbol_matches = {'begin_or_end': list(), 'others': list()}
         self.other_symbols = list()
+        self.two_arg_import_matches = list()
         self.project_dependency_matches = list()
 
         self.symbols = dict()
@@ -112,6 +134,7 @@ class ParserLaTeX(Observable):
 
         # 模块加载时一次性解析的正则对象，避免热路径里每次 finditer 都查表。
         self._other_symbols_regex = ServiceLocator.get_regex_object(_OTHER_SYMBOLS_REGEX_PATTERN)
+        self._two_arg_import_regex = ServiceLocator.get_regex_object(_TWO_ARG_IMPORT_REGEX_PATTERN)
         self._project_dependencies_regex = ServiceLocator.get_regex_object(_PROJECT_DEPENDENCIES_REGEX_PATTERN)
         self._refs_regex = ServiceLocator.get_regex_object(_REF_COMMANDS_REGEX_PATTERN)
         self._block_symbols_regex = ServiceLocator.get_regex_object(_BLOCK_SYMBOLS_REGEX_PATTERN)
@@ -455,7 +478,7 @@ class ParserLaTeX(Observable):
                 label = match.group(2).strip()
                 labels.add(label)
                 labels_with_offset.append([label, offset])
-            elif group1 == 'include' or group1 == 'input' or group1 == 'subfile' or group1 == 'subimport':
+            elif group1 == 'include' or group1 == 'input' or group1 == 'subfile':
                 filename = match.group(2).strip()
                 if not filename.endswith('.tex'):
                     filename += '.tex'
@@ -480,6 +503,15 @@ class ParserLaTeX(Observable):
                 packages_detailed[package_name].append([offset, match])
             elif match.group(5) == 'bibitem':
                 bibitems.add(match.group(6).strip())
+
+        # 两参数导入：目录 + 文件名必须拼成一个路径，否则多文件工程的
+        # 保存范围 / 引用数据库 / 侧栏依赖都会指错文件。
+        for match, offset in self.two_arg_import_matches:
+            filename = ParserLaTeX._join_two_arg_import(
+                match.group(2).strip(), match.group(3).strip())
+            if filename is not None:
+                included_latex_files.append((filename, offset))
+        included_latex_files.sort(key=lambda item: item[1])
 
         # #366: 将 KOMA 的 \\LoadLetterOption 与自定义 \\documentclass 记录为
         # 项目配置依赖。DataProvider 会以主文档目录解析这些相对路径，并仅把
@@ -547,6 +579,139 @@ class ParserLaTeX(Observable):
                 return True
             search_start = percent + 1
 
+    @staticmethod
+    def _join_two_arg_import(directory, filename):
+        r'''把 \subimport{目录}{文件} 组合成带 .tex 的相对路径。'''
+        if not filename:
+            return None
+        if directory:
+            combined = directory.rstrip('/') + '/' + filename.lstrip('/')
+        else:
+            combined = filename
+        if not combined.endswith('.tex'):
+            combined += '.tex'
+        return combined
+
+    @staticmethod
+    def mask_comments_and_verbatim(text):
+        r'''把注释、\verb 与 verbatim 类环境体替换成空格（长度与换行不变）。
+
+        label/include 提取、LaTeXDB 的 \ref/\cite 数据库与项目依赖扫描共用
+        这一入口：被注释掉的 \label 不该进入补全，verbatim/lstlisting 里的
+        示例命令也不该制造「缺失文件」诊断。返回值与原文等长，offset 因此
+        仍然有效。
+        '''
+        if not text:
+            return ''
+
+        spans = list()
+        length = len(text)
+        position = 0
+        while True:
+            match = _MASK_TOKEN_REGEX.search(text, position)
+            if match is None:
+                break
+            start = match.start()
+
+            if match.group() == '%':
+                end = text.find('\n', start)
+                if end == -1:
+                    end = length
+                spans.append((start, end))
+                position = end
+                continue
+
+            verbatim = _MASK_VERBATIM_ENV_REGEX.match(text, start)
+            if verbatim is not None:
+                end_marker = '\\end{' + verbatim.group(1) + '}'
+                end = text.find(end_marker, verbatim.end())
+                end = length if end == -1 else end + len(end_marker)
+                spans.append((start, end))
+                position = end
+                continue
+
+            verb = _MASK_VERB_REGEX.match(text, start)
+            if verb is not None:
+                delimiter_index = verb.end()
+                if delimiter_index < length and text[delimiter_index] not in ' \n':
+                    delimiter = text[delimiter_index]
+                    closing = text.find(delimiter, delimiter_index + 1)
+                    line_end = text.find('\n', delimiter_index)
+                    if closing != -1 and (line_end == -1 or closing < line_end):
+                        spans.append((delimiter_index, closing + 1))
+                        position = closing + 1
+                        continue
+
+            # 反斜杠后的字符可能被转义（\% 是字面百分号）：成对跳过，
+            # 避免把转义百分号误判成注释起点。
+            position = start + 2
+
+        if not spans:
+            return text
+
+        characters = list(text)
+        for start, end in spans:
+            for index in range(start, end):
+                if characters[index] != '\n':
+                    characters[index] = ' '
+        return ''.join(characters)
+
+    @staticmethod
+    def extract_source_symbols(text):
+        r'''从源码提取 label/bibitem/reference/include/bibliography。
+
+        与 parse_symbols 共用同一组正则，并先做注释 / 字面环境屏蔽。供
+        LaTeXDB（已打开文档按缓冲区、未打开文件按磁盘）与项目依赖扫描复用，
+        避免三处各写一份、行为逐渐分叉。
+        '''
+        masked = ParserLaTeX.mask_comments_and_verbatim(text)
+        symbols = {
+            'labels': set(),
+            'bibitems': set(),
+            'references': set(),
+            'includes': list(),
+            'bibliographies': set(),
+        }
+        for match in _SOURCE_SYMBOLS_REGEX.finditer(masked):
+            group1 = match.group(1)
+            if group1 == 'label':
+                label = match.group(2).strip()
+                if label:
+                    symbols['labels'].add(label)
+            elif group1 == 'include' or group1 == 'input' or group1 == 'subfile':
+                filename = match.group(2).strip()
+                if filename:
+                    if not filename.endswith('.tex'):
+                        filename += '.tex'
+                    symbols['includes'].append(filename)
+            elif group1 == 'bibliography':
+                for entry in match.group(2).split(','):
+                    entry = entry.strip()
+                    if entry:
+                        symbols['bibliographies'].add(entry + '.bib')
+            elif group1 == 'addbibresource':
+                for entry in match.group(2).split(','):
+                    entry = entry.strip()
+                    if entry:
+                        symbols['bibliographies'].add(entry)
+            elif match.group(5) == 'bibitem':
+                key = match.group(6).strip()
+                if key:
+                    symbols['bibitems'].add(key)
+
+        for match in _SOURCE_TWO_ARG_IMPORTS.finditer(masked):
+            filename = ParserLaTeX._join_two_arg_import(
+                match.group(2).strip(), match.group(3).strip())
+            if filename is not None:
+                symbols['includes'].append(filename)
+
+        for match in _SOURCE_REFS.finditer(masked):
+            for entry in match.group(2).split(','):
+                entry = entry.strip()
+                if entry:
+                    symbols['references'].add(entry)
+        return symbols
+
     def initial_parse(self, text):
         '''文档初次加载（set_text）后一次性全量解析。
 
@@ -561,18 +726,24 @@ class ParserLaTeX(Observable):
         '''
         matches = self.parse_for_blocks(text, 0, 0)
         self.block_symbol_matches = matches
+        # 注释与 verbatim 内的 \label/\input 不是真命令：符号提取只看屏蔽后的
+        # 等长文本，match 偏移保持不变。
+        masked_text = self.mask_comments_and_verbatim(text)
         # 当前解析流程在防抖后对全文重算；同时重建普通符号与项目配置依赖的
         # 匹配列表，保证初次打开与后续编辑具有一致的解析结果。
-        self.other_symbols = [(match, match.start()) for match in self._other_symbols_regex.finditer(text)]
+        self.other_symbols = [(match, match.start()) for match in self._other_symbols_regex.finditer(masked_text)]
+        self.two_arg_import_matches = [
+            (match, match.start()) for match in self._two_arg_import_regex.finditer(masked_text)
+        ]
         self.project_dependency_matches = [
-            (match, match.start()) for match in self._project_dependencies_regex.finditer(text)
+            (match, match.start()) for match in self._project_dependencies_regex.finditer(masked_text)
         ]
         self.text_length = len(text)
         self.number_of_lines = text.count('\n') + 1
         self.symbols['math_regions'] = find_math_regions(text)
         self.parse_blocks()
         self.parse_symbols()
-        self.symbols['refs_with_offset'] = self._parse_refs(text)
+        self.symbols['refs_with_offset'] = self._parse_refs(masked_text)
         self.add_change_code('finished_parsing')
 
 

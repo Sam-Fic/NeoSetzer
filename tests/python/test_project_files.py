@@ -75,6 +75,61 @@ class ProjectFileResolverTest(unittest.TestCase):
             self.assertNotIn(external, project_files.files)
             self.assertNotIn(external, project_files.missing_files)
 
+    def test_extensionless_includegraphics_resolves_existing_file(self):
+        # graphicx 会自动尝试 .pdf/.png/...；无扩展名的写法不应被误报缺失。
+        with tempfile.TemporaryDirectory() as project:
+            main = self._write(project, 'main.tex',
+                               '\\includegraphics{figures/plot}\n')
+            image = self._write(project, 'figures/plot.png', '')
+
+            project_files = ProjectFileResolver(main, project).collect()
+
+            self.assertEqual(project_files.missing_files, ())
+            self.assertIn(image, project_files.files)
+
+    def test_commented_and_verbatim_dependencies_are_ignored(self):
+        with tempfile.TemporaryDirectory() as project:
+            main = self._write(project, 'main.tex', r'''\input{chapter}
+% \input{removed}
+\begin{verbatim}
+\input{sample}
+\end{verbatim}
+''')
+            self._write(project, 'chapter.tex', '')
+
+            project_files = ProjectFileResolver(main, project).collect()
+
+            self.assertEqual(project_files.missing_files, ())
+            self.assertEqual(
+                {os.path.basename(path) for path in project_files.files},
+                {'main.tex', 'chapter.tex'})
+
+    def test_two_argument_subimport_uses_directory_and_file(self):
+        with tempfile.TemporaryDirectory() as project:
+            main = self._write(project, 'main.tex',
+                               '\\subimport{chapters/}{intro}\n')
+            intro = self._write(project, 'chapters/intro.tex', '')
+
+            project_files = ProjectFileResolver(main, project).collect()
+
+            self.assertIn(intro, project_files.files)
+            self.assertEqual(project_files.missing_files, ())
+
+    def test_child_relative_path_falls_back_to_root_directory(self):
+        # 子文件里按主文档目录书写 \input{sections/method} 是常见写法，
+        # 解析时应回退到根文档目录而不是误报缺失。
+        with tempfile.TemporaryDirectory() as project:
+            main = self._write(project, 'main.tex',
+                               '\\input{chapters/intro}\n')
+            self._write(project, 'chapters/intro.tex',
+                        '\\input{sections/method}\n')
+            method = self._write(project, 'sections/method.tex', '')
+
+            project_files = ProjectFileResolver(main, project).collect()
+
+            self.assertIn(method, project_files.files)
+            self.assertEqual(project_files.missing_files, ())
+
 
 if __name__ == '__main__':
     unittest.main()

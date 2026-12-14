@@ -299,6 +299,47 @@ class ParserRefsExtractionTest(unittest.TestCase):
         self.assertEqual(names, ['sec:a'])
 
 
+class ParserSourceSymbolsTest(unittest.TestCase):
+    r'''注释 / verbatim 屏蔽与两参数 import 的解析行为。'''
+
+    def parse(self, text):
+        parser = ParserLaTeX(_ParserDocument())
+        parser.initial_parse(text)
+        return parser
+
+    def test_commented_and_verbatim_labels_are_ignored(self):
+        text = (
+            '\\label{real}\n'
+            '% \\label{commented}\n'
+            '\\begin{verbatim}\n\\label{example}\n\\end{verbatim}\n'
+            '\\verb|\\label{inline}|\n'
+        )
+        self.assertEqual(self.parse(text).symbols['labels'], {'real'})
+
+    def test_commented_and_verbatim_includes_are_not_dependencies(self):
+        text = (
+            '\\input{chapter}\n'
+            '% \\input{removed}\n'
+            '\\begin{lstlisting}\n\\input{sample}\n\\end{lstlisting}\n'
+        )
+        names = [filename for filename, _offset in
+                 self.parse(text).symbols['included_latex_files']]
+        self.assertEqual(names, ['chapter.tex'])
+
+    def test_two_argument_import_uses_the_second_argument(self):
+        text = '\\subimport{chapters/}{intro}\n'
+        self.assertEqual(
+            self.parse(text).symbols['included_latex_files'],
+            [('chapters/intro.tex', text.index('\\subimport'))])
+
+    def test_extract_source_symbols_masks_comments_and_splits_keys(self):
+        symbols = ParserLaTeX.extract_source_symbols(
+            '\\label{a}\\cref{a,b}\n% \\ref{c}\n% \\label{d}\n')
+        self.assertEqual(symbols['labels'], {'a'})
+        self.assertEqual(symbols['references'], {'a', 'b'})
+        self.assertEqual(symbols['includes'], [])
+
+
 class _FakeDocument:
     '''可哈希的假文档（integrated_includes 以 document 对象为 dict 键）。'''
 

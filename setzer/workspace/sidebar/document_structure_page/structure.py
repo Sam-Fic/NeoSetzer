@@ -302,6 +302,27 @@ class StructureSection(object):
             file_block = [inc['offset'], 0, 0, 0, 'file', inc['filename'], inc['document']]
             blocks.append(file_block)
 
+    def _collect_structure_sections(self, blocks):
+        '''把 parser blocks 过滤成按出现顺序、以 offset 为键的结构节点。'''
+        sections = dict()
+        last_line = -1
+        for block in blocks:
+            is_file = block[4] == 'file'
+            # 同一行可能产生重复标题，普通标题仍沿用相邻行去重。未打开的
+            # include 占位 block 行号都是 0，若对 file 也套用该规则，第一个
+            # 之后的连续 include 会被全部丢弃。
+            if (block[1] is not None and block[4] in self.levels
+                    and (is_file or block[2] != last_line)):
+                # 用 offset 标识节点，重解析后仍然稳定。
+                sections[block[0]] = {
+                    'document': block[6],
+                    'offset_start': block[0],
+                    'starting_line': block[2],
+                    'block': block,
+                }
+                last_line = block[2]
+        return sections
+
     #@timer
     def update_items(self, *params):
         # 确保 _current_document 与 data_provider.document 同步
@@ -322,8 +343,6 @@ class StructureSection(object):
             self.view.clear_rows()
             self.view.set_empty_state_visible(True)
             return
-
-        sections = dict()
 
         # 用游标 include_idx 推进而非 del(includes[0])：后者每次删除需把
         # 剩余元素整体前移，N 个 include 的合并复杂度退化为 O(N²)。
@@ -351,15 +370,7 @@ class StructureSection(object):
             self._append_include_blocks(includes[include_idx], blocks)
             include_idx += 1
 
-        last_line = -1
-        for block in blocks:
-            if block[1] != None and block[4] in self.levels and block[2] != last_line:
-                # 用 block[0]（offset）作为 key 而非 block[2]（line_number）。
-                # section block 的 offset 唯一；file_block 用 include 的 offset
-                # 也唯一。原代码用 block[2]，多个 file_block 的 line_number
-                # 均为 0，dict key 碰撞导致互相覆盖。
-                sections[block[0]] = {'document': block[6], 'offset_start': block[0], 'starting_line': block[2], 'block': block}
-                last_line = block[2]
+        sections = self._collect_structure_sections(blocks)
 
         nodes = list()
         nodes_in_line = list()

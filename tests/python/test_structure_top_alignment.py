@@ -429,8 +429,9 @@ class StructureTopAlignmentTest(unittest.TestCase):
         calls = self._method_calls(
             os.path.join(REPO, 'setzer/workspace/actions/actions.py'),
             'Actions', 'jump_to_definition')
-        # 两个分支都收口到漏斗，滚动模式由漏斗内部决定
-        self.assertEqual(self._attrs(calls).count('reveal_line'), 2)
+        # 三个分支（当前文档 / 已打开的 include / 未打开但磁盘索引命中的
+        # include）都收口到漏斗，滚动模式由漏斗内部决定
+        self.assertEqual(self._attrs(calls).count('reveal_line'), 3)
         self.assertNotIn('scroll_cursor_with_context', self._attrs(calls))
         self.assertNotIn('scroll_cursor_onscreen', self._attrs(calls))
 

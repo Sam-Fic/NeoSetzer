@@ -87,6 +87,27 @@ def get_abspath(filename, dirname):
         return os.path.normpath(os.path.join(dirname, filename))
 
 
+def get_abspath_with_fallback(filename, dirname, fallback_dirname=None):
+    '''按当前文件目录解析，主候选不存在时再试项目根目录。
+
+    LaTeX 的 \\input / \\includegraphics 等既可相对包含它的文件，也可相对
+    编译器工作目录（主文档目录）解析。只有回退候选真实存在时才切换，避免
+    把真正缺失的文件悄悄报成另一个路径。
+    '''
+    if os.path.isabs(filename):
+        return os.path.normpath(filename)
+    if not dirname:
+        return os.path.normpath(filename)
+
+    primary = os.path.normpath(os.path.join(dirname, filename))
+    if fallback_dirname and not os.path.exists(primary):
+        if os.path.abspath(fallback_dirname) != os.path.abspath(dirname):
+            fallback = os.path.normpath(os.path.join(fallback_dirname, filename))
+            if os.path.exists(fallback):
+                return fallback
+    return primary
+
+
 def get_relative_path(filename, base_dir):
     '''把 filename 表示成相对 base_dir 的路径。
 

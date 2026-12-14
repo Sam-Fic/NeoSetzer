@@ -35,6 +35,8 @@ def load_class(path, name, namespace, methods=None):
 DocumentFilename = load_class(REPO / 'setzer/document/document.py', 'Document',
                               {'Observable': Observable, 'os': os}, {'set_filename'})
 TodosSection = load_class(PAGE / 'todos.py', 'TodosSection', {}, {'update_items'})
+StructureSections = load_class(PAGE / 'structure.py', 'StructureSection', {},
+                               {'_collect_structure_sections'})
 
 
 class FakeGLib:
@@ -173,6 +175,44 @@ class FakeWorkspace(Observable):
             self.activate(self.open_documents[0] if self.open_documents else None)
         self.add_change_code('document_removed', document)
 
+
+class TestStructureSectionCollection(unittest.TestCase):
+    def setUp(self):
+        self.section = SimpleNamespace(
+            levels={'section': 2, 'file': 8},
+            _collect_structure_sections=StructureSections._collect_structure_sections.__get__(
+                SimpleNamespace(levels={'section': 2, 'file': 8})),
+        )
+
+    def block(self, offset, line, kind, title):
+        # Parser blocks: [offset, end_offset, line, ?, type, title, document].
+        return [offset, offset + 1, line, 0, kind, title, None]
+
+    def test_consecutive_unopened_includes_are_all_kept(self):
+        blocks = [
+            self.block(10, 0, 'file', '01.tex'),
+            self.block(20, 0, 'file', '02.tex'),
+            self.block(30, 0, 'file', '03.tex'),
+        ]
+
+        sections = self.section._collect_structure_sections(blocks)
+
+        self.assertEqual([item['block'][5] for item in sections.values()],
+                         ['01.tex', '02.tex', '03.tex'])
+        self.assertEqual([item['offset_start'] for item in sections.values()],
+                         [10, 20, 30])
+
+    def test_adjacent_duplicate_headings_are_still_filtered(self):
+        blocks = [
+            self.block(10, 42, 'section', 'First'),
+            self.block(20, 42, 'section', 'Duplicate line'),
+            self.block(30, 43, 'section', 'Next line'),
+        ]
+
+        sections = self.section._collect_structure_sections(blocks)
+
+        self.assertEqual([item['block'][5] for item in sections.values()],
+                         ['First', 'Next line'])
 
 class TestStructureRefresh(unittest.TestCase):
     def setUp(self):

@@ -47,6 +47,24 @@ class LabelsSection(object):
         self.data_provider.workspace.set_active_document(document)
         document.reveal_line(line_number, mode='context', grab_focus=True)
 
+    def _disk_references(self, document):
+        r'''根文档可达、但尚未打开的 include 文件里的引用集合。
+
+        LaTeXDB 的 include 图按根文档递归收录磁盘文件（含缓冲区优先），
+        这里直接复用其 references，避免 labels 聚合只看已打开文档。
+        '''
+        get_filename = getattr(document, 'get_filename', None)
+        if get_filename is None:
+            return ()
+        filename = get_filename()
+        if not filename:
+            return ()
+        try:
+            from setzer.app.latex_db import LaTeXDB
+        except Exception:
+            return ()
+        return LaTeXDB.reachable_references(filename)
+
     #@timer
     def update_items(self, *params):
         labels = list()
@@ -67,6 +85,9 @@ class LabelsSection(object):
                 definitions.append(label[0])
             for name, _offset in include_document.parser.symbols.get('refs_with_offset', ()):
                 references.append(name)
+        # 未打开的 include 文件里的 \ref 也算有效使用：否则当前文件定义的
+        # label 会因为「引用它的章节还没打开」被误报 unused。
+        references.extend(self._disk_references(document))
         report = analyze_labels(definitions, references)
         # 第 4 位为问题标记：duplicate 优先于 unused（与「重复定义更严重」的
         # 直觉一致），供视图加徽章；无问题时为 None。
