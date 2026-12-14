@@ -101,14 +101,13 @@ class HamburgerMenu(object):
 
         section_save.append_item(save_as)
         section_save.append(_('Save All Documents'), 'win.save-all')
-        # 模板是 ~/Templates 里的普通 .tex 文件：保存＝往那里写一个文件。
-        # 紧跟在其它 Save 项之后，用户不必再去别处找“怎么做一个模板”。
-        section_save.append(_('Save as Template…'), 'win.save-document-as-template')
         # Export PDF As…：把 build 生成的 PDF 另存到其他位置（副本，不改源文件）。
         section_save.append(_('Export PDF As…'), 'win.export-pdf-as')
-        print_item = Gio.MenuItem.new(_('Print…'), 'win.print')
-
-        section_save.append_item(print_item)
+        # 关闭与保存、导出同属文档生命周期，放在更新/About 等应用项之前。
+        # Close Document 在前，Close All 在后；Quit 结束应用，紧随文档关闭项。
+        section_save.append(_('Close Document'), 'win.close-active-document')
+        section_save.append(_('Close All Documents'), 'win.close-all-documents')
+        section_save.append(_('Quit'), 'win.quit')
         self.menu_model.append_section(None, section_save)
 
         self.recent_documents_section = Gio.Menu()
@@ -128,36 +127,27 @@ class HamburgerMenu(object):
         section_commands.append_submenu(_('View'), self.view_section)
         self.menu_model.append_section(None, section_commands)
 
-        # 当前文档的两个分析对话框自成一段（语义上是文档操作，不是应用设置），
-        # 与下方收尾段（Preferences/Shortcuts/Help/About）保持一个分隔线。
-        # 两者都低频，收进 Document 子菜单，避免主菜单再展开两行。
+        # 低频的当前文档操作统一收进 Document 子菜单。Save as Template 与
+        # Print 仍属于文档输出，但使用频率低于 Save / Export，不占主菜单首屏。
         section_document = Gio.Menu()
         self.document_section = Gio.Menu()
+        # 模板是 ~/Templates 里的普通 .tex 文件：保存＝往那里写一个文件。
+        self.document_section.append(
+            _('Save as Template…'), 'win.save-document-as-template')
+        self.document_section.append(_('Print…'), 'win.print')
         self.document_section.append(_('Document Properties'), 'win.show-document-properties')
         self.document_section.append(_('Preamble Assistant'), 'win.show-preamble-assistant')
         section_document.append_submenu(_('Document'), self.document_section)
         self.menu_model.append_section(None, section_document)
 
         # HIG 收尾段固定顺序：Preferences → Keyboard Shortcuts → Help →
-        # Check for Updates → About。整段保留句柄：发现新版本时要重建菜单项，
-        # GMenu 会复制 Gio.MenuItem 的属性，插入后再 set_label() 不会生效。
+        # Check for Updates → About。关闭与 Quit 已前移到文档操作组，
+        # 因此这里同时是整个主菜单的末尾。整段保留句柄：发现新版本时要
+        # 重建菜单项，GMenu 会复制 Gio.MenuItem 的属性，插入后再
+        # set_label() 不会生效。
         self.tail_section = Gio.Menu()
         self.menu_model.append_section(None, self.tail_section)
         self._populate_tail_section()
-
-        section_close = Gio.Menu()
-        close_all = Gio.MenuItem.new(_('Close All Documents'), 'win.close-all-documents')
-
-        section_close.append_item(close_all)
-        close_doc = Gio.MenuItem.new(_('Close Document'), 'win.close-active-document')
-
-        section_close.append_item(close_doc)
-        # Reopen 不进菜单：它本质是 Ctrl+Shift+T 的一键撤销关闭，与 Recent
-        # Documents 高度重叠；快捷键窗口、偏好设置与命令面板仍保留入口。
-        quit_item = Gio.MenuItem.new(_('Quit'), 'win.quit')
-
-        section_close.append_item(quit_item)
-        self.menu_model.append_section(None, section_close)
 
     def _populate_tail_section(self):
         prefs = Gio.MenuItem.new(_('Preferences'), 'win.show-preferences-dialog')
@@ -268,6 +258,7 @@ class HamburgerMenu(object):
         popover = button.get_popover()
         if popover is not None:
             popover.add_css_class('menu')
+            self._install_scroll_indicators(popover)
             # 仿 GNOME Builder：在 popover 顶部注入 ThemeSelector 自定义 widget
             # 使用 add_child() 将 widget 绑定到菜单模型的 custom 属性
             self.theme_selector = ThemeSelector()
@@ -276,6 +267,48 @@ class HamburgerMenu(object):
             settings = ServiceLocator_get_settings()
             settings.connect('settings_changed', self.theme_selector.update_from_settings)
         return button
+
+    @staticmethod
+    def _install_scroll_indicators(widget):
+        '''按滚动位置更新主菜单的原生上下边缘提示。
+
+        PopoverMenu 内部已有唯一的 GtkScrolledWindow 和 undershoot 节点。
+        GTK 4.22 仍按溢出量绘制这些节点，但不再自行更新滚动区上的位置类；
+        Adwaita 的渐变样式却以 ``undershoot-top/bottom`` 类为选择器，因此这里
+        根据 adjustment 补齐。另加 main-menu-scroll 类，让项目样式只增强主
+        菜单的上下边缘提示；不改变滚动条策略或内容宽度，避免 Popover 重排。
+        '''
+        if isinstance(widget, Gtk.ScrolledWindow):
+            widget.add_css_class('main-menu-scroll')
+            adjustment = widget.get_vadjustment()
+
+            def update_scroll_indicators(*_args):
+                lower = adjustment.get_lower()
+                upper = adjustment.get_upper()
+                page_size = adjustment.get_page_size()
+                value = adjustment.get_value()
+                scrollable = upper - page_size > lower + 1.0
+                states = (
+                    ('undershoot-top', value > lower + 0.5),
+                    ('undershoot-bottom',
+                     scrollable and value < upper - page_size - 0.5),
+                )
+                for class_name, active in states:
+                    if active:
+                        widget.add_css_class(class_name)
+                    else:
+                        widget.remove_css_class(class_name)
+
+            adjustment.connect('notify::upper', update_scroll_indicators)
+            adjustment.connect('notify::page-size', update_scroll_indicators)
+            adjustment.connect('value-changed', update_scroll_indicators)
+            widget.connect('map', update_scroll_indicators)
+            update_scroll_indicators()
+            return
+        child = widget.get_first_child()
+        while child is not None:
+            HamburgerMenu._install_scroll_indicators(child)
+            child = child.get_next_sibling()
 
 
 def ServiceLocator_get_settings():

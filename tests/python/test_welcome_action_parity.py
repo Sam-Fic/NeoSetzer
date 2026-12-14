@@ -52,6 +52,18 @@ def menu_actions(source):
     return names
 
 
+def menu_action_sequence(source):
+    '''Return win.* action names in source order, including the update tail.'''
+    tree = ast.parse(source)
+    actions = []
+    for node in ast.walk(tree):
+        if (isinstance(node, ast.Constant)
+                and isinstance(node.value, str)
+                and node.value.startswith('win.')):
+            actions.append((node.lineno, node.col_offset, node.value[4:]))
+    return [action for _line, _column, action in sorted(actions)]
+
+
 class WelcomeActionParityTest(unittest.TestCase):
 
     def test_every_welcome_action_is_registered_once(self):
@@ -148,6 +160,42 @@ class WelcomeActionParityTest(unittest.TestCase):
             if isinstance(node, ast.FunctionDef) and node.name == name:
                 return ast.get_source_segment(source, node) or ''
         raise AssertionError('function not found: ' + name)
+
+    def test_main_menu_document_actions_precede_application_tail(self):
+        '''关闭/退出属于文档生命周期；设置、帮助与 About 固定在末尾。'''
+        source = read(HAMBURGER)
+        static_body = self._function_source(source, 'build_static_items')
+        actions = menu_action_sequence(static_body)
+        lifecycle = [
+            'save',
+            'save-as',
+            'save-all',
+            'export-pdf-as',
+            'close-active-document',
+            'close-all-documents',
+            'quit',
+            'show-command-palette',
+        ]
+        positions = [actions.index(action) for action in lifecycle]
+        self.assertEqual(positions, sorted(positions), lifecycle)
+
+        document_actions = [
+            'save-document-as-template',
+            'print',
+            'show-document-properties',
+            'show-preamble-assistant',
+        ]
+        positions = [actions.index(action) for action in document_actions]
+        self.assertEqual(positions, sorted(positions), document_actions)
+
+        tail_body = self._function_source(source, '_populate_tail_section')
+        self.assertEqual(menu_action_sequence(tail_body), [
+            'show-preferences-dialog',
+            'show-shortcuts-dialog',
+            'show-help',
+            'check-for-updates',
+            'show-about-dialog',
+        ])
 
     def test_recent_rows_share_pin_and_remove_actions(self):
         welcome = read(WELCOME_VIEW)

@@ -76,6 +76,7 @@ window {
 @define-color setzer_shadow_edge alpha(black, 0.12);
 @define-color setzer_shadow_strong alpha(black, 0.16);
 @define-color setzer_shadow_deep alpha(black, 0.25);
+@define-color setzer_menu_scroll_edge alpha(@window_fg_color, 0.18);
 
 /*
  * 侧边栏（Document Structure / Symbols / Preview / Help）共享的内嵌工具栏。
@@ -1214,6 +1215,18 @@ box.git-section-box > scrolledwindow {
 }
 
 /*
+ * 主菜单过长时，在上下溢出边缘给出持续可见的柔和渐隐。位置类由
+ * HamburgerMenu 根据 adjustment 维护；到顶/到底后对应类移除。
+ * 只绘制 GTK 原生 undershoot 节点，不增加菜单行、分隔线或布局宽度。
+ */
+popover.menu scrolledwindow.main-menu-scroll.undershoot-top > undershoot.top {
+    background: linear-gradient(to bottom, @setzer_menu_scroll_edge, transparent);
+}
+popover.menu scrolledwindow.main-menu-scroll.undershoot-bottom > undershoot.bottom {
+    background: linear-gradient(to top, @setzer_menu_scroll_edge, transparent);
+}
+
+/*
  * 高对比度（prefers-contrast: more）兜底。
  *
  * 本应用为「去线」把卡片、输入框、分隔线都改成靠底色/阴影区分；在 GNOME
@@ -1231,6 +1244,12 @@ box.git-section-box > scrolledwindow {
     }
     .autocomplete-widget {
         box-shadow: inset 0 0 0 1px @borders;
+    }
+    popover.menu scrolledwindow.main-menu-scroll.undershoot-top > undershoot.top {
+        box-shadow: inset 0 1px @borders;
+    }
+    popover.menu scrolledwindow.main-menu-scroll.undershoot-bottom > undershoot.bottom {
+        box-shadow: inset 0 -1px @borders;
     }
     .git-commit-message,
     .preview-page-entry {

@@ -101,7 +101,7 @@ class TestWelcomeScreenScroll(unittest.TestCase):
         self.assertEqual(len(propagation), 1)
         self.assertEqual(ast.unparse(propagation[0].args[0]), 'True')
 
-    def test_both_status_pages_use_the_helper(self):
+    def test_hero_status_page_uses_the_helper(self):
         # Direct function calls are Name nodes, not Attribute nodes.
         helper_calls = [
             node for node in _calls(self.view)
@@ -109,8 +109,8 @@ class TestWelcomeScreenScroll(unittest.TestCase):
             and node.func.id == '_disable_status_page_internal_scrolling'
         ]
         self.assertEqual(
-            sorted(ast.unparse(node.args[0]) for node in helper_calls),
-            ['empty_state', 'status'],
+            [ast.unparse(node.args[0]) for node in helper_calls],
+            ['status'],
         )
 
     def test_hero_uses_natural_height_without_fixed_floor(self):
@@ -119,12 +119,41 @@ class TestWelcomeScreenScroll(unittest.TestCase):
                 ast.unparse(arg) for arg in node.args)
             for node in _calls(self.view)
             if _is_call_to(node, 'status', 'set_size_request')
-            or _is_call_to(node, 'empty_state', 'set_size_request')
         }
         # The hero's icon + title already define its minimum height; a fixed
         # height only adds empty space between the title and the action row.
         self.assertNotIn('status', size_requests)
-        self.assertEqual(size_requests['empty_state'], '-1, 300')
+
+    def test_empty_recent_documents_use_a_compact_hint(self):
+        # Only the hero is an Adw.StatusPage. The recent-documents hint is a
+        # small clock icon plus one caption line: a second StatusPage would
+        # repeat the section heading and push the actions too far down.
+        status_pages = [
+            node for node in _calls(self.view)
+            if _is_call_to(node, 'Adw', 'StatusPage')
+        ]
+        self.assertEqual(len(status_pages), 1)
+
+        icon_sizes = [
+            node for node in _calls(self.view)
+            if _is_call_to(node, 'empty_icon', 'set_pixel_size')
+        ]
+        self.assertEqual(
+            [ast.unparse(node.args[0]) for node in icon_sizes], ['64'])
+
+        view_source = ast.unparse(self.view)
+        self.assertNotIn('No Recent Documents', view_source)
+        self.assertIn(
+            'Documents you open will appear here for quick access', view_source)
+
+        presenter_source = ast.unparse(
+            next(
+                node for node in ast.walk(ast.parse(PRESENTER_PATH.read_text(encoding='utf-8')))
+                if isinstance(node, ast.FunctionDef)
+                and node.name == 'refresh_recent_documents'
+            )
+        )
+        self.assertIn('self.view.empty_state.set_visible', presenter_source)
 
     def test_collapsed_section_centers_the_page_including_headerbar(self):
         source = ast.unparse(self.view)

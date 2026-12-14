@@ -184,10 +184,11 @@ def WelcomeScreenView():
       - a width-limited (Adw.Clamp) region with:
           * Open / New LaTeX pill buttons and an overflow menu
           * a recent-documents list (Adw.ActionRow per file)
+          * a compact icon + caption hint while that list is empty
 
     Adw.StatusPage is final and cannot be subclassed, so the function
     returns a Gtk.ScrolledWindow. The dynamic widgets the presenter needs
-    to drive (recent list, toggle, empty-state label) are attached as
+    to drive (recent list, empty hint, clear button, toggle) are attached as
     Python attributes on the returned widget for easy access.
 
     All _() calls happen inside this function body, never at import time,
@@ -327,15 +328,27 @@ def WelcomeScreenView():
     recent_listbox.set_selection_mode(Gtk.SelectionMode.NONE)
     content.append(recent_listbox)
 
-    # shown only when there are no recent documents
-    empty_state = Adw.StatusPage()
-    empty_state.set_icon_name('document-open-recent-symbolic')
-    empty_state.set_title(_('No Recent Documents'))
-    empty_state.set_description(_('Documents you open will appear here for quick access'))
-    empty_state.set_vexpand(False)
-    _disable_status_page_internal_scrolling(empty_state)
-    empty_state.set_size_request(-1, 300)
+    # 没有最近文档时的提示：小尺寸时钟图标 + 一句说明。不用 Adw.StatusPage：
+    # 它自带大号占位图形，在这个区块里会盖过标题、挤远操作区，也会与「最近
+    # 文档」标题重复（docs/ui-guidelines.md §3.3 空状态占位图形取 64）。
+    empty_state = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+    empty_state.set_halign(Gtk.Align.CENTER)
+    empty_state.set_margin_top(18)
+    empty_state.set_margin_bottom(18)
     empty_state.set_visible(False)
+
+    empty_icon = Gtk.Image.new_from_icon_name('document-open-recent-symbolic')
+    empty_icon.set_pixel_size(64)
+    empty_icon.add_css_class('dimmed')
+    empty_state.append(empty_icon)
+
+    empty_label = Gtk.Label(
+        label=_('Documents you open will appear here for quick access'))
+    empty_label.add_css_class('dimmed')
+    empty_label.set_wrap(True)
+    empty_label.set_justify(Gtk.Justification.CENTER)
+    empty_state.append(empty_label)
+
     content.append(empty_state)
 
     clamp.set_child(content)

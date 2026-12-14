@@ -121,8 +121,9 @@ class WelcomeScreen(object):
         pinned = self.workspace.pinned_recent_documents
         documents = sorted(documents, key=lambda val: (0 if val['filename'] in pinned else 1, -val['date']))
 
-        # 用户把区块收起来了：列表、空状态、Clear All 全部隐藏，标题行与开关
-        # 留在原位（否则没有入口再展开）。row cache 保留，展开时直接复用。
+        # 用户把区块收起来了、或还没有历史：列表与 Clear All 隐藏，标题行与
+        # 开关留在原位（否则没有入口再展开）。空列表只留一条轻量提示，不再是
+        # 整块占位状态。row cache 保留，展开或产生历史时直接复用。
         visible = self._recent_section_visible()
         has_documents = len(documents) > 0
 
