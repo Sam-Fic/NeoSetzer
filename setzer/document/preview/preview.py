@@ -1961,6 +1961,8 @@ class Preview(Observable):
         query = query.strip()
         if query == '': return False
         n = self.poppler_document.get_n_pages()
+        if n <= 0:
+            return False
         if start_page is None:
             start_page = 0 if (self._search_query != query) else self._search_page
         result = self._search_from(query, start_page, forward)
@@ -1982,19 +1984,33 @@ class Preview(Observable):
                 rect = page.find_text(query)
             except AttributeError:
                 rect = page.search_text(query, 0)
-            if rect is not None:
-                return (p, rect)
+            # Poppler 的 find_text/search_text 返回 Rectangle 列表；旧绑定
+            # 可能返回单个 Rectangle。空列表表示本页没有命中，不能当成结果。
+            rectangles = rect if isinstance(rect, (list, tuple)) else [rect]
+            rectangles = [item for item in rectangles if item is not None]
+            if rectangles:
+                return (p, rectangles)
         return None
 
     def _highlight_search(self, page, rect):
-        h = rect.x1
-        # per-page：rect.y2 是 PDF y-up（从底），top-down y = page_height - y2
-        top = self.get_page_height(page) - rect.y2
-        width = max(rect.x2 - rect.x1, 0)
-        height = max(rect.y2 - rect.y1, 0)
-        if width <= 0 or height <= 0:
-            return
-        self.set_synctex_rectangles([{'page': page + 1, 'h': h, 'v': top, 'width': width, 'height': height}])
+        rectangles = rect if isinstance(rect, (list, tuple)) else [rect]
+        page_height = self.get_page_height(page)
+        highlights = []
+        for item in rectangles:
+            if item is None:
+                continue
+            # per-page：rect.y2 是 PDF y-up（从底），top-down y = page_height - y2
+            top = page_height - item.y2
+            width = max(item.x2 - item.x1, 0)
+            height = max(item.y2 - item.y1, 0)
+            if width <= 0 or height <= 0:
+                continue
+            highlights.append({
+                'page': page + 1, 'h': item.x1, 'v': top,
+                'width': width, 'height': height,
+            })
+        if highlights:
+            self.set_synctex_rectangles(highlights)
 
     def show_synctex_rectangles(self, rectangles):
         '''把矩形交给绘制层并起淡出循环，不做任何滚动。'''

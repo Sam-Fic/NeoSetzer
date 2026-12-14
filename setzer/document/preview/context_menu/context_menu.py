@@ -421,6 +421,8 @@ class ContextMenu(Observable):
         if not q.strip() or self.preview.poppler_document is None:
             return
         n = self.preview.poppler_document.get_n_pages()
+        if n <= 0:
+            return
         start = (self.preview._search_page + 1) % n
         self.preview.search(q, True, start)
 
@@ -429,5 +431,7 @@ class ContextMenu(Observable):
         if not q.strip() or self.preview.poppler_document is None:
             return
         n = self.preview.poppler_document.get_n_pages()
+        if n <= 0:
+            return
         start = (self.preview._search_page - 1) % n
         self.preview.search(q, False, start)
