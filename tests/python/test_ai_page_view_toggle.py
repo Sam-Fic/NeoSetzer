@@ -29,6 +29,7 @@ import builtins
 import os
 import sys
 import unittest
+from types import SimpleNamespace
 from unittest import mock
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -153,7 +154,7 @@ class AiPageViewToggleTest(unittest.TestCase):
         self.ai_page.popover = mock.Mock()
         self.ai_page._presets = mock.Mock(return_value=[])
 
-        for index, name in enumerate(('edit', 'copy', 'delete')):
+        for index, name in ((0, 'edit'), (1, 'copy'), (4, 'delete')):
             with self.subTest(action=name):
                 self.ai_page.popover.reset_mock()
                 self.ai_page.sender.reset_mock()
@@ -169,6 +170,8 @@ class AiPageViewToggleTest(unittest.TestCase):
                 for action_name, callback in (
                         ('ai-ann-ctx-edit', self.ai_page._on_ctx_edit),
                         ('ai-ann-ctx-copy', self.ai_page._on_ctx_copy),
+                        ('ai-ann-ctx-resend-last', self.ai_page._on_ctx_resend_last),
+                        ('ai-ann-ctx-view-prompt', self.ai_page._on_ctx_view_prompt),
                         ('ai-ann-ctx-delete', self.ai_page._on_ctx_delete)):
                     action = Gio.SimpleAction.new(action_name, None)
                     action.connect('activate', callback)
@@ -184,7 +187,14 @@ class AiPageViewToggleTest(unittest.TestCase):
                     self.ai_page._ctx_row = row
                     popover = self.ai_page._show_row_menu(row, 20, 20)
                     menus.wait_popover_shown(self, popover)
-                    self.assertEqual(len(menus.menu_items(popover)), 3)
+                    self.assertEqual(len(menus.menu_items(popover)), 5)
+                    self.assertEqual(
+                        [item['label'].unpack()
+                         for item in menus.menu_items(popover)],
+                        ['Edit Annotation',
+                         'Copy Prompt for This Annotation',
+                         'Resend Last Sent', 'View Last Prompt',
+                         'Delete Annotation'])
                     menus.activate_menu_item(self, popover, index)
                     self.assertTrue(menus.pump_until(
                         lambda: popover.get_parent() is None))
@@ -258,27 +268,63 @@ class AiPageViewToggleTest(unittest.TestCase):
         self.assertEqual(
             ai_page.terminal_tabs.content_stack.get_visible_child_name(), 'empty')
 
-    def test_action_toolbar_structure_and_sensitivity(self):
-        self.ai_page.sender = mock.Mock()
-        self.ai_page.sender.can_resend.return_value = False
-        self.ai_page.sender.has_last_prompt.return_value = False
+    def test_annotation_tabs_switch_current_and_history_lists(self):
+        self.assertTrue(self.view.list_tabs_tools.has_css_class(
+            'sidebar-subview-tools'))
+        group = self.view.list_toggle
+        self.assertTrue(group.get_homogeneous())
+        self.assertEqual(
+            [group.get_toggle_by_name(name).get_label()
+             for name in ('current', 'history')],
+            ['Current', 'History'])
+        self.assertEqual(group.get_active_name(), 'current')
+
+        document = mock.Mock()
+        active = {'id': 'a', 'number': 1, 'sent': False}
+        sent = {'id': 'b', 'number': 2, 'sent': True}
+        self.workspace.get_annotation_entries.return_value = [
+            (document, active), (document, sent)]
+        built = []
+        self.ai_page._build_row = lambda doc, ann: (
+            built.append(ann['id']) or Gtk.ListBoxRow())
+
         self.ai_page.rebuild_list()
-        self.assertTrue(self.view.actions_tools.has_css_class('sidebar-subview-tools'))
-        self.assertTrue(self.view.action_group.has_css_class('linked'))
-        self.assertEqual(len(self.view.action_group.get_children()
-                             if hasattr(self.view.action_group, 'get_children')
-                             else [self.view.undo_button, self.view.resend_button,
-                                   self.view.view_prompt_button]), 3)
-        for button, tooltip in (
-                (self.view.undo_button, 'Undo Delete'),
-                (self.view.resend_button, 'Resend Last Sent'),
-                (self.view.view_prompt_button, 'View Last Prompt')):
-            self.assertFalse(button.get_sensitive())
-            self.assertEqual(button.get_tooltip_text(), tooltip)
-        self.view.set_action_sensitivity(True, False, True)
-        self.assertTrue(self.view.undo_button.get_sensitive())
-        self.assertFalse(self.view.resend_button.get_sensitive())
-        self.assertTrue(self.view.view_prompt_button.get_sensitive())
+        self.assertEqual(built, ['a'])
+        self.assertEqual(self.view.list_stack.get_visible_child_name(), 'list')
+        self.assertTrue(self.view.send_all_button.get_visible())
+
+        built.clear()
+        self.view.list_toggle.set_active_name('history')
+        self.assertEqual(built, ['b'])
+        self.assertEqual(self.view.list_stack.get_visible_child_name(), 'list')
+        self.assertFalse(self.view.send_all_button.get_visible())
+
+        self.workspace.get_annotation_entries.return_value = []
+        self.ai_page.rebuild_list()
+        self.assertEqual(
+            self.view.list_stack.get_visible_child_name(), 'history_empty')
+        self.view.list_toggle.set_active_name('current')
+        self.assertEqual(self.view.list_stack.get_visible_child_name(), 'empty')
+        self.assertFalse(self.view.send_all_button.get_visible())
+
+    def test_send_all_only_sends_current_tab_entries(self):
+        document = mock.Mock()
+        active = {'id': 'a', 'sent': False}
+        sent = {'id': 'b', 'sent': True}
+        self.workspace.get_annotation_entries.return_value = [
+            (document, active), (document, sent)]
+        self.ai_page.sender = mock.Mock()
+        self.ai_page.on_send_all_clicked(None)
+        self.ai_page.sender.send_annotations.assert_called_once_with(
+            [(document, active)])
+
+    def test_history_context_actions_wire_resend_and_last_prompt(self):
+        self.ai_page.sender = mock.Mock()
+        self.ai_page.on_view_last_prompt_clicked = mock.Mock()
+        self.ai_page._on_ctx_resend_last(None, None)
+        self.ai_page._on_ctx_view_prompt(None, None)
+        self.ai_page.sender.resend_last.assert_called_once_with()
+        self.ai_page.on_view_last_prompt_clicked.assert_called_once_with(None)
 
     def test_sent_row_label_and_undo_resend_view_prompt_wiring(self):
         model = mock.Mock()
@@ -305,16 +351,30 @@ class AiPageViewToggleTest(unittest.TestCase):
 
         collect(row)
         self.assertIn('Sent — waiting for the agent', labels)
+        # 历史批注行的发送按钮语义改为重新发送。
+        button_tooltips = []
 
-        # 删除快照 → 撤销恢复
+        def collect_tooltips(widget):
+            tooltip = widget.get_tooltip_text()
+            if tooltip:
+                button_tooltips.append(tooltip)
+            child = widget.get_first_child()
+            while child is not None:
+                collect_tooltips(child)
+                child = child.get_next_sibling()
+
+        collect_tooltips(row)
+        self.assertIn('Resend this annotation', button_tooltips)
+
+        # 删除快照 → Toast Undo 恢复
         snapshot = {'text': 'two', 'number': 3}
         model.snapshot_for_undo.return_value = snapshot
         model.restore.return_value = {'id': 'b'}
         self.ai_page.sender = mock.Mock()
-        self.ai_page.sender.can_resend.return_value = False
-        self.ai_page.sender.has_last_prompt.return_value = False
         self.ai_page._ctx_entry = (document, annotation)
-        self.ai_page._on_ctx_delete(None, None)
+        with mock.patch.object(self.ai_page, '_show_undo_delete_toast') as toast:
+            self.ai_page._on_ctx_delete(None, None)
+        toast.assert_called_once_with()
         model.snapshot_for_undo.assert_called_once_with('a')
         model.remove.assert_called_once_with('a')
         self.assertEqual(self.ai_page._last_deleted, (document, snapshot))
@@ -349,6 +409,28 @@ class AiPageViewToggleTest(unittest.TestCase):
         self.ai_page._toast = mock.Mock()
         self.ai_page.on_undo_delete_clicked(None)
         self.ai_page._toast.assert_called_once_with('Could not restore the annotation')
+
+    def test_undo_delete_toast_has_action_button(self):
+        overlay = mock.Mock()
+        main_window = SimpleNamespace(toast_overlay=overlay)
+        with mock.patch(
+                'setzer.workspace.sidebar.ai_page.ai_page.ServiceLocator.get_main_window',
+                return_value=main_window), \
+             mock.patch('setzer.workspace.sidebar.ai_page.ai_page.Adw.Toast') as toast_cls:
+            self.ai_page._show_undo_delete_toast()
+        toast = toast_cls.new.return_value
+        toast.set_button_label.assert_called_once_with('Undo')
+        toast.connect.assert_any_call(
+            'button-clicked', self.ai_page.on_undo_delete_clicked)
+        overlay.add_toast.assert_called_once_with(toast)
+        self.assertIs(self.ai_page._undo_toast, toast)
+        # 连续删除时旧 Toast 被撤下，避免点击旧 Undo 恢复成最新快照。
+        with mock.patch(
+                'setzer.workspace.sidebar.ai_page.ai_page.ServiceLocator.get_main_window',
+                return_value=main_window), \
+             mock.patch('setzer.workspace.sidebar.ai_page.ai_page.Adw.Toast'):
+            self.ai_page._show_undo_delete_toast()
+        toast.dismiss.assert_called_once_with()
 
     def test_new_session_button_adds_tab(self):
         before = len(self.manager.sessions)

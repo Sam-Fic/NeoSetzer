@@ -17,8 +17,9 @@
 
 """侧栏 AI 页控制器：批注列表 + Agent 终端（工具栏档位切换）。
 
-批注跨所有打开文档收集、按添加顺序平铺；行内只留两个主操作按钮
-（跳转源码 / 发送单条），编辑、复制提示词、删除收进批注行的右键菜单
+批注跨所有打开文档收集、按添加顺序平铺，并由批注档内 Current / History
+分段标签按是否已发送拆分；行内只留两个主操作按钮（跳转源码 / 发送或重发单条），
+编辑、复制提示词、重发上次、查看上次 prompt 与删除收进批注行的右键菜单
 （实现路线同 Git 页改动文件行：每行 GestureClick + Gtk.PopoverMenu，
 菜单动作注册在 main_window 的 win.* 上）。批注列表与终端两档内容单栈
 不同屏展现（同 Git 页 Changes/Commits），工具栏档位是事实源；终端区由
@@ -75,20 +76,18 @@ class AiPage(object):
         self._ctx_row = None
         self._ctx_popover = None
         self._row_menu_model = self._build_row_menu_model()
-        # 最近一次删除的批注快照 (document, snapshot)，供工具栏撤销恢复。
+        # 最近一次删除的批注快照 (document, snapshot)，供 Toast 撤销恢复。
         self._last_deleted = None
+        self._undo_toast = None
         self._last_prompt_dialog = None
 
         self.workspace.connect('new_document', self.on_document_list_changed)
         self.workspace.connect('document_removed', self.on_document_list_changed)
 
         self.view.send_all_button.connect('clicked', self.on_send_all_clicked)
-        self.view.undo_button.connect('clicked', self.on_undo_delete_clicked)
-        self.view.resend_button.connect('clicked', self.on_resend_last_clicked)
-        self.view.view_prompt_button.connect(
-            'clicked', self.on_view_last_prompt_clicked)
         # 档位（ToggleGroup 无 toggled 信号）：notify::active 驱动内容栈。
         self.view.view_toggle.connect('notify::active', self.on_view_toggle)
+        self.view.list_toggle.connect('notify::active', self.on_list_toggle)
         # 会话的关闭交给标签页自身的关闭按钮（AgentTerminalTabs）。
         self.terminal_tabs.new_session_button.connect('clicked', self.on_new_session_clicked)
         self.terminal_tabs.pop_button.connect('clicked', self.on_pop_clicked)
@@ -153,30 +152,16 @@ class AiPage(object):
                 break
             list_box.remove(row)
 
-        entries = self._all_entries()
+        tab = self.view.get_list_tab()
+        entries = [entry for entry in self._all_entries()
+                   if bool(entry[1].get('sent')) == (tab == 'history')]
         for document, annotation in entries:
             list_box.append(self._build_row(document, annotation))
-        self.view.set_has_annotations(bool(entries))
-        self._update_action_sensitivity()
+        self.view.set_has_annotations(bool(entries), tab=tab)
 
-    def _update_action_sensitivity(self):
-        can_undo = self._last_deleted is not None
-        can_resend = False
-        can_view_prompt = False
-        can_resend_fn = getattr(self.sender, 'can_resend', None)
-        has_last_fn = getattr(self.sender, 'has_last_prompt', None)
-        if callable(can_resend_fn):
-            try:
-                can_resend = bool(can_resend_fn())
-            except Exception:
-                can_resend = False
-        if callable(has_last_fn):
-            try:
-                can_view_prompt = bool(has_last_fn())
-            except Exception:
-                can_view_prompt = False
-        self.view.set_action_sensitivity(
-            can_undo, can_resend, can_view_prompt)
+    def on_list_toggle(self, group, pspec=None):
+        if group.get_active_name() is not None:
+            self.rebuild_list()
 
     def _build_row(self, document, annotation):
         row = Gtk.ListBoxRow()
@@ -229,9 +214,12 @@ class AiPage(object):
 
         # 行内只留两个主操作，避免按钮堆挤占文件名/行号空间；编辑、复制
         # 提示词、删除进右键菜单（见 on_row_right_click）。
+        send_tooltip = (_('Resend this annotation')
+                        if annotation.get('sent')
+                        else _('Send this annotation'))
         for icon, tooltip, callback in (
                 ('go-jump-symbolic', _('Jump to source'), self.on_jump_clicked),
-                ('mail-send-symbolic', _('Send this annotation'), self.on_send_one_clicked)):
+                ('mail-send-symbolic', send_tooltip, self.on_send_one_clicked)):
             button = Gtk.Button(icon_name=icon)
             button.add_css_class('flat')
             button.set_tooltip_text(tooltip)
@@ -303,6 +291,13 @@ class AiPage(object):
             _('Copy Prompt for This Annotation'), 'win.ai-ann-ctx-copy'))
         menu.append_section(None, edit_section)
 
+        last_section = Gio.Menu()
+        last_section.append_item(Gio.MenuItem.new(
+            _('Resend Last Sent'), 'win.ai-ann-ctx-resend-last'))
+        last_section.append_item(Gio.MenuItem.new(
+            _('View Last Prompt'), 'win.ai-ann-ctx-view-prompt'))
+        menu.append_section(None, last_section)
+
         danger_section = Gio.Menu()
         danger_section.append_item(Gio.MenuItem.new(
             _('Delete Annotation'), 'win.ai-ann-ctx-delete'))
@@ -330,6 +325,8 @@ class AiPage(object):
 
         add('ai-ann-ctx-edit', self._on_ctx_edit)
         add('ai-ann-ctx-copy', self._on_ctx_copy)
+        add('ai-ann-ctx-resend-last', self._on_ctx_resend_last)
+        add('ai-ann-ctx-view-prompt', self._on_ctx_view_prompt)
         add('ai-ann-ctx-delete', self._on_ctx_delete)
 
     def on_row_right_click(self, gesture, n_press, x, y, row):
@@ -450,6 +447,12 @@ class AiPage(object):
             return
         self.sender.copy_prompt([self._ctx_entry])
 
+    def _on_ctx_resend_last(self, action, parameter):
+        self.on_resend_last_clicked(None)
+
+    def _on_ctx_view_prompt(self, action, parameter):
+        self.on_view_last_prompt_clicked(None)
+
     def _on_ctx_delete(self, action, parameter):
         if self._ctx_entry is None:
             return
@@ -465,11 +468,30 @@ class AiPage(object):
         model.remove(annotation['id'])
         if snapshot is not None:
             self._last_deleted = (document, snapshot)
-        self._update_action_sensitivity()
+            self._show_undo_delete_toast()
+
+    def _show_undo_delete_toast(self):
+        try:
+            main_window = ServiceLocator.get_main_window()
+            if main_window is None or not hasattr(main_window, 'toast_overlay'):
+                return
+            if self._undo_toast is not None:
+                try:
+                    self._undo_toast.dismiss()
+                except Exception:
+                    pass
+            toast = Adw.Toast.new(escape_markup(_('Annotation deleted')))
+            toast.set_timeout(5)
+            toast.set_button_label(_('Undo'))
+            toast.connect('button-clicked', self.on_undo_delete_clicked)
+            self._undo_toast = toast
+            main_window.toast_overlay.add_toast(toast)
+        except Exception:
+            pass
 
     # ---- 工具栏动作 ----
 
-    def on_undo_delete_clicked(self, button):
+    def on_undo_delete_clicked(self, button=None):
         if self._last_deleted is None:
             return
         document, snapshot = self._last_deleted
@@ -485,15 +507,13 @@ class AiPage(object):
                 restored = None
         if restored is None:
             self._toast(_('Could not restore the annotation'))
-        self._update_action_sensitivity()
 
-    def on_resend_last_clicked(self, button):
+    def on_resend_last_clicked(self, button=None):
         resend = getattr(self.sender, 'resend_last', None)
         if callable(resend):
             resend()
-        self._update_action_sensitivity()
 
-    def on_view_last_prompt_clicked(self, button):
+    def on_view_last_prompt_clicked(self, button=None):
         getter = getattr(self.sender, 'last_prompt', None)
         prompt = getter() if callable(getter) else None
         if not prompt:
@@ -574,7 +594,9 @@ class AiPage(object):
             self.view.set_active_view('agent')
 
     def on_send_all_clicked(self, button):
-        self.sender.send_annotations(self._all_entries())
+        entries = [entry for entry in self._all_entries()
+                   if not entry[1].get('sent')]
+        self.sender.send_annotations(entries)
 
     def on_new_session_clicked(self, button):
         '''新建会话标签（不打断已有会话）。'''

@@ -27,10 +27,12 @@ ListBox(.boxed-list)。列表不设 vexpand，只占内容自然高度，空白�
 
 批注列表与 Agent 终端（会话标签页：Adw.TabBar + 每个会话一个终端卡片）
 用 Git 页 Changes/Commits 同款 .round ToggleGroup 切档：内容单栈
-不同屏展现，一次只看一个，不再上下分栏。Send All 是批注档列表上方的
-整行图标+文字按钮（git 页 Commit 行同款），在档内随列表显隐——空列表
-与终端档都不会出现它。终端弹出独立窗口时经 detach/attach_agent_panel
-从栈里整体摘装（VTE 与 PTY 随 widget 搬移）。
+不同屏展现，一次只看一个，不再上下分栏。批注档内部再用同结构页
+「This Document / All Documents」同款全宽分段 ToggleGroup 切换
+Current（待发送批注）/ History（已发送批注）；Send All 是 Current 档
+列表上方的整行图标+文字按钮（git 页 Commit 行同款），在档内随列表显隐——
+空列表、History 档与终端档都不会出现它。终端弹出独立窗口时经
+detach/attach_agent_panel 从栈里整体摘装（VTE 与 PTY 随 widget 搬移）。
 """
 
 import gi
@@ -105,28 +107,21 @@ class AiPageView(Gtk.Box):
         self.content_stack = Gtk.Stack()
         self.content_stack.set_vexpand(True)
 
-        # 批注工具箱：撤销删除 / 重新发送上次批注 / 查看上次 prompt。
-        # 放在批注档顶部、列表之上且不随列表显隐——删除最后一条批注后
-        # 列表切到空态，撤销入口仍须可达。用 .linked 分段按钮组表达同组
-        # 次要操作（与结构页工具行同款 .sidebar-subview-tools 边距）。
-        self.actions_tools = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-        self.actions_tools.add_css_class('sidebar-subview-tools')
-        self.action_group = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-        self.action_group.add_css_class('linked')
-        self.action_group.set_hexpand(True)
-        self.undo_button = self._make_action_button(
-            'edit-undo-symbolic', _('Undo Delete'))
-        self.resend_button = self._make_action_button(
-            'mail-send-symbolic', _('Resend Last Sent'))
-        self.view_prompt_button = self._make_action_button(
-            'dialog-information-symbolic', _('View Last Prompt'))
-        for button in (self.undo_button, self.resend_button,
-                       self.view_prompt_button):
-            self.action_group.append(button)
-        self.actions_tools.append(self.action_group)
-        self.undo_button.set_sensitive(False)
-        self.resend_button.set_sensitive(False)
-        self.view_prompt_button.set_sensitive(False)
+        # 批注档内部的分段标签：Current（待发送）/ History（已发送历史）。
+        # 与结构页 To-Do 的 This Document / All Documents 同款全宽等宽
+        # Adw.ToggleGroup，占满绿色标示行；控制器监听 notify::active
+        # 过滤重建当前列表。
+        self.list_tabs_tools = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        self.list_tabs_tools.add_css_class('sidebar-subview-tools')
+        self.list_toggle = Adw.ToggleGroup()
+        self.list_toggle.set_hexpand(True)
+        self.list_toggle.set_homogeneous(True)
+        self.list_toggle.set_valign(Gtk.Align.CENTER)
+        self.list_toggle.add(Adw.Toggle(name='current', label=_('Current')))
+        self.list_toggle.add(Adw.Toggle(name='history', label=_('History')))
+        a11y.label_toggle_group(self.list_toggle)
+        self.list_toggle.set_active_name('current')
+        self.list_tabs_tools.append(self.list_toggle)
 
         # Send All：整行图标+文字按钮放批注档顶部（git 页 Commit 行同款
         # suggested-action；图标与批注行的「发送单条」一致）。放档内不放
@@ -183,27 +178,35 @@ class AiPageView(Gtk.Box):
                 break
             child = child.get_next_sibling()
         self.list_stack.add_named(self.empty_status, 'empty')
+
+        self.history_empty_status = Adw.StatusPage()
+        self.history_empty_status.set_icon_name('mail-send-symbolic')
+        self.history_empty_status.set_title(_('No History'))
+        self.history_empty_status.set_description(_(
+            'Sent annotations will appear here'))
+        self.history_empty_status.add_css_class('compact')
+        self.history_empty_status.add_css_class('sidebar-empty-state')
+        self.history_empty_status.set_vexpand(True)
+        child = self.history_empty_status.get_first_child()
+        while child is not None:
+            if isinstance(child, Gtk.ScrolledWindow):
+                child.set_propagate_natural_height(True)
+                break
+            child = child.get_next_sibling()
+        self.list_stack.add_named(self.history_empty_status, 'history_empty')
         self.list_stack.set_visible_child_name('empty')
 
         annotations_view = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         annotations_view.set_vexpand(True)
-        annotations_view.append(self.actions_tools)
+        annotations_view.append(self.list_tabs_tools)
         annotations_view.append(self.list_stack)
         self.content_stack.add_named(annotations_view, 'annotations')
         self.content_stack.add_named(self.terminal_panel, 'agent')
         self.append(self.content_stack)
 
-    def _make_action_button(self, icon_name, tooltip):
-        button = Gtk.Button(icon_name=icon_name)
-        button.set_hexpand(True)
-        button.set_tooltip_text(tooltip)
-        a11y.label_widget(button, tooltip)
-        return button
-
-    def set_action_sensitivity(self, can_undo, can_resend, can_view_prompt):
-        self.undo_button.set_sensitive(bool(can_undo))
-        self.resend_button.set_sensitive(bool(can_resend))
-        self.view_prompt_button.set_sensitive(bool(can_view_prompt))
+    def get_list_tab(self):
+        name = self.list_toggle.get_active_name()
+        return name if name in ('current', 'history') else 'current'
 
     # ---- 视图档位 / 内容栈 ----
 
@@ -226,7 +229,13 @@ class AiPageView(Gtk.Box):
         self.content_stack.add_named(self.terminal_panel, 'agent')
         self.set_active_view('agent')
 
-    def set_has_annotations(self, has_annotations):
-        # Send All 在 'list' 子页内：空列表切到空态子页时整行按钮随之
-        # 隐藏，无需置灰。
-        self.list_stack.set_visible_child_name('list' if has_annotations else 'empty')
+    def set_has_annotations(self, has_annotations, tab='current'):
+        # Send All 只属于 Current 档：空态子页或 History 档都隐藏。
+        self.send_all_button.set_visible(
+            bool(has_annotations) and tab == 'current')
+        if has_annotations:
+            self.list_stack.set_visible_child_name('list')
+        elif tab == 'history':
+            self.list_stack.set_visible_child_name('history_empty')
+        else:
+            self.list_stack.set_visible_child_name('empty')
