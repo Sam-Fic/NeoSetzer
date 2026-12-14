@@ -73,8 +73,10 @@ class _FakeBuffer:
 
 class _FakeDocument:
 
-    def __init__(self, text, cursor=None):
+    def __init__(self, text, cursor=None, literal=False):
         self.source_buffer = _FakeBuffer(text, cursor)
+        self._literal = literal
+        self.is_in_literal_context = lambda _iter: self._literal
 
     @contextlib.contextmanager
     def user_action_group(self):
@@ -111,9 +113,9 @@ _HANDLE_SMART_LIST_NEWLINE = _load_handle_smart_list_newline()
 
 class SmartListControllerBehaviorTest(unittest.TestCase):
 
-    def make_controller(self, text, cursor=None):
+    def make_controller(self, text, cursor=None, literal=False):
         controller = type('Controller', (), {})()
-        controller.document = _FakeDocument(text, cursor)
+        controller.document = _FakeDocument(text, cursor, literal=literal)
         return controller
 
     def test_continue_inserts_same_indentation_and_one_undo_action(self):
@@ -144,6 +146,17 @@ class SmartListControllerBehaviorTest(unittest.TestCase):
         buffer = controller.document.source_buffer
         self.assertEqual(buffer.text, 'Plain paragraph')
         self.assertEqual((buffer.begin_count, buffer.end_count, buffer.user_action_depth), (0, 0, 0))
+
+    def test_literal_context_disables_continuation_and_exit(self):
+        for line in ('    \\item First item', '    \\item '):
+            with self.subTest(line=line):
+                controller = self.make_controller(line, literal=True)
+
+                self.assertFalse(_HANDLE_SMART_LIST_NEWLINE(controller))
+
+                buffer = controller.document.source_buffer
+                self.assertEqual(buffer.text, line)
+                self.assertEqual((buffer.begin_count, buffer.end_count, buffer.user_action_depth), (0, 0, 0))
 
 
 if __name__ == '__main__':

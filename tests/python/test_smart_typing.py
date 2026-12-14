@@ -8,6 +8,7 @@ from setzer.document.smart_typing import (
     OPENING_QUOTES,
     get_smart_quote_insertion,
     is_auto_subscript_group,
+    is_cjk_character,
     is_escaped_position,
     is_subscript_group_char,
     should_open_subscript,
@@ -26,8 +27,19 @@ class SmartQuoteRuleTest(unittest.TestCase):
     def test_after_word_closes(self):
         self.assert_quote('d', CLOSING_QUOTES)
 
-    def test_after_chinese_word_closes(self):
-        self.assert_quote('说', CLOSING_QUOTES)
+    def test_after_chinese_word_opens_outside_quote_pair(self):
+        self.assert_quote('说', OPENING_QUOTES)
+
+    def test_after_chinese_word_closes_inside_quote_pair(self):
+        self.assert_quote('好', CLOSING_QUOTES, previous_text='``你好')
+
+    def test_chinese_quote_pair_can_span_lines(self):
+        self.assert_quote(
+            '界', CLOSING_QUOTES, previous_text='``你好\n世界')
+
+    def test_previous_closed_pair_opens_a_new_one(self):
+        self.assert_quote(
+            '说', OPENING_QUOTES, previous_text="他说``你好''，又说")
 
     def test_after_digit_closes(self):
         self.assert_quote('7', CLOSING_QUOTES)
@@ -36,6 +48,14 @@ class SmartQuoteRuleTest(unittest.TestCase):
         for char in '!?.,;:':
             with self.subTest(char=char):
                 self.assert_quote(char, CLOSING_QUOTES)
+
+    def test_after_fullwidth_closing_punctuation_closes(self):
+        for char in '。！？；，、）》】」』':
+            with self.subTest(char=char):
+                self.assert_quote(char, CLOSING_QUOTES)
+
+    def test_fullwidth_colon_still_opens_a_quote(self):
+        self.assert_quote('：', OPENING_QUOTES)
 
     def test_after_closing_delimiters_closes(self):
         for char in '}])$':
@@ -58,6 +78,20 @@ class SmartQuoteRuleTest(unittest.TestCase):
         for char in '([{<>\\&%#_~':
             with self.subTest(char=char):
                 self.assert_quote(char, OPENING_QUOTES)
+
+
+class CjkCharacterTest(unittest.TestCase):
+
+    def test_detects_cjk_scripts(self):
+        for char in '说中文あア한':
+            with self.subTest(char=char):
+                self.assertTrue(is_cjk_character(char))
+
+    def test_latin_digits_and_empty_are_not_cjk(self):
+        for char in 'Aa0_\'\'':
+            with self.subTest(char=char):
+                self.assertFalse(is_cjk_character(char))
+        self.assertFalse(is_cjk_character(''))
 
 
 class EscapedPositionTest(unittest.TestCase):

@@ -342,6 +342,25 @@ class SmartQuoteControllerTest(_ControllerBase):
         self.assertTrue(self.controller.handle_smart_quote())
         self.assertEqual(self.buffer.text, "Really?''")
 
+    def test_chinese_quotes_open_then_close(self):
+        self.controller = self.make_controller('他说', settings=QUOTING)
+        self.assertTrue(self.controller.handle_smart_quote())
+        self.assertEqual(self.buffer.text, '他说``')
+
+        self.controller = self.make_controller('他说``你好', settings=QUOTING)
+        self.assertTrue(self.controller.handle_smart_quote())
+        self.assertEqual(self.buffer.text, "他说``你好''")
+
+    def test_quote_pair_context_spans_paragraph_lines(self):
+        self.controller = self.make_controller('``你好\n世界', settings=QUOTING)
+        self.assertTrue(self.controller.handle_smart_quote())
+        self.assertEqual(self.buffer.text, "``你好\n世界''")
+
+    def test_blank_line_resets_quote_pair_context(self):
+        self.controller = self.make_controller('``你好\n\n世界', settings=QUOTING)
+        self.assertTrue(self.controller.handle_smart_quote())
+        self.assertEqual(self.buffer.text, '``你好\n\n世界``')
+
     def test_escaped_quote_keeps_the_literal_character(self):
         self.controller = self.make_controller('\\', settings=QUOTING)
 

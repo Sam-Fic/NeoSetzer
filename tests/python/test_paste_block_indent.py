@@ -23,10 +23,12 @@ idle 回调拿的是信号时刻的裸行号，连续粘贴 / 上方编辑后行
 现在用命名 mark 锚定插入起点，idle 里对块内各行链式校正。
 '''
 
+import ast
 import os
 import contextlib
 import sys
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
@@ -41,10 +43,39 @@ try:
     from gi.repository import GLib, GtkSource
 
     from setzer.document.document_viewgtk import DocumentView
+    from setzer.document.update_matching_blocks.begin_end_match import (
+        is_in_line_comment)
     from setzer.settings.document_settings import DocumentSettings
 except (ImportError, ValueError) as error:  # 缺 PyGObject / GTK typelib
     GLib = GtkSource = DocumentView = DocumentSettings = None
+    is_in_line_comment = None
     _IMPORT_ERROR = error
+
+
+def _load_function(source_rel, class_name, method_name, namespace):
+    source_path = Path(REPO) / source_rel
+    tree = ast.parse(source_path.read_text(encoding='utf-8'))
+    class_node = next(
+        node for node in tree.body if isinstance(node, ast.ClassDef)
+        and node.name == class_name)
+    function = next(
+        node for node in class_node.body if isinstance(node, ast.FunctionDef)
+        and node.name == method_name)
+    module = ast.Module(body=[function], type_ignores=[])
+    exec(compile(module, str(source_path), 'exec'), namespace)
+    return namespace[method_name]
+
+
+if is_in_line_comment is not None:
+    _IS_IN_LITERAL_CONTEXT = _load_function(
+        'setzer/document/document.py', 'Document',
+        'is_in_literal_context',
+        {'is_in_line_comment': is_in_line_comment})
+    _HAS_SYNTAX_CLASS = _load_function(
+        'setzer/document/document_controller.py', 'DocumentController',
+        '_has_syntax_class', {})
+else:
+    _IS_IN_LITERAL_CONTEXT = _HAS_SYNTAX_CLASS = None
 
 
 SETTINGS_VALUES = {
@@ -223,6 +254,133 @@ class _PasteBlockIndentTest(unittest.TestCase):
 
         self.assertEqual([_line_ws(self.buffer, line) for line in range(1, 4)],
                          [0, 1, 0])
+
+    def test_insert_in_literal_context_schedules_nothing(self):
+        r'''verbatim / 注释内按回车或粘贴：不再按环境层级重排缩进。'''
+        self.view.document.is_in_literal_context = lambda _iter: True
+        _paste(self.view, self.buffer, 1, '\\begin{a}\nbody\n\\end{a}\n')
+        _run_pending_idles()
+
+        self.assertEqual(self.view._indent_anchor_seq, 0)
+        self.assertEqual([_line_ws(self.buffer, line) for line in range(1, 4)],
+                         [0, 0, 0])
+
+
+def _make_latex_buffer(text=''):
+    manager = GtkSource.LanguageManager.get_default()
+    specs = os.path.join(REPO, 'data', 'resources', 'language-specs')
+    search_path = list(manager.get_search_path())
+    if specs not in search_path:
+        manager.set_search_path([specs] + search_path)
+    language = manager.get_language('latex')
+    if language is None:
+        raise unittest.SkipTest('latex language spec unavailable')
+    buffer = GtkSource.Buffer()
+    buffer.set_language(language)
+    buffer.set_highlight_syntax(True)
+    buffer.set_text(text)
+    buffer.ensure_highlight(buffer.get_start_iter(), buffer.get_end_iter())
+    return buffer
+
+
+class _GrammarDocument:
+    '''复用真实 Document.is_in_literal_context + 控制器语法查询。'''
+
+    def __init__(self, buffer):
+        self.settings = None
+        self._suppress_auto_indent = False
+        self._loading_from_disk = False
+        self._is_shutdown = False
+        self.source_buffer = buffer
+        self.is_latex_document = lambda: True
+        self.get_line = lambda line: _line_text(buffer, line)
+        self.user_action_group = lambda: _buffer_group(buffer)
+        controller = SimpleNamespace(document=self)
+        self.has_syntax_class = lambda text_iter, syntax_class: (
+            _HAS_SYNTAX_CLASS(controller, text_iter, syntax_class))
+        self.is_in_literal_context = lambda text_iter: (
+            _IS_IN_LITERAL_CONTEXT(self, text_iter))
+
+
+@unittest.skipIf(GLib is None, f'无法导入 PyGObject/GTK：{_IMPORT_ERROR}')
+class _LiteralEnvironmentIndentTest(unittest.TestCase):
+
+    def setUp(self):
+        patcher = mock.patch.object(
+            DocumentSettings, 'get_effective_value',
+            side_effect=_fake_effective_value)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _make_view(self, buffer):
+        view = _FakeView(buffer)
+        view.document = _GrammarDocument(buffer)
+        return view
+
+    def test_pasting_code_inside_verbatim_is_not_reindented(self):
+        buffer = _make_latex_buffer('\\begin{verbatim}\ncode\n\\end{verbatim}\n')
+        view = self._make_view(buffer)
+        _paste(view, buffer, 1, '\\begin{a}\nbody\n\\end{a}\n')
+        _run_pending_idles()
+
+        self.assertEqual(view._indent_anchor_seq, 0)
+        self.assertEqual(
+            [_line_ws(buffer, line) for line in range(1, 5)],
+            [0, 0, 0, 0])
+
+    def test_pasted_verbatim_block_keeps_inner_lines_verbatim(self):
+        buffer = _make_latex_buffer('top\n')
+        view = self._make_view(buffer)
+        _paste(
+            view, buffer, 1,
+            '\\begin{verbatim}\n\\begin{a}\nbody\n\\end{a}\n'
+            '\\end{verbatim}\n')
+        _run_pending_idles()
+
+        self.assertEqual(
+            [_line_ws(buffer, line) for line in range(1, 7)],
+            [0, 0, 0, 0, 0, 0])
+
+    def test_pasted_verbatim_block_with_blank_line_keeps_verbatim(self):
+        buffer = _make_latex_buffer('top\n')
+        view = self._make_view(buffer)
+        _paste(
+            view, buffer, 1,
+            '\\begin{verbatim}\n\n\\begin{a}\n\\end{verbatim}\n')
+        _run_pending_idles()
+
+        # 空行后的 \begin{a} 仍属于 verbatim，不被加缩进
+        self.assertEqual(
+            [_line_ws(buffer, line) for line in range(1, 6)],
+            [0, 0, 0, 0, 0])
+
+    def test_enter_inside_verbatim_does_not_indent_next_line(self):
+        buffer = _make_latex_buffer(
+            '\\begin{verbatim}\ncode\n\\end{verbatim}\n')
+        view = self._make_view(buffer)
+        _paste(view, buffer, 1, '\n', at_line_end=True)
+        _run_pending_idles()
+
+        self.assertEqual(view._indent_anchor_seq, 0)
+        self.assertEqual(
+            [_line_ws(buffer, line) for line in range(1, 4)],
+            [0, 0, 0])
+
+    def test_literal_context_also_covers_lstlisting_and_comments(self):
+        buffer = _make_latex_buffer(
+            '\\begin{lstlisting}\n\\item example\n\\end{lstlisting}\n'
+            '% \\begin{a}\nreal\n')
+        document = _GrammarDocument(buffer)
+        for line in (1, 2):
+            _, line_start = buffer.get_iter_at_line(line)
+            line_start.forward_to_line_end()
+            self.assertTrue(document.is_in_literal_context(line_start))
+        _, comment_end = buffer.get_iter_at_line(3)
+        comment_end.forward_to_line_end()
+        self.assertTrue(document.is_in_literal_context(comment_end))
+        _, normal_end = buffer.get_iter_at_line(4)
+        normal_end.forward_to_line_end()
+        self.assertFalse(document.is_in_literal_context(normal_end))
 
 
 if __name__ == '__main__':

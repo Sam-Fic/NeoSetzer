@@ -32,13 +32,30 @@ CLOSING_QUOTES = "''"
 
 # 光标前是这些标点时，紧随的 " 属于一段引号的收尾（``Really?''、``word.''）。
 # 右括号/右花括号/数学定界符同样常见（``\emph{word}''、``$x$''），空白与
-# 左括号不在此列，它们后面的 " 开启一段引号。
-_CLOSING_QUOTE_CONTEXT = '!?.,;:\'"}])$'
+# 左括号不在此列，它们后面的 " 开启一段引号。全角句读同样收尾，但全角冒号
+# 常用于「说：“…”」的开引语境，不能列在这里。
+_CLOSING_QUOTE_CONTEXT = '!?.,;:\'"}])$。！？；，、）》】」』…'
 
 _SCRIPT_MARKERS = '_^'
 
 # 自动加括号的组：``_``/``^`` + ``{`` + 纯字母数字直到光标。
 _AUTO_SUBSCRIPT_GROUP_REGEX = re.compile(r'[_^]\{[A-Za-z0-9]*\Z')
+
+# CJK 文字在 Unicode 里同样满足 isalnum()，但中文/日文词后紧跟引号通常是
+# 开启而不是收尾（他说"你好"），方向要结合引号对是否已经打开来判断。
+_CJK_RANGES = (
+    (0x2E80, 0x2EFF),    # CJK radicals supplement
+    (0x2F00, 0x2FDF),    # Kangxi radicals
+    (0x3040, 0x309F),    # Hiragana
+    (0x30A0, 0x30FF),    # Katakana
+    (0x3100, 0x312F),    # Bopomofo
+    (0x3400, 0x4DBF),    # CJK unified ideographs extension A
+    (0x4E00, 0x9FFF),    # CJK unified ideographs
+    (0xAC00, 0xD7AF),    # Hangul syllables
+    (0xF900, 0xFAFF),    # CJK compatibility ideographs
+    (0x20000, 0x2EBEF),  # CJK extensions B-F
+    (0x2F800, 0x2FA1F),  # CJK compatibility ideographs supplement
+)
 
 
 def _has_odd_trailing_backslashes(text: str) -> bool:
@@ -69,20 +86,56 @@ def is_escaped_position(text: str) -> bool:
     return _has_odd_trailing_backslashes(text)
 
 
+def is_cjk_character(char: str) -> bool:
+    r'''Whether ``char`` is a CJK letter/kana/Hangul ideograph or syllable.'''
+
+    if not char:
+        return False
+    code_point = ord(char)
+    return any(start <= code_point <= end
+               for start, end in _CJK_RANGES)
+
+
+def _has_unclosed_quote_pair(text: str) -> bool:
+    r'''Whether ``text`` leaves an opening LaTeX quote pair unclosed.'''
+
+    depth = 0
+    index = 0
+    length = len(text)
+    while index < length:
+        if text.startswith(OPENING_QUOTES, index):
+            if not _has_odd_trailing_backslashes(text[:index]):
+                depth += 1
+            index += len(OPENING_QUOTES)
+        elif text.startswith(CLOSING_QUOTES, index):
+            if not _has_odd_trailing_backslashes(text[:index]) and depth:
+                depth -= 1
+            index += len(CLOSING_QUOTES)
+        else:
+            index += 1
+    return bool(depth)
+
+
 def get_smart_quote_insertion(previous_char: str,
                               previous_text: str = '') -> str:
     r'''Return the LaTeX quotation marks that replace a typed ``"``.
 
     ``previous_char`` is the single character before the cursor, or ``''`` at
-    the document start. ``previous_text`` may carry a longer look-behind so an
-    immediately preceding opening quote closes into an empty pair instead of
-    opening a second one.
+    the document start. ``previous_text`` carries the look-behind (the
+    paragraph before the cursor) so an immediately preceding opening quote
+    closes into an empty pair, and so CJK text can decide direction from
+    whether it is already inside a quote pair: 他说"你好" opens after 说 and
+    closes after 好.
     '''
 
     if previous_text.endswith(OPENING_QUOTES):
         return CLOSING_QUOTES
-    if previous_char and (previous_char.isalnum()
-                          or previous_char in _CLOSING_QUOTE_CONTEXT):
+    if previous_char and previous_char in _CLOSING_QUOTE_CONTEXT:
+        return CLOSING_QUOTES
+    if previous_char and previous_char.isalnum():
+        if (is_cjk_character(previous_char)
+                and not _has_unclosed_quote_pair(previous_text)):
+            return OPENING_QUOTES
         return CLOSING_QUOTES
     return OPENING_QUOTES
 

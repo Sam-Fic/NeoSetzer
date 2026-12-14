@@ -904,6 +904,9 @@ class DocumentController(object):
         buffer = self.document.source_buffer
         insert_iter = buffer.get_iter_at_mark(buffer.get_insert())
         line_text = self.document.get_line(insert_iter.get_line())
+        is_literal = getattr(self.document, 'is_in_literal_context', None)
+        if callable(is_literal) and is_literal(insert_iter):
+            return False
         action = get_smart_list_newline_action(
             line_text, insert_iter.get_line_offset())
         if action is None:
@@ -956,15 +959,28 @@ class DocumentController(object):
         # 这些位置保留字面 "（拼写检查用同一判据，见 spellchecking.py）。
         if self._has_syntax_class(insert_iter, 'no-spell-check'):
             return False
-        line_start_result = buffer.get_iter_at_line(insert_iter.get_line())
-        line_start = line_start_result[1]
-        before_cursor = buffer.get_text(line_start, insert_iter, False)
+        # 引号方向需要看当前段落（而不是只看前两个字符）：中文词后紧跟的
+        # " 是开引还是闭引，取决于同一个引号对是否已经打开；引号跨行时
+        # 也要从段首累计配对。空行视作段落边界。
+        start_line = insert_iter.get_line()
+        while start_line > 0:
+            found, previous_start = buffer.get_iter_at_line(start_line - 1)
+            if not found:
+                break
+            previous_end = previous_start.copy()
+            if not previous_end.ends_line():
+                previous_end.forward_to_line_end()
+            if not buffer.get_text(previous_start, previous_end, False).strip():
+                break
+            start_line -= 1
+        block_start = buffer.get_iter_at_line(start_line)[1]
+        before_cursor = buffer.get_text(block_start, insert_iter, False)
         # \" 是分音符命令，不能被换成反引号；前缀末尾反斜杠为奇数即说明
         # 这个 " 是转义序列的一部分。
         if is_escaped_position(before_cursor):
             return False
         insertion = get_smart_quote_insertion(
-            before_cursor[-1:], before_cursor[-2:])
+            before_cursor[-1:], before_cursor)
         with self.document.user_action_group():
             buffer.insert_at_cursor(insertion)
         return True

@@ -22,6 +22,29 @@ gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw, GLib
 from setzer.helpers.split_widths import EDITOR_MIN_WIDTH
 from setzer.settings.document_settings import DocumentSettings
+from setzer.document.update_matching_blocks.begin_end_match import is_in_line_comment
+
+
+def _iter_is_literal(document, text_iter, line_text=None):
+    '''text_iter 是否位于 % 注释或 verbatim / lstlisting 等字面环境。'''
+    is_literal = getattr(document, 'is_in_literal_context', None)
+    if callable(is_literal):
+        return is_literal(text_iter)
+    if line_text is None:
+        line_text = document.get_line(text_iter.get_line())
+    return is_in_line_comment(line_text, text_iter.get_line_offset())
+
+
+def _line_is_literal(document, buffer, line_number):
+    '''整行是否属于字面环境（探测行首第一个非空白字符处）。'''
+    found, line_start = buffer.get_iter_at_line(line_number)
+    if not found:
+        return False
+    line_text = document.get_line(line_number)
+    stripped_len = len(line_text) - len(line_text.lstrip())
+    probe = line_start.copy()
+    probe.forward_chars(min(stripped_len + 1, len(line_text)))
+    return _iter_is_literal(document, probe, line_text)
 
 
 class _EditorBoxLayout(Gtk.BoxLayout):
@@ -226,6 +249,8 @@ class DocumentView(Gtk.Box):
             return
         if not self.document.is_latex_document():
             return
+        if _iter_is_literal(self.document, location_iter):
+            return
 
         # idle 回调跑的是信号之后的时刻，裸行号会被连续粘贴或上方编辑顶偏；
         # 用唯一命名 mark 锚定插入起点，回调里再取实际行号。
@@ -260,6 +285,10 @@ class DocumentView(Gtk.Box):
 
         prev_line = line_number - 1
         if prev_line < 0:
+            return
+        # verbatim / lstlisting 等字面环境内的示例代码逐字保留：
+        # 即使粘贴块自身含 \begin{...}，也不按环境层级改缩进。
+        if _line_is_literal(document, self.source_buffer, line_number):
             return
 
         prev_text = document.get_line(prev_line)
