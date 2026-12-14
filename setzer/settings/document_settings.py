@@ -118,12 +118,20 @@ class DocumentSettings():
         bookmark_lines = document_data.get('bookmarks', [])
         if bookmark_lines:
             document.bookmarks.load_bookmarks_from_data(bookmark_lines)
+        DocumentSettings._restore_ai_annotations(document, document_data)
         # restore recent symbols
         document.recent_symbols = list(document_data.get('recent_symbols', []))
         # Typst 的 Web 预览没有 Poppler/滚动偏移，页码由页面自己维护：
         # 在这里把上次页码交给预览对象（工具链未挂接时先寄存到 document）。
         if document.is_typst_document():
             DocumentSettings._restore_typst_preview_page(document, document_data)
+
+    @staticmethod
+    def _restore_ai_annotations(document, document_data):
+        annotations = getattr(document, 'ai_annotations', None)
+        loader = getattr(annotations, 'load_from_data', None)
+        if callable(loader):
+            loader(document_data.get('ai_annotations', []))
 
     @staticmethod
     def _restore_typst_preview_page(document, document_data):
@@ -470,6 +478,7 @@ class DocumentSettings():
         bookmark_lines = document_data.get('bookmarks', [])
         if bookmark_lines:
             document.bookmarks.load_bookmarks_from_data(bookmark_lines)
+        DocumentSettings._restore_ai_annotations(document, document_data)
 
         # 恢复文档结构折叠状态：list → set。放在 save_date 检查之前，
         # 确保即便后续因文件修改等提前 return，折叠状态也已恢复。
@@ -508,6 +517,15 @@ class DocumentSettings():
         # 保存书签 (所有文档类型)
         document_data['bookmarks'] = document.bookmarks.get_data_for_persistence()
         document_data['recent_symbols'] = list(getattr(document, 'recent_symbols', []))
+        annotations = getattr(document, 'ai_annotations', None)
+        get_annotations_data = getattr(annotations, 'get_data_for_persistence', None)
+        if callable(get_annotations_data):
+            try:
+                annotation_data = get_annotations_data()
+            except Exception:
+                annotation_data = []
+            if annotation_data:
+                document_data['ai_annotations'] = annotation_data
 
         # 非 LaTeX 文档只保存书签、最近符号与 Typst 预览页码
         if not document.is_latex_document():

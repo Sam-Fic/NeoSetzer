@@ -1551,6 +1551,24 @@ class Workspace(Observable):
                 GLib.source_remove(refresh_id)
             except (TypeError, ValueError):
                 pass
+        # 恢复的持久化批注可能带回更大的可见编号：单调编号计数器
+        # 必须越过已有编号，后续新增批注才不会撞号。
+        annotations = getattr(document, 'ai_annotations', None)
+        getter = getattr(annotations, 'get_all', None)
+        if callable(getter):
+            for annotation in getter():
+                if not isinstance(annotation, dict):
+                    continue
+                number = annotation.get('number')
+                if isinstance(number, int) and number >= self._next_annotation_number:
+                    self._next_annotation_number = number + 1
+        # 批注变更即落盘，避免直接退出应用时丢失未关闭文档的批注。
+        save_state = getattr(DocumentSettings, 'save_document_state', None)
+        if callable(save_state):
+            try:
+                save_state(document)
+            except Exception:
+                pass
         self.add_change_code('ai_annotations_changed', document)
 
     def _schedule_ai_annotation_refresh(self, document):

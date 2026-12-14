@@ -272,6 +272,111 @@ class AiAnnotationsTest(unittest.TestCase):
         self.assertGreaterEqual(width, 20)
         self.assertEqual(label.get_size_request()[1], 20)
 
+    def test_mark_sent_sets_visible_waiting_state(self):
+        self.select(1, 0, 1, 3)
+        annotation = self.model.add_from_selection('make clear', 'Explain')
+        self.events.clear()
+        self.model.mark_sent(annotation['id'])
+        self.assertTrue(annotation['sent'])
+        self.assertEqual(self.events, ['changed'])
+        with patch('builtins._', lambda text: text, create=True):
+            tooltip = self.model.get_tooltip_text(annotation)
+        self.assertIn('Sent', tooltip)
+        self.assertIn('waiting for the agent', tooltip)
+        # 重复标记同一状态不重复发通知
+        self.model.mark_sent(annotation['id'])
+        self.assertEqual(self.events, ['changed'])
+
+    def test_snapshot_restore_preserves_state_and_renumbers_anchor(self):
+        self.model.set_number_allocator(lambda: 7)
+        self.select(1, 0, 1, 3)  # "two"
+        annotation = self.model.add_from_selection('keep', 'Improve writing')
+        self.model.mark_sent(annotation['id'])
+        snapshot = self.model.snapshot_for_undo(annotation['id'])
+        self.assertIsNotNone(snapshot)
+        self.model.remove(annotation['id'])
+        self.assertEqual(self.model.get_all(), [])
+        # 删除后在原位置上方插入一行：偏移失效，但文本仍唯一可重新定位。
+        self.buffer.insert(self.buffer.get_start_iter(), 'inserted\n')
+        restored = self.model.restore(snapshot)
+        self.assertIsNotNone(restored)
+        self.assertEqual(restored['number'], 7)
+        self.assertEqual(restored['comment'], 'keep')
+        self.assertEqual(restored['preset'], 'Improve writing')
+        self.assertTrue(restored['sent'])
+        self.assertEqual(self.model.get_line_range(restored), (3, 3))
+        self.assertEqual(self.model.get_text(restored), 'two')
+
+    def test_snapshot_missing_or_invalid_returns_none(self):
+        self.assertIsNone(self.model.snapshot_for_undo(999))
+        self.select(1, 0, 1, 3)
+        annotation = self.model.add_from_selection()
+        self.model.remove(annotation['id'])
+        self.assertIsNone(self.model.snapshot_for_undo(annotation['id']))
+
+    def test_persistence_roundtrip_restores_annotations(self):
+        self.model.set_number_allocator(lambda: 5)
+        self.select(1, 0, 2, 5)
+        annotation = self.model.add_from_selection('note', 'Explain')
+        self.model.mark_sent(annotation['id'])
+        data = self.model.get_data_for_persistence()
+        self.assertEqual(len(data), 1)
+        entry = data[0]
+        self.assertEqual(entry['number'], 5)
+        self.assertEqual(entry['text'], 'two\nthree')
+        self.assertEqual(entry['comment'], 'note')
+        self.assertEqual(entry['preset'], 'Explain')
+        self.assertTrue(entry['sent'])
+
+        new_buffer = GtkSource.Buffer()
+        new_buffer.set_text(self.buffer.get_text(
+            self.buffer.get_start_iter(), self.buffer.get_end_iter(), True))
+        other = AiAnnotations(FakeDocument(new_buffer))
+        self.addCleanup(other.shutdown)
+        other.load_from_data(data)
+        restored = other.get_all()
+        self.assertEqual(len(restored), 1)
+        self.assertEqual(restored[0]['number'], 5)
+        self.assertEqual(restored[0]['comment'], 'note')
+        self.assertEqual(restored[0]['preset'], 'Explain')
+        self.assertTrue(restored[0]['sent'])
+        self.assertEqual(other.get_line_range(restored[0]), (2, 3))
+        self.assertEqual(other.get_text(restored[0]), 'two\nthree')
+
+    def test_persistence_waits_for_lazy_content_before_restore(self):
+        new_buffer = GtkSource.Buffer()
+        other_document = FakeDocument(new_buffer)
+        other = AiAnnotations(other_document)
+        self.addCleanup(other.shutdown)
+        other_document._content_pending = True
+        data = [{
+            'number': 4, 'comment': 'later', 'preset': None, 'focus': None,
+            'pdf_anchor': None, 'text': 'alpha', 'start_offset': 0,
+            'end_offset': 5, 'sent': False,
+        }]
+        other.load_from_data(data)
+        self.assertTrue(other.has_pending_restore())
+        self.assertEqual(other.get_all(), [])
+        # 编辑区尚未加载时保存，必须保留待恢复数据而不是写空列表。
+        self.assertEqual(other.get_data_for_persistence()[0]['text'], 'alpha')
+        new_buffer.set_text('alpha\nbeta\n')
+        other.apply_pending_restore()
+        self.assertFalse(other.has_pending_restore())
+        restored = other.get_all()
+        self.assertEqual(len(restored), 1)
+        self.assertEqual(restored[0]['comment'], 'later')
+        self.assertEqual(other.get_line_range(restored[0]), (1, 1))
+
+    def test_restore_rejects_stale_nonunique_text(self):
+        snapshot = {
+            'start_offset': 1, 'end_offset': 4, 'text': 'two',
+            'comment': '', 'preset': None, 'focus': None, 'pdf_anchor': None,
+            'number': 2, 'sent': False,
+        }
+        self.buffer.set_text('two\ntwo\n')
+        self.assertIsNone(self.model.restore(snapshot))
+        self.assertEqual(self.model.get_all(), [])
+
     def test_shutdown_clears_everything(self):
         self.select(0, 0, 0, 3)
         self.model.add_from_selection()

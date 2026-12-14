@@ -21,8 +21,9 @@
 （start 左重力 / end 右重力），编辑时自动跟随；高亮用匿名 TextTag
 （半透明琥珀色背景），随缓冲区编辑自动伸缩。
 
-仅内存态：文档关闭即清除，不做磁盘持久化（本期边界）。选区被删空
-（start == end）或 mark 失效（如外部重载整段替换文本）时自动移除批注。
+批注随文档状态持久化（DocumentSettings），重启后按内容锚点重锚恢复；
+选区被删空（start == end）或 mark 失效（如外部重载整段替换文本）时
+自动移除批注。
 """
 
 import gi
@@ -61,6 +62,9 @@ class AiAnnotations(Observable):
         self._next_number = 1
         self._number_allocator = None
         self._sweep_idle_id = None
+        # 懒加载文档内容就绪前收到的持久化批注数据，暂存待 _load_file_content
+        # 载入内容后按内容重锚应用。
+        self._pending_restore = None
 
         rgba = self._highlight_rgba()
         # 匿名 tag：避免与 tag table 中既有命名 tag 冲突。
@@ -113,6 +117,7 @@ class AiAnnotations(Observable):
             self._detach(annotation)
         self._annotations.clear()
         self._number_allocator = None
+        self._pending_restore = None
 
     # ---- 查询 ----
 
@@ -150,6 +155,8 @@ class AiAnnotations(Observable):
             if part)
         if request:
             parts.append(request[:300])
+        if annotation.get('sent'):
+            parts.append(_('Sent — waiting for the agent'))
         snippet = ' '.join(self.get_text(annotation).split())
         if snippet:
             parts.append(snippet if len(snippet) <= 240
@@ -221,6 +228,7 @@ class AiAnnotations(Observable):
             'snippet': snippet,
             'focus': focus,
             'pdf_anchor': dict(pdf_anchor) if pdf_anchor is not None else None,
+            'sent': False,
         }
         self._next_id += 1
         self._annotations.append(annotation)
@@ -245,6 +253,65 @@ class AiAnnotations(Observable):
         self._annotations.remove(annotation)
         self._notify_annotations_changed()
 
+    def mark_sent(self, annotation_id, sent=True):
+        annotation = self.get_by_id(annotation_id)
+        if annotation is None:
+            return
+        if bool(annotation.get('sent')) == bool(sent):
+            return
+        annotation['sent'] = bool(sent)
+        self._notify_annotations_changed()
+
+    def snapshot_for_undo(self, annotation_id):
+        """删除前快照（offset + 正文 + 元数据），供撤销删除原样恢复。"""
+        annotation = self.get_by_id(annotation_id)
+        if annotation is None:
+            return None
+        iters = self.get_iters(annotation)
+        if iters is None or iters[0].equal(iters[1]):
+            return None
+        start, end = iters
+        return {
+            'start_offset': start.get_offset(),
+            'end_offset': end.get_offset(),
+            'text': self.source_buffer.get_text(start, end, False),
+            'comment': annotation.get('comment', ''),
+            'preset': annotation.get('preset'),
+            'focus': (dict(annotation['focus'])
+                      if isinstance(annotation.get('focus'), dict) else None),
+            'pdf_anchor': (dict(annotation['pdf_anchor'])
+                           if isinstance(annotation.get('pdf_anchor'), dict)
+                           else None),
+            'number': annotation.get('number'),
+            'sent': bool(annotation.get('sent', False)),
+        }
+
+    def restore(self, snapshot):
+        """撤销删除：按快照恢复批注；正文已变化不再匹配时返回 None。"""
+        if not isinstance(snapshot, dict):
+            return None
+        text = snapshot.get('text')
+        if not isinstance(text, str) or not text:
+            return None
+        offsets = self._resolve_offsets(
+            snapshot.get('start_offset'), snapshot.get('end_offset'), text)
+        if offsets is None:
+            return None
+        number = snapshot.get('number')
+        if not isinstance(number, int) or number < 1:
+            number = None
+        if number is not None and any(
+                self.get_number(item) == number for item in self._annotations):
+            number = None
+        return self._insert_restored(
+            offsets[0], offsets[1], text,
+            comment=snapshot.get('comment', ''),
+            preset=snapshot.get('preset'),
+            focus=snapshot.get('focus'),
+            pdf_anchor=snapshot.get('pdf_anchor'),
+            number=number,
+            sent=bool(snapshot.get('sent', False)))
+
     def update(self, annotation_id, comment=None, preset=_UNSET):
         annotation = self.get_by_id(annotation_id)
         if annotation is None:
@@ -261,7 +328,146 @@ class AiAnnotations(Observable):
         self._annotations.clear()
         self._notify_annotations_changed()
 
+    # ---- 持久化 ----
+
+    def get_data_for_persistence(self):
+        """JSON 安全的批注快照列表；懒加载尚未应用时原样返回暂存数据。"""
+        if self._pending_restore is not None:
+            return [dict(entry) for entry in self._pending_restore
+                    if isinstance(entry, dict)]
+        data = []
+        for annotation in self._annotations:
+            iters = self.get_iters(annotation)
+            if iters is None or iters[0].equal(iters[1]):
+                continue
+            start, end = iters
+            text = self.source_buffer.get_text(start, end, False)
+            if not text:
+                continue
+            data.append({
+                'number': self.get_number(annotation),
+                'comment': annotation.get('comment', ''),
+                'preset': annotation.get('preset'),
+                'focus': (dict(annotation['focus'])
+                          if isinstance(annotation.get('focus'), dict) else None),
+                'pdf_anchor': (dict(annotation['pdf_anchor'])
+                               if isinstance(annotation.get('pdf_anchor'), dict)
+                               else None),
+                'text': text,
+                'start_offset': start.get_offset(),
+                'end_offset': end.get_offset(),
+                'sent': bool(annotation.get('sent', False)),
+            })
+        return data
+
+    def load_from_data(self, annotation_data):
+        """恢复持久化的批注；内容懒加载未就绪时先暂存。"""
+        if not isinstance(annotation_data, list) or not annotation_data:
+            return
+        if getattr(self.document, '_content_pending', False):
+            self._pending_restore = list(annotation_data)
+            return
+        self._apply_persisted(annotation_data)
+
+    def has_pending_restore(self):
+        return self._pending_restore is not None
+
+    def apply_pending_restore(self):
+        if self._pending_restore is None:
+            return
+        pending = self._pending_restore
+        self._pending_restore = None
+        self._apply_persisted(pending)
+
+    def _apply_persisted(self, annotation_data):
+        restored = False
+        for entry in annotation_data:
+            if not isinstance(entry, dict):
+                continue
+            text = entry.get('text')
+            if not isinstance(text, str) or not text:
+                continue
+            offsets = self._resolve_offsets(
+                entry.get('start_offset'), entry.get('end_offset'), text)
+            if offsets is None:
+                continue
+            number = entry.get('number')
+            if not isinstance(number, int) or number < 1:
+                number = None
+            self._insert_restored(
+                offsets[0], offsets[1], text,
+                comment=entry.get('comment', ''),
+                preset=entry.get('preset'),
+                focus=entry.get('focus'),
+                pdf_anchor=entry.get('pdf_anchor'),
+                number=number,
+                sent=bool(entry.get('sent', False)),
+                notify=False)
+            restored = True
+        if restored:
+            self._notify_annotations_changed()
+
     # ---- 内部 ----
+
+    def _resolve_offsets(self, start_offset, end_offset, text):
+        """定位持久化/撤销文本：先按原 offset 校验，再唯一内容匹配。"""
+        if not isinstance(text, str) or not text:
+            return None
+        buffer = self.source_buffer
+        buffer_end = buffer.get_end_iter().get_offset()
+        if (isinstance(start_offset, int) and isinstance(end_offset, int)
+                and 0 <= start_offset < end_offset <= buffer_end):
+            start = buffer.get_iter_at_offset(start_offset)
+            end = buffer.get_iter_at_offset(end_offset)
+            if buffer.get_text(start, end, False) == text:
+                return (start_offset, end_offset)
+        full_text = buffer.get_text(
+            buffer.get_start_iter(), buffer.get_end_iter(), False)
+        index = full_text.find(text)
+        if index < 0:
+            return None
+        if full_text.find(text, index + 1) >= 0:
+            return None
+        return (index, index + len(text))
+
+    def _insert_restored(self, start_offset, end_offset, text, comment, preset,
+                         focus, pdf_anchor, number, sent, notify=True):
+        buffer = self.source_buffer
+        start = buffer.get_iter_at_offset(start_offset)
+        end = buffer.get_iter_at_offset(end_offset)
+        start_mark = buffer.create_mark(None, start, True)
+        end_mark = buffer.create_mark(None, end, False)
+        buffer.apply_tag(self._tag, start, end)
+        if number is None:
+            number = (self._number_allocator() if self._number_allocator is not None
+                      else self._next_number)
+        self._next_number = max(self._next_number, number + 1)
+        annotation = {
+            'id': self._next_id,
+            'number': number,
+            'start_mark': start_mark,
+            'end_mark': end_mark,
+            'comment': comment if isinstance(comment, str) else '',
+            'preset': preset,
+            'snippet': text,
+            'focus': dict(focus) if isinstance(focus, dict) else None,
+            'pdf_anchor': (self._normalize_pdf_anchor(pdf_anchor)
+                           if isinstance(pdf_anchor, dict) else None),
+            'sent': bool(sent),
+        }
+        self._next_id += 1
+        self._annotations.append(annotation)
+        if notify:
+            self._notify_annotations_changed()
+        return annotation
+
+    @staticmethod
+    def _normalize_pdf_anchor(pdf_anchor):
+        anchor = dict(pdf_anchor)
+        rect = anchor.get('rect')
+        if isinstance(rect, list):
+            anchor['rect'] = tuple(rect)
+        return anchor
 
     def _detach(self, annotation):
         '''移除高亮与 marks（不动列表，调用方负责）。'''
