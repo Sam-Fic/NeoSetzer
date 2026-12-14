@@ -642,7 +642,9 @@ class PageBuildSystem(object):
 
     def on_reset_clicked(self, button):
         dialog = Adw.AlertDialog(
-            heading=_('Reset to Defaults?'))
+            heading=_('Reset Build Settings?'),
+            body=_('This restores global build defaults. Project-specific build '
+                   'profiles and their overrides are not changed.'))
         dialog.add_response('cancel', _('Cancel'))
         dialog.add_response('reset', _('Reset'))
         dialog.set_response_appearance('reset', Adw.ResponseAppearance.DESTRUCTIVE)
@@ -655,6 +657,8 @@ class PageBuildSystem(object):
         if response_id == 'reset':
             defaults = self.settings.defaults['preferences']
             self.view.option_cleanup_build_files.set_active(defaults['cleanup_build_files'])
+            self.view.option_enable_synctex.set_active(defaults['enable_synctex'])
+            self._reset_latex_interpreter(defaults['latex_interpreter'])
             self.view.option_autoshow_build_log.set_selected(
                 self.autoshow_values.index(defaults['autoshow_build_log']))
             self.view.option_system_commands.set_selected(
@@ -685,6 +689,30 @@ class PageBuildSystem(object):
             self.refresh_typst_tool_states()
             # set_text 触发 changed 回调 → 自动写回设置
             self.view.option_texmf_home.set_text(defaults['texmf_home'])
+            # 重置只改控件与存储值；PhiTeX live 接管会强制 auto_build /
+            # cleanup 的显示值，必须重跑一次状态同步，否则会出现「显示值、
+            # 存储值、实际构建策略」三者不一致。探测尚未完成时下拉框为空，
+            # 等 _apply_interpreter_results 回填后自会同步。
+            if self.latex_interpreters:
+                self.update_engine_specific_visibility()
+            self.update_output_chain_sensitivity()
+
+    def _reset_latex_interpreter(self, default_interpreter):
+        '''把解释器下拉复位到默认引擎。
+
+        默认引擎（xelatex）可能未安装：与 init 的回填规则一致，回落到
+        列表首项；set_selected 经 on_interpreter_selected 把实际选择写回
+        设置，避免显示值与存储值分叉。解释器探测尚未完成（列表为空）时
+        只复位存储值，探测结果回来后会按 stored 选中。
+        '''
+        if not self.latex_interpreters:
+            self.settings.set_value('preferences', 'latex_interpreter', default_interpreter)
+            return
+        combo = self.view.option_latex_interpreter
+        if default_interpreter in self.latex_interpreters:
+            combo.set_selected(self.latex_interpreters.index(default_interpreter))
+        else:
+            combo.set_selected(0)
 
     def setup_latex_interpreters(self):
         # 异步检测：5 个 subprocess（xelatex/pdflatex/lualatex/tectonic/latexmk
@@ -1420,6 +1448,6 @@ Projects outside Documents, Downloads or Desktop: open them with Main Menu ▸ O
         group_reset = Adw.PreferencesGroup()
         self.add(group_reset)
 
-        self.reset_button = Gtk.Button(label=_('Reset to Defaults'))
+        self.reset_button = Gtk.Button(label=_('Reset Build Settings'))
         self.reset_button.set_halign(Gtk.Align.END)
         group_reset.add(self.reset_button)

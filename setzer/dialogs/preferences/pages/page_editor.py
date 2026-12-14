@@ -755,7 +755,9 @@ class PageEditor(object):
     def on_reset_clicked(self, button):
         # 与其余三页一致：重置前确认（这是批量不可逆操作，不能点了就抹）。
         dialog = Adw.AlertDialog(
-            heading=_('Reset to Defaults?'))
+            heading=_('Reset Editor Settings?'),
+            body=_('This restores the settings on this page. Keyboard shortcuts, '
+                   'build settings, trusted repositories and AI data are not affected.'))
         dialog.add_response('cancel', _('Cancel'))
         dialog.add_response('reset', _('Reset'))
         dialog.set_response_appearance('reset', Adw.ResponseAppearance.DESTRUCTIVE)
@@ -783,6 +785,7 @@ class PageEditor(object):
         self.view.option_show_tab_bar.set_active(defaults['show_tab_bar'])
         self.view.option_line_wrapping.set_active(defaults['enable_line_wrapping'])
         self.view.option_code_folding.set_active(defaults['enable_code_folding'])
+        self.view.option_math_hover_preview.set_active(defaults['math_hover_preview'])
         self.view.option_sticky_scroll.set_active(defaults['enable_sticky_scroll'])
         self.view.option_highlight_current_line.set_active(defaults['highlight_current_line'])
         self.view.option_highlight_matching_brackets.set_active(defaults['highlight_matching_brackets'])
@@ -806,6 +809,12 @@ class PageEditor(object):
         self._sync_auto_save_delay_sensitivity()
         self.view.option_auto_reload_on_external_change.set_active(
             defaults['auto_reload_on_external_change'])
+        # Git 集成：先复位总开关，再复位两个子开关，最后同步子开关的
+        # 可用状态（总开关的 notify 回调也会同步一次，这里兜底）。
+        self.view.option_git_integration.set_active(defaults['git_integration'])
+        self.view.option_git_gutter_diff.set_active(defaults['git_gutter_diff'])
+        self.view.option_git_sidebar_panel.set_active(defaults['git_sidebar_panel'])
+        self._sync_git_sub_sensitivity()
         try:
             strategy_index = self.view.search_scope_values.index(
                 defaults['auto_find_in_selection'])
@@ -1317,6 +1326,6 @@ class PageEditorView(Adw.PreferencesPage):
         group_reset = Adw.PreferencesGroup()
         self.add(group_reset)
 
-        self.reset_button = Gtk.Button(label=_('Reset to Defaults'))
+        self.reset_button = Gtk.Button(label=_('Reset Editor Settings'))
         self.reset_button.set_halign(Gtk.Align.END)
         group_reset.add(self.reset_button)
