@@ -19,6 +19,7 @@
 
 import os
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -121,6 +122,34 @@ class MessagePromptTest(unittest.TestCase):
     def test_empty_diff_has_fallback(self):
         prompt = build_git_message_prompt(['a.tex'], diff_text='', cwd='/repo')
         self.assertIn('(diff unavailable)', prompt)
+
+    def test_untracked_metadata_renders_bounded_content_and_types(self):
+        prompt = build_git_message_prompt(
+            ['a.tex'], untracked=['new.tex', 'img.png', 'gone.tex'],
+            untracked_files=[
+                {'path': 'new.tex', 'kind': 'text', 'size': 12,
+                 'content': 'hello world\n', 'truncated': False},
+                {'path': 'img.png', 'kind': 'binary', 'size': 2048,
+                 'content': '', 'truncated': False},
+                {'path': 'gone.tex', 'kind': 'missing', 'size': None,
+                 'content': '', 'truncated': False},
+                {'path': 'big.tex', 'kind': 'text', 'size': 99999,
+                 'content': 'prefix', 'truncated': True},
+                {'path': 'late.tex', 'kind': 'omitted', 'size': 123,
+                 'content': '', 'truncated': True},
+            ],
+            diff_text='DIFF', cwd='/repo')
+        self.assertIn('New untracked files (content is not in the diff):', prompt)
+        self.assertIn('- new.tex (new text file, 12 bytes)', prompt)
+        self.assertIn('~~~text\nhello world\n~~~', prompt)
+        self.assertIn('- img.png (new binary file, 2048 bytes; content omitted)', prompt)
+        self.assertIn('- gone.tex (new file; content unavailable)', prompt)
+        self.assertIn('- big.tex (new text file, 99999 bytes, truncated)', prompt)
+        self.assertIn('prefix', prompt)
+        self.assertIn('- late.tex (new file, 123 bytes; content omitted: total limit reached)',
+                      prompt)
+        # 元数据路径已进入文件清单时不再重复 legacy 提示
+        self.assertNotIn('new.tex (new file, content not shown)', prompt)
 
 
 class MessageTemplateTest(unittest.TestCase):
@@ -252,6 +281,88 @@ class MessageContextTest(unittest.TestCase):
         self.assertEqual(context['diff'], '')
         self.assertIn('fatal: bad revision', context['error'])
         self.assertEqual(run_git.call_count, 1)
+
+    def test_untracked_files_include_bounded_content_metadata(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, 'new.tex'), 'w', encoding='utf-8') as f:
+                f.write('alpha\n')
+            with open(os.path.join(tmp, 'blob.bin'), 'wb') as f:
+                f.write(b'\x00\x01\x02')
+            with open(os.path.join(tmp, 'big.tex'), 'w', encoding='utf-8') as f:
+                f.write('x' * 40)
+            repo = object.__new__(GitRepository)
+            repo.root = tmp
+            repo.state = {
+                'changed_files': [
+                    {'path': 'a.tex', 'untracked': False},
+                    {'path': 'new.tex', 'untracked': True},
+                    {'path': 'blob.bin', 'untracked': True},
+                    {'path': 'big.tex', 'untracked': True},
+                    {'path': 'gone.tex', 'untracked': True},
+                ],
+                'history': [],
+            }
+            with mock.patch('setzer.vcs.git_repository.run_git') as run_git, \
+                    mock.patch('setzer.vcs.git_repository.UNTRACKED_CONTENT_LIMIT', 6), \
+                    mock.patch('setzer.vcs.git_repository.UNTRACKED_TOTAL_LIMIT', 8):
+                run_git.side_effect = [(0, 'DIFF'), (0, 'STAT')]
+                context = repo.message_context(
+                    ['a.tex', 'new.tex', 'blob.bin', 'big.tex', 'gone.tex'],
+                    staged_only=False)
+        self.assertEqual(context['untracked'],
+                         ['new.tex', 'blob.bin', 'big.tex', 'gone.tex'])
+        by_path = {item['path']: item for item in context['untracked_files']}
+        self.assertEqual(by_path['new.tex']['kind'], 'text')
+        self.assertEqual(by_path['new.tex']['content'], 'alpha\n')
+        self.assertEqual(by_path['new.tex']['size'], 6)
+        self.assertFalse(by_path['new.tex']['truncated'])
+        self.assertEqual(by_path['blob.bin']['kind'], 'binary')
+        self.assertEqual(by_path['blob.bin']['content'], '')
+        self.assertEqual(by_path['big.tex']['kind'], 'text')
+        self.assertTrue(by_path['big.tex']['truncated'])
+        self.assertEqual(by_path['big.tex']['content'], 'xx')
+        self.assertEqual(by_path['gone.tex']['kind'], 'missing')
+        self.assertIsNone(by_path['gone.tex']['size'])
+
+    def test_untracked_total_budget_marks_remaining_omitted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, 'a.tex'), 'w', encoding='utf-8') as f:
+                f.write('abcdef')
+            with open(os.path.join(tmp, 'b.tex'), 'w', encoding='utf-8') as f:
+                f.write('12345')
+            repo = object.__new__(GitRepository)
+            repo.root = tmp
+            repo.state = {
+                'changed_files': [
+                    {'path': 'a.tex', 'untracked': True},
+                    {'path': 'b.tex', 'untracked': True},
+                ],
+                'history': [],
+            }
+            with mock.patch('setzer.vcs.git_repository.run_git') as run_git, \
+                    mock.patch('setzer.vcs.git_repository.UNTRACKED_CONTENT_LIMIT', 6), \
+                    mock.patch('setzer.vcs.git_repository.UNTRACKED_TOTAL_LIMIT', 6):
+                run_git.side_effect = [(0, 'DIFF'), (0, 'STAT')]
+                context = repo.message_context(['a.tex', 'b.tex'], staged_only=False)
+        by_path = {item['path']: item for item in context['untracked_files']}
+        self.assertEqual(by_path['a.tex']['content'], 'abcdef')
+        self.assertEqual(by_path['b.tex']['kind'], 'omitted')
+        self.assertEqual(by_path['b.tex']['size'], 5)
+        self.assertEqual(by_path['b.tex']['content'], '')
+
+    def test_untracked_path_outside_repo_is_not_read(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            outside = os.path.join(os.path.dirname(tmp), 'outside-ai-test.txt')
+            with open(outside, 'w', encoding='utf-8') as f:
+                f.write('secret')
+            self.addCleanup(lambda: os.path.exists(outside) and os.remove(outside))
+            repo = object.__new__(GitRepository)
+            repo.root = os.path.join(tmp, 'sub')
+            os.makedirs(repo.root)
+            from setzer.vcs.git_repository import _read_untracked_context
+            entry = _read_untracked_context(repo.root, '../outside-ai-test.txt', 100)
+        self.assertEqual(entry['kind'], 'unavailable')
+        self.assertEqual(entry['content'], '')
 
 
 class RunOnceTest(unittest.TestCase):

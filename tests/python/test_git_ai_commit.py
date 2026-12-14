@@ -143,6 +143,131 @@ class ExecuteAiCommitTest(unittest.TestCase):
         controller._toast.assert_called_once_with('nope')
 
 
+class AiCommitPreviewConfirmationTest(unittest.TestCase):
+    '''保存/暂存必须发生在预览确认之后，取消不得改写磁盘或 index。'''
+
+    def _controller(self, **overrides):
+        repo = SimpleNamespace(root='/repo', state={'changed_files': []},
+                               stage_paths=mock.Mock())
+        controller = SimpleNamespace(
+            repo=repo,
+            settings=mock.Mock(),
+            _operation_token=9,
+            _commit_inflight=False,
+            _message_generating=False,
+            _remote_inflight=None,
+            _index_write_busy=lambda: False,
+            _panel_enabled=lambda: True,
+            _commit_selection=mock.Mock(return_value=(['a.tex'], True)),
+            _start_ai_commit=mock.Mock(),
+            _save_open_documents=mock.Mock(return_value=[]),
+            _execute_ai_commit=mock.Mock(),
+            _update_commit_sensitivity=mock.Mock(),
+            _ai_dir_trusted=mock.Mock(return_value=False),
+            _current_message=lambda: '',
+            _toast=mock.Mock(),
+            show_error=mock.Mock(),
+        )
+        controller.on_stage_all_for_ai_done = MethodType(
+            _load_method('on_stage_all_for_ai_done', {'_': lambda s: s}),
+            controller)
+        for key, value in overrides.items():
+            setattr(controller, key, value)
+        return controller, repo
+
+    def test_click_defers_all_side_effects_to_confirmation(self):
+        controller, repo = self._controller()
+        fn = _load_method('on_ai_commit_clicked', {
+            'is_ai_agent_enabled': lambda settings: True,
+        })
+        fn(controller, None)
+        controller._start_ai_commit.assert_called_once_with(
+            ['a.tex'], repo=repo, token=9, stage_all=True)
+        controller._save_open_documents.assert_not_called()
+        repo.stage_paths.assert_not_called()
+        controller._execute_ai_commit.assert_not_called()
+
+    def test_untrusted_dir_preview_does_not_save_or_stage(self):
+        controller, repo = self._controller()
+        tool = {'name': 'pi'}
+        shown = mock.Mock()
+        fake_agent_runner = SimpleNamespace(
+            resolve_tool_config=lambda tools, active: tool)
+        fake_dialog_cls = mock.Mock()
+        fn = _load_method('_start_ai_commit', {
+            '_': lambda s: s,
+            'os': os,
+            'agent_runner': fake_agent_runner,
+            'build_git_commit_prompt': lambda *a, **k: 'PROMPT',
+            'ServiceLocator': SimpleNamespace(get_main_window=lambda: 'WIN'),
+        })
+        with mock.patch('setzer.ai_fix.preview_dialog.PreviewDialog',
+                        fake_dialog_cls):
+            fn(controller, ['a.tex'], repo=repo, token=9, stage_all=True)
+        controller._save_open_documents.assert_not_called()
+        repo.stage_paths.assert_not_called()
+        controller._execute_ai_commit.assert_not_called()
+        fake_dialog_cls.assert_called_once_with('WIN')
+        shown = fake_dialog_cls.return_value
+        shown.present_for.assert_called_once()
+        kwargs = shown.present_for.call_args.kwargs
+        self.assertEqual(kwargs['prompt'], 'PROMPT')
+        # 取消预览即不调用回调；回调本身携带已确认的 files/stage_all。
+        self.assertTrue(callable(kwargs['on_send_cb']))
+
+    def test_confirmed_smart_commit_saves_then_stages_then_executes(self):
+        controller, repo = self._controller(
+            _save_open_documents=mock.Mock(return_value=['b.tex']))
+        fn = _load_method('_prepare_and_execute_ai_commit', {'_': lambda s: s})
+        fn(controller, 'PROMPT', {'name': 'pi'}, '/repo', repo=repo,
+           token=9, files=['a.tex'], stage_all=True)
+        controller._save_open_documents.assert_called_once_with(repo)
+        controller._execute_ai_commit.assert_not_called()
+        repo.stage_paths.assert_called_once()
+        args, kwargs = repo.stage_paths.call_args
+        self.assertEqual(args[0], ['a.tex', 'b.tex'])
+        self.assertIs(args[1], True)
+        callback = args[2]
+        self.assertTrue(controller._commit_inflight)
+        callback(None)
+        self.assertFalse(controller._commit_inflight)
+        controller._execute_ai_commit.assert_called_once_with(
+            'PROMPT', {'name': 'pi'}, '/repo')
+
+    def test_save_failure_aborts_before_stage(self):
+        controller, repo = self._controller(
+            _save_open_documents=mock.Mock(return_value=None))
+        fn = _load_method('_prepare_and_execute_ai_commit', {'_': lambda s: s})
+        fn(controller, 'PROMPT', {'name': 'pi'}, '/repo', repo=repo,
+           token=9, files=['a.tex'], stage_all=True)
+        repo.stage_paths.assert_not_called()
+        controller._execute_ai_commit.assert_not_called()
+        controller.show_error.assert_called_with('Commit failed')
+
+    def test_stage_failure_rolls_back_index_and_skips_agent(self):
+        controller, repo = self._controller(
+            _save_open_documents=mock.Mock(return_value=['b.tex']))
+        fn = _load_method('_prepare_and_execute_ai_commit', {'_': lambda s: s})
+        fn(controller, 'PROMPT', {'name': 'pi'}, '/repo', repo=repo,
+           token=9, files=['a.tex'], stage_all=True)
+        callback = repo.stage_paths.call_args.args[2]
+        callback('staging failed')
+        controller._execute_ai_commit.assert_not_called()
+        controller.show_error.assert_called_with('staging failed')
+        self.assertEqual(repo.stage_paths.call_args_list[-1].args[:2],
+                         (['a.tex', 'b.tex'], False))
+
+    def test_staged_only_commit_does_not_touch_disk_or_stage(self):
+        controller, repo = self._controller()
+        fn = _load_method('_prepare_and_execute_ai_commit', {'_': lambda s: s})
+        fn(controller, 'PROMPT', {'name': 'pi'}, '/repo', repo=repo,
+           token=9, files=['a.tex'], stage_all=False)
+        controller._save_open_documents.assert_not_called()
+        repo.stage_paths.assert_not_called()
+        controller._execute_ai_commit.assert_called_once_with(
+            'PROMPT', {'name': 'pi'}, '/repo')
+
+
 class CommitSelectionTest(unittest.TestCase):
 
     def _controller(self, files):

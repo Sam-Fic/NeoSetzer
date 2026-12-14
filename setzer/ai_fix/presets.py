@@ -362,6 +362,9 @@ Recent commit subjects (newest first):
 Files in this change:
 {files}
 
+New untracked files (content is not in the diff):
+{untracked}
+
 Diffstat:
 {stat}
 
@@ -370,19 +373,70 @@ Diff (unified; may be truncated):
 '''
 
 
+def _render_untracked_files(untracked_files):
+    '''把未跟踪文件元数据渲染为有界文本/类型说明段。'''
+    items = [item for item in (untracked_files or []) if isinstance(item, dict)]
+    if not items:
+        return '(none)'
+    lines = []
+    for item in items:
+        path = item.get('path', '')
+        kind = item.get('kind', 'missing')
+        size = item.get('size')
+        size_text = '{} bytes'.format(size) if isinstance(size, int) else ''
+        if kind == 'text':
+            suffix = ', truncated' if item.get('truncated') else ''
+            header = '- {} (new text file{}{})'.format(
+                path, ', ' + size_text if size_text else '', suffix)
+            lines.append(header)
+            content = item.get('content') or ''
+            if content:
+                fence = '~~~'
+                while fence in content:
+                    fence += '~'
+                lines.extend([fence + 'text', content.rstrip('\n'), fence])
+            else:
+                lines.append('  (empty file)')
+        elif kind == 'binary':
+            lines.append('- {} (new binary file{}; content omitted)'.format(
+                path, ', ' + size_text if size_text else ''))
+        elif kind == 'symlink':
+            lines.append('- {} (new symlink; content omitted)'.format(path))
+        elif kind == 'omitted':
+            lines.append(
+                '- {} (new file{}; content omitted: total limit reached)'.format(
+                    path, ', ' + size_text if size_text else ''))
+        else:
+            lines.append('- {} (new file; content unavailable)'.format(path))
+    return '\n'.join(lines)
+
+
 def build_git_message_prompt(files, untracked=None, history=None,
-                             diff_text='', stat_text='', draft=None, cwd=None):
+                             diff_text='', stat_text='', draft=None, cwd=None,
+                             untracked_files=None):
     '''组装「生成提交信息」提示词。
 
-    files 是仓库相对路径；untracked 只列名字（不读内容）。diff_text 由调用
-    方先按字节上限截断。draft 是输入框里已有的草稿，作为可改写的意图提示，
-    不是必须照抄的答案。'''
+    files 是仓库相对路径；untracked 兼容旧的路径列表，untracked_files 是
+    GitRepository.message_context 提供的带内容/类型元数据列表。diff_text
+    由调用方先按字节上限截断。draft 是输入框里已有的草稿，作为可改写的
+    意图提示，不是必须照抄的答案。'''
     file_lines = ['- ' + path for path in (files or [])]
     known = set(files or [])
+    metadata_items = [item for item in (untracked_files or [])
+                      if isinstance(item, dict)]
+    metadata_paths = set()
+    for item in metadata_items:
+        path = item.get('path', '')
+        metadata_paths.add(path)
+        if path and path not in known:
+            file_lines.append('- ' + path + ' (new file)')
     for path in (untracked or []):
-        if path not in known:
+        if not isinstance(path, str):
+            continue
+        if path not in known and path not in metadata_paths:
             file_lines.append('- ' + path + ' (new file, content not shown)')
     files_block = '\n'.join(file_lines) or '(none)'
+    untracked_block = _render_untracked_files(metadata_items)
 
     subjects = [c.get('subject', '') for c in (history or []) if c.get('subject')]
     history_block = '\n'.join('- ' + subject for subject in subjects[:8])
@@ -393,7 +447,7 @@ def build_git_message_prompt(files, untracked=None, history=None,
     stat_block = (stat_text or '').strip() or '(not available)'
     prompt = GIT_MESSAGE_PROMPT.format(
         cwd=cwd or '', history=history_block, files=files_block,
-        stat=stat_block, diff=diff_block)
+        untracked=untracked_block, stat=stat_block, diff=diff_block)
 
     hint = (draft or '').strip()
     if hint:

@@ -839,7 +839,8 @@ class GitSection(object):
             prompt = build_git_message_prompt(
                 files, context.get('untracked'), context.get('history'),
                 diff_text, stat_text=context.get('stat'),
-                draft=draft, cwd=repo.root)
+                draft=draft, cwd=repo.root,
+                untracked_files=context.get('untracked_files'))
             ok, stdout, error = agent_runner.run_once(
                 tool_config, prompt, repo.root)
         except Exception as exception:
@@ -918,29 +919,14 @@ class GitSection(object):
         files, stage_all = self._commit_selection()
         if not files:
             return
-        repo = self.repo
-        token = self._operation_token
-        if not stage_all:
-            self._start_ai_commit(
-                files, repo=repo, token=token, stage_all=False)
-            return
-        self.show_error(None)
-        # 先落盘再暂存：否则暂存的是磁盘旧内容，AI 会提交与编辑器不一致的版本。
-        saved_paths = self._save_open_documents(repo)
-        if saved_paths is None:
-            self.show_error(_('Commit failed'))
-            return
-        for path in saved_paths:
-            if path not in files:
-                files.append(path)
-        self._commit_inflight = True
-        self._update_commit_sensitivity()
-        repo.stage_paths(
-            files, True,
-            lambda error: self.on_stage_all_for_ai_done(
-                error, files, repo=repo, token=token))
+        # 保存与暂存都推迟到预览确认（或信任目录直发）之后：取消预览不得
+        # 改写磁盘文档或 Git index。
+        self._start_ai_commit(
+            files, repo=self.repo, token=self._operation_token,
+            stage_all=stage_all)
 
-    def on_stage_all_for_ai_done(self, error, files, repo=None, token=None):
+    def on_stage_all_for_ai_done(self, error, files, repo=None, token=None,
+                                 prompt=None, tool_config=None, cwd=None):
         if repo is None:
             repo = self.repo
         if token is None:
@@ -951,6 +937,16 @@ class GitSection(object):
         self._update_commit_sensitivity()
         if error:
             self.show_error(error)
+            # smart commit 开始前没有已暂存内容；暂存中途失败可能留下部分
+            # 条目，尽力把这些路径移出 index，恢复确认前的状态。
+            if files:
+                try:
+                    repo.stage_paths(files, False)
+                except Exception:
+                    pass
+            return
+        if prompt is not None:
+            self._execute_ai_commit(prompt, tool_config, cwd)
             return
         self._start_ai_commit(files, repo=repo, token=token, stage_all=True)
 
@@ -970,13 +966,15 @@ class GitSection(object):
             self._toast(_('No agent tool configured. '
                           'Add one in Preferences → General → AI Settings.'))
             return
-        # smart commit 的文档已在暂存前保存；仅提交 index 时不再保存缓冲区，
-        # 以免把未暂存修改写入磁盘、破坏用户刻意拆分的提交。
+        # 仅提交 index 时不再保存缓冲区，以免把未暂存修改写入磁盘、
+        # 破坏用户刻意拆分的提交；smart commit 的保存与暂存推迟到确认后。
         cwd = repo.root
         prompt = build_git_commit_prompt(
             files, self._current_message(), cwd, staged_only=not stage_all)
         if self._ai_dir_trusted(cwd):
-            self._execute_ai_commit(prompt, tool_config, cwd)
+            self._prepare_and_execute_ai_commit(
+                prompt, tool_config, cwd, repo=repo, token=token,
+                files=files, stage_all=stage_all)
             return
         from setzer.ai_fix.preview_dialog import PreviewDialog
         dialog = PreviewDialog(ServiceLocator.get_main_window())
@@ -988,7 +986,7 @@ class GitSection(object):
             on_send_cb=lambda edited_prompt, dont_ask:
             self.on_ai_commit_confirmed(
                 edited_prompt, dont_ask, tool_config, cwd,
-                repo=repo, token=token))
+                repo=repo, token=token, files=files, stage_all=stage_all))
 
     def _ai_dir_trusted(self, cwd):
         # AI 提交的授权与编译修复、选区批注分开，避免一次“不再询问”
@@ -999,7 +997,8 @@ class GitSection(object):
         return any(os.path.realpath(d) == cwd_real for d in trusted)
 
     def on_ai_commit_confirmed(self, prompt, dont_ask, tool_config, cwd,
-                               repo=None, token=None):
+                               repo=None, token=None, files=None,
+                               stage_all=False):
         if repo is not None and (repo is not self.repo
                                  or token != self._operation_token):
             return
@@ -1013,7 +1012,43 @@ class GitSection(object):
                     'preferences', 'ai_fix_git_trusted_dirs', trusted)
                 self.settings.pickle()
                 self._toast(_('Added to trusted directories'))
-        self._execute_ai_commit(prompt, tool_config, cwd)
+        self._prepare_and_execute_ai_commit(
+            prompt, tool_config, cwd, repo=repo, token=token,
+            files=files, stage_all=stage_all)
+
+    def _prepare_and_execute_ai_commit(self, prompt, tool_config, cwd,
+                                       repo=None, token=None, files=None,
+                                       stage_all=False):
+        """确认后（或信任目录直发）再保存并暂存，然后启动 Agent。
+
+        只在 stage_all 时改写工作区与 index；仅提交 index 时不再保存
+        缓冲区，避免把未暂存修改写进磁盘、破坏用户刻意拆分的提交。
+        """
+        if repo is None:
+            repo = self.repo
+        if token is None:
+            token = self._operation_token
+        if repo is None or repo is not self.repo or token != self._operation_token:
+            return
+        if not stage_all:
+            self._execute_ai_commit(prompt, tool_config, cwd)
+            return
+        self.show_error(None)
+        saved_paths = self._save_open_documents(repo)
+        if saved_paths is None:
+            self.show_error(_('Commit failed'))
+            return
+        files = list(files or [])
+        for path in saved_paths:
+            if path not in files:
+                files.append(path)
+        self._commit_inflight = True
+        self._update_commit_sensitivity()
+        repo.stage_paths(
+            files, True,
+            lambda error: self.on_stage_all_for_ai_done(
+                error, files, repo=repo, token=token,
+                prompt=prompt, tool_config=tool_config, cwd=cwd))
 
     def _execute_ai_commit(self, prompt, tool_config, cwd):
         '''内嵌终端：按仓库复用「提交专用」会话标签；否则回退外部终端。

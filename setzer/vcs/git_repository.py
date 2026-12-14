@@ -29,7 +29,9 @@ import gi
 gi.require_version('Gtk', '4.0')
 from gi.repository import GLib, Gio
 
+import codecs
 import os
+import stat
 import subprocess
 import sys
 import threading
@@ -43,6 +45,62 @@ DIFF_LINE_LIMIT = 5000
 DIFF_CHANGED_LIMIT = 2000
 # 侧栏线性历史列表显示的提交条数上限（一次 `git log -n` 取回，避免分页）。
 HISTORY_LIMIT = 12
+# 生成提交信息时附带的未跟踪文本内容上限（按字节）。
+UNTRACKED_CONTENT_LIMIT = 4096
+UNTRACKED_TOTAL_LIMIT = 12000
+
+
+def _read_untracked_context(root, path, max_bytes):
+    '''读取单个未跟踪文件的有限文本上下文，返回可序列化元数据。
+
+    只接受仓库根内的普通文件；二进制、符号链接、特殊文件、缺失文件都只
+    返回类型/大小元数据，不把原始字节塞进提示词。max_bytes <= 0 表示总量
+    额度耗尽，不再读取内容。
+    '''
+    result = {'path': path, 'kind': 'missing', 'size': None,
+              'content': '', 'truncated': False}
+    try:
+        root_abs = os.path.abspath(root)
+        full_path = os.path.abspath(os.path.join(root_abs, path))
+        if os.path.commonpath([root_abs, full_path]) != root_abs:
+            result['kind'] = 'unavailable'
+            return result
+        info = os.lstat(full_path)
+    except (OSError, ValueError):
+        return result
+    result['size'] = info.st_size
+    if stat.S_ISLNK(info.st_mode):
+        result['kind'] = 'symlink'
+        return result
+    if not stat.S_ISREG(info.st_mode):
+        result['kind'] = 'binary'
+        return result
+    if max_bytes <= 0:
+        result['kind'] = 'omitted'
+        result['truncated'] = True
+        return result
+    try:
+        with open(full_path, 'rb') as handle:
+            data = handle.read(max_bytes + 1)
+    except OSError:
+        result['kind'] = 'unavailable'
+        return result
+    truncated = len(data) > max_bytes or info.st_size > max_bytes
+    if truncated:
+        data = data[:max_bytes]
+    if b'\x00' in data:
+        result['kind'] = 'binary'
+        return result
+    decoder = codecs.getincrementaldecoder('utf-8')()
+    try:
+        text = decoder.decode(data, final=not truncated)
+    except UnicodeDecodeError:
+        result['kind'] = 'binary'
+        return result
+    result['kind'] = 'text'
+    result['content'] = text
+    result['truncated'] = truncated
+    return result
 
 
 def message_diff_args(files, staged_only, stat=False):
@@ -660,9 +718,10 @@ class GitRepository(Observable):
     def message_context(self, files, staged_only):
         '''读取生成提交信息所需的 diff 文本（同步，供后台线程调用）。
 
-        返回 {'diff', 'stat', 'untracked', 'history', 'error'}。未跟踪文件
-        只给名字：读内容会引入二进制/权限/Windows 路径差异，收益不足以抵
-        消复杂度。出错时 diff/stat 为空串、error 为可展示文本。
+        返回 {'diff', 'stat', 'untracked', 'untracked_files', 'history',
+        'error'}。untracked 保留路径列表；untracked_files 附带每个未跟踪
+        文件的有界文本内容或二进制/缺失元数据。出错时 diff/stat 为空串、
+        error 为可展示文本。
         '''
         code, diff = run_git(
             message_diff_args(files, staged_only), self.root, timeout=30)
@@ -687,10 +746,19 @@ class GitRepository(Observable):
         untracked = [entry['path'] for entry in state.get('changed_files', [])
                      if entry.get('untracked')
                      and entry['path'] in in_scope]
+        untracked_files = []
+        remaining = UNTRACKED_TOTAL_LIMIT
+        for path in untracked:
+            metadata = _read_untracked_context(
+                self.root, path, min(UNTRACKED_CONTENT_LIMIT, remaining))
+            if metadata['kind'] == 'text':
+                remaining -= len(metadata['content'].encode('utf-8'))
+            untracked_files.append(metadata)
         return {
             'diff': diff or '',
             'stat': stat or '',
             'untracked': untracked,
+            'untracked_files': untracked_files,
             'history': list(state.get('history') or []),
             'error': None,
         }
