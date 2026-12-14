@@ -206,6 +206,9 @@ class ProjectBuildConfigurationView(DialogView):
         # ---- 构建设置 ----
         settings_group = Adw.PreferencesGroup()
         settings_group.set_title(_('Build Settings'))
+        # 可继承项留空即跟随全局；组说明让这条规则在改动之前就可见。
+        settings_group.set_description(_(
+            'Settings follow your global preferences unless overridden here.'))
 
         self.root_document_entry = Adw.EntryRow(title=_('Root Document'))
         self.file_chooser_button = Gtk.Button(label=_('Browse…'))
@@ -220,6 +223,7 @@ class ProjectBuildConfigurationView(DialogView):
         settings_group.add(self.output_directory_entry)
 
         self.interpreter_combo = IdComboRow((
+            (None, _('Follow global default')),
             ('pdflatex', 'PDFLaTeX'),
             ('xelatex', 'XeLaTeX'),
             ('lualatex', 'LuaLaTeX'),
@@ -230,6 +234,7 @@ class ProjectBuildConfigurationView(DialogView):
         settings_group.add(self.interpreter_combo)
 
         self.bib_backend_combo = IdComboRow((
+            (None, _('Automatic')),
             ('bibtex', 'BibTeX'),
             ('biber', 'Biber'),
         ))
@@ -241,13 +246,25 @@ class ProjectBuildConfigurationView(DialogView):
         settings_group.add(self.additional_arguments_entry)
 
         self.latexmk_switch = Adw.SwitchRow(title=_('Runs LaTeX Repeatedly (latexmk)'))
+        self.latexmk_reset_button = self._make_reset_button()
+        self.latexmk_switch.add_suffix(self.latexmk_reset_button)
         settings_group.add(self.latexmk_switch)
 
         self.cleanup_switch = Adw.SwitchRow(title=_('Clean up Build Files'))
+        self.cleanup_reset_button = self._make_reset_button()
+        self.cleanup_switch.add_suffix(self.cleanup_reset_button)
         settings_group.add(self.cleanup_switch)
 
-        self.shell_mode_switch = Adw.SwitchRow(title=_('Allow Shell Escape'))
-        settings_group.add(self.shell_mode_switch)
+        # Shell escape 有三档（关闭/受限/完全开放），开关表达不了「受限」，
+        # 因此用下拉并显式提供跟随全局。
+        self.shell_mode_combo = IdComboRow((
+            (None, _('Follow global default')),
+            ('disable', _('Disable')),
+            ('restricted', _('Restricted')),
+            ('enable', _('Enable')),
+        ))
+        self.shell_mode_combo.set_title(_('Shell Escape'))
+        settings_group.add(self.shell_mode_combo)
 
         # ---- 任务序列 ----
         tasks_group = Adw.PreferencesGroup()
@@ -276,6 +293,20 @@ class ProjectBuildConfigurationView(DialogView):
         prefs.add(settings_group)
         prefs.add(tasks_group)
         self.topbox.append(prefs)
+
+    # ---- 逐项恢复继承 ----
+
+    def _make_reset_button(self):
+        '''开关行的「恢复全局默认」后缀按钮，仅在项目覆盖时显示。'''
+        button = Gtk.Button(icon_name='edit-undo-symbolic')
+        button.set_valign(Gtk.Align.CENTER)
+        button.set_has_frame(False)
+        button.add_css_class('flat')
+        button.set_visible(False)
+        button.set_tooltip_text(_('Use the global default'))
+        button.update_property(
+            [Gtk.AccessibleProperty.LABEL], [_('Use the global default')])
+        return button
 
     # ---- 文件/文件夹选择（复用标准文件选择器，杜绝任意脚本） ----
 

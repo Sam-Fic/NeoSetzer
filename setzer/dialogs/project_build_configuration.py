@@ -27,12 +27,19 @@ from setzer.project.build_configuration import (
     TASK_TYPE_BIBTEX,
     project_relative_path,
 )
+from setzer.app.service_locator import ServiceLocator
+from setzer.helpers.interpreter_labels import interpreter_name
+
+
+# shell escape 三档的严格程度；项目配置只能收紧全局，不能放宽。
+_SHELL_MODE_ORDER = {'disable': 0, 'restricted': 1, 'enable': 2}
 
 
 class ProjectBuildConfigurationDialog():
 
     def __init__(self, main_window, document=None):
         self.main_window = main_window
+        self.settings = ServiceLocator.get_settings()
         self.document = document if document is not None else main_window.close_popovers()
         if self.document == None: return
 
@@ -67,15 +74,17 @@ class ProjectBuildConfigurationDialog():
 
     @staticmethod
     def _empty_profile(name):
+        # 可继承项一律留空（None）：新建 profile 默认跟随全局偏好，而不是
+        # 把创建那一刻的取值固化成项目覆盖。
         return {
             'name': name,
             'root_document': None,
             'output_directory': None,
             'interpreter': None,
-            'use_latexmk': True,
-            'cleanup_build_files': True,
-            'shell_mode': 'disable',
-            'bibliography_backend': 'bibtex',
+            'use_latexmk': None,
+            'cleanup_build_files': None,
+            'shell_mode': None,
+            'bibliography_backend': None,
             'additional_arguments': (),
             'tasks': [TASK_TYPE_LATEX],
         }
@@ -98,6 +107,112 @@ class ProjectBuildConfigurationDialog():
     def _selected_profile(self):
         return self._find_profile(self.selected_name)
 
+    # ---- 继承（跟随全局默认）---------------------------------------------
+
+    def _global_interpreter(self):
+        return (self.settings.get_value('preferences', 'latex_interpreter')
+                or 'pdflatex')
+
+    def _global_bool(self, preference_key):
+        return bool(self.settings.get_value('preferences', preference_key))
+
+    def _global_shell_mode(self):
+        value = self.settings.get_value(
+            'preferences', 'build_option_system_commands')
+        return value if value in _SHELL_MODE_ORDER else 'disable'
+
+    @staticmethod
+    def _shell_mode_label(value):
+        return {
+            'disable': _('Disable'),
+            'restricted': _('Restricted'),
+            'enable': _('Enable'),
+        }.get(value, value)
+
+    @staticmethod
+    def _flag_label(value):
+        return _('On') if value else _('Off')
+
+    def _display_switch_value(self, profile, profile_key):
+        '''开关行展示的是生效值：未覆盖时取全局值。'''
+        value = profile.get(profile_key)
+        return self._global_bool(profile_key) if value is None else bool(value)
+
+    def _switch_override(self, switch, preference_key):
+        '''与全局值相同的开关不写成项目覆盖。'''
+        return self._value_override(
+            switch.get_active(), self._global_bool(preference_key))
+
+    @staticmethod
+    def _value_override(value, global_value):
+        '''Normalize "same as global" to inheritance (None).'''
+        if value is None or value == global_value:
+            return None
+        return value
+
+    def _refresh_inheritance_states(self):
+        for field in ('interpreter', 'use_latexmk',
+                      'cleanup_build_files', 'shell_mode'):
+            self._refresh_inheritance_state(field)
+
+    def _refresh_inheritance_state(self, field):
+        '''把当前行是「跟随全局」还是「项目覆盖」写进副标题。'''
+        if field == 'interpreter':
+            row = self.view.interpreter_combo
+            global_label = interpreter_name(self._global_interpreter())
+            if row.get_active_id() is None:
+                row.set_subtitle(_('Global default: {value}').format(
+                    value=global_label))
+            else:
+                row.set_subtitle(_('Project override (global: {value})').format(
+                    value=global_label))
+        elif field == 'use_latexmk':
+            self._refresh_switch_state(
+                self.view.latexmk_switch, self.view.latexmk_reset_button,
+                'use_latexmk')
+        elif field == 'cleanup_build_files':
+            self._refresh_switch_state(
+                self.view.cleanup_switch, self.view.cleanup_reset_button,
+                'cleanup_build_files')
+        elif field == 'shell_mode':
+            row = self.view.shell_mode_combo
+            global_mode = self._global_shell_mode()
+            global_label = self._shell_mode_label(global_mode)
+            selected = row.get_active_id()
+            if selected is None:
+                row.set_subtitle(_('Global default: {value}').format(
+                    value=global_label))
+            elif (_SHELL_MODE_ORDER.get(selected, 0)
+                  > _SHELL_MODE_ORDER[global_mode]):
+                # 构建时项目配置只能收紧全局；选了更宽的档位不会生效，
+                # 副标题直接说明，免得用户以为设置被忽略。
+                row.set_subtitle(_(
+                    'Project override — limited to {value} by the global '
+                    'setting').format(value=global_label))
+            else:
+                row.set_subtitle(_('Project override (global: {value})').format(
+                    value=global_label))
+
+    def _refresh_switch_state(self, switch, reset_button, preference_key):
+        global_value = self._global_bool(preference_key)
+        if switch.get_active() == global_value:
+            switch.set_subtitle(_('Global default: {value}').format(
+                value=self._flag_label(global_value)))
+            reset_button.set_visible(False)
+        else:
+            switch.set_subtitle(_('Project override (global: {value})').format(
+                value=self._flag_label(global_value)))
+            reset_button.set_visible(True)
+            reset_button.set_sensitive(True)
+
+    def _reset_switch(self, field):
+        if field == 'use_latexmk':
+            self.view.latexmk_switch.set_active(
+                self._global_bool('use_latexmk'))
+        elif field == 'cleanup_build_files':
+            self.view.cleanup_switch.set_active(
+                self._global_bool('cleanup_build_files'))
+
     # ---- Profile 列表 UI --------------------------------------------------
 
     def _build_profile_ui(self):
@@ -116,6 +231,26 @@ class ProjectBuildConfigurationDialog():
             self.view.task_add_combo.append_text(task_type_label(task_type))
         self.view.task_add_combo.set_active(0)
         self.view.task_add_button.connect('clicked', self.on_add_task)
+
+        # 可继承项：改动后立即刷新副标题里「跟随全局 / 项目覆盖」的说明与
+        # 恢复按钮状态。这里只刷新展示，不写回 profile（保存时才读取 UI）。
+        self.view.interpreter_combo.connect(
+            'notify::selected',
+            lambda *args: self._refresh_inheritance_state('interpreter'))
+        self.view.shell_mode_combo.connect(
+            'notify::selected',
+            lambda *args: self._refresh_inheritance_state('shell_mode'))
+        self.view.latexmk_switch.connect(
+            'notify::active',
+            lambda *args: self._refresh_inheritance_state('use_latexmk'))
+        self.view.cleanup_switch.connect(
+            'notify::active',
+            lambda *args: self._refresh_inheritance_state(
+                'cleanup_build_files'))
+        self.view.latexmk_reset_button.connect(
+            'clicked', lambda *args: self._reset_switch('use_latexmk'))
+        self.view.cleanup_reset_button.connect(
+            'clicked', lambda *args: self._reset_switch('cleanup_build_files'))
 
         self._refresh_active_button()
 
@@ -142,15 +277,22 @@ class ProjectBuildConfigurationDialog():
             return
         self.view.root_document_entry.set_text(profile.get('root_document') or '')
         self.view.output_directory_entry.set_text(profile.get('output_directory') or '')
-        self.view.interpreter_combo.set_active_id(profile.get('interpreter') or 'pdflatex')
+        # None 在组合框中对应首项「Follow global default」。
+        self.view.interpreter_combo.set_active_id(profile.get('interpreter'))
         self.view.additional_arguments_entry.set_text(
             ' '.join(profile.get('additional_arguments') or ()))
-        self.view.latexmk_switch.set_active(bool(profile.get('use_latexmk', True)))
-        self.view.cleanup_switch.set_active(bool(profile.get('cleanup_build_files', True)))
-        self.view.shell_mode_switch.set_active(
-            profile.get('shell_mode') in ('enable', 'restricted'))
-        self.view.bib_backend_combo.set_active_id(
-            profile.get('bibliography_backend') or 'bibtex')
+        self.view.latexmk_switch.set_active(
+            self._display_switch_value(profile, 'use_latexmk'))
+        self.view.cleanup_switch.set_active(
+            self._display_switch_value(profile, 'cleanup_build_files'))
+        self.view.shell_mode_combo.set_active_id(profile.get('shell_mode'))
+        bib_backend = profile.get('bibliography_backend')
+        # 旧文件可能保存 'auto'（与构建器的自动检测同义），UI 里归并到
+        # 首项「自动」，再次保存时不再写成项目覆盖。
+        if bib_backend == 'auto':
+            bib_backend = None
+        self.view.bib_backend_combo.set_active_id(bib_backend)
+        self._refresh_inheritance_states()
         self._refresh_tasks(profile)
         self._refresh_active_button()
         self._refresh_delete_sensitivity()
@@ -363,14 +505,17 @@ class ProjectBuildConfigurationDialog():
         profile['output_directory'] = project_relative_path(
             self.configuration.folder,
             self.view.output_directory_entry.get_text().strip() or None)
-        profile['interpreter'] = self.view.interpreter_combo.get_active_id()
-        profile['use_latexmk'] = self.view.latexmk_switch.get_active()
-        profile['cleanup_build_files'] = self.view.cleanup_switch.get_active()
-        # UI 是开关，持久化层与 builder 用 'disable'/'restricted'/'enable'
-        # 三态字符串：映射为开关的最简两态，保证项目级开关真正生效。
-        profile['shell_mode'] = (
-            'enable' if self.view.shell_mode_switch.get_active()
-            else 'disable')
+        profile['interpreter'] = self._value_override(
+            self.view.interpreter_combo.get_active_id(),
+            self._global_interpreter())
+        # 开关/下拉只有真的偏离全局值才落成项目覆盖，其余保持 None（跟随）。
+        profile['use_latexmk'] = self._switch_override(
+            self.view.latexmk_switch, 'use_latexmk')
+        profile['cleanup_build_files'] = self._switch_override(
+            self.view.cleanup_switch, 'cleanup_build_files')
+        profile['shell_mode'] = self._value_override(
+            self.view.shell_mode_combo.get_active_id(),
+            self._global_shell_mode())
         profile['bibliography_backend'] = self.view.bib_backend_combo.get_active_id()
         args_text = self.view.additional_arguments_entry.get_text().strip()
         profile['additional_arguments'] = tuple(args_text.split()) if args_text else ()

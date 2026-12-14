@@ -101,6 +101,34 @@ class ProjectBuildConfigurationTest(unittest.TestCase):
             self.assertEqual(configuration.load()['tasks'],
                              ['latex', 'biber', 'latex', 'latex'])
 
+    def test_inherited_fields_are_not_persisted(self):
+        with tempfile.TemporaryDirectory() as project:
+            configuration = ProjectBuildConfiguration(project)
+            configuration.save_profiles([{
+                'name': 'Default',
+                'root_document': 'main.tex',
+                'output_directory': None,
+                'interpreter': None,
+                'use_latexmk': None,
+                'cleanup_build_files': None,
+                'shell_mode': None,
+                'bibliography_backend': None,
+                'additional_arguments': (),
+                'tasks': ['latex'],
+            }], 'Default')
+            with open(self._config_path(project), encoding='utf-8') as file:
+                profile = json.load(file)['profiles'][0]
+            self.assertEqual(profile['root_document'], 'main.tex')
+            # None 表示「跟随全局」：不写进文件，避免把默认值固化成项目覆盖。
+            for key in ('output_directory', 'interpreter', 'use_latexmk',
+                        'cleanup_build_files', 'shell_mode',
+                        'bibliography_backend'):
+                self.assertNotIn(key, profile)
+            values = configuration.load()
+            for key in ('interpreter', 'use_latexmk', 'cleanup_build_files',
+                        'shell_mode', 'bibliography_backend'):
+                self.assertIsNone(values[key])
+
     def test_load_falls_back_to_first_profile_when_active_missing(self):
         with tempfile.TemporaryDirectory() as project:
             configuration = ProjectBuildConfiguration(project)

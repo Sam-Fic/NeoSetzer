@@ -383,6 +383,13 @@ class ProjectBuildConfiguration:
         })
 
     def _write_content(self, content):
+        # None 表示「跟随全局偏好」，不是有效覆盖值：不写进文件，build.json
+        # 里只保留用户真正设置过的字段（读取侧对缺失键同样按 None 处理）。
+        content = dict(content)
+        content['profiles'] = [
+            {key: value for key, value in profile.items() if value is not None}
+            for profile in content.get('profiles') or ()
+        ]
         path = os.path.join(self.folder, self.CONFIG_DIRECTORY,
                             self.CONFIG_FILE)
         os.makedirs(os.path.dirname(path), exist_ok=True)
