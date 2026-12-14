@@ -441,8 +441,11 @@ class BuildLogPanelController(object):
             self._toast(_('AI agent is disabled. Enable it in Preferences → General → AI Settings.'))
             return
 
-        # 2. 取活动文档
-        document = self.build_log.workspace.get_active_document()
+        # 2. 取构建根文档（构建日志所属文档优先于当前活动文档）
+        workspace = self.build_log.workspace
+        active_document = workspace.get_active_document()
+        build_document = getattr(self.build_log, 'document', None)
+        document = build_document if build_document is not None else active_document
         if document is None:
             self._toast(_('No active document'))
             return
@@ -451,6 +454,10 @@ class BuildLogPanelController(object):
             # 未保存的新文档：无 cwd 无法定位工作目录，也无法写文件
             self._toast(_('Please save the document first'))
             return
+        open_documents = self._open_documents(workspace, document)
+        items_for_save = [item] if single else list(items or [])
+        save_documents = self._documents_to_save(
+            document, open_documents, items_for_save)
 
         # 3. 取激活工具配置（agent_runner.resolve_tool_config 优先按 active_tool_name，
         #    找不到或不可用时回退到第一个 _which_on_host 可探测到的工具）。
@@ -463,12 +470,18 @@ class BuildLogPanelController(object):
             self._toast(_('No agent tool configured. Add one in Preferences → General → AI Settings.'))
             return
 
-        # 4. 组装 prompt
+        # 4. 组装 prompt（所有已打开文档读缓冲区，cwd 固定为构建根目录）
         from setzer.ai_fix import prompt_builder
+        language = prompt_builder.resolve_language(document)
+        interpreter = prompt_builder.resolve_engine(document, language)
         if single:
-            prompt = prompt_builder.build_prompt_for_item(document, item)
+            prompt = prompt_builder.build_prompt_for_item(
+                document, item, cwd=cwd, language=language,
+                interpreter=interpreter, open_documents=open_documents)
         else:
-            prompt = prompt_builder.build_prompt_for_items(document, items)
+            prompt = prompt_builder.build_prompt_for_items(
+                document, items, cwd=cwd, language=language,
+                interpreter=interpreter, open_documents=open_documents)
 
         # 5. 信任跳过：cwd 已在 ai_fix_trusted_dirs → 直接执行
         # 用 realpath 规范化两边：文档目录可能是符号链接（如 /tmp → /private/tmp），
@@ -477,7 +490,7 @@ class BuildLogPanelController(object):
         cwd_real = os.path.realpath(cwd)
         trusted_real = {os.path.realpath(d) for d in trusted_dirs}
         if cwd_real in trusted_real:
-            self._execute(prompt, tool_config, cwd, document)
+            self._execute(prompt, tool_config, cwd, document, save_documents)
             return
 
         # 6. 未信任：弹预览/确认单弹窗
@@ -489,10 +502,55 @@ class BuildLogPanelController(object):
             tool_name=tool_config.get('name', 'agent'),
             cwd=cwd,
             on_send_cb=lambda edited_prompt, dont_ask: self._on_send_confirmed(
-                edited_prompt, dont_ask, tool_config, cwd, document),
+                edited_prompt, dont_ask, tool_config, cwd, document,
+                save_documents),
         )
 
-    def _on_send_confirmed(self, prompt, dont_ask, tool_config, cwd, document):
+    def _open_documents(self, workspace, document):
+        '''返回全部已打开文档（含构建根文档），用于读取最新缓冲区内容。'''
+        documents = []
+        getter = getattr(workspace, 'get_all_documents', None)
+        if callable(getter):
+            try:
+                documents = list(getter() or [])
+            except Exception:
+                documents = []
+        else:
+            documents = list(getattr(workspace, 'open_documents', []) or [])
+        if document is not None and document not in documents:
+            documents.insert(0, document)
+        return documents
+
+    def _documents_to_save(self, document, open_documents, items):
+        '''构建根文档 + 错误涉及且已打开的文档；发送前全部落盘。'''
+        targets = [document] if document is not None else []
+        error_paths = set()
+        for item in items or []:
+            filename = item[2] if len(item) > 2 else None
+            if filename:
+                try:
+                    error_paths.add(os.path.realpath(filename))
+                except Exception:
+                    error_paths.add(filename)
+        for candidate in open_documents or []:
+            if candidate is None or candidate in targets:
+                continue
+            try:
+                filename = candidate.get_filename()
+            except Exception:
+                filename = None
+            if not filename:
+                continue
+            try:
+                matches = os.path.realpath(filename) in error_paths
+            except Exception:
+                matches = filename in error_paths
+            if matches:
+                targets.append(candidate)
+        return targets
+
+    def _on_send_confirmed(self, prompt, dont_ask, tool_config, cwd, document,
+                           save_documents=None):
         '''预览弹窗「发送」回调：可选加信任 + 执行。
 
         存信任列表时用 realpath 规范化：与 _initiate_ai_fix 的比较逻辑一致，
@@ -510,24 +568,34 @@ class BuildLogPanelController(object):
                 # 不调则重启后信任目录丢失（用户会以为「加了不生效」）。
                 self.build_log.settings.pickle()
                 self._toast(_('Added to trusted directories'))
-        self._execute(prompt, tool_config, cwd, document)
+        self._execute(prompt, tool_config, cwd, document, save_documents)
 
-    def _execute(self, prompt, tool_config, cwd, document):
-        '''执行：先保存文档，再启动有头终端 Agent。
+    def _execute(self, prompt, tool_config, cwd, document, save_documents=None):
+        '''执行：先保存涉及文档，再启动有头终端 Agent。
 
         保存让缓冲区=磁盘：Agent 在终端修改文件后，Setzer 的 2 秒轮询
         （auto_reload_on_external_change）检测到 mtime 变化自动重载。
         若缓冲区有未保存改动，轮询会弹「磁盘已更改」对话框让用户选择。
         '''
+        targets = []
+        for candidate in [document] + list(save_documents or []):
+            if candidate is not None and candidate not in targets:
+                targets.append(candidate)
         # 保存文档：无 filename 视为未保存，已检查过，此处兜底再判一次
         if document.get_filename() is None:
             self._toast(_('Please save the document first'))
             return
-        if not document.save_to_disk():
-            # 保存失败，中止 AI fix（toast 已由 save_to_disk 弹出）
-            return
-        # Diff 基线：发送前快照正文（与批注入口同一 helper，失败不阻塞发送）。
-        self.build_log.workspace.snapshot_diff_baseline(document, source='ai')
+        for target in targets:
+            if target.get_filename() is None:
+                if target is document:
+                    self._toast(_('Please save the document first'))
+                    return
+                continue
+            if not target.save_to_disk():
+                # 保存失败，中止 AI fix（toast 已由 save_to_disk 弹出）
+                return
+            # Diff 基线：发送前快照正文（与批注入口同一 helper，失败不阻塞发送）。
+            self.build_log.workspace.snapshot_diff_baseline(target, source='ai')
 
         # agent_runner 的本地化钩子已在 _initiate_ai_fix 设置（发送必经该入口）。
         # VTE 可用且内嵌终端开启：经共享 AgentSession 注入（与批注同一会话，
