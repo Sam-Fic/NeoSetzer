@@ -468,13 +468,19 @@ class HeaderBar(object):
                 and settings.get_value('preferences', 'ai_fix_embedded_terminal')):
             agent_session_module._ = _
             session = self.workspace.get_agent_session(cwd)
-            success, msg = session.ensure_started(cwd)
-            if success:
-                sidebar_open = self.reveal_agent_terminal_for_button()
-                if msg is None:
-                    msg = (_('Agent session ready in the sidebar') if sidebar_open
-                           else _('Agent session ready in a separate window'))
-            self._toast(msg)
+
+            def on_done(success, msg, _session_used):
+                if success:
+                    sidebar_open = self.reveal_agent_terminal_for_button()
+                    if msg is None:
+                        msg = (_('Agent session ready in the sidebar') if sidebar_open
+                               else _('Agent session ready in a separate window'))
+                self._toast(msg)
+
+            from setzer.ai_fix.agent_sessions import (
+                ensure_started_with_tool_confirmation,
+            )
+            ensure_started_with_tool_confirmation(session, cwd, on_done=on_done)
             return
 
         # 5. 回退：外部终端裸启动（终端 + executable，无参数，进入交互 TUI）

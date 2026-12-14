@@ -33,11 +33,23 @@
     `purpose='commit'` 标签，避免每次提交堆叠标签和 Agent 进程。
   - `remove()` 先结束子进程再通知视图，避免移除标签后仍有后台进程。
   - 关闭标签页 = 结束该会话；不再提供单独的「结束会话」按钮。
+
+会话在 spawn 时把工具名/可执行文件/argv 绑定到进程。用户之后切换工具，
+`send_with_tool_confirmation` / `ensure_started_with_tool_confirmation`
+会先弹窗让用户选择「新建会话 / 重启当前会话」，绝不把 prompt 静默注入
+旧工具的 TUI。
 """
 
+import builtins
 import os
 
 from setzer.helpers.observable import Observable
+
+
+def _(s):
+    '''翻译函数。运行时委托 builtins._（由 setzer.in 注入），测试环境回退原文。'''
+    fn = getattr(builtins, '_', None)
+    return s if fn is None else fn(s)
 
 
 def _same_dir(a, b):
@@ -45,6 +57,172 @@ def _same_dir(a, b):
     if not isinstance(a, str) or not isinstance(b, str) or not a or not b:
         return False
     return os.path.realpath(a) == os.path.realpath(b)
+
+
+def _tool_switch_conflict(session):
+    '''安全读取会话的工具切换冲突；测试替身/异常一律视为无冲突。'''
+    checker = getattr(session, 'tool_switch_conflict', None)
+    if not callable(checker):
+        return None
+    try:
+        conflict = checker()
+    except Exception:
+        return None
+    if isinstance(conflict, (tuple, list)) and len(conflict) == 2:
+        return conflict
+    return None
+
+
+def _dialog_parent(session):
+    '''确认弹窗的父窗口：优先终端所在窗口（可能在独立窗口里），否则主窗口。'''
+    terminal = getattr(session, 'terminal', None)
+    get_root = getattr(terminal, 'get_root', None)
+    if callable(get_root):
+        try:
+            parent = get_root()
+        except Exception:
+            parent = None
+        if parent is not None:
+            return parent
+    try:
+        from setzer.app.service_locator import ServiceLocator
+        return ServiceLocator.get_main_window()
+    except Exception:
+        return None
+
+
+def _notify(on_done, success, message, session):
+    if on_done is not None:
+        on_done(success, message, session)
+
+
+def _present_tool_switch_dialog(session, conflict, on_new, on_restart):
+    '''工具切换确认弹窗。返回 (是否已弹窗, 失败提示)。
+
+    没有可挂的父窗口时不弹窗、也不静默串用：返回 False + 提示，由调用方
+    保留待发内容并告知用户。
+    '''
+    bound, active = conflict
+    message = _('This session is running {bound}, but {active} is selected now. '
+                'Restart this session or start a new one.').format(
+                    bound=bound, active=active)
+    parent = _dialog_parent(session)
+    if parent is None:
+        return (False, message)
+    from gi.repository import Adw
+    dialog = Adw.AlertDialog()
+    dialog.set_heading(_('Agent Tool Changed'))
+    dialog.set_body(message)
+    dialog.add_response('cancel', _('Cancel'))
+    dialog.add_response('new', _('New Session'))
+    dialog.add_response('restart', _('Restart Current Session'))
+    dialog.set_response_appearance('restart', Adw.ResponseAppearance.SUGGESTED)
+    # 重启会丢弃当前对话：默认/关闭响应都走安全侧。
+    dialog.set_default_response('cancel')
+    dialog.set_close_response('cancel')
+
+    def on_response(dialog, response):
+        if response == 'new':
+            on_new()
+        elif response == 'restart':
+            on_restart()
+
+    dialog.connect('response', on_response)
+    dialog.present(parent)
+    return (True, None)
+
+
+def _sessions_for(session):
+    '''取会话所在 workspace 的会话集合；测试替身返回 None。'''
+    workspace = getattr(session, 'workspace', None)
+    getter = getattr(workspace, 'get_agent_sessions', None)
+    if not callable(getter):
+        return None
+    try:
+        return getter()
+    except Exception:
+        return None
+
+
+def _new_session_for(session):
+    sessions = _sessions_for(session)
+    if sessions is None:
+        return None
+    return sessions.new_session(purpose=getattr(session, 'purpose', None))
+
+
+def send_with_tool_confirmation(session, prompt, cwd, on_done=None):
+    '''统一发送入口：工具切换时先请用户选择，再执行发送。
+
+    工具名/可执行文件在 spawn 时绑定到会话；用户之后在偏好设置里换了
+    工具，绝不能把 prompt 静默注入旧进程。这里给出「新建会话 / 重启当前
+    会话」两种明确选择，避免串用。
+
+    Args:
+        on_done: 可选回调 (success, message, session_used)。无冲突时同步
+                 调用；需要用户选择时在弹窗响应后调用。
+
+    Returns:
+        (success, message)。无冲突时为同步最终结果；已弹窗等待选择时
+        返回 (True, None)。
+    '''
+    conflict = _tool_switch_conflict(session)
+    if conflict is None:
+        success, message = session.send(prompt, cwd)
+        _notify(on_done, success, message, session)
+        return (success, message)
+
+    def restart():
+        session.end_session()
+        success, message = session.send(prompt, cwd)
+        _notify(on_done, success, message, session)
+
+    def new_session():
+        new = _new_session_for(session)
+        if new is None:
+            restart()
+            return
+        success, message = new.send(prompt, cwd)
+        _notify(on_done, success, message, new)
+
+    presented, message = _present_tool_switch_dialog(
+        session, conflict, new_session, restart)
+    if not presented:
+        _notify(on_done, False, message, session)
+        return (False, message)
+    return (True, None)
+
+
+def ensure_started_with_tool_confirmation(session, cwd, on_done=None):
+    '''统一「裸启动」入口：工具切换时先请用户选择，再启动终端。
+
+    参数与语义同 send_with_tool_confirmation，只是把发送换成 ensure_started。
+    '''
+    conflict = _tool_switch_conflict(session)
+    if conflict is None:
+        success, message = session.ensure_started(cwd)
+        _notify(on_done, success, message, session)
+        return (success, message)
+
+    def restart():
+        session.end_session()
+        success, message = session.ensure_started(cwd)
+        _notify(on_done, success, message, session)
+
+    def new_session():
+        new = _new_session_for(session)
+        if new is None:
+            restart()
+            return
+        success, message = new.ensure_started(cwd)
+        _notify(on_done, success, message, new)
+
+    presented, message = _present_tool_switch_dialog(
+        session, conflict, new_session, restart)
+    if not presented:
+        _notify(on_done, False, message, session)
+        return (False, message)
+    return (True, None)
 
 
 class AgentSessions(Observable):

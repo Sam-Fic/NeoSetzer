@@ -539,11 +539,15 @@ class BuildLogPanelController(object):
             agent_session_module._ = _
             workspace = self.build_log.workspace
             session = workspace.get_agent_session(cwd)
-            success, msg = session.send(prompt, cwd)
-            if success:
-                workspace.set_show_ai_agent(True)
-                workspace.reveal_agent_terminal()
-            self._toast(msg)
+
+            def on_done(success, msg, _session_used):
+                if success:
+                    workspace.set_show_ai_agent(True)
+                    workspace.reveal_agent_terminal()
+                self._toast(msg)
+
+            from setzer.ai_fix.agent_sessions import send_with_tool_confirmation
+            send_with_tool_confirmation(session, prompt, cwd, on_done=on_done)
             return
 
         filename = document.get_filename()

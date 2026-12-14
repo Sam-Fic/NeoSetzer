@@ -198,28 +198,31 @@ def check_tool_available(tool_config):
 
 
 def resolve_tool_config(tools, active_tool_name):
-    '''按 active_tool_name 解析工具配置；找不到时遍历列表，挑第一个
-    _which_on_host 可探测到的可执行文件；都没有则返回 None。
+    '''按 active_tool_name 解析工具配置。
 
-    供 HeaderBar「快速打开 Agent 终端」按钮和 Build Log AI Fix 共用——
-    旧实现两处都硬编码 `tools[0]`，在第一个工具不可用时仍然选中它，
-    等到 run_headed/run_headed_bare 才报"工具不可用"。本函数把可用性
-    检查前移到选择阶段：选出来的工具至少 executable 在 host PATH 里。
+    显式选中的工具即使 executable 不在 host PATH 里也原样返回：调用方
+    （spawn / run_headed / run_headed_bare / run_once）会据此报「工具不可
+    用」。不能在这里静默换成另一个已安装的工具——用户明确选择了 A，却
+    偷偷用 B 发送，比直接报错更危险。
+
+    只有 active_tool_name 在列表里找不到（旧配置/工具已被删除）时，才
+    回退到第一个 _which_on_host 可探测到的工具；全部不可用时返回列表
+    第一项，让上层报具体原因（缺 executable / 不在 PATH）。
     '''
     if not tools:
         # 内置预设不可经 UI 删除，空列表只可能来自异常落盘/旧实例回写：
         # 回退内置预设，避免发送路径报“未配置工具”（与偏好页 _get_tools 自愈一致）。
         tools = default_tools()
     match = next((t for t in tools if t.get('name') == active_tool_name), None)
-    if match is not None and check_tool_available(match):
+    if match is not None:
+        # 尊重显式选择：可用性检查留给真正启动进程的调用方。
         return match
-    # 回退：挑第一个可用的；保留顺序以便用户偏好（列表前 = 优先）
+    # 选择失效（不在列表里）：挑第一个可用的；保留顺序以便用户偏好
+    #（列表前 = 优先）。
     for t in tools:
         if check_tool_available(t):
             return t
-    # 没有任何工具可用：返回第一个，让上层报具体原因（缺 executable /
-    # 不在 PATH）；不要在这里返回 None，否则上层无法区分"未配置"与
-    # "配置了但都不可用"。
+    # 没有任何工具可用：返回第一个，让上层报具体原因。
     return tools[0]
 
 

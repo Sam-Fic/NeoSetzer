@@ -23,10 +23,12 @@
 
 设计要点：
   - 上下文契约 preamble：声明摘录与磁盘逐字一致、行号精确，要求模型
-    不要为定位所引文本而重新 read 文件，直接按行号编辑。
+    不要为定位所引文本而重新 read 文件，直接按行号推理和执行。
   - 按文件分组；小文件（≤ WHOLE_FILE_MAX_LINES 行）直接贴全文件带行号，
     大文件贴各批注区间 ±CONTEXT_RADIUS 的并集（重叠区间合并去重）。
   - 每条批注：行区间 + 选区 verbatim 代码块 + 预制指令 + 用户批注。
+  - 只读预设（如 Explain）显式标记 response mode，结尾禁止编辑/写入；
+    混合批次按批注区分只读项与可编辑项，不能用统一的「直接修改」收尾。
   - 多条批注共用同一条预制指令时（典型场景：全部批注用同一个预设），
     指令上提为「Shared instructions」只写一遍，各批注按预设名引用，
     避免同一段文字在 prompt 里重复 N 次。
@@ -34,7 +36,10 @@
 
 import os
 
-from setzer.ai_fix.presets import annotation_preset_instruction
+from setzer.ai_fix.presets import (
+    annotation_preset_instruction,
+    annotation_preset_is_read_only,
+)
 from setzer.ai_fix.prompt_builder import _read_file_lines, MAX_SOURCE_CHARS
 
 # 批注上下文窗口半径（行）：批注区间两端各外扩 RADIUS 行。
@@ -47,9 +52,35 @@ WHOLE_FILE_MAX_LINES = 200
 DEFAULT_REVIEW_INSTRUCTION = (
     'Review the annotated passage and improve it where appropriate.')
 
+READ_ONLY_REQUEST = (
+    'Response mode for this annotation: READ-ONLY. Explain in the chat only. '
+    'Do not edit, create, delete or write any files, and do not use tools or '
+    'shell commands that modify files. Reading and search tools are allowed '
+    'only when additional context is necessary.')
+
+EDIT_REQUEST = (
+    'Response mode for this annotation: EDIT. Make only the requested changes, '
+    'using the given file paths and line numbers.')
+
+FINAL_READ_ONLY_INSTRUCTION = (
+    'All requests above are READ-ONLY. Do not call any editing, file-writing, '
+    'or command tool that could modify files. Explain the annotated passages '
+    'in the chat only, and do not claim that you changed any files.')
+
+FINAL_MIXED_INSTRUCTION = (
+    'Obey the response mode of each individual annotation. For READ-ONLY '
+    'annotations, do not edit or write files; explain them in the chat only. '
+    'For EDIT annotations, carry out only their requested changes, keep them '
+    'minimal and focused, and briefly summarize the edits afterwards. Never '
+    'apply an EDIT request to a READ-ONLY annotation or an unrelated passage.')
+
+FINAL_EDIT_INSTRUCTION = (
+    'Carry out the requests above on the annotated passages. Keep changes '
+    'minimal and focused; briefly summarize what you changed afterwards.')
+
 
 def _context_preamble(cwd, interpreter):
-    '''上下文契约：让模型跳过 read 定位步骤，直接开始推理/修改。'''
+    '''上下文契约：让模型跳过重复定位，直接开始推理/执行。'''
     return '\n'.join([
         'You are working on a LaTeX project. Working directory: {}. '
         'LaTeX engine used for this document: {}.'.format(cwd or '(unsaved)', interpreter),
@@ -58,12 +89,15 @@ def _context_preamble(cwd, interpreter):
         '- The files below were saved immediately before this message; the excerpts '
         'are verbatim copies of the current on-disk content.',
         '- Line numbers are exact, 1-based, and refer to the current on-disk files.',
-        '- Do NOT re-read these files to locate the quoted passages: the excerpts '
-        'already contain what you need. Start reasoning and edit directly using the '
-        'given file paths and line numbers.',
+        '- Do NOT re-read these files merely to locate the quoted passages: the '
+        'excerpts already contain what you need. Start reasoning directly using '
+        'the given file paths and line numbers.',
         '- Only read a file if you genuinely need content outside the provided '
         'excerpts (e.g. the preamble or another section).',
-        '- The editor auto-reloads files after your edits; do not ask the user to '
+        '- Follow the response mode stated for each annotation. READ-ONLY '
+        'annotations never permit file edits; EDIT annotations permit only '
+        'their requested changes.',
+        '- The editor auto-reloads files after edits; do not ask the user to '
         'save or reload.',
     ])
 
@@ -239,6 +273,10 @@ def build_prompt_for_annotations(annotations, cwd, interpreter='default', preset
             parts.append('### Annotation {} (lines {})'.format(number, line_range))
             parts.append('Request: {}'.format(
                 _annotation_request(ann, presets, shared_texts)))
+            if annotation_preset_is_read_only(presets, ann.get('preset')):
+                parts.append(READ_ONLY_REQUEST)
+            else:
+                parts.append(EDIT_REQUEST)
             parts.append('Annotated passage (verbatim):')
             selection = (ann.get('text') or '').rstrip('\n')
             parts.append('```latex\n{}\n```'.format(selection))
@@ -299,8 +337,16 @@ def build_prompt_for_annotations(annotations, cwd, interpreter='default', preset
         parts.append('Note: some context was truncated; read those files only if the '
                      'provided excerpts are insufficient.')
         parts.append('')
-    parts.append('Carry out the requests above on the annotated passages. Keep changes '
-                 'minimal and focused; briefly summarize what you changed afterwards.')
+    read_only_flags = [
+        annotation_preset_is_read_only(presets, ann.get('preset'))
+        for ann in annotations
+    ]
+    if all(read_only_flags):
+        parts.append(FINAL_READ_ONLY_INSTRUCTION)
+    elif any(read_only_flags):
+        parts.append(FINAL_MIXED_INSTRUCTION)
+    else:
+        parts.append(FINAL_EDIT_INSTRUCTION)
     return '\n'.join(parts)
 
 

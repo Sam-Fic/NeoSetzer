@@ -26,10 +26,16 @@
 import os
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
 
-from setzer.ai_fix.agent_sessions import AgentSessions
+from setzer.ai_fix import agent_sessions as agent_sessions_module
+from setzer.ai_fix.agent_sessions import (
+    AgentSessions,
+    ensure_started_with_tool_confirmation,
+    send_with_tool_confirmation,
+)
 
 
 class FakeSession:
@@ -176,6 +182,92 @@ class RemoveTest(unittest.TestCase):
         self.assertTrue(second.ended)
         self.assertEqual(manager.sessions, [first])
         self.assertIs(manager.active, first)
+
+
+class ToolSwitchHelperTest(unittest.TestCase):
+    '''工具切换后的发送/启动分流：不静默串用旧进程。'''
+
+    def test_no_conflict_sends_and_notifies(self):
+        session = mock.Mock()
+        session.tool_switch_conflict.return_value = None
+        session.send.return_value = (True, 'ok')
+        done = mock.Mock()
+        result = send_with_tool_confirmation(session, 'p', '/tmp', on_done=done)
+        self.assertEqual(result, (True, 'ok'))
+        session.send.assert_called_once_with('p', '/tmp')
+        done.assert_called_once_with(True, 'ok', session)
+
+    def test_conflict_without_parent_refuses(self):
+        session = mock.Mock()
+        session.tool_switch_conflict.return_value = ('claude', 'codex')
+        done = mock.Mock()
+        with mock.patch.object(agent_sessions_module, '_dialog_parent',
+                               return_value=None):
+            result = send_with_tool_confirmation(session, 'p', '/tmp',
+                                                 on_done=done)
+        self.assertFalse(result[0])
+        self.assertIn('claude', result[1])
+        self.assertIn('codex', result[1])
+        session.send.assert_not_called()
+        done.assert_called_once()
+
+    def test_conflict_restart_reuses_session_after_end(self):
+        session = mock.Mock()
+        session.tool_switch_conflict.return_value = ('claude', 'codex')
+        session.send.return_value = (True, 'ok')
+        done = mock.Mock()
+
+        def present(_session, _conflict, _on_new, on_restart):
+            on_restart()
+            return (True, None)
+
+        with mock.patch.object(agent_sessions_module,
+                               '_present_tool_switch_dialog', side_effect=present):
+            result = send_with_tool_confirmation(session, 'p', '/tmp',
+                                                 on_done=done)
+        self.assertEqual(result, (True, None))
+        session.end_session.assert_called_once()
+        session.send.assert_called_once_with('p', '/tmp')
+        done.assert_called_once_with(True, 'ok', session)
+
+    def test_conflict_new_session_sends_in_new_tab(self):
+        session = mock.Mock()
+        session.tool_switch_conflict.return_value = ('claude', 'codex')
+        session.purpose = None
+        new = mock.Mock()
+        new.send.return_value = (True, 'ok')
+        manager = mock.Mock()
+        manager.new_session.return_value = new
+        session.workspace.get_agent_sessions.return_value = manager
+        done = mock.Mock()
+
+        def present(_session, _conflict, on_new, _on_restart):
+            on_new()
+            return (True, None)
+
+        with mock.patch.object(agent_sessions_module,
+                               '_present_tool_switch_dialog', side_effect=present):
+            send_with_tool_confirmation(session, 'p', '/tmp', on_done=done)
+        manager.new_session.assert_called_once_with(purpose=None)
+        new.send.assert_called_once_with('p', '/tmp')
+        done.assert_called_once_with(True, 'ok', new)
+
+    def test_ensure_started_conflict_restarts(self):
+        session = mock.Mock()
+        session.tool_switch_conflict.return_value = ('claude', 'codex')
+        session.ensure_started.return_value = (True, None)
+        done = mock.Mock()
+
+        def present(_session, _conflict, _on_new, on_restart):
+            on_restart()
+            return (True, None)
+
+        with mock.patch.object(agent_sessions_module,
+                               '_present_tool_switch_dialog', side_effect=present):
+            ensure_started_with_tool_confirmation(session, '/tmp', on_done=done)
+        session.end_session.assert_called_once()
+        session.ensure_started.assert_called_once_with('/tmp')
+        done.assert_called_once_with(True, None, session)
 
 
 if __name__ == '__main__':

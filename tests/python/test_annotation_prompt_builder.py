@@ -34,7 +34,11 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path.insert(0, REPO)
 
 from setzer.ai_fix import annotation_prompt_builder as apb
-from setzer.ai_fix.presets import ANNOTATION_PRESETS, default_annotation_presets
+from setzer.ai_fix.presets import (
+    ANNOTATION_PRESETS,
+    annotation_preset_is_read_only,
+    default_annotation_presets,
+)
 
 
 def make_file(directory, name, lines):
@@ -235,6 +239,72 @@ class PresetsTest(unittest.TestCase):
         presets = default_annotation_presets()
         presets[0]['name'] = 'mutated'
         self.assertNotEqual(ANNOTATION_PRESETS[0]['name'], 'mutated')
+
+
+class ReadOnlyModeTest(unittest.TestCase):
+    '''Explain 等只读预设不能被通用的「直接编辑」结尾覆盖。'''
+
+    def test_explain_uses_read_only_preamble_and_final_instruction(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = make_file(tmp, 'a.tex', ['hello'])
+            prompt = apb.build_prompt_for_annotations(
+                [ann(path, 1, 1, preset='Explain')], tmp)
+        self.assertIn('Request: Explain the annotated passages.', prompt)
+        self.assertEqual(prompt.count(apb.READ_ONLY_REQUEST), 1)
+        self.assertIn(apb.FINAL_READ_ONLY_INSTRUCTION, prompt)
+        self.assertNotIn(apb.EDIT_REQUEST, prompt)
+        self.assertNotIn(apb.FINAL_EDIT_INSTRUCTION, prompt)
+        self.assertNotIn('Start reasoning and edit directly', prompt)
+
+    def test_edit_preset_keeps_minimal_edit_instruction(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = make_file(tmp, 'a.tex', ['hello'])
+            prompt = apb.build_prompt_for_annotations(
+                [ann(path, 1, 1, preset='Improve writing')], tmp)
+        self.assertIn(apb.EDIT_REQUEST, prompt)
+        self.assertIn(apb.FINAL_EDIT_INSTRUCTION, prompt)
+        self.assertNotIn(apb.READ_ONLY_REQUEST, prompt)
+        self.assertNotIn(apb.FINAL_READ_ONLY_INSTRUCTION, prompt)
+
+    def test_mixed_batch_constrains_each_annotation_separately(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = make_file(tmp, 'a.tex', ['alpha', 'beta'])
+            prompt = apb.build_prompt_for_annotations([
+                ann(path, 1, 1, preset='Explain'),
+                ann(path, 2, 2, preset='Improve writing'),
+            ], tmp)
+        self.assertEqual(prompt.count(apb.READ_ONLY_REQUEST), 1)
+        self.assertEqual(prompt.count(apb.EDIT_REQUEST), 1)
+        self.assertIn(apb.FINAL_MIXED_INSTRUCTION, prompt)
+        self.assertNotIn(apb.FINAL_READ_ONLY_INSTRUCTION, prompt)
+        self.assertNotIn(apb.FINAL_EDIT_INSTRUCTION, prompt)
+
+    def test_legacy_explain_without_flag_is_still_read_only(self):
+        legacy_presets = [{
+            'name': 'Explain',
+            'instruction': 'Explain the annotated passages. Do not modify any '
+                           'files; answer in the chat only.',
+        }]
+        self.assertTrue(annotation_preset_is_read_only(legacy_presets, 'Explain'))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = make_file(tmp, 'a.tex', ['hello'])
+            prompt = apb.build_prompt_for_annotations(
+                [ann(path, 1, 1, preset='Explain')], tmp,
+                presets=legacy_presets)
+        self.assertIn(apb.FINAL_READ_ONLY_INSTRUCTION, prompt)
+
+    def test_custom_read_only_preset_is_supported(self):
+        presets = [{
+            'name': 'Summarize',
+            'instruction': 'Summarize the annotated passage.',
+            'read_only': True,
+        }]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = make_file(tmp, 'a.tex', ['hello'])
+            prompt = apb.build_prompt_for_annotations(
+                [ann(path, 1, 1, preset='Summarize')], tmp, presets=presets)
+        self.assertIn(apb.READ_ONLY_REQUEST, prompt)
+        self.assertIn(apb.FINAL_READ_ONLY_INSTRUCTION, prompt)
 
 
 class SharedInstructionTest(unittest.TestCase):

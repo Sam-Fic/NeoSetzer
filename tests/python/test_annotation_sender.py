@@ -92,7 +92,8 @@ def make_sender(embedded=True, send_success=True):
     workspace.settings = FakeSettings({
         'ai_fix_enabled': True,
         'ai_fix_embedded_terminal': embedded,
-        'ai_fix_trusted_dirs': ['/tmp'],
+        # 批注直发的信任键独立于编译修复（报告 #9）：本用例只覆盖批注路径。
+        'ai_fix_annotation_trusted_dirs': ['/tmp'],
         'ai_annotation_presets': [],
         'ai_fix_active_tool': 'opencode',
         'ai_fix_tools': [{'name': 'opencode', 'executable': 'opencode'}],

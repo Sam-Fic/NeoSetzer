@@ -172,12 +172,38 @@ class AgentTerminalTabs(Gtk.Box):
         self.content_stack.set_visible_child_name(
             'tabs' if self._session_pages else 'empty')
 
+    def _session_tool_name(self, session):
+        '''会话实际使用的工具名（进程绑定优先，未启动时用当前选择）。'''
+        display = getattr(session, 'tool_display_name', None)
+        if callable(display):
+            try:
+                name = display()
+            except Exception:
+                name = None
+            if name:
+                return name
+        settings = session.settings
+        return settings.get_value('preferences', 'ai_fix_active_tool') or 'agent'
+
+    def _session_tool_conflict(self, session):
+        checker = getattr(session, 'tool_switch_conflict', None)
+        if not callable(checker):
+            return None
+        try:
+            conflict = checker()
+        except Exception:
+            return None
+        if isinstance(conflict, (tuple, list)) and len(conflict) == 2:
+            return conflict
+        return None
+
     def _refresh_page_label(self, session, page=None):
         page = page or self._session_pages.get(session)
         if page is None:
             return
-        settings = session.settings
-        tool = settings.get_value('preferences', 'ai_fix_active_tool') or 'agent'
+        # 工具名读会话实际绑定的进程工具，不读「当前选中的工具」：用户切换
+        # 偏好设置后，旧标签仍在跑旧工具，标题不能跟着变。
+        tool = self._session_tool_name(session)
         # 标题与主编辑器标签页一致：显示完整工作目录（编辑器显示完整文件
         # 路径）；尚未 spawn 时退回工具名。工具名 / 状态放 tooltip。
         page.set_title(session.session_cwd or tool)
@@ -186,6 +212,9 @@ class AgentTerminalTabs(Gtk.Box):
             parts.append(_('Commit the checked files with AI'))
         if session.session_cwd:
             parts.append(session.session_cwd)
+        conflict = self._session_tool_conflict(session)
+        if conflict is not None:
+            parts.append(_('Selected tool is now {tool}').format(tool=conflict[1]))
         parts.append(_status_text(session.state))
         page.set_tooltip('\n'.join(parts))
 

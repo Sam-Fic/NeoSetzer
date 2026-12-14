@@ -101,6 +101,10 @@ class AgentSession(Observable):
         self.state = 'idle'
         self.session_cwd = None
         self.last_error = None
+        # 启动时绑定的工具快照：{'name', 'executable', 'argv'}。进程活着期间
+        # 一律以它为准——用户之后在偏好设置里换工具，不能把 prompt 静默注入
+        # 到旧工具的 TUI 里，标签标题/提示也要显示进程实际使用的工具。
+        self.tool_binding = None
         self._child_pid = None
         self._generation = 0
         self._exited_handler = None
@@ -137,13 +141,55 @@ class AgentSession(Observable):
         return agent_runner.resolve_tool_config(tools, active)
 
     def _tool_name(self):
+        if self.tool_binding is not None:
+            return self.tool_binding.get('name') or 'agent'
         return (self._tool_config() or {}).get('name', 'agent')
+
+    def tool_display_name(self):
+        '''标签/提示显示用的工具名：优先显示进程实际绑定的工具。
+
+        没有绑定（尚未 spawn 或已主动结束）时退回当前选择的工具名。
+        '''
+        return self._tool_name()
+
+    def tool_switch_conflict(self):
+        '''会话活着的进程与当前选择的工具不一致时返回 (bound, active)。
+
+        比较 name + executable：同一个工具名被改成另一个可执行文件也算
+        切换。没有绑定（未启动）或一致时返回 None。
+        '''
+        if not self.is_alive() or not self.tool_binding:
+            return None
+        current = self._tool_config()
+        if current is None:
+            return None
+        bound_signature = (self.tool_binding.get('name'),
+                           self.tool_binding.get('executable'))
+        current_signature = (current.get('name'), current.get('executable'))
+        if bound_signature == current_signature:
+            return None
+        return (self.tool_binding.get('name') or 'agent',
+                current.get('name') or 'agent')
+
+    def _tool_switch_error(self):
+        '''活会话工具不一致时的统一拒绝文案；无冲突返回 None。'''
+        conflict = self.tool_switch_conflict()
+        if conflict is None:
+            return None
+        bound, active = conflict
+        return _('This session is running {bound}, but {active} is selected now. '
+                 'Restart this session or start a new one.').format(
+                     bound=bound, active=active)
 
     # ---- 生命周期 ----
 
     def ensure_started(self, cwd):
         '''会话已活着则复用；否则在 cwd 开新会话。返回 (success, message)。'''
         if self.is_alive():
+            # 不静默串用：工具已切换时让调用方走「新建 / 重启」确认。
+            error = self._tool_switch_error()
+            if error is not None:
+                return (False, error)
             return (True, None)
         was_exited = self.state == 'exited'
         success, message = self.spawn(cwd)
@@ -189,6 +235,13 @@ class AgentSession(Observable):
 
         self.session_cwd = cwd
         self.last_error = None
+        # 绑定本次启动的工具与最终 argv：进程活着期间以快照为准，不再读
+        # 偏好设置里的「当前工具」。
+        self.tool_binding = {
+            'name': tool_config.get('name', 'agent'),
+            'executable': executable,
+            'argv': list(argv),
+        }
         # 代际隔离：同一标签重新 spawn 后旧子进程异步到达的 child-exited
         # 不得踩新会话。
         self._generation += 1
@@ -204,6 +257,7 @@ class AgentSession(Observable):
                 Vte.PtyFlags.DEFAULT, cwd, argv, None, spawn_flags,
                 None, None, -1, None, self._on_spawned)
         except Exception as e:
+            self.tool_binding = None
             self._set_state('idle')
             return (False, _('Failed to launch agent: {}').format(str(e)))
         # 就绪上限兜底：TUI 一直有输出（如动画）也能在 cap 后注入。
@@ -215,6 +269,7 @@ class AgentSession(Observable):
             self.last_error = str(error) if error is not None else 'spawn failed'
             self._cancel_ready_timers()
             self._pending.clear()
+            self.tool_binding = None
             self._set_state('idle')
             return
         self._child_pid = pid
@@ -243,6 +298,8 @@ class AgentSession(Observable):
         self._kill_child()
         self._cancel_ready_timers()
         self._pending.clear()
+        # 进程已结束，解除工具绑定：标签提示退回当前选择的工具。
+        self.tool_binding = None
         if self.terminal is not None:
             self.terminal.reset(True, True)
         self._set_state('idle')
@@ -308,7 +365,9 @@ class AgentSession(Observable):
     def send(self, prompt, cwd):
         '''把 prompt 注入会话（活着则接续，否则开新会话）。
 
-        剪贴板兜底恒开。返回 (success, message) 供调用方 Toast。
+        剪贴板兜底恒开。活会话的工具绑定与当前选择不一致时拒绝注入并
+        返回错误，由 UI 层提供「新建 / 重启」选择。返回 (success, message)
+        供调用方 Toast。
         '''
         if not prompt:
             return (False, _('Nothing to send'))
@@ -316,6 +375,13 @@ class AgentSession(Observable):
 
         if not VTE_AVAILABLE or self.terminal is None:
             return (False, _('Embedded terminal is not available on this system'))
+
+        if self.is_alive():
+            # 安全兜底：调用方没有处理工具切换时，绝不把 prompt 静默注入
+            # 旧工具的 TUI（用户会以为发给了新工具）。
+            error = self._tool_switch_error()
+            if error is not None:
+                return (False, error)
 
         if self.state == 'running':
             self._inject(prompt)

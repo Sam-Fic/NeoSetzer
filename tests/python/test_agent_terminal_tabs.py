@@ -215,6 +215,17 @@ class AgentTerminalTabsTest(unittest.TestCase):
         page = tabs.tab_view.get_nth_page(0)
         self.assertIn('Commit the checked files with AI', page.get_tooltip())
 
+    def test_tooltip_shows_bound_tool_not_current_selection(self):
+        '''进程还在跑旧工具时，提示必须显示旧工具名，并标明当前选择。'''
+        session = FakeSession(cwd='/tmp/project')
+        session.tool_display_name = lambda: 'claude'
+        session.tool_switch_conflict = lambda: ('claude', 'codex')
+        tabs = AgentTerminalTabs(FakeSessions([session]))
+        page = tabs.tab_view.get_nth_page(0)
+        tooltip = page.get_tooltip()
+        self.assertIn('claude', tooltip)
+        self.assertIn('Selected tool is now codex', tooltip)
+
     def test_single_session_keeps_tab_visible(self):
         self.assertFalse(self.tabs.tab_bar.get_autohide())
 

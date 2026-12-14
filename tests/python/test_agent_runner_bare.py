@@ -208,21 +208,21 @@ class ResolveToolConfigTest(unittest.TestCase):
             result = agent_runner.resolve_tool_config(tools, 'opencode')
         self.assertIs(result, tools[0])
 
-    def test_active_tool_unavailable_falls_back_to_first_available(self):
-        '''active_tool_name 命中但不可用：遍历列表挑第一个可用的。'''
+    def test_active_tool_unavailable_is_returned_as_is(self):
+        '''active_tool_name 命中但不可用：原样返回，不能静默换成别的工具。'''
         tools = [
             {'name': 'opencode', 'executable': 'opencode'},
             {'name': 'claude', 'executable': 'claude'},
             {'name': 'gemini', 'executable': 'gemini'},
         ]
-        # opencode 不可用 → 走到 claude（第一个可用）
+        # opencode 不可用、claude 可用：仍必须返回用户显式选择的 opencode。
         with mock.patch.object(agent_runner, 'check_tool_available',
                                side_effect=lambda t: t['name'] == 'claude'):
             result = agent_runner.resolve_tool_config(tools, 'opencode')
-        self.assertIs(result, tools[1])
+        self.assertIs(result, tools[0])
 
     def test_active_tool_missing_falls_back_to_first_available(self):
-        '''active_tool_name 不在列表里：遍历列表挑第一个可用的。'''
+        '''active_tool_name 不在列表里（旧配置）：遍历列表挑第一个可用的。'''
         tools = [
             {'name': 'opencode', 'executable': 'opencode'},
             {'name': 'claude', 'executable': 'claude'},
@@ -232,15 +232,15 @@ class ResolveToolConfigTest(unittest.TestCase):
             result = agent_runner.resolve_tool_config(tools, 'does-not-exist')
         self.assertIs(result, tools[1])
 
-    def test_nothing_available_returns_first(self):
-        '''全部不可用：返回 tools[0]，让上层报具体原因（而不是返回 None）。'''
+    def test_nothing_available_still_returns_selected_tool(self):
+        '''全部不可用：选中项原样返回，让上层报具体原因。'''
         tools = [
             {'name': 'opencode', 'executable': 'opencode'},
             {'name': 'claude', 'executable': 'claude'},
         ]
         with mock.patch.object(agent_runner, 'check_tool_available', return_value=False):
             result = agent_runner.resolve_tool_config(tools, 'claude')
-        self.assertIs(result, tools[0])
+        self.assertIs(result, tools[1])
 
 
 if __name__ == '__main__':

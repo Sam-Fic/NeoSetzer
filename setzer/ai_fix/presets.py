@@ -214,6 +214,8 @@ def merge_missing_builtins(tools):
 # name 同时用作显示名与 settings.ai_annotation_presets 的键；
 # instruction 是注入 prompt 的英文指令（与 build_log AI fix 的 prompt 一致，
 # 面向模型用英文）。用户批注（comment）作为附加要求拼在指令之后。
+# 可选 read_only=True 表示只在聊天中解释、禁止编辑/写入文件；缺省时从
+# instruction 的明确只读措辞推断，以兼容尚未保存该字段的旧配置。
 ANNOTATION_PRESETS = [
     {
         'name': 'Improve writing',
@@ -227,8 +229,8 @@ ANNOTATION_PRESETS = [
     },
     {
         'name': 'Explain',
-        'instruction': 'Explain the annotated passages. Do not modify any files; '
-                       'answer in the chat only.',
+        'instruction': 'Explain the annotated passages. Answer in the chat only.',
+        'read_only': True,
     },
     {
         'name': 'Refactor',
@@ -243,12 +245,38 @@ def default_annotation_presets():
     return copy.deepcopy(ANNOTATION_PRESETS)
 
 
+def _find_annotation_preset(presets, name):
+    if not name:
+        return None
+    return next((p for p in (presets or [])
+                 if isinstance(p, dict) and p.get('name') == name), None)
+
+
 def annotation_preset_instruction(presets, name):
     '''按 name 查指令文本；找不到（含 None/自定义）返回空串。'''
-    if not name:
-        return ''
-    match = next((p for p in (presets or []) if p.get('name') == name), None)
+    match = _find_annotation_preset(presets, name)
     return match.get('instruction', '') if match else ''
+
+
+def annotation_preset_is_read_only(presets, name):
+    '''该预设是否要求只解释、不写文件。
+
+    新预设用显式 ``read_only: True`` 声明。旧版 settings.json 没有这个
+    字段，因此同时识别 instruction 中明确的只聊天措辞。``read_only: False``
+    只表示没有额外声明，不能抵消 instruction 自身的禁止修改要求。
+    '''
+    match = _find_annotation_preset(presets, name)
+    if match is None:
+        return False
+    if match.get('read_only') is True:
+        return True
+    instruction = match.get('instruction', '')
+    if not isinstance(instruction, str):
+        return False
+    normalized = ' '.join(instruction.lower().split())
+    return ('answer in the chat only' in normalized or
+            'respond in the chat only' in normalized or
+            'reply in the chat only' in normalized)
 
 
 # Git「AI 提交」预制提示词：面向模型用英文（与批注 / 构建修复一致）。

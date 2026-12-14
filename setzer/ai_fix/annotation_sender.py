@@ -223,8 +223,9 @@ class AnnotationSender(object):
         prompt = annotation_prompt_builder.build_prompt_for_annotations(
             data, cwd, interpreter=resolve_interpreter(document), presets=presets)
 
-        # 信任门（与 build_log_controller 一致：realpath 规范化）。
-        trusted_dirs = self.settings.get_value('preferences', 'ai_fix_trusted_dirs') or []
+        # 批注发送使用独立授权：编译修复时的“不再询问”不能自动放行这里。
+        trusted_dirs = self.settings.get_value(
+            'preferences', 'ai_fix_annotation_trusted_dirs') or []
         cwd_real = os.path.realpath(cwd)
         trusted_real = {os.path.realpath(d) for d in trusted_dirs}
         if cwd_real in trusted_real:
@@ -246,12 +247,14 @@ class AnnotationSender(object):
     def _on_send_confirmed(self, prompt, dont_ask, cwd, document, sent_entries=None,
                            on_sent=None):
         if dont_ask:
-            trusted = self.settings.get_value('preferences', 'ai_fix_trusted_dirs') or []
+            trusted = self.settings.get_value(
+                'preferences', 'ai_fix_annotation_trusted_dirs') or []
             cwd_real = os.path.realpath(cwd)
             trusted_real = {os.path.realpath(d) for d in trusted}
             if cwd_real not in trusted_real:
                 trusted = list(trusted) + [cwd_real]
-                self.settings.set_value('preferences', 'ai_fix_trusted_dirs', trusted)
+                self.settings.set_value(
+                    'preferences', 'ai_fix_annotation_trusted_dirs', trusted)
                 self.settings.pickle()
                 self._toast(_('Added to trusted directories'))
         self._execute(prompt, cwd, document, sent_entries, on_sent=on_sent)
@@ -272,20 +275,24 @@ class AnnotationSender(object):
         if embedded:
             agent_session_module._ = _
             session = self.workspace.get_agent_session(cwd)
-            success, msg = session.send(prompt, cwd)
-            if success:
-                # 发送成功：批注已完成使命，从列表移除（annotations_changed
-                # 信号自动触发 AI 页重建）。
-                self._remove_sent(sent_entries)
-                # 让用户看到终端：默认切到侧栏 AI 页并切到终端档；已弹出则抬起
-                # 独立窗口。调用方给了 on_sent 就按它自己的落点规则办（顶栏按钮
-                # 的规则是侧栏没开时弹独立窗口）。
-                if on_sent is not None:
-                    on_sent()
-                else:
-                    self.workspace.set_show_ai_agent(True)
-                    self.workspace.reveal_agent_terminal()
-            self._toast(msg)
+
+            def on_done(success, msg, _session_used):
+                if success:
+                    # 发送成功：批注已完成使命，从列表移除（annotations_changed
+                    # 信号自动触发 AI 页重建）。
+                    self._remove_sent(sent_entries)
+                    # 让用户看到终端：默认切到侧栏 AI 页并切到终端档；已弹出则抬起
+                    # 独立窗口。调用方给了 on_sent 就按它自己的落点规则办（顶栏按钮
+                    # 的规则是侧栏没开时弹独立窗口）。
+                    if on_sent is not None:
+                        on_sent()
+                    else:
+                        self.workspace.set_show_ai_agent(True)
+                        self.workspace.reveal_agent_terminal()
+                self._toast(msg)
+
+            from setzer.ai_fix.agent_sessions import send_with_tool_confirmation
+            send_with_tool_confirmation(session, prompt, cwd, on_done=on_done)
             return
 
         # 回退：外部终端（每次新窗）+ 剪贴板兜底（恒开，不依赖模板）。

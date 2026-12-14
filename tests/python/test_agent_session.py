@@ -37,12 +37,73 @@ from setzer.ai_fix.agent_session import AgentSession
 
 
 class FakeSettings:
+    def __init__(self, values=None):
+        self.values = values or {}
+
     def get_value(self, section, key):
-        return None
+        return self.values.get(key)
 
 
 class FakeWorkspace:
     settings = FakeSettings()
+
+
+class ToolBindingTest(unittest.TestCase):
+    '''工具切换后旧会话不得继续接收 prompt；标签显示进程实际使用的工具。'''
+
+    TOOLS = [
+        {'name': 'claude', 'executable': 'claude'},
+        {'name': 'codex', 'executable': 'codex'},
+    ]
+
+    def _session(self, state='running', active='codex', purpose=None):
+        workspace = FakeWorkspace()
+        workspace.settings = FakeSettings({
+            'ai_fix_active_tool': active,
+            'ai_fix_tools': self.TOOLS,
+        })
+        session = AgentSession(workspace, purpose=purpose)
+        session.terminal = mock.Mock()
+        session._set_state(state)
+        session.tool_binding = {
+            'name': 'claude',
+            'executable': 'claude',
+            'argv': ['/usr/bin/claude'],
+        }
+        return session
+
+    def test_tab_name_uses_bound_tool_not_current_selection(self):
+        session = self._session(active='codex')
+        self.assertEqual(session.tool_display_name(), 'claude')
+        self.assertEqual(session.tool_switch_conflict(), ('claude', 'codex'))
+
+    def test_send_refuses_to_inject_into_old_tool(self):
+        session = self._session(active='codex')
+        session._inject = mock.Mock()
+        with mock.patch.object(agent_session_module, 'VTE_AVAILABLE', True):
+            success, message = session.send('do it', '/tmp')
+        self.assertFalse(success)
+        self.assertIn('claude', message)
+        self.assertIn('codex', message)
+        session._inject.assert_not_called()
+
+    def test_ensure_started_refuses_when_tool_changed(self):
+        session = self._session(active='codex')
+        session.spawn = mock.Mock(return_value=(True, None))
+        success, message = session.ensure_started('/tmp')
+        self.assertFalse(success)
+        self.assertIn('claude', message)
+        session.spawn.assert_not_called()
+
+    def test_end_session_clears_binding(self):
+        session = self._session(state='running')
+        session.end_session()
+        self.assertIsNone(session.tool_binding)
+        self.assertEqual(session.tool_display_name(), 'codex')
+
+    def test_matching_tool_has_no_conflict(self):
+        session = self._session(active='claude')
+        self.assertIsNone(session.tool_switch_conflict())
 
 
 class EndSessionTest(unittest.TestCase):

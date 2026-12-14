@@ -991,8 +991,10 @@ class GitSection(object):
                 repo=repo, token=token))
 
     def _ai_dir_trusted(self, cwd):
+        # AI 提交的授权与编译修复、选区批注分开，避免一次“不再询问”
+        # 放行会创建提交的不同操作。
         trusted = self.settings.get_value(
-            'preferences', 'ai_fix_trusted_dirs') or []
+            'preferences', 'ai_fix_git_trusted_dirs') or []
         cwd_real = os.path.realpath(cwd)
         return any(os.path.realpath(d) == cwd_real for d in trusted)
 
@@ -1003,12 +1005,12 @@ class GitSection(object):
             return
         if dont_ask:
             trusted = list(self.settings.get_value(
-                'preferences', 'ai_fix_trusted_dirs') or [])
+                'preferences', 'ai_fix_git_trusted_dirs') or [])
             cwd_real = os.path.realpath(cwd)
             if not any(os.path.realpath(d) == cwd_real for d in trusted):
                 trusted.append(cwd_real)
                 self.settings.set_value(
-                    'preferences', 'ai_fix_trusted_dirs', trusted)
+                    'preferences', 'ai_fix_git_trusted_dirs', trusted)
                 self.settings.pickle()
                 self._toast(_('Added to trusted directories'))
         self._execute_ai_commit(prompt, tool_config, cwd)
@@ -1029,15 +1031,19 @@ class GitSection(object):
             agent_session_module._ = _
             sessions = self.workspace.get_agent_sessions()
             session = sessions.session_for_commit(cwd)
-            success, msg = session.send(prompt, cwd)
-            if not success:
-                sessions.remove(session)
-                self._toast(msg)
-                return
-            show_toast(
-                _('AI is committing in the background…'),
-                button_label=_('Show'),
-                on_button_clicked=self.workspace.pop_out_agent_terminal)
+
+            def on_done(success, msg, session_used):
+                if not success:
+                    sessions.remove(session_used)
+                    self._toast(msg)
+                    return
+                show_toast(
+                    _('AI is committing in the background…'),
+                    button_label=_('Show'),
+                    on_button_clicked=self.workspace.pop_out_agent_terminal)
+
+            from setzer.ai_fix.agent_sessions import send_with_tool_confirmation
+            send_with_tool_confirmation(session, prompt, cwd, on_done=on_done)
             return
 
         terminal_cmd = self.settings.get_value(
