@@ -4,7 +4,7 @@
 # Copyright (C) 2026-present Sam-Fic
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Workspace 批注编号分配与跨文档刷新信号测试。'''
+'''Workspace 批注稳定编号与跨文档刷新信号测试。'''
 
 import ast
 from pathlib import Path
@@ -16,7 +16,7 @@ from unittest.mock import Mock
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / 'setzer/workspace/workspace.py'
 METHODS = {
-    'allocate_annotation_number', '_compact_annotation_numbers',
+    'allocate_annotation_number',
     'add_document', '_watch_document_state',
     '_unwatch_document_state', '_on_ai_annotations_changed',
     '_schedule_ai_annotation_refresh', '_emit_ai_annotation_refresh',
@@ -61,7 +61,7 @@ class FakeModel(FakeSignalTarget):
 
     def __init__(self):
         super().__init__()
-        self.annotations = [{'id': 1, 'sequence': 1, 'number': 1}]
+        self.annotations = [{'id': 1, 'number': 1}]
 
     def get_all(self):
         return self.annotations
@@ -72,9 +72,6 @@ class FakeModel(FakeSignalTarget):
 
     def set_number_allocator(self, allocator):
         self.number_allocator = allocator
-
-    def set_number_compactor(self, compactor):
-        self.number_compactor = compactor
 
     def connect(self, signal, callback):
         self.connections.append((signal, callback, ()))
@@ -176,57 +173,41 @@ class WorkspaceHarness:
 
 class NumberAllocatorTest(unittest.TestCase):
 
-    def test_internal_sequences_are_monotonic(self):
+    def test_numbers_are_monotonic(self):
         harness = WorkspaceHarness()
         self.assertEqual(harness.workspace.allocate_annotation_number(), 1)
         self.assertEqual(harness.workspace.allocate_annotation_number(), 2)
         harness.workspace._next_annotation_number = 9
         self.assertEqual(harness.workspace.allocate_annotation_number(), 9)
 
-    def test_display_numbers_are_compacted_across_documents(self):
+    def test_annotation_change_does_not_renumber_remaining_entries(self):
         harness = WorkspaceHarness()
         other = FakeDocument()
-        harness.document.ai_annotations.annotations = [
-            {'id': 1, 'sequence': 5, 'number': 5},
-            {'id': 2, 'sequence': 2, 'number': 2},
-        ]
-        other.ai_annotations.annotations = [
-            {'id': 1, 'sequence': 9, 'number': 9},
-        ]
-        harness.workspace.open_documents = [harness.document, other]
-        harness.workspace._compact_annotation_numbers()
-        self.assertEqual(
-            [item['number'] for item in harness.document.ai_annotations.annotations],
-            [2, 1])
-        self.assertEqual(other.ai_annotations.annotations[0]['number'], 3)
-        self.assertEqual(
-            [item['sequence'] for item in harness.document.ai_annotations.annotations],
-            [5, 2])
-
-    def test_new_annotation_after_clear_displays_as_one(self):
-        harness = WorkspaceHarness()
-        harness.document.ai_annotations.annotations = []
-        harness.workspace._compact_annotation_numbers()
-        annotation = {'id': 2, 'sequence': 12, 'number': 12}
-        harness.document.ai_annotations.annotations.append(annotation)
-        harness.workspace._compact_annotation_numbers()
-        self.assertEqual(annotation['number'], 1)
-        self.assertEqual(annotation['sequence'], 12)
-
-    def test_deletion_closes_display_gap_without_reusing_internal_sequence(self):
-        harness = WorkspaceHarness()
         annotations = [
-            {'id': 1, 'sequence': 1, 'number': 1},
-            {'id': 2, 'sequence': 2, 'number': 2},
-            {'id': 3, 'sequence': 3, 'number': 3},
+            {'id': 1, 'number': 1},
+            {'id': 2, 'number': 2},
+            {'id': 3, 'number': 3},
         ]
+        other_annotation = {'id': 1, 'number': 9}
         harness.document.ai_annotations.annotations = annotations
-        harness.workspace._compact_annotation_numbers()
-        annotations.pop(0)
+        other.ai_annotations.annotations = [other_annotation]
+        harness.workspace.open_documents = [harness.document, other]
         harness.workspace._annotation_models[harness.document.ai_annotations] = harness.document
+
+        annotations.pop(0)
         harness.workspace._on_ai_annotations_changed(harness.document.ai_annotations)
-        self.assertEqual([item['number'] for item in annotations], [1, 2])
-        self.assertEqual([item['sequence'] for item in annotations], [2, 3])
+
+        self.assertEqual([item['number'] for item in annotations], [2, 3])
+        self.assertEqual(other_annotation['number'], 9)
+
+    def test_number_allocation_continues_after_clear(self):
+        harness = WorkspaceHarness()
+        workspace = harness.workspace
+        self.assertEqual(workspace.allocate_annotation_number(), 1)
+        self.assertEqual(workspace.allocate_annotation_number(), 2)
+        harness.document.ai_annotations.annotations.clear()
+
+        self.assertEqual(workspace.allocate_annotation_number(), 3)
 
 
 class DocumentRegistrationTest(unittest.TestCase):
@@ -237,8 +218,6 @@ class DocumentRegistrationTest(unittest.TestCase):
         harness.workspace.add_document(harness.document)
         self.assertIs(harness.document.ai_annotations.number_allocator,
                       harness.workspace.allocate_annotation_number)
-        self.assertIs(harness.document.ai_annotations.number_compactor,
-                      harness.workspace._compact_annotation_numbers)
         self.assertIn(harness.document, harness.workspace.open_documents)
 
 

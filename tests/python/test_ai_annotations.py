@@ -204,27 +204,32 @@ class AiAnnotationsTest(unittest.TestCase):
 
         self.assertEqual((first['number'], second['number'], third['number']),
                          (4, 9, 12))
-        self.assertEqual((first['sequence'], second['sequence'], third['sequence']),
-                         (4, 9, 12))
         self.assertEqual((first['id'], second['id'], third['id']), (1, 2, 1))
         self.model.remove(first['id'])
+        self.assertEqual((second['number'], third['number']), (9, 12))
         self.model.clear()
         self.assertEqual(self.model._next_number, 10)
 
-    def test_display_number_is_compacted_before_model_notification(self):
+    def test_allocated_number_is_visible_in_change_notification(self):
         self.model.set_number_allocator(lambda: 7)
-        def compact():
-            for number, annotation in enumerate(self.model.get_all(), start=1):
-                annotation['number'] = number
-        self.model.set_number_compactor(compact)
         observed = []
         self.model.connect('annotations_changed',
                            lambda model: observed.append(model.get_number(model.get_all()[0])))
         self.select(0, 0, 0, 3)
         annotation = self.model.add_from_selection()
-        self.assertEqual(annotation['sequence'], 7)
-        self.assertEqual(annotation['number'], 1)
-        self.assertEqual(observed, [1])
+        self.assertEqual(annotation['number'], 7)
+        self.assertEqual(observed, [7])
+
+    def test_remove_does_not_renumber_remaining_annotations(self):
+        annotations = []
+        for line in range(3):
+            self.select(line, 0, line, 3)
+            annotations.append(self.model.add_from_selection())
+
+        self.model.remove(annotations[0]['id'])
+
+        self.assertEqual([item['number'] for item in self.model.get_all()], [2, 3])
+        self.assertEqual([item['number'] for item in annotations[1:]], [2, 3])
 
     def test_tooltip_contains_number_request_lines_and_snippet(self):
         self.model.set_number_allocator(lambda: 7)
