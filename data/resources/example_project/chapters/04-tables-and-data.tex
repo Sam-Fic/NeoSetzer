@@ -26,8 +26,10 @@ PDF and adjust the generated source as you would in your own document.
 \label{sec:tables-data:longtable}
 
 For a table that may span pages, choose the \texttt{longtable} environment in
-the generator or adapt the generated source. The existing table examples use
-\texttt{booktabs}; they demonstrate professional horizontal rules and a
+the generator. When you insert the result, NeoSetzer adds required packages
+such as \texttt{longtable} or \texttt{multirow} to the preamble; if you adapt
+table source manually, add those packages yourself. The existing table examples
+use \texttt{booktabs}; they demonstrate professional horizontal rules and a
 \texttt{\textbackslash multicolumn} total row. The editor's table workflow is
 meant to speed up correct starting code, not to hide the LaTeX source from you.
 

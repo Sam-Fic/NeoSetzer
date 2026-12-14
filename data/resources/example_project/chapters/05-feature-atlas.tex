@@ -37,7 +37,16 @@ shortcut.
 
 The welcome screen provides the other high-level entry points: create a blank
 LaTeX or BibTeX document, open a file, start the Document Wizard, reopen recent
-work, or create another writable example-project copy.
+work, or create another writable example-project copy. Frequently used recent
+documents can be pinned, and individual entries can be removed from the list.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\linewidth]{images/welcome-recent.png}
+    \caption{The welcome screen with recent documents, pin controls, and
+             removal actions.}
+    \label{fig:feature-map-welcome-recent}
+\end{figure}
 
 \subsection{Write efficiently}
 \label{sec:feature-map:editing}
@@ -60,7 +69,7 @@ settings on your system; project-specific terms can be added to its managed
 word list. It is best treated as a writing aid rather than a LaTeX validator:
 use the build log for typesetting or package errors. Editor appearance, font,
 line wrapping, indentation, current-line highlighting, and related behaviour
-can be adjusted in the Appearance and Editor preference pages.
+can be adjusted in the General and Editor preference pages.
 
 \begin{figure}[H]
     \centering
@@ -87,6 +96,29 @@ manuscripts. The project and structure views are particularly useful with the
 child files in this example project: opening a child does not prevent you from
 building the root document.
 
+For a quick reference without leaving the source, place the cursor on a
+command or environment and use \textbf{Command Help at Cursor} (Shift+F1 by
+default). A compact popover identifies the matching manual page and can open
+the full article in the standalone Help window. \textbf{Open Help} is also
+available from the Command Palette when you want to browse the LaTeX reference
+and package documentation directly.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.7\linewidth]{images/command-peek.png}
+    \caption{Command Help at Cursor shows a short manual entry and a link to
+             the full help page.}
+    \label{fig:feature-map-command-peek}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\linewidth]{images/help-window.png}
+    \caption{The standalone Help window provides the LaTeX reference and
+             package documentation.}
+    \label{fig:feature-map-help-window}
+\end{figure}
+
 \subsection{Build, diagnose, and review PDF output}
 \label{sec:feature-map:build-preview}
 
@@ -94,15 +126,16 @@ NeoSetzer can use configured LaTeX build systems such as PDFLaTeX, XeLaTeX,
 LuaLaTeX, Tectonic, and \texttt{latexmk} when they are installed. Save and
 build is a common starting action, but shortcuts are configurable; inspect the
 Keyboard Shortcuts preference page instead of relying on one fixed key. With
-PhiTeX, a resident session rebuilds incrementally while you type, and cached
-rendering is reused for pages whose content has not changed. The bundled
-PhiTeX interpreter and its optional update checks are managed in Preferences.
+PhiTeX selected and its resident-session option enabled, a session rebuilds
+incrementally while you type, and cached rendering is reused for pages whose
+content has not changed. When PhiTeX is installed, its version and optional
+update checks are managed in Build System preferences.
 
 \begin{figure}[H]
     \centering
     \includegraphics[width=0.75\linewidth]{images/phitex-live-preview.png}
-    \caption{PhiTeX is bundled as an internal \LaTeX{} interpreter; its version
-             and optional update checks are managed in Preferences.}
+    \caption{PhiTeX is a separately installed \LaTeX{} interpreter; its version
+             and update controls appear in Build System preferences.}
     \label{fig:feature-map-live-preview}
 \end{figure}
 
@@ -163,7 +196,7 @@ Its lightweight presets are separate from \textbf{user document templates},
 which store complete LaTeX source snapshots for later preview, selection, and
 reuse. The Insert Table dialog generates editable LaTeX grids, supports
 constrained cell merges and longtable choices, and can import or paste UTF-8
-CSV/TSV data. Chapter~\ref{sec:tables-data} contains a safe practice input.
+CSV/TSV data. Section~\ref{sec:tables-data} contains a safe practice input.
 The matrix and image dialogs produce ready-to-edit math and figure code. A
 bibliography manager and bibliography formatting help maintain citations and
 reference lists, and the Preamble Assistant suggests packages and preamble
@@ -181,8 +214,8 @@ entries.
 \label{sec:feature-map:ai}
 
 AI features are opt-in and require an external agent command-line tool. The
-active tool is selected in \menu{Preferences \textrightarrow{} Appearance
-\textrightarrow{} AI settings}; built-in presets cover several common agents,
+active tool is selected in \menu{Preferences \textrightarrow{} General
+\textrightarrow{} AI Settings}; built-in presets cover several common agents,
 and custom commands can be added.
 
 \textbf{AI annotations} work on source selections and PDF regions. Annotations
@@ -255,14 +288,13 @@ and the document is already in a healthy state.
 \label{sec:feature-map:preferences}
 
 \begin{description}[style=nextline]
-    \item[Appearance]
-        Select application and editor appearance, including themes, fonts, and
-        AI settings.
+    \item[General]
+        Select the application theme and language, choose startup, preview,
+        and sidebar behaviour, and manage AI settings.
     \item[Editor]
-        Tune indentation, wrapping, matching behaviour, auto-save, external
-        changes, Git integration, and other writing-time behaviour.
-    \item[Autocomplete]
-        Choose completion behaviour and related suggestion settings.
+        Tune editor appearance and fonts, indentation, wrapping, completion,
+        snippets, matching behaviour, auto-save, external changes, Git
+        integration, and other writing-time behaviour.
     \item[Build System]
         Choose an installed builder and configure build-related behaviour such
         as automatic builds.
