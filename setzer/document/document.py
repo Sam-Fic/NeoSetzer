@@ -24,8 +24,10 @@ from gi.repository import GtkSource, Gtk, GObject, Adw, GLib, Gdk
 
 import os.path, stat, time
 import contextlib
+import codecs
 
 from setzer.helpers.file_io import detect_encoding
+from setzer.helpers.line_ending import normalize_line_ending
 
 import setzer.document.document_controller as document_controller
 import setzer.document.document_presenter as document_presenter
@@ -47,7 +49,8 @@ import setzer.document.update_matching_blocks.update_matching_blocks as update_m
 import setzer.document.autocomplete.autocomplete as autocomplete
 import setzer.document.snippet_expansion_controller as snippet_expansion_controller
 import setzer.document.snippet_session as snippet_session
-from setzer.snippets.placeholders import parse_snippet_body, parse_template_body
+from setzer.snippets.placeholders import (
+    parse_snippet_body, parse_template_body, substitute_selected_text)
 import setzer.document.begin_end_highlight.begin_end_highlight as begin_end_highlight
 import setzer.document.spellchecking.spellchecking as spellchecking
 import setzer.document.build_diagnostics.build_diagnostics as build_diagnostics
@@ -84,6 +87,10 @@ class Document(Observable):
         self.displayname = ''
         self.filename = None
         self.save_date = None
+        # 磁盘版本基线：上次成功读盘 / 写盘那一刻的 (mtime_ns, size, inode)。
+        # 保存前用它做一次轻量 os.stat 比较，外部程序改过同一文件时拒绝
+        # 静默覆盖。None = 没有可信基线（未命名、Save As 换了路径、外部删除）。
+        self._disk_signature = None
         # 保存失败 toast 每条失败链只提示一次：auto-save / auto-build 会反复
         # 重试，逐次弹 toast 会在磁盘满/权限错误时变成复读。保存成功后重置。
         self._save_error_notified = False
@@ -91,7 +98,9 @@ class Document(Observable):
         # 标签页固定状态：会话级 UI 状态（随 workspace.json / .stzs 持久化），
         # Adw.TabPage 的 pin 与固定区图标由 WorkspacePresenter 依据本值同步。
         self._pinned = False
-        # 记录原始文件的换行符格式（'\n' | '\r\n' | '\r'），用于保存时还原
+        # 记录原始文件的换行符格式（'\n' | '\r\n' | '\r'），用于保存时还原。
+        # 这里是构造期占位；__init__ 末尾会按偏好 default_line_ending 初始化，
+        # 读盘时再被文件实际检测值覆盖。
         self.line_ending = '\n'
         # 该文件三类终止符各有多少（LineEndingCounts），供文档属性报出构成；
         # 未命名 / 尚未读盘的文档为 None。
@@ -212,8 +221,21 @@ class Document(Observable):
         # 以便激活/关闭时取消。详见 populate_from_disk / _load_content_if_pending。
         self._content_pending = False
         self._lazy_load_idle_id = None
-        self.file_encoding = 'utf-8'
+        # 新建（尚未读盘）文档的初始编码 / 行尾取自偏好设置。读盘文档由
+        # _load_file_content 用实际检测值覆盖，因此这里只影响未命名文档
+        # 首次保存时的编码与换行符。编码同时作为检测失败时的回退（见
+        # file_io.detect_encoding 的 fallback 参数）；非法编码名回退 UTF-8，
+        # 否则保存时 text.encode 会抛 LookupError。
+        encoding = self.settings.get_value(
+            'preferences', 'default_encoding') or 'utf-8'
+        try:
+            codecs.lookup(encoding)
+        except (LookupError, TypeError):
+            encoding = 'utf-8'
+        self.file_encoding = encoding
         self.has_bom = False
+        self.line_ending = normalize_line_ending(
+            self.settings.get_value('preferences', 'default_line_ending'))
         # 程序化读盘期间（_load_file_content 的 set_text）置 True。set_text 会
         # 触发 buffer 'changed' 信号，但这是会话恢复/懒加载/文件打开，并非用户
         # 编辑——auto_build 据此跳过启动即重编。仅 auto_build 读取此标志，
@@ -564,6 +586,9 @@ class Document(Observable):
         self.source_buffer.set_style_scheme(ServiceLocator.get_style_scheme())
 
     def set_filename(self, filename):
+        # 换了文件名就没有可用的磁盘版本基线：不重置会把旧文件的签名
+        # 拿去和新路径比较，Save As 本身就会误报冲突。
+        self._disk_signature = None
         if filename == None:
             self.filename = filename
             # 维持「有保存点基线 ⇒ 有文件名」这条不变式：基线记录的是"内容与
@@ -646,7 +671,10 @@ class Document(Observable):
     def populate_from_filename(self, preserve_view=False):
         if self.filename == None: return False
         if not os.path.isfile(self.filename):
-            self.set_filename(None)
+            # 只报告「这次读盘没成功」，不动 filename / 缓冲区。调用方（外部
+            # 改动重载、搜索替换后的同步）才是决定后续动作的人：清掉路径会
+            # 让已打开文档静默变成未命名文档，后续保存、构建与关闭确认都
+            # 失去原路径依据。打开失败的新文档本来就不会加入工作区。
             return False
 
         self._load_file_content(preserve_view=preserve_view)
@@ -756,9 +784,18 @@ class Document(Observable):
         # 先去掉 BOM（如果存在），再用正确的编码解码
         raw_bytes_no_bom = self._strip_bom_bytes(raw_bytes)
 
-        # 检测编码并用正确的编码解码
-        self.file_encoding, self.has_bom = detect_encoding(raw_bytes)
-        text = raw_bytes_no_bom.decode(self.file_encoding, errors='replace')
+        # 检测编码并用正确的编码解码。检测全部失败时回落到用户偏好的
+        # default_encoding；非法编码名会在 detect_encoding 内退回 UTF-8。
+        # getattr 兜底：重载路径的测试/会话对象可能尚未跑完 __init__。
+        fallback_encoding = getattr(self, 'file_encoding', '') or 'utf-8'
+        self.file_encoding, self.has_bom = detect_encoding(
+            raw_bytes, fallback=fallback_encoding)
+        try:
+            text = raw_bytes_no_bom.decode(self.file_encoding, errors='replace')
+        except LookupError:
+            self.file_encoding = 'utf-8'
+            self.has_bom = False
+            text = raw_bytes_no_bom.decode(self.file_encoding, errors='replace')
 
         # 预置行号宽度：在 set_text 之前用文件真实行数把 gutter 宽度算好，
         # 避免大文档加载后行数从 0 跳到几千时行号区域“突然变宽”的跳变。
@@ -818,6 +855,9 @@ class Document(Observable):
         if not preserve_view:
             self.place_cursor(0, 0)
         self.update_save_date()
+        # 缓冲区内容此刻等于刚读到的磁盘版本：登记版本基线，之后保存前
+        # 若签名对不上就说明文件被外部改过。
+        self.capture_disk_signature()
 
         # 更新状态栏的编码显示（已在 __init__ 初始化，这里根据实际检测结果更新）
         if getattr(self, 'statusbar', None) is not None:
@@ -964,13 +1004,28 @@ class Document(Observable):
             return False
         return True
 
-    def save_to_disk(self, show_toast=True):
+    def save_to_disk(self, show_toast=True, allow_overwrite_external=False):
         # 函数级导入：本方法被 tests/python/test_line_ending.py 用 AST 提取后
         # 在 {'os': os} 的最小命名空间里执行，模块级名字那里看不到。
         from setzer.helpers.persistence import (
             atomic_write_user_file, file_matches_bytes)
 
         if self.filename == None: return False
+
+        # 保存前轻量磁盘版本检查：外部程序改过同一文件时，不能拿手里的旧
+        # 缓冲区直接覆盖。交互式保存由 SaveDocumentDialog 提前询问用户
+        # （比较 / 重新载入 / 覆盖）；自动构建、AI fix 等后台路径在这里
+        # 安全失败，保留缓冲区内容与磁盘上的外部版本。
+        # getattr 兼容 AST 抽取测试里的最小 Fake（那里没有磁盘基线）。
+        check_disk_change = getattr(self, 'has_external_disk_change', None)
+        if (not allow_overwrite_external and callable(check_disk_change)
+                and check_disk_change()):
+            if show_toast:
+                from setzer.helpers import toast as toast_helpers
+                toast_helpers.show(
+                    _('Not saved: the file has changed on disk'),
+                    timeout=5, key='save_conflict')
+            return False
 
         text = self._get_text_for_save()
         if text == None: return False
@@ -1018,6 +1073,11 @@ class Document(Observable):
         # 保存成功后缓冲区内容确实等于磁盘：登记保存点，之后撤销 / 手工改回
         # 这份内容时由 _reconcile_save_point 再次清 modified。
         self.capture_save_point()
+        # 刚刚写出去的内容就是磁盘版本：刷新签名基线，下一次保存的冲突
+        # 检测以这次写盘为起点。
+        capture_disk_signature = getattr(self, 'capture_disk_signature', None)
+        if callable(capture_disk_signature):
+            capture_disk_signature()
         # 通知监听者文档已成功保存（AutoSave 据此删除对应的崩溃恢复临时文件，
         # 避免下次启动误把已保存的旧版本当作可恢复内容）。无参数，与 'changed'
         # 同模式：回调签名 callback(document)。
@@ -1038,7 +1098,20 @@ class Document(Observable):
             timeout=0, key='save_error')
 
     def update_save_date(self):
-        self.save_date = os.path.getmtime(self.filename)
+        # 未命名文档没有 mtime 可读（Save As 前放弃、磁盘文件已删除）。
+        # 保持 __init__ 的初值 None；文件不存在时状态栏删除警告继续保留，
+        # 不能在这里假装"已成功对齐磁盘版本"。
+        if self.filename is None:
+            self.save_date = None
+            return
+        try:
+            self.save_date = os.path.getmtime(self.filename)
+        except OSError:
+            # 用户还在决策框里（重载 / 保留当前版本）时文件被删：此刻没有
+            # 可信的磁盘时间戳。保存警告不动，交给 2s 轮询转入删除流程，
+            # 不要从对话框回调里抛 FileNotFoundError。
+            self.save_date = None
+            return
         # 成功保存、重新载入或明确处理磁盘版本后，磁盘警告已完成本轮使命；
         # 文件仍不存在时不会走到这里，Deleted from disk 警告继续保留。
         statusbar = getattr(self, 'statusbar', None)
@@ -1066,6 +1139,60 @@ class Document(Observable):
         if not stat.S_ISREG(st.st_mode):
             return (True, False)
         return (False, self.save_date is not None and self.save_date <= st.st_mtime - 0.001)
+
+    def _current_disk_signature(self):
+        '''当前磁盘文件的轻量版本签名 (mtime_ns, size, inode)。
+
+        不可用（不存在、非常规文件、无权限）时返回 None。inode 用来识别
+        「同尺寸、同 mtime 精度的整文件替换」，原子替换写出的新文件即使
+        mtime 落在同一秒内也能与旧内容区分开。
+        '''
+        if self.filename is None:
+            return None
+        try:
+            st = os.stat(self.filename)
+        except OSError:
+            return None
+        if not stat.S_ISREG(st.st_mode):
+            return None
+        return (st.st_mtime_ns, st.st_size, getattr(st, 'st_ino', 0))
+
+    def capture_disk_signature(self):
+        '''登记磁盘版本基线：仅在缓冲区内容确实等于磁盘时调用。'''
+        self._disk_signature = self._current_disk_signature()
+
+    def has_external_disk_change(self):
+        '''保存前的轻量磁盘版本检查：文件是否在读盘/保存之后被外部改动。
+
+        热路径只有一次 os.stat（签名一致即返回 False）。签名不一致时才
+        读一遍磁盘内容二次确认：外部工具只是 touch 或原样重写同一内容时
+        不应弹冲突框，此时顺手把基线对齐到当前签名。
+        文件已删除不算本函数的冲突——删除有独立的 Deleted-on-disk 流程。
+        '''
+        baseline = self._disk_signature
+        if self.filename is None or baseline is None:
+            return False
+        current = self._current_disk_signature()
+        if current is None:
+            return False
+        if current == baseline:
+            return False
+
+        text = self._get_text_for_save()
+        if text is None:
+            return True
+        try:
+            encoded = text.encode(self.file_encoding)
+            if self.has_bom:
+                encoded = self._prepend_bom(encoded, self.file_encoding)
+        except (UnicodeEncodeError, LookupError):
+            # 编码都过不去时无法判定内容是否相同，按冲突处理更安全。
+            return True
+        from setzer.helpers.persistence import file_matches_bytes
+        if file_matches_bytes(self.filename, encoded):
+            self._disk_signature = current
+            return False
+        return True
 
     def set_root_state(self, is_root, root_is_set):
         self.is_root = is_root
@@ -1131,9 +1258,10 @@ class Document(Observable):
 
     # ref-like 命令的命令名集合：get_label_at_iter 在此集合中查找。
     _REF_COMMANDS = frozenset([
-        'ref', 'eqref', 'autoref', 'pageref', 'nameref', 'vref',
-        'cref', 'Cref', 'cite', 'citep', 'citet', 'citeauthor',
-        'citeyear', 'citealt', 'citealp', 'citealt*', 'citealp*',
+        'ref', 'eqref', 'autoref', 'Autoref', 'pageref', 'nameref', 'vref',
+        'Vref', 'cref', 'Cref', 'cpageref', 'Cpageref',
+        'cite', 'citep', 'citet', 'citeauthor', 'citeyear', 'citealt',
+        'citealp', 'parencite', 'textcite', 'autocite', 'Citep', 'Citet',
     ])
 
     def get_label_at_iter(self, iter_at_click):
@@ -1141,7 +1269,9 @@ class Document(Observable):
 
         从 iter 所在行向前搜索反斜杠开头的命令名，若命令名属于
         _REF_COMMANDS 且 iter 在其后 {…} 大括号参数范围内，则返回
-        去除空白后的参数文本；否则返回 None。
+
+        光标所在的那个键（cleveref 的 \cref{a,b} 按逗号拆分，只取光标
+        覆盖的键；否则整串会被当成一个不存在的 label，跳转静默失败）。
         '''
         if not self.is_latex_document():
             return None
@@ -1158,19 +1288,38 @@ class Document(Observable):
         if backslash_pos < 0:
             return None
         rest = line_text[backslash_pos:]
-        # 匹配 \command{...} 模式
+        # 匹配 \command{...} 模式（允许 * 与闭合的可选参数）
         import re
-        match = re.match(r'\\([a-zA-Z]+)\*?\{([^}]*)\}', rest)
+        match = re.match(r'\\([a-zA-Z]+)\*?(?:\[[^\]\n]*\])?\{([^}]*)\}', rest)
         if match is None:
             # 光标可能在 { 内但 } 尚未闭合
-            match = re.match(r'\\([a-zA-Z]+)\*?\{([^}]*)$', rest)
+            match = re.match(r'\\([a-zA-Z]+)\*?(?:\[[^\]\n]*\])?\{([^}]*)$', rest)
         if match is None:
             return None
         command = match.group(1)
         if command not in self._REF_COMMANDS:
             return None
-        label = match.group(2).strip()
-        return label if label else None
+        label_text = match.group(2)
+        keys = [key.strip() for key in label_text.split(',')]
+        keys = [key for key in keys if key]
+        if not keys:
+            return None
+        if len(keys) == 1:
+            return keys[0]
+
+        # 光标在参数内的相对位置：决定返回哪个键。
+        relative = col - (backslash_pos + match.start(2))
+        if relative < 0:
+            # 光标停在命令名上（尚未进入参数）：按第一个引用处理。
+            return keys[0]
+        position = 0
+        for index, raw_key in enumerate(label_text.split(',')):
+            segment_end = position + len(raw_key)
+            if position <= relative <= segment_end + 1:
+                key = keys[min(index, len(keys) - 1)]
+                return key
+            position = segment_end + 1
+        return keys[-1]
 
     def get_label_at_cursor(self):
         r'''返回光标位置处的引用 label 名（若在 \ref{...} 内），否则 None。'''
@@ -1350,7 +1499,18 @@ class Document(Observable):
         self.insert_template_text(text)
 
     def insert_snippet_text(self, text, start_offset=None):
-        '''Insert a snippet body as one undo action, replacing from start_offset.'''
+        '''Insert a snippet body as one undo action, replacing from start_offset.
+
+        ``$SELECTED_TEXT`` is replaced with the current selection before
+        parsing. With no selection the token collapses to nothing, so a snippet
+        written for wrapping never writes the token itself into the document.
+        '''
+        bounds = self.source_buffer.get_selection_bounds()
+        selected_text = ''
+        if len(bounds) > 1:
+            selected_text = self.source_buffer.get_text(
+                bounds[0], bounds[1], False)
+        text = substitute_selected_text(text, selected_text)
         self._insert_parsed_body(text, parse_snippet_body, start_offset)
 
     def insert_template_text(self, text, start_offset=None, activate_session=True):

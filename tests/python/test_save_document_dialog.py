@@ -153,7 +153,7 @@ class _Document:
     def set_filename(self, filename):
         self.filename = filename
 
-    def save_to_disk(self, show_toast=True):
+    def save_to_disk(self, show_toast=True, allow_overwrite_external=False):
         self.saved = True
         return self.save_result
 
@@ -281,6 +281,26 @@ class TestSaveDocumentDialog(unittest.TestCase):
              'previous_filename': None})
 
         dialog._show_retry_toast.assert_called_once()
+        self.assertIsNone(document.filename)
+        self.assertEqual(
+            dialog._show_retry_toast.call_args.args[1],
+            '/home/sam/my_paper.tex')
+        dialog.workspace.update_recently_opened_document.assert_not_called()
+
+    def test_failed_save_restores_previous_filename_and_signature(self):
+        document = _Document(filename='/home/sam/old.tex')
+        document.save_result = False
+        document._disk_signature = ('old-signature',)
+        dialog = self._make_dialog(document)
+
+        dialog.dialog_process_response(
+            _FileDialog(), _File('/home/sam/new.tex'),
+            {'document': document, 'callback': None, 'arguments': None,
+             'previous_filename': '/home/sam/old.tex',
+             'previous_disk_signature': ('old-signature',)})
+
+        self.assertEqual(document.filename, '/home/sam/old.tex')
+        self.assertEqual(document._disk_signature, ('old-signature',))
         dialog.workspace.update_recently_opened_document.assert_not_called()
 
 

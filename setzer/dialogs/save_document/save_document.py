@@ -41,6 +41,8 @@ class SaveDocumentDialog(object):
     def save_named(self, document, callback=None, arguments=None):
         '''保存已有文件名的文档，并在编码不可表示时询问是否转 UTF-8。
 
+        保存前先做一次轻量磁盘版本检查：文件被外部改过时先询问用户
+        （比较 / 重新载入 / 覆盖 / 取消），不直接拿旧缓冲区覆盖。
         与 run() 一样，回调上下文按次绑定；失败时传入 save_success=False。
         '''
         context = {
@@ -48,15 +50,74 @@ class SaveDocumentDialog(object):
             'callback': callback,
             'arguments': arguments,
             'previous_filename': document.get_filename(),
+            'previous_disk_signature': getattr(document, '_disk_signature', None),
         }
+        check_disk_change = getattr(document, 'has_external_disk_change', None)
+        if callable(check_disk_change) and check_disk_change():
+            self._ask_save_conflict(context)
+            return
+        self._save_named_context(context)
+
+    def _save_named_context(self, context, allow_overwrite_external=False):
+        '''执行已命名文档的实际保存（编码不可表示时先询问转 UTF-8）。
+
+        allow_overwrite_external 只由用户在冲突对话框里明确选择「覆盖保存」
+        时置 True；其余路径（含自动构建）遇到外部修改一律安全失败。
+        '''
+        document = context['document']
+        context['allow_overwrite_external'] = allow_overwrite_external
         can_encode = getattr(document, 'can_encode_with_current_encoding', None)
         if callable(can_encode) and not can_encode():
             self._ask_utf8_conversion(context)
             return
-        if document.save_to_disk(show_toast=True):
+        if document.save_to_disk(
+                show_toast=True,
+                allow_overwrite_external=allow_overwrite_external):
             self._finish_save_context(context, True)
             return
         self._finish_save_context(context, False)
+
+    def _ask_save_conflict(self, context):
+        '''外部修改与本地缓冲区冲突：让用户选择比较 / 重载 / 覆盖 / 取消。'''
+        from setzer.dialogs.dialog_locator import DialogLocator
+        DialogLocator.get_dialog('document_changed_on_disk').run_save_conflict(
+            context['document'],
+            lambda response_id: self._on_save_conflict_response(
+                response_id, context))
+
+    def _on_save_conflict_response(self, response_id, context):
+        document = context['document']
+        if response_id == 'overwrite':
+            self._save_named_context(context, allow_overwrite_external=True)
+            return
+        if response_id == 'reload':
+            controller = getattr(document, 'controller', None)
+            reload_method = getattr(
+                controller, 'reload_after_external_change', None)
+            if callable(reload_method):
+                reload_method()
+        elif response_id == 'compare':
+            self._show_save_conflict_diff(document)
+        # 取消 / 比较 / 重载都没有写盘：按未保存处理，调用方（关闭标签、
+        # 串行保存队列）不能继续执行后续动作。
+        self._finish_save_context(context, False, cancelled=True)
+
+    def _show_save_conflict_diff(self, document):
+        '''并排比较磁盘版本（左）与编辑器缓冲区（右）。'''
+        filename = document.get_filename()
+        if filename is None:
+            return
+        from setzer.helpers.file_io import read_text_with_encoding
+        try:
+            disk_text = read_text_with_encoding(filename)[0]
+        except OSError:
+            return
+        buffer_text = document.get_all_text()
+        if buffer_text is None:
+            return
+        from setzer.workspace.sidebar.git.diff_dialog import DiffWindow
+        window = DiffWindow(filename, disk_text, buffer_text, self.main_window)
+        window.present()
 
     def run(self, document, callback=None, arguments=None):
         # GTK 文件选择器是异步的，而本对话框是全局单例。每次调用都把完整
@@ -71,6 +132,7 @@ class SaveDocumentDialog(object):
             'callback': callback,
             'arguments': arguments,
             'previous_filename': document.get_filename(),
+            'previous_disk_signature': getattr(document, '_disk_signature', None),
         }
         self._context = context
         self.view.save(
@@ -129,7 +191,11 @@ class SaveDocumentDialog(object):
 
         # save_to_disk 返回 False，用带重试按钮的 toast 提示。本次操作已经
         # 失败，调用方不得继续关闭/退出/构建；重试是下一次独立保存。
-        self._show_retry_toast(document)
+        # 失败分支会在 _finish_save_context 里恢复旧文件名，所以 toast 必须
+        # 记住用户选择的新路径，重试时写回该路径而不是旧文件。
+        self._show_retry_toast(
+            document, filename, context.get('previous_filename'),
+            context.get('previous_disk_signature'))
         self._finish_save_context(context, False)
 
     def _finish_save_context(self, context, success, cancelled=False):
@@ -142,12 +208,18 @@ class SaveDocumentDialog(object):
             # 原样，避免改变 response/session_filename 等既有契约。
             arguments['save_success'] = success
             arguments['save_cancelled'] = cancelled
-        if not success and cancelled:
-            # Save As 选定新路径后又在编码确认中取消：新路径尚未写入，
-            # 不应替换文档原来的文件名。文件选择器自身取消时两者相同。
-            previous_filename = context.get('previous_filename')
+        if not success:
+            # 无论取消还是普通写盘失败（权限、磁盘满、目录只读），新路径都
+            # 没有提交。必须恢复旧文件名：否则标签、root 判定与后续 Ctrl+S
+            # 都会指向一个磁盘上并不存在的新路径，而旧文件仍是旧内容。
+            # 文件选择器自身取消时 previous_filename 与当前值相同，不会重置。
+            previous_filename = context.get(
+                'previous_filename', context['document'].get_filename())
             if context['document'].get_filename() != previous_filename:
                 context['document'].set_filename(previous_filename)
+                if 'previous_disk_signature' in context:
+                    context['document']._disk_signature = context[
+                        'previous_disk_signature']
         callback = context.get('callback')
         # 只清当前这一次调用；旧选择器晚返回时不能清掉新 run() 的上下文。
         if getattr(self, '_context', context) is context:
@@ -205,14 +277,24 @@ class SaveDocumentDialog(object):
         document = context['document']
         document.file_encoding = 'utf-8'
         document.has_bom = False
-        if document.save_to_disk(show_toast=False):
+        # 编码确认可能接在「覆盖保存」之后（冲突对话框 → 转 UTF-8），
+        # 沿用那次用户授权，否则会再次被冲突检查拦下。
+        if document.save_to_disk(
+                show_toast=False,
+                allow_overwrite_external=context.get(
+                    'allow_overwrite_external', False)):
             self.workspace.update_recently_opened_document(document.get_filename())
             self._finish_save_context(context, True)
         else:
-            self._show_retry_toast(document)
+            self._show_retry_toast(
+                document, document.get_filename(),
+                context.get('previous_filename'),
+                context.get('previous_disk_signature'))
             self._finish_save_context(context, False)
 
-    def _show_retry_toast(self, document=None):
+    def _show_retry_toast(self, document=None, target_filename=None,
+                          previous_filename=None,
+                          previous_disk_signature=None):
         if document is None:
             document = self.document
         main_window = ServiceLocator.get_main_window()
@@ -220,11 +302,33 @@ class SaveDocumentDialog(object):
             toast = Adw.Toast.new(_('Save failed. The disk may be full or you may not have permission to write the file.'))
             toast.set_timeout(0)
             toast.set_button_label(_('Retry'))
-            toast.connect('button-clicked', self._on_retry_clicked, document)
+            toast.connect('button-clicked', self._on_retry_clicked, document,
+                          target_filename, previous_filename,
+                          previous_disk_signature)
             main_window.toast_overlay.add_toast(toast)
 
-    def _on_retry_clicked(self, toast, document=None):
+    def _on_retry_clicked(self, toast, document=None, target_filename=None,
+                          previous_filename=None,
+                          previous_disk_signature=None):
         if document is None:
             document = self.document
-        if not document.save_to_disk(show_toast=False):
-            self._show_retry_toast(document)
+        if document is None:
+            return
+        open_documents = getattr(self.workspace, 'open_documents', None)
+        if open_documents is not None and document not in open_documents:
+            return
+        if (target_filename is not None
+                and document.get_filename() != target_filename):
+            document.set_filename(target_filename)
+        if document.save_to_disk(show_toast=False):
+            if target_filename is not None:
+                self.workspace.update_recently_opened_document(target_filename)
+            return
+        if (target_filename is not None
+                and document.get_filename() != previous_filename):
+            document.set_filename(previous_filename)
+            if hasattr(document, '_disk_signature'):
+                document._disk_signature = previous_disk_signature
+        self._show_retry_toast(
+            document, target_filename, previous_filename,
+            previous_disk_signature)

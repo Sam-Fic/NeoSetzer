@@ -1323,11 +1323,8 @@ class DocumentController(object):
         # 触发前重新读取磁盘状态：文件可能已被删除或恢复。
         deleted, changed = self.document.get_disk_status()
         if deleted:
-            self.deleted_on_disk_dialog_shown_after_last_save = True
-            self.document.source_buffer.set_modified(True)
-            # 同上：等待重载期间文件被删，缓冲区已无磁盘对照物。
-            self.document.invalidate_save_point()
-            self.document.statusbar.show_disk_warning('deleted')
+            # 等待重载期间文件被删，缓冲区已无磁盘对照物。
+            self._enter_deleted_on_disk_state()
             return False
         if not changed:
             return False
@@ -1340,18 +1337,59 @@ class DocumentController(object):
             return False
 
         # 执行静默重载：populate_from_filename 会更新 buffer、modified flag 与 save_date。
+        # 后台轮询不弹决策框（与上方删除分支一致）：重载期间文件被删时只保留
+        # 状态栏删除警告，用户点击后再走 document_deleted_on_disk 对话框。
+        if self.reload_after_external_change(show_deleted_dialog=False):
+            # 静默重载的唯一可见反馈：告知文件被外部改动并已重新加载。
+            toast.show(_('Reloaded from disk (changed externally)'), key='auto_reload')
+        return False
+
+    def reload_after_external_change(self, show_deleted_dialog=True):
+        '''用磁盘当前内容替换缓冲区（外部变更对话框 / 保存冲突共用）。
+
+        走 _load_file_content 的完整读盘纪律（编码/BOM/换行检测、撤销栈
+        守卫），并同步 modified、保存点、磁盘签名基线与状态栏警告；重载
+        后唤醒 auto-build 让预览跟上磁盘版本。
+
+        文件在用户确认前已被删除时不做任何"重载成功"的收尾：文件名与
+        缓冲区原样保留，转入删除态（标脏、作废保存点、状态栏警告），
+        show_deleted_dialog 决定是否立刻弹出「另存为 / 保留」决策框。
+        返回是否真正读到了磁盘内容。
+        '''
+        if self.document.filename is None:
+            return False
         workspace = ServiceLocator.get_workspace()
         workspace._loading_start()
         try:
-            self.document.populate_from_filename(preserve_view=True)
+            reloaded = self.document.populate_from_filename(preserve_view=True)
         finally:
             workspace._loading_finish()
-        # 静默重载的唯一可见反馈：告知文件被外部改动并已重新加载。
-        toast.show(_('Reloaded from disk (changed externally)'), key='auto_reload')
+        if not reloaded:
+            self._enter_deleted_on_disk_state()
+            if show_deleted_dialog:
+                DialogLocator.get_dialog('document_deleted_on_disk').run(
+                    {'document': self.document})
+            return False
+        self.document.source_buffer.set_modified(False)
+        self.changed_on_disk_dialog_shown_after_last_change = False
+        self.document.update_save_date()
         # 重载磁盘内容后唤醒 auto-build 倒计时（普通编辑经 'changed' 信号，
         # 但读盘期间 _loading_from_disk 使该信号被抑制，需显式触发）。
         workspace.auto_build.schedule_build_for_reload(self.document)
-        return False
+        return True
+
+    def _enter_deleted_on_disk_state(self):
+        '''重载失败（文件已不在磁盘上）：保留文件名与缓冲区，进入删除态。
+
+        与 save_date_loop 的删除分支用同一套状态：标脏（内容只剩内存副本，
+        关闭前必须提示保存）、作废保存点（撤销回原文也不能算"已保存"）、
+        状态栏持续警告；置位 shown 标志止住 2s 轮询重复处理。
+        '''
+        self.deleted_on_disk_dialog_shown_after_last_save = True
+        self.changed_on_disk_dialog_shown_after_last_change = False
+        self.document.source_buffer.set_modified(True)
+        self.document.invalidate_save_point()
+        self.document.statusbar.show_disk_warning('deleted')
 
     def changed_on_disk_cb(self, do_reload):
         # 用户已通过对话框处理，取消任何挂起的自动重载。
@@ -1359,20 +1397,15 @@ class DocumentController(object):
             GLib.Source.remove(self._auto_reload_timeout_id)
             self._auto_reload_timeout_id = None
         if do_reload:
-            workspace = ServiceLocator.get_workspace()
-            workspace._loading_start()
-            try:
-                self.document.populate_from_filename(preserve_view=True)
-            finally:
-                workspace._loading_finish()
-            self.document.source_buffer.set_modified(False)
-            # 用户通过对话框选择重载后，同样唤醒 auto-build 倒计时。
-            workspace.auto_build.schedule_build_for_reload(self.document)
+            self.reload_after_external_change()
         else:
             self.document.source_buffer.set_modified(True)
             # 用户选了「保留当前版本」：磁盘上是别人的内容，缓冲区与上次保存
             # 的对应关系断裂，保存点作废（重载分支走 populate_from_filename，
             # 由 _load_file_content 重新建立基线）。
             self.document.invalidate_save_point()
-        self.changed_on_disk_dialog_shown_after_last_change = False
-        self.document.update_save_date()
+            self.changed_on_disk_dialog_shown_after_last_change = False
+            # 只推进 save_date（让 2s 轮询不再重复报警），磁盘签名基线故意
+            # 保持旧值：之后用户按 Ctrl+S 时仍会经过保存冲突对话框，而不是
+            # 静默把磁盘上的外部版本覆盖掉。
+            self.document.update_save_date()

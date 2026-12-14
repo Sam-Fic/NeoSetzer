@@ -28,6 +28,8 @@ class DocumentChangedOnDiskDialog(object):
         self.main_window = main_window
         self.parameters = None
         self.callback = None
+        # 'changed'（状态栏警告触发的重载决策）/ 'save_conflict'（保存前）
+        self._mode = None
 
     def run(self, parameters, callback):
         if parameters['document'] is None:
@@ -37,8 +39,24 @@ class DocumentChangedOnDiskDialog(object):
 
         self.parameters = parameters
         self.callback = callback
+        self._mode = 'changed'
 
         self.setup(self.parameters['document'])
+        self.view.choose(self.main_window, None, self.dialog_process_response)
+
+    def run_save_conflict(self, document, callback):
+        '''保存前发现磁盘版本被外部修改：比较 / 重新载入 / 覆盖 / 取消。
+
+        callback 收到响应 id：'compare'、'reload'、'overwrite' 或 'cancel'。
+        '''
+        if document is None:
+            return
+
+        self.parameters = {'document': document}
+        self.callback = callback
+        self._mode = 'save_conflict'
+
+        self.setup_save_conflict(document)
         self.view.choose(self.main_window, None, self.dialog_process_response)
 
     def setup(self, document):
@@ -51,11 +69,29 @@ class DocumentChangedOnDiskDialog(object):
         self.view.set_default_response('keep')
         self.view.set_close_response('keep')
 
+    def setup_save_conflict(self, document):
+        self.view = Adw.AlertDialog(
+            heading=_('Document "{document}" has changed on disk').format(document=document.get_displayname()),
+            body=_('Saving now would overwrite the version on disk. Compare both versions, reload from disk, or overwrite the file.'))
+        self.view.add_response('cancel', _('Cancel'))
+        self.view.add_response('compare', _('Compare'))
+        self.view.add_response('reload', _('Reload From Disk'))
+        self.view.add_response('overwrite', _('Overwrite'))
+        self.view.set_response_appearance('overwrite', Adw.ResponseAppearance.DESTRUCTIVE)
+        self.view.set_default_response('cancel')
+        self.view.set_close_response('cancel')
+
     def dialog_process_response(self, dialog, result):
         response_id = dialog.choose_finish(result)
         callback = self.callback
+        mode = self._mode
         # parameters 同时持有 Document；响应后不能继续留在进程级单例里。
         self.parameters = None
         self.callback = None
-        if callback is not None:
+        self._mode = None
+        if callback is None:
+            return
+        if mode == 'save_conflict':
+            callback(response_id)
+        else:
             callback(response_id == 'reload')
