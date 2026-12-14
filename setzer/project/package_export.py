@@ -46,6 +46,30 @@ class ProjectPackagePlan:
         }
 
 
+def find_unsaved_package_documents(documents, project_root):
+    '''Return modified open documents under the package's project root.
+
+    The dependency plan is built from the versions on disk, so a newly added
+    ``\\input`` or ``\\includegraphics`` in a dirty buffer is not visible yet.
+    Filtering by the plan alone would miss precisely those files. Restrict the
+    preflight to this project instead of prompting for unrelated edits in
+    other windows/workspaces.
+    '''
+    result = []
+    for document in documents:
+        filename = document.get_filename()
+        if filename is None or not _inside(project_root, filename):
+            continue
+        # 同一目录里的 Typst 标签页不属于 LaTeX 依赖闭包，不因导出 LaTeX
+        # 项目而被要求保存。其他可编辑文本类型可能被 \input 等命令引用。
+        if getattr(document, 'language', None) == 'typst':
+            continue
+        source_buffer = getattr(document, 'source_buffer', None)
+        if source_buffer is not None and source_buffer.get_modified():
+            result.append(document)
+    return result
+
+
 class ProjectPackageExporter:
     '''Collect and export only project-contained source-level dependencies.'''
 
