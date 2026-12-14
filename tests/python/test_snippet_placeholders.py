@@ -2,7 +2,9 @@
 
 import unittest
 
-from setzer.snippets.placeholders import parse_snippet_body, parse_template_body
+from setzer.snippets.placeholders import (
+    parse_snippet_body, parse_template_body, substitute_selected_text,
+    unclosed_placeholder_count)
 
 
 class ParseSnippetBodyTest(unittest.TestCase):
@@ -56,6 +58,62 @@ class ParseSnippetBodyTest(unittest.TestCase):
         parsed = parse_snippet_body('$x$ and $$y$$')
 
         self.assertEqual(parsed.text, '$x$ and $$y$$')
+        self.assertEqual(parsed.occurrences, ())
+
+    def test_math_containing_numbers_is_not_treated_as_a_tabstop(self):
+        # ``$1$``、``$2x$`` 是行内公式，不是「``$1`` 占位符 + 一个美元符」。
+        # 以前数字被 $n 吃掉，正文变成 ``$``，且没有任何提示。
+        for body in ('$1$', '$2x$', '$$1$$', '$12$ 和 $34$', '$1{,}000$',
+                     '$1 + 2$'):
+            parsed = parse_snippet_body(body)
+
+            self.assertEqual(parsed.text, body, body)
+            self.assertEqual(parsed.occurrences, (), body)
+
+    def test_tabstop_next_to_a_closing_dollar_stays_a_tabstop(self):
+        # 闭合 ``$`` 后紧跟数字时它自己就是下一个跳转点：``$1$0`` 是
+        # 「跳转点 1，然后最终光标」，不是数学 ``$1$`` 加字面 0。
+        parsed = parse_snippet_body('$1$0')
+
+        self.assertEqual(parsed.text, '')
+        self.assertEqual(
+            [(item.number, item.start, item.end) for item in parsed.occurrences],
+            [(1, 0, 0), (0, 0, 0)])
+
+    def test_unbalanced_braces_keep_bare_tabstops(self):
+        # 两个美元符之间的 ``1}{`` 花括号不配平，不可能是公式，因此仍是跳转点。
+        parsed = parse_snippet_body('\\frac{$1}{$2}')
+
+        self.assertEqual(parsed.text, '\\frac{}{}')
+        self.assertEqual(
+            [(item.number, item.start, item.end) for item in parsed.occurrences],
+            [(1, 6, 6), (2, 8, 8)])
+
+    def test_a_tabstop_inside_math_uses_bullet_or_braced_form(self):
+        inline = parse_snippet_body('$•$')
+        self.assertEqual(inline.text, '$$')
+        self.assertEqual(
+            [(item.number, item.start, item.end) for item in inline.occurrences],
+            [(1, 1, 1)])
+
+        braced = parse_snippet_body('$${1}$')
+        self.assertEqual(braced.text, '$$')
+        self.assertEqual(
+            [(item.number, item.start, item.end) for item in braced.occurrences],
+            [(1, 1, 1)])
+
+    def test_a_dollar_does_not_pair_across_lines(self):
+        parsed = parse_snippet_body('$1\n$')
+
+        self.assertEqual(parsed.text, '\n$')
+        self.assertEqual(
+            [(item.number, item.start, item.end) for item in parsed.occurrences],
+            [(1, 0, 0)])
+
+    def test_template_math_with_a_number_stays_literal(self):
+        parsed = parse_template_body('$1$')
+
+        self.assertEqual(parsed.text, '$1$')
         self.assertEqual(parsed.occurrences, ())
 
     def test_malformed_brace_placeholder_stays_literal(self):
@@ -137,6 +195,54 @@ class NoBulletReachesTheBufferTest(unittest.TestCase):
 
         self.assertEqual([(o.number, o.start, o.end) for o in parsed.occurrences],
                          [(1, 0, 0)])
+
+
+class SelectedTextSubstitutionTest(unittest.TestCase):
+
+    def test_selected_text_replaces_every_token(self):
+        body = '\\textbf{$SELECTED_TEXT} and $SELECTED_TEXT'
+
+        self.assertEqual(
+            substitute_selected_text(body, 'bold'),
+            '\\textbf{bold} and bold')
+
+    def test_missing_selection_collapses_the_token(self):
+        # 没有选区时不能把 token 写进 .tex。
+        self.assertEqual(
+            substitute_selected_text('\\textbf{$SELECTED_TEXT}', ''),
+            '\\textbf{}')
+
+    def test_body_without_token_is_untouched(self):
+        self.assertEqual(
+            substitute_selected_text('\\tau', 'ignored'), '\\tau')
+
+    def test_substituted_dollars_stay_literal(self):
+        parsed = parse_snippet_body(
+            substitute_selected_text('$SELECTED_TEXT $1', '$1$'))
+
+        self.assertEqual(parsed.text, '$1$ ')
+        self.assertEqual(
+            [(item.number, item.start, item.end) for item in parsed.occurrences],
+            [(1, 4, 4)])
+
+
+class UnclosedPlaceholderTest(unittest.TestCase):
+
+    def test_counts_only_unclosed_openings(self):
+        cases = {
+            '${1:foo': 1,
+            '${1:foo}': 0,
+            '${1:a} ${2:b': 1,
+            '${1:${2:nested}}': 0,
+            '\\${literal': 0,
+            '$1 $0': 0,
+        }
+        for body, expected in cases.items():
+            with self.subTest(body=body):
+                self.assertEqual(unclosed_placeholder_count(body), expected)
+
+    def test_non_text_input_is_safe(self):
+        self.assertEqual(unclosed_placeholder_count(''), 0)
 
 
 if __name__ == '__main__':

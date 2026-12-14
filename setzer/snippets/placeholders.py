@@ -19,6 +19,10 @@
 
 from dataclasses import dataclass
 
+#: 片段正文里的「当前选区」占位符。它在解析之前被替换成真实文本：替换成
+#: 内容而不是语法，`$` 相关的歧义（公式 / tabstop）都不受影响。
+SELECTED_TEXT_TOKEN = '$SELECTED_TEXT'
+
 
 @dataclass(frozen=True)
 class PlaceholderOccurrence:
@@ -57,6 +61,72 @@ def _read_braced(body: str, start: int) -> tuple[str, int] | None:
     return None
 
 
+def _find_math_closer(body: str, start: int) -> int | None:
+    '''Find the ``$`` that closes an inline math span; ``start`` is its body.
+
+    A span has to stay on one line and keep braces balanced, because that is
+    what separates real math (``$1$``, ``$2x$``, ``$1{,}000$``) from tabstop
+    bodies such as ``\\frac{$1}{$2}``, where the text between the two dollars
+    (``1}{``) cannot be a formula. A ``$`` followed by a digit or ``{`` is
+    itself the start of another ``$n`` / ``${n}`` tabstop and therefore never
+    closes a span: ``$1$0`` is tabstop 1 plus the final cursor, not math
+    ``$1$`` followed by a literal ``0``.
+    '''
+    depth = 0
+    index = start
+    while index < len(body):
+        character = body[index]
+        if character == '\\':
+            index += 2
+            continue
+        if character == '\n':
+            return None
+        if character == '{':
+            depth += 1
+        elif character == '}':
+            depth -= 1
+            if depth < 0:
+                return None
+        elif character == '$':
+            if depth:
+                return None
+            following = body[index + 1:index + 2]
+            if following.isdigit() or following == '{':
+                return None
+            return index
+        index += 1
+    return None
+
+
+def _math_dollar_positions(body: str) -> set[int]:
+    '''Return the offsets of ``$`` that delimit math instead of tabstops.
+
+    ``$1$`` / ``$2x$`` / ``$$1$$`` are ordinary LaTeX and must reach the buffer
+    verbatim. Without this pre-scan the ``$1`` part is read as a tabstop and the
+    digit disappears; ``\\$`` cannot be the escape because in LaTeX it means a
+    literal dollar sign, not a math delimiter. Only a ``$`` directly followed
+    by a digit is ambiguous, so those are the only candidates; a ``$``
+    followed by ``{`` is always a ``${n}`` placeholder, and ``$x$`` never
+    looked like one.
+    '''
+    positions = set()
+    index = 0
+    while index < len(body):
+        if body[index] == '\\':
+            index += 2
+            continue
+        if (body[index] == '$' and
+                body[index + 1:index + 2].isdigit()):
+            closing = _find_math_closer(body, index + 1)
+            if closing is not None:
+                positions.add(index)
+                positions.add(closing)
+                index = closing + 1
+                continue
+        index += 1
+    return positions
+
+
 def _parse_dollar(body: str, index: int):
     next_index = index + 1
     if next_index >= len(body):
@@ -91,13 +161,16 @@ def parse_snippet_body(body: str) -> ParsedSnippet:
     - ``${1|first,second|}`` choices use the first value;
     - ``$0`` final cursor;
     - ``•`` zero-width tabstop (source-file syntax, never reaches the buffer);
-    - ``\\$`` stays literal, so LaTeX's escaped dollar is not parsed.
+    - ``\\$`` stays literal, so LaTeX's escaped dollar is not parsed;
+    - a matched ``$...$`` / ``$$...$$`` on one line is LaTeX math and stays
+      verbatim (``$1$``, ``$2x$``); put a tabstop inside math with ``•`` or
+      ``${n}`` instead of ``$n``.
     '''
     return _parse(body, parse_dollars=True)
 
 
 def parse_template_body(text: str) -> ParsedSnippet:
-    '''Parse a built-in insert template where only ``•`` is a placeholder.
+    r'''Parse a built-in insert template where only ``•`` is a placeholder.
 
     Built-in insert actions (Insert menu, shortcuts, symbol panel, table and
     matrix dialogs) insert literal LaTeX source, and the text can carry math
@@ -115,9 +188,48 @@ def parse_template_body(text: str) -> ParsedSnippet:
     return _parse(text, parse_dollars=False)
 
 
+def substitute_selected_text(body: str, selected_text: str) -> str:
+    '''Replace ``$SELECTED_TEXT`` in a snippet body with the current selection.
+
+    The substitution happens before parsing, so the inserted selection keeps
+    its own ``$`` characters as plain text and cannot be mistaken for a
+    tabstop. With no selection the token collapses to an empty string: leaving
+    it behind would write ``$SELECTED_TEXT`` into the ``.tex`` file.
+    '''
+    if not isinstance(body, str):
+        return body
+    if SELECTED_TEXT_TOKEN not in body:
+        return body
+    return body.replace(
+        SELECTED_TEXT_TOKEN,
+        selected_text if isinstance(selected_text, str) else '')
+
+
+def unclosed_placeholder_count(body: str) -> int:
+    '''Count ``${`` openings that never reach a closing brace.
+
+    The parser deliberately keeps malformed placeholders literal, so a typo
+    silently inserts ``${1:foo`` into the document. The editor uses this
+    count for a non-blocking warning; it never changes what gets inserted.
+    '''
+    if not isinstance(body, str) or '${' not in body:
+        return 0
+    count = 0
+    index = 0
+    while index < len(body):
+        if body[index] == '\\':
+            index += 2
+            continue
+        if body.startswith('${', index) and _read_braced(body, index + 2) is None:
+            count += 1
+        index += 1
+    return count
+
+
 def _scan_tokens(body: str, parse_dollars: bool) -> list:
     tokens = []
     text_parts = []
+    math_dollars = _math_dollar_positions(body) if parse_dollars else frozenset()
 
     def flush_text():
         if text_parts:
@@ -142,7 +254,7 @@ def _scan_tokens(body: str, parse_dollars: bool) -> list:
             tokens.append(_Placeholder(None, None))
             index += 1
             continue
-        if parse_dollars and character == '$':
+        if parse_dollars and character == '$' and index not in math_dollars:
             parsed = _parse_dollar(body, index)
             if parsed is not None:
                 flush_text()

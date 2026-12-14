@@ -37,9 +37,24 @@ class FindTriggerTest(unittest.TestCase):
     def test_rejects_trigger_inside_a_word(self):
         snippet = make_snippet('ta')
 
-        for line in ('data', 'secta', 'x_ta', 'foo@ta'):
+        for line in ('data', 'secta', 'x_ta', 'foo@ta', '2ta'):
             with self.subTest(line=line):
                 self.assertIsNone(find_trigger_at_cursor(line, [snippet]))
+
+    def test_cjk_text_counts_as_a_boundary(self):
+        snippets = [make_snippet('ta'), make_snippet('\\tau')]
+
+        # CJK 等非拉丁文字不参与拉丁单词构词，中文里直接敲 ta 就该展开。
+        for line, start in (('中文ta', 2), ('日本語ta', 3), ('한국어ta', 3)):
+            with self.subTest(line=line):
+                self.assertEqual(
+                    find_trigger_at_cursor(line, snippets).start_index, start)
+        self.assertEqual(
+            find_trigger_at_cursor('中文\\tau', snippets).snippet.trigger,
+            '\\tau')
+
+    def test_accented_latin_letters_still_block(self):
+        self.assertIsNone(find_trigger_at_cursor('áta', [make_snippet('ta')]))
 
     def test_plain_trigger_does_not_hijack_a_command(self):
         self.assertIsNone(find_trigger_at_cursor('\\ta', [make_snippet('ta')]))
@@ -109,6 +124,13 @@ class TabPrecedenceTest(unittest.TestCase):
             enabled=True, has_match=True, defer_to_completion=False,
             has_selection=False, multicursor_active=False, editable=True,
             ime_composing=True))
+
+    def test_literal_context_blocks_tab_expansion(self):
+        # verbatim / lstlisting 里的 \tau 只是文本；Tab 不能把它展开成模板。
+        self.assertFalse(should_expand_on_tab(
+            enabled=True, has_match=True, defer_to_completion=False,
+            has_selection=False, multicursor_active=False, editable=True,
+            in_literal_context=True))
 
     def test_shortcut_expansion_ignores_autocomplete_and_switch(self):
         self.assertTrue(should_expand_shortcut(

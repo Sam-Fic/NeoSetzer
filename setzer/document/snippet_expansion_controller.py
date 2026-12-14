@@ -31,6 +31,7 @@ from setzer.app.service_locator import ServiceLocator
 from setzer.document import ime_preedit
 from setzer.helpers.accelerators import (
     MODIFIER_KEYVAL_NAMES, normalize_accelerator)
+from setzer.snippets.placeholders import SELECTED_TEXT_TOKEN
 from setzer.snippets.snippet_expansion import (
     find_trigger_at_cursor, should_expand_on_tab, should_expand_shortcut)
 from setzer.snippets.user_snippets import SnippetStoreError, UserSnippetStore
@@ -113,7 +114,11 @@ class SnippetExpansionController(object):
         if snippet is None:
             return False
         if not should_expand_shortcut(
-                has_selection=self._has_selection(),
+                # 正文引用 ``$SELECTED_TEXT`` 的片段是显式的「包裹选区」工具：
+                # 此时保留选区，交给 insert_snippet_text 替换。其他片段仍按
+                # 旧规则让位，避免一个按键静默吞掉选中内容。
+                has_selection=(self._has_selection() and
+                               SELECTED_TEXT_TOKEN not in snippet.body),
                 multicursor_active=self._multicursor_active(),
                 editable=self._editable(),
                 ime_composing=self._ime_composing()):
@@ -127,15 +132,6 @@ class SnippetExpansionController(object):
         if not self.document.settings.get_value(
                 'preferences', 'enable_snippet_tab_expansion'):
             return False
-        if not should_expand_on_tab(
-                enabled=True,
-                has_match=True,
-                defer_to_completion=self._completion_owns_tab(),
-                has_selection=self._has_selection(),
-                multicursor_active=self._multicursor_active(),
-                editable=self._editable(),
-                ime_composing=self._ime_composing()):
-            return False
 
         insert_iter = self.document.source_buffer.get_iter_at_mark(
             self.document.source_buffer.get_insert())
@@ -144,6 +140,19 @@ class SnippetExpansionController(object):
         match = find_trigger_at_cursor(
             line_before_cursor, self._snippets_snapshot())
         if match is None:
+            return False
+
+        # 先确认命中了触发器再查语法上下文：普通 Tab 缩进/跳括号每次都做
+        # 一次 syntax class 查询没有意义。
+        if not should_expand_on_tab(
+                enabled=True,
+                has_match=True,
+                defer_to_completion=self._completion_owns_tab(),
+                has_selection=self._has_selection(),
+                multicursor_active=self._multicursor_active(),
+                editable=self._editable(),
+                ime_composing=self._ime_composing(),
+                in_literal_context=self._in_literal_context()):
             return False
 
         line_start_offset = insert_iter.get_offset() - insert_iter.get_line_offset()
@@ -197,6 +206,20 @@ class SnippetExpansionController(object):
 
     def _ime_composing(self):
         return ime_preedit.is_composing(self.document)
+
+    def _in_literal_context(self):
+        '''光标是否在 verbatim / lstlisting / minted 等字面环境里。
+
+        与自动补全共用 ``code-context`` 语法类；注释不算——注释里的纯文本
+        片段仍可用。语法引擎不可用时按「不在字面环境」处理，保持旧行为。
+        '''
+        try:
+            buffer = self.document.source_buffer
+            insert_iter = buffer.get_iter_at_mark(buffer.get_insert())
+            return bool(self.document.has_syntax_class(
+                insert_iter, 'code-context'))
+        except (AttributeError, TypeError):
+            return False
 
     def _deactivate_autocomplete(self):
         autocomplete = getattr(self.document, 'autocomplete', None)

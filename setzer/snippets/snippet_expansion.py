@@ -17,6 +17,7 @@
 
 '''Pure matching rules for expanding user snippets from the editor.'''
 
+import unicodedata
 from dataclasses import dataclass
 from typing import Iterable
 
@@ -32,13 +33,28 @@ class TriggerMatch:
     trigger: str
 
 
+def _is_word_character(char: str) -> bool:
+    '''字符是否参与拉丁单词构词，即触发词能否紧贴其右侧。
+
+    只有拉丁字母和数字算词内字符。CJK、假名、谚文等非拉丁文字不参与拉丁
+    单词构词：中文里直接敲 ``ta`` 是常态，不该被要求先补一个空格。
+    '''
+    if char.isascii():
+        return char.isalnum()
+    if char.isdigit():
+        return True
+    if not char.isalpha():
+        return False
+    return unicodedata.name(char, '').startswith('LATIN')
+
+
 def _is_boundary(text: str, start_index: int) -> bool:
     if start_index == 0:
         return True
     previous = text[start_index - 1]
-    # 触发词必须独立成词：贴在字母/数字/下划线/@/反斜杠后面都不算。
-    # 这样 data 不会命中 ta，\ta 也不会被普通 ta 抢走。
-    return not (previous.isalnum() or previous in '_@\\')
+    # 触发词必须独立成词：贴在拉丁字母/数字/下划线/@/反斜杠后面都不算。
+    # 这样 data 不会命中 ta，\ta 也不会被普通 ta 抢走；而“中文ta”仍会命中。
+    return not (_is_word_character(previous) or previous in '_@\\')
 
 
 def find_trigger_at_cursor(line_before_cursor: str,
@@ -70,10 +86,14 @@ def find_trigger_at_cursor(line_before_cursor: str,
 def should_expand_on_tab(*, enabled: bool, has_match: bool,
                          defer_to_completion: bool, has_selection: bool,
                          multicursor_active: bool, editable: bool,
-                         ime_composing: bool = False) -> bool:
+                         ime_composing: bool = False,
+                         in_literal_context: bool = False) -> bool:
+    # 在 verbatim / lstlisting / minted 等字面环境里，``\tau`` 只是要显示的
+    # 文本；展开成 LaTeX 模板会写坏代码块。显式快捷键不受这个限制——那是
+    # 用户主动要求插入，不是 Tab 的隐式猜测。
     return bool(enabled and has_match and not defer_to_completion and
                 not has_selection and not multicursor_active and
-                editable and not ime_composing)
+                editable and not ime_composing and not in_literal_context)
 
 
 def should_expand_shortcut(*, has_selection: bool, multicursor_active: bool,
