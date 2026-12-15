@@ -30,7 +30,6 @@ from setzer.app.service_locator import ServiceLocator
 from setzer.command_palette.catalog import (
     CommandCatalog,
     CommandDescriptor,
-    CommandResultGroup,
     HELP_RESULT_LIMIT,
     HelpPageDescriptor,
     help_page_results,
@@ -38,8 +37,9 @@ from setzer.command_palette.catalog import (
     prioritize_exact_page,
     update_recent_command_ids,
 )
-from setzer.keyboard_shortcuts.shortcut_tooltips import get_detailed_action_label
+from setzer.keyboard_shortcuts.shortcut_tooltips import get_detailed_action_accelerator
 from setzer.dialogs.helpers.dialog_viewgtk import DialogView
+from setzer.helpers import clamp as clamp_tiers
 from setzer.widgets.search_highlight import escape_markup
 
 
@@ -70,6 +70,8 @@ class CommandPaletteDialog(DialogView):
         # 可激活行的选择序列：命令与手册页共用一套方向键/Enter 逻辑，
         # 所以两行列表必须等长对齐（手册页行也进 command_rows）。
         self.command_rows: list[Adw.ActionRow] = []
+        # 每个分组一张独立 boxed-list 卡片，选中态跨卡片靠这两个列表协调。
+        self.listboxes: list[Gtk.ListBox] = []
         self._previous_focus = None
         self._settings_handler = None
 
@@ -79,45 +81,55 @@ class CommandPaletteDialog(DialogView):
         self.set_content_width(600)
         self.set_content_height(440)
 
-        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        content.set_margin_top(12)
-        content.set_margin_bottom(12)
-        content.set_margin_start(12)
-        content.set_margin_end(12)
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.topbox.append(content)
 
         self.search_entry = Gtk.SearchEntry()
-        self.search_entry.set_placeholder_text(_('Search commands and help pages'))
+        placeholder = _('Search commands and help pages')
+        self.search_entry.set_placeholder_text(placeholder)
+        self.search_entry.update_property(
+            [Gtk.AccessibleProperty.LABEL], [placeholder])
         self.search_entry.set_hexpand(True)
         self.search_entry.connect('search-changed', self.on_search_changed)
         # present 后焦点常驻搜索框，Gtk.SearchEntry 会消费 Esc 并发 stop-search，
         # 原生弹窗 Esc 收不到。启动器里的 Esc 语义就是关闭面板。
         self.search_entry.connect('stop-search', self.on_stop_search)
-        content.append(self.search_entry)
+        # 搜索框进 HeaderBar（对齐 AdwShortcutsDialog 的标题栏搜索形态），
+        # 去掉与搜索框重复的标题行；限宽 NARROW 居中，两侧留出关闭按钮空间。
+        search_clamp = Adw.Clamp()
+        search_clamp.set_maximum_size(clamp_tiers.NARROW)
+        search_clamp.set_tightening_threshold(clamp_tiers.NARROW_THRESHOLD)
+        search_clamp.set_hexpand(True)
+        search_clamp.set_child(self.search_entry)
+        self.headerbar.set_title_widget(search_clamp)
 
-        self.listbox = Gtk.ListBox()
-        self.listbox.set_selection_mode(Gtk.SelectionMode.SINGLE)
-        self.listbox.add_css_class('command-palette-list')
-        self.listbox.connect('row-activated', self.on_row_activated)
+        # 设置页同款：分组标题 + boxed-list 卡片，左右留白放在滚动视口内，
+        # 卡片投影不被裁切，滚动条也落在视口边缘留白里而不是盖住卡片。
+        self.groups_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.groups_box.set_valign(Gtk.Align.START)
+        self.groups_box.set_margin_top(12)
+        self.groups_box.set_margin_bottom(12)
+        self.groups_box.set_margin_start(12)
+        self.groups_box.set_margin_end(12)
 
-        scrolled_window = Gtk.ScrolledWindow()
-        scrolled_window.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        scrolled_window.set_vexpand(True)
-        scrolled_window.set_child(self.listbox)
-        content.append(scrolled_window)
+        # 与设置页相同的默认限宽（Adw.Clamp 默认 600/400，不手设）。
+        content_clamp = Adw.Clamp()
+        content_clamp.set_child(self.groups_box)
+
+        self.scrolled_window = Gtk.ScrolledWindow()
+        self.scrolled_window.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.scrolled_window.set_vexpand(True)
+        self.scrolled_window.set_child(content_clamp)
+        content.append(self.scrolled_window)
 
         self.empty_status_page = Adw.StatusPage()
+        self.empty_status_page.add_css_class('compact')
         self.empty_status_page.set_icon_name('system-search-symbolic')
         self.empty_status_page.set_title(_('No Commands Found'))
         self.empty_status_page.set_valign(Gtk.Align.CENTER)
         self.empty_status_page.set_vexpand(True)
         self.empty_status_page.set_visible(False)
         content.append(self.empty_status_page)
-
-        self.hint_label = Gtk.Label(label=_('Use ↑ and ↓ to select, Enter to run'))
-        self.hint_label.add_css_class('dimmed')
-        self.hint_label.set_halign(Gtk.Align.START)
-        content.append(self.hint_label)
 
         key_controller = Gtk.EventControllerKey()
         key_controller.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
@@ -186,11 +198,12 @@ class CommandPaletteDialog(DialogView):
             self.execute(command)
 
     def clear_rows(self):
-        child = self.listbox.get_first_child()
+        child = self.groups_box.get_first_child()
         while child is not None:
             next_child = child.get_next_sibling()
-            self.listbox.remove(child)
+            self.groups_box.remove(child)
             child = next_child
+        self.listboxes = []
         self.command_rows = []
 
     def get_recent_command_ids(self):
@@ -206,26 +219,30 @@ class CommandPaletteDialog(DialogView):
         groups = self.catalog.search_groups(query, self.get_recent_command_ids())
         self.clear_rows()
         for group in groups:
-            self.listbox.append(self.create_group_header(group))
+            listbox = self.create_group_box(group.identifier)
             for command in group.commands:
                 row = self.create_row(command, group.available)
-                self.listbox.append(row)
+                self.append_row(listbox, row)
                 if group.available:
                     self.command_rows.append(row)
         # 手册结果排在命令之后：命令是可执行动作，用户打一个词多半是想执行；
         # 手册页是"顺带查一下"的补充。空查询不显示（2080 页里没有"全部"可言）。
         help_pages = self.search_help_pages(query)
         if help_pages:
-            self.listbox.append(self.create_section_header('help'))
+            listbox = self.create_group_box('help')
             for page in help_pages:
                 row = self.create_help_row(page)
-                self.listbox.append(row)
+                self.append_row(listbox, row)
                 self.command_rows.append(row)
         has_results = bool(groups) or bool(help_pages)
-        self.listbox.set_visible(has_results)
+        self.scrolled_window.set_visible(has_results)
         self.empty_status_page.set_visible(not has_results)
         if self.command_rows:
-            self.listbox.select_row(self.command_rows[0])
+            self.select_row(self.command_rows[0])
+
+    def append_row(self, listbox: Gtk.ListBox, row):
+        listbox.append(row)
+        row.listbox = listbox
 
     def search_help_pages(self, query: str) -> list[HelpPageDescriptor]:
         '''查询手册索引，把命中的页面包装成面板结果。
@@ -247,55 +264,71 @@ class CommandPaletteDialog(DialogView):
         return prioritize_exact_page(
             pages, help_panel.find_page(query), HELP_RESULT_LIMIT)
 
-    def create_group_header(self, group: CommandResultGroup):
-        return self.create_section_header(group.identifier)
-
-    def create_section_header(self, identifier: str):
-        row = Gtk.ListBoxRow()
-        row.set_activatable(False)
-        row.set_selectable(False)
-        row.add_css_class('command-palette-group-header')
-        # GROUP_TITLES 在模块导入期求值，早于 gettext 注入，值仍是英文原文；
-        # 此处运行时再包一层才拿到译文。导入期调用兼作 xgettext 的 msgid
-        # 提取锚，不可删（同 catalog.py COMMANDS 的双保险模式）。
+    def create_group_box(self, identifier: str) -> Gtk.ListBox:
+        '''建一个「分组标题 + boxed-list 卡片」区块，返回卡片内的 ListBox。'''
+        group = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         label = Gtk.Label(label=_(GROUP_TITLES[identifier]))
         label.add_css_class('heading')
-        label.add_css_class('dimmed')
         label.set_halign(Gtk.Align.START)
-        label.set_margin_top(12)
-        # 2px：组标题与其下首行之间的发丝间隙（§2.2 光学例外）。
-        label.set_margin_bottom(2)
-        label.set_margin_start(12)
-        label.set_margin_end(12)
-        row.set_child(label)
-        return row
+        group.append(label)
+
+        listbox = Gtk.ListBox()
+        listbox.set_selection_mode(Gtk.SelectionMode.SINGLE)
+        listbox.add_css_class('boxed-list')
+        # 仅作高对比度兜底的样式钩子；卡片外观交给 libadwaita boxed-list。
+        listbox.add_css_class('command-palette-list')
+        listbox.connect('row-activated', self.on_row_activated)
+        listbox.connect('row-selected', self.on_row_selected)
+        group.append(listbox)
+
+        self.groups_box.append(group)
+        self.listboxes.append(listbox)
+        return listbox
+
+    def on_row_selected(self, listbox, row):
+        # 每张卡片各有一个 ListBox，选中跨卡片时清掉其它卡片的选中态。
+        if row is None:
+            return
+        for other in self.listboxes:
+            if other is not listbox:
+                other.unselect_all()
+
+    def select_row(self, row):
+        listbox = getattr(row, 'listbox', None)
+        if listbox is not None:
+            listbox.select_row(row)
+
+    def get_selected_row(self):
+        for listbox in self.listboxes:
+            row = listbox.get_selected_row()
+            if row is not None:
+                return row
+        return None
 
     def create_row(self, command: CommandDescriptor, available: bool):
         row = Adw.ActionRow()
         row.command = command if available else None
         row.set_activatable(available)
         row.set_selectable(available)
+        # 分类放副标题（与 Open Documents 的标题/路径两行结构一致），
+        # 不可用命令在分类后追加原因说明。
+        subtitle = _(command.category)
         if not available:
             row.set_sensitive(False)
             row.add_css_class('command-palette-unavailable')
-            row.set_subtitle(_('Unavailable in the current document or view'))
+            subtitle += ' · ' + _('Unavailable in the current document or view')
         row.set_title(_(command.title))
+        row.set_subtitle(subtitle)
 
         # 先按 settings 键查（含显式 shortcut_key），未命中的再回落到固定加速器表
-        # （Ctrl+L 这类不来自 settings 的键）。只查 settings 会让 New LaTeX /
-        # Open / Go to Line 三条明明有键的命令显示成没有。
-        shortcut = get_detailed_action_label(
+        # （Ctrl+L 这类不来自 settings 的键）。快捷键在行尾用 Adw.ShortcutLabel
+        # 渲染成键帽，与 libadwaita 快捷键窗口同款。
+        accelerator = get_detailed_action_accelerator(
             'win.' + command.action_name, command.settings_shortcut_key)
-        if shortcut:
-            shortcut_label = Gtk.Label(label=shortcut)
-            shortcut_label.add_css_class('dimmed')
-            shortcut_label.set_halign(Gtk.Align.END)
+        if accelerator:
+            shortcut_label = Adw.ShortcutLabel(accelerator=accelerator)
+            shortcut_label.set_valign(Gtk.Align.CENTER)
             row.add_suffix(shortcut_label)
-
-        category = Gtk.Label(label=_(command.category))
-        category.add_css_class('dimmed')
-        category.set_halign(Gtk.Align.END)
-        row.add_suffix(category)
 
         return row
 
@@ -312,17 +345,12 @@ class CommandPaletteDialog(DialogView):
         # （gtk-pitfalls §4.8）。
         row.set_title(escape_markup(page.title))
         row.set_subtitle(escape_markup(page.section))
-
-        category = Gtk.Label(label=_('Help'))
-        category.add_css_class('dimmed')
-        category.set_halign(Gtk.Align.END)
-        row.add_suffix(category)
         return row
 
     def select_relative(self, offset: int):
         if not self.command_rows:
             return
-        selected = self.listbox.get_selected_row()
+        selected = self.get_selected_row()
         try:
             current = self.command_rows.index(selected)
         except ValueError:
@@ -333,10 +361,10 @@ class CommandPaletteDialog(DialogView):
         if not 0 <= index < len(self.command_rows):
             return
         # 只改选中不抢焦点：焦点留在搜索框，之后继续打字仍进查询框。
-        self.listbox.select_row(self.command_rows[index])
+        self.select_row(self.command_rows[index])
 
     def activate_selected(self) -> bool:
-        row = self.listbox.get_selected_row()
+        row = self.get_selected_row()
         if row is None:
             return False
         page = getattr(row, 'help_page', None)

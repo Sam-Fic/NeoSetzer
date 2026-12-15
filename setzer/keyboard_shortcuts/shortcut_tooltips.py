@@ -85,13 +85,42 @@ def format_shortcut(trigger):
     return '+'.join(parts)
 
 
-def get_action_label(action_name):
-    '''返回动作当前快捷键的显示文本；未绑定时返回空串。'''
+def get_action_accelerator(action_name):
+    '''返回动作当前快捷键的 accelerator 串；未绑定时返回空串。'''
 
     shortcuts = _get_settings().get_value('keyboard_shortcuts', None)
     if not isinstance(shortcuts, dict):
         return ''
-    return format_shortcut(shortcuts.get(action_name, ''))
+    accelerator = shortcuts.get(action_name, '')
+    return accelerator if isinstance(accelerator, str) else ''
+
+
+def get_action_label(action_name):
+    '''返回动作当前快捷键的显示文本；未绑定时返回空串。'''
+
+    return format_shortcut(get_action_accelerator(action_name))
+
+
+def get_detailed_action_accelerator(detailed_action, settings_key=None):
+    '''返回某个 GAction 当前的 accelerator 串，覆盖不在 settings 里的固定键。
+
+    与 get_detailed_action_label 同源的查找顺序：先查 settings 键（含显式
+    shortcut_key），未命中的再回落到固定加速器表。供 Adw.ShortcutLabel 这类
+    需要原始 accelerator 串的组件使用。
+    '''
+
+    if settings_key:
+        accelerator = get_action_accelerator(settings_key)
+        if accelerator:
+            return accelerator
+    try:
+        from setzer.keyboard_shortcuts.shortcut_accels import FIXED_ACCELS
+    except ImportError:
+        return ''
+    for accel in FIXED_ACCELS.get(detailed_action, ()):
+        if accel:
+            return accel
+    return ''
 
 
 def get_detailed_action_label(detailed_action, settings_key=None):
@@ -106,19 +135,8 @@ def get_detailed_action_label(detailed_action, settings_key=None):
     不会引入循环导入。
     '''
 
-    if settings_key:
-        label = get_action_label(settings_key)
-        if label:
-            return label
-    try:
-        from setzer.keyboard_shortcuts.shortcut_accels import FIXED_ACCELS
-    except ImportError:
-        return ''
-    for accel in FIXED_ACCELS.get(detailed_action, ()):
-        label = format_shortcut(accel)
-        if label:
-            return label
-    return ''
+    accelerator = get_detailed_action_accelerator(detailed_action, settings_key)
+    return format_shortcut(accelerator) if accelerator else ''
 
 
 def _apply(widget, base_text, action_names):
