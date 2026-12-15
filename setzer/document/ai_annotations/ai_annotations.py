@@ -208,7 +208,12 @@ class AiAnnotations(Observable):
             return
         if item not in (None, 'ai_annotation_presets'):
             return
-        if self.normalize_preset_references():
+        # 即使引用未变，重命名或修改指令也会改变行/tooltip 的显示。
+        had_preset = any(
+            isinstance(annotation, dict) and annotation.get('preset')
+            for annotation in self._annotations)
+        changed = self.normalize_preset_references()
+        if changed or had_preset:
             self._notify_annotations_changed()
 
     def get_tooltip_text(self, annotation):
@@ -521,6 +526,8 @@ class AiAnnotations(Observable):
 
     def _insert_restored(self, start_offset, end_offset, text, comment, preset,
                          focus, pdf_anchor, number, sent, notify=True):
+        # 覆盖撤销删除：快照生成后预设可能已被删除或重命名。
+        preset = self._canonical_preset(preset, self._presets())
         buffer = self.source_buffer
         start = buffer.get_iter_at_offset(start_offset)
         end = buffer.get_iter_at_offset(end_offset)

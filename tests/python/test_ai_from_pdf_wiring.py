@@ -263,6 +263,7 @@ class AiFromPdfTest(unittest.TestCase):
         args, kwargs = self.fake._present_annotation_popover.call_args
         self.assertTrue(kwargs['direct_send'])
         self.assertTrue(kwargs['prefer_pdf'])
+        self.assertNotIn('initial_preset', kwargs)
         args[3](comment, preset)
 
     def test_send_branch_waits_for_task_confirmation_without_source_selection(self):
@@ -363,6 +364,7 @@ class AiSendSelectionTest(unittest.TestCase):
         self.assertIs(args[0], self.document)
         self.assertEqual((args[1], args[2]), (0, 10))
         self.assertTrue(kwargs['direct_send'])
+        self.assertNotIn('initial_preset', kwargs)
 
         # 弹层抢占焦点可能清掉选区；确认回调必须恢复捕获的范围。
         self.buffer.place_cursor(self.buffer.get_start_iter())
@@ -924,6 +926,35 @@ class PresentPopoverAnchorModeTest(unittest.TestCase):
         kwargs = fake._ai_reanchor_annotation_popover.call_args.kwargs
         self.assertIs(kwargs.get('pdf_preview'), preview)
         self.assertIs(kwargs.get('pdf_anchor'), anchor)
+
+
+class DirectSendDefaultPresetTest(unittest.TestCase):
+    '''默认任务按内置身份解析，不能被占用旧名的自定义项顶替。'''
+
+    def test_renamed_builtin_wins_over_same_named_custom_preset(self):
+        builtin = {
+            'id': 'stable-improve', 'builtin_id': 'improve-writing',
+            'name': 'Polish', 'legacy_names': ['Improve writing'],
+            'instruction': 'improve builtin'}
+        custom = {
+            'id': 'custom-old-name', 'name': 'Improve writing',
+            'instruction': 'custom instruction'}
+        popover = mock.Mock()
+        sender = mock.Mock()
+        sender._direct_send_presets.return_value = [builtin, custom]
+        fake = SimpleNamespace(
+            _ai_direct_send_popover=popover,
+            workspace=mock.Mock(),
+            _annotation_anchor_target=mock.Mock(
+                return_value=(object(), object(), False)),
+            _ai_reanchor_annotation_popover=mock.Mock())
+        fake.workspace.get_annotation_sender.return_value = sender
+
+        _PRESENT_POPOVER(
+            fake, object(), 0, 8, mock.Mock(), direct_send=True)
+
+        kwargs = popover.present_for.call_args.kwargs
+        self.assertEqual(kwargs['preset'], 'stable-improve')
 
 
 class PresentationAnchorTest(unittest.TestCase):

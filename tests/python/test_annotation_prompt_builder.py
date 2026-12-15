@@ -37,10 +37,16 @@ from setzer.ai_fix import annotation_prompt_builder as apb
 from setzer.ai_fix.presets import (
     ANNOTATION_PRESETS,
     _LEGACY_ANNOTATION_INSTRUCTIONS,
+    annotation_preset_display_name,
+    annotation_preset_instruction,
     annotation_preset_is_read_only,
+    canonical_annotation_preset_reference,
     default_annotation_presets,
     direct_send_presets,
+    normalize_annotation_presets,
     refresh_unchanged_annotation_presets,
+    reset_annotation_presets,
+    restored_builtin_annotation_presets,
 )
 
 
@@ -320,6 +326,93 @@ class PresetsTest(unittest.TestCase):
         self.assertIn('into Simplified Chinese.', translate['instruction'])
         self.assertNotIn('{interface_language}', translate['instruction'])
         self.assertTrue(translate['read_only'])
+
+    def test_direct_send_keeps_same_named_presets_with_distinct_ids(self):
+        saved = [
+            {'id': 'first', 'name': 'Review', 'instruction': 'First.'},
+            {'id': 'second', 'name': 'Review', 'instruction': 'Second.'},
+        ]
+        merged = direct_send_presets(saved)
+        reviews = [preset for preset in merged if preset['name'] == 'Review']
+        self.assertEqual([preset['id'] for preset in reviews],
+                         ['first', 'second'])
+        self.assertEqual([preset['instruction'] for preset in reviews],
+                         ['First.', 'Second.'])
+
+    def test_legacy_names_are_normalized_to_stable_references(self):
+        original = [{'name': 'Explain', 'instruction': 'Explain.'}]
+        normalized = normalize_annotation_presets(original)
+        preset = normalized[0]
+        self.assertTrue(preset['id'])
+        self.assertEqual(preset['builtin_id'], 'explain')
+        self.assertIn('Explain', preset['legacy_names'])
+        self.assertEqual(
+            canonical_annotation_preset_reference(normalized, 'Explain'),
+            preset['id'])
+        self.assertIs(normalize_annotation_presets(normalized), normalized)
+
+    def test_renamed_preset_keeps_legacy_name_resolution(self):
+        presets = normalize_annotation_presets([
+            {'name': 'Translate freely', 'instruction': 'Old.'},
+        ])
+        preset = presets[0]
+        preset['legacy_names'].append('Translate freely')
+        preset['name'] = 'Localize'
+        self.assertEqual(
+            annotation_preset_instruction(presets, 'Translate freely'), 'Old.')
+        self.assertEqual(
+            annotation_preset_display_name(presets, preset['id']), 'Localize')
+
+    def test_deleted_reference_does_not_match_new_same_name_preset(self):
+        old = normalize_annotation_presets([
+            {'name': 'Review', 'instruction': 'Old.'}])[0]
+        replacement = {
+            'id': 'new-id', 'name': 'Review', 'instruction': 'New.',
+            'legacy_names': []}
+        presets = [replacement]
+        self.assertIsNone(canonical_annotation_preset_reference(
+            presets, old['id']))
+        self.assertIsNone(canonical_annotation_preset_reference(
+            presets, 'Review'))
+        self.assertEqual(
+            annotation_preset_instruction(presets, 'new-id'), 'New.')
+
+    def test_restore_and_reset_do_not_revive_deleted_reference(self):
+        presets = default_annotation_presets()
+        deleted_id = presets[2]['id']
+        del presets[2]
+        restored = restored_builtin_annotation_presets(presets)
+        self.assertEqual(len(restored), 1)
+        self.assertNotEqual(restored[0]['id'], deleted_id)
+        self.assertEqual(restored[0]['legacy_names'], [])
+
+        still_present = presets[0]
+        reset = reset_annotation_presets(presets)
+        self.assertEqual(len(reset), 4)
+        self.assertEqual(reset[0]['id'], still_present['id'])
+        self.assertNotEqual(
+            next(item for item in reset if item['builtin_id'] == 'explain')['id'],
+            deleted_id)
+
+    def test_explicit_read_only_false_overrides_legacy_wording(self):
+        presets = [{
+            'name': 'Explain', 'instruction': 'Answer in the chat only.',
+            'read_only': False}]
+        self.assertFalse(annotation_preset_is_read_only(presets, 'Explain'))
+        del presets[0]['read_only']
+        self.assertTrue(annotation_preset_is_read_only(presets, 'Explain'))
+
+    def test_direct_send_can_honor_removed_regular_presets(self):
+        saved = default_annotation_presets()
+        saved = [preset for preset in saved
+                 if preset['builtin_id'] not in ('improve-writing', 'explain')]
+        merged = direct_send_presets(
+            saved, include_missing_primary=False)
+        names = [preset['name'] for preset in merged]
+        self.assertNotIn('Improve writing', names)
+        self.assertNotIn('Explain', names)
+        self.assertIn('Translate', names)
+        self.assertIn('Check only', names)
 
 
 class ReadOnlyModeTest(unittest.TestCase):

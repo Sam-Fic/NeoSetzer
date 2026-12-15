@@ -46,9 +46,33 @@ if gtk_ready:
     from setzer.document.ai_annotations.ai_annotations import AiAnnotations
 
 
+class FakeSettings:
+    def __init__(self, presets):
+        self.presets = presets
+        self.handlers = []
+
+    def get_value(self, section, key):
+        assert (section, key) == ('preferences', 'ai_annotation_presets')
+        return self.presets
+
+    def connect(self, signal, callback):
+        assert signal == 'settings_changed'
+        self.handlers.append(callback)
+
+    def disconnect(self, signal, callback):
+        self.handlers.remove(callback)
+
+    def emit_presets_changed(self):
+        parameter = ('preferences', 'ai_annotation_presets', self.presets)
+        for handler in list(self.handlers):
+            handler(self, parameter)
+
+
 class FakeDocument:
-    def __init__(self, buffer):
+    def __init__(self, buffer, settings=None):
         self.source_buffer = buffer
+        if settings is not None:
+            self.settings = settings
 
 
 def pump():
@@ -385,6 +409,56 @@ class AiAnnotationsTest(unittest.TestCase):
         # shutdown 后编辑不再触发清扫回调
         self.buffer.set_text('')
         pump()
+
+    def test_deleted_preset_clears_reference_but_keeps_comment(self):
+        presets = [{
+            'id': 'preset-1', 'name': 'Review', 'instruction': 'Review.',
+            'legacy_names': ['Review']}]
+        settings = FakeSettings(presets)
+        document = FakeDocument(self.buffer, settings)
+        model = AiAnnotations(document)
+        self.addCleanup(model.shutdown)
+        self.select(1, 0, 1, 3)
+        annotation = model.add_from_selection('keep this comment', 'preset-1')
+
+        settings.presets = []
+        settings.emit_presets_changed()
+
+        self.assertIsNone(annotation['preset'])
+        self.assertEqual(annotation['comment'], 'keep this comment')
+        self.assertEqual(model.get_text(annotation), 'two')
+
+    def test_renamed_preset_normalizes_legacy_reference_and_refreshes(self):
+        presets = [{
+            'id': 'preset-1', 'name': 'Review', 'instruction': 'Review.',
+            'legacy_names': ['Review']}]
+        settings = FakeSettings(presets)
+        document = FakeDocument(self.buffer, settings)
+        model = AiAnnotations(document)
+        self.addCleanup(model.shutdown)
+        self.select(1, 0, 1, 3)
+        annotation = model.add_from_selection('', 'Review')
+
+        presets[0]['name'] = 'Localized review'
+        settings.emit_presets_changed()
+
+        self.assertEqual(annotation['preset'], 'preset-1')
+        with patch('builtins._', lambda text: text, create=True):
+            tooltip = model.get_tooltip_text(annotation)
+        self.assertIn('Localized review', tooltip)
+
+    def test_pending_restore_uses_current_presets(self):
+        settings = FakeSettings([])
+        document = FakeDocument(self.buffer, settings)
+        document._content_pending = True
+        model = AiAnnotations(document)
+        self.addCleanup(model.shutdown)
+        model.load_from_data([{
+            'number': 1, 'comment': 'pending', 'preset': 'gone',
+            'text': 'two', 'start_offset': 4, 'end_offset': 7,
+        }])
+        self.assertEqual(model._pending_restore[0]['preset'], None)
+        self.assertEqual(model._pending_restore[0]['comment'], 'pending')
 
 
 if __name__ == '__main__':

@@ -24,7 +24,8 @@ import json
 
 from setzer.app.service_locator import ServiceLocator
 from setzer.ai_fix import agent_runner
-from setzer.ai_fix.presets import default_tools, builtin_names
+from setzer.ai_fix.presets import (
+    annotation_preset_is_read_only, default_tools, builtin_names)
 from setzer.helpers import a11y, install_guide, sandbox
 from setzer.helpers import path as path_helpers
 from setzer.helpers.text_input_card import create_text_input_card
@@ -761,13 +762,14 @@ class PageGeneral(object):
                 continue
             reference = preset.get('id') or preset.get('name')
             row = Adw.ActionRow()
-            row.set_title(preset.get('name') or _('Untitled Preset'))
+            row.set_title(escape_markup(
+                preset.get('name') or _('Untitled Preset')))
             instruction = (preset.get('instruction') or '').strip()
             if instruction:
-                row.set_subtitle(instruction)
+                row.set_subtitle(escape_markup(instruction))
                 row.set_tooltip_text(instruction)
                 ellipsize_row_subtitle(row)
-            if preset.get('read_only') is True:
+            if annotation_preset_is_read_only(presets, reference):
                 read_only_label = Gtk.Label(label=_('Chat only'))
                 read_only_label.add_css_class('caption')
                 read_only_label.add_css_class('dimmed')
@@ -1578,7 +1580,7 @@ class AnnotationPresetsListGroup(Adw.PreferencesGroup):
 
     def __init__(self):
         Adw.PreferencesGroup.__init__(self)
-        self.set_title(_('Instruction Library'))
+        self.set_title(_('Instruction library'))
         self.set_description(_(
             'Presets can be edited or removed. Deleting a preset turns existing '
             'annotations using it into custom requests and keeps their comments.'))
@@ -1678,7 +1680,9 @@ class AnnotationPresetDialog(object):
 
         if preset is not None:
             self.name_entry.set_text(preset.get('name') or '')
-            self.read_only_row.set_active(preset.get('read_only') is True)
+            reference = preset.get('id') or preset.get('name')
+            self.read_only_row.set_active(annotation_preset_is_read_only(
+                [preset], reference))
             self.instruction_view.get_buffer().set_text(
                 preset.get('instruction') or '')
 

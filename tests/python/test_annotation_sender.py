@@ -102,6 +102,7 @@ class FakeDocument:
 
 
 def make_sender(embedded=True, send_success=True, trusted=None):
+    from setzer.ai_fix.presets import default_annotation_presets
     session = mock.Mock()
     session.send.return_value = (send_success, 'msg')
     workspace = mock.Mock()
@@ -110,7 +111,7 @@ def make_sender(embedded=True, send_success=True, trusted=None):
         'ai_fix_embedded_terminal': embedded,
         # 批注直发的信任键独立于编译修复（报告 #9）：本用例只覆盖批注路径。
         'ai_fix_annotation_trusted_dirs': ['/tmp'] if trusted is None else trusted,
-        'ai_annotation_presets': [],
+        'ai_annotation_presets': default_annotation_presets(),
         'language': 'en',
         'ai_fix_active_tool': 'opencode',
         'ai_fix_tools': [{'name': 'opencode', 'executable': 'opencode'}],
@@ -294,16 +295,18 @@ class SendMappedTest(unittest.TestCase):
         self.assertEqual(data[0]['focus_text'], 'beta')
         self.assertEqual(data[0]['focus_kind'], 'source')
         self.assertEqual(data[0]['comment'], 'fix')
-        self.assertEqual(data[0]['preset'], 'Explain')
+        self.assertEqual(data[0]['preset'], 'explain')
         self.assertEqual(document.saved, 1)
         self.assertEqual(model.removed, [])
 
     def test_explicit_preset_and_merged_catalog_are_passed_to_prompt(self):
+        from setzer.ai_fix.presets import default_annotation_presets
         document = MappedDocument(FakeModel([]), ['alpha beta', 'second line'])
         sender, _session = make_sender()
+        sender.settings.values['ai_annotation_presets'] = default_annotation_presets()
         with mock.patch.object(sender, '_send_data') as send_data:
             sender.send_mapped(document, MAPPING, preset='Explain')
-        self.assertEqual(send_data.call_args[0][0][0]['preset'], 'Explain')
+        self.assertEqual(send_data.call_args[0][0][0]['preset'], 'explain')
         presets = send_data.call_args.kwargs['presets']
         names = [preset['name'] for preset in presets]
         self.assertEqual(names[:4], [
@@ -332,6 +335,31 @@ class SendMappedTest(unittest.TestCase):
             sender.send_mapped(None, MAPPING, preset='Explain')
         send_data.assert_not_called()
 
+    def test_missing_or_unknown_preset_aborts_before_save_and_send(self):
+        for preset in (None, '', 'Deleted task'):
+            with self.subTest(preset=preset):
+                document = MappedDocument(FakeModel([]), ['alpha beta'])
+                sender, _session = make_sender()
+                with mock.patch.object(sender, '_send_data') as send_data:
+                    sender.send_mapped(document, MAPPING, preset=preset)
+                send_data.assert_not_called()
+                self.assertEqual(document.saved, 0)
+                sender._toast.assert_called_once_with(
+                    'The selected task is no longer available. '
+                    'Choose another task and try again.')
+
+    def test_legacy_name_is_canonicalized_before_sending(self):
+        document = MappedDocument(FakeModel([]), ['alpha beta', 'second line'])
+        sender, _session = make_sender()
+        sender.settings.values['ai_annotation_presets'] = [{
+            'id': 'stable-explain', 'name': 'Explanation',
+            'legacy_names': ['Explain'],
+            'instruction': 'Explain in chat only.', 'read_only': True}]
+        with mock.patch.object(sender, '_send_data') as send_data:
+            sender.send_mapped(document, MAPPING, preset='Explain')
+        self.assertEqual(
+            send_data.call_args[0][0][0]['preset'], 'stable-explain')
+
     def test_success_sends_without_model_removal(self):
         '''直发不落模型：成功/失败都不存在批注移除。'''
         model = FakeModel([])
@@ -356,6 +384,19 @@ class SendMappedTest(unittest.TestCase):
                 mock.patch.object(sender_module, 'resolve_interpreter', return_value='pdflatex'):
             sender.send_mapped(document, MAPPING, preset='Improve writing')
         self.assertEqual(model.removed, [])
+
+
+class SendSelectionValidationTest(unittest.TestCase):
+
+    def test_invalid_preset_aborts_before_reading_selection_or_saving(self):
+        document = MappedDocument(FakeModel([]), ['alpha beta'])
+        document.source_buffer.get_selection_bounds = mock.Mock(return_value=())
+        sender, _session = make_sender()
+        with mock.patch.object(sender, '_send_data') as send_data:
+            sender.send_selection(document, preset=None)
+        document.source_buffer.get_selection_bounds.assert_not_called()
+        self.assertEqual(document.saved, 0)
+        send_data.assert_not_called()
 
 
 class DirectSendCatalogTest(unittest.TestCase):

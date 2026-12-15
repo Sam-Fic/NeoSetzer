@@ -35,7 +35,11 @@ from setzer.app.service_locator import ServiceLocator
 from setzer.ai_fix import agent_runner
 from setzer.ai_fix import agent_session as agent_session_module
 from setzer.ai_fix import annotation_prompt_builder
-from setzer.ai_fix.presets import direct_send_presets
+from setzer.ai_fix.presets import (
+    annotation_preset_instruction,
+    canonical_annotation_preset_reference,
+    direct_send_presets,
+)
 from setzer.ai_fix.prompt_builder import resolve_interpreter
 from setzer.helpers import path as path_helpers, system_language
 
@@ -123,6 +127,10 @@ class AnnotationSender(object):
             return
         if not self._check_enabled():
             return
+        presets = self._direct_send_presets()
+        preset = self._validated_direct_preset(presets, preset)
+        if preset is None:
+            return
         bounds = document.source_buffer.get_selection_bounds()
         if not bounds:
             self._toast(_('Select some text first'))
@@ -143,7 +151,7 @@ class AnnotationSender(object):
             'preset': preset,
             'language': self._document_language(document),
         }]
-        self._send_data(data, document, presets=self._direct_send_presets())
+        self._send_data(data, document, presets=presets)
 
     def send_mapped(self, document, mapping, preset, comment=''):
         '''PDF 选区反查映射直发：整行/整块范围 + focus（不落批注模型）。
@@ -156,6 +164,10 @@ class AnnotationSender(object):
             self._toast(_('No active document'))
             return
         if not self._check_enabled():
+            return
+        presets = self._direct_send_presets()
+        preset = self._validated_direct_preset(presets, preset)
+        if preset is None:
             return
         if not self._save_document(document):
             return
@@ -177,7 +189,21 @@ class AnnotationSender(object):
             'focus_kind': mapping.get('focus_kind', 'pdf-text'),
             'language': self._document_language(document),
         }]
-        self._send_data(data, document, presets=self._direct_send_presets())
+        self._send_data(data, document, presets=presets)
+
+    def _validated_direct_preset(self, presets, preset):
+        '''直发必须解析到带指令的有效任务，绝不能回退成默认审阅改进。
+
+        返回规范化后的稳定引用；普通批注的 None 不经过这里，仍表示
+        Custom (No Preset)。只有用户额外 comment 也不能替代明确任务，
+        避免调用方漏传 preset 时静默改变执行模式。
+        '''
+        reference = canonical_annotation_preset_reference(presets, preset)
+        if (reference is None
+                or not annotation_preset_instruction(presets, reference)):
+            self._toast(_('The selected task is no longer available. Choose another task and try again.'))
+            return None
+        return reference
 
     def _direct_send_presets(self):
         '''直发任务目录：旧配置也补齐 Translate / Check only。'''

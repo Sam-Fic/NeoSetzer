@@ -14,6 +14,8 @@
 2. 导入只检查键名，非法枚举 / 类型 / 范围 / 列表结构被静默接受。
 '''
 
+import ast
+import os
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -163,6 +165,16 @@ class TestImportedValueValidation(unittest.TestCase):
             {'name': 'Explain', 'instruction': 'Explain this.'}])
         self.assertInvalid('ai_annotation_presets', [
             {'name': 'Explain', 'instruction': ['Explain this.']}])
+        self.assertInvalid('ai_annotation_presets', [
+            {'name': 'Explain', 'instruction': 'Explain.', 'id': 7}])
+        self.assertInvalid('ai_annotation_presets', [
+            {'name': 'Explain', 'instruction': 'Explain.',
+             'legacy_names': 'Explain'}])
+        self.assertValid('ai_annotation_presets', [{
+            'id': 'explain', 'builtin_id': 'explain',
+            'legacy_names': ['Explain'],
+            'name': 'Explain', 'instruction': 'Explain.',
+            'read_only': True}])
 
     def test_shortcuts_must_be_strings(self):
         self.assertTrue(
@@ -174,6 +186,86 @@ class TestImportedValueValidation(unittest.TestCase):
         self.assertFalse(
             self.settings.is_valid_imported_value(
                 'keyboard_shortcuts', 'save', 42))
+
+
+class FakePresetSettings:
+    def __init__(self, presets):
+        self.presets = presets
+
+    def get_value(self, section, key):
+        return self.presets
+
+    def set_value(self, section, key, value):
+        self.presets = value
+
+
+class AnnotationPresetPageOperationsTest(unittest.TestCase):
+    '''偏好页增改删的数据操作，不实例化真实 GTK 窗口。'''
+
+    def setUp(self):
+        path = os.path.join(
+            os.path.dirname(os.path.dirname(os.path.dirname(
+                os.path.abspath(__file__)))),
+            'setzer', 'dialogs', 'preferences', 'pages',
+            'page_appearance.py')
+        source = open(path, encoding='utf-8').read()
+        tree = ast.parse(source)
+        cls = next(node for node in tree.body
+                   if isinstance(node, ast.ClassDef)
+                   and node.name == 'PageGeneral')
+        self.namespace = {'_': lambda text: text}
+        for name in (
+                '_get_annotation_presets', '_save_annotation_presets',
+                '_annotation_preset_name_exists', 'on_annotation_preset_added',
+                'on_annotation_preset_updated'):
+            fn = next(node for node in cls.body
+                      if isinstance(node, ast.FunctionDef) and node.name == name)
+            exec(compile(ast.Module(body=[fn], type_ignores=[]), path, 'exec'),
+                 self.namespace)
+
+        from setzer.ai_fix.presets import default_annotation_presets
+        self.settings = FakePresetSettings(default_annotation_presets())
+        self.page = type('Page', (), {})()
+        self.page.settings = self.settings
+        self.page._rebuild_annotation_presets_list = lambda: None
+        for name in (
+                '_get_annotation_presets', '_save_annotation_presets',
+                '_annotation_preset_name_exists', 'on_annotation_preset_added',
+                'on_annotation_preset_updated'):
+            setattr(self.page, name, self.namespace[name].__get__(self.page))
+
+    def test_add_rejects_duplicate_display_name_case_insensitively(self):
+        result = self.page.on_annotation_preset_added({
+            'name': 'explain', 'instruction': 'Duplicate.'})
+        self.assertFalse(result)
+        self.assertEqual(len(self.settings.presets), 4)
+
+    def test_add_assigns_stable_reference(self):
+        result = self.page.on_annotation_preset_added({
+            'name': 'Terminology', 'instruction': 'Unify terms.'})
+        self.assertTrue(result)
+        added = self.settings.presets[-1]
+        self.assertTrue(added['id'])
+        self.assertEqual(added['legacy_names'], [])
+
+    def test_rename_records_previous_name_and_keeps_id(self):
+        original = self.settings.presets[0]
+        original_id = original['id']
+        result = self.page.on_annotation_preset_updated(original_id, {
+            'name': 'Better prose', 'instruction': 'New instruction.',
+            'read_only': False})
+        self.assertTrue(result)
+        updated = self.settings.presets[0]
+        self.assertEqual(updated['id'], original_id)
+        self.assertIn('Improve writing', updated['legacy_names'])
+        self.assertEqual(updated['name'], 'Better prose')
+
+    def test_rename_to_existing_name_is_rejected(self):
+        original = self.settings.presets[0]
+        result = self.page.on_annotation_preset_updated(original['id'], {
+            'name': 'Explain', 'instruction': 'Conflict.'})
+        self.assertFalse(result)
+        self.assertEqual(self.settings.presets[0]['name'], 'Improve writing')
 
 
 class TestEncodingDetectionFallback(unittest.TestCase):

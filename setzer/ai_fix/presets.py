@@ -212,7 +212,8 @@ def merge_missing_builtins(tools):
 
 # 批注预制提示词：选区批注 / 单条直发时可选的指令模板。
 # （新增 Git AI 提交提示词见文件末尾 GIT_COMMIT_PROMPT。）
-# name 同时用作显示名与 settings.ai_annotation_presets 的键；
+# id 是写入批注的稳定引用，name 是可编辑显示名，builtin_id 用于识别
+# 被删除/补回的内置项，legacy_names 保存旧名称以兼容旧批注。
 # instruction 是注入 prompt 的英文指令（与 build_log AI fix 的 prompt 一致，
 # 面向模型用英文）。用户批注（comment）作为附加要求拼在指令之后。
 # 可选 read_only=True 表示只在聊天中解释、禁止编辑/写入文件；缺省时从
@@ -261,9 +262,10 @@ ANNOTATION_PRESETS = [
 
 # 直发任务的四个主要选项固定排在前面。Translate / Check only 只在直发时
 # 合并进任务目录，不写入普通批注的默认预设列表，也不触发设置迁移。
-DEFAULT_DIRECT_SEND_PRESET = 'Improve writing'
+DEFAULT_DIRECT_SEND_PRESET = 'improve-writing'
+DEFAULT_DIRECT_SEND_NAME = 'Improve writing'
 DIRECT_SEND_PRIMARY_PRESETS = (
-    DEFAULT_DIRECT_SEND_PRESET, 'Explain', 'Translate', 'Check only')
+    DEFAULT_DIRECT_SEND_NAME, 'Explain', 'Translate', 'Check only')
 _DIRECT_SEND_EXTRA_PRESETS = {
     'Translate': {
         'id': 'direct-translate',
@@ -298,6 +300,7 @@ def direct_send_presets(saved, interface_language=None,
     翻译指令中的 ``{interface_language}`` 用简单 replace 替换，不能用
     str.format：指令可能含 LaTeX 花括号。
     '''
+    saved_by_reference = {}
     saved_by_name = {}
     saved_order = []
     seen_saved = set()
@@ -311,8 +314,11 @@ def direct_send_presets(saved, interface_language=None,
         if reference in seen_saved:
             continue
         seen_saved.add(reference)
-        saved_by_name[name] = preset
-        saved_order.append(name)
+        saved_by_reference[reference] = preset
+        # 同名但不同 ID 的用户预设不能互相覆盖：这里只作为旧配置的名称
+        # 兼容索引，输出顺序仍按 reference 记录，保证每一项都进目录。
+        saved_by_name.setdefault(name, preset)
+        saved_order.append(reference)
 
     builtin_by_name = {preset['name']: preset for preset in ANNOTATION_PRESETS}
     result = []
@@ -350,8 +356,8 @@ def direct_send_presets(saved, interface_language=None,
             preset = builtin_by_name[name]
         if preset is not None:
             append_preset(preset)
-    for name in saved_order:
-        append_preset(saved_by_name[name])
+    for reference in saved_order:
+        append_preset(saved_by_reference[reference])
     return result
 
 
@@ -422,6 +428,10 @@ def _builtin_annotation_preset(preset):
     for default in ANNOTATION_PRESETS:
         if builtin_id and default['builtin_id'] == builtin_id:
             return default
+    # 已有稳定 ID 但没有 builtin_id 的是用户新建项。不能仅因显示名与某个
+    # 内置项相同就追认身份，否则“删除后新建同名项”会错误占用内置名额。
+    if isinstance(preset.get('id'), str) and preset['id']:
+        return None
     name = preset.get('name')
     if isinstance(name, str):
         return next((default for default in ANNOTATION_PRESETS
@@ -536,7 +546,8 @@ def _find_annotation_preset(presets, reference):
     if match is not None:
         return match
     # 兼容尚未规范化的旧对象。已带 id 的新预设不按当前显示名回退，
-    # 以免删除后新建的同名项误匹配残留的名称引用。
+    # 以免删除后新建的同名项误匹配残留的名称引用。旧名称已在上面全量
+    # 匹配过，这里只需比对当前名称。
     return next((p for p in valid
                  if not isinstance(p.get('id'), str)
                  and p.get('name') == reference), None)
@@ -573,15 +584,14 @@ def annotation_preset_instruction(presets, reference):
 def annotation_preset_is_read_only(presets, reference):
     '''该预设是否要求只解释、不写文件。
 
-    新预设用显式 ``read_only: True`` 声明。旧版 settings.json 没有这个
-    字段，因此同时识别 instruction 中明确的只聊天措辞。``read_only: False``
-    只表示没有额外声明，不能抵消 instruction 自身的禁止修改要求。
+    新预设由编辑弹窗显式保存布尔值；旧版 settings.json 没有这个字段，
+    因此仅在字段缺失时识别 instruction 中明确的只聊天措辞。
     '''
     match = _find_annotation_preset(presets, reference)
     if match is None:
         return False
-    if match.get('read_only') is True:
-        return True
+    if 'read_only' in match:
+        return match.get('read_only') is True
     instruction = match.get('instruction', '')
     if not isinstance(instruction, str):
         return False

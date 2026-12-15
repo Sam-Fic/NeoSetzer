@@ -2165,8 +2165,16 @@ Start writing here.
             popover = self._ai_direct_send_popover
             presets = self.workspace.get_annotation_sender()._direct_send_presets()
             popover.set_presets(presets, include_custom=False)
-            from setzer.ai_fix.presets import DEFAULT_DIRECT_SEND_PRESET
-            initial_preset = initial_preset or DEFAULT_DIRECT_SEND_PRESET
+            from setzer.ai_fix.presets import (
+                DEFAULT_DIRECT_SEND_PRESET,
+                canonical_annotation_preset_reference,
+            )
+            default_reference = canonical_annotation_preset_reference(
+                presets, DEFAULT_DIRECT_SEND_PRESET)
+            if default_reference is None and presets:
+                first = presets[0]
+                default_reference = first.get('id') or first.get('name')
+            initial_preset = initial_preset or default_reference
         else:
             if self._ai_annotation_popover is None:
                 from setzer.document.ai_annotations.annotation_popover import AnnotationPopover
@@ -2491,8 +2499,7 @@ Start writing here.
                 self._present_annotation_popover(
                     target, start_offset, end_offset, on_send,
                     pdf_preview=preview, pdf_anchor=pdf_anchor,
-                    direct_send=True, initial_preset='Improve writing',
-                    prefer_pdf=True)
+                    direct_send=True, prefer_pdf=True)
                 return
             buffer = target.source_buffer
             found_start, start = buffer.get_iter_at_line(mapping['start_line'] - 1)
@@ -2717,7 +2724,7 @@ Start writing here.
 
         self._present_annotation_popover(
             document, start_offset, end_offset, on_send,
-            direct_send=True, initial_preset='Improve writing')
+            direct_send=True)
 
     def toggle_comment(self, action=None, parameter=None):
         if self.workspace.get_active_document() == None: return

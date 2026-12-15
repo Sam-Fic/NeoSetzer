@@ -119,7 +119,8 @@ class AnnotationPopover(Gtk.Popover):
         '''presets: [{'name', 'instruction'}, ...]。
 
         普通批注首项为「自定义」；直发必须携带明确任务，因此不提供该项。
-        action target 始终是内部名称，显示名只用于菜单与按钮标签。
+        action target 使用稳定 ID（旧列表无 ID 时回退名称），显示名只用于
+        菜单与按钮标签。
         '''
         menu = Gio.Menu()
         self._preset_display_names = {}
