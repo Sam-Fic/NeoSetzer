@@ -281,6 +281,8 @@ class Preview(Observable):
         elif section == 'preferences' and item in ('ai_fix_enabled', None):
             # None = reset_preferences() 整表广播；一律读现值，不信 payload。
             self._sync_ai_dependent_state()
+        elif section == 'preferences' and item == 'pdf_block_selection':
+            self._sync_block_selection_setting()
 
     def _sync_ai_dependent_state(self):
         '''AI 总开关变化时收敛本 Preview 的 AI 派生显示状态。
@@ -293,6 +295,14 @@ class Preview(Observable):
             self.set_area_select_mode(False)
         self.annotations.on_ai_enabled_changed()
         self.controller.update_cursor()
+        self.view.drawing_area.queue_draw()
+
+    def _sync_block_selection_setting(self):
+        '''关闭「单击元素选择」时立即清块高亮并作废在途块反查。'''
+        if self._block_snap_allowed():
+            return
+        self._block_request_id += 1
+        self.clear_block_selection()
         self.view.drawing_area.queue_draw()
 
     def on_filename_change(self, document, filename=None):
@@ -693,8 +703,16 @@ class Preview(Observable):
         return None
 
     def _block_snap_allowed(self):
-        '''块吸附的唯一消费方是 AI 批注，因此跟随 AI 总开关。'''
-        return is_ai_agent_enabled(getattr(self.document, 'settings', None))
+        '''块吸附既跟随 AI 总开关，也受「单击元素选择」偏好控制。'''
+        settings = getattr(self.document, 'settings', None)
+        if not is_ai_agent_enabled(settings):
+            return False
+        try:
+            enabled = settings.get_value('preferences', 'pdf_block_selection')
+        except Exception:
+            return True
+        # 缺省 / 异常值按开启处理，避免把功能误判为关闭。
+        return True if enabled is None else bool(enabled)
 
     def snap_block_at(self, doc_x, doc_y):
         '''无拖动单击：块吸附。整图走 get_image_mapping（同步、内存）；

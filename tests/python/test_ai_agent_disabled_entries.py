@@ -59,12 +59,15 @@ ACTIONS_SRC = os.path.join(REPO, 'setzer', 'workspace', 'actions', 'actions.py')
 
 
 class FakeSettings:
-    def __init__(self, enabled):
+    def __init__(self, enabled, pdf_block_selection=True):
         self.enabled = enabled
+        self.pdf_block_selection = pdf_block_selection
 
     def get_value(self, section, key):
         if key == 'ai_fix_enabled':
             return self.enabled
+        if key == 'pdf_block_selection':
+            return self.pdf_block_selection
         return None
 
 
@@ -255,16 +258,21 @@ class ContextMenuAiSectionTest(unittest.TestCase):
 
 class BlockSnapGateTest(unittest.TestCase):
 
-    def _allowed(self, enabled):
+    def _allowed(self, enabled, pdf_block_selection=True):
         fn = _load_method(PREVIEW_SRC, 'Preview', '_block_snap_allowed',
                           {'is_ai_agent_enabled': is_ai_agent_enabled})
         obj = SimpleNamespace(
-            document=SimpleNamespace(settings=FakeSettings(enabled)))
+            document=SimpleNamespace(settings=FakeSettings(
+                enabled, pdf_block_selection)))
         return fn(obj)
 
     def test_block_snap_follows_switch(self):
         self.assertFalse(self._allowed(False))
         self.assertTrue(self._allowed(True))
+
+    def test_block_snap_follows_preference(self):
+        self.assertFalse(self._allowed(True, False))
+        self.assertTrue(self._allowed(True, True))
 
 
 class PreviewAiStateSyncTest(unittest.TestCase):
@@ -298,6 +306,33 @@ class PreviewAiStateSyncTest(unittest.TestCase):
         obj.clear_block_selection.assert_not_called()
         obj.set_area_select_mode.assert_not_called()
         obj.annotations.on_ai_enabled_changed.assert_called_once_with()
+
+
+class BlockSelectionSettingSyncTest(unittest.TestCase):
+
+    def _sync(self, allowed):
+        fn = _load_method(PREVIEW_SRC, 'Preview',
+                          '_sync_block_selection_setting')
+        obj = SimpleNamespace(
+            _block_request_id=5,
+            _block_snap_allowed=mock.Mock(return_value=allowed),
+            clear_block_selection=mock.Mock(),
+            view=SimpleNamespace(
+                drawing_area=SimpleNamespace(queue_draw=mock.Mock())))
+        fn(obj)
+        return obj
+
+    def test_disabled_preference_clears_and_invalidates(self):
+        obj = self._sync(False)
+        self.assertEqual(obj._block_request_id, 6)
+        obj.clear_block_selection.assert_called_once_with()
+        obj.view.drawing_area.queue_draw.assert_called_once_with()
+
+    def test_enabled_preference_keeps_selection(self):
+        obj = self._sync(True)
+        self.assertEqual(obj._block_request_id, 5)
+        obj.clear_block_selection.assert_not_called()
+        obj.view.drawing_area.queue_draw.assert_not_called()
 
 
 class FakeAnnotationModel:

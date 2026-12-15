@@ -217,6 +217,11 @@ class PageGeneral(object):
         self.view.option_recolor_pdf.connect(
             'notify::active', self.on_recolor_pdf_toggled)
 
+        self.view.option_pdf_block_selection.set_active(
+            bool(self.settings.get_value('preferences', 'pdf_block_selection')))
+        self.view.option_pdf_block_selection.connect(
+            'notify::active', self.on_switch_toggled, 'pdf_block_selection')
+
         self.view.preview_zoom_values = ['fit_to_width', 'fit_to_text_width', 'fit_to_height', 'manual']
         idx = self.view.preview_zoom_values.index(
             self.settings.get_value('preferences', 'preview_zoom'))
@@ -618,6 +623,8 @@ class PageGeneral(object):
                 self.main_window.preview_split.set_sidebar_width_fraction(preview_default)
                 self.main_window.sidebar_split.set_sidebar_width_fraction(sidebar_default)
             self.view.option_recolor_pdf.set_active(defaults['recolor_pdf'])
+            self.view.option_pdf_block_selection.set_active(
+                bool(defaults.get('pdf_block_selection', True)))
             self.view.option_preview_zoom.set_selected(
                 self.view.preview_zoom_values.index(defaults['preview_zoom']))
             if defaults['language'] != previous_language:
@@ -1311,6 +1318,13 @@ class PageGeneralView(Adw.PreferencesPage):
         self.option_recolor_pdf.set_title(_('Match PDF Colors to Theme'))
         group_preview.add(self.option_recolor_pdf)
 
+        # 单击 PDF 预览里的元素（图片 / 公式 / 浮动体）显示块选框。
+        self.option_pdf_block_selection = Adw.SwitchRow()
+        self.option_pdf_block_selection.set_title(_('Select PDF Elements on Click'))
+        self.option_pdf_block_selection.set_subtitle(
+            _('Highlight a figure, formula, or table when clicked in the preview'))
+        group_preview.add(self.option_pdf_block_selection)
+
         self.option_preview_zoom = Adw.ComboRow()
         # 标题限定新文档，副标题说明已有文档的独立记忆；四档模式的差异
         # 说明保留在 tooltip（Fit width 与 Fit text width 不看说明分不清）。
@@ -1404,17 +1418,6 @@ class PageGeneralView(Adw.PreferencesPage):
         self.annotation_presets_row.add_suffix(preset_arrow)
         group_ai_main.add(self.annotation_presets_row)
 
-        self.trusted_dirs_row = Adw.ActionRow()
-        self.trusted_dirs_row.set_title(_('Trusted Projects'))
-        self.trusted_dirs_row.set_subtitle(_(
-            'Manage AI prompts and Git write-operation trust'))
-        self.trusted_dirs_row.set_activatable(True)
-        arrow = Gtk.Image.new_from_icon_name('go-next-symbolic')
-        arrow.set_valign(Gtk.Align.CENTER)
-        arrow.add_css_class('dimmed')
-        self.trusted_dirs_row.add_suffix(arrow)
-        group_ai_main.add(self.trusted_dirs_row)
-
         # AI 设置独立重置按钮（通用页自身的 reset_button 不含 AI 项）。
         # 标签写明范围：页面上还有第二个 "Reset to defaults"（本页项），
         # 两个同名按钮不同范围会让人分不清哪个重置什么。
@@ -1425,6 +1428,22 @@ class PageGeneralView(Adw.PreferencesPage):
         self.ai_reset_button.set_halign(Gtk.Align.END)
         # 重置不是立即执行的破坏操作；确认对话框中的最终响应再使用 destructive。
         group_ai_reset.add(self.ai_reset_button)
+
+        # 受信任项目独立成组：其 Git Write Operations 与 AI 无关，不应归入 AI 设置。
+        group_security = Adw.PreferencesGroup()
+        group_security.set_title(_('Security'))
+        self.add(group_security)
+
+        self.trusted_dirs_row = Adw.ActionRow()
+        self.trusted_dirs_row.set_title(_('Trusted Projects'))
+        self.trusted_dirs_row.set_subtitle(_(
+            'Manage AI prompts and Git write-operation trust'))
+        self.trusted_dirs_row.set_activatable(True)
+        arrow = Gtk.Image.new_from_icon_name('go-next-symbolic')
+        arrow.set_valign(Gtk.Align.CENTER)
+        arrow.add_css_class('dimmed')
+        self.trusted_dirs_row.add_suffix(arrow)
+        group_security.add(self.trusted_dirs_row)
 
         # ---- 引导入口（首次引导 / Flatpak 设置与疑难解答）----
         group_tutorial = Adw.PreferencesGroup()
