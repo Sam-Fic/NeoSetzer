@@ -529,7 +529,10 @@ class SnippetsListGroup(Adw.PreferencesGroup):
             _('Search snippets by name or trigger'))
         self.search_entry.set_hexpand(True)
         self.search_entry.connect('search-changed', self.on_search_changed)
-        self.add(self.search_entry)
+        # PreferencesGroup 会把非 AdwPreferencesRow 子件排到列表之后，
+        # 搜索框单独成组置于列表上方（同 document_chooser / document_switcher）。
+        self.search_group = Adw.PreferencesGroup()
+        self.search_group.add(self.search_entry)
 
         self.error_row = Adw.ActionRow()
         self.error_row.add_css_class('error')
@@ -628,6 +631,7 @@ class SnippetsListPage(Adw.NavigationPage):
         toolbar.add_top_bar(header)
 
         page = Adw.PreferencesPage()
+        page.add(group.search_group)
         page.add(group)
         toolbar.set_content(page)
         self.set_child(toolbar)
