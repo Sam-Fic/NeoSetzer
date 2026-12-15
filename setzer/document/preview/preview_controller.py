@@ -745,6 +745,10 @@ class PreviewController(object):
         builder = build_system.builders.get('build_latex') if build_system else None
         session = getattr(builder, 'phitex_session', None) if builder else None
         result = getattr(self.preview, 'diff_result', None) or {}
+        if result.get('backend') == 'latexdiff':
+            # 通用后端没有 `session png --compare` 的裁剪缩略图：弹窗只显示
+            # 前后文本，不假装有排版图。
+            return None
         # 临时预览的 compare 引用是合成快照；用 baseline_ref 重跑 png 会
         # 覆写 JOB-diff.pdf 并把画面翻回全量，change_n 也对不上。
         baseline = result.get('reference')

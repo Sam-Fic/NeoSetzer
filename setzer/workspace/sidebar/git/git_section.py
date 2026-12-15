@@ -1240,6 +1240,34 @@ class GitSection(object):
             return None
         return session
 
+    def _pdf_diff_backend(self, document):
+        '''PDF diff 用哪个 compare 后端：非 PhiTeX 文档走 latexdiff 通用
+        后端，PhiTeX 文档仍走原来的活 session 门控。'''
+        build_system = getattr(document, 'build_system', None)
+        diff_review = getattr(build_system, 'diff_review', None) if build_system else None
+        if diff_review is not None:
+            support = getattr(diff_review, 'typeset_diff_support', None)
+            if callable(support):
+                try:
+                    available, _reason = support()
+                    if not available:
+                        return None
+                except Exception:
+                    pass
+            getter = getattr(diff_review, 'get_compare_backend', None)
+            if callable(getter):
+                try:
+                    backend = getter()
+                except Exception:
+                    backend = None
+                if backend is not None and not getattr(backend, 'realtime', False):
+                    return backend
+        session = self._pdf_diff_session(document)
+        if session is None:
+            return None
+        from setzer.document.diff_view import compare_backend
+        return compare_backend.PhiTexCompareBackend(session)
+
     def _open_pdf_diff(self, entry):
         '''尝试展示「工作区 vs HEAD」的编译级 PDF diff。
 
@@ -1249,7 +1277,7 @@ class GitSection(object):
         document = self.document
         if document is None:
             return False
-        session = self._pdf_diff_session(document)
+        session = self._pdf_diff_backend(document)
         if session is None:
             return False
         if self._pdf_diff_running:
@@ -1280,15 +1308,26 @@ class GitSection(object):
 
     def _pdf_diff_query(self, session, document, entry, token=None):
         '''后台线程：`session compare HEAD --json`（子进程，秒级到分钟级）。'''
+        payload = None
         try:
-            returncode, stdout = session.compare('HEAD', timeout=PDF_DIFF_TIMEOUT_S)
+            from setzer.document.diff_view import compare_backend
+            from setzer.helpers import phitex_compare
+            if isinstance(session, compare_backend.PhiTexCompareBackend):
+                _returncode, stdout = session.session.compare(
+                    'HEAD', timeout=PDF_DIFF_TIMEOUT_S)
+                payload = phitex_compare.parse_compare_json(stdout)
+                if (payload is not None
+                        and phitex_compare.compare_failed(payload)):
+                    payload = None
+            else:
+                payload = session.compare('HEAD',
+                                          timeout=PDF_DIFF_TIMEOUT_S)
         except Exception:
-            returncode, stdout = 1, ''
-        GLib.idle_add(self._on_pdf_diff_done, document, entry,
-                      returncode, stdout, token)
+            payload = None
+        GLib.idle_add(self._on_pdf_diff_done, document, entry, payload, token)
         return False
 
-    def _on_pdf_diff_done(self, document, entry, returncode, stdout, token=None):
+    def _on_pdf_diff_done(self, document, entry, payload, token=None):
         # 即使已切到别的仓库/文档，也要释放旧文档自己的 compare 占位。
         build_system = getattr(document, 'build_system', None)
         diff_review = getattr(build_system, 'diff_review', None) if build_system else None
@@ -1301,10 +1340,7 @@ class GitSection(object):
                 or not self.settings.get_value('preferences', 'git_integration')):
             return False
         self._pdf_diff_running = False
-        payload = phitex_compare.parse_compare_json(stdout)
-        failed = (payload is None
-                  or phitex_compare.compare_failed(payload)
-                  or payload.get('pdf') is None)
+        failed = (payload is None or payload.get('pdf') is None)
         changes = (payload.get('changes') or []) if payload is not None else []
         preview = getattr(document, 'preview', None)
         if (failed
@@ -1340,6 +1376,7 @@ class GitSection(object):
             # 历史——按账本判定会全落到 unknown，但至少要给出这个键，让
             # 下游不必分支（缺键时 UI 会显示"未标注"，与这里一致）。
             'owners': {},
+            'backend': payload.get('backend') or 'phitex',
         }
         preview.set_diff_result(result)
         presenter = getattr(preview, 'presenter', None)

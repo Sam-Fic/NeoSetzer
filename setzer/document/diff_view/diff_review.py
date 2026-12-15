@@ -63,6 +63,7 @@ from gi.repository import GLib
 
 from setzer.document.build_system.phitex_session.phitex_session import PhitexSession
 from setzer.document.diff_view import blocks
+from setzer.document.diff_view import compare_backend
 from setzer.document.diff_view.provenance import ProvenanceLedger
 from setzer.helpers import phitex_compare
 
@@ -86,7 +87,8 @@ BASELINE_MANUAL = 'manual'
 DIFF_STARTED = 'started'          # 已发起 compare（结果稍后送达）
 DIFF_IDENTICAL = 'identical'      # 正文与基线一致，没有可比较的改动
 DIFF_NO_BASELINE = 'no-baseline'  # 还没取基线
-DIFF_NO_SESSION = 'no-session'    # 没有可用的 PhiTeX 常驻 session
+DIFF_NO_SESSION = 'no-session'    # 没有可用的 compare 后端
+DIFF_MANUAL_ONLY = 'manual-only'  # 通用后端只在手动触发时运行
 DIFF_ACCEPTED_QUEUED = 'accepted-queued'  # 临时预览激活，全量比较让位、临时视图自行重排
 
 # "AI 任务可能正在写文件"的时间窗。三个发送入口调用 mark_agent_activity()
@@ -126,6 +128,14 @@ class DiffReview(object):
         self._auto_baseline_suppressed = False
         self._lock = threading.Lock()
         self._running = False
+        # 手动触发挂起标记（通用后端）：正式 PDF 还没出来时先记下，等本轮
+        # 构建完成由 diff_after_build 消费并跑一次比较。
+        self._pending_manual_compare = False
+        # 当前在途后端（stop_compare 要拿它杀子进程/停 JOB-diff）。
+        self._active_backend = None
+        # 已被新后端替换的旧通用后端：等新结果交付后再清它们的临时目录，
+        # 避免编译期间把正在显示的旧 diff PDF 删掉。
+        self._stale_backends = []
         # 外部调用方（Git 页 PDF diff）占用 JOB-diff session 的占位标记。
         # 见 begin_external_compare / end_external_compare。
         self._external_compare = False
@@ -397,6 +407,7 @@ class DiffReview(object):
         self.baseline_file_untracked = False
         # 显式清除：此后不再自动取 HEAD，直到用户显式武装一次基线。
         self._auto_baseline_suppressed = True
+        self._pending_manual_compare = False
         self._last_compared_text = None
         self._discard_full_result()
         self._accepted_preview_active = False
@@ -423,6 +434,7 @@ class DiffReview(object):
         self.baseline_source = None
         self.baseline_filename = None
         self.baseline_file_untracked = False
+        self._pending_manual_compare = False
         self._last_compared_text = None
         self._discard_full_result()
         self._accepted_preview_active = False
@@ -451,7 +463,7 @@ class DiffReview(object):
 
     # ---- 构建门控 ----
 
-    def diff_after_build(self, pdf_filename=None):
+    def diff_after_build(self, pdf_filename=None, manual=False):
         '''构建成功后（主线程）决定要不要跑 compare。
 
         pdf_filename 是本次构建的正式 PDF（build_system 传进来），仅用于
@@ -482,12 +494,25 @@ class DiffReview(object):
         # 账本记账必须在 ChangeHighlight 消费脏行之前取走（见 docstring）。
         text = self.document.get_all_text()
         self.ledger.observe(text, agent_in_flight=self.agent_in_flight())
-        if not PhitexSession.supports_compare():
+        if (self._is_phitex_document()
+                and not PhitexSession.supports_compare()):
             # 没有排版级 compare 就**不提供** Diff：档次位在 UI 侧已经置灰，
-            # 这里再兜一层（引擎可能刚被切走）。不做文本降级——文本 diff
-            # 没有"改完立刻看到排版"的实时性，是半成品，不如不给。
+            # 这里再兜一层（引擎可能刚被切走）。
             self._end_refresh()
             return DIFF_NO_SESSION
+        backend = self._compare_backend()
+        if backend is None:
+            # 没有可用后端（PhiTeX 常驻 watch 没起来 / latexdiff 或引擎缺失）
+            self._end_refresh()
+            return DIFF_NO_SESSION
+        if (not backend.realtime and not manual
+                and not self._pending_manual_compare):
+            # 通用后端（latexdiff）不是实时的：自动构建钩子一律不跑，只在
+            # 用户手动 Refresh / 取基线 / 对比 HEAD 时出结果。
+            self._end_refresh()
+            return DIFF_MANUAL_ONLY
+        if manual or self._pending_manual_compare:
+            self._pending_manual_compare = False
         if self._accepted_preview_active:
             # 临时预览也要跟上自动构建：正文/PDF 已经更新，旧快照继续显示
             # 会把"刚改的东西"藏起来。这里不跑全量 compare（那会立刻覆写
@@ -507,18 +532,65 @@ class DiffReview(object):
                 self._clear_result()
             self._end_refresh()
             return DIFF_IDENTICAL
-        session = self._get_session()
-        if session is None:
-            # 没有常驻 watch（引擎不是 PhiTeX live / 文档没编译过）：撤掉
-            # "刷新中"，否则那行提示会一直挂着，看起来像卡死。
-            self._end_refresh()
-            return DIFF_NO_SESSION
         if self._last_compared_text is not None and signature == self._last_compared_text:
             # 正文与上次比较时一致：结果已经在眼前，不必重算。
             self._end_refresh()
             return DIFF_IDENTICAL
-        self._spawn_query(session, signature, pdf_filename)
+        self._spawn_query(backend, signature, pdf_filename)
         return DIFF_STARTED
+
+    def mark_manual_compare_pending(self):
+        '''记一笔"用户要求手动比较"，等下次构建完成由 diff_after_build 消费。'''
+        if not self._shutdown:
+            self._pending_manual_compare = True
+
+    def request_manual_compare(self, pdf_filename=None):
+        '''用户手动触发（Refresh / 取基线 / 对比 HEAD）：绕过自动钩子门控。
+
+        正式 PDF 还不存在时由调用方先触发构建并调 mark_manual_compare_pending，
+        本轮构建完成后 diff_after_build 会自动补跑。
+        '''
+        if self._shutdown:
+            return DIFF_NO_SESSION
+        return self.diff_after_build(pdf_filename, manual=True)
+
+    def _is_phitex_document(self):
+        return compare_backend.is_phitex_document(
+            getattr(self, 'build_system', None))
+
+    def is_realtime_diff(self):
+        '''本档位的 compare 是否实时跟随构建（PhiTeX live）。'''
+        return self._is_phitex_document()
+
+    def _compare_backend(self, session=None):
+        '''按文档编译链挑 compare 后端；不可用时返回 None。'''
+        build_system = getattr(self, 'build_system', None)
+        if self._is_phitex_document():
+            if session is None:
+                session = self._get_session()
+            if session is None:
+                return None
+            return compare_backend.PhiTexCompareBackend(session)
+        config = compare_backend.latexdiff_backend_config(build_system)
+        if config is None:
+            return None
+        backend = compare_backend.LatexdiffCompareBackend(config)
+        if not backend.available():
+            backend.cleanup()
+            return None
+        return backend
+
+    def get_compare_backend(self):
+        '''当前可用的 compare 后端（Git 页 PDF diff 也走同一套选择逻辑）。'''
+        return self._compare_backend()
+
+    def typeset_diff_support(self):
+        '''(available, reason)：Diff 档位是否可用、不可用原因（UI 用）。'''
+        try:
+            return compare_backend.backend_support(
+                self.document, getattr(self, 'build_system', None))
+        except Exception:
+            return False, None
 
     def _compare_signature(self, text):
         '''判断"是否已经比过同一份内容"的签名。
@@ -583,9 +655,27 @@ class DiffReview(object):
                 self._stale = True
                 return
             self._running = True
+            self._remember_backend_locked(session)
         threading.Thread(target=self._query_and_show,
                          args=(session, text_hash, pdf_filename),
                          daemon=True).start()
+
+    def _remember_backend_locked(self, backend):
+        '''换上新后端时把旧的通用后端记为待清理（须持 compare 锁调用）。'''
+        old = getattr(self, '_active_backend', None)
+        if (old is not None and old is not backend
+                and getattr(old, 'name', None) == 'latexdiff'):
+            self._stale_backends.append(old)
+        self._active_backend = backend
+
+    def _cleanup_stale_backends(self):
+        stale = list(getattr(self, '_stale_backends', []) or ())
+        self._stale_backends = []
+        for backend in stale:
+            try:
+                backend.cleanup()
+            except Exception:
+                pass
 
     def begin_external_compare(self):
         '''外部调用方（Git 页的「工作区 vs HEAD」PDF diff）要占用 JOB-diff。
@@ -645,15 +735,18 @@ class DiffReview(object):
         '''
         if self._shutdown or self._external_compare:
             return
-        session = self._get_session()
-        if session is None:
+        backend = getattr(self, '_active_backend', None)
+        if backend is None:
+            backend = self._compare_backend()
+        if backend is None:
             return
-        threading.Thread(target=session.compare_stop, daemon=True).start()
+        threading.Thread(target=backend.stop, daemon=True).start()
 
     def shutdown(self):
         '''文档关闭：放弃在途查询，并顺手停掉 JOB-diff。'''
         self._shutdown = True
         self._stale = False
+        self._pending_manual_compare = False
         self._accepted_preview_active = False
         self._accepted_generation += 1
         self._accepted_pending = False
@@ -665,7 +758,17 @@ class DiffReview(object):
         except (AttributeError, TypeError):
             pass
         try:
-            self.stop_compare()
+            if self._external_compare:
+                pass
+            else:
+                active = getattr(self, '_active_backend', None)
+                if active is not None and not active.realtime:
+                    active.stop()
+                    active.cleanup()
+                    self._active_backend = None
+                else:
+                    self.stop_compare()
+                self._cleanup_stale_backends()
         except Exception:
             # shutdown 路径不允许任何异常外泄（文档正在销毁）。
             pass
@@ -776,11 +879,26 @@ class DiffReview(object):
 
     @staticmethod
     def _parse_payload(session, reference):
-        returncode, stdout = session.compare(reference, timeout=COMPARE_TIMEOUT_S)
-        payload = phitex_compare.parse_compare_json(stdout)
-        if payload is None or phitex_compare.compare_failed(payload):
-            return None
-        return payload
+        # 正式路径传后端对象；仍有老调用/单测直接传 PhitexSession 形状的
+        # 对象（compare 返回 (rc, stdout)），两种都兼容。
+        if isinstance(session, (compare_backend.PhiTexCompareBackend,
+                                compare_backend.LatexdiffCompareBackend)):
+            payload = session.compare(reference, timeout=COMPARE_TIMEOUT_S)
+            if payload is None or phitex_compare.compare_failed(payload):
+                return None
+            return payload
+        result = session.compare(reference, timeout=COMPARE_TIMEOUT_S)
+        if isinstance(result, tuple) and len(result) == 2:
+            returncode, stdout = result
+            payload = phitex_compare.parse_compare_json(stdout)
+            if payload is None or phitex_compare.compare_failed(payload):
+                return None
+            return payload
+        if isinstance(result, dict):
+            if phitex_compare.compare_failed(result):
+                return None
+            return result
+        return None
 
     @staticmethod
     def _prepare_changes(changes):
@@ -817,6 +935,7 @@ class DiffReview(object):
             'reference': reference,
             'temporary_preview': bool(temporary),
             'accepted_view': bool(temporary),
+            'backend': payload.get('backend') or 'phitex',
         }
 
     def _cache_full_result(self, result, signature):
@@ -897,6 +1016,7 @@ class DiffReview(object):
             GLib.idle_add(self._start_accepted_from_idle)
             return False
         preview.set_diff_result(result)
+        self._cleanup_stale_backends()
         return False
 
     def _clear_result(self):
@@ -963,24 +1083,28 @@ class DiffReview(object):
                 return False
             self._running = True
         pdf_filename = self._accepted_pdf_filename
+        backend = self._compare_backend()
+        self._remember_backend_locked(backend)
         preview = getattr(self.document, 'preview', None)
         if preview is not None:
             preview.begin_diff_refresh()
             preview.add_change_code('diff_state_changed')
         threading.Thread(
             target=self._accepted_query_and_show,
-            args=(generation, signature, accepted, pdf_filename, key),
+            args=(generation, signature, accepted, pdf_filename, key, backend),
             daemon=True).start()
         return True
 
     def _accepted_query_and_show(self, generation, text_hash, accepted,
-                                 pdf_filename, key=None):
+                                 pdf_filename, key=None, backend=None):
         result = None
         reference = None
         reference_is_temp = False
         failure = None
         try:
-            session = self._get_session()
+            session = backend
+            if session is None:
+                session = self._get_session()
             if session is None:
                 failure = 'no-session'
             else:
@@ -1173,6 +1297,7 @@ class DiffReview(object):
         self._accepted_delivered_key = key
         anchor = self._visible_block_id(preview)
         preview.set_diff_result(result)
+        self._cleanup_stale_backends()
         # 新结果的列表少/多一块：按原锚块把导航下标找回来，避免接受最后
         # 一处后 show_diff_pdf 把下标重置到第一处。
         reanchor = getattr(preview, 'reanchor_diff_change', None)

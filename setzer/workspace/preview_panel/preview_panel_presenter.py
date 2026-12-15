@@ -589,6 +589,9 @@ class PreviewPanelPresenter(object):
             baseline_label = self._baseline_label(diff_review)
         head_available = self._git_available(document)
         reason = self._diff_unavailable_reason(document, diff_review)
+        if (reason is None and has_baseline and diff_review is not None
+                and not self._is_realtime_compare(diff_review)):
+            reason = _('Click Refresh to typeset the diff')
         # 有基线、但没有结果：区分"此刻与基线一致"与"还在等构建"。
         # 前者是用户撤销掉自己所有改动后会看到的画面，必须说"没有改动"，
         # 否则他读到的"还没有可比较的内容"会像功能坏了。
@@ -613,6 +616,33 @@ class PreviewPanelPresenter(object):
             return bool(PhitexSession.supports_compare())
         except Exception:
             return False
+
+    @staticmethod
+    def _is_realtime_compare(diff_review):
+        method = getattr(diff_review, 'is_realtime_diff', None)
+        if callable(method):
+            try:
+                return bool(method())
+            except Exception:
+                pass
+        return True
+
+    def _diff_support_for(self, document):
+        '''(available, reason)：优先问文档的 DiffReview（PhiTeX / latexdiff
+        双后端），拿不到再回退旧的 PhiTeX 全局探测。'''
+        build_system = getattr(document, 'build_system', None)
+        diff_review = getattr(build_system, 'diff_review', None)
+        method = getattr(diff_review, 'typeset_diff_support', None)
+        if callable(method):
+            try:
+                result = method()
+                if (isinstance(result, (tuple, list)) and len(result) == 2
+                        and isinstance(result[0], bool)):
+                    return bool(result[0]), result[1]
+            except Exception:
+                pass
+        available = bool(self._typeset_diff_available())
+        return available, None if available else 'phitex-version'
 
     @staticmethod
     def _baseline_label(diff_review):
@@ -658,7 +688,7 @@ class PreviewPanelPresenter(object):
             return False
         if getattr(document, 'preview', None) is None:
             return False
-        return self._typeset_diff_available()
+        return self._diff_support_for(document)[0]
 
     @staticmethod
     def _git_available(document):
@@ -683,16 +713,16 @@ class PreviewPanelPresenter(object):
         '''为什么现在看不到 diff（None = 没有特别原因）。'''
         if document is None:
             return None
-        try:
-            from setzer.document.build_system.phitex_session.phitex_session import (
-                PhitexSession)
-            if not PhitexSession.supports_compare():
-                return _('Typeset diffs need PhiTeX 1.0.3 or newer')
-        except Exception:
+        available, reason = self._diff_support_for(document)
+        if available:
             return None
-        if diff_review is not None and not diff_review.has_baseline:
-            return None
-        return None
+        messages = {
+            'phitex-version': _('Typeset diffs need PhiTeX 1.0.3 or newer'),
+            'no-latexdiff': _('Typeset diffs need latexdiff (install it with '
+                              'TeX Live or MiKTeX)'),
+            'no-engine': _('No LaTeX compiler is available for typeset diffs'),
+        }
+        return messages.get(reason)
 
     # ---- 基线入口（空状态页 / 命令面板 / 快捷键共用） ----
 
@@ -792,7 +822,24 @@ class PreviewPanelPresenter(object):
         pdf_filename = getattr(preview, 'pdf_filename', None) if preview else None
         if pdf_filename and os.path.isfile(pdf_filename):
             from setzer.document.diff_view import diff_review as diff_review_module
-            outcome = diff_review.diff_after_build(pdf_filename)
+            realtime = self._is_realtime_compare(diff_review)
+            if not realtime:
+                # 通用后端按磁盘内容 diff：先把缓冲区落盘，否则刚改的内容
+                # 不会出现在排版 diff 里。
+                buffer = getattr(document, 'source_buffer', None)
+                getter = getattr(buffer, 'get_modified', None)
+                try:
+                    if callable(getter) and getter():
+                        document.save_to_disk(show_toast=False)
+                except Exception:
+                    pass
+                request = getattr(diff_review, 'request_manual_compare', None)
+                if callable(request):
+                    outcome = request(pdf_filename)
+                else:
+                    outcome = diff_review.diff_after_build(pdf_filename)
+            else:
+                outcome = diff_review.diff_after_build(pdf_filename)
             if notify:
                 self._report_refresh_outcome(outcome, preview,
                                              diff_review_module)
@@ -804,6 +851,11 @@ class PreviewPanelPresenter(object):
             return
         # 还没有正式 PDF：走与手动构建按钮同一条动作，不直接碰
         # build_system（构建模式/校验/保存提示都在 action 里）。
+        # 通用后端先挂起手动比较请求，本轮构建完成后自动补跑。
+        if not self._is_realtime_compare(diff_review):
+            mark = getattr(diff_review, 'mark_manual_compare_pending', None)
+            if callable(mark):
+                mark()
         action = self.workspace.actions.actions.get('build')
         if action is not None:
             action.activate(None)
@@ -817,8 +869,13 @@ class PreviewPanelPresenter(object):
             toast.show(_('Set a baseline first'), timeout=3,
                        key='diff_refresh_nobaseline')
         elif outcome == module.DIFF_NO_SESSION:
-            toast.show(_('The typeset diff needs a running PhiTeX build'),
-                       timeout=4, key='diff_refresh_nosession')
+            message = _('The typeset diff needs a running PhiTeX build')
+            diff_review = self._target_diff_review()
+            if (diff_review is not None
+                    and not self._is_realtime_compare(diff_review)):
+                message = _('The typeset diff needs latexdiff and a working '
+                            'LaTeX compiler')
+            toast.show(message, timeout=4, key='diff_refresh_nosession')
 
 
     def _report_baseline_failure(self, reason):
@@ -1116,6 +1173,11 @@ class PreviewPanelPresenter(object):
             'no-session': _('The typeset diff needs a running PhiTeX build'),
             'not-locatable': _('Could not build the accepted-state preview: a pending change could not be located'),
         }
+        diff_review = self._target_diff_review()
+        if (diff_review is not None
+                and not self._is_realtime_compare(diff_review)):
+            messages['no-session'] = _('The typeset diff needs latexdiff and '
+                                       'a working LaTeX compiler')
         toast.show(
             messages.get(reason, _('Could not build the accepted-state preview')),
             timeout=5, key='diff_accepted_preview_failed')

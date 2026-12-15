@@ -916,6 +916,63 @@ class BuildSystem(Observable):
         '''
         return self.describe_interpreter(text)[0]
 
+    def diff_toolchain(self):
+        '''latexdiff 对比后端要用的编译配置（非 PhiTeX/非 tectonic 才有）。
+
+        复用正常构建的引擎解析链与 shell-escape/additional_arguments 规则，
+        但对比编译永远在独立影子目录里跑，绝不写用户输出目录。
+        '''
+        filename = self.document.get_filename() if self.document else None
+        if not filename:
+            return None
+        try:
+            text = self.document.get_all_text()
+        except Exception:
+            text = None
+        project_configuration, project_data = self._project_build_data()
+        interpreter = self.get_effective_interpreter(text)
+        if interpreter in ('phitex', 'tectonic'):
+            return None
+        extra = []
+        try:
+            global_mode = self.settings.get_value(
+                'preferences', 'build_option_system_commands')
+            project_mode = project_data.get('shell_mode')
+            order = {'disable': 0, 'restricted': 1, 'enable': 2}
+            mode = global_mode
+            if (project_mode in order
+                    and order[project_mode] < order.get(global_mode, 0)):
+                mode = project_mode
+            prefix = '--' if interpreter == 'lualatex' else '-'
+            if mode == 'disable':
+                extra.append(prefix + 'no-shell-escape')
+            elif mode == 'restricted':
+                extra.append(prefix + 'shell-restricted')
+            elif mode == 'enable':
+                extra.append(prefix + 'shell-escape')
+        except Exception:
+            pass
+        project_arguments = project_data.get('additional_arguments', ())
+        if project_arguments:
+            extra.extend(project_arguments)
+        builder = self.builders.get('build_latex')
+        output_directory = getattr(builder, 'last_output_directory', None)
+        if not output_directory:
+            try:
+                if (project_configuration is not None
+                        and project_data.get('output_directory')):
+                    output_directory = project_configuration.effective_path(
+                        project_data['output_directory'])
+            except Exception:
+                output_directory = None
+        return {
+            'tex_filename': filename,
+            'interpreter': interpreter,
+            'engine': interpreter,
+            'extra_arguments': tuple(extra),
+            'output_directory': output_directory,
+        }
+
     def is_phitex_live_build(self, text=None):
         '''是否走 PhiTeX 的常驻 session（增量编译 + 实时预览的那个模式）。
 
