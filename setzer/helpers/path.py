@@ -16,7 +16,7 @@
 # along with this program. If not, see <http://www.gnu.org/licenses/>
 
 import datetime
-import os.path
+import os
 
 
 # 可保存文档类型 → 默认扩展名。未知类型（如 .cls/.sty 对应的 'other'）不补。
@@ -122,5 +122,169 @@ def get_relative_path(filename, base_dir):
         return os.path.relpath(filename, base_dir)
     except ValueError:
         return filename
+
+
+# ---- 可信项目 / 仓库位置 -------------------------------------------------
+#
+# 旧版本只存路径字符串，语义始终是「精确匹配」。新版本可存
+# {'path': ..., 'recursive': bool}，让用户明确选择是否包含子目录。
+# 所有判断都先做 realpath：符号链接路径不能因为写法不同而绕过信任，也不
+# 能让同一条目在列表里重复出现。
+
+def normalize_location(path):
+    if not isinstance(path, str) or not path.strip():
+        return None
+    try:
+        return os.path.normcase(os.path.realpath(os.path.abspath(
+            os.path.expanduser(path))))
+    except (OSError, ValueError):
+        return None
+
+
+def location_contains(parent, child):
+    '''child 是否等于 parent 或位于其子树内（按路径段比较）。'''
+    parent_real = normalize_location(parent)
+    child_real = normalize_location(child)
+    if parent_real is None or child_real is None:
+        return False
+    try:
+        return os.path.commonpath((parent_real, child_real)) == parent_real
+    except ValueError:
+        # Windows 不同盘符没有共同路径。
+        return False
+
+
+def parse_trusted_location(entry):
+    '''返回 (规范化路径, recursive)；损坏或空条目返回 None。'''
+    if isinstance(entry, str):
+        path = entry
+        recursive = False
+    elif isinstance(entry, dict):
+        path = entry.get('path')
+        recursive = entry.get('recursive', False)
+        if not isinstance(recursive, bool):
+            return None
+    else:
+        return None
+    path = normalize_location(path)
+    if path is None:
+        return None
+    return path, recursive
+
+
+def trusted_location_path(entry):
+    parsed = parse_trusted_location(entry)
+    return parsed[0] if parsed is not None else None
+
+
+def is_location_trusted(entries, cwd, project_root=None):
+    '''判断信任条目是否覆盖实际执行目录 cwd。
+
+    精确条目可直接匹配 cwd，也可匹配包含 cwd 的 project_root：旧配置只
+    记录主文档目录，子文件自身目录不同，但仍属于同一项目。project_root
+    必须确实是 cwd 的祖先，不能让位于项目外的文档用一条指向受信任主文档
+    的 magic comment 把自己的外部 cwd 一并放行。递归条目直接按 cwd 子树
+    判断，因此同样不会跨出项目边界。
+    '''
+    cwd_real = normalize_location(cwd)
+    root_real = normalize_location(project_root)
+    if cwd_real is None and root_real is not None:
+        cwd_real = root_real
+    if cwd_real is None:
+        return False
+    root_covers_cwd = (root_real is not None
+                       and location_contains(root_real, cwd_real))
+    for entry in entries or []:
+        parsed = parse_trusted_location(entry)
+        if parsed is None:
+            continue
+        trusted_path, recursive = parsed
+        if recursive:
+            if location_contains(trusted_path, cwd_real):
+                return True
+        elif trusted_path == cwd_real:
+            return True
+        elif root_covers_cwd and trusted_path == root_real:
+            return True
+    return False
+
+
+def add_trusted_location(entries, path, recursive=False):
+    '''幂等追加 / 更新条目并归并该路径的重复项。
+
+    只有范围确实改变或存在重复项时才换成字典；单个旧字符串且范围不变时
+    原样保留，避免无意义地改写用户配置。
+    '''
+    normalized = normalize_location(path)
+    if normalized is None:
+        return list(entries or [])
+    result = []
+    first_index = None
+    effective_recursive = bool(recursive)
+    for entry in entries or []:
+        parsed = parse_trusted_location(entry)
+        if parsed is None or parsed[0] != normalized:
+            result.append(entry)
+            continue
+        effective_recursive = effective_recursive or parsed[1]
+        if first_index is None:
+            first_index = len(result)
+            result.append(entry)
+        # 后续重复项丢弃；任一已有递归授权都不能被本次默认的精确添加降级。
+    if first_index is None:
+        result.append({'path': normalized, 'recursive': bool(recursive)})
+    else:
+        first = result[first_index]
+        if parse_trusted_location(first)[1] != effective_recursive:
+            result[first_index] = {
+                'path': normalized, 'recursive': effective_recursive}
+    return result
+
+
+def remove_trusted_location(entries, path):
+    normalized = normalize_location(path)
+    if normalized is None:
+        return list(entries or [])
+    return [entry for entry in (entries or [])
+            if (parse_trusted_location(entry) or (None, False))[0] != normalized]
+
+
+def set_trusted_location_recursive(entries, path, recursive):
+    '''修改已有条目的范围并合并该路径的重复项；路径不存在时不创建。'''
+    normalized = normalize_location(path)
+    if normalized is None:
+        return list(entries or [])
+    result = []
+    updated = False
+    for entry in entries or []:
+        parsed = parse_trusted_location(entry)
+        if parsed is None or parsed[0] != normalized:
+            result.append(entry)
+            continue
+        if updated:
+            continue
+        updated = True
+        result.append({'path': parsed[0], 'recursive': bool(recursive)})
+    return result
+
+
+def choose_trust_project_root(configured_folder=None, root_document_dir=None,
+                              magic_root_dir=None, build_document_dir=None,
+                              git_root=None, document_dir=None):
+    '''按「具体项目优先于 Git 大仓」选择信任项目目录。
+
+    所有参数都可以是 None；只做路径规范化，不访问文件系统。显式工程边界
+    （Open Folder / build.json）最优先，其次是真正的 Root / 构建主文档，
+    然后才是当前文档声明的 magic root，避免把章节自身目录误当项目根。
+    '''
+    candidates = (
+        configured_folder, root_document_dir, build_document_dir,
+        magic_root_dir, git_root, document_dir,
+    )
+    for candidate in candidates:
+        normalized = normalize_location(candidate)
+        if normalized is not None:
+            return normalized
+    return None
 
 

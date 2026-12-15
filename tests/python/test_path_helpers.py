@@ -170,5 +170,113 @@ class EnsureSaveExtensionTest(unittest.TestCase):
             '/tmp/notes')
 
 
+class TrustedLocationTest(unittest.TestCase):
+
+    def test_legacy_string_is_exact_not_recursive(self):
+        entries = ['/tmp/project']
+        self.assertTrue(path_helpers.is_location_trusted(
+            entries, '/tmp/project'))
+        self.assertTrue(path_helpers.is_location_trusted(
+            entries, '/tmp/project/chapters', '/tmp/project'))
+        self.assertFalse(path_helpers.is_location_trusted(
+            entries, '/tmp/project/chapters'))
+        self.assertFalse(path_helpers.is_location_trusted(
+            entries, '/tmp/project-other'))
+
+    def test_recursive_scope_uses_path_segments(self):
+        entries = [{'path': '/tmp/project', 'recursive': True}]
+        self.assertTrue(path_helpers.is_location_trusted(
+            entries, '/tmp/project/chapters/one'))
+        self.assertFalse(path_helpers.is_location_trusted(
+            entries, '/tmp/project-other/chapters'))
+
+    def test_exact_scope_can_match_project_root_or_cwd(self):
+        entries = [{'path': '/tmp/project', 'recursive': False}]
+        self.assertTrue(path_helpers.is_location_trusted(
+            entries, '/tmp/project/chapters', '/tmp/project'))
+        self.assertFalse(path_helpers.is_location_trusted(
+            entries, '/tmp/project/chapters', '/tmp/other'))
+        self.assertTrue(path_helpers.is_location_trusted(
+            entries, '/tmp/project', '/tmp/other'))
+
+    def test_root_trust_does_not_cover_cwd_outside_project(self):
+        entries = [{'path': '/tmp/trusted-project', 'recursive': False}]
+        self.assertFalse(path_helpers.is_location_trusted(
+            entries, '/tmp/outside/chapters', '/tmp/trusted-project'))
+        recursive = [{'path': '/tmp/trusted-project', 'recursive': True}]
+        self.assertFalse(path_helpers.is_location_trusted(
+            recursive, '/tmp/outside/chapters', '/tmp/trusted-project'))
+
+    def test_invalid_entries_are_ignored(self):
+        entries = ['', None, 42, {'path': '', 'recursive': True},
+                   {'path': '/tmp/project', 'recursive': 'yes'}]
+        self.assertFalse(path_helpers.is_location_trusted(
+            entries, '/tmp/project'))
+
+    def test_add_update_remove_and_deduplicate(self):
+        entries = ['/tmp/project']
+        updated = path_helpers.add_trusted_location(
+            entries, '/tmp/project/', recursive=True)
+        self.assertEqual(len(updated), 1)
+        self.assertEqual(updated[0]['recursive'], True)
+        self.assertEqual(entries, ['/tmp/project'])
+
+        same = path_helpers.add_trusted_location(
+            updated, '/tmp/project', recursive=True)
+        self.assertEqual(same, updated)
+        deduplicated = path_helpers.add_trusted_location(
+            ['/tmp/project', {'path': '/tmp/project', 'recursive': True}],
+            '/tmp/project')
+        self.assertEqual(deduplicated, [{
+            'path': path_helpers.normalize_location('/tmp/project'),
+            'recursive': True}])
+
+        inserted = path_helpers.add_trusted_location(
+            updated, '/tmp/other')
+        self.assertEqual(len(inserted), 2)
+        self.assertEqual(inserted[-1]['recursive'], False)
+
+        scoped = path_helpers.set_trusted_location_recursive(
+            inserted, '/tmp/project', False)
+        self.assertEqual(scoped[0]['recursive'], False)
+        merged = path_helpers.set_trusted_location_recursive(
+            ['/tmp/project', {'path': '/tmp/project', 'recursive': True},
+             '/tmp/other'], '/tmp/project', False)
+        self.assertEqual(len(merged), 2)
+        self.assertEqual(merged[0], {
+            'path': path_helpers.normalize_location('/tmp/project'),
+            'recursive': False})
+        removed = path_helpers.remove_trusted_location(
+            scoped, '/tmp/project/')
+        self.assertEqual(len(removed), 1)
+        self.assertEqual(path_helpers.trusted_location_path(removed[0]),
+                         path_helpers.normalize_location('/tmp/other'))
+
+    def test_project_root_priority_prefers_specific_project_over_git(self):
+        root = path_helpers.choose_trust_project_root(
+            configured_folder='/tmp/open-folder',
+            root_document_dir='/tmp/root-doc',
+            magic_root_dir='/tmp/magic-root',
+            build_document_dir='/tmp/build-root',
+            git_root='/tmp/git-big-repo',
+            document_dir='/tmp/git-big-repo/paper/chapters')
+        self.assertEqual(root, path_helpers.normalize_location('/tmp/open-folder'))
+
+        root = path_helpers.choose_trust_project_root(
+            root_document_dir='/tmp/root-doc',
+            git_root='/tmp/git-big-repo',
+            document_dir='/tmp/git-big-repo/paper/chapters')
+        self.assertEqual(root, path_helpers.normalize_location('/tmp/root-doc'))
+
+        root = path_helpers.choose_trust_project_root(
+            git_root='/tmp/git-big-repo',
+            document_dir='/tmp/git-big-repo/paper/chapters')
+        self.assertEqual(root, path_helpers.normalize_location('/tmp/git-big-repo'))
+
+        root = path_helpers.choose_trust_project_root(
+            document_dir='/tmp/paper/chapters')
+        self.assertEqual(root, path_helpers.normalize_location('/tmp/paper/chapters'))
+
+
 if __name__ == '__main__':
     unittest.main()
