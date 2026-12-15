@@ -17,9 +17,11 @@
 import ast
 import os
 from pathlib import Path
+import sys
 import tempfile
 import types
 import unittest
+from unittest.mock import Mock
 
 ROOT = Path(__file__).resolve().parents[2]
 DOCUMENT_SOURCE = ROOT / 'setzer' / 'document' / 'document.py'
@@ -38,7 +40,7 @@ def _load_methods(path, class_name, names, extra_namespace=None):
     if missing:
         raise AssertionError('methods not found in %s: %s'
                              % (class_name, sorted(missing)))
-    namespace = {'os': os}
+    namespace = {'os': os, 'sys': sys}
     if extra_namespace:
         namespace.update(extra_namespace)
     exec(compile(ast.fix_missing_locations(
@@ -304,6 +306,140 @@ class ReloadAfterExternalChangeTests(unittest.TestCase):
         self.assertEqual(document.preserve_view_calls, [])
         self.assertEqual(document.source_buffer.modified_calls, [])
         self.assertEqual(workspace.loading_depth, 0)
+
+
+class _LazyDocument:
+    '''首次懒加载失败路径所需的最小文档状态。'''
+
+    def __init__(self, filename):
+        self.filename = filename
+        self._content_pending = True
+        self._content_unavailable = False
+        self._lazy_load_idle_id = None
+        self._session_restore_item = {'cursor_offset': 17}
+        self.loads = []
+        self.events = []
+        self.filename_changes = []
+        self.invalidations = 0
+        self.modified_calls = []
+        self.text = ''
+        self.line_ending = '\n'
+        self.controller = types.SimpleNamespace(
+            deleted_on_disk_dialog_shown_after_last_save=False)
+
+    def _load_file_content(self):
+        self.loads.append(self.filename)
+        if not os.path.isfile(self.filename):
+            raise FileNotFoundError(self.filename)
+        self.text = Path(self.filename).read_text(encoding='utf-8')
+
+    def add_change_code(self, code, value=None):
+        self.events.append((code, value))
+        if code == 'filename_change':
+            self.filename_changes.append(value)
+
+    def invalidate_save_point(self):
+        self.invalidations += 1
+
+    def capture_disk_signature(self):
+        self.disk_signature = ('loaded', self.filename)
+
+
+class LazyMissingContentTests(unittest.TestCase):
+
+    def setUp(self):
+        self.methods = _load_methods(
+            DOCUMENT_SOURCE, 'Document',
+            ['_load_content_if_pending', '_set_content_unavailable',
+             'retry_load_content', 'relocate_and_load', 'set_filename',
+             '_get_text_for_save'],
+            {'GLib': types.SimpleNamespace(Source=types.SimpleNamespace(
+                remove=Mock())),
+             '_': lambda message: message})
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.original = os.path.join(self.directory.name, 'moved.tex')
+
+    def make_document(self):
+        document = _LazyDocument(self.original)
+        for name in ('_load_content_if_pending', '_set_content_unavailable',
+                     'retry_load_content', 'relocate_and_load', 'set_filename',
+                     '_get_text_for_save'):
+            setattr(document, name, types.MethodType(self.methods[name], document))
+        return document
+
+    def test_missing_file_keeps_identity_and_empty_buffer_unchanged(self):
+        document = self.make_document()
+
+        loaded = document._load_content_if_pending()
+
+        self.assertFalse(loaded)
+        self.assertEqual(document.filename, self.original)
+        self.assertTrue(document._content_unavailable)
+        self.assertFalse(document._content_pending)
+        self.assertEqual(document.text, '')
+        self.assertEqual(document.modified_calls, [])
+        self.assertEqual(document.invalidations, 0)
+        self.assertFalse(
+            document.controller.deleted_on_disk_dialog_shown_after_last_save)
+        self.assertIn(('content_availability_changed', True), document.events)
+        self.assertEqual(document.filename_changes, [],
+                         '不得调用 set_filename(None) 丢掉原路径')
+
+    def test_retry_after_file_reappears_loads_and_restores_state(self):
+        document = self.make_document()
+        document._load_content_if_pending()
+        Path(self.original).write_text('recovered\n', encoding='utf-8')
+
+        loaded = document.retry_load_content()
+
+        self.assertTrue(loaded)
+        self.assertFalse(document._content_unavailable)
+        self.assertEqual(document.text, 'recovered\n')
+        self.assertIsNone(document._session_restore_item)
+        self.assertIn(('content_availability_changed', False), document.events)
+
+    def test_retry_does_nothing_for_an_ordinary_loaded_document(self):
+        document = self.make_document()
+        document._content_pending = False
+        document._content_unavailable = False
+
+        self.assertFalse(document.retry_load_content())
+        self.assertEqual(document.loads, [])
+
+    def test_relocate_commits_new_filename_only_after_successful_read(self):
+        document = self.make_document()
+        document._load_content_if_pending()
+        relocated = os.path.join(self.directory.name, 'located.tex')
+        Path(relocated).write_text('located content\n', encoding='utf-8')
+
+        loaded = document.relocate_and_load(relocated)
+
+        self.assertTrue(loaded)
+        self.assertEqual(document.filename, os.path.realpath(relocated))
+        self.assertEqual(document.text, 'located content\n')
+        self.assertEqual(document.filename_changes, [relocated])
+        self.assertFalse(document._content_unavailable)
+
+    def test_failed_relocation_restores_original_path(self):
+        document = self.make_document()
+        document._load_content_if_pending()
+        missing = os.path.join(self.directory.name, 'still-missing.tex')
+
+        loaded = document.relocate_and_load(missing)
+
+        self.assertFalse(loaded)
+        self.assertEqual(document.filename, self.original)
+        self.assertEqual(document.filename_changes, [])
+        self.assertTrue(document._content_unavailable)
+
+    def test_save_text_is_refused_while_content_is_unavailable(self):
+        document = self.make_document()
+        document._load_content_if_pending()
+
+        self.assertIsNone(document._get_text_for_save())
+        self.assertEqual(document.loads, [],
+                         '保存守卫不能再触发一次隐式读取或写入')
 
 
 if __name__ == '__main__':

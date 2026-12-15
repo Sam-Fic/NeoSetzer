@@ -15,6 +15,7 @@
 # 按键发生在子文件里。所有外部构建器都只接收文件名、从磁盘读源码。
 
 import ast
+import inspect
 import unittest
 from pathlib import Path
 
@@ -105,10 +106,12 @@ class FakeWorkspace:
         self.active = active
         self.actions = FakeActions(dependencies)
 
-    def get_magic_root_or_active_latex_document(self):
+    def get_magic_root_or_active_latex_document(self, source=None):
+        self.latex_source = source
         return self.target
 
-    def get_root_or_active_typst_document(self):
+    def get_root_or_active_typst_document(self, source=None):
+        self.typst_source = source
         return self.typst_target
 
     def get_active_document(self):
@@ -136,7 +139,8 @@ class Holder:
 class SaveBeforeBuildTest(unittest.TestCase):
 
     def setUp(self):
-        self.on_timer = load_method(AUTO_BUILD, 'AutoBuild', 'on_timer', {})
+        self.on_timer = load_method(
+            AUTO_BUILD, 'AutoBuild', 'on_timer', {'inspect': inspect})
 
     def test_dirty_document_is_written_while_a_build_is_running(self):
         '''忙时也必须落盘，否则停手后的编辑要等重试才进 PDF。'''
@@ -209,6 +213,20 @@ class SaveBeforeBuildTest(unittest.TestCase):
         holder = Holder(workspace)
         self.on_timer(holder, trigger)
         self.assertEqual(trigger.save_calls, 1)
+
+    def test_timer_uses_trigger_project_and_cursor_after_switching_tabs(self):
+        '''切到另一工程后，旧倒计时不能拿当前活动文档去编译/同步。'''
+        trigger = FakeDocument(modified=False)
+        root = FakeDocument(modified=False)
+        current = FakeDocument(modified=False)
+        workspace = FakeWorkspace(root, [trigger, root, current], active=current)
+        holder = Holder(workspace)
+
+        self.on_timer(holder, trigger)
+
+        self.assertIs(workspace.latex_source, trigger)
+        self.assertEqual(root.build_system.build_calls, [trigger])
+        self.assertEqual(current.build_system.build_calls, [])
 
     def test_a_failed_save_stops_an_idle_round(self):
         '''空闲时保存失败（toast 已弹）不应继续构建，也不该排重试。'''

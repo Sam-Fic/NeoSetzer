@@ -19,7 +19,10 @@
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('GtkSource', '5')
-from gi.repository import Gtk, GtkSource
+from gi.repository import Gtk, GtkSource, GLib
+
+import os
+import sys
 
 from setzer.app.service_locator import ServiceLocator
 from setzer.settings.document_settings import DocumentSettings
@@ -77,6 +80,97 @@ class DocumentPresenter(object):
 
         self.settings.connect('settings_changed', self.on_settings_changed)
         self.document.connect('document_settings_changed', self.on_document_settings_changed)
+        self.document.connect(
+            'content_availability_changed', self.on_content_availability_changed)
+        self.view.unavailable_retry_button.connect(
+            'clicked', self.on_retry_content_clicked)
+        self.view.unavailable_locate_button.connect(
+            'clicked', self.on_locate_content_clicked)
+        # 构造期间懒加载尚未开始；仍按当前状态同步一次，兼容测试/恢复路径
+        # 在 presenter 建立前已标记不可用的情况。
+        self.view.set_content_unavailable(
+            getattr(document, '_content_unavailable', False) is True,
+            document.filename)
+
+    def on_content_availability_changed(self, document, unavailable):
+        self.view.set_content_unavailable(unavailable, document.filename)
+
+    def on_retry_content_clicked(self, button):
+        workspace = ServiceLocator.get_workspace()
+        if workspace is not None:
+            workspace._loading_start()
+        try:
+            loaded = self.document.retry_load_content()
+        finally:
+            if workspace is not None:
+                workspace._loading_finish()
+        if not loaded:
+            # 状态页保持可见；更新完整路径 tooltip，并给失败一个非模态反馈。
+            self.view.set_content_unavailable(True, self.document.filename)
+            from setzer.helpers import toast as toast_helpers
+            toast_helpers.show(
+                _('The file is still unavailable'),
+                timeout=5, key='document_retry_failed')
+
+    def on_locate_content_clicked(self, button):
+        '''让用户把失效会话条目指向移动后的文件；不经过 Save As，也不写空正文。'''
+        from gi.repository import Gio
+        dialog = Gtk.FileDialog()
+        dialog.set_modal(True)
+        dialog.set_title(_('Locate Document'))
+        initial_folder = None
+        if self.document.filename:
+            candidate = os.path.dirname(self.document.filename)
+            if candidate and os.path.isdir(candidate):
+                initial_folder = Gio.File.new_for_path(candidate)
+        if initial_folder is not None:
+            dialog.set_initial_folder(initial_folder)
+        dialog.open(
+            ServiceLocator.get_main_window(), None,
+            self._on_locate_content_selected)
+
+    def _on_locate_content_selected(self, dialog, result):
+        try:
+            file = dialog.open_finish(result)
+        except GLib.Error:
+            return
+        if file is None:
+            return
+        filename = file.get_path()
+        if not filename or not os.path.isfile(filename):
+            from setzer.helpers import toast as toast_helpers
+            toast_helpers.show(
+                _('The selected file could not be opened'),
+                timeout=5, key='document_locate_invalid')
+            return
+        workspace = ServiceLocator.get_workspace()
+        if workspace is not None:
+            duplicate = workspace.get_document_by_filename(filename)
+            if duplicate is not None and duplicate is not self.document:
+                workspace.set_active_document(duplicate)
+                workspace.actions.close_document(self.document)
+                return
+            workspace._loading_start()
+        try:
+            try:
+                # 先读新路径，成功后才提交身份；失败时旧路径和错误页仍保留。
+                loaded = self.document.relocate_and_load(filename)
+            except OSError as error:
+                print('NeoSetzer: could not locate document {}: {}'.format(
+                    filename, error), file=sys.stderr)
+                loaded = False
+            if loaded:
+                # 新路径对应另一份文档状态；add_document 时加载的是旧路径
+                # 状态，定位成功后需要按新哈希重新读取。
+                DocumentSettings.load_document_state(self.document)
+                if workspace is not None:
+                    workspace.update_recently_opened_document(filename)
+                    workspace.schedule_persistence()
+            else:
+                self.view.set_content_unavailable(True, self.document.filename)
+        finally:
+            if workspace is not None:
+                workspace._loading_finish()
 
     def _apply_space_drawer_settings(self):
         '''根据 show_line_endings / show_whitespace 设置 SpaceDrawer。

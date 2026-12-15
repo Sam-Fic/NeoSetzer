@@ -51,6 +51,9 @@ _METHOD_NAMES = (
     '_restore_recent_entries',
     'populate_recent_from_disk',
     '_recent_data_for_save',
+    '_root_document_filenames',
+    '_typst_root_document_filenames',
+    '_root_filenames_for_save',
     'save_to_disk',
 )
 
@@ -109,6 +112,10 @@ class TestRecentDocumentsPersistence(unittest.TestCase):
         self.workspace.active_document = None
         self.workspace.root_document = None
         self.workspace.typst_root_document = None
+        self.workspace.open_documents = []
+        self.workspace._root_documents = {}
+        self.workspace._typst_root_documents = {}
+        self.workspace.project_directories = []
         self.workspace.add_change_code = Mock()
         self.workspace.schedule_persistence = Mock()
         self.workspace._cancel_scheduled_persistence = Mock()
@@ -170,6 +177,54 @@ class TestRecentDocumentsPersistence(unittest.TestCase):
 
         self.assertEqual(list(self.workspace.recently_opened_documents), [kept])
         self.assertEqual(self.workspace.pinned_recent_documents, {kept})
+
+    def test_capacity_evicts_oldest_unpinned_entry(self):
+        pinned = self._make_document('pinned.tex')
+        self.workspace.pinned_recent_documents = {pinned}
+        self.workspace.recently_opened_documents[pinned] = {
+            'filename': pinned, 'date': -1.0}
+        for index in range(49):
+            filename = self._make_document('doc-{:02d}.tex'.format(index))
+            self.workspace.recently_opened_documents[filename] = {
+                'filename': filename, 'date': float(index)}
+        oldest = min(
+            (filename for filename in self.workspace.recently_opened_documents
+             if filename != pinned),
+            key=lambda filename: self.workspace.recently_opened_documents[filename]['date'])
+        new_filename = self._make_document('new.tex')
+
+        self.workspace.update_recently_opened_document(new_filename, date=100.0)
+
+        self.assertIn(pinned, self.workspace.recently_opened_documents)
+        self.assertNotIn(oldest, self.workspace.recently_opened_documents)
+        self.assertIn(new_filename, self.workspace.recently_opened_documents)
+
+    def test_reopening_existing_entry_at_capacity_does_not_evict_another(self):
+        files = [self._make_document('doc-{:02d}.tex'.format(index))
+                 for index in range(50)]
+        for index, filename in enumerate(files):
+            self.workspace.recently_opened_documents[filename] = {
+                'filename': filename, 'date': float(index)}
+
+        self.workspace.update_recently_opened_document(files[0], date=100.0)
+
+        self.assertEqual(set(self.workspace.recently_opened_documents), set(files))
+        self.assertEqual(
+            self.workspace.recently_opened_documents[files[0]]['date'], 100.0)
+
+    def test_restore_reads_pins_before_capacity_eviction(self):
+        documents = {}
+        pinned = self._make_document('pinned.tex')
+        documents[pinned] = {'filename': pinned, 'date': -1.0}
+        for index in range(50):
+            filename = self._make_document('doc-{:02d}.tex'.format(index))
+            documents[filename] = {'filename': filename, 'date': float(index)}
+        self._write_workspace(documents, [pinned])
+
+        self.workspace.populate_recent_from_disk()
+
+        self.assertIn(pinned, self.workspace.recently_opened_documents)
+        self.assertIn(pinned, self.workspace.pinned_recent_documents)
 
     def test_saving_before_history_is_loaded_keeps_the_disk_copy(self):
         filename = self._make_document()

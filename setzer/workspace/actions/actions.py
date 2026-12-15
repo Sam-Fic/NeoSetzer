@@ -854,17 +854,17 @@ Start writing here.
         if not directory:
             toast.show(_('This folder is not a local directory'))
             return
-
         candidates = find_main_documents(directory)
         if not candidates:
             toast.show(_('No LaTeX or Typst document was found in this folder'))
             return
         if len(candidates) == 1:
+            self.workspace.register_project_directory(directory)
             self.workspace.open_document_by_filename_with_spinner(candidates[0])
             return
-        self._choose_folder_main_document(candidates)
+        self._choose_folder_main_document(candidates, directory)
 
-    def _choose_folder_main_document(self, candidates):
+    def _choose_folder_main_document(self, candidates, directory=None):
         selector = Gtk.DropDown.new_from_strings(
             [os.path.basename(path) for path in candidates])
         selector.set_hexpand(True)
@@ -885,6 +885,8 @@ Start writing here.
                 return
             selected = selector.get_selected()
             if 0 <= selected < len(candidates):
+                if directory is not None:
+                    self.workspace.register_project_directory(directory)
                 self.workspace.open_document_by_filename_with_spinner(
                     candidates[selected])
 

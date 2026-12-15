@@ -204,6 +204,9 @@ class WorkspacePresenter(object):
         # 实际订阅由 document 通过 Observable 的 change code 'modified_changed'
         # 暴露，避免耦合具体 widget 实现。
         document.connect('modified_changed', self._on_document_modified_changed)
+        document.connect(
+            'content_availability_changed',
+            self._on_document_content_availability_changed)
         document.connect('is_root_changed', self._on_document_is_root_changed)
         # 已带固定状态的文档（如程序化 pin 后再入栈的路径）落栈即同步。
         # 会话恢复路径 pin 在 add_document 之后才恢复，由
@@ -1305,7 +1308,13 @@ class WorkspacePresenter(object):
         # document-edited-symbolic），用随应用自带的 document-dirty-symbolic。
         # indicator-tooltip 在 adw-tab.ui 里绑的是 tooltip-markup，吃 Pango
         # 标记 —— 只放固定译文，绝不能拼文件名。
-        if document.source_buffer.get_modified():
+        if getattr(document, '_content_unavailable', False) is True:
+            # 后台懒加载失败的非活动标签也需要可见标记；它没有内存正文，
+            # 因而不能用「未保存修改」圆点来表达。
+            page.set_indicator_icon(
+                Gio.ThemedIcon.new('dialog-warning-symbolic'))
+            page.set_indicator_tooltip(_('File unavailable'))
+        elif document.source_buffer.get_modified():
             page.set_indicator_icon(Gio.ThemedIcon.new('document-dirty-symbolic'))
             page.set_indicator_tooltip(_('Unsaved changes'))
         else:
@@ -1392,6 +1401,9 @@ class WorkspacePresenter(object):
     def _on_document_modified_changed(self, document, value=None):
         # 脏↔净既可能来自编辑，也可能来自"撤销回保存点"后的自动清脏
         # （Document._reconcile_save_point），一律重刷标签与 indicator。
+        self._refresh_page_label(document)
+
+    def _on_document_content_availability_changed(self, document, value=None):
         self._refresh_page_label(document)
 
     def _on_document_is_root_changed(self, document, value=None):

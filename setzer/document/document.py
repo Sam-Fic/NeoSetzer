@@ -22,7 +22,7 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import GtkSource, Gtk, GObject, Adw, GLib, Gdk
 
-import os.path, stat, time
+import os.path, stat, sys, time
 import contextlib
 import codecs
 
@@ -222,6 +222,14 @@ class Document(Observable):
         # 以便激活/关闭时取消。详见 populate_from_disk / _load_content_if_pending。
         self._content_pending = False
         self._lazy_load_idle_id = None
+        # 会话恢复后首次读取失败（文件被移动、删除或暂时不可访问）时为 True。
+        # 与运行中「已加载文件被删除」不同：此时缓冲区仍是空的，不能标脏、
+        # 不能作废保存点，更不能把空字符串写回原路径。保留 filename 作为
+        # 会话身份和「定位…」的起点，由视图显示持续错误状态。
+        self._content_unavailable = False
+        # 会话恢复的原始条目：内容未就绪期间，快照以它为基底保留光标、
+        # 滚动和折叠状态；真实正文载入后清空。
+        self._session_restore_item = None
         # 新建（尚未读盘）文档的初始编码 / 行尾取自偏好设置。读盘文档由
         # _load_file_content 用实际检测值覆盖，因此这里只影响未命名文档
         # 首次保存时的编码与换行符。编码同时作为检测失败时的回退（见
@@ -592,6 +600,7 @@ class Document(Observable):
     def set_filename(self, filename):
         # 换了文件名就没有可用的磁盘版本基线：不重置会把旧文件的签名
         # 拿去和新路径比较，Save As 本身就会误报冲突。
+        previous_filename = self.filename
         self._disk_signature = None
         if filename == None:
             self.filename = filename
@@ -601,6 +610,13 @@ class Document(Observable):
             self.invalidate_save_point()
         else:
             self.filename = os.path.realpath(filename)
+        if self.filename != previous_filename or filename is None:
+            # 新路径/未命名身份不再属于旧的失效读取。是否真的可加载由调用方
+            # （定位后的 reload、另存为成功）决定；这里只清 UI，避免旧错误
+            # 状态一直盖住新文档。若调用方随后读取失败，会重新置位。
+            clear_unavailable = getattr(self, '_set_content_unavailable', None)
+            if callable(clear_unavailable):
+                clear_unavailable(False)
         self.add_change_code('filename_change', filename)
 
     def get_filename(self):
@@ -619,9 +635,19 @@ class Document(Observable):
         root_build_system = None
         if workspace is not None:
             if getattr(self, 'is_typst_document', lambda: False)():
-                root_document = getattr(workspace, 'typst_root_document', None)
+                root_getter = getattr(
+                    workspace, 'get_typst_root_for_document', None)
+                if root_getter is not None:
+                    root_document = root_getter(self)
+                else:
+                    root_document = getattr(
+                        workspace, 'typst_root_document', None)
             else:
-                root_document = workspace.root_document
+                root_getter = getattr(workspace, 'get_root_for_document', None)
+                if root_getter is not None:
+                    root_document = root_getter(self)
+                else:
+                    root_document = workspace.root_document
             if root_document is not None:
                 root_build_system = getattr(root_document, 'build_system', None)
         build_system = getattr(self, 'build_system', None)
@@ -674,14 +700,21 @@ class Document(Observable):
 
     def populate_from_filename(self, preserve_view=False):
         if self.filename == None: return False
-        if not os.path.isfile(self.filename):
-            # 只报告「这次读盘没成功」，不动 filename / 缓冲区。调用方（外部
-            # 改动重载、搜索替换后的同步）才是决定后续动作的人：清掉路径会
-            # 让已打开文档静默变成未命名文档，后续保存、构建与关闭确认都
-            # 失去原路径依据。打开失败的新文档本来就不会加入工作区。
-            return False
+        try:
+            if not os.path.isfile(self.filename):
+                # 只报告「这次读盘没成功」，不动 filename / 缓冲区。调用方（外部
+                # 改动重载、搜索替换后的同步）才是决定后续动作的人：清掉路径会
+                # 让已打开文档静默变成未命名文档，后续保存、构建与关闭确认都
+                # 失去原路径依据。打开失败的新文档本来就不会加入工作区。
+                return False
 
-        self._load_file_content(preserve_view=preserve_view)
+            self._load_file_content(preserve_view=preserve_view)
+        except OSError as error:
+            # 存在但不可读、读取时被移走、磁盘 IO 错误等都走同一个失败出口，
+            # 不要让打开文档的回调被异常打断。
+            print('NeoSetzer: could not read {}: {}'.format(
+                self.filename, error), file=sys.stderr)
+            return False
         return True
 
     @staticmethod
@@ -909,28 +942,85 @@ class Document(Observable):
         让重载后光标/滚动跳回原位而非第 1 行。'''
         self._load_file_content(preserve_view=True)
 
-    def _load_content_if_pending(self):
+    def _load_content_if_pending(self, retry=False):
         '''懒加载入口：若文档内容尚未加载（_content_pending），同步加载。
 
         调用时机：
         - workspace.set_active_document：激活文档前同步加载（用户切换到该文档）
         - GLib.idle_add 回调：启动后空闲时后台加载非活跃文档
 
-        幂等：_content_pending 为 False 时直接返回，避免重复加载。
+        幂等：普通调用在 _content_pending 为 False 时直接返回；用户点击
+        「重试」时 retry=True 允许在失败后再次读取。
         取消挂起的 idle（若由激活触发，idle 不应再执行）。
+        返回是否成功读到内容。
         '''
-        if not self._content_pending:
-            return
+        if not self._content_pending and not (
+                retry and self._content_unavailable):
+            return False
         # 取消挂起的 idle 回调（激活时同步加载，idle 不必再跑）
         if self._lazy_load_idle_id is not None:
             GLib.Source.remove(self._lazy_load_idle_id)
             self._lazy_load_idle_id = None
         self._content_pending = False
         if self.filename is not None and os.path.isfile(self.filename):
-            self._load_file_content()
-        else:
-            # 文件在会话恢复后已被删除：清空文件名，显示空文档
-            self.set_filename(None)
+            try:
+                self._load_file_content()
+            except OSError as error:
+                # isfile 成功不代表随后一定可读：文件可能在两次 stat 之间
+                # 被移走，或挂载点/权限暂时异常。与不存在走同一持续状态。
+                print('NeoSetzer: could not lazily read {}: {}'.format(
+                    self.filename, error), file=sys.stderr)
+                self._set_content_unavailable(True)
+                return False
+            self._set_content_unavailable(False)
+            # 真实正文已载入，后续快照可以从 buffer / 折叠状态采集；不再
+            # 使用原始会话条目作为覆盖空状态的基底。
+            self._session_restore_item = None
+            return True
+        # 文件在会话恢复后已被移动、删除、替换成目录或暂时不可达。绝不能
+        # set_filename(None) 或把空缓冲区当成新内容：原路径是恢复会话、
+        # 另存和重新定位的唯一依据。
+        self._set_content_unavailable(True)
+        return False
+
+    def _set_content_unavailable(self, unavailable, force_notify=False):
+        '''切换「首次内容读取失败」状态并通知所属视图。
+
+        force_notify 用于定位失败后恢复旧路径：布尔状态没有变化，但视图
+        需要重新读取 filename，把尝试过的新路径换回原路径。
+        '''
+        unavailable = bool(unavailable)
+        changed = unavailable != self._content_unavailable
+        self._content_unavailable = unavailable
+        # 磁盘轮询由 DocumentController.save_date_loop 提前处理该状态；
+        # 这里不能标脏或作废保存点，因为缓冲区里还没有任何文件正文。
+        if changed or force_notify:
+            self.add_change_code('content_availability_changed', unavailable)
+
+    def retry_load_content(self):
+        '''用户在失效状态页点击「重试」：重新读取原路径。'''
+        return self._load_content_if_pending(retry=True)
+
+    def relocate_and_load(self, filename):
+        '''把尚未载入的失效文档指向新路径并立即读取。
+
+        只有新内容读成功后才通过 set_filename 提交身份；失败则恢复旧路径
+        与不可用状态。调用方负责查重和 UI loading 反馈。
+        '''
+        previous_filename = self.filename
+        self.filename = os.path.realpath(filename)
+        self._content_pending = True
+        if self._load_content_if_pending():
+            self.set_filename(filename)
+            # set_filename 按 Save As 语义清空旧路径签名；这里读取已经成功，
+            # 重新登记新路径的磁盘基线，供后续外部修改/删除检测使用。
+            capture_signature = getattr(self, 'capture_disk_signature', None)
+            if callable(capture_signature):
+                capture_signature()
+            return True
+        self.filename = previous_filename
+        self._set_content_unavailable(True, force_notify=True)
+        return False
 
     def schedule_lazy_load(self):
         '''调度 idle 加载文档内容（会话恢复时对非活跃文档调用）。
@@ -999,6 +1089,12 @@ class Document(Observable):
         # AutoSave 等批量保存路径。
         if self._content_pending:
             self._load_content_if_pending()
+        # 首次读取失败时缓冲区是空占位，不是文件内容。所有保存路径（含
+        # Save All / 自动构建 / AI 写入）都必须在这里停止，防止空字符串
+        # 覆盖稍后重新挂载的原文件或被当成有效正文另存。恢复副本写入正文
+        # 时会显式清除该标志。
+        if getattr(self, '_content_unavailable', False) is True:
+            return None
 
         text = self.get_all_text()
         if text is None:
@@ -1014,6 +1110,10 @@ class Document(Observable):
 
     def can_encode_with_current_encoding(self):
         '''保存前检查正文能否由原编码完整表示（含未知编码器）。'''
+        if getattr(self, '_content_unavailable', False) is True:
+            # 没有载入正文，就无从判断编码；返回 True 让保存流程走到统一的
+            # 「内容尚未载入」失败出口，而不是误弹 UTF-8 转换对话框。
+            return True
         text = self._get_text_for_save()
         if text is None:
             return False
@@ -1033,13 +1133,23 @@ class Document(Observable):
         return text is not None and '\ufffd' in text
 
     def save_to_disk(self, show_toast=True, allow_overwrite_external=False,
-                     allow_decode_loss=False):
+                     allow_decode_loss=False, target_filename=None):
+        '''把缓冲区写入磁盘；target_filename 仅供「另存为」指定新路径。
+
+        指定不同的目标路径时，文档当前的 filename 保持不变，直到目标文件
+        真正写成功才由 set_filename 提交。这样权限不足、路径无效或磁盘满时，
+        标题栏、后续 Ctrl+S、构建目标与会话状态仍指向保存着旧内容的旧文件。
+        '''
         # 函数级导入：本方法被 tests/python/test_line_ending.py 用 AST 提取后
         # 在 {'os': os} 的最小命名空间里执行，模块级名字那里看不到。
         from setzer.helpers.persistence import (
             atomic_write_user_file, file_matches_bytes)
 
-        if self.filename == None: return False
+        if target_filename is not None:
+            filename = os.path.realpath(target_filename)
+        else:
+            filename = self.filename
+        if filename == None: return False
 
         has_decode_errors = getattr(
             self, 'has_unconfirmed_decode_errors', None)
@@ -1058,7 +1168,8 @@ class Document(Observable):
         # 安全失败，保留缓冲区内容与磁盘上的外部版本。
         # getattr 兼容 AST 抽取测试里的最小 Fake（那里没有磁盘基线）。
         check_disk_change = getattr(self, 'has_external_disk_change', None)
-        if (not allow_overwrite_external and callable(check_disk_change)
+        if (target_filename is None and not allow_overwrite_external
+                and callable(check_disk_change)
                 and check_disk_change()):
             if show_toast:
                 from setzer.helpers import toast as toast_helpers
@@ -1068,10 +1179,17 @@ class Document(Observable):
             return False
 
         text = self._get_text_for_save()
-        if text == None: return False
+        if text == None:
+            if show_toast and getattr(self, '_content_unavailable', False) is True:
+                from setzer.helpers import toast as toast_helpers
+                toast_helpers.show(
+                    _('Not saved: the document could not be loaded. '
+                      'Use Locate… or Retry before saving.'),
+                    timeout=5, key='save_content_unavailable')
+            return False
 
         try:
-            dirname = os.path.dirname(self.filename)
+            dirname = os.path.dirname(filename)
             # exist_ok=True 一次调用替代 exists + makedirs：dirname 几乎总是存在，
             # 原实现每次保存都做一次多余 stat；exist_ok 时已存在不报错，省一次系统调用。
             if dirname:
@@ -1095,12 +1213,18 @@ class Document(Observable):
                 return False
             # 内容未变则根本不碰磁盘：原子替换每次都会换新 inode 并刷新 mtime，
             # 一次没改过东西的 Ctrl+S 也会把 latexmk -pvc 之类的外部轮询点着。
-            if not file_matches_bytes(self.filename, encoded):
-                atomic_write_user_file(self.filename, encoded)
+            if not file_matches_bytes(filename, encoded):
+                atomic_write_user_file(filename, encoded)
         except OSError as e:
             if show_toast:
                 self._show_save_error_toast(str(e))
             return False
+
+        # 目标文件已经完整写成功，此刻才提交「另存为」的新身份。写盘失败
+        # （包括 makedirs、编码、权限与磁盘满）会在上面直接返回，原 filename
+        # 和磁盘基线都不受影响。
+        if filename != self.filename:
+            self.set_filename(filename)
 
         # 磁盘上的换行符构成已经等于刚写出去的内容：刷新计数，否则文档属性
         # 里的「Mixed on disk」会在文件被统一之后继续报载入时的旧状态。

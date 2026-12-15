@@ -93,9 +93,15 @@ class DocumentSwitcher(Observable):
         if not filename:
             return
         base_dir = None
-        root_doc = self.workspace.root_document
+        document = self.workspace.get_document_by_filename(filename)
+        root_getter = getattr(self.workspace, 'get_root_for_document', None)
+        root_doc = root_getter(document) if callable(root_getter) and document else None
+        if root_doc is None:
+            root_doc = self.workspace.root_document
         if root_doc is not None and root_doc.get_filename() is not None:
             base_dir = root_doc.get_dirname()
+        elif document is not None and document.get_filename() is not None:
+            base_dir = document.get_dirname()
         else:
             active = self.workspace.get_active_document()
             if active is not None and active.get_filename() is not None:
@@ -402,7 +408,11 @@ class DocumentSwitcher(Observable):
         self._rebuild_rows()
 
     def unset_root_document(self, action, parameter=None):
-        self.workspace.unset_root_document()
+        root_document = self.workspace.root_document
+        if root_document is not None and root_document.is_typst_document():
+            self.workspace.unset_typst_root_document(root_document)
+        else:
+            self.workspace.unset_root_document(root_document)
         self.activate_normal_mode()
 
     def activate_normal_mode(self, button=None):

@@ -209,6 +209,12 @@ class AutosaveRecoveryDialog(object):
         # 必须经 set_buffer_content：直写 set_text 会触发 undo group，
         # 随后清空撤销栈可能让延迟的 end_user_action 访问空队列。
         document.set_buffer_content(text)
+        # 若这是首次读盘失败的会话标签，恢复正文已经取代空占位；解除保存
+        # 与编码检查的「内容不可用」封锁，并把编辑器从错误页切回来。
+        if getattr(document, '_content_unavailable', False) is True:
+            set_available = getattr(document, '_set_content_unavailable', None)
+            if callable(set_available):
+                set_available(False)
         document.source_buffer.set_modified(True)
         # 恢复副本尚未落盘，且它正是「与磁盘不同」的那份内容：不能用它当保存点，
         # 否则用户撤销回恢复文本就会清掉 `*`，关掉标签把这份唯一副本丢掉。
@@ -265,7 +271,13 @@ class AutosaveRecoveryDialog(object):
                                 pass
                             matching_document._lazy_load_idle_id = None
 
+                    content_unavailable = getattr(
+                        matching_document, '_content_unavailable', False) is True
                     current_text = self._buffer_text(matching_document)
+                    # 读取失败的空占位不能与任何恢复副本判为相同，否则会
+                    # 把唯一可能保留下来的正文当作“已在编辑器中”丢弃。
+                    if content_unavailable:
+                        current_text = None
                     if (current_text is not None
                             and self._normalize_newlines(current_text)
                             == self._normalize_newlines(text)):
@@ -280,9 +292,15 @@ class AutosaveRecoveryDialog(object):
                             self.autosave.discard_recovery_path(
                                 matching_document, temp_path)
                         continue
-                    # 正文不同：绝不覆盖会话/磁盘版本，按原功能语义新建
-                    # 未命名恢复副本，由用户自行比较和另存。
-                    document = self._create_recovery_document(info)
+                    if content_unavailable:
+                        # 该标签没有任何已载入正文，不存在可被覆盖的会话/
+                        # 磁盘版本；直接把恢复内容放回原标签，保留原路径与
+                        # 标签位置，并按未保存恢复内容保护它。
+                        document = matching_document
+                    else:
+                        # 正文不同：绝不覆盖会话/磁盘版本，按原功能语义新建
+                        # 未命名恢复副本，由用户自行比较和另存。
+                        document = self._create_recovery_document(info)
                 else:
                     document = self._create_recovery_document(info)
 

@@ -7,6 +7,7 @@
 '''Workspace 批注稳定编号与跨文档刷新信号测试。'''
 
 import ast
+import os
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
@@ -22,7 +23,16 @@ METHODS = {
     '_schedule_ai_annotation_refresh', '_emit_ai_annotation_refresh',
     '_on_document_content_changed', '_on_document_saved',
     'update_preview_visibility', 'set_one_document_root', 'unset_root_document',
-    'get_annotation_entries',
+    '_unset_root_document_of_type', '_remember_root_document',
+    '_sync_root_documents_for_active', '_find_root_for_document',
+    '_root_match_score', '_canonical_filename',
+    '_explicit_project_directory', '_project_configuration_folder',
+    '_root_scope_key',
+    '_magic_root_filename_for_document', '_explicit_root_for_document',
+    '_apply_active_root_states', '_set_root_state_if_changed',
+    '_restore_root_document_state', 'get_root_for_document',
+    'get_typst_root_for_document', 'get_root_or_active_latex_document',
+    'get_root_or_active_typst_document', 'get_annotation_entries',
 }
 
 
@@ -136,6 +146,11 @@ class WorkspaceHarness:
                    if isinstance(node, ast.ClassDef) and node.name == 'Workspace')
         namespace = {
             'GLib': FakeGLib(),
+            'os': os,
+            'ProjectBuildConfiguration': SimpleNamespace(discover=lambda filename: None),
+            'MAX_MAGIC_COMMENT_LINES': 50,
+            'parse_magic_comments': lambda text: SimpleNamespace(root=None),
+            'resolve_root_filename': lambda filename, root: None,
             'ServiceLocator': SimpleNamespace(get_increment=Mock(return_value=1)),
             'DocumentSettings': SimpleNamespace(load_document_state=Mock()),
             'LaTeXDB': SimpleNamespace(schedule_parse_included_files=Mock()),
@@ -160,6 +175,11 @@ class WorkspaceHarness:
         self.workspace.schedule_persistence = Mock()
         self.workspace.update_recently_opened_document = Mock()
         self.workspace.root_document = None
+        self.workspace.typst_root_document = None
+        self.workspace._root_documents = {}
+        self.workspace._typst_root_documents = {}
+        self.workspace.project_directories = []
+        self.workspace.open_typst_documents = []
         self.workspace.active_document = self.document
         self.workspace.open_latex_documents = []
         self.workspace.get_preview_target_document = lambda: (

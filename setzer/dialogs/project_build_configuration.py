@@ -486,6 +486,9 @@ class ProjectBuildConfigurationDialog():
         # 先把当前 UI 值写入选中 profile。
         self._commit_selected_profile()
         self.configuration.save_profiles(self.profiles, self.active_name)
+        workspace = ServiceLocator.get_workspace()
+        if workspace is not None:
+            workspace.invalidate_project_root_cache()
         # 通知构建系统：生效 profile 可能已变更，刷新 tooltip 等。
         self.document.build_system.add_change_code('project_profile_changed')
         self.view.close()

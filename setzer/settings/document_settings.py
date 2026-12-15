@@ -81,7 +81,7 @@ class DocumentSettings():
         # 非 LaTeX 文档只加载书签状态
         if not document.is_latex_document():
             document_data = load_json(json_path)
-            if document_data is None:
+            if not isinstance(document_data, dict):
                 return
             DocumentSettings.update_general_state(document, document_data)
             return
@@ -108,7 +108,7 @@ class DocumentSettings():
             migrate_pickle_to_json(json_path, legacy_pickle)
 
         document_data = load_json(json_path)
-        if document_data is None:
+        if not isinstance(document_data, dict):
             return
         DocumentSettings.update_document(document, document_data)
 
@@ -116,11 +116,14 @@ class DocumentSettings():
         """Restore general (non-LaTeX-specific) document state."""
         # restore bookmarks (general editor feature for all document types)
         bookmark_lines = document_data.get('bookmarks', [])
-        if bookmark_lines:
+        if isinstance(bookmark_lines, list) and bookmark_lines:
             document.bookmarks.load_bookmarks_from_data(bookmark_lines)
         DocumentSettings._restore_ai_annotations(document, document_data)
         # restore recent symbols
-        document.recent_symbols = list(document_data.get('recent_symbols', []))
+        recent_symbols = document_data.get('recent_symbols', [])
+        document.recent_symbols = (list(recent_symbols)
+                                   if isinstance(recent_symbols, (list, tuple))
+                                   else [])
         # Typst 的 Web 预览没有 Poppler/滚动偏移，页码由页面自己维护：
         # 在这里把上次页码交给预览对象（工具链未挂接时先寄存到 document）。
         if document.is_typst_document():
@@ -131,14 +134,15 @@ class DocumentSettings():
         annotations = getattr(document, 'ai_annotations', None)
         loader = getattr(annotations, 'load_from_data', None)
         if callable(loader):
-            loader(document_data.get('ai_annotations', []))
+            annotations_data = document_data.get('ai_annotations', [])
+            loader(annotations_data if isinstance(annotations_data, list) else [])
 
     @staticmethod
     def _restore_typst_preview_page(document, document_data):
         page = document_data.get('preview_page')
         try:
             page = int(page)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return
         if page < 0:
             return
@@ -179,11 +183,13 @@ class DocumentSettings():
     def _is_save_date_stale(document, document_data):
         '''save_date 守卫：文件自状态保存后被改动则返回 True（跳过位置相关
         状态：折叠区域、预览滚动位置等）。save_date 为 None 时不判过期。'''
-        if document_data.get('save_date') is None:
+        save_date = document_data.get('save_date')
+        if (not isinstance(save_date, (int, float))
+                or isinstance(save_date, bool)):
             return False
         try:
-            return document_data['save_date'] <= os.stat(document.filename).st_mtime - 0.001
-        except OSError:
+            return save_date <= os.stat(document.filename).st_mtime - 0.001
+        except (OSError, TypeError):
             return False
 
     @staticmethod
@@ -249,7 +255,7 @@ class DocumentSettings():
 
         没有工具链就寄存到文档上，等 latex_toolchain_ready 再装。
         """
-        if accepted is None:
+        if not isinstance(accepted, (list, tuple, set, frozenset)):
             return
         build_system = getattr(document, 'build_system', None)
         diff_review = getattr(build_system, 'diff_review', None)
@@ -314,7 +320,9 @@ class DocumentSettings():
             return
         if not DocumentSettings._has_latex_toolchain(document):
             return
-        document.build_system.latex_interpreter = document_data.get('latex_interpreter')
+        interpreter = document_data.get('latex_interpreter')
+        if isinstance(interpreter, str):
+            document.build_system.latex_interpreter = interpreter
 
     def _restore_build_log_state(document, document_data):
         '''恢复持久化的编译日志 / SyncTeX 状态到 document.build_system。
@@ -323,6 +331,8 @@ class DocumentSettings():
         依赖行号不漂移；文件已改动则跳过，等下次编译重建。
         '''
         build_log_mtime = document_data.get('build_log_mtime')
+        if not isinstance(build_log_mtime, (int, float)) or isinstance(build_log_mtime, bool):
+            build_log_mtime = None
         try:
             tex_mtime = os.stat(document.filename).st_mtime
         except OSError:
@@ -330,12 +340,42 @@ class DocumentSettings():
         if (build_log_mtime is not None and tex_mtime is not None
                 and abs(build_log_mtime - tex_mtime) <= 0.001):
             if document.is_latex_document():
-                document.build_system.build_log_data = document_data['build_log_data']
-                document.build_system.document_has_been_built = document_data['has_been_built']
-                document.build_system.build_time = document_data['build_time']
-                document.build_system.has_synctex_file = document_data['has_synctex_file']
+                build_log_data = DocumentSettings._sanitize_build_log_data(
+                    document_data.get('build_log_data'))
+                document.build_system.build_log_data = build_log_data
+                document.build_system.document_has_been_built = bool(
+                    document_data.get('has_been_built', False))
+                document.build_system.build_time = document_data.get('build_time')
+                document.build_system.has_synctex_file = bool(
+                    document_data.get('has_synctex_file', False))
                 document.build_system.build_log_mtime = build_log_mtime
                 document.build_system.update_can_sync()
+
+    @staticmethod
+    def _sanitize_build_log_data(value):
+        empty = {
+            'items': [], 'error_count': 0,
+            'warning_count': 0, 'badbox_count': 0}
+        if not isinstance(value, dict) or not isinstance(value.get('items'), list):
+            return empty
+        valid_types = {'Error', 'Warning', 'Badbox'}
+        items = []
+        for item in value['items']:
+            if (not isinstance(item, (list, tuple)) or len(item) != 5
+                    or item[0] not in valid_types
+                    or not isinstance(item[1], str)
+                    or not isinstance(item[2], (str, type(None)))
+                    or not isinstance(item[3], (int, type(None)))
+                    or isinstance(item[3], bool)
+                    or not isinstance(item[4], str)):
+                continue
+            items.append(tuple(item))
+        return {
+            'items': items,
+            'error_count': sum(item[0] == 'Error' for item in items),
+            'warning_count': sum(item[0] == 'Warning' for item in items),
+            'badbox_count': sum(item[0] == 'Badbox' for item in items),
+        }
 
     @staticmethod
     def _latex_preview_page(preview):
@@ -354,14 +394,24 @@ class DocumentSettings():
 
     def _restore_preview_state(document, document_data):
         '''恢复持久化的 PDF 预览状态（文件、缩放模式、滚动位置）。'''
-        pdf_filename = document_data['pdf_filename']
-        pdf_date = document_data['pdf_date']
-        xoffset = document_data['xoffset']
-        yoffset = document_data['yoffset']
-        zoom_level = document_data['zoom_level']
+        pdf_filename = document_data.get('pdf_filename')
+        if not isinstance(pdf_filename, str):
+            pdf_filename = None
+        pdf_date = document_data.get('pdf_date')
+        if not isinstance(pdf_date, (int, float)) or isinstance(pdf_date, bool):
+            pdf_date = None
+        xoffset = document_data.get('xoffset', 0.0)
+        yoffset = document_data.get('yoffset', 0.0)
+        zoom_level = document_data.get('zoom_level')
+        if not isinstance(zoom_level, (int, float)) or isinstance(zoom_level, bool):
+            zoom_level = None
+        if not isinstance(xoffset, (int, float)):
+            xoffset = 0.0
+        if not isinstance(yoffset, (int, float)):
+            yoffset = 0.0
         try:
             preview_page = int(document_data.get('preview_page'))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             preview_page = None
         if preview_page is not None and preview_page < 1:
             preview_page = None
@@ -380,7 +430,7 @@ class DocumentSettings():
         # stat。改用单次 os.stat：FileNotFoundError 即文件不存在；st_mtime 兼用。
         try:
             pdf_st = os.stat(pdf_filename)
-        except FileNotFoundError:
+        except (OSError, ValueError):
             if preview_page is not None:
                 manager._restore_page_pending = preview_page
             return
@@ -408,11 +458,12 @@ class DocumentSettings():
         valid_modes = ('fit_to_width', 'fit_to_text_width', 'fit_to_height', 'manual')
         if zoom_mode in valid_modes:
             manager.zoom_mode = zoom_mode
-            if zoom_mode == 'manual':
+            if zoom_mode == 'manual' and zoom_level is not None:
                 manager.set_zoom_level(zoom_level)
         else:
             manager.zoom_mode = 'manual'
-            manager.set_zoom_level(zoom_level)
+            if zoom_level is not None:
+                manager.set_zoom_level(zoom_level)
 
         # 仅当磁盘上的 PDF 与状态保存时是同一个文件（mtime 在 1 秒容差内匹配）
         # 才恢复精确滚动位置。PDF 重建后页数/尺寸可能变化，旧 (xoffset, yoffset)
@@ -442,6 +493,12 @@ class DocumentSettings():
                     manager._restore_page_pending = preview_page
                 manager.on_layout_changed()
 
+    @staticmethod
+    def _restore_folded_regions(document, document_data):
+        folded_regions = document_data.get('folded_regions', [])
+        if isinstance(folded_regions, list):
+            document.code_folding.set_initial_folded_regions(folded_regions)
+
     def apply_pending_latex_state(document, document_data):
         '''应用延迟的 LaTeX 状态（build log / 折叠 / PDF 预览）。
 
@@ -455,15 +512,15 @@ class DocumentSettings():
         DocumentSettings._restore_build_log_state(document, document_data)
         if DocumentSettings._is_save_date_stale(document, document_data):
             return
-        document.code_folding.set_initial_folded_regions(document_data['folded_regions'])
+        DocumentSettings._restore_folded_regions(document, document_data)
         DocumentSettings._restore_preview_state(document, document_data)
 
     def update_document(document, document_data):
         # 加载 per-document 偏好覆盖（统一容器）。
         # 缺失时默认空 dict，不影响已有行为。
-        document._per_document_overrides = dict(
-            document_data.get('per_document_overrides', {})
-        )
+        overrides = document_data.get('per_document_overrides', {})
+        document._per_document_overrides = (
+            dict(overrides) if isinstance(overrides, dict) else {})
         DocumentSettings.restore_interpreter_override(document, document_data)
 
         # Diff 基线：恢复"上一轮比到哪儿"。失效的一律丢弃，宁可回到空状态
@@ -472,17 +529,27 @@ class DocumentSettings():
 
         # 最近符号按文档区分：优先取状态文件中的 recent_symbols，缺失则保持默认空列表。
         # 放在最前，确保即便后续因 save_date 或 PDF 缺失等提前 return，最近符号仍被恢复。
-        document.recent_symbols = list(document_data.get('recent_symbols', []))
+        recent_symbols = document_data.get('recent_symbols', [])
+        document.recent_symbols = (list(recent_symbols)
+                                   if isinstance(recent_symbols, (list, tuple))
+                                   else [])
 
         # restore bookmarks (general editor feature for all document types)
         bookmark_lines = document_data.get('bookmarks', [])
-        if bookmark_lines:
+        if isinstance(bookmark_lines, list) and bookmark_lines:
             document.bookmarks.load_bookmarks_from_data(bookmark_lines)
         DocumentSettings._restore_ai_annotations(document, document_data)
 
         # 恢复文档结构折叠状态：list → set。放在 save_date 检查之前，
         # 确保即便后续因文件修改等提前 return，折叠状态也已恢复。
-        document.collapsed_sections = set(document_data.get('structure_collapsed', []))
+        collapsed_sections = document_data.get('structure_collapsed', [])
+        try:
+            document.collapsed_sections = (
+                set(collapsed_sections)
+                if isinstance(collapsed_sections, (list, tuple, set, frozenset))
+                else set())
+        except TypeError:
+            document.collapsed_sections = set()
 
         # LaTeX 文档且工具链未挂接（会话恢复的非活跃轻量文档）：build log /
         # 预览状态的恢复目标（document.build_system / document.preview）尚不
@@ -494,7 +561,7 @@ class DocumentSettings():
         if document.is_latex_document() and not DocumentSettings._has_latex_toolchain(document):
             document._pending_document_data = document_data
             if not DocumentSettings._is_save_date_stale(document, document_data):
-                document.code_folding.set_initial_folded_regions(document_data['folded_regions'])
+                DocumentSettings._restore_folded_regions(document, document_data)
             return
 
         # —— 编译日志诊断：独立于 save_date 守卫，按「编译时刻的 .tex mtime」
@@ -506,12 +573,18 @@ class DocumentSettings():
         if DocumentSettings._is_save_date_stale(document, document_data):
             return
 
-        document.code_folding.set_initial_folded_regions(document_data['folded_regions'])
+        DocumentSettings._restore_folded_regions(document, document_data)
 
         DocumentSettings._restore_preview_state(document, document_data)
 
     def save_document_state(document):
         if document.filename == None: return
+        if (getattr(document, '_content_pending', False) is True
+                or getattr(document, '_content_unavailable', False) is True):
+            # 正文尚未载入或首次读取失败时，没有真实内容与解析结果。不要用
+            # 空折叠区域、空诊断或 save_date=None 覆盖该文件上次的状态；
+            # 内容就绪后这些标志清除，后续关闭/构建会正常保存。
+            return
 
         document_data = dict()
         # 保存书签 (所有文档类型)

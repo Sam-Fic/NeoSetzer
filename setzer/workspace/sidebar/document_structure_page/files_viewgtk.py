@@ -224,7 +224,7 @@ class FilesSectionView(sidebar_list_view.SidebarListView):
         self._set_as_root(None, self._ctx_filename())
 
     def _on_file_ctx_unset_root(self, action, parameter):
-        self._unset_root()
+        self._unset_root(self._ctx_document())
 
     def _on_file_ctx_close(self, action, parameter):
         self._close_document(self._ctx_document())
@@ -277,7 +277,9 @@ class FilesSectionView(sidebar_list_view.SidebarListView):
         filename = self._ctx_filename()
         document = self._ctx_document()
         workspace = self.model.data_provider.workspace
-        is_root = document is not None and document == workspace.get_root_document()
+        is_root = bool(document is not None and (
+            document.get_is_root()
+            or document == workspace.get_root_for_document(document)))
 
         def set_enabled(name, enabled):
             action = main_window.lookup_action(name)
@@ -372,13 +374,14 @@ class FilesSectionView(sidebar_list_view.SidebarListView):
         if document is not None and document.is_buildable_document():
             workspace.set_one_document_root(document)
 
-    def _unset_root(self):
+    def _unset_root(self, document=None):
         workspace = self.model.data_provider.workspace
-        document = self.model.data_provider.document
+        if document is None:
+            document = self.model.data_provider.document
         if document is not None and document.is_typst_document():
-            workspace.unset_typst_root_document()
+            workspace.unset_typst_root_document(document)
         else:
-            workspace.unset_root_document()
+            workspace.unset_root_document(document)
 
     def _close_document(self, document):
         if document is None:

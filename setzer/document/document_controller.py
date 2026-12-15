@@ -1272,6 +1272,11 @@ class DocumentController(object):
 
     def save_date_loop(self):
         if self.document.filename == None: return True
+        if getattr(self.document, '_content_unavailable', False) is True:
+            # 首次懒加载就失败的文档还没有内存正文。持续错误页已经是唯一
+            # 反馈；不能走下面的「运行中删除」分支把空缓冲区标脏、作废
+            # 保存点。文件恢复后由用户点击重试或重新定位。
+            return self.continue_save_date_loop
         if self.deleted_on_disk_dialog_shown_after_last_save: return True
         if self.changed_on_disk_dialog_shown_after_last_change:
             return True

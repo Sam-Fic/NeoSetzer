@@ -15,6 +15,8 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>
 
+import inspect
+
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
@@ -220,9 +222,14 @@ class AutoBuild(object):
             return False
 
         if getattr(document, 'is_typst_document', lambda: False)():
-            target = self.workspace.get_root_or_active_typst_document()
+            resolver = self.workspace.get_root_or_active_typst_document
         else:
-            target = self.workspace.get_magic_root_or_active_latex_document()
+            resolver = self.workspace.get_magic_root_or_active_latex_document
+        try:
+            accepts_source = len(inspect.signature(resolver).parameters) >= 1
+        except (TypeError, ValueError):
+            accepts_source = False
+        target = resolver(document) if accepts_source else resolver()
         if target == None:
             return False
 
@@ -238,9 +245,9 @@ class AutoBuild(object):
         phitex_live = (bool(target.build_system.is_phitex_live_build())
                        if build_busy else False)
 
-        active_document = self.workspace.get_active_document()
-        if active_document == None:
-            active_document = document
+        # 正向同步必须取触发编辑的光标位置。倒计时期间切到另一工程时，
+        # 不能把当前标签的光标发给本工程 Root 的 SyncTeX。
+        active_document = document
 
         # 空闲时一律先落盘再开编：所有外部构建器（pdflatex/xelatex/lualatex、
         # latexmk、tectonic、typst）的命令行都只接收文件名，编译内容来自磁盘。

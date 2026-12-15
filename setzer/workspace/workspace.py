@@ -42,6 +42,7 @@ import setzer.typst.lsp.client as typst_lsp_client
 import setzer.typst.lsp.ui as typst_lsp_ui
 import setzer.typst.preview.web_preview as typst_web_preview
 from setzer.helpers import gtk_containers
+from setzer.helpers import path as path_helpers
 from setzer.helpers.observable import Observable
 from setzer.helpers.persistence import (
     atomic_write_text, load_json, save_json, migrate_pickle_to_json,
@@ -94,6 +95,14 @@ class Workspace(Observable):
         self.open_latex_documents = list()
         self.open_typst_documents = list()
         self.root_document = None
+        # 每个工程各自记住显式 Root。root_document / typst_root_document 始终
+        # 是当前活动文档所属工程的 Root，旧代码读取这两个字段时不会跨工程。
+        self._root_documents = dict()
+        self._typst_root_documents = dict()
+        # 用户通过 Open a Folder 显式打开的目录是更强的工程边界；仅靠
+        # main.tex 所在目录无法覆盖主文档位于 src/、章节位于 chapters/ 的布局。
+        self.project_directories = list()
+        self._project_folder_cache = dict()
         # Typst 的显式主文档与 LaTeX root 分开保存：两种项目可以同时打开，
         # 共用一个 root_document 会互相覆盖。
         self.typst_root_document = None
@@ -409,8 +418,8 @@ class Workspace(Observable):
             # synctex 指哪打哪：显式 root / magic root / 无 root 一视同仁。
             # 曾经用 (not root_is_set or is_root) 拦一道，结果「在子文件里
             # 点击属于 main 的正文」时整条跳转被静默丢弃。
-            # 先按 realpath 扫已打开文档：normpath 查重（get_document_by_filename）
-            # 会漏掉 symlink/大小写变体，直接 open 会开出重复标签页。
+            # 反向同步先按 realpath 扫已打开文档，避免符号链接或大小写
+            # 变体直接走到 open_document_by_filename 再开一个重复标签页。
             target_document = None
             for candidate in self.open_documents:
                 candidate_filename = candidate.get_filename()
@@ -451,6 +460,10 @@ class Workspace(Observable):
             self.open_typst_documents.append(document)
         self._watch_document_state(document)
         DocumentSettings.load_document_state(document)
+        # 新标签加入已设置 Root 的工程时，立即恢复该工程的 Root 标记。
+        apply_root_states = getattr(self, '_apply_active_root_states', None)
+        if callable(apply_root_states):
+            apply_root_states()
         self.add_change_code('new_document', document)
         self.add_change_code('ai_annotations_changed', document)
         # 新打开的 LaTeX 文档若已有根文档日志（如会话恢复后），立即同步其
@@ -478,10 +491,9 @@ class Workspace(Observable):
         if filename is not None:
             self.update_recently_opened_document(filename)
         self._unwatch_document_state(document)
-        if document == self.root_document:
-            self.unset_root_document()
-        if document == getattr(self, 'typst_root_document', None):
-            self.unset_typst_root_document()
+        if document.is_latex_document() or getattr(
+                document, 'is_typst_document', lambda: False)():
+            self._remove_root_document(document)
         DocumentSettings.save_document_state(document)
 
         # 关闭后不再进行文档磁盘状态轮询。
@@ -720,13 +732,14 @@ class Workspace(Observable):
 
     def get_document_by_filename(self, filename):
         if filename == None: return None
-        # normpath 涉及字符串复制与分隔符规整，提到循环外只算一次。
-        # 原实现每次比较都重算 filename 与 document.filename 的 normpath，
-        # N 个已打开文档时单次查找要做 2N+1 次 normpath。
-        target = os.path.normpath(filename)
+        # Document.set_filename 保存的是 realpath。查重也必须解析符号链接，
+        # 否则同一文件以真实路径和链接路径交替打开时会产生两个缓冲区。
+        # normcase 同时覆盖 Windows 大小写盘符差异。
+        target = os.path.normcase(os.path.realpath(filename))
         for document in self.open_documents:
             doc_filename = document.get_filename()
-            if doc_filename != None and os.path.normpath(doc_filename) == target:
+            if (doc_filename != None
+                    and os.path.normcase(os.path.realpath(doc_filename)) == target):
                 return document
         return None
 
@@ -767,7 +780,15 @@ class Workspace(Observable):
             self.active_document = document
         else:
             self.active_document = document
+        root_changed = self._sync_root_documents_for_active()
         self.update_preview_visibility()
+        if root_changed:
+            # root_document 已随活动工程切换；通知依赖 Root 的菜单、侧栏和
+            # 预览重新读取，避免它们继续显示上一个工程的主文档。
+            self.add_change_code(
+                'root_state_change',
+                'one_document' if self.root_document is not None else 'no_root_document')
+            self.set_build_log()
 
         if self.active_document != None:
             self.active_document.set_last_activated(time.time())
@@ -837,12 +858,18 @@ class Workspace(Observable):
                 pass
         else:
             if date == None: date = time.time()
-            # 容量上限触发时只删一个最旧条目；用 min O(n) 替代 sorted O(n log n)。
-            # evict 发生在 insert 前（>= max），避免「重新打开已存在文件时被
-            # evict 的是刚插入的旧日期条目」这一边界行为。
-            if len(target_dict) >= max_capacity:
-                oldest = min(target_dict.values(), key=lambda val: val['date'])
-                del(target_dict[oldest['filename']])
+            # 重新打开已有条目只更新日期，不占用新的容量名额。否则满员时
+            # 可能先删掉另一条历史，再插入本已存在的文件名。
+            if filename not in target_dict and len(target_dict) >= max_capacity:
+                # 置顶条目不受容量淘汰；全部置顶时保留它们，允许临时多出
+                # 一条未置顶记录，下次新增时再淘汰最旧的未置顶条目。
+                evictable = [
+                    item for item in target_dict.values()
+                    if item['filename'] not in self.pinned_recent_documents
+                ]
+                if evictable:
+                    oldest = min(evictable, key=lambda val: val['date'])
+                    del(target_dict[oldest['filename']])
             target_dict[filename] = {'filename': filename, 'date': date}
         if notify:
             self.add_change_code(change_code, target_dict)
@@ -913,18 +940,43 @@ class Workspace(Observable):
             # 继续沿用磁盘上的旧内容，而不是把空列表写回去。
             return
         self._recent_loaded = True
-        for item in (data.get('recently_opened_documents') or {}).values():
-            try:
-                filename = item['filename']
-                date = item['date']
-            except (KeyError, TypeError):
-                continue
-            self.update_recently_opened_document(filename, date, notify=False)
-        try:
-            pinned = set(data['pinned_recent_documents'])
-        except (KeyError, TypeError):
-            pinned = set()
-        self.pinned_recent_documents = pinned & set(self.recently_opened_documents)
+        # 先恢复置顶集合，再逐条执行容量约束：否则超过 50 条的旧数据在
+        # 恢复过程中会先按日期淘汰，等 pinned 集合读回时已经无法补救。
+        raw_pinned = data.get('pinned_recent_documents')
+        if isinstance(raw_pinned, (list, tuple, set, frozenset)):
+            self.pinned_recent_documents = {
+                name for name in raw_pinned if isinstance(name, str)}
+        else:
+            self.pinned_recent_documents = set()
+        raw_recent = data.get('recently_opened_documents')
+        if isinstance(raw_recent, dict):
+            for item in raw_recent.values():
+                if not isinstance(item, dict):
+                    continue
+                filename = item.get('filename')
+                date = item.get('date')
+                if (not isinstance(filename, str) or not filename
+                        or not isinstance(date, (int, float))
+                        or isinstance(date, bool)):
+                    continue
+                self.update_recently_opened_document(filename, date, notify=False)
+        self.pinned_recent_documents &= set(self.recently_opened_documents)
+
+    @staticmethod
+    def _session_document_items(raw_documents):
+        '''Return valid session entries in MRU order, ignoring damaged rows.'''
+        if not isinstance(raw_documents, dict):
+            return []
+        items = [item for item in raw_documents.values()
+                 if isinstance(item, dict)]
+
+        def activated_key(item):
+            value = item.get('last_activated', 0)
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                return 0
+            return value
+
+        return sorted(items, key=activated_key)
 
     def populate_recent_from_disk(self):
         '''只恢复最近文档列表，不打开任何文档。
@@ -947,38 +999,59 @@ class Workspace(Observable):
             # 兼容：迁移失败或文件不存在时直接返回（保留原 EOFError 行为）
             self.add_change_code('update_recently_opened_documents', self.recently_opened_documents)
             return
+        if not isinstance(data, dict):
+            # 顶层结构损坏：跳过会话与最近历史恢复，并保留 _recent_loaded
+            # 为假，使后续保存继续沿用旧 workspace.json 中的最近文档。
+            self.add_change_code(
+                'update_recently_opened_documents',
+                self.recently_opened_documents)
+            self._loading_finish()
+            return
         # 最近文档先于文档恢复落位：下面恢复打开的文档要读文件、还可能抛
         # 异常（单个损坏的文档不该把历史一起带走），最近文档是纯记录，先灌
         # 进来才不怕后面出岔子。
         self._restore_recent_entries(data)
+        self._restore_project_directories(data)
         self._loading_start()
         try:
-            try:
-                root_document_filename = data['root_document_filename']
-            except KeyError:
-                root_document_filename = None
-            typst_root_document_filename = data.get('typst_root_document_filename')
+            root_document_filename = self._session_root_filenames(
+                data, 'root_document_filenames', 'root_document_filename')
+            typst_root_document_filename = self._session_root_filenames(
+                data, 'typst_root_document_filenames',
+                'typst_root_document_filename')
             active_filename = data.get('active_document_filename')
+            if not isinstance(active_filename, str):
+                active_filename = None
             # 懒加载：仅活跃文档同步读取文件内容，其余文档延迟到 idle 后台加载。
             # 启动时若有 N 个大 .tex 文件，原实现同步读 N 次（阻塞主线程），
             # 改为只读活跃文档 1 次，其余在 idle 中分批读取，主窗口更快可交互。
             # 排序保持原序（按 last_activated），活跃文档仍可能非末尾。
-            for item in sorted(data['open_documents'].values(), key=lambda val: val['last_activated']):
-                is_active = (item['filename'] == active_filename)
+            for item in self._session_document_items(data.get('open_documents')):
+                filename = item.get('filename')
+                if not isinstance(filename, str) or not filename:
+                    continue
+                is_active = (filename == active_filename)
                 # 非活跃文档：lazy 读盘 + 不挂 Preview/Build 工具链（激活时
                 # set_active_document 补挂），把启动成本从 O(N) 降到 O(1)。
                 # 命令行文件可能已先于延迟会话恢复打开。复用同一真实路径的
                 # 现有文档，避免为同一文件创建第二个对象和标签页；会话中的
                 # 光标、滚动、固定及根文档状态仍在下面统一恢复。
-                document = self.get_document_by_filename(item['filename'])
+                document = self.get_document_by_filename(filename)
                 if document is None:
-                    document = self.create_document_from_filename(item['filename'], lazy=not is_active, with_loading_indicator=False, attach_preview=is_active)
+                    # 正常 workspace 会话不预先询问缺失文件，统一先建懒加载
+                    # 标签；活动文档紧接着在 set_active_document 中同步读取。
+                    # 若文件已缺失或在检查后被移走，懒加载器会保留路径并显示
+                    # 错误状态页，而不是让 populate_from_filename 返回 None、
+                    # 标签直接消失。.stzs 的批量缺失询问仍由独立流程处理。
+                    document = self.create_document_from_filename(
+                        filename, lazy=True, with_loading_indicator=False,
+                        attach_preview=is_active)
                 if document != None:
                     self._restore_document_state(
                         document, item, root_document_filename,
                         typst_root_document_filename)
             # 恢复未命名文档（临时内容文件）
-            for item in sorted(data.get('untitled_documents', {}).values(), key=lambda val: val['last_activated']):
+            for item in self._session_document_items(data.get('untitled_documents')):
                 is_active = (item.get('untitled_id') == active_filename)
                 document = self._restore_untitled_document(item, attach_preview=is_active)
                 if document is not None and is_active:
@@ -987,10 +1060,9 @@ class Workspace(Observable):
             # 那里对不存在的文件已调 remove_recently_opened_document（不加入
             # dict），故无需再做一轮 stale 清理；再遍历一次逐个 os.path.isfile
             # 只是冗余的二次 stat（上限 50 文件 × 2 = 100 次）。
-            try:
-                self.help_panel.search_results_blank = data['recent_help_searches']
-            except KeyError:
-                pass
+            recent_help_searches = data.get('recent_help_searches')
+            if isinstance(recent_help_searches, list):
+                self.help_panel.search_results_blank = recent_help_searches
             self._restore_active_filename = active_filename
             self.add_change_code('update_recently_opened_documents', self.recently_opened_documents)
         finally:
@@ -1006,7 +1078,7 @@ class Workspace(Observable):
         工具链（与命名文档的会话恢复策略一致），激活时补挂。
         '''
         untitled_id = item.get('untitled_id')
-        if not untitled_id:
+        if not isinstance(untitled_id, str) or not untitled_id:
             return None
 
         content = self._load_untitled_content(untitled_id)
@@ -1143,7 +1215,13 @@ class Workspace(Observable):
             filename = item['filename']
             if not isinstance(filename, str) or not filename:
                 raise ValueError('session document entry has no filename')
-        return sorted(items, key=lambda val: val['last_activated'])
+        def activated_key(item):
+            value = item.get('last_activated', 0)
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                return 0
+            return value
+
+        return sorted(items, key=activated_key)
 
     @staticmethod
     def _relocated_session_filename(filename, relocated_files):
@@ -1151,6 +1229,31 @@ class Workspace(Observable):
         if filename is None or not relocated_files:
             return filename
         return relocated_files.get(filename, filename)
+
+    def _restore_project_directories(self, data):
+        '''合并会话中的显式工程目录；旧会话没有该字段时保持现状。'''
+        values = data.get('project_directories')
+        if not isinstance(values, list):
+            return
+        directories = getattr(self, 'project_directories', None)
+        if directories is None:
+            directories = []
+            self.project_directories = directories
+        for value in values:
+            directory = self._canonical_filename(value)
+            if directory is not None and directory not in directories:
+                directories.append(directory)
+        self._project_folder_cache = {}
+
+    @staticmethod
+    def _session_root_filenames(data, list_key, legacy_key):
+        '''读取多 Root 列表，同时兼容旧版单个 root_document_filename。'''
+        values = data.get(list_key)
+        if isinstance(values, list):
+            return [value for value in values
+                    if isinstance(value, str) and value]
+        legacy = data.get(legacy_key)
+        return [legacy] if isinstance(legacy, str) and legacy else []
 
     def inspect_session_file(self, filename):
         '''只读预检 .stzs：解析并列出已不存在的文档，不触碰当前工作区。
@@ -1222,12 +1325,23 @@ class Workspace(Observable):
                 # 结构残缺（缺 open_documents / data 非 dict 等）视为加载失败。
                 self._notify_session_load_error(filename)
                 return False
-            root_document_filename = self._relocated_session_filename(
-                data.get('root_document_filename'), relocated_files)
-            typst_root_document_filename = self._relocated_session_filename(
-                data.get('typst_root_document_filename'), relocated_files)
+            self._restore_project_directories(data)
+            root_document_filenames = self._session_root_filenames(
+                data, 'root_document_filenames', 'root_document_filename')
+            root_document_filename = [
+                self._relocated_session_filename(filename, relocated_files)
+                for filename in root_document_filenames]
+            typst_root_document_filenames = self._session_root_filenames(
+                data, 'typst_root_document_filenames',
+                'typst_root_document_filename')
+            typst_root_document_filename = [
+                self._relocated_session_filename(filename, relocated_files)
+                for filename in typst_root_document_filenames]
+            raw_active_filename = data.get('active_document_filename')
+            if not isinstance(raw_active_filename, str):
+                raw_active_filename = None
             active_filename = self._relocated_session_filename(
-                data.get('active_document_filename'), relocated_files)
+                raw_active_filename, relocated_files)
             resolved_entries = []
             missing = []
             for item in entries:
@@ -1285,6 +1399,8 @@ class Workspace(Observable):
                     self.set_active_document(opened_documents[-1])
             # 恢复窗口状态
             window_state = data.get('window_state')
+            if not isinstance(window_state, dict):
+                window_state = {}
             if window_state:
                 self.show_symbols = window_state.get('show_symbols', self.show_symbols)
                 self.show_document_structure = window_state.get('show_document_structure', self.show_document_structure)
@@ -1331,8 +1447,8 @@ class Workspace(Observable):
         except Exception:
             pass
 
-    def _restore_document_state(self, document, item, root_document_filename,
-                                typst_root_document_filename=None):
+    def _restore_document_state(self, document, item, root_document_filenames,
+                                typst_root_document_filenames=None):
         '''从会话数据项恢复单个文档的状态：last_activated / cursor_offset /
         scroll_offset / folded_regions / root 标记。populate_from_disk
         （workspace.json）和 load_documents_from_session_file（.stzs）共用
@@ -1344,18 +1460,31 @@ class Workspace(Observable):
         Args:
             document: 已通过 create_document_from_filename 构造的文档对象。
             item: 会话数据项 dict（含 last_activated、cursor_offset 等可选字段）。
-            root_document_filename: 会话记录的 root 文档名；None 表示无 root。
-                document 的 filename 与之相等时调 set_one_document_root。
+            root_document_filenames: 会话记录的 LaTeX Root 文件名集合；
+                document 的 filename 在其中时调 set_one_document_root。
         '''
-        document.set_last_activated(item['last_activated'])
-        if 'cursor_offset' in item:
-            document._restore_cursor_offset = item['cursor_offset']
-        if 'selection_bound_offset' in item:
-            document._restore_selection_bound_offset = item['selection_bound_offset']
-        if 'scroll_offset' in item:
-            document._restore_scroll_offset = item['scroll_offset']
-        if 'folded_regions' in item:
-            document.code_folding.set_initial_folded_regions(item['folded_regions'])
+        if not isinstance(item, dict):
+            return
+        # 原始会话条目作为懒加载失败期间的快照基底：空 buffer 不能覆盖其中
+        # 的光标、滚动与折叠状态。定位到新路径后清除，之后从真实正文采集。
+        if (getattr(document, '_content_pending', False) is True
+                or getattr(document, '_content_unavailable', False) is True):
+            document._session_restore_item = dict(item)
+        last_activated = item.get('last_activated')
+        if (isinstance(last_activated, (int, float))
+                and not isinstance(last_activated, bool)):
+            document.set_last_activated(last_activated)
+        for key in ('cursor_offset', 'selection_bound_offset'):
+            value = item.get(key)
+            if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+                setattr(document, '_restore_' + key, value)
+        scroll_offset = item.get('scroll_offset')
+        if (isinstance(scroll_offset, (int, float))
+                and not isinstance(scroll_offset, bool) and scroll_offset >= 0):
+            document._restore_scroll_offset = scroll_offset
+        folded_regions = item.get('folded_regions')
+        if isinstance(folded_regions, list):
+            document.code_folding.set_initial_folded_regions(folded_regions)
         # 固定标签页状态：恢复到 document._pinned 并通知 presenter 同步
         # TabView 页面（页面在 add_document 时已创建，此时 pin 是安全的）。
         pinned = bool(item.get('pinned', False))
@@ -1364,20 +1493,20 @@ class Workspace(Observable):
             self.add_change_code('document_pin_state_changed', document)
         # 未命名文档的 item 中无 'filename' 键（只有 'untitled_id'），
         # 且未命名文档不可能被设为 root，故跳过 root 匹配检查。
-        if 'filename' in item and item['filename'] == root_document_filename:
+        if ('filename' in item
+                and item['filename'] in (root_document_filenames or ())):
             # 根文档即使非活跃也必须挂接 Build/Preview 工具链：headerbar
             # （build 按钮）、build_log、预览面板都以「根文档优先」取对象，
             # 而这些访问不经 set_active_document。先挂接再设 root，保证
             # root_state_change 的观察者（preview_panel.set_preview_document
             # 等）看到的是带 preview 的完整文档。
             self._attach_latex_toolchain(document)
-            self.set_one_document_root(document)
+            self._restore_root_document_state(document)
         if ('filename' in item
-                and typst_root_document_filename is not None
-                and item['filename'] == typst_root_document_filename
+                and item['filename'] in (typst_root_document_filenames or ())
                 and document.is_typst_document()):
             self._attach_typst_toolchain(document)
-            self.set_typst_root_document(document)
+            self._restore_root_document_state(document, typst=True)
 
     def _collect_open_documents_data(self):
         '''收集所有已命名文档的会话状态（文件名、最后激活时间、光标位置、
@@ -1401,6 +1530,24 @@ class Workspace(Observable):
                 }
                 if getattr(document, '_pinned', False):
                     doc_data['pinned'] = True
+                if (getattr(document, '_content_pending', False) is True
+                        or getattr(document, '_content_unavailable', False) is True):
+                    # 内容还没读入（或读取失败）时，空 buffer 的光标/滚动和
+                    # 空折叠集合都不是用户上次的真实状态。以原始会话条目为
+                    # 基底保留这些字段，再更新路径、激活时间与固定状态。
+                    # 没有原始条目（运行中新建后尚未载入）时只写元数据。
+                    restored_item = getattr(
+                        document, '_session_restore_item', None)
+                    if isinstance(restored_item, dict):
+                        doc_data = dict(restored_item)
+                        doc_data['filename'] = filename
+                        doc_data['last_activated'] = document.get_last_activated()
+                        if getattr(document, '_pinned', False):
+                            doc_data['pinned'] = True
+                        else:
+                            doc_data.pop('pinned', None)
+                    open_documents[filename] = doc_data
+                    continue
                 try:
                     cursor_offset = document.source_buffer.get_property('cursor-position')
                     doc_data['cursor_offset'] = cursor_offset
@@ -1514,6 +1661,11 @@ class Workspace(Observable):
                              document.connect('saved', self._on_document_saved)))
         except (AttributeError, TypeError):
             pass
+        try:
+            handlers.append((document, document.connect(
+                'filename_change', self._on_document_filename_changed)))
+        except (AttributeError, TypeError):
+            pass
         model = getattr(document, 'ai_annotations', None)
         if model is not None:
             model.connect('annotations_changed', self._on_ai_annotations_changed)
@@ -1605,6 +1757,46 @@ class Workspace(Observable):
         if model is not None:
             self._on_ai_annotations_changed(model)
 
+    def _on_document_filename_changed(self, document, filename=None):
+        '''Save As 后按新路径重建 Root 的工程键与配置缓存。'''
+        self._project_folder_cache = {}
+        for roots in (self._root_documents, self._typst_root_documents):
+            for key, value in list(roots.items()):
+                if value is document:
+                    del roots[key]
+                    scope_key = self._root_scope_key(document)
+                    if scope_key is not None:
+                        roots[scope_key] = document
+        changed = self._sync_root_documents_for_active()
+        self._apply_active_root_states()
+        if changed:
+            self.update_preview_visibility()
+            self.add_change_code('root_state_change', 'document_filename_changed')
+            self.set_build_log()
+        self.schedule_persistence()
+
+    def _root_filenames_for_save(self, roots, current_root=None):
+        documents = list(roots.values())
+        if current_root is not None and current_root not in documents:
+            documents.append(current_root)
+        filenames = []
+        for document in documents:
+            if document not in self.open_documents:
+                continue
+            filename = document.get_filename()
+            if filename and filename not in filenames:
+                filenames.append(filename)
+        return filenames
+
+    def _root_document_filenames(self):
+        return self._root_filenames_for_save(
+            getattr(self, '_root_documents', {}), self.root_document)
+
+    def _typst_root_document_filenames(self):
+        return self._root_filenames_for_save(
+            getattr(self, '_typst_root_documents', {}),
+            self.typst_root_document)
+
     def save_to_disk(self):
         # 写入 workspace.json（原子替换）。旧 workspace.pickle 保留作备份。
         self._cancel_scheduled_persistence()
@@ -1614,6 +1806,7 @@ class Workspace(Observable):
         data = {
             'open_documents': open_documents,
             'untitled_documents': untitled_documents,
+            'project_directories': list(getattr(self, 'project_directories', ())),
             'recently_opened_documents': recent_documents,
             'pinned_recent_documents': pinned_recent_documents,
             'recent_help_searches': getattr(self, 'help_panel', None) and self.help_panel.search_results_blank
@@ -1625,8 +1818,14 @@ class Workspace(Observable):
                 untitled_id = getattr(self.active_document, '_untitled_id', None)
                 if untitled_id:
                     data['active_document_filename'] = untitled_id
+        root_filenames = self._root_document_filenames()
+        if root_filenames:
+            data['root_document_filenames'] = root_filenames
         if self.root_document != None:
             data['root_document_filename'] = self.root_document.get_filename()
+        typst_root_filenames = self._typst_root_document_filenames()
+        if typst_root_filenames:
+            data['typst_root_document_filenames'] = typst_root_filenames
         if self.typst_root_document != None:
             data['typst_root_document_filename'] = self.typst_root_document.get_filename()
         try:
@@ -1683,11 +1882,20 @@ class Workspace(Observable):
         # （load_documents_from_session_file），旧版 Setzer 创建的 .stzs 仍可打开。
         # 注意：save_session 不保存未命名文档（它们没有文件名，无法在另一台机器上恢复）。
         open_documents, _ = self._collect_open_documents_data()
-        data = {'open_documents': open_documents}
+        data = {
+            'open_documents': open_documents,
+            'project_directories': list(getattr(self, 'project_directories', ())),
+        }
         if self.active_document is not None:
             data['active_document_filename'] = self.active_document.get_filename()
+        root_filenames = self._root_document_filenames()
+        if root_filenames:
+            data['root_document_filenames'] = root_filenames
         if self.root_document != None:
             data['root_document_filename'] = self.root_document.get_filename()
+        typst_root_filenames = self._typst_root_document_filenames()
+        if typst_root_filenames:
+            data['typst_root_document_filenames'] = typst_root_filenames
         if self.typst_root_document != None:
             data['typst_root_document_filename'] = self.typst_root_document.get_filename()
         data['window_state'] = {
@@ -1719,30 +1927,269 @@ class Workspace(Observable):
     def get_all_documents(self):
         return self.open_documents.copy()
 
-    def set_one_document_root(self, root_document):
-        if getattr(root_document, 'is_typst_document', lambda: False)():
-            self.typst_root_document = root_document
-            for document in self.open_typst_documents:
-                document.set_root_state(document == root_document, True)
-            self.update_preview_visibility()
-            self.add_change_code('root_state_change', 'one_document')
-            self.set_build_log()
-            self.schedule_persistence()
-            self.distribute_build_diagnostics()
+    @staticmethod
+    def _canonical_filename(filename):
+        if not isinstance(filename, str) or not filename:
+            return None
+        return os.path.normcase(os.path.realpath(os.path.abspath(filename)))
+
+    def register_project_directory(self, directory):
+        '''记录 Open a Folder 选择的工程根目录（幂等、不扫描文件）。'''
+        canonical = self._canonical_filename(directory)
+        if canonical is None:
             return
-        if root_document.is_latex_document():
-            self.root_document = root_document
-            for document in self.open_latex_documents:
-                if document == root_document:
-                    document.set_root_state(True, True)
-                else:
-                    document.set_root_state(False, True)
+        directories = getattr(self, 'project_directories', None)
+        if directories is None:
+            directories = []
+            self.project_directories = directories
+        if canonical not in directories:
+            directories.append(canonical)
+        self._project_folder_cache = {}
+        self._rebuild_root_scope_keys()
+        changed = self._sync_root_documents_for_active()
+        self._apply_active_root_states()
+        if changed:
             self.update_preview_visibility()
-            self.add_change_code('root_state_change', 'one_document')
+            self.add_change_code('root_state_change', 'project_directory_changed')
             self.set_build_log()
-            self.schedule_persistence()
-            # 根文档切换后，重新分发编译诊断高亮（例如会话恢复后根文档已带日志）。
-            self.distribute_build_diagnostics()
+        self.schedule_persistence()
+
+    def invalidate_project_root_cache(self):
+        '''build.json 新建/修改后丢弃工程边界缓存并重算当前 Root。'''
+        self._project_folder_cache = {}
+        self._preview_root_cache = None
+        self._root_magic_cache = None
+        self._rebuild_root_scope_keys()
+        changed = self._sync_root_documents_for_active()
+        self._apply_active_root_states()
+        if changed:
+            self.update_preview_visibility()
+            self.add_change_code('root_state_change', 'project_configuration_changed')
+            self.set_build_log()
+
+    def _explicit_project_directory(self, filename):
+        if filename is None:
+            return None
+        matches = []
+        for directory in getattr(self, 'project_directories', ()):
+            try:
+                if os.path.commonpath((directory, filename)) == directory:
+                    matches.append(directory)
+            except ValueError:
+                continue
+        return max(matches, key=len) if matches else None
+
+    def _project_configuration_folder(self, document):
+        filename = self._canonical_filename(
+            document.get_filename() if document is not None else None)
+        if filename is None:
+            return None
+        cache = getattr(self, '_project_folder_cache', None)
+        if cache is None:
+            cache = dict()
+            self._project_folder_cache = cache
+        if filename in cache:
+            return cache[filename]
+        configuration = ProjectBuildConfiguration.discover(filename)
+        config_folder = (self._canonical_filename(configuration.folder)
+                         if configuration is not None else None)
+        explicit_folder = self._explicit_project_directory(filename)
+        # 两者都可能形成嵌套边界：取更具体的目录。例如 A/build.json 存在时，
+        # 用户又 Open Folder 打开了 A/B，B 不能继续被父工程 A 吸收。
+        candidates = [folder for folder in (config_folder, explicit_folder)
+                      if folder is not None]
+        folder = max(candidates, key=len) if candidates else None
+        cache[filename] = folder
+        return folder
+
+    def _root_scope_key(self, root_document):
+        '''同一构建配置/工程目录只保留一个显式 Root。'''
+        config_folder = self._project_configuration_folder(root_document)
+        if config_folder is not None:
+            return ('config', config_folder)
+        filename = root_document.get_filename()
+        if filename is None:
+            # 未命名 Root 只匹配它自己；F5 仍会先要求保存。
+            return ('document', id(root_document))
+        return ('directory', self._canonical_filename(os.path.dirname(filename)))
+
+    def _magic_root_filename_for_document(self, document):
+        '''只读文档头部的 magic root；无法读取时按无 magic root 处理。'''
+        try:
+            buffer = document.source_buffer
+            end_line = min(MAX_MAGIC_COMMENT_LINES, buffer.get_line_count())
+            head = buffer.get_text(
+                buffer.get_start_iter(),
+                buffer.get_iter_at_line(end_line)[1], True)
+            key = (document.get_filename(), head)
+            cached = getattr(self, '_root_magic_cache', None)
+            if cached is not None and cached[0] == key:
+                return cached[1]
+            magic = parse_magic_comments(head)
+            root_filename = self._canonical_filename(resolve_root_filename(
+                document.get_filename(), magic.root))
+            self._root_magic_cache = (key, root_filename)
+            return root_filename
+        except (AttributeError, TypeError, ValueError):
+            return None
+
+    def _root_match_score(self, document, root_document, config_folder):
+        document_filename = self._canonical_filename(document.get_filename())
+        root_filename = self._canonical_filename(root_document.get_filename())
+        if document_filename is None or root_filename is None:
+            return None
+        if document_filename == root_filename:
+            return 10 ** 6
+
+        root_config_folder = self._project_configuration_folder(root_document)
+        if config_folder is not None:
+            # build.json 是明确的工程边界；不能仅因目录嵌套就回退到父工程。
+            if root_config_folder != config_folder:
+                return None
+            return 10 ** 4
+
+        magic_filename = self._magic_root_filename_for_document(document)
+        if magic_filename is not None and magic_filename == root_filename:
+            return 10 ** 5
+
+        root_dirname = os.path.dirname(root_filename)
+        document_dirname = os.path.dirname(document_filename)
+        try:
+            if os.path.commonpath(
+                    (root_dirname, document_dirname)) != root_dirname:
+                return None
+        except ValueError:
+            return None
+        # 文档位于 Root 目录内。嵌套工程同时命中多个 Root 时，Root 目录
+        # 越深、离文档越具体（不能使用相对路径深度，父工程反而更大）。
+        return 100 + len(root_dirname)
+
+    def _find_root_for_document(self, document, roots):
+        if document is None or not roots:
+            return None
+        if document.get_filename() is None:
+            # 未命名文档只可能匹配它自己（刚设为 Root、尚未 Save As 的情况）。
+            for root_document in roots.values():
+                if root_document is document:
+                    return root_document
+            return None
+        config_folder = self._project_configuration_folder(document)
+        typst = getattr(document, 'is_typst_document', lambda: False)()
+        best_root = None
+        best_score = -1
+        for root_document in list(roots.values()):
+            if (getattr(root_document, 'is_typst_document', lambda: False)()
+                    != typst or root_document.get_filename() is None):
+                continue
+            score = self._root_match_score(
+                document, root_document, config_folder)
+            if score is not None and score > best_score:
+                best_root = root_document
+                best_score = score
+        return best_root
+
+    def _explicit_root_for_document(self, document, typst=False):
+        roots = getattr(
+            self, '_typst_root_documents' if typst else '_root_documents', {})
+        root = self._find_root_for_document(document, roots)
+        if root is None and document is self.get_active_document() and not roots:
+            # 兼容恢复流程/轻量测试直接维护 root_document 的旧路径。
+            return self.typst_root_document if typst else self.root_document
+        return root
+
+    def _set_root_state_if_changed(self, document, is_root, root_is_set):
+        if (getattr(document, 'is_root', None) == is_root
+                and getattr(document, 'root_is_set', None) == root_is_set):
+            return
+        document.set_root_state(is_root, root_is_set)
+
+    def _apply_active_root_states(self):
+        '''按每个文档自己所属的工程设置标记，而非只标记当前工程。'''
+        latex_roots = getattr(self, '_root_documents', {})
+        for document in self.open_latex_documents:
+            root = self._find_root_for_document(document, latex_roots)
+            self._set_root_state_if_changed(
+                document, document is root, root is not None)
+        typst_roots = getattr(self, '_typst_root_documents', {})
+        for document in self.open_typst_documents:
+            root = self._find_root_for_document(document, typst_roots)
+            self._set_root_state_if_changed(
+                document, document is root, root is not None)
+
+    def _sync_root_documents_for_active(self):
+        active_document = self.active_document
+        latex_root = self._find_root_for_document(
+            active_document, getattr(self, '_root_documents', {}))
+        typst_root = self._find_root_for_document(
+            active_document, getattr(self, '_typst_root_documents', {}))
+        if active_document is None:
+            latex_root = None
+            typst_root = None
+        changed = (latex_root is not self.root_document
+                   or typst_root is not self.typst_root_document)
+        self.root_document = latex_root
+        self.typst_root_document = typst_root
+        if changed:
+            self._apply_active_root_states()
+        return changed
+
+    def _restore_root_document_state(self, root_document, typst=False):
+        '''会话批量恢复期间只设置该 Root 的标记，不清理其它工程。'''
+        self._remember_root_document(root_document, typst=typst)
+        for document in self.open_typst_documents if typst else self.open_latex_documents:
+            root_for_document = (
+                self._find_root_for_document(
+                    document, self._typst_root_documents)
+                if typst else self._find_root_for_document(
+                    document, self._root_documents))
+            self._set_root_state_if_changed(
+                document, document is root_for_document,
+                root_for_document is not None)
+
+    def _rebuild_root_scope_keys(self):
+        '''工程边界变化后更新映射键；值（Root 文档）保持不变。'''
+        for roots in (getattr(self, '_root_documents', {}),
+                      getattr(self, '_typst_root_documents', {})):
+            documents = list(roots.values())
+            roots.clear()
+            for document in documents:
+                key = self._root_scope_key(document)
+                if key is not None:
+                    roots[key] = document
+
+    def _remember_root_document(self, root_document, typst=False):
+        roots = (self._typst_root_documents if typst
+                 else self._root_documents)
+        for key, value in list(roots.items()):
+            if value is root_document:
+                del roots[key]
+        self._project_folder_cache = {}
+        scope_key = self._root_scope_key(root_document)
+        if scope_key is not None:
+            roots[scope_key] = root_document
+        if self.active_document is None:
+            if typst:
+                self.typst_root_document = root_document
+            else:
+                self.root_document = root_document
+        else:
+            self._sync_root_documents_for_active()
+
+    def set_one_document_root(self, root_document):
+        is_typst = getattr(root_document, 'is_typst_document', lambda: False)()
+        if is_typst:
+            self._remember_root_document(root_document, typst=True)
+        elif root_document.is_latex_document():
+            self._remember_root_document(root_document, typst=False)
+        else:
+            return
+        self._apply_active_root_states()
+        self.update_preview_visibility()
+        self.add_change_code('root_state_change', 'one_document')
+        self.set_build_log()
+        self.schedule_persistence()
+        # 根文档切换后，重新分发编译诊断高亮（例如会话恢复后根文档已带日志）。
+        self.distribute_build_diagnostics()
 
     def set_typst_root_document(self, root_document):
         if root_document is not None and root_document.is_typst_document():
@@ -1754,29 +2201,68 @@ class Workspace(Observable):
             if document.is_buildable_document():
                 document.update_build_diagnostics()
 
-    def unset_root_document(self):
-        for document in self.open_latex_documents:
-            document.set_root_state(False, False)
-        self.root_document = None
+    def _unset_root_document_of_type(self, typst=False, root_document=None):
+        roots = (self._typst_root_documents if typst
+                 else self._root_documents)
+        root = (root_document if root_document is not None
+                else self.typst_root_document if typst
+                else self.root_document)
+        if root is not None:
+            for key, value in list(roots.items()):
+                if value is root:
+                    del roots[key]
+        if self.active_document is None:
+            if typst:
+                self.typst_root_document = None
+            else:
+                self.root_document = None
+        self._sync_root_documents_for_active()
+        self._apply_active_root_states()
         self.update_preview_visibility()
         self.add_change_code('root_state_change', 'no_root_document')
         self.set_build_log()
         self.schedule_persistence()
 
-    def unset_typst_root_document(self):
-        for document in self.open_typst_documents:
-            document.set_root_state(False, False)
-        self.typst_root_document = None
+    def unset_root_document(self, root_document=None):
+        self._unset_root_document_of_type(
+            typst=False, root_document=root_document)
+
+    def unset_typst_root_document(self, root_document=None):
+        self._unset_root_document_of_type(
+            typst=True, root_document=root_document)
+
+    def _remove_root_document(self, document):
+        removed_root = False
+        for roots, current_name in (
+                (self._root_documents, 'root_document'),
+                (self._typst_root_documents, 'typst_root_document')):
+            for key, value in list(roots.items()):
+                if value is document:
+                    del roots[key]
+                    removed_root = True
+            if getattr(self, current_name, None) is document:
+                setattr(self, current_name, None)
+                removed_root = True
+        if not removed_root:
+            return
+        self._sync_root_documents_for_active()
+        self._apply_active_root_states()
         self.update_preview_visibility()
-        self.add_change_code('root_state_change', 'no_root_document')
+        self.add_change_code('root_state_change', 'document_removed')
         self.set_build_log()
-        self.schedule_persistence()
 
     def get_root_document(self):
         return self.root_document
 
     def get_typst_root_document(self):
         return self.typst_root_document
+
+    def get_root_for_document(self, document):
+        '''返回指定源文档所属工程的显式 LaTeX Root（供后台任务使用）。'''
+        return self._explicit_root_for_document(document, typst=False)
+
+    def get_typst_root_for_document(self, document):
+        return self._explicit_root_for_document(document, typst=True)
 
     def get_active_latex_document(self):
         if self.get_active_document() == None:
@@ -1785,14 +2271,22 @@ class Workspace(Observable):
             return self.active_document
         return None
 
-    def get_root_or_active_latex_document(self):
-        """Return the explicit project root or active LaTeX document without side effects."""
-        if self.get_active_document() == None:
+    def get_root_or_active_latex_document(self, document=None):
+        """Return the explicit project root or the source LaTeX document."""
+        source_document = document or self.get_active_document()
+        if source_document is None:
             return None
-        if self.root_document != None:
-            return self.root_document
-        if self.active_document.is_latex_document():
-            return self.active_document
+        root_resolver = getattr(self, '_explicit_root_for_document', None)
+        if root_resolver is not None:
+            root_document = root_resolver(source_document, typst=False)
+        elif source_document is self.get_active_document():
+            root_document = self.root_document
+        else:
+            root_document = None
+        if root_document is not None:
+            return root_document
+        if source_document.is_latex_document():
+            return source_document
         return None
 
     def get_annotation_entries(self):
@@ -1819,15 +2313,83 @@ class Workspace(Observable):
             return self.active_document
         return None
 
-    def get_root_or_active_typst_document(self):
-        '''Typst 的显式主文档优先；否则活跃 Typst 文档自身。'''
-        if self.get_active_document() is None:
+    def get_root_or_active_typst_document(self, document=None):
+        '''Typst 的显式主文档优先；否则源 Typst 文档自身。'''
+        source_document = document or self.get_active_document()
+        if source_document is None:
             return None
-        if self.typst_root_document is not None:
-            return self.typst_root_document
-        if self.active_document.is_typst_document():
-            return self.active_document
+        root_resolver = getattr(self, '_explicit_root_for_document', None)
+        if root_resolver is not None:
+            root_document = root_resolver(source_document, typst=True)
+        elif source_document is self.get_active_document():
+            root_document = self.typst_root_document
+        else:
+            root_document = None
+        if root_document is not None:
+            return root_document
+        if source_document.is_typst_document():
+            return source_document
         return None
+
+    def get_trust_project_dir(self, document, build_document=None):
+        '''返回 AI 操作「不再询问」应记录的具体项目目录。
+
+        执行目录仍由调用方决定；这里只负责确定授权边界。显式工程目录 /
+        build.json 和主文档目录优先，Git toplevel 仅在缺少具体项目边界时
+        回退，避免把包含多篇论文的整个大仓当成一个项目。
+        '''
+        if document is None:
+            return None
+        filename = document.get_filename()
+        if not filename:
+            return None
+        document_dir = os.path.dirname(filename)
+
+        configured_folder = self._project_configuration_folder(document)
+        root_document = None
+        try:
+            root_document = self._explicit_root_for_document(
+                document,
+                typst=getattr(document, 'is_typst_document', lambda: False)())
+        except Exception:
+            root_document = None
+        root_filename = (root_document.get_filename()
+                         if root_document is not None else None)
+        root_dir = os.path.dirname(root_filename) if root_filename else None
+
+        magic_filename = self._magic_root_filename_for_document(document)
+        magic_dir = os.path.dirname(magic_filename) if magic_filename else None
+        build_filename = (build_document.get_filename()
+                          if build_document is not None else None)
+        build_dir = os.path.dirname(build_filename) if build_filename else None
+
+        # 外部 magic root 或另一工程的构建日志不能把信任位置带出当前文档
+        # 所在树；否则「不再询问」记录的目录覆盖不了实际执行 cwd。
+        def covers_document(candidate):
+            return (candidate is not None
+                    and path_helpers.location_contains(candidate, document_dir))
+
+        configured_folder = (configured_folder
+                             if covers_document(configured_folder) else None)
+        root_dir = root_dir if covers_document(root_dir) else None
+        magic_dir = magic_dir if covers_document(magic_dir) else None
+        build_dir = build_dir if covers_document(build_dir) else None
+
+        git_root = None
+        try:
+            from setzer.vcs.git_repository import GitRepository
+            repo = GitRepository.get_for_path(filename)
+            git_root = repo.root if repo is not None else None
+        except Exception:
+            git_root = None
+
+        return path_helpers.choose_trust_project_root(
+            configured_folder=configured_folder,
+            root_document_dir=root_dir,
+            magic_root_dir=magic_dir,
+            build_document_dir=build_dir,
+            git_root=git_root,
+            document_dir=document_dir)
 
     def get_root_or_active_buildable_document(self):
         '''当前应构建/预览的文档：LaTeX 与 Typst 各取各自的根。
@@ -1851,14 +2413,17 @@ class Workspace(Observable):
         （预览查询在文档切换等 UI 路径上被调，开文件是意外副作用）。
         root 未打开时退回活跃文档（构建后 root 会被打开，届时自然切换）。
         '''
-        document = self.get_root_or_active_latex_document()
         active = self.get_active_document()
+        document = self.get_root_or_active_latex_document(active)
         if active is not None and getattr(active, 'is_typst_document', lambda: False)():
-            typst_root = getattr(self, 'typst_root_document', None)
-            return typst_root if typst_root is not None else active
-        if document is None or self.root_document is not None:
+            return self.get_root_or_active_typst_document(active)
+        root_getter = getattr(self, 'get_root_for_document', None)
+        has_explicit_root = (
+            root_getter(active) is not None if root_getter is not None
+            else self.root_document is not None)
+        if document is None or has_explicit_root:
             return document
-        root_filename = self._resolve_preview_root_filename(self.active_document)
+        root_filename = self._resolve_preview_root_filename(active)
         if root_filename:
             for candidate in self.open_latex_documents:
                 if candidate.get_filename() == root_filename:
@@ -1909,7 +2474,8 @@ class Workspace(Observable):
             return root_filename
         return None
 
-    def _open_build_root_if_needed(self, root_filename, active_document):
+    def _open_build_root_if_needed(self, root_filename, active_document,
+                                   restore_active=True):
         if root_filename is None or root_filename == os.path.abspath(
                 active_document.get_filename()):
             return active_document
@@ -1917,24 +2483,41 @@ class Workspace(Observable):
             if candidate.get_filename() == root_filename:
                 self._attach_latex_toolchain(candidate)
                 return candidate
+        current_document = self.get_active_document()
+        background = (current_document is not None
+                      and current_document is not active_document)
         root_document = self.open_document_by_filename(root_filename)
         if root_document is not None and root_document.is_latex_document():
-            self.set_active_document(active_document)
+            if background:
+                # 后台自动构建：打开 Root 只服务编译，必须保留用户正在看的
+                # 当前标签，不能切到 Root，也不能拉回旧的触发文档。
+                self.set_active_document(current_document)
+            elif restore_active:
+                self.set_active_document(active_document)
             return root_document
+        if background:
+            self.set_active_document(current_document)
         return active_document
 
-    def get_magic_root_or_active_latex_document(self):
-        """Resolve the active file's valid Magic Comment root for a build only.
+    def get_magic_root_or_active_latex_document(self, source_document=None):
+        """Resolve the source file's valid Magic Comment root for a build only.
 
-        This is deliberately separate from ``get_root_or_active_latex_document``:
-        the latter is also used by UI sensitivity and preview queries, where
-        opening a referenced root file would be an unexpected side effect.
+        ``source_document`` lets auto-build use the document that started the
+        timer even after the user switches tabs. It defaults to the active
+        document for manual builds. This is deliberately separate from
+        ``get_root_or_active_latex_document`` because the latter is also used
+        by UI sensitivity and preview queries, where opening a referenced root
+        file would be an unexpected side effect.
         """
-        document = self.get_root_or_active_latex_document()
-        if document is None or self.root_document is not None:
+        active_document = source_document or self.active_document
+        document = self.get_root_or_active_latex_document(active_document)
+        root_getter = getattr(self, 'get_root_for_document', None)
+        has_explicit_root = (
+            root_getter(active_document) is not None
+            if callable(root_getter) else self.root_document is not None)
+        if document is None or has_explicit_root:
             return document
 
-        active_document = self.active_document
         project_root_filename = self._get_project_root_filename(active_document)
         if project_root_filename is not None:
             return self._open_build_root_if_needed(

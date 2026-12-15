@@ -9,6 +9,7 @@
 
 import ast
 import os
+import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -76,7 +77,7 @@ class SameFileMatchTest(unittest.TestCase):
         self.assertIn('jump_to_synctex_position', block)
 
     def test_is_root_branch_still_delegates_to_workspace(self):
-        '''另一条分支靠 open_document_by_filename，其内部已 normpath。'''
+        '''另一条分支靠 open_document_by_filename 的统一路径查重。'''
         source = (ROOT / 'setzer/workspace/workspace.py').read_text(encoding='utf-8')
         tree = ast.parse(source)
         cls = next(n for n in tree.body if isinstance(n, ast.ClassDef))
@@ -85,16 +86,65 @@ class SameFileMatchTest(unittest.TestCase):
         self.assertIn('open_document_by_filename', ast.dump(fn))
 
 
-class WorkspaceLookupTest(unittest.TestCase):
-    '''open_document_by_filename 那条路本来就规整，确认没被我改坏。'''
+def _get_document_by_filename():
+    '''执行真实的 Workspace.get_document_by_filename，无需导入 GTK。'''
+    source = (ROOT / 'setzer/workspace/workspace.py').read_text(encoding='utf-8')
+    tree = ast.parse(source)
+    cls = next(n for n in tree.body if isinstance(n, ast.ClassDef))
+    fn = next(n for n in cls.body if isinstance(n, ast.FunctionDef)
+              and n.name == 'get_document_by_filename')
+    namespace = {'os': os}
+    exec(compile(ast.Module(body=[fn], type_ignores=[]),
+                 '<workspace>', 'exec'), namespace)
+    return namespace['get_document_by_filename']
 
-    def test_lookup_normalizes(self):
-        source = (ROOT / 'setzer/workspace/workspace.py').read_text(encoding='utf-8')
-        tree = ast.parse(source)
-        cls = next(n for n in tree.body if isinstance(n, ast.ClassDef))
-        fn = next(n for n in cls.body if isinstance(n, ast.FunctionDef)
-                  and n.name == 'get_document_by_filename')
-        self.assertIn('normpath', ast.dump(fn))
+
+class WorkspaceLookupTest(unittest.TestCase):
+    '''所有打开入口共用的文件名查重必须识别符号链接别名。'''
+
+    def setUp(self):
+        self.lookup = _get_document_by_filename()
+
+    def make_workspace(self, *filenames):
+        documents = [
+            SimpleNamespace(get_filename=lambda filename=filename: filename)
+            for filename in filenames]
+        workspace = SimpleNamespace(open_documents=documents)
+        return workspace, documents
+
+    def test_symlink_lookup_finds_document_registered_with_realpath(self):
+        with tempfile.TemporaryDirectory() as directory:
+            real = os.path.join(directory, 'main.tex')
+            link = os.path.join(directory, 'main-link.tex')
+            Path(real).write_text('content', encoding='utf-8')
+            os.symlink(real, link)
+            workspace, documents = self.make_workspace(os.path.realpath(real))
+
+            result = self.lookup(workspace, link)
+
+            self.assertIs(result, documents[0])
+
+    def test_realpath_lookup_finds_document_registered_with_symlink(self):
+        with tempfile.TemporaryDirectory() as directory:
+            real = os.path.join(directory, 'main.tex')
+            link = os.path.join(directory, 'main-link.tex')
+            Path(real).write_text('content', encoding='utf-8')
+            os.symlink(real, link)
+            workspace, documents = self.make_workspace(link)
+
+            result = self.lookup(workspace, os.path.realpath(link))
+
+            self.assertIs(result, documents[0])
+
+    def test_dot_segments_and_distinct_files(self):
+        workspace, documents = self.make_workspace('/p/a/main.tex', '/p/b/main.tex')
+
+        self.assertIs(
+            self.lookup(workspace, '/p/a/./main.tex'), documents[0])
+        self.assertIs(
+            self.lookup(workspace, '/p/b/../b/main.tex'), documents[1])
+        self.assertIsNone(self.lookup(workspace, '/p/a/chapter.tex'))
+        self.assertIsNone(self.lookup(workspace, None))
 
 
 class PhitexLineRepairTest(unittest.TestCase):

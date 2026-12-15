@@ -16,6 +16,7 @@
 # 与 test_frequent_build_ui_feedback.py / test_phitex_build_command.py 同范式。
 
 import ast
+import inspect
 import sys
 import threading
 import time
@@ -317,7 +318,7 @@ class AutoBuildNeverDropsTest(unittest.TestCase):
 
     def setUp(self):
         self.fns = load_methods(AUTO_BUILD, 'AutoBuild', {'on_timer'},
-                                {'_': lambda text: text})
+                                {'_': lambda text: text, 'inspect': inspect})
 
     def auto_build(self, phitex_live, retries=99):
         document = Doc()

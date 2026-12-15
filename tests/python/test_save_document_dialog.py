@@ -83,6 +83,14 @@ class _Gtk:
     FileDialog = _FileDialog
 
 
+class _ConversionDialog:
+    def __init__(self, response_id):
+        self.response_id = response_id
+
+    def choose_finish(self, result):
+        return self.response_id
+
+
 class _GioFile:
     @staticmethod
     def new_for_path(path):
@@ -126,7 +134,8 @@ _DIALOG_METHODS = _dialog_methods(
     'setup', 'run', 'save_named', 'dialog_process_response',
     '_finish_save_context', '_ask_utf8_conversion',
     '_on_utf8_conversion_response', '_show_retry_toast',
-    '_on_retry_clicked')
+    '_on_retry_clicked', '_on_decode_loss_response',
+    '_save_selected_filename')
 
 
 class _Document:
@@ -137,6 +146,9 @@ class _Document:
         self.document_type = document_type
         self.save_result = True
         self.saved = False
+        self.save_kwargs = []
+        self.filename_changes = []
+        self._disk_signature = None
 
     def get_filename(self):
         return self.filename
@@ -152,10 +164,27 @@ class _Document:
 
     def set_filename(self, filename):
         self.filename = filename
+        self._disk_signature = None
+        self.filename_changes.append(filename)
 
-    def save_to_disk(self, show_toast=True, allow_overwrite_external=False):
+    def save_to_disk(self, show_toast=True, allow_overwrite_external=False,
+                     allow_decode_loss=False, target_filename=None):
         self.saved = True
+        self.save_kwargs.append({
+            'show_toast': show_toast,
+            'allow_overwrite_external': allow_overwrite_external,
+            'allow_decode_loss': allow_decode_loss,
+            'target_filename': target_filename,
+        })
+        if self.save_result and target_filename is not None:
+            self.set_filename(target_filename)
         return self.save_result
+
+    def can_encode_with_current_encoding(self):
+        return True
+
+    def has_unconfirmed_decode_errors(self):
+        return False
 
 
 class _Workspace:
@@ -282,12 +311,16 @@ class TestSaveDocumentDialog(unittest.TestCase):
 
         dialog._show_retry_toast.assert_called_once()
         self.assertIsNone(document.filename)
+        self.assertEqual(document.filename_changes, [])
+        self.assertEqual(
+            document.save_kwargs[-1]['target_filename'],
+            '/home/sam/my_paper.tex')
         self.assertEqual(
             dialog._show_retry_toast.call_args.args[1],
             '/home/sam/my_paper.tex')
         dialog.workspace.update_recently_opened_document.assert_not_called()
 
-    def test_failed_save_restores_previous_filename_and_signature(self):
+    def test_failed_save_keeps_previous_filename_and_signature(self):
         document = _Document(filename='/home/sam/old.tex')
         document.save_result = False
         document._disk_signature = ('old-signature',)
@@ -300,8 +333,87 @@ class TestSaveDocumentDialog(unittest.TestCase):
              'previous_disk_signature': ('old-signature',)})
 
         self.assertEqual(document.filename, '/home/sam/old.tex')
+        self.assertEqual(document.filename_changes, [])
         self.assertEqual(document._disk_signature, ('old-signature',))
+        self.assertEqual(
+            document.save_kwargs[-1]['target_filename'], '/home/sam/new.tex')
         dialog.workspace.update_recently_opened_document.assert_not_called()
+
+    def test_utf8_conversion_after_save_as_keeps_selected_target(self):
+        document = _Document(filename='/home/sam/old.tex')
+        document.can_encode_with_current_encoding = lambda: False
+        document.save_result = False
+        dialog = self._make_dialog(document)
+        dialog._ask_utf8_conversion = Mock()
+        context = {
+            'document': document, 'callback': None, 'arguments': None,
+            'previous_filename': '/home/sam/old.tex',
+            'previous_disk_signature': ('old-signature',),
+        }
+
+        dialog.dialog_process_response(
+            _FileDialog(), _File('/home/sam/new.tex'), context)
+
+        self.assertEqual(document.filename, '/home/sam/old.tex')
+        self.assertEqual(context['target_filename'], '/home/sam/new.tex')
+        dialog._ask_utf8_conversion.assert_called_once_with(context)
+
+        document.can_encode_with_current_encoding = lambda: True
+        document.save_result = True
+        dialog._on_utf8_conversion_response(
+            _ConversionDialog('convert'), None, context)
+
+        self.assertEqual(document.filename, '/home/sam/new.tex')
+        self.assertEqual(
+            document.save_kwargs[-1]['target_filename'], '/home/sam/new.tex')
+        dialog.workspace.update_recently_opened_document.assert_called_once_with(
+            document.get_filename())
+
+    def test_retry_uses_selected_target_without_changing_identity_on_failure(self):
+        document = _Document(filename='/home/sam/old.tex')
+        document.save_result = False
+        dialog = self._make_dialog(document)
+        dialog.workspace.open_documents = [document]
+
+        dialog._on_retry_clicked(
+            None, document, '/home/sam/new.tex', '/home/sam/old.tex',
+            ('old-signature',))
+
+        self.assertEqual(document.filename, '/home/sam/old.tex')
+        self.assertEqual(document.filename_changes, [])
+        self.assertEqual(
+            document.save_kwargs[-1]['target_filename'], '/home/sam/new.tex')
+        dialog._show_retry_toast.assert_called_once()
+
+        document.save_result = True
+        dialog._on_retry_clicked(
+            None, document, '/home/sam/new.tex', '/home/sam/old.tex',
+            ('old-signature',))
+
+        self.assertEqual(document.filename, '/home/sam/new.tex')
+        dialog.workspace.update_recently_opened_document.assert_called_once_with(
+            '/home/sam/new.tex')
+
+    def test_decode_loss_confirmation_keeps_selected_target(self):
+        document = _Document(filename='/home/sam/old.tex')
+        document.has_unconfirmed_decode_errors = lambda: True
+        document.save_result = True
+        dialog = self._make_dialog(document)
+        context = {
+            'document': document, 'callback': None, 'arguments': None,
+            'previous_filename': '/home/sam/old.tex',
+            'previous_disk_signature': ('old-signature',),
+            'pending_save_filename': '/home/sam/new.tex',
+        }
+
+        dialog._on_decode_loss_response(
+            _ConversionDialog('save'), None, context)
+
+        self.assertEqual(document.filename, '/home/sam/new.tex')
+        self.assertEqual(
+            document.save_kwargs[-1]['target_filename'], '/home/sam/new.tex')
+        self.assertTrue(document.save_kwargs[-1]['allow_decode_loss'])
+        self.assertNotIn('pending_save_filename', context)
 
 
 if __name__ == '__main__':

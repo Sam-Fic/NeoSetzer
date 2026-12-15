@@ -35,6 +35,7 @@ import tempfile
 import types
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -67,7 +68,7 @@ def _extract_methods(source, class_name, names, namespace):
 
 _DOCUMENT_METHODS = _extract_methods(
     DOCUMENT_SOURCE, 'Document',
-    ['_get_text_for_save', 'save_to_disk', '_prepend_bom',
+    ['set_filename', '_get_text_for_save', 'save_to_disk', '_prepend_bom',
      '_current_disk_signature', 'capture_disk_signature',
      'has_external_disk_change'],
     {'os': os, 'stat': stat, '_': lambda message: message})
@@ -93,6 +94,7 @@ class _FakeDocument:
         self._line_ending_counts = None
         self.save_point_text = None
         self.change_codes = []
+        self.filename_changes = []
         self.controller = types.SimpleNamespace(
             deleted_on_disk_dialog_shown_after_last_save=False)
         self.source_buffer = types.SimpleNamespace(
@@ -114,8 +116,10 @@ class _FakeDocument:
     def update_save_date(self):
         self.save_date = os.path.getmtime(self.filename)
 
-    def add_change_code(self, code):
+    def add_change_code(self, code, parameter=None):
         self.change_codes.append(code)
+        if code == 'filename_change':
+            self.filename_changes.append(parameter)
 
 
 for _name, _method in _DOCUMENT_METHODS.items():
@@ -175,6 +179,57 @@ class ExternalDiskChangeTests(unittest.TestCase):
         self.assertEqual(
             self.document._disk_signature,
             self.document._current_disk_signature())
+
+    def test_save_as_writes_target_before_committing_filename(self):
+        target = os.path.join(self.tempdir.name, 'renamed.tex')
+
+        self.assertTrue(self.document.save_to_disk(
+            show_toast=False, target_filename=target))
+
+        self.assertEqual(self.document.filename, os.path.realpath(target))
+        self.assertEqual(
+            self.document.filename_changes, [os.path.realpath(target)])
+        self.assertEqual(
+            Path(target).read_text(encoding='utf-8'), 'old\n')
+
+    def test_failed_save_as_keeps_filename_and_old_disk_baseline(self):
+        target = os.path.join(self.tempdir.name, 'missing', 'new.tex')
+        baseline = self.document._disk_signature
+        filename_changes_before = list(self.document.filename_changes)
+        original_makedirs = os.makedirs
+
+        def fail_create_directory(path, exist_ok=False):
+            if path == os.path.dirname(target):
+                raise OSError('permission denied')
+            return original_makedirs(path, exist_ok=exist_ok)
+
+        os.makedirs = fail_create_directory
+        try:
+            self.assertFalse(self.document.save_to_disk(
+                show_toast=False, target_filename=target))
+        finally:
+            os.makedirs = original_makedirs
+
+        self.assertEqual(self.document.filename, self.path)
+        self.assertEqual(self.document._disk_signature, baseline)
+        self.assertEqual(self.document.filename_changes, filename_changes_before)
+        self.assertFalse(os.path.exists(target))
+        self.assertEqual(
+            Path(self.path).read_text(encoding='utf-8'), 'old\n')
+
+    def test_write_failure_after_directory_creation_keeps_old_identity(self):
+        target = os.path.join(self.tempdir.name, 'write-failure.tex')
+        baseline = self.document._disk_signature
+
+        with patch('setzer.helpers.persistence.atomic_write_user_file',
+                   side_effect=OSError('disk full')):
+            self.assertFalse(self.document.save_to_disk(
+                show_toast=False, target_filename=target))
+
+        self.assertEqual(self.document.filename, self.path)
+        self.assertEqual(self.document._disk_signature, baseline)
+        self.assertEqual(self.document.filename_changes, [])
+        self.assertFalse(os.path.exists(target))
 
 
 class _ConflictController:

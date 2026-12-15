@@ -20,7 +20,9 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw, GLib
+from setzer.helpers import animation_prefs
 from setzer.helpers.split_widths import EDITOR_MIN_WIDTH
+from setzer.helpers.ellipsize import ellipsize_middle
 from setzer.settings.document_settings import DocumentSettings
 from setzer.document.update_matching_blocks.begin_end_match import is_in_line_comment
 
@@ -140,13 +142,52 @@ class DocumentView(Gtk.Box):
         self.overlay.set_vexpand(True)
         self.overlay.set_child(self.hbox)
 
+        # 懒加载失败状态：替换空白编辑器而不是叠加在正文上。文件尚未读入，
+        # 这里没有可显示的内容，也不能让用户误以为空缓冲区就是原文件。
+        # 状态属于该文档自己的卡片，不是窗口级 Banner；后台加载失败的非活动
+        # 标签也能保留它，切回时直接看到完整路径与恢复入口。
+        self.content_stack = Gtk.Stack()
+        self.content_stack.set_vexpand(True)
+        self.content_stack.add_named(self.overlay, 'editor')
+        self.unavailable_page = Adw.StatusPage()
+        self.unavailable_page.set_icon_name('dialog-warning-symbolic')
+        self.unavailable_page.set_title(_('Document Unavailable'))
+        self.unavailable_page.set_description(
+            _('The file could not be loaded. It may have been moved, deleted, '
+              'or is temporarily inaccessible.'))
+        self.unavailable_path = Gtk.Label()
+        self.unavailable_path.add_css_class('caption')
+        self.unavailable_path.add_css_class('dimmed')
+        self.unavailable_path.set_selectable(True)
+        self.unavailable_path.set_max_width_chars(72)
+        ellipsize_middle(self.unavailable_path)
+        self.unavailable_box = Gtk.Box(
+            orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.unavailable_box.set_halign(Gtk.Align.CENTER)
+        self.unavailable_buttons = Gtk.Box(
+            orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self.unavailable_buttons.set_halign(Gtk.Align.CENTER)
+        self.unavailable_retry_button = Gtk.Button(label=_('Retry'))
+        self.unavailable_retry_button.add_css_class('suggested-action')
+        self.unavailable_locate_button = Gtk.Button(label=_('Locate…'))
+        self.unavailable_buttons.append(self.unavailable_retry_button)
+        self.unavailable_buttons.append(self.unavailable_locate_button)
+        self.unavailable_box.append(self.unavailable_path)
+        self.unavailable_box.append(self.unavailable_buttons)
+        self.unavailable_page.set_child(self.unavailable_box)
+        self.content_stack.add_named(self.unavailable_page, 'unavailable')
+        animation_prefs.set_transition(
+            self.content_stack, Gtk.StackTransitionType.CROSSFADE, 150)
+        self.content_stack.set_visible_child_name('editor')
+        self._content_unavailable = False
+
         # Build Log 宿主放在编辑器卡片内部（.editor-card）：sheet 与摘要条
         # 只覆盖卡片范围，并被卡片圆角裁剪。每个文档一个宿主，共用面板由
         # BuildLogPlacement 随活动文档/右栏状态搬到对应宿主上；宿主属性
         # （非模态/无拖拽手柄/全宽）由 BuildLogPanel 在绑定前统一配置。
         self.build_log_host = Adw.BottomSheet()
         self.build_log_host.set_vexpand(True)
-        self.build_log_host.set_content(self.overlay)
+        self.build_log_host.set_content(self.content_stack)
 
         self.vbox.append(self.build_log_host)
         # 状态栏由 StatusBar presenter 创建，document.py 在构造 view 后注入。
@@ -178,6 +219,21 @@ class DocumentView(Gtk.Box):
         '''由 document.py 在构造 StatusBar 后调用，将状态栏放在卡片下方。'''
         self.statusbar = statusbar_widget
         self.outer_vbox.append(statusbar_widget)
+
+    def set_content_unavailable(self, unavailable, filename=None):
+        '''在编辑器与「文件不可用」状态页之间切换。'''
+        self._content_unavailable = bool(unavailable)
+        if unavailable:
+            path = filename or ''
+            self.unavailable_path.set_text(path)
+            self.unavailable_path.set_tooltip_text(path)
+            self.content_stack.set_visible_child_name('unavailable')
+            self.source_view.set_editable(False)
+            self.source_view.set_cursor_visible(False)
+        else:
+            self.content_stack.set_visible_child_name('editor')
+            self.source_view.set_editable(True)
+            self.source_view.set_cursor_visible(True)
 
     def do_size_allocate(self, width, height, baseline):
         # 注意：Gtk.Box 自带 layout manager，GTK4 分配时走 layout manager 而

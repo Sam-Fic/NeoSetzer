@@ -433,6 +433,7 @@ class LaTeXDB():
 
         # 已打开文档优先用编辑器缓冲区：刚敲下但尚未保存的 \label 也应立即
         # 出现在补全里。懒加载（内容尚未读入）的文档回退读盘。
+        root_getter = getattr(workspace, 'get_root_for_document', None)
         for document in workspace.open_documents:
             filename = document.get_filename()
             if filename == None:
@@ -441,18 +442,25 @@ class LaTeXDB():
             if text is None:
                 text = LaTeXDB._read_text_file(filename)
             _register(filename, text)
-            queue.append((filename, document.get_dirname(), text, 0))
+            if callable(root_getter):
+                root_document = root_getter(document) or document
+                project_dirname = root_document.get_dirname()
+            else:
+                # 兼容旧 Workspace 测试桩。
+                project_dirname = fallback_dirname
+            queue.append((filename, document.get_dirname(), text, 0,
+                          project_dirname))
 
         # 沿 include 图递归：未打开的嵌套 include 也要进入数据库，否则多文件
         # 工程里第二层章节的 label/bibitem 永远补不出来。
         while queue:
-            filename, dirname, text, depth = queue.pop(0)
+            filename, dirname, text, depth, project_dirname = queue.pop(0)
             if text is None or dirname is None or depth >= LaTeXDB._MAX_INCLUDE_DEPTH:
                 continue
             symbols = LaTeXDB._source_symbols(text)
             for include in symbols['includes']:
                 resolved = path_helpers.get_abspath_with_fallback(
-                    include, dirname, fallback_dirname)
+                    include, dirname, project_dirname)
                 if files[filename]['includes'] is not None:
                     files[filename]['includes'].append(resolved)
                 if resolved in visited:
@@ -460,10 +468,10 @@ class LaTeXDB():
                 disk_text = LaTeXDB._read_text_file(resolved)
                 _register(resolved, disk_text)
                 queue.append((resolved, os.path.dirname(resolved), disk_text,
-                              depth + 1))
+                              depth + 1, project_dirname))
             for bibliography in symbols['bibliographies']:
                 resolved = path_helpers.get_abspath_with_fallback(
-                    bibliography, dirname, fallback_dirname)
+                    bibliography, dirname, project_dirname)
                 if files[filename]['includes'] is not None:
                     files[filename]['includes'].append(resolved)
                 if resolved in visited:

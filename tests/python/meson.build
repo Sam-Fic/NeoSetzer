@@ -291,6 +291,7 @@ foreach t : [
   ['test_wizard_state', 'test_wizard_state.py'],
   ['test_window_size', 'test_window_size.py'],
   ['test_workspace_annotation_signals', 'test_workspace_annotation_signals.py'],
+  ['test_workspace_project_roots', 'test_workspace_project_roots.py'],
   ['test_workspace_realtime_persistence', 'test_workspace_realtime_persistence.py'],
   ['test_workspace_session', 'test_workspace_session.py'],
   ['test_workspace_tab_view_integration', 'test_workspace_tab_view_integration.py'],

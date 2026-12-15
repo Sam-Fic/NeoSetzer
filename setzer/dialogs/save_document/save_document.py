@@ -234,27 +234,26 @@ class SaveDocumentDialog(object):
 
         filename = ensure_save_extension(
             file.get_path(), document.get_document_type())
-        document.set_filename(filename)
         has_decode_errors = getattr(
             document, 'has_unconfirmed_decode_errors', None)
         if callable(has_decode_errors) and has_decode_errors():
             context['pending_save_filename'] = filename
             self._ask_decode_loss_confirmation(context)
             return
-        if document.save_to_disk(show_toast=False):
+        if document.save_to_disk(show_toast=False, target_filename=filename):
             self.workspace.update_recently_opened_document(filename)
             self._finish_save_context(context, True)
             return
 
         can_encode = getattr(document, 'can_encode_with_current_encoding', None)
         if callable(can_encode) and not can_encode():
+            context['target_filename'] = filename
             self._ask_utf8_conversion(context)
             return
 
         # save_to_disk 返回 False，用带重试按钮的 toast 提示。本次操作已经
         # 失败，调用方不得继续关闭/退出/构建；重试是下一次独立保存。
-        # 失败分支会在 _finish_save_context 里恢复旧文件名，所以 toast 必须
-        # 记住用户选择的新路径，重试时写回该路径而不是旧文件。
+        # 文档仍保留旧文件名，toast 记住用户选择的新路径供重试使用。
         self._show_retry_toast(
             document, filename, context.get('previous_filename'),
             context.get('previous_disk_signature'))
@@ -271,7 +270,10 @@ class SaveDocumentDialog(object):
             context['pending_save_filename'] = filename
             self._ask_decode_loss_confirmation(context)
             return
-        save_kwargs = {'show_toast': False}
+        save_kwargs = {
+            'show_toast': False,
+            'target_filename': filename,
+        }
         if allow_decode_loss:
             save_kwargs['allow_decode_loss'] = True
         if document.save_to_disk(**save_kwargs):
@@ -282,13 +284,13 @@ class SaveDocumentDialog(object):
         can_encode = getattr(document, 'can_encode_with_current_encoding', None)
         if callable(can_encode) and not can_encode():
             context['allow_decode_loss'] = allow_decode_loss
+            context['target_filename'] = filename
             self._ask_utf8_conversion(context)
             return
 
         # save_to_disk 返回 False，用带重试按钮的 toast 提示。本次操作已经
         # 失败，调用方不得继续关闭/退出/构建；重试是下一次独立保存。
-        # 失败分支会在 _finish_save_context 里恢复旧文件名，所以 toast 必须
-        # 记住用户选择的新路径，重试时写回该路径而不是旧文件。
+        # 文档仍保留旧文件名，toast 记住用户选择的新路径供重试使用。
         self._show_retry_toast(
             document, filename, context.get('previous_filename'),
             context.get('previous_disk_signature'), allow_decode_loss)
@@ -305,10 +307,10 @@ class SaveDocumentDialog(object):
             arguments['save_success'] = success
             arguments['save_cancelled'] = cancelled
         if not success:
-            # 无论取消还是普通写盘失败（权限、磁盘满、目录只读），新路径都
-            # 没有提交。必须恢复旧文件名：否则标签、root 判定与后续 Ctrl+S
-            # 都会指向一个磁盘上并不存在的新路径，而旧文件仍是旧内容。
-            # 文件选择器自身取消时 previous_filename 与当前值相同，不会重置。
+            # 新保存路径在写盘成功前不会提交 filename，所以这里通常无需
+            # 恢复；保留它作为其它调用链提前切换身份时的兜底。只有确实
+            # 偏离旧路径才发 filename_change，避免失败也让标题栏、预览、
+            # LSP 与构建系统跟着新路径刷新一遍。
             previous_filename = context.get(
                 'previous_filename', context['document'].get_filename())
             if context['document'].get_filename() != previous_filename:
@@ -380,6 +382,9 @@ class SaveDocumentDialog(object):
             'allow_overwrite_external': context.get(
                 'allow_overwrite_external', False),
         }
+        target_filename = context.get('target_filename')
+        if target_filename is not None:
+            save_kwargs['target_filename'] = target_filename
         if context.get('allow_decode_loss', False):
             save_kwargs['allow_decode_loss'] = True
         if document.save_to_disk(**save_kwargs):
@@ -387,7 +392,7 @@ class SaveDocumentDialog(object):
             self._finish_save_context(context, True)
         else:
             self._show_retry_toast(
-                document, document.get_filename(),
+                document, target_filename,
                 context.get('previous_filename'),
                 context.get('previous_disk_signature'),
                 context.get('allow_decode_loss', False))
@@ -420,21 +425,16 @@ class SaveDocumentDialog(object):
         open_documents = getattr(self.workspace, 'open_documents', None)
         if open_documents is not None and document not in open_documents:
             return
-        if (target_filename is not None
-                and document.get_filename() != target_filename):
-            document.set_filename(target_filename)
         save_kwargs = {'show_toast': False}
+        if target_filename is not None:
+            save_kwargs['target_filename'] = target_filename
         if allow_decode_loss:
             save_kwargs['allow_decode_loss'] = True
         if document.save_to_disk(**save_kwargs):
             if target_filename is not None:
                 self.workspace.update_recently_opened_document(target_filename)
             return
-        if (target_filename is not None
-                and document.get_filename() != previous_filename):
-            document.set_filename(previous_filename)
-            if hasattr(document, '_disk_signature'):
-                document._disk_signature = previous_disk_signature
+        # 保存失败时文档身份没有切换，无需恢复旧路径；继续保留重试入口。
         self._show_retry_toast(
             document, target_filename, previous_filename,
             previous_disk_signature, allow_decode_loss)

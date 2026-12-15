@@ -104,10 +104,11 @@ class WorkspaceController(object):
 
     def _restore_document_states(self):
         for document in self.workspace.get_all_documents():
-            # 懒加载文档：缓冲区尚空，偏移恢复会失败且会清掉 _restore_*_offset
-            # （_load_file_content 需要这些值在内容加载后恢复）。跳过，留给
-            # _load_content_if_pending / _load_file_content 处理。
-            if getattr(document, '_content_pending', False):
+            # 懒加载或首次读取失败的文档：缓冲区尚空，偏移恢复会失败且会清掉
+            # _restore_*_offset（_load_file_content 需要这些值在内容加载后
+            # 恢复）。跳过，留给重试/重新定位成功后的 _load_file_content。
+            if (getattr(document, '_content_pending', False) is True
+                    or getattr(document, '_content_unavailable', False) is True):
                 continue
             # 内容就绪后恢复游标位置（及可选选区）。
             document.apply_restored_cursor()

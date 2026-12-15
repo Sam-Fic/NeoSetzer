@@ -163,9 +163,15 @@ class TestRestrictedUnpicklerForSession(unittest.TestCase):
 class TestStartupSessionDeduplication(unittest.TestCase):
     def setUp(self):
         methods = _workspace_methods(
-            'populate_from_disk', 'get_document_by_filename')
+            'populate_from_disk', 'get_document_by_filename',
+            '_session_root_filenames', '_session_document_items',
+            '_restore_project_directories', '_canonical_filename')
         self.populate = methods['populate_from_disk']
         self.get_document = methods['get_document_by_filename']
+        self.session_root_filenames = methods['_session_root_filenames'].__func__
+        self.session_document_items = methods['_session_document_items'].__func__
+        self.restore_project_directories = methods['_restore_project_directories']
+        self.canonical_filename = methods['_canonical_filename'].__func__
 
     def make_workspace(self, existing):
         workspace = types.SimpleNamespace()
@@ -193,6 +199,12 @@ class TestStartupSessionDeduplication(unittest.TestCase):
         workspace.add_change_code = Mock()
         workspace.get_document_by_filename = types.MethodType(
             self.get_document, workspace)
+        workspace._session_root_filenames = self.session_root_filenames
+        workspace._session_document_items = self.session_document_items
+        workspace._restore_project_directories = types.MethodType(
+            self.restore_project_directories, workspace)
+        workspace._canonical_filename = self.canonical_filename
+        workspace.project_directories = []
         return workspace
 
     def test_restore_reuses_already_open_command_line_document(self):
@@ -245,6 +257,8 @@ class TestWorkspaceMissingDocumentHandling(unittest.TestCase):
             '_session_document_available',
             '_session_document_entries',
             '_relocated_session_filename',
+            '_session_root_filenames',
+            '_restore_project_directories', '_canonical_filename',
             'inspect_session_file',
             'load_documents_from_session_file',
             '_rollback_session_documents',
@@ -274,13 +288,15 @@ class TestWorkspaceMissingDocumentHandling(unittest.TestCase):
 
         for name in ('_session_document_available',
                      '_session_document_entries',
-                     '_relocated_session_filename'):
+                     '_relocated_session_filename',
+                     '_session_root_filenames', '_canonical_filename'):
             function = methods[name]
             if isinstance(function, staticmethod):
                 function = function.__func__
             setattr(workspace, name, function)
         for name in ('inspect_session_file',
                      'load_documents_from_session_file',
+                     '_restore_project_directories',
                      '_rollback_session_documents'):
             function = methods[name]
             if isinstance(function, staticmethod):

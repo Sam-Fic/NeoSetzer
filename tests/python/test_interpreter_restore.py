@@ -85,7 +85,11 @@ class BuildLogRestoreTest(unittest.TestCase):
         os.close(fd)
         try:
             mtime = os.stat(path).st_mtime
-            namespace = {'os': os}
+            sanitize = load_static(
+                SETTINGS, 'DocumentSettings', '_sanitize_build_log_data', {})
+            document_settings = mock.Mock()
+            document_settings._sanitize_build_log_data.side_effect = sanitize
+            namespace = {'os': os, 'DocumentSettings': document_settings}
             restore = load_static(SETTINGS, 'DocumentSettings',
                                   '_restore_build_log_state', namespace)
             doc = document(interpreter='xelatex')
