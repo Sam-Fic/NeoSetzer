@@ -104,10 +104,11 @@ class HamburgerMenu(object):
         # Export PDF As…：把 build 生成的 PDF 另存到其他位置（副本，不改源文件）。
         section_save.append(_('Export PDF As…'), 'win.export-pdf-as')
         # 关闭与保存、导出同属文档生命周期，放在更新/About 等应用项之前。
-        # Close Document 在前，Close All 在后；Quit 结束应用，紧随文档关闭项。
-        section_save.append(_('Close Document'), 'win.close-active-document')
+        # 不设 Close Document / Quit 菜单项：标签页自带关闭按钮（Ctrl+W），
+        # 关掉最后一个文档即退出应用，菜单里再列这两条只是重复该行为。
+        # win.close-active-document / win.quit 动作与 Ctrl+W / Ctrl+Q 仍然保留，
+        # 可发现性由「键盘快捷键」页兜底。
         section_save.append(_('Close All Documents'), 'win.close-all-documents')
-        section_save.append(_('Quit'), 'win.quit')
         self.menu_model.append_section(None, section_save)
 
         self.recent_documents_section = Gio.Menu()
@@ -141,7 +142,7 @@ class HamburgerMenu(object):
         self.menu_model.append_section(None, section_document)
 
         # HIG 收尾段固定顺序：Preferences → Keyboard Shortcuts → Help →
-        # Check for Updates → About。关闭与 Quit 已前移到文档操作组，
+        # Check for Updates → About。文档关闭项已上移到保存组，
         # 因此这里同时是整个主菜单的末尾。整段保留句柄：发现新版本时要
         # 重建菜单项，GMenu 会复制 Gio.MenuItem 的属性，插入后再
         # set_label() 不会生效。
@@ -258,7 +259,6 @@ class HamburgerMenu(object):
         popover = button.get_popover()
         if popover is not None:
             popover.add_css_class('menu')
-            self._install_scroll_indicators(popover)
             # 仿 GNOME Builder：在 popover 顶部注入 ThemeSelector 自定义 widget
             # 使用 add_child() 将 widget 绑定到菜单模型的 custom 属性
             self.theme_selector = ThemeSelector()
@@ -267,49 +267,6 @@ class HamburgerMenu(object):
             settings = ServiceLocator_get_settings()
             settings.connect('settings_changed', self.theme_selector.update_from_settings)
         return button
-
-    @staticmethod
-    def _install_scroll_indicators(widget):
-        '''按滚动位置更新主菜单的原生上下边缘提示。
-
-        PopoverMenu 内部已有唯一的 GtkScrolledWindow 和 undershoot 节点。
-        GTK 4.22 仍按溢出量绘制这些节点，但不再自行更新滚动区上的位置类；
-        Adwaita 的渐变样式却以 ``undershoot-top/bottom`` 类为选择器，因此这里
-        根据 adjustment 补齐。另加 main-menu-scroll 类，让项目样式只增强主
-        菜单的上下边缘提示；不改变滚动条策略或内容宽度，避免 Popover 重排。
-        '''
-        if isinstance(widget, Gtk.ScrolledWindow):
-            widget.add_css_class('main-menu-scroll')
-            adjustment = widget.get_vadjustment()
-
-            def update_scroll_indicators(*_args):
-                lower = adjustment.get_lower()
-                upper = adjustment.get_upper()
-                page_size = adjustment.get_page_size()
-                value = adjustment.get_value()
-                scrollable = upper - page_size > lower + 1.0
-                states = (
-                    ('undershoot-top', value > lower + 0.5),
-                    ('undershoot-bottom',
-                     scrollable and value < upper - page_size - 0.5),
-                )
-                for class_name, active in states:
-                    if active:
-                        widget.add_css_class(class_name)
-                    else:
-                        widget.remove_css_class(class_name)
-
-            adjustment.connect('notify::upper', update_scroll_indicators)
-            adjustment.connect('notify::page-size', update_scroll_indicators)
-            adjustment.connect('value-changed', update_scroll_indicators)
-            widget.connect('map', update_scroll_indicators)
-            update_scroll_indicators()
-            return
-        child = widget.get_first_child()
-        while child is not None:
-            HamburgerMenu._install_scroll_indicators(child)
-            child = child.get_next_sibling()
-
 
 def ServiceLocator_get_settings():
     from setzer.app.service_locator import ServiceLocator
