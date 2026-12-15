@@ -283,6 +283,8 @@ class CodeFolding(Observable):
             self.initial_folded_regions = None
             changed = False
             for anchor in anchors:
+                if not isinstance(anchor, dict):
+                    continue
                 region = self._find_region_by_anchor(anchor)
                 if region != None and not region['is_folded']:
                     region['is_folded'] = True

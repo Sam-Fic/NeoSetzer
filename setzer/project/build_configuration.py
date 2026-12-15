@@ -217,7 +217,9 @@ class ProjectBuildConfiguration:
             if not isinstance(raw, dict):
                 continue
             profile = dict(self._sanitize_values(raw))
-            name = (raw.get('name') or DEFAULT_PROFILE_NAME)
+            name = raw.get('name')
+            if not isinstance(name, str) or not name.strip():
+                name = DEFAULT_PROFILE_NAME
             if name in seen:
                 # De-duplicate silently; names must stay unique for switching.
                 index = 1
@@ -236,7 +238,7 @@ class ProjectBuildConfiguration:
                 **{key: None for key in _PROFILE_KEYS},
             }]
 
-        if active not in seen:
+        if not isinstance(active, str) or active not in seen:
             active = cleaned[0]['name']
         return cleaned, active
 
@@ -319,14 +321,16 @@ class ProjectBuildConfiguration:
                 else:
                     sanitized[key] = None
             elif key == 'interpreter':
-                sanitized[key] = value if value in _INTERPRETERS else None
+                sanitized[key] = (value if isinstance(value, str)
+                                  and value in _INTERPRETERS else None)
             elif key in ('use_latexmk', 'cleanup_build_files'):
                 sanitized[key] = value if isinstance(value, bool) else None
             elif key == 'shell_mode':
-                sanitized[key] = value if value in _SHELL_MODES else None
+                sanitized[key] = (value if isinstance(value, str)
+                                  and value in _SHELL_MODES else None)
             elif key == 'bibliography_backend':
-                sanitized[key] = (value if value in _BIBLIOGRAPHY_BACKENDS
-                                  else None)
+                sanitized[key] = (value if isinstance(value, str)
+                                  and value in _BIBLIOGRAPHY_BACKENDS else None)
             elif key == 'additional_arguments':
                 sanitized[key] = self._validate_arguments(value)
             else:
@@ -360,7 +364,11 @@ class ProjectBuildConfiguration:
         cleaned = []
         seen = set()
         for profile in profiles:
-            name = profile.get('name') or DEFAULT_PROFILE_NAME
+            if not isinstance(profile, dict):
+                continue
+            name = profile.get('name')
+            if not isinstance(name, str) or not name.strip():
+                name = DEFAULT_PROFILE_NAME
             if name in seen:
                 index = 1
                 while f'{name} ({index})' in seen:

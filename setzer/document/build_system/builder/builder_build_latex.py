@@ -795,6 +795,8 @@ class BuilderBuildLaTeX(builder_build.BuilderBuild):
         2910 字节：头是 %PDF-1.7 但无 trailer dictionary）。两个标记
         一起检查，覆盖正常 PDF 必然满足的"有头有尾"。比 Poppler
         解析便宜得多（stat + read head/tail）。'''
+        if not isinstance(pdf_filename, str) or not pdf_filename:
+            return False
         if not os.path.isfile(pdf_filename):
             return False
         try:

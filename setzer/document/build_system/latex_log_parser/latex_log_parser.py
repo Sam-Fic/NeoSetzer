@@ -145,7 +145,7 @@ class LaTeXLogParser():
                 match += buffer
                 buffer = ''
                 matchiter = iter(match.splitlines())
-                line = next(matchiter)
+                line = next(matchiter, '')
 
                 if line.startswith('No file '):
                     text = line.strip()
@@ -154,7 +154,8 @@ class LaTeXLogParser():
 
                 elif line.startswith('Package biblatex Warning: Please (re)run Biber on the file:'):
                     text = line[26:].strip()
-                    line = next(matchiter)
+                    # 日志可能在标题后立即被截断，缺少文件名续行。
+                    line = next(matchiter, '')
                     log_messages['warning'].append((None, -1, text, line))
 
                 elif line.startswith('Package biblatex Warning: Please rerun LaTeX.'):

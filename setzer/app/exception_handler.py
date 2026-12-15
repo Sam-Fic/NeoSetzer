@@ -106,14 +106,20 @@ def _handle_exception(exc_type, exc_value, exc_tb, thread_name=None):
     if len(tb_text) > 2000:
         tb_text = tb_text[:2000] + '\n… (truncated)'
     body = f'{prefix}{short_msg}\n\nTraceback:\n{tb_text}'
-    # Ensure dialog is shown on the main/UI thread.
-    try:
-        if GLib.main_depth() > 0:
-            GLib.idle_add_once(lambda: _show_error_dialog(title, body))
-        else:
-            _show_error_dialog(title, body)
-    except Exception:
+    # Ensure dialog is shown on the main/UI thread. GLib.main_depth() is 0 in
+    # worker threads even while the main loop is running, so it cannot be used
+    # as a thread test: creating GTK widgets there is unsafe.
+    def _show_dialog_from_idle():
         _show_error_dialog(title, body)
+        return False
+
+    try:
+        GLib.idle_add(_show_dialog_from_idle)
+    except Exception:
+        # idle_add 本身失败时也不能在工作线程直接碰 GTK；诊断已写入
+        # stderr，放弃弹窗比跨线程创建对话框更安全。
+        if threading.current_thread() is threading.main_thread():
+            _show_error_dialog(title, body)
 
 
 def python_excepthook(exc_type, exc_value, exc_tb):

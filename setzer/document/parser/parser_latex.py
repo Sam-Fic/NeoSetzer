@@ -269,7 +269,14 @@ class ParserLaTeX(Observable):
                 continue
             operation = match.group(1)
             counter_name = match.group(2)
-            value = int(match.group(3))
+            value_text = match.group(3)
+            if len(value_text.lstrip('-')) > 9:
+                # 超长数字没有实际排版意义，也可能触发 int() 的安全位数限制。
+                continue
+            try:
+                value = int(value_text)
+            except ValueError:
+                continue
             offset = match.start() + offset_line_start
             if counter_name == 'secnumdepth' and operation == 'setcounter':
                 block_symbol_matches['secnumdepth'].append((offset, value))
