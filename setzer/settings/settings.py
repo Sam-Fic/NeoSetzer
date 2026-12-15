@@ -956,7 +956,12 @@ class Settings(Observable):
     def get_search_history(self, field):
         """Return search history list for 'find' or 'replace'."""
         history = self.get_value('search_history', None)
-        return list(history.get(field, []))
+        if not isinstance(history, dict):
+            history = {}
+        items = history.get(field, [])
+        if not isinstance(items, (list, tuple)):
+            return []
+        return [entry for entry in items if isinstance(entry, str)]
 
     def clear_search_history(self, field):
         """Clear search history for 'find' or 'replace'."""
@@ -969,18 +974,30 @@ class Settings(Observable):
         # CodeFolding 重应用折叠、Gutter 重绘等数十处无谓响应）。此处直接返回
         # 默认值，不写回 data、不广播。默认值仅在用户显式 set_value 时进入 data
         # 并被 pickle 持久化；未持久化的键每次 get_value 都回退到 defaults。
+        default_section = self.defaults.get(section, {})
         if item is None:
-            return self.data.get(section, self.defaults.get(section, {}))
+            value = self.data.get(section, default_section)
+            # 许多调用方把整个 section 当 dict 用（window_state/preferences）。
+            # 损坏成 list/null 时回退默认结构，而不是把 TypeError 扩散到 UI。
+            if isinstance(default_section, dict) and not isinstance(value, dict):
+                return default_section
+            return value
         try:
-            return self.data[section][item]
-        except KeyError:
-            return self.defaults[section][item]
+            section_data = self.data[section]
+            if not isinstance(section_data, dict):
+                raise KeyError(item)
+            return section_data[item]
+        except (KeyError, TypeError):
+            return default_section[item]
 
     def set_value(self, section, item, value):
-        try: section_dict = self.data[section]
-        except KeyError:
+        section_dict = self.data.get(section)
+        if not isinstance(section_dict, dict):
             section_dict = dict()
             self.data[section] = section_dict
+        if (section == 'preferences' and item == 'ai_annotation_presets'):
+            from setzer.ai_fix.presets import normalize_annotation_presets
+            value = normalize_annotation_presets(value)
         if item is None:
             self.data[section] = value
         else:
@@ -1022,9 +1039,13 @@ class Settings(Observable):
         migrate_pickle_to_json 一次性迁移到 JSON。保留方法名以兼容
         setzer.in 入口中 `self.settings.pickle()` 的调用。
         '''
-        # create folder if it does not exist
+        # create folder if it does not exist；只读父目录或同名普通文件不应
+        # 让整个应用在读取设置前崩溃。后续 pickle 会再次尝试并报告失败。
         if not os.path.isdir(self.pathname):
-            os.makedirs(self.pathname)
+            try:
+                os.makedirs(self.pathname, exist_ok=True)
+            except OSError:
+                return False
 
         data = load_json(self._json_path)
         if data is None:
