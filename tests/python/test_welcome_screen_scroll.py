@@ -155,21 +155,21 @@ class TestWelcomeScreenScroll(unittest.TestCase):
         )
         self.assertIn('self.view.empty_state.set_visible', presenter_source)
 
-    def test_collapsed_section_centers_the_page_including_headerbar(self):
+    def test_page_stays_centered_including_headerbar(self):
         source = ast.unparse(self.view)
         self.assertIn('scrolled.center_top_spacer = center_top_spacer', source)
         self.assertIn('scrolled.center_bottom_spacer = center_bottom_spacer', source)
-
-        presenter_tree = ast.parse(PRESENTER_PATH.read_text(encoding='utf-8'))
-        sync = next(
-            node for node in ast.walk(presenter_tree)
-            if isinstance(node, ast.FunctionDef) and node.name == '_sync_recent_toggle')
+        # Centering must not depend on the recent section being collapsed:
+        # short expanded lists should sit centered too.
         self.assertIn(
-            'update_welcome_centering(self.view, collapsed)',
-            ast.unparse(sync))
+            'center_top_spacer.set_vexpand(True)',
+            source)
 
         centering = ast.unparse(self.functions['update_welcome_centering'])
         self.assertIn('scrolled.get_margin_top()', centering)
+        self.assertEqual(
+            [arg.arg for arg in self.functions['update_welcome_centering'].args.args],
+            ['scrolled'])
 
 
 if __name__ == '__main__':

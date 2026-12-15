@@ -20,7 +20,7 @@ import os.path
 
 import gi
 gi.require_version('Adw', '1')
-from gi.repository import Adw, Gio, GLib, Gtk
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
 from setzer.helpers import a11y
 from setzer.helpers.ellipsize import ellipsize_row
@@ -102,10 +102,15 @@ def create_recent_document_row(filename, show_metadata=True):
     return row
 
 
+def recent_document_pin_label(pinned):
+    '''Return the shared Pin / Unpin label for recent-document surfaces.'''
+    return _('Unpin') if pinned else _('Pin')
+
+
 def update_recent_document_row(row, pinned):
     '''Refresh the pin state shared by all recent-document lists.'''
     pin_button = row._pin_button
-    label = _('Unpin') if pinned else _('Pin')
+    label = recent_document_pin_label(pinned)
     pin_button.set_tooltip_text(label)
     a11y.label_widget(pin_button, label)
     if pinned:
@@ -116,6 +121,86 @@ def update_recent_document_row(row, pinned):
         pin_button.remove_css_class('accent')
         if not pin_button.has_css_class('dimmed'):
             pin_button.add_css_class('dimmed')
+
+
+def create_recent_document_menu(filename, pinned, folder_exists):
+    '''Build the recent-document context menu with filename action targets.'''
+    def make_item(label, action_name):
+        item = Gio.MenuItem.new(label, action_name)
+        item.set_action_and_target_value(
+            action_name, GLib.Variant('s', filename))
+        return item
+
+    menu = Gio.Menu()
+
+    open_section = Gio.Menu()
+    open_section.append_item(make_item(_('Open'), 'win.open-recent-document'))
+    if folder_exists:
+        open_section.append_item(make_item(
+            _('Open Containing Folder'), 'win.open-recent-document-folder'))
+        open_section.append_item(make_item(
+            _('Open Terminal'), 'win.open-recent-document-terminal'))
+    menu.append_section(None, open_section)
+
+    path_section = Gio.Menu()
+    path_section.append_item(make_item(
+        _('Copy Path'), 'win.copy-recent-document-path'))
+    menu.append_section(None, path_section)
+
+    pin_section = Gio.Menu()
+    pin_section.append_item(make_item(
+        recent_document_pin_label(pinned), 'win.pin-recent-document'))
+    menu.append_section(None, pin_section)
+
+    remove_section = Gio.Menu()
+    remove_section.append_item(make_item(
+        _('Remove From Recent List'), 'win.remove-recent-document'))
+    menu.append_section(None, remove_section)
+
+    return menu
+
+
+def attach_recent_row_context_menu(row, on_context_menu):
+    gesture = Gtk.GestureClick()
+    gesture.set_button(Gdk.BUTTON_SECONDARY)
+    gesture.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+
+    def on_pressed(gesture, n_press, x, y):
+        gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+        if n_press != 1:
+            return
+        on_context_menu(row, int(x), int(y))
+        gesture.reset()
+
+    gesture.connect('pressed', on_pressed)
+    row.add_controller(gesture)
+    return gesture
+
+
+def show_recent_document_context_menu(row, menu_model, x, y):
+    popover = Gtk.PopoverMenu()
+    popover.set_has_arrow(False)
+    popover.set_size_request(288, -1)
+    popover.set_halign(Gtk.Align.START)
+    popover.set_menu_model(menu_model)
+    rect = Gdk.Rectangle()
+    rect.x = int(x)
+    rect.y = int(y)
+    rect.width = 1
+    rect.height = 1
+    popover.set_pointing_to(rect)
+    popover.set_parent(row)
+    popover.connect('map', lambda p: p.grab_focus())
+    popover.connect('closed', lambda p: GLib.idle_add(
+        _unparent_recent_context_menu, p))
+    popover.popup()
+    return popover
+
+
+def _unparent_recent_context_menu(popover):
+    if popover.get_parent() is not None:
+        popover.unparent()
+    return False
 
 
 def update_recent_section_toggle(button, visible):
@@ -167,13 +252,18 @@ def _create_pill_button(label, accessible_label=None):
     return button
 
 
-def update_welcome_centering(scrolled, centered):
-    '''Center the collapsed column against the full window, headerbar included.'''
-    scrolled.center_top_spacer.set_vexpand(centered)
+def update_welcome_centering(scrolled):
+    '''Center the column against the full window, headerbar included.
+
+    Both spacers expand, so whenever the content fits the viewport the extra
+    height splits evenly and the page stays visually centered regardless of
+    how many recent documents are listed. When the content overflows, the top
+    spacer collapses to zero and scrolling starts from the top of the page.
+    '''
     # Mirror the scrolled window's top inset (headerbar height) at the bottom,
     # so the two expandable spacers leave equal gaps above and below.
     scrolled.center_bottom_spacer.set_size_request(
-        -1, scrolled.get_margin_top() if centered else 0)
+        -1, scrolled.get_margin_top())
 
 
 def WelcomeScreenView():
@@ -204,17 +294,17 @@ def WelcomeScreenView():
     # 内容超出时产生内部滚动条。若启用自然高度传播，窗口变矮时整页会被
     # 压扁、顶部 StatusPage 被裁切且无法滚回。
 
-    # 视口内：顶部 spacer 可 expand；底部 spacer 始终 expand，并在收起时以
-    # 标题栏高度作为基线。收起时两者分配剩余高度，内容相对整个窗口（含标题栏）
-    # 上下等距；展开时顶部不 expand，多余高度全落到底部，内容保持贴顶。
-    # 内容超出视口时 spacer 收到 0 / 基线，滚动仍从顶部开始——不能直接把
-    # column 的 valign 设成 CENTER 挂在 ScrolledWindow 上，那样内容超高时
-    # 顶部会被挤出视口且无法滚回。
+    # 视口内：上下 spacer 都 expand，底部 spacer 同时以标题栏高度作为基线。
+    # 内容放得下时两者均分剩余高度，页面相对整个窗口（含标题栏）上下等距；
+    # 内容超出视口时顶部 spacer 收到 0，底部停在基线，滚动仍从顶部开始——
+    # 不能直接把 column 的 valign 设成 CENTER 挂在 ScrolledWindow 上，那样
+    # 内容超高时顶部会被挤出视口且无法滚回。
     outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
     outer.set_vexpand(True)
     scrolled.set_child(outer)
 
     center_top_spacer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+    center_top_spacer.set_vexpand(True)
     outer.append(center_top_spacer)
 
     column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
@@ -226,7 +316,6 @@ def WelcomeScreenView():
     column.add_css_class('welcome-content')
     outer.append(column)
 
-    # 始终 expand：展开态由它吃掉多余高度，保证内容贴顶。
     center_bottom_spacer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
     center_bottom_spacer.set_vexpand(True)
     outer.append(center_bottom_spacer)
@@ -359,7 +448,6 @@ def WelcomeScreenView():
     scrolled.recent_toggle_button = recent_toggle_button
     scrolled.center_top_spacer = center_top_spacer
     scrolled.center_bottom_spacer = center_bottom_spacer
-    scrolled.recent_section_collapsed = False
     scrolled.empty_state = empty_state
     scrolled.open_button = open_button
     scrolled.new_latex_button = new_latex_button
@@ -368,7 +456,7 @@ def WelcomeScreenView():
     # 标题栏高度（= scrolled 的 margin-top）会随字体/DPI/全屏变化，居中时
     # 需要同步更新底部的镜像基线。
     def _resync_centering(widget, pspec):
-        update_welcome_centering(widget, widget.recent_section_collapsed)
+        update_welcome_centering(widget)
 
     scrolled.connect('notify::margin-top', _resync_centering)
 

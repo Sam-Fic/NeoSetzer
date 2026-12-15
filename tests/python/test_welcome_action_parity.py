@@ -93,6 +93,9 @@ class WelcomeActionParityTest(unittest.TestCase):
             'open-recent-document',
             'pin-recent-document',
             'remove-recent-document',
+            'copy-recent-document-path',
+            'open-recent-document-folder',
+            'open-recent-document-terminal',
             'clear-recent-documents',
             'toggle-recent-documents',
         ):
@@ -171,9 +174,7 @@ class WelcomeActionParityTest(unittest.TestCase):
             'save-as',
             'save-all',
             'export-pdf-as',
-            'close-active-document',
             'close-all-documents',
-            'quit',
             'show-command-palette',
         ]
         positions = [actions.index(action) for action in lifecycle]

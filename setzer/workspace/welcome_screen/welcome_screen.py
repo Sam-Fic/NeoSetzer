@@ -23,10 +23,12 @@ from gi.repository import GLib
 from setzer.app.service_locator import ServiceLocator
 from setzer.widgets.search_highlight import escape_markup
 from setzer.workspace.welcome_screen.welcome_screen_viewgtk import (
+    attach_recent_row_context_menu,
+    create_recent_document_menu,
     create_recent_document_row,
+    show_recent_document_context_menu,
     update_recent_document_row,
     update_recent_section_toggle,
-    update_welcome_centering,
 )
 
 
@@ -83,11 +85,6 @@ class WelcomeScreen(object):
         '''Sync the section indicator without writing the preference back.'''
         visible = self._recent_section_visible()
         update_recent_section_toggle(self.view.recent_toggle_button, visible)
-        # 收起后整页内容相对**整个窗口**垂直居中（含顶部标题栏高度）；
-        # 展开时贴顶（底部 spacer 始终 expand，见 view 的滚动结构注释）。
-        collapsed = not visible
-        self.view.recent_section_collapsed = collapsed
-        update_welcome_centering(self.view, collapsed)
 
     def on_settings_changed(self, settings, parameter):
         # settings_changed 的 payload 是 (section, item, value)；这里只关心是否
@@ -112,6 +109,17 @@ class WelcomeScreen(object):
                 self.workspace.remove_recently_opened_document(filename, notify=True)
                 return
             self.workspace.open_document_by_filename_with_spinner(filename)
+
+    def _show_recent_context_menu(self, row, x, y):
+        filename = getattr(row, 'filename', None)
+        if filename is None:
+            return
+        folder = os.path.dirname(filename)
+        menu_model = create_recent_document_menu(
+            filename,
+            self.workspace.is_pinned_recent_document(filename),
+            bool(folder and os.path.isdir(folder)))
+        show_recent_document_context_menu(row, menu_model, x, y)
 
     def refresh_recent_documents(self):
         listbox = self.view.recent_listbox
@@ -158,6 +166,7 @@ class WelcomeScreen(object):
             row = row_cache.get(filename)
             if row is None:
                 row = create_recent_document_row(filename)
+                attach_recent_row_context_menu(row, self._show_recent_context_menu)
                 row_cache[filename] = row
             self._update_recent_row(row)
             listbox.append(row)

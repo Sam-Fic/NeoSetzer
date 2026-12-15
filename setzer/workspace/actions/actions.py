@@ -83,6 +83,9 @@ class Actions(object):
         self.add_action('open-recent-document', self.open_recent_document, GLib.VariantType('s'))
         self.add_action('pin-recent-document', self.pin_recent_document, GLib.VariantType('s'))
         self.add_action('remove-recent-document', self.remove_recent_document, GLib.VariantType('s'))
+        self.add_action('copy-recent-document-path', self.copy_recent_document_path, GLib.VariantType('s'))
+        self.add_action('open-recent-document-folder', self.open_recent_document_folder, GLib.VariantType('s'))
+        self.add_action('open-recent-document-terminal', self.open_recent_document_terminal, GLib.VariantType('s'))
         self.add_action('clear-recent-documents', self.clear_recent_documents)
         recent_toggle_action = Gio.SimpleAction.new_stateful(
             'toggle-recent-documents', None,
@@ -921,6 +924,51 @@ Start writing here.
             return
         filename = parameter.get_string()
         self.workspace.remove_recently_opened_document(filename, notify=True)
+
+    def copy_recent_document_path(self, action=None, parameter=None):
+        if parameter is None:
+            return
+        filename = parameter.get_string()
+        if not filename:
+            return
+        display = Gdk.Display.get_default()
+        if display is not None:
+            display.get_clipboard().set(filename)
+
+    def open_recent_document_folder(self, action=None, parameter=None):
+        if parameter is None:
+            return
+        filename = parameter.get_string()
+        folder = os.path.dirname(filename) if filename else ''
+        if not folder or not os.path.isdir(folder):
+            return
+        try:
+            folder_uri = GLib.filename_to_uri(folder)
+        except Exception:
+            return
+        if not folder_uri.endswith('/'):
+            folder_uri += '/'
+        uri_launcher.open_uri(folder_uri, parent=self.main_window)
+
+    def open_recent_document_terminal(self, action=None, parameter=None):
+        if parameter is None:
+            return
+        filename = parameter.get_string()
+        folder = os.path.dirname(filename) if filename else ''
+        if not folder or not os.path.isdir(folder):
+            return
+
+        from setzer.ai_fix import agent_runner
+
+        try:
+            terminal_cmd = self.settings.get_value(
+                'preferences', 'ai_fix_terminal_cmd') or None
+        except Exception:
+            terminal_cmd = None
+        success, message = agent_runner.launch_plain_terminal(
+            folder, terminal_cmd=terminal_cmd)
+        if not success and message:
+            toast.show(message, key='open-terminal-failed')
 
     def on_recent_documents_changed(self, workspace=None, documents=None):
         if documents is None:

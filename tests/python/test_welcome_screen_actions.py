@@ -13,6 +13,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 VIEW_PATH = ROOT / 'setzer/workspace/welcome_screen/welcome_screen_viewgtk.py'
+PRESENTER_PATH = ROOT / 'setzer/workspace/welcome_screen/welcome_screen.py'
 WORKSPACE_PATH = ROOT / 'setzer/workspace/workspace_viewgtk.py'
 
 
@@ -22,7 +23,7 @@ def _tree(path):
 
 def _function(tree, name):
     return next(
-        node for node in tree.body
+        node for node in ast.walk(tree)
         if isinstance(node, ast.FunctionDef) and node.name == name)
 
 
@@ -124,6 +125,100 @@ class TestWelcomeScreenActions(unittest.TestCase):
         source = WORKSPACE_PATH.read_text(encoding='utf-8')
         self.assertNotIn('welcome_buttons_breakpoint', source)
         self.assertNotIn('welcome_screen.actions_box', source)
+
+
+class TestRecentDocumentContextMenu(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tree = _tree(VIEW_PATH)
+        cls.presenter = _tree(PRESENTER_PATH)
+        cls.menu = ast.unparse(_function(cls.tree, 'create_recent_document_menu'))
+        cls.gesture = ast.unparse(
+            _function(cls.tree, 'attach_recent_row_context_menu'))
+        cls.popover = ast.unparse(
+            _function(cls.tree, 'show_recent_document_context_menu'))
+        cls.cleanup = ast.unparse(
+            _function(cls.tree, '_unparent_recent_context_menu'))
+
+    def test_menu_uses_existing_and_file_actions_with_filename_targets(self):
+        for action in (
+            'win.open-recent-document',
+            'win.open-recent-document-folder',
+            'win.open-recent-document-terminal',
+            'win.copy-recent-document-path',
+            'win.pin-recent-document',
+            'win.remove-recent-document',
+        ):
+            self.assertIn(action, self.menu)
+        self.assertIn('set_action_and_target_value', self.menu)
+        self.assertIn("GLib.Variant('s', filename)", self.menu)
+
+    def test_menu_sections_put_folder_actions_behind_folder_exists(self):
+        self.assertIn('if folder_exists:', self.menu)
+        positions = [
+            self.menu.index(fragment) for fragment in (
+                "make_item(_('Open'),",
+                "make_item(_('Open Containing Folder'),",
+                "make_item(_('Open Terminal'),",
+                "_('Copy Path')",
+                'recent_document_pin_label(pinned)',
+                "_('Remove From Recent List')",
+            )
+        ]
+        self.assertEqual(positions, sorted(positions))
+
+    def test_pin_label_is_shared_with_row_updates(self):
+        label_source = ast.unparse(
+            _function(self.tree, 'recent_document_pin_label'))
+        self.assertIn("_('Unpin') if pinned else _('Pin')", label_source)
+        update = ast.unparse(
+            _function(self.tree, 'update_recent_document_row'))
+        self.assertIn('recent_document_pin_label(pinned)', update)
+        self.assertIn('recent_document_pin_label(pinned)', self.menu)
+
+    def test_secondary_click_claims_event_and_ignores_repeats(self):
+        self.assertIn('gesture.set_button(Gdk.BUTTON_SECONDARY)', self.gesture)
+        self.assertIn(
+            'gesture.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)',
+            self.gesture)
+        self.assertIn(
+            'gesture.set_state(Gtk.EventSequenceState.CLAIMED)', self.gesture)
+        self.assertIn('if n_press != 1:', self.gesture)
+        self.assertIn(
+            'on_context_menu(row, int(x), int(y))', self.gesture)
+
+    def test_popover_uses_cursor_corner_anchor_and_idle_cleanup(self):
+        for fragment in (
+            'popover.set_has_arrow(False)',
+            'popover.set_size_request(288, -1)',
+            'popover.set_halign(Gtk.Align.START)',
+            'rect.x = int(x)',
+            'rect.y = int(y)',
+            'rect.width = 1',
+            'rect.height = 1',
+            'popover.set_pointing_to(rect)',
+            'popover.set_parent(row)',
+            'grab_focus()',
+            'GLib.idle_add',
+        ):
+            self.assertIn(fragment, self.popover)
+        self.assertIn('popover.unparent()', self.cleanup)
+
+    def test_gesture_is_attached_once_when_row_is_created(self):
+        refresh = ast.unparse(
+            _function(self.presenter, 'refresh_recent_documents'))
+        self.assertEqual(
+            refresh.count('attach_recent_row_context_menu('), 1)
+        self.assertIn('if row is None:', refresh)
+
+    def test_context_handler_reads_live_pin_and_folder_state(self):
+        handler = ast.unparse(
+            _function(self.presenter, '_show_recent_context_menu'))
+        self.assertIn('is_pinned_recent_document(filename)', handler)
+        self.assertIn('os.path.isdir(folder)', handler)
+        self.assertIn('create_recent_document_menu(', handler)
+        self.assertIn('show_recent_document_context_menu(', handler)
 
 
 if __name__ == '__main__':
