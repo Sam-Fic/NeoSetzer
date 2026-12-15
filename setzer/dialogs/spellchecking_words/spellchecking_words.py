@@ -38,9 +38,12 @@ class SpellCheckingWordsPageController(object):
         self._ignored_words = set()
         self._dictionary_rows = []
         self._ignored_rows = []
+        self._search_query = ''
 
         self.view.dictionary_add_button.connect('clicked', self.on_add_clicked)
         self.view.dictionary_add_entry.connect('activate', self.on_add_clicked)
+        self.view.dictionary_search_entry.connect(
+            'search-changed', self.on_search_changed)
         self.view.ignored_clear_button.connect('clicked', self.on_clear_ignored_clicked)
 
     def refresh(self):
@@ -48,6 +51,8 @@ class SpellCheckingWordsPageController(object):
         self._dict_words = set(SpellChecker.get_user_dictionary_words())
         self._ignored_words = set(SpellChecker.get_session_ignored_words())
         self.view.dictionary_add_entry.set_text('')
+        self.view.dictionary_search_entry.set_text('')
+        self._search_query = ''
         self.view.set_dictionary_error(None)
         self.refresh_dictionary()
         self.refresh_ignored()
@@ -77,6 +82,13 @@ class SpellCheckingWordsPageController(object):
         self._dict_words.add(word)
         if self._commit_user_dictionary():
             self.view.dictionary_add_entry.set_text('')
+            self.view.dictionary_search_entry.set_text('')
+            self._search_query = ''
+            self.refresh_dictionary()
+
+    def on_search_changed(self, entry):
+        self._search_query = entry.get_text().strip().lower()
+        self.refresh_dictionary()
 
     def on_remove_dictionary_clicked(self, button, word):
         self._dict_words.discard(word)
@@ -86,12 +98,25 @@ class SpellCheckingWordsPageController(object):
         for row in self._dictionary_rows:
             self.view.dictionary_group.remove(row)
         self._dictionary_rows = []
+        self.view.dictionary_search_entry.set_sensitive(bool(self._dict_words))
         if not self._dict_words:
-            self._add_empty_row(self.view.dictionary_group, self._dictionary_rows,
-                                _('Your user dictionary is empty'))
-        for word in sorted(self._dict_words, key=str.lower):
+            self._add_empty_row(
+                self.view.dictionary_group, self._dictionary_rows,
+                _('Your user dictionary is empty'),
+                _('Add a word above, or use Add to Dictionary from the '
+                  'editor context menu'))
+            return
+        words = sorted(self._dict_words, key=str.lower)
+        if self._search_query:
+            words = [w for w in words if self._search_query in w.lower()]
+        if not words:
+            self._add_empty_row(
+                self.view.dictionary_group, self._dictionary_rows,
+                _('No Matching Words'), _('Try a different search'))
+            return
+        for word in words:
             row = self._make_word_row(word, _('Remove from dictionary'),
-                                      'window-close-symbolic',
+                                      'user-trash-symbolic',
                                       self.on_remove_dictionary_clicked)
             self.view.dictionary_group.add(row)
             self._dictionary_rows.append(row)
@@ -110,12 +135,17 @@ class SpellCheckingWordsPageController(object):
         for row in self._ignored_rows:
             self.view.ignored_group.remove(row)
         self._ignored_rows = []
+        self.view.ignored_clear_button.set_sensitive(bool(self._ignored_words))
         if not self._ignored_words:
-            self._add_empty_row(self.view.ignored_group, self._ignored_rows,
-                                _('No words ignored this session'))
+            self._add_empty_row(
+                self.view.ignored_group, self._ignored_rows,
+                _('No words ignored this session'),
+                _('Use Ignore from the editor context menu to skip a word '
+                  'until restart'))
+            return
         for word in sorted(self._ignored_words):
             row = self._make_word_row(word, _('Stop ignoring'),
-                                      'window-close-symbolic',
+                                      'user-trash-symbolic',
                                       self.on_unignore_clicked)
             self.view.ignored_group.add(row)
             self._ignored_rows.append(row)
@@ -138,9 +168,11 @@ class SpellCheckingWordsPageController(object):
         row.add_suffix(button)
         return row
 
-    def _add_empty_row(self, group, rows, text):
+    def _add_empty_row(self, group, rows, text, subtitle=None):
         row = Adw.ActionRow()
         row.set_title(text)
+        if subtitle:
+            row.set_subtitle(subtitle)
         row.set_activatable(False)
         group.add(row)
         rows.append(row)

@@ -20,6 +20,7 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw
 
+from setzer.helpers import a11y
 from setzer.widgets.search_highlight import escape_markup
 
 
@@ -33,24 +34,36 @@ class SpellCheckingWordsPage(Adw.NavigationPage):
     def __init__(self):
         Adw.NavigationPage.__init__(self)
 
-        # --- 用户词典（持久化到 ~/.config/neosetzer/spellchecking_pwl.txt）---
-        self.dictionary_group = Adw.PreferencesGroup()
-        self.dictionary_group.set_title(_('User Dictionary'))
-        self.dictionary_group.set_description(_(
+        # 标题/说明单列在搜索框与列表之上（只带 header 的空组）。
+        self.dictionary_header = Adw.PreferencesGroup()
+        self.dictionary_header.set_title(_('User Dictionary'))
+        self.dictionary_header.set_description(_(
             'Words stored permanently in your personal dictionary. '
             'They are saved to a file and will never be marked as misspelled.'))
 
+        # 搜索框独立成组置于列表上方（同 SnippetsListPage），只过滤用户词典。
+        self.search_group = Adw.PreferencesGroup()
+        self.dictionary_search_entry = Gtk.SearchEntry()
+        self.dictionary_search_entry.set_placeholder_text(_('Search words'))
+        self.dictionary_search_entry.set_hexpand(True)
+        self.search_group.add(self.dictionary_search_entry)
+
+        # 添加输入框与错误行独立成组，不嵌入词典列表卡片。
+        self.add_group = Adw.PreferencesGroup()
         self.dictionary_add_entry = Adw.EntryRow()
         self.dictionary_add_entry.set_title(_('Add a word'))
         self.dictionary_add_button = Gtk.Button(label=_('Add'))
         self.dictionary_add_button.set_valign(Gtk.Align.CENTER)
         self.dictionary_add_entry.add_suffix(self.dictionary_add_button)
-        self.dictionary_group.add(self.dictionary_add_entry)
+        self.add_group.add(self.dictionary_add_entry)
 
         self.dictionary_error_row = Adw.ActionRow()
         self.dictionary_error_row.add_css_class('error')
         self.dictionary_error_row.set_visible(False)
-        self.dictionary_group.add(self.dictionary_error_row)
+        self.add_group.add(self.dictionary_error_row)
+
+        # --- 用户词典（持久化到 ~/.config/neosetzer/spellchecking_pwl.txt）---
+        self.dictionary_group = Adw.PreferencesGroup()
 
         # --- 会话忽略词（仅本次会话，不落盘）---
         self.ignored_group = Adw.PreferencesGroup()
@@ -59,11 +72,13 @@ class SpellCheckingWordsPage(Adw.NavigationPage):
             'Words ignored for the current session. '
             'They are not saved and will be checked again after restart.'))
 
-        self.ignored_clear_button = Gtk.Button(label=_('Clear All'))
-        self.ignored_clear_button.set_halign(Gtk.Align.END)
-        self.ignored_clear_button.set_margin_top(6)
-        self.ignored_clear_button.set_margin_bottom(4)
-        self.ignored_group.add(self.ignored_clear_button)
+        self.ignored_clear_button = Gtk.Button.new_from_icon_name(
+            'user-trash-symbolic')
+        self.ignored_clear_button.set_tooltip_text(_('Clear All'))
+        a11y.label_widget(self.ignored_clear_button, _('Clear All'))
+        self.ignored_clear_button.set_valign(Gtk.Align.CENTER)
+        self.ignored_clear_button.add_css_class('flat')
+        self.ignored_group.set_header_suffix(self.ignored_clear_button)
 
         self.set_title(_('Spell Checking Words'))
         toolbar = Adw.ToolbarView()
@@ -73,6 +88,9 @@ class SpellCheckingWordsPage(Adw.NavigationPage):
         toolbar.add_top_bar(header)
 
         page = Adw.PreferencesPage()
+        page.add(self.dictionary_header)
+        page.add(self.search_group)
+        page.add(self.add_group)
         page.add(self.dictionary_group)
         page.add(self.ignored_group)
         toolbar.set_content(page)
