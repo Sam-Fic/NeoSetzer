@@ -7,7 +7,7 @@
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Gtk, GObject, Adw
+from gi.repository import Gtk, GObject, Adw, GLib
 
 from setzer.helpers import animation_prefs
 from setzer.widgets.search_highlight import escape_markup
@@ -16,27 +16,12 @@ from setzer.widgets.search_highlight import escape_markup
 class SearchHistoryPopup(Gtk.Popover):
     """Popover showing search/replace history entries.
 
-    Each entry is an Adw.ActionRow; activating a row emits ``item-selected``
-    with the entry text. A per-row suffix delete button (hidden until the
-    row is hovered, see ``.search-history-popover`` in style_gtk.css)
-    removes a single entry. The header holds the title plus a compact
-    ``Clear history`` button; an Adw.StatusPage is shown when empty.
-
-    Size: 400px wide; with entries present the popover keeps a ~520px
-    total minimum height via ``set_size_request(400, 460)`` (set in
-    ``populate``; the popover adds ~58px of its own padding), so it no
-    longer collapses when only a few entries are stored. The height guarantee
-    lives on the popover, NOT on the scroller: ``list.boxed-list`` paints the
-    card background over the whole ListBox allocation, so giving the scroller
-    a min height would stretch the card into the empty area below the rows.
-    The surplus space instead falls below the list and shows the plain
-    popover background, while the card only wraps the rows.
-
-    The scroller does not clip its child (no ``set_overflow(HIDDEN)``):
-    clipping would also cut off the boxed-list's card shadow, leaving hard
-    square edges on the sides. When the rows overflow, the rows reach the
-    viewport's square corners while scrolling — an accepted trade-off to
-    keep the card shadow intact.
+    Entries live in an Adw.PreferencesGroup boxed-list card (settings-page
+    look). Above it sits a centered title with a red icon-only Clear History
+    button on the right. The popup height follows its content, capped by the
+    scroller's max height; no fixed minimum height is imposed. Rows activate
+    via the ActionRow 'activated' signal; on map the first row takes focus
+    instead of the clear button, so Enter cannot clear history by accident.
     """
 
     __gsignals__ = {
@@ -49,51 +34,56 @@ class SearchHistoryPopup(Gtk.Popover):
         self.add_css_class('search-history-popover')
         self.set_size_request(400, -1)
         self.set_can_focus(True)
+        self.connect('map', self._on_map)
 
         # 外围留白由 popover 自带 contents padding 提供；内部段间距用 sm=6。
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         content.set_spacing(6)
 
-        # --- header: title + clear ---
-        header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-        header.set_spacing(6)
+        # --- centered header: title + red icon-only clear ---
+        self._header = Gtk.CenterBox()
+        self._header.set_margin_start(6)
+        self._header.set_margin_end(6)
 
-        title = Gtk.Label(label=_('Search History'))
-        title.set_halign(Gtk.Align.START)
-        title.set_hexpand(True)
-        title.add_css_class('heading')
-        header.append(title)
+        self._title_label = Gtk.Label(label=_('Search History'))
+        self._title_label.add_css_class('heading')
+        self._title_label.set_valign(Gtk.Align.CENTER)
+        self._header.set_center_widget(self._title_label)
 
-        self._clear_button = Gtk.Button(label=_('Clear History'))
-        self._clear_button.add_css_class('flat')
+        self._clear_button = Gtk.Button.new_from_icon_name('user-trash-symbolic')
         self._clear_button.add_css_class('destructive-action')
         self._clear_button.set_valign(Gtk.Align.CENTER)
+        self._clear_button.set_tooltip_text(_('Clear History'))
+        self._clear_button.update_property(
+            [Gtk.AccessibleProperty.LABEL], [_('Clear History')])
         self._clear_button.connect('clicked', self._on_clear_clicked)
-        header.append(self._clear_button)
+        self._header.set_end_widget(self._clear_button)
+        content.append(self._header)
 
-        content.append(header)
-
-        # --- list ---
-        self._listbox = Gtk.ListBox()
-        self._listbox.set_selection_mode(Gtk.SelectionMode.NONE)
-        self._listbox.set_activate_on_single_click(True)
-        self._listbox.add_css_class('boxed-list')
-        self._listbox.connect('row-activated', self._on_row_activated)
+        # --- settings-style boxed-list card (group header hidden) ---
+        self._group = Adw.PreferencesGroup()
+        # 卡片投影（四周约 5px）留在 viewport 内，避免被 ScrolledWindow 裁掉
+        # （docs/dev/gtk-pitfalls.md 3.2）；顶部 6px 同时隔开标题栏，
+        # 防止标题看起来压住列表、顶部阴影缺失。6px 取 sm 档。
+        self._group.set_margin_top(6)
+        self._group.set_margin_start(6)
+        self._group.set_margin_end(6)
+        self._group.set_margin_bottom(6)
 
         self._scroller = Gtk.ScrolledWindow()
         self._scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        # propagate_natural_height：natural 跟随内容（否则 natural 被钉死、
-        # max_content_height 永不生效）；max 460 封顶，超出后滚动。
-        # 这里不设 min_content_height：保底高度由弹窗自身的 size_request
-        # 负责（见类 docstring），否则 ListBox 卡片底色会铺满空区。
+        # propagate_natural_height：高度跟随内容（否则 natural 被钉死、
+        # max_content_height 永不生效）；超长历史封顶后在列表内部滚动，
+        # 不给弹窗设固定最小高度。
         self._scroller.set_propagate_natural_height(True)
         self._scroller.set_max_content_height(460)
-        self._scroller.set_child(self._listbox)
+        self._scroller.set_child(self._group)
         content.append(self._scroller)
 
         # --- empty state (ui-guidelines「空状态」：Adw.StatusPage，不留白板) ---
         self._empty_status = Adw.StatusPage()
         self._empty_status.add_css_class('compact')
+        self._empty_status.add_css_class('search-history-empty')
         self._empty_status.set_icon_name('document-open-recent-symbolic')
         self._empty_status.set_title(_('No History'))
         self._empty_status.set_visible(False)
@@ -101,6 +91,7 @@ class SearchHistoryPopup(Gtk.Popover):
 
         self.set_child(content)
         self._clear_callback = None
+        self._rows = []
 
     def populate(self, items, on_clear=None):
         """Fill the popup with history strings.
@@ -124,32 +115,25 @@ class SearchHistoryPopup(Gtk.Popover):
             self._show_empty_state()
             return
 
-        # 有条目时弹窗整体保底 ~520px 总高（请求 460 + popover 自身内边距
-        # ~58，实测总高 518）。列表卡片保持自然高，盈余空间落在列表下方、
-        # 显示弹窗背景，而非把卡片撑进空区。
-        self.set_size_request(400, 460)
         self._scroller.set_visible(True)
         self._clear_button.set_visible(True)
         self._empty_status.set_visible(False)
 
         for text in items:
             row = self._make_row(text)
-            self._listbox.append(row)
+            self._group.add(row)
+            self._rows.append(row)
 
     def _show_empty_state(self):
-        '''无条目：隐藏列表与 Clear，显示 StatusPage 空状态。'''
-        # 空状态内容矮，取消高度保底，避免弹窗下缘留大段空区。
-        self.set_size_request(400, -1)
+        '''无条目：隐藏列表与 Clear（标题保留），显示 StatusPage 空状态。'''
         self._scroller.set_visible(False)
         self._clear_button.set_visible(False)
         self._empty_status.set_visible(True)
 
     def _clear_list(self):
-        child = self._listbox.get_first_child()
-        while child is not None:
-            next_child = child.get_next_sibling()
-            self._listbox.remove(child)
-            child = next_child
+        for row in self._rows:
+            self._group.remove(row)
+        self._rows = []
 
     def _make_row(self, text):
         row = Adw.ActionRow()
@@ -159,6 +143,8 @@ class SearchHistoryPopup(Gtk.Popover):
         # 查询串是用户原样输入（可能含 `&` / `<`），行标题按 Pango markup
         # 解析，必须转义（gtk-pitfalls §4.8）。
         row.set_title(escape_markup(text.replace('\n', ' ')))
+        row.set_tooltip_text(text)
+        row.connect('activated', self._on_row_activated)
 
         delete_btn = Gtk.Button()
         delete_btn.set_icon_name('window-close-symbolic')
@@ -176,16 +162,37 @@ class SearchHistoryPopup(Gtk.Popover):
         row._text = text
         return row
 
-    def _on_row_activated(self, listbox, row):
+    def _on_row_activated(self, row):
         if hasattr(row, '_text'):
             self.emit('item-selected', row._text)
         self.popdown()
 
     def _on_delete_clicked(self, button, row):
+        removed_index = row.get_index()
         self.emit('item-deleted', getattr(row, '_text', ''))
-        self._listbox.remove(row)
-        if self._listbox.get_first_child() is None:
+        if row in self._rows:
+            self._rows.remove(row)
+        self._group.remove(row)
+        next_row = self._group.get_row(removed_index)
+        if next_row is None and removed_index > 0:
+            next_row = self._group.get_row(removed_index - 1)
+        if next_row is None:
             self._show_empty_state()
+        else:
+            next_row.grab_focus()
+
+    def _on_map(self, popover):
+        GLib.idle_add(self._grab_initial_focus)
+
+    def _grab_initial_focus(self):
+        if not self.get_mapped():
+            return GLib.SOURCE_REMOVE
+        first_row = self._group.get_row(0)
+        if first_row is not None:
+            # 行自身的 grab_focus 才会初始化内部 ListBox 的 cursor_row，
+            # 上下方向键与 Enter 激活依赖它（见 gtklistbox.c）。
+            first_row.grab_focus()
+        return GLib.SOURCE_REMOVE
 
     def _on_clear_clicked(self, button):
         if callable(self._clear_callback):

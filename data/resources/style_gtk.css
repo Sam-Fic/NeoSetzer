@@ -76,7 +76,6 @@ window {
 @define-color setzer_shadow_edge alpha(black, 0.12);
 @define-color setzer_shadow_strong alpha(black, 0.16);
 @define-color setzer_shadow_deep alpha(black, 0.25);
-@define-color setzer_menu_scroll_edge alpha(@window_fg_color, 0.18);
 
 /*
  * 侧边栏（Document Structure / Symbols / Preview / Help）共享的内嵌工具栏。
@@ -929,11 +928,17 @@ toolbarview > * > * > * {
 }
 
 /*
- * 搜索/替换历史弹窗（search_history_popup.py）的行内删除按钮：
- * 默认隐藏，悬停所在行时淡入，保持行内容干净。
- * 指针落在按钮上时必然处于行内 :hover，不存在「看不见但可点」的空档；
- * :focus 覆盖键盘导航（Tab 聚焦到按钮时显示）。
+ * 搜索/替换历史弹窗（search_history_popup.py）：
+ * 列表使用 Adw.PreferencesGroup 的 boxed-list 卡片（设置页同款），外观由
+ * libadwaita 负责；这里只补空状态图标尺寸与行内删除按钮的悬停显隐。
  */
+.search-history-popover .search-history-empty image {
+    /* HIG 只允许 16/32/64/128；浮层空状态取 64，避免 .compact 的 96 撑满弹层。 */
+    -gtk-icon-size: 64px;
+}
+/* 行内删除按钮：默认隐藏，悬停所在行时淡入，保持行内容干净。
+ * 指针落在按钮上时必然处于行内 :hover，不存在「看不见但可点」的空档；
+ * :focus 覆盖键盘导航（Tab 聚焦到按钮时显示）。 */
 .search-history-popover row button {
     opacity: 0;
     transition: opacity 150ms;
@@ -1085,29 +1090,14 @@ list.autocomplete-widget > row:not(:selected) {
 }
 
 /*
- * 命令面板命令列表（替代 libadwaita 的 boxed-list 卡片样式）。
- * boxed-list 会给 ListBox 加圆角边框 + 阴影；这里去掉阴影与卡片边框，
- * 让列表直接透出命令面板对话框的窗口底色，呈现扁平列表外观。
- * GTK 的 CSS 解析器不支持 !important，靠选择器特异性压过 libadwaita 默认样式。
+ * 命令面板列表用设置页同款的 libadwaita boxed-list 卡片（分组标题 +
+ * 圆角卡片 + 分隔线），选中态底色对齐 Open Documents 的当前项 row.accent
+ * （accent-subtle 0.12，列表无焦点时的当前项）。
+ * `.command-palette-list` 同时作为高对比度兜底样式的钩子（见文末）。
  */
-.command-palette-list,
-.command-palette-list row {
-    background-color: transparent;
-    background: transparent;
-    border: none;
-    box-shadow: none;
-    outline: none;
-}
-.command-palette-list {
-    background-color: transparent;
-    background: transparent;
-    padding: 0;
-    background-image: none;
-}
 .command-palette-list row:selected {
-    background-color: @setzer_accent_selected;
-    background: @setzer_accent_selected;
-    border-radius: 8px;
+    background-color: @setzer_accent_subtle;
+    background: @setzer_accent_subtle;
 }
 
 .themeselector checkbutton {
@@ -1215,18 +1205,6 @@ box.git-section-box > scrolledwindow {
 }
 
 /*
- * 主菜单过长时，在上下溢出边缘给出持续可见的柔和渐隐。位置类由
- * HamburgerMenu 根据 adjustment 维护；到顶/到底后对应类移除。
- * 只绘制 GTK 原生 undershoot 节点，不增加菜单行、分隔线或布局宽度。
- */
-popover.menu scrolledwindow.main-menu-scroll.undershoot-top > undershoot.top {
-    background: linear-gradient(to bottom, @setzer_menu_scroll_edge, transparent);
-}
-popover.menu scrolledwindow.main-menu-scroll.undershoot-bottom > undershoot.bottom {
-    background: linear-gradient(to top, @setzer_menu_scroll_edge, transparent);
-}
-
-/*
  * 高对比度（prefers-contrast: more）兜底。
  *
  * 本应用为「去线」把卡片、输入框、分隔线都改成靠底色/阴影区分；在 GNOME
@@ -1244,12 +1222,6 @@ popover.menu scrolledwindow.main-menu-scroll.undershoot-bottom > undershoot.bott
     }
     .autocomplete-widget {
         box-shadow: inset 0 0 0 1px @borders;
-    }
-    popover.menu scrolledwindow.main-menu-scroll.undershoot-top > undershoot.top {
-        box-shadow: inset 0 1px @borders;
-    }
-    popover.menu scrolledwindow.main-menu-scroll.undershoot-bottom > undershoot.bottom {
-        box-shadow: inset 0 -1px @borders;
     }
     .git-commit-message,
     .preview-page-entry {
