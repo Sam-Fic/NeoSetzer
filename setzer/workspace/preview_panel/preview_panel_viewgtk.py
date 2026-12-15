@@ -602,6 +602,7 @@ class PreviewPanelView(Gtk.Box):
             self.reflow_for_width(self._last_content_width)
         else:
             self.request_reflow()
+        GLib.idle_add(self._notify_core_width_changed)
 
     def _on_external_visibility_changed(self, widget, parameter):
         '''区分 presenter 的基础可见性变化与本视图的收敛隐藏。
@@ -613,6 +614,7 @@ class PreviewPanelView(Gtk.Box):
             self._base_visible[widget] = bool(widget.get_visible())
             self._last_reflow_width = None
             self.request_reflow()
+            GLib.idle_add(self._notify_core_width_changed)
 
     def _is_base_visible(self, widget):
         return self._base_visible.get(widget, True)
@@ -853,8 +855,6 @@ class PreviewPanelView(Gtk.Box):
                         'diff-' + action_name, source)
                     item = Gio.MenuItem.new(
                         label, 'preview-panel.diff-' + action_name)
-                    item.set_attribute_value(
-                        'hidden-when', GLib.Variant('s', 'action-disabled'))
                     action.set_enabled(source.get_sensitive())
                     submenu.append_item(item)
                 model.append_submenu(
@@ -894,8 +894,6 @@ class PreviewPanelView(Gtk.Box):
                 labels[name], 'preview-panel.' + action_name)
         else:
             return None
-        item.set_attribute_value(
-            'hidden-when', GLib.Variant('s', 'action-disabled'))
         return item
 
     def _ensure_button_action(self, name, widget):
