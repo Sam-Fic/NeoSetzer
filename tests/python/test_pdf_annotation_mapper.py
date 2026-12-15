@@ -1205,6 +1205,67 @@ class ResolveBlockVisualTest(unittest.TestCase):
         self.assertEqual(result['rect'], (100, 90, 180, 100))
 
 
+class ResolveBlockPollutedProseTest(unittest.TestCase):
+    '''正文行 view 盒污染导致公式/caption 行误判 prose 的纠正。'''
+
+    def test_formula_click_not_prose_when_prose_output_is_above(self):
+        # 公式行反查落上方正文行 1，且行 1 的 view 记录混入公式盒，
+        # _prose_row_line 几何上也吻合公式行；源码顺序显示行 1 在公式
+        # 块之前，且行 1 的 view 盒在点击行上方匹配真正的正文行 0，
+        # 说明点击行只是污染盒误匹配，应归属公式块。
+        lines = ['intro text\n', '\\begin{equation}\n', 'x=1\n',
+                 '\\end{equation}\n']
+        rects = [(10, 10, 100, 20), (50, 32, 150, 42)]
+
+        def view(tex, pdf, ln, directory):
+            if ln == 1:
+                # 污染：正文行记录同时含自己的盒与下方公式盒。
+                return [vbox(50, 32, 150, 42), vbox(10, 10, 100, 20)]
+            return []
+        with mock.patch.object(mapper.synctex_query, 'synctex_directory_for_source',
+                               return_value='/cache'), \
+                mock.patch.object(mapper.synctex_query, 'query_source_position',
+                                  return_value=pos(line=1)), \
+                mock.patch.object(mapper.synctex_query, 'query_rectangles',
+                                  side_effect=view):
+            result = mapper.resolve_block(FakeDocument(), '/p/main.pdf', 0,
+                                          100, 37, active_lines=lines,
+                                          glyph_rects=rects)
+        self.assertIsNotNone(result)
+        self.assertEqual((result['start_line'], result['end_line']), (2, 4))
+        self.assertEqual(result['kind'], 'environment')
+        self.assertEqual(result['env'], 'equation')
+        self.assertEqual(result['rect'], (48, 30, 152, 44))
+
+    def test_float_caption_click_attributes_table_block(self):
+        # table caption 行无自身 synctex 记录，反查落上方正文行 1，且该
+        # 正文行的 view 记录含 caption 盒；源码顺序把点击行归属 table
+        # 块，矩形取点击 caption 字形 band（而非把正文段落变成框）。
+        lines = ['intro text\n', '\\begin{table}[H]\n',
+                 '    \\caption{Cap}\n', '    \\label{tab:x}\n',
+                 '    \\begin{tabular}{ll}\n', '    a & b \\\\\n',
+                 '    \\end{tabular}\n', '\\end{table}\n', 'outro\n']
+        rects = [(10, 10, 100, 20), (50, 32, 150, 42)]
+
+        def view(tex, pdf, ln, directory):
+            if ln == 1:
+                return [vbox(50, 32, 150, 42), vbox(10, 10, 100, 20)]
+            return []
+        with mock.patch.object(mapper.synctex_query, 'synctex_directory_for_source',
+                               return_value='/cache'), \
+                mock.patch.object(mapper.synctex_query, 'query_source_position',
+                                  return_value=pos(line=1)), \
+                mock.patch.object(mapper.synctex_query, 'query_rectangles',
+                                  side_effect=view):
+            result = mapper.resolve_block(FakeDocument(), '/p/main.pdf', 0,
+                                          100, 37, active_lines=lines,
+                                          glyph_rects=rects)
+        self.assertIsNotNone(result)
+        self.assertEqual((result['start_line'], result['end_line']), (2, 8))
+        self.assertEqual(result['env'], 'table')
+        self.assertEqual(result['rect'], (48, 30, 152, 44))
+
+
 class SubBandAtClickTest(unittest.TestCase):
     '''子带归属与紧框编号分组同口径（重叠区仅按 y 容差会误判）。'''
 
@@ -1315,6 +1376,18 @@ class ParagraphPdfRectTest(unittest.TestCase):
 
     def test_no_matched_rows_returns_none(self):
         self.assertIsNone(self.run_rect(para=(20, 30)))
+
+    def test_header_and_heading_rows_outside_cluster_excluded(self):
+        # 页眉/标题与段落垂直间隙>阈值：即使 edit 失真都反查到段落行，
+        # 也只取种子行所在的连续字形行簇，不把页眉/标题并进段落框。
+        rects = [(10, 10, 500, 20), (10, 34, 120, 44),
+                 (10, 58, 200, 68)]
+        with mock.patch.object(mapper.synctex_query, 'query_source_position',
+                               return_value=pos(line=5)):
+            rect = mapper._paragraph_pdf_rect(rects, 50, 63, (5, 5), 0,
+                                              '/p/main.tex', '/p/main.pdf',
+                                              '/cache')
+        self.assertEqual(rect, (8, 56, 202, 70))
 
 
 class VisualBlockSourceReverseTest(unittest.TestCase):
@@ -1585,6 +1658,34 @@ class ProseRowLineTest(unittest.TestCase):
         lines = ['intro\n', '\\label{eq:x}\n', 'outro\n']
         self.assertIsNone(self.run_prose(pos(line=2), [vbox(10, 10, 100, 20)],
                                          lines=lines))
+
+
+class ProseLineRowSearchTest(unittest.TestCase):
+    '''换行共享行判定：搜索范围不能包含当前待消费行。'''
+
+    LINES = ['intro\n', 'wrapped\n', 'outro\n']
+    ROWS = [(10, 10, 100, 20), (10, 24, 200, 34)]
+
+    def test_current_row_polluted_box_does_not_mask_consumed_row(self):
+        # 当前行（pi=1）与已消费行 0 同在 view 记录里；当前行盒排在
+        # 前面。旧实现从 pi 自身开始搜会返回 1（随后 j<pi 不成立，
+        # 顺序步进失配）；应跳过当前行匹配已消费的行 0。
+        with mock.patch.object(mapper.synctex_query, 'query_rectangles',
+                               return_value=[vbox(10, 24, 200, 34),
+                                             vbox(10, 10, 100, 20)]):
+            result = mapper._prose_line_row(
+                'wrapped', self.ROWS, 1, 0, '/p/main.tex', '/p/main.pdf',
+                '/cache', False)
+        self.assertEqual(result, 0)
+
+    def test_reverse_search_skips_current_row(self):
+        with mock.patch.object(mapper.synctex_query, 'query_rectangles',
+                               return_value=[vbox(10, 10, 100, 20),
+                                             vbox(10, 24, 200, 34)]):
+            result = mapper._prose_line_row(
+                'wrapped', self.ROWS, 0, 0, '/p/main.tex', '/p/main.pdf',
+                '/cache', True)
+        self.assertEqual(result, 1)
 
 
 class NumberedEquationRectTest(unittest.TestCase):

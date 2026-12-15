@@ -498,8 +498,14 @@ def _glyph_band(glyph_rects, x, y):
 
 
 def _is_visual_env(env):
-    '''表格/显示数学环境：synctex 盒不可靠，走字形视觉矩形。'''
-    return env in _TABULAR_ENVS or env in _DISPLAY_MATH_ENVS or env is None
+    '''表格/浮动体/显示数学环境：synctex 盒不可靠，走字形视觉矩形。
+
+    table/figure 的 \\caption 行常无自身记录，反查会落前后正文（caption
+    被误判成段落）；纳入视觉归属后 caption/表格/图体按字形 band 定位，
+    源块归属正确且矩形贴点击元素。
+    '''
+    return (env in _TABULAR_ENVS or env in _DISPLAY_MATH_ENVS
+            or env in _FLOAT_ENVS or env is None)
 
 
 def _click_seed_row(rows, band, x, y):
@@ -546,25 +552,61 @@ def _row_anchor_line(row, lines, page, block_tex, pdf_filename, directory):
     return None
 
 
+def _rect_half_overlaps_row(rec, row):
+    '''synctex view 盒与字形行双向半重叠（宽松几何吻合）。'''
+    ry1 = rec['v'] - rec['height']
+    ox = min(rec['h'] + rec['width'], row[2]) - max(rec['h'], row[0])
+    oy = min(rec['v'], row[3]) - max(ry1, row[1])
+    return (ox >= 0.5 * min(rec['width'], row[2] - row[0])
+            and oy >= 0.5 * min(rec['height'], row[3] - row[1]))
+
+
 def _prose_line_row(ln, rows, pi, page, block_tex, pdf_filename, directory,
                     reverse):
     '''prose 行 ln 的 view 盒 → 几何吻合的字形行索引（半重叠，从 pi
-    向已消费一侧搜 4 行）；无吻合返回 None。源码硬换行多行共享一个
-    页面行时，行↔行 1:1 消费会脱轨，靠它判定 ln 的输出是否已在
-    消费过的行里。'''
-    js = (range(pi, min(len(rows), pi + 4)) if reverse
-          else range(pi, max(-1, pi - 4), -1))
+    相邻的已消费行起向该侧搜 4 行）；无吻合返回 None。源码硬换行多行
+    共享一个页面行时，行↔行 1:1 消费会脱轨，靠它判定 ln 的输出是否
+    已在消费过的行里。
+
+    搜索范围不含 pi 自身：band 内的行/当前待消费行常带邻块污染的 view
+    盒（实测 caption 行的 view 含下方正文盒），先匹配 pi 会遮蔽真正已
+    消费的上/下一行，顺序步进随即失配。'''
+    js = (range(pi + 1, min(len(rows), pi + 5)) if reverse
+          else range(pi - 1, max(-1, pi - 5), -1))
+    for rec in _view(block_tex, pdf_filename, ln, directory) or ():
+        if rec['page'] != page + 1:
+            continue
+        for j in js:
+            if _rect_half_overlaps_row(rec, rows[j]):
+                return j
+    return None
+
+
+def _line_output_outside_click(ln, seed, rows, page, block_tex,
+                               pdf_filename, directory, expected_above):
+    '''行 ln 的 view 盒是否在点击行上/下方吻合另一个字形行。
+
+    synctex 常把邻块显示数学/标题/caption 的盒塞进正文行的 view 记录，
+    使公式行反查也落正文行（_prose_row_line 仅凭几何吻合会误认）。
+    源码与页面同序：若反查行 ln 位于视觉归属块之前（expected_above），
+    它真正的输出行应在点击行上方；反之在下方。检查 ln 的 view 盒是否
+    在对应一侧半重叠某个非种子字形行——有则点击行只是被污染盒误匹配，
+    真正的正文输出在别处；没有则是换行共享/正文点击，维持 prose 判定。'''
     for rec in _view(block_tex, pdf_filename, ln, directory) or ():
         if rec['page'] != page + 1:
             continue
         ry1 = rec['v'] - rec['height']
-        for j in js:
-            ox = min(rec['h'] + rec['width'], rows[j][2]) - max(rec['h'], rows[j][0])
-            oy = min(rec['v'], rows[j][3]) - max(ry1, rows[j][1])
-            if (ox >= 0.5 * min(rec['width'], rows[j][2] - rows[j][0])
-                    and oy >= 0.5 * min(rec['height'], rows[j][3] - rows[j][1])):
-                return j
-    return None
+        if expected_above:
+            if rec['v'] > seed[1] + 1.0:
+                continue
+        elif ry1 < seed[3] - 1.0:
+            continue
+        for row in rows:
+            if row == seed:
+                continue
+            if _rect_half_overlaps_row(rec, row):
+                return True
+    return False
 
 
 def _visual_block_source(band, glyph_rects, lines, page, block_tex,
@@ -847,11 +889,23 @@ def _paragraph_pdf_rect(glyph_rects, x, y, para, page, block_tex,
         pos = _edit(pdf_filename, page + 1, cx, cy, directory)
         return pos is not None and lo <= pos['line'] <= hi
 
+    # 只在种子行所在的垂直连续字形行簇内取窗口：段落行距≤_GLYPH_ROW_GAP，
+    # 页眉/标题/邻块 caption 与段落间空隙更大，排除后 edit 失真（页眉、
+    # 标题反查到段落行）不会把块外行算进段落矩形。簇内未匹配的洞仍保留
+    # 在 span 里（由匹配行垂直跨度夹逼补齐）。
+    lo_idx = seed_index
+    while (lo_idx > 0
+           and rows[lo_idx][1] - rows[lo_idx - 1][3] <= _GLYPH_ROW_GAP):
+        lo_idx -= 1
+    hi_idx = seed_index
+    while (hi_idx + 1 < len(rows)
+           and rows[hi_idx + 1][1] - rows[hi_idx][3] <= _GLYPH_ROW_GAP):
+        hi_idx += 1
     # 按离种子行的距离由近到远取窗口内前 _PARAGRAPH_MAX_ROWS 行：rows
     # 按 y 升序而种子行在窗口中部，直接切片会偏向窗口顶部。
-    indexes = [i for i, r in enumerate(rows)
-               if r[3] >= seed[1] - _PARAGRAPH_ROW_WINDOW
-               and r[1] <= seed[3] + _PARAGRAPH_ROW_WINDOW]
+    indexes = [i for i in range(lo_idx, hi_idx + 1)
+               if rows[i][3] >= seed[1] - _PARAGRAPH_ROW_WINDOW
+               and rows[i][1] <= seed[3] + _PARAGRAPH_ROW_WINDOW]
     indexes.sort(key=lambda i: (abs(i - seed_index), i))
     window = [rows[i] for i in indexes[:_PARAGRAPH_MAX_ROWS]]
     matched = [r for r, hit in zip(window, _parallel_map(in_para, window)) if hit]
@@ -1488,18 +1542,36 @@ def _resolve_block(document, pdf_filename, page, x, y, active_lines,
     start, end, kind, env = _expand_to_block(lines, pos['line'])
     rect = None
     band = _glyph_band(glyph_rects, x, y) if glyph_rects else None
-    prose_click = False
-    if band is not None:
-        # 点击落在经校验的正文行（公式+正文聚成同一 band、页码等）：
-        # 不做视觉块归属，交回段落吸附，免得整 band 被归给其中的
-        # 公式块（实测公式下方正文点击被误归公式）。
-        seed = _click_seed_row(_glyph_rows(glyph_rects), band, x, y)
-        prose_click = (seed is not None
-                       and _prose_row_line(seed, lines, page, pos['filename'],
-                                           pdf_filename, directory) is not None)
+    rows = _glyph_rows(glyph_rects) if glyph_rects else []
+    seed = (_click_seed_row(rows, band, x, y)
+            if band is not None else None)
+    # 点击落在经校验的正文行（公式+正文聚成同一 band、页码等）时默认
+    # 交回段落吸附，免得整 band 被归给其中的公式块（实测公式下方正文
+    # 点击被误归公式）。但正文行的 view 记录常混入邻块公式盒，公式行
+    # 反查也会被 _prose_row_line 误认成 prose；故仍算一次视觉归属，
+    # 由源码顺序 + 反查行真实输出位置判定是否推翻误判。
+    prose_click = (seed is not None
+                   and _prose_row_line(seed, lines, page, pos['filename'],
+                                       pdf_filename, directory) is not None)
     src = (_visual_block_source(band, glyph_rects, lines, page,
                                 pos['filename'], pdf_filename, directory, x, y)
-           if band is not None and not prose_click else None)
+           if band is not None else None)
+    if src is not None and prose_click:
+        src_line = pos['line']
+        if seed is not None and src_line < src[0]:
+            polluted = _line_output_outside_click(
+                src_line, seed, rows, page, pos['filename'], pdf_filename,
+                directory, True)
+        elif seed is not None and src_line > src[1]:
+            polluted = _line_output_outside_click(
+                src_line, seed, rows, page, pos['filename'], pdf_filename,
+                directory, False)
+        else:
+            polluted = False
+        if polluted:
+            prose_click = False
+        else:
+            src = None
     reverse_done = False
     if (src is None and band is not None and not prose_click
             and kind != 'line' and _is_visual_env(env)):
