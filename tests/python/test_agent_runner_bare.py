@@ -382,6 +382,34 @@ class ToolPreferencesWiringTest(unittest.TestCase):
         self.assertEqual(dialog_type.call_args.kwargs['tool']['name'], 'claude')
         dialog_type.return_value.present_for.assert_called_once()
 
+    def test_builtin_row_has_edit_without_delete(self):
+        callback = self._method(
+            'PageGeneral', '_make_tool_row',
+            Adw=types.SimpleNamespace(ActionRow=_FakeActionRow),
+            Gtk=types.SimpleNamespace(
+                Button=_FakeToolButton,
+                Align=types.SimpleNamespace(CENTER=0),
+                AccessibleProperty=types.SimpleNamespace(LABEL=0)),
+            agent_runner=agent_runner,
+            ellipsize_row_subtitle=lambda row: None,
+            a11y=types.SimpleNamespace(label_widget=lambda widget, label: None),
+            escape_markup=lambda text: text)
+        page = mock.Mock()
+
+        builtin_row = callback(
+            page, {'name': 'claude', 'executable': 'claude', 'builtin': True},
+            'claude', {'claude'})
+        custom_row = callback(
+            page, {'name': 'mine', 'executable': 'mine', 'builtin': False},
+            'claude', {'claude'})
+
+        self.assertEqual(
+            [button.icon_name for button in builtin_row.buttons],
+            ['document-edit-symbolic'])
+        self.assertEqual(
+            [button.icon_name for button in custom_row.buttons],
+            ['document-edit-symbolic', 'window-close-symbolic'])
+
     def test_custom_rename_updates_active_tool(self):
         callback = self._method(
             'PageGeneral', 'on_custom_tool_updated',
@@ -403,6 +431,48 @@ class ToolPreferencesWiringTest(unittest.TestCase):
         self.assertTrue(result)
         settings.set_value.assert_called_once_with(
             'preferences', 'ai_fix_active_tool', 'new')
+
+
+class _FakeActionRow:
+
+    def __init__(self):
+        self.buttons = []
+
+    def set_title(self, title):
+        self.title = title
+
+    def set_subtitle(self, subtitle):
+        self.subtitle = subtitle
+
+    def set_tooltip_text(self, text):
+        self.tooltip = text
+
+    def add_suffix(self, widget):
+        self.buttons.append(widget)
+
+
+class _FakeToolButton:
+
+    def __init__(self, icon_name=None):
+        self.icon_name = icon_name
+
+    def set_has_frame(self, value):
+        pass
+
+    def set_valign(self, value):
+        pass
+
+    def add_css_class(self, value):
+        pass
+
+    def set_tooltip_text(self, text):
+        pass
+
+    def update_property(self, properties, values):
+        pass
+
+    def connect(self, *args):
+        pass
 
 
 class _FakeEntry:

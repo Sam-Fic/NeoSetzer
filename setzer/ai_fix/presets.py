@@ -346,9 +346,10 @@ def direct_send_presets(saved, interface_language=None,
             preset = saved_by_name.get(name)
         if preset is None:
             preset = _DIRECT_SEND_EXTRA_PRESETS.get(name)
-        if preset is None:
+        if preset is None and include_missing_primary:
             preset = builtin_by_name[name]
-        append_preset(preset)
+        if preset is not None:
+            append_preset(preset)
     for name in saved_order:
         append_preset(saved_by_name[name])
     return result

@@ -202,7 +202,8 @@ class AnnotationSender(object):
         if interface_language is None:
             base = language.split('_', 1)[0]
             interface_language = language_names.get(base, language)
-        return direct_send_presets(saved, interface_language)
+        return direct_send_presets(
+            saved, interface_language, include_missing_primary=False)
 
     def copy_prompt(self, entries):
         '''把批注对应的 prompt 复制到剪贴板（不发送、不保存文档、不移除批注）。
