@@ -29,6 +29,10 @@ from setzer.document.ai_annotations.annotation_badge import (
     BADGE_HORIZONTAL_PADDING,
     BADGE_STYLE_CLASS,
 )
+from setzer.document.ai_annotations.annotation_popover import (
+    AnnotationPopover,
+    DirectSendPopover,
+)
 from setzer.helpers.observable import Observable
 from setzer.widgets.scrolling_widget.scrolling_widget import ScrollingWidget
 
@@ -224,6 +228,37 @@ class AnnotationWidgetSmokeTest(unittest.TestCase):
             Gtk.StyleContext.remove_provider_for_display(display, provider)
         self.assertEqual(annotations._labels, {})
         self.assertEqual(annotations.markers, [])
+
+
+@unittest.skipUnless(gtk_ready, 'GTK display not available')
+class DirectSendPopoverTest(unittest.TestCase):
+
+    def test_direct_send_has_no_custom_entry_and_uses_send_button(self):
+        popover = DirectSendPopover()
+        try:
+            popover.set_presets([
+                {'name': 'Improve writing', 'instruction': 'improve'},
+                {'name': 'Translate', 'instruction': 'translate'},
+            ])
+            menu = popover.preset_button.get_menu_model()
+            self.assertEqual(menu.get_n_items(), 2)
+            self.assertEqual(popover.save_button.get_icon_name(), 'mail-send-symbolic')
+            self.assertEqual(popover.title_label.get_text(), 'Send Selection to Agent')
+        finally:
+            popover.unparent()
+
+    def test_regular_annotation_keeps_custom_entry(self):
+        popover = AnnotationPopover()
+        try:
+            popover.set_presets([
+                {'name': 'Explain', 'instruction': 'explain'},
+            ])
+            menu = popover.preset_button.get_menu_model()
+            self.assertEqual(menu.get_n_items(), 2)
+            item = menu.get_item_attribute_value(0, 'label', GLib.VariantType('s'))
+            self.assertEqual(item.get_string(), 'Custom (No Preset)')
+        finally:
+            popover.unparent()
 
 
 class AnnotationPopoverLifecycleTest(unittest.TestCase):

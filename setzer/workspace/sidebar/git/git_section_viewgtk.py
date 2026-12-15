@@ -206,14 +206,6 @@ class GitSectionView(Gtk.Box):
         self.message_placeholder.add_css_class('dimmed')
         self.message_overlay.add_overlay(self.message_placeholder)
 
-        # 生成提交信息期间显示；Adw.Spinner 可见即旋转，无需手动 start。
-        self.message_spinner = Adw.Spinner()
-        self.message_spinner.set_halign(Gtk.Align.END)
-        self.message_spinner.set_valign(Gtk.Align.START)
-        self.message_spinner.set_margin_top(8)
-        self.message_spinner.set_margin_end(8)
-        self.message_spinner.set_visible(False)
-        self.message_overlay.add_overlay(self.message_spinner)
         self.changes_box.append(self.message_overlay)
 
         # Commit 主按钮 + AI 提交按钮同一行：主按钮占满剩余宽度，
@@ -254,6 +246,29 @@ class GitSectionView(Gtk.Box):
             [Gtk.AccessibleProperty.LABEL],
             [_('Generate Commit Message With AI')])
         self.commit_row.append(self.button_ai_commit)
+
+        # 生成是可取消的等待任务：进度、状态文案和取消放在同一行，避免
+        # 只在输入框角落留一个无法操作的 spinner。
+        self.message_progress = Gtk.Box(
+            orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self.message_progress.set_visible(False)
+        self.message_spinner = Adw.Spinner()
+        self.message_spinner.set_valign(Gtk.Align.CENTER)
+        self.message_progress.append(self.message_spinner)
+        self.message_progress_label = Gtk.Label(
+            label=_('Generating commit message…'))
+        self.message_progress_label.set_xalign(0)
+        self.message_progress_label.set_hexpand(True)
+        self.message_progress_label.set_ellipsize(Pango.EllipsizeMode.END)
+        self.message_progress_label.set_tooltip_text(
+            _('Generating commit message…'))
+        self.message_progress_label.add_css_class('dimmed')
+        self.message_progress_label.add_css_class('caption')
+        self.message_progress.append(self.message_progress_label)
+        self.button_message_cancel = Gtk.Button(label=_('Cancel'))
+        self.button_message_cancel.set_valign(Gtk.Align.CENTER)
+        self.message_progress.append(self.button_message_cancel)
+        self.changes_box.append(self.message_progress)
 
         # 错误/结果提示（pull 失败、push 无凭据等），默认隐藏。
         self.label_error = Gtk.Label()
@@ -396,8 +411,8 @@ class GitSectionView(Gtk.Box):
         self.message_placeholder.set_visible(visible)
 
     def set_generating(self, generating):
-        '''生成提交信息时在输入框右上角转圈。'''
-        self.message_spinner.set_visible(bool(generating))
+        '''显示生成进度与取消入口；隐藏时 spinner 也停止播放。'''
+        self.message_progress.set_visible(bool(generating))
 
     def show_error(self, text):
         if text:

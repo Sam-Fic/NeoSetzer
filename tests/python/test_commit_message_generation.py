@@ -18,8 +18,10 @@
 '''AI 生成提交信息：提示词/清洗/截断与 Git 上下文测试（不构造 GTK）。'''
 
 import os
+import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
@@ -442,6 +444,72 @@ class RunOnceTest(unittest.TestCase):
                 dict(self.TOOL), 'PROMPT', '/repo')
         self.assertFalse(ok)
         self.assertIn('not available', error)
+
+    def test_pre_cancelled_event_does_not_start_process(self):
+        event = threading.Event()
+        event.set()
+        with mock.patch.object(agent_runner, '_which_on_host') as which, \
+                mock.patch('subprocess.Popen') as popen:
+            ok, stdout, error = agent_runner.run_once(
+                dict(self.TOOL), 'PROMPT', '/repo', cancel_event=event)
+        self.assertFalse(ok)
+        self.assertEqual((stdout, error), ('', ''))
+        which.assert_not_called()
+        popen.assert_not_called()
+
+    def test_cancel_terminates_only_current_process_tree(self):
+        event = threading.Event()
+        process = mock.Mock()
+        calls = []
+
+        def communicate(**_kwargs):
+            calls.append(True)
+            if len(calls) == 1:
+                # 模拟用户在第一次等待期间请求取消。
+                event.set()
+                raise subprocess.TimeoutExpired('pi', 0.2)
+            return ('partial output', '')
+
+        process.communicate.side_effect = communicate
+        terminate = mock.Mock()
+        with mock.patch.object(
+                agent_runner, '_which_on_host', return_value='/usr/bin/pi'), \
+                mock.patch('setzer.document.build_system.builder.'
+                           'builder_build.popen_group',
+                           return_value=process), \
+                mock.patch('setzer.document.build_system.builder.'
+                           'builder_build.terminate_process_tree',
+                           side_effect=terminate):
+            result = agent_runner.run_once(
+                dict(self.TOOL), 'PROMPT', '/repo', timeout=5,
+                cancel_event=event)
+
+        self.assertFalse(result[0])
+        self.assertEqual(result[2], '')
+        self.assertEqual(len(calls), 2)
+        terminate.assert_called_once_with(process)
+
+    def test_timeout_remains_total_deadline_across_polls(self):
+        process = mock.Mock()
+        process.communicate.side_effect = subprocess.TimeoutExpired('pi', 0.2)
+        clock = mock.Mock(side_effect=[0.0, 0.1, 1.1])
+        terminate = mock.Mock()
+        with mock.patch.object(
+                agent_runner, '_which_on_host', return_value='/usr/bin/pi'), \
+                mock.patch.object(agent_runner.time, 'monotonic',
+                                  side_effect=clock), \
+                mock.patch('setzer.document.build_system.builder.'
+                           'builder_build.popen_group',
+                           return_value=process), \
+                mock.patch('setzer.document.build_system.builder.'
+                           'builder_build.terminate_process_tree',
+                           side_effect=terminate):
+            ok, _stdout, error = agent_runner.run_once(
+                dict(self.TOOL), 'PROMPT', '/repo', timeout=1)
+
+        self.assertFalse(ok)
+        self.assertIn('did not finish in time', error)
+        terminate.assert_called_once_with(process)
 
 
 if __name__ == '__main__':

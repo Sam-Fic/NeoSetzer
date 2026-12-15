@@ -414,7 +414,7 @@ class PageShortcuts(object):
                 'add_cursor_below': _('Add a cursor on the line below (multi-cursor)'),
                 'clear_multi_cursor': _('Clear all additional cursors (multi-cursor)'),
                 'ai_add_annotation': _('Annotate the selected text for the AI agent'),
-                'ai_send_selection': _('Send the selected text to the AI agent immediately')
+                'ai_send_selection': _('Choose a task and send the selected text to the AI agent')
             }
         return self._action_descriptions.get(action_name, '')
 

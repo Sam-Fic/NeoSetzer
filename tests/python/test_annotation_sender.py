@@ -111,10 +111,13 @@ def make_sender(embedded=True, send_success=True, trusted=None):
         # 批注直发的信任键独立于编译修复（报告 #9）：本用例只覆盖批注路径。
         'ai_fix_annotation_trusted_dirs': ['/tmp'] if trusted is None else trusted,
         'ai_annotation_presets': [],
+        'language': 'en',
         'ai_fix_active_tool': 'opencode',
         'ai_fix_tools': [{'name': 'opencode', 'executable': 'opencode'}],
     })
     workspace.get_agent_session.return_value = session
+    workspace.get_trust_project_dir.side_effect = (
+        lambda document, build_document=None: document.directory)
     sender = AnnotationSender(workspace)
     sender._toast = mock.Mock()
     return sender, session
@@ -295,20 +298,23 @@ class SendMappedTest(unittest.TestCase):
         self.assertEqual(document.saved, 1)
         self.assertEqual(model.removed, [])
 
-    def test_preset_none_uses_default(self):
+    def test_explicit_preset_and_merged_catalog_are_passed_to_prompt(self):
         document = MappedDocument(FakeModel([]), ['alpha beta', 'second line'])
         sender, _session = make_sender()
-        sender.default_preset = 'Explain'
         with mock.patch.object(sender, '_send_data') as send_data:
-            sender.send_mapped(document, MAPPING)
+            sender.send_mapped(document, MAPPING, preset='Explain')
         self.assertEqual(send_data.call_args[0][0][0]['preset'], 'Explain')
+        presets = send_data.call_args.kwargs['presets']
+        names = [preset['name'] for preset in presets]
+        self.assertEqual(names[:4], [
+            'Improve writing', 'Explain', 'Translate', 'Check only'])
 
     def test_disabled_does_not_send(self):
         document = MappedDocument(FakeModel([]), ['alpha beta'])
         sender, _session = make_sender()
         sender.settings.values['ai_fix_enabled'] = False
         with mock.patch.object(sender, '_send_data') as send_data:
-            sender.send_mapped(document, MAPPING)
+            sender.send_mapped(document, MAPPING, preset='Explain')
         send_data.assert_not_called()
         self.assertEqual(document.saved, 0)
 
@@ -317,13 +323,13 @@ class SendMappedTest(unittest.TestCase):
         sender, _session = make_sender()
         mapping = dict(MAPPING, end_line=99)
         with mock.patch.object(sender, '_send_data') as send_data:
-            sender.send_mapped(document, mapping)
+            sender.send_mapped(document, mapping, preset='Explain')
         send_data.assert_not_called()
 
     def test_none_document_does_not_send(self):
         sender, _session = make_sender()
         with mock.patch.object(sender, '_send_data') as send_data:
-            sender.send_mapped(None, MAPPING)
+            sender.send_mapped(None, MAPPING, preset='Explain')
         send_data.assert_not_called()
 
     def test_success_sends_without_model_removal(self):
@@ -348,8 +354,27 @@ class SendMappedTest(unittest.TestCase):
         with mock.patch.object(sender_module.agent_session_module, 'VTE_AVAILABLE', True), \
                 mock.patch.object(sender, '_tool_config', return_value={'name': 'opencode'}), \
                 mock.patch.object(sender_module, 'resolve_interpreter', return_value='pdflatex'):
-            sender.send_mapped(document, MAPPING)
+            sender.send_mapped(document, MAPPING, preset='Improve writing')
         self.assertEqual(model.removed, [])
+
+
+class DirectSendCatalogTest(unittest.TestCase):
+
+    def test_explicit_interface_language_is_used_for_translation(self):
+        sender, _session = make_sender()
+        sender.settings.values['language'] = 'zh_CN'
+        presets = sender._direct_send_presets()
+        translate = next(preset for preset in presets if preset['name'] == 'Translate')
+        self.assertIn('into Simplified Chinese.', translate['instruction'])
+
+    def test_system_language_is_used_for_translation(self):
+        sender, _session = make_sender()
+        sender.settings.values['language'] = 'system'
+        with mock.patch.object(sender_module.system_language, 'primary',
+                               return_value='de_DE'):
+            presets = sender._direct_send_presets()
+        translate = next(preset for preset in presets if preset['name'] == 'Translate')
+        self.assertIn('into German.', translate['instruction'])
 
 
 class BatchDispatchTest(unittest.TestCase):
@@ -399,6 +424,37 @@ class BatchDispatchTest(unittest.TestCase):
         self.assertEqual(session.send.call_count, 1)
         self.assertEqual(model_a.marked, [])
         self.assertEqual(model_b.marked, [])
+
+    def test_legacy_root_trust_skips_preview_for_chapter(self):
+        sender, _session = make_sender(trusted=['/tmp/project'])
+        sender.workspace.get_trust_project_dir.side_effect = None
+        sender.workspace.get_trust_project_dir.return_value = '/tmp/project'
+        preview = mock.Mock()
+        sender._get_preview_dialog = lambda: preview
+        model = FakeModel([{'id': 'a'}])
+        document = FakeDocument(model, directory='/tmp/project/chapters')
+        with mock.patch.object(sender, '_execute') as execute, \
+                mock.patch.object(
+                    sender_module.annotation_prompt_builder,
+                    'build_prompt_for_annotations', return_value='prompt'):
+            sender._send_data([{'text': 'snippet'}], document)
+        execute.assert_called_once()
+        preview.present_for.assert_not_called()
+
+    def test_confirm_records_project_root_without_changing_execution_cwd(self):
+        sender, _session = make_sender(trusted=[])
+        document = FakeDocument(FakeModel([]), directory='/tmp/project/chapters')
+        with mock.patch.object(sender, '_execute') as execute:
+            sender._on_send_confirmed(
+                'prompt', True, '/tmp/project/chapters', document,
+                trust_root='/tmp/project')
+        trusted = sender.settings.get_value(
+            'preferences', 'ai_fix_annotation_trusted_dirs')
+        self.assertEqual(trusted, [{
+            'path': os.path.realpath('/tmp/project'), 'recursive': False}])
+        execute.assert_called_once_with(
+            'prompt', '/tmp/project/chapters', document, None,
+            on_sent=None, on_complete=None)
 
     def test_preview_cancel_does_not_mark_or_dispatch_next_batch(self):
         sender, session = make_sender(

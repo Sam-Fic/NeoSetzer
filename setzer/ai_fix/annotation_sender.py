@@ -26,8 +26,6 @@
      否则回退 agent_runner.run_headed 外部终端。剪贴板兜底恒开。
 """
 
-import os
-
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
@@ -37,7 +35,9 @@ from setzer.app.service_locator import ServiceLocator
 from setzer.ai_fix import agent_runner
 from setzer.ai_fix import agent_session as agent_session_module
 from setzer.ai_fix import annotation_prompt_builder
+from setzer.ai_fix.presets import direct_send_presets
 from setzer.ai_fix.prompt_builder import resolve_interpreter
+from setzer.helpers import path as path_helpers, system_language
 
 
 class AnnotationSender(object):
@@ -46,8 +46,6 @@ class AnnotationSender(object):
         self.workspace = workspace
         self.settings = workspace.settings
         self._preview_dialog = None
-        # 直发选区时的默认预制提示词（AI 页工具栏下拉同步）。
-        self.default_preset = None
         # 最近一次真正派发的 prompt 与对应批注入口，供「查看上次 prompt」
         # 与「重新发送」使用。
         self._last_prompt = None
@@ -118,7 +116,7 @@ class AnnotationSender(object):
         self._dispatch_batches(batches, index, on_sent)
         return False
 
-    def send_selection(self, document, comment='', preset=None):
+    def send_selection(self, document, preset, comment=''):
         '''单条直发：当前选区作为临时批注发送（不落批注模型）。'''
         if document is None:
             self._toast(_('No active document'))
@@ -131,8 +129,6 @@ class AnnotationSender(object):
             return
         if not self._save_document(document):
             return
-        if preset is None:
-            preset = self.default_preset
         start, end = bounds
         start_line = start.get_line()
         end_line = end.get_line()
@@ -147,9 +143,9 @@ class AnnotationSender(object):
             'preset': preset,
             'language': self._document_language(document),
         }]
-        self._send_data(data, document)
+        self._send_data(data, document, presets=self._direct_send_presets())
 
-    def send_mapped(self, document, mapping, comment='', preset=None):
+    def send_mapped(self, document, mapping, preset, comment=''):
         '''PDF 选区反查映射直发：整行/整块范围 + focus（不落批注模型）。
 
         mapping: {'filename', 'start_line', 'end_line', 'focus_text',
@@ -163,8 +159,6 @@ class AnnotationSender(object):
             return
         if not self._save_document(document):
             return
-        if preset is None:
-            preset = self.default_preset
         buffer = document.source_buffer
         found_start, start = buffer.get_iter_at_line(mapping['start_line'] - 1)
         found_end, end = buffer.get_iter_at_line(mapping['end_line'] - 1)
@@ -183,7 +177,32 @@ class AnnotationSender(object):
             'focus_kind': mapping.get('focus_kind', 'pdf-text'),
             'language': self._document_language(document),
         }]
-        self._send_data(data, document)
+        self._send_data(data, document, presets=self._direct_send_presets())
+
+    def _direct_send_presets(self):
+        '''直发任务目录：旧配置也补齐 Translate / Check only。'''
+        saved = self.settings.get_value(
+            'preferences', 'ai_annotation_presets') or []
+        language = self.settings.get_value('preferences', 'language')
+        if not language or language == system_language.SYSTEM:
+            language = system_language.primary() or 'en'
+        language_names = {
+            'en': 'English',
+            'zh': 'Chinese',
+            'zh_CN': 'Simplified Chinese',
+            'zh_TW': 'Traditional Chinese',
+            'de': 'German',
+            'es': 'Spanish',
+            'fr': 'French',
+            'it': 'Italian',
+            'pt': 'Portuguese',
+            'pt_BR': 'Brazilian Portuguese',
+        }
+        interface_language = language_names.get(language)
+        if interface_language is None:
+            base = language.split('_', 1)[0]
+            interface_language = language_names.get(base, language)
+        return direct_send_presets(saved, interface_language)
 
     def copy_prompt(self, entries):
         '''把批注对应的 prompt 复制到剪贴板（不发送、不保存文档、不移除批注）。
@@ -331,15 +350,18 @@ class AnnotationSender(object):
         return saved
 
     def _send_data(self, data, document, sent_entries=None, on_sent=None,
-                   on_complete=None):
+                   on_complete=None, presets=None):
         '''sent_entries: 发送成功后标记为已发送的 [(document, annotation)]；
         选区直发（不落模型）传 None。on_sent 见 send_annotations；
-        on_complete 在本批成功派发后调用（多目录批次接续）。'''
+        on_complete 在本批成功派发后调用（多目录批次接续）。
+        presets 仅由直发传入合并后的任务目录，批注批次仍读常规设置。'''
         cwd = document.get_dirname()
         if not cwd:
             self._toast(_('Please save the document first'))
             return
-        presets = self.settings.get_value('preferences', 'ai_annotation_presets')
+        if presets is None:
+            presets = self.settings.get_value(
+                'preferences', 'ai_annotation_presets')
         language = (data[0].get('language') if data else None) \
             or self._document_language(document)
         prompt = annotation_prompt_builder.build_prompt_for_annotations(
@@ -347,11 +369,19 @@ class AnnotationSender(object):
             presets=presets, language=language)
 
         # 批注发送使用独立授权：编译修复时的“不再询问”不能自动放行这里。
+        # 项目根只用于信任记录；Agent 仍在该批注文档所在目录执行。
+        trust_root = cwd
+        resolver = getattr(self.workspace, 'get_trust_project_dir', None)
+        if callable(resolver):
+            build_log = getattr(self.workspace, 'build_log', None)
+            build_document = getattr(build_log, 'document', None)
+            resolved_root = resolver(
+                document, build_document=build_document)
+            if isinstance(resolved_root, str) and resolved_root:
+                trust_root = resolved_root
         trusted_dirs = self.settings.get_value(
             'preferences', 'ai_fix_annotation_trusted_dirs') or []
-        cwd_real = os.path.realpath(cwd)
-        trusted_real = {os.path.realpath(d) for d in trusted_dirs}
-        if cwd_real in trusted_real:
+        if path_helpers.is_location_trusted(trusted_dirs, cwd, trust_root):
             self._execute(prompt, cwd, document, sent_entries, on_sent=on_sent,
                           on_complete=on_complete)
             return
@@ -364,24 +394,24 @@ class AnnotationSender(object):
             prompt=prompt,
             tool_name=(tool_config or {}).get('name', 'agent'),
             cwd=cwd,
+            trust_root=trust_root,
             on_send_cb=lambda edited_prompt, dont_ask: self._on_send_confirmed(
                 edited_prompt, dont_ask, cwd, document, sent_entries, on_sent,
-                on_complete),
+                on_complete, trust_root=trust_root),
         )
 
     def _on_send_confirmed(self, prompt, dont_ask, cwd, document, sent_entries=None,
-                           on_sent=None, on_complete=None):
+                           on_sent=None, on_complete=None, trust_root=None):
         if dont_ask:
             trusted = self.settings.get_value(
                 'preferences', 'ai_fix_annotation_trusted_dirs') or []
-            cwd_real = os.path.realpath(cwd)
-            trusted_real = {os.path.realpath(d) for d in trusted}
-            if cwd_real not in trusted_real:
-                trusted = list(trusted) + [cwd_real]
+            updated = path_helpers.add_trusted_location(
+                trusted, trust_root or cwd)
+            if updated != list(trusted):
                 self.settings.set_value(
-                    'preferences', 'ai_fix_annotation_trusted_dirs', trusted)
+                    'preferences', 'ai_fix_annotation_trusted_dirs', updated)
                 self.settings.pickle()
-                self._toast(_('Added to trusted directories'))
+                self._toast(_('Added to trusted projects'))
         self._execute(prompt, cwd, document, sent_entries, on_sent=on_sent,
                       on_complete=on_complete)
 

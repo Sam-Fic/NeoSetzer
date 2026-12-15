@@ -37,6 +37,7 @@ from gi.repository import Gtk, Adw, Gdk, Gio, GLib, Pango
 
 from setzer.app.service_locator import ServiceLocator
 from setzer.ai_fix.agent_terminal_tabs import AgentTerminalTabs
+from setzer.ai_fix.presets import annotation_preset_display_name
 from setzer.helpers import a11y
 from setzer.document.ai_annotations.annotation_badge import (
     BADGE_HEIGHT,
@@ -241,7 +242,8 @@ class AiPage(object):
         box.append(snippet_label)
 
         # 行 3：预制提示词 + 用户批注
-        preset = annotation.get('preset')
+        preset = annotation_preset_display_name(
+            self._presets(), annotation.get('preset')) or None
         comment = (annotation.get('comment') or '').strip()
         request_text = ' · '.join(part for part in (preset, comment) if part)
         if request_text:

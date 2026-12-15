@@ -24,9 +24,11 @@
   _launch_in_terminal 组装）。
 '''
 
+import ast
 import builtins
 import os
 import sys
+import types
 import unittest
 from unittest import mock
 
@@ -241,6 +243,410 @@ class ResolveToolConfigTest(unittest.TestCase):
         with mock.patch.object(agent_runner, 'check_tool_available', return_value=False):
             result = agent_runner.resolve_tool_config(tools, 'claude')
         self.assertIs(result, tools[1])
+
+
+class CommandTemplateEditingTest(unittest.TestCase):
+    '''偏好设置中的命令文本与 argv 列表必须可逆转换。'''
+
+    def test_posix_quotes_preserve_spaces_and_empty_arguments(self):
+        text = 'codebuddy --output-format text --tools "" "{prompt}"'
+        arguments = agent_runner.split_command_template(text, platform='linux')
+        self.assertEqual(
+            arguments,
+            ['codebuddy', '--output-format', 'text', '--tools', '', '{prompt}'])
+        self.assertEqual(
+            agent_runner.split_command_template(
+                agent_runner.join_command_template(arguments, platform='linux'),
+                platform='linux'),
+            arguments)
+
+    def test_posix_single_quotes_preserve_literal_backslashes(self):
+        arguments = [r'C:\Tools\agent', '--path', r'C:\Program Files\TeX']
+        text = agent_runner.join_command_template(arguments, platform='linux')
+        self.assertIn("'C:\\Tools\\agent'", text)
+        self.assertEqual(
+            agent_runner.split_command_template(text, platform='linux'),
+            arguments)
+
+    def test_unclosed_quote_is_rejected(self):
+        with self.assertRaises(ValueError):
+            agent_runner.split_command_template(
+                'agent --prompt "missing closing quote', platform='linux')
+
+    def test_windows_quoted_path_and_backslashes_round_trip(self):
+        text = (r'"C:\Program Files\Agent\agent.exe" --config '
+                r'"C:\ProgramData\Agent\config.json" "{prompt}"')
+        arguments = agent_runner.split_command_template(text, platform='win32')
+        self.assertEqual(arguments, [
+            r'C:\Program Files\Agent\agent.exe',
+            '--config', r'C:\ProgramData\Agent\config.json', '{prompt}'])
+        self.assertEqual(
+            agent_runner.split_command_template(
+                agent_runner.join_command_template(arguments, platform='win32'),
+                platform='win32'),
+            arguments)
+
+    def test_windows_escaped_quote_is_literal(self):
+        arguments = agent_runner.split_command_template(
+            r'agent --message "say \"hello\""', platform='win32')
+        self.assertEqual(arguments, ['agent', '--message', 'say "hello"'])
+
+    def test_invalid_argument_characters_are_rejected(self):
+        with self.assertRaises(ValueError):
+            agent_runner.validate_command_template(['agent', 'line\nbreak'])
+        with self.assertRaises(ValueError):
+            agent_runner.validate_command_template([''])
+
+
+class EditedToolConfigTest(unittest.TestCase):
+
+    def test_builtin_metadata_and_name_survive_editing(self):
+        original = {
+            'name': 'pi', 'executable': 'pi', 'builtin': True,
+            'headed_template': ['pi', '--', '{prompt}'],
+            'message_template': ['pi', '--print', '{prompt}'],
+            'custom_future_field': 'keep',
+        }
+        updated = agent_runner.edited_tool_config(
+            original, 'renamed', 'pi-custom',
+            ['pi', '--', '{prompt}'], ['pi', '--print', '{prompt}'])
+        self.assertEqual(updated['name'], 'pi')
+        self.assertTrue(updated['builtin'])
+        self.assertEqual(updated['custom_future_field'], 'keep')
+        self.assertEqual(updated['headed_template'][0], 'pi-custom')
+        self.assertEqual(updated['message_template'][0], 'pi-custom')
+        self.assertEqual(original['executable'], 'pi')
+
+    def test_legacy_builtin_without_flag_is_still_protected(self):
+        original = {'name': 'claude', 'executable': 'claude'}
+        updated = agent_runner.edited_tool_config(
+            original, 'new-name', 'claude', ['claude', '{prompt}'], [])
+        self.assertEqual(updated['name'], 'claude')
+        self.assertTrue(updated['builtin'])
+
+    def test_custom_rename_and_unrelated_template_executable_are_kept(self):
+        original = {
+            'name': 'old', 'executable': 'agent', 'builtin': False,
+            'headed_template': ['wrapper', '--agent', 'agent', '{prompt}'],
+            'message_template': [],
+        }
+        updated = agent_runner.edited_tool_config(
+            original, 'new', 'agent-new',
+            list(original['headed_template']), [])
+        self.assertEqual(updated['name'], 'new')
+        self.assertFalse(updated['builtin'])
+        self.assertEqual(updated['headed_template'][0], 'wrapper')
+        self.assertEqual(updated['headed_template'][2], 'agent')
+
+    def test_new_tool_defaults_to_custom_and_blank_headed_uses_executable(self):
+        updated = agent_runner.edited_tool_config(
+            None, 'mine', 'my-agent', [], [])
+        self.assertEqual(updated, {
+            'name': 'mine', 'executable': 'my-agent',
+            'headed_template': ['my-agent'], 'message_template': [],
+            'builtin': False,
+        })
+
+
+class ToolPreferencesWiringTest(unittest.TestCase):
+    '''锁定偏好页的关键接线，避免只改对话框却仍拒绝内置工具。'''
+
+    PAGE = os.path.join(
+        os.path.dirname(__file__), '..', '..',
+        'setzer', 'dialogs', 'preferences', 'pages', 'page_appearance.py')
+
+    def _method(self, class_name, method_name, **globals_):
+        with open(self.PAGE, encoding='utf-8') as source_file:
+            tree = ast.parse(source_file.read())
+        cls = next(node for node in ast.walk(tree)
+                   if isinstance(node, ast.ClassDef) and node.name == class_name)
+        node = next(item for item in cls.body
+                    if isinstance(item, ast.FunctionDef)
+                    and item.name == method_name)
+        namespace = {'_': lambda text: text}
+        namespace.update(globals_)
+        exec(compile(ast.Module(body=[node], type_ignores=[]),
+                     self.PAGE, 'exec'), namespace)
+        return namespace[method_name]
+
+    def test_edit_callback_no_longer_rejects_builtin_tools(self):
+        dialog_type = mock.Mock()
+        callback = self._method(
+            'PageGeneral', 'on_edit_tool_clicked',
+            AddCustomToolDialog=dialog_type)
+        page = mock.Mock()
+        page._get_tools.return_value = [{
+            'name': 'claude', 'executable': 'claude', 'builtin': True}]
+        callback(page, None, 'claude')
+        dialog_type.assert_called_once()
+        self.assertEqual(dialog_type.call_args.kwargs['tool']['name'], 'claude')
+        dialog_type.return_value.present_for.assert_called_once()
+
+    def test_custom_rename_updates_active_tool(self):
+        callback = self._method(
+            'PageGeneral', 'on_custom_tool_updated',
+            agent_runner=agent_runner)
+        existing = {
+            'name': 'old', 'executable': 'agent', 'builtin': False,
+            'headed_template': ['agent', '{prompt}'], 'message_template': []}
+        settings = mock.Mock()
+        settings.get_value.side_effect = lambda section, key: (
+            'old' if key == 'ai_fix_active_tool' else None)
+        page = mock.Mock()
+        page._get_tools.return_value = [existing]
+        page.settings = settings
+        page._save_tools.side_effect = lambda tools: None
+        result = callback(page, 'old', {
+            'name': 'new', 'executable': 'agent',
+            'headed_template': ['agent', '{prompt}'],
+            'message_template': []})
+        self.assertTrue(result)
+        settings.set_value.assert_called_once_with(
+            'preferences', 'ai_fix_active_tool', 'new')
+
+
+class _FakeEntry:
+
+    def __init__(self, text=''):
+        self._text = text
+        self._css = set()
+
+    def get_text(self):
+        return self._text
+
+    def set_text(self, text):
+        self._text = text
+
+    def add_css_class(self, name):
+        self._css.add(name)
+
+    def remove_css_class(self, name):
+        self._css.discard(name)
+
+    def has_css_class(self, name):
+        return name in self._css
+
+    def set_editable(self, editable):
+        self.editable = editable
+
+    def set_title(self, title):
+        self.title = title
+
+    def set_tooltip_text(self, text):
+        self.tooltip = text
+
+    def set_activates_default(self, value):
+        self.activates_default = value
+
+    def connect(self, *args):
+        return None
+
+
+class _FakeLabel:
+
+    def __init__(self):
+        self._text = ''
+        self.visible = True
+
+    def set_text(self, text):
+        self._text = text
+
+    def get_text(self):
+        return self._text
+
+    def set_xalign(self, value):
+        pass
+
+    def set_wrap(self, value):
+        pass
+
+    def add_css_class(self, value):
+        pass
+
+    def set_margin_start(self, value):
+        pass
+
+    def set_margin_end(self, value):
+        pass
+
+    def set_margin_top(self, value):
+        pass
+
+    def set_margin_bottom(self, value):
+        pass
+
+
+def _load_tool_dialog_class():
+    '''只 exec 对话框类，避免导入整个偏好页及其 GTK 依赖。'''
+    path = os.path.join(
+        os.path.dirname(__file__), '..', '..',
+        'setzer', 'dialogs', 'preferences', 'pages', 'page_appearance.py')
+    with open(path, encoding='utf-8') as source_file:
+        tree = ast.parse(source_file.read())
+    node = next(item for item in tree.body
+                if isinstance(item, ast.ClassDef)
+                and item.name == 'AddCustomToolDialog')
+
+    class FakeDialog:
+        def __init__(self):
+            self.closed = False
+
+        def set_title(self, title):
+            pass
+
+        def set_content_width(self, width):
+            pass
+
+        def set_content_height(self, height):
+            pass
+
+        def set_child(self, child):
+            pass
+
+        def set_default_widget(self, widget):
+            pass
+
+        def present(self, parent):
+            pass
+
+        def close(self):
+            self.closed = True
+
+    class FakePreferencesRow:
+        def __init__(self):
+            self.visible = True
+
+        def set_activatable(self, value):
+            pass
+
+        def set_child(self, child):
+            self.child = child
+
+        def set_visible(self, value):
+            self.visible = value
+
+    def fake_preferences_group():
+        return types.SimpleNamespace(add=lambda child: None)
+
+    def fake_box(*args, **kwargs):
+        return types.SimpleNamespace(
+            set_margin_top=lambda value: None,
+            set_margin_bottom=lambda value: None,
+            set_margin_start=lambda value: None,
+            set_margin_end=lambda value: None,
+            append=lambda child: None)
+
+    class FakeButton:
+        def __init__(self, label=None):
+            self.label = label
+
+        def add_css_class(self, value):
+            pass
+
+        def connect(self, *args):
+            pass
+
+    class FakeHeaderBar:
+        def set_show_start_title_buttons(self, value):
+            pass
+
+        def set_show_end_title_buttons(self, value):
+            pass
+
+        def pack_start(self, child):
+            pass
+
+        def pack_end(self, child):
+            pass
+
+    class FakeToolbarView:
+        def add_top_bar(self, child):
+            pass
+
+        def set_content(self, child):
+            pass
+
+    fake_gtk = types.SimpleNamespace(
+        Box=fake_box, Button=FakeButton, Label=_FakeLabel,
+        Orientation=types.SimpleNamespace(VERTICAL=0))
+    fake_adw = types.SimpleNamespace(
+        Dialog=FakeDialog, HeaderBar=FakeHeaderBar,
+        ToolbarView=FakeToolbarView, PreferencesGroup=fake_preferences_group,
+        EntryRow=_FakeEntry, PreferencesRow=FakePreferencesRow)
+    namespace = {
+        '_': lambda text: text, 'Gtk': fake_gtk, 'Adw': fake_adw,
+        'agent_runner': agent_runner, 'copy': __import__('copy'),
+        'builtin_names': lambda: ['pi', 'claude'],
+    }
+    exec(compile(ast.Module(body=[node], type_ignores=[]), path, 'exec'),
+         namespace)
+    return namespace['AddCustomToolDialog']
+
+
+class ToolDialogValidationTest(unittest.TestCase):
+
+    def setUp(self):
+        self.dialog_type = _load_tool_dialog_class()
+
+    def make_dialog(self, tool=None, names=None):
+        return self.dialog_type(None, tool=tool, existing_names=names or [])
+
+    def test_quoted_argument_is_saved_as_one_argv_item(self):
+        dialog = self.make_dialog(names=['other'])
+        dialog.name_entry.set_text('mine')
+        dialog.exec_entry.set_text('agent')
+        dialog.headed_entry.set_text(
+            'agent --config "~/My Config/agent.toml" "{prompt}"')
+        saved = []
+        dialog.present_for(on_save=lambda tool: saved.append(tool) or True)
+
+        dialog._on_save_clicked(None)
+
+        self.assertTrue(dialog.view.closed)
+        self.assertEqual(saved[0]['headed_template'], [
+            'agent', '--config', '~/My Config/agent.toml', '{prompt}'])
+
+    def test_duplicate_name_keeps_dialog_open_and_explains_error(self):
+        dialog = self.make_dialog(names=['existing'])
+        dialog.name_entry.set_text('existing')
+        dialog.exec_entry.set_text('agent')
+        closed_before = dialog.view.closed
+
+        dialog._on_save_clicked(None)
+
+        self.assertFalse(dialog.view.closed)
+        self.assertEqual(dialog.view.closed, closed_before)
+        self.assertTrue(dialog.name_entry.has_css_class('error'))
+        self.assertIn('already exists', dialog.error_label.get_text())
+
+    def test_broken_quote_is_visible_and_does_not_save(self):
+        dialog = self.make_dialog()
+        dialog.name_entry.set_text('mine')
+        dialog.exec_entry.set_text('agent')
+        dialog.headed_entry.set_text('agent --prompt "unclosed')
+        callback = mock.Mock(return_value=True)
+        dialog.present_for(on_save=callback)
+
+        dialog._on_save_clicked(None)
+
+        callback.assert_not_called()
+        self.assertFalse(dialog.view.closed)
+        self.assertTrue(dialog.headed_entry.has_css_class('error'))
+        self.assertTrue(dialog.error_row.visible)
+
+    def test_builtin_name_is_not_editable_and_empty_argument_round_trips(self):
+        tool = {
+            'name': 'codebuddy', 'executable': 'codebuddy', 'builtin': True,
+            'headed_template': ['codebuddy', '{prompt}'],
+            'message_template': [
+                'codebuddy', '--tools', '', '{prompt}'],
+        }
+        dialog = self.make_dialog(tool=tool, names=['codebuddy'])
+        self.assertFalse(dialog.name_entry.editable)
+        self.assertEqual(
+            agent_runner.split_command_template(
+                dialog.message_entry.get_text(), platform='linux'),
+            tool['message_template'])
 
 
 if __name__ == '__main__':

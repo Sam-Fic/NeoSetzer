@@ -20,7 +20,8 @@
 契约：PDF 选区反查映射后，先把映射区间同步选中到源码（滚动到选区
 末尾保证 popover 锚点可见），等视图滚动/布局稳定后调用源码侧已有的
 ai_add_annotation（popover 锚定/选区捕获/落模型全部复用），不再维护
-PDF 专用弹窗路径。直发分支（send=True）仍走统一发送控制器 send_mapped。
+PDF 专用弹窗路径。直发分支（send=True）先打开任务层，用户确认后才走
+统一发送控制器 send_mapped；取消时不发送，也不改变源码选区。
 
 方法体经 AST 提取 exec（与 test_file_template_actions 同模式），
 map_selection 补丁为同步回调，buffer 用真实 Gtk.TextBuffer。
@@ -89,6 +90,7 @@ _PDF_ANCHOR = _load_method('_pdf_annotation_anchor')
 _VALID_PDF_ANCHOR = _load_method('_valid_pdf_annotation_anchor')
 _AI_ADD_ANNOTATION = _load_method('ai_add_annotation', enabled=False)
 _AI_ADD_ANNOTATION_ENABLED = _load_method('ai_add_annotation', enabled=True)
+_AI_SEND_SELECTION = _load_method('ai_send_selection')
 
 
 def _mapping(start=2, end=3):
@@ -137,6 +139,7 @@ class AiFromPdfTest(unittest.TestCase):
             _get_preview=mock.Mock(return_value=self.preview),
             _document_for_mapping=mock.Mock(return_value=self.target),
             _show_file_template_toast=mock.Mock(),
+            _present_annotation_popover=mock.Mock(),
             ai_add_annotation=mock.Mock(side_effect=record_annotation))
         self.fake._ai_from_pdf = _AI_FROM_PDF.__get__(self.fake)
         self.fake._ai_annotate_when_view_settled = _SETTLE.__get__(self.fake)
@@ -255,12 +258,24 @@ class AiFromPdfTest(unittest.TestCase):
         mapping.assert_not_called()
         self.fake._show_file_template_toast.assert_called_once()
 
-    def test_send_branch_uses_sender_without_source_selection(self):
+    def _confirm_direct_send(self, preset='Translate', comment='keep markup'):
+        self.fake._present_annotation_popover.assert_called_once()
+        args, kwargs = self.fake._present_annotation_popover.call_args
+        self.assertTrue(kwargs['direct_send'])
+        self.assertTrue(kwargs['prefer_pdf'])
+        args[3](comment, preset)
+
+    def test_send_branch_waits_for_task_confirmation_without_source_selection(self):
         mapping = _mapping()
         self._run(True, mapping)
-        self.sender.send_mapped.assert_called_once_with(self.target, mapping)
+        self.sender.send_mapped.assert_not_called()
         self.fake.ai_add_annotation.assert_not_called()
         self.assertEqual(self.buffer.get_selection_bounds(), ())
+        self._confirm_direct_send()
+        self.sender.send_mapped.assert_called_once_with(
+            self.target, mapping, preset='Translate', comment='keep markup')
+        self.assertEqual(self.buffer.get_selection_bounds(), ())
+        self.target.scroll_cursor_to_center.assert_not_called()
 
     def test_mapping_none_shows_toast(self):
         self._run(False, None)
@@ -311,8 +326,58 @@ class AiFromPdfTest(unittest.TestCase):
         mapping = _mapping(2, 3)
         with mock.patch('os.path.isfile', return_value=True):
             self._run(True, mapping)
-        self.sender.send_mapped.assert_called_once_with(child, mapping)
+        self.sender.send_mapped.assert_not_called()
+        args, kwargs = self.fake._present_annotation_popover.call_args
+        self.assertIs(args[0], child)
+        args[3]('fewer changes', 'Check only')
+        self.sender.send_mapped.assert_called_once_with(
+            child, mapping, preset='Check only', comment='fewer changes')
         self.fake.ai_add_annotation.assert_not_called()
+
+
+class AiSendSelectionTest(unittest.TestCase):
+    '''源码直发先保留选区，任务层确认后才调用发送控制器。'''
+
+    def setUp(self):
+        self.buffer = Gtk.TextBuffer()
+        self.buffer.set_text('alpha beta\nsecond\n', -1)
+        self.document = SimpleNamespace(source_buffer=self.buffer)
+        self.sender = mock.Mock()
+        workspace = mock.Mock()
+        workspace.get_active_document.return_value = self.document
+        workspace.get_annotation_sender.return_value = self.sender
+        self.fake = SimpleNamespace(
+            workspace=workspace,
+            settings=object(),
+            _show_file_template_toast=mock.Mock(),
+            _present_annotation_popover=mock.Mock())
+        self.fake.ai_send_selection = _AI_SEND_SELECTION.__get__(self.fake)
+
+    def test_confirm_restores_captured_selection_and_sends_task(self):
+        start = self.buffer.get_iter_at_offset(0)
+        end = self.buffer.get_iter_at_offset(10)
+        self.buffer.select_range(start, end)
+        self.fake.ai_send_selection()
+        self.sender.send_selection.assert_not_called()
+        args, kwargs = self.fake._present_annotation_popover.call_args
+        self.assertIs(args[0], self.document)
+        self.assertEqual((args[1], args[2]), (0, 10))
+        self.assertTrue(kwargs['direct_send'])
+
+        # 弹层抢占焦点可能清掉选区；确认回调必须恢复捕获的范围。
+        self.buffer.place_cursor(self.buffer.get_start_iter())
+        args[3]('shorter', 'Check only')
+        bounds = self.buffer.get_selection_bounds()
+        self.assertEqual(tuple(it.get_offset() for it in bounds), (0, 10))
+        self.sender.send_selection.assert_called_once_with(
+            self.document, preset='Check only', comment='shorter')
+
+    def test_missing_selection_does_not_open_task_popover(self):
+        self.buffer.place_cursor(self.buffer.get_start_iter())
+        self.fake.ai_send_selection()
+        self.fake._present_annotation_popover.assert_not_called()
+        self.sender.send_selection.assert_not_called()
+        self.fake._show_file_template_toast.assert_called_once()
 
 
 class AiAddAnnotationTest(unittest.TestCase):

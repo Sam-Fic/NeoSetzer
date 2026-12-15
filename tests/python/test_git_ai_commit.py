@@ -20,6 +20,7 @@
 import ast
 import os
 import sys
+import threading
 import unittest
 from types import MethodType, SimpleNamespace
 from unittest import mock
@@ -335,7 +336,8 @@ class GenerateMessageTest(unittest.TestCase):
             'is_ai_agent_enabled': lambda settings: True,
             'agent_runner': SimpleNamespace(resolve_tool_config=resolve),
             'message_template_for': lambda tool: ['pi', '--print', '{prompt}'],
-            'threading': SimpleNamespace(Thread=thread),
+            'threading': SimpleNamespace(
+                Thread=thread, Event=threading.Event),
             '_': lambda s: s,
         })
         controller = SimpleNamespace(
@@ -359,6 +361,7 @@ class GenerateMessageTest(unittest.TestCase):
         )
         for key, value in overrides.items():
             setattr(controller, key, value)
+        controller.on_generate_message_clicked = fn
         fn(controller, None)
         return controller, resolve, thread
 
@@ -400,12 +403,38 @@ class GenerateMessageTest(unittest.TestCase):
         saved.assert_called_once_with(controller.repo)
         self.assertTrue(controller._message_generating)
         self.assertEqual(controller._message_generation, 1)
+        self.assertIsInstance(controller._message_cancel_event, threading.Event)
         controller.view.set_generating.assert_called_once_with(True)
         controller._update_commit_sensitivity.assert_called_once()
         thread.assert_called_once()
-        files = thread.call_args.kwargs['args'][4]
+        args = thread.call_args.kwargs['args']
+        files = args[4]
         self.assertIn('a.tex', files)
         self.assertIn('b.tex', files)
+        self.assertIs(args[7], controller._message_cancel_event)
+
+    def test_cancel_invalidates_generation_and_restores_ui(self):
+        controller, _resolve, _thread = self._generate()
+        cancel_event = controller._message_cancel_event
+        invalidate = _load_method('_invalidate_message_generation', {})
+        controller._invalidate_message_generation = MethodType(
+            invalidate, controller)
+        cancel = _load_method('on_cancel_message_clicked', {})
+
+        cancel(controller, None)
+
+        self.assertTrue(cancel_event.is_set())
+        self.assertFalse(controller._message_generating)
+        self.assertIsNone(controller._message_cancel_event)
+        self.assertEqual(controller._message_generation, 2)
+        controller.view.set_generating.assert_called_with(False)
+        self.assertEqual(
+            controller._update_commit_sensitivity.call_count, 2)
+
+        controller.on_generate_message_clicked(controller, None)
+        new_event = controller._message_cancel_event
+        self.assertIsNot(new_event, cancel_event)
+        self.assertFalse(new_event.is_set())
 
     @staticmethod
     def _result_controller(**overrides):
@@ -415,6 +444,7 @@ class GenerateMessageTest(unittest.TestCase):
             _message_generation=2,
             _operation_token=7,
             _message_generating=True,
+            _message_cancel_event=threading.Event(),
             view=mock.Mock(),
             _update_commit_sensitivity=mock.Mock(),
             show_error=mock.Mock(),
@@ -453,6 +483,7 @@ class GenerateMessageTest(unittest.TestCase):
         controller = self._result_controller()
         self._generated(controller, stdout='feat: x\n\nbody')
         self.assertFalse(controller._message_generating)
+        self.assertIsNone(controller._message_cancel_event)
         controller.view.set_generating.assert_called_once_with(False)
         controller._apply_generated_message.assert_called_once_with(
             'feat: x\n\nbody')
@@ -473,6 +504,59 @@ class GenerateMessageTest(unittest.TestCase):
             'Could not generate a commit message')
         controller._toast.assert_called_once_with('boom')
         controller._apply_generated_message.assert_not_called()
+
+    def test_disabling_ai_cancels_active_generation(self):
+        event = threading.Event()
+        controller = SimpleNamespace(
+            settings=mock.Mock(),
+            _message_generating=True,
+            _message_cancel_event=event,
+            _message_generation=3,
+            view=mock.Mock(),
+            _ai_commit_action=None,
+            _update_commit_sensitivity=mock.Mock(),
+        )
+        invalidate = _load_method('_invalidate_message_generation', {})
+        controller._invalidate_message_generation = MethodType(
+            invalidate, controller)
+        update = _load_method('update_ai_availability', {
+            'is_ai_agent_enabled': lambda settings: False,
+        })
+
+        update(controller)
+
+        self.assertTrue(event.is_set())
+        self.assertFalse(controller._message_generating)
+        self.assertIsNone(controller._message_cancel_event)
+        controller.view.set_generating.assert_called_once_with(False)
+        controller._update_commit_sensitivity.assert_called_once()
+
+    def test_cancelled_diff_result_does_not_start_agent_or_emit(self):
+        event = threading.Event()
+        run_once = mock.Mock()
+        idle_add = mock.Mock()
+
+        def message_context(_files, _staged_only):
+            event.set()
+            return {'error': None, 'diff': '', 'untracked': [],
+                    'history': [], 'stat': '', 'untracked_files': []}
+
+        repo = SimpleNamespace(root='/repo', message_context=message_context)
+        thread_fn = _load_method('_generate_message_thread', {
+            'agent_runner': SimpleNamespace(run_once=run_once),
+            'build_git_message_prompt': mock.Mock(return_value='prompt'),
+            'truncate_diff': mock.Mock(return_value=''),
+            'GLib': SimpleNamespace(idle_add=idle_add),
+            'os': SimpleNamespace(name='posix'),
+        })
+
+        result = thread_fn(
+            SimpleNamespace(), repo, 7, 2, {'name': 'pi'}, ['a.tex'],
+            True, '', event)
+
+        self.assertFalse(result)
+        run_once.assert_not_called()
+        idle_add.assert_not_called()
 
 
 if __name__ == '__main__':

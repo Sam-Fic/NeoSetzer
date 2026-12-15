@@ -36,7 +36,7 @@ from setzer.helpers.persistence import (
 # 设置文件的导出格式标识与版本。导入时据此区分「本程序生成的文件」与
 # 任意 JSON，并拒绝更高版本写入的未知结构。
 SETTINGS_FILE_FORMAT = 'neosetzer-settings'
-SETTINGS_FILE_VERSION = 1
+SETTINGS_FILE_VERSION = 2
 
 # 枚举型偏好：导入时只接受列出的取值，否则偏好页下拉框的 .index() 会抛错。
 # 未列出的字符串键只做类型校验（如路径、字体、快捷键等自由文本）。
@@ -77,6 +77,25 @@ def _is_string_list(value):
     return all(isinstance(item, str) for item in value)
 
 
+def _is_trusted_location_list(value):
+    '''旧版路径字符串表示精确信任；新版字典可显式选择是否含子目录。'''
+    for item in value:
+        if isinstance(item, str):
+            if not item.strip():
+                return False
+            continue
+        if not isinstance(item, dict):
+            return False
+        if set(item) - {'path', 'recursive'}:
+            return False
+        path = item.get('path')
+        if not isinstance(path, str) or not path.strip():
+            return False
+        if 'recursive' in item and not isinstance(item['recursive'], bool):
+            return False
+    return True
+
+
 def _is_tool_list(value):
     '''AI 工具列表：每项必须是带非空 name 的字典，模板字段须为字符串列表。'''
     for tool in value:
@@ -100,7 +119,7 @@ def _is_tool_list(value):
 
 
 def _is_annotation_preset_list(value):
-    '''批注预制提示词：每项必须是带 name 的字典，instruction 为字符串。'''
+    '''批注预制提示词：name/instruction 必填，内部引用字段可选以兼容旧导出。'''
     for preset in value:
         if not isinstance(preset, dict):
             return False
@@ -110,15 +129,23 @@ def _is_annotation_preset_list(value):
             return False
         if 'read_only' in preset and not isinstance(preset['read_only'], bool):
             return False
+        for field in ('id', 'builtin_id'):
+            if field in preset and not isinstance(preset[field], str):
+                return False
+        if 'legacy_names' in preset:
+            aliases = preset['legacy_names']
+            if (not isinstance(aliases, list)
+                    or not _is_string_list(aliases)):
+                return False
     return True
 
 
 # 结构敏感的列表型偏好：除「是列表」外还要逐项校验。
 _IMPORT_LIST_VALIDATORS = {
-    'ai_fix_trusted_dirs': _is_string_list,
-    'ai_fix_annotation_trusted_dirs': _is_string_list,
-    'ai_fix_git_trusted_dirs': _is_string_list,
-    'git_trusted_repos': _is_string_list,
+    'ai_fix_trusted_dirs': _is_trusted_location_list,
+    'ai_fix_annotation_trusted_dirs': _is_trusted_location_list,
+    'ai_fix_git_trusted_dirs': _is_trusted_location_list,
+    'git_trusted_repos': _is_trusted_location_list,
     'ignored_warning_types': _is_string_list,
     'ai_fix_tools': _is_tool_list,
     'ai_annotation_presets': _is_annotation_preset_list,
@@ -167,6 +194,7 @@ class Settings(Observable):
             self._drop_removed_preference_keys()
             self._merge_missing_builtin_tools()
             self._refresh_unchanged_annotation_presets()
+            self._normalize_annotation_presets()
 
     def _migrate_language_default_to_system(self):
         '''旧版默认界面语言 'en' → 'system'（跟随系统）。
@@ -572,8 +600,8 @@ class Settings(Observable):
         self.defaults['preferences']['ai_fix_active_tool'] = 'opencode'
         # 终端命令：留空走自动检测链；用户可填 'xterm' / 'gnome-terminal' 等。
         self.defaults['preferences']['ai_fix_terminal_cmd'] = ''
-        # 已信任目录列表：勾「此项目不再提示」后追加；按项目=按文档目录。
-        # Preferences 页可手动移除以撤销信任。
+        # 已信任项目位置：旧字符串为精确匹配，字典项可声明 recursive。
+        # 编译修复优先记录具体项目根；Preferences 页可改范围或撤销信任。
         self.defaults['preferences']['ai_fix_trusted_dirs'] = []
         # 批注发送与 Git AI 提交是不同操作，不能共享编译修复的“不再询问”
         # 授权。旧键 ai_fix_trusted_dirs 继续只服务编译修复；新键从空开始，
@@ -936,6 +964,18 @@ class Settings(Observable):
             saved['ai_annotation_presets'])
         if changed:
             saved['ai_annotation_presets'] = refreshed
+            self.pickle()
+
+    def _normalize_annotation_presets(self):
+        '''给旧版预设补稳定引用，保持原列表顺序和用户指令。'''
+        saved = self.data.get('preferences')
+        if not isinstance(saved, dict) or 'ai_annotation_presets' not in saved:
+            return
+        from setzer.ai_fix.presets import normalize_annotation_presets
+        original = saved['ai_annotation_presets']
+        normalized = normalize_annotation_presets(original)
+        if normalized is not original:
+            saved['ai_annotation_presets'] = normalized
             self.pickle()
 
     def add_to_search_history(self, field, text, max_items=15):

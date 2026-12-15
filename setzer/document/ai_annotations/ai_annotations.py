@@ -32,6 +32,10 @@ gi.require_version('Adw', '1')
 from gi.repository import Adw, Gdk, GLib
 
 from setzer.app.color_manager import ColorManager
+from setzer.ai_fix.presets import (
+    annotation_preset_display_name,
+    canonical_annotation_preset_reference,
+)
 from setzer.helpers.observable import Observable
 
 
@@ -53,6 +57,11 @@ class AiAnnotations(Observable):
         Observable.__init__(self)
         self.document = document
         self.source_buffer = document.source_buffer
+        self._settings = getattr(document, 'settings', None)
+        self._settings_connected = False
+        if self._settings is not None:
+            self._settings.connect('settings_changed', self.on_settings_changed)
+            self._settings_connected = True
 
         # 批注 dict 列表（按添加顺序）：id 是文档局部主键，number 是
         # Workspace 分配的可见编号（删除后不回收）；marks 锚定选区，
@@ -99,6 +108,12 @@ class AiAnnotations(Observable):
 
     def shutdown(self):
         """Disconnect signals and drop marks/tag to prevent leaks."""
+        if self._settings_connected and self._settings is not None:
+            try:
+                self._settings.disconnect('settings_changed', self.on_settings_changed)
+            except (TypeError, AttributeError):
+                pass
+            self._settings_connected = False
         try:
             self.source_buffer.disconnect_by_func(self.on_text_delete)
         except (TypeError, AttributeError):
@@ -139,6 +154,63 @@ class AiAnnotations(Observable):
     def _notify_annotations_changed(self):
         self.add_change_code('annotations_changed')
 
+    def _presets(self):
+        if self._settings is None:
+            return None
+        try:
+            return self._settings.get_value(
+                'preferences', 'ai_annotation_presets') or []
+        except Exception:
+            return None
+
+    def _canonical_preset(self, preset, presets=None):
+        if not preset:
+            return None
+        if presets is None:
+            return preset
+        return canonical_annotation_preset_reference(presets, preset)
+
+    def normalize_preset_references(self):
+        '''按当前预设表迁移在线及待恢复批注；返回是否有变化。
+
+        没有 settings 对象时无法判断删除，保留原引用（独立单元测试或
+        文档早期初始化）；设置存在但列表为空是合法状态，会清空失效引用。
+        '''
+        presets = self._presets()
+        if presets is None:
+            return False
+        changed = False
+        for annotation in self._annotations:
+            old = annotation.get('preset')
+            new = self._canonical_preset(old, presets)
+            if old != new:
+                annotation['preset'] = new
+                changed = True
+        if self._pending_restore is not None:
+            normalized_pending = []
+            for entry in self._pending_restore:
+                if not isinstance(entry, dict):
+                    normalized_pending.append(entry)
+                    continue
+                updated = dict(entry)
+                old = updated.get('preset')
+                new = self._canonical_preset(old, presets)
+                if old != new:
+                    updated['preset'] = new
+                    changed = True
+                normalized_pending.append(updated)
+            self._pending_restore = normalized_pending
+        return changed
+
+    def on_settings_changed(self, settings, parameter):
+        section, item, _value = parameter
+        if section != 'preferences':
+            return
+        if item not in (None, 'ai_annotation_presets'):
+            return
+        if self.normalize_preset_references():
+            self._notify_annotations_changed()
+
     def get_tooltip_text(self, annotation):
         '''源码 gutter、PDF 角标与 AI 侧栏共用的批注提示。'''
         parts = [_('AI Annotation {number}').format(
@@ -149,8 +221,12 @@ class AiAnnotations(Observable):
                           if line_range[0] != line_range[1]
                           else str(line_range[0]))
             parts.append(_('lines {range}').format(range=range_text))
+        preset_name = annotation.get('preset')
+        presets = self._presets()
+        if presets is not None and preset_name:
+            preset_name = annotation_preset_display_name(presets, preset_name) or None
         request = ' · '.join(
-            part for part in (annotation.get('preset'),
+            part for part in (preset_name,
                               (annotation.get('comment') or '').strip())
             if part)
         if request:
@@ -218,6 +294,7 @@ class AiAnnotations(Observable):
         number = (self._number_allocator() if self._number_allocator is not None
                   else self._next_number)
         self._next_number = max(self._next_number, number + 1)
+        preset = self._canonical_preset(preset, self._presets())
         annotation = {
             'id': self._next_id,
             'number': number,
@@ -364,6 +441,18 @@ class AiAnnotations(Observable):
         """恢复持久化的批注；内容懒加载未就绪时先暂存。"""
         if not isinstance(annotation_data, list) or not annotation_data:
             return
+        presets = self._presets()
+        if presets is not None:
+            normalized_data = []
+            for entry in annotation_data:
+                if not isinstance(entry, dict):
+                    normalized_data.append(entry)
+                    continue
+                updated = dict(entry)
+                updated['preset'] = self._canonical_preset(
+                    updated.get('preset'), presets)
+                normalized_data.append(updated)
+            annotation_data = normalized_data
         if getattr(self.document, '_content_pending', False):
             self._pending_restore = list(annotation_data)
             return

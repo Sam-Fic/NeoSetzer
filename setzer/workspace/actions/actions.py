@@ -168,6 +168,7 @@ class Actions(object):
         self.add_action('ai-annotate-pdf', self.ai_annotate_pdf)
         self.add_action('ai-send-pdf', self.ai_send_pdf)
         self._ai_annotation_popover = None
+        self._ai_direct_send_popover = None
         # 每次 PDF 映射/等待使用独立请求序号。区域 generation 只能识别几何
         # 变化，无法识别同一框上的重复触发；请求序号还可作废旧 settle 链。
         self._pdf_annotation_request_seq = 0
@@ -2144,7 +2145,9 @@ Start writing here.
 
     def _present_annotation_popover(self, document, start_offset, end_offset, on_save,
                                     on_dismiss=None, allow_external_press=None,
-                                    pdf_preview=None, pdf_anchor=None):
+                                    pdf_preview=None, pdf_anchor=None,
+                                    direct_send=False, initial_preset=None,
+                                    prefer_pdf=False):
         '''批注 popover 锚定逻辑：选区末尾 buffer 坐标 → widget 坐标。
 
         源码右键/快捷键与 PDF 反向映射入口（后者先同步选中源码再走
@@ -2155,18 +2158,51 @@ Start writing here.
         位置也落在被遮住的源码列。此时改挂到 PDF 画布，并用待保存的
         PDF 锚点（页面 + 点坐标）换算画布矩形，让弹窗出现在选区旁。
         '''
-        if self._ai_annotation_popover is None:
-            from setzer.document.ai_annotations.annotation_popover import AnnotationPopover
-            self._ai_annotation_popover = AnnotationPopover()
-        popover = self._ai_annotation_popover
-        presets = self.settings.get_value('preferences', 'ai_annotation_presets') or []
-        popover.set_presets(presets)
+        if direct_send:
+            if self._ai_direct_send_popover is None:
+                from setzer.document.ai_annotations.annotation_popover import DirectSendPopover
+                self._ai_direct_send_popover = DirectSendPopover()
+            popover = self._ai_direct_send_popover
+            presets = self.workspace.get_annotation_sender()._direct_send_presets()
+            popover.set_presets(presets, include_custom=False)
+            from setzer.ai_fix.presets import DEFAULT_DIRECT_SEND_PRESET
+            initial_preset = initial_preset or DEFAULT_DIRECT_SEND_PRESET
+        else:
+            if self._ai_annotation_popover is None:
+                from setzer.document.ai_annotations.annotation_popover import AnnotationPopover
+                self._ai_annotation_popover = AnnotationPopover()
+            popover = self._ai_annotation_popover
+            presets = self.settings.get_value('preferences', 'ai_annotation_presets') or []
+            popover.set_presets(presets)
+
+        anchor_preview = pdf_preview
+        anchor_pdf = pdf_anchor
+        if prefer_pdf and not self.workspace.is_preview_presentation():
+            # 普通布局下也优先锚定 PDF 实际选区；无效锚点交回源码选区。
+            canvas_rect = self._pdf_anchor_canvas_rect(pdf_preview, pdf_anchor)
+            if canvas_rect is not None:
+                preview_view = getattr(pdf_preview, 'view', None)
+                drawing_area = getattr(preview_view, 'drawing_area', None)
+                if drawing_area is not None:
+                    popover.present_for(
+                        drawing_area, canvas_rect, preset=initial_preset,
+                        on_save_cb=on_save, on_dismiss_cb=on_dismiss,
+                        allow_external_press_cb=allow_external_press)
+                    self._ai_popover_seq = getattr(self, '_ai_popover_seq', 0) + 1
+                    self._ai_reanchor_annotation_popover(
+                        document, popover, end_offset, seq=self._ai_popover_seq,
+                        pdf_preview=pdf_preview, pdf_anchor=pdf_anchor)
+                    return
+            # PDF 锚点不可用时不能把旧 anchor 传给源码坐标系。
+            anchor_preview = None
+            anchor_pdf = None
 
         parent, rect, canvas_anchored = self._annotation_anchor_target(
-            document, end_offset, pdf_preview, pdf_anchor)
+            document, end_offset, anchor_preview, anchor_pdf)
         if parent is None:
             return
-        popover.present_for(parent, rect, on_save_cb=on_save,
+        popover.present_for(parent, rect, preset=initial_preset,
+                            on_save_cb=on_save,
                             on_dismiss_cb=on_dismiss,
                             allow_external_press_cb=allow_external_press)
         if rect is None or (canvas_anchored and pdf_anchor is None):
@@ -2385,7 +2421,7 @@ Start writing here.
         # 中心块验证；不能在这里按空列表提前判成空白区域。
         anchor_factory = getattr(self, '_pdf_annotation_anchor', None)
         pdf_anchor = (anchor_factory(preview, payload)
-                      if not send and callable(anchor_factory) else None)
+                      if callable(anchor_factory) else None)
         # 影子 synctex 正在后台重生成（指纹不匹配）：以实际提供 PDF 的
         # root 文档为准；活动子 tex 可能没有 build_system。
         build_document = getattr(preview, 'document', None) or document
@@ -2435,7 +2471,28 @@ Start writing here.
                     _('Could not map the PDF selection to source. Build the document first.'))
                 return
             if send:
-                self.workspace.get_annotation_sender().send_mapped(target, mapping)
+                buffer = target.source_buffer
+                found_start, start = buffer.get_iter_at_line(mapping['start_line'] - 1)
+                found_end, end = buffer.get_iter_at_line(mapping['end_line'] - 1)
+                if not found_start or not found_end:
+                    self._show_file_template_toast(
+                        _('Could not map the PDF selection to source. Build the document first.'))
+                    return
+                end.forward_to_line_end()
+                start_offset = start.get_offset()
+                end_offset = end.get_offset()
+
+                def on_send(comment, preset):
+                    if getattr(target, '_is_shutdown', False):
+                        return
+                    self.workspace.get_annotation_sender().send_mapped(
+                        target, mapping, preset=preset, comment=comment)
+
+                self._present_annotation_popover(
+                    target, start_offset, end_offset, on_send,
+                    pdf_preview=preview, pdf_anchor=pdf_anchor,
+                    direct_send=True, initial_preset='Improve writing',
+                    prefer_pdf=True)
                 return
             buffer = target.source_buffer
             found_start, start = buffer.get_iter_at_line(mapping['start_line'] - 1)
@@ -2635,13 +2692,32 @@ Start writing here.
         return None
 
     def ai_send_selection(self, action=None, parameter=None):
-        '''右键/快捷键「直发选区」：不落批注，立即经统一发送控制器发送。'''
+        '''右键/快捷键「直发选区」：先选任务，再经统一发送控制器发送。'''
         if not is_ai_agent_enabled(self.settings):
             return
         document = self.workspace.get_active_document()
         if document is None:
             return
-        self.workspace.get_annotation_sender().send_selection(document)
+        bounds = document.source_buffer.get_selection_bounds()
+        if not bounds:
+            self._show_file_template_toast(_('Select some text first'))
+            return
+        start, end = bounds
+        start_offset = start.get_offset()
+        end_offset = end.get_offset()
+
+        def on_send(comment, preset):
+            if getattr(document, '_is_shutdown', False):
+                return
+            buffer = document.source_buffer
+            buffer.select_range(buffer.get_iter_at_offset(start_offset),
+                                buffer.get_iter_at_offset(end_offset))
+            self.workspace.get_annotation_sender().send_selection(
+                document, preset=preset, comment=comment)
+
+        self._present_annotation_popover(
+            document, start_offset, end_offset, on_send,
+            direct_send=True, initial_preset='Improve writing')
 
     def toggle_comment(self, action=None, parameter=None):
         if self.workspace.get_active_document() == None: return

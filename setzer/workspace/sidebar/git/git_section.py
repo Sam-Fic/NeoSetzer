@@ -88,6 +88,7 @@ class GitSection(object):
         self.view.button_push.connect('clicked', self.on_push_clicked)
         self.view.button_commit.connect('clicked', self.on_commit_clicked)
         self.view.button_ai_commit.connect('clicked', self.on_generate_message_clicked)
+        self.view.button_message_cancel.connect('clicked', self.on_cancel_message_clicked)
         self.view.button_init.connect('clicked', self.on_init_clicked)
         self.view.message_text.get_buffer().connect('changed', self.on_message_changed)
 
@@ -106,8 +107,10 @@ class GitSection(object):
         self._commit_inflight = False
         self._remote_inflight = None
         # 生成提交信息是后台只读任务；generation 递增使迟到结果失效。
+        # cancel_event 只属于当前 generation，避免旧任务终止新任务的进程。
         self._message_generating = False
         self._message_generation = 0
+        self._message_cancel_event = None
         self._ai_commit_action = None
         # 右键菜单当前作用的文件（菜单关闭后清空）。菜单项 action 不带参数，
         # 目标由它决定——与其它侧栏右键菜单同一套路。
@@ -391,8 +394,7 @@ class GitSection(object):
             self._operation_token += 1
             self._commit_inflight = False
             self._remote_inflight = None
-            self._message_generation += 1
-            self._message_generating = False
+            self._invalidate_message_generation()
             self.view.set_generating(False)
             # 旧 PDF compare 仍可能占用 document 自己的外部查询占位；
             # 回调会按 token 丢弃结果，但必须允许新文档发起自己的查询。
@@ -664,11 +666,18 @@ class GitSection(object):
     def update_ai_availability(self):
         '''AI 总开关关闭时入口消失（不是置灰），开启时重算可用性。'''
         enabled = is_ai_agent_enabled(self.settings)
+        cancelled_generation = (
+            not enabled and getattr(self, '_message_generating', False))
+        if cancelled_generation:
+            self._invalidate_message_generation()
+            self.view.set_generating(False)
         self.view.button_ai_commit.set_visible(enabled)
         action = getattr(self, '_ai_commit_action', None)
         if action is not None:
             action.set_enabled(enabled)
-        if enabled:
+        if enabled or cancelled_generation:
+            # 取消生成会解除它对 Commit 的占用；其它忙碌条件仍由同一规则
+            # 统一判断，不能在关闭 AI 时直接把 Commit 设为可用。
             self._update_commit_sensitivity()
         else:
             self.view.button_ai_commit.set_sensitive(False)
@@ -768,6 +777,24 @@ class GitSection(object):
 
     # —— AI 生成提交信息 ——————————————————————————————
 
+    def _invalidate_message_generation(self):
+        '''作废当前任务并请求取消；只操作属于该 generation 的事件。'''
+        cancel_event = self._message_cancel_event
+        if cancel_event is not None:
+            cancel_event.set()
+        self._message_cancel_event = None
+        self._message_generation += 1
+        self._message_generating = False
+
+    def on_cancel_message_clicked(self, button):
+        if not self._message_generating:
+            return
+        # 先递增 generation 并恢复界面；后台进程树由工作线程自行终止，
+        # 不阻塞 GTK 主线程，迟到结果也会被 generation 校验丢弃。
+        self._invalidate_message_generation()
+        self.view.set_generating(False)
+        self._update_commit_sensitivity()
+
     def on_generate_message_clicked(self, button):
         '''根据当前改动生成提交信息，只回填输入框，不提交。'''
         if (not self._panel_enabled() or self.repo is None
@@ -813,20 +840,26 @@ class GitSection(object):
         self._message_generating = True
         self._message_generation += 1
         generation = self._message_generation
+        cancel_event = threading.Event()
+        self._message_cancel_event = cancel_event
         draft = self._current_message()
         self.view.set_generating(True)
         self._update_commit_sensitivity()
         threading.Thread(
             target=self._generate_message_thread,
             args=(repo, token, generation, tool_config, files,
-                  not stage_all, draft),
+                  not stage_all, draft, cancel_event),
             daemon=True).start()
 
     def _generate_message_thread(self, repo, token, generation, tool_config,
-                                 files, staged_only, draft):
+                                 files, staged_only, draft, cancel_event):
         '''后台读取 diff → 组 prompt → 跑一次性 Agent 命令。'''
+        if cancel_event.is_set():
+            return False
         try:
             context = repo.message_context(files, staged_only)
+            if cancel_event.is_set():
+                return False
             if context.get('error'):
                 GLib.idle_add(
                     self.on_message_generated, False, '', context['error'],
@@ -842,9 +875,13 @@ class GitSection(object):
                 draft=draft, cwd=repo.root,
                 untracked_files=context.get('untracked_files'))
             ok, stdout, error = agent_runner.run_once(
-                tool_config, prompt, repo.root)
+                tool_config, prompt, repo.root, cancel_event=cancel_event)
         except Exception as exception:
+            if cancel_event.is_set():
+                return False
             ok, stdout, error = False, '', str(exception)
+        if cancel_event.is_set():
+            return False
         GLib.idle_add(
             self.on_message_generated, ok, stdout, error,
             repo, token, generation)
@@ -856,6 +893,7 @@ class GitSection(object):
         if repo is not self.repo or token != self._operation_token:
             return False
         self._message_generating = False
+        self._message_cancel_event = None
         self.view.set_generating(False)
         self._update_commit_sensitivity()
         if not is_ai_agent_enabled(self.settings):
@@ -990,11 +1028,10 @@ class GitSection(object):
 
     def _ai_dir_trusted(self, cwd):
         # AI 提交的授权与编译修复、选区批注分开，避免一次“不再询问”
-        # 放行会创建提交的不同操作。
+        # 放行会创建提交的不同操作。精确 / 递归范围使用统一路径语义。
         trusted = self.settings.get_value(
             'preferences', 'ai_fix_git_trusted_dirs') or []
-        cwd_real = os.path.realpath(cwd)
-        return any(os.path.realpath(d) == cwd_real for d in trusted)
+        return path_helpers.is_location_trusted(trusted, cwd, cwd)
 
     def on_ai_commit_confirmed(self, prompt, dont_ask, tool_config, cwd,
                                repo=None, token=None, files=None,
@@ -1005,13 +1042,12 @@ class GitSection(object):
         if dont_ask:
             trusted = list(self.settings.get_value(
                 'preferences', 'ai_fix_git_trusted_dirs') or [])
-            cwd_real = os.path.realpath(cwd)
-            if not any(os.path.realpath(d) == cwd_real for d in trusted):
-                trusted.append(cwd_real)
+            updated = path_helpers.add_trusted_location(trusted, cwd)
+            if updated != trusted:
                 self.settings.set_value(
-                    'preferences', 'ai_fix_git_trusted_dirs', trusted)
+                    'preferences', 'ai_fix_git_trusted_dirs', updated)
                 self.settings.pickle()
-                self._toast(_('Added to trusted directories'))
+                self._toast(_('Added to trusted projects'))
         self._prepare_and_execute_ai_commit(
             prompt, tool_config, cwd, repo=repo, token=token,
             files=files, stage_all=stage_all)
@@ -1511,7 +1547,11 @@ class GitSection(object):
     # —— 写操作（pull / push），按仓库显式信任 ———————————————
 
     def _is_trusted(self):
-        return self.repo.root in self.settings.get_value('preferences', 'git_trusted_repos')
+        if self.repo is None:
+            return False
+        trusted = self.settings.get_value('preferences', 'git_trusted_repos') or []
+        return path_helpers.is_location_trusted(
+            trusted, self.repo.root, self.repo.root)
 
     def _request_trust(self, callback, *args, repo=None, token=None,
                        on_cancel=None):
@@ -1557,13 +1597,14 @@ class GitSection(object):
         callback(*args, repo=repo, token=token)
 
     def _trust_repository(self, root):
-        '''把仓库根路径写入信任列表（幂等）。'''
+        '''把仓库根路径写入信任列表（幂等，保留已有范围设置）。'''
         if root is None:
             return
-        trusted = list(self.settings.get_value('preferences', 'git_trusted_repos'))
-        if root not in trusted:
-            trusted.append(root)
-            self.settings.set_value('preferences', 'git_trusted_repos', trusted)
+        trusted = list(self.settings.get_value(
+            'preferences', 'git_trusted_repos') or [])
+        updated = path_helpers.add_trusted_location(trusted, root)
+        if updated != trusted:
+            self.settings.set_value('preferences', 'git_trusted_repos', updated)
 
     def on_pull_clicked(self, button):
         if (not self._panel_enabled() or self.repo is None

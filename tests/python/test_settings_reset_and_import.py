@@ -125,8 +125,26 @@ class TestImportedValueValidation(unittest.TestCase):
 
     def test_list_structure_is_checked(self):
         self.assertValid('ai_fix_trusted_dirs', ['/tmp/project'])
-        self.assertInvalid('ai_fix_trusted_dirs', [{'path': '/tmp'}])
+        self.assertValid('ai_fix_trusted_dirs', [
+            '/tmp/legacy-project',
+            {'path': '/tmp/project', 'recursive': False},
+            {'path': '/tmp/tree', 'recursive': True},
+        ])
+        self.assertInvalid('ai_fix_trusted_dirs', [{'recursive': True}])
+        self.assertInvalid('ai_fix_trusted_dirs', [{'path': ''}])
+        self.assertInvalid('ai_fix_trusted_dirs', [
+            {'path': '/tmp/project', 'recursive': 'yes'}])
+        self.assertInvalid('ai_fix_trusted_dirs', [
+            {'path': '/tmp/project', 'unexpected': True}])
+        self.assertInvalid('ai_fix_trusted_dirs', [''])
+        self.assertInvalid('ai_fix_trusted_dirs', [42])
         self.assertInvalid('ai_fix_trusted_dirs', 'not-a-list')
+        for key in ('ai_fix_annotation_trusted_dirs',
+                    'ai_fix_git_trusted_dirs', 'git_trusted_repos'):
+            with self.subTest(key=key):
+                self.assertValid(key, [
+                    '/tmp/legacy', {'path': '/tmp/repo', 'recursive': True}])
+                self.assertInvalid(key, [{'path': '/tmp', 'recursive': 1}])
 
         valid_tools = [{
             'name': 'my-tool',

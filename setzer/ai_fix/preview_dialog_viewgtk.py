@@ -93,8 +93,9 @@ class PreviewDialogView(DialogView):
         dont_ask_group = Adw.PreferencesGroup()
         self.dont_ask_switch = Adw.SwitchRow(
             title=_('Don\'t Ask Again for This Project'),
-            subtitle=_('Skip this preview dialog for the current document\'s directory in the future. '
-                       'You can revoke this in Preferences → General → AI Settings → Trusted directories.'))
+            subtitle=_('Skip future previews for the selected project location. '
+                       'You can change its scope or revoke it in '
+                       'Preferences → General → AI Settings → Trusted Projects.'))
         dont_ask_group.add(self.dont_ask_switch)
         content_box.append(dont_ask_group)
 
@@ -119,6 +120,15 @@ class PreviewDialogView(DialogView):
         '''读取用户编辑后的 prompt 全文。'''
         start, end = self.prompt_buffer.get_start_iter(), self.prompt_buffer.get_end_iter()
         return self.prompt_buffer.get_text(start, end, True)
+
+    def set_trust_location(self, path):
+        '''Show exactly which location the “don't ask” option remembers.'''
+        if path:
+            self.dont_ask_switch.set_subtitle(
+                _('Future previews will be skipped for this location:\n%s\n'
+                  'You can include its subfolders, change its scope, or revoke '
+                  'it in Preferences → General → AI Settings → Trusted Projects.')
+                % path)
 
     def set_dont_ask_visible(self, visible):
         '''是否显示「不再提示」开关。

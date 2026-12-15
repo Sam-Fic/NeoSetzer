@@ -38,6 +38,7 @@
 import os
 
 from setzer.ai_fix.presets import (
+    annotation_preset_display_name,
     annotation_preset_instruction,
     annotation_preset_is_read_only,
 )
@@ -208,8 +209,9 @@ def _shared_instructions(annotations, presets):
         if text not in names:
             names[text] = []
             order.append(text)
-        if name and name not in names[text]:
-            names[text].append(name)
+        display_name = annotation_preset_display_name(presets, name) if name else ''
+        if display_name and display_name not in names[text]:
+            names[text].append(display_name)
 
     shared = []
     refs = {}

@@ -56,6 +56,7 @@ claude / codex / gemini / aider 2026-11 web 核实官方文档，本机未装）
 """
 
 import copy
+import uuid
 
 
 # 占位符：模板中支持替换的标记。
@@ -218,13 +219,19 @@ def merge_missing_builtins(tools):
 # instruction 的明确只读措辞推断，以兼容尚未保存该字段的旧配置。
 ANNOTATION_PRESETS = [
     {
+        'id': 'improve-writing',
+        'builtin_id': 'improve-writing',
         'name': 'Improve writing',
+        'legacy_names': ['Improve writing'],
         'instruction': 'Improve only the annotated text for clarity, wording and flow. '
                        'Preserve its meaning and all markup, commands and code unless '
                        'one of them itself causes the writing problem.',
     },
     {
+        'id': 'fix-latex-code',
+        'builtin_id': 'fix-latex-code',
         'name': 'Fix LaTeX code',
+        'legacy_names': ['Fix LaTeX code'],
         'instruction': 'Fix concrete errors in the annotated source, including syntax, '
                        'delimiters, invalid commands and package usage. Preserve the '
                        'intended output; leave unrelated text and project configuration '
@@ -232,13 +239,19 @@ ANNOTATION_PRESETS = [
                        'instead of installing or rebuilding automatically.',
     },
     {
+        'id': 'explain',
+        'builtin_id': 'explain',
         'name': 'Explain',
+        'legacy_names': ['Explain'],
         'instruction': 'Explain what the annotated passages do and flag only relevant '
                        'problems. Answer in the chat only.',
         'read_only': True,
     },
     {
+        'id': 'refactor',
+        'builtin_id': 'refactor',
         'name': 'Refactor',
+        'legacy_names': ['Refactor'],
         'instruction': 'Refactor only the annotated passages for clearer structure and '
                        'easier maintenance without changing rendered output, labels, '
                        'references or behavior.',
@@ -253,7 +266,9 @@ DIRECT_SEND_PRIMARY_PRESETS = (
     DEFAULT_DIRECT_SEND_PRESET, 'Explain', 'Translate', 'Check only')
 _DIRECT_SEND_EXTRA_PRESETS = {
     'Translate': {
+        'id': 'direct-translate',
         'name': 'Translate',
+        'legacy_names': ['Translate'],
         'instruction': 'Translate the annotated passages into {interface_language}. '
                        'Preserve LaTeX, Typst and BibTeX markup, commands, citations, '
                        'math and line breaks; translate only human-readable text. '
@@ -261,7 +276,9 @@ _DIRECT_SEND_EXTRA_PRESETS = {
         'read_only': True,
     },
     'Check only': {
+        'id': 'direct-check-only',
         'name': 'Check only',
+        'legacy_names': ['Check only'],
         'instruction': 'Check the annotated passages for factual, grammatical, '
                        'LaTeX/Typst and typographical problems. Report concrete issues '
                        'in the chat, ordered by severity and line number, and suggest '
@@ -271,22 +288,29 @@ _DIRECT_SEND_EXTRA_PRESETS = {
 }
 
 
-def direct_send_presets(saved, interface_language=None):
-    '''合并用户预设与直发必需任务，返回独立的新列表。
+def direct_send_presets(saved, interface_language=None,
+                        include_missing_primary=True):
+    '''合并用户预设与直发任务，返回独立的新列表。
 
-    同名项以用户设置为准（包括用户修改过的指令与 read_only），但四个主要
-    任务始终按固定顺序出现；其余预设保持保存时的顺序并去重。翻译指令中的
-    ``{interface_language}`` 用简单 replace 替换，不能用 str.format：指令
-    可能含 LaTeX 花括号。
+    同名项以用户设置为准（包括用户修改过的指令与 read_only）；其余预设
+    保持保存时的顺序并去重。``include_missing_primary`` 只用于兼容旧的
+    空调用：正式发送传 False，使用户删除的常规预设不会重新出现。
+    翻译指令中的 ``{interface_language}`` 用简单 replace 替换，不能用
+    str.format：指令可能含 LaTeX 花括号。
     '''
     saved_by_name = {}
     saved_order = []
+    seen_saved = set()
     for preset in saved or []:
         if not isinstance(preset, dict):
             continue
         name = preset.get('name')
-        if not isinstance(name, str) or not name or name in saved_by_name:
+        if not isinstance(name, str) or not name:
             continue
+        reference = preset.get('id') or name
+        if reference in seen_saved:
+            continue
+        seen_saved.add(reference)
         saved_by_name[name] = preset
         saved_order.append(name)
 
@@ -296,7 +320,8 @@ def direct_send_presets(saved, interface_language=None):
 
     def append_preset(preset):
         name = preset['name']
-        if name in used:
+        reference = preset.get('id') or name
+        if reference in used:
             return
         item = copy.deepcopy(preset)
         instruction = item.get('instruction')
@@ -304,10 +329,21 @@ def direct_send_presets(saved, interface_language=None):
             item['instruction'] = instruction.replace(
                 '{interface_language}', interface_language or 'English')
         result.append(item)
-        used.add(name)
+        used.add(reference)
 
     for name in DIRECT_SEND_PRIMARY_PRESETS:
-        preset = saved_by_name.get(name)
+        # Improve/Explain 可能已改名，优先按内置身份找用户版本；旧配置
+        # 没有 builtin_id 时再按稳定 ID、旧名称和当前名称依次兼容。
+        builtin = builtin_by_name.get(name)
+        preset = None
+        if builtin is not None:
+            preset = next((item for item in saved or []
+                           if isinstance(item, dict)
+                           and item.get('builtin_id') == builtin['builtin_id']), None)
+        if preset is None:
+            preset = _find_annotation_preset(saved, name)
+        if preset is None:
+            preset = saved_by_name.get(name)
         if preset is None:
             preset = _DIRECT_SEND_EXTRA_PRESETS.get(name)
         if preset is None:
@@ -372,27 +408,175 @@ def refresh_unchanged_annotation_presets(presets):
     return (refreshed if changed else presets), changed
 
 
-def _find_annotation_preset(presets, name):
-    if not name:
+def new_annotation_preset_id():
+    '''生成不会与可编辑显示名耦合的新引用。'''
+    return uuid.uuid4().hex
+
+
+def _builtin_annotation_preset(preset):
+    '''按 builtin_id 或旧版原始名称找内置定义。'''
+    if not isinstance(preset, dict):
         return None
-    return next((p for p in (presets or [])
-                 if isinstance(p, dict) and p.get('name') == name), None)
+    builtin_id = preset.get('builtin_id')
+    for default in ANNOTATION_PRESETS:
+        if builtin_id and default['builtin_id'] == builtin_id:
+            return default
+    name = preset.get('name')
+    if isinstance(name, str):
+        return next((default for default in ANNOTATION_PRESETS
+                     if default['name'] == name), None)
+    return None
 
 
-def annotation_preset_instruction(presets, name):
-    '''按 name 查指令文本；找不到（含 None/自定义）返回空串。'''
-    match = _find_annotation_preset(presets, name)
-    return match.get('instruction', '') if match else ''
+def normalize_annotation_presets(presets):
+    '''为旧配置补齐稳定 ID / 内置身份 / 旧名称别名。
+
+    仅复制并修改需要补字段的项。只有“原本没有 ID”的预设才把当前名称
+    登记为旧名称，避免用户新建的同名预设意外接管删除前的旧批注。
+    '''
+    if not isinstance(presets, list):
+        return presets
+    used_ids = set()
+    normalized = []
+    changed = False
+    for original in presets:
+        if not isinstance(original, dict):
+            normalized.append(original)
+            continue
+        preset = original
+        preset_id = preset.get('id')
+        had_id = isinstance(preset_id, str) and bool(preset_id.strip())
+        duplicate = had_id and preset_id in used_ids
+        builtin = _builtin_annotation_preset(preset)
+        needs_builtin_id = (builtin is not None
+                            and preset.get('builtin_id') != builtin['builtin_id'])
+        raw_aliases = preset.get('legacy_names')
+        aliases_valid = (isinstance(raw_aliases, list)
+                         and all(isinstance(item, str) for item in raw_aliases))
+        needs_aliases = 'legacy_names' not in preset or not aliases_valid
+        if not had_id or duplicate or needs_builtin_id or needs_aliases:
+            changed = True
+            preset = dict(original)
+            if not had_id or duplicate:
+                candidate = None
+                if had_id and builtin is not None and not duplicate:
+                    candidate = builtin['id']
+                if candidate and candidate not in used_ids:
+                    preset_id = candidate
+                else:
+                    preset_id = new_annotation_preset_id()
+                preset['id'] = preset_id
+                old_name = original.get('name')
+                aliases = list(raw_aliases) if aliases_valid else []
+                if isinstance(old_name, str) and old_name and old_name not in aliases:
+                    aliases.append(old_name)
+                preset['legacy_names'] = aliases
+            if needs_builtin_id:
+                preset['builtin_id'] = builtin['builtin_id']
+            if needs_aliases and had_id and not duplicate:
+                preset['legacy_names'] = (list(raw_aliases) if aliases_valid else [])
+        used_ids.add(preset_id)
+        normalized.append(preset)
+    return normalized if changed else presets
 
 
-def annotation_preset_is_read_only(presets, name):
+def missing_builtin_annotation_presets(presets):
+    '''返回当前列表中缺少的内置定义（深拷贝）。'''
+    existing = {p.get('builtin_id') for p in (presets or [])
+                if isinstance(p, dict) and p.get('builtin_id')}
+    return [copy.deepcopy(default) for default in ANNOTATION_PRESETS
+            if default['builtin_id'] not in existing]
+
+
+def restored_builtin_annotation_presets(presets):
+    '''补回缺失内置项；补回项使用新 ID，且不继承旧名称别名。'''
+    additions = missing_builtin_annotation_presets(presets)
+    for preset in additions:
+        preset['id'] = new_annotation_preset_id()
+        preset['legacy_names'] = []
+    return additions
+
+
+def reset_annotation_presets(presets):
+    '''恢复全部内置默认值，同时保留仍存在项的稳定 ID。'''
+    existing = {}
+    for preset in presets or []:
+        if isinstance(preset, dict) and preset.get('builtin_id'):
+            existing.setdefault(preset['builtin_id'], preset)
+    reset = []
+    for default in ANNOTATION_PRESETS:
+        preset = copy.deepcopy(default)
+        current = existing.get(default['builtin_id'])
+        if current is not None and isinstance(current.get('id'), str):
+            preset['id'] = current['id']
+            aliases = current.get('legacy_names')
+            if isinstance(aliases, list):
+                for alias in aliases:
+                    if isinstance(alias, str) and alias not in preset['legacy_names']:
+                        preset['legacy_names'].append(alias)
+        elif current is None:
+            # 删除后通过 AI 整体重置补回：不能接管已失效的旧引用。
+            preset['id'] = new_annotation_preset_id()
+            preset['legacy_names'] = []
+        reset.append(preset)
+    return reset
+
+
+def _find_annotation_preset(presets, reference):
+    if not isinstance(reference, str) or not reference:
+        return None
+    valid = [p for p in (presets or []) if isinstance(p, dict)]
+    match = next((p for p in valid if p.get('id') == reference), None)
+    if match is not None:
+        return match
+    match = next((p for p in valid
+                  if isinstance(p.get('legacy_names'), list)
+                  and reference in p['legacy_names']), None)
+    if match is not None:
+        return match
+    # 兼容尚未规范化的旧对象。已带 id 的新预设不按当前显示名回退，
+    # 以免删除后新建的同名项误匹配残留的名称引用。
+    return next((p for p in valid
+                 if not isinstance(p.get('id'), str)
+                 and p.get('name') == reference), None)
+
+
+def canonical_annotation_preset_reference(presets, reference):
+    '''把旧名称/ID 解析为当前稳定引用；无有效预设时返回 None。'''
+    match = _find_annotation_preset(presets, reference)
+    if match is None:
+        return None
+    preset_id = match.get('id')
+    if isinstance(preset_id, str) and preset_id:
+        return preset_id
+    name = match.get('name')
+    return name if isinstance(name, str) and name else None
+
+
+def annotation_preset_display_name(presets, reference):
+    '''返回引用当前对应的显示名；失效引用返回空串。'''
+    match = _find_annotation_preset(presets, reference)
+    if match is None:
+        return ''
+    name = match.get('name')
+    return name if isinstance(name, str) else ''
+
+
+def annotation_preset_instruction(presets, reference):
+    '''按稳定引用/旧名称查指令文本；找不到（含 None/自定义）返回空串。'''
+    match = _find_annotation_preset(presets, reference)
+    instruction = match.get('instruction', '') if match else ''
+    return instruction if isinstance(instruction, str) else ''
+
+
+def annotation_preset_is_read_only(presets, reference):
     '''该预设是否要求只解释、不写文件。
 
     新预设用显式 ``read_only: True`` 声明。旧版 settings.json 没有这个
     字段，因此同时识别 instruction 中明确的只聊天措辞。``read_only: False``
     只表示没有额外声明，不能抵消 instruction 自身的禁止修改要求。
     '''
-    match = _find_annotation_preset(presets, name)
+    match = _find_annotation_preset(presets, reference)
     if match is None:
         return False
     if match.get('read_only') is True:

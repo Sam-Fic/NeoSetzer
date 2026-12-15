@@ -36,14 +36,19 @@ flatpak-spawn --host 包裹。
 """
 
 import base64
+import copy
 import os
 import shlex
 import shutil
 import subprocess
 import sys
+import time
 
 from setzer.ai_fix.commit_message import strip_ansi
-from setzer.ai_fix.presets import PLACEHOLDER_PROMPT, PLACEHOLDER_FILE, PLACEHOLDER_CWD, default_tools
+from setzer.ai_fix.presets import (
+    PLACEHOLDER_PROMPT, PLACEHOLDER_FILE, PLACEHOLDER_CWD,
+    builtin_names, default_tools,
+)
 from setzer.helpers import install_guide, sandbox
 
 
@@ -148,6 +153,121 @@ def _which_on_host(name, timeout=3):
     return sandbox.which_on_host(name, timeout)
 
 
+def _split_windows_command_line(text):
+    '''按 CommandLineToArgvW 的引号/反斜杠规则拆分 Windows 命令行。
+
+    这里不调用 shell，也不做环境变量展开。单独实现解析规则是为了让偏好
+    设置在所有平台都能校验配置，并在 Linux 测试中覆盖 Windows 路径。
+    '''
+    arguments = []
+    index = 0
+    length = len(text)
+    while index < length:
+        while index < length and text[index] in ' \t':
+            index += 1
+        if index >= length:
+            break
+        argument = []
+        quoted = False
+        while index < length:
+            char = text[index]
+            if char == '\\':
+                start = index
+                while index < length and text[index] == '\\':
+                    index += 1
+                slash_count = index - start
+                if index < length and text[index] == '"':
+                    argument.append('\\' * (slash_count // 2))
+                    if slash_count % 2:
+                        argument.append('"')
+                        index += 1
+                    else:
+                        quoted = not quoted
+                        index += 1
+                else:
+                    argument.append('\\' * slash_count)
+                continue
+            if char == '"':
+                quoted = not quoted
+                index += 1
+                continue
+            if char in ' \t' and not quoted:
+                break
+            argument.append(char)
+            index += 1
+        if quoted:
+            raise ValueError('unclosed quote')
+        arguments.append(''.join(argument))
+    return arguments
+
+
+def split_command_template(text, platform=None):
+    '''把命令模板文本拆成 argv；空文本表示未填写。'''
+    if not isinstance(text, str):
+        raise ValueError('command template must be text')
+    if not text.strip():
+        return []
+    platform = sys.platform if platform is None else platform
+    if platform == 'win32':
+        return _split_windows_command_line(text)
+    return shlex.split(text, posix=True)
+
+
+def join_command_template(arguments, platform=None):
+    '''把 argv 无损格式化为可再次编辑的命令模板文本。'''
+    if not isinstance(arguments, (list, tuple)):
+        raise ValueError('command template must be a list')
+    platform = sys.platform if platform is None else platform
+    if platform == 'win32':
+        return subprocess.list2cmdline(list(arguments))
+    return shlex.join([str(argument) for argument in arguments])
+
+
+def validate_command_template(arguments):
+    '''拒绝无法安全显示在单行 EntryRow 或传给 Popen 的参数。'''
+    if not isinstance(arguments, list):
+        raise ValueError('command template must be a list')
+    for argument in arguments:
+        if not isinstance(argument, str):
+            raise ValueError('command arguments must be strings')
+        if '\x00' in argument or '\n' in argument or '\r' in argument:
+            raise ValueError('command arguments contain an invalid character')
+    if arguments and not arguments[0]:
+        raise ValueError('the command name cannot be empty')
+    return arguments
+
+
+def edited_tool_config(original, name, executable, headed_template,
+                        message_template):
+    '''合并对话框结果，保留工具身份与未知的兼容字段。
+
+    内置工具的名称由界面锁定；这里仍按原名称恢复 builtin，防止旧配置缺少
+    该字段时保存后变成可删除的自定义工具。executable 改变时同步两个模板
+    的旧首项；用户显式填写的其他启动命令不覆盖。
+    '''
+    original_tool = original if isinstance(original, dict) else {}
+    tool = copy.deepcopy(original_tool)
+    old_executable = tool.get('executable')
+    is_builtin = bool(
+        original_tool and (original_tool.get('builtin')
+                           or original_tool.get('name') in builtin_names()))
+    if is_builtin and original_tool.get('name'):
+        name = original_tool['name']
+    tool.update({
+        'name': name,
+        'executable': executable,
+        'headed_template': list(headed_template or [executable]),
+        'message_template': list(message_template or []),
+    })
+    for field in ('headed_template', 'message_template'):
+        template = tool[field]
+        if (old_executable and template
+                and template[0] == old_executable):
+            template[0] = executable
+    tool['builtin'] = is_builtin
+    return tool
+
+
 def detect_terminal(user_terminal_cmd=None):
     '''检测可用终端，返回 (terminal_executable, spec_dict) 或 None。
 
@@ -165,7 +285,12 @@ def detect_terminal(user_terminal_cmd=None):
         # 用 shlex split 处理带参数的自定义终端命令：
         #   'gnome-terminal --maximize' → ['gnome-terminal', '--maximize']
         # 第一个 token 是终端名，其余作为额外参数注入 spec.extra_args。
-        parts = shlex.split(user_terminal_cmd)
+        try:
+            parts = shlex.split(user_terminal_cmd)
+        except ValueError:
+            # 未闭合引号等无效自定义命令不应让启动终端的回调崩溃；与
+            # “指定的可执行文件不存在”一样回退到自动检测链。
+            parts = []
         if parts:
             name = parts[0]
             extra_args = parts[1:]
@@ -472,16 +597,23 @@ def _stderr_tail(text, limit=500):
     return text
 
 
-def run_once(tool_config, prompt, cwd, timeout=120):
+def run_once(tool_config, prompt, cwd, timeout=120, cancel_event=None):
     '''一次性执行只读 Agent 命令，返回 (ok, stdout, error)。
 
     用工具配置里的 message_template（必须含 {prompt}）跑非交互模式，捕获
     stdout 作为提交信息。与 run_headed 不同：这里需要读输出，所以不把
-    stdio 丢进 DEVNULL；进程仍在独立会话里，超时可整树终止。
+    stdio 丢进 DEVNULL；进程仍在独立会话里，超时或取消可整树终止。
+
+    cancel_event 由调用方的后台任务持有；取消检查与进程终止都发生在本
+    函数所在的工作线程，不能放到 GTK 主线程。timeout 是从进程启动后开始
+    计算的总时限，短间隔轮询取消不会延长它。
 
     模板由内置预设/用户配置决定，本函数不猜测 CLI 的权限参数；安全边界
     由模板本身（如 pi --no-tools、codex exec --sandbox read-only）保证。
     '''
+    if cancel_event is not None and cancel_event.is_set():
+        return (False, '', '')
+
     template = tool_config.get('message_template') or []
     if not any(isinstance(arg, str) and PLACEHOLDER_PROMPT in arg
                for arg in template):
@@ -517,14 +649,37 @@ def run_once(tool_config, prompt, cwd, timeout=120):
     except OSError as error:
         return (False, '', _('Failed to start {}: {}').format(executable, error))
 
-    try:
-        stdout, stderr = process.communicate(timeout=timeout)
-    except subprocess.TimeoutExpired:
+    deadline = time.monotonic() + timeout
+    stdout, stderr = '', ''
+    cancelled = False
+    timed_out = False
+    while True:
+        if cancel_event is not None and cancel_event.is_set():
+            cancelled = True
+            break
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            timed_out = True
+            break
+        try:
+            # TimeoutExpired 后重试 communicate 不会丢失已读取的输出。
+            stdout, stderr = process.communicate(
+                timeout=min(0.2, remaining))
+        except subprocess.TimeoutExpired:
+            continue
+        if cancel_event is not None and cancel_event.is_set():
+            # 进程已自行结束，但本次结果已被用户取消，不能再采用其输出。
+            return (False, stdout or '', '')
+        break
+
+    if cancelled or timed_out:
         terminate_process_tree(process)
         try:
             stdout, stderr = process.communicate(timeout=5)
         except subprocess.TimeoutExpired:
             stdout, stderr = '', ''
+        if cancelled:
+            return (False, stdout or '', '')
         return (False, stdout or '',
                 _('The agent tool did not finish in time.'))
 

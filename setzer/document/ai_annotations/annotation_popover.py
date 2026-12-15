@@ -40,6 +40,8 @@ class AnnotationPopover(Gtk.Popover):
         self._allow_external_press_cb = None
         self._reparenting = False
         self._root_gesture = None
+        self._preset_display_names = {}
+        self._preset_reference_aliases = {}
 
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         box.set_margin_top(12)
@@ -48,10 +50,10 @@ class AnnotationPopover(Gtk.Popover):
         box.set_margin_end(12)
         box.set_size_request(320, -1)
 
-        title = Gtk.Label(label=_('AI Annotation'))
-        title.add_css_class('heading')
-        title.set_xalign(0.0)
-        box.append(title)
+        self.title_label = Gtk.Label(label=_('AI Annotation'))
+        self.title_label.add_css_class('heading')
+        self.title_label.set_xalign(0.0)
+        box.append(self.title_label)
 
         self.text_view = Gtk.TextView()
         self.text_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
@@ -113,17 +115,37 @@ class AnnotationPopover(Gtk.Popover):
         # _on_save_clicked 取出并清空 dismiss 回调，避免重复清理。
         self.connect('closed', self._on_closed)
 
-    def set_presets(self, presets):
-        '''presets: [{'name', 'instruction'}, ...]；首项恒为「自定义」。'''
+    def set_presets(self, presets, include_custom=True):
+        '''presets: [{'name', 'instruction'}, ...]。
+
+        普通批注首项为「自定义」；直发必须携带明确任务，因此不提供该项。
+        action target 始终是内部名称，显示名只用于菜单与按钮标签。
+        '''
         menu = Gio.Menu()
-        item = Gio.MenuItem.new(_('Custom (No Preset)'), 'preset.select')
-        item.set_action_and_target_value('preset.select', GLib.Variant('s', ''))
-        menu.append_item(item)
+        self._preset_display_names = {}
+        self._preset_reference_aliases = {}
+        self._preset_fallback_reference = ''
+        self._preset_include_custom = include_custom
+        if include_custom:
+            item = Gio.MenuItem.new(_('Custom (No Preset)'), 'preset.select')
+            item.set_action_and_target_value('preset.select', GLib.Variant('s', ''))
+            menu.append_item(item)
         for preset in (presets or []):
             name = preset.get('name', '')
-            item = Gio.MenuItem.new(name, 'preset.select')
-            item.set_action_and_target_value('preset.select', GLib.Variant('s', name))
+            reference = preset.get('id') or name
+            label = self._preset_display_name(name)
+            self._preset_display_names[reference] = label
+            if name != reference:
+                self._preset_reference_aliases[name] = reference
+            for alias in preset.get('legacy_names') or []:
+                if isinstance(alias, str) and alias != reference:
+                    self._preset_reference_aliases[alias] = reference
+            item = Gio.MenuItem.new(label, 'preset.select')
+            item.set_action_and_target_value(
+                'preset.select', GLib.Variant('s', reference))
             menu.append_item(item)
+            if not self._preset_fallback_reference:
+                self._preset_fallback_reference = reference
         self.preset_button.set_menu_model(menu)
         popover = self.preset_button.get_popover()
         if popover is not None:
@@ -145,6 +167,13 @@ class AnnotationPopover(Gtk.Popover):
             # 否则同一 generation 的新区域会被旧清理立刻删掉。
             old_dismiss()
         self.text_view.get_buffer().set_text(comment or '')
+        aliases = getattr(self, '_preset_reference_aliases', {})
+        preset = aliases.get(preset, preset)
+        valid_references = set(getattr(self, '_preset_display_names', {}))
+        if preset and preset not in valid_references:
+            preset = None
+        if not preset and not getattr(self, '_preset_include_custom', True):
+            preset = self._preset_fallback_reference
         self._preset_action.change_state(GLib.Variant('s', preset or ''))
         self._reparenting = True
         try:
@@ -237,10 +266,27 @@ class AnnotationPopover(Gtk.Popover):
         gesture.set_state(Gtk.EventSequenceState.CLAIMED)
         self.popdown()
 
+    @staticmethod
+    def _preset_display_name(name):
+        # 内置名称同时是持久化键；这里只翻译显示层，不改变写入 prompt 的键。
+        builtin_names = {
+            'Improve writing': _('Improve writing'),
+            'Fix LaTeX code': _('Fix LaTeX code'),
+            'Explain': _('Explain'),
+            'Refactor': _('Refactor'),
+            'Translate': _('Translate'),
+            'Check only': _('Check only'),
+        }
+        return builtin_names.get(name, name)
+
     def _on_preset_change_state(self, action, value):
         action.set_state(value)
-        name = value.get_string()
-        self.preset_label.set_text(name or _('Custom (No Preset)'))
+        reference = value.get_string()
+        label = self._preset_display_names.get(reference)
+        if not label:
+            name = self._preset_reference_aliases.get(reference, reference)
+            label = self._preset_display_name(name) if name else _('Custom (No Preset)')
+        self.preset_label.set_text(label)
 
     def _on_save_clicked(self, button):
         cb = self._on_save_cb
@@ -265,3 +311,19 @@ class AnnotationPopover(Gtk.Popover):
         self._allow_external_press_cb = None
         if cb is not None:
             cb()
+
+
+class DirectSendPopover(AnnotationPopover):
+    '''选区直发任务层：复用批注输入，但不提供「无预设」和保存批注语义。'''
+
+    def __init__(self):
+        AnnotationPopover.__init__(self)
+        self.title_label.set_text(_('Send Selection to Agent'))
+        send_label = _('Send to Agent')
+        self.save_button.set_icon_name('mail-send-symbolic')
+        self.save_button.set_tooltip_text(send_label)
+        self.save_button.update_property(
+            [Gtk.AccessibleProperty.LABEL], [send_label])
+
+    def set_presets(self, presets, include_custom=False):
+        super().set_presets(presets, include_custom=False)

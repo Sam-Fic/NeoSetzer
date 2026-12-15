@@ -21,10 +21,10 @@
 不再有第二个「是否启动」弹窗。设计依据：预览框本来就是给用户最后审阅
 prompt 的机会，发送动作本身就是同意执行。
 
-信任目录由调用方（build_log_controller）判断：
-  * 若 cwd ∈ ai_fix_trusted_dirs → 完全跳过本弹窗，直接执行
+信任位置由调用方判断：
+  * cwd / trust_root 命中对应操作的信任列表 → 完全跳过本弹窗，直接执行
   * 否则 present 本弹窗
-本模块不直接读 settings，由调用方注入 trusted 状态。
+本模块不直接读 settings；trust_root 只用于说明将记住的项目位置。
 
 调用方式：
     dialog = PreviewDialog(main_window)
@@ -59,7 +59,8 @@ class PreviewDialog(object):
         self.view.cancel_button.connect('clicked', self._on_cancel_clicked)
         self.view.connect('closed', self._on_closed)
 
-    def present_for(self, parent, prompt, tool_name, cwd, on_send_cb):
+    def present_for(self, parent, prompt, tool_name, cwd, on_send_cb,
+                    trust_root=None):
         '''打开弹窗，注入 prompt 与元信息；用户点发送时回调 on_send_cb。
 
         Args:
@@ -68,13 +69,15 @@ class PreviewDialog(object):
             tool_name: str，如 'opencode'。
             cwd: str，工作目录（用于副标题展示）。
             on_send_cb: callable (edited_prompt:str, dont_ask:bool) -> None。
-                        dont_ask 为 True 时调用方应把 cwd 加入信任列表。
+                        dont_ask 为 True 时调用方应记录 trust_root（缺省 cwd）。
+            trust_root: 可选，信任授权对应的具体项目目录；不改变执行 cwd。
         '''
         self._current_callback = on_send_cb
 
         title = _('Send to {tool}').format(tool=tool_name)
         subtitle = cwd if cwd else _('(unsaved document)')
         self.view.set_header(title, subtitle)
+        self.view.set_trust_location(trust_root or cwd)
         self.view.set_prompt(prompt)
         # 默认开关状态：默认关（让用户每次决定是否信任）
         self.view.dont_ask_switch.set_active(False)

@@ -27,6 +27,7 @@ from setzer.workspace.build_log.build_log_presenter import classify_warning_type
 # _initiate_ai_fix 与 _execute 都要用，函数局部导入互不可见。
 from setzer.ai_fix import agent_runner
 from setzer.ai_fix.availability import is_ai_agent_enabled
+from setzer.helpers import path as path_helpers
 
 
 class BuildLogPanelController(object):
@@ -483,13 +484,16 @@ class BuildLogPanelController(object):
                 document, items, cwd=cwd, language=language,
                 interpreter=interpreter, open_documents=open_documents)
 
-        # 5. 信任跳过：cwd 已在 ai_fix_trusted_dirs → 直接执行
-        # 用 realpath 规范化两边：文档目录可能是符号链接（如 /tmp → /private/tmp），
-        # 不规范化会导致「明明加过信任还弹窗」的诡异现象。
+        # 5. 信任跳过：精确 / 子树条目可覆盖执行目录或其所属项目根。
+        # 执行 cwd 始终保持构建根目录；trust_root 只决定授权记录的位置。
+        trust_root = cwd
+        resolver = getattr(workspace, 'get_trust_project_dir', None)
+        if callable(resolver):
+            resolved_root = resolver(document, build_document=document)
+            if isinstance(resolved_root, str) and resolved_root:
+                trust_root = resolved_root
         trusted_dirs = settings.get_value('preferences', 'ai_fix_trusted_dirs') or []
-        cwd_real = os.path.realpath(cwd)
-        trusted_real = {os.path.realpath(d) for d in trusted_dirs}
-        if cwd_real in trusted_real:
+        if path_helpers.is_location_trusted(trusted_dirs, cwd, trust_root):
             self._execute(prompt, tool_config, cwd, document, save_documents)
             return
 
@@ -501,9 +505,10 @@ class BuildLogPanelController(object):
             prompt=prompt,
             tool_name=tool_config.get('name', 'agent'),
             cwd=cwd,
+            trust_root=trust_root,
             on_send_cb=lambda edited_prompt, dont_ask: self._on_send_confirmed(
                 edited_prompt, dont_ask, tool_config, cwd, document,
-                save_documents),
+                save_documents, trust_root=trust_root),
         )
 
     def _open_documents(self, workspace, document):
@@ -550,24 +555,22 @@ class BuildLogPanelController(object):
         return targets
 
     def _on_send_confirmed(self, prompt, dont_ask, tool_config, cwd, document,
-                           save_documents=None):
+                           save_documents=None, trust_root=None):
         '''预览弹窗「发送」回调：可选加信任 + 执行。
 
-        存信任列表时用 realpath 规范化：与 _initiate_ai_fix 的比较逻辑一致，
-        避免符号链接路径导致「加了信任但不生效」。
+        授权记录到项目根而非当前子目录；路径规范化与匹配规则统一由
+        helpers.path 处理，避免符号链接导致「加了信任但不生效」。
         '''
         if dont_ask:
-            trusted = self.build_log.settings.get_value('preferences', 'ai_fix_trusted_dirs') or []
-            cwd_real = os.path.realpath(cwd)
-            trusted_real = {os.path.realpath(d) for d in trusted}
-            if cwd_real not in trusted_real:
-                trusted = list(trusted) + [cwd_real]
-                self.build_log.settings.set_value('preferences', 'ai_fix_trusted_dirs', trusted)
-                # 落盘：set_value 只改内存 dict，pickle() 写回 settings.json。
-                # 与 page_appearance.py:116 的范式一致——每次 set_value 后 pickle。
-                # 不调则重启后信任目录丢失（用户会以为「加了不生效」）。
-                self.build_log.settings.pickle()
-                self._toast(_('Added to trusted directories'))
+            settings = self.build_log.settings
+            trusted = settings.get_value('preferences', 'ai_fix_trusted_dirs') or []
+            trust_path = trust_root or cwd
+            updated = path_helpers.add_trusted_location(trusted, trust_path)
+            if updated != list(trusted):
+                settings.set_value('preferences', 'ai_fix_trusted_dirs', updated)
+                # 立即落盘：这里的设置变更发生在发送操作中，不能等偏好页关闭。
+                settings.pickle()
+                self._toast(_('Added to trusted projects'))
         self._execute(prompt, tool_config, cwd, document, save_documents)
 
     def _execute(self, prompt, tool_config, cwd, document, save_documents=None):

@@ -26,6 +26,8 @@ from setzer.app.service_locator import ServiceLocator
 from setzer.ai_fix import agent_runner
 from setzer.ai_fix.presets import default_tools, builtin_names
 from setzer.helpers import a11y, install_guide, sandbox
+from setzer.helpers import path as path_helpers
+from setzer.helpers.text_input_card import create_text_input_card
 from setzer.helpers import system_language
 from setzer.helpers.ellipsize import ellipsize_row_subtitle, ellipsize_row_title
 from setzer.helpers.split_widths import (
@@ -116,23 +118,32 @@ class PageGeneral(object):
         # AI 代理设置列表缓存（自 page_build_system 迁入）
         self._tool_names = []
         self._tool_rows = []
+        self._annotation_preset_rows = []
         self._trusted_rows = []
+        self._rebuilding_trusted = False
         self.tools_list_group = AgentToolsListGroup()
         self.tools_list_page = AgentToolsListPage(self.tools_list_group)
+        self.annotation_presets_group = AnnotationPresetsListGroup()
+        self.annotation_presets_page = AnnotationPresetsListPage(
+            self.annotation_presets_group)
         self.trusted_dirs_group = TrustedDirsListGroup(
             _('Compile Error Fixes'),
-            _('Directories where AI Fix skips the prompt before running.'))
+            _('Project locations where AI Fix skips the prompt before running.'),
+            'ai_fix_trusted_dirs')
         self.annotation_trusted_group = TrustedDirsListGroup(
             _('AI Annotations'),
-            _('Directories where sending selected annotations skips the prompt.'))
+            _('Project locations where sending selected annotations skips the prompt.'),
+            'ai_fix_annotation_trusted_dirs')
         self.git_ai_trusted_group = TrustedDirsListGroup(
             _('AI Commit Messages'),
-            _('Repositories where AI-generated commit prompts skip the preview. '
-              'This is separate from permission to run Git write operations.'))
+            _('Repository locations where AI-generated commit prompts skip the preview. '
+              'This is separate from permission to run Git write operations.'),
+            'ai_fix_git_trusted_dirs')
         self.git_repos_group = TrustedDirsListGroup(
             _('Git Write Operations'),
-            _('Repositories trusted for pull, commit and push. Git hooks in '
-              'these repositories may execute commands.'))
+            _('Repository locations trusted for pull, commit and push. Git hooks in '
+              'these repositories may execute commands.'),
+            'git_trusted_repos')
         self._trusted_groups = {
             'ai_fix_trusted_dirs': self.trusted_dirs_group,
             'ai_fix_annotation_trusted_dirs': self.annotation_trusted_group,
@@ -243,10 +254,20 @@ class PageGeneral(object):
         self.view.option_terminal_cmd.connect('changed', self.on_terminal_cmd_changed)
 
         self.view.agent_tools_row.connect('activated', self.on_manage_tools_clicked)
+        self.view.annotation_presets_row.connect(
+            'activated', self.on_manage_annotation_presets_clicked)
         self.view.trusted_dirs_row.connect('activated', self.on_manage_trusted_dirs_clicked)
         self.tools_list_group.add_button.connect('clicked', self.on_add_tool_clicked)
+        self.annotation_presets_group.add_button.connect(
+            'clicked', self.on_add_annotation_preset_clicked)
+        self.annotation_presets_group.restore_button.connect(
+            'clicked', self.on_restore_annotation_presets_clicked)
         self._rebuild_tools_list()
+        self._rebuild_annotation_presets_list()
 
+        for setting_key, group in self._trusted_groups.items():
+            group.add_button.connect(
+                'clicked', self.on_add_trusted_clicked, setting_key)
         self._rebuild_trusted_dirs_list()
 
         self.view.ai_reset_button.connect('clicked', self.on_ai_reset_clicked)
@@ -257,9 +278,10 @@ class PageGeneral(object):
 
         目前绕过本对话框写设置、且本页有对应控件的入口有四处：
         主题选择器（app_theme_mode）、预览工具栏（recolor_pdf）、
-        AI 批注的“不再询问”（ai_fix_trusted_dirs）、欢迎页标题行的
-        最近文档显隐按钮（show_recent_documents）。其余偏好只能在本对话框
-        内修改，无需刷新。整表改写（导入/全部重置）走 invalidate() 重建。
+        AI 修复 / 批注 / Git AI 提交的“不再询问”与 Git 仓库信任列表、
+        欢迎页标题行的最近文档显隐按钮（show_recent_documents）。其余偏好
+        只能在本对话框内修改，无需刷新。整表改写（导入/全部重置）走
+        invalidate() 重建。
         '''
         self._refreshing = True
         try:
@@ -272,6 +294,7 @@ class PageGeneral(object):
                 bool(self.settings.get_value('preferences', 'show_recent_documents')))
             # 工具可能在两次打开之间被安装/删除，副标题里的 installed 状态需要重算。
             self._rebuild_tools_list()
+            self._rebuild_annotation_presets_list()
             self._rebuild_trusted_dirs_list()
         finally:
             self._refreshing = False
@@ -680,7 +703,7 @@ class PageGeneral(object):
 
         row = Adw.ActionRow()
         title = name + ('  ' + _('(active)') if is_active else '')
-        row.set_title(title)
+        row.set_title(escape_markup(title))
         subtitle_parts = [executable] if executable else []
         if is_builtin:
             subtitle_parts.append(_('built-in'))
@@ -691,23 +714,23 @@ class PageGeneral(object):
             subtitle_parts.append(_('installed'))
         else:
             subtitle_parts.append(_('not installed'))
-        row.set_subtitle(' · '.join(subtitle_parts))
+        row.set_subtitle(escape_markup(' · '.join(subtitle_parts)))
         # 可执行文件路径可能很长：中间省略保留命令名与末尾参数。
         ellipsize_row_subtitle(row)
         row.set_tooltip_text(' · '.join(subtitle_parts) or None)
 
-        # 自定义工具可原地编辑；内置预设仍保持只读。
-        if not is_builtin:
-            edit_label = _('Edit Custom Tool')
-            edit_btn = Gtk.Button(icon_name='document-edit-symbolic')
-            edit_btn.set_has_frame(False)
-            edit_btn.set_valign(Gtk.Align.CENTER)
-            edit_btn.add_css_class('flat')
-            edit_btn.set_tooltip_text(edit_label)
-            a11y.label_widget(edit_btn, edit_label)
-            edit_btn.connect('clicked', self.on_edit_tool_clicked, name)
-            row.add_suffix(edit_btn)
+        # 内置名称不可改，但可执行文件和命令模板与自定义工具一样可编辑。
+        edit_label = _('Edit Tool')
+        edit_btn = Gtk.Button(icon_name='document-edit-symbolic')
+        edit_btn.set_has_frame(False)
+        edit_btn.set_valign(Gtk.Align.CENTER)
+        edit_btn.add_css_class('flat')
+        edit_btn.set_tooltip_text(edit_label)
+        a11y.label_widget(edit_btn, edit_label)
+        edit_btn.connect('clicked', self.on_edit_tool_clicked, name)
+        row.add_suffix(edit_btn)
 
+        if not is_builtin:
             del_btn = Gtk.Button(icon_name='window-close-symbolic')
             del_btn.set_has_frame(False)
             del_btn.set_valign(Gtk.Align.CENTER)
@@ -719,48 +742,265 @@ class PageGeneral(object):
             row.add_suffix(del_btn)
         return row
 
+    def _get_annotation_presets(self):
+        presets = self.settings.get_value(
+            'preferences', 'ai_annotation_presets')
+        return presets if isinstance(presets, list) else []
+
+    def _save_annotation_presets(self, presets):
+        self.settings.set_value('preferences', 'ai_annotation_presets', presets)
+
+    def _rebuild_annotation_presets_list(self):
+        group = self.annotation_presets_group
+        for row in self._annotation_preset_rows:
+            group.remove(row)
+        self._annotation_preset_rows = []
+        presets = self._get_annotation_presets()
+        for preset in presets:
+            if not isinstance(preset, dict):
+                continue
+            reference = preset.get('id') or preset.get('name')
+            row = Adw.ActionRow()
+            row.set_title(preset.get('name') or _('Untitled Preset'))
+            instruction = (preset.get('instruction') or '').strip()
+            if instruction:
+                row.set_subtitle(instruction)
+                row.set_tooltip_text(instruction)
+                ellipsize_row_subtitle(row)
+            if preset.get('read_only') is True:
+                read_only_label = Gtk.Label(label=_('Chat only'))
+                read_only_label.add_css_class('caption')
+                read_only_label.add_css_class('dimmed')
+                read_only_label.set_valign(Gtk.Align.CENTER)
+                row.add_suffix(read_only_label)
+
+            edit_label = _('Edit Annotation Preset')
+            edit_btn = Gtk.Button(icon_name='document-edit-symbolic')
+            edit_btn.set_has_frame(False)
+            edit_btn.set_valign(Gtk.Align.CENTER)
+            edit_btn.add_css_class('flat')
+            edit_btn.set_tooltip_text(edit_label)
+            a11y.label_widget(edit_btn, edit_label)
+            edit_btn.connect(
+                'clicked', self.on_edit_annotation_preset_clicked, reference)
+            row.add_suffix(edit_btn)
+
+            delete_label = _('Delete Annotation Preset')
+            delete_btn = Gtk.Button(icon_name='user-trash-symbolic')
+            delete_btn.set_has_frame(False)
+            delete_btn.set_valign(Gtk.Align.CENTER)
+            delete_btn.add_css_class('flat')
+            delete_btn.set_tooltip_text(delete_label)
+            a11y.label_widget(delete_btn, delete_label)
+            delete_btn.connect(
+                'clicked', self.on_delete_annotation_preset_clicked, reference)
+            row.add_suffix(delete_btn)
+            group.add(row)
+            self._annotation_preset_rows.append(row)
+
+        if not presets:
+            empty = Adw.ActionRow()
+            empty.set_title(_('No instruction presets'))
+            empty.set_sensitive(False)
+            group.add(empty)
+            self._annotation_preset_rows.append(empty)
+
+        from setzer.ai_fix.presets import missing_builtin_annotation_presets
+        missing = missing_builtin_annotation_presets(presets)
+        self.annotation_presets_group.restore_button.set_sensitive(bool(missing))
+        self.annotation_presets_group.restore_button.set_tooltip_text(
+            _('Restore Missing Built-in Presets') if missing
+            else _('All built-in presets are available'))
+        self.view.set_annotation_presets_summary(len(presets))
+
+    def on_manage_annotation_presets_clicked(self, row):
+        self.preferences.view.push_subpage(self.annotation_presets_page)
+
+    def on_add_annotation_preset_clicked(self, button):
+        dialog = AnnotationPresetDialog(self.main_window)
+        dialog.present_for(on_save=self.on_annotation_preset_added)
+
+    def on_edit_annotation_preset_clicked(self, button, reference):
+        presets = self._get_annotation_presets()
+        preset = next((item for item in presets
+                       if isinstance(item, dict)
+                       and (item.get('id') == reference
+                            or item.get('name') == reference)), None)
+        if preset is None:
+            return
+        dialog = AnnotationPresetDialog(self.main_window, preset=preset)
+        dialog.present_for(
+            on_save=lambda updated: self.on_annotation_preset_updated(
+                reference, updated))
+
+    def _annotation_preset_name_exists(self, name, ignore_reference=None):
+        return any(
+            isinstance(preset, dict)
+            and preset.get('name', '').casefold() == name.casefold()
+            and (preset.get('id') or preset.get('name')) != ignore_reference
+            for preset in self._get_annotation_presets())
+
+    def on_annotation_preset_added(self, preset):
+        if not preset:
+            return False
+        if self._annotation_preset_name_exists(preset['name']):
+            return False
+        from setzer.ai_fix.presets import new_annotation_preset_id
+        preset['id'] = new_annotation_preset_id()
+        preset['legacy_names'] = []
+        presets = self._get_annotation_presets()
+        presets.append(preset)
+        self._save_annotation_presets(presets)
+        self._rebuild_annotation_presets_list()
+        return True
+
+    def on_annotation_preset_updated(self, reference, updated):
+        if not updated:
+            return False
+        if self._annotation_preset_name_exists(updated['name'], reference):
+            return False
+        presets = self._get_annotation_presets()
+        for index, preset in enumerate(presets):
+            if not isinstance(preset, dict):
+                continue
+            if (preset.get('id') or preset.get('name')) != reference:
+                continue
+            previous_name = preset.get('name')
+            aliases = preset.get('legacy_names')
+            if not isinstance(aliases, list):
+                aliases = []
+            if (isinstance(previous_name, str) and previous_name
+                    and previous_name != updated['name']
+                    and previous_name not in aliases):
+                aliases.append(previous_name)
+            merged = dict(preset)
+            merged.update(updated)
+            merged['id'] = preset.get('id') or reference
+            merged['legacy_names'] = aliases
+            presets[index] = merged
+            self._save_annotation_presets(presets)
+            self._rebuild_annotation_presets_list()
+            return True
+        return False
+
+    def on_delete_annotation_preset_clicked(self, button, reference):
+        presets = self._get_annotation_presets()
+        preset = next((item for item in presets
+                       if isinstance(item, dict)
+                       and (item.get('id') == reference
+                            or item.get('name') == reference)), None)
+        if preset is None:
+            return
+        name = preset.get('name') or _('this preset')
+        dialog = Adw.AlertDialog(
+            heading=_('Delete Annotation Preset?'),
+            body=_('“{name}” will be removed. Annotations using it will have no '
+                   'preset, but their comments and selected text will be kept.'
+                   ).format(name=name))
+        dialog.add_response('cancel', _('Cancel'))
+        dialog.add_response('delete', _('Delete'))
+        dialog.set_response_appearance(
+            'delete', Adw.ResponseAppearance.DESTRUCTIVE)
+        dialog.set_default_response('cancel')
+        dialog.set_close_response('cancel')
+        dialog.choose(
+            self.main_window, None, self.on_delete_annotation_preset_confirmed,
+            reference)
+
+    def on_delete_annotation_preset_confirmed(self, dialog, result, reference):
+        if dialog.choose_finish(result) != 'delete':
+            return
+        presets = self._get_annotation_presets()
+        kept = [preset for preset in presets
+                if not isinstance(preset, dict)
+                or (preset.get('id') or preset.get('name')) != reference]
+        if len(kept) == len(presets):
+            return
+        self._save_annotation_presets(kept)
+        self._rebuild_annotation_presets_list()
+
+    def on_restore_annotation_presets_clicked(self, button):
+        from setzer.ai_fix.presets import restored_builtin_annotation_presets
+        presets = self._get_annotation_presets()
+        additions = restored_builtin_annotation_presets(presets)
+        if not additions:
+            return
+        presets.extend(additions)
+        self._save_annotation_presets(presets)
+        self._rebuild_annotation_presets_list()
+
     def _rebuild_trusted_dirs_list(self):
-        '''Rebuild each independent trust list and its revocation buttons.'''
+        '''Rebuild each trust list with path, scope and revocation controls.'''
         # A row belongs to exactly one group; keep (group, row) pairs so the
         # next rebuild removes it from the correct container.
-        for group, row in self._trusted_rows:
-            group.remove(row)
-        self._trusted_rows = []
+        self._rebuilding_trusted = True
+        try:
+            for group, row in self._trusted_rows:
+                group.remove(row)
+            self._trusted_rows = []
 
-        total = 0
-        for setting_key, group in self._trusted_groups.items():
-            paths = self.settings.get_value('preferences', setting_key) or []
-            total += len(paths)
-            if not paths:
-                empty = Adw.ActionRow()
-                empty.set_title(_('No trusted locations'))
-                empty.set_sensitive(False)
-                group.add(empty)
-                self._trusted_rows.append((group, empty))
-                continue
+            total = 0
+            for setting_key, group in self._trusted_groups.items():
+                entries = self.settings.get_value(
+                    'preferences', setting_key) or []
+                valid_entries = []
+                seen_paths = {}
+                for entry in entries:
+                    parsed = path_helpers.parse_trusted_location(entry)
+                    if parsed is None:
+                        continue
+                    path, recursive = parsed
+                    if path in seen_paths:
+                        if recursive:
+                            seen_paths[path][1] = True
+                        continue
+                    normalized_entry = [path, recursive]
+                    seen_paths[path] = normalized_entry
+                    valid_entries.append(normalized_entry)
+                total += len(valid_entries)
+                if not valid_entries:
+                    empty = Adw.ActionRow()
+                    empty.set_title(_('No trusted locations'))
+                    empty.set_sensitive(False)
+                    group.add(empty)
+                    self._trusted_rows.append((group, empty))
+                    continue
 
-            for path in paths:
-                row = Adw.ActionRow()
-                row.set_title(path)
-                # Long paths keep their beginning and end visible; tooltip
-                # and accessible label expose the complete location.
-                ellipsize_row_title(row)
-                row.set_tooltip_text(path)
-                remove_label = _('Remove {path} from trusted locations').format(
-                    path=path)
-                del_btn = Gtk.Button(icon_name='window-close-symbolic')
-                del_btn.set_has_frame(False)
-                del_btn.set_valign(Gtk.Align.CENTER)
-                del_btn.add_css_class('flat')
-                del_btn.set_tooltip_text(_('Remove From Trusted List'))
-                a11y.label_widget(del_btn, remove_label)
-                del_btn.connect(
-                    'clicked', self.on_delete_trusted_clicked, setting_key, path)
-                row.add_suffix(del_btn)
-                group.add(row)
-                self._trusted_rows.append((group, row))
+                for path, recursive in valid_entries:
+                    row = Adw.ComboRow()
+                    row.set_title(path)
+                    # Long paths keep their beginning and end visible; tooltip
+                    # exposes the complete location.
+                    ellipsize_row_title(row)
+                    row.set_tooltip_text(path)
+                    model = Gtk.StringList.new([
+                        _('Only this location'),
+                        _('This location and its subfolders'),
+                    ])
+                    row.set_model(model)
+                    row.set_selected(1 if recursive else 0)
+                    row.connect(
+                        'notify::selected', self.on_trusted_scope_changed,
+                        setting_key, path)
 
-        self.view.set_trusted_dirs_summary(total)
+                    remove_label = _('Remove {path} from trusted locations').format(
+                        path=path)
+                    del_btn = Gtk.Button(icon_name='window-close-symbolic')
+                    del_btn.set_has_frame(False)
+                    del_btn.set_valign(Gtk.Align.CENTER)
+                    del_btn.add_css_class('flat')
+                    del_btn.set_tooltip_text(_('Remove From Trusted List'))
+                    a11y.label_widget(del_btn, remove_label)
+                    del_btn.connect(
+                        'clicked', self.on_delete_trusted_clicked,
+                        setting_key, path)
+                    row.add_suffix(del_btn)
+                    group.add(row)
+                    self._trusted_rows.append((group, row))
+
+            self.view.set_trusted_dirs_summary(total)
+        finally:
+            self._rebuilding_trusted = False
 
     def on_ai_enabled_toggled(self, switch, pspec):
         enabled = switch.get_active()
@@ -770,6 +1010,7 @@ class PageGeneral(object):
         for w in (self.view.option_tool, self.view.option_terminal_cmd,
                   self.view.option_embedded_terminal,
                   self.view.agent_tools_row, self.tools_list_group,
+                  self.view.annotation_presets_row, self.annotation_presets_group,
                   self.trusted_dirs_group,
                   self.annotation_trusted_group, self.git_ai_trusted_group):
             w.set_sensitive(enabled)
@@ -799,12 +1040,56 @@ class PageGeneral(object):
         self._rebuild_tool_combo()
         self._rebuild_tools_list()
 
+    def on_trusted_scope_changed(self, row, pspec, setting_key, path):
+        if self._rebuilding_trusted or setting_key not in self._trusted_groups:
+            return
+        selected = row.get_selected()
+        if selected not in (0, 1):
+            return
+        entries = self.settings.get_value('preferences', setting_key) or []
+        updated = path_helpers.set_trusted_location_recursive(
+            entries, path, selected == 1)
+        if updated != list(entries):
+            self.settings.set_value('preferences', setting_key, updated)
+            self.settings.pickle()
+
     def on_delete_trusted_clicked(self, button, setting_key, path):
         if setting_key not in self._trusted_groups:
             return
-        paths = self.settings.get_value('preferences', setting_key) or []
-        new_paths = [trusted for trusted in paths if trusted != path]
-        self.settings.set_value('preferences', setting_key, new_paths)
+        entries = self.settings.get_value('preferences', setting_key) or []
+        updated = path_helpers.remove_trusted_location(entries, path)
+        if updated != list(entries):
+            self.settings.set_value('preferences', setting_key, updated)
+            self.settings.pickle()
+        self._rebuild_trusted_dirs_list()
+
+    def on_add_trusted_clicked(self, button, setting_key):
+        if setting_key not in self._trusted_groups:
+            return
+        dialog = Gtk.FileDialog()
+        dialog.set_title(_('Add Trusted Project Location'))
+        dialog.set_modal(True)
+        # Gtk.FileDialog 的 parent 只接受 Gtk.Window；偏好对话框是 Adw.Dialog。
+        dialog.select_folder(
+            self.main_window, None, self._on_trusted_folder_chosen, setting_key)
+
+    def _on_trusted_folder_chosen(self, dialog, result, setting_key):
+        try:
+            selected = dialog.select_folder_finish(result)
+        except Exception:
+            return
+        if selected is None:
+            return
+        path = selected.get_path()
+        if path is None:
+            self._show_toast(_('The selected location is not a local folder'))
+            return
+        entries = self.settings.get_value('preferences', setting_key) or []
+        updated = path_helpers.add_trusted_location(entries, path)
+        if updated == list(entries):
+            self._show_toast(_('This location is already trusted'))
+            return
+        self.settings.set_value('preferences', setting_key, updated)
         self.settings.pickle()
         self._rebuild_trusted_dirs_list()
 
@@ -816,15 +1101,19 @@ class PageGeneral(object):
 
     def on_add_tool_clicked(self, button):
         '''打开「添加自定义工具」对话框。'''
-        dialog = AddCustomToolDialog(self.main_window)
+        existing_names = [tool.get('name') for tool in self._get_tools()]
+        dialog = AddCustomToolDialog(
+            self.main_window, existing_names=existing_names)
         dialog.present_for(on_save=self.on_custom_tool_added)
 
     def on_edit_tool_clicked(self, button, name):
         tool = next((item for item in self._get_tools()
                      if item.get('name') == name), None)
-        if tool is None or tool.get('builtin', False) or name in builtin_names():
+        if tool is None:
             return
-        dialog = AddCustomToolDialog(self.main_window, tool=tool)
+        existing_names = [item.get('name') for item in self._get_tools()]
+        dialog = AddCustomToolDialog(
+            self.main_window, tool=tool, existing_names=existing_names)
         dialog.present_for(
             on_save=lambda updated: self.on_custom_tool_updated(name, updated))
 
@@ -840,11 +1129,15 @@ class PageGeneral(object):
             if existing.get('name') == original_name:
                 active_name = self.settings.get_value(
                     'preferences', 'ai_fix_active_tool')
-                tools[index] = tool_dict
+                tools[index] = agent_runner.edited_tool_config(
+                    existing, new_name, tool_dict.get('executable', ''),
+                    tool_dict.get('headed_template'),
+                    tool_dict.get('message_template'))
+                saved_name = tools[index].get('name', original_name)
                 self._save_tools(tools)
-                if active_name == original_name:
+                if active_name == original_name and saved_name != original_name:
                     self.settings.set_value(
-                        'preferences', 'ai_fix_active_tool', new_name)
+                        'preferences', 'ai_fix_active_tool', saved_name)
                 self._rebuild_tool_combo()
                 self._rebuild_tools_list()
                 return True
@@ -888,15 +1181,19 @@ class PageGeneral(object):
                         'ai_fix_git_trusted_dirs', 'ai_fix_tools',
                         'ai_fix_embedded_terminal'):
                 self.settings.set_value('preferences', key, copy.deepcopy(defaults[key]))
-            # 预制提示词用深拷贝，避免与 defaults 共享 dict。
-            from setzer.ai_fix.presets import default_annotation_presets
-            self.settings.set_value('preferences', 'ai_annotation_presets', default_annotation_presets())
+            # 恢复默认指令，但保留仍存在内置项的稳定引用。
+            from setzer.ai_fix.presets import reset_annotation_presets
+            current_presets = self._get_annotation_presets()
+            self.settings.set_value(
+                'preferences', 'ai_annotation_presets',
+                reset_annotation_presets(current_presets))
             self.settings.pickle()
             self.view.option_enabled.set_active(defaults['ai_fix_enabled'])
             self.view.option_embedded_terminal.set_active(defaults['ai_fix_embedded_terminal'])
             self.view.option_terminal_cmd.set_text(defaults['ai_fix_terminal_cmd'] or '')
             self._rebuild_tool_combo()
             self._rebuild_tools_list()
+            self._rebuild_annotation_presets_list()
             self._rebuild_trusted_dirs_list()
 
 
@@ -1094,6 +1391,17 @@ class PageGeneralView(Adw.PreferencesPage):
         self.agent_tools_row.add_suffix(arrow)
         group_ai_main.add(self.agent_tools_row)
 
+        self.annotation_presets_row = Adw.ActionRow()
+        self.annotation_presets_row.set_title(_('Annotation Presets'))
+        self.annotation_presets_row.set_subtitle(
+            _('Custom instructions for AI annotations and selected text'))
+        self.annotation_presets_row.set_activatable(True)
+        preset_arrow = Gtk.Image.new_from_icon_name('go-next-symbolic')
+        preset_arrow.set_valign(Gtk.Align.CENTER)
+        preset_arrow.add_css_class('dimmed')
+        self.annotation_presets_row.add_suffix(preset_arrow)
+        group_ai_main.add(self.annotation_presets_row)
+
         self.trusted_dirs_row = Adw.ActionRow()
         self.trusted_dirs_row.set_title(_('Trusted Projects'))
         self.trusted_dirs_row.set_subtitle(_(
@@ -1179,6 +1487,11 @@ class PageGeneralView(Adw.PreferencesPage):
         self.agent_tools_row.set_subtitle(
             ngettext('{count} tool', '{count} tools', count).format(count=count))
 
+    def set_annotation_presets_summary(self, count):
+        self.annotation_presets_row.set_subtitle(
+            ngettext('{count} instruction preset', '{count} instruction presets',
+                     count).format(count=count))
+
     def set_trusted_dirs_summary(self, count):
         if count <= 0:
             subtitle = _('No trusted locations')
@@ -1190,12 +1503,18 @@ class PageGeneralView(Adw.PreferencesPage):
 
 
 class TrustedDirsListGroup(Adw.PreferencesGroup):
-    '''One independently revocable trust category.'''
+    '''One trust category with an add action and independently scoped rows.'''
 
-    def __init__(self, title, description):
+    def __init__(self, title, description, setting_key):
         Adw.PreferencesGroup.__init__(self)
         self.set_title(title)
         self.set_description(description)
+        self.setting_key = setting_key
+        self.add_button = Gtk.Button.new_from_icon_name('list-add-symbolic')
+        self.add_button.set_tooltip_text(_('Add Trusted Location'))
+        a11y.label_widget(self.add_button, _('Add Trusted Location'))
+        self.add_button.set_valign(Gtk.Align.CENTER)
+        self.set_header_suffix(self.add_button)
 
 
 class TrustedDirsListPage(Adw.NavigationPage):
@@ -1225,8 +1544,8 @@ class AgentToolsListGroup(Adw.PreferencesGroup):
         Adw.PreferencesGroup.__init__(self)
         self.set_title(_('Tool Library'))
         self.set_description(_(
-            'Built-in presets cannot be removed. Add a custom tool to '
-            'integrate other Agent CLIs.'))
+            'Built-in presets can be edited but not removed. Add a custom '
+            'tool to integrate other Agent CLIs.'))
 
         self.add_button = Gtk.Button.new_from_icon_name('list-add-symbolic')
         self.add_button.set_tooltip_text(_('Add a Custom Tool'))
@@ -1254,23 +1573,179 @@ class AgentToolsListPage(Adw.NavigationPage):
         self.set_child(toolbar)
 
 
-class AddCustomToolDialog(object):
-    '''Add or edit a custom Agent tool.
+class AnnotationPresetsListGroup(Adw.PreferencesGroup):
+    '''Manage built-in and custom annotation instruction presets.'''
 
-    模板字段以空格分隔（如 `claude {prompt}`），保存时拆成 list。
-    '''
+    def __init__(self):
+        Adw.PreferencesGroup.__init__(self)
+        self.set_title(_('Instruction Library'))
+        self.set_description(_(
+            'Presets can be edited or removed. Deleting a preset turns existing '
+            'annotations using it into custom requests and keeps their comments.'))
 
-    def __init__(self, main_window, tool=None):
+        self.add_button = Gtk.Button.new_from_icon_name('list-add-symbolic')
+        self.add_button.set_tooltip_text(_('Add Annotation Preset'))
+        a11y.label_widget(self.add_button, _('Add Annotation Preset'))
+        self.add_button.set_valign(Gtk.Align.CENTER)
+
+        self.restore_button = Gtk.Button(
+            label=_('Restore Missing Built-ins'))
+        self.restore_button.set_valign(Gtk.Align.CENTER)
+        header_suffix = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        header_suffix.append(self.restore_button)
+        header_suffix.append(self.add_button)
+        self.set_header_suffix(header_suffix)
+
+
+class AnnotationPresetsListPage(Adw.NavigationPage):
+    '''Secondary preferences page that owns annotation presets.'''
+
+    def __init__(self, group):
+        Adw.NavigationPage.__init__(self)
+        self.set_title(_('Annotation Presets'))
+
+        toolbar = Adw.ToolbarView()
+        header = Adw.HeaderBar()
+        header.set_show_back_button(True)
+        header.set_title_widget(
+            Adw.WindowTitle(title=_('Annotation Presets')))
+        toolbar.add_top_bar(header)
+
+        page = Adw.PreferencesPage()
+        page.add(group)
+        toolbar.set_content(page)
+        self.set_child(toolbar)
+
+
+class AnnotationPresetDialog(object):
+    '''Add or edit one annotation instruction preset.'''
+
+    def __init__(self, main_window, preset=None):
         self.main_window = main_window
-        self._original_name = None if tool is None else tool.get('name')
+        self._on_save_cb = None
         self.view = Adw.Dialog()
         self.view.set_title(
-            _('Edit Custom Tool') if tool is not None else _('Add Custom Tool'))
+            _('Edit Annotation Preset') if preset is not None
+            else _('Add Annotation Preset'))
+        # M 档 600：名称行 + 只读开关 + 多行指令；高度容纳约 8 行文本。
+        self.view.set_content_width(600)
+        self.view.set_content_height(440)
+
+        headerbar = Adw.HeaderBar()
+        headerbar.set_show_start_title_buttons(False)
+        headerbar.set_show_end_title_buttons(False)
+        toolbar = Adw.ToolbarView()
+        toolbar.add_top_bar(headerbar)
+
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        content.set_margin_top(12)
+        content.set_margin_bottom(12)
+        content.set_margin_start(12)
+        content.set_margin_end(12)
+        toolbar.set_content(content)
+        self.view.set_child(toolbar)
+
+        self.cancel_button = Gtk.Button(label=_('Cancel'))
+        headerbar.pack_start(self.cancel_button)
+        self.save_button = Gtk.Button(label=_('Save'))
+        self.save_button.add_css_class('suggested-action')
+        headerbar.pack_end(self.save_button)
+        self.view.set_default_widget(self.save_button)
+
+        group = Adw.PreferencesGroup()
+        content.append(group)
+        self.name_entry = Adw.EntryRow()
+        self.name_entry.set_title(_('Preset name'))
+        self.name_entry.set_activates_default(True)
+        group.add(self.name_entry)
+
+        self.read_only_row = Adw.SwitchRow()
+        self.read_only_row.set_title(_('Answer in chat only'))
+        self.read_only_row.set_subtitle(
+            _('Do not let the agent edit, create, delete or write files'))
+        group.add(self.read_only_row)
+
+        instruction_label = Gtk.Label(label=_('Instruction'))
+        instruction_label.set_halign(Gtk.Align.START)
+        instruction_label.add_css_class('heading')
+        content.append(instruction_label)
+
+        self.instruction_view = Gtk.TextView()
+        self.instruction_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+        self.instruction_view.set_accepts_tab(False)
+        content.append(create_text_input_card(
+            self.instruction_view, min_height=150, hexpand=True, vexpand=True))
+
+        if preset is not None:
+            self.name_entry.set_text(preset.get('name') or '')
+            self.read_only_row.set_active(preset.get('read_only') is True)
+            self.instruction_view.get_buffer().set_text(
+                preset.get('instruction') or '')
+
+        self.cancel_button.connect('clicked', lambda button: self.view.close())
+        self.save_button.connect('clicked', self._on_save_clicked)
+        self.name_entry.connect(
+            'notify::text', lambda entry, pspec: self._update_save_sensitivity())
+        self.instruction_view.get_buffer().connect(
+            'changed', lambda buffer: self._update_save_sensitivity())
+        self._update_save_sensitivity()
+
+    def present_for(self, on_save):
+        self._on_save_cb = on_save
+        self.view.present(self.main_window)
+
+    def _instruction_text(self):
+        buffer = self.instruction_view.get_buffer()
+        start, end = buffer.get_bounds()
+        return buffer.get_text(start, end, False).strip()
+
+    def _update_save_sensitivity(self):
+        name = self.name_entry.get_text().strip()
+        self.save_button.set_sensitive(bool(name and self._instruction_text()))
+        if name:
+            self.name_entry.remove_css_class('error')
+
+    def _on_save_clicked(self, button):
+        name = self.name_entry.get_text().strip()
+        instruction = self._instruction_text()
+        if not name or not instruction:
+            self._update_save_sensitivity()
+            return
+        updated = {
+            'name': name,
+            'instruction': instruction,
+            'read_only': self.read_only_row.get_active(),
+        }
+        callback = self._on_save_cb
+        if callback is not None and callback(updated) is False:
+            self.name_entry.add_css_class('error')
+            return
+        self._on_save_cb = None
+        self.view.close()
+
+
+class AddCustomToolDialog(object):
+    '''Add or edit an Agent tool.
+
+    模板字段使用 shell 风格引号拆分（如 `claude --prompt "{prompt}"`），
+    保存为 argv list；已有列表按同样规则无损回填。
+    '''
+
+    def __init__(self, main_window, tool=None, existing_names=None):
+        self.main_window = main_window
+        self._tool = copy.deepcopy(tool) if isinstance(tool, dict) else None
+        self._original_name = None if tool is None else tool.get('name')
+        self._existing_names = list(existing_names or [])
+        self._is_builtin = bool(
+            tool and (tool.get('builtin', False)
+                      or tool.get('name') in builtin_names()))
+        self.view = Adw.Dialog()
+        self.view.set_title(_('Edit Tool') if tool is not None else _('Add Tool'))
         # 宽度 480 = §6.5 特例：四条单行 EntryRow 的窄表单，M 档 600 会把
-        # 行拉成空条（长提示文案走 tooltip，不撑行宽）。高度 400：四行 +
-        # 头尾控件。
+        # 行拉成空条（长提示文案走 tooltip，不撑行宽）。高度 440：四行 +
+        # 内置名称说明/校验错误行 + 头尾控件。
         self.view.set_content_width(480)
-        self.view.set_content_height(400)
+        self.view.set_content_height(440)
 
         headerbar = Adw.HeaderBar()
         headerbar.set_show_start_title_buttons(False)
@@ -1301,7 +1776,24 @@ class AddCustomToolDialog(object):
 
         self.name_entry = Adw.EntryRow()
         self.name_entry.set_title(_('Tool name (unique)'))
+        self.name_entry.set_editable(not self._is_builtin)
         group.add(self.name_entry)
+
+        self.name_hint_label = Gtk.Label()
+        self.name_hint_label.set_xalign(0)
+        self.name_hint_label.set_wrap(True)
+        self.name_hint_label.add_css_class('dimmed')
+        self.name_hint_label.set_margin_start(12)
+        self.name_hint_label.set_margin_end(12)
+        self.name_hint_label.set_margin_top(6)
+        self.name_hint_label.set_margin_bottom(6)
+        self.name_hint_label.set_text(
+            _('Built-in tool names cannot be renamed'))
+        self.name_hint_row = Adw.PreferencesRow()
+        self.name_hint_row.set_activatable(False)
+        self.name_hint_row.set_child(self.name_hint_label)
+        self.name_hint_row.set_visible(self._is_builtin)
+        group.add(self.name_hint_row)
 
         self.exec_entry = Adw.EntryRow()
         self.exec_entry.set_title(_('Executable (such as aider)'))
@@ -1310,9 +1802,11 @@ class AddCustomToolDialog(object):
         self.headed_entry = Adw.EntryRow()
         self.headed_entry.set_title(_('Headed command template'))
         self.headed_entry.set_tooltip_text(
-            _('Space-separated args. Use {prompt} / {file} / {cwd} as placeholders. '
-              'Example: aider --message {prompt} --no-auto-commits. '
-              'If left blank or without {prompt}, the prompt is copied to clipboard.'))
+            _('Shell-style arguments; quote values containing spaces or use '
+              '"" for an empty argument. Use {prompt} / {file} / {cwd} as '
+              'placeholders. Example: aider --message {prompt} '
+              '--no-auto-commits. If left blank or without {prompt}, the '
+              'prompt is copied to clipboard.'))
         group.add(self.headed_entry)
 
         self.message_entry = Adw.EntryRow()
@@ -1323,13 +1817,28 @@ class AddCustomToolDialog(object):
               'Leave blank to disable AI-generated commit messages for this tool.'))
         group.add(self.message_entry)
 
+        self.error_label = Gtk.Label()
+        self.error_label.set_xalign(0)
+        self.error_label.set_wrap(True)
+        self.error_label.add_css_class('error')
+        self.error_label.set_margin_start(12)
+        self.error_label.set_margin_end(12)
+        self.error_label.set_margin_top(6)
+        self.error_label.set_margin_bottom(6)
+        self.error_label.set_text('')
+        self.error_row = Adw.PreferencesRow()
+        self.error_row.set_activatable(False)
+        self.error_row.set_child(self.error_label)
+        self.error_row.set_visible(False)
+        group.add(self.error_row)
+
         if tool is not None:
             self.name_entry.set_text(tool.get('name') or '')
             self.exec_entry.set_text(tool.get('executable') or '')
             headed = tool.get('headed_template') or []
             message = tool.get('message_template') or []
-            self.headed_entry.set_text(' '.join(headed))
-            self.message_entry.set_text(' '.join(message))
+            self.headed_entry.set_text(agent_runner.join_command_template(headed))
+            self.message_entry.set_text(agent_runner.join_command_template(message))
 
         self._on_save_cb = None
         # EntryRow 内 Return 直通弹窗主按钮（Adw.EntryRow 自带
@@ -1339,8 +1848,25 @@ class AddCustomToolDialog(object):
             entry.set_activates_default(True)
         self.cancel_button.connect('clicked', lambda b: self.view.close())
         self.save_button.connect('clicked', self._on_save_clicked)
-        self.name_entry.connect(
-            'notify::text', lambda entry, pspec: self.name_entry.remove_css_class('error'))
+        for entry in (self.name_entry, self.exec_entry, self.headed_entry,
+                      self.message_entry):
+            entry.connect(
+                'notify::text',
+                lambda changed_entry, pspec: self._clear_entry_error(changed_entry))
+
+    def _clear_entry_error(self, entry):
+        if not entry.has_css_class('error'):
+            return
+        entry.remove_css_class('error')
+        self.error_row.set_visible(False)
+
+    def _show_error(self, entry, message):
+        entry.add_css_class('error')
+        self.error_label.set_text(message)
+        self.error_row.set_visible(True)
+
+    def _name_is_duplicate(self, name):
+        return name in self._existing_names and name != self._original_name
 
     def present_for(self, on_save):
         self._on_save_cb = on_save
@@ -1349,28 +1875,51 @@ class AddCustomToolDialog(object):
     def _on_save_clicked(self, button):
         name = self.name_entry.get_text().strip()
         executable = self.exec_entry.get_text().strip()
-        headed_text = self.headed_entry.get_text().strip()
-        message_text = self.message_entry.get_text().strip()
+        headed_text = self.headed_entry.get_text()
+        message_text = self.message_entry.get_text()
 
-        self.name_entry.remove_css_class('error')
-        if not name or not executable:
-            if not name:
-                self.name_entry.add_css_class('error')
-            if not executable:
-                self.exec_entry.add_css_class('error')
+        for entry in (self.name_entry, self.exec_entry, self.headed_entry,
+                      self.message_entry):
+            entry.remove_css_class('error')
+        self.error_row.set_visible(False)
+
+        if not name:
+            self._show_error(self.name_entry, _('Enter a tool name'))
+            return
+        if not executable:
+            self._show_error(self.exec_entry, _('Enter an executable name'))
+            return
+        if self._name_is_duplicate(name):
+            self._show_error(
+                self.name_entry, _('A tool with this name already exists'))
             return
 
-        tool = {
-            'name': name,
-            'executable': executable,
-            'headed_template': headed_text.split() if headed_text else [executable],
-            'message_template': message_text.split() if message_text else [],
-            'builtin': False,
-        }
+        templates = {}
+        for field, text, entry, label in (
+                ('headed_template', headed_text, self.headed_entry,
+                 _('Headed command template')),
+                ('message_template', message_text, self.message_entry,
+                 _('Commit message template'))):
+            try:
+                arguments = agent_runner.validate_command_template(
+                    agent_runner.split_command_template(text))
+            except ValueError:
+                self._show_error(
+                    entry,
+                    _('{field} contains an invalid quoted argument').format(
+                        field=label))
+                return
+            templates[field] = arguments
+
+        tool = agent_runner.edited_tool_config(
+            self._tool, name, executable,
+            templates['headed_template'] or [executable],
+            templates['message_template'])
         cb = self._on_save_cb
         if cb is not None and cb(tool) is False:
-            # Duplicate name: keep both the dialog and the user's input.
-            self.name_entry.add_css_class('error')
+            # 配置可能在对话框打开期间变化；保留输入并说明保存未完成。
+            self._show_error(
+                self.name_entry, _('A tool with this name already exists'))
             return
         self._on_save_cb = None
         self.view.close()

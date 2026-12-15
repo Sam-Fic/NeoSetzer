@@ -29,6 +29,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path.insert(0, REPO)
 
 from setzer.ai_fix import prompt_builder as pb
+from setzer.helpers import path as path_helpers
 
 CONTROLLER_SRC = os.path.join(
     REPO, 'setzer', 'workspace', 'build_log', 'build_log_controller.py')
@@ -162,7 +163,8 @@ def _load_controller_methods(names, extra_ns=None):
                and node.name == 'BuildLogPanelController')
     selected = [node for node in cls.body
                 if isinstance(node, ast.FunctionDef) and node.name in names]
-    namespace = {'_': lambda text: text, 'os': os}
+    namespace = {'_': lambda text: text, 'os': os,
+                 'path_helpers': path_helpers}
     namespace.update(extra_ns or {})
     exec(compile(ast.Module(body=selected, type_ignores=[]),
                  CONTROLLER_SRC, 'exec'), namespace)
@@ -245,6 +247,57 @@ class BuildLogControllerContextTest(unittest.TestCase):
         self.assertIn(chapter_doc, save_documents)
         self.assertNotIn(active_doc, save_documents)
         self.assertIs(controller.build_log.workspace.get_active_document(), active_doc)
+
+    def test_legacy_root_trust_covers_chapter_and_records_resolved_root(self):
+        with tempfile.TemporaryDirectory() as root:
+            chapters = os.path.join(root, 'chapters')
+            os.mkdir(chapters)
+            root_path = write_file(root, 'main.tex', 'main\n')
+            chapter_path = write_file(chapters, 'chapter.tex', 'chapter\n')
+            root_doc = FakeDoc(root_path, 'main\n')
+            chapter_doc = FakeDoc(chapter_path, 'chapter\n')
+            active_doc = FakeDoc(chapter_path, 'chapter\n')
+            settings = _Settings({
+                'ai_fix_enabled': True,
+                'ai_fix_active_tool': 'opencode',
+                'ai_fix_tools': [{'name': 'opencode', 'executable': 'opencode'}],
+                'ai_fix_trusted_dirs': [os.path.realpath(root)],
+            })
+            controller, workspace = self._controller(
+                root_doc, active_doc, chapter_doc, settings)
+            controller.build_log.document = chapter_doc
+            workspace.get_trust_project_dir.return_value = os.path.realpath(root)
+            item = ('Error', None, chapter_path, 1, 'Undefined control')
+            controller._initiate_ai_fix(True, item=item)
+
+        controller._execute.assert_called_once()
+        execution_args = controller._execute.call_args.args
+        self.assertEqual(execution_args[2], os.path.realpath(chapters))
+        self.assertIs(execution_args[3], chapter_doc)
+        controller._get_preview_dialog.assert_not_called()
+
+    def test_send_confirmation_records_project_root_not_chapter_dir(self):
+        with tempfile.TemporaryDirectory() as root:
+            chapters = os.path.join(root, 'chapters')
+            os.mkdir(chapters)
+            root_path = write_file(root, 'main.tex', 'main\n')
+            chapter_path = write_file(chapters, 'chapter.tex', 'chapter\n')
+            root_doc = FakeDoc(root_path)
+            chapter_doc = FakeDoc(chapter_path)
+            settings = _Settings({'ai_fix_trusted_dirs': []})
+            build_log = SimpleNamespace(workspace=mock.Mock(), settings=settings)
+            fn = _load_controller_methods({'_on_send_confirmed'})['_on_send_confirmed']
+            controller = SimpleNamespace(build_log=build_log, _toast=mock.Mock(),
+                                         _execute=mock.Mock())
+            fn(controller, 'PROMPT', True, {'name': 'opencode'}, chapters,
+               root_doc, [chapter_doc], trust_root=os.path.realpath(root))
+
+        trusted = settings.get_value('preferences', 'ai_fix_trusted_dirs')
+        self.assertEqual(len(trusted), 1)
+        self.assertEqual(trusted[0]['path'], os.path.realpath(root))
+        self.assertFalse(trusted[0]['recursive'])
+        controller._execute.assert_called_once_with(
+            'PROMPT', {'name': 'opencode'}, chapters, root_doc, [chapter_doc])
 
     def test_execute_saves_all_involved_documents_and_snapshots(self):
         with tempfile.TemporaryDirectory() as root:
