@@ -18,8 +18,9 @@
 
 import gi
 gi.require_version('Gtk', '4.0')
+gi.require_version('Graphene', '1.0')
 gi.require_version('Adw', '1')
-from gi.repository import Adw, Gtk, GLib, Gio, Gdk
+from gi.repository import Adw, Gtk, Graphene, GLib, Gio, Gdk
 
 import os
 
@@ -42,6 +43,9 @@ from setzer.helpers.split_widths import (
     left_sidebar_should_collapse,
     narrow_layout_threshold,
 )
+
+
+_PRESENTATION_TRANSITION_MS = 220
 
 
 class HeaderbarHostOverlay(Gtk.Overlay):
@@ -413,10 +417,25 @@ class MainWindow(Adw.ApplicationWindow):
         self.content_overlay.add_overlay(self.preview_presentation_surface)
         # 不参与窗口最小宽度测量：preview_panel 工具栏自带 set_size_request 下限。
         self.content_overlay.set_measure_overlay(self.preview_presentation_surface, False)
-        # 普通进入淡入 surface；退出淡出中折返则改为淡入面板（surface
-        # 此时已不透明）。见 show_preview_presentation。
-        self._presentation_enter_fades_surface = True
-        self._presentation_exit_fading = False
+        # 退出演示时的交叉淡变幕布：先给全屏演示层拍一张静态快照，在幕布
+        # 遮住的情况下把面板搬回侧栏、恢复编辑器，再把幕布淡出，避免退出
+        # 途中露出空白底色。普通进入不经过幕布（surface 直接 0→1 淡入）。
+        self.presentation_transition_cover = Gtk.Picture()
+        self.presentation_transition_cover.set_content_fit(Gtk.ContentFit.FILL)
+        self.presentation_transition_cover.set_can_shrink(False)
+        self.presentation_transition_cover.set_halign(Gtk.Align.FILL)
+        self.presentation_transition_cover.set_valign(Gtk.Align.FILL)
+        self.presentation_transition_cover.set_hexpand(True)
+        self.presentation_transition_cover.set_vexpand(True)
+        self.presentation_transition_cover.set_focusable(False)
+        self.presentation_transition_cover.set_can_target(False)
+        self.presentation_transition_cover.set_visible(False)
+        self.content_overlay.add_overlay(self.presentation_transition_cover)
+        self.content_overlay.set_measure_overlay(
+            self.presentation_transition_cover, False)
+        self._presentation_cover_token = 0
+        self._presentation_cover_fading = False
+        self._presentation_cover_done = None
 
         # 加载指示器：全屏白色背景 + 居中 spinner，覆盖整个应用。
         # 在打开文档/新建文档时显示，让用户知道应用正在加载。
@@ -1227,6 +1246,8 @@ class MainWindow(Adw.ApplicationWindow):
         # 淡变回调可能引用 presenter/已销毁控件；窗口销毁时直接取消。
         animation_prefs.cancel_fade(self.preview_presentation_surface)
         animation_prefs.cancel_fade(self.preview_panel)
+        if getattr(self, 'presentation_transition_cover', None) is not None:
+            self._cancel_presentation_cover()
         settings = Gtk.Settings.get_default()
         if settings is not None:
             for handler_id in self._adaptive_width_settings_handlers:
@@ -1242,13 +1263,19 @@ class MainWindow(Adw.ApplicationWindow):
         否则 Gtk.Box.append 只打警告并静默丢弃。
 
         淡变：普通进入让 surface 从 0 淡到 1（编辑器→PDF 交叉淡入）；
-        退出淡出尚未结束又进入时（resume）surface 已不透明，改为把
-        面板从当前 opacity 淡回 1，避免重新露一下就闪。'''
-        resume = self._presentation_exit_fading
-        self._presentation_exit_fading = False
+        退出幕布淡出中又进入时幕布仍盖在最上层，这里把面板直接重建进
+        不透明的 surface（幕布下面），由 fade_in 接着把幕布淡到 0，
+        快照与原画面一致，不会重新闪。'''
         surface = self.preview_presentation_surface
+        cover_fading = self._presentation_cover_is_fading()
         animation_prefs.cancel_fade(surface)
         animation_prefs.cancel_fade(panel)
+        if cover_fading:
+            # 退出收尾回调作废：这是重新进入而非离开。
+            self._presentation_cover_done = None
+            cover = getattr(self, 'presentation_transition_cover', None)
+            if cover is not None:
+                animation_prefs.cancel_fade(cover)
 
         # 演示层接管面板：先从右栏（或演示层自身，折返时）摘下来——
         # 带父控件时 append 只打警告并静默丢弃。
@@ -1262,16 +1289,15 @@ class MainWindow(Adw.ApplicationWindow):
         panel.set_vexpand(True)
         surface.append(panel)
         surface.set_can_target(True)
-        if resume:
-            self._presentation_enter_fades_surface = False
-        else:
-            panel.set_opacity(1.0)
-            if not surface.get_visible():
-                surface.set_opacity(0.0)
-                surface.set_visible(True)
-            # surface 已可见说明是进入淡入中途重复进入：保留当前
-            # opacity 继续淡向 1。
-            self._presentation_enter_fades_surface = True
+        panel.set_opacity(1.0)
+        if cover_fading:
+            # 幕布盖在上面，底下的演示层必须立即完全不透明。
+            surface.set_opacity(1.0)
+            surface.set_visible(True)
+        elif not surface.get_visible():
+            surface.set_opacity(0.0)
+            surface.set_visible(True)
+        # surface 已可见（进入淡入中途重复进入）时保留当前 opacity 继续淡向 1。
         # 遮住的编辑器仍会参与焦点链：整体设为 insensitive，键盘/指针都
         # 不会落回不可见区域（应用级快捷键不受影响）。
         self.mode_stack.set_sensitive(False)
@@ -1281,10 +1307,12 @@ class MainWindow(Adw.ApplicationWindow):
             placement.refresh()
 
     def hide_preview_presentation(self):
-        '''把预览面板从演示层收回右栏。'''
+        '''把预览面板从演示层收回右栏。
+
+        只还原布局；退出幕布（若有）由 exit_preview_presentation 管理，
+        不在这里隐藏或取消，否则淡出会提前露出尚未就位的界面。'''
         animation_prefs.cancel_fade(self.preview_presentation_surface)
         animation_prefs.cancel_fade(self.preview_panel)
-        self._presentation_exit_fading = False
         panel = self.preview_panel
         if panel.get_parent() is not None:
             panel.unparent()
@@ -1304,35 +1332,164 @@ class MainWindow(Adw.ApplicationWindow):
             placement.refresh()
         return panel
 
-    def fade_in_preview_presentation(self):
-        '''进入演示的淡入：普通路径淡 surface（含底色与面板），
-        退出淡出中折返则淡面板。'''
-        if getattr(self, '_presentation_enter_fades_surface', True):
-            animation_prefs.fade_widget(self.preview_presentation_surface, 1.0)
-        else:
-            animation_prefs.fade_widget(self.preview_panel, 1.0)
+    def _presentation_cover_is_fading(self):
+        return bool(getattr(self, '_presentation_cover_fading', False))
 
-    def fade_out_preview_presentation(self, on_done):
-        '''退出演示的淡出：surface 保持不透明，只把面板淡到窗口底色。
-
-        底层右栏在演示期间没有预览面板；若整层变透明会
-        先露出 help/空白列，收尾时再切回预览，形成 pop。收尾（hide）
-        由调用方在 on_done 中完成。'''
-        surface = self.preview_presentation_surface
-        if not surface.get_visible():
-            on_done()
+    def _cancel_presentation_cover(self):
+        '''让幕布淡变的过期回调失效，并立即隐藏/释放幕布贴图。'''
+        self._presentation_cover_token = getattr(
+            self, '_presentation_cover_token', 0) + 1
+        self._presentation_cover_fading = False
+        self._presentation_cover_done = None
+        cover = getattr(self, 'presentation_transition_cover', None)
+        if cover is None:
             return
-        # 进入淡入中途退出：surface 可能还是半透明；先补到不透明，
-        # 否则淡出面板时编辑器会从底色里透出来。
-        animation_prefs.cancel_fade(surface)
+        animation_prefs.cancel_fade(cover)
+        cover.set_visible(False)
+        cover.set_opacity(1.0)
+        cover.set_can_target(False)
+        try:
+            cover.set_paintable(None)
+        except Exception:
+            pass
+
+    def _capture_presentation_texture(self):
+        '''把当前全屏演示层拍成静态纹理（离屏快照）。
+
+        必须对 mapped 且尺寸有效的 surface 操作，并显式传 viewport：
+        ``render_texture(node, None)`` 会按 node 紧缩边界裁切。按窗口缩放
+        系数放大快照，避免 HiDPI 下幕布半分辨率发糊；缩放路径失败时退回
+        1x。任一步失败返回 None，调用方走瞬时还原兜底。
+        '''
+        surface = self.preview_presentation_surface
+        if not surface.get_visible() or not surface.get_mapped():
+            return None
+        width = surface.get_width()
+        height = surface.get_height()
+        if width <= 0 or height <= 0:
+            return None
+        native = surface.get_native()
+        renderer = native.get_renderer() if native is not None else None
+        if renderer is None:
+            return None
+        # WidgetPaintable 会把控件 opacity 烘进快照；半透明时 to_node()
+        # 可能返回 None（cairo 后端实测），拍全屏画面前先补齐。
         surface.set_opacity(1.0)
-        self._presentation_exit_fading = True
+        paintable = Gtk.WidgetPaintable.new(surface)
+        scale = max(1, int(surface.get_scale_factor() or 1))
+
+        def render(factor):
+            snapshot = Gtk.Snapshot()
+            if factor != 1:
+                snapshot.scale(factor, factor)
+            paintable.snapshot(snapshot, width, height)
+            node = snapshot.to_node()
+            if node is None:
+                return None
+            viewport = Graphene.Rect().init(
+                0, 0, width * factor, height * factor)
+            return renderer.render_texture(node, viewport)
+
+        try:
+            texture = render(scale)
+        except Exception:
+            texture = None
+        if texture is None and scale != 1:
+            try:
+                texture = render(1)
+            except Exception:
+                texture = None
+        return texture
+
+    def _fade_presentation_cover_out(self):
+        '''把已显示且不透明的幕布 opacity 淡到 0，完成后释放贴图。'''
+        cover = getattr(self, 'presentation_transition_cover', None)
+        if cover is None or not cover.get_visible():
+            self._presentation_cover_fading = False
+            return
+        self._presentation_cover_fading = True
+        self._presentation_cover_token = getattr(
+            self, '_presentation_cover_token', 0) + 1
+        token = self._presentation_cover_token
+        opacity = max(0.0, min(1.0, cover.get_opacity()))
+        # 中途折返续淡按当前不透明度折算时长，速度两向一致。
+        duration = max(1, int(round(
+            _PRESENTATION_TRANSITION_MS * opacity)))
 
         def finished():
-            self._presentation_exit_fading = False
-            on_done()
+            if getattr(self, '_presentation_cover_token', None) != token:
+                return
+            self._presentation_cover_fading = False
+            cover.set_visible(False)
+            cover.set_opacity(1.0)
+            cover.set_can_target(False)
+            try:
+                cover.set_paintable(None)
+            except Exception:
+                pass
+            done = getattr(self, '_presentation_cover_done', None)
+            self._presentation_cover_done = None
+            if done is not None:
+                done()
 
-        animation_prefs.fade_widget(self.preview_panel, 0.0, on_done=finished)
+        animation_prefs.fade_widget(
+            cover, 0.0, duration=duration,
+            easing=Adw.Easing.EASE_OUT_CUBIC, on_done=finished)
+
+    def fade_in_preview_presentation(self):
+        '''进入演示的淡入。
+
+        普通路径淡 surface（含底色与面板）；退出幕布淡出中折返时，演示层
+        已在幕布下面重建为不透明，只需把幕布从当前 opacity 续淡到 0。'''
+        if self._presentation_cover_is_fading():
+            self._fade_presentation_cover_out()
+            return
+        animation_prefs.fade_widget(
+            self.preview_presentation_surface, 1.0,
+            duration=_PRESENTATION_TRANSITION_MS,
+            easing=Adw.Easing.EASE_OUT_CUBIC)
+
+    def exit_preview_presentation(self, restore, on_transition_done=None):
+        '''退出演示：不透明幕布盖住后立即还原底层，再淡出幕布。
+
+        restore 在幕布下方同步执行（收回侧栏、恢复 mode_stack 等）；
+        on_transition_done 在幕布完全移除后调用，若中途重新进入则不会
+        调用。减弱动画、无法截图或界面本身不可用时同步完成两者。
+        '''
+        surface = self.preview_presentation_surface
+        cover = getattr(self, 'presentation_transition_cover', None)
+        if (animation_prefs.is_reduced() or cover is None
+                or not surface.get_visible()):
+            self._cancel_presentation_cover()
+            restore()
+            if on_transition_done is not None:
+                on_transition_done()
+            return
+        if self._presentation_cover_is_fading() and cover.get_visible():
+            # 退出幕布淡出中又退出（折返进入后马上再退）：沿用原快照，
+            # 拉回完全不透明当幕布，不重新截图。
+            animation_prefs.cancel_fade(cover)
+            cover.set_opacity(1.0)
+        else:
+            animation_prefs.cancel_fade(surface)
+            surface.set_opacity(1.0)
+            texture = self._capture_presentation_texture()
+            if texture is None:
+                self._cancel_presentation_cover()
+                restore()
+                if on_transition_done is not None:
+                    on_transition_done()
+                return
+            cover.set_paintable(texture)
+            cover.set_opacity(1.0)
+            cover.set_visible(True)
+            cover.set_can_target(True)
+        self._presentation_cover_fading = True
+        # 幕布此刻不透明：先在幕布下方还原真实布局，再淡出露出已就位的
+        # 编辑器/侧栏/预览卡片，避免退出途中闪过空白窗口底色。
+        restore()
+        self._presentation_cover_done = on_transition_done
+        self._fade_presentation_cover_out()
 
     def _on_presentation_key_pressed(self, controller, keyval, keycode, state):
         '''演示模式下 Esc：先取消预览临时状态，再退出演示。'''

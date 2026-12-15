@@ -758,18 +758,20 @@ class WorkspacePresenter(object):
 
     def _exit_preview_presentation(self):
         panel = self.main_window.preview_panel
-        fade_out = getattr(self.main_window,
-                           'fade_out_preview_presentation', None)
-        if (not callable(fade_out)
+        exit_transition = getattr(
+            self.main_window, 'exit_preview_presentation', None)
+        if (not callable(exit_transition)
                 or self._presentation_exit_must_be_instant(panel)):
-            self._finish_exit_preview_presentation()
+            self._restore_exit_preview_presentation()
+            self._after_exit_preview_transition()
             return
-        # 淡出期间保持演示层不透明，所有可见状态在收尾同一帧恢复，
-        # 避免提前露出尚未归位的侧栏/窗口按钮。
-        fade_out(self._finish_exit_preview_presentation)
+        # 幕布盖住后先同步还原底层布局，淡出完成后再做焦点/抽屉/缩放
+        # 收尾，避免分栏滑动与 PDF 重新 fit 在淡出途中被看见。
+        exit_transition(self._restore_exit_preview_presentation,
+                        on_transition_done=self._after_exit_preview_transition)
 
     def _presentation_exit_must_be_instant(self, panel):
-        '''布局已在 200ms 窗口期里失效时直接收尾，不做淡出。'''
+        '''布局已失效时直接收尾，不做幕布过渡。'''
         if self.workspace.get_active_document() is None:
             return True
         target = self.workspace.get_preview_target_document()
@@ -778,7 +780,8 @@ class WorkspacePresenter(object):
         root = getattr(panel, 'get_root', lambda: None)()
         return root is not self.main_window
 
-    def _finish_exit_preview_presentation(self):
+    def _restore_exit_preview_presentation(self):
+        '''幕布下（或瞬时退出时）还原布局与可见状态。'''
         # 淡出被新一次进入取消时不应再执行收尾。
         if self.workspace.is_preview_presentation():
             return
@@ -789,6 +792,11 @@ class WorkspacePresenter(object):
         self._refresh_preview_chrome()
         # 面板回到右栏后按进入前的 show_preview 恢复侧栏。
         self.update_preview_visibility()
+
+    def _after_exit_preview_transition(self):
+        '''退出过渡结束后的收尾：分栏抽屉、焦点与缩放重算。'''
+        if self.workspace.is_preview_presentation():
+            return
         # 若窄窗展开时正在演示，快照恢复被推迟到这里（窗口已展开才有动作）。
         if self._pre_narrow_state is not None:
             GLib.idle_add(self._leave_narrow_mode_if_expanded)

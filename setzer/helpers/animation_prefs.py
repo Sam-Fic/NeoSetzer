@@ -342,15 +342,15 @@ def set_show_sidebar_immediately(split_view, show):
 
 # ---- opacity 淡变（全屏预览层） ----
 
-def fade_widget(widget, target, duration=200, on_done=None):
+def fade_widget(widget, target, duration=200, on_done=None, easing=None):
     '''把 widget 的 opacity 渐变到 target（0..1）。
 
-    减弱动画时同步落末值并调用 on_done。widget 尚未 mapped 时等到
-    ``map`` 后再启动：AdwAnimation 在未映射控件上 ``play()`` 会同步
-    跳到末值并立即发 ``done``，首帧就看不到淡入。同一控件上的新淡变
-    会先取消未完成的那一次。daemon 看门狗（duration + 150ms）保证
-    控件始终未映射或动画丢失时也能落到末值并回调，避免调用方卡在
-    半透明/未收尾状态。
+    ``easing`` 省略时沿用 Adw 的 EASE_OUT_QUAD。减弱动画时同步落末值并
+    调用 on_done。widget 尚未 mapped 时等到 ``map`` 后再启动：AdwAnimation
+    在未映射控件上 ``play()`` 会同步跳到末值并立即发 ``done``，首帧就看
+    不到淡入。同一控件上的新淡变会先取消未完成的那一次。daemon 看门狗
+    （duration + 150ms）保证控件始终未映射或动画丢失时也能落到末值并
+    回调，避免调用方卡在半透明/未收尾状态。
     '''
     _ensure_installed()
     cancel_fade(widget)
@@ -362,6 +362,8 @@ def fade_widget(widget, target, duration=200, on_done=None):
     widget._setzer_fade_target = target
     widget._setzer_fade_done = on_done
     widget._setzer_fade_duration = duration
+    widget._setzer_fade_easing = (Adw.Easing.EASE_OUT_QUAD
+                                  if easing is None else easing)
     if GLib is not None:
         widget._setzer_fade_watchdog_id = GLib.timeout_add(
             duration + 150, _on_fade_watchdog, widget)
@@ -396,6 +398,7 @@ def cancel_fade(widget):
     widget._setzer_fade_target = None
     widget._setzer_fade_done = None
     widget._setzer_fade_duration = None
+    widget._setzer_fade_easing = None
 
 
 def _on_fade_map(widget):
@@ -422,10 +425,13 @@ def _begin_fade(widget):
         _finish_fade(widget)
         return
     duration = getattr(widget, '_setzer_fade_duration', 200)
+    easing = getattr(widget, '_setzer_fade_easing', None)
+    if easing is None:
+        easing = Adw.Easing.EASE_OUT_QUAD
     animation = Adw.TimedAnimation.new(
         widget, start, target, duration,
         Adw.CallbackAnimationTarget.new(widget.set_opacity))
-    animation.set_easing(Adw.Easing.EASE_OUT_QUAD)
+    animation.set_easing(easing)
     animation.connect('done', _on_fade_done, widget)
     # 未映射/全局关动画时 play() 可能同步发 done：先存引用，
     # done 的身份校验才能通过。
@@ -468,6 +474,7 @@ def _finish_fade(widget):
     widget._setzer_fade_target = None
     widget._setzer_fade_done = None
     widget._setzer_fade_duration = None
+    widget._setzer_fade_easing = None
     if target is not None:
         widget.set_opacity(target)
     if done is not None:

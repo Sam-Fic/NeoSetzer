@@ -538,6 +538,7 @@ class FakeFadeAnimation:
 class FakeAdw:
     class Easing:
         EASE_OUT_QUAD = 'ease-out-quad'
+        EASE_OUT_CUBIC = 'ease-out-cubic'
 
     class TimedAnimation:
         @staticmethod
@@ -655,6 +656,25 @@ class TestFadeWidget(AnimationPrefsTestCase):
         self.assertEqual(calls, [1])
         self.assertTrue(animation.paused)
         self.assertIsNone(widget._setzer_fade_animation)
+
+    def test_explicit_easing_is_passed_to_animation(self):
+        self.install(False)
+        widget = FakeFadeWidget(opacity=1.0, mapped=True)
+
+        ap.fade_widget(widget, 0.0, duration=220,
+                       easing=FakeAdw.Easing.EASE_OUT_CUBIC)
+        animation = widget._setzer_fade_animation
+        self.assertEqual(animation.duration, 220)
+        self.assertEqual(animation.easing, FakeAdw.Easing.EASE_OUT_CUBIC)
+
+    def test_unmapped_retains_explicit_easing_until_map(self):
+        self.install(False)
+        widget = FakeFadeWidget(opacity=1.0, mapped=False)
+
+        ap.fade_widget(widget, 0.0, easing=FakeAdw.Easing.EASE_OUT_CUBIC)
+        widget.emit_map()
+        animation = widget._setzer_fade_animation
+        self.assertEqual(animation.easing, FakeAdw.Easing.EASE_OUT_CUBIC)
 
     def test_stale_done_from_superseded_animation_is_ignored(self):
         self.install(False)
