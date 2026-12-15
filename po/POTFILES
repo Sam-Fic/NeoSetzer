@@ -1,4 +1,4 @@
-# generated on Mon Dec 14 08:43:54 AM UTC 2026
+# generated on Tue Dec 15 10:47:36 PM UTC 2026
 
 ./data/io.github.sam_fic.NeoSetzer.metainfo.xml.in
 ./data/io.github.sam_fic.NeoSetzer.desktop
@@ -194,6 +194,7 @@
 ./setzer/document/command_peek/command_peek.py
 ./setzer/document/command_peek/__init__.py
 ./setzer/document/diff_view/blocks.py
+./setzer/document/diff_view/compare_backend.py
 ./setzer/document/diff_view/diff_review.py
 ./setzer/document/diff_view/__init__.py
 ./setzer/document/diff_view/provenance.py
@@ -290,6 +291,7 @@
 ./setzer/helpers/install_prompts.py
 ./setzer/helpers/interpreter_labels.py
 ./setzer/helpers/latex_command_at_cursor.py
+./setzer/helpers/latexdiff_compare.py
 ./setzer/helpers/line_ending.py
 ./setzer/helpers/malloc_trim.py
 ./setzer/helpers/observable.py
