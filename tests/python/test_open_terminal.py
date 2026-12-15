@@ -75,6 +75,20 @@ class LaunchPlainTerminalTest(unittest.TestCase):
         self.assertEqual(kwargs['cwd'], '/tmp/proj')
         self.assertTrue(kwargs['start_new_session'])
 
+    def test_ptyxis_opens_new_window_in_cwd(self):
+        '''ptyxis 只有显式新建窗口时才应用 --working-directory。'''
+        with mock.patch.object(
+                agent_runner, '_which_on_host',
+                side_effect=lambda name: '/usr/bin/ptyxis' if name == 'ptyxis' else None):
+            info = agent_runner.detect_terminal(None)
+        success, _ = self._launch(info, '/tmp/proj')
+
+        self.assertTrue(success)
+        final_cmd, _ = _popen_calls()[0]
+        self.assertEqual(final_cmd, [
+            '/usr/bin/ptyxis', '--new-window',
+            '--working-directory=/tmp/proj'])
+
     def test_terminals_without_workdir_flag_still_inherit_cwd(self):
         '''xterm 系没有 workdir 参数，靠 Popen 的 cwd 对齐目录。'''
         info = ('/usr/bin/xterm', {'sep': '-e', 'workdir_arg': None})

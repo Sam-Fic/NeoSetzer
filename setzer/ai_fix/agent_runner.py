@@ -91,7 +91,9 @@ from setzer.helpers import install_guide, sandbox
 TERMINAL_CHAIN = [
     # === GNOME 系：--working-directory=<dir> + -- ===
     ('gnome-terminal',   {'sep': '--', 'workdir_arg': '--working-directory'}),
-    ('ptyxis',           {'sep': '--', 'workdir_arg': '--working-directory'}),
+    # ptyxis 仅在显式新建窗口/标签/执行命令时才应用 --working-directory。
+    ('ptyxis',           {'sep': '--', 'workdir_arg': '--working-directory',
+                          'prefix': ['--new-window']}),
     ('kgx',              {'sep': '--', 'workdir_arg': '--working-directory'}),
     ('blackbox',         {'sep': '--', 'workdir_arg': '--working-directory'}),
 
