@@ -129,6 +129,9 @@ class PreviewPresenter(object):
         self._block_overlay_cache = dict()
         self._area_overlay_cache = dict()
         self._diff_overlay_cache = dict()
+        # 页面底色+描边与纹理同映射的 device surface 缓存：
+        # 尺寸/颜色/旋转签名 → surface。同尺寸页面共享一份，避免整本重复占内存。
+        self._page_box_cache = dict()
 
         # 注册页码徽章按钮的点击回调。徽章现在是真正的 Gtk.Button（在
         # view 的画布 overlay 里），点击 → 滚动到该页顶部。
@@ -161,6 +164,7 @@ class PreviewPresenter(object):
         self._block_overlay_cache = dict()
         self._area_overlay_cache = dict()
         self._diff_overlay_cache = dict()
+        self._page_box_cache = dict()
         if self.preview.poppler_document != None:
             # 成功加载新 PDF 时清除上次的构建失败提示。
             self.view.hide_pdf_load_failed()
@@ -312,6 +316,7 @@ class PreviewPresenter(object):
         self._block_overlay_cache = dict()
         self._area_overlay_cache = dict()
         self._diff_overlay_cache = dict()
+        self._page_box_cache = dict()
         if self.preview.layout != None:
             # Size the canvas-sized drawing area to the full PDF canvas; the
             # Gtk.ScrolledWindow derives its adjustment uppers from this and
@@ -546,7 +551,7 @@ class PreviewPresenter(object):
             page_w_px = layout.get_page_width(page_number)
             page_h_px = page_heights[page_number]
             self.draw_page_background_and_outline(ctx, layout, border_color, page_bg_color,
-                                                  page_w_px, page_h_px)
+                                                  page_w_px, page_h_px, page_number)
             if rotation != 0:
                 # Draw the un-rotated texture (and synctex highlight) inside a
                 # rotation transform so it appears rotated within the page box.
@@ -611,7 +616,18 @@ class PreviewPresenter(object):
 
     #@timer
     def draw_page_background_and_outline(self, ctx, layout, border_color, bg_color,
-                                          page_w_px, page_h_px):
+                                          page_w_px, page_h_px, page_number=None):
+        '''绘制页面底色与描边。
+
+        纹理会话可用时，把底色+描边栅格化进与页面纹理同密度的 device
+        surface，再用与 draw_rendered_page 同样的 scale 映射绘制：
+        分数缩放下 GSK 对矢量路径与图像纹理的变换存在约 0.1% 的相对偏差，
+        会随画布绝对坐标（页码）累积——到第 20 页矢量页框相对纹理/浮层
+        （如页码徽章）偏移十余 CSS px，表现为徽章逐页上浮、正文贴近页顶。
+        同映射绘制后页框与纹理/徽章逐像素随动。纹理未就绪时回退矢量。'''
+        if page_number is not None and self._draw_page_box_device(
+                ctx, page_number, layout, border_color, bg_color):
+            return
         # layout / 颜色由 draw 传入（已缓存为局部变量 / 一帧取色一次），
         # 避免每页 4+ 次 self.preview.layout.xxx 两级属性链查找 + 重复取色。
         # 边距：每页实际尺寸（per-page）由 draw 传入；layout.page_width /
@@ -629,6 +645,65 @@ class PreviewPresenter(object):
             ctx.set_source_rgba(1, 1, 1, 1)
         ctx.rectangle(0, 0, page_width, page_height)
         ctx.fill()
+
+    def _draw_page_box_device(self, ctx, page_number, layout, border_color, bg_color):
+        '''用与页面纹理同尺寸同映射的 device surface 绘制页框（底色+描边）。
+
+        返回 True 表示已绘制；纹理缺失时返回 False 走矢量回退。'''
+        rendered = self.page_renderer.rendered_pages.get(page_number)
+        surface_tex = rendered[0] if rendered is not None else None
+        if not isinstance(surface_tex, cairo.ImageSurface):
+            return False
+        sw, sh = surface_tex.get_width(), surface_tex.get_height()
+        if sw <= 0 or sh <= 0:
+            return False
+        original_width, original_height = layout.get_page_original_size(page_number)
+        css_w = max(1, int(original_width))
+        css_h = max(1, int(original_height))
+        rotation = getattr(layout, 'rotation', 0)
+        if rotation in (90, 270):
+            disp_css_w, disp_css_h = css_h, css_w
+            density_x = sh / css_h
+            density_y = sw / css_w
+            wp, hp = sh, sw
+        else:
+            disp_css_w, disp_css_h = css_w, css_h
+            density_x = sw / css_w
+            density_y = sh / css_h
+            wp, hp = sw, sh
+        border_rgba = (border_color.red, border_color.green, border_color.blue, border_color.alpha)
+        if bg_color is not None:
+            bg_rgba = (bg_color.red, bg_color.green, bg_color.blue, bg_color.alpha)
+        else:
+            bg_rgba = (1.0, 1.0, 1.0, 1.0)
+        bx = max(1, int(round(layout.border_width * density_x)))
+        by = max(1, int(round(layout.border_width * density_y)))
+        key = (disp_css_w, disp_css_h, wp, hp, bx, by, rotation, border_rgba, bg_rgba)
+        box = self._page_box_cache.get(key)
+        if box is None:
+            wb, hb = wp + 2 * bx, hp + 2 * by
+            box = cairo.ImageSurface(cairo.FORMAT_ARGB32, wb, hb)
+            bctx = cairo.Context(box)
+            bctx.set_source_rgba(*border_rgba)
+            bctx.rectangle(0, 0, wb, hb)
+            bctx.fill()
+            bctx.set_source_rgba(*bg_rgba)
+            bctx.rectangle(bx, by, wp, hp)
+            bctx.fill()
+            if len(self._page_box_cache) >= 4:
+                self._page_box_cache.clear()
+            self._page_box_cache[key] = box
+        matrix = ctx.get_matrix()
+        ctx.save()
+        ctx.scale(disp_css_w / wp, disp_css_h / hp)
+        ctx.set_source_surface(box, -bx, -by)
+        # 用 paint 而不是 rectangle+fill：分数缩放下矢量路径与图像纹理的
+        # 坐标映射有相对漂移，矩形裁剪边会随页码累积下移、把页顶描边裁掉；
+        # 图像纹理自身带 EXTEND_NONE，paint 只覆盖其表面范围，不被矢量边裁切。
+        ctx.paint()
+        ctx.restore()
+        ctx.set_matrix(matrix)
+        return True
 
     def draw_rendered_page(self, ctx, page_number, layout):
         # .get() 替代 `in` + `[]` 两次字典查找；layout 由 draw 传入。
