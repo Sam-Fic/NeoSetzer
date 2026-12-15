@@ -131,6 +131,52 @@ class EndSessionTest(unittest.TestCase):
         self.assertFalse(hasattr(session, 'last_prompt'))
 
 
+class PromptQueueTest(unittest.TestCase):
+
+    def _running_session(self):
+        session = AgentSession(FakeWorkspace())
+        session.terminal = mock.Mock()
+        session._set_state('running')
+        session._copy_to_clipboard = mock.Mock()
+        session._tool_switch_error = mock.Mock(return_value=None)
+        timer_ids = iter(range(1000, 1010))
+        with mock.patch.object(agent_session_module, 'VTE_AVAILABLE', True), \
+                mock.patch.object(agent_session_module.GLib, 'timeout_add',
+                                  side_effect=lambda *_args: next(timer_ids)):
+            session.send('first', '/tmp')
+            session.send('second', '/tmp')
+        return session
+
+    def test_second_prompt_waits_for_first_submit(self):
+        session = self._running_session()
+        self.assertEqual(len(session._pending), 1)
+        self.assertIsNotNone(session._submit_id)
+        pasted = [call.args[0] for call in session.terminal.feed_child.call_args_list]
+        self.assertTrue(any(b'first' in data for data in pasted))
+        self.assertFalse(any(b'second' in data for data in pasted))
+
+        self.assertFalse(session._submit())
+        self.assertIsNotNone(session._next_prompt_id)
+        self.assertFalse(any(
+            b'second' in call.args[0]
+            for call in session.terminal.feed_child.call_args_list))
+
+        session._send_next_prompt()
+        pasted = [call.args[0] for call in session.terminal.feed_child.call_args_list]
+        self.assertTrue(any(b'second' in data for data in pasted))
+        self.assertEqual(session._pending, [])
+
+    def test_clear_queue_cancels_delayed_submit_and_next_prompt(self):
+        session = self._running_session()
+        submit_id = session._submit_id
+        with mock.patch.object(agent_session_module.GLib, 'source_remove') as remove:
+            session._clear_prompt_queue()
+        self.assertEqual(session._pending, [])
+        self.assertIsNone(session._submit_id)
+        self.assertFalse(session._paste_pending)
+        remove.assert_called_once_with(submit_id)
+
+
 class ChildExitedRaceTest(unittest.TestCase):
     '''child-exited 异步信号不得踩 idle（关闭按钮两下问题）与新会话（restart 竞争）。'''
 

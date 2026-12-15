@@ -101,22 +101,22 @@ class MessagePromptTest(unittest.TestCase):
                      {'subject': 'fix: 修复编译'}],
             diff_text='diff --git a/a.tex b/a.tex\n+hello',
             stat_text='a.tex | 1 +', cwd='/repo')
-        self.assertIn('/repo', prompt)
+        self.assertNotIn('/repo', prompt)
         self.assertIn('feat: 添加预览', prompt)
         self.assertIn('fix: 修复编译', prompt)
-        self.assertIn('- a.tex', prompt)
-        self.assertIn('- new.tex (new file, content not shown)', prompt)
+        self.assertNotIn('Changed paths', prompt)
+        self.assertIn('- new.tex (new file; content not shown)', prompt)
         self.assertIn('+hello', prompt)
-        self.assertIn('a.tex | 1 +', prompt)
-        self.assertIn('Output ONLY the commit message', prompt)
-        self.assertIn('Markdown code fences', prompt)
+        self.assertNotIn('a.tex | 1 +', prompt)
+        self.assertIn('Return only the message', prompt)
+        self.assertIn('code fences', prompt)
         self.assertIn('Match the language', prompt)
-        self.assertNotIn('current draft', prompt)
+        self.assertNotIn('Current draft', prompt)
 
     def test_draft_appended_as_hint(self):
         prompt = build_git_message_prompt(
             ['a.tex'], diff_text='x', draft='Fix typo', cwd='/repo')
-        self.assertIn("current draft", prompt)
+        self.assertIn("Current draft from the user", prompt)
         self.assertIn('Fix typo', prompt)
 
     def test_empty_diff_has_fallback(self):
@@ -139,7 +139,7 @@ class MessagePromptTest(unittest.TestCase):
                  'content': '', 'truncated': True},
             ],
             diff_text='DIFF', cwd='/repo')
-        self.assertIn('New untracked files (content is not in the diff):', prompt)
+        self.assertIn('Untracked files (absent from the diff):', prompt)
         self.assertIn('- new.tex (new text file, 12 bytes)', prompt)
         self.assertIn('~~~text\nhello world\n~~~', prompt)
         self.assertIn('- img.png (new binary file, 2048 bytes; content omitted)', prompt)
@@ -149,7 +149,26 @@ class MessagePromptTest(unittest.TestCase):
         self.assertIn('- late.tex (new file, 123 bytes; content omitted: total limit reached)',
                       prompt)
         # 元数据路径已进入文件清单时不再重复 legacy 提示
-        self.assertNotIn('new.tex (new file, content not shown)', prompt)
+        self.assertNotIn('new.tex (new file; content not shown)', prompt)
+
+    def test_complete_diff_omits_duplicate_file_list_and_stat(self):
+        prompt = build_git_message_prompt(
+            ['a.tex', 'b.tex'], history=[],
+            diff_text='diff --git a/a.tex b/a.tex\n+hello',
+            stat_text='a.tex | 1 +', cwd='/repo')
+        self.assertNotIn('Changed paths', prompt)
+        self.assertNotIn('Diffstat:', prompt)
+        self.assertNotIn('- a.tex\n', prompt)
+
+    def test_truncated_diff_keeps_scope_and_warns_against_inference(self):
+        prompt = build_git_message_prompt(
+            ['a.tex', 'b.tex'], history=[],
+            diff_text='diff --git a/a.tex b/a.tex\n... [diff truncated]',
+            stat_text='a.tex | 1 +\nb.tex | 2 +', cwd='/repo')
+        self.assertIn('Changed paths (the diff may be incomplete):', prompt)
+        self.assertIn('- b.tex', prompt)
+        self.assertIn('Diffstat:', prompt)
+        self.assertIn('summarize only visible changes', prompt)
 
 
 class MessageTemplateTest(unittest.TestCase):

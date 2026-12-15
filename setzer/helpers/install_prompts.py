@@ -12,35 +12,33 @@
 交给用户选择的 AI Agent，或让用户按项目页自行安装。'''
 
 
+def _install_prompt(tool, url, executable, extra=''):
+    '''统一安装契约：自主识别系统，完成用户级安装、PATH 与可用性验证。'''
+    return _(
+        'Install {tool} from {url} for NeoSetzer. Detect the operating system, '
+        'prefer an official package or release, and install for the current user '
+        'only: no sudo and no system-wide directories. Make `{executable}` '
+        'available on this user\'s PATH, verify that it runs, and report the '
+        'installed version and any manual PATH step. If blocked, give the exact '
+        'blocker and the single action still required. Do not modify NeoSetzer '
+        'itself.{extra}').format(
+            tool=tool, url=url, executable=executable,
+            extra=(' ' + extra) if extra else '')
+
+
 def phitex():
     # PhiTeX 不随 NeoSetzer 打包：AGPL-3.0-only 与 GPL-3 的打包纠缠只是
     # 次要原因，主要成本是单个二进制约 174 MB 与每轮 CI 的 Rust 构建。
-    return _(
-        'Install PhiTeX on this computer for me: https://github.com/accl-kaust/PhiTeX '
-        '— a separately built TeX engine I want to use as the LaTeX interpreter in '
-        'NeoSetzer. Choose whatever is appropriate for this operating system, verify '
-        'what you download, and install it so that `phitex` is on PATH for my user '
-        'account without sudo and without writing into system directories. Then check '
-        'it works and show me what you did. Do not compile PhiTeX into NeoSetzer or '
-        'bundle it in a NeoSetzer package.')
+    return _install_prompt(
+        'PhiTeX', 'https://github.com/accl-kaust/PhiTeX', 'phitex',
+        _('Do not compile PhiTeX into NeoSetzer or bundle it in a NeoSetzer package.'))
 
 
 def typst():
-    return _(
-        'Install Typst on this computer for me: https://github.com/typst/typst '
-        '— the compiler NeoSetzer uses to build Typst documents. Choose whatever '
-        'is appropriate for this operating system, verify what you download, and '
-        'install it so that `typst` is on PATH for my user account without sudo '
-        'and without writing into system directories. Then check it works and '
-        'show me what you did.')
+    return _install_prompt(
+        'Typst', 'https://github.com/typst/typst', 'typst')
 
 
 def tinymist():
-    return _(
-        'Install Tinymist on this computer for me: '
-        'https://github.com/Myriad-Dreamin/tinymist — the language server '
-        'NeoSetzer uses for Typst completion, live diagnostics and live preview. '
-        'Choose whatever is appropriate for this operating system, verify what '
-        'you download, and install it so that `tinymist` is on PATH for my user '
-        'account without sudo and without writing into system directories. Then '
-        'check it works and show me what you did.')
+    return _install_prompt(
+        'Tinymist', 'https://github.com/Myriad-Dreamin/tinymist', 'tinymist')

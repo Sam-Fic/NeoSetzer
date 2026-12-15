@@ -36,8 +36,11 @@ sys.path.insert(0, REPO)
 from setzer.ai_fix import annotation_prompt_builder as apb
 from setzer.ai_fix.presets import (
     ANNOTATION_PRESETS,
+    _LEGACY_ANNOTATION_INSTRUCTIONS,
     annotation_preset_is_read_only,
     default_annotation_presets,
+    direct_send_presets,
+    refresh_unchanged_annotation_presets,
 )
 
 
@@ -69,9 +72,9 @@ class PreambleTest(unittest.TestCase):
                 [ann(path, 1, 1)], tmp, interpreter='xelatex')
         self.assertIn('Working directory: {}'.format(tmp), prompt)
         self.assertIn('xelatex', prompt)
-        self.assertIn('verbatim', prompt)
+        self.assertIn('match current on-disk content', prompt)
         self.assertIn('1-based', prompt)
-        self.assertIn('Do NOT re-read', prompt)
+        self.assertIn('do not reread', prompt)
         self.assertIn('Absolute path: {}'.format(path), prompt)
 
 
@@ -88,10 +91,11 @@ class SmallFileTest(unittest.TestCase):
         self.assertIn('    1: line 1', prompt)
         self.assertIn('   30: line 30', prompt)
         self.assertIn('    5: line 5  <-- annotation 1 starts here', prompt)
-        # 选区 verbatim 块
-        self.assertIn('Annotated passage (verbatim):', prompt)
-        self.assertIn('```latex\nline 5\nline 6\n```', prompt)
+        # 完整行选区已由下方带行号源码给出，不再重复贴同一段。
+        self.assertNotIn('Selected passage:', prompt)
         self.assertIn('### Annotation 1 (lines 5-6)', prompt)
+        self.assertNotIn('| EDIT', prompt)
+        self.assertIn(apb.FINAL_EDIT_INSTRUCTION, prompt)
 
     def test_threshold_boundary_inclusive(self):
         lines = ['x'] * apb.WHOLE_FILE_MAX_LINES
@@ -124,6 +128,38 @@ class SmallFileTest(unittest.TestCase):
         self.assertIn('Translate to English.', prompt)
         # 内置预设不应混入
         self.assertNotIn(ANNOTATION_PRESETS[0]['instruction'], prompt)
+
+
+class SelectionDeduplicationTest(unittest.TestCase):
+
+    def test_partial_line_selection_is_kept_beside_numbered_source(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = make_file(tmp, 'a.tex', ['alpha beta gamma'])
+            prompt = apb.build_prompt_for_annotations(
+                [ann(path, 1, 1, text='beta')], tmp)
+        self.assertIn('Selected passage:\n```latex\nbeta\n```', prompt)
+        self.assertIn('    1: alpha beta gamma', prompt)
+
+    def test_selection_is_kept_when_full_file_budget_omits_source(self):
+        old_limit = apb.MAX_SOURCE_CHARS
+        apb.MAX_SOURCE_CHARS = 10
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                path = make_file(tmp, 'a.tex', ['x'])
+                prompt = apb.build_prompt_for_annotations(
+                    [ann(path, 1, 1, text='x')], tmp)
+        finally:
+            apb.MAX_SOURCE_CHARS = old_limit
+        self.assertIn('Selected passage:\n```latex\nx\n```', prompt)
+        self.assertIn('file content omitted', prompt)
+
+    def test_missing_source_still_includes_selection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'gone.tex')
+            prompt = apb.build_prompt_for_annotations(
+                [ann(path, 1, 1, text='important selected text')], tmp)
+        self.assertIn('important selected text', prompt)
+        self.assertIn('source context unavailable', prompt)
 
 
 class VisibleNumberTest(unittest.TestCase):
@@ -240,6 +276,51 @@ class PresetsTest(unittest.TestCase):
         presets[0]['name'] = 'mutated'
         self.assertNotEqual(ANNOTATION_PRESETS[0]['name'], 'mutated')
 
+    def test_unchanged_legacy_builtins_are_refreshed(self):
+        old = [{'name': name, 'instruction': text}
+               for name, text in _LEGACY_ANNOTATION_INSTRUCTIONS.items()]
+        refreshed, changed = refresh_unchanged_annotation_presets(old)
+        self.assertTrue(changed)
+        by_name = {item['name']: item['instruction'] for item in refreshed}
+        for current in ANNOTATION_PRESETS:
+            self.assertEqual(by_name[current['name']], current['instruction'])
+
+    def test_modified_or_renamed_presets_are_untouched(self):
+        customized = {
+            'name': 'Explain', 'instruction': 'My own wording.',
+            'read_only': False}
+        renamed = {
+            'name': 'My explanation',
+            'instruction': _LEGACY_ANNOTATION_INSTRUCTIONS['Explain']}
+        presets = [customized, renamed]
+        refreshed, changed = refresh_unchanged_annotation_presets(presets)
+        self.assertFalse(changed)
+        self.assertIs(refreshed, presets)
+        self.assertEqual(presets[0], customized)
+        self.assertEqual(presets[1], renamed)
+
+    def test_direct_send_catalog_adds_primary_tasks_without_mutating_saved(self):
+        saved = [
+            {'name': 'Custom', 'instruction': 'Do my task.'},
+            {'name': 'Explain', 'instruction': 'Custom explanation.',
+             'read_only': True},
+            {'name': 'Custom', 'instruction': 'duplicate ignored'},
+        ]
+        merged = direct_send_presets(saved, 'Simplified Chinese')
+        names = [preset['name'] for preset in merged]
+        self.assertEqual(names, [
+            'Improve writing', 'Explain', 'Translate', 'Check only', 'Custom'])
+        self.assertEqual(merged[1]['instruction'], 'Custom explanation.')
+        self.assertEqual(saved[0]['instruction'], 'Do my task.')
+        self.assertNotIn('Simplified Chinese', saved[0]['instruction'])
+
+    def test_direct_send_translation_language_is_substituted_safely(self):
+        merged = direct_send_presets([], 'Simplified Chinese')
+        translate = next(preset for preset in merged if preset['name'] == 'Translate')
+        self.assertIn('into Simplified Chinese.', translate['instruction'])
+        self.assertNotIn('{interface_language}', translate['instruction'])
+        self.assertTrue(translate['read_only'])
+
 
 class ReadOnlyModeTest(unittest.TestCase):
     '''Explain 等只读预设不能被通用的「直接编辑」结尾覆盖。'''
@@ -249,10 +330,11 @@ class ReadOnlyModeTest(unittest.TestCase):
             path = make_file(tmp, 'a.tex', ['hello'])
             prompt = apb.build_prompt_for_annotations(
                 [ann(path, 1, 1, preset='Explain')], tmp)
-        self.assertIn('Request: Explain the annotated passages.', prompt)
+        self.assertIn(ANNOTATION_PRESETS[2]['instruction'], prompt)
+        self.assertNotIn('| READ-ONLY', prompt)
         self.assertEqual(prompt.count(apb.READ_ONLY_REQUEST), 1)
         self.assertIn(apb.FINAL_READ_ONLY_INSTRUCTION, prompt)
-        self.assertNotIn(apb.EDIT_REQUEST, prompt)
+        self.assertNotIn('| EDIT', prompt)
         self.assertNotIn(apb.FINAL_EDIT_INSTRUCTION, prompt)
         self.assertNotIn('Start reasoning and edit directly', prompt)
 
@@ -261,9 +343,9 @@ class ReadOnlyModeTest(unittest.TestCase):
             path = make_file(tmp, 'a.tex', ['hello'])
             prompt = apb.build_prompt_for_annotations(
                 [ann(path, 1, 1, preset='Improve writing')], tmp)
-        self.assertIn(apb.EDIT_REQUEST, prompt)
+        self.assertNotIn('| ' + apb.EDIT_REQUEST, prompt)
         self.assertIn(apb.FINAL_EDIT_INSTRUCTION, prompt)
-        self.assertNotIn(apb.READ_ONLY_REQUEST, prompt)
+        self.assertNotIn('| READ-ONLY', prompt)
         self.assertNotIn(apb.FINAL_READ_ONLY_INSTRUCTION, prompt)
 
     def test_mixed_batch_constrains_each_annotation_separately(self):
@@ -273,8 +355,8 @@ class ReadOnlyModeTest(unittest.TestCase):
                 ann(path, 1, 1, preset='Explain'),
                 ann(path, 2, 2, preset='Improve writing'),
             ], tmp)
-        self.assertEqual(prompt.count(apb.READ_ONLY_REQUEST), 1)
-        self.assertEqual(prompt.count(apb.EDIT_REQUEST), 1)
+        self.assertEqual(prompt.count('| READ-ONLY'), 1)
+        self.assertEqual(prompt.count('| EDIT'), 1)
         self.assertIn(apb.FINAL_MIXED_INSTRUCTION, prompt)
         self.assertNotIn(apb.FINAL_READ_ONLY_INSTRUCTION, prompt)
         self.assertNotIn(apb.FINAL_EDIT_INSTRUCTION, prompt)
@@ -303,12 +385,34 @@ class ReadOnlyModeTest(unittest.TestCase):
             path = make_file(tmp, 'a.tex', ['hello'])
             prompt = apb.build_prompt_for_annotations(
                 [ann(path, 1, 1, preset='Summarize')], tmp, presets=presets)
-        self.assertIn(apb.READ_ONLY_REQUEST, prompt)
+        self.assertNotIn('| ' + apb.READ_ONLY_REQUEST, prompt)
         self.assertIn(apb.FINAL_READ_ONLY_INSTRUCTION, prompt)
+
+    def test_translate_and_check_only_remain_read_only(self):
+        presets = direct_send_presets([], 'Simplified Chinese')
+        for name in ('Translate', 'Check only'):
+            with self.subTest(preset=name), tempfile.TemporaryDirectory() as tmp:
+                path = make_file(tmp, 'a.tex', ['hello'])
+                prompt = apb.build_prompt_for_annotations(
+                    [ann(path, 1, 1, preset=name)], tmp, presets=presets)
+                self.assertIn(apb.FINAL_READ_ONLY_INSTRUCTION, prompt)
+                self.assertNotIn(apb.FINAL_EDIT_INSTRUCTION, prompt)
+                self.assertNotIn('| EDIT', prompt)
+                if name == 'Translate':
+                    self.assertIn('into Simplified Chinese.', prompt)
+                else:
+                    self.assertIn('Report concrete issues', prompt)
+
+    def test_plain_annotation_without_preset_keeps_default_review(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = make_file(tmp, 'a.tex', ['hello'])
+            prompt = apb.build_prompt_for_annotations(
+                [ann(path, 1, 1)], tmp)
+        self.assertIn(apb.DEFAULT_REVIEW_INSTRUCTION, prompt)
 
 
 class SharedInstructionTest(unittest.TestCase):
-    '''多条批注共用同一指令时只陈述一次，各批注按预设名引用。'''
+    '''多条批注共用同一指令时只陈述一次，标题用 R1 引用。'''
 
     def test_repeated_preset_instruction_stated_once(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -318,16 +422,17 @@ class SharedInstructionTest(unittest.TestCase):
             prompt = apb.build_prompt_for_annotations(annotations, tmp)
         instruction = ANNOTATION_PRESETS[0]['instruction']
         self.assertEqual(prompt.count(instruction), 1)
-        self.assertIn('## Shared instructions', prompt)
-        self.assertEqual(prompt.count('Apply preset "Improve writing"'), 3)
+        self.assertIn('## Shared requests', prompt)
+        self.assertIn('applies to all annotations', prompt)
+        self.assertNotIn('| R1', prompt)
 
     def test_single_use_preset_stays_inline(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = make_file(tmp, 'a.tex', ['x'])
             prompt = apb.build_prompt_for_annotations(
                 [ann(path, 1, 1, preset='Explain')], tmp)
-        self.assertNotIn('## Shared instructions', prompt)
-        self.assertIn('Request: Explain the annotated passages.', prompt)
+        self.assertNotIn('## Shared requests', prompt)
+        self.assertIn(ANNOTATION_PRESETS[2]['instruction'], prompt)
 
     def test_mixed_presets_hoist_only_repeated_one(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -350,8 +455,9 @@ class SharedInstructionTest(unittest.TestCase):
                            ann(path, 2, 2, preset='Improve writing',
                                comment='keep the example')]
             prompt = apb.build_prompt_for_annotations(annotations, tmp)
-        self.assertIn('Apply preset "Improve writing" (see shared instructions). '
-                      'Additional user request: keep the example', prompt)
+        self.assertIn('Additional user request: keep the example', prompt)
+        self.assertEqual(prompt.count('Additional user request:'), 1)
+        self.assertNotIn('see shared instructions', prompt)
 
     def test_repeated_default_review_stated_once(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -359,8 +465,8 @@ class SharedInstructionTest(unittest.TestCase):
             prompt = apb.build_prompt_for_annotations(
                 [ann(path, 1, 1), ann(path, 2, 2)], tmp)
         self.assertEqual(prompt.count(apb.DEFAULT_REVIEW_INSTRUCTION), 1)
-        self.assertIn('Apply the default review instruction (see shared instructions).',
-                      prompt)
+        self.assertIn('applies to all annotations', prompt)
+        self.assertNotIn('| R1', prompt)
 
 
 class FocusTest(unittest.TestCase):
@@ -374,30 +480,28 @@ class FocusTest(unittest.TestCase):
             a['focus_kind'] = focus_kind
             return apb.build_prompt_for_annotations([a], tmp)
 
-    def test_source_focus_rendered_after_verbatim(self):
+    def test_source_focus_is_explicit_even_when_full_line_is_in_context(self):
         prompt = self.prompt_with_focus('beta', 'source')
-        self.assertIn('The passage above is the full line/block, provided as '
-                      'context. The user specifically highlighted:', prompt)
+        self.assertIn('Specifically highlighted:', prompt)
         self.assertIn('```latex\nbeta\n```', prompt)
-        self.assertNotIn('rendered PDF text', prompt)
-        # focus 块必须排在整行/整块 verbatim 块之后
-        self.assertLess(prompt.index('Annotated passage (verbatim):'),
-                        prompt.index('The user specifically highlighted:'))
+        self.assertNotIn('rendered PDF', prompt)
+        self.assertLess(prompt.index('### Annotation 1'),
+                        prompt.index('Specifically highlighted:'))
 
     def test_pdf_text_focus_notes_rendered_difference(self):
         prompt = self.prompt_with_focus('β rendered', 'pdf-text')
-        self.assertIn('(rendered PDF text; may differ from the source)', prompt)
+        self.assertIn('in the rendered PDF (text may differ from source)', prompt)
         self.assertIn('```latex\nβ rendered\n```', prompt)
 
     def test_no_focus_keeps_original_format(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = make_file(tmp, 'a.tex', ['hello'])
             prompt = apb.build_prompt_for_annotations([ann(path, 1, 1)], tmp)
-        self.assertNotIn('specifically highlighted', prompt)
+        self.assertNotIn('Specifically highlighted', prompt)
 
     def test_blank_focus_is_ignored(self):
         prompt = self.prompt_with_focus('   ', 'source')
-        self.assertNotIn('specifically highlighted', prompt)
+        self.assertNotIn('Specifically highlighted', prompt)
 
 
 

@@ -166,6 +166,7 @@ class Settings(Observable):
             self._migrate_language_default_to_system()
             self._drop_removed_preference_keys()
             self._merge_missing_builtin_tools()
+            self._refresh_unchanged_annotation_presets()
 
     def _migrate_language_default_to_system(self):
         '''旧版默认界面语言 'en' → 'system'（跟随系统）。
@@ -925,12 +926,28 @@ class Settings(Observable):
             saved['ai_fix_tools'] = merged
             self.pickle()
 
+    def _refresh_unchanged_annotation_presets(self):
+        '''只升级仍为旧内置正文的批注预设，不覆盖用户修改。'''
+        saved = self.data.get('preferences')
+        if not isinstance(saved, dict) or 'ai_annotation_presets' not in saved:
+            return
+        from setzer.ai_fix.presets import refresh_unchanged_annotation_presets
+        refreshed, changed = refresh_unchanged_annotation_presets(
+            saved['ai_annotation_presets'])
+        if changed:
+            saved['ai_annotation_presets'] = refreshed
+            self.pickle()
+
     def add_to_search_history(self, field, text, max_items=15):
         """Add text to search history ('find' or 'replace'). Dupes moved to top."""
         if not text or not text.strip():
             return
         history = self.get_value('search_history', None)
-        items = list(history.get(field, []))
+        if not isinstance(history, dict):
+            history = {}
+        raw_items = history.get(field, [])
+        items = ([entry for entry in raw_items if isinstance(entry, str)]
+                 if isinstance(raw_items, (list, tuple)) else [])
         if text in items:
             items.remove(text)
         items.insert(0, text)

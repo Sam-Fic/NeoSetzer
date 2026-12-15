@@ -112,6 +112,32 @@ class BuildLogPromptTest(unittest.TestCase):
         self.assertNotIn('LaTeX build error', prompt)
         self.assertNotIn('```latex', prompt)
 
+    def test_exact_duplicate_diagnostics_are_listed_once(self):
+        with tempfile.TemporaryDirectory() as root:
+            main_path = write_file(root, 'main.tex', 'line one\nline two\n')
+            root_doc = FakeDoc(main_path, 'line one\nline two\n')
+            duplicate = ('Error', None, main_path, 1, 'Undefined control sequence')
+            distinct = ('Warning', None, main_path, 1, 'Different diagnostic')
+            prompt = pb.build_prompt_for_items(
+                root_doc, [duplicate, duplicate, distinct], cwd=root,
+                open_documents=[root_doc])
+        self.assertEqual(prompt.count('Undefined control sequence'), 1)
+        self.assertEqual(prompt.count('Different diagnostic'), 1)
+        self.assertIn('1 duplicate log entries omitted', prompt)
+
+    def test_same_description_from_different_build_stages_is_not_deduplicated(self):
+        with tempfile.TemporaryDirectory() as root:
+            main_path = write_file(root, 'main.tex', 'line one\n')
+            root_doc = FakeDoc(main_path, 'line one\n')
+            latex = ('Error', 'LaTeX', main_path, 1, 'Same text')
+            bibtex = ('Error', 'BibTeX', main_path, 1, 'Same text')
+            prompt = pb.build_prompt_for_items(
+                root_doc, [latex, bibtex], cwd=root, open_documents=[root_doc])
+        self.assertEqual(prompt.count('Same text'), 2)
+        self.assertIn('stage LaTeX', prompt)
+        self.assertIn('stage BibTeX', prompt)
+        self.assertNotIn('duplicate log entries omitted', prompt)
+
     def test_bibtex_document_uses_bibtex_preamble_and_fence(self):
         with tempfile.TemporaryDirectory() as root:
             bib_path = write_file(root, 'refs.bib', '@article{k, title={T}}\n')

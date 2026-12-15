@@ -25,7 +25,7 @@ sys.platform。
 import builtins
 import unittest
 
-from setzer.helpers import install_guide
+from setzer.helpers import install_guide, install_prompts
 
 
 class _GettextMixin(unittest.TestCase):
@@ -120,6 +120,29 @@ class TestMissingLatexNote(_GettextMixin):
     def test_linux_keeps_wikibooks_link(self):
         note = install_guide.missing_latex_note('linux')
         self.assertIn('en.wikibooks.org/wiki/LaTeX/Installation', note)
+
+
+class TestAgentInstallPrompts(_GettextMixin):
+
+    def test_common_contract_and_tool_specific_identifiers(self):
+        cases = [
+            (install_prompts.phitex, 'PhiTeX', 'phitex',
+             'https://github.com/accl-kaust/PhiTeX'),
+            (install_prompts.typst, 'Typst', 'typst',
+             'https://github.com/typst/typst'),
+            (install_prompts.tinymist, 'Tinymist', 'tinymist',
+             'https://github.com/Myriad-Dreamin/tinymist'),
+        ]
+        for factory, name, executable, url in cases:
+            prompt = factory()
+            self.assertIn(name, prompt)
+            self.assertIn(url, prompt)
+            self.assertIn('`{}`'.format(executable), prompt)
+            self.assertIn('current user', prompt)
+            self.assertIn('verify that it runs', prompt)
+            self.assertIn('single action still required', prompt)
+        self.assertIn('Do not compile PhiTeX into NeoSetzer', install_prompts.phitex())
+        self.assertNotIn('Do not compile PhiTeX', install_prompts.typst())
 
 
 class TestOtherHints(_GettextMixin):

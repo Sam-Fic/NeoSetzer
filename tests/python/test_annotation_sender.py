@@ -334,11 +334,11 @@ class SendMappedTest(unittest.TestCase):
         with mock.patch.object(sender_module.agent_session_module, 'VTE_AVAILABLE', True), \
                 mock.patch.object(sender, '_tool_config', return_value={'name': 'opencode'}), \
                 mock.patch.object(sender_module, 'resolve_interpreter', return_value='pdflatex'):
-            sender.send_mapped(document, MAPPING)
+            sender.send_mapped(document, MAPPING, preset='Improve writing')
         session.send.assert_called_once()
         prompt = session.send.call_args[0][0]
         self.assertIn('alpha beta\nsecond line', prompt)
-        self.assertIn('The user specifically highlighted:', prompt)
+        self.assertIn('Specifically highlighted:', prompt)
         self.assertEqual(model.removed, [])
 
     def test_failure_keeps_model_untouched(self):

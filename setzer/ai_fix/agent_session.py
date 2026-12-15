@@ -65,6 +65,8 @@ _READY_IDLE_MS = 600
 _READY_CAP_MS = 8000
 # bracketed paste 与回车之间的间隔：给 TUI 处理粘贴的时间。
 _PASTE_SUBMIT_DELAY_MS = 80
+# 同一会话连续多条消息：提交后等待 TUI 接收，再粘贴下一条。
+_NEXT_PROMPT_DELAY_MS = 300
 
 
 def sanitize_prompt_for_terminal(text):
@@ -109,9 +111,11 @@ class AgentSession(Observable):
         self._generation = 0
         self._exited_handler = None
         self._pending = []
+        self._paste_pending = False
         self._ready_idle_id = None
         self._ready_cap_id = None
         self._submit_id = None
+        self._next_prompt_id = None
 
         self.terminal = None
         if VTE_AVAILABLE:
@@ -288,7 +292,7 @@ class AgentSession(Observable):
         ended = self.state == 'idle'
         self._child_pid = None
         self._cancel_ready_timers()
-        self._pending.clear()
+        self._clear_prompt_queue()
         if not ended:
             self._set_state('exited')
 
@@ -297,7 +301,7 @@ class AgentSession(Observable):
         杀子进程 + 清屏与滚回，恢复未打开状态；下次发送开新会话。'''
         self._kill_child()
         self._cancel_ready_timers()
-        self._pending.clear()
+        self._clear_prompt_queue()
         # 进程已结束，解除工具绑定：标签提示退回当前选择的工具。
         self.tool_binding = None
         if self.terminal is not None:
@@ -347,17 +351,42 @@ class AgentSession(Observable):
     def _mark_running(self):
         self._cancel_ready_timers()
         self._set_state('running')
-        pending = self._pending
-        self._pending = []
-        for i, prompt in enumerate(pending):
-            if i == 0:
-                self._inject(prompt)
-            else:
-                GLib.timeout_add(300 * i, self._inject_deferred, prompt)
+        self._drain_prompt_queue()
 
-    def _inject_deferred(self, prompt):
+    def _drain_prompt_queue(self):
+        '''空闲时取队首消息；粘贴/提交期间到达的消息保持 FIFO。'''
+        if (self.state != 'running' or self._paste_pending
+                or self._submit_id is not None or self._next_prompt_id is not None
+                or not self._pending):
+            return
+        prompt = self._pending.pop(0)
+        self._inject(prompt)
+
+    def _clear_prompt_queue(self):
+        self._pending.clear()
+        self._paste_pending = False
+        if self._submit_id is not None:
+            GLib.source_remove(self._submit_id)
+            self._submit_id = None
+        if self._next_prompt_id is not None:
+            GLib.source_remove(self._next_prompt_id)
+            self._next_prompt_id = None
+
+    def _submit(self):
+        self._submit_id = None
+        if self.terminal is not None and self.state == 'running':
+            self.terminal.feed_child(b'\r')
+            self._next_prompt_id = GLib.timeout_add(
+                _NEXT_PROMPT_DELAY_MS, self._send_next_prompt)
+        else:
+            self._paste_pending = False
+        return False
+
+    def _send_next_prompt(self):
+        self._next_prompt_id = None
+        self._paste_pending = False
         if self.state == 'running':
-            self._inject(prompt)
+            self._drain_prompt_queue()
         return False
 
     # ---- 发送 ----
@@ -383,10 +412,10 @@ class AgentSession(Observable):
             if error is not None:
                 return (False, error)
 
-        if self.state == 'running':
-            self._inject(prompt)
-        elif self.state == 'starting':
+        if self.state in ('running', 'starting'):
             self._pending.append(prompt)
+            if self.state == 'running':
+                self._drain_prompt_queue()
         else:
             was_exited = self.state == 'exited'
             success, message = self.spawn(cwd)
@@ -404,20 +433,14 @@ class AgentSession(Observable):
     def _inject(self, prompt):
         '''bracketed paste 多行注入 + 延迟回车提交。'''
         if self.terminal is None:
+            self._paste_pending = False
             return
+        self._paste_pending = True
         data = (b'\x1b[200~'
                 + sanitize_prompt_for_terminal(prompt).encode('utf-8')
                 + b'\x1b[201~')
         self.terminal.feed_child(data)
-        if self._submit_id is not None:
-            GLib.source_remove(self._submit_id)
         self._submit_id = GLib.timeout_add(_PASTE_SUBMIT_DELAY_MS, self._submit)
-
-    def _submit(self):
-        self._submit_id = None
-        if self.terminal is not None and self.state == 'running':
-            self.terminal.feed_child(b'\r')
-        return False
 
     def _copy_to_clipboard(self, prompt):
         try:
@@ -430,9 +453,7 @@ class AgentSession(Observable):
     def shutdown(self):
         self._kill_child()
         self._cancel_ready_timers()
-        if self._submit_id is not None:
-            GLib.source_remove(self._submit_id)
-            self._submit_id = None
+        self._clear_prompt_queue()
 
 
 def _(s):
