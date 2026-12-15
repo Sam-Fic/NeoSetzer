@@ -1097,7 +1097,9 @@ class PageShortcutsView(Adw.PreferencesPage):
 
     def __init__(self):
         Adw.PreferencesPage.__init__(self)
-        self.set_title(_('Keyboard Shortcuts'))
+        # 顶层分类页签使用短标题；菜单、命令面板和独立快捷键窗口仍用
+        # 完整的 “Keyboard Shortcuts”。
+        self.set_title(_('Shortcuts'))
         self.set_icon_name('input-keyboard-symbolic')
 
         # 分类组由控制器 load_shortcuts 动态创建（与快捷键窗口同一套分类），

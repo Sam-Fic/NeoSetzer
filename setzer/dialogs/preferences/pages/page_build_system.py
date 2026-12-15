@@ -1062,7 +1062,9 @@ class PageBuildSystemView(Adw.PreferencesPage):
 
     def __init__(self):
         Adw.PreferencesPage.__init__(self)
-        self.set_title(_('Build System'))
+        # 顶层分类页签使用短标题，避免默认宽度下与其他页签互相挤压；
+        # 完整名称仍保留在文档属性、菜单及构建相关操作中。
+        self.set_title(_('Build'))
         self.set_icon_name('system-run-symbolic')
 
         self.group_interpreter = Adw.PreferencesGroup()
