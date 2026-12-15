@@ -33,6 +33,7 @@ from setzer.ai_fix.commit_message import (
 from setzer.ai_fix.presets import (
     BUILTIN_TOOLS, build_git_message_prompt, merge_missing_builtins,
     message_template_for)
+from setzer.vcs import git_repository as git_module
 from setzer.vcs.git_repository import GitRepository, message_diff_args
 
 
@@ -303,6 +304,100 @@ class MessageContextTest(unittest.TestCase):
         self.assertIn('fatal: bad revision', context['error'])
         self.assertEqual(run_git.call_count, 1)
 
+    def test_cancel_event_is_passed_to_all_git_reads(self):
+        repo = self._repo()
+        event = threading.Event()
+        with mock.patch('setzer.vcs.git_repository.run_git') as run_git:
+            run_git.side_effect = [(0, 'DIFF'), (0, 'STAT')]
+            context = repo.message_context(
+                ['a.tex'], staged_only=True, cancel_event=event)
+        self.assertIsNone(context['error'])
+        self.assertEqual(run_git.call_count, 2)
+        for call in run_git.call_args_list:
+            self.assertIs(call.kwargs['cancel_event'], event)
+
+    def test_cancelled_diff_stops_before_stat(self):
+        repo = self._repo()
+        event = threading.Event()
+
+        def cancel_during_diff(*_args, **kwargs):
+            self.assertIs(kwargs['cancel_event'], event)
+            event.set()
+            return (None, '')
+
+        with mock.patch('setzer.vcs.git_repository.run_git',
+                        side_effect=cancel_during_diff) as run_git:
+            context = repo.message_context(
+                ['a.tex'], staged_only=True, cancel_event=event)
+        self.assertTrue(context['cancelled'])
+        self.assertEqual(run_git.call_count, 1)
+
+    def test_run_git_without_event_keeps_subprocess_run_path(self):
+        completed = subprocess.CompletedProcess(
+            ['git'], 0, stdout=b'DIFF', stderr=b'')
+        with mock.patch('setzer.vcs.git_repository.sandbox.host_command',
+                        return_value=['git']), \
+                mock.patch('setzer.vcs.git_repository.subprocess.run',
+                           return_value=completed) as run, \
+                mock.patch('setzer.document.build_system.builder.'
+                           'builder_build.popen_group') as popen:
+            code, output = git_module.run_git(['diff'], '/repo')
+
+        self.assertEqual((code, output), (0, 'DIFF'))
+        run.assert_called_once()
+        popen.assert_not_called()
+
+    def test_cancellable_run_git_timeout_terminates_process(self):
+        event = threading.Event()
+        process = mock.Mock()
+        process.communicate.side_effect = subprocess.TimeoutExpired('git', 0.2)
+        clock = mock.Mock(side_effect=[0.0, 0.1, 1.1])
+        terminate = mock.Mock()
+        with mock.patch('setzer.vcs.git_repository.sandbox.host_command',
+                        return_value=['git']), \
+                mock.patch.object(git_module.time, 'monotonic',
+                                  side_effect=clock), \
+                mock.patch('setzer.document.build_system.builder.'
+                           'builder_build.popen_group',
+                           return_value=process), \
+                mock.patch('setzer.document.build_system.builder.'
+                           'builder_build.terminate_process_tree',
+                           side_effect=terminate):
+            code, output = git_module.run_git(
+                ['diff'], '/repo', timeout=1, cancel_event=event)
+
+        self.assertIsNone(code)
+        self.assertEqual(output, '')
+        terminate.assert_called_once_with(process)
+
+    def test_cancellable_run_git_terminates_and_reaps_process(self):
+        event = threading.Event()
+        process = mock.Mock()
+
+        def communicate(**_kwargs):
+            if process.communicate.call_count == 1:
+                event.set()
+                raise subprocess.TimeoutExpired('git', 0.2)
+            return ('', '')
+
+        process.communicate.side_effect = communicate
+        terminate = mock.Mock()
+        with mock.patch('setzer.vcs.git_repository.sandbox.host_command',
+                        return_value=['git']), \
+                mock.patch('setzer.document.build_system.builder.'
+                           'builder_build.popen_group',
+                           return_value=process), \
+                mock.patch('setzer.document.build_system.builder.'
+                           'builder_build.terminate_process_tree',
+                           side_effect=terminate):
+            code, output = git_module.run_git(
+                ['diff'], '/repo', cancel_event=event)
+
+        self.assertIsNone(code)
+        self.assertEqual(output, '')
+        terminate.assert_called_once_with(process)
+        self.assertEqual(process.communicate.call_count, 2)
+
     def test_untracked_files_include_bounded_content_metadata(self):
         with tempfile.TemporaryDirectory() as tmp:
             with open(os.path.join(tmp, 'new.tex'), 'w', encoding='utf-8') as f:
@@ -456,6 +551,52 @@ class RunOnceTest(unittest.TestCase):
         self.assertEqual((stdout, error), ('', ''))
         which.assert_not_called()
         popen.assert_not_called()
+
+    def test_cancel_during_render_prevents_process_start(self):
+        event = threading.Event()
+
+        def cancel_after_render(*_args):
+            event.set()
+            return ['/usr/bin/pi', '--print', 'PROMPT']
+
+        with mock.patch.object(
+                agent_runner, '_which_on_host', return_value='/usr/bin/pi'), \
+                mock.patch.object(agent_runner, 'render_template',
+                                  side_effect=cancel_after_render), \
+                mock.patch('setzer.document.build_system.builder.'
+                           'builder_build.popen_group') as popen:
+            ok, stdout, error = agent_runner.run_once(
+                dict(self.TOOL), 'PROMPT', '/repo', cancel_event=event)
+
+        self.assertFalse(ok)
+        self.assertEqual((stdout, error), ('', ''))
+        popen.assert_not_called()
+
+    def test_cancel_during_popen_is_handled_by_first_wait_check(self):
+        event = threading.Event()
+        process = mock.Mock()
+        process.communicate.return_value = ('', '')
+
+        def start_process(*_args, **_kwargs):
+            event.set()
+            return process
+
+        terminate = mock.Mock()
+        with mock.patch.object(
+                agent_runner, '_which_on_host', return_value='/usr/bin/pi'), \
+                mock.patch('setzer.document.build_system.builder.'
+                           'builder_build.popen_group',
+                           side_effect=start_process), \
+                mock.patch('setzer.document.build_system.builder.'
+                           'builder_build.terminate_process_tree',
+                           side_effect=terminate):
+            ok, _stdout, error = agent_runner.run_once(
+                dict(self.TOOL), 'PROMPT', '/repo', cancel_event=event)
+
+        self.assertFalse(ok)
+        self.assertEqual(error, '')
+        terminate.assert_called_once_with(process)
+        process.communicate.assert_called_once_with(timeout=5)
 
     def test_cancel_terminates_only_current_process_tree(self):
         event = threading.Event()

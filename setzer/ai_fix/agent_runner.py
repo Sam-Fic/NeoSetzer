@@ -637,6 +637,9 @@ def run_once(tool_config, prompt, cwd, timeout=120, cancel_event=None):
     env.update({'NO_COLOR': '1', 'TERM': 'dumb',
                 'GIT_TERMINAL_PROMPT': '0'})
 
+    if cancel_event is not None and cancel_event.is_set():
+        return (False, '', '')
+
     from setzer.document.build_system.builder.builder_build import (
         popen_group, terminate_process_tree)
     try:

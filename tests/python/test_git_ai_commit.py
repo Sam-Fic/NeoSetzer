@@ -536,7 +536,8 @@ class GenerateMessageTest(unittest.TestCase):
         run_once = mock.Mock()
         idle_add = mock.Mock()
 
-        def message_context(_files, _staged_only):
+        def message_context(_files, _staged_only, cancel_event=None):
+            self.assertIs(cancel_event, event)
             event.set()
             return {'error': None, 'diff': '', 'untracked': [],
                     'history': [], 'stat': '', 'untracked_files': []}

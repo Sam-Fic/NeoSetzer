@@ -857,8 +857,9 @@ class GitSection(object):
         if cancel_event.is_set():
             return False
         try:
-            context = repo.message_context(files, staged_only)
-            if cancel_event.is_set():
+            context = repo.message_context(
+                files, staged_only, cancel_event=cancel_event)
+            if cancel_event.is_set() or context.get('cancelled'):
                 return False
             if context.get('error'):
                 GLib.idle_add(

@@ -35,6 +35,7 @@ import stat
 import subprocess
 import sys
 import threading
+import time
 
 from setzer.helpers import sandbox
 from setzer.helpers.observable import Observable
@@ -126,11 +127,57 @@ def git_available():
     return GLib.find_program_in_path('git') is not None
 
 
-def run_git(args, cwd, timeout=15):
+def _run_git_cancellable(final_cmd, popen_kwargs, timeout, cancel_event):
+    '''在后台调用线程中等待 git，并响应本次生成任务的取消事件。'''
+    from setzer.document.build_system.builder.builder_build import (
+        popen_group, terminate_process_tree)
+
+    if cancel_event.is_set():
+        return None, ''
+    kwargs = dict(popen_kwargs)
+    kwargs.pop('timeout', None)
+    try:
+        process = popen_group(final_cmd, **kwargs)
+    except (FileNotFoundError, OSError):
+        return None, ''
+
+    deadline = time.monotonic() + timeout
+    completed = False
+    stdout = ''
+    try:
+        while not cancel_event.is_set():
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            try:
+                stdout, _stderr = process.communicate(
+                    timeout=min(0.2, remaining))
+                completed = True
+                break
+            except subprocess.TimeoutExpired:
+                continue
+
+        if not completed or cancel_event.is_set():
+            # 取消与 deadline 到期都不采用部分输出；terminate 后再 communicate
+            # 回收管道和子进程，避免僵尸进程与泄漏的文件描述符。
+            terminate_process_tree(process)
+            try:
+                process.communicate(timeout=5)
+            except subprocess.TimeoutExpired:
+                pass
+            return None, ''
+        return process.returncode, os.fsdecode(stdout or '')
+    except (OSError, subprocess.SubprocessError):
+        return None, ''
+
+
+def run_git(args, cwd, timeout=15, cancel_event=None):
     '''同步执行 git 子进程，返回 (returncode, combined_output)。
 
     stdout/stderr 合并返回，与 document_stats 的 texcount 模式一致。
-    任何启动失败/超时都返回 (None, '')，调用方按失败处理。'''
+    任何启动失败/超时都返回 (None, '')，调用方按失败处理。传入
+    cancel_event 时启用独立进程组与短间隔轮询，供可取消的只读上下文
+    生成使用；其它调用保持原有 subprocess.run 路径。'''
     popen_kwargs = dict(
         cwd=cwd,
         stdout=subprocess.PIPE,
@@ -150,14 +197,16 @@ def run_git(args, cwd, timeout=15):
         '-c', 'log.showSignature=false',
         '--no-pager',
     ]
+    final_cmd = sandbox.host_command('git', harden_args + list(args))
+    if cancel_event is not None:
+        return _run_git_cancellable(
+            final_cmd, popen_kwargs, timeout, cancel_event)
     try:
         # Flatpak 下 git 在宿主上：命令经 flatpak-spawn --host 转出去；cwd 是
         # 沙盒能看到的路径（XDG 目录的真实路径，或 Open a Folder 导出的
         # /run/user/.../doc portal 路径），document portal 的 FUSE 挂载在宿主
         # 同一位置可见，无需换算。
-        result = subprocess.run(
-            sandbox.host_command('git', harden_args + list(args)),
-            **popen_kwargs)
+        result = subprocess.run(final_cmd, **popen_kwargs)
     except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
         return None, ''
     # 文件名在 Unix 上是字节串，不一定是合法 UTF-8。surrogateescape 与
@@ -715,23 +764,29 @@ class GitRepository(Observable):
             return bool(entry['untracked'] or status.startswith('A'))
         return False
 
-    def message_context(self, files, staged_only):
+    def message_context(self, files, staged_only, cancel_event=None):
         '''读取生成提交信息所需的 diff 文本（同步，供后台线程调用）。
 
         返回 {'diff', 'stat', 'untracked', 'untracked_files', 'history',
         'error'}。untracked 保留路径列表；untracked_files 附带每个未跟踪
         文件的有界文本内容或二进制/缺失元数据。出错时 diff/stat 为空串、
-        error 为可展示文本。
+        error 为可展示文本。cancel_event 置位时终止当前 git 读取并尽快返回。
         '''
         code, diff = run_git(
-            message_diff_args(files, staged_only), self.root, timeout=30)
+            message_diff_args(files, staged_only), self.root, timeout=30,
+            cancel_event=cancel_event)
+        if cancel_event is not None and cancel_event.is_set():
+            return {'cancelled': True, 'error': None}
         effective_staged = staged_only
         if code != 0 and not staged_only and _missing_head(diff):
             # 新仓库还没有首个提交：`git diff HEAD` 必然失败。退回 index，
             # 文件清单仍由调用方提供，足以描述一次初始提交。
             effective_staged = True
             code, diff = run_git(
-                message_diff_args(files, True), self.root, timeout=30)
+                message_diff_args(files, True), self.root, timeout=30,
+                cancel_event=cancel_event)
+            if cancel_event is not None and cancel_event.is_set():
+                return {'cancelled': True, 'error': None}
         if code != 0:
             return {
                 'diff': '', 'stat': '', 'untracked': [],
@@ -740,7 +795,9 @@ class GitRepository(Observable):
             }
         _stat_code, stat = run_git(
             message_diff_args(files, effective_staged, stat=True), self.root,
-            timeout=30)
+            timeout=30, cancel_event=cancel_event)
+        if cancel_event is not None and cancel_event.is_set():
+            return {'cancelled': True, 'error': None}
         state = self.state or {}
         in_scope = set(files or [])
         untracked = [entry['path'] for entry in state.get('changed_files', [])
@@ -749,6 +806,8 @@ class GitRepository(Observable):
         untracked_files = []
         remaining = UNTRACKED_TOTAL_LIMIT
         for path in untracked:
+            if cancel_event is not None and cancel_event.is_set():
+                return {'cancelled': True, 'error': None}
             metadata = _read_untracked_context(
                 self.root, path, min(UNTRACKED_CONTENT_LIMIT, remaining))
             if metadata['kind'] == 'text':
