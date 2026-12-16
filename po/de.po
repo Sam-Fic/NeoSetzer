@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: setzer\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-16 20:50+0800\n"
+"POT-Creation-Date: 2026-12-17 00:38+0800\n"
 "PO-Revision-Date: 2023-06-28 14:11+0000\n"
 "Last-Translator: Óscar Fernández Díaz <oscfdezdz@users.noreply.hosted.weblate.org>\n"
 "Language-Team: German <https://hosted.weblate.org/projects/setzer/application/de/>\n"
@@ -1248,7 +1248,7 @@ msgstr "Diff-Ansicht"
 #: setzer/command_palette/catalog.py:184
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:320
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:133
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1655
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1691
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:280
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:887
 msgid "Fullscreen PDF Preview"
@@ -10084,124 +10084,125 @@ msgstr "Hilfeseiten werden aus Sicherheitsgründen ohne JavaScript dargestellt. 
 msgid "PDF Preview"
 msgstr "PDF-Vorschau"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:594
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:601
 msgid "Click Refresh to typeset the diff"
 msgstr "Klicken Sie auf „Aktualisieren“, um den Diff zu setzen"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:655
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:662
 #, python-brace-format
 msgid "the last commit ({sha})"
 msgstr "dem letzten Commit ({sha})"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:656
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:663
 msgid "the last commit"
 msgstr "dem letzten Commit"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:658
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:665
 msgid "a snapshot you took"
 msgstr "einer von Ihnen erstellten Momentaufnahme"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:660
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:667
 msgid "the document before the AI task"
 msgstr "das Dokument vor der KI-Aufgabe"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:661
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:668
 msgid "an earlier snapshot"
 msgstr "einer früheren Momentaufnahme"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:720
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:727
 msgid "Typeset diffs need PhiTeX 1.0.3 or newer"
 msgstr "Gesetzte Diffs benötigen PhiTeX 1.0.3 oder neuer."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:721
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:728
 msgid "Typeset diffs need latexdiff (install it with TeX Live or MiKTeX)"
 msgstr "Gesetzte Diffs benötigen latexdiff (installieren Sie es mit TeX Live oder MiKTeX)"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:723
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:730
 msgid "No LaTeX compiler is available for typeset diffs"
 msgstr "Für gesetzte Diffs ist kein LaTeX-Compiler verfügbar"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:810
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:869
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:817
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:876
 msgid "Set a baseline first"
 msgstr "Setzen Sie zuerst eine Basislinie."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:866
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:873
 msgid "No changes since the baseline"
 msgstr "Keine Änderungen seit der Basislinie."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:872
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1173
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:879
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1180
 msgid "The typeset diff needs a running PhiTeX build"
 msgstr "Der gesetzte Diff benötigt einen laufenden PhiTeX-Build."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:876
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1179
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:883
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1186
 msgid "The typeset diff needs latexdiff and a working LaTeX compiler"
 msgstr "Der gesetzte Diff benötigt latexdiff und einen funktionierenden LaTeX-Compiler"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:883
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:890
 msgid "Diff works on LaTeX documents only"
 msgstr "Diff funktioniert nur bei LaTeX-Dokumenten."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:884
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:891
 msgid "Save the document before taking a baseline"
 msgstr "Speichern Sie das Dokument, bevor Sie eine Basislinie setzen."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:885
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:892
 msgid "This document has no build chain yet"
 msgstr "Dieses Dokument hat noch keine Build-Kette."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:886
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:893
 msgid "Could not take a baseline snapshot here"
 msgstr "Hier konnte keine Momentaufnahme für eine Basislinie erstellt werden."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:887
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:894
 msgid "This folder is not a Git repository"
 msgstr "Dieser Ordner ist kein Git-Repository."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1174
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1181
 msgid "Could not build the accepted-state preview: a pending change could not be located"
 msgstr "Die Vorschau des akzeptierten Stands konnte nicht erstellt werden: Eine ausstehende Änderung konnte nicht gefunden werden."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1182
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1189
 msgid "Could not build the accepted-state preview"
 msgstr "Die Vorschau des akzeptierten Stands konnte nicht erstellt werden."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1204
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1211
 msgid "Temporary view — only pending changes are marked"
 msgstr "Temporäre Ansicht — nur ausstehende Änderungen werden markiert."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1210
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1217
 msgid "This file is not in the last commit, so all of it shows as added"
 msgstr "Diese Datei ist nicht im letzten Commit enthalten, daher wird alles als neu hinzugefügt angezeigt."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1213
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1220
 msgid "Comparing the working tree with the last commit"
 msgstr "Arbeitsverzeichnis wird mit dem letzten Commit verglichen."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1435
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1442
 msgid "Maximum zoom level reached"
 msgstr "Maximale Zoomstufe erreicht"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1437
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1444
 msgid "Minimum zoom level reached"
 msgstr "Minimale Zoomstufe erreicht"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1493
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1521
 msgid "Build failed — showing the previous PDF"
 msgstr "Erstellung fehlgeschlagen — vorherige PDF wird angezeigt"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1507
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1539
 #, python-brace-format
 msgid "of {total}"
 msgstr "von {total}"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1509
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1544
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1545
 msgid "No Preview"
 msgstr "Keine Vorschau"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1654
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1690
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:886
 msgid "Exit Fullscreen PDF Preview"
 msgstr "PDF-Vollbildvorschau verlassen"

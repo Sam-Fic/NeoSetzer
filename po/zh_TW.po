@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: NeoSetzer\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-16 20:50+0800\n"
+"POT-Creation-Date: 2026-12-17 00:38+0800\n"
 "PO-Revision-Date: 2026-07-27\n"
 "Last-Translator: NeoSetzer contributors\n"
 "Language-Team: Chinese (Traditional)\n"
@@ -1250,7 +1250,7 @@ msgstr "Diff 視圖"
 #: setzer/command_palette/catalog.py:184
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:320
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:133
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1655
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1691
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:280
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:887
 msgid "Fullscreen PDF Preview"
@@ -10058,124 +10058,125 @@ msgstr "說明頁面為了安全性會停用 JavaScript 進行渲染。靜態文
 msgid "PDF Preview"
 msgstr "PDF 預覽"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:594
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:601
 msgid "Click Refresh to typeset the diff"
 msgstr "點擊「重新整理」以排版 Diff"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:655
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:662
 #, python-brace-format
 msgid "the last commit ({sha})"
 msgstr "上次提交（{sha}）"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:656
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:663
 msgid "the last commit"
 msgstr "上次提交"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:658
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:665
 msgid "a snapshot you took"
 msgstr "你建立的快照"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:660
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:667
 msgid "the document before the AI task"
 msgstr "AI 工作前的文件"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:661
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:668
 msgid "an earlier snapshot"
 msgstr "較早的快照"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:720
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:727
 msgid "Typeset diffs need PhiTeX 1.0.3 or newer"
 msgstr "排版級 Diff 需要 PhiTeX 1.0.3 或更新版本"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:721
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:728
 msgid "Typeset diffs need latexdiff (install it with TeX Live or MiKTeX)"
 msgstr "排版級 Diff 需要 latexdiff（可透過 TeX Live 或 MiKTeX 安裝）"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:723
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:730
 msgid "No LaTeX compiler is available for typeset diffs"
 msgstr "沒有可用於排版級 Diff 的 LaTeX 編譯器"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:810
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:869
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:817
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:876
 msgid "Set a baseline first"
 msgstr "請先設定一個基準"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:866
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:873
 msgid "No changes since the baseline"
 msgstr "自基準以來沒有變更"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:872
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1173
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:879
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1180
 msgid "The typeset diff needs a running PhiTeX build"
 msgstr "排版級 Diff 需要 PhiTeX 正在執行"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:876
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1179
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:883
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1186
 msgid "The typeset diff needs latexdiff and a working LaTeX compiler"
 msgstr "排版級 Diff 需要 latexdiff 和可用的 LaTeX 編譯器"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:883
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:890
 msgid "Diff works on LaTeX documents only"
 msgstr "Diff 僅適用於 LaTeX 文件"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:884
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:891
 msgid "Save the document before taking a baseline"
 msgstr "設定基準前請先儲存文件"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:885
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:892
 msgid "This document has no build chain yet"
 msgstr "這份文件還沒有建置鏈"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:886
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:893
 msgid "Could not take a baseline snapshot here"
 msgstr "無法在此建立基準快照"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:887
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:894
 msgid "This folder is not a Git repository"
 msgstr "這個資料夾不是 Git 儲存庫"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1174
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1181
 msgid "Could not build the accepted-state preview: a pending change could not be located"
 msgstr "無法產生已接受狀態預覽：有一處待審變更無法定位"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1182
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1189
 msgid "Could not build the accepted-state preview"
 msgstr "無法產生已接受狀態預覽"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1204
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1211
 msgid "Temporary view — only pending changes are marked"
 msgstr "臨時檢視 — 僅標記仍待審的變更"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1210
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1217
 msgid "This file is not in the last commit, so all of it shows as added"
 msgstr "這個檔案不在上次提交裡，所以整篇都顯示為新增"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1213
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1220
 msgid "Comparing the working tree with the last commit"
 msgstr "正在比較工作區與上次提交"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1435
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1442
 msgid "Maximum zoom level reached"
 msgstr "已達最大縮放層級"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1437
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1444
 msgid "Minimum zoom level reached"
 msgstr "已達最小縮放層級"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1493
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1521
 msgid "Build failed — showing the previous PDF"
 msgstr "建置失敗——顯示先前的 PDF"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1507
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1539
 #, python-brace-format
 msgid "of {total}"
 msgstr "/ {total}"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1509
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1544
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1545
 msgid "No Preview"
 msgstr "無預覽"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1654
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1690
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:886
 msgid "Exit Fullscreen PDF Preview"
 msgstr "退出全螢幕 PDF 預覽"
