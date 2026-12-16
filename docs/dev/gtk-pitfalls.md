@@ -227,6 +227,25 @@ GTK4 中 widget 一旦 `set_layout_manager(...)`，分配走 layout manager 的
   `workspace.pop_out_preview` / `pop_in_preview`；回归测试
   [test_preview_presentation.py](../../tests/python/test_preview_presentation.py)。
 
+### 3.6 手动把列表选中行滚进视口：用内容层坐标，别用 viewport 坐标
+
+焦点不在列表上时（如命令面板把焦点钉在搜索框、方向键由面板自己消费），
+`Gtk.ListBox` 不会替我们把选中行带进视野，得自己调 `vadjustment`。两个坑
+（GTK 4.22 / PyGObject 实测，见 [dialog.py](../../setzer/command_palette/dialog.py) 的 `scroll_row_into_view`）：
+
+- `row.compute_bounds(viewport)` 返回的 y **含滚动偏移**，和
+  `adjustment.get_value()` 不同坐标系：直接比 `top < value` 几乎永不成立，
+  滚动完全不跟随。
+- 同一帧内 `adjustment.set_value()` 之后，`compute_bounds(viewport)` 仍返回
+  **旧几何**（要等下一帧布局才更新）。按差值增量修正（`value + top`）在
+  按住方向键、同帧连推多步时会累加过头，越滚越偏。
+- 正确做法：以视口内容层（`viewport.get_child()`，通常是 `Adw.Clamp`）为
+  参照调 `compute_bounds(content)`，得到与滚动无关的绝对内容坐标，再和
+  `value` / `value + page_size` 比并**设绝对值**。结果集重建后选中回第一行
+  时，新行还没布局、拿不到坐标，直接 `set_value(0)` 归零。
+- 回归测试 [test_command_palette_scroll.py](../../tests/python/test_command_palette_scroll.py)
+  （含同帧多步与上移场景）。
+
 ## 4 文本与绘制
 
 ### 4.1 get_iter_at_line* 返回 (ok, iter) 元组

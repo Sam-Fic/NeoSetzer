@@ -244,6 +244,10 @@ class CommandPaletteDialog(DialogView):
         self.empty_status_page.set_visible(not has_results)
         if self.command_rows:
             self.select_row(self.command_rows[0])
+            # 结果集重建后选中回到第一行，视口也要跟着回顶部，否则改查询时
+            # 会停在上一轮滚到的位置，选中的首行落在视野外。这里不靠
+            # scroll_row_into_view：新行还没布局，compute_bounds 拿不到坐标。
+            self.scrolled_window.get_vadjustment().set_value(0)
 
     def append_row(self, listbox: Gtk.ListBox, row):
         listbox.append(row)
@@ -365,8 +369,44 @@ class CommandPaletteDialog(DialogView):
     def select_index(self, index: int):
         if not 0 <= index < len(self.command_rows):
             return
+        row = self.command_rows[index]
         # 只改选中不抢焦点：焦点留在搜索框，之后继续打字仍进查询框。
-        self.select_row(self.command_rows[index])
+        self.select_row(row)
+        self.scroll_row_into_view(row)
+
+    def scroll_row_into_view(self, row):
+        '''把选中行滚进可视区。
+
+        焦点常驻搜索框，方向键由面板自己消费，列表拿不到焦点，所以
+        Gtk.ListBox 不会替我们把选中行带进视野；跨分组下移时选中项会
+        跑出视口。这里手动调整 vadjustment。
+
+        坐标系：``compute_bounds(viewport)`` 返回的坐标含滚动偏移，而且
+        同一帧内 ``set_value()`` 之后仍返回旧几何（实测），按住方向键
+        时增量修正会越滚越偏。改用视口内容层（clamp）为参照，它的
+        y 就是与滚动无关的内容坐标，可直接和 adjustment 的
+        value/page_size 比较并设成绝对值。
+        '''
+        viewport = self.scrolled_window.get_child()
+        adjustment = self.scrolled_window.get_vadjustment()
+        content = viewport.get_child() if viewport is not None else None
+        if content is None or adjustment is None:
+            return
+        page_size = adjustment.get_page_size()
+        if page_size <= 0:
+            return
+        # 首帧（present 之前 refresh_results）还没布局，拿不到坐标就跳过；
+        # 那时选中的是第一行，本来就在视口顶部。
+        ok, rect = row.compute_bounds(content)
+        if not ok:
+            return
+        top = rect.get_y()
+        bottom = top + rect.get_height()
+        value = adjustment.get_value()
+        if top < value:
+            adjustment.set_value(top)
+        elif bottom > value + page_size:
+            adjustment.set_value(bottom - page_size)
 
     def activate_selected(self) -> bool:
         row = self.get_selected_row()
