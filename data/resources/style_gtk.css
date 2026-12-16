@@ -390,14 +390,14 @@ row.accent {
 
 /*
  * 统一"当前项"选中样式（对话框类列表）：Bibliography Manager 条目列表、
- * 文档向导（文档类 / Beamer 主题）、Add/Remove Packages 双列表。
- * 这些列表用编程式 select_row 做当前项指示（无独立 accent 类），此前走
- * libadwaita 原生 :selected 实底高亮，比统一方案深得多。加 .accent-selection
- * 后与命令面板 / autocomplete 的半透明 0.25 选中一致。不做 :focus-within
- * 门控——弹窗中选中即当前项指示，焦点移到详情面板时高亮需保留。
+ * 文档向导（文档类 / Beamer 主题）。这些列表用编程式 select_row 做当前项
+ * 指示（无独立 accent 类），此前走 libadwaita 原生 :selected 实底高亮，
+ * 比统一方案深得多。加 .accent-selection 后与命令面板 / Open Documents 的
+ * 当前项一致（accent-subtle 0.12）。不做 :focus-within 门控——弹窗中选中
+ * 即当前项指示，焦点移到详情面板时高亮需保留。
  */
 .accent-selection row:selected {
-    background: @setzer_accent_selected;
+    background: @setzer_accent_subtle;
 }
 
 /*
