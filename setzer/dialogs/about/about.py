@@ -54,14 +54,17 @@ class AboutDialog(object):
         # （"Document must begin with an element"）。用 <ul><li> 包裹成列表。
         self.view.set_release_notes(_('''
 <ul>
-<li>New: Flatpak bundle, plus a Debian package renamed neosetzer so it can replace upstream Setzer</li>
-<li>New: in-app update checks, with a dedicated update page</li>
-<li>New: Diff review with per-block accept and revert</li>
-<li>New: recent documents survive restarts, and the start page list can be collapsed</li>
-<li>Improved: the app id is now org.cvfosammmm.NeoSetzer, with automatic migration of settings and user data</li>
-<li>Improved: builds clean up the whole process group, leaving no orphaned TeX processes</li>
-<li>Improved: the PDF preview toolbar is trimmed, with theme colors and the external viewer in the context menu</li>
-<li>Fixed: rebuilt PDFs are no longer mistaken for external changes, and stopping a build no longer spins at 100% CPU</li>
+<li>New: the help manual opens in its own reference window (F1), and Shift+F1 peeks at the command under the cursor</li>
+<li>New: the PDF preview can fill the window as a presentation layer, and its layout is remembered across sessions</li>
+<li>New: AI annotations gain a toolbox (undo delete, resend, last prompt), with presets referenced by stable IDs</li>
+<li>New: AI-generated commit messages, now including untracked files and cancellable</li>
+<li>New: the build log is a bottom panel, with per-build-path auto-open thresholds</li>
+<li>New: snippets gain tabstop sessions, SELECTED_TEXT and shareable JSON import and export</li>
+<li>Improved: smart typing and completion yield while an input method is composing</li>
+<li>Improved: saves are atomic, and undoing back to the saved text clears the dirty marker</li>
+<li>Improved: the page indicator follows scrolling in real time</li>
+<li>Fixed: a path outside the project is no longer silently cleared in the build configuration</li>
+<li>Fixed: crash recovery no longer interrupts startup with a modal dialog</li>
 </ul>'''))
         # 环境信息与日志头共用一份实现：GTK/Adw 版本决定很多故障是否可复现，
         # Flatpak 决定宿主工具能否找到，会话后端影响窗口定位类问题。

@@ -80,6 +80,11 @@
     </requires>
 
     <releases>
+        <release version="93" date="2026-12-17">
+            <description>
+                <p>Help moved into its own reference window with a Shift+F1 peek at the command under the cursor, a presentation layer that fills the window with the PDF preview and remembers its layout, AI annotations with stable preset IDs and a toolbox, AI commit messages that include untracked files and can be cancelled, a build log bottom panel with per-path auto-open thresholds, snippet tabstop sessions with shareable JSON import and export, atomic saves with content-based dirty tracking, and an editor that yields to input methods while composing.</p>
+            </description>
+        </release>
         <release version="92" date="2026-12-06">
             <description>
                 <p>A single-file Flatpak bundle alongside the .deb (host toolchain reached through flatpak-spawn, TeX from the SDK extension), a general Diff review view with per-block accept/revert, persistent recent documents with a collapse toggle, a redesigned update page, in-app update checks, and fixes for build teardown, preview false positives, the start page layout, Flatpak host-tool discovery, the Flatpak missing-interpreter hint, and session-log mirroring with shareable diagnostics.</p>

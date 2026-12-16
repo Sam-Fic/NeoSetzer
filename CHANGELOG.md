@@ -1,15 +1,21 @@
 # Changelog
 
-## 未发布
+## v93 — 2026-12-17
 
 ### 主要改进
 
 - **帮助迁出右栏，改为独立的资料窗口**：帮助此前和 PDF 预览并列在右栏分段控件里，但它并不描述当前文档，和「当前文档的投影」不是同级视图，放在一起既让三档分段控件多出一档非文档页，也让帮助被「有没有打开 LaTeX 文档」这条闸门卡住。现在按 F1 打开独立的单例窗口，导航、搜索、JS 提示都在窗口自己的标题栏里；关窗只隐藏，浏览位置、搜索词与窗口尺寸都留着，再按 F1 回到原处。右栏因此收敛为单一内容：只有 PDF 预览（PDF / 片段 / Diff 三档不变）。
+
 - **命令面板可搜帮助手册**：命令面板的搜索框同时检索手册页，新增「帮助页面」分组，回车直接跳到对应页面；查询与某页标题整体对齐时该页置顶，避免搜 `\tabular` 先给出同一章里的相邻符号。索引仍按需懒加载，从不搜帮助的会话不产生磁盘开销。
+
 - **Shift+F1 速查光标处的命令**：光标停在控制词或 `\begin{...}` 环境里按 Shift+F1，编辑器内就地弹出该命令的手册条目（命令名作标题，章节只在与之不同的时候显示），可一键跳到完整页面（定位到确切那一页，而非模糊命中的第一条）。光标处没有命令、或手册里查不到时给出提示；弹出层随编辑与滚动自动收起，焦点回到编辑器。
+
 - **输入法组字期间不再抢键**：智能引号、自动上下标、括号自动配对、多光标逐点插入、`\begin`/`\end` 名字同步、补全的 Tab 接受与 typst 的 Ctrl+Space 都挂在按键捕获相位，早于编辑器把键交给输入法，于是中文/日文用户组字时敲 `"` 会被换成 ``` `` ```、敲 `(` 只出半角 `()`、拼音字母被插进每一个光标。现在这些规则在检测到输入法正在组字时一律让路（含 Backspace / Enter / Tab / Esc / 方向键这些被输入法用于删改、选词、翻页的键，裸 Esc 不再顺手清掉多光标），Ctrl/Alt 组合仍归编辑器所以组字中照样能保存与撤销；组字状态提升到文档级，typst、bibtex 文档同样受保护；输入法漏发结束信号时的残留也会自行校正。**已知限制**：多光标已经激活时**新起**的组字仍进不了输入法（要改成语法层镜像提交文本，属后续重构）；中文输入法「英文标点」开关下直接提交的符号没有组字过程，无从判定。
+
 - **注释与 verbatim 里不再弹命令补全**：`\begin{verbatim}`、`\verb`、`\url`、`lstlisting`、`minted`、`\begin{comment}` 以及行内 `%` 注释里的 `\foo` 只是原文，之前补全窗照样弹，接受后把 `\section{•}` 写进注释或原文。现在激活与手动 Ctrl+Space 都查这层上下文，弹窗存活期间把光标挪进注释也会自动收起。判据与括号自动配对用的是同一套（`%` 按文本判、其余问 `code-context`），数学区与正文的补全不受影响。
+
 - **撤销回原文就不再算「未保存」**：标题栏的 `*` 之前完全跟着 `Gtk.TextBuffer` 的 modified 走，而它的判定是「当前撤销栈位置是否等于 `set_modified(False)` 那刻记录的栈位」——保存之后应用还会给正文施加构建诊断、代码折叠、搜索高亮、批注与拼写波浪线这些标签改动，打字又被合并成一个 500 ms 的用户动作组，栈位一旦错开，Ctrl+Z 回到与磁盘一字不差的正文，`*` 仍然挂着：关标签、退出、关闭全部照旧弹「未保存的更改」，AutoSave 还持续给这份没改动的内容写崩溃恢复副本。gtksourceview 5 拿不到撤销栈深度（`GtkSource.UndoManager` 没导出到 GI，Buffer 只有 can-undo / can-redo），没法按「距保存点几步」纠正，于是改为按内容判定：文档在成功写盘 / 读盘时记下缓冲区全文作为保存点基线，在撤销重做收尾与打字停顿时比对（先按字符数 O(1) 预筛，打字热路径不取全文），一致才清 modified——顶栏、文档切换器、关闭与退出确认、保存-即-构建、git 侧栏都只读这一个标志，全线自动跟随。标签页同时第一次有了未保存标记（`Adw.TabPage` 的 indicator 圆点，固定标签居中显示）。未命名文档没有磁盘对照物，编辑后保持脏直到首次保存；文件被外部删除、外部改动后选「保留当前版本」、恢复副本写入、换行符目标改变这几种「缓冲区与磁盘本就不一致」的情形作废基线，不会被误判成已保存——反过来，同一个栈位判定也敢在这些情况下自行把标志清掉（撤销只要回到它记录的栈位就认为干净），所以判定是双向的：相等才清脏，无从证明就补脏。
+
 - **「上/下方添加光标」改到 Alt+Shift+↑/↓，把 Ctrl+Shift+↑/↓ 还给段落选择**：Ctrl+Shift+↑/↓ 是 GtkTextView 内建的「按段落扩展选区」（GTK 在注册 Ctrl+↑/↓ 段落移动时连带注册了 Shift 扩展版），多光标占着它，键盘用户就没法整段选取正文；同时按键处理器里还硬编码过一份 Ctrl+Alt+↑/↓ 的同功能分支——它不出现在快捷键设置页、快捷键窗口和冲突检测里，改绑也关不掉。现在添加光标的默认键是 Alt+Shift+↑/↓（箭头键里唯一未被桌面与编辑器占用的组合，代价是 GtkSourceView 的 Alt+Shift+↑/↓ 滚动视口被让出），Ctrl+Shift+↑/↓ 恢复原生段落扩展选择，硬编码分支删除；老配置里仍等于两代旧默认（Ctrl+Alt、Ctrl+Shift）的键位自动迁到新默认，用户自定义的键位保留。快捷键窗口与偏好设置同步显示新键，并补上「按键处理器主张的组合键必须在键位地图上可见」的门禁测试。
 
 - **保存不再可能写坏文件，混合换行符不再整篇改写**：文档保存此前是就地截断覆盖（`open(filename, 'wb')`），磁盘满、配额耗尽或断电落在写入中途，`.tex` 就只剩半份甚至空文件；现在改走「同目录临时文件 + fsync + 原子改名」，并保留目标文件原有的权限位与属组（项目级搜索替换与文献管理对话框此前用 `mkstemp` 直接换掉文件，会把用户的 `.tex`/`.bib` 静默降成 0600，一并修掉）。内容一字未改的 Ctrl+S 直接跳过落盘，不再换 inode、不再刷新 mtime 去点燃 `latexmk -pvc` 这类外部轮询。换行符判定从「文件里出现过一处 CRLF 就算 CRLF 文件」改为按终止符**多数表决**（平票 LF > CRLF > CR）：2003 行里混进 1 行 Windows 换行的文件不再被整篇改写成 CRLF——git 管理的工程里那就是整篇 diff 加 blame 全线漂移，现在只动那一行。同时把它摊开给用户看：文档属性的「行尾格式」显示磁盘上的实际构成（`2002 LF, 1 CRLF`），命令面板新增两条显式转换（统一为 LF / CRLF）。
@@ -18,19 +24,87 @@
 
 - **启动崩溃恢复不再弹窗打断**：上次崩溃留下的未保存副本此前会在启动时直接弹出模态框，询问是否恢复——用户还没看清应用状态就得先做决定。现在改为窗口内的非模态恢复入口：副本归到哪个文档，就常驻显示在那个文档的状态栏（与「外部磁盘变更」同一范式）；没有对应文档的在欢迎页列出，主菜单另有永远可达的兜底项；点开入口才出现「恢复 / 丢弃」的决策对话框。用户做出选择之前，恢复副本与清单条目一律保留，正常退出也不清理，下次启动继续提供入口——恢复数据不会因为一次没弹出的窗而丢掉。
 
+- **全窗口 PDF 预览演示层**：预览可以弹出为覆盖整个窗口的演示层（进入时预览面板从右栏重挂到窗口级 overlay，退出时挂回），缩放四件套悬浮到内容区右下角，进出用截图交叉淡变过渡；独立窗口的系统全屏与「弹出 / 全屏 / 演示」三种互斥布局跨会话保留。窄窗下预览折叠为全宽抽屉时，工具栏行首补上返回按钮。
+
+- **页码指示器跟着滚动实时更新**：滚动时 `position_changed` 每帧触发，原来走纯 debounce——滚动全程一次都不刷新，停手后才跳到最终页，观感像失灵。现在按 100ms 节流：首次事件立即刷新、滚动中跟随、停下补一次尾刷新；页码总数文本没变时不再重设，避免触发工具栏窄宽重排。同时 PDF 单击选中元素改为可选偏好（默认开启），页面底色与描边改用与纹理同一映射绘制（深色主题不再发灰），并修掉零页文档与多矩形文本搜索结果的处理。
+
+- **搜索与替换更可控**：在选区中搜索改用 TextMark 保存边界，选区被编辑后作用域不再失效，并新增自动策略设置；正则非法时在对话框内提示；项目替换支持撤销（写回前校验所有目标仍是本次替换写入的内容）并说明扫描范围；替换文本的反向引用与部分失败也会报告。
+
+- **片段库**：新增 Tabstop 会话与 `SELECTED_TEXT` 选区占位符（展开时用当前选区替换）；支持多格式导入、导出可分享 JSON、导入前干跑预览快捷键冲突；片段库支持搜索，状态栏显示 Tab Stop n/m 进度；占位序号超长或非 ASCII 时拒绝并兜底 JSON 解析异常。
+
+- **快捷键更统一**：F8/F9/F12 按 GNOME 约定重排（F9 左侧栏、F8 次级菜单）；跳转行 Ctrl+L 提升为可配置键并新增 `pdf_goto_page`；快捷键窗口与冲突检测统一按键位查询动作、补全与片段的归属，多光标上/下键位进入同一份表，冲突重分配只移除被占用的别名。
+
+- **Diff 支持 latexdiff**：非 PhiTeX 文档改用 latexdiff 排版 diff；Diff 总开关独立于 AI 总开关，基线可来自 Git 提交或手动快照，并贯通预览档位、动作与快捷键。
+
+- **AI 批注更可靠**：预设改用稳定 ID 引用，重命名或删除后新建同名项不再串项；直发前必须选择仍可用的任务，否则提示并中止；侧栏新增工具箱（撤销删除、重发上次、查看上次 prompt）；批注随文档状态持久化并按内容锚点重锚；编号在工作区内单调递增不回收；区分待发送与历史并提供 Toast 撤销。
+
+- **AI 提交信息与可信位置**：Git 侧栏 AI 按钮改为 SplitButton，一次生成提交信息并回填输入框；上下文附带未跟踪文件内容（单文件与总量各有字节上限，二进制与符号链接只给元数据），副作用推迟到确认后，生成过程可取消。可信项目位置支持精确与递归匹配，并按操作分离授权（AI 修复 / 批注发送 / Git 写操作各自独立）。
+
+- **构建日志成为底部面板**：从弹窗重构为常驻底部面板，自动弹出改为按构建路径的独立四档阈值；解析 Biber 日志并单独呈现阶段；AI 修复按构建根文档组装上下文。
+
+- **打开与文档生命周期**：打开失败时说明原因并给出重试或复制路径入口；外部修改与「替换解码后保存」需要用户确认；打开文件夹能识别 Typst 与嵌套主文档；退出保存改为串行队列，MRU 切换与 F7 View PDF 重排。
+
+- **界面细节**：主菜单重排（Close/Quit 前移到文档操作组，模板与打印收进 Document 子菜单）；最近文档支持右键菜单；用户词典与搜索历史支持搜索并改用分组卡片列表；插入图片按真实格式落盘并避免覆盖；新增脏标记与对错状态图标；智能引号按前置反斜杠奇偶识别转义，`\begin`/`\end` 同步配对。
+
+- **书签与折叠**：书签按内容锚点跨重载持久化；sticky 标题条点击跳转对应章节；新增 `reveal_line` / `reveal_cursor` 定位漏斗，折叠区内跳转先展开目标行。
+
+- **首次启动与语言**：首次引导改分页式，Flatpak 下兼作安装与排障入口；首次启动按屏幕推导窗口尺寸；界面语言默认跟随系统并一次性迁移旧的 `'en'`；LaTeX 与终端安装指引按宿主系统生成。
+
+- **同步与稳定性**：前向同步改走 PhiTeX origins，synctex 降级为兜底；Typst LSP 消息投递到主线程并处理进程退出；ptyxis 打开终端时新建窗口以应用工作目录；异常线程不再弹窗，畸形日志或配置不再中断处理。
+
+- **项目导出**：导出前提示未保存文档与缺失依赖，缺失依赖记入 `MANIFEST.json` 但不打包。
+
 ### Improvements
 
 - **fix**: **Saving can no longer damage the file, and a mixed-line-ending file is no longer rewritten wholesale.** A save used to be an in-place truncating `open(filename, 'wb')`, so ENOSPC, a full quota or a power cut mid-write left the `.tex` half-written or empty. The write now goes through a temp file in the same directory with fsync and an atomic rename, and keeps the destination's permission bits and group (project search & replace and the bibliography dialog had been silently downgrading user `.tex`/`.bib` files to 0600, which is fixed here too). A Ctrl+S whose bytes are unchanged now skips the write entirely, so it no longer swaps the inode or bumps mtime to wake `latexmk -pvc` and friends. Line-ending detection takes a majority vote over the terminators (ties go LF > CRLF > CR) instead of "any CRLF seen means the whole file is CRLF", so one stray Windows line in a 2003-line file no longer rewrites all 2003 lines into a wall of diff and blame drift — and the file's actual composition is now visible: Document Properties reports `2002 LF, 1 CRLF`, and the command palette gained explicit "Change Line Endings to LF / to CRLF".
 
 - **feat**: Help leaves the right sidebar for its own reference window. It used to sit next to the PDF preview in the sidebar's segmented control, but it does not describe the current document, so it is not the same class of view as the preview; keeping it there also added a non-document segment to a three-way switch and gated help behind "a LaTeX document is open". F1 now opens a singleton window that owns its navigation, search and JS notices in its own header bar. Closing it only hides it, so the page, the search term and the window geometry are still there when F1 brings it back. The right sidebar is consequently a single surface: the PDF preview only (the PDF / Snippet / Diff segments are unchanged).
+
 - **feat**: The command palette searches the reference manual alongside commands. Pages appear under a "Help Pages" group and open on Enter; a page whose title matches the query as a whole is pinned to the top, so searching for `\tabular` no longer surfaces neighbouring symbols from the same chapter first. The index is still loaded lazily, so a session that never searches help pays nothing on disk.
+
 - **feat**: **Smart typing no longer steals keys from an input method.** Smart quotes, automatic sub/superscripts, bracket pairing, per-caret insertion with multiple carets, `\begin`/`\end` name syncing, completion acceptance with Tab and the Typst Ctrl+Space trigger all listen at the capture phase, before the editor hands the key to the input method — so while composing, Chinese and Japanese users got ``` `` ``` instead of `"`, half-width `()` instead of the full-width bracket, and pinyin letters typed into every caret. Each of these rules now yields while the input method is composing, including Backspace, Enter, Tab, Escape and the plain arrow keys that the input method uses to edit, pick and page through candidates — a bare Escape no longer clears the extra carets mid-composition — while Ctrl/Alt shortcuts stay with the editor so saving and undo still work while composing. The composing state moved to the document level, so Typst and BibTeX documents are covered too, and a stale flag left by a missing end signal corrects itself. **Known limitation**: starting a *new* composition while multiple carets are already active still cannot reach the input method — that needs the committed text to be mirrored to the secondary carets instead of typed at capture, which is a separate change; symbols an engine commits directly (the "ASCII punctuation" switch) have no composition to detect.
+
 - **feat**: No more command completion inside comments and verbatim text. A `\foo` typed in `\begin{verbatim}`, `\verb`, `\url`, `lstlisting`, `minted`, `\begin{comment}` or after an inline `%` is literal text, yet the popup used to appear and accepting it wrote `\section{•}` into the comment. Both automatic activation and the manual Ctrl+Space now check that context, and a popup that is still open when the caret moves into a comment closes itself. The check is the same one bracket pairing already uses (`%` detected textually, everything else through the `code-context` syntax class), so math and ordinary prose keep completing.
+
 - **feat**: **Add cursor above/below moves to Alt+Shift+↑/↓ so Ctrl+Shift+↑/↓ selects paragraphs again.** Ctrl+Shift+↑/↓ is GtkTextView's built-in "extend selection by paragraph" (GTK registers the Shift-extending twin whenever it binds Ctrl+↑/↓ for paragraph movement); with the multi-cursor action sitting on it, keyboard users could not select a paragraph at all. The key handler also carried a second, hardcoded Ctrl+Alt+↑/↓ branch for the same action — absent from the Keyboard preferences page, the shortcuts window and conflict detection, so rebinding it did nothing and the hidden one kept firing. Adding a cursor now defaults to Alt+Shift+↑/↓, the only arrow chord no desktop shortcut and no editor primitive is holding (the trade is GtkSourceView's Alt+Shift+↑/↓ viewport scroll), Ctrl+Shift+↑/↓ falls back through to native paragraph selection, and the hardcoded branch is gone. Saved settings still equal to either previous default (Ctrl+Alt, then Ctrl+Shift) migrate to the new key; anything the user chose by hand is left alone. The shortcuts window and preferences page show the new chord, and a guard test now fails on any key a capture-phase handler claims without it appearing on the shortcut map.
+
 - **feat**: **Shift+F1 peeks at the command under the cursor.** With the caret inside a control word or a `\begin{...}` environment, Shift+F1 opens the matching manual entry right in the editor (the command as the title, the section only when it differs), with a button that opens the full page at the exact page rather than the first fuzzy hit. A caret with no command, or a command the manual does not cover, reports that instead; the popover closes itself on edits and scrolling and hands focus back to the editor.
+
 - **fix**: **Undoing back to saved text is no longer reported as unsaved.** The title bar `*` followed `Gtk.TextBuffer`'s modified flag, which really means "the undo position is not the position recorded when `set_modified(FALSE)` was called" — and the app keeps touching the buffer after a save with tags (build diagnostics, code folding, search highlights, AI annotations, spellcheck squiggles) while typing is coalesced into one 500 ms user-action group. Once the stack position drifts past the recorded one, Ctrl+Z back to text that is byte-identical to the file still shows `*`, still prompts on tab close / close-all / quit, and still makes AutoSave write crash-recovery copies of content nobody changed. gtksourceview 5 cannot correct this by counting steps: `GtkSource.UndoManager` is not exposed in the GI typelib and `GtkSource.Buffer` only answers can-undo / can-redo, so there is no stack depth to read. The save point is now defined by content instead: the document records the buffer text at every successful write and every load, and compares against it when an undo/redo settles and when typing pauses (a character-count check short-circuits the comparison, so the typing hot path never materialises the buffer). Clearing the flag is all the rest of the app needs, since the header bar, the document switcher, the close and quit prompts, save-before-build and the git sidebar all read that one flag — and the tab bar finally gets its own unsaved marker, an `Adw.TabPage` indicator dot that also shows on pinned tabs. An untitled document stays dirty after its first edit until the first real save, because there is nothing on disk to compare against, and the baseline is dropped whenever the buffer and the file genuinely disagree (file deleted on disk, "keep the current version" after an external change, a recovered AutoSave copy, a changed line-ending target). The same stack-position rule also misreports in the *other* direction — undoing back to the recorded position makes GTK clear the flag even when nothing proves the buffer matches the file — so the check is bidirectional: clear only when the content equals the baseline, and re-mark dirty when cleanliness cannot be established at all.
+
 - **fix**: A path outside the project is no longer silently cleared in the build configuration. The file chooser lets you pick any root document or output directory, but the path stored in `build.json` has to stay inside the project — that restriction keeps the relative paths portable and blocks directory traversal and escaping symlinks. An absolute path outside the project used to be normalised into "not set", i.e. "follow the global default", and the dialog closed as if nothing was wrong, so the user only saw that the path they had just picked had no effect and never learned why. The paths are now validated before saving: an invalid one reports itself in red under its own input row (and clears as soon as the field is edited), the dialog stays open instead of closing, and the message appears right after the pick rather than only at save time; the root document also has to be a `.tex` file. Valid paths are still normalised to project-relative form and saved as before.
+
 - **feat**: Crash recovery no longer interrupts startup with a modal dialog. Unsaved copies left behind by the previous crash used to trigger a modal question at startup, so the user had to decide before they had even seen the app. Recovery is now a non-modal entry inside the window: a copy that belongs to a document stays in that document's status bar (the same pattern as "changed on disk"), the rest are listed on the welcome page, and the main menu keeps a fallback that is always reachable; the restore/discard decision dialog only opens after the user asks for it. Until the user decides, the recovery copies and their manifest entries are all kept — a normal quit does not clean them up either, and the next start offers them again, so no recovery data is lost to a dialog that never appeared.
+
+- **feat**: **A presentation layer for the PDF preview.** The preview can pop out over the whole window: the panel is re-parented from the sidebar into a window-level overlay and put back on exit, the zoom controls float in the bottom-right corner of the content area, and entering and leaving cross-fades through a screenshot. A detached window's system fullscreen and the three mutually exclusive layouts (popped out / fullscreen / presentation) persist across sessions, and a narrow window's full-width preview drawer gained a back button at the start of its toolbar row.
+
+- **feat**: **The page indicator now follows the scroll in real time.** `position_changed` fires every frame while scrolling, and the label used a plain debounce — nothing refreshed during the scroll and the page only jumped once the user stopped, which read as broken. It is now throttled at 100 ms: the first event refreshes immediately, the label keeps up while scrolling and one trailing refresh lands the final page; the "of N" text is not reset when it has not changed, so it no longer triggers a toolbar reflow. Clicking the PDF to select an element became an optional preference (on by default), the page background and border are drawn through the same mapping as the texture (no more washed-out grey in dark themes), and zero-page documents and multi-rectangle text search results are handled.
+
+- **fix**: **Search and replace give you more control.** Search in selection stores its bounds in TextMarks, so editing inside the selection no longer loses the scope, and a new automatic strategy setting picks it for you. An invalid regex reports itself inside the dialog. Project-wide replace can be undone (the write-back verifies every target still holds the text this run wrote) and states what it scanned; back-references in the replacement and partial failures are reported too.
+
+- **feat**: **Snippet library.** Tabstop sessions and a `SELECTED_TEXT` placeholder replace the placeholder with the current selection on expansion. Snippets import from several formats, export to a shareable JSON, and an import dry run previews shortcut conflicts. The library is searchable, the status bar shows the Tab Stop n/m progress, and placeholder indices that are too long or non-ASCII are rejected with the JSON parsing exceptions caught.
+
+- **feat**: **Keyboard shortcuts are more consistent.** F8/F9/F12 are rearranged to the GNOME convention (F9 left sidebar, F8 secondary menu); Go to Line moves to a configurable Ctrl+L and `pdf_goto_page` is new. The shortcuts window and conflict detection now resolve ownership of a chord through one table covering actions, completion and snippets, the add-cursor above/below chords live in that same table, and reassigning a conflicting chord only drops the aliases actually taken.
+
+- **feat**: **Diff gains a latexdiff backend.** Documents that are not built by PhiTeX are diffed with latexdiff. The Diff master switch is independent of the AI switch — baselines can come from a Git commit or a manual snapshot — and is wired through the preview segments, actions and shortcuts.
+
+- **feat**: **More reliable AI annotations.** Presets are referenced by a stable ID, so renaming one or creating a new preset with a deleted preset's name no longer cross-links them. Direct send requires a task that still exists, otherwise it reports and stops. A toolbox in the sidebar undoes a deletion, resends the last send and shows the last prompt. Annotations persist with the document and re-anchor by content, their numbering only ever increases within a workspace, and sent annotations are separated from pending ones with a Toast to undo.
+
+- **feat**: **AI commit messages and trusted locations.** The Git sidebar's AI button is now a SplitButton that generates a commit message into the input box in one go. The context includes the contents of untracked files (with per-file and total byte limits; binaries and symlinks contribute metadata only), side effects wait for confirmation, and generation can be cancelled. Trusted project locations match exactly or recursively, and trust is granted per operation (AI fix, annotation sending and Git writes are separate).
+
+- **feat**: **The build log is a bottom panel.** It moved from a dialog to a persistent bottom panel, and auto-open became four independent thresholds per build path. Biber log output is parsed and presented as its own stage, and AI fix assembles its context from the build's root document.
+
+- **fix**: **Opening documents and their lifecycle.** A document that fails to open now says why and offers retry or copy-path, an external change and "save after decoding a replacement" ask for confirmation, opening a folder recognizes Typst and nested root documents, and quitting saves through a serial queue; MRU switching and F7 View PDF are rearranged.
+
+- **feat**: **Interface details.** The main menu is rearranged (Close/Quit move into the document group, templates and printing into a Document submenu), recent documents gained a context menu, the personal dictionary and search history are searchable and use grouped card lists, inserted images are written with their real format and no longer overwrite, dirty-state and check/cross icons are new, and smart quotes honour backslash escapes while `\begin`/`\end` stay paired.
+
+- **feat**: **Bookmarks and folding.** Bookmarks persist across reloads by content anchor, the sticky heading bar navigates to its section, and a `reveal_line` / `reveal_cursor` funnel expands folded regions before jumping into them.
+
+- **feat**: **First start and language.** The first-run guide is paginated and doubles as the Flatpak install and troubleshooting entry; the first window sizes itself from the screen, the interface language follows the system by default (migrating the old `'en'`), and LaTeX and terminal install hints are generated for the host system.
+
+- **fix**: **Sync and robustness.** Forward sync goes through PhiTeX origins with synctex as the fallback, Typst LSP messages are dispatched on the main thread and process exit is handled, ptyxis opens a new window so the working directory applies, and a failing thread no longer raises a dialog while malformed logs or configuration no longer interrupt processing.
+
+- **feat**: **Project export.** Export warns about unsaved documents and missing dependencies; a missing dependency is recorded in `MANIFEST.json` but not packaged.
 
 ---
 
