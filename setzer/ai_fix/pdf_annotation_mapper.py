@@ -182,20 +182,31 @@ def _view(tex_filename, pdf_filename, line, directory):
 
 
 def _edit(pdf_filename, page, x, y, directory):
-    '''synctex edit 包装：作用域内同参数去重。仍走模块属性以便测试打桩。'''
+    '''synctex edit 包装：作用域内同参数去重。仍走模块属性以便测试打桩。
+
+    反查失败时 query_source_position 返回只带 `reason` 的 dict：对 mapper
+    而言等同于查不到，统一收敛成 None（失败原因由预览层的提示负责）。
+    '''
     scope = getattr(_SCOPE_STATE, 'scope', None)
     if scope is None:
-        return synctex_query.query_source_position(pdf_filename, page, x, y,
-                                                   directory)
+        return _edit_position(pdf_filename, page, x, y, directory)
     key = (pdf_filename, directory, page, round(x, 2), round(y, 2))
     with scope.lock:
         if key in scope.edit:
             return scope.edit[key]
-    result = synctex_query.query_source_position(pdf_filename, page, x, y,
-                                                 directory)
+    result = _edit_position(pdf_filename, page, x, y, directory)
     with scope.lock:
         scope.edit.setdefault(key, result)
     return scope.edit[key]
+
+
+def _edit_position(pdf_filename, page, x, y, directory):
+    '''反查结果 → 位置 dict 或 None（失败原因不外传）。'''
+    result = synctex_query.query_source_position(pdf_filename, page, x, y,
+                                                 directory)
+    if result is not None and result.get('reason') is not None:
+        return None
+    return result
 
 
 def _guarded(func, item):

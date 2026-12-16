@@ -628,7 +628,8 @@ def _deliver_backward_sync(extra_namespace=None):
 class DeliverBackwardSyncTest(unittest.TestCase):
     '''反查投递门控：synctex 查询失败（position None）时不发
     synctex_backward——独立预览窗口监听该码 present 主窗口，没有落点
-    就不该把主窗口抢到前台。'''
+    就不该把主窗口抢到前台。失败必须交给提示函数（由它按原因决定静默
+    还是 toast），不能在这里直接 return。'''
 
     def _run(self, position):
         events = []
@@ -637,7 +638,9 @@ class DeliverBackwardSyncTest(unittest.TestCase):
                 ('jump', pos)))
         preview = SimpleNamespace(
             document=object(),
-            add_change_code=lambda code: events.append(('code', code)))
+            add_change_code=lambda code: events.append(('code', code)),
+            _notify_backward_sync_failed=lambda reason: events.append(
+                ('notify', reason)))
         service_locator = SimpleNamespace(get_workspace=lambda: workspace)
         namespace = {'ServiceLocator': service_locator}
         _deliver_backward_sync(namespace)(preview, position,
@@ -654,7 +657,22 @@ class DeliverBackwardSyncTest(unittest.TestCase):
         self.assertIn(('code', 'synctex_backward'), events)
 
     def test_failure_does_not_raise_main_window(self):
-        self.assertEqual(self._run(None), [])
+        # 不跳转、不发 synctex_backward，只把失败原因交给提示函数。
+        self.assertEqual(self._run(None), [('notify', None)])
+
+    def test_failure_reason_is_forwarded(self):
+        events = []
+        workspace = SimpleNamespace(jump_to_synctex_position=lambda *a: None)
+        preview = SimpleNamespace(
+            document=object(),
+            add_change_code=lambda code: events.append(('code', code)),
+            _notify_backward_sync_failed=lambda reason: events.append(
+                ('notify', reason)))
+        namespace = {'ServiceLocator': SimpleNamespace(get_workspace=lambda: workspace)}
+        _deliver_backward_sync(namespace)(preview, None,
+                                          ('word', 'ctx', 3, 'pdf line'),
+                                          'no-synctex')
+        self.assertEqual(events, [('notify', 'no-synctex')])
 
 
 if __name__ == '__main__':

@@ -207,23 +207,66 @@ def parse_edit_output(raw):
             'offset': offset if offset >= 0 else None}
 
 
+# 反查拿不到位置的几种原因（挂在返回值的 `reason` 上）。调用方据此区分
+# 「点了图片/空白，本来就没有对应源码」和「本该能查却没查成」——后者要提示，
+# 前者继续安静。
+MISS_NO_SYNCTEX = 'no-synctex'      # 找不到 .synctex.gz（未启用 SyncTeX）
+MISS_NO_CLI = 'no-cli'              # 系统里没有 synctex 命令
+MISS_TIMEOUT = 'timeout'            # 查询超时被杀
+MISS_UNPARSED = 'unparsed'          # CLI 出错/输出解析不出位置
+MISS_NO_POSITION = 'no-position'    # CLI 正常但该点没有对应源码（图片/空白）
+# 这个键不以反查结果的形式出现：Typst 后端报告可同步却根本不做反查。
+# 留在同一组常量里，让提示的分支只认一套原因值。
+MISS_UNSUPPORTED = 'unsupported'    # 后端不支持反向同步（Typst）
+
+
+def describe_edit_result(position):
+    '''把 `synctex edit` 的原始结果规整成带 `reason` 的返回。
+
+    parse_edit_output 命中返回位置；None 表示该点没有对应源码（点击落在
+    图片、空白或无可映射区域，属于正常安静返回）。
+    '''
+    if position is not None:
+        return dict(position)
+    return {'reason': MISS_NO_POSITION}
+
+
+def edit_failure_reason(pdf_filename, synctex_directory, returncode):
+    '''进程正常结束后仍拿不到位置时，区分「缺 gz」与「CLI 出错」。
+
+    看的就是 CLI 实际会读的那份 .synctex.gz（与 _synctex_fingerprint 同序）；
+    它不存在时 synctex 必然失败，归为缺件而不是解析失败。
+    '''
+    if _synctex_fingerprint(pdf_filename, synctex_directory) is None:
+        return MISS_NO_SYNCTEX
+    if returncode != 0:
+        return MISS_UNPARSED
+    return MISS_NO_POSITION
+
+
 def query_source_position(pdf_filename, page, x, y, synctex_directory, timeout=5):
     '''把 PDF 上的点（page 1-based，x/y 为未旋转 PDF points）反查为源码位置。
 
-    返回 {'filename', 'line', 'column', 'offset'} 或 None。与 query_rectangles
-    同一容错哲学：缺件/超时/无匹配都按 None，调用方自行降级。调用方应在
-    后台线程跑（subprocess 同步等待）。
+    命中返回 {'filename', 'line', 'column', 'offset'}；查不到一律返回只带
+    `reason` 键的 dict（见 MISS_*，用于给出可区分的提示），不再返回裸
+    None。与 query_rectangles 同一容错哲学：缺件/超时/无匹配都由调用方
+    降级处理。调用方应在后台线程跑（subprocess 同步等待）。
 
     同一 (gz 版本, page, x, y) 的结果走进程内缓存（见文件头），坐标按
     0.01pt 量化。
     '''
     key = None
-    fingerprint = _synctex_fingerprint(pdf_filename, synctex_directory)
+    try:
+        # 先在 try 内取指纹：sandbox 下的 os.stat 被拒（权限/策略）时抛
+        # PermissionError，不能让它把反查整条打挂——按「无缓存」继续查。
+        fingerprint = _synctex_fingerprint(pdf_filename, synctex_directory)
+    except OSError:
+        fingerprint = None
     if fingerprint is not None:
         key = (fingerprint, page, round(x, 2), round(y, 2))
         cached = _cache_get(_EDIT_CACHE, key)
         if cached is not _CACHE_MISS:
-            return None if cached is None else dict(cached)
+            return describe_edit_result(cached)
     arguments = ['synctex', 'edit', '-o',
                  '{}:{}:{}:{}'.format(page, x, y, query_pdf_path(pdf_filename, synctex_directory)),
                  '-d', synctex_directory]
@@ -234,13 +277,18 @@ def query_source_position(pdf_filename, page, x, y, synctex_directory, timeout=5
         process = subprocess.Popen(
             sandbox.host_fallback_argv(arguments), **kwargs)
     except (FileNotFoundError, OSError):
-        return None
+        return {'reason': MISS_NO_CLI}
     try:
         process.wait(timeout)
     except subprocess.TimeoutExpired:
         process.kill()
+        process.communicate()
+        return {'reason': MISS_TIMEOUT}
     position = parse_edit_output(decode_process_output(process.communicate()[0]))
     # 仅缓存进程正常跑完的结果：被杀（超时）与缺件不缓存，保留下次重试机会。
     if key is not None and process.returncode == 0:
         _cache_put(_EDIT_CACHE, key, position)
-    return position
+    if position is None:
+        return {'reason': edit_failure_reason(
+            pdf_filename, synctex_directory, process.returncode)}
+    return dict(position)

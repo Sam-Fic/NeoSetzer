@@ -36,6 +36,8 @@ import numpy as np
 from setzer.app.service_locator import ServiceLocator
 from setzer.helpers.sync_debug import sync_debug as _sync_debug
 from setzer.helpers.synctex_line_repair import has_matchable_text, match_pdf_line
+from setzer.helpers import synctex_query
+from setzer.helpers import toast
 from setzer.project.build_configuration import ProjectBuildConfiguration
 from setzer.ai_fix.availability import is_ai_agent_enabled
 
@@ -2625,6 +2627,7 @@ class Preview(Observable):
         if getattr(self.document, 'is_typst_document', lambda: False)():
             build_system = getattr(self.document, 'build_system', None)
             if build_system is None or not getattr(build_system, 'can_sync', False):
+                _sync_debug('Typst 同步后端未就绪，不反查')
                 return False
         if self.layout == None:
             _sync_debug('init_backward_sync: layout is None，不反查')
@@ -2683,11 +2686,12 @@ class Preview(Observable):
             page + 1, x, y))
         build_system = getattr(self.document, 'build_system', None)
         if getattr(self.document, 'is_typst_document', lambda: False)():
-            # Typst 暂不支持反向同步（tinymist 预览协议未验证）；静默忽略。
+            # Typst 暂不支持反向同步（tinymist 预览协议未验证）：后端报告
+            # 可同步也不反查，给一次提示，免得点了完全没反应。
+            self._notify_backward_sync_failed(synctex_query.MISS_UNSUPPORTED)
             return True
         # 直查路径：后台线程 synctex edit → idle 跳转。编译期间也可用、
         # 无 build mode 往返（builder_backward_sync 旧路径闲置保留）。
-        from setzer.helpers import synctex_query
         tex_filename = self.document.get_filename()
         if tex_filename is None or self.pdf_filename is None:
             return False
@@ -2721,7 +2725,6 @@ class Preview(Observable):
         # 影子 synctex 新鲜度门控：直查路径不经 can_sync，这里自行拦截，
         # 不拿陈旧影子 gz 跳转到错行。
         if build_system is not None and not build_system.synctex_is_fresh():
-            from setzer.helpers import toast
             toast.show(_('Sync data is being updated in the background. Try again in a moment.'), timeout=2)
             return False
         directory = synctex_query.synctex_directory_for_source(tex_filename, self.pdf_filename)
@@ -2742,6 +2745,10 @@ class Preview(Observable):
         def _run():
             position = synctex_query.query_source_position(
                 pdf_filename, page + 1, x, y, directory)
+            reason = None
+            if position is not None and position.get('reason') is not None:
+                reason = position['reason']
+                position = None
             refine = refinement
             if position is not None and glyph_rects:
                 from setzer.ai_fix import pdf_annotation_mapper
@@ -2754,11 +2761,11 @@ class Preview(Observable):
                     position = dict(position, line=target)
                     # 精修字段来自点击处 prose 文本，对数学行不再适用。
                     refine = (None, None, None, None)
-            GLib.idle_add(self._deliver_backward_sync, position, refine)
+            GLib.idle_add(self._deliver_backward_sync, position, refine, reason)
 
         threading.Thread(target=_run, daemon=True).start()
     
-    def _deliver_backward_sync(self, position, refinement):
+    def _deliver_backward_sync(self, position, refinement, reason=None):
         if position is not None:
             if refinement is None:
                 # origins 快路径：逐字形映射，行号/文件都已精确，没有 synctex
@@ -2773,10 +2780,38 @@ class Preview(Observable):
             position['line'] -= 1  # helper 1-based → set_synctex_position 0-based
             ServiceLocator.get_workspace().jump_to_synctex_position(self.document, position)
             # 通知独立窗口（若预览已 detach）present 主窗口，让用户看到跳转
-            # 落点。查询失败（无 .synctex.gz / 超时 / 解析不出）没有落点，
-            # 不发码——独立预览场景下不该无谓把主窗口抢到前台。
+            # 落点。
             self.add_change_code('synctex_backward')
+            return False
+        # 查询失败（无 .synctex.gz / 超时 / CLI 起不来）没有落点：不发
+        # 'synctex_backward' 码——独立预览场景下不该无谓把主窗口抢到前台。
+        # 但要让用户知道为什么没反应：点击落在图片/空白（no-position）仍
+        # 保持安静，其余异常给一次节流提示。
+        self._notify_backward_sync_failed(reason)
         return False
+
+    def _notify_backward_sync_failed(self, reason=None):
+        '''反查没落点时的唯一用户可见反馈（按原因节流）。
+
+        普通 Ctrl+点击是很频繁的动作，逐次弹 toast 会变成噪音：`toast.show`
+        按 key 节流，同一原因在窗口内只出现一次；缺件/超时等状态变化后
+        文案不同，会再提示一次。no-position（点了图片、空白或无文本区域）
+        属于正常结果，保持安静。
+        '''
+        if reason is None or reason == synctex_query.MISS_NO_POSITION:
+            _sync_debug('反查无落点（reason=%s），不提示' % reason)
+            return False
+        if reason == synctex_query.MISS_TIMEOUT:
+            message = _('Could not map to the source: the SyncTeX query timed out. Try again.')
+        elif reason == synctex_query.MISS_NO_CLI:
+            message = _('Could not map to the source: the synctex tool was not found.')
+        elif reason == synctex_query.MISS_UNSUPPORTED:
+            message = _('Could not map to the source: backward sync is not available for this document type.')
+        else:
+            message = _('Could not map to the source. Rebuild the document with SyncTeX enabled.')
+        _sync_debug('反查失败提示 reason=%s' % reason)
+        return toast.show(message, timeout=3,
+                          key='backward_sync_failed:%s' % reason)
 
     def _get_pdf_line_offset(self, poppler_page, click_x, click_y):
         '''Return (char_offset, line_text) for the character closest to

@@ -104,6 +104,8 @@ class WiringTest(unittest.TestCase):
          '_show_sync_unavailable_toast'),
         ('setzer/document/preview/preview_viewgtk.py', 'PreviewView',
          'show_pdf_load_failed'),
+        ('setzer/document/preview/preview.py', 'Preview',
+         '_notify_backward_sync_failed'),
     ]
 
     def test_sites_go_through_helper(self):
@@ -142,6 +144,24 @@ class WiringTest(unittest.TestCase):
                                'BuildSystem', 'add_query')
         self.assertTrue(_calls(method, 'is_phitex_live_build'))
         self.assertFalse(_builds_adw_toast(method))
+
+    def test_backward_sync_failure_keyed_by_reason(self):
+        '''反查失败按原因分 key：缺件/超时各自节流，状态不变时只提示一次。'''
+        method = _class_method('setzer/document/preview/preview.py',
+                               'Preview', '_notify_backward_sync_failed')
+        show = [node for node in _calls(method, 'show')]
+        self.assertTrue(show, '未走 toast.show')
+        for call in show:
+            keywords = {kw.arg for kw in call.keywords}
+            self.assertIn('key', keywords)
+
+    def test_backward_sync_delivery_reports_reason(self):
+        '''position is None 不再静默返回：交给提示函数（内部判定静默）。'''
+        method = _class_method('setzer/document/preview/preview.py',
+                               'Preview', '_deliver_backward_sync')
+        names = [n.func.attr for n in ast.walk(method)
+                 if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)]
+        self.assertIn('_notify_backward_sync_failed', names)
 
 
 if __name__ == '__main__':

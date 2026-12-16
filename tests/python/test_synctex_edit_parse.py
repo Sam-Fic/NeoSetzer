@@ -19,7 +19,8 @@
 
 契约：line 1-based；Column/Offset 为 -1 时置 None（焦点子串映射据此降级）；
 Input 的 `./` 段必须 normpath（与正向/反向跳转同一匹配约定）；缺件/超时/
-无匹配一律 None，调用方自行降级。
+无匹配一律不给位置（返回只带 `reason` 的 dict，不复用 None 作哨兵），调用方
+据此决定提示还是安静降级。
 '''
 
 import os
@@ -79,8 +80,10 @@ class QuerySourcePositionTest(unittest.TestCase):
     def test_missing_synctex_binary_returns_none(self):
         with mock.patch.object(synctex_query.subprocess, 'Popen',
                                side_effect=FileNotFoundError):
-            self.assertIsNone(synctex_query.query_source_position(
-                '/p/out.pdf', 1, 100, 200, '/p'))
+            result = synctex_query.query_source_position(
+                '/p/out.pdf', 1, 100, 200, '/p')
+        self.assertNotIn('line', result)
+        self.assertEqual(result['reason'], synctex_query.MISS_NO_CLI)
 
     def test_arguments_use_page_x_y_pdf_order(self):
         process = mock.Mock()
@@ -101,9 +104,44 @@ class QuerySourcePositionTest(unittest.TestCase):
         process.communicate.return_value = (b'', b'')
         with mock.patch.object(synctex_query.subprocess, 'Popen',
                                return_value=process):
-            self.assertIsNone(synctex_query.query_source_position(
-                '/p/out.pdf', 1, 0, 0, '/p'))
+            result = synctex_query.query_source_position(
+                '/p/out.pdf', 1, 0, 0, '/p')
+        self.assertEqual(result['reason'], synctex_query.MISS_TIMEOUT)
         process.kill.assert_called_once()
+        process.communicate.assert_called_once()
+
+    def _run_with_output(self, stdout, returncode, fingerprint):
+        process = mock.Mock(wait=mock.Mock(return_value=0))
+        process.communicate.return_value = (stdout, b'')
+        process.returncode = returncode
+        with mock.patch.object(synctex_query.subprocess, 'Popen',
+                               return_value=process), \
+                mock.patch.object(synctex_query, '_synctex_fingerprint',
+                                  return_value=fingerprint):
+            return synctex_query.query_source_position(
+                '/p/out.pdf', 1, 100, 200, '/p')
+
+    def test_missing_gz_is_reported_as_no_synctex(self):
+        # CLI 退出码 0、输出解析不出，但那份 .synctex.gz 根本不存在：
+        # 归为缺件（未启用 SyncTeX），不归为解析失败。
+        result = self._run_with_output(b'SyncTeX warning: no match', 0, None)
+        self.assertEqual(result['reason'], synctex_query.MISS_NO_SYNCTEX)
+
+    def test_cli_failure_is_reported_as_unparsed(self):
+        result = self._run_with_output(b'', 1, ('/p/out.synctex.gz', 1, 2))
+        self.assertEqual(result['reason'], synctex_query.MISS_UNPARSED)
+
+    def test_cli_ok_but_no_match_is_no_position(self):
+        result = self._run_with_output(
+            b'SyncTeX warning: no match', 0, ('/p/out.synctex.gz', 1, 2))
+        self.assertEqual(result['reason'], synctex_query.MISS_NO_POSITION)
+
+    def test_describe_edit_result_keeps_position_and_tags_miss(self):
+        pos = synctex_query.parse_edit_output(edit_output())
+        self.assertEqual(synctex_query.describe_edit_result(pos), pos)
+        self.assertIsNot(synctex_query.describe_edit_result(pos), pos)
+        self.assertEqual(synctex_query.describe_edit_result(None),
+                         {'reason': synctex_query.MISS_NO_POSITION})
 
 
 class DirectoryResolutionTest(unittest.TestCase):
