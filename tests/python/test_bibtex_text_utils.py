@@ -48,6 +48,19 @@ class ProtectCasesTest(unittest.TestCase):
     def test_empty_string(self):
         self.assertEqual(protect_cases(''), '')
 
+    def test_leaves_latex_commands_untouched(self):
+        self.assertEqual(
+            protect_cases('\\LaTeX \\Omega \\Delta'),
+            '\\LaTeX \\Omega \\Delta',
+        )
+        self.assertEqual(
+            protect_cases('\\LaTeX NASA'),
+            '\\LaTeX {NASA}',
+        )
+
+    def test_escaped_backslash_does_not_swallow_following_word(self):
+        self.assertEqual(protect_cases('\\\\NASA'), '\\\\{NASA}')
+
 
 class UnicodeToLatexTest(unittest.TestCase):
 
@@ -77,6 +90,56 @@ class UnicodeToLatexTest(unittest.TestCase):
 
     def test_empty_string(self):
         self.assertEqual(unicode_to_latex(''), '')
+
+    def test_preserves_existing_commands(self):
+        self.assertEqual(
+            unicode_to_latex('Café and \\alpha'),
+            "Caf\\'{e} and \\alpha",
+        )
+        self.assertEqual(
+            unicode_to_latex('\\section{Intro}'),
+            '\\section{Intro}',
+        )
+        self.assertEqual(
+            unicode_to_latex('\\section{Café}'),
+            "\\section{Caf\\'{e}}",
+        )
+
+    def test_preserves_arguments_with_modifiers_and_optional_args(self):
+        self.assertEqual(
+            unicode_to_latex('\\section*{Intro}'),
+            '\\section*{Intro}',
+        )
+        self.assertEqual(
+            unicode_to_latex('\\section[Short]{Long title}'),
+            '\\section[Short]{Long title}',
+        )
+        self.assertEqual(
+            unicode_to_latex('\\section {Intro}'),
+            '\\section {Intro}',
+        )
+        self.assertEqual(
+            unicode_to_latex('\\documentclass[12pt]{article}'),
+            '\\documentclass[12pt]{article}',
+        )
+
+    def test_converts_unicode_inside_structured_arguments(self):
+        self.assertEqual(
+            unicode_to_latex('\\section[Short Café]{Long Café}'),
+            "\\section[Short Caf\\'{e}]{Long Caf\\'{e}}",
+        )
+        self.assertEqual(
+            unicode_to_latex('\\textbf{\\emph{Café}}'),
+            "\\textbf{\\emph{Caf\\'{e}}}",
+        )
+        self.assertEqual(
+            unicode_to_latex('\\href{https://example.com}{Café}'),
+            "\\href{https://example.com}{Caf\\'{e}}",
+        )
+
+    def test_preserves_escaped_command_symbols(self):
+        self.assertEqual(unicode_to_latex('a \\\\ b'), 'a \\\\ b')
+        self.assertEqual(unicode_to_latex('\\{x\\}'), '\\{x\\}')
 
     def test_latin_table_covers_lower_and_upper_case(self):
         sources = {source for source, _ in LATIN_ACCENTS}
@@ -130,6 +193,16 @@ class LatexToUnicodeTest(unittest.TestCase):
 
     def test_empty_string(self):
         self.assertEqual(latex_to_unicode(''), '')
+
+    def test_replaces_unbraced_accent_commands(self):
+        self.assertEqual(latex_to_unicode("\\'e"), 'é')
+        self.assertEqual(latex_to_unicode('\\"u'), 'ü')
+        self.assertEqual(latex_to_unicode('\\~n'), 'ñ')
+        self.assertEqual(latex_to_unicode("Caf\\'e"), 'Café')
+
+    def test_keeps_unknown_unbraced_sequences_verbatim(self):
+        self.assertEqual(latex_to_unicode("\\'q"), "\\'q")
+        self.assertEqual(latex_to_unicode('\\\\alpha'), '\\\\alpha')
 
 
 class RoundtripTest(unittest.TestCase):

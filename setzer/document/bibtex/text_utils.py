@@ -229,12 +229,16 @@ def _walk_protect(text: str) -> str:
                 depth += 1
             elif character == "}":
                 depth -= 1
-        elif escaped:
-            buffer.append(character)
-            escaped = False
         elif character == "\\":
-            buffer.append(character)
-            escaped = True
+            end = _scan_command_name(text, index)
+            if end is None:
+                buffer.append(character)
+                index += 1
+                continue
+            flush()
+            pieces.append(text[index:end])
+            index = end
+            continue
         elif character == '"':
             flush()
             pieces.append('"')
@@ -248,6 +252,28 @@ def _walk_protect(text: str) -> str:
         index += 1
     flush()
     return "".join(pieces)
+
+
+def _scan_command_name(text: str, index: int) -> int | None:
+    '''Return the end index of the LaTeX command token at ``index``.
+
+    ``index`` points at a backslash.  The token is the backslash plus
+    either a run of ASCII letters (``\\LaTeX``) or a single ASCII
+    non-letter character (``\\\\``, ``\\&``, ``\\{``, ``\\'``).  Returns
+    ``None`` when no command character follows (trailing backslash or a
+    non-ASCII character, which must be handled as plain text).
+    '''
+    end = index + 1
+    if end >= len(text):
+        return None
+    character = text[end]
+    if not character.isascii():
+        return None
+    if character.isalpha():
+        while end < len(text) and text[end].isascii() and text[end].isalpha():
+            end += 1
+        return end
+    return end + 1
 
 
 def _protect_in_plain(plain: str) -> str:
@@ -271,8 +297,15 @@ _LATEX_COMMAND_PATTERN = re.compile(
     r"\\(?:"
     r"(?P<name>[A-Za-z]+|[!\"#\$%&\'()*+,\-./:;<=>?@\[\]\\^_`{|}~])"
     r"(?P<args>(?:\{[^}]*\})*)"
+    r"(?P<shortarg>[A-Za-z])?"
     r")"
 )
+
+
+# Accent commands that LaTeX also accepts without braces (``\'e``).
+# Other single-symbol commands (``\_``, ``\&``, ``\\`` ...) take no
+# argument, so a following letter must stay ordinary text.
+_UNBRACED_ARG_ACCENTS = frozenset("'`^\"~=.")
 
 
 def unicode_to_latex(text: str) -> str:
@@ -281,15 +314,82 @@ def unicode_to_latex(text: str) -> str:
     Latin accents, Greek letters and the LaTeX special characters
     (``&%#$_{}~\\``) are translated.  All other characters (including
     spaces, digits and ordinary ASCII letters) are preserved verbatim.
-    Already-LaTeX sequences are not touched: the source ``\alpha`` is only
+    Already-LaTeX sequences are not touched: the source ``\\alpha`` is only
     translated if the corresponding Unicode letter ``α`` is present.
+    Command arguments keep their braces; their contents are still
+    converted (``\\section{Café}`` -> ``\\section{Caf\\'{e}}``).
+    Modifiers, whitespace and optional ``[...]`` arguments between the
+    command name and its braced arguments are also recognised.
     '''
     if not text:
         return text
     pieces: list[str] = []
-    for character in text:
+    index = 0
+    length = len(text)
+    brace_depth = 0
+    bracket_depth = 0
+    expects_args = False
+    while index < length:
+        character = text[index]
+        if character == "\\":
+            end = _scan_command_name(text, index)
+            if end is not None:
+                pieces.append(text[index:end])
+                index = end
+                expects_args = True
+                continue
+        if brace_depth > 0:
+            if character == "{":
+                brace_depth += 1
+                pieces.append(character)
+                index += 1
+                continue
+            if character == "}":
+                brace_depth -= 1
+                pieces.append(character)
+                index += 1
+                if brace_depth == 0 and bracket_depth == 0:
+                    expects_args = True
+                continue
+        elif bracket_depth > 0:
+            if character == "[":
+                bracket_depth += 1
+                pieces.append(character)
+                index += 1
+                continue
+            if character == "]":
+                bracket_depth -= 1
+                pieces.append(character)
+                index += 1
+                if bracket_depth == 0:
+                    expects_args = True
+                continue
+            if character == "{":
+                brace_depth = 1
+                pieces.append(character)
+                index += 1
+                continue
+        elif expects_args:
+            if character.isspace() or character == "*":
+                pieces.append(character)
+                index += 1
+                continue
+            if character == "{":
+                brace_depth = 1
+                expects_args = False
+                pieces.append(character)
+                index += 1
+                continue
+            if character == "[":
+                bracket_depth = 1
+                expects_args = False
+                pieces.append(character)
+                index += 1
+                continue
+            expects_args = False
         replacement = _lookup_unicode_replacement(character)
         pieces.append(replacement if replacement is not None else character)
+        index += 1
     return "".join(pieces)
 
 
@@ -314,9 +414,19 @@ def latex_to_unicode(text: str) -> str:
         return text
 
     def replace(match: re.Match) -> str:
-        return _lookup_latex_replacement(
-            match.group("name"), match.group("args"),
-        )
+        name = match.group("name")
+        args = match.group("args")
+        shortarg = match.group("shortarg")
+        if not args and shortarg and name in _UNBRACED_ARG_ACCENTS:
+            braced = "{" + shortarg + "}"
+            replacement = _lookup_latex_replacement(name, braced)
+            if replacement == "\\" + name + braced:
+                return match.group(0)
+            return replacement
+        replacement = _lookup_latex_replacement(name, args)
+        if shortarg:
+            return replacement + shortarg
+        return replacement
 
     return _LATEX_COMMAND_PATTERN.sub(replace, text)
 
