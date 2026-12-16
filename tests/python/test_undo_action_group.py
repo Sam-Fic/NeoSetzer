@@ -16,6 +16,15 @@ import contextlib
 from pathlib import Path
 import unittest
 
+try:
+    import gi
+    gi.require_version('Gtk', '4.0')
+    from gi.repository import Gtk
+    _gtk_buffer_ready = True
+except (ImportError, ValueError):
+    Gtk = None
+    _gtk_buffer_ready = False
+
 
 class _FakeBuffer:
 
@@ -23,6 +32,9 @@ class _FakeBuffer:
         self.begin_count = 0
         self.end_count = 0
         self.depth = 0
+        self.text = ''
+        self.irreversible_depth = 0
+        self.fail_set_text = False
 
     def begin_user_action(self):
         self.begin_count += 1
@@ -31,6 +43,21 @@ class _FakeBuffer:
     def end_user_action(self):
         self.end_count += 1
         self.depth -= 1
+
+    def begin_irreversible_action(self):
+        if self.depth:
+            raise RuntimeError('Cannot begin irreversible action while in user action')
+        self.irreversible_depth += 1
+
+    def end_irreversible_action(self):
+        if self.irreversible_depth <= 0:
+            raise RuntimeError('No irreversible action to end')
+        self.irreversible_depth -= 1
+
+    def set_text(self, text):
+        if self.fail_set_text:
+            raise RuntimeError('write failed')
+        self.text = text
 
 
 class _FakeSource:
@@ -60,7 +87,8 @@ def _load_undo_methods():
     document_class = next(
         node for node in tree.body if isinstance(node, ast.ClassDef)
         and node.name == 'Document')
-    wanted = {'_ensure_undo_group', '_close_undo_group', 'user_action_group'}
+    wanted = {'_ensure_undo_group', '_close_undo_group', 'user_action_group',
+              'set_buffer_content'}
     methods = [
         node for node in document_class.body
         if isinstance(node, ast.FunctionDef) and node.name in wanted
@@ -85,6 +113,7 @@ class _FakeDocument:
         self._undo_group_depth = 0
         self._undo_timeout_id = None
         self._action_group_nesting = 0
+        self._loading_from_disk = False
         self.reconcile_count = 0
 
     def _reconcile_save_point(self):
@@ -102,6 +131,7 @@ class _FakeDocument:
 _FakeDocument._ensure_undo_group = _NAMESPACE['_ensure_undo_group']
 _FakeDocument._close_undo_group = _NAMESPACE['_close_undo_group']
 _FakeDocument.user_action_group = _NAMESPACE['user_action_group']
+_FakeDocument.set_buffer_content = _NAMESPACE['set_buffer_content']
 
 
 class UndoActionGroupTest(unittest.TestCase):
@@ -159,6 +189,57 @@ class UndoActionGroupTest(unittest.TestCase):
         with self.doc.user_action_group():
             pass
         self.assertEqual(self.doc.reconcile_count, 1)
+
+    def test_whole_buffer_write_closes_pending_typing_group(self):
+        buffer = self.doc.source_buffer
+        buffer.text = 'typed'
+        self.doc._ensure_undo_group()
+        self.assertEqual(buffer.depth, 1)
+        timer_id = self.doc._undo_timeout_id
+
+        self.doc.set_buffer_content('replacement')
+
+        self.assertEqual(buffer.text, 'replacement')
+        self.assertEqual(buffer.depth, 0)
+        self.assertEqual(buffer.irreversible_depth, 0)
+        self.assertIsNone(self.doc._undo_timeout_id)
+        self.assertIn(timer_id, _GLIB.removed)
+        self.assertFalse(self.doc._loading_from_disk)
+
+    def test_failed_whole_buffer_write_still_ends_irreversible_action(self):
+        buffer = self.doc.source_buffer
+        self.doc._ensure_undo_group()
+        buffer.fail_set_text = True
+        with self.assertRaises(RuntimeError):
+            self.doc.set_buffer_content('replacement')
+        self.assertEqual(buffer.depth, 0)
+        self.assertEqual(buffer.irreversible_depth, 0)
+        self.assertIsNone(self.doc._undo_timeout_id)
+        self.assertFalse(self.doc._loading_from_disk)
+
+
+@unittest.skipUnless(_gtk_buffer_ready, 'GTK 4 unavailable')
+class RealTextBufferUndoTest(unittest.TestCase):
+
+    def test_whole_buffer_write_discards_pending_typing_undo(self):
+        doc = _FakeDocument()
+        buffer = Gtk.TextBuffer()
+        doc.source_buffer = buffer
+        doc._ensure_undo_group()
+        buffer.insert_at_cursor('old')
+        doc._close_undo_group()
+        self.assertTrue(buffer.get_can_undo())
+        doc._ensure_undo_group()
+        buffer.insert_at_cursor(' typed')
+
+        doc.set_buffer_content('replacement')
+
+        self.assertEqual(buffer.get_text(buffer.get_start_iter(),
+                                         buffer.get_end_iter(), False),
+                         'replacement')
+        self.assertEqual(doc._undo_group_depth, 0)
+        self.assertIsNone(doc._undo_timeout_id)
+        self.assertFalse(buffer.get_can_undo())
 
 
 if __name__ == '__main__':

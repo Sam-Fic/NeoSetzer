@@ -614,11 +614,18 @@ class MultiCursor(object):
             else:
                 ranges.append((cursor_offset, cursor_offset))
 
-        # Merge overlapping ranges (sort ascending, fold neighbours)
+        # Merge overlapping ranges (sort ascending, fold neighbours).
+        # Adjacent non-empty selections must stay separate: Select All
+        # Occurrences on "foofoo" yields (0, 3) and (3, 6), and folding
+        # them would replace the whole word with a single edit.  A caret
+        # touching a selection's edge (or two identical carets) is still
+        # merged so it is not edited twice.
         ranges.sort()
         merged = []
         for start, end in ranges:
-            if merged and start <= merged[-1][1]:
+            if merged and (start < merged[-1][1] or (
+                    start == merged[-1][1] and (
+                        start == end or merged[-1][0] == merged[-1][1]))):
                 merged[-1] = (merged[-1][0], max(merged[-1][1], end))
             else:
                 merged.append((start, end))

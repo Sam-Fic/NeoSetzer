@@ -1282,6 +1282,20 @@ class MultiEditTest(_MultiCursorTestCase):
         self.assertTrue(mc.handle_insert('X'))
         self.assertEqual(mc.buffer.text, 'XaXd')
 
+    def test_adjacent_selections_are_not_merged(self):
+        mc = self.make('foofoo', cursor=0)
+        mc.buffer.select_range(self.iter_at(mc, 0), self.iter_at(mc, 3))
+        self.assertTrue(mc.select_all_occurrences())
+        self.assertTrue(mc.handle_insert('x'))
+        self.assertEqual(mc.buffer.text, 'xx')
+
+    def test_caret_on_a_selection_edge_is_merged(self):
+        mc = self.make('abcd', cursor=0)
+        mc.buffer.select_range(self.iter_at(mc, 1), self.iter_at(mc, 3))
+        mc.add_cursor_at_iter(self.iter_at(mc, 3))
+        self.assertTrue(mc.handle_insert('X'))
+        self.assertEqual(mc.buffer.text, 'aXd')
+
     def test_newline_is_inserted_at_every_cursor(self):
         mc = self.make('abcd', cursor=0)
         mc.add_cursor_at_iter(self.iter_at(mc, 2))

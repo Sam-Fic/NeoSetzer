@@ -788,12 +788,16 @@ class Document(Observable):
         的整篇写入都必须走本方法。
         '''
         prev = self._loading_from_disk
+        self._close_undo_group()
         self._loading_from_disk = True
+        begun = False
         try:
             self.source_buffer.begin_irreversible_action()
+            begun = True
             self.source_buffer.set_text(text)
-            self.source_buffer.end_irreversible_action()
         finally:
+            if begun:
+                self.source_buffer.end_irreversible_action()
             self._loading_from_disk = prev
 
     def _load_file_content(self, preserve_view=False):
