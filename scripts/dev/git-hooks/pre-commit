@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# pre-commit：拦截临时文件、本地工具目录与调试残留的提交。
+# 安装：./scripts/dev/git-hooks/install
+#
+# 按路径判断，不按命令判断：暂存了不该进版本库的东西就拦下，
+# 正常开发流程（包括临时 reset、stash）不受影响。
+#
+# 临时文件脚本、提交信息草稿放在仓库根目录（已被 .gitignore 覆盖），
+# 不要用 `git add -A` / `git add .`：它们会把临时文件一起带进提交。
+set -euo pipefail
+
+blocked_paths=(
+    '.box-agent-scratch/'
+    '.box-agent/'
+    '.codebuddy/'
+    '.workbuddy/'
+    '.qwen/'
+    '.qoder/'
+    '.zcode/'
+    '.trae-html-share-packages/'
+    '.pytest_cache/'
+    '.ruff_cache/'
+    '.phitex/'
+)
+blocked_globs=(
+    '*.log'
+    '*.mo'
+    '*.bak'
+    '*.orig'
+    '*.rej'
+    '*.swp'
+    '*.swo'
+    '*~'
+)
+
+bad=()
+while IFS= read -r -d '' path; do
+    for prefix in "${blocked_paths[@]}"; do
+        if [[ "$path" == "$prefix"* ]]; then
+            bad+=("$path")
+            continue 2
+        fi
+    done
+    for glob in "${blocked_globs[@]}"; do
+        # shellcheck disable=SC2053
+        if [[ "$path" == $glob ]]; then
+            bad+=("$path")
+            continue 2
+        fi
+    done
+done < <(git diff --cached --name-only --diff-filter=ACMR -z)
+
+# 调试残留（print/pdb 之类）通常只出现在新增行里。
+# 只检查新增行，避免把源码注释里的历史示例也算进去。
+debug=()
+while IFS= read -r -d '' path; do
+    case "$path" in
+        *.py|*.sh|*.bash) ;;
+        *) continue ;;
+    esac
+    added="$(git diff --cached --unified=0 --diff-filter=ACMR -- "$path" \
+        | grep -E '^\+' | grep -vE '^\+\+\+' \
+        | grep -nE '^\+(breakpoint\(\)|pdb\.set_trace\(\)|import pdb;)' || true)"
+    if [[ -n "$added" ]]; then
+        debug+=("$path:${added%%:*}:${added}")
+    fi
+done < <(git diff --cached --name-only --diff-filter=ACMR -z)
+
+if (( ${#bad[@]} )); then
+    {
+        echo "pre-commit：以下文件不应提交（临时文件或本地工具目录）："
+        printf '  %s\n' "${bad[@]}"
+        echo
+        echo "从暂存区移除：git restore --staged <路径>"
+        echo "若确实需要版本控制，请改 .gitignore 规则，而不是绕过钩子。"
+        echo "另：提交时不要用 git add -A / git add . ，它们会把根目录下的临时文件一起带进来。"
+    } >&2
+fi
+
+if (( ${#debug[@]} )); then
+    {
+        echo "pre-commit：新增代码里有调试残留："
+        printf '  %s\n' "${debug[@]}"
+    } >&2
+fi
+
+if (( ${#bad[@]} + ${#debug[@]} )); then
+    exit 1
+fi

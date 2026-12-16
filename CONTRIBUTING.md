@@ -93,6 +93,23 @@ type(scope): 简短描述
 
 常用 type：`feat`（新功能）、`fix`（修复）、`i18n`（翻译）、`refactor`（重构）、`docs`（文档）。
 
+首行不超过 72 个字符，正文每行不超过 72 个字符，首行之后空一行再写正文。多行提交信息写进仓库根目录下的临时文件（已被 `.gitignore` 覆盖）后用 `git commit -F <文件>`：`-m` 里的 `\n` 会原样留在提交信息里。
+
+### Git 钩子
+
+仓库提供两个钩子（`scripts/dev/git-hooks/`），克隆后跑一次即可启用：
+
+```bash
+./scripts/dev/git-hooks/install
+```
+
+- `pre-commit`：拦截临时文件、本地工具目录（`.box-agent-scratch/`、`.box-agent/`、`.codebuddy/` 等）和新增代码里的调试残留（`breakpoint()`、`pdb.set_trace()`）。
+- `commit-msg`：校验上文的 Conventional Commits 格式、行宽和字面量 `\n`。
+
+安装脚本只写仓库本地配置 `core.hooksPath`，不碰 `~/.gitconfig`；停用用 `git config --unset core.hooksPath`。钩子按路径和提交信息判断，正常开发流程（临时 `reset`、`stash`、改写未推送的提交）不受影响。`git commit --no-verify` 会跳过全部钩子，慎用。
+
+注意：git 会静默跳过没有可执行位的钩子。仓库启用了 `core.fileMode`，新增或修改钩子脚本后，确认模式位一并入库（`git update-index --chmod=+x <文件>`），`install` 也会在缺少执行位时报错。
+
 ### CI
 
 所有 push 和 PR 会自动运行 [Run unit tests](.github/workflows/test.yml)，包括 ruff 静态检查、单元测试和翻译文件校验。PR 在 CI 通过后方可合入。

@@ -13,6 +13,7 @@
 | 打包（Debian / Flatpak / Windows / macOS） | [docs/packaging/](docs/packaging/) |
 | 运行测试（`meson test`、`python -m unittest`） | [CONTRIBUTING.md](CONTRIBUTING.md)「代码贡献」；**在本机跑一律用 `./scripts/dev/test-headless`，禁止直接 `meson test`（GUI 用例会弹窗到用户桌面）** |
 | 静态检查（ruff，`_`/`ngettext` 注入约定） | [CONTRIBUTING.md](CONTRIBUTING.md)「静态检查」 + [ruff.toml](ruff.toml) |
+| 写提交信息、新增或修改 git 钩子 | [CONTRIBUTING.md](CONTRIBUTING.md)「提交规范」「Git 钩子」 + `scripts/dev/git-hooks/` |
 | 写/改用户片段、新增导入格式、改导出格式或导入冲突策略 | [docs/snippets.md](docs/snippets.md) |
 | 示例项目结构与 Magic Comment | [data/resources/example_project/README.md](data/resources/example_project/README.md) |
 

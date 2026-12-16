@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# 启用本仓库的 git 钩子（pre-commit / commit-msg）。
+# 用法：./scripts/dev/git-hooks/install
+#
+# 只写仓库本地配置 core.hooksPath=scripts/dev/git-hooks，不碰 ~/.gitconfig。
+# 其他贡献者克隆仓库后跑一次本脚本即可；想停用：
+#   git config --unset core.hooksPath
+#
+# 钩子本身在 scripts/dev/git-hooks/，由版本控制跟踪和审查。
+#
+# git 会静默跳过没有可执行位的钩子，所以安装前先检查：
+# 从归档/Windows 复制或 chmod 被撤销时，这里会直接报错而不是假装启用成功。
+set -euo pipefail
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+cd "$repo_root"
+
+hooks_dir="scripts/dev/git-hooks"
+missing=()
+for hook in pre-commit commit-msg; do
+    if [[ ! -x "$hooks_dir/$hook" ]]; then
+        missing+=("$hooks_dir/$hook")
+    fi
+done
+
+if (( ${#missing[@]} )); then
+    {
+        echo "install：以下钩子缺少可执行位，git 会静默跳过它们："
+        printf '  %s\n' "${missing[@]}"
+        echo
+        echo "修复：chmod +x ${missing[*]}"
+        echo "（仓库启用了 core.fileMode，提交时请确保模式位一并入库："
+        echo "  git update-index --chmod=+x ${missing[*]}）"
+    } >&2
+    exit 1
+fi
+
+git config core.hooksPath "$hooks_dir"
+
+echo "已启用 git 钩子：core.hooksPath=$(git config --get core.hooksPath)"
+echo "  pre-commit  拦截临时文件、本地工具目录与调试残留"
+echo "  commit-msg  校验 Conventional Commits 格式与行宽"
+echo "停用：git config --unset core.hooksPath"
