@@ -43,6 +43,7 @@
 
 - 颜色优先 libadwaita 语义色（`@window_bg_color` 等）；半透明表面与状态色只用 `@setzer_*` 令牌，例如 `@setzer_input_fill`、`@setzer_focus_ring`、`@setzer_accent_selected`、`@setzer_shadow_strong`。
 - 新增半透明样式时先复用现有令牌；确需新档位时在令牌区扩展并同步本表，不在使用处写 `alpha(..., 0.xx)` 或 `opacity: 0.xx`。
+- **`accent-subtle` 与 `accent-selected` 的分工**：列表的「当前项」底色一律用 `accent-subtle`（0.12）——命令面板 `.command-palette-list`、弹窗列表 `.accent-selection`、Open Documents `row.accent` 三者同值；`accent-selected`（0.25）只留给**焦点就在列表内**的即时选择（补全弹层 `.autocomplete-widget`）。弹窗里选中只是当前项指示，焦点随时会移到别处，用 0.25 会把一行实底糊在文字下。
 - 0/1 的 `opacity` 不属于半透明档位：仅用于显隐/淡入淡出动画（先例：搜索历史删除按钮 hover 淡入、拖放时欢迎页 `.dnd-blank` 淡出），不受上条约束。
 - Python 侧（Cairo 绘制）使用 `ColorManager.OPACITY_DIM` 等常量，与 CSS 层级保持一致。
 
@@ -226,7 +227,8 @@
 | 工具栏独立开关 | `Gtk.ToggleButton`（flat + symbolic 图标） | 配 tooltip 与无障碍 LABEL，见 4.3 |
 | 多选列表 | 行前缀 `Gtk.CheckButton`（`Adw.ActionRow.add_prefix`） | 行内不要改用开关 |
 | 单选 / 主从列表 | `Gtk.ListBox` 的 `SelectionMode.SINGLE` / `BROWSE` | 不再叠复选框 |
-| 纯展示列表 | `SelectionMode.NONE` | 行内不放交互控件 |
+| 行内动作列表（增 / 删 / 移除等重复动作） | `Adw.ActionRow` 右侧 flat 图标按钮（`add_suffix`），列表用 `SelectionMode.NONE` | 动作就在被操作的那一行上，不配「选中 + 列表下方动作按钮」；不逐行刷红（见 6.2），配 tooltip 与无障碍 LABEL（见 4.3） |
+| 纯展示列表 | `SelectionMode.NONE` | 行内不放开关 / 复选框；行内动作按钮见上一行 |
 | 菜单中的独立开关项 | 布尔 `Gio.SimpleAction`（stateful） | GTK 自动渲染为对勾，不要手写符号 |
 | 菜单中的互斥项 | 非布尔 stateful action + target | GTK 自动渲染为单选圆点 |
 | 一次性动作 | 普通 action | 不加任何选中指示符 |
@@ -320,10 +322,11 @@ accelerator 字符串对大小写和 keysym 名敏感，写错不报错、只是
 
 ### 5.2 内容限宽（Adw.Clamp）
 
-在**更宽的固定容器**里给 preferences 风格的内容（`Adw.PreferencesGroup` + boxed-list、表单）限宽居中，避免列表横向铺满变成长条：可拖拽的主窗口内容区（welcome 页）、宽于内容弹窗（wizard 840 里夹 760、preamble 600 里夹 400）。`Adw.Dialog` 天生不可拖拽、宽度就是 `set_content_width`，弹窗宽=内容宽时 clamp 是空转，不要加。
+在**更宽的固定容器**里给 preferences 风格的内容（`Adw.PreferencesGroup` + boxed-list、表单）限宽居中，避免列表横向铺满变成长条：可拖拽的主窗口内容区（welcome 页）、宽于内容弹窗（wizard 840 里夹 760、preamble 600 里夹 400）。`Adw.Dialog` 天生不可拖拽、宽度就是 `set_content_width`，**没有滚动层的表单弹窗**宽=内容宽时 clamp 是空转，不要加。
 
 - **默认值不手设**：`Adw.Clamp()` 不设属性即官方默认 `maximum_size=600` / `tightening_threshold=400`（`adw-clamp-layout.c`），与 `Adw.PreferencesPage` 内建 clamp 一致。走 `Adw.PreferencesPage` 的页面自动享受，不用再包。
 - **结构**：`ScrolledWindow → Adw.Clamp → 内容`（先例：wizard `wrap_content`、preamble_assistant）。
+- **滚动列表表面固定带这一层默认 clamp**：分组卡片列表的滚动内容一律走 `ScrolledWindow → Adw.Clamp() → 内容盒`（先例：命令面板、Add / Remove Packages）。M 档 600 弹窗里 clamp 上限恰好等于内容宽，当下看不出变化，仍照写：这一层把「内容宽度」与「弹窗宽度」解耦，弹窗改档或将来加宽（并排双列、加侧栏）时限宽自动接管，不必逐处补。
 - **非默认值收三档**：通用档位常量在 [helpers/clamp.py](../setzer/helpers/clamp.py)——`NARROW` 400/300（紧凑列表/弹层，锚定 libadwaita demo 的 Boxed Lists 页）、`WIDE` 760/520（并排双列布局，由并排算术推导）。官方默认不用常量，`Adw.Clamp()` 空构造即 600/400。
 - **锚点驱动的特殊值仍就地手写并注释**，不硬塞进档位（例：welcome 页 520 的操作行与最近文档内容限宽）。不做无注释魔法数。
 - **限宽值不是间距 token**：它属于内容宽度锚点（同标题栏 46px 基线一族），不进 `--setzer-spacing-*` 六档标度，Python 侧直接写数字。
@@ -399,8 +402,10 @@ accelerator 字符串对大小写和 keysym 名敏感，写错不报错、只是
 ### 5.6 滚动与响应式
 
 - 一个表面只有一个主纵向滚动层：弹窗、面板、偏好页不嵌套 `ScrolledWindow`。`Adw.PreferencesPage` 自带滚动，再包一层滚动容器会形成双滚动条——偏好内容直接用 `Adw.PreferencesGroup` 装进普通容器（先例：外观设置页）。
+- **同一弹窗里的多个列表共用这一个滚动层**：先例 Add / Remove Packages——可用 / 已安装两段分组卡片排在同一个 `ScrolledWindow` 内，不再各套一个固定 200px 的滚动区。逐列表套滚动区有两个实际代价：一是把两层纵向滚动嵌进同一个表面，二是固定高度几乎不可能是行高的整数倍，段末永远露出被截成半行的条目。
+- 改成单滚动层后，**动作按钮要跟着挪到行右侧**（选型见 4.4 行内动作列表）：列表不再被截成固定高度，段末的「选中一项 + Add / Remove 按钮」会被推到几百像素之外，用户点不到自己刚选的那一行。行右侧 flat 图标按钮让动作始终落在被操作的那一行上。
 - 顶栏（HeaderBar / ToolbarView）、搜索栏、底部操作区固定，只有内容区滚动。
-- 短列表按内容自然高度（滚动视口内首行 `set_valign(START)`，见 [dev/gtk-pitfalls.md](dev/gtk-pitfalls.md) 3.2），长列表在固定高度滚动区内滚动：不得把窗口或弹窗顶出屏幕，也不得压缩到不可见。
+- 短列表按内容自然高度（滚动视口内首行 `set_valign(START)`，见 [dev/gtk-pitfalls.md](dev/gtk-pitfalls.md) 3.2），长列表在**该表面的那一个**滚动区里滚动：不得把窗口或弹窗顶出屏幕，也不得压缩到不可见。固定高度加在滚动区上，不加在单个列表上（见上两条）。
 - 窄窗降级优先用 `Adw.Breakpoint` 调整**结构**，不靠缩小字号或间距硬塞。普通内容区按钮遵守 HIG「图标或文字二选一」；标题栏工具按钮、分段控件，以及图标承载状态/对象身份而非装饰的 chip（如文献引用条目）属于例外，可用 `Adw.ButtonContent` 同时呈现图标与文字。例外中的文字设 `can-shrink`，圆形菜单按钮保持自然宽度。先例：侧栏低于三栏平铺阈值（实测动态条件）折叠为抽屉（[workspace_viewgtk.py](../setzer/workspace/workspace_viewgtk.py)）、向导自适应布局（[test_wizard_adaptive_layout.py](../tests/python/test_wizard_adaptive_layout.py)）。欢迎页与首次引导的胶囊主按钮使用纯文字，不再添加装饰图标。
 - 6.5 的双栏宽弹窗依赖桌面宽度，是有意设计；若确需窄窗支持，加 breakpoint 切换单栏视图，而不是缩窄 `set_content_width`。
 - 响应式检查覆盖两个维度：窄**宽度**（折叠、单栏切换）与矮**高度**（滚动区压缩、顶栏与操作区不丢失）。
