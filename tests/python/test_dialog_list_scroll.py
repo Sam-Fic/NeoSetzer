@@ -19,9 +19,9 @@
 
 契约：参考文献管理器条目列表、崩溃恢复文档列表、Add / Remove Packages 的
 包列表都装在 ScrolledWindow 里，容器不做 overflow 圆角裁剪——裁剪会连
-boxed-list 的卡片投影一起裁掉（见 docs/dev/gtk-pitfalls.md 3.2）。包列表
-的 18px 底部留白挂在滚动容器上（而不是 ListBox），滚到底时卡片下沿与容器
-下沿对齐。
+boxed-list 的卡片投影一起裁掉（见 docs/dev/gtk-pitfalls.md 3.2）。
+Add / Remove Packages 的上下两段分组共用一个主滚动视口（不嵌套列表滚动），
+卡片投影留白挂在视口内部的内容容器 margin 上。
 '''
 
 import builtins
@@ -67,13 +67,25 @@ class DialogListScrollTest(unittest.TestCase):
 
     def test_add_remove_packages(self):
         view = AddRemovePackagesDialogView(None)
-        self.assert_scroller(view.add_scrolled_window, 'add')
-        self.assert_scroller(view.remove_scrolled_window, 'remove')
-        # 底部留白在滚动容器上，卡片才能铺满滚动区。
-        self.assertEqual(view.add_scrolled_window.get_margin_bottom(), 18)
-        self.assertEqual(view.remove_scrolled_window.get_margin_bottom(), 18)
-        self.assertEqual(view.add_list.get_margin_bottom(), 0)
-        self.assertEqual(view.remove_list.get_margin_bottom(), 0)
+        scroller = view.scrolled_window
+        self.assert_scroller(scroller, 'packages')
+        self.assertTrue(scroller.get_vexpand())
+        viewport = scroller.get_child()
+        self.assertIsInstance(viewport, Gtk.Viewport)
+        clamp = viewport.get_child()
+        self.assertIsInstance(clamp, Adw.Clamp)
+        self.assertEqual(clamp.get_maximum_size(), 600)
+        self.assertEqual(clamp.get_tightening_threshold(), 400)
+        self.assertIs(clamp.get_child(), view.content_box)
+        # 两段列表直接挂在分组盒里，不再各自套滚动容器。
+        self.assertIs(view.add_list.get_parent(), view.add_group)
+        self.assertIs(view.remove_list.get_parent(), view.remove_group)
+        # 卡片投影留白在视口内部的内容容器上，视口与弹窗边缘对齐。
+        self.assertEqual(view.content_box.get_margin_top(), 12)
+        self.assertEqual(view.content_box.get_margin_bottom(), 12)
+        self.assertEqual(view.content_box.get_margin_start(), 12)
+        self.assertEqual(view.content_box.get_margin_end(), 12)
+        self.assertEqual(view.content_box.get_valign(), Gtk.Align.START)
 
     def test_autosave_recovery(self):
         from setzer.dialogs.autosave_recovery.recovery_service import (

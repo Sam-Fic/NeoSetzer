@@ -20,10 +20,11 @@
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Adw
+from gi.repository import Adw, Gtk
 
 import setzer.dialogs.add_remove_packages.add_remove_packages_viewgtk as view
 from setzer.app.latex_db import LaTeXDB
+from setzer.helpers import a11y
 
 
 class AddRemovePackagesDialog(object):
@@ -31,9 +32,6 @@ class AddRemovePackagesDialog(object):
     def __init__(self, main_window):
         self.main_window = main_window
         self.packages = LaTeXDB.get_packages_dict()
-
-        self.add_list_rows = dict()
-        self.remove_list_rows = dict()
 
     def run(self, document):
         self.document = document
@@ -44,86 +42,60 @@ class AddRemovePackagesDialog(object):
     def setup(self):
         self.view = view.AddRemovePackagesDialogView(self.main_window)
 
-        # Track the selected package *name* (the dict key). The LaTeX command
-        # to insert is derived from the name on demand in the click handlers.
-        self.add_package_selection = None
-        self.remove_package_selection = None
-
-        self.view.add_button.set_sensitive(False)
-        self.view.remove_button.set_sensitive(False)
-
-        self.view.add_list.connect('row-selected', self.add_list_row_selected)
-        self.view.remove_list.connect('row-selected', self.remove_list_row_selected)
-        self.view.add_button.connect('clicked', self.add_button_clicked)
-        self.view.remove_button.connect('clicked', self.remove_button_clicked)
-
         for name, details in self.packages.items():
             if details['command'] in self.document.parser.symbols['packages']:
-                row = self.add_to_list(self.view.remove_list, name)
-                self.remove_list_rows[name] = row
+                self.add_to_list(self.view.remove_list, name, installed=True)
             else:
-                row = self.add_to_list(self.view.add_list, name)
-                self.add_list_rows[name] = row
+                self.add_to_list(self.view.add_list, name, installed=False)
 
-        self.view.remove_list.select_row(self.view.remove_list.get_row_at_index(0))
-        self.view.add_list.select_row(self.view.add_list.get_row_at_index(0))
-
-    def add_list_row_selected(self, box, row, user_data=None):
-        if row != None:
-            self.add_package_selection = row.get_title()
-        else:
-            self.add_package_selection = None
-        self.view.add_button.set_sensitive(row != None)
-
-    def remove_list_row_selected(self, box, row, user_data=None):
-        if row != None:
-            self.remove_package_selection = row.get_title()
-        else:
-            self.remove_package_selection = None
-        self.view.remove_button.set_sensitive(row != None)
-
-    def add_button_clicked(self, button):
-        name = self.add_package_selection
-        command = self.packages[name]['command']
-        self.document.add_packages([command])
-        self.document.scroll_cursor_onscreen()
-        selected_row = self.view.add_list.get_selected_row()
-        selected_row_index = selected_row.get_index()
-        new_row = self.view.add_list.get_row_at_index(selected_row_index + 1)
-        if new_row == None:
-            new_row = self.view.add_list.get_row_at_index(selected_row_index - 1)
-
-        self.view.add_list.remove(selected_row)
-        del self.add_list_rows[name]
-        row = self.add_to_list(self.view.remove_list, name)
-        self.remove_list_rows[name] = row
-        self.view.remove_list.select_row(row)
-
-        if new_row != None:
-            self.view.add_list.select_row(new_row)
-
-    def remove_button_clicked(self, button):
-        name = self.remove_package_selection
-        command = self.packages[name]['command']
-        self.document.remove_packages([command])
-        selected_row = self.view.remove_list.get_selected_row()
-        selected_row_index = selected_row.get_index()
-        new_row = self.view.remove_list.get_row_at_index(selected_row_index + 1)
-        if new_row == None:
-            new_row = self.view.remove_list.get_row_at_index(selected_row_index - 1)
-
-        self.view.remove_list.remove(selected_row)
-        del self.remove_list_rows[name]
-        row = self.add_to_list(self.view.add_list, name)
-        self.add_list_rows[name] = row
-        self.view.add_list.select_row(row)
-
-        if new_row != None:
-            self.view.remove_list.select_row(new_row)
-
-    def add_to_list(self, listbox, name):
+    def add_to_list(self, listbox, name, installed):
         row = Adw.ActionRow()
         row.set_title(name)
         row.set_subtitle(self.packages[name]['description'])
-        listbox.prepend(row)
+
+        action_button = Gtk.Button.new_from_icon_name(
+            'list-remove-symbolic' if installed else 'list-add-symbolic')
+        action_button.add_css_class('flat')
+        action_button.set_valign(Gtk.Align.CENTER)
+        tooltip = _('Remove Package') if installed else _('Add Package')
+        action_button.set_tooltip_text(tooltip)
+        a11y.label_widget(action_button, tooltip)
+        action_button.connect('clicked', self.package_action_clicked, row)
+        row.add_suffix(action_button)
+
+        row.package_name = name
+        row.package_installed = installed
+        row.package_action_button = action_button
+        listbox.append(row)
         return row
+
+    def package_action_clicked(self, button, row):
+        if row.package_installed:
+            self.remove_package(row)
+        else:
+            self.add_package(row)
+
+    def add_package(self, row):
+        name = row.package_name
+        command = self.packages[name]['command']
+        self.document.add_packages([command])
+        self.document.scroll_cursor_onscreen()
+        self.move_row(row, self.view.add_list, self.view.remove_list,
+                      installed=True)
+
+    def remove_package(self, row):
+        name = row.package_name
+        command = self.packages[name]['command']
+        self.document.remove_packages([command])
+        self.move_row(row, self.view.remove_list, self.view.add_list,
+                      installed=False)
+
+    def move_row(self, row, source_list, target_list, installed):
+        source_index = row.get_index()
+        next_row = source_list.get_row_at_index(source_index + 1)
+        if next_row is None and source_index > 0:
+            next_row = source_list.get_row_at_index(source_index - 1)
+        source_list.remove(row)
+        self.add_to_list(target_list, row.package_name, installed)
+        if next_row is not None:
+            next_row.package_action_button.grab_focus()

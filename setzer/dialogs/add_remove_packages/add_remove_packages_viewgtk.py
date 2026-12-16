@@ -31,72 +31,79 @@ class AddRemovePackagesDialogView(DialogView):
     def __init__(self, main_window):
         DialogView.__init__(self, main_window)
 
-        # 宽度 M 档 600（docs/ui-guidelines.md §6.5）；高度由双列表滚动区撑起。
+        # 宽度 M 档 600（docs/ui-guidelines.md §6.5）；高度 600：两段分组
+        # 标题 + 约八行包条目，超出在唯一的滚动区里滚动。
         self.set_content_width(UIZoomManager.scale_px(600))
+        self.set_content_height(UIZoomManager.scale_px(600))
         self.set_can_focus(False)
         self.headerbar.set_title_widget(Adw.WindowTitle(title=_('Add / Remove Packages')))
 
+        # 设置页同款：分组标题 + boxed-list 卡片，左右留白放在滚动视口内，
+        # 卡片投影不被裁切，滚动条也落在视口边缘留白里而不是盖住卡片。
         self.content_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        self.content_box.set_margin_start(UIZoomManager.scale_px(12))
-        self.content_box.set_margin_end(UIZoomManager.scale_px(12))
+        self.content_box.set_valign(Gtk.Align.START)
         self.content_box.set_margin_top(UIZoomManager.scale_px(12))
         self.content_box.set_margin_bottom(UIZoomManager.scale_px(12))
-        self.content_box.set_spacing(UIZoomManager.scale_px(24))
-        self.topbox.append(self.content_box)
+        self.content_box.set_margin_start(UIZoomManager.scale_px(12))
+        self.content_box.set_margin_end(UIZoomManager.scale_px(12))
+        self.content_box.set_spacing(UIZoomManager.scale_px(18))
+
+        # 与设置页/命令面板相同的默认限宽（Adw.Clamp 默认 600/400，不手设）。
+        content_clamp = Adw.Clamp()
+        content_clamp.set_child(self.content_box)
+
+        self.scrolled_window = Gtk.ScrolledWindow()
+        self.scrolled_window.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.scrolled_window.set_vexpand(True)
+        self.scrolled_window.set_child(content_clamp)
+        self.topbox.append(self.scrolled_window)
 
         self.create_add_section()
         self.create_remove_section()
 
     def create_add_section(self):
-        self.add_group = Adw.PreferencesGroup()
-        self.add_group.set_title(_('Available Packages'))
-        self.add_group.set_description(_('Packages you can add to this document'))
+        self.add_group = self.create_section(
+            _('Available Packages'),
+            _('Packages you can add to this document'))
+        self.add_list = self.create_package_list()
+        self.add_group.append(self.add_list)
         self.content_box.append(self.add_group)
 
-        self.add_list = Gtk.ListBox()
-        self.add_list.add_css_class('boxed-list')
-        # 当前包指示用统一的半透明 accent 选中样式。
-        self.add_list.add_css_class('accent-selection')
-        self.add_list.set_selection_mode(Gtk.SelectionMode.SINGLE)
-        self.add_list.set_sort_func(self.sort_function)
-
-        self.add_scrolled_window = Gtk.ScrolledWindow()
-        self.add_scrolled_window.set_size_request(-1, UIZoomManager.scale_px(200))
-        self.add_scrolled_window.set_vexpand(False)
-        # 底部留白挂在滚动容器上（原先挂在 ListBox 上）：列表铺满滚动区，
-        # 滚到底时卡片下沿与容器下沿对齐。
-        self.add_scrolled_window.set_margin_bottom(UIZoomManager.scale_px(18))
-        self.add_scrolled_window.set_child(self.add_list)
-        self.add_group.add(self.add_scrolled_window)
-
-        self.add_button = Gtk.Button(label=_('Add Package'))
-        self.add_button.add_css_class('suggested-action')
-        self.add_button.set_halign(Gtk.Align.END)
-        self.add_group.add(self.add_button)
-
     def create_remove_section(self):
-        self.remove_group = Adw.PreferencesGroup()
-        self.remove_group.set_title(_('Installed Packages'))
-        self.remove_group.set_description(_('Packages currently used by this document'))
+        self.remove_group = self.create_section(
+            _('Installed Packages'),
+            _('Packages currently used by this document'))
+        self.remove_list = self.create_package_list()
+        self.remove_group.append(self.remove_list)
         self.content_box.append(self.remove_group)
 
-        self.remove_list = Gtk.ListBox()
-        self.remove_list.add_css_class('boxed-list')
-        self.remove_list.add_css_class('accent-selection')
-        self.remove_list.set_selection_mode(Gtk.SelectionMode.SINGLE)
-        self.remove_list.set_sort_func(self.sort_function)
+    def create_section(self, title, description):
+        '''分组标题 + 说明 + 卡片列表（对齐命令面板的分组卡片形态）。'''
+        section = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(6))
 
-        self.remove_scrolled_window = Gtk.ScrolledWindow()
-        self.remove_scrolled_window.set_size_request(-1, UIZoomManager.scale_px(200))
-        self.remove_scrolled_window.set_vexpand(False)
-        # 同 add 段：底部留白移到滚动容器。
-        self.remove_scrolled_window.set_margin_bottom(UIZoomManager.scale_px(18))
-        self.remove_scrolled_window.set_child(self.remove_list)
-        self.remove_group.add(self.remove_scrolled_window)
+        header = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(4))
 
-        self.remove_button = Gtk.Button(label=_('Remove Package'))
-        self.remove_button.set_halign(Gtk.Align.END)
-        self.remove_group.add(self.remove_button)
+        title_label = Gtk.Label(label=title)
+        title_label.add_css_class('heading')
+        title_label.set_halign(Gtk.Align.START)
+        header.append(title_label)
+
+        description_label = Gtk.Label(label=description)
+        description_label.add_css_class('dimmed')
+        description_label.set_halign(Gtk.Align.START)
+        description_label.set_wrap(True)
+        header.append(description_label)
+
+        section.append(header)
+        return section
+
+    def create_package_list(self):
+        listbox = Gtk.ListBox()
+        listbox.add_css_class('boxed-list')
+        # 行动作由每行的 suffix 按钮承担，列表本身是纯展示列表。
+        listbox.set_selection_mode(Gtk.SelectionMode.NONE)
+        listbox.set_sort_func(self.sort_function)
+        return listbox
 
     def sort_function(self, row1, row2, user_data=None):
         val1 = row1.get_title().lower()
