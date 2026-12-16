@@ -200,7 +200,7 @@ jobs:
           set -eu
           PACKAGE_FILE="$(find release-asset -type f -name '*.zip' -print -quit)"
           test -n "$PACKAGE_FILE"
-          if ! gh release view "$TAG_NAME" >/dev/null 2>&1; then
-            gh release create "$TAG_NAME" --title "NeoSetzer $TAG_NAME" --generate-notes || true
+          if ! gh release view "$TAG_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG_NAME" --repo "$GITHUB_REPOSITORY" --title "NeoSetzer $TAG_NAME" --generate-notes || true
           fi
-          gh release upload "$TAG_NAME" "$PACKAGE_FILE" --clobber
+          gh release upload "$TAG_NAME" --repo "$GITHUB_REPOSITORY" "$PACKAGE_FILE" --clobber
