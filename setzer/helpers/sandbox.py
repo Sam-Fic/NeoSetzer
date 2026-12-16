@@ -300,3 +300,29 @@ def apply_texlive_perl_env(env=None, root=_TEXLIVE_ROOT):
     _prepend_env_paths(env, 'LD_LIBRARY_PATH', library_dirs)
     _prepend_env_paths(env, 'PERL5LIB', include_dirs)
     return env
+
+
+def is_document_portal_path(path, runtime_dir=None):
+    '''路径是否位于 Flatpak document portal 的挂载树下。
+
+    portal 把单个文件或整个目录映射到 ``$XDG_RUNTIME_DIR/doc/<id>/...``；
+    宿主机上直接可见的路径（Documents、override 授权的目录）不在此列。
+    '''
+    if not isinstance(path, str) or not path:
+        return False
+    roots = []
+    runtime = runtime_dir if runtime_dir is not None else os.environ.get('XDG_RUNTIME_DIR')
+    if runtime:
+        roots.append(os.path.join(runtime, 'doc'))
+    roots.append(os.path.join('/run/user', str(os.getuid()), 'doc'))
+    try:
+        real = os.path.realpath(os.path.abspath(path))
+    except OSError:
+        return False
+    for root in roots:
+        try:
+            if os.path.commonpath((real, os.path.realpath(root))) == os.path.realpath(root):
+                return True
+        except ValueError:
+            continue
+    return False
