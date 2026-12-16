@@ -191,6 +191,9 @@ COMMANDS: tuple[CommandDescriptor, ...] = (
     # 帮助是独立资料窗口（不是右栏一页），所以它有自己的分类；查手册与
     # 改设置是两件事，混在 Application 里会让人以为 Help 也在设置里。
     CommandDescriptor('open-help', _('Open Help'), _('Help'), 'show-help', ('help', 'manual', 'documentation', 'reference', 'latex2e', 'handbook', 'browse'), 'help'),
+    CommandDescriptor('open-typst-help', _('Typst in NeoSetzer'), _('Help'), 'show-typst-help', ('help', 'typst', 'manual', 'documentation', 'project', 'root', 'preview'), 'help'),
+    CommandDescriptor('set-root-document', _('Set Root Document…'), _('Document'), 'set-root-document', ('root', 'main', 'project', 'build', 'typst', 'latex')),
+    CommandDescriptor('unset-root-document', _('Unset Root Document'), _('Document'), 'unset-root-document', ('root', 'main', 'project', 'build', 'typst', 'latex')),
     CommandDescriptor('command-help', _('Help for the Command at the Cursor'), _('Help'), 'command-help', ('help', 'command', 'cursor', 'latex', 'reference', 'peek'), 'command_help'),
     CommandDescriptor('check-for-updates', _('Check for Updates…'), _('Application'), 'check-for-updates', ('update', 'version', 'new')),
     CommandDescriptor('about', _('About NeoSetzer'), _('Application'), 'show-about-dialog', ('about', 'help'), 'show_about_dialog'),

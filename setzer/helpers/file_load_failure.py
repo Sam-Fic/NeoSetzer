@@ -35,9 +35,10 @@ LOAD_FAILURE_UNREADABLE = 'unreadable'
 def describe_file_load_failure(filename, reason, error=None, full_path=False):
     '''把读盘失败原因变成可直接放进 toast 的文案（不含 markup）。
 
-    调用方负责转义。文件已不存在与存在但不可读分开说明：前者重试无意义，
-    引导用户把路径复制出去定位；后者给重试入口。默认只显示文件名（toast
-    空间有限）；批量入口传 full_path=True，同名文件才分得清是哪一个。
+    调用方负责转义。无法访问与存在但不可读分开说明，但都不推断文件已被
+    删除：未挂载的卷和断开的网络目录同样会访问失败，重试可能在恢复后成功。
+    默认只显示文件名（toast 空间有限）；批量入口传 full_path=True，同名文件
+    才分得清是哪一个。
     '''
     name = filename if full_path else (os.path.basename(filename) if filename else '')
     if reason == LOAD_FAILURE_UNREADABLE:
@@ -45,5 +46,5 @@ def describe_file_load_failure(filename, reason, error=None, full_path=False):
         if isinstance(error, PermissionError):
             message = _('Permission denied: {filename}').format(filename=name)
     else:
-        message = _('File no longer exists: {filename}').format(filename=name)
+        message = _('File is currently unavailable: {filename}').format(filename=name)
     return message

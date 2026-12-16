@@ -29,6 +29,7 @@ from setzer.helpers.clamp import (
 from setzer.helpers import a11y
 from setzer.helpers.ellipsize import ellipsize_row
 from setzer.widgets.search_highlight import highlight_fuzzy
+from setzer.workspace import document_capabilities
 from setzer.workspace.welcome_screen.welcome_screen_viewgtk import (
     create_recent_document_row,
     update_recent_document_row,
@@ -60,6 +61,18 @@ class DocumentSwitcherView(object):
         self.search_group.add(self.search_entry)
         self.page.add(self.search_group)
 
+        # 根文档选择模式说明 + 退出入口：放在列表上方，用户不必先滚过整张
+        # 列表才能取消；仅在 selection 模式下显示。
+        self.explanation_group = Adw.PreferencesGroup()
+        self.explanation_group.set_description(_('Click on a document in the list below to set it as root. The root document will get built, no matter which document you are currently editing, and it will always display in the .pdf preview. The build log will also refer to the root document. This is often useful for working on large projects where typically a top level document (the root) will contain multiple lower level files via include statements.'))
+
+        self.cancel_button = Gtk.Button(label=_('Cancel'))
+        self.cancel_button.set_valign(Gtk.Align.CENTER)
+        self.cancel_button.set_tooltip_text(_('Exit Root Document Selection Mode'))
+        self.explanation_group.set_header_suffix(self.cancel_button)
+        self.explanation_group.set_visible(False)
+        self.page.add(self.explanation_group)
+
         # 已打开文档列表。
         self.open_group = Adw.PreferencesGroup()
         self.page.add(self.open_group)
@@ -73,8 +86,10 @@ class DocumentSwitcherView(object):
         self.recent_group.set_header_suffix(self.recent_clear_button)
         self.page.add(self.recent_group)
 
-        # 根文档操作：仅在 selection 模式下显示。
+        # 根文档操作：普通浏览模式下的维护入口（进入选择模式 / 取消根文档）；
+        # 选择模式内由 presenter 的 _update_root_buttons 整组隐藏。
         self.root_group = Adw.PreferencesGroup()
+        self.root_group.set_title(_('Root Document'))
         self.set_root_document_row = Adw.ActionRow()
         self.set_root_document_row.set_activatable(True)
         # 行可选中：键盘流转对分组内所有可激活行统一处理（见 refresh_selection_rows）。
@@ -94,22 +109,6 @@ class DocumentSwitcherView(object):
         self.root_group.add(self.unset_root_document_row)
         self.root_group.set_visible(False)
         self.page.add(self.root_group)
-
-        # 选择模式说明 + 取消按钮。
-        self.explanation_group = Adw.PreferencesGroup()
-        self.explanation_group.set_description(_('Click on a document in the list below to set it as root. The root document will get built, no matter which document you are currently editing, and it will always display in the .pdf preview. The build log will also refer to the root document. This is often useful for working on large projects where typically a top level document (the root) will contain multiple lower level files via include statements.'))
-
-        self.cancel_button = Gtk.Button(label=_('Cancel'))
-        self.cancel_button.set_tooltip_text(_('Exit Root Document Selection Mode'))
-        self.cancel_button.set_halign(Gtk.Align.CENTER)
-        self.cancel_button.set_margin_top(UIZoomManager.scale_px(6))
-        self.cancel_button.set_margin_bottom(UIZoomManager.scale_px(6))
-        self.cancel_button.set_hexpand(True)
-        self.cancel_button.set_margin_start(UIZoomManager.scale_px(12))
-        self.cancel_button.set_margin_end(UIZoomManager.scale_px(12))
-        self.explanation_group.add(self.cancel_button)
-        self.explanation_group.set_visible(False)
-        self.page.add(self.explanation_group)
 
         # 其他文档按钮。
         self.other_group = Adw.PreferencesGroup()
@@ -137,23 +136,23 @@ class DocumentSwitcherView(object):
         self.open_rows = []
         self.recent_rows = []
 
-        # 命令面板式键盘流转（对齐 command_palette/dialog.py）：方向键只改
+        # 搜索框内的键盘流转（对齐 command_palette/dialog.py）：方向键只改
         # 编程式选中，焦点留在搜索框继续打字；Enter 激活选中行。行选中态
         # 走各分组的内部 ListBox（从行向上找），跨卡片互斥复用面板的
-        # row-selected 清理逻辑。
+        # row-selected 清理逻辑。控制器只挂搜索框，不能挂整个弹窗：焦点在
+        # Cancel、Clear All 或行内按钮上时，Enter 必须操作那个按钮。
         self.selectable_rows: list[Adw.ActionRow] = []
         self._selected_row = None
         self._wired_listboxes = set()
         key_controller = Gtk.EventControllerKey()
         key_controller.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
         key_controller.connect('key-pressed', self.on_key_pressed)
-        self.dialog.add_controller(key_controller)
+        self.search_entry.add_controller(key_controller)
 
     # ---- keyboard flow (command-palette style) ----
 
     def on_key_pressed(self, controller, keyval, keycode, state):
-        # 焦点常驻搜索框（GNOME 面板惯例）：方向键只改选中，Home/End 放行给
-        # entry 做文本光标导航；Enter 统一在 CAPTURE 阶段激活选中行，与焦点无关。
+        # Home/End 放行给 entry 做文本光标导航；Enter 激活当前选中行。
         if keyval == Gdk.KEY_Down:
             self.select_relative(1)
             return True
@@ -166,7 +165,7 @@ class DocumentSwitcherView(object):
 
     def activate_selected(self) -> bool:
         row = self._selected_row
-        if row is None:
+        if row is None or not row.get_sensitive():
             return False
         row.emit('activated')
         return True
@@ -212,15 +211,23 @@ class DocumentSwitcherView(object):
     def refresh_selection_rows(self):
         '''重建键盘可选行序列并复位选中态。
 
-        行会随过滤重建，序列必须每次重算：根文档操作行（仅 selection 模式）
-        + 已打开文档 + 最近文档 + Other Documents（保持屏幕顺序）。同时给
-        尚未接线的分组 ListBox 挂上 row-selected 互斥逻辑和面板同款选中底色。
+        行会随过滤重建，序列必须每次重算：根文档操作行 + 已打开文档 +
+        最近文档 + Other Documents（保持屏幕顺序，隐藏的分组不参与）。同时
+        给尚未接线的分组 ListBox 挂上 row-selected 互斥逻辑和面板同款选中
+        底色。
         '''
         rows: list[Adw.ActionRow] = []
+        # 顺序必须与页面实际排列一致：Open → Recent → Root → Other。
+        # 普通模式首项因此是已打开文档，而不是改变根文档的设置动作。
+        rows.extend(row for row in self.open_rows if row.get_sensitive())
+        if self.recent_group.get_visible():
+            rows.extend(row for row in self.recent_rows if row.get_sensitive())
         if self.root_group.get_visible():
-            rows += [self.set_root_document_row, self.unset_root_document_row]
-        rows += self.open_rows + self.recent_rows
-        rows.append(self.other_documents_row)
+            for row in (self.set_root_document_row, self.unset_root_document_row):
+                if row.get_visible() and row.get_sensitive():
+                    rows.append(row)
+        if self.other_group.get_visible() and self.other_documents_row.get_sensitive():
+            rows.append(self.other_documents_row)
         self.selectable_rows = rows
 
         for row in rows:
@@ -238,7 +245,7 @@ class DocumentSwitcherView(object):
             self.select_row(rows[0])
 
     def update_open_items(self, documents, root_selection_mode=False, active_document=None, query=''):
-        visible = [d for d in documents if (not root_selection_mode or d.is_latex_document())]
+        visible = [d for d in documents if (not root_selection_mode or document_capabilities.is_root_candidate(d))]
         visible.sort(key=lambda val: -val.get_last_activated())
         if query:
             visible = [d for d in visible if self._match_texts(
@@ -257,7 +264,7 @@ class DocumentSwitcherView(object):
         self._update_empty_state(query)
 
     def update_recent_items(self, recently_opened_documents, open_documents,
-                            query='', pinned_filenames=None):
+                            query='', pinned_filenames=None, root_selection_mode=False):
         open_filenames = set()
         for doc in open_documents:
             fn = doc.get_filename()
@@ -266,18 +273,21 @@ class DocumentSwitcherView(object):
 
         pinned_filenames = pinned_filenames or set()
         items = []
-        for item in recently_opened_documents.values():
-            fn = item['filename']
-            # Keep missing files visible so their history entry can still be
-            # removed. Activating one cleans it up, matching the welcome page.
-            if fn not in open_filenames:
-                items.append(item)
-        items.sort(key=lambda val: (
-            0 if val['filename'] in pinned_filenames else 1, -val['date']))
+        # 根文档选择模式下只保留「可设为根」的已打开文档：最近文档是打开
+        # 另一个文件的入口，与当前模式语义冲突，整组隐藏。
+        if not root_selection_mode:
+            for item in recently_opened_documents.values():
+                fn = item['filename']
+                # Keep missing files visible so their history entry can still be
+                # removed. Activating one cleans it up, matching the welcome page.
+                if fn not in open_filenames:
+                    items.append(item)
+            items.sort(key=lambda val: (
+                0 if val['filename'] in pinned_filenames else 1, -val['date']))
 
-        if query:
-            items = [item for item in items
-                     if self._match_texts(query, item['filename'])]
+            if query:
+                items = [item for item in items
+                         if self._match_texts(query, item['filename'])]
 
         for row in self.recent_rows:
             self.recent_group.remove(row)
@@ -293,6 +303,20 @@ class DocumentSwitcherView(object):
         self.recent_group.set_visible(has_recent)
         self.recent_clear_button.set_visible(has_recent)
         self._update_empty_state(query)
+
+    def set_root_selection_mode(self, active):
+        '''切换「选择根文档」模式的标题、说明与专属入口。
+
+        该模式只保留根文档语义：说明与退出入口置于列表上方，Other Documents
+        （文件选择器）隐藏；最近文档、行内关闭按钮与 Clear All 由各自的
+        构建路径按 root_selection_mode 过滤，模式内每个可点元素都只做
+        「设为根」。根文档操作组的显隐仍由 presenter 的 _update_root_buttons
+        统一维护，这里不重复设置。
+        '''
+        self.explanation_group.set_visible(active)
+        self.other_group.set_visible(not active)
+        self.dialog.set_title(
+            _('Select Root Document') if active else _('Open Documents'))
 
     def _update_empty_state(self, query=''):
         total = len(self.open_rows) + len(self.recent_rows)
@@ -339,15 +363,20 @@ class DocumentSwitcherView(object):
             a11y.label_widget(root_icon, root_tooltip)
             row.add_suffix(root_icon)
 
-        close_button = Gtk.Button.new_from_icon_name('window-close-symbolic')
-        close_button.set_has_frame(False)
-        close_button.set_valign(Gtk.Align.CENTER)
-        close_button.set_tooltip_text(_('Close Document'))
-        a11y.label_widget(close_button, _('Close Document'))
-        close_button.add_css_class('flat')
-        close_button.row = row
-        row.add_suffix(close_button)
-        row.close_button = close_button
+        # 根文档选择模式下不提供关闭入口：本模式只做「设为根」，误触关闭
+        # 会丢标签页，因此行内不挂 close_button（避免出现两套点击语义）。
+        if not root_selection_mode:
+            close_button = Gtk.Button.new_from_icon_name('window-close-symbolic')
+            close_button.set_has_frame(False)
+            close_button.set_valign(Gtk.Align.CENTER)
+            close_button.set_tooltip_text(_('Close Document'))
+            a11y.label_widget(close_button, _('Close Document'))
+            close_button.add_css_class('flat')
+            close_button.row = row
+            row.add_suffix(close_button)
+            row.close_button = close_button
+        else:
+            row.close_button = None
 
         if root_selection_mode and document.get_is_root():
             select_icon = Gtk.Image(icon_name='object-select-symbolic')

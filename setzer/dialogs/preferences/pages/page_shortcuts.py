@@ -395,7 +395,7 @@ class PageShortcuts(object):
                 'zoom_in': _('Zoom in the whole application'),
                 'zoom_out': _('Zoom out the whole application'),
                 'reset_zoom': _('Reset the application zoom to 100%'),
-                'help': _('Open the LaTeX reference manual'),
+                'help': _('Open help for the current document'),
                 'command_help': _('Show the manual page for the LaTeX command at the cursor'),
                 'sidebar_left': _('Toggle left sidebar (Document Structure / Symbols)'),
                 'sidebar_right': _('Toggle right sidebar (PDF Preview)'),

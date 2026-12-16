@@ -95,7 +95,8 @@ class FirstRunTutorialContentTest(unittest.TestCase):
                       'the preview panel. Use {view_pdf_shortcut} to view it '
                       'again', messages)
         self.assertIn('Press {shortcut} to open Document Structure in the '
-                      'sidebar, then select a heading to jump to it', messages)
+                      'sidebar for a LaTeX or Typst document, then select a '
+                      'heading to jump to it', messages)
         self.assertIn('Press {shortcut} or open Main Menu ▸ Command Palette '
                       'to search and run application commands', messages)
 

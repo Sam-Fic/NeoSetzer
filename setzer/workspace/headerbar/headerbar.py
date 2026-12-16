@@ -24,6 +24,7 @@ import os.path
 
 from setzer.ai_fix.availability import is_ai_agent_enabled
 from setzer.app.service_locator import ServiceLocator
+from setzer.workspace import document_capabilities
 from setzer.widgets.search_highlight import escape_markup
 
 
@@ -217,12 +218,14 @@ class HeaderBar(object):
             document.get_basename() + mod_text + ' — NeoSetzer')
 
     def update_toggles(self):
-        if self.workspace.get_active_latex_document():
+        if document_capabilities.can_toggle_left_sidebar(
+                self.workspace.get_active_document()):
             self.show_sidebar_toggles()
         else:
             self.hide_sidebar_toggles()
 
-        if self.workspace.get_root_or_active_latex_document():
+        if document_capabilities.can_show_preview(
+                self.workspace.get_root_or_active_buildable_document()):
             self.show_preview_toggles()
         else:
             self.hide_preview_toggles()

@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Typst in NeoSetzer</title>
+<style>
+body { font-family: sans-serif; line-height: 1.5; margin: 2rem; max-width: 46rem; }
+h1 { margin-bottom: 0.5rem; }
+h2 { margin-top: 1.8rem; }
+code { font-family: monospace; }
+.note { border-left: 3px solid #888; padding-left: 0.8rem; }
+</style>
+</head>
+<body>
+<h1>Typst in NeoSetzer</h1>
+<p>NeoSetzer builds and previews Typst documents in the same project workflow as LaTeX. This guide covers the application controls, not the Typst language itself. For the language reference, see <a href="https://typst.app/docs/">the official Typst documentation</a>.</p>
+
+<h2>Multi-file projects and root documents</h2>
+<p>In a project with a main file and chapter files, designate the main file as the root. Build and preview then use that document even while you edit a chapter.</p>
+<ul>
+<li>Open the command palette and choose <strong>Set Root Document…</strong>, then select any open Typst or LaTeX document.</li>
+<li>The root command is also in the main menu under <strong>Document</strong> and in the document switcher.</li>
+<li>With the sidebar open, the Files section can set an included or imported file as root. Right-click a file to remove its root designation.</li>
+<li><strong>Unset Root Document</strong> affects the project of the active document. LaTeX and Typst projects keep their own roots.</li>
+</ul>
+
+<h2>Build, preview, and diagnostics</h2>
+<p>Save and build with the usual build command. The preview shows the root document's PDF, or the active document when no root is set. Use the preview button or its shortcut to show and hide the preview at any width.</p>
+<p>Typst compiler errors and warnings appear in the build log and as diagnostics in the source editor. Open the build log from the main window to see the full message and source location.</p>
+
+<h2>Files, imports, and symbols</h2>
+<p>The Document Structure sidebar lists headings, labels, to-dos, and files referenced by the active Typst project. Use it to jump to a heading or open a referenced file. The Symbols sidebar is a LaTeX command reference and is not available for Typst documents.</p>
+
+<h2>Export and external tools</h2>
+<p>Export PDF As… saves a copy of the last built PDF. Typst's own command-line options, including input values and font paths, are configured in NeoSetzer's Typst settings. Language features not represented by a dedicated NeoSetzer command remain available in source text and through the external Typst tools configured there.</p>
+</body>
+</html>

@@ -47,6 +47,7 @@ _METHOD_NAMES = (
     '_update_recently_opened',
     'update_recently_opened_document',
     'remove_recently_opened_document',
+    'clear_recently_opened_documents',
     '_load_workspace_data',
     '_restore_recent_entries',
     'populate_recent_from_disk',
@@ -165,18 +166,53 @@ class TestRecentDocumentsPersistence(unittest.TestCase):
         self.assertEqual(self.workspace.recently_opened_documents, {})
         self.workspace.schedule_persistence.assert_not_called()
 
-    def test_entries_for_deleted_files_are_dropped_and_unpinned(self):
-        kept = self._make_document('kept.tex')
-        gone = os.path.join(self.pathname, 'gone.tex')
+    def test_unavailable_entries_keep_history_and_pin_across_restart(self):
+        gone = os.path.join(self.pathname, 'offline', 'gone.tex')
         self._write_workspace(
-            {kept: {'filename': kept, 'date': 1.0}, gone: {'filename': gone, 'date': 2.0}},
-            [kept, gone],
-        )
+            {gone: {'filename': gone, 'date': 2.0}}, [gone])
 
         self.workspace.populate_recent_from_disk()
 
-        self.assertEqual(list(self.workspace.recently_opened_documents), [kept])
-        self.assertEqual(self.workspace.pinned_recent_documents, {kept})
+        self.assertEqual(
+            self.workspace.recently_opened_documents[gone],
+            {'filename': gone, 'date': 2.0},
+        )
+        self.assertEqual(self.workspace.pinned_recent_documents, {gone})
+        self.assertTrue(self.workspace.save_to_disk())
+        saved = self._read_workspace()
+        self.assertIn(gone, saved['recently_opened_documents'])
+        self.assertEqual(saved['pinned_recent_documents'], [gone])
+
+    def test_refreshing_unavailable_entry_keeps_history(self):
+        gone = os.path.join(self.pathname, 'gone.tex')
+        self.workspace.recently_opened_documents[gone] = {
+            'filename': gone, 'date': 1.0}
+        self.workspace.pinned_recent_documents = {gone}
+
+        self.workspace.update_recently_opened_document(gone, date=2.0)
+
+        self.assertEqual(
+            self.workspace.recently_opened_documents[gone],
+            {'filename': gone, 'date': 2.0},
+        )
+        self.assertEqual(self.workspace.pinned_recent_documents, {gone})
+
+    def test_explicit_removal_and_clear_also_drop_pins(self):
+        gone = os.path.join(self.pathname, 'gone.tex')
+        other = os.path.join(self.pathname, 'other.tex')
+        self.workspace.recently_opened_documents = {
+            filename: {'filename': filename, 'date': 1.0}
+            for filename in (gone, other)
+        }
+        self.workspace.pinned_recent_documents = {gone, other}
+
+        self.workspace.remove_recently_opened_document(gone)
+        self.assertNotIn(gone, self.workspace.recently_opened_documents)
+        self.assertNotIn(gone, self.workspace.pinned_recent_documents)
+
+        self.workspace.clear_recently_opened_documents()
+        self.assertEqual(self.workspace.recently_opened_documents, {})
+        self.assertEqual(self.workspace.pinned_recent_documents, set())
 
     def test_capacity_evicts_oldest_unpinned_entry(self):
         pinned = self._make_document('pinned.tex')

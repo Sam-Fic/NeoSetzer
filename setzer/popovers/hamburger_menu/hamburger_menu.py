@@ -144,6 +144,8 @@ class HamburgerMenu(object):
         self.document_section.append(_('Print…'), 'win.print')
         self.document_section.append(_('Document Properties'), 'win.show-document-properties')
         self.document_section.append(_('Preamble Assistant'), 'win.show-preamble-assistant')
+        self.document_section.append(_('Set Root Document…'), 'win.set-root-document')
+        self.document_section.append(_('Unset Root Document'), 'win.unset-root-document')
         section_document.append_submenu(_('Document'), self.document_section)
         self.menu_model.append_section(None, section_document)
 
@@ -168,6 +170,8 @@ class HamburgerMenu(object):
         help_item = Gio.MenuItem.new(_('Help'), 'win.show-help')
 
         self.tail_section.append_item(help_item)
+        self.tail_section.append(
+            _('Typst in NeoSetzer'), 'win.show-typst-help')
         if self._update_version is None:
             update_label = _('Check for Updates…')
         else:

@@ -60,9 +60,9 @@ def get_tutorial_tips(save_and_build_shortcut, view_pdf_shortcut,
         (
             'document-new-symbolic',
             _('Start with a document'),
-            _('Use Open or New LaTeX on the welcome screen. More Options has '
-              'New Document from Template…, Document Wizard… and '
-              'Create Example Project…'),
+            _('Use Open, or create a LaTeX or Typst document from the '
+              'welcome screen. More Options has New Document from Template…, '
+              'Document Wizard… and Create Example Project…'),
         ),
         (
             'system-run-symbolic',
@@ -75,8 +75,9 @@ def get_tutorial_tips(save_and_build_shortcut, view_pdf_shortcut,
         (
             'view-list-symbolic',
             _('Navigate with document structure'),
-            _('Press {shortcut} to open Document Structure in the sidebar, '
-              'then select a heading to jump to it').format(
+            _('Press {shortcut} to open Document Structure in the sidebar '
+              'for a LaTeX or Typst document, then select a heading to jump '
+              'to it').format(
                           shortcut=document_structure_shortcut),
         ),
         (

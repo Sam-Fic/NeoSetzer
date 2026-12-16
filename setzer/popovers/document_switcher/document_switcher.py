@@ -28,6 +28,7 @@ from setzer.helpers import uri_launcher
 from setzer.helpers.observable import Observable
 from setzer.popovers.document_switcher.document_switcher_viewgtk import DocumentSwitcherView
 from setzer.app.service_locator import ServiceLocator
+from setzer.workspace import document_capabilities
 
 
 class DocumentSwitcher(Observable):
@@ -239,6 +240,10 @@ class DocumentSwitcher(Observable):
         # 也符合此类 switcher 的惯例）；首次 present 映射是异步的，未映射时短暂重试。
         GLib.idle_add(self._grab_search_focus)
 
+    def open_root_selection(self):
+        self.set_selection_mode(None)
+        self.open()
+
     def _grab_search_focus(self, tries=0):
         '''present 后把焦点交给搜索框（见 open() 中注释）。未映射时短暂重试。'''
         if not self._is_visible:
@@ -282,18 +287,22 @@ class DocumentSwitcher(Observable):
         )
         for row in self.view.open_rows:
             row.connect('activated', self.on_row_activated)
-            row.close_button.connect('clicked', self.on_close_button_clicked)
-            gesture = Gtk.GestureClick()
-            gesture.set_button(3)
-            gesture.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
-            gesture.connect('pressed', self._on_row_right_click)
-            row.add_controller(gesture)
+            if row.close_button is not None:
+                row.close_button.connect('clicked', self.on_close_button_clicked)
+            # 根文档选择模式不挂右键菜单：菜单里的关闭/复制路径与本模式无关。
+            if not self.root_selection_mode:
+                gesture = Gtk.GestureClick()
+                gesture.set_button(3)
+                gesture.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+                gesture.connect('pressed', self._on_row_right_click)
+                row.add_controller(gesture)
 
         self.view.update_recent_items(
             self.workspace.recently_opened_documents,
             self.workspace.open_documents,
             query,
             self.workspace.pinned_recent_documents,
+            self.root_selection_mode,
         )
         for row in self.view.recent_rows:
             row.connect('activated', self.on_recent_row_activated)
@@ -363,9 +372,6 @@ class DocumentSwitcher(Observable):
         if row is None:
             return
         filename = row.filename
-        if not os.path.isfile(filename):
-            self.workspace.remove_recently_opened_document(filename, notify=True)
-            return
         self.view.dialog.close()
         self.workspace.open_document_by_filename_with_spinner(filename)
 
@@ -388,29 +394,30 @@ class DocumentSwitcher(Observable):
 
     def set_selection_mode(self, action, parameter=None):
         self.root_selection_mode = True
-        self.view.dialog.set_title(_('Select Root Document'))
-        self.view.set_root_document_row.set_sensitive(False)
-        self.view.unset_root_document_row.set_sensitive(True)
-        self.view.explanation_group.set_visible(True)
-        self.view.root_group.set_visible(True)
+        self.view.set_root_selection_mode(True)
         self._rebuild_rows()
 
     def unset_root_document(self, action, parameter=None):
-        root_document = self.workspace.root_document
-        if root_document is not None and root_document.is_typst_document():
-            self.workspace.unset_typst_root_document(root_document)
-        else:
-            self.workspace.unset_root_document(root_document)
+        self.workspace.unset_explicit_root_document()
         self.activate_normal_mode()
 
     def activate_normal_mode(self, button=None):
         self.root_selection_mode = False
-        self.view.dialog.set_title(_('Open Documents'))
-        self.view.explanation_group.set_visible(False)
-        self.view.root_group.set_visible(False)
+        self.view.set_root_selection_mode(False)
         self._rebuild_rows()
 
     def _update_root_buttons(self):
-        has_latex = len(self.workspace.open_latex_documents) > 0
-        self.view.set_root_document_row.set_sensitive(has_latex)
-        self.view.unset_root_document_row.set_sensitive(self.workspace.root_document is not None)
+        has_candidates = any(
+            document_capabilities.is_root_candidate(document)
+            for document in self.workspace.open_documents)
+        root_document = self.workspace.get_explicit_root_document()
+        self.view.set_root_document_row.set_sensitive(has_candidates)
+        self.view.unset_root_document_row.set_sensitive(root_document is not None)
+        self.view.unset_root_document_row.set_subtitle(
+            _('Current root: {name}').format(name=root_document.get_basename())
+            if root_document is not None else '')
+        # 选择模式内整组隐藏：入口行正是进入本模式的那一项，「取消根文档」
+        # 也属于普通浏览模式的维护动作；模式内只留可设为根的文档与退出入口。
+        self.view.root_group.set_visible(
+            not self.root_selection_mode
+            and (has_candidates or root_document is not None))

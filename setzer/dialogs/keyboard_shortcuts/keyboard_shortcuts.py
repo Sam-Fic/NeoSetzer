@@ -84,7 +84,7 @@ class KeyboardShortcutsDialog(object):
         about_shortcut = shortcuts.get('show_about_dialog')
         if about_shortcut:
             section['items'].append({'title': _('Show the about dialog'), 'shortcut': about_shortcut})
-        section['items'].append({'title': _('Open the LaTeX reference manual'), 'shortcut': shortcuts.get('help', 'F1')})
+        section['items'].append({'title': _('Open help for the current document'), 'shortcut': shortcuts.get('help', 'F1')})
         section['items'].append({'title': _('Show the manual page for the command at the cursor'), 'shortcut': shortcuts.get('command_help', '<Shift>F1')})
         section['items'].append({'title': _('Toggle fullscreen'), 'shortcut': shortcuts.get('fullscreen', 'F11')})
         section['items'].append({'title': _('Toggle left sidebar'), 'shortcut': shortcuts.get('sidebar_left', 'F9')})

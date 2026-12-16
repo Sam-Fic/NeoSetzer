@@ -18,7 +18,7 @@
 
 import gi
 gi.require_version('Adw', '1')
-from gi.repository import GLib, Gdk, Adw
+from gi.repository import GLib, Adw
 import os
 import os.path
 import sys
@@ -38,6 +38,7 @@ from setzer.document.magic_comments import (
     resolve_root_filename,
 )
 from setzer.project.build_configuration import ProjectBuildConfiguration
+from setzer.workspace import document_capabilities
 import setzer.document.build_system.build_system as build_system
 import setzer.document.build_system.typst.typst_build_system as typst_build_system
 import setzer.document.build_widget.build_widget as build_widget
@@ -294,8 +295,8 @@ class Workspace(Observable):
         AI 批注映射）必须保持静默——切换标签页本身就是反馈，而双向跳转
         每次都会命中已打开的文档，toast 会不停打断操作。
 
-        notify_on_failure 同样只给用户显式打开用：读盘失败（已不存在 /
-        存在但不可读）时弹 toast 并给重试或复制路径入口，否则只有日志，
+        notify_on_failure 同样只给用户显式打开用：读盘失败（当前无法访问 /
+        存在但不可读）时弹 toast 并给重试入口，否则只有日志，
         界面看起来什么都没发生。批量入口需要逐文件结果时不要打开它，
         改用 open_files_from_user 统一汇总。
         '''
@@ -342,9 +343,9 @@ class Workspace(Observable):
     def _notify_open_failure(self, filename, failure):
         '''用户显式打开失败：一条说明原因的 toast。
 
-        「已不存在」给「复制路径」，让用户能拿去定位文件；「读不了」给
-        「重试」，权限修好后不用再走一遍文件选择器。用文件名为 key 节流，
-        同一路径的反复尝试不会叠成一串。
+        「无法访问」与「读不了」都给「重试」，挂载、网络或权限恢复后不用
+        再走一遍文件选择器。用文件名为 key 节流，同一路径的反复尝试不会
+        叠成一串。打开失败不会移除最近记录或置顶。
         '''
         main_window = ServiceLocator.get_main_window()
         if main_window is None or not hasattr(main_window, 'toast_overlay'):
@@ -353,11 +354,6 @@ class Workspace(Observable):
         message = describe_file_load_failure(
             filename, reason, failure.get('error') if failure else None)
         overlay = main_window.toast_overlay
-
-        def on_copy_path():
-            display = Gdk.Display.get_default()
-            if display is not None:
-                display.get_clipboard().set(filename)
 
         def on_retry():
             # toast 回调发生在主循环里，spinner 路径能正常再走一帧。
@@ -369,8 +365,7 @@ class Workspace(Observable):
                            button_label=_('Retry'), on_button_clicked=on_retry)
             else:
                 toast.show(message, timeout=8, key=filename, overlay=overlay,
-                           button_label=_('Copy Path'),
-                           on_button_clicked=on_copy_path)
+                           button_label=_('Retry'), on_button_clicked=on_retry)
 
         # loading spinner 的隐藏走 idle，直接加 toast 会被同一轮清理顶掉。
         GLib.idle_add(show)
@@ -579,8 +574,7 @@ class Workspace(Observable):
         if document not in self.open_documents:
             return
         # 关闭也计作一次使用：刷新最近使用时间，让刚关闭的文档回到
-        # Recent Documents 顶部（欢迎页已合并「最近关闭」，不再单列）。
-        # 文件已不在磁盘上时，该调用会顺带把它从最近列表移除。
+        # Recent Documents 顶部。即使文件此刻已不可访问，记录也保留。
         filename = document.get_filename()
         if filename is not None:
             self.update_recently_opened_document(filename)
@@ -889,6 +883,10 @@ class Workspace(Observable):
                 'one_document' if self.root_document is not None else 'no_root_document')
             self.set_build_log()
 
+        if self.show_symbols and not document_capabilities.can_show_symbols(
+                self.active_document):
+            self.set_show_symbols_or_document_structure(False, True)
+
         if self.active_document != None:
             self.active_document.set_last_activated(time.time())
             self._note_document_activated(document, _mru_cycle)
@@ -940,7 +938,11 @@ class Workspace(Observable):
 
     def _update_recently_opened(self, target_dict, filename, max_capacity,
                                 change_code, date=None, notify=True):
-        '''共享逻辑：检查文件存在 → 容量上限 evict → 更新字典 → 通知观察者。
+        '''共享逻辑：容量上限 evict → 更新字典 → 通知观察者。
+
+        最近记录是用户历史，不是文件系统的镜像：当前打不开不构成删除记录
+        的依据（未挂载与已删除在打开时无法可靠区分）。只有用户显式移除、
+        清空或容量淘汰才会删条目。
 
         Args:
             target_dict: 最近条目字典（filename → {'filename', 'date'}）。
@@ -950,26 +952,20 @@ class Workspace(Observable):
             notify: 是否发射 change_code。批量恢复（populate_from_disk）传 False，
                 由调用方在循环结束后统一发一次通知。
         '''
-        if not isinstance(filename, str) or not os.path.isfile(filename):
-            try:
-                del(target_dict[filename])
-            except KeyError:
-                pass
-        else:
-            if date == None: date = time.time()
-            # 重新打开已有条目只更新日期，不占用新的容量名额。否则满员时
-            # 可能先删掉另一条历史，再插入本已存在的文件名。
-            if filename not in target_dict and len(target_dict) >= max_capacity:
-                # 置顶条目不受容量淘汰；全部置顶时保留它们，允许临时多出
-                # 一条未置顶记录，下次新增时再淘汰最旧的未置顶条目。
-                evictable = [
-                    item for item in target_dict.values()
-                    if item['filename'] not in self.pinned_recent_documents
-                ]
-                if evictable:
-                    oldest = min(evictable, key=lambda val: val['date'])
-                    del(target_dict[oldest['filename']])
-            target_dict[filename] = {'filename': filename, 'date': date}
+        if date == None: date = time.time()
+        # 重新打开已有条目只更新日期，不占用新的容量名额。否则满员时
+        # 可能先删掉另一条历史，再插入本已存在的文件名。
+        if filename not in target_dict and len(target_dict) >= max_capacity:
+            # 置顶条目不受容量淘汰；全部置顶时保留它们，允许临时多出
+            # 一条未置顶记录，下次新增时再淘汰最旧的未置顶条目。
+            evictable = [
+                item for item in target_dict.values()
+                if item['filename'] not in self.pinned_recent_documents
+            ]
+            if evictable:
+                oldest = min(evictable, key=lambda val: val['date'])
+                del(target_dict[oldest['filename']])
+        target_dict[filename] = {'filename': filename, 'date': date}
         if notify:
             self.add_change_code(change_code, target_dict)
             self.schedule_persistence()
@@ -1028,9 +1024,8 @@ class Workspace(Observable):
         '''把 data 里的最近文档与置顶集合灌进内存（不发信号、不落盘）。
 
         幂等：两条启动路径都可能在拿到 data 后调用它，先到的那次生效。
-        条目本身仍走 update_recently_opened_document 的 isfile 校验，磁盘上
-        已删除的文件不会复活；置顶集合按最近列表收敛，避免已从历史里消失的
-        文件名被永久钉在 pinned 里、跟着 workspace.json 一直增长。
+        只校验保存数据的结构，不检查文件当前能否访问：暂时离线的路径也属于
+        用户历史，恢复时删除会让下一次保存把记录和置顶永久抹掉。
         '''
         if self._recent_loaded:
             return
@@ -1059,7 +1054,6 @@ class Workspace(Observable):
                         or isinstance(date, bool)):
                     continue
                 self.update_recently_opened_document(filename, date, notify=False)
-        self.pinned_recent_documents &= set(self.recently_opened_documents)
 
     @staticmethod
     def _session_document_items(raw_documents):
@@ -1155,10 +1149,8 @@ class Workspace(Observable):
                 document = self._restore_untitled_document(item, attach_preview=is_active)
                 if document is not None and is_active:
                     self._restore_active_filename = item.get('untitled_id')
-            # 最近文档 / 置顶集合已在上面由 _restore_recent_entries 灌好——
-            # 那里对不存在的文件已调 remove_recently_opened_document（不加入
-            # dict），故无需再做一轮 stale 清理；再遍历一次逐个 os.path.isfile
-            # 只是冗余的二次 stat（上限 50 文件 × 2 = 100 次）。
+            # 最近文档 / 置顶集合已在上面由 _restore_recent_entries 灌好，
+            # 不再按当前文件状态清理。
             recent_help_searches = data.get('recent_help_searches')
             if isinstance(recent_help_searches, list):
                 self.help_panel.search_results_blank = recent_help_searches
@@ -2037,12 +2029,37 @@ class Workspace(Observable):
         canonical = self._canonical_filename(directory)
         if canonical is None:
             return
+        directories = self._project_directories_list()
+        if canonical not in directories:
+            directories.append(canonical)
+        self._project_directories_changed()
+
+    def unregister_project_directory(self, directory):
+        '''移除一个已登记的工程目录；不在列表中时不做任何事。'''
+        canonical = self._canonical_filename(directory)
+        directories = self._project_directories_list()
+        if canonical is None or canonical not in directories:
+            return
+        directories.remove(canonical)
+        self._project_directories_changed()
+
+    def clear_project_directories(self):
+        '''清空所有已登记的工程目录。'''
+        directories = self._project_directories_list()
+        if not directories:
+            return
+        directories.clear()
+        self._project_directories_changed()
+
+    def _project_directories_list(self):
         directories = getattr(self, 'project_directories', None)
         if directories is None:
             directories = []
             self.project_directories = directories
-        if canonical not in directories:
-            directories.append(canonical)
+        return directories
+
+    def _project_directories_changed(self):
+        '''工程目录集合变化后重算当前 Root 与预览并落盘。'''
         self._project_folder_cache = {}
         self._rebuild_root_scope_keys()
         changed = self._sync_root_documents_for_active()
@@ -2253,7 +2270,9 @@ class Workspace(Observable):
             roots.clear()
             for document in documents:
                 key = self._root_scope_key(document)
-                if key is not None:
+                # 移除嵌套目录后两个 Root 可能并入同一范围：保留先登记者，
+                # 不让后一个 Root 悄悄接管整个合并后的工程。
+                if key is not None and key not in roots:
                     roots[key] = document
 
     def _remember_root_document(self, root_document, typst=False):
@@ -2362,6 +2381,28 @@ class Workspace(Observable):
 
     def get_typst_root_for_document(self, document):
         return self._explicit_root_for_document(document, typst=True)
+
+    def get_explicit_root_document(self, document=None):
+        '''返回文档所属工程显式指定的根，不把文档自身当作根。'''
+        document = document or self.active_document
+        if document is None:
+            return None
+        if document.is_typst_document():
+            return self._explicit_root_for_document(document, typst=True)
+        if document.is_latex_document():
+            return self._explicit_root_for_document(document, typst=False)
+        return None
+
+    def unset_explicit_root_document(self, document=None):
+        document = document or self.active_document
+        root_document = self.get_explicit_root_document(document)
+        if root_document is None:
+            return False
+        if document.is_typst_document():
+            self.unset_typst_root_document(root_document)
+        else:
+            self.unset_root_document(root_document)
+        return True
 
     def get_active_latex_document(self):
         if self.get_active_document() == None:
@@ -3011,7 +3052,12 @@ class Workspace(Observable):
                 text, os.path.dirname(filename), os.path.basename(filename))
         else:
             # git 通道优先：不在仓库/git 不可用时静默回退文件通道。
-            ref = phitex_compare.write_git_snapshot(os.path.dirname(filename))
+            overrides = self._dirty_project_overrides(document)
+            if overrides:
+                ref = phitex_compare.write_git_snapshot(
+                    os.path.dirname(filename), overrides=overrides)
+            else:
+                ref = phitex_compare.write_git_snapshot(os.path.dirname(filename))
             if ref is None:
                 ref = phitex_compare.write_baseline(
                     text, os.path.dirname(filename), os.path.basename(filename))
@@ -3027,17 +3073,76 @@ class Workspace(Observable):
         return True, None
 
     @staticmethod
-    def _has_unsaved_changes(document):
+    def _document_modified(document):
+        try:
+            return bool(document.source_buffer.get_modified())
+        except AttributeError:
+            return False
+
+    def _project_open_documents(self, document):
+        '''主文件所在目录子树内的已打开文档（快照/编译覆盖的工程范围）。'''
+        if document is None:
+            return []
+        documents = [document]
+        filename = document.get_filename()
+        directory = (os.path.dirname(os.path.abspath(filename))
+                     if isinstance(filename, str) and filename else None)
+        if directory is None:
+            return documents
+        for candidate in getattr(self, 'open_documents', None) or ():
+            if candidate is document:
+                continue
+            candidate_filename = candidate.get_filename()
+            if not isinstance(candidate_filename, str) or not candidate_filename:
+                continue
+            candidate_dir = os.path.dirname(os.path.abspath(candidate_filename))
+            if path_helpers.location_contains(directory, candidate_dir):
+                documents.append(candidate)
+        return documents
+
+    def _dirty_project_overrides(self, document):
+        '''其他已打开但未落盘的工程文档：{绝对路径: buffer 文本}。
+
+        write_git_snapshot 的 add -A 读的是磁盘，缓冲区里未保存的子文件改动
+        会被漏掉；用 overrides 把内存态盖进快照而不强迫落盘。
+        '''
+        overrides = {}
+        for candidate in self._project_open_documents(document):
+            if candidate is document:
+                continue
+            if not self._document_modified(candidate):
+                continue
+            filename = candidate.get_filename()
+            if not isinstance(filename, str) or not filename:
+                continue
+            try:
+                overrides[os.path.abspath(filename)] = candidate.get_all_text()
+            except Exception:
+                continue
+        return overrides
+
+    def save_project_documents(self, document):
+        '''保存主文件所在工程范围内所有已修改的打开文档。'''
+        saved = True
+        for candidate in self._project_open_documents(document):
+            if not self._document_modified(candidate):
+                continue
+            try:
+                if not candidate.save_to_disk(show_toast=False):
+                    saved = False
+            except Exception:
+                saved = False
+        return saved
+
+    @classmethod
+    def _has_unsaved_changes(cls, document):
         '''buffer 里是否有未落盘的内容。
 
         git 快照按磁盘工作区取（`git add -A` 读文件），看不到 buffer 里
         未保存的改动；那种情况下必须走文件通道，否则基线会漏掉这段内容，
         一取完基线就"凭空多出一堆改动"。
         '''
-        try:
-            return bool(document.source_buffer.get_modified())
-        except AttributeError:
-            return False
+        return cls._document_modified(document)
 
     def apply_phitex_session_retention(self):
         '''应用退出前按偏好停掉不该继续常驻的 PhiTeX watch。
@@ -3310,7 +3415,9 @@ class Workspace(Observable):
                 # 之前未选中任何面板（隐藏过）：恢复上次记忆的面板。
                 # 用显式白名单而非 else 兜底：sidebar_page 已被上面校验为合法
                 # 值之一，这样将来新增面板时不会静默落到某一页。
-                if self.sidebar_page == 'symbols':
+                if (self.sidebar_page == 'symbols'
+                        and document_capabilities.can_show_symbols(
+                            self.get_active_document())):
                     self.set_show_symbols_or_document_structure(True, False)
                 elif (self.sidebar_page == 'ai_agent'
                       and is_ai_agent_enabled(self.settings)):

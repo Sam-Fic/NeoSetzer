@@ -8,8 +8,9 @@
 # 文件选择器只捕获异常、最近文档入口只查 isfile、单文件入口直接返回 None。
 # 结果是「点了没反应」：文件不存在/不可读、最近文档条目消失都没有任何说明。
 #
-# 规则：只有用户显式打开才提示，且区分「已不存在」与「存在但读不了」；
-# 前者消失的最近文档条目按 notify 移除并说明原因；编程式跳转仍静默。
+# 规则：只有用户显式打开才提示，且区分「当前无法访问」与「存在但读不了」；
+# 两者都可重试。最近文档打开失败不删除历史或置顶，只有显式移除才清理；
+# 编程式跳转仍静默。
 # 与 test_open_already_open_toast.py 同范式：按 AST 从生产源码提取方法执行。
 
 import ast
@@ -229,7 +230,7 @@ class OpenDocumentForUserTest(unittest.TestCase):
         self.assertEqual(returned, failure)
         self.assertEqual(self.activated, [])
 
-    def test_missing_file_offers_copy_path(self):
+    def test_unavailable_file_offers_retry_and_does_not_claim_deletion(self):
         self.create_result = None
         self.create_failure = {'reason': 'missing', 'error': None}
         result = self.methods['open_document_by_filename'](
@@ -237,10 +238,11 @@ class OpenDocumentForUserTest(unittest.TestCase):
         self.assertIsNone(result)
         self.assertEqual(len(self.failure_toasts), 1)
         shown = self.failure_toasts[0]
-        self.assertEqual(shown.button_label, 'Copy Path')
+        self.assertEqual(shown.button_label, 'Retry')
         self.assertEqual(shown.key, '/p/chapter.tex')
+        self.assertNotIn('no longer exists', shown.message)
         shown.on_button_clicked()
-        self.assertEqual(_Gdk.clipboard.text, '/p/chapter.tex')
+        self.assertEqual(self.spinner_calls, ['/p/chapter.tex'])
 
     def test_unreadable_file_offers_retry(self):
         self.create_result = None
@@ -384,38 +386,50 @@ class _Toast:
         self.timeout = value
 
 
-class RecentDocumentGoneTest(unittest.TestCase):
+class RecentDocumentEntryPointTest(unittest.TestCase):
+    '''不可达只表示这次打不开，入口不能借机删除历史或置顶。'''
 
     def setUp(self):
-        self.toasts = []
-        self.main_window = SimpleNamespace(
-            toast_overlay=SimpleNamespace(add_toast=self.toasts.append))
         self.removed = []
         self.opened = []
+        self.closed = []
         self.workspace = SimpleNamespace(
             remove_recently_opened_document=lambda filename, notify=False:
                 self.removed.append((filename, notify)),
             open_document_by_filename_with_spinner=self.opened.append)
-        methods = _load_methods(
-            ACTIONS, 'Actions',
-            ['open_recent_document', '_notify_recent_document_gone'],
-            {
-                'Adw': SimpleNamespace(Toast=SimpleNamespace(new=_Toast)),
-                'escape_markup': lambda text: text,
-            })
-        dialog = SimpleNamespace(
-            main_window=self.main_window,
-            workspace=self.workspace,
-            _notify_recent_document_gone=lambda filename: methods[
-                '_notify_recent_document_gone'](dialog, filename))
-        methods['open_recent_document'](
-            dialog, parameter=SimpleNamespace(get_string=lambda: '/p/gone.tex'))
+        self.filename = '/p/offline/gone.tex'
+        self.parameter = SimpleNamespace(get_string=lambda: self.filename)
 
-    def test_missing_recent_entry_removes_and_explains(self):
-        self.assertEqual(self.removed, [('/p/gone.tex', True)])
-        self.assertEqual(len(self.toasts), 1)
-        self.assertIn('gone.tex', self.toasts[0].title)
-        self.assertEqual(self.opened, [])
+    def test_action_attempts_open_without_removing(self):
+        methods = _load_methods(ACTIONS, 'Actions', ['open_recent_document'])
+        methods['open_recent_document'](
+            SimpleNamespace(workspace=self.workspace), parameter=self.parameter)
+        self.assertEqual(self.opened, [self.filename])
+        self.assertEqual(self.removed, [])
+
+    def test_welcome_row_attempts_open_without_removing(self):
+        methods = _load_methods(
+            'setzer/workspace/welcome_screen/welcome_screen.py',
+            'WelcomeScreen', ['on_recent_row_activated'])
+        methods['on_recent_row_activated'](
+            SimpleNamespace(workspace=self.workspace),
+            None, SimpleNamespace(filename=self.filename))
+        self.assertEqual(self.opened, [self.filename])
+        self.assertEqual(self.removed, [])
+
+    def test_switcher_row_attempts_open_without_removing(self):
+        methods = _load_methods(
+            'setzer/popovers/document_switcher/document_switcher.py',
+            'DocumentSwitcher', ['on_recent_row_activated'])
+        presenter = SimpleNamespace(
+            workspace=self.workspace,
+            view=SimpleNamespace(dialog=SimpleNamespace(
+                close=lambda: self.closed.append(True))))
+        methods['on_recent_row_activated'](
+            presenter, SimpleNamespace(filename=self.filename))
+        self.assertEqual(self.opened, [self.filename])
+        self.assertEqual(self.removed, [])
+        self.assertEqual(self.closed, [True])
 
 
 class BatchOpenDialogTest(unittest.TestCase):

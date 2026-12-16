@@ -33,6 +33,7 @@ class HelpPanelPresenter(object):
         # 搜索结果由 controller 调 webbrowser.open 打开，无需在此加载。
         if help_panel_view.HAS_WEBKIT:
             self.view.content.load_uri(self.help_panel.current_uri)
+        self._update_page_controls(self.help_panel.current_uri)
 
     def on_search_query_changed(self, help_panel):
         # 空查询：始终显示初始提示，绝不展示残留的 search_results_blank 历史，
@@ -95,7 +96,14 @@ class HelpPanelPresenter(object):
             for row in self.view.search_result_items:
                 row.set_visible(False)
 
+    def _update_page_controls(self, uri):
+        is_reference_manual = not uri.endswith('/typst_neosetzer.html')
+        self.view.search_button.set_visible(is_reference_manual)
+        if not is_reference_manual:
+            self.view.search_button.set_active(False)
+
     def on_uri_changed(self, help_panel, uri):
+        self._update_page_controls(uri)
         # 无 WebKit 时 content 为 Gtk.Label（无 get_uri/load_uri），跳过加载。
         if help_panel_view.HAS_WEBKIT:
             if self.view.content.get_uri() != uri:

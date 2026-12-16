@@ -152,6 +152,8 @@ class HelpWindow(Adw.Window):
         return False
 
     def _on_search_shortcut(self, widget, args):
+        if self.workspace.help_panel.current_uri.endswith('/typst_neosetzer.html'):
+            return True
         controller = getattr(self.workspace.help_panel, 'controller', None)
         if controller is not None:
             controller.open_search()

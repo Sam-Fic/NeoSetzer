@@ -44,8 +44,10 @@ from setzer.dialogs.document_wizard.file_templates import (
     save_file_template,
 )
 from setzer.example_project.opener import ExampleProjectOpener
-from setzer.helpers import a11y, toast, uri_launcher, viewer_protocol
+from setzer.helpers import a11y, sandbox, toast, uri_launcher, viewer_protocol
+from setzer.helpers.flatpak_access import is_loose_flatpak_document
 from setzer.helpers.folder_project import find_main_documents
+from setzer.workspace import document_capabilities
 from setzer.vcs.git_repository import git_available
 from setzer.widgets.search_highlight import escape_markup
 
@@ -76,6 +78,7 @@ class Actions(object):
         self.add_action('create-example-project', self.create_example_project)
         self.add_action('open-document-dialog', self.open_document_dialog)
         self.add_action('open-folder-dialog', self.open_folder_dialog)
+        self.add_action('open-folder-for-access', self.open_folder_for_access)
         self.add_action('show-open-docs', self.show_open_documents)
         # Recent-file management is shared by the welcome page, the document
         # switcher and the main menu. Filenames travel as string targets; the
@@ -313,6 +316,9 @@ class Actions(object):
         # 打开帮助窗口（汉堡菜单 Help 项与 F1 共用）：帮助是独立参考资料
         # 窗口，与右栏预览无任何关系，所以这里不再有任何"侧栏"语义。
         self.add_action('show-help', self.show_help)
+        self.add_action('show-typst-help', self.show_typst_help)
+        self.add_action('set-root-document', self.set_root_document)
+        self.add_action('unset-root-document', self.unset_root_document)
         # 光标处速查（Shift+F1）：不打开窗口，在编辑器原地弹一个 popover。
         self.add_action('command-help', self.show_command_help)
         # toggle-fullscreen 使用 PropertyAction 绑定 MainWindow.fullscreened 属性，
@@ -499,6 +505,13 @@ class Actions(object):
         # 帮助不需要任何文档前提：LaTeX 手册是全局参考资料，欢迎页、
         # 纯 BibTeX / Typst 会话里都该能用。动作常驻启用。
         self.actions['show-help'].set_enabled(True)
+        self.actions['show-typst-help'].set_enabled(True)
+        has_root_candidates = any(
+            document_capabilities.is_root_candidate(doc)
+            for doc in self.workspace.open_documents)
+        self.actions['set-root-document'].set_enabled(has_root_candidates)
+        self.actions['unset-root-document'].set_enabled(
+            self.workspace.get_explicit_root_document() is not None)
         # 光标处速查需要一份 LaTeX 源码视图才有「光标处的命令」可言。
         # （Typst 也有自己的手册，但索引是 LaTeX2e 的，查了只会给错页。）
         self.actions['command-help'].set_enabled(document_active_is_latex)
@@ -566,11 +579,12 @@ class Actions(object):
         # ShortcutAccels 直接注册在主窗口上（不在 self.actions 字典），故用
         # lookup_action 取；尚未注册时（Actions 早于 ShortcutAccels 初始化）
         # 跳过，由 ShortcutAccels 创建完成后的首次刷新补齐。
+        buildable_target = self.workspace.get_root_or_active_buildable_document()
         view_toggle_states = {
-            'toggle-preview': latex_target is not None,
-            'toggle-left-sidebar': document_active_is_latex,
-            'show-document-structure': document_active_is_latex,
-            'show-symbols': document_active_is_latex,
+            'toggle-preview': document_capabilities.can_show_preview(buildable_target),
+            'toggle-left-sidebar': document_capabilities.can_toggle_left_sidebar(document_active),
+            'show-document-structure': document_capabilities.can_show_document_structure(document_active),
+            'show-symbols': document_capabilities.can_show_symbols(document_active),
             'toggle-build-log': can_build,
             'toggle-ai-panel': can_build and is_ai_agent_enabled(self.settings),
             'toggle-git-panel': (can_build
@@ -839,24 +853,50 @@ Start writing here.
         .tex 时同级的 \\input、图片和 .bib 都不可见。让用户选目录，portal
         才会把整棵树一并授权，XDG 目录之外的工程也能正常编译。
         '''
-        dialog = Gtk.FileDialog()
-        dialog.set_modal(True)
-        dialog.set_title(_('Open a Folder'))
-
         initial_directory = ''
         active_document = self.workspace.get_active_document()
         if active_document is not None and active_document.get_filename() is not None:
-            initial_directory = active_document.get_dirname()
+            directory = active_document.get_dirname()
+            if not sandbox.is_document_portal_path(directory):
+                initial_directory = directory
         if not initial_directory:
             initial_directory = GLib.get_user_special_dir(
                 GLib.UserDirectory.DIRECTORY_DOCUMENTS) or ''
+        self._present_folder_chooser(
+            initial_directory, self._on_open_folder_selected)
+
+    def open_folder_for_access(self, action=None, parameter=None):
+        '''从单文件授权提示进入：先保存旧标签，再选目录并替换为新路径的文档。'''
+        document = self.workspace.get_active_document()
+        if document is None or document.get_filename() is None:
+            return
+        if not is_loose_flatpak_document(
+                document.get_filename(),
+                getattr(self.workspace, 'project_directories', ())):
+            return
+
+        def continue_after_save(arguments=None):
+            if document.source_buffer.get_modified():
+                return
+            self._present_folder_chooser(
+                '', lambda dialog, result: self._on_open_folder_selected(
+                    dialog, result, replace_document=document))
+
+        if document.source_buffer.get_modified():
+            DialogLocator.get_dialog('save_document').save_named(
+                document, callback=continue_after_save)
+        else:
+            continue_after_save()
+
+    def _present_folder_chooser(self, initial_directory, callback):
+        dialog = Gtk.FileDialog()
+        dialog.set_modal(True)
+        dialog.set_title(_('Open a Folder'))
         if initial_directory:
             dialog.set_initial_folder(Gio.File.new_for_path(initial_directory))
+        dialog.select_folder(self.main_window, None, callback)
 
-        dialog.select_folder(
-            self.main_window, None, self._on_open_folder_selected)
-
-    def _on_open_folder_selected(self, dialog, result):
+    def _on_open_folder_selected(self, dialog, result, replace_document=None):
         try:
             folder = dialog.select_folder_finish(result)
         except GLib.Error:
@@ -873,12 +913,31 @@ Start writing here.
             toast.show(_('No LaTeX or Typst document was found in this folder'))
             return
         if len(candidates) == 1:
-            self.workspace.register_project_directory(directory)
-            self.workspace.open_document_by_filename_with_spinner(candidates[0])
+            self._open_folder_candidate(
+                candidates[0], directory, replace_document)
             return
-        self._choose_folder_main_document(candidates, directory)
+        self._choose_folder_main_document(
+            candidates, directory, replace_document)
 
-    def _choose_folder_main_document(self, candidates, directory=None):
+    def _open_folder_candidate(self, path, directory, replace_document=None):
+        self.workspace.register_project_directory(directory)
+        if replace_document is None:
+            self.workspace.open_document_by_filename_with_spinner(path)
+            return
+        new_document = self.workspace.open_document_by_filename(path)
+        if new_document is None:
+            return
+        self.workspace.set_active_document(new_document)
+        old_name = os.path.basename(replace_document.get_filename() or '')
+        new_name = os.path.basename(new_document.get_filename() or '')
+        if (new_document is not replace_document
+                and old_name and old_name == new_name
+                and not replace_document.source_buffer.get_modified()
+                and replace_document in self.workspace.open_documents):
+            self.workspace.remove_document(replace_document)
+
+    def _choose_folder_main_document(self, candidates, directory=None,
+                                     replace_document=None):
         selector = Gtk.DropDown.new_from_strings(
             [os.path.basename(path) for path in candidates])
         selector.set_hexpand(True)
@@ -899,10 +958,8 @@ Start writing here.
                 return
             selected = selector.get_selected()
             if 0 <= selected < len(candidates):
-                if directory is not None:
-                    self.workspace.register_project_directory(directory)
-                self.workspace.open_document_by_filename_with_spinner(
-                    candidates[selected])
+                self._open_folder_candidate(
+                    candidates[selected], directory, replace_document)
 
         dialog.connect('response', on_response)
         dialog.present(self.main_window)
@@ -917,24 +974,7 @@ Start writing here.
         filename = parameter.get_string()
         if not filename:
             return
-        if not os.path.isfile(filename):
-            # 条目被移除时说明原因：列表里那一行消失而不给解释，看起来像
-            # 误删了记录。读不了的（存在但不可读）先不摘除，留给下一次
-            # 尝试——修好权限后还能从列表里打开。
-            self.workspace.remove_recently_opened_document(filename, notify=True)
-            self._notify_recent_document_gone(filename)
-            return
         self.workspace.open_document_by_filename_with_spinner(filename)
-
-    def _notify_recent_document_gone(self, filename):
-        if self.main_window is None or not hasattr(self.main_window, 'toast_overlay'):
-            return
-        # 路径含用户目录，toast 标题按 markup 解析，需转义。
-        message = _('File no longer exists: {filename}').format(
-            filename=os.path.basename(filename))
-        toast = Adw.Toast.new(escape_markup(message))
-        toast.set_timeout(8)
-        self.main_window.toast_overlay.add_toast(toast)
 
     def pin_recent_document(self, action=None, parameter=None):
         if parameter is None:
@@ -3564,14 +3604,33 @@ Start writing here.
         if checker is not None:
             checker.check(manual=True)
 
-    def show_help(self, action=None, parameter=None):
-        '''打开/聚焦帮助窗口（汉堡菜单 Help 项与 F1 共用）。
+    TYPST_HELP_PAGE = 'typst_neosetzer.html'
 
-        帮助是独立参考资料窗口：不占用右栏、不受"当前有没有 LaTeX 文档"
-        限制。窗口已打开时只 present，不做开关翻转——F1 重复按不该把
-        手册藏起来。
-        '''
-        self.workspace.open_help_window()
+    def show_help(self, action=None, parameter=None):
+        '''按当前文档类型打开对应帮助；同一主题内保留当前阅读页。'''
+        active = self.workspace.get_active_document()
+        is_typst = active is not None and active.is_typst_document()
+        if not self.workspace.is_help_window_open():
+            self.workspace.open_help_window(
+                self.TYPST_HELP_PAGE if is_typst else None)
+            return
+        current_uri = getattr(self.workspace.help_panel, 'current_uri', '')
+        on_typst_guide = current_uri.endswith('/' + self.TYPST_HELP_PAGE)
+        if is_typst and not on_typst_guide:
+            self.workspace.open_help_window(self.TYPST_HELP_PAGE)
+        elif active is not None and active.is_latex_document() and on_typst_guide:
+            self.workspace.open_help_window('latex2e_0.html')
+        else:
+            self.workspace.open_help_window()
+
+    def show_typst_help(self, action=None, parameter=None):
+        self.workspace.open_help_window(self.TYPST_HELP_PAGE)
+
+    def set_root_document(self, action=None, parameter=None):
+        PopoverManager.get_popover('document_switcher').open_root_selection()
+
+    def unset_root_document(self, action=None, parameter=None):
+        self.workspace.unset_explicit_root_document()
 
     def show_command_help(self, action=None, parameter=None):
         '''Shift+F1：在光标处速查当前 LaTeX 命令。

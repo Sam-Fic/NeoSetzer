@@ -46,6 +46,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 from gi.repository import Gtk, Gio
 
+from setzer.workspace import document_capabilities
 from setzer.helpers.accelerators import (
     ACTION_ALIASES, alias_owner_action, alias_setting_key,
     normalize_accelerator)
@@ -335,12 +336,11 @@ class ShortcutAccels(object):
 
     def toggle_preview(self, action, parameter):
         toggle = self.main_window.headerbar.preview_toggle
-        if toggle.get_sensitive():
-            toggle.set_active(not toggle.get_active())
+        toggle.set_active(not toggle.get_active())
 
     def show_document_structure(self, action, parameter):
-        toggle = self.main_window.headerbar.sidebar_toggle
-        if not toggle.get_sensitive():
+        if not document_capabilities.can_show_document_structure(
+                self.workspace.get_active_document()):
             return
         split = self.main_window.sidebar_split
         if split.get_collapsed():
@@ -353,6 +353,7 @@ class ShortcutAccels(object):
                 self.workspace.set_show_symbols_or_document_structure(False, True)
                 animation_prefs.set_show_sidebar(split, True)
             return
+        toggle = self.main_window.headerbar.sidebar_toggle
         if not toggle.get_active():
             toggle.set_active(True)
             self.workspace.set_show_symbols_or_document_structure(False, True)
@@ -362,8 +363,8 @@ class ShortcutAccels(object):
             self.workspace.set_show_symbols_or_document_structure(False, True)
 
     def show_symbols(self, action, parameter):
-        toggle = self.main_window.headerbar.sidebar_toggle
-        if not toggle.get_sensitive():
+        if not document_capabilities.can_show_symbols(
+                self.workspace.get_active_document()):
             return
         split = self.main_window.sidebar_split
         if split.get_collapsed():
@@ -373,6 +374,7 @@ class ShortcutAccels(object):
                 self.workspace.set_show_symbols_or_document_structure(True, False)
                 animation_prefs.set_show_sidebar(split, True)
             return
+        toggle = self.main_window.headerbar.sidebar_toggle
         if not toggle.get_active():
             toggle.set_active(True)
             self.workspace.set_show_symbols_or_document_structure(True, False)
@@ -383,9 +385,10 @@ class ShortcutAccels(object):
 
     def toggle_left_sidebar(self, action, parameter):
         '''F9：左侧栏整体开关（与 headerbar 左侧按钮同一路径）。'''
-        toggle = self.main_window.headerbar.sidebar_toggle
-        if not toggle.get_sensitive():
+        if not document_capabilities.can_toggle_left_sidebar(
+                self.workspace.get_active_document()):
             return
+        toggle = self.main_window.headerbar.sidebar_toggle
         toggle.set_active(not toggle.get_active())
 
     def toggle_right_sidebar(self, action, parameter):
@@ -394,9 +397,10 @@ class ShortcutAccels(object):
         必须翻转 headerbar 的 toggle，走 workspace_controller 的统一开关
         路径；不要直接改 show_preview。
         '''
-        toggle = self.main_window.headerbar.preview_toggle
-        if not toggle.get_sensitive():
+        if not document_capabilities.can_show_preview(
+                self.workspace.get_root_or_active_buildable_document()):
             return
+        toggle = self.main_window.headerbar.preview_toggle
         toggle.set_active(not toggle.get_active())
 
     def show_hamburger_menu(self, action, parameter):

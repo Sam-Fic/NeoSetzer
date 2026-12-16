@@ -127,10 +127,6 @@ class WelcomeScreen(object):
     def on_recent_row_activated(self, listbox, row):
         filename = getattr(row, 'filename', None)
         if filename is not None:
-            import os.path
-            if not os.path.isfile(filename):
-                self.workspace.remove_recently_opened_document(filename, notify=True)
-                return
             self.workspace.open_document_by_filename_with_spinner(filename)
 
     def _show_recent_context_menu(self, row, x, y):

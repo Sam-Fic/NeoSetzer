@@ -1,0 +1,98 @@
+# coding: utf-8
+
+import os
+from pathlib import Path
+import unittest
+
+from setzer.workspace import document_capabilities
+
+
+REPO = Path(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
+
+
+class DummyDocument:
+    def __init__(self, kind):
+        self.kind = kind
+
+    def is_buildable_document(self):
+        return self.kind in ('latex', 'typst')
+
+    def is_latex_document(self):
+        return self.kind == 'latex'
+
+    def is_typst_document(self):
+        return self.kind == 'typst'
+
+
+def source(*parts):
+    return REPO.joinpath(*parts).read_text(encoding='utf-8')
+
+
+class DocumentCapabilitiesTests(unittest.TestCase):
+
+    def test_buildable_documents_can_preview_and_show_structure(self):
+        for kind in ('latex', 'typst'):
+            document = DummyDocument(kind)
+            self.assertTrue(document_capabilities.is_root_candidate(document))
+            self.assertTrue(document_capabilities.can_show_preview(document))
+            self.assertTrue(
+                document_capabilities.can_show_document_structure(document))
+            self.assertTrue(
+                document_capabilities.can_toggle_left_sidebar(document))
+
+    def test_symbols_remain_latex_only(self):
+        self.assertTrue(
+            document_capabilities.can_show_symbols(DummyDocument('latex')))
+        self.assertFalse(
+            document_capabilities.can_show_symbols(DummyDocument('typst')))
+        self.assertFalse(
+            document_capabilities.can_show_symbols(DummyDocument('bibtex')))
+
+    def test_non_buildable_and_missing_documents_have_no_build_views(self):
+        for document in (DummyDocument('bibtex'), DummyDocument('other'), None):
+            self.assertFalse(document_capabilities.is_root_candidate(document))
+            self.assertFalse(document_capabilities.can_show_preview(document))
+            self.assertFalse(
+                document_capabilities.can_show_document_structure(document))
+            self.assertFalse(
+                document_capabilities.can_toggle_left_sidebar(document))
+
+
+class TypstEntryPointSourceTests(unittest.TestCase):
+
+    def test_root_selection_lists_buildable_documents(self):
+        view = source('setzer/popovers/document_switcher',
+                      'document_switcher_viewgtk.py')
+        self.assertIn('document_capabilities.is_root_candidate(d)', view)
+        self.assertNotIn('d.is_latex_document()', view)
+
+    def test_unset_uses_the_active_projects_root(self):
+        switcher = source('setzer/popovers/document_switcher',
+                          'document_switcher.py')
+        self.assertIn('unset_explicit_root_document()', switcher)
+        self.assertNotIn("root_document = self.workspace.root_document", switcher)
+
+    def test_headerbar_uses_shared_capabilities(self):
+        headerbar = source('setzer/workspace/headerbar/headerbar.py')
+        self.assertIn('can_toggle_left_sidebar(', headerbar)
+        self.assertIn('can_show_preview(', headerbar)
+
+    def test_typst_help_page_and_entries_exist(self):
+        guide = REPO.joinpath('data', 'resources', 'help',
+                              'typst_neosetzer.html')
+        self.assertTrue(guide.is_file())
+        actions = source('setzer/workspace/actions/actions.py')
+        self.assertIn("add_action('show-typst-help'", actions)
+        self.assertIn("TYPST_HELP_PAGE = 'typst_neosetzer.html'", actions)
+        self.assertIn('win.show-typst-help', source(
+            'setzer/popovers/hamburger_menu/hamburger_menu.py'))
+
+    def test_tutorial_does_not_limit_starting_documents_to_latex(self):
+        tutorial = source('setzer/dialogs/first_run_tutorial',
+                          'tutorial_content.py')
+        self.assertNotIn('Use Open or New LaTeX', tutorial)
+        self.assertIn('LaTeX or Typst document', tutorial)
+
+
+if __name__ == '__main__':
+    unittest.main()
