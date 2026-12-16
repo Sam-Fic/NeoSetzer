@@ -25,6 +25,7 @@ import ast
 import builtins
 import os
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 
@@ -34,21 +35,27 @@ from setzer.helpers.file_io import read_text_with_encoding
 
 ROOT = Path(__file__).resolve().parents[2]
 AUTO_SAVE_SOURCE = ROOT / 'setzer/workspace/auto_save/auto_save.py'
-RECOVERY_SOURCE = ROOT / 'setzer/dialogs/autosave_recovery/autosave_recovery.py'
+RECOVERY_SOURCE = ROOT / 'setzer/dialogs/autosave_recovery/recovery_service.py'
+RECOVERY_CONTROLLER_SOURCE = ROOT / (
+    'setzer/dialogs/autosave_recovery/recovery_controller.py')
+RECOVERY_DIALOG_SOURCE = ROOT / (
+    'setzer/dialogs/autosave_recovery/autosave_recovery.py')
 SETZER_SOURCE = ROOT / 'setzer.in'
 
 
 def _class_nodes(source, class_name):
     tree = ast.parse(source.read_text(encoding='utf-8'))
-    class_node = next(
+    names = (class_name,) if isinstance(class_name, str) else tuple(class_name)
+    class_nodes = [
         node for node in tree.body
-        if isinstance(node, ast.ClassDef) and node.name == class_name)
+        if isinstance(node, ast.ClassDef) and node.name in names
+    ]
     helper_nodes = [
         node for node in tree.body
         if isinstance(node, ast.FunctionDef)
         and node.name == '_prepend_bom_for_autosave'
     ]
-    return [class_node] + helper_nodes
+    return class_nodes + helper_nodes
 
 
 def _load_auto_save_class():
@@ -68,21 +75,49 @@ def _load_auto_save_class():
     return namespace['AutoSave']
 
 
-def _load_recovery_class():
+def _load_recovery_service():
     namespace = {
         'os': os,
+        'sys': sys,
         'GLib': _FakeGLib,
-        'Adw': None,
-        'Gtk': None,
-        'ellipsize_row_title': lambda row: None,
         'read_text_with_encoding': read_text_with_encoding,
-        '_': lambda text: text,
     }
     module = ast.Module(
-        body=_class_nodes(RECOVERY_SOURCE, 'AutosaveRecoveryDialog'),
+        body=_class_nodes(
+            RECOVERY_SOURCE, ('RecoveryEntry', 'RecoveryService')),
         type_ignores=[])
     exec(compile(ast.fix_missing_locations(module),
                  str(RECOVERY_SOURCE), 'exec'), namespace)
+    return namespace['RecoveryService']
+
+
+def _load_recovery_controller(service_class):
+    namespace = {
+        'os': os,
+        '_': lambda text: text,
+        'RecoveryService': service_class,
+    }
+    module = ast.Module(
+        body=_class_nodes(RECOVERY_CONTROLLER_SOURCE, 'RecoveryController'),
+        type_ignores=[])
+    exec(compile(ast.fix_missing_locations(module),
+                 str(RECOVERY_CONTROLLER_SOURCE), 'exec'), namespace)
+    return namespace['RecoveryController']
+
+
+def _load_recovery_dialog():
+    namespace = {
+        'sys': sys,
+        'Adw': None,
+        'Gtk': None,
+        'ellipsize_row_title': lambda row: None,
+        '_': lambda text: text,
+    }
+    module = ast.Module(
+        body=_class_nodes(RECOVERY_DIALOG_SOURCE, 'AutosaveRecoveryDialog'),
+        type_ignores=[])
+    exec(compile(ast.fix_missing_locations(module),
+                 str(RECOVERY_DIALOG_SOURCE), 'exec'), namespace)
     return namespace['AutosaveRecoveryDialog']
 
 
@@ -93,9 +128,26 @@ class _FakeSource:
         return True
 
 
+class _FakeDateTimeValue:
+
+    def __init__(self, timestamp):
+        self.timestamp = timestamp
+
+    def format(self, fmt):
+        return 'time-{stamp}'.format(stamp=self.timestamp)
+
+
+class _FakeDateTime:
+
+    @staticmethod
+    def new_from_unix_local(timestamp):
+        return _FakeDateTimeValue(timestamp)
+
+
 class _FakeGLib:
 
     Source = _FakeSource
+    DateTime = _FakeDateTime
 
     def __init__(self):
         self.next_id = 0
@@ -423,7 +475,9 @@ class AutoSaveTest(unittest.TestCase):
         self.assertFalse(os.path.exists(self.autosave.manifest_path))
 
 
-AutosaveRecoveryDialog = _load_recovery_class()
+RecoveryService = _load_recovery_service()
+RecoveryController = _load_recovery_controller(RecoveryService)
+AutosaveRecoveryDialog = _load_recovery_dialog()
 
 
 class RecoveryDocument:
@@ -491,6 +545,7 @@ class RecoveryWorkspace:
         self.open_documents = list(documents)
         self.created = []
         self.active_document = None
+        self.change_codes = []
 
     def create_latex_document(self):
         document = RecoveryDocument(language='latex')
@@ -518,6 +573,13 @@ class RecoveryWorkspace:
     def set_active_document(self, document):
         self.active_document = document
 
+    # Observable 协议：控制器广播状态变化，欢迎页据此刷新区块。
+    def connect(self, change_code, callback):
+        pass
+
+    def add_change_code(self, change_code, parameter=None):
+        self.change_codes.append(change_code)
+
 
 class RecoveryAutoSave:
 
@@ -526,13 +588,21 @@ class RecoveryAutoSave:
         self.discarded = []
         self.deferred = None
         self.discarded_manifest = None
+        # 磁盘上的清单：被 adopt / discard 的条目会从这里消失。
+        self.manifest = {}
+
+    def load_manifest(self):
+        return dict(self.manifest)
 
     def adopt_recovery_path(self, document, temp_path):
         self.adopted.append((document, temp_path))
+        self.manifest.pop(temp_path, None)
+        return True
 
     def discard_recovery_path(self, document, temp_path):
         self.discarded = getattr(self, 'discarded', [])
         self.discarded.append((document, temp_path))
+        self.manifest.pop(temp_path, None)
         return True
 
     def defer_recovery(self, manifest):
@@ -540,6 +610,8 @@ class RecoveryAutoSave:
 
     def discard_recovery(self, manifest):
         self.discarded_manifest = dict(manifest)
+        for temp_path in manifest:
+            self.manifest.pop(temp_path, None)
         return True
 
 
@@ -556,12 +628,21 @@ class AutosaveRestoreTest(unittest.TestCase):
             file.write(content)
         return path
 
-    def make_dialog(self, documents, manifest):
-        dialog = AutosaveRecoveryDialog.__new__(AutosaveRecoveryDialog)
-        dialog.workspace = RecoveryWorkspace(documents)
-        dialog.autosave = self.autosave
-        dialog.manifest = manifest
-        return dialog
+    def make_service(self, documents, manifest):
+        service = RecoveryService.__new__(RecoveryService)
+        service.workspace = RecoveryWorkspace(documents)
+        service.autosave = self.autosave
+        service.manifest = dict(manifest)
+        return service
+
+    def make_controller(self, documents, manifest):
+        controller = RecoveryController.__new__(RecoveryController)
+        controller.workspace = RecoveryWorkspace(documents)
+        controller.autosave = self.autosave
+        controller.service = RecoveryService(
+            controller.workspace, self.autosave)
+        controller._pending = dict()
+        return controller
 
     def test_different_named_backup_opens_copy_without_overwriting_session(self):
         filename = os.path.join(self.tempdir.name, 'main.tex')
@@ -569,7 +650,7 @@ class AutosaveRestoreTest(unittest.TestCase):
         existing.text = 'newer session text'
         existing._content_pending = True
         backup = self.make_backup('backup.tex', 'recovered\r\nline')
-        dialog = self.make_dialog([existing], {
+        service = self.make_service([existing], {
             backup: {
                 'original_filename': filename,
                 'original_basename': 'main.tex',
@@ -577,19 +658,19 @@ class AutosaveRestoreTest(unittest.TestCase):
             },
         })
 
-        dialog.restore_all()
+        service.restore_all()
 
         self.assertEqual(existing.load_calls, 1)
         self.assertEqual(existing.text, 'newer session text')
         self.assertFalse(existing.modified)
-        self.assertEqual(len(dialog.workspace.created), 1)
-        recovered = dialog.workspace.created[0]
+        self.assertEqual(len(service.workspace.created), 1)
+        recovered = service.workspace.created[0]
         self.assertEqual(recovered.text, 'recovered\r\nline')
         self.assertTrue(recovered.modified)
         self.assertEqual(recovered.line_ending, '\r\n')
         self.assertEqual(recovered.displayname, 'main.tex')
         self.assertIsNone(recovered.get_filename())
-        self.assertEqual(dialog.workspace.active_document, recovered)
+        self.assertEqual(service.workspace.active_document, recovered)
         self.assertEqual(self.autosave.adopted, [(recovered, backup)])
 
     def test_identical_session_content_discards_duplicate_without_new_tab(self):
@@ -597,17 +678,17 @@ class AutosaveRestoreTest(unittest.TestCase):
         existing = RecoveryDocument(filename=filename)
         existing.text = 'same content\r\n'
         backup = self.make_backup('backup.tex', 'same content\n')
-        dialog = self.make_dialog([existing], {
+        service = self.make_service([existing], {
             backup: {'original_filename': filename, 'language': 'latex'},
         })
         discarded = []
-        dialog.autosave.discard_recovery_path = (
+        service.autosave.discard_recovery_path = (
             lambda document, path: discarded.append((document, path)) or True)
 
-        dialog.restore_all()
+        service.restore_all()
 
         self.assertEqual(discarded, [(existing, backup)])
-        self.assertEqual(dialog.workspace.created, [])
+        self.assertEqual(service.workspace.created, [])
         self.assertEqual(self.autosave.adopted, [])
 
     def test_identical_dirty_content_is_adopted_not_just_discarded(self):
@@ -616,37 +697,37 @@ class AutosaveRestoreTest(unittest.TestCase):
         existing.text = 'same content'
         existing.modified = True
         backup = self.make_backup('backup.tex', 'same content')
-        dialog = self.make_dialog([existing], {
+        service = self.make_service([existing], {
             backup: {'original_filename': filename, 'language': 'latex'},
         })
 
-        dialog.restore_all()
+        service.restore_all()
 
         self.assertEqual(self.autosave.adopted, [(existing, backup)])
         self.assertEqual(self.autosave.discarded, [])
-        self.assertEqual(dialog.workspace.created, [])
+        self.assertEqual(service.workspace.created, [])
 
     def test_modified_open_document_is_not_overwritten(self):
         filename = os.path.join(self.tempdir.name, 'main.tex')
         existing = RecoveryDocument(filename=filename)
         existing.modified = True
         backup = self.make_backup('backup.tex')
-        dialog = self.make_dialog([existing], {
+        service = self.make_service([existing], {
             backup: {'original_filename': filename, 'language': 'latex'},
         })
 
-        dialog.restore_all()
+        service.restore_all()
 
         self.assertEqual(existing.text, '')
-        self.assertEqual(len(dialog.workspace.created), 1)
-        self.assertEqual(dialog.workspace.created[0].text, 'recovered text')
+        self.assertEqual(len(service.workspace.created), 1)
+        self.assertEqual(service.workspace.created[0].text, 'recovered text')
 
     def test_untitled_backup_matches_only_same_untitled_id(self):
         matching = RecoveryDocument(untitled_id='same-id')
         matching.text = 'recovered text'
         other = RecoveryDocument(untitled_id='other-id')
         backup = self.make_backup('untitled.tex')
-        dialog = self.make_dialog([matching, other], {
+        service = self.make_service([matching, other], {
             backup: {
                 'original_filename': None,
                 'untitled_id': 'same-id',
@@ -655,18 +736,18 @@ class AutosaveRestoreTest(unittest.TestCase):
             },
         })
 
-        dialog.restore_all()
+        service.restore_all()
 
         self.assertEqual(matching.text, 'recovered text')
         self.assertEqual(other.text, '')
-        self.assertEqual(dialog.workspace.created, [])
+        self.assertEqual(service.workspace.created, [])
 
     def test_untitled_current_id_takes_priority_over_original_id(self):
         matching = RecoveryDocument(untitled_id='current-session-id')
         matching.text = 'recovered text'
         matching.modified = True
         backup = self.make_backup('untitled-second-crash.tex')
-        dialog = self.make_dialog([matching], {
+        service = self.make_service([matching], {
             backup: {
                 'original_filename': None,
                 'untitled_id': 'current-session-id',
@@ -675,43 +756,150 @@ class AutosaveRestoreTest(unittest.TestCase):
             },
         })
 
-        dialog.restore_all()
+        service.restore_all()
 
-        self.assertEqual(dialog.workspace.created, [])
+        self.assertEqual(service.workspace.created, [])
         self.assertEqual(self.autosave.adopted, [(matching, backup)])
 
     def test_unreadable_entry_is_not_adopted_or_cleared(self):
         existing = RecoveryDocument(filename='/tmp/main.tex')
         missing = os.path.join(self.tempdir.name, 'missing.tex')
-        dialog = self.make_dialog([existing], {
+        service = self.make_service([existing], {
             missing: {'original_filename': '/tmp/main.tex', 'language': 'latex'},
         })
 
-        dialog.restore_all()
+        service.restore_all()
 
         self.assertEqual(existing.text, '')
-        self.assertEqual(dialog.workspace.created, [])
+        self.assertEqual(service.workspace.created, [])
         self.assertEqual(self.autosave.adopted, [])
-        self.assertIn(missing, dialog.manifest)
+        self.assertIn(missing, service.manifest)
 
-    def test_cancel_defers_all_entries(self):
-        backup = self.make_backup('backup.tex')
-        manifest = {backup: {'displayname': 'main.tex'}}
-        dialog = self.make_dialog([], manifest)
+    def test_matching_document_matches_path_and_untitled_id(self):
+        filename = os.path.join(self.tempdir.name, 'main.tex')
+        named = RecoveryDocument(filename=filename)
+        untitled = RecoveryDocument(untitled_id='uid-1')
+        other = RecoveryDocument(untitled_id='uid-2')
+        service = self.make_service([named, untitled, other], {})
+
+        self.assertIs(
+            service.matching_document({'original_filename': filename}), named)
+        self.assertIs(
+            service.matching_document({'untitled_id': 'uid-1'}), untitled)
+        self.assertIsNone(
+            service.matching_document({'untitled_id': 'uid-3'}))
+
+
+class RecoveryEntrySurfaceTest(unittest.TestCase):
+    '''启动不再弹模态框；恢复数据在用户决定前一直保留。'''
+
+    def setUp(self):
+        self.tempdir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tempdir.cleanup)
+        self.autosave = RecoveryAutoSave()
+
+    def make_backup(self, name, content='recovered text'):
+        path = os.path.join(self.tempdir.name, name)
+        with open(path, 'w', encoding='utf-8') as file:
+            file.write(content)
+        return path
+
+    def make_controller(self, documents=None):
+        controller = RecoveryController.__new__(RecoveryController)
+        controller.workspace = RecoveryWorkspace(documents or [])
+        controller.autosave = self.autosave
+        controller.service = RecoveryService(
+            controller.workspace, self.autosave)
+        controller._pending = dict()
+        return controller
+
+    def make_dialog(self, controller):
+        dialog = AutosaveRecoveryDialog.__new__(AutosaveRecoveryDialog)
+        dialog.workspace = controller.workspace
+        dialog.service = controller.service
+        dialog.view = None
+        return dialog
+
+    def test_startup_does_not_open_a_modal_dialog(self):
+        source = SETZER_SOURCE.read_text(encoding='utf-8')
+        self.assertIn('GLib.idle_add(self.check_autosave_recovery)', source)
+        self.assertIn('manifest = autosave.get_recovery_manifest()', source)
+        self.assertIn(
+            'self.workspace.recovery.set_pending(manifest, autosave)', source)
+        # 启动路径不再直接弹对话框。
+        self.assertNotIn('dialog.run(manifest, autosave)', source)
+        self.assertFalse(hasattr(AutosaveRecoveryDialog, 'run'))
+
+    def test_pending_entries_are_kept_until_the_user_decides(self):
+        backup = self.make_backup('pending.tex')
+        manifest = {backup: {'displayname': 'pending.tex'}}
+        self.autosave.manifest = dict(manifest)
+        controller = self.make_controller()
+        controller.workspace.recovery = controller
+
+        controller.set_pending(manifest, self.autosave)
+
+        self.assertTrue(controller.has_pending)
+        self.assertEqual(len(controller.entries()), 1)
+        # 用户决定之前，恢复数据既不删除也不从清单消失。
+        self.assertTrue(os.path.exists(backup))
+        self.assertIn(backup, self.autosave.load_manifest())
+
+    def test_cancel_keeps_pending_entries(self):
+        backup = self.make_backup('pending.tex')
+        manifest = {backup: {'displayname': 'pending.tex'}}
+        self.autosave.manifest = dict(manifest)
+        controller = self.make_controller()
+        controller.workspace.recovery = controller
+        controller.set_pending(manifest, self.autosave)
+        dialog = self.make_dialog(controller)
 
         class FakeDialog:
             def choose_finish(self, result):
                 return 'cancel'
 
         dialog.dialog_process_response(FakeDialog(), None)
-        self.assertEqual(self.autosave.deferred, manifest)
 
-    def test_startup_and_quit_wiring_is_present(self):
-        source = SETZER_SOURCE.read_text(encoding='utf-8')
-        self.assertIn('GLib.idle_add(self.check_autosave_recovery)', source)
-        self.assertIn('manifest = autosave.get_recovery_manifest()', source)
-        self.assertIn("dialog.run(manifest, autosave)", source)
-        self.assertIn('self.workspace.auto_save.cleanup_on_normal_exit()', source)
+        self.assertEqual(self.autosave.deferred, manifest)
+        self.assertTrue(controller.has_pending)
+        self.assertTrue(os.path.exists(backup))
+
+    def test_restore_clears_the_pending_entry(self):
+        backup = self.make_backup('pending.tex')
+        manifest = {backup: {'displayname': 'pending.tex'}}
+        self.autosave.manifest = dict(manifest)
+        controller = self.make_controller()
+        controller.workspace.recovery = controller
+        controller.set_pending(manifest, self.autosave)
+
+        controller.restore_all()
+
+        self.assertFalse(controller.has_pending)
+        self.assertEqual(len(controller.workspace.created), 1)
+
+    def test_discard_clears_the_pending_entry(self):
+        backup = self.make_backup('pending.tex')
+        manifest = {backup: {'displayname': 'pending.tex'}}
+        self.autosave.manifest = dict(manifest)
+        controller = self.make_controller()
+        controller.workspace.recovery = controller
+        controller.set_pending(manifest, self.autosave)
+
+        controller.discard_all()
+
+        self.assertFalse(controller.has_pending)
+        self.assertEqual(self.autosave.discarded_manifest, manifest)
+
+    def test_state_change_is_broadcast_to_the_surfaces(self):
+        backup = self.make_backup('pending.tex')
+        manifest = {backup: {'displayname': 'pending.tex'}}
+        controller = self.make_controller()
+        controller.workspace.recovery = controller
+
+        controller.set_pending(manifest, self.autosave)
+
+        self.assertIn(
+            RecoveryController.CHANGE_CODE, controller.workspace.change_codes)
 
 
 if __name__ == '__main__':

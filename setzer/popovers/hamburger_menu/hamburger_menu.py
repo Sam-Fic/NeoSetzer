@@ -114,6 +114,12 @@ class HamburgerMenu(object):
         self.recent_documents_section = Gio.Menu()
         self.menu_model.append_submenu(_('Recent Documents'), self.recent_documents_section)
 
+        # 崩溃恢复入口：永远可达的兜底（状态栏条目与欢迎页区块之外）。
+        # 有待处理的崩溃副本时启用，否则灰显；不自动弹窗。
+        section_recovery = Gio.Menu()
+        section_recovery.append(_('Recover Unsaved Documents…'), 'win.recover-unsaved-documents')
+        self.menu_model.append_section(None, section_recovery)
+
         section_commands = Gio.Menu()
         command_palette = Gio.MenuItem.new(_('Command Palette'), 'win.show-command-palette')
 

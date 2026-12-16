@@ -1300,6 +1300,18 @@ class DocumentController(object):
 
         return self.continue_save_date_loop
 
+    def show_recovery_dialog(self):
+        '''用户点击状态栏的恢复入口后，才打开需要做决定的对话框。
+
+        启动时的崩溃残留只挂非模态入口，不主动弹窗（见
+        docs/ui-guidelines.md §7「打断的边界」）。
+        '''
+        workspace = ServiceLocator.get_workspace()
+        recovery = getattr(workspace, 'recovery', None)
+        if recovery is None or not recovery.has_pending:
+            return
+        DialogLocator.get_dialog('autosave_recovery').present(recovery.service)
+
     def show_disk_warning_dialog(self):
         '''用户点击状态栏中的磁盘警告后，才打开需要做决定的对话框。'''
         if self.document.filename is None:

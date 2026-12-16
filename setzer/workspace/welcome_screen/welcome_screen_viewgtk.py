@@ -23,7 +23,7 @@ gi.require_version('Adw', '1')
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
 from setzer.helpers import a11y
-from setzer.helpers.ellipsize import ellipsize_row
+from setzer.helpers.ellipsize import ellipsize_row, ellipsize_row_title
 from setzer.widgets.search_highlight import escape_markup
 
 
@@ -99,6 +99,21 @@ def create_recent_document_row(filename, show_metadata=True):
     # 文件名与目录都保留头尾（扩展名、路径末端可见）；完整路径见 tooltip。
     ellipsize_row(row)
     row.set_tooltip_text(filename)
+    return row
+
+
+def create_recovery_row(entry):
+    '''崩溃恢复列表行：文件名 + 备份时间。
+
+    与对话框里的列表保持同一形态：文件名过长时单行中间省略，完整名称见
+    tooltip。
+    '''
+    row = Adw.ActionRow()
+    row.set_title(entry.displayname)
+    row.set_subtitle(entry.time_str)
+    ellipsize_row_title(row)
+    row.set_tooltip_text(entry.displayname)
+    row.set_activatable(False)
     return row
 
 
@@ -383,6 +398,34 @@ def WelcomeScreenView():
     actions_box.append(more_button)
     content.append(actions_box)
 
+    # --- crash recovery block ---
+    # 待处理的崩溃副本：整块只在有残留时出现（启动崩溃恢复挂出的入口）。
+    # 列表给出文件名与时间，「Review…」打开决策对话框——入口本身不做决定。
+    recovery_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+    recovery_box.set_visible(False)
+
+    recovery_header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+    recovery_header.set_spacing(12)
+
+    recovery_heading = Gtk.Label(label=_('Crash Recovery'))
+    recovery_heading.set_halign(Gtk.Align.START)
+    recovery_heading.add_css_class('title-4')
+    recovery_heading.set_hexpand(True)
+    recovery_header.append(recovery_heading)
+
+    review_button = Gtk.Button(label=_('Review…'))
+    review_button.set_valign(Gtk.Align.CENTER)
+    review_button.set_action_name('win.recover-unsaved-documents')
+    recovery_header.append(review_button)
+
+    recovery_listbox = Gtk.ListBox()
+    recovery_listbox.add_css_class('boxed-list')
+    recovery_listbox.set_selection_mode(Gtk.SelectionMode.NONE)
+
+    recovery_box.append(recovery_header)
+    recovery_box.append(recovery_listbox)
+    content.append(recovery_box)
+
     # recent documents heading + clear-all button
     recent_header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
     recent_header.set_spacing(12)
@@ -443,6 +486,9 @@ def WelcomeScreenView():
     clamp.set_child(content)
 
     # expose dynamic widgets to the presenter
+    scrolled.recovery_box = recovery_box
+    scrolled.recovery_listbox = recovery_listbox
+    scrolled.review_button = review_button
     scrolled.recent_listbox = recent_listbox
     scrolled.recent_clear_button = recent_clear_button
     scrolled.recent_toggle_button = recent_toggle_button

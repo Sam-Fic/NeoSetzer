@@ -60,13 +60,16 @@ class TestWelcomeScreenScroll(unittest.TestCase):
         ]
         self.assertEqual(len(scrollers), 1)
 
-        # The recent list is not wrapped in another scrolling container.
+        # The recent list and the crash-recovery list are not wrapped in
+        # another scrolling container (the page has a single outer scroller).
         listboxes = [
             node for node in _calls(self.view)
             if _is_call_to(node, 'Gtk', 'ListBox')
         ]
-        self.assertEqual(len(listboxes), 1)
-        self.assertIn('recent_listbox = Gtk.ListBox()', ast.unparse(self.view))
+        self.assertEqual(len(listboxes), 2)
+        view_source = ast.unparse(self.view)
+        self.assertIn('recent_listbox = Gtk.ListBox()', view_source)
+        self.assertIn('recovery_listbox = Gtk.ListBox()', view_source)
 
     def test_outer_scroller_never_scrolls_horizontally(self):
         policies = [

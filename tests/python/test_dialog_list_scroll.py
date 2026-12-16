@@ -76,14 +76,16 @@ class DialogListScrollTest(unittest.TestCase):
         self.assertEqual(view.remove_list.get_margin_bottom(), 0)
 
     def test_autosave_recovery(self):
+        from setzer.dialogs.autosave_recovery.recovery_service import (
+            RecoveryService)
         dialog = AutosaveRecoveryDialog(None, None)
-        dialog.manifest = {
+        service = RecoveryService(None, None, {
             '/tmp/setzer-recovery-%02d.tex' % index:
                 {'displayname': 'doc_%02d.tex' % index,
                  'timestamp': 1700000000 + index}
             for index in range(20)
-        }
-        dialog.setup()
+        })
+        dialog.setup(service.entries())
         scroller = dialog.view.get_extra_child()
         self.assert_scroller(scroller, 'crash recovery')
         self.assertEqual(scroller.get_max_content_height(), 260)

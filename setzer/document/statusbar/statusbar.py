@@ -52,6 +52,7 @@ class StatusBar(object):
         self._selection_label_visible = None
         self._disk_warning_kind = None
         self.view.disk_warning_button.connect('clicked', self.on_disk_warning_clicked)
+        self.view.recovery_button.connect('clicked', self.on_recovery_clicked)
 
         # 动态字段：从 document.file_encoding 读取
         self.update_encoding_display()
@@ -262,6 +263,24 @@ class StatusBar(object):
     def clear_disk_warning(self):
         self._disk_warning_kind = None
         self.view.disk_warning_button.set_visible(False)
+
+    def show_recovery_entry(self, text, tooltip=None):
+        '''常驻显示崩溃恢复入口：待处理的崩溃副本属于本文档。
+
+        入口本身不做决定，只把用户带到决策对话框（与外部磁盘变更同一
+        范式）：后台检测不抢焦点、不弹模态框。
+        '''
+        self.view.recovery_label.set_text(text)
+        self.view.recovery_button.set_tooltip_text(tooltip or text)
+        self.view.recovery_button.set_visible(True)
+
+    def clear_recovery_entry(self):
+        '''清除崩溃恢复入口（条目已被处理或不再属于本文档）。'''
+        self.view.recovery_button.set_visible(False)
+
+    def on_recovery_clicked(self, button):
+        '''用户主动点击后才打开需要做决定的对话框。'''
+        self.document.controller.show_recovery_dialog()
 
     def on_disk_warning_clicked(self, button):
         '''用户主动处理时才打开决策对话框；后台检测本身不抢焦点。'''

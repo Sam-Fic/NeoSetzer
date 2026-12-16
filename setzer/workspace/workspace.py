@@ -74,6 +74,7 @@ import setzer.workspace.context_menu.context_menu as context_menu
 import setzer.workspace.tab_context_menu as tab_context_menu
 import setzer.workspace.auto_build.auto_build as auto_build
 import setzer.workspace.auto_save.auto_save as auto_save
+from setzer.dialogs.autosave_recovery import recovery_controller
 from setzer.app.service_locator import ServiceLocator
 from setzer.settings.document_settings import DocumentSettings
 from setzer.app.latex_db import LaTeXDB
@@ -248,6 +249,9 @@ class Workspace(Observable):
         self.help_panel = help_panel.HelpPanel(self)
         self.auto_build = auto_build.AutoBuild(self)
         self.auto_save = auto_save.AutoSave(self)
+        # 崩溃恢复的待处理状态：启动时发现的残留挂成窗口内非模态入口，
+        # 用户做出选择前恢复数据一律保留（见 auto_save 的保护集合）。
+        self.recovery = recovery_controller.RecoveryController(self)
         self.controller = workspace_controller.WorkspaceController(self)
         # 标签条右键菜单（固定/关闭标签页）：依赖 main_window 与 presenter，
         # 在两者就绪后创建。

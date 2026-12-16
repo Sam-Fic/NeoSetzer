@@ -38,6 +38,8 @@
 ./setzer/dialogs/add_remove_packages/__init__.py
 ./setzer/dialogs/autosave_recovery/autosave_recovery.py
 ./setzer/dialogs/autosave_recovery/__init__.py
+./setzer/dialogs/autosave_recovery/recovery_controller.py
+./setzer/dialogs/autosave_recovery/recovery_service.py
 ./setzer/dialogs/bibliography_manager/bibliography_manager.py
 ./setzer/dialogs/bibliography_manager/__init__.py
 ./setzer/dialogs/building_failed/building_failed.py

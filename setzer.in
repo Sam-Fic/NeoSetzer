@@ -577,18 +577,22 @@ class MainApplicationController(Adw.Application):
             self.save_quit()
 
     def check_autosave_recovery(self):
-        '''启动 idle：发现上次崩溃残留时询问恢复/丢弃，只执行一次。'''
+        '''启动 idle：发现上次崩溃残留时挂出窗口内非模态入口，只执行一次。
+
+        启动时不再弹模态框：对话框只作为用户明确操作的直接结果出现
+        （见 docs/ui-guidelines.md §7「打断的边界」）。残留条目转为待处理
+        状态，在状态栏 / 欢迎页 / 主菜单给出入口，等待用户决定。
+        '''
         autosave = getattr(self.workspace, 'auto_save', None)
         if autosave is None:
             return False
         manifest = autosave.get_recovery_manifest()
         try:
             if manifest:
-                # 先标记为保留：即使对话框初始化失败或用户在响应前关闭，
-                # 正常退出清理也不能删除这些唯一的崩溃副本。
+                # 先标记为保留：用户做出选择之前，正常退出清理不能删除
+                # 这些唯一的崩溃副本。
                 autosave.defer_recovery(manifest)
-                dialog = DialogLocator.get_dialog('autosave_recovery')
-                dialog.run(manifest, autosave)
+                self.workspace.recovery.set_pending(manifest, autosave)
         finally:
             autosave.mark_recovery_checked()
         return False

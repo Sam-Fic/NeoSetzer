@@ -26,6 +26,7 @@ from setzer.workspace.welcome_screen.welcome_screen_viewgtk import (
     attach_recent_row_context_menu,
     create_recent_document_menu,
     create_recent_document_row,
+    create_recovery_row,
     show_recent_document_context_menu,
     update_recent_document_row,
     update_recent_section_toggle,
@@ -59,6 +60,9 @@ class WelcomeScreen(object):
         # keep the recent list in sync with the workspace
         self.workspace.connect('update_recently_opened_documents', self.on_recently_opened_changed)
 
+        # 崩溃恢复入口：待处理条目挂出时在欢迎页列出（无待处理条目时整块隐藏）
+        self.workspace.connect('recovery_state_changed', self.on_recovery_state_changed)
+
         # Row 复用缓存：refresh_recent_documents 每次打开/关闭文档都会被调用，
         # 原实现销毁全部 Adw.ActionRow + 2 个 Gtk.Image（prefix + suffix）再重建。
         # 50 条最近文档 = 150 个 widget 销毁 + 150 个创建，每次 5-15ms。
@@ -68,6 +72,7 @@ class WelcomeScreen(object):
 
         self._sync_recent_toggle()
         self.refresh_recent_documents()
+        self.refresh_recovery_section()
         self.activate()
 
     def activate(self):
@@ -100,6 +105,24 @@ class WelcomeScreen(object):
 
     def on_recently_opened_changed(self, workspace, recently_opened_documents):
         self.refresh_recent_documents()
+
+    def on_recovery_state_changed(self, workspace):
+        self.refresh_recovery_section()
+
+    def refresh_recovery_section(self):
+        '''刷新崩溃恢复区块：只在有待处理条目时显示。
+
+        条目来自控制器（启动时发现的崩溃残留，用户处理完即消失）。
+        '''
+        recovery = getattr(self.workspace, 'recovery', None)
+        entries = recovery.entries() if recovery is not None else []
+        box = self.view.recovery_box
+        listbox = self.view.recovery_listbox
+        box.set_visible(bool(entries))
+        while (child := listbox.get_first_child()) is not None:
+            listbox.remove(child)
+        for entry in entries:
+            listbox.append(create_recovery_row(entry))
 
     def on_recent_row_activated(self, listbox, row):
         filename = getattr(row, 'filename', None)

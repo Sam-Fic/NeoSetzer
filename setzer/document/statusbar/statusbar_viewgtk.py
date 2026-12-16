@@ -154,6 +154,18 @@ class StatusBarView(Gtk.Box):
         self.disk_warning_label.set_ellipsize(Pango.EllipsizeMode.END)
         self.disk_warning_button.set_child(self.disk_warning_label)
 
+        # 崩溃恢复入口：待处理的崩溃副本显示在所属文档的状态栏，用户
+        # 点击后才打开决策对话框（与外部磁盘变更同一范式）。后台检测本身
+        # 不抢焦点、不弹窗。
+        self.recovery_button = Gtk.Button()
+        self.recovery_button.add_css_class('flat')
+        self.recovery_button.add_css_class('warning')
+        self.recovery_button.set_visible(False)
+        self.recovery_label = Gtk.Label(label='')
+        self.recovery_label.add_css_class('caption')
+        self.recovery_label.set_ellipsize(Pango.EllipsizeMode.END)
+        self.recovery_button.set_child(self.recovery_label)
+
         # 构建结果指示：根文档最近一次构建的错误/警告数，纯文字无符号。
         # 无构建记录、或 0 错误 0 警告的干净构建时隐藏（成功由 PDF 换页等
         # 表达，见 StatusBar.update_build_status_field）；flat 按钮承载点击
@@ -196,7 +208,8 @@ class StatusBarView(Gtk.Box):
         # 右侧项不参与折叠：构建结果与磁盘警告是可操作入口，选区行数是
         # presenter 控制的瞬时信息。它们的宽度作为折叠判定的固定开销，
         # 可见性变化时补一次折叠。本视图只改左侧字段可见性，不回环。
-        self._fixed_right_items = (self.disk_warning_button,
+        self._fixed_right_items = (self.recovery_button,
+                                   self.disk_warning_button,
                                    self.build_status_button,
                                    self.tabstop_label,
                                    self.selection_label)
@@ -205,6 +218,7 @@ class StatusBarView(Gtk.Box):
 
         self.append(self.info_box)
         self.append(self.spacer)
+        self.append(self.recovery_button)
         self.append(self.disk_warning_button)
         self.append(self.build_status_button)
         self.append(self.tabstop_label)

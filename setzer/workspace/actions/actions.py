@@ -87,6 +87,9 @@ class Actions(object):
         self.add_action('open-recent-document-folder', self.open_recent_document_folder, GLib.VariantType('s'))
         self.add_action('open-recent-document-terminal', self.open_recent_document_terminal, GLib.VariantType('s'))
         self.add_action('clear-recent-documents', self.clear_recent_documents)
+        # 崩溃恢复入口（主菜单兜底）：启动残留挂出的非模态入口，无待处理
+        # 条目时灰显。
+        self.add_action('recover-unsaved-documents', self.recover_unsaved_documents)
         recent_toggle_action = Gio.SimpleAction.new_stateful(
             'toggle-recent-documents', None,
             GLib.Variant.new_boolean(bool(self.settings.get_value(
@@ -456,6 +459,11 @@ class Actions(object):
         self.actions['close-all-documents'].set_enabled(document_active)
         self.actions['clear-recent-documents'].set_enabled(
             bool(self.workspace.recently_opened_documents))
+        # 崩溃恢复入口：仅在有待处理的崩溃副本时可用（否则灰显而非隐藏，
+        # 避免菜单项随状态跳动）。
+        recovery = getattr(self.workspace, 'recovery', None)
+        self.actions['recover-unsaved-documents'].set_enabled(
+            recovery is not None and recovery.has_pending)
         # 标签条右键菜单动作：无文档打开时禁用（菜单项灰显）。快捷键路径
         # 的目标回退同为活跃文档，语义一致。pin-tab 的 state 只反映菜单
         # 勾选态；行为仍由 pin_tab() 按实时 pinned 状态 toggle，state 过期
@@ -1013,6 +1021,17 @@ Start writing here.
         current = bool(self.settings.get_value(
             'preferences', 'show_recent_documents'))
         self.settings.set_value('preferences', 'show_recent_documents', not current)
+
+    def recover_unsaved_documents(self, action=None, parameter=None):
+        '''打开崩溃恢复的决策对话框。
+
+        启动时不再自动弹窗（见 docs/ui-guidelines.md §7）；这里是用户主动
+        点击入口后的结果。
+        '''
+        recovery = getattr(self.workspace, 'recovery', None)
+        if recovery is None or not recovery.has_pending:
+            return
+        DialogLocator.get_dialog('autosave_recovery').present(recovery.service)
 
     def clear_recent_documents(self, action=None, parameter=None):
         if not self.workspace.recently_opened_documents:
