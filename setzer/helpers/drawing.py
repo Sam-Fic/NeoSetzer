@@ -16,6 +16,13 @@
 # along with this program. If not, see <http://www.gnu.org/licenses/>
 
 
+# 行号栏里换行符号（newline-symbolic）的视觉补偿：符号在字形框里偏左，
+# 右侧留白较多，按字符宽对齐时看着像贴左，右移这么多像素才视觉居中；
+# 符号竖直重心也偏下，故再向上抬这么多像素。
+NEWLINE_SYMBOL_X_SHIFT = 2
+NEWLINE_SYMBOL_Y_SHIFT = -1
+
+
 def ellipsize_front(ctx, text, max_width):
     if ctx.text_extents(text).width <= max_width: return text
     dots_width = ctx.text_extents('...').width

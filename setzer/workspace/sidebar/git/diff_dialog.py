@@ -57,6 +57,7 @@ from setzer.app.color_manager import ColorManager
 from setzer.app.font_manager import FontManager
 from setzer.app.service_locator import ServiceLocator
 from setzer.helpers import build_info, win_frame
+from setzer.helpers.drawing import NEWLINE_SYMBOL_X_SHIFT, NEWLINE_SYMBOL_Y_SHIFT
 from setzer.helpers.ellipsize import ellipsize_window_title
 
 
@@ -379,13 +380,15 @@ class _DiffColumn(object):
         if node is None:
             return
         # 与 document/gutter.draw_newline_symbol 完全同位：行号右边缘再
-        # 让出一个字符宽，符号紧贴数字左侧，不越过数字右缘。
+        # 让出一个字符宽，符号紧贴数字左侧，不越过数字右缘；再按
+        # NEWLINE_SYMBOL_*_SHIFT 右移/上移，让符号在字形框内视觉居中。
         char_width = self._char_width or size
         x = round(self._gutter_width - UIZoomManager.scale_px(_GUTTER_PAD_END)
-                  - char_width - size)
+                  - char_width - size + NEWLINE_SYMBOL_X_SHIFT)
         scale = self.view.get_scale_factor() or 1
         ctx.save()
-        ctx.translate(x, round(y + (line_height - size) / 3))
+        ctx.translate(x, round(y + (line_height - size) / 3
+                               + NEWLINE_SYMBOL_Y_SHIFT))
         ctx.scale(1.0 / scale, 1.0 / scale)
         node.draw(ctx)
         ctx.restore()

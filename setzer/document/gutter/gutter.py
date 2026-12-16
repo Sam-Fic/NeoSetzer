@@ -37,6 +37,7 @@ from setzer.document.ai_annotations.annotation_badge import (
     badge_size,
     rounded_badge_path,
 )
+from setzer.helpers.drawing import NEWLINE_SYMBOL_X_SHIFT, NEWLINE_SYMBOL_Y_SHIFT
 from setzer.vcs.git_repository import GitRepository, DIFF_LINE_LIMIT
 
 
@@ -1623,9 +1624,11 @@ class Gutter(object):
         # 数字通过 RIGHT 对齐绘制在 (line_numbers_width - char_width) 宽度的
         # layout 上，故其右边缘实际落在 line_numbers_width - char_width 处。
         # 符号右边缘需减去同样的 char_width，才能与数字右边缘真正对齐。
-        # 留出半个字符间距，让符号与数字不那么贴边。
-        x = round(self.line_numbers_width - self.char_width - size)
-        y = round(offset + (line_height - size) / 3)
+        # 符号字形在其方框内偏左、偏下，右移/上移 NEWLINE_SYMBOL_*_SHIFT
+        # 才视觉居中。
+        x = round(self.line_numbers_width - self.char_width - size
+                  + NEWLINE_SYMBOL_X_SHIFT)
+        y = round(offset + (line_height - size) / 3 + NEWLINE_SYMBOL_Y_SHIFT)
         scale = self.source_view.get_scale_factor() or 1
         ctx.save()
         ctx.translate(x, y)
