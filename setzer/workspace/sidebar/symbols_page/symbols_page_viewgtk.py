@@ -73,8 +73,8 @@ class SymbolsPageView(Gtk.Box):
         # 第二行：Recent + 六个符号分类的图标档（Adw.ToggleGroup，当前档随
         # 滚动高亮，点击滚动到对应分类）。档位静态（ToggleGroup 不支持动态
         # 增删，见 adw-toggle-banner-api 记忆），故 Favorites 不做档位（无收藏
-        # 时整组隐藏，静态档位会指向不存在的分区）；Recent 组始终存在，故排
-        # 在首位单独加一档。
+        # 时整组隐藏，静态档位会指向不存在的分区）；Recent 排在首位单独加一
+        # 档，档位本身不动，只由 SymbolsPage 控制它可不可点（空 Recent 无落点）。
         # .subview-row 顶距归零：行间空隙由第一行的 6px 底距单独承担。
         self.category_toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
         self.category_toolbar.add_css_class('sidebar-toolbar')
@@ -146,7 +146,8 @@ class SymbolsPageView(Gtk.Box):
         self.symbols_view_recent.set_valign(Gtk.Align.START)
         # 关闭选中态：插入符号后不残留高亮（child-activated 仍会正常触发）。
         self.symbols_view_recent.set_selection_mode(Gtk.SelectionMode.NONE)
-        self.add_category(_('Recent'), self.symbols_view_recent)
+        # 空 Recent 由 SymbolsPage 整组隐藏：只留标题会白占首屏一截。
+        self.recent_group = self.add_category(_('Recent'), self.symbols_view_recent)
 
         self.symbols_view_favorites = Gtk.FlowBox()
         self.symbols_view_favorites.add_css_class('symbols-flowbox')

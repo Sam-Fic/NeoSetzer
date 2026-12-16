@@ -90,6 +90,9 @@ class SymbolsPage(ScrollAnimatorMixin):
         self.update_favorites_widget()
         # 无收藏时隐藏整个 Favorites 分类。
         self.view.favorites_group.set_visible(len(self.favorites) > 0)
+        # 最近符号为空时同样隐藏整个 Recent 分类（update_recent_widget 也会做，
+        # 这里保证初始化路径无论走到哪都不留空标题）。
+        self._sync_recent_group_visibility()
 
         for symbols_list_view in self.view.symbols_views:
             symbols_list_view.connect('child-activated', self.on_flowbox_activated, symbols_list_view)
@@ -156,6 +159,18 @@ class SymbolsPage(ScrollAnimatorMixin):
         self.recent_details = list()
         for item in list(self.recent):
             self.add_recent_symbol_to_flowbox(item)
+        self._sync_recent_group_visibility()
+
+    def _sync_recent_group_visibility(self):
+        '''Recent 分组只在其 flowbox 真有条目时显示。
+
+        原先该分组始终可见：新文档 / 空文档的符号页首屏是一个只有
+        「Recent」标题的空分区，把下面的符号分类整体往下推。判据用
+        recent_details（实际渲染出来的条目）而不是 len(self.recent)：
+        过期条目会在 add_recent_symbol_to_flowbox 里被清掉，两者可能不同。
+        '''
+        self.view.recent_group.set_visible(
+            self.view.symbols_view_recent.get_first_child() is not None)
 
     def on_new_active_document(self, workspace=None, document=None):
         # 切换文档：把 recent 指向新文档的独立列表并刷新 UI，实现「按文档区分最近符号」。
@@ -657,6 +672,10 @@ class SymbolsPage(ScrollAnimatorMixin):
         if name is None:
             return
         for group_widget in self.view.labels:
+            # 隐藏的分区（空 Recent / 无收藏的 Favorites）没有落点，点击不应
+            # 滚动到别处或拨到无效高亮。
+            if not group_widget.get_visible():
+                continue
             title = group_widget.get_title()
             if self._title_to_toggle_name.get(title) == name:
                 self._syncing_category = True
@@ -669,7 +688,8 @@ class SymbolsPage(ScrollAnimatorMixin):
     def update_active_toggle(self, section_title):
         """按当前滚动所在分区拨高亮档位。
 
-        Recent 有独立档位（该分组始终存在）；Favorites 无档位（无收藏时整组
+        Recent 有独立档位（空 Recent 时分组隐藏，但静态档位仍可点：按可见
+        分区查找落点，找不到就保持当前高亮）；Favorites 无档位（无收藏时整组
         隐藏，静态档位会指向不存在的分区），滚动到该组时保持最近一次高亮
         不变（ToggleGroup 空态 active_name 行为不对称，见 adw-toggle-banner-api）。
         """
@@ -776,7 +796,9 @@ class SymbolsPage(ScrollAnimatorMixin):
                 any_symbols_found |= section_found
                 section.set_visible(section_found)
             elif section_idx == 0:
-                section.set_visible(True)
+                # Recent 空时整组隐藏（与 _sync_recent_group_visibility 一致）。
+                section.set_visible(
+                    self.view.symbols_view_recent.get_first_child() is not None)
             else:
                 # Favorites 无收藏时整组隐藏（与 __init__ 一致）。
                 section.set_visible(len(self.favorites) > 0)
