@@ -255,6 +255,14 @@ class BuildLogPanelView(Gtk.Box):
         self.toast_overlay.set_child(self.scroller)
 
         self.content_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.folder_access_banner = Adw.Banner()
+        self.folder_access_banner.set_revealed(False)
+        self.folder_access_banner.set_button_label(_('Open a Folder…'))
+        self.folder_access_banner.connect(
+            'button-clicked',
+            lambda banner: self.main_window.activate_action(
+                'win.open-folder-for-access', None))
+        self.content_box.append(self.folder_access_banner)
         self.content_box.append(self.search_revealer)
         self.content_box.append(self.toast_overlay)
         self.toolbar_view.set_content(self.content_box)
@@ -378,6 +386,11 @@ class BuildLogPanelView(Gtk.Box):
     def set_header_title(self, title, subtitle=''):
         self.title_widget.set_title(title)
         self.title_widget.set_subtitle(subtitle)
+
+    def set_folder_access_hint(self, visible, message=''):
+        if message:
+            self.folder_access_banner.set_title(message)
+        self.folder_access_banner.set_revealed(visible)
 
     def set_restore_visible(self, visible, count=0):
         if visible and count > 0:

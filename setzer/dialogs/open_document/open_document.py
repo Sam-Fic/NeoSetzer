@@ -21,8 +21,11 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, GLib, Adw, Gio
 
+from setzer.helpers import toast
 from setzer.helpers.file_load_failure import (
     LOAD_FAILURE_UNREADABLE, describe_file_load_failure)
+from setzer.helpers.flatpak_access import (
+    is_loose_flatpak_document, missing_project_files)
 from setzer.widgets.search_highlight import escape_markup
 
 
@@ -101,7 +104,29 @@ class OpenDocumentDialog(object):
         failed_files = self.workspace.open_files_from_user(paths)
         if failed_files:
             self._show_open_errors(failed_files)
+        elif len(paths) == 1:
+            self._maybe_show_folder_access_hint()
         return False
+
+    def _maybe_show_folder_access_hint(self):
+        '''Flatpak 单文件授权且引用了当前不可见的项目文件时，就地给出授权入口。'''
+        document = self.workspace.get_active_document()
+        if document is None or document.get_filename() is None:
+            return
+        filename = document.get_filename()
+        if not is_loose_flatpak_document(
+                filename, getattr(self.workspace, 'project_directories', ())):
+            return
+        if not missing_project_files(filename):
+            return
+        toast.show(
+            _('This document refers to files NeoSetzer cannot read. If they '
+              'are in the same folder, open the folder to give access.'),
+            timeout=8, key='flatpak-folder-access:' + filename,
+            overlay=self.main_window.toast_overlay,
+            button_label=_('Open a Folder…'),
+            on_button_clicked=lambda: self.main_window.activate_action(
+                'win.open-folder-for-access', None))
 
     def _show_open_errors(self, failed_files):
         '''批量打开失败时用一条 toast 说明哪些文件未能打开、原因是什么。'''

@@ -31,8 +31,9 @@ from gi.repository import Gio
 from setzer.app.ui_zoom import UIZoomManager
 
 from setzer.app.service_locator import ServiceLocator
-from setzer.helpers import install_guide, install_prompts, sandbox
+from setzer.helpers import a11y, install_guide, install_prompts, sandbox
 from setzer.helpers.clamp import scale_adw_clamps
+from setzer.helpers.ellipsize import ellipsize_row_title
 import setzer.document.build_system.phitex_session.phitex_session as phitex_session
 from setzer.typst import toolchain
 from setzer.widgets.search_highlight import escape_markup
@@ -198,6 +199,11 @@ class PageBuildSystem(object):
         self.view.phitex_upgrade_button.connect('clicked', self.on_phitex_upgrade_clicked)
 
         self.view.reset_button.connect('clicked', self.on_reset_clicked)
+
+        self._project_folder_rows = []
+        self.view.clear_project_folders_button.connect(
+            'clicked', self.on_clear_project_folders_clicked)
+        self._rebuild_project_folders_list()
 
     def on_auto_build_toggled(self, switch, pspec):
         self.settings.set_value('preferences', 'auto_build', switch.get_active())
@@ -641,6 +647,70 @@ class PageBuildSystem(object):
         self.view.option_output_chain.set_tooltip_text(
             None if active
             else _('Output chain only applies when latexmk builds the document'))
+
+    def _rebuild_project_folders_list(self):
+        group = self.view.group_project_folders
+        for row in self._project_folder_rows:
+            group.remove(row)
+        group.remove(self.view.clear_project_folders_button)
+        self._project_folder_rows = []
+
+        directories = list(ServiceLocator.get_workspace().project_directories)
+        if directories:
+            for path in directories:
+                row = Adw.ActionRow()
+                row.set_title(escape_markup(path))
+                row.set_tooltip_text(path)
+                ellipsize_row_title(row)
+                if not os.path.isdir(path):
+                    row.set_subtitle(_('Folder no longer exists'))
+                remove_label = _('Remove {path} from project folders').format(
+                    path=path)
+                remove_button = Gtk.Button(icon_name='window-close-symbolic')
+                remove_button.set_has_frame(False)
+                remove_button.set_valign(Gtk.Align.CENTER)
+                remove_button.add_css_class('flat')
+                remove_button.set_tooltip_text(_('Remove Project Folder'))
+                a11y.label_widget(remove_button, remove_label)
+                remove_button.connect(
+                    'clicked', self.on_remove_project_folder_clicked, path)
+                row.add_suffix(remove_button)
+                group.add(row)
+                self._project_folder_rows.append(row)
+        else:
+            empty = Adw.ActionRow()
+            empty.set_title(_('No project folders'))
+            empty.set_sensitive(False)
+            group.add(empty)
+            self._project_folder_rows.append(empty)
+
+        self.view.clear_project_folders_button.set_visible(bool(directories))
+        group.add(self.view.clear_project_folders_button)
+
+    def on_remove_project_folder_clicked(self, button, path):
+        ServiceLocator.get_workspace().unregister_project_directory(path)
+        self._rebuild_project_folders_list()
+
+    def on_clear_project_folders_clicked(self, button):
+        dialog = Adw.AlertDialog(
+            heading=_('Clear Project Folders?'),
+            body=_('All folders recorded by Open a Folder… will be forgotten as '
+                   'project boundaries. Open documents stay open and no files '
+                   'are deleted.'))
+        dialog.add_response('cancel', _('Cancel'))
+        dialog.add_response('clear', _('Clear All'))
+        dialog.set_response_appearance(
+            'clear', Adw.ResponseAppearance.DESTRUCTIVE)
+        dialog.set_default_response('cancel')
+        dialog.set_close_response('cancel')
+        dialog.choose(self.main_window, None,
+                      self.on_clear_project_folders_confirmed)
+
+    def on_clear_project_folders_confirmed(self, dialog, result):
+        if dialog.choose_finish(result) != 'clear':
+            return
+        ServiceLocator.get_workspace().clear_project_directories()
+        self._rebuild_project_folders_list()
 
     def on_reset_clicked(self, button):
         dialog = Adw.AlertDialog(
@@ -1449,6 +1519,20 @@ Projects outside Documents, Downloads or Desktop: open them with Main Menu ▸ O
         self.option_texmf_home.set_title(_('TEXMFHOME directory'))
         self.option_texmf_home.set_tooltip_text(_('A leading "~" is expanded to your home folder. Example: ~/.texmf'))
         group_texmf.add(self.option_texmf_home)
+
+        group_project_folders = Adw.PreferencesGroup()
+        group_project_folders.set_title(_('Project Folders'))
+        group_project_folders.set_description(_(
+            'Folders opened with Main Menu ▸ Open a Folder…. They mark where a '
+            'project and its build boundaries begin. Removing a folder does not '
+            'close its documents or delete files.'))
+        self.add(group_project_folders)
+        self.group_project_folders = group_project_folders
+
+        self.clear_project_folders_button = Gtk.Button(label=_('Clear All'))
+        self.clear_project_folders_button.set_halign(Gtk.Align.END)
+        self.clear_project_folders_button.add_css_class('destructive-action')
+        group_project_folders.add(self.clear_project_folders_button)
 
         group_reset = Adw.PreferencesGroup()
         self.add(group_reset)

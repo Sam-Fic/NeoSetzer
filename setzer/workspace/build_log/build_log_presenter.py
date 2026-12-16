@@ -21,6 +21,8 @@ import sys
 
 from gi.repository import GLib
 
+from setzer.helpers.flatpak_access import is_loose_flatpak_document
+
 
 def classify_warning_type(item_type, description):
     '''把一条日志项归类为稳定的「warning 类型」，供「忽略此类 warning」使用。
@@ -145,6 +147,7 @@ class BuildLogPanelPresenter(object):
         )
 
     def on_build_log_finished_adding(self, build_log, has_been_built):
+        self._update_folder_access_hint()
         # 摘要条在 hidden/peek 下也要保持最新：只读计数 + set_text，成本极低。
         self._update_status_summary()
         # 未展开时不重建数百行 / 不重建过滤器下拉；展开时由
@@ -403,6 +406,23 @@ class BuildLogPanelPresenter(object):
         elif type_filter == _('All'):
             return True
         return True
+
+    def _update_folder_access_hint(self):
+        document = self.build_log.document
+        filename = document.get_filename() if document is not None else None
+        build_system = getattr(document, 'build_system', None)
+        has_errors = bool(getattr(build_system, 'get_error_count', lambda: 0)())
+        if not has_errors:
+            has_errors = any(item[0] == 'Error' for item in self.build_log.items)
+        project_directories = getattr(
+            self.build_log.workspace, 'project_directories', ())
+        visible = (has_errors
+                   and is_loose_flatpak_document(filename, project_directories))
+        self.view.set_folder_access_hint(
+            visible,
+            _('The Flatpak sandbox can see only this file. If the build uses '
+              'images, included files or bibliographies from its folder, open '
+              'the folder to give access.') if visible else '')
 
     def _update_status_summary(self):
         '''刷新 peek 摘要条（bottom-bar）的计数文本。'''

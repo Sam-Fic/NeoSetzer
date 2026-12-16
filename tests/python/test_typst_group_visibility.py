@@ -151,7 +151,8 @@ class PageStructureTest(unittest.TestCase):
         self.assertEqual(page_group_order(), [
             'group_interpreter', 'group_options', 'group_auto_build',
             'group_build_log', 'group_phitex', 'group_typst',
-            'group_shell_escape', 'group_texmf', 'group_reset'])
+            'group_shell_escape', 'group_texmf', 'group_project_folders',
+            'group_reset'])
 
     def test_visibility_refreshed_on_all_paths(self):
         # 首次 init、探测结果回填、外部重置后重开三条路径都要重算显隐。

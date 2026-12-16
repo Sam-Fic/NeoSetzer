@@ -24,6 +24,8 @@ SOURCE = ROOT / 'setzer/workspace/workspace.py'
 
 METHODS = (
     '_canonical_filename', 'register_project_directory',
+    'unregister_project_directory', 'clear_project_directories',
+    '_project_directories_list', '_project_directories_changed',
     '_explicit_project_directory', '_restore_project_directories',
     '_rebuild_root_scope_keys', 'invalidate_project_root_cache',
     '_project_configuration_folder', '_root_scope_key',
@@ -288,6 +290,57 @@ class ProjectRootTest(unittest.TestCase):
         self.assertIs(ws.get_root_for_document(child), inner)
         self.assertIs(ws.get_root_for_document(outer), outer)
         self.assertNotEqual(ws.get_root_for_document(child), outer)
+
+    def test_removing_opened_folder_releases_its_boundary(self):
+        project = self.base / 'split'
+        root = self._document('split/src/main.tex')
+        child = self._document('split/chapters/one.tex')
+        self.ws.register_project_directory(str(project))
+        self.ws.set_one_document_root(root)
+        self.assertIs(self.ws.get_root_for_document(child), root)
+
+        self.ws.unregister_project_directory(str(project))
+
+        self.assertEqual(self.ws.project_directories, [])
+        self.assertIsNone(self.ws.get_root_for_document(child))
+
+    def test_removing_unknown_folder_and_clearing_empty_list_are_noops(self):
+        self.ws.project_directories = []
+        self.ws.schedule_persistence.reset_mock()
+
+        self.ws.unregister_project_directory(str(self.base / 'missing'))
+        self.ws.clear_project_directories()
+
+        self.assertEqual(self.ws.project_directories, [])
+        self.assertFalse(self.ws.schedule_persistence.called)
+
+    def test_clear_project_folders_removes_all_and_persists(self):
+        first = self.base / 'first'
+        second = self.base / 'second'
+        self.ws.register_project_directory(str(first))
+        self.ws.register_project_directory(str(second))
+        self.ws.schedule_persistence.reset_mock()
+
+        self.ws.clear_project_directories()
+
+        self.assertEqual(self.ws.project_directories, [])
+        self.assertTrue(self.ws.schedule_persistence.called)
+
+    def test_removing_nested_folder_falls_back_to_parent_boundary(self):
+        parent_root = self._document('tree/main.tex')
+        inner_root = self._document('tree/inner/main.tex')
+        chapter = self._document('tree/inner/chapter.tex')
+        for document in (parent_root, inner_root, chapter):
+            self.ws.add(document)
+        self.ws.register_project_directory(str(self.base / 'tree'))
+        self.ws.register_project_directory(str(self.base / 'tree/inner'))
+        self.ws.set_one_document_root(parent_root)
+        self.ws.set_one_document_root(inner_root)
+        self.assertIs(self.ws.get_root_for_document(chapter), inner_root)
+
+        self.ws.unregister_project_directory(str(self.base / 'tree/inner'))
+
+        self.assertIs(self.ws.get_root_for_document(chapter), parent_root)
 
     def test_magic_root_can_locate_root_outside_chapter_directory(self):
         root = self._document('paper/main.tex')
