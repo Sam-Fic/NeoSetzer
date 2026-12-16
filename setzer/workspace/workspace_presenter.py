@@ -1107,8 +1107,10 @@ class WorkspacePresenter(object):
     def _show_pinned_close_feedback(self, document):
         '''固定页拒绝关闭时说明原因，并提供一次性的解除固定入口。
 
-        批量“关闭其他”也会经过这里；动作按钮只关闭用户指定的这个文档，
-        不自动继续队列，以免一次点击产生用户未预期的连环关闭。
+        “关闭其他”已在构建队列时排除固定标签，不会走到这里；这里是
+        用户显式点 X / 中键 / 右键 Close Tab 的单标签路径。
+        动作按钮只关闭用户指定的这个文档，不自动继续任何队列，
+        以免一次点击产生用户未预期的连环关闭。
         '''
         def _unpin_and_close():
             if document not in self.workspace.open_documents:

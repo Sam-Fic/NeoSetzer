@@ -131,39 +131,19 @@ class DocumentSwitcher(Observable):
         # 用打开列表索引而不是 filename 标识目标：未命名文档没有文件名，
         # 旧的空字符串 target 会把“保留此未命名标签”误判成关闭它。
         index = parameter.get_int32() if parameter is not None else -1
-        documents = self.workspace.open_documents
+        documents = list(self.workspace.open_documents)
         if 0 <= index < len(documents):
             keep_document = documents[index]
         else:
             keep_document = self.workspace.get_active_document()
-        to_close = [d for d in list(self.workspace.open_documents)
-                    if d is not keep_document]
-        if not to_close:
+        actions = getattr(self.workspace, 'actions', None)
+        close_others = getattr(actions, '_close_others_except', None)
+        if callable(close_others):
+            close_others(keep_document)
+        else:
+            # 找不到共享实现就静默退回，不要在两处各写一套批量规则：
+            # 队列构建/停止语义只有 Actions 一份，避免再次分叉。
             return
-        # 逐个走统一关闭协议。取消/保存失败时停止后续关闭，不能静默跳过
-        # 脏文档，也不能在用户尚未回答时并发弹出多个确认框。
-        queue = list(to_close)
-
-        def _close_next():
-            while queue and queue[0] not in self.workspace.open_documents:
-                queue.pop(0)
-            if not queue:
-                return
-            document = queue.pop(0)
-            presenter = getattr(self.workspace, 'presenter', None)
-            if presenter is None:
-                self.workspace.actions.close_document(document)
-                _close_next()
-                return
-
-            def _one_finished(closed):
-                # 任一取消/保存失败都停止剩余批量关闭，避免越过用户选择。
-                if closed:
-                    _close_next()
-
-            presenter.request_document_close(document, _one_finished)
-
-        _close_next()
 
     def _build_context_menu(self, document):
         menu = Gio.Menu()
@@ -246,6 +226,9 @@ class DocumentSwitcher(Observable):
         if self._dirty:
             self._dirty = False
             self._rebuild_rows()
+        else:
+            # 行未重建时也要复位上一次会话残留的键盘选中态。
+            self.view.refresh_selection_rows()
         self.view.dialog.present(self.main_window)
         # 焦点确定性：Adw.Dialog 的 map_tick_cb 焦点抓取经 move_focus(TAB_FORWARD)
         # 委托给窗口 tab 链，第二次及以后 present 时实测焦点会落在弹窗 subtree
@@ -277,6 +260,8 @@ class DocumentSwitcher(Observable):
         if self._dirty:
             self._dirty = False
             self._rebuild_rows()
+        else:
+            self.view.refresh_selection_rows()
         self.view.dialog.present(self.main_window)
         # 与 open() 一致：present 后焦点确定性交给搜索框，保证 Esc 可关。
         GLib.idle_add(self._grab_search_focus)
@@ -312,6 +297,7 @@ class DocumentSwitcher(Observable):
             row.connect('activated', self.on_recent_row_activated)
 
         self._update_root_buttons()
+        self.view.refresh_selection_rows()
 
     # ---- signal handlers ----
 

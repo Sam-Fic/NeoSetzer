@@ -126,6 +126,7 @@ class Actions(object):
         self.main_window.add_action(pin_action)
         self.actions['pin-tab'] = pin_action
         self.add_action('close-tab', self.close_tab)
+        self.add_action('close-others', self.close_others)
         self.add_action('go-to-line', self.go_to_line)
         self.add_action('toggle-bookmark', self.toggle_bookmark)
         self.add_action('next-bookmark', self.next_bookmark)
@@ -460,6 +461,7 @@ class Actions(object):
         # 勾选态；行为仍由 pin_tab() 按实时 pinned 状态 toggle，state 过期
         # 不会影响实际动作。
         self.actions['close-tab'].set_enabled(document_active)
+        self.actions['close-others'].set_enabled(document_active)
         self.actions['pin-tab'].set_enabled(document_active)
         self.actions['pin-tab'].set_state(GLib.Variant.new_boolean(
             document_active and self.workspace.is_document_pinned(document)))
@@ -1673,6 +1675,85 @@ Start writing here.
         这里不能提前静默返回，否则快捷键和命令面板会像失灵一样。'''
         document = self._pin_or_close_target_document()
         self.close_document(document)
+
+    def close_others(self, action=None, parameter=None):
+        '''关闭除目标标签外的其他标签（标签条右键菜单与文档切换器共用）。
+
+        目标解析沿用标签条右键的“菜单目标优先、否则活跃文档”。
+        固定标签在构建队列时排除，不参与批量关闭，并在结束时说明结果。
+        '''
+        document = self._pin_or_close_target_document()
+        self._close_others_except(document)
+
+    def _close_others_except(self, keep_document):
+        '''串行关闭 keep_document 以外的普通标签。
+
+        固定标签不是“关闭失败”，而是不参与本次批量：先将它们排除在队列外，
+        否则串行队列遇到第一个固定标签会收到 closed=False，按“取消/保存失败
+        即停止”的安全语义停下，后面的普通标签就不会再关。用户取消确认或
+        保存失败时仍然立即停止，不再继续队列。
+        '''
+        documents = list(self.workspace.open_documents)
+        if keep_document is None:
+            keep_document = self.workspace.get_active_document()
+        is_pinned = getattr(self.workspace, 'is_document_pinned', None)
+        if callable(is_pinned):
+            pinned_documents = [d for d in documents
+                                if d is not keep_document and is_pinned(d)]
+        else:
+            pinned_documents = []
+        to_close = [d for d in documents
+                    if d is not keep_document
+                    and not any(d is pinned for pinned in pinned_documents)]
+        pinned_count = len(pinned_documents)
+        if not to_close:
+            if pinned_count:
+                self._notify_close_others_summary(0, pinned_count)
+            return
+        queue = list(to_close)
+        closed_count = 0
+
+        def _close_next():
+            nonlocal closed_count
+            while queue and queue[0] not in self.workspace.open_documents:
+                queue.pop(0)
+            if not queue:
+                self._notify_close_others_summary(closed_count, pinned_count)
+                return
+            document = queue.pop(0)
+            presenter = getattr(self.workspace, 'presenter', None)
+            request_close = getattr(presenter, 'request_document_close', None)
+            if not callable(request_close):
+                self.close_document(document)
+                if document not in self.workspace.open_documents:
+                    closed_count += 1
+                _close_next()
+                return
+
+            def _one_finished(closed):
+                nonlocal closed_count
+                if closed:
+                    closed_count += 1
+                    _close_next()
+
+            request_close(document, _one_finished)
+
+        _close_next()
+
+    def _notify_close_others_summary(self, closed_count, pinned_count):
+        '''批量关闭其他结束后说明结果；固定标签保留数量单独说清。'''
+        if pinned_count:
+            message = ngettext(
+                'Closed {closed}, {pinned} pinned tab kept',
+                'Closed {closed}, {pinned} pinned tabs kept',
+                pinned_count).format(closed=closed_count, pinned=pinned_count)
+        elif closed_count:
+            message = ngettext(
+                'Closed {closed} tab', 'Closed {closed} tabs', closed_count
+            ).format(closed=closed_count)
+        else:
+            return
+        toast.show(message, key='close-others-summary')
 
     def reopen_last_closed_document(self, action=None, parameter=None):
         if len(self._closed_document_stack) == 0: return

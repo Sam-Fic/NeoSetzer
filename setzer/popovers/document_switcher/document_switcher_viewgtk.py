@@ -19,7 +19,7 @@
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Gtk, Adw
+from gi.repository import Gtk, Adw, Gdk
 from setzer.helpers import a11y
 from setzer.helpers.ellipsize import ellipsize_row
 from setzer.widgets.search_highlight import highlight_fuzzy
@@ -71,9 +71,8 @@ class DocumentSwitcherView(object):
         self.root_group = Adw.PreferencesGroup()
         self.set_root_document_row = Adw.ActionRow()
         self.set_root_document_row.set_activatable(True)
-        # 禁用行选择：点击只激活，避免残留 libadwaita 原生 :selected 实底高亮
-        # 与统一方案的 accent 半透明底并存（见 row.set_selectable 相关注释）。
-        self.set_root_document_row.set_selectable(False)
+        # 行可选中：键盘流转对分组内所有可激活行统一处理（见 refresh_selection_rows）。
+        self.set_root_document_row.set_selectable(True)
         self.set_root_document_row.set_title(_('Set One Document as Root'))
         # set_icon_name 自 1.3 废弃，官方等价写法是把图标加为 prefix。
         self.set_root_document_row.add_prefix(Gtk.Image.new_from_icon_name('document-properties-symbolic'))
@@ -82,7 +81,7 @@ class DocumentSwitcherView(object):
 
         self.unset_root_document_row = Adw.ActionRow()
         self.unset_root_document_row.set_activatable(True)
-        self.unset_root_document_row.set_selectable(False)
+        self.unset_root_document_row.set_selectable(True)
         self.unset_root_document_row.set_title(_('Unset Root Document'))
         self.unset_root_document_row.add_prefix(Gtk.Image.new_from_icon_name('edit-clear-symbolic'))
         self.unset_root_document_row.set_tooltip_text(_('Remove the Root Document Designation'))
@@ -110,7 +109,7 @@ class DocumentSwitcherView(object):
         self.other_group = Adw.PreferencesGroup()
         self.other_documents_row = Adw.ActionRow()
         self.other_documents_row.set_activatable(True)
-        self.other_documents_row.set_selectable(False)
+        self.other_documents_row.set_selectable(True)
         self.other_documents_row.set_title(_('Other Documents') + '…')
         self.other_documents_row.add_prefix(Gtk.Image.new_from_icon_name('document-open-symbolic'))
         self.other_documents_row.set_tooltip_text(_('Open a document not in the recent list'))
@@ -131,11 +130,112 @@ class DocumentSwitcherView(object):
         self.open_rows = []
         self.recent_rows = []
 
+        # 命令面板式键盘流转（对齐 command_palette/dialog.py）：方向键只改
+        # 编程式选中，焦点留在搜索框继续打字；Enter 激活选中行。行选中态
+        # 走各分组的内部 ListBox（从行向上找），跨卡片互斥复用面板的
+        # row-selected 清理逻辑。
+        self.selectable_rows: list[Adw.ActionRow] = []
+        self._selected_row = None
+        self._wired_listboxes = set()
+        key_controller = Gtk.EventControllerKey()
+        key_controller.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        key_controller.connect('key-pressed', self.on_key_pressed)
+        self.dialog.add_controller(key_controller)
+
+    # ---- keyboard flow (command-palette style) ----
+
+    def on_key_pressed(self, controller, keyval, keycode, state):
+        # 焦点常驻搜索框（GNOME 面板惯例）：方向键只改选中，Home/End 放行给
+        # entry 做文本光标导航；Enter 统一在 CAPTURE 阶段激活选中行，与焦点无关。
+        if keyval == Gdk.KEY_Down:
+            self.select_relative(1)
+            return True
+        if keyval == Gdk.KEY_Up:
+            self.select_relative(-1)
+            return True
+        if keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+            return self.activate_selected()
+        return False
+
+    def activate_selected(self) -> bool:
+        row = self._selected_row
+        if row is None:
+            return False
+        row.emit('activated')
+        return True
+
+    def select_relative(self, offset: int):
+        if not self.selectable_rows:
+            return
+        try:
+            current = self.selectable_rows.index(self._selected_row)
+        except ValueError:
+            current = 0
+        self.select_index(max(0, min(current + offset, len(self.selectable_rows) - 1)))
+
+    def select_index(self, index: int):
+        if not 0 <= index < len(self.selectable_rows):
+            return
+        self.select_row(self.selectable_rows[index])
+
+    def select_row(self, row):
+        listbox = self._row_listbox(row)
+        if listbox is not None:
+            listbox.select_row(row)
+
+    def clear_selection(self):
+        for listbox in self._wired_listboxes:
+            listbox.unselect_all()
+        self._selected_row = None
+
+    def _row_listbox(self, row):
+        parent = row.get_parent()
+        while parent is not None and not isinstance(parent, Gtk.ListBox):
+            parent = parent.get_parent()
+        return parent
+
+    def _on_row_selected(self, listbox, row):
+        # 每个分组各有一张内部 ListBox，选中跨分组时清掉其它分组的选中态。
+        if row is not None:
+            for other in self._wired_listboxes:
+                if other is not listbox:
+                    other.unselect_all()
+        self._selected_row = row
+
+    def refresh_selection_rows(self):
+        '''重建键盘可选行序列并复位选中态。
+
+        行会随过滤重建，序列必须每次重算：根文档操作行（仅 selection 模式）
+        + 已打开文档 + 最近文档 + Other Documents（保持屏幕顺序）。同时给
+        尚未接线的分组 ListBox 挂上 row-selected 互斥逻辑和面板同款选中底色。
+        '''
+        rows: list[Adw.ActionRow] = []
+        if self.root_group.get_visible():
+            rows += [self.set_root_document_row, self.unset_root_document_row]
+        rows += self.open_rows + self.recent_rows
+        rows.append(self.other_documents_row)
+        self.selectable_rows = rows
+
+        for row in rows:
+            listbox = self._row_listbox(row)
+            if listbox is None or listbox in self._wired_listboxes:
+                continue
+            # 选中态底色对齐命令面板（accent-subtle）；分组内部 ListBox 本身
+            # 已有 boxed-list 外观，这里只需补样式钩子与信号。
+            listbox.add_css_class('command-palette-list')
+            listbox.connect('row-selected', self._on_row_selected)
+            self._wired_listboxes.add(listbox)
+
+        self.clear_selection()
+        if rows:
+            self.select_row(rows[0])
+
     def update_open_items(self, documents, root_selection_mode=False, active_document=None, query=''):
         visible = [d for d in documents if (not root_selection_mode or d.is_latex_document())]
         visible.sort(key=lambda val: -val.get_last_activated())
         if query:
-            visible = [d for d in visible if self._fuzzy_match(query, d)]
+            visible = [d for d in visible if self._match_texts(
+                query, d.get_displayname(), d.get_filename() or '')]
 
         for row in self.open_rows:
             self.open_group.remove(row)
@@ -169,10 +269,8 @@ class DocumentSwitcherView(object):
             0 if val['filename'] in pinned_filenames else 1, -val['date']))
 
         if query:
-            q = query.lower()
             items = [item for item in items
-                     if q in os.path.basename(item['filename']).lower()
-                     or q in os.path.dirname(item['filename']).lower()]
+                     if self._match_texts(query, item['filename'])]
 
         for row in self.recent_rows:
             self.recent_group.remove(row)
@@ -198,11 +296,11 @@ class DocumentSwitcherView(object):
     def _create_open_row(self, document, root_selection_mode, is_active=False, query=''):
         row = Adw.ActionRow()
         row.set_activatable(True)
-        # 行禁用选择（点击只激活）：PreferencesGroup 内部 ListBox 默认 SINGLE，
-        # 可选中行会在点击后残留 libadwaita 原生 :selected 实底高亮（重开弹窗
-        # 且 _dirty=False 行不重建时仍可见），与当前文档行的 accent 半透明底
-        # 形成两套选中视觉。当前项指示完全交给 .accent 类。
-        row.set_selectable(False)
+        # 行可选中：键盘流转（↓/↑/Enter）用编程式 select_row 表达选中态，
+        # 复用命令面板的 accent-subtle 底色（.command-palette-list 钩子），
+        # 与当前文档行的 .accent 同色，不会出现两套视觉。残留 :selected 的
+        # 旧问题由 refresh_selection_rows() 在每次重建/打开时复位解决。
+        row.set_selectable(True)
         row.document = document
 
         doc_type = document.get_document_type()
@@ -253,7 +351,8 @@ class DocumentSwitcherView(object):
     def _create_recent_row(self, item, query='', pinned=False):
         filename = item['filename']
         row = create_recent_document_row(filename, show_metadata=False)
-        row.set_selectable(False)
+        # 可选中：与已打开文档行同用键盘流转（见 _create_open_row 注释）。
+        row.set_selectable(True)
         row.set_use_markup(True)
         # The switcher keeps fuzzy search highlighting; the shared suffix
         # still provides the same pin/remove actions as the welcome page.
@@ -268,14 +367,16 @@ class DocumentSwitcherView(object):
 
     # ---- search helpers ----
 
-    def _fuzzy_match(self, query, document):
+    def _match_texts(self, query, *texts):
+        '''两组列表共用的匹配器：对每个候选文本做不区分大小写的子序列匹配。
+
+        「已打开文档」匹配显示名和完整路径，「最近文档」匹配完整路径——
+        同一条查询对同一文件在两个列表里命中结果一致。
+        '''
+        if not query:
+            return True
         q = query.lower()
-        if self._subseq(q, document.get_displayname().lower()):
-            return True
-        fn = document.get_filename()
-        if fn and self._subseq(q, fn.lower()):
-            return True
-        return False
+        return any(self._subseq(q, text.lower()) for text in texts if text)
 
     @staticmethod
     def _subseq(query, text):

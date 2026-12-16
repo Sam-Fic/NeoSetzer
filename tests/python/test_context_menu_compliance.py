@@ -18,6 +18,7 @@ from unittest import mock
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 builtins._ = lambda text: text
+builtins.ngettext = lambda singular, plural, n: singular if n == 1 else plural
 
 import gi
 

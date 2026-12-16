@@ -71,7 +71,9 @@ def _extract_methods_from_class(source_path, class_name, *method_names):
             '{} methods missing in {}: {}'.format(
                 class_name, source_path, sorted(missing)))
     module = ast.Module(body=selected, type_ignores=[])
-    namespace = {'_': lambda text: text, 'toast': toast_helper}
+    namespace = {'_': lambda text: text,
+                 'ngettext': lambda s, p, n: s if n == 1 else p,
+                 'toast': toast_helper}
     exec(compile(ast.fix_missing_locations(module), str(source_path), 'exec'),
          namespace)
     return {name: namespace[name] for name in method_names}
@@ -99,6 +101,7 @@ PRESENTER_SRC = (
 actions_methods = _extract_methods_from_class(
     ACTIONS_SRC, 'Actions',
     'close_active_document', 'close_document', 'close_tab',
+    'close_others', '_close_others_except', '_notify_close_others_summary',
     '_pin_or_close_target_document')
 presenter_methods = _extract_methods_from_class(
     PRESENTER_SRC, 'WorkspacePresenter',
@@ -261,6 +264,112 @@ class PinnedCloseFeedbackTests(unittest.TestCase):
 
         sentinel.workspace.toggle_pin_document.assert_not_called()
         sentinel.main_window.document_stack.close_page.assert_not_called()
+
+
+class CloseOthersTests(unittest.TestCase):
+    '''Close Others must not stall on pinned tabs.
+
+    Pinned tabs are excluded when the queue is built. A pinned tab is not a
+    failed close: ``closed=False`` must only stop the queue for a real safety
+    stop (unsaved-confirm cancel / save failure).
+    '''
+
+    def _harness(self, pinned=(), stop_on_index=None, keep_index=1):
+        sentinel = Mock()
+        documents = [Mock() for _ in range(4)]
+        for index, document in enumerate(documents):
+            document.name = 'd%d' % index
+        sentinel.workspace = Mock()
+        sentinel.workspace.open_documents = list(documents)
+        sentinel.workspace.get_active_document.return_value = documents[keep_index]
+        sentinel.workspace.tab_context_menu = None
+        sentinel._pin_or_close_target_document = _bound(
+            actions_methods['_pin_or_close_target_document'], sentinel)
+        pinned_set = {documents[i] for i in pinned}
+        sentinel.workspace.is_document_pinned.side_effect = (
+            lambda document: document in pinned_set)
+        events = []
+        stop_on = (documents[stop_on_index]
+                   if stop_on_index is not None else None)
+
+        def request_close(document, callback):
+            events.append(('close', document.name))
+            if document is stop_on:
+                callback(False)
+                return
+            sentinel.workspace.open_documents.remove(document)
+            callback(True)
+
+        presenter = sentinel.workspace.presenter
+        presenter.request_document_close.side_effect = request_close
+        actions = sentinel.workspace.actions
+        actions.close_others = _bound(actions_methods['close_others'], actions)
+        actions._close_others_except = _bound(
+            actions_methods['_close_others_except'], actions)
+        actions._notify_close_others_summary = _bound(
+            actions_methods['_notify_close_others_summary'], actions)
+        actions._pin_or_close_target_document = _bound(
+            actions_methods['_pin_or_close_target_document'], actions)
+        actions.close_tab = Mock()
+        # close_others 在 Actions 实例上取目标：actions 自身持有 workspace。
+        actions._test_workspace = sentinel.workspace
+        actions.workspace = sentinel.workspace
+        return sentinel, documents, events, actions
+
+    def test_pinned_tabs_are_excluded_and_ordinary_tabs_all_close(self):
+        # 模拟“遇到第一个固定标签就停”的原场景：文档顺序为
+        # [t, pinned, t, pinned]，当前/右键目标是最后一个普通 t（索引 3），
+        # 队列应跳过两个固定标签，把其余普通标签全部关掉并汇报。
+        sentinel, documents, events, actions = self._harness(
+            pinned=(1, 3), keep_index=2)
+        with patch.object(toast_helper, 'show') as show_toast:
+            actions.close_others(None, None)
+        self.assertEqual(events, [('close', 'd0')])
+        self.assertIn(documents[1], sentinel.workspace.open_documents)
+        self.assertIn(documents[3], sentinel.workspace.open_documents)
+        self.assertNotIn(documents[0], sentinel.workspace.open_documents)
+        self.assertIn(documents[2], sentinel.workspace.open_documents)
+        sentinel.workspace.toggle_pin_document.assert_not_called()
+        show_toast.assert_called_once()
+        message = show_toast.call_args.args[0]
+        self.assertIn('Closed 1', message)
+        self.assertIn('2 pinned tabs kept', message)
+
+    def test_pinned_tabs_alone_report_zero_closed(self):
+        sentinel, documents, events, actions = self._harness(
+            pinned=(0, 1, 3), keep_index=2)
+        with patch.object(toast_helper, 'show') as show_toast:
+            actions.close_others(None, None)
+        self.assertEqual(events, [])
+        self.assertEqual(sentinel.workspace.open_documents, documents)
+        show_toast.assert_called_once()
+        self.assertIn('Closed 0', show_toast.call_args.args[0])
+        self.assertIn('3 pinned tabs kept', show_toast.call_args.args[0])
+
+    def test_user_cancel_or_save_failure_still_stops_queue(self):
+        # 首个待关闭的普通标签取消/保存失败后，后续普通标签不再关闭；
+        # 固定标签已被预排除（d0），不参与也不触发停止。
+        sentinel, documents, events, actions = self._harness(
+            pinned=(0,), stop_on_index=1, keep_index=3)
+        with patch.object(toast_helper, 'show'):
+            actions.close_others(None, None)
+        self.assertEqual(events, [('close', 'd1')])
+        self.assertIn(documents[1], sentinel.workspace.open_documents)
+        self.assertIn(documents[2], sentinel.workspace.open_documents)
+        self.assertIn(documents[0], sentinel.workspace.open_documents)
+
+    def test_no_toast_when_nothing_to_close_and_nothing_pinned(self):
+        sentinel = Mock()
+        sentinel.workspace = Mock()
+        sentinel.workspace.open_documents = [Mock()]
+        sentinel.workspace.get_active_document.return_value = sentinel.workspace.open_documents[0]
+        sentinel.workspace.is_document_pinned.side_effect = lambda d: False
+        actions = sentinel.workspace.actions
+        actions._notify_close_others_summary = _bound(
+            actions_methods['_notify_close_others_summary'], actions)
+        with patch.object(toast_helper, 'show') as show_toast:
+            actions._notify_close_others_summary(0, 0)
+        show_toast.assert_not_called()
 
 
 class TabViewSelectedPageGuardTests(unittest.TestCase):

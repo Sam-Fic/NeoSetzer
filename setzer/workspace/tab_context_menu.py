@@ -75,8 +75,16 @@ class TabContextMenu(object):
         item.set_attribute_value('hidden-when',
                                  GLib.Variant.new_string('action-disabled'))
         section.append_item(item)
+        # “关闭其他”与文档切换器的右键菜单共用同一动作实现：
+        # actions.py 的 close_others 负责构建队列与结果提示，这里只加菜单项。
+        close_section = Gio.Menu()
+        item = Gio.MenuItem.new(_('Close Others'), 'win.close-others')
+        item.set_attribute_value('hidden-when',
+                                 GLib.Variant.new_string('action-disabled'))
+        close_section.append_item(item)
         model = Gio.Menu()
         model.append_section(None, section)
+        model.append_section(None, close_section)
         tab_view.set_menu_model(model)
 
         # 目标文档的清空无需自行监听菜单关闭：libadwaita 在弹出菜单关闭后
