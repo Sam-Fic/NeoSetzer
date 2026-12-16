@@ -98,6 +98,20 @@ class GitPdfDiffWiringTest(unittest.TestCase):
         self.assertLess(gate, failed_toast)
         self.assertLess(gate, ready_toast)
 
+    def test_pdf_diff_uses_preview_target_document(self):
+        '''多文件工程里当前是子文件时，Git PDF diff 必须对准预览目标主文件。'''
+        from unittest import mock
+        from setzer.workspace.sidebar.git.git_section import GitSection
+        section = GitSection.__new__(GitSection)
+        subdocument = object()
+        rootdocument = object()
+        section.document = subdocument
+        section.workspace = mock.Mock()
+        section.workspace.get_preview_target_document.return_value = rootdocument
+        self.assertIs(section._preview_target_document(), rootdocument)
+        section.workspace.get_preview_target_document.return_value = None
+        self.assertIs(section._preview_target_document(), subdocument)
+
 
 if __name__ == '__main__':
     unittest.main()

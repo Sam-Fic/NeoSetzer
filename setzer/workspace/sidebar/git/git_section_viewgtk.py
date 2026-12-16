@@ -35,6 +35,7 @@ from gi.repository import Gtk, Adw, Pango, Gdk, Gio, GLib
 
 from setzer.app.ui_zoom import UIZoomManager
 
+from setzer.helpers import a11y
 from setzer.helpers.ellipsize import ellipsize_row, ellipsize_row_subtitle
 from setzer.keyboard_shortcuts import shortcut_tooltips
 from setzer.keyboard_shortcuts.shortcut_accels import FIXED_SHORTCUTS
@@ -273,14 +274,43 @@ class GitSectionView(Gtk.Box):
         self.changes_box.append(self.message_progress)
 
         # 错误/结果提示（pull 失败、push 无凭据等），默认隐藏。
+        # 失败提示不能与辅助说明同款（dimmed + caption）：commit / push /
+        # 凭据失败必须一眼可辨，所以走错误图标 + 错误色 + ALERT 无障碍角色
+        # （ui-guidelines §5.3「操作失败」）。正文最多 4 行后省略，避免长 git
+        # 输出把下方改动列表顶出面板；完整输出挂在 tooltip，并保留复制入口。
+        self.error_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self.error_box.set_accessible_role(Gtk.AccessibleRole.ALERT)
+        self.error_box.set_visible(False)
+
+        self.error_icon = Gtk.Image.new_from_icon_name('dialog-error-symbolic')
+        self.error_icon.set_valign(Gtk.Align.START)
+        # 2px：图标盒顶与多行 wrap 文字首行顶的视觉对齐（图标盒比字体 em 高，
+        # §2.2 光学例外）。
+        self.error_icon.set_margin_top(2)
+        self.error_icon.add_css_class('error')
+        self.error_box.append(self.error_icon)
+
         self.label_error = Gtk.Label()
         self.label_error.set_wrap(True)
         self.label_error.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
         self.label_error.set_xalign(0)
-        self.label_error.add_css_class('dimmed')
-        self.label_error.add_css_class('caption')
-        self.label_error.set_visible(False)
-        self.changes_box.append(self.label_error)
+        self.label_error.set_hexpand(True)
+        # 与上方错误图标同一语义色，不再叠 dimmed / caption。
+        self.label_error.add_css_class('error')
+        self.label_error.set_lines(4)
+        self.label_error.set_ellipsize(Pango.EllipsizeMode.END)
+        self.error_box.append(self.label_error)
+
+        # 复制入口：把完整 git 输出带走（粘进终端排查、或贴到 issue）。
+        self.button_error_copy = Gtk.Button()
+        self.button_error_copy.add_css_class('flat')
+        self.button_error_copy.set_icon_name('edit-copy-symbolic')
+        self.button_error_copy.set_valign(Gtk.Align.START)
+        self.button_error_copy.set_tooltip_text(_('Copy Error'))
+        a11y.label_widget(self.button_error_copy, _('Copy Error'))
+        self.error_box.append(self.button_error_copy)
+
+        self.changes_box.append(self.error_box)
 
         # 改动文件列表：行 = 勾选框 + 状态字母徽标 + 文件名/目录 + Discard。
         # 列表是面板里唯一会无限变长的区域，必须套 ScrolledWindow：此前直接
@@ -417,11 +447,20 @@ class GitSectionView(Gtk.Box):
         self.message_progress.set_visible(bool(generating))
 
     def show_error(self, text):
+        '''显示/清除失败提示。完整错误文本同时挂到 tooltip：正文超过 4 行
+        会被省略，但用户仍能读到原始 git 输出。'''
         if text:
             self.label_error.set_text(text)
-            self.label_error.set_visible(True)
+            self.label_error.set_tooltip_text(text)
+            self.error_box.set_visible(True)
         else:
-            self.label_error.set_visible(False)
+            self.label_error.set_text('')
+            self.label_error.set_tooltip_text(None)
+            self.error_box.set_visible(False)
+
+    def get_error_text(self):
+        '''当前错误全文（复制按钮用）；无错误时返回空串。'''
+        return self.label_error.get_text() if self.error_box.get_visible() else ''
 
     def clear_file_rows(self):
         self.files_list.remove_all()
@@ -466,6 +505,16 @@ class GitSectionView(Gtk.Box):
 
         check = Gtk.CheckButton()
         check.set_valign(Gtk.Align.CENTER)
+        filename = os.path.basename(display_path)
+
+        def update_check_label(*_args):
+            text = (_('Unstage {filename}') if check.get_active()
+                    else _('Stage {filename}')).format(filename=filename)
+            check.set_tooltip_text(text)
+            a11y.label_widget(check, text)
+
+        check.connect('toggled', update_check_label)
+        update_check_label()
         row.add_prefix(check)
 
         badge = Gtk.Label(label=status.strip() or '?')

@@ -180,6 +180,55 @@ class BackendSelectionTest(unittest.TestCase):
         self.assertIsNone(reason)
 
 
+class ExternalBackendLifecycleTest(unittest.TestCase):
+
+    class _Backend:
+        name = 'latexdiff'
+        realtime = False
+
+        def __init__(self):
+            self.stopped = 0
+            self.cleaned = 0
+
+        def stop(self):
+            self.stopped += 1
+
+        def cleanup(self):
+            self.cleaned += 1
+
+    def _diff(self):
+        return DiffReview(_Document(), _GenericBuildSystem())
+
+    def test_adopt_and_cleanup_replaced(self):
+        diff = self._diff()
+        first = self._Backend()
+        second = self._Backend()
+        diff.adopt_external_backend(first)
+        diff.adopt_external_backend(second)
+        self.assertEqual(first.cleaned, 0)
+        diff.cleanup_replaced_backends()
+        self.assertEqual(first.cleaned, 1)
+        self.assertEqual(second.cleaned, 0)
+
+    def test_discard_cleans_and_clears_active(self):
+        diff = self._diff()
+        backend = self._Backend()
+        diff.adopt_external_backend(backend)
+        diff.discard_external_backend(backend)
+        self.assertEqual(backend.stopped, 1)
+        self.assertEqual(backend.cleaned, 1)
+        self.assertIsNone(diff._active_backend)
+
+    def test_shutdown_cleans_external_backend_even_while_occupied(self):
+        diff = self._diff()
+        backend = self._Backend()
+        self.assertTrue(diff.begin_external_compare())
+        diff.adopt_external_backend(backend)
+        diff.shutdown()
+        self.assertEqual(backend.cleaned, 1)
+        self.assertIsNone(diff._active_backend)
+
+
 class ComparatorStopTest(unittest.TestCase):
 
     def test_stop_terminates_active_process(self):

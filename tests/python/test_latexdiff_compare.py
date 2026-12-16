@@ -170,6 +170,12 @@ class BaselineTreeTest(unittest.TestCase):
         self.assertIn('\\end{document}', old)
         self.assertNotIn('Keep new end', old)
 
+    def test_empty_old_for_missing_file(self):
+        self.assertIn('\\begin{document}',
+                      lc.empty_old_for_missing_file(SAMPLE_NEW))
+        # 子文件通常没有 preamble：整份按新增处理。
+        self.assertEqual(lc.empty_old_for_missing_file('Chapter text\n'), '')
+
     def test_copy_project_tree_skips_state_and_output(self):
         root = tempfile.mkdtemp()
         try:
@@ -215,6 +221,144 @@ class BaselineTreeTest(unittest.TestCase):
             self.assertIsNone(lc.git_archive_texts(sub, 'no-such-rev'))
         finally:
             shutil.rmtree(root, ignore_errors=True)
+
+
+class MissingFileAndFailureTest(unittest.TestCase):
+    '''新子文件不被跳过；latexdiff 失败/零改动必须区分。'''
+
+    def _write_fake_latexdiff(self, root, body):
+        bindir = os.path.join(root, 'bin')
+        os.makedirs(bindir, exist_ok=True)
+        fake = os.path.join(bindir, 'latexdiff')
+        with open(fake, 'w') as handle:
+            handle.write('#!/usr/bin/env python3\n' + body)
+        os.chmod(fake, os.stat(fake).st_mode | stat.S_IEXEC)
+        return bindir
+
+    def _env(self, bindir, log_path):
+        patcher = mock.patch.dict(
+            os.environ,
+            {'PATH': bindir + os.pathsep + os.environ.get('PATH', ''),
+             'FAKE_LATEXDIFF_LOG': log_path},
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _project(self, root, with_subfile=True):
+        project = os.path.join(root, 'proj')
+        os.makedirs(project, exist_ok=True)
+        main = os.path.join(project, 'main.tex')
+        with open(main, 'w') as handle:
+            handle.write('\\documentclass{article}\n'
+                         '\\begin{document}\n'
+                         'Hello new world.\n'
+                         '\\end{document}\n')
+        if with_subfile:
+            os.makedirs(os.path.join(project, 'chapters'), exist_ok=True)
+            with open(os.path.join(project, 'chapters', 'extra.tex'),
+                      'w') as handle:
+                handle.write('New chapter body\n')
+        return project, main
+
+    def test_git_baseline_new_subfile_is_not_skipped(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root, True)
+        bindir = self._write_fake_latexdiff(
+            root,
+            'import os, sys\n'
+            'with open(os.environ["FAKE_LATEXDIFF_LOG"], "a") as log:\n'
+            '    log.write(sys.argv[2] + "\\n")\n'
+            'with open(sys.argv[2], encoding="utf-8") as handle:\n'
+            '    sys.stdout.write(handle.read())\n')
+        log_path = os.path.join(root, 'log.txt')
+        self._env(bindir, log_path)
+        project, main = self._project(root, with_subfile=False)
+        subprocess.run(['git', '-C', project, 'init', '-q'], check=True)
+        subprocess.run(['git', '-C', project, 'add', '-A'], check=True)
+        subprocess.run(
+            ['git', '-C', project, '-c', 'user.name=t', '-c',
+             'user.email=t@t', 'commit', '-q', '-m', 'base'], check=True)
+        os.makedirs(os.path.join(project, 'chapters'), exist_ok=True)
+        with open(os.path.join(project, 'chapters', 'extra.tex'),
+                  'w') as handle:
+            handle.write('New chapter body\n')
+        comparator = lc.LatexdiffComparator(main, engine='pdflatex')
+        self.addCleanup(comparator.cleanup)
+        payload = comparator.compare('HEAD', timeout=30)
+        self.assertNotIn('error', payload)
+        self.assertEqual(payload.get('changes'), [])
+        with open(log_path, encoding='utf-8') as handle:
+            invoked = [os.path.basename(line.strip())
+                       for line in handle if line.strip()]
+        self.assertEqual(invoked.count('extra.tex'), 1)
+
+    def test_file_baseline_missing_subfile_stays_skipped(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root, True)
+        bindir = self._write_fake_latexdiff(
+            root,
+            'import os, sys\n'
+            'with open(os.environ["FAKE_LATEXDIFF_LOG"], "a") as log:\n'
+            '    log.write(sys.argv[2] + "\\n")\n'
+            'with open(sys.argv[2], encoding="utf-8") as handle:\n'
+            '    sys.stdout.write(handle.read())\n')
+        log_path = os.path.join(root, 'log.txt')
+        self._env(bindir, log_path)
+        project, main = self._project(root, with_subfile=True)
+        baseline = os.path.join(root, 'old.tex')
+        with open(baseline, 'w') as handle:
+            handle.write('\\documentclass{article}\n'
+                         '\\begin{document}\n'
+                         'Hello old world.\n'
+                         '\\end{document}\n')
+        comparator = lc.LatexdiffComparator(main, engine='pdflatex')
+        self.addCleanup(comparator.cleanup)
+        payload = comparator.compare(baseline, timeout=30)
+        self.assertNotIn('error', payload)
+        with open(log_path, encoding='utf-8') as handle:
+            invoked = [os.path.basename(line.strip())
+                       for line in handle if line.strip()]
+        self.assertEqual(invoked, ['main.tex'])
+
+    def test_latexdiff_failure_is_not_zero_changes(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root, True)
+        bindir = self._write_fake_latexdiff(
+            root,
+            'import sys\n'
+            'sys.stderr.write("latexdiff exploded\\n")\n'
+            'sys.exit(2)\n')
+        self._env(bindir, os.path.join(root, 'log.txt'))
+        project, main = self._project(root, with_subfile=False)
+        baseline = os.path.join(root, 'old.tex')
+        with open(baseline, 'w') as handle:
+            handle.write('\\documentclass{article}\n'
+                         '\\begin{document}\n'
+                         'Hello old world.\n'
+                         '\\end{document}\n')
+        comparator = lc.LatexdiffComparator(main, engine='pdflatex')
+        self.addCleanup(comparator.cleanup)
+        payload = comparator.compare(baseline, timeout=30)
+        self.assertEqual(payload.get('error'), 'latexdiff failed')
+        self.assertIsNone(payload.get('changes'))
+        self.assertTrue(payload.get('errors'))
+
+    def test_successful_zero_changes_is_not_error(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root, True)
+        bindir = self._write_fake_latexdiff(
+            root,
+            'import sys\n'
+            'with open(sys.argv[2], encoding="utf-8") as handle:\n'
+            '    sys.stdout.write(handle.read())\n')
+        self._env(bindir, os.path.join(root, 'log.txt'))
+        project, main = self._project(root, with_subfile=False)
+        comparator = lc.LatexdiffComparator(main, engine='pdflatex')
+        self.addCleanup(comparator.cleanup)
+        payload = comparator.compare(main, timeout=30)
+        self.assertNotIn('error', payload)
+        self.assertEqual(payload.get('changes'), [])
+        self.assertEqual(payload.get('backend'), 'latexdiff')
 
 
 class ComparatorPipelineTest(unittest.TestCase):

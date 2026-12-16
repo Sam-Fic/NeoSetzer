@@ -145,6 +145,11 @@ class DiffReview(object):
         # 上次成功 compare 时的正文 hash：同一文本不重复查询（自动构建会
         # 在 AI 编辑后连着跑好几轮，没有这条守卫每轮都白跑一次 compare）。
         self._last_compared_text = None
+        # 最近一次查询是否请求级失败（latexdiff 崩溃/超时等）。失败不能
+        # 写成 _last_compared_text，也不能在 UI 上被说成"零改动"。
+        self.last_compare_failed = False
+        self.last_compare_errors = []
+        self.last_compare_backend = None
         # 整棵源码树指纹的缓存：(stat 键, 指纹, 采样时刻)。见
         # _project_signature。
         self._project_signature_cache = None
@@ -374,6 +379,9 @@ class DiffReview(object):
         self.baseline_source = source
         self.baseline_filename = self.document.get_filename()
         self._last_compared_text = None
+        self.last_compare_failed = False
+        self.last_compare_errors = []
+        self.last_compare_backend = None
         self._discard_full_result()
         self._cleanup_accepted_reference()
         self._accepted_generation = getattr(self, '_accepted_generation', 0) + 1
@@ -409,6 +417,9 @@ class DiffReview(object):
         self._auto_baseline_suppressed = True
         self._pending_manual_compare = False
         self._last_compared_text = None
+        self.last_compare_failed = False
+        self.last_compare_errors = []
+        self.last_compare_backend = None
         self._discard_full_result()
         self._accepted_preview_active = False
         self._accepted_generation += 1
@@ -436,6 +447,9 @@ class DiffReview(object):
         self.baseline_file_untracked = False
         self._pending_manual_compare = False
         self._last_compared_text = None
+        self.last_compare_failed = False
+        self.last_compare_errors = []
+        self.last_compare_backend = None
         self._discard_full_result()
         self._accepted_preview_active = False
         self._accepted_generation += 1
@@ -677,6 +691,40 @@ class DiffReview(object):
             except Exception:
                 pass
 
+    def adopt_external_backend(self, backend):
+        '''接管外部调用方（Git 页）创建的非实时后端。
+
+        接管后旧后端的临时目录进入待清理队列，由 cleanup_replaced_backends()
+        在新结果真正交付、旧 PDF 不再被使用时回收；文档关闭时 shutdown()
+        也会统一清理当前后端与队列。
+        '''
+        if backend is None or getattr(backend, 'realtime', False):
+            return
+        with self._lock:
+            self._remember_backend_locked(backend)
+
+    def discard_external_backend(self, backend):
+        '''丢弃未被采用的外部后端（失败/取消/过期），立即回收临时目录。'''
+        if backend is None:
+            return
+        with self._lock:
+            if getattr(self, '_active_backend', None) is backend:
+                self._active_backend = None
+            stale = list(getattr(self, '_stale_backends', []) or ())
+            self._stale_backends = [item for item in stale if item is not backend]
+        try:
+            backend.stop()
+        except Exception:
+            pass
+        try:
+            backend.cleanup()
+        except Exception:
+            pass
+
+    def cleanup_replaced_backends(self):
+        '''结果已替换，回收不再被显示的旧后端临时目录。'''
+        self._cleanup_stale_backends()
+
     def begin_external_compare(self):
         '''外部调用方（Git 页的「工作区 vs HEAD」PDF diff）要占用 JOB-diff。
 
@@ -758,17 +806,14 @@ class DiffReview(object):
         except (AttributeError, TypeError):
             pass
         try:
-            if self._external_compare:
-                pass
-            else:
-                active = getattr(self, '_active_backend', None)
-                if active is not None and not active.realtime:
-                    active.stop()
-                    active.cleanup()
-                    self._active_backend = None
-                else:
-                    self.stop_compare()
-                self._cleanup_stale_backends()
+            active = getattr(self, '_active_backend', None)
+            if active is not None and not active.realtime:
+                active.stop()
+                active.cleanup()
+                self._active_backend = None
+            elif not self._external_compare:
+                self.stop_compare()
+            self._cleanup_stale_backends()
         except Exception:
             # shutdown 路径不允许任何异常外泄（文档正在销毁）。
             pass
@@ -831,8 +876,16 @@ class DiffReview(object):
                 self._stale = False
         if not self._shutdown:
             if compared:
+                self.last_compare_failed = False
+                self.last_compare_errors = []
+                self.last_compare_backend = None
                 self._last_compared_text = text_hash
                 self._cache_full_result(result, text_hash)
+            else:
+                # 请求级失败（比较器崩溃/超时等）：不能记成"已比较过"，
+                # 否则下一次同内容 Refresh 会被当成零改动直接跳过。
+                self.last_compare_failed = True
+                self._last_compared_text = None
             # 只在交付成功时才撤销"刷新中"：本方法末尾的 GLib.idle_add 回调
             # 里也会撤，但那条要等主循环；请求级失败（结果是 None）那条路径
             # 走 _show(None) 也会撤。两条都通，留一处也够——但这里不撤，
@@ -871,6 +924,11 @@ class DiffReview(object):
         reference = self.baseline_ref if reference is None else reference
         payload = self._parse_payload(session, reference)
         if payload is None:
+            self.last_compare_errors = list(
+                getattr(session, 'last_errors', None) or [])
+            backend_name = getattr(session, 'name', None)
+            if backend_name:
+                self.last_compare_backend = backend_name
             return None, False
         changes = self._prepare_changes(payload.get('changes'))
         if not changes:
@@ -1005,6 +1063,10 @@ class DiffReview(object):
         preview = getattr(self.document, 'preview', None)
         if preview is None:
             return False
+        if result is None and self.last_compare_failed:
+            # 请求级失败：交付一个 failed 结果让预览侧弹失败提示并展示原因，
+            # 绝不走"零改动"的空状态文案。
+            result = self._request_failure_result()
         # 本轮 compare 结束（有结果或没有结果）：撤掉"刷新中"提示。
         # 放在 set_diff_result 之前——后者在 diff 视图里会重载页面并自行
         # 清这个标记，先撤一次能保证"无结果"的路径（result=None）也收掉。
@@ -1021,10 +1083,30 @@ class DiffReview(object):
 
     def _clear_result(self):
         self._last_compared_text = None
+        self.last_compare_failed = False
+        self.last_compare_errors = []
+        self.last_compare_backend = None
         self._discard_full_result()
         preview = getattr(self.document, 'preview', None)
         if preview is not None:
             preview.set_diff_result(None)
+
+    def _request_failure_result(self):
+        return {
+            'rectangles': [],
+            'changes': [],
+            'pdf': None,
+            'pages': None,
+            'change_count': 0,
+            'errors': list(self.last_compare_errors or ()),
+            'failed': True,
+            'owners': {},
+            'baseline_source': self.baseline_source,
+            'reference': self.baseline_ref,
+            'temporary_preview': False,
+            'accepted_view': False,
+            'backend': self.last_compare_backend or 'phitex',
+        }
 
     # ---- 已接受状态临时预览 ----
 

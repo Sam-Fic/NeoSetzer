@@ -60,6 +60,7 @@ class PhiTexCompareBackend(CompareBackend):
 
     def __init__(self, session):
         self.session = session
+        self.last_errors = []
 
     def available(self):
         return self.session is not None and getattr(self.session, 'pid', None) is not None
@@ -68,7 +69,10 @@ class PhiTexCompareBackend(CompareBackend):
         returncode, stdout = self.session.compare(reference, timeout=timeout)
         payload = phitex_compare.parse_compare_json(stdout)
         if payload is None or phitex_compare.compare_failed(payload):
+            self.last_errors = (payload.get('errors') if isinstance(payload, dict)
+                                else None) or []
             return None
+        self.last_errors = []
         return payload
 
     def stop(self):
@@ -96,6 +100,7 @@ class LatexdiffCompareBackend(CompareBackend):
             timeout=self.config.get('timeout', 600),
             output_directory=self.config.get('output_directory'))
         self._comparator.timeout = self.config.get('timeout', 600)
+        self.last_errors = []
 
     def available(self):
         return self._comparator.available()
@@ -103,7 +108,9 @@ class LatexdiffCompareBackend(CompareBackend):
     def compare(self, reference, timeout=600):
         payload = self._comparator.compare(reference, timeout=timeout)
         if not isinstance(payload, dict):
+            self.last_errors = []
             return None
+        self.last_errors = list(payload.get('errors') or [])
         if phitex_compare.compare_failed(payload):
             return None
         return payload

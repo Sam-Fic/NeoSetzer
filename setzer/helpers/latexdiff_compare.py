@@ -517,6 +517,19 @@ def empty_body_old(new_text):
     return new_text[:index] + '\\begin{document}\n\n\\end{document}\n'
 
 
+def empty_old_for_missing_file(new_text):
+    '''基线树里不存在的新文件旧版。
+
+    主文件/独立文档带 preamble 时保留骨架；\\input 子文件通常没有
+    \\begin{document}，回空串让 latexdiff 把整份内容标成新增。
+    '''
+    if not new_text:
+        return ''
+    if '\\begin{document}' not in new_text:
+        return ''
+    return empty_body_old(new_text)
+
+
 def list_project_files(root, suffix=None):
     '''影子目录里的文件相对路径（跳过隐藏 VCS/缓存目录与产物）。'''
     collected = []
@@ -728,20 +741,29 @@ class LatexdiffComparator(object):
                 return {'error': 'could not read main document',
                         'status': 4, 'changes': None, 'pdf': None}
             if main_rel not in old_texts:
-                old_texts[main_rel] = empty_body_old(new_main)
+                old_texts[main_rel] = empty_old_for_missing_file(new_main)
             tex_files = list_project_files(shadow, suffix='.tex')
             tex_files.sort(key=lambda rel: (rel != main_rel, rel))
             latexdiff_command = (latexdiff_executable(self.engine)
                                  or 'latexdiff')
+            # 只有 git rev 的基线树是完整工程；绝对路径基线只替换主文件，
+            # 子文件读当前版（缺失的子文件必须跳过，不能当成新增）。
+            complete_tree = not (reference and os.path.isabs(reference))
 
             changes = []
             occurrences_by_file = {}
             raw_texts = {}
             marked_texts = {}
             next_id = 1
+            latexdiff_failed = False
+            timed_out = False
             for rel in tex_files:
                 remaining = deadline - time.monotonic()
-                if remaining <= 0 or self._stopped:
+                if remaining <= 0:
+                    timed_out = True
+                    errors.append('latexdiff timed out before {}'.format(rel))
+                    break
+                if self._stopped:
                     break
                 new_path = os.path.join(shadow, rel)
                 try:
@@ -751,10 +773,10 @@ class LatexdiffComparator(object):
                 except OSError:
                     continue
                 old_text = old_texts.get(rel)
-                if old_text is None and rel != main_rel:
-                    continue
                 if old_text is None:
-                    old_text = new_text
+                    if rel != main_rel and not complete_tree:
+                        continue
+                    old_text = empty_old_for_missing_file(new_text)
                 if rel != main_rel and old_text == new_text:
                     continue
                 old_path = os.path.join(old_dir, rel)
@@ -764,6 +786,8 @@ class LatexdiffComparator(object):
                               newline='') as handle:
                         handle.write(old_text)
                 except OSError:
+                    errors.append('could not stage baseline for {}'.format(rel))
+                    latexdiff_failed = True
                     continue
                 result = self._run([latexdiff_command, old_path, new_path],
                                    timeout=min(120, max(1, remaining)))
@@ -772,6 +796,7 @@ class LatexdiffComparator(object):
                     diff_text = result[1]
                 else:
                     errors.append('latexdiff failed for {}'.format(rel))
+                    latexdiff_failed = True
                     if rel == main_rel:
                         diff_text = new_text
                     else:
@@ -786,10 +811,21 @@ class LatexdiffComparator(object):
                     marked = inject_preamble(marked)
                 marked_texts[rel] = marked
 
+            if self._stopped:
+                return {'error': 'cancelled', 'status': 4,
+                        'changes': None, 'pdf': None, 'errors': errors}
+            if timed_out:
+                return {'error': 'latexdiff timed out', 'status': 4,
+                        'changes': None, 'pdf': None, 'errors': errors}
             if not changes:
+                if latexdiff_failed:
+                    # 进程失败/超时是请求级失败，不能伪装成"成功但零改动"。
+                    return {'error': 'latexdiff failed', 'status': 4,
+                            'changes': None, 'pdf': None, 'errors': errors}
                 return {'rev': reference, 'label': '',
                         'pdf': None, 'pages': None, 'tex': None,
-                        'changes': [], 'errors': errors}
+                        'changes': [], 'errors': errors,
+                        'backend': 'latexdiff'}
 
             for rel, text in marked_texts.items():
                 self._write_text(os.path.join(shadow, rel), text)

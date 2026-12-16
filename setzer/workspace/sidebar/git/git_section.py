@@ -89,6 +89,7 @@ class GitSection(object):
         self.view.button_commit.connect('clicked', self.on_commit_clicked)
         self.view.button_ai_commit.connect('clicked', self.on_generate_message_clicked)
         self.view.button_message_cancel.connect('clicked', self.on_cancel_message_clicked)
+        self.view.button_error_copy.connect('clicked', self.on_error_copy_clicked)
         self.view.button_init.connect('clicked', self.on_init_clicked)
         self.view.message_text.get_buffer().connect('changed', self.on_message_changed)
 
@@ -1268,30 +1269,65 @@ class GitSection(object):
         from setzer.document.diff_view import compare_backend
         return compare_backend.PhiTexCompareBackend(session)
 
+    def _preview_target_document(self):
+        '''PDF diff 对准预览/编译目标文档（多文件工程里是 root 而非当前子文件）。'''
+        workspace = getattr(self, 'workspace', None)
+        getter = getattr(workspace, 'get_preview_target_document', None)
+        if callable(getter):
+            try:
+                target = getter()
+            except Exception:
+                target = None
+            if target is not None:
+                return target
+        return self.document
+
+    @staticmethod
+    def _discard_unused_pdf_backend(backend, diff_review=None):
+        if backend is None or getattr(backend, 'realtime', False):
+            return
+        discard = getattr(diff_review, 'discard_external_backend', None)
+        if callable(discard):
+            try:
+                discard(backend)
+                return
+            except Exception:
+                pass
+        try:
+            backend.stop()
+        except Exception:
+            pass
+        try:
+            backend.cleanup()
+        except Exception:
+            pass
+
     def _open_pdf_diff(self, entry):
         '''尝试展示「工作区 vs HEAD」的编译级 PDF diff。
 
         返回 True 表示已接管（发起查询；结果失败时本方法自行兜底文本
         diff）；False 表示条件不满足，调用方走文本 diff。_pdf_diff_running
         只在主线程读写（发起/回调都经 GLib.idle_add），无需加锁。'''
-        document = self.document
+        if self._pdf_diff_running:
+            # 已有在途的 PDF diff 查询：不重复发起，也不兜底（等结果）。
+            return True
+        document = self._preview_target_document()
         if document is None:
             return False
         session = self._pdf_diff_backend(document)
         if session is None:
             return False
-        if self._pdf_diff_running:
-            # 已有在途的 PDF diff 查询：不重复发起，也不兜底（等结果）。
-            return True
         # 未保存的缓冲区不在磁盘态里，diff 会漏；保存失败时退回只读的
         # 文本 diff（它读当前磁盘版本），不假装 PDF 已包含最新编辑。
         if self._save_open_documents() is None:
+            self._discard_unused_pdf_backend(session)
             return False
         diff_review = getattr(document.build_system, 'diff_review', None)
         begin = getattr(diff_review, 'begin_external_compare', None) if diff_review else None
         if callable(begin) and not begin():
             # 占位失败说明已有在途 compare：JOB-diff session 不能并发，
             # 走文本 diff 兜底。此时还没 disarm，Diff 视图保持原状。
+            self._discard_unused_pdf_backend(session, diff_review)
             return False
         # 解除 Diff 武装：防止后续自动构建触发的 compare 覆盖本次 git diff
         # 结果（两者共用 preview 的 diff 槽位）。disarm 不打断 JOB-diff——
@@ -1299,14 +1335,23 @@ class GitSection(object):
         # 保证在途的 git compare 不会被关视图 / 关文档的 stop_compare 掐掉。
         if diff_review is not None:
             diff_review.disarm()
+            adopt = getattr(diff_review, 'adopt_external_backend', None)
+            if callable(adopt):
+                adopt(session)
         self._pdf_diff_running = True
         token = self._pdf_diff_token
-        threading.Thread(target=self._pdf_diff_query,
-                         args=(session, document, entry, token),
-                         daemon=True).start()
+        try:
+            threading.Thread(target=self._pdf_diff_query,
+                             args=(session, document, entry, token, session),
+                             daemon=True).start()
+        except Exception:
+            self._pdf_diff_running = False
+            self._discard_unused_pdf_backend(session, diff_review)
+            self._release_external_compare(diff_review)
+            return False
         return True
 
-    def _pdf_diff_query(self, session, document, entry, token=None):
+    def _pdf_diff_query(self, session, document, entry, token=None, backend=None):
         '''后台线程：`session compare HEAD --json`（子进程，秒级到分钟级）。'''
         payload = None
         try:
@@ -1324,10 +1369,11 @@ class GitSection(object):
                                           timeout=PDF_DIFF_TIMEOUT_S)
         except Exception:
             payload = None
-        GLib.idle_add(self._on_pdf_diff_done, document, entry, payload, token)
+        GLib.idle_add(self._on_pdf_diff_done, document, entry, payload, token,
+                      backend if backend is not None else session)
         return False
 
-    def _on_pdf_diff_done(self, document, entry, payload, token=None):
+    def _on_pdf_diff_done(self, document, entry, payload, token=None, backend=None):
         # 即使已切到别的仓库/文档，也要释放旧文档自己的 compare 占位。
         build_system = getattr(document, 'build_system', None)
         diff_review = getattr(build_system, 'diff_review', None) if build_system else None
@@ -1335,13 +1381,16 @@ class GitSection(object):
             end = getattr(diff_review, 'end_external_compare', None)
             if callable(end):
                 end()
+        current_target = self._preview_target_document()
         if ((token is not None and token != self._pdf_diff_token)
-                or document is not self.document
+                or (current_target is not None and current_target is not document)
                 or not self.settings.get_value('preferences', 'git_integration')):
+            self._discard_unused_pdf_backend(backend, diff_review)
             return False
         self._pdf_diff_running = False
-        failed = (payload is None or payload.get('pdf') is None)
-        changes = (payload.get('changes') or []) if payload is not None else []
+        failed = (payload is None or not isinstance(payload, dict)
+                  or payload.get('pdf') is None)
+        changes = (payload.get('changes') or []) if isinstance(payload, dict) else []
         preview = getattr(document, 'preview', None)
         if (failed
                 or not changes
@@ -1349,6 +1398,7 @@ class GitSection(object):
                 or getattr(document, 'build_system', None) is None):
             # PDF diff 没排出来 / 排出来无可见差异：报一条说明并兜底文本 diff
             # （文本 diff 一定能呈现该文件的改动，哪怕是纯注释级的）。
+            self._discard_unused_pdf_backend(backend, diff_review)
             self.show_error(_('Could not render a PDF diff — showing the text diff instead'))
             self._show_text_diff(entry)
             return
@@ -1379,9 +1429,20 @@ class GitSection(object):
             'backend': payload.get('backend') or 'phitex',
         }
         preview.set_diff_result(result)
+        cleanup = getattr(diff_review, 'cleanup_replaced_backends', None)
+        if callable(cleanup):
+            cleanup()
         presenter = getattr(preview, 'presenter', None)
         if presenter is not None:
             presenter.show_diff_view()
+
+    @staticmethod
+    def _release_external_compare(diff_review):
+        if diff_review is None:
+            return
+        end = getattr(diff_review, 'end_external_compare', None)
+        if callable(end):
+            end()
 
     def on_open_file_clicked(self, button, entry):
         '''行内「查看文件」：一律在 NeoSetzer 编辑器里打开（已打开则激活）。
@@ -1734,3 +1795,14 @@ class GitSection(object):
 
     def show_error(self, text):
         self.view.show_error(display_git_text(text) if text else None)
+
+    def on_error_copy_clicked(self, button):
+        '''复制完整错误输出：面板里只显示前 4 行，粘到终端/issue 需要全文。'''
+        text = self.view.get_error_text()
+        if not text:
+            return
+        display = Gdk.Display.get_default()
+        if display is None:
+            return
+        display.get_clipboard().set(text)
+        self._toast(_('Error message copied to clipboard'))

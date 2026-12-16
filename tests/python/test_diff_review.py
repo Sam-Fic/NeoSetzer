@@ -402,6 +402,21 @@ class QueryAndShowTest(unittest.TestCase):
         self.assertIsNone(result)
         # 失败不标记 _last_compared_text：下一轮构建还会再试。
         self.assertIsNone(diff._last_compared_text)
+        self.assertTrue(diff.last_compare_failed)
+
+    def test_request_failure_delivered_as_failed_result(self):
+        '''请求级失败要变成可见的 failed 结果，不能伪装成零改动。'''
+        stdout = json.dumps({'error': 'latexdiff failed', 'status': 4})
+        diff = make_diff(text='ai_edit')
+        diff.arm_baseline('/tmp/base.tex', 'baseline text')
+        with mock.patch.object(diff_review_module, 'GLib') as glib:
+            diff._query_and_show(
+                FakeSession(returncode=4, stdout=stdout),
+                hash('ai_edit'), '/tmp/e2e-diff/main.pdf')
+        diff._show(glib.idle_add.call_args.args[1])
+        result = diff.document.preview.results[-1]
+        self.assertTrue(result['failed'])
+        self.assertEqual(result['changes'], [])
 
     def test_garbage_stdout_delivers_none(self):
         diff = make_diff(text='ai_edit')
@@ -418,6 +433,7 @@ class QueryAndShowTest(unittest.TestCase):
         glib = self._run_query(diff, FakeSession(returncode=0, stdout=json.dumps(payload)))
         self.assertIsNone(glib.idle_add.call_args.args[1])
         self.assertEqual(diff._last_compared_text, hash('ai_edit'))
+        self.assertFalse(diff.last_compare_failed)
 
     def test_shutdown_suppresses_delivery(self):
         payload = {'pdf': '/tmp/x.pdf', 'pages': 1, 'changes': [], 'errors': []}

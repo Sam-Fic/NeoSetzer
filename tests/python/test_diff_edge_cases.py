@@ -300,6 +300,33 @@ class BaselineChannelChoiceTest(unittest.TestCase):
         git_snap.assert_called_once()
         file_snap.assert_not_called()
 
+    def test_unsaved_subfile_override_is_captured_in_git_snapshot(self):
+        '''主文件干净但子文件 buffer 未保存：git 快照要带上子文件内存态。'''
+        workspace = self._workspace(modified=False)
+        subdocument = mock.Mock()
+        subdocument.get_filename.return_value = '/tmp/proj/chapters/sub.tex'
+        subdocument.source_buffer.get_modified.return_value = True
+        subdocument.get_all_text.return_value = 'sub buffer'
+        workspace.open_documents = [self.document, subdocument]
+        ok, _reason, git_snap, file_snap = self._snapshot(workspace, 'ai')
+        self.assertTrue(ok)
+        file_snap.assert_not_called()
+        git_snap.assert_called_once()
+        overrides = git_snap.call_args.kwargs.get('overrides')
+        self.assertEqual(overrides,
+                         {'/tmp/proj/chapters/sub.tex': 'sub buffer'})
+
+    def test_save_project_documents_saves_dirty_subfile(self):
+        workspace = self._workspace(modified=False)
+        subdocument = mock.Mock()
+        subdocument.get_filename.return_value = '/tmp/proj/chapters/sub.tex'
+        subdocument.source_buffer.get_modified.return_value = True
+        subdocument.save_to_disk.return_value = True
+        workspace.open_documents = [self.document, subdocument]
+        self.assertTrue(workspace.save_project_documents(self.document))
+        subdocument.save_to_disk.assert_called_once_with(show_toast=False)
+        self.document.save_to_disk.assert_not_called()
+
     def test_explicit_head_reads_commit_not_worktree(self):
         '''Compare with HEAD 必须武装 HEAD 提交里的正文，而不是当前工作区
         快照——后者等于拿当前内容和自己比，diff 恒空。'''
