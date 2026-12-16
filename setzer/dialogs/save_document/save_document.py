@@ -175,6 +175,32 @@ class SaveDocumentDialog(object):
         window = DiffWindow(filename, disk_text, buffer_text, self.main_window)
         window.present()
 
+    def _target_is_open_elsewhere(self, document, filename):
+        if filename is None:
+            return False
+        finder = getattr(
+            getattr(self, 'workspace', None),
+            'get_document_by_filename', None)
+        if not callable(finder):
+            return False
+        other = finder(filename)
+        return other is not None and other is not document
+
+    def _reject_duplicate_target(self, context, filename):
+        if not self._target_is_open_elsewhere(context['document'], filename):
+            return False
+        self._notify_duplicate_target(filename)
+        self._finish_save_context(context, False, cancelled=True)
+        return True
+
+    def _notify_duplicate_target(self, filename):
+        from setzer.helpers import toast as toast_helpers
+        toast_helpers.show(
+            _('{name} is already open in another tab. Choose a different '
+              'name or close that tab first.').format(
+                  name=os.path.basename(filename)),
+            timeout=5, key='save_target_already_open')
+
     def run(self, document, callback=None, arguments=None):
         # GTK 文件选择器是异步的，而本对话框是全局单例。每次调用都把完整
         # 上下文绑定到 response 回调，不能在响应时读取 self.document /
@@ -234,6 +260,8 @@ class SaveDocumentDialog(object):
 
         filename = ensure_save_extension(
             file.get_path(), document.get_document_type())
+        if self._reject_duplicate_target(context, filename):
+            return
         has_decode_errors = getattr(
             document, 'has_unconfirmed_decode_errors', None)
         if callable(has_decode_errors) and has_decode_errors():
@@ -262,6 +290,8 @@ class SaveDocumentDialog(object):
     def _save_selected_filename(self, context, filename,
                                 allow_decode_loss=False):
         '''解码损失已确认后，对另存为选定的路径落盘。'''
+        if self._reject_duplicate_target(context, filename):
+            return
         document = context['document']
         has_decode_errors = getattr(
             document, 'has_unconfirmed_decode_errors', None)
@@ -372,6 +402,10 @@ class SaveDocumentDialog(object):
             self._finish_save_context(context, False, cancelled=True)
             return
 
+        target_filename = context.get('target_filename')
+        if (target_filename is not None
+                and self._reject_duplicate_target(context, target_filename)):
+            return
         document = context['document']
         document.file_encoding = 'utf-8'
         document.has_bom = False
@@ -382,7 +416,6 @@ class SaveDocumentDialog(object):
             'allow_overwrite_external': context.get(
                 'allow_overwrite_external', False),
         }
-        target_filename = context.get('target_filename')
         if target_filename is not None:
             save_kwargs['target_filename'] = target_filename
         if context.get('allow_decode_loss', False):
@@ -424,6 +457,10 @@ class SaveDocumentDialog(object):
             return
         open_documents = getattr(self.workspace, 'open_documents', None)
         if open_documents is not None and document not in open_documents:
+            return
+        if (target_filename is not None
+                and self._target_is_open_elsewhere(document, target_filename)):
+            self._notify_duplicate_target(target_filename)
             return
         save_kwargs = {'show_toast': False}
         if target_filename is not None:
