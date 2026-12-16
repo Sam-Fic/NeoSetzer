@@ -283,6 +283,7 @@
 ./setzer/helpers/drawing.py
 ./setzer/helpers/ellipsize.py
 ./setzer/helpers/file_io.py
+./setzer/helpers/file_load_failure.py
 ./setzer/helpers/folder_project.py
 ./setzer/helpers/gtk_containers.py
 ./setzer/helpers/help_search.py

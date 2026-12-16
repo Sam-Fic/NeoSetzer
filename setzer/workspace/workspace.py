@@ -18,7 +18,7 @@
 
 import gi
 gi.require_version('Adw', '1')
-from gi.repository import GLib, Adw
+from gi.repository import GLib, Gdk, Adw
 import os
 import os.path
 import sys
@@ -28,6 +28,10 @@ import uuid
 import weakref
 
 from setzer.document.document import Document
+from setzer.helpers.file_load_failure import (
+    LOAD_FAILURE_MISSING, LOAD_FAILURE_NO_FILENAME, LOAD_FAILURE_UNREADABLE,
+    describe_file_load_failure,
+)
 from setzer.document.magic_comments import (
     MAX_MAGIC_COMMENT_LINES,
     parse_magic_comments,
@@ -42,6 +46,7 @@ import setzer.typst.lsp.client as typst_lsp_client
 import setzer.typst.lsp.ui as typst_lsp_ui
 import setzer.typst.preview.web_preview as typst_web_preview
 from setzer.helpers import gtk_containers
+from setzer.helpers import toast
 from setzer.helpers import path as path_helpers
 from setzer.helpers.observable import Observable
 from setzer.helpers.persistence import (
@@ -270,11 +275,13 @@ class Workspace(Observable):
     def _do_open_document_by_filename(self, filename):
         '''timeout 回调：spinner 已渲染后执行实际的文档打开。'''
         # 本入口只服务用户显式打开的动作（最近文档/欢迎页/重开已关闭文档），
-        # 目标已在标签页里时提示「已打开」。
-        self.open_document_by_filename(filename, notify_if_already_open=True)
+        # 目标已在标签页里时提示「已打开」，读盘失败时说明原因。
+        self.open_document_by_filename(
+            filename, notify_if_already_open=True, notify_on_failure=True)
         return False
 
-    def open_document_by_filename(self, filename, notify_if_already_open=False):
+    def open_document_by_filename(self, filename, notify_if_already_open=False,
+                                  notify_on_failure=False):
         '''打开（或切换激活）文档。
 
         notify_if_already_open 只给用户显式发起的打开用（文件选择器、最近文档、
@@ -282,6 +289,11 @@ class Workspace(Observable):
         编程式跳转（synctex 反向同步、侧栏 include、结构树、build log、
         AI 批注映射）必须保持静默——切换标签页本身就是反馈，而双向跳转
         每次都会命中已打开的文档，toast 会不停打断操作。
+
+        notify_on_failure 同样只给用户显式打开用：读盘失败（已不存在 /
+        存在但不可读）时弹 toast 并给重试或复制路径入口，否则只有日志，
+        界面看起来什么都没发生。批量入口需要逐文件结果时不要打开它，
+        改用 open_files_from_user 统一汇总。
         '''
         if filename == None: return None
 
@@ -295,10 +307,88 @@ class Workspace(Observable):
                         _('{name} is already open').format(name=os.path.basename(filename)))
             return document_candidate
         else:
-            document = self.create_document_from_filename(filename)
-            if document != None:
+            document, failure = self.open_document_for_user(filename)
+            if document is not None:
                 self.set_active_document(document)
+            elif notify_on_failure and failure is not None:
+                self._notify_open_failure(filename, failure)
             return document
+
+    def open_document_for_user(self, filename):
+        '''用户显式打开单个文件，返回 (document, failure)。
+
+        failure 为 None 表示成功（或文件已在标签页里，此时 document 非 None）。
+        失败时 document 为 None、failure 是 populate_from_filename 写出的
+        {'reason', 'error'}；不弹提示，由调用方汇总后统一反馈。
+        '''
+        if filename == None:
+            return None, {'reason': LOAD_FAILURE_NO_FILENAME, 'error': None}
+        document_candidate = self.get_document_by_filename(filename)
+        if document_candidate is not None:
+            self.set_active_document(document_candidate)
+            return document_candidate, None
+        failure = {}
+        document = self.create_document_from_filename(filename, failure=failure)
+        if document is None:
+            return None, failure or {'reason': LOAD_FAILURE_MISSING,
+                                     'error': None}
+        self.set_active_document(document)
+        return document, None
+
+    def _notify_open_failure(self, filename, failure):
+        '''用户显式打开失败：一条说明原因的 toast。
+
+        「已不存在」给「复制路径」，让用户能拿去定位文件；「读不了」给
+        「重试」，权限修好后不用再走一遍文件选择器。用文件名为 key 节流，
+        同一路径的反复尝试不会叠成一串。
+        '''
+        main_window = ServiceLocator.get_main_window()
+        if main_window is None or not hasattr(main_window, 'toast_overlay'):
+            return
+        reason = failure.get('reason') if failure else None
+        message = describe_file_load_failure(
+            filename, reason, failure.get('error') if failure else None)
+        overlay = main_window.toast_overlay
+
+        def on_copy_path():
+            display = Gdk.Display.get_default()
+            if display is not None:
+                display.get_clipboard().set(filename)
+
+        def on_retry():
+            # toast 回调发生在主循环里，spinner 路径能正常再走一帧。
+            self.open_document_by_filename_with_spinner(filename)
+
+        def show():
+            if reason == LOAD_FAILURE_UNREADABLE:
+                toast.show(message, timeout=0, key=filename, overlay=overlay,
+                           button_label=_('Retry'), on_button_clicked=on_retry)
+            else:
+                toast.show(message, timeout=8, key=filename, overlay=overlay,
+                           button_label=_('Copy Path'),
+                           on_button_clicked=on_copy_path)
+
+        # loading spinner 的隐藏走 idle，直接加 toast 会被同一轮清理顶掉。
+        GLib.idle_add(show)
+
+    def open_files_from_user(self, filenames):
+        '''文件选择器批量打开的公共入口，返回失败项 [(filename, failure)]。
+
+        逐个文件独立处理：单个文件失败不中断其余打开（会话恢复、工程根
+        推断等副作用保持原样）。打开完成后选中最先成功打开的文档。
+        失败清单交给调用方汇总成一条提示——逐个弹 toast 在多选时太吵。
+        '''
+        failed = []
+        first_opened = None
+        for filename in filenames:
+            document, failure = self.open_document_for_user(filename)
+            if document is None:
+                failed.append((filename, failure))
+            elif first_opened is None:
+                first_opened = document
+        if first_opened is not None:
+            self.set_active_document(first_opened)
+        return failed
 
     def switch_document_mru(self, direction=1):
         '''Ctrl+Tab / Ctrl+Shift+Tab：在最近使用栈中循环。
@@ -684,7 +774,12 @@ class Workspace(Observable):
             document.update_build_diagnostics()
             self.update_preview_visibility(document)
 
-    def create_document_from_filename(self, filename, lazy=False, with_loading_indicator=True, attach_preview=True):
+    def create_document_from_filename(self, filename, lazy=False, with_loading_indicator=True, attach_preview=True, failure=None):
+        '''构造文档并读入文件内容；读盘失败返回 None。
+
+        failure 可选，读盘失败时填入 {'reason', 'error'}（见 populate_from_filename），
+        供用户显式打开的入口区分失败原因。不传则失败只落日志。
+        '''
         # 文件名可能短于 4 字符（极端但合法），[-4:] 会返回整个字符串，
         # endswith 在此情形下仍能正确比较，且语义更清晰。
         if filename.endswith(('.tex', '.cls', '.sty', '.lco', '.loc')):
@@ -709,7 +804,7 @@ class Workspace(Observable):
         if with_loading_indicator:
             self._loading_start()
         try:
-            response = document.populate_from_filename()
+            response = document.populate_from_filename(failure=failure)
         finally:
             if with_loading_indicator:
                 self._loading_finish()
@@ -717,9 +812,9 @@ class Workspace(Observable):
             self.add_document(document)
             return document
         else:
-            # 文件在读取前已被删除 / 移走：文档不进入工作区，但构造函数已
-            # 挂上 2s 磁盘轮询与各类单例信号。不回收会让对象无法 GC，并
-            # 继续对不存在的路径做 stat。
+            # 文件读取前已被删除 / 移走、或存在但读不了（权限、IO 错误）：
+            # 文档不进入工作区，但构造函数已挂上 2s 磁盘轮询与各类单例信号。
+            # 不回收会让对象无法 GC，并继续对不存在的路径做 stat。
             try:
                 document.controller.shutdown()
             except Exception as e:

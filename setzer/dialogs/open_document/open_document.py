@@ -21,6 +21,10 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, GLib, Adw, Gio
 
+from setzer.helpers.file_load_failure import (
+    LOAD_FAILURE_UNREADABLE, describe_file_load_failure)
+from setzer.widgets.search_highlight import escape_markup
+
 
 class OpenDocumentDialog(object):
 
@@ -90,33 +94,48 @@ class OpenDocumentDialog(object):
     def _do_open_files(self, paths):
         '''timeout 回调：spinner 渲染后批量打开文件。
 
-        逐个文件独立 try/except：单个文件打开失败（损坏、权限等）不应中断
-        其余文件的打开。收集失败列表，操作完成后统一提示。
+        逐个文件独立处理（workspace.open_files_from_user 内部负责），单个
+        文件失败（已不存在、权限、损坏等）不中断其余文件的打开。收集失败
+        列表，操作完成后统一提示。
         '''
-        failed_files = []
-        for path in paths:
-            try:
-                # 用户显式选择文件：命中的已打开文档应提示，避免「点了没反应」。
-                self.workspace.open_document_by_filename(
-                    path, notify_if_already_open=True)
-            except Exception:
-                failed_files.append(path)
-
+        failed_files = self.workspace.open_files_from_user(paths)
         if failed_files:
             self._show_open_errors(failed_files)
         return False
 
     def _show_open_errors(self, failed_files):
-        '''批量打开失败时弹出 toast 提示用户哪些文件未能打开。'''
+        '''批量打开失败时用一条 toast 说明哪些文件未能打开、原因是什么。'''
         from setzer.app.service_locator import ServiceLocator
         main_window = ServiceLocator.get_main_window()
+        if main_window is None or not hasattr(main_window, 'toast_overlay'):
+            return
         if len(failed_files) == 1:
-            msg = _('Could not open: {filename}').format(
-                filename=failed_files[0].split('/')[-1])
+            path, failure = failed_files[0]
+            reason = failure.get('reason') if failure else None
+            # 单个文件给完整路径：批量里可能选中同名文件，只给文件名
+            # 分不清是哪一个。
+            message = describe_file_load_failure(
+                path, reason, failure.get('error') if failure else None,
+                full_path=True)
         else:
-            msg = _('Could not open {count} files').format(count=len(failed_files))
-        toast = Adw.Toast.new(msg)
-        toast.set_timeout(5)
+            missing = sum(
+                1 for path, failure in failed_files
+                if failure is None
+                or failure.get('reason') != LOAD_FAILURE_UNREADABLE)
+            unreadable = len(failed_files) - missing
+            if unreadable and missing:
+                message = _('Could not open {count} files: '
+                            '{missing} no longer exist, {unreadable} unreadable').format(
+                    count=len(failed_files), missing=missing,
+                    unreadable=unreadable)
+            elif unreadable:
+                message = _('Could not open {count} files: permission denied '
+                            'or unreadable').format(count=len(failed_files))
+            else:
+                message = _('Could not open {count} files: they no longer exist').format(
+                    count=len(failed_files))
+        toast = Adw.Toast.new(escape_markup(message))
+        toast.set_timeout(8)
         main_window.toast_overlay.add_toast(toast)
 
 

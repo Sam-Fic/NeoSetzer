@@ -40,7 +40,12 @@ def _load_methods(path, class_name, names, extra_namespace=None):
     if missing:
         raise AssertionError('methods not found in %s: %s'
                              % (class_name, sorted(missing)))
-    namespace = {'os': os, 'sys': sys}
+    namespace = {
+        'os': os, 'sys': sys,
+        'LOAD_FAILURE_NO_FILENAME': 'no_filename',
+        'LOAD_FAILURE_MISSING': 'missing',
+        'LOAD_FAILURE_UNREADABLE': 'unreadable',
+    }
     if extra_namespace:
         namespace.update(extra_namespace)
     exec(compile(ast.fix_missing_locations(
@@ -175,6 +180,54 @@ class PopulateFromFilenameTests(unittest.TestCase):
                          '文件不存在不能把已打开文档的路径清掉')
         self.assertEqual(document.loads, [],
                          '文件不存在时不能整篇重写缓冲区')
+
+    def test_missing_file_reports_reason(self):
+        path = os.path.join(self._dir.name, 'gone.tex')
+        document = _PopulateDocument(path)
+        failure = {}
+
+        self.assertFalse(self._populate(document, failure=failure))
+
+        self.assertEqual(failure.get('reason'), 'missing')
+
+    def test_unreadable_file_reports_reason(self):
+        # 存在但读不了：PermissionError 的构造与读取无关，换成会抛异常的
+        # loader 直接驱动 except 分支（chmod 000 对 root 无效，不可靠）。
+        path = os.path.join(self._dir.name, 'locked.tex')
+        Path(path).write_text('secret\n', encoding='utf-8')
+        document = _PopulateDocument(path)
+        document._load_file_content = Mock(
+            side_effect=PermissionError(13, 'Permission denied'))
+        failure = {}
+
+        self.assertFalse(self._populate(document, failure=failure))
+
+        self.assertEqual(failure.get('reason'), 'unreadable')
+        self.assertIsInstance(failure.get('error'), PermissionError)
+
+    def test_file_removed_during_read_reports_missing(self):
+        '''isfile 过了但读取时已被移走：归为「已不存在」，重试无意义。'''
+        path = os.path.join(self._dir.name, 'raced.tex')
+        Path(path).write_text('hello\n', encoding='utf-8')
+        document = _PopulateDocument(path)
+
+        def remove_then_fail(preserve_view=False):
+            os.remove(path)
+            raise FileNotFoundError(2, 'No such file or directory')
+
+        document._load_file_content = remove_then_fail
+        failure = {}
+
+        self.assertFalse(self._populate(document, failure=failure))
+
+        self.assertEqual(failure.get('reason'), 'missing')
+
+    def test_failure_dict_is_optional(self):
+        '''编程式重载不传 failure：行为与返回值不变。'''
+        path = os.path.join(self._dir.name, 'gone.tex')
+        document = _PopulateDocument(path)
+
+        self.assertFalse(self._populate(document, preserve_view=True))
 
     def test_existing_file_still_loads(self):
         path = os.path.join(self._dir.name, 'present.tex')

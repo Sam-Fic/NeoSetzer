@@ -16,7 +16,6 @@ import os
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKSPACE = 'setzer/workspace/workspace.py'
@@ -99,7 +98,8 @@ class AlreadyOpenToastTest(unittest.TestCase):
         self.workspace = SimpleNamespace(
             get_document_by_filename=lambda filename: document,
             set_active_document=self.activated.append,
-            create_document_from_filename=Mock(return_value=None),
+            open_document_for_user=lambda filename: (None, {
+                'reason': 'missing', 'error': None}),
             _do_show_toast=lambda main_window, message: main_window
             .toast_overlay.add_toast(message))
         self.open_document_by_filename = _open_document_by_filename()
@@ -140,12 +140,17 @@ class NotificationSitesTest(unittest.TestCase):
             self.assertTrue(hits, name)
             self.assertTrue(all(hits), name)
 
-        # 文件选择器是用户显式多选，命中已打开文档要提示。
+        # 文件选择器是用户显式多选，交给 open_files_from_user 统一汇总
+        # 失败原因（逐个传 notify_if_already_open 会让多选失败堆成串 toast）。
         controller = _class_methods(
             'setzer/dialogs/open_document/open_document.py', 'OpenDocumentDialog')
-        hits = _calls_with_flag(controller['_do_open_files'],
-                                'open_document_by_filename', FLAG)
-        self.assertTrue(hits and all(hits), '_do_open_files')
+        calls = [
+            node for node in ast.walk(controller['_do_open_files'])
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == 'open_files_from_user'
+        ]
+        self.assertEqual(len(calls), 1, '_do_open_files')
 
     def test_programmatic_jumps_stay_silent(self):
         cases = [

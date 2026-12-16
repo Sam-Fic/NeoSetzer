@@ -27,6 +27,9 @@ import contextlib
 import codecs
 
 from setzer.helpers.file_io import detect_encoding
+from setzer.helpers.file_load_failure import (
+    LOAD_FAILURE_MISSING, LOAD_FAILURE_NO_FILENAME, LOAD_FAILURE_UNREADABLE,
+)
 from setzer.helpers.line_ending import normalize_line_ending
 from setzer.document.update_matching_blocks.begin_end_match import is_in_line_comment
 
@@ -71,7 +74,6 @@ from setzer.app.font_manager import FontManager
 # 0.20 与 begin_end_match 保持同一浓度，「比行高亮浓厚一点点」。若想再
 # 淡/再浓,改这个常量即可。详见 begin_end_highlight._BEGIN_END_HIGHLIGHT_ALPHA。
 _HIGHLIGHT_SECTION_MAX_ALPHA = 0.20
-
 
 class Document(Observable):
 
@@ -698,23 +700,40 @@ class Document(Observable):
     def set_last_activated(self, date):
         self.last_activated = date
 
-    def populate_from_filename(self, preserve_view=False):
-        if self.filename == None: return False
+    def populate_from_filename(self, preserve_view=False, failure=None):
+        '''从 filename 读入内容，返回是否成功。
+
+        failure 是可选的 dict：失败原因以 (reason, error) 写进
+        failure['reason'] / failure['error']，供用户显式打开的入口区分
+        「文件已不存在」和「存在但无法读取」；reason 取 helpers.file_load_failure
+        的 LOAD_FAILURE_* 常量。不传则完全静默，
+        编程式路径（外部改动重载、搜索替换同步）保持现有行为。
+        '''
+        def _fail(reason, error=None):
+            if failure is not None:
+                failure['reason'] = reason
+                failure['error'] = error
+            return False
+
+        if self.filename == None: return _fail(LOAD_FAILURE_NO_FILENAME)
         try:
             if not os.path.isfile(self.filename):
                 # 只报告「这次读盘没成功」，不动 filename / 缓冲区。调用方（外部
                 # 改动重载、搜索替换后的同步）才是决定后续动作的人：清掉路径会
                 # 让已打开文档静默变成未命名文档，后续保存、构建与关闭确认都
                 # 失去原路径依据。打开失败的新文档本来就不会加入工作区。
-                return False
+                return _fail(LOAD_FAILURE_MISSING)
 
             self._load_file_content(preserve_view=preserve_view)
         except OSError as error:
             # 存在但不可读、读取时被移走、磁盘 IO 错误等都走同一个失败出口，
-            # 不要让打开文档的回调被异常打断。
+            # 不要让打开文档的回调被异常打断。读取过程中被移走同样归为
+            # 「已不存在」：重试没有意义，用户需要的是定位文件。
             print('NeoSetzer: could not read {}: {}'.format(
                 self.filename, error), file=sys.stderr)
-            return False
+            if isinstance(error, FileNotFoundError) or not os.path.lexists(self.filename):
+                return _fail(LOAD_FAILURE_MISSING, error)
+            return _fail(LOAD_FAILURE_UNREADABLE, error)
         return True
 
     @staticmethod

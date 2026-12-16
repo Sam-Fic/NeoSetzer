@@ -163,6 +163,7 @@ foreach t : [
   ['test_multicursor', 'test_multicursor.py'],
   ['test_narrow_back_buttons', 'test_narrow_back_buttons.py'],
   ['test_open_already_open_toast', 'test_open_already_open_toast.py'],
+  ['test_open_failure_feedback', 'test_open_failure_feedback.py'],
   ['test_open_terminal', 'test_open_terminal.py'],
   ['test_parser_bibtex', 'test_parser_bibtex.py'],
   ['test_paste_block_indent', 'test_paste_block_indent.py'],

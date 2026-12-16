@@ -908,9 +908,23 @@ Start writing here.
         if not filename:
             return
         if not os.path.isfile(filename):
+            # 条目被移除时说明原因：列表里那一行消失而不给解释，看起来像
+            # 误删了记录。读不了的（存在但不可读）先不摘除，留给下一次
+            # 尝试——修好权限后还能从列表里打开。
             self.workspace.remove_recently_opened_document(filename, notify=True)
+            self._notify_recent_document_gone(filename)
             return
         self.workspace.open_document_by_filename_with_spinner(filename)
+
+    def _notify_recent_document_gone(self, filename):
+        if self.main_window is None or not hasattr(self.main_window, 'toast_overlay'):
+            return
+        # 路径含用户目录，toast 标题按 markup 解析，需转义。
+        message = _('File no longer exists: {filename}').format(
+            filename=os.path.basename(filename))
+        toast = Adw.Toast.new(escape_markup(message))
+        toast.set_timeout(8)
+        self.main_window.toast_overlay.add_toast(toast)
 
     def pin_recent_document(self, action=None, parameter=None):
         if parameter is None:
