@@ -455,7 +455,8 @@ class GoToPageDialogTest(unittest.TestCase):
         self.dialog = _GO_TO_PAGE_DIALOG(object())
         self.dialog.run(12, self.jumps.append)
         self.view = _FakeAlertDialog.instances[-1]
-        self.entry = self.view.extra_child
+        self.entry = self.view.extra_child.children[0]
+        self.error_label = self.view.extra_child.children[1]
 
     def test_enter_jumps_to_page(self):
         self.entry.set_text('3')
@@ -477,6 +478,40 @@ class GoToPageDialogTest(unittest.TestCase):
         self.view.emit('response', 'go')
 
         self.assertEqual(self.jumps, [])
+        self.assertFalse(self.view.get_response_enabled('go'))
+        self.assertTrue(self.error_label.visible)
+        self.assertEqual(
+            self.error_label.text,
+            'Enter a page number between 1 and 12')
+
+    def test_go_is_disabled_until_a_valid_page_is_typed(self):
+        # 空输入：Go 按钮不可用，但不报错（用户还没输完）。
+        self.assertFalse(self.view.get_response_enabled('go'))
+        self.assertFalse(self.error_label.visible)
+
+        self.entry.set_text('13')
+        self.assertFalse(self.view.get_response_enabled('go'))
+        self.assertTrue(self.error_label.visible)
+
+        self.entry.set_text('3')
+        self.assertTrue(self.view.get_response_enabled('go'))
+        self.assertFalse(self.error_label.visible)
+
+    def test_empty_input_does_not_jump(self):
+        self.entry.set_text('')
+        self.view.emit('response', 'go')
+
+        self.assertEqual(self.jumps, [])
+        self.assertFalse(self.view.get_response_enabled('go'))
+        self.assertFalse(self.error_label.visible)
+
+    def test_non_numeric_input_does_not_jump(self):
+        self.entry.set_text('abc')
+        self.view.emit('response', 'go')
+
+        self.assertEqual(self.jumps, [])
+        self.assertFalse(self.view.get_response_enabled('go'))
+        self.assertTrue(self.error_label.visible)
 
 
 if __name__ == '__main__':

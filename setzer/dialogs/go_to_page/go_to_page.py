@@ -48,10 +48,59 @@ class GoToPageDialog(object):
         entry = Gtk.Entry()
         entry.set_input_purpose(Gtk.InputPurpose.DIGITS)
         entry.set_placeholder_text(_('Page number'))
+        entry.set_hexpand(True)
         entry.connect('insert-text', self._on_insert_text)
+        entry.connect('changed', self._on_changed)
         entry.connect('activate', self._on_activate)
+        self.error_label = Gtk.Label()
+        self.error_label.set_xalign(0)
+        self.error_label.set_wrap(True)
+        self.error_label.add_css_class('error')
+        self.error_label.set_visible(False)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)  # sm 档
+        box.set_hexpand(True)
+        box.append(entry)
+        box.append(self.error_label)
         self.entry = entry
-        self.view.set_extra_child(entry)
+        self.view.set_extra_child(box)
+        self._update_validation()
+
+    def _parse_page(self):
+        text = self.entry.get_text().strip()
+        if not text:
+            return None
+        try:
+            page = int(text)
+        except ValueError:
+            return None
+        if page < 1 or page > self.page_count:
+            return None
+        return page
+
+    def _update_validation(self):
+        '''Keep the Go response unavailable until the number is in range.
+
+        An empty box or a number outside 1..N used to close the dialog without
+        jumping.  Disabling the response keeps the dialog open and the inline
+        label explains what is accepted.
+        '''
+        text = self.entry.get_text().strip()
+        message = ''
+        if text:
+            if self._parse_page() is None:
+                message = _('Enter a page number between 1 and {pages}').format(
+                    pages=self.page_count)
+        self.error_label.set_text(message)
+        self.error_label.set_visible(bool(message))
+        self.entry.remove_css_class('error')
+        if message:
+            self.entry.add_css_class('error')
+        enabled = self._parse_page() is not None
+        if self.view.get_response_enabled('go') != enabled:
+            self.view.set_response_enabled('go', enabled)
+
+    def _on_changed(self, entry):
+        self._update_validation()
 
     def _on_activate(self, entry):
         # 与 GoToLineDialog 同：激活默认控件（Go 按钮）才会既响应又关窗，
@@ -72,13 +121,8 @@ class GoToPageDialog(object):
         response_id = dialog.choose_finish(result)
         if response_id != 'go':
             return
-        text = self.entry.get_text().strip()
-        if not text:
-            return
-        try:
-            page = int(text)
-        except ValueError:
-            return
-        if page < 1 or page > self.page_count:
+        page = self._parse_page()
+        if page is None:
+            self._update_validation()
             return
         self.callback(page)
