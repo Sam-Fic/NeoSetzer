@@ -17,6 +17,7 @@
 
 import ast
 import builtins
+import os
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -720,6 +721,64 @@ class RealToggleGroupTest(unittest.TestCase):
         self.assertFalse(group.get_toggle_by_name('diff').get_enabled())
         view.set_diff_toggle_visible(True)
         self.assertTrue(group.get_toggle_by_name('diff').get_enabled())
+
+
+class PreviewDiffSaveScopeTest(unittest.TestCase):
+    '''取基线 / 手动刷新前要把整个工程的未保存缓冲区落盘。'''
+
+    def test_compare_failure_empty_state_is_not_no_changes(self):
+        preview = FakePreview()
+        presenter = FakePresenter(preview)
+        document = presenter._target_document()
+        review = mock.Mock(has_baseline=True, baseline_source=None)
+        review.matches_current_text.return_value = True
+        review.last_compare_failed = True
+        review.typeset_diff_support.return_value = (True, None)
+        document.build_system.diff_review = review
+        presenter._show_diff_empty(preview)
+        state = preview.empty_states[-1]
+        self.assertFalse(state['matches_baseline'])
+        self.assertIn('Failed to typeset the diff', state['reason'])
+
+    def test_take_baseline_saves_project_documents(self):
+        preview = FakePreview()
+        presenter = FakePresenter(preview)
+        presenter.mode = 'diff'
+        document = presenter.workspace.get_preview_target_document()
+        presenter.workspace.save_project_documents = mock.Mock()
+        presenter.workspace.snapshot_diff_baseline = mock.Mock(
+            return_value=(True, None))
+        presenter._request_diff_refresh = mock.Mock()
+        presenter._target_document = lambda: document
+        presenter._target_preview = lambda: preview
+        presenter._take_diff_baseline('manual')
+        presenter.workspace.save_project_documents.assert_called_once_with(
+            document)
+        presenter.workspace.snapshot_diff_baseline.assert_called_once_with(
+            document, source='manual')
+
+    def test_manual_refresh_saves_project_documents_for_latexdiff(self):
+        import tempfile
+        handle, pdf_path = tempfile.mkstemp(suffix='.pdf')
+        os.close(handle)
+        self.addCleanup(os.remove, pdf_path)
+        preview = FakePreview()
+        preview.pdf_filename = pdf_path
+        presenter = FakePresenter(preview)
+        presenter.mode = 'pdf'
+        document = presenter.workspace.get_preview_target_document()
+        review = mock.Mock()
+        review.is_realtime_diff = lambda: False
+        review.request_manual_compare.return_value = 'started'
+        presenter.workspace.save_project_documents = mock.Mock()
+        presenter._target_document = lambda: document
+        presenter._target_diff_review = lambda: review
+        presenter._target_preview = lambda: preview
+        presenter._request_diff_refresh.__globals__['os'] = os
+        presenter._request_diff_refresh(notify=False)
+        presenter.workspace.save_project_documents.assert_called_once_with(
+            document)
+        review.request_manual_compare.assert_called_once_with(pdf_path)
 
 
 if __name__ == '__main__':

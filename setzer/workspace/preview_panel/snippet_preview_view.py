@@ -20,6 +20,8 @@ gi.require_version('Gtk', '4.0')
 from gi.repository import Adw, Gtk
 from setzer.app.ui_zoom import UIZoomManager
 
+from setzer.document.snippet_preview.tikz_preview import _disabled_message
+
 # 缩放档位上下限与步长。与 PDF 预览的离散档位不同：片段是单张图，
 # 倍数缩放的连续手感更合适。
 _ZOOM_MIN = 0.25
@@ -114,7 +116,16 @@ class SnippetPreviewView(Gtk.Box):
         self.empty_page.set_title(_('TikZ Snippet Preview'))
         self.empty_page.set_description(
             _('Put the cursor inside a tikzpicture to preview it here'))
-        self.empty_page.set_can_target(False)
+        # 功能被关掉时提示里有「去偏好设置开启」，就该在原地给出入口，
+        # 而不是让用户自己在设置里翻。按钮只属于这一种空状态；
+        # 「光标不在图里」不是错误，不给动作。
+        # 这一层不能整体 set_can_target(False)：按钮要接收点击。页面只在
+        # 空状态显示，此时底下也没有可滚内容。
+        self.open_preferences_button = Gtk.Button(label=_('Open Preferences'))
+        self.open_preferences_button.set_halign(Gtk.Align.CENTER)
+        self.open_preferences_button.add_css_class('pill')
+        self.open_preferences_button.set_visible(False)
+        self.empty_page.set_child(self.open_preferences_button)
         self.empty_page.set_visible(False)
         self.overlay.add_overlay(self.empty_page)
 
@@ -154,8 +165,12 @@ class SnippetPreviewView(Gtk.Box):
         elif state.kind == 'failed':
             self._set_status('failed', state.message, True)
         else:
-            self._set_status('no_picture', state.message or _(
-                'Put the cursor inside a tikzpicture to preview it here'), False)
+            message = state.message or _(
+                'Put the cursor inside a tikzpicture to preview it here')
+            # 控制器只有「开关关闭」这一条路径会给出专属文案，用它区分
+            # 「没图可看」与「功能没开」：后者在原地给出去打开的入口。
+            self._set_status('no_picture', message, False,
+                             offer_preferences=state.message == _disabled_message())
 
     def show_texture(self, texture):
         self._texture = texture
@@ -172,7 +187,7 @@ class SnippetPreviewView(Gtk.Box):
             self._zoom = self._fit_zoom()
         self._apply_zoom()
 
-    def _set_status(self, icon, message, retry):
+    def _set_status(self, icon, message, retry, offer_preferences=False):
         # 连上一帧都没有的 no_picture 才是「空状态」，交给 StatusPage；
         # 其余（loading / failed / 有图时）沿用轻量叠层，避免遮挡内容。
         show_empty = icon == 'no_picture' and self._texture is None
@@ -180,6 +195,7 @@ class SnippetPreviewView(Gtk.Box):
             self.empty_page.set_description(message or _(
                 'Put the cursor inside a tikzpicture to preview it here'))
         self.empty_page.set_visible(show_empty)
+        self.open_preferences_button.set_visible(show_empty and offer_preferences)
         # Adw.Spinner 永远在转，可见性即播放开关（未映射时 frame clock 静止）。
         self.spinner.set_visible(icon == 'loading')
         self.status_label.set_text(message)

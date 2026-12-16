@@ -187,6 +187,7 @@ class PreviewPanelView(Gtk.Box):
             if isinstance(child, Gtk.Button):
                 child.set_visible(False)
         self.page_spin.add_css_class('preview-page-entry')
+        a11y.label_widget(self.page_spin, _('Page number'))
         self.toolbar.append(self.page_spin)
 
         self.paging_of_label = Gtk.Label()

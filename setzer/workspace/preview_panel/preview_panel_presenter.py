@@ -20,7 +20,7 @@ import os
 
 from setzer.ai_fix.availability import is_ai_agent_enabled
 from setzer.app.service_locator import ServiceLocator
-from setzer.helpers import toast
+from setzer.helpers import a11y, toast
 from setzer.keyboard_shortcuts import shortcut_tooltips
 from gi.repository import GLib, Gtk
 
@@ -115,6 +115,8 @@ class PreviewPanelPresenter(object):
             self.on_diff_compare_head,
             self.on_diff_refresh)
         self.view.snippet_view.retry_button.connect('clicked', self._on_snippet_retry_clicked)
+        self.view.snippet_view.open_preferences_button.connect(
+            'clicked', self._on_snippet_open_preferences_clicked)
 
         # 帮助面板工具栏的分段控件（与预览工具栏相同的三档）：点 pdf/snippet
         # 档切回预览（并顺带设好预览内部模式），help 档保持现状。
@@ -596,6 +598,11 @@ class PreviewPanelPresenter(object):
             baseline_label = self._baseline_label(diff_review)
         head_available = self._git_available(document)
         reason = self._diff_unavailable_reason(document, diff_review)
+        compare_failed = bool(
+            diff_review is not None
+            and getattr(diff_review, 'last_compare_failed', False))
+        if reason is None and compare_failed:
+            reason = _('Failed to typeset the diff; the document may have errors')
         if (reason is None and has_baseline and diff_review is not None
                 and not self._is_realtime_compare(diff_review)):
             reason = _('Click Refresh to typeset the diff')
@@ -603,7 +610,8 @@ class PreviewPanelPresenter(object):
         # 前者是用户撤销掉自己所有改动后会看到的画面，必须说"没有改动"，
         # 否则他读到的"还没有可比较的内容"会像功能坏了。
         matches_baseline = bool(
-            has_baseline and diff_review.matches_current_text())
+            has_baseline and not compare_failed
+            and diff_review.matches_current_text())
         # 通过 Preview 自己的接口显示空状态：presenter 不该知道
         # preview.view.diff_empty 这个 widget 的存在（层级耦合会让
         # 这个面板的测试必须造出整棵 widget 树）。
@@ -750,8 +758,12 @@ class PreviewPanelPresenter(object):
         # 取基线前先落盘。git 通道的快照按**磁盘**内容做（git add -A 读的是
         # 工作区），而用户此刻可能正在改还没保存：不落盘就会把"内存里已有的
         # 改动"一并算进基线，随后立刻显示成差异——看起来像"刚取完基线就冒出
-        # 一堆改动"。文件通道同理。
-        if document.source_buffer.get_modified():
+        # 一堆改动"。文件通道同理。子文件缓冲区也要保存：latexdiff/git 快照
+        # 覆盖整个工程，只存主文件会让未保存的子文件改动漏拍。
+        save_project = getattr(self.workspace, 'save_project_documents', None)
+        if callable(save_project):
+            save_project(document)
+        elif document.source_buffer.get_modified():
             document.save_to_disk(show_toast=False)
         ok, reason = self.workspace.snapshot_diff_baseline(document, source=source)
         if not ok:
@@ -832,14 +844,19 @@ class PreviewPanelPresenter(object):
             realtime = self._is_realtime_compare(diff_review)
             if not realtime:
                 # 通用后端按磁盘内容 diff：先把缓冲区落盘，否则刚改的内容
-                # 不会出现在排版 diff 里。
-                buffer = getattr(document, 'source_buffer', None)
-                getter = getattr(buffer, 'get_modified', None)
-                try:
-                    if callable(getter) and getter():
-                        document.save_to_disk(show_toast=False)
-                except Exception:
-                    pass
+                # 不会出现在排版 diff 里。整个工程的未保存子文件都要保存，
+                # 否则 latexdiff 复制磁盘树时会漏掉子文件改动。
+                save_project = getattr(self.workspace, 'save_project_documents', None)
+                if callable(save_project):
+                    save_project(document)
+                else:
+                    buffer = getattr(document, 'source_buffer', None)
+                    getter = getattr(buffer, 'get_modified', None)
+                    try:
+                        if callable(getter) and getter():
+                            document.save_to_disk(show_toast=False)
+                    except Exception:
+                        pass
                 request = getattr(diff_review, 'request_manual_compare', None)
                 if callable(request):
                     outcome = request(pdf_filename)
@@ -1323,6 +1340,20 @@ class PreviewPanelPresenter(object):
         if self._tracked_tikz is not None:
             self._tracked_tikz.retry()
 
+    def _on_snippet_open_preferences_clicked(self, button):
+        '''空状态里的「去开启」：打开设置并直接落在 Editor 页的开关上。
+
+        与汉堡菜单、命令面板共用 win.show-preferences-dialog 动作，打开
+        后再切到 Editor 页；页名未被识别时对话框停在主页，不会报错。
+        '''
+        # 局部导入：dialog_locator 会连带构造所有对话框的模块，不适合
+        # 放在面板 presenter 的顶层（与文件侧栏的用法一致）。
+        from setzer.dialogs.dialog_locator import DialogLocator
+
+        self.main_window.activate_action('show-preferences-dialog', None)
+        dialog = DialogLocator.get_dialog('preferences')
+        dialog.reveal_page('editor')
+
     def zoom_in(self):
         '''工具栏 zoom+ 的公共入口：片段模式路由到片段视图。'''
         if self.mode == 'snippet':
@@ -1539,6 +1570,9 @@ class PreviewPanelPresenter(object):
                 paging_text = _('of {total}').format(total=total)
                 if paging_label.get_text() != paging_text:
                     paging_label.set_text(paging_text)
+                    a11y.update_property(
+                        self.view.page_spin,
+                        Gtk.AccessibleProperty.DESCRIPTION, paging_text)
             else:
                 paging_label = self.view.paging_of_label
                 if paging_label.get_text() != _('No Preview'):

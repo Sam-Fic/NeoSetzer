@@ -50,7 +50,8 @@ class PreferencesDialog(object):
         self._is_open = False
         self._needs_rebuild = False
 
-    def run(self):
+    def run(self, page_name=None):
+        '''打开设置对话框；page_name 可选，用于从别处直接跳到某一页。'''
         if self.view is None:
             self.setup()
         elif self._needs_rebuild:
@@ -71,6 +72,27 @@ class PreferencesDialog(object):
                 pass
         self.view.present(self.main_window)
         self._is_open = True
+        if page_name is not None:
+            self.reveal_page(page_name)
+
+    # 外部入口（如 TikZ 预览空状态的「去开启」）要落到的页。键是稳定的
+    # 语义名，不依赖 Adw 的页索引：页面顺序是界面布局，不是接口。
+    _PAGE_ATTRS = {
+        'appearance': 'page_appearance',
+        'editor': 'page_editor',
+        'build_system': 'page_build_system',
+        'shortcuts': 'page_shortcuts',
+    }
+
+    def reveal_page(self, page_name):
+        '''把设置对话框滚到指定页；名字不认识就停在主页，不抛异常。'''
+        attr = self._PAGE_ATTRS.get(page_name)
+        page = getattr(self, attr, None) if attr is not None else None
+        if page is None:
+            return
+        page_view = page.view
+        # set_visible_page 只认已添加的子页；Editor 等页在 setup 里全部加入。
+        self.view.set_visible_page(page_view)
 
     def invalidate(self):
         '''设置被整体改写（导入/全部重置）后标记缓存视图失效。

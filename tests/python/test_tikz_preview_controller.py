@@ -263,6 +263,38 @@ class TikzPreviewControllerTest(unittest.TestCase):
         self.assertEqual(len(self.engine.requests), 1)
         self.assertEqual(self.preview.state.kind, 'ready')
 
+    def assert_disabled_state(self):
+        # 视图靠这条专属文案区分「功能没开」与「光标不在图里」，并据此
+        # 决定是否给出「去开启」的入口；两条产出路径必须给同一句。
+        self.assertEqual(self.preview.state.kind, 'no_picture')
+        self.assertIsNone(self.preview.state.texture)
+        self.assertEqual(
+            self.preview.state.message,
+            'TikZ Preview is turned off. Enable it in the Editor preferences.')
+
+    def test_evaluation_while_disabled_reports_disabled_message(self):
+        self.settings.values['tikz_live_preview'] = False
+        # 开始跟踪会立即评估一次（不经过防抖），此时开关已关。
+        self.preview.set_tracking(True)
+        self.assertEqual(self.engine.requests, [])
+        self.assert_disabled_state()
+
+    def test_turning_preview_off_reports_disabled_message(self):
+        request_id = self.start()
+        self.succeed(request_id)
+        self.settings.values['tikz_live_preview'] = False
+        self.settings.add_change_code(
+            'settings_changed', ('preferences', 'tikz_live_preview', False))
+        self.assert_disabled_state()
+
+    def test_leaving_figure_message_differs_from_disabled(self):
+        # 光标不在图里时不应复用「功能关闭」的文案，否则会多出无关入口。
+        self.document.source_buffer.offset = DOCUMENT_TEXT.index(
+            '\\end{document}')
+        self.preview._evaluate()
+        self.assertEqual(self.preview.state.kind, 'no_picture')
+        self.assertEqual(self.preview.state.message, '')
+
     def test_leaving_figure_ignores_late_result(self):
         request_id = self.start()
         self.document.source_buffer.offset = DOCUMENT_TEXT.index(
