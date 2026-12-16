@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: setzer\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-16 07:17+0800\n"
+"POT-Creation-Date: 2026-12-16 20:50+0800\n"
 "PO-Revision-Date: 2023-06-28 14:11+0000\n"
 "Last-Translator: Óscar Fernández Díaz <oscfdezdz@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Italian <https://hosted.weblate.org/projects/setzer/application/it/>\n"
@@ -447,7 +447,7 @@ msgstr "Strumento agent modificato"
 
 #: setzer/ai_fix/agent_sessions.py:116 setzer/ai_fix/agent_terminal_tabs.py:316
 #: setzer/ai_fix/preview_dialog_viewgtk.py:61
-#: setzer/dialogs/autosave_recovery/autosave_recovery.py:118
+#: setzer/dialogs/autosave_recovery/autosave_recovery.py:90
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:371
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:822
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:846
@@ -480,20 +480,20 @@ msgstr "Strumento agent modificato"
 #: setzer/dialogs/preferences/pages/page_snippets.py:230
 #: setzer/dialogs/preferences/pages/page_snippets.py:413
 #: setzer/dialogs/preferences/pages/page_snippets.py:666
-#: setzer/dialogs/project_build_configuration_viewgtk.py:159
-#: setzer/dialogs/project_build_configuration_viewgtk.py:350
-#: setzer/dialogs/project_build_configuration_viewgtk.py:370
+#: setzer/dialogs/project_build_configuration_viewgtk.py:160
+#: setzer/dialogs/project_build_configuration_viewgtk.py:364
+#: setzer/dialogs/project_build_configuration_viewgtk.py:384
 #: setzer/dialogs/replace_confirmation/replace_confirmation.py:56
 #: setzer/dialogs/save_document/save_document.py:104
 #: setzer/dialogs/save_document/save_document.py:356
 #: setzer/dialogs/workspace_missing_documents/workspace_missing_documents.py:94
 #: setzer/document/preview/diff_change_dialog.py:76
 #: setzer/document/preview/preview_controller.py:1253
-#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:97
-#: setzer/workspace/actions/actions.py:688
-#: setzer/workspace/actions/actions.py:789
-#: setzer/workspace/actions/actions.py:881
-#: setzer/workspace/actions/actions.py:1007
+#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:96
+#: setzer/workspace/actions/actions.py:698
+#: setzer/workspace/actions/actions.py:799
+#: setzer/workspace/actions/actions.py:891
+#: setzer/workspace/actions/actions.py:1042
 #: setzer/workspace/sidebar/document_structure_page/structure.py:501
 #: setzer/workspace/sidebar/document_structure_page/structure.py:653
 #: setzer/workspace/sidebar/git/git_section.py:924
@@ -582,7 +582,7 @@ msgstr "Il processo dell'agente verrà arrestato e la conversazione andrà persa
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:595
 #: setzer/dialogs/preferences/pages/page_snippets.py:157
 #: setzer/document/preview/diff_change_dialog.py:110
-#: setzer/workspace/actions/actions.py:719
+#: setzer/workspace/actions/actions.py:729
 msgid "Close"
 msgstr "Chiudi"
 
@@ -605,9 +605,9 @@ msgid "No active document"
 msgstr "Nessun documento attivo"
 
 #: setzer/ai_fix/annotation_sender.py:136
-#: setzer/workspace/actions/actions.py:2145
-#: setzer/workspace/actions/actions.py:2474
-#: setzer/workspace/actions/actions.py:2758
+#: setzer/workspace/actions/actions.py:2259
+#: setzer/workspace/actions/actions.py:2588
+#: setzer/workspace/actions/actions.py:2872
 msgid "Select some text first"
 msgstr "Seleziona prima del testo"
 
@@ -706,13 +706,13 @@ msgstr "File"
 
 #: setzer/command_palette/catalog.py:96
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:77
-#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:360
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:375
 msgid "New LaTeX Document"
 msgstr "Nuovo documento LaTeX"
 
 #: setzer/command_palette/catalog.py:97
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:79
-#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:377
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:392
 msgid "New Typst Document"
 msgstr "Nuovo documento Typst"
 
@@ -723,28 +723,28 @@ msgstr "Nuovo documento BibTeX"
 
 #: setzer/command_palette/catalog.py:99
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:84
-#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:379
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:394
 msgid "New Document from Template…"
 msgstr "Nuovo documento da modello…"
 
 #: setzer/command_palette/catalog.py:100
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:85
-#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:380
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:395
 msgid "Document Wizard…"
 msgstr "Procedura guidata documento…"
 
 #: setzer/command_palette/catalog.py:101
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:313
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:86
-#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:381
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:396
 msgid "Create Example Project…"
 msgstr "Crea progetto di esempio…"
 
 #: setzer/command_palette/catalog.py:102
 #: setzer/popovers/document_chooser/document_chooser_viewgtk.py:46
-#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:187
+#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:285
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:115
-#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:390
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:433
 msgid "Recent Documents"
 msgstr "Documenti recenti"
 
@@ -752,7 +752,7 @@ msgstr "Documenti recenti"
 #: setzer/dialogs/spellchecking_words/spellchecking_words_viewgtk.py:77
 #: setzer/dialogs/spellchecking_words/spellchecking_words_viewgtk.py:78
 #: setzer/popovers/document_switcher/document_switcher_viewgtk.py:64
-#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:396
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:439
 msgid "Clear All"
 msgstr "Cancella tutto"
 
@@ -774,9 +774,9 @@ msgstr "Apri una cartella"
 #: setzer/dialogs/preferences/pages/page_appearance.py:1790
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:291
 #: setzer/dialogs/preferences/pages/page_snippets.py:669
-#: setzer/dialogs/project_build_configuration_viewgtk.py:162
+#: setzer/dialogs/project_build_configuration_viewgtk.py:163
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:97
-#: setzer/workspace/actions/actions.py:790
+#: setzer/workspace/actions/actions.py:800
 msgid "Save"
 msgstr "Salva"
 
@@ -814,8 +814,8 @@ msgstr "Stampa"
 
 #: setzer/command_palette/catalog.py:117
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:294
-#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:240
-#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:241
+#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:338
+#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:339
 #: setzer/workspace/sidebar/document_structure_page/files_viewgtk.py:258
 msgid "Close Document"
 msgstr "Chiudi documento"
@@ -857,7 +857,7 @@ msgstr "Salva e compila PDF"
 #: setzer/command_palette/catalog.py:123
 #: setzer/dialogs/building_failed/building_failed.py:60
 #: setzer/document/build_system/build_system.py:665
-#: setzer/document/statusbar/statusbar_viewgtk.py:163
+#: setzer/document/statusbar/statusbar_viewgtk.py:175
 msgid "Show Build Log"
 msgstr "Mostra il registro di compilazione"
 
@@ -1079,7 +1079,7 @@ msgstr "Gestisci pacchetti"
 
 #: setzer/command_palette/catalog.py:156
 #: setzer/dialogs/preamble_assistant.py:62
-#: setzer/popovers/hamburger_menu/hamburger_menu.py:140
+#: setzer/popovers/hamburger_menu/hamburger_menu.py:146
 msgid "Preamble Assistant"
 msgstr "Assistente al preambolo"
 
@@ -1134,7 +1134,7 @@ msgstr "Comprimi tutto"
 #: setzer/command_palette/catalog.py:168 setzer/command_palette/catalog.py:172
 #: setzer/command_palette/catalog.py:173 setzer/command_palette/catalog.py:174
 #: setzer/command_palette/catalog.py:175 setzer/command_palette/catalog.py:176
-#: setzer/popovers/hamburger_menu/hamburger_menu.py:128
+#: setzer/popovers/hamburger_menu/hamburger_menu.py:134
 msgid "View"
 msgstr "Visualizza"
 
@@ -1247,7 +1247,7 @@ msgstr "Vista Diff"
 
 #: setzer/command_palette/catalog.py:184
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:320
-#: setzer/popovers/hamburger_menu/hamburger_menu.py:127
+#: setzer/popovers/hamburger_menu/hamburger_menu.py:133
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:1655
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:280
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:887
@@ -1276,25 +1276,25 @@ msgstr "Applicazione"
 #: setzer/command_palette/catalog.py:188
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:355
 #: setzer/dialogs/preferences/preferences_viewgtk.py:29
-#: setzer/popovers/hamburger_menu/hamburger_menu.py:154
+#: setzer/popovers/hamburger_menu/hamburger_menu.py:160
 msgid "Preferences"
 msgstr "Impostazioni"
 
 #: setzer/command_palette/catalog.py:189
 #: setzer/dialogs/document_properties/document_properties_viewgtk.py:46
 #: setzer/dialogs/document_wizard/pages/page_general_settings.py:215
-#: setzer/popovers/hamburger_menu/hamburger_menu.py:139
+#: setzer/popovers/hamburger_menu/hamburger_menu.py:145
 msgid "Document Properties"
 msgstr "Proprietà del documento"
 
 #: setzer/command_palette/catalog.py:190
-#: setzer/popovers/hamburger_menu/hamburger_menu.py:157
+#: setzer/popovers/hamburger_menu/hamburger_menu.py:163
 msgid "Keyboard Shortcuts"
 msgstr "Scorciatoie tastiera"
 
 #: setzer/command_palette/catalog.py:193 setzer/command_palette/catalog.py:194
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:308
-#: setzer/popovers/hamburger_menu/hamburger_menu.py:162
+#: setzer/popovers/hamburger_menu/hamburger_menu.py:168
 #: setzer/workspace/help_panel/help_panel_viewgtk.py:192
 #: setzer/workspace/help_window/help_window.py:60
 #: setzer/workspace/help_window/help_window.py:72
@@ -1310,20 +1310,20 @@ msgid "Help for the Command at the Cursor"
 msgstr "Guida per il comando alla posizione del cursore"
 
 #: setzer/command_palette/catalog.py:195
-#: setzer/popovers/hamburger_menu/hamburger_menu.py:166
+#: setzer/popovers/hamburger_menu/hamburger_menu.py:172
 msgid "Check for Updates…"
 msgstr "Cerca aggiornamenti…"
 
 # Command palette strings (reviewed 2026-08-21).
 #: setzer/command_palette/catalog.py:196
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:356
-#: setzer/popovers/hamburger_menu/hamburger_menu.py:173
+#: setzer/popovers/hamburger_menu/hamburger_menu.py:179
 msgid "About NeoSetzer"
 msgstr "Informazioni su NeoSetzer"
 
 #: setzer/command_palette/catalog.py:197
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:372
-#: setzer/popovers/hamburger_menu/hamburger_menu.py:124
+#: setzer/popovers/hamburger_menu/hamburger_menu.py:130
 msgid "Toggle Fullscreen"
 msgstr "Attiva/disattiva modalità a schermo intero"
 
@@ -1349,7 +1349,7 @@ msgstr "Pagine della guida"
 
 #: setzer/command_palette/dialog.py:78
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:323
-#: setzer/popovers/hamburger_menu/hamburger_menu.py:118
+#: setzer/popovers/hamburger_menu/hamburger_menu.py:124
 msgid "Command Palette"
 msgstr "Tavolozza dei comandi"
 
@@ -1446,23 +1446,28 @@ msgstr "Pacchetti attualmente utilizzati da questo documento."
 msgid "Remove Package"
 msgstr "Rimuovi pacchetto"
 
-#: setzer/dialogs/autosave_recovery/autosave_recovery.py:93
+#: setzer/dialogs/autosave_recovery/autosave_recovery.py:65
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:410
 msgid "Crash Recovery"
 msgstr "Recupero dopo arresto anomalo"
 
-#: setzer/dialogs/autosave_recovery/autosave_recovery.py:94
+#: setzer/dialogs/autosave_recovery/autosave_recovery.py:66
 #, python-brace-format
 msgid "NeoSetzer did not exit cleanly last time. {n} unsaved document(s) were recovered:"
 msgstr "NeoSetzer non è stato chiuso correttamente l'ultima volta. È stato recuperato {n} documento non salvato:"
 
-#: setzer/dialogs/autosave_recovery/autosave_recovery.py:117
+#: setzer/dialogs/autosave_recovery/autosave_recovery.py:89
 #: setzer/dialogs/close_confirmation/close_confirmation.py:76
 msgid "Discard All"
 msgstr "Scarta tutto"
 
-#: setzer/dialogs/autosave_recovery/autosave_recovery.py:119
+#: setzer/dialogs/autosave_recovery/autosave_recovery.py:91
 msgid "Restore All"
 msgstr "Ripristina tutto"
+
+#: setzer/dialogs/autosave_recovery/recovery_controller.py:157
+msgid "Recovered unsaved changes"
+msgstr "Modifiche non salvate recuperate"
 
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:57
 #: setzer/dialogs/document_wizard/pages/page_general_settings.py:221
@@ -1755,8 +1760,8 @@ msgstr "Eliminare «{key}» da questa bibliografia? L’operazione può essere a
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:1488
 #: setzer/dialogs/preferences/pages/page_appearance.py:910
 #: setzer/dialogs/preferences/pages/page_snippets.py:414
-#: setzer/dialogs/project_build_configuration_viewgtk.py:197
-#: setzer/dialogs/project_build_configuration_viewgtk.py:371
+#: setzer/dialogs/project_build_configuration_viewgtk.py:198
+#: setzer/dialogs/project_build_configuration_viewgtk.py:385
 #: setzer/popovers/context_menu/context_menu_viewgtk.py:197
 #: setzer/workspace/sidebar/document_structure_page/structure.py:654
 msgid "Delete"
@@ -2057,8 +2062,8 @@ msgstr "Mantieni aperto"
 #: setzer/dialogs/document_properties/document_properties.py:50
 #: setzer/dialogs/document_properties/document_properties_viewgtk.py:32
 #: setzer/dialogs/document_properties/document_properties_viewgtk.py:38
-#: setzer/dialogs/project_build_configuration_viewgtk.py:226
-#: setzer/dialogs/project_build_configuration_viewgtk.py:261
+#: setzer/dialogs/project_build_configuration_viewgtk.py:240
+#: setzer/dialogs/project_build_configuration_viewgtk.py:275
 msgid "Follow global default"
 msgstr "Segui il valore predefinito globale"
 
@@ -2167,7 +2172,7 @@ msgid "Automatically remove auxiliary files after building"
 msgstr "Rimuovi automaticamente i file ausiliari dopo la compilazione"
 
 #: setzer/dialogs/document_properties/document_properties_viewgtk.py:110
-#: setzer/dialogs/project_build_configuration_viewgtk.py:151
+#: setzer/dialogs/project_build_configuration_viewgtk.py:152
 msgid "Project Build Configuration"
 msgstr "Configurazione di compilazione del progetto"
 
@@ -2211,7 +2216,7 @@ msgid "CR (classic Mac)"
 msgstr "CR (Mac classico)"
 
 #: setzer/dialogs/document_wizard/document_wizard.py:285
-#: setzer/workspace/actions/actions.py:782
+#: setzer/workspace/actions/actions.py:792
 msgid "Save as Template"
 msgstr "Salva come modello"
 
@@ -2806,7 +2811,7 @@ msgstr "Pronto per la creazione"
 
 #: setzer/dialogs/document_wizard/pages/page_general_settings.py:365
 #: setzer/document/preview/preview_presenter.py:1300
-#: setzer/popovers/hamburger_menu/hamburger_menu.py:141
+#: setzer/popovers/hamburger_menu/hamburger_menu.py:147
 #: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:560
 msgid "Document"
 msgstr "Documento"
@@ -3399,6 +3404,11 @@ msgstr "Inserisci un numero di pagina (1–{pages})."
 msgid "Page number"
 msgstr "Numero di pagina"
 
+#: setzer/dialogs/go_to_page/go_to_page.py:91
+#, python-brace-format
+msgid "Enter a page number between 1 and {pages}"
+msgstr "Inserisci un numero di pagina tra 1 e {pages}"
+
 #: setzer/dialogs/include_bibtex_file/include_bibtex_file_viewgtk.py:81
 #: setzer/dialogs/include_latex_file/include_latex_file_viewgtk.py:48
 msgid "_Include"
@@ -3445,7 +3455,7 @@ msgid "Relative Path"
 msgstr "Percorso relativo"
 
 #: setzer/dialogs/include_latex_file/include_latex_file.py:88
-#: setzer/dialogs/project_build_configuration_viewgtk.py:321
+#: setzer/dialogs/project_build_configuration_viewgtk.py:335
 msgid "LaTeX Files"
 msgstr "File LaTeX"
 
@@ -4540,33 +4550,38 @@ msgstr "Invia la selezione all'agente AI"
 msgid "Fixed Shortcuts"
 msgstr "Scorciatoie fisse"
 
-#: setzer/dialogs/open_document/open_document.py:39
+#: setzer/dialogs/open_document/open_document.py:43
 #: setzer/dialogs/preferences/pages/page_appearance.py:1463
 #: setzer/document/preview/preview_controller.py:1254
-#: setzer/workspace/actions/actions.py:882
-#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:137
-#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:356
+#: setzer/workspace/actions/actions.py:892
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:152
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:371
 msgid "Open"
 msgstr "Apri"
 
-#: setzer/dialogs/open_document/open_document.py:47
+#: setzer/dialogs/open_document/open_document.py:51
 msgid "LaTeX, BibTeX and Typst files"
 msgstr "File LaTeX, BibTeX e Typst"
 
-#: setzer/dialogs/open_document/open_document.py:51
+#: setzer/dialogs/open_document/open_document.py:55
 #: setzer/workspace/build_log/build_log_controller.py:202
 msgid "All files"
 msgstr "Tutti i file"
 
-#: setzer/dialogs/open_document/open_document.py:114
+#: setzer/dialogs/open_document/open_document.py:127
 #, python-brace-format
-msgid "Could not open: {filename}"
-msgstr "Impossibile aprire: {filename}"
+msgid "Could not open {count} files: {missing} no longer exist, {unreadable} unreadable"
+msgstr "Impossibile aprire {count} file: {missing} non esistono più, {unreadable} illeggibili"
 
-#: setzer/dialogs/open_document/open_document.py:117
+#: setzer/dialogs/open_document/open_document.py:132
 #, python-brace-format
-msgid "Could not open {count} files"
-msgstr "Impossibile aprire {count} file"
+msgid "Could not open {count} files: permission denied or unreadable"
+msgstr "Impossibile aprire {count} file: permesso negato o illeggibili"
+
+#: setzer/dialogs/open_document/open_document.py:135
+#, python-brace-format
+msgid "Could not open {count} files: they no longer exist"
+msgstr "Impossibile aprire {count} file: non esistono più"
 
 #: setzer/dialogs/open_session/open_session.py:40
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:361
@@ -5408,7 +5423,7 @@ msgid "PhiTeX builds once to a fixpoint (BibTeX, biber and makeindex included), 
 msgstr "PhiTeX compila fino al punto di raccordo in una passata (BibTeX, biber e makeindex inclusi), quindi le opzioni latexmk qui sotto non si applicano. Il suo PDF è identico byte per byte a quello di pdfLaTeX, ma LuaLaTeX non è ancora supportato."
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1097
-#: setzer/dialogs/project_build_configuration_viewgtk.py:233
+#: setzer/dialogs/project_build_configuration_viewgtk.py:247
 msgid "Interpreter"
 msgstr "Interprete"
 
@@ -5686,8 +5701,8 @@ msgid "System commands"
 msgstr "Comandi di sistema"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1429
-#: setzer/dialogs/project_build_configuration.py:127
-#: setzer/dialogs/project_build_configuration_viewgtk.py:262
+#: setzer/dialogs/project_build_configuration.py:130
+#: setzer/dialogs/project_build_configuration_viewgtk.py:276
 msgid "Disable"
 msgstr "Disabilita"
 
@@ -6288,7 +6303,7 @@ msgid "Right Sidebar"
 msgstr "Barra laterale destra"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:314
-#: setzer/workspace/actions/actions.py:1195
+#: setzer/workspace/actions/actions.py:1230
 msgid "Save and Build"
 msgstr "Salva e compila"
 
@@ -6874,177 +6889,189 @@ msgstr "Premi i tasti (Esc annulla)"
 msgid "Use a key combination with Ctrl, Alt, or Super, or a function key"
 msgstr "Usa una combinazione con Ctrl, Alt o Super, oppure un tasto funzione."
 
-#: setzer/dialogs/project_build_configuration.py:128
-#: setzer/dialogs/project_build_configuration_viewgtk.py:263
+#: setzer/dialogs/project_build_configuration.py:131
+#: setzer/dialogs/project_build_configuration_viewgtk.py:277
 msgid "Restricted"
 msgstr "Limita"
 
-#: setzer/dialogs/project_build_configuration.py:129
-#: setzer/dialogs/project_build_configuration_viewgtk.py:264
+#: setzer/dialogs/project_build_configuration.py:132
+#: setzer/dialogs/project_build_configuration_viewgtk.py:278
 msgid "Enable"
 msgstr "Abilita"
 
-#: setzer/dialogs/project_build_configuration.py:134
+#: setzer/dialogs/project_build_configuration.py:137
 msgid "Off"
 msgstr "Disattivato"
 
-#: setzer/dialogs/project_build_configuration.py:134
+#: setzer/dialogs/project_build_configuration.py:137
 msgid "On"
 msgstr "Attivato"
 
-#: setzer/dialogs/project_build_configuration.py:164
-#: setzer/dialogs/project_build_configuration.py:183
-#: setzer/dialogs/project_build_configuration.py:199
+#: setzer/dialogs/project_build_configuration.py:167
+#: setzer/dialogs/project_build_configuration.py:186
+#: setzer/dialogs/project_build_configuration.py:202
 #, python-brace-format
 msgid "Global default: {value}"
 msgstr "Valore predefinito globale: {value}"
 
-#: setzer/dialogs/project_build_configuration.py:167
-#: setzer/dialogs/project_build_configuration.py:193
-#: setzer/dialogs/project_build_configuration.py:203
+#: setzer/dialogs/project_build_configuration.py:170
+#: setzer/dialogs/project_build_configuration.py:196
+#: setzer/dialogs/project_build_configuration.py:206
 #, python-brace-format
 msgid "Project override (global: {value})"
 msgstr "Sovrascrittura del progetto (globale: {value})"
 
-#: setzer/dialogs/project_build_configuration.py:190
+#: setzer/dialogs/project_build_configuration.py:193
 #, python-brace-format
 msgid "Project override — limited to {value} by the global setting"
 msgstr "Sovrascrittura del progetto — limitata a {value} dall'impostazione globale"
 
-#: setzer/dialogs/project_build_configuration.py:261
+#: setzer/dialogs/project_build_configuration.py:264
 msgid "Active"
 msgstr "Attivo"
 
-#: setzer/dialogs/project_build_configuration.py:261
-#: setzer/dialogs/project_build_configuration_viewgtk.py:198
+#: setzer/dialogs/project_build_configuration.py:264
+#: setzer/dialogs/project_build_configuration_viewgtk.py:199
 msgid "Set Active"
 msgstr "Imposta come attivo"
 
-#: setzer/dialogs/project_build_configuration.py:320
-#: setzer/dialogs/project_build_configuration.py:321
+#: setzer/dialogs/project_build_configuration.py:325
+#: setzer/dialogs/project_build_configuration.py:326
 msgid "Move Up"
 msgstr "Sposta su"
 
-#: setzer/dialogs/project_build_configuration.py:324
-#: setzer/dialogs/project_build_configuration.py:325
+#: setzer/dialogs/project_build_configuration.py:329
+#: setzer/dialogs/project_build_configuration.py:330
 msgid "Move Down"
 msgstr "Sposta giù"
 
-#: setzer/dialogs/project_build_configuration.py:328
-#: setzer/dialogs/project_build_configuration.py:329
+#: setzer/dialogs/project_build_configuration.py:333
+#: setzer/dialogs/project_build_configuration.py:334
 msgid "Remove Task"
 msgstr "Rimuovi attività"
 
-#: setzer/dialogs/project_build_configuration.py:357
+#: setzer/dialogs/project_build_configuration.py:362
 msgid "New profile"
 msgstr "Nuovo profilo"
 
-#: setzer/dialogs/project_build_configuration.py:375
+#: setzer/dialogs/project_build_configuration.py:380
 msgid "copy"
 msgstr "copia"
 
-#: setzer/dialogs/project_build_configuration.py:401
+#: setzer/dialogs/project_build_configuration.py:406
 msgid "A profile with this name already exists"
 msgstr "Esiste già un profilo con questo nome."
 
-#: setzer/dialogs/project_build_configuration.py:475
+#: setzer/dialogs/project_build_configuration.py:482
 msgid "Select root document"
 msgstr "Seleziona documento radice"
 
-#: setzer/dialogs/project_build_configuration.py:481
+#: setzer/dialogs/project_build_configuration.py:489
 msgid "Select output directory"
 msgstr "Seleziona directory di output"
 
-#: setzer/dialogs/project_build_configuration_viewgtk.py:184
+#: setzer/dialogs/project_build_configuration.py:576
+msgid "The root document must be inside the project folder"
+msgstr "Il documento principale deve trovarsi nella cartella del progetto"
+
+#: setzer/dialogs/project_build_configuration.py:577
+msgid "The output directory must be inside the project folder"
+msgstr "La cartella di output deve trovarsi nella cartella del progetto"
+
+#: setzer/dialogs/project_build_configuration.py:579
+msgid "The root document must be a LaTeX (.tex) file"
+msgstr "Il documento principale deve essere un file LaTeX (.tex)"
+
+#: setzer/dialogs/project_build_configuration_viewgtk.py:185
 msgid "Build Profiles"
 msgstr "Profili di compilazione"
 
-#: setzer/dialogs/project_build_configuration_viewgtk.py:187
+#: setzer/dialogs/project_build_configuration_viewgtk.py:188
 msgid "Profile"
 msgstr "Profilo"
 
-#: setzer/dialogs/project_build_configuration_viewgtk.py:194
+#: setzer/dialogs/project_build_configuration_viewgtk.py:195
 msgid "Add Profile"
 msgstr "Aggiungi profilo"
 
-#: setzer/dialogs/project_build_configuration_viewgtk.py:195
+#: setzer/dialogs/project_build_configuration_viewgtk.py:196
 msgid "Duplicate Profile"
 msgstr "Duplica profilo"
 
-#: setzer/dialogs/project_build_configuration_viewgtk.py:196
-#: setzer/dialogs/project_build_configuration_viewgtk.py:351
+#: setzer/dialogs/project_build_configuration_viewgtk.py:197
+#: setzer/dialogs/project_build_configuration_viewgtk.py:365
 #: setzer/workspace/sidebar/document_structure_page/structure.py:502
 msgid "Rename"
 msgstr "Rinomina"
 
-#: setzer/dialogs/project_build_configuration_viewgtk.py:208
+#: setzer/dialogs/project_build_configuration_viewgtk.py:209
 msgid "Build Settings"
 msgstr "Impostazioni di compilazione"
 
-#: setzer/dialogs/project_build_configuration_viewgtk.py:211
+#: setzer/dialogs/project_build_configuration_viewgtk.py:212
 msgid "Settings follow your global preferences unless overridden here."
 msgstr "Le impostazioni seguono le preferenze globali finché non vengono sovrascritte qui."
 
-#: setzer/dialogs/project_build_configuration_viewgtk.py:213
-#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:232
+#: setzer/dialogs/project_build_configuration_viewgtk.py:214
+#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:330
 msgid "Root Document"
 msgstr "Documento principale"
 
-#: setzer/dialogs/project_build_configuration_viewgtk.py:214
-#: setzer/dialogs/project_build_configuration_viewgtk.py:220
+#: setzer/dialogs/project_build_configuration_viewgtk.py:215
+#: setzer/dialogs/project_build_configuration_viewgtk.py:224
 msgid "Browse…"
 msgstr "Sfoglia…"
 
-#: setzer/dialogs/project_build_configuration_viewgtk.py:219
+#: setzer/dialogs/project_build_configuration_viewgtk.py:223
 msgid "Output Directory"
 msgstr "Directory di output"
 
-#: setzer/dialogs/project_build_configuration_viewgtk.py:237
+#: setzer/dialogs/project_build_configuration_viewgtk.py:251
 msgid "Automatic"
 msgstr "Automatico"
 
-#: setzer/dialogs/project_build_configuration_viewgtk.py:241
+#: setzer/dialogs/project_build_configuration_viewgtk.py:255
 msgid "Bibliography Backend"
 msgstr "Motore bibliografico"
 
-#: setzer/dialogs/project_build_configuration_viewgtk.py:244
+#: setzer/dialogs/project_build_configuration_viewgtk.py:258
 msgid "Additional Arguments"
 msgstr "Argomenti aggiuntivi"
 
-#: setzer/dialogs/project_build_configuration_viewgtk.py:248
+#: setzer/dialogs/project_build_configuration_viewgtk.py:262
 msgid "Runs LaTeX Repeatedly (latexmk)"
 msgstr "Esegue LaTeX ripetutamente (latexmk)"
 
-#: setzer/dialogs/project_build_configuration_viewgtk.py:253
+#: setzer/dialogs/project_build_configuration_viewgtk.py:267
 msgid "Clean up Build Files"
 msgstr "Pulisci i file di compilazione"
 
-#: setzer/dialogs/project_build_configuration_viewgtk.py:266
+#: setzer/dialogs/project_build_configuration_viewgtk.py:280
 msgid "Shell Escape"
 msgstr "Escape della shell"
 
-#: setzer/dialogs/project_build_configuration_viewgtk.py:271
+#: setzer/dialogs/project_build_configuration_viewgtk.py:285
 msgid "Build Tasks (in Order)"
 msgstr "Attività di compilazione (in ordine)"
 
-#: setzer/dialogs/project_build_configuration_viewgtk.py:284
+#: setzer/dialogs/project_build_configuration_viewgtk.py:298
 msgid "Add Task"
 msgstr "Aggiungi attività"
 
-#: setzer/dialogs/project_build_configuration_viewgtk.py:306
-#: setzer/dialogs/project_build_configuration_viewgtk.py:308
+#: setzer/dialogs/project_build_configuration_viewgtk.py:320
+#: setzer/dialogs/project_build_configuration_viewgtk.py:322
 msgid "Use the global default"
 msgstr "Usa il valore predefinito globale"
 
-#: setzer/dialogs/project_build_configuration_viewgtk.py:345
+#: setzer/dialogs/project_build_configuration_viewgtk.py:359
 msgid "Rename Profile"
 msgstr "Rinomina profilo"
 
-#: setzer/dialogs/project_build_configuration_viewgtk.py:368
+#: setzer/dialogs/project_build_configuration_viewgtk.py:382
 msgid "Delete Profile?"
 msgstr "Eliminare il profilo?"
 
-#: setzer/dialogs/project_build_configuration_viewgtk.py:369
+#: setzer/dialogs/project_build_configuration_viewgtk.py:383
 msgid "The profile «{}» will be removed"
 msgstr "Il profilo «{}» sarà rimosso."
 
@@ -7268,6 +7295,7 @@ msgstr "Salvataggio non riuscito. Il disco potrebbe essere pieno o potresti non 
 #: setzer/dialogs/save_document/save_document.py:411
 #: setzer/document/document_viewgtk.py:170
 #: setzer/workspace/preview_panel/snippet_preview_view.py:101
+#: setzer/workspace/workspace.py:369
 msgid "Retry"
 msgstr "Riprova"
 
@@ -7674,8 +7702,8 @@ msgid "The bibliography changed outside NeoSetzer"
 msgstr "La bibliografia è cambiata al di fuori di NeoSetzer"
 
 #: setzer/document/build_system/build_system.py:442
-#: setzer/document/preview/preview.py:2725
-#: setzer/workspace/actions/actions.py:2487
+#: setzer/document/preview/preview.py:2728
+#: setzer/workspace/actions/actions.py:2601
 msgid "Sync data is being updated in the background. Try again in a moment."
 msgstr "I dati di sincronizzazione si stanno aggiornando in background. Riprova tra un momento."
 
@@ -7778,24 +7806,24 @@ msgstr "Nessun comando LaTeX alla posizione del cursore"
 msgid "Open Full Page"
 msgstr "Apri la pagina completa"
 
-#: setzer/document/document.py:1161
+#: setzer/document/document.py:1180
 msgid "Not saved: parts of the file could not be decoded"
 msgstr "Non salvato: alcune parti del file non possono essere decodificate"
 
-#: setzer/document/document.py:1177
+#: setzer/document/document.py:1196
 msgid "Not saved: the file has changed on disk"
 msgstr "Non salvato: il file è cambiato sul disco"
 
-#: setzer/document/document.py:1186
+#: setzer/document/document.py:1205
 msgid "Not saved: the document could not be loaded. Use Locate… or Retry before saving."
 msgstr "Non salvato: impossibile caricare il documento. Usa «Individua…» o «Riprova» prima di salvare."
 
-#: setzer/document/document.py:1211
+#: setzer/document/document.py:1230
 #, python-brace-format
 msgid "the document contains characters that cannot be encoded as {encoding}"
 msgstr "il documento contiene caratteri che non possono essere codificati come {encoding}"
 
-#: setzer/document/document.py:1262
+#: setzer/document/document.py:1281
 #, python-brace-format
 msgid "Could not save document: {error}"
 msgstr "Impossibile salvare il documento: {error}"
@@ -7804,7 +7832,7 @@ msgstr "Impossibile salvare il documento: {error}"
 msgid "No PDF available for forward sync. Build the document first."
 msgstr "Nessun PDF disponibile per la sincronizzazione in avanti. Compila prima il documento."
 
-#: setzer/document/document_controller.py:1365
+#: setzer/document/document_controller.py:1377
 msgid "Reloaded from disk (changed externally)"
 msgstr "Ricaricato dal disco (modificato esternamente)"
 
@@ -7852,7 +7880,7 @@ msgid "Save Page as Image…"
 msgstr "Salva pagina come immagine…"
 
 #: setzer/document/preview/context_menu/context_menu.py:183
-#: setzer/popovers/hamburger_menu/hamburger_menu.py:138
+#: setzer/popovers/hamburger_menu/hamburger_menu.py:144
 msgid "Print…"
 msgstr "Stampa…"
 
@@ -7985,6 +8013,22 @@ msgstr "Impaginato"
 #: setzer/document/preview/diff_change_dialog.py:261
 msgid "No Typeset Crop Available"
 msgstr "Nessun ritaglio impaginato disponibile"
+
+#: setzer/document/preview/preview.py:2805
+msgid "Could not map to the source: the SyncTeX query timed out. Try again."
+msgstr "Impossibile trovare l’origine: la richiesta SyncTeX è scaduta. Riprova."
+
+#: setzer/document/preview/preview.py:2807
+msgid "Could not map to the source: the synctex tool was not found."
+msgstr "Impossibile trovare l’origine: lo strumento synctex non è stato trovato."
+
+#: setzer/document/preview/preview.py:2809
+msgid "Could not map to the source: backward sync is not available for this document type."
+msgstr "Impossibile trovare l’origine: la sincronizzazione inversa non è disponibile per questo tipo di documento."
+
+#: setzer/document/preview/preview.py:2811
+msgid "Could not map to the source. Rebuild the document with SyncTeX enabled."
+msgstr "Impossibile trovare l’origine. Ricompila il documento con SyncTeX abilitato."
 
 #: setzer/document/preview/preview_controller.py:723
 msgid "Reverted in the file on disk. This one cannot be undone with Ctrl+Z because the file was not open."
@@ -8263,7 +8307,7 @@ msgstr "Parola intera"
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:440
 #: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:633
 #: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:634
-#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:364
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:379
 msgid "More Options"
 msgstr "Altre opzioni"
 
@@ -8330,56 +8374,56 @@ msgstr "Questa figura è troppo grande per l’anteprima in tempo reale."
 msgid "Compilation failed"
 msgstr "Compilazione non riuscita."
 
-#: setzer/document/statusbar/statusbar.py:119
+#: setzer/document/statusbar/statusbar.py:120
 #, python-brace-format
 msgid "Ln {line}, Col {col}"
 msgstr "Riga {line}, Col {col}"
 
-#: setzer/document/statusbar/statusbar.py:134
+#: setzer/document/statusbar/statusbar.py:135
 #, python-brace-format
 msgid "{n} line selected"
 msgid_plural "{n} lines selected"
 msgstr[0] "{n} riga selezionata"
 msgstr[1] "{n} righe selezionate"
 
-#: setzer/document/statusbar/statusbar.py:167
+#: setzer/document/statusbar/statusbar.py:168
 #, python-brace-format
 msgid "Tab Stop {index}/{total}"
 msgstr "Parada {index}/{total}"
 
-#: setzer/document/statusbar/statusbar.py:172
+#: setzer/document/statusbar/statusbar.py:173
 msgid "Tab: next stop · Shift+Tab: previous stop · Esc: leave"
 msgstr "Tab: parada successiva · Maiusc+Tab: parada precedente · Esc: esci"
 
-#: setzer/document/statusbar/statusbar.py:180
+#: setzer/document/statusbar/statusbar.py:181
 #, python-brace-format
 msgid "Spaces: {n}"
 msgstr "Spazi: {n}"
 
-#: setzer/document/statusbar/statusbar.py:182
+#: setzer/document/statusbar/statusbar.py:183
 #, python-brace-format
 msgid "Tabs: {n}"
 msgstr "Tab: {n}"
 
-#: setzer/document/statusbar/statusbar.py:200
+#: setzer/document/statusbar/statusbar.py:201
 #, python-brace-format
 msgid "Zoom: {zoom}"
 msgstr "Zoom: {zoom}"
 
-#: setzer/document/statusbar/statusbar.py:255
+#: setzer/document/statusbar/statusbar.py:256
 msgid "Deleted from Disk"
 msgstr "Eliminato dal disco"
 
-#: setzer/document/statusbar/statusbar.py:257
+#: setzer/document/statusbar/statusbar.py:258
 msgid "Changed on Disk"
 msgstr "Modificato sul disco"
 
-#: setzer/document/statusbar/statusbar.py:300
+#: setzer/document/statusbar/statusbar.py:319
 #, python-brace-format
 msgid "Labels: {n}"
 msgstr "Etichette: {n}"
 
-#: setzer/document/statusbar/statusbar.py:301
+#: setzer/document/statusbar/statusbar.py:320
 #, python-brace-format
 msgid "To-Dos: {n}"
 msgstr "Da fare: {n}"
@@ -8437,6 +8481,22 @@ msgid "{n} warning"
 msgid_plural "{n} warnings"
 msgstr[0] "{n} avviso"
 msgstr[1] "{n} avvisi"
+
+#: setzer/helpers/file_load_failure.py:44
+#, python-brace-format
+msgid "Could not read {filename}"
+msgstr "Impossibile leggere {filename}"
+
+#: setzer/helpers/file_load_failure.py:46
+#, python-brace-format
+msgid "Permission denied: {filename}"
+msgstr "Permesso negato: {filename}"
+
+#: setzer/helpers/file_load_failure.py:48
+#: setzer/workspace/actions/actions.py:933
+#, python-brace-format
+msgid "File no longer exists: {filename}"
+msgstr "Il file non esiste più: {filename}"
 
 #: setzer/helpers/install_guide.py:74
 msgid ""
@@ -8716,40 +8776,42 @@ msgid "No Results"
 msgstr "Nessun risultato"
 
 #: setzer/popovers/document_chooser/document_chooser_viewgtk.py:63
-#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:114
+#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:113
 msgid "Other Documents"
 msgstr "Altri documenti"
 
-#: setzer/popovers/document_switcher/document_switcher.py:175
+#: setzer/popovers/document_switcher/document_switcher.py:155
 #: setzer/workspace/sidebar/document_structure_page/files_viewgtk.py:245
 #: setzer/workspace/sidebar/git/git_section_viewgtk.py:558
-#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:147
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:162
+#: setzer/workspace/workspace.py:372
 msgid "Copy Path"
 msgstr "Copia percorso"
 
-#: setzer/popovers/document_switcher/document_switcher.py:180
+#: setzer/popovers/document_switcher/document_switcher.py:160
 #: setzer/workspace/sidebar/document_structure_page/files_viewgtk.py:246
 #: setzer/workspace/sidebar/git/git_section_viewgtk.py:559
 msgid "Copy Relative Path"
 msgstr "Copia percorso relativo"
 
-#: setzer/popovers/document_switcher/document_switcher.py:185
+#: setzer/popovers/document_switcher/document_switcher.py:165
 #: setzer/workspace/sidebar/document_structure_page/files_viewgtk.py:247
-#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:140
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:155
 msgid "Open Containing Folder"
 msgstr "Apri cartella contenitore"
 
-#: setzer/popovers/document_switcher/document_switcher.py:192
+#: setzer/popovers/document_switcher/document_switcher.py:172
+#: setzer/workspace/tab_context_menu.py:81
 msgid "Close Others"
 msgstr "Chiudi gli altri"
 
-#: setzer/popovers/document_switcher/document_switcher.py:403
+#: setzer/popovers/document_switcher/document_switcher.py:389
 msgid "Select Root Document"
 msgstr "Seleziona documento radice"
 
-#: setzer/popovers/document_switcher/document_switcher.py:420
+#: setzer/popovers/document_switcher/document_switcher.py:406
 #: setzer/popovers/document_switcher/document_switcher_viewgtk.py:39
-#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:148
+#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:248
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:76
 msgid "Open Documents"
 msgstr "Documenti aperti"
@@ -8758,36 +8820,36 @@ msgstr "Documenti aperti"
 msgid "Search documents…"
 msgstr "Cerca documenti…"
 
-#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:77
+#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:76
 msgid "Set One Document as Root"
 msgstr "Imposta un documento come principale"
 
-#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:80
+#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:79
 msgid "Designate a document as the build root"
 msgstr "Designa un documento come radice di compilazione"
 
-#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:86
+#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:85
 #: setzer/workspace/sidebar/document_structure_page/files_viewgtk.py:254
 msgid "Unset Root Document"
 msgstr "Rimuovi impostazione documento principale"
 
-#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:88
+#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:87
 msgid "Remove the Root Document Designation"
 msgstr "Rimuovi la designazione di documento radice"
 
-#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:95
+#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:94
 msgid "Click on a document in the list below to set it as root. The root document will get built, no matter which document you are currently editing, and it will always display in the .pdf preview. The build log will also refer to the root document. This is often useful for working on large projects where typically a top level document (the root) will contain multiple lower level files via include statements."
 msgstr "Fai clic su un documento nell'elenco sottostante per impostarlo come principale. Il documento principale verrà compilato, indipendentemente dal documento che stai modificando, e verrà sempre mostrato nell'anteprima .pdf. Anche il registro di compilazione farà riferimento al documento principale. Questo è spesso utile lavorando su progetti di grandi dimensioni in cui un documento di livello superiore (il principale) contiene tipicamente più file di livello inferiore tramite istruzioni include."
 
-#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:98
+#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:97
 msgid "Exit Root Document Selection Mode"
 msgstr "Esci dalla modalità di selezione del documento radice"
 
-#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:116
+#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:115
 msgid "Open a document not in the recent list"
 msgstr "Apri un documento non nell’elenco recenti"
 
-#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:122
+#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:121
 msgid "No Matching Documents"
 msgstr "Nessun documento corrispondente"
 
@@ -8796,7 +8858,7 @@ msgid "Open a Document…"
 msgstr "Apri un documento…"
 
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:71
-#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:376
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:391
 msgid "Open a Folder…"
 msgstr "Apri una cartella…"
 
@@ -8804,24 +8866,28 @@ msgstr "Apri una cartella…"
 msgid "Save All Documents"
 msgstr "Salva tutti i documenti"
 
-#: setzer/popovers/hamburger_menu/hamburger_menu.py:137
+#: setzer/popovers/hamburger_menu/hamburger_menu.py:120
+msgid "Recover Unsaved Documents…"
+msgstr "Recupera documenti non salvati…"
+
+#: setzer/popovers/hamburger_menu/hamburger_menu.py:143
 msgid "Save as Template…"
 msgstr "Salva come modello…"
 
-#: setzer/popovers/hamburger_menu/hamburger_menu.py:168
+#: setzer/popovers/hamburger_menu/hamburger_menu.py:174
 #, python-brace-format
 msgid "Update Available ({version})…"
 msgstr "Aggiornamento disponibile ({version})…"
 
-#: setzer/popovers/hamburger_menu/hamburger_menu.py:201
+#: setzer/popovers/hamburger_menu/hamburger_menu.py:207
 msgid "No Recent Documents"
 msgstr "Nessun documento recente"
 
-#: setzer/popovers/hamburger_menu/hamburger_menu.py:211
+#: setzer/popovers/hamburger_menu/hamburger_menu.py:217
 msgid "Clear Recent Documents"
 msgstr "Cancella i documenti recenti"
 
-#: setzer/popovers/hamburger_menu/hamburger_menu.py:257
+#: setzer/popovers/hamburger_menu/hamburger_menu.py:263
 msgid "Main Menu"
 msgstr "Menu principale"
 
@@ -9546,111 +9612,125 @@ msgstr "Scegli file"
 msgid "Sidebar width"
 msgstr "Larghezza della barra laterale"
 
-#: setzer/workspace/actions/actions.py:685
-#: setzer/workspace/actions/actions.py:736
+#: setzer/workspace/actions/actions.py:695
+#: setzer/workspace/actions/actions.py:746
 msgid "Create Document From Template"
 msgstr "Crea documento da modello"
 
-#: setzer/workspace/actions/actions.py:686
+#: setzer/workspace/actions/actions.py:696
 msgid "Pick a template from your Templates folder, then choose where to save the new copy"
 msgstr "Scegli un modello dalla cartella Modelli, poi dove salvare la nuova copia"
 
-#: setzer/workspace/actions/actions.py:689
+#: setzer/workspace/actions/actions.py:699
 msgid "Choose Location"
 msgstr "Scegli posizione"
 
-#: setzer/workspace/actions/actions.py:714
+#: setzer/workspace/actions/actions.py:724
 msgid "No Templates Yet"
 msgstr "Nessun modello"
 
-#: setzer/workspace/actions/actions.py:716
+#: setzer/workspace/actions/actions.py:726
 msgid "Templates are ordinary LaTeX files in “{}”. Add a .tex file there — or save one from this app — and it will show up here."
 msgstr "I modelli sono normali file LaTeX in «{}». Aggiungi lì un file .tex — o salvaNE uno da questa applicazione — e comparirà qui."
 
-#: setzer/workspace/actions/actions.py:720
+#: setzer/workspace/actions/actions.py:730
 msgid "Open Templates Folder"
 msgstr "Apri cartella Modelli"
 
-#: setzer/workspace/actions/actions.py:757
+#: setzer/workspace/actions/actions.py:767
 msgid "The selected destination is not a local file"
 msgstr "La destinazione selezionata non è un file locale."
 
-#: setzer/workspace/actions/actions.py:783
+#: setzer/workspace/actions/actions.py:793
 msgid "The active document is saved as a .tex file in your Templates folder"
 msgstr "Il documento attivo viene salvato come file .tex nella cartella Modelli"
 
-#: setzer/workspace/actions/actions.py:805
+#: setzer/workspace/actions/actions.py:815
 msgid "Template saved to {}"
 msgstr "Modello salvato in {}"
 
-#: setzer/workspace/actions/actions.py:834
+#: setzer/workspace/actions/actions.py:844
 msgid "Open a Folder"
 msgstr "Apri una cartella"
 
-#: setzer/workspace/actions/actions.py:859
+#: setzer/workspace/actions/actions.py:869
 msgid "This folder is not a local directory"
 msgstr "Questa cartella non è una directory locale."
 
-#: setzer/workspace/actions/actions.py:863
+#: setzer/workspace/actions/actions.py:873
 msgid "No LaTeX or Typst document was found in this folder"
 msgstr "Nessun documento LaTeX o Typst trovato in questa cartella"
 
-#: setzer/workspace/actions/actions.py:875
+#: setzer/workspace/actions/actions.py:885
 msgid "Main document"
 msgstr "Documento principale"
 
-#: setzer/workspace/actions/actions.py:877
+#: setzer/workspace/actions/actions.py:887
 msgid "Choose the Main Document"
 msgstr "Scegli il documento principale"
 
-#: setzer/workspace/actions/actions.py:878
+#: setzer/workspace/actions/actions.py:888
 msgid "This folder contains more than one main document. Choose the document to build and preview."
 msgstr "Questa cartella contiene più di un documento principale. Scegli il documento da compilare e visualizzare."
 
-#: setzer/workspace/actions/actions.py:1005
+#: setzer/workspace/actions/actions.py:1040
 msgid "Clear Recent List?"
 msgstr "Cancellare l'elenco recenti?"
 
-#: setzer/workspace/actions/actions.py:1006
+#: setzer/workspace/actions/actions.py:1041
 msgid "This does not delete the files themselves"
 msgstr "I file stessi non vengono eliminati."
 
-#: setzer/workspace/actions/actions.py:1008
+#: setzer/workspace/actions/actions.py:1043
 msgid "Clear"
 msgstr "Cancella"
 
-#: setzer/workspace/actions/actions.py:1191
+#: setzer/workspace/actions/actions.py:1226
 msgid "Building the last saved version. Unsaved changes are not included."
 msgstr "Compilazione dell’ultima versione salvata. Le modifiche non salvate non sono incluse."
 
-#: setzer/workspace/actions/actions.py:1219
+#: setzer/workspace/actions/actions.py:1254
 msgid "No PDF yet. Build the document first (F5)."
 msgstr "Ancora nessun PDF. Compila prima il documento (F5)."
 
-#: setzer/workspace/actions/actions.py:2518
+#: setzer/workspace/actions/actions.py:1766
+#, python-brace-format
+msgid "Closed {closed}, {pinned} pinned tab kept"
+msgid_plural "Closed {closed}, {pinned} pinned tabs kept"
+msgstr[0] "{closed} chiusa, {pinned} scheda fissata mantenuta"
+msgstr[1] "{closed} chiuse, {pinned} schede fissate mantenute"
+
+#: setzer/workspace/actions/actions.py:1771
+#, python-brace-format
+msgid "Closed {closed} tab"
+msgid_plural "Closed {closed} tabs"
+msgstr[0] "{closed} scheda chiusa"
+msgstr[1] "{closed} schede chiuse"
+
+#: setzer/workspace/actions/actions.py:2632
 msgid "Select text or an image inside the page area"
 msgstr "Seleziona testo o un’immagine nell’area della pagina"
 
-#: setzer/workspace/actions/actions.py:2520
-#: setzer/workspace/actions/actions.py:2527
-#: setzer/workspace/actions/actions.py:2535
-#: setzer/workspace/actions/actions.py:2557
+#: setzer/workspace/actions/actions.py:2634
+#: setzer/workspace/actions/actions.py:2641
+#: setzer/workspace/actions/actions.py:2649
+#: setzer/workspace/actions/actions.py:2671
 msgid "Could not map the PDF selection to source. Build the document first."
 msgstr "Impossibile associare la selezione PDF al codice sorgente. Compila prima il documento."
 
-#: setzer/workspace/actions/actions.py:3618
+#: setzer/workspace/actions/actions.py:3732
 msgid "Could not find “{}” in the PDF"
 msgstr "Impossibile trovare «{}» nel PDF"
 
-#: setzer/workspace/actions/actions.py:3664
+#: setzer/workspace/actions/actions.py:3778
 msgid "Could not render “{}” as an image"
 msgstr "Impossibile convertire «{}» in immagine"
 
-#: setzer/workspace/actions/actions.py:3670
+#: setzer/workspace/actions/actions.py:3784
 msgid "“{}” copied as an image"
 msgstr "«{}» copiato come immagine"
 
-#: setzer/workspace/actions/actions.py:3672
+#: setzer/workspace/actions/actions.py:3786
 msgid "Could not copy “{}” as an image"
 msgstr "Impossibile copiare «{}» come immagine"
 
@@ -9811,7 +9891,7 @@ msgid "Search Build Log"
 msgstr "Cerca nel registro di compilazione"
 
 #: setzer/workspace/build_log/build_log_panel_viewgtk.py:274
-#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:217
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:232
 msgid "Collapse or Expand Group"
 msgstr "Comprimi o espandi il gruppo"
 
@@ -9932,7 +10012,7 @@ msgstr "Mostra/nascondi barra laterale sinistra (Struttura del documento / Simbo
 
 #: setzer/workspace/headerbar/headerbar_viewgtk.py:78
 #: setzer/workspace/headerbar/headerbar_viewgtk.py:80
-#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:356
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:371
 msgid "Open a Document"
 msgstr "Apri un documento"
 
@@ -10391,7 +10471,7 @@ msgid "Bibliographies"
 msgstr "Bibliografie"
 
 #: setzer/workspace/sidebar/document_structure_page/files_viewgtk.py:248
-#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:142
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:157
 msgid "Open Terminal"
 msgstr "Apri terminale"
 
@@ -10892,79 +10972,83 @@ msgid "Changed on Disk Since Last Opened"
 msgstr "Modificato su disco dall'ultima apertura"
 
 #: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:81
-#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:157
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:172
 msgid "Remove From Recent List"
 msgstr "Rimuovi dall'elenco recenti"
 
-#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:107
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:122
 msgid "Pin"
 msgstr "Blocca"
 
-#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:107
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:122
 msgid "Unpin"
 msgstr "Sblocca"
 
-#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:326
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:341
 msgid "Write Beautiful Documents With Ease"
 msgstr "Scrivi splendidi documenti con facilità"
 
-#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:360
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:375
 msgid "New LaTeX"
 msgstr "Nuovo LaTeX"
 
-#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:378
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:393
 msgid "New BibTeX File"
 msgstr "Nuovo file BibTeX"
 
-#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:435
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:416
+msgid "Review…"
+msgstr "Esamina…"
+
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:478
 msgid "Documents you open will appear here for quick access"
 msgstr "I documenti che apri appariranno qui per un accesso rapido."
 
-#: setzer/workspace/workspace.py:295
+#: setzer/workspace/workspace.py:311
 #, python-brace-format
 msgid "{name} is already open"
 msgstr "{name} è già aperto"
 
-#: setzer/workspace/workspace.py:454
+#: setzer/workspace/workspace.py:548
 #, python-brace-format
 msgid "Untitled Document {number}"
 msgstr "Documento senza nome {number}"
 
-#: setzer/workspace/workspace.py:1360
+#: setzer/workspace/workspace.py:1459
 #, python-brace-format
 msgid "Workspace was not opened: {count} document could not be found."
 msgid_plural "Workspace was not opened: {count} documents could not be found."
 msgstr[0] "L’area di lavoro non è stata aperta: {count} documento non è stato trovato."
 msgstr[1] "L’area di lavoro non è stata aperta: {count} documenti non sono stati trovati."
 
-#: setzer/workspace/workspace.py:1368
+#: setzer/workspace/workspace.py:1467
 #, python-brace-format
 msgid "Workspace was not opened: none of its documents could be loaded (files may have been moved or deleted): {name}"
 msgstr "L’area di lavoro non è stata aperta: nessuno dei suoi documenti è stato caricato (i file potrebbero essere stati spostati o eliminati): {name}"
 
-#: setzer/workspace/workspace.py:1432
+#: setzer/workspace/workspace.py:1531
 #, python-brace-format
 msgid "Could not open workspace: {name}"
 msgstr "Impossibile aprire l'area di lavoro: {name}"
 
-#: setzer/workspace/workspace.py:1834
+#: setzer/workspace/workspace.py:1933
 #, python-brace-format
 msgid "Could not save workspace state: {error}"
 msgstr "Impossibile salvare lo stato dell'area di lavoro: {error}"
 
-#: setzer/workspace/workspace_presenter.py:1121
+#: setzer/workspace/workspace_presenter.py:1123
 msgid "Pinned tabs cannot be closed. Unpin the tab first."
 msgstr "Le schede fissate non possono essere chiuse. Rimuovi prima il fissaggio della scheda."
 
-#: setzer/workspace/workspace_presenter.py:1126
+#: setzer/workspace/workspace_presenter.py:1128
 msgid "Unpin and Close"
 msgstr "Rimuovi fissaggio e chiudi"
 
-#: setzer/workspace/workspace_presenter.py:1324
+#: setzer/workspace/workspace_presenter.py:1326
 msgid "File unavailable"
 msgstr "File non disponibile"
 
-#: setzer/workspace/workspace_presenter.py:1327
+#: setzer/workspace/workspace_presenter.py:1329
 msgid "Unsaved changes"
 msgstr "Modifiche non salvate"
 
