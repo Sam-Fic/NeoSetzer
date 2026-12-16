@@ -35,14 +35,22 @@ def _renderer_method(name, **namespace):
         node for node in renderer.body
         if isinstance(node, ast.FunctionDef) and node.name == name
     )
-    namespace = {'math': math, 'queue': queue, 'threading': threading, **namespace}
-    # 判定核心抽成了模块级纯函数（renderer 里 update_rendered_pages 引用它），
-    # 一并装进命名空间。
-    helper = next(
-        (node for node in RENDERER_TREE.body
-         if isinstance(node, ast.FunctionDef)
-         and node.name == 'page_texture_still_valid'), None)
-    body = [helper, method] if helper is not None else [method]
+    from setzer.document.preview.preview_limits import (
+        DISPLAY_MAX_RASTER_BYTES, fit_raster_size)
+    namespace = {
+        'math': math, 'queue': queue, 'threading': threading,
+        'fit_raster_size': fit_raster_size,
+        'DISPLAY_MAX_RASTER_BYTES': DISPLAY_MAX_RASTER_BYTES,
+        **namespace,
+    }
+    # 判定核心与栅格目标宽抽成了模块级纯函数，一并装进命名空间。
+    helper_names = {'page_texture_still_valid', 'page_render_size',
+                    'bounded_page_width'}
+    helpers = [
+        node for node in RENDERER_TREE.body
+        if isinstance(node, ast.FunctionDef) and node.name in helper_names
+    ]
+    body = helpers + [method]
     module = ast.Module(body=body, type_ignores=[])
     exec(compile(ast.fix_missing_locations(module), str(RENDERER_SOURCE), 'exec'),
          namespace)

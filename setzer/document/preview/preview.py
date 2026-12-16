@@ -50,6 +50,11 @@ import setzer.document.preview.preview_links_parser as preview_links_parser
 import setzer.document.preview.preview_zoom_manager as preview_zoom_manager
 import setzer.document.preview.preview_annotations as preview_annotations
 from setzer.document.preview import annotation_geometry
+from setzer.document.preview.preview_limits import (
+    SELECTION_MAX_RASTER_BYTES,
+    fit_raster_size,
+    valid_page_size,
+)
 import setzer.document.preview.context_menu.context_menu as context_menu
 from setzer.helpers.observable import Observable
 from setzer.document.preview.external_pdf_monitor import (
@@ -1429,10 +1434,13 @@ class Preview(Observable):
             poppler_page = self.poppler_document.get_page(page)
             pw, ph = poppler_page.get_size()
             s = _TEXT_INK_SCALE
-            surface = cairo.ImageSurface(cairo.Format.ARGB32,
-                                         max(1, int(pw * s)), max(1, int(ph * s)))
+            fit = fit_raster_size(pw, ph, s, SELECTION_MAX_RASTER_BYTES)
+            if fit is None or fit[3]:
+                raise ValueError('selection raster exceeds memory budget')
+            width, height, effective_scale, _clamped = fit
+            surface = cairo.ImageSurface(cairo.Format.ARGB32, width, height)
             ctx = cairo.Context(surface)
-            ctx.scale(s, s)
+            ctx.scale(effective_scale, effective_scale)
             ctx.set_source_rgb(1, 1, 1)
             ctx.paint()
             poppler_page.render(ctx)
@@ -1564,8 +1572,7 @@ class Preview(Observable):
                     size = page.get_size()
                     width = float(size.width)
                     height = float(size.height)
-                    if (not math.isfinite(width) or not math.isfinite(height)
-                            or width <= 0 or height <= 0):
+                    if not valid_page_size(width, height):
                         raise ValueError('PDF page has invalid dimensions')
                     new_page_sizes.append((width, height))
                 new_vertical_margin = self._calculate_vertical_margin(

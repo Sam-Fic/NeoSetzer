@@ -39,6 +39,11 @@ sys.path.insert(0, REPO)
 import cairo
 import numpy as np
 
+from setzer.document.preview.preview_limits import (
+    SELECTION_MAX_RASTER_BYTES,
+    fit_raster_size,
+)
+
 SRC = os.path.join(REPO, 'setzer', 'document', 'preview', 'preview.py')
 _METHODS = ('_tighten_selection_boxes', '_get_line_ink_profiles',
             '_get_selection_raster', '_get_text_layout_lines',
@@ -50,6 +55,8 @@ def _load_methods():
     cls = next(n for n in tree.body
                if isinstance(n, ast.ClassDef) and n.name == 'Preview')
     ns = {'cairo': cairo, 'math': math, 'np': np,
+          'fit_raster_size': fit_raster_size,
+          'SELECTION_MAX_RASTER_BYTES': SELECTION_MAX_RASTER_BYTES,
           '_TEXT_INK_SCALE': 2.0, '_TEXT_INK_THRESHOLD': 200,
           '_TEXT_INK_RASTER_MAX_PAGES': 4,
           '_TEXT_INK_BOX_MAX_ENTRIES': 16384,
@@ -220,6 +227,17 @@ class SelectionRasterTest(unittest.TestCase):
         first = fake._get_selection_raster(0)
         second = fake._get_selection_raster(0)
         self.assertIs(first, second)
+        self.assertEqual(fake.poppler_document.get_page.call_count, 1)
+
+    def test_oversized_page_is_skipped_before_surface_allocation(self):
+        huge = mock.Mock()
+        huge.get_size.return_value = (20000.0, 20000.0)
+        fake = self._fake(lambda page: huge)
+        fake_cairo = mock.Mock()
+        with mock.patch.dict(_NS, {'cairo': fake_cairo}):
+            self.assertIsNone(fake._get_selection_raster(0))
+            self.assertIsNone(fake._get_selection_raster(0))
+        fake_cairo.ImageSurface.assert_not_called()
         self.assertEqual(fake.poppler_document.get_page.call_count, 1)
 
 

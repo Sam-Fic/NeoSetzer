@@ -18,6 +18,8 @@ from pathlib import Path
 from types import MethodType
 from unittest import mock
 
+from setzer.document.preview.preview_limits import valid_page_size
+
 ROOT = Path(__file__).resolve().parents[2]
 PREVIEW = 'setzer/document/preview/preview.py'
 
@@ -48,6 +50,7 @@ def make_namespace(document):
         'GLib': mock.Mock(filename_to_uri=lambda p: 'uri:' + p),
         'ExternalPdfState': mock.Mock(CURRENT='current'),
         'math': math,
+        'valid_page_size': valid_page_size,
         '_EXTERNAL_PDF_DEBUG': False,
         '_pdf_monitor_debug': lambda *args, **kwargs: None,
     }

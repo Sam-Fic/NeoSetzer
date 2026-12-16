@@ -11,6 +11,7 @@ from unittest.mock import Mock
 
 from setzer.document.preview.preview_layouter import PreviewLayouter
 from setzer.document.preview.external_pdf_monitor import ExternalPdfState
+from setzer.document.preview.preview_limits import valid_page_size
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -245,6 +246,7 @@ class TestPreviewPageSizes(unittest.TestCase):
                            GLib=SimpleNamespace(filename_to_uri=lambda path: path),
                            ExternalPdfState=ExternalPdfState,
                            math=math,
+                           valid_page_size=valid_page_size,
                            _EXTERNAL_PDF_DEBUG=False,
                            _pdf_monitor_debug=lambda *args, **kwargs: None)
         self.preview = cls()

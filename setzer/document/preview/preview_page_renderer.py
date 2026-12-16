@@ -32,6 +32,23 @@ from setzer.document.preview.magnifier_geometry import (
     magnifier_tile_coverage,
 )
 from setzer.helpers.observable import Observable
+from setzer.document.preview.preview_limits import (
+    DISPLAY_MAX_RASTER_BYTES,
+    fit_raster_size,
+)
+
+
+def page_render_size(page_width, page_height, hidpi_factor, divisor=1):
+    '''整页纹理的像素宽高与有效密度（相对逻辑页面尺寸），受预算约束。'''
+    fit = fit_raster_size(page_width, page_height, hidpi_factor / divisor,
+                          DISPLAY_MAX_RASTER_BYTES)
+    return None if fit is None else fit[:3]
+
+
+def bounded_page_width(page_width, page_height, hidpi_factor):
+    '''整页纹理在当前缩放下应达到的像素宽，已按单张栅格预算封顶。'''
+    size = page_render_size(page_width, page_height, hidpi_factor)
+    return 0 if size is None else size[0]
 
 
 def page_texture_still_valid(page_data, page_number, pdf_version, page_width,
@@ -319,8 +336,12 @@ class PreviewPageRenderer(Observable):
                     # update_rendered_pages 的入队策略）。绘制端
                     # （draw_rendered_page）按 surface 实际尺寸缩放到页面矩形。
                     divisor = 4 if todo.get('draft', False) else 1
-                    width = max(1, int(todo['page_width'] * todo['hidpi_factor'] / divisor))
-                    height = max(1, int(todo['page_height'] * todo['hidpi_factor'] / divisor))
+                    size = page_render_size(
+                        todo['page_width'], todo['page_height'],
+                        todo['hidpi_factor'], divisor)
+                    if size is None:
+                        raise ValueError('page raster exceeds memory budget')
+                    width, height, effective_density = size
                     surface = cairo.ImageSurface(cairo.Format.ARGB32, width, height)
                     ctx = cairo.Context(surface)
 
@@ -328,7 +349,8 @@ class PreviewPageRenderer(Observable):
                     ctx.rectangle(0, 0, width, height)
                     ctx.fill()
 
-                    ctx.scale(todo['scale_factor'] * todo['hidpi_factor'] / divisor, todo['scale_factor'] * todo['hidpi_factor'] / divisor)
+                    render_scale = todo['scale_factor'] * effective_density
+                    ctx.scale(render_scale, render_scale)
                     page.render(ctx)
 
                     if colors != None:
@@ -738,7 +760,9 @@ class PreviewPageRenderer(Observable):
                     continue
                 # 原子替换同一页的 surface；旧图一直保留到这里，没有超时白屏。
                 self.rendered_pages[page_number] = item
-                if item[0].get_width() >= item[1] * layout.hidpi_factor:
+                target_width = bounded_page_width(item[1], item[2],
+                                                  layout.hidpi_factor)
+                if item[0].get_width() >= target_width:
                     self._pending_page_renders.pop(page_number, None)
                 changed = True
         if changed:
@@ -894,8 +918,11 @@ class PreviewPageRenderer(Observable):
             page_width = int(original_size[0])
             page_height = int(original_size[1])
             target = (page_width, page_height) + common_target
-            # 全分辨率纹理的设备像素宽，用于识别低分辨率 draft 占位。
-            full_device_width = page_width * hidpi_factor
+            # 当前缩放的目标纹理宽（已按单张栅格预算封顶），用于识别
+            # 低分辨率 draft 占位；不能直接用未封顶的设备像素宽，否则
+            # 超预算页面会永远被判为“尚未全分辨率”而反复重渲。
+            target_device_width = bounded_page_width(
+                page_width, page_height, hidpi_factor)
             page_data = rendered_pages.get(page_number)
             # 版本不匹配的占位条目（旧 PDF 纹理）同样触发重绘：保留显示但
             # 必须排队产出新版本结果来替换。低分辨率 draft 占位（快速滚动
@@ -904,7 +931,8 @@ class PreviewPageRenderer(Observable):
             needs_render = not page_texture_still_valid(
                 page_data, page_number, pdf_version, page_width, page_height,
                 page_hashes)
-            if not needs_render and page_data[0].get_width() < full_device_width:
+            if (not needs_render
+                    and page_data[0].get_width() < target_device_width):
                 needs_render = True
             if not needs_render:
                 if self._pending_page_renders.pop(page_number, None) is not None:

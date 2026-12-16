@@ -29,6 +29,10 @@ import tempfile
 from setzer.app.color_manager import ColorManager
 from setzer.helpers import animation_prefs
 from setzer.helpers import toast as toast_helpers
+from setzer.document.preview.preview_limits import (
+    DISPLAY_MAX_RASTER_BYTES,
+    fit_raster_size,
+)
 
 
 # synctex 正向同步高亮（编辑器 → PDF 预览）的最大 alpha。
@@ -1158,8 +1162,10 @@ class PreviewPresenter(object):
         if scale is None:
             layout_scale = self.preview.layout.scale_factor if self.preview.layout is not None else 1.0
             scale = max(layout_scale, 2.0)
-        surf_w = max(1, int(round(sw * scale)))
-        surf_h = max(1, int(round(sh * scale)))
+        fit = fit_raster_size(sw, sh, scale, DISPLAY_MAX_RASTER_BYTES)
+        if fit is None or fit[3]:
+            return (None, 0, 0)
+        surf_w, surf_h, scale, _clamped = fit
         surface = cairo.ImageSurface(cairo.Format.ARGB32, surf_w, surf_h)
         ctx = cairo.Context(surface)
         if rotation == 0:
@@ -1173,9 +1179,16 @@ class PreviewPresenter(object):
             page.render(ctx)
         return (surface, surf_w, surf_h)
 
+    def _show_page_image_too_large(self):
+        toast_helpers.show(
+            _('This page is too large to copy or save as an image.'),
+            timeout=5, throttle_ms=5000, key='page_image_too_large')
+
     def copy_page_image(self, page_number):
         surface, w, h = self._render_page_surface(page_number)
-        if surface is None: return
+        if surface is None:
+            self._show_page_image_too_large()
+            return
         pixbuf = Gdk.pixbuf_get_from_surface(surface, 0, 0, w, h)
         if pixbuf is None: return
         Gdk.Display.get_default().get_clipboard().set_content(Gdk.ContentProvider.new_for_pixbuf(pixbuf))
@@ -1200,7 +1213,9 @@ class PreviewPresenter(object):
         path = file.get_path()
         if path is None: return
         surface, w, h = self._render_page_surface(page_number)
-        if surface is None: return
+        if surface is None:
+            self._show_page_image_too_large()
+            return
         try:
             surface.write_to_png(path)
         except Exception:
