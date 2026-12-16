@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: setzer\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-17 00:56+0800\n"
+"POT-Creation-Date: 2026-12-17 04:15+0800\n"
 "PO-Revision-Date: 2023-06-28 14:11+0000\n"
 "Last-Translator: Óscar Fernández Díaz <oscfdezdz@users.noreply.hosted.weblate.org>\n"
 "Language-Team: German <https://hosted.weblate.org/projects/setzer/application/de/>\n"
@@ -410,9 +410,9 @@ msgstr "Eingebettetes Terminal ist auf diesem System nicht verfügbar."
 
 #: setzer/ai_fix/agent_session.py:213 setzer/ai_fix/annotation_sender.py:454
 #: setzer/workspace/build_log/build_log_controller.py:471
-#: setzer/workspace/headerbar/headerbar.py:461
-#: setzer/workspace/sidebar/git/git_section.py:813
-#: setzer/workspace/sidebar/git/git_section.py:1005
+#: setzer/workspace/headerbar/headerbar.py:464
+#: setzer/workspace/sidebar/git/git_section.py:814
+#: setzer/workspace/sidebar/git/git_section.py:1006
 msgid "No agent tool configured. Add one in Preferences → General → AI Settings."
 msgstr "Kein Agent-Werkzeug konfiguriert. Fügen Sie eines unter Einstellungen → Allgemein → KI-Einstellungen hinzu."
 
@@ -422,7 +422,7 @@ msgstr "Kein Agent-Werkzeug konfiguriert. Fügen Sie eines unter Einstellungen �
 #: setzer/workspace/build_log/build_log_controller.py:456
 #: setzer/workspace/build_log/build_log_controller.py:589
 #: setzer/workspace/build_log/build_log_controller.py:594
-#: setzer/workspace/headerbar/headerbar.py:445
+#: setzer/workspace/headerbar/headerbar.py:448
 #: setzer/workspace/sidebar/ai_page/ai_page.py:608
 msgid "Please save the document first"
 msgstr "Bitte speichern Sie zuerst das Dokument"
@@ -453,9 +453,9 @@ msgstr "Agent-Werkzeug gewechselt"
 #: setzer/ai_fix/preview_dialog_viewgtk.py:61
 #: setzer/dialogs/autosave_recovery/autosave_recovery.py:90
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:371
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:822
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:846
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1544
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:825
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:849
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1547
 #: setzer/dialogs/build_save/build_save.py:38
 #: setzer/dialogs/building_failed/building_failed.py:59
 #: setzer/dialogs/close_confirmation/close_confirmation.py:59
@@ -473,8 +473,9 @@ msgstr "Agent-Werkzeug gewechselt"
 #: setzer/dialogs/preferences/pages/page_appearance.py:1173
 #: setzer/dialogs/preferences/pages/page_appearance.py:1669
 #: setzer/dialogs/preferences/pages/page_appearance.py:1787
-#: setzer/dialogs/preferences/pages/page_build_system.py:648
-#: setzer/dialogs/preferences/pages/page_build_system.py:951
+#: setzer/dialogs/preferences/pages/page_build_system.py:698
+#: setzer/dialogs/preferences/pages/page_build_system.py:718
+#: setzer/dialogs/preferences/pages/page_build_system.py:1021
 #: setzer/dialogs/preferences/pages/page_editor.py:761
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:554
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:712
@@ -489,22 +490,22 @@ msgstr "Agent-Werkzeug gewechselt"
 #: setzer/dialogs/project_build_configuration_viewgtk.py:384
 #: setzer/dialogs/replace_confirmation/replace_confirmation.py:56
 #: setzer/dialogs/save_document/save_document.py:104
-#: setzer/dialogs/save_document/save_document.py:356
+#: setzer/dialogs/save_document/save_document.py:386
 #: setzer/dialogs/workspace_missing_documents/workspace_missing_documents.py:94
 #: setzer/document/preview/diff_change_dialog.py:76
 #: setzer/document/preview/preview_controller.py:1253
-#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:96
-#: setzer/workspace/actions/actions.py:698
-#: setzer/workspace/actions/actions.py:799
-#: setzer/workspace/actions/actions.py:891
-#: setzer/workspace/actions/actions.py:1042
+#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:63
+#: setzer/workspace/actions/actions.py:712
+#: setzer/workspace/actions/actions.py:813
+#: setzer/workspace/actions/actions.py:950
+#: setzer/workspace/actions/actions.py:1082
 #: setzer/workspace/sidebar/document_structure_page/structure.py:501
 #: setzer/workspace/sidebar/document_structure_page/structure.py:653
-#: setzer/workspace/sidebar/git/git_section.py:924
-#: setzer/workspace/sidebar/git/git_section.py:1417
-#: setzer/workspace/sidebar/git/git_section.py:1543
-#: setzer/workspace/sidebar/git/git_section.py:1611
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:268
+#: setzer/workspace/sidebar/git/git_section.py:925
+#: setzer/workspace/sidebar/git/git_section.py:1478
+#: setzer/workspace/sidebar/git/git_section.py:1604
+#: setzer/workspace/sidebar/git/git_section.py:1672
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:269
 msgid "Cancel"
 msgstr "_Abbrechen"
 
@@ -586,7 +587,7 @@ msgstr "Der Agent-Prozess wird beendet und das Gespräch geht verloren."
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:595
 #: setzer/dialogs/preferences/pages/page_snippets.py:157
 #: setzer/document/preview/diff_change_dialog.py:110
-#: setzer/workspace/actions/actions.py:729
+#: setzer/workspace/actions/actions.py:743
 msgid "Close"
 msgstr "Schließen"
 
@@ -604,14 +605,14 @@ msgstr "Keine Anmerkungen zu senden"
 #: setzer/ai_fix/annotation_sender.py:126
 #: setzer/ai_fix/annotation_sender.py:164
 #: setzer/workspace/build_log/build_log_controller.py:451
-#: setzer/workspace/headerbar/headerbar.py:441
+#: setzer/workspace/headerbar/headerbar.py:444
 msgid "No active document"
 msgstr "Kein aktives Dokument"
 
 #: setzer/ai_fix/annotation_sender.py:136
-#: setzer/workspace/actions/actions.py:2259
-#: setzer/workspace/actions/actions.py:2588
-#: setzer/workspace/actions/actions.py:2872
+#: setzer/workspace/actions/actions.py:2299
+#: setzer/workspace/actions/actions.py:2628
+#: setzer/workspace/actions/actions.py:2912
 msgid "Select some text first"
 msgstr "Bitte zuerst Text auswählen"
 
@@ -621,9 +622,9 @@ msgstr "Die ausgewählte Aufgabe ist nicht mehr verfügbar. Wählen Sie eine and
 
 #: setzer/ai_fix/annotation_sender.py:267
 #: setzer/workspace/build_log/build_log_controller.py:185
-#: setzer/workspace/build_log/build_log_panel_viewgtk.py:502
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:515
 #: setzer/workspace/sidebar/ai_page/ai_page.py:572
-#: setzer/workspace/sidebar/symbols_page/symbols_page.py:591
+#: setzer/workspace/sidebar/symbols_page/symbols_page.py:606
 msgid "Copied to clipboard"
 msgstr "In Zwischenablage kopiert"
 
@@ -633,13 +634,13 @@ msgstr "Keine Anmerkungen zum erneuten Senden"
 
 #: setzer/ai_fix/annotation_sender.py:364
 #: setzer/workspace/build_log/build_log_controller.py:442
-#: setzer/workspace/headerbar/headerbar.py:435
+#: setzer/workspace/headerbar/headerbar.py:438
 msgid "AI agent is disabled. Enable it in Preferences → General → AI Settings."
 msgstr "Der KI-Agent ist deaktiviert. Aktivieren Sie ihn unter Einstellungen → Allgemein → KI-Einstellungen."
 
 #: setzer/ai_fix/annotation_sender.py:441
 #: setzer/workspace/build_log/build_log_controller.py:573
-#: setzer/workspace/sidebar/git/git_section.py:1051
+#: setzer/workspace/sidebar/git/git_section.py:1052
 msgid "Added to trusted projects"
 msgstr "Zu vertrauenswürdigen Projekten hinzugefügt"
 
@@ -710,13 +711,13 @@ msgstr "Datei"
 
 #: setzer/command_palette/catalog.py:96
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:77
-#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:375
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:379
 msgid "New LaTeX Document"
 msgstr "Neues LaTeX-Dokument"
 
 #: setzer/command_palette/catalog.py:97
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:79
-#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:392
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:396
 msgid "New Typst Document"
 msgstr "Neues Typst-Dokument"
 
@@ -727,36 +728,38 @@ msgstr "Neues BibTeX-Dokument"
 
 #: setzer/command_palette/catalog.py:99
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:84
-#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:394
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:398
 msgid "New Document from Template…"
 msgstr "Neues Dokument aus Vorlage…"
 
 #: setzer/command_palette/catalog.py:100
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:85
-#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:395
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:399
 msgid "Document Wizard…"
 msgstr "Dokumentenassistent…"
 
 #: setzer/command_palette/catalog.py:101
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:313
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:86
-#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:396
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:400
 msgid "Create Example Project…"
 msgstr "Beispielprojekt erstellen…"
 
 #: setzer/command_palette/catalog.py:102
 #: setzer/popovers/document_chooser/document_chooser_viewgtk.py:46
-#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:285
+#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:295
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:115
-#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:433
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:437
 msgid "Recent Documents"
 msgstr "Zuletzt geöffnete Dokumente"
 
 #: setzer/command_palette/catalog.py:103
+#: setzer/dialogs/preferences/pages/page_build_system.py:699
+#: setzer/dialogs/preferences/pages/page_build_system.py:1529
 #: setzer/dialogs/spellchecking_words/spellchecking_words_viewgtk.py:77
 #: setzer/dialogs/spellchecking_words/spellchecking_words_viewgtk.py:78
-#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:64
-#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:439
+#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:77
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:443
 msgid "Clear All"
 msgstr "Alles leeren"
 
@@ -771,7 +774,7 @@ msgid "Open Folder"
 msgstr "Ordner öffnen"
 
 #: setzer/command_palette/catalog.py:106
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1363
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1366
 #: setzer/dialogs/close_confirmation/close_confirmation.py:61
 #: setzer/dialogs/document_wizard/document_wizard.py:290
 #: setzer/dialogs/preferences/pages/page_appearance.py:1671
@@ -780,7 +783,7 @@ msgstr "Ordner öffnen"
 #: setzer/dialogs/preferences/pages/page_snippets.py:669
 #: setzer/dialogs/project_build_configuration_viewgtk.py:163
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:97
-#: setzer/workspace/actions/actions.py:800
+#: setzer/workspace/actions/actions.py:814
 msgid "Save"
 msgstr "Speichern"
 
@@ -812,14 +815,14 @@ msgstr "Projekt-Paket exportieren"
 
 #: setzer/command_palette/catalog.py:116
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:293
-#: setzer/document/preview/preview_presenter.py:1231
+#: setzer/document/preview/preview_presenter.py:1246
 msgid "Print"
 msgstr "Drucken"
 
 #: setzer/command_palette/catalog.py:117
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:294
-#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:338
-#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:339
+#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:365
+#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:366
 #: setzer/workspace/sidebar/document_structure_page/files_viewgtk.py:258
 msgid "Close Document"
 msgstr "Schließen"
@@ -845,7 +848,7 @@ msgstr "Tab anheften"
 #: setzer/command_palette/catalog.py:123 setzer/command_palette/catalog.py:124
 #: setzer/command_palette/catalog.py:125 setzer/command_palette/catalog.py:126
 #: setzer/command_palette/catalog.py:127
-#: setzer/dialogs/preferences/pages/page_build_system.py:1067
+#: setzer/dialogs/preferences/pages/page_build_system.py:1137
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:315
 msgid "Build"
 msgstr "Erstellen"
@@ -870,9 +873,9 @@ msgstr "Erstellungsprotokoll anzeigen"
 #: setzer/workspace/build_log/build_log_panel_viewgtk.py:102
 #: setzer/workspace/build_log/build_log_panel_viewgtk.py:111
 #: setzer/workspace/build_log/build_log_panel_viewgtk.py:140
-#: setzer/workspace/build_log/build_log_presenter.py:425
-#: setzer/workspace/build_log/build_log_presenter.py:430
-#: setzer/workspace/build_log/build_log_presenter.py:464
+#: setzer/workspace/build_log/build_log_presenter.py:445
+#: setzer/workspace/build_log/build_log_presenter.py:450
+#: setzer/workspace/build_log/build_log_presenter.py:484
 #: setzer/workspace/headerbar/headerbar_viewgtk.py:122
 #: setzer/workspace/headerbar/headerbar_viewgtk.py:124
 #: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:647
@@ -1072,7 +1075,7 @@ msgstr "Dokumentenassistent"
 #: setzer/command_palette/catalog.py:158 setzer/command_palette/catalog.py:159
 #: setzer/command_palette/catalog.py:160 setzer/command_palette/catalog.py:161
 #: setzer/command_palette/catalog.py:162 setzer/command_palette/catalog.py:163
-#: setzer/document/build_widget/build_widget.py:220
+#: setzer/document/build_widget/build_widget.py:219
 #: setzer/project/build_configuration.py:50
 msgid "LaTeX"
 msgstr "LaTeX"
@@ -1082,7 +1085,7 @@ msgid "Manage Packages"
 msgstr "Pakete verwalten"
 
 #: setzer/command_palette/catalog.py:156
-#: setzer/dialogs/preamble_assistant.py:62
+#: setzer/dialogs/preamble_assistant.py:63
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:146
 msgid "Preamble Assistant"
 msgstr "Präambel-Assistent"
@@ -1153,8 +1156,8 @@ msgstr "Alles ausklappen"
 #: setzer/popovers/context_menu/context_menu_viewgtk.py:251
 #: setzer/workspace/context_menu/context_menu.py:166
 #: setzer/workspace/context_menu/context_menu.py:167
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:243
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:245
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:244
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:246
 msgid "Zoom In"
 msgstr "Vergrößern"
 
@@ -1164,8 +1167,8 @@ msgstr "Vergrößern"
 #: setzer/popovers/context_menu/context_menu_viewgtk.py:236
 #: setzer/workspace/context_menu/context_menu.py:150
 #: setzer/workspace/context_menu/context_menu.py:151
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:211
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:213
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:212
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:214
 msgid "Zoom Out"
 msgstr "Verkleinern"
 
@@ -1252,9 +1255,9 @@ msgstr "Diff-Ansicht"
 #: setzer/command_palette/catalog.py:184
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:320
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:133
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1691
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:280
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:887
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1725
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:281
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:888
 msgid "Fullscreen PDF Preview"
 msgstr "PDF-Vorschau im Vollbild"
 
@@ -1272,15 +1275,15 @@ msgid "Clear Diff Baseline"
 msgstr "Diff-Basislinie löschen"
 
 #: setzer/command_palette/catalog.py:188 setzer/command_palette/catalog.py:189
-#: setzer/command_palette/catalog.py:190 setzer/command_palette/catalog.py:195
-#: setzer/command_palette/catalog.py:196 setzer/command_palette/catalog.py:197
+#: setzer/command_palette/catalog.py:190 setzer/command_palette/catalog.py:198
+#: setzer/command_palette/catalog.py:199 setzer/command_palette/catalog.py:200
 msgid "Application"
 msgstr "Anwendung"
 
 #: setzer/command_palette/catalog.py:188
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:355
 #: setzer/dialogs/preferences/preferences_viewgtk.py:29
-#: setzer/popovers/hamburger_menu/hamburger_menu.py:160
+#: setzer/popovers/hamburger_menu/hamburger_menu.py:162
 msgid "Preferences"
 msgstr "Einstellungen"
 
@@ -1292,13 +1295,14 @@ msgid "Document Properties"
 msgstr "Dokumenteigenschaften"
 
 #: setzer/command_palette/catalog.py:190
-#: setzer/popovers/hamburger_menu/hamburger_menu.py:163
+#: setzer/popovers/hamburger_menu/hamburger_menu.py:165
 msgid "Keyboard Shortcuts"
 msgstr "Tastenkürzel"
 
 #: setzer/command_palette/catalog.py:193 setzer/command_palette/catalog.py:194
+#: setzer/command_palette/catalog.py:197
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:308
-#: setzer/popovers/hamburger_menu/hamburger_menu.py:168
+#: setzer/popovers/hamburger_menu/hamburger_menu.py:170
 #: setzer/workspace/help_panel/help_panel_viewgtk.py:192
 #: setzer/workspace/help_window/help_window.py:60
 #: setzer/workspace/help_window/help_window.py:72
@@ -1310,22 +1314,47 @@ msgid "Open Help"
 msgstr "Hilfe öffnen"
 
 #: setzer/command_palette/catalog.py:194
+#: setzer/popovers/hamburger_menu/hamburger_menu.py:174
+msgid "Typst in NeoSetzer"
+msgstr "Typst in NeoSetzer"
+
+#: setzer/command_palette/catalog.py:195 setzer/command_palette/catalog.py:196
+#: setzer/dialogs/document_wizard/pages/page_general_settings.py:365
+#: setzer/document/preview/preview_presenter.py:1315
+#: setzer/popovers/hamburger_menu/hamburger_menu.py:149
+#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:560
+msgid "Document"
+msgstr "Dokument"
+
+#: setzer/command_palette/catalog.py:195
+#: setzer/popovers/hamburger_menu/hamburger_menu.py:147
+msgid "Set Root Document…"
+msgstr "Hauptdokument festlegen…"
+
+#: setzer/command_palette/catalog.py:196
+#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:100
+#: setzer/popovers/hamburger_menu/hamburger_menu.py:148
+#: setzer/workspace/sidebar/document_structure_page/files_viewgtk.py:254
+msgid "Unset Root Document"
+msgstr "Hauptdokument-Auswahl zurücksetzen"
+
+#: setzer/command_palette/catalog.py:197
 msgid "Help for the Command at the Cursor"
 msgstr "Hilfe zum Befehl an der Cursorposition"
 
-#: setzer/command_palette/catalog.py:195
-#: setzer/popovers/hamburger_menu/hamburger_menu.py:172
+#: setzer/command_palette/catalog.py:198
+#: setzer/popovers/hamburger_menu/hamburger_menu.py:176
 msgid "Check for Updates…"
 msgstr "Nach Updates suchen…"
 
 # Command palette strings (reviewed 2026-08-21).
-#: setzer/command_palette/catalog.py:196
+#: setzer/command_palette/catalog.py:199
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:356
-#: setzer/popovers/hamburger_menu/hamburger_menu.py:179
+#: setzer/popovers/hamburger_menu/hamburger_menu.py:183
 msgid "About NeoSetzer"
 msgstr "Über NeoSetzer"
 
-#: setzer/command_palette/catalog.py:197
+#: setzer/command_palette/catalog.py:200
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:372
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:130
 msgid "Toggle Fullscreen"
@@ -1365,7 +1394,7 @@ msgstr "Befehle und Hilfeseiten durchsuchen"
 msgid "No Commands Found"
 msgstr "Keine Befehle gefunden"
 
-#: setzer/command_palette/dialog.py:319
+#: setzer/command_palette/dialog.py:323
 msgid "Unavailable in the current document or view"
 msgstr "Im aktuellen Dokument oder in der aktuellen Ansicht nicht verfügbar"
 
@@ -1428,37 +1457,37 @@ msgstr ""
 "Norwid Behrnd <nbehrnd@yahoo.com>\n"
 "Óscar Fernández Díaz <oscfdezdz@tuta.io>"
 
-#: setzer/dialogs/add_remove_packages/add_remove_packages_viewgtk.py:35
+#: setzer/dialogs/add_remove_packages/add_remove_packages.py:60
+msgid "Add Package"
+msgstr "Paket einbinden"
+
+#: setzer/dialogs/add_remove_packages/add_remove_packages.py:60
+msgid "Remove Package"
+msgstr "Paket entfernen"
+
+#: setzer/dialogs/add_remove_packages/add_remove_packages_viewgtk.py:37
 #: setzer/popovers/shortcutsbar/document_menu.py:39
 msgid "Add / Remove Packages"
 msgstr "Pakete einbinden / entfernen"
 
-#: setzer/dialogs/add_remove_packages/add_remove_packages_viewgtk.py:50
+#: setzer/dialogs/add_remove_packages/add_remove_packages_viewgtk.py:64
 msgid "Available Packages"
 msgstr "Verfügbare Pakete"
 
-#: setzer/dialogs/add_remove_packages/add_remove_packages_viewgtk.py:51
+#: setzer/dialogs/add_remove_packages/add_remove_packages_viewgtk.py:65
 msgid "Packages you can add to this document"
 msgstr "Pakete, die Sie diesem Dokument hinzufügen können."
 
-#: setzer/dialogs/add_remove_packages/add_remove_packages_viewgtk.py:70
-msgid "Add Package"
-msgstr "Paket einbinden"
-
-#: setzer/dialogs/add_remove_packages/add_remove_packages_viewgtk.py:77
+#: setzer/dialogs/add_remove_packages/add_remove_packages_viewgtk.py:72
 msgid "Installed Packages"
 msgstr "Installierte Pakete"
 
-#: setzer/dialogs/add_remove_packages/add_remove_packages_viewgtk.py:78
+#: setzer/dialogs/add_remove_packages/add_remove_packages_viewgtk.py:73
 msgid "Packages currently used by this document"
 msgstr "Von diesem Dokument derzeit verwendete Pakete."
 
-#: setzer/dialogs/add_remove_packages/add_remove_packages_viewgtk.py:95
-msgid "Remove Package"
-msgstr "Paket entfernen"
-
 #: setzer/dialogs/autosave_recovery/autosave_recovery.py:65
-#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:410
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:414
 msgid "Crash Recovery"
 msgstr "Absturzwiederherstellung"
 
@@ -1573,7 +1602,7 @@ msgid "Keywords"
 msgstr "Schlüsselwörter"
 
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:114
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1160
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1163
 msgid "Reload"
 msgstr "Neu laden"
 
@@ -1736,39 +1765,40 @@ msgid "Untitled BibTeX File"
 msgstr "Unbenannte BibTeX-Datei"
 
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:643
-msgid "Add this entry to the citation list"
-msgstr "Diesen Eintrag zur Zitatliste hinzufügen"
+#, python-brace-format
+msgid "Add {key} to the citation list"
+msgstr "{key} zur Zitierliste hinzufügen"
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:663
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:666
 msgid "No Bibliography Entries Found"
 msgstr "Keine Bibliographieeinträge gefunden"
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:664
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:667
 msgid "Add an entry or adjust the search query"
 msgstr "Fügen Sie einen Eintrag hinzu oder ändern Sie die Suchanfrage."
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:806
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:809
 msgid "Additional fields must use “name = value”"
 msgstr "Zusätzliche Felder müssen „name = value“ verwenden"
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:810
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:813
 #: setzer/document/bibtex/entry_store.py:568
 #, python-brace-format
 msgid "The field “{field}” occurs more than once"
 msgstr "Das Feld „{field}“ kommt mehr als einmal vor"
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:819
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:822
 msgid "Delete BibTeX Entry?"
 msgstr "BibTeX-Eintrag löschen?"
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:820
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:823
 #, python-brace-format
 msgid "Delete “{key}” from this bibliography? This can be undone when the file is open in NeoSetzer."
 msgstr "„{key}“ aus dieser Bibliographie löschen? Dies kann rückgängig gemacht werden, wenn die Datei in NeoSetzer geöffnet ist."
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:823
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1487
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1488
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:826
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1490
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1491
 #: setzer/dialogs/preferences/pages/page_appearance.py:910
 #: setzer/dialogs/preferences/pages/page_snippets.py:414
 #: setzer/dialogs/project_build_configuration_viewgtk.py:198
@@ -1778,174 +1808,174 @@ msgstr "„{key}“ aus dieser Bibliographie löschen? Dies kann rückgängig ge
 msgid "Delete"
 msgstr "Löschen"
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:843
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:846
 msgid "Format Bibliography?"
 msgstr "Bibliographie formatieren?"
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:844
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:847
 msgid "Rewrite every entry with fields in a consistent order and aligned values. Comments and everything outside entries stay unchanged. This can be undone when the file is open in NeoSetzer."
 msgstr "Jeden Eintrag mit Feldern in einheitlicher Reihenfolge und ausgerichteten Werten neu schreiben. Kommentare und alles außerhalb der Einträge bleiben unverändert. Dies lässt sich rückgängig machen, wenn die Datei in NeoSetzer geöffnet ist."
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:847
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:850
 msgid "Format"
 msgstr "Formatieren"
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:860
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:863
 msgid "The bibliography already uses the canonical entry style"
 msgstr "Die Bibliographie verwendet bereits den kanonischen Eintragsstil"
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:890
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:893
 msgid "Citation inserted"
 msgstr "Zitat eingefügt"
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:925
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:928
 msgid "Inserted citation with 1 key"
 msgstr "Zitat mit 1 Schlüssel eingefügt"
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:927
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:930
 #, python-brace-format
 msgid "Inserted citation with {count} keys"
 msgstr "Zitat mit {count} Schlüsseln eingefügt"
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1006
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1009
 msgid "No citation keys selected — click an entry to add it"
 msgstr "Keine Zitierschlüssel ausgewählt — klicken Sie auf einen Eintrag, um ihn hinzuzufügen."
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1070
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1073
 #, python-brace-format
 msgid "Remove “{key}” from the citation list"
 msgstr "„{key}\" aus der Zitatliste entfernen"
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1089
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1092
 msgid "The open BibTeX document changed. Reload before saving."
 msgstr "Das geöffnete BibTeX-Dokument wurde geändert. Laden Sie es vor dem Speichern neu."
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1099
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1102
 msgid "No BibTeX file is selected"
 msgstr "Keine BibTeX-Datei ausgewählt"
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1119
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1122
 msgid "Open BibTeX File"
 msgstr "BibTeX-Datei öffnen"
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1121
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1607
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1124
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1610
 #: setzer/dialogs/include_bibtex_file/include_bibtex_file.py:106
 msgid "BibTeX Files"
 msgstr "BibTeX-Dateien"
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1193
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1196
 #: setzer/popovers/context_menu/context_menu_viewgtk.py:392
 msgid "Protect Upper-Case"
 msgstr "Großschreibung schützen"
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1194
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1197
 #: setzer/popovers/context_menu/context_menu_viewgtk.py:395
 msgid "Unicode → LaTeX"
 msgstr "Unicode → LaTeX"
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1195
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1198
 #: setzer/popovers/context_menu/context_menu_viewgtk.py:398
 msgid "LaTeX → Unicode"
 msgstr "LaTeX → Unicode"
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1348
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1351
 msgid "Manage @string Macros"
 msgstr "@string-Makros verwalten"
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1358
-#: setzer/dialogs/preamble_assistant.py:69
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1361
+#: setzer/dialogs/preamble_assistant.py:70
 msgid "_Close"
 msgstr "_Schließen"
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1375
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1377
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1378
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1380
 msgid "Import @string macros from a .bib file"
 msgstr "@string-Makros aus einer .bib-Datei importieren"
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1398
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1401
 msgid "Search string name or value"
 msgstr "Zeichenkettenname oder -wert suchen"
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1411
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1414
 msgid "@string Macros"
 msgstr "@string-Makros"
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1415
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1416
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1418
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1419
 msgid "New String"
 msgstr "Neue Zeichenkette"
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1459
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1462
 msgid "No @string Macros"
 msgstr "Keine @string-Makros"
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1460
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1463
 msgid "Use the + button to add one"
 msgstr "Verwenden Sie die Schaltfläche +, um eine hinzuzufügen."
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1472
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1475
 #: setzer/dialogs/document_wizard/pages/page_letter_settings.py:236
 #: setzer/dialogs/document_wizard/pages/page_letter_settings.py:286
 #: setzer/dialogs/preferences/pages/page_snippets.py:685
 msgid "Name"
 msgstr "Name"
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1478
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1481
 msgid "Value"
 msgstr "Wert"
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1501
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1504
 msgid "(untitled)"
 msgstr "(unbenannt)"
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1503
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1506
 msgid "No value"
 msgstr "Kein Wert"
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1542
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1545
 msgid "Discard Unsaved Changes?"
 msgstr "Nicht gespeicherte Änderungen verwerfen?"
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1543
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1546
 msgid "Changes to @string macros have not been saved yet"
 msgstr "Änderungen an @string-Makros wurden noch nicht gespeichert."
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1545
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1548
 #: setzer/dialogs/close_confirmation/close_confirmation.py:60
 #: setzer/dialogs/preferences/pages/page_snippets.py:796
-#: setzer/workspace/sidebar/git/git_section.py:1418
+#: setzer/workspace/sidebar/git/git_section.py:1479
 msgid "Discard"
 msgstr "Verwerfen"
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1563
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1566
 msgid "Enter a macro name first"
 msgstr "Geben Sie zuerst einen Makronamen ein."
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1567
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1570
 #, python-brace-format
 msgid "Enter a value for the macro “{name}”"
 msgstr "Geben Sie einen Wert für das Makro „{name}\" ein."
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1602
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1605
 msgid "Save or discard your changes before importing"
 msgstr "Speichern oder verwerfen Sie Ihre Änderungen vor dem Import."
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1605
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1608
 msgid "Choose a BibTeX File to Import"
 msgstr "BibTeX-Datei zum Importieren auswählen"
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1656
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1659
 #, python-brace-format
 msgid "Imported {count} new @string macros"
 msgstr "{count} neue @string-Makros importiert."
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1659
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1662
 #, python-brace-format
 msgid "Skipped {count} duplicate names: {names}"
 msgstr "{count} doppelte Namen übersprungen: {names}."
 
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1664
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1667
 #, python-brace-format
 msgid "Errors: {messages}"
 msgstr "Fehler: {messages}"
@@ -1979,6 +2009,8 @@ msgstr ""
 "Sie können das Erstellungsprotokoll für weitere Details öffnen, die Fehlermeldung kopieren oder im Internet nach einer Lösung suchen."
 
 #: setzer/dialogs/building_failed/building_failed.py:56
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:307
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:308
 msgid "Copy Error"
 msgstr "Fehler kopieren"
 
@@ -1992,6 +2024,7 @@ msgid "Go to Preferences"
 msgstr "_Einstellungen"
 
 #: setzer/dialogs/building_failed/building_failed.py:70
+#: setzer/workspace/sidebar/git/git_section.py:1808
 msgid "Error message copied to clipboard"
 msgstr "Fehlermeldung in die Zwischenablage kopiert"
 
@@ -2134,7 +2167,7 @@ msgstr "Der Kommentar „% !TEX program = {engine}“ dieses Dokuments überschr
 #: setzer/dialogs/insert_image/insert_image_viewgtk.py:57
 #: setzer/dialogs/insert_matrix/insert_matrix_viewgtk.py:68
 #: setzer/dialogs/insert_table/insert_table_viewgtk.py:92
-#: setzer/dialogs/preamble_assistant.py:191
+#: setzer/dialogs/preamble_assistant.py:197
 #: setzer/dialogs/project_search_replace.py:71
 #: setzer/dialogs/project_search_replace.py:310
 #: setzer/dialogs/save_session/save_session.py:59
@@ -2150,7 +2183,7 @@ msgid "Build System"
 msgstr ".pdf-Erstellung"
 
 #: setzer/dialogs/document_properties/document_properties_viewgtk.py:73
-#: setzer/dialogs/preferences/pages/page_build_system.py:1071
+#: setzer/dialogs/preferences/pages/page_build_system.py:1141
 msgid "LaTeX Interpreter"
 msgstr "LaTeX-Interpreter"
 
@@ -2159,12 +2192,12 @@ msgid "Override Build Options"
 msgstr "Erstellungsoptionen überschreiben"
 
 #: setzer/dialogs/document_properties/document_properties_viewgtk.py:91
-#: setzer/dialogs/preferences/pages/page_build_system.py:1357
+#: setzer/dialogs/preferences/pages/page_build_system.py:1427
 msgid "Auto Build"
 msgstr "Automatische Erstellung"
 
 #: setzer/dialogs/document_properties/document_properties_viewgtk.py:97
-#: setzer/dialogs/preferences/pages/page_build_system.py:1320
+#: setzer/dialogs/preferences/pages/page_build_system.py:1390
 msgid "Use latexmk"
 msgstr "latexmk verwenden"
 
@@ -2173,8 +2206,8 @@ msgid "Use latexmk instead of running the engine directly"
 msgstr "latexmk verwenden, statt die Engine direkt auszuführen"
 
 #: setzer/dialogs/document_properties/document_properties_viewgtk.py:104
-#: setzer/document/build_widget/build_widget_viewgtk.py:70
-#: setzer/document/build_widget/build_widget_viewgtk.py:72
+#: setzer/document/build_widget/build_widget_viewgtk.py:71
+#: setzer/document/build_widget/build_widget_viewgtk.py:73
 msgid "Cleanup Build Files"
 msgstr "Erstellungsdateien bereinigen"
 
@@ -2227,7 +2260,7 @@ msgid "CR (classic Mac)"
 msgstr "CR (klassisches Mac)"
 
 #: setzer/dialogs/document_wizard/document_wizard.py:285
-#: setzer/workspace/actions/actions.py:792
+#: setzer/workspace/actions/actions.py:806
 msgid "Save as Template"
 msgstr "Als Vorlage speichern"
 
@@ -2523,7 +2556,7 @@ msgstr "Keine Themen entsprechen dieser Suche."
 #: setzer/dialogs/document_wizard/pages/page_beamer_settings.py:173
 #: setzer/dialogs/document_wizard/pages/page_letter_settings.py:353
 #: setzer/dialogs/document_wizard/pages/page_standard_settings.py:165
-#: setzer/dialogs/preferences/pages/page_build_system.py:1309
+#: setzer/dialogs/preferences/pages/page_build_system.py:1379
 msgid "Options"
 msgstr "Optionen"
 
@@ -2677,7 +2710,7 @@ msgstr "<b>AMS Pakete:</b> mathematische Symbole, Umgebungen, …"
 #: setzer/dialogs/document_wizard/pages/page_general_settings.py:210
 #: setzer/dialogs/document_wizard/pages/page_general_settings.py:262
 #: setzer/dialogs/include_latex_file/include_latex_file_viewgtk.py:106
-#: setzer/dialogs/preferences/pages/page_build_system.py:1429
+#: setzer/dialogs/preferences/pages/page_build_system.py:1499
 msgid "recommended"
 msgstr "empfohlen"
 
@@ -2819,13 +2852,6 @@ msgstr "Zusätzlich einzubindende Paketnamen, durch Kommas getrennt."
 #: setzer/dialogs/document_wizard/pages/page_general_settings.py:392
 msgid "Ready to Create"
 msgstr "Bereit zum Erstellen"
-
-#: setzer/dialogs/document_wizard/pages/page_general_settings.py:365
-#: setzer/document/preview/preview_presenter.py:1300
-#: setzer/popovers/hamburger_menu/hamburger_menu.py:147
-#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:560
-msgid "Document"
-msgstr "Dokument"
 
 #: setzer/dialogs/document_wizard/pages/page_general_settings.py:367
 msgid "Font package"
@@ -3235,15 +3261,15 @@ msgid "A fast incremental compiler with live preview. Install it natively on you
 msgstr "Ein schneller inkrementeller Compiler mit Live-Vorschau. Installiere ihn nativ auf deinem Host, damit phitex im PATH liegt (andere Flatpak-Apps sind für die Sandbox nicht sichtbar). Wähle anschließend unter Hauptmenü ▸ Einstellungen ▸ .pdf-Erstellung ▸ LaTeX-Interpreter die Option PhiTeX"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:227
-#: setzer/dialogs/preferences/pages/page_build_system.py:1109
-#: setzer/dialogs/preferences/pages/page_build_system.py:1113
-#: setzer/dialogs/preferences/pages/page_build_system.py:1234
-#: setzer/dialogs/preferences/pages/page_build_system.py:1254
+#: setzer/dialogs/preferences/pages/page_build_system.py:1179
+#: setzer/dialogs/preferences/pages/page_build_system.py:1183
+#: setzer/dialogs/preferences/pages/page_build_system.py:1304
+#: setzer/dialogs/preferences/pages/page_build_system.py:1324
 msgid "Copy the installation instructions to the clipboard"
 msgstr "Installationsanweisung in die Zwischenablage kopieren"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:228
-#: setzer/dialogs/preferences/pages/page_build_system.py:1118
+#: setzer/dialogs/preferences/pages/page_build_system.py:1188
 msgid "Get PhiTeX"
 msgstr "PhiTeX herunterladen"
 
@@ -3256,6 +3282,7 @@ msgid "The TeX Live extension is read-only, so tlmgr cannot install into it. Put
 msgstr "Die TeX-Live-Erweiterung ist schreibgeschützt, daher kann tlmgr dort nichts installieren. Legen Sie zusätzliche Pakete in ~/texmf ab."
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:243
+#: setzer/dialogs/preferences/pages/page_build_system.py:1521
 msgid "Project Folders"
 msgstr "Projektordner"
 
@@ -3353,8 +3380,8 @@ msgid "Start with a document"
 msgstr "Mit einem Dokument beginnen"
 
 #: setzer/dialogs/first_run_tutorial/tutorial_content.py:63
-msgid "Use Open or New LaTeX on the welcome screen. More Options has New Document from Template…, Document Wizard… and Create Example Project…"
-msgstr "Nutze auf dem Begrüßungsbildschirm Öffnen oder Neues LaTeX-Dokument. Unter Weitere Optionen findest du Neues Dokument aus Vorlage…, Dokumentenassistent… und Beispielprojekt erstellen…"
+msgid "Use Open, or create a LaTeX or Typst document from the welcome screen. More Options has New Document from Template…, Document Wizard… and Create Example Project…"
+msgstr "Nutze Öffnen oder erstelle ein LaTeX- oder Typst-Dokument über den Willkommensbildschirm. Weitere Optionen enthält Neues Dokument aus Vorlage…, Dokumentenassistent… und Beispielprojekt erstellen…"
 
 #: setzer/dialogs/first_run_tutorial/tutorial_content.py:69
 msgid "Build and preview your PDF"
@@ -3371,14 +3398,14 @@ msgstr "Mit der Dokumentstruktur navigieren"
 
 #: setzer/dialogs/first_run_tutorial/tutorial_content.py:78
 #, python-brace-format
-msgid "Press {shortcut} to open Document Structure in the sidebar, then select a heading to jump to it"
-msgstr "Mit {shortcut} öffnest du die Dokumentenstruktur in der Seitenleiste. Wähle eine Überschrift aus, um zu ihr zu springen"
+msgid "Press {shortcut} to open Document Structure in the sidebar for a LaTeX or Typst document, then select a heading to jump to it"
+msgstr "Drücke {shortcut}, um die Dokumentenstruktur für ein LaTeX- oder Typst-Dokument in der Seitenleiste zu öffnen, und wähle dann eine Überschrift aus, um dorthin zu springen"
 
-#: setzer/dialogs/first_run_tutorial/tutorial_content.py:84
+#: setzer/dialogs/first_run_tutorial/tutorial_content.py:85
 msgid "Find commands quickly"
 msgstr "Befehle schnell finden"
 
-#: setzer/dialogs/first_run_tutorial/tutorial_content.py:85
+#: setzer/dialogs/first_run_tutorial/tutorial_content.py:86
 #, python-brace-format
 msgid "Press {shortcut} or open Main Menu ▸ Command Palette to search and run application commands"
 msgstr "Mit {shortcut} oder über Hauptmenü ▸ Befehlspalette kannst du App-Befehle suchen und ausführen"
@@ -3412,6 +3439,7 @@ msgid "Enter a page number (1–{pages})"
 msgstr "Geben Sie eine Seitennummer ein (1–{pages})."
 
 #: setzer/dialogs/go_to_page/go_to_page.py:50
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:184
 msgid "Page number"
 msgstr "Seitennummer"
 
@@ -4271,8 +4299,8 @@ msgstr "Info-Dialog anzeigen"
 
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:87
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:397
-msgid "Open the LaTeX reference manual"
-msgstr "LaTeX-Referenzhandbuch öffnen"
+msgid "Open help for the current document"
+msgstr "Hilfe für das aktuelle Dokument öffnen"
 
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:88
 msgid "Show the manual page for the command at the cursor"
@@ -4561,35 +4589,46 @@ msgstr "Auswahl an KI-Agenten senden"
 msgid "Fixed Shortcuts"
 msgstr "Feste Tastenkürzel"
 
-#: setzer/dialogs/open_document/open_document.py:43
+#: setzer/dialogs/open_document/open_document.py:46
 #: setzer/dialogs/preferences/pages/page_appearance.py:1463
 #: setzer/document/preview/preview_controller.py:1254
-#: setzer/workspace/actions/actions.py:892
+#: setzer/workspace/actions/actions.py:951
 #: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:152
-#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:371
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:375
 msgid "Open"
 msgstr "Öffnen"
 
-#: setzer/dialogs/open_document/open_document.py:51
+#: setzer/dialogs/open_document/open_document.py:54
 msgid "LaTeX, BibTeX and Typst files"
 msgstr "LaTeX-, BibTeX- und Typst-Dateien"
 
-#: setzer/dialogs/open_document/open_document.py:55
+#: setzer/dialogs/open_document/open_document.py:58
 #: setzer/workspace/build_log/build_log_controller.py:202
 msgid "All files"
 msgstr "Alle Dateien"
 
+#: setzer/dialogs/open_document/open_document.py:123
+msgid "This document refers to files NeoSetzer cannot read. If they are in the same folder, open the folder to give access."
+msgstr "Dieses Dokument verweist auf Dateien, die NeoSetzer nicht lesen kann. Wenn sie im selben Ordner liegen, öffne den Ordner, um Zugriff zu gewähren."
+
 #: setzer/dialogs/open_document/open_document.py:127
+#: setzer/popovers/hamburger_menu/hamburger_menu.py:71
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:254
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:395
+msgid "Open a Folder…"
+msgstr "Ordner öffnen…"
+
+#: setzer/dialogs/open_document/open_document.py:152
 #, python-brace-format
 msgid "Could not open {count} files: {missing} no longer exist, {unreadable} unreadable"
 msgstr "{count} Dateien konnten nicht geöffnet werden: {missing} existieren nicht mehr, {unreadable} sind nicht lesbar"
 
-#: setzer/dialogs/open_document/open_document.py:132
+#: setzer/dialogs/open_document/open_document.py:157
 #, python-brace-format
 msgid "Could not open {count} files: permission denied or unreadable"
 msgstr "{count} Dateien konnten nicht geöffnet werden: Zugriff verweigert oder nicht lesbar"
 
-#: setzer/dialogs/open_document/open_document.py:135
+#: setzer/dialogs/open_document/open_document.py:160
 #, python-brace-format
 msgid "Could not open {count} files: they no longer exist"
 msgstr "{count} Dateien konnten nicht geöffnet werden: sie existieren nicht mehr"
@@ -4604,32 +4643,32 @@ msgstr "Arbeitsbereich öffnen"
 msgid "NeoSetzer Workspace"
 msgstr "NeoSetzer-Arbeitsbereich"
 
-#: setzer/dialogs/preamble_assistant.py:73
+#: setzer/dialogs/preamble_assistant.py:74
 msgid "_Add Suggested Packages"
 msgstr "_Empfohlene Pakete hinzufügen"
 
-#: setzer/dialogs/preamble_assistant.py:105
+#: setzer/dialogs/preamble_assistant.py:106
 msgid "No Missing Package Suggestions Were Found in This Document"
 msgstr "In diesem Dokument wurden keine Vorschläge für fehlende Pakete gefunden."
 
-#: setzer/dialogs/preamble_assistant.py:168
+#: setzer/dialogs/preamble_assistant.py:172
 msgid "available in NeoSetzer’s package database"
 msgstr "in NeoSetzers Paketdatenbank verfügbar"
 
-#: setzer/dialogs/preamble_assistant.py:170
+#: setzer/dialogs/preamble_assistant.py:174
 msgid "not listed in NeoSetzer’s package database"
 msgstr "nicht in NeoSetzers Paketdatenbank gelistet"
 
-#: setzer/dialogs/preamble_assistant.py:188
+#: setzer/dialogs/preamble_assistant.py:194
 msgid "Add suggested packages?"
 msgstr "Empfohlene Pakete hinzufügen?"
 
-#: setzer/dialogs/preamble_assistant.py:189
+#: setzer/dialogs/preamble_assistant.py:195
 #, python-brace-format
 msgid "This inserts {count} package declaration(s) into the document preamble"
 msgstr "Dies fügt {count} Paketdeklaration(en) in die Präambel des Dokuments ein."
 
-#: setzer/dialogs/preamble_assistant.py:192
+#: setzer/dialogs/preamble_assistant.py:198
 msgid "_Add Packages"
 msgstr "_Pakete hinzufügen"
 
@@ -4744,7 +4783,7 @@ msgstr "Tastenkürzel und Fensterlayout bleiben erhalten."
 #: setzer/dialogs/preferences/pages/page_appearance.py:580
 #: setzer/dialogs/preferences/pages/page_appearance.py:1174
 #: setzer/dialogs/preferences/pages/page_appearance.py:1493
-#: setzer/dialogs/preferences/pages/page_build_system.py:649
+#: setzer/dialogs/preferences/pages/page_build_system.py:719
 #: setzer/dialogs/preferences/pages/page_editor.py:762
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:878
 msgid "Reset"
@@ -4871,7 +4910,7 @@ msgid "Add Trusted Project Location"
 msgstr "Vertrauenswürdigen Projektort hinzufügen"
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:1094
-#: setzer/dialogs/preferences/pages/page_build_system.py:462
+#: setzer/dialogs/preferences/pages/page_build_system.py:468
 msgid "The selected location is not a local folder"
 msgstr "Der ausgewählte Ort ist kein lokaler Ordner."
 
@@ -5238,12 +5277,12 @@ msgstr "Vorlage für Commit-Nachrichten"
 msgid "{field} contains an invalid quoted argument"
 msgstr "{field} enthält ein ungültiges Argument in Anführungszeichen"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:336
+#: setzer/dialogs/preferences/pages/page_build_system.py:342
 #, python-brace-format
 msgid "Checking whether {command} is available…"
 msgstr "Es wird geprüft, ob {command} verfügbar ist…"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:341
+#: setzer/dialogs/preferences/pages/page_build_system.py:347
 #, python-brace-format
 msgid ""
 "{version}\n"
@@ -5252,168 +5291,193 @@ msgstr ""
 "{version}\n"
 "Pfad: {path}"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:343
+#: setzer/dialogs/preferences/pages/page_build_system.py:349
 #, python-brace-format
 msgid "Found: {path}"
 msgstr "Gefunden: {path}"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:347
+#: setzer/dialogs/preferences/pages/page_build_system.py:353
 #, python-brace-format
 msgid "{command} was found at {path}, but its version check timed out"
 msgstr "{command} wurde unter {path} gefunden, aber die Versionsprüfung hat die Zeit überschritten."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:354
+#: setzer/dialogs/preferences/pages/page_build_system.py:360
 #, python-brace-format
 msgid "The selected {command} file cannot be started. Check the file and its permissions."
 msgstr "Die ausgewählte {command}-Datei kann nicht gestartet werden. Prüfe die Datei und ihre Ausführungsberechtigungen."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:356
+#: setzer/dialogs/preferences/pages/page_build_system.py:362
 #, python-brace-format
 msgid "{name} Cannot Be Started"
 msgstr "{name} kann nicht gestartet werden"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:357
+#: setzer/dialogs/preferences/pages/page_build_system.py:363
 msgid "Choose another executable or clear the custom path to use PATH again"
 msgstr "Wähle eine andere ausführbare Datei oder lösche den benutzerdefinierten Pfad, um erneut PATH zu verwenden."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:359
+#: setzer/dialogs/preferences/pages/page_build_system.py:365
 #, python-brace-format
 msgid "The selected {command} file was not found. Choose another file or clear the custom path."
 msgstr "Die ausgewählte {command}-Datei wurde nicht gefunden. Wähle eine andere Datei oder lösche den benutzerdefinierten Pfad."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:361
+#: setzer/dialogs/preferences/pages/page_build_system.py:367
 #, python-brace-format
 msgid "Custom {name} Path Not Found"
 msgstr "Benutzerdefinierter {name}-Pfad nicht gefunden"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:362
+#: setzer/dialogs/preferences/pages/page_build_system.py:368
 msgid "Choose the executable, or clear the path to search PATH again"
 msgstr "Wähle die ausführbare Datei oder lösche den Pfad, um erneut PATH zu durchsuchen."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:364
+#: setzer/dialogs/preferences/pages/page_build_system.py:370
 #, python-brace-format
 msgid "{command} was not found on PATH"
 msgstr "{command} wurde nicht in PATH gefunden."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:365
+#: setzer/dialogs/preferences/pages/page_build_system.py:371
 #, python-brace-format
 msgid "{name} Not Found"
 msgstr "{name} nicht gefunden"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:366
-#: setzer/dialogs/preferences/pages/page_build_system.py:1232
+#: setzer/dialogs/preferences/pages/page_build_system.py:372
+#: setzer/dialogs/preferences/pages/page_build_system.py:1302
 msgid "Install it, choose its executable, or add its directory to PATH"
 msgstr "Installiere das Programm, wähle seine ausführbare Datei oder füge sein Verzeichnis zu PATH hinzu."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:406
+#: setzer/dialogs/preferences/pages/page_build_system.py:412
 msgid "Choose the Typst executable"
 msgstr "Typst-Ausführbare Datei wählen"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:407
+#: setzer/dialogs/preferences/pages/page_build_system.py:413
 msgid "Choose the Tinymist executable"
 msgstr "Tinymist-Ausführbare Datei wählen"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:433
+#: setzer/dialogs/preferences/pages/page_build_system.py:439
 msgid "The selected location is not a local file"
 msgstr "Der ausgewählte Ort ist keine lokale Datei."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:440
+#: setzer/dialogs/preferences/pages/page_build_system.py:446
 msgid "Add a Font Directory"
 msgstr "Schriftverzeichnis hinzufügen"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:491
+#: setzer/dialogs/preferences/pages/page_build_system.py:497
 msgid "PhiTeX rebuilds as you type, which needs each edit written to disk first — auto build is always on for it"
 msgstr "PhiTeX erstellt beim Schreiben neu, dazu muss jede Änderung zuerst auf die Platte geschrieben werden — das automatische Erstellen ist hier immer aktiv."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:493
+#: setzer/dialogs/preferences/pages/page_build_system.py:499
 msgid "PhiTeX uses a short fixed delay: an incremental rebuild takes about 20 ms, so a longer wait only delays the preview"
 msgstr "PhiTeX verwendet eine kurze feste Verzögerung: eine inkrementelle Neuerstellung dauert etwa 20 ms, eine längere Wartezeit verzögert nur die Vorschau."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:496
+#: setzer/dialogs/preferences/pages/page_build_system.py:502
 msgid "A running PhiTeX session needs the helper files it writes (.aux, .toc, .bbl) to know what an edit affects, so they are kept"
 msgstr "Eine laufende PhiTeX-Sitzung benötigt die von ihr geschriebenen Hilfsdateien (.aux, .toc, .bbl), um zu erkennen, was eine Änderung betrifft — sie bleiben daher erhalten."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:502
+#: setzer/dialogs/preferences/pages/page_build_system.py:508
 msgid "Auto build is turned off"
 msgstr "Automatisches Erstellen ist ausgeschaltet."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:632
+#: setzer/dialogs/preferences/pages/page_build_system.py:638
 msgid "Only applies while PhiTeX keeps a session running"
 msgstr "Gilt nur, solange PhiTeX eine Sitzung laufen lässt."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:641
+#: setzer/dialogs/preferences/pages/page_build_system.py:647
 msgid "Output chain only applies when latexmk builds the document"
 msgstr "Die Ausgabekette gilt nur, wenn latexmk das Dokument erstellt."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:645
+#: setzer/dialogs/preferences/pages/page_build_system.py:664
+msgid "Folder no longer exists"
+msgstr "Ordner existiert nicht mehr"
+
+#: setzer/dialogs/preferences/pages/page_build_system.py:665
+#, python-brace-format
+msgid "Remove {path} from project folders"
+msgstr "{path} aus den Projektordnern entfernen"
+
+#: setzer/dialogs/preferences/pages/page_build_system.py:671
+msgid "Remove Project Folder"
+msgstr "Projektordner entfernen"
+
+#: setzer/dialogs/preferences/pages/page_build_system.py:680
+msgid "No project folders"
+msgstr "Keine Projektordner"
+
+#: setzer/dialogs/preferences/pages/page_build_system.py:694
+msgid "Clear Project Folders?"
+msgstr "Projektordner leeren?"
+
+#: setzer/dialogs/preferences/pages/page_build_system.py:695
+msgid "All folders recorded by Open a Folder… will be forgotten as project boundaries. Open documents stay open and no files are deleted."
+msgstr "Alle über „Ordner öffnen…“ erfassten Ordner werden als Projektgrenzen vergessen. Geöffnete Dokumente bleiben geöffnet und es werden keine Dateien gelöscht."
+
+#: setzer/dialogs/preferences/pages/page_build_system.py:715
 msgid "Reset Build Settings?"
 msgstr "Erstellungseinstellungen zurücksetzen?"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:646
+#: setzer/dialogs/preferences/pages/page_build_system.py:716
 msgid "This restores global build defaults. Project-specific build profiles and their overrides are not changed."
 msgstr "Dies stellt die globalen Erstellungsstandards wieder her. Projektspezifische Erstellungsprofile und deren Überschreibungen bleiben unverändert."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:863
+#: setzer/dialogs/preferences/pages/page_build_system.py:933
 msgid "Changing this ends the running PhiTeX session; the next build starts a new one with the new setting"
 msgstr "Änderungen beenden die laufende PhiTeX-Sitzung; das nächste Erstellen startet eine neue mit der neuen Einstellung."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:910
+#: setzer/dialogs/preferences/pages/page_build_system.py:980
 msgid "Not found"
 msgstr "Nicht gefunden"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:937
+#: setzer/dialogs/preferences/pages/page_build_system.py:1007
 msgid "Could not change PhiTeX’s update check setting"
 msgstr "Die Update-Prüfung von PhiTeX ließ sich nicht ändern."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:949
+#: setzer/dialogs/preferences/pages/page_build_system.py:1019
 msgid "Upgrade PhiTeX?"
 msgstr "PhiTeX aktualisieren?"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:950
+#: setzer/dialogs/preferences/pages/page_build_system.py:1020
 msgid "PhiTeX will download its latest release, verify it and replace its own binary. NeoSetzer does not download anything. Running sessions are ended so the next build uses the new version."
 msgstr "PhiTeX lädt seine neueste Veröffentlichung, prüft sie und ersetzt seine eigene Binärdatei. NeoSetzer lädt nichts herunter. Laufende Sitzungen werden beendet, damit die nächste Erstellung die neue Fassung nutzt."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:952
-#: setzer/dialogs/preferences/pages/page_build_system.py:1181
+#: setzer/dialogs/preferences/pages/page_build_system.py:1022
+#: setzer/dialogs/preferences/pages/page_build_system.py:1251
 msgid "Upgrade"
 msgstr "Aktualisieren"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:972
+#: setzer/dialogs/preferences/pages/page_build_system.py:1042
 #, python-brace-format
 msgid "PhiTeX upgraded: {message}"
 msgstr "PhiTeX aktualisiert: {message}"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:973
+#: setzer/dialogs/preferences/pages/page_build_system.py:1043
 msgid "PhiTeX upgraded"
 msgstr "PhiTeX wurde aktualisiert."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:975
+#: setzer/dialogs/preferences/pages/page_build_system.py:1045
 msgid "PhiTeX could not be upgraded: the command did not run"
 msgstr "PhiTeX konnte nicht aktualisiert werden: Der Befehl wurde nicht ausgeführt."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:977
+#: setzer/dialogs/preferences/pages/page_build_system.py:1047
 #, python-brace-format
 msgid "PhiTeX could not be upgraded: {message}"
 msgstr "PhiTeX konnte nicht aktualisiert werden: {message}"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1037
+#: setzer/dialogs/preferences/pages/page_build_system.py:1107
 msgid "Only when errors occur"
 msgstr "Nur bei Fehlern"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1038
+#: setzer/dialogs/preferences/pages/page_build_system.py:1108
 msgid "On errors and warnings"
 msgstr "Bei Fehlern und Warnungen"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1039
+#: setzer/dialogs/preferences/pages/page_build_system.py:1109
 msgid "On errors, warnings and badboxes"
 msgstr "Bei Fehlern, Warnungen und Badboxes"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1040
+#: setzer/dialogs/preferences/pages/page_build_system.py:1110
 #: setzer/dialogs/preferences/pages/page_editor.py:1043
 msgid "Never"
 msgstr "Nie"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1084
+#: setzer/dialogs/preferences/pages/page_build_system.py:1154
 msgid ""
 "No LaTeX interpreter found. To install interpreters in Flatpak, open a terminal and run the following command:\n"
 "flatpak install org.freedesktop.Sdk.Extension.texlive//26.08\n"
@@ -5425,327 +5489,331 @@ msgstr ""
 "\n"
 "Projekte außerhalb von Dokumente, Downloads oder Schreibtisch: öffnen Sie sie mit Hauptmenü ▸ Ordner öffnen…, damit die Sandbox auf den ganzen Projektbaum zugreifen kann."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1090
+#: setzer/dialogs/preferences/pages/page_build_system.py:1160
 msgid "Please note: the Tectonic backend uses only the V1 command-line interface. Tectonic.toml configuration files are ignored. For custom build configuration, switch to another interpreter (see the <a href=\"https://tectonic-typesetting.github.io/tectonic/\">Tectonic documentation</a>)."
 msgstr "Hinweis: Das Tectonic-Backend verwendet nur die V1-Befehlszeilenschnittstelle. Tectonic.toml-Konfigurationsdateien werden ignoriert. Wechseln Sie für eine benutzerdefinierte Erstellungskonfiguration zu einer anderen Engine (siehe <a href=\"https://tectonic-typesetting.github.io/tectonic/\">Tectonic-Dokumentation</a>)."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1094
+#: setzer/dialogs/preferences/pages/page_build_system.py:1164
 msgid "PhiTeX builds once to a fixpoint (BibTeX, biber and makeindex included), so the latexmk options below do not apply. Its PDF is byte-identical to pdfLaTeX’s, but LuaLaTeX is not supported yet."
 msgstr "PhiTeX erstellt in einem Durchlauf bis zum Fixpunkt (BibTeX, biber und makeindex eingeschlossen), daher gelten die latexmk-Optionen unten nicht. Sein PDF ist byteidentisch mit dem von pdfLaTeX, LuaLaTeX wird jedoch noch nicht unterstützt."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1097
+#: setzer/dialogs/preferences/pages/page_build_system.py:1167
 #: setzer/dialogs/project_build_configuration_viewgtk.py:247
 msgid "Interpreter"
 msgstr "LaTeX-Interpreter"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1104
+#: setzer/dialogs/preferences/pages/page_build_system.py:1174
 msgid "Install PhiTeX"
 msgstr "PhiTeX installieren"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1105
+#: setzer/dialogs/preferences/pages/page_build_system.py:1175
 msgid "Not found on this machine. Copy the instructions and hand them to an AI agent, or open the project page to install it yourself."
 msgstr "Auf diesem Rechner nicht gefunden. Kopieren Sie die Anweisungen und übergeben Sie sie einem KI-Agenten, oder öffnen Sie die Projektseite und installieren Sie es selbst."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1129
+#: setzer/dialogs/preferences/pages/page_build_system.py:1199
 msgid "PhiTeX"
 msgstr "PhiTeX"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1136
+#: setzer/dialogs/preferences/pages/page_build_system.py:1206
 msgid "Version"
 msgstr "Version"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1140
+#: setzer/dialogs/preferences/pages/page_build_system.py:1210
 msgid "Keep a PhiTeX Session Running"
 msgstr "PhiTeX-Sitzung dauerhaft laufen lassen"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1141
+#: setzer/dialogs/preferences/pages/page_build_system.py:1211
 msgid "Rebuild only what the edit affects by reusing one running PhiTeX process per document. Turning this off re-starts PhiTeX for every build, which recompiles the whole document each time."
 msgstr "Es wird nur das neu erstellt, was die Änderung betrifft, indem je Dokument ein laufender PhiTeX-Prozess weiterverwendet wird. Ohne diese Option wird PhiTeX bei jedem Erstellen neu gestartet und jedes Mal das gesamte Dokument neu kompiliert."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1151
+#: setzer/dialogs/preferences/pages/page_build_system.py:1221
 msgid "Precise SyncTeX in the Background"
 msgstr "Präzises SyncTeX im Hintergrund"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1152
+#: setzer/dialogs/preferences/pages/page_build_system.py:1222
 msgid "Only when the PhiTeX session is off: rebuild SyncTeX with the native TeX engine in the background for accurate PDF-selection mapping. Jumping uses PhiTeX's own source map while the session runs."
 msgstr "Nur wenn die PhiTeX-Sitzung aus ist: SyncTeX im Hintergrund mit der nativen TeX-Engine neu erzeugen, um PDF-Auswahlen genau dem Quelltext zuzuordnen. Beim Springen während der Sitzung nutzt PhiTeX seine eigene Quelltextzuordnung."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1160
+#: setzer/dialogs/preferences/pages/page_build_system.py:1230
 msgid "PhiTeX sessions after quitting"
 msgstr "PhiTeX-Sitzungen nach dem Beenden"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1161
+#: setzer/dialogs/preferences/pages/page_build_system.py:1231
 msgid "A running session makes the next build start instantly. A kept session stays in the background until you close the document."
 msgstr "Eine laufende Sitzung lässt den nächsten Build sofort starten. Eine beibehaltene Sitzung läuft im Hintergrund weiter, bis das Dokument geschlossen wird."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1163
+#: setzer/dialogs/preferences/pages/page_build_system.py:1233
 msgid "Keep only the preview document"
 msgstr "Nur das Vorschaudokument behalten"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1164
+#: setzer/dialogs/preferences/pages/page_build_system.py:1234
 msgid "Keep every open document"
 msgstr "Alle geöffneten Dokumente behalten"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1165
+#: setzer/dialogs/preferences/pages/page_build_system.py:1235
 msgid "Stop all sessions"
 msgstr "Alle Sitzungen beenden"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1172
+#: setzer/dialogs/preferences/pages/page_build_system.py:1242
 msgid "Let PhiTeX Check for Updates"
 msgstr "PhiTeX nach Aktualisierungen suchen lassen"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1173
+#: setzer/dialogs/preferences/pages/page_build_system.py:1243
 msgid "PhiTeX checks at most once a day, on its own, from its own binary. NeoSetzer never downloads or queries anything for it."
 msgstr "PhiTeX prüft höchstens einmal täglich selbst, mit seiner eigenen Binärdatei. NeoSetzer lädt dafür nichts herunter und fragt nichts ab."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1177
+#: setzer/dialogs/preferences/pages/page_build_system.py:1247
 msgid "Upgrade to the Latest Release"
 msgstr "Auf die neueste Veröffentlichung aktualisieren"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1180
+#: setzer/dialogs/preferences/pages/page_build_system.py:1250
 msgid "PhiTeX downloads and verifies its own release. NeoSetzer only runs the command."
 msgstr "PhiTeX lädt seine eigene Veröffentlichung herunter und überprüft sie. NeoSetzer führt nur den Befehl aus."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1190
+#: setzer/dialogs/preferences/pages/page_build_system.py:1260
 msgid "Release Notes and Downloads"
 msgstr "Versionshinweise und Downloads"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1191
+#: setzer/dialogs/preferences/pages/page_build_system.py:1261
 msgid "Read what changed in each version, or download an installer yourself"
 msgstr "Lesen Sie, was sich in jeder Version geändert hat, oder laden Sie selbst ein Installationsprogramm herunter."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1193
+#: setzer/dialogs/preferences/pages/page_build_system.py:1263
 #: setzer/dialogs/update_page/update_page.py:182
 #: setzer/dialogs/update_page/update_page.py:204
 msgid "Open Releases Page"
 msgstr "Releases-Seite öffnen"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1198
+#: setzer/dialogs/preferences/pages/page_build_system.py:1268
 msgid "Running PhiTeX sessions are ended after an upgrade, so the next build starts on the new version"
 msgstr "Laufende PhiTeX-Sitzungen werden nach einer Aktualisierung beendet, damit die nächste Erstellung die neue Fassung verwendet."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1203
-#: setzer/document/build_widget/build_widget.py:221
+#: setzer/dialogs/preferences/pages/page_build_system.py:1273
+#: setzer/document/build_widget/build_widget.py:220
 msgid "Typst"
 msgstr "Typst"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1205
+#: setzer/dialogs/preferences/pages/page_build_system.py:1275
 msgid "No configuration is needed when typst and tinymist are on PATH. Leave an executable field empty to find it automatically."
 msgstr "Wenn sich typst und tinymist in PATH befinden, ist keine Konfiguration erforderlich. Lasse ein Feld für ausführbare Dateien leer, um sie automatisch zu finden."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1211
+#: setzer/dialogs/preferences/pages/page_build_system.py:1281
 msgid "Typst executable"
 msgstr "Typst-Programm"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1213
+#: setzer/dialogs/preferences/pages/page_build_system.py:1283
 msgid "Leave empty to search PATH for typst"
 msgstr "Leer lassen, um PATH nach typst zu durchsuchen."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1222
-#: setzer/dialogs/preferences/pages/page_build_system.py:1281
+#: setzer/dialogs/preferences/pages/page_build_system.py:1292
+#: setzer/dialogs/preferences/pages/page_build_system.py:1351
 msgid "Clear Custom Path and Search PATH"
 msgstr "Benutzerdefinierten Pfad löschen und PATH durchsuchen"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1226
-#: setzer/dialogs/preferences/pages/page_build_system.py:1285
+#: setzer/dialogs/preferences/pages/page_build_system.py:1296
+#: setzer/dialogs/preferences/pages/page_build_system.py:1355
 msgid "Choose Executable"
 msgstr "Ausführbare Datei wählen"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1230
+#: setzer/dialogs/preferences/pages/page_build_system.py:1300
 msgid "Typst Not Found"
 msgstr "Typst nicht gefunden"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1237
+#: setzer/dialogs/preferences/pages/page_build_system.py:1307
 msgid "Get Typst"
 msgstr "Typst herunterladen"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1244
+#: setzer/dialogs/preferences/pages/page_build_system.py:1314
 msgid "Use Tinymist Language Server"
 msgstr "Tinymist-Sprachserver verwenden"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1246
+#: setzer/dialogs/preferences/pages/page_build_system.py:1316
 msgid "Adds completion, hover, go-to-definition, live diagnostics and live preview for Typst documents"
 msgstr "Ergänzt Vervollständigung, Hover, „Gehe zu Definition“, Live-Diagnosen und Live-Vorschau für Typst-Dokumente."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1250
+#: setzer/dialogs/preferences/pages/page_build_system.py:1320
 msgid "Tinymist Not Found"
 msgstr "Tinymist nicht gefunden"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1252
+#: setzer/dialogs/preferences/pages/page_build_system.py:1322
 msgid "Typst builds still work without Tinymist. Install it for language features and live preview."
 msgstr "Typst-Builds funktionieren auch ohne Tinymist. Installiere Tinymist für Sprachfunktionen und Live-Vorschau."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1257
+#: setzer/dialogs/preferences/pages/page_build_system.py:1327
 msgid "Get Tinymist"
 msgstr "Tinymist herunterladen"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1264
+#: setzer/dialogs/preferences/pages/page_build_system.py:1334
 msgid "Advanced Typst Options"
 msgstr "Erweiterte Typst-Optionen"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1266
+#: setzer/dialogs/preferences/pages/page_build_system.py:1336
 msgid "Additional compile arguments, font directories and Tinymist path"
 msgstr "Zusätzliche Build-Argumente, Schriftverzeichnisse und Tinymist-Pfad"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1270
+#: setzer/dialogs/preferences/pages/page_build_system.py:1340
 msgid "Tinymist executable"
 msgstr "Tinymist-Programm"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1272
+#: setzer/dialogs/preferences/pages/page_build_system.py:1342
 msgid "Leave empty to search PATH for tinymist. Changes apply to newly started language server sessions."
 msgstr "Leer lassen, um PATH nach tinymist zu durchsuchen. Änderungen gelten für neu gestartete Sprachserver-Sitzungen."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1289
+#: setzer/dialogs/preferences/pages/page_build_system.py:1359
 msgid "Additional compile arguments"
 msgstr "Zusätzliche Argumente"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1291
+#: setzer/dialogs/preferences/pages/page_build_system.py:1361
 msgid "Shell-style arguments appended to typst compile, for example: --input stage=final"
 msgstr "Shell-artig aufgeteilte Argumente für typst compile, zum Beispiel: --input stage=final"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1295
+#: setzer/dialogs/preferences/pages/page_build_system.py:1365
 msgid "Font directories"
 msgstr "Schriftverzeichnisse"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1297
+#: setzer/dialogs/preferences/pages/page_build_system.py:1367
 msgid "Directories to search for fonts, separated by the system path separator. Use the folder button to add one."
 msgstr "Verzeichnisse für die Schriftensuche, durch den Systempfadtrenner getrennt. Über die Ordnerschaltfläche kannst du sie einzeln hinzufügen."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1301
+#: setzer/dialogs/preferences/pages/page_build_system.py:1371
 msgid "Clear Font Directories"
 msgstr "Schriftverzeichnisse löschen"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1305
+#: setzer/dialogs/preferences/pages/page_build_system.py:1375
 msgid "Add Font Directory"
 msgstr "Schriftverzeichnis hinzufügen"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1314
+#: setzer/dialogs/preferences/pages/page_build_system.py:1384
 msgid "Remove Helper Files After Building"
 msgstr "Hilfsdateien nach dem Erstellen entfernen"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1316
+#: setzer/dialogs/preferences/pages/page_build_system.py:1386
 msgid "The .log, .dvi and similar helper files are deleted once the PDF is built"
 msgstr "Die Hilfsdateien (.log, .dvi und ähnliche) werden gelöscht, sobald das PDF erstellt ist."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1327
+#: setzer/dialogs/preferences/pages/page_build_system.py:1397
 msgid "Output chain"
 msgstr "Ausgabe-Kette"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1330
+#: setzer/dialogs/preferences/pages/page_build_system.py:1400
 msgid "Needed by PSTricks and psfrag; the interpreter choice is bypassed on this route"
 msgstr "Von PSTricks und psfrag benötigt; auf diesem Weg wird die Interpreter-Awahl umgangen."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1332
+#: setzer/dialogs/preferences/pages/page_build_system.py:1402
 msgid "Direct PDF"
 msgstr "Direktes PDF"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1333
+#: setzer/dialogs/preferences/pages/page_build_system.py:1403
 msgid "PDF via PostScript (DVI → dvips → ps2pdf)"
 msgstr "PDF via PostScript (DVI → dvips → ps2pdf)"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1339
+#: setzer/dialogs/preferences/pages/page_build_system.py:1409
 msgid "Generate SyncTeX for Preview Sync"
 msgstr "SyncTeX für Vorschau-Synchronisation erzeugen"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1340
+#: setzer/dialogs/preferences/pages/page_build_system.py:1410
 msgid "Enables forward/reverse sync between editor and PDF preview. Disabling makes builds slightly faster."
 msgstr "Aktiviert Vorwärts-/Rückwärts-Synchronisation zwischen Editor und PDF-Vorschau. Deaktivieren beschleunigt Build-Vorgänge geringfügig."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1344
+#: setzer/dialogs/preferences/pages/page_build_system.py:1414
 msgid "Elapsed-time counter on the build button"
 msgstr "Zeitzähler am Erstellungsknopf"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1347
+#: setzer/dialogs/preferences/pages/page_build_system.py:1417
 msgid "Shown automatically for slower interpreters; hidden with PhiTeX live builds"
 msgstr "Wird bei langsameren Interpretern automatisch angezeigt; bei PhiTeX-Live-Erstellungen ausgeblendet."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1349
+#: setzer/dialogs/preferences/pages/page_build_system.py:1419
 msgid "Show once the build passes a second"
 msgstr "Anzeigen, sobald die Erstellung eine Sekunde überschreitet"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1350
+#: setzer/dialogs/preferences/pages/page_build_system.py:1420
 msgid "Always show"
 msgstr "Immer anzeigen"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1351
+#: setzer/dialogs/preferences/pages/page_build_system.py:1421
 msgid "Never show"
 msgstr "Nie anzeigen"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1361
+#: setzer/dialogs/preferences/pages/page_build_system.py:1431
 msgid "Automatically Build and Save After Changes"
 msgstr "Nach Änderungen automatisch erstellen und speichern"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1362
+#: setzer/dialogs/preferences/pages/page_build_system.py:1432
 msgid "When you stop typing, the document is saved and rebuilt after a short delay"
 msgstr "Wenn Sie das Tippen beenden, wird das Dokument gespeichert und nach kurzer Verzögerung neu erstellt."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1366
+#: setzer/dialogs/preferences/pages/page_build_system.py:1436
 msgid "Delay (seconds)"
 msgstr "Verzögerung (Sekunden)"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1368
+#: setzer/dialogs/preferences/pages/page_build_system.py:1438
 msgid "Shorter delays update the preview faster but use more CPU while typing"
 msgstr "Kürzere Verzögerungen aktualisieren die Vorschau schneller, verbrauchen beim Tippen jedoch mehr CPU-Leistung."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1380
+#: setzer/dialogs/preferences/pages/page_build_system.py:1450
 msgid "Build Log Pop-Ups"
 msgstr "Pop-ups für das Erstellungsprotokoll"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1390
+#: setzer/dialogs/preferences/pages/page_build_system.py:1460
 msgid "Show build log after manual builds"
 msgstr "Erstellungsprotokoll nach manueller Erstellung anzeigen"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1395
+#: setzer/dialogs/preferences/pages/page_build_system.py:1465
 msgid "Show build log during auto-build"
 msgstr "Erstellungsprotokoll während der automatischen Erstellung anzeigen"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1400
+#: setzer/dialogs/preferences/pages/page_build_system.py:1470
 msgid "Embedded System Commands"
 msgstr "Systembefehle einbetten"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1419
+#: setzer/dialogs/preferences/pages/page_build_system.py:1489
 msgid "Warning: enable this only if you have to. It can cause security problems when building files from untrusted sources."
 msgstr "Vorsicht: nur aktivieren, wenn es sein muss. Es kann zu Sicherheitsproblemen mit Dateien aus nicht vertrauenswürdiger Quelle kommen."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1427
+#: setzer/dialogs/preferences/pages/page_build_system.py:1497
 msgid "System commands"
 msgstr "Systembefehle"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1429
+#: setzer/dialogs/preferences/pages/page_build_system.py:1499
 #: setzer/dialogs/project_build_configuration.py:130
 #: setzer/dialogs/project_build_configuration_viewgtk.py:276
 msgid "Disable"
 msgstr "Deaktiviert"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1430
+#: setzer/dialogs/preferences/pages/page_build_system.py:1500
 msgid "Enable restricted \\write18{SHELL COMMAND}"
 msgstr "Eingeschränkt aktiviertes \\write18{SHELL COMMAND}"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1431
+#: setzer/dialogs/preferences/pages/page_build_system.py:1501
 msgid "Fully enable \\write18{SHELL COMMAND}"
 msgstr "Vollständig aktiviertes \\write18{SHELL COMMAND}"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1438
+#: setzer/dialogs/preferences/pages/page_build_system.py:1508
 msgid "Personal TeX Tree"
 msgstr "Persönlicher TeX-Baum"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1439
+#: setzer/dialogs/preferences/pages/page_build_system.py:1509
 msgid "Directory with your own packages, classes and bibliography styles (kpathsea TEXMFHOME). Applied to every build; leave empty to use your environment or the TeX Live default (~/texmf)."
 msgstr "Verzeichnis mit Ihren eigenen Paketen, Klassen und Bibliographiestilen (kpathsea TEXMFHOME). Auf jeden Build angewendet; leer lassen, um Ihre Umgebung oder den TeX-Live-Standard (~/texmf) zu verwenden."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1441
+#: setzer/dialogs/preferences/pages/page_build_system.py:1511
 msgid "The Flatpak build reads ~/texmf and the standard document folders directly. A custom path outside them needs Flatseal or a flatpak override; the first-run guide has a copyable command."
 msgstr "Der Flatpak-Build liest ~/texmf und die Standard-Dokumentordner direkt. Ein eigener Pfad außerhalb davon braucht Flatseal oder einen Flatpak-Override; die Anleitung für die ersten Schritte enthält einen kopierbaren Befehl."
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1446
+#: setzer/dialogs/preferences/pages/page_build_system.py:1516
 msgid "TEXMFHOME directory"
 msgstr "TEXMFHOME-Verzeichnis"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1447
+#: setzer/dialogs/preferences/pages/page_build_system.py:1517
 msgid "A leading \"~\" is expanded to your home folder. Example: ~/.texmf"
 msgstr "Ein führendes „~\" wird zu Ihrem Home-Verzeichnis erweitert. Beispiel: ~/.texmf"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1453
+#: setzer/dialogs/preferences/pages/page_build_system.py:1523
+msgid "Folders opened with Main Menu ▸ Open a Folder…. They mark where a project and its build boundaries begin. Removing a folder does not close its documents or delete files."
+msgstr "Über Hauptmenü ▸ Ordner öffnen… geöffnete Ordner. Sie markieren, wo ein Projekt und seine Erstellungsgrenzen beginnen. Das Entfernen eines Ordners schließt keine Dokumente und löscht keine Dateien."
+
+#: setzer/dialogs/preferences/pages/page_build_system.py:1537
 msgid "Reset Build Settings"
 msgstr "Erstellungseinstellungen zurücksetzen"
 
@@ -6314,7 +6382,7 @@ msgid "Right Sidebar"
 msgstr "Rechte Seitenleiste"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:314
-#: setzer/workspace/actions/actions.py:1230
+#: setzer/workspace/actions/actions.py:1270
 msgid "Save and Build"
 msgstr "Speichern und erstellen"
 
@@ -6981,15 +7049,15 @@ msgstr "Hauptdokument auswählen"
 msgid "Select output directory"
 msgstr "Ausgabeverzeichnis auswählen"
 
-#: setzer/dialogs/project_build_configuration.py:576
+#: setzer/dialogs/project_build_configuration.py:578
 msgid "The root document must be inside the project folder"
 msgstr "Das Hauptdokument muss im Projektordner liegen"
 
-#: setzer/dialogs/project_build_configuration.py:577
+#: setzer/dialogs/project_build_configuration.py:579
 msgid "The output directory must be inside the project folder"
 msgstr "Das Ausgabeverzeichnis muss im Projektordner liegen"
 
-#: setzer/dialogs/project_build_configuration.py:579
+#: setzer/dialogs/project_build_configuration.py:581
 msgid "The root document must be a LaTeX (.tex) file"
 msgstr "Das Hauptdokument muss eine LaTeX-Datei (.tex) sein"
 
@@ -7024,7 +7092,8 @@ msgid "Settings follow your global preferences unless overridden here."
 msgstr "Die Einstellungen folgen Ihren globalen Voreinstellungen, sofern sie hier nicht überschrieben werden."
 
 #: setzer/dialogs/project_build_configuration_viewgtk.py:214
-#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:330
+#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:86
+#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:354
 msgid "Root Document"
 msgstr "Hauptdokument"
 
@@ -7282,31 +7351,36 @@ msgstr "Teile dieser Datei konnten nicht als {encoding} dekodiert werden und wur
 msgid "Save Anyway"
 msgstr "Trotzdem speichern"
 
-#: setzer/dialogs/save_document/save_document.py:201
+#: setzer/dialogs/save_document/save_document.py:199
+#, python-brace-format
+msgid "{name} is already open in another tab. Choose a different name or close that tab first."
+msgstr "{name} ist bereits in einem anderen Tab geöffnet. Wähle einen anderen Namen oder schließe zuerst diesen Tab."
+
+#: setzer/dialogs/save_document/save_document.py:227
 msgid "Save Document"
 msgstr "Dokument speichern"
 
-#: setzer/dialogs/save_document/save_document.py:351
+#: setzer/dialogs/save_document/save_document.py:381
 msgid "Convert this document to UTF-8?"
 msgstr "Dieses Dokument in UTF-8 konvertieren?"
 
-#: setzer/dialogs/save_document/save_document.py:352
+#: setzer/dialogs/save_document/save_document.py:382
 #, python-brace-format
 msgid "The text contains characters that cannot be saved with {encoding}. The file has not been changed. Convert the file encoding to UTF-8? If your LaTeX document declares a different input encoding, check its inputenc package option as well."
 msgstr "Der Text enthält Zeichen, die nicht mit {encoding} gespeichert werden können. Die Datei wurde nicht geändert. Die Dateikodierung in UTF-8 konvertieren? Falls Ihr LaTeX-Dokument eine andere Eingabekodierung deklariert, prüfen Sie auch dessen inputenc-Paketoption."
 
-#: setzer/dialogs/save_document/save_document.py:357
+#: setzer/dialogs/save_document/save_document.py:387
 msgid "Convert and Save"
 msgstr "Konvertieren und speichern"
 
-#: setzer/dialogs/save_document/save_document.py:409
+#: setzer/dialogs/save_document/save_document.py:442
 msgid "Save failed. The disk may be full or you may not have permission to write the file."
 msgstr "Speichern fehlgeschlagen. Die Festplatte ist möglicherweise voll oder Sie haben keine Berechtigung, die Datei zu schreiben."
 
-#: setzer/dialogs/save_document/save_document.py:411
+#: setzer/dialogs/save_document/save_document.py:444
 #: setzer/document/document_viewgtk.py:170
-#: setzer/workspace/preview_panel/snippet_preview_view.py:101
-#: setzer/workspace/workspace.py:369
+#: setzer/workspace/preview_panel/snippet_preview_view.py:103
+#: setzer/workspace/workspace.py:365 setzer/workspace/workspace.py:368
 msgid "Retry"
 msgstr "Erneut versuchen"
 
@@ -7713,8 +7787,8 @@ msgid "The bibliography changed outside NeoSetzer"
 msgstr "Die Bibliographie wurde außerhalb von NeoSetzer geändert"
 
 #: setzer/document/build_system/build_system.py:442
-#: setzer/document/preview/preview.py:2728
-#: setzer/workspace/actions/actions.py:2601
+#: setzer/document/preview/preview.py:2735
+#: setzer/workspace/actions/actions.py:2641
 msgid "Sync data is being updated in the background. Try again in a moment."
 msgstr "Sync-Daten werden im Hintergrund aktualisiert. Bitte versuchen Sie es gleich erneut."
 
@@ -7750,57 +7824,57 @@ msgstr "Typst wurde nicht gefunden. Installieren Sie Typst oder legen Sie den Pf
 msgid "Typst could not be started"
 msgstr "Typst konnte nicht gestartet werden."
 
-#: setzer/document/build_widget/build_widget.py:222
+#: setzer/document/build_widget/build_widget.py:221
 #: setzer/project/build_configuration.py:51
 msgid "BibTeX"
 msgstr "BibTeX"
 
-#: setzer/document/build_widget/build_widget.py:223
+#: setzer/document/build_widget/build_widget.py:222
 #: setzer/project/build_configuration.py:52
 msgid "Biber"
 msgstr "Biber"
 
-#: setzer/document/build_widget/build_widget.py:224
+#: setzer/document/build_widget/build_widget.py:223
 #: setzer/project/build_configuration.py:53
 msgid "MakeIndex"
 msgstr "MakeIndex"
 
-#: setzer/document/build_widget/build_widget.py:225
+#: setzer/document/build_widget/build_widget.py:224
 #: setzer/project/build_configuration.py:54
 msgid "Glossaries"
 msgstr "Glossare"
 
-#: setzer/document/build_widget/build_widget.py:226
+#: setzer/document/build_widget/build_widget.py:225
 msgid "Sync"
 msgstr "Synchronisieren"
 
-#: setzer/document/build_widget/build_widget.py:241
+#: setzer/document/build_widget/build_widget.py:240
 msgid "Success!"
 msgstr "Erfolg!"
 
-#: setzer/document/build_widget/build_widget.py:251
+#: setzer/document/build_widget/build_widget.py:250
 #, python-brace-format
 msgid "{count} error"
 msgid_plural "{count} errors"
 msgstr[0] "{count} Fehler"
 msgstr[1] "{count} Fehler"
 
-#: setzer/document/build_widget/build_widget.py:252
+#: setzer/document/build_widget/build_widget.py:251
 msgid "Failed"
 msgstr "Fehlgeschlagen"
 
-#: setzer/document/build_widget/build_widget.py:360
-#: setzer/document/build_widget/build_widget_viewgtk.py:62
-#: setzer/document/build_widget/build_widget_viewgtk.py:65
-#: setzer/document/build_widget/build_widget_viewgtk.py:93
+#: setzer/document/build_widget/build_widget.py:359
+#: setzer/document/build_widget/build_widget_viewgtk.py:63
+#: setzer/document/build_widget/build_widget_viewgtk.py:66
+#: setzer/document/build_widget/build_widget_viewgtk.py:97
 msgid "Save and Build .pdf-file From Document"
 msgstr "Speichere und kompiliere die .pdf Datei von diesem Dokument"
 
-#: setzer/document/build_widget/build_widget_viewgtk.py:60
+#: setzer/document/build_widget/build_widget_viewgtk.py:61
 msgid "Stop Building"
 msgstr "Erstellung abbrechen"
 
-#: setzer/document/build_widget/build_widget_viewgtk.py:144
+#: setzer/document/build_widget/build_widget_viewgtk.py:150
 msgid "Pass {}"
 msgstr "Durchlauf {}"
 
@@ -7817,24 +7891,24 @@ msgstr "Kein LaTeX-Befehl an der Cursorposition"
 msgid "Open Full Page"
 msgstr "Vollständige Seite öffnen"
 
-#: setzer/document/document.py:1180
+#: setzer/document/document.py:1184
 msgid "Not saved: parts of the file could not be decoded"
 msgstr "Nicht gespeichert: Teile der Datei konnten nicht dekodiert werden"
 
-#: setzer/document/document.py:1196
+#: setzer/document/document.py:1200
 msgid "Not saved: the file has changed on disk"
 msgstr "Nicht gespeichert: Die Datei wurde auf der Festplatte geändert"
 
-#: setzer/document/document.py:1205
+#: setzer/document/document.py:1209
 msgid "Not saved: the document could not be loaded. Use Locate… or Retry before saving."
 msgstr "Nicht gespeichert: Das Dokument konnte nicht geladen werden. Verwenden Sie vor dem Speichern „Dokument suchen…“ oder „Erneut versuchen“."
 
-#: setzer/document/document.py:1230
+#: setzer/document/document.py:1234
 #, python-brace-format
 msgid "the document contains characters that cannot be encoded as {encoding}"
 msgstr "das Dokument enthält Zeichen, die nicht als {encoding} kodiert werden können"
 
-#: setzer/document/document.py:1281
+#: setzer/document/document.py:1285
 #, python-brace-format
 msgid "Could not save document: {error}"
 msgstr "Das Dokument konnte nicht gespeichert werden: {error}"
@@ -7929,16 +8003,16 @@ msgid "Revert This Change…"
 msgstr "Diese Änderung zurücksetzen…"
 
 #: setzer/document/preview/context_menu/context_menu.py:224
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:352
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:354
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:850
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:353
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:355
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:851
 msgid "Previous Change"
 msgstr "Vorherige Änderung"
 
 #: setzer/document/preview/context_menu/context_menu.py:226
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:361
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:363
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:851
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:362
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:364
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:852
 msgid "Next Change"
 msgstr "Nächste Änderung"
 
@@ -8025,19 +8099,19 @@ msgstr "Gesetzt"
 msgid "No Typeset Crop Available"
 msgstr "Kein gesetzter Ausschnitt verfügbar"
 
-#: setzer/document/preview/preview.py:2805
+#: setzer/document/preview/preview.py:2812
 msgid "Could not map to the source: the SyncTeX query timed out. Try again."
 msgstr "Quelle nicht gefunden: Zeitüberschreitung der SyncTeX-Abfrage. Bitte erneut versuchen."
 
-#: setzer/document/preview/preview.py:2807
+#: setzer/document/preview/preview.py:2814
 msgid "Could not map to the source: the synctex tool was not found."
 msgstr "Quelle nicht gefunden: Das Programm synctex wurde nicht gefunden."
 
-#: setzer/document/preview/preview.py:2809
+#: setzer/document/preview/preview.py:2816
 msgid "Could not map to the source: backward sync is not available for this document type."
 msgstr "Quelle nicht gefunden: Für diesen Dokumenttyp ist keine Rückwärtssynchronisierung verfügbar."
 
-#: setzer/document/preview/preview.py:2811
+#: setzer/document/preview/preview.py:2818
 msgid "Could not map to the source. Rebuild the document with SyncTeX enabled."
 msgstr "Quelle nicht gefunden. Builden Sie das Dokument mit aktiviertem SyncTeX neu."
 
@@ -8086,39 +8160,44 @@ msgstr ""
 "\n"
 "{uri}"
 
-#: setzer/document/preview/preview_presenter.py:226
+#: setzer/document/preview/preview_presenter.py:230
 msgid "The agent changed {} place"
 msgid_plural "The agent changed {} places"
 msgstr[0] "Der Agent hat {} Stelle geändert"
 msgstr[1] "Der Agent hat {} Stellen geändert"
 
-#: setzer/document/preview/preview_presenter.py:231
+#: setzer/document/preview/preview_presenter.py:235
 msgid "{} page"
 msgid_plural "{} pages"
 msgstr[0] "{} Seite"
 msgstr[1] "{} Seiten"
 
-#: setzer/document/preview/preview_presenter.py:235
+#: setzer/document/preview/preview_presenter.py:239
 msgid "Show Diff"
 msgstr "Diff anzeigen"
 
-#: setzer/document/preview/preview_presenter.py:244
+#: setzer/document/preview/preview_presenter.py:248
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:605
 msgid "Failed to typeset the diff; the document may have errors"
 msgstr "Diff konnte nicht gesetzt werden; das Dokument enthält möglicherweise Fehler"
 
-#: setzer/document/preview/preview_presenter.py:1185
+#: setzer/document/preview/preview_presenter.py:1184
+msgid "This page is too large to copy or save as an image."
+msgstr "Diese Seite ist zu groß, um sie als Bild zu kopieren oder zu speichern."
+
+#: setzer/document/preview/preview_presenter.py:1198
 msgid "Save Image As"
 msgstr "Bild speichern unter"
 
-#: setzer/document/preview/preview_presenter.py:1290
+#: setzer/document/preview/preview_presenter.py:1305
 msgid "No printer available"
 msgstr "Kein Drucker verfügbar"
 
-#: setzer/document/preview/preview_presenter.py:1295
+#: setzer/document/preview/preview_presenter.py:1310
 msgid "Could not prepare print data"
 msgstr "Druckdaten konnten nicht vorbereitet werden"
 
-#: setzer/document/preview/preview_presenter.py:1309
+#: setzer/document/preview/preview_presenter.py:1324
 #, python-brace-format
 msgid "Printing failed: {message}"
 msgstr "Drucken fehlgeschlagen: {message}"
@@ -8159,7 +8238,7 @@ msgid "Building…"
 msgstr "Erstellen …"
 
 #: setzer/document/preview/preview_viewgtk.py:569
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:479
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:480
 msgid "No Preview Available"
 msgstr "Keine Vorschau verfügbar"
 
@@ -8314,11 +8393,11 @@ msgstr "Ganzes Wort suchen"
 
 #: setzer/document/search/search_viewgtk.py:161
 #: setzer/document/search/search_viewgtk.py:163
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:439
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:440
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:441
 #: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:633
 #: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:634
-#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:379
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:383
 msgid "More Options"
 msgstr "Weitere Optionen"
 
@@ -8347,7 +8426,7 @@ msgid "Replacement History"
 msgstr "Ersetzungsverlauf"
 
 #: setzer/document/search/search_viewgtk.py:221
-#: setzer/workspace/sidebar/git/git_section.py:925
+#: setzer/workspace/sidebar/git/git_section.py:926
 msgid "Replace"
 msgstr "Ersetzen"
 
@@ -8493,21 +8572,20 @@ msgid_plural "{n} warnings"
 msgstr[0] "{n} Warnung"
 msgstr[1] "{n} Warnungen"
 
-#: setzer/helpers/file_load_failure.py:44
+#: setzer/helpers/file_load_failure.py:45
 #, python-brace-format
 msgid "Could not read {filename}"
 msgstr "{filename} konnte nicht gelesen werden"
 
-#: setzer/helpers/file_load_failure.py:46
+#: setzer/helpers/file_load_failure.py:47
 #, python-brace-format
 msgid "Permission denied: {filename}"
 msgstr "Zugriff verweigert: {filename}"
 
-#: setzer/helpers/file_load_failure.py:48
-#: setzer/workspace/actions/actions.py:933
+#: setzer/helpers/file_load_failure.py:49
 #, python-brace-format
-msgid "File no longer exists: {filename}"
-msgstr "Datei existiert nicht mehr: {filename}"
+msgid "File is currently unavailable: {filename}"
+msgstr "Datei ist derzeit nicht verfügbar: {filename}"
 
 #: setzer/helpers/install_guide.py:74
 msgid ""
@@ -8787,91 +8865,85 @@ msgid "No Results"
 msgstr "Keine Ergebnisse"
 
 #: setzer/popovers/document_chooser/document_chooser_viewgtk.py:63
-#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:113
+#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:112
 msgid "Other Documents"
 msgstr "Weitere Dokumente"
 
-#: setzer/popovers/document_switcher/document_switcher.py:155
+#: setzer/popovers/document_switcher/document_switcher.py:156
 #: setzer/workspace/sidebar/document_structure_page/files_viewgtk.py:245
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:558
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:607
 #: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:162
-#: setzer/workspace/workspace.py:372
 msgid "Copy Path"
 msgstr "Pfad kopieren"
 
-#: setzer/popovers/document_switcher/document_switcher.py:160
+#: setzer/popovers/document_switcher/document_switcher.py:161
 #: setzer/workspace/sidebar/document_structure_page/files_viewgtk.py:246
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:559
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:608
 msgid "Copy Relative Path"
 msgstr "Relativen Pfad kopieren"
 
-#: setzer/popovers/document_switcher/document_switcher.py:165
+#: setzer/popovers/document_switcher/document_switcher.py:166
 #: setzer/workspace/sidebar/document_structure_page/files_viewgtk.py:247
 #: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:155
 msgid "Open Containing Folder"
 msgstr "Enthaltenden Ordner öffnen"
 
-#: setzer/popovers/document_switcher/document_switcher.py:172
+#: setzer/popovers/document_switcher/document_switcher.py:173
 #: setzer/workspace/tab_context_menu.py:81
 msgid "Close Others"
 msgstr "Andere schließen"
 
-#: setzer/popovers/document_switcher/document_switcher.py:389
-msgid "Select Root Document"
-msgstr "Hauptdokument auswählen"
+#: setzer/popovers/document_switcher/document_switcher.py:415
+#, python-brace-format
+msgid "Current root: {name}"
+msgstr "Aktuelles Hauptdokument: {name}"
 
-#: setzer/popovers/document_switcher/document_switcher.py:406
-#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:39
-#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:248
+#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:40
+#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:255
+#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:312
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:76
 msgid "Open Documents"
 msgstr "Geöffnete Dokumente"
 
-#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:50
+#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:51
 msgid "Search documents…"
 msgstr "Dokumente durchsuchen…"
 
-#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:76
-msgid "Set One Document as Root"
-msgstr "Hauptdokument festlegen"
-
-#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:79
-msgid "Designate a document as the build root"
-msgstr "Ein Dokument als Build-Root festlegen"
-
-#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:85
-#: setzer/workspace/sidebar/document_structure_page/files_viewgtk.py:254
-msgid "Unset Root Document"
-msgstr "Hauptdokument-Auswahl zurücksetzen"
-
-#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:87
-msgid "Remove the Root Document Designation"
-msgstr "Build-Root-Dokumentfestlegung entfernen"
-
-#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:94
+#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:61
 msgid "Click on a document in the list below to set it as root. The root document will get built, no matter which document you are currently editing, and it will always display in the .pdf preview. The build log will also refer to the root document. This is often useful for working on large projects where typically a top level document (the root) will contain multiple lower level files via include statements."
 msgstr "Klicken Sie in der Liste unten auf ein Dokument, um es als Hauptdokument festzulegen. Das Hauptdokument wird erstellt, unabhängig davon, welches Dokument Sie gerade bearbeiten, und immer in der .pdf-Vorschau angezeigt. Auch das Erstellungsprotokoll bezieht sich auf das Hauptdokument. Dies ist oft nützlich bei großen Projekten, bei denen ein übergeordnetes Dokument (das Hauptdokument) über \\include-Anweisungen mehrere untergeordnete Dateien einbindet."
 
-#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:97
+#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:65
 msgid "Exit Root Document Selection Mode"
 msgstr "Modus zur Build-Root-Dokumentauswahl verlassen"
 
-#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:115
+#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:91
+msgid "Set One Document as Root"
+msgstr "Hauptdokument festlegen"
+
+#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:94
+msgid "Designate a document as the build root"
+msgstr "Ein Dokument als Build-Root festlegen"
+
+#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:102
+msgid "Remove the Root Document Designation"
+msgstr "Build-Root-Dokumentfestlegung entfernen"
+
+#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:114
 msgid "Open a document not in the recent list"
 msgstr "Ein Dokument öffnen, das nicht in der Liste der zuletzt geöffneten ist"
 
-#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:121
+#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:120
 msgid "No Matching Documents"
 msgstr "Keine passenden Dokumente"
+
+#: setzer/popovers/document_switcher/document_switcher_viewgtk.py:312
+msgid "Select Root Document"
+msgstr "Hauptdokument auswählen"
 
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:70
 msgid "Open a Document…"
 msgstr "Dokument öffnen"
-
-#: setzer/popovers/hamburger_menu/hamburger_menu.py:71
-#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:391
-msgid "Open a Folder…"
-msgstr "Ordner öffnen…"
 
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:103
 msgid "Save All Documents"
@@ -8885,26 +8957,26 @@ msgstr "Nicht gespeicherte Dokumente wiederherstellen…"
 msgid "Save as Template…"
 msgstr "Als Vorlage speichern…"
 
-#: setzer/popovers/hamburger_menu/hamburger_menu.py:174
+#: setzer/popovers/hamburger_menu/hamburger_menu.py:178
 #, python-brace-format
 msgid "Update Available ({version})…"
 msgstr "Update verfügbar ({version})…"
 
-#: setzer/popovers/hamburger_menu/hamburger_menu.py:207
+#: setzer/popovers/hamburger_menu/hamburger_menu.py:211
 msgid "No Recent Documents"
 msgstr "Keine kürzlich geöffneten Dokumente"
 
-#: setzer/popovers/hamburger_menu/hamburger_menu.py:217
+#: setzer/popovers/hamburger_menu/hamburger_menu.py:221
 msgid "Clear Recent Documents"
 msgstr "Zuletzt verwendete Dokumente löschen"
 
-#: setzer/popovers/hamburger_menu/hamburger_menu.py:263
+#: setzer/popovers/hamburger_menu/hamburger_menu.py:267
 msgid "Main Menu"
 msgstr "Hauptmenü"
 
 #: setzer/popovers/preview_zoom_level/preview_zoom_level_viewgtk.py:48
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:220
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:222
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:221
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:223
 msgid "Fit to Width"
 msgstr "An Breite anpassen"
 
@@ -9566,8 +9638,8 @@ msgid "Unstaging files failed"
 msgstr "Das Entfernen aus dem Staging-Bereich ist fehlgeschlagen."
 
 #: setzer/vcs/git_repository.py:919 setzer/vcs/git_repository.py:938
-#: setzer/workspace/sidebar/git/git_section.py:750
-#: setzer/workspace/sidebar/git/git_section.py:1076
+#: setzer/workspace/sidebar/git/git_section.py:751
+#: setzer/workspace/sidebar/git/git_section.py:1077
 msgid "Commit failed"
 msgstr "Commit fehlgeschlagen."
 
@@ -9623,125 +9695,125 @@ msgstr "Datei wählen"
 msgid "Sidebar width"
 msgstr "Breite der Seitenleiste"
 
-#: setzer/workspace/actions/actions.py:695
-#: setzer/workspace/actions/actions.py:746
+#: setzer/workspace/actions/actions.py:709
+#: setzer/workspace/actions/actions.py:760
 msgid "Create Document From Template"
 msgstr "Dokument aus Vorlage erstellen"
 
-#: setzer/workspace/actions/actions.py:696
+#: setzer/workspace/actions/actions.py:710
 msgid "Pick a template from your Templates folder, then choose where to save the new copy"
 msgstr "Wählen Sie eine Vorlage aus Ihrem Vorlagenordner und dann den Speicherort für die neue Kopie"
 
-#: setzer/workspace/actions/actions.py:699
+#: setzer/workspace/actions/actions.py:713
 msgid "Choose Location"
 msgstr "Speicherort wählen"
 
-#: setzer/workspace/actions/actions.py:724
+#: setzer/workspace/actions/actions.py:738
 msgid "No Templates Yet"
 msgstr "Noch keine Vorlagen"
 
-#: setzer/workspace/actions/actions.py:726
+#: setzer/workspace/actions/actions.py:740
 msgid "Templates are ordinary LaTeX files in “{}”. Add a .tex file there — or save one from this app — and it will show up here."
 msgstr "Vorlagen sind normale LaTeX-Dateien in „{}“. Legen Sie dort eine .tex-Datei ab – oder speichern Sie eine aus dieser Anwendung – und sie erscheint hier."
 
-#: setzer/workspace/actions/actions.py:730
+#: setzer/workspace/actions/actions.py:744
 msgid "Open Templates Folder"
 msgstr "Vorlagenordner öffnen"
 
-#: setzer/workspace/actions/actions.py:767
+#: setzer/workspace/actions/actions.py:781
 msgid "The selected destination is not a local file"
 msgstr "Das ausgewählte Ziel ist keine lokale Datei."
 
-#: setzer/workspace/actions/actions.py:793
+#: setzer/workspace/actions/actions.py:807
 msgid "The active document is saved as a .tex file in your Templates folder"
 msgstr "Das aktive Dokument wird als .tex-Datei in Ihrem Vorlagenordner gespeichert"
 
-#: setzer/workspace/actions/actions.py:815
+#: setzer/workspace/actions/actions.py:829
 msgid "Template saved to {}"
 msgstr "Vorlage gespeichert unter {}"
 
-#: setzer/workspace/actions/actions.py:844
+#: setzer/workspace/actions/actions.py:894
 msgid "Open a Folder"
 msgstr "Ordner öffnen"
 
-#: setzer/workspace/actions/actions.py:869
+#: setzer/workspace/actions/actions.py:909
 msgid "This folder is not a local directory"
 msgstr "Dieser Ordner ist kein lokales Verzeichnis."
 
-#: setzer/workspace/actions/actions.py:873
+#: setzer/workspace/actions/actions.py:913
 msgid "No LaTeX or Typst document was found in this folder"
 msgstr "In diesem Ordner wurde kein LaTeX- oder Typst-Dokument gefunden"
 
-#: setzer/workspace/actions/actions.py:885
+#: setzer/workspace/actions/actions.py:944
 msgid "Main document"
 msgstr "Hauptdokument"
 
-#: setzer/workspace/actions/actions.py:887
+#: setzer/workspace/actions/actions.py:946
 msgid "Choose the Main Document"
 msgstr "Hauptdokument wählen"
 
-#: setzer/workspace/actions/actions.py:888
+#: setzer/workspace/actions/actions.py:947
 msgid "This folder contains more than one main document. Choose the document to build and preview."
 msgstr "Dieser Ordner enthält mehr als ein Hauptdokument. Wählen Sie das Dokument zum Erstellen und Vorschauen."
 
-#: setzer/workspace/actions/actions.py:1040
+#: setzer/workspace/actions/actions.py:1080
 msgid "Clear Recent List?"
 msgstr "Liste der zuletzt geöffneten leeren?"
 
-#: setzer/workspace/actions/actions.py:1041
+#: setzer/workspace/actions/actions.py:1081
 msgid "This does not delete the files themselves"
 msgstr "Die Dateien selbst werden nicht gelöscht."
 
-#: setzer/workspace/actions/actions.py:1043
+#: setzer/workspace/actions/actions.py:1083
 msgid "Clear"
 msgstr "Leeren"
 
-#: setzer/workspace/actions/actions.py:1226
+#: setzer/workspace/actions/actions.py:1266
 msgid "Building the last saved version. Unsaved changes are not included."
 msgstr "Die zuletzt gespeicherte Version wird erstellt. Nicht gespeicherte Änderungen sind nicht enthalten."
 
-#: setzer/workspace/actions/actions.py:1254
+#: setzer/workspace/actions/actions.py:1294
 msgid "No PDF yet. Build the document first (F5)."
 msgstr "Noch kein PDF. Erstellen Sie zuerst das Dokument (F5)."
 
-#: setzer/workspace/actions/actions.py:1766
+#: setzer/workspace/actions/actions.py:1806
 #, python-brace-format
 msgid "Closed {closed}, {pinned} pinned tab kept"
 msgid_plural "Closed {closed}, {pinned} pinned tabs kept"
 msgstr[0] "{closed} geschlossen, {pinned} angehefteter Tab behalten"
 msgstr[1] "{closed} geschlossen, {pinned} angeheftete Tabs behalten"
 
-#: setzer/workspace/actions/actions.py:1771
+#: setzer/workspace/actions/actions.py:1811
 #, python-brace-format
 msgid "Closed {closed} tab"
 msgid_plural "Closed {closed} tabs"
 msgstr[0] "{closed} Tab geschlossen"
 msgstr[1] "{closed} Tabs geschlossen"
 
-#: setzer/workspace/actions/actions.py:2632
+#: setzer/workspace/actions/actions.py:2672
 msgid "Select text or an image inside the page area"
 msgstr "Text oder Bild im Seitenbereich auswählen"
 
-#: setzer/workspace/actions/actions.py:2634
-#: setzer/workspace/actions/actions.py:2641
-#: setzer/workspace/actions/actions.py:2649
-#: setzer/workspace/actions/actions.py:2671
+#: setzer/workspace/actions/actions.py:2674
+#: setzer/workspace/actions/actions.py:2681
+#: setzer/workspace/actions/actions.py:2689
+#: setzer/workspace/actions/actions.py:2711
 msgid "Could not map the PDF selection to source. Build the document first."
 msgstr "Die PDF-Auswahl konnte nicht dem Quelltext zugeordnet werden. Bitte das Dokument zuerst erstellen."
 
-#: setzer/workspace/actions/actions.py:3732
+#: setzer/workspace/actions/actions.py:3791
 msgid "Could not find “{}” in the PDF"
 msgstr "„{}“ wurde im PDF nicht gefunden"
 
-#: setzer/workspace/actions/actions.py:3778
+#: setzer/workspace/actions/actions.py:3837
 msgid "Could not render “{}” as an image"
 msgstr "„{}“ konnte nicht als Bild gerendert werden"
 
-#: setzer/workspace/actions/actions.py:3784
+#: setzer/workspace/actions/actions.py:3843
 msgid "“{}” copied as an image"
 msgstr "„{}“ wurde als Bild kopiert"
 
-#: setzer/workspace/actions/actions.py:3786
+#: setzer/workspace/actions/actions.py:3845
 msgid "Could not copy “{}” as an image"
 msgstr "„{}“ konnte nicht als Bild kopiert werden"
 
@@ -9790,36 +9862,36 @@ msgstr "Erstellungsprotokoll konnte nicht gespeichert werden"
 #: setzer/workspace/build_log/build_log_filter_popover.py:93
 #: setzer/workspace/build_log/build_log_filter_popover.py:181
 #: setzer/workspace/build_log/build_log_filter_popover.py:193
-#: setzer/workspace/build_log/build_log_presenter.py:180
-#: setzer/workspace/build_log/build_log_presenter.py:184
-#: setzer/workspace/build_log/build_log_presenter.py:323
-#: setzer/workspace/build_log/build_log_presenter.py:327
-#: setzer/workspace/build_log/build_log_presenter.py:361
-#: setzer/workspace/build_log/build_log_presenter.py:369
+#: setzer/workspace/build_log/build_log_presenter.py:183
+#: setzer/workspace/build_log/build_log_presenter.py:187
+#: setzer/workspace/build_log/build_log_presenter.py:326
+#: setzer/workspace/build_log/build_log_presenter.py:330
+#: setzer/workspace/build_log/build_log_presenter.py:364
 #: setzer/workspace/build_log/build_log_presenter.py:372
 #: setzer/workspace/build_log/build_log_presenter.py:375
-#: setzer/workspace/build_log/build_log_presenter.py:383
+#: setzer/workspace/build_log/build_log_presenter.py:378
 #: setzer/workspace/build_log/build_log_presenter.py:386
-#: setzer/workspace/build_log/build_log_presenter.py:403
+#: setzer/workspace/build_log/build_log_presenter.py:389
+#: setzer/workspace/build_log/build_log_presenter.py:406
 msgid "All"
 msgstr "Alle"
 
 #: setzer/workspace/build_log/build_log_controller.py:282
-#: setzer/workspace/build_log/build_log_presenter.py:61
-#: setzer/workspace/build_log/build_log_presenter.py:327
-#: setzer/workspace/build_log/build_log_presenter.py:397
+#: setzer/workspace/build_log/build_log_presenter.py:63
+#: setzer/workspace/build_log/build_log_presenter.py:330
+#: setzer/workspace/build_log/build_log_presenter.py:400
 msgid "Undefined reference"
 msgstr "Nicht definierter Verweis"
 
 #: setzer/workspace/build_log/build_log_controller.py:284
-#: setzer/workspace/build_log/build_log_presenter.py:327
-#: setzer/workspace/build_log/build_log_presenter.py:399
+#: setzer/workspace/build_log/build_log_presenter.py:330
+#: setzer/workspace/build_log/build_log_presenter.py:402
 msgid "Missing package"
 msgstr "Fehlendes Paket"
 
 #: setzer/workspace/build_log/build_log_controller.py:286
-#: setzer/workspace/build_log/build_log_presenter.py:327
-#: setzer/workspace/build_log/build_log_presenter.py:401
+#: setzer/workspace/build_log/build_log_presenter.py:330
+#: setzer/workspace/build_log/build_log_presenter.py:404
 msgid "Syntax error"
 msgstr "Syntaxfehler"
 
@@ -9853,17 +9925,17 @@ msgid "Show Types"
 msgstr "Typen anzeigen"
 
 #: setzer/workspace/build_log/build_log_filter_popover.py:118
-#: setzer/workspace/build_log/build_log_panel_viewgtk.py:259
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:267
 msgid "Errors"
 msgstr "Fehler"
 
 #: setzer/workspace/build_log/build_log_filter_popover.py:121
-#: setzer/workspace/build_log/build_log_panel_viewgtk.py:260
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:268
 msgid "Warnings"
 msgstr "Warnungen"
 
 #: setzer/workspace/build_log/build_log_filter_popover.py:124
-#: setzer/workspace/build_log/build_log_panel_viewgtk.py:261
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:269
 msgid "Badboxes"
 msgstr "Badboxen"
 
@@ -9901,118 +9973,121 @@ msgstr "Ignorierte Warnungen wiederherstellen"
 msgid "Search Build Log"
 msgstr "Erstellungsprotokoll durchsuchen"
 
-#: setzer/workspace/build_log/build_log_panel_viewgtk.py:274
-#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:232
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:282
 msgid "Collapse or Expand Group"
 msgstr "Gruppe ein- oder ausklappen"
 
-#: setzer/workspace/build_log/build_log_panel_viewgtk.py:290
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:298
 msgid "No Build Log Items to Show"
 msgstr "Keine Einträge im Erstellungsprotokoll."
 
-#: setzer/workspace/build_log/build_log_panel_viewgtk.py:379
-#: setzer/workspace/build_log/build_log_panel_viewgtk.py:382
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:392
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:395
 #, python-brace-format
 msgid "Restore {count} ignored warning type(s)"
 msgstr "{count} ignorierte(n) Warntyp(en) wiederherstellen"
 
-#: setzer/workspace/build_log/build_log_panel_viewgtk.py:473
-#: setzer/workspace/build_log/build_log_panel_viewgtk.py:474
-#: setzer/workspace/build_log/build_log_panel_viewgtk.py:518
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:486
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:487
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:531
 msgid "Copy to Clipboard"
 msgstr "In Zwischenablage kopieren"
 
-#: setzer/workspace/build_log/build_log_panel_viewgtk.py:483
-#: setzer/workspace/build_log/build_log_panel_viewgtk.py:484
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:496
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:497
 msgid "Fix This Error With AI"
 msgstr "Diesen Fehler mit KI korrigieren"
 
-#: setzer/workspace/build_log/build_log_panel_viewgtk.py:523
+#: setzer/workspace/build_log/build_log_panel_viewgtk.py:536
 #, python-brace-format
 msgid "Ignore “{label}” warnings"
 msgstr "Warnungen vom Typ „{label}“ ignorieren"
 
-#: setzer/workspace/build_log/build_log_presenter.py:40
+#: setzer/workspace/build_log/build_log_presenter.py:42
 msgid "Overfull \\hbox"
 msgstr "Übervolle \\hbox"
 
-#: setzer/workspace/build_log/build_log_presenter.py:42
+#: setzer/workspace/build_log/build_log_presenter.py:44
 msgid "Underfull \\hbox"
 msgstr "Untervolle \\hbox"
 
-#: setzer/workspace/build_log/build_log_presenter.py:43
+#: setzer/workspace/build_log/build_log_presenter.py:45
 msgid "Badbox"
 msgstr "Badbox"
 
-#: setzer/workspace/build_log/build_log_presenter.py:47
+#: setzer/workspace/build_log/build_log_presenter.py:49
 msgid "Error"
 msgstr "Fehler"
 
-#: setzer/workspace/build_log/build_log_presenter.py:51
+#: setzer/workspace/build_log/build_log_presenter.py:53
 msgid "Font shape"
 msgstr "Schriftschnitt"
 
-#: setzer/workspace/build_log/build_log_presenter.py:53
+#: setzer/workspace/build_log/build_log_presenter.py:55
 msgid "LaTeX font"
 msgstr "LaTeX-Schrift"
 
-#: setzer/workspace/build_log/build_log_presenter.py:57
+#: setzer/workspace/build_log/build_log_presenter.py:59
 #, python-brace-format
 msgid "Package \"{name}\""
 msgstr "Paket „{name}“"
 
-#: setzer/workspace/build_log/build_log_presenter.py:59
+#: setzer/workspace/build_log/build_log_presenter.py:61
 msgid "Undefined citation"
 msgstr "Nicht definierte Zitierung"
 
-#: setzer/workspace/build_log/build_log_presenter.py:63
+#: setzer/workspace/build_log/build_log_presenter.py:65
 msgid "Undefined references"
 msgstr "Nicht definierte Referenzen"
 
-#: setzer/workspace/build_log/build_log_presenter.py:64
+#: setzer/workspace/build_log/build_log_presenter.py:66
 msgid "Warning"
 msgstr "Warnung"
 
-#: setzer/workspace/build_log/build_log_presenter.py:444
+#: setzer/workspace/build_log/build_log_presenter.py:423
+msgid "The Flatpak sandbox can see only this file. If the build uses images, included files or bibliographies from its folder, open the folder to give access."
+msgstr "Die Flatpak-Sandbox kann nur diese Datei sehen. Wenn die Erstellung Bilder, eingebundene Dateien oder Bibliografien aus deren Ordner verwendet, öffne den Ordner, um Zugriff zu gewähren."
+
+#: setzer/workspace/build_log/build_log_presenter.py:464
 msgid "Building successful"
 msgstr "Erstellen erfolgreich"
 
-#: setzer/workspace/build_log/build_log_presenter.py:446
+#: setzer/workspace/build_log/build_log_presenter.py:466
 #, python-brace-format
 msgid "Building failed with {amount} error"
 msgid_plural "Building failed with {amount} errors"
 msgstr[0] "Erstellen fehlgeschlagen mit {amount} Fehler"
 msgstr[1] "Erstellen fehlgeschlagen mit {amount} Fehlern"
 
-#: setzer/workspace/build_log/build_log_presenter.py:451
+#: setzer/workspace/build_log/build_log_presenter.py:471
 msgid "no warnings or badboxes"
 msgstr "keine Warnungen oder Badboxen"
 
-#: setzer/workspace/build_log/build_log_presenter.py:453
+#: setzer/workspace/build_log/build_log_presenter.py:473
 #, python-brace-format
 msgid "{amount} warning or badbox"
 msgid_plural "{amount} warnings or badboxes"
 msgstr[0] "{amount} Warnung oder Badbox"
 msgstr[1] "{amount} Warnungen oder Badboxen"
 
-#: setzer/workspace/headerbar/headerbar.py:395
+#: setzer/workspace/headerbar/headerbar.py:398
 #, python-brace-format
 msgid "Send {n} annotation"
 msgid_plural "Send {n} annotations"
 msgstr[0] "{n} Anmerkung senden"
 msgstr[1] "{n} Anmerkungen senden"
 
-#: setzer/workspace/headerbar/headerbar.py:398
+#: setzer/workspace/headerbar/headerbar.py:401
 #: setzer/workspace/headerbar/headerbar_viewgtk.py:96
 #: setzer/workspace/headerbar/headerbar_viewgtk.py:98
 msgid "Open AI Agent in Terminal"
 msgstr "KI-Agent im Terminal öffnen"
 
-#: setzer/workspace/headerbar/headerbar.py:476
+#: setzer/workspace/headerbar/headerbar.py:479
 msgid "Agent session ready in the sidebar"
 msgstr "Agent-Sitzung in der Seitenleiste bereit"
 
-#: setzer/workspace/headerbar/headerbar.py:477
+#: setzer/workspace/headerbar/headerbar.py:480
 msgid "Agent session ready in a separate window"
 msgstr "Agent-Sitzung in eigenem Fenster bereit"
 
@@ -10023,18 +10098,18 @@ msgstr "Linke Seitenleiste ein-/ausblenden (Dokumentstruktur / Symbole)"
 
 #: setzer/workspace/headerbar/headerbar_viewgtk.py:78
 #: setzer/workspace/headerbar/headerbar_viewgtk.py:80
-#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:371
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:375
 msgid "Open a Document"
 msgstr "Dokument öffnen"
 
-#: setzer/workspace/help_panel/help_panel_presenter.py:60
+#: setzer/workspace/help_panel/help_panel_presenter.py:61
 #, python-brace-format
 msgid "{n} result"
 msgid_plural "{n} results"
 msgstr[0] "{n} Ergebnis"
 msgstr[1] "{n} Ergebnisse"
 
-#: setzer/workspace/help_panel/help_panel_presenter.py:90
+#: setzer/workspace/help_panel/help_panel_presenter.py:91
 #, python-brace-format
 msgid "No results for '{query}'"
 msgstr "Keine Ergebnisse für „{query}“"
@@ -10094,126 +10169,126 @@ msgstr "Hilfeseiten werden aus Sicherheitsgründen ohne JavaScript dargestellt. 
 msgid "PDF Preview"
 msgstr "PDF-Vorschau"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:601
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:608
 msgid "Click Refresh to typeset the diff"
 msgstr "Klicken Sie auf „Aktualisieren“, um den Diff zu setzen"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:662
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:670
 #, python-brace-format
 msgid "the last commit ({sha})"
 msgstr "dem letzten Commit ({sha})"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:663
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:671
 msgid "the last commit"
 msgstr "dem letzten Commit"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:665
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:673
 msgid "a snapshot you took"
 msgstr "einer von Ihnen erstellten Momentaufnahme"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:667
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:675
 msgid "the document before the AI task"
 msgstr "das Dokument vor der KI-Aufgabe"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:668
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:676
 msgid "an earlier snapshot"
 msgstr "einer früheren Momentaufnahme"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:727
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:735
 msgid "Typeset diffs need PhiTeX 1.0.3 or newer"
 msgstr "Gesetzte Diffs benötigen PhiTeX 1.0.3 oder neuer."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:728
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:736
 msgid "Typeset diffs need latexdiff (install it with TeX Live or MiKTeX)"
 msgstr "Gesetzte Diffs benötigen latexdiff (installieren Sie es mit TeX Live oder MiKTeX)"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:730
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:738
 msgid "No LaTeX compiler is available for typeset diffs"
 msgstr "Für gesetzte Diffs ist kein LaTeX-Compiler verfügbar"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:817
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:876
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:829
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:893
 msgid "Set a baseline first"
 msgstr "Setzen Sie zuerst eine Basislinie."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:873
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:890
 msgid "No changes since the baseline"
 msgstr "Keine Änderungen seit der Basislinie."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:879
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1180
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:896
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1197
 msgid "The typeset diff needs a running PhiTeX build"
 msgstr "Der gesetzte Diff benötigt einen laufenden PhiTeX-Build."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:883
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1186
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:900
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1203
 msgid "The typeset diff needs latexdiff and a working LaTeX compiler"
 msgstr "Der gesetzte Diff benötigt latexdiff und einen funktionierenden LaTeX-Compiler"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:890
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:907
 msgid "Diff works on LaTeX documents only"
 msgstr "Diff funktioniert nur bei LaTeX-Dokumenten."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:891
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:908
 msgid "Save the document before taking a baseline"
 msgstr "Speichern Sie das Dokument, bevor Sie eine Basislinie setzen."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:892
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:909
 msgid "This document has no build chain yet"
 msgstr "Dieses Dokument hat noch keine Build-Kette."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:893
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:910
 msgid "Could not take a baseline snapshot here"
 msgstr "Hier konnte keine Momentaufnahme für eine Basislinie erstellt werden."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:894
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:911
 msgid "This folder is not a Git repository"
 msgstr "Dieser Ordner ist kein Git-Repository."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1181
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1198
 msgid "Could not build the accepted-state preview: a pending change could not be located"
 msgstr "Die Vorschau des akzeptierten Stands konnte nicht erstellt werden: Eine ausstehende Änderung konnte nicht gefunden werden."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1189
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1206
 msgid "Could not build the accepted-state preview"
 msgstr "Die Vorschau des akzeptierten Stands konnte nicht erstellt werden."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1211
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1228
 msgid "Temporary view — only pending changes are marked"
 msgstr "Temporäre Ansicht — nur ausstehende Änderungen werden markiert."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1217
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1234
 msgid "This file is not in the last commit, so all of it shows as added"
 msgstr "Diese Datei ist nicht im letzten Commit enthalten, daher wird alles als neu hinzugefügt angezeigt."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1220
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1237
 msgid "Comparing the working tree with the last commit"
 msgstr "Arbeitsverzeichnis wird mit dem letzten Commit verglichen."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1442
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1473
 msgid "Maximum zoom level reached"
 msgstr "Maximale Zoomstufe erreicht"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1444
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1475
 msgid "Minimum zoom level reached"
 msgstr "Minimale Zoomstufe erreicht"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1521
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1552
 msgid "Build failed — showing the previous PDF"
 msgstr "Erstellung fehlgeschlagen — vorherige PDF wird angezeigt"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1539
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1570
 #, python-brace-format
 msgid "of {total}"
 msgstr "von {total}"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1544
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1545
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1578
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1579
 msgid "No Preview"
 msgstr "Keine Vorschau"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1690
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:886
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1724
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:887
 msgid "Exit Fullscreen PDF Preview"
 msgstr "PDF-Vollbildvorschau verlassen"
 
@@ -10222,85 +10297,89 @@ msgid "Full PDF Preview"
 msgstr "Gesamte PDF-Vorschau"
 
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:157
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:485
-#: setzer/workspace/preview_panel/snippet_preview_view.py:113
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:486
+#: setzer/workspace/preview_panel/snippet_preview_view.py:115
 msgid "TikZ Snippet Preview"
 msgstr "TikZ-Ausschnittvorschau"
 
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:163
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:861
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1038
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:862
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1039
 msgid "Review Changes Since the Baseline"
 msgstr "Änderungen seit der Basislinie ansehen"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:236
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:238
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:237
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:239
 msgid "Set Zoom Level"
 msgstr "Skalierung"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:253
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:256
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:874
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:254
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:257
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:875
 msgid "Magnifier: hold left mouse button on the PDF to zoom"
 msgstr "Lupe: linke Maustaste auf dem PDF gedrückt halten zum Zoomen"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:265
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:875
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:266
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:876
 msgid "Select an Area for AI Annotation"
 msgstr "Bereich für die KI-Anmerkung auswählen"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:291
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:293
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:876
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:292
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:294
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:877
 msgid "Detach Preview to Separate Window"
 msgstr "Vorschau in ein separates Fenster auslagern"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:303
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:304
 msgid "Updating…"
 msgstr "Wird aktualisiert…"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:335
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:336
 msgid "Full"
 msgstr "Vollständig"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:336
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:337
 msgid "Show All Changes Since the Baseline"
 msgstr "Alle Änderungen seit der Basis anzeigen"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:338
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:339
 msgid "Accepted"
 msgstr "Akzeptiert"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:339
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:340
 msgid "Temporary preview: accepted changes are not marked"
 msgstr "Temporäre Vorschau: akzeptierte Änderungen werden nicht markiert"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:369
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:852
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:370
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:853
 msgid "Accept This Change (Stop Marking It)"
 msgstr "Diese Änderung übernehmen (nicht mehr markieren)"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:372
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:373
 msgid "Accept this change"
 msgstr "Diese Änderung übernehmen"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:487
-#: setzer/workspace/preview_panel/snippet_preview_view.py:115
-#: setzer/workspace/preview_panel/snippet_preview_view.py:157
-#: setzer/workspace/preview_panel/snippet_preview_view.py:180
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:488
+#: setzer/workspace/preview_panel/snippet_preview_view.py:117
+#: setzer/workspace/preview_panel/snippet_preview_view.py:168
+#: setzer/workspace/preview_panel/snippet_preview_view.py:195
 msgid "Put the cursor inside a tikzpicture to preview it here"
 msgstr "Platzieren Sie den Cursor innerhalb einer tikzpicture, um sie hier zu sehen."
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1040
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1041
 #, python-brace-format
 msgid "{base} — new changes"
 msgstr "{base} — neue Änderungen"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1093
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1094
 msgid "{} change"
 msgid_plural "{} changes"
 msgstr[0] "{} Änderung"
 msgstr[1] "{} Änderungen"
+
+#: setzer/workspace/preview_panel/snippet_preview_view.py:123
+msgid "Open Preferences"
+msgstr "Einstellungen öffnen"
 
 #: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:522
 msgid "Cross References"
@@ -10449,7 +10528,7 @@ msgid "Word counts require <tt>texcount</tt> (part of TeX Live), which was not f
 msgstr "Wortzählungen benötigen <tt>texcount</tt> (Bestandteil von TeX Live), das nicht gefunden wurde. Zeichen- und Zeilenzählungen stehen weiter oben zur Verfügung. Siehe <a href=\"https://en.wikibooks.org/wiki/LaTeX/Installation\">Installationsanleitung</a>."
 
 #: setzer/workspace/sidebar/document_structure_page/document_structure_page.py:85
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:108
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:109
 msgid "No Document"
 msgstr "Kein Dokument"
 
@@ -10611,91 +10690,91 @@ msgstr "Springen zu"
 msgid "Mark as Done"
 msgstr "Als erledigt markieren"
 
-#: setzer/workspace/sidebar/git/diff_dialog.py:450
+#: setzer/workspace/sidebar/git/diff_dialog.py:454
 msgid "No changes in this file"
 msgstr "Keine Änderungen in dieser Datei."
 
-#: setzer/workspace/sidebar/git/diff_dialog.py:458
+#: setzer/workspace/sidebar/git/diff_dialog.py:462
 msgid "Diff truncated: too many lines to display"
 msgstr "Diff gekürzt: zu viele Zeilen zum Anzeigen."
 
-#: setzer/workspace/sidebar/git/git_section.py:465
+#: setzer/workspace/sidebar/git/git_section.py:466
 msgid "The git executable was not found in PATH"
 msgstr "Die ausführbare Datei git wurde nicht in PATH gefunden."
 
-#: setzer/workspace/sidebar/git/git_section.py:468
+#: setzer/workspace/sidebar/git/git_section.py:469
 msgid "Git integration is disabled in Preferences"
 msgstr "Die Git-Integration ist in den Einstellungen deaktiviert."
 
-#: setzer/workspace/sidebar/git/git_section.py:489
+#: setzer/workspace/sidebar/git/git_section.py:490
 msgid "(no commits yet)"
 msgstr "(noch keine Commits)"
 
-#: setzer/workspace/sidebar/git/git_section.py:502
+#: setzer/workspace/sidebar/git/git_section.py:503
 msgid "synced"
 msgstr "synchronisiert"
 
-#: setzer/workspace/sidebar/git/git_section.py:519
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:180
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:182
+#: setzer/workspace/sidebar/git/git_section.py:520
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:181
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:183
 msgid "Push Commits to the Remote"
 msgstr "Commits zum Remote übertragen"
 
-#: setzer/workspace/sidebar/git/git_section.py:520
+#: setzer/workspace/sidebar/git/git_section.py:521
 msgid "No remote repository is set up for this project"
 msgstr "Für dieses Projekt ist kein Remote-Repository eingerichtet."
 
-#: setzer/workspace/sidebar/git/git_section.py:526
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:171
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:174
+#: setzer/workspace/sidebar/git/git_section.py:527
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:172
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:175
 msgid "Update this branch from the remote (fast-forward only)"
 msgstr "Diesen Branch vom Remote aktualisieren (nur Fast-forward)"
 
-#: setzer/workspace/sidebar/git/git_section.py:528
+#: setzer/workspace/sidebar/git/git_section.py:529
 msgid "Push this branch once to set its upstream, then you can pull"
 msgstr "Übertrage diesen Branch einmal, um sein Upstream zu setzen; danach ist Pull möglich."
 
-#: setzer/workspace/sidebar/git/git_section.py:817
+#: setzer/workspace/sidebar/git/git_section.py:818
 #, python-brace-format
 msgid "{tool} cannot generate commit messages. Choose another tool or set a message template in Preferences → General → AI Settings."
 msgstr "{tool} kann keine Commit-Nachrichten generieren. Wähle ein anderes Tool oder lege eine Nachrichtenvorlage unter Einstellungen → Allgemein → KI-Einstellungen fest."
 
-#: setzer/workspace/sidebar/git/git_section.py:833
+#: setzer/workspace/sidebar/git/git_section.py:834
 msgid "Could not save the open documents"
 msgstr "Die geöffneten Dokumente konnten nicht gespeichert werden"
 
-#: setzer/workspace/sidebar/git/git_section.py:903
-#: setzer/workspace/sidebar/git/git_section.py:910
+#: setzer/workspace/sidebar/git/git_section.py:904
+#: setzer/workspace/sidebar/git/git_section.py:911
 msgid "Could not generate a commit message"
 msgstr "Commit-Nachricht konnte nicht generiert werden"
 
-#: setzer/workspace/sidebar/git/git_section.py:922
+#: setzer/workspace/sidebar/git/git_section.py:923
 msgid "Replace Commit Message?"
 msgstr "Commit-Nachricht ersetzen?"
 
-#: setzer/workspace/sidebar/git/git_section.py:923
+#: setzer/workspace/sidebar/git/git_section.py:924
 msgid "The message currently in the box will be replaced."
 msgstr "Die aktuell im Feld stehende Nachricht wird ersetzt."
 
-#: setzer/workspace/sidebar/git/git_section.py:1113
-#: setzer/workspace/sidebar/git/git_section.py:1126
+#: setzer/workspace/sidebar/git/git_section.py:1114
+#: setzer/workspace/sidebar/git/git_section.py:1127
 msgid "AI is committing in the background…"
 msgstr "Die KI committet im Hintergrund…"
 
-#: setzer/workspace/sidebar/git/git_section.py:1114
+#: setzer/workspace/sidebar/git/git_section.py:1115
 msgid "Show"
 msgstr "Anzeigen"
 
-#: setzer/workspace/sidebar/git/git_section.py:1352
+#: setzer/workspace/sidebar/git/git_section.py:1402
 msgid "Could not render a PDF diff — showing the text diff instead"
 msgstr "Konnte keinen PDF-Diff erzeugen — stattdessen wird der Text-Diff angezeigt."
 
-#: setzer/workspace/sidebar/git/git_section.py:1410
+#: setzer/workspace/sidebar/git/git_section.py:1471
 #, python-format
 msgid "Discard Changes in %s?"
 msgstr "Änderungen in %s verwerfen?"
 
-#: setzer/workspace/sidebar/git/git_section.py:1412
+#: setzer/workspace/sidebar/git/git_section.py:1473
 #, python-format
 msgid ""
 "%s\n"
@@ -10706,7 +10785,7 @@ msgstr ""
 "\n"
 "Diese unversionierte Datei wird endgültig gelöscht."
 
-#: setzer/workspace/sidebar/git/git_section.py:1415
+#: setzer/workspace/sidebar/git/git_section.py:1476
 #, python-format
 msgid ""
 "%s\n"
@@ -10717,15 +10796,15 @@ msgstr ""
 "\n"
 "Alle nicht committeten Änderungen in dieser Datei gehen verloren."
 
-#: setzer/workspace/sidebar/git/git_section.py:1482
+#: setzer/workspace/sidebar/git/git_section.py:1543
 msgid "Changes discarded"
 msgstr "Änderungen verworfen"
 
-#: setzer/workspace/sidebar/git/git_section.py:1541
+#: setzer/workspace/sidebar/git/git_section.py:1602
 msgid "Initialize Git Repository?"
 msgstr "Git-Repository initialisieren?"
 
-#: setzer/workspace/sidebar/git/git_section.py:1542
+#: setzer/workspace/sidebar/git/git_section.py:1603
 #, python-format
 msgid ""
 "A new repository will be created in:\n"
@@ -10736,15 +10815,15 @@ msgstr ""
 "\n"
 "%s"
 
-#: setzer/workspace/sidebar/git/git_section.py:1544
+#: setzer/workspace/sidebar/git/git_section.py:1605
 msgid "Initialize"
 msgstr "Initialisieren"
 
-#: setzer/workspace/sidebar/git/git_section.py:1608
+#: setzer/workspace/sidebar/git/git_section.py:1669
 msgid "Trust This Repository?"
 msgstr "Diesem Repository vertrauen?"
 
-#: setzer/workspace/sidebar/git/git_section.py:1609
+#: setzer/workspace/sidebar/git/git_section.py:1670
 #, python-format
 msgid ""
 "Pull, commit and push run git commands in this repository, which may execute its hooks:\n"
@@ -10755,144 +10834,154 @@ msgstr ""
 "\n"
 "%s"
 
-#: setzer/workspace/sidebar/git/git_section.py:1612
+#: setzer/workspace/sidebar/git/git_section.py:1673
 msgid "Trust and Continue"
 msgstr "Vertrauen und fortfahren"
 
-#: setzer/workspace/sidebar/git/git_section.py:1669
+#: setzer/workspace/sidebar/git/git_section.py:1730
 msgid "Working tree has uncommitted changes. Commit them first, or use a terminal to stash."
 msgstr "Das Arbeitsverzeichnis hat nicht committete Änderungen. Bitte zuerst committen oder im Terminal stash verwenden."
 
-#: setzer/workspace/sidebar/git/git_section.py:1712
+#: setzer/workspace/sidebar/git/git_section.py:1773
 msgid "Nothing to push: this branch has no commits yet"
 msgstr "Nichts zu übertragen: Dieser Branch hat noch keine Commits."
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:60
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:61
 msgid "Untracked"
 msgstr "Unversioniert"
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:61
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:62
 msgid "Added"
 msgstr "Hinzugefügt"
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:62
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:63
 msgid "Staged changes"
 msgstr "Vorgemerkte Änderungen"
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:63
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:64
 msgid "Modified"
 msgstr "Geändert"
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:64
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:65
 msgid "Added + modified"
 msgstr "Hinzugefügt + geändert"
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:65
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:66
 msgid "Deleted (staged)"
 msgstr "Gelöscht (vorgemerkt)"
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:66
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:67
 msgid "Deleted"
 msgstr "Gelöscht"
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:67
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:68
 msgid "Modified (staged + unstaged)"
 msgstr "Geändert (vorgemerkt + unvorgemerkt)"
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:109
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:110
 msgid "Open a saved document to see its Git status"
 msgstr "Öffnen Sie ein gespeichertes Dokument, um seinen Git-Status zu sehen."
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:115
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:116
 msgid "Git Unavailable"
 msgstr "Git nicht verfügbar"
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:199
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:200
 msgid "Commit message"
 msgstr "Commit-Nachricht"
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:223
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:224
 msgid "Commit"
 msgstr "Commit"
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:228
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:229
 #, python-brace-format
 msgid "Commit the Checked Files ({shortcut})"
 msgstr "Die ausgewählten Dateien committen ({shortcut})"
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:239
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:247
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:240
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:248
 msgid "Generate Commit Message With AI"
 msgstr "Commit-Nachricht mit KI generieren"
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:240
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:241
 msgid "More AI Actions"
 msgstr "Weitere KI-Aktionen"
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:243
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:244
 msgid "Commit the Checked Files With AI"
 msgstr "Ausgewählte Dateien mit KI committen"
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:259
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:264
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:260
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:265
 msgid "Generating commit message…"
 msgstr "Commit-Nachricht wird generiert…"
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:315
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:345
 msgid "Working Tree Clean"
 msgstr "Arbeitsverzeichnis sauber"
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:347
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:377
 msgid "No Commits Yet"
 msgstr "Noch keine Commits"
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:348
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:378
 msgid "Commit your changes to start building history"
 msgstr "Committe deine Änderungen, um den Verlauf aufzubauen."
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:357
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:387
 msgid "Not a Git Repository"
 msgstr "Kein Git-Repository"
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:358
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:388
 msgid "Track changes and history for this folder with Git"
 msgstr "Verfolge Änderungen und Verlauf dieses Ordners mit Git."
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:360
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:390
 msgid "Initialize Repository"
 msgstr "Repository initialisieren"
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:488
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:490
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:509
+#, python-brace-format
+msgid "Unstage {filename}"
+msgstr "{filename} aus dem Staging-Bereich entfernen"
+
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:510
+#, python-brace-format
+msgid "Stage {filename}"
+msgstr "{filename} vormerken"
+
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:537
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:539
 msgid "View File"
 msgstr "Datei anzeigen"
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:497
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:499
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:546
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:548
 msgid "Discard Changes in This File"
 msgstr "Änderungen in dieser Datei verwerfen"
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:549
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:598
 msgid "Open in Editor"
 msgstr "Im Editor öffnen"
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:550
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:599
 msgid "View Changes"
 msgstr "Änderungen ansehen"
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:554
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:603
 msgid "Staged"
 msgstr "Gestaged"
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:561
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:610
 msgid "Show in File Manager"
 msgstr "Im Dateimanager anzeigen"
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:566
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:615
 msgid "Discard Changes…"
 msgstr "Änderungen verwerfen…"
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:625
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:674
 msgid "(no commit message)"
 msgstr "(keine Commit-Nachricht)"
 
@@ -10913,14 +11002,14 @@ msgid "Document Stats"
 msgstr "Dokumentenstatistik"
 
 #: setzer/workspace/sidebar/symbols_page/symbol_preview.py:123
-#: setzer/workspace/sidebar/symbols_page/symbols_page.py:438
-#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:244
+#: setzer/workspace/sidebar/symbols_page/symbols_page.py:453
+#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:245
 msgid "Package"
 msgstr "Paket"
 
 #: setzer/workspace/sidebar/symbols_page/symbol_preview.py:224
-#: setzer/workspace/sidebar/symbols_page/symbols_page.py:449
-#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:260
+#: setzer/workspace/sidebar/symbols_page/symbols_page.py:464
+#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:261
 msgid "Insert"
 msgstr "Einfügen"
 
@@ -10936,9 +11025,9 @@ msgstr "☆ Zu Favoriten hinzufügen"
 msgid "Copy LaTeX Command"
 msgstr "LaTeX-Befehl kopieren"
 
-#: setzer/workspace/sidebar/symbols_page/symbols_page.py:648
-#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:147
-#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:177
+#: setzer/workspace/sidebar/symbols_page/symbols_page.py:663
+#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:148
+#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:178
 msgid "Recent"
 msgstr "Zuletzt verwendet"
 
@@ -10947,31 +11036,31 @@ msgstr "Zuletzt verwendet"
 msgid "Search Symbols"
 msgstr "Symbole durchsuchen"
 
-#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:156
+#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:157
 msgid "Favorites"
 msgstr "Favoriten"
 
-#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:164
+#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:165
 msgid "Greek Letters"
 msgstr "Griechische Buchstaben"
 
-#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:165
+#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:166
 msgid "Arrows"
 msgstr "Pfeile"
 
-#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:166
+#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:167
 msgid "Relations"
 msgstr "Relationen"
 
-#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:167
+#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:168
 msgid "Operators"
 msgstr "Operatoren"
 
-#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:168
+#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:169
 msgid "Misc. Math"
 msgstr "Verschiedene math. Symbole"
 
-#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:169
+#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:170
 msgid "Misc. Symbols"
 msgstr "Verschiedene Symbole"
 
@@ -10996,54 +11085,58 @@ msgstr "Anheften"
 msgid "Unpin"
 msgstr "Lösen"
 
-#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:341
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:232
+msgid "Collapse or Expand Recent Documents"
+msgstr "Zuletzt geöffnete Dokumente einklappen oder ausklappen"
+
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:345
 msgid "Write Beautiful Documents With Ease"
 msgstr "Schreiben Sie mühelos schöne Dokumente"
 
-#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:375
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:379
 msgid "New LaTeX"
 msgstr "Neues LaTeX"
 
-#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:393
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:397
 msgid "New BibTeX File"
 msgstr "Neue BibTeX-Datei"
 
-#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:416
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:420
 msgid "Review…"
 msgstr "Prüfen…"
 
-#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:478
+#: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:482
 msgid "Documents you open will appear here for quick access"
 msgstr "Dokumente, die Sie öffnen, erscheinen hier für den schnellen Zugriff."
 
-#: setzer/workspace/workspace.py:311
+#: setzer/workspace/workspace.py:312
 #, python-brace-format
 msgid "{name} is already open"
 msgstr "{name} ist bereits geöffnet"
 
-#: setzer/workspace/workspace.py:548
+#: setzer/workspace/workspace.py:543
 #, python-brace-format
 msgid "Untitled Document {number}"
 msgstr "Unbenanntes Dokument {number}"
 
-#: setzer/workspace/workspace.py:1459
+#: setzer/workspace/workspace.py:1451
 #, python-brace-format
 msgid "Workspace was not opened: {count} document could not be found."
 msgid_plural "Workspace was not opened: {count} documents could not be found."
 msgstr[0] "Arbeitsbereich wurde nicht geöffnet: {count} Dokument wurde nicht gefunden."
 msgstr[1] "Arbeitsbereich wurde nicht geöffnet: {count} Dokumente wurden nicht gefunden."
 
-#: setzer/workspace/workspace.py:1467
+#: setzer/workspace/workspace.py:1459
 #, python-brace-format
 msgid "Workspace was not opened: none of its documents could be loaded (files may have been moved or deleted): {name}"
 msgstr "Arbeitsbereich wurde nicht geöffnet: Keines seiner Dokumente konnte geladen werden (Dateien wurden möglicherweise verschoben oder gelöscht): {name}"
 
-#: setzer/workspace/workspace.py:1531
+#: setzer/workspace/workspace.py:1523
 #, python-brace-format
 msgid "Could not open workspace: {name}"
 msgstr "Arbeitsbereich konnte nicht geöffnet werden: {name}"
 
-#: setzer/workspace/workspace.py:1933
+#: setzer/workspace/workspace.py:1925
 #, python-brace-format
 msgid "Could not save workspace state: {error}"
 msgstr "Arbeitsbereichszustand konnte nicht gespeichert werden: {error}"
