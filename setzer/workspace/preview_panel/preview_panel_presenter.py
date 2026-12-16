@@ -46,6 +46,13 @@ class PreviewPanelPresenter(object):
         self.stack = self.main_window.preview_panel.stack
         self.document = None
         self._label_update_timeout_id = None
+        # 页码指示器的刷新节奏（毫秒）。滚动时 position_changed 每帧触发，
+        # 直接刷新等于每帧调 get_n_pages / get_page_by_offset；但纯 debounce
+        # （每次滚动都重置定时器）会让页码在滚动全程都不动，只在停下后跳到
+        # 最终页。这里用节流：最短间隔内最多刷新一次，滚动中页码跟着走。
+        self._label_update_interval_ms = 100
+        # 上次真正刷新的时刻（单调时钟，毫秒）；None = 还没刷新过。
+        self._label_update_last_ms = None
 
         # 当前已接线信号的 preview 对象。不能从 self.document 反查：目标是
         # 随时可变的，反查会 disconnect 到从未连接的对象，或在切换瞬间漏断
@@ -1343,7 +1350,7 @@ class PreviewPanelPresenter(object):
         self._sync_zoom_action_state()
 
     def on_position_changed(self, preview):
-        self.update_label_debounced()
+        self.update_label_throttled()
 
     def on_layout_changed(self, preview):
         self.update_label()
@@ -1438,16 +1445,37 @@ class PreviewPanelPresenter(object):
         # 滚轮/捏合到顶后继续操作会一直命中同一句：节流，别每帧弹一次。
         toast.show(message, timeout=2)
 
-    def update_label_debounced(self):
-        '''滚动时 position_changed 高频触发（每帧）。页码标签只需秒级精度，
-        用 150ms debounce 合并连续滚动事件，避免对 500 页 PDF 频繁调用
-        get_n_pages / get_page_by_offset。'''
-        if self._label_update_timeout_id is not None:
-            GLib.source_remove(self._label_update_timeout_id)
-        self._label_update_timeout_id = GLib.timeout_add(150, self._do_update_label)
+    def update_label_throttled(self):
+        '''滚动时 position_changed 高频触发（每帧），页码指示器按节流刷新。
+
+        原来是纯 debounce：每次滚动都重置 150ms 定时器，于是滚动期间一次
+        都不刷新，页码指示器要等滚动完全停止才跳到最终页——用户滚动时看着
+        它不动，观感上像失灵。
+
+        改成节流：最短间隔 _label_update_interval_ms（100ms）内最多刷新一次，
+        首次滚动事件立即刷新，之后滚动过程中每 100ms 跟一次；滚动停下后
+        仍会补一次尾刷新，落到最终页码。刷新读的是当下的 scrolling_offset_y，
+        所以每次刷新显示的都是真实位置，不会滞后。
+        '''
+        now_ms = GLib.get_monotonic_time() // 1000
+        last_ms = self._label_update_last_ms
+        elapsed = (self._label_update_interval_ms if last_ms is None
+                   else now_ms - last_ms)
+        if elapsed >= self._label_update_interval_ms:
+            # 距上次刷新够久：直接刷新，不必等定时器。
+            self._label_update_last_ms = now_ms
+            self.update_label()
+            return
+        if self._label_update_timeout_id is None:
+            # 间隔内：排一次尾刷新。已有待处理定时器时不重排——重排会把刷新
+            # 一直推到滚动结束，等于退回原来的 debounce 行为。
+            delay = max(1, self._label_update_interval_ms - elapsed)
+            self._label_update_timeout_id = GLib.timeout_add(
+                delay, self._do_update_label)
 
     def _do_update_label(self):
         self._label_update_timeout_id = None
+        self._label_update_last_ms = GLib.get_monotonic_time() // 1000
         self.update_label()
         return False
 
@@ -1504,9 +1532,17 @@ class PreviewPanelPresenter(object):
                     current = 1
                 self.view.page_spin.set_range(1, max(total, 1))
                 self.view.page_spin.set_value(current)
-                self.view.paging_of_label.set_text(_('of {total}').format(total=total))
+                # paging_of_label 参与工具栏窄宽收起，它的 notify::label 会触发
+                # 一次工具栏重排（reflow）。页码指示器跟着滚动刷新，若每次都
+                # 重设同样的文本，重排就成了纯浪费：文本没变就不动。
+                paging_label = self.view.paging_of_label
+                paging_text = _('of {total}').format(total=total)
+                if paging_label.get_text() != paging_text:
+                    paging_label.set_text(paging_text)
             else:
-                self.view.paging_of_label.set_text(_('No Preview'))
+                paging_label = self.view.paging_of_label
+                if paging_label.get_text() != _('No Preview'):
+                    paging_label.set_text(_('No Preview'))
 
     @staticmethod
     def _hide_stale_banner(document):

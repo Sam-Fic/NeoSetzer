@@ -195,6 +195,7 @@ foreach t : [
   ['test_preview_no_flash_on_rebuild', 'test_preview_no_flash_on_rebuild.py'],
   ['test_preview_page_box_overlay', 'test_preview_page_box_overlay.py'],
   ['test_preview_page_cache', 'test_preview_page_cache.py'],
+  ['test_preview_page_indicator_live', 'test_preview_page_indicator_live.py'],
   ['test_preview_page_persistence', 'test_preview_page_persistence.py'],
   ['test_pdf_preview_window_reparent', 'test_pdf_preview_window_reparent.py'],
   ['test_preview_pdf_bootstrap', 'test_preview_pdf_bootstrap.py'],
