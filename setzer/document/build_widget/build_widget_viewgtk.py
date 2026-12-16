@@ -21,6 +21,7 @@ gi.require_version('Gtk', '4.0')
 from gi.repository import Gtk, GLib
 from setzer.app.ui_zoom import UIZoomManager
 
+from setzer.helpers import a11y
 from setzer.keyboard_shortcuts import shortcut_tooltips
 
 
@@ -83,8 +84,10 @@ class BuildWidgetView(Gtk.Box):
         self.stop_timer()
 
     def switch_to_building(self):
+        self.clear_stage()
         self.build_button.set_child(self.active_box)
-        # 不带动作名注册：覆盖 idle 状态的条目，构建期间改键也不会误刷回旧文案
+        # 不带动作名注册：覆盖 idle 状态的条目，构建期间改键也不会误刷回旧文案。
+        # set_tooltip 还会同步无障碍 LABEL；不能只调用 set_tooltip_text。
         shortcut_tooltips.set_tooltip(self.build_button, self._building_tooltip_base)
         self.build_button.set_action_name(None)
         self.build_button.remove_css_class('suggested-action')
@@ -92,10 +95,12 @@ class BuildWidgetView(Gtk.Box):
 
     def switch_to_idle(self):
         self.build_button.set_child(self.idle_icon)
+        # 与构建态相同，经注册器同时更新 tooltip 和无障碍 LABEL。
         shortcut_tooltips.set_tooltip(self.build_button, _('Save and Build .pdf-file From Document'), 'save_and_build')
         self.build_button.set_action_name('win.save-and-build')
         self.build_button.remove_css_class('destructive-action')
         self.build_button.add_css_class('suggested-action')
+        self._set_stage_description('')
 
     def set_timer_visible(self, visible):
         '''计时器标签是否参与布局。
@@ -141,11 +146,19 @@ class BuildWidgetView(Gtk.Box):
         self.timer_label.set_text('0:00')
 
     def set_stage(self, name, index):
-        # 阶段信息放 tooltip（N 递增，不写死 N/M；job 队列在构建中动态增长）。
-        # 形如 “Stop building — LaTeX · Pass 2”。
+        # 阶段信息放 tooltip 和无障碍描述（N 递增，不写死 N/M；job 队列在
+        # 构建中动态增长）。tooltip 形如 “Stop building — LaTeX · Pass 2”；
+        # LABEL 只保留“停止构建”，阶段细节由 DESCRIPTION 朗读。
         stage_text = '{} · {}'.format(name, _('Pass {}').format(index))
         self.build_button.set_tooltip_text('{} — {}'.format(self._building_tooltip_base, stage_text))
+        self._set_stage_description(stage_text)
 
     def clear_stage(self):
         # 构建结束/停止：tooltip 回到 “Stop building” 基文本，去掉阶段信息。
         self.build_button.set_tooltip_text(self._building_tooltip_base)
+        self._set_stage_description('')
+
+    def _set_stage_description(self, text):
+        a11y.update_property(
+            self.build_button,
+            getattr(Gtk.AccessibleProperty, 'DESCRIPTION', None), text)

@@ -71,7 +71,6 @@ class BuildWidget(Observable):
         self._timer_reveal_id = None
         self.set_clean_button_state()
         self.update_build_button()
-        self.update_build_button_tooltip()
 
         self.document.connect('filename_change', self.on_filename_change)
         self.document.build_system.connect('build_state_change', self.on_build_state_change)
@@ -352,9 +351,9 @@ class BuildWidget(Observable):
         return _INTERPRETER_DISPLAY.get(interp, interp)
 
     def update_build_button_tooltip(self, *args):
-        # 构建中按钮是“停止”语义，tooltip 由 view.switch_to_building 设为
-        # “Stop building”，此处不应覆盖；仅在空闲/消息态展示引擎名。
-        if self.build_button_state[0] == 'building':
+        # 构建中与正在停止时按钮都属于“停止构建”态，tooltip 和无障碍名称
+        # 由 view.switch_to_building 统一设置，此处不能按空闲态覆盖。
+        if self.build_button_state[0] in ('building', 'stopping'):
             return
         engine = self._active_interpreter_display()
         text = _('Save and Build .pdf-file From Document')
