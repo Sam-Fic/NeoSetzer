@@ -26,6 +26,9 @@ from setzer.project.build_configuration import (
     TASK_TYPE_LATEX,
     TASK_TYPE_BIBTEX,
     project_relative_path,
+    profile_path_error,
+    PATH_ERROR_OUTSIDE,
+    PATH_ERROR_EXTENSION,
 )
 from setzer.app.service_locator import ServiceLocator
 from setzer.helpers.interpreter_labels import interpreter_name
@@ -294,6 +297,8 @@ class ProjectBuildConfigurationDialog():
         self.view.bib_backend_combo.set_active_id(bib_backend)
         self._refresh_inheritance_states()
         self._refresh_tasks(profile)
+        # 切回来的 profile 可能带着一个还没修好的非法路径：重新就地报错。
+        self.view.show_path_errors(self._current_path_errors())
         self._refresh_active_button()
         self._refresh_delete_sensitivity()
 
@@ -472,19 +477,27 @@ class ProjectBuildConfigurationDialog():
         def callback(filename):
             if filename != None:
                 self.view.root_document_entry.set_text(filename)
+                # 选到项目外的文件时立刻就地报错，不等用户点保存。
+                self.view.show_path_errors(self._current_path_errors())
         self.view.run_file_chooser(callback, _('Select root document'), False)
 
     def on_folder_chooser_button_clicked(self, button):
         def callback(foldername):
             if foldername != None:
                 self.view.output_directory_entry.set_text(foldername)
+                self.view.show_path_errors(self._current_path_errors())
         self.view.run_file_chooser(callback, _('Select output directory'), True)
 
     # ---- 保存 / 取消 ------------------------------------------------------
 
     def on_save_button_clicked(self, button):
         # 先把当前 UI 值写入选中 profile。
-        self._commit_selected_profile()
+        errors = self._commit_selected_profile()
+        if errors:
+            # 项目外（或不合法）的路径存不进去：就地报错并保持对话框打开，
+            # 不能把字段悄悄清空后照常关闭——用户会以为刚选的路径生效了。
+            self.view.show_path_errors(errors)
+            return
         self.configuration.save_profiles(self.profiles, self.active_name)
         workspace = ServiceLocator.get_workspace()
         if workspace is not None:
@@ -499,15 +512,15 @@ class ProjectBuildConfigurationDialog():
     def _commit_selected_profile(self):
         profile = self._selected_profile()
         if profile is None:
-            return
-        # 文件/目录选择器返回绝对路径：先归一为项目相对路径（项目外路径
-        # 返回 None，由持久化层保持为空），保证合法选择不会被保存层丢弃。
-        profile['root_document'] = project_relative_path(
-            self.configuration.folder,
-            self.view.root_document_entry.get_text().strip() or None)
-        profile['output_directory'] = project_relative_path(
-            self.configuration.folder,
-            self.view.output_directory_entry.get_text().strip() or None)
+            return {}
+        # 文件/目录选择器返回绝对路径：合法路径归一为项目相对路径，保证
+        # 合法选择不会被保存层丢弃；非法路径原样保留（见 _profile_path_value）。
+        profile['root_document'] = self._profile_path_value(
+            'root_document',
+            self.view.root_document_entry.get_text().strip())
+        profile['output_directory'] = self._profile_path_value(
+            'output_directory',
+            self.view.output_directory_entry.get_text().strip())
         profile['interpreter'] = self._value_override(
             self.view.interpreter_combo.get_active_id(),
             self._global_interpreter())
@@ -522,6 +535,49 @@ class ProjectBuildConfigurationDialog():
         profile['bibliography_backend'] = self.view.bib_backend_combo.get_active_id()
         args_text = self.view.additional_arguments_entry.get_text().strip()
         profile['additional_arguments'] = tuple(args_text.split()) if args_text else ()
+        return self._current_path_errors()
+
+    # ---- 路径字段校验 -----------------------------------------------------
+
+    def _profile_path_value(self, key, text):
+        '''路径字段写回 profile 时的取值。
+
+        合法路径归一为项目相对路径；非法路径（项目外、逃逸链接、非 .tex）
+        原样保留，避免切换 profile 时无声丢失用户刚填的内容——保存层仍会
+        把它挡掉，对话框里也会就地报错。
+        '''
+        if not text:
+            return None
+        if profile_path_error(self.configuration.folder, key, text) is not None:
+            return text
+        return project_relative_path(self.configuration.folder, text)
+
+    def _current_path_errors(self):
+        '''当前界面上路径字段的错误（{字段: 文案}）。'''
+        errors = {}
+        fields = (
+            ('root_document', self.view.root_document_entry),
+            ('output_directory', self.view.output_directory_entry),
+        )
+        for key, entry in fields:
+            reason = profile_path_error(self.configuration.folder, key,
+                                        entry.get_text().strip())
+            if reason is None:
+                continue
+            message = self._path_error_message(key, reason)
+            if message:
+                errors[key] = message
+        return errors
+
+    def _path_error_message(self, key, reason):
+        '''把校验原因翻成给用户看的文案。'''
+        if reason == PATH_ERROR_OUTSIDE:
+            if key == 'root_document':
+                return _('The root document must be inside the project folder')
+            return _('The output directory must be inside the project folder')
+        if reason == PATH_ERROR_EXTENSION:
+            return _('The root document must be a LaTeX (.tex) file')
+        return ''
 
 
 # 延迟导入以避免循环依赖（view 引用 controller 仅在回调中）。

@@ -9,7 +9,12 @@ import unittest
 from setzer.project.build_configuration import (
     ProjectBuildConfiguration,
     project_relative_path,
+    project_path_status,
+    profile_path_error,
+    is_root_document_path,
     DEFAULT_PROFILE_NAME,
+    PATH_ERROR_OUTSIDE,
+    PATH_ERROR_EXTENSION,
 )
 
 
@@ -331,6 +336,68 @@ class ProjectBuildConfigurationTest(unittest.TestCase):
             # 空值原样返回，调用方先 or None。
             self.assertIsNone(project_relative_path(project, None))
             self.assertEqual(project_relative_path(project, ''), '')
+
+    def test_project_path_status_classifies_paths(self):
+        with tempfile.TemporaryDirectory() as project:
+            # 空路径：跟随全局默认，不是错误。
+            self.assertEqual(project_path_status(project, ''), 'empty')
+            self.assertEqual(project_path_status(project, None), 'empty')
+            # 项目内：绝对路径与相对路径都算在内。
+            self.assertEqual(
+                project_path_status(
+                    project, os.path.join(project, 'main.tex')), 'inside')
+            self.assertEqual(
+                project_path_status(project, os.path.join(project, 'sub',
+                                                         'main.tex')), 'inside')
+            self.assertEqual(
+                project_path_status(project, 'sub/main.tex'), 'inside')
+            # 项目外：绝对路径、.. 逃逸、指向项目外的符号链接。
+            self.assertEqual(
+                project_path_status(project, '/etc/passwd'), 'outside')
+            self.assertEqual(
+                project_path_status(project, '../outside.tex'), 'outside')
+            link = os.path.join(project, 'escape')
+            try:
+                os.symlink(tempfile.gettempdir(), link)
+            except (OSError, NotImplementedError):
+                return
+            self.assertEqual(project_path_status(project, link), 'outside')
+
+    def test_profile_path_error_reports_why_value_cannot_be_saved(self):
+        with tempfile.TemporaryDirectory() as project:
+            # 项目外路径：报错理由是「在项目外」。
+            self.assertEqual(
+                profile_path_error(project, 'root_document', '/etc/passwd'),
+                PATH_ERROR_OUTSIDE)
+            self.assertEqual(
+                profile_path_error(project, 'output_directory',
+                                   os.path.join(project, '..', 'out')),
+                PATH_ERROR_OUTSIDE)
+            # 根文档还必须是 .tex。
+            self.assertEqual(
+                profile_path_error(project, 'root_document', 'main.txt'),
+                PATH_ERROR_EXTENSION)
+            # 合法值不报错；空值表示「跟随全局默认」，也不是错误。
+            self.assertIsNone(
+                profile_path_error(project, 'root_document', 'main.tex'))
+            self.assertIsNone(
+                profile_path_error(project, 'output_directory', 'build'))
+            self.assertIsNone(
+                profile_path_error(project, 'output_directory', ''))
+            self.assertTrue(is_root_document_path('MAIN.TEX'))
+            self.assertFalse(is_root_document_path('main.txt'))
+
+    def test_outside_path_is_reported_instead_of_silently_cleared(self):
+        # 回归：选择项目外的文件时，保存前必须报出错误，而不是把字段
+        # 悄悄转成 None（= 跟随全局默认）后照常关闭对话框。
+        with tempfile.TemporaryDirectory() as project:
+            chosen = os.path.join(tempfile.gettempdir(), 'outside.tex')
+            reason = profile_path_error(project, 'root_document', chosen)
+            self.assertEqual(reason, PATH_ERROR_OUTSIDE)
+            # 持久化层仍会拒收这个值（安全限制不变）。
+            configuration = ProjectBuildConfiguration(project)
+            configuration.save({'root_document': chosen})
+            self.assertIsNone(configuration.load()['root_document'])
 
     def test_dialog_style_absolute_paths_survive_save(self):
         with tempfile.TemporaryDirectory() as project:

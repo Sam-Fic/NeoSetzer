@@ -123,6 +123,65 @@ def project_relative_path(project_root, path):
     return None
 
 
+# Why a path value cannot be stored in a build profile. The dialog layer
+# maps them to user-facing messages; the sanitizer drops such values.
+PATH_ERROR_OUTSIDE = 'outside'
+PATH_ERROR_EXTENSION = 'extension'
+
+
+def project_path_status(project_root, path):
+    '''Classify a user-supplied path against the project root.
+
+    Returns `'empty'` for a blank path, `'inside'` when the path
+    resolves inside the project folder and `'outside'` otherwise:
+    absolute paths elsewhere, relative paths escaping through `..`, or a
+    symlink inside the project that points outside.
+
+    Symlinks are resolved on both sides before the containment check, so
+    an escaping link is never mistaken for project content.
+    '''
+    if path is None or not isinstance(path, str) or not path.strip():
+        return 'empty'
+    folder = os.path.abspath(project_root)
+    candidate = path if os.path.isabs(path) else os.path.join(folder, path)
+    candidate = os.path.abspath(candidate)
+    try:
+        if os.path.commonpath((folder, candidate)) != folder:
+            return 'outside'
+        folder_real = os.path.realpath(folder)
+        candidate_real = os.path.realpath(candidate)
+        if os.path.commonpath((folder_real, candidate_real)) != folder_real:
+            return 'outside'
+    except (OSError, ValueError):
+        return 'outside'
+    return 'inside'
+
+
+def is_root_document_path(path):
+    '''True when `path` names a LaTeX source file (.tex).'''
+    return (isinstance(path, str) and bool(path.strip())
+            and path.lower().endswith('.tex'))
+
+
+def profile_path_error(project_root, key, path):
+    '''Return why `path` cannot be saved as `key`, or None when it can.
+
+    Mirrors the save-side sanitizer so the dialog can reject a value
+    *before* saving instead of letting it be dropped silently: paths must
+    stay inside the project folder, and the root document must be a
+    LaTeX (.tex) file.
+
+    An empty path is not an error — it means "follow the global default".
+    '''
+    if not isinstance(path, str) or not path.strip():
+        return None
+    if project_path_status(project_root, path) != 'inside':
+        return PATH_ERROR_OUTSIDE
+    if key == 'root_document' and not is_root_document_path(path):
+        return PATH_ERROR_EXTENSION
+    return None
+
+
 class ProjectBuildConfiguration:
     '''Reads and writes ``build.json`` for a project root directory.'''
 
@@ -309,7 +368,7 @@ class ProjectBuildConfiguration:
             value = values.get(key)
             if key == 'root_document':
                 if (isinstance(value, str) and value
-                        and value.lower().endswith('.tex')
+                        and is_root_document_path(value)
                         and self.effective_path(value)):
                     sanitized[key] = self._portable_path(value)
                 else:
@@ -422,17 +481,10 @@ class ProjectBuildConfiguration:
             return None
         folder = os.path.abspath(self.folder)
         candidate = os.path.abspath(os.path.join(folder, path))
-        try:
-            if os.path.commonpath((folder, candidate)) != folder:
-                return None
-            # abspath 只消掉 ..，不解析符号链接：项目内一个指向项目外的
-            # 链接（如 build -> /tmp）仍能通过上一步。realpath 后再次校验
-            # 包含关系，拒绝逃逸链接；目标尚不存在时 realpath 只解析已存在
-            # 的前缀，同样安全。
-            folder_real = os.path.realpath(folder)
-            candidate_real = os.path.realpath(candidate)
-            if os.path.commonpath((folder_real, candidate_real)) != folder_real:
-                return None
-        except (OSError, ValueError):
+        # 包含关系由 project_path_status 统一判定：abspath 只消掉 ..，
+        # 不解析符号链接，因此其中还做了一次 realpath 校验——项目内一个
+        # 指向项目外的链接（如 build -> /tmp）同样会被拒绝；目标尚不存在
+        # 时 realpath 只解析已存在的前缀，同样安全。
+        if project_path_status(folder, path) != 'inside':
             return None
         return candidate

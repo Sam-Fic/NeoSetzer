@@ -23,6 +23,7 @@ gi.require_version('Adw', '1')
 from gi.repository import Adw, Gio, Gtk, GObject
 
 from setzer.dialogs.helpers.dialog_viewgtk import DialogView
+from setzer.widgets.search_highlight import escape_markup
 
 
 class TextComboRow(Adw.ComboRow):
@@ -215,12 +216,25 @@ class ProjectBuildConfigurationView(DialogView):
         self.file_chooser_button.set_valign(Gtk.Align.CENTER)
         self.root_document_entry.add_suffix(self.file_chooser_button)
         settings_group.add(self.root_document_entry)
+        # 路径非法时的持续错误行：贴在对应输入行下方，不弹窗、不关对话框。
+        self.root_document_error_row = self._make_error_row()
+        settings_group.add(self.root_document_error_row)
 
         self.output_directory_entry = Adw.EntryRow(title=_('Output Directory'))
         self.folder_chooser_button = Gtk.Button(label=_('Browse…'))
         self.folder_chooser_button.set_valign(Gtk.Align.CENTER)
         self.output_directory_entry.add_suffix(self.folder_chooser_button)
         settings_group.add(self.output_directory_entry)
+        self.output_directory_error_row = self._make_error_row()
+        settings_group.add(self.output_directory_error_row)
+
+        # 用户一改动字段就清掉旧错误提示，避免过期文案挂在界面上。
+        self.root_document_entry.connect(
+            'changed',
+            lambda entry: self.root_document_error_row.set_visible(False))
+        self.output_directory_entry.connect(
+            'changed',
+            lambda entry: self.output_directory_error_row.set_visible(False))
 
         self.interpreter_combo = IdComboRow((
             (None, _('Follow global default')),
@@ -381,6 +395,39 @@ class ProjectBuildConfigurationView(DialogView):
             return
         if response == 'delete':
             callback()
+
+    # ---- 路径字段的行内错误 ----------------------------------------------
+
+    def _make_error_row(self):
+        '''字段下方的持续错误行：默认隐藏，出错时显示红字说明。'''
+        row = Adw.ActionRow()
+        row.set_activatable(False)
+        row.add_css_class('error')
+        row.set_visible(False)
+        return row
+
+    def show_path_errors(self, errors):
+        '''在对应路径行下方显示（或清除）错误说明。
+
+        `errors` 是 {字段: 文案}：字段名取 'root_document' 与
+        'output_directory'。错误持续显示直到用户改字段或保存成功，
+        焦点落在第一个出错的字段上，便于直接修改。
+        '''
+        rows = (
+            ('root_document', self.root_document_entry,
+             self.root_document_error_row),
+            ('output_directory', self.output_directory_entry,
+             self.output_directory_error_row),
+        )
+        for key, entry, row in rows:
+            message = errors.get(key)
+            # 错误行标题按 markup 解析，文案里可能有用户路径，需转义。
+            row.set_title(escape_markup(message) if message else '')
+            row.set_visible(bool(message))
+        for key, entry, row in rows:
+            if errors.get(key):
+                entry.grab_focus()
+                break
 
     def show_message(self, text):
         # 非模态反馈按规范走 toast（不弹 AlertDialog 打断）。
