@@ -232,9 +232,13 @@ def update_recent_section_toggle(button, visible):
         button.remove_css_class('flat')
     else:
         button.add_css_class('flat')
-    label = _('Collapse or Expand Group')
+    label = _('Collapse or Expand Recent Documents')
     button.set_tooltip_text(label)
     a11y.label_widget(button, label)
+    # EXPANDED 属于 Gtk.AccessibleState（不是 Property），且是 tristate：
+    # 必须传 int（1/0），传 bool 会触发 GTK 断言失败并刷警告。
+    expanded_state = getattr(Gtk.AccessibleState, 'EXPANDED', None)
+    a11y.update_state(button, expanded_state, 1 if visible else 0)
 
 
 def _disable_status_page_internal_scrolling(status):

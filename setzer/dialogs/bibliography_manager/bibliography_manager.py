@@ -643,7 +643,10 @@ class BibliographyManagerDialog(DialogView):
             checkbox = Gtk.CheckButton()
             checkbox.set_active(entry.key in self.cited_keys)
             checkbox.set_valign(Gtk.Align.CENTER)
-            checkbox.set_tooltip_text(_('Add this entry to the citation list'))
+            checkbox_label = _('Add {key} to the citation list').format(
+                key=entry.key)
+            checkbox.set_tooltip_text(checkbox_label)
+            a11y.label_widget(checkbox, checkbox_label)
             handler_id = checkbox.connect('toggled', self._on_entry_check_toggled, entry.key)
             # 保存 handler_id 以供 _sync_row_checkboxes 临时 block
             # 避免 set_active 重入 _on_entry_check_toggled。

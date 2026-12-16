@@ -96,6 +96,25 @@ def _session():
     return session_type or desktop
 
 
+def _tildify(path):
+    '''把家目录前缀换成 ``~``。
+
+    这份文本会被原样粘进 issue（关于对话框 → 故障排除），带着
+    ``/home/<用户名>`` 就等于把提交者的系统账号公开了。``~`` 既是 POSIX
+    惯例、用户也看得懂，粘到终端里照样能直接打开。
+    '''
+    home = os.path.expanduser('~')
+    if not home or home == '~':
+        return path
+    home = home.rstrip(os.sep)
+    if path == home:
+        return '~'
+    prefix = home + os.sep
+    if path.startswith(prefix):
+        return '~' + os.sep + path[len(prefix):]
+    return path
+
+
 def _locale():
     for name in ('LC_ALL', 'LC_MESSAGES', 'LANG'):
         value = os.environ.get(name, '').strip()
@@ -129,5 +148,5 @@ def build(version=None):
     from setzer.helpers import app_log
     log_path = app_log.get_active_log_path()
     if log_path:
-        lines.append('Log: ' + log_path)
+        lines.append('Log: ' + _tildify(log_path))
     return '\n'.join(lines)

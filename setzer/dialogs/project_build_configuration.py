@@ -504,7 +504,9 @@ class ProjectBuildConfigurationDialog():
         if workspace is not None:
             workspace.invalidate_project_root_cache()
         # 通知构建系统：生效 profile 可能已变更，刷新 tooltip 等。
-        self.document.build_system.add_change_code('project_profile_changed')
+        build_system = getattr(self.document, 'build_system', None)
+        if build_system is not None:
+            build_system.add_change_code('project_profile_changed')
         self.view.close()
 
     def on_cancel_button_clicked(self, button):

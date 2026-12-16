@@ -29,6 +29,8 @@ class TestDebugInfo(unittest.TestCase):
                 mock.patch.object(debug_info, '_package', return_value='Flatpak'), \
                 mock.patch.object(debug_info, '_session', return_value='wayland (GNOME)'), \
                 mock.patch.object(debug_info, '_locale', return_value='zh_CN.UTF-8'), \
+                mock.patch.object(debug_info.os.path, 'expanduser',
+                                  return_value='/srv/user'), \
                 mock.patch.object(app_log, 'get_active_log_path',
                                   return_value='/home/u/.cache/neosetzer/neosetzer.log'):
             text = debug_info.build('92')
@@ -59,6 +61,31 @@ class TestDebugInfo(unittest.TestCase):
         self.assertNotIn('Session:', text)
         self.assertNotIn('Locale:', text)
         self.assertNotIn('Log:', text)
+
+    def test_log_path_is_tildified(self):
+        # 这段文本会粘进 issue：家目录里的用户名不能泄露出去。
+        with _patch_gui(), \
+                mock.patch.object(debug_info, '_package', return_value='native'), \
+                mock.patch.object(debug_info, '_session', return_value=None), \
+                mock.patch.object(debug_info, '_locale', return_value=None), \
+                mock.patch.object(debug_info.os.path, 'expanduser',
+                                  return_value='/home/u'), \
+                mock.patch.object(app_log, 'get_active_log_path',
+                                  return_value='/home/u/.cache/neosetzer/neosetzer.log'):
+            text = debug_info.build()
+
+        self.assertIn('Log: ~/.cache/neosetzer/neosetzer.log', text)
+        self.assertNotIn('/home/u', text)
+
+    def test_tildify_leaves_foreign_paths_alone(self):
+        with mock.patch.object(debug_info.os.path, 'expanduser',
+                               return_value='/home/u'):
+            self.assertEqual(debug_info._tildify('/home/u'), '~')
+            self.assertEqual(debug_info._tildify('/opt/neosetzer/app.log'),
+                             '/opt/neosetzer/app.log')
+            # 不能把 /home/usr2 误当成 /home/u 的家目录。
+            self.assertEqual(debug_info._tildify('/home/usr2/x.log'),
+                             '/home/usr2/x.log')
 
     def test_module_version_survives_broken_library(self):
         # typelib 能找到、dylib 不在时，取版本号抛的是 GLib.GError（issue #17）。

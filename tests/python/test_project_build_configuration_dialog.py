@@ -153,6 +153,17 @@ class ProjectBuildConfigurationDialogTest(unittest.TestCase):
             self.assertEqual(payload['profiles'][0]['root_document'],
                              'main.tex')
 
+    def test_non_buildable_document_saves_and_closes(self):
+        with tempfile.TemporaryDirectory() as project:
+            dialog = self._dialog(project)
+            del dialog.document.build_system
+            closed = self._spy_close(dialog)
+            dialog.view.root_document_entry.set_text(
+                os.path.join(project, 'main.tex'))
+            dialog.on_save_button_clicked(None)
+            self.assertEqual(closed, [True])
+            self.assertTrue(os.path.isfile(self._config_path(project)))
+
     def test_error_row_clears_once_the_field_is_edited(self):
         with tempfile.TemporaryDirectory() as project:
             dialog = self._dialog(project)

@@ -44,7 +44,8 @@ class PreambleAssistantDialog(DialogView):
         不铺满弹窗宽度（对齐 libadwaita demo 的 Boxed Lists 页）；
       - 弹窗尺寸恒定（620x410），不随建议条数变化；卡片只占真实行高，
         短内容时下方留白是弹窗背景，多条时列表内部滚动；
-      - 无建议时用 Adw.StatusPage 作占位（ui-guidelines「空状态」）。
+      - 无建议时用 Adw.StatusPage 作占位（ui-guidelines「空状态」），
+        Add 按钮随之隐藏（无可用动作的灰按钮属语义噪音）。
     '''
 
     def __init__(self, main_window):
@@ -77,8 +78,8 @@ class PreambleAssistantDialog(DialogView):
         self.add_button.add_css_class('suggested-action')
         self.add_button.connect('clicked', self._on_add)
         self.headerbar.pack_end(self.add_button)
-        # Return 激活主确认（docs/ui-guidelines.md §6.2）。
-        self.set_default_widget(self.add_button)
+        # 默认按钮在 _render_suggestions() 里按建议有无设置：空状态下
+        # 不显示 Add 按钮，自然也不应成为默认按钮。
 
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(12))
         # 顶部不留额外边距：headerbar 自带上下内边距（约 6px），加上
@@ -163,9 +164,12 @@ class PreambleAssistantDialog(DialogView):
             self.listbox.remove(row)
         self.suggestion_rows.clear()
         if not self.suggestions:
-            # 列表为空时切换到不带卡片背景的 StatusPage 空状态。
+            # 列表为空时切换到不带卡片背景的 StatusPage 空状态。空状态
+            # 已说明「没有可建议的宏包」，此时灰显的 Add 按钮没有可用
+            # 动作、只是语义噪音，直接隐藏。
             self.stack.set_visible_child_name('empty')
-            self.add_button.set_sensitive(False)
+            self.add_button.set_visible(False)
+            self.set_default_widget(None)
             return
         self.stack.set_visible_child_name('suggestions')
         for suggestion in self.suggestions:
@@ -183,7 +187,9 @@ class PreambleAssistantDialog(DialogView):
             row.set_activatable(False)
             self.listbox.append(row)
             self.suggestion_rows.append(row)
-        self.add_button.set_sensitive(True)
+        self.add_button.set_visible(True)
+        # Return 激活主确认（docs/ui-guidelines.md §6.2）。
+        self.set_default_widget(self.add_button)
 
     def _on_add(self, *_args):
         if not self.suggestions:
