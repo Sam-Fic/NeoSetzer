@@ -112,6 +112,82 @@ class GitPdfDiffWiringTest(unittest.TestCase):
         section.workspace.get_preview_target_document.return_value = None
         self.assertIs(section._preview_target_document(), subdocument)
 
+    # —— 在途时再点别的文件：最后选择排队，不静默丢弃 ——————————
+
+    def _bare_section(self):
+        from unittest import mock
+        from setzer.workspace.sidebar.git.git_section import GitSection
+        section = GitSection.__new__(GitSection)
+        section._pdf_diff_running = False
+        section._pdf_diff_pending = None
+        section._pdf_diff_token = 7
+        section.settings = mock.Mock()
+        section.settings.get_value.return_value = True
+        return section
+
+    def test_busy_click_records_last_choice(self):
+        '''在途查询期间点击不吞掉：记录为最后选择，更晚的点击覆盖更早的。'''
+        section = self._bare_section()
+        section._pdf_diff_running = True
+        entry_b = {'path': 'b.tex'}
+        entry_c = {'path': 'c.tex'}
+        self.assertTrue(section._open_pdf_diff(entry_b))
+        self.assertIs(section._pdf_diff_pending, entry_b)
+        self.assertTrue(section._open_pdf_diff(entry_c))
+        self.assertIs(section._pdf_diff_pending, entry_c)
+
+    def test_done_opens_last_choice_over_stale_result(self):
+        '''查询完成且有不同文件的最后选择：丢弃旧后端、重走路由、清空状态。'''
+        from unittest import mock
+        section = self._bare_section()
+        section._pdf_diff_running = True
+        document = mock.Mock()
+        entry = {'path': 'a.tex'}
+        pending = {'path': 'b.tex'}
+        section._pdf_diff_pending = pending
+        section._preview_target_document = mock.Mock(return_value=document)
+        section._discard_unused_pdf_backend = mock.Mock()
+        section.on_file_row_activated = mock.Mock()
+        payload = {'pdf': '/tmp/a.pdf', 'changes': [{'id': 1}]}
+        self.assertFalse(section._on_pdf_diff_done(
+            document, entry, payload, token=7, backend=object()))
+        self.assertFalse(section._pdf_diff_running)
+        self.assertIsNone(section._pdf_diff_pending)
+        section._discard_unused_pdf_backend.assert_called_once()
+        section.on_file_row_activated.assert_called_once_with(None, pending)
+        document.preview.set_diff_result.assert_not_called()
+
+    def test_done_same_path_pending_shows_result(self):
+        '''在途时重复点同一文件不触发二次重跑，按原流程交付本次结果。'''
+        from unittest import mock
+        section = self._bare_section()
+        section._pdf_diff_running = True
+        document = mock.Mock()
+        entry = {'path': 'a.tex'}
+        section._pdf_diff_pending = {'path': 'a.tex'}
+        section._preview_target_document = mock.Mock(return_value=document)
+        section._discard_unused_pdf_backend = mock.Mock()
+        section.on_file_row_activated = mock.Mock()
+        section.show_error = mock.Mock()
+        section._show_text_diff = mock.Mock()
+        # payload 无 pdf：走兜底文本 diff 分支，验证 entry 原样交付。
+        section._on_pdf_diff_done(
+            document, entry, {'pdf': None}, token=7, backend=object())
+        self.assertIsNone(section._pdf_diff_pending)
+        section.on_file_row_activated.assert_not_called()
+        section._show_text_diff.assert_called_once_with(entry)
+
+    def test_stale_callback_clears_pending(self):
+        '''文档/仓库切换后迟到的回调不得留下跨上下文的待打开选择。'''
+        from unittest import mock
+        section = self._bare_section()
+        section._pdf_diff_pending = {'path': 'b.tex'}
+        section._preview_target_document = mock.Mock(return_value=object())
+        section._discard_unused_pdf_backend = mock.Mock()
+        self.assertFalse(section._on_pdf_diff_done(
+            mock.Mock(), {'path': 'a.tex'}, None, token=6, backend=object()))
+        self.assertIsNone(section._pdf_diff_pending)
+
 
 if __name__ == '__main__':
     unittest.main()

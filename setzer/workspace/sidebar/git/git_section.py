@@ -101,6 +101,8 @@ class GitSection(object):
         self._messages = dict()   # repo root → 未提交的 commit message
         self._pdf_diff_running = False
         self._pdf_diff_token = 0
+        # 在途查询期间用户点开的最新文件：当前查询结束时放弃旧结果改开它。
+        self._pdf_diff_pending = None
         self._text_diff_request = 0
         self._saved_document = None
         # 每次切换仓库递增；旧仓库的异步写操作回调不得修改当前面板。
@@ -381,6 +383,7 @@ class GitSection(object):
             # 显示到当前上下文。
             self._pdf_diff_token += 1
             self._pdf_diff_running = False
+            self._pdf_diff_pending = None
             self._text_diff_request += 1
         if repo is not self.repo:
             if self.repo is not None:
@@ -416,6 +419,7 @@ class GitSection(object):
             # Save As 到同仓库的另一路径也会改变 diff 的目标文件。
             self._pdf_diff_token += 1
             self._pdf_diff_running = False
+            self._pdf_diff_pending = None
             self._text_diff_request += 1
             self.set_document()
 
@@ -1309,7 +1313,10 @@ class GitSection(object):
         diff）；False 表示条件不满足，调用方走文本 diff。_pdf_diff_running
         只在主线程读写（发起/回调都经 GLib.idle_add），无需加锁。'''
         if self._pdf_diff_running:
-            # 已有在途的 PDF diff 查询：不重复发起，也不兜底（等结果）。
+            # 已有在途的 PDF diff 查询：JOB-diff session 不能并发，不重复
+            # 发起；记下这次点击为最后选择，_on_pdf_diff_done 结束时放弃
+            # 旧结果改开它，点击不会被静默丢弃。
+            self._pdf_diff_pending = entry
             return True
         document = self._preview_target_document()
         if document is None:
@@ -1386,8 +1393,17 @@ class GitSection(object):
                 or (current_target is not None and current_target is not document)
                 or not self.settings.get_value('preferences', 'git_integration')):
             self._discard_unused_pdf_backend(backend, diff_review)
+            self._pdf_diff_pending = None
             return False
         self._pdf_diff_running = False
+        # 在途期间用户又选了别的文件：本次结果（成功或失败）都已过时，
+        # 丢弃旧后端，按最后选择重走一遍 PDF→文本 的路由，不静默吞点击。
+        pending = self._pdf_diff_pending
+        self._pdf_diff_pending = None
+        if pending is not None and pending['path'] != entry['path']:
+            self._discard_unused_pdf_backend(backend, diff_review)
+            self.on_file_row_activated(None, pending)
+            return False
         failed = (payload is None or not isinstance(payload, dict)
                   or payload.get('pdf') is None)
         changes = (payload.get('changes') or []) if isinstance(payload, dict) else []
