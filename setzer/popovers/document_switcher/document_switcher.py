@@ -37,7 +37,7 @@ class DocumentSwitcher(Observable):
         Observable.__init__(self)
         self.workspace = workspace
         self.main_window = ServiceLocator.get_main_window()
-        self.view = DocumentSwitcherView()
+        self.view = DocumentSwitcherView(self.main_window)
         self.view.search_entry.connect('search-changed', self.on_search_changed)
         # Gtk.SearchEntry 用 widget-class binding 在冒泡阶段拦截 Escape（发
         # stop-search 并消费事件），而 Adw.Dialog 内建 Esc shortcut 同为冒泡

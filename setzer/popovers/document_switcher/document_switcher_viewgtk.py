@@ -22,11 +22,10 @@ gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw, Gdk
 
 from setzer.app.ui_zoom import UIZoomManager
-from setzer.helpers.clamp import (
-    create_scaled_preferences_page,
-    scale_preferences_dialog_on_map,
-)
+from setzer.dialogs.helpers.dialog_viewgtk import DialogView
 from setzer.helpers import a11y
+from setzer.helpers import clamp as clamp_tiers
+from setzer.helpers.clamp import scale_clamp_on_map
 from setzer.helpers.ellipsize import ellipsize_row
 from setzer.widgets.search_highlight import highlight_fuzzy
 from setzer.workspace import document_capabilities
@@ -38,32 +37,140 @@ from setzer.workspace.welcome_screen.welcome_screen_viewgtk import (
 import os.path
 
 
+class _DocumentGroup(Gtk.Box):
+    '''分组标题 + boxed-list 卡片（与命令面板的 create_group_box 同构）。'''
+
+    def __init__(self):
+        Gtk.Box.__init__(self, orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(6))
+        self._suffix = None
+
+        self._header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(12))
+        self._header.set_visible(False)
+        self._title_label = Gtk.Label()
+        self._title_label.add_css_class('heading')
+        self._title_label.set_halign(Gtk.Align.START)
+        self._title_label.set_hexpand(True)
+        self._title_label.set_visible(False)
+        self._header.append(self._title_label)
+
+        # 无标题但带右侧按钮时（如选择根文档模式的 Cancel），用展开占位把
+        # 按钮推到最右，与有标题时的布局对齐。
+        self._spacer = Gtk.Box()
+        self._spacer.set_hexpand(True)
+        self._spacer.set_visible(False)
+        self._header.append(self._spacer)
+        self.append(self._header)
+
+        self._description_label = Gtk.Label()
+        self._description_label.add_css_class('dimmed')
+        self._description_label.set_wrap(True)
+        self._description_label.set_xalign(0)
+        self._description_label.set_visible(False)
+        self.append(self._description_label)
+
+        self.listbox = Gtk.ListBox()
+        self.listbox.set_selection_mode(Gtk.SelectionMode.SINGLE)
+        self.listbox.add_css_class('boxed-list')
+        # 仅作高对比度兜底的样式钩子；卡片外观交给 libadwaita boxed-list。
+        self.listbox.add_css_class('command-palette-list')
+        self.listbox.set_visible(False)
+        self.append(self.listbox)
+
+    def set_title(self, title):
+        self._title_label.set_text(title or '')
+        self._sync_header()
+
+    def set_description(self, description):
+        self._description_label.set_text(description or '')
+        self._description_label.set_visible(bool(description))
+
+    def set_header_suffix(self, widget):
+        if self._suffix is not None:
+            self._header.remove(self._suffix)
+        self._suffix = widget
+        if widget is not None:
+            self._header.append(widget)
+            widget.connect('notify::visible', lambda *_: self._sync_header())
+        self._sync_header()
+
+    def _sync_header(self):
+        has_title = bool(self._title_label.get_text())
+        has_suffix = self._suffix is not None and self._suffix.get_visible()
+        self._title_label.set_visible(has_title)
+        self._spacer.set_visible(not has_title)
+        self._header.set_visible(has_title or has_suffix)
+
+    def add(self, row):
+        self.listbox.append(row)
+        self.listbox.set_visible(True)
+
+    def remove(self, row):
+        self.listbox.remove(row)
+        if self.listbox.get_row_at_index(0) is None:
+            self.listbox.set_visible(False)
+
 
 class DocumentSwitcherView(object):
 
-    def __init__(self):
-        self.dialog = Adw.PreferencesDialog()
+    def __init__(self, main_window=None):
+        self.dialog = DialogView(main_window)
         self.dialog.set_title(_('Open Documents'))
-        # 宽度 S 档 400（docs/ui-guidelines.md §6.5）。文档切换器：固定
-        # 设计尺寸，不可拖拽；高度内容驱动。
-        self.dialog.set_content_width(UIZoomManager.scale_px(400))
-        self.dialog.set_content_height(UIZoomManager.scale_px(480))
+        # 宽度 M 档 600、高度 440（docs/ui-guidelines.md §6.5），对齐命令面板。
+        self.dialog.set_content_width(UIZoomManager.scale_px(600))
+        self.dialog.set_content_height(UIZoomManager.scale_px(440))
 
-        self.page = create_scaled_preferences_page()
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.dialog.topbox.append(content)
 
-        # 搜索框：同时过滤已打开和最近文档。
-        self.search_group = Adw.PreferencesGroup()
+        # 搜索框进 HeaderBar 居中（对齐 command_palette/dialog.py），去掉与
+        # 搜索框重复的标题行；限宽 NARROW 居中，两侧留出关闭按钮空间。
         self.search_entry = Gtk.SearchEntry()
-        self.search_entry.set_placeholder_text(_('Search documents…'))
+        placeholder = _('Search documents…')
+        self.search_entry.set_placeholder_text(placeholder)
+        self.search_entry.update_property(
+            [Gtk.AccessibleProperty.LABEL], [placeholder])
         self.search_entry.set_hexpand(True)
-        self.search_entry.set_margin_bottom(UIZoomManager.scale_px(6))
         self.query = ''
-        self.search_group.add(self.search_entry)
-        self.page.add(self.search_group)
+        search_clamp = Adw.Clamp()
+        search_clamp.set_maximum_size(clamp_tiers.NARROW)
+        search_clamp.set_tightening_threshold(clamp_tiers.NARROW_THRESHOLD)
+        search_clamp.set_hexpand(True)
+        search_clamp.set_child(self.search_entry)
+        scale_clamp_on_map(search_clamp)
+        self.dialog.headerbar.set_title_widget(search_clamp)
+
+        # 设置页同款：分组标题 + boxed-list 卡片，左右留白放在滚动视口内，
+        # 卡片投影不被裁切，滚动条也落在视口边缘留白里（同命令面板）。
+        self.groups_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(12))
+        self.groups_box.set_valign(Gtk.Align.START)
+        self.groups_box.set_margin_top(UIZoomManager.scale_px(12))
+        self.groups_box.set_margin_bottom(UIZoomManager.scale_px(12))
+        self.groups_box.set_margin_start(UIZoomManager.scale_px(12))
+        self.groups_box.set_margin_end(UIZoomManager.scale_px(12))
+
+        # 与设置页相同的默认限宽（Adw.Clamp 默认 600/400，不手设）。
+        content_clamp = Adw.Clamp()
+        content_clamp.set_child(self.groups_box)
+        scale_clamp_on_map(content_clamp)
+
+        self.scrolled_window = Gtk.ScrolledWindow()
+        self.scrolled_window.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.scrolled_window.set_vexpand(True)
+        self.scrolled_window.set_child(content_clamp)
+        content.append(self.scrolled_window)
+
+        self.empty_status_page = Adw.StatusPage()
+        self.empty_status_page.add_css_class('compact')
+        self.empty_status_page.set_icon_name('system-search-symbolic')
+        self.empty_status_page.set_title(_('No Matching Documents'))
+        self.empty_status_page.set_valign(Gtk.Align.CENTER)
+        self.empty_status_page.set_vexpand(True)
+        self.empty_status_page.set_visible(False)
+        content.append(self.empty_status_page)
 
         # 根文档选择模式说明 + 退出入口：放在列表上方，用户不必先滚过整张
         # 列表才能取消；仅在 selection 模式下显示。
-        self.explanation_group = Adw.PreferencesGroup()
+        self.explanation_group = _DocumentGroup()
         self.explanation_group.set_description(_('Click on a document in the list below to set it as root. The root document will get built, no matter which document you are currently editing, and it will always display in the .pdf preview. The build log will also refer to the root document. This is often useful for working on large projects where typically a top level document (the root) will contain multiple lower level files via include statements.'))
 
         self.cancel_button = Gtk.Button(label=_('Cancel'))
@@ -71,24 +178,24 @@ class DocumentSwitcherView(object):
         self.cancel_button.set_tooltip_text(_('Exit Root Document Selection Mode'))
         self.explanation_group.set_header_suffix(self.cancel_button)
         self.explanation_group.set_visible(False)
-        self.page.add(self.explanation_group)
+        self.groups_box.append(self.explanation_group)
 
         # 已打开文档列表。
-        self.open_group = Adw.PreferencesGroup()
-        self.page.add(self.open_group)
+        self.open_group = _DocumentGroup()
+        self.groups_box.append(self.open_group)
 
         # 最近文档列表（自动排除已打开的文档）。标题右侧的 Clear All 与
         # 欢迎页执行同一动作；没有条目时随分组一起隐藏。
-        self.recent_group = Adw.PreferencesGroup()
+        self.recent_group = _DocumentGroup()
         self.recent_clear_button = Gtk.Button(label=_('Clear All'))
         self.recent_clear_button.set_valign(Gtk.Align.CENTER)
         self.recent_clear_button.set_action_name('win.clear-recent-documents')
         self.recent_group.set_header_suffix(self.recent_clear_button)
-        self.page.add(self.recent_group)
+        self.groups_box.append(self.recent_group)
 
         # 根文档操作：普通浏览模式下的维护入口（进入选择模式 / 取消根文档）；
         # 选择模式内由 presenter 的 _update_root_buttons 整组隐藏。
-        self.root_group = Adw.PreferencesGroup()
+        self.root_group = _DocumentGroup()
         self.root_group.set_title(_('Root Document'))
         self.set_root_document_row = Adw.ActionRow()
         self.set_root_document_row.set_activatable(True)
@@ -108,10 +215,10 @@ class DocumentSwitcherView(object):
         self.unset_root_document_row.set_tooltip_text(_('Remove the Root Document Designation'))
         self.root_group.add(self.unset_root_document_row)
         self.root_group.set_visible(False)
-        self.page.add(self.root_group)
+        self.groups_box.append(self.root_group)
 
         # 其他文档按钮。
-        self.other_group = Adw.PreferencesGroup()
+        self.other_group = _DocumentGroup()
         self.other_documents_row = Adw.ActionRow()
         self.other_documents_row.set_activatable(True)
         self.other_documents_row.set_selectable(True)
@@ -119,19 +226,7 @@ class DocumentSwitcherView(object):
         self.other_documents_row.add_prefix(Gtk.Image.new_from_icon_name('document-open-symbolic'))
         self.other_documents_row.set_tooltip_text(_('Open a document not in the recent list'))
         self.other_group.add(self.other_documents_row)
-        self.page.add(self.other_group)
-
-        # 空状态。
-        self.empty_group = Adw.PreferencesGroup()
-        self.empty_label = Gtk.Label(label=_('No Matching Documents'))
-        self.empty_label.add_css_class('dimmed')
-        self.empty_label.set_margin_top(UIZoomManager.scale_px(12))
-        self.empty_group.add(self.empty_label)
-        self.empty_group.set_visible(False)
-        self.page.add(self.empty_group)
-
-        self.dialog.add(self.page)
-        scale_preferences_dialog_on_map(self.dialog, 400)
+        self.groups_box.append(self.other_group)
 
         self.open_rows = []
         self.recent_rows = []
@@ -320,7 +415,9 @@ class DocumentSwitcherView(object):
 
     def _update_empty_state(self, query=''):
         total = len(self.open_rows) + len(self.recent_rows)
-        self.empty_group.set_visible(bool(query) and total == 0)
+        is_empty = bool(query) and total == 0
+        self.scrolled_window.set_visible(not is_empty)
+        self.empty_status_page.set_visible(is_empty)
 
     # ---- row builders ----
 
