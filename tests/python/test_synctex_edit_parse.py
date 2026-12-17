@@ -71,6 +71,23 @@ class ParseEditOutputTest(unittest.TestCase):
         self.assertIsNone(synctex_query.parse_edit_output(''))
         self.assertIsNone(synctex_query.parse_edit_output(None))
 
+    def test_crlf_output_parses(self):
+        # Windows 上 synctex 走文本模式，stdout 全是 CRLF；解析前必须归一化，
+        # 否则 Line/Column 之间的 \n 正则匹配失败（实测 Windows TeX Live 1.5）。
+        crlf = edit_output().replace('\n', '\r\n')
+        pos = synctex_query.parse_edit_output(crlf)
+        self.assertEqual(pos, {'filename': os.path.normpath('/p/Ex/main.tex'),
+                               'line': 5, 'column': 3, 'offset': 10})
+
+    def test_view_output_crlf_parses(self):
+        raw = ('This is SyncTeX command line utility, version 1.5\r\n'
+               'Output:pdf\r\n'
+               'Page:2\r\nx:10.0\r\ny:20.0\r\nh:100.0\r\nv:700.0\r\n'
+               'W:50.0\r\nH:12.0\r\nbefore:\r\noffset:0\r\nmiddle:\r\nafter:\r\n')
+        rectangles = synctex_query.parse_view_output(raw)
+        self.assertEqual(rectangles, [{'page': 2, 'h': 100.0, 'v': 700.0,
+                                       'width': 50.0, 'height': 12.0}])
+
     def test_empty_input_returns_none(self):
         self.assertIsNone(synctex_query.parse_edit_output(edit_output(filename='')))
 

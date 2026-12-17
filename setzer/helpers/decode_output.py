@@ -37,21 +37,34 @@ Windows 上出错信息走系统代码页——中文 Windows（ANSI 代码页 c
 import locale
 
 
+def _normalize_newlines(text):
+    '''统一换行符为 ``\\n``。
+
+    Windows 上 synctex 的 stdout 走文本模式，每行以 ``\\r\\n`` 结尾；
+    synctex_query / builder_backward_sync 的正则都按 ``\\n`` 匹配
+    （``\\nLine:...\\nColumn:...``），不归一化会整块匹配失败，表现成
+    「点了没反应」或「无法将 PDF 选区映射到源码」。其他 callers 都是
+    行式解析 TeX 工具输出，归一化对它们只有好处。
+    '''
+    return text.replace('\r\n', '\n').replace('\r', '\n')
+
+
 def decode_process_output(raw_bytes):
     '''将子进程 stdout/stderr 字节流解码为 str，永不抛 UnicodeDecodeError。
 
-    传入 str 时原样返回（容错上游已解码的场景）。
+    解码成功后统一把 CRLF / CR 归一化为 LF（见 _normalize_newlines）。
+    传入 str 时同样归一化换行（容错上游已解码的场景）。
     '''
     if isinstance(raw_bytes, str):
-        return raw_bytes
+        return _normalize_newlines(raw_bytes)
     try:
-        return raw_bytes.decode('utf-8')
+        return _normalize_newlines(raw_bytes.decode('utf-8'))
     except UnicodeDecodeError:
         pass
     preferred = locale.getpreferredencoding(False)
     if preferred and preferred.lower().replace('-', '') not in ('utf8', ''):
         try:
-            return raw_bytes.decode(preferred)
+            return _normalize_newlines(raw_bytes.decode(preferred))
         except (UnicodeDecodeError, LookupError):
             pass
-    return raw_bytes.decode('utf-8', errors='replace')
+    return _normalize_newlines(raw_bytes.decode('utf-8', errors='replace'))

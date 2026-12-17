@@ -98,7 +98,10 @@ def parse_view_output(raw):
     '''解析 `synctex view` 的输出为矩形列表（与 query_rectangles 同一格式）。
     '''
     rectangles = list()
-    for match in _regex().finditer(raw or ''):
+    # 防御直接调用方传入 CRLF（decode_process_output 已归一化，但本函数
+    # 是公开助手、单测也直接喂原始文本）。
+    raw = (raw or '').replace('\r\n', '\n').replace('\r', '\n')
+    for match in _regex().finditer(raw):
         rectangles.append({'page': int(match.group(1)),
                           'h': float(match.group(2)),
                           'v': float(match.group(3)),
@@ -196,7 +199,8 @@ def parse_edit_output(raw):
 
     line 1-based；column/offset 为 -1 时置 None（synctex 常给 -1 表示不可用）。
     '''
-    match = _edit_regex().search(raw or '')
+    raw = (raw or '').replace('\r\n', '\n').replace('\r', '\n')
+    match = _edit_regex().search(raw)
     if match is None or not match.group(1):
         return None
     column = int(match.group(3))

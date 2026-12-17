@@ -2854,7 +2854,9 @@ Start writing here.
         '''映射目标文件：同文件直接用；被 include 的子文件打开/激活。'''
         filename = mapping.get('filename')
         current = document.get_filename()
-        if filename and current and os.path.normpath(filename) == os.path.normpath(current):
+        if filename and current and (
+                os.path.normcase(os.path.normpath(filename))
+                == os.path.normcase(os.path.normpath(current))):
             return document
         if filename and os.path.isfile(filename):
             return self.workspace.open_document_by_filename(filename)

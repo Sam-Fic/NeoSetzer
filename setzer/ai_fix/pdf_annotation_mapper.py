@@ -45,6 +45,7 @@ gi.require_version('Poppler', '0.18')
 from gi.repository import GLib, Poppler
 
 from setzer.helpers import synctex_query
+from setzer.helpers.sync_debug import sync_debug as _sync_debug
 from setzer.ai_fix import source_blocks
 from setzer.ai_fix.prompt_builder import _read_file_lines
 
@@ -201,10 +202,12 @@ def _edit(pdf_filename, page, x, y, directory):
 
 
 def _edit_position(pdf_filename, page, x, y, directory):
-    '''反查结果 → 位置 dict 或 None（失败原因不外传）。'''
+    '''反查结果 → 位置 dict 或 None（失败原因不外传，但会进同步诊断日志）。'''
     result = synctex_query.query_source_position(pdf_filename, page, x, y,
                                                  directory)
     if result is not None and result.get('reason') is not None:
+        _sync_debug('选区映射反查失败 reason=%s page=%s x=%.2f y=%.2f' % (
+            result.get('reason'), page, x, y))
         return None
     return result
 
@@ -321,6 +324,19 @@ def _block_accepts(rect, x, y, env):
         return y1 - _BLOCK_ACCEPT_PAD_Y <= y <= y2 + _BLOCK_ACCEPT_PAD_Y
     return (x1 - _BLOCK_ACCEPT_PAD_X <= x <= x2 + _BLOCK_ACCEPT_PAD_X
             and y1 - _BLOCK_ACCEPT_PAD_Y <= y <= y2 + _BLOCK_ACCEPT_PAD_Y)
+
+
+def _same_source_path(a, b):
+    '''两个源文件路径是否指同一文件。
+
+    Windows 上 synctex 的 Input 常写成小写盘符 + 正斜杠
+    （c:/Users/...），而文档注册的是 C:\\Users\\...；裸 == 会让同一文件
+    的首末端点被误判为跨文件。normcase + normpath 与 workspace 查重一致。
+    '''
+    if not a or not b:
+        return False
+    return (os.path.normcase(os.path.normpath(a))
+            == os.path.normcase(os.path.normpath(b)))
 
 
 def _lines_for(document, filename, active_lines, active_lines_by_file=None):
@@ -2105,7 +2121,7 @@ def _map_sync_inner(document, payload, extra, pdf_filename, tex_filename,
         pos_a = pos_b
     if pos_b is None:
         pos_b = pos_a
-    same_file = pos_a['filename'] == pos_b['filename']
+    same_file = _same_source_path(pos_a['filename'], pos_b['filename'])
     filename = pos_a['filename']
     lines = _lines_for(document, filename, active_lines, active_lines_by_file)
     if not lines:

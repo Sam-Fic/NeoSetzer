@@ -49,6 +49,16 @@ class TestDecodeProcessOutput(unittest.TestCase):
     def test_empty_bytes(self):
         self.assertEqual(decode_process_output(b''), '')
 
+    def test_crlf_normalized_to_lf(self):
+        # Windows TeX Live synctex 文本模式输出 CRLF：必须归一化成 LF，
+        # 否则 synctex_query / backward_sync 的按 \n 匹配正则全部失效。
+        raw = b'\r\nOutput: pdf\r\nInput:main.tex\r\nLine:12\r\n'
+        self.assertEqual(
+            decode_process_output(raw),
+            '\nOutput: pdf\nInput:main.tex\nLine:12\n')
+        # str 输入同样归一化
+        self.assertEqual(decode_process_output('a\r\nb\rc'), 'a\nb\nc')
+
     def test_gbk_fallback(self):
         # 中文 Windows ANSI 代码页（cp936）的错误提示：0xD0 是典型 GBK 首字节
         # （'不' = b'\xb2\xbb'，'文件' = b'\xce\xc4\xbc\xfe'）。
