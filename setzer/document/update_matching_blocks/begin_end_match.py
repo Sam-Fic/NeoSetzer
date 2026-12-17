@@ -135,7 +135,7 @@ def is_in_line_comment(text, offset):
     return False
 
 
-def find_paired_block(text, cursor_offset):
+def find_paired_block(text, cursor_offset, is_ignored=None):
     '''Locate the matching ``\\begin{...}`` / ``\\end{...}`` pair around the cursor.
 
     Returns ``(begin_name_start, begin_name_end, end_name_start,
@@ -143,13 +143,17 @@ def find_paired_block(text, cursor_offset):
     Names are matched with the same per-name stack the parser uses, so
     nested same-name environments resolve to the innermost pair. Matches
     inside line comments are ignored, preventing edits to commented-out
-    blocks from touching live text.
+    blocks from touching live text. ``is_ignored`` lets callers skip matches
+    in other literal contexts (verbatim, lstlisting, ...) so text that only
+    looks like an environment boundary cannot shift the pairing stack.
     '''
 
     stacks = dict()
     result = None
     for match in _PAIR_REGEX.finditer(text):
         if is_in_line_comment(text, match.start()):
+            continue
+        if is_ignored is not None and is_ignored(match.start()):
             continue
 
         name = match.group(2)

@@ -43,6 +43,11 @@ _ACTIVATE_REGEX = re.compile(r'\\[a-zA-Z0-9@]+\Z')
 # 反斜杠命令，避免每个字母都弹窗。
 _PLAIN_WORD_REGEX = re.compile(r'[A-Za-z][A-Za-z0-9]*\Z')
 
+# 接受补全时，光标可能停在已输入命令中间：把光标后仍属于同一命令/单词的
+# 字符一起替换，避免 \al|ph 接受 \alpha 后留下旧的 ph。
+_COMMAND_TAIL_REGEX = re.compile(r'[A-Za-z0-9@]+')
+_WORD_TAIL_REGEX = re.compile(r'[A-Za-z0-9]+')
+
 # \begin{...} 上下文：光标在 \begin{ 的花括号内时补全环境名而非 LaTeX 命令。
 # 名字里允许 *，否则输入到 \begin{equation* 时上下文会提前失效。
 _BEGIN_REGEX = re.compile(r'\\begin\{([a-zA-Z*]*)\Z')
@@ -841,9 +846,29 @@ class Autocomplete(object):
         # 这类残文（issue #16），必须整体替换已输入的单词。只有提案确实以已
         # 输入单词开头时才追加后缀，保留 \begin{...}、cite 等既有路径。
         typed_word = self.current_word or ''
-        replace_typed_word = not text.startswith(typed_word)
+        full_text = text
+
+        # 光标允许停在已键入的命令中间（例如 \al|ph）；此时光标后的剩余
+        # 字母仍属于同一个 token。只替换到光标会留下旧后缀，因此把整段
+        # token 一起换成完整提案。
+        cursor_offset = self.source_buffer.get_iter_at_mark(
+            self.source_buffer.get_insert()).get_offset()
+        if _ACTIVATE_REGEX.match(typed_word):
+            tail_match = _COMMAND_TAIL_REGEX.match(
+                self.document.get_line_after_offset(cursor_offset))
+        elif _PLAIN_WORD_REGEX.match(typed_word):
+            tail_match = _WORD_TAIL_REGEX.match(
+                self.document.get_line_after_offset(cursor_offset))
+        else:
+            tail_match = None
+        if tail_match is not None:
+            self.move_cursor_to_offset(cursor_offset + tail_match.end())
+            self.document.insert_template_text(full_text, start_offset=word_offset)
+            return
+
+        replace_typed_word = not full_text.startswith(typed_word)
         if not replace_typed_word:
-            text = text[len(typed_word):]
+            text = full_text[len(typed_word):]
 
         # 空格化 Tab、按行缩进对齐、抑制视图 \begin 自动缩进、建立会话，这四件
         # 事 insert_template_text 全部负责；这里不要再自己做一遍。

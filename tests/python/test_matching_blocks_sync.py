@@ -97,6 +97,25 @@ class PairedBlockTest(unittest.TestCase):
         name = text.index('\\begin{') + len('\\begin{')
         self.assertIsNotNone(find_paired_block(text, name))
 
+    def test_literal_context_matches_do_not_shift_the_pairing_stack(self):
+        text = ('\\begin{foo}\n'
+                '\\begin{verbatim}\n'
+                '\\end{foo}\n'
+                '\\end{verbatim}\n'
+                '\\end{foo}')
+        literal_start = text.index('\\begin{verbatim}')
+        literal_end = text.index('\\end{verbatim}') + len('\\end{verbatim}')
+
+        def is_literal(offset):
+            return literal_start <= offset < literal_end
+
+        begin_name = text.index('\\begin{foo}') + len('\\begin{')
+        live_end = text.rindex('\\end{foo}') + len('\\end{')
+        pair = find_paired_block(text, begin_name + 1,
+                                 is_ignored=is_literal)
+        self.assertIsNotNone(pair)
+        self.assertEqual(pair[2], live_end)
+
 
 class SyncCharacterTest(unittest.TestCase):
 

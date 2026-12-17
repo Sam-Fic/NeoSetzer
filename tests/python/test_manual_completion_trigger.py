@@ -46,12 +46,14 @@ try:
         BracketCompletion)
     from setzer.document.update_matching_blocks.update_matching_blocks import (
         UpdateMatchingBlocks)
-    from setzer.snippets.placeholders import parse_snippet_body, parse_template_body
+    from setzer.snippets.placeholders import (
+        parse_snippet_body_with_selected_text, parse_template_body)
 except (ImportError, ValueError) as error:  # 缺 PyGObject / GTK typelib
     Gdk = Gtk = GtkSource = LaTeXDB = Autocomplete = None
     BracketCompletion = None
     UpdateMatchingBlocks = None
-    snippet_session = parse_template_body = parse_snippet_body = None
+    snippet_session = parse_template_body = None
+    parse_snippet_body_with_selected_text = None
     _IMPORT_ERROR = error
 
 
@@ -222,13 +224,41 @@ class _FakeDocument(object):
             self.snippet_session = None
 
     def insert_template_text(self, text, start_offset=None, activate_session=True):
-        _document_insert_parsed_body()(self, text, parse_template_body,
-                                       start_offset, activate_session)
+        prepare = self._snippet_source_preparer(start_offset)
+        _document_insert_parsed_body()(
+            self, text,
+            lambda body: parse_template_body(body, prepare),
+            start_offset, activate_session)
 
     def insert_snippet_text(self, text, start_offset=None):
-        # 与真 Document.insert_snippet_text 一致：片段体按 $1/• 解析。
-        _document_insert_parsed_body()(self, text, parse_snippet_body,
-                                       start_offset)
+        # 与真 Document.insert_snippet_text 一致：片段体按 $1/• 解析，
+        # 选区作为原文插入。
+        bounds = self.source_buffer.get_selection_bounds()
+        selected_text = ''
+        if len(bounds) > 1:
+            selected_text = self.source_buffer.get_text(
+                bounds[0], bounds[1], False)
+        prepare = self._snippet_source_preparer(start_offset)
+        _document_insert_parsed_body()(
+            self, text,
+            lambda body: parse_snippet_body_with_selected_text(
+                body, selected_text, prepare),
+            start_offset)
+
+    def _snippet_source_preparer(self, start_offset):
+        def prepare(source):
+            source = self.replace_tabs_with_spaces_if_set(source)
+            bounds = self.source_buffer.get_selection_bounds()
+            if len(bounds) > 1:
+                offset = bounds[0].get_offset()
+            elif start_offset is not None:
+                offset = start_offset
+            else:
+                offset = self.source_buffer.get_iter_at_mark(
+                    self.source_buffer.get_insert()).get_offset()
+            return self.indent_text_with_whitespace_at_iter(
+                source, self.source_buffer.get_iter_at_offset(offset))
+        return prepare
 
     @contextlib.contextmanager
     def user_action_group(self):
@@ -317,6 +347,13 @@ class ReplacePlainWordTest(unittest.TestCase):
 
     def test_typed_backslash_command_still_appends_suffix(self):
         ac, buffer = make_autocomplete('\\alph', 5, 0, '\\alph')
+
+        ac.replace_current_word_in_buffer('\\alpha')
+
+        self.assertEqual(buffer_text(buffer), '\\alpha')
+
+    def test_command_accepted_in_the_middle_replaces_the_tail(self):
+        ac, buffer = make_autocomplete('\\alph', 3, 0, '\\al')
 
         ac.replace_current_word_in_buffer('\\alpha')
 
@@ -1020,6 +1057,12 @@ class BracketSelectionTest(unittest.TestCase):
                 self.assertEqual(self.text(buffer), opening + 'x' + closing)
                 self.assertEqual(self.selection(buffer), (2, 3))
 
+    def test_even_backslashes_do_not_escape_selection_closing(self):
+        buffer = self.wrap('\\\\x', 2, 3, '{')
+
+        self.assertEqual(self.text(buffer), '\\\\{x}')
+        self.assertEqual(self.selection(buffer), (3, 4))
+
     def test_backslash_key_only_prefixes_the_selection(self):
         r'''按 ``\`` 包裹没有闭合侧，补偿不适用于它（否则多出游离反斜杠）。'''
         buffer = self.wrap('\\x', 1, 2, '\\')
@@ -1040,6 +1083,35 @@ class BracketSelectionTest(unittest.TestCase):
         self.assertFalse(bracket.bracket_selection('$'))
 
         self.assertEqual(self.text(buffer), '\\x')
+
+
+class AutocloseBackslashParityTest(unittest.TestCase):
+    r'''自动闭合的转义判断按连续反斜杠奇偶，不看紧邻的一个字符。'''
+
+    def press_brace(self, text):
+        buffer = math_buffer(text)
+        buffer.set_text(text)
+        buffer.place_cursor(buffer.get_iter_at_offset(len(text)))
+        document = _FakeDocument(buffer)
+        document.multicursor = None
+        document.controller = SimpleNamespace(
+            ime_preedit=SimpleNamespace(is_composing=False))
+        bracket = BracketCompletion.__new__(BracketCompletion)
+        bracket.document = document
+        bracket.source_buffer = buffer
+        bracket.autoclose_enabled = True
+        bracket.environment_autocomplete_enabled = False
+        bracket.bracket_selection_enabled = True
+        bracket.completion_marks = []
+        bracket._reconsider_idle_id = None
+        self.assertTrue(bracket.on_keypress(None, Gdk.KEY_braceleft, 0, 0))
+        return buffer_text(buffer)
+
+    def test_one_backslash_escapes_the_closing_brace(self):
+        self.assertEqual(self.press_brace('\\'), '\\{\\}')
+
+    def test_two_backslashes_leave_a_plain_group(self):
+        self.assertEqual(self.press_brace('\\\\'), '\\\\{}')
 
 
 class MathModeDetectionTest(unittest.TestCase):
@@ -1164,6 +1236,42 @@ class LiteralContextActivationTest(unittest.TestCase):
         ac.deactivate_if_necessary()
 
         self.assertTrue(ac.is_active)
+
+
+class MatchingBlocksLiteralContextTest(unittest.TestCase):
+    r'''verbatim 等字面环境里的伪 \end 不能顶替外层的真实配对。'''
+
+    def matcher(self, text, cursor_offset):
+        buffer = math_buffer(text)
+        buffer.place_cursor(buffer.get_iter_at_offset(cursor_offset))
+        document = _FakeDocument(buffer)
+        document.multicursor = None
+        document.controller = SimpleNamespace(
+            ime_preedit=SimpleNamespace(is_composing=False))
+        module = UpdateMatchingBlocks.__new__(UpdateMatchingBlocks)
+        module.document = document
+        module.source_buffer = buffer
+        module.is_enabled = True
+        return module, buffer
+
+    def test_verbatim_end_does_not_steal_the_outer_pair(self):
+        text = ('\\begin{foo}\n'
+                '\\begin{verbatim}\n'
+                '\\end{foo}\n'
+                '\\end{verbatim}\n'
+                '\\end{foo}')
+        cursor = text.index('\\begin{foo}') + len('\\begin{')
+        matcher, buffer = self.matcher(text, cursor)
+
+        self.assertTrue(matcher.handle_keypress_inside_begin_or_end(
+            Gdk.KEY_a, 'a'))
+
+        self.assertEqual(buffer_text(buffer), (
+            '\\begin{afoo}\n'
+            '\\begin{verbatim}\n'
+            '\\end{foo}\n'
+            '\\end{verbatim}\n'
+            '\\end{afoo}'))
 
 
 class ImeGateTest(unittest.TestCase):

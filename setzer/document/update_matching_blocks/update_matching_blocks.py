@@ -110,7 +110,15 @@ class UpdateMatchingBlocks(object):
             return False
 
         text = buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), True)
-        pair = find_paired_block(text, cursor_offset)
+
+        def is_literal_offset(offset):
+            # verbatim / lstlisting / \verb 等环境里的伪 \begin/\end
+            # 不能进入配对栈，否则会顶替真实配对并改写字面文本。
+            return self.document.has_syntax_class(
+                buffer.get_iter_at_offset(offset), 'code-context')
+
+        pair = find_paired_block(
+            text, cursor_offset, is_ignored=is_literal_offset)
         if pair is None:
             return False
 

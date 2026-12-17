@@ -654,6 +654,21 @@ _ACTION_METHODS = _load_methods(
     ACTIONS_SRC, 'Actions', _ACTION_METHOD_NAMES,
     {'ime_preedit': _FakeImePreedit})
 
+_DOCUMENT_CONTROLLER_SRC = ROOT / 'setzer/document/document_controller.py'
+
+
+class _FakeDocumentSettings:
+
+    @staticmethod
+    def get_effective_value(document, settings, key):
+        return settings.get_value('preferences', key)
+
+
+_DOCUMENT_CONTROLLER_METHODS = _load_methods(
+    _DOCUMENT_CONTROLLER_SRC, 'DocumentController',
+    ('_multi_cursor_indent',),
+    {'DocumentSettings': _FakeDocumentSettings})
+
 
 # --------------------------------------------------------------------------
 # 被测对象
@@ -1353,6 +1368,57 @@ class MultiEditTest(_MultiCursorTestCase):
         mc.add_cursors_column(self.iter_at(mc, 1), self.iter_at(mc, 6))
         self.assertTrue(mc.handle_delete('backspace'))
         self.assertEqual(mc.buffer.text, 'bcd\nfgh')
+
+
+class _IndentDocument(_FakeGroupDocument):
+
+    def __init__(self, buffer, settings, multicursor):
+        super().__init__(buffer)
+        self.multicursor = multicursor
+        self.source_buffer = buffer
+        self.settings = settings
+
+    def get_line(self, line_number):
+        return self.buffer.text.split('\n')[line_number]
+
+
+class _IndentController:
+
+    def __init__(self, document):
+        self.document = document
+
+
+_IndentController._multi_cursor_indent = \
+    _DOCUMENT_CONTROLLER_METHODS['_multi_cursor_indent']
+
+
+class MultiCursorIndentLineRangeTest(_MultiCursorTestCase):
+
+    def controller(self, text, start, end):
+        mc = self.make(text, cursor=start)
+        buffer = mc.buffer
+        buffer.select_range(buffer.get_iter_at_offset(end),
+                            buffer.get_iter_at_offset(start))
+        settings = _FakeSettings({
+            'spaces_instead_of_tabs': True,
+            'tab_width': 2,
+        })
+        document = _IndentDocument(buffer, settings, mc)
+        return _IndentController(document), buffer
+
+    def test_selection_ending_at_column_zero_does_not_indent_next_line(self):
+        controller, buffer = self.controller('abc\ndef\n', 1, 4)
+
+        controller._multi_cursor_indent()
+
+        self.assertEqual(buffer.text, '  abc\ndef\n')
+
+    def test_selection_ending_inside_line_indents_that_line(self):
+        controller, buffer = self.controller('abc\ndef\n', 1, 5)
+
+        controller._multi_cursor_indent()
+
+        self.assertEqual(buffer.text, '  abc\n  def\n')
 
 
 # --------------------------------------------------------------------------

@@ -1107,25 +1107,34 @@ class DocumentController(object):
             self.document, self.document.settings, 'tab_width')
         indent_unit = ' ' * tab_width if use_spaces else '\t'
 
-        # 收集所有需要编辑的行（去重）：选区覆盖端点之间的每一行
+        # 收集所有需要编辑的行（去重）：选区覆盖端点之间的每一行。
+        # 选区结束恰好在行首时，该行本身没有被选中，不能算进去（与
+        # indent_selection 的 last_line 口径一致）。
         lines_to_edit = set()
+
+        def add_selection_lines(first_iter, second_iter):
+            if first_iter.get_offset() > second_iter.get_offset():
+                first_iter, second_iter = second_iter, first_iter
+            first_line = first_iter.get_line()
+            last_line = second_iter.get_line()
+            if second_iter.get_line_offset() == 0:
+                last_line = max(last_line - 1, first_line)
+            lines_to_edit.update(range(first_line, last_line + 1))
+
         for cursor_mark, anchor_mark, _tag in mc.cursors:
-            cursor_line = buffer.get_iter_at_mark(cursor_mark).get_line()
+            cursor_iter = buffer.get_iter_at_mark(cursor_mark)
             if anchor_mark:
-                anchor_line = buffer.get_iter_at_mark(anchor_mark).get_line()
-                lines_to_edit.update(
-                    range(min(cursor_line, anchor_line),
-                          max(cursor_line, anchor_line) + 1))
+                add_selection_lines(
+                    cursor_iter, buffer.get_iter_at_mark(anchor_mark))
             else:
-                lines_to_edit.add(cursor_line)
+                lines_to_edit.add(cursor_iter.get_line())
         # 列选模式下主光标位于矩形角落、由列光标覆盖，不单独编辑其所在行；
         # 普通多光标则包含主光标所在行。
         if not mc.is_column_mode():
             primary = buffer.get_iter_at_mark(buffer.get_insert())
             if buffer.get_has_selection():
                 sel_bounds = buffer.get_selection_bounds()
-                lines_to_edit.update(
-                    range(sel_bounds[0].get_line(), sel_bounds[1].get_line() + 1))
+                add_selection_lines(sel_bounds[0], sel_bounds[1])
             else:
                 lines_to_edit.add(primary.get_line())
 

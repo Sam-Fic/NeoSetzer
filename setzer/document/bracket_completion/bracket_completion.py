@@ -23,6 +23,7 @@ from gi.repository import Gtk, Gdk, GLib
 from setzer.app.service_locator import ServiceLocator
 from setzer.document import ime_preedit
 from setzer.document.snippet_session import session_covers
+from setzer.document.smart_typing import is_escaped_position
 from setzer.document.autocomplete.environment_templates import (
     get_environment_completion_tail, list_environment_body_prefix,
     match_environment_tail, normalize_environment_name)
@@ -214,6 +215,11 @@ class BracketCompletion(object):
             return True
         return self.document.has_syntax_class(insert_iter, 'code-context')
 
+    def _is_escaped_position(self, text_iter):
+        '''Whether the position before text_iter is escaped by an odd backslash run.'''
+        line = self.document.get_line(text_iter.get_line())
+        return is_escaped_position(line[:text_iter.get_line_offset()])
+
     def _auto_tail_is_ours(self, offset):
         r'''Whether the ``\begin{}`` tail at ``offset`` was inserted by this editor.
 
@@ -353,11 +359,14 @@ class BracketCompletion(object):
 
         bounds = self.source_buffer.get_selection_bounds()
         closing_char = {'[': ']', '{': '}', '(': ')', '$': '$', '\\': ''}[char]
-        # 前一个字符是 '\' 时闭合侧一起转义，让新形成的 \{…\}、\[…\]、\(…\)、
-        # \$…\$ 两侧同形（与 autoclose_brackets 同一约定）。'_OPEN_TO_CLOSING'
-        # 的键正好是「转义后成为 LaTeX 定界符命令」的那几个；'\\' 不在其中——
-        # 它的 closing 是空串，补偿只会追加一个游离反斜杠。
-        if self.document.get_chars_at_iter(bounds[0], -1) == '\\' and char in _OPEN_TO_CLOSING:
+        # 前一个位置被奇数个 '\' 转义时闭合侧一起转义，让新形成的 \{…\}、
+        # \[…\]、\(…\)、\$…\$ 两侧同形（与 autoclose_brackets 同一约定）。
+        # 只看紧邻的一个 '\' 会把 '\\\\{' 这类换行命令后的普通分组误写成
+        # '\}'，必须按连续反斜杠奇偶判断。'_OPEN_TO_CLOSING' 的键正好是
+        # 「转义后成为 LaTeX 定界符命令」的那几个；'\\' 不在其中——它的
+        # closing 是空串，补偿只会追加一个游离反斜杠。
+        if (self._is_escaped_position(bounds[0])
+                and char in _OPEN_TO_CLOSING):
             closing_char = '\\' + closing_char
         offset_start = bounds[0].get_offset()
         text = char + self.document.get_selected_text() + closing_char
@@ -378,7 +387,9 @@ class BracketCompletion(object):
         if self._in_code_context(): return False
 
         closing_char = _OPEN_TO_CLOSING[char]
-        if self.document.get_chars_at_cursor(-1) == '\\':
+        insert_iter = self.source_buffer.get_iter_at_mark(
+            self.source_buffer.get_insert())
+        if self._is_escaped_position(insert_iter):
             closing_char = '\\' + closing_char
 
         with self.document.user_action_group():
