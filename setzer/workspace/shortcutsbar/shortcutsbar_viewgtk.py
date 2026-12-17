@@ -552,15 +552,19 @@ class ShortcutsBar(Gtk.Box):
         '''
         build_system = getattr(document, 'build_system', None) if document else None
         interpreter_info = None
+        interpreter_fallback = None
         if build_system is not None:
             interpreter_info = build_system.describe_interpreter()
+            interpreter_fallback = build_system.describe_interpreter_fallback()
 
         self._static_model = Gio.Menu()
         # 非 LaTeX 文档（Typst / BibTeX）没有这些插入的语义：塞进去只会把
         # \begin{...} 之类的命令写进别的格式里。此时静态段留空，控制器同时
         # 把「更多」按钮隐藏（update_buttons），栏上只剩查找与构建日志。
         if document is None or document.is_latex_document():
-            builders = [(_('Document'), DocumentMenu(interpreter_info=interpreter_info))]
+            builders = [(_('Document'), DocumentMenu(
+                interpreter_info=interpreter_info,
+                interpreter_fallback=interpreter_fallback))]
             # beamer 片段只对 \documentclass{beamer} 的文档有意义（issue #10）；
             # 判定不到文档类时调用方保守传 True，宁可多显示不误藏。
             if is_beamer:

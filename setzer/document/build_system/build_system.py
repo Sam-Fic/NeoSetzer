@@ -185,12 +185,19 @@ class BuildSystem(Observable):
             preference_key, project_data, project_key)[0]
 
     def _effective_build_value_with_source(self, preference_key, project_data,
-                                           project_key=None):
-        '''同上，并返回取值来源（document / project / global）。'''
-        override = DocumentSettings.get_document_override(
-            self.document, preference_key)
-        if override is not None:
-            return override, 'document'
+                                           project_key=None,
+                                           include_document_override=True):
+        '''同上，并返回取值来源（document / project / global）。
+
+        include_document_override=False 跳过每文档覆盖（document / project /
+        global 链只剩后两档）：文档菜单要标出「清除本文档覆盖后会落到
+        哪」，不能把文档自己那层算进去。
+        '''
+        if include_document_override:
+            override = DocumentSettings.get_document_override(
+                self.document, preference_key)
+            if override is not None:
+                return override, 'document'
         project_value = project_data.get(project_key or preference_key)
         if project_value is not None:
             return project_value, 'project'
@@ -712,14 +719,17 @@ class BuildSystem(Observable):
                     # "这一小块的排版变了"这个概念，传统引擎每次构建都是整份重编，
                     # 闪哪里都等价于没闪。tex_filename 取自构建结果而非当前文档——
                     # 带 % !TEX root 的子文件编译的是根文档。
+                    # 每次产出 PDF 都要把结果交给 DiffReview：实时路径会
+                    # 重跑比较；非实时后端（latexdiff）内部会按 manual 门控
+                    # 早退，但必须由它来撤掉 preview 的“Updating…”标记，并
+                    # 消费挂起的手动比较请求（Refresh / 首次取基线后的补算）。
+                    # 顺序有讲究：DiffReview 的账本要在 highlight 消费脏行
+                    # **之前**取走（take 之后 highlight 就拿不到了）。
+                    self.diff_review.diff_after_build(pdf_filename)
                     if self.is_phitex_live_build():
                         # viewer WS 元数据通道对齐当前 watch（URL 来自 start/
                         # status 解析；变了自动重连，幂等）。
                         self._ensure_viewer_socket()
-                        # 顺序有讲究：DiffReview 的账本要在 highlight 消费
-                        # 脏行**之前**取走（take 之后 highlight 就拿不到了），
-                        # 逐行归属就靠这一步。
-                        self.diff_review.diff_after_build(pdf_filename)
                         self.change_highlight.highlight_after_build(
                             pdf_filename, result_blob['build'].get('tex_filename'),
                             session=self._get_phitex_session())
@@ -915,6 +925,18 @@ class BuildSystem(Observable):
         text 可由调用方传入（start_building 已经读过全文），避免重复取文本。
         '''
         return self.describe_interpreter(text)[0]
+
+    def describe_interpreter_fallback(self):
+        '''清除每文档覆盖后会落到的 (引擎, 来源)：项目配置 > 全局偏好。
+
+        文档菜单的「取消本文档覆盖」项用它标出真实落点。只写「全局默认」
+        在项目 profile 覆盖了 Interpreter 时是错的：清掉文档级覆盖后实际
+        用到的是项目值，不是全局偏好。
+        '''
+        _, project_data = self._project_build_data()
+        return self._effective_build_value_with_source(
+            'latex_interpreter', project_data, 'interpreter',
+            include_document_override=False)
 
     def diff_toolchain(self):
         '''latexdiff 对比后端要用的编译配置（非 PhiTeX/非 tectonic 才有）。

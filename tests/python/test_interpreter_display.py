@@ -124,7 +124,7 @@ class FakeBuilder:
         self.separators.append(page)
 
 
-def build_menu(interpreter_info):
+def build_menu(interpreter_info, interpreter_fallback=None):
     namespace = {
         'GioMenuBuilder': FakeBuilder,
         'GLib': types.SimpleNamespace(Variant=lambda kind, value: (kind, value)),
@@ -134,7 +134,8 @@ def build_menu(interpreter_info):
     }
     init = load_method(DOCUMENT_MENU, 'DocumentMenu', '__init__', namespace)
     builder = FakeBuilder()
-    init(builder, interpreter_info=interpreter_info)
+    init(builder, interpreter_info=interpreter_info,
+         interpreter_fallback=interpreter_fallback)
     return builder
 
 
@@ -176,6 +177,75 @@ class DocumentMenuInterpreterTest(unittest.TestCase):
             ('s', 'phitex'),
         ])
 
+    def test_default_item_names_the_project_fallback(self):
+        # 项目 profile 覆盖了 Interpreter：清掉文档级覆盖落到项目值。
+        menu = build_menu(('xelatex', 'document'),
+                          interpreter_fallback=('tectonic', 'project'))
+        default = [title for (page, title, action, parameter) in menu.actions
+                   if page == 'interpreter-submenu'
+                   and action == 'win.set-build-interpreter'
+                   and parameter == ('s', 'default')]
+        self.assertEqual(default, ['Follow Project Configuration (Tectonic)'])
+
+    def test_default_item_names_the_global_fallback(self):
+        menu = build_menu(('xelatex', 'document'),
+                          interpreter_fallback=('xelatex', 'global'))
+        default = [title for (page, title, action, parameter) in menu.actions
+                   if page == 'interpreter-submenu'
+                   and action == 'win.set-build-interpreter'
+                   and parameter == ('s', 'default')]
+        self.assertEqual(default, ['Follow Global Default (XeLaTeX)'])
+
+    def test_default_item_without_fallback_stays_generic(self):
+        menu = build_menu(None)
+        default = [title for (page, title, action, parameter) in menu.actions
+                   if page == 'interpreter-submenu'
+                   and action == 'win.set-build-interpreter'
+                   and parameter == ('s', 'default')]
+        self.assertEqual(default, ['Follow Global Default'])
+
+
+class InterpreterFallbackTest(unittest.TestCase):
+    '''清除每文档覆盖后的落点：项目配置 > 全局偏好，且不受文档覆盖影响。'''
+
+    class Resolver:
+        def __init__(self, project_data, global_value):
+            self.project_data = project_data
+            self.settings = types.SimpleNamespace(
+                get_value=lambda section, key: global_value)
+
+        def _project_build_data(self):
+            return None, self.project_data
+
+    def resolve(self, project_data, global_value):
+        def fail_if_called(document, key):
+            raise AssertionError('fallback must skip document overrides')
+        namespace = {
+            'DocumentSettings': types.SimpleNamespace(
+                get_document_override=fail_if_called),
+        }
+        with_source = load_method(
+            BUILD_SYSTEM, 'BuildSystem',
+            '_effective_build_value_with_source', namespace)
+        fallback = load_method(
+            BUILD_SYSTEM, 'BuildSystem',
+            'describe_interpreter_fallback', namespace)
+        resolver = self.Resolver(project_data, global_value)
+        resolver._effective_build_value_with_source = (
+            lambda *args, **kwargs: with_source(resolver, *args, **kwargs))
+        return fallback(resolver)
+
+    def test_project_override_beats_global(self):
+        self.assertEqual(self.resolve({'interpreter': 'tectonic'}, 'xelatex'),
+                         ('tectonic', 'project'))
+
+    def test_global_used_when_profile_inherits(self):
+        self.assertEqual(self.resolve({'interpreter': None}, 'xelatex'),
+                         ('xelatex', 'global'))
+
+    def test_missing_project_configuration_falls_back_to_global(self):
+        self.assertEqual(self.resolve({}, 'lualatex'), ('lualatex', 'global'))
+
 
 class InterpreterLabelsTest(unittest.TestCase):
 
@@ -212,7 +282,9 @@ class MenuRefreshWiringTest(unittest.TestCase):
         '''视图侧不得再出现「展开瞬间 set_menu_model」的重建入口。'''
         source = (ROOT / SHORTCUTSBAR_VIEW).read_text(encoding='utf-8')
         self.assertIn('describe_interpreter()', source)
+        self.assertIn('describe_interpreter_fallback()', source)
         self.assertIn('interpreter_info=interpreter_info', source)
+        self.assertIn('interpreter_fallback=interpreter_fallback', source)
         self.assertNotIn('rebuild_document_menu', source)
 
     def test_static_section_rebuild_avoids_nested_submenu_duplicates(self):

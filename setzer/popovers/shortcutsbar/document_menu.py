@@ -26,9 +26,12 @@ from setzer.popovers.helpers.gio_menu_builder import GioMenuBuilder
 
 class DocumentMenu(GioMenuBuilder):
 
-    def __init__(self, popover_manager=None, interpreter_info=None):
+    def __init__(self, popover_manager=None, interpreter_info=None,
+                 interpreter_fallback=None):
         '''interpreter_info: (引擎, 来源) 元组，来自
-        BuildSystem.describe_interpreter()；None 表示当前文档没有构建系统。
+        BuildSystem.describe_interpreter()；interpreter_fallback 是清除
+        本文档覆盖后会落到的 (引擎, 来源)，来自
+        describe_interpreter_fallback()；None 表示当前文档没有构建系统。
 
         菜单模型是构建时的静态快照（Gio.Menu 不会跟随 MenuItem 后续改动），
         所以调用方在每次展开菜单前重新构造本对象。
@@ -62,7 +65,19 @@ class DocumentMenu(GioMenuBuilder):
                     engine=interpreter_name(engine),
                     source=interpreter_source(source)))
             self.add_separator('interpreter-submenu')
-        interpreters = [(_('Use Global Default'), 'default'),
+        # 「取消本文档覆盖」项写清真实落点：项目 profile 覆盖了 Interpreter 时
+        # 清掉文档级覆盖落到项目值，不是全局默认。与项目配置对话框的
+        # 「Follow global default」同用 Follow 语义，并带出落点引擎名。
+        default_label = _('Follow Global Default')
+        if interpreter_fallback is not None:
+            fallback_engine, fallback_source = interpreter_fallback
+            if fallback_source == 'project':
+                default_label = _('Follow Project Configuration ({engine})').format(
+                    engine=interpreter_name(fallback_engine))
+            elif fallback_engine:
+                default_label = _('Follow Global Default ({engine})').format(
+                    engine=interpreter_name(fallback_engine))
+        interpreters = [(default_label, 'default'),
                         ('PDFLaTeX', 'pdflatex'),
                         ('XeLaTeX', 'xelatex'),
                         ('LuaLaTeX', 'lualatex'),
