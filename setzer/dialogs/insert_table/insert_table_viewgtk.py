@@ -216,6 +216,7 @@ class InsertTableView(DialogView):
         self.merge_status.set_halign(Gtk.Align.START)
         self.merge_status.set_wrap(True)
         self.merge_status.add_css_class('error')
+        self.merge_error_is_validation_error = False
         self.merges_group.add(self.merge_status)
         self.merge_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(4))
         self.merges_group.add(self.merge_list)
@@ -327,6 +328,7 @@ class InsertTableView(DialogView):
         self.set_merge_limits(3, 3)
         self.set_cell_merges(())
         self.set_merge_editor()
+        self.set_merge_error()
         self.set_environment_sensitive()
         self.set_preview('')
 
@@ -466,7 +468,20 @@ class InsertTableView(DialogView):
             self.merge_status.add_css_class('dimmed')
 
     def set_merge_error(self, message=''):
+        self.merge_error_is_validation_error = False
         self.set_merge_status(message, is_error=bool(message))
+
+    def set_merge_validation_error(self, message=''):
+        '''Report a render failure that only the current form state can clear.'''
+
+        self.merge_error_is_validation_error = bool(message)
+        self.set_merge_status(message, is_error=bool(message))
+
+    def get_merge_error(self):
+        return self.merge_status.get_text()
+
+    def get_merge_error_is_validation_error(self):
+        return self.merge_error_is_validation_error
 
     def set_merge_coverage(self, merges):
         for row_index, entries in enumerate(self.cell_entries):

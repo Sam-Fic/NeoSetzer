@@ -332,7 +332,15 @@ class InsertTableController:
             self.view.set_merge_error(_(
                 'Header repetition was disabled because a first-row merge spans multiple rows'))
             return False
+        self._clear_merge_error(_(
+            'Header repetition was disabled because a first-row merge spans multiple rows'))
         return True
+
+    def _clear_merge_error(self, message):
+        '''Drop a stale merge error once the conflicting state has been resolved.'''
+
+        if self.view.get_merge_error() == message:
+            self.view.set_merge_error()
 
     def _get_spec(self, cell_merges=None):
         return TableSpec(
@@ -354,9 +362,12 @@ class InsertTableController:
 
     def _refresh_preview(self):
         try:
-            self.view.set_preview(self._get_spec().render())
+            rendered = self._get_spec().render()
         except ValueError as error:
-            self.view.set_merge_error(str(error))
+            self.view.set_merge_validation_error(str(error))
+            return
+        self.view.set_merge_error()
+        self.view.set_preview(rendered)
 
     def _on_copy(self, button):
         display = Gdk.Display.get_default()
