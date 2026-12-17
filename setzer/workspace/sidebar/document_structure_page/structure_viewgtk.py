@@ -202,6 +202,7 @@ class StructureSectionView(structure_widget.StructureWidget):
         is_file = section_type == 'file'
         is_frame = section_type == 'frame'
         is_editable_section = not is_file and not is_frame
+        can_change_latex_heading = section_type in self.model.latex_section_types
 
         menu = Gio.Menu()
 
@@ -219,21 +220,30 @@ class StructureSectionView(structure_widget.StructureWidget):
                     Gio.MenuItem.new(_('Copy Label') + f'  \\label{{{label_name}}}', 'win.outline-ctx-copy-label'))
 
             if is_editable_section:
-                # Edit section
-                edit_section = Gio.Menu()
-                edit_section.append_item(Gio.MenuItem.new(_('Rename Section…'), 'win.outline-ctx-rename'))
-                menu.append_section(None, edit_section)
+                if can_change_latex_heading:
+                    # 重命名与升降级只适用于 LaTeX 命令式章节。
+                    edit_section = Gio.Menu()
+                    edit_section.append_item(Gio.MenuItem.new(_('Rename Section…'), 'win.outline-ctx-rename'))
+                    menu.append_section(None, edit_section)
 
-                # Level section
-                can_promote = section_type in self.model.levels and self.model.levels[section_type] > 0
-                can_demote = section_type in self.model.levels and self.model.levels[section_type] < len(self.model.levels) - 1
+                    # Level section：typst1..6 紧随 LaTeX 层级之后，不能用
+                    # 全局 len(levels)-1 作为 demote 上界，否则会把 section
+                    # 降到 typst1 或把 typst 提升成 LaTeX 命令。
+                    latex_levels = sorted(
+                        self.model.levels[name]
+                        for name in self.model.latex_section_types)
+                    can_promote = self.model.levels[section_type] > latex_levels[0]
+                    can_demote = self.model.levels[section_type] < latex_levels[-1]
 
-                level_section = Gio.Menu()
-                promote_item = Gio.MenuItem.new(_('Promote'), 'win.outline-ctx-promote')
-                demote_item = Gio.MenuItem.new(_('Demote'), 'win.outline-ctx-demote')
-                level_section.append_item(promote_item)
-                level_section.append_item(demote_item)
-                menu.append_section(None, level_section)
+                    level_section = Gio.Menu()
+                    promote_item = Gio.MenuItem.new(_('Promote'), 'win.outline-ctx-promote')
+                    demote_item = Gio.MenuItem.new(_('Demote'), 'win.outline-ctx-demote')
+                    level_section.append_item(promote_item)
+                    level_section.append_item(demote_item)
+                    menu.append_section(None, level_section)
+                else:
+                    can_promote = False
+                    can_demote = False
 
                 danger_section = Gio.Menu()
                 danger_section.append_item(
@@ -292,6 +302,7 @@ class StructureSectionView(structure_widget.StructureWidget):
         is_file = section_type == 'file'
         is_frame = section_type == 'frame'
         is_editable_section = not is_file and not is_frame
+        can_change_latex_heading = section_type in self.model.latex_section_types
 
         # Build the menu model
         menu_model = self._build_menu_model(node)
@@ -308,12 +319,13 @@ class StructureSectionView(structure_widget.StructureWidget):
             not is_file and has_label)
         main_window.lookup_action('outline-ctx-copy-label').set_enabled(
             not is_file and has_label)
-        main_window.lookup_action('outline-ctx-rename').set_enabled(is_editable_section)
+        main_window.lookup_action('outline-ctx-rename').set_enabled(
+            is_editable_section and can_change_latex_heading)
         main_window.lookup_action('outline-ctx-delete').set_enabled(is_editable_section)
         main_window.lookup_action('outline-ctx-promote').set_enabled(
-            is_editable_section and getattr(self, '_can_promote', False))
+            can_change_latex_heading and getattr(self, '_can_promote', False))
         main_window.lookup_action('outline-ctx-demote').set_enabled(
-            is_editable_section and getattr(self, '_can_demote', False))
+            can_change_latex_heading and getattr(self, '_can_demote', False))
 
         # Create popover menu
         popover = Gtk.PopoverMenu()

@@ -40,6 +40,12 @@ class StructureSection(object):
         # 归属到当前 section，又不会把随后出现的 subsection 误作其子节点。
         self.levels = {'part': 0, 'chapter': 1, 'section': 2, 'subsection': 3, 'subsubsection': 4, 'paragraph': 5, 'subparagraph': 6, 'frame': 7, 'file': 8,
                        'typst1': 0, 'typst2': 1, 'typst3': 2, 'typst4': 3, 'typst5': 4, 'typst6': 5}
+        # 重命名标题 / 升降级命令会改写 LaTeX 命令名与花括号参数，不能用于
+        # Typst 的 ``= Title`` 行标题（否则可能找到后文代码里的 ``{``）。
+        self.latex_section_types = frozenset({
+            'part', 'chapter', 'section', 'subsection', 'subsubsection',
+            'paragraph', 'subparagraph',
+        })
 
         # 文档结构图标统一改用系统自带（Adwaita）symbolic 图标，
         # 避免应用自带的 section/file 等图标样式不统一且观感较差。
@@ -489,7 +495,8 @@ class StructureSection(object):
 
     def rename_section(self, node):
         block = node.get('block', None)
-        if block is None or block[4] == 'frame':
+        if (block is None
+                or block[4] not in self.latex_section_types):
             return
         document = self._get_document_for_node(node)
         if document is None:
@@ -536,6 +543,11 @@ class StructureSection(object):
     def _on_rename_response(self, dialog, result, title_entry, label_entry, block, document, old_title, old_label):
         if dialog.choose_finish(result) != 'rename':
             return
+        # 确认框期间若发生外部重载/编辑，旧 offset 可能已指向别的章节；
+        # 在改任何文字之前中止，避免把新文档的第一个花括号参数替换掉。
+        if not self._section_at_offset_matches(
+                document.source_buffer, block[0], block[4], old_title):
+            return
 
         new_title = title_entry.get_text().strip()
         new_label = label_entry.get_text().strip() if label_entry is not None else None
@@ -549,93 +561,102 @@ class StructureSection(object):
         if new_title != old_title:
             self._update_section_title(document, block, new_title)
 
-    def _update_section_title(self, document, block, new_title):
-        start_offset = block[0]
-        start_iter = document.source_buffer.get_iter_at_offset(start_offset)
-        brace_iter = start_iter.copy()
-        result = brace_iter.forward_search('{', Gtk.TextSearchFlags.VISIBLE_ONLY, None)
-        if result is not None:
-            open_brace = result[0]
-            close_brace = open_brace.copy()
-            depth = 1
+    @staticmethod
+    def _find_braced_argument(buffer, command_offset):
+        '''Return (open, after_close) iters for the first {...} after an offset.
+
+        The returned end includes the closing brace. Using it for replacement
+        avoids the old delete range that stopped *before* ``}`` and left a
+        stray closing brace in the document.
+        '''
+        start = buffer.get_iter_at_offset(max(0, command_offset))
+        result = start.forward_search(
+            '{', Gtk.TextSearchFlags.VISIBLE_ONLY, None)
+        if result is None:
+            return None
+        open_brace = result[0]
+        close_brace = open_brace.copy()
+        depth = 1
+        close_brace.forward_char()
+        while depth > 0 and not close_brace.is_end():
+            ch = close_brace.get_char()
+            if ch == '{':
+                depth += 1
+            elif ch == '}':
+                depth -= 1
             close_brace.forward_char()
-            while depth > 0 and not close_brace.is_end():
-                ch = close_brace.get_char()
-                if ch == '{':
-                    depth += 1
-                elif ch == '}':
-                    depth -= 1
-                close_brace.forward_char()
-            if depth == 0:
-                close_brace.backward_char()
-                with document.user_action_group():
-                    open_brace_offset = open_brace.get_offset()
-                    document.source_buffer.delete(open_brace, close_brace)
-                    open_brace = document.source_buffer.get_iter_at_offset(open_brace_offset)
-                    document.source_buffer.insert(open_brace, new_title)
+        if depth != 0:
+            return None
+        return open_brace, close_brace
+
+    def _update_section_title(self, document, block, new_title):
+        argument = self._find_braced_argument(
+            document.source_buffer, block[0])
+        if argument is None:
+            return
+        open_brace, after_close = argument
+        with document.user_action_group():
+            open_offset = open_brace.get_offset()
+            document.source_buffer.delete(open_brace, after_close)
+            insertion = document.source_buffer.get_iter_at_offset(open_offset)
+            document.source_buffer.insert(
+                insertion, '{' + new_title + '}')
 
     def _rename_label_in_document(self, document, old_label, new_label):
+        import re
         labels_with_offset = document.parser.symbols.get('labels_with_offset', [])
-        for label_name, label_offset in labels_with_offset:
-            if label_name == old_label:
-                label_start = document.source_buffer.get_iter_at_offset(label_offset)
-                open_brace = label_start.copy()
-                result = open_brace.forward_search('{', Gtk.TextSearchFlags.VISIBLE_ONLY, None)
-                if result is None:
-                    continue
-                open_brace = result[0]
-                close_brace = open_brace.copy()
-                depth = 1
-                close_brace.forward_char()
-                while depth > 0 and not close_brace.is_end():
-                    ch = close_brace.get_char()
-                    if ch == '{':
-                        depth += 1
-                    elif ch == '}':
-                        depth -= 1
-                    close_brace.forward_char()
-                if depth != 0:
-                    continue
-                close_brace.backward_char()
-                after_close = close_brace.copy()
-                after_close.forward_char()
-                with document.user_action_group():
-                    label_start_offset = label_start.get_offset()
-                    document.source_buffer.delete(label_start, after_close)
-                    label_start = document.source_buffer.get_iter_at_offset(label_start_offset)
-                    document.source_buffer.insert(label_start, '\\label{' + new_label + '}')
+        matches = [label_offset
+                   for label_name, label_offset in labels_with_offset
+                   if label_name == old_label]
+        # 同一文档可能有多个同名 label。从后往前改，前面的旧 offset 不受
+        # 后续文本长度变化影响；否则第一次改名后后续定位会漂移并吞掉正文。
+        for label_offset in sorted(matches, reverse=True):
+            buffer = document.source_buffer
+            argument = self._find_braced_argument(buffer, label_offset)
+            if argument is None:
+                continue
+            open_brace, after_close = argument
+            command_start = buffer.get_iter_at_offset(max(0, label_offset))
+            prefix = buffer.get_text(command_start, open_brace, True)
+            if re.fullmatch(r'\\label\s*', prefix) is None:
+                continue
+            title_start = open_brace.copy()
+            title_start.forward_char()
+            title_end = after_close.copy()
+            title_end.backward_char()
+            if buffer.get_text(title_start, title_end, True) != old_label:
+                continue
+            with document.user_action_group():
+                open_offset = open_brace.get_offset()
+                document.source_buffer.delete(open_brace, after_close)
+                insertion = document.source_buffer.get_iter_at_offset(open_offset)
+                document.source_buffer.insert(
+                    insertion, '{' + new_label + '}')
 
     def _update_label_references(self, old_label, new_label):
         import re
-        pattern = re.compile(r'(\\(?:ref|eqref|pageref|autoref)\{)' + re.escape(old_label) + r'(\})')
+        # 直接在全文上匹配完整命令。旧实现只向前回看 5 个字符，\eqref{ 有
+        # 7 个字符、\pageref{/\autoref{ 更长，因此这些引用永远不会被改名。
+        pattern = re.compile(
+            r'\\(?:ref|eqref|pageref|autoref)\{'
+            + re.escape(old_label) + r'\}')
         all_docs = self.data_provider.workspace.open_documents
         for doc in all_docs:
             buffer = doc.source_buffer
             text = doc.get_all_text()
-            if old_label not in text:
+            matches = list(pattern.finditer(text))
+            if not matches:
                 continue
             with doc.user_action_group():
-                search_iter = buffer.get_start_iter()
-                while True:
-                    result = search_iter.forward_search('{' + old_label + '}', Gtk.TextSearchFlags.VISIBLE_ONLY, None)
-                    if result is None:
-                        break
-                    match_start, match_end = result
-                    before_start = match_start.copy()
-                    before_start.backward_chars(5)
-                    before_text = buffer.get_text(before_start, match_start, False)
-                    if before_text.endswith('\\ref{') or before_text.endswith('\\eqref{') or before_text.endswith('\\pageref{') or before_text.endswith('\\autoref{'):
-                        full_start = before_start
-                        match_end_copy = match_end.copy()
-                        full_text = buffer.get_text(full_start, match_end_copy, False)
-                        new_full_text = pattern.sub(r'\1' + new_label + r'\2', full_text)
-                        full_start_offset = full_start.get_offset()
-                        buffer.delete(full_start, match_end_copy)
-                        full_start = buffer.get_iter_at_offset(full_start_offset)
-                        buffer.insert(full_start, new_full_text)
-                        search_iter = buffer.get_iter_at_offset(full_start_offset + len(new_full_text))
-                    else:
-                        search_iter = match_end
+                # 从后往前替换，前面的 match offset 保持有效。
+                for match in reversed(matches):
+                    command = match.group(0).split('{', 1)[0]
+                    new_text = command + '{' + new_label + '}'
+                    start = buffer.get_iter_at_offset(match.start())
+                    end = buffer.get_iter_at_offset(match.end())
+                    buffer.delete(start, end)
+                    buffer.insert(
+                        buffer.get_iter_at_offset(match.start()), new_text)
 
     def delete_section(self, node):
         block = node.get('block', None)
@@ -646,7 +667,8 @@ class StructureSection(object):
             return
 
         start_offset = block[0]
-        end_offset = block[1] if block[1] is not None else document.source_buffer.get_end_iter().get_offset()
+        section_type = block[4]
+        old_title = block[5] if len(block) > 5 else None
 
         dialog = Adw.AlertDialog(
             heading=_('Delete Section?'),
@@ -659,46 +681,116 @@ class StructureSection(object):
 
         dialog.choose(
             self.view.get_root(), None,
-            lambda d, result: self._on_delete_response(d, result, document, start_offset, end_offset))
+            lambda d, result: self._on_delete_response(
+                d, result, document, start_offset, section_type, old_title))
 
-    def _on_delete_response(self, dialog, result, document, start_offset, end_offset):
+    def _on_delete_response(self, dialog, result, document, start_offset,
+                            section_type, old_title):
         if dialog.choose_finish(result) != 'delete':
             return
-
+        # 确认框打开期间外部修改可能触发自动重载，旧 offset 已指向完全不同
+        # 的正文。先确认原位置仍是同一个章节命令与标题，否则放弃删除。
+        buffer = document.source_buffer
+        if not self._section_at_offset_matches(
+                buffer, start_offset, section_type, old_title):
+            return
+        start_iter = buffer.get_iter_at_offset(start_offset)
+        end_iter = self._find_section_delete_end(
+            document, start_offset, section_type)
+        if end_iter is None:
+            return
         with document.user_action_group():
-            start_iter = document.source_buffer.get_iter_at_offset(start_offset)
-            end_iter = document.source_buffer.get_iter_at_offset(end_offset + 1)
-            document.source_buffer.delete(start_iter, end_iter)
+            buffer.delete(start_iter, end_iter)
+
+    def _section_at_offset_matches(self, buffer, offset, section_type, old_title):
+        import re
+        if not isinstance(section_type, str):
+            return False
+        start = buffer.get_iter_at_offset(max(0, offset))
+        argument = self._find_braced_argument(buffer, offset)
+        if argument is None:
+            return False
+        open_brace, after_close = argument
+        prefix = buffer.get_text(start, open_brace, True)
+        if re.fullmatch(
+                r'\\' + re.escape(section_type) + r'\*?\s*', prefix) is None:
+            return False
+        if old_title is None:
+            return True
+        title_start = open_brace.copy()
+        title_start.forward_char()
+        title_end = after_close.copy()
+        title_end.backward_char()  # after_close 指向右花括号之后
+        return buffer.get_text(title_start, title_end, True) == old_title
+
+    def _find_section_delete_end(self, document, start_offset, section_type):
+        '''Find the next same-or-higher level heading after ``start_offset``.
+
+        Falls back to the end of the document environment. Recomputing this
+        from the current buffer after confirmation avoids applying a stale
+        parser block end to reloaded text.
+        '''
+        if section_type not in self.levels:
+            return None
+        level = self.levels[section_type]
+        text = document.get_all_text()
+        parser = document.parser
+        heading_regex = getattr(parser, '_section_command_regex', None)
+        if heading_regex is None:
+            return None
+        mask = getattr(parser, 'mask_comments_and_verbatim', None)
+        search_text = mask(text) if callable(mask) else text
+        argument = self._find_braced_argument(
+            document.source_buffer, start_offset)
+        search_start = argument[1].get_offset() if argument is not None else start_offset + 1
+        for match in heading_regex.finditer(search_text, search_start):
+            other_type = match.group(1)
+            if (other_type in self.levels
+                    and self.levels[other_type] <= level):
+                # 匹配串包含标题的开括号；返回值仍指向命令起点。
+                return document.source_buffer.get_iter_at_offset(match.start())
+        end_document = search_text.rfind('\\end{document}')
+        if end_document > start_offset:
+            return document.source_buffer.get_iter_at_offset(end_document)
+        return document.source_buffer.get_end_iter()
 
     def promote_section(self, node):
         block = node.get('block', None)
-        if block is None or block[4] == 'frame' or block[4] not in self.levels:
+        if (block is None
+                or block[4] not in self.latex_section_types):
             return
         document = self._get_document_for_node(node)
         if document is None:
             return
 
         current_level = self.levels[block[4]]
-        if current_level <= 0:
+        latex_levels = sorted(
+            self.levels[name] for name in self.latex_section_types)
+        if current_level <= latex_levels[0]:
             return
 
-        types_by_level = {v: k for k, v in self.levels.items()}
+        types_by_level = {self.levels[name]: name
+                           for name in self.latex_section_types}
         new_type = types_by_level[current_level - 1]
         self._change_section_command(document, block, new_type)
 
     def demote_section(self, node):
         block = node.get('block', None)
-        if block is None or block[4] == 'frame' or block[4] not in self.levels:
+        if (block is None
+                or block[4] not in self.latex_section_types):
             return
         document = self._get_document_for_node(node)
         if document is None:
             return
 
         current_level = self.levels[block[4]]
-        if current_level >= len(self.levels) - 1:
+        latex_levels = sorted(
+            self.levels[name] for name in self.latex_section_types)
+        if current_level >= latex_levels[-1]:
             return
 
-        types_by_level = {v: k for k, v in self.levels.items()}
+        types_by_level = {self.levels[name]: name
+                           for name in self.latex_section_types}
         new_type = types_by_level[current_level + 1]
         self._change_section_command(document, block, new_type)
 
