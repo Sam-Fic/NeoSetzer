@@ -1,4 +1,4 @@
-# generated on Thu Dec 17 09:41:23 AM UTC 2026
+# generated on Thu Dec 17 07:51:50 PM UTC 2026
 
 ./data/io.github.sam_fic.NeoSetzer.metainfo.xml.in
 ./data/io.github.sam_fic.NeoSetzer.desktop
@@ -230,6 +230,7 @@
 ./setzer/document/preview/magnifier_geometry.py
 ./setzer/document/preview/preview_annotations.py
 ./setzer/document/preview/preview_controller.py
+./setzer/document/preview/preview_diff_badges.py
 ./setzer/document/preview/preview_layouter.py
 ./setzer/document/preview/preview_limits.py
 ./setzer/document/preview/preview_links_parser.py
@@ -452,6 +453,8 @@
 ./setzer/workspace/sidebar/document_stats/document_stats_viewgtk.py
 ./setzer/workspace/sidebar/document_stats/__init__.py
 ./setzer/workspace/sidebar/document_stats/stats_text.py
+./setzer/workspace/sidebar/document_structure_page/bookmarks.py
+./setzer/workspace/sidebar/document_structure_page/bookmarks_viewgtk.py
 ./setzer/workspace/sidebar/document_structure_page/data_provider.py
 ./setzer/workspace/sidebar/document_structure_page/document_structure_page.py
 ./setzer/workspace/sidebar/document_structure_page/files.py
