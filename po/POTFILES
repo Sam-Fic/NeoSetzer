@@ -1,4 +1,4 @@
-# generated on Wed Dec 16 08:15:58 PM UTC 2026
+# generated on Thu Dec 17 09:41:23 AM UTC 2026
 
 ./data/io.github.sam_fic.NeoSetzer.metainfo.xml.in
 ./data/io.github.sam_fic.NeoSetzer.desktop
@@ -8,6 +8,7 @@
 ./setzer/ai_fix/agent_sessions.py
 ./setzer/ai_fix/agent_terminal_tabs.py
 ./setzer/ai_fix/agent_terminal_viewgtk.py
+./setzer/ai_fix/annotation_images.py
 ./setzer/ai_fix/annotation_prompt_builder.py
 ./setzer/ai_fix/annotation_sender.py
 ./setzer/ai_fix/availability.py
