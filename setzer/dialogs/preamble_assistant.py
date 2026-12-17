@@ -125,8 +125,11 @@ class PreambleAssistantDialog(DialogView):
         scale_clamp_on_map(clamp)
 
         scroll = Gtk.ScrolledWindow()
-        scroll.hscrollbar_policy = Gtk.PolicyType.NEVER
-        scroll.vscrollbar_policy = Gtk.PolicyType.AUTOMATIC
+        # 用 set_policy 真正写入 Gtk.ScrolledWindow 属性；直接给对象赋
+        # ``hscrollbar_policy`` / ``vscrollbar_policy`` 只会挂到 Python 对象上，
+        # GTK 属性仍为 AUTOMATIC。卡片行与 clamp 都会随宽度收缩换行，
+        # 不需要横向滚动。
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         # 卡片高度跟随内容、不撑满弹窗：propagate_natural_height 让卡片只有
         # 真实行高，短内容时下方留白是弹窗背景而非空壳卡片；超过
         # max_content_height 才内部滚动（search_history_popup 同款范式）。

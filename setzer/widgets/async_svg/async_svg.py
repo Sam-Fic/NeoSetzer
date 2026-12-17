@@ -24,12 +24,16 @@ from setzer.app.ui_zoom import UIZoomManager
 
 class AsyncSvg(Gtk.Picture):
 
-    def __init__(self, filename, width, height):
+    def __init__(self, filename, width, height, min_width=None):
         Gtk.Picture.__init__(self)
 
         self.filename = filename
-        self.set_size_request(UIZoomManager.scale_px(width),
-                              UIZoomManager.scale_px(height))
+        # min_width 缺省沿用 width：图像按 design 尺寸占位，布局稳定。
+        # 传 0 表示最小宽度跟随容器，画面按实际分配宽度缩放（不裁切，
+        # Gtk.Picture 默认 content-fit=CONTAIN）。
+        self.set_size_request(
+            UIZoomManager.scale_px(width if min_width is None else min_width),
+            UIZoomManager.scale_px(height))
 
         GLib.idle_add(self.load_image)
 

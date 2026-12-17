@@ -65,7 +65,8 @@ class PageView(Gtk.Box):
 
         self.headerbar_subtitle = ''
 
-    def wrap_content(self, content, maximum_size=600, tightening_threshold=400):
+    def wrap_content(self, content, maximum_size=600, tightening_threshold=400,
+                     minimum_size=None):
         '''Wrap a child widget in an Adw.Clamp inside a Gtk.ScrolledWindow.
 
         The clamp keeps rows at a comfortable form width instead of
@@ -74,6 +75,11 @@ class PageView(Gtk.Box):
         windows are not over-padded). The ScrolledWindow lets the page
         scroll vertically when its content (e.g. the long Packages list
         on the General settings page) is taller than the dialog.
+
+        ``minimum_size``（仅过渡期使用，见 docs/dev/gtk-pitfalls.md
+        「ScrolledWindow measure 缓存」）是本页横向重排断点：ScrolledWindow
+        会把子级的**最小宽度**放进自己的测量缓存，而子级在窄屏时分箱
+        （investigate-todo：窄屏重排落地后删除该参数）。
         '''
         # 给滚动内容加底部边距：防止列表滚到底时最后一行紧贴容器底边
         # 被裁切（即"没有合适的空白"）。这是 libadwaita PreferencesPage
@@ -88,14 +94,20 @@ class PageView(Gtk.Box):
         scale_clamp_on_map(clamp)
 
         scrolled = Gtk.ScrolledWindow()
-        # GTK4: scrollbar policies live on Gtk.PolicyType (the GTK3
-        # Gtk.ScrollbarPolicy enum was removed), and they are GObject
-        # properties, not setter methods.
-        scrolled.hscrollbar_policy = Gtk.PolicyType.NEVER
-        scrolled.vscrollbar_policy = Gtk.PolicyType.AUTOMATIC
+        # 横向滚动一律由 Gtk.ScrolledWindow.set_policy() 关闭。直接给对象赋
+        # ``hscrollbar_policy`` / ``vscrollbar_policy`` 只是挂了个同名 Python
+        # 属性，并不触发 Gtk.ScrolledWindow 同名属性的 setter；真实属性仍
+        # 保持默认 AUTOMATIC，窄内容会被横向滚动或裁切，而非交给重排处理。
+        # 若子级没有自己的自适应重排，横向策略设为 AUTOMATIC，宁可滚动
+        # 也不裁切右侧内容。
+        scrolled.set_policy(
+            Gtk.PolicyType.NEVER if minimum_size is not None else Gtk.PolicyType.AUTOMATIC,
+            Gtk.PolicyType.AUTOMATIC)
         scrolled.set_vexpand(True)
         scrolled.set_propagate_natural_height(False)
         scrolled.set_child(clamp)
+        if minimum_size is not None:
+            scrolled.set_size_request(minimum_size, -1)
         return scrolled
 
     def set_document_settings_page(self):
