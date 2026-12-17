@@ -90,6 +90,103 @@ class ChangesScanTest(unittest.TestCase):
         self.assertIn('zref-savepos', injected)
 
 
+class DiffLineMapAndSynctexTest(unittest.TestCase):
+
+    def test_changed_hunk_rows_map_individually(self):
+        diff_text = (
+            '\\begin{document}\n'
+            ' & \\DIFaddbegin \\DIFadd{new row one}\\DIFaddend \\\\\n'
+            ' & \\DIFaddbegin \\DIFadd{new row two}\\DIFaddend \\\\\n'
+            ' & \\DIFaddbegin \\DIFadd{new row three}\\DIFaddend \\\\\n'
+            '\\end{document}\n'
+        )
+        new_text = (
+            '\\begin{document}\n'
+            ' & new row one \\\\\n'
+            ' & new row two \\\\\n'
+            ' & new row three \\\\\n'
+            '\\end{document}\n'
+        )
+        mapping, _lines = lc.map_diff_lines_to_new(diff_text, new_text)
+        self.assertEqual(mapping[1], 1)
+        self.assertEqual(mapping[2], 2)
+        self.assertEqual(mapping[3], 3)
+
+    def test_continuation_lines_stay_with_their_source_line(self):
+        diff_text = (
+            '\\begin{document}\n'
+            'Text \\DIFaddbegin \\DIFadd{\\mbox{%DIFAUXCMD\n'
+            '\\cite{key} }\\hskip0pt%DIFAUXCMD\n'
+            '}\\DIFaddend rest of line.\n'
+            'Next line.\n'
+            '\\end{document}\n'
+        )
+        new_text = (
+            '\\begin{document}\n'
+            'Text \\cite{key} rest of line.\n'
+            'Next line.\n'
+            '\\end{document}\n'
+        )
+        mapping, _lines = lc.map_diff_lines_to_new(diff_text, new_text)
+        self.assertEqual(mapping[1], 1)
+        self.assertEqual(mapping[2], 1)
+        self.assertEqual(mapping[3], 1)
+        self.assertEqual(mapping[4], 2)
+
+    def test_synctex_forward_targets_and_backward_roundtrip(self):
+        with tempfile.TemporaryDirectory() as root:
+            project = os.path.join(root, 'project')
+            shadow = os.path.join(root, 'shadow')
+            os.makedirs(project)
+            os.makedirs(shadow)
+            original = os.path.join(project, 'main.tex')
+            shadow_main = os.path.join(shadow, 'main.tex')
+            for path in (original, shadow_main):
+                with open(path, 'w') as handle:
+                    handle.write('a\nb\nc\nd\n')
+            meta = {
+                'project_dir': project,
+                'shadow_root': shadow,
+                'files': {'main.tex': {
+                    'shadow': shadow_main,
+                    'line_map': [0, 1, 1, 2],
+                }},
+            }
+            targets = lc.synctex_forward_targets(meta, original, 2)
+            self.assertEqual(targets, [(shadow_main, 2), (shadow_main, 3)])
+            mapped = lc.synctex_backward_position(meta, {
+                'filename': os.path.join(shadow, '.', 'main.tex'),
+                'line': 3,
+                'column': 7,
+                'offset': 12,
+            })
+            self.assertEqual(mapped['filename'], original)
+            self.assertEqual(mapped['line'], 2)
+            self.assertIsNone(mapped['column'])
+            self.assertIsNone(mapped['offset'])
+
+    def test_synctex_unchanged_subfile_maps_identity(self):
+        with tempfile.TemporaryDirectory() as root:
+            project = os.path.join(root, 'project')
+            shadow = os.path.join(root, 'shadow')
+            os.makedirs(project)
+            os.makedirs(shadow)
+            original = os.path.join(project, 'part.tex')
+            shadow_part = os.path.join(shadow, 'part.tex')
+            for path in (original, shadow_part):
+                with open(path, 'w') as handle:
+                    handle.write('one\ntwo\n')
+            meta = {'project_dir': project, 'shadow_root': shadow,
+                    'files': {}}
+            self.assertEqual(
+                lc.synctex_forward_targets(meta, original, 2),
+                [(shadow_part, 2)])
+            mapped = lc.synctex_backward_position(meta, {
+                'filename': shadow_part, 'line': 2})
+            self.assertEqual(mapped['filename'], original)
+            self.assertEqual(mapped['line'], 2)
+
+
 class AuxBboxTest(unittest.TestCase):
 
     def _aux(self, extra=''):
@@ -412,6 +509,10 @@ class ComparatorPipelineTest(unittest.TestCase):
             self.assertTrue(os.path.isfile(payload['pdf']))
             self.assertEqual(payload.get('pages'), 1)
             self.assertEqual(payload.get('errors'), [])
+            synctex = payload.get('synctex') or {}
+            self.assertTrue(synctex.get('pdf'))
+            self.assertTrue(synctex.get('directory'))
+            self.assertIn('main.tex', synctex.get('files') or {})
             changes = payload.get('changes') or []
             self.assertEqual(len(changes), 1)
             change = changes[0]
@@ -426,6 +527,64 @@ class ComparatorPipelineTest(unittest.TestCase):
             self.assertLess(change['bbox'][1], change['bbox'][3])
         finally:
             os.environ['PATH'] = previous_path
+            shutil.rmtree(root, ignore_errors=True)
+
+    @unittest.skipUnless(lc.tool_available('pdflatex'),
+                         'pdflatex not available')
+    def test_latexdiff_stderr_warning_does_not_pollute_source(self):
+        '''latexdiff 往 stderr 写的 WARNING 不能被当成 diff 源写进 .tex。'''
+        root = tempfile.mkdtemp()
+        previous_path = os.environ.get('PATH', '')
+        try:
+            bindir = os.path.join(root, 'bin')
+            os.makedirs(bindir)
+            argv_log = os.path.join(root, 'argv.txt')
+            fake = os.path.join(bindir, 'latexdiff')
+            with open(fake, 'w') as handle:
+                handle.write(
+                    '#!/usr/bin/env python3\n'
+                    'import os, sys\n'
+                    'with open(os.environ["FAKE_ARGV_LOG"], "w") as log:\n'
+                    '    log.write("\\n".join(sys.argv))\n'
+                    'sys.stderr.write("WARNING: Inconsistency in length\\n"\n'
+                    '                 "Missing characters near word 56\\n")\n'
+                    'print(r\"\"\"\\documentclass{article}\n'
+                    '\\usepackage[normalem]{ulem}\n'
+                    '\\usepackage{color}\n'
+                    '\\newcommand{\\DIFadd}[1]{{\\color{blue}\\uwave{#1}}}\n'
+                    '\\providecommand{\\DIFaddbegin}{}'
+                    '\\providecommand{\\DIFaddend}{}\n'
+                    '\\begin{document}\n'
+                    'Hello \\DIFaddbegin \\DIFadd{new}\\DIFaddend{} world.\n'
+                    '\\end{document}\"\"\")\n')
+            os.chmod(fake, os.stat(fake).st_mode | stat.S_IEXEC)
+            project = os.path.join(root, 'proj')
+            os.makedirs(project)
+            main = os.path.join(project, 'main.tex')
+            with open(main, 'w') as handle:
+                handle.write('\\documentclass{article}\n'
+                             '\\begin{document}\n'
+                             'Hello new world.\n'
+                             '\\end{document}\n')
+            baseline = os.path.join(root, 'old.tex')
+            with open(baseline, 'w') as handle:
+                handle.write('\\documentclass{article}\n'
+                             '\\begin{document}\n'
+                             'Hello old world.\n'
+                             '\\end{document}\n')
+            os.environ['PATH'] = bindir + os.pathsep + previous_path
+            os.environ['FAKE_ARGV_LOG'] = argv_log
+            comparator = lc.LatexdiffComparator(main, engine='pdflatex')
+            self.addCleanup(comparator.cleanup)
+            payload = comparator.compare(baseline, timeout=120)
+            self.assertIsNotNone(payload.get('pdf'))
+            self.assertEqual(payload.get('errors'), [])
+            with open(argv_log) as handle:
+                argv = handle.read().splitlines()
+            self.assertIn('--graphics-markup=none', argv)
+        finally:
+            os.environ['PATH'] = previous_path
+            os.environ.pop('FAKE_ARGV_LOG', None)
             shutil.rmtree(root, ignore_errors=True)
 
 
