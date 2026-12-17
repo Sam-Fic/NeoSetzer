@@ -46,6 +46,10 @@ K_MAX = math.floor(math.log(2.5) / math.log(ZOOM_FACTOR))
 K_MIN = math.ceil(math.log(0.5) / math.log(ZOOM_FACTOR))
 # gtk-xft-dpi 未设置（-1 等）时的等效基准：96 dpi。
 DEFAULT_DPI = 96 * 1024
+# 系统分数缩放补偿倍率的合法范围（Windows 的 dpix/96 除以 GTK 整数
+# scale_factor 后理论落在 [1, 2)；上界放宽到 4 仅为防御损坏/异常 DPI 值。
+MIN_SYSTEM_SCALE = 1.0
+MAX_SYSTEM_SCALE = 4.0
 # 浮点容差（阶梯值间的间距远大于此）。
 _EPSILON = 1e-9
 
@@ -109,14 +113,36 @@ def can_zoom_out(level):
     return level_to_index(clamp_level(level)) > K_MIN
 
 
+def effective_level(level, system_scale=1.0):
+    '''用户倍率 × 系统分数缩放补偿 → 实际写入 dpi / 镜像样式表的总倍率。
+
+    与 clamp_level 的区别：system_scale 是连续实数（如 Windows 150% 的 1.5），
+    不能吸附到 1.1^k 阶梯，否则 150% 会被压成 146%，比例对不上。用户倍率仍
+    按 clamp_level 规范化；非法/越界的补偿倍率夹到 [1, 4] 或回落 1.0。
+    '''
+    try:
+        factor = float(system_scale)
+    except (TypeError, ValueError):
+        factor = 1.0
+    if not math.isfinite(factor) or factor <= 0:
+        factor = 1.0
+    factor = max(MIN_SYSTEM_SCALE, min(MAX_SYSTEM_SCALE, factor))
+    return clamp_level(level) * factor
+
+
+def effective_dpi(base_dpi, level, system_scale=1.0):
+    '''原始 gtk-xft-dpi × 有效总倍率，返回可写入属性的 int。'''
+    base = base_dpi if (base_dpi is not None and base_dpi > 0) else DEFAULT_DPI
+    return int(round(base * effective_level(level, system_scale)))
+
+
 def zoomed_dpi(base_dpi, level):
     '''原始 gtk-xft-dpi × 倍率，返回可写入属性的 int。
 
     base_dpi 为 None 或非正值（-1 等）时按 96 dpi 基准换算——GTK 对 -1 的
     语义即「默认值」，等效 96，故换算结果与系统默认视觉一致。
     '''
-    base = base_dpi if (base_dpi is not None and base_dpi > 0) else DEFAULT_DPI
-    return int(round(base * clamp_level(level)))
+    return effective_dpi(base_dpi, level, 1.0)
 
 
 def format_percent(level):

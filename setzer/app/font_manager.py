@@ -90,13 +90,12 @@ class FontManager():
         # 的字符串，JSON 字符串转义是 CSS 字符串转义的子集，安全且无副作用。
         # 例：json.dumps('Monospace') -> '"Monospace"'，直接拼进 font-family: ...。
         quoted_family = json.dumps(font_family)
-        # 应用缩放（UIZoomManager）乘进 CSS：CSS 里的 pt/px 是设备无关量，**不随
-        # gtk-xft-dpi 变化**（实测：dpi ×1.5 后 font-size: 11pt 的标签尺寸不变），
-        # 所以编辑器要跟随应用缩放必须在字号上乘倍率。font_string / zoom_level 本身
-        # 不含该因子（它们是「编辑器 Ctrl+滚轮」那条独立轴），仅在写 CSS 时叠加，
-        # 因此两轴正交可叠加且都不会污染对方的百分比读数。
-        effective_size = font_size * UIZoomManager.get_zoom_level()
-        size_text = '{:.4g}pt'.format(effective_size)
+        # 不要再乘 UIZoomManager 倍率：CSS font-size 的 pt 已经跟随
+        # gtk-xft-dpi 缩放（Windows 分数缩放与 Ctrl+加/减都通过该属性驱动），
+        # 这里再乘一次会让编辑器字号双重放大（150% 下 12pt 被渲染成 36px
+        # 而不是 24px，和按钮/标签明显不成比例）。font_string 与 zoom_level
+        # 只表达编辑器自身的 Ctrl+滚轮缩放轴。
+        size_text = '{:.4g}pt'.format(font_size)
         data = ('textview.monospace { font-size: ' + size_text + '; font-family: ' + quoted_family + '; }\n'
                 'listbox.monospace row, listbox.monospace row label { font-size: ' + size_text + '; font-family: ' + quoted_family + '; }')
         FontManager.main_window.css_provider_font_size.load_from_string(data)

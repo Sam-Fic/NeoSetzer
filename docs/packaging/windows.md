@@ -76,4 +76,6 @@ meson compile -C builddir
 | 工具栏 / 菜单图标缺失 | 确认包内存在 `ucrt64/share/icons/Adwaita/index.theme`；该检查已在 CI 中强制执行。 |
 | 窗口 / 任务栏显示的是 Python 图标 | 确认包内存在 `ucrt64/share/icons/hicolor/32x32/apps/io.github.sam_fic.NeoSetzer.png`；该检查已在 CI 中强制执行。 |
 | `pacman` 报 `target not found: mingw-w64-x86_64-gtk4` | 环境仍是 MINGW64。gtk4 等包已无 mingw64 构建，请改用 UCRT64 环境并按上文重装。 |
+| 125% / 150% / 175% 分数缩放下界面偏小或比例与系统不一致 | GTK4 Win32 后端只按整数 `floor(dpi / 96)` 取缩放因子，小数部分由应用的 `UIZoomManager.system_scale` 补到字体、图标及组件几何量（按钮高度/内边距/圆角/标题栏等，整表缩放 libadwaita 主题与自研样式表的 `px`，见 `setzer/helpers/zoom_css.py`、`setzer/helpers/win_dpi.py`；`pt`/`em` 字号随 `gtk-xft-dpi` 自动缩放，不可再乘）。异常时先确认没有手工改过 `gtk-xft-dpi` 或设置 `GDK_WIN32_*` 环境变量；200%/250% 等由 GTK 的整数缩放原生处理（250% 只补 1.25× 的小数部分）。修改系统缩放比例后需重启应用。 |
+| 窗口没有系统阴影、Windows 11 圆角，最大化/全屏后边缘异常 | GTK4 的自定义顶栏（`Adw.HeaderBar`）让窗口走 CSD，GTK 会剥掉 `WS_CAPTION` / `WS_THICKFRAME` 等装饰位，DWM 因此不画投影和圆角。`setzer/helpers/win_frame.py` 在窗口 realize/map 与最大化/全屏/主题变化时调用 `DwmExtendFrameIntoClientArea(1,1,1,1)`、`DWMWA_WINDOW_CORNER_PREFERENCE` 与 `DWMWA_USE_IMMERSIVE_DARK_MODE`（全屏时取消外扩与圆角）；不改窗口样式位、不子类化 WndProc。排查时先确认其它原生应用（记事本/资源管理器）有阴影以排除系统级「性能选项 → 在窗口下显示阴影」/远程会话/DWM 问题；需要对照原始 GTK 外观时设 `NEOSETZER_NO_NATIVE_FRAME=1` 启动。若日志出现 `[win_frame]` 开头的警告，按 [gtk-pitfalls 第 10 节](../dev/gtk-pitfalls.md#10-windows-窗口外观dwm-投影圆角)核对。 |
 | 资产未进入 Release | 检查标签与项目版本是否一致，并查看 Windows 打包工作流日志。 |

@@ -125,6 +125,15 @@ window {
     margin-right: var(--setzer-spacing-sm);
 }
 
+/* 固定尺寸的装饰/说明图标：走 -gtk-icon-size 而非 Python set_pixel_size，
+   才能被 zoom_css 的图标镜像按 UI 倍率同步放大（64px → 96px）。 */
+.welcome-empty-icon {
+    -gtk-icon-size: 64px;
+}
+.tutorial-row-icon {
+    -gtk-icon-size: 32px;
+}
+
 /*
  * Welcome screen 主内容列的页面级外边距。
  * 原在 Python 中 4 次 set_margin_*(24)，迁移到单一 CSS class。
@@ -345,7 +354,10 @@ textview gutter {
     -gtk-icon-size: 16px;
 }
 .sidebar-tree .structure-expander {
-    /* 1px：三角指示符与行标题之间的发丝间隙，§2.2 光学例外。 */
+    /* 点击命中区 22×22（原 Python set_size_request，移入 CSS 才能随缩放镜像放大）。
+       1px：三角指示符与行标题之间的发丝间隙，§2.2 光学例外。 */
+    min-width: 22px;
+    min-height: 22px;
     margin: 0 1px;
 }
 .sidebar-tree {
@@ -858,6 +870,19 @@ toolbarview > * > * > * {
     box-shadow: 0 0 0 1px @setzer_shadow_soft,
                 0 1px 3px 1px @setzer_shadow_medium,
                 0 2px 6px 2px @setzer_shadow_soft;
+}
+/* GtkSourceStyleSchemePreview 在 C 侧给内部 GtkSourceView 装了私有 CSS：
+ * font-size:4px / line-height:8px / gutter padding-left:2px。它们不参与
+ * 主题 CSS 的 px 缩放；在 Windows 分数缩放（surface scale 1 + 应用级倍率）
+ * 下会停在 1×，预览缩略图因此只有左侧一小块内容。这里以同名声明写入自研
+ * 样式表，zoom_css 的整表几何镜像会按倍率缩放 px；100% 时数值与库内一致。 */
+.preferences .scheme-flowbox GtkSourceStyleSchemePreview textview,
+.preferences .scheme-flowbox GtkSourceStyleSchemePreview textview text {
+    font-size: 4px;
+    line-height: 8px;
+}
+.preferences .scheme-flowbox GtkSourceStyleSchemePreview textview border.left gutter {
+    padding-left: 2px;
 }
 /* 选中态：直接对齐 gtksourceview 库自带 CSS（从 libgtksourceview-5 gresource
  * 提取的真实原文），1:1 复刻参考项目外观：

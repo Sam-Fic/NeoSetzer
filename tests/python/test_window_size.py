@@ -58,6 +58,26 @@ class TestFirstRunWindowSize(unittest.TestCase):
             self.assertEqual(first_run_window_size(*args),
                              (NOMINAL_WIDTH, NOMINAL_HEIGHT))
 
+    def test_fractional_ui_scale_enlarges_first_run_window(self):
+        '''Windows 150% 分数缩放：GTK 逻辑像素 = 物理像素，窗口同步放大 1.5×。'''
+        # 2520×1680 物理屏 @150%：视觉逻辑 1680×1120 → 标称 1280×800 → ×1.5
+        self.assertEqual(first_run_window_size(2520, 1680, ui_scale=1.5),
+                         (1920, 1200))
+
+    def test_fractional_ui_scale_still_fits_small_screen(self):
+        '''小屏 + 分数缩放：放大后仍不得超出屏幕。'''
+        width, height = first_run_window_size(1366, 768, ui_scale=1.5)
+        self.assertLessEqual(width, 1366)
+        self.assertLessEqual(height, 768)
+        self.assertGreaterEqual(width, MIN_WIDTH)
+
+    def test_bad_ui_scale_is_ignored(self):
+        '''非法补偿倍率按 1.0 处理，结果与不传时一致。'''
+        baseline = first_run_window_size(1920, 1080)
+        for bad in (None, '1.5', True, 0, -1.5, 0.5, float('nan'), float('inf')):
+            self.assertEqual(first_run_window_size(1920, 1080, ui_scale=bad),
+                             baseline, bad)
+
 
 class TestIsSavedWindowSize(unittest.TestCase):
     '''is_saved_window_size 决定「按保存值还是按显示器推导」。'''

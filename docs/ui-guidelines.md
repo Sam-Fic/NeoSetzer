@@ -593,7 +593,10 @@ Diff 面板（PDF 矩形高亮与文本详情共用一套管线）按「审阅�
 
 应用支持整体 UI 缩放（Ctrl+加减/0），机制见 [ui_zoom.py](../setzer/app/ui_zoom.py)，新增界面时遵守：
 
-- 标准控件文字由 GTK DPI 设置（`gtk-xft-dpi`）驱动，不写死字号即自动跟随。
-- 自定义 `-gtk-icon-size` 与 `em` 字号**不随 DPI 变化**，由 [zoom_css.py](../setzer/helpers/zoom_css.py) 按倍率生成镜像样式表跟随缩放；新增这类声明必须能被其解析，改动后跑 [test_zoom_css.py](../tests/python/test_zoom_css.py)。
-- 编辑器字号是独立的 FontManager 链路（用户配置 pt × 编辑器缩放），不要再乘 UI 倍率。
+- 标准控件文字与 `pt` / `em` / `%` 字号由 GTK DPI 设置（`gtk-xft-dpi`）驱动，自动跟随缩放；**不要**再给 `pt` / `em` / `%` 乘 UI 倍率，否则会双重放大（实测 11pt 在 96→144 dpi 下宽 90→130px，0.9em 随默认字体 ×1.5）。
+- CSS 的 `px` 不随 DPI 变化：自定义 `-gtk-icon-size` 的 px 由 [zoom_css.py](../setzer/helpers/zoom_css.py) 按倍率生成镜像样式表跟随缩放，其余 `px` 几何量由 `scale_css_lengths` 整表缩放；新增图标声明必须能被其解析，改动后跑 [test_zoom_css.py](../tests/python/test_zoom_css.py)。
+- 编辑器字号是独立的 FontManager 链路（用户配置 pt × 编辑器 Ctrl+滚轮缩放），随 `gtk-xft-dpi` 自动放大，不要再乘 UI 倍率（`font_manager.propagate_font_setting` 只写基准字号）。`line_spacing` 偏好与编辑器左右内边距是像素增量，按 `UIZoomManager.scale_px` 换算。
 - `set_pixel_size()` 是固定像素，不随 UI 缩放（镜像样式表只重写 CSS 声明）：需要跟随缩放的 UI 图标用 CSS `-gtk-icon-size` 档位；内容渲染或有意固定的尺寸（先例：符号面板字形预览、数学预览）才用 `set_pixel_size()` 并注明理由。
+- Windows 分数缩放（125% / 150% / 175%）由 `UIZoomManager.system_scale` 补偿 GTK4 Win32 后端 floor 掉的小数部分，见 [win_dpi.py](../setzer/helpers/win_dpi.py)：实际生效的总倍率是 **用户 zoom_level × system_scale**（`get_zoom_level()` / `get_effective_level()`）。渲染方读取倍率应走 `get_zoom_level()`，不要直接用 `zoom_level`；界面百分比、reset 判定与快捷键仍相对系统默认（100% = 系统缩放），不要读 `system_scale` 参与显示。
+- 分数缩放下不仅文字/图标要放大，按钮高度、内边距、圆角、标题栏、列表行等**几何量**也要同比：`zoom_css.scale_css_lengths()` 把 libadwaita 主题（`/org/gnome/Adwaita/styles/gtk.css`）与自研 `style_gtk.css` 的 **`px`** 字面值整表乘有效倍率（`pt` 已随 dpi，不动），由 `UIZoomManager` 以更高优先级 provider 装载（主题 750、自研 801、图标 900；有效倍率 1 时全部卸载）。自研镜像必须比原表（USER=800）高 1：原表在 `WorkspaceView` 创建时才装载，晚于 `UIZoomManager.init`，同优先级会被原表反向覆盖回 1×。缩放副本剔除 `@define-color`（颜色仍由原主题/动态强调色决定），主题相对 `url("assets/...")` 改写成 gresource 绝对 URI。模板 CSS 管不到的 Python 几何量（`Gtk.Box(spacing=…)`、`set_margin_*`、measurement 预算、固定行高/缩进、编辑器行距/内边距等）用 `UIZoomManager.scale_px(value)` 换算；图标尺寸优先用 CSS `-gtk-icon-size`（会被图标镜像自动放大），不要 `set_pixel_size` 写死（会绕过缩放）。新增样式若依赖 `em`/`rem`/`%` 作几何量，它们只随字号而非几何倍率放大，需按视觉核对；新增纯几何尺寸用 `px`。
+- 弹窗、浮层与独立辅助窗口的固定尺寸（`set_content_width/height`、`set_default_size`、`set_size_request`、`set_min/max_content_*`）同样以 100% 设计稿基准值传给 `UIZoomManager.scale_px()`，保证 150% 等分数缩放下字体与窗口比例一致、100% 下与 Linux 基准完全相同；由字体/内容/字体测量推导出的动态尺寸不要再乘，避免重复缩放。libadwaita 内建的 `Adw.Clamp` 限宽（`Adw.PreferencesDialog` 默认 640 宽、`PreferencesPage`/`StatusPage` 的 600/400 及标题栏搜索框 400/300）来自 C 默认值，不走 CSS 镜像，必须用 `helpers.clamp` 的 `scale_adw_clamps()` / `scale_preferences_dialog_on_map()` 等比换算：否则弹窗本身随缩放放大后，内容列仍被 100% 的 Clamp 卡住，Windows 上会明显比 Linux 窄。

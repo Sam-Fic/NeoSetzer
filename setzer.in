@@ -81,9 +81,14 @@ from gi.repository import Adw, GLib
 
 import gettext, argparse, locale
 
-# Windows：把文字 DPI 强制设为 96（gtk-xft-dpi 的单位是 1/1024，故 96*1024），
-# 让文字回到 1×，与组件布局的 1× 对齐，消除「组件小、文字大」的错位。进程保持
-# GTK 默认 per-monitor 感知，无 DWM 拉伸、清晰；代价是 150% 屏上整体偏小。
+# Windows：把文字 DPI 基线强制设为 96（gtk-xft-dpi 的单位是 1/1024，故 96*1024）。
+# GTK4 Win32 后端只按 integer floor(dpi/96) 取 surface scale_factor，且其
+# gtk-xft-dpi 默认会返回系统 DPI（150% 屏 = 144×1024），若不压回 96 就会变成
+# 「组件 1×、文字 1.5×」。压回 96 后文字与 GTK 的整数布局对齐，整数倍缩放
+# （200%+）由 GTK surface scale 直接放大；分数缩放的剩余小数部分（150% 的
+# 1.5×、125% 的 1.25×）由 UIZoomManager 的 system_scale 乘回文字与图标
+# （见 setzer/app/ui_zoom.py、setzer/helpers/win_dpi.py）。进程保持 GTK 默认
+# 的 DPI 感知，无 DWM 位图拉伸，保持清晰。
 if sys.platform == 'win32':
     try:
         Gtk.Settings.get_default().set_property('gtk-xft-dpi', 96 * 1024)
@@ -384,9 +389,10 @@ class MainApplicationController(Adw.Application):
         ServiceLocator.set_main_window(self.main_window)
         ColorManager.init(self.main_window)
         FontManager.init(self.main_window)
-        # 应用级 UI 缩放（Ctrl+加/减/0）：恢复持久化倍率。须在主窗口创建后
-        # 调用（依赖 Gtk.Settings）；且在 Windows 上需晚于本文件开头强制写
-        # 入的 96×1024 基准（见文件头注释），否则基准会被读成别的值。
+        # 应用级 UI 缩放（Ctrl+加/减/0）：恢复持久化倍率，并在 Windows 分数
+        # 缩放下探测系统 DPI 的小数补偿（见 ui_zoom.system_scale）。须在主窗口
+        # 创建后调用（依赖 Gtk.Settings 与 Gdk display）；且需晚于本文件开头
+        # 强制写入的 96×1024 基准（见文件头注释），否则基准会被读成别的值。
         UIZoomManager.init(self.settings)
         # 「减弱动画」偏好：接入 Settings 并把当前状态落到已登记的过渡控件上。
         # 必须早于 Workspace / create_widgets —— 之后创建的控件在
@@ -452,7 +458,10 @@ class MainApplicationController(Adw.Application):
         width = self.settings.get_value('window_state', 'width')
         height = self.settings.get_value('window_state', 'height')
         if not is_saved_window_size(width, height):
-            width, height = first_run_window_size(*self.get_screen_size())
+            # Windows 分数缩放下 GDK 逻辑像素被 floor 成整数（150% → 1×），
+            # 首次启动窗口按系统补偿倍率同步放大，避免整个窗口小一圈。
+            width, height = first_run_window_size(
+                *self.get_screen_size(), ui_scale=UIZoomManager.get_system_scale())
         self.main_window.set_default_size(int(width), int(height))
 
     def get_screen_size(self):
