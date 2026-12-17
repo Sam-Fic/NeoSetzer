@@ -67,7 +67,8 @@ def normalize_line_ending(value, fallback='\n'):
 def count_line_endings(data):
     '''数出三类终止符各有多少：``crlf`` / 裸 ``cr`` / 裸 ``lf``。
 
-    ``data`` 可以是 bytes 或 str（读盘的原始字节与缓冲区文本两种来源）。
+    ``data`` 可以是 bytes 或 str，但 bytes 只适用于 ASCII 兼容编码；
+    UTF-16/32 必须先解码再传 str，否则多字节编码中的 0D/0A 会被拆散误计。
     CRLF 成对计数，剩下的 \\r 与 \\n 才是各自单独的终止符。
     '''
     if isinstance(data, bytes):

@@ -178,6 +178,10 @@ def _build_document(filename):
     doc = Document.__new__(Document)
     doc.source_buffer = GtkSource.Buffer()
     doc._loading_from_disk = False
+    doc._is_shutdown = False
+    doc._undo_group_depth = 0
+    doc._undo_timeout_id = None
+    doc._in_undo = False
     doc.filename = filename
     doc.line_ending = '\n'
     doc.parser = None
@@ -252,6 +256,17 @@ class DecodeLoadAndSaveTests(unittest.TestCase):
 
         self.assertFalse(doc.has_unconfirmed_decode_errors())
         self.assertTrue(doc.save_to_disk(show_toast=False))
+
+    def test_utf16_crlf_file_keeps_crlf_line_ending(self):
+        path = self._write(
+            'utf16.tex', 'line1\r\nline2\r\n'.encode('utf-16'))
+        doc = _build_document(path)
+
+        doc._load_file_content()
+
+        self.assertEqual(doc.line_ending, '\r\n')
+        self.assertEqual(doc._line_ending_counts.crlf, 2)
+        self.assertFalse(doc._line_ending_counts.is_mixed)
 
 
 if __name__ == '__main__':

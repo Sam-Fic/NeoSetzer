@@ -54,7 +54,7 @@ import setzer.document.autocomplete.autocomplete as autocomplete
 import setzer.document.snippet_expansion_controller as snippet_expansion_controller
 import setzer.document.snippet_session as snippet_session
 from setzer.snippets.placeholders import (
-    parse_snippet_body, parse_template_body, substitute_selected_text)
+    parse_snippet_body_with_selected_text, parse_template_body)
 import setzer.document.begin_end_highlight.begin_end_highlight as begin_end_highlight
 import setzer.document.spellchecking.spellchecking as spellchecking
 import setzer.document.build_diagnostics.build_diagnostics as build_diagnostics
@@ -737,15 +737,16 @@ class Document(Observable):
         return True
 
     @staticmethod
-    def _detect_line_ending(raw_bytes):
+    def _detect_line_ending(data):
         '''检测文件的换行符格式：终止符里出现最多的那种，平票 LF > CRLF > CR。
 
         按计数判定，不按"见过一次 \\r\\n 就算 CRLF 文件"：后者会让 2002 行 LF
         混 1 行 CRLF 的文件在保存时被整体改写成 CRLF——git 管理的工程里就是
-        整篇 diff 加 blame 漂移。空文件与无终止符返回 LF。
+        整篇 diff 加 blame 漂移。空文件与无终止符返回 LF。调用方应传入文本
+        （解码后）而非原始字节，否则 UTF-16 等多字节编码会被误判。
         '''
         from setzer.helpers.line_ending import dominant_line_ending
-        return dominant_line_ending(raw_bytes)
+        return dominant_line_ending(data)
 
     @staticmethod
     def _strip_bom_bytes(raw_bytes):
@@ -834,12 +835,9 @@ class Document(Observable):
                         scrolled_window.get_vadjustment().get_value()
                 except Exception:
                     pass
-        # 先用二进制读原始字节，检测换行符格式
+        # 先以二进制读取原始字节，按检测到的编码解码后再统计换行符
         with open(self.filename, 'rb') as f:
             raw_bytes = f.read()
-        from setzer.helpers.line_ending import count_line_endings
-        self._line_ending_counts = count_line_endings(raw_bytes)
-        self.line_ending = self._detect_line_ending(raw_bytes)
 
         # 先去掉 BOM（如果存在），再用正确的编码解码
         raw_bytes_no_bom = self._strip_bom_bytes(raw_bytes)
@@ -865,6 +863,12 @@ class Document(Observable):
                 self._has_decode_errors = True
                 text = raw_bytes_no_bom.decode(
                     self.file_encoding, errors='replace')
+
+        # 换行符必须在解码后的文本上统计：UTF-16 等宽编码的 CR/LF 是多字节
+        # 序列，直接数原始字节会把 \r\n 拆成孤立的 CR 与 LF，平票后误判为 LF。
+        from setzer.helpers.line_ending import count_line_endings
+        self._line_ending_counts = count_line_endings(text)
+        self.line_ending = self._detect_line_ending(text)
 
         # 预置行号宽度：在 set_text 之前用文件真实行数把 gutter 宽度算好，
         # 避免大文档加载后行数从 0 跳到几千时行号区域“突然变宽”的跳变。
@@ -1191,7 +1195,14 @@ class Document(Observable):
         # 安全失败，保留缓冲区内容与磁盘上的外部版本。
         # getattr 兼容 AST 抽取测试里的最小 Fake（那里没有磁盘基线）。
         check_disk_change = getattr(self, 'has_external_disk_change', None)
-        if (target_filename is None and not allow_overwrite_external
+        # 「另存为」选择当前文件时 target_filename 非空，但写入的仍是这份
+        # 文档的磁盘身份，必须和普通保存一样接受外部修改检查；只有真正换到
+        # 另一个路径才不适用当前文档的签名基线。
+        overwrites_current_file = (
+            target_filename is None
+            or (self.filename is not None
+                and filename == os.path.realpath(self.filename)))
+        if (overwrites_current_file and not allow_overwrite_external
                 and callable(check_disk_change)
                 and check_disk_change()):
             if show_toast:
@@ -1705,17 +1716,45 @@ class Document(Observable):
     def insert_snippet_text(self, text, start_offset=None):
         '''Insert a snippet body as one undo action, replacing from start_offset.
 
-        ``$SELECTED_TEXT`` is replaced with the current selection before
-        parsing. With no selection the token collapses to nothing, so a snippet
-        written for wrapping never writes the token itself into the document.
+        ``$SELECTED_TEXT`` is replaced with the current selection as raw text:
+        the selection bypasses placeholder parsing and formatting, so its own
+        ``$1`` / ``•`` / tabs / line breaks reach the buffer verbatim. With no
+        selection the token collapses to nothing, so a snippet written for
+        wrapping never writes the token itself into the document.
         '''
         bounds = self.source_buffer.get_selection_bounds()
         selected_text = ''
         if len(bounds) > 1:
             selected_text = self.source_buffer.get_text(
                 bounds[0], bounds[1], False)
-        text = substitute_selected_text(text, selected_text)
-        self._insert_parsed_body(text, parse_snippet_body, start_offset)
+        prepare_source = self._make_snippet_source_transformer(start_offset)
+        self._insert_parsed_body(
+            text,
+            lambda body: parse_snippet_body_with_selected_text(
+                body, selected_text, prepare_source),
+            start_offset)
+
+    def _make_snippet_source_transformer(self, start_offset):
+        '''Return a hook formatting only the snippet's own text segments.
+
+        The insertion point is resolved the same way ``_insert_parsed_body``
+        resolves it, so indentation aligns to the line the snippet lands on.
+        '''
+
+        def prepare(source):
+            source = self.replace_tabs_with_spaces_if_set(source)
+            bounds = self.source_buffer.get_selection_bounds()
+            if len(bounds) > 1:
+                offset = bounds[0].get_offset()
+            elif start_offset is not None:
+                offset = start_offset
+            else:
+                offset = self.source_buffer.get_iter_at_mark(
+                    self.source_buffer.get_insert()).get_offset()
+            return self.indent_text_with_whitespace_at_iter(
+                source, self.source_buffer.get_iter_at_offset(offset))
+
+        return prepare
 
     def insert_template_text(self, text, start_offset=None, activate_session=True):
         '''Insert a built-in template: ``•`` is a tabstop, ``$`` stays text.
@@ -1731,8 +1770,11 @@ class Document(Observable):
         it; the session then waits for the first Tab instead of jumping to the
         first tabstop (``\\begin{`` autoclose types the name before that).
         '''
-        self._insert_parsed_body(text, parse_template_body, start_offset,
-                                 activate_session)
+        prepare_source = self._make_snippet_source_transformer(start_offset)
+        self._insert_parsed_body(
+            text,
+            lambda body: parse_template_body(body, prepare_source),
+            start_offset, activate_session)
 
     def _insert_parsed_body(self, text, parse_body, start_offset=None,
                             activate_session=True):
@@ -1742,9 +1784,12 @@ class Document(Observable):
         there is one, so a selection that was made backwards (cursor on the
         anchor side) is still replaced whole; ``start_offset`` is the fallback
         for trigger expansion, where only the typed word has to go.
+
+        Tab-to-space conversion and indentation are done by the parser's
+        ``transform_source`` hook, not here: they must apply to the snippet's
+        own text only, never to a ``$SELECTED_TEXT`` selection.
         '''
         self.finish_snippet_session()
-        text = self.replace_tabs_with_spaces_if_set(text)
         insert_iter = self.source_buffer.get_iter_at_mark(self.source_buffer.get_insert())
         bounds = self.source_buffer.get_selection_bounds()
         if len(bounds) > 1:
@@ -1758,12 +1803,9 @@ class Document(Observable):
             replace_to = None
 
         if replace_from is None:
-            start_iter = insert_iter.copy()
             insert_start = insert_iter.get_offset()
         else:
-            start_iter = self.source_buffer.get_iter_at_offset(replace_from)
             insert_start = replace_from
-        text = self.indent_text_with_whitespace_at_iter(text, start_iter)
         parsed = parse_body(text)
 
         # 正文自己做过缩进对齐；DocumentView 的 \begin 自动缩进会对插入块内

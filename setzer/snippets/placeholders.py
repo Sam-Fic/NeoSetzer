@@ -19,8 +19,8 @@
 
 from dataclasses import dataclass
 
-#: 片段正文里的「当前选区」占位符。它在解析之前被替换成真实文本：替换成
-#: 内容而不是语法，`$` 相关的歧义（公式 / tabstop）都不受影响。
+#: 片段正文里的「当前选区」占位符。选区文本在解析时按原文插入、不扫描语法：
+#: 选区里的 `$1` / `${1:…}` / `•` / `\$` 不会被当成片段语法。
 SELECTED_TEXT_TOKEN = '$SELECTED_TEXT'
 
 
@@ -43,6 +43,75 @@ class ParsedSnippet:
 class _Placeholder:
     number: int | None
     default: str | None = None
+
+
+class _MaskedBody:
+    '''A scan view of a source string where raw ranges read as inert text.
+
+    The selection is real document text: it must not act as snippet syntax
+    (``$1``, ``${...}``, ``•``, ``\\``) nor break a surrounding ``${...}``
+    brace count. Each raw range is masked with a run of a sentinel character
+    that is not a syntax character and does not occur in the source, so the
+    scanner walks straight over it; the rendered text restores the original
+    characters afterwards. Masking does not change any offset, so placeholder
+    ranges map back without adjustment.
+    '''
+
+    _SENTINELS = ('\x00', '\x01', '\x02', '\x1c', '\x1d', '\x1e', '\x1f')
+
+    def __init__(self, text, raw_ranges):
+        self.text = text
+        self.raw_ranges = tuple(raw_ranges)
+        self.sentinel = None
+        if self.raw_ranges:
+            for candidate in self._SENTINELS:
+                if candidate not in text:
+                    self.sentinel = candidate
+                    break
+            if self.sentinel is None:
+                # Every control character is in the text; fall back to a
+                # private-use character (still not snippet syntax).
+                candidate = '\ue000'
+                while candidate in text:
+                    candidate = chr(ord(candidate) + 1)
+                self.sentinel = candidate
+        chars = list(text)
+        if self.sentinel is not None:
+            for start, end in self.raw_ranges:
+                for index in range(start, end):
+                    chars[index] = self.sentinel
+        self.masked = ''.join(chars)
+
+    def __len__(self):
+        return len(self.masked)
+
+    def __getitem__(self, key):
+        return self.masked[key]
+
+    def restore(self, piece):
+        '''Put the original selection characters back into a masked piece.
+
+        A piece sliced out of this view keeps the same offsets as the source,
+        so raw ranges are restored positionally. A default copied out of
+        ``${...}`` is a fresh string with no positional link; its mask runs
+        are restored by matching the exact sentinel run.
+        '''
+        if self.sentinel is None or not piece:
+            return piece
+        if self.sentinel not in piece:
+            return piece
+        if len(piece) == len(self.masked):
+            out = list(piece)
+            for start, end in self.raw_ranges:
+                for offset in range(start, end):
+                    out[offset] = self.text[offset]
+            return ''.join(out)
+        out = piece
+        for start, end in self.raw_ranges:
+            segment = self.text[start:end]
+            if segment:
+                out = out.replace(self.sentinel * (end - start), segment)
+        return out
 
 
 def _read_braced(body: str, start: int) -> tuple[str, int] | None:
@@ -189,7 +258,7 @@ def parse_snippet_body(body: str) -> ParsedSnippet:
     return _parse(body, parse_dollars=True)
 
 
-def parse_template_body(text: str) -> ParsedSnippet:
+def parse_template_body(text: str, transform_source=None) -> ParsedSnippet:
     r'''Parse a built-in insert template where only ``•`` is a placeholder.
 
     Built-in insert actions (Insert menu, shortcuts, symbol panel, table and
@@ -204,25 +273,53 @@ def parse_template_body(text: str) -> ParsedSnippet:
     is also what lets the editor stop guessing: nothing can ``forward_search``
     for a placeholder any more, so tabstop navigation is driven purely by the
     session's marks.
+
+    ``transform_source`` lets the caller format the template text (tab-to-space
+    conversion, indentation) before it is scanned.
     '''
+    if transform_source is not None:
+        text = transform_source(text)
     return _parse(text, parse_dollars=False)
 
 
-def substitute_selected_text(body: str, selected_text: str) -> str:
-    '''Replace ``$SELECTED_TEXT`` in a snippet body with the current selection.
+def parse_snippet_body_with_selected_text(
+        body: str, selected_text: str, transform_source=None) -> ParsedSnippet:
+    '''Parse a snippet body with the selection substituted as raw text.
 
-    The substitution happens before parsing, so the inserted selection keeps
-    its own ``$`` characters as plain text and cannot be mistaken for a
-    tabstop. With no selection the token collapses to an empty string: leaving
-    it behind would write ``$SELECTED_TEXT`` into the ``.tex`` file.
+    The selection must NOT be fed back through the placeholder grammar: the
+    user's own text may contain ``$1``, ``${1:...}``, ``•`` or ``\\$`` and a
+    wrapper snippet such as ``\\textbf{$SELECTED_TEXT}`` would otherwise eat
+    them. Each occurrence of the token is expanded to the selection and
+    masked before scanning, so it reaches the rendered text verbatim, carries
+    no placeholder occurrence, and cannot change the brace count or math
+    pairing of the snippet around it. With no selection (or a non-string one)
+    the token collapses to an empty string, so ``$SELECTED_TEXT`` is never
+    written into the ``.tex`` file.
+
+    ``transform_source`` is applied to the snippet's own source text only
+    (tab-to-space conversion, indentation); the selection is already real
+    buffer text and must not be rewritten.
     '''
-    if not isinstance(body, str):
-        return body
-    if SELECTED_TEXT_TOKEN not in body:
-        return body
-    return body.replace(
-        SELECTED_TEXT_TOKEN,
-        selected_text if isinstance(selected_text, str) else '')
+    if not isinstance(body, str) or not body:
+        return ParsedSnippet('', ())
+    selection = selected_text if isinstance(selected_text, str) else ''
+    pieces = body.split(SELECTED_TEXT_TOKEN)
+    source = ''
+    raw_ranges = []
+    for index, piece in enumerate(pieces):
+        if index:
+            start = len(source)
+            source += selection
+            if selection:
+                raw_ranges.append((start, start + len(selection)))
+        if piece:
+            source += (
+                transform_source(piece) if transform_source is not None
+                else piece)
+    if not raw_ranges:
+        return _parse(source, parse_dollars=True)
+    view = _MaskedBody(source, raw_ranges)
+    return _render_tokens(_scan_tokens(view, parse_dollars=True), view.restore)
 
 
 def unclosed_placeholder_count(body: str) -> int:
@@ -246,7 +343,12 @@ def unclosed_placeholder_count(body: str) -> int:
     return count
 
 
-def _scan_tokens(body: str, parse_dollars: bool) -> list:
+def _scan_tokens(body, parse_dollars: bool) -> list:
+    '''Scan snippet syntax in ``body``.
+
+    ``body`` is a plain string for normal snippets, or a ``_MaskedBody`` view
+    when a ``$SELECTED_TEXT`` selection must read as inert text.
+    '''
     tokens = []
     text_parts = []
     math_dollars = _math_dollar_positions(body) if parse_dollars else frozenset()
@@ -287,12 +389,12 @@ def _scan_tokens(body: str, parse_dollars: bool) -> list:
     return tokens
 
 
-def _parse(body: str, parse_dollars: bool) -> ParsedSnippet:
-    if not isinstance(body, str) or not body:
-        return ParsedSnippet('', ())
+def _render_tokens(tokens: list, restore=None) -> ParsedSnippet:
+    '''Render scanned tokens into text plus placeholder ranges.
 
-    tokens = _scan_tokens(body, parse_dollars)
-
+    ``restore`` is applied to every text piece and every default value (the
+    masked view of a ``$SELECTED_TEXT`` snippet); plain snippets pass nothing.
+    '''
     explicit_numbers = {
         token.number for token in tokens
         if isinstance(token, _Placeholder) and token.number and token.number > 0}
@@ -314,8 +416,9 @@ def _parse(body: str, parse_dollars: bool) -> ParsedSnippet:
     length = 0
     for token in tokens:
         if isinstance(token, str):
-            rendered.append(token)
-            length += len(token)
+            text = restore(token) if restore is not None else token
+            rendered.append(text)
+            length += len(text)
             continue
         if token.number == 0:
             occurrences.append(PlaceholderOccurrence(0, length, length))
@@ -327,8 +430,16 @@ def _parse(body: str, parse_dollars: bool) -> ParsedSnippet:
         # 不变量会在片段路径上开一个口子，``•`` 又能以字形进 buffer。
         if '•' in default:
             default = default.replace('•', '')
+        if restore is not None:
+            default = restore(default)
         start = length
         rendered.append(default)
         length += len(default)
         occurrences.append(PlaceholderOccurrence(token.number, start, length))
     return ParsedSnippet(''.join(rendered), tuple(occurrences))
+
+
+def _parse(body: str, parse_dollars: bool) -> ParsedSnippet:
+    if not isinstance(body, str) or not body:
+        return ParsedSnippet('', ())
+    return _render_tokens(_scan_tokens(body, parse_dollars))

@@ -192,6 +192,25 @@ class ExternalDiskChangeTests(unittest.TestCase):
         self.assertEqual(
             Path(target).read_text(encoding='utf-8'), 'old\n')
 
+    def test_save_as_to_current_path_still_checks_external_changes(self):
+        Path(self.path).write_text(
+            'external version\n', encoding='utf-8', newline='')
+
+        # Ctrl+Shift+S 选择当前文件会传 target_filename；它不是“换到新路径”，
+        # 不能因此绕过外部修改保护。
+        self.assertFalse(self.document.save_to_disk(
+            show_toast=False, target_filename=self.path))
+        self.assertEqual(
+            Path(self.path).read_text(encoding='utf-8'),
+            'external version\n')
+        self.assertEqual(self.document.filename, self.path)
+
+        self.assertTrue(self.document.save_to_disk(
+            show_toast=False, target_filename=self.path,
+            allow_overwrite_external=True))
+        self.assertEqual(
+            Path(self.path).read_text(encoding='utf-8'), 'old\n')
+
     def test_failed_save_as_keeps_filename_and_old_disk_baseline(self):
         target = os.path.join(self.tempdir.name, 'missing', 'new.tex')
         baseline = self.document._disk_signature

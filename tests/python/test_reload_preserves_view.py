@@ -45,6 +45,10 @@ class TestReloadPreservesView(unittest.TestCase):
         doc = Document.__new__(Document)
         doc.source_buffer = GtkSource.Buffer()
         doc._loading_from_disk = False
+        doc._is_shutdown = False
+        doc._undo_group_depth = 0
+        doc._undo_timeout_id = None
+        doc._in_undo = False
         doc.filename = filename
         doc.line_ending = '\n'
         doc.parser = None

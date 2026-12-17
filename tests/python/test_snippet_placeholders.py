@@ -3,8 +3,8 @@
 import unittest
 
 from setzer.snippets.placeholders import (
-    parse_snippet_body, parse_template_body, substitute_selected_text,
-    unclosed_placeholder_count)
+    parse_snippet_body, parse_snippet_body_with_selected_text,
+    parse_template_body, unclosed_placeholder_count)
 
 
 class ParseSnippetBodyTest(unittest.TestCase):
@@ -200,30 +200,196 @@ class NoBulletReachesTheBufferTest(unittest.TestCase):
 class SelectedTextSubstitutionTest(unittest.TestCase):
 
     def test_selected_text_replaces_every_token(self):
-        body = '\\textbf{$SELECTED_TEXT} and $SELECTED_TEXT'
+        parsed = parse_snippet_body_with_selected_text(
+            '\\textbf{$SELECTED_TEXT} and $SELECTED_TEXT', 'bold')
 
-        self.assertEqual(
-            substitute_selected_text(body, 'bold'),
-            '\\textbf{bold} and bold')
+        self.assertEqual(parsed.text, '\\textbf{bold} and bold')
+        self.assertEqual(parsed.occurrences, ())
 
     def test_missing_selection_collapses_the_token(self):
         # 没有选区时不能把 token 写进 .tex。
-        self.assertEqual(
-            substitute_selected_text('\\textbf{$SELECTED_TEXT}', ''),
-            '\\textbf{}')
+        parsed = parse_snippet_body_with_selected_text(
+            '\\textbf{$SELECTED_TEXT}', '')
+
+        self.assertEqual(parsed.text, '\\textbf{}')
+        self.assertEqual(parsed.occurrences, ())
 
     def test_body_without_token_is_untouched(self):
+        parsed = parse_snippet_body_with_selected_text('\\tau', 'ignored')
+
+        self.assertEqual(parsed.text, '\\tau')
+
+    def test_body_without_token_still_parses_placeholders(self):
+        parsed = parse_snippet_body_with_selected_text(
+            '\\frac{$1}{${2:y}}', 'ignored')
+
+        self.assertEqual(parsed.text, '\\frac{}{y}')
         self.assertEqual(
-            substitute_selected_text('\\tau', 'ignored'), '\\tau')
+            [(item.number, item.start, item.end) for item in parsed.occurrences],
+            [(1, 6, 6), (2, 8, 9)])
 
     def test_substituted_dollars_stay_literal(self):
-        parsed = parse_snippet_body(
-            substitute_selected_text('$SELECTED_TEXT $1', '$1$'))
+        parsed = parse_snippet_body_with_selected_text(
+            '$SELECTED_TEXT $1', '$1$')
 
         self.assertEqual(parsed.text, '$1$ ')
         self.assertEqual(
             [(item.number, item.start, item.end) for item in parsed.occurrences],
             [(1, 4, 4)])
+
+    def test_bare_tabstop_in_selection_is_raw_text(self):
+        # 选区里的 $1 不是片段语法：它原样进正文，也不产生占位符。
+        parsed = parse_snippet_body_with_selected_text(
+            '\\textbf{$SELECTED_TEXT}', '$1')
+
+        self.assertEqual(parsed.text, '\\textbf{$1}')
+        self.assertEqual(parsed.occurrences, ())
+
+    def test_braced_tabstop_in_selection_is_raw_text(self):
+        parsed = parse_snippet_body_with_selected_text(
+            '\\textbf{$SELECTED_TEXT}', '${1:default}')
+
+        self.assertEqual(parsed.text, '\\textbf{${1:default}}')
+        self.assertEqual(parsed.occurrences, ())
+
+    def test_bullet_in_selection_is_raw_text(self):
+        # 选区里的 • 是用户原文，不是零宽跳转点。
+        parsed = parse_snippet_body_with_selected_text(
+            '\\textbf{$SELECTED_TEXT}', 'a • b')
+
+        self.assertEqual(parsed.text, '\\textbf{a • b}')
+        self.assertEqual(parsed.occurrences, ())
+
+    def test_escaped_dollar_in_selection_is_raw_text(self):
+        parsed = parse_snippet_body_with_selected_text(
+            '\\textbf{$SELECTED_TEXT}', '\\$5')
+
+        self.assertEqual(parsed.text, '\\textbf{\\$5}')
+        self.assertEqual(parsed.occurrences, ())
+
+    def test_snippet_syntax_outside_selection_still_parses(self):
+        parsed = parse_snippet_body_with_selected_text(
+            '\\textbf{$SELECTED_TEXT} $1', '$1')
+
+        self.assertEqual(parsed.text, '\\textbf{$1} ')
+        self.assertEqual(
+            [(item.number, item.start, item.end) for item in parsed.occurrences],
+            [(1, 12, 12)])
+
+    def test_mirrored_tabstop_does_not_reach_into_selection(self):
+        # 选区里的 $1 不应被片段正文的 $1 镜像成同一个占位符。
+        parsed = parse_snippet_body_with_selected_text(
+            '\\begin{${1:env}}\n$SELECTED_TEXT\n\\end{$1}', '$1')
+
+        self.assertEqual(parsed.text, '\\begin{env}\n$1\n\\end{env}')
+        self.assertEqual(
+            [(item.number, item.start, item.end) for item in parsed.occurrences],
+            [(1, 7, 10), (1, 20, 23)])
+
+    def test_math_detection_does_not_pair_into_selection(self):
+        # 片段正文的孤立 $ 不应与选区里的 $ 拼成数学区间：选区里的 $ 是原文，
+        # 正文的 $1 仍按 $n 占位符解析。
+        parsed = parse_snippet_body_with_selected_text(
+            '$SELECTED_TEXT$1', '$')
+
+        self.assertEqual(parsed.text, '$')
+        self.assertEqual(
+            [(item.number, item.start, item.end) for item in parsed.occurrences],
+            [(1, 1, 1)])
+
+    def test_bullet_in_selection_does_not_take_a_tabstop_number(self):
+        parsed = parse_snippet_body_with_selected_text(
+            '• $SELECTED_TEXT •', '•')
+
+        self.assertEqual(parsed.text, ' • ')
+        self.assertEqual(
+            [(item.number, item.start, item.end) for item in parsed.occurrences],
+            [(1, 0, 0), (2, 3, 3)])
+
+    def test_source_transform_does_not_touch_the_selection(self):
+        # 缩进 / Tab 换空格只作用于片段正文；选区是已经存在的 buffer 原文。
+        calls = []
+
+        def prepare(source):
+            calls.append(source)
+            return source.replace('\t', '  ')
+
+        parsed = parse_snippet_body_with_selected_text(
+            '\\begin{itemize}\n\t\\item $SELECTED_TEXT\n\\end{itemize}',
+            'a\tb\nc',
+            transform_source=prepare)
+
+        self.assertEqual(
+            parsed.text,
+            '\\begin{itemize}\n  \\item a\tb\nc\n\\end{itemize}')
+        self.assertNotIn('a\tb\nc', calls)
+        self.assertEqual(parsed.occurrences, ())
+
+    def test_source_transform_keeps_snippet_placeholders(self):
+        parsed = parse_snippet_body_with_selected_text(
+            '\\frac{\t$1}{$SELECTED_TEXT}', 'x',
+            transform_source=lambda source: source.replace('\t', '  '))
+
+        self.assertEqual(parsed.text, '\\frac{  }{x}')
+        self.assertEqual(
+            [(item.number, item.start, item.end) for item in parsed.occurrences],
+            [(1, 8, 8)])
+
+    def test_template_source_transform_still_applies(self):
+        parsed = parse_template_body(
+            '\\frac{\t•}{•}',
+            transform_source=lambda source: source.replace('\t', '  '))
+
+        self.assertEqual(parsed.text, '\\frac{  }{}')
+        self.assertEqual(
+            [(item.number, item.start, item.end) for item in parsed.occurrences],
+            [(1, 8, 8), (2, 10, 10)])
+
+    def test_selection_is_the_default_of_a_braced_placeholder(self):
+        # $SELECTED_TEXT 放在 ${...} 默认值里：外层占位符照常存在，选区作为
+        # 默认值原文，不被二次解析。
+        parsed = parse_snippet_body_with_selected_text(
+            '${1:$SELECTED_TEXT} $1', 'x')
+
+        self.assertEqual(parsed.text, 'x x')
+        self.assertEqual(
+            [(item.number, item.start, item.end) for item in parsed.occurrences],
+            [(1, 0, 1), (1, 2, 3)])
+
+    def test_braces_in_selection_do_not_break_the_default(self):
+        parsed = parse_snippet_body_with_selected_text(
+            '${1:$SELECTED_TEXT}', 'a}b')
+
+        self.assertEqual(parsed.text, 'a}b')
+        self.assertEqual(
+            [(item.number, item.start, item.end) for item in parsed.occurrences],
+            [(1, 0, 3)])
+
+    def test_tabstop_syntax_in_selection_stays_raw_inside_a_default(self):
+        parsed = parse_snippet_body_with_selected_text(
+            '${1:$SELECTED_TEXT}', '$1')
+
+        self.assertEqual(parsed.text, '$1')
+        self.assertEqual(
+            [(item.number, item.start, item.end) for item in parsed.occurrences],
+            [(1, 0, 2)])
+
+    def test_bullet_in_selection_stays_raw_inside_a_default(self):
+        parsed = parse_snippet_body_with_selected_text(
+            '${1:$SELECTED_TEXT}', '•')
+
+        self.assertEqual(parsed.text, '•')
+        self.assertEqual(
+            [(item.number, item.start, item.end) for item in parsed.occurrences],
+            [(1, 0, 1)])
+
+    def test_selection_that_looks_like_the_token_is_not_expanded(self):
+        # 选区原文本身就是 $SELECTED_TEXT 时，不能再被当作 token 展开。
+        parsed = parse_snippet_body_with_selected_text(
+            '\\textbf{$SELECTED_TEXT}', '$SELECTED_TEXT')
+
+        self.assertEqual(parsed.text, '\\textbf{$SELECTED_TEXT}')
+        self.assertEqual(parsed.occurrences, ())
 
 
 class UnclosedPlaceholderTest(unittest.TestCase):
