@@ -353,10 +353,13 @@ class Search(Observable):
     def _update_pending_scope_from_selection(self):
         '''把当前编辑器选区记成待用作用域（不立即启用）。'''
         buffer = self.document.source_buffer
-        if not buffer.get_has_selection():
+        # get_selection_bounds() 在无选区时返回空元组而非 2 元组；
+        # get_has_selection() 与它之间可能出现瞬时不一致，直接按返回值判定。
+        bounds = buffer.get_selection_bounds()
+        if len(bounds) != 2:
             self._delete_pending_scope_marks()
             return False
-        start, end = buffer.get_selection_bounds()
+        start, end = bounds
         if start.get_offset() >= end.get_offset():
             self._delete_pending_scope_marks()
             return False
@@ -386,7 +389,10 @@ class Search(Observable):
             self._pending_scope_start_mark = None
             self._pending_scope_end_mark = None
         elif buffer.get_has_selection():
-            start, end = buffer.get_selection_bounds()
+            bounds = buffer.get_selection_bounds()
+            if len(bounds) != 2:
+                return False
+            start, end = bounds
             if start.get_offset() >= end.get_offset():
                 return False
             self._delete_active_scope_marks()
@@ -1230,8 +1236,9 @@ class Search(Observable):
         起点探测首个匹配）。
         '''
         buffer = self.document.source_buffer
-        if buffer.get_has_selection():
-            start, end = buffer.get_selection_bounds()
+        bounds = buffer.get_selection_bounds()
+        if len(bounds) == 2 and bounds[0].get_offset() != bounds[1].get_offset():
+            start, end = bounds
             result = self.search_context.forward(start)
             if (result[0] and result[1].get_offset() == start.get_offset()
                     and result[2].get_offset() == end.get_offset()):
