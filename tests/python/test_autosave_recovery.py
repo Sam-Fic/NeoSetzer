@@ -312,6 +312,39 @@ class AutoSaveTest(unittest.TestCase):
         self.assertFalse(self.autosave.on_timer(document))
         self.assertEqual(self.autosave.load_manifest(), {})
 
+    def test_false_clean_undo_keeps_backup_and_reschedules(self):
+        document = self.add_document(FakeDocument())
+        self.assertTrue(self.autosave.write_temp_file(document))
+        old_temp = self.autosave.get_temp_filename(document)
+        self.assertTrue(os.path.exists(old_temp))
+
+        # 无可靠磁盘基线的文档撤销后，GTK 可能先清 modified，Document 随后
+        # 才重新标脏。这个瞬间不能删除唯一的崩溃恢复副本。
+        document.modified = False
+        document._save_point_text = None
+        document._dirty_unverified = True
+        document._loading_from_disk = False
+        self.autosave.on_document_modified_changed(document)
+
+        self.assertTrue(os.path.exists(old_temp))
+        self.assertIn(old_temp, self.autosave.load_manifest())
+        self.assertIn(document, self.autosave.timers)
+
+    def test_clean_at_trusted_save_point_still_removes_backup(self):
+        document = self.add_document(FakeDocument())
+        self.assertTrue(self.autosave.write_temp_file(document))
+        old_temp = self.autosave.get_temp_filename(document)
+
+        document.modified = False
+        document._save_point_text = document.text
+        document._dirty_unverified = False
+        document._loading_from_disk = False
+        self.autosave.on_document_modified_changed(document)
+
+        self.assertFalse(os.path.exists(old_temp))
+        self.assertEqual(self.autosave.load_manifest(), {})
+        self.assertNotIn(document, self.autosave.timers)
+
     def test_write_preserves_bom_and_crlf_and_records_metadata(self):
         filename = os.path.join(self.tempdir.name, 'main.tex')
         document = self.add_document(FakeDocument(filename=filename))

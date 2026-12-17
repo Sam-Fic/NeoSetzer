@@ -178,7 +178,20 @@ class AutoSave(object):
         except Exception:
             return
         if not modified:
-            # 撤销/重载不是显式保存：只让本次实例备份失效，不能丢弃
+            # 没有可信磁盘基线时，GTK 可能因撤销回旧栈位自行清掉 modified，
+            # Document 随后会在 idle 里重新标脏。此时不能删掉现有备份：
+            # 否则从“假干净”到重新标脏之间发生崩溃，唯一的恢复副本已被删除。
+            unverified_clean = (
+                getattr(document, '_save_point_text', None) is None
+                and bool(getattr(document, '_dirty_unverified', False))
+                and not getattr(document, '_loading_from_disk', False))
+            if unverified_clean:
+                if self._is_enabled() and document in self.workspace.open_documents:
+                    # 重新调度，把撤销后的当前正文写成新备份；旧备份在新副本
+                    # 原子落盘前保持不动。
+                    self.schedule_save(document, self._delay_ms())
+                return
+            # 撤销回可信保存点/外部重载：只让本次实例备份失效，不能丢弃
             # adopt 失败后仍在追踪的旧恢复来源。
             self.cancel_timer(document)
             self.remove_temp_file(document)
