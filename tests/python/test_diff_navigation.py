@@ -15,7 +15,9 @@
 # 不构造真 GTK 控件。
 
 import ast
+import os
 import unittest
+from types import SimpleNamespace
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -24,7 +26,17 @@ CONTROLLER = 'setzer/document/preview/preview_controller.py'
 
 METHODS = ['jump_to_diff_change', 'step_diff_change',
            'sync_diff_change_from_click', '_apply_pending_diff_jump',
-           'visible_diff_rectangles', 'reanchor_diff_change']
+           'visible_diff_rectangles', 'reanchor_diff_change',
+           '_resolve_diff_change_path', '_same_file_path',
+           '_diff_change_line_span', '_diff_source_position',
+           '_diff_clicked_pdf_coordinates', '_diff_clicked_pdf_line',
+           '_diff_synctex_meta', '_diff_source_candidates',
+           '_diff_backward_sync', '_diff_backward_sync_fallback',
+           'can_forward_sync_diff',
+           '_diff_pdf_lines', '_diff_pdf_rectangle_for_source_text',
+           '_diff_source_line_text', '_diff_source_context',
+           '_forward_sync_diff_by_text', '_forward_sync_diff_by_synctex',
+           '_pick_diff_synctex_rectangle', 'forward_sync_diff']
 
 
 def load_methods(relative_path, class_name, method_names):
@@ -32,7 +44,19 @@ def load_methods(relative_path, class_name, method_names):
     tree = ast.parse(source.read_text(encoding='utf-8'))
     cls = next(node for node in tree.body
                if isinstance(node, ast.ClassDef) and node.name == class_name)
-    namespace = {}
+    from setzer.helpers.synctex_line_repair import (
+        has_matchable_source_text, has_matchable_text, match_pdf_line,
+        match_pdf_stream_line, match_source_position,
+    )
+    from setzer.helpers import synctex_query
+    namespace = {
+        'os': os, 'has_matchable_text': has_matchable_text,
+        'has_matchable_source_text': has_matchable_source_text,
+        'match_pdf_line': match_pdf_line,
+        'match_pdf_stream_line': match_pdf_stream_line,
+        'match_source_position': match_source_position,
+        'synctex_query': synctex_query,
+    }
     found = {}
     for node in cls.body:
         if isinstance(node, ast.FunctionDef) and node.name in method_names:
@@ -61,6 +85,15 @@ class FakePreview:
         self.scrolled = []
         self.centered = []
         self.flashed = []
+        self.showing_diff_pdf = False
+        self.diff_result = None
+        self.diff_result_usable = False
+        self.document = SimpleNamespace(
+            get_filename=lambda: '/proj/main.tex')
+        self.delivered = []
+
+    def _deliver_backward_sync(self, position, refinement, reason=None):
+        self.delivered.append((position, refinement))
 
     def add_change_code(self, code):
         self.codes.append(code)
@@ -183,6 +216,112 @@ class ClickSyncTest(unittest.TestCase):
         self.assertIsNone(preview.diff_change_index)
 
 
+class DiffSourceSyncTest(unittest.TestCase):
+    '''Diff 视图下源码 ↔ diff PDF 的双向跳转映射。'''
+
+    def _preview(self, changes, rects=None, cursor_line=0):
+        preview = FakePreview(rects or [rect(c['n']) for c in changes])
+        preview.showing_diff_pdf = True
+        preview.diff_result_usable = True
+        preview.diff_result = {'changes': changes}
+        position = SimpleNamespace(get_line=lambda: cursor_line)
+        preview._active_document = SimpleNamespace(
+            get_filename=lambda: '/proj/main.tex',
+            source_buffer=SimpleNamespace(
+                get_insert=lambda: object(),
+                get_iter_at_mark=lambda mark: position))
+        return preview
+
+    def test_can_forward_sync_diff_does_not_require_visible_diff(self):
+        changes = [{'n': 1, 'file': 'main.tex', 'line': 5}]
+        preview = self._preview(changes)
+        self.assertTrue(preview.can_forward_sync_diff())
+        preview.showing_diff_pdf = False
+        self.assertFalse(preview.can_forward_sync_diff())
+        preview.showing_diff_pdf = True
+        preview.diff_rectangles = []
+        self.assertTrue(preview.can_forward_sync_diff())
+
+    def test_forward_sync_jumps_to_change_on_cursor_line(self):
+        changes = [{'n': 1, 'file': 'main.tex', 'line': 5},
+                   {'n': 2, 'file': 'main.tex', 'line': 3}]
+        preview = self._preview(changes, cursor_line=4)  # 1-based line 5
+        self.assertTrue(preview.forward_sync_diff(preview._active_document))
+        self.assertEqual(preview.diff_change_index, 0)
+        self.assertEqual(preview.scrolled[-1]['n'], 1)
+
+    def test_forward_sync_matches_multiline_new_text(self):
+        changes = [{'n': 1, 'file': 'main.tex', 'line': 5,
+                    'new_text': 'a\nb\n'}]
+        preview = self._preview(changes, cursor_line=5)  # 1-based line 6
+        self.assertTrue(preview.forward_sync_diff(preview._active_document))
+        self.assertEqual(preview.diff_change_index, 0)
+
+    def test_forward_sync_skips_other_files_and_uses_nearest(self):
+        changes = [{'n': 1, 'file': 'other.tex', 'line': 2},
+                   {'n': 2, 'file': 'main.tex', 'line': 10},
+                   {'n': 3, 'file': 'main.tex', 'line': 30}]
+        preview = self._preview(changes, cursor_line=11)  # line 12
+        self.assertTrue(preview.forward_sync_diff(preview._active_document))
+        self.assertEqual(preview.scrolled[-1]['n'], 2)
+
+    def test_forward_sync_returns_false_without_matching_change(self):
+        changes = [{'n': 1, 'file': 'other.tex', 'line': 2}]
+        preview = self._preview(changes)
+        self.assertFalse(preview.forward_sync_diff(preview._active_document))
+
+    def test_backward_sync_uses_change_file_and_line(self):
+        change = {'n': 1, 'file': 'main.tex', 'line': 7}
+        preview = FakePreview([rect(1)])
+        preview.diff_change_at = lambda x, y: change
+        self.assertTrue(preview._diff_backward_sync(10, 20))
+        self.assertEqual(len(preview.delivered), 1)
+        position, refinement = preview.delivered[0]
+        self.assertIsNone(refinement)
+        self.assertEqual(position['filename'], '/proj/main.tex')
+        self.assertEqual(position['line'], 7)
+        self.assertTrue(position['exact'])
+
+    def test_backward_sync_falls_back_to_pdf_text_outside_changes(self):
+        preview = FakePreview([])
+        preview.diff_change_at = lambda x, y: None
+        preview._diff_clicked_pdf_line = lambda x, y: '这是未改动的正文行'
+        preview._diff_source_candidates = lambda: [
+            ('/proj/main.tex', ['\\section{开头}', '这是未改动的正文行', '后续'])]
+        self.assertTrue(preview._diff_backward_sync(10, 20))
+        self.assertEqual(preview.delivered[-1][0]['filename'],
+                         '/proj/main.tex')
+        self.assertEqual(preview.delivered[-1][0]['line'], 2)
+
+    def test_forward_sync_falls_back_to_pdf_text_outside_changes(self):
+        class Buffer:
+            def get_insert(self):
+                return object()
+            def get_iter_at_mark(self, mark):
+                return SimpleNamespace(get_line=lambda: 9)
+            def get_iter_at_line(self, line):
+                return SimpleNamespace(copy=lambda: SimpleNamespace(
+                    ends_line=lambda: False, forward_to_line_end=lambda: None))
+            def get_text(self, start, end, include_hidden):
+                return '这是未改动的正文行'
+        changes = [{'n': 1, 'file': 'main.tex', 'line': 5}]
+        preview = self._preview(changes, cursor_line=9)
+        preview._active_document.source_buffer = Buffer()
+        preview._diff_pdf_lines = lambda: [{
+            'page': 2, 'h': 10, 'v': 40, 'width': 80, 'height': 10,
+            'text': '这是未改动的正文行'}]
+        self.assertTrue(preview.forward_sync_diff(preview._active_document))
+        self.assertEqual(preview.scrolled[-1]['page'], 2)
+        self.assertEqual(preview.diff_change_index, None)
+
+    def test_backward_sync_ignores_click_without_text_match(self):
+        preview = FakePreview([rect(1)])
+        preview.diff_change_at = lambda x, y: None
+        preview._diff_clicked_pdf_line = lambda x, y: None
+        self.assertFalse(preview._diff_backward_sync(10, 20))
+        self.assertEqual(preview.delivered, [])
+
+
 class WiringGuardTest(unittest.TestCase):
     '''show_diff_pdf 落第一处 / 结束清下标 / 控制器点击先同步。'''
 
@@ -206,6 +345,18 @@ class WiringGuardTest(unittest.TestCase):
         sync = source.index('sync_diff_change_from_click')
         dialog = source.index('_show_diff_change_dialog(change)', sync)
         self.assertLess(sync, dialog)
+
+    def test_diff_mode_forward_sync_wiring(self):
+        actions = (ROOT / 'setzer/workspace/actions/actions.py').read_text(
+            encoding='utf-8')
+        controller = (ROOT / 'setzer/document/document_controller.py').read_text(
+            encoding='utf-8')
+        self.assertIn('forward_sync_diff', actions)
+        self.assertIn('can_forward_sync_diff', actions)
+        self.assertIn('can_forward_sync_diff', controller)
+        self.assertIn('_diff_backward_sync', (ROOT / PREVIEW).read_text(
+            encoding='utf-8'))
+
 
 
 if __name__ == '__main__':

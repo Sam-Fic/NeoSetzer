@@ -16,10 +16,13 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 from setzer.helpers.synctex_line_repair import (
+    has_matchable_source_text,
     match_pdf_line,
+    match_pdf_stream_line,
     normalize,
     repair_line,
     strip_latex,
+    visible_source_text,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -300,6 +303,67 @@ class ForwardSyncMatchTest(unittest.TestCase):
         block = source[index:index + 600]
         self.assertIn('_phitex_synctex_lines_unreliable', block)
         self.assertIn("get('text')", block)
+
+
+
+class PdfStreamMatchTest(unittest.TestCase):
+    """diff PDF 没有可用 synctex：源码行要在 PDF 文本流里找位置。"""
+
+    def test_visible_source_text_keeps_logo_and_drops_hidden_args(self):
+        self.assertEqual(
+            normalize(visible_source_text('Welcome to \\LaTeX{}!')),
+            'WelcometoLaTeX!')
+        self.assertEqual(
+            normalize(visible_source_text('\\label{sec:intro}')), '')
+        self.assertEqual(
+            normalize(visible_source_text('\\begin{itemize}[noitemsep]')), '')
+        self.assertFalse(
+            has_matchable_source_text('\\label{sec:intro}'))
+
+    def test_short_source_line_inside_long_pdf_line_matches(self):
+        texts = [
+            'Welcome to LATEX! This guide walks through the most useful '
+            'building blocks of a typical document.',
+            'NeoSetzer Example Project',
+        ]
+        self.assertEqual(
+            match_pdf_stream_line('Welcome to \\LaTeX{}!', texts), 0)
+
+    def test_source_line_split_across_pdf_lines_matches(self):
+        texts = [
+            'This document is a compact showcase together with NeoSetzer-',
+            'specific features and tips. It is intended as a starting point.',
+        ]
+        self.assertEqual(
+            match_pdf_stream_line(
+                'together with NeoSetzer-specific features and tips.', texts),
+            0)
+
+    def test_auto_hyphenation_is_tolerated(self):
+        texts = [
+            'This paragraph is about includ-',
+            'ing unmodified text in the diff preview.',
+        ]
+        self.assertEqual(
+            match_pdf_stream_line(
+                'This paragraph is about including unmodified text', texts),
+            0)
+
+    def test_context_picks_body_heading_over_table_of_contents(self):
+        texts = [
+            '1 Introduction',
+            '2 Getting Started',
+            '1 Introduction',
+            'Welcome to LATEX! This guide walks through the basics.',
+        ]
+        self.assertEqual(
+            match_pdf_stream_line(
+                '\\section{Introduction}', texts,
+                next_context='Welcome to \\LaTeX{}!'), 2)
+
+    def test_unrelated_text_returns_none(self):
+        self.assertIsNone(match_pdf_stream_line(
+            '\\section{References}', ['Introduction', 'Conclusion']))
 
 
 class ForwardRectangleGatingTest(unittest.TestCase):

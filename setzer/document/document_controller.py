@@ -354,10 +354,16 @@ class DocumentController(object):
                     # 子文件 can_sync 恒为 False，Ctrl+点击会误报「没有 PDF」。
                     sync_document = workspace.get_preview_target_document()
                     sync_build_system = getattr(sync_document, 'build_system', None)
+                    sync_preview = getattr(sync_document, 'preview', None)
+                    diff_forward_available = bool(
+                        sync_preview is not None
+                        and getattr(sync_preview, 'can_forward_sync_diff',
+                                    lambda: False)())
                     if (sync_document is not None
                             and sync_document.is_latex_document()
-                            and sync_build_system is not None
-                            and sync_build_system.can_forward_sync()):
+                            and (diff_forward_available
+                                 or (sync_build_system is not None
+                                     and sync_build_system.can_forward_sync()))):
                         GLib.idle_add(workspace.actions.forward_sync)
                     else:
                         self._show_sync_unavailable_toast()

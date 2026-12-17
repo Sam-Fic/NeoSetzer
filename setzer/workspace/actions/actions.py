@@ -454,8 +454,15 @@ class Actions(object):
         else: sync_document = self.workspace.get_preview_target_document()
         # 目标可能是未挂工具链的轻量文档（会话恢复后从未激活）。
         sync_build_system = getattr(sync_document, 'build_system', None) if sync_document is not None else None
-        forward_sync_available = (sync_build_system != None
-                                  and sync_build_system.can_forward_sync())
+        preview_target = self.workspace.get_preview_target_document()
+        sync_preview = (getattr(preview_target, 'preview', None)
+                        if preview_target is not None else None)
+        diff_forward_available = bool(
+            sync_preview is not None
+            and getattr(sync_preview, 'can_forward_sync_diff', lambda: False)())
+        forward_sync_available = (diff_forward_available or
+                                  (sync_build_system != None
+                                   and sync_build_system.can_forward_sync()))
         can_build = (self.workspace.get_root_or_active_buildable_document() != None)
         can_reset_zoom = UIZoomManager.is_zoomed()
         can_zoom_in = UIZoomManager.can_zoom_in()
@@ -1302,6 +1309,11 @@ Start writing here.
         # 上，子文件自身 can_sync=False，取活跃文档会静默失败。
         sync_document = self.workspace.get_preview_target_document()
         if sync_document is None: return
+        sync_preview = getattr(sync_document, 'preview', None)
+        if (sync_preview is not None
+                and getattr(sync_preview, 'can_forward_sync_diff', lambda: False)()):
+            sync_preview.forward_sync_diff(active_document)
+            return
         sync_build_system = getattr(sync_document, 'build_system', None)
         if sync_build_system is None or not sync_build_system.can_forward_sync(): return
 

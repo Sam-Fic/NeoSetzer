@@ -26,6 +26,7 @@ PhiTeX 1.0.2 的 `--synctex` 行号取自最后一次引擎运行的输入行：
 纯逻辑、不依赖 GTK，便于单测（见 tests/python/test_backward_sync_match.py）。
 '''
 
+import bisect
 import difflib
 import re
 import unicodedata
@@ -148,6 +149,188 @@ def match_pdf_line(source_text, pdf_line_texts):
     if second_score >= 0 and best_score < second_score + _FORWARD_MIN_LEAD:
         return None
     return best_index
+
+
+_NONVISIBLE_COMMANDS = (
+    r'label|ref|pageref|eqref|autoref|cref|Cref|cite[a-zA-Z]*|bibliography|'
+    r'bibliographystyle|input|include|includegraphics|usepackage|'
+    r'documentclass|begin|end|vspace|hspace|setlength|newcommand|'
+    r'renewcommand|definecolor|color')
+_NONVISIBLE_RE = re.compile(
+    r'\\(' + _NONVISIBLE_COMMANDS + r')\*?'
+    r'(?:\s*(?:\[[^\]]*\]|\{[^{}]*\}))*')
+_HREF_URL_RE = re.compile(r'\\href\s*\{[^{}]*\}')
+_TEXTCOLOR_RE = re.compile(r'\\textcolor\s*\{[^{}]*\}')
+_ITEM_LABEL_RE = re.compile(r'\\item\s*\[([^\]]*)\]')
+_COMMAND_RE = re.compile(r'\\[a-zA-Z@]+\*?(?:\[[^\]]*\])?')
+
+
+def visible_source_text(text):
+    """源码行里实际印到 PDF 上的文字（面向 diff PDF 文本匹配）。
+
+    与 strip_latex 的区别：保留 \\LaTeX / \\TeX 这类文字标志，整段去掉
+    \\label / \\begin 等不可见命令及其参数，避免把 label key、环境选项
+    当成正文来匹配。
+    """
+    text = re.sub(r'(?<!\\)%.*$', '', text or '')
+    text = _NONVISIBLE_RE.sub(' ', text)
+    text = _HREF_URL_RE.sub(' ', text)
+    text = _TEXTCOLOR_RE.sub(' ', text)
+    text = _ITEM_LABEL_RE.sub(lambda match: ' ' + match.group(1) + ' ', text)
+    text = (text.replace('\\LaTeXe', 'LaTeX2e')
+            .replace('\\LaTeX', 'LaTeX')
+            .replace('\\TeX', 'TeX'))
+    text = _COMMAND_RE.sub(' ', text)
+    text = text.replace('\\\\', ' ')
+    text = text.replace('\\%', '%').replace('\\&', '&')
+    text = text.replace('\\_', '_').replace('\\#', '#')
+    text = re.sub(r'\\[,;:! ]', ' ', text)
+    return re.sub(r'[{}~$&_^]', '', text)
+
+
+def _stream_normalize(text):
+    return normalize(text).casefold()
+
+
+def has_matchable_source_text(source_text):
+    return len(_stream_normalize(visible_source_text(source_text))) >= _MIN_PDF_CHARS
+
+
+def _coverage(query, candidate):
+    """query 有多少比例在 candidate 里按顺序出现。"""
+    if not query or not candidate:
+        return 0.0
+    matcher = difflib.SequenceMatcher(None, query, candidate, autojunk=False)
+    matched = sum(block.size for block in matcher.get_matching_blocks())
+    return matched / len(query)
+
+
+def _build_pdf_stream(line_norms, dehyphenate=False):
+    parts = []
+    spans = []
+    offset = 0
+    for index, norm in enumerate(line_norms):
+        piece = norm
+        if dehyphenate and len(piece) > 1 and piece.endswith('-'):
+            piece = piece[:-1]
+        if not piece:
+            continue
+        spans.append((offset, offset + len(piece), index))
+        parts.append(piece)
+        offset += len(piece)
+    return ''.join(parts), spans
+
+
+def _all_occurrences(stream, needle):
+    found = []
+    start = 0
+    while needle:
+        index = stream.find(needle, start)
+        if index < 0:
+            break
+        found.append(index)
+        start = index + 1
+    return found
+
+
+def _locate_stream_line(offset, spans):
+    starts = [span[0] for span in spans]
+    index = bisect.bisect_right(starts, offset) - 1
+    index = max(0, min(index, len(spans) - 1))
+    return spans[index][2]
+
+
+def _context_score(stream, start, end, prev_context, next_context):
+    total = 0.0
+    if next_context:
+        after = stream[end:end + len(next_context) + 32]
+        total += _coverage(next_context, after)
+    if prev_context:
+        before = stream[max(0, start - len(prev_context) - 32):start]
+        total += _coverage(prev_context, before)
+    return total
+
+
+def match_pdf_stream_line(source_text, pdf_line_texts,
+                          prev_context='', next_context=''):
+    """把源码行匹配到 PDF 文本流中的某一行（返回 0-based 行号或 None）。
+
+    与 match_pdf_line 相比解决两个实际问题：
+      - LaTeX 会把多个源码行连排成一条 PDF 行，也会把一条源码行折成多行；
+        按「整条 PDF 行」比对会把短源码行淹没、也会在跨行处失败，这里把
+        页面文字拼成流（去掉空白）后找连续片段，命中位置再映射回 PDF 行。
+      - 目录与正文会出现同一条标题；用相邻源码行的文字给每个候选位置
+        打分，优先落在上下文吻合的正文处。
+    另建一份去掉行尾连字符的文本流，兜住排版自动断词。
+    """
+    source_norm = _stream_normalize(visible_source_text(source_text))
+    if len(source_norm) < _MIN_PDF_CHARS:
+        return None
+    line_norms = [_stream_normalize(text) for text in pdf_line_texts]
+    prev_norm = _stream_normalize(visible_source_text(prev_context))[-80:]
+    next_norm = _stream_normalize(visible_source_text(next_context))[:80]
+
+    for dehyphenate in (False, True):
+        stream, spans = _build_pdf_stream(line_norms, dehyphenate)
+        if not stream:
+            continue
+        occurrences = _all_occurrences(stream, source_norm)
+        if occurrences:
+            best_offset = occurrences[0]
+            best_score = -1.0
+            for offset in occurrences:
+                score = _context_score(
+                    stream, offset, offset + len(source_norm),
+                    prev_norm, next_norm)
+                # 同分时偏向后面的出现位置：目录在正文之前，正文标题应在后。
+                if score > best_score + 1e-9 or (
+                        abs(score - best_score) <= 1e-9
+                        and offset > best_offset):
+                    best_score = score
+                    best_offset = offset
+            return _locate_stream_line(best_offset, spans)
+
+        matcher = difflib.SequenceMatcher(
+            None, source_norm, stream, autojunk=False)
+        longest = matcher.find_longest_match(
+            0, len(source_norm), 0, len(stream))
+        threshold = max(4, int(len(source_norm) * 0.45))
+        if longest.size >= threshold and spans:
+            return _locate_stream_line(longest.b, spans)
+    return None
+
+
+def match_source_position(pdf_line_text, files_lines):
+    '''按点击处的 PDF 行文字在候选源码文件里找最匹配的一行。
+
+    files_lines 是 [(文件名, 源码行列表), ...]。返回
+    (文件名, 0-based 行号, 分数)；文字太短或最佳匹配没有明显领先时返回
+    None。与 match_pdf_line 互为反方向，用于 diff PDF 这类没有可用
+    synctex 行号映射的预览：未改动正文也要能点回源码。
+    '''
+    pdf_text = normalize(pdf_line_text)
+    if len(pdf_text) < _MIN_PDF_CHARS:
+        return None
+
+    best_score, best_file, best_line = -1.0, None, -1
+    second_score = -1.0
+    for filename, lines in files_lines:
+        for index, source_text in enumerate(lines):
+            visible = normalize(strip_latex(source_text))
+            if not visible:
+                continue
+            value = _score_line(pdf_text, visible)
+            if value > best_score:
+                second_score = best_score
+                best_score, best_file, best_line = value, filename, index
+            elif value > second_score:
+                second_score = value
+
+    if best_file is None or best_score < _MIN_BEST:
+        return None
+    if second_score >= 0 and best_score < second_score + _MIN_LEAD:
+        return None
+    return (best_file, best_line, best_score)
 
 
 def repair_line(current_line, pdf_line_text, source_lines):

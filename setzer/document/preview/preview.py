@@ -35,8 +35,15 @@ import numpy as np
 
 from setzer.app.service_locator import ServiceLocator
 from setzer.helpers.sync_debug import sync_debug as _sync_debug
-from setzer.helpers.synctex_line_repair import has_matchable_text, match_pdf_line
+from setzer.helpers.synctex_line_repair import (
+    has_matchable_source_text, has_matchable_text, match_pdf_line,
+    match_pdf_stream_line, match_source_position, normalize,
+    visible_source_text,
+)
 from setzer.helpers import synctex_query
+from setzer.helpers.latexdiff_compare import (
+    synctex_backward_position, synctex_forward_targets,
+)
 from setzer.helpers import toast
 from setzer.project.build_configuration import ProjectBuildConfiguration
 from setzer.ai_fix.availability import is_ai_agent_enabled
@@ -1625,6 +1632,7 @@ class Preview(Observable):
             self._text_ink_profile_pages = dict()
             self._text_ink_box_cache = dict()
             self._text_selection_page_cache = dict()
+            self._diff_pdf_lines_cache = None
             self._block_cache = dict()
             self.block_selection = None
             self._area_image_rects_cache = dict()
@@ -1731,6 +1739,7 @@ class Preview(Observable):
         self._text_ink_profile_cache = dict()
         self._text_ink_profile_pages = dict()
         self._text_ink_box_cache = dict()
+        self._diff_pdf_lines_cache = None
         self._block_cache = dict()
         self._area_image_rects_cache = dict()
         self._text_selection_page_cache = dict()
@@ -2567,6 +2576,480 @@ class Preview(Observable):
                 return index
         return None
 
+    def _resolve_diff_change_path(self, change_file):
+        '''把 compare 的 file 字段解析成绝对路径（相对路径以文档目录为基准）。'''
+        if not change_file:
+            return None
+        expanded = os.path.expanduser(change_file)
+        if not os.path.isabs(expanded):
+            main = None
+            document = getattr(self, 'document', None)
+            if document is not None:
+                main = document.get_filename()
+            base = os.path.dirname(main) if main else None
+            if base:
+                expanded = os.path.join(base, expanded)
+        return os.path.normpath(os.path.abspath(expanded))
+
+    @staticmethod
+    def _same_file_path(left, right):
+        if not left or not right:
+            return False
+        try:
+            return (os.path.normcase(os.path.realpath(left))
+                    == os.path.normcase(os.path.realpath(right)))
+        except OSError:
+            return os.path.normcase(os.path.normpath(left)) == os.path.normcase(
+                os.path.normpath(right))
+
+    @staticmethod
+    def _diff_change_line_span(change):
+        '''change 在源码里覆盖的行数（1-based 起始行之外的行数）。'''
+        text = change.get('new_text') or ''
+        if not text:
+            return 0
+        span = text.count('\n')
+        if text.endswith('\n') and span > 0:
+            span -= 1
+        return max(span, 0)
+
+    def _diff_source_position(self, change):
+        '''diff change → jump_to_synctex_position 用的源码位置（行号 1-based）。'''
+        if not isinstance(change, dict):
+            return None
+        line = change.get('line')
+        if not isinstance(line, int) or isinstance(line, bool) or line < 1:
+            return None
+        filename = self._resolve_diff_change_path(change.get('file'))
+        if not filename:
+            return None
+        return {'filename': filename, 'line': line, 'column': None,
+                'offset': None, 'word': None, 'context': None,
+                'pdf_line_offset': None, 'pdf_line_text': None, 'exact': True}
+
+    def _diff_clicked_pdf_coordinates(self, x_offset, y_offset):
+        '''Ctrl+点击处 → (page_0based, x_pt, y_pt)，布局未就绪返回 None。'''
+        if self.layout is None:
+            return None
+        try:
+            data = self.layout.get_page_number_and_offsets_by_document_offsets(
+                x_offset, y_offset, self.view.get_viewport_width())
+        except Exception:
+            return None
+        if data is None:
+            return None
+        page_0based, x_pt, y_pt = data
+        return page_0based, x_pt, y_pt
+
+    def _diff_clicked_pdf_line(self, x_offset, y_offset):
+        '''取 Ctrl+点击处所在 PDF 文本行（diff PDF 无 synctex 行号时用）。'''
+        coordinates = self._diff_clicked_pdf_coordinates(x_offset, y_offset)
+        if coordinates is None:
+            return None
+        page_0based, x_pt, y_pt = coordinates
+        poppler_document = getattr(self, 'poppler_document', None)
+        if poppler_document is None:
+            return None
+        try:
+            poppler_page = poppler_document.get_page(page_0based)
+        except Exception:
+            return None
+        _offset, line_text = self._get_pdf_line_offset(poppler_page, x_pt, y_pt)
+        return line_text
+
+    def _diff_synctex_meta(self):
+        '''latexdiff 后端产出的 diff PDF SyncTeX 元数据（缺失返回 None）。'''
+        result = self.diff_result or {}
+        meta = result.get('synctex')
+        if not isinstance(meta, dict):
+            return None
+        if not meta.get('pdf') or not meta.get('directory'):
+            return None
+        return meta
+
+    def _diff_source_candidates(self):
+        '''列出可参与 diff PDF 文本反查的源码文件及其行。'''
+        paths = list()
+        seen = set()
+
+        def add(path):
+            if not path:
+                return
+            normalized = os.path.normpath(os.path.abspath(path))
+            if normalized in seen:
+                return
+            if not os.path.isfile(normalized):
+                return
+            if not normalized.endswith(('.tex', '.ltx')):
+                return
+            seen.add(normalized)
+            paths.append(normalized)
+
+        document = getattr(self, 'document', None)
+        main = document.get_filename() if document is not None else None
+        add(main)
+        for change in (self.diff_result or {}).get('changes') or ():
+            if isinstance(change, dict):
+                add(self._resolve_diff_change_path(change.get('file')))
+        if main:
+            root = os.path.dirname(main)
+            try:
+                for current, dirs, files in os.walk(root):
+                    dirs[:] = sorted(
+                        name for name in dirs
+                        if not name.startswith('.')
+                        and name not in ('build', 'dist', 'node_modules'))
+                    for name in sorted(files):
+                        if name.endswith('.tex'):
+                            add(os.path.join(current, name))
+                            if len(paths) >= 200:
+                                break
+                    if len(paths) >= 200:
+                        break
+            except OSError:
+                pass
+
+        candidates = list()
+        for path in paths:
+            try:
+                with open(path, encoding='utf-8', errors='ignore') as handle:
+                    candidates.append((path, handle.read().splitlines()))
+            except OSError:
+                continue
+        return candidates
+
+    def _diff_backward_sync_fallback(self, x_offset, y_offset):
+        '''没有 diff SyncTeX 时：改动块按 file/line，其余按文本行反查。'''
+        change = self.diff_change_at(x_offset, y_offset)
+        if change is not None:
+            position = self._diff_source_position(change)
+            if position is not None:
+                self._deliver_backward_sync(position, None)
+                return True
+
+        line_text = self._diff_clicked_pdf_line(x_offset, y_offset)
+        if not line_text:
+            return False
+        matched = match_source_position(
+            line_text, self._diff_source_candidates())
+        if matched is None:
+            return False
+        filename, line_index, _score = matched
+        position = {'filename': filename, 'line': line_index + 1,
+                    'column': None, 'offset': None, 'word': None,
+                    'context': None, 'pdf_line_offset': None,
+                    'pdf_line_text': None, 'exact': True}
+        self._deliver_backward_sync(position, None)
+        return True
+
+    def _diff_backward_sync(self, x_offset, y_offset):
+        '''Diff PDF 里 Ctrl+点击 → 源码：优先精确 SyncTeX，失败再文本兜底。'''
+        meta = self._diff_synctex_meta()
+        coordinates = self._diff_clicked_pdf_coordinates(x_offset, y_offset)
+        if meta is not None and coordinates is not None:
+            page, x, y = coordinates
+            pdf_filename = meta.get('pdf')
+            directory = meta.get('directory')
+
+            def _run():
+                position = synctex_query.query_source_position(
+                    pdf_filename, page + 1, x, y, directory)
+                if position is not None and position.get('reason') is not None:
+                    position = None
+                mapped = synctex_backward_position(meta, position)                     if position is not None else None
+                if mapped is not None:
+                    mapped = dict(
+                        mapped, word=None, context=None,
+                        pdf_line_offset=None, pdf_line_text=None,
+                        exact=True)
+                    GLib.idle_add(self._deliver_backward_sync, mapped, None)
+                else:
+                    GLib.idle_add(self._diff_backward_sync_fallback,
+                                  x_offset, y_offset)
+
+            threading.Thread(target=_run, daemon=True).start()
+            return True
+        return self._diff_backward_sync_fallback(x_offset, y_offset)
+
+    def can_forward_sync_diff(self):
+        '''Diff 视图能否做源码→PDF 的正向同步（含未改动正文文本映射）。'''
+        if not getattr(self, 'showing_diff_pdf', False):
+            return False
+        return bool(getattr(self, 'diff_result_usable', False))
+
+    def _diff_pdf_lines(self):
+        '''缓存 diff PDF 的文本行（文字 + 页面矩形），供正向文本匹配。'''
+        poppler_document = getattr(self, 'poppler_document', None)
+        if poppler_document is None:
+            return []
+        key = (id(poppler_document), (self.diff_result or {}).get('pdf'))
+        cache = getattr(self, '_diff_pdf_lines_cache', None)
+        if cache is not None and cache[0] == key:
+            return cache[1]
+        lines = list()
+        try:
+            page_count = poppler_document.get_n_pages()
+        except Exception:
+            page_count = 0
+        for page_index in range(page_count):
+            for text, (x1, y1, x2, y2) in self._get_pdf_text_lines(page_index):
+                if not text.strip():
+                    continue
+                lines.append({
+                    'page': page_index + 1,
+                    'h': x1, 'v': y2,
+                    'width': max(x2 - x1, 1.0),
+                    'height': max(y2 - y1, 1.0),
+                    'text': text,
+                })
+        self._diff_pdf_lines_cache = (key, lines)
+        return lines
+
+    def _diff_pdf_rectangle_for_source_text(self, source_text,
+                                             prev_context='',
+                                             next_context=''):
+        '''按源码行文字在 diff PDF 文本流里找对应 PDF 行矩形。'''
+        if not has_matchable_source_text(source_text):
+            return None
+        pdf_lines = self._diff_pdf_lines()
+        if not pdf_lines:
+            return None
+        texts = [item['text'] for item in pdf_lines]
+        index = match_pdf_stream_line(
+            source_text, texts, prev_context, next_context)
+        if index is None:
+            return None
+        item = pdf_lines[index]
+        return {key: item[key]
+                for key in ('page', 'h', 'v', 'width', 'height')}
+
+    @staticmethod
+    def _diff_source_line_text(active_document):
+        source_buffer = getattr(active_document, 'source_buffer', None)
+        if source_buffer is None:
+            return None
+        if not hasattr(source_buffer, 'get_iter_at_line'):
+            return None
+        if not hasattr(source_buffer, 'get_text'):
+            return None
+        try:
+            insert = source_buffer.get_iter_at_mark(source_buffer.get_insert())
+            start = source_buffer.get_iter_at_line(insert.get_line())
+            end = start.copy()
+            if hasattr(end, 'ends_line') and not end.ends_line():
+                end.forward_to_line_end()
+            return source_buffer.get_text(start, end, False)
+        except Exception:
+            return None
+
+    @staticmethod
+    def _diff_source_context(active_document, cursor_line):
+        '''取光标前后几行源码，用作重复标题/短语消歧的上下文。'''
+        source_buffer = getattr(active_document, 'source_buffer', None)
+        if source_buffer is None:
+            return '', ''
+        if not hasattr(source_buffer, 'get_iter_at_line'):
+            return '', ''
+        if not hasattr(source_buffer, 'get_text'):
+            return '', ''
+        current_index = cursor_line - 1
+
+        def line_text(line_index):
+            if line_index < 0:
+                return ''
+            try:
+                start = source_buffer.get_iter_at_line(line_index)
+                end = start.copy()
+                if hasattr(end, 'ends_line') and not end.ends_line():
+                    end.forward_to_line_end()
+                return source_buffer.get_text(start, end, False) or ''
+            except Exception:
+                return ''
+
+        prev_parts = list()
+        for line_index in range(current_index - 1, current_index - 4, -1):
+            text = line_text(line_index)
+            if text:
+                prev_parts.insert(0, text)
+                if sum(len(part) for part in prev_parts) >= 120:
+                    break
+        next_parts = list()
+        for line_index in range(current_index + 1, current_index + 4):
+            text = line_text(line_index)
+            if text:
+                next_parts.append(text)
+                if sum(len(part) for part in next_parts) >= 120:
+                    break
+        return '\n'.join(prev_parts), '\n'.join(next_parts)
+
+    def _forward_sync_diff_by_text(self, source_text,
+                                   prev_context='', next_context=''):
+        if not source_text or not has_matchable_source_text(source_text):
+            return False
+        rectangle = self._diff_pdf_rectangle_for_source_text(
+            source_text, prev_context, next_context)
+        if rectangle is None:
+            return False
+        if not self._scroll_to_rectangle(rectangle, center=True):
+            return False
+        self.show_synctex_rectangles([rectangle])
+        return True
+
+    def _pick_diff_synctex_rectangle(self, source_text, rectangles):
+        '''同一源码行可能返回很多个盒子（表格行/换行拆行），按文字挑对。'''
+        if not rectangles:
+            return None
+        if len(rectangles) == 1:
+            return rectangles[0]
+        source_norm = normalize(visible_source_text(source_text or ''))
+        if len(source_norm) < 4:
+            return rectangles[0]
+        source_grams = {source_norm[index:index + 4]
+                        for index in range(len(source_norm) - 3)}
+        page_lines = {}
+        best_rectangle = rectangles[0]
+        best_score = -1.0
+        best_position = None
+        for rectangle in rectangles:
+            page = rectangle.get('page')
+            if not isinstance(page, int) or page < 1:
+                continue
+            if page not in page_lines:
+                try:
+                    page_lines[page] = self._get_pdf_text_lines(page - 1)
+                except Exception:
+                    page_lines[page] = []
+            top = rectangle['v'] - rectangle['height']
+            bottom = rectangle['v']
+            left = rectangle['h']
+            right = rectangle['h'] + rectangle['width']
+            parts = []
+            for text, box in page_lines[page]:
+                x1, y1, x2, y2 = box
+                center_y = (y1 + y2) / 2
+                if (top - 2 <= center_y <= bottom + 2
+                        and x2 >= left - 5 and x1 <= right + 5):
+                    parts.append(text)
+            candidate = normalize(''.join(parts))
+            if len(candidate) < 4:
+                score = 0.0
+            else:
+                candidate_grams = {candidate[index:index + 4]
+                                   for index in range(len(candidate) - 3)}
+                score = len(source_grams & candidate_grams) / len(
+                    source_grams)
+            position = (page, top, left)
+            if (score > best_score + 1e-9
+                    or (abs(score - best_score) <= 1e-9
+                        and (best_position is None
+                             or position < best_position))):
+                best_score = score
+                best_rectangle = rectangle
+                best_position = position
+        return best_rectangle
+
+    def _forward_sync_diff_by_synctex(self, filename, cursor_line,
+                                      source_text=''):
+        '''latexdiff diff PDF 自带 SyncTeX：原源码行 → 影子 marked 行查询。'''
+        meta = self._diff_synctex_meta()
+        if meta is None:
+            return False
+        targets = synctex_forward_targets(meta, filename, cursor_line)
+        if not targets:
+            return False
+        pdf_filename = meta.get('pdf')
+        directory = meta.get('directory')
+        rectangles = []
+        seen = set()
+        for shadow_path, marked_line in targets:
+            try:
+                found = synctex_query.query_rectangles(
+                    shadow_path, pdf_filename, marked_line, directory)
+            except Exception:
+                found = []
+            for rectangle in found or []:
+                key = (
+                    rectangle.get('page'),
+                    round(rectangle.get('h', 0.0), 1),
+                    round(rectangle.get('v', 0.0), 1),
+                    round(rectangle.get('width', 0.0), 1),
+                    round(rectangle.get('height', 0.0), 1),
+                )
+                if key in seen:
+                    continue
+                seen.add(key)
+                rectangles.append(rectangle)
+        if not rectangles:
+            return False
+        rectangle = self._pick_diff_synctex_rectangle(
+            source_text, rectangles)
+        if rectangle is None:
+            return False
+        if self._scroll_to_rectangle(rectangle, center=True):
+            self.show_synctex_rectangles([rectangle])
+            return True
+        return False
+
+    def forward_sync_diff(self, active_document):
+        '''Diff 视图源码→PDF：SyncTeX 精确命中；旧 diff PDF 文本兜底。'''
+        if not self.can_forward_sync_diff() or active_document is None:
+            return False
+        filename = active_document.get_filename()
+        source_buffer = getattr(active_document, 'source_buffer', None)
+        if not filename or source_buffer is None:
+            return False
+        insert = source_buffer.get_iter_at_mark(source_buffer.get_insert())
+        cursor_line = insert.get_line() + 1
+        source_text = self._diff_source_line_text(active_document)
+        if self._forward_sync_diff_by_synctex(
+                filename, cursor_line, source_text or ''):
+            return True
+        prev_context, next_context = self._diff_source_context(
+            active_document, cursor_line)
+        visible = {}
+        for index, rectangle in enumerate(self.visible_diff_rectangles()):
+            visible[rectangle.get('n')] = index
+        changes = (self.diff_result or {}).get('changes') or ()
+        nearest = None
+        exact = None
+        for change in changes:
+            if not isinstance(change, dict):
+                continue
+            change_n = change.get('n')
+            if change_n not in visible:
+                continue
+            if not self._same_file_path(
+                    self._resolve_diff_change_path(change.get('file')),
+                    filename):
+                continue
+            line = change.get('line')
+            if not isinstance(line, int) or isinstance(line, bool) or line < 1:
+                continue
+            end_line = line + self._diff_change_line_span(change)
+            if line <= cursor_line <= end_line:
+                distance = 0
+                exact = (distance, visible[change_n])
+                break
+            elif cursor_line < line:
+                distance = line - cursor_line
+            else:
+                distance = cursor_line - end_line
+            if nearest is None or distance < nearest[0]:
+                nearest = (distance, visible[change_n])
+        if exact is not None:
+            self.jump_to_diff_change(exact[1])
+            return True
+        if source_text is not None and has_matchable_source_text(source_text):
+            if self._forward_sync_diff_by_text(
+                    source_text, prev_context, next_context):
+                return True
+            # 有可见正文却匹配不上时不退回最近的改动块，避免跳到错误位置。
+            return False
+        if nearest is None:
+            return False
+        self.jump_to_diff_change(nearest[1])
+        return True
+
     def _apply_pending_diff_jump(self):
         '''布局建好后补做进入 diff 视图时那一次定位（见 jump_to_diff_change）。'''
         if not self._pending_diff_jump:
@@ -2642,6 +3125,10 @@ class Preview(Observable):
         if self.layout == None:
             _sync_debug('init_backward_sync: layout is None，不反查')
             return False
+        if self.showing_diff_pdf:
+            # Diff PDF 是旁路排版，没有正式 PDF 的 synctex；用改动块的
+            # file/line 直接映射回源码（点中的就是一块 diff 高亮）。
+            return self._diff_backward_sync(x_offset, y_offset)
 
         window_width = self.view.get_viewport_width()
         data = self.layout.get_page_number_and_offsets_by_document_offsets(x_offset, y_offset, window_width)
@@ -2705,10 +3192,7 @@ class Preview(Observable):
         tex_filename = self.document.get_filename()
         if tex_filename is None or self.pdf_filename is None:
             return False
-        # diff 视图显示的是 JOB-diff 旁路构建：origins/synctex 都属于正式
-        # PDF，点 diff 页反查会跳到错处，直接不反查。
-        if self.showing_diff_pdf:
-            return False
+        # diff 视图在函数开头已走 _diff_backward_sync，不会到这里。
         build_system = getattr(self.document, 'build_system', None)
         # origins 快路径（PhiTeX viewer WS，逐字形源码映射）：比 synctex 精
         # 确到词、无行号失真（影子 gz 的整条修复/重定向链就是为治 synctex
@@ -2909,6 +3393,10 @@ class Preview(Observable):
         持有引用导致文档无法 GC。'''
         try:
             self.annotations.shutdown()
+        except AttributeError:
+            pass
+        try:
+            self.diff_badges.shutdown()
         except AttributeError:
             pass
         try:
