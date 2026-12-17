@@ -47,7 +47,7 @@ from gi.repository import Adw, Gtk, Gdk, Gio, GLib, Pango
 import builtins
 import os.path
 
-from setzer.helpers import build_info
+from setzer.helpers import build_info, win_frame
 
 
 def _(s):
@@ -68,6 +68,7 @@ class PdfPreviewWindow(Adw.Window):
 
         Adw.Window.__init__(self)
         build_info.apply_devel_style(self)
+        win_frame.attach(self)
         # 设为 main_window 的 transient child：随主窗口一起销毁、共享任务栏条目、
         # 不在任务栏单独显示（视为辅助窗口）。
         if self.main_window is not None:

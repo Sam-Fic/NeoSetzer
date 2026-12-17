@@ -25,7 +25,7 @@ from gi.repository import Adw, Gtk, Graphene, GLib, Gio, Gdk
 import os
 
 from setzer.app.service_locator import ServiceLocator
-from setzer.helpers import animation_prefs, build_info, gtk_containers
+from setzer.helpers import animation_prefs, build_info, gtk_containers, win_frame
 
 import setzer.workspace.headerbar.headerbar_viewgtk as headerbar_view
 import setzer.workspace.shortcutsbar.shortcutsbar_viewgtk as shortcutsbar_view
@@ -122,6 +122,9 @@ class MainWindow(Adw.ApplicationWindow):
         self._left_min_width = 0
         self._panel_min_width = 0
         self._left_collapse_idle = None
+
+        # Windows：为 CSD 窗口补上 DWM 投影/圆角/深色边框（其它平台空操作）。
+        win_frame.attach(self)
 
     def _on_document_switch_key_released(self, controller, keyval, keycode, state):
         if keyval in (Gdk.KEY_Control_L, Gdk.KEY_Control_R):

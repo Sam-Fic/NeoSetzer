@@ -716,6 +716,24 @@ GTK4 的 accelerator 解析写错不报错、只是永不触发或渲染成空�
 - 两者可能不一致：实测把 `gtk-interface-contrast` 置 1 时，`Adw.StyleManager.high-contrast` 仍为 False，Adw 组件仍按普通主题渲染。因此「应用自定义 CSS 的 HC 兜底」与「Adw 组件自身的 HC 外观」要分开验证（见 [ui-verification 1.4](ui-verification.md#14-高对比度与无障碍)）。
 - 主题色缓存（[ColorManager](../../setzer/app/color_manager.py)）必须同时监听 `notify::dark` 与 `notify::high-contrast`，否则 HC 切换后 Cairo 侧继续用旧色。
 
+## 10 Windows 窗口外观（DWM 投影/圆角）
+
+### 10.1 原因与做法
+
+- NeoSetzer 的顶层窗口都带 `Adw.HeaderBar` / `Adw.ToolbarView`，GTK4 Win32 后端走客户端装饰（CSD）：`gdk_surface_set_decorations(surface, 0)` 后 `_gdk_win32_surface_update_style_bits()` 把 `WS_THICKFRAME`、`WS_CAPTION`、`WS_MAXIMIZEBOX` 等样式位全部剥掉（实测窗口样式只剩 `0x14000000`：`WS_VISIBLE | WS_CLIPSIBLINGS`）。DWM 只对带框架信息的窗口施加投影与 Win11 圆角，于是 CSD 窗口无阴影、直角。
+- `GTK_CSD=0` 对设了自定义 titlebar widget 的窗口无效，不能靠换回系统标题栏解决。
+- 做法（`setzer/helpers/win_frame.py`，仅 win32）：不碰 `GWL_STYLE`，只在窗口 realize/map、`maximized` / `fullscreened` / 深浅主题变化时调 DWM：`DwmExtendFrameIntoClientArea(1,1,1,1)` 生成投影与 1px 边框，`DWMWA_WINDOW_CORNER_PREFERENCE=ROUND` 启用系统圆角，`DWMWA_USE_IMMERSIVE_DARK_MODE` 跟随 `Adw.StyleManager:dark`；全屏时外扩改 0、圆角改 `DONOTROUND`，最大化只去圆角。Win11 build 26200 实测（GDI 逐像素采样）：调用前后客户区均为 400×260 不变，窗口四周出现比桌面底色更暗的投影、四角像素不再是窗口底色。
+- 窗口对象由各顶层窗口类构造时 `win_frame.attach(self)`；另有一个 500ms 的 `Gtk.Window.list_toplevels()` 扫描兜底覆盖 Adw 以窗口形式弹出的对话框。取 HWND 走 surface 的 `get_handle` 或 GTK4 Win32 DLL 导出符号 `gdk_win32_surface_get_handle` / `gdk_win32_surface_get_impl_hwnd`，失败静默跳过。`NEOSETZER_NO_NATIVE_FRAME=1` 可整体关闭。
+- 留坑：GTK4 Win32 的 `begin_move_drag` / `begin_resize_drag` 是应用自己用 `SetWindowPos` 模拟的（不会触发系统 Aero Snap / Snap Layouts）。要补齐得同时接管 `WM_NCHITTEST`（标题栏 `HTCAPTION`、边缘 `HT*`、最大化按钮 `HTMAXBUTTON`）并处理最大化按钮的 hover/点击；**不要**只加 `WS_THICKFRAME | WS_CAPTION`——`_gdk_win32_adjust_client_rect()` 会读 `GWL_STYLE` 调 `AdjustWindowRectExForDpi`，向 GTK 之外偷改样式位会让 GTK 的 `gdk_win32_surface_resize` 算出的外框与 `WM_NCCALCSIZE` 全客户区回读互相顶牛，窗口尺寸会逐次膨胀或拖拽错位。
+
+### 10.2 验收清单（Windows 实机）
+
+- 普通窗口：四周有系统投影，Win11 四角圆角；拖到屏幕边缘、Win+←/→ 贴靠、最大化后四角恢复直角、内容不裁切不留缝。
+- 进入/退出全屏：全屏无外扩边、四角不圆；退出后投影与圆角恢复。
+- 深浅主题切换：系统绘制的边框/提示浮层配色跟随；多显示器不同 DPI 与 125%/150%/200% 缩放下无错位。
+- 覆盖主窗口、帮助窗口、PDF 独立预览、Agent 终端、Diff 窗口、窗口式对话框；对照 `NEOSETZER_NO_NATIVE_FRAME=1` 启动确认可回退。
+- 非 Windows 平台不导入 `ctypes.WinDLL` 分支，headless 测试与导入行为不变；纯逻辑由 `tests/python/test_win_frame.py` 覆盖。
+
 ## 相关文档
 
 - [ui-guidelines.md](../ui-guidelines.md) — 设计规范（令牌、控件语义、打扰阶梯）
