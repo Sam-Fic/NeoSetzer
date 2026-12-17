@@ -53,6 +53,7 @@ except Exception:
 # 下面的 FakeSessions 在模块级继承它，若放进 gtk_ready 分支会在 CI 无头
 # 环境下抛 NameError，导致整个测试模块加载失败。
 from setzer.helpers.observable import Observable
+from setzer.ai_fix import agent_session
 
 if gtk_ready:
     from setzer.workspace.sidebar.ai_page.ai_page import AiPage
@@ -60,8 +61,21 @@ if gtk_ready:
 
 
 class FakeSettings:
+    def __init__(self, embedded=True):
+        self.embedded = embedded
+        self.callbacks = []
+
     def get_value(self, section, key):
+        if key == 'ai_fix_embedded_terminal':
+            return self.embedded
         return None
+
+    def connect(self, change_code, callback):
+        self.callbacks.append(callback)
+
+    def emit(self, item):
+        for callback in list(self.callbacks):
+            callback(self, ('preferences', item, None))
 
 
 class FakeSession(GObject.Object):
@@ -117,6 +131,7 @@ class AiPageViewToggleTest(unittest.TestCase):
         self.workspace = mock.Mock()
         self.workspace.get_agent_sessions.return_value = self.manager
         self.workspace.open_documents = []
+        self.workspace.settings = FakeSettings(embedded=True)
         # 批注收集已归位到 Workspace.get_annotation_entries（侧栏与顶栏共用），
         # Mock workspace 上必须显式给空列表，否则 rebuild_list 迭代到 Mock。
         self.workspace.get_annotation_entries.return_value = []
@@ -258,12 +273,86 @@ class AiPageViewToggleTest(unittest.TestCase):
         self.ai_page.reveal_terminal()
         self.assertEqual(self.view.view_toggle.get_active_name(), 'annotations')
 
+    # ---- 内嵌终端开关联动 ----
+
+    def _make_page(self, embedded):
+        manager = FakeSessions()
+        workspace = mock.Mock()
+        workspace.get_agent_sessions.return_value = manager
+        workspace.open_documents = []
+        workspace.settings = FakeSettings(embedded=embedded)
+        workspace.get_annotation_entries.return_value = []
+        return AiPage(workspace)
+
+    def test_embedded_disabled_hides_agent_toggle_and_panel(self):
+        with mock.patch.object(agent_session, 'VTE_AVAILABLE', True):
+            page = self._make_page(embedded=False)
+        group = page.view.view_toggle
+        self.assertIsNone(group.get_toggle_by_name('agent'))
+        self.assertEqual(group.get_active_name(), 'annotations')
+        self.assertIsNone(page.view.content_stack.get_child_by_name('agent'))
+        self.assertFalse(page.view.has_agent_view())
+        self.assertEqual(
+            page.view.content_stack.get_visible_child_name(), 'annotations')
+        # 只剩批注一档时切换组整组隐藏，不留单个无意义按钮。
+        self.assertFalse(group.get_visible())
+
+    def test_embedded_enabled_keeps_agent_toggle_and_panel(self):
+        with mock.patch.object(agent_session, 'VTE_AVAILABLE', True):
+            page = self._make_page(embedded=True)
+        self.assertIsNotNone(page.view.view_toggle.get_toggle_by_name('agent'))
+        self.assertIsNotNone(
+            page.view.content_stack.get_child_by_name('agent'))
+        self.assertTrue(page.view.has_agent_view())
+        self.assertTrue(page.view.view_toggle.get_visible())
+
+    def test_runtime_toggle_off_detaches_panel_and_docks_window(self):
+        with mock.patch.object(agent_session, 'VTE_AVAILABLE', True):
+            page = self._make_page(embedded=True)
+        page.terminal_tabs._popped_out = True
+        page.view.set_active_view('agent')
+        page.workspace.settings.embedded = False
+        page.workspace.settings.emit('ai_fix_embedded_terminal')
+        # 已弹出的独立窗口收回，agent 档与面板从页内摘掉。
+        page.workspace.pop_in_agent_terminal.assert_called_once()
+        self.assertIsNone(page.view.view_toggle.get_toggle_by_name('agent'))
+        self.assertIsNone(page.view.content_stack.get_child_by_name('agent'))
+        self.assertEqual(page.view.view_toggle.get_active_name(), 'annotations')
+
+    def test_runtime_toggle_on_restores_agent_view(self):
+        with mock.patch.object(agent_session, 'VTE_AVAILABLE', True):
+            page = self._make_page(embedded=False)
+        self.assertIsNone(page.view.view_toggle.get_toggle_by_name('agent'))
+        page.workspace.settings.embedded = True
+        page.workspace.settings.emit('ai_fix_embedded_terminal')
+        self.assertIsNotNone(page.view.view_toggle.get_toggle_by_name('agent'))
+        self.assertIsNotNone(
+            page.view.content_stack.get_child_by_name('agent'))
+        self.assertEqual(page.view.view_toggle.get_active_name(), 'annotations')
+        self.assertTrue(page.view.view_toggle.get_visible())
+
+    def test_reveal_terminal_ignored_when_embedded_disabled(self):
+        with mock.patch.object(agent_session, 'VTE_AVAILABLE', True):
+            page = self._make_page(embedded=False)
+        page.reveal_terminal()
+        self.assertEqual(
+            page.view.view_toggle.get_active_name(), 'annotations')
+        self.assertEqual(
+            page.view.content_stack.get_visible_child_name(), 'annotations')
+
+    def test_vte_unavailable_treats_embedded_as_disabled(self):
+        with mock.patch.object(agent_session, 'VTE_AVAILABLE', False):
+            page = self._make_page(embedded=True)
+        self.assertIsNone(page.view.view_toggle.get_toggle_by_name('agent'))
+        self.assertIsNone(page.view.content_stack.get_child_by_name('agent'))
+
     def test_starts_without_tab_when_no_session(self):
         '''初次启动不预建会话：零标签 + 占位卡片。'''
         manager = FakeSessions()
         workspace = mock.Mock()
         workspace.get_agent_sessions.return_value = manager
         workspace.open_documents = []
+        workspace.settings = FakeSettings()
         workspace.get_annotation_entries.return_value = []
         ai_page = AiPage(workspace)
         self.assertEqual(ai_page.terminal_tabs.tab_view.get_n_pages(), 0)

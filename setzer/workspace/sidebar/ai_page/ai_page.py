@@ -87,6 +87,14 @@ class AiPage(object):
         self.workspace.connect('new_document', self.on_document_list_changed)
         self.workspace.connect('document_removed', self.on_document_list_changed)
 
+        # 内嵌终端开关（preferences.ai_fix_embedded_terminal）：关闭时页内
+        # 摘掉 agent 档与终端面板，只留批注；运行时变更同步视图并收回已
+        # 弹出的独立窗口（会话不杀，交标签页关闭按钮管理）。
+        self._embedded_terminal_enabled = self._read_embedded_setting()
+        self.workspace.settings.connect(
+            'settings_changed', self.on_settings_changed)
+        self.view.set_agent_panel_visible(self._embedded_terminal_enabled)
+
         self.view.send_all_button.connect('clicked', self.on_send_all_clicked)
         # 档位（ToggleGroup 无 toggled 信号）：notify::active 驱动内容栈。
         self.view.view_toggle.connect('notify::active', self.on_view_toggle)
@@ -98,6 +106,33 @@ class AiPage(object):
         self.rebuild_list()
 
     # ---- 批注收集 ----
+
+    def _read_embedded_setting(self):
+        '''内嵌终端是否可用：开关开启且 VTE typelib 可用。
+
+        与四处路由判断同一判据（VTE_AVAILABLE and embedded），保证页内
+        形态与实际落点一致；VTE 缺失时即使开关开着也不建内嵌档。
+        '''
+        from setzer.ai_fix import agent_session as agent_session_module
+        return (agent_session_module.VTE_AVAILABLE
+                and bool(self.workspace.settings.get_value(
+                    'preferences', 'ai_fix_embedded_terminal')))
+
+    def on_settings_changed(self, settings, parameter):
+        section, item, value = parameter
+        if section != 'preferences' or item not in (
+                'ai_fix_embedded_terminal', None):
+            return
+        enabled = self._read_embedded_setting()
+        if enabled == self._embedded_terminal_enabled:
+            return
+        self._embedded_terminal_enabled = enabled
+        if not enabled:
+            # 内嵌关闭：先收回已弹出的独立窗口（面板随之摘出），再从页内
+            # 摘掉档位与面板；会话保留在后台。
+            if self.terminal_tabs._popped_out:
+                self.workspace.pop_in_agent_terminal()
+        self.view.set_agent_panel_visible(enabled)
 
     def _all_entries(self):
         '''[(document, annotation), ...]，跨打开文档、按工作区可见编号排序。'''
@@ -620,7 +655,12 @@ class AiPage(object):
         self.view.set_content_view(name)
 
     def reveal_terminal(self):
-        '''发送成功后亮出终端：页内切到终端档（已弹出则由 workspace 抬窗）。'''
+        '''发送成功后亮出终端：页内切到终端档（已弹出则由 workspace 抬窗）。
+
+        内嵌终端关闭/不可用时页内没有 agent 档，路由层此时已走外部终端，
+        这里不再切档。'''
+        if not self.view.has_agent_view():
+            return
         if not self.terminal_tabs._popped_out:
             self.view.set_active_view('agent')
 
