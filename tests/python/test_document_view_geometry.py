@@ -263,9 +263,12 @@ class TestHeaderbarHeightStyles(unittest.TestCase):
     def test_preview_diff_navigation_is_explicitly_scoped(self):
         source = (ROOT / 'setzer/workspace/preview_panel/preview_panel_viewgtk.py').read_text(
             encoding='utf-8')
-        self.assertIn("self.diff_nav.add_css_class('preview-diff-nav')", source)
+        self.assertIn("self.diff_nav.add_css_class('preview-diff-controls')", source)
+        self.assertIn("add_css_class('preview-diff-nav-button')", source)
         css = (ROOT / 'data/resources/style_gtk.css').read_text(encoding='utf-8')
-        self.assertIn('.sidebar-toolbar > box.preview-diff-nav > button', css)
+        self.assertIn('.preview-diff-controls > button.preview-diff-nav-button', css)
+        # 旧的工具栏内联导航样式不再残留（否则会误伤其它按钮的盒模型）。
+        self.assertNotIn('.pdf-preview-toolbar > box.preview-diff-nav > button', css)
 
     def test_overlays_use_post_allocate_inset_hook(self):
         source = (ROOT / WORKSPACE_VIEW).read_text(encoding='utf-8')

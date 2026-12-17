@@ -675,10 +675,23 @@ class PreviewController(object):
         block_id = change.get('block_id')
         on_accept = None
         on_revert = None
+        on_undecided = None
+        on_restore = None
         revert_info = None
+        accepted = block_id in (
+            getattr(self.preview, 'diff_accepted_blocks', None) or ())
+        undecided = block_id in (
+            getattr(self.preview, 'diff_undecided_blocks', None) or ())
         if diff_review is not None:
             if block_id:
-                on_accept = lambda: self._accept_diff_block(diff_review, block_id)
+                if accepted:
+                    on_restore = lambda: self._restore_accepted_diff_block(
+                        diff_review, block_id)
+                else:
+                    on_accept = lambda: self._accept_diff_block(
+                        diff_review, block_id)
+                    on_undecided = lambda active: (
+                        diff_review.set_block_undecided(block_id, active))
             if change.get('file'):
                 describe = getattr(diff_review, 'describe_revert', None)
                 if callable(describe):
@@ -686,11 +699,14 @@ class PreviewController(object):
                 if revert_info is None or revert_info.get('available'):
                     on_revert = lambda: self._revert_diff_block(diff_review, change)
                 # 定位不到（子文件不在磁盘上、同文本多处出现）：不给按钮，
-                # 免得用户点了只看到失败。
+                # 把 revert_info 交给弹窗在窗口内写明原因，免得用户以为不支持。
         show_diff_change_dialog(self.view, change,
                                 crop_provider=self._make_crop_provider(),
                                 on_accept=on_accept, on_revert=on_revert,
-                                revert_info=revert_info)
+                                revert_info=revert_info,
+                                on_undecided=on_undecided,
+                                undecided=undecided,
+                                on_restore=on_restore)
 
     def _accept_diff_block(self, diff_review, block_id):
         '''接受一块：收起标记，不改文档，并把导航器重锚到下一处。
@@ -700,6 +716,19 @@ class PreviewController(object):
         处理（接受非当前块时还要按指纹找回原位置）。
         '''
         diff_review.accept_block(block_id)
+
+    def _restore_accepted_diff_block(self, diff_review, block_id):
+        '''Accepted 视图里取回一块：回到待审并切回 Full 定位到它。'''
+        if not diff_review.restore_accepted_block(block_id):
+            return
+        presenter = getattr(self.view, 'presenter', None)
+        if (presenter is not None
+                and getattr(presenter, 'diff_preview_mode', None) == 'accepted'):
+            presenter.set_diff_preview_mode('full')
+        for index, rectangle in enumerate(self.preview.visible_diff_rectangles()):
+            if rectangle.get('block_id') == block_id:
+                self.preview.jump_to_diff_change(index)
+                break
 
     def _revert_diff_block(self, diff_review, change):
         """撤销一块：写回旧文本；失败时如实说明原因，不做补救性猜测。
@@ -711,10 +740,20 @@ class PreviewController(object):
         ok, reason = diff_review.revert_block(change)
         from setzer.helpers import toast
         if ok:
-            result = getattr(self.preview, 'diff_result', None) or {}
-            if result.get('temporary_preview'):
-                presenter = getattr(
-                    getattr(self.preview, 'view', None), 'presenter', None)
+            block_id = change.get('block_id')
+            if block_id:
+                accepted = getattr(
+                    self.preview, 'diff_accepted_blocks', None)
+                if accepted:
+                    accepted.discard(block_id)
+                undecided = getattr(
+                    self.preview, 'diff_undecided_blocks', None)
+                if undecided:
+                    undecided.discard(block_id)
+            presenter = getattr(
+                getattr(self.preview, 'view', None), 'presenter', None)
+            if (presenter is not None
+                    and getattr(presenter, 'diff_preview_mode', None) == 'accepted'):
                 leave = getattr(presenter, 'leave_accepted_preview', None)
                 if callable(leave):
                     leave()
@@ -782,6 +821,16 @@ class PreviewController(object):
             return None
         return annotations.hit_test(x_offset, y_offset)
 
+    def _diff_badge_at(self, x_offset, y_offset):
+        '''Diff 改动编号角标命中：角标放在 can_target=False 的画布固定层，
+        点击不经 GTK 拾取，与 AI 批注一样由 drawing area 的坐标命中测试决定。'''
+        if not getattr(self.preview, 'showing_diff_pdf', False):
+            return None
+        badges = getattr(self.preview, 'diff_badges', None)
+        if badges is None:
+            return None
+        return badges.hit_test(x_offset, y_offset)
+
     def _get_link_at(self, x_offset, y_offset):
         '''返回鼠标位置命中的链接 [rect, target, type]，未命中返回 None。
 
@@ -805,6 +854,9 @@ class PreviewController(object):
         return None
 
     def update_cursor(self):
+        badges = getattr(self.preview, 'diff_badges', None)
+        if badges is not None:
+            badges.set_hovered(None)
         if self.preview.layout == None:
             self._set_hover_feedback(self.cursor_default)
             return True
@@ -829,6 +881,15 @@ class PreviewController(object):
             self._set_hover_feedback(
                 self.cursor_default, '',
                 self.preview.annotations.get_tooltip(marker))
+            return True
+
+        badge = self._diff_badge_at(x_offset, y_offset)
+        if badge is not None:
+            if badges is not None:
+                badges.set_hovered(badge['index'])
+            self._set_hover_feedback(
+                self.cursor_pointer, '',
+                _('Change {}').format(badge.get('text', '')))
             return True
 
         window_width = content.width
@@ -868,6 +929,13 @@ class PreviewController(object):
         # 角标仅展示：消费普通与 Ctrl+点击，不触发链接、反向同步、
         # 放大镜或文字选择。
         if self._annotation_at(x_offset, y_offset) is not None:
+            return True
+
+        # Diff 改动编号角标：点击跳到该处（与上一处/下一处同一条路径），
+        # 不打开详情弹窗、也不启动文字选择。
+        badge = self._diff_badge_at(x_offset, y_offset)
+        if badge is not None:
+            self.preview.jump_to_diff_change(badge['index'])
             return True
 
         # 独立 AI 框选模式：除角标外，左键手势优先于链接、Ctrl+反查、
@@ -946,6 +1014,8 @@ class PreviewController(object):
         # 角标从按下到松开都只消费；否则松手可能结束上一次文字选区，
         # 或在旧选区上触发块吸附，破坏「角标无 PDF 操作」的约定。
         if self._annotation_at(x_offset, y_offset) is not None:
+            return True
+        if self._diff_badge_at(x_offset, y_offset) is not None:
             return True
 
         # 无论何种状态松开都结束放大镜：即使因边界条件未激活也是无害 no-op。

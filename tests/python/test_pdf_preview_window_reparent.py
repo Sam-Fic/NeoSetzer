@@ -129,9 +129,6 @@ class PanelReparentTest(unittest.TestCase):
         for child in original_children:
             toolbar.append(child)
         panel.append(handle)
-        diff_bar = Gtk.Box()
-        panel.diff_view_bar = diff_bar
-        panel.append(diff_bar)
         self.parent_window.preview_back_button = back_button
         self.parent_window.preview_window_controls = window_controls
 

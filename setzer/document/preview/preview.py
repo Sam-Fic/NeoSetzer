@@ -56,6 +56,7 @@ import setzer.document.preview.preview_page_renderer as preview_page_renderer
 import setzer.document.preview.preview_links_parser as preview_links_parser
 import setzer.document.preview.preview_zoom_manager as preview_zoom_manager
 import setzer.document.preview.preview_annotations as preview_annotations
+import setzer.document.preview.preview_diff_badges as preview_diff_badges
 from setzer.document.preview import annotation_geometry
 from setzer.document.preview.preview_limits import (
     SELECTION_MAX_RASTER_BYTES,
@@ -248,6 +249,11 @@ class Preview(Observable):
         # 已接受的块指纹集合：接受的块不画高亮、不进导航、不计入未读。
         # 由 DiffReview 从文档状态恢复并在接受时更新（见 blocks.py）。
         self.diff_accepted_blocks = set()
+        # 待定（undecided）块指纹：审阅时先挂起、留到最后再看。它们仍算
+        # 待审（高亮/角标/导航都在），但「全部接受」会跳过它们。
+        self.diff_undecided_blocks = set()
+        # Accepted 视图：显示已接受块（可点击取回），而不是临时合成预览。
+        self.diff_show_accepted = False
         # 预览正停在 Diff 空状态页（没有结果可看）：构建回调据此不抢画面。
         self.diff_empty_shown = False
         # 最近一次 diff 结果的失败说明（compare 的 errors 首条）。结果被
@@ -269,6 +275,7 @@ class Preview(Observable):
         self.presenter = preview_presenter.PreviewPresenter(self, self.page_renderer, self.view)
         self.context_menu = context_menu.ContextMenu(self, self.view)
         self.annotations = preview_annotations.PreviewAnnotations(self)
+        self.diff_badges = preview_diff_badges.PreviewDiffBadges(self)
 
         self.document.connect('filename_change', self.on_filename_change)
         self.document.connect('pdf_updated', self.on_pdf_updated)
@@ -2251,6 +2258,7 @@ class Preview(Observable):
             self.diff_failure_detail = ''
             self.diff_rectangles = list()
             self.diff_change_index = None
+            self.diff_show_accepted = False
             self._pending_diff_jump = False
             self._diff_refreshing = False
             if self.showing_diff_pdf:
@@ -2421,8 +2429,11 @@ class Preview(Observable):
         '''命中当前可见的改动矩形，返回对应 change dict。'''
         if self.layout is None:
             return None
-        data = self.layout.get_page_number_and_offsets_by_document_offsets(
-            x_offset, y_offset, self.view.get_viewport_width())
+        try:
+            data = self.layout.get_page_number_and_offsets_by_document_offsets(
+                x_offset, y_offset, self.view.get_viewport_width())
+        except Exception:
+            return None
         if data is None:
             return None
         page_0based, x_pt, y_pt = data
@@ -2448,13 +2459,32 @@ class Preview(Observable):
     def visible_diff_rectangles(self):
         """会画出来的矩形（导航器与计数都以此为准）。
 
-        只排除"已接受"的块：接受的意思是"这块我看过了，别再标记"，所以
-        它既不该画高亮，也不该进导航。不再按归属过滤——跟随 Git 基线之后，
-        提交前的改动本来就是人和 agent 混在一起的。
+        默认（Full）：排除"已接受"的块——接受的意思是"这块我看过了，别再
+        标记"，所以它既不画高亮也不进导航。切到 Accepted 视图时反过来，
+        只显示已接受块，供点击取回（不再生成合成临时 PDF，既修掉合成失败
+        的老问题，也让取回有可点的目标）。不再按归属过滤。
         """
         accepted = getattr(self, 'diff_accepted_blocks', None) or set()
+        if getattr(self, 'diff_show_accepted', False):
+            return [rectangle for rectangle in self.diff_rectangles
+                    if rectangle.get('block_id') in accepted]
         return [rectangle for rectangle in self.diff_rectangles
                 if rectangle.get('block_id') not in accepted]
+
+    def set_diff_show_accepted(self, show):
+        """切换 Full（待审）与 Accepted（已接受）两个显示范围。"""
+        show = bool(show)
+        if getattr(self, 'diff_show_accepted', False) == show:
+            return
+        self.diff_show_accepted = show
+        if self.layout is not None:
+            self.layouter.update_diff_rectangles(self.layout)
+        visible = self.visible_diff_rectangles()
+        self.diff_change_index = 0 if visible else None
+        if visible and not self._scroll_to_rectangle(visible[0]):
+            self._pending_diff_jump = True
+        self.add_change_code('diff_position_changed')
+        self.add_change_code('diff_state_changed')
 
     def agent_touched(self):
         """这一轮改动里有没有 agent 参与（只影响 toast 弹不弹）。"""
@@ -2483,10 +2513,13 @@ class Preview(Observable):
         result = self.diff_result or {}
         changes = result.get('changes') or ()
         accepted = getattr(self, 'diff_accepted_blocks', None) or set()
+        show_accepted = getattr(self, 'diff_show_accepted', False)
         if changes:
             return sum(1 for change in changes
                        if isinstance(change, dict)
-                       and change.get('block_id') not in accepted)
+                       and ((change.get('block_id') in accepted)
+                            if show_accepted
+                            else (change.get('block_id') not in accepted)))
         return len(self.visible_diff_rectangles())
 
     def get_diff_change_by_n(self, change_n):

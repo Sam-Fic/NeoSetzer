@@ -208,6 +208,10 @@ class PreviewPresenter(object):
         （PDF 重排、构建状态），再弹一条只是噪音。文案只说处数，不区分
         归属——用户看的是"共几处改动"，不是"哪处是谁改的"。
         '''
+        # 切换 Full / Accepted 或在弹窗里取回/待定时，diff 矩形集合会变；
+        # 画布必须立刻重绘，否则在用户碰巧触发下一次 draw（悬停、滚动）前
+        # 仍显示上一套外框——切进 Accepted 的第一眼会像“没刷新”。
+        self.view.drawing_area.queue_draw()
         result = preview.diff_result
         if result is None:
             return

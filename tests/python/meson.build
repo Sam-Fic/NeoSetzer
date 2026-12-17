@@ -112,6 +112,7 @@ foreach t : [
   ['test_editor_workflow_safety', 'test_editor_workflow_safety.py'],
   ['test_editor_scroll_anchor', 'test_editor_scroll_anchor.py'],
   ['test_split_resize', 'test_split_resize.py'],
+  ['test_diff_badges', 'test_diff_badges.py'],
   ['test_diff_change_dialog_size', 'test_diff_change_dialog_size.py'],
   ['test_diff_navigation', 'test_diff_navigation.py'],
   ['test_diff_window', 'test_diff_window.py'],

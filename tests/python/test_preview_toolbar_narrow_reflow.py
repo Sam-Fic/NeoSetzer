@@ -162,28 +162,27 @@ class PreviewToolbarNarrowReflowTest(unittest.TestCase):
         action.activate(None)
         self.assertEqual(clicks, [button])
 
-    def test_diff_navigation_gets_overflow_submenu(self):
-        self.panel.set_item_visible(self.panel.detach_button, False)
-        self.panel.set_item_visible(self.panel.magnifier_toggle, False)
-        self.panel.set_item_visible(self.panel.area_select_toggle, False)
-        self.panel.diff_nav_label.set_text('2/9')
+    def test_diff_navigation_stays_out_of_toolbar_and_overflow(self):
+        self.assertIs(self.panel.diff_nav_group.get_parent(),
+                      self.panel.stack_overlay)
+        # 工具栏里不再有 diff 导航；它不该被折进 More 菜单。
+        self.assertNotIn(self.panel.diff_nav_group,
+                         self.panel._toolbar_children())
+        self.assertNotIn(self.panel.diff_nav_group,
+                         self.panel._reflow_widgets())
         self.panel.set_diff_nav_state(1, 9)
         self.panel.set_diff_nav_visible(True)
         self._set_width(430)
         pump(80)
         model = self.panel.more_button.get_menu_model()
-        self.assertIsNotNone(model)
-        found = False
+        if model is None:
+            return
         label_type = GLib.VariantType.new('s')
         for index in range(model.get_n_items()):
             label = model.get_item_attribute_value(index, 'label', label_type)
-            if label is not None and label.get_string() == \
-                    'Review Changes Since the Baseline':
-                found = True
-        self.assertTrue(found, 'More 菜单缺少 Diff 导航子菜单')
-        action = self.panel._menu_actions.get('diff-next')
-        self.assertIsNotNone(action)
-        self.assertTrue(action.get_enabled())
+            if label is not None:
+                self.assertNotEqual(
+                    label.get_string(), 'Review Changes Since the Baseline')
 
     def test_horizontal_measure_does_not_request_full_toolbar(self):
         minimum, natural = self.panel.toolbar.measure(

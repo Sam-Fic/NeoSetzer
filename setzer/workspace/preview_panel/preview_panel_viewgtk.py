@@ -84,16 +84,19 @@ class PreviewPanelView(Gtk.Box):
 
     # 缩放胶囊距卡片内缘的默认间距（原 18px 减去卡片 6px 外边距）。
     ZOOM_CONTROLS_MARGIN = 12
+    # 右缘额外让位：避免与 PDF 滚动条重叠。
+    ZOOM_CONTROLS_RIGHT_MARGIN = 18
     # 卡片底边距：目标提示条滑入时由 set_target_bar_progress 收拢到 0。
     CARD_BOTTOM_MARGIN = 6
 
     # 收起顺序：先隐藏瞬时状态与低频操作，再隐藏演示和页码总数。Diff 导航
-    # 放在演示之前；整组收起后，上一处/下一处/接受当前块仍可从 More 菜单
-    # 操作。返回按钮、窗口按钮、模式切换与页码输入框不参与收起。
+    # 已迁到 PDF 画布右侧悬浮，不参与工具栏收起。返回按钮、窗口按钮、
+    # 模式切换与页码输入框不参与收起。diff 档专属的切换器/来源说明只在
+    # diff 时出现，窄宽时优先收起，保住常驻控件的位置。
     _COLLAPSE_ORDER = (
-        'diff_refreshing_label', 'diff_count_label',
+        'diff_view_switch', 'diff_count_label', 'diff_refresh_button',
         'detach_button', 'magnifier_toggle', 'area_select_toggle',
-        'diff_nav', 'presentation_button', 'paging_of_label',
+        'presentation_button', 'paging_of_label',
     )
     # 判定余量覆盖按钮阴影、CSS 取整与 1px 渲染误差；放宽时额外要求一个
     # 迟滞带，避免分栏宽度 ±1px 抖动让按钮反复进出 More 菜单。
@@ -104,7 +107,7 @@ class PreviewPanelView(Gtk.Box):
     _TOOLBAR_HORIZONTAL_PADDING = 20
     _ACTIONABLE_OVERFLOW = frozenset((
         'magnifier_toggle', 'area_select_toggle', 'presentation_button',
-        'detach_button', 'diff_nav'))
+        'detach_button', 'diff_refresh_button'))
 
     def __init__(self):
         Gtk.Box.__init__(self)
@@ -195,6 +198,36 @@ class PreviewPanelView(Gtk.Box):
         self.paging_of_label.set_hexpand(False)
         self.paging_of_label.add_css_class('dimmed')
         self.toolbar.append(self.paging_of_label)
+
+        # 待审 / 已接受切换：与页码同处首行。两档用短文字，
+        # 完整说明放 tooltip。窄宽时按 _COLLAPSE_ORDER 优先收起。
+        # 只在 diff 档且结果可用时显示。内部 name 保留 'full' 以兼容 presenter 逻辑。
+        self.diff_view_switch = Adw.ToggleGroup()
+        self.diff_view_switch.set_valign(Gtk.Align.CENTER)
+        self.diff_view_switch.add(Adw.Toggle(
+            name='full', label=_('Pending'),
+            tooltip=_('Show changes awaiting review')))
+        self.diff_view_switch.add(Adw.Toggle(
+            name='accepted', label=_('Accepted'),
+            tooltip=_('Show accepted changes (click one to restore it)')))
+        self.diff_view_switch.set_active_name('full')
+        self.diff_view_switch.set_visible(False)
+        self.toolbar.append(self.diff_view_switch)
+
+        # Diff 的改动计数 + 来源说明 + 刷新状态：合并为一行居中显示在空白区。
+        # 显示时接管 stale_label 的 hexpand 弹簧，让自己真正居中。
+        self._diff_refreshing = False
+        self._diff_count_text = ''
+        self._diff_source_text = ''
+        self.diff_count_label = Gtk.Label()
+        self.diff_count_label.add_css_class('dimmed')
+        self.diff_count_label.set_xalign(0.5)
+        self.diff_count_label.set_halign(Gtk.Align.CENTER)
+        self.diff_count_label.set_hexpand(True)
+        self.diff_count_label.set_ellipsize(Pango.EllipsizeMode.END)
+        self.diff_count_label.set_max_width_chars(48)
+        self.diff_count_label.set_visible(False)
+        self.toolbar.append(self.diff_count_label)
 
         # 构建失败提示：居中显示在页码区与右侧按钮之间的空白区，红色突出严重性。
         # 该标签始终占位（hexpand）以把右侧按钮推到最右；无提示时文本为空。
@@ -301,74 +334,50 @@ class PreviewPanelView(Gtk.Box):
         self.detach_button.add_css_class('flat')
         self.toolbar.append(self.detach_button)
 
-        # 这里刻意**没有**「关闭 Diff」按钮：档位本身常驻，切走档位就是
-        # 离开视图（结果与基线都保留，切回来立刻可用）。多一个 × 会让
-        # 同一个动作有两个入口，而两者的效果其实没有区别；真正"丢弃这段
-        # 历史"是 Clear baseline，语义明确且不可混淆，放在命令面板里。
-        # 刷新中提示：compare 在途时原地保留旧 diff 页，用这行小字说明
-        # "正在算新的"，避免用户以为画面卡住了。
-        self.diff_refreshing_label = Gtk.Label(label=_('Updating…'))
-        self.diff_refreshing_label.add_css_class('dimmed')
-        self.diff_refreshing_label.set_visible(False)
-        self.toolbar.append(self.diff_refreshing_label)
+        # 手动刷新 diff 按钮：非 PhiTeX 引擎（latexdiff）时显示，
+        # 触发重新排版并比较。PhiTeX 实时引擎自动刷新，不需要这个。
+        self.diff_refresh_button = Gtk.Button(icon_name='view-refresh-symbolic')
+        self.diff_refresh_button.set_tooltip_text(_('Refresh Diff'))
+        self.diff_refresh_button.update_property(
+            [Gtk.AccessibleProperty.LABEL], [_('Refresh Diff')])
+        self.diff_refresh_button.add_css_class('flat')
+        self.diff_refresh_button.set_visible(False)
+        self.toolbar.append(self.diff_refresh_button)
 
-        # 来源说明：改动来源无法逐处判定时（Git 的工作区 vs HEAD）如实写出来。
-        # 临时视图提示也复用这一行。文本可能很长（工具链/临时视图说明），
-        # 窄侧栏放不下整句：必须省略，否则整条工具栏的 minimum width 会被
-        # 一句话撑到上千像素。
-        self.diff_source_label = Gtk.Label()
-        self.diff_source_label.add_css_class('dimmed')
-        self.diff_source_label.set_ellipsize(Pango.EllipsizeMode.END)
-        self.diff_source_label.set_max_width_chars(48)
-        self.diff_source_label.set_xalign(0)
-        self.diff_source_label.set_hexpand(True)
-        self.diff_source_label.set_visible(False)
+        # 刷新中提示已合并到 diff_count_label（见上方），不再单独建 widget。
+        self.diff_refreshing_label = None
 
-        # Diff 的改动计数：只说"有多少处"，不分来源。
-        # 早期版本这里有 All/Agent/You 三个过滤片，但"谁改的"在跟随 Git
-        # 基线之后意义有限（提交后的改动本来就混在一起），反而让用户先想
-        # "我该按哪个筛"。计数在 diff 档且确有改动时才出现。
-        self.diff_count_label = Gtk.Label()
-        self.diff_count_label.add_css_class('dimmed')
-        self.diff_count_label.set_visible(False)
-        self.toolbar.append(self.diff_count_label)
+        # 来源说明已合并到 diff_count_label（见上方），不再单独建 widget。
+        self.diff_source_label = None
 
-        # 全量 / 已接受态 切换：临时预览只标记仍待审的改动。两档用短文字，
-        # 完整说明放 tooltip——窄侧栏的 diff 工具栏还要放页码、计数和
-        # 导航器，长句子会把它们挤出去。只在 diff 档且结果可用时显示。
-        self.diff_view_switch = Adw.ToggleGroup()
-        self.diff_view_switch.set_valign(Gtk.Align.CENTER)
-        self.diff_view_switch.add(Adw.Toggle(
-            name='full', label=_('Full'),
-            tooltip=_('Show All Changes Since the Baseline')))
-        self.diff_view_switch.add(Adw.Toggle(
-            name='accepted', label=_('Accepted'),
-            tooltip=_('Temporary preview: accepted changes are not marked')))
-        self.diff_view_switch.set_active_name('full')
-        self.diff_view_switch.set_visible(False)
-
-        # diff 改动导航器（diff 档专用）：上一处 / 计数 / 下一处。多处不连续
-        # 的改动靠它逐处走，不用在长文档里肉眼扫高亮。与 diff 档同生灭；
-        # 显示时 presenter 会收起 magnifier / area-select / detach 三个
-        # 按钮腾出位置（见 PreviewPanelPresenter.update_buttons）。
-        # 计数标签用 "2/9" 而非整句（数字自明，免去 i18n 复数）。
-        self.diff_nav = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
-        self.diff_nav.add_css_class('linked')
-        self.diff_nav.add_css_class('preview-diff-nav')
-        self.diff_nav_prev_button = Gtk.Button(icon_name='go-previous-symbolic')
+        # Diff 改动导航：右侧竖排悬浮圆形按钮（上一处 / 接受当前 / 下一处）。
+        # 不再占工具栏位置：PDF 画布右缘中段对齐，浮在内容之上、不随页面滚动。
+        # 上方另挂一枚独立的「全部接受 / 接受其余」胶囊按钮（不在胶囊组
+        # 内部——「待定」在详情弹窗里；这里是批量接受的主入口）。
+        self.diff_nav_group = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,
+                                      spacing=_scaled_px(8))
+        self.diff_nav_group.set_halign(Gtk.Align.END)
+        self.diff_nav_group.set_valign(Gtk.Align.CENTER)
+        self.diff_nav_group.set_margin_end(_scaled_px(self.ZOOM_CONTROLS_RIGHT_MARGIN))
+        self.diff_accept_all_button = Gtk.Button(
+            icon_name='circle-check-symbolic')
+        self.diff_accept_all_button.add_css_class('preview-diff-accept-all')
+        self.diff_accept_all_button.set_visible(False)
+        self._on_diff_accept_all = None
+        self.diff_accept_all_button.connect(
+            'clicked', lambda button: self._on_diff_accept_all
+            and self._on_diff_accept_all())
+        self.diff_nav_group.append(self.diff_accept_all_button)
+        self.diff_nav = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,
+                                spacing=_scaled_px(6))
+        self.diff_nav.add_css_class('preview-diff-controls')
+        self.diff_nav_group.append(self.diff_nav)
+        self.diff_nav_prev_button = Gtk.Button(icon_name='go-up-symbolic')
         self.diff_nav_prev_button.set_tooltip_text(_('Previous Change'))
         self.diff_nav_prev_button.update_property(
             [Gtk.AccessibleProperty.LABEL], [_('Previous Change')])
+        self.diff_nav_prev_button.add_css_class('preview-diff-nav-button')
         self.diff_nav.append(self.diff_nav_prev_button)
-        self.diff_nav_label = Gtk.Label()
-        self.diff_nav_label.add_css_class('dimmed')
-        self.diff_nav_label.set_width_chars(6)
-        self.diff_nav.append(self.diff_nav_label)
-        self.diff_nav_next_button = Gtk.Button(icon_name='go-next-symbolic')
-        self.diff_nav_next_button.set_tooltip_text(_('Next Change'))
-        self.diff_nav_next_button.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('Next Change')])
-        self.diff_nav.append(self.diff_nav_next_button)
         # "接受当前这块"：审阅时最常用的动作，给一个不必点进弹窗的路径。
         # 图标用 object-select（Adwaita 里确有的一张）。
         self.diff_accept_button = Gtk.Button(icon_name='object-select-symbolic')
@@ -377,7 +386,14 @@ class PreviewPanelView(Gtk.Box):
         self.diff_accept_button.update_property(
             [Gtk.AccessibleProperty.LABEL],
             [_('Accept this change')])
+        self.diff_accept_button.add_css_class('preview-diff-nav-button')
         self.diff_nav.append(self.diff_accept_button)
+        self.diff_nav_next_button = Gtk.Button(icon_name='go-down-symbolic')
+        self.diff_nav_next_button.set_tooltip_text(_('Next Change'))
+        self.diff_nav_next_button.update_property(
+            [Gtk.AccessibleProperty.LABEL], [_('Next Change')])
+        self.diff_nav_next_button.add_css_class('preview-diff-nav-button')
+        self.diff_nav.append(self.diff_nav_next_button)
         self.diff_nav.set_visible(False)
         self._on_diff_accept_current = None
         for widget in self._reflow_widgets():
@@ -392,19 +408,11 @@ class PreviewPanelView(Gtk.Box):
                 if isinstance(widget, Gtk.ToggleButton):
                     widget.connect('notify::active',
                                    self._on_button_state_changed)
-        self.diff_nav_label.connect(
-            'notify::label',
-            lambda label, parameter: self._on_reflow_content_changed(
-                self.diff_nav))
         self.page_spin.connect('notify::value', self._on_reflow_content_changed)
         self.page_spin.connect('notify::visible',
                                self._on_core_item_visibility_changed)
         self.mode_switch.connect('notify::visible',
                                  self._on_core_item_visibility_changed)
-        for button in (self.diff_nav_prev_button, self.diff_nav_next_button,
-                       self.diff_accept_button):
-            button.connect('notify::sensitive',
-                           self._on_button_state_changed)
         self.diff_accept_button.connect(
             'clicked', lambda button: self._on_diff_accept_current
             and self._on_diff_accept_current())
@@ -412,7 +420,6 @@ class PreviewPanelView(Gtk.Box):
         self._on_diff_nav_next = None
         self.diff_nav_prev_button.connect('clicked', self._on_diff_nav_prev_clicked)
         self.diff_nav_next_button.connect('clicked', self._on_diff_nav_next_clicked)
-        self.toolbar.append(self.diff_nav)
 
         # 分段控件在窗口控制组之前 append；窗口控制组由 MainWindow 接到
         # 其后，仅在主窗口内嵌右栏展开时可见。
@@ -449,18 +456,6 @@ class PreviewPanelView(Gtk.Box):
         # 的第一次 do_allocate 会在绘制前把它收起，不会闪一帧。
         self.toolbar.append(self.more_button)
 
-        # Diff 内部视图（全量 / 已接受态）与来源说明单独一行：侧栏常见宽度
-        # 只有 400–600px，塞进顶部工具栏会把两个档位名压成 "F…"/"A…"，
-        # 临时视图提示也只剩 "…"。独立一行后文字完整可读，又能常驻显示
-        # "这是临时视图"的语义（只占 diff 视图存在的时段）。
-        # sm=6：分段控件与来源说明之间的行内间隙。
-        self.diff_view_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=_scaled_px(6))
-        # 复用侧栏第二行工具样式：top=0、水平 edge=10、底部 sm=6。
-        self.diff_view_bar.add_css_class('sidebar-subview-tools')
-        self.diff_view_bar.append(self.diff_view_switch)
-        self.diff_view_bar.append(self.diff_source_label)
-        self.diff_view_bar.set_visible(False)
-
         # 工具栏包进 Gtk.WindowHandle：侧栏顶部不是窗口标题栏，否则整条
         # 工具栏不可拖动窗口（issue #15）。空白处可拖动 / 双击最大化，
         # 按钮等子控件仍照常接收点击。弹出独立窗口时工具栏本身会被摘走
@@ -469,7 +464,6 @@ class PreviewPanelView(Gtk.Box):
         self.toolbar_handle = Gtk.WindowHandle()
         self.toolbar_handle.set_child(self.toolbar)
         self.append(self.toolbar_handle)
-        self.append(self.diff_view_bar)
 
         # ---- PDF 内容区：带边距 + 圆角的 card ----
         # set_overflow(HIDDEN) 让 PDF drawingarea 被裁剪到 border-radius 圆角内。
@@ -510,7 +504,7 @@ class PreviewPanelView(Gtk.Box):
         # 12px：stack_overlay 现在就是卡片内缘（外层卡片边距由 content_frame
         # 的 .preview-card 承担），故直接距内缘 12px、避开滚动条。
         # 底部面板出现时由 set_zoom_controls_bottom_inset() 继续上移。
-        self.zoom_controls.set_margin_end(_scaled_px(self.ZOOM_CONTROLS_MARGIN))
+        self.zoom_controls.set_margin_end(_scaled_px(self.ZOOM_CONTROLS_RIGHT_MARGIN))
         self.zoom_controls.set_margin_bottom(self._zoom_bottom_margin)
         for widget in (self.zoom_out_button, self.fit_width_button,
                        self.zoom_level_button, self.zoom_in_button):
@@ -534,6 +528,7 @@ class PreviewPanelView(Gtk.Box):
         self.stack_overlay.set_vexpand(True)
         self.stack_overlay.set_child(self.stack_inset)
         self.stack_overlay.add_overlay(self.zoom_controls)
+        self.stack_overlay.add_overlay(self.diff_nav_group)
 
         # Build Log 底部宿主放进预览内容区：BottomSheet 的覆盖范围就是
         # 圆角卡片内部（而不是整个右栏），面板使用库默认外观。外框卡片
@@ -720,8 +715,8 @@ class PreviewPanelView(Gtk.Box):
         '''候选可见子件按完整自然宽度排列所需的内容宽度。
 
         与 layout manager 的 do_allocate 宽度同口径（已扣除 CSS padding）。
-        stale_label 是 hexpand 弹簧，空文本时宽 0、有文本时允许省略，但它
-        仍是 Box 的一个子件并占据两侧 spacing，因此计入数量、宽度记 0。'''
+        stale_label / diff_count_label 是 hexpand 弹簧，宽度记 0，但
+        仍占两侧 spacing，因此计入数量。'''
         total = 0
         visible_count = 0
         for child in self._toolbar_children():
@@ -736,7 +731,7 @@ class PreviewPanelView(Gtk.Box):
                 # 非收敛子件（如尚未显示的返回按钮）不做候选恢复。
                 if child not in self._reflow_widgets():
                     continue
-            if child is self.stale_label:
+            if child is self.stale_label or child is self.diff_count_label:
                 if not child.get_visible():
                     continue
                 width = 0
@@ -802,9 +797,45 @@ class PreviewPanelView(Gtk.Box):
                 self._has_actionable_overflow(collapsed))
         finally:
             self._applying_visibility = False
+        self._sync_center_spring()
         self._collapsed = set(collapsed)
         if changed:
             self._schedule_overflow_menu_refresh()
+
+    def _sync_center_spring(self):
+        '''确保中间空白区始终有一个控件占据 hexpand 弹簧。
+
+        diff_count_label 可见时由它居中；否则由 stale_label 占据。
+        '''
+        count_shown = self.diff_count_label.get_visible()
+        self.stale_label.set_hexpand(not count_shown)
+
+    def _update_diff_center_text(self):
+        '''把刷新状态、计数与来源说明合并为一行居中显示。
+
+        格式："Updating… · 98 changes · Comparing the working tree…"
+        只有其中一部分时不加分隔符。
+        '''
+        parts = []
+        if self._diff_refreshing:
+            parts.append(_('Updating\u2026'))
+        if self._diff_count_text:
+            parts.append(self._diff_count_text)
+        if self._diff_source_text:
+            parts.append(self._diff_source_text)
+        combined = ' \u00b7 '.join(parts)
+        if combined:
+            self.diff_count_label.set_text(combined)
+            self.diff_count_label.set_tooltip_text(combined)
+            self.stale_label.set_hexpand(False)
+            self.set_item_visible(self.diff_count_label, True)
+        else:
+            self.diff_count_label.set_text('')
+            self.diff_count_label.set_tooltip_text(None)
+            self.set_item_visible(self.diff_count_label, False)
+            self.stale_label.set_hexpand(True)
+        self._last_reflow_width = None
+        self.request_reflow()
 
     def reflow_for_width(self, content_width):
         '''按 layout manager 给出的内容宽度在分配前同步收敛。'''
@@ -851,24 +882,7 @@ class PreviewPanelView(Gtk.Box):
             widget = getattr(self, name)
             if widget not in self._collapsed or not self._is_base_visible(widget):
                 continue
-            if name in ('paging_of_label', 'diff_refreshing_label',
-                        'diff_count_label'):
-                continue
-            if name == 'diff_nav':
-                submenu = Gio.Menu()
-                for action_name, label, source in (
-                        ('previous', _('Previous Change'), self.diff_nav_prev_button),
-                        ('next', _('Next Change'), self.diff_nav_next_button),
-                        ('accept', _('Accept This Change (Stop Marking It)'),
-                         self.diff_accept_button)):
-                    action = self._ensure_button_action(
-                        'diff-' + action_name, source)
-                    item = Gio.MenuItem.new(
-                        label, 'preview-panel.diff-' + action_name)
-                    action.set_enabled(source.get_sensitive())
-                    submenu.append_item(item)
-                model.append_submenu(
-                    _('Review Changes Since the Baseline'), submenu)
+            if name in ('paging_of_label', 'diff_count_label'):
                 continue
             item = self._create_overflow_item(name, widget)
             if item is not None:
@@ -884,11 +898,13 @@ class PreviewPanelView(Gtk.Box):
                 _('Magnifier: hold left mouse button on the PDF to zoom'),
             'area_select_toggle': _('Select an Area for AI Annotation'),
             'detach_button': _('Detach Preview to Separate Window'),
+            'diff_refresh_button': _('Refresh Diff'),
         }
         action_names = {
             'magnifier_toggle': 'magnifier',
             'area_select_toggle': 'area-select',
             'detach_button': 'detach',
+            'diff_refresh_button': 'diff-refresh',
         }
         if name == 'presentation_button':
             # 演示动作已有全局快捷键、命令面板和独立窗口 action 接线，
@@ -1051,33 +1067,20 @@ class PreviewPanelView(Gtk.Box):
                 _('{base} — new changes').format(base=base) if unread else base)
 
     def set_diff_refreshing(self, refreshing):
-        self.set_item_visible(self.diff_refreshing_label, refreshing)
+        self._diff_refreshing = bool(refreshing)
+        self._update_diff_center_text()
+        self.diff_refresh_button.set_sensitive(not refreshing)
+
+    def set_diff_refresh_button_visible(self, visible):
+        self.set_item_visible(self.diff_refresh_button, bool(visible))
 
     def set_diff_source_hint(self, text):
-        '''Diff 视图第二行的一行来源说明（None/空串 = 隐藏）。
-
-        只有"改动来源无法逐处判定"时才出现（例如 Git 的「工作区 vs HEAD」，
-        改动的作者是历史而不是本次编辑器会话），如实说明比让用户对着
-        满屏"未标注"猜要好。
-        '''
-        if text:
-            self.diff_source_label.set_text(text)
-            self.diff_source_label.set_tooltip_text(text)
-            self.diff_source_label.set_visible(True)
-        else:
-            self.diff_source_label.set_text('')
-            self.diff_source_label.set_tooltip_text(None)
-            self.diff_source_label.set_visible(False)
-        self._sync_diff_view_bar()
+        '''设置来源说明（与计数合并显示，None/空串 = 无说明）。'''
+        self._diff_source_text = text or ''
+        self._update_diff_center_text()
 
     def set_diff_view_switch_visible(self, visible):
-        self.diff_view_switch.set_visible(bool(visible))
-        self._sync_diff_view_bar()
-
-    def _sync_diff_view_bar(self):
-        visible = (self.diff_view_switch.get_visible()
-                   or self.diff_source_label.get_visible())
-        self.diff_view_bar.set_visible(visible)
+        self.set_item_visible(self.diff_view_switch, bool(visible))
 
     def set_diff_view_switch_sensitive(self, sensitive):
         for name in ('full', 'accepted'):
@@ -1091,37 +1094,62 @@ class PreviewPanelView(Gtk.Box):
             return
         self.diff_view_switch.set_active_name(mode)
 
-    def set_diff_count(self, count):
-        """显示"N 处改动"；0 或 None 时隐藏。
-
-        只给总数：用户在 Diff 档里关心的是"还有多少要看"，不是"这处是谁改的"。
-        """
+    def set_diff_count(self, count, accepted=False):
+        """显示"N 处改动 / N 处已接受"（与来源说明合并居中）。"""
         if not count:
-            self.diff_count_label.set_text('')
-            self.set_item_visible(self.diff_count_label, False)
-            return
-        self.diff_count_label.set_text(
-            _ngettext('{} change', '{} changes', count).format(count))
-        self.set_item_visible(self.diff_count_label, True)
+            self._diff_count_text = ''
+        elif accepted:
+            self._diff_count_text = _('{} accepted').format(count)
+        else:
+            self._diff_count_text = _ngettext(
+                '{} change', '{} changes', count).format(count)
+        self._update_diff_center_text()
 
     def set_diff_nav_visible(self, visible):
-        '''导航器跟着 diff 档走：只有正看着 diff PDF 且确有改动时才给
+        '''导航组跟着 diff 档走：只有正看着 diff PDF 且确有改动/可接受项时才给
         （否则一排 0/0 的死按钮只是占位）。'''
-        self.set_item_visible(self.diff_nav, visible)
+        self.set_item_visible(self.diff_nav_group, visible)
 
-    def set_diff_nav_state(self, index, total):
-        '''index 0-based、total 为改动处数：更新 "2/9" 与两端禁用。
+    def set_diff_nav_buttons_visible(self, visible):
+        '''只控制右侧胶囊本体（批量接受按钮可独立于胶囊显示）。'''
+        self.diff_nav.set_visible(bool(visible))
+
+    def set_diff_accept_all(self, visible, label='', tooltip=''):
+        '''上方批量接受按钮：仅图标，动作名与说明由 tooltip 承载。'''
+        label = label or ''
+        tooltip = tooltip or ''
+        if label and tooltip:
+            tooltip_text = '{} — {}'.format(label, tooltip)
+        else:
+            tooltip_text = label or tooltip
+        self.diff_accept_all_button.set_tooltip_text(tooltip_text or None)
+        self.diff_accept_all_button.update_property(
+            [Gtk.AccessibleProperty.LABEL],
+            [label or tooltip_text or _('Accept All')])
+        if tooltip:
+            self.diff_accept_all_button.update_property(
+                [Gtk.AccessibleProperty.DESCRIPTION], [tooltip])
+        self.diff_accept_all_button.set_visible(bool(visible))
+
+    def set_diff_accept_all_handler(self, handler):
+        self._on_diff_accept_all = handler
+
+    def set_diff_nav_state(self, index, total, accepted_mode=False):
+        '''index 0-based、total 为改动处数：更新三个悬浮按钮的禁用状态。
 
         两端不循环：审阅是有终点的线性过程，最后一处再点"下一处"跳回
-        第一处会让人分不清"看完了"还是"又开始了"。'''
+        第一处会让人分不清"看完了"还是"又开始了"；当前位置的编号由 PDF
+        上的改动角标表达，工具栏不再单列 "1/101" 计数。'''
+        self.diff_accept_button.set_visible(not accepted_mode)
         if total <= 0:
-            self.diff_nav_label.set_text('')
             self.diff_nav_prev_button.set_sensitive(False)
             self.diff_nav_next_button.set_sensitive(False)
+            self.diff_accept_button.set_sensitive(False)
             return
-        self.diff_nav_label.set_text('{}/{}'.format(index + 1, total))
         self.diff_nav_prev_button.set_sensitive(index > 0)
         self.diff_nav_next_button.set_sensitive(index < total - 1)
+        if not accepted_mode:
+            self.diff_accept_button.set_sensitive(True)
 
     def set_diff_nav_handlers(self, previous, next_, accept=None):
         self._on_diff_nav_previous = previous

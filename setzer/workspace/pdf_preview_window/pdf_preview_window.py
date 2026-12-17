@@ -298,10 +298,8 @@ class PdfPreviewWindow(Adw.Window):
             stale_label.set_hexpand(False)
             stale_label.set_max_width_chars(24)
 
-        for root in (self.toolbar_start, self.toolbar_end,
-                     getattr(panel, 'diff_view_bar', None)):
-            if root is not None:
-                self._watch_toolbar_layout(root)
+        for root in (self.toolbar_start, self.toolbar_end):
+            self._watch_toolbar_layout(root)
 
         self._disconnect_display_metrics()
         settings = Gtk.Settings.get_default()
@@ -355,7 +353,7 @@ class PdfPreviewWindow(Adw.Window):
             handle.set_child(None)
             handle.set_child(toolbar)
         elif toolbar.get_parent() is None:
-            # 原本就是 panel 的第一个子件，位于 diff_view_bar 之前。
+            # 原本就是 panel 的第一个子件。
             panel.prepend(toolbar)
         if self._stale_label is not None:
             if self._stale_label_hexpand is not None:
@@ -425,12 +423,6 @@ class PdfPreviewWindow(Adw.Window):
             return False
         result = self.headerbar.measure(Gtk.Orientation.HORIZONTAL, -1)
         minimum = max(0, result[0])
-        # Diff 第二行不属于 HeaderBar；它可见时也要完整容纳分段控件。
-        # 来源标签可省略，因此长说明不会成为不可压缩的宽度下限。
-        diff_bar = getattr(self._panel, 'diff_view_bar', None)
-        if diff_bar is not None and diff_bar.get_visible():
-            diff_result = diff_bar.measure(Gtk.Orientation.HORIZONTAL, -1)
-            minimum = max(minimum, max(0, diff_result[0]))
         if minimum > 0 and self.get_size_request()[0] != minimum:
             self.set_size_request(minimum, -1)
         return False

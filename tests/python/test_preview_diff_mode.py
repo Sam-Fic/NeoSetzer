@@ -25,6 +25,8 @@ from unittest import mock
 # presenter 的方法体里有 _() 翻译调用（运行时由启动脚本注入 builtins）。
 # 这里补一个恒等注入，与 tests/python 下其它提取方法体的用例一致。
 builtins._ = getattr(builtins, '_', lambda message: message)
+builtins._ngettext = getattr(
+    builtins, '_ngettext', lambda s, p, n: s if n == 1 else p)
 
 ROOT = Path(__file__).resolve().parents[2]
 PRESENTER = 'setzer/workspace/preview_panel/preview_panel_presenter.py'
@@ -46,7 +48,7 @@ METHODS = ['set_mode', '_target_preview', '_sync_mode_switch',
            '_reset_accepted_preview_state', '_sync_diff_view_switch',
            '_on_diff_view_switch_changed', 'set_diff_preview_mode',
            'on_accepted_preview_failed', 'leave_accepted_preview',
-           '_restore_full_diff_result']
+           '_restore_full_diff_result', 'on_diff_accept_all']
 
 
 def load_methods(relative_path, class_name, method_names, namespace):
@@ -86,6 +88,17 @@ class FakeModeSwitch:
         return self.active_name
 
 
+class FakeButton:
+    def __init__(self):
+        self._handlers = {}
+
+    def connect(self, signal, handler):
+        self._handlers.setdefault(signal, []).append(handler)
+
+    def set_sensitive(self, _val):
+        pass
+
+
 class FakeView:
     def __init__(self, names=('pdf', 'snippet')):
         self.mode_switch = FakeModeSwitch(names)
@@ -98,7 +111,15 @@ class FakeView:
         self.diff_nav_visible = False
         self.diff_nav_state = None
         self.diff_nav_handlers = None
+        self.diff_nav_buttons_visible = True
+        self.diff_accept_all_state = (False, '', '')
+        self.diff_accept_all_handler = None
         self.diff_refreshing = False
+        self.diff_refresh_button_visible = False
+        self.diff_refresh_button = FakeButton()
+
+    def set_diff_refresh_button_visible(self, visible):
+        self.diff_refresh_button_visible = bool(visible)
 
     def set_diff_toggle_visible(self, visible):
         self.diff_toggle_visible = visible
@@ -110,8 +131,18 @@ class FakeView:
     def set_diff_nav_visible(self, visible):
         self.diff_nav_visible = visible
 
-    def set_diff_nav_state(self, index, total):
+    def set_diff_nav_buttons_visible(self, visible):
+        self.diff_nav_buttons_visible = bool(visible)
+
+    def set_diff_accept_all(self, visible, label='', tooltip=''):
+        self.diff_accept_all_state = (bool(visible), label, tooltip)
+
+    def set_diff_accept_all_handler(self, handler):
+        self.diff_accept_all_handler = handler
+
+    def set_diff_nav_state(self, index, total, accepted_mode=False):
         self.diff_nav_state = (index, total)
+        self.diff_nav_accepted_mode = accepted_mode
 
     def set_diff_nav_handlers(self, previous, next_):
         self.diff_nav_handlers = (previous, next_)
@@ -125,8 +156,9 @@ class FakeView:
     def set_diff_unread(self, unread):
         self.diff_unread = bool(unread)
 
-    def set_diff_count(self, count):
+    def set_diff_count(self, count, accepted=False):
         self.diff_count = count
+        self.diff_count_accepted = accepted
 
     def set_diff_view_switch_visible(self, visible):
         self.diff_view_switch_visible = bool(visible)
@@ -154,6 +186,9 @@ class FakePreview:
         self.diff_rectangles = []
         self.diff_change_index = None
         self.step_calls = []
+        self.diff_accepted_blocks = set()
+        self.diff_undecided_blocks = set()
+        self.diff_show_accepted = False
         # 模拟 "diff PDF 打不开" 的失败模式：show_diff_pdf 不置位。
         self.show_diff_succeeds = True
 
@@ -217,6 +252,9 @@ class FakePreview:
     def set_diff_result(self, result):
         self.diff_result = result
         self.result_sets = getattr(self, 'result_sets', 0) + 1
+
+    def set_diff_show_accepted(self, show):
+        self.diff_show_accepted = bool(show)
 
     def begin_diff_refresh(self):
         self.refreshing_started = True
@@ -620,9 +658,15 @@ class ToggleViewGuardTest(unittest.TestCase):
         source = (ROOT / 'setzer/workspace/preview_panel/preview_panel_viewgtk.py').read_text(
             encoding='utf-8')
         self.assertIn('self.diff_nav = Gtk.Box', source)
-        self.assertIn('go-previous-symbolic', source)
-        self.assertIn('go-next-symbolic', source)
+        self.assertIn('Gtk.Orientation.VERTICAL', source)
+        self.assertIn('go-up-symbolic', source)
+        self.assertIn('go-down-symbolic', source)
+        self.assertIn('preview-diff-controls', source)
+        self.assertIn('self.stack_overlay.add_overlay(self.diff_nav_group)', source)
         self.assertIn('def set_diff_nav_state', source)
+        # Gtk4 的 can-target=False 会连同子控件一起排除在拾取之外，
+        # 悬浮导航容器不能设，否则三个按钮全部点不动。
+        self.assertNotIn('self.diff_nav.set_can_target(False)', source)
 
 
 class DiffNavigatorTest(unittest.TestCase):
@@ -806,57 +850,121 @@ class AcceptedViewSwitchTest(unittest.TestCase):
         self.assertTrue(presenter.view.diff_view_switch_sensitive)
         self.assertEqual(presenter.view.diff_view_switch.active_name, 'full')
 
-    def test_switch_to_accepted_starts_background_generation(self):
+    def test_switch_to_accepted_switches_overlay_without_rebuild(self):
         presenter, preview, review = self._presenter()
         presenter.set_diff_preview_mode('accepted')
         self.assertEqual(presenter.diff_preview_mode, 'accepted')
         self.assertEqual(presenter.view.diff_view_switch.active_name, 'accepted')
-        review.set_accepted_preview_active.assert_called_once_with(True)
-        review.request_accepted_preview.assert_called_once_with(preview.pdf_filename)
-        self.assertTrue(preview.refreshing_started)
+        self.assertTrue(preview.diff_show_accepted)
+        review.set_accepted_preview_active.assert_not_called()
+        review.request_accepted_preview.assert_not_called()
+        self.assertFalse(getattr(preview, 'refreshing_started', False))
 
-    def test_switch_back_restores_cached_full_result(self):
+    def test_switch_back_clears_overlay_flag_and_keeps_full_result(self):
         presenter, preview, review = self._presenter()
-        pending = dict(DIFF_RESULT, temporary_preview=True)
-        preview.diff_result = pending
         presenter.diff_preview_mode = 'accepted'
-        presenter._request_diff_refresh = mock.Mock()
+        preview.diff_show_accepted = True
         presenter.set_diff_preview_mode('full')
         self.assertEqual(presenter.diff_preview_mode, 'full')
+        self.assertFalse(preview.diff_show_accepted)
         self.assertEqual(preview.diff_result, DIFF_RESULT)
-        review.set_accepted_preview_active.assert_called_once_with(False)
-        presenter._request_diff_refresh.assert_called_once_with(notify=False)
+        review.set_accepted_preview_active.assert_not_called()
 
-    def test_switch_back_without_cache_clears_temporary_result(self):
-        presenter, preview, review = self._presenter()
-        preview.diff_result = dict(DIFF_RESULT, temporary_preview=True)
+    def test_accepted_view_shows_accepted_hint_and_count(self):
+        presenter, preview, _review = self._presenter()
+        preview.showing_diff_pdf = True
+        preview.diff_rectangles = [{'block_id': 'b1'}]
         presenter.diff_preview_mode = 'accepted'
-        presenter._request_diff_refresh = mock.Mock()
-        review.full_result_ready.return_value = False
-        presenter.set_diff_preview_mode('full')
-        # 没有全量缓存时必须清空，不能让临时 PDF 顶着 Full 档继续显示；
-        # 结果清掉后切换器随之隐藏（等刷新重新算出全量再出现）。
-        self.assertIsNone(preview.diff_result)
-        self.assertFalse(presenter.view.diff_view_switch_visible)
-
-    def test_temporary_result_shows_temporary_hint(self):
-        presenter, _preview, _review = self._presenter(
-            dict(DIFF_RESULT, temporary_preview=True))
         presenter._sync_diff_status()
-        self.assertIn('Temporary view', presenter.view.diff_source_hint)
+        self.assertIn('accepted changes', presenter.view.diff_source_hint)
+        self.assertTrue(presenter.view.diff_count_accepted)
+        self.assertEqual(presenter.view.diff_count, 1)
 
-    def test_leaving_diff_resets_accepted_mode_and_restores_full_result(self):
-        preview = FakePreview(dict(DIFF_RESULT, temporary_preview=True))
+    def test_leaving_diff_resets_accepted_flag(self):
+        preview = FakePreview(DIFF_RESULT)
+        preview.diff_show_accepted = True
         presenter = FakePresenter(preview)
         presenter.mode = 'diff'
         presenter.view.mode_switch.names.append('diff')
         presenter.diff_preview_mode = 'accepted'
+        presenter._diff_view_document = presenter._target_document()
         review = mock.Mock()
-        review.full_result_ready.return_value = True
-        review.full_result.return_value = DIFF_RESULT
-        document = presenter._target_document()
-        document.build_system.diff_review = review
-        presenter._target_document = lambda: document
+        presenter._target_diff_review = lambda: review
         presenter.set_mode('pdf')
         self.assertEqual(presenter.diff_preview_mode, 'full')
-        self.assertEqual(preview.diff_result, DIFF_RESULT)
+        self.assertFalse(preview.diff_show_accepted)
+
+
+class DiffAcceptAllTest(unittest.TestCase):
+    '''批量接受按钮：无待定也给、有待定时跳过并显示剩余数量。'''
+
+    def _presenter(self, changes, undecided=()):
+        result = dict(DIFF_RESULT, changes=list(changes))
+        preview = FakePreview(result)
+        preview.showing_diff_pdf = True
+        preview.diff_rectangles = [{'block_id': c['block_id']}
+                                   for c in changes
+                                   if c['block_id'] not in undecided]
+        preview.diff_accepted_blocks = set()
+        preview.diff_undecided_blocks = set(undecided)
+        presenter = FakePresenter(preview)
+        presenter.mode = 'diff'
+        return presenter, preview
+
+    def test_accept_all_visible_without_undecided(self):
+        presenter, _preview = self._presenter(
+            [{'block_id': 'b1'}, {'block_id': 'b2'}])
+        presenter._sync_diff_navigator()
+        visible, label, _tooltip = presenter.view.diff_accept_all_state
+        self.assertTrue(visible)
+        self.assertEqual(label, 'Accept All')
+        self.assertTrue(presenter.view.diff_nav_visible)
+        self.assertTrue(presenter.view.diff_nav_buttons_visible)
+
+    def test_accept_all_button_survives_when_no_visible_count(self):
+        presenter, preview = self._presenter(
+            [{'block_id': 'b1'}, {'block_id': 'b2'}])
+        preview.diff_rectangles = []
+        presenter._sync_diff_navigator()
+        visible, label, _tooltip = presenter.view.diff_accept_all_state
+        self.assertTrue(visible)
+        self.assertEqual(label, 'Accept All')
+        self.assertTrue(presenter.view.diff_nav_visible)
+        self.assertFalse(presenter.view.diff_nav_buttons_visible)
+
+    def test_accept_others_excludes_undecided(self):
+        presenter, _preview = self._presenter(
+            [{'block_id': 'b1'}, {'block_id': 'b2'}, {'block_id': 'b3'}],
+            undecided={'b2'})
+        presenter._sync_diff_navigator()
+        visible, label, _tooltip = presenter.view.diff_accept_all_state
+        self.assertTrue(visible)
+        self.assertEqual(label, 'Accept Others (2)')
+
+    def test_accepted_and_undecided_state_does_not_show_accept_all(self):
+        presenter, preview = self._presenter(
+            [{'block_id': 'b1'}, {'block_id': 'b2'}],
+            undecided={'b1', 'b2'})
+        preview.diff_rectangles = []
+        presenter._sync_diff_navigator()
+        visible, _label, _tooltip = presenter.view.diff_accept_all_state
+        self.assertFalse(visible)
+        self.assertFalse(presenter.view.diff_nav_visible)
+
+    def test_on_diff_accept_all_accepts_and_offers_undo(self):
+        presenter, _preview = self._presenter(
+            [{'block_id': 'b1'}, {'block_id': 'b2'}])
+        review = mock.Mock()
+        review.review_snapshot.return_value = ({'b9'}, {'b2'})
+        review.accept_blocks_except_undecided.return_value = 2
+        presenter._target_diff_review = lambda: review
+        toast = mock.Mock()
+        presenter.on_diff_accept_all.__globals__['toast'] = toast
+        presenter.on_diff_accept_all()
+        toast.show.assert_called_once()
+        args, kwargs = toast.show.call_args
+        self.assertIn('2', args[0])
+        self.assertEqual(kwargs['button_label'], 'Undo')
+        kwargs['on_button_clicked']()
+        review.restore_review_snapshot.assert_called_once_with(
+            ({'b9'}, {'b2'}))

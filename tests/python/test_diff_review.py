@@ -38,6 +38,8 @@ class FakePreview:
         self.diff_rectangles = []
         self.diff_change_index = None
         self.diff_accepted_blocks = set()
+        self.diff_undecided_blocks = set()
+        self.reanchors = []
         self.codes = []
 
     def set_diff_result(self, result):
@@ -52,6 +54,9 @@ class FakePreview:
 
     def visible_diff_rectangles(self):
         return list(self.diff_rectangles)
+
+    def reanchor_diff_change(self, anchor):
+        self.reanchors.append(anchor)
 
 
 class FakeSession:
@@ -520,20 +525,26 @@ class StopCompareTest(unittest.TestCase):
 
 
 class WiringGuardTest(unittest.TestCase):
-    '''接线守护：diff 查询必须挂在 is_phitex_live_build 分支内
-    （同 ChangeHighlight 的 LivePathOnlyTest 范式）。'''
+    '''接线守护：每次产出 PDF 都必须通知 DiffReview。
 
-    def test_diff_after_build_in_phitex_live_branch(self):
+    实时后端（PhiTeX live）据此重跑比较；非实时后端（latexdiff）由
+    diff_after_build 内部的 manual 门控决定不自动算，但必须让它有机会
+    撤掉 Updating 标记并消费挂起的手动比较请求。'''
+
+    def test_diff_after_build_called_for_every_build(self):
         source = (ROOT / 'setzer/document/build_system/build_system.py').read_text(
             encoding='utf-8')
         marker = 'self.diff_review.diff_after_build(pdf_filename)'
         position = source.find(marker)
         self.assertNotEqual(position, -1,
                             'build_system 必须调用 diff_review.diff_after_build')
-        # 调用点之前 700 字符内必须出现 live 门控——防止哪天被挪到
-        # 无条件路径（传统引擎每次构建都整份重编，compare 毫无意义）。
-        window = source[max(0, position - 700):position]
-        self.assertIn('is_phitex_live_build()', window)
+        # 非实时后端的手动门控在 DiffReview.diff_after_build 内部，不再用
+        # is_phitex_live_build 把调用本身包死在 live 分支里。
+        after = source[position:position + 500]
+        self.assertNotRegex(
+            source[max(0, position - 400):position],
+            r'if self\.is_phitex_live_build\(\):\n\s+[^\n]*#')
+        self.assertIn('if self.is_phitex_live_build():', after)
 
     def test_shutdown_calls_diff_review(self):
         source = (ROOT / 'setzer/document/build_system/build_system.py').read_text(
@@ -873,6 +884,72 @@ class FullPdfCacheSafetyTest(unittest.TestCase):
         # 复制失败的全量结果必须丢弃（含签名），下一轮才会真的重试。
         self.assertIsNone(diff._full_signature)
         self.assertIsNone(diff.full_result())
+
+
+class UndecidedAndRestoreTest(unittest.TestCase):
+    '''待定集合、批量接受与 Accepted 取回的状态机。'''
+
+    def _diff_with_changes(self, block_ids):
+        diff = make_diff('x')
+        preview = diff.document.preview
+        preview.diff_result = {
+            'changes': [{'block_id': block_id, 'n': index + 1}
+                        for index, block_id in enumerate(block_ids)],
+        }
+        preview.diff_rectangles = [
+            {'block_id': block_id} for block_id in block_ids]
+        preview.diff_change_index = 0
+        return diff, preview
+
+    def test_set_block_undecided_is_toggle(self):
+        diff, preview = self._diff_with_changes(['b1', 'b2'])
+        self.assertTrue(diff.set_block_undecided('b2', True))
+        self.assertEqual(preview.diff_undecided_blocks, {'b2'})
+        self.assertIn('diff_state_changed', preview.codes)
+        self.assertFalse(diff.set_block_undecided('b2', True))
+        self.assertTrue(diff.set_block_undecided('b2', False))
+        self.assertEqual(preview.diff_undecided_blocks, set())
+
+    def test_undecided_cannot_be_marked_accepted(self):
+        diff, preview = self._diff_with_changes(['b1'])
+        preview.diff_accepted_blocks = {'b1'}
+        self.assertFalse(diff.set_block_undecided('b1', True))
+        self.assertEqual(preview.diff_undecided_blocks, set())
+
+    def test_accept_blocks_except_undecided_skips_marked(self):
+        diff, preview = self._diff_with_changes(['b1', 'b2', 'b3'])
+        diff.set_block_undecided('b2', True)
+        count = diff.accept_blocks_except_undecided()
+        self.assertEqual(count, 2)
+        self.assertEqual(preview.diff_accepted_blocks, {'b1', 'b3'})
+        # 待定块仍留在待审范围里
+        self.assertEqual(preview.diff_undecided_blocks, {'b2'})
+        self.assertEqual(diff.accept_blocks_except_undecided(), 0)
+
+    def test_review_snapshot_undo_restores_both_sets(self):
+        diff, preview = self._diff_with_changes(['b1', 'b2', 'b3'])
+        diff.set_block_undecided('b2', True)
+        snapshot = diff.review_snapshot()
+        diff.accept_blocks_except_undecided()
+        self.assertTrue(diff.restore_review_snapshot(snapshot))
+        self.assertEqual(preview.diff_accepted_blocks, set())
+        self.assertEqual(preview.diff_undecided_blocks, {'b2'})
+
+    def test_restore_accepted_block_returns_to_pending(self):
+        diff, preview = self._diff_with_changes(['b1', 'b2'])
+        preview.diff_accepted_blocks = {'b1'}
+        preview.diff_change_index = 0
+        self.assertTrue(diff.restore_accepted_block('b1'))
+        self.assertEqual(preview.diff_accepted_blocks, set())
+        self.assertEqual(preview.reanchors[-1], 'b1')
+        self.assertFalse(diff.restore_accepted_block('b1'))
+
+    def test_accept_block_clears_undecided_mark(self):
+        diff, preview = self._diff_with_changes(['b1'])
+        diff.set_block_undecided('b1', True)
+        self.assertTrue(diff.accept_block('b1'))
+        self.assertEqual(preview.diff_accepted_blocks, {'b1'})
+        self.assertEqual(preview.diff_undecided_blocks, set())
 
 
 if __name__ == '__main__':

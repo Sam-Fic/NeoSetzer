@@ -21,7 +21,7 @@
 old_text/new_text/section）。只读展示：非模态的信息反馈本该走 Toast，
 但前后文本可能各占多行，Toast 装不下——用弹窗展示、不做任何决定项，
 符合 ui-guidelines「需要用户做出决定的场景才用 AlertDialog」之外的
-轻量替代（本弹窗无动作按钮，仅一个 Close）。
+轻量替代（关闭走窗口原生关闭按钮，可选动作放底部动作条）。
 '''
 
 import builtins
@@ -44,6 +44,7 @@ from gi.repository import GLib, Gtk, Adw
 
 from setzer.app.ui_zoom import UIZoomManager
 from setzer.helpers.clamp import scale_dialog_clamps_on_map
+from setzer.helpers.ellipsize import ellipsize_window_title_subtitle
 
 
 # kind → (徽章文案, 文本着色 class)。error/success/warning 是 Adwaita 内建
@@ -90,14 +91,20 @@ def confirm_diff_revert(parent, revert_info, on_confirmed):
 class DiffChangeDialog(Adw.Dialog):
 
     def __init__(self, change, crop_provider=None, on_accept=None,
-                 on_revert=None, revert_info=None):
+                 on_revert=None, revert_info=None, on_undecided=None,
+                 undecided=False, on_restore=None):
         super().__init__()
         self._on_accept = on_accept
         self._on_revert = on_revert
+        self._on_undecided = on_undecided
+        self._on_restore = on_restore
         self._revert_info = revert_info or {}
+        self._revert_info_given = revert_info is not None
         change_n = change.get('n')
         section = (change.get('section') or '').strip()
-        self.set_title(_('Change {}').format(change_n) if section == '' else section)
+        title_text = (_('Change {}').format(change_n)
+                      if section == '' else section)
+        self.set_title(title_text)
         # 宽度 480 为 §6.5 档位外特例：预览浮层，跟手小窗，不进档位。
         # §6.5「高度不设档」→ 高度按内容定值：360 = 标题栏 46 + 前/后文本卡
         # 各约 120 的正文视区 + 12 外距，够看清一处改动的上下文而不至于
@@ -110,35 +117,25 @@ class DiffChangeDialog(Adw.Dialog):
         self.set_content_width(UIZoomManager.scale_px(480))
         self.set_content_height(UIZoomManager.scale_px(360))
 
-        close_button = Gtk.Button(label=_('Close'))
-        close_button.connect('clicked', lambda button: self.close())
+        # 改动类型与文件位置作为标题副标题（原生 WindowTitle 结构）。
+        kind = change.get('kind') or 'change'
+        kind_text, _color_class = _KIND_INFO.get(kind, _KIND_INFO['change'])
+        subtitle_text = _(kind_text)
+        file_name = change.get('file')
+        line = change.get('line')
+        if file_name:
+            location = '{}:{}'.format(
+                file_name, line if isinstance(line, int) else '?')
+            subtitle_text = '{} · {}'.format(subtitle_text, location)
+        self.window_title = Adw.WindowTitle(
+            title=title_text, subtitle=subtitle_text)
+        ellipsize_window_title_subtitle(self.window_title)
+        self.window_title.set_tooltip_text(subtitle_text)
+
         header = Adw.HeaderBar()
-        # ui-guidelines：禁用默认右上角关闭按钮，保留单一手动关闭入口。
-        header.set_show_end_title_buttons(False)
-        header.pack_start(close_button)
-        # 右侧：接受（收起这块，不改文档）与撤销（写回旧文本）。
-        # 撤销会改用户文档，所以给 destructive 外观 + 二次确认；接受只是
-        # 显示层决定，使用普通按钮，避免与 Revert 形成两个强强调动作。
-        if self._on_revert is not None:
-            info = self._revert_info
-            undoable = info.get('undoable', True)
-            self.revert_button = Gtk.Button(label=_('Revert'))
-            self.revert_button.add_css_class('destructive-action')
-            # 子文件若没在编辑器里打开，撤销是直接写磁盘、没有 undo 栈：
-            # 按钮上就要说清，不能等用户按了 Ctrl+Z 才发现回不去。
-            self.revert_button.set_tooltip_text(
-                _('Write this block back to the earlier text (undoable)')
-                if undoable else
-                _('Write this block back to the file on disk (cannot be '
-                  'undone with Ctrl+Z)'))
-            self.revert_button.connect('clicked', self._on_revert_clicked)
-            header.pack_end(self.revert_button)
-        if self._on_accept is not None:
-            self.accept_button = Gtk.Button(label=_('Accept'))
-            self.accept_button.set_tooltip_text(
-                _('Stop marking this block; the document is not changed'))
-            self.accept_button.connect('clicked', self._on_accept_clicked)
-            header.pack_end(self.accept_button)
+        header.set_title_widget(self.window_title)
+        # 关闭入口交给窗口原生关闭按钮（headerbar 默认的右上角 X），
+        # 不再放手动 Close 文字按钮，也不禁用默认标题栏按钮。
         self.toolbar_view = Adw.ToolbarView()
         self.toolbar_view.add_top_bar(header)
 
@@ -147,25 +144,6 @@ class DiffChangeDialog(Adw.Dialog):
         content.set_margin_bottom(UIZoomManager.scale_px(12))
         content.set_margin_start(UIZoomManager.scale_px(12))
         content.set_margin_end(UIZoomManager.scale_px(12))
-
-        # 元信息行：kind 徽章 + 归属徽章 + 源位置（file:line 指当前版本文件）。
-        kind = change.get('kind') or 'change'
-        kind_text, color_class = _KIND_INFO.get(kind, _KIND_INFO['change'])
-        meta_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
-        kind_label = Gtk.Label(label=_(kind_text))
-        kind_label.add_css_class(color_class)
-        kind_label.add_css_class('heading')
-        meta_row.append(kind_label)
-
-        file_name = change.get('file')
-        line = change.get('line')
-        if file_name:
-            location = '{}:{}'.format(file_name, line if isinstance(line, int) else '?')
-            location_label = Gtk.Label(label=location)
-            location_label.add_css_class('caption')
-            location_label.add_css_class('dimmed')
-            meta_row.append(location_label)
-        content.append(meta_row)
 
         # 前后文本卡：del 只显示旧文本，add 只显示新文本，change 两个都显示。
         # 文本 selectable=True：审阅时常要复制原文去搜索。
@@ -184,6 +162,12 @@ class DiffChangeDialog(Adw.Dialog):
         if crop_provider is not None and change_n is not None:
             content.append(self._build_crop_section(crop_provider, change_n))
 
+        # 不可撤回时把原因写在正文最下方：不在 action bar、不用 tooltip。
+        # 静默少一个按钮会让人以为新增块本来就不支持撤回。
+        if (self._on_revert is None and self._revert_info_given
+                and not self._revert_info.get('available', True)):
+            content.append(self._build_revert_unavailable_note())
+
         clamp = Adw.Clamp()
         clamp.set_child(content)
         scrolled = Gtk.ScrolledWindow()
@@ -191,8 +175,90 @@ class DiffChangeDialog(Adw.Dialog):
         scrolled.set_child(clamp)
         scrolled.set_vexpand(True)
         self.toolbar_view.set_content(scrolled)
+
+        # 底部动作条：回退在左（破坏性，二次确认），接受在右（主操作）。
+        # 接受只是显示层决定，使用普通按钮，避免与 Revert 形成两个强强调动作。
+        actions = Gtk.ActionBar()
+        if self._on_revert is not None:
+            info = self._revert_info
+            undoable = info.get('undoable', True)
+            self.revert_button = Gtk.Button(label=_('Revert'))
+            self.revert_button.add_css_class('destructive-action')
+            # 子文件若没在编辑器里打开，撤销是直接写磁盘、没有 undo 栈：
+            # 按钮上就要说清，不能等用户按了 Ctrl+Z 才发现回不去。
+            self.revert_button.set_tooltip_text(
+                _('Write this block back to the earlier text (undoable)')
+                if undoable else
+                _('Write this block back to the file on disk (cannot be '
+                  'undone with Ctrl+Z)'))
+            self.revert_button.connect('clicked', self._on_revert_clicked)
+            actions.pack_start(self.revert_button)
+        if self._on_accept is not None:
+            self.accept_button = Gtk.Button(label=_('Accept'))
+            self.accept_button.set_tooltip_text(
+                _('Stop marking this block; the document is not changed'))
+            self.accept_button.connect('clicked', self._on_accept_clicked)
+            actions.pack_end(self.accept_button)
+        if self._on_undecided is not None:
+            self.undecided_button = Gtk.ToggleButton(label=_('Undecided'))
+            self.undecided_button.set_active(bool(undecided))
+            self.undecided_button.set_tooltip_text(
+                _('Keep this change for later; Accept All will skip it'))
+            self.undecided_button.connect(
+                'toggled', self._on_undecided_toggled)
+            actions.pack_end(self.undecided_button)
+        if self._on_restore is not None:
+            self.restore_button = Gtk.Button(label=_('Restore'))
+            self.restore_button.set_tooltip_text(
+                _('Move this change back to pending review'))
+            self.restore_button.connect('clicked', self._on_restore_clicked)
+            actions.pack_end(self.restore_button)
+        if (self._on_revert is not None or self._on_accept is not None
+                or self._on_undecided is not None
+                or self._on_restore is not None):
+            self.toolbar_view.add_bottom_bar(actions)
         self.set_child(self.toolbar_view)
         scale_dialog_clamps_on_map(self)
+
+    def _build_revert_unavailable_note(self):
+        """正文下方的说明卡：圆角卡片里放信息图标 + 说明文字。"""
+        reason = self._revert_info.get('reason')
+        messages = {
+            'file-unresolved': _(
+                'Revert unavailable: the file for this change could not be '
+                'found'),
+            'target-unreadable': _(
+                'Revert unavailable: the file for this change cannot be read'),
+            'not-locatable': _(
+                'Revert unavailable: this block cannot be located uniquely '
+                'in the current text'),
+        }
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        card.add_css_class('card')
+        # 2px：卡片相对上方 caption 标题的光学缩进，表达层级归属（§2.2）。
+        card.set_margin_start(UIZoomManager.scale_px(2))
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL,
+                      spacing=UIZoomManager.scale_px(6))
+        row.set_margin_top(UIZoomManager.scale_px(12))
+        row.set_margin_bottom(UIZoomManager.scale_px(12))
+        row.set_margin_start(UIZoomManager.scale_px(12))
+        row.set_margin_end(UIZoomManager.scale_px(12))
+        icon = Gtk.Image.new_from_icon_name('dialog-information-symbolic')
+        icon.set_valign(Gtk.Align.START)
+        # 2px：图标盒顶与多行 wrap 文字首行顶的视觉对齐（§2.2 光学例外）。
+        icon.set_margin_top(UIZoomManager.scale_px(2))
+        icon.add_css_class('dimmed')
+        label = Gtk.Label(label=messages.get(
+            reason, _('Revert unavailable for this change')))
+        label.add_css_class('caption')
+        label.add_css_class('dimmed')
+        label.set_wrap(True)
+        label.set_xalign(0.0)
+        label.set_hexpand(True)
+        row.append(icon)
+        row.append(label)
+        card.append(row)
+        return card
 
     def _build_text_card(self, title, text, color_class):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(6))
@@ -285,6 +351,15 @@ class DiffChangeDialog(Adw.Dialog):
             self._on_accept()
         self.close()
 
+    def _on_undecided_toggled(self, button):
+        if self._on_undecided is not None:
+            self._on_undecided(bool(button.get_active()))
+
+    def _on_restore_clicked(self, button):
+        if self._on_restore is not None:
+            self._on_restore()
+        self.close()
+
     def _on_revert_clicked(self, button):
         """撤销要改文档：先确认，确认后交给回调，再关闭。"""
         confirm_diff_revert(self, self._revert_info, self._on_revert_confirmed)
@@ -302,13 +377,17 @@ class DiffChangeDialog(Adw.Dialog):
 
 def show_diff_change_dialog(parent_widget, change, crop_provider=None,
                             on_accept=None, on_revert=None,
-                            revert_info=None):
+                            revert_info=None, on_undecided=None,
+                            undecided=False, on_restore=None):
     '''在 parent_widget 所在窗口展示改动详情。
 
     crop_provider：可选的 (change_n) → PNG 路径 回调，在后台线程调用——
     由调用方（preview controller）绑定 PhitexSession 与基线快照。'''
     dialog = DiffChangeDialog(change, crop_provider=crop_provider,
                               on_accept=on_accept, on_revert=on_revert,
-                              revert_info=revert_info)
+                              revert_info=revert_info,
+                              on_undecided=on_undecided,
+                              undecided=undecided,
+                              on_restore=on_restore)
     root = parent_widget.get_root() if parent_widget is not None else None
     dialog.present(root)

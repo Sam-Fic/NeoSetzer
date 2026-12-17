@@ -24,6 +24,10 @@ from setzer.helpers import a11y, toast
 from setzer.keyboard_shortcuts import shortcut_tooltips
 from gi.repository import GLib, Gtk
 
+import builtins as _builtins
+import gettext as _gettext
+_ngettext = getattr(_builtins, 'ngettext', _gettext.ngettext)
+
 
 def _set_tool_item_visible(view, widget, visible):
     '''更新基础可见性；窄宽收纳中的按钮由视图决定是否真正显示。
@@ -98,6 +102,11 @@ class PreviewPanelPresenter(object):
         self.view.set_diff_nav_handlers(self.on_diff_nav_previous,
                                         self.on_diff_nav_next,
                                         self.on_diff_accept_current)
+        set_accept_all = getattr(self.view, 'set_diff_accept_all_handler', None)
+        if callable(set_accept_all):
+            set_accept_all(self.on_diff_accept_all)
+        self.view.diff_refresh_button.connect(
+            'clicked', lambda _b: self.on_diff_refresh())
         # 空状态页的按钮接在**面板**上而不是某个文档的 view 上：diff_empty
         # 是每文档一份（在 PreviewView 里），而回调属于面板，切换文档后
         # 仍然有效（presenter 从 _target_document 取当前目标）。
@@ -231,11 +240,7 @@ class PreviewPanelPresenter(object):
             # document_removed 路径上旧文档已经 shutdown；不能再向它的
             # Preview/DiffReview 发恢复指令，只解除面板侧的状态引用。
             if old_document in self.workspace.open_documents:
-                old_preview = getattr(old_document, 'preview', None)
                 self._reset_accepted_preview_state(old_document)
-                if old_preview is not None and old_preview.showing_diff_pdf:
-                    old_preview.show_main_pdf()
-                self._restore_full_diff_result(old_document)
             else:
                 self.diff_preview_mode = 'full'
                 self._diff_view_document = None
@@ -403,6 +408,12 @@ class PreviewPanelPresenter(object):
         self._sync_diff_navigator()
         self._sync_diff_status()
         self._sync_diff_unread(preview)
+        # diff 结果到达 / 刷新结束时，源码→diff 正向同步的可用性会变：
+        # 不刷新动作状态的话快捷键(Shift+F7)与菜单项可能仍停在禁用态。
+        actions = getattr(getattr(self, 'workspace', None), 'actions', None)
+        update_actions = getattr(actions, 'update_actions', None)
+        if callable(update_actions):
+            update_actions()
         if self.mode != 'diff':
             return
         if self._entering_diff:
@@ -431,7 +442,6 @@ class PreviewPanelPresenter(object):
             preview.show_main_pdf()
             if was_accepted:
                 self._reset_accepted_preview_state()
-                self._restore_full_diff_result()
                 self._sync_diff_status()
 
     def _ensure_preview_toolchain(self, document):
@@ -568,13 +578,10 @@ class PreviewPanelPresenter(object):
             # 去看别的内容，不是放弃审阅。临时预览是快照，不跨档位保留：
             # 先把 preview.diff_result 换回全量，否则再进 Diff 会把临时
             # PDF 当成 Full 显示。
-            was_accepted = self.diff_preview_mode == 'accepted'
             self._reset_accepted_preview_state()
             preview = self._target_preview()
             if preview is not None:
                 preview.show_main_pdf()
-            if was_accepted:
-                self._restore_full_diff_result()
         self.set_preview_document()
         self._sync_diff_navigator()
         self._sync_diff_status()
@@ -793,10 +800,6 @@ class PreviewPanelPresenter(object):
         preview = self._target_preview()
         if diff_review is None:
             return
-        if self.diff_preview_mode == 'accepted':
-            diff_review.request_accepted_preview(
-                getattr(preview, 'pdf_filename', None) if preview else None)
-            return
         if preview is not None and preview.showing_diff_pdf:
             preview.begin_diff_refresh()
         self._sync_diff_status()
@@ -822,18 +825,6 @@ class PreviewPanelPresenter(object):
         diff_review = self._target_diff_review()
         preview = self._target_preview()
         if document is None or diff_review is None:
-            return
-        if self.diff_preview_mode == 'accepted':
-            if not diff_review.has_baseline:
-                if notify:
-                    toast.show(_('Set a baseline first'), timeout=3,
-                               key='diff_refresh_nobaseline')
-                return
-            if preview is not None:
-                preview.begin_diff_refresh()
-            self._sync_diff_status()
-            diff_review.request_accepted_preview(
-                getattr(preview, 'pdf_filename', None) if preview else None)
             return
         if preview is not None and preview.showing_diff_pdf:
             preview.begin_diff_refresh()
@@ -1045,22 +1036,61 @@ class PreviewPanelPresenter(object):
         return (len(changes), first, bool(result.get('failed')))
 
     def _sync_diff_navigator(self):
-        '''工具栏 diff 导航器的显隐与 "2/9" 状态。
+        '''右侧 diff 导航组：胶囊（上一处/接受/下一处）与上方批量接受按钮。
 
-        只在 diff 档且预览真的显示着 diff PDF 时给：别的档位里它无处可
-        指（矩形是 diff PDF 的坐标），一个点不动的计数器只是噪音。'''
+        Full 档里：待审块正常导航；「全部接受 / 接受其余 N 项」始终给，
+        有待定块时跳过它们。Accepted 档里只导航已接受块（可点击取回），
+        隐藏接受按钮与批量接受按钮。'''
         preview = self._target_preview()
+        in_diff = self.mode == 'diff'
+        accepted_mode = self.diff_preview_mode == 'accepted'
         total = 0
         if preview is not None and preview.showing_diff_pdf:
             total = len(preview.visible_diff_rectangles())
-        visible = self.mode == 'diff' and total > 0
-        self.view.set_diff_nav_visible(visible)
-        if not visible:
+        nav_visible = in_diff and total > 0
+        accept_visible = False
+        accept_label = ''
+        accept_tooltip = ''
+        if (in_diff and not accepted_mode and preview is not None
+                and preview.showing_diff_pdf):
+            changes = (preview.diff_result or {}).get('changes') or ()
+            accepted = getattr(preview, 'diff_accepted_blocks', None) or set()
+            undecided = getattr(preview, 'diff_undecided_blocks', None) or set()
+            pending = [change for change in changes
+                       if isinstance(change, dict)
+                       and change.get('block_id')
+                       and change.get('block_id') not in accepted]
+            undecided_count = sum(1 for change in pending
+                                  if change.get('block_id') in undecided)
+            others = len(pending) - undecided_count
+            if others > 0:
+                accept_visible = True
+                if undecided_count:
+                    accept_label = _('Accept Others ({})').format(others)
+                    accept_tooltip = _(
+                        'Accept all pending changes except those marked as undecided')
+                else:
+                    accept_label = _('Accept All')
+                    accept_tooltip = _('Accept all pending changes')
+        self.view.set_diff_nav_visible(
+            in_diff and (nav_visible or accept_visible))
+        set_buttons_visible = getattr(
+            self.view, 'set_diff_nav_buttons_visible', None)
+        if callable(set_buttons_visible):
+            set_buttons_visible(nav_visible)
+        set_accept_all = getattr(self.view, 'set_diff_accept_all', None)
+        if callable(set_accept_all):
+            set_accept_all(accept_visible, accept_label, accept_tooltip)
+        if not nav_visible:
             return
         index = preview.diff_change_index
         if not isinstance(index, int) or not 0 <= index < total:
             index = 0
-        self.view.set_diff_nav_state(index, total)
+        try:
+            self.view.set_diff_nav_state(
+                index, total, accepted_mode=accepted_mode)
+        except TypeError:
+            self.view.set_diff_nav_state(index, total)
 
     def _sync_diff_view_switch(self, preview=None):
         '''全量/已接受态切换器的显隐、启用与 active 回写。'''
@@ -1086,13 +1116,12 @@ class PreviewPanelPresenter(object):
             return
         name = group.get_active_name()
         if name not in ('full', 'accepted'):
-            # ToggleGroup 允许全灭；拨回当前档。
             self._sync_diff_view_switch()
             return
         self.set_diff_preview_mode(name)
 
     def set_diff_preview_mode(self, mode):
-        '''切换 Diff 档内部视图：full（全量）或 accepted（临时预览）。'''
+        '''切换 Diff 档显示范围：full（待审）或 accepted（已接受，可取回）。'''
         if mode not in ('full', 'accepted'):
             return
         preview = self._target_preview()
@@ -1108,49 +1137,45 @@ class PreviewPanelPresenter(object):
                 return
             self.diff_preview_mode = 'accepted'
             self._diff_view_document = self._target_document()
-            diff_review.set_accepted_preview_active(True)
-            preview.begin_diff_refresh()
+            setter = getattr(preview, 'set_diff_show_accepted', None)
+            if callable(setter):
+                setter(True)
             self._sync_diff_view_switch(preview)
             self._sync_diff_status()
-            diff_review.request_accepted_preview(
-                getattr(preview, 'pdf_filename', None))
+            self._sync_diff_navigator()
             return
 
         self.diff_preview_mode = 'full'
         self._diff_view_document = None
-        full_result = None
-        if diff_review is not None:
-            diff_review.set_accepted_preview_active(False)
-            if diff_review.full_result_ready():
-                full_result = diff_review.full_result()
-        # 临时结果绝不能留在 full 档下冒充全量：没有缓存就清空，等刷新重建。
         if preview is not None:
-            preview.set_diff_result(full_result)
+            setter = getattr(preview, 'set_diff_show_accepted', None)
+            if callable(setter):
+                setter(False)
         self._sync_diff_view_switch(preview)
         self._sync_diff_status()
-        self._request_diff_refresh(notify=False)
+        self._sync_diff_navigator()
 
     def _reset_accepted_preview_state(self, document=None):
-        '''关闭临时预览状态并复位到 full（不主动刷新）。
-
-        document 给"正在切走的那个目标"：set_preview_document 里目标已经
-        换人，按当前目标去找会关错文档的 DiffReview。
-        '''
+        '''退出 Accepted 显示范围并复位到 full（不重跑 compare）。'''
         if document is None:
             document = self._target_document()
+        preview = getattr(document, 'preview', None) if document else None
+        if preview is not None:
+            setter = getattr(preview, 'set_diff_show_accepted', None)
+            if callable(setter):
+                setter(False)
         build_system = getattr(document, 'build_system', None) if document else None
         diff_review = getattr(build_system, 'diff_review', None)
         if diff_review is not None:
-            diff_review.set_accepted_preview_active(False)
+            deactivate = getattr(
+                diff_review, 'set_accepted_preview_active', None)
+            if callable(deactivate):
+                deactivate(False)
         self.diff_preview_mode = 'full'
         self._diff_view_document = None
 
     def _restore_full_diff_result(self, document=None):
-        '''临时结果不能留在 preview.diff_result 里冒充 Full。
-
-        离开 Diff 或切文档时，如果全量结果还在缓存里就换回去；从未算过
-        全量就清空，等下次进入 Diff 重新算。
-        '''
+        '''兼容旧路径：确保 preview 里不是临时结果（现在已不再生成临时结果）。'''
         if document is None:
             document = self._target_document()
         preview = getattr(document, 'preview', None) if document else None
@@ -1158,41 +1183,26 @@ class PreviewPanelPresenter(object):
         diff_review = getattr(build_system, 'diff_review', None)
         if preview is None or diff_review is None:
             return
-        preview.set_diff_result(
-            diff_review.full_result() if diff_review.full_result_ready() else None)
+        full_result = (diff_review.full_result()
+                       if diff_review.full_result_ready() else None)
+        if getattr(preview, 'diff_result', None) is full_result:
+            return
+        preview.set_diff_result(full_result)
 
     def leave_accepted_preview(self):
-        '''源码被改（如 Revert）后退出临时快照，不立即重跑 compare。
-
-        此时 buffer/磁盘可能还没同步；立刻重排会拿旧磁盘内容生成一份错误
-        预览。回到 Full，等下一次构建的自动刷新收口。
-        '''
+        '''源码被改（如 Revert）或需要返回 Full 时退出 Accepted 范围。'''
         if self.diff_preview_mode != 'accepted':
             return
         preview = self._target_preview()
-        diff_review = self._target_diff_review()
         self._reset_accepted_preview_state()
-        full_result = None
-        if diff_review is not None and diff_review.full_result_ready():
-            full_result = diff_review.full_result()
-        if preview is not None:
-            preview.set_diff_result(full_result)
         self._sync_diff_view_switch(preview)
         self._sync_diff_status()
+        self._sync_diff_navigator()
 
     def on_accepted_preview_failed(self, reason):
-        '''临时预览生成失败：回 Full，给出原因，不留下半张错误的 PDF。'''
+        '''保留兼容入口：旧的临时预览失败路径已不再触发。'''
         if self.diff_preview_mode == 'accepted':
-            preview = self._target_preview()
-            diff_review = self._target_diff_review()
-            self._reset_accepted_preview_state()
-            full_result = None
-            if diff_review is not None and diff_review.full_result_ready():
-                full_result = diff_review.full_result()
-            if preview is not None:
-                preview.set_diff_result(full_result)
-            self._sync_diff_view_switch(preview)
-            self._sync_diff_status()
+            self.leave_accepted_preview()
         messages = {
             'no-session': _('The typeset diff needs a running PhiTeX build'),
             'not-locatable': _('Could not build the accepted-state preview: a pending change could not be located'),
@@ -1206,6 +1216,25 @@ class PreviewPanelPresenter(object):
             messages.get(reason, _('Could not build the accepted-state preview')),
             timeout=5, key='diff_accepted_preview_failed')
 
+    def on_diff_accept_all(self):
+        '''一键接受所有待审块（跳过待定块），toast 提供撤销快照。'''
+        diff_review = self._target_diff_review()
+        if diff_review is None:
+            return
+        snapshot = diff_review.review_snapshot()
+        count = diff_review.accept_blocks_except_undecided()
+        if not count:
+            return
+
+        def undo():
+            diff_review.restore_review_snapshot(snapshot)
+
+        toast.show(
+            _ngettext('Accepted {} change', 'Accepted {} changes',
+                      count).format(count),
+            timeout=6, throttle_ms=None, key='diff_accept_others',
+            button_label=_('Undo'), on_button_clicked=undo)
+
     def _sync_diff_status(self):
         """工具栏的刷新态、来源说明与改动计数。
 
@@ -1217,19 +1246,20 @@ class PreviewPanelPresenter(object):
         in_diff = self.mode == 'diff'
         refreshing = bool(preview is not None and preview.diff_refreshing)
         self.view.set_diff_refreshing(refreshing)
-        result = getattr(preview, 'diff_result', None) if preview is not None else None
+        result = (getattr(preview, 'diff_result', None)
+                  if preview is not None else None)
         diff_review = self._target_diff_review()
+        # 非实时引擎（latexdiff）时显示手动刷新按钮；PhiTeX 自动刷新不需要。
+        needs_manual_refresh = (
+            in_diff and diff_review is not None
+            and not self._is_realtime_compare(diff_review))
+        self.view.set_diff_refresh_button_visible(needs_manual_refresh)
         untracked = bool(getattr(diff_review, 'baseline_file_untracked', False))
-        if in_diff and (self.diff_preview_mode == 'accepted'
-                        or (result is not None
-                            and result.get('temporary_preview'))):
-            # 临时视图必须一直说清楚：它不是"相对基线的完整审阅"。
+        accepted_mode = self.diff_preview_mode == 'accepted'
+        if in_diff and accepted_mode:
             self.view.set_diff_source_hint(
-                _('Temporary view — only pending changes are marked'))
+                _('Showing accepted changes — click one to restore it'))
         elif untracked:
-            # 文件不在基线提交里：整篇都是新增。这是正确语义（一个本该被
-            # 跟踪的 .tex 反而被排除在外，本身不是 diff 要纠正的状况），
-            # 但需要一句话解释，否则看到满屏"新增"会以为数据坏了。
             self.view.set_diff_source_hint(
                 _('This file is not in the last commit, so all of it shows as added'))
         elif result is not None and result.get('source') == 'git':
@@ -1238,10 +1268,13 @@ class PreviewPanelPresenter(object):
         else:
             self.view.set_diff_source_hint(None)
         count = preview.visible_change_count() if preview is not None else 0
-        self.view.set_diff_count(count if in_diff else 0)
+        try:
+            self.view.set_diff_count(
+                count if in_diff else 0, accepted=accepted_mode)
+        except TypeError:
+            self.view.set_diff_count(count if in_diff else 0)
         self._sync_diff_view_switch(preview)
-
-
+        self._sync_diff_navigator()
 
     def _target_preview(self):
         '''预览目标文档的 Preview（多文件工程里是 root 的那份）。

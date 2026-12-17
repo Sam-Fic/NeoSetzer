@@ -994,6 +994,7 @@ class DiffReview(object):
             'temporary_preview': bool(temporary),
             'accepted_view': bool(temporary),
             'backend': payload.get('backend') or 'phitex',
+            'synctex': payload.get('synctex'),
         }
 
     def _cache_full_result(self, result, signature):
@@ -1026,6 +1027,7 @@ class DiffReview(object):
                     destination = None
                 if destination:
                     result['pdf'] = destination
+                    self._preserve_full_synctex(result, source, destination)
                     self._full_pdf_copy = destination
                 else:
                     preserved = False
@@ -1035,14 +1037,40 @@ class DiffReview(object):
         self._full_pdf_preserved = preserved
         return preserved
 
+    @staticmethod
+    def _preserve_full_synctex(result, source_pdf, destination_pdf):
+        '''把 diff PDF 的 SyncTeX 数据复制到缓存旁边，避免临时目录回收后失效。'''
+        synctex = result.get('synctex')
+        if not isinstance(synctex, dict):
+            return
+        source = synctex.get('pdf') or source_pdf
+        source_dir = synctex.get('directory') or os.path.dirname(source)
+        gz_name = os.path.splitext(os.path.basename(source))[0] + '.synctex.gz'
+        source_gz = os.path.join(source_dir, gz_name)
+        if not os.path.isfile(source_gz):
+            return
+        destination_gz = os.path.splitext(destination_pdf)[0] + '.synctex.gz'
+        try:
+            shutil.copyfile(source_gz, destination_gz)
+        except OSError:
+            try:
+                os.remove(destination_gz)
+            except OSError:
+                pass
+            return
+        synctex['pdf'] = destination_pdf
+        synctex['directory'] = os.path.dirname(destination_pdf)
+
     def _discard_full_pdf_copy(self):
         path = getattr(self, '_full_pdf_copy', None)
         self._full_pdf_copy = None
         if path:
-            try:
-                os.remove(path)
-            except OSError:
-                pass
+            for candidate in (path,
+                              os.path.splitext(path)[0] + '.synctex.gz'):
+                try:
+                    os.remove(candidate)
+                except OSError:
+                    pass
 
     def _discard_full_result(self):
         self._full_result = None
@@ -1433,6 +1461,125 @@ class DiffReview(object):
             return
         preview.diff_accepted_blocks = blocks.load_accepted(raw)
 
+    def undecided_blocks(self):
+        '''当前待定（Undecided）集合（只读副本）。'''
+        preview = getattr(self.document, 'preview', None)
+        undecided = (getattr(preview, 'diff_undecided_blocks', None)
+                     if preview else None)
+        return set(undecided or ())
+
+    def restore_undecided_blocks(self, raw):
+        '''从文档状态恢复待定集合（启动/会话恢复时调用）。'''
+        preview = getattr(self.document, 'preview', None)
+        if preview is None:
+            return
+        preview.diff_undecided_blocks = blocks.load_accepted(raw)
+
+    def set_block_undecided(self, block_id, undecided=True):
+        '''标记/取消待定：只改审阅状态与重绘，不动文档。
+
+        待定块仍是待审块（高亮、角标、导航都在），唯一区别是「全部接受」
+        会跳过它——适合"大部分直接接受、少数拿不准留到最后"的用法。
+        '''
+        if not block_id:
+            return False
+        preview = getattr(self.document, 'preview', None)
+        if preview is None:
+            return False
+        marks = getattr(preview, 'diff_undecided_blocks', None)
+        if marks is None:
+            marks = set()
+            preview.diff_undecided_blocks = marks
+        if undecided:
+            if block_id in marks:
+                return False
+            # 待定只针对待审块；已接受的块须先取回。
+            accepted = getattr(preview, 'diff_accepted_blocks', None) or set()
+            if block_id in accepted:
+                return False
+            marks.add(block_id)
+        else:
+            if block_id not in marks:
+                return False
+            marks.discard(block_id)
+        self._refresh_block_views()
+        return True
+
+    def restore_accepted_block(self, block_id):
+        '''把一块从已接受移回待审（Accepted 视图里的「取回」）。'''
+        if not block_id:
+            return False
+        preview = getattr(self.document, 'preview', None)
+        if preview is None:
+            return False
+        accepted = getattr(preview, 'diff_accepted_blocks', None)
+        if not accepted or block_id not in accepted:
+            return False
+        anchor = self._visible_block_id(preview)
+        accepted.discard(block_id)
+        self._refresh_block_views()
+        reanchor = getattr(preview, 'reanchor_diff_change', None)
+        if callable(reanchor):
+            reanchor(anchor)
+        return True
+
+    def accept_blocks_except_undecided(self):
+        '''一键接受所有待审块，跳过待定块。返回实际接受的数量。
+
+        用于"大部分接受、少量留待定"的主流程：先把少数块在弹窗里标成
+        待定，再点一次「全部接受 / 接受其余」，其余全部收起。
+        '''
+        preview = getattr(self.document, 'preview', None)
+        if preview is None:
+            return 0
+        result = getattr(preview, 'diff_result', None) or {}
+        changes = result.get('changes') or ()
+        accepted = getattr(preview, 'diff_accepted_blocks', None)
+        if accepted is None:
+            accepted = set()
+            preview.diff_accepted_blocks = accepted
+        undecided = getattr(preview, 'diff_undecided_blocks', None) or set()
+        to_accept = []
+        for change in changes:
+            if not isinstance(change, dict):
+                continue
+            block_id = change.get('block_id')
+            if (not block_id or block_id in accepted
+                    or block_id in undecided):
+                continue
+            to_accept.append(block_id)
+        if not to_accept:
+            return 0
+        anchor = self._visible_block_id(preview)
+        accepted.update(to_accept)
+        self._refresh_block_views()
+        reanchor = getattr(preview, 'reanchor_diff_change', None)
+        if callable(reanchor):
+            reanchor(anchor)
+        return len(to_accept)
+
+    def review_snapshot(self):
+        '''批量操作前的快照（供 toast 撤销）。'''
+        preview = getattr(self.document, 'preview', None)
+        if preview is None:
+            return (set(), set())
+        return (set(getattr(preview, 'diff_accepted_blocks', None) or ()),
+                set(getattr(preview, 'diff_undecided_blocks', None) or ()))
+
+    def restore_review_snapshot(self, snapshot):
+        '''恢复 review_snapshot 保存的接受/待定集合（批量接受撤销）。'''
+        preview = getattr(self.document, 'preview', None)
+        if preview is None or snapshot is None:
+            return False
+        accepted, undecided = snapshot
+        preview.diff_accepted_blocks = set(accepted or ())
+        preview.diff_undecided_blocks = set(undecided or ())
+        self._refresh_block_views()
+        reanchor = getattr(preview, 'reanchor_diff_change', None)
+        if callable(reanchor):
+            reanchor(None)
+        return True
+
     def accept_block(self, block_id):
         """接受一块改动：不再标记、不再计数，但**不改文档**。
 
@@ -1456,6 +1603,9 @@ class DiffReview(object):
             return False
         anchor = self._visible_block_id(preview)
         accepted.add(block_id)
+        undecided = getattr(preview, 'diff_undecided_blocks', None)
+        if undecided:
+            undecided.discard(block_id)
         self._refresh_block_views()
         # 接受会从可见列表里移除一块：若当前锚块还在，把下标拨回它；
         # 若接受的就是当前块，下标自然落到下一处（列表已左移），不需要再
@@ -1518,14 +1668,17 @@ class DiffReview(object):
           * 'available': 定位得到、可以撤销；
           * 'target': 'main' | 'subfile-open' | 'subfile-disk'；
           * 'undoable': 是否支持 Ctrl+Z（磁盘直写为 False）；
-          * 'path': 哪个文件（给提示用，短名）。
+          * 'path': 哪个文件（给提示用，短名）；
+          * 'reason': 不可用时的原因码（file-unresolved / target-unreadable /
+            not-locatable / invalid-change），弹窗据此在窗口内解释。
 
         这里只做预判（读文件/查已打开文档），不写任何东西。
         """
         from setzer.document.diff_view import blocks as blocks_module
         info = {'available': False, 'target': None, 'undoable': False,
-                'path': None}
+                'path': None, 'reason': None}
         if not isinstance(change, dict):
+            info['reason'] = 'invalid-change'
             return info
         main = self._main_filename()
         try:
@@ -1533,14 +1686,17 @@ class DiffReview(object):
             resolved = ProvenanceLedger._resolve_change_path(
                 change.get('file'), os.path.dirname(main) if main else None)
         except Exception:
-            return info
+            resolved = None
         if not resolved:
+            info['reason'] = 'file-unresolved'
             return info
         info['path'] = os.path.basename(resolved)
         target, text, on_disk = self._target_document_for(resolved, main)
         if text is None:
+            info['reason'] = 'target-unreadable'
             return info
         if blocks_module.rejection_edit(change, text) is None:
+            info['reason'] = 'not-locatable'
             return info
         info['available'] = True
         if main and resolved == os.path.normpath(os.path.abspath(main)):

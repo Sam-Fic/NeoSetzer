@@ -214,10 +214,8 @@ headerbar.setzer-headerbar menubutton.headerbar-menu-button > button,
 headerbar.setzer-headerbar .header-build-group button,
 headerbar.setzer-headerbar .pdf-preview-toolbar > button,
 headerbar.setzer-headerbar .pdf-preview-toolbar > menubutton > button,
-headerbar.setzer-headerbar .pdf-preview-toolbar > box.preview-diff-nav > button,
 .sidebar-toolbar > button,
-.sidebar-toolbar > menubutton > button,
-.sidebar-toolbar > box.preview-diff-nav > button {
+.sidebar-toolbar > menubutton > button {
     padding-top: 0;
     padding-bottom: 0;
     min-height: 34px;
@@ -828,6 +826,96 @@ toolbarview > * > * > * {
     background-color: @theme_selected_bg_color;
     color: @theme_selected_fg_color;
     box-shadow: inset 0 0 0 1px @borders;
+}
+
+/* Diff 改动编号角标：与 AI 批注角标共用同套 pill 几何与强调色。
+   当前所在改动颜色正常；其余角标用 dim 令牌压暗，悬停恢复。 */
+.preview-diff-badge {
+    min-width: 20px;
+    min-height: 20px;
+    padding: 0 4px;
+    border-radius: 10px;
+    background-color: @theme_selected_bg_color;
+    color: @theme_selected_fg_color;
+    box-shadow: inset 0 0 0 1px @borders;
+    font-weight: 700;
+}
+.preview-diff-badge:hover,
+.preview-diff-badge:active {
+    background-color: @theme_selected_bg_color;
+    color: @theme_selected_fg_color;
+}
+.preview-diff-badge.diff-badge-dimmed {
+    opacity: var(--setzer-opacity-dim);
+}
+/* 待定块：空心琥珀描边，与普通待审的强调色实心胶囊区分（不靠颜色也能辨）。 */
+.preview-diff-badge.undecided-badge {
+    background-color: transparent;
+    color: @warning_color;
+    box-shadow: inset 0 0 0 1px @warning_color;
+}
+.preview-diff-badge.undecided-badge:hover,
+.preview-diff-badge.undecided-badge:active {
+    background-color: transparent;
+    color: @warning_color;
+}
+.preview-diff-badge.diff-badge-dimmed.diff-badge-hovered {
+    opacity: 1;
+}
+
+/* Diff 档右侧悬浮按钮组（上一处 / 接受当前 / 下一处）。
+   外观与下方缩放胶囊同范式：外层竖排胶囊（6px 内距 + 999 圆角）承载
+   @popover_bg_color 与软阴影，内层三个独立圆按钮只负责 hover/active 填充；
+   不套 .linked（linked 会把相邻圆角压平）。 */
+.preview-diff-accept-all {
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0;
+  border-radius: 999px;
+  background: @popover_bg_color;
+  color: @popover_fg_color;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+}
+
+.preview-diff-accept-all:hover {
+  /* 保持不透明底色，再叠一层前景色高光；直接写 alpha 会失去底板，
+     悬停时整个按钮透出下方 PDF。 */
+  background-color: @popover_bg_color;
+  background-image: linear-gradient(
+    alpha(@popover_fg_color, 0.08),
+    alpha(@popover_fg_color, 0.08));
+}
+
+.preview-diff-accept-all:active {
+  background-color: @popover_bg_color;
+  background-image: linear-gradient(
+    alpha(@popover_fg_color, 0.14),
+    alpha(@popover_fg_color, 0.14));
+}
+
+.preview-diff-controls {
+    padding: 6px;
+    border-radius: 999px;
+    background-color: @popover_bg_color;
+    box-shadow: 0 1px 3px @setzer_shadow_deep;
+}
+.preview-diff-controls > button.preview-diff-nav-button {
+    min-width: 34px;
+    min-height: 34px;
+    padding: 0;
+    border-radius: 999px;
+    background-color: transparent;
+    color: @window_fg_color;
+    box-shadow: none;
+}
+.preview-diff-controls > button.preview-diff-nav-button:hover {
+    background-color: @setzer_fill_hover;
+}
+.preview-diff-controls > button.preview-diff-nav-button:active {
+    background-color: @setzer_fill_active;
+}
+.preview-diff-controls > button.preview-diff-nav-button:disabled {
+    opacity: var(--setzer-opacity-dim);
 }
 
 /*

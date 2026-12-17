@@ -214,12 +214,15 @@ class DocumentSettings():
         # 哪些块"也该尽量保留——它们的指纹是针对内容的，换了基线后同样的
         # 内容仍对应同样的指纹。
         accepted = document_data.get('diff_accepted_blocks')
+        undecided = document_data.get('diff_undecided_blocks')
         if not isinstance(saved, dict):
-            DocumentSettings._restore_accepted_only(document, accepted)
+            DocumentSettings._restore_accepted_only(
+                document, accepted, undecided)
             return
         ref = saved.get('ref')
         if not isinstance(ref, str) or not ref:
-            DocumentSettings._restore_accepted_only(document, accepted)
+            DocumentSettings._restore_accepted_only(
+                document, accepted, undecided)
             return
 
         import os
@@ -243,6 +246,7 @@ class DocumentSettings():
             'text': saved.get('text'),
             'file_untracked': bool(saved.get('file_untracked')),
             'accepted': document_data.get('diff_accepted_blocks'),
+            'undecided': undecided,
         }
         if DocumentSettings._has_latex_toolchain(document):
             DocumentSettings._apply_diff_baseline(document, pending)
@@ -250,20 +254,25 @@ class DocumentSettings():
             document._pending_diff_baseline = pending
 
     @staticmethod
-    def _restore_accepted_only(document, accepted):
-        """只恢复接受集（基线缺失或失效时）。
+    def _restore_accepted_only(document, accepted, undecided=None):
+        """只恢复接受/待定集（基线缺失或失效时）。
 
         没有工具链就寄存到文档上，等 latex_toolchain_ready 再装。
         """
-        if not isinstance(accepted, (list, tuple, set, frozenset)):
-            return
         build_system = getattr(document, 'build_system', None)
         diff_review = getattr(build_system, 'diff_review', None)
-        restore = getattr(diff_review, 'restore_accepted_blocks', None)
-        if callable(restore):
-            restore(accepted)
-        else:
-            document._pending_diff_accepted = accepted
+        if isinstance(accepted, (list, tuple, set, frozenset)):
+            restore = getattr(diff_review, 'restore_accepted_blocks', None)
+            if callable(restore):
+                restore(accepted)
+            else:
+                document._pending_diff_accepted = accepted
+        if isinstance(undecided, (list, tuple, set, frozenset)):
+            restore = getattr(diff_review, 'restore_undecided_blocks', None)
+            if callable(restore):
+                restore(undecided)
+            else:
+                document._pending_diff_undecided = undecided
 
     @staticmethod
     def _apply_diff_baseline(document, pending):
@@ -285,6 +294,10 @@ class DocumentSettings():
         restore = getattr(diff_review, 'restore_accepted_blocks', None)
         if callable(restore):
             restore(pending.get('accepted'))
+        restore_undecided = getattr(
+            diff_review, 'restore_undecided_blocks', None)
+        if callable(restore_undecided):
+            restore_undecided(pending.get('undecided'))
 
     @staticmethod
     def apply_pending_diff_baseline(document):
@@ -296,16 +309,23 @@ class DocumentSettings():
         # 基线失效时只寄存了接受集合：工具链一到就补装，否则这份“我看过
         # 哪些块”会永远丢失。
         accepted = getattr(document, '_pending_diff_accepted', None)
-        if accepted is None:
+        undecided = getattr(document, '_pending_diff_undecided', None)
+        if accepted is None and undecided is None:
             return
         build_system = getattr(document, 'build_system', None)
         diff_review = getattr(build_system, 'diff_review', None)
         if diff_review is None:
             return
-        document._pending_diff_accepted = None
-        restore = getattr(diff_review, 'restore_accepted_blocks', None)
-        if callable(restore):
-            restore(accepted)
+        if accepted is not None:
+            document._pending_diff_accepted = None
+            restore = getattr(diff_review, 'restore_accepted_blocks', None)
+            if callable(restore):
+                restore(accepted)
+        if undecided is not None:
+            document._pending_diff_undecided = None
+            restore = getattr(diff_review, 'restore_undecided_blocks', None)
+            if callable(restore):
+                restore(undecided)
 
     @staticmethod
     def restore_interpreter_override(document, document_data):
@@ -675,6 +695,9 @@ class DocumentSettings():
             accepted = diff_review.accepted_blocks()
             if accepted:
                 document_data['diff_accepted_blocks'] = sorted(accepted)
+            undecided = diff_review.undecided_blocks()
+            if undecided:
+                document_data['diff_undecided_blocks'] = sorted(undecided)
 
         doc_preview = getattr(document, 'preview', None)
         if doc_preview is not None:
