@@ -96,6 +96,22 @@ class BibTeXEntryStoreTest(unittest.TestCase):
         self.assertIn('\r\n', changed)
         self.assertIn('@misc{test2,\r\n  title = {Updated}\r\n}', changed)
 
+    def test_quote_inside_braced_value_does_not_hide_later_entries(self):
+        text = ('@article{a, title={He said "hello}, year={2020}}\n'
+                '@article{b, title={B}, year={2021}}')
+        store = BibTeXEntryStore(text)
+        self.assertEqual([entry.key for entry in store.entries], ['a', 'b'])
+        self.assertEqual(store.diagnostics, ())
+        self.assertEqual(store.entries[0].get('title'), 'He said "hello')
+
+    def test_parenthesis_inside_braced_value_does_not_end_paren_entry(self):
+        text = ('@article(a, title={A ) B}, year={2020})\n'
+                '@article(b, title={B}, year={2021})')
+        store = BibTeXEntryStore(text)
+        self.assertEqual([entry.key for entry in store.entries], ['a', 'b'])
+        self.assertEqual(store.diagnostics, ())
+        self.assertEqual(store.entries[0].get('title'), 'A ) B')
+
     def test_malformed_entries_report_diagnostics_without_unsafe_edit(self):
         text = ('@article{safe, title = {Safe}}\n'
                 '@book{unfinished, title = {No end @article{not-real, title = {Fake}}\n')

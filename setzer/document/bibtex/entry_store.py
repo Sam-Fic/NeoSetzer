@@ -161,7 +161,7 @@ class BibTeXEntryStore:
             opening = match.group('delimiter')
             closing = '}' if opening == '{' else ')'
             start = match.start()
-            end = _scan_balanced_block(text, match.end() - 1, opening, closing)
+            end = _scan_entry_block(text, match.end() - 1, opening, closing)
             if end is None:
                 diagnostics.append(_('An entry beginning at character {position} is not closed').format(
                     position=start + 1,
@@ -473,8 +473,42 @@ def _ordered_fields(fields: Mapping[str, str]) -> dict[str, str]:
 
 def _scan_balanced_block(text: str, opening_offset: int, opening: str,
                          closing: str) -> int | None:
-    '''Return the offset after a matching block while honoring strings/comments.'''
+    '''Return the offset after a matching braced value.
+
+    Quotes inside a braced value are ordinary text, so they must never affect
+    brace balancing. Only nested delimiters and escaped characters matter.
+    '''
     depth = 1
+    escaped = False
+    offset = opening_offset + 1
+    while offset < len(text):
+        character = text[offset]
+        if escaped:
+            escaped = False
+        elif character == '\\':
+            escaped = True
+        elif character == opening:
+            depth += 1
+        elif character == closing:
+            depth -= 1
+            if depth == 0:
+                return offset + 1
+        offset += 1
+    return None
+
+
+def _scan_entry_block(text: str, opening_offset: int, opening: str,
+                      closing: str) -> int | None:
+    '''Return the offset after an ``@entry`` block using BibTeX context rules.
+
+    A quoted value starts only outside braces and its closing quote also has to
+    be at the same brace depth. This keeps a literal ``"`` inside a braced
+    value (``title={He said "hello}``) from swallowing the closing ``}``, and
+    keeps parentheses inside a braced value in a ``(...)`` entry from ending
+    the entry early.
+    '''
+    base_depth = 1 if opening == '{' else 0
+    depth = base_depth
     quote = False
     escaped = False
     offset = opening_offset + 1
@@ -485,16 +519,29 @@ def _scan_balanced_block(text: str, opening_offset: int, opening: str,
         elif character == '\\':
             escaped = True
         elif quote:
-            if character == '"':
+            if character == '{':
+                depth += 1
+            elif character == '}':
+                if depth > base_depth:
+                    depth -= 1
+                elif opening == '{':
+                    # Unclosed quote: still terminate at the entry's outer
+                    # delimiter instead of swallowing the rest of the file.
+                    return offset + 1
+            elif character == '"' and depth == base_depth:
                 quote = False
-        elif character == '"':
-            quote = True
-        elif character == opening:
-            depth += 1
-        elif character == closing:
-            depth -= 1
-            if depth == 0:
+        else:
+            if character == '{':
+                depth += 1
+            elif character == '}':
+                if depth > base_depth:
+                    depth -= 1
+                elif opening == '{':
+                    return offset + 1
+            elif opening == '(' and character == closing and depth == 0:
                 return offset + 1
+            elif character == '"' and depth == base_depth:
+                quote = True
         offset += 1
     return None
 
@@ -529,14 +576,19 @@ def _find_unquoted_comma(text: str) -> int | None:
         elif character == '\\':
             escaped = True
         elif quote:
-            if character == '"':
+            if character == '{':
+                depth += 1
+            elif character == '}':
+                if depth:
+                    depth -= 1
+            elif character == '"' and depth == 0:
                 quote = False
-        elif character == '"':
-            quote = True
         elif character == '{':
             depth += 1
         elif character == '}' and depth:
             depth -= 1
+        elif character == '"' and depth == 0:
+            quote = True
         elif character == ',' and depth == 0:
             return offset
     return None
@@ -593,6 +645,7 @@ def _read_field_value(text: str, offset: int) -> tuple[str, str, int]:
 
 
 def _scan_quoted_value(text: str, opening_offset: int) -> int | None:
+    depth = 0
     escaped = False
     for offset in range(opening_offset + 1, len(text)):
         character = text[offset]
@@ -600,7 +653,11 @@ def _scan_quoted_value(text: str, opening_offset: int) -> int | None:
             escaped = False
         elif character == '\\':
             escaped = True
-        elif character == '"':
+        elif character == '{':
+            depth += 1
+        elif character == '}' and depth:
+            depth -= 1
+        elif character == '"' and depth == 0:
             return offset + 1
     return None
 
@@ -735,14 +792,19 @@ def _find_unquoted_equals(text: str) -> int | None:
         elif character == '\\':
             escaped = True
         elif quote:
-            if character == '"':
+            if character == '{':
+                depth += 1
+            elif character == '}':
+                if depth:
+                    depth -= 1
+            elif character == '"' and depth == 0:
                 quote = False
-        elif character == '"':
-            quote = True
         elif character == '{':
             depth += 1
         elif character == '}' and depth:
             depth -= 1
+        elif character == '"' and depth == 0:
+            quote = True
         elif character == '=' and depth == 0:
             return offset
     return None
