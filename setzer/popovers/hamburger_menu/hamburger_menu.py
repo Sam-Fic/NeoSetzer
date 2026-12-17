@@ -165,13 +165,12 @@ class HamburgerMenu(object):
         shortcuts = Gio.MenuItem.new(_('Keyboard Shortcuts'), 'win.show-shortcuts-dialog')
 
         self.tail_section.append_item(shortcuts)
-        # Help 打开独立的帮助窗口，行为同 win.show-help；F1 提示由
+        # 单一 Help 入口：按当前文档类型打开对应帮助（Typst 文档进 Typst
+        # 指南，其它进 LaTeX 手册），不再另设并列的 Typst 帮助项。F1 提示由
         # GtkPopoverMenu 依 application accel 自动渲染，改键后自动跟随。
         help_item = Gio.MenuItem.new(_('Help'), 'win.show-help')
 
         self.tail_section.append_item(help_item)
-        self.tail_section.append(
-            _('Typst in NeoSetzer'), 'win.show-typst-help')
         if self._update_version is None:
             update_label = _('Check for Updates…')
         else:
@@ -224,12 +223,25 @@ class HamburgerMenu(object):
         actions_section.append_item(clear_item)
         self.recent_documents_section.append_section(None, actions_section)
 
+    # 兜底标签的字符上限：GtkPopoverMenu 的主菜单与子菜单页共用同一个水平
+    # 同尺寸 GtkStack，子菜单里一条完整路径能把整个主菜单撑到近屏幕宽。
+    _RECENT_FALLBACK_MAX_CHARS = 40
+
+    @staticmethod
+    def _elide_middle(text, max_chars):
+        '''中间省略过长文本：保留首尾，既限定长度又留下区分信息。'''
+        if len(text) <= max_chars:
+            return text
+        head = (max_chars - 1) // 2
+        tail = max_chars - 1 - head
+        return text[:head] + '…' + text[-tail:]
+
     def _recent_menu_entries(self, items):
         '''文件路径 → (菜单标签, 文件名)。
 
         只写 basename 会让不同目录下的同名文件在菜单里完全一样（例如两个
         main.tex 无法区分）。同名时追加所在目录名，菜单里仍看不出位置的
-        再用完整路径兜底。
+        则对完整路径做中间省略兜底，避免过长的标签撑宽主菜单。
         '''
         basenames = [os.path.basename(item['filename']) for item in items]
         entries = []
@@ -240,7 +252,8 @@ class HamburgerMenu(object):
                 parent = os.path.basename(os.path.dirname(filename))
                 label = '{} ({})'.format(label, parent) if parent else filename
                 if [e[0] for e in entries].count(label) > 0:
-                    label = filename
+                    label = self._elide_middle(
+                        filename, self._RECENT_FALLBACK_MAX_CHARS)
             entries.append((label, filename))
         return entries
 

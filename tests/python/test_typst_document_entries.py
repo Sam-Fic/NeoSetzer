@@ -84,8 +84,11 @@ class TypstEntryPointSourceTests(unittest.TestCase):
         actions = source('setzer/workspace/actions/actions.py')
         self.assertIn("add_action('show-typst-help'", actions)
         self.assertIn("TYPST_HELP_PAGE = 'typst_neosetzer.html'", actions)
-        self.assertIn('win.show-typst-help', source(
-            'setzer/popovers/hamburger_menu/hamburger_menu.py'))
+        menu = source('setzer/popovers/hamburger_menu/hamburger_menu.py')
+        self.assertIn('win.show-help', menu)
+        self.assertNotIn('win.show-typst-help', menu)
+        self.assertIn("'open-typst-help'", source(
+            'setzer/command_palette/catalog.py'))
 
     def test_tutorial_does_not_limit_starting_documents_to_latex(self):
         tutorial = source('setzer/dialogs/first_run_tutorial',
