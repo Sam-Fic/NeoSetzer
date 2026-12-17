@@ -37,7 +37,8 @@ class TodosSectionView(sidebar_list_view.SidebarListView):
         # 右键菜单上下文：被右键的 todo，win.todo-ctx-* action 激活时读取。
         self._ctx_todo = None
         # 菜单为静态三项（Jump to / Copy / Mark as Done），常驻挂到
-        # sidebar.menu_model；被右键的 todo 由 setup-menu 信号更新。
+        # sidebar.menu_model；被右键的 todo 由 setup-menu 信号更新，
+        # 空白处右键（无上下文）时在 setup-menu 里禁用三项。
         self.sidebar.set_menu_model(self._build_menu_model())
         # 把上下文 action 注册到主窗口而非 PopoverMenu（见 _register_context_actions）。
         self._register_context_actions()
@@ -129,6 +130,18 @@ class TodosSectionView(sidebar_list_view.SidebarListView):
         self._register_context_actions()
         # 记录被右键的 todo（点空白处时 item 为 None）。
         self._ctx_todo = getattr(item, 'item_data', None) if item is not None else None
+        # 空白处右键也走同一条 setup-menu 通路：三项一律置灰，避免显示
+        # 可点击、点了却毫无反应（presenter 侧对 None 直接 return）。
+        self._set_ctx_actions_enabled(self._ctx_todo is not None)
+
+    def _set_ctx_actions_enabled(self, enabled):
+        main_window = ServiceLocator.get_main_window()
+        if main_window is None:
+            return
+        for name in ('todo-ctx-jump-to', 'todo-ctx-copy', 'todo-ctx-delete'):
+            action = main_window.lookup_action(name)
+            if action is not None:
+                action.set_enabled(enabled)
 
     def _on_action_jump_to(self, action, parameter):
         self.model.jump_to_todo(self._ctx_todo)

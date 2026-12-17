@@ -37,7 +37,8 @@ class LabelsSectionView(sidebar_list_view.SidebarListView):
         # 右键菜单上下文：被右键的 label，win.label-ctx-* action 激活时读取。
         self._ctx_label = None
         # 菜单是静态三项（复制 \ref/\pageref/\autoref），常驻挂到
-        # sidebar.menu_model；被右键的 label 由 setup-menu 信号更新。
+        # sidebar.menu_model；被右键的 label 由 setup-menu 信号更新，
+        # 空白处右键（无上下文）时在 setup-menu 里禁用三项。
         self.sidebar.set_menu_model(self._build_menu_model())
         # 把上下文 action 注册到主窗口而非 PopoverMenu（见 _register_context_actions）。
         self._register_context_actions()
@@ -127,18 +128,32 @@ class LabelsSectionView(sidebar_list_view.SidebarListView):
         self._register_context_actions()
         # 记录被右键的 label（点空白处时 item 为 None）。
         self._ctx_label = getattr(item, 'item_data', None) if item is not None else None
+        # 空白处右键也走同一条 setup-menu 通路：三项一律置灰，避免点了
+        # 无反应（曾因 _ctx_label 为 None 在复制方法里抛 TypeError）。
+        self._set_ctx_actions_enabled(self._ctx_label is not None)
+
+    def _set_ctx_actions_enabled(self, enabled):
+        main_window = ServiceLocator.get_main_window()
+        if main_window is None:
+            return
+        for name in ('label-ctx-copy-ref', 'label-ctx-copy-pageref', 'label-ctx-copy-autoref'):
+            action = main_window.lookup_action(name)
+            if action is not None:
+                action.set_enabled(enabled)
 
     def _copy_ref(self, action, parameter):
-        label_name = self._ctx_label[0]
-        clipboard = Gdk.Display.get_default().get_clipboard()
-        clipboard.set('\\ref{' + label_name + '}')
+        self._copy_label_command('\\ref{')
 
     def _copy_pageref(self, action, parameter):
-        label_name = self._ctx_label[0]
-        clipboard = Gdk.Display.get_default().get_clipboard()
-        clipboard.set('\\pageref{' + label_name + '}')
+        self._copy_label_command('\\pageref{')
 
     def _copy_autoref(self, action, parameter):
-        label_name = self._ctx_label[0]
+        self._copy_label_command('\\autoref{')
+
+    def _copy_label_command(self, command):
+        # 菜单关闭时 setup-menu 会以 item=None 重置上下文；补一层判空，
+        # 防止被禁用的 action 仍经其它路径（如快捷键激活）触达。
+        if self._ctx_label is None:
+            return
         clipboard = Gdk.Display.get_default().get_clipboard()
-        clipboard.set('\\autoref{' + label_name + '}')
+        clipboard.set(command + self._ctx_label[0] + '}')
