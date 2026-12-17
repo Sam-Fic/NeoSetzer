@@ -24,6 +24,7 @@ from gi.repository import Gtk, Gdk, Gio, GLib
 from setzer.dialogs.insert_image.insert_image_viewgtk import InsertImageView
 from setzer.app.service_locator import ServiceLocator
 from setzer.helpers import toast
+from setzer.widgets.search_highlight import escape_markup
 
 
 class InsertImageController():
@@ -72,10 +73,8 @@ class InsertImageController():
                   此时来源默认设为"剪贴板"且不可选文件。
         '''
         self.document = document
-        self.source_file_path = None
-        self.view.set_source_file(None)
+        self._set_source_file(None)
         self.view.choose_button.set_label(_('_Choose…'))
-        self.view.set_preview_texture(None)
         self.view.filename_row.set_text('')
         self.view.label_row.set_text('fig:')
         self.view.caption_row.set_text(_('Caption'))
@@ -90,20 +89,17 @@ class InsertImageController():
         self._update_text_rows_sensitivity()
 
         if texture is not None:
-            self.clipboard_texture = texture
+            self._set_clipboard_texture(texture)
             self.view.source_row.set_selected(1)  # 剪贴板
-            self.view.set_preview_texture(texture)
             self.view.choose_row.set_sensitive(False)
             self.view.source_row.set_sensitive(False)
             # 默认文件名 figureN
             self.view.set_filename(self._default_name())
-            self.view.insert_button.set_sensitive(True)
         else:
-            self.clipboard_texture = None
+            self._set_clipboard_texture(None)
             self.view.source_row.set_selected(0)  # 从文件
             self.view.choose_row.set_sensitive(True)
             self.view.source_row.set_sensitive(True)
-            self.view.insert_button.set_sensitive(False)
 
         if document.get_dirname() is None:
             # 文档尚未保存：没有目录可保存 PNG，否则 _do_insert 里
@@ -127,11 +123,24 @@ class InsertImageController():
             # 此路径的图片窗口尚未 present，取消保存不会产生 closed 信号。
             if self.document is document:
                 self.document = None
-                self.clipboard_texture = None
-                self.source_file_path = None
-                self.view.set_preview_texture(None)
+                self._set_clipboard_texture(None)
+                self._set_source_file(None)
             return
         self.open(document)
+
+    # ------------------------------------------------------------------
+    # 状态同步（Insert 的启用条件直接读视图里的状态，避免两处各存一份）
+    # ------------------------------------------------------------------
+    def _set_clipboard_texture(self, texture):
+        self.clipboard_texture = texture
+        self.view.set_clipboard_texture(texture)
+        self.view.set_preview_texture(texture)
+
+    def _set_source_file(self, path):
+        # 先只写视图状态：set_source_file() 会刷新副标题并按状态重算按钮启用。
+        self.source_file_path = path
+        self.view.set_source_file_path(path)
+        self.view.set_source_file(path)
 
     # ------------------------------------------------------------------
     # 信号处理
@@ -145,12 +154,12 @@ class InsertImageController():
             if self.clipboard_texture is not None and not self.view.filename_row.get_text():
                 self.view.set_filename(self._default_name())
         else:
-            self.view.set_preview_texture(None)
-            self.source_file_path = None
-            self.view.set_source_file(None)
+            self._set_source_file(None)
+        # 切换来源后图片是否就绪变了，Insert 的启用状态跟着更新。
+        self.view.update_insert_sensitivity()
 
     def _on_filename_changed(self, row):
-        self.view.insert_button.set_sensitive(self.view._has_image())
+        self.view.update_insert_sensitivity()
 
     def _on_figure_switch_changed(self, switch, pspec):
         self._update_text_rows_sensitivity()
@@ -190,8 +199,7 @@ class InsertImageController():
 
         if file is not None:
             path = file.get_path()
-            self.source_file_path = path
-            self.view.set_source_file(path)
+            self._set_source_file(path)
             # 用文件名（去扩展名）作为默认保存名
             base = os.path.splitext(os.path.basename(path))[0]
             if not self.view.filename_row.get_text():
@@ -208,9 +216,8 @@ class InsertImageController():
 
     def _on_view_closed(self, *_args):
         self.document = None
-        self.clipboard_texture = None
-        self.source_file_path = None
-        self.view.set_preview_texture(None)
+        self._set_clipboard_texture(None)
+        self._set_source_file(None)
 
     def _on_insert(self, button):
         self._do_insert()
@@ -320,6 +327,7 @@ class InsertImageController():
         images_dir = self._images_folder(create=True)
         requested_name = self.view.filename_row.get_text().strip()
         if not requested_name:
+            self._notify_unavailable(_('Enter a file name for the image first.'))
             return
 
         # 剪贴板统一保存为真正的 PNG；文件来源按真实格式落盘，
@@ -328,17 +336,32 @@ class InsertImageController():
         if self.view.source_is_clipboard:
             texture = self.clipboard_texture
             if texture is None:
+                # 纹理只存在于内存，丢失后无法恢复：明确告知并切到文件来源。
+                self._notify_unavailable(
+                    _('The pasted image is no longer available. Choose an image file instead.'))
+                self.view.source_row.set_selected(0)
                 return
             name = self._image_filename(requested_name, '.png')
             target_path = self._available_target_path(images_dir, name)
             texture.save_to_png(target_path)
         else:
             src = self.source_file_path
-            if src is None or not os.path.isfile(src):
+            if src is None:
+                self._notify_unavailable(
+                    _('No image file chosen yet. Use “Choose…” to pick one.'))
+                return
+            if not os.path.isfile(src):
+                self._notify_unavailable(
+                    _('The image file could not be found: {}')
+                    .format(os.path.basename(src)))
+                self._set_source_file(None)
                 return
             target_path = self._materialize_file_image(
                 src, images_dir, requested_name)
             if target_path is None:
+                self._notify_unavailable(
+                    _('“{}” is not an image file that can be inserted.')
+                    .format(os.path.basename(src)))
                 return
             fell_back = self._conversion_fell_back
 
@@ -357,6 +380,19 @@ class InsertImageController():
                 _('Could not convert “{}” to a format LaTeX can use; the inserted file may not compile.')
                 .format(os.path.basename(target_path)),
                 timeout=8, key='insert-image-format-fallback')
+
+    def _notify_unavailable(self, message):
+        '''插入前提不满足时的统一反馈（对话框内 toast，不打断输入）。
+
+        以前这些分支直接 return，按钮看起来完全没反应。
+        Adw.Toast 的 title 按 Pango markup 解析，文件名需转义。
+        '''
+        import gi
+        gi.require_version('Adw', '1')
+        from gi.repository import Adw
+        item = Adw.Toast.new(escape_markup(message))
+        item.set_timeout(6)
+        self.view.get_toast_overlay().add_toast(item)
 
     def _after_save_then_insert(self, document, arguments):
         # 文档未保存时先保存；保存完成后剪贴板纹理已丢失，

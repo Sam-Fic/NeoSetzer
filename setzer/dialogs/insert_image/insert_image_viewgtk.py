@@ -47,6 +47,9 @@ class InsertImageView(DialogView):
 
     def __init__(self, main_window):
         DialogView.__init__(self, main_window)
+        # 图片就绪状态（由控制器写入），决定 Insert 是否可用。
+        self._clipboard_texture = None
+        self._source_file_path = None
         # 宽度 M 档 600（docs/ui-guidelines.md §6.5）；高度内容驱动。
         self.set_content_width(UIZoomManager.scale_px(600))
         self.set_content_height(UIZoomManager.scale_px(680))
@@ -86,7 +89,12 @@ class InsertImageView(DialogView):
         content.set_margin_start(UIZoomManager.scale_px(12))
         content.set_margin_end(UIZoomManager.scale_px(12))
         scrolled.set_child(content)
-        self.topbox.append(scrolled)
+        # 对话框内 toast：前提不满足（没选图、纹理丢失、文件消失）时
+        # 在按钮旁给出反馈，而不是让 Insert 看起来毫无反应。
+        self.toast_overlay = Adw.ToastOverlay()
+        self.toast_overlay.set_vexpand(True)
+        self.toast_overlay.set_child(scrolled)
+        self.topbox.append(self.toast_overlay)
 
         # ---- 来源组 ----
         src_group = Adw.PreferencesGroup()
@@ -248,6 +256,9 @@ class InsertImageView(DialogView):
                 child = child.get_next_sibling()
         walk(self.topbox)
 
+    def get_toast_overlay(self):
+        return self.toast_overlay
+
     # 工具属性
     @property
     def source_is_clipboard(self):
@@ -257,9 +268,10 @@ class InsertImageView(DialogView):
         if texture is not None:
             self.preview.set_paintable(texture)
             self.preview.set_visible(True)
-            self.insert_button.set_sensitive(self._has_image())
         else:
             self.preview.set_paintable(None)
+            self.preview.set_visible(False)
+        self.update_insert_sensitivity()
 
     def set_source_file(self, file_path):
         if file_path:
@@ -273,14 +285,45 @@ class InsertImageView(DialogView):
             self.choose_row.set_subtitle(_('No file chosen'))
             self.choose_row.set_tooltip_text(None)
             self.choose_button.set_label(_('_Choose…'))
-        self.insert_button.set_sensitive(self._has_image())
+        self.update_insert_sensitivity()
 
     def set_filename(self, name):
         self.filename_row.set_text(name)
 
+    def update_insert_sensitivity(self):
+        '''Insert 只在“有图可插且文件名非空”时可用。
+
+        旧实现只看文件名：用户随手敲个名字，Insert 就亮起，点下去却因为
+        没有文件/纹理而静默返回，看起来像按钮坏了。
+        '''
+        self.insert_button.set_sensitive(self._has_image())
+
     def _has_image(self):
-        # 有文件名即可插入；图片本身要么是文件要么是剪贴板纹理
-        return len(self.filename_row.get_text().strip()) > 0
+        '''图片是否真的就绪：剪贴板来源要有纹理，文件来源要有已选路径。
+
+        （文件是否仍然存在由控制器在插入时再校验，这里只负责启用状态。）
+        '''
+        if not self.filename_row.get_text().strip():
+            return False
+        if self.source_is_clipboard:
+            return self._clipboard_texture is not None
+        return bool(self._source_file_path)
+
+    @property
+    def clipboard_texture(self):
+        return self._clipboard_texture
+
+    def set_clipboard_texture(self, texture):
+        self._clipboard_texture = texture
+        self.update_insert_sensitivity()
+
+    @property
+    def source_file_path(self):
+        return self._source_file_path
+
+    def set_source_file_path(self, path):
+        self._source_file_path = path
+        self.update_insert_sensitivity()
 
     def get_values(self):
         '''返回当前可持久化为默认值的选项。'''
