@@ -589,9 +589,9 @@ class Actions(object):
         buildable_target = self.workspace.get_root_or_active_buildable_document()
         view_toggle_states = {
             'toggle-preview': document_capabilities.can_show_preview(buildable_target),
-            'toggle-left-sidebar': document_capabilities.can_toggle_left_sidebar(document_active),
-            'show-document-structure': document_capabilities.can_show_document_structure(document_active),
-            'show-symbols': document_capabilities.can_show_symbols(document_active),
+            'toggle-left-sidebar': document_capabilities.can_toggle_left_sidebar(document),
+            'show-document-structure': document_capabilities.can_show_document_structure(document),
+            'show-symbols': document_capabilities.can_show_symbols(document),
             'toggle-build-log': can_build,
             'toggle-ai-panel': can_build and is_ai_agent_enabled(self.settings),
             'toggle-git-panel': (can_build

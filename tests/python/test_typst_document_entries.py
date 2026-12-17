@@ -77,6 +77,21 @@ class TypstEntryPointSourceTests(unittest.TestCase):
         self.assertIn('can_toggle_left_sidebar(', headerbar)
         self.assertIn('can_show_preview(', headerbar)
 
+    def test_view_toggle_actions_gate_on_document_object(self):
+        '''Actions 门控必须传文档对象，而不是 document_active 布尔。
+
+        document_active 只是 document != None；把它传给只接受文档对象的
+        能力判断会让 getattr 永远返回 None，导致 F9 / F12 / Ctrl+Shift+B
+        对应的窗口动作恒为 disabled、application accel 永不触发。
+        '''
+        actions = source('setzer/workspace/actions/actions.py')
+        for call in ('can_toggle_left_sidebar(document)',
+                     'can_show_document_structure(document)',
+                     'can_show_symbols(document)'):
+            self.assertIn(call, actions)
+            self.assertNotIn(call.replace('(document)', '(document_active)'),
+                             actions)
+
     def test_typst_help_page_and_entries_exist(self):
         guide = REPO.joinpath('data', 'resources', 'help',
                               'typst_neosetzer.html')
