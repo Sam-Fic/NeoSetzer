@@ -21,7 +21,38 @@ import sys
 
 from gi.repository import GLib
 
+from setzer.helpers import path as path_helpers
 from setzer.helpers.flatpak_access import is_loose_flatpak_document
+
+
+def project_root_for_build_log(build_log):
+    '''返回构建日志的文件筛选所相对的项目根目录。
+
+    构建日志的文件名由各构建器归一化为绝对路径，构建命令以根文档所在目录
+    为工作目录；因此以构建文档的目录作为项目根目录。无法取得根文档时返回
+    None，由展示函数回退到 basename。
+    '''
+    document = getattr(build_log, 'document', None)
+    filename = document.get_filename() if document is not None else None
+    if not filename:
+        return None
+    return os.path.dirname(filename)
+
+
+def file_filter_label(filename, project_root):
+    '''把构建日志项的文件名转成文件筛选器的选项 / 匹配标签。
+
+    绝对路径显示为相对项目根的路径，从而区分不同目录下的同名文件
+    （如 chapters/main.tex 与 appendix/main.tex）。非路径形式的日志项
+    （如 BibTeX / Biber 阶段标签）原样返回；缺项目根时回退到 basename。
+    '''
+    if not filename:
+        return ''
+    if not os.path.isabs(filename):
+        return filename
+    if not project_root:
+        return os.path.basename(filename)
+    return path_helpers.get_relative_path(filename, project_root)
 
 
 def classify_warning_type(item_type, description):
@@ -181,7 +212,8 @@ class BuildLogPanelPresenter(object):
         '''检查日志项是否匹配当前文件/类型/行号筛选器。'''
         # 文件过滤：如果 self.file_filter 为 None，或者等于 'All'（已翻译），则不应用过滤
         if self.file_filter and self.file_filter != _('All'):
-            if it[2] is None or os.path.basename(it[2]) != self.file_filter:
+            project_root = project_root_for_build_log(self.build_log)
+            if it[2] is None or file_filter_label(it[2], project_root) != self.file_filter:
                 return False
         # 错误类型过滤
         if self.type_filter and self.type_filter != _('All'):
@@ -315,12 +347,14 @@ class BuildLogPanelPresenter(object):
         
         self._updating_filters = True
         try:
-            # 收集所有唯一文件名
+            # 收集所有唯一文件名（显示为相对项目根的路径，区分不同目录下的同名文件）
+            project_root = project_root_for_build_log(self.build_log)
+            raw_filenames = set(
+                file_filter_label(it[2], project_root)
+                for it in self.build_log.items if it[2])
             if sys.platform == 'win32':
-                filenames = sorted(set(os.path.basename(it[2]) for it in self.build_log.items if it[2]),
-                                    key=lambda filename: filename.casefold())
+                filenames = sorted(raw_filenames, key=lambda filename: filename.casefold())
             else:
-                raw_filenames = set(os.path.basename(it[2]) for it in self.build_log.items if it[2])
                 # 使用 Python 内置排序替代 GLib  collation，避免触发 GLib 断言警告
                 filenames = sorted(raw_filenames, key=lambda f: GLib.utf8_make_valid(f, -1).casefold())
             filenames.insert(0, _('All'))

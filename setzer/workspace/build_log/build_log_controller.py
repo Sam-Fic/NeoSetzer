@@ -61,6 +61,11 @@ class BuildLogPanelController(object):
         # 再按 Esc 走原生关闭。
         self.view.search_entry.connect('stop-search', self.on_stop_search)
 
+        # 收起搜索栏即退出搜索模式：清空搜索词以解除过滤。覆盖所有收起路径
+        # （Esc / stop-search、再点 toggle 按钮、prepare_for_reparent），它们
+        # 最终都是把 search_button.active 置 False。
+        self.view.search_button.connect('notify::active', self.on_search_button_active)
+
         # 过滤器信号：Adw.ComboRow 用 notify::selected（GObject 属性变化），
         # Adw.SwitchRow 用 notify::active。presenter._updating_filters 标志
         # 会在 model 重建期间早退 on_filter_changed，无需 handler_block。
@@ -262,9 +267,12 @@ class BuildLogPanelController(object):
                 line_number = str(item[3]) if item[3] >= 0 else ''
                 if not (search_text in description or search_text in filename or search_text in line_number):
                     continue
-            # 文件过滤
+            # 文件过滤（与弹窗下拉选项一致：按相对项目根目录的路径匹配）
             if file_filter and file_filter != _('All'):
-                if item[2] is None or os.path.basename(item[2]) != file_filter:
+                project_root = presenter_module.project_root_for_build_log(
+                    self.build_log)
+                if item[2] is None or presenter_module.file_filter_label(
+                        item[2], project_root) != file_filter:
                     continue
             # 错误类型过滤（基于描述内容的关键词匹配）
             if type_filter and type_filter != _('All'):
@@ -308,8 +316,17 @@ class BuildLogPanelController(object):
     def on_search_changed(self, search_entry):
         self.presenter.set_search_text(search_entry.get_text())
 
+    def on_search_button_active(self, button, _gparam):
+        '''搜索按钮弹起（搜索栏收起）：清空搜索词，解除隐藏过滤。
+
+        收起后列表若仍被裁剪甚至显示空状态，用户看不到过滤条件，形同
+        “日志凭空消失”。清空 entry 会触发 changed，联动 presenter 重建。'''
+        if not button.get_active() and self.view.search_entry.get_text():
+            self.view.search_entry.set_text('')
+
     def on_stop_search(self, search_entry):
-        '''Esc 在搜索框内：收起搜索栏（stop-search 的 GTK 惯例语义），弹窗保持打开。'''
+        '''Esc 在搜索框内：收起搜索栏（stop-search 的 GTK 惯例语义），弹窗保持打开。
+        实际清理由 notify::active 处理器完成。'''
         self.view.search_button.set_active(False)
 
     @staticmethod
