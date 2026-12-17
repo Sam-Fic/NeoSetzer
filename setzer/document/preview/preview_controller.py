@@ -501,7 +501,7 @@ class PreviewController(object):
         # 即使没有文字/图片命中，也尝试公式/矢量块的中心映射；真正空白
         # 或中心不在实际块内时，由映射结果提示失败。
         # 完成一次框选不退出工具：允许连续框选，直到用户再次点击工具栏
-        # 按钮、Esc 两次或切换文档/模式。
+        # 按钮、按 Esc 或切换文档/模式。
         workspace = ServiceLocator.get_workspace()
         actions = getattr(workspace, 'actions', None)
         if actions is not None:
@@ -1286,6 +1286,13 @@ class PreviewController(object):
         跳转到指定页面走可配置键 pdf_goto_page（默认未绑定，见偏好设置）。
         '''
         if keyval == Gdk.KEY_Escape:
+            if self.preview.area_select_mode:
+                # Esc 直接取消选中框选工具，同时丢弃未完成手势与已完成区域。
+                self._stop_area_auto_scroll()
+                self.preview.set_area_select_mode(False)
+                self._current_cursor = None
+                self.update_cursor()
+                return True
             if self.preview.area_drag is not None:
                 self._stop_area_auto_scroll()
                 self.preview.cancel_area_drag()
@@ -1293,14 +1300,17 @@ class PreviewController(object):
                 self.update_cursor()
                 return True
             if self.preview.area_selection is not None:
-                # 第一次 Esc 只清除当前框，工具保持激活；再按一次才退出。
                 self.preview.clear_completed_area()
                 self._current_cursor = None
                 self.update_cursor()
                 return True
-            if self.preview.area_select_mode:
-                self.preview.set_area_select_mode(False)
-                return True
+            if self.preview.use_magnifier:
+                # Esc 取消激活放大镜工具（与工具栏开关同一份偏好），
+                # 设置变更回调会同时取消按住中的放大镜并恢复光标。
+                settings = getattr(getattr(self.preview, 'document', None), 'settings', None)
+                if settings is not None:
+                    settings.set_value('preferences', 'use_magnifier', False)
+                    return True
             if self._magnifier_active:
                 self._cancel_magnifier('escape')
                 return True

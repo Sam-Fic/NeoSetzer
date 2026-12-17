@@ -18,6 +18,7 @@
 
 import gi
 gi.require_version('Gtk', '4.0')
+from gi.repository import Gdk, Gtk
 
 from setzer.app.service_locator import ServiceLocator
 
@@ -44,6 +45,37 @@ class PreviewPanelController(object):
         # 打 _setzer_syncing 标，避免回写成一次用户切换。
         self.view.presentation_button.connect(
             'toggled', self.on_presentation_button_toggled)
+
+        # 预览视图的 CAPTURE 键控制器只在焦点位于 PDF 视图子树内时收到事件；
+        # 焦点在工具栏、侧栏或编辑器时 Esc 到不了它。框选工具或放大镜激活时
+        # 在窗口冒泡阶段兜底，确保任意焦点下按 Esc 都能取消激活该工具。
+        self._key_controller = Gtk.EventControllerKey()
+        self._key_controller.connect('key-pressed', self.on_key_pressed)
+        self.main_window.add_controller(self._key_controller)
+
+    def on_key_pressed(self, controller, keyval, keycode, state):
+        if keyval != Gdk.KEY_Escape:
+            return False
+        if state & Gtk.accelerator_get_default_mod_mask():
+            return False
+        # 可见弹窗优先由自身 / DialogEscapeController 关闭。
+        get_visible_dialog = getattr(self.main_window, 'get_visible_dialog', None)
+        if callable(get_visible_dialog) and get_visible_dialog() is not None:
+            return False
+        document = self.workspace.get_preview_target_document()
+        preview = getattr(document, 'preview', None) if document is not None else None
+        if getattr(preview, 'area_select_mode', False):
+            preview_controller = getattr(preview, 'controller', None)
+            if preview_controller is not None:
+                return bool(preview_controller.on_key_pressed(
+                    controller, keyval, keycode, state))
+            preview.set_area_select_mode(False)
+            return True
+        settings = self.workspace.settings
+        if settings.get_value('preferences', 'use_magnifier'):
+            settings.set_value('preferences', 'use_magnifier', False)
+            return True
+        return False
 
     def on_detach_button_clicked(self, button):
         self.workspace.pop_out_preview()
