@@ -170,6 +170,7 @@ class _DiffColumn(object):
         self._foreground_color = None
         self._gutter_width = 0
         self._char_width = 0
+        self._gutter_icon_size = 0
         # 换行符号的 Gsk.RenderNode 缓存，key = (尺寸, 设备缩放)。
         self._newline_icon_nodes = dict()
         # (tag, 语义色名, 固定色回退)：主题切换时用它刷新行底色。
@@ -290,6 +291,8 @@ class _DiffColumn(object):
         # 换行符号的水平定位与主编辑器 gutter 一样需要字符宽（右边缘让出
         # 一个字符），所以即使列宽没变也要记住最新度量。
         self._char_width = char_width
+        # 行号区小图标档位：字号档（em × 0.9，ui-guidelines §3.3），与主编辑器一致。
+        self._gutter_icon_size = FontManager.get_gutter_icon_size(self.view)
         digits = max((len(str(n)) for n in self.numbers if n is not None), default=1)
         width = (digits * char_width
                  + UIZoomManager.scale_px(_GUTTER_PAD_START)
@@ -375,7 +378,7 @@ class _DiffColumn(object):
 
     def _draw_newline_symbol(self, ctx, y, line_height):
         '''自动换行产生的续行：在行号位置画 newline-symbolic（同主编辑器）。'''
-        size = max(8, round(line_height * 0.45))
+        size = self._gutter_icon_size or FontManager.get_gutter_icon_size(self.view)
         node = self._get_newline_icon_node(size)
         if node is None:
             return

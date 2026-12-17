@@ -44,6 +44,10 @@ class FontManager():
     FONT_SIZE_MIN_PT = 6
     FONT_SIZE_MAX_PT = 24
     FONT_ZOOM_FACTOR = 1.1
+    # 行号区小图标字号档（ui-guidelines §3.3）：取编辑器字体 em 大小的
+    # 0.9 倍。整档略小于字号，比 16px UI 图标档更贴近正文的视觉重量；
+    # 随字号/DPI/缩放等比变化（默认 11pt @96dpi ≈ 13px）。
+    GUTTER_ICON_EM_RATIO = 0.9
     # font_desc 缓存：get_font_desc 被 actions._update_actions_now（每次光标/字体
     # 变化触发）调用做缩放边界检查，原实现每次 Pango.FontDescription.from_string
     # 重新解析 font_string。font_string 仅在 zoom in/out/reset（经
@@ -121,6 +125,26 @@ class FontManager():
         context = text_view.get_pango_context()
         metrics = context.get_metrics()
         return (metrics.get_ascent() + metrics.get_descent()) / Pango.SCALE
+
+    def get_font_size_px(text_view):
+        '''当前字体的 em 尺寸（像素），随字号、gtk-xft-dpi 与编辑器缩放变化。
+
+        GTK4 的 PangoContext 字体描述是绝对像素尺寸（例如 CSS 11pt 在
+        96dpi 下为 14.667px），get_size() / PANGO_SCALE 直接得到 px。
+        行号区小图标字号档（em × 0.9）以此为准（见 ui-guidelines §3.3）。
+        字体描述缺失时返回 0，由调用方兜底。'''
+        font_desc = text_view.get_pango_context().get_font_description()
+        if font_desc is None or font_desc.get_size() <= 0:
+            return 0
+        return font_desc.get_size() / Pango.SCALE
+
+    def get_gutter_icon_size(text_view):
+        '''行号区小图标统一尺寸（px）：字号 em × GUTTER_ICON_EM_RATIO，取整。
+
+        续行符号、折叠箭头、书签与 diff 行号栏共用这一个入口（ui-guidelines §3.3）。
+        最低 8px，避免字号异常时图标消失。'''
+        return max(8, round(FontManager.get_font_size_px(text_view)
+                            * FontManager.GUTTER_ICON_EM_RATIO))
 
     def get_font_desc():
         if FontManager._font_desc is None:

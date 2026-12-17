@@ -117,7 +117,7 @@
 
 ### 3.3 图标
 
-应用自行指定的图标尺寸只用 HIG 允许的 16 / 32 / 64 / 128；libadwaita 组件的内建档位（`Adw.StatusPage`、`Adw.Spinner` 等）不受此限，也不要为凑档去覆盖它们：
+应用自行指定的图标尺寸只用 HIG 允许的 16 / 32 / 64 / 128（行号区小图标另设字号档，见下）；libadwaita 组件的内建档位（`Adw.StatusPage`、`Adw.Spinner` 等）不受此限，也不要为凑档去覆盖它们：
 
 | 尺寸 | 用途 |
 |------|------|
@@ -128,6 +128,7 @@
 
 - `Adw.StatusPage` 官方图标档位（样式表实测）：普通 128 / `.compact` 96 / `.spinner` 64；紧凑侧栏在 `.compact` 基础上覆写到 64，但不要用 48。
 - 不使用 14 / 18 / 28 / 48 等中间尺寸（`set_pixel_size()` 与 `-gtk-icon-size` 都算），避免高 DPI 下模糊。
+- **行号区小图标专用档（字号档）**：行号栏里的 symbolic 小图标——自动换行续行符号、代码折叠箭头、书签——属编辑器内容渲染，尺寸统一取编辑器字体 em 像素值的 0.9 倍（`FontManager.get_gutter_icon_size()`，四舍五入到整数 px；默认 11pt ≈ 13px），随字号、DPI 与编辑器 Ctrl+滚轮缩放等比变化。三者共用同一个值，不再按行高比例各自计算（旧 0.45 / 0.62 比例已废除），也不套 16 / 32 / 64 / 128 固定档。先例：`document/gutter/gutter.py` 的 `gutter_icon_size`、`git/diff_dialog.py` 的 `_gutter_icon_size`。
 - UI 图标一律用 symbolic 图标，颜色交给语义色，不写死。
 - 自定义 symbolic 图标从 GNOME Icon Library（[gitlab.gnome.org/GNOME/icon-library](https://gitlab.gnome.org/GNOME/icon-library) 的 icon-development-kit 集合；本机克隆路径只是缓存位置）挑选，复制到 `data/resources/icons/hicolor/scalable/actions/`（gresource 自动打包）；缺图标先向用户确认来源，不自造。
 - 符号面板网格中的符号字形（按原始宽高等比渲染）与悬停放大预览属内容渲染，不受本节尺寸档约束；悬停预览常量仍对齐档位取值（先例：`PREVIEW_PIXEL_SIZE = 64`）。

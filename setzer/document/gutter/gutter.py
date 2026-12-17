@@ -79,7 +79,6 @@ class Gutter(object):
         self.code_folding_width = None
 
         self.bookmarks_width = None
-        self.bookmark_icon_size = None
         self._bookmark_icon_nodes = dict()
         self.annotations_width = 0
         self._annotations_by_line = dict()
@@ -89,6 +88,9 @@ class Gutter(object):
 
         self.char_width = FontManager.get_char_width(self.source_view)
         self.line_height = FontManager.get_line_height(self.source_view)
+        # 行号区小图标专用档位：字号档（em × 0.9，见 ui-guidelines §3.3）。
+        # 续行符号、折叠箭头、书签共用这一尺寸，随字号/DPI/编辑器缩放等比变化。
+        self.gutter_icon_size = FontManager.get_gutter_icon_size(self.source_view)
         self.total_width = None
         self.cursor_x, self.cursor_y = None, None
         self.hovered_folding_region = None
@@ -869,10 +871,15 @@ class Gutter(object):
         if x != self.cursor_x or y != self.cursor_y:
             self.cursor_x, self.cursor_y = x, y
             self.drawing_area.queue_draw()
+        cursor_area = self.get_cursor_area()
         if self.cursor_x != None and self.cursor_x > self.total_width + 1:
-            self.drawing_area.set_cursor_from_name('text')
+            cursor_name = 'text'
+        elif cursor_area == 'bookmarks':
+            # 书签列整列可点击（点一下切换当前行的书签），用 pointer 提示可点。
+            cursor_name = 'pointer'
         else:
-            self.drawing_area.set_cursor_from_name('default')
+            cursor_name = 'default'
+        self.drawing_area.set_cursor_from_name(cursor_name)
         self.update_hovered_folding_region()
 
     def update_hovered_folding_region(self):
@@ -906,6 +913,7 @@ class Gutter(object):
             self._last_actual_font_str = actual_font_str
             self.char_width = FontManager.get_char_width(self.source_view)
             self.line_height = FontManager.get_line_height(self.source_view)
+            self.gutter_icon_size = FontManager.get_gutter_icon_size(self.source_view)
             # 图标渲染节点是按尺寸缓存的，字体变化导致尺寸变化需失效重算。
             self._folding_icon_nodes.clear()
             self._newline_icon_nodes.clear()
@@ -950,9 +958,8 @@ class Gutter(object):
         self._gutter_icon_gap = icon_gap
 
         if self.code_folding_visible:
-            # 1× 行高下约 9px（旧值 6px，箭头/换行符号在 150% 下仍显瘦小）；
-            # 与换行符号共用同一比例，保持两列图标一致。
-            fold_icon_size = max(8, round(self.line_height * 0.45))
+            # 行号区小图标走同一字号档（§3.3），折叠箭头与续行符号同尺寸。
+            fold_icon_size = self.gutter_icon_size
             self.code_folding_width = fold_icon_size + 2 * icon_gap
             total_width += self.code_folding_width
         else:
@@ -960,9 +967,8 @@ class Gutter(object):
 
         # Bookmarks area: always visible, provides toggle for bookmark icons.
         # 列宽 = 图标 + 两侧 --setzer-spacing-sm 留白，与折叠图标列同一节奏；
-        # 图标随行高取 0.62 倍（1× 行高下 12px，150% 下 18px）。
-        self.bookmark_icon_size = max(12, round(self.line_height * 0.62))
-        self.bookmarks_width = self.bookmark_icon_size + 2 * icon_gap
+        # 图标尺寸同样取字号档，不再单独按行高比例取值。
+        self.bookmarks_width = self.gutter_icon_size + 2 * icon_gap
         total_width += self.bookmarks_width
 
         if total_width != self.total_width or line_numbers_width != self.line_numbers_width:
@@ -1615,9 +1621,9 @@ class Gutter(object):
         return node
 
     def draw_newline_symbol(self, ctx, offset, line_height):
-        # 图标大小参考单行行高（line_height），取其中一部分，确保落在
-        # 该行内、竖直居中；横向与数字行号右边缘对齐。
-        size = max(8, round(line_height * 0.45))
+        # 横向与数字行号右边缘对齐。尺寸走行号区小图标字号档（em × 0.9，§3.3），
+        # 与折叠/书签图标一致。
+        size = self.gutter_icon_size
         node = self._get_newline_icon_node(size)
         if node is None:
             return
@@ -1646,9 +1652,8 @@ class Gutter(object):
         # 始终按第一显示行竖直居中：普通单行即整行居中；自动换行行则落在
         # 第一行中心（而非整逻辑行中间，否则会偏下）。
         lh = line_height
-        # 与换行符号保持同一尺寸比例（1× 下约 9px、150% 下约 13-14px），
-        # 避免箭头在高分屏上仍显得瘦小。
-        size = max(8, round(lh * 0.45))
+        # 与换行符号共用行号区小图标字号档（em × 0.9，§3.3）。
+        size = self.gutter_icon_size
 
         # 用系统自带 symbolic 箭头替换原先手绘的三角形：
         #   is_folded=True  → 区域被折叠、"可展开"，显示右指箭头 pan-end-symbolic
@@ -1678,7 +1683,7 @@ class Gutter(object):
             return
 
         icon_name = 'bookmark-symbolic'
-        size = self.bookmark_icon_size
+        size = self.gutter_icon_size
         node = self._get_bookmark_icon_node(icon_name, size)
         if node is None:
             # Fallback to the add-bookmark icon if the plain one is missing

@@ -32,7 +32,8 @@ METHODS = {
     'get_cursor_area', 'on_button_press', 'on_query_tooltip',
     'on_annotations_changed', 'on_document_change',
     'on_folding_state_changed', '_refresh_idle', '_line_at_widget_y',
-    'draw_folding_region', 'draw_bookmark',
+    'draw_folding_region', 'draw_bookmark', 'draw_newline_symbol',
+    'set_cursor_position',
 }
 
 
@@ -48,6 +49,7 @@ def load_methods():
                                        get_line_height=Mock(return_value=20)),
         'badge_size': badge_size, 'rounded_badge_path': rounded_badge_path,
         'is_ai_agent_enabled': is_ai_agent_enabled,
+        'NEWLINE_SYMBOL_X_SHIFT': 2, 'NEWLINE_SYMBOL_Y_SHIFT': -1,
     }
     for node in cls.body:
         if isinstance(node, ast.FunctionDef) and node.name in METHODS:
@@ -159,7 +161,10 @@ class GutterHarness:
             window_to_buffer_coords=lambda window, x, y: (x, y),
             get_iter_at_location=lambda x, y: (True, SimpleNamespace(get_line=lambda: 0)))
         self.gutter.adjustment = SimpleNamespace(get_value=lambda: 0)
-        self.gutter.drawing_area = SimpleNamespace(set_size_request=Mock())
+        self.gutter.cursor_x = None
+        self.gutter.cursor_y = None
+        self.gutter.drawing_area = SimpleNamespace(
+            set_size_request=Mock(), queue_draw=Mock(), set_cursor_from_name=Mock())
         self.gutter.document_view = SimpleNamespace(
             margin=SimpleNamespace(set_size_request=Mock()))
         self.gutter.layout = FakeLayout()
@@ -172,7 +177,8 @@ class GutterHarness:
         self.gutter.code_folding_visible = True
         self.gutter.code_folding_width = None
         self.gutter.bookmarks_width = None
-        self.gutter.bookmark_icon_size = 12
+        # 行号区小图标字号档：模拟 11pt @96dpi（em ≈ 14.7px × 0.9 ≈ 13px）。
+        self.gutter.gutter_icon_size = 13
         self.gutter.annotations_width = 0
         self.gutter.total_width = None
         self.gutter._annotations_by_line = {}
@@ -239,11 +245,11 @@ class AnnotationWidthTest(unittest.TestCase):
         self.assertEqual(harness.gutter._annotation_slots[0][0][1],
                          50 + BADGE_LINE_NUMBER_GAP)
         self.assertEqual(harness.gutter._annotation_slots[0][0][3], BADGE_HEIGHT)
-        self.assertEqual(harness.gutter.code_folding_width, 21)
-        self.assertEqual(harness.gutter.bookmarks_width, 24)
-        self.assertEqual(harness.gutter.total_width, 161)
+        self.assertEqual(harness.gutter.code_folding_width, 25)
+        self.assertEqual(harness.gutter.bookmarks_width, 25)
+        self.assertEqual(harness.gutter.total_width, 166)
         harness.gutter.document_view.margin.set_size_request.assert_called_with(
-            161, -1)
+            166, -1)
 
     def test_badge_metrics_use_shared_fixed_height(self):
         harness = GutterHarness()
@@ -284,6 +290,46 @@ class AnnotationWidthTest(unittest.TestCase):
         ctx = FakeContext()
         harness.gutter.draw_bookmark(ctx, 0, 0, 20)
         self.assertEqual(ctx.translations[0][0], 136)
+
+    def test_gutter_icons_share_font_size_tier(self):
+        '''续行符号、折叠箭头、书签统一走 gutter_icon_size（字号档）。'''
+        harness = GutterHarness()
+        harness.gutter.line_numbers_width = 40
+        harness.gutter.annotations_width = 60
+        harness.gutter.code_folding_width = 25
+        harness.gutter.document.code_folding.get_region_by_line = (
+            lambda line: {'is_folded': False})
+        harness.gutter._get_folding_icon_node = Mock(return_value=FakeNode())
+        harness.gutter._get_bookmark_icon_node = Mock(return_value=FakeNode())
+        harness.gutter._get_newline_icon_node = Mock(return_value=FakeNode())
+        harness.gutter.draw_folding_region(FakeContext(), 0, False, 0, 20)
+        harness.gutter.draw_bookmark(FakeContext(), 0, 0, 20)
+        harness.gutter.draw_newline_symbol(FakeContext(), 0, 20)
+        harness.gutter._get_folding_icon_node.assert_called_with(
+            'pan-down-symbolic', 13)
+        harness.gutter._get_bookmark_icon_node.assert_called_with(
+            'bookmark-symbolic', 13)
+        harness.gutter._get_newline_icon_node.assert_called_with(13)
+
+    def test_hovering_bookmark_column_shows_pointer_cursor(self):
+        '''悬停在书签列变 pointer 提示可点击；其他 gutter 区保持默认。'''
+        harness = GutterHarness()
+        harness.gutter.line_numbers_width = 40
+        harness.gutter.annotations_width = 0
+        harness.gutter.code_folding_width = 30
+        harness.gutter.bookmarks_width = 20
+        harness.gutter.total_width = 90
+        set_cursor = harness.gutter.drawing_area.set_cursor_from_name
+        harness.gutter.set_cursor_position(85, 10)
+        self.assertEqual(set_cursor.call_args.args[0], 'pointer')
+        harness.gutter.set_cursor_position(50, 10)
+        self.assertEqual(set_cursor.call_args.args[0], 'default')
+        harness.gutter.set_cursor_position(20, 10)
+        self.assertEqual(set_cursor.call_args.args[0], 'default')
+        harness.gutter.set_cursor_position(100, 10)
+        self.assertEqual(set_cursor.call_args.args[0], 'text')
+        harness.gutter.set_cursor_position(None, None)
+        self.assertEqual(set_cursor.call_args.args[0], 'default')
 
 
 class AnnotationInteractionTest(unittest.TestCase):
