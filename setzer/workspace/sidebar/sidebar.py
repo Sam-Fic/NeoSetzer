@@ -24,6 +24,7 @@ import setzer.workspace.sidebar.document_structure_page.files as files_section
 import setzer.workspace.sidebar.document_structure_page.structure as structure_section
 import setzer.workspace.sidebar.document_structure_page.labels as labels_section
 import setzer.workspace.sidebar.document_structure_page.todos as todos_section
+import setzer.workspace.sidebar.document_structure_page.bookmarks as bookmarks_section
 import setzer.workspace.sidebar.git.git_section as git_section
 import setzer.workspace.sidebar.git.git_page_viewgtk as git_page_viewgtk
 import setzer.workspace.sidebar.document_stats.document_stats as document_stats_section
@@ -141,6 +142,9 @@ class Sidebar(object):
 
         self.structure_section = structure_section.StructureSection(self.data_provider)
         self.document_structure_page.add_section('structure', _('Document Structure'), self.structure_section.view)
+
+        self.bookmarks_section = bookmarks_section.BookmarksSection(self.workspace)
+        self.document_structure_page.add_section('bookmarks', _('Bookmarks'), self.bookmarks_section.view)
 
         self.labels_section = labels_section.LabelsSection(self.data_provider)
         self.document_structure_page.add_section('labels', _('Labels'), self.labels_section.view)

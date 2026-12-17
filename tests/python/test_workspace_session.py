@@ -436,5 +436,51 @@ class TestWorkspaceMissingDocumentHandling(unittest.TestCase):
             workspace._notify_session_load_error.assert_called_once()
 
 
+class TestLazyDocumentRestoreOrder(unittest.TestCase):
+    '''懒加载文档必须先标记 _content_pending 再 add_document。
+
+    add_document 会立即调 DocumentSettings.load_document_state；书签/批注
+    的持久化数据只有看到 _content_pending 才会暂存、等正文载入后按内容
+    锚点重锚。顺序反了会在空缓冲区上解析锚点，重启后书签全部消失。
+    '''
+
+    def test_schedule_lazy_load_runs_before_add_document(self):
+        methods = _workspace_methods('create_document_from_filename')
+        order = []
+
+        class FakeDocument:
+            def __init__(self):
+                self._content_pending = False
+
+            def set_filename(self, filename):
+                self.filename = filename
+
+            def schedule_lazy_load(self):
+                self._content_pending = True
+                order.append(('schedule_lazy_load', self._content_pending))
+
+        document = FakeDocument()
+
+        class FakeWorkspace:
+            def create_other_document(self):
+                return document
+
+            def add_document(self, doc):
+                # add_document 内的 load_document_state 要看到 pending=True
+                order.append(('add_document', doc._content_pending))
+
+        for name, function in methods.items():
+            setattr(FakeWorkspace, name, function)
+
+        result = FakeWorkspace().create_document_from_filename(
+            '/tmp/note.txt', lazy=True, with_loading_indicator=False)
+
+        self.assertIs(result, document)
+        self.assertEqual(order, [
+            ('schedule_lazy_load', True),
+            ('add_document', True),
+        ])
+
+
 if __name__ == '__main__':
     unittest.main()

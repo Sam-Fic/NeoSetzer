@@ -33,6 +33,7 @@ from setzer.workspace.sidebar.sidebar_viewgtk import build_panel_switch_group
 # 档位顺序即默认页序，图标全部取自本库/Adwaita 已有素材。
 SUBVIEW_OPTIONS = (
     ('structure', 'catlog-symbolic', 'Document Structure'),
+    ('bookmarks', 'bookmark-symbolic', 'Bookmarks'),
     ('files', 'folder-symbolic', 'Files'),
     ('labels', 'tag-symbolic', 'Labels'),
     ('todos', 'circle-check-cross-symbolic', 'To-Dos'),
@@ -330,7 +331,7 @@ class DocumentStructurePage(Gtk.Box):
         any_tree_visible = self.section_widgets['structure'].filter_rows(query)
         self._tree_stack.set_visible_child_name(
             'no-results' if (query and not any_tree_visible) else 'list')
-        for name in ('files', 'labels', 'todos'):
+        for name in ('files', 'labels', 'todos', 'bookmarks'):
             widget = self.section_widgets.get(name)
             if widget is not None and hasattr(widget, 'filter_items'):
                 widget.filter_items(query)

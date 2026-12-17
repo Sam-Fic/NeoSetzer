@@ -810,8 +810,12 @@ class Workspace(Observable):
         if lazy:
             # 懒加载：构造文档（含 view 加入 Stack）但不读文件内容，
             # 由 schedule_lazy_load 调度 idle 后台读取。激活时同步加载。
-            self.add_document(document)
+            # 先置 _content_pending 再 add_document：add_document 会立即做
+            # DocumentSettings.load_document_state，书签/批注的持久化数据
+            # 只有看到 _content_pending 才会暂存、等正文载入后按内容锚点
+            # 重锚；顺序反了会在空缓冲区上解析锚点，重启后书签被全部丢弃。
             document.schedule_lazy_load()
+            self.add_document(document)
             return document
         if with_loading_indicator:
             self._loading_start()
