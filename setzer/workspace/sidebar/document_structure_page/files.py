@@ -51,12 +51,17 @@ class FilesSection(object):
 
         kind, entry = item_data
         workspace = self.data_provider.workspace
+        # 点击条目是用户显式打开目标文件：文件被删除、移动或挂载断开时
+        # 必须说明原因并给重试入口，否则界面看起来什么都没发生。
+        # 只打开 notify_on_failure——切换标签页本身就是「已打开」的反馈，
+        # 目标已在标签页时不需要 toast。
         if kind == 'main':
             # 主文档行可能尚未打开（处于子文件时列表来自 magic root 主文档）：
-            # 先按路径打开，失败（文件不存在）则不动。
+            # 先按路径打开，失败（文件不存在/无法访问）时由打开入口提示。
             document = entry['document']
             if document is None and entry['filename'] is not None:
-                document = workspace.open_document_by_filename(entry['filename'])
+                document = workspace.open_document_by_filename(
+                    entry['filename'], notify_on_failure=True)
             if document is None:
                 return
             workspace.set_active_document(document)
@@ -65,7 +70,8 @@ class FilesSection(object):
             # 此处不再重复调用——重复调用会再次触发 new_inactive_document /
             # new_active_document 信号，导致 headerbar/shortcutsbar 等做
             # 无谓的重复刷新。
-            document = workspace.open_document_by_filename(entry['filename'])
+            document = workspace.open_document_by_filename(
+                entry['filename'], notify_on_failure=True)
         # document 可能为 None（文件不存在/无法打开），此时不继续操作。
         if document is None:
             return

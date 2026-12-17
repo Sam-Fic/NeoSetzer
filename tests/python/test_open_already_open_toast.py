@@ -20,6 +20,7 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parents[2]
 WORKSPACE = 'setzer/workspace/workspace.py'
 FLAG = 'notify_if_already_open'
+FAILURE_FLAG = 'notify_on_failure'
 
 
 def _module_tree(relative_path):
@@ -151,6 +152,32 @@ class NotificationSitesTest(unittest.TestCase):
             and node.func.attr == 'open_files_from_user'
         ]
         self.assertEqual(len(calls), 1, '_do_open_files')
+
+    def test_sidebar_file_open_entries_notify_failure(self):
+        '''Files 侧栏点条目是用户显式打开：目标失效时要说明原因。
+
+        只开 notify_on_failure，不开 notify_if_already_open——切换标签页
+        本身就是反馈。
+        '''
+        cases = [
+            # 点击 include / 主文档行。
+            ('setzer/workspace/sidebar/document_structure_page/files.py',
+             'FilesSection', 'on_row_activated'),
+            # 右键「设为主文档」时懒打开尚未加载的 include。
+            ('setzer/workspace/sidebar/document_structure_page/files_viewgtk.py',
+             'FilesSectionView', '_set_as_root'),
+        ]
+        for relative_path, class_name, method_name in cases:
+            methods = _class_methods(relative_path, class_name)
+            self.assertIn(method_name, methods, f'{relative_path}:{method_name}')
+            failure_hits = _calls_with_flag(
+                methods[method_name], 'open_document_by_filename', FAILURE_FLAG)
+            self.assertTrue(failure_hits, f'{relative_path}:{method_name}')
+            self.assertTrue(all(failure_hits), f'{relative_path}:{method_name}')
+            already_open_hits = _calls_with_flag(
+                methods[method_name], 'open_document_by_filename', FLAG)
+            self.assertFalse(any(already_open_hits),
+                             f'{relative_path}:{method_name}')
 
     def test_programmatic_jumps_stay_silent(self):
         cases = [

@@ -369,8 +369,9 @@ class FilesSectionView(sidebar_list_view.SidebarListView):
         workspace = self.model.data_provider.workspace
         if document is None:
             # include 文件尚未打开：先打开（open_document_by_filename 内部会
-            # set_active_document），文件不存在/无法打开时返回 None。
-            document = workspace.open_document_by_filename(filename)
+            # set_active_document），文件不存在/无法打开时返回 None 并弹 toast。
+            document = workspace.open_document_by_filename(
+                filename, notify_on_failure=True)
         if document is not None and document.is_buildable_document():
             workspace.set_one_document_root(document)
 
