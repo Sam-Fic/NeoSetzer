@@ -29,6 +29,7 @@ import tempfile
 from setzer.app.color_manager import ColorManager
 from setzer.helpers import animation_prefs
 from setzer.helpers import toast as toast_helpers
+from setzer.document.preview import annotation_geometry
 from setzer.document.preview.preview_limits import (
     DISPLAY_MAX_RASTER_BYTES,
     fit_raster_size,
@@ -1178,6 +1179,67 @@ class PreviewPresenter(object):
             ctx.scale(scale, scale)
             page.render(ctx)
         return (surface, surf_w, surf_h)
+
+    def render_region_texture(self, page_number, rect, scale=None):
+        '''把 PDF 页面区域（未旋转 top-down points）渲染为 Gdk.Texture。
+
+        复用整页渲染的旋转/缩放逻辑，再按旋转后的页面局部坐标裁剪区域。
+        区域无效、文档不可用或尺寸超限时返回 None。
+        '''
+        doc = self.preview.poppler_document
+        if doc is None:
+            return None
+        try:
+            if not isinstance(rect, (tuple, list)) or len(rect) != 4:
+                return None
+            x1, y1, x2, y2 = [float(value) for value in rect]
+            if not all(math.isfinite(value) for value in (x1, y1, x2, y2)):
+                return None
+            if x2 <= x1 or y2 <= y1:
+                return None
+            page = doc.get_page(page_number)
+            pw, ph = page.get_size()
+            rotation = self.preview.rotation
+            if rotation in (90, 270):
+                sw, sh = ph, pw
+            else:
+                sw, sh = pw, ph
+            if scale is None:
+                layout_scale = (self.preview.layout.scale_factor
+                                if self.preview.layout is not None else 1.0)
+                scale = max(layout_scale, 2.0)
+            fit = fit_raster_size(sw, sh, scale, DISPLAY_MAX_RASTER_BYTES)
+            if fit is None or fit[3]:
+                return None
+            surf_w, surf_h, actual_scale, _clamped = fit
+            surface = cairo.ImageSurface(cairo.Format.ARGB32, surf_w, surf_h)
+            ctx = cairo.Context(surface)
+            if rotation == 0:
+                ctx.scale(actual_scale, actual_scale)
+                page.render(ctx)
+            else:
+                ctx.translate(surf_w / 2.0, surf_h / 2.0)
+                ctx.rotate(math.radians(rotation))
+                ctx.translate(-pw * actual_scale / 2.0, -ph * actual_scale / 2.0)
+                ctx.scale(actual_scale, actual_scale)
+                page.render(ctx)
+            first = annotation_geometry.original_point_to_page_local(
+                (x1, y1), (pw, ph), rotation, actual_scale)
+            second = annotation_geometry.original_point_to_page_local(
+                (x2, y2), (pw, ph), rotation, actual_scale)
+            left = max(0, int(math.floor(min(first[0], second[0]))))
+            top = max(0, int(math.floor(min(first[1], second[1]))))
+            right = min(surf_w, int(math.ceil(max(first[0], second[0]))))
+            bottom = min(surf_h, int(math.ceil(max(first[1], second[1]))))
+            if right <= left or bottom <= top:
+                return None
+            pixbuf = Gdk.pixbuf_get_from_surface(
+                surface, left, top, right - left, bottom - top)
+            if pixbuf is None:
+                return None
+            return Gdk.Texture.new_for_pixbuf(pixbuf)
+        except Exception:
+            return None
 
     def _show_page_image_too_large(self):
         toast_helpers.show(

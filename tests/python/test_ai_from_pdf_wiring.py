@@ -274,7 +274,8 @@ class AiFromPdfTest(unittest.TestCase):
         self.assertEqual(self.buffer.get_selection_bounds(), ())
         self._confirm_direct_send()
         self.sender.send_mapped.assert_called_once_with(
-            self.target, mapping, preset='Translate', comment='keep markup')
+            self.target, mapping, preset='Translate', comment='keep markup',
+            images=None)
         self.assertEqual(self.buffer.get_selection_bounds(), ())
         self.target.scroll_cursor_to_center.assert_not_called()
 
@@ -332,7 +333,8 @@ class AiFromPdfTest(unittest.TestCase):
         self.assertIs(args[0], child)
         args[3]('fewer changes', 'Check only')
         self.sender.send_mapped.assert_called_once_with(
-            child, mapping, preset='Check only', comment='fewer changes')
+            child, mapping, preset='Check only', comment='fewer changes',
+            images=None)
         self.fake.ai_add_annotation.assert_not_called()
 
 
@@ -372,7 +374,7 @@ class AiSendSelectionTest(unittest.TestCase):
         bounds = self.buffer.get_selection_bounds()
         self.assertEqual(tuple(it.get_offset() for it in bounds), (0, 10))
         self.sender.send_selection.assert_called_once_with(
-            self.document, preset='Check only', comment='shorter')
+            self.document, preset='Check only', comment='shorter', images=None)
 
     def test_missing_selection_does_not_open_task_popover(self):
         self.buffer.place_cursor(self.buffer.get_start_iter())

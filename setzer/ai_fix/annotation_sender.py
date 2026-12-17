@@ -120,7 +120,7 @@ class AnnotationSender(object):
         self._dispatch_batches(batches, index, on_sent)
         return False
 
-    def send_selection(self, document, preset, comment=''):
+    def send_selection(self, document, preset, comment='', images=None):
         '''单条直发：当前选区作为临时批注发送（不落批注模型）。'''
         if document is None:
             self._toast(_('No active document'))
@@ -149,11 +149,12 @@ class AnnotationSender(object):
             'text': document.source_buffer.get_text(start, end, False),
             'comment': comment,
             'preset': preset,
+            'images': self._image_paths(images),
             'language': self._document_language(document),
         }]
         self._send_data(data, document, presets=presets)
 
-    def send_mapped(self, document, mapping, preset, comment=''):
+    def send_mapped(self, document, mapping, preset, comment='', images=None):
         '''PDF 选区反查映射直发：整行/整块范围 + focus（不落批注模型）。
 
         mapping: {'filename', 'start_line', 'end_line', 'focus_text',
@@ -187,6 +188,7 @@ class AnnotationSender(object):
             'preset': preset,
             'focus_text': mapping.get('focus_text', ''),
             'focus_kind': mapping.get('focus_kind', 'pdf-text'),
+            'images': self._image_paths(images),
             'language': self._document_language(document),
         }]
         self._send_data(data, document, presets=presets)
@@ -321,8 +323,26 @@ class AnnotationSender(object):
             'preset': annotation.get('preset'),
             'focus_text': (annotation.get('focus') or {}).get('text', ''),
             'focus_kind': (annotation.get('focus') or {}).get('kind', 'pdf-text'),
+            'images': self._image_paths(annotation.get('images')),
             'language': self._document_language(document),
         }
+
+    @staticmethod
+    def _image_paths(images):
+        paths = []
+        for item in images or ():
+            if isinstance(item, dict):
+                path = item.get('path')
+            elif isinstance(item, str):
+                path = item
+            else:
+                path = None
+            if not isinstance(path, str) or not path or path in paths:
+                continue
+            paths.append(path)
+            if len(paths) >= 4:
+                break
+        return paths
 
     def _document_language(self, document):
         language = getattr(document, 'language', None)

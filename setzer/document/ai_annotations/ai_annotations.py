@@ -32,6 +32,7 @@ gi.require_version('Adw', '1')
 from gi.repository import Adw, Gdk, GLib
 
 from setzer.app.color_manager import ColorManager
+from setzer.ai_fix.annotation_images import normalize_images
 from setzer.ai_fix.presets import (
     annotation_preset_display_name,
     canonical_annotation_preset_reference,
@@ -236,6 +237,12 @@ class AiAnnotations(Observable):
             if part)
         if request:
             parts.append(request[:300])
+        images = normalize_images(annotation.get('images'))
+        if len(images) == 1:
+            parts.append(_('1 attached image'))
+        elif images:
+            parts.append(_('{count} attached images').format(
+                count=len(images)))
         if annotation.get('sent'):
             parts.append(_('Sent — waiting for the agent'))
         snippet = ' '.join(self.get_text(annotation).split())
@@ -279,13 +286,14 @@ class AiAnnotations(Observable):
     # ---- 增删改 ----
 
     def add_from_selection(self, comment='', preset=None, focus=None,
-                            pdf_anchor=None):
+                            pdf_anchor=None, images=None):
         '''把当前选区登记为批注并高亮。无选区返回 None。
 
         focus: 可选 {'text', 'kind'}——PDF 派生批注单独强调用户实际选中
         部分（整行/整块范围仅作上下文）。
         pdf_anchor: 可选 {'filename', 'pdf_version', 'page', 'rect'}，
         保存 PDF 选区批注的原始锚点。
+        images: 可选附图列表 [{'path', 'kind', 'name'}, ...]。
         '''
         bounds = self.source_buffer.get_selection_bounds()
         if not bounds:
@@ -310,6 +318,7 @@ class AiAnnotations(Observable):
             'snippet': snippet,
             'focus': focus,
             'pdf_anchor': dict(pdf_anchor) if pdf_anchor is not None else None,
+            'images': normalize_images(images),
             'sent': False,
         }
         self._next_id += 1
@@ -318,14 +327,14 @@ class AiAnnotations(Observable):
         return annotation
 
     def add_from_range(self, start_offset, end_offset, comment='', preset=None,
-                        focus=None, pdf_anchor=None):
+                        focus=None, pdf_anchor=None, images=None):
         '''把指定 offset 区间登记为批注（PDF 反向映射入口：先 select_range
         再复用 add_from_selection 的 marks/高亮主体）。'''
         start = self.source_buffer.get_iter_at_offset(start_offset)
         end = self.source_buffer.get_iter_at_offset(end_offset)
         self.source_buffer.select_range(start, end)
         return self.add_from_selection(comment, preset, focus=focus,
-                                        pdf_anchor=pdf_anchor)
+                                        pdf_anchor=pdf_anchor, images=images)
 
     def remove(self, annotation_id):
         annotation = self.get_by_id(annotation_id)
@@ -364,6 +373,8 @@ class AiAnnotations(Observable):
             'pdf_anchor': (dict(annotation['pdf_anchor'])
                            if isinstance(annotation.get('pdf_anchor'), dict)
                            else None),
+            'images': [dict(image) for image in normalize_images(
+                annotation.get('images'))],
             'number': annotation.get('number'),
             'sent': bool(annotation.get('sent', False)),
         }
@@ -392,9 +403,10 @@ class AiAnnotations(Observable):
             focus=snapshot.get('focus'),
             pdf_anchor=snapshot.get('pdf_anchor'),
             number=number,
-            sent=bool(snapshot.get('sent', False)))
+            sent=bool(snapshot.get('sent', False)),
+            images=snapshot.get('images'))
 
-    def update(self, annotation_id, comment=None, preset=_UNSET):
+    def update(self, annotation_id, comment=None, preset=_UNSET, images=_UNSET):
         annotation = self.get_by_id(annotation_id)
         if annotation is None:
             return
@@ -402,6 +414,8 @@ class AiAnnotations(Observable):
             annotation['comment'] = comment
         if preset is not _UNSET:
             annotation['preset'] = preset
+        if images is not _UNSET:
+            annotation['images'] = normalize_images(images)
         self._notify_annotations_changed()
 
     def clear(self):
@@ -435,6 +449,8 @@ class AiAnnotations(Observable):
                 'pdf_anchor': (dict(annotation['pdf_anchor'])
                                if isinstance(annotation.get('pdf_anchor'), dict)
                                else None),
+                'images': [dict(image) for image in normalize_images(
+                    annotation.get('images'))],
                 'text': text,
                 'start_offset': start.get_offset(),
                 'end_offset': end.get_offset(),
@@ -496,7 +512,8 @@ class AiAnnotations(Observable):
                 pdf_anchor=entry.get('pdf_anchor'),
                 number=number,
                 sent=bool(entry.get('sent', False)),
-                notify=False)
+                notify=False,
+                images=entry.get('images'))
             restored = True
         if restored:
             self._notify_annotations_changed()
@@ -525,7 +542,8 @@ class AiAnnotations(Observable):
         return (index, index + len(text))
 
     def _insert_restored(self, start_offset, end_offset, text, comment, preset,
-                         focus, pdf_anchor, number, sent, notify=True):
+                         focus, pdf_anchor, number, sent, notify=True,
+                         images=None):
         # 覆盖撤销删除：快照生成后预设可能已被删除或重命名。
         preset = self._canonical_preset(preset, self._presets())
         buffer = self.source_buffer
@@ -549,6 +567,7 @@ class AiAnnotations(Observable):
             'focus': dict(focus) if isinstance(focus, dict) else None,
             'pdf_anchor': (self._normalize_pdf_anchor(pdf_anchor)
                            if isinstance(pdf_anchor, dict) else None),
+            'images': normalize_images(images),
             'sent': bool(sent),
         }
         self._next_id += 1

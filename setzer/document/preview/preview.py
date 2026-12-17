@@ -1978,6 +1978,9 @@ class Preview(Observable):
     def save_page_image(self, page_number):
         self.presenter.save_page_image(page_number)
 
+    def render_region_texture(self, page_number, rect, scale=None):
+        return self.presenter.render_region_texture(page_number, rect, scale)
+
     def print_pdf(self):
         self.presenter.print_pdf()
 

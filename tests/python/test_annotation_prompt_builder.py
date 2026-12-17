@@ -275,6 +275,35 @@ class GroupingAndSelectionTest(unittest.TestCase):
         self.assertIn('### Annotation 1 (lines 1)', prompt)
 
 
+class AttachedImagesTest(unittest.TestCase):
+
+    def test_attached_image_paths_and_missing_marker(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = make_file(tmp, 'main.tex', ['x'])
+            existing = os.path.join(tmp, 'figure.png')
+            with open(existing, 'wb') as handle:
+                handle.write(b'png')
+            missing = os.path.join(tmp, 'missing.png')
+            entry = ann(source, 1, 1, text='x')
+            entry['images'] = [
+                {'path': existing, 'kind': 'file', 'name': 'figure.png'},
+                {'path': missing, 'kind': 'file', 'name': 'missing.png'},
+            ]
+            prompt = apb.build_prompt_for_annotations([entry], tmp)
+            self.assertIn('Attached image files are referenced by absolute path',
+                          prompt)
+            self.assertIn('Attached image files:', prompt)
+            self.assertIn('- ' + existing, prompt)
+            self.assertIn('- ' + missing + ' (file missing)', prompt)
+
+    def test_no_images_adds_no_attachment_section(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = make_file(tmp, 'main.tex', ['x'])
+            prompt = apb.build_prompt_for_annotations(
+                [ann(source, 1, 1, text='x')], tmp)
+            self.assertNotIn('Attached image files:', prompt)
+
+
 class PresetsTest(unittest.TestCase):
 
     def test_default_presets_deep_copy(self):

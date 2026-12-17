@@ -266,6 +266,26 @@ class AiAnnotationsTest(unittest.TestCase):
         self.assertIn('Explain · make it clear', tooltip)
         self.assertIn('two', tooltip)
 
+    def test_images_are_stored_updated_and_persisted(self):
+        self.select(1, 0, 1, 3)
+        images = [{'path': '/tmp/a.png', 'kind': 'file', 'name': 'a.png'}]
+        annotation = self.model.add_from_selection(
+            'look', 'Explain', images=images)
+        self.assertEqual(annotation['images'], images)
+        with patch('builtins._', lambda text: text, create=True):
+            tooltip = self.model.get_tooltip_text(annotation)
+        self.assertIn('1 attached image', tooltip)
+        self.model.update(annotation['id'], images=[])
+        self.assertEqual(annotation['images'], [])
+        self.model.update(annotation['id'], images=images)
+        data = self.model.get_data_for_persistence()
+        self.assertEqual(data[0]['images'], images)
+        snapshot = self.model.snapshot_for_undo(annotation['id'])
+        self.assertEqual(snapshot['images'], images)
+        self.model.remove(annotation['id'])
+        restored = self.model.restore(snapshot)
+        self.assertEqual(restored['images'], images)
+
     def test_pdf_anchor_is_copied_into_annotation(self):
         self.select(0, 0, 0, 3)
         anchor = {'filename': '/p/main.pdf', 'pdf_version': 3,

@@ -2277,12 +2277,14 @@ Start writing here.
         pending_preview = getattr(self, '_pending_pdf_annotation_preview', None)
         pending_anchor = getattr(self, '_pending_pdf_annotation_anchor', None)
         pending_focus = getattr(self, '_pending_pdf_annotation_focus', None)
+        pending_image = getattr(self, '_pending_pdf_annotation_image', None)
         pending_area_generation = getattr(
             self, '_pending_pdf_annotation_area_generation', None)
         self._pending_pdf_annotation_target = None
         self._pending_pdf_annotation_preview = None
         self._pending_pdf_annotation_anchor = None
         self._pending_pdf_annotation_focus = None
+        self._pending_pdf_annotation_image = None
         self._pending_pdf_annotation_area_generation = None
         if not is_ai_agent_enabled(self.settings):
             return
@@ -2293,6 +2295,7 @@ Start writing here.
             pending_preview = None
             pending_anchor = None
             pending_focus = None
+            pending_image = None
             pending_area_generation = None
         bounds = document.source_buffer.get_selection_bounds()
         if not bounds:
@@ -2321,7 +2324,7 @@ Start writing here.
                 getattr(pending_preview, 'view', None), 'drawing_area', None)
             return drawing_area is not None and picked is drawing_area
 
-        def on_save(comment, preset):
+        def on_save(comment, preset, images=None):
             if getattr(document, '_is_shutdown', False):
                 clear_pdf_area()
                 return
@@ -2335,7 +2338,7 @@ Start writing here.
                     if pending_preview is not None and pending_anchor is not None
                     else None)
                 model.add_from_selection(comment, preset, pdf_anchor=pdf_anchor,
-                                          focus=pending_focus)
+                                          focus=pending_focus, images=images)
                 # 批注即时出现在 AI 侧栏列表，无需 toast（非必要不打扰）
             clear_pdf_area()
 
@@ -2343,13 +2346,14 @@ Start writing here.
             document, start_offset, end_offset, on_save,
             on_dismiss=clear_pdf_area,
             allow_external_press=allow_next_area_press,
-            pdf_preview=pending_preview, pdf_anchor=pending_anchor)
+            pdf_preview=pending_preview, pdf_anchor=pending_anchor,
+            initial_images=[pending_image] if pending_image is not None else None)
 
     def _present_annotation_popover(self, document, start_offset, end_offset, on_save,
                                     on_dismiss=None, allow_external_press=None,
                                     pdf_preview=None, pdf_anchor=None,
                                     direct_send=False, initial_preset=None,
-                                    prefer_pdf=False):
+                                    prefer_pdf=False, initial_images=None):
         '''批注 popover 锚定逻辑：选区末尾 buffer 坐标 → widget 坐标。
 
         源码右键/快捷键与 PDF 反向映射入口（后者先同步选中源码再走
@@ -2397,7 +2401,8 @@ Start writing here.
                     popover.present_for(
                         drawing_area, canvas_rect, preset=initial_preset,
                         on_save_cb=on_save, on_dismiss_cb=on_dismiss,
-                        allow_external_press_cb=allow_external_press)
+                        allow_external_press_cb=allow_external_press,
+                        images=initial_images)
                     self._ai_popover_seq = getattr(self, '_ai_popover_seq', 0) + 1
                     self._ai_reanchor_annotation_popover(
                         document, popover, end_offset, seq=self._ai_popover_seq,
@@ -2414,7 +2419,8 @@ Start writing here.
         popover.present_for(parent, rect, preset=initial_preset,
                             on_save_cb=on_save,
                             on_dismiss_cb=on_dismiss,
-                            allow_external_press_cb=allow_external_press)
+                            allow_external_press_cb=allow_external_press,
+                            images=initial_images)
         if rect is None or (canvas_anchored and pdf_anchor is None):
             # 没有可跟随的 pointing 矩形（如演示中无 PDF 锚点的源码
             # 快捷键触发）：不挂重锚链。
@@ -2616,6 +2622,7 @@ Start writing here.
         self._pending_pdf_annotation_preview = None
         self._pending_pdf_annotation_anchor = None
         self._pending_pdf_annotation_focus = None
+        self._pending_pdf_annotation_image = None
         self._pending_pdf_annotation_area_generation = None
         if not is_ai_agent_enabled(self.settings):
             return
@@ -2632,6 +2639,13 @@ Start writing here.
         anchor_factory = getattr(self, '_pdf_annotation_anchor', None)
         pdf_anchor = (anchor_factory(preview, payload)
                       if callable(anchor_factory) else None)
+        pending_image = None
+        auto_image = getattr(self, '_auto_pdf_annotation_image', None)
+        if callable(auto_image):
+            try:
+                pending_image = auto_image(preview, payload)
+            except Exception:
+                pending_image = None
         # 影子 synctex 正在后台重生成（指纹不匹配）：以实际提供 PDF 的
         # root 文档为准；活动子 tex 可能没有 build_system。
         build_document = getattr(preview, 'document', None) or document
@@ -2692,16 +2706,18 @@ Start writing here.
                 start_offset = start.get_offset()
                 end_offset = end.get_offset()
 
-                def on_send(comment, preset):
+                def on_send(comment, preset, images=None):
                     if getattr(target, '_is_shutdown', False):
                         return
                     self.workspace.get_annotation_sender().send_mapped(
-                        target, mapping, preset=preset, comment=comment)
+                        target, mapping, preset=preset, comment=comment,
+                        images=images)
 
                 self._present_annotation_popover(
                     target, start_offset, end_offset, on_send,
                     pdf_preview=preview, pdf_anchor=pdf_anchor,
-                    direct_send=True, prefer_pdf=True)
+                    direct_send=True, prefer_pdf=True,
+                    initial_images=[pending_image] if pending_image is not None else None)
                 return
             buffer = target.source_buffer
             found_start, start = buffer.get_iter_at_line(mapping['start_line'] - 1)
@@ -2738,9 +2754,81 @@ Start writing here.
                 target, pdf_anchor=pdf_anchor, preview=preview, focus=focus,
                 area_generation=(request_area_generation
                                  if request_is_area else None),
-                request_seq=request_seq)
+                request_seq=request_seq, pending_image=pending_image)
 
         pdf_annotation_mapper.map_selection(preview, document, payload, on_done)
+
+    def _pdf_image_mode(self):
+        '''PDF 批注自动附区域截图的偏好：off / area / all。'''
+        settings = getattr(self, 'settings', None)
+        getter = getattr(settings, 'get_value', None)
+        if not callable(getter):
+            return 'area'
+        try:
+            mode = getter('preferences', 'ai_annotation_pdf_image_mode')
+        except Exception:
+            mode = None
+        if mode not in ('off', 'area', 'all'):
+            return 'area'
+        return mode
+
+    @staticmethod
+    def _pdf_payload_region(payload):
+        '''从 PDF 选区 payload 提取首个页面的 (page, rect)。'''
+        if not isinstance(payload, dict):
+            return None
+        if payload.get('kind') in ('block', 'image', 'area'):
+            page = payload.get('page')
+            rect = payload.get('rect')
+        else:
+            rects = payload.get('rects') or {}
+            if not rects:
+                return None
+            page = min(rects)
+            selected = [rects[key] for key in rects if key == page]
+            try:
+                rect = (min(item.x1 for item in selected),
+                        min(item.y1 for item in selected),
+                        max(item.x2 for item in selected),
+                        max(item.y2 for item in selected))
+            except AttributeError:
+                return None
+        if not isinstance(page, int) or page < 0:
+            return None
+        if not isinstance(rect, (tuple, list)) or len(rect) != 4:
+            return None
+        if not all(isinstance(value, (int, float)) and math.isfinite(value)
+                   for value in rect):
+            return None
+        if rect[2] <= rect[0] or rect[3] <= rect[1]:
+            return None
+        return page, tuple(rect)
+
+    def _auto_pdf_annotation_image(self, preview, payload):
+        '''按设置把 PDF 选区渲染为待附加的缩略图（内存纹理，保存时落盘）。'''
+        mode = self._pdf_image_mode()
+        if mode == 'off' or not isinstance(payload, dict):
+            return None
+        if mode == 'area' and payload.get('kind') not in ('area', 'image'):
+            return None
+        region = self._pdf_payload_region(payload)
+        if region is None:
+            return None
+        renderer = getattr(preview, 'render_region_texture', None)
+        if not callable(renderer):
+            return None
+        page, rect = region
+        try:
+            texture = renderer(page, rect)
+        except Exception:
+            texture = None
+        if texture is None:
+            return None
+        return {
+            'texture': texture,
+            'kind': 'pdf-region',
+            'name': 'page-{}-region.png'.format(page + 1),
+        }
 
     @staticmethod
     def _pdf_annotation_anchor(preview, payload):
@@ -2801,7 +2889,8 @@ Start writing here.
     def _ai_annotate_when_view_settled(self, target, deadline=None,
                                        last_rect_key=None, stable=0,
                                        pdf_anchor=None, preview=None, focus=None,
-                                       area_generation=None, request_seq=None):
+                                       area_generation=None, request_seq=None,
+                                       pending_image=None):
         '''等跳转滚动真正完成后再走源码侧 ai_add_annotation。
 
         PDF 映射跳转刚 select_range + scroll_cursor_to_center：scroll_to_mark
@@ -2837,6 +2926,7 @@ Start writing here.
             self._pending_pdf_annotation_preview = None
             self._pending_pdf_annotation_anchor = None
             self._pending_pdf_annotation_focus = None
+            self._pending_pdf_annotation_image = None
             self._pending_pdf_annotation_area_generation = None
             return False
         view = getattr(target, 'view', None)
@@ -2880,6 +2970,7 @@ Start writing here.
             self._pending_pdf_annotation_preview = preview
             self._pending_pdf_annotation_anchor = pdf_anchor
             self._pending_pdf_annotation_focus = focus
+            self._pending_pdf_annotation_image = pending_image
             self._pending_pdf_annotation_area_generation = area_generation
             self.ai_add_annotation()
             return False
@@ -2887,7 +2978,8 @@ Start writing here.
                                       _ai_annotate_when_view_settled(
                                           target, deadline, last_rect_key,
                                           stable, pdf_anchor, preview, focus,
-                                          area_generation, request_seq) or False)
+                                          area_generation, request_seq,
+                                          pending_image) or False)
         return False
 
     def _document_for_mapping(self, document, mapping):
@@ -2917,14 +3009,14 @@ Start writing here.
         start_offset = start.get_offset()
         end_offset = end.get_offset()
 
-        def on_send(comment, preset):
+        def on_send(comment, preset, images=None):
             if getattr(document, '_is_shutdown', False):
                 return
             buffer = document.source_buffer
             buffer.select_range(buffer.get_iter_at_offset(start_offset),
                                 buffer.get_iter_at_offset(end_offset))
             self.workspace.get_annotation_sender().send_selection(
-                document, preset=preset, comment=comment)
+                document, preset=preset, comment=comment, images=images)
 
         self._present_annotation_popover(
             document, start_offset, end_offset, on_send,

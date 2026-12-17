@@ -584,6 +584,23 @@ class AnnotationDataFocusTest(unittest.TestCase):
         self.assertEqual(data['focus_text'], '')
         self.assertEqual(data['focus_kind'], 'pdf-text')
 
+    def test_annotation_data_includes_attached_image_paths(self):
+        model = FakeModel([{'id': 'a'}])
+        document = FakeDocument(model)
+        sender, _session = make_sender()
+        annotation = {'id': 'a', 'images': [
+            {'path': '/tmp/a.png', 'kind': 'file', 'name': 'a.png'},
+            {'path': '/tmp/b.png', 'kind': 'pdf-region', 'name': 'b.png'},
+        ]}
+        data = sender._annotation_data(document, annotation)
+        self.assertEqual(data['images'], ['/tmp/a.png', '/tmp/b.png'])
+
+    def test_image_paths_accept_dicts_and_deduplicates(self):
+        self.assertEqual(
+            AnnotationSender._image_paths([
+                {'path': '/tmp/a.png'}, '/tmp/a.png', '/tmp/b.png', None]),
+            ['/tmp/a.png', '/tmp/b.png'])
+
 
 if __name__ == '__main__':
     unittest.main()

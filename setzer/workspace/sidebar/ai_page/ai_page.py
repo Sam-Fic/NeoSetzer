@@ -258,6 +258,25 @@ class AiPage(object):
             request_label.set_max_width_chars(36)
             box.append(request_label)
 
+        images = annotation.get('images') or []
+        if images:
+            attachment_row = Gtk.Box(
+                orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+            attachment_icon = Gtk.Image(icon_name='mail-attachment-symbolic')
+            attachment_icon.set_pixel_size(14)
+            attachment_icon.add_css_class('dimmed')
+            attachment_row.append(attachment_icon)
+            if len(images) == 1:
+                attachment_text = _('1 attached image')
+            else:
+                attachment_text = _('{count} attached images').format(
+                    count=len(images))
+            attachment_label = Gtk.Label(label=attachment_text)
+            attachment_label.add_css_class('caption')
+            attachment_label.add_css_class('dimmed')
+            attachment_row.append(attachment_label)
+            box.append(attachment_row)
+
         if annotation.get('sent'):
             sent_label = Gtk.Label(label=_('Sent — waiting for the agent'))
             sent_label.add_css_class('caption')
@@ -440,12 +459,18 @@ class AiPage(object):
         GLib.idle_add(self._present_edit_popover, row, document, annotation)
 
     def _present_edit_popover(self, row, document, annotation):
+        def on_save(comment, preset, images=None):
+            kwargs = {'comment': comment, 'preset': preset}
+            if images is not None:
+                kwargs['images'] = images
+            document.ai_annotations.update(annotation['id'], **kwargs)
+
         self.popover.present_for(
             row, None,
             comment=annotation.get('comment', ''),
             preset=annotation.get('preset'),
-            on_save_cb=lambda comment, preset: document.ai_annotations.update(
-                annotation['id'], comment=comment, preset=preset))
+            images=annotation.get('images'),
+            on_save_cb=on_save)
         return False
 
     def _on_ctx_copy(self, action, parameter):

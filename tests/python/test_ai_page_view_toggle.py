@@ -206,7 +206,7 @@ class AiPageViewToggleTest(unittest.TestCase):
                     if name == 'edit':
                         self.ai_page.popover.present_for.assert_called_once_with(
                             row, None, comment='note', preset='review',
-                            on_save_cb=mock.ANY)
+                            images=None, on_save_cb=mock.ANY)
                     elif name == 'copy':
                         self.ai_page.sender.copy_prompt.assert_called_once_with([entry])
                     else:

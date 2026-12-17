@@ -624,6 +624,8 @@ class Settings(Observable):
         # 选区批注的预制提示词（内置 4 个 + 用户可扩）：popover 与 AI 页下拉共用。
         from setzer.ai_fix.presets import default_annotation_presets
         self.defaults['preferences']['ai_annotation_presets'] = default_annotation_presets()
+        # PDF 批注自动附图范围：off / area（框选与图片块）/ all（所有 PDF 选区）。
+        self.defaults['preferences']['ai_annotation_pdf_image_mode'] = 'area'
         # 「忽略此类 warning」：存放被用户右键忽略的 warning/badbox 类型 key
         #（跨构建稳定，与具体行号/文件名无关）。见
         # setzer/workspace/build_log/build_log_presenter.classify_warning_type。

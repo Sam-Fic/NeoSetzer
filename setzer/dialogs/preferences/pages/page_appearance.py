@@ -262,6 +262,10 @@ class PageGeneral(object):
         self.view.option_tool.connect('notify::selected', self.on_tool_selected)
         self._rebuild_tool_combo()
 
+        self.view.pdf_annotation_images_row.connect(
+            'notify::selected', self.on_pdf_annotation_image_mode_changed)
+        self._rebuild_pdf_annotation_image_mode_combo()
+
         self.view.option_terminal_cmd.set_text(self.settings.get_value('preferences', 'ai_fix_terminal_cmd') or '')
         self.view.option_terminal_cmd.connect('changed', self.on_terminal_cmd_changed)
 
@@ -272,7 +276,7 @@ class PageGeneral(object):
         self.tools_list_group.add_button.connect('clicked', self.on_add_tool_clicked)
         self.annotation_presets_group.add_button.connect(
             'clicked', self.on_add_annotation_preset_clicked)
-        self.annotation_presets_group.restore_button.connect(
+        self.annotation_presets_page.restore_button.connect(
             'clicked', self.on_restore_annotation_presets_clicked)
         self._rebuild_tools_list()
         self._rebuild_annotation_presets_list()
@@ -308,6 +312,7 @@ class PageGeneral(object):
             self._rebuild_tools_list()
             self._rebuild_annotation_presets_list()
             self._rebuild_trusted_dirs_list()
+            self._rebuild_pdf_annotation_image_mode_combo()
         finally:
             self._refreshing = False
 
@@ -822,8 +827,8 @@ class PageGeneral(object):
 
         from setzer.ai_fix.presets import missing_builtin_annotation_presets
         missing = missing_builtin_annotation_presets(presets)
-        self.annotation_presets_group.restore_button.set_sensitive(bool(missing))
-        self.annotation_presets_group.restore_button.set_tooltip_text(
+        self.annotation_presets_page.restore_button.set_sensitive(bool(missing))
+        self.annotation_presets_page.restore_button.set_tooltip_text(
             _('Restore Missing Built-in Presets') if missing
             else _('All built-in presets are available'))
         self.view.set_annotation_presets_summary(len(presets))
@@ -1026,6 +1031,8 @@ class PageGeneral(object):
                   self.view.option_embedded_terminal,
                   self.view.agent_tools_row, self.tools_list_group,
                   self.view.annotation_presets_row, self.annotation_presets_group,
+                  self.view.pdf_annotation_images_row,
+                  self.annotation_presets_page.restore_group,
                   self.trusted_dirs_group,
                   self.annotation_trusted_group, self.git_ai_trusted_group):
             w.set_sensitive(enabled)
@@ -1040,6 +1047,28 @@ class PageGeneral(object):
         name = self._tool_names[selected]
         self.settings.set_value('preferences', 'ai_fix_active_tool', name)
         self._rebuild_tools_list()
+
+    def _rebuild_pdf_annotation_image_mode_combo(self):
+        modes = ('off', 'area', 'all')
+        mode = self.settings.get_value(
+            'preferences', 'ai_annotation_pdf_image_mode')
+        if mode not in modes:
+            mode = 'area'
+        self._rebuilding_pdf_image_combo = True
+        try:
+            self.view.pdf_annotation_images_row.set_selected(modes.index(mode))
+        finally:
+            self._rebuilding_pdf_image_combo = False
+
+    def on_pdf_annotation_image_mode_changed(self, combo, pspec=None):
+        if getattr(self, '_rebuilding_pdf_image_combo', False):
+            return
+        modes = ('off', 'area', 'all')
+        selected = combo.get_selected()
+        if selected == Gtk.INVALID_LIST_POSITION or selected >= len(modes):
+            return
+        self.settings.set_value(
+            'preferences', 'ai_annotation_pdf_image_mode', modes[selected])
 
     def on_terminal_cmd_changed(self, entry):
         self.settings.set_value('preferences', 'ai_fix_terminal_cmd', entry.get_text().strip())
@@ -1194,7 +1223,8 @@ class PageGeneral(object):
                         'ai_fix_terminal_cmd', 'ai_fix_trusted_dirs',
                         'ai_fix_annotation_trusted_dirs',
                         'ai_fix_git_trusted_dirs', 'ai_fix_tools',
-                        'ai_fix_embedded_terminal'):
+                        'ai_fix_embedded_terminal',
+                        'ai_annotation_pdf_image_mode'):
                 self.settings.set_value('preferences', key, copy.deepcopy(defaults[key]))
             # 恢复默认指令，但保留仍存在内置项的稳定引用。
             from setzer.ai_fix.presets import reset_annotation_presets
@@ -1209,6 +1239,7 @@ class PageGeneral(object):
             self._rebuild_tool_combo()
             self._rebuild_tools_list()
             self._rebuild_annotation_presets_list()
+            self._rebuild_pdf_annotation_image_mode_combo()
             self._rebuild_trusted_dirs_list()
 
 
@@ -1425,6 +1456,17 @@ class PageGeneralView(Adw.PreferencesPage):
         self.annotation_presets_row.add_suffix(preset_arrow)
         group_ai_main.add(self.annotation_presets_row)
 
+        self.pdf_annotation_images_row = Adw.ComboRow()
+        self.pdf_annotation_images_row.set_title(_('PDF Annotation Images'))
+        self.pdf_annotation_images_row.set_subtitle(
+            _('Attach a rendered image of the PDF selection to the annotation'))
+        pdf_image_model = Gtk.StringList()
+        for label in (_('Off'), _('Area and image blocks'),
+                      _('All PDF selections')):
+            pdf_image_model.append(label)
+        self.pdf_annotation_images_row.set_model(pdf_image_model)
+        group_ai_main.add(self.pdf_annotation_images_row)
+
         # AI 设置独立重置按钮（通用页自身的 reset_button 不含 AI 项）。
         # 标签写明范围：页面上还有第二个 "Reset to defaults"（本页项），
         # 两个同名按钮不同范围会让人分不清哪个重置什么。
@@ -1615,14 +1657,7 @@ class AnnotationPresetsListGroup(Adw.PreferencesGroup):
         self.add_button.set_tooltip_text(_('Add Annotation Preset'))
         a11y.label_widget(self.add_button, _('Add Annotation Preset'))
         self.add_button.set_valign(Gtk.Align.CENTER)
-
-        self.restore_button = Gtk.Button(
-            label=_('Restore Missing Built-ins'))
-        self.restore_button.set_valign(Gtk.Align.CENTER)
-        header_suffix = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
-        header_suffix.append(self.restore_button)
-        header_suffix.append(self.add_button)
-        self.set_header_suffix(header_suffix)
+        self.set_header_suffix(self.add_button)
 
 
 class AnnotationPresetsListPage(Adw.NavigationPage):
@@ -1641,6 +1676,13 @@ class AnnotationPresetsListPage(Adw.NavigationPage):
 
         page = create_scaled_preferences_page()
         page.add(group)
+        # 恢复内置预设与其他偏好页的重置按钮同位置：页末右下。
+        self.restore_group = Adw.PreferencesGroup()
+        self.restore_button = Gtk.Button(
+            label=_('Restore Missing Built-ins'))
+        self.restore_button.set_halign(Gtk.Align.END)
+        self.restore_group.add(self.restore_button)
+        page.add(self.restore_group)
         toolbar.set_content(page)
         self.set_child(toolbar)
 
