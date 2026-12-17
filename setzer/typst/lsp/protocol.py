@@ -90,14 +90,38 @@ def uri_to_path(uri):
 
 
 def _line_texts(text):
-    return text.splitlines(keepends=True)
+    '''Split into lines matching ``offset_to_position``'s ``\\n`` semantics.
+
+    ``str.splitlines`` does not return a trailing empty line for text ending
+    in a newline, so LSP positions on that last empty line got clamped onto
+    the previous line. Splitting explicitly on ``\\n`` keeps line starts and
+    offsets consistent in both directions.
+    '''
+    lines = []
+    start = 0
+    while True:
+        newline = text.find('\n', start)
+        if newline == -1:
+            lines.append(text[start:])
+            return lines
+        lines.append(text[start:newline + 1])
+        start = newline + 1
 
 
 def offset_to_position(text, offset):
-    '''码点 offset → LSP (line, character UTF-16)。'''
+    '''码点 offset → LSP (line, character UTF-16)。
+
+    LSP character 不包含行尾终止符，因此 CRLF 中的 ``\\r`` 不计入行内
+    character；位于 ``\\r`` 与 ``\\n`` 之间的 offset 也夹到行尾。
+    '''
     offset = max(0, min(offset, len(text)))
     line = text.count('\n', 0, offset)
     line_start = text.rfind('\n', 0, offset) + 1
+    newline = text.find('\n', line_start)
+    line_end = len(text) if newline == -1 else newline
+    if line_end > line_start and text[line_end - 1] == '\r':
+        line_end -= 1
+    offset = min(offset, line_end)
     return {'line': line, 'character': _utf16_len(text[line_start:offset])}
 
 
@@ -111,11 +135,19 @@ def position_to_offset(text, position):
     line_number = min(line_number, len(lines) - 1)
     line_start = sum(len(value) for value in lines[:line_number])
     line = lines[line_number]
-    for index, char in enumerate(line):
+    # LSP character positions exclude the line terminator. Clamp an
+    # out-of-range character to the end of the line content, not after its
+    # newline (which would silently move the position to the next line).
+    line_end = len(line)
+    if line_end and line[-1] == '\n':
+        line_end -= 1
+        if line_end and line[line_end - 1] == '\r':
+            line_end -= 1
+    for index in range(line_end):
         if character <= 0:
             return line_start + index
-        character -= 2 if ord(char) > 0xFFFF else 1
-    return line_start + len(line)
+        character -= 2 if ord(line[index]) > 0xFFFF else 1
+    return line_start + line_end
 
 
 def range_to_offsets(text, range_value):

@@ -336,6 +336,36 @@ class LspProtocolTest(unittest.TestCase):
         line_two = protocol.offset_to_position(text, 4)
         self.assertEqual(line_two, {'line': 1, 'character': 0})
 
+    def test_position_on_trailing_empty_line_points_at_document_end(self):
+        self.assertEqual(
+            protocol.position_to_offset('a\n', {'line': 1, 'character': 0}),
+            len('a\n'))
+        self.assertEqual(
+            protocol.position_to_offset('a\n\n', {'line': 2, 'character': 0}),
+            len('a\n\n'))
+
+    def test_out_of_range_character_clamps_before_the_newline(self):
+        self.assertEqual(
+            protocol.position_to_offset('a\n\n', {'line': 1, 'character': 99}),
+            2)
+        self.assertEqual(
+            protocol.position_to_offset(
+                'a\r\nb', {'line': 0, 'character': 99}),
+            1)
+
+    def test_crlf_line_end_excludes_carriage_return(self):
+        text = 'a\r\nb'
+        self.assertEqual(
+            protocol.offset_to_position(text, 2),
+            {'line': 0, 'character': 1})
+        self.assertEqual(
+            protocol.position_to_offset(
+                text, {'line': 0, 'character': 1}),
+            1)
+        self.assertEqual(
+            protocol.offset_to_position(text, 3),
+            {'line': 1, 'character': 0})
+
     def test_uri_round_trip(self):
         path = '/tmp/a b/ü.typ'
         uri = protocol.path_to_uri(path)
