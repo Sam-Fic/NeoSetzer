@@ -281,8 +281,22 @@ class Workspace(Observable):
         '''timeout 回调：spinner 已渲染后执行实际的文档打开。'''
         # 本入口只服务用户显式打开的动作（最近文档/欢迎页/重开已关闭文档），
         # 目标已在标签页里时提示「已打开」，读盘失败时说明原因。
-        self.open_document_by_filename(
-            filename, notify_if_already_open=True, notify_on_failure=True)
+        previous_active_document = self.active_document
+        opened_document = None
+        try:
+            opened_document = self.open_document_by_filename(
+                filename, notify_if_already_open=True, notify_on_failure=True)
+        finally:
+            # 成功切换到其他文档时，遮罩由激活后的 _deferred_post_activate
+            # 关闭。重复打开当前文档不会发射激活信号，失败或异常也不会产生
+            # 新激活，这些路径必须在这里收尾，否则全屏 loading 会一直挡住
+            # 错误提示和窗口内容。
+            if (opened_document is None
+                    or opened_document is previous_active_document):
+                main_window = ServiceLocator.get_main_window()
+                if (main_window is not None
+                        and hasattr(main_window, 'hide_loading_spinner')):
+                    main_window.hide_loading_spinner()
         return False
 
     def open_document_by_filename(self, filename, notify_if_already_open=False,
@@ -952,6 +966,11 @@ class Workspace(Observable):
             notify: 是否发射 change_code。批量恢复（populate_from_disk）传 False，
                 由调用方在循环结束后统一发一次通知。
         '''
+        # 未命名文档没有路径，不能进入最近列表：None 会让欢迎页/菜单的
+        # 路径处理抛 TypeError；JSON 还会把它的键写成 "null"，重启恢复时
+        # 又因不是字符串被丢弃，只剩一条无效历史。
+        if not isinstance(filename, str) or not filename:
+            return
         if date == None: date = time.time()
         # 重新打开已有条目只更新日期，不占用新的容量名额。否则满员时
         # 可能先删掉另一条历史，再插入本已存在的文件名。

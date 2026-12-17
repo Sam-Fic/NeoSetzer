@@ -291,6 +291,10 @@ class SpinnerEntryTest(unittest.TestCase):
 
     def setUp(self):
         self.calls = []
+        self.hide_spinner_calls = []
+        self.main_window = SimpleNamespace(
+            hide_loading_spinner=lambda: self.hide_spinner_calls.append(True))
+        _ServiceLocator.main_window = self.main_window
         self.methods = _load_methods(
             WORKSPACE, 'Workspace',
             ['_do_open_document_by_filename', 'open_document_for_user',
@@ -306,17 +310,53 @@ class SpinnerEntryTest(unittest.TestCase):
                 'LOAD_FAILURE_UNREADABLE': 'unreadable',
                 'describe_file_load_failure': lambda *a, **k: 'x',
             })
+        self.active_document = SimpleNamespace(name='active')
+        self.open_result = None
+        self.open_error = None
         self.workspace = SimpleNamespace(
-            open_document_by_filename=lambda filename, **kwargs:
-                self.calls.append((filename, kwargs)))
+            active_document=self.active_document,
+            open_document_by_filename=self._open_document)
+
+    def tearDown(self):
+        _ServiceLocator.main_window = None
+
+    def _open_document(self, filename, **kwargs):
+        self.calls.append((filename, kwargs))
+        if self.open_error is not None:
+            raise self.open_error
+        return self.open_result
+
+    def _do_open(self):
+        return self.methods['_do_open_document_by_filename'](
+            self.workspace, '/p/chapter.tex')
 
     def test_spinner_callback_reports_failure(self):
-        self.methods['_do_open_document_by_filename'](
-            self.workspace, '/p/chapter.tex')
+        self.assertFalse(self._do_open())
         self.assertEqual(self.calls, [('/p/chapter.tex', {
             'notify_if_already_open': True,
             'notify_on_failure': True,
         })])
+
+    def test_failed_open_hides_spinner(self):
+        self.open_result = None
+        self._do_open()
+        self.assertEqual(self.hide_spinner_calls, [True])
+
+    def test_reopening_active_document_hides_spinner(self):
+        self.open_result = self.active_document
+        self._do_open()
+        self.assertEqual(self.hide_spinner_calls, [True])
+
+    def test_successful_document_switch_keeps_deferred_activation_hide(self):
+        self.open_result = SimpleNamespace(name='other')
+        self._do_open()
+        self.assertEqual(self.hide_spinner_calls, [])
+
+    def test_exception_still_hides_spinner(self):
+        self.open_error = RuntimeError('open failed')
+        with self.assertRaisesRegex(RuntimeError, 'open failed'):
+            self._do_open()
+        self.assertEqual(self.hide_spinner_calls, [True])
 
 
 class BatchMessageTest(unittest.TestCase):

@@ -183,6 +183,14 @@ class TestRecentDocumentsPersistence(unittest.TestCase):
         self.assertIn(gone, saved['recently_opened_documents'])
         self.assertEqual(saved['pinned_recent_documents'], [gone])
 
+    def test_untitled_document_is_not_added_to_history(self):
+        self.workspace.update_recently_opened_document(None)
+        self.workspace.update_recently_opened_document('')
+
+        self.assertEqual(self.workspace.recently_opened_documents, {})
+        self.workspace.add_change_code.assert_not_called()
+        self.workspace.schedule_persistence.assert_not_called()
+
     def test_refreshing_unavailable_entry_keeps_history(self):
         gone = os.path.join(self.pathname, 'gone.tex')
         self.workspace.recently_opened_documents[gone] = {
