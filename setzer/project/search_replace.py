@@ -14,6 +14,14 @@ from setzer.project.files import MAX_SOURCE_BYTES, TEXT_EXTENSIONS, ProjectFileR
 
 MAX_MATCHES = 10000
 
+# 扫描项目时要跳过的目录（任意层级，按目录名匹配）。
+# ``.phitex`` 是 PhiTeX 的会话与比较快照目录，它会原样复制源码（实测
+# ``.phitex/compare/tex/main.tex``）：一起搜就是同一处文本命中两个文件，
+# 批量替换还会改写快照、让下一次 compare 失去基线。它和 ``.git``、
+# ``.neosetzer`` 一样是工具生成的状态，不属于用户源码。
+EXCLUDED_DIRECTORIES = frozenset(
+    {'.git', '.neosetzer', '.phitex', 'build', 'out'})
+
 
 @dataclass(frozen=True)
 class SearchMatch:
@@ -170,13 +178,16 @@ class ProjectSearchReplace:
                           regex=False, whole_word=False):
         '''Validate backreferences/escapes in ``replacement`` without scanning.
 
-        ``Match.expand`` raises ``re.error`` for bad escapes and ``IndexError``
-        for unknown group names. ``Pattern.sub(..., count=0)`` performs the
-        same replacement compilation even when the subject is empty, so the
-        dialog can reject an invalid replacement before building a preview.
+        In regex mode ``Match.expand`` raises ``re.error`` for bad escapes and
+        ``IndexError`` for unknown group names. ``Pattern.sub(..., count=0)``
+        performs the same replacement compilation even when the subject is
+        empty, so the dialog can reject an invalid replacement before building
+        a preview. In literal mode the replacement is not a template at all,
+        so backslashes such as ``\\textbf{x}`` must be accepted verbatim.
         '''
         pattern = _compile_pattern(query, case_sensitive, regex, whole_word)
-        if pattern is None or not isinstance(replacement, str):
+        if (not regex or pattern is None
+                or not isinstance(replacement, str)):
             return None
         try:
             pattern.sub(replacement, '', count=0)
@@ -240,7 +251,7 @@ class ProjectSearchReplace:
             if text is None:
                 continue
             replacement_text, replacement_count = _replace_nonempty_matches(
-                pattern, replacement, text)
+                pattern, replacement, text, regex=regex)
             if replacement_count:
                 candidates.append(ReplacementFile(
                     filename, _digest(text), text, replacement_text,
@@ -256,7 +267,7 @@ class ProjectSearchReplace:
             self.root_filename, self.project_root).collect().text_files)
         for directory, folders, names in os.walk(self.project_root):
             folders[:] = [folder for folder in folders
-                          if folder not in ('.git', '.neosetzer', 'build', 'out')]
+                          if folder not in EXCLUDED_DIRECTORIES]
             for name in names:
                 filename = os.path.abspath(os.path.join(directory, name))
                 if (os.path.splitext(name)[1].lower() in TEXT_EXTENSIONS
@@ -320,14 +331,19 @@ def _nonempty_matches(pattern, text):
             yield match
 
 
-def _replace_nonempty_matches(pattern, replacement, text):
-    '''Apply a regular-expression replacement while ignoring zero-length matches.'''
+def _replace_nonempty_matches(pattern, replacement, text, regex=True):
+    '''Apply a replacement while ignoring zero-length matches.
+
+    Only regex mode interprets backreferences/escapes in ``replacement``;
+    literal mode writes the user's text verbatim so LaTeX such as
+    ``\\textbf{x}`` is not mistaken for a replacement template.
+    '''
     parts = []
     offset = 0
     count = 0
     for match in _nonempty_matches(pattern, text):
         parts.append(text[offset:match.start()])
-        parts.append(match.expand(replacement))
+        parts.append(match.expand(replacement) if regex else replacement)
         offset = match.end()
         count += 1
     if not count:

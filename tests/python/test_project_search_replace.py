@@ -190,6 +190,32 @@ class ProjectSearchReplaceTest(unittest.TestCase):
             with open(chapter, encoding='utf-8') as file:
                 self.assertIn('replacement', file.read())
 
+    def test_literal_replacement_keeps_latex_backslashes_verbatim(self):
+        with tempfile.TemporaryDirectory() as project:
+            main = self._write(project, 'main.tex', 'cat and cat\n')
+            search = ProjectSearchReplace(main, project)
+            replacement = r'\textbf{x}'
+            self.assertIsNone(search.replacement_error('cat', replacement))
+            plan = search.create_replacement_plan('cat', replacement)
+            self.assertEqual(plan.replacement_count, 2)
+            plan.apply()
+            with open(main, encoding='utf-8') as file:
+                self.assertEqual(
+                    file.read(), '\\textbf{x} and \\textbf{x}\n')
+
+    def test_regex_replacement_still_validates_and_expands_groups(self):
+        with tempfile.TemporaryDirectory() as project:
+            main = self._write(project, 'main.tex', 'cat\n')
+            search = ProjectSearchReplace(main, project)
+            self.assertIsNotNone(search.replacement_error(
+                'cat', r'\label{x}', regex=True))
+            plan = search.create_replacement_plan(
+                r'(cat)', r'\1\1', regex=True)
+            self.assertEqual(plan.replacement_count, 1)
+            plan.apply()
+            with open(main, encoding='utf-8') as file:
+                self.assertEqual(file.read(), 'catcat\n')
+
     def test_replacement_preserves_file_mode(self):
         # 项目级替换曾经用 mkstemp 直接换掉文件，把共享工程里的 0664 降成 0600。
         with tempfile.TemporaryDirectory() as project:
@@ -417,6 +443,29 @@ class ProjectSearchReplaceTest(unittest.TestCase):
             self.assertNotIn(linked, [file.filename for file in plan.files])
             with open(outside, encoding='utf-8') as file:
                 self.assertEqual(file.read(), 'outside target')
+
+    def test_ignores_phitex_snapshot_directories(self):
+        # PhiTeX 把源码原样复制进 .phitex/compare/...，这些快照不是用户源码：
+        # 一起搜会让同一处文本重复命中，批量替换还会改写快照、毁掉 compare 基线。
+        with tempfile.TemporaryDirectory() as project:
+            main = self._write(project, 'main.tex', '\\input{chapters/intro}\ntarget\n')
+            chapter = self._write(project, 'chapters/intro.tex', 'target\n')
+            snapshot = self._write(
+                project, '.phitex/compare/tex/main.tex', 'target\n')
+            nested = self._write(
+                project, 'chapters/.phitex/compare/intro.tex', 'target\n')
+
+            search = ProjectSearchReplace(main, project)
+            matches = search.search('target')
+            plan = search.create_replacement_plan('target', 'replacement')
+
+            self.assertEqual([match.filename for match in matches], [chapter, main])
+            self.assertEqual([file.filename for file in plan.files], [chapter, main])
+            self.assertEqual(plan.replacement_count, 2)
+            plan.apply()
+            for path in (snapshot, nested):
+                with open(path, encoding='utf-8') as file:
+                    self.assertEqual(file.read(), 'target\n')
 
     def test_reports_files_that_cannot_be_searched(self):
         # 非 UTF-8 / 超大文件原本被静默跳过：预览必须能说明哪些文件没搜到。
