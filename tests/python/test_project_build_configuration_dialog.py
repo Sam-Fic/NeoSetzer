@@ -164,6 +164,40 @@ class ProjectBuildConfigurationDialogTest(unittest.TestCase):
             self.assertEqual(closed, [True])
             self.assertTrue(os.path.isfile(self._config_path(project)))
 
+    def test_rename_keeps_unsaved_ui_edits(self):
+        with tempfile.TemporaryDirectory() as project:
+            dialog = self._dialog(project)
+            old_name = dialog.selected_name
+            dialog.view.root_document_entry.set_text('main.tex')
+            dialog.view.additional_arguments_entry.set_text('-shell-escape')
+            dialog._do_rename('renamed')
+            # 改名后仍选中该 profile，界面与数据都保留刚才的修改。
+            self.assertEqual(dialog.selected_name, 'renamed')
+            self.assertIsNotNone(dialog._selected_profile())
+            self.assertEqual(dialog.view.root_document_entry.get_text(),
+                             'main.tex')
+            self.assertEqual(
+                dialog.view.additional_arguments_entry.get_text(),
+                '-shell-escape')
+            profile = dialog._selected_profile()
+            self.assertEqual(profile['name'], 'renamed')
+            self.assertEqual(profile['root_document'], 'main.tex')
+            self.assertEqual(profile['additional_arguments'],
+                             ('-shell-escape',))
+            self.assertNotEqual(old_name, 'renamed')
+
+    def test_duplicate_copies_unsaved_ui_edits(self):
+        with tempfile.TemporaryDirectory() as project:
+            dialog = self._dialog(project)
+            dialog.view.root_document_entry.set_text('main.tex')
+            dialog.on_duplicate_profile(None)
+            self.assertEqual(len(dialog.profiles), 2)
+            self.assertNotEqual(dialog.profiles[1]['name'],
+                                dialog.profiles[0]['name'])
+            copy = dialog._selected_profile()
+            self.assertEqual(copy['name'], dialog.profiles[1]['name'])
+            self.assertEqual(copy['root_document'], 'main.tex')
+
     def test_error_row_clears_once_the_field_is_edited(self):
         with tempfile.TemporaryDirectory() as project:
             dialog = self._dialog(project)

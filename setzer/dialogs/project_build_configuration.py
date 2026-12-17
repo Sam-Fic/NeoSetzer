@@ -375,9 +375,11 @@ class ProjectBuildConfigurationDialog():
         self._refresh_delete_sensitivity()
 
     def on_duplicate_profile(self, button):
-        source = self._selected_profile()
-        if source is None:
+        if self._selected_profile() is None:
             return
+        # 复制的是当前界面上的配置（含尚未保存的修改），先写回再拷贝。
+        self._commit_selected_profile()
+        source = self._selected_profile()
         base = source['name'] + ' ' + _('copy')
         name = base
         index = 1
@@ -406,11 +408,18 @@ class ProjectBuildConfigurationDialog():
         if new_name in existing:
             self.view.show_message(_('A profile with this name already exists'))
             return
+        if self._selected_profile() is None:
+            return
+        # 改名前先把界面上的未保存修改写回当前 profile：改名后 selected_name
+        # 已是旧名、找不到该 profile，_select_profile 里的提交会空转，随后
+        # 按旧数据重载界面把刚输入的内容还原（data-loss bug）。
+        self._commit_selected_profile()
         profile = self._selected_profile()
         old_name = profile['name']
         profile['name'] = new_name
         if self.active_name == old_name:
             self.active_name = new_name
+        self.selected_name = new_name
         # 重建下拉列表文本。
         self.view.profile_combo.remove_all()
         for p in self.profiles:
