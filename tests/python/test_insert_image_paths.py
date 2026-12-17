@@ -7,12 +7,16 @@
 # 转 PDF（失败再转 PNG）、其余非原生格式转 PNG（失败时保留原扩展名），
 # 以及 \caption/\label 只出现在浮动体里。
 
+import builtins
 import os
 import tempfile
 import unittest
 
 from setzer.dialogs.insert_image.insert_image_controller import InsertImageController
 from setzer.dialogs.insert_image.insert_image_viewgtk import InsertImageView
+
+# 对话框文案走 builtins._；无显示测试不经过 setzer.in 启动注入。
+builtins._ = lambda text: text
 
 
 def _make_controller():

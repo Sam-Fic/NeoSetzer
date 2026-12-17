@@ -173,7 +173,10 @@ class StaleBannerLabelTest(unittest.TestCase):
     def setUp(self):
         self.method = _load_method(
             PRESENTER, 'PreviewPanelPresenter', 'update_label',
-            {'_': lambda text: text})
+            {'_': lambda text: text,
+             'Gtk': SimpleNamespace(
+                 AccessibleProperty=SimpleNamespace(DESCRIPTION='DESCRIPTION')),
+             'a11y': SimpleNamespace(update_property=lambda *args: None)})
 
     def _run(self, mode='pdf', stale=True, hide=False, has_pdf=True):
         preview = SimpleNamespace(
