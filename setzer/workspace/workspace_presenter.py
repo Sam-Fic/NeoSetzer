@@ -50,6 +50,10 @@ class WorkspacePresenter(object):
         # workspace.set_active_document → presenter.on_new_active_document
         # → set_selected_page → notify → set_active_document。
         self._selecting = 0
+        # TabBar 主键按下状态（pressed → released/cancel 之间为 True）。
+        # notify::selected-page 期间用它区分鼠标切页（同步延后到 released，
+        # 见 _do_release_sync）与键盘切页（notify 里 idle 补同步）。
+        self._tab_bar_pressed = False
         # Tab 拖拽排序抑制窗口：拖未激活 tab 时，libadwaita 的
         # reorder_update_cb 会在 drag-update 第一次触发时同步调
         # set_selected_page → notify::selected-page。若此时让
@@ -996,17 +1000,21 @@ class WorkspacePresenter(object):
     # ---- Adw.TabView ↔ Workspace 双向同步 ----
 
     def _on_tab_view_selected_page_changed(self, tab_view, pspec):
-        '''用户点击标签条触发的 selected-page::notify。
+        '''切页触发的 selected-page::notify（鼠标与键盘共用）。
 
-        BYPASS：跳过 workspace.set_active_document。原因：
+        BYPASS：本 handler 不同步调 workspace.set_active_document。原因：
         libadwaita 的 tab-bar 在 press 时同步 set_selected_page → 本 handler
         → set_active_document → 8+ 观察者同步跑（preview/shortcutsbar/
         build_log 等），会破坏 TabBox 内部 pressed_tab 引用，导致后续
         reorder 失效。已通过实验验证：完全不调 set_active_document 时
         拖动可正常重排且普通点击切 tab 也正常（用户实测确认）。
 
-        副作用：active_document 不自动跟上。preview / shortcutsbar / build_log
-        的同步通过 setup_tab_bar_release_sync 在 mouse-up 后通过 idle 补跑。
+        副作用：active_document 不自动跟上，分两路补同步：
+        - 鼠标路径（_tab_bar_pressed）：setup_tab_bar_release_sync 在
+          mouse-up（点击或拖拽结束）后通过 idle 补跑。
+        - 键盘路径（Ctrl+Tab / Ctrl+Shift+Tab / Ctrl+PageUp/Down /
+          Alt+1..9 等 adw 内置快捷键，无 press/release 事件）：本 handler
+          直接调度同一 idle 补跑。
         '''
         if self._selecting > 0:
             return
@@ -1018,34 +1026,59 @@ class WorkspacePresenter(object):
             return
         if document is self.workspace.get_active_document():
             return
-        # BYPASS: 故意不调 set_active_document。
-        return
-        self.workspace.set_active_document(document)
+        if getattr(self, '_tab_bar_pressed', False):
+            # 鼠标按住期间（点击切页或拖拽排序）：notify 在 press/drag
+            # 过程中发出，同步跑 set_active_document 会打断 TabBox 内部
+            # gesture 状态机导致 reorder 失效。同步延后到 released 补跑。
+            return
+        # 键盘切页（Adw.TabView 内置快捷键：Ctrl+Tab / Ctrl+Shift+Tab /
+        # Ctrl+PageUp/Down / Alt+1..9）没有 press/release 事件，上面的
+        # BYPASS 会让 active_document 永远停在旧文档。延迟到 idle 补一次
+        # 同步；鼠标路径 notify 抢先调度的 idle 会在 _do_release_sync 里
+        # 按 _tab_bar_pressed 让路，由 released 再调度，不会提前同步。
+        self._schedule_release_sync()
 
     def setup_tab_bar_release_sync(self):
         '''挂 GestureClick 监听 TabBar：mouse-up 后（无论点击还是拖拽结束）
         通过 idle 跑一次 set_active_document，把 preview / shortcutsbar /
         build_log 等观察者同步到最终位置。
 
-        根因：_on_tab_view_selected_page_changed 故意 BYPASS 不调
+        根因：_on_tab_view_selected_page_changed 对鼠标路径 BYPASS 不调
         set_active_document，避免 press 时同步跑重活破坏 TabBox 内部
         pressed_tab 导致 reorder 失效。但不调就没任何机制让 preview 等
-        状态跟到新 doc。补这个机制：mouse-up 时一次性同步。
+        状态跟到新 doc。补这个机制：mouse-up 时一次性同步。键盘切页
+        （无 press/release 事件）由 notify handler 调度同一 idle 补跑。
 
         只用 GestureClick（不挂 GestureDrag）——GestureDrag 会与
         libadwaita 内部的 GestureDrag 抢 button 序列导致 reorder 失效。
         GestureClick 不抢序列，released 信号在 drag 结束后也会 fire。
+        pressed / cancel 只维护 _tab_bar_pressed，供 notify handler 和
+        _do_release_sync 区分鼠标与键盘路径。
         '''
         click = Gtk.GestureClick()
         click.set_button(Gdk.BUTTON_PRIMARY)
+        click.connect('pressed', self._on_tab_bar_click_pressed)
         click.connect('released', self._on_tab_bar_click_released)
+        click.connect('cancel', self._on_tab_bar_click_cancel)
         self.main_window.document_tabs.add_controller(click)
 
         self._release_sync_id = 0
 
+    def _on_tab_bar_click_pressed(self, gesture, n_press, x, y):
+        # 主键按下：此后到 released/cancel 之间的 notify 都视为鼠标路径。
+        self._tab_bar_pressed = True
+
     def _on_tab_bar_click_released(self, gesture, n_press, x, y):
         # mouse-up（点击或拖拽结束）：idle 跑 set_active_document 同步 preview。
+        self._tab_bar_pressed = False
         self._schedule_release_sync()
+
+    def _on_tab_bar_click_cancel(self, gesture, sequence):
+        # 序列被其它手势接管等导致 released 不来的场景：只复位按下状态，
+        # 不在这里补同步——若 cancel 发生在拖拽开始，此时跑 set_active_document
+        # 会重蹈 press 同步的覆辙。拖拽正常路径由 released 兜底（实测
+        # GestureClick 不抢序列，drag 结束后 released 仍会 fire）。
+        self._tab_bar_pressed = False
 
     def _schedule_release_sync(self):
         if self._release_sync_id != 0:
@@ -1054,6 +1087,10 @@ class WorkspacePresenter(object):
 
     def _do_release_sync(self):
         self._release_sync_id = 0
+        if getattr(self, '_tab_bar_pressed', False):
+            # notify 抢先调度的 idle（鼠标 press 早于本 controller 的
+            # pressed 回调）：让路，released 会再调度。
+            return False
         page = self.main_window.document_stack.get_selected_page()
         if page is None:
             return False

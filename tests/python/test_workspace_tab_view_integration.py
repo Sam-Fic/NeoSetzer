@@ -29,7 +29,10 @@ The crucial invariants we want to keep:
    BYPASSED: a user click's ``notify::selected-page`` does NOT forward
    to ``set_active_document`` synchronously (that would break the
    TabBox's pressed_tab reference and kill drag-reorder); the sync is
-   deferred to ``_do_release_sync`` after mouse-up.
+   deferred to ``_do_release_sync`` after mouse-up. Keyboard tab
+   switching (no press/release events) schedules the same deferred
+   sync directly from the notify handler, unless the primary button is
+   currently held on the tab bar.
 5. ``close-page`` signal routed through ``actions.close_document``
    (so push_closed_document + modified-check + confirm dialog are
    reused); close_active_document is now a thin wrapper that closes
@@ -113,7 +116,10 @@ presenter_methods = _extract_methods_from_class(
     '_show_pinned_close_feedback',
     'request_document_close',
     '_on_close_save_finished',
-    '_do_release_sync')
+    '_do_release_sync',
+    '_on_tab_bar_click_pressed',
+    '_on_tab_bar_click_released',
+    '_on_tab_bar_click_cancel')
 
 
 # ---- Tests ----
@@ -389,16 +395,24 @@ class TabViewSelectedPageGuardTests(unittest.TestCase):
       the TabBox's internal pressed_tab reference, killing drag-reorder.
       The active-document sync happens after mouse-up via
       ``_do_release_sync`` (scheduled by ``setup_tab_bar_release_sync``).
+    - While the primary button is held on the tab bar
+      (``_tab_bar_pressed``), do NOT schedule the idle sync either: the
+      released handler owns that path (click and drag-reorder alike).
+    - Otherwise (keyboard switching via the Adw.TabView built-in
+      shortcuts — Ctrl+Tab / Ctrl+Shift+Tab / Ctrl+PageUp/Down /
+      Alt+1..9 — has no press/release events), schedule the deferred
+      idle sync so ``active_document`` follows the selection.
     '''
 
     def _harness(self, selecting=0, page_to_doc=None, active_doc=None,
-                 page='PAGE_A', workspace=None):
+                 page='PAGE_A', workspace=None, tab_bar_pressed=False):
         # Build a sentinel with the attributes the handler reads.
         # We pull the handler from the presenter source so the test
         # stays bound to the real implementation, not a copy.
         sentinel = Mock()
         sentinel._selecting = selecting
         sentinel._page_to_doc = page_to_doc if page_to_doc is not None else {}
+        sentinel._tab_bar_pressed = tab_bar_pressed
         sentinel.workspace = workspace if workspace is not None else Mock()
         sentinel.workspace.get_active_document = Mock(return_value=active_doc)
         bound = _bound(
@@ -468,6 +482,94 @@ class TabViewSelectedPageGuardTests(unittest.TestCase):
         bound(tab_view, Mock())
         sentinel.workspace.set_active_document.assert_not_called()
 
+    def test_mouse_press_does_not_schedule_the_idle_sync(self):
+        # While the primary button is held (click or drag-reorder), the
+        # handler must not schedule the deferred sync either: released
+        # owns the mouse path. (At notify time _tab_bar_pressed may still
+        # be False because adw's inner gesture runs before our controller;
+        # _do_release_sync re-checks the flag as the second line of
+        # defence.)
+        sentinel, bound = self._harness(
+            selecting=0,
+            page_to_doc={'PAGE_A': 'DOC_A', 'PAGE_B': 'DOC_B'},
+            active_doc='DOC_A',
+            page='PAGE_B',
+            tab_bar_pressed=True,
+        )
+        tab_view = Mock()
+        tab_view.get_selected_page = Mock(return_value='PAGE_B')
+        bound(tab_view, Mock())
+        sentinel._schedule_release_sync.assert_not_called()
+        sentinel.workspace.set_active_document.assert_not_called()
+
+    def test_keyboard_switch_schedules_the_deferred_sync(self):
+        # Regression: switching tabs via the keyboard (Ctrl+Tab /
+        # Ctrl+PageUp/Down / Alt+1..9 built into Adw.TabView) emits
+        # notify::selected-page with no press/release events. The handler
+        # must schedule the deferred idle sync so active_document follows
+        # the selection; set_active_document itself must stay deferred.
+        sentinel, bound = self._harness(
+            selecting=0,
+            page_to_doc={'PAGE_A': 'DOC_A', 'PAGE_B': 'DOC_B'},
+            active_doc='DOC_A',
+            page='PAGE_B',
+            tab_bar_pressed=False,
+        )
+        tab_view = Mock()
+        tab_view.get_selected_page = Mock(return_value='PAGE_B')
+        bound(tab_view, Mock())
+        sentinel._schedule_release_sync.assert_called_once_with()
+        sentinel.workspace.set_active_document.assert_not_called()
+
+    def test_release_sync_defers_while_tab_bar_pressed(self):
+        # The notify handler may schedule the idle sync before our own
+        # 'pressed' callback runs (adw's inner gesture is deeper in the
+        # tree and wins the bubble phase). When the idle fires while the
+        # button is still held, it must stand down and let the released
+        # handler reschedule.
+        sentinel = Mock()
+        sentinel._selecting = 0
+        sentinel._tab_bar_pressed = True
+        sentinel._page_to_doc = {'PAGE_B': 'DOC_B'}
+        sentinel.workspace = Mock()
+        sentinel.workspace.get_active_document = Mock(return_value='DOC_A')
+        sentinel.main_window = Mock()
+        sentinel.main_window.document_stack = Mock()
+        sentinel.main_window.document_stack.get_selected_page = Mock(
+            return_value='PAGE_B')
+        bound = _bound(presenter_methods['_do_release_sync'], sentinel)
+        self.assertEqual(bound(), False)  # idle callback: return False stops
+        sentinel.workspace.set_active_document.assert_not_called()
+
+    def test_tab_bar_press_release_maintains_pressed_flag(self):
+        # pressed raises the flag; released clears it and schedules the
+        # sync (click and drag-reorder both end here).
+        sentinel = Mock()
+        pressed = _bound(
+            presenter_methods['_on_tab_bar_click_pressed'], sentinel)
+        released = _bound(
+            presenter_methods['_on_tab_bar_click_released'], sentinel)
+        pressed(Mock(), 1, 3.0, 4.0)
+        self.assertTrue(sentinel._tab_bar_pressed)
+        sentinel._schedule_release_sync.assert_not_called()
+        released(Mock(), 1, 3.0, 4.0)
+        self.assertFalse(sentinel._tab_bar_pressed)
+        sentinel._schedule_release_sync.assert_called_once_with()
+
+    def test_tab_bar_cancel_clears_pressed_flag_without_scheduling(self):
+        # If the sequence is claimed by another gesture (cancelled), the
+        # flag must be cleared — otherwise a stuck True would block all
+        # later keyboard switching — but the sync must NOT be scheduled:
+        # if the cancel happens at drag-begin, syncing here would re-run
+        # the observers mid-drag and break reorder.
+        sentinel = Mock()
+        sentinel._tab_bar_pressed = True
+        cancel = _bound(
+            presenter_methods['_on_tab_bar_click_cancel'], sentinel)
+        cancel(Mock(), None)  # (gesture, sequence)
+        self.assertFalse(sentinel._tab_bar_pressed)
+        sentinel._schedule_release_sync.assert_not_called()
+
     def test_release_sync_forwards_to_workspace_set_active_document(self):
         # The compensating path: after mouse-up (click or drag end),
         # setup_tab_bar_release_sync schedules _do_release_sync via idle.
@@ -476,6 +578,7 @@ class TabViewSelectedPageGuardTests(unittest.TestCase):
         # notify::selected-page that set_active_document triggers.
         sentinel = Mock()
         sentinel._selecting = 0
+        sentinel._tab_bar_pressed = False
         sentinel._page_to_doc = {'PAGE_B': 'DOC_B'}
         sentinel.workspace = Mock()
         sentinel.workspace.get_active_document = Mock(return_value='DOC_A')
@@ -492,6 +595,7 @@ class TabViewSelectedPageGuardTests(unittest.TestCase):
     def test_release_sync_is_noop_on_unknown_page(self):
         sentinel = Mock()
         sentinel._selecting = 0
+        sentinel._tab_bar_pressed = False
         sentinel._page_to_doc = {}
         sentinel.workspace = Mock()
         sentinel.workspace.get_active_document = Mock(return_value='DOC_A')
@@ -506,6 +610,7 @@ class TabViewSelectedPageGuardTests(unittest.TestCase):
     def test_release_sync_is_noop_when_already_active(self):
         sentinel = Mock()
         sentinel._selecting = 0
+        sentinel._tab_bar_pressed = False
         sentinel._page_to_doc = {'PAGE_A': 'DOC_A'}
         sentinel.workspace = Mock()
         sentinel.workspace.get_active_document = Mock(return_value='DOC_A')
