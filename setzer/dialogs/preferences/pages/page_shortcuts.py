@@ -21,7 +21,6 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw, Gio, Gdk
 import json
-import re
 
 from setzer.ai_fix.availability import is_ai_agent_enabled
 from setzer.app.service_locator import ServiceLocator
@@ -812,10 +811,24 @@ class PageShortcuts(object):
         if not raw:
             return None
 
-        # 无修饰符时，只有功能键（F1-F12）与特殊键（Tab/Return/...）允许单独
-        # 绑定；单个可输入字符（字母/数字/标点）会被正常打字需要，拒绝。
-        key = re.sub(r'<[^>]+>', '', raw)
-        if state == 0 and key and len(key) == 1:
+        # 无实际修饰键（Control/Alt/Super）时拒绝一切会输入字符的键。
+        # 旧规则按键名长度 len(key)==1 过滤，只能拦住 'a'、'1' 这类单字符
+        # 键名；裸 minus / space / slash 的 keysym 名是多字符，Shift+可打印键
+        # （如 Shift+A，state 非零且键名为大写 'A'）也绕过长度判断，最终都被
+        # 写进 keyboard_shortcuts 并注册成全局动作。
+        # Gdk.keyval_to_unicode 以"是否产出字符"判断可打印性，与键名长度无
+        # 关；但它同时给 Tab/Return/BackSpace/Delete 返回对应控制字符，这些
+        # 键不输入文本、且是补全键的默认值（如 Return），必须放行——只拦
+        # 空格（0x20）起的可见字符，Delete 的 0x7F 例外。
+        # 不直接复用 is_acceptable_shortcut()：那是片段键规则，会把 Ctrl+Tab、
+        # Alt+Up、Ctrl+Return 这些动作路径的合法默认键一并拦掉。
+        keyval_unicode = Gdk.keyval_to_unicode(keyval)
+        real_mods = state & ~Gdk.ModifierType.SHIFT_MASK
+        # dead_ 死键 unicode 映射为 0，但裸按会启动重音组合、产出组合字符，
+        # 与可打印键同类，一并拒绝（Gdk.keyval_name 对未知名返回 None）。
+        printable = (keyval_unicode >= 0x20 and keyval_unicode != 0x7f) \
+            or (Gdk.keyval_name(keyval) or '').startswith('dead_')
+        if not real_mods and printable:
             return None
 
         return _normalize_shortcut(raw)
