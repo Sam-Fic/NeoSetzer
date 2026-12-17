@@ -719,6 +719,9 @@ class Settings(Observable):
         # SUBSCRIPT 相关注释。原 F9 让给左侧栏后不再占默认键；菜单与命令
         # 面板仍可达，需要键盘入口的用户可在偏好设置中自行绑定。
         self.defaults['keyboard_shortcuts']['diff_view'] = ''
+        # Git 面板刷新：分支行已有刷新按钮，默认不占键位；需要键盘入口的
+        # 用户可在偏好设置里自行绑定（与 diff_view / pdf_goto_page 同策略）。
+        self.defaults['keyboard_shortcuts']['git_refresh'] = ''
         # 命令面板不使用 Ctrl+Shift+P（预览）或 Ctrl+Shift+K（删除行）；
         # Ctrl+. 在现有默认快捷键中空闲，且仍可在 Preferences 中改绑。
         self.defaults['keyboard_shortcuts']['command_palette'] = '<Control>period'

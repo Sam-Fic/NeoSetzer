@@ -193,6 +193,9 @@ class Actions(object):
         # _update_actions_now 按文档与偏好同步（与侧栏切换器档位的显示一致）。
         self.add_action('toggle-ai-panel', self.toggle_ai_panel)
         self.add_action('toggle-git-panel', self.toggle_git_panel)
+        # Git 面板刷新：分支行刷新按钮、命令面板与可配置快捷键共用
+        # （git_refresh 默认不占键位，用户在偏好设置里自行绑定）。
+        self.add_action('git-refresh', self.refresh_git_panel)
 
         # Label context menu actions (right-click on \ref{...})
         self.add_action('jump-to-definition', self.jump_to_definition, GLib.VariantType('s'))
@@ -597,6 +600,9 @@ class Actions(object):
             'toggle-git-panel': (can_build
                                  and self.settings.get_value('preferences', 'git_sidebar_panel')
                                  and git_available()),
+            'git-refresh': (can_build
+                             and self.settings.get_value('preferences', 'git_sidebar_panel')
+                             and git_available()),
         }
         for view_action_name, view_action_enabled in view_toggle_states.items():
             view_action = self.main_window.lookup_action(view_action_name)
@@ -1332,6 +1338,10 @@ Start writing here.
             self.workspace.set_show_sidebar(False)
         else:
             self.workspace.set_show_git(True)
+
+    def refresh_git_panel(self, action=None, parameter=None):
+        '''刷新 Git 面板状态（分支行刷新按钮、命令面板、快捷键共用）。'''
+        self.workspace.sidebar.git_section.refresh_now()
 
     def show_build_log(self, action=None, parameter=''):
         self.workspace.set_show_build_log(True)

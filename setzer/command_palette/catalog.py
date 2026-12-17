@@ -173,6 +173,7 @@ COMMANDS: tuple[CommandDescriptor, ...] = (
     CommandDescriptor('document-structure', _('Document Structure'), _('View'), 'show-document-structure', ('sidebar', 'panel', 'structure', 'outline', 'sections', 'table of contents'), 'document_structure'),
     CommandDescriptor('symbols', _('Symbols'), _('View'), 'show-symbols', ('sidebar', 'panel', 'symbols', 'math', 'unicode'), 'symbols'),
     CommandDescriptor('git-panel', _('Git'), _('View'), 'toggle-git-panel', ('sidebar', 'panel', 'git', 'version control', 'changes', 'diff')),
+    CommandDescriptor('git-refresh', _('Refresh Git Status'), _('View'), 'git-refresh', ('git', 'refresh', 'reload', 'status', 'changes'), 'git_refresh'),
     CommandDescriptor('ai-panel', _('AI Agent'), _('View'), 'toggle-ai-panel', ('sidebar', 'panel', 'ai', 'agent', 'assistant', 'chat')),
     CommandDescriptor('toggle-preview', _('Toggle PDF Preview'), _('Preview'), 'toggle-preview', ('preview', 'pdf', 'panel', 'sidebar', 'right sidebar', 'show', 'hide'), 'preview'),
     CommandDescriptor('preview-search', _('Search in PDF'), _('Preview'), 'preview-search-pdf', ('find', 'pdf', 'preview')),

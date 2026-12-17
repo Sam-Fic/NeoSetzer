@@ -454,6 +454,8 @@ class GitRepository(Observable):
       'state_changed'(repo) / 'diff_changed'(repo, filename)。
     - .git/index 与 .git/HEAD 挂 Gio.FileMonitor：终端里的 commit/pull/
       stash 等操作自动触发刷新，无需轮询。
+    - 工作区根目录同样挂目录监控（顶层条目增删/改名），覆盖文件管理器
+      新建/删除文件这类不改 .git/ 元数据的变更。
     '''
 
     _cache = dict()          # repo_root -> GitRepository
@@ -595,7 +597,42 @@ class GitRepository(Observable):
             monitor.connect('changed', self.on_git_file_changed)
             self._monitors.append(monitor)
 
+        # 工作区根目录：条目新建/删除/改名不改 .git/ 元数据，只监控 .git/
+        # 里的文件看不到（文件管理器删文件、构建产物落盘、终端 touch/rm）。
+        # 只监控顶层目录，不递归子目录，避免大仓库事件风暴；.git/ 内条目
+        # 由上面的元数据监控负责，在回调里过滤掉。
+        try:
+            root_monitor = Gio.File.new_for_path(self.root).monitor_directory(
+                Gio.FileMonitorFlags.WATCH_MOVES, None)
+        except GLib.Error:
+            root_monitor = None
+        if root_monitor is not None:
+            root_monitor.connect('changed', self.on_worktree_dir_changed)
+            self._monitors.append(root_monitor)
+
     def on_git_file_changed(self, monitor, git_file, other_file, event_type):
+        self._schedule_refresh()
+
+    def on_worktree_dir_changed(self, monitor, worktree_file, other_file, event_type):
+        # .git/ 内条目已有元数据监控（共用同一个去抖入口），这里忽略避免
+        # 重复触发；其余顶层条目变化都意味着 status 可能变了。
+        if self._is_git_dir_path(worktree_file, other_file):
+            return
+        self._schedule_refresh()
+
+    def _is_git_dir_path(self, *files):
+        for git_file in files:
+            if git_file is None:
+                continue
+            path = git_file.get_path()
+            if not path:
+                continue
+            relative = os.path.relpath(path, self.root)
+            if relative == '.git' or relative.startswith('.git' + os.sep):
+                return True
+        return False
+
+    def _schedule_refresh(self):
         # .git 操作期间 index/HEAD 会连续变化，500ms 去抖合并为一次刷新。
         if self._monitor_debounce_id is not None:
             return

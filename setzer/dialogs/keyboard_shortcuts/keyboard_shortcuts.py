@@ -101,6 +101,9 @@ class KeyboardShortcutsDialog(object):
         goto_page_shortcut = shortcuts.get('pdf_goto_page')
         if goto_page_shortcut:
             section['items'].append({'title': _('Jump to a page in the preview'), 'shortcut': goto_page_shortcut})
+        git_refresh_shortcut = shortcuts.get('git_refresh')
+        if git_refresh_shortcut:
+            section['items'].append({'title': _('Refresh the Git panel status'), 'shortcut': git_refresh_shortcut})
         section['items'].append({'title': _('Open command palette'), 'shortcut': shortcuts.get('command_palette', '<ctrl>period')})
         section['items'].append({'title': _('Show global menu'), 'shortcut': shortcuts.get('hamburger_menu', 'F10')})
         section['items'].append({'title': _('Show context menu'), 'shortcut': shortcuts.get('context_menu', 'F8')})

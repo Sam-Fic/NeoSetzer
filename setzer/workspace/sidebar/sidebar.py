@@ -121,6 +121,9 @@ class Sidebar(object):
     def on_visible_child_changed(self, stack, pspec):
         active = (stack.get_visible_child() is self.document_structure_page)
         self.document_stats_section.set_active(active)
+        # Git 页可见性：切回该页时主动刷新一次，覆盖离开期间工作区里的
+        # 外部改动（没有定时器轮询，只在可见性翻转时触发）。
+        self.git_section.set_active(stack.get_visible_child() is self.git_page)
 
     def on_document_changed(self, data_provider, document=None):
         # Observable 的 parameter 为 None 时只回调 self，最后一个文档关闭

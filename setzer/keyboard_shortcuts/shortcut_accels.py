@@ -94,6 +94,8 @@ SETTINGS_KEY_TO_ACTION = {
     'sidebar_right': 'win.toggle-right-sidebar',
     'document_structure': 'win.show-document-structure',
     'symbols': 'win.show-symbols',
+    # Git 面板刷新：默认未绑定（空字符串），用户在偏好设置里自行绑定。
+    'git_refresh': 'win.git-refresh',
     'save_and_build': 'win.save-and-build',
     'build': 'win.build',
     'view_pdf': 'win.view-pdf',

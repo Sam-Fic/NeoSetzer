@@ -69,7 +69,10 @@ class GitSection(object):
     文档已保存但不在 repo 内 → 「初始化仓库」入口（快捷初始化）。
 
     刷新时机（事件驱动，无轮询）：活动文档切换、文档保存、仓库状态信号
-    （.git/index、.git/HEAD 的 Gio.FileMonitor 覆盖终端里的 commit/pull）。
+    （.git/index、.git/HEAD 的 Gio.FileMonitor 覆盖终端里的 commit/pull；
+    工作区根目录的目录监控覆盖顶层条目增删/改名）、从其他侧栏页切回 Git
+    页时主动刷新（set_active），以及分支行刷新按钮 / win.git-refresh
+    （命令面板、可选快捷键）手动触发。
 
     文件勾选 = git 暂存区状态（实时绑定）：勾选/取消立即 git add /
     git restore --staged，刷新时按 porcelain 的 index 位回显；无勾选时
@@ -84,6 +87,7 @@ class GitSection(object):
         self.repo = None
 
         self.view = GitSectionView()
+        self.view.button_refresh.connect('clicked', self.on_refresh_clicked)
         self.view.button_pull.connect('clicked', self.on_pull_clicked)
         self.view.button_push.connect('clicked', self.on_push_clicked)
         self.view.button_commit.connect('clicked', self.on_commit_clicked)
@@ -119,6 +123,8 @@ class GitSection(object):
         # 目标由它决定——与其它侧栏右键菜单同一套路。
         self._ctx_entry = None
         self._ctx_popover = None
+        # Git 页是否可见（Sidebar 经 set_active 同步）：只在可见性翻转时刷新。
+        self._active = False
 
         self._register_context_actions()
         self._register_ai_commit_action()
@@ -459,6 +465,28 @@ class GitSection(object):
         if not directory or not os.path.isdir(directory):
             return None
         return directory
+
+    def set_active(self, active):
+        '''Git 页可见性变化（Sidebar 在侧栏栈切换时调用）：从其他页切回
+        Git 页时立即刷新一次，覆盖离开期间工作区里发生的外部改动。幂等：
+        可见性没翻转时不重复刷新。'''
+        active = bool(active)
+        if active == self._active:
+            return
+        self._active = active
+        if active:
+            self.refresh_now()
+
+    def on_refresh_clicked(self, button):
+        self.refresh_now()
+
+    def refresh_now(self):
+        '''重拉当前仓库的分支/历史/改动状态。手动刷新按钮与 win.git-refresh
+        （命令面板 / 可配置快捷键）共用此入口。状态层合并在途请求，连续
+        触发不会派生并发 git 进程。'''
+        if self.repo is None:
+            return
+        self.repo.refresh()
 
     def update_view(self):
         '''按当前条件把页面切到对应状态。

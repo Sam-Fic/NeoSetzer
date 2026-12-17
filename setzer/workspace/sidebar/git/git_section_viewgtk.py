@@ -161,10 +161,20 @@ class GitSectionView(Gtk.Box):
         self.label_ahead_behind.add_css_class('caption')
         self.branch_box.append(self.label_ahead_behind)
 
-        # 中间弹性空隙把两个图标按钮推到行尾。
+        # 中间弹性空隙把右侧图标按钮推到行尾。
         self.branch_spacer = Gtk.Box()
         self.branch_spacer.set_hexpand(True)
         self.branch_box.append(self.branch_spacer)
+
+        # 手动刷新：重拉分支/历史/改动状态。放在 pull/push 左侧，与同组
+        # 仓库动作相邻；只读操作，不经过信任门。
+        self.button_refresh = Gtk.Button()
+        self.button_refresh.add_css_class('flat')
+        self.button_refresh.set_icon_name('view-refresh-symbolic')
+        refresh_tooltip = _('Refresh Git Status')
+        self.button_refresh.set_tooltip_text(refresh_tooltip)
+        a11y.label_widget(self.button_refresh, refresh_tooltip)
+        self.branch_box.append(self.button_refresh)
 
         self.button_pull = Gtk.Button()
         self.button_pull.add_css_class('flat')
