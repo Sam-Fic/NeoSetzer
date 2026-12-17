@@ -17,30 +17,27 @@
 
 '''Build log 弹窗的过滤 popover。
 
-历史：本组件最初是手拼的 ``Gtk.Box`` + ``Gtk.ComboBoxText`` +
-``Gtk.CheckButton``。本 Pass 重构为标准 libadwaita 组件：
+控件选型遵循 docs/ui-guidelines.md：
 
-- 文件 / 错误类型下拉框 → ``Adw.ComboRow``，外包在 ``Adw.PreferencesGroup``
-  （无标题）里，与下方 SwitchRow 同画风（boxed list 圆角 + 行间细线）。
-- 类型开关（Errors / Warnings / Badboxes）→ 三个 ``Adw.SwitchRow``，
-  外包在 ``Adw.PreferencesGroup("Show types")`` 里。
-
-为什么 ComboRow 而不是 ``Gtk.DropDown``：把 ``Adw.ActionRow + Gtk.DropDown``
-作 suffix 放进普通 Box，DropDown 自带的灰色圆角胶囊背景与 boxed list
-内行的"无背景、单行高亮"画风割裂。ComboRow 本身是 PreferencesRow 子类，
-与 SwitchRow 共享同一套行视觉，整段放进 PreferencesGroup 后形成"无缝
-列表"。这是 libadwaita 在过滤弹层里的标准做法（GNOME Builder 等
-应用均如此）。
+- 文件 / 错误类型下拉框 → ``Adw.ComboRow``（§6.4 行组件），外包在无标题
+  ``Adw.PreferencesGroup`` 里，与下方分组同画风（boxed list 圆角 + 行间细线）。
+- 行号范围 → ``Adw.PreferencesGroup("Lines")`` + 两个 ``Adw.SpinRow``
+  （From / To），沿用 Adwaita 数值行组件（§6.4），不再手排裸
+  ``Gtk.SpinButton``。
+- 类型多选（Errors / Warnings / Badboxes）→ ``Adw.ActionRow`` + 行前缀
+  ``Gtk.CheckButton``（§4.4：多选列表用行前缀复选框，不用开关表达多选），
+  外包在 ``Adw.PreferencesGroup("Show Types")`` 里。行本身保持
+  ``activatable=False``，复选框的 ``toggled`` 是唯一切换入口。
 
 为什么 ComboRow 必须放在 PreferencesGroup 里：libadwaita 文档明确
 ``Adw.ComboRow`` 是 ``Adw.PreferencesRow`` 子类，标准用法是
 ``group.add(combo_row)``。放进普通 Box 会丢失标题/副标题/激活区域
-的 row 视觉（这是 Pass-1 选 DropDown 时的折中理由，但视觉上不可接受）。
+的 row 视觉。
 
 对外接口：
     popover.file_combo / popover.type_combo      → Adw.ComboRow
-    popover.error_switch / popover.warning_switch / popover.badbox_switch
-    popover.line_min_spin / popover.line_max_spin
+    popover.error_check / popover.warning_check / popover.badbox_check
+    popover.line_min_row / popover.line_max_row  → Adw.SpinRow
     popover.get_file_label()  → 当前选中的字符串（"All" 或文件名）
     popover.get_type_label()  → 当前选中的字符串（"All" 等）
     popover.get_visible_types() → {'Error', 'Warning', 'Badbox'} 子集
@@ -52,10 +49,10 @@ ComboRow 的 ``set_model`` 会把 ``selected`` 重置为 0（GTK 文档原话）
 为 0；如需保留上次选择，由 presenter 在调用前后手动 set_selected。
 
 信号抑制策略：``set_model`` / ``set_active`` 触发的 ``notify::selected``
-/ ``notify::active`` 会被 controller 的 ``on_filter_changed`` 接收，再
-调 ``presenter.set_filter_values``。后者在 ``_updating_filters=True`` 时
-早退（presenter 在重建 model 前已设该标志），所以中间状态不会触发重建
-循环——无需额外的 ``handler_block``。
+/ ``notify::active``（复选框为 ``toggled``）会被 controller 的
+``on_filter_changed`` 接收，再调 ``presenter.set_filter_values``。后者在
+``_updating_filters=True`` 时早退（presenter 在重建 model 前已设该标志），
+所以中间状态不会触发重建循环——无需额外的 ``handler_block``。
 '''
 
 import gi
@@ -64,17 +61,31 @@ gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw
 
 from setzer.app.ui_zoom import UIZoomManager
+from setzer.helpers import a11y
+
+
+def _add_type_row(group, title):
+    '''向 group 追加「行前缀复选框 + ActionRow」的多选行，返回复选框。'''
+    row = Adw.ActionRow()
+    row.set_title(title)
+    check = Gtk.CheckButton()
+    check.set_active(True)
+    check.set_valign(Gtk.Align.CENTER)
+    a11y.label_widget(check, title)
+    row.add_prefix(check)
+    group.add(row)
+    return check
 
 
 class BuildLogFilterPopover(Gtk.Popover):
-    '''Build log 过滤弹层：File / Type ComboRow + Errors/Warnings/Badboxes 开关 + 行号范围。'''
+    '''Build log 过滤弹层：File / Type ComboRow + 行号 SpinRow + 类型复选行。'''
 
     def __init__(self):
         Gtk.Popover.__init__(self)
         self.set_autohide(True)
-        # 弹层最小宽度 280px：与 build log 主体行宽对齐，三个 SwitchRow 不会被
-        # 压到 100px 以下。高度由子节点自然尺寸决定，不设上限。
-        self.set_size_request(UIZoomManager.scale_px(280), -1)
+        # 弹层最小宽度 320px：容纳 SpinRow 的标题 + 后缀步进器与 6 位行号，
+        # 避免 999999 被裁切；高度由子节点自然尺寸决定，不设上限。
+        self.set_size_request(UIZoomManager.scale_px(320), -1)
 
         # 根容器：垂直 Box，spacing 留给 PreferencesGroup 之间的视觉间隔
         # (boxed list 自身有内部 padding，多个 group 紧密相邻即可)。
@@ -83,7 +94,7 @@ class BuildLogFilterPopover(Gtk.Popover):
 
         # ---- 段 1：File / Type 两个 Adw.ComboRow 在同一个 PreferencesGroup（无标题）----
         # 无标题 PreferencesGroup：set_title('') 隐藏标题，group 仍展示为
-        # boxed list。GNOME Builder 的过滤弹层即此模式。
+        # boxed list。
         filters_group = Adw.PreferencesGroup()
         filters_group.set_title('')
         self.file_combo = Adw.ComboRow()
@@ -96,36 +107,24 @@ class BuildLogFilterPopover(Gtk.Popover):
         filters_group.add(self.type_combo)
         outer_box.append(filters_group)
 
-        # ---- 段 2：行号范围（不在本 Pass 改造范围内，保留原 Box 形态）----
-        # 两个 SpinButton 仍用普通 Gtk.Box 横排。它们与上方 ComboRow
-        # 视觉不一致是已有设计（行号输入需要两个并排 + "–" 分隔），
-        # 与本次 ComboRow 化正交。
-        line_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
-        line_box.set_margin_top(UIZoomManager.scale_px(6))
-        line_box.set_margin_bottom(UIZoomManager.scale_px(6))
-        line_label = Gtk.Label(label=_('Lines:'))
-        line_label.set_halign(Gtk.Align.START)
-        line_box.append(line_label)
-        self.line_min_spin = Gtk.SpinButton.new_with_range(0, 999999, 1)
-        line_box.append(self.line_min_spin)
-        line_box.append(Gtk.Label(label=_('–')))
-        self.line_max_spin = Gtk.SpinButton.new_with_range(0, 999999, 1)
-        self.line_max_spin.set_value(999999)
-        line_box.append(self.line_max_spin)
-        outer_box.append(line_box)
+        # ---- 段 2：行号范围——PreferencesGroup("Lines") + 2×Adw.SpinRow ----
+        lines_group = Adw.PreferencesGroup()
+        lines_group.set_title(_('Lines'))
+        self.line_min_row = Adw.SpinRow.new_with_range(0, 999999, 1)
+        self.line_min_row.set_title(_('From'))
+        lines_group.add(self.line_min_row)
+        self.line_max_row = Adw.SpinRow.new_with_range(0, 999999, 1)
+        self.line_max_row.set_title(_('To'))
+        self.line_max_row.set_value(999999)
+        lines_group.add(self.line_max_row)
+        outer_box.append(lines_group)
 
-        # ---- 段 3：Show types——PreferencesGroup("Show types") + 3×Adw.SwitchRow ----
+        # ---- 段 3：Show Types——PreferencesGroup("Show Types") + 3×复选行 ----
         types_group = Adw.PreferencesGroup()
         types_group.set_title(_('Show Types'))
-        self.error_switch = Adw.SwitchRow(title=_('Errors'))
-        self.error_switch.set_active(True)
-        types_group.add(self.error_switch)
-        self.warning_switch = Adw.SwitchRow(title=_('Warnings'))
-        self.warning_switch.set_active(True)
-        types_group.add(self.warning_switch)
-        self.badbox_switch = Adw.SwitchRow(title=_('Badboxes'))
-        self.badbox_switch.set_active(True)
-        types_group.add(self.badbox_switch)
+        self.error_check = _add_type_row(types_group, _('Errors'))
+        self.warning_check = _add_type_row(types_group, _('Warnings'))
+        self.badbox_check = _add_type_row(types_group, _('Badboxes'))
         outer_box.append(types_group)
 
         self.set_child(outer_box)
@@ -149,11 +148,11 @@ class BuildLogFilterPopover(Gtk.Popover):
     def get_visible_types(self):
         '''返回用户勾选的可见类型集合（与原 get_selected_types 等价）。'''
         selected = set()
-        if self.error_switch.get_active():
+        if self.error_check.get_active():
             selected.add('Error')
-        if self.warning_switch.get_active():
+        if self.warning_check.get_active():
             selected.add('Warning')
-        if self.badbox_switch.get_active():
+        if self.badbox_check.get_active():
             selected.add('Badbox')
         return selected
 
@@ -202,12 +201,12 @@ class BuildLogFilterPopover(Gtk.Popover):
         self.type_combo.set_selected(0)
 
     def set_visible_types(self, selected_types):
-        '''根据 selected_types 集合同步三个 SwitchRow 的状态。
+        '''根据 selected_types 集合同步三个复选框的状态。
 
-        ``Adw.SwitchRow`` 继承自 ``Gtk.Switch``，``set_active`` 触发 ``notify::active``。
-        与 ComboRow 同理，presenter 的 ``_updating_filters`` 标志会早退 controller 的
+        ``Gtk.CheckButton.set_active`` 触发 ``toggled``。与 ComboRow 同理，
+        presenter 的 ``_updating_filters`` 标志会早退 controller 的
         ``on_filter_changed``，所以不需要额外的 signal block。
         '''
-        self.error_switch.set_active('Error' in selected_types)
-        self.warning_switch.set_active('Warning' in selected_types)
-        self.badbox_switch.set_active('Badbox' in selected_types)
+        self.error_check.set_active('Error' in selected_types)
+        self.warning_check.set_active('Warning' in selected_types)
+        self.badbox_check.set_active('Badbox' in selected_types)

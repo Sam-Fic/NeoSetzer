@@ -197,11 +197,11 @@ class BuildLogPanelView(Gtk.Box):
         self.filter_popover.connect('closed', self._on_filter_popover_closed)
         self.file_combo = self.filter_popover.file_combo
         self.type_combo = self.filter_popover.type_combo
-        self.error_switch = self.filter_popover.error_switch
-        self.warning_switch = self.filter_popover.warning_switch
-        self.badbox_switch = self.filter_popover.badbox_switch
-        self.line_min_spin = self.filter_popover.line_min_spin
-        self.line_max_spin = self.filter_popover.line_max_spin
+        self.error_check = self.filter_popover.error_check
+        self.warning_check = self.filter_popover.warning_check
+        self.badbox_check = self.filter_popover.badbox_check
+        self.line_min_row = self.filter_popover.line_min_row
+        self.line_max_row = self.filter_popover.line_max_row
 
         # 搜索栏用 Revealer + SearchEntry，不挂顶层 key controller（Esc 交给
         # AdwBottomSheet 的 LOCAL shortcut）。
