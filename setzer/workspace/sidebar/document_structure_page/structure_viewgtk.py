@@ -25,6 +25,7 @@ from gi.repository import Gtk, Gdk, Adw, Gio, GLib
 
 import setzer.workspace.sidebar.document_structure_page.structure_widget as structure_widget
 from setzer.app.service_locator import ServiceLocator
+from setzer.app.ui_zoom import UIZoomManager
 from setzer.helpers import a11y
 from setzer.widgets.search_highlight import escape_markup
 
@@ -104,7 +105,7 @@ class StructureSectionView(structure_widget.StructureWidget):
         # min-height——GTK 4.22 的 min-height 语义漂移（content-box）导致
         # CSS 层叠压不住 ActionRow 内部结构。树行单行文本 ellipsize，
         # 不会换行，固定高度安全。
-        row.set_size_request(-1, 36)
+        row.set_size_request(-1, UIZoomManager.scale_px(36))
         # 保留行可激活：点击行（非展开器）仍跳转至对应节。
         row.set_activatable(True)
         # Store tree navigation info on the row for keyboard handling.
@@ -115,7 +116,7 @@ class StructureSectionView(structure_widget.StructureWidget):
         prefix_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
         # 纯缩进表达嵌套层级：按层级递增的左缩进，不绘制竖线占位，更简洁、
         # 不依赖字体字形宽度。每层 INDENT 像素。
-        INDENT = 16
+        INDENT = UIZoomManager.scale_px(16)
         if level > 0:
             prefix_box.set_margin_start(level * INDENT)
         if has_children:
@@ -123,13 +124,12 @@ class StructureSectionView(structure_widget.StructureWidget):
             # 在 pressed 时 claim 事件序列，阻止事件冒泡到 ListBox 行触发 row-activated
             # （即跳转），仅在展开器上收起/展开而不导航；released 时执行切换。
             expander = Gtk.Box()
-            # 点击命中区放大到 22×22，箭头保持 HIG 标准 16px 居中，便于点击/触控。
-            expander.set_size_request(22, 22)
+            # 点击命中区 22×22（style_gtk.css 的 .structure-expander，随 UI
+            # 缩放镜像放大），箭头保持 HIG 标准 16px（随 -gtk-icon-size 缩放）。
             expander.set_valign(Gtk.Align.CENTER)
             expander.add_css_class('structure-expander')
             arrow = Gtk.Image()
             arrow.set_from_icon_name('pan-down-symbolic' if expanded else 'pan-end-symbolic')
-            arrow.set_pixel_size(16)
             expander.append(arrow)
             gesture = Gtk.GestureClick()
             gesture.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
@@ -144,7 +144,7 @@ class StructureSectionView(structure_widget.StructureWidget):
         else:
             # 无子节点：占位以与有展开器的同级节点对齐图标（同宽 22 保证对齐）。
             spacer = Gtk.Box()
-            spacer.set_size_request(22, -1)
+            spacer.set_size_request(UIZoomManager.scale_px(22), -1)
             prefix_box.append(spacer)
         prefix_box.append(Gtk.Image(icon_name=icon_name))
         row.add_prefix(prefix_box)
@@ -320,7 +320,7 @@ class StructureSectionView(structure_widget.StructureWidget):
         self._ctx_popover = popover
         popover.set_parent(row)
         popover.set_has_arrow(False)
-        popover.set_size_request(288, -1)
+        popover.set_size_request(UIZoomManager.scale_px(288), -1)
         popover.set_menu_model(menu_model)
 
         # Set up positioning. START selects GTK's SOUTH_WEST → NORTH_WEST

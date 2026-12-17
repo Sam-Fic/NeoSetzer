@@ -19,6 +19,8 @@ import gi
 gi.require_version('Gtk', '4.0')
 from gi.repository import Gtk, Gdk, Gio, GLib
 
+from setzer.app.ui_zoom import UIZoomManager
+
 import os.path
 
 import setzer.helpers.path as path_helpers
@@ -185,7 +187,7 @@ class DocumentSwitcher(Observable):
         menu_model = self._build_context_menu(document)
         popover = Gtk.PopoverMenu()
         popover.set_has_arrow(False)
-        popover.set_size_request(288, -1)
+        popover.set_size_request(UIZoomManager.scale_px(288), -1)
         popover.set_halign(Gtk.Align.START)
         popover.set_menu_model(menu_model)
         rect = Gdk.Rectangle()

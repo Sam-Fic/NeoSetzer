@@ -27,6 +27,8 @@ import gi
 gi.require_version('Gtk', '4.0')
 from gi.repository import GLib, Gio, Gtk, Pango
 
+from setzer.app.ui_zoom import UIZoomManager
+
 from setzer.helpers.text_input_card import create_text_input_card
 
 
@@ -43,12 +45,12 @@ class AnnotationPopover(Gtk.Popover):
         self._preset_display_names = {}
         self._preset_reference_aliases = {}
 
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        box.set_margin_top(12)
-        box.set_margin_bottom(12)
-        box.set_margin_start(12)
-        box.set_margin_end(12)
-        box.set_size_request(320, -1)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(6))
+        box.set_margin_top(UIZoomManager.scale_px(12))
+        box.set_margin_bottom(UIZoomManager.scale_px(12))
+        box.set_margin_start(UIZoomManager.scale_px(12))
+        box.set_margin_end(UIZoomManager.scale_px(12))
+        box.set_size_request(UIZoomManager.scale_px(320), -1)
 
         self.title_label = Gtk.Label(label=_('AI Annotation'))
         self.title_label.add_css_class('heading')
@@ -58,12 +60,12 @@ class AnnotationPopover(Gtk.Popover):
         self.text_view = Gtk.TextView()
         self.text_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
         self.text_view.set_accepts_tab(False)
-        self.text_view.set_size_request(-1, 80)
+        self.text_view.set_size_request(-1, UIZoomManager.scale_px(80))
         # 与「发送到 AI Agent」弹窗的 prompt 区同款圆角输入卡片
         box.append(create_text_input_card(
             self.text_view, min_height=80, max_height=160))
 
-        button_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        button_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
 
         # 预设选择：与 AI 页工具栏的 preset 菜单同款组件（MenuButton +
         # label + 下箭头，popover 用 Gio.Menu 有状态 action，选中项自动
@@ -77,14 +79,13 @@ class AnnotationPopover(Gtk.Popover):
 
         # spacing=2（§2.2 光学例外）：label 与下拉箭头的微间隙（xs 档一半），
         # 箭头是 label 的附属指示符，不该吃 4px 的独立控件间距。
-        preset_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
+        preset_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(2))
         self.preset_label = Gtk.Label(label=_('Custom (No Preset)'))
         self.preset_label.set_xalign(0.0)
         self.preset_label.set_ellipsize(Pango.EllipsizeMode.END)
         self.preset_label.set_hexpand(True)
         preset_box.append(self.preset_label)
         arrow_icon = Gtk.Image(icon_name='pan-down-symbolic')
-        arrow_icon.set_pixel_size(16)
         preset_box.append(arrow_icon)
         self.preset_button.set_child(preset_box)
         button_row.append(self.preset_button)

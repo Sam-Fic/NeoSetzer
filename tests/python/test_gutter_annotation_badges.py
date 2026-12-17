@@ -239,11 +239,11 @@ class AnnotationWidthTest(unittest.TestCase):
         self.assertEqual(harness.gutter._annotation_slots[0][0][1],
                          50 + BADGE_LINE_NUMBER_GAP)
         self.assertEqual(harness.gutter._annotation_slots[0][0][3], BADGE_HEIGHT)
-        self.assertEqual(harness.gutter.code_folding_width, 18)
+        self.assertEqual(harness.gutter.code_folding_width, 21)
         self.assertEqual(harness.gutter.bookmarks_width, 24)
-        self.assertEqual(harness.gutter.total_width, 158)
+        self.assertEqual(harness.gutter.total_width, 161)
         harness.gutter.document_view.margin.set_size_request.assert_called_with(
-            158, -1)
+            161, -1)
 
     def test_badge_metrics_use_shared_fixed_height(self):
         harness = GutterHarness()

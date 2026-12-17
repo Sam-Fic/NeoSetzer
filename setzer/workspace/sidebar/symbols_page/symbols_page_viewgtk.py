@@ -20,12 +20,14 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw
+from setzer.app.ui_zoom import UIZoomManager
 
 import xml.etree.ElementTree as ET
 import os
 
 from setzer.helpers import a11y
 from setzer.helpers import animation_prefs
+from setzer.helpers.clamp import create_scaled_preferences_page
 from setzer.widgets.search_entry.search_entry import SearchEntry
 from setzer.app.service_locator import ServiceLocator
 from setzer.workspace.sidebar.sidebar_viewgtk import build_panel_switch_group
@@ -45,7 +47,7 @@ class SymbolsPageView(Gtk.Box):
 
         # 顶部内嵌工具栏：左侧行首查找切换按钮，右侧顶层面板切换器。
         # 外观由 .sidebar-toolbar 与 Document Structure 页统一。
-        self.toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self.toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
         self.toolbar.add_css_class('sidebar-toolbar')
         self.toolbar.set_valign(Gtk.Align.START)
         self.toolbar.set_halign(Gtk.Align.FILL)
@@ -74,7 +76,7 @@ class SymbolsPageView(Gtk.Box):
         # 时整组隐藏，静态档位会指向不存在的分区）；Recent 组始终存在，故排
         # 在首位单独加一档。
         # .subview-row 顶距归零：行间空隙由第一行的 6px 底距单独承担。
-        self.category_toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self.category_toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
         self.category_toolbar.add_css_class('sidebar-toolbar')
         self.category_toolbar.add_css_class('subview-row')
         self.category_switch_group = Adw.ToggleGroup()
@@ -111,7 +113,7 @@ class SymbolsPageView(Gtk.Box):
 
         # Adw.PreferencesPage 提供原生分组标题与滚动；其内部第一个子控件是
         # Gtk.ScrolledWindow，逻辑层通过 self.scrolled_window 访问其 vadjustment。
-        self.page = Adw.PreferencesPage()
+        self.page = create_scaled_preferences_page()
         # 供 style_gtk.css 覆写 clamp 水平边距到 10px（与工具栏边缘同线）。
         self.page.add_css_class('symbols-page')
         self.page.set_vexpand(True)
@@ -238,7 +240,7 @@ class SidebarSymbolsList(Gtk.FlowBox):
             size = max(symbol[3], symbol[4])
 
             image = Gtk.Image(icon_name='sidebar-' + symbol[0] + '-symbolic')
-            image.set_pixel_size(int(size * 1.5))
+            image.set_pixel_size(UIZoomManager.scale_px(int(size * 1.5)))
             tooltip_text = symbol[1]
             if symbol[2] != None:
                 tooltip_text += ' (' + _('Package') + ': ' + symbol[2] + ')'

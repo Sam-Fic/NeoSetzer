@@ -18,6 +18,7 @@
 import gi
 gi.require_version('Gtk', '4.0')
 from gi.repository import Adw, Gtk
+from setzer.app.ui_zoom import UIZoomManager
 
 # 缩放档位上下限与步长。与 PDF 预览的离散档位不同：片段是单张图，
 # 倍数缩放的连续手感更合适。
@@ -86,7 +87,7 @@ class SnippetPreviewView(Gtk.Box):
         self.picture_box.append(self.picture)
         self.overlay.set_child(self.picture_box)
 
-        self.status_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.status_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(12))
         self.status_box.set_halign(Gtk.Align.CENTER)
         self.status_box.set_valign(Gtk.Align.CENTER)
         self.status_box.add_css_class('snippet-preview-status')
@@ -196,9 +197,9 @@ class SnippetPreviewView(Gtk.Box):
         width, _height = self._base_size
         if not width:
             return 1.0
-        available = self.get_width() - 24
+        available = self.get_width() - UIZoomManager.scale_px(24)
         if available <= 0:
-            available = _FALLBACK_WIDTH
+            available = UIZoomManager.scale_px(_FALLBACK_WIDTH)
         return max(_ZOOM_MIN, min(1.0, available / width))
 
     def set_zoom(self, zoom):

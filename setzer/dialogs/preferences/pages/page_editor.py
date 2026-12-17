@@ -28,8 +28,11 @@ from gi.repository import Gtk, Adw, GLib
 from gi.repository import GtkSource
 from gi.repository import Pango
 
+from setzer.app.ui_zoom import UIZoomManager
+
 from setzer.app.service_locator import ServiceLocator
 from setzer.helpers import toast as toast_helpers
+from setzer.helpers.clamp import scale_adw_clamps
 from setzer.app.font_manager import FontManager
 from setzer.document.spellchecking.spellchecking import SpellChecker
 from setzer.document.chktex.chktex import ChktexLinter
@@ -292,7 +295,8 @@ class PageEditor(object):
         self.view.line_spacing_spin.connect('notify::value', self.on_line_spacing_changed)
         # 行距需手动作用于预览 SourceView；字体本身随全局 CSS 实时生效。
         # 与 document_presenter 保持一致：均分到上下 + pixels_inside_wrap。
-        ls = self.settings.get_value('preferences', 'line_spacing')
+        ls = UIZoomManager.scale_px(
+            self.settings.get_value('preferences', 'line_spacing'))
         self.view.preview_source_view.set_pixels_above_lines(ls // 2)
         self.view.preview_source_view.set_pixels_below_lines(ls - ls // 2)
         self.view.preview_source_view.set_pixels_inside_wrap(ls)
@@ -481,9 +485,10 @@ class PageEditor(object):
         value = int(spin.get_value())
         self.settings.set_value('preferences', 'line_spacing', value)
         # 实时刷新预览 SourceView 行距（字体随全局 CSS 自动生效，行距需手动应用）。
-        self.view.preview_source_view.set_pixels_above_lines(value // 2)
-        self.view.preview_source_view.set_pixels_below_lines(value - value // 2)
-        self.view.preview_source_view.set_pixels_inside_wrap(value)
+        scaled = UIZoomManager.scale_px(value)
+        self.view.preview_source_view.set_pixels_above_lines(scaled // 2)
+        self.view.preview_source_view.set_pixels_below_lines(scaled - scaled // 2)
+        self.view.preview_source_view.set_pixels_inside_wrap(scaled)
 
     def _show_toast(self, message):
         # 偏好对话框盖在主窗口之上，发到主窗口的 toast 用户看不见。
@@ -634,7 +639,7 @@ class PageEditor(object):
         system_scheme_id = 'default-dark' if dark else 'default'
         system_scheme = ServiceLocator.get_source_style_scheme_manager().get_scheme(system_scheme_id)
         if system_scheme is not None:
-            preview = GtkSource.StyleSchemePreview.new(system_scheme)
+            preview = _create_scaled_scheme_preview(system_scheme)
             self._add_flowbox_child(preview, '')
 
         # 2) 白名单经典方案（浅色在前深色在后）；本机缺某方案时优雅跳过，
@@ -645,7 +650,7 @@ class PageEditor(object):
             scheme = scheme_manager.get_scheme(scheme_id)
             if scheme is None:
                 continue
-            preview = GtkSource.StyleSchemePreview.new(scheme)
+            preview = _create_scaled_scheme_preview(scheme)
             self._add_flowbox_child(preview, scheme_id)
             listed_ids.add(scheme_id)
 
@@ -668,7 +673,7 @@ class PageEditor(object):
                 scheme = scheme_manager.get_scheme(scheme_id)
             if not scheme_id or scheme is None or scheme_id in listed_ids:
                 continue
-            preview = GtkSource.StyleSchemePreview.new(scheme)
+            preview = _create_scaled_scheme_preview(scheme)
             self._add_flowbox_child(preview, scheme_id)
 
         self.update_scheme_selection(current_scheme)
@@ -831,7 +836,7 @@ class PageEditor(object):
             Pango.FontDescription.from_string(defaults['font_string']))
         self.view.font_chooser_row.set_sensitive(not defaults['use_system_font'])
         self.view.line_spacing_spin.set_value(defaults['line_spacing'])
-        ls = defaults['line_spacing']
+        ls = UIZoomManager.scale_px(defaults['line_spacing'])
         self.view.preview_source_view.set_pixels_above_lines(ls // 2)
         self.view.preview_source_view.set_pixels_below_lines(ls - ls // 2)
         self.view.preview_source_view.set_pixels_inside_wrap(ls)
@@ -857,10 +862,37 @@ class PageEditor(object):
         self._sync_multicursor_sub_sensitivity()
 
 
+def _create_scaled_scheme_preview(scheme):
+    '''创建随 UI 缩放比例换算的配色方案缩略预览。
+
+    GtkSourceStyleSchemePreview 内部用 C 侧硬编码创建了一个
+    Gtk.SourceView：width-request=120、左右 margin=9、上下 margin=6，并给它
+    装了一份私有 CSS（font-size:4px、line-height:8px、gutter padding 2px）。
+    这些值不经过主题 CSS，也不吃 gtk-xft-dpi——Linux 上靠 GTK 的整数/分数
+    表面缩放整体放大，Windows 分数缩放走应用级补偿（surface scale 仍为 1）
+    时则停留在 1×，导致卡片被 FlowBox 拉宽后内部预览内容缩在左侧一小块。
+    这里把 Python 侧几何量按同一倍率换算，私有 CSS 的 px 由 style_gtk.css
+    同名规则经 zoom_css 镜像同步放大。
+    '''
+    preview = GtkSource.StyleSchemePreview.new(scheme)
+    child = preview.get_first_child()
+    while child is not None:
+        if isinstance(child, GtkSource.View):
+            child.set_size_request(UIZoomManager.scale_px(120), -1)
+            child.set_left_margin(UIZoomManager.scale_px(9))
+            child.set_right_margin(UIZoomManager.scale_px(9))
+            child.set_top_margin(UIZoomManager.scale_px(6))
+            child.set_bottom_margin(UIZoomManager.scale_px(6))
+            break
+        child = child.get_next_sibling()
+    return preview
+
+
 class PageEditorView(Adw.PreferencesPage):
 
     def __init__(self):
         Adw.PreferencesPage.__init__(self)
+        scale_adw_clamps(self)
         self.set_title(_('Editor'))
         self.set_icon_name('accessories-text-editor-symbolic')
 
@@ -878,23 +910,23 @@ class PageEditorView(Adw.PreferencesPage):
         self.preview_source_view.set_cursor_visible(False)
         self.preview_source_view.set_monospace(True)
         self.preview_source_view.set_show_line_numbers(True)
-        self.preview_source_view.set_top_margin(8)
-        self.preview_source_view.set_bottom_margin(8)
-        self.preview_source_view.set_left_margin(12)
-        self.preview_source_view.set_right_margin(12)
-        self.preview_source_view.set_margin_bottom(24)
+        self.preview_source_view.set_top_margin(UIZoomManager.scale_px(8))
+        self.preview_source_view.set_bottom_margin(UIZoomManager.scale_px(8))
+        self.preview_source_view.set_left_margin(UIZoomManager.scale_px(12))
+        self.preview_source_view.set_right_margin(UIZoomManager.scale_px(12))
+        self.preview_source_view.set_margin_bottom(UIZoomManager.scale_px(24))
         self.preview_source_view.add_css_class('card')
         self.preview_source_view.add_css_class('scheme-preview')
         self.preview_source_view.add_css_class('preview')
-        self.preview_source_view.set_size_request(-1, 140)
+        self.preview_source_view.set_size_request(-1, UIZoomManager.scale_px(140))
         group_appearance.add(self.preview_source_view)
 
         # 方案平铺网格：每行最多 4 个，不可框选（点击直接应用）。
         self.scheme_flowbox = Gtk.FlowBox()
         self.scheme_flowbox.add_css_class('scheme-flowbox')
         self.scheme_flowbox.set_hexpand(True)
-        self.scheme_flowbox.set_column_spacing(12)
-        self.scheme_flowbox.set_row_spacing(12)
+        self.scheme_flowbox.set_column_spacing(UIZoomManager.scale_px(12))
+        self.scheme_flowbox.set_row_spacing(UIZoomManager.scale_px(12))
         self.scheme_flowbox.set_max_children_per_line(4)
         self.scheme_flowbox.set_selection_mode(Gtk.SelectionMode.NONE)
         group_appearance.add(self.scheme_flowbox)

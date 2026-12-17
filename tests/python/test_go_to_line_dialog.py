@@ -312,7 +312,11 @@ def _unresolved_self_names(source, class_name):
 
 def _load_dialog_class(source, class_name):
     node = _class_node(source, class_name)
-    namespace = {'Adw': _Adw, 'Gtk': _Gtk, '_': lambda message: message}
+    namespace = {
+        'Adw': _Adw, 'Gtk': _Gtk, '_': lambda message: message,
+        'UIZoomManager': type('UIZoomManager', (), {
+            'scale_px': staticmethod(lambda value: value)})(),
+    }
     module = ast.Module(body=[node], type_ignores=[])
     exec(compile(ast.fix_missing_locations(module), str(source), 'exec'), namespace)
     return namespace[class_name]

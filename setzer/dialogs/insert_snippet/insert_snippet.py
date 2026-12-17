@@ -24,6 +24,8 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw, Gdk
 
+from setzer.app.ui_zoom import UIZoomManager
+
 from setzer.app.service_locator import ServiceLocator
 from setzer.dialogs.helpers.dialog_viewgtk import (
     DialogView, close_dialog_on_stop_search)
@@ -50,14 +52,14 @@ class InsertSnippetDialog(DialogView):
         self._previous_focus = None
 
         self.set_title(_('Insert Snippet'))
-        self.set_content_width(600)
-        self.set_content_height(480)
+        self.set_content_width(UIZoomManager.scale_px(600))
+        self.set_content_height(UIZoomManager.scale_px(480))
 
-        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        content.set_margin_top(12)
-        content.set_margin_bottom(12)
-        content.set_margin_start(12)
-        content.set_margin_end(12)
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(12))
+        content.set_margin_top(UIZoomManager.scale_px(12))
+        content.set_margin_bottom(UIZoomManager.scale_px(12))
+        content.set_margin_start(UIZoomManager.scale_px(12))
+        content.set_margin_end(UIZoomManager.scale_px(12))
         self.topbox.append(content)
 
         self.search_entry = Gtk.SearchEntry()

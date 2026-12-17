@@ -20,6 +20,9 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw, GLib, Gdk
 
+from setzer.app.ui_zoom import UIZoomManager
+from setzer.helpers.clamp import scale_dialog_clamps_on_map
+
 from setzer.app.service_locator import ServiceLocator
 from setzer.example_project.opener import ExampleProjectOpener
 from setzer.helpers import a11y, install_prompts, sandbox, uri_launcher
@@ -73,8 +76,8 @@ class FirstRunTutorialDialog(object):
         # Adw.Dialog 按 content 自然撑开，天生不可拖拽（宽高即设计尺寸）；
         # 宽度 M 档 600（docs/ui-guidelines.md §6.5），与内容 clamp 上限重合；
         # 高度内容驱动，避免初次弹出过窄。
-        self.view.set_content_width(600)
-        self.view.set_content_height(560)
+        self.view.set_content_width(UIZoomManager.scale_px(600))
+        self.view.set_content_height(UIZoomManager.scale_px(560))
 
         headerbar = Adw.HeaderBar()
         headerbar.set_show_start_title_buttons(False)
@@ -102,6 +105,7 @@ class FirstRunTutorialDialog(object):
         toolbar.set_content(self.carousel)
         toolbar.add_bottom_bar(self.build_navigation_bar())
         self.view.set_child(toolbar)
+        scale_dialog_clamps_on_map(self.view)
 
         self.carousel.connect('notify::position',
                               self.on_carousel_position_changed)
@@ -120,11 +124,11 @@ class FirstRunTutorialDialog(object):
         scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         clamp = Adw.Clamp()
         clamp.set_hexpand(True)
-        clamp.set_margin_top(24)
-        clamp.set_margin_bottom(24)
-        clamp.set_margin_start(24)
-        clamp.set_margin_end(24)
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
+        clamp.set_margin_top(UIZoomManager.scale_px(24))
+        clamp.set_margin_bottom(UIZoomManager.scale_px(24))
+        clamp.set_margin_start(UIZoomManager.scale_px(24))
+        clamp.set_margin_end(UIZoomManager.scale_px(24))
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(18))
         box.set_hexpand(True)
         clamp.set_child(box)
         scrolled.set_child(clamp)
@@ -132,7 +136,7 @@ class FirstRunTutorialDialog(object):
 
     def add_page_title(self, box, title, description=None):
         # 标题与说明是一组（sm 档 6px），与外层分区（lg 档 18px）区分开。
-        header = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        header = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(6))
         header.set_hexpand(True)
         title_label = Gtk.Label(label=title)
         title_label.set_xalign(0.0)
@@ -162,7 +166,8 @@ class FirstRunTutorialDialog(object):
         row.set_title(GLib.markup_escape_text(title))
         row.set_subtitle(GLib.markup_escape_text(subtitle))
         image = Gtk.Image.new_from_icon_name(icon_name)
-        image.set_pixel_size(32)
+        # 32px 由 style_gtk.css 的 .tutorial-row-icon 提供，随 UI 缩放镜像放大。
+        image.add_css_class('tutorial-row-icon')
         row.add_prefix(image)
         for action in actions:
             row.add_suffix(action)
@@ -333,10 +338,10 @@ class FirstRunTutorialDialog(object):
         self.dots.set_valign(Gtk.Align.CENTER)
 
         bar = Gtk.CenterBox()
-        bar.set_margin_top(12)
-        bar.set_margin_bottom(12)
-        bar.set_margin_start(24)
-        bar.set_margin_end(24)
+        bar.set_margin_top(UIZoomManager.scale_px(12))
+        bar.set_margin_bottom(UIZoomManager.scale_px(12))
+        bar.set_margin_start(UIZoomManager.scale_px(24))
+        bar.set_margin_end(UIZoomManager.scale_px(24))
         bar.set_start_widget(self.back_button)
         bar.set_center_widget(self.dots)
         bar.set_end_widget(self.next_button)

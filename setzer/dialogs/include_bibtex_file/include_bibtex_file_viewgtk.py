@@ -21,6 +21,8 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, GLib, Adw, Gio, GObject
 
+from setzer.app.ui_zoom import UIZoomManager
+
 import os
 
 from setzer.dialogs.helpers.dialog_viewgtk import DialogView
@@ -66,13 +68,13 @@ class IncludeBibTeXFileView(DialogView):
 
         # 宽度 S 档 400（docs/ui-guidelines.md §6.5）。选择器：固定设计
         # 尺寸，不可拖拽；高度内容驱动。
-        self.set_content_width(400)
-        self.set_content_height(300)
+        self.set_content_width(UIZoomManager.scale_px(400))
+        self.set_content_height(UIZoomManager.scale_px(300))
         self.set_can_focus(False)
         self.headerbar.set_show_start_title_buttons(False)
         self.headerbar.set_show_end_title_buttons(False)
         self.headerbar.set_title_widget(Adw.WindowTitle(title=_('Include BibTeX File')))
-        self.topbox.set_size_request(400, -1)
+        self.topbox.set_size_request(UIZoomManager.scale_px(400), -1)
 
         self.cancel_button = Gtk.Button.new_with_mnemonic(_('_Cancel'))
         self.cancel_button.set_can_focus(True)
@@ -86,8 +88,8 @@ class IncludeBibTeXFileView(DialogView):
         self.set_default_widget(self.include_button)
 
         self.content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        self.content.set_margin_start(12)
-        self.content.set_margin_end(12)
+        self.content.set_margin_start(UIZoomManager.scale_px(12))
+        self.content.set_margin_end(UIZoomManager.scale_px(12))
 
         # 直接用 Adw.PreferencesGroup 提供原生设置界面外观。
         # 不用 Adw.PreferencesPage：它内部自带 Gtk.ScrolledWindow，
@@ -104,7 +106,7 @@ class IncludeBibTeXFileView(DialogView):
         self.file_chooser_button.remove_css_class('flat')
 
         # 按钮内容：图标 + 文本
-        button_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        button_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
         self.file_chooser_button.set_child(button_box)
 
         folder_icon = Gtk.Image.new_from_icon_name('folder-symbolic')
@@ -152,14 +154,14 @@ class IncludeBibTeXFileView(DialogView):
         # 形成 boxed list（裸 SwitchRow 在列表外会渲染成无边框浮动行），
         # 与偏好设置页/文档向导的二进制选项行同款。
         natbib_group = Adw.PreferencesGroup()
-        natbib_group.set_margin_top(18)
+        natbib_group.set_margin_top(UIZoomManager.scale_px(18))
         self.natbib_option = Adw.SwitchRow(title=_('Show Bibliography Styles for the \'natbib\' Package'))
         natbib_group.add(self.natbib_option)
         self.content.append(natbib_group)
 
         self.preview_stack_wrapper = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-        self.preview_stack_wrapper.set_margin_top(18)
-        self.preview_stack_wrapper.set_margin_bottom(18)
+        self.preview_stack_wrapper.set_margin_top(UIZoomManager.scale_px(18))
+        self.preview_stack_wrapper.set_margin_bottom(UIZoomManager.scale_px(18))
         self.preview_stack_wrapper.set_halign(Gtk.Align.FILL)
         self.preview_stack_wrapper.set_valign(Gtk.Align.CENTER)
         self.preview_stack = Gtk.Stack()
@@ -171,8 +173,8 @@ class IncludeBibTeXFileView(DialogView):
         self.content.append(self.preview_stack_wrapper)
 
         self.natbib_preview_stack_wrapper = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-        self.natbib_preview_stack_wrapper.set_margin_top(18)
-        self.natbib_preview_stack_wrapper.set_margin_bottom(18)
+        self.natbib_preview_stack_wrapper.set_margin_top(UIZoomManager.scale_px(18))
+        self.natbib_preview_stack_wrapper.set_margin_bottom(UIZoomManager.scale_px(18))
         self.natbib_preview_stack_wrapper.set_halign(Gtk.Align.FILL)
         self.natbib_preview_stack_wrapper.set_valign(Gtk.Align.CENTER)
         self.natbib_preview_stack = Gtk.Stack()

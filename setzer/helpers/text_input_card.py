@@ -37,6 +37,9 @@ import gi
 gi.require_version('Gtk', '4.0')
 from gi.repository import Gtk, Gdk
 
+from setzer.app.ui_zoom import UIZoomManager
+from setzer.helpers import zoom_css
+
 
 VIEW_CSS_CLASS = 'setzer-text-input'
 SCROLL_CSS_CLASS = 'setzer-text-input-scroll'
@@ -90,10 +93,12 @@ def _ensure_css():
     if display is None:
         return
     provider = Gtk.CssProvider()
+    css = zoom_css.scale_css_lengths(
+        _CSS, UIZoomManager.get_zoom_level())
     if hasattr(provider, 'load_from_string'):  # GTK 4.12+，无弃用警告
-        provider.load_from_string(_CSS)
+        provider.load_from_string(css)
     else:
-        provider.load_from_data(_CSS.encode())
+        provider.load_from_data(css.encode())
     Gtk.StyleContext.add_provider_for_display(
         display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
     _css_provider = provider
@@ -119,7 +124,7 @@ def create_text_input_card(text_view, min_height=None, max_height=None,
 
     for setter in (text_view.set_left_margin, text_view.set_right_margin,
                    text_view.set_top_margin, text_view.set_bottom_margin):
-        setter(text_margin)
+        setter(UIZoomManager.scale_px(text_margin))
     text_view.add_css_class(VIEW_CSS_CLASS)
 
     scrolled = Gtk.ScrolledWindow()
@@ -131,11 +136,11 @@ def create_text_input_card(text_view, min_height=None, max_height=None,
     scrolled.set_hexpand(hexpand)
     scrolled.set_vexpand(vexpand)
     if min_width:
-        scrolled.set_min_content_width(min_width)
+        scrolled.set_min_content_width(UIZoomManager.scale_px(min_width))
     if min_height:
-        scrolled.set_min_content_height(min_height)
+        scrolled.set_min_content_height(UIZoomManager.scale_px(min_height))
     if max_height:
-        scrolled.set_max_content_height(max_height)
+        scrolled.set_max_content_height(UIZoomManager.scale_px(max_height))
     scrolled.add_css_class(SCROLL_CSS_CLASS)
     scrolled.set_child(text_view)
     return scrolled

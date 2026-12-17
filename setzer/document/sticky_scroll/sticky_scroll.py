@@ -24,6 +24,7 @@ from setzer.helpers.observable import Observable
 from setzer.app.service_locator import ServiceLocator
 from setzer.app.color_manager import ColorManager
 from setzer.app.font_manager import FontManager
+from setzer.app.ui_zoom import UIZoomManager
 
 
 _SECTION_LEVELS = {
@@ -537,7 +538,10 @@ class StickyScroll(Observable):
         Gdk.cairo_set_source_rgba(ctx, type_color)
 
         text_y = y + (height - type_height) / 2
-        ctx.move_to(x + 12, text_y)
+        pad_x = UIZoomManager.scale_px(12)
+        type_gap = UIZoomManager.scale_px(4)
+        right_pad = UIZoomManager.scale_px(28)
+        ctx.move_to(x + pad_x, text_y)
         PangoCairo.show_layout(ctx, ctx_type)
 
         text_color = Gdk.RGBA()
@@ -550,7 +554,7 @@ class StickyScroll(Observable):
         display_title = title.strip() if title else '(unnamed)'
         ctx_text.set_text(display_title, -1)
         ctx_text.set_alignment(Pango.Alignment.LEFT)
-        max_text_width = width - type_width - 28
+        max_text_width = width - type_width - right_pad
         # 宽度必须每帧显式设置：Layout 是复用实例，上一节留下的宽度会让这一节
         # 在更窄的可用空间里被错误省略。没有可用宽度时回到 -1（不限制）。
         if max_text_width > 0:
@@ -558,7 +562,7 @@ class StickyScroll(Observable):
             ctx_text.set_ellipsize(Pango.EllipsizeMode.END)
         else:
             ctx_text.set_width(-1)
-        ctx.move_to(x + 12 + type_width + 4, text_y)
+        ctx.move_to(x + pad_x + type_width + type_gap, text_y)
         PangoCairo.show_layout(ctx, ctx_text)
 
     def _get_type_label(self, section_type):

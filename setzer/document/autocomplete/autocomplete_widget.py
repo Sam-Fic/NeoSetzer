@@ -23,6 +23,7 @@ from gi.repository import Gtk
 import setzer.document.autocomplete.autocomplete_widget_viewgtk as autocomplete_view
 from setzer.app.service_locator import ServiceLocator
 from setzer.app.font_manager import FontManager
+from setzer.app.ui_zoom import UIZoomManager
 
 
 class AutocompleteWidget(object):
@@ -203,7 +204,7 @@ class AutocompleteWidget(object):
         else:
             # 下方空间不足：翻转上方。底边与当前行顶部留 xs（4px）间隙，
             # 避免卡片投影落到正在输入的行上；用实测高度保证不越过这条线。
-            top = self.y_line_top + y_adjust - card_height - 4
+            top = self.y_line_top + y_adjust - card_height - UIZoomManager.scale_px(4)
             self.view.set_margin_top(max(0, top))
 
         if self.x_position >= 0 and self.x_position <= horizontal_cutoff:

@@ -28,6 +28,7 @@ from setzer.ai_fix.availability import is_ai_agent_enabled
 from setzer.app.service_locator import ServiceLocator
 from setzer.app.color_manager import ColorManager
 from setzer.app.font_manager import FontManager
+from setzer.app.ui_zoom import UIZoomManager
 from setzer.document.ai_annotations.annotation_badge import (
     BADGE_GAP,
     BADGE_HEIGHT,
@@ -61,6 +62,9 @@ class Gutter(object):
         self.source_view = document_view.source_view
         self.adjustment = self.document_view.scrolled_window.get_vadjustment()
         self.settings = ServiceLocator.get_settings()
+        # Cairo 自绘批注角标的最小高度/内边距/圆角需要按有效 UI 倍率缩放；
+        # 不能直接依赖 UIZoomManager 命名空间，AST 单测只抽方法执行。
+        self._ui_scale = UIZoomManager.scale_px(100) / 100.0
 
         self.drawing_area = Gtk.DrawingArea()
         self.drawing_area.set_halign(Gtk.Align.START)
@@ -809,9 +813,10 @@ class Gutter(object):
         if height <= 0:
             self._stop_line_drag_autoscroll()
             return
-        if y < self._LINE_DRAG_EDGE:
+        edge = round(self._LINE_DRAG_EDGE * getattr(self, '_ui_scale', 1.0))
+        if y < edge:
             direction = -1
-        elif y > height - self._LINE_DRAG_EDGE:
+        elif y > height - edge:
             direction = 1
         else:
             self._stop_line_drag_autoscroll()
@@ -920,33 +925,43 @@ class Gutter(object):
 
         self._annotation_slots = dict()
         annotations_width = 0
+        ui_scale = getattr(self, '_ui_scale', 1.0)
+        badge_gap = round(self._ANNOTATION_BADGE_GAP * ui_scale)
+        line_number_gap = round(self._ANNOTATION_LINE_NUMBER_GAP * ui_scale)
         for line, annotations in self._annotations_by_line.items():
-            x = line_numbers_width + self._ANNOTATION_LINE_NUMBER_GAP
+            x = line_numbers_width + line_number_gap
             slots = []
             for annotation in annotations:
                 number = self.document.ai_annotations.get_number(annotation)
                 width, height = self._annotation_badge_metrics(number)
                 slots.append((annotation, x, width, height))
-                x += width + self._ANNOTATION_BADGE_GAP
+                x += width + badge_gap
             if slots:
                 annotations_width = max(annotations_width,
-                                        x - self._ANNOTATION_BADGE_GAP - line_numbers_width)
+                                        x - badge_gap - line_numbers_width)
             self._annotation_slots[line] = slots
         self.annotations_width = annotations_width
         total_width += annotations_width
 
+        # gutter 图标列之间的留白也随行高（即 UI 有效倍率）放大，
+        # 默认字号行高 20px 时保持设计值 6px。
+        icon_gap = max(self._GUTTER_ICON_GAP, round(self.line_height * 0.32))
+        self._gutter_icon_gap = icon_gap
+
         if self.code_folding_visible:
-            fold_icon_size = max(6, round(self.line_height * 0.3))
-            self.code_folding_width = fold_icon_size + 2 * self._GUTTER_ICON_GAP
+            # 1× 行高下约 9px（旧值 6px，箭头/换行符号在 150% 下仍显瘦小）；
+            # 与换行符号共用同一比例，保持两列图标一致。
+            fold_icon_size = max(8, round(self.line_height * 0.45))
+            self.code_folding_width = fold_icon_size + 2 * icon_gap
             total_width += self.code_folding_width
         else:
             self.code_folding_width = 0
 
         # Bookmarks area: always visible, provides toggle for bookmark icons.
         # 列宽 = 图标 + 两侧 --setzer-spacing-sm 留白，与折叠图标列同一节奏；
-        # 图标随行高取 0.6 倍，默认字号下为 12px。
-        self.bookmark_icon_size = max(12, round(self.line_height * 0.6))
-        self.bookmarks_width = self.bookmark_icon_size + 2 * self._GUTTER_ICON_GAP
+        # 图标随行高取 0.62 倍（1× 行高下 12px，150% 下 18px）。
+        self.bookmark_icon_size = max(12, round(self.line_height * 0.62))
+        self.bookmarks_width = self.bookmark_icon_size + 2 * icon_gap
         total_width += self.bookmarks_width
 
         if total_width != self.total_width or line_numbers_width != self.line_numbers_width:
@@ -1502,7 +1517,8 @@ class Gutter(object):
     def _annotation_badge_metrics(self, number):
         self.annotation_layout.set_text(str(number), -1)
         text_width, text_height = self.annotation_layout.get_pixel_size()
-        return badge_size(text_width, text_height)
+        scale = getattr(self, '_ui_scale', 1.0)
+        return badge_size(text_width, text_height, scale)
 
     def _annotation_at_widget(self, x, y):
         line = self._line_at_widget_y(y)
@@ -1528,11 +1544,12 @@ class Gutter(object):
         border = ColorManager.get_ui_color('borders')
         for annotation, x, width, height in slots:
             y = offset + (line_height - height) / 2
-            rounded_badge_path(ctx, x, y, width, height)
+            scale = getattr(self, '_ui_scale', 1.0)
+            rounded_badge_path(ctx, x, y, width, height, scale)
             Gdk.cairo_set_source_rgba(ctx, background)
             ctx.fill_preserve()
             Gdk.cairo_set_source_rgba(ctx, border)
-            ctx.set_line_width(1.0)
+            ctx.set_line_width(max(1, round(scale)))
             ctx.stroke()
 
             self.annotation_layout.set_text(str(model.get_number(annotation)), -1)
@@ -1599,7 +1616,7 @@ class Gutter(object):
     def draw_newline_symbol(self, ctx, offset, line_height):
         # 图标大小参考单行行高（line_height），取其中一部分，确保落在
         # 该行内、竖直居中；横向与数字行号右边缘对齐。
-        size = max(6, round(line_height * 0.3))
+        size = max(8, round(line_height * 0.45))
         node = self._get_newline_icon_node(size)
         if node is None:
             return
@@ -1609,8 +1626,11 @@ class Gutter(object):
         # 留出半个字符间距，让符号与数字不那么贴边。
         x = round(self.line_numbers_width - self.char_width - size)
         y = round(offset + (line_height - size) / 3)
+        scale = self.source_view.get_scale_factor() or 1
         ctx.save()
         ctx.translate(x, y)
+        # 节点按设备物理像素（size*scale）渲染，ctx 已含设备缩放，抵消一次
+        ctx.scale(1.0 / scale, 1.0 / scale)
         node.draw(ctx)
         ctx.restore()
 
@@ -1623,9 +1643,9 @@ class Gutter(object):
         # 始终按第一显示行竖直居中：普通单行即整行居中；自动换行行则落在
         # 第一行中心（而非整逻辑行中间，否则会偏下）。
         lh = line_height
-        # 图标尺寸与换行符号保持一致（line_height * 0.3），避免比其它 gutter
-        # 图标偏大；原先 cw * 1.5 在高分屏下会明显显得过大。
-        size = max(6, round(lh * 0.3))
+        # 与换行符号保持同一尺寸比例（1× 下约 9px、150% 下约 13-14px），
+        # 避免箭头在高分屏上仍显得瘦小。
+        size = max(8, round(lh * 0.45))
 
         # 用系统自带 symbolic 箭头替换原先手绘的三角形：
         #   is_folded=True  → 区域被折叠、"可展开"，显示右指箭头 pan-end-symbolic
@@ -1638,10 +1658,14 @@ class Gutter(object):
             # 视觉重心略偏下，故整体向上微调 size*0.15 像素（相对 size，保证
             # 不同字号观感一致），消除"偏下"感。用 round 对齐到整数像素，
             # 避免半像素 translate 被 cairo 四舍五入到像素网格导致视觉偏移。
-            x = round(lnw + self._GUTTER_ICON_GAP)
-            y = round(offset + (lh - size) / 2 - size * 0.5)
+            gap = getattr(self, '_gutter_icon_gap', self._GUTTER_ICON_GAP)
+            x = round(lnw + gap)
+            y = round(offset + (lh - size) / 2 - size * 0.15)
+            scale = self.source_view.get_scale_factor() or 1
             ctx.save()
             ctx.translate(x, y)
+            # 节点按设备物理像素（size*scale）渲染，ctx 已含设备缩放，抵消一次
+            ctx.scale(1.0 / scale, 1.0 / scale)
             node.draw(ctx)
             ctx.restore()
 
@@ -1661,7 +1685,7 @@ class Gutter(object):
             x_offset = self.line_numbers_width + self.annotations_width
             if self.code_folding_visible:
                 x_offset += self.code_folding_width
-            x_offset += self._GUTTER_ICON_GAP
+            x_offset += getattr(self, '_gutter_icon_gap', self._GUTTER_ICON_GAP)
             y_offset = offset + (line_height - size) / 2
             # 图标节点按设备物理像素（size*scale）渲染，而 ctx 已带设备缩放；
             # 若不抵消，会被再放大 scale 倍，既超出书签列也偏离行中心。

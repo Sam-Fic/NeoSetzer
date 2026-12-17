@@ -27,6 +27,7 @@ from setzer.ai_fix.availability import is_ai_agent_enabled
 from setzer.app.service_locator import ServiceLocator
 from setzer.helpers.accelerators import (
     ACTION_ALIAS_DEFAULTS, MODIFIER_KEYVAL_NAMES, normalize_accelerator)
+from setzer.helpers.clamp import scale_adw_clamps
 from setzer.keyboard_shortcuts import shortcut_tooltips
 from setzer.keyboard_shortcuts.reserved_shortcuts import (
     ACTION, COMPLETION, SNIPPET, action_owners, completion_owners,
@@ -1097,6 +1098,7 @@ class PageShortcutsView(Adw.PreferencesPage):
 
     def __init__(self):
         Adw.PreferencesPage.__init__(self)
+        scale_adw_clamps(self)
         # 顶层分类页签使用短标题；菜单、命令面板和独立快捷键窗口仍用
         # 完整的 “Keyboard Shortcuts”。
         self.set_title(_('Shortcuts'))

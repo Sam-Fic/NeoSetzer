@@ -36,6 +36,7 @@ import os
 import gi
 gi.require_version('Gtk', '4.0')
 from gi.repository import Gtk, GLib
+from setzer.app.ui_zoom import UIZoomManager
 
 try:
     gi.require_version('WebKit', '6.0')
@@ -168,7 +169,7 @@ class TypstPreviewView(Gtk.Box):
             self.web_view.set_hexpand(True)
             self.overlay.set_child(self.web_view)
 
-        self.placeholder = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.placeholder = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(12))
         self.placeholder.set_valign(Gtk.Align.CENTER)
         self.placeholder.set_halign(Gtk.Align.CENTER)
         self.placeholder.set_vexpand(True)

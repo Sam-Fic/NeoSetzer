@@ -19,6 +19,7 @@
 import gi
 gi.require_version('Gtk', '4.0')
 from gi.repository import Gtk, GLib
+from setzer.app.ui_zoom import UIZoomManager
 
 
 class AsyncSvg(Gtk.Picture):
@@ -27,7 +28,8 @@ class AsyncSvg(Gtk.Picture):
         Gtk.Picture.__init__(self)
 
         self.filename = filename
-        self.set_size_request(width, height)
+        self.set_size_request(UIZoomManager.scale_px(width),
+                              UIZoomManager.scale_px(height))
 
         GLib.idle_add(self.load_image)
 

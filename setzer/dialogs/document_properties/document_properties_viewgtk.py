@@ -20,6 +20,8 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw
 
+from setzer.app.ui_zoom import UIZoomManager
+
 from setzer.dialogs.helpers.dialog_viewgtk import DialogView
 
 
@@ -42,7 +44,7 @@ class DocumentPropertiesView(DialogView):
         ]
 
         # 宽度 M 档 600（docs/ui-guidelines.md §6.5）：与 clamp 默认上限重合。
-        self.set_content_width(600)
+        self.set_content_width(UIZoomManager.scale_px(600))
         self.headerbar.set_title_widget(Adw.WindowTitle(title=_('Document Properties')))
         self.headerbar.set_show_start_title_buttons(False)
         self.headerbar.set_show_end_title_buttons(False)
@@ -56,11 +58,11 @@ class DocumentPropertiesView(DialogView):
         # Return 激活主确认（docs/ui-guidelines.md §6.2）。
         self.set_default_widget(self.apply_button)
 
-        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        content.set_margin_top(12)
-        content.set_margin_bottom(12)
-        content.set_margin_start(12)
-        content.set_margin_end(12)
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(12))
+        content.set_margin_top(UIZoomManager.scale_px(12))
+        content.set_margin_bottom(UIZoomManager.scale_px(12))
+        content.set_margin_start(UIZoomManager.scale_px(12))
+        content.set_margin_end(UIZoomManager.scale_px(12))
 
         # --- Build System group ---
         build_group = Adw.PreferencesGroup()

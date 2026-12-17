@@ -28,9 +28,11 @@ import sys
 import threading
 
 from gi.repository import Gio
+from setzer.app.ui_zoom import UIZoomManager
 
 from setzer.app.service_locator import ServiceLocator
 from setzer.helpers import install_guide, install_prompts, sandbox
+from setzer.helpers.clamp import scale_adw_clamps
 import setzer.document.build_system.phitex_session.phitex_session as phitex_session
 from setzer.typst import toolchain
 from setzer.widgets.search_highlight import escape_markup
@@ -1062,6 +1064,7 @@ class PageBuildSystemView(Adw.PreferencesPage):
 
     def __init__(self):
         Adw.PreferencesPage.__init__(self)
+        scale_adw_clamps(self)
         # 顶层分类页签使用短标题，避免默认宽度下与其他页签互相挤压；
         # 完整名称仍保留在文档属性、菜单及构建相关操作中。
         self.set_title(_('Build'))
@@ -1403,16 +1406,16 @@ Projects outside Documents, Downloads or Desktop: open them with Main Menu ▸ O
         # 警示说明用「警告图标 + 左对齐警告色文字」的行内说明，不用 Adw.Banner：
         # Banner 在本组里渲染成整幅灰底粗体居中文字，既没有警告图标、也不染警告色，
         # 辨识度反而不如内联说明（用户反馈观感倒退，已回退）。
-        shell_warning_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        shell_warning_box.set_margin_start(12)
-        shell_warning_box.set_margin_end(12)
-        shell_warning_box.set_margin_top(12)
-        shell_warning_box.set_margin_bottom(4)
+        shell_warning_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
+        shell_warning_box.set_margin_start(UIZoomManager.scale_px(12))
+        shell_warning_box.set_margin_end(UIZoomManager.scale_px(12))
+        shell_warning_box.set_margin_top(UIZoomManager.scale_px(12))
+        shell_warning_box.set_margin_bottom(UIZoomManager.scale_px(4))
         shell_warning_icon = Gtk.Image.new_from_icon_name('dialog-warning-symbolic')
         shell_warning_icon.set_valign(Gtk.Align.START)
         # 2px：图标盒顶与多行 wrap 文字首行顶的视觉对齐（图标盒比字体 em 高，
         # §2.2 光学例外）。
-        shell_warning_icon.set_margin_top(2)
+        shell_warning_icon.set_margin_top(UIZoomManager.scale_px(2))
         shell_warning_icon.add_css_class('warning')
         shell_warning_label = Gtk.Label()
         shell_warning_label.set_wrap(True)

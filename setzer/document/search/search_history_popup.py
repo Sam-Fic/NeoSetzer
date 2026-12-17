@@ -9,6 +9,8 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, GObject, Adw, GLib
 
+from setzer.app.ui_zoom import UIZoomManager
+
 from setzer.helpers import animation_prefs
 from setzer.widgets.search_highlight import escape_markup
 
@@ -32,18 +34,18 @@ class SearchHistoryPopup(Gtk.Popover):
     def __init__(self):
         super().__init__()
         self.add_css_class('search-history-popover')
-        self.set_size_request(400, -1)
+        self.set_size_request(UIZoomManager.scale_px(400), -1)
         self.set_can_focus(True)
         self.connect('map', self._on_map)
 
         # 外围留白由 popover 自带 contents padding 提供；内部段间距用 sm=6。
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        content.set_spacing(6)
+        content.set_spacing(UIZoomManager.scale_px(6))
 
         # --- centered header: title + red icon-only clear ---
         self._header = Gtk.CenterBox()
-        self._header.set_margin_start(6)
-        self._header.set_margin_end(6)
+        self._header.set_margin_start(UIZoomManager.scale_px(6))
+        self._header.set_margin_end(UIZoomManager.scale_px(6))
 
         self._title_label = Gtk.Label(label=_('Search History'))
         self._title_label.add_css_class('heading')
@@ -65,10 +67,10 @@ class SearchHistoryPopup(Gtk.Popover):
         # 卡片投影（四周约 5px）留在 viewport 内，避免被 ScrolledWindow 裁掉
         # （docs/dev/gtk-pitfalls.md 3.2）；顶部 6px 同时隔开标题栏，
         # 防止标题看起来压住列表、顶部阴影缺失。6px 取 sm 档。
-        self._group.set_margin_top(6)
-        self._group.set_margin_start(6)
-        self._group.set_margin_end(6)
-        self._group.set_margin_bottom(6)
+        self._group.set_margin_top(UIZoomManager.scale_px(6))
+        self._group.set_margin_start(UIZoomManager.scale_px(6))
+        self._group.set_margin_end(UIZoomManager.scale_px(6))
+        self._group.set_margin_bottom(UIZoomManager.scale_px(6))
 
         self._scroller = Gtk.ScrolledWindow()
         self._scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
@@ -76,7 +78,7 @@ class SearchHistoryPopup(Gtk.Popover):
         # max_content_height 永不生效）；超长历史封顶后在列表内部滚动，
         # 不给弹窗设固定最小高度。
         self._scroller.set_propagate_natural_height(True)
-        self._scroller.set_max_content_height(460)
+        self._scroller.set_max_content_height(UIZoomManager.scale_px(460))
         self._scroller.set_child(self._group)
         content.append(self._scroller)
 

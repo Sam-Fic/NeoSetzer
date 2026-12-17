@@ -42,6 +42,9 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import GLib, Gtk, Adw
 
+from setzer.app.ui_zoom import UIZoomManager
+from setzer.helpers.clamp import scale_dialog_clamps_on_map
+
 
 # kind → (徽章文案, 文本着色 class)。error/success/warning 是 Adwaita 内建
 # 的文本着色 class，主题感知，不必自定义 CSS。
@@ -104,8 +107,8 @@ class DiffChangeDialog(Adw.Dialog):
         # 窗口收到内容的 natural size，上面两个值退化成“上限”而非设计尺寸
         # ——改动只有一行 short text 时弹窗会缩成一条横带（这就是「弹窗太小」
         # 的成因）。正文较长时由内部 ScrolledWindow 滚动，不做尺寸跟随。
-        self.set_content_width(480)
-        self.set_content_height(360)
+        self.set_content_width(UIZoomManager.scale_px(480))
+        self.set_content_height(UIZoomManager.scale_px(360))
 
         close_button = Gtk.Button(label=_('Close'))
         close_button.connect('clicked', lambda button: self.close())
@@ -139,16 +142,16 @@ class DiffChangeDialog(Adw.Dialog):
         self.toolbar_view = Adw.ToolbarView()
         self.toolbar_view.add_top_bar(header)
 
-        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        content.set_margin_top(12)
-        content.set_margin_bottom(12)
-        content.set_margin_start(12)
-        content.set_margin_end(12)
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(12))
+        content.set_margin_top(UIZoomManager.scale_px(12))
+        content.set_margin_bottom(UIZoomManager.scale_px(12))
+        content.set_margin_start(UIZoomManager.scale_px(12))
+        content.set_margin_end(UIZoomManager.scale_px(12))
 
         # 元信息行：kind 徽章 + 归属徽章 + 源位置（file:line 指当前版本文件）。
         kind = change.get('kind') or 'change'
         kind_text, color_class = _KIND_INFO.get(kind, _KIND_INFO['change'])
-        meta_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        meta_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
         kind_label = Gtk.Label(label=_(kind_text))
         kind_label.add_css_class(color_class)
         kind_label.add_css_class('heading')
@@ -189,9 +192,10 @@ class DiffChangeDialog(Adw.Dialog):
         scrolled.set_vexpand(True)
         self.toolbar_view.set_content(scrolled)
         self.set_child(self.toolbar_view)
+        scale_dialog_clamps_on_map(self)
 
     def _build_text_card(self, title, text, color_class):
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(6))
         header_label = Gtk.Label(label=title)
         header_label.set_halign(Gtk.Align.START)
         header_label.add_css_class('caption')
@@ -200,16 +204,16 @@ class DiffChangeDialog(Adw.Dialog):
         card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         card.add_css_class('card')
         # 2px：卡片相对上方 caption 标题的光学缩进，表达层级归属（§2.2）。
-        card.set_margin_start(2)
+        card.set_margin_start(UIZoomManager.scale_px(2))
         label = Gtk.Label(label=text)
         label.set_wrap(True)
         label.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
         label.set_selectable(True)
         label.set_xalign(0.0)
-        label.set_margin_top(12)
-        label.set_margin_bottom(12)
-        label.set_margin_start(12)
-        label.set_margin_end(12)
+        label.set_margin_top(UIZoomManager.scale_px(12))
+        label.set_margin_bottom(UIZoomManager.scale_px(12))
+        label.set_margin_start(UIZoomManager.scale_px(12))
+        label.set_margin_end(UIZoomManager.scale_px(12))
         label.add_css_class(color_class)
         card.append(label)
         box.append(card)
@@ -223,7 +227,7 @@ class DiffChangeDialog(Adw.Dialog):
         露脸。'''
         import threading
 
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(6))
         header_label = Gtk.Label(label=_('Typeset'))
         header_label.set_halign(Gtk.Align.START)
         header_label.add_css_class('caption')
@@ -233,10 +237,10 @@ class DiffChangeDialog(Adw.Dialog):
         card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         card.add_css_class('card')
         # 2px：卡片相对上方 caption 标题的光学缩进，表达层级归属（§2.2）。
-        card.set_margin_start(2)
+        card.set_margin_start(UIZoomManager.scale_px(2))
         placeholder = Adw.Spinner()
-        placeholder.set_margin_top(12)
-        placeholder.set_margin_bottom(12)
+        placeholder.set_margin_top(UIZoomManager.scale_px(12))
+        placeholder.set_margin_bottom(UIZoomManager.scale_px(12))
         card.append(placeholder)
         box.append(card)
         self._crop_card = card
@@ -261,15 +265,15 @@ class DiffChangeDialog(Adw.Dialog):
             label = Gtk.Label(label=_('No Typeset Crop Available'))
             label.add_css_class('caption')
             label.add_css_class('dimmed')
-            label.set_margin_top(12)
-            label.set_margin_bottom(12)
+            label.set_margin_top(UIZoomManager.scale_px(12))
+            label.set_margin_bottom(UIZoomManager.scale_px(12))
             card.append(label)
             return False
         picture = Gtk.Picture.new_for_filename(path)
         picture.set_content_fit(Gtk.ContentFit.SCALE_DOWN)
         picture.set_hexpand(True)
-        picture.set_margin_top(6)
-        picture.set_margin_bottom(6)
+        picture.set_margin_top(UIZoomManager.scale_px(6))
+        picture.set_margin_bottom(UIZoomManager.scale_px(6))
         card.append(picture)
         # 高度是固定设计尺寸（见 __init__），裁剪图回填后不重新量尺寸：
         # 多出来的部分交给外层 ScrolledWindow，弹窗大小不随图片加载跳动。

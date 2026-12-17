@@ -22,9 +22,12 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Adw, Gtk
 
+from setzer.app.ui_zoom import UIZoomManager
+
 from setzer.app.latex_db import LaTeXDB
 from setzer.dialogs.helpers.dialog_viewgtk import DialogView
 from setzer.helpers import clamp as clamp_tiers
+from setzer.helpers.clamp import scale_clamp_on_map
 from setzer.project.preamble_assistant import PreambleAssistant
 from setzer.widgets.search_highlight import escape_markup
 
@@ -54,8 +57,8 @@ class PreambleAssistantDialog(DialogView):
         # 高度恒定：不随建议条数跳动；宽度 M 档 600（docs/ui-guidelines.md
         # §6.5），让 NARROW 限宽列表居中留白。卡片本身不膨胀（见下方
         # ScrolledWindow 注释），多余空间是弹窗背景。
-        self.set_content_width(600)
-        self.set_content_height(410)
+        self.set_content_width(UIZoomManager.scale_px(600))
+        self.set_content_height(UIZoomManager.scale_px(410))
 
         # 标题栏标题。
         self.headerbar.set_title_widget(
@@ -77,14 +80,14 @@ class PreambleAssistantDialog(DialogView):
         # Return 激活主确认（docs/ui-guidelines.md §6.2）。
         self.set_default_widget(self.add_button)
 
-        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(12))
         # 顶部不留额外边距：headerbar 自带上下内边距（约 6px），加上
         # margin_top 会让标题栏与列表之间的间距明显大于弹窗顶部的间距；
         # 置 0 后两处间距一致。
         content.set_margin_top(0)
-        content.set_margin_bottom(12)
-        content.set_margin_start(12)
-        content.set_margin_end(12)
+        content.set_margin_bottom(UIZoomManager.scale_px(12))
+        content.set_margin_start(UIZoomManager.scale_px(12))
+        content.set_margin_end(UIZoomManager.scale_px(12))
 
         # 建议以 List 组件呈现：Gtk.ListBox + Adw.ActionRow。boxed-list 自带
         # @card_bg_color 卡片背景 + box-shadow，浮在弹窗背景之上形成层级
@@ -93,7 +96,7 @@ class PreambleAssistantDialog(DialogView):
         self.listbox.set_selection_mode(Gtk.SelectionMode.NONE)
         self.listbox.add_css_class('boxed-list')
         # 滚到底时最后一行不贴容器底边（wrap_content 同款处理）。
-        self.listbox.set_margin_bottom(12)
+        self.listbox.set_margin_bottom(UIZoomManager.scale_px(12))
 
         # 无建议时的空状态（ui-guidelines「空状态」用 Adw.StatusPage）。
         # 不用 ListBox.set_placeholder：placeholder 会作为列表行渲染，
@@ -118,6 +121,7 @@ class PreambleAssistantDialog(DialogView):
         clamp.set_maximum_size(clamp_tiers.NARROW)
         clamp.set_tightening_threshold(clamp_tiers.NARROW_THRESHOLD)
         clamp.set_child(self.stack)
+        scale_clamp_on_map(clamp)
 
         scroll = Gtk.ScrolledWindow()
         scroll.hscrollbar_policy = Gtk.PolicyType.NEVER
@@ -126,7 +130,7 @@ class PreambleAssistantDialog(DialogView):
         # 真实行高，短内容时下方留白是弹窗背景而非空壳卡片；超过
         # max_content_height 才内部滚动（search_history_popup 同款范式）。
         scroll.set_propagate_natural_height(True)
-        scroll.set_max_content_height(340)
+        scroll.set_max_content_height(UIZoomManager.scale_px(340))
         scroll.set_child(clamp)
         content.append(scroll)
 

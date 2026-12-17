@@ -45,6 +45,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw
+from setzer.app.ui_zoom import UIZoomManager
 
 from setzer.helpers import a11y
 from setzer.workspace.sidebar.sidebar_viewgtk import build_panel_switch_group
@@ -65,7 +66,7 @@ class GitPageView(Gtk.Box):
         self.content = content
 
         # ---- 顶部工具栏（与其他侧栏页同款 .sidebar-toolbar）----
-        self.toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self.toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
         self.toolbar.add_css_class('sidebar-toolbar')
         self.toolbar.set_valign(Gtk.Align.START)
 
@@ -107,7 +108,7 @@ class GitPageView(Gtk.Box):
         # .git-section-box > * 补同样的边距。加在这里（scroller 外）无效，
         # 视口会把卡片的 box-shadow 裁掉。
         # 底部 12px：列表滚到底时，卡片下沿到窗口底不贴边（先例：统计页）。
-        content_box.set_margin_bottom(12)
+        content_box.set_margin_bottom(UIZoomManager.scale_px(12))
         content_box.append(content)
         self.append(content_box)
 

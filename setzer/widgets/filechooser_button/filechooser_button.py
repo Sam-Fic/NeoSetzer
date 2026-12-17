@@ -21,6 +21,7 @@ gi.require_version('Gtk', '4.0')
 from gi.repository import Gtk
 from gi.repository import Gio
 from gi.repository import GLib
+from setzer.app.ui_zoom import UIZoomManager
 
 import os.path
 
@@ -33,7 +34,7 @@ class FilechooserButtonView(Gtk.Button):
     def __init__(self):
         Gtk.Button.__init__(self)
 
-        self.button_widget = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self.button_widget = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
         self.button_label = Gtk.Label(label=_('(None)'))
         # 文件名保留头尾（扩展名可见），完整路径见 tooltip。
         ellipsize_middle(self.button_label)

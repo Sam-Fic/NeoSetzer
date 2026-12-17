@@ -26,6 +26,8 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Adw, Gdk, GLib, Gtk
 
+from setzer.app.ui_zoom import UIZoomManager
+
 from setzer.app.service_locator import ServiceLocator
 from setzer.command_palette.catalog import (
     CommandCatalog,
@@ -40,6 +42,7 @@ from setzer.command_palette.catalog import (
 from setzer.keyboard_shortcuts.shortcut_tooltips import get_detailed_action_accelerator
 from setzer.dialogs.helpers.dialog_viewgtk import DialogView
 from setzer.helpers import clamp as clamp_tiers
+from setzer.helpers.clamp import scale_clamp_on_map
 from setzer.widgets.search_highlight import escape_markup
 
 
@@ -78,8 +81,8 @@ class CommandPaletteDialog(DialogView):
         self.set_title(_('Command Palette'))
         # 宽度 M 档 600（docs/ui-guidelines.md §6.5）；高度 440：搜索框 +
         # 可滚动列表（约 8 行命令）+ 底部提示行。
-        self.set_content_width(600)
-        self.set_content_height(440)
+        self.set_content_width(UIZoomManager.scale_px(600))
+        self.set_content_height(UIZoomManager.scale_px(440))
 
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.topbox.append(content)
@@ -101,20 +104,22 @@ class CommandPaletteDialog(DialogView):
         search_clamp.set_tightening_threshold(clamp_tiers.NARROW_THRESHOLD)
         search_clamp.set_hexpand(True)
         search_clamp.set_child(self.search_entry)
+        scale_clamp_on_map(search_clamp)
         self.headerbar.set_title_widget(search_clamp)
 
         # 设置页同款：分组标题 + boxed-list 卡片，左右留白放在滚动视口内，
         # 卡片投影不被裁切，滚动条也落在视口边缘留白里而不是盖住卡片。
-        self.groups_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.groups_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(12))
         self.groups_box.set_valign(Gtk.Align.START)
-        self.groups_box.set_margin_top(12)
-        self.groups_box.set_margin_bottom(12)
-        self.groups_box.set_margin_start(12)
-        self.groups_box.set_margin_end(12)
+        self.groups_box.set_margin_top(UIZoomManager.scale_px(12))
+        self.groups_box.set_margin_bottom(UIZoomManager.scale_px(12))
+        self.groups_box.set_margin_start(UIZoomManager.scale_px(12))
+        self.groups_box.set_margin_end(UIZoomManager.scale_px(12))
 
         # 与设置页相同的默认限宽（Adw.Clamp 默认 600/400，不手设）。
         content_clamp = Adw.Clamp()
         content_clamp.set_child(self.groups_box)
+        scale_clamp_on_map(content_clamp)
 
         self.scrolled_window = Gtk.ScrolledWindow()
         self.scrolled_window.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
@@ -266,7 +271,7 @@ class CommandPaletteDialog(DialogView):
 
     def create_group_box(self, identifier: str) -> Gtk.ListBox:
         '''建一个「分组标题 + boxed-list 卡片」区块，返回卡片内的 ListBox。'''
-        group = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        group = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(6))
         label = Gtk.Label(label=_(GROUP_TITLES[identifier]))
         label.add_css_class('heading')
         label.set_halign(Gtk.Align.START)

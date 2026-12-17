@@ -9,6 +9,7 @@
 # 既然不允许为空，就在 UI 上把最后一项的删除按钮置灰。
 
 import ast
+from types import SimpleNamespace
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -69,7 +70,8 @@ class TaskRowRemoveButtonTest(unittest.TestCase):
 
         namespace = {'Adw': mock.Mock(), 'Gtk': mock.Mock(Button=make_button),
                      'task_type_label': lambda task: task,
-                     '_': lambda text: text}
+                     '_': lambda text: text,
+                     'UIZoomManager': SimpleNamespace(scale_px=lambda v: v)}
         method = load_method(DIALOG, 'ProjectBuildConfigurationDialog',
                              '_make_task_row', namespace)
         method(mock.Mock(), tasks[0], 0, {'tasks': tasks})

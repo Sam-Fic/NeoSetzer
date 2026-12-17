@@ -22,6 +22,8 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw, GLib, Pango
 
+from setzer.app.ui_zoom import UIZoomManager
+
 from setzer.dialogs.helpers.dialog_viewgtk import DialogView
 from setzer.helpers.ellipsize import ellipsize_row_subtitle
 from setzer.widgets.search_highlight import escape_markup
@@ -46,8 +48,8 @@ class InsertImageView(DialogView):
     def __init__(self, main_window):
         DialogView.__init__(self, main_window)
         # 宽度 M 档 600（docs/ui-guidelines.md §6.5）；高度内容驱动。
-        self.set_content_width(600)
-        self.set_content_height(680)
+        self.set_content_width(UIZoomManager.scale_px(600))
+        self.set_content_height(UIZoomManager.scale_px(680))
 
         # 工具栏
         self.headerbar.set_title_widget(Adw.WindowTitle(title=_('Insert Image')))
@@ -78,11 +80,11 @@ class InsertImageView(DialogView):
         scrolled = Gtk.ScrolledWindow()
         scrolled.set_vexpand(True)
         scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        content.set_margin_top(12)
-        content.set_margin_bottom(12)
-        content.set_margin_start(12)
-        content.set_margin_end(12)
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(12))
+        content.set_margin_top(UIZoomManager.scale_px(12))
+        content.set_margin_bottom(UIZoomManager.scale_px(12))
+        content.set_margin_start(UIZoomManager.scale_px(12))
+        content.set_margin_end(UIZoomManager.scale_px(12))
         scrolled.set_child(content)
         self.topbox.append(scrolled)
 
@@ -110,10 +112,10 @@ class InsertImageView(DialogView):
 
         # 预览（仅在有图片时显示）
         self.preview = Gtk.Picture()
-        self.preview.set_size_request(240, 160)
+        self.preview.set_size_request(UIZoomManager.scale_px(240), UIZoomManager.scale_px(160))
         self.preview.set_content_fit(Gtk.ContentFit.CONTAIN)
         self.preview.add_css_class('card')
-        self.preview.set_margin_top(6)
+        self.preview.set_margin_top(UIZoomManager.scale_px(6))
         self.preview.set_visible(False)
         preview_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
         preview_box.set_halign(Gtk.Align.CENTER)

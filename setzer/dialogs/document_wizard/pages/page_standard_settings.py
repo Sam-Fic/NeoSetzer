@@ -19,6 +19,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw
+from setzer.app.ui_zoom import UIZoomManager
 
 from setzer.dialogs.document_wizard.pages.page import Page, PageView
 from setzer.dialogs.document_wizard.wizard_state import (
@@ -179,7 +180,7 @@ class StandardSettingsPageView(PageView):
         self.group_margins.add(self.margins_button_top)
         self.group_margins.add(self.margins_button_bottom)
 
-        self.content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
+        self.content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(18))
         self.content.append(self.group_sectioning)
         self.content.append(self.group_page_format)
         self.content.append(self.group_options)

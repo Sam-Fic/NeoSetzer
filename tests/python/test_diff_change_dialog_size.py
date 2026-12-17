@@ -33,17 +33,30 @@ def _method_node(cls, name):
                 if isinstance(node, ast.FunctionDef) and node.name == name)
 
 
+def _int_value(node):
+    '''取整数定值，允许外面包一层 UIZoomManager.scale_px(<int>)。'''
+    if (isinstance(node, ast.Constant)
+            and isinstance(node.value, int)):
+        return node.value
+    if (isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == 'scale_px'
+            and len(node.args) == 1):
+        return _int_value(node.args[0])
+    return None
+
+
 def _call_args(node, attr):
-    '''收集 node 子树里 `<x>.<attr>(<int>)` 形式的调用实参，返回整数列表。'''
+    '''收集 node 子树里 `<x>.<attr>(<int|scale_px(int)>)` 形式的调用实参，返回整数列表。'''
     found = []
     for child in ast.walk(node):
         if (isinstance(child, ast.Call)
                 and isinstance(child.func, ast.Attribute)
                 and child.func.attr == attr
-                and child.args
-                and isinstance(child.args[0], ast.Constant)
-                and isinstance(child.args[0].value, int)):
-            found.append(child.args[0].value)
+                and child.args):
+            value = _int_value(child.args[0])
+            if value is not None:
+                found.append(value)
     return found
 
 

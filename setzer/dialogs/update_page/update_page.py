@@ -26,6 +26,9 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Adw, Gtk
 
+from setzer.app.ui_zoom import UIZoomManager
+from setzer.helpers.clamp import scale_dialog_clamps_on_map
+
 from setzer.helpers import animation_prefs, toast, uri_launcher
 from setzer.helpers.update_check import RELEASES_URL, version_key
 
@@ -52,8 +55,8 @@ class UpdatePageDialog(Adw.Dialog):
         # M 档 600（docs/ui-guidelines.md §6.5）；420 给 compact StatusPage
         # 的图标 + 标题 +（错误态才有的）说明 + 按钮留出稳定高度，避免
         # 状态切换时窗口跳动。
-        self.set_content_width(600)
-        self.set_content_height(420)
+        self.set_content_width(UIZoomManager.scale_px(600))
+        self.set_content_height(UIZoomManager.scale_px(420))
 
         self._build()
 
@@ -126,20 +129,21 @@ class UpdatePageDialog(Adw.Dialog):
         self.stack.add_named(self._build_checking_page(), 'checking')
         self.stack.add_named(self._build_result_page(), 'result')
         self.stack.set_visible_child_name('checking')
+        scale_dialog_clamps_on_map(self)
 
     def _build_checking_page(self):
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(12))
         box.set_halign(Gtk.Align.CENTER)
         box.set_valign(Gtk.Align.CENTER)
         box.set_hexpand(True)
         box.set_vexpand(True)
-        box.set_margin_top(12)
-        box.set_margin_bottom(12)
-        box.set_margin_start(12)
-        box.set_margin_end(12)
+        box.set_margin_top(UIZoomManager.scale_px(12))
+        box.set_margin_bottom(UIZoomManager.scale_px(12))
+        box.set_margin_start(UIZoomManager.scale_px(12))
+        box.set_margin_end(UIZoomManager.scale_px(12))
 
         spinner = Adw.Spinner()
-        spinner.set_size_request(32, 32)
+        spinner.set_size_request(UIZoomManager.scale_px(32), UIZoomManager.scale_px(32))
         spinner.set_halign(Gtk.Align.CENTER)
         box.append(spinner)
 
@@ -152,7 +156,7 @@ class UpdatePageDialog(Adw.Dialog):
         self.status_page = Adw.StatusPage()
         self.status_page.add_css_class('compact')
         self.status_page.set_vexpand(True)
-        self.button_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.button_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(12))
         self.button_box.set_halign(Gtk.Align.CENTER)
         self.status_page.set_child(self.button_box)
         return self.status_page
@@ -185,7 +189,7 @@ class UpdatePageDialog(Adw.Dialog):
         open_button.connect('clicked', self._on_open_clicked)
         self.button_box.append(open_button)
 
-        secondary = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        secondary = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(12))
         secondary.set_homogeneous(True)
         check_button = Gtk.Button(label=_('Check Again'))
         check_button.connect('clicked', self._on_check_clicked)

@@ -26,6 +26,8 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Gdk', '4.0')
 from gi.repository import Gtk, Gdk, GLib
 
+from setzer.app.ui_zoom import UIZoomManager
+
 from setzer.app.service_locator import ServiceLocator
 from setzer.document import ime_preedit
 from setzer.typst.lsp import protocol
@@ -267,8 +269,8 @@ class TypstLspUi(object):
             popover.set_autohide(True)
             scrolled = Gtk.ScrolledWindow()
             scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-            scrolled.set_min_content_width(280)
-            scrolled.set_max_content_height(260)
+            scrolled.set_min_content_width(UIZoomManager.scale_px(280))
+            scrolled.set_max_content_height(UIZoomManager.scale_px(260))
             listbox = Gtk.ListBox()
             listbox.set_activate_on_single_click(True)
             listbox.connect('row-activated', self._on_completion_activated)
@@ -288,12 +290,12 @@ class TypstLspUi(object):
             detail = item.get('detail') or ''
             row = Gtk.ListBoxRow()
             # xs=4：补全项标题与详情的同组紧凑间距。
-            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-            box.set_margin_top(4)
-            box.set_margin_bottom(4)
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(4))
+            box.set_margin_top(UIZoomManager.scale_px(4))
+            box.set_margin_bottom(UIZoomManager.scale_px(4))
             # sm=6：补全项内容的水平内边距。
-            box.set_margin_start(6)
-            box.set_margin_end(6)
+            box.set_margin_start(UIZoomManager.scale_px(6))
+            box.set_margin_end(UIZoomManager.scale_px(6))
             title = Gtk.Label(label=label)
             title.set_xalign(0.0)
             box.append(title)

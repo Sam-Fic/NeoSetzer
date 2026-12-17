@@ -27,10 +27,13 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
+from setzer.app.ui_zoom import UIZoomManager
+
 from setzer.app.latex_db import LaTeXDB
 from setzer.helpers import a11y
 from setzer.dialogs.helpers.dialog_viewgtk import DialogView
 from setzer.helpers.text_input_card import create_text_input_card
+from setzer.helpers.clamp import create_scaled_preferences_page
 from setzer.widgets.search_highlight import escape_markup
 from setzer.document.bibtex.entry_store import (
     BibTeXEntry,
@@ -103,8 +106,8 @@ class BibliographyManagerDialog(DialogView):
         self.set_title(_('Manage Bibliography'))
         # 宽度 1040 为 §6.5 档位外特例：双栏编辑器（左列表 + 右表单），
         # 拉宽是设计意图，不进档位。
-        self.set_content_width(1040)
-        self.set_content_height(680)
+        self.set_content_width(UIZoomManager.scale_px(1040))
+        self.set_content_height(UIZoomManager.scale_px(680))
         self._build_view()
         self.connect('closed', self._on_closed)
 
@@ -115,11 +118,11 @@ class BibliographyManagerDialog(DialogView):
         self.banner.connect('button-clicked', self._on_banner_reload)
         self.topbox.append(self.banner)
 
-        header = Gtk.Box(spacing=6)
-        header.set_margin_top(12)
-        header.set_margin_bottom(12)
-        header.set_margin_start(12)
-        header.set_margin_end(12)
+        header = Gtk.Box(spacing=UIZoomManager.scale_px(6))
+        header.set_margin_top(UIZoomManager.scale_px(12))
+        header.set_margin_bottom(UIZoomManager.scale_px(12))
+        header.set_margin_start(UIZoomManager.scale_px(12))
+        header.set_margin_end(UIZoomManager.scale_px(12))
         self.topbox.append(header)
 
         self.source_model = Gtk.StringList.new([])
@@ -164,10 +167,10 @@ class BibliographyManagerDialog(DialogView):
         self.paned.set_vexpand(True)
         self.topbox.append(self.paned)
 
-        left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        left.set_margin_start(12)
-        left.set_margin_bottom(12)
-        left.set_margin_end(6)
+        left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(6))
+        left.set_margin_start(UIZoomManager.scale_px(12))
+        left.set_margin_bottom(UIZoomManager.scale_px(12))
+        left.set_margin_end(UIZoomManager.scale_px(6))
         self.paned.set_start_child(left)
 
         self.search_entry = Gtk.SearchEntry()
@@ -214,10 +217,10 @@ class BibliographyManagerDialog(DialogView):
         entry_scroller.set_child(self.entry_list)
         left.append(entry_scroller)
 
-        right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        right.set_margin_end(12)
-        right.set_margin_bottom(12)
-        right.set_margin_start(6)
+        right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(12))
+        right.set_margin_end(UIZoomManager.scale_px(12))
+        right.set_margin_bottom(UIZoomManager.scale_px(12))
+        right.set_margin_start(UIZoomManager.scale_px(6))
         self.paned.set_end_child(right)
 
         # 插入侧栏：多选条目 + 命令 + 可选 locator + 实时预览。
@@ -234,7 +237,7 @@ class BibliographyManagerDialog(DialogView):
         self.empty_page.set_vexpand(True)
         right.append(self.empty_page)
 
-        self.details_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.details_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(12))
         self.details_box.set_visible(False)
         right.append(self.details_box)
 
@@ -258,7 +261,7 @@ class BibliographyManagerDialog(DialogView):
         self.details_box.append(create_text_input_card(
             self.details_view, hexpand=True, vexpand=True, text_margin=12))
 
-        actions = Gtk.Box(spacing=6)
+        actions = Gtk.Box(spacing=UIZoomManager.scale_px(6))
         actions.set_halign(Gtk.Align.END)
         self.insert_button = Gtk.Button(label=_('Insert Citation'))
         self.insert_button.set_icon_name('insert-text-symbolic')
@@ -273,7 +276,7 @@ class BibliographyManagerDialog(DialogView):
         actions.append(self.delete_button)
         self.details_box.append(actions)
 
-        self.form_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.form_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(12))
         self.form_box.set_visible(False)
         right.append(self.form_box)
         self._build_form()
@@ -342,11 +345,11 @@ class BibliographyManagerDialog(DialogView):
         # chips_row 的惯例——嵌入一个 Adw.PreferencesRow，内层 box 边距
         # （6/6/12/12）与其余行对齐，标题用 .heading 样式类。
         extra_row = Adw.PreferencesRow()
-        extra_column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-        extra_column.set_margin_top(6)
-        extra_column.set_margin_bottom(6)
-        extra_column.set_margin_start(12)
-        extra_column.set_margin_end(12)
+        extra_column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(4))
+        extra_column.set_margin_top(UIZoomManager.scale_px(6))
+        extra_column.set_margin_bottom(UIZoomManager.scale_px(6))
+        extra_column.set_margin_start(UIZoomManager.scale_px(12))
+        extra_column.set_margin_end(UIZoomManager.scale_px(12))
         extra_label = Gtk.Label(label=_('Additional Fields'))
         extra_label.set_halign(Gtk.Align.START)
         extra_label.add_css_class('heading')
@@ -430,11 +433,11 @@ class BibliographyManagerDialog(DialogView):
         # 插入侧栏，提示已勾选且可单击移除。嵌入外层 group 的一个
         # Adw.PreferencesRow（其 child 是 Adw.WrapBox）。
         chips_row = Adw.PreferencesRow()
-        chips_column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-        chips_column.set_margin_top(6)
-        chips_column.set_margin_bottom(6)
-        chips_column.set_margin_start(12)
-        chips_column.set_margin_end(12)
+        chips_column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(4))
+        chips_column.set_margin_top(UIZoomManager.scale_px(6))
+        chips_column.set_margin_bottom(UIZoomManager.scale_px(6))
+        chips_column.set_margin_start(UIZoomManager.scale_px(12))
+        chips_column.set_margin_end(UIZoomManager.scale_px(12))
         chips_label = Gtk.Label(label=_('Selected Keys'))
         chips_label.set_halign(Gtk.Align.START)
         chips_label.add_css_class('heading')
@@ -452,7 +455,7 @@ class BibliographyManagerDialog(DialogView):
         self.cited_chips_wrap = Adw.WrapBox()
         self.cited_chips_wrap.set_orientation(Gtk.Orientation.HORIZONTAL)
         self.cited_chips_wrap.set_child_spacing(4)
-        self.cited_chips_wrap.set_line_spacing(4)
+        self.cited_chips_wrap.set_line_spacing(UIZoomManager.scale_px(4))
         chips_column.append(self.cited_chips_wrap)
         chips_row.set_child(chips_column)
         group.add(chips_row)
@@ -1174,7 +1177,7 @@ class BibliographyManagerDialog(DialogView):
         popover = Gtk.PopoverMenu()
         popover.set_autohide(True)
         popover.set_has_arrow(False)
-        popover.set_size_request(288, -1)
+        popover.set_size_request(UIZoomManager.scale_px(288), -1)
         popover.set_halign(Gtk.Align.START)
         popover.connect('map', lambda p: p.grab_focus())
 
@@ -1347,8 +1350,8 @@ class _StringsDialog(DialogView):
     def _build_view(self):
         self.set_title(_('Manage @string Macros'))
         # 宽度 M 档 600（docs/ui-guidelines.md §6.5）；高度内容驱动。
-        self.set_content_width(600)
-        self.set_content_height(520)
+        self.set_content_width(UIZoomManager.scale_px(600))
+        self.set_content_height(UIZoomManager.scale_px(520))
         # Adw.Dialog 无 set_modal：present() 展示时天然模态
 
         # HeaderBar：Close（start）| Import、Save（end，Save 为 suggested）
@@ -1378,11 +1381,11 @@ class _StringsDialog(DialogView):
         import_button.connect('clicked', self._on_import_strings)
         self.headerbar.pack_end(import_button)
 
-        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        content.set_margin_top(12)
-        content.set_margin_bottom(6)
-        content.set_margin_start(6)
-        content.set_margin_end(6)
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(12))
+        content.set_margin_top(UIZoomManager.scale_px(12))
+        content.set_margin_bottom(UIZoomManager.scale_px(6))
+        content.set_margin_start(UIZoomManager.scale_px(6))
+        content.set_margin_end(UIZoomManager.scale_px(6))
         content.set_vexpand(True)
         self.topbox.append(content)
 
@@ -1404,7 +1407,7 @@ class _StringsDialog(DialogView):
         # ScrolledWindow + Clamp，展开行高度测量正确）。必须 vexpand(True)
         # 让它填满剩余空间——若为 False，页面高度=自然高度，窗口偏高时
         # 下方留白、窗口偏矮时内容被 ToolbarView 裁切且无滚动条。
-        self.prefs_page = Adw.PreferencesPage()
+        self.prefs_page = create_scaled_preferences_page()
         self.prefs_page.set_vexpand(True)
         content.append(self.prefs_page)
 

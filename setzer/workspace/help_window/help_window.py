@@ -39,6 +39,8 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Adw, Gtk, GLib
 
+from setzer.app.ui_zoom import UIZoomManager
+
 from setzer.app.service_locator import ServiceLocator
 from setzer.helpers import build_info, win_frame
 import setzer.workspace.help_panel.help_panel_viewgtk as help_panel_view
@@ -62,7 +64,7 @@ class HelpWindow(Adw.Window):
         # §6.5：Adw.Window 查看器豁免档位，按内容身份取值。手册页含索引表格与
         # 插图，竖版阅读区 + 侧向余量按 760×780 设定（宽于普通对话框的 L 档，
         # 因为它不是表单而是长文档阅读面）。
-        self.set_default_size(760, 780)
+        self.set_default_size(UIZoomManager.scale_px(760), UIZoomManager.scale_px(780))
 
         self.toolbar_view = Adw.ToolbarView()
         self.headerbar = Adw.HeaderBar()
@@ -76,7 +78,7 @@ class HelpWindow(Adw.Window):
         # 内容视图（WebView / 降级状态页 + 搜索页）。工具栏按钮由该视图创建
         # 但不自持，这里把它们摆进标题栏：导航组在 start，搜索与 JS 说明在 end。
         self.view = help_panel_view.HelpPanelView()
-        self.nav_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self.nav_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
         for button in (self.view.home_button, self.view.up_button,
                        self.view.back_button, self.view.next_button):
             # 与主窗口标题栏同一套按钮盒模型：.setzer-headerbar 里由 CSS 去掉
@@ -87,7 +89,7 @@ class HelpWindow(Adw.Window):
             self.nav_box.append(button)
         self.headerbar.pack_start(self.nav_box)
 
-        self.action_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self.action_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
         self.view.search_button.add_css_class('headerbar-toolbar-button')
         self.action_box.append(self.view.search_button)
         if self.view.js_info_button is not None:
@@ -100,7 +102,7 @@ class HelpWindow(Adw.Window):
         # 标题栏（左右下都有 6px、上面没有），看着像被削掉了圆角。包裹一层
         # 补上这 6px，四边对称；搜索页同样受益。
         self.content_area = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        self.content_area.set_margin_top(6)
+        self.content_area.set_margin_top(UIZoomManager.scale_px(6))
         self.content_area.append(self.view)
         self.toolbar_view.set_content(self.content_area)
         self.set_content(self.toolbar_view)

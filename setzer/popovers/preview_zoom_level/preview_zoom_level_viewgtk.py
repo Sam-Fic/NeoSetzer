@@ -21,6 +21,8 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Gio, GLib
 
+from setzer.app.ui_zoom import UIZoomManager
+
 
 class PreviewZoomLevelView(Gtk.PopoverMenu):
     '''Preview zoom-level popover (triggered from the preview panel).
@@ -37,7 +39,7 @@ class PreviewZoomLevelView(Gtk.PopoverMenu):
 
     def __init__(self, popover_manager):
         Gtk.PopoverMenu.__init__(self)
-        self.set_size_request(220, -1)
+        self.set_size_request(UIZoomManager.scale_px(220), -1)
         self.set_menu_model(self._build_model())
 
     def _build_model(self):

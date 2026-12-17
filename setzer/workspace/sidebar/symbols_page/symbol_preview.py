@@ -19,6 +19,8 @@ import gi
 gi.require_version('Gtk', '4.0')
 from gi.repository import Gtk, Gdk, Gio, GLib
 
+from setzer.app.ui_zoom import UIZoomManager
+
 
 # 悬停预览中放大符号的像素尺寸（侧边栏列表里仅约 16px，放大便于看清细节）。
 # 悬停预览属内容渲染，不受图标尺寸档硬性约束，仍对齐 HIG 档位 64
@@ -106,11 +108,11 @@ def attach_symbol_hover_preview(button, symbol):
         popover.set_autohide(False)
 
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        box.set_spacing(6)
+        box.set_spacing(UIZoomManager.scale_px(6))
         # 外边距交给 Adw popover 自带的 contents padding，避免重复叠加。
 
         image = Gtk.Image(icon_name='sidebar-' + symbol[0] + '-symbolic')
-        image.set_pixel_size(PREVIEW_PIXEL_SIZE)
+        image.set_pixel_size(UIZoomManager.scale_px(PREVIEW_PIXEL_SIZE))
         image.set_halign(Gtk.Align.CENTER)
         box.append(image)
 
@@ -246,7 +248,7 @@ def attach_symbol_context_menu(button, symbol, folder=None,
             popover = Gtk.PopoverMenu()
             popover.set_parent(button)
             popover.set_has_arrow(False)
-            popover.set_size_request(288, -1)
+            popover.set_size_request(UIZoomManager.scale_px(288), -1)
             popover.set_halign(Gtk.Align.START)
             popover.set_autohide(True)
             popover.connect('map', on_menu_map)

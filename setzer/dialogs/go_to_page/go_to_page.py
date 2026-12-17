@@ -19,6 +19,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Adw, Gtk
+from setzer.app.ui_zoom import UIZoomManager
 
 
 class GoToPageDialog(object):
@@ -57,7 +58,7 @@ class GoToPageDialog(object):
         self.error_label.set_wrap(True)
         self.error_label.add_css_class('error')
         self.error_label.set_visible(False)
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)  # sm 档
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(6))  # sm 档
         box.set_hexpand(True)
         box.append(entry)
         box.append(self.error_label)

@@ -21,6 +21,7 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw, GLib
 
+from setzer.app.ui_zoom import UIZoomManager
 from setzer.helpers import animation_prefs
 from setzer.helpers.ellipsize import ellipsize_window_title
 from setzer.keyboard_shortcuts import shortcut_tooltips
@@ -272,7 +273,11 @@ class HeaderBar(object):
         minimum, natural, _minimum_baseline, _natural_baseline = self.center_button.measure(
             Gtk.Orientation.VERTICAL, -1)
         required_height = max(minimum, natural)
-        compact = title_needs_compact_mode(required_height)
+        # 内容高度预算随有效 UI 倍率放大（34px × 1.5 = 51px）：CSS 里的
+        # 按钮 min-height 已缩放，预算不缩会把正常双行标题误判为超高而折叠
+        # 副标题（分数缩放下路径消失）。
+        compact = title_needs_compact_mode(
+            required_height, UIZoomManager.scale_px(TOOLBAR_CONTENT_HEIGHT))
         self._document_title_compact = compact
         # 中间省略会藏起路径中段，tooltip 始终给出完整标题与目录。
         self.document_title.set_tooltip_text(

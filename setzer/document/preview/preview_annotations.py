@@ -17,6 +17,7 @@ from gi.repository import GLib, Gtk
 from setzer.ai_fix import source_blocks
 from setzer.ai_fix.availability import is_ai_agent_enabled
 from setzer.app.service_locator import ServiceLocator
+from setzer.app.ui_zoom import UIZoomManager
 from setzer.document.ai_annotations.annotation_badge import (
     BADGE_HEIGHT,
     BADGE_STYLE_CLASS,
@@ -620,7 +621,8 @@ class PreviewAnnotations(object):
             label.add_css_class('numeric')
             label.set_can_target(False)
             label.set_selectable(False)
-            label.set_size_request(BADGE_HEIGHT, BADGE_HEIGHT)
+            label.set_size_request(UIZoomManager.scale_px(BADGE_HEIGHT),
+                                   UIZoomManager.scale_px(BADGE_HEIGHT))
             label.update_property(
                 [Gtk.AccessibleProperty.LABEL],
                 [_('AI Annotation {number}').format(number=number)])

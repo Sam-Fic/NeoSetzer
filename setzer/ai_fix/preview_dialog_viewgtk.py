@@ -31,6 +31,8 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw
 
+from setzer.app.ui_zoom import UIZoomManager
+
 from setzer.dialogs.helpers.dialog_viewgtk import DialogView
 from setzer.helpers.ellipsize import ellipsize_window_title_subtitle
 from setzer.helpers.text_input_card import create_text_input_card
@@ -43,8 +45,8 @@ class PreviewDialogView(DialogView):
         DialogView.__init__(self, main_window)
         self.set_title(_('Send to AI Agent'))
         # 宽度 M 档 600（docs/ui-guidelines.md §6.5）；高度内容驱动。
-        self.set_content_width(600)
-        self.set_content_height(520)
+        self.set_content_width(UIZoomManager.scale_px(600))
+        self.set_content_height(UIZoomManager.scale_px(520))
 
         # HeaderBar 标题（移除默认关闭按钮，左侧已有 Cancel）
         self.headerbar.set_show_start_title_buttons(False)
@@ -71,11 +73,11 @@ class PreviewDialogView(DialogView):
         self.set_default_widget(self.send_button)
 
         # 内容：垂直堆叠 prompt TextView + 信任复选框
-        content_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        content_box.set_margin_top(12)
-        content_box.set_margin_bottom(12)
-        content_box.set_margin_start(12)
-        content_box.set_margin_end(12)
+        content_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(12))
+        content_box.set_margin_top(UIZoomManager.scale_px(12))
+        content_box.set_margin_bottom(UIZoomManager.scale_px(12))
+        content_box.set_margin_start(UIZoomManager.scale_px(12))
+        content_box.set_margin_end(UIZoomManager.scale_px(12))
 
         # prompt 编辑区（可滚动，monospace）：统一圆角文本输入卡片外观
         self.prompt_buffer = Gtk.TextBuffer()

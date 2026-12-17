@@ -141,8 +141,11 @@ class TestWelcomeScreenScroll(unittest.TestCase):
             node for node in _calls(self.view)
             if _is_call_to(node, 'empty_icon', 'set_pixel_size')
         ]
-        self.assertEqual(
-            [ast.unparse(node.args[0]) for node in icon_sizes], ['64'])
+        # 尺寸必须由样式表 .welcome-empty-icon 提供（-gtk-icon-size 随 UI 缩放
+        # 镜像放大），Python 侧写死 set_pixel_size 会绕过分数缩放。
+        self.assertEqual(icon_sizes, [])
+        self.assertIn(
+            "empty_icon.add_css_class('welcome-empty-icon')", ast.unparse(self.view))
 
         view_source = ast.unparse(self.view)
         self.assertNotIn('No Recent Documents', view_source)

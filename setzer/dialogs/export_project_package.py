@@ -10,6 +10,8 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Adw, Gio, GLib, Gtk
 
+from setzer.app.ui_zoom import UIZoomManager
+
 from setzer.helpers.ellipsize import ellipsize_row_title
 from setzer.project.package_export import (
     ProjectPackageExporter, find_unsaved_package_documents)
@@ -186,7 +188,7 @@ class ExportProjectPackageDialog:
         scrolled = Gtk.ScrolledWindow()
         scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         scrolled.set_propagate_natural_height(True)
-        scrolled.set_max_content_height(260)
+        scrolled.set_max_content_height(UIZoomManager.scale_px(260))
         scrolled.set_child(listbox)
         return scrolled
 

@@ -21,6 +21,7 @@ gi.require_version('Gtk', '4.0')
 from gi.repository import Gtk
 from gi.repository import GLib
 from gi.repository import Gio
+from setzer.app.ui_zoom import UIZoomManager
 
 from setzer.helpers import a11y
 from setzer.keyboard_shortcuts import shortcut_tooltips
@@ -133,8 +134,8 @@ class ShortcutsBar(Gtk.Box):
         # 窗口激活/失焦状态变化（不写死颜色），详见 style_gtk.css 中
         # headerbar 透明处理。顶部间距由 HeaderBar 底部的 6px 内边距提供，
         # 不再叠加 margin_top，避免标题栏按钮到快捷栏按钮出现 12px 空档。
-        self.set_margin_bottom(6)
-        self._margin_horizontal = 6
+        self.set_margin_bottom(UIZoomManager.scale_px(6))
+        self._margin_horizontal = UIZoomManager.scale_px(6)
         self.set_margin_start(self._margin_horizontal)
         self.set_margin_end(self._margin_horizontal)
 
@@ -145,13 +146,13 @@ class ShortcutsBar(Gtk.Box):
         # 内部布局对 children 拉伸/换行的副作用）。窄窗收起时用
         # set_visible(False) 藏起按钮，并把同名条目写进更多菜单。
         self.left_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-        self.left_box.set_spacing(6)
+        self.left_box.set_spacing(UIZoomManager.scale_px(6))
         self.left_box.set_can_focus(False)
 
         # 右侧固定按钮容器（查找 / 构建日志）。「更多」不在这一组：它紧跟
         # 左侧按钮组，见下方组装顺序。
         self.right_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-        self.right_box.set_spacing(6)
+        self.right_box.set_spacing(UIZoomManager.scale_px(6))
         self.right_box.set_can_focus(False)
 
         # 中间弹簧：把 right_box 推到最右端
@@ -258,7 +259,7 @@ class ShortcutsBar(Gtk.Box):
         try:
             _min, nat, _b1, _b2 = widget.measure(Gtk.Orientation.HORIZONTAL, -1)
         except Exception:
-            nat = 36
+            nat = UIZoomManager.scale_px(36)
         return max(0, nat)
 
     def _ensure_width_cache(self):
@@ -294,37 +295,39 @@ class ShortcutsBar(Gtk.Box):
         cache = self._button_widths
 
         # 只统计 base-visible 的左侧按钮
+        fallback_width = UIZoomManager.scale_px(36)
+        spacing = UIZoomManager.scale_px(6)
         left_widths = []
         for btn in self.left_buttons:
             if not self._is_base_visible(btn):
                 continue
-            left_widths.append(cache.get(id(btn), 36))
+            left_widths.append(cache.get(id(btn), fallback_width))
         # 右侧按钮用 get_visible（right 按钮不会被 reflow 隐藏）
         right_widths = []
         for btn in [self.button_search, self.button_build_log]:
             if not btn.get_visible():
                 continue
-            right_widths.append(cache.get(id(btn), 36))
+            right_widths.append(cache.get(id(btn), fallback_width))
         # 「更多」紧贴左组右端、恒显（只有非 latex 文档时整体隐藏，那时左组
         # 也已全空），不参与收起，宽度计入 fixed。
         more_width = 0
         if self.button_more.get_visible():
-            more_width = cache.get(id(self.button_more), 36)
+            more_width = cache.get(id(self.button_more), fallback_width)
 
-        spacing = 6
         n_left = len(left_widths)
         n_right = len(right_widths)
 
         left_total = sum(left_widths) + spacing * max(0, n_left - 1)
         right_total = sum(right_widths) + spacing * max(0, n_right - 1)
-        # fixed = 右组 + 「更多」（含其 margin_start 6，measure 已计入）。
+        # fixed = 右组 + 「更多」（含其 margin_start，measure 已计入）。
         # 左组与「更多」之间的间距由该 margin 承担，故不再额外加 spacing。
         fixed = right_total + more_width
 
         # 安全余量：覆盖 measure() 未计入的 box-shadow/border/子像素取整，
         # 同时是"激进收起"档位——数值越大收起越早。详见类常量
         # _OVERFLOW_SAFETY_MARGIN 的文档。
-        avail = available_width - fixed - self._OVERFLOW_SAFETY_MARGIN
+        avail = (available_width - fixed
+                 - UIZoomManager.scale_px(self._OVERFLOW_SAFETY_MARGIN))
 
         if left_total <= avail:
             target = 0
@@ -637,7 +640,7 @@ class ShortcutsBar(Gtk.Box):
             popover.add_css_class('menu')
         # left_box 内部是 6px spacing；它是独立子部件，与 left_box 之间没有
         # 间距可继承，显式补一个 margin_start，视觉上等同组内间距。
-        self.button_more.set_margin_start(6)
+        self.button_more.set_margin_start(UIZoomManager.scale_px(6))
         self.append(self.button_more)
 
     def insert_build_log_button(self):

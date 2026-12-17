@@ -22,6 +22,9 @@ import gi
 gi.require_version('Adw', '1')
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
+from setzer.app.ui_zoom import UIZoomManager
+from setzer.helpers.clamp import scale_clamp_on_map
+
 from setzer.helpers import a11y
 from setzer.helpers.ellipsize import ellipsize_row, ellipsize_row_title
 from setzer.widgets.search_highlight import escape_markup
@@ -49,7 +52,7 @@ def create_recent_document_row(filename, show_metadata=True):
     # and keeps it aligned with system font/HIDPI scaling.
     row.add_prefix(Gtk.Image.new_from_icon_name(icon_name))
 
-    info_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+    info_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
     info_box.set_valign(Gtk.Align.CENTER)
 
     modified_image = Gtk.Image(icon_name='document-revert-symbolic')
@@ -195,7 +198,7 @@ def attach_recent_row_context_menu(row, on_context_menu):
 def show_recent_document_context_menu(row, menu_model, x, y):
     popover = Gtk.PopoverMenu()
     popover.set_has_arrow(False)
-    popover.set_size_request(288, -1)
+    popover.set_size_request(UIZoomManager.scale_px(288), -1)
     popover.set_halign(Gtk.Align.START)
     popover.set_menu_model(menu_model)
     rect = Gdk.Rectangle()
@@ -322,7 +325,7 @@ def WelcomeScreenView():
     center_top_spacer.set_vexpand(True)
     outer.append(center_top_spacer)
 
-    column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
+    column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(18))
     # 撑满视口宽度，Clamp 才能在页面里居中；高度保持自然，交给上下 spacer。
     column.set_hexpand(True)
     # 四向页面级外边距由 .welcome-content CSS class 统一提供
@@ -354,16 +357,17 @@ def WelcomeScreenView():
     # threshold 保持官方默认 400，不手设。
     clamp = Adw.Clamp()
     clamp.set_maximum_size(520)
+    scale_clamp_on_map(clamp)
     column.append(clamp)
 
-    content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+    content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(12))
 
     # Primary actions stay in one row: two pill buttons share the available
     # width, while the circular overflow menu keeps its natural width.
-    actions_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+    actions_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(12))
     actions_box.set_hexpand(True)
 
-    primary_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+    primary_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(12))
     primary_box.set_homogeneous(True)
     primary_box.set_hexpand(True)
     actions_box.append(primary_box)
@@ -401,11 +405,11 @@ def WelcomeScreenView():
     # --- crash recovery block ---
     # 待处理的崩溃副本：整块只在有残留时出现（启动崩溃恢复挂出的入口）。
     # 列表给出文件名与时间，「Review…」打开决策对话框——入口本身不做决定。
-    recovery_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+    recovery_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(12))
     recovery_box.set_visible(False)
 
     recovery_header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-    recovery_header.set_spacing(12)
+    recovery_header.set_spacing(UIZoomManager.scale_px(12))
 
     recovery_heading = Gtk.Label(label=_('Crash Recovery'))
     recovery_heading.set_halign(Gtk.Align.START)
@@ -428,7 +432,7 @@ def WelcomeScreenView():
 
     # recent documents heading + clear-all button
     recent_header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-    recent_header.set_spacing(12)
+    recent_header.set_spacing(UIZoomManager.scale_px(12))
 
     recent_heading = Gtk.Label(label=_('Recent Documents'))
     recent_heading.set_halign(Gtk.Align.START)
@@ -463,14 +467,16 @@ def WelcomeScreenView():
     # 没有最近文档时的提示：小尺寸时钟图标 + 一句说明。不用 Adw.StatusPage：
     # 它自带大号占位图形，在这个区块里会盖过标题、挤远操作区，也会与「最近
     # 文档」标题重复（docs/ui-guidelines.md §3.3 空状态占位图形取 64）。
-    empty_state = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+    empty_state = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(6))
     empty_state.set_halign(Gtk.Align.CENTER)
-    empty_state.set_margin_top(18)
-    empty_state.set_margin_bottom(18)
+    empty_state.set_margin_top(UIZoomManager.scale_px(18))
+    empty_state.set_margin_bottom(UIZoomManager.scale_px(18))
     empty_state.set_visible(False)
 
     empty_icon = Gtk.Image.new_from_icon_name('document-open-recent-symbolic')
-    empty_icon.set_pixel_size(64)
+    # 64px 由 style_gtk.css 的 .welcome-empty-icon 提供，随 UI 缩放镜像放大；
+    # 不要在 Python 里 set_pixel_size 写死（会绕过缩放）。
+    empty_icon.add_css_class('welcome-empty-icon')
     empty_icon.add_css_class('dimmed')
     empty_state.append(empty_icon)
 

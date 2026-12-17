@@ -20,6 +20,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk
+from setzer.app.ui_zoom import UIZoomManager
 
 
 class ThemeSelector(Gtk.Box):
@@ -47,7 +48,8 @@ class ThemeSelector(Gtk.Box):
     ]
 
     def __init__(self):
-        super().__init__(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        super().__init__(orientation=Gtk.Orientation.HORIZONTAL,
+                         spacing=UIZoomManager.scale_px(12))
 
         # 用 add_css_class 而非 set_css_name —— GTK4 Python 中 set_css_name
         # 替换类型名后，CSS 后代选择器（"themeselector checkbutton"）不会匹配到子 widget。

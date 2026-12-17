@@ -191,7 +191,7 @@ class TestRecentDocumentContextMenu(unittest.TestCase):
     def test_popover_uses_cursor_corner_anchor_and_idle_cleanup(self):
         for fragment in (
             'popover.set_has_arrow(False)',
-            'popover.set_size_request(288, -1)',
+            'popover.set_size_request(UIZoomManager.scale_px(288), -1)',
             'popover.set_halign(Gtk.Align.START)',
             'rect.x = int(x)',
             'rect.y = int(y)',

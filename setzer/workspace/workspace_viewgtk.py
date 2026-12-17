@@ -25,6 +25,7 @@ from gi.repository import Adw, Gtk, Graphene, GLib, Gio, Gdk
 import os
 
 from setzer.app.service_locator import ServiceLocator
+from setzer.app.ui_zoom import UIZoomManager
 from setzer.helpers import animation_prefs, build_info, gtk_containers, win_frame
 
 import setzer.workspace.headerbar.headerbar_viewgtk as headerbar_view
@@ -36,6 +37,7 @@ import setzer.workspace.build_log.build_log_placement as build_log_placement
 from setzer.widgets.split_resize_handle import SplitResizeHandle
 from setzer.widgets.panel_back_button import create_panel_back_button
 from setzer.helpers.split_widths import (
+    EDITOR_MIN_WIDTH,
     SIDEBAR_MIN_FRACTION, SIDEBAR_MAX_FRACTION,
     SIDEBAR_NARROW_MAX_WIDTH,
     PREVIEW_MIN_FRACTION, PREVIEW_MAX_FRACTION,
@@ -81,10 +83,9 @@ class MainWindow(Adw.ApplicationWindow):
         self._document_switch_key_controller.connect(
             'key-released', self._on_document_switch_key_released)
         self.add_controller(self._document_switch_key_controller)
-        # 设置最小宽度：使用 breakpoint（窄窗口折叠侧边栏）时 Adw 要求窗口有
-        # width-request，否则会告警。同时作为整窗下限，保证窄到折叠后单栏
-        # 编辑器仍能正常显示（见 WINDOW_MIN_WIDTH 的取值理由）。
-        self.set_size_request(WINDOW_MIN_WIDTH, 550)
+        # 最小尺寸请求在 create_widgets() 中设置：MainWindow.__init__ 执行时
+# UIZoomManager.init 尚未调用（系统分数缩放倍率仍为 1），放到主窗口创建
+# 之后才能按有效倍率换算。
 
         self.popoverlay = Gtk.Overlay()
         # ToastOverlay 包裹整个窗口内容，供全局 toast 通知使用
@@ -134,6 +135,12 @@ class MainWindow(Adw.ApplicationWindow):
         return False
 
     def create_widgets(self):
+        # 设置最小宽度：使用 breakpoint（窄窗口折叠侧边栏）时 Adw 要求窗口有
+        # width-request，否则会告警。同时作为整窗下限，保证窄到折叠后单栏
+        # 编辑器仍能正常显示（见 WINDOW_MIN_WIDTH 的取值理由）。此时
+        # UIZoomManager 已 init，尺寸按有效倍率换算。
+        self.set_size_request(UIZoomManager.scale_px(WINDOW_MIN_WIDTH),
+                              UIZoomManager.scale_px(550))
         self.shortcutsbar = shortcutsbar_view.ShortcutsBar()
 
         # Adw.TabView 替换原 Gtk.Stack：多文档承载 + native 标签条 +
@@ -201,10 +208,10 @@ class MainWindow(Adw.ApplicationWindow):
         self.shortcutsbar_overlay = Gtk.Overlay()
         self.shortcutsbar_overlay.set_child(self.shortcutsbar)
         self.shortcutsbar_anchor = Gtk.Box()
-        self.shortcutsbar_anchor.set_size_request(1, 1)
+        self.shortcutsbar_anchor.set_size_request(UIZoomManager.scale_px(1), UIZoomManager.scale_px(1))
         self.shortcutsbar_anchor.set_halign(Gtk.Align.END)
         self.shortcutsbar_anchor.set_valign(Gtk.Align.START)
-        self.shortcutsbar_anchor.set_margin_end(6)
+        self.shortcutsbar_anchor.set_margin_end(UIZoomManager.scale_px(6))
         self.shortcutsbar_anchor.set_can_target(False)
         self.shortcutsbar_overlay.add_overlay(self.shortcutsbar_anchor)
         self.shortcutsbar_overlay.set_measure_overlay(self.shortcutsbar_anchor, False)
@@ -353,8 +360,10 @@ class MainWindow(Adw.ApplicationWindow):
         # 否则欢迎页顶部的图标/标题会被浮层 headerbar 遮住。
         # Pass-12: preview_panel 不再设 margin_top——它不再
         # 被标题栏覆盖（侧栏有自己的 .sidebar-toolbar 工具栏）。
-        self.document_stack_wrapper.set_margin_top(headerbar_view.HEADERBAR_FALLBACK_HEIGHT)
-        self.welcome_screen.set_margin_top(headerbar_view.HEADERBAR_FALLBACK_HEIGHT)
+        self.document_stack_wrapper.set_margin_top(
+            UIZoomManager.scale_px(headerbar_view.HEADERBAR_FALLBACK_HEIGHT))
+        self.welcome_screen.set_margin_top(
+            UIZoomManager.scale_px(headerbar_view.HEADERBAR_FALLBACK_HEIGHT))
         self.document_stack_overlay.on_after_allocate = self._sync_headerbar_content_insets
         self.welcome_overlay.on_after_allocate = self._sync_headerbar_content_insets
 
@@ -455,7 +464,7 @@ class MainWindow(Adw.ApplicationWindow):
         # Adw.Spinner 无 start()/stop()：永远在转，动画挂在 frame clock 上，
         # loading 页不显示（未映射）时自然静止，无需手动停转。
         self._loading_spinner = Adw.Spinner()
-        self._loading_spinner.set_size_request(48, 48)
+        self._loading_spinner.set_size_request(UIZoomManager.scale_px(48), UIZoomManager.scale_px(48))
         self._loading_spinner.set_halign(Gtk.Align.CENTER)
         self._loading_spinner.set_valign(Gtk.Align.CENTER)
         # vexpand 让 spinner 撑满垂直空间，配合 valign=CENTER 实现垂直居中。
@@ -668,9 +677,9 @@ class MainWindow(Adw.ApplicationWindow):
             if not fullscreen_hidden:
                 top = self.headerbar.widget.get_allocated_height()
             self.drop_highlight.set_margin_top(top)
-            self.drop_highlight.set_margin_bottom(12)
-            self.drop_highlight.set_margin_start(12)
-            self.drop_highlight.set_margin_end(12)
+            self.drop_highlight.set_margin_bottom(UIZoomManager.scale_px(12))
+            self.drop_highlight.set_margin_start(UIZoomManager.scale_px(12))
+            self.drop_highlight.set_margin_end(UIZoomManager.scale_px(12))
             self.drop_highlight.remove_css_class('editor-mode')
         else:
             # documents 模式：高亮浮层覆盖编辑器卡片（.editor-card）。
@@ -687,7 +696,7 @@ class MainWindow(Adw.ApplicationWindow):
                 # 钳制为非负，避免拖放瞬间的布局抖动产生负尺寸分配告警。
                 # 底部固定距编辑器列（窗口）底部 6px，不随卡片几何变化。
                 self.drop_highlight.set_margin_top(max(0, int(y)))
-                self.drop_highlight.set_margin_bottom(6)
+                self.drop_highlight.set_margin_bottom(UIZoomManager.scale_px(6))
                 self.drop_highlight.set_margin_start(max(0, int(x)))
                 self.drop_highlight.set_margin_end(max(0, int(overlay_w - x - w)))
             else:
@@ -695,9 +704,9 @@ class MainWindow(Adw.ApplicationWindow):
                 headerbar_height = 0 if in_fullscreen_hidden else self.headerbar.widget.get_allocated_height()
                 shortcuts_height = self.shortcutsbar.get_allocated_height() if self.shortcutsbar.get_visible() else 0
                 self.drop_highlight.set_margin_top(headerbar_height + shortcuts_height)
-                self.drop_highlight.set_margin_bottom(6)
-                self.drop_highlight.set_margin_start(6)
-                self.drop_highlight.set_margin_end(6)
+                self.drop_highlight.set_margin_bottom(UIZoomManager.scale_px(6))
+                self.drop_highlight.set_margin_start(UIZoomManager.scale_px(6))
+                self.drop_highlight.set_margin_end(UIZoomManager.scale_px(6))
 
     def _get_card_geom_in_overlay(self, overlay):
         '''返回当前文档编辑器卡片（.editor-card）在 overlay 坐标系中的 (x, y, w, h)。
@@ -1011,7 +1020,8 @@ class MainWindow(Adw.ApplicationWindow):
         else:
             headerbar_height = self.headerbar.widget.get_allocated_height()
             if headerbar_height <= 0:
-                headerbar_height = headerbar_view.HEADERBAR_FALLBACK_HEIGHT
+                headerbar_height = UIZoomManager.scale_px(
+                    headerbar_view.HEADERBAR_FALLBACK_HEIGHT)
             target_margin = headerbar_height
 
         if self.document_stack_wrapper.get_margin_top() != target_margin:
@@ -1147,7 +1157,9 @@ class MainWindow(Adw.ApplicationWindow):
         # 不让 0 下限把折叠阈值拉到窗口最小值。
         if left_width > 0 and threshold_panel_width > 0:
             self._update_narrow_breakpoint(
-                narrow_layout_threshold(left_width, threshold_panel_width))
+                narrow_layout_threshold(
+                    left_width, threshold_panel_width,
+                    UIZoomManager.scale_px(EDITOR_MIN_WIDTH)))
         self._update_left_collapse()
         return False
 
@@ -1178,7 +1190,8 @@ class MainWindow(Adw.ApplicationWindow):
                        else window_width + margin)
         collapsed = left_sidebar_should_collapse(
             probe_width, self._left_min_width, self._panel_min_width,
-            right_inline, left_preferred_width=left_preferred)
+            right_inline, left_preferred_width=left_preferred,
+            editor_comfort_width=UIZoomManager.scale_px(WINDOW_MIN_WIDTH))
         if self.sidebar_split.get_collapsed() == collapsed:
             return
         # 折叠后再收窄 max-sidebar-width：Adw 折叠时忽略 fraction、使用
@@ -1187,7 +1200,7 @@ class MainWindow(Adw.ApplicationWindow):
         if collapsed:
             self.sidebar_split.set_collapsed(True)
             self.sidebar_split.set_max_sidebar_width(
-                SIDEBAR_NARROW_MAX_WIDTH)
+                UIZoomManager.scale_px(SIDEBAR_NARROW_MAX_WIDTH))
         else:
             self.sidebar_split.set_max_sidebar_width(4000)
             self.sidebar_split.set_collapsed(False)

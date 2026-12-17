@@ -21,6 +21,8 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw
 
+from setzer.app.ui_zoom import UIZoomManager
+
 from setzer.dialogs.helpers.dialog_viewgtk import DialogView
 from setzer.helpers.text_input_card import create_text_input_card
 from setzer.dialogs.insert_matrix.matrix_generator import (
@@ -55,8 +57,8 @@ class InsertMatrixView(DialogView):
     def __init__(self, main_window):
         DialogView.__init__(self, main_window)
         # 宽度 M 档 600（docs/ui-guidelines.md §6.5）；高度内容驱动。
-        self.set_content_width(600)
-        self.set_content_height(640)
+        self.set_content_width(UIZoomManager.scale_px(600))
+        self.set_content_height(UIZoomManager.scale_px(640))
 
         self.title_widget = Adw.WindowTitle()
         self.title_widget.set_title(_('Insert Matrix'))
@@ -84,11 +86,11 @@ class InsertMatrixView(DialogView):
         scrolled = Gtk.ScrolledWindow()
         scrolled.set_vexpand(True)
         scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        content.set_margin_top(12)
-        content.set_margin_bottom(12)
-        content.set_margin_start(12)
-        content.set_margin_end(12)
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(12))
+        content.set_margin_top(UIZoomManager.scale_px(12))
+        content.set_margin_bottom(UIZoomManager.scale_px(12))
+        content.set_margin_start(UIZoomManager.scale_px(12))
+        content.set_margin_end(UIZoomManager.scale_px(12))
         scrolled.set_child(content)
         self.topbox.append(scrolled)
 

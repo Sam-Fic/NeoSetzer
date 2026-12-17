@@ -21,6 +21,8 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw
 
+from setzer.app.ui_zoom import UIZoomManager
+
 from setzer.dialogs.helpers.dialog_viewgtk import DialogView
 
 
@@ -30,16 +32,16 @@ class AddRemovePackagesDialogView(DialogView):
         DialogView.__init__(self, main_window)
 
         # 宽度 M 档 600（docs/ui-guidelines.md §6.5）；高度由双列表滚动区撑起。
-        self.set_content_width(600)
+        self.set_content_width(UIZoomManager.scale_px(600))
         self.set_can_focus(False)
         self.headerbar.set_title_widget(Adw.WindowTitle(title=_('Add / Remove Packages')))
 
         self.content_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        self.content_box.set_margin_start(12)
-        self.content_box.set_margin_end(12)
-        self.content_box.set_margin_top(12)
-        self.content_box.set_margin_bottom(12)
-        self.content_box.set_spacing(24)
+        self.content_box.set_margin_start(UIZoomManager.scale_px(12))
+        self.content_box.set_margin_end(UIZoomManager.scale_px(12))
+        self.content_box.set_margin_top(UIZoomManager.scale_px(12))
+        self.content_box.set_margin_bottom(UIZoomManager.scale_px(12))
+        self.content_box.set_spacing(UIZoomManager.scale_px(24))
         self.topbox.append(self.content_box)
 
         self.create_add_section()
@@ -59,11 +61,11 @@ class AddRemovePackagesDialogView(DialogView):
         self.add_list.set_sort_func(self.sort_function)
 
         self.add_scrolled_window = Gtk.ScrolledWindow()
-        self.add_scrolled_window.set_size_request(-1, 200)
+        self.add_scrolled_window.set_size_request(-1, UIZoomManager.scale_px(200))
         self.add_scrolled_window.set_vexpand(False)
         # 底部留白挂在滚动容器上（原先挂在 ListBox 上）：列表铺满滚动区，
         # 滚到底时卡片下沿与容器下沿对齐。
-        self.add_scrolled_window.set_margin_bottom(18)
+        self.add_scrolled_window.set_margin_bottom(UIZoomManager.scale_px(18))
         self.add_scrolled_window.set_child(self.add_list)
         self.add_group.add(self.add_scrolled_window)
 
@@ -85,10 +87,10 @@ class AddRemovePackagesDialogView(DialogView):
         self.remove_list.set_sort_func(self.sort_function)
 
         self.remove_scrolled_window = Gtk.ScrolledWindow()
-        self.remove_scrolled_window.set_size_request(-1, 200)
+        self.remove_scrolled_window.set_size_request(-1, UIZoomManager.scale_px(200))
         self.remove_scrolled_window.set_vexpand(False)
         # 同 add 段：底部留白移到滚动容器。
-        self.remove_scrolled_window.set_margin_bottom(18)
+        self.remove_scrolled_window.set_margin_bottom(UIZoomManager.scale_px(18))
         self.remove_scrolled_window.set_child(self.remove_list)
         self.remove_group.add(self.remove_scrolled_window)
 

@@ -51,6 +51,8 @@ gi.require_version('GtkSource', '5')
 gi.require_version('PangoCairo', '1.0')
 from gi.repository import Gtk, Adw, Gdk, Pango, PangoCairo, GtkSource
 
+from setzer.app.ui_zoom import UIZoomManager
+
 from setzer.app.color_manager import ColorManager
 from setzer.app.font_manager import FontManager
 from setzer.app.service_locator import ServiceLocator
@@ -183,13 +185,14 @@ class _DiffColumn(object):
         # 行号由下面的自绘列负责；GtkSourceView 内置 gutter 必须关掉，
         # 否则会出现两套行号（内置的按 buffer 行号、且无法跳过空行）。
         self.view.set_show_line_numbers(False)
-        self.view.set_left_margin(_VIEW_LEFT_MARGIN)
-        self.view.set_right_margin(12)
-        self.view.set_top_margin(6)
-        self.view.set_bottom_margin(6)
+        self.view.set_left_margin(UIZoomManager.scale_px(_VIEW_LEFT_MARGIN))
+        self.view.set_right_margin(UIZoomManager.scale_px(12))
+        self.view.set_top_margin(UIZoomManager.scale_px(6))
+        self.view.set_bottom_margin(UIZoomManager.scale_px(6))
 
         # 行距与源码区同一套设置：pixels_above/below 均分，换行续行同间距。
-        spacing = settings.get_value('preferences', 'line_spacing')
+        spacing = max(0, int(UIZoomManager.scale_px(
+            settings.get_value('preferences', 'line_spacing'))))
         self.view.set_pixels_above_lines(spacing // 2)
         self.view.set_pixels_below_lines(spacing - spacing // 2)
         self.view.set_pixels_inside_wrap(spacing)
@@ -287,7 +290,9 @@ class _DiffColumn(object):
         # 一个字符），所以即使列宽没变也要记住最新度量。
         self._char_width = char_width
         digits = max((len(str(n)) for n in self.numbers if n is not None), default=1)
-        width = digits * char_width + _GUTTER_PAD_START + _GUTTER_PAD_END
+        width = (digits * char_width
+                 + UIZoomManager.scale_px(_GUTTER_PAD_START)
+                 + UIZoomManager.scale_px(_GUTTER_PAD_END))
         if width == self._gutter_width:
             return
         self._gutter_width = width
@@ -327,7 +332,9 @@ class _DiffColumn(object):
         total_lines = self.buffer.get_line_count()
         layout = Pango.Layout(self.view.get_pango_context())
         # 行号右对齐到「内缩宽 - 右侧留白」处，即紧贴正文左缘。
-        layout.set_width(max(self._gutter_width - _GUTTER_PAD_END, 1) * Pango.SCALE)
+        layout.set_width(max(self._gutter_width
+                             - UIZoomManager.scale_px(_GUTTER_PAD_END),
+                             1) * Pango.SCALE)
         layout.set_alignment(Pango.Alignment.RIGHT)
 
         # 视口顶所在行；行号 y 用该行首个视觉行的位置（自动换行的续行不重复
@@ -367,16 +374,19 @@ class _DiffColumn(object):
 
     def _draw_newline_symbol(self, ctx, y, line_height):
         '''自动换行产生的续行：在行号位置画 newline-symbolic（同主编辑器）。'''
-        size = max(6, round(line_height * 0.3))
+        size = max(8, round(line_height * 0.45))
         node = self._get_newline_icon_node(size)
         if node is None:
             return
         # 与 document/gutter.draw_newline_symbol 完全同位：行号右边缘再
         # 让出一个字符宽，符号紧贴数字左侧，不越过数字右缘。
         char_width = self._char_width or size
-        x = round(self._gutter_width - _GUTTER_PAD_END - char_width - size)
+        x = round(self._gutter_width - UIZoomManager.scale_px(_GUTTER_PAD_END)
+                  - char_width - size)
+        scale = self.view.get_scale_factor() or 1
         ctx.save()
         ctx.translate(x, round(y + (line_height - size) / 3))
+        ctx.scale(1.0 / scale, 1.0 / scale)
         node.draw(ctx)
         ctx.restore()
 
@@ -413,7 +423,7 @@ class DiffWindow(Adw.Window):
         win_frame.attach(self)
         self.set_title(os.path.basename(path))
         # 查看器窗口豁免 §6.5 档位：代码审阅横向空间优先（980×620）。
-        self.set_default_size(980, 620)
+        self.set_default_size(UIZoomManager.scale_px(980), UIZoomManager.scale_px(620))
         if parent is not None:
             self.set_transient_for(parent)
             # 主窗口关闭时一并关掉，避免留下孤儿窗口。
@@ -433,12 +443,12 @@ class DiffWindow(Adw.Window):
         self.headerbar.set_title_widget(self.window_title)
         self.toolbar_view.add_top_bar(self.headerbar)
 
-        self.content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(12))
         # 顶部不留白：正文卡片直接顶到标题栏下沿。
         self.content.set_margin_top(0)
-        self.content.set_margin_bottom(12)
-        self.content.set_margin_start(12)
-        self.content.set_margin_end(12)
+        self.content.set_margin_bottom(UIZoomManager.scale_px(12))
+        self.content.set_margin_start(UIZoomManager.scale_px(12))
+        self.content.set_margin_end(UIZoomManager.scale_px(12))
         self.toolbar_view.set_content(self.content)
         self.set_content(self.toolbar_view)
 

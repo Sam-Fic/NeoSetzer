@@ -29,8 +29,8 @@ class TestWizardAdaptiveLayout(unittest.TestCase):
         source = method_source(
             'setzer/dialogs/document_wizard/document_wizard_viewgtk.py',
             'DocumentWizardView')
-        self.assertIn('self.set_content_width(840)', source)
-        self.assertIn('self.set_content_height(900)', source)
+        self.assertIn('self.set_content_width(UIZoomManager.scale_px(840))', source)
+        self.assertIn('self.set_content_height(UIZoomManager.scale_px(900))', source)
         self.assertNotIn('topbox.set_size_request(', source)
 
     def test_template_actions_are_grouped_in_a_menu(self):
@@ -58,7 +58,8 @@ class TestWizardAdaptiveLayout(unittest.TestCase):
             'setzer/dialogs/document_wizard/pages/page_document_class.py',
             'DocumentClassPageView')
         self.assertIn(
-            'Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=24)',
+            'Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, '
+            'spacing=UIZoomManager.scale_px(24))',
             source)
         self.assertIn('inner.append(self.class_groups_box)', source)
         self.assertIn('inner.append(self.preview_container)', source)

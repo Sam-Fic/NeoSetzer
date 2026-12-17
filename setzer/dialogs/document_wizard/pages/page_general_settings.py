@@ -21,6 +21,7 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk
 from gi.repository import Adw
+from setzer.app.ui_zoom import UIZoomManager
 
 from setzer.dialogs.document_wizard.pages.page import Page, PageView
 from setzer.dialogs.document_wizard.wizard_state import (
@@ -317,7 +318,7 @@ class GeneralSettingsPageView(PageView):
         ])
 
         # Packages 区：标题 + 搜索栏 + 分组列表。
-        self.group_packages = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.group_packages = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(12))
         self.group_packages_title = Gtk.Label(label=_('Packages'))
         self.group_packages_title.add_css_class('title-4')
         self.group_packages_title.set_halign(Gtk.Align.START)
@@ -330,7 +331,7 @@ class GeneralSettingsPageView(PageView):
         close_dialog_on_stop_search(self.packages_search_entry)
         self.group_packages.append(self.packages_search_entry)
 
-        self.packages_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self.packages_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(6))
         for group in self._package_groups.values():
             self.packages_box.append(group)
 
@@ -376,7 +377,7 @@ class GeneralSettingsPageView(PageView):
             self.summary_rows[key] = row
 
         # Layout -------------------------------------------------------------
-        self.content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(12))
         self.content.append(self.group_document_properties)
         self.content.append(self.group_language)
         self.content.append(self.group_font)

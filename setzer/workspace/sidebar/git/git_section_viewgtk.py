@@ -33,6 +33,8 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw, Pango, Gdk, Gio, GLib
 
+from setzer.app.ui_zoom import UIZoomManager
+
 from setzer.helpers.ellipsize import ellipsize_row, ellipsize_row_subtitle
 from setzer.keyboard_shortcuts import shortcut_tooltips
 from setzer.keyboard_shortcuts.shortcut_accels import FIXED_SHORTCUTS
@@ -87,11 +89,11 @@ class GitSectionView(Gtk.Box):
         self.content_stack.set_vexpand(True)
         self.append(self.content_stack)
 
-        self.repo_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self.repo_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(6))
         self.content_stack.add_named(self.repo_box, 'repository')
         self._build_repo_box()
 
-        self.init_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self.init_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(6))
         self.content_stack.add_named(self.init_box, 'init')
         self._build_init_box()
         # 同 no_document_status：先撑满（vexpand）再居中（valign）。
@@ -134,13 +136,13 @@ class GitSectionView(Gtk.Box):
         self.repo_view_stack.add_named(self.commits_box, 'commits')
 
     def _build_changes_view(self):
-        self.changes_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self.changes_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(6))
         # 直接子级统一补左右 edge 边距（滚动列表除外，见 CSS .git-section-box）。
         self.changes_box.add_css_class('git-section-box')
 
         # 分支行：分支名 + ahead/behind 徽标 + Pull/Push 图标按钮。
         # Pull/Push 是低频动作，降为 .flat 图标按钮，不与 Commit 争视觉权重。
-        self.branch_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self.branch_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
         self.changes_box.append(self.branch_box)
 
         self.label_branch = Gtk.Label()
@@ -153,7 +155,7 @@ class GitSectionView(Gtk.Box):
         self.label_ahead_behind.set_xalign(0)
         # 2px：与左侧分支名之间的发丝间隙（caption 对 caption，6px 档视觉
         # 过宽，§2.2 光学例外）。
-        self.label_ahead_behind.set_margin_start(2)
+        self.label_ahead_behind.set_margin_start(UIZoomManager.scale_px(2))
         self.label_ahead_behind.add_css_class('dimmed')
         self.label_ahead_behind.add_css_class('caption')
         self.branch_box.append(self.label_ahead_behind)
@@ -187,11 +189,11 @@ class GitSectionView(Gtk.Box):
         self.message_overlay = Gtk.Overlay()
         self.message_text = Gtk.TextView()
         self.message_text.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
-        self.message_text.set_size_request(-1, 72)
-        self.message_text.set_left_margin(8)
-        self.message_text.set_right_margin(8)
-        self.message_text.set_top_margin(6)
-        self.message_text.set_bottom_margin(6)
+        self.message_text.set_size_request(-1, UIZoomManager.scale_px(72))
+        self.message_text.set_left_margin(UIZoomManager.scale_px(8))
+        self.message_text.set_right_margin(UIZoomManager.scale_px(8))
+        self.message_text.set_top_margin(UIZoomManager.scale_px(6))
+        self.message_text.set_bottom_margin(UIZoomManager.scale_px(6))
         self.message_text.set_accepts_tab(False)
         self.message_text.add_css_class('git-commit-message')
         self.message_overlay.set_child(self.message_text)
@@ -199,10 +201,10 @@ class GitSectionView(Gtk.Box):
         self.message_placeholder = Gtk.Label(label=_('Commit message'))
         self.message_placeholder.set_xalign(0)
         self.message_placeholder.set_valign(Gtk.Align.START)
-        self.message_placeholder.set_margin_top(6)
+        self.message_placeholder.set_margin_top(UIZoomManager.scale_px(6))
         # 9px 光学例外：TextView 文本左内边距 8px + 1px 边框，占位文字
         # 与输入文本左缘对齐。
-        self.message_placeholder.set_margin_start(9)
+        self.message_placeholder.set_margin_start(UIZoomManager.scale_px(9))
         self.message_placeholder.add_css_class('dimmed')
         self.message_overlay.add_overlay(self.message_placeholder)
 
@@ -213,11 +215,11 @@ class GitSectionView(Gtk.Box):
         # 独立动作，不该看起来像行内次要入口）。
         # 图标+文字写法沿用 AI 页 Send All（Box + Image + Label）；对钩用
         # 项目自带 object-select-symbolic（与「Working tree clean」同图标）。
-        self.commit_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self.commit_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
         self.changes_box.append(self.commit_row)
 
         self.button_commit = Gtk.Button()
-        commit_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        commit_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
         commit_box.set_halign(Gtk.Align.CENTER)
         commit_box.append(Gtk.Image(icon_name='object-select-symbolic'))
         commit_box.append(Gtk.Label(label=_('Commit')))
@@ -250,7 +252,7 @@ class GitSectionView(Gtk.Box):
         # 生成是可取消的等待任务：进度、状态文案和取消放在同一行，避免
         # 只在输入框角落留一个无法操作的 spinner。
         self.message_progress = Gtk.Box(
-            orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
         self.message_progress.set_visible(False)
         self.message_spinner = Adw.Spinner()
         self.message_spinner.set_valign(Gtk.Align.CENTER)
@@ -319,7 +321,7 @@ class GitSectionView(Gtk.Box):
 
     def _build_commits_view(self):
         # 线性历史（`git log` 顺序，新 → 旧）。组件沿用原布局。
-        self.commits_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self.commits_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(6))
         self.commits_box.add_css_class('git-section-box')
 
         self.history_list = Gtk.ListBox()
@@ -577,7 +579,7 @@ class GitSectionView(Gtk.Box):
         menu_model = self.build_file_row_menu_model(entry)
         popover = Gtk.PopoverMenu()
         popover.set_has_arrow(False)
-        popover.set_size_request(288, -1)
+        popover.set_size_request(UIZoomManager.scale_px(288), -1)
         popover.set_halign(Gtk.Align.START)
         popover.set_menu_model(menu_model)
         popover.set_parent(row)

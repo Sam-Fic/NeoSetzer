@@ -35,6 +35,8 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw, Gdk, Gio, GLib, Pango
 
+from setzer.app.ui_zoom import UIZoomManager
+
 from setzer.app.service_locator import ServiceLocator
 from setzer.ai_fix.agent_terminal_tabs import AgentTerminalTabs
 from setzer.ai_fix.presets import annotation_preset_display_name
@@ -175,22 +177,24 @@ class AiPage(object):
             tooltip += '\n' + _('From a PDF selection')
         row.set_tooltip_text(tooltip)
 
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(4))
         # 行内上下留白用 sm=6，与侧栏列表行的紧凑节奏一致。
-        box.set_margin_top(6)
-        box.set_margin_bottom(6)
+        box.set_margin_top(UIZoomManager.scale_px(6))
+        box.set_margin_bottom(UIZoomManager.scale_px(6))
         # 水平内边距对齐 Adw.ActionRow（document structure 行）的 12px。
-        box.set_margin_start(12)
-        box.set_margin_end(12)
+        box.set_margin_start(UIZoomManager.scale_px(12))
+        box.set_margin_end(UIZoomManager.scale_px(12))
 
         # 行 1：文件名 + 行区间 + 操作按钮
-        header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
         number = model.get_number(annotation)
         number_label = Gtk.Label(label=str(number))
         number_label.add_css_class(BADGE_STYLE_CLASS)
         number_label.add_css_class('numeric')
         number_label.set_valign(Gtk.Align.CENTER)
-        number_label.set_size_request(BADGE_HEIGHT, BADGE_HEIGHT)
+        number_label.set_size_request(
+            UIZoomManager.scale_px(BADGE_HEIGHT),
+            UIZoomManager.scale_px(BADGE_HEIGHT))
         number_label.update_property(
             [Gtk.AccessibleProperty.LABEL],
             [_('AI Annotation {number}').format(number=number)])
@@ -349,7 +353,7 @@ class AiPage(object):
         popover = Gtk.PopoverMenu()
         self._ctx_popover = popover
         popover.set_has_arrow(False)
-        popover.set_size_request(288, -1)
+        popover.set_size_request(UIZoomManager.scale_px(288), -1)
         popover.set_menu_model(self._row_menu_model)
         popover.set_parent(row)
         # 与 document structure 右键菜单一致：用 START 水平锚点让菜单
@@ -529,8 +533,8 @@ class AiPage(object):
             return
         dialog = Adw.Dialog()
         dialog.set_title(_('Last Prompt'))
-        dialog.set_content_width(560)
-        dialog.set_content_height(480)
+        dialog.set_content_width(UIZoomManager.scale_px(560))
+        dialog.set_content_height(UIZoomManager.scale_px(480))
         header = Adw.HeaderBar()
         copy_button = Gtk.Button(icon_name='edit-copy-symbolic')
         copy_tooltip = _('Copy Prompt')
@@ -548,10 +552,10 @@ class AiPage(object):
         text_view.set_cursor_visible(False)
         text_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
         text_view.set_monospace(True)
-        text_view.set_margin_top(12)
-        text_view.set_margin_bottom(12)
-        text_view.set_margin_start(12)
-        text_view.set_margin_end(12)
+        text_view.set_margin_top(UIZoomManager.scale_px(12))
+        text_view.set_margin_bottom(UIZoomManager.scale_px(12))
+        text_view.set_margin_start(UIZoomManager.scale_px(12))
+        text_view.set_margin_end(UIZoomManager.scale_px(12))
         text_view.get_buffer().set_text(prompt)
         scrolled.set_child(text_view)
         toolbar_view.set_content(scrolled)

@@ -16,6 +16,7 @@ from gi.repository import Gtk, GtkSource, Gdk, GLib
 
 from setzer.app.color_manager import ColorManager
 from setzer.app.service_locator import ServiceLocator
+from setzer.app.ui_zoom import UIZoomManager
 
 
 # 已消耗选区的回填记录条数上限，对齐 preferences.max_undo_levels 的默认值：
@@ -1037,6 +1038,8 @@ class MultiCursor(object):
             return
 
         color = self._get_cursor_color()
+        cursor_width = UIZoomManager.scale_px(2.0)
+        margin = UIZoomManager.scale_px(20)
 
         for cursor_mark, _anchor_mark, _tag in self.cursors:
             cursor_iter = self.buffer.get_iter_at_mark(cursor_mark)
@@ -1054,13 +1057,14 @@ class MultiCursor(object):
                 continue
 
             # Clamp to drawing area bounds
-            if draw_x < -20 or draw_x > width + 20 or draw_y < -20 or draw_y > height + 20:
+            if (draw_x < -margin or draw_x > width + margin
+                    or draw_y < -margin or draw_y > height + margin):
                 continue
 
             cr.set_source_rgba(color.red, color.green, color.blue, color.alpha)
-            cr.set_line_width(2.0)
-            cr.move_to(draw_x + 0.5, draw_y)
-            cr.line_to(draw_x + 0.5, draw_y + cursor_rect.height)
+            cr.set_line_width(cursor_width)
+            cr.move_to(draw_x + cursor_width / 2.0, draw_y)
+            cr.line_to(draw_x + cursor_width / 2.0, draw_y + cursor_rect.height)
             cr.stroke()
 
     # --- Selection tags ---

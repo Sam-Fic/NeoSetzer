@@ -20,6 +20,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw, GLib
+from setzer.app.ui_zoom import UIZoomManager
 from setzer.helpers import animation_prefs
 from setzer.helpers.split_widths import EDITOR_MIN_WIDTH
 from setzer.helpers.ellipsize import ellipsize_middle
@@ -76,7 +77,7 @@ class DocumentView(Gtk.Box):
         Gtk.Box.__init__(self)
         self.set_orientation(Gtk.Orientation.HORIZONTAL)
         # 与 workspace_viewgtk 的窄窗折叠阈值共用同一下限（split_widths）。
-        self.set_size_request(EDITOR_MIN_WIDTH, -1)
+        self.set_size_request(UIZoomManager.scale_px(EDITOR_MIN_WIDTH), -1)
         self.add_css_class('document')
 
         # 宽度变化期间的滚动锚点：(字符偏移, 该字符显示行内的像素偏移)。
@@ -114,8 +115,8 @@ class DocumentView(Gtk.Box):
         self.source_buffer.connect('insert-text', self.on_insert_text)
         self._indent_anchor_seq = 0
 
-        self.source_view.set_left_margin(12)
-        self.source_view.set_right_margin(12)
+        self.source_view.set_left_margin(UIZoomManager.scale_px(12))
+        self.source_view.set_right_margin(UIZoomManager.scale_px(12))
 
         # 行号交给 GtkSourceView 原生绘制（C 层，零 Python 开销，永不空白/卡顿）。
         # 由 Gutter 在初始化时根据 show_line_numbers 设置启用，见 gutter.py。
@@ -162,10 +163,10 @@ class DocumentView(Gtk.Box):
         self.unavailable_path.set_max_width_chars(72)
         ellipsize_middle(self.unavailable_path)
         self.unavailable_box = Gtk.Box(
-            orientation=Gtk.Orientation.VERTICAL, spacing=12)
+            orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(12))
         self.unavailable_box.set_halign(Gtk.Align.CENTER)
         self.unavailable_buttons = Gtk.Box(
-            orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
         self.unavailable_buttons.set_halign(Gtk.Align.CENTER)
         self.unavailable_retry_button = Gtk.Button(label=_('Retry'))
         self.unavailable_retry_button.add_css_class('suggested-action')
@@ -399,7 +400,8 @@ class DocumentView(Gtk.Box):
         # 30%：短文档（如 300px 高）得到 90px 余量足以滚动，长文档不会
         # 占据过多空间；200px 上限避免超大窗口留白浪费；60px 下限保证
         # 极小窗口也有最小可滚动区域。与 gedit/VS Code 底部留白经验对齐。
-        margin = max(60, min(int(height * 0.3), 200))
+        margin = max(UIZoomManager.scale_px(60),
+                     min(int(height * 0.3), UIZoomManager.scale_px(200)))
         current = self.source_view.get_bottom_margin()
         if current != margin:
             self.source_view.set_bottom_margin(margin)

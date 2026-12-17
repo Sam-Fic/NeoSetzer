@@ -22,6 +22,7 @@ from gi.repository import Gtk, Gdk, GLib, Adw
 
 import setzer.workspace.sidebar.symbols_page.symbols_page_viewgtk as symbols_page_view
 from setzer.app.service_locator import ServiceLocator
+from setzer.app.ui_zoom import UIZoomManager
 from setzer.helpers.symbol_categories import is_valid_category
 from setzer.helpers.scroll_animator import ScrollAnimatorMixin
 from setzer.workspace.sidebar.symbols_page.symbol_preview import (
@@ -432,7 +433,7 @@ class SymbolsPage(ScrollAnimatorMixin):
         size = max(symbol[3], symbol[4])
 
         image = Gtk.Image(icon_name='sidebar-' + symbol[0] + '-symbolic')
-        image.set_pixel_size(int(size * 1.5))
+        image.set_pixel_size(UIZoomManager.scale_px(int(size * 1.5)))
         tooltip_text = symbol[1]
         if symbol[2] != None:
             tooltip_text += ' (' + _('Package') + ': ' + symbol[2] + ')'

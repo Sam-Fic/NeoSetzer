@@ -47,6 +47,8 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Adw, Gdk, Gtk
 
+from setzer.app.ui_zoom import UIZoomManager
+
 try:
     gi.require_version('GdkX11', '4.0')
     from gi.repository import GdkX11
@@ -72,7 +74,7 @@ class AgentTerminalWindow(Adw.Window):
         self.set_modal(False)
         self.set_title(_('Agent Terminal'))
         # 查看器窗口豁免 §6.5 档位：常规窗口比例（720×520）。
-        self.set_default_size(720, 520)
+        self.set_default_size(UIZoomManager.scale_px(720), UIZoomManager.scale_px(520))
 
         self.toolbar_view = Adw.ToolbarView()
         self.headerbar = Adw.HeaderBar()

@@ -21,6 +21,8 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Adw, Gtk, Gio
 
+from setzer.app.ui_zoom import UIZoomManager
+
 
 from setzer.dialogs.helpers.dialog_viewgtk import DialogView
 
@@ -37,8 +39,8 @@ class DocumentWizardView(DialogView):
         # 靠 Clamp、BreakpointBin 和滚动容器自适应内容变化。
         # 宽度 840 为 §6.5 档位外特例：锚定 document_class 页的并排布局算术
         # （WIDE 760 + 向导 chrome）。
-        self.set_content_width(840)
-        self.set_content_height(900)
+        self.set_content_width(UIZoomManager.scale_px(840))
+        self.set_content_height(UIZoomManager.scale_px(900))
         self.headerbar.set_show_start_title_buttons(False)
         self.headerbar.set_show_end_title_buttons(False)
 

@@ -39,8 +39,10 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw
+from setzer.app.ui_zoom import UIZoomManager
 
 from setzer.helpers import a11y
+from setzer.helpers.clamp import create_scaled_preferences_page
 from setzer.workspace.sidebar.sidebar_viewgtk import build_panel_switch_group
 
 # AI 页内部档位：(档位名, 图标)。纯视图层状态，控制器连 notify::active
@@ -64,7 +66,7 @@ class AiPageView(Gtk.Box):
         self.terminal_panel = terminal_panel
 
         # ---- 顶部工具栏（与其他侧栏页同款 .sidebar-toolbar）----
-        self.toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self.toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
         self.toolbar.add_css_class('sidebar-toolbar')
         self.toolbar.set_valign(Gtk.Align.START)
 
@@ -130,19 +132,19 @@ class AiPageView(Gtk.Box):
         # 10px 边缘线）；底距 6px 对齐 git 页内容的行距节奏（顶部呼吸由
         # 工具栏 padding 提供）。
         self.send_all_button = Gtk.Button()
-        send_all_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        send_all_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
         send_all_box.set_halign(Gtk.Align.CENTER)
         send_all_box.append(Gtk.Image(icon_name='mail-send-symbolic'))
         send_all_box.append(Gtk.Label(label=_('Send All')))
         self.send_all_button.set_child(send_all_box)
         self.send_all_button.add_css_class('suggested-action')
-        self.send_all_button.set_margin_start(10)  # --setzer-spacing-edge
-        self.send_all_button.set_margin_end(10)
-        self.send_all_button.set_margin_bottom(6)
+        self.send_all_button.set_margin_start(UIZoomManager.scale_px(10))  # --setzer-spacing-edge
+        self.send_all_button.set_margin_end(UIZoomManager.scale_px(10))
+        self.send_all_button.set_margin_bottom(UIZoomManager.scale_px(6))
 
         # 与 document structure 页同款：PreferencesPage 自带滚动与边距，
         # ListBox 不 vexpand → 只占内容高度，下方空白是背景而非列表延伸。
-        self.list_page = Adw.PreferencesPage()
+        self.list_page = create_scaled_preferences_page()
         self.list_group = Adw.PreferencesGroup()
         self.list_group.add_css_class('sidebar-section-group')
         self.list_box = Gtk.ListBox()

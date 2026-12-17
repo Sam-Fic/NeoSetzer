@@ -22,6 +22,7 @@ gi.require_version('Adw', '1')
 from gi.repository import Adw, Gio, GLib, Gtk, Pango
 
 from setzer.app.color_manager import ColorManager
+from setzer.app.ui_zoom import UIZoomManager
 from setzer.helpers import a11y
 from setzer.keyboard_shortcuts import shortcut_tooltips
 from setzer.popovers.popover_manager import PopoverManager
@@ -32,6 +33,11 @@ import builtins as _builtins
 import gettext as _gettext
 _ngettext = getattr(_builtins, 'ngettext', _gettext.ngettext)
 import setzer.workspace.preview_panel.snippet_preview_view as snippet_preview_view
+
+
+def _scaled_px(value):
+    '''Python 侧 layout 像素常量（spacing / margin）按有效 UI 倍率换算。'''
+    return UIZoomManager.scale_px(value)
 
 
 class _PreviewToolbarLayout(Gtk.BoxLayout):
@@ -107,10 +113,10 @@ class PreviewPanelView(Gtk.Box):
         self.add_css_class('preview')
         # 构建日志底部面板展开/露头时，缩放胶囊按此额外上移，避免被盖住。
         self._zoom_bottom_inset = 0
-        self._zoom_bottom_margin = self.ZOOM_CONTROLS_MARGIN
+        self._zoom_bottom_margin = _scaled_px(self.ZOOM_CONTROLS_MARGIN)
 
         # ---- 顶部内嵌工具栏（与左侧栏 .sidebar-toolbar 统一外观）----
-        self.toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self.toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=_scaled_px(6))
         self.toolbar.add_css_class('sidebar-toolbar')
         self.toolbar.set_valign(Gtk.Align.START)
         self.toolbar.set_halign(Gtk.Align.FILL)
@@ -447,7 +453,7 @@ class PreviewPanelView(Gtk.Box):
         # 临时视图提示也只剩 "…"。独立一行后文字完整可读，又能常驻显示
         # "这是临时视图"的语义（只占 diff 视图存在的时段）。
         # sm=6：分段控件与来源说明之间的行内间隙。
-        self.diff_view_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self.diff_view_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=_scaled_px(6))
         # 复用侧栏第二行工具样式：top=0、水平 edge=10、底部 sm=6。
         self.diff_view_bar.add_css_class('sidebar-subview-tools')
         self.diff_view_bar.append(self.diff_view_switch)
@@ -496,14 +502,14 @@ class PreviewPanelView(Gtk.Box):
         # ---- 缩放悬浮组：覆盖在内容区右下角（参考 GNOME Papers）----
         # 单胶囊承载 − / 适应页宽 / 百分比 / +。宿主用面板级 overlay 而非
         # PreviewView.overlay：片段视图是 stack 的兄弟页，没有 PreviewView。
-        self.zoom_controls = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self.zoom_controls = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=_scaled_px(6))
         self.zoom_controls.add_css_class('preview-zoom-controls')
         self.zoom_controls.set_halign(Gtk.Align.END)   # 不 hexpand：宽度取自然值
         self.zoom_controls.set_valign(Gtk.Align.END)
         # 12px：stack_overlay 现在就是卡片内缘（外层卡片边距由 content_frame
         # 的 .preview-card 承担），故直接距内缘 12px、避开滚动条。
         # 底部面板出现时由 set_zoom_controls_bottom_inset() 继续上移。
-        self.zoom_controls.set_margin_end(self.ZOOM_CONTROLS_MARGIN)
+        self.zoom_controls.set_margin_end(_scaled_px(self.ZOOM_CONTROLS_MARGIN))
         self.zoom_controls.set_margin_bottom(self._zoom_bottom_margin)
         for widget in (self.zoom_out_button, self.fit_width_button,
                        self.zoom_level_button, self.zoom_in_button):
@@ -515,10 +521,10 @@ class PreviewPanelView(Gtk.Box):
         # 颜色。PDF 页是白色，直接贴边会在卡片边缘留下 1px 白缝。让 stack
         # 相对卡片内缘内缩 1px：边缘只与卡片底色混合；sheet/摘要条仍铺满。
         self.stack_inset = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        self.stack.set_margin_top(1)
-        self.stack.set_margin_bottom(1)
-        self.stack.set_margin_start(1)
-        self.stack.set_margin_end(1)
+        self.stack.set_margin_top(UIZoomManager.scale_px(1))
+        self.stack.set_margin_bottom(UIZoomManager.scale_px(1))
+        self.stack.set_margin_start(UIZoomManager.scale_px(1))
+        self.stack.set_margin_end(UIZoomManager.scale_px(1))
         self.stack_inset.append(self.stack)
 
         # stack 的 overflow:HIDDEN 只服务卡片圆角裁剪；胶囊放 overlay 层，
@@ -543,7 +549,7 @@ class PreviewPanelView(Gtk.Box):
         self.content_frame.set_vexpand(True)
         # CSS 已把 .preview-content-frame 的底边距清零，这里用 API margin 作为
         # 唯一来源，才能和提示条进度逐帧同步（两者会叠加）。
-        self.content_frame.set_margin_bottom(self.CARD_BOTTOM_MARGIN)
+        self.content_frame.set_margin_bottom(_scaled_px(self.CARD_BOTTOM_MARGIN))
         self.content_frame.append(self.build_log_host)
         self.append(self.content_frame)
 
@@ -671,7 +677,9 @@ class PreviewPanelView(Gtk.Box):
         width = self._last_content_width
         if width <= 1:
             outer_width = self.toolbar.get_width()
-            width = max(1, outer_width - self._TOOLBAR_HORIZONTAL_PADDING)
+            width = max(1,
+                        outer_width
+                        - _scaled_px(self._TOOLBAR_HORIZONTAL_PADDING))
         if width > 1:
             self.reflow_for_width(width)
         return False
@@ -756,7 +764,7 @@ class PreviewPanelView(Gtk.Box):
     def _compute_collapsed(self, allocated_width):
         if allocated_width <= 1 or not self._reflow_enabled:
             return set(self._collapsed)
-        budget = allocated_width - self._REFLOW_SAFETY_MARGIN
+        budget = allocated_width - _scaled_px(self._REFLOW_SAFETY_MARGIN)
         collapsed = set(self._collapsed)
 
         # 先尝试放回：按收起顺序的逆序恢复，并要求迟滞带。以当前集合为
@@ -766,7 +774,8 @@ class PreviewPanelView(Gtk.Box):
             if widget not in collapsed or not self._is_base_visible(widget):
                 continue
             candidate = collapsed - {widget}
-            if self._required_width(candidate) + self._REFLOW_HYSTERESIS <= budget:
+            if (self._required_width(candidate)
+                    + _scaled_px(self._REFLOW_HYSTERESIS) <= budget):
                 collapsed = candidate
             else:
                 break
@@ -931,7 +940,7 @@ class PreviewPanelView(Gtk.Box):
         padding 加回，因此这里与 do_allocate 一样只算子件排列区。
         可收起项按「全部收进 More 菜单」计算，避免当前模式和计数让阈值跳动。'''
         return (self._required_width(set(self._reflow_widgets()))
-                + self._TOOLBAR_HORIZONTAL_PADDING)
+                + _scaled_px(self._TOOLBAR_HORIZONTAL_PADDING))
 
     @staticmethod
     def _on_stale_label_changed(label, parameter=None):
@@ -974,7 +983,7 @@ class PreviewPanelView(Gtk.Box):
         条动画时钟，避免 CSS 过渡与 Adw 动画两套时钟错位造成底缘弹跳。
         '''
         self.content_frame.set_margin_bottom(
-            round(self.CARD_BOTTOM_MARGIN * (1.0 - progress)))
+            round(_scaled_px(self.CARD_BOTTOM_MARGIN) * (1.0 - progress)))
 
     def set_zoom_controls_bottom_inset(self, inset):
         '''把右下角缩放胶囊上移，避开覆盖在预览区底部的构建日志面板。
@@ -986,7 +995,7 @@ class PreviewPanelView(Gtk.Box):
         if inset == self._zoom_bottom_inset:
             return
         self._zoom_bottom_inset = inset
-        margin = self.ZOOM_CONTROLS_MARGIN + inset
+        margin = _scaled_px(self.ZOOM_CONTROLS_MARGIN) + inset
         if margin == self._zoom_bottom_margin:
             return
         self._zoom_bottom_margin = margin
@@ -1013,9 +1022,10 @@ class PreviewPanelView(Gtk.Box):
         if count <= 0 or width <= 0:
             return
         index = max(0, count - 2)
-        radius = 4.0
+        radius = float(UIZoomManager.scale_px(4))
         x = (index + 0.5) * width / count
-        ctx.arc(x, 3 + radius, radius, 0, 2 * 3.141592653589793)
+        ctx.arc(x, UIZoomManager.scale_px(3) + radius, radius,
+                0, 2 * 3.141592653589793)
         # 与 .diff-unread-badge 的 @accent_color 保持一致；高对比度/明暗切换
         # 交给主题语义色，不写死 RGB。无主窗口（无显示单测）时退回旧蓝色。
         if ColorManager.main_window is not None:

@@ -137,8 +137,10 @@ class AiPageViewToggleTest(unittest.TestCase):
                 'setzer.workspace.sidebar.ai_page.ai_page.Gtk.PopoverMenu') as menu_type:
             self.ai_page._show_row_menu(mock.Mock(), 23.9, 41.2)
 
+        from setzer.app.ui_zoom import UIZoomManager
         popover = menu_type.return_value
-        popover.set_size_request.assert_called_once_with(288, -1)
+        popover.set_size_request.assert_called_once_with(
+            UIZoomManager.scale_px(288), -1)
         popover.set_halign.assert_called_once_with(Gtk.Align.START)
         popover.set_offset.assert_not_called()
         rect = popover.set_pointing_to.call_args.args[0]

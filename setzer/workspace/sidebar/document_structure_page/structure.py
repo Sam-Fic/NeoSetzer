@@ -20,6 +20,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Adw, Gtk, Gdk
+from setzer.app.ui_zoom import UIZoomManager
 
 import setzer.workspace.sidebar.document_structure_page.structure_viewgtk as structure_section_view
 from setzer.document.parser.structure_numbering import format_structure_title
@@ -504,7 +505,7 @@ class StructureSection(object):
         dialog.set_default_response('rename')
         dialog.set_close_response('cancel')
 
-        content_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        content_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(12))
 
         title_label = Gtk.Label(label=_('Title:'))
         title_label.set_halign(Gtk.Align.START)

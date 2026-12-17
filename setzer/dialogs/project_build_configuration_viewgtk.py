@@ -21,6 +21,9 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Adw, Gio, Gtk, GObject
+from setzer.helpers.clamp import create_scaled_preferences_page
+
+from setzer.app.ui_zoom import UIZoomManager
 
 from setzer.dialogs.helpers.dialog_viewgtk import DialogView
 from setzer.widgets.search_highlight import escape_markup
@@ -145,8 +148,8 @@ class ProjectBuildConfigurationView(DialogView):
         DialogView.__init__(self, main_window)
         # 宽度 M 档 600（docs/ui-guidelines.md §6.5）：PreferencesPage 内容
         # 恰为 600，窗口与内容无隐性错位；高度内容驱动。
-        self.set_content_width(600)
-        self.set_content_height(560)
+        self.set_content_width(UIZoomManager.scale_px(600))
+        self.set_content_height(UIZoomManager.scale_px(560))
 
         self.headerbar.set_title_widget(Adw.WindowTitle(
             title=_('Project Build Configuration')))
@@ -177,7 +180,7 @@ class ProjectBuildConfigurationView(DialogView):
         self.set_child(self.toast_overlay)
 
         # ---- 内容：单一 PreferencesPage（自带滚动与限宽） ----
-        prefs = Adw.PreferencesPage()
+        prefs = create_scaled_preferences_page()
         prefs.set_vexpand(True)
 
         # ---- Profile 管理 ----
@@ -189,9 +192,9 @@ class ProjectBuildConfigurationView(DialogView):
         profiles_group.add(self.profile_combo)
 
         # Profile 管理按钮行：新增 / 复制 / 重命名 / 删除 / 设为激活。
-        profile_buttons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        profile_buttons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
         profile_buttons.set_halign(Gtk.Align.END)
-        profile_buttons.set_margin_top(6)
+        profile_buttons.set_margin_top(UIZoomManager.scale_px(6))
         self.add_button = Gtk.Button(label=_('Add Profile'))
         self.duplicate_button = Gtk.Button(label=_('Duplicate Profile'))
         self.rename_button = Gtk.Button(label=_('Rename'))
@@ -284,13 +287,13 @@ class ProjectBuildConfigurationView(DialogView):
         tasks_group = Adw.PreferencesGroup()
         tasks_group.set_title(_('Build Tasks (in Order)'))
 
-        tasks_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        tasks_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(6))
         self.tasks_list_box = Gtk.ListBox()
         self.tasks_list_box.set_selection_mode(Gtk.SelectionMode.NONE)
         self.tasks_list_box.add_css_class('boxed-list')
         tasks_box.append(self.tasks_list_box)
 
-        add_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        add_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
         # 原生 GTK4 下拉按钮（Gtk.DropDown）：裸 Adw.ComboRow 在列表外
         # 只会渲染成无标题的浮动行，观感不是下拉控件。
         self.task_add_combo = TextDropDown()

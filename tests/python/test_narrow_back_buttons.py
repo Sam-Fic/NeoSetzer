@@ -156,7 +156,9 @@ class TestNarrowDrawerExits(unittest.TestCase):
     def test_window_has_min_width_floor(self):
         '''整窗有最小总宽度，折叠成单栏后编辑器不会被压到裁切。'''
         source = WORKSPACE_VIEW.read_text(encoding='utf-8')
-        self.assertIn('set_size_request(WINDOW_MIN_WIDTH, 550)', source)
+        self.assertIn(
+            'self.set_size_request(UIZoomManager.scale_px(WINDOW_MIN_WIDTH),',
+            source)
         self.assertIn('WINDOW_MIN_WIDTH', source)
 
     def test_narrow_toggles_are_momentary_and_unpressed(self):

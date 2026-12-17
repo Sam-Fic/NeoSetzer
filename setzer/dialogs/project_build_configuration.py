@@ -18,6 +18,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Adw, Gtk
+from setzer.app.ui_zoom import UIZoomManager
 
 from setzer.project.build_configuration import (
     ProjectBuildConfiguration,
@@ -344,7 +345,7 @@ class ProjectBuildConfigurationDialog():
         # 不允许为空，就在 UI 上挡住最后一项，而不是保存后悄悄加回来。
         remove.set_sensitive(len(profile['tasks']) > 1)
 
-        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(4))
         box.append(up)
         box.append(down)
         box.append(remove)

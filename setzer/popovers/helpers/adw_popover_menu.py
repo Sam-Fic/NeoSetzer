@@ -20,6 +20,8 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw
 
+from setzer.app.ui_zoom import UIZoomManager
+
 
 class AdwPopoverMenu(Gtk.Popover):
     '''Libadwaita-style popover menu: Gtk.Popover + Gtk.ListBox + Adw.ActionRow.
@@ -47,7 +49,7 @@ class AdwPopoverMenu(Gtk.Popover):
 
     def __init__(self):
         Gtk.Popover.__init__(self)
-        self.set_size_request(288, -1)
+        self.set_size_request(UIZoomManager.scale_px(288), -1)
 
         self.listbox = Gtk.ListBox()
         self.listbox.set_selection_mode(Gtk.SelectionMode.NONE)
@@ -92,7 +94,6 @@ class AdwPopoverMenu(Gtk.Popover):
         row.set_activatable(True)
         if icon_name not in (None, 'placeholder'):
             icon = Gtk.Image(icon_name=icon_name)
-            icon.set_pixel_size(16)
             row.add_prefix(icon)
         if shortcut is not None:
             shortcut_label = Gtk.Label(label=shortcut)
@@ -119,11 +120,9 @@ class AdwPopoverMenu(Gtk.Popover):
         row.set_activatable(True)
         if icon_name not in (None, 'placeholder'):
             icon = Gtk.Image(icon_name=icon_name)
-            icon.set_pixel_size(16)
             row.add_prefix(icon)
         if check:
             check_img = Gtk.Image(icon_name='object-select-symbolic')
-            check_img.set_pixel_size(16)
             check_img.add_css_class('dimmed')
             row.add_suffix(check_img)
         row._callback = callback
@@ -164,4 +163,4 @@ class AdwPopoverMenu(Gtk.Popover):
         return row
 
     def set_width(self, width):
-        self.set_size_request(width, -1)
+        self.set_size_request(UIZoomManager.scale_px(width), -1)

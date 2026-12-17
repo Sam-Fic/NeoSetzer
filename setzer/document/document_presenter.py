@@ -25,6 +25,7 @@ import os
 import sys
 
 from setzer.app.service_locator import ServiceLocator
+from setzer.app.ui_zoom import UIZoomManager
 from setzer.settings.document_settings import DocumentSettings
 
 
@@ -71,12 +72,7 @@ class DocumentPresenter(object):
         # 顶部）与 get_line_yrange().y（slot 顶部）不再相同，gutter 的
         # 当前行高亮必须用 get_line_yrange().y 作顶——见 gutter.draw_line_number。
         line_spacing = self.settings.get_value('preferences', 'line_spacing')
-        # 行距均分到行上方/下方使文本在 slot 中竖直居中；pixels_inside_wrap
-        # 设为完整 line_spacing，使自动换行的续行间距 = 段落间间距（below+above
-        # = line_spacing），视觉上行高一致。不设则续行紧贴（默认 0）。
-        self.view.source_view.set_pixels_above_lines(line_spacing // 2)
-        self.view.source_view.set_pixels_below_lines(line_spacing - line_spacing // 2)
-        self.view.source_view.set_pixels_inside_wrap(line_spacing)
+        self._apply_line_spacing(line_spacing)
 
         self.settings.connect('settings_changed', self.on_settings_changed)
         self.document.connect('document_settings_changed', self.on_document_settings_changed)
@@ -220,9 +216,17 @@ class DocumentPresenter(object):
             else:
                 self.view.source_view.set_wrap_mode(Gtk.WrapMode.NONE)
         if (section, item) == ('preferences', 'line_spacing'):
-            self.view.source_view.set_pixels_above_lines(value // 2)
-            self.view.source_view.set_pixels_below_lines(value - value // 2)
-            self.view.source_view.set_pixels_inside_wrap(value)
+            self._apply_line_spacing(value)
+
+    def _apply_line_spacing(self, line_spacing):
+        # 行距均分到行上方/下方使文本在 slot 中竖直居中；pixels_inside_wrap
+        # 设为完整 line_spacing，使自动换行的续行间距 = 段落间间距（below+above
+        # = line_spacing），视觉上行高一致。不设则续行紧贴（默认 0）。
+        # 偏好值语义是 100% 下的像素增量，随 UI 有效倍率换算，避免大字号下行距过紧。
+        scaled = max(0, int(UIZoomManager.scale_px(line_spacing)))
+        self.view.source_view.set_pixels_above_lines(scaled // 2)
+        self.view.source_view.set_pixels_below_lines(scaled - scaled // 2)
+        self.view.source_view.set_pixels_inside_wrap(scaled)
 
     def on_document_settings_changed(self, document, parameter):
         preference_key, value = parameter

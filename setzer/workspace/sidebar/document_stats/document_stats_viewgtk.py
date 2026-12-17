@@ -19,6 +19,7 @@
 import gi
 gi.require_version('Gtk', '4.0')
 from gi.repository import Gtk, Pango
+from setzer.app.ui_zoom import UIZoomManager
 
 
 class DocumentStatsView(Gtk.Box):
@@ -31,9 +32,9 @@ class DocumentStatsView(Gtk.Box):
         # 需要自己补回。水平 10px 与全侧栏内容统一（工具栏/搜索框边缘线）；
         # 顶部不再叠 margin，上方子视图工具栏的 6px 底距已提供首行间距；
         # 底部 12 保证滚到底时下沿不贴边。
-        self.set_margin_bottom(12)
-        self.set_margin_start(10)  # --setzer-spacing-edge
-        self.set_margin_end(10)
+        self.set_margin_bottom(UIZoomManager.scale_px(12))
+        self.set_margin_start(UIZoomManager.scale_px(10))  # --setzer-spacing-edge
+        self.set_margin_end(UIZoomManager.scale_px(10))
 
         description = Gtk.Label(label=_('These counts are updated after the document is saved'))
         description.set_wrap(True)
@@ -54,14 +55,14 @@ class DocumentStatsView(Gtk.Box):
         self.label_current_file.set_xalign(0)
         self.append(self.label_current_file)
 
-        self.stats_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=24)
+        self.stats_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(24))
         self.stats_box.set_visible(False)
         self.append(self.stats_box)
 
         # spacing=2（§2.2 光学例外）：数值大字号（title-1）与其 caption 说明
         # 行之间的紧贴间隙——caption 上行留白已含行距，2px 让两者读作一组；
         # 同规格用于下方 col_lines。
-        self.col_chars = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        self.col_chars = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(2))
         self.col_chars.set_hexpand(True)
         self.stats_box.append(self.col_chars)
 
@@ -77,7 +78,7 @@ class DocumentStatsView(Gtk.Box):
         self.col_chars.append(self.label_chars_desc)
 
         # spacing=2 同 col_chars（value + caption 一组）。
-        self.col_lines = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        self.col_lines = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(2))
         self.col_lines.set_hexpand(True)
         self.stats_box.append(self.col_lines)
 
@@ -103,7 +104,7 @@ class DocumentStatsView(Gtk.Box):
         self.label_selection.set_wrap(True)
         self.label_selection.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
         self.label_selection.set_xalign(0)
-        self.label_selection.set_margin_top(12)
+        self.label_selection.set_margin_top(UIZoomManager.scale_px(12))
         self.label_selection.set_visible(False)
         self.append(self.label_selection)
 
@@ -111,7 +112,7 @@ class DocumentStatsView(Gtk.Box):
         self.label_texcount_missing.set_wrap(True)
         self.label_texcount_missing.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
         self.label_texcount_missing.set_xalign(0)
-        self.label_texcount_missing.set_margin_top(12)
+        self.label_texcount_missing.set_margin_top(UIZoomManager.scale_px(12))
         self.label_texcount_missing.add_css_class('dimmed')
         self.label_texcount_missing.add_css_class('caption')
         self.label_texcount_missing.set_visible(False)

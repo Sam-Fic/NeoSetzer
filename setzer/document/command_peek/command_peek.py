@@ -33,6 +33,7 @@ docs/dev/gtk-pitfalls.md §4.4 的坐标一致性要求。不启用逐帧重锚�
 import gi
 gi.require_version('Gtk', '4.0')
 from gi.repository import Gtk
+from setzer.app.ui_zoom import UIZoomManager
 
 from setzer.helpers import toast
 from setzer.helpers.latex_command_at_cursor import command_at_offset
@@ -142,11 +143,11 @@ class CommandPeek(object):
         # 不会出现 §4.4 里那种「贴顶边」的观感问题。
         popover.set_position(Gtk.PositionType.BOTTOM)
 
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        box.set_margin_top(12)
-        box.set_margin_bottom(12)
-        box.set_margin_start(12)
-        box.set_margin_end(12)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(6))
+        box.set_margin_top(UIZoomManager.scale_px(12))
+        box.set_margin_bottom(UIZoomManager.scale_px(12))
+        box.set_margin_start(UIZoomManager.scale_px(12))
+        box.set_margin_end(UIZoomManager.scale_px(12))
 
         title = Gtk.Label(label=self._display_name(name, is_environment))
         title.add_css_class('heading')

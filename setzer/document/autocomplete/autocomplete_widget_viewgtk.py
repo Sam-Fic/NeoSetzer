@@ -19,6 +19,7 @@
 import gi
 gi.require_version('Gtk', '4.0')
 from gi.repository import Gtk, GLib
+from setzer.app.ui_zoom import UIZoomManager
 
 
 # 交叉引用命令基础名（\ref/\pageref/\eqref/...）。
@@ -199,10 +200,10 @@ class AutocompleteWidgetView(Gtk.ListBox):
         # 计数器行的 label 引用，选中项变化时就地刷新文本，无需重建整卡。
         self._counter_label = None
         # 补全弹窗四周的 padding，让内容有呼吸感
-        self.set_margin_top(4)
-        self.set_margin_bottom(4)
-        self.set_margin_start(4)
-        self.set_margin_end(4)
+        self.set_margin_top(UIZoomManager.scale_px(4))
+        self.set_margin_bottom(UIZoomManager.scale_px(4))
+        self.set_margin_start(UIZoomManager.scale_px(4))
+        self.set_margin_end(UIZoomManager.scale_px(4))
 
     def _apply_background_css(self):
         '''延迟应用背景色 CSS（widget realize 后调用）。
@@ -285,45 +286,44 @@ class AutocompleteWidgetView(Gtk.ListBox):
 
             # 复刻 gnome-builder 补全行的三列布局：图标 | 命令文本 | 详情（参数名）。
             # - 图标列：_get_icon_name 按环境名 / 章节 / 字体样式 / 引用 / 数学 /
-            #   片段等类型选取主题 symbolic 图标，set_pixel_size(16) 固定尺寸
-            #   避免行高被撑大。
+            #   片段等类型选取主题 symbolic 图标；尺寸交给 CSS -gtk-icon-size
+            #   （16px 主题默认，随 UI 缩放镜像放大，不要 set_pixel_size 写死）。
             # - 详情列：从 dotlabels 提取参数名（如 \dfrac 的 "num, den"），
             #   右对齐 + dimmed + caption 降级视觉权重，与查找/文件行的副标题风格一致。
             # 使用 Gtk.Grid 替代 Gtk.Box：Grid 默认透明，不会阻断 ListBoxRow 的背景色
             # 渲染（Box 在某些主题下会绘制自己的背景，导致 boxed-list 背景色丢失）。
             icon = Gtk.Image()
             icon.set_from_icon_name(_get_icon_name(item))
-            icon.set_pixel_size(16)
 
             label = Gtk.Label()
             label.set_markup(command_text)
             label.set_halign(Gtk.Align.START)
             label.set_xalign(0.0)
             label.set_hexpand(True)
-            label.set_margin_start(6)
+            label.set_margin_start(UIZoomManager.scale_px(6))
 
             detail = _get_detail_text(item)
             detail_label = Gtk.Label()
             detail_label.set_text(detail)
             detail_label.set_halign(Gtk.Align.END)
             detail_label.set_xalign(1.0)
-            detail_label.set_margin_start(12)
-            detail_label.set_margin_end(6)
+            detail_label.set_margin_start(UIZoomManager.scale_px(12))
+            detail_label.set_margin_end(UIZoomManager.scale_px(6))
             detail_label.add_css_class('dimmed')
             detail_label.add_css_class('caption')
             detail_label.set_visible(bool(detail))
 
             content = Gtk.Grid()
             content.set_hexpand(True)
-            content.set_column_spacing(4)
+            content.set_column_spacing(UIZoomManager.scale_px(4))
             content.attach(icon, 0, 0, 1, 1)
             content.attach(label, 1, 0, 1, 1)
             content.attach(detail_label, 2, 0, 1, 1)
             # 2px 上下微间隙：比 4px 档更紧的行内密度（§2.2 光学例外）。
-            content.set_margin_top(2)
-            content.set_margin_bottom(2)
-            content.set_margin_start(6)
-            content.set_margin_end(6)
+            content.set_margin_top(UIZoomManager.scale_px(2))
+            content.set_margin_bottom(UIZoomManager.scale_px(2))
+            content.set_margin_start(UIZoomManager.scale_px(6))
+            content.set_margin_end(UIZoomManager.scale_px(6))
 
             row = Gtk.ListBoxRow()
             row.set_child(content)
@@ -357,11 +357,11 @@ class AutocompleteWidgetView(Gtk.ListBox):
         label.set_markup('⚠ ' + GLib.markup_escape_text(_('Label database unavailable (parse error)')))
         label.set_halign(Gtk.Align.START)
         label.set_xalign(0.0)
-        label.set_margin_start(6)
-        label.set_margin_end(6)
+        label.set_margin_start(UIZoomManager.scale_px(6))
+        label.set_margin_end(UIZoomManager.scale_px(6))
         # 2px 上下微间隙：与上方命令行同为紧凑行密度（§2.2 光学例外）。
-        label.set_margin_top(2)
-        label.set_margin_bottom(2)
+        label.set_margin_top(UIZoomManager.scale_px(2))
+        label.set_margin_bottom(UIZoomManager.scale_px(2))
         label.add_css_class('dimmed')
         label.add_css_class('caption')
 
@@ -377,11 +377,11 @@ class AutocompleteWidgetView(Gtk.ListBox):
         label.set_text(str(si + 1) + ' / ' + str(total))
         label.set_halign(Gtk.Align.END)
         label.set_xalign(1.0)
-        label.set_margin_start(6)
-        label.set_margin_end(6)
+        label.set_margin_start(UIZoomManager.scale_px(6))
+        label.set_margin_end(UIZoomManager.scale_px(6))
         # 2px 上下微间隙：与上方命令行同为紧凑行密度（§2.2 光学例外）。
-        label.set_margin_top(2)
-        label.set_margin_bottom(2)
+        label.set_margin_top(UIZoomManager.scale_px(2))
+        label.set_margin_bottom(UIZoomManager.scale_px(2))
         label.add_css_class('dimmed')
         label.add_css_class('caption')
         self._counter_label = label

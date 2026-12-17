@@ -647,6 +647,8 @@ def _load_tool_dialog_class():
         '_': lambda text: text, 'Gtk': fake_gtk, 'Adw': fake_adw,
         'agent_runner': agent_runner, 'copy': __import__('copy'),
         'builtin_names': lambda: ['pi', 'claude'],
+        'UIZoomManager': types.SimpleNamespace(
+            scale_px=lambda value: int(value)),
     }
     exec(compile(ast.Module(body=[node], type_ignores=[]), path, 'exec'),
          namespace)

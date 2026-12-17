@@ -21,11 +21,17 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Adw
 
+from setzer.helpers.clamp import scale_preferences_dialog_on_map
+
 
 class Preferences(Adw.PreferencesDialog):
+
+    # libadwaita Adw.PreferencesDialog 默认 content-width（100% 设计值）。
+    DESIGN_CONTENT_WIDTH = 640
 
     def __init__(self):
         Adw.PreferencesDialog.__init__(self)
         self.set_title(_('Preferences'))
         self.set_search_enabled(True)
         self.add_css_class('preferences')
+        scale_preferences_dialog_on_map(self, self.DESIGN_CONTENT_WIDTH)

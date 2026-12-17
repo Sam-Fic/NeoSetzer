@@ -20,6 +20,8 @@ import gi
 gi.require_version('Gtk', '4.0')
 from gi.repository import Gdk, Gtk, Gio, GLib
 
+from setzer.app.ui_zoom import UIZoomManager
+
 from setzer.ai_fix.availability import is_ai_agent_enabled
 from setzer.helpers.observable import Observable
 from setzer.app.service_locator import ServiceLocator
@@ -57,7 +59,7 @@ class ContextMenu(Observable):
 
         # Persistent Gtk.PopoverMenu — model rebuilt per right-click.
         self.popover_pointer = Gtk.PopoverMenu()
-        self.popover_pointer.set_size_request(288, -1)
+        self.popover_pointer.set_size_request(UIZoomManager.scale_px(288), -1)
         # 原生角点锚定：菜单左上角对齐光标，RTL 下由 GTK 自动镜像。
         self.popover_pointer.set_halign(Gtk.Align.START)
         if hasattr(self.popover_pointer, 'set_can_shrink'):
@@ -89,6 +91,7 @@ class ContextMenu(Observable):
         '''递归遍历子树，找到 GtkScrolledWindow 并取消其 max-content-height 限制，
         使 Gtk.PopoverMenu 内部菜单不需要滚动即可完整显示。'''
         if isinstance(widget, Gtk.ScrolledWindow):
+            # 2147483647 是“取消上限”的哨兵值，不是设计尺寸，绝不能缩放。
             widget.set_max_content_height(2147483647)
             widget.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.NEVER)
             return
@@ -360,9 +363,9 @@ class ContextMenu(Observable):
 
     def _build_search_popover(self):
         popover = Gtk.Popover()
-        popover.set_size_request(340, -1)
+        popover.set_size_request(UIZoomManager.scale_px(340), -1)
         # 外边距交给 Adw popover 自带的 contents padding，避免重复叠加。
-        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
 
         entry = Gtk.SearchEntry()
         entry.set_hexpand(True)

@@ -68,6 +68,28 @@ def pump_until(predicate, limit=1000):
 class PreviewToolbarNarrowReflowTest(unittest.TestCase):
 
     def setUp(self):
+        # 这些用例按 100% 逻辑像素写死宽度阈值（480/420/900）；真实高 DPI
+        # 桌面上 UIZoomManager 会自动放大 Python 侧 margin/spacing，先把有效
+        # 倍率固定为 1，避免测试随运行机器缩放比例漂移。
+        from setzer.app.ui_zoom import UIZoomManager
+        self._saved_zoom_state = (
+            UIZoomManager.zoom_level, UIZoomManager.system_scale,
+            UIZoomManager._explicit_init, UIZoomManager._dpi_ready,
+            UIZoomManager._level_restored)
+        UIZoomManager.zoom_level = 1.0
+        UIZoomManager.system_scale = 1.0
+        UIZoomManager._explicit_init = True
+        UIZoomManager._dpi_ready = True
+        UIZoomManager._level_restored = True
+
+        def restore_zoom_state():
+            UIZoomManager.zoom_level = self._saved_zoom_state[0]
+            UIZoomManager.system_scale = self._saved_zoom_state[1]
+            UIZoomManager._explicit_init = self._saved_zoom_state[2]
+            UIZoomManager._dpi_ready = self._saved_zoom_state[3]
+            UIZoomManager._level_restored = self._saved_zoom_state[4]
+
+        self.addCleanup(restore_zoom_state)
         self.window = Gtk.Window()
         self.holder = Gtk.Fixed()
         self.panel = PreviewPanelView()

@@ -24,6 +24,8 @@ gi.require_version('Adw', '1')
 from gi.repository import Gtk, GLib
 from gi.repository import Adw
 
+from setzer.app.ui_zoom import UIZoomManager
+
 from setzer.helpers import animation_prefs
 from setzer.helpers import toast
 from setzer.widgets.scrolling_widget.scrolling_widget import ScrollingWidget
@@ -235,8 +237,8 @@ class PreviewView(Gtk.Box):
         self.error_badge = Gtk.Image(icon_name='dialog-warning-symbolic')
         self.error_badge.set_halign(Gtk.Align.END)
         self.error_badge.set_valign(Gtk.Align.START)
-        self.error_badge.set_margin_top(6)
-        self.error_badge.set_margin_end(6)
+        self.error_badge.set_margin_top(UIZoomManager.scale_px(6))
+        self.error_badge.set_margin_end(UIZoomManager.scale_px(6))
         self.error_badge.set_can_target(False)
         self.error_badge.set_tooltip_text(_('PDF Build Failed, Showing Previous Version'))
         self.error_badge.update_property(
@@ -523,11 +525,11 @@ class BlankSlateView(Gtk.Box):
         self.set_hexpand(True)
         self.set_valign(Gtk.Align.CENTER)
 
-        self.building_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.building_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(12))
         self.building_box.set_halign(Gtk.Align.CENTER)
         self.building_box.set_valign(Gtk.Align.CENTER)
         self.spinner = Adw.Spinner()
-        self.spinner.set_size_request(32, 32)
+        self.spinner.set_size_request(UIZoomManager.scale_px(32), UIZoomManager.scale_px(32))
         self.building_label = Gtk.Label(label=_('Building…'))
         self.building_label.add_css_class('heading')
         self.building_box.append(self.spinner)
@@ -603,10 +605,10 @@ class DiffEmptyView(Gtk.Box):
         self.status_page.set_vexpand(True)
         self.append(self.status_page)
 
-        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(12))
         content.set_halign(Gtk.Align.CENTER)
 
-        actions = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        actions = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(6))
         actions.set_halign(Gtk.Align.CENTER)
 
         # 入口各自配一句"它比的是什么"，避免用户以为三个按钮等价。

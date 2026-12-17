@@ -58,7 +58,7 @@ class ContextMenu(object):
         # 定位见 popup_at_cursor：标准上下文菜单——默认光标落在 popover
         # 左上角；下方空间不足时向上翻转，横向空间不足时由 GTK 滑动贴边。
         self.popover_pointer = Gtk.PopoverMenu()
-        self.popover_pointer.set_size_request(288, -1)
+        self.popover_pointer.set_size_request(UIZoomManager.scale_px(288), -1)
         # 让 GTK 用 SOUTH_WEST → NORTH_WEST 锚点把菜单左上角对齐光标；
         # 不要用半个菜单宽度的 offset 抵消默认的水平居中。
         self.popover_pointer.set_halign(Gtk.Align.START)
@@ -72,7 +72,7 @@ class ContextMenu(object):
         # headerbar 主菜单按钮，避免跟隐藏的 More 按钮一起落到窗口左上角。
         # parent 延迟到首次展开（构造时 headerbar 可能尚未创建）。
         self.popover_keyboard = Gtk.PopoverMenu()
-        self.popover_keyboard.set_size_request(288, -1)
+        self.popover_keyboard.set_size_request(UIZoomManager.scale_px(288), -1)
         self.popover_keyboard.set_menu_model(self.popover_more.view.model)
         self.popover_keyboard.add_child(
             self._build_zoom_widget('reset_zoom_button_keyboard'), 'zoom-controls')
@@ -135,10 +135,10 @@ class ContextMenu(object):
         保存，供 actions.py 在缩放变化时更新所有 popover 的标签。'''
         box = Gtk.CenterBox()
         box.set_orientation(Gtk.Orientation.HORIZONTAL)
-        box.set_margin_start(6)
-        box.set_margin_end(6)
-        box.set_margin_top(6)
-        box.set_margin_bottom(6)
+        box.set_margin_start(UIZoomManager.scale_px(6))
+        box.set_margin_end(UIZoomManager.scale_px(6))
+        box.set_margin_top(UIZoomManager.scale_px(6))
+        box.set_margin_bottom(UIZoomManager.scale_px(6))
 
         zoom_label = Gtk.Label(label=_('Zoom'))
         box.set_start_widget(zoom_label)

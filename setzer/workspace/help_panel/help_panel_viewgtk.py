@@ -20,6 +20,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw
+from setzer.app.ui_zoom import UIZoomManager
 
 # WebKit 是可选依赖：某些 Linux 发行版（如极简 Flatpak 运行时）可能未安装
 # webkit2gtk-6.0。缺失时帮助窗口降级为"纯搜索 + 系统浏览器打开 HTML"模式：
@@ -99,9 +100,9 @@ class HelpPanelView(Gtk.Box):
         # 不用 Adw.Clamp 钉宽：窗口宽度由用户自由拉伸，内容横向留白走
         # margin，居中钉宽反而与自由窗口冲突。
         self.search_content_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        self.search_content_box.set_margin_bottom(12)
-        self.search_content_box.set_margin_start(12)
-        self.search_content_box.set_margin_end(12)
+        self.search_content_box.set_margin_bottom(UIZoomManager.scale_px(12))
+        self.search_content_box.set_margin_start(UIZoomManager.scale_px(12))
+        self.search_content_box.set_margin_end(UIZoomManager.scale_px(12))
 
         self.search_entry = SearchEntry()
         self.search_entry.set_placeholder_text(_('Search help'))
@@ -110,9 +111,9 @@ class HelpPanelView(Gtk.Box):
         # 搜索结果计数：显示 "{n} results" 或空查询时隐藏。
         self.result_count_label = Gtk.Label()
         self.result_count_label.set_xalign(0)
-        self.result_count_label.set_margin_top(6)
+        self.result_count_label.set_margin_top(UIZoomManager.scale_px(6))
         # 2px：caption 小字相对正文左缘的光学缩进（小字号补偿，§2.2）。
-        self.result_count_label.set_margin_start(2)
+        self.result_count_label.set_margin_start(UIZoomManager.scale_px(2))
         self.result_count_label.add_css_class('dimmed')
         self.result_count_label.set_visible(False)
         self.search_content_box.append(self.result_count_label)
@@ -123,13 +124,13 @@ class HelpPanelView(Gtk.Box):
         # Adw.ActionRow 的 'activated' 信号（由 presenter 逐行连接），不再依赖
         # ListBox 的 row-activated。整体放入 ScrolledWindow 以支持结果过多滚动。
         self.search_results = Adw.PreferencesGroup()
-        self.search_results.set_margin_top(12)
+        self.search_results.set_margin_top(UIZoomManager.scale_px(12))
         # 左右留白放在卡片自身（而非外层容器）：PreferencesGroup 卡片若直接
         # 填满 ScrolledWindow，圆角会落在 viewport 的直角边缘被 clip 裁平
         # （表现为左右被切）。这里给卡片左右 margin，使圆角落在 viewport
         # 内侧、不被裁，与设置列表在 preferencespage 里的留白行为一致。
-        self.search_results.set_margin_start(12)
-        self.search_results.set_margin_end(12)
+        self.search_results.set_margin_start(UIZoomManager.scale_px(12))
+        self.search_results.set_margin_end(UIZoomManager.scale_px(12))
         self.search_scroll = Gtk.ScrolledWindow()
         self.search_scroll.set_vexpand(True)
         self.search_scroll.kinetic_scrolling = True
@@ -218,11 +219,11 @@ class HelpPanelView(Gtk.Box):
         '''解释"帮助页为什么禁用 JavaScript"，避免用户对空白页无从判断。'''
         popover = Gtk.Popover()
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        box.set_spacing(6)
-        box.set_margin_start(12)
-        box.set_margin_end(12)
-        box.set_margin_top(12)
-        box.set_margin_bottom(12)
+        box.set_spacing(UIZoomManager.scale_px(6))
+        box.set_margin_start(UIZoomManager.scale_px(12))
+        box.set_margin_end(UIZoomManager.scale_px(12))
+        box.set_margin_top(UIZoomManager.scale_px(12))
+        box.set_margin_bottom(UIZoomManager.scale_px(12))
 
         title = Gtk.Label(label=_('JavaScript Is Disabled'))
         title.set_xalign(0)

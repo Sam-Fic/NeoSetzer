@@ -20,6 +20,8 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw, GLib
 
+from setzer.app.ui_zoom import UIZoomManager
+
 from setzer.dialogs.helpers.dialog_viewgtk import DialogView
 from setzer.helpers.text_input_card import create_text_input_card
 from setzer.dialogs.insert_table.table_generator import (
@@ -76,8 +78,8 @@ class InsertTableView(DialogView):
         DialogView.__init__(self, main_window)
         # 宽度 L 档 760（docs/ui-guidelines.md §6.5，= clamp WIDE，容纳单元格
         # 网格）；高度内容驱动。构建器表单：固定设计尺寸，不可拖拽。
-        self.set_content_width(760)
-        self.set_content_height(760)
+        self.set_content_width(UIZoomManager.scale_px(760))
+        self.set_content_height(UIZoomManager.scale_px(760))
         self.cell_entries = []
         self.alignment_rows = []
         self.merge_rows = []
@@ -108,11 +110,11 @@ class InsertTableView(DialogView):
         scrolled = Gtk.ScrolledWindow()
         scrolled.set_vexpand(True)
         scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        content.set_margin_top(12)
-        content.set_margin_bottom(12)
-        content.set_margin_start(12)
-        content.set_margin_end(12)
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(12))
+        content.set_margin_top(UIZoomManager.scale_px(12))
+        content.set_margin_bottom(UIZoomManager.scale_px(12))
+        content.set_margin_start(UIZoomManager.scale_px(12))
+        content.set_margin_end(UIZoomManager.scale_px(12))
         scrolled.set_child(content)
         self.topbox.append(scrolled)
 
@@ -137,15 +139,15 @@ class InsertTableView(DialogView):
         data_group.set_description(_('Enter cell content as LaTeX. Use Tab and Shift+Tab to move between cells.'))
         self.grid_scrolled = Gtk.ScrolledWindow()
         self.grid_scrolled.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
-        self.grid_scrolled.set_min_content_height(180)
-        self.grid_scrolled.set_max_content_height(320)
+        self.grid_scrolled.set_min_content_height(UIZoomManager.scale_px(180))
+        self.grid_scrolled.set_max_content_height(UIZoomManager.scale_px(320))
         self.cell_grid = Gtk.Grid()
-        self.cell_grid.set_column_spacing(6)
-        self.cell_grid.set_row_spacing(6)
-        self.cell_grid.set_margin_top(6)
-        self.cell_grid.set_margin_bottom(6)
-        self.cell_grid.set_margin_start(6)
-        self.cell_grid.set_margin_end(6)
+        self.cell_grid.set_column_spacing(UIZoomManager.scale_px(6))
+        self.cell_grid.set_row_spacing(UIZoomManager.scale_px(6))
+        self.cell_grid.set_margin_top(UIZoomManager.scale_px(6))
+        self.cell_grid.set_margin_bottom(UIZoomManager.scale_px(6))
+        self.cell_grid.set_margin_start(UIZoomManager.scale_px(6))
+        self.cell_grid.set_margin_end(UIZoomManager.scale_px(6))
         self.grid_scrolled.set_child(self.cell_grid)
         data_group.add(self.grid_scrolled)
         self.import_format_row = Adw.ComboRow()
@@ -158,7 +160,7 @@ class InsertTableView(DialogView):
             _('CSV (semicolon-separated)'),
         ]))
         data_group.add(self.import_format_row)
-        import_actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        import_actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
         self.paste_data_button = Gtk.Button.new_with_mnemonic(_('_Paste TSV/CSV'))
         self.paste_data_button.set_tooltip_text(_('Replace the grid with text from the clipboard'))
         import_actions.append(self.paste_data_button)
@@ -198,24 +200,24 @@ class InsertTableView(DialogView):
         self.merges_group.add(self.merge_column_span_row)
         self.add_merge_button = Gtk.Button.new_with_mnemonic(_('_Add Merge'))
         self.add_merge_button.set_halign(Gtk.Align.START)
-        self.add_merge_button.set_margin_top(6)
+        self.add_merge_button.set_margin_top(UIZoomManager.scale_px(6))
         self.add_merge_button.set_tooltip_text(_('Add the selected cell range to the table'))
         self.merges_group.add(self.add_merge_button)
         self.edit_merge_button = Gtk.Button.new_with_mnemonic(_('_Update Merge'))
         self.edit_merge_button.set_halign(Gtk.Align.START)
-        self.edit_merge_button.set_margin_top(6)
+        self.edit_merge_button.set_margin_top(UIZoomManager.scale_px(6))
         self.edit_merge_button.set_tooltip_text(_('Replace the selected merged range with the values above'))
         self.merges_group.add(self.edit_merge_button)
         self.cancel_merge_edit_button = Gtk.Button.new_with_mnemonic(_('_Cancel Merge Edit'))
         self.cancel_merge_edit_button.set_halign(Gtk.Align.START)
-        self.cancel_merge_edit_button.set_margin_top(6)
+        self.cancel_merge_edit_button.set_margin_top(UIZoomManager.scale_px(6))
         self.merges_group.add(self.cancel_merge_edit_button)
         self.merge_status = Gtk.Label()
         self.merge_status.set_halign(Gtk.Align.START)
         self.merge_status.set_wrap(True)
         self.merge_status.add_css_class('error')
         self.merges_group.add(self.merge_status)
-        self.merge_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        self.merge_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(4))
         self.merges_group.add(self.merge_list)
         content.append(self.merges_group)
 

@@ -36,6 +36,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Adw, Gtk
+from setzer.app.ui_zoom import UIZoomManager
 
 from setzer.ai_fix.agent_session import VTE_AVAILABLE
 from setzer.ai_fix.agent_terminal_viewgtk import AgentTerminalView, make_status_card
@@ -96,8 +97,8 @@ class AgentTerminalTabs(Gtk.Box):
         self.tab_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
         # 与 .sidebar-toolbar 的 10px 边缘线对齐：TabBar 自带 6px 内边距，
         # 左侧补 4px；右侧动作按钮直接贴 10px（--setzer-spacing-edge）。
-        self.tab_row.set_margin_start(4)
-        self.tab_row.set_margin_end(10)
+        self.tab_row.set_margin_start(UIZoomManager.scale_px(4))
+        self.tab_row.set_margin_end(UIZoomManager.scale_px(10))
         self.tab_bar.set_hexpand(True)
 
         self.new_session_button = Gtk.Button(icon_name='chat-message-new-symbolic')
@@ -106,7 +107,7 @@ class AgentTerminalTabs(Gtk.Box):
         # 居中会低 3px，与标签顶边错位。
         self.new_session_button.set_valign(Gtk.Align.START)
         # 两个动作按钮之间补 sm=6（tab_row spacing=0，见上）。
-        self.new_session_button.set_margin_end(6)
+        self.new_session_button.set_margin_end(UIZoomManager.scale_px(6))
         self.new_session_button.set_tooltip_text(
             _('New session (in the active document’s directory)'))
         self.new_session_button.update_property(

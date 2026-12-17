@@ -102,7 +102,7 @@ class ContextMenuView(Gtk.PopoverMenu):
 
     def __init__(self, popover_manager):
         Gtk.PopoverMenu.__init__(self)
-        self.set_size_request(288, -1)
+        self.set_size_request(UIZoomManager.scale_px(288), -1)
 
         self.latex_section = Gio.Menu()
         # 拼写建议 section：右键点击拼写错误词时由 rebuild_spell_section()
@@ -220,10 +220,10 @@ class ContextMenuView(Gtk.PopoverMenu):
     def _build_zoom_widget(self):
         box = Gtk.CenterBox()
         box.set_orientation(Gtk.Orientation.HORIZONTAL)
-        box.set_margin_start(6)
-        box.set_margin_end(6)
-        box.set_margin_top(6)
-        box.set_margin_bottom(6)
+        box.set_margin_start(UIZoomManager.scale_px(6))
+        box.set_margin_end(UIZoomManager.scale_px(6))
+        box.set_margin_top(UIZoomManager.scale_px(6))
+        box.set_margin_bottom(UIZoomManager.scale_px(6))
 
         zoom_label = Gtk.Label(label=_('Zoom'))
         box.set_start_widget(zoom_label)

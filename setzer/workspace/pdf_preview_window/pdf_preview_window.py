@@ -44,6 +44,8 @@ gi.require_version('Adw', '1')
 gi.require_version('Pango', '1.0')
 from gi.repository import Adw, Gtk, Gdk, Gio, GLib, Pango
 
+from setzer.app.ui_zoom import UIZoomManager
+
 import builtins
 import os.path
 
@@ -76,7 +78,7 @@ class PdfPreviewWindow(Adw.Window):
         self.set_modal(False)
         self.set_title(_('PDF Preview'))
         # 查看器窗口豁免 §6.5 档位：纸张竖版比例（520×720）。
-        self.set_default_size(520, 720)
+        self.set_default_size(UIZoomManager.scale_px(520), UIZoomManager.scale_px(720))
 
         # ToolbarView + HeaderBar：弹出时 preview_panel.toolbar 的自有控件
         # 直接迁入这一行，标题居中，不再另占一行标题栏。
@@ -101,10 +103,10 @@ class PdfPreviewWindow(Adw.Window):
         # 窗口右侧的最小化/最大化/关闭由 Adw.HeaderBar 按 WM 布局提供，
         # 不再像主窗口分栏那样另放一组 Gtk.WindowControls。
         self.toolbar_start = Gtk.Box(
-            orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
         self.toolbar_start.add_css_class('pdf-preview-toolbar')
         self.toolbar_end = Gtk.Box(
-            orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
         self.toolbar_end.add_css_class('pdf-preview-toolbar')
         self.headerbar.pack_start(self.toolbar_start)
         self.headerbar.pack_end(self.toolbar_end)

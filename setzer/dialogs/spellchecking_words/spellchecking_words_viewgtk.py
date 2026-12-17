@@ -21,6 +21,7 @@ gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw
 
 from setzer.helpers import a11y
+from setzer.helpers.clamp import create_scaled_preferences_page
 from setzer.widgets.search_highlight import escape_markup
 
 
@@ -87,7 +88,7 @@ class SpellCheckingWordsPage(Adw.NavigationPage):
         header.set_title_widget(Adw.WindowTitle(title=_('Spell Checking Words')))
         toolbar.add_top_bar(header)
 
-        page = Adw.PreferencesPage()
+        page = create_scaled_preferences_page()
         page.add(self.dictionary_header)
         page.add(self.search_group)
         page.add(self.add_group)

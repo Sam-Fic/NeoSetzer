@@ -22,6 +22,12 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw
+
+from setzer.app.ui_zoom import UIZoomManager
+from setzer.helpers.clamp import (
+    create_scaled_preferences_page,
+    scale_preferences_dialog_on_map,
+)
 from setzer.helpers.ellipsize import ellipsize_row
 from setzer.widgets.search_highlight import highlight
 
@@ -33,8 +39,8 @@ class DocumentChooserView(object):
         self.dialog.set_title(_('Open Document'))
         # 宽度 S 档 400（docs/ui-guidelines.md §6.5）。文档选择器：固定
         # 设计尺寸，不可拖拽；高度内容驱动。
-        self.dialog.set_content_width(400)
-        self.dialog.set_content_height(480)
+        self.dialog.set_content_width(UIZoomManager.scale_px(400))
+        self.dialog.set_content_height(UIZoomManager.scale_px(480))
 
         self.search_entry = Gtk.SearchEntry()
         self.search_entry.set_focusable(True)
@@ -42,7 +48,7 @@ class DocumentChooserView(object):
         self.search_group = Adw.PreferencesGroup()
         self.search_group.add(self.search_entry)
 
-        self.page = Adw.PreferencesPage()
+        self.page = create_scaled_preferences_page()
         self.page.set_title(_('Recent Documents'))
         self.page.add(self.search_group)
 
@@ -67,6 +73,7 @@ class DocumentChooserView(object):
         self.page.add(self.other_group)
 
         self.dialog.add(self.page)
+        scale_preferences_dialog_on_map(self.dialog, 400)
 
         self.items = []
         self.rows = []

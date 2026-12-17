@@ -26,6 +26,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 from gi.repository import Gdk, GLib, Gtk
 
+from setzer.app.ui_zoom import UIZoomManager
 from setzer.helpers import a11y
 from setzer.helpers.split_widths import fraction_from_drag
 
@@ -43,7 +44,7 @@ class SplitResizeHandle(Gtk.Box):
 
     def __init__(self, split_view, position, minimum_fraction, maximum_fraction):
         Gtk.Box.__init__(self, orientation=Gtk.Orientation.HORIZONTAL)
-        self.set_size_request(HANDLE_WIDTH, -1)
+        self.set_size_request(UIZoomManager.scale_px(HANDLE_WIDTH), -1)
         self.set_halign(Gtk.Align.START)
         self.set_valign(Gtk.Align.FILL)
         self.set_vexpand(True)
@@ -136,8 +137,9 @@ class SplitResizeHandle(Gtk.Box):
         sidebar = self._split_view.get_sidebar()
         if sidebar is None:
             return False
-        step = (KEYBOARD_FINE_STEP
-                if state & Gdk.ModifierType.SHIFT_MASK else KEYBOARD_STEP)
+        step = UIZoomManager.scale_px(
+            KEYBOARD_FINE_STEP
+            if state & Gdk.ModifierType.SHIFT_MASK else KEYBOARD_STEP)
         offset = -step if keyval == Gdk.KEY_Left else step
         fraction = fraction_from_drag(
             sidebar.get_allocated_width(), offset,

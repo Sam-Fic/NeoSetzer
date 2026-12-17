@@ -19,6 +19,8 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw
+
+from setzer.app.ui_zoom import UIZoomManager
 import copy
 import json
 
@@ -34,6 +36,10 @@ from setzer.helpers.ellipsize import ellipsize_row_subtitle, ellipsize_row_title
 from setzer.helpers.split_widths import (
     SIDEBAR_MIN_FRACTION, SIDEBAR_MAX_FRACTION,
     PREVIEW_MIN_FRACTION, PREVIEW_MAX_FRACTION,
+)
+from setzer.helpers.clamp import (
+    create_scaled_preferences_page,
+    scale_adw_clamps,
 )
 from setzer.settings.settings import (
     SETTINGS_FILE_FORMAT, SETTINGS_FILE_VERSION,
@@ -1210,6 +1216,7 @@ class PageGeneralView(Adw.PreferencesPage):
 
     def __init__(self):
         Adw.PreferencesPage.__init__(self)
+        scale_adw_clamps(self)
         self.set_title(_('General'))
         self.set_icon_name('preferences-system-symbolic')
         self.toast_overlay = None
@@ -1551,7 +1558,7 @@ class TrustedDirsListPage(Adw.NavigationPage):
         header.set_title_widget(Adw.WindowTitle(title=_('Trusted Projects')))
         toolbar.add_top_bar(header)
 
-        page = Adw.PreferencesPage()
+        page = create_scaled_preferences_page()
         for group in groups:
             page.add(group)
         toolbar.set_content(page)
@@ -1588,7 +1595,7 @@ class AgentToolsListPage(Adw.NavigationPage):
         header.set_title_widget(Adw.WindowTitle(title=_('Agent Tools')))
         toolbar.add_top_bar(header)
 
-        page = Adw.PreferencesPage()
+        page = create_scaled_preferences_page()
         page.add(group)
         toolbar.set_content(page)
         self.set_child(toolbar)
@@ -1612,7 +1619,7 @@ class AnnotationPresetsListGroup(Adw.PreferencesGroup):
         self.restore_button = Gtk.Button(
             label=_('Restore Missing Built-ins'))
         self.restore_button.set_valign(Gtk.Align.CENTER)
-        header_suffix = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        header_suffix = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
         header_suffix.append(self.restore_button)
         header_suffix.append(self.add_button)
         self.set_header_suffix(header_suffix)
@@ -1632,7 +1639,7 @@ class AnnotationPresetsListPage(Adw.NavigationPage):
             Adw.WindowTitle(title=_('Annotation Presets')))
         toolbar.add_top_bar(header)
 
-        page = Adw.PreferencesPage()
+        page = create_scaled_preferences_page()
         page.add(group)
         toolbar.set_content(page)
         self.set_child(toolbar)
@@ -1649,8 +1656,8 @@ class AnnotationPresetDialog(object):
             _('Edit Annotation Preset') if preset is not None
             else _('Add Annotation Preset'))
         # M 档 600：名称行 + 只读开关 + 多行指令；高度容纳约 8 行文本。
-        self.view.set_content_width(600)
-        self.view.set_content_height(440)
+        self.view.set_content_width(UIZoomManager.scale_px(600))
+        self.view.set_content_height(UIZoomManager.scale_px(440))
 
         headerbar = Adw.HeaderBar()
         headerbar.set_show_start_title_buttons(False)
@@ -1658,11 +1665,11 @@ class AnnotationPresetDialog(object):
         toolbar = Adw.ToolbarView()
         toolbar.add_top_bar(headerbar)
 
-        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        content.set_margin_top(12)
-        content.set_margin_bottom(12)
-        content.set_margin_start(12)
-        content.set_margin_end(12)
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(12))
+        content.set_margin_top(UIZoomManager.scale_px(12))
+        content.set_margin_bottom(UIZoomManager.scale_px(12))
+        content.set_margin_start(UIZoomManager.scale_px(12))
+        content.set_margin_end(UIZoomManager.scale_px(12))
         toolbar.set_content(content)
         self.view.set_child(toolbar)
 
@@ -1767,19 +1774,19 @@ class AddCustomToolDialog(object):
         # 宽度 480 = §6.5 特例：四条单行 EntryRow 的窄表单，M 档 600 会把
         # 行拉成空条（长提示文案走 tooltip，不撑行宽）。高度 440：四行 +
         # 内置名称说明/校验错误行 + 头尾控件。
-        self.view.set_content_width(480)
-        self.view.set_content_height(440)
+        self.view.set_content_width(UIZoomManager.scale_px(480))
+        self.view.set_content_height(UIZoomManager.scale_px(440))
 
         headerbar = Adw.HeaderBar()
         headerbar.set_show_start_title_buttons(False)
         headerbar.set_show_end_title_buttons(False)
         toolbar = Adw.ToolbarView()
         toolbar.add_top_bar(headerbar)
-        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        content.set_margin_top(12)
-        content.set_margin_bottom(12)
-        content.set_margin_start(12)
-        content.set_margin_end(12)
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(12))
+        content.set_margin_top(UIZoomManager.scale_px(12))
+        content.set_margin_bottom(UIZoomManager.scale_px(12))
+        content.set_margin_start(UIZoomManager.scale_px(12))
+        content.set_margin_end(UIZoomManager.scale_px(12))
         toolbar.set_content(content)
         self.view.set_child(toolbar)
 
@@ -1806,10 +1813,10 @@ class AddCustomToolDialog(object):
         self.name_hint_label.set_xalign(0)
         self.name_hint_label.set_wrap(True)
         self.name_hint_label.add_css_class('dimmed')
-        self.name_hint_label.set_margin_start(12)
-        self.name_hint_label.set_margin_end(12)
-        self.name_hint_label.set_margin_top(6)
-        self.name_hint_label.set_margin_bottom(6)
+        self.name_hint_label.set_margin_start(UIZoomManager.scale_px(12))
+        self.name_hint_label.set_margin_end(UIZoomManager.scale_px(12))
+        self.name_hint_label.set_margin_top(UIZoomManager.scale_px(6))
+        self.name_hint_label.set_margin_bottom(UIZoomManager.scale_px(6))
         self.name_hint_label.set_text(
             _('Built-in tool names cannot be renamed'))
         self.name_hint_row = Adw.PreferencesRow()
@@ -1844,10 +1851,10 @@ class AddCustomToolDialog(object):
         self.error_label.set_xalign(0)
         self.error_label.set_wrap(True)
         self.error_label.add_css_class('error')
-        self.error_label.set_margin_start(12)
-        self.error_label.set_margin_end(12)
-        self.error_label.set_margin_top(6)
-        self.error_label.set_margin_bottom(6)
+        self.error_label.set_margin_start(UIZoomManager.scale_px(12))
+        self.error_label.set_margin_end(UIZoomManager.scale_px(12))
+        self.error_label.set_margin_top(UIZoomManager.scale_px(6))
+        self.error_label.set_margin_bottom(UIZoomManager.scale_px(6))
         self.error_label.set_text('')
         self.error_row = Adw.PreferencesRow()
         self.error_row.set_activatable(False)

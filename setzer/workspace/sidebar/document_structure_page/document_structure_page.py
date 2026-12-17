@@ -20,6 +20,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, GLib, Adw
+from setzer.app.ui_zoom import UIZoomManager
 
 from setzer.widgets.search_entry.search_entry import SearchEntry
 from setzer.helpers import a11y
@@ -188,7 +189,7 @@ class DocumentStructurePage(Gtk.Box):
         # 第一行工具栏：左上搜索开关，右侧顶层面板切换器（Document
         # Structure / Symbols / Git / AI Agent）。两页（Document Structure /
         # Symbols）共享 .sidebar-toolbar 外观。
-        self.toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self.toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
         self.toolbar.add_css_class('sidebar-toolbar')
 
         self.search_button = Gtk.ToggleButton()
@@ -213,7 +214,7 @@ class DocumentStructurePage(Gtk.Box):
         # 第二行：五档子视图切换器单独一行（Jump-to-section 菜单已被其
         # 取代——原长页的分区跳转对象不复存在）。.subview-row 顶距归零：
         # 行间空隙由第一行的 6px 底距单独承担，见 style_gtk.css。
-        self.subview_toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self.subview_toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
         self.subview_toolbar.add_css_class('sidebar-toolbar')
         self.subview_toolbar.add_css_class('subview-row')
         self.subview_switch_group = build_subview_switch_group()

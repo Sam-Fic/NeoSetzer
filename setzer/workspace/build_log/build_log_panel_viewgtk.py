@@ -19,6 +19,9 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw, Gdk, Gio, GObject, GLib, Pango
+
+from setzer.app.ui_zoom import UIZoomManager
+from setzer.helpers.clamp import scale_clamp_on_map
 from setzer.helpers import a11y, animation_prefs
 from setzer.helpers.build_status_text import format_build_status
 from setzer.helpers.ellipsize import ellipsize_row_subtitle
@@ -46,12 +49,13 @@ class BuildLogBottomBar(Gtk.Box):
     '''
 
     def __init__(self):
-        Gtk.Box.__init__(self, orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        Gtk.Box.__init__(self, orientation=Gtk.Orientation.HORIZONTAL,
+                         spacing=UIZoomManager.scale_px(6))
         self.add_css_class('build-log-bottom-bar')
-        self.set_margin_top(6)    # --setzer-spacing-sm
-        self.set_margin_bottom(6)
-        self.set_margin_start(10)  # --setzer-spacing-edge
-        self.set_margin_end(10)
+        self.set_margin_top(UIZoomManager.scale_px(6))    # --setzer-spacing-sm
+        self.set_margin_bottom(UIZoomManager.scale_px(6))
+        self.set_margin_start(UIZoomManager.scale_px(10))  # --setzer-spacing-edge
+        self.set_margin_end(UIZoomManager.scale_px(10))
 
         self.icon = Gtk.Image(icon_name='build-log-symbolic')
         self.icon.set_valign(Gtk.Align.CENTER)
@@ -205,15 +209,16 @@ class BuildLogPanelView(Gtk.Box):
         animation_prefs.set_transition(
             self.search_revealer, Gtk.RevealerTransitionType.SLIDE_DOWN, 150)
         search_clamp = Adw.Clamp()
-        search_bar_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        search_bar_box.set_margin_top(4)
-        search_bar_box.set_margin_bottom(4)
-        search_bar_box.set_margin_start(6)
-        search_bar_box.set_margin_end(6)
+        search_bar_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
+        search_bar_box.set_margin_top(UIZoomManager.scale_px(4))
+        search_bar_box.set_margin_bottom(UIZoomManager.scale_px(4))
+        search_bar_box.set_margin_start(UIZoomManager.scale_px(6))
+        search_bar_box.set_margin_end(UIZoomManager.scale_px(6))
         self.search_entry = Gtk.SearchEntry()
         self.search_entry.set_hexpand(True)
         search_bar_box.append(self.search_entry)
         search_clamp.set_child(search_bar_box)
+        scale_clamp_on_map(search_clamp)
         self.search_revealer.set_child(search_clamp)
         self.search_button.bind_property(
             'active', self.search_revealer, 'reveal-child',
@@ -226,7 +231,7 @@ class BuildLogPanelView(Gtk.Box):
         self.scroller = Gtk.ScrolledWindow()
         self.scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         self.scroller.set_propagate_natural_height(True)
-        self.scroller.set_max_content_height(360)
+        self.scroller.set_max_content_height(UIZoomManager.scale_px(360))
         self.scroller.set_vexpand(True)
 
         self.container = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -235,13 +240,14 @@ class BuildLogPanelView(Gtk.Box):
         # 内建一致），避免长错误行横向铺满整块面板。
         self.clamp = Adw.Clamp()
         self.clamp.set_child(self.container)
+        scale_clamp_on_map(self.clamp)
         self.scroller.set_child(self.clamp)
 
         self.page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        self.page.set_margin_top(6)
-        self.page.set_margin_bottom(12)
-        self.page.set_margin_start(12)
-        self.page.set_margin_end(12)
+        self.page.set_margin_top(UIZoomManager.scale_px(6))
+        self.page.set_margin_bottom(UIZoomManager.scale_px(12))
+        self.page.set_margin_start(UIZoomManager.scale_px(12))
+        self.page.set_margin_end(UIZoomManager.scale_px(12))
         self.container.append(self.page)
 
         self.toast_overlay = Adw.ToastOverlay()
@@ -290,8 +296,8 @@ class BuildLogPanelView(Gtk.Box):
         self.empty_state.set_title(_('No Build Log Items to Show'))
         self.empty_state.set_vexpand(True)
         self.empty_state.set_visible(False)
-        self.empty_state.set_margin_top(6)
-        self.empty_state.set_margin_bottom(12)
+        self.empty_state.set_margin_top(UIZoomManager.scale_px(6))
+        self.empty_state.set_margin_bottom(UIZoomManager.scale_px(12))
         self.container.append(self.empty_state)
 
         # peek 摘要条（AdwBottomSheet.bottom-bar 的子件）。
@@ -417,7 +423,7 @@ class BuildLogList(Gtk.ListBox):
         self._row_menu = Gtk.PopoverMenu()
         self._row_menu.set_autohide(True)
         self._row_menu.set_has_arrow(False)
-        self._row_menu.set_size_request(288, -1)
+        self._row_menu.set_size_request(UIZoomManager.scale_px(288), -1)
         self._row_menu.set_halign(Gtk.Align.START)
         self._row_menu.connect('map', lambda p: p.grab_focus())
         self._row_menu.connect(

@@ -63,6 +63,8 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw
 
+from setzer.app.ui_zoom import UIZoomManager
+
 
 class BuildLogFilterPopover(Gtk.Popover):
     '''Build log 过滤弹层：File / Type ComboRow + Errors/Warnings/Badboxes 开关 + 行号范围。'''
@@ -72,7 +74,7 @@ class BuildLogFilterPopover(Gtk.Popover):
         self.set_autohide(True)
         # 弹层最小宽度 280px：与 build log 主体行宽对齐，三个 SwitchRow 不会被
         # 压到 100px 以下。高度由子节点自然尺寸决定，不设上限。
-        self.set_size_request(280, -1)
+        self.set_size_request(UIZoomManager.scale_px(280), -1)
 
         # 根容器：垂直 Box，spacing 留给 PreferencesGroup 之间的视觉间隔
         # (boxed list 自身有内部 padding，多个 group 紧密相邻即可)。
@@ -98,9 +100,9 @@ class BuildLogFilterPopover(Gtk.Popover):
         # 两个 SpinButton 仍用普通 Gtk.Box 横排。它们与上方 ComboRow
         # 视觉不一致是已有设计（行号输入需要两个并排 + "–" 分隔），
         # 与本次 ComboRow 化正交。
-        line_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        line_box.set_margin_top(6)
-        line_box.set_margin_bottom(6)
+        line_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
+        line_box.set_margin_top(UIZoomManager.scale_px(6))
+        line_box.set_margin_bottom(UIZoomManager.scale_px(6))
         line_label = Gtk.Label(label=_('Lines:'))
         line_label.set_halign(Gtk.Align.START)
         line_box.append(line_label)

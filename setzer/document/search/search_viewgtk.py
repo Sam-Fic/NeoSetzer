@@ -19,6 +19,7 @@
 import gi
 gi.require_version('Gtk', '4.0')
 from gi.repository import Gtk, GLib, Gio
+from setzer.app.ui_zoom import UIZoomManager
 
 from setzer.helpers import animation_prefs
 from setzer.keyboard_shortcuts import shortcut_tooltips
@@ -60,14 +61,14 @@ class SearchBar(Gtk.SearchBar):
         # 否则 replace_revealer 未展开时仍会占据 content 的 6px 间距，导致搜索
         # 栏上下外边距不对称。
         content.set_spacing(0)
-        content.set_margin_top(6)
-        content.set_margin_bottom(6)
-        content.set_margin_start(6)
-        content.set_margin_end(6)
+        content.set_margin_top(UIZoomManager.scale_px(6))
+        content.set_margin_bottom(UIZoomManager.scale_px(6))
+        content.set_margin_start(UIZoomManager.scale_px(6))
+        content.set_margin_end(UIZoomManager.scale_px(6))
 
         # --- find row ---
         self.find_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-        self.find_row.set_spacing(6)
+        self.find_row.set_spacing(UIZoomManager.scale_px(6))
         self.find_row.set_margin_bottom(0)
 
         # 左侧「搜索/替换」模式切换按钮（替代原来的固定箭头占位）。
@@ -94,7 +95,7 @@ class SearchBar(Gtk.SearchBar):
         self.match_counter.set_valign(Gtk.Align.CENTER)
         # 默认仅靠右不贴边；当 entry 有内容、Gtk.SearchEntry 显示「清空」按钮时，
         # 由 _update_counter_margin 调大右边距避开它（见下方连接）。
-        self.match_counter.set_margin_end(12)
+        self.match_counter.set_margin_end(UIZoomManager.scale_px(12))
         self.match_counter.add_css_class('dimmed')
         self.entry_overlay.add_overlay(self.match_counter)
         self.entry.connect('notify::text', self._update_counter_margin)
@@ -112,7 +113,7 @@ class SearchBar(Gtk.SearchBar):
         # 「保留大小写 / 在选区中搜索 / 搜索历史」三个低频控件收进 ⋮ 菜单
         # （Gio.Menu 勾选项，见下方 _init_more_menu）。
         options_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-        options_box.set_spacing(6)
+        options_box.set_spacing(UIZoomManager.scale_px(6))
         options_box.set_valign(Gtk.Align.CENTER)
 
         self.case_toggle = Gtk.ToggleButton()
@@ -198,7 +199,7 @@ class SearchBar(Gtk.SearchBar):
             self.replace_revealer, Gtk.RevealerTransitionType.SLIDE_DOWN, 200)
 
         self.replace_wrapper = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-        self.replace_wrapper.set_spacing(6)
+        self.replace_wrapper.set_spacing(UIZoomManager.scale_px(6))
 
         self.replace_entry = Gtk.Entry()
         self.replace_entry.set_width_chars(4)
@@ -248,9 +249,9 @@ class SearchBar(Gtk.SearchBar):
         提示右移避开重叠（36px 为非间距标度值：12px 常规右距 + 清空按钮
         占位宽，锚点是清空按钮左缘），无按钮（空内容）时仅保持 12px 不贴边。'''
         if len(self.entry.get_text()) > 0:
-            self.match_counter.set_margin_end(36)
+            self.match_counter.set_margin_end(UIZoomManager.scale_px(36))
         else:
-            self.match_counter.set_margin_end(12)
+            self.match_counter.set_margin_end(UIZoomManager.scale_px(12))
 
     def _on_replace_revealed(self, *args):
         '''Replace 行展开/收起时动态控制 find_row 的下边距。
@@ -258,7 +259,7 @@ class SearchBar(Gtk.SearchBar):
         收起时设为 0，避免 content 内部在 find_row 与隐藏的 replace_revealer 之间
         留下多余间距，保证搜索栏上下绿框区域等高；展开时恢复 6px 间距。'''
         if self.replace_revealer.get_reveal_child():
-            self.find_row.set_margin_bottom(6)
+            self.find_row.set_margin_bottom(UIZoomManager.scale_px(6))
         else:
             self.find_row.set_margin_bottom(0)
 

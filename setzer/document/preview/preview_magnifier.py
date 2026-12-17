@@ -34,12 +34,14 @@
 破坏按住期间 motion / click 控制器的跟手与释放检测。
 '''
 
-import gi
-gi.require_version('Gtk', '4.0')
-from gi.repository import Gtk
 import cairo
 import math
 
+import gi
+gi.require_version('Gtk', '4.0')
+from gi.repository import Gtk
+
+from setzer.app.ui_zoom import UIZoomManager
 from setzer.app.color_manager import ColorManager
 
 
@@ -55,7 +57,7 @@ class PreviewMagnifier(Gtk.DrawingArea):
 
     def __init__(self, diameter=DEFAULT_DIAMETER):
         super().__init__()
-        self.diameter = diameter
+        self.diameter = UIZoomManager.scale_px(diameter)
         self._surface = None
         # 画布定位函数（ScrollingWidget.move_overlay_widget），由 PreviewView
         # 在 add_overlay_widget 之后注入。Gtk margin 是 gint16（上限
@@ -68,8 +70,8 @@ class PreviewMagnifier(Gtk.DrawingArea):
         # 已可见时不必重复下发。
         self._shown = False
 
-        self.set_content_width(diameter)
-        self.set_content_height(diameter)
+        self.set_content_width(self.diameter)
+        self.set_content_height(self.diameter)
         # 左上角放在画布坐标 (x, y)，与页码徽章同一定位范式（Gtk.Fixed）。
         self.set_can_focus(False)
         # 关键：不参与输入。浮窗常悬停在光标附近，若可命中会吞掉 motion/
@@ -117,7 +119,8 @@ class PreviewMagnifier(Gtk.DrawingArea):
         self.set_visible(False)
 
     def _draw(self, area, ctx, width, height):
-        radius = min(width, height) / 2 - 1
+        inset = UIZoomManager.scale_px(1)
+        radius = min(width, height) / 2 - inset
         if radius <= 0:
             return
         ctx.save()
@@ -161,14 +164,14 @@ class PreviewMagnifier(Gtk.DrawingArea):
         # 内容渲染着墨，不是 UI 表面/状态色；令牌表（最浅 0.03–最深 0.60）
         # 按 UI 角色组织，塞进任一档都会错位语义。
         ctx.set_source_rgba(0, 0, 0, 0.35)
-        ctx.set_line_width(1)
+        ctx.set_line_width(inset)
         ctx.arc(width / 2, height / 2, radius, 0, 2 * math.pi)
         ctx.stroke()
 
         # 圆心十字标记：旁置式下玻璃圆心显示的是「光标处」的内容。
         fg = ColorManager.get_ui_color('view_fg_color')
         ctx.set_source_rgba(fg.red, fg.green, fg.blue, 1.0)
-        arm = 5
+        arm = UIZoomManager.scale_px(5)
         center_x, center_y = width / 2, height / 2
         ctx.move_to(center_x - arm, center_y)
         ctx.line_to(center_x + arm, center_y)

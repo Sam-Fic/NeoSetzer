@@ -22,6 +22,8 @@ gi.require_version('Adw', '1')
 from gi.repository import Gtk
 from gi.repository import Adw
 
+from setzer.app.ui_zoom import UIZoomManager
+
 from setzer.dialogs.document_wizard.pages.page import Page, PageView
 from setzer.helpers import clamp as clamp_tiers
 from setzer.dialogs.document_wizard import page_map
@@ -100,7 +102,7 @@ class DocumentClassPageView(PageView):
         self.group_lists = list()
         self.group_headings = list()
         self.class_groups_box = Gtk.Box(
-            orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(6))
         class_groups = [
             (_('Common document classes'), [
                 ('article', _('Article')), ('report', _('Report')),
@@ -118,14 +120,14 @@ class DocumentClassPageView(PageView):
             heading = Gtk.Label(label=group_title)
             heading.set_xalign(0)
             heading.add_css_class('heading')
-            heading.set_margin_top(12)
-            heading.set_margin_bottom(6)
+            heading.set_margin_top(UIZoomManager.scale_px(12))
+            heading.set_margin_bottom(UIZoomManager.scale_px(6))
 
             group_list = Gtk.ListBox()
             # BROWSE 不允许通过 unselect_row/unselect_all 清空已有选择，
             # 因而无法清除另一分组的旧选中项；SINGLE 允许临时空选择。
             group_list.set_selection_mode(Gtk.SelectionMode.SINGLE)
-            group_list.set_size_request(348, -1)
+            group_list.set_size_request(UIZoomManager.scale_px(348), -1)
             group_list.set_can_focus(True)
             group_list.add_css_class('boxed-list')
             # 当前文档类指示用统一的半透明 accent 选中样式。
@@ -148,7 +150,7 @@ class DocumentClassPageView(PageView):
         self.list.set_can_focus(True)
 
         self.preview_container = Gtk.Stack()
-        self.preview_container.set_size_request(366, -1)
+        self.preview_container.set_size_request(UIZoomManager.scale_px(366), -1)
         self.preview_data = list()
         self.preview_data.append({'name': 'article', 'image': 'article1.svg', 'text': _('<b>Article:</b>  For articles in scientific journals, term papers, handouts, short reports, …\n\nThis class on its own is pretty simplistic and is often used as a starting point for more custom layouts.')})
         self.preview_data.append({'name': 'book', 'image': 'book1.svg', 'text': _('<b>Book:</b>  For actual books containing many chapters and sections')})
@@ -162,14 +164,14 @@ class DocumentClassPageView(PageView):
         self.preview_data.append({'name': 'scrlttr2', 'image': 'letter1.svg', 'text': _('<b>Scrlttr2:</b>  KOMA-Script letter class with advanced features for address, date, and subject layout')})
         for item in self.preview_data:
             image = async_svg.AsyncSvg(os.path.join(ServiceLocator.get_resources_path(), 'document_wizard', item['image']), 374, 262)
-            image.set_margin_bottom(6)
+            image.set_margin_bottom(UIZoomManager.scale_px(6))
 
             label = Gtk.Label()
             label.set_markup(item['text'])
             label.set_xalign(0)
             label.set_wrap(True)
-            label.set_margin_start(6)
-            label.set_margin_end(6)
+            label.set_margin_start(UIZoomManager.scale_px(6))
+            label.set_margin_end(UIZoomManager.scale_px(6))
 
             box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
             box.append(image)
@@ -192,8 +194,8 @@ class DocumentClassPageView(PageView):
         self.template_names = list()
         self.group_templates.add(self.templates_combo)
 
-        self.content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
-        inner = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=24)
+        self.content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(18))
+        inner = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(24))
         inner.append(self.class_groups_box)
         inner.append(self.preview_container)
         self.content.append(inner)

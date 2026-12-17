@@ -21,6 +21,8 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw
 
+from setzer.app.ui_zoom import UIZoomManager
+
 
 import setzer.widgets.filechooser_button.filechooser_button as filechooser_button
 from setzer.dialogs.helpers.dialog_viewgtk import DialogView
@@ -34,12 +36,12 @@ class IncludeLaTeXFileView(DialogView):
 
         # 宽度 S 档 400（docs/ui-guidelines.md §6.5）。选择器：固定设计
         # 尺寸，不可拖拽。
-        self.set_content_width(400)
+        self.set_content_width(UIZoomManager.scale_px(400))
         self.set_can_focus(False)
         self.headerbar.set_show_start_title_buttons(False)
         self.headerbar.set_show_end_title_buttons(False)
         self.headerbar.set_title_widget(Adw.WindowTitle(title=_('Include LaTeX File')))
-        self.topbox.set_size_request(400, -1)
+        self.topbox.set_size_request(UIZoomManager.scale_px(400), -1)
 
         self.cancel_button = Gtk.Button.new_with_mnemonic(_('_Cancel'))
         self.cancel_button.set_can_focus(True)
@@ -54,15 +56,15 @@ class IncludeLaTeXFileView(DialogView):
 
         self.content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.content.set_vexpand(True)
-        self.content.set_margin_start(12)
-        self.content.set_margin_end(12)
+        self.content.set_margin_start(UIZoomManager.scale_px(12))
+        self.content.set_margin_end(UIZoomManager.scale_px(12))
         self.topbox.append(self.content)
 
         label = Gtk.Label(label=_('LaTeX file to include'))
         label.set_xalign(0)
         # 3px：标题与紧邻控件的下间隙（比 4px 档略紧的光学值，§2.2）。
-        label.set_margin_bottom(3)
-        label.set_margin_top(18)
+        label.set_margin_bottom(UIZoomManager.scale_px(3))
+        label.set_margin_top(UIZoomManager.scale_px(18))
         self.content.append(label)
         self.file_chooser_button = filechooser_button.FilechooserButton(self.main_window)
         self.file_chooser_button.set_title(_('Select a LaTeX File'))
@@ -71,8 +73,8 @@ class IncludeLaTeXFileView(DialogView):
         label = Gtk.Label(label=_('Type of path to included file'))
         label.set_xalign(0)
         # 3px：标题与紧邻控件的下间隙（比 4px 档略紧的光学值，§2.2）。
-        label.set_margin_bottom(3)
-        label.set_margin_top(18)
+        label.set_margin_bottom(UIZoomManager.scale_px(3))
+        label.set_margin_top(UIZoomManager.scale_px(18))
         self.content.append(label)
 
         # 路径类型切换用 Adw.ToggleGroup 分段控件（docs/ui-guidelines.md 分段控件
@@ -94,7 +96,7 @@ class IncludeLaTeXFileView(DialogView):
         box.set_orientation(Gtk.Orientation.HORIZONTAL)
         box.set_start_widget(self.pathtype_switcher)
         box.set_end_widget(self.pathtype_info_button)
-        box.set_margin_bottom(18)
+        box.set_margin_bottom(UIZoomManager.scale_px(18))
         self.content.append(box)
 
         self.description_revealer = Gtk.Revealer()
@@ -105,7 +107,7 @@ class IncludeLaTeXFileView(DialogView):
         description.set_wrap(True)
         description.set_markup(_('<b>Relative Path:</b> Set the path relative to the main document. This is useful when the included file is in the same folder as the main document and you want to move around both of them together.') + ' (' + _('recommended') + ')\n\n' + _('<b>Absolute Path:</b> Specify the absolute location of the included file in your filesystem'))
         description.set_xalign(0)
-        description.set_margin_bottom(18)
+        description.set_margin_bottom(UIZoomManager.scale_px(18))
         self.description_revealer.set_child(description)
         self.content.append(self.description_revealer)
 

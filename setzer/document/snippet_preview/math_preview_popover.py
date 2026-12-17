@@ -57,6 +57,8 @@ DENSITY），按 50% 显示 = 公式以文档字号的 2 倍大小弹出，hidpi
 import gi
 gi.require_version('Gtk', '4.0')
 from gi.repository import Adw, Gdk, Gtk
+from setzer.app.ui_zoom import UIZoomManager
+from setzer.helpers import zoom_css
 
 # 预览贴图的最大显示尺寸（逻辑像素）。贴图以 4x 密度渲染、按 50% 显示
 # （= 文档字号 2 倍），此处上限即「文档尺寸 2 倍」下的弹窗上限。
@@ -87,10 +89,12 @@ def _ensure_css():
     if _css_provider is not None:
         return
     provider = Gtk.CssProvider()
+    css = zoom_css.scale_css_lengths(
+        _CSS, UIZoomManager.get_zoom_level())
     if hasattr(provider, 'load_from_string'):  # GTK 4.12+，无弃用警告
-        provider.load_from_string(_CSS)
+        provider.load_from_string(css)
     else:
-        provider.load_from_data(_CSS.encode())
+        provider.load_from_data(css.encode())
     Gtk.StyleContext.add_provider_for_display(
         Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_USER)
     _css_provider = provider
@@ -150,11 +154,11 @@ class MathPreviewPopover(object):
         popover.set_has_arrow(True)
         popover.add_css_class('math-preview-popover')
 
-        self._loading_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        self._loading_box.set_margin_top(4)
-        self._loading_box.set_margin_bottom(4)
-        self._loading_box.set_margin_start(6)
-        self._loading_box.set_margin_end(6)
+        self._loading_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
+        self._loading_box.set_margin_top(UIZoomManager.scale_px(4))
+        self._loading_box.set_margin_bottom(UIZoomManager.scale_px(4))
+        self._loading_box.set_margin_start(UIZoomManager.scale_px(6))
+        self._loading_box.set_margin_end(UIZoomManager.scale_px(6))
         self._spinner = Adw.Spinner()
         self._loading_box.append(self._spinner)
         loading_label = Gtk.Label(label=_('Rendering formula…'))
@@ -216,8 +220,8 @@ class MathPreviewPopover(object):
         display_height = texture_height / 2.0
         scale = min(
             1.0,
-            _MAX_DISPLAY_WIDTH / display_width,
-            _MAX_DISPLAY_HEIGHT / display_height,
+            UIZoomManager.scale_px(_MAX_DISPLAY_WIDTH) / display_width,
+            UIZoomManager.scale_px(_MAX_DISPLAY_HEIGHT) / display_height,
         )
         self._picture.set_paintable(texture)
         self._picture.set_display_size(

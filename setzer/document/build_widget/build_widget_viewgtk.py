@@ -19,6 +19,7 @@
 import gi
 gi.require_version('Gtk', '4.0')
 from gi.repository import Gtk, GLib
+from setzer.app.ui_zoom import UIZoomManager
 
 from setzer.keyboard_shortcuts import shortcut_tooltips
 
@@ -29,7 +30,8 @@ class BuildWidgetView(Gtk.Box):
         # spacing=6 对齐 Adw.HeaderBar 默认子控件间距，对应 CSS 变量
         # --setzer-spacing-sm（见 style_gtk.css）。Gtk.Box.spacing 无法用
         # CSS 设置，此处保留 Python 指定但与 CSS 变量值保持一致。
-        Gtk.Box.__init__(self, orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        Gtk.Box.__init__(self, orientation=Gtk.Orientation.HORIZONTAL,
+                         spacing=UIZoomManager.scale_px(6))
         self.set_can_focus(False)
 
         self.timer = 0
@@ -47,7 +49,7 @@ class BuildWidgetView(Gtk.Box):
         self.timer_label = Gtk.Label(label='0:00')
         # 按钮内只保留 [停止图标] + 计时器；构建阶段 “阶段名 · Pass N” 不放进
         # 按钮（会把它撑长），改放按钮 tooltip（见 set_stage / clear_stage）。
-        self.active_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self.active_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
         # 计时器隐藏后按钮仍有 24px 最小宽度；FILL 的 Box 会被拉满，只剩
         # 停止图标时它就贴在左边。居中让 Box 收缩到图标宽度。
         self.active_box.set_halign(Gtk.Align.CENTER)

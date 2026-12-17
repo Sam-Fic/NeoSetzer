@@ -94,6 +94,7 @@ class DialogView(Adw.Dialog):
         self.topbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.toolbar_view.set_content(self.topbox)
         self.set_child(self.toolbar_view)
+        self.connect('map', self._scale_clamps_on_map)
 
         # Esc 关闭依赖 libadwaita 内建逻辑：floating / bottom sheet 在 sheet_bin
         # 上挂 LOCAL shortcut，只有焦点在弹窗子树里时才生效。焦点在弹窗外
@@ -101,5 +102,10 @@ class DialogView(Adw.Dialog):
         # 兜底（本模块）。这里不要自行拦截：曾在本类上加 CAPTURE 阶段的
         # EventControllerKey 调 close()，抢先于内建关闭流程，弹窗第二次
         # present 后 Esc 失效。
+
+    def _scale_clamps_on_map(self, *_args):
+        '''子类 __init__ 完成后（首次 map 时）把内建/手写 Adw.Clamp 限宽同比缩放。'''
+        from setzer.helpers.clamp import scale_adw_clamps
+        scale_adw_clamps(self.get_child())
 
 

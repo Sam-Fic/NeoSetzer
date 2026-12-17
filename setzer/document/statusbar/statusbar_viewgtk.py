@@ -30,6 +30,7 @@
 import gi
 gi.require_version('Gtk', '4.0')
 from gi.repository import Gtk, GLib, Pango
+from setzer.app.ui_zoom import UIZoomManager
 
 
 class _StatusbarLayout(Gtk.BoxLayout):
@@ -94,6 +95,13 @@ class StatusBarView(Gtk.Box):
         # _refresh_width_cache。
         self._width_cache = {}
         self._hidden = set()
+        # Gtk.Box spacing 和折叠判定里的像素余量不随主题 CSS 缩放，需按
+        # 有效 UI 倍率手动换算（实例属性覆盖类常量，保留原始设计值）。
+        self._INFO_SPACING = UIZoomManager.scale_px(self._INFO_SPACING)
+        self._COLLAPSE_SAFETY_MARGIN = UIZoomManager.scale_px(
+            self._COLLAPSE_SAFETY_MARGIN)
+        self._COLLAPSE_HYSTERESIS = UIZoomManager.scale_px(
+            self._COLLAPSE_HYSTERESIS)
 
         # 左侧信息组：行/列、语言、编码、缩进。
         # 用 spacing 而非分隔符点：点在窄窗口下浪费横向空间，spacing 更紧凑。

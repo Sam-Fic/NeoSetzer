@@ -20,6 +20,9 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw
+from setzer.app.ui_zoom import UIZoomManager
+
+from setzer.helpers.clamp import scale_clamp_on_map
 
 
 class Page(object):
@@ -50,11 +53,11 @@ class PageView(Gtk.Box):
         Gtk.Box.__init__(self)
         self.set_orientation(Gtk.Orientation.VERTICAL)
 
-        self.set_margin_start(12)
-        self.set_margin_end(12)
-        self.set_margin_top(12)
-        self.set_margin_bottom(12)
-        self.set_spacing(18)
+        self.set_margin_start(UIZoomManager.scale_px(12))
+        self.set_margin_end(UIZoomManager.scale_px(12))
+        self.set_margin_top(UIZoomManager.scale_px(12))
+        self.set_margin_bottom(UIZoomManager.scale_px(12))
+        self.set_spacing(UIZoomManager.scale_px(18))
 
         # Fill the dialog's content area so a ScrolledWindow child can
         # actually scroll instead of just growing past the dialog.
@@ -76,12 +79,13 @@ class PageView(Gtk.Box):
         # 被裁切（即"没有合适的空白"）。这是 libadwaita PreferencesPage
         # 等标准组件会自带的底部内边距效果，手动拼 Box + PreferencesGroup
         # 时需要补上。
-        content.set_margin_bottom(18)
+        content.set_margin_bottom(UIZoomManager.scale_px(18))
 
         clamp = Adw.Clamp()
         clamp.set_maximum_size(maximum_size)
         clamp.set_tightening_threshold(tightening_threshold)
         clamp.set_child(content)
+        scale_clamp_on_map(clamp)
 
         scrolled = Gtk.ScrolledWindow()
         # GTK4: scrollbar policies live on Gtk.PolicyType (the GTK3

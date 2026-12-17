@@ -19,12 +19,15 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw, Gdk, Gio
 
+from setzer.app.ui_zoom import UIZoomManager
+
 from setzer.app.service_locator import ServiceLocator
 from setzer.helpers import a11y
 from setzer.helpers.accelerators import (
     MODIFIER_KEYVAL_NAMES, find_accelerator_conflict, is_acceptable_shortcut,
     normalize_accelerator)
 from setzer.helpers.text_input_card import create_text_input_card
+from setzer.helpers.clamp import create_scaled_preferences_page
 from setzer.keyboard_shortcuts import shortcut_tooltips
 from setzer.keyboard_shortcuts.reserved_shortcuts import collect_reserved_accelerators
 from setzer.snippets.importers import parse_import
@@ -518,7 +521,7 @@ class SnippetsListGroup(Adw.PreferencesGroup):
         a11y.label_widget(self.add_button, _('Add Snippet'))
         self.add_button.set_valign(Gtk.Align.CENTER)
 
-        header_buttons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        header_buttons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
         header_buttons.append(self.import_button)
         header_buttons.append(self.export_button)
         header_buttons.append(self.add_button)
@@ -630,7 +633,7 @@ class SnippetsListPage(Adw.NavigationPage):
         header.set_title_widget(Adw.WindowTitle(title=_('LaTeX Snippets')))
         toolbar.add_top_bar(header)
 
-        page = Adw.PreferencesPage()
+        page = create_scaled_preferences_page()
         page.add(group.search_group)
         page.add(group)
         toolbar.set_content(page)
@@ -652,8 +655,8 @@ class SnippetEditorDialog(Adw.Dialog):
         self.set_title(_('Edit Snippet') if snippet else _('Add Snippet'))
         # 宽度 M 档 600（docs/ui-guidelines.md §6.5）；高度内容驱动。
         # 表单：固定设计尺寸，不可拖拽。
-        self.set_content_width(600)
-        self.set_content_height(520)
+        self.set_content_width(UIZoomManager.scale_px(600))
+        self.set_content_height(UIZoomManager.scale_px(520))
 
         toolbar = Adw.ToolbarView()
         header = Adw.HeaderBar()
@@ -671,11 +674,11 @@ class SnippetEditorDialog(Adw.Dialog):
         self.save_button.connect('clicked', self._on_save_clicked)
         header.pack_end(self.save_button)
 
-        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        content.set_margin_top(12)
-        content.set_margin_bottom(12)
-        content.set_margin_start(12)
-        content.set_margin_end(12)
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(12))
+        content.set_margin_top(UIZoomManager.scale_px(12))
+        content.set_margin_bottom(UIZoomManager.scale_px(12))
+        content.set_margin_start(UIZoomManager.scale_px(12))
+        content.set_margin_end(UIZoomManager.scale_px(12))
         toolbar.set_content(content)
 
         group = Adw.PreferencesGroup()

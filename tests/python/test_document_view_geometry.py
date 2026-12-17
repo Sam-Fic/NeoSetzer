@@ -126,7 +126,8 @@ class MarginWidget:
 def make_inset_view(headerbar_height=46, fullscreen=False, headerbar_shown=True):
     cls = load_class_methods(
         WORKSPACE_VIEW, 'MainWindow', {'_sync_headerbar_content_insets'},
-        {'headerbar_view': SimpleNamespace(HEADERBAR_FALLBACK_HEIGHT=46)})
+        {'headerbar_view': SimpleNamespace(HEADERBAR_FALLBACK_HEIGHT=46),
+         'UIZoomManager': SimpleNamespace(scale_px=lambda value: int(value))})
     view = cls()
     view.headerbar = SimpleNamespace(
         widget=SimpleNamespace(get_allocated_height=lambda: view._headerbar_height))
@@ -204,7 +205,9 @@ def make_title_view(measured_height):
         HEADERBAR_VIEW, 'HeaderBar',
         {'set_document_title', '_evaluate_document_title'},
         {'Gtk': SimpleNamespace(Orientation=SimpleNamespace(VERTICAL='vertical')),
-         'title_needs_compact_mode': load_title_compact_predicate()})
+         'TOOLBAR_CONTENT_HEIGHT': 34,
+         'title_needs_compact_mode': load_title_compact_predicate(),
+         'UIZoomManager': SimpleNamespace(scale_px=lambda value: int(value))})
     view = cls()
     view._document_title_text = ''
     view._document_subtitle_text = ''

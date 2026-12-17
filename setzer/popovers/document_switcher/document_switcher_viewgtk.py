@@ -20,6 +20,12 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw, Gdk
+
+from setzer.app.ui_zoom import UIZoomManager
+from setzer.helpers.clamp import (
+    create_scaled_preferences_page,
+    scale_preferences_dialog_on_map,
+)
 from setzer.helpers import a11y
 from setzer.helpers.ellipsize import ellipsize_row
 from setzer.widgets.search_highlight import highlight_fuzzy
@@ -39,17 +45,17 @@ class DocumentSwitcherView(object):
         self.dialog.set_title(_('Open Documents'))
         # 宽度 S 档 400（docs/ui-guidelines.md §6.5）。文档切换器：固定
         # 设计尺寸，不可拖拽；高度内容驱动。
-        self.dialog.set_content_width(400)
-        self.dialog.set_content_height(480)
+        self.dialog.set_content_width(UIZoomManager.scale_px(400))
+        self.dialog.set_content_height(UIZoomManager.scale_px(480))
 
-        self.page = Adw.PreferencesPage()
+        self.page = create_scaled_preferences_page()
 
         # 搜索框：同时过滤已打开和最近文档。
         self.search_group = Adw.PreferencesGroup()
         self.search_entry = Gtk.SearchEntry()
         self.search_entry.set_placeholder_text(_('Search documents…'))
         self.search_entry.set_hexpand(True)
-        self.search_entry.set_margin_bottom(6)
+        self.search_entry.set_margin_bottom(UIZoomManager.scale_px(6))
         self.query = ''
         self.search_group.add(self.search_entry)
         self.page.add(self.search_group)
@@ -96,11 +102,11 @@ class DocumentSwitcherView(object):
         self.cancel_button = Gtk.Button(label=_('Cancel'))
         self.cancel_button.set_tooltip_text(_('Exit Root Document Selection Mode'))
         self.cancel_button.set_halign(Gtk.Align.CENTER)
-        self.cancel_button.set_margin_top(6)
-        self.cancel_button.set_margin_bottom(6)
+        self.cancel_button.set_margin_top(UIZoomManager.scale_px(6))
+        self.cancel_button.set_margin_bottom(UIZoomManager.scale_px(6))
         self.cancel_button.set_hexpand(True)
-        self.cancel_button.set_margin_start(12)
-        self.cancel_button.set_margin_end(12)
+        self.cancel_button.set_margin_start(UIZoomManager.scale_px(12))
+        self.cancel_button.set_margin_end(UIZoomManager.scale_px(12))
         self.explanation_group.add(self.cancel_button)
         self.explanation_group.set_visible(False)
         self.page.add(self.explanation_group)
@@ -120,12 +126,13 @@ class DocumentSwitcherView(object):
         self.empty_group = Adw.PreferencesGroup()
         self.empty_label = Gtk.Label(label=_('No Matching Documents'))
         self.empty_label.add_css_class('dimmed')
-        self.empty_label.set_margin_top(12)
+        self.empty_label.set_margin_top(UIZoomManager.scale_px(12))
         self.empty_group.add(self.empty_label)
         self.empty_group.set_visible(False)
         self.page.add(self.empty_group)
 
         self.dialog.add(self.page)
+        scale_preferences_dialog_on_map(self.dialog, 400)
 
         self.open_rows = []
         self.recent_rows = []

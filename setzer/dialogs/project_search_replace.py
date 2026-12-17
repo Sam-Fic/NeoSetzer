@@ -10,6 +10,8 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Adw, Gtk
 
+from setzer.app.ui_zoom import UIZoomManager
+
 from setzer.helpers.text_input_card import create_text_input_card
 from setzer.project.search_replace import ProjectSearchReplace
 
@@ -52,13 +54,13 @@ class ProjectSearchReplaceDialog:
         self.dialog = Adw.Dialog()
         # 宽度 720 为 §6.5 档位外特例：双栏编辑器（搜索结果 + 预览），
         # 拉宽是设计意图，不进档位。
-        self.dialog.set_content_width(720)
-        self.dialog.set_content_height(560)
-        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        content.set_margin_top(12)
-        content.set_margin_bottom(12)
-        content.set_margin_start(12)
-        content.set_margin_end(12)
+        self.dialog.set_content_width(UIZoomManager.scale_px(720))
+        self.dialog.set_content_height(UIZoomManager.scale_px(560))
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(12))
+        content.set_margin_top(UIZoomManager.scale_px(12))
+        content.set_margin_bottom(UIZoomManager.scale_px(12))
+        content.set_margin_start(UIZoomManager.scale_px(12))
+        content.set_margin_end(UIZoomManager.scale_px(12))
 
         # 自建 HeaderBar（docs/ui-guidelines.md 规则#1）：悬浮态 Adw.Dialog 会
         # 自带右上角关闭按钮，必须禁掉，仅保留手动 Cancel 单一关闭入口。
@@ -89,10 +91,10 @@ class ProjectSearchReplaceDialog:
         self.pattern_error_label.set_xalign(0)
         self.pattern_error_label.set_wrap(True)
         self.pattern_error_label.add_css_class('error')
-        self.pattern_error_label.set_margin_top(6)
-        self.pattern_error_label.set_margin_bottom(6)
-        self.pattern_error_label.set_margin_start(12)
-        self.pattern_error_label.set_margin_end(12)
+        self.pattern_error_label.set_margin_top(UIZoomManager.scale_px(6))
+        self.pattern_error_label.set_margin_bottom(UIZoomManager.scale_px(6))
+        self.pattern_error_label.set_margin_start(UIZoomManager.scale_px(12))
+        self.pattern_error_label.set_margin_end(UIZoomManager.scale_px(12))
         self.pattern_error_row = Adw.PreferencesRow()
         self.pattern_error_row.set_activatable(False)
         self.pattern_error_row.set_child(self.pattern_error_label)

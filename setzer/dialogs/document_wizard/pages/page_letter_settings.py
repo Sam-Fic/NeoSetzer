@@ -22,6 +22,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gio, GLib, Gtk, Adw
+from setzer.app.ui_zoom import UIZoomManager
 
 from setzer.dialogs.document_wizard.pages.page import Page, PageView
 from setzer.helpers.ellipsize import ellipsize_row_subtitle
@@ -367,7 +368,7 @@ class LetterSettingsPageView(PageView):
         self.group_margins.add(self.margins_button_top)
         self.group_margins.add(self.margins_button_bottom)
 
-        self.content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
+        self.content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(18))
         self.content.append(self.group_sender)
         self.content.append(self.group_letterhead)
         self.content.append(self.group_recipient)

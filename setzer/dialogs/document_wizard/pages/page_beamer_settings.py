@@ -21,6 +21,8 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw, GLib
 
+from setzer.app.ui_zoom import UIZoomManager
+
 from setzer.dialogs.document_wizard.pages.page import Page, PageView
 from setzer.dialogs.document_wizard.beamer_themes import filter_theme_names
 from setzer.dialogs.helpers.dialog_viewgtk import close_dialog_on_stop_search
@@ -98,7 +100,7 @@ class BeamerSettingsPage(Page):
                 os.path.join(resources_path, 'document_wizard',
                              'beamerpreview_' + name + '_page_' + str(index) + '.png')
             )
-            image.set_size_request(208, 200)
+            image.set_size_request(UIZoomManager.scale_px(208), UIZoomManager.scale_px(200))
             self.view.preview_images.setdefault(name, []).append(image)
 
         if queue:
@@ -185,18 +187,18 @@ class BeamerSettingsPageView(PageView):
         self.group_options.add(self.option_show_navigation)
         self.group_options.add(self.option_top_align)
 
-        self.preview_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self.preview_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
         self.preview_box.set_halign(Gtk.Align.CENTER)
 
         self.preview_images = dict()
 
-        self.form = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.form = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(12))
         self.form.append(self.theme_search)
         self.form.append(self.themes_list)
         self.form.append(self.no_themes_label)
         self.form.append(self.group_options)
 
-        self.content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
+        self.content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(18))
         self.content.append(self.preview_box)
         self.content.append(self.form)
 
