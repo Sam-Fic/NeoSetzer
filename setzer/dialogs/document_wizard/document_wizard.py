@@ -285,6 +285,9 @@ class DocumentWizard(object):
             heading=_('Save as Template'))
         entry = Gtk.Entry()
         entry.set_hexpand(True)
+        # 名称是必填项；空白名称会被 save_template 拒绝，因此在输入有效前
+        # 禁用 Save，避免对话框关闭后用户才发现预设没有保存。
+        entry.set_activates_default(True)
         dialog.set_extra_child(entry)
         dialog.add_response('cancel', _('Cancel'))
         dialog.add_response('save', _('Save'))
@@ -292,9 +295,19 @@ class DocumentWizard(object):
         dialog.set_response_appearance('save', Adw.ResponseAppearance.SUGGESTED)
         dialog.set_close_response('cancel')
 
-        def on_response(dialog, response):
-            if response == 'save':
-                self.save_template(entry.get_text())
+        def update_save_sensitivity(entry):
+            dialog.set_response_enabled('save', bool(entry.get_text().strip()))
+
+        entry.connect('changed', update_save_sensitivity)
+        update_save_sensitivity(entry)
+
+        def on_response(dialog, result):
+            response = dialog.choose_finish(result)
+            if response != 'save':
+                return
+            name = entry.get_text().strip()
+            if name:
+                self.save_template(name)
         dialog.choose(self.view, None, on_response)
 
     def goto_page_next(self, button=None, data=None):
