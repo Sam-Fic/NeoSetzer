@@ -102,6 +102,16 @@ class BibliographyManagerDialog(DialogView):
         # GTK ListBox 内部选择模型（仅追踪焦点行）发生分歧。重新加载
         # 文献、切换 source、刷新搜索时一并清空。
         self.cited_keys = set()
+        # 编辑草稿保护：打开表单时拍下全部输入控件的快照，凡会替换或让
+        # 表单失效的动作（切换条目/来源、Add、Format、Reload、关闭弹窗）
+        # 执行前比较一次；有差异即弹「保留编辑 / 放弃修改」。搜索与排序
+        # 只重建左侧列表、不动表单，草稿原样保留，不需要确认。
+        self._form_snapshot = None
+        self._pending_form_action = None
+        # 程序化赋值（确认框弹出期间回滚来源下拉、恢复列表选区）不应再
+        # 被当成用户操作而二次触发脏检查。
+        self._syncing_form_state = False
+        self._form_previous_source = 0
 
         self.set_title(_('Manage Bibliography'))
         # 宽度 1040 为 §6.5 档位外特例：双栏编辑器（左列表 + 右表单），
@@ -109,6 +119,11 @@ class BibliographyManagerDialog(DialogView):
         self.set_content_width(UIZoomManager.scale_px(1040))
         self.set_content_height(UIZoomManager.scale_px(680))
         self._build_view()
+        # 与 _StringsDialog 同模式：脏表单时 can-close 置 False，Esc / X /
+        # Close 都收敛到 close() → close-attempt，由 _on_close_attempt 统一
+        # 确认，避免关闭弹窗静默丢弃草稿。
+        self.set_can_close(True)
+        self.connect('close-attempt', self._on_close_attempt)
         self.connect('closed', self._on_closed)
 
     def _build_view(self):
@@ -379,6 +394,7 @@ class BibliographyManagerDialog(DialogView):
         save.connect('clicked', self._on_save_entry)
         actions.pack_end(save)
         self.form_box.append(actions)
+        self._watch_form_changes()
 
     def _build_insert_box(self):
         # 复用 LaTeXDB.dynamic_commands['citations'] 的白名单——这是补全
@@ -500,6 +516,7 @@ class BibliographyManagerDialog(DialogView):
         '''Present the manager for the current LaTeX or BibTeX document.'''
         self.document = document
         self.search_entry.set_text('')
+        self._form_previous_source = 0
         # 每次打开都重置引文选择——关闭后再打开不应保留上次的
         # 勾选状态。命令与 locator 保留作为用户偏好。
         self.cited_keys.clear()
@@ -511,6 +528,8 @@ class BibliographyManagerDialog(DialogView):
 
     def _on_closed(self, dialog):
         self._reset_editing()
+        self._form_snapshot = None
+        self._pending_form_action = None
         self.document = None
         self.selected_source = None
         self.file_session = None
@@ -564,9 +583,35 @@ class BibliographyManagerDialog(DialogView):
 
     def _on_source_selected(self, selector, parameter):
         selected = selector.get_selected()
+        if self._syncing_form_state:
+            self._form_previous_source = selected
+            return
         if selected >= len(self.sources):
             return
-        self._load_source(self.sources[selected])
+
+        def proceed():
+            # 确认框弹出期间下拉已被退回旧项，这里再程序化放回用户选择。
+            self._synced(lambda: selector.set_selected(selected))
+            self._form_previous_source = selected
+            # 来源切换会整体替换 store：表单若是干净的（无草稿）就一并
+            # 收起，避免停留在一份已不属于当前文献的旧条目上。
+            self._reset_editing()
+            self._load_source(self.sources[selected])
+
+        if self._confirm_form_discard(proceed):
+            # 草稿未决：把来源下拉退回上次生效的项，避免列表已按新来源
+            # 重载而表单仍停在旧草稿上。
+            self._synced(lambda: selector.set_selected(self._form_previous_source))
+            return
+        proceed()
+
+    def _synced(self, setter):
+        '''执行一次程序化控件赋值，不把它当成用户操作。'''
+        self._syncing_form_state = True
+        try:
+            setter()
+        finally:
+            self._syncing_form_state = False
 
     def _load_source(self, source):
         try:
@@ -661,8 +706,19 @@ class BibliographyManagerDialog(DialogView):
             self.entry_list.append(row)
             self.entry_rows.append(row)
         if self.entry_rows:
-            self.entry_list.select_row(self.entry_rows[0])
+            # 表单打开时（保存/格式化/外部刷新等程序化重载）不自动改选
+            # 条目，避免把正在编辑的草稿挤掉；表单关闭时照常选中首行
+            # 同步详情面板。
+            if not self.form_box.get_visible():
+                self.entry_list.select_row(self.entry_rows[0])
         else:
+            if self.form_box.get_visible():
+                # 表单里有正在编辑的条目时（典型：搜索无匹配），不能切到
+                # 空状态页——那会连带隐藏表单、丢掉草稿。只隐藏详情面板，
+                # 表单、草稿与 selected_entry 原样保留（Cancel 后可回到原
+                # 条目详情）。
+                self.details_box.set_visible(False)
+                return
             self.selected_entry = None
             self._set_detail_visibility(False)
             self.empty_page.set_visible(True)
@@ -689,12 +745,14 @@ class BibliographyManagerDialog(DialogView):
         return ' · '.join(parts)
 
     def _on_search_changed(self, entry):
+        # 过滤只重建左侧列表，不触碰右侧表单：草稿原样保留，无需确认。
         self._refresh_entry_rows()
 
     def _on_search_stop(self, entry):
         self.close()
 
     def _on_sort_selected(self, selector, parameter):
+        # 排序同理：只是重排列表，草稿不受影响。
         if self.store is not None:
             self._refresh_entry_rows()
 
@@ -704,8 +762,39 @@ class BibliographyManagerDialog(DialogView):
         # 因为 row-selected 在 SINGLE 模式下重复点击同一行不重新触发，
         # row-activated 则需双击/Enter/空格，均不能提供稳定的
         # "点一下勾上、再点一下取消"交互。
+        if self._syncing_form_state:
+            # 程序化恢复选区（草稿未决时把列表退回旧行）：不要切详情
+            # 面板——否则会收起仍带着草稿的表单。
+            return
         if row is None:
             return
+
+        target = row
+
+        def proceed():
+            self._show_entry_details(target)
+            # 确认期间列表选区已被退回旧行：把视觉选区补回目标行
+            # （程序化赋值，不再触发一次脏检查）。
+            if self.entry_list.get_selected_row() is not target:
+                self._synced(lambda: self.entry_list.select_row(target))
+
+        if not self._confirm_form_discard(proceed):
+            proceed()
+            return
+        # 草稿未决：把列表选区退回当前详情对应的行，表单保持原样。
+        self._synced(lambda: listbox.select_row(self._details_row()))
+
+    def _details_row(self):
+        '''详情面板当前条目对应的列表行（列表重建后按 key 找回）。'''
+        if self.selected_entry is None:
+            return None
+        key = self.selected_entry.key
+        for row in self.entry_rows:
+            if row.entry.key == key:
+                return row
+        return None
+
+    def _show_entry_details(self, row):
         self.selected_entry = row.entry
         self._reset_editing()
         self.empty_page.set_visible(False)
@@ -737,10 +826,20 @@ class BibliographyManagerDialog(DialogView):
     def _set_detail_visibility(self, visible):
         self.details_box.set_visible(visible)
         self.form_box.set_visible(False)
+        # 表单已隐藏即无草稿可丢（_form_is_dirty 同时看表单可见性），
+        # 重新评估 can-close；旧快照由下次 _begin_form_snapshot 覆盖。
+        self._sync_can_close()
 
     def _on_add_entry(self, button):
         if self.store is None:
             return
+        # 表单里可能已有未保存草稿（例如刚取消编辑又点 Add）：确认后
+        # 才清空表单开始新条目。
+        if self._confirm_form_discard(self._start_new_entry):
+            return
+        self._start_new_entry()
+
+    def _start_new_entry(self):
         self.selected_entry = None
         self.editing_key = None
         self._set_detail_visibility(False)
@@ -751,6 +850,7 @@ class BibliographyManagerDialog(DialogView):
         for field in self.field_entries.values():
             field.set_text('')
         self.extra_fields.get_buffer().set_text('')
+        self._begin_form_snapshot()
         self.key_entry.grab_focus()
 
     def _on_edit_entry(self, button):
@@ -767,18 +867,107 @@ class BibliographyManagerDialog(DialogView):
             field.set_text(fields.pop(name, ''))
         extra = '\n'.join(f'{name} = {value}' for name, value in fields.items())
         self.extra_fields.get_buffer().set_text(extra)
+        self._begin_form_snapshot()
         self.key_entry.grab_focus()
 
     def _on_cancel_edit(self, button):
+        # Cancel 本身就是明确的「放弃草稿」动作，不再二次确认。
         self._reset_editing()
         if self.selected_entry is not None:
             self._set_detail_visibility(True)
+            # 编辑期间列表可能因搜索/排序重建而丢了高亮：把选区同步回
+            # 详情对应的行，保持左右两栏一致。
+            self._synced(lambda: self.entry_list.select_row(self._details_row()))
         else:
             self.empty_page.set_visible(True)
 
     def _reset_editing(self):
         self.editing_key = None
         self.form_box.set_visible(False)
+        self._form_snapshot = None
+        self._sync_can_close()
+
+    # --- 表单草稿保护 ---------------------------------------------------------
+
+    def _form_state(self):
+        '''当前表单全部输入控件的值，用于与打开表单时的快照比较。'''
+        buffer = self.extra_fields.get_buffer()
+        start, end = buffer.get_bounds()
+        return (
+            self.type_entry.get_text(),
+            self.key_entry.get_text(),
+            tuple(entry.get_text() for entry in self.field_entries.values()),
+            buffer.get_text(start, end, True),
+        )
+
+    def _form_is_dirty(self):
+        return (
+            self._form_snapshot is not None
+            and self.form_box.get_visible()
+            and self._form_state() != self._form_snapshot
+        )
+
+    def _begin_form_snapshot(self):
+        self._form_snapshot = self._form_state()
+        self._sync_can_close()
+
+    def _sync_can_close(self):
+        # 脏表单时 can-close=False：Esc / X / close() 都只发 close-attempt，
+        # 由 _on_close_attempt 统一弹确认，不再有静默丢弃草稿的关闭路径。
+        self.set_can_close(not self._form_is_dirty())
+
+    def _watch_form_changes(self):
+        for entry in [self.type_entry, self.key_entry, *self.field_entries.values()]:
+            entry.connect('changed', lambda *args: self._sync_can_close())
+        self.extra_fields.get_buffer().connect(
+            'changed', lambda *args: self._sync_can_close())
+
+    def _confirm_form_discard(self, action):
+        '''离开表单前确认草稿去向。
+
+        返回 True 表示动作被拦下：有草稿时弹「保留编辑 / 放弃修改」，
+        用户确认放弃后再执行 ``action``；无草稿时返回 False，调用方
+        直接执行动作。
+        '''
+        if self._pending_form_action is not None:
+            # 已有确认框在等用户决定，后续操作一律先拦下。
+            return True
+        if not self._form_is_dirty():
+            return False
+        self._pending_form_action = action
+        confirm = Adw.AlertDialog(
+            heading=_('Discard Unsaved Changes?'),
+            body=_('Changes to this entry have not been saved yet'),
+        )
+        confirm.add_response('cancel', _('Keep Editing'))
+        confirm.add_response('discard', _('Discard'))
+        confirm.set_response_appearance(
+            'discard', Adw.ResponseAppearance.DESTRUCTIVE)
+        confirm.set_default_response('cancel')
+        confirm.set_close_response('cancel')
+        confirm.connect('response', self._on_discard_form_response)
+        confirm.present(self)
+        return True
+
+    def _on_discard_form_response(self, dialog, response):
+        action = self._pending_form_action
+        self._pending_form_action = None
+        if response != 'discard':
+            return
+        # 草稿已获准丢弃：先收起表单，再执行原动作（切换条目 / 重载
+        # 来源等），后续列表重载可以正常恢复详情面板。
+        self._reset_editing()
+        if action is not None:
+            action()
+
+    def _on_close_attempt(self, dialog):
+        # 所有关闭入口（Esc / 右上角 X / close()）在脏表单时都会落到这里。
+        if not self._confirm_form_discard(self._close_after_discard):
+            self._close_after_discard()
+
+    def _close_after_discard(self):
+        self.set_can_close(True)
+        self.close()
 
     def _on_save_entry(self, button):
         if self.store is None:
@@ -792,7 +981,10 @@ class BibliographyManagerDialog(DialogView):
                 updated_text = self.store.update_entry(
                     self.editing_key, self.type_entry.get_text(), self.key_entry.get_text(), fields)
             self._apply_text(updated_text)
+            # 已写回：收起表单，重载列表后正常选中保存的条目，详情面板
+            # 随之刷新。
             key = self.key_entry.get_text().strip()
+            self._reset_editing()
             self._load_source(self.selected_source)
             for row in self.entry_rows:
                 if row.entry.key == key:
@@ -845,6 +1037,11 @@ class BibliographyManagerDialog(DialogView):
     def _on_format_bibliography(self, button):
         if self.store is None:
             return
+        if self._confirm_form_discard(self._prompt_format_bibliography):
+            return
+        self._prompt_format_bibliography()
+
+    def _prompt_format_bibliography(self):
         confirmation = Adw.AlertDialog(
             heading=_('Format Bibliography?'),
             body=_('Rewrite every entry with fields in a consistent order and aligned values. Comments and everything outside entries stay unchanged. This can be undone when the file is open in NeoSetzer.'),
@@ -867,6 +1064,8 @@ class BibliographyManagerDialog(DialogView):
                 return
             selected_key = self.selected_entry.key if self.selected_entry is not None else None
             self._apply_text(formatted)
+            # 格式化重写了整份文献：表单内容可能已过期，收起后重建列表。
+            self._reset_editing()
             self._load_source(self.selected_source)
             if selected_key is not None:
                 for row in self.entry_rows:
@@ -1158,8 +1357,16 @@ class BibliographyManagerDialog(DialogView):
         self.source_selector.set_selected(len(self.sources) - 1)
 
     def _on_banner_reload(self, banner):
-        if self.selected_source is not None:
-            self._load_source(self.selected_source)
+        if self.selected_source is None:
+            return
+        # Reload 会重建列表并回到首条详情，等同离开表单：草稿必须先确认。
+        if self._confirm_form_discard(self._reload_source):
+            return
+        self._reload_source()
+
+    def _reload_source(self):
+        self._reset_editing()
+        self._load_source(self.selected_source)
 
     def _show_message(self, message, warning):
         self.banner.set_title(message)
@@ -1344,6 +1551,13 @@ class _StringsDialog(DialogView):
         self._row_widgets = []
         self._original_names = []
         self._dirty = False
+        # 关闭守卫（与 page_snippets._EditorDialog 同一模式）：脏缓冲时把
+        # can-close 置 False，所有关闭入口都收敛到 close() → close-attempt，
+        # 由 _on_close_attempt 统一弹「Discard Unsaved Changes?」。标题栏
+        # Close、搜索框 stop-search、弹窗原生 Esc、承载窗口的
+        # DialogEscapeController 因此走同一条路，不再有绕过确认的旁路。
+        self._allow_close = False
+        self._discard_dialog_open = False
         self._build_view()
         self.refresh_from_store()
         # 必须传父窗口：present() 缺省父窗口时会呈现为独立顶层窗口，
@@ -1424,6 +1638,12 @@ class _StringsDialog(DialogView):
         add_button.connect('clicked', self._on_add)
         self.group.set_header_suffix(add_button)
 
+        # Adw.Dialog 的 close-attempt 是 void 信号，不能靠返回值拦截；脏表单
+        # 时先关掉 can-close，用户按 Close / Esc 时信号发出、弹窗不关，这里
+        # 再弹确认。保存成功与明确丢弃后才把 can-close 打开。
+        self.set_can_close(True)
+        self.connect('close-attempt', self._on_close_attempt)
+
     def refresh_from_store(self):
         '''Rebuild the edit buffer from the parent manager's current text.'''
         self._items = []
@@ -1434,6 +1654,7 @@ class _StringsDialog(DialogView):
         self._original_names = [item['orig'] for item in self._items]
         self._dirty = False
         self.save_button.set_sensitive(False)
+        self._sync_can_close()
         self._rebuild_rows()
 
     @staticmethod
@@ -1521,6 +1742,10 @@ class _StringsDialog(DialogView):
     def _mark_dirty(self):
         self._dirty = True
         self.save_button.set_sensitive(True)
+        self._sync_can_close()
+
+    def _sync_can_close(self):
+        self.set_can_close(self._allow_close or not self._dirty)
 
     def _on_add(self, button):
         item = self._make_item('', '')
@@ -1541,24 +1766,34 @@ class _StringsDialog(DialogView):
         self._rebuild_rows()
 
     def _on_close_requested(self, button):
-        if not self._dirty:
-            self.close()
+        # 不在这里判 dirty：close() 尊重 can-close，脏缓冲时只发 close-attempt，
+        # 于是 Close 按钮与搜索框 Esc、弹窗原生 Esc 共用同一条确认路径。
+        self.close()
+
+    def _on_close_attempt(self, dialog):
+        if self._allow_close or not self._dirty or self._discard_dialog_open:
             return
-        dialog = Adw.AlertDialog(
+        self._discard_dialog_open = True
+        confirm = Adw.AlertDialog(
             heading=_('Discard Unsaved Changes?'),
             body=_('Changes to @string macros have not been saved yet'))
-        dialog.add_response('cancel', _('Cancel'))
-        dialog.add_response('discard', _('Discard'))
-        dialog.set_response_appearance(
+        confirm.add_response('cancel', _('Cancel'))
+        confirm.add_response('discard', _('Discard'))
+        confirm.set_response_appearance(
             'discard', Adw.ResponseAppearance.DESTRUCTIVE)
-        dialog.set_default_response('cancel')
-        dialog.set_close_response('cancel')
-        dialog.connect('response', self._on_discard_response)
-        dialog.present(self)
+        confirm.set_default_response('cancel')
+        confirm.set_close_response('cancel')
+        confirm.connect('response', self._on_discard_response)
+        confirm.present(self)
 
     def _on_discard_response(self, dialog, response):
-        if response == 'discard':
-            self.close()
+        self._discard_dialog_open = False
+        if response != 'discard':
+            return
+        # 用户已确认丢弃：先放行关闭，否则 close() 又会回到 close-attempt。
+        self._allow_close = True
+        self.set_can_close(True)
+        self.close()
 
     def _on_save(self, button):
         if self.parent.store is None:
