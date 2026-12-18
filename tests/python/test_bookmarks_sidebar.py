@@ -58,13 +58,27 @@ class FakeBookmarks(Observable):
         self.add_change_code('bookmarks_changed')
 
 
-class FakeBuffer(Observable):
+class FakeBuffer:
+    '''模拟真 GtkTextBuffer 的 GObject 语义：connect 返回 handler id，
+    disconnect 只接受 id。用 Observable 冒充会让 (signal, callback) 式解绑
+    在无界面测试里通过、在应用里抛 TypeError。
+    '''
+
     def __init__(self):
-        super().__init__()
+        self.handlers = dict()
+
+    def connect(self, signal_name, callback):
+        handler_id = len(self.handlers) + 1
+        self.handlers[handler_id] = callback
+        return handler_id
+
+    def disconnect(self, handler_id):
+        self.handlers.pop(handler_id, None)
 
     def set_line_text(self, line, text, document):
         document.bookmarks.lines[line] = text
-        self.add_change_code('changed')
+        for callback in list(self.handlers.values()):
+            callback(self)
 
 
 class FakeDocument(Observable):
@@ -165,6 +179,24 @@ class BookmarksSectionTest(unittest.TestCase):
         glib.drain()
         self.assertEqual(section.bookmarks, [])
 
+    def test_switching_document_disconnects_old_buffer_handler(self):
+        first = FakeDocument('a.tex', {0: 'a'})
+        second = FakeDocument('b.tex', {1: 'b'})
+        section, workspace, glib = self.make_section(first)
+        workspace.set_active_document(second)
+        self.assertEqual(first.source_buffer.handlers, {})
+        self.assertEqual(len(second.source_buffer.handlers), 1)
+
+        before = section.view.populate_count
+        first.source_buffer.set_line_text(0, 'stale', first)
+        glib.drain()
+        self.assertEqual(section.view.populate_count, before)
+
+        second.source_buffer.set_line_text(1, 'live', second)
+        glib.drain()
+        self.assertEqual(section.view.populate_count, before + 1)
+        self.assertEqual(section.bookmarks[0][1], 'live')
+
     def test_last_document_removed_clears_list(self):
         doc = FakeDocument('a.tex', {0: 'a'})
         section, workspace, glib = self.make_section(doc)
@@ -172,6 +204,7 @@ class BookmarksSectionTest(unittest.TestCase):
         workspace.add_change_code('document_removed', doc)
         self.assertEqual(section.bookmarks, [])
         self.assertIsNone(section.document)
+        self.assertEqual(doc.source_buffer.handlers, {})
 
     def test_jump_and_remove_delegate_to_document(self):
         doc = FakeDocument('a.tex', {4: 'target'})

@@ -57,7 +57,11 @@ class MathPreview(Observable):
         self.engine = engine
         self.settings = ServiceLocator.get_settings()
         self.settings.connect('settings_changed', self.on_settings_changed)
-        self.document.source_buffer.connect('changed', self.on_buffer_changed)
+        # source_buffer 是真 GObject：解绑只能用 connect() 返回的 handler id，
+        # Observable 式的 (signal_name, callback) 会抛 TypeError 被 shutdown 的
+        # except 吞掉，导致文档关闭后每次编辑仍继续触发失效回调。
+        self._buffer_handler_id = self.document.source_buffer.connect(
+            'changed', self.on_buffer_changed)
 
     # ---------- 查询 ----------
 
@@ -105,10 +109,9 @@ class MathPreview(Observable):
             self.settings.disconnect('settings_changed', self.on_settings_changed)
         except (TypeError, KeyError, AttributeError):
             pass
-        try:
-            self.document.source_buffer.disconnect('changed', self.on_buffer_changed)
-        except (TypeError, KeyError, AttributeError):
-            pass
+        if self._buffer_handler_id is not None:
+            self.document.source_buffer.disconnect(self._buffer_handler_id)
+            self._buffer_handler_id = None
 
     def _get_document_text(self):
         buffer = self.document.source_buffer

@@ -35,6 +35,7 @@ class BookmarksSection(object):
         self._bound_document = None
         self._bound_bookmarks = None
         self._bound_buffer = None
+        self._buffer_handler_id = None
         self._update_idle_id = None
 
         self.view = bookmarks_section_view.BookmarksSectionView(self)
@@ -57,11 +58,15 @@ class BookmarksSection(object):
             self._bound_document.disconnect('filename_change', self.on_filename_changed)
         if self._bound_bookmarks is not None:
             self._bound_bookmarks.disconnect('bookmarks_changed', self.on_bookmarks_changed)
-        if self._bound_buffer is not None:
-            self._bound_buffer.disconnect('changed', self.on_buffer_changed)
+        if self._buffer_handler_id is not None:
+            # source_buffer 是真 GObject，不是 Observable：PyGObject 的
+            # disconnect() 只接受 connect() 返回的 handler id，传
+            # (signal_name, callback) 会 TypeError 并中断后面的解绑与重绑。
+            self._bound_buffer.disconnect(self._buffer_handler_id)
         self._bound_document = None
         self._bound_bookmarks = None
         self._bound_buffer = None
+        self._buffer_handler_id = None
         self.document = document
 
         if document is not None:
@@ -70,7 +75,7 @@ class BookmarksSection(object):
             self._bound_bookmarks = document.bookmarks
             self._bound_bookmarks.connect('bookmarks_changed', self.on_bookmarks_changed)
             self._bound_buffer = document.source_buffer
-            self._bound_buffer.connect('changed', self.on_buffer_changed)
+            self._buffer_handler_id = self._bound_buffer.connect('changed', self.on_buffer_changed)
 
         # 切换文档立即刷新，不等 idle：避免旧文档的书签在上一帧残留。
         self._cancel_update_idle()

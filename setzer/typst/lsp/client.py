@@ -47,7 +47,11 @@ class TypstLanguageClient(object):
         self._closed = False
 
         self.document.connect('filename_change', self.on_filename_change)
-        self.document.source_buffer.connect('changed', self.on_buffer_changed)
+        # source_buffer 是真 GObject：解绑只能用 connect() 返回的 handler id，
+        # Observable 式的 (signal_name, callback) 会抛 TypeError 被下面的
+        # except 吞掉，导致客户端关闭后仍持续收到 buffer 回调。
+        self._buffer_handler_id = self.document.source_buffer.connect(
+            'changed', self.on_buffer_changed)
         self._settings_callback = self.on_settings_changed
         self.document.settings.connect('settings_changed', self._settings_callback)
         if self.enabled:
@@ -195,10 +199,9 @@ class TypstLanguageClient(object):
             self.document.disconnect('filename_change', self.on_filename_change)
         except (TypeError, KeyError, AttributeError):
             pass
-        try:
-            self.document.source_buffer.disconnect('changed', self.on_buffer_changed)
-        except (TypeError, KeyError, AttributeError):
-            pass
+        if self._buffer_handler_id is not None:
+            self.document.source_buffer.disconnect(self._buffer_handler_id)
+            self._buffer_handler_id = None
         try:
             self.document.settings.disconnect('settings_changed', self._settings_callback)
         except (TypeError, KeyError, AttributeError):
