@@ -192,6 +192,35 @@ class TestPreviewZoomOverlayPlacement(unittest.TestCase):
         self.assertIn('self.append(self.content_frame)', self.body)
 
 
+class TestPreviewPageIndicatorPlacement(unittest.TestCase):
+    '''页码胶囊悬浮在内容区左下角，与右下缩放胶囊对称，不占工具栏。'''
+
+    def setUp(self):
+        self.body = PREVIEW_PANEL_VIEW.read_text(encoding='utf-8')
+        self.css = (ROOT / 'data/resources/style_gtk.css').read_text(
+            encoding='utf-8')
+
+    def test_page_indicator_not_appended_to_toolbar(self):
+        self.assertNotIn('self.toolbar.append(self.page_spin)', self.body)
+        self.assertNotIn('self.toolbar.append(self.paging_of_label)', self.body)
+
+    def test_page_indicator_in_stack_overlay_bottom_start(self):
+        self.assertIn('self.stack_overlay.add_overlay(self.page_indicator)',
+                      self.body)
+        start = self.body.index('self.page_indicator = Gtk.Box(')
+        end = self.body.index('self._sync_page_indicator_visibility()',
+                              start)
+        block = self.body[start:end]
+        self.assertIn('set_halign(Gtk.Align.START)', block)
+        self.assertIn('set_valign(Gtk.Align.END)', block)
+        self.assertIn("add_css_class('preview-page-indicator')", block)
+
+    def test_page_indicator_capsule_style(self):
+        self.assertIn('.preview-page-indicator {', self.css)
+        self.assertIn('.preview-page-indicator {', self.css.split(
+            '@media (prefers-contrast: more)', 1)[1])
+
+
 class TestAdaptiveColumnMinWidth(unittest.TestCase):
     '''三栏下限来自顶部控件测量，不写死像素档位。
 

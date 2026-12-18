@@ -697,21 +697,40 @@ toolbarview > * > * > * {
  */
 /* search-toggle: default button sizing, no manual overrides */
 
-/* 预览面板页码输入框：紧凑圆角输入底色，居中数字。
- * 无描边：填充用 6% 前景色混合——浅色主题下比周围略深、深色主题下略亮，
- * 边界靠色差而不是细线；只有聚焦时才画 2px accent 内环。
- * 注意：不要添加 padding 或 min-height，否则会撑大工具栏高度。 */
-/* 居中对齐由代码里 set_alignment(0.5) 实现（GTK CSS 不支持 text-align）。 */
+/* 预览左下角页码胶囊：可输入的页码框 + "of N" 合在一个悬浮胶囊里。
+ * 与右下角 .preview-zoom-controls 同范式：浮在不可控的 PDF 内容上，
+ * 用 @popover_bg_color + 软阴影表达浮层高度，不画常驻描边（§3.2、§3.4）。
+ * 内层页码框不单独铺输入底色——胶囊表面就是输入控件；悬停给轻填充
+ * 提示可编辑，聚焦时才画 2px accent 内环（§4.1 自绘输入框）。 */
+.preview-page-indicator {
+    /* 右缘 18px（lg 档）给 "of N" 留出充足的收尾留白；
+       其余三边 6px（sm 档）与缩放胶囊一致。 */
+    padding: 6px 18px 6px 6px;
+    border-radius: 999px;
+    background-color: @popover_bg_color;
+    box-shadow: 0 1px 3px @setzer_shadow_deep;
+}
+
+/* 页码输入框：居中数字、无描边透明底。
+ * 34px 高与右下角缩放胶囊的按钮同档（Adwaita 按钮默认高度）；
+ * 999px 圆角让它在胶囊里呈圆按钮，与缩放组子按钮同一锚点。
+ * 居中对齐由代码里 set_alignment(0.5) 实现（GTK CSS 不支持 text-align）。 */
 .preview-page-entry {
-    background: @setzer_input_fill;
-    /* 9px：同 Adwaita entry/button 默认圆角，与同栏的缩放按钮等控件
-       逐处对齐（§5.1 邻居锚，非全局统一）。 */
-    border-radius: 9px;
+    background: transparent;
+    min-height: 34px;
+    min-width: 34px;
+    /* 6px：给多位页码留横向光学留白，同 --setzer-spacing-sm 档。 */
+    padding: 0 6px;
+    border-radius: 999px;
     border: none;
     box-shadow: none;
 }
+.preview-page-entry:hover {
+    background: @setzer_fill_hover;
+}
 .preview-page-entry:focus,
 .preview-page-entry:focus-within {
+    background: transparent;
     /* 聚焦环：强度由 setzer_focus_ring 令牌统一控制。 */
     box-shadow: inset 0 0 0 2px @setzer_focus_ring;
     outline: none;
@@ -1337,7 +1356,7 @@ box.git-section-box > scrolledwindow {
         box-shadow: inset 0 0 0 1px @borders;
     }
     .git-commit-message,
-    .preview-page-entry {
+    .preview-page-indicator {
         box-shadow: inset 0 0 0 1px @borders;
     }
     .git-commit-message:focus,

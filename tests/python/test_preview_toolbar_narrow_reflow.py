@@ -121,7 +121,9 @@ class PreviewToolbarNarrowReflowTest(unittest.TestCase):
         return allocation.x + allocation.width
 
     def test_narrow_width_keeps_window_controls_inside_toolbar(self):
-        self._set_width(480)
+        # 页码胶囊移出工具栏后，480 宽已放得下全部工具按钮（见下一条）；
+        # 更窄的 340 才触发收敛，窗口按钮必须仍完整落在工具栏内。
+        self._set_width(340)
         content_width = self.panel.toolbar.get_width()
         self.assertLess(self.controls.get_allocation().width, 200)
         self.assertLessEqual(self._allocation_right(self.controls),
@@ -132,6 +134,67 @@ class PreviewToolbarNarrowReflowTest(unittest.TestCase):
         self.assertTrue(self.panel.more_button.get_visible())
         self.assertFalse(self.panel.detach_button.get_visible())
         self.assertFalse(self.panel.magnifier_toggle.get_visible())
+
+    def test_min_window_width_fits_toolbar_without_overflow(self):
+        # 页码不再占工具栏宽度：480px 最小窗口下不需要收进 More 菜单。
+        self._set_width(480)
+        self.assertFalse(self.panel.more_button.get_visible())
+        self.assertTrue(self.panel.detach_button.get_visible())
+        self.assertTrue(self.panel.magnifier_toggle.get_visible())
+        self.assertTrue(self.panel.presentation_button.get_visible())
+        self.assertTrue(self.controls.get_visible())
+
+    def test_page_indicator_is_overlay_capsule_not_toolbar_child(self):
+        self.assertIs(self.panel.page_indicator.get_parent(),
+                      self.panel.stack_overlay)
+        self.assertIs(self.panel.page_spin.get_parent(),
+                      self.panel.page_indicator)
+        self.assertIs(self.panel.paging_of_label.get_parent(),
+                      self.panel.page_indicator)
+        self.assertNotIn(self.panel.page_indicator,
+                         self.panel._toolbar_children())
+        self.assertNotIn(self.panel.paging_of_label,
+                         self.panel._reflow_widgets())
+
+    def test_capsule_visibility_follows_its_children(self):
+        # 先给足够宽度，避免自然宽度很小触发窄宽让位。
+        self._set_width(520)
+        self.assertTrue(self.panel.page_indicator.get_visible())
+        self.panel.set_item_visible(self.panel.paging_of_label, False)
+        self.panel.page_spin.set_visible(False)
+        self.assertTrue(pump_until(
+            lambda: not self.panel.page_indicator.get_visible()))
+        self.panel.page_spin.set_visible(True)
+        self.assertTrue(pump_until(
+            lambda: self.panel.page_indicator.get_visible()))
+
+    def test_narrow_panel_compacts_then_suppresses_page_capsule(self):
+        zoom_width, full_width, compact_width = (
+            self.panel._measure_floating_widths())
+        reserved = 18 + 18 + self.panel.FLOATING_CAPSULES_GAP
+        inset = self.panel.FLOATING_OVERLAY_INSET
+        padding = 20  # _TOOLBAR_HORIZONTAL_PADDING at 100% zoom
+        full_min = zoom_width + full_width + reserved + inset - padding
+        compact_min = zoom_width + compact_width + reserved + inset - padding
+
+        self._set_width(int((compact_min + full_min) / 2))
+        self.assertFalse(self.panel.paging_of_label.get_visible())
+        self.assertTrue(self.panel.page_indicator.get_visible())
+
+        self._set_width(compact_min - 15)
+        self.assertFalse(self.panel.page_indicator.get_visible())
+
+        self._set_width(full_min + 30)
+        self.assertTrue(self.panel.paging_of_label.get_visible())
+        self.assertTrue(self.panel.page_indicator.get_visible())
+
+    def test_bottom_inset_moves_both_capsules_together(self):
+        self.panel.set_zoom_controls_bottom_inset(40)
+        self.assertEqual(self.panel.zoom_controls.get_margin_bottom(), 52)
+        self.assertEqual(self.panel.page_indicator.get_margin_bottom(), 52)
+        self.panel.set_zoom_controls_bottom_inset(0)
+        self.assertEqual(self.panel.zoom_controls.get_margin_bottom(), 12)
+        self.assertEqual(self.panel.page_indicator.get_margin_bottom(), 12)
 
     def test_wide_width_restores_overflow_items(self):
         self._set_width(420)

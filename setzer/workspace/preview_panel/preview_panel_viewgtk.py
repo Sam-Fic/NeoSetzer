@@ -70,9 +70,9 @@ class PreviewPanelView(Gtk.Box):
 
     Pass-12 重构：与左侧栏（Symbols / Document Structure）保持一致的
     "内嵌工具栏 + 内容区" 结构：
-      - 顶部 .sidebar-toolbar 工具栏：左侧 page spinner + of N 标签，
-        右侧放大镜/区域选择/弹出按钮（主题重着色与外部查看器在右键菜单）；
-        缩放四件套悬浮在内容区右下角。
+      - 顶部 .sidebar-toolbar 工具栏：放大镜/区域选择/演示/弹出按钮
+        （主题重着色与外部查看器在右键菜单）；页码在内容区左下角悬浮胶囊，
+        缩放四件套悬浮在内容区右下角——底边左右对称，都不占工具栏。
       - 下方 .preview-card 内容区：PDF stack，带边距与圆角，呈"卡片"外观；
         构建日志的 AdwBottomSheet 宿主也放在这层卡片内部，只在卡片范围内
         覆盖 PDF 下部。
@@ -82,21 +82,27 @@ class PreviewPanelView(Gtk.Box):
     document_stack_wrapper 上，预览侧栏整体（含工具栏）与左侧栏行为一致。
     '''
 
-    # 缩放胶囊距卡片内缘的默认间距（原 18px 减去卡片 6px 外边距）。
+    # 悬浮胶囊距卡片内缘的默认间距（原 18px 减去卡片 6px 外边距）。
     ZOOM_CONTROLS_MARGIN = 12
-    # 右缘额外让位：避免与 PDF 滚动条重叠。
+    # 右缘额外让位：避免与 PDF 滚动条重叠。左下页码胶囊的左边距也用
+    # 这个值，保证两枚胶囊到内容区左右边界的距离一致。
     ZOOM_CONTROLS_RIGHT_MARGIN = 18
+    # 左下页码胶囊与右下缩放胶囊之间至少保留的间隙（--setzer-spacing-sm）。
+    FLOATING_CAPSULES_GAP = 6
+    # 卡片左右外边距 6×2 与 stack 内缩 1×2：把面板宽度换算成 overlay 宽度。
+    FLOATING_OVERLAY_INSET = 14
     # 卡片底边距：目标提示条滑入时由 set_target_bar_progress 收拢到 0。
     CARD_BOTTOM_MARGIN = 6
 
-    # 收起顺序：先隐藏瞬时状态与低频操作，再隐藏演示和页码总数。Diff 导航
-    # 已迁到 PDF 画布右侧悬浮，不参与工具栏收起。返回按钮、窗口按钮、
-    # 模式切换与页码输入框不参与收起。diff 档专属的切换器/来源说明只在
-    # diff 时出现，窄宽时优先收起，保住常驻控件的位置。
+    # 收起顺序：先隐藏瞬时状态与低频操作，再隐藏演示按钮。Diff 导航
+    # 已迁到 PDF 画布右侧悬浮（不参与工具栏收起）；页码胶囊也在悬浮层，
+    # 不占工具栏、不参与收起。返回按钮、窗口按钮、模式切换不参与收起。
+    # diff 档专属的切换器/来源说明只在 diff 时出现，窄宽时优先收起，
+    # 保住常驻控件的位置。
     _COLLAPSE_ORDER = (
         'diff_view_switch', 'diff_count_label', 'diff_refresh_button',
         'detach_button', 'magnifier_toggle', 'area_select_toggle',
-        'presentation_button', 'paging_of_label',
+        'presentation_button',
     )
     # 判定余量覆盖按钮阴影、CSS 取整与 1px 渲染误差；放宽时额外要求一个
     # 迟滞带，避免分栏宽度 ±1px 抖动让按钮反复进出 More 菜单。
@@ -114,9 +120,14 @@ class PreviewPanelView(Gtk.Box):
         self.set_orientation(Gtk.Orientation.VERTICAL)
         # 横向尺寸由实际分配决定，不把整排按钮的自然宽度反向写回分栏。
         self.add_css_class('preview')
-        # 构建日志底部面板展开/露头时，缩放胶囊按此额外上移，避免被盖住。
-        self._zoom_bottom_inset = 0
-        self._zoom_bottom_margin = _scaled_px(self.ZOOM_CONTROLS_MARGIN)
+        # 构建日志底部面板展开/露头时，悬浮胶囊（缩放 + 页码）按此额外上移，
+        # 避免被盖住。
+        self._floating_bottom_inset = 0
+        self._floating_bottom_margin = _scaled_px(self.ZOOM_CONTROLS_MARGIN)
+        # 悬浮胶囊窄宽适配状态：先收掉 of N 文本，再整体让位隐藏页码胶囊。
+        self._floating_measuring = False
+        self._page_label_compact = False
+        self._page_indicator_suppressed = False
 
         # ---- 顶部内嵌工具栏（与左侧栏 .sidebar-toolbar 统一外观）----
         self.toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=_scaled_px(6))
@@ -175,12 +186,15 @@ class PreviewPanelView(Gtk.Box):
         a11y.label_toggle_group(self.mode_switch)
         self.mode_switch.set_active(0)
 
-        # 页码指示器（可输入跳转）— SpinButton + "of N" 标签
+        # 页码指示器（可输入跳转）— SpinButton + "of N" 标签，合在一个
+        # 悬浮胶囊里，叠在内容区左下角（与右下角缩放胶囊左右对称）。
+        # 不占工具栏：工具栏左端留给窗口拖动热区，窄宽时页码也不再被收进
+        # More 菜单。胶囊位置/显隐在下方 content_frame 的 stack_overlay 组装。
         self.page_spin = Gtk.SpinButton()
         self.page_spin.set_range(1, 1)
         self.page_spin.set_increments(1, 1)
         self.page_spin.set_digits(0)
-        self.page_spin.set_halign(Gtk.Align.START)
+        self.page_spin.set_halign(Gtk.Align.CENTER)
         self.page_spin.set_hexpand(False)
         self.page_spin.set_editable(True)
         self.page_spin.set_can_focus(True)
@@ -200,13 +214,32 @@ class PreviewPanelView(Gtk.Box):
         self._page_spin_key_controller.connect(
             'key-pressed', self._on_page_spin_key_pressed)
         self.page_spin.add_controller(self._page_spin_key_controller)
-        self.toolbar.append(self.page_spin)
 
         self.paging_of_label = Gtk.Label()
         self.paging_of_label.set_xalign(0)
         self.paging_of_label.set_hexpand(False)
         self.paging_of_label.add_css_class('dimmed')
-        self.toolbar.append(self.paging_of_label)
+
+        self.page_indicator = Gtk.Box(
+            orientation=Gtk.Orientation.HORIZONTAL,
+            spacing=_scaled_px(4))  # 4px：xs 档，页码框与 of N 的微间隙
+        self.page_indicator.add_css_class('preview-page-indicator')
+        self.page_indicator.set_halign(Gtk.Align.START)
+        self.page_indicator.set_valign(Gtk.Align.END)
+        self.page_indicator.set_margin_start(
+            _scaled_px(self.ZOOM_CONTROLS_RIGHT_MARGIN))
+        # 与右下缩放胶囊共用底部避让量（见 set_zoom_controls_bottom_inset）。
+        self.page_indicator.set_margin_bottom(self._floating_bottom_margin)
+        self.page_indicator.append(self.page_spin)
+        self.page_indicator.append(self.paging_of_label)
+        self.page_spin.connect(
+            'notify::visible', self._on_page_indicator_child_visible)
+        self.paging_of_label.connect(
+            'notify::visible', self._on_page_indicator_child_visible)
+        # 页数文案变化（如 9→10）会改变胶囊宽度，触发一次窄宽适配。
+        self.paging_of_label.connect(
+            'notify::label', self._on_reflow_content_changed)
+        self._sync_page_indicator_visibility()
 
         # 待审 / 已接受切换：与页码同处首行。两档用短文字，
         # 完整说明放 tooltip。窄宽时按 _COLLAPSE_ORDER 优先收起。
@@ -417,9 +450,6 @@ class PreviewPanelView(Gtk.Box):
                 if isinstance(widget, Gtk.ToggleButton):
                     widget.connect('notify::active',
                                    self._on_button_state_changed)
-        self.page_spin.connect('notify::value', self._on_reflow_content_changed)
-        self.page_spin.connect('notify::visible',
-                               self._on_core_item_visibility_changed)
         self.mode_switch.connect('notify::visible',
                                  self._on_core_item_visibility_changed)
         self.diff_accept_button.connect(
@@ -514,7 +544,7 @@ class PreviewPanelView(Gtk.Box):
         # 的 .preview-card 承担），故直接距内缘 12px、避开滚动条。
         # 底部面板出现时由 set_zoom_controls_bottom_inset() 继续上移。
         self.zoom_controls.set_margin_end(_scaled_px(self.ZOOM_CONTROLS_RIGHT_MARGIN))
-        self.zoom_controls.set_margin_bottom(self._zoom_bottom_margin)
+        self.zoom_controls.set_margin_bottom(self._floating_bottom_margin)
         for widget in (self.zoom_out_button, self.fit_width_button,
                        self.zoom_level_button, self.zoom_in_button):
             self.zoom_controls.append(widget)
@@ -538,6 +568,9 @@ class PreviewPanelView(Gtk.Box):
         self.stack_overlay.set_child(self.stack_inset)
         self.stack_overlay.add_overlay(self.zoom_controls)
         self.stack_overlay.add_overlay(self.diff_nav_group)
+        # 页码胶囊与右下缩放胶囊对称，贴内容区左下角。放在同一 overlay 层，
+        # 同样不参与工具栏宽度分配。
+        self.stack_overlay.add_overlay(self.page_indicator)
 
         # Build Log 底部宿主放进预览内容区：BottomSheet 的覆盖范围就是
         # 圆角卡片内部（而不是整个右栏），面板使用库默认外观。外框卡片
@@ -576,14 +609,20 @@ class PreviewPanelView(Gtk.Box):
         self._last_reflow_width = None
         if not enabled:
             # 独立窗口的 HeaderBar 有自己的宽度策略：恢复所有基础可见项，
-            # 不把侧栏窄宽状态（以及 More 按钮）带过去。
+            # 不把侧栏窄宽状态（以及 More 按钮）带过去。页码胶囊仍留在
+            # 内容区左下角，恢复成完整形态（不保留窄栏的紧凑/让位状态）。
+            self._page_label_compact = False
+            self._page_indicator_suppressed = False
             self._applying_visibility = True
             try:
                 for widget in self._reflow_widgets():
                     widget.set_visible(self._is_base_visible(widget))
+                self.paging_of_label.set_visible(
+                    self._is_base_visible(self.paging_of_label))
                 self.more_button.set_visible(False)
             finally:
                 self._applying_visibility = False
+            self._sync_page_indicator_visibility()
             self._collapsed = set()
             self._last_content_width = 0
         else:
@@ -596,6 +635,10 @@ class PreviewPanelView(Gtk.Box):
         if widget in self._reflow_widgets():
             shown = visible and (
                 not self._reflow_enabled or widget not in self._collapsed)
+        elif widget is self.paging_of_label:
+            # 页码胶囊的 of N 参与悬浮层窄宽适配：基础可见之外还要看
+            # 是否处于紧凑态（窄栏先收掉它，只留页码框）。
+            shown = visible and not self._page_label_compact
         else:
             shown = visible
         if widget.get_visible() != shown:
@@ -650,11 +693,27 @@ class PreviewPanelView(Gtk.Box):
         self.request_reflow()
 
     def _on_core_item_visibility_changed(self, widget, parameter):
-        '''页码输入框/模式切换不参与收起，但会改变核心宽度。'''
+        '''模式切换不参与收起，但会改变核心宽度。'''
         self._last_reflow_width = None
         self.request_reflow()
         if self._reflow_enabled:
             GLib.idle_add(self._notify_core_width_changed)
+
+    def _on_page_indicator_child_visible(self, _widget, _pspec):
+        '''页码胶囊跟随两个子控件显隐；presenter 直接 set_visible 时也生效。'''
+        if self._floating_measuring:
+            return
+        self._sync_page_indicator_visibility()
+        self._last_reflow_width = None
+        self.request_reflow()
+
+    def _sync_page_indicator_visibility(self):
+        '''胶囊只在页码框或 of N 任一可见时显示；窄宽让位时整体隐藏。'''
+        visible = (not self._page_indicator_suppressed
+                   and (self.page_spin.get_visible()
+                        or self.paging_of_label.get_visible()))
+        if self.page_indicator.get_visible() != visible:
+            self.page_indicator.set_visible(visible)
 
     def _notify_core_width_changed(self):
         '''通知主窗口重算 inline 侧栏下限与三栏折叠阈值。'''
@@ -876,6 +935,61 @@ class PreviewPanelView(Gtk.Box):
         # 即使集合没变，也要重新应用基础可见性：presenter 可能刚刚直接
         # show 过某个本应收起的按钮。
         self._apply_collapsed(collapsed)
+        self._apply_floating_fit(content_width)
+
+    def _measure_floating_widths(self):
+        '''量出缩放胶囊与页码胶囊的完整 / 紧凑（无 of N）宽度。
+
+        两个胶囊在无内容、片段模式下可能整体或部分隐藏；measure() 对
+        隐藏控件返回 0，所以临时显示后测量并在 finally 恢复原状态
+        （与 workspace_viewgtk._measure_hidden_control_width 同一做法）。'''
+        widgets = (self.zoom_controls, self.page_indicator,
+                   self.page_spin, self.paging_of_label)
+        saved = tuple((widget, widget.get_visible()) for widget in widgets)
+        self._floating_measuring = True
+        try:
+            for widget, visible in saved:
+                if not visible:
+                    widget.set_visible(True)
+            self.paging_of_label.set_visible(True)
+            zoom_width = self._measure_natural(self.zoom_controls)
+            full_width = self._measure_natural(self.page_indicator)
+            self.paging_of_label.set_visible(False)
+            compact_width = self._measure_natural(self.page_indicator)
+        finally:
+            for widget, visible in saved:
+                widget.set_visible(visible)
+            self._floating_measuring = False
+        return zoom_width, full_width, compact_width
+
+    def _apply_floating_fit(self, content_width):
+        '''底部两枚悬浮胶囊的窄宽适配。
+
+        宽度不足时先收起 of N、只留页码框；仍放不下就整体隐藏页码胶囊，
+        把底边让给右下角缩放胶囊；宽度恢复后按原状态还原。浮层不参与
+        工具栏的宽度分配，所以这层适配必须单独算。'''
+        panel_width = (content_width
+                       + _scaled_px(self._TOOLBAR_HORIZONTAL_PADDING))
+        overlay_width = panel_width - _scaled_px(self.FLOATING_OVERLAY_INSET)
+        reserved = _scaled_px(
+            self.ZOOM_CONTROLS_RIGHT_MARGIN * 2
+            + self.FLOATING_CAPSULES_GAP)
+        available = overlay_width - reserved
+        zoom_width, full_width, compact_width = self._measure_floating_widths()
+        room = available - zoom_width
+        compact = full_width > room
+        suppressed = compact and compact_width > room
+        if (compact != self._page_label_compact
+                or suppressed != self._page_indicator_suppressed):
+            self._page_label_compact = compact
+            self._page_indicator_suppressed = suppressed
+            shown = self._is_base_visible(self.paging_of_label) and not compact
+            self._applying_visibility = True
+            try:
+                self.paging_of_label.set_visible(shown)
+            finally:
+                self._applying_visibility = False
+        self._sync_page_indicator_visibility()
 
     def _on_more_button_active_changed(self, button, parameter):
         if not button.get_active() and self._overflow_menu_dirty:
@@ -903,7 +1017,7 @@ class PreviewPanelView(Gtk.Box):
             widget = getattr(self, name)
             if widget not in self._collapsed or not self._is_base_visible(widget):
                 continue
-            if name in ('paging_of_label', 'diff_count_label'):
+            if name == 'diff_count_label':
                 continue
             item = self._create_overflow_item(name, widget)
             if item is not None:
@@ -1024,20 +1138,22 @@ class PreviewPanelView(Gtk.Box):
             round(_scaled_px(self.CARD_BOTTOM_MARGIN) * (1.0 - progress)))
 
     def set_zoom_controls_bottom_inset(self, inset):
-        '''把右下角缩放胶囊上移，避开覆盖在预览区底部的构建日志面板。
+        '''把底部两枚悬浮胶囊一起上移，避开覆盖在预览区底部的构建日志面板。
 
-        inset 是面板可见高度；0 表示恢复默认贴底位置。只在值变化时写
+        inset 是面板可见高度；0 表示恢复默认贴底位置。右下缩放胶囊与
+        左下页码胶囊必须同步，否则两者会一高一低地错开。只在值变化时写
         margin，避免布局回调里反复触发重排。
         '''
         inset = max(0, int(inset))
-        if inset == self._zoom_bottom_inset:
+        if inset == self._floating_bottom_inset:
             return
-        self._zoom_bottom_inset = inset
+        self._floating_bottom_inset = inset
         margin = _scaled_px(self.ZOOM_CONTROLS_MARGIN) + inset
-        if margin == self._zoom_bottom_margin:
+        if margin == self._floating_bottom_margin:
             return
-        self._zoom_bottom_margin = margin
+        self._floating_bottom_margin = margin
         self.zoom_controls.set_margin_bottom(margin)
+        self.page_indicator.set_margin_bottom(margin)
 
     def set_diff_toggle_visible(self, enabled):
         '''启用/禁用 Diff 档位（**不增删**档位本身）。
