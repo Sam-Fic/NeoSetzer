@@ -188,6 +188,108 @@ class GitPdfDiffWiringTest(unittest.TestCase):
             mock.Mock(), {'path': 'a.tex'}, None, token=6, backend=object()))
         self.assertIsNone(section._pdf_diff_pending)
 
+    def _done_section(self, document):
+        from unittest import mock
+        section = self._bare_section()
+        section.repo = mock.Mock(root='/repo/proj')
+        section._preview_target_document = mock.Mock(return_value=document)
+        section._discard_unused_pdf_backend = mock.Mock()
+        section.show_error = mock.Mock()
+        section._show_text_diff = mock.Mock()
+        return section
+
+    def _done_document(self):
+        from unittest import mock
+        document = mock.Mock()
+        document.get_filename.return_value = '/repo/proj/main.tex'
+        document.preview = mock.Mock(presenter=None)
+        return document
+
+    def test_result_carries_synctex_and_filters_to_entry_file(self):
+        '''Git 结果保留 latexdiff 的 synctex，并只展示点击文件的改动。'''
+        document = self._done_document()
+        section = self._done_section(document)
+        synctex = {'pdf': '/tmp/diff.pdf', 'directory': '/tmp', 'files': {}}
+        payload = {
+            'pdf': '/tmp/diff.pdf', 'pages': 2, 'errors': [],
+            'backend': 'latexdiff', 'synctex': synctex,
+            'changes': [
+                {'n': 1, 'kind': 'add', 'page': 1, 'bbox': [1, 2, 3, 4],
+                 'file': 'chapters/a.tex', 'line': 2,
+                 'old_text': '', 'new_text': 'x'},
+                {'n': 2, 'kind': 'add', 'page': 1, 'bbox': [1, 2, 3, 4],
+                 'file': 'chapters/b.tex', 'line': 2,
+                 'old_text': '', 'new_text': 'y'},
+            ],
+        }
+        entry = {'path': 'chapters/a.tex'}
+        section._on_pdf_diff_done(document, entry, payload, token=7,
+                                  backend=object())
+        result = document.preview.set_diff_result.call_args.args[0]
+        self.assertEqual(len(result['changes']), 1)
+        self.assertEqual(result['changes'][0]['file'], 'chapters/a.tex')
+        self.assertEqual(result['synctex'], synctex)
+        section._show_text_diff.assert_not_called()
+
+    def test_result_copies_pdf_and_synctex_meta_to_same_dir(self):
+        '''PDF 副本旁边的 .synctex.gz 也要跟着复制，元数据改指副本目录。'''
+        import os
+        import tempfile
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        source = os.path.join(tmp.name, 'main-diff.pdf')
+        source_gz = os.path.join(tmp.name, 'main-diff.synctex.gz')
+        with open(source, 'wb') as handle:
+            handle.write(b'%PDF-1.4 diff')
+        with open(source_gz, 'wb') as handle:
+            handle.write(b'synctex-data')
+        document = self._done_document()
+        section = self._done_section(document)
+        synctex = {'pdf': source, 'directory': tmp.name, 'files': {}}
+        payload = {
+            'pdf': source, 'pages': 1, 'errors': [],
+            'backend': 'latexdiff', 'synctex': synctex,
+            'changes': [
+                {'n': 1, 'kind': 'add', 'page': 1, 'bbox': [1, 2, 3, 4],
+                 'file': 'chapters/a.tex', 'line': 2,
+                 'old_text': '', 'new_text': 'x'},
+            ],
+        }
+        section._on_pdf_diff_done(
+            document, {'path': 'chapters/a.tex'}, payload, token=7,
+            backend=object())
+        result = document.preview.set_diff_result.call_args.args[0]
+        destination = result['pdf']
+        self.addCleanup(section._remove_pdf_copy_files, destination)
+        self.assertNotEqual(destination, source)
+        self.assertTrue(os.path.isfile(destination))
+        self.assertEqual(result['synctex']['pdf'], destination)
+        self.assertEqual(result['synctex']['directory'],
+                         os.path.dirname(destination))
+        copied_gz = os.path.splitext(destination)[0] + '.synctex.gz'
+        self.assertTrue(os.path.isfile(copied_gz))
+        with open(copied_gz, 'rb') as handle:
+            self.assertEqual(handle.read(), b'synctex-data')
+
+    def test_no_changes_for_entry_file_falls_back_to_text_diff(self):
+        '''点击的文件在整篇 diff 里无改动时，回退该文件的文本 diff。'''
+        document = self._done_document()
+        section = self._done_section(document)
+        payload = {
+            'pdf': '/tmp/diff.pdf', 'pages': 2, 'errors': [],
+            'backend': 'latexdiff',
+            'changes': [
+                {'n': 1, 'kind': 'add', 'page': 1, 'bbox': [1, 2, 3, 4],
+                 'file': 'chapters/a.tex', 'line': 2,
+                 'old_text': '', 'new_text': 'x'},
+            ],
+        }
+        entry = {'path': 'chapters/c.tex'}
+        section._on_pdf_diff_done(document, entry, payload, token=7,
+                                  backend=object())
+        document.preview.set_diff_result.assert_not_called()
+        section._show_text_diff.assert_called_once_with(entry)
+
 
 if __name__ == '__main__':
     unittest.main()

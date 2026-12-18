@@ -1368,7 +1368,14 @@ class GitSection(object):
         # 结果（两者共用 preview 的 diff 槽位）。disarm 不打断 JOB-diff——
         # 紧接着的 git compare 正要用它。占位（begin_external_compare）则
         # 保证在途的 git compare 不会被关视图 / 关文档的 stop_compare 掐掉。
+        self._pdf_diff_previous_state = None
         if diff_review is not None:
+            capture = getattr(diff_review, 'capture_external_state', None)
+            if callable(capture):
+                try:
+                    self._pdf_diff_previous_state = capture()
+                except Exception:
+                    self._pdf_diff_previous_state = None
             diff_review.disarm()
             adopt = getattr(diff_review, 'adopt_external_backend', None)
             if callable(adopt):
@@ -1382,6 +1389,7 @@ class GitSection(object):
         except Exception:
             self._pdf_diff_running = False
             self._discard_unused_pdf_backend(session, diff_review)
+            self._restore_pdf_diff_baseline(diff_review)
             self._release_external_compare(diff_review)
             return False
         return True
@@ -1408,6 +1416,20 @@ class GitSection(object):
                       backend if backend is not None else session)
         return False
 
+    def _restore_pdf_diff_baseline(self, diff_review):
+        '''Git PDF diff 失败兜底后恢复发起前保存的基线状态（幂等）。'''
+        state = getattr(self, '_pdf_diff_previous_state', None)
+        self._pdf_diff_previous_state = None
+        if diff_review is None or not isinstance(state, dict):
+            return False
+        restore = getattr(diff_review, 'restore_external_state', None)
+        if not callable(restore):
+            return False
+        try:
+            return bool(restore(state))
+        except Exception:
+            return False
+
     def _on_pdf_diff_done(self, document, entry, payload, token=None, backend=None):
         # 即使已切到别的仓库/文档，也要释放旧文档自己的 compare 占位。
         build_system = getattr(document, 'build_system', None)
@@ -1421,7 +1443,9 @@ class GitSection(object):
                 or (current_target is not None and current_target is not document)
                 or not self.settings.get_value('preferences', 'git_integration')):
             self._discard_unused_pdf_backend(backend, diff_review)
+            self._restore_pdf_diff_baseline(diff_review)
             self._pdf_diff_pending = None
+            self._pdf_diff_running = False
             return False
         self._pdf_diff_running = False
         # 在途期间用户又选了别的文件：本次结果（成功或失败）都已过时，
@@ -1430,11 +1454,19 @@ class GitSection(object):
         self._pdf_diff_pending = None
         if pending is not None and pending['path'] != entry['path']:
             self._discard_unused_pdf_backend(backend, diff_review)
+            self._restore_pdf_diff_baseline(diff_review)
             self.on_file_row_activated(None, pending)
             return False
         failed = (payload is None or not isinstance(payload, dict)
                   or payload.get('pdf') is None)
         changes = (payload.get('changes') or []) if isinstance(payload, dict) else []
+        # Git 条目是单个文件：只展示该文件自己的改动，别把整篇文档里
+        # 其他文件的排版 diff 当成这个文件的。
+        entry_relative = self._pdf_diff_entry_relative_path(document, entry)
+        if entry_relative is not None:
+            changes = [change for change in changes
+                       if isinstance(change, dict)
+                       and (change.get('file') or '') == entry_relative]
         preview = getattr(document, 'preview', None)
         if (failed
                 or not changes
@@ -1443,6 +1475,7 @@ class GitSection(object):
             # PDF diff 没排出来 / 排出来无可见差异：报一条说明并兜底文本 diff
             # （文本 diff 一定能呈现该文件的改动，哪怕是纯注释级的）。
             self._discard_unused_pdf_backend(backend, diff_review)
+            self._restore_pdf_diff_baseline(diff_review)
             self.show_error(_('Could not render a PDF diff — showing the text diff instead'))
             self._show_text_diff(entry)
             return
@@ -1452,10 +1485,29 @@ class GitSection(object):
             from setzer.document.diff_view import blocks
             phitex_compare.pair_moves(changes)
             blocks.fingerprint_changes(changes)
+        rectangles = phitex_compare.changes_to_rectangles(changes)
+        if not rectangles:
+            # TeX 错误时 phitex 仍给非空 pdf 但定位全 null：没有可看的高亮
+            # 就按失败处理，兜底文本 diff，绝不交付空矩形的"成功"结果。
+            self._discard_unused_pdf_backend(backend, diff_review)
+            self._restore_pdf_diff_baseline(diff_review)
+            self.show_error(_('Could not render a PDF diff — showing the text diff instead'))
+            self._show_text_diff(entry)
+            return
+        pdf_path = self._copy_pdf_diff_result(payload.get('pdf'))
+        if pdf_path is None:
+            self._discard_unused_pdf_backend(backend, diff_review)
+            self._restore_pdf_diff_baseline(diff_review)
+            self.show_error(_('Could not render a PDF diff — showing the text diff instead'))
+            self._show_text_diff(entry)
+            return
+        synctex = self._copy_pdf_diff_synctex(
+            payload.get('synctex'), payload.get('pdf'), pdf_path)
+        self._pdf_diff_previous_state = None
         result = {
-            'rectangles': phitex_compare.changes_to_rectangles(changes),
+            'rectangles': rectangles,
             'changes': changes,
-            'pdf': payload.get('pdf'),
+            'pdf': pdf_path,
             'pages': payload.get('pages'),
             'change_count': len(changes),
             'errors': payload.get('errors') or [],
@@ -1471,6 +1523,11 @@ class GitSection(object):
             # 下游不必分支（缺键时 UI 会显示"未标注"，与这里一致）。
             'owners': {},
             'backend': payload.get('backend') or 'phitex',
+            'temporary_preview': False,
+            'accepted_view': False,
+            # latexdiff 的 SyncTeX 元数据：漏了就只能退化为文本匹配，
+            # 正反向同步不精确。
+            'synctex': synctex,
         }
         preview.set_diff_result(result)
         cleanup = getattr(diff_review, 'cleanup_replaced_backends', None)
@@ -1478,7 +1535,105 @@ class GitSection(object):
             cleanup()
         presenter = getattr(preview, 'presenter', None)
         if presenter is not None:
-            presenter.show_diff_view()
+            presenter.show_diff_view(auto_baseline=False)
+
+    def _copy_pdf_diff_result(self, source):
+        '''把固定路径的 diff PDF 拷到独立临时文件，交给预览使用。
+
+        PhiTeX 的 `.phitex/compare/main-diff.pdf` 是固定路径：后续 compare
+        或裁剪图命令都会覆写它，展示期间必须持有一份独立副本。
+        '''
+        if not source:
+            return None
+        if not os.path.isfile(source):
+            return source
+        import shutil
+        import tempfile
+        destination = None
+        try:
+            handle, destination = tempfile.mkstemp(
+                prefix='neosetzer-git-diff-', suffix='.pdf')
+            os.close(handle)
+            shutil.copyfile(source, destination)
+        except OSError:
+            if destination:
+                try:
+                    os.remove(destination)
+                except OSError:
+                    pass
+            return None
+        previous = getattr(self, '_pdf_diff_pdf_copy', None)
+        self._pdf_diff_pdf_copy = destination
+        if previous and previous != destination:
+            self._remove_pdf_copy_files(previous)
+        return destination
+
+    @staticmethod
+    def _remove_pdf_copy_files(path):
+        for candidate in (path,
+                          os.path.splitext(path)[0] + '.synctex.gz'):
+            try:
+                os.remove(candidate)
+            except OSError:
+                pass
+
+    @staticmethod
+    def _copy_pdf_diff_synctex(synctex, source_pdf, destination_pdf):
+        '''PDF 已被复制到独立临时文件时，把 .synctex.gz 一起带上并改元数据。
+
+        否则旧后端清理临时目录后，synctex 元数据仍指向已删除的原 PDF，
+        正反向同步会退回文本匹配。
+        '''
+        if not isinstance(synctex, dict) or not destination_pdf:
+            return synctex
+        source_pdf = synctex.get('pdf') or source_pdf
+        if not source_pdf:
+            return synctex
+        if os.path.abspath(source_pdf) == os.path.abspath(destination_pdf):
+            return synctex
+        source_dir = synctex.get('directory') or os.path.dirname(source_pdf)
+        source_gz = os.path.join(
+            source_dir,
+            os.path.splitext(os.path.basename(source_pdf))[0] + '.synctex.gz')
+        if not os.path.isfile(source_gz):
+            return synctex
+        destination_gz = (os.path.splitext(destination_pdf)[0]
+                          + '.synctex.gz')
+        import shutil
+        try:
+            shutil.copyfile(source_gz, destination_gz)
+        except OSError:
+            try:
+                os.remove(destination_gz)
+            except OSError:
+                pass
+            return synctex
+        updated = dict(synctex)
+        updated['pdf'] = destination_pdf
+        updated['directory'] = os.path.dirname(destination_pdf)
+        return updated
+
+    def _pdf_diff_entry_relative_path(self, document, entry):
+        '''点击的 Git 条目 → 相对预览主文件目录的路径（/ 分隔）。'''
+        path = entry.get('path') if isinstance(entry, dict) else None
+        if not path or not isinstance(path, str):
+            return None
+        repo = getattr(self, 'repo', None)
+        root = getattr(repo, 'root', None)
+        getter = getattr(document, 'get_filename', None)
+        filename = None
+        if callable(getter):
+            try:
+                filename = getter()
+            except Exception:
+                filename = None
+        if (not isinstance(root, str) or not isinstance(filename, str)
+                or not filename):
+            return None
+        project_dir = os.path.dirname(os.path.abspath(filename))
+        clicked = os.path.normpath(os.path.join(root, path))
+        relative = os.path.relpath(clicked, project_dir)
+        return relative.replace(os.sep, '/')
 
     @staticmethod
     def _release_external_compare(diff_review):

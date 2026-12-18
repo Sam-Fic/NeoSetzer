@@ -268,11 +268,15 @@ class PreviewPresenter(object):
         detail = getattr(preview, 'diff_failure_detail', '')
         self._show_diff_failed_toast(detail)
 
-    def show_diff_view(self):
+    def show_diff_view(self, auto_baseline=True):
         '''切到 diff 档（toast 动作按钮的落点）。
 
         预览面板不在前台时先把它切回来——diff 档在预览工具栏里，侧栏停在
         帮助面板的话点这个按钮看不到东西。
+
+        auto_baseline=False 供 Git 页交付「工作区 vs HEAD」结果后进入档位：
+        该结果不依托 DiffReview 基线（发起前已 disarm），不能触发自动取
+        HEAD 基线并重跑一轮 compare 把 git 结果覆盖掉。
 
         workspace 挂在 ServiceLocator 上，**不是** MainWindow 的属性：MainWindow
         只管 widget（preview_panel 等），workspace 由 bootstrap 另行注入。早先
@@ -292,7 +296,13 @@ class PreviewPresenter(object):
         workspace.set_show_preview(True)
         # 预览已弹出独立窗口时侧栏不再承载 PDF，diff 在那扇窗口里看，
         # 这里的 set_mode 只负责侧栏档位，仍然安全（set_mode 自己会回落）。
-        presenter.set_mode('diff')
+        if auto_baseline:
+            presenter.set_mode('diff')
+            return
+        try:
+            presenter.set_mode('diff', auto_baseline=False)
+        except TypeError:
+            presenter.set_mode('diff')
 
     def on_external_pdf_reload_requested(self):
         self.preview.reload_external_pdf()
