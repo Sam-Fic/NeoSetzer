@@ -323,6 +323,9 @@ class AiAnnotationsTest(unittest.TestCase):
         self.model.mark_sent(annotation['id'])
         self.assertTrue(annotation['sent'])
         self.assertEqual(self.events, ['changed'])
+        # 已发送批注进入 History：源码高亮随之移除。
+        self.assertFalse(
+            self.iter_at(1, 0).has_tag(self.model._tag))
         with patch('builtins._', lambda text: text, create=True):
             tooltip = self.model.get_tooltip_text(annotation)
         self.assertIn('Sent', tooltip)
@@ -330,6 +333,16 @@ class AiAnnotationsTest(unittest.TestCase):
         # 重复标记同一状态不重复发通知
         self.model.mark_sent(annotation['id'])
         self.assertEqual(self.events, ['changed'])
+
+    def test_unsent_restores_annotation_highlight(self):
+        self.select(1, 0, 1, 3)
+        annotation = self.model.add_from_selection('note', 'Explain')
+        self.model.mark_sent(annotation['id'], True)
+        self.assertFalse(
+            self.iter_at(1, 0).has_tag(self.model._tag))
+        self.model.mark_sent(annotation['id'], False)
+        self.assertTrue(
+            self.iter_at(1, 0).has_tag(self.model._tag))
 
     def test_snapshot_restore_preserves_state_and_renumbers_anchor(self):
         self.model.set_number_allocator(lambda: 7)
@@ -348,6 +361,9 @@ class AiAnnotationsTest(unittest.TestCase):
         self.assertEqual(restored['comment'], 'keep')
         self.assertEqual(restored['preset'], 'Improve writing')
         self.assertTrue(restored['sent'])
+        # 恢复的 History 批注不重新高亮源码。
+        self.assertFalse(
+            self.iter_at(2, 0).has_tag(self.model._tag))
         self.assertEqual(self.model.get_line_range(restored), (3, 3))
         self.assertEqual(self.model.get_text(restored), 'two')
 

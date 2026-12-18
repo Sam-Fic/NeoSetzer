@@ -280,6 +280,9 @@ class PreviewAnnotations(object):
             if model is None:
                 continue
             for annotation in model.get_all():
+                # 已发送（History）批注不再在 PDF 上显示角标。
+                if annotation.get('sent'):
+                    continue
                 key = (document, annotation['id'])
                 iters = model.get_iters(annotation)
                 line_range = model.get_line_range(annotation)
@@ -526,7 +529,8 @@ class PreviewAnnotations(object):
             document = job['document']
             model = getattr(document, 'ai_annotations', None)
             annotation = model.get_by_id(job['annotation_id']) if model else None
-            if (annotation is None or document not in self._documents()
+            if (annotation is None or annotation.get('sent')
+                    or document not in self._documents()
                     or not self._source_is_current(document)
                     or not self._synctex_is_fresh()):
                 continue

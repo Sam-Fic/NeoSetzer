@@ -348,9 +348,18 @@ class AiAnnotations(Observable):
         annotation = self.get_by_id(annotation_id)
         if annotation is None:
             return
-        if bool(annotation.get('sent')) == bool(sent):
+        sent = bool(sent)
+        if bool(annotation.get('sent')) == sent:
             return
-        annotation['sent'] = bool(sent)
+        annotation['sent'] = sent
+        # 已发送的批注进入 History，不再在源码中高亮；恢复未发送时重新上色。
+        iters = self.get_iters(annotation)
+        if iters is not None:
+            start, end = iters
+            if sent:
+                self.source_buffer.remove_tag(self._tag, start, end)
+            else:
+                self.source_buffer.apply_tag(self._tag, start, end)
         self._notify_annotations_changed()
 
     def snapshot_for_undo(self, annotation_id):
@@ -551,7 +560,9 @@ class AiAnnotations(Observable):
         end = buffer.get_iter_at_offset(end_offset)
         start_mark = buffer.create_mark(None, start, True)
         end_mark = buffer.create_mark(None, end, False)
-        buffer.apply_tag(self._tag, start, end)
+        # History 批注只作记录，不在源码中高亮。
+        if not sent:
+            buffer.apply_tag(self._tag, start, end)
         if number is None:
             number = (self._number_allocator() if self._number_allocator is not None
                       else self._next_number)

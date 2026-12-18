@@ -1508,6 +1508,9 @@ class Gutter(object):
         folded_regions = [region for region in getattr(folding, 'folding_regions', {}).values()
                           if region.get('is_folded')]
         for annotation in model.get_all():
+            # 已发送（History）批注只是历史记录，不再在源码 gutter 显示角标。
+            if annotation.get('sent'):
+                continue
             line_range = model.get_line_range(annotation)
             if line_range is None:
                 continue

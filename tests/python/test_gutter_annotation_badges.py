@@ -198,6 +198,14 @@ class GutterHarness:
 
 class AnnotationLineMappingTest(unittest.TestCase):
 
+    def test_sent_history_annotation_has_no_badge(self):
+        harness = GutterHarness()
+        harness.model.annotations[0]['sent'] = True
+        harness.gutter._rebuild_annotation_lines()
+        self.assertEqual(
+            [item['id'] for item in harness.gutter._annotations_by_line[0]],
+            [2])
+
     def test_same_line_keeps_all_annotations_sorted_by_number(self):
         harness = GutterHarness()
         harness.model.ranges = [(2, 2), (2, 3)]

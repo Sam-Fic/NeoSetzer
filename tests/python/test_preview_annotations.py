@@ -309,6 +309,14 @@ class RefreshMappingTest(unittest.TestCase):
         harness.obj._start_query.assert_not_called()
         harness.obj._publish_markers.assert_called_once_with()
 
+    def test_sent_history_annotation_is_not_published(self):
+        harness = PreviewHarness()
+        harness.annotation['sent'] = True
+        harness.obj._refresh_now()
+        self.assertEqual(harness.obj._visible_marker_data, {})
+        harness.obj._start_query.assert_not_called()
+        harness.obj._publish_markers.assert_called_once_with()
+
     def test_stale_native_anchor_falls_back_to_query_snapshot(self):
         harness = PreviewHarness()
         harness.annotation['pdf_anchor']['pdf_version'] = 1
