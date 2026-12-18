@@ -85,6 +85,7 @@ class ProjectBuildConfigurationDialog():
             'root_document': None,
             'output_directory': None,
             'interpreter': None,
+            'phitex_engine': None,
             'use_latexmk': None,
             'cleanup_build_files': None,
             'shell_mode': None,
@@ -98,6 +99,7 @@ class ProjectBuildConfigurationDialog():
         copy = dict(profile)
         # 缺失配置时 load_profiles() 返回各键为 None 的占位 profile，
         # 此处须容忍 None（不能依赖 .get 的缺省值——键存在但值为 None）。
+        copy['phitex_engine'] = profile.get('phitex_engine')
         copy['additional_arguments'] = tuple(profile.get('additional_arguments') or ())
         copy['tasks'] = list(profile.get('tasks') or [TASK_TYPE_LATEX])
         return copy
@@ -124,6 +126,18 @@ class ProjectBuildConfigurationDialog():
         value = self.settings.get_value(
             'preferences', 'build_option_system_commands')
         return value if value in _SHELL_MODE_ORDER else 'disable'
+
+    def _global_phitex_engine(self):
+        value = self.settings.get_value('preferences', 'phitex_engine')
+        return value if value in ('auto', 'pdflatex', 'xelatex') else 'auto'
+
+    @staticmethod
+    def _phitex_engine_label(value):
+        return {
+            'auto': _('Automatic (from document)'),
+            'pdflatex': 'PDFLaTeX',
+            'xelatex': 'XeLaTeX',
+        }.get(value, value)
 
     @staticmethod
     def _shell_mode_label(value):
@@ -155,7 +169,7 @@ class ProjectBuildConfigurationDialog():
         return value
 
     def _refresh_inheritance_states(self):
-        for field in ('interpreter', 'use_latexmk',
+        for field in ('interpreter', 'phitex_engine', 'use_latexmk',
                       'cleanup_build_files', 'shell_mode'):
             self._refresh_inheritance_state(field)
 
@@ -164,6 +178,16 @@ class ProjectBuildConfigurationDialog():
         if field == 'interpreter':
             row = self.view.interpreter_combo
             global_label = interpreter_name(self._global_interpreter())
+            if row.get_active_id() is None:
+                row.set_subtitle(_('Global default: {value}').format(
+                    value=global_label))
+            else:
+                row.set_subtitle(_('Project override (global: {value})').format(
+                    value=global_label))
+        elif field == 'phitex_engine':
+            row = self.view.phitex_engine_combo
+            global_label = self._phitex_engine_label(
+                self._global_phitex_engine())
             if row.get_active_id() is None:
                 row.set_subtitle(_('Global default: {value}').format(
                     value=global_label))
@@ -241,6 +265,9 @@ class ProjectBuildConfigurationDialog():
         self.view.interpreter_combo.connect(
             'notify::selected',
             lambda *args: self._refresh_inheritance_state('interpreter'))
+        self.view.phitex_engine_combo.connect(
+            'notify::selected',
+            lambda *args: self._refresh_inheritance_state('phitex_engine'))
         self.view.shell_mode_combo.connect(
             'notify::selected',
             lambda *args: self._refresh_inheritance_state('shell_mode'))
@@ -283,6 +310,7 @@ class ProjectBuildConfigurationDialog():
         self.view.output_directory_entry.set_text(profile.get('output_directory') or '')
         # None 在组合框中对应首项「Follow global default」。
         self.view.interpreter_combo.set_active_id(profile.get('interpreter'))
+        self.view.phitex_engine_combo.set_active_id(profile.get('phitex_engine'))
         self.view.additional_arguments_entry.set_text(
             ' '.join(profile.get('additional_arguments') or ()))
         self.view.latexmk_switch.set_active(
@@ -536,6 +564,9 @@ class ProjectBuildConfigurationDialog():
         profile['interpreter'] = self._value_override(
             self.view.interpreter_combo.get_active_id(),
             self._global_interpreter())
+        profile['phitex_engine'] = self._value_override(
+            self.view.phitex_engine_combo.get_active_id(),
+            self._global_phitex_engine())
         # 开关/下拉只有真的偏离全局值才落成项目覆盖，其余保持 None（跟随）。
         profile['use_latexmk'] = self._switch_override(
             self.view.latexmk_switch, 'use_latexmk')

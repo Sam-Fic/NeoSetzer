@@ -42,6 +42,7 @@ class ProjectBuildConfigurationTest(unittest.TestCase):
             configuration.save({
                 'root_document': 'main.tex',
                 'interpreter': 'lualatex',
+                'phitex_engine': 'xelatex',
                 'use_latexmk': True,
                 'cleanup_build_files': False,
                 'shell_mode': 'restricted',
@@ -53,6 +54,7 @@ class ProjectBuildConfigurationTest(unittest.TestCase):
             self.assertEqual(values['root_document'], 'main.tex')
             self.assertEqual(values['output_directory'], 'build')
             self.assertEqual(values['interpreter'], 'lualatex')
+            self.assertEqual(values['phitex_engine'], 'xelatex')
             self.assertTrue(values['use_latexmk'])
             self.assertFalse(values['cleanup_build_files'])
             self.assertEqual(values['shell_mode'], 'restricted')
@@ -229,6 +231,17 @@ class ProjectBuildConfigurationTest(unittest.TestCase):
             self.assertIsNone(values['bibliography_backend'])
             self.assertIsNone(values['use_latexmk'])
             self.assertIsNone(values['cleanup_build_files'])
+
+    def test_phitex_engine_whitelist_and_inheritance(self):
+        '''phitex_engine 只保留 auto/pdflatex/xelatex，其余落 None 跟随全局。'''
+        with tempfile.TemporaryDirectory() as project:
+            configuration = ProjectBuildConfiguration(project)
+            for value in ('auto', 'pdflatex', 'xelatex'):
+                configuration.save({'phitex_engine': value})
+                self.assertEqual(configuration.load()['phitex_engine'], value)
+            for bad in ('lualatex', 'phitex', '', 1):
+                configuration.save({'phitex_engine': bad})
+                self.assertIsNone(configuration.load()['phitex_engine'])
 
     def test_write_rejects_absolute_root_document(self):
         with tempfile.TemporaryDirectory() as project:

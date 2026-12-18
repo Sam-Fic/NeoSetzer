@@ -88,9 +88,14 @@ class BuilderBuildLaTeX(builder_build.BuilderBuild):
             # biber、makeindex 全部在进程内跑），且 PDF 与 pdflatex 逐字节一致，
             # 因此既不套 latexmk（否则双重编排）也不拆多遍 job。参数形态与
             # texlive 引擎不同：输出目录是 -o/--output-dir、SynTeX 是 --synctex
-            # 开关、文件名是位置参数。引擎由文档自行决定（fontspec → xelatex），
-            # 也可由 % !TEX program 注释或 phitex.toml 指定；lualatex 尚不支持。
+            # 开关、文件名是位置参数。引擎默认由文档自行决定（fontspec →
+            # xelatex），也可由 % !TEX program 注释或 phitex.toml 指定；
+            # NeoSetzer 显式选择了引擎（pdflatex/xelatex）时以 --engine 覆盖。
+            # lualatex 尚不支持。
             build_command = ['phitex', 'build'] + extra_arguments
+            phitex_engine = query.build_data.get('phitex_engine', 'auto')
+            if phitex_engine in ('pdflatex', 'xelatex'):
+                build_command += ['--engine', phitex_engine]
             build_command += ['-o', output_directory]
             if enable_synctex:
                 build_command += ['--synctex']
@@ -389,7 +394,8 @@ class BuilderBuildLaTeX(builder_build.BuilderBuild):
         session = self.phitex_session
         candidate = phitex_session.PhitexSession(
             query.tex_filename, output_directory, enable_synctex,
-            query.build_data['additional_arguments'])
+            query.build_data['additional_arguments'],
+            phitex_engine=query.build_data.get('phitex_engine', 'auto'))
         # 启动期参数变了就必须换一个 watch：正在跑的 session 不会重新读这些
         # 设置，继续复用会表现为"改了没反应"。指纹见 PhitexSession.config_signature。
         if (session is None or session.pid is None
@@ -559,7 +565,8 @@ class BuilderBuildLaTeX(builder_build.BuilderBuild):
         self.stop_phitex_session()
         candidate = phitex_session.PhitexSession(
             query.tex_filename, output_directory, enable_synctex,
-            query.build_data['additional_arguments'])
+            query.build_data['additional_arguments'],
+            phitex_engine=query.build_data.get('phitex_engine', 'auto'))
         # 同 run_via_phitex_session：start 期间也要能被停止打断。
         self.phitex_session = candidate
         if not candidate.start():
@@ -577,7 +584,7 @@ class BuilderBuildLaTeX(builder_build.BuilderBuild):
             self.shadow_runner = None
 
     def _after_synctex_copy(self, query, output_directory, interpreter,
-                            run_shadow=True):
+                            run_shadow=True, engine=None):
         '''synctex 复制成功后的影子链路：标记活动 gz 来源并唤醒运行器。
 
         mark_phitex_source 与开关无关每次都调——上次会话留下的 shadow
@@ -585,25 +592,32 @@ class BuilderBuildLaTeX(builder_build.BuilderBuild):
 
         live 模式传 run_shadow=False：同步已走 origins，不再需要原生引擎
         后台重编；gz 只留给仍读 synctex 的批注/选区映射。
+        engine 是本次主构建的显式 PhiTeX 引擎；缺省从 query 的构建数据取。
         '''
         folder = synctex_folder(self.config_folder, query.tex_filename)
         shadow_synctex.mark_phitex_source(folder, query.tex_filename)
         if (run_shadow and interpreter == 'phitex'
                 and shadow_synctex.setting_enabled()):
-            self._shadow_runner_for(query, output_directory).notify_dirty()
+            self._shadow_runner_for(query, output_directory,
+                                    engine).notify_dirty()
 
-    def _shadow_runner_for(self, query, output_directory):
+    def _shadow_runner_for(self, query, output_directory, engine=None):
         output_directory = output_directory or os.path.dirname(query.tex_filename)
+        if engine is None:
+            engine = query.build_data.get('phitex_engine', 'auto')
+        override_engine = engine if engine in ('pdflatex', 'xelatex') else None
         runner = self.shadow_runner
         if (runner is None or runner.stopped
                 or runner.tex_filename != query.tex_filename
-                or runner.output_directory != output_directory):
+                or runner.output_directory != output_directory
+                or runner.engine != override_engine):
             if runner is not None:
                 runner.stop()
             folder = synctex_folder(self.config_folder, query.tex_filename)
             runner = shadow_synctex.ShadowSynctexRunner(
                 query.tex_filename, output_directory, folder,
-                on_installed=self._on_shadow_synctex_installed)
+                on_installed=self._on_shadow_synctex_installed,
+                engine=override_engine)
             self.shadow_runner = runner
         return runner
 

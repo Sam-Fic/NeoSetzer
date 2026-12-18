@@ -206,9 +206,10 @@ class BuildSystem(Observable):
     def _set_query_build_data(self, query_obj, text, interpreter, use_latexmk,
                               output_chain, additional_arguments, do_cleanup,
                               enable_synctex, project_configuration,
-                              project_data):
+                              project_data, phitex_engine='auto'):
         query_obj.build_data['text'] = text
         query_obj.build_data['latex_interpreter'] = interpreter
+        query_obj.build_data['phitex_engine'] = phitex_engine
         query_obj.build_data['use_latexmk'] = use_latexmk
         query_obj.build_data['output_chain'] = output_chain
         query_obj.build_data['additional_arguments'] = additional_arguments
@@ -437,7 +438,8 @@ class BuildSystem(Observable):
                     self.document.filename,
                     builder.last_output_directory,
                     folder,
-                    on_installed=builder._on_shadow_synctex_installed)
+                    on_installed=builder._on_shadow_synctex_installed,
+                    engine=self._shadow_override_engine())
                 builder.shadow_runner = runner
             runner.notify_dirty()
 
@@ -926,6 +928,23 @@ class BuildSystem(Observable):
         '''
         return self.describe_interpreter(text)[0]
 
+    def get_effective_phitex_engine(self, project_data=None):
+        '''PhiTeX 底层引擎：项目配置 > 全局偏好，归一化为 auto/pdflatex/xelatex。
+
+        auto 表示不传 --engine，交给 PhiTeX 自己按文档决定；显式值才覆盖。
+        '''
+        if project_data is None:
+            project_data = self._project_build_data()[1]
+        value = self._effective_build_value('phitex_engine', project_data)
+        if value in ('pdflatex', 'xelatex'):
+            return value
+        return 'auto'
+
+    def _shadow_override_engine(self):
+        '''影子 synctex 的显式引擎覆盖；auto 返回 None（跟随原判定链）。'''
+        engine = self.get_effective_phitex_engine()
+        return None if engine == 'auto' else engine
+
     def describe_interpreter_fallback(self):
         '''清除每文档覆盖后会落到的 (引擎, 来源)：项目配置 > 全局偏好。
 
@@ -1203,6 +1222,7 @@ class BuildSystem(Observable):
             # 收在 get_effective_interpreter 里，auto_build 与偏好页共用。
             project_configuration, project_data = self._project_build_data()
             interpreter = self.get_effective_interpreter(text)
+            phitex_engine = self.get_effective_phitex_engine(project_data)
             use_latexmk = self._effective_build_value(
                 'use_latexmk', project_data)
             output_chain = self.settings.get_value('preferences', 'latexmk_output_chain')
@@ -1257,7 +1277,7 @@ class BuildSystem(Observable):
             self._set_query_build_data(
                 query_obj, text, interpreter, use_latexmk, output_chain,
                 additional_arguments, do_cleanup, enable_synctex,
-                project_configuration, project_data)
+                project_configuration, project_data, phitex_engine)
         elif mode == 'forward_sync':
             query_obj.jobs = ['forward_sync']
             # origins 命中时不需要 gz；只有未命中才会落到 builder_forward_sync
@@ -1287,7 +1307,7 @@ class BuildSystem(Observable):
             self._set_query_build_data(
                 query_obj, text, interpreter, use_latexmk, output_chain,
                 additional_arguments, do_cleanup, enable_synctex,
-                project_configuration, project_data)
+                project_configuration, project_data, phitex_engine)
             query_obj.can_sync = False
             query_obj.forward_sync_data['filename'] = synctex_arguments['filename']
             query_obj.forward_sync_data['line'] = synctex_arguments['line']

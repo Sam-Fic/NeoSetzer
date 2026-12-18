@@ -65,6 +65,7 @@ _PROFILE_KEYS = (
     'root_document',
     'output_directory',
     'interpreter',
+    'phitex_engine',
     'use_latexmk',
     'cleanup_build_files',
     'shell_mode',
@@ -76,6 +77,7 @@ _PROFILE_KEYS = (
 # dropped to None when a profile is saved or loaded, so a hostile project
 # file cannot steer the build towards arbitrary engines or shells.
 _INTERPRETERS = frozenset(('pdflatex', 'xelatex', 'lualatex', 'tectonic', 'phitex'))
+_PHITEX_ENGINES = frozenset(('auto', 'pdflatex', 'xelatex'))
 _SHELL_MODES = frozenset(('disable', 'restricted', 'enable'))
 _BIBLIOGRAPHY_BACKENDS = frozenset(('auto', 'bibtex', 'biber'))
 
@@ -382,6 +384,10 @@ class ProjectBuildConfiguration:
             elif key == 'interpreter':
                 sanitized[key] = (value if isinstance(value, str)
                                   and value in _INTERPRETERS else None)
+            elif key == 'phitex_engine':
+                # None = 跟随全局偏好；auto = 显式要求 PhiTeX 按文档自判。
+                sanitized[key] = (value if isinstance(value, str)
+                                  and value in _PHITEX_ENGINES else None)
             elif key in ('use_latexmk', 'cleanup_build_files'):
                 sanitized[key] = value if isinstance(value, bool) else None
             elif key == 'shell_mode':

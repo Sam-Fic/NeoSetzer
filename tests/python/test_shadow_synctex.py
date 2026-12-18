@@ -193,6 +193,23 @@ class EngineDetectTest(unittest.TestCase):
         self.run_mock.return_value = (None, None)
         self.assertEqual(ss.detect_engine(self.main), 'pdflatex')
 
+    def test_explicit_override_wins_over_every_auto_source(self):
+        '''--engine 优先级高于 config/session.log/magic comment/fontspec。'''
+        self.run_mock.return_value = (0, '  engine  pdflatex (yours)\n')
+        self.session_log('PhiTeX 1.0.4  main.tex → main.pdf  pdflatex · 1 thread\n')
+        write(self.main, '% !TEX program = pdflatex\n\\usepackage{fontspec}\n')
+        self.assertEqual(
+            ss.detect_engine(self.main, override_engine='xelatex'), 'xelatex')
+        self.run_mock.return_value = (0, '  engine  xelatex (yours)\n')
+        write(self.main, '% !TEX program = xelatex\n')
+        self.assertEqual(
+            ss.detect_engine(self.main, override_engine='pdflatex'), 'pdflatex')
+
+    def test_none_or_auto_override_keeps_the_auto_chain(self):
+        self.run_mock.return_value = (0, '  engine  xelatex (yours)\n')
+        self.assertEqual(ss.detect_engine(self.main, override_engine=None), 'xelatex')
+        self.assertEqual(ss.detect_engine(self.main, override_engine='auto'), 'xelatex')
+
 
 class SidecarTest(unittest.TestCase):
 
@@ -571,6 +588,7 @@ class BuildSystemGatingTest(unittest.TestCase):
             _synctex_fresh_cache=None,
             add_change_code=mock.Mock(),
             get_effective_interpreter=lambda: 'phitex',
+            _shadow_override_engine=lambda: None,
             builders={'build_latex': SimpleNamespace(
                 shadow_runner=None, last_output_directory=self.config,
                 _on_shadow_synctex_installed=mock.Mock())})
@@ -666,11 +684,13 @@ class BuildSystemGatingTest(unittest.TestCase):
 class FakeRunner:
     instances = []
 
-    def __init__(self, tex_filename, output_directory, folder, on_installed=None):
+    def __init__(self, tex_filename, output_directory, folder, on_installed=None,
+                 engine=None):
         self.tex_filename = tex_filename
         self.output_directory = output_directory or os.path.dirname(tex_filename)
         self.folder = folder
         self.on_installed = on_installed
+        self.engine = engine
         self.stopped = False
         self.notified = 0
         FakeRunner.instances.append(self)
@@ -704,7 +724,8 @@ class BuilderMountTest(unittest.TestCase):
                      'stop_phitex_session'):
             setattr(self.builder, name,
                     types.MethodType(getattr(self.fns, name), self.builder))
-        self.query = SimpleNamespace(tex_filename='/proj/main.tex')
+        self.query = SimpleNamespace(
+            tex_filename='/proj/main.tex', build_data={'phitex_engine': 'auto'})
 
     def test_phitex_copy_marks_source_and_notifies(self):
         self.builder._after_synctex_copy(self.query, '/proj/out', 'phitex')
@@ -747,6 +768,31 @@ class BuilderMountTest(unittest.TestCase):
         self.builder.stop_phitex_session()
         self.assertTrue(runner.stopped)
         self.assertIsNone(self.builder.shadow_runner)
+
+    def test_engine_can_be_passed_explicitly(self):
+        self.builder._after_synctex_copy(
+            self.query, '/proj/out', 'phitex', engine='xelatex')
+        self.assertEqual(FakeRunner.instances[0].engine, 'xelatex')
+
+    def test_engine_override_construction_and_restart(self):
+        self.query.build_data = {'phitex_engine': 'xelatex'}
+        self.builder._after_synctex_copy(self.query, '/proj/out', 'phitex')
+        self.assertEqual(len(FakeRunner.instances), 1)
+        self.assertEqual(FakeRunner.instances[0].engine, 'xelatex')
+        # 同一引擎复用，不重建。
+        self.builder._after_synctex_copy(self.query, '/proj/out', 'phitex')
+        self.assertEqual(len(FakeRunner.instances), 1)
+        # 切到另一引擎：停旧建新。
+        self.query.build_data = {'phitex_engine': 'pdflatex'}
+        self.builder._after_synctex_copy(self.query, '/proj/out', 'phitex')
+        self.assertEqual(len(FakeRunner.instances), 2)
+        self.assertTrue(FakeRunner.instances[0].stopped)
+        self.assertEqual(FakeRunner.instances[1].engine, 'pdflatex')
+        # 切回 auto：engine=None，同样重建。
+        self.query.build_data = {'phitex_engine': 'auto'}
+        self.builder._after_synctex_copy(self.query, '/proj/out', 'phitex')
+        self.assertEqual(len(FakeRunner.instances), 3)
+        self.assertIsNone(FakeRunner.instances[2].engine)
 
 
 class SettingsDefaultTest(unittest.TestCase):

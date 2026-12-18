@@ -77,11 +77,12 @@ class FakeSession:
     '''run_via_phitex_session 用到的 session 面，按顺序吐 status / payload。'''
 
     def __init__(self, tex_filename='/proj/main.tex', output_directory='/proj/out',
-                 enable_synctex=True, additional_arguments=''):
+                 enable_synctex=True, additional_arguments='', phitex_engine='auto'):
         self.tex_filename = tex_filename
         self.output_directory = output_directory
         self.enable_synctex = enable_synctex
         self.additional_arguments = additional_arguments
+        self.phitex_engine = phitex_engine
         self.pid = 4242
         self.build_results = [(True, dict())]
         self.problems_payloads = [{'build': None, 'problems': []}]
@@ -92,7 +93,7 @@ class FakeSession:
     @property
     def config_signature(self):
         return (self.tex_filename, self.output_directory, self.enable_synctex,
-                self.additional_arguments)
+                self.additional_arguments, self.phitex_engine)
 
     def start(self):
         return True

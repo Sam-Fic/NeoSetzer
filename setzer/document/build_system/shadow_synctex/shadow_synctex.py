@@ -250,10 +250,13 @@ def _engine_from_session_log(tex_filename, output_directory):
     return None
 
 
-def detect_engine(tex_filename, output_directory=None, tex_text=None):
-    '''影子编译用哪个原生引擎。优先级：phitex config 显式设置 >
-    session.log 头部（最近一次实际构建）> % !TEX program 注释 >
-    fontspec 探测 > pdflatex。'''
+def detect_engine(tex_filename, output_directory=None, tex_text=None,
+                  override_engine=None):
+    '''影子编译用哪个原生引擎。优先级：NeoSetzer 显式引擎（--engine）>
+    phitex config 显式设置 > session.log 头部（最近一次实际构建）>
+    % !TEX program 注释 > fontspec 探测 > pdflatex。'''
+    if override_engine in ('pdflatex', 'xelatex'):
+        return override_engine
     returncode, stdout = phitex_session.PhitexSession.run('config', 'engine')
     if returncode == 0 and stdout:
         match = _CONFIG_ENGINE_RE.search(stdout)
@@ -322,11 +325,14 @@ class ShadowSynctexRunner:
     subprocess，与 phitex_session 同风格）。stop 后永久停用，调用方
     丢弃引用、按需重建。'''
 
-    def __init__(self, tex_filename, output_directory, folder, on_installed=None):
+    def __init__(self, tex_filename, output_directory, folder, on_installed=None,
+                 engine=None):
         self.tex_filename = tex_filename
         self.output_directory = output_directory or os.path.dirname(tex_filename)
         self.folder = folder
         self.on_installed = on_installed
+        # 主构建显式选择的引擎（pdflatex/xelatex）；None 走自动判定链。
+        self.engine = engine if engine in ('pdflatex', 'xelatex') else None
         self.stopped = False
         self._lock = threading.Lock()
         self._dirty = False
@@ -378,7 +384,8 @@ class ShadowSynctexRunner:
         fingerprint = source_fingerprint(self.tex_filename)
         if fingerprint is None:
             return
-        engine = detect_engine(self.tex_filename, self.output_directory)
+        engine = detect_engine(self.tex_filename, self.output_directory,
+                               override_engine=self.engine)
         if sandbox.which_on_host(engine) is None:
             return
         shadow = shadow_directory(self.folder)

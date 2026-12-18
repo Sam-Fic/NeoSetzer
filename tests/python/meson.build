@@ -184,6 +184,7 @@ foreach t : [
   ['test_latexdiff_compare', 'test_latexdiff_compare.py'],
   ['test_persistence', 'test_persistence.py'],
   ['test_phitex_build_command', 'test_phitex_build_command.py'],
+  ['test_phitex_engine_setting', 'test_phitex_engine_setting.py'],
   ['test_phitex_compare', 'test_phitex_compare.py'],
   ['test_phitex_error_resilience', 'test_phitex_error_resilience.py'],
   ['test_phitex_migration_hint', 'test_phitex_migration_hint.py'],

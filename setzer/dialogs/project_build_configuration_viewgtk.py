@@ -250,6 +250,15 @@ class ProjectBuildConfigurationView(DialogView):
         self.interpreter_combo.set_title(_('Interpreter'))
         settings_group.add(self.interpreter_combo)
 
+        self.phitex_engine_combo = IdComboRow((
+            (None, _('Follow global default')),
+            ('auto', _('Automatic (from document)')),
+            ('pdflatex', 'PDFLaTeX'),
+            ('xelatex', 'XeLaTeX'),
+        ))
+        self.phitex_engine_combo.set_title(_('PhiTeX Engine'))
+        settings_group.add(self.phitex_engine_combo)
+
         self.bib_backend_combo = IdComboRow((
             (None, _('Automatic')),
             ('bibtex', 'BibTeX'),

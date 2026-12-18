@@ -47,6 +47,7 @@ _IMPORT_ENUM_VALUES = {
     'latexmk_output_chain': ('pdf', 'pdfps'),
     'build_timer': ('auto', 'always', 'never'),
     'phitex_session_retention': ('preview', 'all', 'none'),
+    'phitex_engine': ('auto', 'pdflatex', 'xelatex'),
     'preview_zoom': ('fit_to_width', 'fit_to_text_width', 'fit_to_height', 'manual'),
     'default_encoding': ('utf-8', 'iso-8859-1', 'windows-1252', 'utf-16'),
     'default_line_ending': ('\n', '\r\n', '\r'),
@@ -374,6 +375,11 @@ class Settings(Observable):
         # 每轮都冷启动——实测 62 页文档改一行 6–14 ms 变成 1.25 s。
         # 见 phitex_session.PhitexSession 与 builder_build_latex.run_via_phitex_session。
         self.defaults['preferences']['phitex_live_build'] = True
+        # PhiTeX 专用：底层引擎。auto = 不传 --engine，由 PhiTeX 按文档
+        # （fontspec 等）、% !TEX program 注释或 phitex.toml 自行决定；
+        # 显式值 pdflatex / xelatex 会以 --engine 传给 phitex build/watch
+        # 覆盖上述判定。
+        self.defaults['preferences']['phitex_engine'] = 'auto'
         # PhiTeX 专用：构建成功后台用原生引擎在影子目录重生成精确 synctex
         # （phitex 自己的 synctex 行号粗，见 synctex_line_repair 与 mapper
         # 兜底链）。呈现仍由 phitex 增量负责，影子产物校验布局一致后原子

@@ -31,6 +31,7 @@ wait → 取 PDF → 取问题。
 结果返回。
 '''
 
+import hashlib
 import json
 import os
 import re
@@ -52,19 +53,269 @@ WAIT_TIMEOUT = '2m'
 # session 子命令的进程开销实测约 6 ms/次，相对增量构建的 6–14 ms 不可忽略，
 # 因此一次构建只调用必需的三条。
 _CALL_TIMEOUT_S = 180
+# `session start` 会阻塞等待首轮完整构建，命令行向 phitex 宣称等 10m；
+# 客户端超时必须更大，否则大文档首启在 180s 被误杀成"起不来"。
+_START_CALL_TIMEOUT_S = 660
+
+# 与 latexdiff 默认 UNDERLINE 样式对齐：保留原字体字号，新增文字蓝色波浪线、
+# 删除文字红色删除线。PhiTeX 自带的 underline 宏按空格切词、把 CJK 长段塞进
+# 不可断行 hbox 导致超页；cfont 虽然能换行但会把新增改成无衬线、删除缩小。
+# 因此把样式恢复为 latexdiff 的样子，并通过文档类影子副本预定义
+# \DIFaddtex/\DIFdeltex；PhiTeX 的 diff preamble 用 \providecommand 定义
+# 这两个宏且插在 \begin{document} 之后，预定义的 CJK 安全版本不会被覆盖。
+_DIFF_STYLE = 'markup=underline,subtype=safe,add=#0000ff,del=#ff0000'
+# 注入不可用（找不到文档类/kpsewhich/外部旧 watch 无法重启）时的兜底：
+# cfont 只染色不改断行，至少不会让 CJK 长段溢出页面。
+_DIFF_STYLE_FALLBACK = 'markup=cfont,subtype=safe'
+
+# 追加到用户文档类最前面的注入片段。文档类文件在 @ 为字母的 catcode 下读入，
+# 但这里仍显式 \makeatletter 并保持到结尾，避免改变原文件对 @ 的预期。
+_DIFF_SHADOW_INJECTION = r'''\makeatletter
+\AtBeginDocument{%
+  \@ifundefined{color}{%
+    \IfFileExists{color.sty}{\RequirePackage{color}}{}%
+  }{}%
+  \@ifpackageloaded{xeCJK}{%
+    \@ifpackageloaded{xeCJKfntef}{}{%
+      \IfFileExists{xeCJKfntef.sty}{\RequirePackage{xeCJKfntef}}{}%
+    }%
+  }{}%
+  \ifdefined\CJKunderwave
+    \providecommand{\DIFaddtex}[1]{\ifmmode\mathsf{#1}\else{\color{blue}\CJKunderwave{#1}}\fi}%
+    \providecommand{\DIFdeltex}[1]{\ifmmode{\color{red}#1}\else{\color{red}\CJKsout{#1}}\fi}%
+  \else
+    \@ifpackageloaded{ulem}{}{%
+      \IfFileExists{ulem.sty}{\RequirePackage[normalem]{ulem}}{}%
+    }%
+    \providecommand{\DIFaddtex}[1]{\ifmmode\mathsf{#1}\else{\protect\color{blue}\uwave{#1}}\fi}%
+    \providecommand{\DIFdeltex}[1]{\ifmmode{\color{red}#1}\else{\protect\color{red}\sout{#1}}\fi}%
+  \fi
+}
+\makeatletter
+'''
+
+_DOCUMENTCLASS_RE = re.compile(
+    r'\\documentclass\s*(?:\[[^\]]*\])?\s*\{\s*([^}\s]+)\s*\}')
+_CLASS_NAME_RE = re.compile(r'^[A-Za-z][A-Za-z0-9_.-]*$')
+_REUSED_WATCH_RE = re.compile(r'\brunning pid \d+')
+
+
+def parse_documentclass(text):
+    r'''从主文件源码里取 \documentclass 的类名（去注释后首个匹配）。'''
+    if not text:
+        return None
+    cleaned_lines = []
+    for line in text.splitlines():
+        search_from = 0
+        cut = None
+        while True:
+            position = line.find('%', search_from)
+            if position < 0:
+                break
+            backslashes = 0
+            cursor = position - 1
+            while cursor >= 0 and line[cursor] == '\\':
+                backslashes += 1
+                cursor -= 1
+            if backslashes % 2 == 0:
+                cut = position
+                break
+            search_from = position + 1
+        cleaned_lines.append(line if cut is None else line[:cut])
+    match = _DOCUMENTCLASS_RE.search('\n'.join(cleaned_lines))
+    if match is None:
+        return None
+    name = match.group(1).strip()
+    if '..' in name or not _CLASS_NAME_RE.match(name):
+        return None
+    return name
+
+
+def _diff_shadow_cache_root():
+    '''影子类与 watch 标记的落盘根目录（Flatpak 下宿主也看得见）。'''
+    base = os.environ.get('XDG_CACHE_HOME') or os.path.expanduser('~/.cache')
+    return os.path.join(base, 'neosetzer', 'phitex-diff-shadow')
+
+
+def _diff_shadow_key(tex_filename):
+    absolute = os.path.abspath(tex_filename)
+    return hashlib.sha1(
+        absolute.encode('utf-8', 'replace')).hexdigest()[:16]
+
+
+def _read_host_file(path):
+    '''读取 TeX 发行版里的文件；Flatpak 下经宿主 cat 兜底。'''
+    try:
+        with open(path, 'rb') as handle:
+            return handle.read()
+    except OSError:
+        pass
+    if not sandbox.is_flatpak():
+        return None
+    spawn = sandbox.flatpak_spawn()
+    if spawn is None:
+        return None
+    try:
+        result = subprocess.run(
+            [spawn, '--host', 'cat', path],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if result.returncode != 0:
+        return None
+    return result.stdout or b''
+
+
+def _locate_tex_class(class_name, base_dir):
+    '''用 kpsewhich 找到用户文档类的真实文件内容，找不到返回 None。'''
+    executable = None
+    for finder in (shutil.which, sandbox.which_on_host):
+        try:
+            executable = finder('kpsewhich')
+        except Exception:
+            executable = None
+        if executable:
+            break
+    if not executable:
+        return None
+    try:
+        process = popen_no_window(
+            sandbox.spawn_argv([executable, class_name + '.cls']),
+            cwd=base_dir or None, env=build_env(),
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            text=True, errors='replace')
+        stdout, _ = process.communicate(timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if process.returncode != 0:
+        return None
+    for line in (stdout or '').splitlines():
+        candidate = line.strip()
+        if not candidate:
+            continue
+        if not os.path.isabs(candidate):
+            if not base_dir:
+                continue
+            candidate = os.path.join(base_dir, candidate)
+        content = _read_host_file(candidate)
+        if content is not None:
+            return content
+    return None
+
+
+def prepare_diff_shadow(tex_filename):
+    r'''生成带 diff 宏注入的文档类影子副本，返回可直接加进 TEXINPUTS 的目录。
+
+    只复制并包装主文件 \documentclass 指定的那一个类文件；其余文件仍由
+    kpathsea 正常搜索。任何一步失败都返回 None（调用方退回兜底样式），
+    绝不影响正常构建。
+    '''
+    if not tex_filename or not os.path.isfile(tex_filename):
+        return None
+    try:
+        with open(tex_filename, 'r', encoding='utf-8',
+                  errors='replace') as handle:
+            source = handle.read()
+    except OSError:
+        return None
+    class_name = parse_documentclass(source)
+    if class_name is None:
+        return None
+    class_bytes = _locate_tex_class(class_name, os.path.dirname(tex_filename))
+    if not class_bytes:
+        return None
+    bom = b''
+    if class_bytes.startswith(b'\xef\xbb\xbf'):
+        bom = b'\xef\xbb\xbf'
+        class_bytes = class_bytes[3:]
+    content = (bom + _DIFF_SHADOW_INJECTION.encode('ascii') + b'\n' + class_bytes)
+    shadow_dir = os.path.join(_diff_shadow_cache_root(),
+                              _diff_shadow_key(tex_filename))
+    target = os.path.join(shadow_dir, class_name + '.cls')
+    try:
+        os.makedirs(shadow_dir, exist_ok=True)
+        try:
+            with open(target, 'rb') as handle:
+                existing = handle.read()
+        except OSError:
+            existing = None
+        if existing != content:
+            temp_path = target + '.tmp'
+            with open(temp_path, 'wb') as handle:
+                handle.write(content)
+            os.replace(temp_path, target)
+    except OSError:
+        return None
+    return shadow_dir
+
+
+def _shadow_marker_path(tex_filename):
+    root = _diff_shadow_cache_root()
+    return os.path.join(root, _diff_shadow_key(tex_filename) + '.watch.json')
+
+
+def _write_shadow_marker(tex_filename, pid, shadow_dir):
+    '''记录"这个 pid 的 watch 是用带注入的 TEXINPUTS 启动的"（无 procfs 时用）。'''
+    if not tex_filename or pid is None or not shadow_dir:
+        return
+    path = _shadow_marker_path(tex_filename)
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, 'w', encoding='utf-8') as handle:
+            json.dump({'pid': int(pid), 'shadow': shadow_dir}, handle)
+    except (OSError, ValueError):
+        pass
+
+
+def _read_shadow_marker(tex_filename):
+    if not tex_filename:
+        return None
+    try:
+        with open(_shadow_marker_path(tex_filename), 'r',
+                  encoding='utf-8') as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _watch_shadow_state(pid, shadow_dir, tex_filename=None):
+    '''watch 是否带注入环境：True 是、False 否、None 无法确认。'''
+    if pid is None or not shadow_dir:
+        return False
+    try:
+        with open('/proc/{}/environ'.format(pid), 'rb') as handle:
+            raw = handle.read()
+    except OSError:
+        raw = None
+    if raw is not None:
+        for entry in raw.split(b'\0'):
+            if entry.startswith(b'TEXINPUTS='):
+                value = entry[len(b'TEXINPUTS='):].decode('utf-8', 'replace')
+                return shadow_dir in value.split(os.pathsep)
+        return False
+    marker = _read_shadow_marker(tex_filename)
+    if (isinstance(marker, dict) and marker.get('pid') == pid
+            and marker.get('shadow') == shadow_dir):
+        return True
+    return None
 
 
 class PhitexSession:
     '''一个文档对应一个常驻 watch 进程。'''
 
     def __init__(self, tex_filename, output_directory, enable_synctex=True,
-                 additional_arguments=''):
+                 additional_arguments='', phitex_engine='auto'):
         self.tex_filename = tex_filename
         self.output_directory = output_directory
         self.enable_synctex = enable_synctex
         # build_system 现在传 argv token 元组；旧调用方/测试仍可能传字符串。
         # 原样保存以保持 config_signature 的比较语义，拆分只在 build() 里做。
         self.additional_arguments = additional_arguments
+        # 显式底层引擎（pdflatex / xelatex）；auto 传 None，不追加 --engine，
+        # 让 PhiTeX 按文档自判。归一化保证指纹里只有两种有效形态。
+        self.phitex_engine = (phitex_engine if phitex_engine in ('pdflatex', 'xelatex')
+                              else 'auto')
         self.pid = None
         # viewer 的 HTTP URL（"http://127.0.0.1:PORT/TOKEN/"）：页 hash 与
         # origins 这些只存在于 viewer WS 上的元数据都要从它出发连接。start
@@ -76,6 +327,10 @@ class PhitexSession:
         # 返回，按钮停在"正在停止"。见 cancel_active_call。
         self._call_lock = threading.Lock()
         self._active_call = None
+        # start() 成功把注入 diff 宏的影子文档类放进 watch 的 TEXINPUTS 时
+        # 记录目录；compare 据此决定是否可用 latexdiff 同款样式，None 时退回
+        # CJK 不溢出的 cfont。
+        self._diff_shadow_dir = None
 
     @property
     def config_signature(self):
@@ -86,11 +341,11 @@ class PhitexSession:
         session 完全无效。构建前比对指纹，不一致就先停掉旧的再起新的——
         否则用户会对着一个"改了没反应"的开关（假生效）。
 
-        引擎名不在指纹里：PhiTeX 自己从文档判断（fontspec → xelatex），也自己
-        读 `% !TEX program` 注释，所以不需要 NeoSetzer 转译成 --engine。
+        引擎同样在指纹里：显式选择（pdflatex/xelatex）会以 --engine 传给
+        watch，auto 则让 PhiTeX 按文档自判；改选后下次构建先停旧 watch。
         '''
         return (self.tex_filename, self.output_directory, self.enable_synctex,
-                self.additional_arguments)
+                self.additional_arguments, self.phitex_engine)
 
     @staticmethod
     def _executable():
@@ -193,6 +448,11 @@ class PhitexSession:
             supported = returncode == 0
         cls._supports_compare_cache = supported
         return supported
+
+    @classmethod
+    def reset_capabilities_cache(cls):
+        '''清掉能力探测缓存：升级/安装/改配置后下一次询问必须重新探测。'''
+        cls._supports_compare_cache = None
 
     @classmethod
     def update_check_enabled(cls):
@@ -299,6 +559,9 @@ class PhitexSession:
         executable = self._executable()
         if executable is None:
             return False
+        shadow_dir = prepare_diff_shadow(self.tex_filename)
+        watch_env = self._watch_env(shadow_dir)
+        self._diff_shadow_dir = None
         watch_args = ['--exact']
         if isinstance(self.additional_arguments, str):
             try:
@@ -311,30 +574,75 @@ class PhitexSession:
             watch_args += list(self.additional_arguments)
         if self.output_directory:
             watch_args += ['-o', self.output_directory]
+        if self.phitex_engine in ('pdflatex', 'xelatex'):
+            watch_args += ['--engine', self.phitex_engine]
         if self.enable_synctex:
             watch_args += ['--synctex']
         command = ([executable, 'session', 'start', '--timeout', START_TIMEOUT,
                     self.tex_filename, '--'] + watch_args)
-        scope = self._scope_runner()
-        if scope is not None:
-            returncode, stdout = self._call(
-                [scope, '--user', '--scope', '--collect', '--quiet', '--'] + command,
-                track=True)
-            # systemd-run 不可用（容器/无用户 manager）时它自己失败；退回
-            # 直接启动。session start 幂等，半启动过也能安全再来一次。
-            if returncode not in (0, 1) or not stdout or _LAUNCH_RE.search(stdout) is None:
-                returncode, stdout = self._call(command, track=True)
-        else:
-            returncode, stdout = self._call(command, track=True)
+        returncode, stdout = self._launch_watch(command, watch_env)
         if returncode not in (0, 1) or not stdout:
             return False
         match = _LAUNCH_RE.search(stdout)
         if match is None:
             return False
-        self.pid = int(match.group(1))
+        pid = int(match.group(1))
+        if (shadow_dir is not None and _REUSED_WATCH_RE.search(stdout)
+                and _watch_shadow_state(pid, shadow_dir,
+                                        self.tex_filename) is not True):
+            # 复用的 watch 不是带注入 TEXINPUTS 起的（外部启动、旧版
+            # NeoSetzer 留下、或换了文档类）：停掉后按新 env 重起一次。
+            # 仍被复用时退回 cfont，避免反复重启。
+            self._call([executable, 'session', 'stop', '--session', str(pid),
+                        '-y'], timeout=15)
+            returncode, stdout = self._launch_watch(command, watch_env)
+            if returncode not in (0, 1) or not stdout:
+                return False
+            match = _LAUNCH_RE.search(stdout)
+            if match is None:
+                return False
+            pid = int(match.group(1))
+            if (_REUSED_WATCH_RE.search(stdout)
+                    and _watch_shadow_state(pid, shadow_dir,
+                                            self.tex_filename) is not True):
+                shadow_dir = None
+        self.pid = pid
         # 同一行还有 "viewer http://127.0.0.1:PORT/TOKEN/"（WS 元数据的入口）。
         self.viewer_url = viewer_protocol.parse_viewer_url(stdout)
+        self._diff_shadow_dir = shadow_dir
+        if shadow_dir is not None:
+            _write_shadow_marker(self.tex_filename, pid, shadow_dir)
         return True
+
+    def _launch_watch(self, command, env):
+        '''起 watch：有 systemd 时塞进独立 scope，失败退回直接启动。'''
+        scope = self._scope_runner()
+        if scope is not None:
+            returncode, stdout = self._call(
+                [scope, '--user', '--scope', '--collect', '--quiet', '--'] + command,
+                timeout=_START_CALL_TIMEOUT_S, track=True, env=env)
+            # systemd-run 不可用（容器/无用户 manager）时它自己失败；退回
+            # 直接启动。session start 幂等，半启动过也能安全再来一次。
+            if returncode in (0, 1) and stdout \
+                    and _LAUNCH_RE.search(stdout) is not None:
+                return returncode, stdout
+        return self._call(
+            command, timeout=_START_CALL_TIMEOUT_S, track=True, env=env)
+
+    @staticmethod
+    def _watch_env(shadow_dir):
+        '''watch 进程环境：把影子文档类目录前置到 TEXINPUTS。
+
+        末尾空段是 kpathsea 的"默认搜索路径"占位，不能省略；已有值
+        （终端继承或 Flatpak 的 `.:~/texmf/:`）原样保留在后面。
+        '''
+        env = build_env()
+        if not shadow_dir:
+            return env
+        existing = env.get('TEXINPUTS')
+        env['TEXINPUTS'] = (shadow_dir + os.pathsep + existing
+                            if existing else shadow_dir + os.pathsep)
+        return env
 
     def build(self, timeout=WAIT_TIMEOUT):
         '''等增量构建读入磁盘现状，返回 (是否成功, 状态 dict 或 None)。
@@ -446,9 +754,21 @@ class PhitexSession:
             reference = rev_or_path
         else:
             reference = os.path.abspath(rev_or_path)
+        # shadow 生效时用 latexdiff 同款外观（见 _DIFF_STYLE），否则退回
+        # cfont。`session png --compare` 没有 --style，沿用最近一次 compare
+        # 的 look，缩略图与 diff 视图自动一致。
+        style = (_DIFF_STYLE if self._diff_shadow_dir
+                 else _DIFF_STYLE_FALLBACK)
         returncode, stdout = self._call(
-            self._session_args('compare', '--json', reference),
+            self._session_args('compare', '--json', '--style',
+                               style, reference),
             timeout=timeout)
+        if returncode == 2 and not (stdout or '').strip():
+            # 更早的 1.0.x 可能还不认 --style（clap 未知参数退出 2 且 stdout
+            # 为空）：回退默认样式，保持 compare 可用。
+            returncode, stdout = self._call(
+                self._session_args('compare', '--json', reference),
+                timeout=timeout)
         return returncode, stdout
 
     def compare_stop(self):
@@ -531,6 +851,8 @@ class PhitexSession:
         走 png 而不是自己从 diff PDF 裁：png 按字形边界自动收边（--context
         的页边距），比拿 bbox 硬裁好看。
         '''
+        if self.pid is None:
+            return None, None
         from setzer.helpers.phitex_compare import looks_like_rev
         if looks_like_rev(baseline_ref):
             reference = baseline_ref
@@ -595,7 +917,7 @@ class PhitexSession:
         return [self._executable(), 'session', subcommand,
                 '--session', str(self.pid)] + list(extra)
 
-    def _call(self, command, timeout=_CALL_TIMEOUT_S, track=False):
+    def _call(self, command, timeout=_CALL_TIMEOUT_S, track=False, env=None):
         '''在 worker 线程里同步跑一条 phitex 子命令，返回 (returncode, stdout)。
 
         timeout 只在 communicate 上生效（进程起不来/启动阻塞由 Popen 层的
@@ -611,7 +933,8 @@ class PhitexSession:
             process = popen_no_window(
                 sandbox.spawn_argv(command),
                 cwd=os.path.dirname(self.tex_filename) or None,
-                env=build_env(), stdout=subprocess.PIPE,
+                env=build_env() if env is None else env,
+                stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL, text=True, errors='replace')
         except (FileNotFoundError, OSError):
             return None, None

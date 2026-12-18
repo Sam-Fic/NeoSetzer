@@ -138,9 +138,22 @@ class PageStructureTest(unittest.TestCase):
 
     def test_phitex_rows_live_in_the_phitex_group(self):
         for row in ('option_phitex_live_build', 'option_phitex_shadow_synctex',
-                    'option_phitex_session_retention'):
+                    'option_phitex_session_retention', 'option_phitex_engine'):
             self.assertIn(f'group_phitex.add(self.{row})', PAGE_SOURCE)
             self.assertNotIn(f'group_options.add(self.{row})', PAGE_SOURCE)
+
+    def test_phitex_engine_row_hidden_until_phitex_is_active(self):
+        self.assertIn('self.option_phitex_engine.set_visible(False)',
+                      PAGE_SOURCE)
+        self.assertIn('self.view.option_phitex_engine.set_visible(phitex_active)',
+                      PAGE_SOURCE)
+
+    def test_long_combo_subtitles_do_not_squeeze_dropdown_value(self):
+        # 副标题的自然宽度若不收窄，会按比例压缩右侧下拉，把当前值挤成省略号。
+        for row in ('option_phitex_engine',
+                    'option_phitex_session_retention',
+                    'option_output_chain', 'option_build_timer'):
+            self.assertIn(f'cap_row_subtitle_width(self.{row})', PAGE_SOURCE)
 
     def test_typst_group_starts_hidden(self):
         self.assertIn('group_typst.set_visible(False)', PAGE_SOURCE)

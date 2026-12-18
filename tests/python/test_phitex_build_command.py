@@ -82,6 +82,35 @@ class BuildCommandTest(unittest.TestCase):
             ['phitex', 'build', '--shell-escape', '-o', '/out', '--synctex',
              '/proj/main.tex'])
 
+    def test_phitex_passes_explicit_engine_override(self):
+        '''显式选择以 --engine 覆盖文档自判（fontspec / magic comment / toml）。'''
+        self.assertEqual(
+            self.command('phitex', phitex_engine='xelatex'),
+            ['phitex', 'build', '--engine', 'xelatex', '-o', '/out',
+             '--synctex', '/proj/main.tex'])
+        self.assertEqual(
+            self.command('phitex', phitex_engine='pdflatex'),
+            ['phitex', 'build', '--engine', 'pdflatex', '-o', '/out',
+             '--synctex', '/proj/main.tex'])
+
+    def test_phitex_auto_engine_omits_the_flag(self):
+        '''auto/缺省不传 --engine，保留 PhiTeX 自身的判定链。'''
+        for overrides in ({'phitex_engine': 'auto'}, {}):
+            command = self.command('phitex', **overrides)
+            self.assertNotIn('--engine', command)
+            self.assertEqual(
+                command,
+                ['phitex', 'build', '-o', '/out', '--synctex',
+                 '/proj/main.tex'])
+
+    def test_phitex_engine_follows_additional_arguments(self):
+        command = self.command('phitex', additional_arguments=' --shell-escape',
+                               phitex_engine='xelatex')
+        self.assertEqual(
+            command,
+            ['phitex', 'build', '--shell-escape', '--engine', 'xelatex',
+             '-o', '/out', '--synctex', '/proj/main.tex'])
+
     def test_texlive_engines_unchanged(self):
         '''回归：抽方法后 texlive/tectonic 直连路线与 latexmk 路线参数不变。'''
         self.assertEqual(

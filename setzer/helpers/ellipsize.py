@@ -66,6 +66,19 @@ def ellipsize_row_subtitle(row):
         ellipsize_middle(subtitle)
 
 
+def cap_row_subtitle_width(row, chars=36):
+    '''限制偏好行副标题参与布局的自然宽度。
+
+    Adw.ComboRow 的标题盒与右侧下拉共享同一行水平空间。副标题默认
+    按整段不换行的宽度上报 natural width，窗口较窄时 Gtk.Box 会按比例
+    压缩右侧后缀，把当前选中的下拉值挤成省略号。这里只收窄副标题的
+    自然宽度上限；实际显示仍按分配宽度正常换行，文案不截断。
+    '''
+    subtitle = find_label_with_class(row, 'subtitle')
+    if subtitle is not None:
+        subtitle.set_max_width_chars(chars)
+
+
 def ellipsize_row_title(row):
     '''把 Adw.ActionRow 的标题改成单行中间省略（文件名等）。'''
     title = find_label_with_class(row, 'title')

@@ -33,7 +33,7 @@ from setzer.app.ui_zoom import UIZoomManager
 from setzer.app.service_locator import ServiceLocator
 from setzer.helpers import a11y, install_guide, install_prompts, sandbox
 from setzer.helpers.clamp import scale_adw_clamps
-from setzer.helpers.ellipsize import ellipsize_row_title
+from setzer.helpers.ellipsize import ellipsize_row_title, cap_row_subtitle_width
 import setzer.document.build_system.phitex_session.phitex_session as phitex_session
 from setzer.typst import toolchain
 from setzer.widgets.search_highlight import escape_markup
@@ -46,6 +46,7 @@ class PageBuildSystem(object):
     output_chain_values = ['pdf', 'pdfps']
     build_timer_values = ['auto', 'always', 'never']
     session_retention_values = ['preview', 'all', 'none']
+    phitex_engine_values = ['auto', 'pdflatex', 'xelatex']
     # PhiTeX live 接管期间的固定延迟（秒），与 workspace/auto_build.AutoBuild
     # 的 PHITEX_DELAY_MS（150 ms）一致——偏好页显示的值必须就是运行时实际
     # 生效的值，否则数字行展示的是一条没在用的旧偏好。
@@ -98,6 +99,14 @@ class PageBuildSystem(object):
             self.session_retention_values.index(retention))
         self.view.option_phitex_session_retention.connect(
             'notify::selected', self.on_session_retention_selected)
+
+        engine = self.settings.get_value('preferences', 'phitex_engine')
+        if engine not in self.phitex_engine_values:
+            engine = 'auto'
+        self.view.option_phitex_engine.set_selected(
+            self.phitex_engine_values.index(engine))
+        self.view.option_phitex_engine.connect(
+            'notify::selected', self.on_phitex_engine_selected)
 
         # LaTeX interpreter combo
         self.view.option_latex_interpreter.connect('notify::selected', self.on_interpreter_selected)
@@ -626,6 +635,14 @@ class PageBuildSystem(object):
             'preferences', 'phitex_session_retention',
             self.session_retention_values[selected])
 
+    def on_phitex_engine_selected(self, combo, pspec):
+        selected = combo.get_selected()
+        if selected == Gtk.INVALID_LIST_POSITION:
+            return
+        self.settings.set_value(
+            'preferences', 'phitex_engine',
+            self.phitex_engine_values[selected])
+
     def on_texmf_home_changed(self, entry):
         self.settings.set_value('preferences', 'texmf_home', entry.get_text().strip())
 
@@ -747,6 +764,11 @@ class PageBuildSystem(object):
             self.view.option_phitex_shadow_synctex.set_active(defaults['phitex_shadow_synctex'])
             self.view.option_phitex_session_retention.set_selected(
                 self.session_retention_values.index(defaults['phitex_session_retention']))
+            engine = defaults.get('phitex_engine', 'auto')
+            if engine not in self.phitex_engine_values:
+                engine = 'auto'
+            self.view.option_phitex_engine.set_selected(
+                self.phitex_engine_values.index(engine))
             self.view.option_build_timer.set_selected(
                 self.build_timer_values.index(defaults['build_timer']))
             # set_text/set_active 触发 notify 回调 → 自动写回设置。
@@ -909,6 +931,7 @@ class PageBuildSystem(object):
         self.view.option_phitex_live_build.set_visible(phitex_active)
         self.view.option_phitex_shadow_synctex.set_visible(phitex_active)
         self.view.option_phitex_session_retention.set_visible(phitex_active)
+        self.view.option_phitex_engine.set_visible(phitex_active)
         self._update_session_retention_sensitivity(phitex_active)
         self.view.option_system_commands.set_visible(not tectonic_active)
         # latexmk 路线与其输出链对两个自带编排的引擎都没有意义：tectonic
@@ -970,6 +993,9 @@ class PageBuildSystem(object):
     # 版本与开关状态在后台读、idle 回主线程回填，避免打开偏好时卡住。
 
     def refresh_phitex_state(self):
+        # 用户可能在应用外装了/升级了 PhiTeX：重新探测能力，别让旧缓存
+        # 把 Diff 档位锁在不可用状态。
+        phitex_session.PhitexSession.reset_capabilities_cache()
         threading.Thread(target=self._read_phitex_state, daemon=True).start()
 
     def _read_phitex_state(self):
@@ -1040,6 +1066,9 @@ class PageBuildSystem(object):
         returncode, stdout = phitex_session.PhitexSession.upgrade()
         output = (stdout or '').strip()
         if returncode == 0:
+            # 升级可能刚好跨过 compare 最低版本（或装上后能力探测曾缓存
+            # False）：清掉缓存，Diff 档位不用重启就能出现。
+            phitex_session.PhitexSession.reset_capabilities_cache()
             GLib.idle_add(self._end_phitex_sessions)
             message = (_('PhiTeX upgraded: {message}').format(message=output.splitlines()[0])
                        if output.splitlines() else _('PhiTeX upgraded'))
@@ -1164,7 +1193,7 @@ Projects outside Documents, Downloads or Desktop: open them with Main Menu ▸ O
         # 组级说明只留两条用户决策需要的事实（fixpoint → latexmk 选项不适用；
         # LuaLaTeX 不支持）。"session 之外编辑不再即时"属运行时观感，四句段落
         # 做说明文字超出 HIG 对描述长度的预期，删。
-        self.phitex_note = _('PhiTeX builds once to a fixpoint (BibTeX, biber and makeindex included), so the latexmk options below do not apply. Its PDF is byte-identical to pdfLaTeX’s, but LuaLaTeX is not supported yet.')
+        self.phitex_note = _('PhiTeX builds once to a fixpoint (BibTeX, biber and makeindex included), so the latexmk options below do not apply. Its PDF is byte-identical to pdfLaTeX’s, but LuaLaTeX is not supported yet. By default PhiTeX picks the engine from the document; the Engine option below overrides that.')
 
         self.option_latex_interpreter = Adw.ComboRow()
         self.option_latex_interpreter.set_title(_('Interpreter'))
@@ -1209,6 +1238,19 @@ Projects outside Documents, Downloads or Desktop: open them with Main Menu ▸ O
         self.phitex_version_row.set_title(_('Version'))
         group_phitex.add(self.phitex_version_row)
 
+        # 底层引擎：auto 不传 --engine，保留 PhiTeX 自判（fontspec 等包、
+        # % !TEX program 注释、phitex.toml）；显式值以 --engine 强制覆盖。
+        self.option_phitex_engine = Adw.ComboRow()
+        self.option_phitex_engine.set_title(_('Engine'))
+        self.option_phitex_engine.set_subtitle(_('Automatic follows the document: its packages (fontspec, unicode-math, polyglossia), a % !TEX program comment, or phitex.toml. Choosing an engine here overrides those.'))
+        cap_row_subtitle_width(self.option_phitex_engine)
+        engine_model = Gtk.StringList()
+        for label in [_('Automatic (from document)'), 'PDFLaTeX', 'XeLaTeX']:
+            engine_model.append(label)
+        self.option_phitex_engine.set_model(engine_model)
+        self.option_phitex_engine.set_visible(False)
+        group_phitex.add(self.option_phitex_engine)
+
         self.option_phitex_live_build = Adw.SwitchRow()
         self.option_phitex_live_build.set_title(_('Keep a PhiTeX Session Running'))
         self.option_phitex_live_build.set_subtitle(_('Rebuild only what the edit affects by reusing one running PhiTeX process per document. Turning this off re-starts PhiTeX for every build, which recompiles the whole document each time.'))
@@ -1232,6 +1274,7 @@ Projects outside Documents, Downloads or Desktop: open them with Main Menu ▸ O
         self.option_phitex_session_retention = Adw.ComboRow()
         self.option_phitex_session_retention.set_title(_('PhiTeX sessions after quitting'))
         self.option_phitex_session_retention.set_subtitle(_('A running session makes the next build start instantly. A kept session stays in the background until you close the document.'))
+        cap_row_subtitle_width(self.option_phitex_session_retention)
         session_retention_model = Gtk.StringList()
         for label in [_('Keep only the preview document'),
                       _('Keep every open document'),
@@ -1401,6 +1444,7 @@ Projects outside Documents, Downloads or Desktop: open them with Main Menu ▸ O
         # 副标题只描述选中第二档才发生的事，选 "Direct PDF" 时读起来是错位的；
         # 改为两档通用的适用条件，链路细节已在第二档选项标签里。
         self.option_output_chain.set_subtitle(_('Needed by PSTricks and psfrag; the interpreter choice is bypassed on this route'))
+        cap_row_subtitle_width(self.option_output_chain)
         output_chain_model = Gtk.StringList()
         for label in [_('Direct PDF'),
                       _('PDF via PostScript (DVI → dvips → ps2pdf)')]:
@@ -1418,6 +1462,7 @@ Projects outside Documents, Downloads or Desktop: open them with Main Menu ▸ O
         # 旧副标题解释"为什么 auto 存在"（开发者理由），却没说明默认档 auto
         # 的语义；改为描述 auto 实际做什么。
         self.option_build_timer.set_subtitle(_('Shown automatically for slower interpreters; hidden with PhiTeX live builds'))
+        cap_row_subtitle_width(self.option_build_timer)
         build_timer_model = Gtk.StringList()
         for label in [_('Show once the build passes a second'),
                       _('Always show'),

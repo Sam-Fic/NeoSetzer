@@ -198,6 +198,25 @@ class ProjectBuildConfigurationDialogTest(unittest.TestCase):
             self.assertEqual(copy['name'], dialog.profiles[1]['name'])
             self.assertEqual(copy['root_document'], 'main.tex')
 
+    def test_phitex_engine_override_and_inheritance_roundtrip(self):
+        with tempfile.TemporaryDirectory() as project:
+            dialog = self._dialog(project)
+            # 全局默认 auto（FakeSettings 返回 None → 回落 auto）。
+            self.assertEqual(dialog._global_phitex_engine(), 'auto')
+            dialog.view.phitex_engine_combo.set_active_id('xelatex')
+            dialog._commit_selected_profile()
+            self.assertEqual(dialog._selected_profile()['phitex_engine'],
+                             'xelatex')
+            # 选回全局默认值（auto）时落继承 None。
+            dialog.view.phitex_engine_combo.set_active_id('auto')
+            dialog._commit_selected_profile()
+            self.assertIsNone(dialog._selected_profile()['phitex_engine'])
+            # 选跟随全局（首项）也落继承 None。
+            dialog.view.phitex_engine_combo.set_active_id('pdflatex')
+            dialog.view.phitex_engine_combo.set_active_id(None)
+            dialog._commit_selected_profile()
+            self.assertIsNone(dialog._selected_profile()['phitex_engine'])
+
     def test_error_row_clears_once_the_field_is_edited(self):
         with tempfile.TemporaryDirectory() as project:
             dialog = self._dialog(project)

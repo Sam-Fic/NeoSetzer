@@ -10,7 +10,9 @@
 #     watch，把上一次构建的 PDF 当成本次结果返回。
 #   - wait 的退出码 1 表示"文档有错但已构建完成"，不能当失败处理。
 
+import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -93,6 +95,49 @@ class StartTest(unittest.TestCase):
         self.assertIn('--', command)
         watch_args = command[command.index('--') + 1:]
         self.assertEqual(watch_args, ['--exact', '-o', '/proj/build', '--synctex'])
+
+    def test_explicit_engine_goes_to_watch_args(self):
+        popen, calls = fake_popen(0, 'started pid 4321 · viewer http://x/ · log /tmp/log\n')
+        session = ps.PhitexSession('/proj/main.tex', '/proj/build', True,
+                                   phitex_engine='xelatex')
+        with mock.patch.object(ps, 'shutil') as which, \
+                mock.patch.object(ps.PhitexSession, '_scope_runner', return_value=None), \
+                mock.patch.object(ps, 'popen_no_window', popen), \
+                mock.patch.object(ps, 'build_env', lambda: {}):
+            which.which.return_value = '/usr/bin/phitex'
+            self.assertTrue(session.start())
+        command = calls[0][0]
+        watch_args = command[command.index('--') + 1:]
+        self.assertEqual(watch_args, ['--exact', '-o', '/proj/build',
+                                      '--engine', 'xelatex', '--synctex'])
+
+    def test_auto_engine_omits_the_watch_flag(self):
+        popen, calls = fake_popen(0, 'started pid 4321 · viewer http://x/ · log /tmp/log\n')
+        session = ps.PhitexSession('/proj/main.tex', '/proj/build', True)
+        with mock.patch.object(ps, 'shutil') as which, \
+                mock.patch.object(ps.PhitexSession, '_scope_runner', return_value=None), \
+                mock.patch.object(ps, 'popen_no_window', popen), \
+                mock.patch.object(ps, 'build_env', lambda: {}):
+            which.which.return_value = '/usr/bin/phitex'
+            self.assertTrue(session.start())
+        command = calls[0][0]
+        watch_args = command[command.index('--') + 1:]
+        self.assertNotIn('--engine', watch_args)
+
+    def test_config_signature_tracks_effective_engine(self):
+        '''改选引擎（含切回自动）必须重启 watch，否则新值静默不生效。'''
+        auto = ps.PhitexSession('/proj/main.tex', '/proj/build', True)
+        xelatex = ps.PhitexSession('/proj/main.tex', '/proj/build', True,
+                                   phitex_engine='xelatex')
+        pdflatex = ps.PhitexSession('/proj/main.tex', '/proj/build', True,
+                                    phitex_engine='pdflatex')
+        self.assertNotEqual(auto.config_signature, xelatex.config_signature)
+        self.assertNotEqual(auto.config_signature, pdflatex.config_signature)
+        self.assertNotEqual(xelatex.config_signature, pdflatex.config_signature)
+        # 非法值归一为 auto（与未指定同一配置）。
+        bogus = ps.PhitexSession('/proj/main.tex', '/proj/build', True,
+                                 phitex_engine='lualatex')
+        self.assertEqual(bogus.config_signature, auto.config_signature)
 
     def test_reuses_an_existing_watch(self):
         popen, _ = fake_popen(0, 'running pid 999 · viewer http://x/\n')
@@ -438,6 +483,206 @@ class WhereAtTest(unittest.TestCase):
         with mock.patch.object(session, '_call',
                                return_value=(0, 'not json')):
             self.assertIsNone(session.where_at('/proj/ch.tex', 4))
+
+
+class CompareStyleTest(unittest.TestCase):
+    '''shadow 生效时用 latexdiff 同款外观，否则退回 CJK 不溢出的 cfont。'''
+
+    def session(self, shadow_dir=None):
+        session = ps.PhitexSession('/proj/main.tex', '/proj/out', True)
+        session.pid = 4321
+        session._diff_shadow_dir = shadow_dir
+        return session
+
+    def test_compare_uses_latexdiff_look_when_shadow_is_active(self):
+        session = self.session('/cache/shadow')
+        with mock.patch.object(ps.PhitexSession, '_executable',
+                               return_value='/usr/bin/phitex'), \
+                mock.patch.object(session, '_call',
+                                  return_value=(0, '{}')) as call:
+            returncode, stdout = session.compare('HEAD')
+        self.assertEqual((returncode, stdout), (0, '{}'))
+        command = call.call_args.args[0]
+        self.assertEqual(command[1:3], ['session', 'compare'])
+        self.assertEqual(command[command.index('--style') + 1], ps._DIFF_STYLE)
+        self.assertEqual(command[-1], 'HEAD')
+        self.assertEqual(call.call_count, 1)
+
+    def test_compare_falls_back_to_cfont_without_shadow(self):
+        session = self.session()
+        with mock.patch.object(ps.PhitexSession, '_executable',
+                               return_value='/usr/bin/phitex'), \
+                mock.patch.object(session, '_call',
+                                  return_value=(0, '{}')) as call:
+            returncode, stdout = session.compare('HEAD')
+        self.assertEqual((returncode, stdout), (0, '{}'))
+        command = call.call_args.args[0]
+        self.assertEqual(command[command.index('--style') + 1],
+                         ps._DIFF_STYLE_FALLBACK)
+
+    def test_older_phitex_without_style_falls_back(self):
+        session = self.session()
+        with mock.patch.object(ps.PhitexSession, '_executable',
+                               return_value='/usr/bin/phitex'), \
+                mock.patch.object(session, '_call',
+                                  side_effect=[(2, ''), (0, '{}')]) as call:
+            returncode, stdout = session.compare('/tmp/base.tex')
+        self.assertEqual((returncode, stdout), (0, '{}'))
+        first = call.call_args_list[0].args[0]
+        second = call.call_args_list[1].args[0]
+        self.assertIn('--style', first)
+        self.assertNotIn('--style', second)
+        self.assertEqual(second[-1], '/tmp/base.tex')
+        self.assertEqual(call.call_count, 2)
+
+
+class DiffShadowHelpersTest(unittest.TestCase):
+    '''文档类影子副本把 \DIFaddtex/\DIFdeltex 预定义为 CJK 安全版本。'''
+
+    def test_parse_documentclass_ignores_comments_and_keeps_names(self):
+        source = ('% \\documentclass{comment}\n'
+                  '\\documentclass[12pt,a4paper]{ctexart}\n'
+                  '\\documentclass{other}')
+        self.assertEqual(ps.parse_documentclass(source), 'ctexart')
+        self.assertIsNone(ps.parse_documentclass('\\documentclass{../evil}'))
+        self.assertIsNone(ps.parse_documentclass('no class here'))
+
+    def test_prepare_shadow_injects_at_the_top_and_preserves_bom(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tex = os.path.join(tmp, 'main.tex')
+            with open(tex, 'w', encoding='utf-8') as handle:
+                handle.write('\\documentclass{article}\n')
+            original = b'\xef\xbb\xbf\\ProvidesClass{article}\n'
+            with mock.patch.object(ps, '_locate_tex_class',
+                                   return_value=original), \
+                    mock.patch.object(ps, '_diff_shadow_cache_root',
+                                      return_value=tmp):
+                shadow = ps.prepare_diff_shadow(tex)
+                self.assertIsNotNone(shadow)
+                target = os.path.join(shadow, 'article.cls')
+                with open(target, 'rb') as handle:
+                    content = handle.read()
+                self.assertTrue(content.startswith(b'\xef\xbb\xbf\\makeatletter'))
+                self.assertIn(b'\\DIFaddtex', content)
+                self.assertTrue(content.endswith(original[3:]))
+                # 幂等：再次准备不改变结果。
+                self.assertEqual(ps.prepare_diff_shadow(tex), shadow)
+                with open(target, 'rb') as handle:
+                    self.assertEqual(handle.read(), content)
+
+    def test_prepare_shadow_returns_none_when_class_is_unavailable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tex = os.path.join(tmp, 'main.tex')
+            with open(tex, 'w', encoding='utf-8') as handle:
+                handle.write('\\documentclass{article}\n')
+            with mock.patch.object(ps, '_locate_tex_class', return_value=None):
+                self.assertIsNone(ps.prepare_diff_shadow(tex))
+
+    def test_watch_env_prepends_shadow_and_keeps_default_path(self):
+        with mock.patch.object(ps, 'build_env', lambda: {}), \
+                mock.patch.object(ps.os, 'pathsep', ':'):
+            self.assertEqual(ps.PhitexSession._watch_env('/shadow')['TEXINPUTS'],
+                             '/shadow:')
+        with mock.patch.object(ps, 'build_env',
+                               lambda: {'TEXINPUTS': '.:~/texmf/:'}), \
+                mock.patch.object(ps.os, 'pathsep', ':'):
+            self.assertEqual(ps.PhitexSession._watch_env('/shadow')['TEXINPUTS'],
+                             '/shadow:.:~/texmf/:')
+        with mock.patch.object(ps, 'build_env', lambda: {}):
+            self.assertEqual(ps.PhitexSession._watch_env(None), {})
+
+    def test_marker_records_the_watch_and_shadow_used(self):
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(ps, '_diff_shadow_cache_root',
+                                  return_value=tmp):
+            ps._write_shadow_marker('/proj/main.tex', 4321, '/cache/shadow')
+            marker = ps._read_shadow_marker('/proj/main.tex')
+            self.assertEqual(marker, {'pid': 4321, 'shadow': '/cache/shadow'})
+
+
+class WatchShadowStartTest(unittest.TestCase):
+    '''watch 必须带着影子 TEXINPUTS 起；复用的旧 watch 要换新。'''
+
+    def _session(self):
+        return ps.PhitexSession('/proj/main.tex', None, False)
+
+    def test_start_passes_shadow_env_to_watch(self):
+        popen, calls = fake_popen(0, 'started pid 4321 · viewer http://x/\n')
+        session = self._session()
+        with mock.patch.object(ps, 'shutil') as which, \
+                mock.patch.object(ps.PhitexSession, '_scope_runner',
+                                  return_value=None), \
+                mock.patch.object(ps, 'popen_no_window', popen), \
+                mock.patch.object(ps, 'build_env',
+                                  lambda: {'TEXINPUTS': 'orig'}), \
+                mock.patch.object(ps, 'prepare_diff_shadow',
+                                  return_value='/cache/shadow'), \
+                mock.patch.object(ps, '_write_shadow_marker') as marker:
+            which.which.return_value = '/usr/bin/phitex'
+            self.assertTrue(session.start())
+            marker.assert_called_once_with('/proj/main.tex', 4321,
+                                           '/cache/shadow')
+        self.assertEqual(session._diff_shadow_dir, '/cache/shadow')
+        self.assertEqual(calls[0][1]['env']['TEXINPUTS'],
+                         '/cache/shadow' + os.pathsep + 'orig')
+
+    def test_reused_watch_without_shadow_is_restarted_with_it(self):
+        replies = iter([
+            (0, 'running pid 999 · viewer http://x/\n'),
+            (0, ''),
+            (0, 'started pid 1000 · viewer http://x/\n'),
+        ])
+        calls = []
+
+        def popen(command, **kwargs):
+            calls.append((command, kwargs))
+            return FakeProcess(*next(replies))
+
+        session = self._session()
+        with mock.patch.object(ps, 'shutil') as which, \
+                mock.patch.object(ps.PhitexSession, '_scope_runner',
+                                  return_value=None), \
+                mock.patch.object(ps, 'popen_no_window', popen), \
+                mock.patch.object(ps, 'build_env', lambda: {}), \
+                mock.patch.object(ps, 'prepare_diff_shadow',
+                                  return_value='/cache/shadow'), \
+                mock.patch.object(ps, '_watch_shadow_state',
+                                  return_value=False), \
+                mock.patch.object(ps, '_write_shadow_marker'):
+            which.which.return_value = '/usr/bin/phitex'
+            self.assertTrue(session.start())
+        self.assertEqual(session.pid, 1000)
+        self.assertEqual(session._diff_shadow_dir, '/cache/shadow')
+        self.assertEqual(calls[1][0][1:5], ['session', 'stop', '--session', '999'])
+        self.assertIn('-y', calls[1][0])
+        self.assertIn('/cache/shadow', calls[2][1]['env']['TEXINPUTS'])
+
+    def test_reused_watch_that_cannot_be_replaced_falls_back(self):
+        replies = iter([
+            (0, 'running pid 999 · viewer http://x/\n'),
+            (0, ''),
+            (0, 'running pid 999 · viewer http://x/\n'),
+        ])
+
+        def popen(command, **kwargs):
+            return FakeProcess(*next(replies))
+
+        session = self._session()
+        with mock.patch.object(ps, 'shutil') as which, \
+                mock.patch.object(ps.PhitexSession, '_scope_runner',
+                                  return_value=None), \
+                mock.patch.object(ps, 'popen_no_window', popen), \
+                mock.patch.object(ps, 'build_env', lambda: {}), \
+                mock.patch.object(ps, 'prepare_diff_shadow',
+                                  return_value='/cache/shadow'), \
+                mock.patch.object(ps, '_watch_shadow_state',
+                                  return_value=False), \
+                mock.patch.object(ps, '_write_shadow_marker') as marker:
+            which.which.return_value = '/usr/bin/phitex'
+            self.assertTrue(session.start())
+            marker.assert_not_called()
+        self.assertEqual(session.pid, 999)
+        self.assertIsNone(session._diff_shadow_dir)
 
 
 if __name__ == '__main__':
