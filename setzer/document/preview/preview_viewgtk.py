@@ -668,15 +668,18 @@ class DiffEmptyView(Gtk.Box):
         self._on_refresh = refresh
 
     def set_state(self, has_baseline, baseline_label=None, head_available=True,
-                  reason=None, matches_baseline=False):
+                  reason=None, matches_baseline=False,
+                  no_visible_changes=False):
         '''刷新空状态。
 
-        三种处境，文案必须分开（旧版只有一句"Set a baseline first"，
+        四种处境，文案必须分开（旧版只有一句"Set a baseline first"，
         用户撤销掉所有改动后会读到"还没有可比较的内容"，以为功能坏了）：
 
         * 没有基线 → 教用户怎么取基线；
         * 有基线、此刻与基线一致 → 明确说"没有改动"，并保留 Refresh，
           因为差异可能只是还没编译出来；
+        * 有基线、比较过但排版无差异（只改了注释等）→ 说明源码改了但
+          PDF 看不出来，不要假装"等待构建"；
         * 有基线、还没等到构建 → 说"等待构建"。
 
         `has_baseline=True` 时不给「Set Baseline Now」：再点一次会把自己的
@@ -711,6 +714,12 @@ class DiffEmptyView(Gtk.Box):
             self.status_page.set_title(_('No Changes'))
             self.status_page.set_description(
                 _('The document is identical to the baseline'))
+        elif no_visible_changes:
+            self.status_page.set_title(_('No Typeset Changes'))
+            self.status_page.set_description(
+                _('The source differs from the baseline, but the typeset PDF '
+                  'is unchanged. Edits such as comments or preamble-only '
+                  'lines do not appear in the PDF.'))
         else:
             self.status_page.set_title(_('Nothing to Compare Yet'))
             if baseline_label:

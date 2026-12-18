@@ -3078,9 +3078,11 @@ class Workspace(Observable):
             overrides = self._dirty_project_overrides(document)
             if overrides:
                 ref = phitex_compare.write_git_snapshot(
-                    os.path.dirname(filename), overrides=overrides)
+                    os.path.dirname(filename), overrides=overrides,
+                    whole_repo=True)
             else:
-                ref = phitex_compare.write_git_snapshot(os.path.dirname(filename))
+                ref = phitex_compare.write_git_snapshot(
+                    os.path.dirname(filename), whole_repo=True)
             if ref is None:
                 ref = phitex_compare.write_baseline(
                     text, os.path.dirname(filename), os.path.basename(filename))

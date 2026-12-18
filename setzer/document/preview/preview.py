@@ -2363,7 +2363,7 @@ class Preview(Observable):
 
     def show_diff_empty(self, has_baseline=False, baseline_label=None,
                         head_available=True, reason=None, handlers=None,
-                        matches_baseline=False):
+                        matches_baseline=False, no_visible_changes=False):
         '''进入 Diff 档的空状态页，并填好入口与原因。
 
         对外的单一入口（面板 presenter 不知道 view 里有 diff_empty 这个
@@ -2382,7 +2382,8 @@ class Preview(Observable):
             empty.set_handlers(*handlers)
         empty.set_state(has_baseline, baseline_label=baseline_label,
                         head_available=head_available, reason=reason,
-                        matches_baseline=matches_baseline)
+                        matches_baseline=matches_baseline,
+                        no_visible_changes=no_visible_changes)
 
     def show_main_pdf(self):
         '''从 diff 视图回到正式 PDF（重新从磁盘加载，清除 diff 矩形）。
@@ -2418,10 +2419,29 @@ class Preview(Observable):
         for change in (self.diff_result or {}).get('changes') or ():
             if isinstance(change, dict) and change.get('block_id'):
                 block_ids[change.get('n')] = change['block_id']
+        page_sizes = getattr(self, 'page_sizes', None) or ()
         decorated = []
         for rectangle in rectangles:
             item = dict(rectangle)
             item['block_id'] = block_ids.get(rectangle.get('n'))
+            page = rectangle.get('page')
+            if (isinstance(page, int) and not isinstance(page, bool)
+                    and 0 < page <= len(page_sizes)):
+                # compare 的 bbox 可能超页（CJK 等不换行场景 x1 可达页宽数倍）：
+                # 高亮矩形和角标锚点都从这里取，必须裁进页内，否则角标会落到
+                # 页外、被布局兜底堆到页左上。
+                top = rectangle['v'] - rectangle['height']
+                clamped = annotation_geometry.clamp_rect_to_page(
+                    (rectangle['h'], top,
+                     rectangle['h'] + rectangle['width'], rectangle['v']),
+                    *page_sizes[page - 1])
+                if clamped is None:
+                    continue
+                left, upper, right, bottom = clamped
+                item['h'] = left
+                item['v'] = bottom
+                item['width'] = right - left
+                item['height'] = bottom - upper
             decorated.append(item)
         return decorated
 
@@ -2857,7 +2877,7 @@ class Preview(Observable):
                 for key in ('page', 'h', 'v', 'width', 'height')}
 
     @staticmethod
-    def _diff_source_line_text(active_document):
+    def _diff_source_line_text(active_document, line_number=None):
         source_buffer = getattr(active_document, 'source_buffer', None)
         if source_buffer is None:
             return None
@@ -2866,8 +2886,20 @@ class Preview(Observable):
         if not hasattr(source_buffer, 'get_text'):
             return None
         try:
-            insert = source_buffer.get_iter_at_mark(source_buffer.get_insert())
-            start = source_buffer.get_iter_at_line(insert.get_line())
+            if isinstance(line_number, int) and not isinstance(
+                    line_number, bool) and line_number >= 1:
+                line_index = line_number - 1
+            else:
+                insert = source_buffer.get_iter_at_mark(
+                    source_buffer.get_insert())
+                line_index = insert.get_line()
+            if line_index < 0:
+                return None
+            start = source_buffer.get_iter_at_line(line_index)
+            if isinstance(start, tuple):
+                found, start = start
+                if not found:
+                    return None
             end = start.copy()
             if hasattr(end, 'ends_line') and not end.ends_line():
                 end.forward_to_line_end()
@@ -2892,6 +2924,10 @@ class Preview(Observable):
                 return ''
             try:
                 start = source_buffer.get_iter_at_line(line_index)
+                if isinstance(start, tuple):
+                    found, start = start
+                    if not found:
+                        return ''
                 end = start.copy()
                 if hasattr(end, 'ends_line') and not end.ends_line():
                     end.forward_to_line_end()
@@ -3023,7 +3059,7 @@ class Preview(Observable):
             return True
         return False
 
-    def forward_sync_diff(self, active_document):
+    def forward_sync_diff(self, active_document, cursor_line=None):
         '''Diff 视图源码→PDF：SyncTeX 精确命中；旧 diff PDF 文本兜底。'''
         if not self.can_forward_sync_diff() or active_document is None:
             return False
@@ -3031,9 +3067,13 @@ class Preview(Observable):
         source_buffer = getattr(active_document, 'source_buffer', None)
         if not filename or source_buffer is None:
             return False
-        insert = source_buffer.get_iter_at_mark(source_buffer.get_insert())
-        cursor_line = insert.get_line() + 1
-        source_text = self._diff_source_line_text(active_document)
+        if not isinstance(cursor_line, int) or isinstance(cursor_line, bool) \
+                or cursor_line < 1:
+            insert = source_buffer.get_iter_at_mark(
+                source_buffer.get_insert())
+            cursor_line = insert.get_line() + 1
+        source_text = self._diff_source_line_text(
+            active_document, cursor_line)
         if self._forward_sync_diff_by_synctex(
                 filename, cursor_line, source_text or ''):
             return True

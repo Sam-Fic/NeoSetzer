@@ -19,7 +19,7 @@
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Adw, Gio, GLib, Gtk, Pango
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango
 
 from setzer.app.color_manager import ColorManager
 from setzer.app.ui_zoom import UIZoomManager
@@ -191,6 +191,15 @@ class PreviewPanelView(Gtk.Box):
                 child.set_visible(False)
         self.page_spin.add_css_class('preview-page-entry')
         a11y.label_widget(self.page_spin, _('Page number'))
+        # GTK 的 SpinButton 第一次 Enter 只提交输入文本、第二次才发
+        # activate（官方文档如此）。页码输入需要单次 Enter 即跳页，
+        # 所以在捕获阶段先提交，再主动发 activate。
+        self._page_spin_key_controller = Gtk.EventControllerKey()
+        self._page_spin_key_controller.set_propagation_phase(
+            Gtk.PropagationPhase.CAPTURE)
+        self._page_spin_key_controller.connect(
+            'key-pressed', self._on_page_spin_key_pressed)
+        self.page_spin.add_controller(self._page_spin_key_controller)
         self.toolbar.append(self.page_spin)
 
         self.paging_of_label = Gtk.Label()
@@ -620,6 +629,18 @@ class PreviewPanelView(Gtk.Box):
 
     def _is_base_visible(self, widget):
         return self._base_visible.get(widget, True)
+
+    def _on_page_spin_key_pressed(self, _controller, keyval, _keycode, state):
+        if keyval not in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+            return False
+        blocked = (Gdk.ModifierType.CONTROL_MASK
+                   | Gdk.ModifierType.ALT_MASK
+                   | Gdk.ModifierType.SHIFT_MASK)
+        if state & blocked:
+            return False
+        self.page_spin.update()
+        self.page_spin.emit('activate')
+        return True
 
     def _on_reflow_content_changed(self, widget, parameter=None):
         # 隐藏控件 measure()=0：不可见时保留最后有效宽度，供恢复判定使用。

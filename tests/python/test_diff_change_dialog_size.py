@@ -91,5 +91,41 @@ class DiffChangeDialogSizeTest(unittest.TestCase):
         self.assertEqual(_call_args(crop, 'set_content_height'), [])
 
 
+class DiffChangeDialogMeasureTest(unittest.TestCase):
+    '''长改动文本不得撑大弹窗：最小宽度必须留在 480 内容宽以内。'''
+
+    def test_long_text_min_width_fits_content_width(self):
+        import sys
+        import gi
+        gi.require_version('Gtk', '4.0')
+        gi.require_version('Adw', '1')
+        from gi.repository import Adw, Gdk, Gtk
+        Gtk.init()
+        if Gdk.Display.get_default() is None:
+            self.skipTest('no display')
+        Adw.init()
+        sys.path.insert(0, str(ROOT))
+        from setzer.document.preview.diff_change_dialog import DiffChangeDialog
+        change = {
+            'n': 10,
+            'kind': 'change',
+            'file': '开题报告_基于视觉语言交互的无人机与机器狗协同导航.tex',
+            'line': 67,
+            'old_text': '，且每一次升空都可追溯到明确的困境与明确的观测需求',
+            'new_text': ('；框架由任务定制的 Agent 驱动，工具设计为路径规划、'
+                         '设备行为等优化，每一次升空都可追溯到明确的困境、'
+                         '明确的观测需求与可计算的能量收支'),
+        }
+        dialog = DiffChangeDialog(change, on_accept=lambda: None,
+                                  on_revert=lambda: None,
+                                  on_undecided=lambda active: None,
+                                  revert_info={'available': True})
+        child = dialog.get_child()
+        min_width, _natural, _min_baseline, _nat_baseline = (
+            child.measure(Gtk.Orientation.HORIZONTAL, -1))
+        self.assertLessEqual(min_width, dialog.get_content_width(),
+                             '长文本最小宽度超过弹窗内容宽，弹窗会被撑开')
+
+
 if __name__ == '__main__':
     unittest.main()

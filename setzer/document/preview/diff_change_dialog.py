@@ -45,6 +45,7 @@ from gi.repository import GLib, Gtk, Adw
 from setzer.app.ui_zoom import UIZoomManager
 from setzer.helpers.clamp import scale_dialog_clamps_on_map
 from setzer.helpers.ellipsize import ellipsize_window_title_subtitle
+from setzer.document.diff_view.blocks import clean_latexdiff_text
 
 
 # kind → (徽章文案, 文本着色 class)。error/success/warning 是 Adwaita 内建
@@ -147,8 +148,8 @@ class DiffChangeDialog(Adw.Dialog):
 
         # 前后文本卡：del 只显示旧文本，add 只显示新文本，change 两个都显示。
         # 文本 selectable=True：审阅时常要复制原文去搜索。
-        old_text = change.get('old_text') or ''
-        new_text = change.get('new_text') or ''
+        old_text = clean_latexdiff_text(change.get('old_text') or '')
+        new_text = clean_latexdiff_text(change.get('new_text') or '')
         if old_text:
             content.append(self._build_text_card(_('Before'), old_text, 'error'))
         if new_text:
@@ -273,7 +274,9 @@ class DiffChangeDialog(Adw.Dialog):
         card.set_margin_start(UIZoomManager.scale_px(2))
         label = Gtk.Label(label=text)
         label.set_wrap(True)
-        label.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+        # 不能用 WORD_CHAR：该模式下 GTK 报告的最小宽度等于整段文本的自然
+        # 宽度，长改动会把固定 480 的弹窗撑到整屏（无最大宽度限制）。
+        label.set_wrap_mode(Gtk.WrapMode.CHAR)
         label.set_selectable(True)
         label.set_xalign(0.0)
         label.set_margin_top(UIZoomManager.scale_px(12))

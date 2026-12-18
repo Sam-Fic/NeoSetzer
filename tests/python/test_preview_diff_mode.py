@@ -18,6 +18,7 @@
 import ast
 import builtins
 import os
+import types
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -48,7 +49,8 @@ METHODS = ['set_mode', '_target_preview', '_sync_mode_switch',
            '_reset_accepted_preview_state', '_sync_diff_view_switch',
            '_on_diff_view_switch_changed', 'set_diff_preview_mode',
            'on_accepted_preview_failed', 'leave_accepted_preview',
-           '_restore_full_diff_result', 'on_diff_accept_all']
+           '_restore_full_diff_result', 'on_diff_accept_all',
+           '_compared_without_visible_changes']
 
 
 def load_methods(relative_path, class_name, method_names, namespace):
@@ -216,7 +218,8 @@ class FakePreview:
 
     def show_diff_empty(self, has_baseline=False, baseline_label=None,
                         head_available=True, reason=None, handlers=None,
-                        matches_baseline=False, text_mode=False):
+                        matches_baseline=False, text_mode=False,
+                        no_visible_changes=False):
         # 真 Preview.show_diff_empty 的收窄替身：presenter 只通过它落地。
         if self.empty_states is None:
             self.empty_states = []
@@ -225,6 +228,7 @@ class FakePreview:
                                       head_available=head_available,
                                       reason=reason,
                                       matches_baseline=matches_baseline,
+                                      no_visible_changes=no_visible_changes,
                                       text_mode=text_mode))
         self.diff_empty_shown = True
 
@@ -293,11 +297,14 @@ class FakeDiffEmpty:
         self.handlers = (set_baseline, compare_head, refresh)
 
     def set_state(self, has_baseline, baseline_label=None, head_available=True,
-                  reason=None):
+                  reason=None, matches_baseline=False,
+                  no_visible_changes=False):
         self.states.append(dict(has_baseline=has_baseline,
                                 baseline_label=baseline_label,
                                 head_available=head_available,
-                                reason=reason))
+                                reason=reason,
+                                matches_baseline=matches_baseline,
+                                no_visible_changes=no_visible_changes))
 
 
 class FakeActions:
@@ -329,6 +336,7 @@ class FakeWorkspace:
         # 否则 Mock 属性是真值，会走"已取基线"分支）。
         diff_review = mock.Mock(has_baseline=False, baseline_source=None)
         diff_review.matches_current_text.return_value = False
+        diff_review.compared_without_visible_changes.return_value = False
         diff_review.full_result_ready.return_value = False
         diff_review.full_result.return_value = None
         document.build_system = mock.Mock(diff_review=diff_review)
@@ -773,16 +781,33 @@ class PreviewDiffSaveScopeTest(unittest.TestCase):
     def test_compare_failure_empty_state_is_not_no_changes(self):
         preview = FakePreview()
         presenter = FakePresenter(preview)
-        document = presenter._target_document()
         review = mock.Mock(has_baseline=True, baseline_source=None)
         review.matches_current_text.return_value = True
+        review.compared_without_visible_changes.return_value = False
         review.last_compare_failed = True
         review.typeset_diff_support.return_value = (True, None)
-        document.build_system.diff_review = review
+        presenter._target_diff_review = lambda: review
         presenter._show_diff_empty(preview)
         state = preview.empty_states[-1]
         self.assertFalse(state['matches_baseline'])
+        self.assertFalse(state['no_visible_changes'])
         self.assertIn('Failed to typeset the diff', state['reason'])
+
+    def test_typeset_identical_after_source_change_is_reported(self):
+        '''源码相对基线改了但排版零改动（如只改注释）：空状态要解释，
+        不能说"等待构建"或"相对基线没改动"。'''
+        preview = FakePreview()
+        presenter = FakePresenter(preview)
+        review = mock.Mock(has_baseline=True, baseline_source='ai')
+        review.matches_current_text.return_value = False
+        review.compared_without_visible_changes.return_value = True
+        review.last_compare_failed = False
+        review.typeset_diff_support.return_value = (True, None)
+        presenter._target_diff_review = lambda: review
+        presenter._show_diff_empty(preview)
+        state = preview.empty_states[-1]
+        self.assertFalse(state['matches_baseline'])
+        self.assertTrue(state['no_visible_changes'])
 
     def test_take_baseline_saves_project_documents(self):
         preview = FakePreview()
@@ -823,6 +848,49 @@ class PreviewDiffSaveScopeTest(unittest.TestCase):
         presenter.workspace.save_project_documents.assert_called_once_with(
             document)
         review.request_manual_compare.assert_called_once_with(pdf_path)
+
+    def test_start_diff_refresh_uses_manual_request_for_latexdiff(self):
+        '''进入 Diff / 基线前移的自动刷新：非实时后端也必须走手动比较。'''
+        import tempfile
+        handle, pdf_path = tempfile.mkstemp(suffix='.pdf')
+        os.close(handle)
+        self.addCleanup(os.remove, pdf_path)
+        preview = FakePreview()
+        preview.pdf_filename = pdf_path
+        presenter = FakePresenter(preview)
+        document = presenter.workspace.get_preview_target_document()
+        review = mock.Mock()
+        review.is_realtime_diff = lambda: False
+        review.request_manual_compare.return_value = 'started'
+        presenter.workspace.save_project_documents = mock.Mock()
+        presenter._target_document = lambda: document
+        presenter._target_diff_review = lambda: review
+        presenter._target_preview = lambda: preview
+        presenter._sync_diff_status = mock.Mock()
+        presenter._start_diff_refresh.__globals__['os'] = os
+        presenter._start_diff_refresh()
+        presenter.workspace.save_project_documents.assert_called_once_with(
+            document)
+        review.request_manual_compare.assert_called_once_with(pdf_path)
+        review.diff_after_build.assert_not_called()
+
+    def test_start_diff_refresh_without_pdf_marks_manual_pending(self):
+        '''无 PDF 时先记下手动比较意图，再触发构建。'''
+        preview = FakePreview()
+        preview.pdf_filename = None
+        presenter = FakePresenter(preview)
+        document = presenter.workspace.get_preview_target_document()
+        review = mock.Mock()
+        review.is_realtime_diff = lambda: False
+        review.mark_manual_compare_pending = mock.Mock()
+        presenter._target_document = lambda: document
+        presenter._target_diff_review = lambda: review
+        presenter._target_preview = lambda: preview
+        presenter._sync_diff_status = mock.Mock()
+        presenter._start_diff_refresh()
+        review.mark_manual_compare_pending.assert_called_once_with()
+        presenter.workspace.actions.actions['build'].activate.assert_called_once_with(
+            None)
 
 
 if __name__ == '__main__':
@@ -968,3 +1036,69 @@ class DiffAcceptAllTest(unittest.TestCase):
         kwargs['on_button_clicked']()
         review.restore_review_snapshot.assert_called_once_with(
             ({'b9'}, {'b2'}))
+
+
+class PageSpinActivateTest(unittest.TestCase):
+    '''页码输入框：单次 Enter 就提交输入并跳页。'''
+
+    def test_activate_commits_typed_value_before_scrolling(self):
+        namespace = {}
+        load_methods(
+            PRESENTER, 'PreviewPanelPresenter',
+            ['_on_page_spin_activate'], namespace)
+        calls = []
+
+        class FakeSpin:
+            committed = 1
+
+            def update(self):
+                calls.append('update')
+                self.committed = 8
+
+            def get_value(self):
+                calls.append('get')
+                return self.committed
+
+        preview = mock.Mock()
+        preview.layout.get_page_top.side_effect = lambda index: (index + 1) * 1000
+        preview.poppler_document.get_n_pages.return_value = 9
+        preview.view.content.scrolling_offset_x = 5
+        presenter = types.SimpleNamespace(
+            mode='diff',
+            document=types.SimpleNamespace(preview=preview))
+        namespace['_on_page_spin_activate'](presenter, FakeSpin())
+        self.assertEqual(calls, ['update', 'get'])
+        preview.scroll_to_position.assert_called_once_with(5, 8000)
+
+    def test_return_key_handler_commits_then_emits_activate(self):
+        namespace = {
+            'Gdk': types.SimpleNamespace(
+                KEY_Return=11, KEY_KP_Enter=12,
+                ModifierType=types.SimpleNamespace(
+                    CONTROL_MASK=1, ALT_MASK=2, SHIFT_MASK=4)),
+        }
+        load_methods(
+            'setzer/workspace/preview_panel/preview_panel_viewgtk.py',
+            'PreviewPanelView', ['_on_page_spin_key_pressed'], namespace)
+        handler = namespace['_on_page_spin_key_pressed']
+        events = []
+
+        class FakeSpin:
+            def update(self):
+                events.append('update')
+
+            def emit(self, signal):
+                events.append('emit:' + signal)
+
+        view = types.SimpleNamespace(page_spin=FakeSpin())
+        self.assertTrue(handler(view, None, 11, 0, 0))
+        self.assertEqual(events, ['update', 'emit:activate'])
+
+        events.clear()
+        self.assertTrue(handler(view, None, 12, 0, 0))
+        self.assertEqual(events, ['update', 'emit:activate'])
+
+        events.clear()
+        self.assertFalse(handler(view, None, 65, 0, 0))
+        self.assertFalse(handler(view, None, 11, 0, 1))
+        self.assertEqual(events, [])

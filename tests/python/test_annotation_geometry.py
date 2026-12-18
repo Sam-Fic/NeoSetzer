@@ -142,6 +142,25 @@ class BadgeLayoutTest(unittest.TestCase):
             [canvas_marker], left + width / 2 + 100,
             top + height / 2 + 40000), canvas_marker)
 
+    def test_out_of_page_anchor_is_clamped_into_page(self):
+        # compare 的 bbox x1 超页时锚点会在页外：钳回右边界，角标仍贴右侧，
+        # 而不是全部候选落空后被兜底扫描堆到页左上。
+        markers = [
+            {'page': 0, 'rect': (2284.0, 78.0),
+             'number': 13, 'annotation_id': 13},
+            {'page': 0, 'rect': (1378.0, 120.0),
+             'number': 14, 'annotation_id': 14},
+        ]
+        laid_out = geometry.layout_badges(
+            markers, [(595.0, 842.0)], 0, 1.0)
+        self.assertEqual(len(laid_out), 2)
+        for marker in laid_out:
+            self.assertTrue(geometry._inside(
+                marker['badge_rect'], 595.0, 842.0))
+            self.assertGreater(marker['badge_rect'][0], 595.0 / 2)
+        self.assertFalse(geometry._overlaps(
+            laid_out[0]['badge_rect'], laid_out[1]['badge_rect']))
+
     def test_out_of_range_page_is_ignored(self):
         self.assertEqual(geometry.layout_badges(
             [{'page': 3, 'rect': (0, 0, 10, 10)}],

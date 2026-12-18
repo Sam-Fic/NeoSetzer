@@ -750,6 +750,9 @@ class PreviewController(object):
                     self.preview, 'diff_undecided_blocks', None)
                 if undecided:
                     undecided.discard(block_id)
+            refresh = getattr(diff_review, '_refresh_block_views', None)
+            if callable(refresh):
+                refresh()
             presenter = getattr(
                 getattr(self.preview, 'view', None), 'presenter', None)
             if (presenter is not None
@@ -797,9 +800,9 @@ class PreviewController(object):
             return None
 
         def provider(change_n):
-            import tempfile
+            from setzer.helpers import phitex_compare
             out_path = os.path.join(
-                tempfile.gettempdir(),
+                phitex_compare.exchange_temp_dir(),
                 'neosetzer-diff-crop-{}-{}-{}.png'.format(
                     session.pid, _CROP_TOKEN, change_n))
             # 先删掉上次弹窗留下的同名旧图：万一 png 命令返回 0 却没写出

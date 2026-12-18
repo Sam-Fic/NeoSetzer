@@ -216,6 +216,10 @@ def layout_badges(markers, page_sizes, rotation, scale):
         anchor_x, anchor_y = original_point_to_page_local(
             (marker['rect'][0], marker['rect'][1]),
             page_size, rotation, scale)
+        # 超页锚点（如排版溢出导致的 bbox x1 远超页宽）钳回页边界：候选位置
+        # 才能仍在页内，而不是全部落空后被兜底扫描堆到页左上。
+        anchor_x = min(max(anchor_x, 0.0), page_width)
+        anchor_y = min(max(anchor_y, 0.0), page_height)
         page_occupied = occupied.setdefault(page, [])
         chosen = None
         for candidate_x, candidate_y in _candidate_positions(

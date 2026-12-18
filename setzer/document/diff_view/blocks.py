@@ -42,6 +42,22 @@ import re
 # 归一化：把连续空白压成一个空格、去掉首尾空白。换行在 old_text/new_text
 # 里已经是行分隔符，这里统一成 \n 保留结构（块粒度就是按行切的）。
 _WHITESPACE = re.compile(r'[ \t\u00a0]+')
+# latexdiff 处理 \cite 等命令时会在 \DIFadd/\DIFdel 里包一层
+# ``\mbox{%DIFAUXCMD ... }\hskip0pt%DIFAUXCMD``。这是排版辅助宏，
+# 不是用户源码的一部分；展示和按文本定位源码前要去掉，否则会显示
+# 原始宏，且 Revert/合成预览都找不到对应的正文位置。
+_AUX_WRAPPER_RE = re.compile(
+    r'\\mbox\s*\{\s*%DIFAUXCMD(?:\r?\n)?\s*(.*?)\s*\}\s*'
+    r'\\hskip0pt\s*%DIFAUXCMD(?:\r?\n)?', re.S)
+_AUX_COMMENT_RE = re.compile(r'%DIFAUXCMD[^\n]*(?:\n|$)')
+
+
+def clean_latexdiff_text(text):
+    '''去掉 latexdiff 的辅助包裹，恢复用户源码里的写法。'''
+    if not text:
+        return text
+    cleaned = _AUX_WRAPPER_RE.sub(lambda match: match.group(1), text)
+    return _AUX_COMMENT_RE.sub('', cleaned)
 
 
 def _normalize(text):
@@ -125,7 +141,7 @@ def locate_change(change, current_text):
     行号是 compare 那一刻的坐标，用户在这之后插删过行就会漂移，所以
     纯删除这条路径**只认"能自证"的形态**（整行），其余一律不做。
     '''
-    new_text = change.get('new_text') or ''
+    new_text = clean_latexdiff_text(change.get('new_text') or '')
     if new_text:
         needle = new_text
         first = current_text.find(needle)
@@ -142,7 +158,7 @@ def locate_change(change, current_text):
     line = change.get('line')
     if not isinstance(line, int) or isinstance(line, bool) or line < 1:
         return None
-    old_text = change.get('old_text') or ''
+    old_text = clean_latexdiff_text(change.get('old_text') or '')
     lines = current_text.split('\n')
     index = line - 1
     if index >= len(lines):
@@ -170,7 +186,7 @@ def rejection_edit(change, current_text):
     if position is None:
         return None
     start, end = position
-    return start, end, change.get('old_text') or ''
+    return start, end, clean_latexdiff_text(change.get('old_text') or '')
 
 
 # ---- 临时预览：合成"已接受状态" ----
@@ -206,7 +222,7 @@ def synthetic_change_edit(change, current_text):
         目标行为空）才敢在行首插回；行中删除没有列号，直接拒绝——宁可
         不给临时预览，也不合成一份错位的旧稿。
     '''
-    new_text = change.get('new_text') or ''
+    new_text = clean_latexdiff_text(change.get('new_text') or '')
     if new_text:
         positions = []
         start = current_text.find(new_text)
@@ -224,7 +240,7 @@ def synthetic_change_edit(change, current_text):
             return positions[0], positions[0] + len(new_text)
         return None
 
-    old_text = change.get('old_text') or ''
+    old_text = clean_latexdiff_text(change.get('old_text') or '')
     bounds = _line_bounds(current_text, change.get('line'))
     if not old_text or bounds is None:
         return None

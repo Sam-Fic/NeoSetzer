@@ -161,6 +161,10 @@ class PreviewLayouter(Observable):
         rectangles = (visible() if callable(visible)
                       else getattr(self.preview, 'diff_rectangles', None))
         for rectangle in rectangles or ():
+            page = rectangle.get('page')
+            if (not isinstance(page, int) or isinstance(page, bool)
+                    or page < 1):
+                continue
             new_rectangle = DiffRect(
                 rectangle['page'],
                 rectangle['h'] * sf,

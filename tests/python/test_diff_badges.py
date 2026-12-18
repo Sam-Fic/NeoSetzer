@@ -87,7 +87,7 @@ for _name, _fn in NS.items():
 
 class BadgeEntryTest(unittest.TestCase):
 
-    def test_uses_compare_change_number_and_top_right_anchor(self):
+    def test_uses_compare_change_number_and_top_left_anchor(self):
         rectangle = {'page': 2, 'h': 10, 'v': 40, 'width': 30,
                      'height': 8, 'kind': 'add', 'n': 7,
                      'block_id': 'block-7'}
@@ -96,8 +96,8 @@ class BadgeEntryTest(unittest.TestCase):
         self.assertEqual(entry['key'], 'block-7')
         self.assertEqual(entry['index'], 0)
         self.assertEqual(entry['page'], 1)
-        # 右上角 = (h + width, v - height)，top-down points
-        self.assertEqual(entry['rect'], (40, 32))
+        # 左上角 = (h, v - height)，top-down points（与 AI 批注同一锚点）
+        self.assertEqual(entry['rect'], (10, 32))
 
     def test_falls_back_to_visible_index_without_change_number(self):
         rectangle = {'page': 1, 'h': 0, 'v': 20, 'width': 10,

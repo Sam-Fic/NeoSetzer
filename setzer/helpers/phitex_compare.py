@@ -61,6 +61,26 @@ _BASELINE_SUBDIR = os.path.join('.neosetzer', 'ai-baseline')
 #   * `.phitex/` 是引擎会话状态，同理。
 _SNAPSHOT_EXCLUDES = ('.neosetzer', '.phitex')
 
+# 编译产物后缀：工程没有 .gitignore 时 `git add -A` 会把它们一起收进
+# 基线快照（aux 还会污染旧侧排版构建）。只排除可再生的辅助文件，不排
+# `.pdf`——它可能是 `\includegraphics` 引用的图。
+_SNAPSHOT_ARTIFACT_SUFFIXES = (
+    '.aux', '.log', '.out', '.toc', '.lof', '.lot', '.fls',
+    '.fdb_latexmk', '.synctex.gz', '.bbl', '.blg', '.nav', '.snm',
+    '.vrb', '.bcf', '.run.xml', '.xdv', '.idx', '.ind', '.ilg',
+    '.glo', '.gls', '.glg', '.acn', '.acr', '.alg', '.ist',
+    '.thm', '.brf', '.spl', '.nlo', '.nls',
+)
+
+
+def _snapshot_excluded(path):
+    '''路径是否属于快照应排除的目录或编译产物（任意层级）。'''
+    parts = path.replace(os.sep, '/').split('/')
+    if any(part in _SNAPSHOT_EXCLUDES for part in parts):
+        return True
+    lower = path.lower()
+    return any(lower.endswith(suffix) for suffix in _SNAPSHOT_ARTIFACT_SUFFIXES)
+
 
 def _snapshot_temp_root():
     '''快照临时目录的父目录；Flatpak 下不能用 /tmp。
@@ -75,6 +95,19 @@ def _snapshot_temp_root():
         'neosetzer', 'phitex-snapshot')
     os.makedirs(root, exist_ok=True)
     return root
+
+
+def exchange_temp_dir():
+    '''应用与宿主 PhiTeX（Flatpak 下）都能读写的临时目录。
+
+    非 Flatpak 下就是系统临时目录；Flatpak 下用与快照相同的共享缓存
+    目录，否则宿主 phitex 写出的 PNG 在沙盒 /tmp 里看不到。
+    '''
+    root = _snapshot_temp_root()
+    if root is not None:
+        return root
+    import tempfile
+    return tempfile.gettempdir()
 
 
 def parse_compare_json(stdout):
@@ -108,7 +141,11 @@ def compare_failed(payload):
     '''
     if not isinstance(payload, dict):
         return True
-    return 'error' in payload and 'changes' not in payload
+    if 'error' in payload and not isinstance(payload.get('changes'), list):
+        # latexdiff 后端的请求级错误会带 `'changes': None`（不是缺键），
+        # 同样必须按失败处理，不能当成"成功但零改动"。
+        return True
+    return False
 
 
 def changes_to_rectangles(changes):
@@ -126,7 +163,7 @@ def changes_to_rectangles(changes):
         page = change.get('page')
         if not isinstance(bbox, list) or len(bbox) != 4:
             continue
-        if not isinstance(page, int) or isinstance(page, bool):
+        if not isinstance(page, int) or isinstance(page, bool) or page < 1:
             continue
         try:
             x0, y0, x1, y1 = (float(value) for value in bbox)
@@ -380,14 +417,21 @@ def write_git_snapshot(directory, overrides=None, whole_repo=False):
         add = run('add', '-A', '--', '.')
         if add is None or add.returncode != 0:
             return None
-        # 排除目录分两步做：若把 `:(exclude)` 直接写进 add 的 pathspec，
-        # 而该目录恰好被 .gitignore 忽略（PhiTeX 自己就把 .phitex/ 加进
+        # 排除分两步做：若把 `:(exclude)` 直接写进 add 的 pathspec，而该
+        # 目录恰好被 .gitignore 忽略（PhiTeX 自己就把 .phitex/ 加进
         # .git/info/exclude），git 会报“路径被忽略”并退出 1，快照恒失败。
-        # 先收全部、再从临时索引里移除，对“已忽略/未忽略”两种情况都成立。
-        stripped = run('rm', '-r', '--cached', '--ignore-unmatch', '--quiet',
-                       '--', *_SNAPSHOT_EXCLUDES)
-        if stripped is None or stripped.returncode != 0:
+        # 先收全部、再按临时索引里的完整文件列表逐层剔除：目录/产物可能
+        # 出现在子目录（whole_repo 时嵌套的 sub/.neosetzer 也要排掉）。
+        listed = run('ls-files', '-z')
+        if listed is None or listed.returncode != 0:
             return None
+        removable = [path for path in listed.stdout.split('\0')
+                     if path and _snapshot_excluded(path)]
+        if removable:
+            stripped = run('update-index', '--force-remove', '-z', '--stdin',
+                           input_text='\0'.join(removable) + '\0')
+            if stripped is None or stripped.returncode != 0:
+                return None
         for path, text in (overrides or {}).items():
             relative = os.path.relpath(os.path.abspath(path), root)
             if relative == os.pardir or relative.startswith(os.pardir + os.sep):

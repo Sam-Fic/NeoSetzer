@@ -314,6 +314,25 @@ class DiffSourceSyncTest(unittest.TestCase):
         self.assertEqual(preview.scrolled[-1]['page'], 2)
         self.assertEqual(preview.diff_change_index, None)
 
+    def test_source_line_text_accepts_pyobject_tuple_iter(self):
+        class Iter:
+            def copy(self):
+                return self
+            def ends_line(self):
+                return False
+            def forward_to_line_end(self):
+                return None
+        class Buffer:
+            def get_iter_at_line(self, line):
+                return (line == 6, Iter())
+            def get_text(self, start, end, include_hidden):
+                return '表格行'
+        document = SimpleNamespace(source_buffer=Buffer())
+        self.assertEqual(
+            FakePreview._diff_source_line_text(document, 7), '表格行')
+        self.assertIsNone(
+            FakePreview._diff_source_line_text(document, 99))
+
     def test_backward_sync_ignores_click_without_text_match(self):
         preview = FakePreview([rect(1)])
         preview.diff_change_at = lambda x, y: None

@@ -67,6 +67,11 @@ class CompareFailedTest(unittest.TestCase):
         payload = {'error': 'no phitex watch runs here', 'status': 3}
         self.assertTrue(phitex_compare.compare_failed(payload))
 
+    def test_error_with_none_changes_is_failure(self):
+        payload = {'error': 'could not read baseline tree', 'status': 4,
+                   'changes': None, 'pdf': None}
+        self.assertTrue(phitex_compare.compare_failed(payload))
+
     def test_tex_errors_with_changes_are_not_failure(self):
         # diff 构建有 TeX 错误：exit 1，但 payload 仍带 changes（定位全 null）。
         payload = make_payload(errors=['main.tex:12: Undefined control sequence'],

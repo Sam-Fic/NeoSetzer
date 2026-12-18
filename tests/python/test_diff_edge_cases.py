@@ -31,8 +31,8 @@ class SnapshotExcludesTest(unittest.TestCase):
         '''排除必须在临时索引上执行（只声明不用等于没做）。'''
         with open(phitex_compare.__file__, encoding='utf-8') as handle:
             source = handle.read()
-        self.assertIn("*_SNAPSHOT_EXCLUDES", source)
-        self.assertIn("'rm', '-r', '--cached'", source)
+        self.assertIn("_SNAPSHOT_EXCLUDES", source)
+        self.assertIn("'update-index', '--force-remove'", source)
 
 
 class MatchesCurrentTextTest(unittest.TestCase):
@@ -84,8 +84,11 @@ class EmptyStateWordingTest(unittest.TestCase):
         body = self._set_state_body()
         self.assertIn("_('No Changes')", body)
         self.assertIn('The document is identical to the baseline', body)
+        self.assertIn("_('No Typeset Changes')", body)
+        self.assertIn('typeset PDF', body)
         self.assertIn('Set a baseline first', body)
         self.assertIn('matches_baseline', body)
+        self.assertIn('no_visible_changes', body)
 
     def test_git_first_wording(self):
         body = self._set_state_body()
@@ -140,6 +143,44 @@ class VisibleChangeCountTest(unittest.TestCase):
         visible = self._preview(result, rectangles,
                                 accepted={'a'}).visible_diff_rectangles()
         self.assertEqual([item['n'] for item in visible], [2])
+
+
+class DiffRectangleClampTest(unittest.TestCase):
+    '''compare 的超页 bbox 必须裁进页面，角标锚点才不会落到页外。'''
+
+    def _preview(self, page_sizes=((595.28, 841.89),)):
+        from setzer.document.preview import preview as mod
+        preview = mod.Preview.__new__(mod.Preview)
+        preview.diff_result = {'changes': []}
+        preview.page_sizes = list(page_sizes)
+        return preview
+
+    def test_oversized_bbox_is_clamped_to_page(self):
+        preview = self._preview()
+        rectangle = {'page': 1, 'h': 136.19, 'v': 195.29,
+                     'width': 2284.07 - 136.19, 'height': 195.29 - 77.59,
+                     'kind': 'change', 'n': 13}
+        decorated = preview._decorate_diff_rectangles([rectangle])
+        self.assertEqual(len(decorated), 1)
+        clamped = decorated[0]
+        self.assertAlmostEqual(clamped['h'], 136.19)
+        self.assertAlmostEqual(clamped['h'] + clamped['width'], 595.28)
+        self.assertAlmostEqual(clamped['v'], 195.29)
+        self.assertAlmostEqual(clamped['v'] - clamped['height'], 77.59)
+
+    def test_bbox_entirely_outside_page_is_dropped(self):
+        preview = self._preview()
+        rectangle = {'page': 1, 'h': 700.0, 'v': 100.0,
+                     'width': 50.0, 'height': 20.0, 'n': 2}
+        self.assertEqual(preview._decorate_diff_rectangles([rectangle]), [])
+
+    def test_unknown_page_is_left_untouched(self):
+        preview = self._preview()
+        rectangle = {'page': 9, 'h': 10.0, 'v': 40.0,
+                     'width': 30.0, 'height': 5.0, 'n': 3}
+        decorated = preview._decorate_diff_rectangles([rectangle])
+        self.assertEqual(decorated[0]['h'], 10.0)
+        self.assertEqual(decorated[0]['v'], 40.0)
 
 
 class BaselinePersistenceTest(unittest.TestCase):

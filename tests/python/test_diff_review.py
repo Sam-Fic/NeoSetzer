@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 import setzer.helpers.phitex_compare as phitex_compare
 import setzer.document.diff_view.diff_review as diff_review_module
-from setzer.document.diff_view import blocks
+from setzer.document.diff_view import blocks, compare_backend
 from setzer.document.diff_view.diff_review import DiffReview
 
 
@@ -44,6 +44,7 @@ class FakePreview:
 
     def set_diff_result(self, result):
         self.results.append(result)
+        self.diff_result = result
 
     def end_diff_refresh(self):
         # DiffReview 在交付结果前会撤掉"刷新中"提示（真 Preview 上的方法）。
@@ -186,6 +187,20 @@ class DiffAfterBuildGatingTest(unittest.TestCase):
         交给 compare 判断，不能因主文件 hash 相等就跳过。'''
         diff = make_diff(text='same')
         diff.arm_baseline('a' * 40, 'same', source='git')
+        with mock.patch.object(phitex_compare, 'baseline_matches',
+                               return_value=True) as matches, \
+             mock.patch.object(diff_review_module.PhitexSession, 'supports_compare',
+                               return_value=True), \
+             mock.patch.object(diff_review_module.threading, 'Thread') as thread:
+            diff.diff_after_build()
+        matches.assert_not_called()
+        thread.assert_called_once()
+
+    def test_ai_snapshot_with_git_rev_does_not_short_circuit(self):
+        '''AI / 手动基线在仓库里也取私有 git 快照：引用是 rev 时同样是
+        全项目树通道，不能按来源标签当成只比主文件的文件通道。'''
+        diff = make_diff(text='same')
+        diff.arm_baseline('a' * 40, 'same', source='ai')
         with mock.patch.object(phitex_compare, 'baseline_matches',
                                return_value=True) as matches, \
              mock.patch.object(diff_review_module.PhitexSession, 'supports_compare',
@@ -429,6 +444,24 @@ class QueryAndShowTest(unittest.TestCase):
         glib = self._run_query(diff, FakeSession(returncode=0, stdout='total garbage'))
         self.assertIsNone(glib.idle_add.call_args.args[1])
 
+    def test_latexdiff_error_with_none_changes_is_request_failure(self):
+        '''latexdiff 错误 payload 带 `changes: None`，不能被当成成功零改动。'''
+        backend = compare_backend.LatexdiffCompareBackend(
+            {'tex_filename': '/tmp/e2e-diff/main.tex', 'engine': 'pdflatex'})
+        backend._comparator = mock.Mock()
+        backend._comparator.compare.return_value = {
+            'error': 'could not read baseline tree', 'status': 4,
+            'changes': None, 'pdf': None,
+        }
+        diff = make_diff(text='ai_edit')
+        diff.arm_baseline('/tmp/base.tex', 'baseline text')
+        with mock.patch.object(diff_review_module, 'GLib') as glib:
+            diff._query_and_show(backend, hash('ai_edit'),
+                                 '/tmp/e2e-diff/main.pdf')
+        self.assertIsNone(glib.idle_add.call_args.args[1])
+        self.assertTrue(diff.last_compare_failed)
+        self.assertIsNone(diff._last_compared_text)
+
     def test_zero_changes_delivers_none_but_records_compared_text(self):
         # 只动了注释/空白：compare 成功但没东西可审阅 → 不亮档位、不通知。
         # 仍要记下"这段文本已经比过了"，否则每次自动构建都白跑一遍 compare。
@@ -439,6 +472,23 @@ class QueryAndShowTest(unittest.TestCase):
         self.assertIsNone(glib.idle_add.call_args.args[1])
         self.assertEqual(diff._last_compared_text, hash('ai_edit'))
         self.assertFalse(diff.last_compare_failed)
+        # 当前正文已比较过且零改动：空状态与 Refresh 据此改说法。
+        self.assertTrue(diff.compared_without_visible_changes())
+        diff.arm_baseline('/tmp/base.tex', 'another baseline')
+        self.assertFalse(diff.compared_without_visible_changes())
+
+    def test_zero_changes_flag_is_false_when_result_has_changes(self):
+        payload = {
+            'pdf': '/tmp/x-diff.pdf', 'pages': 1, 'errors': [],
+            'changes': [{'n': 1, 'kind': 'add', 'page': 1,
+                         'bbox': [1, 2, 3, 4], 'file': 'main.tex',
+                         'line': 9, 'old_text': '', 'new_text': 'x'}],
+        }
+        diff = make_diff(text='ai_edit')
+        diff.arm_baseline('/tmp/base.tex', 'baseline text')
+        self._run_query(diff, FakeSession(returncode=0, stdout=json.dumps(payload)))
+        self.assertIsNotNone(diff._full_result)
+        self.assertFalse(diff.compared_without_visible_changes())
 
     def test_shutdown_suppresses_delivery(self):
         payload = {'pdf': '/tmp/x.pdf', 'pages': 1, 'changes': [], 'errors': []}
@@ -474,6 +524,51 @@ class QueryAndShowTest(unittest.TestCase):
             with mock.patch.object(diff_review_module.threading, 'Thread') as thread:
                 self.assertFalse(retry_callback('/tmp/e2e-diff/main.pdf'))
             thread.assert_called_once()
+
+
+class ManualStaleRetryTest(unittest.TestCase):
+    '''手动 Refresh 在途时再次触发：排队的补跑不能丢掉 manual 标记。'''
+
+    def setUp(self):
+        patcher = mock.patch.object(diff_review_module, 'GLib')
+        self.glib = patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_busy_manual_spawn_marks_stale_manual(self):
+        diff = make_diff(text='ai_edit')
+        diff._running = True
+        with mock.patch.object(diff_review_module.threading, 'Thread') as thread:
+            diff._spawn_query(object(), 1, '/tmp/e2e-diff/main.pdf',
+                              manual=True)
+        thread.assert_not_called()
+        self.assertTrue(diff._stale)
+        self.assertTrue(diff._stale_manual)
+
+    def test_stale_manual_retry_preserves_manual_flag(self):
+        backend = compare_backend.LatexdiffCompareBackend(
+            {'tex_filename': '/tmp/e2e-diff/main.tex', 'engine': 'pdflatex'})
+        backend._comparator = mock.Mock()
+        backend._comparator.compare.return_value = {
+            'pdf': '/tmp/diff.pdf', 'pages': 1, 'changes': [], 'errors': [],
+        }
+        diff = make_diff(text='ai_edit')
+        diff.arm_baseline('/tmp/base.tex', 'baseline text')
+        diff._stale = True
+        diff._stale_manual = True
+        self.glib.idle_add.reset_mock()
+        diff._query_and_show(backend, hash('ai_edit'),
+                             '/tmp/e2e-diff/main.pdf')
+        retry_calls = self.glib.idle_add.call_args_list[1:]
+        self.assertEqual(len(retry_calls), 1)
+        callback = retry_calls[0].args[0]
+        self.assertEqual(callback.__func__,
+                         diff._retry_after_build.__func__)
+        self.assertEqual(retry_calls[0].args[1], '/tmp/e2e-diff/main.pdf')
+        self.assertIs(retry_calls[0].args[2], True)
+        diff.request_manual_compare = mock.Mock()
+        self.assertFalse(callback('/tmp/e2e-diff/main.pdf', True))
+        diff.request_manual_compare.assert_called_once_with(
+            '/tmp/e2e-diff/main.pdf')
 
 
 class FailedResultTest(unittest.TestCase):
@@ -856,6 +951,45 @@ class FullPdfCacheSafetyTest(unittest.TestCase):
         self.assertFalse(diff._full_pdf_preserved)
         # 副本没建成时不能改指固定路径：JOB-diff.pdf 马上会被合成 compare 覆写。
         self.assertEqual(result['pdf'], source)
+
+    def test_discard_full_pdf_copy_defers_while_preview_references_it(self):
+        '''旧缓存副本仍被 preview.diff_result 引用时不能立刻删除。'''
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        source = os.path.join(tmp.name, 'job-diff.pdf')
+        with open(source, 'wb') as handle:
+            handle.write(b'%PDF-1.4 full')
+        diff = make_diff('x')
+        result = {'pdf': source, 'changes': []}
+        diff._cache_full_result(result, 42)
+        copy_path = result['pdf']
+        diff.document.preview.diff_result = {'pdf': copy_path}
+        diff._discard_full_result()
+        self.assertTrue(os.path.isfile(copy_path))
+        self.assertIn(copy_path, diff._deferred_pdf_copies)
+        diff._show(None)
+        self.assertFalse(os.path.exists(copy_path))
+        self.assertEqual(diff._deferred_pdf_copies, [])
+
+    def test_show_accepted_cleans_deferred_copy(self):
+        '''已接受态交付新结果后，旧全量 PDF 副本不再被引用，应立刻回收。'''
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        source = os.path.join(tmp.name, 'job-diff.pdf')
+        with open(source, 'wb') as handle:
+            handle.write(b'%PDF-1.4 full')
+        diff = make_diff('x')
+        result = {'pdf': source, 'changes': []}
+        diff._cache_full_result(result, 42)
+        copy_path = result['pdf']
+        diff.document.preview.diff_result = {'pdf': copy_path}
+        diff._discard_full_result()
+        self.assertIn(copy_path, diff._deferred_pdf_copies)
+        diff._accepted_preview_active = True
+        diff._accepted_generation = 1
+        diff._show_accepted(1, {'pdf': None, 'changes': []}, None, False)
+        self.assertFalse(os.path.exists(copy_path))
+        self.assertEqual(diff._deferred_pdf_copies, [])
 
     def test_build_accepted_aborts_when_full_pdf_not_preserved(self):
         # 上次复制失败 → 缓存不可信：_build_accepted_result 会重跑一次

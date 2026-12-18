@@ -330,12 +330,19 @@ def _strip_diff_for_alignment(text):
         cursor = opening
         while cursor < len(source):
             char = source[cursor]
-            if char == '{' and (cursor == 0 or source[cursor - 1] != '\\'):
-                depth += 1
-            elif char == '}' and (cursor == 0 or source[cursor - 1] != '\\'):
-                depth -= 1
-                if depth == 0:
-                    return cursor
+            if char in '{}':
+                slashes = 0
+                probe = cursor - 1
+                while probe >= 0 and source[probe] == '\\':
+                    slashes += 1
+                    probe -= 1
+                if slashes % 2 == 0:
+                    if char == '{':
+                        depth += 1
+                    else:
+                        depth -= 1
+                        if depth == 0:
+                            return cursor
             cursor += 1
         return len(source) - 1
 
@@ -540,6 +547,7 @@ def synctex_forward_targets(meta, source_filename, line):
     relative = _relative_inside(source_filename, project_dir)
     if relative is None:
         return []
+    relative = relative.replace(os.sep, '/')
     entries = meta.get('files') or {}
     entry = entries.get(relative)
     if isinstance(entry, dict):
@@ -550,8 +558,6 @@ def synctex_forward_targets(meta, source_filename, line):
         for index, mapped in enumerate(line_map):
             if mapped == wanted:
                 targets.append((shadow_path, index + 1))
-                if len(targets) >= 8:
-                    break
         return targets
     shadow_path = os.path.join(shadow_root, relative) if shadow_root else ''
     if not shadow_path or not os.path.isfile(shadow_path):
@@ -569,14 +575,29 @@ def synctex_backward_position(meta, position):
         return None
     project_dir = meta.get('project_dir')
     shadow_root = meta.get('shadow_root')
-    normalized = os.path.normpath(os.path.abspath(filename))
+    if not os.path.isabs(filename):
+        # synctex 里的相对路径以编译 cwd（影子目录）为基准，不能按
+        # NeoSetzer 进程 cwd 解析。
+        shadow_candidate = (os.path.normpath(
+            os.path.join(shadow_root, filename)) if shadow_root else None)
+        if (shadow_candidate
+                and _relative_inside(shadow_candidate, shadow_root) is not None):
+            normalized = shadow_candidate
+        elif project_dir:
+            normalized = os.path.normpath(os.path.join(project_dir, filename))
+        else:
+            normalized = os.path.normpath(os.path.abspath(filename))
+    else:
+        normalized = os.path.normpath(os.path.abspath(filename))
     relative = _relative_inside(normalized, shadow_root)
     if relative is None:
         relative = _relative_inside(normalized, project_dir)
         if relative is None:
             return None
+        relative = relative.replace(os.sep, '/')
         return dict(position, filename=os.path.join(
             project_dir, relative), line=line)
+    relative = relative.replace(os.sep, '/')
     entries = meta.get('files') or {}
     entry = entries.get(relative)
     mapped_line = line
@@ -760,16 +781,26 @@ def git_archive_texts(directory, rev):
         texts = {}
         with tarfile.open(fileobj=io.BytesIO(archive.stdout),
                           mode='r:') as bundle:
-            for member in bundle.getmembers():
-                if not member.isfile():
-                    continue
-                name = member.name.replace('\\', '/')
+            members = [member for member in bundle.getmembers()
+                       if member.isfile()]
+            names = [member.name.replace('\\', '/') for member in members]
+            stripped_prefix = prefix.strip('/') if prefix else ''
+            rooted = bool(stripped_prefix and stripped_prefix != '.'
+                          and any(name.startswith(stripped_prefix + '/')
+                                  for name in names))
+            for member, name in zip(members, names):
                 if name.startswith('/') or '..' in name.split('/'):
                     continue
-                relative = _strip_prefix(name, prefix)
-                if not relative:
-                    # `git -C <子目录> archive` 的成员名可能已经相对该目录
-                    # （实测如此），也可能仍带仓库根前缀；两种都收。
+                if rooted:
+                    relative = _strip_prefix(name, prefix)
+                    if not relative:
+                        # 仓库根前缀模式下的目录外文件（如仓库根的
+                        # README）：不属于本文档目录，不能收进基线。
+                        continue
+                elif prefix and prefix != '.':
+                    # `git -C <子目录> archive` 的成员名已相对该目录。
+                    relative = name
+                else:
                     relative = name
                 if any(part == '..' for part in relative.split('/')):
                     continue
@@ -1115,12 +1146,14 @@ class LatexdiffComparator(object):
                 if rel == main_rel:
                     marked = inject_preamble(marked)
                     # inject_preamble 在 \begin{document} 前插入多行标记宏，
-                    # 正文行号整体下移；把行映射同步平移过去。
+                    # 正文行号整体下移；把行映射同步平移过去。找不到
+                    # \begin{document} 时宏插在文件开头，正文同样整体下移。
                     added_lines = (marked.count('\n')
                                    - diff_text.count('\n'))
                     begin = diff_text.find('\\begin{document}')
-                    if added_lines > 0 and begin >= 0:
-                        insert_line = diff_text.count('\n', 0, begin)
+                    if added_lines > 0:
+                        insert_line = (diff_text.count('\n', 0, begin)
+                                       if begin >= 0 else 0)
                         shifted = [0] * (marked.count('\n') + 1)
                         for old_index, original in enumerate(line_map):
                             new_index = (old_index + added_lines
@@ -1153,6 +1186,11 @@ class LatexdiffComparator(object):
 
             pdf_path, log_text = self._compile(shadow, out_dir, main_rel,
                                                deadline)
+            if self._stopped:
+                # 取消发生在编译期间：哪怕已经写出（可能不完整的）PDF，
+                # 也不能当成成功结果交付。
+                return {'error': 'cancelled', 'status': 4,
+                        'changes': None, 'pdf': None}
             synctex_maps = marked_line_maps
             labels = {}
             aux_path = os.path.join(out_dir, _stem(main_rel) + '.aux')
@@ -1168,6 +1206,9 @@ class LatexdiffComparator(object):
                     self._write_text(os.path.join(shadow, rel), text)
                 pdf_path, log_text = self._compile(shadow, out_dir, main_rel,
                                                    deadline)
+                if self._stopped:
+                    return {'error': 'cancelled', 'status': 4,
+                            'changes': None, 'pdf': None}
                 synctex_maps = raw_line_maps
                 if pdf_path is None:
                     errors.extend(parse_log_errors(log_text))
@@ -1205,7 +1246,7 @@ class LatexdiffComparator(object):
                                  occurrences_by_file, errors,
                                  synctex=synctex_meta)
         finally:
-            if errors and self._stopped:
+            if self._stopped:
                 shutil.rmtree(workdir, ignore_errors=True)
 
     def _load_old_texts(self, directory, main_rel, reference):

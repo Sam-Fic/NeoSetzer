@@ -74,6 +74,29 @@ class SplitAcceptedTest(unittest.TestCase):
         self.assertEqual(len(pending), 1)
 
 
+class CleanLatexdiffTextTest(unittest.TestCase):
+
+    def test_removes_cite_aux_wrapper(self):
+        wrapped = (
+            '\\mbox{%DIFAUXCMD\n'
+            '\\cite{agcvln} }\\hskip0pt%DIFAUXCMD\n'
+        )
+        self.assertEqual(blocks.clean_latexdiff_text(wrapped),
+                         '\\cite{agcvln}')
+
+    def test_keeps_surrounding_text_spacing(self):
+        wrapped = (
+            'GVNav\\mbox{%DIFAUXCMD\n'
+            '\\cite{gvnav} }\\hskip0pt%DIFAUXCMD\n 已在'
+        )
+        self.assertEqual(blocks.clean_latexdiff_text(wrapped),
+                         'GVNav\\cite{gvnav} 已在')
+
+    def test_leaves_plain_text_unchanged(self):
+        plain = '普通文本 \\cite{a,b} 结束'
+        self.assertEqual(blocks.clean_latexdiff_text(plain), plain)
+
+
 class LocateChangeTest(unittest.TestCase):
 
     def test_unique_new_text_is_located(self):
@@ -83,6 +106,18 @@ class LocateChangeTest(unittest.TestCase):
         self.assertIsNotNone(position)
         start, end = position
         self.assertEqual(text[start:end], 'brand new paragraph')
+
+    def test_wrapped_citation_change_is_located_in_source(self):
+        wrapped = (
+            '\\mbox{%DIFAUXCMD\n'
+            '\\cite{agcvln} }\\hskip0pt%DIFAUXCMD\n'
+        )
+        item = change(old='', new=wrapped)
+        text = 'AGC-VLN\\cite{agcvln} 提出基线'
+        position = blocks.locate_change(item, text)
+        self.assertIsNotNone(position)
+        start, end = position
+        self.assertEqual(text[start:end], '\\cite{agcvln}')
 
     def test_missing_new_text_is_not_located(self):
         item = change(old='old', new='not present')
@@ -155,6 +190,19 @@ class RejectionEditTest(unittest.TestCase):
         text = 'a\nadded\nb'
         edit = blocks.rejection_edit(item, text)
         self.assertEqual(edit[2], 'should come back')
+
+    def test_wrapped_citation_replaces_with_clean_old_text(self):
+        wrapped = (
+            '\\mbox{%DIFAUXCMD\n'
+            '\\cite{newkey} }\\hskip0pt%DIFAUXCMD\n'
+        )
+        item = change(old='\\cite{oldkey}', new=wrapped)
+        text = '前文 \\cite{newkey} 后文'
+        edit = blocks.rejection_edit(item, text)
+        self.assertIsNotNone(edit)
+        start, end, replacement = edit
+        self.assertEqual(text[start:end], '\\cite{newkey}')
+        self.assertEqual(replacement, '\\cite{oldkey}')
 
     def test_refuses_when_new_text_absent(self):
         item = change(old='a', new='gone')

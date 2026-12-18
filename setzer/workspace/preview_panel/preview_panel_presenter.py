@@ -489,13 +489,17 @@ class PreviewPanelPresenter(object):
     def toggle_mode(self):
         self.set_mode('pdf' if self.mode == 'snippet' else 'snippet')
 
-    def set_mode(self, mode):
+    def set_mode(self, mode, auto_baseline=True):
         '''切换侧栏的展示对象（模式是会话级的，不持久化）。
 
         'diff' 与 'pdf' 共用同一个 PDF 视图，只是让那个 Preview 以覆盖方式
         加载 diff 排版 PDF，所以**不**重新挂工具链；但若当前不是 pdf 档
         （例如从片段档过来），仍需先把面板可见子切回该 PDF 视图，
         见下方 diff 分支里的 set_preview_document 调用。
+
+        auto_baseline=False 给外部来源（Git 页「工作区 vs HEAD」PDF diff）
+        用：结果已经由 git compare 填好，进入档位不能再自动取 HEAD 基线并
+        重新跑一轮 DiffReview compare 把结果覆盖掉。
 
         没有结果时**不**落回 pdf，而是显示空状态：档位已经常驻，用户点进来
         必须得到解释与入口（"怎么取基线"），而不是被静默弹回去——那正是旧
@@ -537,7 +541,7 @@ class PreviewPanelPresenter(object):
                 # 的入口——用户不必先按按钮，打开就该看到"相对上次提交改了什么"，
                 # 其中既包括 agent 的改动，也包括自己手改的。
                 diff_review = self._target_diff_review()
-                if diff_review is not None:
+                if auto_baseline and diff_review is not None:
                     auto = getattr(diff_review, 'ensure_default_baseline', None)
                     advance = getattr(diff_review, 'refresh_git_baseline', None)
                     auto_taken = False
@@ -619,6 +623,12 @@ class PreviewPanelPresenter(object):
         matches_baseline = bool(
             has_baseline and not compare_failed
             and diff_review.matches_current_text())
+        # 源码相对基线变了，但排版级 compare 已跑完且零改动（例如只改了
+        # 注释 / 空白 / 导言区命令）：这不是"等待构建"，也不该说"相对
+        # 基线没改动"，否则像功能坏了。
+        no_visible_changes = bool(
+            has_baseline and not compare_failed and not matches_baseline
+            and self._compared_without_visible_changes(diff_review))
         # 通过 Preview 自己的接口显示空状态：presenter 不该知道
         # preview.view.diff_empty 这个 widget 的存在（层级耦合会让
         # 这个面板的测试必须造出整棵 widget 树）。
@@ -627,7 +637,22 @@ class PreviewPanelPresenter(object):
                                 head_available=head_available,
                                 reason=reason,
                                 handlers=self._diff_empty_handlers,
-                                matches_baseline=matches_baseline)
+                                matches_baseline=matches_baseline,
+                                no_visible_changes=no_visible_changes)
+
+    @staticmethod
+    def _compared_without_visible_changes(diff_review):
+        '''DiffReview 是否已比较当前正文且排版级零改动。'''
+        if diff_review is None:
+            return False
+        checker = getattr(diff_review,
+                          'compared_without_visible_changes', None)
+        if not callable(checker):
+            return False
+        try:
+            return bool(checker())
+        except Exception:
+            return False
 
     @staticmethod
     def _typeset_diff_available():
@@ -803,10 +828,38 @@ class PreviewPanelPresenter(object):
         if preview is not None and preview.showing_diff_pdf:
             preview.begin_diff_refresh()
         self._sync_diff_status()
+        document = self._target_document()
+        save_project = getattr(self.workspace, 'save_project_documents', None)
+        if callable(save_project):
+            try:
+                save_project(document)
+            except Exception:
+                pass
+        else:
+            buffer = getattr(document, 'source_buffer', None)
+            getter = getattr(buffer, 'get_modified', None)
+            try:
+                if callable(getter) and getter():
+                    document.save_to_disk(show_toast=False)
+            except Exception:
+                pass
         pdf_filename = getattr(preview, 'pdf_filename', None) if preview else None
         if pdf_filename and os.path.isfile(pdf_filename):
-            diff_review.diff_after_build(pdf_filename)
+            if not self._is_realtime_compare(diff_review):
+                # 通用后端非实时：自动路径（进入 Diff 档 / 提交后基线前移）
+                # 也必须按手动比较发起，否则会被非实时门控直接挡掉。
+                request = getattr(diff_review, 'request_manual_compare', None)
+                if callable(request):
+                    request(pdf_filename)
+                else:
+                    diff_review.diff_after_build(pdf_filename)
+            else:
+                diff_review.diff_after_build(pdf_filename)
             return
+        if not self._is_realtime_compare(diff_review):
+            mark = getattr(diff_review, 'mark_manual_compare_pending', None)
+            if callable(mark):
+                mark()
         action = self.workspace.actions.actions.get('build')
         if action is not None:
             action.activate(None)
@@ -832,22 +885,22 @@ class PreviewPanelPresenter(object):
         pdf_filename = getattr(preview, 'pdf_filename', None) if preview else None
         if pdf_filename and os.path.isfile(pdf_filename):
             from setzer.document.diff_view import diff_review as diff_review_module
+            save_project = getattr(self.workspace, 'save_project_documents', None)
+            if callable(save_project):
+                try:
+                    save_project(document)
+                except Exception:
+                    pass
+            else:
+                buffer = getattr(document, 'source_buffer', None)
+                getter = getattr(buffer, 'get_modified', None)
+                try:
+                    if callable(getter) and getter():
+                        document.save_to_disk(show_toast=False)
+                except Exception:
+                    pass
             realtime = self._is_realtime_compare(diff_review)
             if not realtime:
-                # 通用后端按磁盘内容 diff：先把缓冲区落盘，否则刚改的内容
-                # 不会出现在排版 diff 里。整个工程的未保存子文件都要保存，
-                # 否则 latexdiff 复制磁盘树时会漏掉子文件改动。
-                save_project = getattr(self.workspace, 'save_project_documents', None)
-                if callable(save_project):
-                    save_project(document)
-                else:
-                    buffer = getattr(document, 'source_buffer', None)
-                    getter = getattr(buffer, 'get_modified', None)
-                    try:
-                        if callable(getter) and getter():
-                            document.save_to_disk(show_toast=False)
-                    except Exception:
-                        pass
                 request = getattr(diff_review, 'request_manual_compare', None)
                 if callable(request):
                     outcome = request(pdf_filename)
@@ -878,8 +931,14 @@ class PreviewPanelPresenter(object):
     def _report_refresh_outcome(self, outcome, preview, module):
         '''把"没做成"的原因说给用户听（成功时不打扰：结果自会显示）。'''
         if outcome == module.DIFF_IDENTICAL:
-            toast.show(_('No changes since the baseline'), timeout=3,
-                       key='diff_refresh_nochange')
+            diff_review = self._target_diff_review()
+            if self._compared_without_visible_changes(diff_review):
+                toast.show(_('The source differs from the baseline, but the '
+                             'typeset PDF is unchanged'), timeout=4,
+                           key='diff_refresh_novisible')
+            else:
+                toast.show(_('No changes since the baseline'), timeout=3,
+                           key='diff_refresh_nochange')
         elif outcome == module.DIFF_NO_BASELINE:
             toast.show(_('Set a baseline first'), timeout=3,
                        key='diff_refresh_nobaseline')
@@ -1101,10 +1160,14 @@ class PreviewPanelPresenter(object):
         if not visible:
             return
         diff_review = self._target_diff_review()
-        has_baseline = bool(diff_review is not None and diff_review.has_baseline)
-        if self.diff_preview_mode == 'accepted' and not has_baseline:
+        result = getattr(preview, 'diff_result', None) if preview is not None else None
+        reviewable = bool(
+            (diff_review is not None
+             and getattr(diff_review, 'has_baseline', False))
+            or (isinstance(result, dict) and result.get('source') == 'git'))
+        if self.diff_preview_mode == 'accepted' and not reviewable:
             self._reset_accepted_preview_state()
-        self.view.set_diff_view_switch_sensitive(has_baseline)
+        self.view.set_diff_view_switch_sensitive(reviewable)
         self._syncing_diff_view_switch = True
         try:
             self.view.set_diff_view_mode(self.diff_preview_mode)
@@ -1130,9 +1193,15 @@ class PreviewPanelPresenter(object):
             self._sync_diff_view_switch(preview)
             return
         if mode == 'accepted':
-            if (preview is None or diff_review is None
-                    or not diff_review.has_baseline
-                    or not preview.diff_result_usable):
+            result = (getattr(preview, 'diff_result', None)
+                      if preview is not None else None)
+            reviewable = bool(
+                diff_review is not None
+                and getattr(diff_review, 'has_baseline', False))
+            if not reviewable and isinstance(result, dict):
+                reviewable = result.get('source') == 'git'
+            if (preview is None or not preview.diff_result_usable
+                    or not reviewable):
                 self._sync_diff_view_switch(preview)
                 return
             self.diff_preview_mode = 'accepted'
@@ -1780,6 +1849,10 @@ class PreviewPanelPresenter(object):
     def _on_page_spin_activate(self, spin_button):
         if self.mode == 'snippet':
             return
+        # 兜底：直接 emit('activate') 或旧信号路径进来时也先提交输入文本。
+        update = getattr(spin_button, 'update', None)
+        if callable(update):
+            update()
         page_number = int(spin_button.get_value())
         preview = getattr(self.document, 'preview', None) if self.document != None else None
         if preview is None:

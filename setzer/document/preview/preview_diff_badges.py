@@ -28,7 +28,7 @@ def badge_entry(rectangle, index):
     '''单个可见 diff 矩形 → 角标描述（纯数据，便于无界面测试）。
 
     - 文本用 compare 改动号 n（与弹窗标题一致）；缺失时退回可见下标 + 1。
-    - 锚点取矩形右上角（未旋转 top-down points），角标像上标贴在块尾。
+    - 锚点取矩形左上角（未旋转 top-down points），与 AI 批注角标同一锚点。
     - page 从 1-based 转 0-based，与 annotation_geometry.layout_badges 对齐。
     '''
     change_n = rectangle.get('n')
@@ -36,13 +36,15 @@ def badge_entry(rectangle, index):
     key = rectangle.get('block_id')
     if not key:
         key = ('n', change_n) if change_n is not None else ('idx', index)
+    page = rectangle.get('page')
+    if not isinstance(page, int) or isinstance(page, bool) or page < 1:
+        page = 1
     return {
         'key': key,
         'text': text,
         'index': index,
-        'page': rectangle['page'] - 1,
-        'rect': (rectangle['h'] + rectangle['width'],
-                 rectangle['v'] - rectangle['height']),
+        'page': page - 1,
+        'rect': (rectangle['h'], rectangle['v'] - rectangle['height']),
     }
 
 
@@ -99,6 +101,7 @@ class PreviewDiffBadges(object):
             self._clear_buttons()
             return
         visible = preview.visible_diff_rectangles()
+        self._visible_total = len(visible)
         layout = getattr(preview, 'layout', None)
         page_sizes = getattr(preview, 'page_sizes', None)
         if not visible or layout is None or not page_sizes:
@@ -188,7 +191,9 @@ class PreviewDiffBadges(object):
 
     def _update_current_states(self):
         preview = self.preview
-        total = len(self._index_by_button)
+        total = getattr(self, '_visible_total', None)
+        if total is None:
+            total = len(self._index_by_button)
         index = getattr(preview, 'diff_change_index', None)
         if not isinstance(index, int) or not 0 <= index < total:
             index = 0 if total else None
@@ -229,6 +234,7 @@ class PreviewDiffBadges(object):
         self._index_by_button = dict()
         self._hit_markers = list()
         self._hover_index = None
+        self._visible_total = None
 
     def shutdown(self):
         if self._shutdown:

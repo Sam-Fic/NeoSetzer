@@ -3,13 +3,16 @@
 #
 # latexdiff 通用 compare 后端：扫描、标记注入、aux 坐标换算、基线树提取。
 
+import io
 import os
 import shutil
 import stat
 import subprocess
+import tarfile
 import tempfile
 import time
 import unittest
+from types import SimpleNamespace
 from unittest import mock
 
 from setzer.helpers import latexdiff_compare as lc
@@ -48,6 +51,15 @@ class ParseDifOccurrencesTest(unittest.TestCase):
 
     def test_unbalanced_is_ignored(self):
         self.assertEqual(lc.parse_dif_occurrences('\\DIFadd{open'), [])
+
+
+class StripDiffAlignmentTest(unittest.TestCase):
+
+    def test_backslash_parity_before_brace(self):
+        '''偶数个反斜杠后面的 `}` 是闭合括号（如 `\\\\}`），不能被当成转义。'''
+        stripped = lc._strip_diff_for_alignment(
+            '\\DIFadd{a\\\\} \\DIFadd{b}')
+        self.assertEqual(stripped, 'a\\\\ b')
 
 
 class ChangesScanTest(unittest.TestCase):
@@ -186,6 +198,51 @@ class DiffLineMapAndSynctexTest(unittest.TestCase):
             self.assertEqual(mapped['filename'], original)
             self.assertEqual(mapped['line'], 2)
 
+    def test_synctex_forward_keeps_all_matching_targets(self):
+        '''一行源码映射到多个 shadow 行时不截断（旧实现只取前 8 个）。'''
+        with tempfile.TemporaryDirectory() as root:
+            project = os.path.join(root, 'project')
+            shadow = os.path.join(root, 'shadow')
+            os.makedirs(project)
+            os.makedirs(shadow)
+            original = os.path.join(project, 'main.tex')
+            shadow_main = os.path.join(shadow, 'main.tex')
+            meta = {
+                'project_dir': project,
+                'shadow_root': shadow,
+                'files': {'main.tex': {
+                    'shadow': shadow_main,
+                    'line_map': [0] * 12,
+                }},
+            }
+            targets = lc.synctex_forward_targets(meta, original, 1)
+            self.assertEqual(len(targets), 12)
+
+    def test_synctex_backward_relative_path_uses_shadow_root(self):
+        '''SyncTeX 里的相对路径以编译影子目录为基准，不是进程 cwd。'''
+        with tempfile.TemporaryDirectory() as root:
+            project = os.path.join(root, 'project')
+            shadow = os.path.join(root, 'shadow')
+            os.makedirs(os.path.join(project, 'chapters'))
+            os.makedirs(os.path.join(shadow, 'chapters'))
+            original = os.path.join(project, 'chapters', 'part.tex')
+            shadow_part = os.path.join(shadow, 'chapters', 'part.tex')
+            for path in (original, shadow_part):
+                with open(path, 'w') as handle:
+                    handle.write('one\ntwo\n')
+            meta = {
+                'project_dir': project,
+                'shadow_root': shadow,
+                'files': {'chapters/part.tex': {
+                    'shadow': shadow_part,
+                    'line_map': [0, 1],
+                }},
+            }
+            mapped = lc.synctex_backward_position(meta, {
+                'filename': 'chapters/part.tex', 'line': 2})
+            self.assertEqual(mapped['filename'], original)
+            self.assertEqual(mapped['line'], 2)
+
 
 class AuxBboxTest(unittest.TestCase):
 
@@ -318,6 +375,23 @@ class BaselineTreeTest(unittest.TestCase):
             self.assertIsNone(lc.git_archive_texts(sub, 'no-such-rev'))
         finally:
             shutil.rmtree(root, ignore_errors=True)
+
+    def test_git_archive_root_prefix_excludes_outside_files(self):
+        '''归档成员带仓库根前缀时，前缀外的文件不能回退成相对路径收进来。'''
+        buffer = io.BytesIO()
+        with tarfile.open(fileobj=buffer, mode='w') as bundle:
+            for name, data in (('proj/main.tex', b'inside'),
+                               ('other/root.txt', b'outside')):
+                info = tarfile.TarInfo(name)
+                info.size = len(data)
+                bundle.addfile(info, io.BytesIO(data))
+        root_proc = SimpleNamespace(returncode=0, stdout='/repo\n')
+        archive_proc = SimpleNamespace(returncode=0, stdout=buffer.getvalue())
+        with mock.patch.object(
+                lc.subprocess, 'run',
+                side_effect=[root_proc, archive_proc]):
+            texts = lc.git_archive_texts('/repo/proj', 'HEAD')
+        self.assertEqual(texts, {'main.tex': 'inside'})
 
 
 class MissingFileAndFailureTest(unittest.TestCase):
@@ -456,6 +530,78 @@ class MissingFileAndFailureTest(unittest.TestCase):
         self.assertNotIn('error', payload)
         self.assertEqual(payload.get('changes'), [])
         self.assertEqual(payload.get('backend'), 'latexdiff')
+
+    def test_cancel_during_compile_rejects_partial_pdf(self):
+        '''编译期间 Stop：即使已写出非空 PDF，也必须返回取消并清理 workdir。'''
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root, True)
+        bindir = self._write_fake_latexdiff(
+            root,
+            'print(r"""\\documentclass{article}\n'
+            '\\begin{document}\n'
+            'Hello \\DIFadd{new} world.\n'
+            '\\end{document}""")\n')
+        self._env(bindir, os.path.join(root, 'log.txt'))
+        _project, main = self._project(root, with_subfile=False)
+        baseline = os.path.join(root, 'old.tex')
+        with open(baseline, 'w') as handle:
+            handle.write('\\documentclass{article}\n'
+                         '\\begin{document}\n'
+                         'Hello old world.\n'
+                         '\\end{document}\n')
+        comparator = lc.LatexdiffComparator(main, engine='pdflatex')
+        self.addCleanup(comparator.cleanup)
+
+        def fake_compile(shadow, out_dir, main_rel, deadline):
+            pdf_path = os.path.join(out_dir, 'main.pdf')
+            with open(pdf_path, 'wb') as handle:
+                handle.write(b'%PDF-1.4 partial')
+            comparator._stopped = True
+            return pdf_path, ''
+
+        with mock.patch.object(comparator, '_compile',
+                               side_effect=fake_compile):
+            payload = comparator.compare(baseline, timeout=30)
+        self.assertEqual(payload.get('error'), 'cancelled')
+        self.assertIsNone(payload.get('pdf'))
+        self.assertIsNone(payload.get('changes'))
+        self.assertTrue(comparator._workdirs)
+        self.assertFalse(os.path.isdir(comparator._workdirs[-1]))
+
+    def test_preamble_injection_shifts_line_map_without_begin_document(self):
+        '''没有 \\begin{document} 的片段：宏插在文件头，行映射同样要平移。'''
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root, True)
+        bindir = self._write_fake_latexdiff(
+            root,
+            'print(r"""first line\n'
+            'Hello \\DIFadd{new} world.\n""")\n')
+        self._env(bindir, os.path.join(root, 'log.txt'))
+        project = os.path.join(root, 'proj')
+        os.makedirs(project)
+        main = os.path.join(project, 'main.tex')
+        with open(main, 'w') as handle:
+            handle.write('first line\nHello new world.\n')
+        baseline = os.path.join(root, 'old.tex')
+        with open(baseline, 'w') as handle:
+            handle.write('first line\nHello old world.\n')
+        comparator = lc.LatexdiffComparator(main, engine='pdflatex')
+        self.addCleanup(comparator.cleanup)
+
+        def fake_compile(shadow, out_dir, main_rel, deadline):
+            pdf_path = os.path.join(out_dir, 'main.pdf')
+            with open(pdf_path, 'wb') as handle:
+                handle.write(b'%PDF-1.4')
+            return pdf_path, ''
+
+        with mock.patch.object(comparator, '_compile',
+                               side_effect=fake_compile):
+            payload = comparator.compare(baseline, timeout=30)
+        self.assertNotIn('error', payload)
+        added_lines = lc.MARKER_PREAMBLE.count('\n') + 1
+        mapping = payload['synctex']['files']['main.tex']['line_map']
+        self.assertNotEqual(mapping[1], 1)
+        self.assertEqual(mapping[1 + added_lines], 1)
 
 
 class ComparatorPipelineTest(unittest.TestCase):
