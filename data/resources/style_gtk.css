@@ -654,12 +654,19 @@ actionbar > revealer > box {
 
 /*
  * 标题栏与内容区之间的分隔线（横贯窗口顶部、明暗都有）。
- * 经多轮排查,该线不在 toolbarview 内部(核弹规则已覆盖 toolbarview 全部子层
- * 仍无效),而是来自窗口装饰层（CSD）：window 本身或 window > headerbar 的底
- * 部描边/轮廓。同时补齐 outline（之前只清了 box-shadow/border,漏掉了用
- * outline 绘制的分隔线）。覆盖 window 及以下各层。
+ * 该线来自 headerbar / toolbarview 各层的底部描边/轮廓（box-shadow、border
+ * 或 outline 绘制），所以这里把 window 以下的这些层全部清零。
+ *
+ * 注意：选择器里绝不能包含 window 本身！window.csd 的 box-shadow（三段投影）、
+ * outline（1px 窗口描边）和 border-radius（--window-radius，15px）是 libadwaita
+ * 唯一的窗口外框装饰：GTK4 会按 box-shadow 的范围给 CSD surface 让出透明边距，
+ * 并在里面画投影、圆角与描边——Linux 与 Windows（Win32 后端同样支持，实测
+ * GTK 4.22：默认 420×280 的窗口 surface 为 470×330，四周各 25px 透明边距，投影
+ * 与 15px 圆角完整渲染）表现一致。一旦对 window 写 box-shadow: none / outline:
+ * none，窗口就只剩一块无阴影、无描边的直角/半残圆角板子，Windows 上还会被
+ * DWM 的 8px 系统圆角与紧贴矩形边的系统投影接管，和 GTK 原貌对不上。
+ * 分隔线由下面的 headerbar / toolbarview 层负责清除，不需要动 window。
  */
-window,
 window > headerbar,
 window > headerbar.titlebar,
 headerbar,

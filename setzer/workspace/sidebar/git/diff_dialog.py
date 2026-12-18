@@ -56,7 +56,7 @@ from setzer.app.ui_zoom import UIZoomManager
 from setzer.app.color_manager import ColorManager
 from setzer.app.font_manager import FontManager
 from setzer.app.service_locator import ServiceLocator
-from setzer.helpers import build_info, win_frame
+from setzer.helpers import build_info
 from setzer.helpers.drawing import NEWLINE_SYMBOL_X_SHIFT, NEWLINE_SYMBOL_Y_SHIFT
 from setzer.helpers.ellipsize import ellipsize_window_title
 
@@ -426,7 +426,6 @@ class DiffWindow(Adw.Window):
     def __init__(self, path, old_text, new_text, parent=None):
         super().__init__()
         build_info.apply_devel_style(self)
-        win_frame.attach(self)
         self.set_title(os.path.basename(path))
         # 查看器窗口豁免 §6.5 档位：代码审阅横向空间优先（980×620）。
         self.set_default_size(UIZoomManager.scale_px(980), UIZoomManager.scale_px(620))

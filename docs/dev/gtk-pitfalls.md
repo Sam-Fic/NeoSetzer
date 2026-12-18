@@ -735,23 +735,25 @@ GTK4 的 accelerator 解析写错不报错、只是永不触发或渲染成空�
 - 两者可能不一致：实测把 `gtk-interface-contrast` 置 1 时，`Adw.StyleManager.high-contrast` 仍为 False，Adw 组件仍按普通主题渲染。因此「应用自定义 CSS 的 HC 兜底」与「Adw 组件自身的 HC 外观」要分开验证（见 [ui-verification 1.4](ui-verification.md#14-高对比度与无障碍)）。
 - 主题色缓存（[ColorManager](../../setzer/app/color_manager.py)）必须同时监听 `notify::dark` 与 `notify::high-contrast`，否则 HC 切换后 Cairo 侧继续用旧色。
 
-## 10 Windows 窗口外观（DWM 投影/圆角）
+## 10 Windows 窗口外观（GTK 原生 CSD 阴影）
 
-### 10.1 原因与做法
+### 10.1 结论：GTK4 Win32 自己能画 CSD 阴影，别让 CSS 把 `window` 清零
 
-- NeoSetzer 的顶层窗口都带 `Adw.HeaderBar` / `Adw.ToolbarView`，GTK4 Win32 后端走客户端装饰（CSD）：`gdk_surface_set_decorations(surface, 0)` 后 `_gdk_win32_surface_update_style_bits()` 把 `WS_THICKFRAME`、`WS_CAPTION`、`WS_MAXIMIZEBOX` 等样式位全部剥掉（实测窗口样式只剩 `0x14000000`：`WS_VISIBLE | WS_CLIPSIBLINGS`）。DWM 只对带框架信息的窗口施加投影与 Win11 圆角，于是 CSD 窗口无阴影、直角。
-- `GTK_CSD=0` 对设了自定义 titlebar widget 的窗口无效，不能靠换回系统标题栏解决。
-- 做法（`setzer/helpers/win_frame.py`，仅 win32）：不碰 `GWL_STYLE`，只在窗口 realize/map、`maximized` / `fullscreened` / 深浅主题变化时调 DWM：`DwmExtendFrameIntoClientArea(1,1,1,1)` 生成投影与 1px 边框，`DWMWA_WINDOW_CORNER_PREFERENCE=ROUND` 启用系统圆角，`DWMWA_USE_IMMERSIVE_DARK_MODE` 跟随 `Adw.StyleManager:dark`；全屏时外扩改 0、圆角改 `DONOTROUND`，最大化只去圆角。Win11 build 26200 实测（GDI 逐像素采样）：调用前后客户区均为 400×260 不变，窗口四周出现比桌面底色更暗的投影、四角像素不再是窗口底色。
-- 窗口对象由各顶层窗口类构造时 `win_frame.attach(self)`；另有一个 500ms 的 `Gtk.Window.list_toplevels()` 扫描兜底覆盖 Adw 以窗口形式弹出的对话框。取 HWND 走 surface 的 `get_handle` 或 GTK4 Win32 DLL 导出符号 `gdk_win32_surface_get_handle` / `gdk_win32_surface_get_impl_hwnd`，失败静默跳过。`NEOSETZER_NO_NATIVE_FRAME=1` 可整体关闭。
-- 留坑：GTK4 Win32 的 `begin_move_drag` / `begin_resize_drag` 是应用自己用 `SetWindowPos` 模拟的（不会触发系统 Aero Snap / Snap Layouts）。要补齐得同时接管 `WM_NCHITTEST`（标题栏 `HTCAPTION`、边缘 `HT*`、最大化按钮 `HTMAXBUTTON`）并处理最大化按钮的 hover/点击；**不要**只加 `WS_THICKFRAME | WS_CAPTION`——`_gdk_win32_adjust_client_rect()` 会读 `GWL_STYLE` 调 `AdjustWindowRectExForDpi`，向 GTK 之外偷改样式位会让 GTK 的 `gdk_win32_surface_resize` 算出的外框与 `WM_NCCALCSIZE` 全客户区回读互相顶牛，窗口尺寸会逐次膨胀或拖拽错位。
+- 窗口外框（圆角、1px 描边、三段柔和投影）本来就由 libadwaita 的 `window.csd` 画出，GTK4 Win32 后端能完整渲染：CSD toplevel 拿得到 alpha 合成（`gdk_win32_surface_enable_transparency` 走 `DwmEnableBlurBehindWindow` + 空 region），GTK 会按 `box-shadow` 的范围给 surface 四周各让出一圈透明边距，投影、圆角和描边都画在这圈边距里，桌面从圆角外和投影渐变中透出。实测 GTK 4.22.4 / libadwaita 1.9.1（Win11 build 26200）：默认 420×280 的 `Adw.ApplicationWindow`，surface 为 470×330（四周各 25px 边距；应用 UI 缩放 1.5 时按比例放大到 38px/边，1920×1200 内容 → surface 1996×1276）。
+- libadwaita 1.9.1 的 `window.csd` 规格（从已安装库的 gresource `/org/gnome/Adwaita/styles/gtk.css` 导出，非猜测）：`--window-radius: 15px`；`box-shadow: 0 0 14px 5px RGB(0 0 0 / 15%), 0 0 5px 2px RGB(0 0 0 / 10%), 0 0 0 1px RGB(0 0 0 / 5%)`；`outline: 1px solid RGB(255 255 255 / 7%); outline-offset: -1px`；`:backdrop` 换成 `0 0 14px 5px transparent, 0 0 10px 5px RGB(0 0 0 / 8%), 0 0 0 1px RGB(0 0 0 / 5%)`。`.maximized` / `.fullscreen` 置 `--window-radius: 0; outline: none; box-shadow: none`，边距随之归零，surface 正好等于工作区（实测最大化后 `win.get_width() == surface.get_width() == 2520×1608`，还原后恢复边距）。GTK 会异步处理外部 `SW_MAXIMIZE` / `SW_RESTORE`，两种路径都实测过。
+- 之前 Windows 上「没有阴影、描边、圆角不对」不是 Win32 后端的锅，而是 `data/resources/style_gtk.css` 清分隔线的核弹规则把 `window` 也写进了 `box-shadow: none; border: none; outline: none; background-image: none;`。清完之后 window 自身的三段投影、15px 圆角外轮廓和 1px outline 全没了，只剩一块无阴影的光板（实测 surface 仍留 12px 空边距，420×280 内容 → 444×304）；再叠 DWM（`DwmExtendFrameIntoClientArea` + `DWMWA_WINDOW_CORNER_PREFERENCE=ROUND`）就换成另一套外观：固定的系统圆角、紧贴窗口矩形的系统投影、DWM 自己的 1px 边框——和 GTK 的 15px 圆角 / 19px 柔和阴影 / 内描边都对不上。那张「DWM 方案」（`setzer/helpers/win_frame.py`，commit c65f24b4）已整体回退，Windows 上不再有任何 Win32 窗口外观专用代码。
+- 正确做法只有一条：**核弹规则的选择器绝不能包含 `window` 本身**，分隔线交给 `window > headerbar` 及以下的 `headerbar` / `toolbarview` 各层清除；不要给 `window` 写 `box-shadow` / `outline` / `border-radius`，也不要调 DWM 外扩帧或圆角偏好。回归由 `tests/python/test_window_decoration.py` 守住（扫 `style_gtk.css`：不得存在以裸 `window` 为选择器、清 `box-shadow`/`outline` 的规则，且核弹规则块必须保留 `window > headerbar`）。
+- 顺手修掉的几何坑：`save_window_state` 以前存 `surface.get_width()/get_height()`（含 CSD 阴影边距），恢复时又用 `set_default_size`（不含边距），等价于每次启动都把窗口放大一圈（1× 时 +50px、1.5× 时 +76px）。现在改存 `main_window.get_width()/get_height()`（窗口自身宽高，与 `set_default_size` 互逆）。实测：1920×1200 内容 → surface 1996×1276 → 关窗写回 1920×1200 → 重启仍 1996×1276。
+- 走过、已证伪、别再试的弯路：给窗口补 `WS_THICKFRAME | WS_CAPTION`（`_gdk_win32_adjust_client_rect()` 读 `GWL_STYLE` 调 `AdjustWindowRectExForDpi`，与 GTK 自算尺寸互相顶牛，渲染异常/尺寸膨胀）；`GTK_CSD=0`（对设了自定义 titlebar 的窗口无效）；在 `window` 上自绘 shell + 透明外边距（GTK 已经原生让出边距，多此一举且会引入输入命中、几何换算等一堆特例）。
 
 ### 10.2 验收清单（Windows 实机）
 
-- 普通窗口：四周有系统投影，Win11 四角圆角；拖到屏幕边缘、Win+←/→ 贴靠、最大化后四角恢复直角、内容不裁切不留缝。
-- 进入/退出全屏：全屏无外扩边、四角不圆；退出后投影与圆角恢复。
-- 深浅主题切换：系统绘制的边框/提示浮层配色跟随；多显示器不同 DPI 与 125%/150%/200% 缩放下无错位。
-- 覆盖主窗口、帮助窗口、PDF 独立预览、Agent 终端、Diff 窗口、窗口式对话框；对照 `NEOSETZER_NO_NATIVE_FRAME=1` 启动确认可回退。
-- 非 Windows 平台不导入 `ctypes.WinDLL` 分支，headless 测试与导入行为不变；纯逻辑由 `tests/python/test_win_frame.py` 覆盖。
+- 普通窗口：四角为 libadwaita 的 15px 圆角（UI 缩放时按比例放大），一圈 1px 描边，窗体外是约 19px×缩放 的柔和投影；在浅色桌面与深色桌面、浅色/深色主题、失焦（backdrop）下逐像素对吗（参考 `win_shell_probe.py` 的 GDI 采样，或直接截图量）。
+- 最大化 / 全屏：圆角、描边、投影全部消失，内容铺满工作区、四边不留透明缝；还原后恢复。
+- 主窗口、帮助窗口、PDF 独立预览、Agent 终端、Diff 窗口、窗口式对话框都走同一份 `window.csd`，逐个确认没有第二套外观。
+- 拖到屏幕边缘贴靠、Win+←/→ 贴靠后外观正常（贴靠后的窗口由系统摆放，GTK 仍以普通窗口绘制）。
+- 几何：改窗口尺寸 → 关闭 → 重开，尺寸不变（不逐次长大）。
+- 分隔线：标题栏与内容区之间不应有横贯窗口的亮线/暗线（`window > headerbar` 及 toolbarview 各层仍被核弹规则清零）。
 
 ## 相关文档
 

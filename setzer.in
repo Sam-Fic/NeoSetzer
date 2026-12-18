@@ -493,13 +493,17 @@ class MainApplicationController(Adw.Application):
 
     def save_window_state(self):
         main_window = self.main_window
-        # 用 surface 实际宽高而非 default-width/default-height：后者是 set_default_size
-        # 设置的初始请求大小，用户调整窗口后不会自动更新。surface.get_width()/get_height()
-        # 返回的是窗口管理器分配的实际像素尺寸。
-        surface = main_window.get_surface()
-        if surface is not None:
-            self.settings.set_value('window_state', 'width', surface.get_width())
-            self.settings.set_value('window_state', 'height', surface.get_height())
+        # 保存窗口自身宽高（Gtk.Window.get_width/get_height，不含 CSD 阴影边距与
+        # 窗口管理器装饰），再按 set_default_size 恢复，二者互为逆运算。
+        # 不用 default-width/default-height：那是 set_default_size 的初始请求，
+        # 用户调整窗口后不会更新。也不能用 surface.get_width()/get_height()：
+        # CSD 窗口的 surface 把 libadwaita window.csd 的投影边距也算进去（Windows
+        # 实测默认 420×280 的窗口 surface 为 470×330），按 surface 存、再按
+        # set_default_size 还原会让窗口每次启动都长大一圈。
+        width, height = main_window.get_width(), main_window.get_height()
+        if width > 0 and height > 0:
+            self.settings.set_value('window_state', 'width', width)
+            self.settings.set_value('window_state', 'height', height)
         self.settings.set_value('window_state', 'is_maximized', main_window.is_maximized())
         # 预览弹出期间侧栏显隐是自动收起的临时状态（收回时按弹出前快照恢复），
         # 不是用户偏好：只保留弹出前的值，保证收回 / 下次启动时侧栏按原样恢复。

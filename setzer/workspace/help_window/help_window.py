@@ -42,7 +42,7 @@ from gi.repository import Adw, Gtk, GLib
 from setzer.app.ui_zoom import UIZoomManager
 
 from setzer.app.service_locator import ServiceLocator
-from setzer.helpers import build_info, win_frame
+from setzer.helpers import build_info
 import setzer.workspace.help_panel.help_panel_viewgtk as help_panel_view
 
 
@@ -56,7 +56,6 @@ class HelpWindow(Adw.Window):
 
         Adw.Window.__init__(self)
         build_info.apply_devel_style(self)
-        win_frame.attach(self)
         if self.main_window is not None:
             self.set_transient_for(self.main_window)
         self.set_modal(False)

@@ -323,7 +323,6 @@
 ./setzer/helpers/viewer_protocol.py
 ./setzer/helpers/window_size.py
 ./setzer/helpers/win_dpi.py
-./setzer/helpers/win_frame.py
 ./setzer/helpers/zoom_css.py
 ./setzer/helpers/zoom_math.py
 ./setzer/keyboard_shortcuts/__init__.py
