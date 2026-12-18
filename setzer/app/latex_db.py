@@ -56,9 +56,12 @@ class LaTeXDB():
     # LaTeXDB 刷新去抖：add_document / remove_document / parse_result 都会
     # 触发 parse_included_files（对每个 included 文件做 stat + 可能 read +
     # 正则扫描）。原实现同步调用，会话恢复连续打开 5 个文档即触发 5 次全量
-    # 刷新。改为 GLib.idle_add 合并：连续多次 schedule 只触发一次实际刷新，
-    # 且延迟到主线程空闲时执行，不阻塞当前帧的 UI 更新。
+    # 刷新；后来改成 idle_add 合并，但 PhiTeX live 每 150ms 一轮自动构建会
+    # 让 idle 在轮间立刻执行，等于持续占用打字周期。现在用尾随 timeout
+    # 合并到安静期再扫（见 schedule_parse_included_files）。
     _refresh_idle_id = None
+    # parse_included_files 的尾随防抖窗口（毫秒），见 schedule_parse_included_files。
+    PARSE_DEBOUNCE_MS = 300
     # 最近一次 parse_included_files 的错误信息（traceback 文本）。
     # None 表示成功（或尚未运行）；非 None 表示解析失败，\ref/\cite 动态
     # 补全会降级为空列表。autocomplete 据此在补全弹窗显示提示行，避免
@@ -121,19 +124,26 @@ class LaTeXDB():
         LaTeXDB._cite_regex = re.compile(cite_pattern)
 
     def schedule_parse_included_files():
-        '''去抖调度 parse_included_files：连续多次调用只触发一次实际刷新。
+        '''尾随防抖调度 parse_included_files：连续多次调用只触发一次实际刷新。
 
         调用方：Workspace.add_document / remove_document、BuildSystem.parse_result。
         场景：会话恢复连续打开 5 个文档 → 5 次 schedule 仅 1 次 parse_included_files；
-        构建完成 → 延迟到 idle 执行，不阻塞 parse_result 当前帧的 PDF 切换 / build_log 更新。
+        构建完成 → 延迟一小段安静期再执行，不阻塞 parse_result 当前帧的
+        PDF 切换 / build_log 更新。
 
-        GLib.idle_add 默认优先级 DEFAULT，回调在主线程 GTK 事件循环空闲时执行。
-        若 schedule 后又调 schedule，旧 idle 仍在队列中，新 schedule 直接 return，
-        不重复入队——最终只刷新一次，反映最新的文档列表状态。
+        旧实现用 GLib.idle_add：PhiTeX live 每 150ms 一轮自动构建，每次
+        parse_result 都会调度，而 idle 在两轮构建之间立刻执行——等于把
+        全工程源码 regex 扫描压进打字节奏里持续卡顿。改用短 timeout 尾随
+        防抖：每轮调度重置计时器，等构建/正文真正安静下来才扫一次。
         '''
         if LaTeXDB._refresh_idle_id is not None:
-            return
-        LaTeXDB._refresh_idle_id = GLib.idle_add(LaTeXDB._do_parse_included_files)
+            try:
+                GLib.source_remove(LaTeXDB._refresh_idle_id)
+            except (TypeError, ValueError):
+                pass
+            LaTeXDB._refresh_idle_id = None
+        LaTeXDB._refresh_idle_id = GLib.timeout_add(
+            LaTeXDB.PARSE_DEBOUNCE_MS, LaTeXDB._do_parse_included_files)
 
     def _do_parse_included_files():
         LaTeXDB._refresh_idle_id = None

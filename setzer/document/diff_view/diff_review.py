@@ -71,6 +71,18 @@ from setzer.helpers import phitex_compare
 # 子命令；给一个宽裕上限，超时视为本轮放弃（横幅不亮，不假装成功）。
 COMPARE_TIMEOUT_S = 600
 
+# 自动构建后的实时 compare 不在构建一结束就立刻发起，而是等正文再静止
+# 一段时间。PhiTeX 的 `session compare` 在 watch 主循环上同步构建 diff 文档
+# （见 phitex watch.rs 的 Ask::Compare），首次/大改时可达数十秒；若每次
+# 150ms 停顿触发的自动构建后都立刻 compare，用户接下一键时自动构建的
+# `session wait` 就会被排在 compare 后面，界面一直计时、正式 PDF 迟迟不更新。
+# 静止窗口内的新键入会取消待发的 compare，只在新一轮构建完成后重新计时。
+AUTO_COMPARE_QUIET_MS = 1000
+# compare 本身很慢（大文档/首次 prime）时，下一轮要求更长的静止窗口，尽量
+# 避免用户很快就会继续编辑时把它叫醒、占住 watch。
+AUTO_COMPARE_SLOW_S = 3.0
+AUTO_COMPARE_SLOW_QUIET_MS = 2500
+
 # 基线来源。'ai' = AI 发送前自动快照；'git' = 对比 HEAD；'manual' = 用户
 # 在 Diff 空状态里显式取基线。三者只影响文案与归属推断的初始假设，不影响
 # compare 本身。
@@ -99,8 +111,10 @@ AGENT_ACTIVITY_WINDOW_S = 30 * 60
 
 # 整棵源码树指纹的复用窗口。增量构建每十几毫秒跑一轮门控，而
 # source_fingerprint 要读主文件 + 递归 include 的全文并 sha256；主文件没动
-# 时在这个窗口内直接复用旧值（详见 _project_signature）。
-PROJECT_FINGERPRINT_TTL_S = 0.25
+# （典型是编辑 \input 子文件）时在这个窗口内直接复用旧值（详见
+# _project_signature）。自动 compare 本身还要等 1s 静止窗口，1s 的指纹滞后
+# 不会让结果更晚出现，却把子文件编辑时的整树读盘从每 150ms 一次降到每秒一次。
+PROJECT_FINGERPRINT_TTL_S = 1.0
 
 
 class DiffReview(object):
@@ -147,6 +161,11 @@ class DiffReview(object):
         # 在途/排队查询是否由手动触发（非实时后端补跑不能丢掉 manual 标记）。
         self._running_manual = False
         self._stale_manual = False
+        # 已排定但尚未发起的自动实时 compare：(backend, signature, pdf, source_id)。
+        self._pending_auto_compare = None
+        self._pending_auto_source = None
+        # 上一次 compare 的耗时（秒）：用于慢文档拉长自动 compare 的静止窗口。
+        self._last_compare_duration_s = 0.0
         self._shutdown = False
         # 上次成功 compare 时的正文 hash：同一文本不重复查询（自动构建会
         # 在 AI 编辑后连着跑好几轮，没有这条守卫每轮都白跑一次 compare）。
@@ -203,6 +222,9 @@ class DiffReview(object):
         '''Document 发出的一次真实键入（0-based 闭区间）。'''
         if self._shutdown or self.baseline_ref is None:
             return
+        # 新键入说明用户还在编辑：撤掉还没来得及发起的自动 compare，等这次
+        # 构建完成、正文再次静止后由 diff_after_build 重新排。
+        self._cancel_pending_auto_compare()
         try:
             start, end = line_range
         except (TypeError, ValueError):
@@ -386,6 +408,7 @@ class DiffReview(object):
         self.baseline_text = text
         self.baseline_source = source
         self.baseline_filename = self.document.get_filename()
+        self._cancel_pending_auto_compare()
         self._compare_generation = getattr(self, '_compare_generation', 0) + 1
         self._last_compared_text = None
         self.last_compare_failed = False
@@ -424,6 +447,7 @@ class DiffReview(object):
         self.baseline_file_untracked = False
         # 显式清除：此后不再自动取 HEAD，直到用户显式武装一次基线。
         self._auto_baseline_suppressed = True
+        self._cancel_pending_auto_compare()
         self._pending_manual_compare = False
         self._compare_generation = getattr(self, '_compare_generation', 0) + 1
         self._last_compared_text = None
@@ -455,6 +479,7 @@ class DiffReview(object):
         self.baseline_source = None
         self.baseline_filename = None
         self.baseline_file_untracked = False
+        self._cancel_pending_auto_compare()
         self._pending_manual_compare = False
         self._compare_generation = getattr(self, '_compare_generation', 0) + 1
         self._last_compared_text = None
@@ -635,7 +660,20 @@ class DiffReview(object):
             # 按需刷新并单独缓存。
             self.request_accepted_preview(pdf_filename)
             return DIFF_ACCEPTED_QUEUED
-        signature = self._compare_signature(text)
+        # 签名计算：非 git 基线只需主文件 hash；git 基线的项目树指纹要读
+        # 整棵源码树并 sha256。打字期间主文件 hash 每轮自动构建都变，此时
+        # 不必在主线程算项目指纹——必然不等于上次已比内容；完整签名改为
+        # compare 线程完成时补算（见 _query_and_show）。
+        base_signature = self._hash_text(text)
+        if self._baseline_is_git_rev():
+            last = self._last_compared_text
+            last_base = last[0] if isinstance(last, tuple) else last
+            if last is not None and base_signature == last_base:
+                signature = (base_signature, self._project_signature())
+            else:
+                signature = (base_signature, None)
+        else:
+            signature = base_signature
         # 文件通道基线（绝对路径快照）只替换主文件文本，主文件没变即可
         # 断定没有改动；git rev 基线（无论是 git 来源还是 AI/手动取的私有
         # 快照）比的是整个项目树，主文件相等不能排除 \input/\include 子文件
@@ -653,7 +691,10 @@ class DiffReview(object):
             # 正文与上次比较时一致：结果已经在眼前，不必重算。
             self._end_refresh()
             return DIFF_IDENTICAL
-        self._spawn_query(backend, signature, pdf_filename, manual_request)
+        if backend.realtime and not manual_request:
+            self._schedule_auto_query(backend, signature, pdf_filename)
+        else:
+            self._spawn_query(backend, signature, pdf_filename, manual_request)
         return DIFF_STARTED
 
     def mark_manual_compare_pending(self):
@@ -693,10 +734,10 @@ class DiffReview(object):
         if signature is None or getattr(self, '_full_result', None) is not None:
             return False
         try:
-            current = self._compare_signature(self.document.get_all_text())
+            return self._signature_matches_text(
+                signature, self.document.get_all_text())
         except Exception:
             return False
-        return current == signature
 
     def _is_phitex_document(self):
         return compare_backend.is_phitex_document(
@@ -736,20 +777,36 @@ class DiffReview(object):
         except Exception:
             return False, None
 
-    def _compare_signature(self, text):
+    def _compare_signature(self, text, include_project=True):
         '''判断"是否已经比过同一份内容"的签名。
 
         主文件正文之外，git 基线还要把递归 ``\\input``/``\\include`` 与
         ``\\bibliography`` 的文件内容算进去——否则只改子文件时主文件 hash
         不变，第二轮自动构建会把刚该出现的 diff 直接跳过。
         非 git 基线只比主文件（文件通道的已知边界）。
+
+        include_project=False 时跳过项目树指纹（返回 (base, None) 占位）；
+        调用方在 compare 线程里再补成完整签名，把文件 I/O 移出打字热路径。
         '''
         base = self._hash_text(text)
         if not self._baseline_is_git_rev():
             return base
+        if not include_project:
+            return (base, None)
         return (base, self._project_signature())
 
-    def _project_signature(self):
+    def _signature_matches_text(self, signature, text):
+        '''当前正文是否仍匹配给定签名（git 项目指纹只在主文件 hash 相同时算）。'''
+        if isinstance(signature, tuple):
+            base = self._hash_text(text)
+            if base != signature[0]:
+                return False
+            if signature[1] is None:
+                return True
+            return self._project_signature() == signature[1]
+        return self._hash_text(text) == signature
+
+    def _project_signature(self, main=None):
         '''整棵源码树的内容指纹（git 基线用），带 (mtime, 尺寸, TTL) 缓存。
 
         source_fingerprint 要读主文件 + 递归 include 的全文并 sha256，而
@@ -757,8 +814,12 @@ class DiffReview(object):
         且距上次计算不足 PROJECT_FINGERPRINT_TTL_S 时直接复用旧值：子文件
         的改动最多晚一个 TTL 才被签名捕获，而签名只影响"这一轮要不要
         compare"，下一轮构建就会补上。
+
+        main 允许由调用方在后台线程预先传入主文件名，避免在 compare 线程
+        里再经 workspace 解析预览目标。
         '''
-        main = self._main_filename()
+        if main is None:
+            main = self._main_filename()
         if not main:
             return None
         now = time.monotonic()
@@ -793,7 +854,63 @@ class DiffReview(object):
         if preview is not None:
             preview.end_diff_refresh()
 
+    def _auto_compare_quiet_ms(self):
+        '''自动 compare 前的静止窗口（毫秒）：慢 compare 后收紧。'''
+        if AUTO_COMPARE_QUIET_MS <= 0:
+            return 0
+        if self._last_compare_duration_s >= AUTO_COMPARE_SLOW_S:
+            return max(AUTO_COMPARE_QUIET_MS, AUTO_COMPARE_SLOW_QUIET_MS)
+        return AUTO_COMPARE_QUIET_MS
+
+    def _cancel_pending_auto_compare(self):
+        '''取消尚未发起的自动 compare（新键入/新基线/手动刷新/关闭文档）。'''
+        source_id = getattr(self, '_pending_auto_source', None)
+        self._pending_auto_source = None
+        self._pending_auto_compare = None
+        if source_id is None:
+            return
+        try:
+            GLib.Source.remove(source_id)
+        except Exception:
+            pass
+
+    def _schedule_auto_query(self, session, signature, pdf_filename):
+        '''把自动实时 compare 延后到正文静止之后再真正占用 watch。'''
+        self._cancel_pending_auto_compare()
+        self._pending_auto_compare = (session, signature, pdf_filename)
+        delay = self._auto_compare_quiet_ms()
+        if delay <= 0:
+            pending = self._pending_auto_compare
+            self._pending_auto_compare = None
+            self._spawn_query(pending[0], pending[1], pending[2], manual=False)
+            return
+        self._pending_auto_source = GLib.timeout_add(
+            delay, self._run_pending_auto_compare)
+
+    def _run_pending_auto_compare(self):
+        '''静止窗口到期：正文没再变才发起 compare（一次性 timeout 回调）。'''
+        pending = getattr(self, '_pending_auto_compare', None)
+        self._pending_auto_source = None
+        self._pending_auto_compare = None
+        if self._shutdown or pending is None:
+            return False
+        backend, signature, pdf_filename = pending
+        # 撤销/外部写入等没有经过 diff_typed_lines 的正文变化也要挡住：
+        # 签名对不上就交给下一次构建重新决定。打字期间排队的是
+        # (base, None) 轻量签名，这里只比主文件 hash，不在主线程读项目树。
+        try:
+            matches = self._signature_matches_text(
+                signature, self.document.get_all_text())
+        except Exception:
+            matches = True
+        if not matches:
+            return False
+        self._spawn_query(backend, signature, pdf_filename, manual=False)
+        return False
+
     def _spawn_query(self, session, text_hash, pdf_filename, manual=False):
+        if manual:
+            self._cancel_pending_auto_compare()
         with self._lock:
             if self._running or self._external_compare:
                 self._stale = True
@@ -804,8 +921,14 @@ class DiffReview(object):
             self._running_manual = bool(manual)
             generation = getattr(self, '_compare_generation', 0)
             self._remember_backend_locked(session)
+        main_filename = None
+        if (isinstance(text_hash, tuple) and text_hash[1] is None
+                and self._baseline_is_git_rev()):
+            # 项目树指纹放到查询线程里补算；主文件名必须在主线程取。
+            main_filename = self._main_filename()
         threading.Thread(target=self._query_and_show,
-                         args=(session, text_hash, pdf_filename, generation),
+                         args=(session, text_hash, pdf_filename, generation,
+                               main_filename),
                          daemon=True).start()
 
     def _remember_backend_locked(self, backend):
@@ -934,6 +1057,7 @@ class DiffReview(object):
         self._running_manual = False
         self._stale_manual = False
         self._pending_manual_compare = False
+        self._cancel_pending_auto_compare()
         self._compare_generation = getattr(self, '_compare_generation', 0) + 1
         self._accepted_preview_active = False
         self._accepted_generation += 1
@@ -1005,12 +1129,15 @@ class DiffReview(object):
             pass
         return filenames
 
-    def _query_and_show(self, session, text_hash, pdf_filename, generation=None):
+    def _query_and_show(self, session, text_hash, pdf_filename, generation=None,
+                        main_filename=None):
         compared = False
         result = None
+        started = time.monotonic()
         try:
             result, compared = self._full_compare(session)
         finally:
+            self._last_compare_duration_s = time.monotonic() - started
             with self._lock:
                 self._running = False
                 manual_running = self._running_manual
@@ -1031,6 +1158,12 @@ class DiffReview(object):
             return
         if not self._shutdown:
             if compared:
+                if (isinstance(text_hash, tuple) and text_hash[1] is None
+                        and self._baseline_is_git_rev()):
+                    # 打字期间省掉的项目指纹在这里（后台线程）补齐，保证
+                    # 下一次"主文件没变但子文件变了"仍能触发 compare。
+                    text_hash = (text_hash[0],
+                                 self._project_signature(main_filename))
                 self.last_compare_failed = False
                 self.last_compare_errors = []
                 self.last_compare_backend = None

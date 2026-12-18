@@ -18,6 +18,7 @@ import ast
 import inspect
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[2]
 AUTO_BUILD = 'setzer/workspace/auto_build/auto_build.py'
@@ -237,6 +238,25 @@ class SaveBeforeBuildTest(unittest.TestCase):
         self.assertEqual(document.build_system.build_calls, [])
         self.assertEqual(holder.scheduled, [])
 
+    def test_running_phitex_compare_defers_the_build_without_a_timer(self):
+        '''compare 占住 watch 时只落盘、不起构建，等 compare 腾空再补编。
+
+        否则 session wait 会排在同步 compare 后面，界面一直计时且 PDF 不更新。
+        '''
+        document = FakeDocument(modified=True)
+        running = [True]
+        document.build_system.diff_review = SimpleNamespace(
+            is_query_running=lambda: running[0])
+        holder = Holder(FakeWorkspace(document, [document], active=document))
+        self.on_timer(holder, document)
+        self.assertEqual(document.save_calls, 1)
+        self.assertEqual(document.build_system.build_calls, [])
+        self.assertEqual(holder.scheduled, [(document, 300)])
+
+        running[0] = False
+        self.on_timer(holder, document)
+        self.assertEqual(document.build_system.build_calls, [document])
+
     def test_a_failed_phitex_save_keeps_retrying_while_busy(self):
         '''忙时写盘失败不能断掉重试链：磁盘恢复后仍要补上这次编辑。'''
         document = FakeDocument(
@@ -246,6 +266,69 @@ class SaveBeforeBuildTest(unittest.TestCase):
         self.assertEqual(document.save_calls, 1)
         self.assertEqual(holder.scheduled, [(document, 300)])
         self.assertEqual(document.build_system.build_calls, [])
+
+
+class SaveReferencesTest(unittest.TestCase):
+    """保存范围扫描不再为每个文档跑完整 initial_parse。"""
+
+    def setUp(self):
+        self.method = load_method(
+            'setzer/workspace/actions/actions.py', 'Actions',
+            '_document_save_references', {})
+
+    def test_latex_uses_lightweight_scan_without_full_parse(self):
+        class FakeParser:
+            symbols = {}
+
+            def initial_parse(self, text):
+                raise AssertionError('auto-build save scan must not full-parse')
+
+        class Doc:
+            parser = FakeParser()
+
+            def __init__(self, name):
+                self.filename = name
+
+            def get_filename(self):
+                return self.filename
+
+            def is_latex_document(self):
+                return True
+
+            def get_all_text(self):
+                return '\\input{child}\n\\bibliography{refs}\n'
+
+        root = Doc('/p/main.tex')
+        child = Doc('/p/child.tex')
+        actions = SimpleNamespace(
+            workspace=SimpleNamespace(open_documents=[root, child]))
+        references = self.method(actions, root, root)
+        self.assertEqual(
+            [entry[0] if isinstance(entry, tuple) else entry for entry in references],
+            ['child.tex', 'refs.bib'])
+
+    def test_single_open_document_skips_scan_entirely(self):
+        class Doc:
+            parser = None
+
+            def __init__(self):
+                self.text_reads = 0
+
+            def get_filename(self):
+                return '/p/main.tex'
+
+            def is_latex_document(self):
+                return True
+
+            def get_all_text(self):
+                self.text_reads += 1
+                return '\\input{missing}\n'
+
+        document = Doc()
+        actions = SimpleNamespace(
+            workspace=SimpleNamespace(open_documents=[document]))
+        self.assertEqual(self.method(actions, document, document), [])
+        self.assertEqual(document.text_reads, 0)
 
 
 if __name__ == '__main__':

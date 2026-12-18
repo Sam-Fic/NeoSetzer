@@ -49,6 +49,16 @@ _OTHER_SYMBOLS_REGEX_PATTERN = (r'\\(label|include|input|subfile|bibliography|ad
 # 又在依赖列表里留下一个不存在的 chapters.tex。
 _TWO_ARG_IMPORT_REGEX_PATTERN = r'\\(subimport|subincludefrom|import|inputfrom|includefrom)\*?\s*\{([^{}]*)\}\s*\{([^{}]*)\}'
 
+# 保存范围扫描专用的依赖正则：与 _OTHER_SYMBOLS_REGEX_PATTERN 使用同一套
+# 路径字符集，但只匹配 include/input/subfile 与 bibliography/addbibresource。
+# 自动构建每 150ms 一轮，每轮只需知道"哪些已打开文档要被先保存"，
+# 不值得为此跑一次全文 blocks/labels/math 解析（还会 emit finished_parsing
+# 把侧栏、sticky scroll 等下游全部叫醒）。
+_SOURCE_DEPENDENCY_REGEX = re.compile(
+    r"""\\(include|input|subfile)(?:\[[^\{\[]*\])?\{((?:\s|\w|\:|\.|,|\/|\\|'|-|"|\(|\))*)\}"""
+    r"""|\\(bibliography|addbibresource)(?:\[[^\{\[]*\])?\{((?:\s|\w|\:|,)*)\}"""
+)
+
 # 注释与字面环境屏蔽用的扫描正则。屏蔽后文本与原文等长（只把内容换成空格、
 # 保留换行），因此 match 偏移可直接用于结构/引用定位。
 _MASK_TOKEN_REGEX = re.compile(r'[\\%]')
@@ -662,6 +672,60 @@ class ParserLaTeX(Observable):
                 if characters[index] != '\n':
                     characters[index] = ' '
         return ''.join(characters)
+
+    @staticmethod
+    def extract_include_dependencies(text):
+        '''只抽 include/input/subfile、bibliography 与两参数导入。
+
+        给自动构建决定"哪些已打开的脏依赖需要先存盘"用：结果口径与
+        parse_symbols 一致（文件名补 .tex、多参数拼接、注释内命令忽略），
+        但不构建 blocks/labels/math，也不发 finished_parsing——自动构建
+        在 PhiTeX live 下每 150ms 一轮，每轮跑完整 initial_parse 会把
+        主线程和下游 UI 全部拖住。
+        '''
+        dependencies = {'included_latex_files': list(), 'bibliographies': set()}
+        if not text:
+            return dependencies
+        included = dependencies['included_latex_files']
+        bibliographies = dependencies['bibliographies']
+        # 典型文档没有字面环境/\verb，此时直接扫原文（比整篇 mask 快一个
+        # 数量级）；命中这些关键字时才走等长屏蔽，避免把示例里的 \input
+        # 误当成真依赖。
+        scan_text = text
+        if ('\\verb' in text or 'verbatim' in text
+                or 'lstlisting' in text or 'minted' in text
+                or '\\begin{comment}' in text
+                or '\\begin{alltt}' in text):
+            scan_text = ParserLaTeX.mask_comments_and_verbatim(text)
+        for match in _SOURCE_DEPENDENCY_REGEX.finditer(scan_text):
+            if ParserLaTeX._is_in_comment(scan_text, match.start()):
+                continue
+            command = match.group(1)
+            if command is not None:
+                filename = match.group(2).strip()
+                if filename:
+                    if not filename.endswith('.tex'):
+                        filename += '.tex'
+                    included.append((filename, match.start()))
+                continue
+            entries = match.group(4) or ''
+            for entry in entries.split(','):
+                entry = entry.strip()
+                if not entry:
+                    continue
+                if match.group(3) == 'bibliography':
+                    bibliographies.add(entry + '.bib')
+                else:
+                    bibliographies.add(entry)
+        for match in _SOURCE_TWO_ARG_IMPORTS.finditer(scan_text):
+            if ParserLaTeX._is_in_comment(scan_text, match.start()):
+                continue
+            filename = ParserLaTeX._join_two_arg_import(
+                match.group(2).strip(), match.group(3).strip())
+            if filename is not None:
+                included.append((filename, match.start()))
+        included.sort(key=lambda item: item[1])
+        return dependencies
 
     @staticmethod
     def extract_source_symbols(text):

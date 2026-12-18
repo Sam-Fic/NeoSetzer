@@ -30,7 +30,7 @@ import io
 import re
 import unittest
 from contextlib import redirect_stderr
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from setzer.app.latex_db import LaTeXDB
 
@@ -138,6 +138,31 @@ class TestParseErrorFlag(unittest.TestCase):
         with patch.object(LaTeXDB, 'parse_included_files', return_value=None):
             LaTeXDB._do_parse_included_files()
         self.assertIsNone(LaTeXDB.last_parse_error)
+
+
+class TestScheduleDebounce(unittest.TestCase):
+    """schedule_parse_included_files 用尾随 timeout 防抖，不再立即 idle。"""
+
+    def setUp(self):
+        self._saved_id = LaTeXDB._refresh_idle_id
+        LaTeXDB._refresh_idle_id = None
+
+    def tearDown(self):
+        LaTeXDB._refresh_idle_id = self._saved_id
+
+    def test_reschedules_trailing_timeout(self):
+        fake_glib = Mock()
+        fake_glib.timeout_add.side_effect = [7, 8]
+        with patch('setzer.app.latex_db.GLib', fake_glib):
+            LaTeXDB.schedule_parse_included_files()
+            self.assertEqual(LaTeXDB._refresh_idle_id, 7)
+            LaTeXDB.schedule_parse_included_files()
+        self.assertEqual(LaTeXDB._refresh_idle_id, 8)
+        fake_glib.source_remove.assert_called_once_with(7)
+        fake_glib.idle_add.assert_not_called()
+        calls = fake_glib.timeout_add.call_args_list
+        self.assertEqual(calls[0].args[0], LaTeXDB.PARSE_DEBOUNCE_MS)
+        self.assertEqual(calls[0].args[1], LaTeXDB._do_parse_included_files)
 
 
 if __name__ == '__main__':

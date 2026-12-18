@@ -65,6 +65,17 @@ def is_no_output_line(stripped):
     return bool(_NO_OUTPUT_LINE_RE.match(stripped))
 
 
+def line_needs_content_redirect(line_text):
+    '''整行是否为块边界/纯无输出行（正向同步需重定向到块内内容行）。
+
+    单独抽出来给热路径预筛：set_forward_sync_arguments 每轮自动构建都跑，
+    只有光标行确实是边界行时才需要读全文做块扫描。
+    '''
+    stripped = (line_text or '').strip()
+    return bool(BOUNDARY_LINE_RE.match(stripped)
+                or is_no_output_line(stripped))
+
+
 # 不产生可见字形的常见命令（排版/间距/引用类）。strip_latex 后为空的
 # 行若还含白名单之外的命令（\vdots、\alpha 等符号命令），则视为有
 # 可见输出：它们有自己的 synctex 记录，可以作为重定向目标。
@@ -177,8 +188,7 @@ def nearest_content_line(source_lines, line):
     '''
     if not source_lines or not 1 <= line <= len(source_lines):
         return line
-    stripped = source_lines[line - 1].strip()
-    if not BOUNDARY_LINE_RE.match(stripped) and not is_no_output_line(stripped):
+    if not line_needs_content_redirect(source_lines[line - 1]):
         return line
     start, end, kind, _env = expand_to_block(source_lines, line)
     if kind == 'line':

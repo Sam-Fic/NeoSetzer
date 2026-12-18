@@ -216,5 +216,96 @@ class StaleBannerLabelTest(unittest.TestCase):
         stale_label.set_text.assert_called_once_with('')
 
 
+class _FakeIter:
+    def __init__(self, buffer, line, offset):
+        self.buffer = buffer
+        self.line = line
+        self.offset = offset
+
+    def get_line(self):
+        return self.line
+
+    def get_line_offset(self):
+        return self.offset
+
+    def copy(self):
+        return _FakeIter(self.buffer, self.line, self.offset)
+
+    def set_line_offset(self, offset):
+        self.offset = offset
+
+    def ends_line(self):
+        return self.offset >= len(self.buffer.lines[self.line])
+
+    def forward_to_line_end(self):
+        self.offset = len(self.buffer.lines[self.line])
+
+
+class _FakeBuffer:
+    def __init__(self, text, line=0, offset=0):
+        self.lines = text.split('\n')
+        self.insert = _FakeIter(self, line, offset)
+        self.full_reads = 0
+
+    def get_insert(self):
+        return self.insert
+
+    def get_iter_at_mark(self, mark):
+        return self.insert.copy()
+
+    def get_start_iter(self):
+        self.full_reads += 1
+        return _FakeIter(self, 0, 0)
+
+    def get_end_iter(self):
+        self.full_reads += 1
+        return _FakeIter(self, len(self.lines) - 1,
+                         len(self.lines[-1]))
+
+    def get_iter_at_line(self, line):
+        return (True, _FakeIter(self, line, 0))
+
+    def get_text(self, start, end, include_hidden):
+        if start.line == end.line:
+            return self.lines[start.line][start.offset:end.offset]
+        middle = self.lines[start.line:end.line + 1]
+        middle[0] = middle[0][start.offset:]
+        middle[-1] = middle[-1][:end.offset]
+        return '\n'.join(middle)
+
+
+class ForwardSyncArgumentsTest(unittest.TestCase):
+    """set_forward_sync_arguments 常驻热路径不再读全文切行。"""
+
+    def setUp(self):
+        from setzer.ai_fix import source_blocks
+        self.method = _load_method(
+            BUILD_SYSTEM, 'BuildSystem', 'set_forward_sync_arguments',
+            {'source_blocks': source_blocks})
+
+    def _document(self, buffer):
+        return SimpleNamespace(source_buffer=buffer,
+                               get_filename=lambda: '/p/main.tex')
+
+    def test_normal_line_reads_only_cursor_line(self):
+        buffer = _FakeBuffer('hello world\nsecond\n', 0, 5)
+        holder = SimpleNamespace()
+        self.method(holder, self._document(buffer))
+        self.assertEqual(holder.forward_sync_arguments['line'], 1)
+        self.assertEqual(holder.forward_sync_arguments['line_offset'], 6)
+        self.assertEqual(holder.forward_sync_arguments['text'], 'hello world')
+        self.assertEqual(buffer.full_reads, 0)
+
+    def test_boundary_line_still_redirects_to_block_content(self):
+        buffer = _FakeBuffer(
+            '\\begin{equation}\nx = 1\n\\end{equation}\n', 0, 0)
+        holder = SimpleNamespace()
+        self.method(holder, self._document(buffer))
+        self.assertEqual(holder.forward_sync_arguments['line'], 2)
+        self.assertEqual(holder.forward_sync_arguments['line_offset'], 1)
+        self.assertEqual(holder.forward_sync_arguments['text'], 'x = 1')
+        self.assertGreater(buffer.full_reads, 0)
+
+
 if __name__ == '__main__':
     unittest.main()

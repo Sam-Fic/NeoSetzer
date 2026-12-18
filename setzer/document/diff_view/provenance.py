@@ -363,6 +363,11 @@ class ProvenanceLedger(object):
         agent，否则是人）。
         typed 区间是"当前 buffer 坐标"，即 text 的坐标——observe 被调用时
         buffer 已经是 text，两者同坐标系。
+
+        PhiTeX live 每次打字停顿（150ms）都可能触发一轮自动构建，diff 模式带
+        基线时 build 后都会走到这里。整篇 SequenceMatcher 在每次键入后重跑
+        是 O(文档) 的 Python 循环；先把最长公共前后缀行剥掉，只对真正变动的
+        中间段跑 diff——对"敲一个字/改一行"的常态几乎退化成 O(1)。
         '''
         old_lines = self._split_lines(previous_text)
         # previous_labels 与 old_lines 应当等长；历史数据异常时按 unknown 补齐，
@@ -370,17 +375,36 @@ class ProvenanceLedger(object):
         if len(previous_labels) != len(old_lines):
             previous_labels = list(previous_labels[:len(old_lines)])
             previous_labels += [_LABEL_BASELINE] * (len(old_lines) - len(previous_labels))
-        matcher = difflib.SequenceMatcher(None, old_lines, new_lines, autojunk=False)
-        labels = [OWNER_UNKNOWN] * len(new_lines)
-        for tag, i1, i2, j1, j2 in matcher.get_opcodes():
-            if tag == 'equal':
-                for offset in range(j2 - j1):
-                    labels[j1 + offset] = previous_labels[i1 + offset]
-            elif tag in ('replace', 'insert'):
-                for index in range(j1, j2):
-                    labels[index] = (OWNER_YOU if self._line_typed(index, typed)
-                                     else external_owner)
-            # 'delete'：新正文里没有对应的行，无需标注。
+        old_count = len(old_lines)
+        new_count = len(new_lines)
+        prefix = 0
+        max_prefix = min(old_count, new_count)
+        while prefix < max_prefix and old_lines[prefix] == new_lines[prefix]:
+            prefix += 1
+        suffix = 0
+        max_suffix = min(old_count - prefix, new_count - prefix)
+        while (suffix < max_suffix
+               and old_lines[old_count - 1 - suffix] == new_lines[new_count - 1 - suffix]):
+            suffix += 1
+        labels = [OWNER_UNKNOWN] * new_count
+        if prefix:
+            labels[:prefix] = previous_labels[:prefix]
+        if suffix:
+            labels[new_count - suffix:] = previous_labels[old_count - suffix:]
+        old_middle = old_lines[prefix:old_count - suffix]
+        new_middle = new_lines[prefix:new_count - suffix]
+        if old_middle or new_middle:
+            matcher = difflib.SequenceMatcher(
+                None, old_middle, new_middle, autojunk=False)
+            for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+                if tag == 'equal':
+                    for offset in range(j2 - j1):
+                        labels[prefix + j1 + offset] = previous_labels[prefix + i1 + offset]
+                elif tag in ('replace', 'insert'):
+                    for index in range(prefix + j1, prefix + j2):
+                        labels[index] = (OWNER_YOU if self._line_typed(index, typed)
+                                         else external_owner)
+                # 'delete'：新正文里没有对应的行，无需标注。
         # 键入但没造成行级差异的行（行内微调后又被外部写回同样内容）：
         # 仍然算用户写的——它们在 equal 段里会被沿用旧标签，这里补一次。
         for start, end in typed:

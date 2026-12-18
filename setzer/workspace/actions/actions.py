@@ -1130,6 +1130,54 @@ Start writing here.
             return
         self._save_build_documents_then_build(document, active_document)
 
+    def _document_save_references(self, document, root_document):
+        """本文档 include/bibliography 里可能对应已打开文档的引用列表。
+
+        parser 的符号更新有防抖（200ms），按键后立刻构建（手动 F5 或
+        PhiTeX live 150ms 自动构建）时 symbols 可能还落后一拍。旧实现
+        在这里直接调 parser.initial_parse(text) 全量重建，代价是整篇
+        blocks/labels/math 重解析 + emit finished_parsing（连带侧栏、
+        sticky scroll 等下游刷新）——PhiTeX live 下每次打字停顿都会在
+        主线程吃一次几十毫秒的卡顿。
+
+        LaTeX 文档改走轻量依赖扫描（只跑 include/bibliography 正则，不碰
+        parser 状态、不发信号）；没有其它已打开文档可匹配时直接跳过扫描。
+        其它解析器（Typst）保持原路径刷新 symbols。
+        """
+        open_documents = getattr(self.workspace, 'open_documents', ()) or ()
+        has_other_open = any(
+            other is not root_document and other is not document
+            for other in open_documents)
+        if not has_other_open:
+            return []
+        parser = getattr(document, 'parser', None)
+        is_latex = getattr(document, 'is_latex_document', None)
+        if callable(is_latex) and is_latex():
+            try:
+                from setzer.document.parser.parser_latex import ParserLaTeX
+                text = document.get_all_text()
+                if text is not None:
+                    dependencies = ParserLaTeX.extract_include_dependencies(text)
+                    references = list(dependencies['included_latex_files'])
+                    references.extend(dependencies['bibliographies'])
+                    return references
+            except Exception:
+                # 依赖收集只是额外保护；解析异常不能阻断主构建路径。
+                return []
+            return []
+        initial_parse = getattr(parser, 'initial_parse', None)
+        if callable(initial_parse):
+            try:
+                text = document.get_all_text()
+                if text is not None:
+                    initial_parse(text)
+            except Exception:
+                pass
+        symbols = getattr(getattr(document, 'parser', None), 'symbols', {})
+        references = list(symbols.get('included_latex_files', []) or [])
+        references.extend(symbols.get('bibliographies', set()) or ())
+        return references
+
     def _build_documents_to_save(self, root_document, active_document):
         '''返回已打开且可能参与本次编译的脏文档。
 
@@ -1160,28 +1208,13 @@ Start writing here.
             processed.add(id(document))
             if document not in self.workspace.open_documents:
                 continue
-            # parser 的符号更新有防抖；用户刚输入 include 就按 F5 时不能
-            # 用旧 symbols 决定保存范围。这里直接从当前缓冲区全文重建，
-            # initial_parse 幂等且不写磁盘。
-            parser = getattr(document, 'parser', None)
-            initial_parse = getattr(parser, 'initial_parse', None)
-            if callable(initial_parse):
-                try:
-                    text = document.get_all_text()
-                    if text is not None:
-                        initial_parse(text)
-                except Exception:
-                    # 依赖收集只是额外保护；解析器异常不能阻断主构建路径。
-                    pass
             if document.source_buffer.get_modified():
                 result.append(document)
             dirname = document.get_dirname()
             filename = document.get_filename()
             if dirname is None or filename is None:
                 continue
-            symbols = getattr(getattr(document, 'parser', None), 'symbols', {})
-            references = list(symbols.get('included_latex_files', []) or [])
-            references.extend(symbols.get('bibliographies', set()) or ())
+            references = self._document_save_references(document, root_document)
             for reference_entry in references:
                 # include 符号通常是 (filename, offset)，但初始/其他 parser
                 # 可能只存文件名字符串；两种形式都要接受。

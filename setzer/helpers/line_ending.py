@@ -112,4 +112,8 @@ def convert_line_endings(text, ending):
     '''把所有终止符统一成 ``ending``，一趟完成且不会叠出 ``\\r\\r\\n``。'''
     if ending not in ('\n', '\r\n', '\r'):
         raise ValueError('unknown line ending: {ending!r}'.format(ending=ending))
+    if ending == '\n' and '\r' not in text:
+        # LF 文件（Linux 常态）本来就符合目标格式：免掉整篇正则替换。
+        # 自动构建每 150ms 一轮都会走保存，大文档上这趟扫描省下来很划算。
+        return text
     return _TERMINATORS.sub(ending, text)

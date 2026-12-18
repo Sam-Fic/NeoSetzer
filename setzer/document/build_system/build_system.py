@@ -52,6 +52,13 @@ from setzer.project.build_configuration import ProjectBuildConfiguration
 
 class BuildSystem(Observable):
 
+    # 自动构建（PhiTeX live 每 150ms 一轮）下，文档状态文件不再每轮都
+    # 同步 JSON + fsync 落盘：尾随防抖到构建真正安静后再写一次（diff 基线
+    # 正文也在这份 JSON 里，大文档每轮序列化会明显拖慢打字）。
+    DOCUMENT_STATE_SAVE_DELAY_MS = 1000
+    # 构建后堆归还延迟（秒）：等预览渲染队列消化完再 malloc_trim。
+    HEAP_TRIM_DELAY_S = 3
+
     def __init__(self, document):
         Observable.__init__(self)
         self.document = document
@@ -96,6 +103,9 @@ class BuildSystem(Observable):
         # 自动构建下引擎故障的 toast 只提示一次（弹窗被抑制时它是唯一反馈）；
         # 引擎恢复并产出日志后重置。
         self._auto_build_error_notified = False
+        # 延后的文档状态写盘 / 堆归还定时器（尾随防抖，见 _consume_build_result）。
+        self._document_state_save_source_id = None
+        self._heap_trim_source_id = None
         # PhiTeX live：上一次构建结果对应的 session 构建号，以及它是否与 session
         # 最新状态不同步（见 _note_phitex_result_freshness）。
         self.last_phitex_build_number = None
@@ -229,7 +239,7 @@ class BuildSystem(Observable):
 
     def shutdown(self):
         '''文档关闭时由 workspace.remove_document 调用。
-        不再有定时器需移除；置 active_query=None 使任何在途的
+        取消延后的写盘/堆归还定时器并置 active_query=None，使任何在途的
         worker 完成回调（_on_query_done）走 `is not query` 守卫被丢弃。
 
         同时结束本文档的 PhiTeX 常驻 watch——它不随 builder 对象一起消失，
@@ -237,6 +247,16 @@ class BuildSystem(Observable):
         ~6ms 的子进程调用，放到后台线程，避免批量关文档（退出应用）时
         主线程被串起来卡一下。在途 worker 若撞上 session 已死，会自行退回
         一次性 `phitex build`（见 run_via_phitex_session 的 False 分支）。'''
+        # 取消延后的文档状态写盘与堆归还：回调可能碰已销毁的文档/预览。
+        for timer_attribute in ('_document_state_save_source_id',
+                                '_heap_trim_source_id'):
+            source_id = getattr(self, timer_attribute, None)
+            if source_id is not None:
+                try:
+                    GLib.source_remove(source_id)
+                except Exception:
+                    pass
+                setattr(self, timer_attribute, None)
         # 关文档时也要真的停掉在途构建（含 PhiTeX 在途 wait / 传统引擎进程），
         # 不只是丢弃结果：否则子进程会在文档销毁后继续写文件。
         self.stop_building(notify=False)
@@ -482,26 +502,36 @@ class BuildSystem(Observable):
         self.forward_sync_arguments['filename'] = active_document.get_filename()
         line = insert.get_line() + 1
         line_offset = insert.get_line_offset() + 1
+
+        def cursor_line_text(iter_):
+            start = iter_.copy()
+            start.set_line_offset(0)
+            end = iter_.copy()
+            if not end.ends_line():
+                end.forward_to_line_end()
+            return sb.get_text(start, end, False)
+
         # 光标停在块边界行（\begin{equation} 等）上时，synctex 记录常是
         # 周围段落盒，正向跳转落在错误位置：重定向到块内最近内容行。
-        lines = sb.get_text(sb.get_start_iter(), sb.get_end_iter(), False).split('\n')
-        redirected = source_blocks.nearest_content_line(lines, line)
-        if redirected != line:
-            line = redirected
-            line_offset = 1
-            insert = sb.get_iter_at_line(line - 1)[1]
+        # 普通行直接跳过全文读取/切分——这段每轮自动构建都会跑，旧实现
+        # 无条件下 get_all_text().split('\n')，大文档每 150ms 就多一次
+        # 全文拷贝与分行。
+        line_text = cursor_line_text(insert)
+        if source_blocks.line_needs_content_redirect(line_text):
+            lines = sb.get_text(sb.get_start_iter(), sb.get_end_iter(), False).split('\n')
+            redirected = source_blocks.nearest_content_line(lines, line)
+            if redirected != line:
+                line = redirected
+                line_offset = 1
+                insert = sb.get_iter_at_line(line - 1)[1]
+                line_text = cursor_line_text(insert)
         self.forward_sync_arguments['line'] = line
         self.forward_sync_arguments['line_offset'] = line_offset
         # phitex 的 synctex 行号不可靠（见 synctex_line_repair），预览层要用
         # 光标所在行的文字反查 PDF 行；align 等多行环境 synctex 会返回多行
         # 的盒，也靠它筛出光标所在行。这里先抓下来，构建结束后 source_buffer
         # 可能已经变了。
-        start = insert.copy()
-        start.set_line_offset(0)
-        end = insert.copy()
-        if not end.ends_line():
-            end.forward_to_line_end()
-        self.forward_sync_arguments['text'] = sb.get_text(start, end, False)
+        self.forward_sync_arguments['text'] = line_text
 
     def set_build_log_items(self, log_items):
         # 单次遍历 log_items 完成计数与 (filename, items) 分组，并附加阶段（stage）信息。
@@ -729,12 +759,17 @@ class BuildSystem(Observable):
                     # **之前**取走（take 之后 highlight 就拿不到了）。
                     self.diff_review.diff_after_build(pdf_filename)
                     if self.is_phitex_live_build():
-                        # viewer WS 元数据通道对齐当前 watch（URL 来自 start/
-                        # status 解析；变了自动重连，幂等）。
                         self._ensure_viewer_socket()
-                        self.change_highlight.highlight_after_build(
-                            pdf_filename, result_blob['build'].get('tex_filename'),
-                            session=self._get_phitex_session())
+                        # diff 视图下跳过正式 PDF 的改动高亮（详见 _preview_showing_diff）。
+                        if self._preview_showing_diff():
+                            take_ranges = getattr(
+                                self.document, 'take_dirty_line_ranges', None)
+                            if callable(take_ranges):
+                                take_ranges()
+                        else:
+                            self.change_highlight.highlight_after_build(
+                                pdf_filename, result_blob['build'].get('tex_filename'),
+                                session=self._get_phitex_session())
                 else:
                     if self.document.preview.poppler_document != None:
                         self.document.preview.set_pdf_is_stale(True)
@@ -802,20 +837,58 @@ class BuildSystem(Observable):
 
         if result_blob['build'] != None:
             self.invalidate_build_log()
-            # 构建完成后立即保存文档状态，确保日志持久化（即使应用异常退出，
-            # 下次启动也能从状态文件恢复上次构建的日志）。
-            from setzer.settings.document_settings import DocumentSettings
-            try: DocumentSettings.save_document_state(self.document)
-            except Exception: pass
+            # 文档状态持久化：手动构建仍立即写；自动构建（PhiTeX live 每
+            # 150ms 一轮）改尾随防抖——JSON 里还带着 diff 基线的整篇正文，
+            # 每轮都 json.dumps + 文件/目录 fsync 会直接在打字节奏里造成卡顿。
+            if getattr(self, 'is_auto_build', False):
+                self._schedule_document_state_save()
+            else:
+                from setzer.settings.document_settings import DocumentSettings
+                try: DocumentSettings.save_document_state(self.document)
+                except Exception: pass
             # 构建期间 latexmk/poppler/cairo 短时间大量分配再释放，glibc 把
-            # 空闲块留在堆 arena 不归还 OS，RSS 停在峰值。延迟 3 秒（等预览
-            # 渲染队列把新 PDF 的页面纹理画完）后 malloc_trim 归还空闲页。
-            GLib.timeout_add_seconds(3, self._trim_heap_after_build)
+            # 空闲块留在堆 arena 不归还 OS，RSS 停在峰值。尾随 3 秒（等预览
+            # 渲染队列把新 PDF 的页面纹理画完、且打字节奏过去）后合并成
+            # 一次 malloc_trim：旧实现每轮构建都排一个 3s 定时器，持续输入
+            # 时每秒会叠出多次全堆遍历，同样造成节奏性的小卡顿。
+            self._schedule_heap_trim()
 
         # 构建完成后刷新 LaTeXDB 的 label/bibitem 数据库（事件驱动）。
         LaTeXDB.schedule_parse_included_files()
 
+    def _schedule_document_state_save(self):
+        '''尾随防抖保存文档状态；连续自动构建只保留最后一个定时器。'''
+        source_id = getattr(self, '_document_state_save_source_id', None)
+        if source_id is not None:
+            try:
+                GLib.source_remove(source_id)
+            except Exception:
+                pass
+        self._document_state_save_source_id = GLib.timeout_add(
+            self.DOCUMENT_STATE_SAVE_DELAY_MS, self._flush_document_state_save)
+
+    def _flush_document_state_save(self):
+        self._document_state_save_source_id = None
+        from setzer.settings.document_settings import DocumentSettings
+        try:
+            DocumentSettings.save_document_state(self.document)
+        except Exception:
+            pass
+        return False
+
+    def _schedule_heap_trim(self):
+        '''尾随合并堆归还定时器：持续构建期间不反复 malloc_trim。'''
+        source_id = getattr(self, '_heap_trim_source_id', None)
+        if source_id is not None:
+            try:
+                GLib.source_remove(source_id)
+            except Exception:
+                pass
+        self._heap_trim_source_id = GLib.timeout_add_seconds(
+            self.HEAP_TRIM_DELAY_S, self._trim_heap_after_build)
+
     def _trim_heap_after_build(self):
+        self._heap_trim_source_id = None
         from setzer.helpers.malloc_trim import trim_malloc_heap
         trim_malloc_heap()
         return False   # 一次性回调
@@ -1065,6 +1138,19 @@ class BuildSystem(Observable):
             preview = getattr(self.document, 'preview', None)
             if preview is not None:
                 preview.clear_page_hash_context()
+
+    def _preview_showing_diff(self):
+        '''预览是否正停在 diff 视图/空状态（不是正式 PDF）。
+
+        diff 视图显示的是 compare 的旁路 PDF，改动高亮坐标属于正式 PDF，
+        画上去既错位，又要在每轮自动构建后跑子进程查询并整页重绘；命中时
+        调用方消费脏行区间，避免离开 diff 视图时闪出一批旧改动。
+        '''
+        preview = getattr(self.document, 'preview', None)
+        return bool(
+            preview is not None
+            and (getattr(preview, 'showing_diff_pdf', False) is True
+                 or getattr(preview, 'diff_empty_shown', False) is True))
 
     def _on_viewer_page_hashes(self, hashes):
         '''WS 的页 hash 表送达（主线程；ViewerSocketClient 的回调就活在这）。'''
@@ -1479,6 +1565,10 @@ class BuildSystem(Observable):
             start.forward_chars(ws_number)
             document.source_buffer.place_cursor(start)
             document.highlight_section(start, end)
+            # 无法精修到字符/词、只能高亮整行（常见于一段一行的源码）时，
+            # 把高亮区间末尾交回给调用方，让它按整段范围居中滚动，而不是
+            # 只把行首光标放在正中、整段向视口下方溢出。
+            return end.get_offset()
 
     def _map_pdf_offset_to_source(self, pdf_text, source_text, pdf_offset):
         '''Map a 0-based character offset in pdf_text to the corresponding

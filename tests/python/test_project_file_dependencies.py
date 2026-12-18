@@ -187,6 +187,46 @@ class _RootResolvingWorkspace(_Workspace):
         return self.documents.get(path)
 
 
+class TestIncludeDependencyExtractor(unittest.TestCase):
+    """轻量依赖扫描（自动构建保存范围用）与 parse_symbols 口径一致。"""
+
+    def test_extracts_includes_bibs_and_two_arg_imports(self):
+        text = (
+            '\\documentclass{article}\n'
+            '\\input{intro}\n'
+            '\\include{chapters/method.tex}\n'
+            '\\subimport{chapters/}{result}\n'
+            '\\bibliography{refs, more}\n'
+            '\\addbibresource{extra}\n'
+        )
+        deps = ParserLaTeX.extract_include_dependencies(text)
+        self.assertEqual(
+            [name for name, _offset in deps['included_latex_files']],
+            ['intro.tex', 'chapters/method.tex', 'chapters/result.tex'])
+        self.assertEqual(deps['bibliographies'], {'refs.bib', 'more.bib', 'extra'})
+        # 与完整解析得到的依赖集合一致。
+        parser = ParserLaTeX(_ParserDocument())
+        parser.initial_parse(text)
+        self.assertEqual(
+            [name for name, _offset in parser.symbols['included_latex_files']],
+            [name for name, _offset in deps['included_latex_files']])
+        self.assertEqual(parser.symbols['bibliographies'], deps['bibliographies'])
+
+    def test_ignores_comments_and_verbatim(self):
+        text = (
+            '\\input{real}\n'
+            '% \\input{commented}\n'
+            '\\verb|\\input{verb}|\n'
+            '\\begin{verbatim}\n'
+            '\\include{hidden}\n'
+            '\\end{verbatim}\n'
+        )
+        deps = ParserLaTeX.extract_include_dependencies(text)
+        self.assertEqual(
+            [name for name, _offset in deps['included_latex_files']],
+            ['real.tex'])
+
+
 class TestProjectFileDependencyParsing(unittest.TestCase):
 
     def test_letter_options_and_document_classes_are_collected(self):

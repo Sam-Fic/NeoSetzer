@@ -126,6 +126,11 @@ class DiffAfterBuildGatingTest(unittest.TestCase):
         patcher = mock.patch.object(diff_review_module, 'GLib')
         patcher.start()
         self.addCleanup(patcher.stop)
+        # 这些用例只验证门控与是否发起查询，不验证静止窗口计时；把窗口
+        # 置 0 保持"触发即起线程"。窗口行为由 DeferredAutoCompareTest 专测。
+        quiet = mock.patch.object(diff_review_module, 'AUTO_COMPARE_QUIET_MS', 0)
+        quiet.start()
+        self.addCleanup(quiet.stop)
 
     def test_no_baseline_does_nothing(self):
         diff = make_diff(text='anything')
@@ -378,6 +383,11 @@ class DiffAfterBuildGatingTest(unittest.TestCase):
 class QueryAndShowTest(unittest.TestCase):
     '''_query_and_show 的结果构建与交付。'''
 
+    def setUp(self):
+        quiet = mock.patch.object(diff_review_module, 'AUTO_COMPARE_QUIET_MS', 0)
+        quiet.start()
+        self.addCleanup(quiet.stop)
+
     def _run_query(self, diff, session, pdf_filename=None):
         with mock.patch.object(diff_review_module, 'GLib') as glib:
             diff._query_and_show(session, hash('ai_edit'), pdf_filename)
@@ -524,6 +534,99 @@ class QueryAndShowTest(unittest.TestCase):
             with mock.patch.object(diff_review_module.threading, 'Thread') as thread:
                 self.assertFalse(retry_callback('/tmp/e2e-diff/main.pdf'))
             thread.assert_called_once()
+
+
+class DeferredAutoCompareTest(unittest.TestCase):
+    '''自动实时 compare 要等正文静止，不能每次自动构建后立刻占住 watch。'''
+
+    class FakeGLib:
+        def __init__(self):
+            self.timeout_calls = []
+            self.removed = []
+            outer = self
+
+            class Source:
+                @staticmethod
+                def remove(source_id):
+                    outer.removed.append(source_id)
+
+            self.Source = Source
+            self.idle_add = mock.Mock()
+
+        def timeout_add(self, delay, callback):
+            self.timeout_calls.append((delay, callback))
+            return len(self.timeout_calls)
+
+    def make_deferred(self, text='edited'):
+        diff = make_diff(text=text)
+        diff.arm_baseline('/tmp/base.tex', 'baseline text')
+        return diff
+
+    def schedule(self, diff, manual=False):
+        glib = self.FakeGLib()
+        with mock.patch.object(diff_review_module, 'GLib', glib), \
+             mock.patch.object(phitex_compare, 'baseline_matches',
+                               return_value=False), \
+             mock.patch.object(diff_review_module.PhitexSession,
+                               'supports_compare', return_value=True), \
+             mock.patch.object(diff_review_module.threading, 'Thread') as thread:
+            outcome = diff.diff_after_build('/tmp/out/main.pdf', manual=manual)
+        return glib, thread, outcome
+
+    def test_automatic_compare_is_delayed_until_text_is_quiet(self):
+        diff = self.make_deferred()
+        glib, thread, outcome = self.schedule(diff)
+        self.assertEqual(outcome, diff_review_module.DIFF_STARTED)
+        thread.assert_not_called()
+        self.assertEqual(len(glib.timeout_calls), 1)
+        delay, callback = glib.timeout_calls[0]
+        self.assertEqual(delay, diff_review_module.AUTO_COMPARE_QUIET_MS)
+        with mock.patch.object(diff_review_module.threading, 'Thread') as thread2:
+            self.assertFalse(callback())
+        thread2.assert_called_once()
+        self.assertEqual(thread2.call_args.kwargs['target'],
+                         diff._query_and_show)
+
+    def test_typing_cancels_a_pending_auto_compare(self):
+        diff = self.make_deferred()
+        glib, _, _ = self.schedule(diff)
+        _, callback = glib.timeout_calls[0]
+        with mock.patch.object(diff_review_module, 'GLib', glib):
+            diff.document.emit('diff_typed_lines', (0, 0))
+        self.assertEqual(glib.removed, [1])
+        self.assertIsNone(diff._pending_auto_compare)
+        with mock.patch.object(diff_review_module.threading, 'Thread') as thread:
+            self.assertFalse(callback())
+        thread.assert_not_called()
+
+    def test_expired_callback_skips_when_text_changed_meanwhile(self):
+        diff = self.make_deferred()
+        glib, _, _ = self.schedule(diff)
+        _, callback = glib.timeout_calls[0]
+        diff.document.text = 'changed without typed signal'
+        with mock.patch.object(diff_review_module.threading, 'Thread') as thread:
+            self.assertFalse(callback())
+        thread.assert_not_called()
+
+    def test_manual_compare_bypasses_the_quiet_window(self):
+        diff = self.make_deferred()
+        glib, thread, outcome = self.schedule(diff, manual=True)
+        self.assertEqual(outcome, diff_review_module.DIFF_STARTED)
+        self.assertEqual(glib.timeout_calls, [])
+        thread.assert_called_once()
+
+    def test_new_build_reschedules_and_keeps_single_pending_timer(self):
+        diff = self.make_deferred()
+        glib1, _, _ = self.schedule(diff)
+        glib2, _, _ = self.schedule(diff)
+        self.assertEqual(glib2.removed, [1])
+
+    def test_slow_compare_extends_the_next_quiet_window(self):
+        diff = self.make_deferred()
+        diff._last_compare_duration_s = diff_review_module.AUTO_COMPARE_SLOW_S
+        glib, _, _ = self.schedule(diff)
+        self.assertEqual(glib.timeout_calls[0][0],
+                         diff_review_module.AUTO_COMPARE_SLOW_QUIET_MS)
 
 
 class ManualStaleRetryTest(unittest.TestCase):
@@ -1084,6 +1187,62 @@ class UndecidedAndRestoreTest(unittest.TestCase):
         self.assertTrue(diff.accept_block('b1'))
         self.assertEqual(preview.diff_accepted_blocks, {'b1'})
         self.assertEqual(preview.diff_undecided_blocks, set())
+
+
+class LazyProjectFingerprintTest(unittest.TestCase):
+    """git 基线的整树指纹不能在打字热路径（主线程）里每轮重算。"""
+
+    def setUp(self):
+        quiet = mock.patch.object(diff_review_module, 'AUTO_COMPARE_QUIET_MS', 0)
+        quiet.start()
+        self.addCleanup(quiet.stop)
+
+    def test_typing_skips_project_fingerprint(self):
+        diff = make_diff(text='typed')
+        diff.arm_baseline('a' * 40, 'baseline', source='git')
+        with mock.patch.object(diff, '_project_signature',
+                               return_value='proj') as project, \
+             mock.patch.object(diff_review_module.PhitexSession,
+                               'supports_compare', return_value=True), \
+             mock.patch.object(diff_review_module.threading, 'Thread') as thread:
+            outcome = diff.diff_after_build('/tmp/x.pdf')
+        self.assertEqual(outcome, diff_review_module.DIFF_STARTED)
+        project.assert_not_called()
+        thread.assert_called_once()
+        self.assertEqual(thread.call_args.kwargs['args'][1],
+                         (hash('typed'), None))
+
+    def test_unchanged_main_text_still_checks_subfile_fingerprint(self):
+        diff = make_diff(text='same')
+        diff.arm_baseline('a' * 40, 'same', source='git')
+        diff._last_compared_text = (hash('same'), 'proj-old')
+        with mock.patch.object(diff, '_project_signature',
+                               return_value='proj-new') as project, \
+             mock.patch.object(diff_review_module.PhitexSession,
+                               'supports_compare', return_value=True), \
+             mock.patch.object(diff_review_module.threading, 'Thread') as thread:
+            outcome = diff.diff_after_build('/tmp/x.pdf')
+        self.assertEqual(outcome, diff_review_module.DIFF_STARTED)
+        project.assert_called_once_with()
+        thread.assert_called_once()
+        self.assertEqual(thread.call_args.kwargs['args'][1],
+                         (hash('same'), 'proj-new'))
+
+    def test_query_completion_canonicalizes_lazy_git_signature(self):
+        payload = {'pdf': '/tmp/x-diff.pdf', 'pages': 1,
+                   'changes': [], 'errors': []}
+        diff = make_diff(text='typed')
+        diff.arm_baseline('a' * 40, 'baseline', source='git')
+        with mock.patch.object(diff, '_project_signature',
+                               return_value='proj') as project, \
+             mock.patch.object(diff_review_module, 'GLib') as glib:
+            diff._query_and_show(
+                FakeSession(stdout=json.dumps(payload)),
+                (hash('typed'), None), '/tmp/x.pdf',
+                main_filename='/tmp/main.tex')
+        project.assert_called_once_with('/tmp/main.tex')
+        self.assertEqual(diff._last_compared_text, (hash('typed'), 'proj'))
+        glib.idle_add.assert_called_once()
 
 
 if __name__ == '__main__':

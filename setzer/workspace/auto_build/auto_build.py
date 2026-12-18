@@ -314,6 +314,26 @@ class AutoBuild(object):
             # 闲分支：写盘失败就不开编，等下一次编辑重新触发。
             return False
 
+        # PhiTeX 的 `session compare` 在 watch 主循环上同步构建 diff 文档：
+        # 在途 compare 期间发起新构建，`session wait` 只能排在 compare 后面
+        # （大文档首跑可达数十秒），界面会一直计时、正式 PDF 也不更新。
+        # 磁盘已经按上面落盘，watch 会在 compare 结束后自动看到最新编辑；
+        # 这里只把 NeoSetzer 的构建轮次延后到 compare 腾空，避免虚假的
+        # "正在构建"计时。
+        diff_review = getattr(target.build_system, 'diff_review', None)
+        compare_running = (diff_review is not None
+                           and callable(getattr(diff_review, 'is_query_running', None))
+                           and diff_review.is_query_running())
+        if compare_running and target.build_system.is_phitex_live_build():
+            count = self._retry_counts.get(document, 0) + 1
+            self._retry_counts[document] = count
+            if count <= self.MAX_RETRIES:
+                retry_ms = self.PHITEX_RETRY_INTERVAL_MS
+            else:
+                retry_ms = self.RETRY_INTERVAL_MS
+            self.schedule_build(document, retry_ms)
+            return False
+
         # 标记本次构建为自动构建触发。build_log.update_items 据此选用
         # auto_build_autoshow_log 阈值（默认 errors_warnings，只露摘要条），
         # 与手动构建的 autoshow_build_log 互不覆盖。

@@ -199,5 +199,80 @@ class DelayAndRetryTest(unittest.TestCase):
         self.assertNotIn('Auto-build skipped', source)
 
 
+class DeferredBuildSideEffectsTest(unittest.TestCase):
+    """高频自动构建的收尾副作用（状态写盘 / 堆归还）必须尾随合并。"""
+
+    class FakeGLib:
+        def __init__(self):
+            self.timeouts = []
+            self.removed = []
+
+        def source_remove(self, source_id):
+            self.removed.append(source_id)
+
+        def timeout_add(self, delay, callback):
+            self.timeouts.append((delay, callback))
+            return 10 + len(self.timeouts)
+
+        def timeout_add_seconds(self, delay, callback):
+            self.timeouts.append((delay, callback))
+            return 10 + len(self.timeouts)
+
+    def _bind(self, methods, glib):
+        namespace = {'GLib': glib}
+        fns = load_method(
+            'setzer/document/build_system/build_system.py',
+            'BuildSystem', set(methods), namespace)
+        holder = SimpleNamespace()
+        for method in methods:
+            function = getattr(fns, method)
+            setattr(holder, method,
+                    lambda *args, _fn=function, **kwargs:
+                    _fn(holder, *args, **kwargs))
+        return holder
+
+    def test_document_state_save_is_trailing_debounced(self):
+        glib = self.FakeGLib()
+        holder = self._bind(
+            ('_schedule_document_state_save', '_flush_document_state_save'),
+            glib)
+        holder._document_state_save_source_id = None
+        holder.DOCUMENT_STATE_SAVE_DELAY_MS = 1000
+        holder._schedule_document_state_save()
+        first = holder._document_state_save_source_id
+        holder._schedule_document_state_save()
+        self.assertEqual(first, 11)
+        self.assertEqual(holder._document_state_save_source_id, 12)
+        self.assertEqual(glib.removed, [11])
+        self.assertEqual([delay for delay, _cb in glib.timeouts], [1000, 1000])
+
+    def test_heap_trim_is_trailing_coalesced(self):
+        glib = self.FakeGLib()
+        holder = self._bind(
+            ('_schedule_heap_trim', '_trim_heap_after_build'), glib)
+        holder._heap_trim_source_id = None
+        holder.HEAP_TRIM_DELAY_S = 3
+        holder._schedule_heap_trim()
+        first = holder._heap_trim_source_id
+        holder._schedule_heap_trim()
+        self.assertEqual(first, 11)
+        self.assertEqual(holder._heap_trim_source_id, 12)
+        self.assertEqual(glib.removed, [11])
+        self.assertEqual([delay for delay, _cb in glib.timeouts], [3, 3])
+
+    def test_preview_showing_diff_checks_both_diff_states(self):
+        fn = load_method('setzer/document/build_system/build_system.py',
+                         'BuildSystem', {'_preview_showing_diff'},
+                         {})._preview_showing_diff
+        cases = [((False, False), False),
+                 ((True, False), True),
+                 ((False, True), True)]
+        for (showing, empty), expected in cases:
+            preview = SimpleNamespace(showing_diff_pdf=showing,
+                                      diff_empty_shown=empty)
+            holder = SimpleNamespace(document=SimpleNamespace(preview=preview))
+            self.assertEqual(fn(holder), expected)
+
+
 if __name__ == '__main__':
     unittest.main()
