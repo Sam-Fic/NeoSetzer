@@ -219,6 +219,32 @@ class GitSectionView(Gtk.Box):
         self.message_placeholder.add_css_class('dimmed')
         self.message_overlay.add_overlay(self.message_placeholder)
 
+        # 生成中的状态提示（spinner + 文案）放在输入框占位文字的位置：
+        # 取代下方单独一行进度条，输入框为空时显示，不遮挡已有草稿。
+        self.message_progress = Gtk.Box(
+            orientation=Gtk.Orientation.HORIZONTAL,
+            spacing=UIZoomManager.scale_px(6))
+        self.message_progress.set_valign(Gtk.Align.START)
+        self.message_progress.set_margin_top(UIZoomManager.scale_px(6))
+        self.message_progress.set_margin_start(UIZoomManager.scale_px(9))
+        self.message_progress.set_margin_end(UIZoomManager.scale_px(9))
+        self.message_progress.set_can_target(False)
+        self.message_progress.set_visible(False)
+        self.message_spinner = Adw.Spinner()
+        self.message_spinner.set_valign(Gtk.Align.CENTER)
+        self.message_progress.append(self.message_spinner)
+        self.message_progress_label = Gtk.Label(
+            label=_('Generating commit message…'))
+        self.message_progress_label.set_xalign(0)
+        self.message_progress_label.set_hexpand(True)
+        self.message_progress_label.set_ellipsize(Pango.EllipsizeMode.END)
+        self.message_progress_label.set_tooltip_text(
+            _('Generating commit message…'))
+        self.message_progress_label.add_css_class('dimmed')
+        self.message_progress_label.add_css_class('caption')
+        self.message_progress.append(self.message_progress_label)
+        self.message_overlay.add_overlay(self.message_progress)
+
         self.changes_box.append(self.message_overlay)
 
         # Commit 主按钮 + AI 提交按钮同一行：主按钮占满剩余宽度，
@@ -258,30 +284,16 @@ class GitSectionView(Gtk.Box):
         self.button_ai_commit.update_property(
             [Gtk.AccessibleProperty.LABEL],
             [_('Generate Commit Message With AI')])
+        # 生成期间只把左侧主按钮切换成取消（停止图标 + 红色破坏性样式）：
+        # SplitButton 没有设置主按钮样式的公开接口，其第一个内部子控件是
+        # 主按钮；右半边下拉箭头保持原样，不覆盖、不隐藏、不变色，但生成
+        # 期间置为禁用态（箭头置灰且不可弹出菜单）。
+        self._ai_commit_main_button = self.button_ai_commit.get_first_child()
+        self._ai_commit_dropdown = self.button_ai_commit.get_last_child()
         self.commit_row.append(self.button_ai_commit)
 
-        # 生成是可取消的等待任务：进度、状态文案和取消放在同一行，避免
-        # 只在输入框角落留一个无法操作的 spinner。
-        self.message_progress = Gtk.Box(
-            orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
-        self.message_progress.set_visible(False)
-        self.message_spinner = Adw.Spinner()
-        self.message_spinner.set_valign(Gtk.Align.CENTER)
-        self.message_progress.append(self.message_spinner)
-        self.message_progress_label = Gtk.Label(
-            label=_('Generating commit message…'))
-        self.message_progress_label.set_xalign(0)
-        self.message_progress_label.set_hexpand(True)
-        self.message_progress_label.set_ellipsize(Pango.EllipsizeMode.END)
-        self.message_progress_label.set_tooltip_text(
-            _('Generating commit message…'))
-        self.message_progress_label.add_css_class('dimmed')
-        self.message_progress_label.add_css_class('caption')
-        self.message_progress.append(self.message_progress_label)
-        self.button_message_cancel = Gtk.Button(label=_('Cancel'))
-        self.button_message_cancel.set_valign(Gtk.Align.CENTER)
-        self.message_progress.append(self.button_message_cancel)
-        self.changes_box.append(self.message_progress)
+        self._message_empty = True
+        self._generating = False
 
         # 错误/结果提示（pull 失败、push 无凭据等），默认隐藏。
         # 失败提示不能与辅助说明同款（dimmed + caption）：commit / push /
@@ -450,11 +462,39 @@ class GitSectionView(Gtk.Box):
     # —— Changes 档填充 ——————————————————————————————
 
     def set_message_placeholder_visible(self, visible):
-        self.message_placeholder.set_visible(visible)
+        self._message_empty = bool(visible)
+        self._sync_message_overlay_visibility()
+
+    def _sync_message_overlay_visibility(self):
+        '''占位文字与生成提示共用输入框内的同一位置：生成中且输入框为空
+        时显示 spinner + 文案，其余情形只在空输入框显示占位文字。'''
+        self.message_progress.set_visible(
+            self._generating and self._message_empty)
+        self.message_placeholder.set_visible(
+            self._message_empty and not self._generating)
 
     def set_generating(self, generating):
-        '''显示生成进度与取消入口；隐藏时 spinner 也停止播放。'''
-        self.message_progress.set_visible(bool(generating))
+        '''生成中：AI 按钮左侧主按钮切换为取消（停止图标），生成提示
+        放进输入框；右半边下拉箭头保持不动。隐藏时 spinner 随父容器
+        一起停止播放。'''
+        self._generating = bool(generating)
+        if self._ai_commit_dropdown is not None:
+            self._ai_commit_dropdown.set_sensitive(not self._generating)
+        if self._generating:
+            self._ai_commit_main_button.add_css_class('destructive-action')
+            self.button_ai_commit.set_icon_name('process-stop-symbolic')
+            self.button_ai_commit.set_tooltip_text(_('Cancel'))
+            self.button_ai_commit.update_property(
+                [Gtk.AccessibleProperty.LABEL], [_('Cancel')])
+        else:
+            self._ai_commit_main_button.remove_css_class('destructive-action')
+            self.button_ai_commit.set_icon_name('ai-slop-symbolic')
+            self.button_ai_commit.set_tooltip_text(
+                _('Generate Commit Message With AI'))
+            self.button_ai_commit.update_property(
+                [Gtk.AccessibleProperty.LABEL],
+                [_('Generate Commit Message With AI')])
+        self._sync_message_overlay_visibility()
 
     def show_error(self, text):
         '''显示/清除失败提示。完整错误文本同时挂到 tooltip：正文超过 4 行

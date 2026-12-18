@@ -358,6 +358,7 @@ class GenerateMessageTest(unittest.TestCase):
             _toast=mock.Mock(),
             view=mock.Mock(),
             _update_commit_sensitivity=mock.Mock(),
+            on_cancel_message_clicked=mock.Mock(),
         )
         for key, value in overrides.items():
             setattr(controller, key, value)
@@ -365,11 +366,30 @@ class GenerateMessageTest(unittest.TestCase):
         fn(controller, None)
         return controller, resolve, thread
 
-    def test_blocked_while_already_generating(self):
+    def test_click_while_generating_cancels_instead_of_restarting(self):
         controller, resolve, thread = self._generate(_message_generating=True)
+        controller.on_cancel_message_clicked.assert_called_once_with(None)
         resolve.assert_not_called()
         thread.assert_not_called()
         controller.view.set_generating.assert_not_called()
+
+    def test_ai_button_stays_clickable_while_generating(self):
+        controller = SimpleNamespace(
+            _commit_inflight=False,
+            _message_generating=True,
+            _index_write_busy=lambda: False,
+            _remote_inflight=None,
+            _all_changed_paths=lambda: ['a.tex'],
+            _current_message=lambda: 'msg',
+            view=SimpleNamespace(button_commit=mock.Mock(),
+                                 button_ai_commit=mock.Mock()),
+            _ai_commit_action=None,
+        )
+        _load_method('_update_commit_sensitivity', {})(controller)
+        controller.view.button_ai_commit.set_sensitive.assert_called_once_with(
+            True)
+        controller.view.button_commit.set_sensitive.assert_called_once_with(
+            False)
 
     def test_unsupported_tool_toasts(self):
         resolve = mock.Mock(return_value={'name': 'aider'})

@@ -92,7 +92,6 @@ class GitSection(object):
         self.view.button_push.connect('clicked', self.on_push_clicked)
         self.view.button_commit.connect('clicked', self.on_commit_clicked)
         self.view.button_ai_commit.connect('clicked', self.on_generate_message_clicked)
-        self.view.button_message_cancel.connect('clicked', self.on_cancel_message_clicked)
         self.view.button_error_copy.connect('clicked', self.on_error_copy_clicked)
         self.view.button_init.connect('clicked', self.on_init_clicked)
         self.view.message_text.get_buffer().connect('changed', self.on_message_changed)
@@ -689,7 +688,9 @@ class GitSection(object):
                 or self._remote_inflight is not None)
         self.view.button_commit.set_sensitive(
             bool(self._current_message()) and has_files and not busy)
-        self.view.button_ai_commit.set_sensitive(has_files and not busy)
+        # 生成期间 AI 主按钮变成取消入口，不能因为 busy 被禁用。
+        self.view.button_ai_commit.set_sensitive(
+            self._message_generating or (has_files and not busy))
         action = getattr(self, '_ai_commit_action', None)
         if action is not None:
             action.set_enabled(
@@ -829,10 +830,13 @@ class GitSection(object):
         self._update_commit_sensitivity()
 
     def on_generate_message_clicked(self, button):
-        '''根据当前改动生成提交信息，只回填输入框，不提交。'''
+        '''根据当前改动生成提交信息，只回填输入框，不提交；生成中同一
+        按钮（左侧主按钮）承担取消。'''
+        if self._message_generating:
+            self.on_cancel_message_clicked(button)
+            return
         if (not self._panel_enabled() or self.repo is None
                 or self.repo.state is None or self._commit_inflight
-                or self._message_generating
                 or self._remote_inflight is not None
                 or self._index_write_busy()):
             return
