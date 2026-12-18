@@ -95,6 +95,35 @@ class ButtonModeTest(unittest.TestCase):
         bar.update_agent_terminal_button_mode()
         self.assertEqual(applied_tooltips(bar), ['Send 1 annotation'])
 
+    def test_sent_annotations_do_not_count(self):
+        '''已发送进入 History 的批注不再参与发送态：全部发完后按钮回到裸开终端。'''
+        entries = [('doc', {'id': 1, 'sent': True}),
+                   ('doc', {'id': 2, 'sent': True})]
+        bar, _workspace = make_headerbar(entries)
+        bar.update_agent_terminal_button_mode()
+        self.assertEqual(applied_icon(bar), ['ai-slop-symbolic'])
+        self.assertEqual(applied_tooltips(bar), ['Open AI Agent in Terminal'])
+
+    def test_only_pending_annotations_are_counted(self):
+        entries = [('doc', {'id': 1, 'sent': True}),
+                   ('doc', {'id': 2, 'sent': False}),
+                   ('doc', {'id': 3})]
+        bar, _workspace = make_headerbar(entries)
+        bar.update_agent_terminal_button_mode()
+        self.assertEqual(applied_icon(bar), ['mail-send-symbolic'])
+        self.assertEqual(applied_tooltips(bar), ['Send 2 annotations'])
+
+    def test_marking_last_annotation_sent_reverts_mode(self):
+        entries = [('doc', {'id': 1, 'sent': False})]
+        bar, workspace = make_headerbar(entries)
+        bar.update_agent_terminal_button_mode()
+        entries[0][1]['sent'] = True
+        bar.update_agent_terminal_button_mode()
+        self.assertEqual(applied_icon(bar),
+                         ['mail-send-symbolic', 'ai-slop-symbolic'])
+        self.assertEqual(applied_tooltips(bar),
+                         ['Send 1 annotation', 'Open AI Agent in Terminal'])
+
     def test_same_count_does_not_repaint(self):
         '''编辑文档每 300ms 触发一次纯空转的 ai_annotations_changed：条数没变，
         重写 tooltip 只会让正悬停的提示闪一下。'''

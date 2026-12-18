@@ -104,6 +104,12 @@ class AgentTerminalPlacementTest(unittest.TestCase):
 class AnnotationSendModeTest(unittest.TestCase):
     '''有批注时按钮不再开终端，而是把全部批注交给统一发送器。'''
 
+    def _click(self, bar):
+        with mock.patch.object(agent_session, 'VTE_AVAILABLE', True), \
+                mock.patch.object(agent_runner, 'resolve_tool_config',
+                                  return_value={'name': 'opencode'}):
+            bar.on_agent_terminal_clicked(None)
+
     def test_all_entries_are_handed_to_the_sender(self):
         entries = [('doc', {'id': 1}), ('doc', {'id': 2})]
         bar, workspace = make_headerbar(sidebar_open=False, entries=entries)
@@ -115,6 +121,14 @@ class AnnotationSendModeTest(unittest.TestCase):
         self.assertTrue(callable(sender.send_annotations.call_args.kwargs['on_sent']))
         workspace.get_agent_session.assert_not_called()
         workspace.pop_out_agent_terminal.assert_not_called()
+
+    def test_sent_history_entries_are_not_resent(self):
+        '''只剩已发送（History）批注时，顶栏按钮回到裸开终端，不再走发送。'''
+        entries = [('doc', {'id': 1, 'sent': True})]
+        bar, workspace = make_headerbar(sidebar_open=True, entries=entries)
+        self._click(bar)
+        workspace.get_annotation_sender.assert_not_called()
+        workspace.get_agent_session.assert_called_once_with('/tmp')
 
     def test_headerbar_does_not_duplicate_the_sender_preamble(self):
         '''启用门 / 保存 / Diff 基线 / 工具解析都在 AnnotationSender 里，标题栏

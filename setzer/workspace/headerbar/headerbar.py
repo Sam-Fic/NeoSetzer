@@ -376,8 +376,14 @@ class HeaderBar(object):
         '''批注增删 / 文档开关 / 保存 / 编辑去抖刷新：重算 AI 按钮的发送态。'''
         self.update_agent_terminal_button_mode()
 
+    def _pending_annotation_entries(self):
+        '''未发送的批注条目：已发送（History / waiting for the agent）的批注
+        不再计入顶栏发送态，也不随顶栏按钮重发。侧栏 Send All 用同一过滤规则。'''
+        return [entry for entry in self.workspace.get_annotation_entries()
+                if not entry[1].get('sent')]
+
     def update_agent_terminal_button_mode(self):
-        '''AI 按钮两态：有批注 → 发送全部批注（mail-send + 条数）；无批注 →
+        '''AI 按钮两态：有待发送批注 → 发送全部批注（mail-send + 条数）；无 →
         裸开终端（星标 + 原文案）。图标、tooltip、无障碍名三者原子切换，与
         agent_terminal_tabs.set_popped_out 同一手法（ui-guidelines 4.3：图标
         按钮的 LABEL 必须与 tooltip 同串）。
@@ -390,7 +396,7 @@ class HeaderBar(object):
             return
         if not is_ai_agent_enabled(self.workspace.settings):
             return
-        count = len(self.workspace.get_annotation_entries())
+        count = len(self._pending_annotation_entries())
         if count == self._agent_button_count:
             return
         self._agent_button_count = count
@@ -416,7 +422,7 @@ class HeaderBar(object):
         entries 在点击这一刻现读，不用上次刷新的缓存：正好在按下瞬间加上的
         批注也要进这一批。
         '''
-        entries = self.workspace.get_annotation_entries()
+        entries = self._pending_annotation_entries()
         if entries:
             self.workspace.get_annotation_sender().send_annotations(
                 entries, on_sent=self.reveal_agent_terminal_for_button)
