@@ -9,7 +9,7 @@ msgstr ""
 "#-#-#-#-#  sources.pot (NeoSetzer 93)  #-#-#-#-#\n"
 "Project-Id-Version: NeoSetzer 93\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-18 16:39+0800\n"
+"POT-Creation-Date: 2026-12-19 02:26+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -20,7 +20,7 @@ msgstr ""
 "#-#-#-#-#  latexdb.pot (NeoSetzer 93)  #-#-#-#-#\n"
 "Project-Id-Version: NeoSetzer 93\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-18 16:39+0800\n"
+"POT-Creation-Date: 2026-12-19 02:26+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -402,7 +402,7 @@ msgstr ""
 
 #: setzer/ai_fix/agent_session.py:213 setzer/ai_fix/annotation_sender.py:474
 #: setzer/workspace/build_log/build_log_controller.py:488
-#: setzer/workspace/headerbar/headerbar.py:464
+#: setzer/workspace/headerbar/headerbar.py:470
 #: setzer/workspace/sidebar/git/git_section.py:850
 #: setzer/workspace/sidebar/git/git_section.py:1042
 msgid ""
@@ -415,7 +415,7 @@ msgstr ""
 #: setzer/workspace/build_log/build_log_controller.py:473
 #: setzer/workspace/build_log/build_log_controller.py:606
 #: setzer/workspace/build_log/build_log_controller.py:611
-#: setzer/workspace/headerbar/headerbar.py:448
+#: setzer/workspace/headerbar/headerbar.py:454
 #: setzer/workspace/sidebar/ai_page/ai_page.py:677
 msgid "Please save the document first"
 msgstr ""
@@ -502,8 +502,8 @@ msgstr ""
 #: setzer/workspace/sidebar/git/git_section.py:1681
 #: setzer/workspace/sidebar/git/git_section.py:1807
 #: setzer/workspace/sidebar/git/git_section.py:1875
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:479
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:481
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:486
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:488
 msgid "Cancel"
 msgstr ""
 
@@ -604,14 +604,14 @@ msgstr ""
 #: setzer/ai_fix/annotation_sender.py:126
 #: setzer/ai_fix/annotation_sender.py:165
 #: setzer/workspace/build_log/build_log_controller.py:468
-#: setzer/workspace/headerbar/headerbar.py:444
+#: setzer/workspace/headerbar/headerbar.py:450
 msgid "No active document"
 msgstr ""
 
 #: setzer/ai_fix/annotation_sender.py:136
-#: setzer/workspace/actions/actions.py:2332
-#: setzer/workspace/actions/actions.py:2665
-#: setzer/workspace/actions/actions.py:3036
+#: setzer/workspace/actions/actions.py:2365
+#: setzer/workspace/actions/actions.py:2698
+#: setzer/workspace/actions/actions.py:3069
 msgid "Select some text first"
 msgstr ""
 
@@ -634,7 +634,7 @@ msgstr ""
 
 #: setzer/ai_fix/annotation_sender.py:384
 #: setzer/workspace/build_log/build_log_controller.py:459
-#: setzer/workspace/headerbar/headerbar.py:438
+#: setzer/workspace/headerbar/headerbar.py:444
 msgid "AI agent is disabled. Enable it in Preferences → General → AI Settings."
 msgstr ""
 
@@ -863,7 +863,7 @@ msgstr ""
 
 #: setzer/command_palette/catalog.py:123
 #: setzer/dialogs/building_failed/building_failed.py:60
-#: setzer/document/build_system/build_system.py:674
+#: setzer/document/build_system/build_system.py:704
 #: setzer/document/statusbar/statusbar_viewgtk.py:183
 msgid "Show Build Log"
 msgstr ""
@@ -905,7 +905,7 @@ msgstr ""
 #: setzer/dialogs/project_search_replace.py:369
 #: setzer/popovers/context_menu/context_menu_viewgtk.py:186
 #: setzer/workspace/build_log/build_log_controller.py:372
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1337
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1341
 #: setzer/workspace/sidebar/ai_page/ai_page.py:551
 msgid "Undo"
 msgstr ""
@@ -1263,7 +1263,7 @@ msgstr ""
 #: setzer/command_palette/catalog.py:185
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:320
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:133
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1859
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1870
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:362
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1048
 msgid "Fullscreen PDF Preview"
@@ -1319,8 +1319,8 @@ msgstr ""
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:308
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:171
 #: setzer/workspace/help_panel/help_panel_viewgtk.py:193
-#: setzer/workspace/help_window/help_window.py:63
-#: setzer/workspace/help_window/help_window.py:75
+#: setzer/workspace/help_window/help_window.py:62
+#: setzer/workspace/help_window/help_window.py:74
 msgid "Help"
 msgstr ""
 
@@ -2018,8 +2018,8 @@ msgid ""
 msgstr ""
 
 #: setzer/dialogs/building_failed/building_failed.py:56
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:327
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:328
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:331
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:332
 msgid "Copy Error"
 msgstr ""
 
@@ -6695,7 +6695,7 @@ msgid "Right Sidebar"
 msgstr ""
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:314
-#: setzer/workspace/actions/actions.py:1283
+#: setzer/workspace/actions/actions.py:1316
 msgid "Save and Build"
 msgstr ""
 
@@ -7920,7 +7920,7 @@ msgid "Locate Missing Document: {name}"
 msgstr ""
 
 #: setzer/document/ai_annotations/ai_annotations.py:222
-#: setzer/document/preview/preview_annotations.py:628
+#: setzer/document/preview/preview_annotations.py:632
 #: setzer/workspace/sidebar/ai_page/ai_page.py:235
 #, python-brace-format
 msgid "AI Annotation {number}"
@@ -8197,25 +8197,25 @@ msgid ""
 "fontloader, kpathsea)."
 msgstr ""
 
-#: setzer/document/build_system/build_system.py:451
-#: setzer/document/preview/preview.py:3392
-#: setzer/workspace/actions/actions.py:2685
+#: setzer/document/build_system/build_system.py:471
+#: setzer/document/preview/preview.py:3412
+#: setzer/workspace/actions/actions.py:2718
 msgid "Sync data is being updated in the background. Try again in a moment."
 msgstr ""
 
-#: setzer/document/build_system/build_system.py:667
+#: setzer/document/build_system/build_system.py:697
 msgid "LaTeX Interpreter is missing"
 msgstr ""
 
-#: setzer/document/build_system/build_system.py:668
+#: setzer/document/build_system/build_system.py:698
 msgid "Installation Help"
 msgstr ""
 
-#: setzer/document/build_system/build_system.py:673
+#: setzer/document/build_system/build_system.py:703
 msgid "Building the document failed"
 msgstr ""
 
-#: setzer/document/build_system/build_system.py:829
+#: setzer/document/build_system/build_system.py:902
 msgid "Previous build cancelled"
 msgstr ""
 
@@ -8633,21 +8633,21 @@ msgstr ""
 msgid "Printing failed: {message}"
 msgstr ""
 
-#: setzer/document/preview/preview.py:3469
+#: setzer/document/preview/preview.py:3489
 msgid "Could not map to the source: the SyncTeX query timed out. Try again."
 msgstr ""
 
-#: setzer/document/preview/preview.py:3471
+#: setzer/document/preview/preview.py:3491
 msgid "Could not map to the source: the synctex tool was not found."
 msgstr ""
 
-#: setzer/document/preview/preview.py:3473
+#: setzer/document/preview/preview.py:3493
 msgid ""
 "Could not map to the source: backward sync is not available for this "
 "document type."
 msgstr ""
 
-#: setzer/document/preview/preview.py:3475
+#: setzer/document/preview/preview.py:3495
 msgid "Could not map to the source. Rebuild the document with SyncTeX enabled."
 msgstr ""
 
@@ -9325,14 +9325,14 @@ msgstr ""
 
 #: setzer/popovers/document_switcher/document_switcher.py:158
 #: setzer/workspace/sidebar/document_structure_page/files_viewgtk.py:245
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:651
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:659
 #: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:165
 msgid "Copy Path"
 msgstr ""
 
 #: setzer/popovers/document_switcher/document_switcher.py:163
 #: setzer/workspace/sidebar/document_structure_page/files_viewgtk.py:246
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:652
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:660
 msgid "Copy Relative Path"
 msgstr ""
 
@@ -10260,63 +10260,63 @@ msgstr ""
 msgid "Clear"
 msgstr ""
 
-#: setzer/workspace/actions/actions.py:1279
+#: setzer/workspace/actions/actions.py:1312
 msgid "Building the last saved version. Unsaved changes are not included."
 msgstr ""
 
-#: setzer/workspace/actions/actions.py:1307
+#: setzer/workspace/actions/actions.py:1340
 msgid "No PDF yet. Build the document first (F5)."
 msgstr ""
 
-#: setzer/workspace/actions/actions.py:1836
+#: setzer/workspace/actions/actions.py:1869
 #, python-brace-format
 msgid "Closed {closed}, {pinned} pinned tab kept"
 msgid_plural "Closed {closed}, {pinned} pinned tabs kept"
 msgstr[0] ""
 msgstr[1] ""
 
-#: setzer/workspace/actions/actions.py:1841
+#: setzer/workspace/actions/actions.py:1874
 #, python-brace-format
 msgid "Closed {closed} tab"
 msgid_plural "Closed {closed} tabs"
 msgstr[0] ""
 msgstr[1] ""
 
-#: setzer/workspace/actions/actions.py:2716
+#: setzer/workspace/actions/actions.py:2749
 msgid "Select text or an image inside the page area"
 msgstr ""
 
-#: setzer/workspace/actions/actions.py:2718
-#: setzer/workspace/actions/actions.py:2725
-#: setzer/workspace/actions/actions.py:2733
-#: setzer/workspace/actions/actions.py:2757
+#: setzer/workspace/actions/actions.py:2751
+#: setzer/workspace/actions/actions.py:2758
+#: setzer/workspace/actions/actions.py:2766
+#: setzer/workspace/actions/actions.py:2790
 msgid "Could not map the PDF selection to source. Build the document first."
 msgstr ""
 
-#: setzer/workspace/actions/actions.py:3915
+#: setzer/workspace/actions/actions.py:3948
 msgid "Could not find “{}” in the PDF"
 msgstr ""
 
-#: setzer/workspace/actions/actions.py:3961
+#: setzer/workspace/actions/actions.py:3994
 msgid "Could not render “{}” as an image"
 msgstr ""
 
-#: setzer/workspace/actions/actions.py:3967
+#: setzer/workspace/actions/actions.py:4000
 msgid "“{}” copied as an image"
 msgstr ""
 
-#: setzer/workspace/actions/actions.py:3969
+#: setzer/workspace/actions/actions.py:4002
 msgid "Could not copy “{}” as an image"
 msgstr ""
 
-#: setzer/workspace/agent_terminal_window/agent_terminal_window.py:75
-#: setzer/workspace/agent_terminal_window/agent_terminal_window.py:81
+#: setzer/workspace/agent_terminal_window/agent_terminal_window.py:74
+#: setzer/workspace/agent_terminal_window/agent_terminal_window.py:80
 #: setzer/workspace/sidebar/ai_page/ai_page_viewgtk.py:217
 msgid "Agent Terminal"
 msgstr ""
 
-#: setzer/workspace/agent_terminal_window/agent_terminal_window.py:88
-#: setzer/workspace/agent_terminal_window/agent_terminal_window.py:91
+#: setzer/workspace/agent_terminal_window/agent_terminal_window.py:87
+#: setzer/workspace/agent_terminal_window/agent_terminal_window.py:90
 msgid "Keep This Window on Top"
 msgstr ""
 
@@ -10572,24 +10572,24 @@ msgid_plural "{amount} warnings or badboxes"
 msgstr[0] ""
 msgstr[1] ""
 
-#: setzer/workspace/headerbar/headerbar.py:398
+#: setzer/workspace/headerbar/headerbar.py:404
 #, python-brace-format
 msgid "Send {n} annotation"
 msgid_plural "Send {n} annotations"
 msgstr[0] ""
 msgstr[1] ""
 
-#: setzer/workspace/headerbar/headerbar.py:401
+#: setzer/workspace/headerbar/headerbar.py:407
 #: setzer/workspace/headerbar/headerbar_viewgtk.py:97
 #: setzer/workspace/headerbar/headerbar_viewgtk.py:99
 msgid "Open AI Agent in Terminal"
 msgstr ""
 
-#: setzer/workspace/headerbar/headerbar.py:479
+#: setzer/workspace/headerbar/headerbar.py:485
 msgid "Agent session ready in the sidebar"
 msgstr ""
 
-#: setzer/workspace/headerbar/headerbar.py:480
+#: setzer/workspace/headerbar/headerbar.py:486
 msgid "Agent session ready in a separate window"
 msgstr ""
 
@@ -10668,11 +10668,11 @@ msgid ""
 "JavaScript will not run."
 msgstr ""
 
-#: setzer/workspace/pdf_preview_window/pdf_preview_window.py:79
-#: setzer/workspace/pdf_preview_window/pdf_preview_window.py:94
-#: setzer/workspace/pdf_preview_window/pdf_preview_window.py:603
-#: setzer/workspace/pdf_preview_window/pdf_preview_window.py:605
-#: setzer/workspace/pdf_preview_window/pdf_preview_window.py:644
+#: setzer/workspace/pdf_preview_window/pdf_preview_window.py:78
+#: setzer/workspace/pdf_preview_window/pdf_preview_window.py:93
+#: setzer/workspace/pdf_preview_window/pdf_preview_window.py:602
+#: setzer/workspace/pdf_preview_window/pdf_preview_window.py:604
+#: setzer/workspace/pdf_preview_window/pdf_preview_window.py:643
 msgid "PDF Preview"
 msgstr ""
 
@@ -10680,149 +10680,149 @@ msgstr ""
 msgid "Click Refresh to typeset the diff"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:702
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:706
 #, python-brace-format
 msgid "the last commit ({sha})"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:703
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:707
 msgid "the last commit"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:705
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:709
 msgid "a snapshot you took"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:707
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:711
 msgid "the document before the AI task"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:708
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:712
 msgid "an earlier snapshot"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:767
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:771
 msgid "Typeset diffs need PhiTeX 1.0.3 or newer"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:768
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:772
 msgid "Typeset diffs need latexdiff (install it with TeX Live or MiKTeX)"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:770
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:774
 msgid "No LaTeX compiler is available for typeset diffs"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:968
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:972
 msgid "The source differs from the baseline, but the typeset PDF is unchanged"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:972
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:976
 msgid "No changes since the baseline"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:975
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:979
 msgid "Set a baseline first"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:978
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1308
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:982
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1312
 msgid "The typeset diff needs a running PhiTeX build"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:982
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1314
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:986
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1318
 msgid "The typeset diff needs latexdiff and a working LaTeX compiler"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:989
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:993
 msgid "Diff works on LaTeX documents only"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:990
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:994
 msgid "Save the document before taking a baseline"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:991
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:995
 msgid "This document has no build chain yet"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:992
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:996
 msgid "Could not take a baseline snapshot here"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:993
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:997
 msgid "This folder is not a Git repository"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1160
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1164
 msgid "Accept Others ({})"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1162
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1166
 msgid "Accept all pending changes except those marked as undecided"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1164
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1168
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1265
 msgid "Accept All"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1165
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1169
 msgid "Accept all pending changes"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1309
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1313
 msgid ""
 "Could not build the accepted-state preview: a pending change could not be "
 "located"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1317
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1321
 msgid "Could not build the accepted-state preview"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1334
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1338
 msgid "Accepted {} change"
 msgid_plural "Accepted {} changes"
 msgstr[0] ""
 msgstr[1] ""
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1362
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1366
 msgid "Showing accepted changes — click one to restore it"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1365
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1369
 msgid "This file is not in the last commit, so all of it shows as added"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1368
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1372
 msgid "Comparing the working tree with the last commit"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1607
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1611
 msgid "Maximum zoom level reached"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1609
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1613
 msgid "Minimum zoom level reached"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1686
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1697
 msgid "Build failed — showing the previous PDF"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1704
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1715
 #, python-brace-format
 msgid "of {total}"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1712
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1713
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1723
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1724
 msgid "No Preview"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1858
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1869
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1047
 msgid "Exit Fullscreen PDF Preview"
 msgstr ""
@@ -11266,11 +11266,11 @@ msgstr ""
 msgid "Mark as Done"
 msgstr ""
 
-#: setzer/workspace/sidebar/git/diff_dialog.py:467
+#: setzer/workspace/sidebar/git/diff_dialog.py:466
 msgid "No changes in this file"
 msgstr ""
 
-#: setzer/workspace/sidebar/git/diff_dialog.py:475
+#: setzer/workspace/sidebar/git/diff_dialog.py:474
 msgid "Diff truncated: too many lines to display"
 msgstr ""
 
@@ -11477,8 +11477,8 @@ msgstr ""
 
 #: setzer/workspace/sidebar/git/git_section_viewgtk.py:278
 #: setzer/workspace/sidebar/git/git_section_viewgtk.py:286
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:485
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:488
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:493
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:496
 msgid "Generate Commit Message With AI"
 msgstr ""
 
@@ -11490,71 +11490,71 @@ msgstr ""
 msgid "Commit the Checked Files With AI"
 msgstr ""
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:365
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:369
 msgid "Working Tree Clean"
 msgstr ""
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:397
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:401
 msgid "No Commits Yet"
 msgstr ""
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:398
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:402
 msgid "Commit your changes to start building history"
 msgstr ""
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:407
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:411
 msgid "Not a Git Repository"
 msgstr ""
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:408
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:412
 msgid "Track changes and history for this folder with Git"
 msgstr ""
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:410
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:414
 msgid "Initialize Repository"
 msgstr ""
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:553
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:561
 #, python-brace-format
 msgid "Unstage {filename}"
 msgstr ""
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:554
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:562
 #, python-brace-format
 msgid "Stage {filename}"
 msgstr ""
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:581
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:583
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:589
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:591
 msgid "View File"
 msgstr ""
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:590
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:592
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:598
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:600
 msgid "Discard Changes in This File"
 msgstr ""
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:642
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:650
 msgid "Open in Editor"
 msgstr ""
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:643
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:651
 msgid "View Changes"
 msgstr ""
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:647
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:655
 msgid "Staged"
 msgstr ""
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:654
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:662
 msgid "Show in File Manager"
 msgstr ""
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:659
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:667
 msgid "Discard Changes…"
 msgstr ""
 
-#: setzer/workspace/sidebar/git/git_section_viewgtk.py:718
+#: setzer/workspace/sidebar/git/git_section_viewgtk.py:726
 msgid "(no commit message)"
 msgstr ""
 
@@ -11736,18 +11736,18 @@ msgstr ""
 msgid "Could not save workspace state: {error}"
 msgstr ""
 
-#: setzer/workspace/workspace_viewgtk.py:506
-#: setzer/workspace/workspace_viewgtk.py:773
-#: setzer/workspace/workspace_viewgtk.py:780
+#: setzer/workspace/workspace_viewgtk.py:503
+#: setzer/workspace/workspace_viewgtk.py:770
+#: setzer/workspace/workspace_viewgtk.py:777
 msgid "Drop to Open File"
 msgstr ""
 
-#: setzer/workspace/workspace_viewgtk.py:778
+#: setzer/workspace/workspace_viewgtk.py:775
 #, python-brace-format
 msgid "Will open {count} files"
 msgstr ""
 
-#: setzer/workspace/workspace_viewgtk.py:782
+#: setzer/workspace/workspace_viewgtk.py:779
 msgid "Cannot Open This File Type"
 msgstr ""
 
