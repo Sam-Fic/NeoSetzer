@@ -2,10 +2,11 @@
 name: Nightly build
 
 # 夜间构建：每天把 master 的打包链跑一遍（Linux .deb + Flatpak、Windows
-# x64），结果覆盖到 rolling pre-release（固定 tag `nightly`）。目的不是提供
-# 稳定下载，而是让打包漂移在发版前暴露——正式打包工作流只在 tag 时运行，
-# 问题往往在发版当天才第一次出现。公开仓库 runner 不计费，主要成本是上游
-# （Flathub runtime、MSYS2、Homebrew）变化带来的失败噪音。
+# x64），结果覆盖到 rolling pre-release（tag `nightly`，每晚强制跟随 master，
+# 这样它在 Releases 列表里始终排在最前）。目的不是提供稳定下载，而是让打包
+# 漂移在发版前暴露——正式打包工作流只在 tag 时运行，问题往往在发版当天才
+# 第一次出现。公开仓库 runner 不计费，主要成本是上游（Flathub runtime、
+# MSYS2、Homebrew）变化带来的失败噪音。
 #
 # macOS arm64 单独由下面的 nightly-macos 编排 job 处理：它把 macOS 打包
 # dispatch 成独立 run 并反复重试，直到排到 Apple Silicon runner 或达到上限。
@@ -115,7 +116,7 @@ jobs:
               '> 上游依赖变化可能导致某天不产出新资产。' \
               '' \
               "- 构建时间：${DATE}" \
-              "- 提交：[${SHA}](https://github.com/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA})" \
+              "- 提交：[${SHA}](https://github.com/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA})（\`nightly\` tag 每晚指向这里，源码包与资产同源）" \
               "- 包版本：\`${VERSION}\`（Windows / macOS 应用内版本仍为 ${BASE_VERSION}）" \
               '' \
               '**Linux 系统要求**：Ubuntu 26.04+ / Debian 14+（GTK 4.10+、libadwaita 1.9+）。' \
@@ -133,12 +134,26 @@ jobs:
           } > nightly-notes.md
 
           # publish job 不 checkout，gh 没有 git remote 可推断；显式带 --repo。
+          #
+          # 把 tag 强制移到本次构建的提交，让 nightly 待在 Releases 列表最前：
+          # GitHub 没有「置顶 release」，列表按每个 release 的 created_at 倒序，
+          # 而 created_at 取的是它指向的 tag 的日期（注释 tag 用 tagger 日期，
+          # 轻量 tag 用提交日期）。tag 一旦固定，release 说明和资产每晚都在更新、
+          # 条目却永远停在创建那天，被之后的正式版一格格挤下去。移动 tag 只是
+          # 让 created_at 跟着刷新，release 对象不用重建，published_at 仍是首次
+          # 发布时间，也不会额外给 watcher 发一条 release 通知。
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" \
+              -f sha="$GITHUB_SHA" -F force=true >/dev/null
+          else
+            # 首次运行：tag 还不存在，直接建到本次构建的提交上。
+            gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" >/dev/null
+          fi
+
           if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            # nightly 是固定占位 tag（首次指向当时的 master），资产每晚重建；
-            # 不移动到新提交，否则 tag 的语义会每天变化。
             gh release create "$TAG" \
               --repo "$GITHUB_REPOSITORY" \
-              --target "$GITHUB_SHA" \
               --prerelease \
               --title "Nightly builds" \
               --notes-file nightly-notes.md

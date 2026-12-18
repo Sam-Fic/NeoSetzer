@@ -156,7 +156,7 @@ git push origin +refs/tags/v${NEW_VERSION} master
 
 ## Nightly 构建
 
-[nightly.yml](../.github/workflows/nightly.yml) 每天 UTC 03:17（也可手动触发）从 master 构建四个平台资产，覆盖固定 tag `nightly` 的 pre-release：
+[nightly.yml](../.github/workflows/nightly.yml) 每天 UTC 03:17（也可手动触发）从 master 构建四个平台资产，覆盖 rolling tag `nightly` 的 pre-release：
 
 - 范围：`.deb` 与 Flatpak（Linux `x86_64`）、Windows x64 zip、macOS arm64 zip。
 - 资产名固定为 `setzer_nightly_amd64.deb`、`NeoSetzer-nightly-x86_64.flatpak`、`setzer_nightly_windows_x64.zip`、`setzer_nightly_macos_arm64.zip`，每次 `--clobber` 覆盖，不在 release 上堆积旧文件。
@@ -165,7 +165,7 @@ git push origin +refs/tags/v${NEW_VERSION} master
 - deb 包内版本为 `<meson version>~nightly.YYYYMMDD`，dpkg 排序低于同名正式版，装了 nightly 的用户可以直接升级到正式发布。Flatpak 的 appstream 版本仍是整数，升级靠重新安装 bundle；Windows / macOS 文件名带日期，应用内版本仍是整数。
 - 图标与窗口标记：夜间构建以 `-Dnightly=true` 把 [data/io.github.sam_fic.NeoSetzer.Devel.svg](../data/io.github.sam_fic.NeoSetzer.Devel.svg) 安装成标准图标名，并让应用启动时给所有窗口挂 libadwaita 的 `devel` 样式类（标题栏显示斜纹水印）。四个平台的构建命令都传了这个开关：deb / Flatpak 直接传给 meson；Windows 另用 `data/io.github.sam_fic.NeoSetzer.Devel.ico` 作 `setzer.exe` 的文件图标，macOS 另用 Devel SVG 现算 `.icns`。漏传会导致同一次构建里 `.icns` / 启动器图标是 Devel 版、包内 hicolor 图标和窗口标记却还是正式版。
 - macOS 仍是 ad-hoc 签名（包内二进制由 CI inside-out 逐个签好，不会报「已损坏」）、未公证，首次打开要在**系统设置 → 隐私与安全性**点「仍要打开」，macOS 15 起右键打开已不再提供绕过入口；Windows zip 未签名，可能触发 SmartScreen。
-- `nightly` 是占位 tag，创建后不再移动；构建日期与 commit 写在 release 说明里。
+- `nightly` 是 rolling tag：publish 每晚用 `gh api -X PATCH .../git/refs/tags/nightly`（`force=true`）把它强制移到当次构建的提交上，release 说明里写着构建日期与 commit。**不要改回「固定占位 tag」**：Releases 列表没有置顶功能，顺序按每个 release 的 `created_at` 倒序，而 `created_at` 取的是它指向的 tag 的日期（注释 tag 用 tagger 日期，轻量 tag 用提交日期），tag 不动它就会永远停在创建那天——固定 tag 期间 `nightly` 就夹在 v92 与 v93 之间，之后每发一版还要再往下沉一格。tag 跟着 master 走之后，它的日期每天刷新，条目自然排在最前（GitHub 上同样的做法见 Ghostty 的 `tip` release：`created_at` 随 tag 走、`published_at` 停在 2022 年）。代价：`nightly` 变成移动目标，本地 `git fetch` 会提示该 tag 被改写，`/releases/tag/nightly` 的源码包内容每天跟着变。
 - 它始终是 pre-release，不会顶掉 Latest；publish job 有断言防止被误改。
 - 计划任务在仓库 60 天无提交后会被 GitHub 自动停用；重新启用即可。
 - 失败通常来自上游（Flathub runtime、MSYS2、Homebrew）而不是本仓库提交；GitHub 会把计划任务失败通知发给最后修改该 workflow 的人。

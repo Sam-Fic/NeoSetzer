@@ -46,7 +46,7 @@ Flatpak 版见 [flatpak.md](flatpak.md)。要点：`org.gnome.Platform` **不带
 
 发布流程（版本号、CHANGELOG、tag、GitHub Release）见 [docs/RELEASE.md](../RELEASE.md)。推送 `v*` 标签后，Debian、Windows 与 macOS 工作流会并行构建，并把各自制品附加到同一 GitHub Release。不要手动创建仅包含 `.deb` 的 Release；这样会导致跨平台资产和标签源码不一致。
 
-另有每日夜间构建（固定 tag `nightly`，包内版本带 `~nightly.YYYYMMDD` 后缀），见 [Nightly 构建](../RELEASE.md#nightly-构建)。
+另有每日夜间构建（rolling tag `nightly`，包内版本带 `~nightly.YYYYMMDD` 后缀），见 [Nightly 构建](../RELEASE.md#nightly-构建)。
 
 ## CI 冒烟测试
 

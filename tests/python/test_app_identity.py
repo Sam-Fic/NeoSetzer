@@ -190,6 +190,19 @@ class TestAppIdentityConsistency(unittest.TestCase):
             with self.subTest(ref=ref):
                 self.assertIn('id: {}'.format(ref), body)
 
+    def test_nightly_tag_follows_master(self):
+        # Releases 列表没有置顶功能，顺序按每个 release 的 created_at 倒序，而
+        # created_at 取的是它指向的 tag 的日期：tag 固定不动，nightly 就永远
+        # 停在创建那天的位置，被之后的正式版一格格挤下去（固定 tag 期间它夹在
+        # v92 与 v93 之间）。publish 必须每晚把 tag 强制移到本次构建的提交，
+        # 且要在上传资产之前——漏掉这一步时资产和说明每晚都更新，条目却一路
+        # 下沉，而且不会有任何报错。
+        body = read('.github/workflows/nightly.yml')
+        self.assertIn('git/refs/tags/$TAG', body)
+        self.assertIn('-F force=true', body)
+        self.assertLess(body.index('git/refs/tags/$TAG'),
+                        body.index('gh release upload'))
+
     def test_nightly_build_marks_windows_as_devel(self):
         # libadwaita 只在窗口带 "devel" 样式类时画标题栏斜纹；把图标换成
         # Devel 版不会自动生效，必须由应用自己在夜间构建里加类。
