@@ -63,6 +63,10 @@ class _FakePreview(object):
     def visible_change_count(self):
         return preview_module.Preview.visible_change_count(self)
 
+    def _sync_diff_empty_refreshing(self, empty=None, build_state=None):
+        return preview_module.Preview._sync_diff_empty_refreshing(
+            self, empty, build_state)
+
 
 def _bind(fake, *names):
     for name in names:
@@ -128,6 +132,46 @@ class RefreshKeepsViewTest(unittest.TestCase):
         fake.begin_diff_refresh()
         self.assertFalse(fake._diff_refreshing)
 
+    def test_begin_refresh_on_empty_view_disables_refresh_button(self):
+        fake = _FakePreview()
+        _bind(fake, 'begin_diff_refresh', '_sync_diff_empty_refreshing')
+        fake.diff_empty_shown = True
+        fake.view = mock.Mock()
+        fake.view.diff_empty = mock.Mock()
+        fake.document = mock.Mock()
+        fake.document.build_system.get_build_state.return_value = 'idle'
+        fake.begin_diff_refresh()
+        self.assertTrue(fake._diff_refreshing)
+        fake.view.diff_empty.set_refreshing.assert_called_with(True)
+
+    def test_build_state_toggles_empty_refresh_button(self):
+        fake = _FakePreview()
+        _bind(fake, 'on_build_state_change', '_sync_diff_empty_refreshing')
+        fake.diff_empty_shown = True
+        fake.view = mock.Mock()
+        fake.view.diff_empty = mock.Mock()
+        fake._suppress_monitor_for_build = False
+        fake._external_pdf_tracker = mock.Mock()
+        fake._clear_external_pdf_debounce = mock.Mock()
+        build_system = mock.Mock()
+        fake.on_build_state_change(build_system, 'building_in_progress')
+        fake.view.diff_empty.set_refreshing.assert_called_with(True)
+        fake.view.diff_empty.set_refreshing.reset_mock()
+        fake.on_build_state_change(build_system, 'idle')
+        fake.view.diff_empty.set_refreshing.assert_called_with(False)
+
+    def test_show_empty_page_syncs_existing_build_state(self):
+        fake = _FakePreview()
+        _bind(fake, 'show_diff_empty', '_sync_diff_empty_refreshing')
+        fake.presenter = mock.Mock()
+        fake.view = mock.Mock()
+        fake.view.diff_empty = mock.Mock()
+        fake.document = mock.Mock()
+        fake.document.build_system.get_build_state.return_value = (
+            'building_in_progress')
+        fake.show_diff_empty(has_baseline=True)
+        fake.view.diff_empty.set_refreshing.assert_called_with(True)
+
     def test_end_refresh_clears_flag(self):
         fake = _FakePreview()
         _bind(fake, 'end_diff_refresh')
@@ -147,7 +191,8 @@ class SetResultInViewTest(unittest.TestCase):
     def test_result_while_in_diff_reloads_in_place(self):
         '''正在看 diff 时收到新结果：原地换页，不把档位顶回 pdf。'''
         fake = _FakePreview()
-        _bind(fake, 'set_diff_result', 'show_diff_pdf')
+        _bind(fake, 'set_diff_result', 'show_diff_pdf',
+              '_sync_diff_index_to_viewport', '_nearest_visible_diff_index')
         fake.showing_diff_pdf = True
         # show_diff_pdf 会核对 diff PDF 是否真的在磁盘上；这里用一个真实
         # 存在的小文件代替（否则它按"PDF 打不开"静默返回，测不到换页）。
@@ -156,6 +201,23 @@ class SetResultInViewTest(unittest.TestCase):
         self.assertTrue(fake.showing_diff_pdf)
         self.assertEqual(fake.diff_result['change_count'], 3)
         self.assertEqual(fake.loaded, ['/tmp/diff.pdf'])
+        # 自动刷新时不能重新滚到改动处；视野保持原样。
+        self.assertEqual(fake.scrolled, [])
+
+    def test_result_while_in_diff_refresh_updates_nearest_index_without_scroll(self):
+        fake = _FakePreview()
+        _bind(fake, 'set_diff_result', 'show_diff_pdf',
+              '_sync_diff_index_to_viewport')
+        fake.showing_diff_pdf = True
+        fake.diff_change_index = 0
+        fake.layout = object()
+        fake.layouter = mock.Mock()
+        fake._nearest_visible_diff_index = mock.Mock(return_value=2)
+        with mock.patch.object(preview_module.os.path, 'isfile', return_value=True):
+            fake.set_diff_result(_result(count=3))
+        self.assertEqual(fake.scrolled, [])
+        self.assertEqual(fake.diff_change_index, 2)
+        self.assertIn('diff_position_changed', fake.codes)
 
     def test_result_while_outside_diff_only_updates_state(self):
         fake = _FakePreview()
@@ -294,6 +356,127 @@ class OnPdfUpdatedTest(unittest.TestCase):
         _bind(fake, 'on_pdf_updated')
         fake.on_pdf_updated(mock.Mock())
         self.assertEqual(fake.loaded, [None])
+
+
+class AcceptedToggleScrollTest(unittest.TestCase):
+    '''Pending / Accepted 共用同一份 diff PDF：切换只换高亮过滤，不动滚动位置。'''
+
+    def _fake(self, scroll_y):
+        fake = _FakePreview()
+        _bind(fake, 'set_diff_show_accepted', '_nearest_visible_diff_index',
+              'visible_diff_rectangles')
+        fake.layout = object()
+        fake.layouter = mock.Mock()
+        fake.view = mock.Mock()
+        fake.view.content.scrolling_offset_y = scroll_y
+        fake.view.content.height = 100
+        fake.original_to_canvas = lambda page, x, y: (x, page * 1000 + y)
+        fake.diff_rectangles = [
+            {'page': 1, 'h': 0, 'v': 30, 'width': 10, 'height': 10,
+             'block_id': 'pending-far'},
+            {'page': 2, 'h': 0, 'v': 30, 'width': 10, 'height': 10,
+             'block_id': 'accepted-far'},
+            {'page': 3, 'h': 0, 'v': 60, 'width': 10, 'height': 10,
+             'block_id': 'accepted-near'},
+            {'page': 4, 'h': 0, 'v': 30, 'width': 10, 'height': 10,
+             'block_id': 'pending-near'},
+        ]
+        fake.diff_accepted_blocks = {'accepted-far', 'accepted-near'}
+        return fake
+
+    def test_switch_does_not_scroll_and_picks_nearest_change(self):
+        fake = self._fake(scroll_y=3020)   # 视口中心 ≈ 3070，落在第 3 页
+        fake.set_diff_show_accepted(True)
+        self.assertEqual(fake.scrolled, [])
+        self.assertFalse(fake._pending_diff_jump)
+        self.assertEqual(fake.diff_change_index, 1)  # accepted-near
+        fake.set_diff_show_accepted(False)
+        self.assertEqual(fake.scrolled, [])
+        self.assertFalse(fake._pending_diff_jump)
+        self.assertEqual(fake.diff_change_index, 1)  # pending-near
+
+    def test_switch_clears_stale_pending_jump(self):
+        fake = self._fake(scroll_y=3020)
+        fake._pending_diff_jump = True
+        fake.layout = None               # 布局未建好，先切了范围
+        fake.diff_change_index = 0
+        fake.set_diff_show_accepted(True)
+        self.assertFalse(fake._pending_diff_jump)
+        self.assertEqual(fake.diff_change_index, 0)  # 无几何 → 退回首处
+        self.assertEqual(fake.scrolled, [])
+
+    def test_switch_to_empty_accepted_clears_index(self):
+        fake = self._fake(scroll_y=3020)
+        fake.diff_accepted_blocks = set()
+        fake.set_diff_show_accepted(True)
+        self.assertIsNone(fake.diff_change_index)
+        self.assertEqual(fake.scrolled, [])
+
+
+class ModeSwitchScrollSyncTest(unittest.TestCase):
+    '''普通 PDF 预览与 Diff PDF 切换时「尽可能」保持同一滚动位置。'''
+
+    def _fake(self):
+        fake = _FakePreview()
+        _bind(fake, 'show_diff_pdf', '_sync_diff_index_to_viewport',
+              '_nearest_visible_diff_index', 'visible_diff_rectangles')
+        fake.layout = object()
+        fake.layouter = mock.Mock()
+        fake._pending_view_anchor = None
+        fake.view = mock.Mock()
+        fake.view.content.scrolling_offset_y = 1020
+        fake.view.content.height = 100
+        fake.original_to_canvas = lambda page, x, y: (x, page * 1000 + y)
+        fake.diff_change_index = None
+        result = _result(count=3)
+        result['rectangles'] = [
+            {'page': 1, 'h': 0, 'v': 30, 'width': 10, 'height': 10,
+             'kind': 'add', 'n': 1},
+            {'page': 2, 'h': 0, 'v': 60, 'width': 10, 'height': 10,
+             'kind': 'add', 'n': 2},
+            {'page': 3, 'h': 0, 'v': 30, 'width': 10, 'height': 10,
+             'kind': 'add', 'n': 3},
+        ]
+        fake.diff_result = result
+        return fake
+
+    def test_entering_diff_keeps_scroll_and_picks_nearest_change(self):
+        fake = self._fake()
+        with mock.patch.object(preview_module.os.path, 'isfile',
+                               return_value=True):
+            self.assertTrue(fake.show_diff_pdf())
+        self.assertEqual(fake.scrolled, [])
+        self.assertFalse(fake._pending_diff_jump)
+        # 视口中心 ≈ 1070 → 最近的是第 2 页的改动。
+        self.assertEqual(fake.diff_change_index, 1)
+        self.assertIn('diff_state_changed', fake.codes)
+
+    def test_geometry_change_defers_to_anchor_and_resyncs_index(self):
+        fake = self._fake()
+        fake.layout = None
+        fake._pending_view_anchor = (1, 0.5)  # load_pdf 已挂好比例锚点
+        fake.diff_change_index = 0
+        with mock.patch.object(preview_module.os.path, 'isfile',
+                               return_value=True):
+            self.assertTrue(fake.show_diff_pdf())
+        self.assertEqual(fake.scrolled, [])
+        self.assertFalse(fake._pending_diff_jump)
+        self.assertEqual(fake.diff_change_index, 0)  # 暂无布局，先不猜
+        # 新布局建好并按锚点还原后，导航下标对到视口附近。
+        fake.layout = object()
+        fake.layouter = mock.Mock()
+        self.assertTrue(fake._sync_diff_index_to_viewport())
+        self.assertEqual(fake.diff_change_index, 1)
+
+    def test_without_layout_or_anchor_falls_back_to_first_change(self):
+        fake = self._fake()
+        fake.layout = None
+        fake._pending_view_anchor = None
+        with mock.patch.object(preview_module.os.path, 'isfile',
+                               return_value=True):
+            self.assertTrue(fake.show_diff_pdf())
+        self.assertEqual([r['n'] for r in fake.scrolled], [1])
+        self.assertEqual(fake.diff_change_index, 0)
 
 
 if __name__ == '__main__':

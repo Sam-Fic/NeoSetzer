@@ -76,7 +76,7 @@ class LayoutRetentionTest(unittest.TestCase):
         # 62 页 A4，与重建后一致
         self.sizes = [(595.276, 841.89)] * 62
 
-    def run_load(self, before_sizes, with_layout=True):
+    def run_load(self, before_sizes, with_layout=True, display_path=None):
         '''用例先改 self.sizes 再调用：文档页数/尺寸必须按最新的 sizes 配置。'''
         def get_page(index):
             page = mock.Mock()
@@ -94,7 +94,7 @@ class LayoutRetentionTest(unittest.TestCase):
             ns['_calculate_vertical_margin'], preview)
         ns['Poppler'].Document.new_from_file.return_value = self.new_document
         preview._external_pdf_tracker = mock.Mock()
-        load_pdf(preview)
+        load_pdf(preview, display_path=display_path)
         return preview
 
     def test_layout_kept_when_geometry_unchanged(self):
@@ -126,6 +126,29 @@ class LayoutRetentionTest(unittest.TestCase):
         preview = self.run_load([], with_layout=False)
         self.assertIsNone(preview.layout)
         self.assertEqual(len(preview.page_sizes), 62)
+
+    def test_diff_override_reload_reuses_margin_when_geometry_unchanged(self):
+        '''diff 原地刷新同几何时复用文字边距，避免每次重算最多 10 页文本布局。'''
+        self.sizes = [(595.276, 841.89)] * 12
+        ns = make_namespace(self.new_document)
+        load_pdf = load_load_pdf(ns)
+
+        def get_page(index):
+            page = mock.Mock()
+            width, height = self.sizes[index]
+            page.get_size.return_value = mock.Mock(width=width, height=height)
+            page.get_text_layout.return_value = (True, [])
+            return page
+        self.new_document.get_n_pages.return_value = len(self.sizes)
+        self.new_document.get_page.side_effect = get_page
+        ns['Poppler'].Document.new_from_file.return_value = self.new_document
+
+        preview = make_preview(self.sizes)
+        preview.vertical_margin = 72.0
+        preview._calculate_vertical_margin = mock.Mock(return_value=99.0)
+        load_pdf(preview, display_path='/tmp/diff.pdf')
+        preview._calculate_vertical_margin.assert_not_called()
+        self.assertEqual(preview.vertical_margin, 72.0)
 
     def test_version_still_bumped(self):
         '''沿用 layout 不等于沿用旧像素：内存文档版本必须递增，让改动页重渲染。'''

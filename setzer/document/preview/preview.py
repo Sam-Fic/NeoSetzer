@@ -584,6 +584,28 @@ class Preview(Observable):
             # 任何一条监控事件都会拿旧签名比出「PDF changed on disk」。
             self._external_pdf_tracker.note_build_window_end()
             self._suppress_monitor_for_build = False
+        self._sync_diff_empty_refreshing(build_state=state)
+
+    def _sync_diff_empty_refreshing(self, empty=None, build_state=None):
+        '''把"构建/比较在途"同步到 Diff 空状态页的 Refresh 按钮。'''
+        if empty is None:
+            view = getattr(self, 'view', None)
+            empty = getattr(view, 'diff_empty', None) if view is not None else None
+        setter = getattr(empty, 'set_refreshing', None)
+        if not callable(setter):
+            return
+        if build_state is None:
+            build_system = getattr(self.document, 'build_system', None)
+            get_state = getattr(build_system, 'get_build_state', None)
+            if callable(get_state):
+                try:
+                    build_state = get_state()
+                except Exception:
+                    build_state = None
+        refreshing = bool(
+            self._diff_refreshing
+            or build_state in ('building_in_progress', 'building_to_stop'))
+        setter(refreshing)
 
     def reload_external_pdf(self):
         '''Safely reload a PDF after the user accepts the persistent banner.'''
@@ -1589,8 +1611,20 @@ class Preview(Observable):
                     if not valid_page_size(width, height):
                         raise ValueError('PDF page has invalid dimensions')
                     new_page_sizes.append((width, height))
-                new_vertical_margin = self._calculate_vertical_margin(
-                    new_document, new_page_sizes)
+                # diff 视图（覆盖加载）在几何与上一版一致时沿用缓存的文字
+                # 边距：_calculate_vertical_margin 需要对最多 10 页做全文
+                # 字符布局解析（实测大文档可达 ~100ms），而 PhiTeX 实时编
+                # 辑下每次 compare 都会重载 diff PDF。几何没变、正文边距
+                # 基本不会跳变，省掉这轮主线程阻塞；首次加载/页数页面尺寸
+                # 变化仍重新计算。正式 PDF 非覆盖路径保持原行为。
+                if (is_override
+                        and page_sizes_before == new_page_sizes
+                        and isinstance(getattr(self, 'vertical_margin', None),
+                                       (int, float))):
+                    new_vertical_margin = self.vertical_margin
+                else:
+                    new_vertical_margin = self._calculate_vertical_margin(
+                        new_document, new_page_sizes)
             except Exception:
                 # 旧文档、旧 page_sizes、旧 layout 与渲染缓存均保持不动，
                 # 由下方分支报告加载失败并继续显示上一次成功的 PDF。
@@ -1792,6 +1826,9 @@ class Preview(Observable):
         self._apply_pending_diff_jump()
         # 几何变化重建布局后，把视野按旧锚点还原。
         self._apply_pending_view_anchor()
+        if self.showing_diff_pdf:
+            # 视野还原（或补跳）后，把导航下标同步到离视口最近的改动。
+            self._sync_diff_index_to_viewport()
         self.add_change_code('layout_changed')
 
     def update_vertical_margin(self):
@@ -2223,7 +2260,15 @@ class Preview(Observable):
         set_synctex_rectangles 的"跳过去"是两种手感：任何自动滚动都会在持续
         输入时反复拽走用户视野。改动落在视口外时只闪在别处，"有改动"的提示
         由状态栏/行内标记承担。
+
+        diff 视图（或 diff 空状态）显示的是 compare 的旁路 PDF，正式 PDF 的
+        改动坐标对不上，且每轮自动构建后整页重绘没有意义——直接忽略；构建
+        路径本身在 diff 视图下已经不再发起高亮查询，这里是拦住进入 diff 前
+        已在途、迟到的结果。
         '''
+        if (getattr(self, 'showing_diff_pdf', False) is True
+                or getattr(self, 'diff_empty_shown', False) is True):
+            return False
         if self.layout is None or not rectangles:
             return False
         self.show_synctex_rectangles(rectangles)
@@ -2275,8 +2320,9 @@ class Preview(Observable):
         self.diff_rectangles = self._decorate_diff_rectangles(
             result.get('rectangles') or list())
         if self.showing_diff_pdf:
-            # 正在看 diff：原地换页，别把视图顶回正式 PDF。
-            self.show_diff_pdf()
+            # 正在看 diff：原地换页，别把视图顶回正式 PDF；自动编译触发
+            # 的结果刷新保持当前视野，不重新跳到第一处/当前改动。
+            self.show_diff_pdf(preserve_scroll=True)
             return
         if self.diff_empty_shown and not result.get('failed'):
             # 用户正停在 Diff 空状态页：结果一到就原地换页。没有这一步，
@@ -2290,19 +2336,24 @@ class Preview(Observable):
         '''compare 在途：保住当前 diff 页，只在工具栏显示"刷新中"。
 
         直接清结果会让整块预览闪回正式 PDF，而 compare 首跑是秒级（要
-        prime + 重排），高频重排下就是肉眼可见的闪烁。'''
-        if not self.showing_diff_pdf or self._diff_refreshing:
+        prime + 重排），高频重排下就是肉眼可见的闪烁。空状态页没有 diff
+        页可保，但同样要进入刷新态（禁用 Refresh 按钮）。'''
+        if not (self.showing_diff_pdf or self.diff_empty_shown):
+            return
+        if self._diff_refreshing:
             return
         self._diff_refreshing = True
+        self._sync_diff_empty_refreshing()
         self.add_change_code('diff_state_changed')
 
     def end_diff_refresh(self):
         if not self._diff_refreshing:
             return
         self._diff_refreshing = False
+        self._sync_diff_empty_refreshing()
         self.add_change_code('diff_state_changed')
 
-    def show_diff_pdf(self):
+    def show_diff_pdf(self, preserve_scroll=False):
         '''以覆盖方式加载 diff PDF，并把 diff 矩形推给 layouter 绘制。
 
         由预览面板的 diff 档驱动（见 PreviewPanelPresenter.set_mode）。
@@ -2330,9 +2381,19 @@ class Preview(Observable):
             result.get('rectangles') or list())
         if self.layout is not None:
             self.layouter.update_diff_rectangles(self.layout)
-        # 进入 diff 视图即落到当前/第一处改动：toast 说"有 N 处"之后，
-        # 用户切过来不该还停在原 PDF 的滚动位置，靠肉眼找颜色。
         visible = self.visible_diff_rectangles()
+        # 与普通 PDF 预览「尽可能」保持同一位置：load_pdf 在几何相同时
+        # 原地保留滚动偏移，几何变化时已挂好「页号 + 页内比例」锚点，
+        # 等新布局建好后由 setup_layout_and_zoom_levels 还原。这里不再
+        # 滚到第一处改动，只把导航下标对到离当前视口最近的一处。
+        can_preserve = (self.layout is not None
+                        or getattr(self, '_pending_view_anchor', None) is not None)
+        if preserve_scroll or can_preserve:
+            self._pending_diff_jump = False
+            self._sync_diff_index_to_viewport(visible)
+            self.add_change_code('diff_state_changed')
+            return True
+        # 没有可映射的位置（布局尚未建立也没有锚点）：回退落到第一处改动。
         total = len(visible)
         if total:
             index = self.diff_change_index
@@ -2384,6 +2445,7 @@ class Preview(Observable):
                         head_available=head_available, reason=reason,
                         matches_baseline=matches_baseline,
                         no_visible_changes=no_visible_changes)
+        self._sync_diff_empty_refreshing(empty)
 
     def show_main_pdf(self):
         '''从 diff 视图回到正式 PDF（重新从磁盘加载，清除 diff 矩形）。
@@ -2404,6 +2466,7 @@ class Preview(Observable):
         self.diff_empty_shown = False
         self._diff_refreshing = False
         self.diff_rectangles = list()
+        self._pending_diff_jump = False
         self.load_pdf()
         self.add_change_code('diff_state_changed')
 
@@ -2492,7 +2555,12 @@ class Preview(Observable):
                 if rectangle.get('block_id') not in accepted]
 
     def set_diff_show_accepted(self, show):
-        """切换 Full（待审）与 Accepted（已接受）两个显示范围。"""
+        """切换 Full（待审）与 Accepted（已接受）两个显示范围。
+
+        两个范围共用同一份 diff PDF，切换只改高亮过滤：不重载页面、也不
+        滚动——用户停在哪儿，切过去还在哪儿，同一位置在两种范围下的状态
+        可以直接对照。导航下标取离当前视口最近的一处可见改动。
+        """
         show = bool(show)
         if getattr(self, 'diff_show_accepted', False) == show:
             return
@@ -2500,11 +2568,60 @@ class Preview(Observable):
         if self.layout is not None:
             self.layouter.update_diff_rectangles(self.layout)
         visible = self.visible_diff_rectangles()
-        self.diff_change_index = 0 if visible else None
-        if visible and not self._scroll_to_rectangle(visible[0]):
-            self._pending_diff_jump = True
-        self.add_change_code('diff_position_changed')
+        # 切换范围不是重新进入 diff 档：丢掉悬着的补跳，避免布局建好后把
+        # 视野拉回旧下标。
+        self._pending_diff_jump = False
+        index = self._nearest_visible_diff_index(visible)
+        if index != self.diff_change_index:
+            self.diff_change_index = index
+            self.add_change_code('diff_position_changed')
         self.add_change_code('diff_state_changed')
+
+    def _nearest_visible_diff_index(self, visible):
+        '''离当前视口竖直中心最近的可见改动下标；无几何信息时退回 0。'''
+        if not visible:
+            return None
+        layout = getattr(self, 'layout', None)
+        view = getattr(self, 'view', None)
+        content = getattr(view, 'content', None) if view is not None else None
+        if layout is None or content is None:
+            return 0
+        try:
+            center_y = content.scrolling_offset_y + content.height / 2
+            best_index = 0
+            best_distance = None
+            for index, rectangle in enumerate(visible):
+                page_number = rectangle['page'] - 1
+                first = self.original_to_canvas(
+                    page_number, rectangle['h'],
+                    rectangle['v'] - rectangle['height'])
+                second = self.original_to_canvas(
+                    page_number, rectangle['h'] + rectangle['width'],
+                    rectangle['v'])
+                if first is None or second is None:
+                    continue
+                distance = abs((first[1] + second[1]) / 2 - center_y)
+                if best_distance is None or distance < best_distance:
+                    best_distance = distance
+                    best_index = index
+            return best_index
+        except (AttributeError, KeyError, TypeError, ValueError):
+            return 0
+
+    def _sync_diff_index_to_viewport(self, visible=None):
+        '''把 diff 导航下标对齐到离视口最近的可见改动（不滚动）。
+
+        布局尚未建立时无法判断距离，保持原下标，等布局建好后再调用。
+        '''
+        if visible is None:
+            visible = self.visible_diff_rectangles()
+        if self.layout is None:
+            return False
+        index = self._nearest_visible_diff_index(visible)
+        if index != self.diff_change_index:
+            self.diff_change_index = index
+            self.add_change_code('diff_position_changed')
+        return True
 
     def agent_touched(self):
         """这一轮改动里有没有 agent 参与（只影响 toast 弹不弹）。"""

@@ -639,6 +639,10 @@ class PreviewPanelPresenter(object):
                                 handlers=self._diff_empty_handlers,
                                 matches_baseline=matches_baseline,
                                 no_visible_changes=no_visible_changes)
+        # Diff 空状态页出现/刷新时同步页码胶囊显隐（此路径不经过 pdf_changed）。
+        update_label = getattr(self, 'update_label', None)
+        if callable(update_label):
+            update_label()
 
     @staticmethod
     def _compared_without_visible_changes(diff_review):
@@ -869,6 +873,9 @@ class PreviewPanelPresenter(object):
 
         正常路径是"构建成功后由 BuildSystem 调 diff_after_build"；手动刷新
         需要先保证有一份最新的正式 PDF——已经编译过就直接比较，否则先构建。
+        PhiTeX 首次启动时磁盘上可能已有旧 PDF、但 watch 还没起来：此时自动
+        触发一次构建，构建成功后由现有回调完成比较，而不是让用户再找编译
+        按钮。已有构建在进行时只等待，不重复触发。
 
         `notify`：手动点 Refresh 时为 True —— 什么都没发生时也要说一声
         （"没有改动" / "还没有基线"），否则按钮看起来是坏的。用户取完基线
@@ -879,7 +886,8 @@ class PreviewPanelPresenter(object):
         preview = self._target_preview()
         if document is None or diff_review is None:
             return
-        if preview is not None and preview.showing_diff_pdf:
+        if preview is not None and (preview.showing_diff_pdf
+                                    or preview.diff_empty_shown):
             preview.begin_diff_refresh()
             self._sync_diff_status()
         pdf_filename = getattr(preview, 'pdf_filename', None) if preview else None
@@ -908,7 +916,13 @@ class PreviewPanelPresenter(object):
                     outcome = diff_review.diff_after_build(pdf_filename)
             else:
                 outcome = diff_review.diff_after_build(pdf_filename)
-            if notify:
+            # 实时后端（PhiTeX）的 no-session 通常只是 watch 还没起来（首次
+            # 启动、旧 PDF 已存在）。Refresh 直接带上一次构建，成功后由
+            # BuildSystem 的 diff_after_build 自动补出比较结果。
+            auto_building = False
+            if (realtime and outcome == diff_review_module.DIFF_NO_SESSION):
+                auto_building = self._trigger_diff_refresh_build(document)
+            if notify and not auto_building:
                 self._report_refresh_outcome(outcome, preview,
                                              diff_review_module)
             # 结果为空（与基线一致 / 没有可用 session）：空状态页要换成
@@ -927,6 +941,28 @@ class PreviewPanelPresenter(object):
         action = self.workspace.actions.actions.get('build')
         if action is not None:
             action.activate(None)
+
+    def _trigger_diff_refresh_build(self, document):
+        '''为 PhiTeX diff 刷新补起一次构建；返回是否已经消费这次刷新。
+
+        构建在途时（含正在停止）不重复激活构建动作，只让调用方维持
+        等待状态；没有构建动作则返回 False，交给原有 toast 路径兜底。
+        '''
+        build_system = getattr(document, 'build_system', None)
+        get_state = getattr(build_system, 'get_build_state', None)
+        state = None
+        if callable(get_state):
+            try:
+                state = get_state()
+            except Exception:
+                state = None
+        if state in ('building_in_progress', 'building_to_stop'):
+            return True
+        action = self.workspace.actions.actions.get('build')
+        if action is None:
+            return False
+        action.activate(None)
+        return True
 
     def _report_refresh_outcome(self, outcome, preview, module):
         '''把"没做成"的原因说给用户听（成功时不打扰：结果自会显示）。'''
@@ -1647,6 +1683,13 @@ class PreviewPanelPresenter(object):
                 set_paging_visible(False)
                 self.view.stale_label.set_text('')
                 return
+            if getattr(preview, 'diff_empty_shown', False):
+                # Diff 空状态页没有 PDF 可翻页：页码胶囊整体收起（底层可能
+                # 还留着正式 PDF 的旧页数，显示出来只会误导）。
+                self.view.page_spin.set_visible(False)
+                set_paging_visible(False)
+                self.view.stale_label.set_text('')
+                return
             # diff 视图里"构建失败—显示上一版 PDF"说的是正式 PDF，与眼前
             # 排出来的 diff 无关：不给这条提示（页码照常，那是 diff PDF 的）。
             if (self.mode != 'diff' and preview.pdf_is_stale
@@ -1665,9 +1708,9 @@ class PreviewPanelPresenter(object):
                     current = 1
                 self.view.page_spin.set_range(1, max(total, 1))
                 self.view.page_spin.set_value(current)
-                # paging_of_label 参与工具栏窄宽收起，它的 notify::label 会触发
-                # 一次工具栏重排（reflow）。页码指示器跟着滚动刷新，若每次都
-                # 重设同样的文本，重排就成了纯浪费：文本没变就不动。
+                # paging_of_label 的文案变化会改变悬浮胶囊的宽度并触发一次
+                # 窄宽适配（reflow）。页码指示器跟着滚动刷新，若每次都重设
+                # 同样的文本，适配就成了纯浪费：文本没变就不动。
                 paging_label = self.view.paging_of_label
                 paging_text = _('of {total}').format(total=total)
                 if paging_label.get_text() != paging_text:

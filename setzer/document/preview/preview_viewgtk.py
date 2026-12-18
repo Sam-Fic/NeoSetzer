@@ -625,6 +625,7 @@ class DiffEmptyView(Gtk.Box):
         self._on_set_baseline = None
         self._on_compare_head = None
         self._on_refresh = None
+        self._refreshing = False
         self.baseline_button.connect(
             'clicked', lambda button: self._invoke(self._on_set_baseline))
         self.head_button.connect(
@@ -661,6 +662,11 @@ class DiffEmptyView(Gtk.Box):
     def _invoke(callback):
         if callback is not None:
             callback()
+
+    def set_refreshing(self, refreshing):
+        '''构建/比较在途时暂时禁用 Refresh，避免重复触发。'''
+        self._refreshing = bool(refreshing)
+        self.refresh_button.set_sensitive(not self._refreshing)
 
     def set_handlers(self, set_baseline, compare_head, refresh):
         self._on_set_baseline = set_baseline

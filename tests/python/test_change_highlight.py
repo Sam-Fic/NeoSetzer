@@ -134,6 +134,13 @@ class FlashViewportTest(unittest.TestCase):
         preview.show_synctex_rectangles.assert_called_once()
         preview._scroll_to_rectangle.assert_not_called()
 
+    def test_diff_view_never_flashes_formal_pdf_rectangles(self):
+        preview = self.preview()
+        preview.showing_diff_pdf = True
+        self.assertFalse(self.flash(preview, [{'page': 14, 'h': 1, 'v': 2,
+                                               'width': 3, 'height': 4}]))
+        preview.show_synctex_rectangles.assert_not_called()
+
     def test_returns_false_without_rectangles_or_layout(self):
         preview = self.preview()
         self.assertFalse(self.flash(preview, []))

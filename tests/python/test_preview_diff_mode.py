@@ -42,6 +42,7 @@ METHODS = ['set_mode', '_target_preview', '_sync_mode_switch',
            '_git_available', '_diff_unavailable_reason',
            'on_diff_set_baseline', 'on_diff_compare_head', 'on_diff_refresh',
            '_take_diff_baseline', '_request_diff_refresh',
+           '_trigger_diff_refresh_build', '_report_refresh_outcome',
            '_report_baseline_failure', '_sync_diff_unread',
            '_result_identity', '_start_diff_refresh',
            '_typeset_diff_available', '_is_realtime_compare',
@@ -892,6 +893,78 @@ class PreviewDiffSaveScopeTest(unittest.TestCase):
         presenter.workspace.actions.actions['build'].activate.assert_called_once_with(
             None)
 
+    def _phitex_no_session_refresh(self, build_state='idle'):
+        import tempfile
+        from setzer.document.diff_view import diff_review as diff_review_module
+        handle, pdf_path = tempfile.mkstemp(suffix='.pdf')
+        os.close(handle)
+        self.addCleanup(os.remove, pdf_path)
+        preview = FakePreview()
+        preview.pdf_filename = pdf_path
+        presenter = FakePresenter(preview)
+        presenter.mode = 'diff'
+        document = presenter.workspace.get_preview_target_document()
+        document.build_system.get_build_state.return_value = build_state
+        review = mock.Mock()
+        review.is_realtime_diff = lambda: True
+        review.diff_after_build.return_value = diff_review_module.DIFF_NO_SESSION
+        presenter.workspace.save_project_documents = mock.Mock()
+        presenter._target_document = lambda: document
+        presenter._target_diff_review = lambda: review
+        presenter._target_preview = lambda: preview
+        presenter._sync_diff_status = mock.Mock()
+        toast = mock.Mock()
+        presenter._request_diff_refresh.__globals__['toast'] = toast
+        presenter._request_diff_refresh.__globals__['os'] = os
+        return presenter, document, review, preview, toast, diff_review_module
+
+    def test_manual_refresh_phitex_no_session_builds_once_instead_of_toast(self):
+        '''PhiTeX 首次启动：旧 PDF 在、watch 未起时 Refresh 直接构建。'''
+        presenter, _document, review, preview, toast, _module = (
+            self._phitex_no_session_refresh())
+        preview.diff_empty_shown = True
+        presenter._request_diff_refresh(notify=True)
+        review.diff_after_build.assert_called_once()
+        presenter.workspace.actions.actions['build'].activate.assert_called_once_with(
+            None)
+        toast.show.assert_not_called()
+        self.assertTrue(getattr(preview, 'refreshing_started', False))
+
+    def test_manual_refresh_phitex_no_session_waits_for_running_build(self):
+        '''构建在途时 Refresh 不重复触发构建，也不弹 toast。'''
+        presenter, _document, _review, _preview, toast, _module = (
+            self._phitex_no_session_refresh(
+                build_state='building_in_progress'))
+        presenter._request_diff_refresh(notify=True)
+        presenter.workspace.actions.actions['build'].activate.assert_not_called()
+        toast.show.assert_not_called()
+
+    def test_manual_refresh_latexdiff_no_session_keeps_toast(self):
+        '''非实时后端缺 latexdiff/编译器不是构建能解决的，仍提示原因。'''
+        import tempfile
+        from setzer.document.diff_view import diff_review as diff_review_module
+        handle, pdf_path = tempfile.mkstemp(suffix='.pdf')
+        os.close(handle)
+        self.addCleanup(os.remove, pdf_path)
+        preview = FakePreview()
+        preview.pdf_filename = pdf_path
+        presenter = FakePresenter(preview)
+        document = presenter.workspace.get_preview_target_document()
+        review = mock.Mock()
+        review.is_realtime_diff = lambda: False
+        review.request_manual_compare.return_value = diff_review_module.DIFF_NO_SESSION
+        presenter.workspace.save_project_documents = mock.Mock()
+        presenter._target_document = lambda: document
+        presenter._target_diff_review = lambda: review
+        presenter._target_preview = lambda: preview
+        presenter._sync_diff_status = mock.Mock()
+        toast = mock.Mock()
+        presenter._request_diff_refresh.__globals__['toast'] = toast
+        presenter._request_diff_refresh.__globals__['os'] = os
+        presenter._request_diff_refresh(notify=True)
+        presenter.workspace.actions.actions['build'].activate.assert_not_called()
+        toast.show.assert_called_once()
+
 
 if __name__ == '__main__':
     unittest.main()
@@ -1102,3 +1175,54 @@ class PageSpinActivateTest(unittest.TestCase):
         self.assertFalse(handler(view, None, 65, 0, 0))
         self.assertFalse(handler(view, None, 11, 0, 1))
         self.assertEqual(events, [])
+
+
+class _VisibilityWidget:
+    def __init__(self):
+        self.visible = True
+        self.text = ''
+
+    def set_visible(self, visible):
+        self.visible = bool(visible)
+
+    def get_visible(self):
+        return self.visible
+
+    def set_text(self, text):
+        self.text = text
+
+    def get_text(self):
+        return self.text
+
+
+class DiffEmptyPageIndicatorTest(unittest.TestCase):
+    '''Diff 空状态页没有 PDF 可翻页：左下页码胶囊要收起。'''
+
+    def _presenter(self, diff_empty):
+        namespace = {}
+        load_methods(PRESENTER, 'PreviewPanelPresenter',
+                     ['update_label'], namespace)
+        presenter = type('Fake', (), {'mode': 'diff'})()
+        presenter.document = types.SimpleNamespace(
+            preview=types.SimpleNamespace(
+                is_typst_preview=False, diff_empty_shown=diff_empty,
+                poppler_document=None))
+        presenter.view = types.SimpleNamespace(
+            page_spin=_VisibilityWidget(),
+            paging_of_label=_VisibilityWidget(),
+            stale_label=mock.Mock())
+        presenter.update_label = types.MethodType(
+            namespace['update_label'], presenter)
+        return presenter
+
+    def test_empty_diff_hides_page_capsule(self):
+        presenter = self._presenter(True)
+        presenter.update_label()
+        self.assertFalse(presenter.view.page_spin.get_visible())
+        self.assertFalse(presenter.view.paging_of_label.get_visible())
+
+    def test_leaving_empty_diff_restores_page_capsule(self):
+        presenter = self._presenter(False)
+        presenter.update_label()
+        self.assertTrue(presenter.view.page_spin.get_visible())
+        self.assertTrue(presenter.view.paging_of_label.get_visible())
