@@ -117,18 +117,18 @@ class QuerySourcePositionTest(unittest.TestCase):
     def test_timeout_kills_and_returns_none(self):
         import subprocess
         process = mock.Mock()
-        process.wait.side_effect = subprocess.TimeoutExpired('synctex', 5)
-        process.communicate.return_value = (b'', b'')
+        process.communicate.side_effect = [
+            subprocess.TimeoutExpired('synctex', 5), (b'', b'')]
         with mock.patch.object(synctex_query.subprocess, 'Popen',
                                return_value=process):
             result = synctex_query.query_source_position(
                 '/p/out.pdf', 1, 0, 0, '/p')
         self.assertEqual(result['reason'], synctex_query.MISS_TIMEOUT)
         process.kill.assert_called_once()
-        process.communicate.assert_called_once()
+        self.assertEqual(process.communicate.call_count, 2)
 
     def _run_with_output(self, stdout, returncode, fingerprint):
-        process = mock.Mock(wait=mock.Mock(return_value=0))
+        process = mock.Mock()
         process.communicate.return_value = (stdout, b'')
         process.returncode = returncode
         with mock.patch.object(synctex_query.subprocess, 'Popen',

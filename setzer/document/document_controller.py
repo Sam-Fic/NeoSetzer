@@ -364,7 +364,14 @@ class DocumentController(object):
                             and (diff_forward_available
                                  or (sync_build_system is not None
                                      and sync_build_system.can_forward_sync()))):
-                        GLib.idle_add(workspace.actions.forward_sync)
+                        clicked_line = None
+                        if success and iter_at_click is not None:
+                            clicked_line = iter_at_click.get_line() + 1
+                        if clicked_line is not None:
+                            GLib.idle_add(workspace.actions.forward_sync,
+                                          None, 'sync-line:%d' % clicked_line)
+                        else:
+                            GLib.idle_add(workspace.actions.forward_sync)
                     else:
                         self._show_sync_unavailable_toast()
 

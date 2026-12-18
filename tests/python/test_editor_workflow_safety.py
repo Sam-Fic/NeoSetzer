@@ -209,5 +209,42 @@ class ShortcutAndEncodingContractTests(unittest.TestCase):
         self.assertIn('return False', source)
 
 
+
+class LabelHitRangeTest(unittest.TestCase):
+
+    def test_click_after_closed_cite_is_not_a_citation_hit(self):
+        from types import SimpleNamespace
+
+        text = (' & \\multicolumn{4}{p{12.9cm}|}{AGC-VLN\\cite{agcvln} '
+                '提出免训练的共享鸟瞰图协同基线。}')
+        method = class_methods(DOCUMENT, 'Document', 'get_label_at_iter')[
+            'get_label_at_iter']
+
+        class DocumentStub:
+            _REF_COMMANDS = frozenset(['cite'])
+            source_buffer = SimpleNamespace(get_iter_at_line=lambda line: (
+                True, SimpleNamespace(get_offset=lambda: 0)))
+
+            def is_latex_document(self):
+                return True
+
+            def get_line(self, line):
+                return text
+
+            def label_at(self, col):
+                click = SimpleNamespace(get_offset=lambda: col,
+                                        get_line=lambda: 0)
+                return method(self, click)
+
+        document = DocumentStub()
+        command = text.index('\cite')
+        inside = text.index('agcvln')
+        after = text.index('提出免训练')
+        self.assertEqual(document.label_at(command + 2), 'agcvln')
+        self.assertEqual(document.label_at(inside + 2), 'agcvln')
+        self.assertIsNone(document.label_at(after + 2))
+        self.assertIsNone(document.label_at(len(text) - 1))
+
+
 if __name__ == '__main__':
     unittest.main()

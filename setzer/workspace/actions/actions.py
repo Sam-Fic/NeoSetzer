@@ -1311,6 +1311,13 @@ Start writing here.
         active_document = self.workspace.get_active_document()
         if active_document == None: return
 
+        clicked_line = None
+        if isinstance(parameter, str) and parameter.startswith('sync-line:'):
+            try:
+                clicked_line = int(parameter.split(':', 1)[1])
+            except (TypeError, ValueError):
+                clicked_line = None
+
         # 同步目标跟随预览目标：多子文件工程里 synctex/PDF 挂在 magic root
         # 上，子文件自身 can_sync=False，取活跃文档会静默失败。
         sync_document = self.workspace.get_preview_target_document()
@@ -1318,7 +1325,8 @@ Start writing here.
         sync_preview = getattr(sync_document, 'preview', None)
         if (sync_preview is not None
                 and getattr(sync_preview, 'can_forward_sync_diff', lambda: False)()):
-            sync_preview.forward_sync_diff(active_document)
+            sync_preview.forward_sync_diff(
+                active_document, cursor_line=clicked_line)
             return
         sync_build_system = getattr(sync_document, 'build_system', None)
         if sync_build_system is None or not sync_build_system.can_forward_sync(): return
@@ -3941,8 +3949,8 @@ Start writing here.
             return
 
         def _run():
-            import tempfile
-            path = os.path.join(tempfile.gettempdir(),
+            from setzer.helpers import phitex_compare
+            path = os.path.join(phitex_compare.exchange_temp_dir(),
                                 'neosetzer-label-{}.png'.format(
                                     abs(hash(label)) % (10 ** 8)))
             returncode, _stdout = session.png_label(label, path)

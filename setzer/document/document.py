@@ -1492,11 +1492,16 @@ class Document(Observable):
         # 匹配 \command{...} 模式（允许 * 与闭合的可选参数）
         import re
         match = re.match(r'\\([a-zA-Z]+)\*?(?:\[[^\]\n]*\])?\{([^}]*)\}', rest)
-        if match is None:
+        if match is not None:
+            # 点击必须落在命令参数范围内；否则同一长行后面出现过的 \cite
+            # 会把普通正文点击误判成引用跳转，抢走后续的 forward sync。
+            if col - backslash_pos >= match.end():
+                return None
+        else:
             # 光标可能在 { 内但 } 尚未闭合
             match = re.match(r'\\([a-zA-Z]+)\*?(?:\[[^\]\n]*\])?\{([^}]*)$', rest)
-        if match is None:
-            return None
+            if match is None:
+                return None
         command = match.group(1)
         if command not in self._REF_COMMANDS:
             return None

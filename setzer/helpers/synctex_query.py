@@ -156,10 +156,12 @@ def query_rectangles(tex_filename, pdf_filename, line, synctex_directory, offset
     except (FileNotFoundError, OSError):
         return []
     try:
-        process.wait(timeout)
+        output, _error = process.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
         process.kill()
-    rectangles = parse_view_output(decode_process_output(process.communicate()[0]))
+        process.communicate()
+        return []
+    rectangles = parse_view_output(decode_process_output(output))
     # 仅缓存进程正常跑完的结果：被杀（超时）与缺件不缓存，保留下次重试机会。
     if key is not None and process.returncode == 0:
         _cache_put(_VIEW_CACHE, key, rectangles)
@@ -283,12 +285,12 @@ def query_source_position(pdf_filename, page, x, y, synctex_directory, timeout=5
     except (FileNotFoundError, OSError):
         return {'reason': MISS_NO_CLI}
     try:
-        process.wait(timeout)
+        output, _error = process.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
         process.kill()
         process.communicate()
         return {'reason': MISS_TIMEOUT}
-    position = parse_edit_output(decode_process_output(process.communicate()[0]))
+    position = parse_edit_output(decode_process_output(output))
     # 仅缓存进程正常跑完的结果：被杀（超时）与缺件不缓存，保留下次重试机会。
     if key is not None and process.returncode == 0:
         _cache_put(_EDIT_CACHE, key, position)
