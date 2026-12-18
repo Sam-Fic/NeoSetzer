@@ -490,6 +490,44 @@ class BackwardBoundaryRedirectTest(unittest.TestCase):
         self.assertEqual(offset, 2)
         fake._map_pdf_offset_to_source.assert_called_once()
 
+    def test_whole_line_fallback_returns_end_offset(self):
+        try:
+            import gi
+            gi.require_version('Gtk', '4.0')
+            from gi.repository import Gtk
+        except (ImportError, ValueError) as error:
+            raise unittest.SkipTest('PyGObject/GTK unavailable: %s' % error)
+        from setzer.ai_fix import source_blocks
+
+        source = (ROOT / BUILD_SYSTEM).read_text(encoding='utf-8')
+        tree = ast.parse(source)
+        cls = next(n for n in tree.body if isinstance(n, ast.ClassDef))
+        fn = next(n for n in cls.body if isinstance(n, ast.FunctionDef)
+                  and n.name == 'set_synctex_position')
+        namespace = {'source_blocks': source_blocks}
+        exec(compile(ast.Module(body=[fn], type_ignores=[]),
+                     '<build_system>', 'exec'), namespace)
+
+        buffer = Gtk.TextBuffer()
+        buffer.set_text('  E = mc^2\nnext', -1)
+        highlighted = []
+        document = SimpleNamespace(
+            source_buffer=buffer,
+            highlight_section=lambda a, b: highlighted.append(
+                (a.get_offset(), b.get_offset())))
+        fake = SimpleNamespace(
+            correct_synctex_line=lambda line, txt: line,
+            get_synctex_word_bounds=lambda text, word, context: None,
+            _map_pdf_offset_to_source=Mock(return_value=None))
+        returned = namespace['set_synctex_position'](
+            fake, document,
+            {'line': 0, 'word': None, 'context': None,
+             'pdf_line_offset': None, 'pdf_line_text': None})
+        end_offset = buffer.get_iter_at_line(0)[1].copy()
+        end_offset.forward_to_line_end()
+        self.assertEqual(returned, end_offset.get_offset())
+        self.assertEqual(highlighted, [(2, end_offset.get_offset())])
+
 
 def _jump_to_synctex_position(existing=(), realpath_map=None, normcase=None):
     '''取 workspace.jump_to_synctex_position 的真实方法体（不 import GTK 栈）。
@@ -514,16 +552,21 @@ def _jump_to_synctex_position(existing=(), realpath_map=None, normcase=None):
     return namespace['jump_to_synctex_position']
 
 
-def _fake_document(filename, with_build_system=True):
+def _fake_document(filename, with_build_system=True, range_end=None):
     events = []
     document = SimpleNamespace(filename=filename, events=events,
                                get_filename=lambda: filename)
     if with_build_system:
         document.build_system = SimpleNamespace(
-            set_synctex_position=lambda target, position: events.append(
-                ('position', position['line'])))
+            set_synctex_position=lambda target, position: (
+                events.append(('position', position['line'])) or range_end))
     # 折叠感知定位漏斗：展开光标所在行后居中（见 Document.reveal_cursor）。
-    document.reveal_cursor = lambda mode='center': events.append(('scroll',))
+    if range_end is None:
+        document.reveal_cursor = lambda mode='center': events.append(('scroll',))
+    else:
+        document.reveal_cursor = (
+            lambda mode='center', end_offset=None:
+            events.append(('scroll-range', end_offset)))
     return document
 
 
@@ -570,6 +613,14 @@ class JumpToSynctexPositionTest(unittest.TestCase):
                                     {'filename': '/p/main.tex', 'line': 42})
         self.assertEqual(workspace.events, [('activate', '/p/main.tex')])
         self.assertEqual(main.events, [('position', 42), ('scroll',)])
+
+    def test_whole_line_fallback_passes_range_end_to_reveal(self):
+        main = _fake_document('/p/main.tex', range_end=321)
+        workspace = _fake_workspace([main])
+        _jump_to_synctex_position()(workspace, main,
+                                    {'filename': '/p/main.tex', 'line': 42})
+        self.assertEqual(main.events,
+                         [('position', 42), ('scroll-range', 321)])
 
     def test_dot_slash_input_matches_same_file(self):
         # synctex edit 的 Input 实测带 `./` 段（如 /p/./main.tex）：

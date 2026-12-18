@@ -1593,10 +1593,26 @@ class Document(Observable):
         if grab_focus:
             self.source_view.grab_focus()
 
-    def reveal_cursor(self, mode='center'):
+    def reveal_cursor(self, mode='center', end_offset=None):
         '''光标已由他人落点（synctex 块吸附 + 词级精修）时的漏斗：展开光标所在行
-        并按 mode 滚动，不移动光标、不改选区。'''
+        并按 mode 滚动，不移动光标、不改选区。
+
+        end_offset 给定时表示这次落点只能精修到一段高亮区间（例如整行/整段
+        源码），滚动锚点取整个区间的垂直中心，而不是只居中区间起点。
+        '''
         cursor_iter = self.source_buffer.get_iter_at_mark(self.source_buffer.get_insert())
+        if end_offset is not None:
+            end_iter = self.source_buffer.get_iter_at_offset(end_offset)
+            if end_iter.get_offset() < cursor_iter.get_offset():
+                start_iter, end_iter = end_iter, cursor_iter
+            else:
+                start_iter = cursor_iter
+            self.unfold_for_reveal(start_iter.get_line(), end_iter.get_line())
+            if mode == 'onscreen':
+                self.scroll_cursor_onscreen()
+            else:
+                self.scroll_range_to_center(start_iter, end_iter)
+            return
         self.unfold_for_reveal(cursor_iter.get_line())
         if mode == 'onscreen':
             self.scroll_cursor_onscreen()
@@ -2245,6 +2261,40 @@ class Document(Observable):
         self.source_view.scroll_to_mark(
             self.source_buffer.get_insert(), 0.0, True, 0.0, 0.5)
         self.view.scrolled_window.set_kinetic_scrolling(True)
+
+    def scroll_range_to_center(self, start_iter, end_iter):
+        '''Align a highlighted source range's vertical center with the viewport.
+
+        Used when PDF→source mapping cannot resolve a character or word and
+        falls back to highlighting a whole source line/paragraph.  Centering
+        only the cursor (the range start) would leave the rest of a wrapped
+        paragraph below the fold.
+        '''
+        source_view = self.source_view
+        start_loc = source_view.get_iter_location(start_iter)
+        probe = end_iter.copy()
+        if probe.get_offset() > start_iter.get_offset():
+            probe.backward_char()
+            end_loc = source_view.get_iter_location(probe)
+        else:
+            end_loc = start_loc
+        top = min(start_loc.y, end_loc.y)
+        bottom = max(start_loc.y + max(start_loc.height, 1),
+                     end_loc.y + max(end_loc.height, 1))
+        visible = source_view.get_visible_rect()
+        adjustment = self.view.scrolled_window.get_vadjustment()
+        lower = adjustment.get_lower()
+        upper = max(lower, adjustment.get_upper() - adjustment.get_page_size())
+        value = (top + bottom) / 2.0 - visible.height / 2.0
+        if upper > lower:
+            value = min(max(value, lower), upper)
+        else:
+            value = max(value, lower)
+        self.view.scrolled_window.set_kinetic_scrolling(False)
+        try:
+            adjustment.set_value(value)
+        finally:
+            self.view.scrolled_window.set_kinetic_scrolling(True)
 
     def scroll_cursor_with_context(self, context_lines=2):
         '''Place the cursor near the top while retaining preceding text context.

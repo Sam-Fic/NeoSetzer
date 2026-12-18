@@ -96,6 +96,125 @@ class TestRevealFunnel(unittest.TestCase):
         self.assertIn('not cursor_hidden', block)
 
 
+class RangeCenteringTest(unittest.TestCase):
+    '''整行/整段兜底高亮时要居中整段，而不是只居中起点。'''
+
+    def _method(self, name):
+        return _load_method('document/document.py', 'Document', name)
+
+    def test_reveal_cursor_centers_highlighted_range(self):
+        events = []
+
+        class FakeIter:
+            def __init__(self, offset, line):
+                self._offset = offset
+                self._line = line
+
+            def get_offset(self):
+                return self._offset
+
+            def get_line(self):
+                return self._line
+
+        class FakeDocument:
+            def __init__(self):
+                self.cursor = FakeIter(12, 3)
+                self.end = FakeIter(80, 3)
+                self.source_buffer = self
+
+            def get_insert(self):
+                return 'insert-mark'
+
+            def get_iter_at_mark(self, mark):
+                return self.cursor
+
+            def get_iter_at_offset(self, offset):
+                self.offsets = getattr(self, 'offsets', [])
+                self.offsets.append(offset)
+                return self.end
+
+            def unfold_for_reveal(self, start, end=None):
+                events.append(('unfold', start, end))
+
+            def scroll_cursor_to_center(self):
+                events.append(('center-cursor',))
+
+            def scroll_cursor_onscreen(self):
+                events.append(('onscreen',))
+
+            def scroll_range_to_center(self, start, end):
+                events.append(('center-range', start.get_offset(),
+                               end.get_offset()))
+
+        doc = FakeDocument()
+        self._method('reveal_cursor')(doc, mode='center', end_offset=80)
+        self.assertEqual(events, [('unfold', 3, 3),
+                                  ('center-range', 12, 80)])
+
+    def test_scroll_range_to_center_uses_whole_range_midpoint(self):
+        events = []
+
+        class FakeIter:
+            def __init__(self, offset, line=7):
+                self._offset = offset
+                self.line = line
+
+            def copy(self):
+                return FakeIter(self._offset, self.line)
+
+            def backward_char(self):
+                self._offset -= 1
+
+            def get_offset(self):
+                return self._offset
+
+        class FakeSourceView:
+            def get_iter_location(self, text_iter):
+                loc = type('Rect', (), {})()
+                loc.x = 0
+                loc.width = 10
+                loc.height = 20
+                loc.y = 300 if text_iter.get_offset() < 20 else 700
+                return loc
+
+            def get_visible_rect(self):
+                return type('Rect', (), {'x': 0, 'y': 100,
+                                         'width': 500, 'height': 500})()
+
+        class FakeAdjustment:
+            def __init__(self):
+                self.value = 100
+
+            def get_lower(self):
+                return 0
+
+            def get_upper(self):
+                return 2000
+
+            def get_page_size(self):
+                return 500
+
+            def set_value(self, value):
+                self.value = value
+                events.append(('value', value))
+
+        adjustment = FakeAdjustment()
+        doc = type('Doc', (), {})()
+        doc.source_view = FakeSourceView()
+        doc.view = type('View', (), {
+            'scrolled_window': type('Scrolled', (), {
+                'set_kinetic_scrolling': lambda self, enabled:
+                    events.append(('kinetic', enabled)),
+                'get_vadjustment': lambda self: adjustment,
+            })(),
+        })()
+        self._method('scroll_range_to_center')(
+            doc, FakeIter(10), FakeIter(30))
+        # 顶 300，底 720，中心 510；视口高 500 → 顶部目标 510-250 = 260。
+        self.assertEqual(events, [('kinetic', False), ('value', 260.0),
+                                  ('kinetic', True)])
+
+
 class TestCodeFoldingPrimitives(unittest.TestCase):
     '''折叠侧原语：区间展开 + 只读计数，旧的单行入口不得残留。'''
 

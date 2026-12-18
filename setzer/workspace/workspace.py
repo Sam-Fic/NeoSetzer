@@ -510,12 +510,16 @@ class Workspace(Observable):
             # set_active_document 会为会话恢复的轻量文档补挂工具链，故在
             # 其后取 build_system；仍用 getattr 守卫，与跨文件分支对称。
             build_system = getattr(document, 'build_system', None)
+            synctex_end = None
             if build_system is not None:
-                build_system.set_synctex_position(document, position)
+                synctex_end = build_system.set_synctex_position(document, position)
             # 光标已由 set_synctex_position 按块吸附 + 词级精修落好，这里只做
             # 「展开该行的折叠 + 居中」；漏斗必须在块吸附之后，否则展开的是
             # synctex 报的原始边界行而非真正落点行。
-            document.reveal_cursor(mode='center')
+            reveal_args = ({'end_offset': synctex_end}
+                           if isinstance(synctex_end, int)
+                           and not isinstance(synctex_end, bool) else {})
+            document.reveal_cursor(mode='center', **reveal_args)
             return
         if target is not None and os.path.isfile(target):
             # synctex 指哪打哪：显式 root / magic root / 无 root 一视同仁。
@@ -536,8 +540,12 @@ class Workspace(Observable):
                 self.set_active_document(target_document)
                 build_system = getattr(target_document, 'build_system', None)
                 if build_system is not None:
-                    build_system.set_synctex_position(target_document, position)
-                    target_document.reveal_cursor(mode='center')
+                    synctex_end = build_system.set_synctex_position(
+                        target_document, position)
+                    reveal_args = ({'end_offset': synctex_end}
+                                   if isinstance(synctex_end, int)
+                                   and not isinstance(synctex_end, bool) else {})
+                    target_document.reveal_cursor(mode='center', **reveal_args)
 
     def allocate_annotation_number(self):
         '''分配工作区内单调递增、删除后不回收的可见批注编号。'''
