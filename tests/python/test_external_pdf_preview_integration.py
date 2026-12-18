@@ -74,6 +74,7 @@ def _load_preview_methods():
         '_pdf_is_owned_by_live_build',
         '_absorb_own_build_pdf_event',
         'on_build_state_change',
+        '_sync_diff_empty_refreshing',
         'reload_external_pdf',
         '_cancel_pdf_load_retry',
         '_schedule_pdf_load_retry',

@@ -27,6 +27,7 @@ def _load_controller_methods():
                       and node.name == 'PreviewController')
     names = {
         '_cancel_magnifier', '_set_hover_feedback', '_annotation_at',
+        '_diff_badge_at',
         'on_magnifier_context_changed', 'on_magnifier_setting_changed',
         'on_key_pressed', 'update_cursor', '_stop_area_auto_scroll',
     }
