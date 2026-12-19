@@ -104,6 +104,19 @@ def _ensure_css():
     _css_provider = provider
 
 
+def style_text_input(text_view, text_margin=12):
+    '''把多行输入框样式落实到 text_view 本身，不创建滚动容器。
+
+    适合已经处在唯一主滚动区里的表单：直接调用本函数后再把
+    text_view 放进布局，避免为垂直滚动再套一层 ScrolledWindow。
+    '''
+    _ensure_css()
+    for setter in (text_view.set_left_margin, text_view.set_right_margin,
+                   text_view.set_top_margin, text_view.set_bottom_margin):
+        setter(UIZoomManager.scale_px(text_margin))
+    text_view.add_css_class(VIEW_CSS_CLASS)
+
+
 def create_text_input_card(text_view, min_height=None, max_height=None,
                            min_width=None, hexpand=False, vexpand=False,
                            text_margin=12, hscroll=False):
@@ -120,12 +133,7 @@ def create_text_input_card(text_view, min_height=None, max_height=None,
         text_margin: 文字与边框之间的内缩（四边一致），默认 12。
         hscroll: 是否允许横向滚动（WrapMode.NONE 的代码预览需要）。
     '''
-    _ensure_css()
-
-    for setter in (text_view.set_left_margin, text_view.set_right_margin,
-                   text_view.set_top_margin, text_view.set_bottom_margin):
-        setter(UIZoomManager.scale_px(text_margin))
-    text_view.add_css_class(VIEW_CSS_CLASS)
+    style_text_input(text_view, text_margin=text_margin)
 
     scrolled = Gtk.ScrolledWindow()
     scrolled.set_policy(

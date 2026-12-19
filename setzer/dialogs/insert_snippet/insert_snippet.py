@@ -29,7 +29,9 @@ from setzer.app.ui_zoom import UIZoomManager
 from setzer.app.service_locator import ServiceLocator
 from setzer.dialogs.helpers.dialog_viewgtk import (
     DialogView, close_dialog_on_stop_search)
-from setzer.keyboard_shortcuts import shortcut_tooltips
+from setzer.helpers import a11y
+from setzer.helpers import clamp as clamp_tiers
+from setzer.helpers.clamp import scale_clamp_on_map
 from setzer.snippets.snippet_search import search_snippets
 from setzer.snippets.user_snippets import SnippetStoreError, UserSnippetStore
 from setzer.widgets.search_highlight import escape_markup
@@ -52,54 +54,82 @@ class InsertSnippetDialog(DialogView):
         self._previous_focus = None
 
         self.set_title(_('Insert Snippet'))
+        # 宽度 M 档 600（docs/ui-guidelines.md §6.5）；高度 440：搜索框进标题栏
+        # 后与命令面板同款高度（约 7 行片段）。
         self.set_content_width(UIZoomManager.scale_px(600))
-        self.set_content_height(UIZoomManager.scale_px(480))
+        self.set_content_height(UIZoomManager.scale_px(440))
 
-        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(12))
-        content.set_margin_top(UIZoomManager.scale_px(12))
-        content.set_margin_bottom(UIZoomManager.scale_px(12))
-        content.set_margin_start(UIZoomManager.scale_px(12))
-        content.set_margin_end(UIZoomManager.scale_px(12))
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.topbox.append(content)
 
         self.search_entry = Gtk.SearchEntry()
-        self.search_entry.set_placeholder_text(_('Search snippets by name or trigger'))
+        placeholder = _('Search snippets by name or trigger')
+        self.search_entry.set_placeholder_text(placeholder)
+        a11y.label_widget(self.search_entry, placeholder)
         self.search_entry.set_hexpand(True)
         self.search_entry.connect('search-changed', self.on_search_changed)
         self.search_entry.connect('activate', self.on_search_activated)
         close_dialog_on_stop_search(self.search_entry)
-        content.append(self.search_entry)
+        # 搜索框进 HeaderBar（对齐命令面板的标题栏搜索形态），去掉与搜索框
+        # 重复的标题行；限宽 NARROW 居中，两侧留出关闭按钮空间。
+        search_clamp = Adw.Clamp()
+        search_clamp.set_maximum_size(clamp_tiers.NARROW)
+        search_clamp.set_tightening_threshold(clamp_tiers.NARROW_THRESHOLD)
+        search_clamp.set_hexpand(True)
+        search_clamp.set_child(self.search_entry)
+        scale_clamp_on_map(search_clamp)
+        self.headerbar.set_title_widget(search_clamp)
+
+        # 设置页同款：分组标题 + boxed-list 卡片，左右留白放在滚动视口内，
+        # 卡片投影不被裁切，滚动条也落在视口边缘留白里而不是盖住卡片。
+        self.groups_box = Gtk.Box(
+            orientation=Gtk.Orientation.VERTICAL,
+            spacing=UIZoomManager.scale_px(12))
+        self.groups_box.set_valign(Gtk.Align.START)
+        self.groups_box.set_margin_top(UIZoomManager.scale_px(12))
+        self.groups_box.set_margin_bottom(UIZoomManager.scale_px(12))
+        self.groups_box.set_margin_start(UIZoomManager.scale_px(12))
+        self.groups_box.set_margin_end(UIZoomManager.scale_px(12))
+
+        group = Gtk.Box(
+            orientation=Gtk.Orientation.VERTICAL,
+            spacing=UIZoomManager.scale_px(6))
+        heading = Gtk.Label(label=_('All Snippets'))
+        heading.add_css_class('heading')
+        heading.set_halign(Gtk.Align.START)
+        group.append(heading)
 
         self.listbox = Gtk.ListBox()
         self.listbox.set_selection_mode(Gtk.SelectionMode.SINGLE)
         self.listbox.add_css_class('boxed-list')
+        # 当前项用统一的半透明 accent 选中底色（对齐命令面板的当前项）。
+        self.listbox.add_css_class('accent-selection')
         self.listbox.connect('row-activated', self.on_row_activated)
+        group.append(self.listbox)
+        self.groups_box.append(group)
 
-        scrolled = Gtk.ScrolledWindow()
-        scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        scrolled.set_vexpand(True)
-        scrolled.set_child(self.listbox)
+        # 与设置页/命令面板相同的默认限宽（Adw.Clamp 默认 600/400，不手设）。
+        content_clamp = Adw.Clamp()
+        content_clamp.set_child(self.groups_box)
+
+        self.scrolled_window = Gtk.ScrolledWindow()
+        self.scrolled_window.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.scrolled_window.set_vexpand(True)
+        self.scrolled_window.set_child(content_clamp)
+        content.append(self.scrolled_window)
 
         self.empty_page = Adw.StatusPage()
+        self.empty_page.add_css_class('compact')
         self.empty_page.set_icon_name('system-search-symbolic')
+        self.empty_page.set_valign(Gtk.Align.CENTER)
         self.empty_page.set_vexpand(True)
+        self.empty_page.set_visible(False)
         self.manage_button = Gtk.Button(label=_('Manage Snippets'))
         self.manage_button.set_halign(Gtk.Align.CENTER)
+        self.manage_button.set_visible(False)
         self.manage_button.connect('clicked', self.on_manage_clicked)
         self.empty_page.set_child(self.manage_button)
-
-        self.stack = Gtk.Stack()
-        self.stack.set_vhomogeneous(False)
-        self.stack.set_vexpand(True)
-        self.stack.add_named(scrolled, 'list')
-        self.stack.add_named(self.empty_page, 'empty')
-        content.append(self.stack)
-
-        self.hint_label = Gtk.Label(
-            label=_('Use ↑ and ↓ to select, Enter to insert'))
-        self.hint_label.add_css_class('dimmed')
-        self.hint_label.set_halign(Gtk.Align.START)
-        content.append(self.hint_label)
+        content.append(self.empty_page)
 
         key_controller = Gtk.EventControllerKey()
         key_controller.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
@@ -163,16 +193,20 @@ class InsertSnippetDialog(DialogView):
         query = self.search_entry.get_text()
         matches = search_snippets(self.snippets, query)
         self.clear_rows()
-        if not matches:
-            self._set_empty_state(query)
-            self.stack.set_visible_child_name('empty')
-            return
         for snippet in matches:
             row = self._create_row(snippet)
             self.listbox.append(row)
             self.rows.append(row)
-        self.stack.set_visible_child_name('list')
+        if not matches:
+            self._set_empty_state(query)
+            self.scrolled_window.set_visible(False)
+            self.empty_page.set_visible(True)
+            return
+        self.scrolled_window.set_visible(True)
+        self.empty_page.set_visible(False)
         self.listbox.select_row(self.rows[0])
+        # 结果集重建后选中回到第一行，视口也要跟着回顶部。
+        self.scrolled_window.get_vadjustment().set_value(0)
 
     def _set_empty_state(self, query):
         # 只有「库里一条都没有」才给管理入口；搜索无结果和读取错误都应
@@ -205,13 +239,15 @@ class InsertSnippetDialog(DialogView):
         # `&`（对齐环境）、`<`、`>` 遍地都是，不转义会让 set_markup 解析失败，
         # 整行文本被丢弃并在控制台留一条 WARNING。
         row.set_title(escape_markup(snippet.name))
-        parts = [snippet.trigger]
-        shortcut = shortcut_tooltips.format_shortcut(snippet.shortcut)
-        if shortcut:
-            parts.append(shortcut)
-        parts.append(self._body_summary(snippet.body))
-        row.set_subtitle(escape_markup('  ·  '.join(parts)))
+        row.set_subtitle(escape_markup('  ·  '.join(
+            [snippet.trigger, self._body_summary(snippet.body)])))
+        # 快捷键在行尾用 Adw.ShortcutLabel 渲染成键帽（对齐命令面板）。
+        if snippet.shortcut:
+            shortcut_label = Adw.ShortcutLabel(accelerator=snippet.shortcut)
+            shortcut_label.set_valign(Gtk.Align.CENTER)
+            row.add_suffix(shortcut_label)
         row.set_activatable(True)
+        row.set_selectable(True)
         return row
 
     @staticmethod
@@ -230,8 +266,38 @@ class InsertSnippetDialog(DialogView):
         self.select_index(max(0, min(current + offset, len(self.rows) - 1)))
 
     def select_index(self, index):
-        if self.rows and 0 <= index < len(self.rows):
-            self.listbox.select_row(self.rows[index])
+        if not self.rows or not 0 <= index < len(self.rows):
+            return
+        row = self.rows[index]
+        # 只改选中不抢焦点：焦点留在搜索框，之后继续打字仍进查询框。
+        self.listbox.select_row(row)
+        self.scroll_row_into_view(row)
+
+    def scroll_row_into_view(self, row):
+        '''把选中行滚进可视区。
+
+        焦点常驻搜索框，方向键由本弹窗自己消费，列表拿不到焦点，所以
+        Gtk.ListBox 不会替我们把选中行带进视野。坐标系同命令面板：用
+        内容层（clamp 的子件）为参照比较 adjustment 的 value/page_size。
+        '''
+        content = self.scrolled_window.get_child()
+        content = content.get_child() if content is not None else None
+        adjustment = self.scrolled_window.get_vadjustment()
+        if content is None or adjustment is None:
+            return
+        page_size = adjustment.get_page_size()
+        if page_size <= 0:
+            return
+        ok, rect = row.compute_bounds(content)
+        if not ok:
+            return
+        top = rect.get_y()
+        bottom = top + rect.get_height()
+        value = adjustment.get_value()
+        if top < value:
+            adjustment.set_value(top)
+        elif bottom > value + page_size:
+            adjustment.set_value(bottom - page_size)
 
     def activate_selected(self):
         row = self.listbox.get_selected_row()

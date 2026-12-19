@@ -68,6 +68,9 @@ class PageSnippets:
         self.refresh()
 
     def on_manage_clicked(self, row):
+        # 偏好对话框是长生命周期单例，二级页控件不随关闭销毁：进入片段库前
+        # 丢掉上次的过滤词，否则重开设置列表仍是筛着的。
+        self.list_view.reset_search()
         self.preferences.view.push_subpage(self.list_page)
 
     def on_tab_expansion_toggled(self, switch, pspec):
@@ -533,7 +536,7 @@ class SnippetsListGroup(Adw.PreferencesGroup):
         self.search_entry.set_hexpand(True)
         self.search_entry.connect('search-changed', self.on_search_changed)
         # PreferencesGroup 会把非 AdwPreferencesRow 子件排到列表之后，
-        # 搜索框单独成组置于列表上方（同 document_chooser / document_switcher）。
+        # 搜索框单独成组置于列表上方（同 document_switcher）。
         self.search_group = Adw.PreferencesGroup()
         self.search_group.add(self.search_entry)
 
@@ -559,6 +562,17 @@ class SnippetsListGroup(Adw.PreferencesGroup):
         self.error_row.set_title(escape_markup(message) if message else '')
 
     def on_search_changed(self, entry):
+        self._render()
+
+    def reset_search(self):
+        '''丢掉过滤词并恢复完整列表，供每次进入片段库时调用。
+
+        不依赖 ``set_text`` 是否会触发 ``search-changed``，显式重画一次；
+        文本已为空时直接返回，避免白白重建行（会打断列表滚动位置）。
+        '''
+        if not self.search_entry.get_text():
+            return
+        self.search_entry.set_text('')
         self._render()
 
     def populate(self, snippets, on_edit, on_delete):
@@ -595,14 +609,19 @@ class SnippetsListGroup(Adw.PreferencesGroup):
             # 被 set_markup 丢弃。
             row.set_title(escape_markup(snippet.name))
             parts = [snippet.trigger]
-            shortcut = shortcut_tooltips.format_shortcut(snippet.shortcut)
-            if shortcut:
-                parts.append(shortcut)
             parts.append(self._body_summary(snippet.body))
             row.set_subtitle(escape_markup('  ·  '.join(parts)))
             row.set_activatable(True)
             row.connect('activated',
                         lambda _row, value=snippet: self._on_edit(None, value))
+
+            # 快捷键在行尾用 Adw.ShortcutLabel 渲染成键帽（对齐命令面板
+            # 与 Insert Snippet 弹窗），删除按钮紧随其后。
+            if snippet.shortcut:
+                shortcut_label = Adw.ShortcutLabel(
+                    accelerator=snippet.shortcut)
+                shortcut_label.set_valign(Gtk.Align.CENTER)
+                row.add_suffix(shortcut_label)
 
             delete_button = Gtk.Button.new_from_icon_name('user-trash-symbolic')
             delete_button.set_tooltip_text(_('Delete Snippet'))
