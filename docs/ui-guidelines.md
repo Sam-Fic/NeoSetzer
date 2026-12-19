@@ -248,7 +248,7 @@
 |------|------|------|
 | 确认式对话框（Insert / Save / Apply）中的二元选项使用 `Adw.SwitchRow` | `insert_image`、`insert_table`、`document_wizard`、`project_build_configuration`、`document_properties`、`include_bibtex_file` | HIG 总体更推荐开关，并未规定「需确认才生效」必须用复选框；项目统一使用 Adw 行组件，与偏好页样式一致。若标签无法清楚表达开关两态，改用复选框或单选按钮 |
 | 预览「适合宽度」用 `Gtk.ToggleButton` 表示四档 fit 模式中的一档 | [preview_panel_viewgtk.py](../setzer/workspace/preview_panel/preview_panel_viewgtk.py) | 常用档位快捷入口 + 缩放菜单完整档位；presenter 仅在 `fit_to_width` 时置按下 |
-| 构建日志过滤器用 `Gtk.ToggleButton` + 手写 popover | [build_log_panel_viewgtk.py](../setzer/workspace/build_log/build_log_panel_viewgtk.py) | 规避 `Gtk.MenuButton` 在底部面板 / `Adw.Dialog` 内无法二次点击关闭的已知问题 |
+| 构建日志过滤器用 `Gtk.ToggleButton` + 手写 popover | [build_log_panel_viewgtk.py](../setzer/workspace/build_log/build_log_panel_viewgtk.py) | 规避 `Gtk.MenuButton` 在底部面板 / `Adw.Dialog` 内无法二次点击关闭的已知问题。按下态只表达弹层开合，过滤生效另用非 `flat` 表达（见 5.3）。 |
 | 主题选择器用 `Gtk.CheckButton` + `set_group()` 模拟单选并 CSS 重绘为色块 | [theme_selector.py](../setzer/popovers/theme_selector/theme_selector.py) | 自定义主题色块需要 CheckButton 的选中态；已设 `set_focus_on_click(False)` |
 
 ### 4.5 快捷键标注
@@ -331,7 +331,7 @@ accelerator 字符串对大小写和 keysym 名敏感，写错不报错、只是
 - **非默认值收三档**：通用档位常量在 [helpers/clamp.py](../setzer/helpers/clamp.py)——`NARROW` 400/300（紧凑列表/弹层，锚定 libadwaita demo 的 Boxed Lists 页）、`WIDE` 760/520（并排双列布局，由并排算术推导）。官方默认不用常量，`Adw.Clamp()` 空构造即 600/400。
 - **锚点驱动的特殊值仍就地手写并注释**，不硬塞进档位（例：welcome 页 520 的操作行与最近文档内容限宽）。不做无注释魔法数。
 - **限宽值不是间距 token**：它属于内容宽度锚点（同标题栏 46px 基线一族），不进 `--setzer-spacing-*` 六档标度，Python 侧直接写数字。
-- **不该用的地方**：双栏编辑器布局（bibliography_manager、project_search_replace——拉宽是有意设计）、侧栏整体（宽度走 fraction + 10px 边缘线体系，见 5.5）、宽度跟随内容的 MessageDialog。
+- **不该用的地方**：双栏编辑器布局（project_search_replace——拉宽是有意设计）、侧栏整体（宽度走 fraction + 10px 边缘线体系，见 5.5）、宽度跟随内容的 MessageDialog。
 
 ### 5.3 空状态与状态反馈
 
@@ -350,6 +350,7 @@ accelerator 字符串对大小写和 keysym 名敏感，写错不报错、只是
 - 同一状态只用一种反馈通道，不在 Spinner、局部持续状态、Toast、模态框之间重复播报（通道选择见 §7）。
 - Spinner 只用于无法立即显示现有内容、且确实需要等待的加载；可能在极短时间内完成的操作应延迟显示或不显示，避免一闪而过。已有内容刷新时优先保留旧内容。整窗空白加载层只用于启动、会话恢复等阻塞性初始化，不用于普通保存、构建或面板切换。
 - `Adw.Spinner` 没有 `start()` / `stop()`，可见性即播放开关：隐藏状态层，不要让静止 spinner 留在页面上。尺寸按具体加载层级选择，不为凑图标档位覆盖；当前全局 48px、预览/更新等局部 32px 是既有视觉锚点。
+- **收起入口后仍生效的裁剪必须让入口可辨**：筛选条件在 popover 收起后继续裁剪列表时，入口按钮要留下可见差异，不得改用「关闭即清空」掩盖不可见状态——条件是用户刻意设置的。先例：Build Log 的 filter 按钮在非默认过滤生效时脱离 `flat`（同 welcome 页折叠按钮的 `flat` / 非 `flat` 约定），按下态仍只表达弹层开合；样式由 `BuildLogPanelPresenter._sync_filter_indicator` 在每次过滤值变更后回写，不另存一份状态。
 - 状态文案遵守 §8.3。
 
 ### 5.4 文本密集区的轻量入口
@@ -408,7 +409,7 @@ accelerator 字符串对大小写和 keysym 名敏感，写错不报错、只是
 - 顶栏（HeaderBar / ToolbarView）、搜索栏、底部操作区固定，只有内容区滚动。
 - 短列表按内容自然高度（滚动视口内首行 `set_valign(START)`，见 [dev/gtk-pitfalls.md](dev/gtk-pitfalls.md) 3.2），长列表在**该表面的那一个**滚动区里滚动：不得把窗口或弹窗顶出屏幕，也不得压缩到不可见。固定高度加在滚动区上，不加在单个列表上（见上两条）。
 - 窄窗降级优先用 `Adw.Breakpoint` 调整**结构**，不靠缩小字号或间距硬塞。普通内容区按钮遵守 HIG「图标或文字二选一」；标题栏工具按钮、分段控件，以及图标承载状态/对象身份而非装饰的 chip（如文献引用条目）属于例外，可用 `Adw.ButtonContent` 同时呈现图标与文字。例外中的文字设 `can-shrink`，圆形菜单按钮保持自然宽度。先例：侧栏低于三栏平铺阈值（实测动态条件）折叠为抽屉（[workspace_viewgtk.py](../setzer/workspace/workspace_viewgtk.py)）、向导自适应布局（[test_wizard_adaptive_layout.py](../tests/python/test_wizard_adaptive_layout.py)）。欢迎页与首次引导的胶囊主按钮使用纯文字，不再添加装饰图标。
-- 6.5 的双栏宽弹窗依赖桌面宽度，是有意设计；若确需窄窗支持，加 breakpoint 切换单栏视图，而不是缩窄 `set_content_width`。
+- 6.5 的双栏宽弹窗（project_search_replace）依赖桌面宽度，是有意设计；若确需窄窗支持，加 breakpoint 切换单栏视图，而不是缩窄 `set_content_width`。
 - 响应式检查覆盖两个维度：窄**宽度**（折叠、单栏切换）与矮**高度**（滚动区压缩、顶栏与操作区不丢失）。
 
 ### 5.7 Diff 审阅
@@ -437,11 +438,19 @@ Diff 面板（PDF 矩形高亮与文本详情共用一套管线）按「审阅�
 
 | 位置 | 控件 | 约束 |
 |------|------|------|
-| start 侧（LTR 为左） | Cancel / Close | 文字按钮，最多 2 个文字按钮中的 1 个 |
+| start 侧（LTR 为左） | 返回上级：`go-previous-symbolic` 图标按钮；关闭独立弹窗：Cancel / Close | 多页同窗口导航用单一返回箭头；Cancel / Close 文字按钮最多 2 个文字按钮中的 1 个 |
 | 中间 | 次要操作 | 统一降级为 flat 图标按钮并配套 tooltip |
 | end 侧（LTR 为右） | 主确认按钮 | 通常带 `suggested-action`；与破坏性响应并存时按下方唯一性规则取舍 |
 
 即 HIG 的 action dialog 形态：标题栏两颗主按钮，Cancel 在 start、肯定按钮在 end，由 GTK 按文字方向镜像。肯定按钮用具体动词（Insert / Save / Include），禁用 OK / Done 这类泛化标签。Cancel 不加 `.flat`——官方样式里 headerbar 只有图标按钮默认扁平，文字按钮自带淡底就是官方长相。
+
+- **返回上级用 Back 箭头，不用 Cancel 按钮**：同一弹窗内多页上下级跳转（先例：文献管理 Library → Entry → Insert Citations / Edit Entry）的左上角一律用 flat 的 `go-previous-symbolic` 图标按钮（tooltip「Go Back」），语义是回到上一级、弹窗仍然存在，且草稿守卫照常生效。`Cancel` 文字按钮只用于独立弹窗中「点一下整个弹窗就消失」的取消语义（与 Close 同义）；不要用 Cancel 表示页面内返回，也不要用返回箭头去关闭整个弹窗。
+- **上下级切换用 NavigationView，不用平面 Stack 滑动**：同窗口多页导航（根页 + 二级页/三级页）用 `Adw.NavigationView` + `Adw.NavigationPage`（每页设稳定 tag，全部 `add()` 持久持有），进入下级 `push_by_tag()`、返回上级 `pop_to_tag()`，由 libadwaita 提供与设置页子页相同的原生入栈/出栈动画与层级阴影（新页从前进方向滑入，返回时原路滑出）。不要用 `Gtk.Stack` 的 `SLIDE_LEFT_RIGHT` 自己伪造页面关系——它只有平面平推、无层级阴影，且按子页索引决定方向，无法准确表达前进/返回。弹窗内要保留 Esc = 关闭弹窗语义时设 `set_pop_on_escape(False)`，返回按钮仍由自己维护以经过草稿守卫。
+- **标题栏搜索框**：会过滤列表/偏好内容的搜索框放进 `Adw.HeaderBar`，采用 libadwaita `Adw.PreferencesDialog` 搜索的原生模式（先例：文献管理 Library 页）：
+  - start 侧放 `Gtk.ToggleButton` 搜索按钮（`edit-find-symbolic`，tooltip「Search」）；若该页已有标题栏主按钮（如加号），搜索按钮紧随其后，主按钮仍占最左位。
+  - 标题区用 `Gtk.Stack` 在「页面标题/来源切换器 ↔ 搜索框」间切换；搜索框仍经 `Adw.Clamp` 取 `NARROW` 推荐限宽 400/300 并居中，激活时聚焦。
+  - 搜索框是标题栏内 34px 高控件，由 46px 单行标题栏自然垂直居中，上下各留 6px（`sm` 档）；不要再把它拆成标题栏下方独立内容行，也不要给搜索框上下叠加 12px 内容外边距。列表内容直接从标题栏下方开始，按对话框统一 `md` 档留 12px。
+  - 该模式有明确退出态：Esc（`stop-search`）或再次点击搜索按钮退出搜索、清空过滤并还原原标题，不关闭弹窗；没有可搜索来源时搜索按钮置为 insensitive。仅当搜索框是「常驻过滤框且无退出搜索态」时才按 §6.2 Esc 条款用 `close_dialog_on_stop_search()` 还原关闭弹窗。
 
 行为细则（HIG dialogs / buttons 页口径）：
 
@@ -481,7 +490,7 @@ Diff 面板（PDF 矩形高亮与文本详情共用一套管线）按「审阅�
 | S | 400 | 选择器/窄工具 | include_latex、include_bibtex、document_switcher/chooser |
 | M | 600 | preferences 风格、表单、列表、面板（默认档） | palette、insert_image 等 |
 | L | 760 | 带大网格/大预览的构建器 | insert_table（= clamp `WIDE`） |
-| 特例 | — | 档位装不下的有锚点布局 | wizard 840（并排算术）、diff_change 480（预览浮层）、project_search_replace 720 / bibliography_manager 1040（并排双栏，§5.2 豁免的有意拉宽） |
+| 特例 | — | 档位装不下的有锚点布局 | wizard 840（并排算术）、diff_change 480（预览浮层）、project_search_replace 720（并排双栏，§5.2 豁免的有意拉宽） |
 
 - M 档与 clamp 默认值（600）重合：preferences 风格弹窗的内容宽与 clamp 上限完全咬合，不再出现「窗口 640/680、内容 600」的隐性错位。
 - **高度不设档**：内容驱动，取自然高或按内容定值；修改尺寸时在行内写一句内容依据（如 project_build_configuration 的「560：设置页内容 + 头尾控件」）。

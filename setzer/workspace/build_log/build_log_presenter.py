@@ -149,8 +149,27 @@ class BuildLogPanelPresenter(object):
         self.line_max = line_max if line_max > 0 else 999999
         if visible_types is not None:
             self.visible_types_filter = visible_types
+        self._sync_filter_indicator()
         self._last_signature = None
         self.populate()
+
+    def _is_filter_active(self):
+        '''当前筛选是否偏离默认（不过滤）状态。
+
+        默认值与 popover 控件一致：文件 / 类型为 All，行号范围取 SpinRow
+        的全量程 0–999999，三种类型全勾。
+        '''
+        all_label = _('All')
+        return bool(
+            (self.file_filter and self.file_filter != all_label)
+            or (self.type_filter and self.type_filter != all_label)
+            or self.line_min > 0
+            or self.line_max < 999999
+            or set(self.visible_types_filter) != self.ALL_TYPES)
+
+    def _sync_filter_indicator(self):
+        '''把过滤生效状态同步到顶栏 filter 按钮的样式。'''
+        self.view.set_filter_active(self._is_filter_active())
 
     def _init_group_expanded_state(self):
         '''从 settings 读取 group 折叠/展开状态并应用到视图。'''
@@ -428,6 +447,10 @@ class BuildLogPanelPresenter(object):
                 self.view.set_selected_types(self.visible_types_filter)
         finally:
             self._updating_filters = False
+
+        # 恢复过程中可能把已消失的文件 / 类型重置为 All，指示样式要跟真实
+        # 过滤状态一致，不能停留在重建前的判断上。
+        self._sync_filter_indicator()
 
     def _matches_error_type(self, type_filter, description, item_type):
         '''检查日志项是否匹配指定的错误类型过滤。'''

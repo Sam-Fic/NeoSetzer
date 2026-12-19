@@ -111,6 +111,9 @@ class PreviewPanelView(Gtk.Box):
     # .sidebar-toolbar 左右各 10px（--setzer-spacing-edge）。do_allocate
     # 的宽度已扣除它；写给面板/分栏的 size request 是外宽，需要加回。
     _TOOLBAR_HORIZONTAL_PADDING = 20
+    # 模式切换档位的图标盒（GTK 默认 symbolic 图标尺寸）；"有新改动"
+    # 圆点按它定位到 Diff 图标的右上角。
+    _MODE_TOGGLE_ICON_SIZE = 16
     _ACTIONABLE_OVERFLOW = frozenset((
         'magnifier_toggle', 'area_select_toggle', 'presentation_button',
         'detach_button', 'diff_refresh_button'))
@@ -465,9 +468,9 @@ class PreviewPanelView(Gtk.Box):
         #
         # 用 Overlay 包一层，是为了在 Diff 档上叠一个"有新改动"的小圆点：
         # Adw.Toggle 是纯 GObject、不是 widget，没法单独给它加叠层。圆点
-        # 画在一张铺满整组的 DrawingArea 上，横向位置按档数与顺序在
-        # draw_func 里算（GTK4 的 GtkWidget 没有可靠的 width 通知，不能靠
-        # margin 跟随分配宽度）。
+        # 画在一张铺满整组的 DrawingArea 上，位置由 diff 档在档位组里的
+        # 实际顺序与图标盒在 draw_func 里算（GTK4 的 GtkWidget 没有可靠的
+        # width 通知，不能靠 margin 跟随分配宽度）。
         self.mode_switch_overlay = Gtk.Overlay()
         self.mode_switch_overlay.set_valign(Gtk.Align.CENTER)
         self.mode_switch_overlay.set_child(self.mode_switch)
@@ -1166,20 +1169,34 @@ class PreviewPanelView(Gtk.Box):
         '''
         self.diff_toggle.set_enabled(bool(enabled))
 
-    def _draw_diff_badge(self, area, ctx, width, height):
-        """在 Diff 档（倒数第二档）中心上方画实心小圆点。
+    def _diff_toggle_index(self):
+        '''Diff 档在 ToggleGroup 里的当前位置（按 name 查找，找不到返回 -1）。'''
+        for index in range(self.mode_switch.get_n_toggles()):
+            toggle = self.mode_switch.get_toggle(index)
+            if toggle is not None and toggle.get_name() == 'diff':
+                return index
+        return -1
 
-        颜色交给 CSS（深浅主题自适应）；DrawingArea 铺满整组，横向位置按
-        当前档数计算，顺序固定为 PDF / Snippet / Diff / Help。
+    def _draw_diff_badge(self, area, ctx, width, height):
+        """在 Diff 档图标的右上角画实心小圆点。
+
+        颜色交给 CSS（深浅主题自适应）；DrawingArea 铺满整组，横向位置
+        按 Diff 档的实际顺序计算（不假设它固定是倒数第二档——档位数量
+        曾随 Help 的迁入迁出变化，按 count 推算会把圆点画到相邻档上）。
         """
         count = self.mode_switch.get_n_toggles()
-        if count <= 0 or width <= 0:
+        if count <= 0 or width <= 0 or height <= 0:
             return
-        index = max(0, count - 2)
+        index = self._diff_toggle_index()
+        if index < 0:
+            return
         radius = float(UIZoomManager.scale_px(4))
-        x = (index + 0.5) * width / count
-        ctx.arc(x, UIZoomManager.scale_px(3) + radius, radius,
-                0, 2 * 3.141592653589793)
+        icon_size = float(UIZoomManager.scale_px(self._MODE_TOGGLE_ICON_SIZE))
+        # 各档等宽、图标在档位内水平垂直居中；圆点以图标右上角为圆心。
+        cell_width = width / count
+        x = (index + 0.5) * cell_width + icon_size / 2
+        y = height / 2 - icon_size / 2
+        ctx.arc(x, y, radius, 0, 2 * 3.141592653589793)
         # 与 .diff-unread-badge 的 @accent_color 保持一致；高对比度/明暗切换
         # 交给主题语义色，不写死 RGB。无主窗口（无显示单测）时退回旧蓝色。
         if ColorManager.main_window is not None:

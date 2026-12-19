@@ -55,8 +55,8 @@ class HelpPanelView(Gtk.Box):
         Gtk.Box.__init__(self)
         self.set_orientation(Gtk.Orientation.VERTICAL)
         self.add_css_class('help')
-        # 填充宿主给的全部面积：窗口里它套在一层补顶边距的 Box 中，不声明
-        # 扩展就只拿到 WebView 的自然高度（几像素），整页看不见。
+        # 填充宿主给的全部面积：直接作为 ToolbarView 的内容，不声明扩展就
+        # 只拿到 WebView 的自然高度（几像素），整页看不见。
         self.set_hexpand(True)
         self.set_vexpand(True)
 

@@ -96,14 +96,11 @@ class HelpWindow(Adw.Window):
             self.action_box.append(self.view.js_info_button)
         self.headerbar.pack_end(self.action_box)
 
-        # 内容区顶边留 6px：.preview-card 的边距是「上 0 / 其余 6px」——它原本
-        # 紧贴侧栏工具栏下沿。在独立窗口里沿用这套边距会让卡片顶边直接顶着
-        # 标题栏（左右下都有 6px、上面没有），看着像被削掉了圆角。包裹一层
-        # 补上这 6px，四边对称；搜索页同样受益。
-        self.content_area = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        self.content_area.set_margin_top(UIZoomManager.scale_px(6))
-        self.content_area.append(self.view)
-        self.toolbar_view.set_content(self.content_area)
+        # 内容区直接贴在标题栏下沿，不再额外叠顶边距：.setzer-headerbar 自身
+        # 的底内边距 6px（6 + 34 + 6 = 46px 垂直基线）就是按钮下沿到内容顶边
+        # 的间距，与主窗口预览卡片（.preview-card 上 0 / 其余 6px）同值；
+        # 再补 6px 会让上方变成 12px，比卡片左右 6px 松一倍。搜索页同样适用。
+        self.toolbar_view.set_content(self.view)
         self.set_content(self.toolbar_view)
 
         # 关窗 = 隐藏（保留几何与 WebView 状态），不是销毁。

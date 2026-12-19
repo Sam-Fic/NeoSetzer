@@ -2095,6 +2095,20 @@ class Preview(Observable):
         if highlights:
             self.set_synctex_rectangles(highlights)
 
+    def reset_search(self):
+        '''查找框关闭后回到“没有查询”：清游标、清命中高亮。
+
+        命中高亮与 SyncTeX 定位高亮共用 ``visible_synctex_rectangles`` 通道，
+        不在这里清掉就会在页面上留一个来源不明的定位框。
+        '''
+        self._search_query = ''
+        self._search_page = 0
+        self.presenter.cancel_fade_loop()
+        if not self.visible_synctex_rectangles:
+            return
+        self.set_synctex_rectangles(list())
+        self.view.drawing_area.queue_draw()
+
     def show_synctex_rectangles(self, rectangles):
         '''把矩形交给绘制层并起淡出循环，不做任何滚动。'''
         self.visible_synctex_rectangles = rectangles

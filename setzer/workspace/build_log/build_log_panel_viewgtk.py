@@ -417,6 +417,19 @@ class BuildLogPanelView(Gtk.Box):
     def set_selected_types(self, selected_types):
         self.filter_popover.set_visible_types(selected_types)
 
+    def set_filter_active(self, active):
+        '''非默认筛选生效时让 filter 按钮脱离 flat。
+
+        筛选条件在 popover 收起后仍持续裁剪列表，而按钮的按下态只表达弹层
+        开合，所以列表被裁到空态时看不到任何来源。这里用「有无边框」表达
+        过滤生效（同 welcome 页折叠按钮的非 flat 约定），不改按下态、也不
+        在关闭弹层时清空条件。
+        '''
+        if active:
+            self.filter_button.remove_css_class('flat')
+        else:
+            self.filter_button.add_css_class('flat')
+
 
 class BuildLogList(Gtk.ListBox):
     '''原生 Gtk.ListBox + Adw.ActionRow（与原 BuildLogDialogView 内的实现一致）。'''

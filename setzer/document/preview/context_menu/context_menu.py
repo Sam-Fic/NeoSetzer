@@ -396,6 +396,12 @@ class ContextMenu(Observable):
 
     def _on_search_closed(self, popover):
         self.current_page_number = None
+        # 查询词与命中页留在 preview 上时，重开查找框就直接处于活动导航态
+        # （上一步/下一步接着旧位置走）；命中高亮又与 SyncTeX 定位共用绘制
+        # 通道，不清掉会在页面上留下来源不明的定位框。关掉即彻底复位。
+        if self.search_entry is not None:
+            self.search_entry.set_text('')
+        self.preview.reset_search()
 
     def _on_search_entry_stop(self, entry):
         if self.search_popover is not None:
