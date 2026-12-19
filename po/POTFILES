@@ -336,9 +336,6 @@
 ./setzer/popovers/context_menu/context_menu.py
 ./setzer/popovers/context_menu/context_menu_viewgtk.py
 ./setzer/popovers/context_menu/__init__.py
-./setzer/popovers/document_chooser/document_chooser.py
-./setzer/popovers/document_chooser/document_chooser_viewgtk.py
-./setzer/popovers/document_chooser/__init__.py
 ./setzer/popovers/document_switcher/document_switcher.py
 ./setzer/popovers/document_switcher/document_switcher_viewgtk.py
 ./setzer/popovers/document_switcher/__init__.py
