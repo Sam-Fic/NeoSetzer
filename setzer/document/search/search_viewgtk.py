@@ -18,13 +18,38 @@
 
 import gi
 gi.require_version('Gtk', '4.0')
-from gi.repository import Gtk, GLib, Gio
+from gi.repository import Gtk, GLib, Gio, Pango
 from setzer.app.ui_zoom import UIZoomManager
 
 from setzer.helpers import animation_prefs
 from setzer.keyboard_shortcuts import shortcut_tooltips
 from setzer.widgets.search_entry.search_entry import SearchEntry
 from setzer.document.search.search_history_popup import SearchHistoryPopup
+
+
+class _FindRowLayout(Gtk.BoxLayout):
+    '''查找行的响应式布局：按实际分配宽度把低频控件收进 ⋮ 菜单。
+
+    横向测量只上报「核心控件 + 最小可用输入框」的下限，不上报整排
+    按钮/选项的自然宽度：否则窄窗下整条查找行会作为最小宽度参与
+    Adw.OverlaySplitView 的内容测量，把预览侧栏压窄、反过来再挤搜索框。
+    收敛钩子挂在 layout manager 的 do_allocate 上——widget 一旦设有
+    layout manager，GTK4 就不再调用其 do_size_allocate（gtk-pitfalls 3.3）。
+    '''
+
+    def __init__(self, view):
+        Gtk.BoxLayout.__init__(self)
+        self.view = view
+
+    def do_measure(self, widget, orientation, for_size):
+        if orientation == Gtk.Orientation.HORIZONTAL:
+            minimum = self.view._core_minimum_width()
+            return (minimum, minimum, -1, -1)
+        return Gtk.BoxLayout.do_measure(self, widget, orientation, for_size)
+
+    def do_allocate(self, widget, width, height, baseline):
+        self.view.reflow_for_width(width)
+        Gtk.BoxLayout.do_allocate(self, widget, width, height, baseline)
 
 
 class SearchBar(Gtk.SearchBar):
@@ -35,13 +60,48 @@ class SearchBar(Gtk.SearchBar):
     content is a vertical box holding the find row (entry + prev/next/close)
     and an optional replace row. The match counter is overlaid on the right
     side of the entry (a fixed margin, no dynamic width math).
+
+    Narrow widths: the find row reflows continuously. Match-option toggles
+    and then prev/next navigation collapse into the ⋮ menu (the same
+    Gio.SimpleAction state as the original controls), keeping the search
+    entry at a usable width instead of squeezing it under its icons.
     '''
+
+    # 输入框的舒适宽度下限：窄到低于它时先收选项、再收导航，而不是继续
+    # 压缩输入框导致文字/清空图标与放大镜重叠。
+    _ENTRY_COMFORT_WIDTH = 140
+    # 覆盖按钮阴影、边框与子像素取整的判定余量。
+    _REFLOW_SAFETY_MARGIN = 4
+    # 迟滞带：恢复比收起多留一点余量，拖动窗口/分栏时避免阈值抖动翻转。
+    _REFLOW_HYSTERESIS = 8
+    # 折叠档位（按顺序收起；最后两项作为一组同时收纳，避免只剩一个箭头）。
+    _COLLAPSE_GROUPS = (
+        ('word_toggle',),
+        ('regex_toggle',),
+        ('case_toggle',),
+        ('prev_button', 'next_button'),
+    )
+    _COLLAPSE_ORDER = ('word_toggle', 'regex_toggle', 'case_toggle',
+                       'prev_button', 'next_button')
 
     def __init__(self):
         Gtk.SearchBar.__init__(self)
         self.add_css_class('document-searchbar')
         self.set_show_close_button(False)
         self.set_search_mode(False)
+
+        self._syncing_match_option_actions = False
+        self._collapsed = set()
+        self._width_cache = {}
+        self._last_reflow_width = None
+        self._find_row_spacing = UIZoomManager.scale_px(6)
+        self._options_box_spacing = UIZoomManager.scale_px(6)
+        self._entry_comfort_width = UIZoomManager.scale_px(
+            self._ENTRY_COMFORT_WIDTH)
+        self._reflow_safety_margin = UIZoomManager.scale_px(
+            self._REFLOW_SAFETY_MARGIN)
+        self._reflow_hysteresis = UIZoomManager.scale_px(
+            self._REFLOW_HYSTERESIS)
 
         # Gtk.SearchBar 内部的 Revealer 默认用 SLIDE_DOWN：子控件相对搜索栏
         # 底边固定不动，只由不断升高的裁剪窗口露出，看起来像被「擦除」。
@@ -57,6 +117,7 @@ class SearchBar(Gtk.SearchBar):
                 revealer.get_transition_duration())
 
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        content.set_hexpand(True)
         # 间距改为 0：find/replace 两行之间的间距由 find_row 动态下边距控制，
         # 否则 replace_revealer 未展开时仍会占据 content 的 6px 间距，导致搜索
         # 栏上下外边距不对称。
@@ -68,8 +129,13 @@ class SearchBar(Gtk.SearchBar):
 
         # --- find row ---
         self.find_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-        self.find_row.set_spacing(UIZoomManager.scale_px(6))
+        self.find_row.set_spacing(self._find_row_spacing)
+        self.find_row.set_hexpand(True)
         self.find_row.set_margin_bottom(0)
+        find_row_layout = _FindRowLayout(self)
+        find_row_layout.set_orientation(Gtk.Orientation.HORIZONTAL)
+        find_row_layout.set_spacing(self._find_row_spacing)
+        self.find_row.set_layout_manager(find_row_layout)
 
         # 左侧「搜索/替换」模式切换按钮（替代原来的固定箭头占位）。
         # 点击展开/收起 replace 行；图标与 replace 行左侧箭头一致，按下时表示
@@ -97,6 +163,9 @@ class SearchBar(Gtk.SearchBar):
         # 由 _update_counter_margin 调大右边距避开它（见下方连接）。
         self.match_counter.set_margin_end(UIZoomManager.scale_px(12))
         self.match_counter.add_css_class('dimmed')
+        # 计数/正则报错文本不得把 entry_overlay 的最小宽度撑大（否则长错误
+        # 信息会把右侧选项/导航顶出行宽）：省略号兜底，真实状态由主体提示。
+        self.match_counter.set_ellipsize(Pango.EllipsizeMode.END)
         self.entry_overlay.add_overlay(self.match_counter)
         self.entry.connect('notify::text', self._update_counter_margin)
         self._update_counter_margin()
@@ -113,8 +182,9 @@ class SearchBar(Gtk.SearchBar):
         # 「保留大小写 / 在选区中搜索 / 搜索历史」三个低频控件收进 ⋮ 菜单
         # （Gio.Menu 勾选项，见下方 _init_more_menu）。
         options_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-        options_box.set_spacing(UIZoomManager.scale_px(6))
+        options_box.set_spacing(self._options_box_spacing)
         options_box.set_valign(Gtk.Align.CENTER)
+        self.options_box = options_box
 
         self.case_toggle = Gtk.ToggleButton()
         self.case_toggle.set_child(Gtk.Image(icon_name='uppercase-symbolic'))
@@ -189,6 +259,15 @@ class SearchBar(Gtk.SearchBar):
             [Gtk.AccessibleProperty.LABEL], [_('Close Search')])
         self.find_row.append(self.close_button)
 
+        # 导航菜单项与内联按钮同灵敏度：没有匹配时一起置灰，而不是留一个
+        # 永久可点的菜单项。
+        for button, action in ((self.prev_button, self.previous_action),
+                               (self.next_button, self.next_action)):
+            action.set_enabled(button.get_sensitive())
+            button.connect(
+                'notify::sensitive',
+                self._on_nav_button_sensitive_changed, action)
+
         content.append(self.find_row)
 
         # --- replace row (revealed only in replace mode) ---
@@ -241,6 +320,41 @@ class SearchBar(Gtk.SearchBar):
         '''切换按钮图标：未展开时显示向右箭头，展开后显示向下箭头。'''
         icon_name = 'go-down-symbolic' if button.get_active() else 'go-next-symbolic'
         button.get_child().set_from_icon_name(icon_name)
+
+    def _on_match_action_state_changed(self, action, gparam, toggle):
+        '''菜单勾选项变化 → 拨动原 toggle（由 search.py 负责持久化与重跑）。'''
+        if self._syncing_match_option_actions:
+            return
+        value = action.get_state().get_boolean()
+        if toggle.get_active() == value:
+            return
+        self._syncing_match_option_actions = True
+        try:
+            toggle.set_active(value)
+        finally:
+            self._syncing_match_option_actions = False
+
+    def _on_match_toggle_active_changed(self, toggle, gparam, action):
+        '''原 toggle 变化（含程序化恢复）→ 同步菜单勾选状态。'''
+        if self._syncing_match_option_actions:
+            return
+        value = toggle.get_active()
+        if action.get_state().get_boolean() == value:
+            return
+        self._syncing_match_option_actions = True
+        try:
+            action.set_state(GLib.Variant.new_boolean(value))
+        finally:
+            self._syncing_match_option_actions = False
+
+    def _on_nav_button_sensitive_changed(self, button, gparam, action):
+        action.set_enabled(button.get_sensitive())
+
+    def _on_previous_action_activate(self, action, parameter):
+        self.prev_button.emit('clicked')
+
+    def _on_next_action_activate(self, action, parameter):
+        self.next_button.emit('clicked')
 
     def _update_counter_margin(self, *args):
         '''根据 entry 是否有内容动态调整计数提示的右外边距。
@@ -302,6 +416,37 @@ class SearchBar(Gtk.SearchBar):
         self.history_action.connect('activate', self._on_history_action_activate)
         self.search_actions.add_action(self.history_action)
 
+        # 三个内联匹配开关的菜单镜像：窄宽把它们收进 ⋮ 后仍可勾选。
+        # 状态以原 toggle 为准：菜单激活时 GSimpleAction 自动翻转布尔 state，
+        # notify::state 回调再把值拨到 toggle，沿用 search.py 既有的设置
+        # 回灌/持久化/重跑链路，不在这里重复业务逻辑。
+        self.case_action = Gio.SimpleAction.new_stateful(
+            'match-case', None,
+            GLib.Variant.new_boolean(self.case_toggle.get_active()))
+        self.regex_action = Gio.SimpleAction.new_stateful(
+            'regex', None,
+            GLib.Variant.new_boolean(self.regex_toggle.get_active()))
+        self.word_action = Gio.SimpleAction.new_stateful(
+            'word', None,
+            GLib.Variant.new_boolean(self.word_toggle.get_active()))
+        for action, toggle in ((self.case_action, self.case_toggle),
+                               (self.regex_action, self.regex_toggle),
+                               (self.word_action, self.word_toggle)):
+            self.search_actions.add_action(action)
+            action.connect(
+                'notify::state', self._on_match_action_state_changed, toggle)
+            toggle.connect(
+                'notify::active', self._on_match_toggle_active_changed, action)
+
+        self.previous_action = Gio.SimpleAction.new('previous-match', None)
+        self.previous_action.connect(
+            'activate', self._on_previous_action_activate)
+        self.search_actions.add_action(self.previous_action)
+
+        self.next_action = Gio.SimpleAction.new('next-match', None)
+        self.next_action.connect('activate', self._on_next_action_activate)
+        self.search_actions.add_action(self.next_action)
+
         def make_item(title, action_name, icon_name):
             item = Gio.MenuItem.new(title, 'search.' + action_name)
             item.set_icon(Gio.ThemedIcon.new(icon_name))
@@ -309,9 +454,21 @@ class SearchBar(Gtk.SearchBar):
 
         section_options = Gio.Menu()
         section_options.append_item(make_item(
+            _('Match Case'), 'match-case', 'uppercase-symbolic'))
+        section_options.append_item(make_item(
+            _('Use Regular Expressions'), 'regex', 'regex-symbolic'))
+        section_options.append_item(make_item(
+            _('Match Entire Word'), 'word', 'completion-word-symbolic'))
+        section_options.append_item(make_item(
             _('Preserve Case'), 'preserve-case', 'keyboard-caps-lock-wide-symbolic'))
         section_options.append_item(make_item(
             _('Search in Selection'), 'selection', 'edit-select-all-symbolic'))
+
+        section_navigation = Gio.Menu()
+        section_navigation.append_item(make_item(
+            _('Previous Result'), 'previous-match', 'go-up-symbolic'))
+        section_navigation.append_item(make_item(
+            _('Next Result'), 'next-match', 'go-down-symbolic'))
 
         section_history = Gio.Menu()
         section_history.append_item(make_item(
@@ -319,6 +476,7 @@ class SearchBar(Gtk.SearchBar):
 
         menu = Gio.Menu()
         menu.append_section(None, section_options)
+        menu.append_section(None, section_navigation)
         menu.append_section(None, section_history)
 
         self.more_button.insert_action_group('search', self.search_actions)
@@ -342,3 +500,120 @@ class SearchBar(Gtk.SearchBar):
             popover.popdown()
         else:
             popover.popup()
+
+    # ------- narrow-width reflow -------
+
+    @staticmethod
+    def _measure_minimum(widget):
+        return widget.measure(Gtk.Orientation.HORIZONTAL, -1)[0]
+
+    def _reflow_widgets(self):
+        '''参与宽度缓存的可折叠控件与查找行直接子件。
+
+        隐藏控件 measure() 返回 (0, 0)，必须沿用最后一次可见宽度缓存，
+        否则会陷入「放回 → 量到真实宽 → 再隐藏」的高频翻转。
+        '''
+        return (self.replace_mode_button, self.entry_overlay,
+                self.options_box, self.prev_button, self.next_button,
+                self.close_button, self.case_toggle, self.regex_toggle,
+                self.word_toggle, self.more_button)
+
+    def _refresh_width_cache(self):
+        for widget in self._reflow_widgets():
+            if widget.get_visible():
+                self._width_cache[widget] = self._measure_minimum(widget)
+
+    def _cached_width(self, widget):
+        width = self._width_cache.get(widget)
+        if width is not None:
+            return width
+        if widget.get_visible():
+            width = self._measure_minimum(widget)
+            self._width_cache[widget] = width
+            return width
+        return 0
+
+    def _core_minimum_width(self):
+        '''所有可折叠项收起后仍必须保留的最小宽度。
+
+        输入框按「舒适下限」而不是自身最小宽度（约 62px）计入：否则继承
+        布局会允许窗口把查找行压到输入框最小宽，文字又和放大镜/清空图标
+        叠在一起；宽度不足以容纳舒适输入框时，剩余空间只能来自折叠按钮
+        之外，不能靠继续挤压输入框。
+        '''
+        widths = []
+        for name in ('replace_mode_button', 'entry_overlay',
+                     'more_button', 'close_button'):
+            widget = getattr(self, name, None)
+            if widget is None or not widget.get_visible():
+                continue
+            width = self._measure_minimum(widget)
+            if name == 'entry_overlay':
+                width = max(width, self._entry_comfort_width)
+            widths.append(width)
+        if not widths:
+            return 0
+        return (sum(widths)
+                + self._find_row_spacing * (len(widths) - 1))
+
+    def _options_width(self, collapsed):
+        widths = []
+        for name, widget in (('case_toggle', self.case_toggle),
+                             ('regex_toggle', self.regex_toggle),
+                             ('word_toggle', self.word_toggle)):
+            if name not in collapsed:
+                widths.append(self._cached_width(widget))
+        widths.append(self._cached_width(self.more_button))
+        return (sum(widths)
+                + self._options_box_spacing * (len(widths) - 1))
+
+    def _required_width(self, collapsed):
+        '''给定折叠集合时，查找行需要的宽度（输入框按舒适下限计）。'''
+        widths = [self._cached_width(self.replace_mode_button),
+                  self._entry_comfort_width,
+                  self._options_width(collapsed)]
+        for name in ('prev_button', 'next_button'):
+            if name not in collapsed:
+                widths.append(self._cached_width(getattr(self, name)))
+        widths.append(self._cached_width(self.close_button))
+        return sum(widths) + self._find_row_spacing * (len(widths) - 1)
+
+    def _compute_collapsed(self, content_width):
+        budget = content_width - self._reflow_safety_margin
+        collapsed = set(self._collapsed)
+        # 先尝试按逆序恢复：多让出一个迟滞带，阈值附近 ±1px 不翻转。
+        # 某档恢复不了就停：若跳过它去恢复更早（低优先级）档位，会出现
+        # 「窗越窄反而多出按钮」的逆序跳动；也无法保持折叠优先顺序。
+        for group in reversed(self._COLLAPSE_GROUPS):
+            if not any(name in collapsed for name in group):
+                continue
+            candidate = collapsed.difference(group)
+            if (self._required_width(candidate) + self._reflow_hysteresis
+                    <= budget):
+                collapsed = candidate
+            else:
+                break
+        # 再按优先级收起，直到放得下或所有可折叠项都已收完。
+        for group in self._COLLAPSE_GROUPS:
+            if self._required_width(collapsed) <= budget:
+                break
+            collapsed.update(group)
+        return collapsed
+
+    def _apply_collapsed(self, collapsed):
+        self._collapsed = set(collapsed)
+        for group in self._COLLAPSE_GROUPS:
+            for name in group:
+                widget = getattr(self, name)
+                visible = name not in collapsed
+                if widget.get_visible() != visible:
+                    widget.set_visible(visible)
+
+    def reflow_for_width(self, content_width):
+        if content_width <= 1:
+            return
+        if content_width == self._last_reflow_width:
+            return
+        self._last_reflow_width = content_width
+        self._refresh_width_cache()
+        self._apply_collapsed(self._compute_collapsed(content_width))
