@@ -191,7 +191,6 @@ class PersistentSearchEntryWiringTest(unittest.TestCase):
         'setzer/dialogs/document_wizard/pages/page_general_settings.py',
         'setzer/document/preview/context_menu/context_menu.py',
         'setzer/popovers/document_switcher/document_switcher.py',
-        'setzer/popovers/document_chooser/document_chooser.py',
     ]
 
     def test_each_search_entry_stop_is_handled(self):

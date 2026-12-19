@@ -776,6 +776,62 @@ class RealToggleGroupTest(unittest.TestCase):
         self.assertTrue(group.get_toggle_by_name('diff').get_enabled())
 
 
+class DiffBadgeGeometryTest(unittest.TestCase):
+    '''“有新改动”圆点必须落在 Diff 档图标的右上角。
+
+    历史缺陷：位置按 count - 2 推算（Help 迁出后剩三档，圆点落到了
+    snippet 的图片图标上），而且画在该档正上方而不是图标右上角。
+    '''
+
+    def _draw(self, names, width=300, height=40):
+        namespace = {
+            'UIZoomManager': types.SimpleNamespace(
+                scale_px=lambda value: value),
+            'ColorManager': types.SimpleNamespace(main_window=None),
+        }
+        load_methods(
+            'setzer/workspace/preview_panel/preview_panel_viewgtk.py',
+            'PreviewPanelView', ['_draw_diff_badge', '_diff_toggle_index'],
+            namespace)
+        group = types.SimpleNamespace(
+            get_n_toggles=lambda: len(names),
+            get_toggle=lambda index: types.SimpleNamespace(
+                get_name=lambda: names[index]))
+        calls = []
+
+        class FakeContext:
+            def arc(self, x, y, radius, start, end):
+                calls.append((x, y, radius))
+
+            def set_source_rgba(self, *args):
+                pass
+
+            def fill(self):
+                pass
+
+        view = types.SimpleNamespace(
+            mode_switch=group, _MODE_TOGGLE_ICON_SIZE=16)
+        view._diff_toggle_index = types.MethodType(
+            namespace['_diff_toggle_index'], view)
+        namespace['_draw_diff_badge'](
+            view, None, FakeContext(), width, height)
+        return calls
+
+    def test_badge_anchors_to_diff_icon_top_right(self):
+        # 三档等宽 100px：Diff 是第 3 档（中心 x=250），16px 图标右上角为
+        # (258, height/2 - 8) = (258, 12)。
+        self.assertEqual(self._draw(['pdf', 'snippet', 'diff']),
+                         [(258.0, 12.0, 4.0)])
+
+    def test_badge_follows_diff_by_name_not_index_from_end(self):
+        # Diff 排在第一档时圆点也要跟过去，不能仍按「倒数第二档」落点。
+        self.assertEqual(self._draw(['diff', 'pdf', 'snippet']),
+                         [(58.0, 12.0, 4.0)])
+
+    def test_no_diff_toggle_draws_nothing(self):
+        self.assertEqual(self._draw(['pdf', 'snippet']), [])
+
+
 class PreviewDiffSaveScopeTest(unittest.TestCase):
     '''取基线 / 手动刷新前要把整个工程的未保存缓冲区落盘。'''
 

@@ -27,6 +27,7 @@ Add / Remove Packages 的上下两段分组共用一个主滚动视口（不嵌�
 import builtins
 import os
 import sys
+import tempfile
 import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -103,13 +104,231 @@ class DialogListScrollTest(unittest.TestCase):
         self.assertEqual(scroller.get_max_content_height(), 260)
         self.assertTrue(scroller.get_propagate_natural_height())
 
-    def test_bibliography_manager_entries(self):
+    @staticmethod
+    def _descendants(widget):
+        child = widget.get_first_child()
+        while child is not None:
+            yield child
+            yield from DialogListScrollTest._descendants(child)
+            child = child.get_next_sibling()
+
+    @staticmethod
+    def _is_owned_scroller(widget):
+        # libadwaita 的 StatusPage、ComboRow / 菜单 Popover 自带内部滚动，
+        # 不是本弹窗页面结构的滚动容器。
+        parent = widget.get_parent()
+        while parent is not None:
+            if isinstance(parent, (Adw.StatusPage, Gtk.Popover)):
+                return False
+            parent = parent.get_parent()
+        return True
+
+    @staticmethod
+    def _is_inside(widget, ancestor):
+        parent = widget.get_parent()
+        while parent is not None:
+            if parent is ancestor:
+                return True
+            parent = parent.get_parent()
+        return False
+
+    def _assert_clamped_scroller(self, scroller, label):
+        self.assert_scroller(scroller, label)
+        self.assertTrue(scroller.get_vexpand(), label)
+        self.assertEqual(
+            scroller.get_policy(), (Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC),
+            label)
+        viewport = scroller.get_child()
+        self.assertIsInstance(viewport, Gtk.Viewport, label)
+        clamp = viewport.get_child()
+        self.assertIsInstance(clamp, Adw.Clamp, label)
+        content = clamp.get_child()
+        self.assertIsInstance(content, Gtk.Box, label)
+        # 卡片投影留白挂在视口内部的内容容器上，视口与弹窗边缘对齐。
+        self.assertEqual(content.get_margin_top(), 12, label)
+        self.assertEqual(content.get_margin_bottom(), 12, label)
+        self.assertEqual(content.get_margin_start(), 12, label)
+        self.assertEqual(content.get_margin_end(), 12, label)
+        self.assertEqual(content.get_valign(), Gtk.Align.START, label)
+        # 内容里不允许再出现嵌套滚动容器。
+        nested = [inner for inner in self._descendants(content)
+                  if isinstance(inner, Gtk.ScrolledWindow)
+                  and self._is_owned_scroller(inner)]
+        self.assertEqual(nested, [], label)
+        return content
+
+    def test_bibliography_manager_fixed_size_survives_long_entry(self):
+        '''§6.5 固定设计尺寸：长标题/长 BibTeX 源码不得把弹窗撑宽或撑高。'''
         dialog = BibliographyManagerDialog(None, None)
-        viewport = dialog.entry_list.get_parent()
-        self.assertIsInstance(viewport, Gtk.Viewport)
-        scroller = viewport.get_parent()
-        self.assert_scroller(scroller, 'bibliography entries')
-        self.assertTrue(scroller.get_vexpand())
+        self.assertEqual(dialog.get_content_width(), 600)
+        self.assertEqual(dialog.get_content_height(), 640)
+        self.assertFalse(dialog.get_follows_content_size())
+        long_key = 'k' * 200
+        long_title = ' '.join(['Supercalifragilistic'] * 30)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'long.bib')
+            with open(path, 'w', encoding='utf-8') as bib:
+                bib.write(
+                    '@article{%s,\n  title = {%s},\n  author = {Ada},\n'
+                    '  year = {2024},\n}\n' % (long_key, long_title))
+            source = {'path': path, 'label': 'long.bib', 'document': None}
+            dialog.sources = [source]
+            dialog._rebuild_source_model(0)
+            dialog._select_source(source)
+            self.assertIsNotNone(dialog.store)
+            dialog.detail_key = long_key
+            dialog._show_page('entry')
+            self.assertEqual(dialog.page, 'entry')
+            # 换行标签不能把整段自然宽度报成最小宽度（WORD_CHAR 陷阱）。
+            self.assertEqual(
+                dialog.entry_title_label.get_wrap_mode(), Gtk.WrapMode.WORD)
+            self.assertEqual(
+                dialog.entry_source_label.get_wrap_mode(), Gtk.WrapMode.CHAR)
+            stack_min_width = dialog.navigation_view.measure(
+                Gtk.Orientation.HORIZONTAL, -1)[0]
+            self.assertLessEqual(
+                stack_min_width, dialog.get_content_width(),
+                '长条目内容撑宽了固定 600 弹窗')
+
+    def test_bibliography_manager_single_column_pages(self):
+        dialog = BibliographyManagerDialog(None, None)
+
+        # 四个页面各自只有一个主滚动区，不再有并排双栏。
+        self.assertIs(dialog.get_child(), dialog.navigation_view)
+        self.assertIsInstance(dialog.navigation_view, Adw.NavigationView)
+        self.assertEqual(
+            [widget for widget in self._descendants(dialog.navigation_view)
+             if isinstance(widget, Gtk.Paned)],
+            [])
+        scrollers = {
+            'library': dialog.library_scroller,
+            'entry': dialog.entry_scroller,
+            'composer': dialog.composer_scroller,
+            'form': dialog.form_scroller,
+        }
+        self.assertEqual(
+            {id(widget) for widget in self._descendants(dialog.navigation_view)
+             if isinstance(widget, Gtk.ScrolledWindow)
+             and self._is_owned_scroller(widget)},
+            {id(widget) for widget in scrollers.values()})
+
+        library_content = self._assert_clamped_scroller(
+            dialog.library_scroller, 'bibliography library')
+        self.assertIs(library_content, dialog.library_content)
+        self._assert_clamped_scroller(dialog.entry_scroller, 'bibliography entry')
+        self._assert_clamped_scroller(dialog.composer_scroller, 'bibliography composer')
+        self._assert_clamped_scroller(dialog.form_scroller, 'bibliography form')
+
+        # 上下级跳转走原生 NavigationView push/pop（与设置页子页同款），
+        # 状态页 Stack 不动画；Esc 不抢为仅出栈。
+        self.assertEqual(
+            dialog.navigation_view.get_visible_page_tag(),
+            dialog.PAGE_LIBRARY)
+        self.assertTrue(dialog.navigation_view.get_animate_transitions())
+        self.assertFalse(dialog.navigation_view.get_pop_on_escape())
+        self.assertEqual(
+            set(dialog.navigation_pages),
+            {'library', 'entry', 'cite', 'form'})
+        for tag, nav_page in dialog.navigation_pages.items():
+            self.assertEqual(nav_page.get_tag(), tag)
+            self.assertIs(
+                dialog.navigation_view.find_page(tag), nav_page)
+        self.assertEqual(
+            dialog.library_stack.get_transition_type(),
+            Gtk.StackTransitionType.NONE)
+        self.assertEqual(
+            dialog.composer_stack.get_transition_type(),
+            Gtk.StackTransitionType.NONE)
+
+        # 搜索框、来源切换与底部操作条固定在滚动区之外。
+        self.assertFalse(self._is_inside(dialog.search_entry, dialog.library_scroller))
+        self.assertFalse(self._is_inside(dialog.source_button, dialog.library_scroller))
+        self.assertFalse(self._is_inside(dialog.library_footer, dialog.library_scroller))
+        # 搜索框按组件推荐宽度（NARROW 400/300）限宽居中，不随弹窗拉满。
+        self.assertIs(dialog.search_clamp.get_child(), dialog.search_entry)
+        self.assertEqual(dialog.search_clamp.get_maximum_size(), 400)
+        self.assertEqual(dialog.search_clamp.get_tightening_threshold(), 300)
+        self.assertFalse(self._is_inside(dialog.search_clamp, dialog.library_scroller))
+        # 来源切换器与搜索框共用标题栏标题区（原生 PreferencesDialog
+        # 同款模式）：搜索激活时替换来源标题，控件上下由标题栏固定内距
+        # 各留 6px，不再单独占内容行。来源切换器是单行标题下拉按钮，
+        # 标题与当前文件名同处一个水平 Box，标题栏保持官方单行高度。
+        title_parent = dialog.source_title_label.get_parent()
+        self.assertIsInstance(title_parent, Gtk.Box)
+        self.assertEqual(title_parent.get_orientation(), Gtk.Orientation.HORIZONTAL)
+        self.assertIs(dialog.source_name_label.get_parent(), title_parent)
+        self.assertIs(dialog.source_arrow.get_parent(), title_parent)
+        library_header = dialog.library_header
+        title_stack = dialog.library_title_stack
+        self.assertIs(library_header.get_title_widget(), title_stack)
+        self.assertIs(dialog.source_button.get_parent(), title_stack)
+        self.assertIs(dialog.search_clamp.get_parent(), title_stack)
+        self.assertEqual(title_stack.get_visible_child_name(), 'title')
+        self.assertEqual(
+            title_stack.get_transition_type(), Gtk.StackTransitionType.CROSSFADE)
+        self.assertEqual(dialog.source_button.get_halign(), Gtk.Align.CENTER)
+        # 搜索切换按钮紧跟在标题栏最左的加号之后，保持加号最左约束。
+        self.assertIs(dialog.search_button.get_prev_sibling(), dialog.add_button)
+        self.assertTrue(library_header.get_show_end_title_buttons())
+        self.assertFalse(library_header.get_show_start_title_buttons())
+        # 二级页不重复显示窗口叉号：左上角统一用 Back 返回箭头，Esc 仍走
+        # 弹窗关闭；Form 不再用 Cancel 文字按钮表示返回上级。
+        for secondary_header in (
+                dialog.entry_header, dialog.composer_header,
+                dialog.form_header):
+            self.assertFalse(secondary_header.get_show_start_title_buttons())
+            self.assertFalse(secondary_header.get_show_end_title_buttons())
+        form_buttons = [widget for widget in self._descendants(dialog.form_header)
+                        if isinstance(widget, Gtk.Button)]
+        self.assertTrue(any(
+            widget.get_icon_name() == 'go-previous-symbolic'
+            for widget in form_buttons))
+        self.assertFalse(any(
+            widget.get_label() == 'Cancel' for widget in form_buttons))
+        # 状态页与列表是 Stack 的同级分支，不装在滚动视口里。
+        self.assertEqual(dialog.library_stack.get_visible_child_name(), 'list')
+        self.assertFalse(self._is_inside(dialog.library_status_page, dialog.library_scroller))
+        self.assertIs(dialog.library_status_page.get_parent(), dialog.library_stack)
+        self.assertFalse(self._is_inside(dialog.composer_empty_page, dialog.composer_scroller))
+        self.assertIs(dialog.composer_empty_page.get_parent(), dialog.composer_stack)
+        # 错误横幅固定在内容滚动区外，滚动表单时不会把报错卷出视野。
+        self.assertFalse(self._is_inside(dialog.entry_banner, dialog.entry_scroller))
+        self.assertFalse(self._is_inside(dialog.form_banner, dialog.form_scroller))
+        self.assertFalse(self._is_inside(dialog.composer_banner, dialog.composer_scroller))
+
+    def test_bibliography_manager_header_search_mode(self):
+        '''标题栏搜索模式：激活替换标题，Esc 退出并清空过滤。'''
+        dialog = BibliographyManagerDialog(None, None)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'search.bib')
+            with open(path, 'w', encoding='utf-8') as bib:
+                bib.write(
+                    '@article{alpha,\n  title = {Alpha Paper},\n'
+                    '  author = {Ada},\n  year = {2024},\n}\n'
+                    '@article{beta,\n  title = {Beta Paper},\n'
+                    '  author = {Grace},\n  year = {2023},\n}\n')
+            source = {'path': path, 'label': 'search.bib', 'document': None}
+            dialog.sources = [source]
+            dialog._rebuild_source_model(0)
+            dialog._select_source(source)
+            stack = dialog.library_title_stack
+            self.assertEqual(stack.get_visible_child_name(), 'title')
+            self.assertEqual(len(dialog.entry_rows), 2)
+
+            dialog.search_button.set_active(True)
+            self.assertEqual(stack.get_visible_child_name(), 'search')
+            self.assertTrue(dialog.search_button.get_active())
+            dialog.search_entry.set_text('Alpha')
+            # Gtk.SearchEntry 的 search-changed 有防抖；单测直接触发刷新。
+            dialog._refresh_entry_rows()
+            self.assertEqual(len(dialog.entry_rows), 1)
+
+            # Esc（stop-search）只退出搜索并还原完整列表，不关闭弹窗。
+            dialog._on_search_stop(dialog.search_entry)
+            self.assertFalse(dialog.search_button.get_active())
+            self.assertEqual(stack.get_visible_child_name(), 'title')
+            self.assertEqual(dialog.search_entry.get_text(), '')
+            self.assertEqual(len(dialog.entry_rows), 2)
 
 
 if __name__ == '__main__':
