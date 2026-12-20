@@ -98,7 +98,8 @@ class PdfPreviewWindow(Adw.Window):
         self.document_title.set_valign(Gtk.Align.CENTER)
         self.headerbar.set_title_widget(self.document_title)
 
-        # set_panel() 时，页码进入左组，其余预览操作按原顺序进入右组。
+        # set_panel() 时按面板内的三段切分：常驻工具与状态文本进入左组，
+        # 模式切换档位与 More 收纳进入右组，顺序都保持原样。
         # 窗口右侧的最小化/最大化/关闭由 Adw.HeaderBar 按 WM 布局提供，
         # 不再像主窗口分栏那样另放一组 Gtk.WindowControls。
         self.toolbar_start = Gtk.Box(
@@ -123,9 +124,9 @@ class PdfPreviewWindow(Adw.Window):
         self._toolbar_children = []
         self._main_window_controls = set()
         self._toolbar_connections = []
-        self._stale_label = None
-        self._stale_label_hexpand = None
-        self._stale_label_max_chars = None
+        # 面板内充当 hexpand 弹簧的状态文本，迁移期间的原值 [(label, hexpand,
+        # max_chars)]，收回时逐项还原。
+        self._spring_labels = []
         self._min_width_idle = None
         self._display_settings_handlers = []
         # 当前连接了 sync 信号的活动文档 preview（用于切文档时重连）。
@@ -274,28 +275,33 @@ class PdfPreviewWindow(Adw.Window):
             handle.set_child(None)
         elif toolbar.get_parent() is not None:
             toolbar.unparent()
-        page_spin = getattr(panel, 'page_spin', None)
-        paging_label = getattr(panel, 'paging_of_label', None)
+        # 与面板内同构：常驻工具与状态文本进 HeaderBar 左组，模式切换档位与
+        # More 收纳进右组，标题仍按窗口全宽居中。
+        right_group = tuple(widget for widget in (
+            getattr(panel, 'mode_switch_overlay', None),
+            getattr(panel, 'more_button', None)) if widget is not None)
         for child in self._toolbar_children:
             child.unparent()
             if child in self._main_window_controls:
                 # 主窗口的返回按钮和窗口按钮不能控制本窗口；收回时按原
                 # 顺序放回。迁移期间它们随原工具栏一起处于无父状态。
                 continue
-            target = (self.toolbar_start
-                      if child in (page_spin, paging_label)
-                      else self.toolbar_end)
+            target = (self.toolbar_end if child in right_group
+                      else self.toolbar_start)
             target.append(child)
 
-        stale_label = getattr(panel, 'stale_label', None)
-        self._stale_label = stale_label
-        if stale_label is not None:
-            self._stale_label_hexpand = stale_label.get_hexpand()
-            self._stale_label_max_chars = stale_label.get_max_width_chars()
-            # 右侧操作组不再需要弹簧；长错误文本继续省略，完整内容由
-            # 既有 tooltip 提供，也不能把窗口最小宽度撑到上千像素。
-            stale_label.set_hexpand(False)
-            stale_label.set_max_width_chars(24)
+        self._spring_labels = []
+        for label in (getattr(panel, 'stale_label', None),
+                      getattr(panel, 'diff_count_label', None)):
+            if label is None:
+                continue
+            self._spring_labels.append(
+                (label, label.get_hexpand(), label.get_max_width_chars()))
+            # HeaderBar 的左右两组自己分配宽度，弹簧留在这里只会把标题挤偏；
+            # 长错误文本继续省略，完整内容由既有 tooltip 提供，也不能把窗口
+            # 最小宽度撑到上千像素。
+            label.set_hexpand(False)
+            label.set_max_width_chars(24)
 
         for root in (self.toolbar_start, self.toolbar_end):
             self._watch_toolbar_layout(root)
@@ -354,16 +360,13 @@ class PdfPreviewWindow(Adw.Window):
         elif toolbar.get_parent() is None:
             # 原本就是 panel 的第一个子件。
             panel.prepend(toolbar)
-        if self._stale_label is not None:
-            if self._stale_label_hexpand is not None:
-                self._stale_label.set_hexpand(self._stale_label_hexpand)
-            if self._stale_label_max_chars is not None:
-                self._stale_label.set_max_width_chars(
-                    self._stale_label_max_chars)
+        for label, hexpand, max_chars in self._spring_labels:
+            label.set_hexpand(hexpand)
+            label.set_max_width_chars(max_chars)
+        self._spring_labels = []
         set_reflow_enabled = getattr(panel, 'set_reflow_enabled', None)
         if callable(set_reflow_enabled):
             set_reflow_enabled(True)
-        self._stale_label = None
         self._toolbar = None
         self._toolbar_children = []
         self._main_window_controls = set()

@@ -156,6 +156,30 @@ class PreviewToolbarNarrowReflowTest(unittest.TestCase):
         self.assertNotIn(self.panel.paging_of_label,
                          self.panel._reflow_widgets())
 
+    def test_tool_cluster_sits_left_of_status_and_mode_switch(self):
+        '''三段式行序：常驻工具在左、状态文本居中、档位切换在右。
+
+        与左侧栏「页内控件在左、面板切换器在右」互为镜像。diff 档专属控件排在
+        常驻工具之后，切档不会平移常驻按钮。'''
+        children = self.panel._toolbar_children()
+        index = {child: children.index(child) for child in children}
+        for tool in (self.panel.magnifier_toggle, self.panel.area_select_toggle,
+                     self.panel.presentation_button, self.panel.detach_button):
+            self.assertLess(index[tool], index[self.panel.diff_view_switch])
+            self.assertLess(index[tool], index[self.panel.stale_label])
+            self.assertLess(index[tool], index[self.panel.mode_switch_overlay])
+        self.assertLess(index[self.panel.diff_refresh_button],
+                        index[self.panel.stale_label])
+        self.assertLess(index[self.panel.stale_label],
+                        index[self.panel.diff_count_label])
+        self.assertLess(index[self.panel.diff_count_label],
+                        index[self.panel.mode_switch_overlay])
+        self.assertLess(index[self.panel.mode_switch_overlay],
+                        index[self.panel.more_button])
+        # 主窗口注入的返回按钮与窗口控制组仍占住行首、行尾。
+        self.assertEqual(index[self.back], 0)
+        self.assertEqual(index[self.controls], len(children) - 1)
+
     def test_capsule_visibility_follows_its_children(self):
         # 先给足够宽度，避免自然宽度很小触发窄宽让位。
         self._set_width(520)

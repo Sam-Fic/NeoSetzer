@@ -23,6 +23,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango
 
 from setzer.app.color_manager import ColorManager
 from setzer.app.ui_zoom import UIZoomManager
+from setzer.document.ime_preedit import ImePreeditTracker
 from setzer.helpers import a11y
 from setzer.keyboard_shortcuts import shortcut_tooltips
 from setzer.popovers.popover_manager import PopoverManager
@@ -70,9 +71,12 @@ class PreviewPanelView(Gtk.Box):
 
     Pass-12 重构：与左侧栏（Symbols / Document Structure）保持一致的
     "内嵌工具栏 + 内容区" 结构：
-      - 顶部 .sidebar-toolbar 工具栏：放大镜/区域选择/演示/弹出按钮
-        （主题重着色与外部查看器在右键菜单）；页码在内容区左下角悬浮胶囊，
-        缩放四件套悬浮在内容区右下角——底边左右对称，都不占工具栏。
+      - 顶部 .sidebar-toolbar 工具栏按三段排列（与左侧栏「页内控件在左、
+        面板切换器在右」互为镜像）：放大镜/区域选择/演示/弹出按钮与当前
+        档位专属控件在左，构建失败提示与 Diff 计数居中，模式切换档位与
+        More 收纳在右（主题重着色与外部查看器在右键菜单）；页码在内容区
+        左下角悬浮胶囊，缩放四件套悬浮在内容区右下角——底边左右对称，
+        都不占工具栏。
       - 下方 .preview-card 内容区：PDF stack，带边距与圆角，呈"卡片"外观；
         构建日志的 AdwBottomSheet 宿主也放在这层卡片内部，只在卡片范围内
         覆盖 PDF 下部。
@@ -191,7 +195,7 @@ class PreviewPanelView(Gtk.Box):
 
         # 页码指示器（可输入跳转）— SpinButton + "of N" 标签，合在一个
         # 悬浮胶囊里，叠在内容区左下角（与右下角缩放胶囊左右对称）。
-        # 不占工具栏：工具栏左端留给窗口拖动热区，窄宽时页码也不再被收进
+        # 不占工具栏：工具栏行首留给常驻工具，窄宽时页码也不再被收进
         # More 菜单。胶囊位置/显隐在下方 content_frame 的 stack_overlay 组装。
         self.page_spin = Gtk.SpinButton()
         self.page_spin.set_range(1, 1)
@@ -217,6 +221,9 @@ class PreviewPanelView(Gtk.Box):
         self._page_spin_key_controller.connect(
             'key-pressed', self._on_page_spin_key_pressed)
         self.page_spin.add_controller(self._page_spin_key_controller)
+        # 组字期间 Enter 归输入法（选词），CAPTURE 早于页码框内部 Gtk.Text 的
+        # IM 过滤，不先问 tracker 会在选词时提前提交并跳页（gtk-pitfalls §4.11）。
+        self.ime_preedit = ImePreeditTracker(self.page_spin)
 
         self.paging_of_label = Gtk.Label()
         self.paging_of_label.set_xalign(0)
@@ -244,8 +251,8 @@ class PreviewPanelView(Gtk.Box):
             'notify::label', self._on_reflow_content_changed)
         self._sync_page_indicator_visibility()
 
-        # 待审 / 已接受切换：与页码同处首行。两档用短文字，
-        # 完整说明放 tooltip。窄宽时按 _COLLAPSE_ORDER 优先收起。
+        # 待审 / 已接受切换：两档用短文字，完整说明放 tooltip。窄宽时按
+        # _COLLAPSE_ORDER 优先收起。位置在常驻工具之后（见下方 append 块）。
         # 只在 diff 档且结果可用时显示。内部 name 保留 'full' 以兼容 presenter 逻辑。
         self.diff_view_switch = Adw.ToggleGroup()
         self.diff_view_switch.set_valign(Gtk.Align.CENTER)
@@ -257,7 +264,6 @@ class PreviewPanelView(Gtk.Box):
             tooltip=_('Show accepted changes (click one to restore it)')))
         self.diff_view_switch.set_active_name('full')
         self.diff_view_switch.set_visible(False)
-        self.toolbar.append(self.diff_view_switch)
 
         # Diff 的改动计数 + 来源说明 + 刷新状态：合并为一行居中显示在空白区。
         # 显示时接管 stale_label 的 hexpand 弹簧，让自己真正居中。
@@ -272,10 +278,9 @@ class PreviewPanelView(Gtk.Box):
         self.diff_count_label.set_ellipsize(Pango.EllipsizeMode.END)
         self.diff_count_label.set_max_width_chars(48)
         self.diff_count_label.set_visible(False)
-        self.toolbar.append(self.diff_count_label)
 
-        # 构建失败提示：居中显示在页码区与右侧按钮之间的空白区，红色突出严重性。
-        # 该标签始终占位（hexpand）以把右侧按钮推到最右；无提示时文本为空。
+        # 构建失败提示：居中显示在左侧工具组与模式切换之间的空白区，红色突出
+        # 严重性。该标签始终占位（hexpand）撑住这段空白，无提示时文本为空。
         # 必须允许省略并限制请求宽度：长提示会抬高整个工具栏的 minimum width，
         # 而 Adw.OverlaySplitView 在侧栏接近该宽度时会在「按比例分配」与
         # 「最小宽度」之间往返，进而触发 fit-to-width 缩放抖动。
@@ -289,7 +294,6 @@ class PreviewPanelView(Gtk.Box):
         self.stale_label.connect('notify::label', self._on_stale_label_changed)
         self.stale_label.add_css_class('preview-stale-label')
         self.stale_label.add_css_class('heading')
-        self.toolbar.append(self.stale_label)
 
         # 缩放控件：构造后装入内容区右下角的悬浮胶囊（见 stack 构造处）。
         self.zoom_out_button = Gtk.Button(icon_name='loupe-minus-symbolic')
@@ -340,7 +344,6 @@ class PreviewPanelView(Gtk.Box):
             [Gtk.AccessibleProperty.LABEL],
             [_('Magnifier: hold left mouse button on the PDF to zoom')])
         self.magnifier_toggle.add_css_class('flat')
-        self.toolbar.append(self.magnifier_toggle)
 
         # AI 矩形框选是独立模式：不改变普通文字选择、链接和块吸附。
         # edit-select-all-symbolic 是 Adwaita 自带图标，勿用仅第三方主题
@@ -352,7 +355,6 @@ class PreviewPanelView(Gtk.Box):
         self.area_select_toggle.update_property(
             [Gtk.AccessibleProperty.LABEL], [area_tooltip])
         self.area_select_toggle.add_css_class('flat')
-        self.toolbar.append(self.area_select_toggle)
 
         # 主题重着色（Match theme colors）与外部 PDF 查看器不占工具栏位置：
         # 两者都是低频动作，收进预览区右键菜单（Open in external PDF viewer
@@ -367,7 +369,6 @@ class PreviewPanelView(Gtk.Box):
         self.presentation_button.update_property(
             [Gtk.AccessibleProperty.LABEL], [presentation_tooltip])
         self.presentation_button.add_css_class('flat')
-        self.toolbar.append(self.presentation_button)
 
         # 弹出为独立窗口：多显示器场景下把预览拖到另一块屏。图标 window-new-symbolic
         # 是 GNOME「新建/弹出窗口」惯用图标。popped_out 状态下此按钮由 presenter 隐藏
@@ -377,7 +378,6 @@ class PreviewPanelView(Gtk.Box):
         self.detach_button.update_property(
             [Gtk.AccessibleProperty.LABEL], [_('Detach Preview to Separate Window')])
         self.detach_button.add_css_class('flat')
-        self.toolbar.append(self.detach_button)
 
         # 手动刷新 diff 按钮：非 PhiTeX 引擎（latexdiff）时显示，
         # 触发重新排版并比较。PhiTeX 实时引擎自动刷新，不需要这个。
@@ -387,7 +387,6 @@ class PreviewPanelView(Gtk.Box):
             [Gtk.AccessibleProperty.LABEL], [_('Refresh Diff')])
         self.diff_refresh_button.add_css_class('flat')
         self.diff_refresh_button.set_visible(False)
-        self.toolbar.append(self.diff_refresh_button)
 
         # 刷新中提示已合并到 diff_count_label（见上方），不再单独建 widget。
         self.diff_refreshing_label = None
@@ -463,8 +462,8 @@ class PreviewPanelView(Gtk.Box):
         self.diff_nav_prev_button.connect('clicked', self._on_diff_nav_prev_clicked)
         self.diff_nav_next_button.connect('clicked', self._on_diff_nav_next_clicked)
 
-        # 分段控件在窗口控制组之前 append；窗口控制组由 MainWindow 接到
-        # 其后，仅在主窗口内嵌右栏展开时可见。
+        # 分段控件在窗口控制组之前；窗口控制组由 MainWindow 接到其后，
+        # 仅在主窗口内嵌右栏展开时可见。
         #
         # 用 Overlay 包一层，是为了在 Diff 档上叠一个"有新改动"的小圆点：
         # Adw.Toggle 是纯 GObject、不是 widget，没法单独给它加叠层。圆点
@@ -483,10 +482,9 @@ class PreviewPanelView(Gtk.Box):
         # 圆点本身：纯装饰，语义由 tooltip/无障碍名承载（见 set_diff_unread）。
         self.diff_badge.set_draw_func(self._draw_diff_badge)
         self.mode_switch_overlay.add_overlay(self.diff_badge)
-        self.toolbar.append(self.mode_switch_overlay)
 
         # 窄宽收纳入口：被收起的按钮/状态在这里仍可操作。默认在首次 reflow
-        # 确认没有溢出项后隐藏；位置在模式切换之后、主窗口窗口按钮之前。
+        # 确认没有溢出项后隐藏。
         self.more_button = Gtk.MenuButton()
         self.more_button.set_icon_name('view-more-symbolic')
         self.more_button.add_css_class('flat')
@@ -494,9 +492,24 @@ class PreviewPanelView(Gtk.Box):
             'notify::active', self._on_more_button_active_changed)
         shortcut_tooltips.set_tooltip(self.more_button, _('More Options'))
         a11y.label_widget(self.more_button, _('More Options'))
-        # 首次分配前保持可见，让 _refresh_width_cache 量到真实宽度；宽窗
-        # 的第一次 do_allocate 会在绘制前把它收起，不会闪一帧。
-        self.toolbar.append(self.more_button)
+
+        # 工具栏行序集中在此声明——构造顺序不表达布局意图，读代码时只需要看
+        # 这一处。三段式与左侧栏互为镜像（常驻控件在左、面板/档位切换在右）：
+        #   左：常驻工具 → 当前档位专属控件
+        #   中：瞬态状态文本（hexpand 弹簧，构建失败提示与 Diff 计数二选一）
+        #   右：模式切换档位 + More 收纳入口
+        # 常驻工具排在 diff 专属控件之前，切档不会平移它们；MainWindow 之后
+        # 还会 prepend 返回按钮、append 窗口控制组，占住行首与行尾。
+        # 首次分配前 more_button 保持可见，让 _refresh_width_cache 量到真实
+        # 宽度；宽窗的第一次 do_allocate 会在绘制前把它收起，不会闪一帧。
+        for widget in (
+            self.magnifier_toggle, self.area_select_toggle,
+            self.presentation_button, self.detach_button,
+            self.diff_view_switch, self.diff_refresh_button,
+            self.stale_label, self.diff_count_label,
+            self.mode_switch_overlay, self.more_button,
+        ):
+            self.toolbar.append(widget)
 
         # 工具栏包进 Gtk.WindowHandle：侧栏顶部不是窗口标题栏，否则整条
         # 工具栏不可拖动窗口（issue #15）。空白处可拖动 / 双击最大化，
@@ -677,6 +690,8 @@ class PreviewPanelView(Gtk.Box):
         return self._base_visible.get(widget, True)
 
     def _on_page_spin_key_pressed(self, _controller, keyval, _keycode, state):
+        if self.ime_preedit.is_composing:
+            return False
         if keyval not in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
             return False
         blocked = (Gdk.ModifierType.CONTROL_MASK
@@ -886,12 +901,15 @@ class PreviewPanelView(Gtk.Box):
             self._schedule_overflow_menu_refresh()
 
     def _sync_center_spring(self):
-        '''确保中间空白区始终有一个控件占据 hexpand 弹簧。
+        '''确保中段空白始终有一个控件占据 hexpand 弹簧。
 
-        diff_count_label 可见时由它居中；否则由 stale_label 占据。
+        diff_count_label 可见时由它居中；否则由 stale_label 占据。弹出到独立
+        窗口时宽度由 HeaderBar 的左右两组自己分配，弹簧会把居中标题挤偏，
+        两处都不占（见 pdf_preview_window._move_toolbar_into_headerbar）。
         '''
         count_shown = self.diff_count_label.get_visible()
-        self.stale_label.set_hexpand(not count_shown)
+        self.stale_label.set_hexpand(
+            not count_shown and self._reflow_enabled)
 
     def _update_diff_center_text(self):
         '''把刷新状态、计数与来源说明合并为一行居中显示。
@@ -910,13 +928,12 @@ class PreviewPanelView(Gtk.Box):
         if combined:
             self.diff_count_label.set_text(combined)
             self.diff_count_label.set_tooltip_text(combined)
-            self.stale_label.set_hexpand(False)
             self.set_item_visible(self.diff_count_label, True)
         else:
             self.diff_count_label.set_text('')
             self.diff_count_label.set_tooltip_text(None)
             self.set_item_visible(self.diff_count_label, False)
-            self.stale_label.set_hexpand(True)
+        self._sync_center_spring()
         self._last_reflow_width = None
         self.request_reflow()
 

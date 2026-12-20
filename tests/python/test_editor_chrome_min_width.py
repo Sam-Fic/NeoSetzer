@@ -142,7 +142,7 @@ class TestPreviewToolbarMinWidth(unittest.TestCase):
 
     def test_stale_label_ellipsized_and_width_capped(self):
         start = self.body.index('self.stale_label = Gtk.Label()')
-        end = self.body.index('self.toolbar.append(self.stale_label)', start)
+        end = self.body.index("self.stale_label.add_css_class('heading')", start)
         block = self.body[start:end]
         self.assertIn('set_ellipsize(Pango.EllipsizeMode.END)', block)
         self.assertIn('set_max_width_chars(', block)
@@ -157,7 +157,7 @@ class TestPreviewToolbarMinWidth(unittest.TestCase):
 
     def test_stale_label_tooltip_keeps_full_message(self):
         start = self.body.index('self.stale_label = Gtk.Label()')
-        end = self.body.index('self.toolbar.append(self.stale_label)', start)
+        end = self.body.index("self.stale_label.add_css_class('heading')", start)
         self.assertIn("connect('notify::label', self._on_stale_label_changed)",
                       self.body[start:end])
         method_start = self.body.index('def _on_stale_label_changed')

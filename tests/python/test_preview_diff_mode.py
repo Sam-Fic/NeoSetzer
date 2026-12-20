@@ -1219,7 +1219,9 @@ class PageSpinActivateTest(unittest.TestCase):
             def emit(self, signal):
                 events.append('emit:' + signal)
 
-        view = types.SimpleNamespace(page_spin=FakeSpin())
+        view = types.SimpleNamespace(
+            page_spin=FakeSpin(),
+            ime_preedit=types.SimpleNamespace(is_composing=False))
         self.assertTrue(handler(view, None, 11, 0, 0))
         self.assertEqual(events, ['update', 'emit:activate'])
 
@@ -1230,6 +1232,11 @@ class PageSpinActivateTest(unittest.TestCase):
         events.clear()
         self.assertFalse(handler(view, None, 65, 0, 0))
         self.assertFalse(handler(view, None, 11, 0, 1))
+        self.assertEqual(events, [])
+
+        view.ime_preedit.is_composing = True
+        self.assertFalse(handler(view, None, 11, 0, 0))
+        self.assertFalse(handler(view, None, 12, 0, 0))
         self.assertEqual(events, [])
 
 

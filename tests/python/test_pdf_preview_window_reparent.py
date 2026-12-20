@@ -13,7 +13,7 @@
 静默丢弃 —— 独立窗口就整片空白。本测试锁住：
 - set_panel 无论面板是否已有父控件，都要真正挂到窗口内容区并可见/可扩展；
 - take_panel 之后面板完全脱离父控件，可被侧栏重新 add_named；
-- 合并标题栏时页码在左、操作在右，主窗口专属控件不迁移，收回顺序不变。
+- 合并标题栏时工具与状态文本在左、档位切换与 More 在右，主窗口专属控件不迁移，收回顺序不变。
 无显示环境整体跳过（GTK 无 display 时实例化自定义子类会段错误）。
 '''
 
@@ -116,15 +116,21 @@ class PanelReparentTest(unittest.TestCase):
         paging_label = Gtk.Label(label='of 1')
         stale_label = Gtk.Label(label='Build failed')
         stale_label.set_hexpand(True)
+        diff_count_label = Gtk.Label(label='98 changes')
+        diff_count_label.set_hexpand(True)
         mode_switch = Gtk.Button(label='Modes')
+        more_button = Gtk.Button(label='More')
         back_button = Gtk.Button(label='Back')
         window_controls = Gtk.WindowControls()
         panel.page_spin = page_spin
         panel.paging_of_label = paging_label
         panel.stale_label = stale_label
+        panel.diff_count_label = diff_count_label
+        panel.mode_switch_overlay = mode_switch
+        panel.more_button = more_button
         original_children = [
             back_button, page_spin, paging_label, stale_label,
-            mode_switch, window_controls,
+            diff_count_label, mode_switch, more_button, window_controls,
         ]
         for child in original_children:
             toolbar.append(child)
@@ -134,15 +140,17 @@ class PanelReparentTest(unittest.TestCase):
 
         self.window.set_panel(panel)
 
-        self.assertIs(page_spin.get_parent(), self.window.toolbar_start)
-        self.assertIs(paging_label.get_parent(), self.window.toolbar_start)
-        for child in (stale_label, mode_switch):
+        # 常驻工具与状态文本进 HeaderBar 左组，档位切换与 More 收纳进右组。
+        for child in (page_spin, paging_label, stale_label, diff_count_label):
+            self.assertIs(child.get_parent(), self.window.toolbar_start)
+        for child in (mode_switch, more_button):
             self.assertIs(child.get_parent(), self.window.toolbar_end)
         # 主窗口专属控件不迁入独立窗口，也不会丢失。
         self.assertIsNone(back_button.get_parent())
         self.assertIsNone(window_controls.get_parent())
         self.assertIsNone(toolbar.get_parent())
         self.assertFalse(stale_label.get_hexpand())
+        self.assertFalse(diff_count_label.get_hexpand())
 
         self.window.take_panel()
 
@@ -158,12 +166,13 @@ class PanelReparentTest(unittest.TestCase):
         self.assertIs(handle.get_child(), toolbar)
         self.assertIs(panel.get_first_child(), handle)
         self.assertTrue(stale_label.get_hexpand())
+        self.assertTrue(diff_count_label.get_hexpand())
 
         # 同一窗口对象会在下次弹出时复用，必须能完整再迁移一次。
         if panel.get_parent() is not None:
             panel.unparent()
         self.window.set_panel(panel)
-        self.assertIs(page_spin.get_parent(), self.window.toolbar_start)
+        self.assertIs(stale_label.get_parent(), self.window.toolbar_start)
         self.assertIs(mode_switch.get_parent(), self.window.toolbar_end)
         self.window.take_panel()
         self.assertIs(toolbar.get_parent(), handle)
