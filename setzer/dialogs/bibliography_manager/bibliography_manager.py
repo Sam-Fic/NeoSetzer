@@ -30,7 +30,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango
 from setzer.app.ui_zoom import UIZoomManager
 
 from setzer.app.latex_db import LaTeXDB
-from setzer.helpers import a11y
+from setzer.helpers import a11y, animation_prefs
 from setzer.dialogs.helpers.dialog_viewgtk import DialogView
 from setzer.helpers.text_input_card import style_text_input
 from setzer.helpers import clamp as clamp_tiers
@@ -347,8 +347,8 @@ class BibliographyManagerDialog(DialogView):
         # 标题栏标题区在「来源切换按钮 ↔ 搜索框」之间切换，搜索框不再
         # 单独占内容行：标题栏高度固定 46px，内部控件上下各留 6px。
         self.library_title_stack = Gtk.Stack()
-        self.library_title_stack.set_transition_type(
-            Gtk.StackTransitionType.CROSSFADE)
+        animation_prefs.set_transition(
+            self.library_title_stack, Gtk.StackTransitionType.CROSSFADE)
         self.library_title_stack.set_hhomogeneous(False)
         self.library_title_stack.set_vhomogeneous(True)
         self.library_title_stack.set_hexpand(True)
@@ -370,7 +370,8 @@ class BibliographyManagerDialog(DialogView):
         body.append(self.banner)
 
         self.library_stack = Gtk.Stack()
-        self.library_stack.set_transition_type(Gtk.StackTransitionType.NONE)
+        animation_prefs.set_transition(
+            self.library_stack, Gtk.StackTransitionType.NONE)
         self.library_stack.set_vhomogeneous(False)
         self.library_stack.set_hhomogeneous(False)
         self.library_stack.set_vexpand(True)
@@ -571,7 +572,8 @@ class BibliographyManagerDialog(DialogView):
         body.append(self.composer_banner)
 
         self.composer_stack = Gtk.Stack()
-        self.composer_stack.set_transition_type(Gtk.StackTransitionType.NONE)
+        animation_prefs.set_transition(
+            self.composer_stack, Gtk.StackTransitionType.NONE)
         self.composer_stack.set_vhomogeneous(False)
         self.composer_stack.set_hhomogeneous(False)
         self.composer_stack.set_vexpand(True)
