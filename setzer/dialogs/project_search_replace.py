@@ -65,7 +65,9 @@ class ProjectSearchReplaceDialog:
         # 自建 HeaderBar（docs/ui-guidelines.md 规则#1）：悬浮态 Adw.Dialog 会
         # 自带右上角关闭按钮，必须禁掉，仅保留手动 Cancel 单一关闭入口。
         # 规则#2：文字按钮最多 2 个（Cancel / Apply），Preview 降级为 flat
-        # 图标按钮 + tooltip；Apply 是普通确认动作，不使用 destructive 强强调。
+        # 图标按钮 + tooltip。Apply 是唯一主确认，放 end 侧最右并加
+        # suggested-action（docs/ui-guidelines.md §6：end 侧主确认按钮）；
+        # 它只负责弹出确认框，真正写入由确认框里的 destructive 按钮执行。
         headerbar = Adw.HeaderBar()
         headerbar.set_show_end_title_buttons(False)
         headerbar.set_title_widget(Adw.WindowTitle(
@@ -73,6 +75,11 @@ class ProjectSearchReplaceDialog:
         cancel_button = Gtk.Button.new_with_mnemonic(_('_Cancel'))
         cancel_button.connect('clicked', lambda *_: self.dialog.close())
         headerbar.pack_start(cancel_button)
+        # pack_end 按调用顺序从右往左排：先加的 Apply 占最右。
+        self.apply_button = Gtk.Button.new_with_mnemonic(_('_Apply Replacements'))
+        self.apply_button.add_css_class('suggested-action')
+        self.apply_button.connect('clicked', self._on_apply)
+        headerbar.pack_end(self.apply_button)
         self.preview_button = Gtk.Button()
         self.preview_button.set_icon_name('view-paged-symbolic')
         self.preview_button.add_css_class('flat')
@@ -81,9 +88,6 @@ class ProjectSearchReplaceDialog:
             [Gtk.AccessibleProperty.LABEL], [_('Preview Replacements')])
         self.preview_button.connect('clicked', self._on_preview)
         headerbar.pack_end(self.preview_button)
-        self.apply_button = Gtk.Button.new_with_mnemonic(_('_Apply Replacements'))
-        self.apply_button.connect('clicked', self._on_apply)
-        headerbar.pack_end(self.apply_button)
         form = Adw.PreferencesGroup()
         self.search_entry = Adw.EntryRow()
         self.search_entry.set_title(_('Find'))
