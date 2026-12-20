@@ -36,6 +36,7 @@ import os
 import sys
 import unittest
 from types import SimpleNamespace
+from unittest import mock
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, REPO)
@@ -44,9 +45,11 @@ import cairo
 
 SRC = os.path.join(REPO, 'setzer', 'document', 'preview', 'preview_presenter.py')
 _METHODS = ('draw_rendered_page', 'draw_text_selection_rectangles',
-            'draw_synctex_rectangles', 'draw_block_selection',
+            'draw_synctex_rectangles', 'draw_search_rectangles',
+            'draw_block_selection',
             '_paint_device_overlay', '_get_highlight_overlay',
-            '_get_selection_overlay', '_get_synctex_overlay', '_get_block_overlay',
+            '_get_selection_overlay', '_get_synctex_overlay',
+            '_get_search_overlay', '_get_block_overlay',
             '_get_area_overlay', 'draw_area_selection',
             'on_layout_changed', 'on_pdf_changed', 'on_rendered_pages_changed')
 
@@ -73,8 +76,21 @@ def _load_methods():
     # 模块级常量（淡出 alpha 上限）也要注入，否则 exec 后的方法体 NameError。
     for node in tree.body:
         if (isinstance(node, ast.Assign) and len(node.targets) == 1
-                and getattr(node.targets[0], 'id', None) == '_SYNCTEX_HIGHLIGHT_MAX_ALPHA'):
-            ns['_SYNCTEX_HIGHLIGHT_MAX_ALPHA'] = ast.literal_eval(node.value)
+                and getattr(node.targets[0], 'id', None) in (
+                    '_SYNCTEX_HIGHLIGHT_MAX_ALPHA',
+                    '_SEARCH_HIGHLIGHT_ALPHA',
+                    '_SEARCH_CURRENT_HIGHLIGHT_ALPHA',
+                    '_SEARCH_CURRENT_STROKE_ALPHA',
+                    '_SEARCH_HIGHLIGHT_ALPHA_HC',
+                    '_SEARCH_CURRENT_HIGHLIGHT_ALPHA_HC',
+                    '_SEARCH_CURRENT_STROKE_ALPHA_HC',
+                    '_SELECTION_HIGHLIGHT_ALPHA',
+                    '_BLOCK_HIGHLIGHT_FILL_ALPHA',
+                    '_BLOCK_HIGHLIGHT_STROKE_ALPHA')):
+            ns[node.targets[0].id] = ast.literal_eval(node.value)
+        if (isinstance(node, ast.FunctionDef)
+                and node.name == '_search_highlight_alphas'):
+            exec(compile(ast.Module(body=[node], type_ignores=[]), SRC, 'exec'), ns)
     for name in _METHODS:
         fn = next(n for n in cls.body
                   if isinstance(n, ast.FunctionDef) and n.name == name)
@@ -122,10 +138,13 @@ def _presenter(textures):
                                                    block_selection=None,
                            area_selection=None,
                            area_drag=None,
+                           search_rectangles=[],
+                           search_current_rectangle=None,
                            get_area_draw_data=lambda: None),
                            page_renderer=SimpleNamespace(rendered_pages=textures),
                            _selection_overlay_cache={},
                            _synctex_overlay_cache={},
+                           _search_overlay_cache={},
                            _block_overlay_cache={},
                            _area_overlay_cache={},
                            _diff_overlay_cache={},
@@ -280,6 +299,7 @@ class SelectionOverlayCacheTest(unittest.TestCase):
         pres = _presenter({})
         pres._get_selection_overlay(0, [RECT], pres.preview.layout, SW, SH)
         pres._get_synctex_overlay(0, [SYNCTEX_RECT], pres.preview.layout, SW, SH)
+        pres._get_search_overlay(0, [SYNCTEX_RECT], [], pres.preview.layout, SW, SH)
         pres._get_block_overlay(0, RECT, pres.preview.layout, SW, SH)
         area = {'page': 0, 'rect': RECT, 'line_rects': [RECT], 'image_rects': []}
         pres._get_area_overlay(0, area, pres.preview.layout, SW, SH)
@@ -291,6 +311,7 @@ class SelectionOverlayCacheTest(unittest.TestCase):
         pres.on_layout_changed(pres.preview)
         self.assertEqual(pres._selection_overlay_cache, {})
         self.assertEqual(pres._synctex_overlay_cache, {})
+        self.assertEqual(pres._search_overlay_cache, {})
         self.assertEqual(pres._block_overlay_cache, {})
         self.assertEqual(pres._area_overlay_cache, {})
 
@@ -298,6 +319,7 @@ class SelectionOverlayCacheTest(unittest.TestCase):
         pres = _presenter({})
         pres._get_selection_overlay(0, [RECT], pres.preview.layout, SW, SH)
         pres._get_synctex_overlay(0, [SYNCTEX_RECT], pres.preview.layout, SW, SH)
+        pres._get_search_overlay(0, [SYNCTEX_RECT], [], pres.preview.layout, SW, SH)
         pres._get_block_overlay(0, RECT, pres.preview.layout, SW, SH)
         pres.preview.poppler_document = None
         pres.show_blank_slate = lambda: None
@@ -308,6 +330,7 @@ class SelectionOverlayCacheTest(unittest.TestCase):
         self.assertEqual(pres._selection_overlay_cache, {})
         self.assertEqual(pres._area_overlay_cache, {})
         self.assertEqual(pres._synctex_overlay_cache, {})
+        self.assertEqual(pres._search_overlay_cache, {})
         self.assertEqual(pres._block_overlay_cache, {})
         self.assertEqual(pres._area_overlay_cache, {})
 
@@ -319,7 +342,8 @@ class OverlayEvictionTest(unittest.TestCase):
         pres.view = SimpleNamespace(drawing_area=SimpleNamespace(queue_draw=lambda: None))
         cache_names = (
             '_selection_overlay_cache', '_synctex_overlay_cache',
-            '_block_overlay_cache', '_area_overlay_cache', '_diff_overlay_cache')
+            '_search_overlay_cache', '_block_overlay_cache',
+            '_area_overlay_cache', '_diff_overlay_cache')
         for name in cache_names:
             cache = getattr(pres, name)
             cache[0] = ('old-page-0',)
@@ -342,7 +366,8 @@ class OverlayEvictionTest(unittest.TestCase):
         pres.view = SimpleNamespace(drawing_area=SimpleNamespace(queue_draw=lambda: None))
         cache_names = (
             '_selection_overlay_cache', '_synctex_overlay_cache',
-            '_block_overlay_cache', '_area_overlay_cache', '_diff_overlay_cache')
+            '_search_overlay_cache', '_block_overlay_cache',
+            '_area_overlay_cache', '_diff_overlay_cache')
         for name in cache_names:
             cache = getattr(pres, name)
             cache[0] = ('far-away-page',)
@@ -441,6 +466,75 @@ class SynctexOverlayMappingTest(unittest.TestCase):
         self.assertIs(pres._get_synctex_overlay(0, [SYNCTEX_RECT], layout, SW, SH), syn)
 
 
+class SearchOverlayMappingTest(unittest.TestCase):
+    '''PDF 内查找命中高亮与文字纹理逐像素对齐，且独立于 SyncTeX 淡出。'''
+
+    def _pres(self, with_texture=True):
+        pres = _presenter({})
+        if with_texture:
+            tex = _texture_with_marker()
+            pres.page_renderer.rendered_pages = {
+                0: [tex, int(CSS_W), int(CSS_H), 1, None]}
+        pres.preview.layout.search_rectangles = {0: [SYNCTEX_RECT]}
+        pres.preview.layout.search_current_rectangles = {}
+        pres.preview.search_rectangles = [{'page': 1}]
+        return pres
+
+    def test_search_highlight_aligns_with_texture_marker(self):
+        pres = self._pres()
+        y0 = int(SYNCTEX_RECT.y) - 6
+        y1 = int(SYNCTEX_RECT.y + SYNCTEX_RECT.height) + 6
+
+        surf, ctx = _target()
+        pres.draw_rendered_page(ctx, 0, pres.preview.layout)
+        ink_t, ink_b = _rows(surf, 'ink', y0, y1)
+
+        surf2, ctx2 = _target()
+        pres.draw_search_rectangles(ctx2, 0, _Color())
+        hl_t, hl_b = _rows(surf2, 'hl', y0, y1)
+
+        self.assertIsNotNone(ink_t)
+        self.assertEqual(ink_t, hl_t)
+        self.assertEqual(ink_b, hl_b)
+
+    def test_search_fallback_vector_when_texture_missing(self):
+        pres = self._pres(with_texture=False)
+        surf, ctx = _target()
+        pres.draw_search_rectangles(ctx, 0, _Color())
+        hl_t, _ = _rows(surf, 'hl', int(SYNCTEX_RECT.y) - 6,
+                        int(SYNCTEX_RECT.y + SYNCTEX_RECT.height) + 6)
+        self.assertEqual(hl_t, int(SYNCTEX_RECT.y))
+        self.assertEqual(pres._search_overlay_cache, {})
+
+    def test_search_overlay_independent_from_synctex(self):
+        pres = self._pres()
+        layout = pres.preview.layout
+        syn = pres._get_synctex_overlay(0, [SYNCTEX_RECT], layout, SW, SH)
+        search = pres._get_search_overlay(0, [SYNCTEX_RECT], [], layout, SW, SH)
+        self.assertIsNot(syn, search)
+        self.assertIs(pres._get_search_overlay(
+            0, [SYNCTEX_RECT], [], layout, SW, SH), search)
+
+    def test_current_search_match_is_distinct_from_other_matches(self):
+        pres = self._pres()
+        surf, ctx = _target()
+        pres.draw_search_rectangles(ctx, 0, _Color())
+        center = (int(SYNCTEX_RECT.x + SYNCTEX_RECT.width / 2),
+                  int(SYNCTEX_RECT.y + SYNCTEX_RECT.height / 2))
+        data = surf.get_data()
+        offset = center[1] * surf.get_stride() + center[0] * 4
+        base_pixel = tuple(data[offset:offset + 3])
+
+        pres.preview.layout.search_current_rectangles = {0: [SYNCTEX_RECT]}
+        pres._search_overlay_cache = {}
+        surf2, ctx2 = _target()
+        pres.draw_search_rectangles(ctx2, 0, _Color())
+        data2 = surf2.get_data()
+        offset2 = center[1] * surf2.get_stride() + center[0] * 4
+        current_pixel = tuple(data2[offset2:offset2 + 3])
+        self.assertNotEqual(base_pixel, current_pixel)
+
+
 class BlockOverlayMappingTest(unittest.TestCase):
     '''块选择高亮（AI 批注块吸附）同样走 device 叠层，含 1px 描边。'''
 
@@ -497,6 +591,21 @@ class BlockOverlayMappingTest(unittest.TestCase):
         b = pres._get_block_overlay(0, RECT, layout, SW, SH)
         self.assertEqual((a.get_width(), a.get_height()), (SW, SH))
         self.assertIs(a, b)
+
+    def test_block_overlay_cache_key_tracks_theme_color(self):
+        pres = self._pres(with_texture=False)
+        layout = pres.preview.layout
+        red = SimpleNamespace(red=1.0, green=0.0, blue=0.0, alpha=1.0)
+        blue = SimpleNamespace(red=0.0, green=0.0, blue=1.0, alpha=1.0)
+        with mock.patch.object(_ColorManager, 'get_ui_color', return_value=red):
+            pres._get_block_overlay(0, RECT, layout, SW, SH)
+            red_key = pres._block_overlay_cache[0][1]
+        with mock.patch.object(_ColorManager, 'get_ui_color', return_value=blue):
+            pres._get_block_overlay(0, RECT, layout, SW, SH)
+            blue_key = pres._block_overlay_cache[0][1]
+        self.assertNotEqual(red_key, blue_key)
+        self.assertIn((1.0, 0.0, 0.0), red_key)
+        self.assertIn((0.0, 0.0, 1.0), blue_key)
 
     def test_block_not_drawn_for_other_page(self):
         pres = self._pres()

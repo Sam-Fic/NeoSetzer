@@ -124,6 +124,7 @@ class PreviewLayouter(Observable):
             max_page_width = max(page_widths, default=0)
             layout.canvas_width = max_page_width + 2 * layout.get_horizontal_margin(window_width)
             self.update_synctex_rectangles(layout)
+            self.update_search_rectangles(layout)
             self.update_diff_rectangles(layout)
             return layout
         else:
@@ -143,6 +144,37 @@ class PreviewLayouter(Observable):
                 rectangle['height'] * sf,
             )
             layout.visible_synctex_rectangles.setdefault(rectangle['page'] - 1, []).append(new_rectangle)
+
+    def update_search_rectangles(self, layout):
+        '''PDF 内查找命中高亮：dict → SynctexRect 换算，按页分组。
+
+        与 synctex 共用同一套坐标约定（v = 框底边距页顶，y 向下），
+        只是数据源独立，查找高亮不会随 SyncTeX 淡出或被其覆盖。
+        当前导航到的命中单独放 ``search_current_rectangles`` 供绘制层区分。'''
+        layout.search_rectangles = dict()
+        layout.search_current_rectangles = dict()
+        sf = layout.scale_factor
+        for rectangle in getattr(self.preview, 'search_rectangles', None) or ():
+            new_rectangle = SynctexRect(
+                rectangle['page'],
+                rectangle['h'] * sf,
+                (rectangle['v'] - rectangle['height']) * sf,
+                rectangle['width'] * sf,
+                rectangle['height'] * sf,
+            )
+            layout.search_rectangles.setdefault(
+                rectangle['page'] - 1, []).append(new_rectangle)
+        current = getattr(self.preview, 'search_current_rectangle', None)
+        if current:
+            new_rectangle = SynctexRect(
+                current['page'],
+                current['h'] * sf,
+                (current['v'] - current['height']) * sf,
+                current['width'] * sf,
+                current['height'] * sf,
+            )
+            layout.search_current_rectangles.setdefault(
+                current['page'] - 1, []).append(new_rectangle)
 
     def update_diff_rectangles(self, layout):
         '''Diff 矩形（diff PDF 视图）：dict → DiffRect 换算，按页分组。
@@ -198,6 +230,8 @@ class PreviewLayout(object):
         self.scale_factor = None
         self.rotation = None
         self.visible_synctex_rectangles = dict()
+        self.search_rectangles = dict()
+        self.search_current_rectangles = dict()
         self.diff_rectangles = dict()
         # 见 PreviewLayouter.update_diff_rectangles：overlay 缓存的失效键。
         self.diff_rectangles_version = 0

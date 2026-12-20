@@ -222,6 +222,12 @@ class Preview(Observable):
 
         self.visible_synctex_rectangles = list()
         self.visible_synctex_rectangles_time = None
+        # PDF 内查找命中高亮（与 SyncTeX 分区存储，持久显示到查找关闭）。
+        # search_rectangles 按文档顺序保存全部命中，search_current_rectangle
+        # 指向当前导航到的命中，供绘制层区分当前项与其余项。
+        self.search_rectangles = list()
+        self._search_current_index = None
+        self.search_current_rectangle = None
 
         # ---- Diff（PhiTeX session compare）----
         # diff_result: 最近一次 compare 的结果 dict {'rectangles': [...],
@@ -1699,6 +1705,18 @@ class Preview(Observable):
                 self._pending_view_anchor = None
             # 新 PDF 的页码 / 几何与旧选择不再对应，清除选择。
             self.clear_text_selection()
+            # 查找命中高亮也属于旧 PDF 的几何，换文档后清掉避免错位残留。
+            self._search_query = ''
+            self._search_page = 0
+            self._search_current_index = None
+            self.search_current_rectangle = None
+            if getattr(self, 'search_rectangles', None):
+                self.search_rectangles = list()
+                if self.layout is not None and hasattr(self, 'layouter'):
+                    self.layouter.update_search_rectangles(self.layout)
+                view = getattr(self, 'view', None)
+                if view is not None:
+                    view.drawing_area.queue_draw()
             # Only a successfully opened Poppler document is accepted as the
             # current disk version. This also suppresses monitor events caused
             # by NeoSetzer's own successful builds.
@@ -1785,6 +1803,11 @@ class Preview(Observable):
         self._area_image_rects_cache = dict()
         self._text_selection_page_cache = dict()
         self.clear_text_selection()
+        self._search_query = ''
+        self._search_page = 0
+        self._search_current_index = None
+        self.search_rectangles = list()
+        self.search_current_rectangle = None
         if self.pdf_is_stale:
             self.set_pdf_is_stale(False)
         # PDF 没了，diff 结果与其视图一并作废。
@@ -2039,30 +2062,44 @@ class Preview(Observable):
 
     # --- PDF search ------------------------------------------------------------
 
-    def search(self, query, forward=True, start_page=None):
-        if self.poppler_document is None: return False
+    def search(self, query, start_page=None):
+        '''按 query 收集全文档命中并定位首个命中（默认从当前可见页开始）。'''
+        if self.poppler_document is None:
+            self.clear_search_highlights()
+            return False
         query = query.strip()
-        if query == '': return False
-        n = self.poppler_document.get_n_pages()
-        if n <= 0:
+        if query == '':
+            self.clear_search_highlights()
             return False
-        if start_page is None:
-            start_page = 0 if (self._search_query != query) else self._search_page
-        result = self._search_from(query, start_page, forward)
-        if result is None:
-            result = self._search_from(query, 0 if forward else n - 1, forward)
-        if result is None:
+        if self.poppler_document.get_n_pages() <= 0:
+            self.clear_search_highlights()
             return False
-        self._search_query = query
-        self._search_page = result[0]
-        self._highlight_search(result[0], result[1])
-        return True
+        if query != self._search_query:
+            self._search_query = query
+            self.search_rectangles = self._collect_search_matches(query)
+            self._search_current_index = None
+            self.search_current_rectangle = None
+            if not self.search_rectangles:
+                self._sync_search_layout()
+                return False
+            preferred = start_page if start_page is not None else self._visible_page_index()
+            index = next(
+                (i for i, match in enumerate(self.search_rectangles)
+                 if match['page'] - 1 >= preferred),
+                0)
+            self._set_search_current(index, scroll=True)
+            return True
+        if self.search_rectangles and self._search_current_index is None:
+            self._set_search_current(0, scroll=True)
+            return True
+        return bool(self.search_rectangles)
 
-    def _search_from(self, query, start_page, forward):
+    def _collect_search_matches(self, query):
+        '''按页序收集全文档命中，每项保持文档阅读顺序。'''
+        matches = []
         n = self.poppler_document.get_n_pages()
-        for i in range(n):
-            p = (start_page + (i if forward else -i)) % n
-            page = self.poppler_document.get_page(p)
+        for page_number in range(n):
+            page = self.poppler_document.get_page(page_number)
             try:
                 rect = page.find_text(query)
             except AttributeError:
@@ -2072,42 +2109,106 @@ class Preview(Observable):
             rectangles = rect if isinstance(rect, (list, tuple)) else [rect]
             rectangles = [item for item in rectangles if item is not None]
             if rectangles:
-                return (p, rectangles)
-        return None
+                matches.extend(
+                    self._convert_search_rectangles(page_number, rectangles))
+        return matches
 
-    def _highlight_search(self, page, rect):
+    def _convert_search_rectangles(self, page, rect):
         rectangles = rect if isinstance(rect, (list, tuple)) else [rect]
         page_height = self.get_page_height(page)
         highlights = []
         for item in rectangles:
             if item is None:
                 continue
-            # per-page：rect.y2 是 PDF y-up（从底），top-down y = page_height - y2
-            top = page_height - item.y2
+            # Poppler find_text 返回 PDF y-up points：y1 是框底、y2 是框顶。
+            # 绘制管线（layouter/scroll）的 v 约定是 top-down 框底边距页顶，
+            # 所以 v = page_height - y1；layouter 再减 height 得到框顶。
+            bottom = page_height - item.y1
             width = max(item.x2 - item.x1, 0)
             height = max(item.y2 - item.y1, 0)
             if width <= 0 or height <= 0:
                 continue
             highlights.append({
-                'page': page + 1, 'h': item.x1, 'v': top,
+                'page': page + 1, 'h': item.x1, 'v': bottom,
                 'width': width, 'height': height,
             })
-        if highlights:
-            self.set_synctex_rectangles(highlights)
+        return highlights
 
-    def reset_search(self):
-        '''查找框关闭后回到“没有查询”：清游标、清命中高亮。
+    def _visible_page_index(self):
+        '''当前视口顶部所在页（0-based）；布局未就绪时退回首页。'''
+        try:
+            if self.layout is not None:
+                page = self.layout.get_page_by_offset(
+                    self.view.content.scrolling_offset_y)
+                if isinstance(page, int) and page >= 1:
+                    return page - 1
+        except Exception:
+            pass
+        return 0
 
-        命中高亮与 SyncTeX 定位高亮共用 ``visible_synctex_rectangles`` 通道，
-        不在这里清掉就会在页面上留一个来源不明的定位框。
-        '''
+    def _sync_search_layout(self):
+        if self.layout is not None:
+            self.layouter.update_search_rectangles(self.layout)
+        self.view.drawing_area.queue_draw()
+
+    def _set_search_current(self, index, scroll=True):
+        if not self.search_rectangles:
+            self._search_current_index = None
+            self.search_current_rectangle = None
+            self._sync_search_layout()
+            return
+        index = max(0, min(int(index), len(self.search_rectangles) - 1))
+        self._search_current_index = index
+        current = self.search_rectangles[index]
+        self.search_current_rectangle = current
+        self._search_page = current['page'] - 1
+        self._sync_search_layout()
+        if scroll:
+            self._scroll_to_rectangle(current, center=True)
+
+    def search_next(self):
+        if not self.search_rectangles:
+            return False
+        if self._search_current_index is None:
+            index = 0
+        else:
+            index = (self._search_current_index + 1) % len(self.search_rectangles)
+        self._set_search_current(index, scroll=True)
+        return True
+
+    def search_previous(self):
+        if not self.search_rectangles:
+            return False
+        if self._search_current_index is None:
+            index = len(self.search_rectangles) - 1
+        else:
+            index = (self._search_current_index - 1) % len(self.search_rectangles)
+        self._set_search_current(index, scroll=True)
+        return True
+
+    def get_search_position(self):
+        '''返回 (当前第几项 1-based, 总命中数)；无命中返回 (0, 0)。'''
+        total = len(self.search_rectangles)
+        if total == 0 or self._search_current_index is None:
+            return (0, total)
+        return (self._search_current_index + 1, total)
+
+    def clear_search_highlights(self):
+        '''清掉当前查找命中高亮与查询游标并重绘 PDF。'''
+        had_highlight = bool(
+            self.search_rectangles or self.search_current_rectangle)
         self._search_query = ''
         self._search_page = 0
-        self.presenter.cancel_fade_loop()
-        if not self.visible_synctex_rectangles:
+        self.search_rectangles = list()
+        self._search_current_index = None
+        self.search_current_rectangle = None
+        if not had_highlight:
             return
-        self.set_synctex_rectangles(list())
-        self.view.drawing_area.queue_draw()
+        self._sync_search_layout()
+
+    def reset_search(self):
+        '''查找框关闭后回到“没有查询”：清游标、清命中高亮。'''
+        self.clear_search_highlights()
 
     def show_synctex_rectangles(self, rectangles):
         '''把矩形交给绘制层并起淡出循环，不做任何滚动。'''

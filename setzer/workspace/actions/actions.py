@@ -3643,7 +3643,7 @@ Start writing here.
         preview = self._get_preview()
         if preview is None:
             return
-        preview.context_menu.open_search_popover(None)
+        preview.context_menu.open_search(None)
 
     def preview_show_source(self, action=None, parameter=None):
         document = self.workspace.get_active_document()

@@ -125,7 +125,11 @@ class ContextMenuSourceComplianceTest(unittest.TestCase):
         self.assertIn('self.popup_view_y = y_offset', source)
         self.assertNotIn('x_offset - content.scrolling_offset_x', source)
         self.assertNotIn('y_offset - content.scrolling_offset_y', source)
-        self.assertIn('self._popup_search_in_viewport()', source)
+        # 查找框是预览区上方居中的悬浮胶囊，不再挂到画布坐标系 popover。
+        self.assertIn('self.preview_view.overlay.add_overlay(self.search_capsule)', source)
+        self.assertIn('capsule.set_halign(Gtk.Align.CENTER)', source)
+        self.assertIn('capsule.set_valign(Gtk.Align.START)', source)
+        self.assertIn("capsule.add_css_class('preview-search-capsule')", source)
         self.assertNotIn('_popup_search_at_cursor', source)
         self.assertIn('self._clear_context', source)
 
@@ -279,6 +283,9 @@ class StructureContextMenuTest(unittest.TestCase):
         view.model = mock.Mock()
         view.model.find_label_for_node.return_value = None
         view.model.levels = {'section': 1}
+        # latex_section_types 生产里是 frozenset；Mock 属性默认不可迭代，
+        # `section_type in self.model.latex_section_types` 会抛 TypeError。
+        view.model.latex_section_types = frozenset({'section'})
         view._ctx_node = None
         view._ctx_popover = None
         view._register_context_actions = mock.Mock()
@@ -333,7 +340,7 @@ class PreviewContextStateTest(unittest.TestCase):
         menu.current_link = ('https://example.com',)
         menu.current_page_number = 3
         menu.current_diff_change = {'n': 1}
-        menu.search_popover = None
+        menu.search_capsule = None
         menu._clear_context(1)
         self.assertIsNotNone(menu.current_link)
         self.assertEqual(menu.current_page_number, 3)

@@ -164,24 +164,27 @@ def _load_preview_method(method_name):
 
 
 class SearchStateResetTest(unittest.TestCase):
-    '''Preview.reset_search：命中高亮与查询游标必须一起消失。
-
-    命中高亮写进 ``visible_synctex_rectangles``——和 SyncTeX 定位高亮同一条
-    绘制通道。不清掉的话，关掉查找框后页面上还留着一个来源不明的定位框。
-    '''
+    '''Preview.reset_search：查找命中高亮与查询游标必须一起消失。'''
 
     def setUp(self):
         self.reset = _load_preview_method('reset_search')
+        self.clear = _load_preview_method('clear_search_highlights')
+        self.sync_layout = _load_preview_method('_sync_search_layout')
 
     def _preview(self, rectangles):
-        return SimpleNamespace(
+        model = SimpleNamespace(
             _search_query='omega',
             _search_page=4,
-            visible_synctex_rectangles=rectangles,
-            presenter=SimpleNamespace(cancel_fade_loop=mock.Mock()),
-            set_synctex_rectangles=mock.Mock(),
+            _search_current_index=0,
+            search_rectangles=rectangles,
+            search_current_rectangle=None,
+            layout=object(),
+            layouter=SimpleNamespace(update_search_rectangles=mock.Mock()),
             view=SimpleNamespace(drawing_area=SimpleNamespace(
                 queue_draw=mock.Mock())))
+        model.clear_search_highlights = self.clear.__get__(model)
+        model._sync_search_layout = self.sync_layout.__get__(model)
+        return model
 
     def test_leftover_highlight_is_cleared_and_redrawn(self):
         highlight = [{'page': 2, 'h': 1.0, 'v': 2.0, 'width': 3.0, 'height': 4.0}]
@@ -189,9 +192,9 @@ class SearchStateResetTest(unittest.TestCase):
         self.reset(model)
         self.assertEqual(model._search_query, '')
         self.assertEqual(model._search_page, 0)
-        # 淡出循环还在跑的话，会把已清掉的高亮又画回来。
-        model.presenter.cancel_fade_loop.assert_called_once_with()
-        model.set_synctex_rectangles.assert_called_once_with([])
+        self.assertEqual(model.search_rectangles, [])
+        model.layouter.update_search_rectangles.assert_called_once_with(
+            model.layout)
         model.view.drawing_area.queue_draw.assert_called_once_with()
 
     def test_without_highlight_no_redundant_redraw(self):
@@ -199,25 +202,28 @@ class SearchStateResetTest(unittest.TestCase):
         self.reset(model)
         self.assertEqual(model._search_query, '')
         self.assertEqual(model._search_page, 0)
-        model.set_synctex_rectangles.assert_not_called()
+        model.layouter.update_search_rectangles.assert_not_called()
         model.view.drawing_area.queue_draw.assert_not_called()
 
 
 class SearchPopoverCloseTest(unittest.TestCase):
-    '''关掉查找框：旧查询词与活动导航态不能留到下次打开。'''
+    '''关掉查找胶囊：旧查询词与活动导航态不能留到下次打开。'''
 
     def _menu(self, preview):
         menu = ContextMenu.__new__(ContextMenu)
         menu.preview = preview
         menu.current_page_number = 3
-        menu.search_popover = object()
+        menu.search_capsule = SimpleNamespace(
+            set_visible=mock.Mock(), get_visible=lambda: True)
         menu.search_entry = SimpleNamespace(set_text=mock.Mock())
+        menu.search_count_label = None
         return menu
 
     def test_closing_clears_entry_and_resets_preview(self):
         preview = FakePreview()
         menu = self._menu(preview)
-        ContextMenu._on_search_closed(menu, None)
+        ContextMenu.close_search(menu)
+        menu.search_capsule.set_visible.assert_called_once_with(False)
         menu.search_entry.set_text.assert_called_once_with('')
         self.assertIsNone(menu.current_page_number)
         self.assertEqual(preview.search_resets, 1)
@@ -226,9 +232,214 @@ class SearchPopoverCloseTest(unittest.TestCase):
         preview = FakePreview()
         menu = self._menu(preview)
         menu.search_entry = None
-        ContextMenu._on_search_closed(menu, None)
+        ContextMenu.close_search(menu)
         self.assertIsNone(menu.current_page_number)
         self.assertEqual(preview.search_resets, 1)
+
+
+class SearchHighlightAlignmentTest(unittest.TestCase):
+    '''查找命中高亮的坐标换算：Poppler y-up → 页面 top-down 框。'''
+
+    def setUp(self):
+        self.convert = _load_preview_method('_convert_search_rectangles')
+
+    def test_poppler_rect_maps_to_topdown_bottom_edge(self):
+        # 页面高 800pt；文字框在 y-up 坐标 y1=686（底）、y2=714（顶），
+        # 换算到 top-down 应为 top=86、bottom=114。
+        item = SimpleNamespace(x1=100.0, y1=686.0, x2=200.0, y2=714.0)
+        model = SimpleNamespace(get_page_height=lambda page: 800.0)
+        highlights = self.convert(model, 0, [item])
+        self.assertEqual(highlights, [{
+            'page': 1, 'h': 100.0, 'v': 114.0,
+            'width': 100.0, 'height': 28.0,
+        }])
+
+    def test_layouter_subtracts_height_for_draw_top(self):
+        from setzer.document.preview.preview_layouter import PreviewLayouter
+
+        layout = SimpleNamespace(
+            scale_factor=2.0, search_rectangles=None,
+            search_current_rectangles=None)
+        preview = SimpleNamespace(search_rectangles=[{
+            'page': 1, 'h': 100.0, 'v': 114.0,
+            'width': 100.0, 'height': 28.0,
+        }], search_current_rectangle={
+            'page': 1, 'h': 100.0, 'v': 114.0,
+            'width': 100.0, 'height': 28.0,
+        })
+        layouter = PreviewLayouter.__new__(PreviewLayouter)
+        layouter.preview = preview
+        layouter.update_search_rectangles(layout)
+        rect = layout.search_rectangles[0][0]
+        self.assertEqual((rect.x, rect.y, rect.width, rect.height),
+                         (200.0, 172.0, 200.0, 56.0))
+        self.assertEqual(rect.y + rect.height, 228.0)
+        # 与页面 top-down 的 y2 对应：800 - 686 = 114 → ×2 = 228。
+        current = layout.search_current_rectangles[0][0]
+        self.assertEqual((current.x, current.y), (200.0, 172.0))
+
+
+class SearchNavigationTest(unittest.TestCase):
+    '''上一处 / 下一处按全文档命中列表逐条移动，并支持循环。'''
+
+    def setUp(self):
+        self.next = _load_preview_method('search_next')
+        self.prev = _load_preview_method('search_previous')
+        self.position = _load_preview_method('get_search_position')
+
+    def _model(self, index):
+        model = SimpleNamespace(
+            search_rectangles=[{'page': 1}, {'page': 2}, {'page': 2}],
+            _search_current_index=index,
+            _set_search_current=mock.Mock())
+        model.search_next = self.next.__get__(model)
+        model.search_previous = self.prev.__get__(model)
+        model.get_search_position = self.position.__get__(model)
+        return model
+
+    def test_next_and_previous_wrap_through_all_matches(self):
+        model = self._model(0)
+        self.assertTrue(model.search_next())
+        self.assertEqual(model._set_search_current.call_args,
+                         mock.call(1, scroll=True))
+        model._search_current_index = 2
+        self.assertTrue(model.search_next())
+        self.assertEqual(model._set_search_current.call_args,
+                         mock.call(0, scroll=True))
+        model._search_current_index = 0
+        self.assertTrue(model.search_previous())
+        self.assertEqual(model._set_search_current.call_args,
+                         mock.call(2, scroll=True))
+
+    def test_position_reports_one_based_current_and_total(self):
+        self.assertEqual(self._model(1).get_search_position(), (2, 3))
+        self.assertEqual(self._model(None).get_search_position(), (0, 3))
+        empty = SimpleNamespace(search_rectangles=[], _search_current_index=None)
+        empty.get_search_position = self.position.__get__(empty)
+        self.assertEqual(empty.get_search_position(), (0, 0))
+
+
+class SearchCounterAndNavigationWiringTest(unittest.TestCase):
+    '''胶囊计数显示当前第几条 / 总条数，按钮接真正的逐条导航。'''
+
+    def _menu(self, preview, text='foo'):
+        menu = ContextMenu.__new__(ContextMenu)
+        menu.preview = preview
+        menu.current_page_number = None
+        menu.search_entry = SimpleNamespace(get_text=lambda: text)
+        menu.search_count_label = SimpleNamespace(
+            set_text=mock.Mock(), set_visible=mock.Mock())
+        return menu
+
+    def test_counter_shows_current_of_total(self):
+        preview = SimpleNamespace(get_search_position=lambda: (2, 7))
+        menu = self._menu(preview)
+        ContextMenu._update_search_counter(menu)
+        menu.search_count_label.set_text.assert_called_once_with('2 of 7')
+        menu.search_count_label.set_visible.assert_called_once_with(True)
+
+    def test_counter_hidden_for_empty_query(self):
+        preview = SimpleNamespace(get_search_position=lambda: (0, 0))
+        menu = self._menu(preview, text='   ')
+        ContextMenu._update_search_counter(menu)
+        menu.search_count_label.set_text.assert_called_once_with('')
+        menu.search_count_label.set_visible.assert_called_once_with(False)
+
+    def test_next_and_previous_call_preview_navigation(self):
+        preview = SimpleNamespace(
+            search_next=mock.Mock(), search_previous=mock.Mock(),
+            get_search_position=lambda: (1, 3))
+        menu = self._menu(preview)
+        ContextMenu._on_search_next(menu)
+        preview.search_next.assert_called_once_with()
+        ContextMenu._on_search_prev(menu)
+        preview.search_previous.assert_called_once_with()
+        self.assertEqual(
+            menu.search_count_label.set_text.call_args_list[-1],
+            mock.call('1 of 3'))
+
+    def test_changed_query_starts_from_visible_page(self):
+        preview = SimpleNamespace(
+            search=mock.Mock(),
+            clear_search_highlights=mock.Mock(),
+            get_search_position=lambda: (1, 2))
+        menu = self._menu(preview)
+        ContextMenu._on_search_changed(menu, menu.search_entry)
+        preview.search.assert_called_once_with('foo', start_page=0)
+
+
+class SearchSessionTest(unittest.TestCase):
+    '''全文档命中收集、逐条上一处/下一处与计数位置。'''
+
+    _METHODS = (
+        'search', '_collect_search_matches', '_convert_search_rectangles',
+        '_visible_page_index', '_sync_search_layout', '_set_search_current',
+        'search_next', 'search_previous', 'get_search_position',
+        'clear_search_highlights',
+    )
+
+    def _page(self, rects):
+        return SimpleNamespace(
+            find_text=lambda query: list(rects) if query == 'alpha' else [])
+
+    def _preview(self):
+        def rect(x, y1, x2, y2):
+            return SimpleNamespace(x1=x, y1=y1, x2=x2, y2=y2)
+        pages = [
+            self._page([rect(10, 700, 60, 714), rect(80, 700, 130, 714)]),
+            self._page([rect(10, 500, 60, 514)]),
+        ]
+        model = SimpleNamespace(
+            poppler_document=SimpleNamespace(
+                get_n_pages=lambda: len(pages),
+                get_page=lambda index: pages[index]),
+            _search_query='',
+            _search_page=0,
+            search_rectangles=[],
+            _search_current_index=None,
+            search_current_rectangle=None,
+            layout=SimpleNamespace(get_page_by_offset=lambda offset: 1),
+            layouter=SimpleNamespace(update_search_rectangles=mock.Mock()),
+            view=SimpleNamespace(
+                content=SimpleNamespace(scrolling_offset_y=0),
+                drawing_area=SimpleNamespace(queue_draw=mock.Mock())),
+            get_page_height=lambda page: 800.0,
+            _scroll_to_rectangle=mock.Mock(return_value=True))
+        for name in self._METHODS:
+            setattr(model, name,
+                    _load_preview_method(name).__get__(model))
+        return model
+
+    def test_collects_all_pages_and_navigates_each_match(self):
+        model = self._preview()
+        self.assertTrue(model.search('alpha'))
+        self.assertEqual(len(model.search_rectangles), 3)
+        self.assertEqual(model.get_search_position(), (1, 3))
+        self.assertEqual(model.search_current_rectangle['page'], 1)
+
+        self.assertTrue(model.search_next())
+        self.assertEqual(model.get_search_position(), (2, 3))
+        self.assertTrue(model.search_next())
+        self.assertEqual(model.get_search_position(), (3, 3))
+        self.assertEqual(model.search_current_rectangle['page'], 2)
+        self.assertTrue(model.search_next())
+        self.assertEqual(model.get_search_position(), (1, 3))
+
+        self.assertTrue(model.search_previous())
+        self.assertEqual(model.get_search_position(), (3, 3))
+
+    def test_start_page_prefers_first_match_on_or_after_page(self):
+        model = self._preview()
+        self.assertTrue(model.search('alpha', start_page=1))
+        self.assertEqual(model.get_search_position(), (3, 3))
+
+    def test_no_match_clears_previous_highlights(self):
+        model = self._preview()
+        self.assertTrue(model.search('alpha'))
+        self.assertFalse(model.search('zzz'))
+        self.assertEqual(model.search_rectangles, [])
+        self.assertEqual(model.get_search_position(), (0, 0))
+        self.assertIsNone(model.search_current_rectangle)
 
 
 if __name__ == '__main__':

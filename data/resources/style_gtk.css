@@ -842,6 +842,43 @@ toolbarview > * > * > * {
     background-color: @setzer_fill_active;
 }
 
+/* 预览区上方居中的悬浮查找胶囊（参考缩放/页码胶囊）。
+ * 浮在不可控的 PDF 内容上，用 @popover_bg_color + 软阴影表达浮层高度；
+ * 内层 SearchEntry 不单独铺输入底色——胶囊表面就是输入控件，聚焦时才画
+ * 2px accent 内环（与 .preview-page-entry 同一套输入框范式）。 */
+.preview-search-capsule {
+    padding: 6px;
+    border-radius: 999px;
+    background-color: @popover_bg_color;
+    box-shadow: 0 1px 3px @setzer_shadow_deep;
+}
+.preview-search-capsule > button {
+    min-width: 34px;
+    min-height: 34px;
+    padding: 0;
+    border-radius: 999px;
+}
+.preview-search-entry {
+    min-height: 34px;
+    /* 左右各 9px：搜索框圆角半径 17px − 16px 图标半宽 8px，使左右
+     * 两个 16px 图标（放大镜 / 清除）中心分别落在两端圆角圆心；叠加胶囊
+     * 6px 内距后与外轮廓圆角圆心重合。 */
+    padding: 0 9px;
+    border-radius: 999px;
+    border: none;
+    box-shadow: none;
+    background: transparent;
+}
+.preview-search-entry:hover {
+    background-color: @setzer_fill_hover;
+}
+.preview-search-entry:focus,
+.preview-search-entry:focus-within {
+    background: transparent;
+    box-shadow: inset 0 0 0 2px @setzer_focus_ring;
+    outline: none;
+}
+
 /* AI 批注编号角标（PDF overlay / AI 侧栏 / 源码 gutter 共用外观）。
    20px 高是紧凑角标的光学例外；源码 Cairo 绘制使用 annotation_badge.py
    中的同套尺寸、圆角和语义色。多位编号自然横向扩展。 */
@@ -1367,11 +1404,18 @@ box.git-section-box > scrolledwindow {
     .preview-page-indicator {
         box-shadow: inset 0 0 0 1px @borders;
     }
+    .preview-search-capsule {
+        box-shadow: inset 0 0 0 1px @borders;
+    }
     .git-commit-message:focus,
     .git-commit-message:focus-within,
     .preview-page-entry:focus,
     .preview-page-entry:focus-within {
         /* HC 下把 60% 聚焦环提升为不透明 accent。 */
+        box-shadow: inset 0 0 0 2px @theme_selected_bg_color;
+    }
+    .preview-search-entry:focus,
+    .preview-search-entry:focus-within {
         box-shadow: inset 0 0 0 2px @theme_selected_bg_color;
     }
     .sidebar-toolbar {

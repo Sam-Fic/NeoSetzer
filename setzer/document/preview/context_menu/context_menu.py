@@ -25,6 +25,7 @@ from setzer.app.ui_zoom import UIZoomManager
 from setzer.ai_fix.availability import is_ai_agent_enabled
 from setzer.helpers.observable import Observable
 from setzer.app.service_locator import ServiceLocator
+from setzer.widgets.search_entry.search_entry import SearchEntry
 
 
 def _action_item(label, detailed_action, accel=None):
@@ -41,7 +42,7 @@ class ContextMenu(Observable):
     Uses native ``Gtk.PopoverMenu`` with a ``Gio.Menu`` model, matching the
     source view context menu's technology and styling.  The model is rebuilt
     on each right-click to adapt to link / page context.  The search-in-PDF
-    popover is a separate ``Gtk.Popover`` kept unchanged.
+    bar is a floating capsule overlaid on top center of the PDF preview.
     '''
 
     def __init__(self, preview, preview_view):
@@ -75,8 +76,9 @@ class ContextMenu(Observable):
         self._remove_internal_scroll(self.popover_pointer)
         self._context_actions = self._install_context_actions()
 
-        self.search_popover = None
+        self.search_capsule = None
         self.search_entry = None
+        self.search_count_label = None
 
         self.view = preview_view
         # GTK4 要求 Popover 在 popup() 前必须有 parent，否则
@@ -337,7 +339,7 @@ class ContextMenu(Observable):
             return False
         self.current_link = None
         self.current_diff_change = None
-        if self.search_popover is None or not self.search_popover.get_visible():
+        if self.search_capsule is None or not self.search_capsule.get_visible():
             self.current_page_number = None
         return False
 
@@ -352,22 +354,40 @@ class ContextMenu(Observable):
 
     # --- Search in PDF --------------------------------------------------------
 
-    def open_search_popover(self, page_number):
+    def open_search(self, page_number=None):
         self.current_page_number = page_number
-        if self.search_popover is None:
-            self.search_popover = self._build_search_popover()
-        if self.search_popover.get_parent() is None:
-            self.search_popover.set_parent(self.preview_view.content.content)
-        self._popup_search_in_viewport()
-        self.search_entry.grab_focus()
+        if self.search_capsule is None:
+            self._build_search_capsule()
+        if self.search_capsule.get_parent() is None:
+            self.preview_view.overlay.add_overlay(self.search_capsule)
+        self.search_capsule.set_visible(True)
+        self._update_search_counter()
+        # 首次挂载的 overlay 子件要等下一帧才 mapped，立刻 grab_focus 可能
+        # 静默失败；已 mapped 时直接成功，否则空闲阶段补一次。
+        if not self.search_entry.grab_focus():
+            GLib.idle_add(self._focus_search_entry)
 
-    def _build_search_popover(self):
-        popover = Gtk.Popover()
-        popover.set_size_request(UIZoomManager.scale_px(340), -1)
-        # 外边距交给 Adw popover 自带的 contents padding，避免重复叠加。
-        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
+    def _focus_search_entry(self):
+        if (self.search_capsule is not None
+                and self.search_capsule.get_visible()):
+            self.search_entry.grab_focus()
+        return False
 
-        entry = Gtk.SearchEntry()
+    def _build_search_capsule(self):
+        '''构建悬浮在 PDF 预览区上方居中的查找胶囊（与缩放/页码胶囊同范式）。'''
+        capsule = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL,
+                          spacing=UIZoomManager.scale_px(6))
+        capsule.add_css_class('preview-search-capsule')
+        capsule.set_halign(Gtk.Align.CENTER)
+        capsule.set_valign(Gtk.Align.START)
+        # 12px 与右下缩放胶囊/左下页码胶囊距卡片内缘的间距一致。
+        capsule.set_margin_top(UIZoomManager.scale_px(12))
+        capsule.set_margin_start(UIZoomManager.scale_px(12))
+        capsule.set_margin_end(UIZoomManager.scale_px(12))
+        capsule.set_visible(False)
+
+        entry = SearchEntry()
+        entry.add_css_class('preview-search-entry')
         entry.set_hexpand(True)
         entry.set_placeholder_text(_('Find in PDF…'))
         entry.connect('activate', self._on_search_next)
@@ -376,71 +396,125 @@ class ContextMenu(Observable):
         # 否则焦点在输入框时 Esc 毫无反应。
         entry.connect('stop-search', self._on_search_entry_stop)
 
+        count = Gtk.Label()
+        count.add_css_class('dimmed')
+        count.set_valign(Gtk.Align.CENTER)
+        count.set_visible(False)
+
         prev = Gtk.Button(icon_name='go-up-symbolic')
+        prev.add_css_class('flat')
         prev.set_tooltip_text(_('Previous Match'))
         prev.update_property([Gtk.AccessibleProperty.LABEL], [_('Previous Match')])
         prev.connect('clicked', self._on_search_prev)
 
         nxt = Gtk.Button(icon_name='go-down-symbolic')
+        nxt.add_css_class('flat')
         nxt.set_tooltip_text(_('Next Match'))
         nxt.update_property([Gtk.AccessibleProperty.LABEL], [_('Next Match')])
         nxt.connect('clicked', self._on_search_next)
 
-        box.append(entry)
-        box.append(prev)
-        box.append(nxt)
-        popover.set_child(box)
-        popover.connect('closed', self._on_search_closed)
-        self.search_entry = entry
-        return popover
+        close = Gtk.Button(icon_name='window-close-symbolic')
+        close.add_css_class('flat')
+        close.set_tooltip_text(_('Close Search'))
+        close.update_property(
+            [Gtk.AccessibleProperty.LABEL], [_('Close Search')])
+        close.connect('clicked', lambda *_args: self.close_search())
 
-    def _on_search_closed(self, popover):
+        capsule.append(entry)
+        capsule.append(count)
+        capsule.append(prev)
+        capsule.append(nxt)
+        capsule.append(close)
+
+        # 焦点落在按钮上时 Esc 也要能关掉查找胶囊（焦点在输入框时由
+        # stop-search 处理）。
+        key_controller = Gtk.EventControllerKey()
+        key_controller.connect(
+            'key-pressed', self._on_search_capsule_key_pressed)
+        capsule.add_controller(key_controller)
+
+        self.search_capsule = capsule
+        self.search_entry = entry
+        self.search_count_label = count
+        return capsule
+
+    def close_search(self):
+        if self.search_capsule is not None:
+            self.search_capsule.set_visible(False)
+        self._on_search_closed()
+
+    def _on_search_closed(self, popover=None):
         self.current_page_number = None
         # 查询词与命中页留在 preview 上时，重开查找框就直接处于活动导航态
-        # （上一步/下一步接着旧位置走）；命中高亮又与 SyncTeX 定位共用绘制
-        # 通道，不清掉会在页面上留下来源不明的定位框。关掉即彻底复位。
+        # （上一步/下一步接着旧位置走）；命中高亮不清掉会在页面上留下来源
+        # 不明的框。关掉即彻底复位。
         if self.search_entry is not None:
             self.search_entry.set_text('')
         self.preview.reset_search()
+        self._update_search_counter()
 
     def _on_search_entry_stop(self, entry):
-        if self.search_popover is not None:
-            self.search_popover.popdown()
+        self.close_search()
 
-    def _popup_search_in_viewport(self):
-        # 搜索栏由工具栏/命令面板/右键菜单共用，没有「当前光标」；复用上一次
-        # 右键坐标会让它出现在文档任意位置，首次甚至落在画布原点（滚动后
-        # 已在视口外）。锚定当前可见视口顶部中央：滚动到哪就在哪弹出。
-        content = self.preview_view.content
-        rect = Gdk.Rectangle()
-        rect.x = int(content.scrolling_offset_x + max(content.view.get_width(), 340) / 2)
-        rect.y = int(content.scrolling_offset_y + 24)
-        rect.width = 1
-        rect.height = 1
-        self.search_popover.set_pointing_to(rect)
-        self.search_popover.popup()
+    def _on_search_capsule_key_pressed(self, controller, keyval, keycode, state):
+        if keyval == Gdk.KEY_Escape:
+            self.close_search()
+            return True
+        return False
 
     def _on_search_changed(self, entry):
         query = entry.get_text()
         if query.strip():
-            self.preview.search(query, True, self.current_page_number or 0)
+            self.preview.search(
+                query, start_page=self._visible_search_start_page())
+        else:
+            self.preview.clear_search_highlights()
+        self._update_search_counter()
 
     def _on_search_next(self, *args):
         q = self.search_entry.get_text()
-        if not q.strip() or self.preview.poppler_document is None:
+        if not q.strip():
             return
-        n = self.preview.poppler_document.get_n_pages()
-        if n <= 0:
-            return
-        start = (self.preview._search_page + 1) % n
-        self.preview.search(q, True, start)
+        self.preview.search_next()
+        self._update_search_counter()
 
     def _on_search_prev(self, *args):
         q = self.search_entry.get_text()
-        if not q.strip() or self.preview.poppler_document is None:
+        if not q.strip():
             return
-        n = self.preview.poppler_document.get_n_pages()
-        if n <= 0:
+        self.preview.search_previous()
+        self._update_search_counter()
+
+    def _visible_search_start_page(self):
+        '''新查询从当前可见页开始找；有右键页上下文时优先用它。'''
+        if isinstance(self.current_page_number, int):
+            return max(self.current_page_number, 0)
+        layout = getattr(self.preview, 'layout', None)
+        content = getattr(getattr(self.preview, 'view', None), 'content', None)
+        if layout is not None and content is not None:
+            try:
+                page = layout.get_page_by_offset(content.scrolling_offset_y)
+                if isinstance(page, int) and page >= 1:
+                    return page - 1
+            except Exception:
+                pass
+        return 0
+
+    def _update_search_counter(self):
+        if self.search_count_label is None:
             return
-        start = (self.preview._search_page - 1) % n
-        self.preview.search(q, False, start)
+        query = ''
+        if self.search_entry is not None:
+            query = self.search_entry.get_text().strip()
+        if not query:
+            self.search_count_label.set_text('')
+            self.search_count_label.set_visible(False)
+            return
+        getter = getattr(self.preview, 'get_search_position', None)
+        if callable(getter):
+            current, total = getter()
+        else:
+            current, total = 0, 0
+        self.search_count_label.set_text(
+            '{} {}'.format(current, _('of {total}').format(total=total)))
+        self.search_count_label.set_visible(True)

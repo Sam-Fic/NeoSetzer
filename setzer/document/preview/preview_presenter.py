@@ -44,6 +44,30 @@ from setzer.document.preview.preview_limits import (
 # 同一量级，符合「比行高亮浓厚一点点」的总体风格。若想再淡/再浓，
 # 改这个常量即可。
 _SYNCTEX_HIGHLIGHT_MAX_ALPHA = 0.30
+# 查找命中高亮：琥珀色半透明填充（warning_color + OVER），与文字选择 /
+# SyncTeX 的 accent 区分；当前项用更高不透明度 + 描边单独强调，
+# 其余命中保持轻填充。高对比度下整体提高可见强度。
+_SEARCH_HIGHLIGHT_ALPHA = 0.22
+_SEARCH_CURRENT_HIGHLIGHT_ALPHA = 0.50
+_SEARCH_CURRENT_STROKE_ALPHA = 0.95
+_SEARCH_HIGHLIGHT_ALPHA_HC = 0.32
+_SEARCH_CURRENT_HIGHLIGHT_ALPHA_HC = 0.68
+_SEARCH_CURRENT_STROKE_ALPHA_HC = 1.0
+# 文字选择 / 块选择：§3.7.2 表中沿用既有基线的透明档。
+_SELECTION_HIGHLIGHT_ALPHA = 0.30
+_BLOCK_HIGHLIGHT_FILL_ALPHA = 0.25
+_BLOCK_HIGHLIGHT_STROKE_ALPHA = 0.80
+
+
+def _search_highlight_alphas():
+    check = getattr(ColorManager, 'is_high_contrast', None)
+    if callable(check) and check():
+        return (_SEARCH_HIGHLIGHT_ALPHA_HC,
+                _SEARCH_CURRENT_HIGHLIGHT_ALPHA_HC,
+                _SEARCH_CURRENT_STROKE_ALPHA_HC)
+    return (_SEARCH_HIGHLIGHT_ALPHA,
+            _SEARCH_CURRENT_HIGHLIGHT_ALPHA,
+            _SEARCH_CURRENT_STROKE_ALPHA)
 
 # AI diff 高亮的 per-kind 颜色（diff PDF 视图，compare 的 kind → 语义色名）。
 # 配色沿用 papilot / latexdiff 印刷惯例：added 绿、deleted 红，中间态 change
@@ -131,6 +155,7 @@ class PreviewPresenter(object):
         # synctex 正向同步（源码 → PDF 跳转）、块选择各用一份，互不覆盖。
         self._selection_overlay_cache = dict()
         self._synctex_overlay_cache = dict()
+        self._search_overlay_cache = dict()
         self._block_overlay_cache = dict()
         self._area_overlay_cache = dict()
         self._diff_overlay_cache = dict()
@@ -166,6 +191,7 @@ class PreviewPresenter(object):
     def on_pdf_changed(self, preview):
         self._selection_overlay_cache = dict()
         self._synctex_overlay_cache = dict()
+        self._search_overlay_cache = dict()
         self._block_overlay_cache = dict()
         self._area_overlay_cache = dict()
         self._diff_overlay_cache = dict()
@@ -332,6 +358,7 @@ class PreviewPresenter(object):
     def on_layout_changed(self, preview):
         self._selection_overlay_cache = dict()
         self._synctex_overlay_cache = dict()
+        self._search_overlay_cache = dict()
         self._block_overlay_cache = dict()
         self._area_overlay_cache = dict()
         self._diff_overlay_cache = dict()
@@ -364,7 +391,8 @@ class PreviewPresenter(object):
                 active_pages.update(pending_pages)
             for cache_name in (
                     '_selection_overlay_cache', '_synctex_overlay_cache',
-                    '_block_overlay_cache', '_area_overlay_cache',
+                    '_search_overlay_cache', '_block_overlay_cache',
+                    '_area_overlay_cache',
                     '_diff_overlay_cache'):
                 cache = getattr(self, cache_name, None)
                 if cache is None:
@@ -517,6 +545,12 @@ class PreviewPresenter(object):
         else:
             page_bg_color = None
         synctex_color = ColorManager.get_ui_color('highlight_tag_preview') if self.preview.visible_synctex_rectangles else None
+        search_rectangles = getattr(self.preview, 'search_rectangles', None)
+        search_color = (
+            ColorManager.get_ui_color('warning_color')
+            if search_rectangles or getattr(
+                self.preview, 'search_current_rectangle', None)
+            else None)
         # 文字选择高亮与 synctex 同用 accent 色（无选择时不取色，保持零开销）。
         selection_color = ColorManager.get_ui_color('highlight_tag_preview') if self.preview.text_selection_regions else None
         block_color = ColorManager.get_ui_color('highlight_tag_preview') if self.preview.block_selection else None
@@ -582,6 +616,7 @@ class PreviewPresenter(object):
                 ctx.translate(-original_width / 2.0, -original_height / 2.0)
                 self.draw_rendered_page(ctx, page_number, layout)
                 self.draw_synctex_rectangles(ctx, page_number, synctex_color)
+                self.draw_search_rectangles(ctx, page_number, search_color)
                 self.draw_diff_rectangles(ctx, page_number)
                 self.draw_text_selection_rectangles(ctx, page_number, selection_color)
                 self.draw_block_selection(ctx, page_number, block_color)
@@ -590,6 +625,7 @@ class PreviewPresenter(object):
             else:
                 self.draw_rendered_page(ctx, page_number, layout)
                 self.draw_synctex_rectangles(ctx, page_number, synctex_color)
+                self.draw_search_rectangles(ctx, page_number, search_color)
                 self.draw_diff_rectangles(ctx, page_number)
                 self.draw_text_selection_rectangles(ctx, page_number, selection_color)
                 self.draw_block_selection(ctx, page_number, block_color)
@@ -838,6 +874,55 @@ class PreviewPresenter(object):
             ctx.set_line_width(max(layout.scale_factor, 1.0))
             ctx.stroke()
 
+    def draw_search_rectangles(self, ctx, page_number, search_color):
+        '''绘制 PDF 内查找命中高亮（持久显示，不参与 SyncTeX 淡出）。
+
+        与文字选择 / SyncTeX 同一 device 叠层机制：栅格化进与页面纹理同尺寸
+        的 surface，再按逐字相同的映射绘制，分数缩放下与文字严格对齐。'''
+        if search_color is None:
+            return
+        layout = self.preview.layout
+        rectangles_by_page = getattr(layout, 'search_rectangles', None) or {}
+        current_by_page = (
+            getattr(layout, 'search_current_rectangles', None) or {})
+        rectangles = rectangles_by_page.get(page_number, [])
+        current_rectangles = current_by_page.get(page_number, [])
+        if not rectangles and not current_rectangles:
+            return
+        rendered = self.page_renderer.rendered_pages.get(page_number)
+        surface = rendered[0] if rendered is not None else None
+        if isinstance(surface, cairo.ImageSurface):
+            overlay = self._get_search_overlay(
+                page_number, rectangles, current_rectangles, layout,
+                surface.get_width(), surface.get_height())
+            if overlay is not None:
+                self._paint_device_overlay(
+                    ctx, overlay, layout, page_number,
+                    surface.get_width(), surface.get_height())
+                return
+        # 回退：纹理未就绪时的矢量矩形。
+        base_alpha, current_alpha, stroke_alpha = _search_highlight_alphas()
+        ctx.set_source_rgba(search_color.red, search_color.green,
+                            search_color.blue, base_alpha)
+        for rectangle in rectangles:
+            ctx.rectangle(rectangle.x, rectangle.y,
+                          rectangle.width, rectangle.height)
+        ctx.fill()
+        if current_rectangles:
+            ctx.set_source_rgba(search_color.red, search_color.green,
+                                search_color.blue, current_alpha)
+            for rectangle in current_rectangles:
+                ctx.rectangle(rectangle.x, rectangle.y,
+                              rectangle.width, rectangle.height)
+            ctx.fill()
+            ctx.set_source_rgba(search_color.red, search_color.green,
+                                search_color.blue, stroke_alpha)
+            ctx.set_line_width(1.5)
+            for rectangle in current_rectangles:
+                ctx.rectangle(rectangle.x, rectangle.y,
+                              rectangle.width, rectangle.height)
+                ctx.stroke()
+
     def _get_diff_overlay(self, page, rectangles, layout, sw, sh):
         '''Diff 高亮 → 与纹理同尺寸的 device surface（多色 fill+stroke）。
 
@@ -911,7 +996,8 @@ class PreviewPresenter(object):
                 return
         # 回退：纹理未就绪时的矢量矩形。
         ctx.set_source_rgba(selection_color.red, selection_color.green,
-                            selection_color.blue, 0.30)
+                            selection_color.blue,
+                            _SELECTION_HIGHLIGHT_ALPHA)
         for x1, y1, x2, y2 in rectangles:
             ctx.rectangle(x1 * scale, y1 * scale,
                           (x2 - x1) * scale, (y2 - y1) * scale)
@@ -943,15 +1029,19 @@ class PreviewPresenter(object):
         ctx.restore()
         ctx.set_matrix(matrix)
 
-    def _get_highlight_overlay(self, cache, page, device_rectangles, sw, sh, alpha):
+    def _get_highlight_overlay(self, cache, page, device_rectangles, sw, sh, alpha,
+                               color_name='highlight_tag_preview'):
         '''把 device 空间矩形栅格化进 (sw, sh) surface 并缓存。
 
         矩形已是 device 坐标（调用方用与纹理一致的密度换算），这里只负责
-        栅格化。缓存按 (rects, size, alpha) 键控；尺寸不变时复用同一
-        surface 仅重绘，避免拖动中反复分配。'''
+        栅格化。缓存按 (rects, size, color, alpha) 键控；尺寸不变时复用
+        同一 surface 仅重绘，避免拖动中反复分配。'''
         if sw <= 0 or sh <= 0:
             return None
-        key = (tuple(device_rectangles), sw, sh, alpha)
+        color = ColorManager.get_ui_color(color_name)
+        # 颜色与 alpha 一起进键：主题/高对比度切换后不能复用旧色 surface。
+        key = (tuple(device_rectangles), sw, sh,
+               (color.red, color.green, color.blue), alpha)
         entry = cache.get(page)
         if entry is not None and entry[1] == key:
             return entry[0]
@@ -963,7 +1053,6 @@ class PreviewPresenter(object):
         ctx.set_operator(cairo.Operator.CLEAR)
         ctx.paint()
         ctx.set_operator(cairo.Operator.OVER)
-        color = ColorManager.get_ui_color('highlight_tag_preview')
         ctx.set_source_rgba(color.red, color.green, color.blue, alpha)
         for x1, y1, x2, y2 in device_rectangles:
             ctx.rectangle(x1, y1, x2 - x1, y2 - y1)
@@ -983,7 +1072,8 @@ class PreviewPresenter(object):
         device_rectangles = [(x1 * dx, y1 * dy, x2 * dx, y2 * dy)
                              for x1, y1, x2, y2 in rectangles]
         return self._get_highlight_overlay(self._selection_overlay_cache, page,
-                                           device_rectangles, sw, sh, 0.30)
+                                           device_rectangles, sw, sh,
+                                           _SELECTION_HIGHLIGHT_ALPHA)
 
     def _get_synctex_overlay(self, page, rectangles, layout, sw, sh):
         '''synctex 正向同步高亮（已乘 scale_factor 的 canvas css）→ device。
@@ -1002,20 +1092,78 @@ class PreviewPresenter(object):
         return self._get_highlight_overlay(self._synctex_overlay_cache, page,
                                            device_rectangles, sw, sh, 1.0)
 
+    def _get_search_overlay(self, page, rectangles, current_rectangles,
+                            layout, sw, sh):
+        '''查找命中高亮（已乘 scale_factor 的 canvas css）→ device surface。
+
+        其余命中用轻填充，当前命中叠加更浓填充并描边，二者一起栅格化，
+        与页面纹理保持同一像素对齐。'''
+        if sw <= 0 or sh <= 0:
+            return None
+        original_width, original_height = layout.get_page_original_size(page)
+        dx = sw / int(original_width)
+        dy = sh / int(original_height)
+        base_rects = [(r.x * dx, r.y * dy,
+                       (r.x + r.width) * dx, (r.y + r.height) * dy)
+                      for r in rectangles]
+        current_rects = [(r.x * dx, r.y * dy,
+                          (r.x + r.width) * dx, (r.y + r.height) * dy)
+                         for r in current_rectangles]
+        color = ColorManager.get_ui_color('warning_color')
+        base_alpha, current_alpha, stroke_alpha = _search_highlight_alphas()
+        key = (tuple(base_rects), tuple(current_rects), sw, sh,
+               (color.red, color.green, color.blue),
+               base_alpha, current_alpha, stroke_alpha)
+        entry = self._search_overlay_cache.get(page)
+        if entry is not None and entry[1] == key:
+            return entry[0]
+        if entry is not None and entry[0].get_width() == sw and entry[0].get_height() == sh:
+            overlay = entry[0]
+        else:
+            overlay = cairo.ImageSurface(cairo.FORMAT_ARGB32, sw, sh)
+        ctx = cairo.Context(overlay)
+        ctx.set_operator(cairo.Operator.CLEAR)
+        ctx.paint()
+        ctx.set_operator(cairo.Operator.OVER)
+        ctx.set_source_rgba(color.red, color.green, color.blue, base_alpha)
+        for x1, y1, x2, y2 in base_rects:
+            ctx.rectangle(x1, y1, x2 - x1, y2 - y1)
+        ctx.fill()
+        if current_rects:
+            ctx.set_source_rgba(color.red, color.green, color.blue,
+                                current_alpha)
+            for x1, y1, x2, y2 in current_rects:
+                ctx.rectangle(x1, y1, x2 - x1, y2 - y1)
+            ctx.fill()
+            ctx.set_source_rgba(color.red, color.green, color.blue,
+                                stroke_alpha)
+            ctx.set_line_width(max(1.5 * dx, 1.0))
+            for x1, y1, x2, y2 in current_rects:
+                ctx.rectangle(x1, y1, x2 - x1, y2 - y1)
+                ctx.stroke()
+        self._search_overlay_cache[page] = (overlay, key)
+        return overlay
+
     def _get_block_overlay(self, page, rect, layout, sw, sh):
         '''块选择高亮（points 空间）→ device surface（填充 + 1px 描边）。
 
         密度换算同文字选择（rect 也是 points 空间）：device = points ×
         scale × sw / int(css_w)。描边线宽取同一密度，视觉上仍是 1 css px。
-        缓存按 (rect, size) 键控。'''
+        缓存按 (rect, size, color, alpha) 键控。'''
         if sw <= 0 or sh <= 0:
             return None
         original_width, original_height = layout.get_page_original_size(page)
         dx = layout.scale_factor * sw / int(original_width)
         dy = layout.scale_factor * sh / int(original_height)
+        # 描边是 CSS px 尺度：用 CSS→device 密度，不要乘 scale_factor（那是
+        # points→device 的密度，放大时会把描边一起放大）。
+        stroke_width = max(sw / int(original_width), 1.0)
         x1, y1, x2, y2 = rect
         device_rect = (x1 * dx, y1 * dy, x2 * dx, y2 * dy)
-        key = (device_rect, sw, sh)
+        color = ColorManager.get_ui_color('highlight_tag_preview')
+        key = (device_rect, sw, sh,
+               (color.red, color.green, color.blue),
+               _BLOCK_HIGHLIGHT_FILL_ALPHA, _BLOCK_HIGHLIGHT_STROKE_ALPHA)
         entry = self._block_overlay_cache.get(page)
         if entry is not None and entry[1] == key:
             return entry[0]
@@ -1027,13 +1175,14 @@ class PreviewPresenter(object):
         ctx.set_operator(cairo.Operator.CLEAR)
         ctx.paint()
         ctx.set_operator(cairo.Operator.OVER)
-        color = ColorManager.get_ui_color('highlight_tag_preview')
         bx1, by1, bx2, by2 = device_rect
         ctx.rectangle(bx1, by1, bx2 - bx1, by2 - by1)
-        ctx.set_source_rgba(color.red, color.green, color.blue, 0.25)
+        ctx.set_source_rgba(color.red, color.green, color.blue,
+                            _BLOCK_HIGHLIGHT_FILL_ALPHA)
         ctx.fill_preserve()
-        ctx.set_source_rgba(color.red, color.green, color.blue, 0.8)
-        ctx.set_line_width(max(dx, 1.0))
+        ctx.set_source_rgba(color.red, color.green, color.blue,
+                            _BLOCK_HIGHLIGHT_STROKE_ALPHA)
+        ctx.set_line_width(stroke_width)
         ctx.stroke()
         self._block_overlay_cache[page] = (overlay, key)
         return overlay
@@ -1063,9 +1212,11 @@ class PreviewPresenter(object):
         x1, y1, x2, y2 = selection['rect']
         scale = layout.scale_factor
         ctx.rectangle(x1 * scale, y1 * scale, (x2 - x1) * scale, (y2 - y1) * scale)
-        ctx.set_source_rgba(block_color.red, block_color.green, block_color.blue, 0.25)
+        ctx.set_source_rgba(block_color.red, block_color.green, block_color.blue,
+                            _BLOCK_HIGHLIGHT_FILL_ALPHA)
         ctx.fill_preserve()
-        ctx.set_source_rgba(block_color.red, block_color.green, block_color.blue, 0.8)
+        ctx.set_source_rgba(block_color.red, block_color.green, block_color.blue,
+                            _BLOCK_HIGHLIGHT_STROKE_ALPHA)
         ctx.set_line_width(1.0)
         ctx.stroke()
 
@@ -1076,6 +1227,8 @@ class PreviewPresenter(object):
         original_width, original_height = layout.get_page_original_size(page)
         dx = layout.scale_factor * sw / int(original_width)
         dy = layout.scale_factor * sh / int(original_height)
+        # 描边保持 1 CSS px：CSS→device 密度，不乘 points→device 的 scale_factor。
+        stroke_width = max(sw / int(original_width), 1.0)
         fill_color = ColorManager.get_ui_color('setzer_overlay_accent')
         selected_color = ColorManager.get_ui_color('setzer_accent_selected')
         stroke_color = ColorManager.get_ui_color('setzer_focus_ring')
@@ -1090,7 +1243,9 @@ class PreviewPresenter(object):
         key = (device_rect, tuple(device_hits), sw, sh,
                fill_color.red, fill_color.green, fill_color.blue, fill_color.alpha,
                selected_color.red, selected_color.green, selected_color.blue, selected_color.alpha,
-               stroke_color.red, stroke_color.green, stroke_color.blue, stroke_color.alpha)
+               stroke_color.red, stroke_color.green, stroke_color.blue, stroke_color.alpha,
+               ColorManager.OPACITY_AREA_FILL, ColorManager.OPACITY_AREA_HIT,
+               ColorManager.OPACITY_AREA_STROKE)
         entry = self._area_overlay_cache.get(page)
         if entry is not None and entry[1] == key:
             return entry[0]
@@ -1114,7 +1269,7 @@ class PreviewPresenter(object):
         ctx.fill_preserve()
         ctx.set_source_rgba(stroke_color.red, stroke_color.green,
                             stroke_color.blue, ColorManager.OPACITY_AREA_STROKE)
-        ctx.set_line_width(max(dx, 1.0))
+        ctx.set_line_width(stroke_width)
         ctx.stroke()
         self._area_overlay_cache[page] = (overlay, key)
         return overlay
