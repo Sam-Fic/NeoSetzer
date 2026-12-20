@@ -250,7 +250,9 @@ class StructureTopAlignmentTest(unittest.TestCase):
         self.assertEqual(_STICKY_RESERVED_HEIGHT(no_headers, 37), 0)
         self.assertEqual(_STICKY_RESERVED_HEIGHT(disabled, 37), 0)
 
-    def test_scroll_cursor_to_center_uses_explicit_vertical_center_alignment(self):
+    def test_scroll_cursor_to_center_uses_explicit_center_alignment(self):
+        # xalign=0.5（水平居中），不是 0.0：0.0 会把光标列顶到视口左缘，
+        # 光标在行中间时其左侧文字被横向滚出屏幕（反向同步后行首被裁）。
         calls = []
         document = _Document(calls)
 
@@ -258,7 +260,7 @@ class StructureTopAlignmentTest(unittest.TestCase):
 
         self.assertEqual(calls, [
             ('kinetic', False),
-            ('scroll-mark', 'insert-mark', 0.0, True, 0.0, 0.5),
+            ('scroll-mark', 'insert-mark', 0.0, True, 0.5, 0.5),
             ('kinetic', True),
         ])
 

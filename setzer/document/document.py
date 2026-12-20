@@ -2258,8 +2258,12 @@ class Document(Observable):
         '''
 
         self.view.scrolled_window.set_kinetic_scrolling(False)
+        # xalign 必须是 0.5（居中）而不是 0.0：0.0 会把光标所在列顶到视口
+        # 左缘，光标在行中间时其左侧文字被横向滚出屏幕（Ctrl+点击 PDF
+        # 反向同步后行首被裁）。GTK 在行首附近会把 xalign 自动 clamp 到 0，
+        # 居中不会让行首消失。
         self.source_view.scroll_to_mark(
-            self.source_buffer.get_insert(), 0.0, True, 0.0, 0.5)
+            self.source_buffer.get_insert(), 0.0, True, 0.5, 0.5)
         self.view.scrolled_window.set_kinetic_scrolling(True)
 
     def scroll_range_to_center(self, start_iter, end_iter):
