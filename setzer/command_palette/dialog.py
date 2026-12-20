@@ -39,6 +39,7 @@ from setzer.command_palette.catalog import (
     prioritize_exact_page,
     update_recent_command_ids,
 )
+from setzer.document.ime_preedit import ImePreeditTracker
 from setzer.keyboard_shortcuts.shortcut_tooltips import get_detailed_action_accelerator
 from setzer.dialogs.helpers.dialog_viewgtk import DialogView
 from setzer.helpers import clamp as clamp_tiers
@@ -94,6 +95,10 @@ class CommandPaletteDialog(DialogView):
             [Gtk.AccessibleProperty.LABEL], [placeholder])
         self.search_entry.set_hexpand(True)
         self.search_entry.connect('search-changed', self.on_search_changed)
+        # 搜索框的 IMContext 挂在内部 Gtk.Text 子件上；CAPTURE 处理器早于它
+        # 的输入法过滤，组字中按 Enter 选词/方向键翻页必须先问这里
+        # （docs/dev/gtk-pitfalls.md §4.11）。
+        self.ime_preedit = ImePreeditTracker(self.search_entry)
         # present 后焦点常驻搜索框，Gtk.SearchEntry 会消费 Esc 并发 stop-search，
         # 原生弹窗 Esc 收不到。启动器里的 Esc 语义就是关闭面板。
         self.search_entry.connect('stop-search', self.on_stop_search)
@@ -157,6 +162,7 @@ class CommandPaletteDialog(DialogView):
 
     def on_closed(self, dialog):
         self._disconnect_settings_updates()
+        self.ime_preedit.on_focus_out()
         if self._previous_focus is not None:
             self._previous_focus.grab_focus()
         self._previous_focus = None
@@ -182,6 +188,10 @@ class CommandPaletteDialog(DialogView):
         self.close()
 
     def on_key_pressed(self, controller, keyval, keycode, state):
+        # 组字期间按键属于输入法（Enter 选词、↑/↓ 翻页）：CAPTURE 早于
+        # 搜索框的 IM 过滤，不先让路会把拼音回车直接当成激活选中命令。
+        if self.ime_preedit.is_composing:
+            return False
         # 焦点常驻搜索框（GNOME 面板惯例）：方向键只改选中，Home/End 放行给
         # entry 做文本光标导航；Enter 统一在 CAPTURE 阶段激活选中行，与焦点无关。
         if keyval == Gdk.KEY_Down:

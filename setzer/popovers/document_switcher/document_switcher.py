@@ -257,6 +257,7 @@ class DocumentSwitcher(Observable):
 
     def on_dialog_closed(self, dialog=None):
         self._is_visible = False
+        self.view.ime_preedit.on_focus_out()
         active_document = self.workspace.get_active_document()
         if active_document is not None:
             active_document.view.source_view.grab_focus()

@@ -29,6 +29,7 @@ from setzer.app.ui_zoom import UIZoomManager
 from setzer.app.service_locator import ServiceLocator
 from setzer.dialogs.helpers.dialog_viewgtk import (
     DialogView, close_dialog_on_stop_search)
+from setzer.document.ime_preedit import ImePreeditTracker
 from setzer.helpers import a11y
 from setzer.helpers import clamp as clamp_tiers
 from setzer.helpers.clamp import scale_clamp_on_map
@@ -70,6 +71,9 @@ class InsertSnippetDialog(DialogView):
         self.search_entry.connect('search-changed', self.on_search_changed)
         self.search_entry.connect('activate', self.on_search_activated)
         close_dialog_on_stop_search(self.search_entry)
+        # 组字期间 Enter/方向键归输入法（选词/翻页），CAPTURE 早于搜索框内部
+        # Gtk.Text 的 IM 过滤，先问 tracker（docs/dev/gtk-pitfalls.md §4.11）。
+        self.ime_preedit = ImePreeditTracker(self.search_entry)
         # 搜索框进 HeaderBar（对齐命令面板的标题栏搜索形态），去掉与搜索框
         # 重复的标题行；限宽 NARROW 居中，两侧留出关闭按钮空间。
         search_clamp = Adw.Clamp()
@@ -155,6 +159,7 @@ class InsertSnippetDialog(DialogView):
 
     def on_closed(self, dialog):
         self.document = None
+        self.ime_preedit.on_focus_out()
         if self._previous_focus is not None:
             self._previous_focus.grab_focus()
         self._previous_focus = None
@@ -171,6 +176,8 @@ class InsertSnippetDialog(DialogView):
             self.insert_snippet(snippet)
 
     def on_key_pressed(self, controller, keyval, keycode, state):
+        if self.ime_preedit.is_composing:
+            return False
         if keyval == Gdk.KEY_Down:
             self.select_relative(1)
             return True

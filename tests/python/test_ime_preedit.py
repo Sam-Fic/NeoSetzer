@@ -29,12 +29,12 @@ try:
     import gi
     gi.require_version('Gtk', '4.0')
     gi.require_version('GtkSource', '5')
-    from gi.repository import Gtk, GtkSource
+    from gi.repository import Gdk, Gtk, GtkSource
 
     from setzer.document.ime_preedit import ImePreeditTracker, find_im_context
     from setzer.document.ime_preedit import is_composing as document_is_composing
 except (ImportError, ValueError) as error:  # 缺 PyGObject / GTK typelib
-    Gtk = GtkSource = ImePreeditTracker = find_im_context = None
+    Gdk = Gtk = GtkSource = ImePreeditTracker = find_im_context = None
     document_is_composing = None
     _IMPORT_ERROR = error
 
@@ -553,8 +553,76 @@ class LiveImContextTest(unittest.TestCase):
             tracker.shutdown()
             view.run_dispose()
 
+    def test_search_entry_internal_im_context_is_found(self):
+        r'''Gtk.SearchEntry 的 IM 控制器挂在内部 Gtk.Text 子件上，对入口本身
+        observe_controllers() 看不到；find_im_context 必须下探子件树。'''
+        entry = Gtk.SearchEntry()
+        context = find_im_context(entry)
+        self.assertIsNotNone(context)
+        self.assertIsInstance(context, Gtk.IMContext)
+
+        tracker = ImePreeditTracker(entry)
+        try:
+            context.emit('preedit-start')
+            self.assertTrue(tracker.is_composing)
+            context.emit('preedit-end')
+            self.assertFalse(tracker.is_composing)
+        finally:
+            tracker.shutdown()
+            entry.run_dispose()
+
+    def test_spin_button_internal_im_context_is_found(self):
+        r'''Gtk.SpinButton 内部同样是 Gtk.Text 子件承载 IMContext。'''
+        spin = Gtk.SpinButton.new_with_range(1, 10, 1)
+        context = find_im_context(spin)
+        self.assertIsNotNone(context)
+        self.assertIsInstance(context, Gtk.IMContext)
+
+        tracker = ImePreeditTracker(spin)
+        try:
+            context.emit('preedit-start')
+            self.assertTrue(tracker.is_composing)
+            context.emit('preedit-end')
+            self.assertFalse(tracker.is_composing)
+        finally:
+            tracker.shutdown()
+            spin.run_dispose()
+
 
 _display = None
+
+
+@unittest.skipIf(ImePreeditTracker is None,
+                 'PyGObject/GTK unavailable: %s' % _IMPORT_ERROR)
+class PopupSearchImeGateTest(unittest.TestCase):
+    '''弹层搜索框同样受 CAPTURE / IM 过滤顺序影响。'''
+
+    def setUp(self):
+        if not _display_ready():
+            self.skipTest('needs a GDK display')
+
+    def test_insert_snippet_dialog_yields_to_the_im_while_composing(self):
+        from setzer.dialogs.insert_snippet.insert_snippet import InsertSnippetDialog
+        dialog = InsertSnippetDialog(None)
+        context = find_im_context(dialog.search_entry)
+        self.assertIsNotNone(context)
+        activated = []
+        dialog.activate_selected = lambda: activated.append(True) or True
+        try:
+            context.emit('preedit-start')
+            for keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter,
+                           Gdk.KEY_Down, Gdk.KEY_Up):
+                with self.subTest(keyval=keyval):
+                    self.assertFalse(
+                        dialog.on_key_pressed(None, keyval, 0, 0))
+            self.assertEqual(activated, [])
+
+            context.emit('preedit-end')
+            self.assertTrue(dialog.on_key_pressed(None, Gdk.KEY_Return, 0, 0))
+            self.assertEqual(activated, [True])
+        finally:
+            dialog.ime_preedit.shutdown()
+            dialog.run_dispose()
 
 
 def _display_ready():

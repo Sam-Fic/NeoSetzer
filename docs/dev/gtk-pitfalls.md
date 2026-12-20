@@ -416,13 +416,21 @@ CJK 用户症状：组字（preedit）时敲 `"` 变成 ``` `` ```、敲 `(` 出
   preedit 而是直接 commit，闸门拿不到任何信号。多光标激活时**全新开始**的组字同样进不了
   输入法——正解是放弃在 CAPTURE 里吞可打印键、改为监听 insert-text 把提交文本镜像到各副
   光标，属架构级改动。
-- **弹层里的搜索框尚未同治**（同一个坑的另一半）：命令面板在 dialog 上挂 CAPTURE
-  处理器接管 ↑/↓/Enter（[dialog.py](../../setzer/command_palette/dialog.py)
-  `on_key_pressed`），祖先的 capture 早于搜索框自身的 IM 过滤，所以组字中按 Enter 选词会
-  直接激活选中行。`insert_snippet`、快捷键录制等 CAPTURE 用例同理，其中「录制按键」是
-  刻意为之，不该加闸门。要给弹层补闸门时，对**该输入控件**的 IMContext 建 tracker
-  （`ImePreeditTracker(entry)` 即可，`find_im_context` 对任何文本控件都成立），不要复用
-  编辑器的。
+- **弹层里的搜索框同属这一坑**：命令面板、文档切换器、Insert Snippet 在弹层/搜索框上挂
+  CAPTURE 处理器接管 ↑/↓/Enter，预览区悬浮页码框（`Gtk.SpinButton`）也在 CAPTURE 里拦截
+  Return 做「单次 Enter 提交」，祖先的 capture 早于输入框自身的 IM 过滤，组字中按
+  Enter 选词会直接激活选中行或提前跳页。修法是对**该输入控件**建
+  `ImePreeditTracker(entry)`，在吃键入口第一行 `if tracker.is_composing: return False`，
+  弹层关闭时调 `on_focus_out()` 兜底；不要复用编辑器的 tracker。注意
+  `Gtk.SearchEntry` / `Adw.EntryRow` / `Gtk.SpinButton` 把 IM 控制器挂在内部子件
+  `Gtk.Text` 上，只对入口自己 `observe_controllers()` 拿不到（返回 None），
+  `find_im_context` 现在会沿子件树下探。  快捷键录制按钮是刻意在输入法之前捕获按键，
+  不该加闸门；原生 `activate` / 对话框冒泡阶段的处理天然在 IM 过滤之后，无需处理。
+  另一类不是挂在输入控件自身、而是挂在**祖先容器**上的 CAPTURE 阅读器快捷键（如 PDF
+  预览的 Space/PgDn/方向键/Esc，见
+  [preview_controller.py](../../setzer/document/preview/preview_controller.py)）也会扫到
+  锚在视图里的弹层输入框（Find in PDF 搜索框、批注 TextView）：按焦点控件回溯到最近
+  的 `Gtk.Editable` / `Gtk.TextView` 就直接放行，避免组字按空格/方向键时翻页。
 
 先例：[ime_preedit.py](../../setzer/document/ime_preedit.py)（`find_im_context` +
 `ImePreeditTracker` + `is_composing(document)`），消费点见

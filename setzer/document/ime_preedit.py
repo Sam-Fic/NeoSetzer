@@ -33,7 +33,7 @@ from gi.repository import Gtk
 
 
 def find_im_context(source_view):
-    '''从视图内部控制器取出系统输入法 IMContext。
+    '''从文本控件的内部控制器取出系统输入法 IMContext。
 
     GTK4 的 Gtk.TextView/GtkSource.View 没有公开 get_im_context()，也没有
     可读的 im-context 属性；但它在构造时挂了一个 Gtk.EventControllerKey，
@@ -41,25 +41,40 @@ def find_im_context(source_view):
     这里用 observe_controllers() 枚举，取第一个带 IMContext 的按键控制器
     （GtkSource.View 内部另有一个不带 IMContext 的 CAPTURE 控制器，需跳过）。
 
+    Gtk.SearchEntry / Adw.EntryRow 这类复合控件把 IM 控制器挂在内部子件
+    Gtk.Text 上，对控件自身 observe_controllers() 看不到，所以要沿子件树
+    继续向下找；先查自身再查子件，对 GtkSource.View 的结果与旧实现一致。
+
     取不到（旧绑定/非 GTK4）时返回 None，调用方保持降级行为。
     '''
-    try:
-        controllers = source_view.observe_controllers()
-    except AttributeError:
-        return None
-    for index in range(controllers.get_n_items()):
-        controller = controllers.get_item(index)
-        if not isinstance(controller, Gtk.EventControllerKey):
-            continue
-        getter = getattr(controller, 'get_im_context', None)
-        if getter is None:
-            continue
+    pending = [source_view]
+    while pending:
+        widget = pending.pop(0)
         try:
-            im_context = getter()
-        except (TypeError, AttributeError):
-            continue
-        if im_context is not None:
-            return im_context
+            controllers = widget.observe_controllers()
+        except AttributeError:
+            controllers = None
+        if controllers is not None:
+            for index in range(controllers.get_n_items()):
+                controller = controllers.get_item(index)
+                if not isinstance(controller, Gtk.EventControllerKey):
+                    continue
+                getter = getattr(controller, 'get_im_context', None)
+                if getter is None:
+                    continue
+                try:
+                    im_context = getter()
+                except (TypeError, AttributeError):
+                    continue
+                if im_context is not None:
+                    return im_context
+        try:
+            child = widget.get_first_child()
+        except AttributeError:
+            child = None
+        while child is not None:
+            pending.append(child)
+            child = child.get_next_sibling()
     return None
 
 

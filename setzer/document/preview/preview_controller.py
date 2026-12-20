@@ -1358,6 +1358,20 @@ class PreviewController(object):
         ↑ / ↓        — 微调滚动（50px）
         跳转到指定页面走可配置键 pdf_goto_page（默认未绑定，见偏好设置）。
         '''
+        # 锚在本视图里的弹层（Find in PDF 搜索框、PDF 批注输入框）是视图的
+        # 后代控件，它们的按键也会从这里 CAPTURE 经过；焦点在文本输入上时
+        # 整组阅读器快捷键（Space/PgDn/Home/End/方向键/Esc）必须让给输入框，
+        # 否则组字选词时按空格/方向键会滚动或翻页（gtk-pitfalls §4.11）。
+        root_getter = getattr(self.view, 'get_root', None)
+        if callable(root_getter):
+            root = root_getter()
+            widget = root.get_focus() if root is not None else None
+            while widget is not None:
+                if isinstance(widget, (Gtk.Editable, Gtk.TextView)):
+                    return False
+                if widget is self.view:
+                    break
+                widget = widget.get_parent()
         if keyval == Gdk.KEY_Escape:
             if self.preview.area_select_mode:
                 # Esc 直接取消选中框选工具，同时丢弃未完成手势与已完成区域。

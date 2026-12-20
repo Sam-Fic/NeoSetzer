@@ -53,6 +53,7 @@ if gtk_ready:
     Adw.init()
     from setzer.app.service_locator import ServiceLocator
     from setzer.command_palette.dialog import CommandPaletteDialog
+    from setzer.document.ime_preedit import find_im_context
 
 
 class _FakeSettings:
@@ -202,6 +203,62 @@ class CommandPaletteScrollTest(unittest.TestCase):
             if not self._row_is_visible(index):
                 failures.append(index)
         self.assertEqual(failures, [], '上移时选中行移出可视区：%r' % failures[:8])
+
+
+@unittest.skipUnless(gtk_ready, 'GTK display not available')
+class CommandPaletteImeGateTest(unittest.TestCase):
+    '''组字期间命令面板的 CAPTURE 按键处理器必须让路给输入法。
+
+    搜索框的 IM 过滤发生在内部 GtkText 上，晚于挂在弹窗上的 CAPTURE
+    控制器；不先问 tracker，输入法组字中按 Enter 选词会直接激活命令。
+    '''
+
+    def setUp(self):
+        self._saved_settings = ServiceLocator.settings
+        ServiceLocator.settings = _FakeSettings()
+        self.window = Gtk.Window()
+        self.window.present()
+        self.dialog = CommandPaletteDialog(self.window, _FakeWorkspace())
+        self.dialog.present()
+        self.assertTrue(
+            pump_until(lambda: bool(self.dialog.command_rows)),
+            '命令面板没有可用行')
+        self.im_context = find_im_context(self.dialog.search_entry)
+        self.assertIsNotNone(self.im_context,
+                             '搜索框内部 IMContext 应可被找到')
+        self.executed = []
+        self.dialog.execute = lambda command: self.executed.append(command)
+
+    def tearDown(self):
+        self.dialog.close()
+        self.window.destroy()
+        ServiceLocator.settings = self._saved_settings
+
+    def test_composing_keys_yield_to_the_im(self):
+        self.im_context.emit('preedit-start')
+        self.assertTrue(self.dialog.ime_preedit.is_composing)
+        initial = self.dialog.get_selected_row()
+
+        for keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter,
+                       Gdk.KEY_Down, Gdk.KEY_Up):
+            with self.subTest(keyval=keyval):
+                self.assertFalse(
+                    self.dialog.on_key_pressed(None, keyval, 0, 0))
+
+        self.assertEqual(self.executed, [], '组字期间不应激活任何命令')
+        self.assertIs(self.dialog.get_selected_row(), initial,
+                      '组字期间方向键应归输入法翻页，不改选中行')
+
+    def test_enter_activates_again_after_composition_ends(self):
+        self.im_context.emit('preedit-start')
+        self.assertFalse(
+            self.dialog.on_key_pressed(None, Gdk.KEY_Return, 0, 0))
+
+        self.im_context.emit('preedit-end')
+        self.assertTrue(
+            self.dialog.on_key_pressed(None, Gdk.KEY_Return, 0, 0))
+
+        self.assertEqual(len(self.executed), 1)
 
 
 if __name__ == '__main__':

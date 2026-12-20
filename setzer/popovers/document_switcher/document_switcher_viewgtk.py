@@ -23,6 +23,7 @@ from gi.repository import Gtk, Adw, Gdk
 
 from setzer.app.ui_zoom import UIZoomManager
 from setzer.dialogs.helpers.dialog_viewgtk import DialogView
+from setzer.document.ime_preedit import ImePreeditTracker
 from setzer.helpers import a11y
 from setzer.helpers import clamp as clamp_tiers
 from setzer.helpers.clamp import scale_clamp_on_map
@@ -243,10 +244,15 @@ class DocumentSwitcherView(object):
         key_controller.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
         key_controller.connect('key-pressed', self.on_key_pressed)
         self.search_entry.add_controller(key_controller)
+        # 组字期间 Enter/方向键归输入法（选词/翻页），CAPTURE 早于搜索框内部
+        # Gtk.Text 的 IM 过滤，先问 tracker（docs/dev/gtk-pitfalls.md §4.11）。
+        self.ime_preedit = ImePreeditTracker(self.search_entry)
 
     # ---- keyboard flow (command-palette style) ----
 
     def on_key_pressed(self, controller, keyval, keycode, state):
+        if self.ime_preedit.is_composing:
+            return False
         # Home/End 放行给 entry 做文本光标导航；Enter 激活当前选中行。
         if keyval == Gdk.KEY_Down:
             self.select_relative(1)

@@ -139,6 +139,7 @@ class DocumentSwitcherKeyboardTest(unittest.TestCase):
         self.view.other_documents_row = self.other_row
         self.view._wired_listboxes = set()
         self.view._selected_row = None
+        self.view.ime_preedit = types.SimpleNamespace(is_composing=False)
 
     def refresh(self):
         self.view.refresh_selection_rows()
@@ -190,6 +191,21 @@ class DocumentSwitcherKeyboardTest(unittest.TestCase):
         handled = self.view.activate_selected()
         self.assertFalse(handled)
         self.assertEqual(self.set_root_row.activated, 0)
+
+    def test_composing_keys_yield_to_the_im(self):
+        self.refresh()
+        self.view.ime_preedit.is_composing = True
+        initial = self.view._selected_row
+
+        for keyval in (self.namespace['Gdk'].KEY_Return,
+                       self.namespace['Gdk'].KEY_KP_Enter,
+                       self.namespace['Gdk'].KEY_Down,
+                       self.namespace['Gdk'].KEY_Up):
+            with self.subTest(keyval=keyval):
+                self.assertFalse(self.view.on_key_pressed(None, keyval, 0, 0))
+
+        self.assertEqual(self.open_row.activated, 0)
+        self.assertIs(self.view._selected_row, initial)
 
     def test_down_moves_through_available_rows(self):
         self.refresh()
