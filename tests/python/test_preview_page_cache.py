@@ -167,7 +167,9 @@ class _RendererHarness:
                      'render_page_loop', '_process_magnifier_cache_todo'):
             method = _renderer_method(name, GObject=self.main_loop, GLib=self.main_loop,
                                       cairo=cairo,
-                                      MAGNIFIER_TILE_FACTOR=4)
+                                      MAGNIFIER_TILE_FACTOR=4,
+                                      animation_prefs=SimpleNamespace(
+                                          is_sidebar_animating=lambda: False))
             setattr(self, name, method.__get__(self))
         self._ensure_loops_started = _renderer_method(
             '_ensure_loops_started', GObject=self.main_loop, GLib=self.main_loop,

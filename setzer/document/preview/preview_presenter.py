@@ -356,20 +356,26 @@ class PreviewPresenter(object):
             self._last_build_result = message
 
     def on_layout_changed(self, preview):
-        self._selection_overlay_cache = dict()
-        self._synctex_overlay_cache = dict()
-        self._search_overlay_cache = dict()
-        self._block_overlay_cache = dict()
-        self._area_overlay_cache = dict()
-        self._diff_overlay_cache = dict()
-        self._page_box_cache = dict()
-        if self.preview.layout != None:
-            # Size the canvas-sized drawing area to the full PDF canvas; the
-            # Gtk.ScrolledWindow derives its adjustment uppers from this and
-            # provides the overlay scrollbars/viewport clipping.
-            self.view.drawing_area.set_content_width(self.preview.layout.canvas_width)
-            self.view.drawing_area.set_content_height(self.preview.layout.canvas_height)
-            self.view.content.queue_draw()
+        if self.preview.layout is None:
+            self._selection_overlay_cache = dict()
+            self._synctex_overlay_cache = dict()
+            self._search_overlay_cache = dict()
+            self._block_overlay_cache = dict()
+            self._area_overlay_cache = dict()
+            self._diff_overlay_cache = dict()
+            self._page_box_cache = dict()
+            return
+        # 缩放/侧栏动画期间 layout_changed 每帧触发。各叠层与页框缓存的键
+        # 已包含几何、尺寸、颜色等全部依赖；保留缓存可复用同尺寸 surface
+        # 原地重绘，避免每帧重新分配整页位图。旧页的清理仍由
+        # on_rendered_pages_changed 的页面淘汰逻辑负责，PDF 切换由
+        # on_pdf_changed 整体清空。
+        # Size the canvas-sized drawing area to the full PDF canvas; the
+        # Gtk.ScrolledWindow derives its adjustment uppers from this and
+        # provides the overlay scrollbars/viewport clipping.
+        self.view.drawing_area.set_content_width(self.preview.layout.canvas_width)
+        self.view.drawing_area.set_content_height(self.preview.layout.canvas_height)
+        self.view.content.queue_draw()
 
     def on_rendered_pages_changed(self, page_renderer):
         # 页面纹理已有像素预算并会按视口逐出；overlay 与纹理同尺寸，
@@ -733,7 +739,11 @@ class PreviewPresenter(object):
             bg_rgba = (1.0, 1.0, 1.0, 1.0)
         bx = max(1, int(round(layout.border_width * density_x)))
         by = max(1, int(round(layout.border_width * density_y)))
-        key = (disp_css_w, disp_css_h, wp, hp, bx, by, rotation, border_rgba, bg_rgba)
+        # 键不含显示尺寸：surface 总是按纹理像素绘制，再由下方矩阵缩放到
+        # 当前 disp_css_w/h。侧栏动画中页面显示尺寸每帧变化，但纹理尺寸与
+        # 描边像素不变，去掉显示尺寸才能跨帧命中缓存，避免每帧重分配整页
+        # 位图。
+        key = (wp, hp, bx, by, rotation, border_rgba, bg_rgba)
         box = self._page_box_cache.get(key)
         if box is None:
             wb, hb = wp + 2 * bx, hp + 2 * by
@@ -945,7 +955,8 @@ class PreviewPresenter(object):
             # 测试桩 / 精简 layout 没有版本号：退回按内容键控（行为不变）。
             version = tuple((r.x, r.y, r.width, r.height, r.kind)
                             for r in rectangles)
-        key = (version, sw, sh, colors, fill_alpha, stroke_alpha)
+        key = (version, sw, sh, int(original_width), int(original_height),
+               colors, fill_alpha, stroke_alpha)
         entry = self._diff_overlay_cache.get(page)
         if entry is not None and entry[1] == key:
             return entry[0]

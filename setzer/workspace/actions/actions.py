@@ -44,7 +44,7 @@ from setzer.dialogs.document_wizard.file_templates import (
     save_file_template,
 )
 from setzer.example_project.opener import ExampleProjectOpener
-from setzer.helpers import a11y, sandbox, toast, uri_launcher, viewer_protocol
+from setzer.helpers import a11y, animation_prefs, sandbox, toast, uri_launcher, viewer_protocol
 from setzer.helpers.flatpak_access import is_loose_flatpak_document
 from setzer.helpers.folder_project import find_main_documents
 from setzer.workspace import document_capabilities
@@ -69,6 +69,9 @@ class Actions(object):
         # adjustment changed 等），单次按键可能连续触发若干次。去抖后合并为
         # 一次实际刷新，避免重复 set_enabled 调用。
         self._update_actions_idle_id = None
+        # 侧栏动画期间编辑器重排会高频改 vadjustment 上界，触发的全量动作
+        # 刷新推迟到动画结束后合并执行一次（动画帧不做上百个 set_enabled）。
+        self._update_actions_after_animation_id = None
         self.add_action('new-latex-document', self.new_latex_document)
         self.add_action('new-typst-document', self.new_typst_document)
         self.add_action('new-bibtex-document', self.new_bibtex_document)
@@ -426,7 +429,24 @@ class Actions(object):
         self.update_actions()
 
     def on_adjustment_changed(self, adjustment):
+        if animation_prefs.is_sidebar_animating():
+            self._schedule_actions_after_animation()
+            return
         self.update_actions()
+
+    def _schedule_actions_after_animation(self):
+        if self._update_actions_after_animation_id is not None:
+            return
+        self._update_actions_after_animation_id = GLib.timeout_add(
+            80, self._run_actions_after_animation)
+
+    def _run_actions_after_animation(self):
+        self._update_actions_after_animation_id = None
+        if animation_prefs.is_sidebar_animating():
+            self._schedule_actions_after_animation()
+            return False
+        self._update_actions_now()
+        return False
 
     def update_actions(self):
         # 去抖入口：仅调度一次 idle，实际刷新在 _update_actions_now 中进行。
@@ -590,6 +610,9 @@ class Actions(object):
         # lookup_action 取；尚未注册时（Actions 早于 ShortcutAccels 初始化）
         # 跳过，由 ShortcutAccels 创建完成后的首次刷新补齐。
         buildable_target = self.workspace.get_root_or_active_buildable_document()
+        git_panel_enabled = (can_build
+                             and self.settings.get_value('preferences', 'git_sidebar_panel')
+                             and git_available())
         view_toggle_states = {
             'toggle-preview': document_capabilities.can_show_preview(buildable_target),
             'toggle-left-sidebar': document_capabilities.can_toggle_left_sidebar(document),
@@ -597,12 +620,8 @@ class Actions(object):
             'show-symbols': document_capabilities.can_show_symbols(document),
             'toggle-build-log': can_build,
             'toggle-ai-panel': can_build and is_ai_agent_enabled(self.settings),
-            'toggle-git-panel': (can_build
-                                 and self.settings.get_value('preferences', 'git_sidebar_panel')
-                                 and git_available()),
-            'git-refresh': (can_build
-                             and self.settings.get_value('preferences', 'git_sidebar_panel')
-                             and git_available()),
+            'toggle-git-panel': git_panel_enabled,
+            'git-refresh': git_panel_enabled,
         }
         for view_action_name, view_action_enabled in view_toggle_states.items():
             view_action = self.main_window.lookup_action(view_action_name)

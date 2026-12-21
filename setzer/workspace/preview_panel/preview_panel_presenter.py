@@ -1538,9 +1538,31 @@ class PreviewPanelPresenter(object):
 
     def on_zoom_level_changed(self, preview):
         self.update_label()
-        self.update_buttons()
+        # fit-to-width 动画期间 zoom_level_changed 每帧触发；update_buttons
+        # 会重算全部工具栏显隐、无障碍描述与菜单动作，绝大部分与缩放无关。
+        # PDF 档只需更新缩放按钮的上下限敏感态；片段档仍走完整刷新。
+        if self.mode == 'snippet':
+            self.update_buttons()
+        else:
+            self._update_zoom_sensitivity()
         self.update_zoom_level()
         self._sync_zoom_action_state()
+
+    def _update_zoom_sensitivity(self):
+        doc_preview = (getattr(self.document, 'preview', None)
+                       if self.document is not None else None)
+        if doc_preview is None or getattr(doc_preview, 'is_typst_preview', False):
+            return
+        has_pdf = doc_preview.poppler_document is not None
+        if not has_pdf:
+            self.view.zoom_in_button.set_sensitive(False)
+            self.view.zoom_out_button.set_sensitive(False)
+            return
+        zoom_level = doc_preview.zoom_manager.get_zoom_level()
+        self.view.zoom_in_button.set_sensitive(
+            zoom_level is not None and zoom_level < 4)
+        self.view.zoom_out_button.set_sensitive(
+            zoom_level is not None and zoom_level > 0.25)
 
     def on_zoom_mode_changed(self, zoom_manager):
         self._sync_fit_width_button()

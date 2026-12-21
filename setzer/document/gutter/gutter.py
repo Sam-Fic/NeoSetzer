@@ -181,6 +181,8 @@ class Gutter(object):
         # DocumentView.do_size_allocate 的观察者。
         self.document_view.add_size_observer(self.on_editor_size_changed)
         self.source_buffer.connect('notify::style-scheme', self.on_scheme_changed)
+        # 自动换行开关改变会改变几何指纹依赖（列宽是否参与行号 y 定位）。
+        self.source_view.connect('notify::wrap-mode', self._on_wrap_mode_changed)
 
         # 注意：gutter 不再挂自己的 EventControllerScroll。编辑器滚动完全由
         # document_controller 的滚动控制器（挂在 scrolled_window 上，CAPTURE
@@ -385,7 +387,14 @@ class Gutter(object):
         self.drawing_area.queue_draw()
 
     def on_adjustment_changed(self, adjustment):
-        self._schedule_refresh()
+        '''竖直调整范围变化（重排/缩放/修改）只需重绘，不要清离屏缓存。
+
+        缓存是否仍然有效由 _draw_cached_gutter 的几何指纹（换行时含列宽、
+        始终含文档总高与 scale）判定；这里顺带清缓存会让侧栏动画中每次
+        宽度/重排触发的 'changed' 都退化为整块重建。悬停折叠区不在缓存内，
+        照常刷新即可。'''
+        self.update_hovered_folding_region()
+        self.drawing_area.queue_draw()
 
     def on_editor_size_changed(self, width, height):
         '''编辑器分配尺寸变化时立即重绘 gutter（理由同 on_adjustment_value_changed）。
@@ -399,7 +408,16 @@ class Gutter(object):
         ——正是「行号慢正文一拍」。这里在分配阶段同步标脏，让行号与正文
         落在同一帧；离屏 surface 是否重建交给 _draw_cached_gutter 的几何
         指纹判定，不在此处清缓存。
+
+        不换行（Gtk.WrapMode.NONE == 0）时列宽不影响任何行的 y 坐标，
+        侧栏动画每帧只是改列宽；此时无需标脏重绘，离屏缓存可全程命中。
         '''
+        get_wrap_mode = getattr(self.source_view, 'get_wrap_mode', None)
+        if callable(get_wrap_mode) and int(get_wrap_mode()) == 0:
+            return
+        self.drawing_area.queue_draw()
+
+    def _on_wrap_mode_changed(self, *_args):
         self.drawing_area.queue_draw()
 
     def on_folding_state_changed(self, code_folding):
@@ -1079,7 +1097,14 @@ class Gutter(object):
         # 里的行号是按旧 y 画的：指纹不符时必须整块重建，否则会命中平移分支
         # 把行号画在与正文错开的位置上（表现为「行号慢文字一拍」）。
         # 两个读取都是 O(1) 属性访问，不进绘制热点。
-        geometry = (self.source_view.get_allocated_width(),
+        get_wrap_mode = getattr(self.source_view, 'get_wrap_mode', None)
+        wrapped = True
+        if callable(get_wrap_mode):
+            try:
+                wrapped = int(get_wrap_mode()) != 0
+            except (TypeError, ValueError):
+                wrapped = True
+        geometry = (self.source_view.get_allocated_width() if wrapped else 0,
                     int(self.adjustment.get_upper()))
 
         cache = self._gutter_cache

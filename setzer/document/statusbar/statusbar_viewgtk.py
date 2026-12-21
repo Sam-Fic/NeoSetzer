@@ -94,6 +94,7 @@ class StatusBarView(Gtk.Box):
         # 字段自然宽度缓存：隐藏字段沿用最后一次可见时的值，见
         # _refresh_width_cache。
         self._width_cache = {}
+        self._dirty_widths = set()
         self._hidden = set()
         # Gtk.Box spacing 和折叠判定里的像素余量不随主题 CSS 缩放，需按
         # 有效 UI 倍率手动换算（实例属性覆盖类常量，保留原始设计值）。
@@ -223,6 +224,15 @@ class StatusBarView(Gtk.Box):
                                    self.selection_label)
         for widget in self._fixed_right_items:
             widget.connect('notify::visible', lambda *_: self.request_reflow())
+        # 右侧按钮内嵌的标签变化不会经由按钮自身的 notify 暴露；内容一变
+        # 就失效对应按钮的宽度缓存，避免折叠判定使用过期宽度。
+        for button, label in ((self.disk_warning_button, self.disk_warning_label),
+                              (self.recovery_button, self.recovery_label),
+                              (self.build_status_button, self.build_status_label)):
+            label.connect(
+                'notify::label',
+                lambda _label, _pspec, widget=button:
+                    self._invalidate_width_cache(widget))
 
         self.append(self.info_box)
         self.append(self.spacer)
@@ -234,9 +244,16 @@ class StatusBarView(Gtk.Box):
 
     # ------- 窄宽度折叠 -------
 
+    def _invalidate_width_cache(self, widget):
+        self._dirty_widths.add(widget)
+        self.request_reflow()
+
     def _on_field_text_changed(self, label, _parameter):
         '''省略/折叠内容的兜底：tooltip 始终给出完整文本（§3.6）。'''
         label.set_tooltip_text(label.get_label() or None)
+        self._dirty_widths.add(label)
+        if label.get_visible():
+            self._width_cache.pop(label, None)
         self.request_reflow()
 
     @staticmethod
@@ -252,10 +269,16 @@ class StatusBarView(Gtk.Box):
         必须缓存：measure() 对**不可见**控件返回 (0, 0)。隐藏字段若按 0 参与
         「全部字段是否放得下」的判断，就会被放回；放回后又量到真实宽度而再次
         隐藏——拖动窗口时每 1~2px 翻转一次，表现为高频闪烁（2026-12-10 回归）。
-        隐藏字段沿用最后一次可见时的宽度，判定结果即与可见性历史无关。'''
+        隐藏字段沿用最后一次可见时的宽度，判定结果即与可见性历史无关。
+
+        可见字段也只在首次或文本变化（脏位）后测量：侧栏开合动画每帧都会
+        重跑折叠判定，重复 measure 走完整 Pango 排版纯属浪费。'''
         for label in self._info_labels:
             if label.get_visible():
-                self._width_cache[label] = self._measure_natural(label)
+                if (label in self._dirty_widths
+                        or label not in self._width_cache):
+                    self._width_cache[label] = self._measure_natural(label)
+                    self._dirty_widths.discard(label)
 
     def _info_total(self, hidden):
         '''给定隐藏集合时，左侧字段组所需的宽度（含字段间距）。'''
@@ -267,8 +290,17 @@ class StatusBarView(Gtk.Box):
 
     def _right_total(self):
         '''当前可见右侧项的宽度。spacer 有 hexpand，项间空隙不额外计。'''
-        return sum(self._measure_natural(widget)
-                   for widget in self._fixed_right_items if widget.get_visible())
+        total = 0
+        for widget in self._fixed_right_items:
+            if not widget.get_visible():
+                continue
+            width = self._width_cache.get(widget)
+            if width is None or widget in self._dirty_widths:
+                width = self._measure_natural(widget)
+                self._width_cache[widget] = width
+                self._dirty_widths.discard(widget)
+            total += width
+        return total
 
     def _compute_hidden(self, available_width):
         '''返回应隐藏的左侧字段集合。行/列永不返回。

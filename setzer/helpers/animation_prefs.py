@@ -47,6 +47,7 @@ Settings，使本特性不依赖入口脚本的新旧。
 gi 导入做成 try/except：本模块需要能被无界面单测直接 import（测试注入假 Gtk）。
 '''
 
+import time
 import weakref
 from contextlib import contextmanager
 
@@ -80,6 +81,11 @@ _gtk_settings_handler = None
 # no_transition() 自己翻转 gtk-enable-animations 时置位，避免把自己的
 # 临时改动当成系统设置变化再触发一次 apply_mode()。
 _suppress_system_notify = False
+# 侧栏/预览栏滑动动画进行中的近似窗口（秒）。Adw OverlaySplitView 的
+# 动画时长约 200ms；留一点余量，让逐帧优化（延迟渲染目标刷新等）在动画
+# 期间稳定生效，而不必依赖 libadwaita 私有动画对象。
+_sidebar_animation_until = 0.0
+_SIDEBAR_ANIMATION_GRACE_S = 0.32
 
 # Gtk.StackTransitionType.NONE 与 Gtk.RevealerTransitionType.NONE 同为 0，
 # 且 PyGObject 接受把 int 赋给枚举属性。减弱动画时只有 Stack 用这个值，
@@ -309,17 +315,29 @@ def no_transition():
         yield
 
 
+def is_sidebar_animating():
+    '''侧栏滑动动画是否（大约）仍在进行。
+
+    只用于跳过/合并动画期间的非必要逐帧开销，不参与状态正确性判定。
+    '''
+    return time.monotonic() < _sidebar_animation_until
+
+
 def set_show_sidebar(split_view, show):
     '''Adw.OverlaySplitView.set_show_sidebar 的减弱动画感知版本。
 
     调用期间在 split 上打 ``_setzer_syncing_visibility`` 标记：显隐观察者
     据此区分程序化写入与用户点外部/Esc（后者不经过这里）。
     '''
+    global _sidebar_animation_until
     previous = getattr(split_view, '_setzer_syncing_visibility', False)
     split_view._setzer_syncing_visibility = True
     try:
         with no_transition():
             split_view.set_show_sidebar(show)
+        if not is_reduced():
+            _sidebar_animation_until = (
+                time.monotonic() + _SIDEBAR_ANIMATION_GRACE_S)
     finally:
         split_view._setzer_syncing_visibility = previous
 

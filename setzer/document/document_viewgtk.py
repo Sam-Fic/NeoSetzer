@@ -272,21 +272,39 @@ class DocumentView(Gtk.Box):
         self._anchor_candidate = None
         width_changed = (self._allocation_last_width is not None
                          and width != self._allocation_last_width)
-        if (width_changed and self._scroll_anchor is None
+        wraps = True
+        get_wrap_mode = getattr(self.source_view, 'get_wrap_mode', None)
+        if callable(get_wrap_mode):
+            try:
+                wraps = int(get_wrap_mode()) != 0
+            except (TypeError, ValueError):
+                wraps = True
+        if (width_changed and wraps and self._scroll_anchor is None
                 and self._source_width_before > 0):
             self._anchor_candidate = self._capture_scroll_anchor()
 
     def _after_editor_allocate(self, width):
         try:
             if self.source_view.get_allocated_width() != self._source_width_before:
-                if self._scroll_anchor is None:
-                    self._scroll_anchor = self._anchor_candidate
-                if self._scroll_anchor is not None:
-                    self._restore_scroll_anchor(self._scroll_anchor)
-                    # 此处是同步恢复，TextView 的自动换行布局尚未校验完；
-                    # GTK 随后在空闲里重新校验并按自己的锚点再挪位。
-                    # 校验后（优先级更高）还需要再对齐一次。
-                    self._schedule_scroll_anchor_settle()
+                wraps = True
+                get_wrap_mode = getattr(self.source_view, 'get_wrap_mode', None)
+                if callable(get_wrap_mode):
+                    try:
+                        wraps = int(get_wrap_mode()) != 0
+                    except (TypeError, ValueError):
+                        wraps = True
+                # 不换行时行高与 y 坐标完全不随列宽变化，不需要真实的
+                # get_iter_location/set_value 锚点校验（还会触发调整值和
+                # 惰性重排）；侧栏动画每帧都做纯属浪费。
+                if wraps:
+                    if self._scroll_anchor is None:
+                        self._scroll_anchor = self._anchor_candidate
+                    if self._scroll_anchor is not None:
+                        self._restore_scroll_anchor(self._scroll_anchor)
+                        # 此处是同步恢复，TextView 的自动换行布局尚未校验完；
+                        # GTK 随后在空闲里重新校验并按自己的锚点再挪位。
+                        # 校验后（优先级更高）还需要再对齐一次。
+                        self._schedule_scroll_anchor_settle()
         finally:
             self._in_size_allocate = False
             self._anchor_candidate = None

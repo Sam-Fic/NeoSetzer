@@ -30,7 +30,7 @@ import os
 import uuid
 
 from setzer.app.service_locator import ServiceLocator
-from setzer.helpers import toast
+from setzer.helpers import animation_prefs, toast
 from setzer.helpers.sync_debug import sync_debug
 from setzer.app.color_manager import ColorManager
 from setzer.dialogs.go_to_page.go_to_page import GoToPageDialog
@@ -139,6 +139,13 @@ class PreviewController(object):
         key_controller.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
         key_controller.connect('key-pressed', self.on_key_pressed)
         self.view.add_controller(key_controller)
+        # 预览侧栏关闭时 AdwOverlaySplitView 仍会保留其宽度并响应左栏开合
+        # 改变这个隐藏面板的宽度；此时做 layout/zoom 重算是纯浪费。重新
+        # 映射时补一次尺寸同步，保证恢复显示时几何是最新的。
+        self.view.connect('map', self._on_view_mapped)
+
+    def _on_view_mapped(self, *_args):
+        self.on_size_change()
 
     def on_size_change(self, *arguments):
         # 视口尺寸变化是在布局/分配过程中由 adjustment 的 page-size 变化触发的。
@@ -146,6 +153,10 @@ class PreviewController(object):
         # 之后的分配才把绘图区挪到新位置：画面会先按旧位移绘制，等分配真正发生
         # 后再整体跳一下（减弱动画时侧栏瞬间切换，这一跳最明显）。推迟到空闲
         # 阶段处理，让几何与滚动值在下一帧分配前就绪；连续多次变化只处理一次。
+        view = getattr(self, 'view', None)
+        get_mapped = getattr(view, 'get_mapped', None)
+        if callable(get_mapped) and not get_mapped():
+            return
         if self._size_change_idle_id is not None:
             return
         self._size_change_idle_id = GLib.idle_add(
@@ -153,6 +164,10 @@ class PreviewController(object):
 
     def _handle_size_change(self):
         self._size_change_idle_id = None
+        view = getattr(self, 'view', None)
+        get_mapped = getattr(view, 'get_mapped', None)
+        if callable(get_mapped) and not get_mapped():
+            return GLib.SOURCE_REMOVE
         # 先记下当前视野（页号 + 页内比例），fit 模式重算缩放并重建布局后再
         # 还原；若沿用绝对像素偏移，重建后画面会落到别的内容上。
         anchor = self._capture_viewport_anchor()
@@ -221,7 +236,11 @@ class PreviewController(object):
         selecting = getattr(self.preview, 'text_selection_dragging', False)
         # 按住放大镜期间光标已固定为 zoom-in，悬停链接 / 角标的命中测试
         # 纯属浪费（松手时 on_primary_button_release 会重新计算）。
-        if not selecting and not area_dragging and not self._magnifier_active:
+        if (not selecting and not area_dragging
+                and not self._magnifier_active
+                and not animation_prefs.is_sidebar_animating()):
+            # 侧栏动画期间滚动偏移来自布局重算后的锚点还原，不是用户滚动；
+            # 此时悬停链接命中测试每帧重建毫无意义（指针也多半不在文档上）。
             self.update_cursor()
         # 放大镜激活期间滚轮滚动：光标视口坐标不变但文档位置变了，
         # 需要重新换算、重渲染并重新定位浮窗。

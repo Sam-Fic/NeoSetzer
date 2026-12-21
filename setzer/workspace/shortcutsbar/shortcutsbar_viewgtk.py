@@ -174,6 +174,10 @@ class ShortcutsBar(Gtk.Box):
         self._more_model.append_section(None, self._overflow_model)
         self._more_model.append_section(None, self._static_model)
         self._more_menu_refresh_pending = False
+        # 菜单模型重建（含 5 个嵌套子菜单的整棵 PopoverMenu）非常昂贵；
+        # 只有用户真正展开（或初始化尚未映射）时才应用到按钮上。侧栏动画
+        # 会持续改变快捷栏宽度、触发 overflow 集合变化，不能因此同步重建。
+        self._more_menu_dirty = False
 
         # 按钮元信息：icon_name, tooltip, menu_model (仅 MenuButton 有)
         self._button_meta = {}
@@ -580,20 +584,33 @@ class ShortcutsBar(Gtk.Box):
         self._refresh_more_menu_model()
 
     def _refresh_more_menu_model(self):
-        '''用新的 overflow / static 段重组「更多」模型并换掉 popover。'''
+        '''用新的 overflow / static 段重组「更多」模型并换掉 popover。
+
+        运行期只更新轻量的 Gio.Menu 并标记 dirty；真正昂贵的
+        PopoverMenu（含嵌套子菜单页面）重建推迟到用户展开菜单，或在
+        初始化尚未映射时立即完成，保证首帧菜单模型可断言且可用。'''
         self._more_model = Gio.Menu()
         self._more_model.append_section(None, self._overflow_model)
         self._more_model.append_section(None, self._static_model)
+        self._more_menu_dirty = True
 
         popover = self.button_more.get_popover()
         if popover is not None and popover.get_visible():
             # 菜单开着时换模型会让 popover 被拆、按钮停在按下态（历史坑位）。
             self._more_menu_refresh_pending = True
             return
-        self._apply_more_menu_model()
+        if not self.button_more.get_mapped():
+            # 尚未映射（初始化/测试）：立即建立菜单，保持可预期。
+            self._apply_more_menu_model()
+
+    def _on_more_popup_create(self, *_args):
+        '''Gtk.MenuButton 展开前回调：把最新模型应用到新的 PopoverMenu。'''
+        if self._more_menu_dirty or self._more_menu_refresh_pending:
+            self._apply_more_menu_model()
 
     def _apply_more_menu_model(self):
         self._more_menu_refresh_pending = False
+        self._more_menu_dirty = False
         # 先销毁旧 popover 再设置新模型：让 Gtk.PopoverMenu 连同其嵌套
         # 子菜单页面一起重建，避免旧页面残留。
         self.button_more.set_popover(None)
@@ -605,9 +622,9 @@ class ShortcutsBar(Gtk.Box):
         return False
 
     def _on_more_popover_closed(self, popover):
-        if self._more_menu_refresh_pending:
-            self._more_menu_refresh_pending = False
-            GLib.idle_add(self._apply_more_menu_model)
+        # 菜单开着期间模型被标记 dirty 时，关闭后无需重建；下次展开前
+        # 由 _on_more_popup_create 一次性应用最新模型。
+        self._more_menu_refresh_pending = False
 
     # ------- right button construction helpers -------
 
@@ -636,6 +653,9 @@ class ShortcutsBar(Gtk.Box):
         self.button_more = Gtk.MenuButton()
         self.button_more.set_icon_name('view-more-symbolic')
         self.button_more.add_css_class('flat')
+        # 展开时才把最新模型同步到 PopoverMenu：重排 overflow 只更新
+        # Gio.Menu 数据，不立刻重建整棵弹出菜单。
+        self.button_more.set_create_popup_func(self._on_more_popup_create)
         self.button_more.set_menu_model(self._more_model)
         shortcut_tooltips.set_tooltip(self.button_more, _('More Options'))
         a11y.label_widget(self.button_more, _('More Options'))

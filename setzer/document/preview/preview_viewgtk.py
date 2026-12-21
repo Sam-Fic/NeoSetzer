@@ -65,6 +65,7 @@ class PageIndicatorButton(Gtk.Button):
         self._label.set_label('1')
         self.set_child(self._label)
         self._page_number = None
+        self._badge_width = None
 
     def set_page_number(self, page_number_1based):
         '''更新页码。同步设置内部缓存和 label 文本。
@@ -75,7 +76,10 @@ class PageIndicatorButton(Gtk.Button):
 
         tooltip 与无障碍名带页码：固定文案「Scroll this page to the top」
         对屏幕阅读器每个按钮听起来一样，带页码才能区分（§4.3）。'''
+        if self._page_number == page_number_1based:
+            return
         self._page_number = page_number_1based
+        self._badge_width = None
         self._label.set_text(str(page_number_1based))
         accessible_text = _('Scroll page {} to the top').format(page_number_1based)
         self.set_tooltip_text(accessible_text)
@@ -434,6 +438,11 @@ class PreviewView(Gtk.Box):
 
         每次滚动回调都调用:可见标志位无变化时也不早退（因为 visible_pages
         可能变化），定时器始终重置。'''
+        if (not self._page_indicator_visible
+                and animation_prefs.is_sidebar_animating()):
+            # 侧栏滑动引起的滚动偏移是几何重算的副产物；不要让页码徽章
+            # 因此整段动画期间常驻并逐帧重排定位。
+            return
         if visible_pages is not None and layout is not None:
             self._update_indicator_button_positions(visible_pages, layout)
         self._page_indicator_visible = True
@@ -468,15 +477,48 @@ class PreviewView(Gtk.Box):
                 page_number = visible_pages[i]
                 page_top = layout.get_page_top(page_number - 1)
                 if page_top is None:
-                    revealer.set_reveal_child(False)
+                    if getattr(revealer, '_setzer_indicator_revealed', None) is not False:
+                        revealer.set_reveal_child(False)
+                        try:
+                            revealer._setzer_indicator_revealed = False
+                        except (AttributeError, TypeError):
+                            pass
                     continue
                 btn.set_page_number(page_number)
-                _, badge_width, _, _ = btn.measure(Gtk.Orientation.HORIZONTAL, -1)
+                badge_width = getattr(btn, '_badge_width', None)
+                if badge_width is None:
+                    _, badge_width, _, _ = btn.measure(Gtk.Orientation.HORIZONTAL, -1)
+                    try:
+                        btn._badge_width = badge_width
+                    except (AttributeError, TypeError):
+                        pass
                 self.content.move_overlay_widget(revealer, right_edge - badge_width, page_top + 10)
-                revealer.set_reveal_child(True)
+                if getattr(revealer, '_setzer_indicator_revealed', None) is not True:
+                    revealer.set_reveal_child(True)
+                    try:
+                        revealer._setzer_indicator_revealed = True
+                    except (AttributeError, TypeError):
+                        pass
             else:
                 # 池中多余的按钮淡出（被本次可见页列表压缩掉的部分）
-                revealer.set_reveal_child(False)
+                if getattr(revealer, '_setzer_indicator_revealed', None) is not False:
+                    revealer.set_reveal_child(False)
+                    try:
+                        revealer._setzer_indicator_revealed = False
+                    except (AttributeError, TypeError):
+                        pass
+
+    @staticmethod
+    def _set_indicator_revealed(revealer, revealed):
+        '''幂等设置 reveal 状态；侧栏动画期间滚动回调每帧都会走到这里。'''
+        current = getattr(revealer, '_setzer_indicator_revealed', None)
+        if current is revealed:
+            return
+        revealer.set_reveal_child(revealed)
+        try:
+            revealer._setzer_indicator_revealed = revealed
+        except (AttributeError, TypeError):
+            pass
 
     def _on_indicator_button_clicked(self, button):
         '''按钮 clicked 信号统一处理：读出该按钮代表的页码，回调给外部。'''
@@ -499,7 +541,7 @@ class PreviewView(Gtk.Box):
         if self._page_indicator_visible:
             self._page_indicator_visible = False
             for revealer in self._page_indicator_revealers:
-                revealer.set_reveal_child(False)
+                self._set_indicator_revealed(revealer, False)
         return False
 
     def is_page_indicator_visible(self):
@@ -514,7 +556,7 @@ class PreviewView(Gtk.Box):
         if self._page_indicator_visible:
             self._page_indicator_visible = False
             for revealer in self._page_indicator_revealers:
-                revealer.set_reveal_child(False)
+                self._set_indicator_revealed(revealer, False)
 
 
 class BlankSlateView(Gtk.Box):

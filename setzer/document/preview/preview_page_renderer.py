@@ -26,6 +26,7 @@ import time
 import numpy as np
 
 from setzer.app.color_manager import ColorManager
+from setzer.helpers import animation_prefs
 from setzer.document.preview.magnifier_geometry import (
     MAGNIFIER_TILE_FACTOR,
     apply_magnifier_crop_transform,
@@ -102,8 +103,12 @@ class PreviewPageRenderer(Observable):
         self.is_active_lock = threading.Lock()
         self.is_active = False
 
-        self.preview.connect('position_changed', self.on_layout_or_position_changed)
-        self.preview.connect('layout_changed', self.on_layout_or_position_changed)
+        self.preview.connect(
+            'position_changed',
+            getattr(self, 'on_position_changed', self.on_layout_or_position_changed))
+        self.preview.connect(
+            'layout_changed',
+            getattr(self, 'on_layout_changed', self.on_layout_or_position_changed))
         self.preview.connect('recolor_pdf_changed', self.on_recolor_pdf_changed)
         # 保存回调引用以便 shutdown 时断开 settings 单例连接。
         self._settings_callback = self.on_settings_changed
@@ -155,6 +160,74 @@ class PreviewPageRenderer(Observable):
         self._rendered_pages_idle_id = None
         self._magnifier_result_idle_id = None
         self._shutting_down = False
+        # 连续 layout 变化（窗口拖动/侧栏开合/适应宽度动画）期间合并渲染
+        # 目标刷新：每帧重建目标会不断把上一帧的在途渲染作废，渲染线程持续
+        # 渲染永远不会被显示的中间尺寸。布局本身仍每帧更新（绘制端按新
+        # 几何缩放旧纹理，动画观感不变），只在变化停下后重排一次高清渲染。
+        self._layout_update_timeout_id = None
+        self._last_layout_change_time = None
+        self._rapid_layout_until = None
+
+    def on_layout_changed(self, notifying_object):
+        if self.preview.layout is None:
+            self._cancel_rendered_pages_update()
+            self._last_layout_change_time = None
+            self.on_layout_or_position_changed(notifying_object)
+            return
+        if animation_prefs.is_sidebar_animating():
+            # 侧栏滑动期间连第一帧也不排队渲染：任何中间缩放的渲染任务
+            # 都会在动画中途回传并触发一次大纹理替换，造成肉眼可见的掉帧。
+            now = time.monotonic()
+            self._last_layout_change_time = now
+            self._rapid_layout_until = now + self._LAYOUT_RAPID_WINDOW_SECONDS
+            self._schedule_rendered_pages_update()
+            return
+        now = time.monotonic()
+        previous = self._last_layout_change_time
+        self._last_layout_change_time = now
+        if (previous is not None
+                and now - previous < self._LAYOUT_RAPID_WINDOW_SECONDS):
+            self._rapid_layout_until = now + self._LAYOUT_RAPID_WINDOW_SECONDS
+            self._schedule_rendered_pages_update()
+            return
+        self._cancel_rendered_pages_update()
+        self.on_layout_or_position_changed(notifying_object)
+
+    def on_position_changed(self, notifying_object):
+        if (animation_prefs.is_sidebar_animating()
+                or (self._rapid_layout_until is not None
+                    and time.monotonic() < self._rapid_layout_until)):
+            self._schedule_rendered_pages_update()
+            return
+        self.on_layout_or_position_changed(notifying_object)
+
+    _LAYOUT_RAPID_WINDOW_SECONDS = 0.14
+    _LAYOUT_RENDER_SETTLE_MS = 80
+
+    def _schedule_rendered_pages_update(self):
+        if self._layout_update_timeout_id is not None:
+            GLib.Source.remove(self._layout_update_timeout_id)
+        self._layout_update_timeout_id = GLib.timeout_add(
+            self._LAYOUT_RENDER_SETTLE_MS, self._flush_rendered_pages_update)
+
+    def _cancel_rendered_pages_update(self):
+        if self._layout_update_timeout_id is not None:
+            GLib.Source.remove(self._layout_update_timeout_id)
+            self._layout_update_timeout_id = None
+        self._rapid_layout_until = None
+
+    def _flush_rendered_pages_update(self):
+        self._layout_update_timeout_id = None
+        if animation_prefs.is_sidebar_animating():
+            self._layout_update_timeout_id = GLib.timeout_add(
+                self._LAYOUT_RENDER_SETTLE_MS,
+                self._flush_rendered_pages_update)
+            return GLib.SOURCE_REMOVE
+        self._last_layout_change_time = None
+        self._rapid_layout_until = None
+        if self.preview.layout is not None:
+            self.on_layout_or_position_changed(self.preview)
+        return GLib.SOURCE_REMOVE
 
     def on_layout_or_position_changed(self, notifying_object):
         if self.preview.layout != None:
@@ -247,6 +320,11 @@ class PreviewPageRenderer(Observable):
             if self._magnifier_result_idle_id is not None:
                 GLib.Source.remove(self._magnifier_result_idle_id)
                 self._magnifier_result_idle_id = None
+        if self._layout_update_timeout_id is not None:
+            GLib.Source.remove(self._layout_update_timeout_id)
+            self._layout_update_timeout_id = None
+        self._last_layout_change_time = None
+        self._rapid_layout_until = None
         with self.is_active_lock:
             self.is_active = False
         self.rendered_pages = dict()
@@ -282,6 +360,12 @@ class PreviewPageRenderer(Observable):
             with self.is_active_lock:
                 is_active = self.is_active
             todo = None
+            if is_active and animation_prefs.is_sidebar_animating():
+                # 侧栏滑动期间不做整页 Poppler 栅格化：渲染会占用 CPU 并
+                # 竞争 GIL（PyGObject 调用未必释放），很容易把动画帧顶掉。
+                # 暂停取新任务，积压任务在动画结束后继续处理。
+                time.sleep(0.03)
+                continue
             if is_active:
                 # 取任务顺序：高优先级非阻塞 → 低优先级非阻塞 → 高优先级阻塞
                 # 等待（50ms timeout）。高优先级永远优先；仅当两级队列都空时

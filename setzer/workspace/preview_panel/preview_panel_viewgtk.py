@@ -152,6 +152,8 @@ class PreviewPanelView(Gtk.Box):
         self._last_reflow_width = None
         self._last_content_width = 0
         self._width_cache = {}
+        self._dirty_widths = set()
+        self._floating_widths_cache = None
         self._collapsed = set()
         self._base_visible = {}
         self._applying_visibility = False
@@ -566,6 +568,12 @@ class PreviewPanelView(Gtk.Box):
             self.zoom_controls.append(widget)
         # 初始隐藏；presenter 首次 update_buttons 按内容决定显隐。
         self.zoom_controls.set_visible(False)
+        self.zoom_controls.connect(
+            'notify::visible', self._on_floating_visibility_changed)
+        for widget in (self.zoom_out_button, self.fit_width_button,
+                       self.zoom_level_button, self.zoom_in_button):
+            widget.connect(
+                'notify::visible', self._on_floating_visibility_changed)
 
         # 圆角裁剪在分数缩放下是亚像素抗锯齿的，边缘像素会混入最底层子件
         # 颜色。PDF 页是白色，直接贴边会在卡片边缘留下 1px 白缝。让 stack
@@ -647,7 +655,6 @@ class PreviewPanelView(Gtk.Box):
     def set_item_visible(self, widget, visible):
         '''presenter 设置基础可见性的唯一入口（兼容无通知的重复隐藏）。'''
         visible = bool(visible)
-        self._base_visible[widget] = visible
         if widget in self._reflow_widgets():
             shown = visible and (
                 not self._reflow_enabled or widget not in self._collapsed)
@@ -657,12 +664,25 @@ class PreviewPanelView(Gtk.Box):
             shown = visible and not self._page_label_compact
         else:
             shown = visible
+        # 高频调用方（缩放动画期间每帧调用的 update_label / update_buttons）
+        # 常常只是重申同一状态；状态未变时直接返回，避免无意义地失效 reflow
+        # 并同步递归重算整个工具栏。
+        if (self._base_visible.get(widget) == visible
+                and widget.get_visible() == shown):
+            return
+        self._base_visible[widget] = visible
         if widget.get_visible() != shown:
             self._applying_visibility = True
             try:
                 widget.set_visible(shown)
             finally:
                 self._applying_visibility = False
+        if shown and self._is_base_visible(widget):
+            # 新显示/文本可能有变化；只失效该控件与悬浮胶囊的缓存。
+            self._width_cache.pop(widget, None)
+            self._dirty_widths.discard(widget)
+        if widget is self.paging_of_label:
+            self._floating_widths_cache = None
         self._last_reflow_width = None
         if widget in self._actionable_widgets():
             self._schedule_overflow_menu_refresh()
@@ -704,9 +724,21 @@ class PreviewPanelView(Gtk.Box):
         return True
 
     def _on_reflow_content_changed(self, widget, parameter=None):
-        # 隐藏控件 measure()=0：不可见时保留最后有效宽度，供恢复判定使用。
+        # 隐藏控件 measure()=0：可见控件立即失效，隐藏控件标记脏位，等重新
+        # 可见时再测量；其余控件沿用缓存，避免侧栏动画每帧重复 Pango 测量。
+        self._dirty_widths.add(widget)
         if widget.get_visible():
             self._width_cache.pop(widget, None)
+        if widget is self.paging_of_label:
+            self._floating_widths_cache = None
+        self._last_reflow_width = None
+        self.request_reflow()
+
+    def _on_floating_visibility_changed(self, _widget, _parameter=None):
+        '''缩放胶囊或内部按钮显隐变化：只失效悬浮宽度缓存。'''
+        if self._floating_measuring:
+            return
+        self._floating_widths_cache = None
         self._last_reflow_width = None
         self.request_reflow()
 
@@ -721,6 +753,7 @@ class PreviewPanelView(Gtk.Box):
         '''页码胶囊跟随两个子控件显隐；presenter 直接 set_visible 时也生效。'''
         if self._floating_measuring:
             return
+        self._floating_widths_cache = None
         self._sync_page_indicator_visibility()
         self._last_reflow_width = None
         self.request_reflow()
@@ -785,11 +818,18 @@ class PreviewPanelView(Gtk.Box):
         return max(minimum, natural)
 
     def _refresh_width_cache(self):
-        '''隐藏控件 measure() 返回 0，必须缓存其最后可见宽度。'''
+        '''隐藏控件 measure() 返回 0，必须缓存其最后可见宽度。
+
+        可见控件也只在首次或内容变化（脏位）时测量：侧栏开合动画每帧都会
+        经过 reflow_for_width，重复 measure 走完整 Pango 排版的代价远高于
+        后面的纯算术收敛。'''
         for widget in self._reflow_widgets():
-            if widget.get_visible():
+            if not widget.get_visible():
+                continue
+            if widget in self._dirty_widths or widget not in self._width_cache:
                 self._width_cache[widget] = self._measure_natural(widget)
-        if self.more_button.get_visible():
+                self._dirty_widths.discard(widget)
+        if self.more_button.get_visible() and self._more_button_width <= 0:
             self._more_button_width = self._measure_natural(self.more_button)
 
     def _reflow_widgets(self):
@@ -891,8 +931,9 @@ class PreviewPanelView(Gtk.Box):
                 visible = self._is_base_visible(widget) and widget not in collapsed
                 if widget.get_visible() != visible:
                     widget.set_visible(visible)
-            self.more_button.set_visible(
-                self._has_actionable_overflow(collapsed))
+            more_visible = self._has_actionable_overflow(collapsed)
+            if self.more_button.get_visible() != more_visible:
+                self.more_button.set_visible(more_visible)
         finally:
             self._applying_visibility = False
         self._sync_center_spring()
@@ -908,8 +949,9 @@ class PreviewPanelView(Gtk.Box):
         两处都不占（见 pdf_preview_window._move_toolbar_into_headerbar）。
         '''
         count_shown = self.diff_count_label.get_visible()
-        self.stale_label.set_hexpand(
-            not count_shown and self._reflow_enabled)
+        expand = not count_shown and self._reflow_enabled
+        if self.stale_label.get_hexpand() != expand:
+            self.stale_label.set_hexpand(expand)
 
     def _update_diff_center_text(self):
         '''把刷新状态、计数与来源说明合并为一行居中显示。
@@ -995,7 +1037,11 @@ class PreviewPanelView(Gtk.Box):
             self.ZOOM_CONTROLS_RIGHT_MARGIN * 2
             + self.FLOATING_CAPSULES_GAP)
         available = overlay_width - reserved
-        zoom_width, full_width, compact_width = self._measure_floating_widths()
+        widths = self._floating_widths_cache
+        if widths is None:
+            widths = self._measure_floating_widths()
+            self._floating_widths_cache = widths
+        zoom_width, full_width, compact_width = widths
         room = available - zoom_width
         compact = full_width > room
         suppressed = compact and compact_width > room
