@@ -32,6 +32,12 @@ import uuid
 from setzer.app.service_locator import ServiceLocator
 from setzer.helpers import animation_prefs, toast
 from setzer.helpers.sync_debug import sync_debug
+from setzer.helpers.split_widths import (
+    PREVIEW_MIN_FRACTION,
+    PREVIEW_MAX_FRACTION,
+    SIDEBAR_MAX_FRACTION,
+    SIDEBAR_MIN_FRACTION,
+)
 from setzer.app.color_manager import ColorManager
 from setzer.dialogs.go_to_page.go_to_page import GoToPageDialog
 from setzer.document.preview.magnifier_geometry import (
@@ -141,6 +147,11 @@ class PreviewController(object):
         self._sidebar_animation_anchor = None
         self._sidebar_animation_last_width = None
         self._sidebar_animation_stable_polls = 0
+        # 新的预览快照冻结：动画期间只缩放预览快照纹理，结束后再重建一次布局。
+        self._sidebar_snapshot_start_id = None
+        self._sidebar_animation_legacy_fallback = False
+        # 手动拖动分割线期间也沿用预览快照，拖动中不再逐帧重建 PDF 布局。
+        self._preview_drag_snapshot_active = False
 
         # 键盘导航：PgUp/PgDn 翻页、Home/End 首末页、方向键微调；跳页读
         # 可配置键 pdf_goto_page（见 _matches_goto_page_shortcut）。
@@ -156,6 +167,14 @@ class PreviewController(object):
         self.view.connect('map', self._on_view_mapped)
 
     def _on_view_mapped(self, *_args):
+        view = getattr(self, 'view', None)
+        if not animation_prefs.is_sidebar_animating():
+            cancel = getattr(view, 'cancel_sidebar_animation_snapshot', None)
+            if callable(cancel):
+                try:
+                    cancel()
+                except Exception:
+                    pass
         self.on_size_change()
 
     def on_size_change(self, *arguments):
@@ -168,9 +187,16 @@ class PreviewController(object):
         get_mapped = getattr(view, 'get_mapped', None)
         if callable(get_mapped) and not get_mapped():
             return
-        if animation_prefs.is_sidebar_animating():
-            self._handle_sidebar_animation_size_change()
+        if getattr(self, '_preview_drag_snapshot_active', False):
             return
+        if animation_prefs.is_sidebar_animating():
+            if getattr(self, '_sidebar_animation_legacy_fallback', False):
+                self._handle_sidebar_animation_size_change()
+            else:
+                self._schedule_preview_sidebar_snapshot()
+            return
+        if getattr(self, '_sidebar_animation_legacy_fallback', False):
+            self._sidebar_animation_legacy_fallback = False
         if getattr(self, '_sidebar_animation_frozen', False):
             self._finish_sidebar_animation_freeze()
         if self._size_change_idle_id is not None:
@@ -178,7 +204,175 @@ class PreviewController(object):
         self._size_change_idle_id = GLib.idle_add(
             self._handle_size_change, priority=GLib.PRIORITY_HIGH_IDLE)
 
-    def _estimate_sidebar_animation_target_width(self):
+    def _schedule_preview_sidebar_snapshot(self):
+        '''动画期间首次收到尺寸变化时，推迟到空闲阶段抓取预览快照。'''
+        view = getattr(self, 'view', None)
+        is_active = getattr(view, 'is_sidebar_animation_snapshot_active', None)
+        if callable(is_active) and is_active():
+            return
+        starter = getattr(view, 'start_sidebar_animation_snapshot', None)
+        if not callable(starter):
+            self._sidebar_animation_legacy_fallback = True
+            self._handle_sidebar_animation_size_change()
+            return
+        if getattr(self, '_sidebar_snapshot_start_id', None) is not None:
+            return
+        self._sidebar_snapshot_start_id = GLib.idle_add(
+            self._start_preview_sidebar_snapshot,
+            priority=GLib.PRIORITY_HIGH_IDLE)
+
+    def _start_preview_sidebar_snapshot(self):
+        self._sidebar_snapshot_start_id = None
+        view = getattr(self, 'view', None)
+        if not animation_prefs.is_sidebar_animating():
+            return GLib.SOURCE_REMOVE
+        get_mapped = getattr(view, 'get_mapped', None)
+        if callable(get_mapped) and not get_mapped():
+            return GLib.SOURCE_REMOVE
+        zoom_manager = getattr(
+            getattr(self, 'preview', None), 'zoom_manager', None)
+        zoom_mode = getattr(zoom_manager, 'zoom_mode', 'fit_to_width')
+        stretch = zoom_mode in ('fit_to_width', 'fit_to_text_width')
+        starter = getattr(view, 'start_sidebar_animation_snapshot', None)
+        started = False
+        if callable(starter):
+            try:
+                started = bool(starter(stretch))
+            except Exception:
+                started = False
+        if not started:
+            self._sidebar_animation_legacy_fallback = True
+            self._handle_sidebar_animation_size_change()
+        return GLib.SOURCE_REMOVE
+
+    def start_drag_preview_snapshot(self, kind='preview'):
+        '''手动拖动分隔线开始时冻结预览为纹理，避免逐帧重排 PDF。'''
+        view = getattr(self, 'view', None)
+        if view is None:
+            return False
+        get_mapped = getattr(view, 'get_mapped', None)
+        if callable(get_mapped) and not get_mapped():
+            return False
+        is_active = getattr(view, 'is_sidebar_animation_snapshot_active', None)
+        if callable(is_active) and is_active():
+            return False
+        starter = getattr(view, 'start_sidebar_animation_snapshot', None)
+        if not callable(starter):
+            return False
+        zoom_manager = getattr(
+            getattr(self, 'preview', None), 'zoom_manager', None)
+        zoom_mode = getattr(zoom_manager, 'zoom_mode', 'fit_to_width')
+        stretch = zoom_mode in ('fit_to_width', 'fit_to_text_width')
+        capture_height = None
+        pixel_scale = 1.0
+        if stretch:
+            try:
+                viewport_h = float(view.overlay.get_height() or 0)
+                ratio_min = 1.0
+                ratio_max = 1.0
+                root = view.get_root()
+                if kind == 'preview' and root is not None:
+                    split = getattr(root, 'preview_split', None)
+                    if split is not None:
+                        cur = float(split.get_sidebar_width_fraction() or 0)
+                        if cur > 0.01:
+                            ratio_min = min(
+                                1.0, PREVIEW_MIN_FRACTION / cur)
+                            ratio_max = max(
+                                1.0, PREVIEW_MAX_FRACTION / cur)
+                elif kind == 'sidebar' and root is not None:
+                    split = getattr(root, 'sidebar_split', None)
+                    if (split is not None
+                            and split.get_show_sidebar()
+                            and not split.get_collapsed()):
+                        cur = float(split.get_sidebar_width_fraction() or 0)
+                        ratio_min = min(
+                            1.0,
+                            max(0.2, (1.0 - SIDEBAR_MAX_FRACTION)
+                                / max(1.0 - cur, 0.1)))
+                        ratio_max = max(
+                            1.0,
+                            (1.0 - SIDEBAR_MIN_FRACTION)
+                            / max(1.0 - cur, 0.1))
+                ratio_min = max(0.2, ratio_min)
+                if viewport_h > 1:
+                    capture_height = min(
+                        viewport_h * 2.5, viewport_h / ratio_min * 1.1)
+                # 快照纹理按拖动最大可能宽度超采样，避免从小拖到大时
+                # 低分辨率纹理被放大得发虚；受单张纹理像素预算约束。
+                viewport_w = float(view.overlay.get_width() or 0)
+                device_scale = max(
+                    1.0, float(view.get_scale_factor() or 1))
+                desired = min(2.0, ratio_max * device_scale)
+                base_h = capture_height or viewport_h
+                base_pixels = max(1.0, viewport_w * max(1.0, base_h))
+                # 单张快照纹理上限约 4M 像素（16MB），兼顾放大清晰度与
+                # 拖动开始时的抓取耗时，避免窄预览拉到全宽明显发虚。
+                budget_scale = (4_000_000.0 / base_pixels) ** 0.5
+                pixel_scale = max(1.0, min(desired, budget_scale))
+            except Exception:
+                capture_height = None
+                pixel_scale = 1.0
+        try:
+            started = bool(starter(
+                stretch, capture_height, hold=True,
+                pixel_scale=pixel_scale))
+        except Exception:
+            started = False
+        if started:
+            self._preview_drag_snapshot_active = True
+        return started
+
+    def end_drag_preview_snapshot(self):
+        if not getattr(self, '_preview_drag_snapshot_active', False):
+            return
+        self._preview_drag_snapshot_active = False
+        view = getattr(self, 'view', None)
+        release = getattr(view, 'release_sidebar_animation_snapshot', None)
+        if callable(release):
+            try:
+                release()
+            except Exception:
+                pass
+
+    def prepare_sidebar_animation_snapshot(self, show_sidebar):
+        '''动画开始前抓预览快照；按估算的最终宽度多抓视口下方内容。'''
+        view = getattr(self, 'view', None)
+        if view is None:
+            return False
+        is_active = getattr(view, 'is_sidebar_animation_snapshot_active', None)
+        if callable(is_active) and is_active():
+            return True
+        starter = getattr(view, 'start_sidebar_animation_snapshot', None)
+        if not callable(starter):
+            return False
+        zoom_manager = getattr(
+            getattr(self, 'preview', None), 'zoom_manager', None)
+        zoom_mode = getattr(zoom_manager, 'zoom_mode', 'fit_to_width')
+        stretch = zoom_mode in ('fit_to_width', 'fit_to_text_width')
+        capture_height = None
+        try:
+            target = self._estimate_sidebar_animation_target_width(
+                force_left_show=show_sidebar)
+            content = getattr(view, 'content', None)
+            current = float(getattr(content, 'width', 0) or 0)
+            if current <= 1:
+                current = float(view.get_width() or 0)
+            if stretch and target and current > 1 and target < current - 1:
+                ratio = max(0.2, float(target) / current)
+                viewport_h = float(view.overlay.get_height() or 0)
+                if viewport_h > 1:
+                    # 1.1 倍余量覆盖目标估算的少量偏差
+                    capture_height = min(viewport_h * 2.5,
+                                         viewport_h / ratio * 1.1)
+        except Exception:
+            capture_height = None
+        try:
+            return bool(starter(stretch, capture_height))
+        except Exception:
+            return False
+
+    def _estimate_sidebar_animation_target_width(self, force_left_show=None):
         '''估算左栏开合动画结束后预览视口的最终宽度。
 
         左栏开合会改变 preview_split 的可用宽度，预览（右栏）占
@@ -204,7 +398,9 @@ class PreviewController(object):
             if total <= 1:
                 return None
             left_width = 0.0
-            if left_split.get_show_sidebar():
+            left_shown = (left_split.get_show_sidebar()
+                          if force_left_show is None else bool(force_left_show))
+            if left_shown:
                 frac = float(left_split.get_sidebar_width_fraction() or 0)
                 min_width = float(left_split.get_min_sidebar_width() or 0)
                 max_width = float(left_split.get_max_sidebar_width() or total)
@@ -457,7 +653,8 @@ class PreviewController(object):
 
     def shutdown(self):
         for attr in ('_sidebar_animation_layout_id',
-                     '_sidebar_animation_sync_id'):
+                     '_sidebar_animation_sync_id',
+                     '_sidebar_snapshot_start_id'):
             source_id = getattr(self, attr, None)
             setattr(self, attr, None)
             if source_id is not None:
@@ -476,6 +673,12 @@ class PreviewController(object):
                 clear()
             except Exception:
                 pass
+        cancel_snapshot = getattr(view, 'cancel_sidebar_animation_snapshot', None)
+        if callable(cancel_snapshot):
+            try:
+                cancel_snapshot()
+            except Exception:
+                pass
 
     def _handle_size_change(self):
         self._size_change_idle_id = None
@@ -483,6 +686,20 @@ class PreviewController(object):
         get_mapped = getattr(view, 'get_mapped', None)
         if callable(get_mapped) and not get_mapped():
             return GLib.SOURCE_REMOVE
+        reuse_snapshot = False
+        consume = getattr(view, 'consume_sidebar_animation_resize_reuse', None)
+        if callable(consume):
+            try:
+                reuse_snapshot = bool(consume())
+            except Exception:
+                reuse_snapshot = False
+        if reuse_snapshot:
+            renderer = getattr(self.preview, 'page_renderer', None)
+            if renderer is not None:
+                try:
+                    renderer._sidebar_animation_resize_pending = True
+                except Exception:
+                    pass
         # 先记下当前视野（页号 + 页内比例），fit 模式重算缩放并重建布局后再
         # 还原；若沿用绝对像素偏移，重建后画面会落到别的内容上。
         anchor = self._capture_viewport_anchor()
@@ -498,6 +715,12 @@ class PreviewController(object):
             self.preview.zoom_manager.rebuild_layout()
         self._restore_viewport_anchor(anchor)
         self.update_cursor()
+        finish_snapshot = getattr(view, 'finish_sidebar_animation_snapshot', None)
+        if callable(finish_snapshot):
+            try:
+                finish_snapshot()
+            except Exception:
+                pass
         return GLib.SOURCE_REMOVE
 
     def _capture_viewport_anchor(self):

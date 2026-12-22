@@ -21,7 +21,7 @@ import math
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Gtk, GLib
+from gi.repository import Gtk, GLib, Graphene
 from gi.repository import Adw
 
 from setzer.app.ui_zoom import UIZoomManager
@@ -240,6 +240,19 @@ class PreviewView(Gtk.Box):
         self._animation_canvas_width = None
         self._animation_saved_canvas_halign = None
         self._animation_bg_provider = None
+        # 侧栏宽度动画期间：把当前可见预览抓成纹理覆盖层并按视口宽度缩放，
+        # 隐藏真实 PDF 画布，避免每帧重排/重绘大画布导致宽度变化掉帧。
+        self._sidebar_snapshot_picture = None
+        self._sidebar_snapshot_size = None
+        self._sidebar_snapshot_scaled = False
+        self._sidebar_snapshot_tick_id = None
+        self._sidebar_snapshot_last_size = None
+        self._sidebar_snapshot_cover_timeout_id = None
+        self._sidebar_snapshot_resize_reuse = False
+        self._sidebar_snapshot_hold = False
+        self._sidebar_snapshot_release_delay = 0
+        self._sidebar_snapshot_bottom_picture = None
+        self._sidebar_snapshot_bottom_size = None
 
         self.blank_slate = BlankSlateView()
         # Diff 档的空状态页：没有结果时不是"什么都没有"，而是明确告诉
@@ -456,6 +469,277 @@ class PreviewView(Gtk.Box):
 
     def get_animation_canvas_width_override(self):
         return getattr(self, '_animation_canvas_width', None)
+
+    def is_sidebar_animation_snapshot_active(self):
+        return getattr(self, '_sidebar_snapshot_picture', None) is not None
+
+    def start_sidebar_animation_snapshot(self, stretch_to_width=False,
+                                         capture_height=None, hold=False,
+                                         pixel_scale=1.0):
+        '''侧栏动画期间用静态纹理代替实时 PDF 画布。
+
+        stretch_to_width 为 True（fit_to_width / fit_to_text_width）时按当前
+        预览宽度相对快照宽度等比缩放整张纹理，视觉上等价于页面随宽度缩放；
+        其余缩放模式保持原尺寸居中裁剪。capture_height 可大于视口高，额外
+        抓取视口下方内容，避免等比缩小时底部出现空白。'''
+        if self.is_sidebar_animation_snapshot_active():
+            return True
+        try:
+            viewport_w = int(self.content.view.get_width() or 0)
+            viewport_h = int(self.content.view.get_height() or 0)
+            if viewport_w <= 1 or viewport_h <= 1:
+                viewport_w = self.overlay.get_width()
+                viewport_h = self.overlay.get_height()
+            width = viewport_w
+            height = viewport_h
+            if width <= 1 or height <= 1:
+                return False
+            capture_h = height
+            if capture_height is not None:
+                try:
+                    capture_h = max(height, int(round(capture_height)))
+                except (TypeError, ValueError):
+                    capture_h = height
+            native = self.get_native()
+            if native is None:
+                return False
+            try:
+                pixel_scale = max(1.0, min(3.0, float(pixel_scale)))
+            except (TypeError, ValueError):
+                pixel_scale = 1.0
+            tex_w = max(1.0, float(width) * pixel_scale)
+            tex_h = max(1.0, float(height) * pixel_scale)
+            texture = None
+            bottom_texture = None
+            node = None
+            try:
+                # 只抓绘制区（页面内容+背景），避开 Fixed 上未分配的覆盖图标。
+                canvas = self.content.content
+                canvas_w = int(canvas.get_width() or 0)
+                canvas_h = int(canvas.get_height() or 0)
+                if canvas_w > 1 and canvas_h > 1:
+                    paintable = Gtk.WidgetPaintable.new(canvas)
+                    inner = Gtk.Snapshot()
+                    # 只录制一份 1x 节点，再按区域用不同倍率渲染：
+                    # 视口区域高倍超采样保证放大清晰，下方额外区域 1x 足够
+                    # （只在变窄缩小时显示），显著降低拖动开始的抓取耗时。
+                    paintable.snapshot(
+                        inner, float(canvas_w), float(canvas_h))
+                    node = inner.to_node()
+                    if node is not None:
+                        renderer = native.get_renderer()
+                        try:
+                            scroll_x = float(
+                                self.content.adjustment_x.get_value())
+                            scroll_y = float(
+                                self.content.adjustment_y.get_value())
+                        except Exception:
+                            scroll_x = scroll_y = 0.0
+
+                        def render_region(reg_x, reg_y, reg_w, reg_h,
+                                          scale):
+                            out_w = max(1.0, float(reg_w) * scale)
+                            out_h = max(1.0, float(reg_h) * scale)
+                            outer = Gtk.Snapshot()
+                            outer.push_clip(Graphene.Rect().init(
+                                0, 0, out_w, out_h))
+                            outer.save()
+                            outer.translate(Graphene.Point().init(
+                                -reg_x * scale, -reg_y * scale))
+                            outer.scale(scale, scale)
+                            outer.append_node(node)
+                            outer.restore()
+                            outer.pop()
+                            clipped = outer.to_node()
+                            if clipped is None:
+                                return None
+                            return renderer.render_texture(
+                                clipped,
+                                Graphene.Rect().init(0, 0, out_w, out_h))
+
+                        texture = render_region(
+                            scroll_x, scroll_y, width, height,
+                            pixel_scale)
+                        extra_h = capture_h - height
+                        if extra_h > 0.5:
+                            bottom_texture = render_region(
+                                scroll_x, scroll_y + height, width,
+                                extra_h, 1.0)
+            except Exception:
+                texture = None
+                bottom_texture = None
+            if texture is None:
+                # 退路：直接抓整个预览覆盖层（可能没有额外下方内容）。
+                capture_h = height
+                paintable = Gtk.WidgetPaintable.new(self.overlay)
+                snapshot = Gtk.Snapshot()
+                paintable.snapshot(snapshot, tex_w, tex_h)
+                node = snapshot.to_node()
+                if node is None:
+                    return False
+                renderer = native.get_renderer()
+                rect = Graphene.Rect().init(0, 0, tex_w, tex_h)
+                texture = renderer.render_texture(node, rect)
+                bottom_texture = None
+            if texture is None:
+                return False
+
+            def make_picture(tex, logical_w, logical_h, margin_top=0):
+                pic = Gtk.Picture.new_for_paintable(tex)
+                pic.set_content_fit(Gtk.ContentFit.FILL)
+                pic.set_halign(Gtk.Align.CENTER)
+                pic.set_valign(Gtk.Align.START)
+                # 允许缩小：否则 Picture 最小尺寸等于纹理原始像素，
+                # 拖动变窄时控件不会跟着尺寸请求收缩。
+                pic.set_can_shrink(True)
+                pic.set_can_target(False)
+                pic.set_size_request(logical_w, logical_h)
+                if margin_top:
+                    pic.set_margin_top(margin_top)
+                self.overlay.add_overlay(pic)
+                self.overlay.set_measure_overlay(pic, False)
+                return pic
+
+            picture = make_picture(texture, width, height)
+            bottom_picture = None
+            bottom_size = None
+            if bottom_texture is not None:
+                bottom_h = capture_h - height
+                bottom_picture = make_picture(
+                    bottom_texture, width, bottom_h, margin_top=height)
+                bottom_size = (width, bottom_h)
+            self._sidebar_snapshot_picture = picture
+            self._sidebar_snapshot_size = (width, height)
+            self._sidebar_snapshot_bottom_picture = bottom_picture
+            self._sidebar_snapshot_bottom_size = bottom_size
+            self._sidebar_snapshot_scaled = bool(stretch_to_width)
+            self._sidebar_snapshot_hold = bool(hold)
+            self._sidebar_snapshot_release_delay = 0
+            self._sidebar_snapshot_last_size = (width, height)
+            self._ensure_sidebar_animation_background()
+            self.stack.set_visible(False)
+            self._update_sidebar_snapshot_frame()
+            if self._sidebar_snapshot_tick_id is None:
+                self._sidebar_snapshot_tick_id = self.add_tick_callback(
+                    self._on_sidebar_snapshot_tick)
+            return True
+        except Exception:
+            self._end_sidebar_animation_snapshot()
+            return False
+
+    def _update_sidebar_snapshot_frame(self):
+        picture = self._sidebar_snapshot_picture
+        size = self._sidebar_snapshot_size
+        if picture is None or size is None:
+            return
+        snap_w, snap_h = size
+        try:
+            current_w = float(self.card_box.get_width() or self.get_width() or 0)
+        except Exception:
+            current_w = 0.0
+        if current_w <= 1:
+            current_w = float(snap_w)
+        if self._sidebar_snapshot_scaled:
+            ratio = max(0.2, min(2.5, current_w / float(snap_w)))
+        else:
+            ratio = 1.0
+        new_size = (max(1, int(round(snap_w * ratio))),
+                    max(1, int(round(snap_h * ratio))))
+        if new_size == self._sidebar_snapshot_last_size:
+            return
+        self._sidebar_snapshot_last_size = new_size
+        picture.set_size_request(new_size[0], new_size[1])
+        bottom_picture = getattr(
+            self, '_sidebar_snapshot_bottom_picture', None)
+        bottom_size = getattr(self, '_sidebar_snapshot_bottom_size', None)
+        if bottom_picture is not None and bottom_size is not None:
+            bw, bh = bottom_size
+            bottom_picture.set_size_request(
+                new_size[0], max(1, int(round(bh * ratio))))
+            bottom_picture.set_margin_top(new_size[1])
+
+    def release_sidebar_animation_snapshot(self):
+        '''手动拖动结束：再更新两帧让缩放追到最终宽度，再交给实时画布重建。'''
+        if self._sidebar_snapshot_picture is None:
+            return
+        self._sidebar_snapshot_hold = False
+        self._sidebar_snapshot_release_delay = 2
+
+    def _on_sidebar_snapshot_tick(self, widget, clock):
+        if self._sidebar_snapshot_picture is None:
+            self._sidebar_snapshot_tick_id = None
+            return False
+        self._update_sidebar_snapshot_frame()
+        if self._sidebar_snapshot_hold:
+            return True
+        if self._sidebar_snapshot_release_delay > 0:
+            self._sidebar_snapshot_release_delay -= 1
+            return True
+        if not animation_prefs.is_sidebar_animating():
+            self._sidebar_snapshot_tick_id = None
+            # 先恢复实时画布（被快照盖住，不会闪旧缩放），让 ScrolledWindow
+            # 分配出最终视口宽；等 controller 完成这一帧布局重建后再撤掉快照。
+            self._sidebar_snapshot_resize_reuse = True
+            try:
+                if not self.stack.get_visible():
+                    self.stack.set_visible(True)
+            except Exception:
+                pass
+            if self._sidebar_snapshot_cover_timeout_id is None:
+                self._sidebar_snapshot_cover_timeout_id = GLib.timeout_add(
+                    160, self._on_sidebar_snapshot_cover_timeout)
+            return False
+        return True
+
+    def _on_sidebar_snapshot_cover_timeout(self):
+        self._sidebar_snapshot_cover_timeout_id = None
+        self.finish_sidebar_animation_snapshot()
+        return False
+
+    def consume_sidebar_animation_resize_reuse(self):
+        reuse = getattr(self, '_sidebar_snapshot_resize_reuse', False)
+        self._sidebar_snapshot_resize_reuse = False
+        return reuse
+
+    def finish_sidebar_animation_snapshot(self):
+        self._end_sidebar_animation_snapshot()
+
+    def _end_sidebar_animation_snapshot(self):
+        self._sidebar_snapshot_tick_id = None
+        timeout_id = getattr(self, '_sidebar_snapshot_cover_timeout_id', None)
+        self._sidebar_snapshot_cover_timeout_id = None
+        if timeout_id is not None:
+            try:
+                GLib.source_remove(timeout_id)
+            except Exception:
+                pass
+        self._sidebar_snapshot_resize_reuse = False
+        self._sidebar_snapshot_hold = False
+        self._sidebar_snapshot_release_delay = 0
+        picture = self._sidebar_snapshot_picture
+        bottom_picture = getattr(
+            self, '_sidebar_snapshot_bottom_picture', None)
+        self._sidebar_snapshot_picture = None
+        self._sidebar_snapshot_size = None
+        self._sidebar_snapshot_bottom_picture = None
+        self._sidebar_snapshot_bottom_size = None
+        self._sidebar_snapshot_scaled = False
+        self._sidebar_snapshot_last_size = None
+        for pic in (picture, bottom_picture):
+            if pic is not None:
+                try:
+                    self.overlay.remove_overlay(pic)
+                except Exception:
+                    pass
+        try:
+            if not self.stack.get_visible():
+                self.stack.set_visible(True)
+        except Exception:
+            pass
+        self._clear_sidebar_animation_background()
+
+    def cancel_sidebar_animation_snapshot(self):
+        self._end_sidebar_animation_snapshot()
 
     def set_external_pdf_reload_handler(self, callback):
         '''Register the persistent Banner action owned by PreviewPresenter.'''
