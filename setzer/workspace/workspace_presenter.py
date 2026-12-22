@@ -482,6 +482,20 @@ class WorkspacePresenter(object):
                 and not allow_collapsed
                 and not self._left_drawer_is_open()):
             show_sidebar = False
+        # 打开左栏会把编辑器逐帧压窄。自动换行下 GtkSourceView 每帧重新
+        # 折行/校验长文档代价极高；开始滑动前先让当前编辑器冻结成静态纹理，
+        # 动画结束再按最终宽度重排一次（关闭/变宽保持原有行为）。
+        if (show_sidebar
+                and not self.main_window.sidebar_split.get_show_sidebar()
+                and not self.main_window.sidebar_split.get_collapsed()):
+            active_document = self.workspace.get_active_document()
+            view = getattr(active_document, 'view', None)
+            begin_freeze = getattr(view, 'begin_sidebar_opening_freeze', None)
+            if callable(begin_freeze):
+                try:
+                    begin_freeze()
+                except Exception:
+                    pass
         # Adw.OverlaySplitView 没有 transition-duration 属性，「减弱动画」只能
         # 在这次同步调用期间临时关掉 gtk-enable-animations（见 animation_prefs）。
         animation_prefs.set_show_sidebar(self.main_window.sidebar_split, show_sidebar)

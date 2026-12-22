@@ -19,7 +19,7 @@
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Gtk, Adw, GLib
+from gi.repository import Gtk, Adw, GLib, Graphene
 from setzer.app.ui_zoom import UIZoomManager
 from setzer.helpers import animation_prefs
 from setzer.helpers.split_widths import EDITOR_MIN_WIDTH
@@ -89,6 +89,22 @@ class DocumentView(Gtk.Box):
         self._allocation_last_width = None
         self._anchor_settle_id = None
         self._in_size_allocate = False
+        # 自动换行下打开左栏（编辑器变窄）会逐帧改编辑器宽度，GtkSourceView
+        # 每帧重新折行并触发多次布局校验，是打开过程掉帧的主要来源。
+        # 变窄动画期间把当前可见编辑器画面冻结成纹理覆盖层并暂时隐藏
+        # ScrolledWindow，彻底跳过逐帧折行与重绘；结束时再按最终宽度折行
+        # 一次并恢复滚动锚点。关闭左栏（变宽）保持原有逐帧换行行为。
+        self._sidebar_wrap_freeze_enabled = True
+        self._wrap_freeze_width = None
+        self._wrap_freeze_anchor = None
+        self._wrap_freeze_settle_id = None
+        self._wrap_freeze_last_doc_width = None
+        self._wrap_freeze_stable_polls = 0
+        self._wrap_freeze_picture = None
+        self._wrap_freeze_focus = False
+        self._freeze_scroll_anchor = None
+        self._wrap_freeze_start_doc_width = None
+        self._wrap_freeze_moved = False
         # 必须显式替换 Gtk.Box 自带的 layout manager，锚点钩子才有机会执行。
         self.set_layout_manager(_EditorBoxLayout())
 
@@ -279,12 +295,162 @@ class DocumentView(Gtk.Box):
                 wraps = int(get_wrap_mode()) != 0
             except (TypeError, ValueError):
                 wraps = True
+        if getattr(self, '_wrap_freeze_width', None) is not None:
+            return
         if (width_changed and wraps and self._scroll_anchor is None
                 and self._source_width_before > 0):
             self._anchor_candidate = self._capture_scroll_anchor()
 
+    def begin_sidebar_opening_freeze(self):
+        '''打开左侧栏（编辑器变窄）前冻结编辑器画面，避免逐帧折行掉帧。
+
+        必须在外层开始播放动画**之前**调用：此时布局仍是完整的旧宽度，
+        抓到的快照与隐藏前的画面一致；整个滑动期间只画一张纹理。
+        '''
+        if getattr(self, '_wrap_freeze_width', None) is not None:
+            return True
+        if not getattr(self, '_sidebar_wrap_freeze_enabled', False):
+            return False
+        wraps = True
+        get_wrap_mode = getattr(self.source_view, 'get_wrap_mode', None)
+        if callable(get_wrap_mode):
+            try:
+                wraps = int(get_wrap_mode()) != 0
+            except (TypeError, ValueError):
+                wraps = True
+        if not wraps:
+            return False
+        if not self._begin_wrap_snapshot_freeze():
+            return False
+        self._wrap_freeze_width = max(
+            1, int(self.source_view.get_allocated_width()))
+        self._wrap_freeze_anchor = getattr(self, '_freeze_scroll_anchor', None)
+        self._freeze_scroll_anchor = None
+        self._wrap_freeze_last_doc_width = None
+        self._wrap_freeze_stable_polls = 0
+        try:
+            self._wrap_freeze_start_doc_width = float(self.get_width())
+        except Exception:
+            self._wrap_freeze_start_doc_width = None
+        self._wrap_freeze_moved = False
+        self._scroll_anchor = None
+        if self._wrap_freeze_settle_id is None:
+            self._wrap_freeze_settle_id = GLib.timeout_add(
+                25, self._poll_line_wrap_freeze)
+        return True
+
+    def _begin_wrap_snapshot_freeze(self):
+        '''把当前编辑器可见区域抓成纹理并盖住，隐藏真实编辑器跳过逐帧重排。'''
+        try:
+            width = self.overlay.get_width()
+            height = self.overlay.get_height()
+            if width <= 1 or height <= 1:
+                return False
+            anchor = self._capture_scroll_anchor()
+            native = self.overlay.get_native()
+            if native is None:
+                return False
+            paintable = Gtk.WidgetPaintable.new(self.overlay)
+            snapshot = Gtk.Snapshot()
+            paintable.snapshot(snapshot, float(width), float(height))
+            node = snapshot.to_node()
+            if node is None:
+                return False
+            renderer = native.get_renderer()
+            rect = Graphene.Rect().init(0, 0, width, height)
+            texture = renderer.render_texture(node, rect)
+            if texture is None:
+                return False
+            picture = Gtk.Picture.new_for_paintable(texture)
+            picture.set_content_fit(Gtk.ContentFit.FILL)
+            picture.set_halign(Gtk.Align.START)
+            picture.set_valign(Gtk.Align.START)
+            picture.set_can_shrink(False)
+            picture.set_size_request(width, height)
+            self.overlay.add_overlay(picture)
+            self.overlay.set_measure_overlay(picture, False)
+            focus = False
+            try:
+                focus = bool(self.source_view.has_focus())
+            except Exception:
+                focus = False
+            self._wrap_freeze_picture = picture
+            self._wrap_freeze_focus = focus
+            self._freeze_scroll_anchor = anchor
+            self.scrolled_window.set_visible(False)
+            return True
+        except Exception:
+            self._cleanup_wrap_snapshot_freeze()
+            self._freeze_scroll_anchor = None
+            return False
+
+    def _cleanup_wrap_snapshot_freeze(self):
+        picture = getattr(self, '_wrap_freeze_picture', None)
+        self._wrap_freeze_picture = None
+        if picture is not None:
+            try:
+                self.overlay.remove_overlay(picture)
+            except Exception:
+                pass
+        try:
+            if not self.scrolled_window.get_visible():
+                self.scrolled_window.set_visible(True)
+        except Exception:
+            pass
+
+    def _poll_line_wrap_freeze(self):
+        if self._wrap_freeze_width is None:
+            self._wrap_freeze_settle_id = None
+            return False
+        try:
+            width = float(self.get_width())
+        except Exception:
+            width = 0.0
+        if (self._wrap_freeze_start_doc_width is not None
+                and abs(width - self._wrap_freeze_start_doc_width) > 0.5):
+            self._wrap_freeze_moved = True
+        if (self._wrap_freeze_last_doc_width is None
+                or abs(width - self._wrap_freeze_last_doc_width) > 0.5):
+            self._wrap_freeze_stable_polls = 0
+        else:
+            self._wrap_freeze_stable_polls += 1
+        self._wrap_freeze_last_doc_width = width
+        if ((not animation_prefs.is_sidebar_animating())
+                or (self._wrap_freeze_moved
+                    and self._wrap_freeze_stable_polls >= 2)
+                or width <= 0):
+            self._wrap_freeze_settle_id = None
+            self._thaw_line_wrap_freeze()
+            return False
+        return True
+
+    def _thaw_line_wrap_freeze(self):
+        freeze_anchor = self._wrap_freeze_anchor
+        focus = self._wrap_freeze_focus
+        self._wrap_freeze_width = None
+        self._wrap_freeze_anchor = None
+        self._wrap_freeze_last_doc_width = None
+        self._wrap_freeze_stable_polls = 0
+        self._wrap_freeze_start_doc_width = None
+        self._wrap_freeze_moved = False
+        self._wrap_freeze_focus = False
+        self._cleanup_wrap_snapshot_freeze()
+        if freeze_anchor is not None and self._scroll_anchor is None:
+            self._scroll_anchor = freeze_anchor
+        try:
+            self.queue_resize()
+        except Exception:
+            pass
+        if focus:
+            try:
+                self.source_view.grab_focus()
+            except Exception:
+                pass
+
     def _after_editor_allocate(self, width):
         try:
+            if getattr(self, '_wrap_freeze_width', None) is not None:
+                return
             if self.source_view.get_allocated_width() != self._source_width_before:
                 wraps = True
                 get_wrap_mode = getattr(self.source_view, 'get_wrap_mode', None)
@@ -487,6 +653,10 @@ class DocumentView(Gtk.Box):
         # 变化来自布局校验而非用户操作，不能据此丢弃锚点，否则自动换行
         # 下每帧都会被 GTK 的调整值重新带偏。
         if self._in_size_allocate or self._anchor_settle_id is not None:
+            return
+        # 快照冻结期间真实编辑器被隐藏，显示/恢复过程触发的调整值变化
+        # 不代表用户滚动，保留冻结前锚点用于解冻后恢复位置。
+        if getattr(self, '_wrap_freeze_width', None) is not None:
             return
         # 其余情况视为用户滚轮/键盘/程序化跳转：当前位置成为新的基准，
         # 开合前锁定的旧字符失效。
