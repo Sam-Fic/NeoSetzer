@@ -90,6 +90,7 @@ class WorkspacePresenter(object):
         # 做字符串比较。去抖后合并为停止后一次 idle 落盘，消除级联通知。
         self._sidebar_width_idle_id = None
         self._preview_width_idle_id = None
+        self._drag_preview_controller = None
         # _deferred_post_activate 的 50ms timeout id。快速切换文档时取消
         # 旧 timeout，避免对已非 active 的文档状态做 sidebar/preview 显隐。
         self._dpa_timeout_id = None
@@ -494,6 +495,24 @@ class WorkspacePresenter(object):
             if callable(begin_freeze):
                 try:
                     begin_freeze()
+                except Exception:
+                    pass
+        # 左栏开合会改变预览面板宽度（PDF 画布逐帧重排/重绘代价极高）。
+        # 在动画开始前给当前预览抓一张静态纹理，滑动期间按宽度等比缩放，
+        # 结束后再一次性重建最终布局。
+        if (self.main_window.sidebar_split.get_show_sidebar() != show_sidebar
+                and not self.main_window.sidebar_split.get_collapsed()
+                and not self.main_window.preview_split.get_collapsed()
+                and self.main_window.preview_split.get_show_sidebar()
+                and not animation_prefs.is_reduced()):
+            active_document = self.workspace.get_active_document()
+            preview = getattr(active_document, 'preview', None)
+            prepare = getattr(
+                getattr(preview, 'controller', None),
+                'prepare_sidebar_animation_snapshot', None)
+            if callable(prepare):
+                try:
+                    prepare(show_sidebar)
                 except Exception:
                     pass
         # Adw.OverlaySplitView 没有 transition-duration 属性，「减弱动画」只能
@@ -979,6 +998,14 @@ class WorkspacePresenter(object):
         # （仅更新内存 dict，pickle 在关闭及延迟保存时落盘）。
         self.main_window.sidebar_split.connect('notify::sidebar-width-fraction', self.on_sidebar_width_changed)
         self.main_window.preview_split.connect('notify::sidebar-width-fraction', self.on_preview_width_changed)
+        preview_handle = getattr(self.main_window, 'preview_resize_handle', None)
+        if preview_handle is not None:
+            preview_handle.set_drag_state_callback(
+                lambda dragging: self._on_split_drag_state('preview', dragging))
+        sidebar_handle = getattr(self.main_window, 'sidebar_resize_handle', None)
+        if sidebar_handle is not None:
+            sidebar_handle.set_drag_state_callback(
+                lambda dragging: self._on_split_drag_state('sidebar', dragging))
 
         self._sync_sidebar_toggle(
             self.workspace.show_symbols or self.workspace.show_document_structure
@@ -1008,6 +1035,31 @@ class WorkspacePresenter(object):
         self._preview_width_idle_id = None
         self.workspace.settings.set_value('window_state', 'preview_width_fraction', fraction)
         return False
+
+    def _on_split_drag_state(self, kind, dragging):
+        '''拖动分隔线期间冻结/恢复预览快照，松开后一次性重建最终布局。'''
+        if dragging:
+            active_document = self.workspace.get_active_document()
+            preview = getattr(active_document, 'preview', None)
+            controller = getattr(preview, 'controller', None)
+            starter = getattr(controller, 'start_drag_preview_snapshot', None)
+            if callable(starter):
+                try:
+                    if starter(kind):
+                        self._drag_preview_controller = controller
+                except Exception:
+                    pass
+            return
+        controller = getattr(self, '_drag_preview_controller', None)
+        self._drag_preview_controller = None
+        if controller is None:
+            return
+        ender = getattr(controller, 'end_drag_preview_snapshot', None)
+        if callable(ender):
+            try:
+                ender()
+            except Exception:
+                pass
 
 
 
