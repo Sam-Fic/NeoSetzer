@@ -653,8 +653,12 @@ class GitRepository(Observable):
 
     def refresh_thread(self):
         generation = self._generation
+        # --no-optional-locks 是全局选项：默认情况下 git status 会回写 index 的
+        # stat 缓存，而改写 index 会触发仓库自带的 post-index-change hook。刷新
+        # 在打开外来项目后自动运行，那时还没有任何信任确认，必须零副作用。
         code, out = run_git(
-            ['status', '--porcelain=v1', '-b', '-z', '--untracked-files=all'],
+            ['--no-optional-locks', 'status', '--porcelain=v1', '-b', '-z',
+             '--untracked-files=all'],
             self.root)
         if code != 0:
             # 保留原始 Git 诊断；空输出时不额外制造一条无法翻译/定位的错误。

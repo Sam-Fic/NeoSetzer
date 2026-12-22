@@ -329,6 +329,36 @@ class GitSnapshotTest(unittest.TestCase):
         self.assertEqual(self._git('show', '{}:sec.tex'.format(sha)).stdout,
                          'root sec edited')
 
+    def test_snapshot_does_not_run_repository_hooks(self):
+        # read-tree/add 即使只写临时 index 也会触发仓库自带的
+        # post-index-change hook。基线快照是纯内部读取，外来仓库不能借它执行
+        # 自己的脚本。
+        self._git('init', '-q')
+        self._write('main.tex', 'hello')
+        self._git('add', '-A')
+        self._git('commit', '-m', 'init')
+        marker = os.path.join(self.repo, 'HOOK_RAN')
+        hook = os.path.join(self.repo, '.git', 'hooks', 'post-index-change')
+        with open(hook, 'w', encoding='utf-8') as handle:
+            handle.write('#!/bin/sh\ntouch "%s"\n' % marker)
+        os.chmod(hook, 0o755)
+        # 先证明 hook 确实会因 index 改写而触发，否则下面的断言是空过。
+        probe = os.path.join(tempfile.gettempdir(), 'neosetzer-hookprobe')
+        env = dict(os.environ, GIT_INDEX_FILE=probe)
+        subprocess.run(['git', '-C', self.repo, 'read-tree', 'HEAD'],
+                       env=env, capture_output=True)
+        self.assertTrue(os.path.exists(marker),
+                        'post-index-change did not fire; unusable test env')
+        os.remove(marker)
+        try:
+            self._write('main.tex', 'edited')
+            sha = phitex_compare.write_git_snapshot(self.repo)
+            self.assertIsNotNone(sha)
+            self.assertFalse(os.path.exists(marker))
+        finally:
+            if os.path.exists(probe):
+                os.remove(probe)
+
 
 class LooksLikeRevTest(unittest.TestCase):
 

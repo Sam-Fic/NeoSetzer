@@ -595,6 +595,8 @@ class GitSection(object):
         wanted = check.get_active()
         paths = self._entry_index_paths(entry)
         if not self._is_trusted():
+            # 暂存不是只读操作：git add/reset 改写 index 会触发仓库自带的
+            # post-index-change hook，add 还会跑仓库配置的 clean filter。
             # 取消信任时把复选框恢复为实际 index 状态，不能留下“已暂存”
             # 的假象；确认对话框期间的程序性 state_changed 不会触发 toggled。
             self._request_trust(
@@ -1860,6 +1862,10 @@ class GitSection(object):
         '''首次写操作前的仓库信任确认。git hooks 可执行任意命令，
         打开外来项目时这是真实风险，必须显式确认一次。
 
+        暂存/取消暂存同样要确认：`git add` 与 `git reset -- <paths>` 会改写
+        index，从而触发仓库的 post-index-change hook；`git add` 还会执行仓库
+        自己配置的 clean filter（core.hooksPath 压不住 filter）。
+
         repo/token 固定发起时的归属：对话框未决期间切换文档，确认后也不能
         把旧操作或旧路径带到新仓库。'''
         if repo is None:
@@ -1870,8 +1876,9 @@ class GitSection(object):
             return
         dialog = Adw.AlertDialog()
         dialog.set_heading(_('Trust This Repository?'))
-        dialog.set_body(_('Pull, commit and push run git commands in this repository, '
-                          'which may execute its hooks:\n\n%s') % repo.root)
+        dialog.set_body(_('Stage, discard, commit, pull and push run git commands '
+                          'in this repository, which may execute its hooks and '
+                          'file filters:\n\n%s') % repo.root)
         dialog.add_response('cancel', _('Cancel'))
         dialog.add_response('trust', _('Trust and Continue'))
         dialog.set_response_appearance('trust', Adw.ResponseAppearance.SUGGESTED)

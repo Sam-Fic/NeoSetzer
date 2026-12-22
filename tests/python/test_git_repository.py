@@ -230,6 +230,26 @@ class TestParseNumDiff(unittest.TestCase):
         assert marks['changed_count'] == 0
 
 
+class TestReadOnlyRefresh(unittest.TestCase):
+    '''打开项目就自动跑的只读命令不得改写 index。
+
+    git status 默认会把刷新后的 stat 信息回写 index，而改写 index 会触发仓库
+    自带的 post-index-change hook——未信任的外来仓库因此能在用户没有任何
+    确认的情况下执行代码。--no-optional-locks 让 status 只读不写。'''
+
+    def test_status_refresh_runs_without_optional_locks(self):
+        repo = GitRepository.__new__(GitRepository)
+        repo.root = '/tmp/repo'
+        repo._generation = 1
+        with mock.patch.object(git_module, 'run_git',
+                               return_value=(1, '')) as run:
+            self.assertFalse(repo.refresh_thread())
+        args = run.call_args_list[0].args[0]
+        self.assertIn('--no-optional-locks', args)
+        # 全局选项必须排在子命令之前，否则 git 报 unknown option。
+        self.assertLess(args.index('--no-optional-locks'), args.index('status'))
+
+
 class TestClassifyGitError(unittest.TestCase):
     def test_missing_remote_wins_over_credentials(self):
         # 没有远程时 git 同时报 "does not appear to be a git repository" 和

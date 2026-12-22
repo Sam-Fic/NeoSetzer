@@ -395,6 +395,10 @@ def write_git_snapshot(directory, overrides=None, whole_repo=False):
     env = dict(os.environ)
     env['GIT_INDEX_FILE'] = index
     base_args = ['-C', root,
+                 # read-tree/add 即便写的是临时 index 也会触发仓库自带的
+                 # post-index-change hook；基线快照是纯内部读取，不能执行
+                 # 外来仓库的代码。
+                 '-c', 'core.hooksPath=/dev/null',
                  '-c', 'user.name=neosetzer-snapshot',
                  '-c', 'user.email=neosetzer@localhost']
 
