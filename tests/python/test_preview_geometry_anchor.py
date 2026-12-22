@@ -75,7 +75,10 @@ def _load_controller_method(method_name):
                if isinstance(node, ast.ClassDef) and node.name == 'PreviewController')
     fn = next(node for node in cls.body
               if isinstance(node, ast.FunctionDef) and node.name == method_name)
-    namespace = {'GLib': FakeGLib}
+    namespace = {
+        'GLib': FakeGLib,
+        'animation_prefs': SimpleNamespace(is_sidebar_animating=lambda: False),
+    }
     exec(compile(ast.Module(body=[fn], type_ignores=[]), str(CONTROLLER), 'exec'),
          namespace)
     return namespace[method_name]

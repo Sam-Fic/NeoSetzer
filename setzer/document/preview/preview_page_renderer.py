@@ -53,14 +53,15 @@ def bounded_page_width(page_width, page_height, hidpi_factor):
 
 
 def page_texture_still_valid(page_data, page_number, pdf_version, page_width,
-                             page_height, page_hashes):
+                             page_height, page_hashes, allow_scaled=False):
     """判断已渲染纹理对新一版文档是否仍然有效（needs_render 判定核心）。
 
     page_data：rendered_pages 的条目 [surface, w, h, pdf_version, colors,
     content_hash]；page_hashes：PhiTeX viewer WS 的页内容 hash 表（None =
     不可用）。规则：
 
-    * 无纹理 / 尺寸不符 → 必须重渲；
+    * 无纹理 / 尺寸不符 → 必须重渲（allow_scaled=True 时，等比缩放的
+      旧尺寸可复用，调用方再用 surface 实际像素检查分辨率是否够）；
     * 版本一致 → 有效（原本的行为）；
     * 版本变了但两边的页内容 hash 都在、相等 → 内容没变，旧纹理仍代表
       当前页，不重渲（页级续命）；任一 hash 缺失 → 保守重渲（表可能跨代
@@ -71,7 +72,18 @@ def page_texture_still_valid(page_data, page_number, pdf_version, page_width,
     if page_data is None:
         return False
     if page_data[1] != page_width or page_data[2] != page_height:
-        return False
+        if not allow_scaled:
+            return False
+        old_width = page_data[1]
+        old_height = page_data[2]
+        if (not old_width or not old_height
+                or not page_width or not page_height):
+            return False
+        # 缩放/侧栏开合只等比改变页面 css 尺寸；纵横比一致（留整数取整
+        # 误差）即可复用同一张纹理，由绘制端按当前页面矩形缩放。
+        if abs(float(old_width) / float(page_width)
+               - float(old_height) / float(page_height)) > 0.02:
+            return False
     if page_data[3] == pdf_version:
         return True
     if page_hashes is None or len(page_data) < 6:
@@ -167,6 +179,10 @@ class PreviewPageRenderer(Observable):
         self._layout_update_timeout_id = None
         self._last_layout_change_time = None
         self._rapid_layout_until = None
+        # 侧栏开合引起的等比缩放：动画结束后若旧纹理分辨率仍够，直接复用
+        # （尤其左栏打开使预览变窄、目标尺寸变小），避免重新渲染整页并
+        # 触发一次全画布重绘。只在本次侧栏动画后的首次刷新生效。
+        self._sidebar_animation_resize_pending = False
 
     def on_layout_changed(self, notifying_object):
         if self.preview.layout is None:
@@ -177,6 +193,7 @@ class PreviewPageRenderer(Observable):
         if animation_prefs.is_sidebar_animating():
             # 侧栏滑动期间连第一帧也不排队渲染：任何中间缩放的渲染任务
             # 都会在动画中途回传并触发一次大纹理替换，造成肉眼可见的掉帧。
+            self._sidebar_animation_resize_pending = True
             now = time.monotonic()
             self._last_layout_change_time = now
             self._rapid_layout_until = now + self._LAYOUT_RAPID_WINDOW_SECONDS
@@ -939,6 +956,8 @@ class PreviewPageRenderer(Observable):
             colors = None
 
         changed = False
+        allow_scaled = getattr(self, '_sidebar_animation_resize_pending', False)
+        self._sidebar_animation_resize_pending = False
         # colors_changed 判定：stored[4] 与 colors 同为 None → 不变；
         # 仅一方为 None → 变；两者皆非 None → 比较 RGBA.equal。
         # 原实现每分支都重复 self.rendered_pages[page_number] 字典查找（5+ 次/页），
@@ -1014,11 +1033,18 @@ class PreviewPageRenderer(Observable):
             # 纯函数里（版本变了但页 hash 未变 ⇒ 不重渲）。
             needs_render = not page_texture_still_valid(
                 page_data, page_number, pdf_version, page_width, page_height,
-                page_hashes)
+                page_hashes, allow_scaled)
             if (not needs_render
                     and page_data[0].get_width() < target_device_width):
                 needs_render = True
             if not needs_render:
+                # 侧栏动画后的等比缩放若复用旧纹理，同步记录当前 css 尺寸
+                # （surface 像素不变，绘制/放大镜按实际 surface 尺寸映射）。
+                if (allow_scaled and isinstance(page_data, list)
+                        and (page_data[1] != page_width
+                             or page_data[2] != page_height)):
+                    page_data[1] = page_width
+                    page_data[2] = page_height
                 if self._pending_page_renders.pop(page_number, None) is not None:
                     with self.page_render_count_lock:
                         page_render_count[page_number] = page_render_count.get(page_number, 0) + 1

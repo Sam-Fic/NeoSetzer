@@ -373,9 +373,29 @@ class PreviewPresenter(object):
         # Size the canvas-sized drawing area to the full PDF canvas; the
         # Gtk.ScrolledWindow derives its adjustment uppers from this and
         # provides the overlay scrollbars/viewport clipping.
-        self.view.drawing_area.set_content_width(self.preview.layout.canvas_width)
-        self.view.drawing_area.set_content_height(self.preview.layout.canvas_height)
-        self.view.content.queue_draw()
+        canvas_width = self.preview.layout.canvas_width
+        # 侧栏宽度动画期间用冻结画布宽（>= 动画中任意视口宽且 >= 布局宽）
+        # 撑住绘图区，避免每帧分配变化导致整张画布重绘。
+        get_override = getattr(
+            self.view, 'get_animation_canvas_width_override', None)
+        if callable(get_override):
+            override = get_override()
+            if override:
+                canvas_width = max(canvas_width, override)
+        content_height = self.preview.layout.canvas_height
+        get_content_width = getattr(self.view.drawing_area, 'get_content_width', None)
+        get_content_height = getattr(self.view.drawing_area, 'get_content_height', None)
+        size_changed = True
+        if callable(get_content_width) and callable(get_content_height):
+            size_changed = (
+                get_content_width() != canvas_width
+                or get_content_height() != content_height)
+        self.view.drawing_area.set_content_width(canvas_width)
+        self.view.drawing_area.set_content_height(content_height)
+        # 尺寸变化本身会触发 DrawingArea 重新分配并重绘，无需再额外
+        # queue_draw（否则会连续两帧各画一次整幅大画布）。
+        if not size_changed:
+            self.view.content.queue_draw()
 
     def on_rendered_pages_changed(self, page_renderer):
         # 页面纹理已有像素预算并会按视口逐出；overlay 与纹理同尺寸，
@@ -576,7 +596,11 @@ class PreviewPresenter(object):
         # viewport size is read from the ScrolledWindow adjustments.
         visible_width = self.view.content.adjustment_x.get_page_size()
         visible_height = self.view.content.adjustment_y.get_page_size()
-        margin = layout.get_horizontal_margin(visible_width)
+        # 动画冻结期间绘图区比当前视口宽，必须按实际画布宽居中页边距；
+        # 这样最终视口在画布中居中裁切时恰好对齐页面（无横向跳变）。
+        get_width = getattr(drawing_area, 'get_allocated_width', None)
+        allocated_width = get_width() if callable(get_width) else 0
+        margin = layout.get_horizontal_margin(max(visible_width, allocated_width))
         scrolling_offset_y = self.view.content.scrolling_offset_y
         # 超扫（overscan）：除视口内页外，上下各多画一个视口高的页。滚动时
         # drawing area 不重绘（GSK 只平移上次快照），视口平移到的区域必须已在

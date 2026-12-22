@@ -3716,6 +3716,10 @@ class Preview(Observable):
             self.controller._stop_area_auto_scroll()
         except AttributeError:
             pass
+        try:
+            self.controller.shutdown()
+        except AttributeError:
+            pass
         self._stop_external_pdf_monitor()
         self._cancel_pdf_load_retry()
         self._pdf_load_retry_armed = False

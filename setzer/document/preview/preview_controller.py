@@ -130,6 +130,17 @@ class PreviewController(object):
         self._magnifier_tick_id = None
         # 视口尺寸变化的延迟处理（合并动画期间的多次 size_changed）。
         self._size_change_idle_id = None
+        # 侧栏宽度动画期间冻结预览重排/重绘：动画开始时一次性按最终视口宽
+        # 重建布局，并用固定画布宽撑住 DrawingArea，动画帧里只做廉价平移，
+        # 不再每帧整幅重绘大画布。状态见 _handle_sidebar_animation_size_change。
+        self._sidebar_animation_frozen = False
+        self._sidebar_animation_target_width = None
+        self._sidebar_animation_canvas_width = None
+        self._sidebar_animation_layout_id = None
+        self._sidebar_animation_sync_id = None
+        self._sidebar_animation_anchor = None
+        self._sidebar_animation_last_width = None
+        self._sidebar_animation_stable_polls = 0
 
         # 键盘导航：PgUp/PgDn 翻页、Home/End 首末页、方向键微调；跳页读
         # 可配置键 pdf_goto_page（见 _matches_goto_page_shortcut）。
@@ -157,10 +168,314 @@ class PreviewController(object):
         get_mapped = getattr(view, 'get_mapped', None)
         if callable(get_mapped) and not get_mapped():
             return
+        if animation_prefs.is_sidebar_animating():
+            self._handle_sidebar_animation_size_change()
+            return
+        if getattr(self, '_sidebar_animation_frozen', False):
+            self._finish_sidebar_animation_freeze()
         if self._size_change_idle_id is not None:
             return
         self._size_change_idle_id = GLib.idle_add(
             self._handle_size_change, priority=GLib.PRIORITY_HIGH_IDLE)
+
+    def _estimate_sidebar_animation_target_width(self):
+        '''估算左栏开合动画结束后预览视口的最终宽度。
+
+        左栏开合会改变 preview_split 的可用宽度，预览（右栏）占
+        preview_split 的一个分数。动画开始后 Adw 立即暴露目标 show-sidebar
+        状态，因此可由布局分数与侧栏最小宽度直接算出最终值，用来在动画
+        第一帧就按最终视口宽重建一次布局。拿不到主窗口/处于折叠抽屉态时
+        返回 None，由调用方退回"冻结当前宽度"。'''
+        try:
+            view = self.view
+            get_root = getattr(view, 'get_root', None)
+            root = get_root() if callable(get_root) else None
+            if root is None:
+                return None
+            left_split = getattr(root, 'sidebar_split', None)
+            preview_split = getattr(root, 'preview_split', None)
+            preview_panel = getattr(root, 'preview_panel', None)
+            if (left_split is None or preview_split is None
+                    or preview_panel is None):
+                return None
+            if left_split.get_collapsed() or preview_split.get_collapsed():
+                return None
+            total = float(left_split.get_width() or 0)
+            if total <= 1:
+                return None
+            left_width = 0.0
+            if left_split.get_show_sidebar():
+                frac = float(left_split.get_sidebar_width_fraction() or 0)
+                min_width = float(left_split.get_min_sidebar_width() or 0)
+                max_width = float(left_split.get_max_sidebar_width() or total)
+                left_width = max(min_width, min(frac * total, max_width))
+                sidebar = left_split.get_sidebar()
+                measure = getattr(sidebar, 'measure', None)
+                if callable(measure):
+                    try:
+                        left_width = max(
+                            left_width,
+                            float(measure(Gtk.Orientation.HORIZONTAL, -1).minimum))
+                    except Exception:
+                        pass
+                left_width = min(left_width, total)
+            available = total - left_width
+            if available <= 1:
+                return None
+            frac = float(preview_split.get_sidebar_width_fraction() or 0)
+            min_width = float(preview_split.get_min_sidebar_width() or 0)
+            max_width = float(preview_split.get_max_sidebar_width() or available)
+            panel_width = max(min_width, min(frac * available, max_width))
+            sidebar = preview_split.get_sidebar()
+            measure = getattr(sidebar, 'measure', None)
+            if callable(measure):
+                try:
+                    panel_width = max(
+                        panel_width,
+                        float(measure(Gtk.Orientation.HORIZONTAL, -1).minimum))
+                except Exception:
+                    pass
+            panel_width = min(panel_width, available)
+            overhead = max(
+                0.0,
+                float(preview_panel.get_width() or 0) - float(view.get_width() or 0))
+            target = panel_width - overhead
+            return int(round(target)) if target > 1 else None
+        except Exception:
+            return None
+
+    def _handle_sidebar_animation_size_change(self):
+        target = self._estimate_sidebar_animation_target_width()
+        view = getattr(self, 'view', None)
+        content = getattr(view, 'content', None)
+        current_viewport = float(getattr(content, 'width', 0) or 0)
+        if target is None or target <= 1:
+            target = max(int(round(current_viewport)), 1)
+        if (self._sidebar_animation_frozen
+                and self._sidebar_animation_target_width is not None
+                and abs(target - self._sidebar_animation_target_width) <= 2):
+            self._center_canvas_during_animation()
+            return
+        # 画布宽度直接取最终目标视口宽，而不是保留旧宽：
+        # * 打开左栏（预览变窄）时，画布比当前视口窄，由 PreviewView 把
+        #   画布居中并填同色背景，整个动画过程无需横向滚动、无需再重绘；
+        # * 关闭左栏（预览变宽）时，画布比当前视口宽，用居中的横向滚动
+        #   展示画布中段，视口扩大后自然露出整页。
+        # 两种情况动画结束后画布尺寸都已与最终视口一致，收尾不需重绘。
+        canvas_width = float(target)
+        changing_target = self._sidebar_animation_frozen
+        self._sidebar_animation_frozen = True
+        self._sidebar_animation_target_width = target
+        self._sidebar_animation_canvas_width = int(round(canvas_width))
+        self._sidebar_animation_last_width = None
+        self._sidebar_animation_stable_polls = 0
+        setter = getattr(view, 'set_sidebar_animation_geometry_override', None)
+        if callable(setter):
+            setter(target, self._sidebar_animation_canvas_width)
+        else:
+            try:
+                view._animation_layout_viewport_width = target
+                view._animation_canvas_width = self._sidebar_animation_canvas_width
+            except Exception:
+                pass
+        if changing_target:
+            self._sidebar_animation_anchor = None
+        if self._sidebar_animation_layout_id is None:
+            self._sidebar_animation_layout_id = GLib.idle_add(
+                self._apply_sidebar_animation_layout,
+                priority=GLib.PRIORITY_HIGH_IDLE)
+        if self._sidebar_animation_sync_id is None:
+            self._sidebar_animation_sync_id = GLib.timeout_add(
+                30, self._poll_sidebar_animation_settle)
+        self._center_canvas_during_animation()
+
+    def _apply_sidebar_animation_layout(self):
+        self._sidebar_animation_layout_id = None
+        if not self._sidebar_animation_frozen:
+            return GLib.SOURCE_REMOVE
+        view = getattr(self, 'view', None)
+        get_mapped = getattr(view, 'get_mapped', None)
+        if callable(get_mapped) and not get_mapped():
+            return GLib.SOURCE_REMOVE
+        anchor = self._capture_viewport_anchor()
+        self._sidebar_animation_anchor = anchor
+        previous_layout = self.preview.layout
+        self.preview.zoom_manager.update_dynamic_zoom_levels()
+        layout_changed = (previous_layout is not None
+                          and self.preview.layout is not previous_layout)
+        if (not layout_changed and previous_layout is not None
+                and self.preview.layout is previous_layout
+                and getattr(previous_layout, 'viewport_width', None)
+                != self.view.get_viewport_width()):
+            self.preview.zoom_manager.rebuild_layout()
+            layout_changed = self.preview.layout is not previous_layout
+        if not layout_changed:
+            presenter = getattr(self.preview, 'presenter', None)
+            on_layout = getattr(presenter, 'on_layout_changed', None)
+            if callable(on_layout):
+                on_layout(self.preview)
+        self._restore_viewport_anchor(anchor)
+        self.update_cursor()
+        self._center_canvas_during_animation()
+        return GLib.SOURCE_REMOVE
+
+    def _center_canvas_during_animation(self):
+        if not self._sidebar_animation_frozen:
+            return
+        view = getattr(self, 'view', None)
+        content = getattr(view, 'content', None)
+        layout = self.preview.layout
+        if content is None or layout is None:
+            return
+        canvas_width = float(
+            self._sidebar_animation_canvas_width
+            or getattr(layout, 'canvas_width', 0) or 0)
+        viewport_width = float(getattr(content, 'width', 0) or 0)
+        adjustment = getattr(content, 'adjustment_x', None)
+        if adjustment is None or viewport_width <= 0:
+            return
+        canvas_layout_width = float(getattr(layout, 'canvas_width', 0) or 0)
+        if canvas_width > viewport_width + 0.5:
+            try:
+                adjustment.set_upper(max(
+                    canvas_width, canvas_layout_width, adjustment.get_upper()))
+            except Exception:
+                pass
+        elif canvas_layout_width <= viewport_width + 0.5:
+            # 画布窄于视口：由 PreviewView 居中画布，这里不建立横向滚动。
+            try:
+                if abs(adjustment.get_value()) > 0.01:
+                    adjustment.set_value(0.0)
+            except Exception:
+                pass
+        page_width = float(getattr(layout, 'page_width', 0) or 0)
+        layout_viewport = getattr(layout, 'viewport_width', None)
+        if layout_viewport is not None and page_width > layout_viewport + 0.5:
+            # 手动放大到页面宽于视口：保留锚点恢复的用户横向滚动位置。
+            return
+        try:
+            if canvas_width > viewport_width + 0.5:
+                value = (canvas_width - viewport_width) / 2.0
+                if abs(adjustment.get_value() - value) > 0.01:
+                    adjustment.set_value(value)
+            elif abs(adjustment.get_value()) > 0.01:
+                adjustment.set_value(0.0)
+        except Exception:
+            pass
+
+    def _poll_sidebar_animation_settle(self):
+        if not self._sidebar_animation_frozen:
+            self._sidebar_animation_sync_id = None
+            return False
+        view = getattr(self, 'view', None)
+        content = getattr(view, 'content', None)
+        width = float(getattr(content, 'width', 0) or 0)
+        if (self._sidebar_animation_last_width is None
+                or abs(width - self._sidebar_animation_last_width) > 0.5):
+            self._sidebar_animation_stable_polls = 0
+        else:
+            self._sidebar_animation_stable_polls += 1
+        self._sidebar_animation_last_width = width
+        target = self._sidebar_animation_target_width or width
+        reached_target = abs(width - target) <= 1.5
+        animating = animation_prefs.is_sidebar_animating()
+        if ((not animating)
+                or (reached_target and self._sidebar_animation_stable_polls >= 1)
+                or self._sidebar_animation_stable_polls >= 3):
+            self._sidebar_animation_sync_id = None
+            self._finish_sidebar_animation_freeze()
+            return False
+        return True
+
+    def _finish_sidebar_animation_freeze(self):
+        if not self._sidebar_animation_frozen:
+            return
+        was_layout_pending = self._sidebar_animation_layout_id is not None
+        if self._sidebar_animation_layout_id is not None:
+            try:
+                GLib.source_remove(self._sidebar_animation_layout_id)
+            except Exception:
+                pass
+            self._sidebar_animation_layout_id = None
+        if self._sidebar_animation_sync_id is not None:
+            try:
+                GLib.source_remove(self._sidebar_animation_sync_id)
+            except Exception:
+                pass
+            self._sidebar_animation_sync_id = None
+        self._sidebar_animation_frozen = False
+        self._sidebar_animation_target_width = None
+        self._sidebar_animation_canvas_width = None
+        self._sidebar_animation_last_width = None
+        self._sidebar_animation_stable_polls = 0
+        anchor = self._sidebar_animation_anchor
+        self._sidebar_animation_anchor = None
+        view = getattr(self, 'view', None)
+        clear = getattr(view, 'clear_sidebar_animation_geometry_override', None)
+        if callable(clear):
+            clear()
+        else:
+            try:
+                view._animation_layout_viewport_width = None
+                view._animation_canvas_width = None
+            except Exception:
+                pass
+        if was_layout_pending:
+            # 布局还没按目标宽重建就结束了（例如动画极短），交给正常的
+            # size_changed 空闲同步即可。
+            return
+        get_mapped = getattr(view, 'get_mapped', None)
+        if callable(get_mapped) and not get_mapped():
+            return
+        layout = self.preview.layout
+        if layout is None:
+            return
+        actual_viewport = self.view.get_viewport_width()
+        layout_matches = (abs(
+            float(getattr(layout, 'viewport_width', actual_viewport) or 0)
+            - float(actual_viewport)) <= 1.0)
+        presenter = getattr(self.preview, 'presenter', None)
+        on_layout = getattr(presenter, 'on_layout_changed', None)
+        drawing_area = getattr(view, 'drawing_area', None)
+        get_content_width = getattr(drawing_area, 'get_content_width', None)
+        get_content_height = getattr(drawing_area, 'get_content_height', None)
+        size_matches = True
+        if callable(get_content_width) and callable(get_content_height):
+            size_matches = (
+                abs(get_content_width() - layout.canvas_width) <= 1.5
+                and abs(get_content_height() - layout.canvas_height) <= 1.5)
+        if not layout_matches:
+            # 目标宽估算与实际有偏差：走正常尺寸同步重算最终布局。
+            if self._size_change_idle_id is None:
+                self._size_change_idle_id = GLib.idle_add(
+                    self._handle_size_change, priority=GLib.PRIORITY_HIGH_IDLE)
+        elif not size_matches and callable(on_layout):
+            on_layout(self.preview)
+        if anchor is not None:
+            self._restore_viewport_anchor(anchor)
+        self.update_cursor()
+
+    def shutdown(self):
+        for attr in ('_sidebar_animation_layout_id',
+                     '_sidebar_animation_sync_id'):
+            source_id = getattr(self, attr, None)
+            setattr(self, attr, None)
+            if source_id is not None:
+                try:
+                    GLib.source_remove(source_id)
+                except Exception:
+                    pass
+        self._sidebar_animation_frozen = False
+        self._sidebar_animation_target_width = None
+        self._sidebar_animation_canvas_width = None
+        self._sidebar_animation_anchor = None
+        view = getattr(self, 'view', None)
+        clear = getattr(view, 'clear_sidebar_animation_geometry_override', None)
+        if callable(clear):
+            try:
+                clear()
+            except Exception:
+                pass
 
     def _handle_size_change(self):
         self._size_change_idle_id = None

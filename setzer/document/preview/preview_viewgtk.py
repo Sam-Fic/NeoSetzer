@@ -31,6 +31,28 @@ from setzer.helpers import toast
 from setzer.widgets.scrolling_widget.scrolling_widget import ScrollingWidget
 from setzer.document.preview.preview_magnifier import PreviewMagnifier
 
+# 侧栏宽度动画期间临时给预览卡片填充画布底色的样式，每个 display 只注册
+# 一次，避免每次开合都重新注册 provider 触发全局样式重算。
+_ANIM_BG_PROVIDERS = {}
+
+
+def _get_animation_bg_provider(display):
+    provider = _ANIM_BG_PROVIDERS.get(display)
+    if provider is not None:
+        return provider
+    try:
+        provider = Gtk.CssProvider()
+        provider.load_from_data(
+            '.preview-sidebar-anim-bg { background-color: @view_bg_color; '
+            'background-image: none; }'.encode())
+        Gtk.StyleContext.add_provider_for_display(
+            display, provider,
+            Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
+        _ANIM_BG_PROVIDERS[display] = provider
+    except Exception:
+        provider = None
+    return provider
+
 
 class PageIndicatorButton(Gtk.Button):
     '''页码徽章按钮：内嵌数字的小型按钮，整体作为一个 Gtk widget，
@@ -211,6 +233,13 @@ class PreviewView(Gtk.Box):
 
         self.content = ScrollingWidget()
         self.drawing_area = self.content.content
+        # 侧栏动画期间冻结几何时的覆盖值（见 PreviewController）：
+        # viewport_width 用于按最终视口宽一次性算好布局；canvas_width 用于
+        # 撑住绘图区宽度，避免视口逐帧变化导致画布重分配与整幅重绘。
+        self._animation_layout_viewport_width = None
+        self._animation_canvas_width = None
+        self._animation_saved_canvas_halign = None
+        self._animation_bg_provider = None
 
         self.blank_slate = BlankSlateView()
         # Diff 档的空状态页：没有结果时不是"什么都没有"，而是明确告诉
@@ -363,10 +392,70 @@ class PreviewView(Gtk.Box):
         '''滚动视口实际宽度（css px）。卡片外边距已上移到预览内容区的
         外框上，不再计入 PreviewView 宽度；绘制端、page_size 与点击反算
         统一用视口宽（content.width），避免滚动条等差异引入水平偏移。'''
+        override = getattr(self, '_animation_layout_viewport_width', None)
+        if override:
+            return override
         width = self.content.width
         if width and width > 0:
             return width
         return self.get_allocated_width()
+
+    def _set_sidebar_animation_centering(self, centered):
+        '''左栏打开使预览视口变窄时，画布比当前视口窄：把画布水平居中，
+        并把卡片背景暂时填充为画布底色，避免两侧露出卡片色差；这样动画
+        帧里不需要每帧改变横向滚动偏移。'''
+        canvas = getattr(getattr(self, 'content', None), 'canvas', None)
+        if canvas is None:
+            return
+        if centered:
+            if self._animation_saved_canvas_halign is None:
+                self._animation_saved_canvas_halign = canvas.get_halign()
+                canvas.set_halign(Gtk.Align.CENTER)
+            self._ensure_sidebar_animation_background()
+        else:
+            saved = self._animation_saved_canvas_halign
+            if saved is not None:
+                self._animation_saved_canvas_halign = None
+                canvas.set_halign(saved)
+            self._clear_sidebar_animation_background()
+
+    def _ensure_sidebar_animation_background(self):
+        display = self.get_display()
+        if display is None:
+            return
+        provider = _get_animation_bg_provider(display)
+        if provider is None:
+            return
+        self._animation_bg_provider = provider
+        self.card_box.add_css_class('preview-sidebar-anim-bg')
+
+    def _clear_sidebar_animation_background(self):
+        if self._animation_bg_provider is None:
+            return
+        self._animation_bg_provider = None
+        try:
+            self.card_box.remove_css_class('preview-sidebar-anim-bg')
+        except Exception:
+            pass
+
+    def set_sidebar_animation_geometry_override(self, viewport_width, canvas_width):
+        '''侧栏动画期间：按最终视口宽算布局，同时固定画布宽度避免逐帧重绘。'''
+        self._animation_layout_viewport_width = viewport_width
+        self._animation_canvas_width = canvas_width
+        try:
+            actual_viewport = float(self.content.width or 0)
+        except Exception:
+            actual_viewport = 0.0
+        centered = bool(actual_viewport and canvas_width < actual_viewport - 0.5)
+        self._set_sidebar_animation_centering(centered)
+
+    def clear_sidebar_animation_geometry_override(self):
+        self._animation_layout_viewport_width = None
+        self._animation_canvas_width = None
+        self._set_sidebar_animation_centering(False)
+
+    def get_animation_canvas_width_override(self):
+        return getattr(self, '_animation_canvas_width', None)
 
     def set_external_pdf_reload_handler(self, callback):
         '''Register the persistent Banner action owned by PreviewPresenter.'''
