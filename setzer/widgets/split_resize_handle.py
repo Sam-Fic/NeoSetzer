@@ -70,6 +70,7 @@ class SplitResizeHandle(Gtk.Box):
         # 最新目标值，由 frame tick 每帧最多应用一次。
         self._pending_fraction = None
         self._tick_id = None
+        self._drag_state_callback = None
 
         drag = Gtk.GestureDrag()
         drag.set_button(1)  # 只响应鼠标左键，右键菜单等事件继续放行。
@@ -225,6 +226,19 @@ class SplitResizeHandle(Gtk.Box):
         self._hovered = False
         self._update_cursor()
 
+    def set_drag_state_callback(self, callback):
+        '''拖动开始/结束时回调 callback(dragging: bool)，供预览冻结快照使用。'''
+        self._drag_state_callback = callback
+
+    def _notify_drag_state(self, dragging):
+        callback = self._drag_state_callback
+        if callback is None:
+            return
+        try:
+            callback(bool(dragging))
+        except Exception:
+            pass
+
     def _start_frame_updates(self):
         if self._tick_id is None:
             self._tick_id = self.add_tick_callback(self._on_frame_tick)
@@ -273,6 +287,7 @@ class SplitResizeHandle(Gtk.Box):
         self._update_cursor()
         self._start_frame_updates()
         gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+        self._notify_drag_state(True)
 
     def _on_drag_update(self, gesture, offset_x, offset_y):
         if not self._dragging or self._drag_start_x is None:
@@ -298,12 +313,16 @@ class SplitResizeHandle(Gtk.Box):
         self._drag_start_x = None
         self._stop_frame_updates()
         self._update_cursor()
+        self._notify_drag_state(False)
 
     def _on_split_state_changed(self, split_view, pspec):
         if not self._is_active():
+            was_dragging = self._dragging
             self._dragging = False
             self._hovered = False
             self._drag_start_x = None
             self._stop_frame_updates()
+            if was_dragging:
+                self._notify_drag_state(False)
         self.set_visible(self._is_active())
         self._update_cursor()
