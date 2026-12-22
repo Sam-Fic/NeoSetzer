@@ -103,8 +103,18 @@ class DocumentClassPageView(PageView):
     # 内容宽低于该值时改为纵向堆叠（预览跟在列表下方）。
     # 视口宽度 = 断点 + 本页左右的 12px 边距，因此这里加回边距。
     # 必须精确：低于阈值却没触发重排时，横向滚动已关闭（见 wrap_content），
-    # 右侧内容会被裁掉。
+    # 右侧内容会被裁掉。这是断点阈值（MAX_WIDTH），不是宿主的最小宽度。
     WIDE_LAYOUT_MIN_WIDTH = 348 + 366 + 24 + 24
+
+    # 纵向堆叠时最宽的一行：文档类列表固定 348（预览最小宽度已放宽到跟随
+    # 容器）。断点宿主与滚动容器都要以它为最小宽度，对话框才可能窄到触发
+    # 重排；若最小值钉在并排宽度，宿主永远 ≥ 阈值，断点永不生效。
+    NARROW_STACK_MIN_WIDTH = 348
+
+    # Adw 要求断点宿主声明最小尺寸，否则运行时会告警（见 workspace 同款处理）：
+    # 滚动区本身可无限压扁（最小高 0），这里给一个够用的下限，实际高度仍由
+    # 对话框撑开、超出即纵向滚动。
+    MIN_CONTENT_HEIGHT = 200
 
     def __init__(self):
         PageView.__init__(self)
@@ -224,18 +234,19 @@ class DocumentClassPageView(PageView):
         # 把内容放入滚动容器（ScrolledWindow + Clamp），这样 Step 1 的高度也被
         # 收进和其它步骤一致的 520px 对话框高度，内容超长时滚动而不是撑大窗口。
         # WIDE 档（760）让并排的文档类列表（348）+ 预览（366）+ 间距 24
-        # （共 738）刚好在 840px 对话框里并排；窄于该宽度时 _update_layout
-        # 把双栏改为纵向堆叠，而不是让固定宽度的两栏溢出视口。
-        self.append(self.wrap_content(
+        # （共 738）刚好在 840px 对话框里并排；窄于该宽度时断点把双栏改为纵向
+        # 堆叠，而不是让固定宽度的两栏溢出视口。minimum_size 用堆叠后的最宽行
+        # （列表 348），滚动窗据此关横向滚动并保留可被压窄的下限。
+        scrolled = self.wrap_content(
             self.content,
             maximum_size=clamp_tiers.WIDE,
             tightening_threshold=clamp_tiers.WIDE_THRESHOLD,
-            minimum_size=self.WIDE_LAYOUT_MIN_WIDTH))
+            minimum_size=self.NARROW_STACK_MIN_WIDTH)
 
-        # 断点挂在本页上，条件里的宽度就是本页（即滚动视口）的分配宽度。
-        # 贴到 Clamp 上不行：Clamp 在最小宽度下同样会被钉到 738，永远不触发。
-        # BreakpointSet 不抢布局（Gtk.Widget 无 layout manager 时照常走 GTK
-        # 默认分配），只负责在阈值内切换 inner 的方向。
+        # 断点必须挂在支持 add_breakpoint 的宿主上：PageView 是普通 Gtk.Box，
+        # 没有这个方法。用 Adw.BreakpointBin 包住整个滚动容器作为宿主，条件里的
+        # 宽度就是本页（即滚动视口）的分配宽度。不能只包住 inner：inner 在 Clamp
+        # 之下，Clamp 的上限（760）本就低于并排阈值，会把断点永远钉在堆叠态。
         self.layout_breakpoint = Adw.Breakpoint.new(
             Adw.BreakpointCondition.new_length(
                 Adw.BreakpointConditionLengthType.MAX_WIDTH,
@@ -243,10 +254,22 @@ class DocumentClassPageView(PageView):
         self.layout_breakpoint.add_setter(
             self.inner, 'orientation', Gtk.Orientation.VERTICAL)
         # 堆叠后预览铺满整行，覆盖列表宽度，不再固定 366px（否则窄屏下
-        # 预览仍会比视口宽）。breakpoint 撤销时 Adw 会自动恢复原值。
+        # 预览仍会比视口宽）。断点撤销时 Adw 会自动恢复原值。
+        # Gtk.Widget 的属性名是 width-request，不存在 size-request。
         self.layout_breakpoint.add_setter(
-            self.preview_container, 'size-request', -1)
-        self.add_breakpoint(self.layout_breakpoint)
+            self.preview_container, 'width-request', -1)
+
+        self.layout_bin = Adw.BreakpointBin()
+        # Adw 要求断点宿主声明最小尺寸（见 NARROW_STACK_MIN_WIDTH /
+        # MIN_CONTENT_HEIGHT 注释），否则每次分配都会告警。与断点阈值、
+        # minimum_size 同一约定，按设计像素声明。
+        self.layout_bin.set_size_request(
+            self.NARROW_STACK_MIN_WIDTH, self.MIN_CONTENT_HEIGHT)
+        self.layout_bin.set_hexpand(True)
+        self.layout_bin.set_vexpand(True)
+        self.layout_bin.add_breakpoint(self.layout_breakpoint)
+        self.layout_bin.set_child(scrolled)
+        self.append(self.layout_bin)
 
     def set_templates(self, names):
         '''用已保存模板名填充下拉；索引 0 为"不加载"。'''

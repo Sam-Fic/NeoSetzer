@@ -1,14 +1,57 @@
 #!/usr/bin/env python3
 # coding: utf-8
 
-"""Static contracts for the document wizard's responsive layout."""
+"""Contracts for the document wizard's responsive layout.
+
+Most checks are cheap static contracts. The document-class reflow test is the
+exception: it instantiates the real ``DocumentClassPageView`` under a display so
+a regression like calling ``add_breakpoint`` on a plain ``Gtk.Box`` (no such
+method) or referencing the non-existent ``size-request`` widget property fails
+loudly instead of being "locked in" by a source-string grep.
+"""
 
 import ast
+import builtins
 import os
+import time
 import unittest
 
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+
+# Real-GTK section. Skip cleanly when no display is available; test-headless
+# runs this under Xvfb with GDK_BACKEND=x11.
+builtins._ = getattr(builtins, '_', lambda message: message)
+gtk_ready = False
+try:
+    import gi
+    gi.require_version('Gtk', '4.0')
+    gi.require_version('Adw', '1')
+    from gi.repository import Adw, Gdk, GLib, Gtk
+    Gtk.init()
+    gtk_ready = Gdk.Display.get_default() is not None
+except Exception:
+    gtk_ready = False
+
+if gtk_ready:
+    Adw.init()
+
+
+def pump(ms=160):
+    loop = GLib.MainLoop()
+    GLib.timeout_add(ms, loop.quit)
+    loop.run()
+
+
+def pump_until(predicate, limit=1200):
+    context = GLib.MainContext.default()
+    for _ in range(limit):
+        context.iteration(False)
+        if predicate():
+            return True
+        time.sleep(0.002)
+    return predicate()
+
 
 
 def method_source(relative_path, class_name, method_name='__init__'):
@@ -59,36 +102,35 @@ class TestWizardAdaptiveLayout(unittest.TestCase):
         self.assertNotIn(
             'self.headerbar.pack_start(self.save_document_template_button)', source)
 
-    def test_document_class_chooser_reflows_to_one_column_when_narrow(self):
-        '''文档类选择页默认双栏（列表 + 预览并排），窄于并排所需宽度时
-        通过本页断点改为纵向堆叠，而不是让固定宽度的两栏溢出视口。
-        横向滚动必须关闭，否则窄屏下只是出现横向滚动条/右侧被裁切。'''
+    def test_document_class_chooser_uses_breakpointbin_host(self):
+        '''文档类选择页的断点必须挂在真正的宿主上，而不是 PageView(Box)。
+
+        运行时的真实重排行为见 DocumentClassReflowBehaviorTest；这里只守住两条
+        源码结构约束（这两点若被改回去会让 GTK 报 CRITICAL / AttributeError，
+        但没有便宜的方式静态发现）：断点宿主是 Adw.BreakpointBin，且预览用的是
+        合法的 width-request 而非不存在的 size-request。'''
         source = method_source(
             'setzer/dialogs/document_wizard/pages/page_document_class.py',
             'DocumentClassPageView')
+        # 宿主：BreakpointBin 包住滚动容器，断点加在 bin 上。
+        self.assertIn('Adw.BreakpointBin()', source)
+        self.assertIn('self.layout_bin.set_child(scrolled)', source)
+        self.assertIn('self.layout_bin.add_breakpoint(', source)
+        self.assertIn('self.append(self.layout_bin)', source)
+        # 绝不能再调用 Box 上不存在的 add_breakpoint（历史崩溃点）。
+        self.assertNotIn('self.add_breakpoint(', source)
+        # 预览重排用的是合法属性 width-request，不是 size-request。
+        self.assertIn("self.preview_container, 'width-request', -1", source)
+        self.assertNotIn("'size-request'", source)
+        # 阈值仍按并排算术，宿主/滚动下限改为堆叠后的最宽行，保证可被压窄。
+        self.assertIn(
+            "self.inner, 'orientation', Gtk.Orientation.VERTICAL", source)
+        self.assertIn('Adw.BreakpointConditionLengthType.MAX_WIDTH', source)
+        self.assertIn('minimum_size=self.NARROW_STACK_MIN_WIDTH', source)
+        # Adw.breakpoint_add 只持弱引用：presenter 必须保住断点。
         observe_source = method_source(
             'setzer/dialogs/document_wizard/pages/page_document_class.py',
             'DocumentClassPage', 'observe_view')
-        self.assertIn(
-            'Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, '
-            'spacing=UIZoomManager.scale_px(24))',
-            source)
-        self.assertIn('self.inner.append(self.class_groups_box)', source)
-        self.assertIn('self.inner.append(self.preview_container)', source)
-        self.assertIn('self.content.append(self.inner)', source)
-        self.assertIn('self.append(self.wrap_content(', source)
-        self.assertIn('minimum_size=self.WIDE_LAYOUT_MIN_WIDTH', source)
-        # 断点条件用并排所需宽度（348 + 366 + 24 + 2 × 12 边距）。
-        self.assertIn('WIDE_LAYOUT_MIN_WIDTH = 348 + 366 + 24 + 24',
-                      class_source(
-                          'setzer/dialogs/document_wizard/pages/page_document_class.py',
-                          'DocumentClassPageView'))
-        self.assertIn('Adw.BreakpointConditionLengthType.MAX_WIDTH', source)
-        self.assertIn(
-            "self.inner, 'orientation', Gtk.Orientation.VERTICAL", source)
-        self.assertIn("self.preview_container, 'size-request', -1", source)
-        self.assertIn('self.add_breakpoint(self.layout_breakpoint)', source)
-        # Adw.breakpoint_add 只持弱引用：presenter 必须保住断点。
         self.assertIn('self.layout_breakpoint = self.view.layout_breakpoint',
                       observe_source)
 
@@ -170,5 +212,104 @@ class TestWizardAdaptiveLayout(unittest.TestCase):
         self.assertIn('Gtk.PolicyType.NEVER if minimum_size is not None', page_view)
         self.assertIn('else Gtk.PolicyType.AUTOMATIC', page_view)
 
+
+@unittest.skipUnless(gtk_ready, 'GTK display not available')
+class DocumentClassReflowBehaviorTest(unittest.TestCase):
+    '''Instantiate the real DocumentClassPageView and drive its allocated width,
+    asserting the breakpoint actually reflows the layout (and that none of the
+    host wiring raises at runtime — the crash the static grep used to hide).'''
+
+    def setUp(self):
+        from setzer.app.ui_zoom import UIZoomManager
+        from setzer.app.service_locator import ServiceLocator
+        self._saved_zoom = (
+            UIZoomManager.zoom_level, UIZoomManager.system_scale,
+            UIZoomManager._explicit_init, UIZoomManager._dpi_ready,
+            UIZoomManager._level_restored)
+        # The breakpoint arithmetic is written in design pixels (762); freeze the
+        # effective zoom to 1.0 so allocations match it instead of drifting per
+        # machine DPI.
+        UIZoomManager.zoom_level = 1.0
+        UIZoomManager.system_scale = 1.0
+        UIZoomManager._explicit_init = True
+        UIZoomManager._dpi_ready = True
+        UIZoomManager._level_restored = True
+
+        self._saved_resources = ServiceLocator.resources_path
+        ServiceLocator.set_resources_path(
+            os.path.join(REPO, 'data', 'resources'))
+
+        from setzer.dialogs.document_wizard.pages.page_document_class import (
+            DocumentClassPageView)
+
+        # Constructing the view is itself the regression check: the old code
+        # called Gtk.Box.add_breakpoint (AttributeError) and an add_setter on the
+        # non-existent 'size-request' property (Adwaita CRITICAL).
+        self.view = DocumentClassPageView()
+
+        self.window = Gtk.Window()
+        self.holder = Gtk.Fixed()
+        self.holder.put(self.view, 0, 0)
+        self.window.set_child(self.holder)
+        self.window.present()
+        pump(180)
+        self.addCleanup(self.window.destroy)
+        self.addCleanup(self._restore)
+
+    def _restore(self):
+        from setzer.app.ui_zoom import UIZoomManager
+        from setzer.app.service_locator import ServiceLocator
+        (UIZoomManager.zoom_level, UIZoomManager.system_scale,
+         UIZoomManager._explicit_init, UIZoomManager._dpi_ready,
+         UIZoomManager._level_restored) = self._saved_zoom
+        ServiceLocator.set_resources_path(self._saved_resources)
+
+    def _set_width(self, width):
+        self.view.set_size_request(width, 640)
+        self.assertTrue(
+            pump_until(lambda: self.view.get_width() == width),
+            'view 未分配到请求宽度：%s / %s' % (width, self.view.get_width()))
+
+    def _inner_orientation(self):
+        return self.view.inner.get_orientation()
+
+    def _preview_width_request(self):
+        return self.view.preview_container.get_size_request()[0]
+
+    def test_wide_allocates_side_by_side(self):
+        self._set_width(900)
+        self.assertTrue(pump_until(
+            lambda: self._inner_orientation() == Gtk.Orientation.HORIZONTAL))
+        self.assertEqual(self._preview_width_request(), 366)
+
+    def test_narrow_allocates_vertical_stack(self):
+        # 900 first so the horizontal baseline is established, then shrink below
+        # the 762 breakpoint threshold.
+        self._set_width(900)
+        pump_until(
+            lambda: self._inner_orientation() == Gtk.Orientation.HORIZONTAL)
+        self._set_width(500)
+        self.assertTrue(pump_until(
+            lambda: self._inner_orientation() == Gtk.Orientation.VERTICAL),
+            '窄于断点阈值时未改为纵向堆叠')
+        self.assertEqual(self._preview_width_request(), -1)
+
+    def test_reflow_is_reversible(self):
+        self._set_width(500)
+        self.assertTrue(pump_until(
+            lambda: self._inner_orientation() == Gtk.Orientation.VERTICAL))
+        self._set_width(900)
+        self.assertTrue(pump_until(
+            lambda: self._inner_orientation() == Gtk.Orientation.HORIZONTAL))
+        # Adw restores the value captured before the breakpoint applied.
+        self.assertEqual(self._preview_width_request(), 366)
+
+    def test_host_is_breakpointbin_not_the_page_box(self):
+        self.assertIsInstance(self.view.layout_bin, Adw.BreakpointBin)
+        # The page view is a plain Box and must not host breakpoints itself.
+        self.assertFalse(hasattr(self.view, 'add_breakpoint'))
+
+
 if __name__ == '__main__':
     unittest.main()
+
