@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: NeoSetzer 70\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-22 04:24+0800\n"
+"POT-Creation-Date: 2026-12-23 04:11+0800\n"
 "PO-Revision-Date: 2026-07-27 00:00+0000\n"
 "Last-Translator: Carlos <carlos157oliveira@gmail.com>\n"
 "Language-Team: Portuguese (Brazil) <https://hosted.weblate.org/projects/setzer/application/pt_BR/>\n"
@@ -494,7 +494,7 @@ msgstr "Ferramenta do agente alterada"
 #: setzer/dialogs/save_document/save_document.py:386
 #: setzer/dialogs/workspace_missing_documents/workspace_missing_documents.py:96
 #: setzer/document/preview/diff_change_dialog.py:81
-#: setzer/document/preview/preview_controller.py:1660
+#: setzer/document/preview/preview_controller.py:1883
 #: setzer/popovers/document_switcher/document_switcher_viewgtk.py:177
 #: setzer/workspace/actions/actions.py:744
 #: setzer/workspace/actions/actions.py:845
@@ -1829,7 +1829,7 @@ msgstr "Não foi possível carregar a bibliografia"
 
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:1101
 #: setzer/dialogs/save_document/save_document.py:444
-#: setzer/document/document_viewgtk.py:183
+#: setzer/document/document_viewgtk.py:187
 #: setzer/workspace/preview_panel/snippet_preview_view.py:104
 #: setzer/workspace/workspace.py:379 setzer/workspace/workspace.py:382
 msgid "Retry"
@@ -4741,7 +4741,7 @@ msgstr "Atalhos fixos"
 
 #: setzer/dialogs/open_document/open_document.py:46
 #: setzer/dialogs/preferences/pages/page_appearance.py:1512
-#: setzer/document/preview/preview_controller.py:1661
+#: setzer/document/preview/preview_controller.py:1884
 #: setzer/workspace/actions/actions.py:983
 #: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:155
 #: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:379
@@ -7702,7 +7702,7 @@ msgid "Skip This Version"
 msgstr "Ignorar esta versão"
 
 #: setzer/dialogs/update_page/update_page.py:203
-#: setzer/document/preview/preview_viewgtk.py:472
+#: setzer/document/preview/preview_viewgtk.py:756
 msgid "Try Again"
 msgstr "Tentar novamente"
 
@@ -7731,7 +7731,7 @@ msgid "Open Available ({count})"
 msgstr "Abrir disponíveis ({count})"
 
 #: setzer/dialogs/workspace_missing_documents/workspace_missing_documents.py:100
-#: setzer/document/document_viewgtk.py:185
+#: setzer/document/document_viewgtk.py:189
 msgid "Locate…"
 msgstr "Localizar…"
 
@@ -8156,11 +8156,11 @@ msgstr "Localizar documento"
 msgid "The selected file could not be opened"
 msgstr "Não foi possível abrir o arquivo selecionado"
 
-#: setzer/document/document_viewgtk.py:167
+#: setzer/document/document_viewgtk.py:171
 msgid "Document Unavailable"
 msgstr "Documento indisponível"
 
-#: setzer/document/document_viewgtk.py:169
+#: setzer/document/document_viewgtk.py:173
 msgid "The file could not be loaded. It may have been moved, deleted, or is temporarily inaccessible."
 msgstr "Não foi possível carregar o arquivo. Ele pode ter sido movido, excluído ou estar temporariamente inacessível."
 
@@ -8294,7 +8294,7 @@ msgid "Revert"
 msgstr "Reverter"
 
 #: setzer/document/preview/diff_change_dialog.py:106
-#: setzer/document/preview/preview_controller.py:1229
+#: setzer/document/preview/preview_controller.py:1452
 #: setzer/document/preview/preview_diff_badges.py:137
 msgid "Change {}"
 msgstr "Alteração {}"
@@ -8383,41 +8383,41 @@ msgstr "Não foi possível localizar a origem: a sincronização inversa não es
 msgid "Could not map to the source. Rebuild the document with SyncTeX enabled."
 msgstr "Não foi possível localizar a origem. Recompile o documento com o SyncTeX ativado."
 
-#: setzer/document/preview/preview_controller.py:1099
+#: setzer/document/preview/preview_controller.py:1322
 msgid "Reverted in the file on disk. This one cannot be undone with Ctrl+Z because the file was not open."
 msgstr "Revertido no arquivo no disco. Esta ação não pode ser desfeita com Ctrl+Z porque o arquivo não estava aberto."
 
-#: setzer/document/preview/preview_controller.py:1104
+#: setzer/document/preview/preview_controller.py:1327
 msgid "Could not locate this block in the current text — nothing was changed"
 msgstr "Não foi possível localizar este bloco no texto atual — nada foi alterado."
 
-#: setzer/document/preview/preview_controller.py:1105
+#: setzer/document/preview/preview_controller.py:1328
 msgid "The document is not editable right now"
 msgstr "O documento não pode ser editado agora."
 
-#: setzer/document/preview/preview_controller.py:1254
-#: setzer/document/preview/preview_controller.py:1608
+#: setzer/document/preview/preview_controller.py:1477
+#: setzer/document/preview/preview_controller.py:1831
 msgid "Hold Ctrl and Click to Open This Link"
 msgstr "Segure Ctrl e clique para abrir este link"
 
-#: setzer/document/preview/preview_controller.py:1256
+#: setzer/document/preview/preview_controller.py:1479
 #, python-brace-format
 msgid "Go to page {n}"
 msgstr "Ir para a página {n}"
 
-#: setzer/document/preview/preview_controller.py:1647
+#: setzer/document/preview/preview_controller.py:1870
 msgid "Could not open link"
 msgstr "Não foi possível abrir o link"
 
-#: setzer/document/preview/preview_controller.py:1652
+#: setzer/document/preview/preview_controller.py:1875
 msgid "Link blocked: this link type is unsafe"
 msgstr "Link bloqueado: este tipo de link não é seguro"
 
-#: setzer/document/preview/preview_controller.py:1658
+#: setzer/document/preview/preview_controller.py:1881
 msgid "Open Local File From This PDF?"
 msgstr "Abrir o arquivo local deste PDF?"
 
-#: setzer/document/preview/preview_controller.py:1659
+#: setzer/document/preview/preview_controller.py:1882
 #, python-brace-format
 msgid ""
 "This link points to a file on your computer:\n"
@@ -8474,118 +8474,118 @@ msgstr "Falha na impressão: {message}"
 msgid "Scroll page {} to the top"
 msgstr "Rolar a página {} para o topo"
 
-#: setzer/document/preview/preview_viewgtk.py:276
-#: setzer/document/preview/preview_viewgtk.py:279
+#: setzer/document/preview/preview_viewgtk.py:289
+#: setzer/document/preview/preview_viewgtk.py:292
 msgid "PDF Build Failed, Showing Previous Version"
 msgstr "Falha na compilação do PDF, exibindo a versão anterior"
 
-#: setzer/document/preview/preview_viewgtk.py:359
-#: setzer/document/preview/preview_viewgtk.py:470
-#: setzer/document/preview/preview_viewgtk.py:471
+#: setzer/document/preview/preview_viewgtk.py:372
+#: setzer/document/preview/preview_viewgtk.py:754
+#: setzer/document/preview/preview_viewgtk.py:755
 msgid "Reload Preview"
 msgstr "Recarregar visualização"
 
-#: setzer/document/preview/preview_viewgtk.py:470
+#: setzer/document/preview/preview_viewgtk.py:754
 msgid "PDF changed on disk"
 msgstr "O PDF foi alterado no disco"
 
-#: setzer/document/preview/preview_viewgtk.py:471
+#: setzer/document/preview/preview_viewgtk.py:755
 msgid "PDF is no longer available on disk; showing the previous version"
 msgstr "O PDF não está mais disponível no disco; a versão anterior está sendo exibida"
 
-#: setzer/document/preview/preview_viewgtk.py:472
+#: setzer/document/preview/preview_viewgtk.py:756
 msgid "The changed PDF is not ready yet; showing the previous version"
 msgstr "O PDF alterado ainda não está pronto; a versão anterior está sendo exibida"
 
-#: setzer/document/preview/preview_viewgtk.py:494
+#: setzer/document/preview/preview_viewgtk.py:778
 msgid "PDF build failed, showing previous version"
 msgstr "Falha na compilação do PDF, exibindo a versão anterior"
 
-#: setzer/document/preview/preview_viewgtk.py:664
+#: setzer/document/preview/preview_viewgtk.py:948
 msgid "Building…"
 msgstr "Compilando…"
 
-#: setzer/document/preview/preview_viewgtk.py:702
+#: setzer/document/preview/preview_viewgtk.py:986
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:537
 msgid "No Preview Available"
 msgstr "Pré-visualização não disponível"
 
-#: setzer/document/preview/preview_viewgtk.py:703
+#: setzer/document/preview/preview_viewgtk.py:987
 msgid "To show a .pdf preview of your document, click the build button in the headerbar"
 msgstr "Para mostrar uma pré-visualização .pdf do seu documento, clique no botão de compilação na barra de topo."
 
-#: setzer/document/preview/preview_viewgtk.py:706
+#: setzer/document/preview/preview_viewgtk.py:990
 msgid "Build Failed"
 msgstr "Falha na Compilação"
 
-#: setzer/document/preview/preview_viewgtk.py:707
+#: setzer/document/preview/preview_viewgtk.py:991
 msgid "Check the build log for errors"
 msgstr "Verifique o registro de compilação para erros."
 
-#: setzer/document/preview/preview_viewgtk.py:733
-#: setzer/document/preview/preview_viewgtk.py:844
-#: setzer/document/preview/preview_viewgtk.py:861
+#: setzer/document/preview/preview_viewgtk.py:1017
+#: setzer/document/preview/preview_viewgtk.py:1128
+#: setzer/document/preview/preview_viewgtk.py:1145
 msgid "Nothing to Compare Yet"
 msgstr "Nada para comparar ainda"
 
-#: setzer/document/preview/preview_viewgtk.py:735
-#: setzer/document/preview/preview_viewgtk.py:849
+#: setzer/document/preview/preview_viewgtk.py:1019
+#: setzer/document/preview/preview_viewgtk.py:1133
 msgid "Set a baseline first: Diff then shows what changed since that point"
 msgstr "Defina primeiro uma base: o Diff mostrará então o que mudou desde esse ponto."
 
-#: setzer/document/preview/preview_viewgtk.py:747
+#: setzer/document/preview/preview_viewgtk.py:1031
 msgid "Set Baseline Now"
 msgstr "Definir base agora"
 
-#: setzer/document/preview/preview_viewgtk.py:748
+#: setzer/document/preview/preview_viewgtk.py:1032
 msgid "Compare Against the Document as It Is Right Now"
 msgstr "Comparar com o documento como está agora"
 
-#: setzer/document/preview/preview_viewgtk.py:750
+#: setzer/document/preview/preview_viewgtk.py:1034
 msgid "Compare With HEAD"
 msgstr "Comparar com HEAD"
 
-#: setzer/document/preview/preview_viewgtk.py:751
+#: setzer/document/preview/preview_viewgtk.py:1035
 msgid "Compare the Working Tree Against the Last Commit"
 msgstr "Comparar a árvore de trabalho com o último commit"
 
-#: setzer/document/preview/preview_viewgtk.py:753
+#: setzer/document/preview/preview_viewgtk.py:1037
 msgid "Refresh"
 msgstr "Atualizar"
 
-#: setzer/document/preview/preview_viewgtk.py:754
+#: setzer/document/preview/preview_viewgtk.py:1038
 msgid "Re-Run the Comparison With the Current Baseline"
 msgstr "Repetir a comparação com a base atual"
 
-#: setzer/document/preview/preview_viewgtk.py:842
+#: setzer/document/preview/preview_viewgtk.py:1126
 msgid "See What Changed Since the Last Commit"
 msgstr "Veja o que mudou desde o último commit"
 
-#: setzer/document/preview/preview_viewgtk.py:846
+#: setzer/document/preview/preview_viewgtk.py:1130
 msgid "Including your own edits and the agent's. Nothing to commit or install — this is just a view."
 msgstr "Incluindo suas próprias edições e as do agente. Nada a commitar ou instalar — é apenas uma visualização."
 
-#: setzer/document/preview/preview_viewgtk.py:851
+#: setzer/document/preview/preview_viewgtk.py:1135
 msgid "No Changes"
 msgstr "Sem alterações"
 
-#: setzer/document/preview/preview_viewgtk.py:853
+#: setzer/document/preview/preview_viewgtk.py:1137
 msgid "The document is identical to the baseline"
 msgstr "O documento é idêntico à base."
 
-#: setzer/document/preview/preview_viewgtk.py:855
+#: setzer/document/preview/preview_viewgtk.py:1139
 msgid "No Typeset Changes"
 msgstr "Nenhuma alteração de diagramação"
 
-#: setzer/document/preview/preview_viewgtk.py:857
+#: setzer/document/preview/preview_viewgtk.py:1141
 msgid "The source differs from the baseline, but the typeset PDF is unchanged. Edits such as comments or preamble-only lines do not appear in the PDF."
 msgstr "O código-fonte difere da linha de base, mas o PDF diagramado não mudou. Edições como comentários ou linhas apenas no preâmbulo não aparecem no PDF."
 
-#: setzer/document/preview/preview_viewgtk.py:864
+#: setzer/document/preview/preview_viewgtk.py:1148
 msgid "Comparing against: {}. Waiting for a build to produce changes."
 msgstr "Comparando com: {}. Aguardando uma compilação gerar alterações."
 
-#: setzer/document/preview/preview_viewgtk.py:868
+#: setzer/document/preview/preview_viewgtk.py:1152
 msgid "A baseline is set. Waiting for a build to produce changes."
 msgstr "Uma base foi definida. Aguardando uma compilação gerar alterações."
 
@@ -9964,7 +9964,7 @@ msgstr "Nada a ser commitado: nenhum arquivo foi selecionado."
 msgid "Choose File"
 msgstr "Escolher Arquivo"
 
-#: setzer/widgets/split_resize_handle.py:110
+#: setzer/widgets/split_resize_handle.py:111
 msgid "Sidebar width"
 msgstr "Largura da barra lateral"
 
@@ -11461,19 +11461,19 @@ msgstr "Não foi possível abrir a área de trabalho: {name}"
 msgid "Could not save workspace state: {error}"
 msgstr "Não foi possível salvar o estado da área de trabalho: {error}"
 
-#: setzer/workspace/workspace_presenter.py:1160
+#: setzer/workspace/workspace_presenter.py:1226
 msgid "Pinned tabs cannot be closed. Unpin the tab first."
 msgstr "Não é possível fechar abas fixadas. Desafixe a aba primeiro."
 
-#: setzer/workspace/workspace_presenter.py:1165
+#: setzer/workspace/workspace_presenter.py:1231
 msgid "Unpin and Close"
 msgstr "Desafixar e fechar"
 
-#: setzer/workspace/workspace_presenter.py:1363
+#: setzer/workspace/workspace_presenter.py:1429
 msgid "File unavailable"
 msgstr "Arquivo indisponível"
 
-#: setzer/workspace/workspace_presenter.py:1366
+#: setzer/workspace/workspace_presenter.py:1432
 msgid "Unsaved changes"
 msgstr "Alterações não salvas"
 
