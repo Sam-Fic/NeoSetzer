@@ -990,13 +990,61 @@ class Preview(Observable):
         return rects
 
     def _compute_area_selection(self, page, rect, extract_text=True):
-        '''按实质相交收集文字字形与图片，并保留首末实际命中盒。'''
-        glyph_hits = []
+        '''按实质相交收集文字字形与图片，并保留首末实际命中盒。
+
+        拖动时每帧都会调用：用缓存的文本行按 y 快速剔除无关行，再在
+        行内做 x 预筛并内联 ``substantial_intersection`` 判定，避免每帧
+        对整页数千字形逐个走 Python 几何函数调用与二次全页扫描。'''
+        rect = annotation_geometry.normalize_rect(rect)
+        sx1, sy1, sx2, sy2 = rect
+        selection_w = sx2 - sx1
+        selection_h = sy2 - sy1
+        eps = annotation_geometry.FLOAT_EPSILON
+        ratio = annotation_geometry.AREA_INTERSECTION_RATIO
+        max_requirement = annotation_geometry.AREA_MAX_EDGE_REQUIREMENT
+        min_selection_edge = min(selection_w, selection_h)
+
+        # 同一行的连续字符合并为文本片段；跨行/跳词不把中间空白当成已选。
+        line_groups = {}
+        line_order = []
         glyphs = self._get_text_layout_glyphs(page) or []
-        for glyph_index, glyph in enumerate(glyphs):
-            glyph_rect = (glyph.x1, glyph.y1, glyph.x2, glyph.y2)
-            if annotation_geometry.substantial_intersection(rect, glyph_rect):
-                glyph_hits.append((glyph_index, glyph_rect))
+        if glyphs:
+            lines = self._get_text_layout_lines(page, glyphs)
+            for line_index, (line_y1, line_y2, entries) in enumerate(lines):
+                if line_y2 <= sy1 or line_y1 >= sy2:
+                    continue
+                selected = []
+                for glyph_index, glyph in entries:
+                    gx1, gy1, gx2, gy2 = glyph.x1, glyph.y1, glyph.x2, glyph.y2
+                    if gx2 <= sx1 or gx1 >= sx2:
+                        continue
+                    ix1 = sx1 if sx1 >= gx1 else gx1
+                    iy1 = sy1 if sy1 >= gy1 else gy1
+                    ix2 = sx2 if sx2 <= gx2 else gx2
+                    iy2 = sy2 if sy2 <= gy2 else gy2
+                    intersection_w = ix2 - ix1
+                    intersection_h = iy2 - iy1
+                    if intersection_w <= eps or intersection_h <= eps:
+                        continue
+                    element_w = gx2 - gx1
+                    element_h = gy2 - gy1
+                    if min(min_selection_edge, element_w, element_h) <= eps:
+                        continue
+                    required_w = ratio * (selection_w if selection_w < element_w
+                                          else element_w)
+                    if required_w > max_requirement:
+                        required_w = max_requirement
+                    required_h = ratio * (selection_h if selection_h < element_h
+                                          else element_h)
+                    if required_h > max_requirement:
+                        required_h = max_requirement
+                    if (intersection_w + eps >= required_w
+                            and intersection_h + eps >= required_h):
+                        selected.append((glyph_index, glyph))
+                if selected:
+                    line_groups[line_index] = selected
+                    line_order.append(line_index)
+
         image_hits = [image_rect for image_rect in self._get_area_image_rects(page)
                       if annotation_geometry.substantial_intersection(rect, image_rect)]
         def _image_intersection_area(image_rect):
@@ -1007,19 +1055,6 @@ class Preview(Observable):
                     * (intersection[3] - intersection[1]))
 
         image_hits.sort(key=_image_intersection_area, reverse=True)
-
-        # 同一行的连续字符合并为文本片段；跨行/跳词不把中间空白当成已选。
-        line_groups = {}
-        line_order = []
-        if glyph_hits:
-            hit_indices = {glyph_index for glyph_index, _rect in glyph_hits}
-            lines = self._get_text_layout_lines(page, glyphs)
-            for line_index, (_y1, _y2, entries) in enumerate(lines):
-                selected = [(glyph_index, glyph) for glyph_index, glyph in entries
-                            if glyph_index in hit_indices]
-                if selected:
-                    line_groups[line_index] = selected
-                    line_order.append(line_index)
 
         line_rects = []
         text_parts = []

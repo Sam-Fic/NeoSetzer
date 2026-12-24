@@ -368,6 +368,85 @@ class PreviewAreaGestureTest(unittest.TestCase):
         controller._stop_area_auto_scroll.assert_called_once_with()
         preview.update_area_selection.assert_not_called()
 
+    def test_motion_events_coalesce_into_one_frame_update(self):
+        '''一帧内多次 motion 只保留最后坐标，下一帧 tick 统一更新一次。'''
+        namespace = self.load_methods(
+            '_update_active_area_selection', '_cancel_area_pending_update',
+            '_area_frame_tick')
+        callbacks = {}
+        next_id = [1]
+
+        def add_tick(callback):
+            tick_id = next_id[0]
+            next_id[0] += 1
+            callbacks[tick_id] = callback
+            return tick_id
+
+        def remove_tick(tick_id):
+            callbacks.pop(tick_id, None)
+
+        content = SimpleNamespace(
+            cursor_x=5, cursor_y=7, scrolling_offset_x=10,
+            scrolling_offset_y=20,
+            content=SimpleNamespace(add_tick_callback=add_tick,
+                                    remove_tick_callback=remove_tick))
+        preview = SimpleNamespace(
+            area_drag={'page': 0}, update_area_selection=mock.Mock())
+        controller = SimpleNamespace(
+            preview=preview, view=SimpleNamespace(content=content),
+            _area_update_tick_id=None, _area_pending_pos=None,
+            _update_area_auto_scroll=mock.Mock())
+        for name in ('_update_active_area_selection',
+                     '_cancel_area_pending_update', '_area_frame_tick'):
+            setattr(controller, name, namespace[name].__get__(controller))
+
+        controller._update_active_area_selection()
+        content.cursor_x, content.cursor_y = 9, 11
+        controller._update_active_area_selection()
+        preview.update_area_selection.assert_not_called()
+        self.assertEqual(len(callbacks), 1)
+
+        tick_id, callback = next(iter(callbacks.items()))
+        callbacks.pop(tick_id)
+        callback(None, None)
+        preview.update_area_selection.assert_called_once_with(19, 31)
+        self.assertIsNone(controller._area_update_tick_id)
+
+    def test_release_flushes_pending_update_immediately(self):
+        namespace = self.load_methods(
+            '_update_active_area_selection', '_cancel_area_pending_update',
+            '_area_frame_tick')
+        callbacks = {}
+
+        def add_tick(callback):
+            callbacks[1] = callback
+            return 1
+
+        def remove_tick(tick_id):
+            callbacks.pop(tick_id, None)
+
+        content = SimpleNamespace(
+            cursor_x=5, cursor_y=7, scrolling_offset_x=10,
+            scrolling_offset_y=20,
+            content=SimpleNamespace(add_tick_callback=add_tick,
+                                    remove_tick_callback=remove_tick))
+        preview = SimpleNamespace(
+            area_drag={'page': 0}, update_area_selection=mock.Mock())
+        controller = SimpleNamespace(
+            preview=preview, view=SimpleNamespace(content=content),
+            _area_update_tick_id=None, _area_pending_pos=None,
+            _update_area_auto_scroll=mock.Mock())
+        for name in ('_update_active_area_selection',
+                     '_cancel_area_pending_update', '_area_frame_tick'):
+            setattr(controller, name, namespace[name].__get__(controller))
+
+        controller._update_active_area_selection()
+        preview.update_area_selection.assert_not_called()
+        controller._update_active_area_selection(release_pos=(100, 200))
+        preview.update_area_selection.assert_called_once_with(100, 200)
+        self.assertEqual(callbacks, {})
+        self.assertIsNone(controller._area_pending_pos)
+
 
 if __name__ == '__main__':
     unittest.main()

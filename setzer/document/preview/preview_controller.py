@@ -76,6 +76,10 @@ class PreviewController(object):
         # 期间存在；松开、Esc、PDF/layout 变化和 shutdown 都必须注销。
         self._area_auto_scroll_id = None
         self._area_last_viewport_pos = None
+        # 区域框选按帧合并：一帧内多个 motion 只保留最后一个画布坐标，
+        # 避免高刷新率鼠标在同一帧反复做整页字形命中和重绘安排。
+        self._area_update_tick_id = None
+        self._area_pending_pos = None
         self._area_auto_scroll_interval_ms = 50
         self._area_auto_scroll_edge_px = 28.0
         # 缓存上次的 cursor / link_target：update_cursor 由
@@ -944,6 +948,31 @@ class PreviewController(object):
         if self.preview.area_drag is not None:
             self._update_active_area_selection()
 
+    def _cancel_area_pending_update(self):
+        tick_id = getattr(self, '_area_update_tick_id', None)
+        self._area_update_tick_id = None
+        self._area_pending_pos = None
+        if tick_id is None:
+            return
+        content = getattr(getattr(self, 'view', None), 'content', None)
+        target = getattr(content, 'content', content)
+        remover = getattr(target, 'remove_tick_callback', None)
+        if callable(remover):
+            try:
+                remover(tick_id)
+            except (TypeError, ValueError, RuntimeError):
+                pass
+
+    def _area_frame_tick(self, drawing_area, frame_clock):
+        '''每帧最多应用一次最新框选坐标；返回 False 自动注销 tick。'''
+        self._area_update_tick_id = None
+        pos = self._area_pending_pos
+        self._area_pending_pos = None
+        if pos is None or self.preview.area_drag is None:
+            return False
+        self.preview.update_area_selection(*pos)
+        return False
+
     def _update_active_area_selection(self, release_pos=None):
         drag = self.preview.area_drag
         if drag is None:
@@ -952,17 +981,35 @@ class PreviewController(object):
         if release_pos is not None:
             doc_x, doc_y = release_pos
             self._area_last_viewport_pos = None
-        else:
-            cursor_x, cursor_y = content.cursor_x, content.cursor_y
-            if cursor_x is None or cursor_y is None:
-                # 指针离开视图后不能继续按最后一次边缘坐标自动滚动；
-                # 保留拖动本身，重新进入时可从新位置继续框选。
-                self._stop_area_auto_scroll()
-                return
-            self._area_last_viewport_pos = (cursor_x, cursor_y)
-            doc_x = content.scrolling_offset_x + cursor_x
-            doc_y = content.scrolling_offset_y + cursor_y
-        self.preview.update_area_selection(doc_x, doc_y)
+            cancel_pending = getattr(self, '_cancel_area_pending_update', None)
+            if callable(cancel_pending):
+                cancel_pending()
+            self.preview.update_area_selection(doc_x, doc_y)
+            self._update_area_auto_scroll()
+            return
+        cursor_x, cursor_y = content.cursor_x, content.cursor_y
+        if cursor_x is None or cursor_y is None:
+            # 指针离开视图后不能继续按最后一次边缘坐标自动滚动；
+            # 保留拖动本身，重新进入时可从新位置继续框选。
+            self._stop_area_auto_scroll()
+            return
+        self._area_last_viewport_pos = (cursor_x, cursor_y)
+        doc_x = content.scrolling_offset_x + cursor_x
+        doc_y = content.scrolling_offset_y + cursor_y
+        self._area_pending_pos = (doc_x, doc_y)
+        tick_id = getattr(self, '_area_update_tick_id', None)
+        if tick_id is not None:
+            self._update_area_auto_scroll()
+            return
+        target = getattr(content, 'content', content)
+        add_tick = getattr(target, 'add_tick_callback', None)
+        if not callable(add_tick):
+            # 轻量测试/桩对象没有 FrameClock：退化为同步更新。
+            self._area_pending_pos = None
+            self.preview.update_area_selection(doc_x, doc_y)
+            self._update_area_auto_scroll()
+            return
+        self._area_update_tick_id = add_tick(self._area_frame_tick)
         self._update_area_auto_scroll()
 
     def _update_area_auto_scroll(self):
@@ -1503,6 +1550,7 @@ class PreviewController(object):
         if self.preview.area_select_mode:
             self._cancel_magnifier('area-selection-begin')
             if self.preview.begin_area_selection(x_offset, y_offset):
+                self._cancel_area_pending_update()
                 if content.cursor_x is not None and content.cursor_y is not None:
                     self._area_last_viewport_pos = (content.cursor_x, content.cursor_y)
                 else:
@@ -1613,6 +1661,9 @@ class PreviewController(object):
         if self.preview.area_drag is None:
             return
         self._stop_area_auto_scroll()
+        cancel_pending = getattr(self, '_cancel_area_pending_update', None)
+        if callable(cancel_pending):
+            cancel_pending()
         self.preview.cancel_area_drag()
         self._current_cursor = None
         self.update_cursor()
