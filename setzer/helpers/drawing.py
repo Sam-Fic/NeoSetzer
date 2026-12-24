@@ -19,7 +19,7 @@
 # 行号栏里换行符号（newline-symbolic）的视觉补偿：符号在字形框里偏左，
 # 右侧留白较多，按字符宽对齐时看着像贴左，右移这么多像素才视觉居中；
 # 符号竖直重心也偏下，故再向上抬这么多像素。
-NEWLINE_SYMBOL_X_SHIFT = 7
+NEWLINE_SYMBOL_X_SHIFT = 11
 NEWLINE_SYMBOL_Y_SHIFT = -1
 
 
