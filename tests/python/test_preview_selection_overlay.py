@@ -254,6 +254,29 @@ class AreaOverlayTest(unittest.TestCase):
         self.assertIs(a, b)
         self.assertEqual((a.get_width(), a.get_height()), (SW, SH))
 
+    def test_area_overlay_repaint_clears_old_bounds(self):
+        pres = _presenter({})
+        layout = pres.preview.layout
+        first = {'page': 0, 'rect': RECT, 'line_rects': [RECT],
+                 'image_rects': []}
+        a = pres._get_area_overlay(0, first, layout, SW, SH)
+        moved = (RECT[0], RECT[1] + 40, RECT[2], RECT[3] + 40)
+        second = {'page': 0, 'rect': moved, 'line_rects': [moved],
+                  'image_rects': []}
+        b = pres._get_area_overlay(0, second, layout, SW, SH)
+        self.assertIs(a, b)
+        data = b.get_data()
+        stride = b.get_stride()
+        px = int((RECT[0] + 10) * SCALE * HIDPI)
+        old_row = int((RECT[1] + 2) * SCALE * HIDPI)
+        new_row = int((moved[1] + 2) * SCALE * HIDPI)
+        old_pixel = bytes(data[old_row * stride + px * 4:
+                               old_row * stride + px * 4 + 3])
+        new_pixel = bytes(data[new_row * stride + px * 4:
+                               new_row * stride + px * 4 + 3])
+        self.assertEqual(old_pixel, b'\x00\x00\x00')
+        self.assertNotEqual(new_pixel, b'\x00\x00\x00')
+
     def test_area_draw_only_for_own_page(self):
         pres = _presenter({})
         selection = {'page': 1, 'rect': RECT,

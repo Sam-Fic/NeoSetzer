@@ -1039,11 +1039,16 @@ class PreviewPresenter(object):
         ctx.fill()
 
     def _paint_device_overlay(self, ctx, overlay, layout, page_number, sw, sh,
-                              alpha=1.0, operator=cairo.Operator.OVER):
+                              alpha=1.0, operator=cairo.Operator.OVER,
+                              clip_rect=None):
         '''用与 draw_rendered_page 逐字相同的映射绘制 device 空间叠层。
 
         scale = int(css)/surface，是 draw_rendered_page 的逆映射；叠层内容
-        与纹理同密度，因此两者经历完全相同的 GSK 像素对齐/过滤。'''
+        与纹理同密度，因此两者经历完全相同的 GSK 像素对齐/过滤。
+
+        clip_rect 为 surface 的 device 像素矩形 (x1, y1, x2, y2)；传入时只在
+        该范围内混合（框选叠层只需绘制选区包围盒），其余保持透明。
+        '''
         if sw <= 0 or sh <= 0:
             return
         matrix = ctx.get_matrix()
@@ -1053,7 +1058,11 @@ class PreviewPresenter(object):
         original_width, original_height = layout.get_page_original_size(page_number)
         ctx.scale(int(original_width) / sw,
                   int(original_height) / sh)
-        ctx.rectangle(0, 0, sw, sh)
+        if clip_rect is not None:
+            clip_x1, clip_y1, clip_x2, clip_y2 = clip_rect
+            ctx.rectangle(clip_x1, clip_y1, clip_x2 - clip_x1, clip_y2 - clip_y1)
+        else:
+            ctx.rectangle(0, 0, sw, sh)
         ctx.clip()
         ctx.set_operator(operator)
         ctx.set_source_surface(overlay, 0, 0)
@@ -1281,16 +1290,48 @@ class PreviewPresenter(object):
                stroke_color.red, stroke_color.green, stroke_color.blue, stroke_color.alpha,
                ColorManager.OPACITY_AREA_FILL, ColorManager.OPACITY_AREA_HIT,
                ColorManager.OPACITY_AREA_STROKE)
+        # 选区叠层的有效像素包围盒：拖动时每帧内容都变，只清空并重绘
+        # 旧/新包围盒（而非整页 surface），绘制端也只混合这块区域。
+        pad = stroke_width + 2.0
+        bx1 = min(device_rect[0], device_rect[2])
+        by1 = min(device_rect[1], device_rect[3])
+        bx2 = max(device_rect[0], device_rect[2])
+        by2 = max(device_rect[1], device_rect[3])
+        for hit_x1, hit_y1, hit_x2, hit_y2 in device_hits:
+            if hit_x1 < bx1:
+                bx1 = hit_x1
+            if hit_y1 < by1:
+                by1 = hit_y1
+            if hit_x2 > bx2:
+                bx2 = hit_x2
+            if hit_y2 > by2:
+                by2 = hit_y2
+        bx1 = max(0.0, bx1 - pad)
+        by1 = max(0.0, by1 - pad)
+        bx2 = min(float(sw), bx2 + pad)
+        by2 = min(float(sh), by2 + pad)
+        bounds = (bx1, by1, bx2, by2)
         entry = self._area_overlay_cache.get(page)
         if entry is not None and entry[1] == key:
             return entry[0]
+        old_bounds = None
         if entry is not None and entry[0].get_width() == sw and entry[0].get_height() == sh:
             overlay = entry[0]
+            if len(entry) >= 3:
+                old_bounds = entry[2]
         else:
             overlay = cairo.ImageSurface(cairo.FORMAT_ARGB32, sw, sh)
         ctx = cairo.Context(overlay)
         ctx.set_operator(cairo.Operator.CLEAR)
-        ctx.paint()
+        if old_bounds is None:
+            ctx.rectangle(0, 0, sw, sh)
+            ctx.fill()
+        else:
+            for clear_rect in (old_bounds, bounds):
+                clear_x1, clear_y1, clear_x2, clear_y2 = clear_rect
+                ctx.rectangle(clear_x1, clear_y1,
+                              clear_x2 - clear_x1, clear_y2 - clear_y1)
+                ctx.fill()
         ctx.set_operator(cairo.Operator.OVER)
         for x1, y1, x2, y2 in device_hits:
             ctx.rectangle(x1, y1, x2 - x1, y2 - y1)
@@ -1306,7 +1347,7 @@ class PreviewPresenter(object):
                             stroke_color.blue, ColorManager.OPACITY_AREA_STROKE)
         ctx.set_line_width(stroke_width)
         ctx.stroke()
-        self._area_overlay_cache[page] = (overlay, key)
+        self._area_overlay_cache[page] = (overlay, key, bounds)
         return overlay
 
     def draw_area_selection(self, ctx, page_number, area_color):
@@ -1321,8 +1362,12 @@ class PreviewPresenter(object):
             overlay = self._get_area_overlay(page_number, selection, layout,
                                              surface.get_width(), surface.get_height())
             if overlay is not None:
+                entry = self._area_overlay_cache.get(page_number)
+                clip_rect = (entry[2] if entry is not None and len(entry) >= 3
+                             and entry[0] is overlay else None)
                 self._paint_device_overlay(ctx, overlay, layout, page_number,
-                                           surface.get_width(), surface.get_height())
+                                           surface.get_width(), surface.get_height(),
+                                           clip_rect=clip_rect)
                 return
         # 纹理未就绪时的短暂矢量回退，同样使用语义色令牌。
         scale = layout.scale_factor
