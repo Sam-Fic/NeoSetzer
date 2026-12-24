@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: NeoSetzer\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-23 04:11+0800\n"
+"POT-Creation-Date: 2026-12-25 02:10+0800\n"
 "PO-Revision-Date: 2026-07-27\n"
 "Last-Translator: NeoSetzer contributors\n"
 "Language-Team: Chinese (Traditional)\n"
@@ -494,7 +494,7 @@ msgstr "Agent 工具已變更"
 #: setzer/dialogs/save_document/save_document.py:386
 #: setzer/dialogs/workspace_missing_documents/workspace_missing_documents.py:96
 #: setzer/document/preview/diff_change_dialog.py:81
-#: setzer/document/preview/preview_controller.py:1883
+#: setzer/document/preview/preview_controller.py:1934
 #: setzer/popovers/document_switcher/document_switcher_viewgtk.py:177
 #: setzer/workspace/actions/actions.py:744
 #: setzer/workspace/actions/actions.py:845
@@ -815,7 +815,7 @@ msgstr "匯出專案套件"
 
 #: setzer/command_palette/catalog.py:116
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:293
-#: setzer/document/preview/preview_presenter.py:1512
+#: setzer/document/preview/preview_presenter.py:1557
 msgid "Print"
 msgstr "列印"
 
@@ -1332,7 +1332,7 @@ msgstr "NeoSetzer 中的 Typst"
 
 #: setzer/command_palette/catalog.py:196 setzer/command_palette/catalog.py:197
 #: setzer/dialogs/document_wizard/pages/page_general_settings.py:366
-#: setzer/document/preview/preview_presenter.py:1581
+#: setzer/document/preview/preview_presenter.py:1626
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:149
 #: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:569
 msgid "Document"
@@ -4736,7 +4736,7 @@ msgstr "固定快捷鍵"
 
 #: setzer/dialogs/open_document/open_document.py:46
 #: setzer/dialogs/preferences/pages/page_appearance.py:1512
-#: setzer/document/preview/preview_controller.py:1884
+#: setzer/document/preview/preview_controller.py:1935
 #: setzer/workspace/actions/actions.py:983
 #: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:155
 #: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:379
@@ -7997,7 +7997,7 @@ msgid "The bibliography changed outside NeoSetzer"
 msgstr "參考文獻庫已在 NeoSetzer 外部變更"
 
 #: setzer/document/build_system/build_system.py:471
-#: setzer/document/preview/preview.py:3527
+#: setzer/document/preview/preview.py:3562
 #: setzer/workspace/actions/actions.py:2737
 msgid "Sync data is being updated in the background. Try again in a moment."
 msgstr "同步資料正在背景更新，請稍候再試。"
@@ -8280,7 +8280,7 @@ msgid "Revert"
 msgstr "還原"
 
 #: setzer/document/preview/diff_change_dialog.py:106
-#: setzer/document/preview/preview_controller.py:1452
+#: setzer/document/preview/preview_controller.py:1499
 #: setzer/document/preview/preview_diff_badges.py:137
 msgid "Change {}"
 msgstr "變更 {}"
@@ -8353,57 +8353,57 @@ msgstr "排版效果"
 msgid "No Typeset Crop Available"
 msgstr "沒有可用的排版裁剪"
 
-#: setzer/document/preview/preview.py:3604
+#: setzer/document/preview/preview.py:3639
 msgid "Could not map to the source: the SyncTeX query timed out. Try again."
 msgstr "無法定位原始碼：SyncTeX 查詢逾時，請重試。"
 
-#: setzer/document/preview/preview.py:3606
+#: setzer/document/preview/preview.py:3641
 msgid "Could not map to the source: the synctex tool was not found."
 msgstr "無法定位原始碼：未找到 synctex 工具。"
 
-#: setzer/document/preview/preview.py:3608
+#: setzer/document/preview/preview.py:3643
 msgid "Could not map to the source: backward sync is not available for this document type."
 msgstr "無法定位原始碼：此類型的文件不支援反向同步。"
 
-#: setzer/document/preview/preview.py:3610
+#: setzer/document/preview/preview.py:3645
 msgid "Could not map to the source. Rebuild the document with SyncTeX enabled."
 msgstr "無法定位原始碼。請啟用 SyncTeX 後重新建置文件。"
 
-#: setzer/document/preview/preview_controller.py:1322
+#: setzer/document/preview/preview_controller.py:1369
 msgid "Reverted in the file on disk. This one cannot be undone with Ctrl+Z because the file was not open."
 msgstr "已寫回磁碟上的檔案。這次操作無法用 Ctrl+Z 復原，因為該檔案沒有在編輯器裡開啟。"
 
-#: setzer/document/preview/preview_controller.py:1327
+#: setzer/document/preview/preview_controller.py:1374
 msgid "Could not locate this block in the current text — nothing was changed"
 msgstr "在目前文字中找不到這個區塊——未做任何變更"
 
-#: setzer/document/preview/preview_controller.py:1328
+#: setzer/document/preview/preview_controller.py:1375
 msgid "The document is not editable right now"
 msgstr "文件目前無法編輯"
 
-#: setzer/document/preview/preview_controller.py:1477
-#: setzer/document/preview/preview_controller.py:1831
+#: setzer/document/preview/preview_controller.py:1524
+#: setzer/document/preview/preview_controller.py:1882
 msgid "Hold Ctrl and Click to Open This Link"
 msgstr "按住 Ctrl 並點擊以開啟此連結"
 
-#: setzer/document/preview/preview_controller.py:1479
+#: setzer/document/preview/preview_controller.py:1526
 #, python-brace-format
 msgid "Go to page {n}"
 msgstr "跳到第 {n} 頁"
 
-#: setzer/document/preview/preview_controller.py:1870
+#: setzer/document/preview/preview_controller.py:1921
 msgid "Could not open link"
 msgstr "無法開啟連結"
 
-#: setzer/document/preview/preview_controller.py:1875
+#: setzer/document/preview/preview_controller.py:1926
 msgid "Link blocked: this link type is unsafe"
 msgstr "連結已封鎖：此連結類型不安全"
 
-#: setzer/document/preview/preview_controller.py:1881
+#: setzer/document/preview/preview_controller.py:1932
 msgid "Open Local File From This PDF?"
 msgstr "從此 PDF 開啟本機檔案？"
 
-#: setzer/document/preview/preview_controller.py:1882
+#: setzer/document/preview/preview_controller.py:1933
 #, python-brace-format
 msgid ""
 "This link points to a file on your computer:\n"
@@ -8433,23 +8433,23 @@ msgstr "檢視 Diff"
 msgid "Failed to typeset the diff; the document may have errors"
 msgstr "Diff 排版失敗：文件可能有編譯錯誤"
 
-#: setzer/document/preview/preview_presenter.py:1450
+#: setzer/document/preview/preview_presenter.py:1495
 msgid "This page is too large to copy or save as an image."
 msgstr "此頁面太大，無法複製或另存為影像。"
 
-#: setzer/document/preview/preview_presenter.py:1464
+#: setzer/document/preview/preview_presenter.py:1509
 msgid "Save Image As"
 msgstr "另存圖片為"
 
-#: setzer/document/preview/preview_presenter.py:1571
+#: setzer/document/preview/preview_presenter.py:1616
 msgid "No printer available"
 msgstr "沒有可用的印表機"
 
-#: setzer/document/preview/preview_presenter.py:1576
+#: setzer/document/preview/preview_presenter.py:1621
 msgid "Could not prepare print data"
 msgstr "無法準備列印資料"
 
-#: setzer/document/preview/preview_presenter.py:1590
+#: setzer/document/preview/preview_presenter.py:1635
 #, python-brace-format
 msgid "Printing failed: {message}"
 msgstr "列印失敗：{message}"
