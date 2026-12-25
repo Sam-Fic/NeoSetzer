@@ -880,16 +880,31 @@ toolbarview > * > * > * {
 }
 
 /* AI 批注编号角标（PDF overlay / AI 侧栏 / 源码 gutter 共用外观）。
-   20px 高是紧凑角标的光学例外；源码 Cairo 绘制使用 annotation_badge.py
-   中的同套尺寸、圆角和语义色。多位编号自然横向扩展。 */
+   16px 最小高 + 20px 最小宽 + 左右 6px 留白构成横向胶囊（而非正圆）；
+   源码 Cairo 绘制使用 annotation_badge.py 中的同套尺寸、圆角和语义色，
+   多位编号自然横向扩展。 */
 .ai-annotation-badge {
     min-width: 20px;
-    min-height: 20px;
-    padding: 0 4px;
-    border-radius: 10px;
+    min-height: 16px;
+    padding: 0 6px;
+    border-radius: 999px;
     background-color: @theme_selected_bg_color;
     color: @theme_selected_fg_color;
     box-shadow: inset 0 0 0 1px @borders;
+}
+
+/* 协作弹窗标题栏图标数量角标（15px 紧凑胶囊）：libadwaita 1.9 typelib 未导出
+   AdwBadge/AdwIndicatorBin，故沿用 .ai-annotation-badge 的语义色与胶囊几何。
+   颜色全部取自语义令牌，深浅主题与高对比度自动适配。 */
+.collab-notify-badge {
+    min-width: 15px;
+    min-height: 15px;
+    padding: 0 3px;
+    border-radius: 999px;
+    background-color: @theme_selected_bg_color;
+    color: @theme_selected_fg_color;
+    font-size: 9px;
+    font-weight: 700;
 }
 
 /* Diff 改动编号角标：与 AI 批注角标共用同套 pill 几何与强调色。

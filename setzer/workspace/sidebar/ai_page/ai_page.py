@@ -43,6 +43,7 @@ from setzer.ai_fix.presets import annotation_preset_display_name
 from setzer.helpers import a11y
 from setzer.document.ai_annotations.annotation_badge import (
     BADGE_HEIGHT,
+    BADGE_MIN_WIDTH,
     BADGE_STYLE_CLASS,
 )
 from setzer.document.ai_annotations.annotation_popover import AnnotationPopover
@@ -228,7 +229,7 @@ class AiPage(object):
         number_label.add_css_class('numeric')
         number_label.set_valign(Gtk.Align.CENTER)
         number_label.set_size_request(
-            UIZoomManager.scale_px(BADGE_HEIGHT),
+            UIZoomManager.scale_px(BADGE_MIN_WIDTH),
             UIZoomManager.scale_px(BADGE_HEIGHT))
         number_label.update_property(
             [Gtk.AccessibleProperty.LABEL],

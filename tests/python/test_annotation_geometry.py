@@ -32,27 +32,35 @@ class _RecordingContext:
 class SharedBadgeStyleTest(unittest.TestCase):
 
     def test_compact_pill_constants_are_shared(self):
-        self.assertEqual(annotation_badge.BADGE_HEIGHT, 20)
-        self.assertEqual(annotation_badge.BADGE_RADIUS, 10)
-        self.assertEqual(annotation_badge.BADGE_HORIZONTAL_PADDING, 4)
+        self.assertEqual(annotation_badge.BADGE_HEIGHT, 16)
+        self.assertEqual(annotation_badge.BADGE_MIN_WIDTH, 20)
+        self.assertEqual(annotation_badge.BADGE_RADIUS, 8)
+        self.assertEqual(annotation_badge.BADGE_HORIZONTAL_PADDING, 6)
         self.assertEqual(annotation_badge.BADGE_GAP, 2)
         self.assertEqual(geometry.DEFAULT_BADGE_SIZE,
-                         (annotation_badge.BADGE_HEIGHT,
+                         (annotation_badge.BADGE_MIN_WIDTH,
                           annotation_badge.BADGE_HEIGHT))
 
     def test_rounded_path_uses_shared_pill_geometry(self):
         ctx = _RecordingContext()
-        annotation_badge.rounded_badge_path(ctx, 10, 20, 20, 20)
+        annotation_badge.rounded_badge_path(ctx, 10, 20, 24, 16)
         self.assertEqual(len(ctx.arcs), 4)
-        self.assertTrue(all(arc[2] == annotation_badge.BADGE_RADIUS
-                            for arc in ctx.arcs))
+        self.assertTrue(all(arc[2] == 8 for arc in ctx.arcs))
         self.assertTrue(ctx.closed)
 
     def test_width_grows_for_multi_digit_numbers(self):
         self.assertEqual(annotation_badge.badge_width(8), 20)
-        self.assertEqual(annotation_badge.badge_width(24), 32)
-        self.assertEqual(annotation_badge.badge_height(16), 20)
+        self.assertEqual(annotation_badge.badge_width(24), 36)
+        self.assertEqual(annotation_badge.badge_height(14), 16)
         self.assertEqual(annotation_badge.badge_height(28), 28)
+
+    def test_single_digit_is_capsule_not_circle_at_any_font_height(self):
+        for text_height in (14, 16, 18, 22):
+            width, height = annotation_badge.badge_size(8, text_height)
+            self.assertGreater(width, height)
+            ctx = _RecordingContext()
+            annotation_badge.rounded_badge_path(ctx, 0, 0, width, height)
+            self.assertTrue(all(arc[2] == height / 2 for arc in ctx.arcs))
 
 
 class SynctexConversionTest(unittest.TestCase):

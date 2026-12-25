@@ -20,6 +20,7 @@ from setzer.app.service_locator import ServiceLocator
 from setzer.app.ui_zoom import UIZoomManager
 from setzer.document.ai_annotations.annotation_badge import (
     BADGE_HEIGHT,
+    BADGE_MIN_WIDTH,
     BADGE_STYLE_CLASS,
 )
 from setzer.document.preview import annotation_geometry
@@ -625,7 +626,7 @@ class PreviewAnnotations(object):
             label.add_css_class('numeric')
             label.set_can_target(False)
             label.set_selectable(False)
-            label.set_size_request(UIZoomManager.scale_px(BADGE_HEIGHT),
+            label.set_size_request(UIZoomManager.scale_px(BADGE_MIN_WIDTH),
                                    UIZoomManager.scale_px(BADGE_HEIGHT))
             label.update_property(
                 [Gtk.AccessibleProperty.LABEL],
@@ -671,7 +672,8 @@ class PreviewAnnotations(object):
                 Gtk.Orientation.VERTICAL, -1)[3]
             prepared.append(dict(
                 marker,
-                badge_size=(max(BADGE_HEIGHT, natural_width),
+                badge_size=(max(BADGE_MIN_WIDTH, natural_width,
+                                natural_height + UIZoomManager.scale_px(4)),
                             max(BADGE_HEIGHT, natural_height)),
                 key=key))
         laid_out = annotation_geometry.layout_badges(

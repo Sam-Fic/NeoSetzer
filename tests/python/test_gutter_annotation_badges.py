@@ -19,6 +19,7 @@ from setzer.document.ai_annotations.annotation_badge import (
     BADGE_HEIGHT,
     BADGE_HORIZONTAL_PADDING,
     BADGE_LINE_NUMBER_GAP,
+    BADGE_MIN_WIDTH,
     badge_size,
     rounded_badge_path,
 )
@@ -189,9 +190,9 @@ class GutterHarness:
         self.gutter._refresh_idle_id = None
         self.gutter.update_hovered_folding_region = Mock()
         self.gutter.hovered_folding_region = None
-        self.gutter._ANNOTATION_BADGE_HEIGHT = 20
-        self.gutter._ANNOTATION_BADGE_GAP = 2
-        self.gutter._ANNOTATION_BADGE_PADDING = 4
+        self.gutter._ANNOTATION_BADGE_HEIGHT = BADGE_HEIGHT
+        self.gutter._ANNOTATION_BADGE_GAP = BADGE_GAP
+        self.gutter._ANNOTATION_BADGE_PADDING = BADGE_HORIZONTAL_PADDING
         self.gutter._ANNOTATION_LINE_NUMBER_GAP = BADGE_LINE_NUMBER_GAP
         self.gutter._GUTTER_ICON_GAP = 6
 
@@ -248,21 +249,32 @@ class AnnotationWidthTest(unittest.TestCase):
         harness.model.annotations[1]['number'] = 123
         harness.gutter._annotations_by_line = {0: harness.model.annotations}
         harness.gutter.update_size()
+        first_w, first_h = badge_size(10, 16)
+        second_w, _ = badge_size(30, 16)
+        expected_annotations_width = (
+            first_w + BADGE_GAP + second_w + BADGE_LINE_NUMBER_GAP)
+        expected_total = (50 + expected_annotations_width
+                          + 25 + 25)
         self.assertEqual(harness.gutter.line_numbers_width, 50)
-        self.assertEqual(harness.gutter.annotations_width, 60 + BADGE_LINE_NUMBER_GAP)
+        self.assertEqual(harness.gutter.annotations_width,
+                         expected_annotations_width)
         self.assertEqual(harness.gutter._annotation_slots[0][0][1],
                          50 + BADGE_LINE_NUMBER_GAP)
-        self.assertEqual(harness.gutter._annotation_slots[0][0][3], BADGE_HEIGHT)
+        self.assertGreater(first_w, first_h)
+        self.assertEqual(harness.gutter._annotation_slots[0][0][3], first_h)
         self.assertEqual(harness.gutter.code_folding_width, 25)
         self.assertEqual(harness.gutter.bookmarks_width, 25)
-        self.assertEqual(harness.gutter.total_width, 166)
+        self.assertEqual(harness.gutter.total_width, expected_total)
         harness.gutter.document_view.margin.set_size_request.assert_called_with(
-            166, -1)
+            expected_total, -1)
 
-    def test_badge_metrics_use_shared_fixed_height(self):
+    def test_badge_metrics_use_shared_capsule_geometry(self):
         harness = GutterHarness()
-        self.assertEqual(harness.gutter._annotation_badge_metrics('1'),
-                         (BADGE_HEIGHT, BADGE_HEIGHT))
+        width, height = harness.gutter._annotation_badge_metrics('1')
+        self.assertEqual((width, height), badge_size(10, 16))
+        self.assertGreaterEqual(width, BADGE_MIN_WIDTH)
+        self.assertGreater(width, height)
+        self.assertEqual(height, BADGE_HEIGHT)
         self.assertEqual(harness.gutter._ANNOTATION_BADGE_GAP, BADGE_GAP)
         self.assertEqual(harness.gutter._ANNOTATION_BADGE_PADDING,
                          BADGE_HORIZONTAL_PADDING)

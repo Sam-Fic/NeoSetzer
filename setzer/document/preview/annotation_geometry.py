@@ -11,11 +11,12 @@ import math
 from setzer.document.ai_annotations.annotation_badge import (
     BADGE_GAP,
     BADGE_HEIGHT,
+    BADGE_MIN_WIDTH,
 )
 
 
 PAGE_PADDING = 2
-DEFAULT_BADGE_SIZE = (BADGE_HEIGHT, BADGE_HEIGHT)
+DEFAULT_BADGE_SIZE = (BADGE_MIN_WIDTH, BADGE_HEIGHT)
 
 # 区域框选的“实质相交”：窄边至少覆盖较小元素对应边长的 20%，
 # 且大元素最多只要求 4pt，避免巨图/长行需要过大的交集。
