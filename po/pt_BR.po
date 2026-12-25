@@ -699,46 +699,46 @@ msgstr "Ver atualização"
 
 #: setzer/collab/ai_sync.py:499
 msgid "AI agent is disabled in NeoSetzer (Preferences → General → AI Settings)."
-msgstr ""
+msgstr "O agente de IA está desativado no NeoSetzer (Preferências → Geral → Configurações de IA)."
 
 #: setzer/collab/ai_sync.py:535
 msgid "No pending AI annotations to send."
-msgstr ""
+msgstr "Nenhuma anotação de IA pendente para envio."
 
 #: setzer/collab/ai_sync.py:554
 #, python-brace-format
 msgid "Sent {count} AI annotation(s) to the agent from NeoSetzer."
-msgstr ""
+msgstr "{count} anotação(ões) de IA enviada(s) ao agente a partir do NeoSetzer."
 
 #: setzer/collab/ai_sync.py:560
 #, python-brace-format
 msgid "Failed to dispatch AI annotations: {reason}"
-msgstr ""
+msgstr "Falha ao despachar anotações de IA: {reason}"
 
 #: setzer/collab/ai_sync.py:566
 #, python-brace-format
 msgid "Confirm the AI prompt dialog in NeoSetzer to send {count} annotation(s)."
-msgstr ""
+msgstr "Confirme a caixa de diálogo do prompt de IA no NeoSetzer para enviar {count} anotação(ões)."
 
 #: setzer/collab/discuss_window.py:105
 msgid "Write a reply…"
-msgstr ""
+msgstr "Escreva uma resposta…"
 
 #: setzer/collab/discuss_window.py:109
 msgid "Reply"
-msgstr ""
+msgstr "Responder"
 
 #: setzer/collab/discuss_window.py:145
 msgid "Reopen"
-msgstr ""
+msgstr "Reabrir"
 
 #: setzer/collab/discuss_window.py:145
 msgid "Resolve"
-msgstr ""
+msgstr "Resolver"
 
 #: setzer/collab/discuss_window.py:191
 msgid "Comments & Chat"
-msgstr ""
+msgstr "Comentários e chat"
 
 #: setzer/collab/discuss_window.py:227
 #: setzer/workspace/build_log/build_log_controller.py:271
@@ -775,446 +775,446 @@ msgstr "Abrir"
 
 #: setzer/collab/discuss_window.py:237
 msgid "Comment on Selection"
-msgstr ""
+msgstr "Comentar a seleção"
 
 #: setzer/collab/discuss_window.py:273
 msgid "Post Comment"
-msgstr ""
+msgstr "Publicar comentário"
 
 #: setzer/collab/discuss_window.py:301
 msgid "Comments"
-msgstr ""
+msgstr "Comentários"
 
 #: setzer/collab/discuss_window.py:321
 msgid "Link current file and line"
-msgstr ""
+msgstr "Vincular arquivo e linha atuais"
 
 #: setzer/collab/discuss_window.py:325
 msgid "Include the current cursor location in your message so others can jump to it"
-msgstr ""
+msgstr "Incluir a posição do cursor na mensagem para que outras pessoas possam ir até ela"
 
 #: setzer/collab/discuss_window.py:330
 msgid "Message… (@name to mention, Enter to send)"
-msgstr ""
+msgstr "Mensagem… (@nome para mencionar, Enter para enviar)"
 
 #: setzer/collab/discuss_window.py:342
 msgid "Chat"
-msgstr ""
+msgstr "Chat"
 
 #: setzer/collab/discuss_window.py:413
 msgid "Start live collaboration to sync comments and chat here."
-msgstr ""
+msgstr "Inicie a colaboração ao vivo para sincronizar comentários e chat aqui."
 
 #: setzer/collab/discuss_window.py:490
 msgid "No open comments. Switch to “All” to see resolved threads."
-msgstr ""
+msgstr "Nenhum comentário aberto. Mude para “Todos” para ver as conversas resolvidas."
 
 #: setzer/collab/discuss_window.py:492
 msgid "No comments yet. Select text in a project file and click “Comment on Selection”."
-msgstr ""
+msgstr "Nenhum comentário ainda. Selecione um texto em um arquivo do projeto e clique em “Comentar a seleção”."
 
 #: setzer/collab/discuss_window.py:511
 #, python-brace-format
 msgid "File not found: {path}"
-msgstr ""
+msgstr "Arquivo não encontrado: {path}"
 
 #: setzer/collab/discuss_window.py:560
 msgid "Open a project file before adding a comment."
-msgstr ""
+msgstr "Abra um arquivo do projeto antes de adicionar um comentário."
 
 #: setzer/collab/discuss_window.py:565
 #, python-brace-format
 msgid "{path} (line {line}, selected text): {quote}"
-msgstr ""
+msgstr "{path} (linha {line}, texto selecionado): {quote}"
 
 #: setzer/collab/discuss_window.py:568
 #, python-brace-format
 msgid "{path}, line {line}"
-msgstr ""
+msgstr "{path}, linha {line}"
 
 #: setzer/collab/discuss_window.py:585
 msgid "Write a comment first."
-msgstr ""
+msgstr "Escreva um comentário primeiro."
 
 #: setzer/collab/host_build.py:229
 msgid "No buildable LaTeX document found for collaboration compile."
-msgstr ""
+msgstr "Nenhum documento LaTeX compilável encontrado para a compilação compartilhada."
 
 #: setzer/collab/host_build.py:301
 #, python-brace-format
 msgid "{name} requested a compile — building with NeoSetzer."
-msgstr ""
+msgstr "{name} solicitou uma compilação — compilando com o NeoSetzer."
 
 #: setzer/collab/host_build.py:315
 #, python-brace-format
 msgid "{count} collaborator compile request(s) waiting for your approval."
-msgstr ""
+msgstr "{count} solicitação(ões) de compilação de colaboradores aguardando sua aprovação."
 
 #: setzer/collab/host_build.py:317 setzer/collab/ui.py:410
 msgid "Compile Now"
-msgstr ""
+msgstr "Compilar agora"
 
 #: setzer/collab/host_build.py:416
 #, python-brace-format
 msgid "Shared compile prepare failed: {reason}"
-msgstr ""
+msgstr "Falha ao preparar a compilação compartilhada: {reason}"
 
 #: setzer/collab/host_build.py:600
 #, python-brace-format
 msgid "Publishing shared PDF failed: {reason}"
-msgstr ""
+msgstr "Falha ao publicar o PDF compartilhado: {reason}"
 
 #: setzer/collab/qr.py:124
 msgid "Share link QR code"
-msgstr ""
+msgstr "Código QR do link de compartilhamento"
 
 #: setzer/collab/session.py:627
 #, python-brace-format
 msgid "Could not add file to the shared session: {reason}"
-msgstr ""
+msgstr "Não foi possível adicionar o arquivo à sessão compartilhada: {reason}"
 
 #: setzer/collab/session.py:909
 #, python-brace-format
 msgid "Shared compile request failed: {reason}"
-msgstr ""
+msgstr "Falha na solicitação de compilação compartilhada: {reason}"
 
 #: setzer/collab/session.py:1094
 #, python-brace-format
 msgid "New comment from {author}: {preview}"
-msgstr ""
+msgstr "Novo comentário de {author}: {preview}"
 
 #: setzer/collab/session.py:1103
 msgid "Live collaboration is not active."
-msgstr ""
+msgstr "A colaboração ao vivo não está ativa."
 
 #: setzer/collab/session.py:1149
 msgid "Failed to post comment"
-msgstr ""
+msgstr "Falha ao publicar o comentário"
 
 #: setzer/collab/session.py:1189
 msgid "Failed to reply to comment"
-msgstr ""
+msgstr "Falha ao responder ao comentário"
 
 #: setzer/collab/session.py:1195
 msgid "Failed to update comment"
-msgstr ""
+msgstr "Falha ao atualizar o comentário"
 
 #: setzer/collab/session.py:1204
 msgid "Failed to send chat message"
-msgstr ""
+msgstr "Falha ao enviar a mensagem de chat"
 
 #: setzer/collab/ui.py:48
 msgid "Live Collaboration"
-msgstr ""
+msgstr "Colaboração ao vivo"
 
 #: setzer/collab/ui.py:130
 msgid "Live collaboration active — show share link"
-msgstr ""
+msgstr "Colaboração ao vivo ativa — mostrar link de compartilhamento"
 
 #: setzer/collab/ui.py:132
 msgid "Starting live collaboration…"
-msgstr ""
+msgstr "Iniciando a colaboração ao vivo…"
 
 #: setzer/collab/ui.py:134 setzer/workspace/headerbar/headerbar_viewgtk.py:109
 #: setzer/workspace/headerbar/headerbar_viewgtk.py:111
 msgid "Share Project for Live Collaboration"
-msgstr ""
+msgstr "Compartilhar projeto para colaboração ao vivo"
 
 #: setzer/collab/ui.py:284
 #, python-brace-format
 msgid "Could not start collaboration: {reason}"
-msgstr ""
+msgstr "Não foi possível iniciar a colaboração: {reason}"
 
 #: setzer/collab/ui.py:295
 #, python-brace-format
 msgid "Sharing folder: {folder}"
-msgstr ""
+msgstr "Pasta compartilhada: {folder}"
 
 #: setzer/collab/ui.py:297
 msgid "TeXWerk stores its metadata in .texwerk and initializes Git if the folder has none. Your folder is not moved."
-msgstr ""
+msgstr "O TeXWerk armazena seus metadados em .texwerk e inicializa o Git se a pasta não tiver um. Sua pasta não é movida."
 
 #: setzer/collab/ui.py:303
 msgid "Start Sharing"
-msgstr ""
+msgstr "Iniciar compartilhamento"
 
 #: setzer/collab/ui.py:314
 msgid "Starting TeXWerk and syncing open files…"
-msgstr ""
+msgstr "Iniciando o TeXWerk e sincronizando arquivos abertos…"
 
 #: setzer/collab/ui.py:335 setzer/collab/ui.py:336
 msgid "Copy Share Link"
-msgstr ""
+msgstr "Copiar link de compartilhamento"
 
 #: setzer/collab/ui.py:342 setzer/collab/ui.py:343
 msgid "Open Share Link in Browser"
-msgstr ""
+msgstr "Abrir link de compartilhamento no navegador"
 
 #: setzer/collab/ui.py:368
 msgid "LAN mode: anyone on the same Wi-Fi/Ethernet with this link can edit without a password. Your original files update live. If other devices cannot connect, check your system firewall for this port."
-msgstr ""
+msgstr "Modo LAN: qualquer pessoa na mesma Wi-Fi/Ethernet pode editar com este link sem senha. Seus arquivos originais são atualizados ao vivo. Se outros dispositivos não conseguirem conectar, verifique esta porta no firewall do sistema."
 
 #: setzer/collab/ui.py:370
 msgid "Anyone on your Tailscale network with this link can edit in a browser. Your original files update live."
-msgstr ""
+msgstr "Qualquer pessoa na sua rede Tailscale pode editar no navegador com este link. Seus arquivos originais são atualizados ao vivo."
 
 #: setzer/collab/ui.py:372
 msgid "Listening on 127.0.0.1: only local browsers (or SSH/tunnel clients) can reach this link."
-msgstr ""
+msgstr "Escutando em 127.0.0.1: somente navegadores locais (ou clientes SSH/túnel) podem acessar este link."
 
 #: setzer/collab/ui.py:400
 msgid "Open Comments & Chat"
-msgstr ""
+msgstr "Abrir comentários e chat"
 
 #: setzer/collab/ui.py:401
 msgid "View and reply to web comments and project chat in a native window"
-msgstr ""
+msgstr "Ver e responder comentários da web e o chat do projeto em uma janela nativa"
 
 #: setzer/collab/ui.py:413
 msgid "Dismiss"
-msgstr ""
+msgstr "Dispensar"
 
 #: setzer/collab/ui.py:422
 msgid "Build Now"
-msgstr ""
+msgstr "Compilar agora"
 
 #: setzer/collab/ui.py:425
 msgid "Stop Sharing"
-msgstr ""
+msgstr "Parar de compartilhar"
 
 #: setzer/collab/ui.py:436
 msgid "Install and build TeXWerk yourself, then choose its folder. NeoSetzer never downloads or installs TeXWerk and never moves your project."
-msgstr ""
+msgstr "Instale e compile o TeXWerk por conta própria e depois escolha a pasta dele. O NeoSetzer nunca baixa nem instala o TeXWerk e nunca move seu projeto."
 
 #: setzer/collab/ui.py:443
 msgid "TeXWerk Folder"
-msgstr ""
+msgstr "Pasta do TeXWerk"
 
 #: setzer/collab/ui.py:449 setzer/collab/ui.py:523
 msgid "Checking TeXWerk…"
-msgstr ""
+msgstr "Verificando o TeXWerk…"
 
 #: setzer/collab/ui.py:453 setzer/collab/ui.py:454
 msgid "Copy AI Agent install prompt"
-msgstr ""
+msgstr "Copiar o prompt de instalação para o agente de IA"
 
 #: setzer/collab/ui.py:458
 msgid "Repository"
-msgstr ""
+msgstr "Repositório"
 
 #: setzer/collab/ui.py:470
 msgid "Display Name for Collaborators"
-msgstr ""
+msgstr "Nome de exibição para colaboradores"
 
 #: setzer/collab/ui.py:472
 msgid "Account name"
-msgstr ""
+msgstr "Nome da conta"
 
 #: setzer/collab/ui.py:474
 msgid "Leave empty to use your account name"
-msgstr ""
+msgstr "Deixe vazio para usar o nome da sua conta"
 
 #: setzer/collab/ui.py:479
 msgid "Link Reachability"
-msgstr ""
+msgstr "Alcance do link"
 
 #: setzer/collab/ui.py:481
 msgid "LAN (Same Network)"
-msgstr ""
+msgstr "LAN (mesma rede)"
 
 #: setzer/collab/ui.py:482
 msgid "Tailscale Network (LAN fallback)"
-msgstr ""
+msgstr "Rede Tailscale (com fallback para LAN)"
 
 #: setzer/collab/ui.py:483
 msgid "This Computer Only"
-msgstr ""
+msgstr "Somente este computador"
 
 #: setzer/collab/ui.py:494
 msgid "Web Compile Requests"
-msgstr ""
+msgstr "Solicitações de compilação web"
 
 #: setzer/collab/ui.py:495
 msgid "Compiler is always NeoSetzer on this computer"
-msgstr ""
+msgstr "O compilador é sempre o NeoSetzer neste computador"
 
 #: setzer/collab/ui.py:497
 msgid "Auto: NeoSetzer Compiles"
-msgstr ""
+msgstr "Automático: o NeoSetzer compila"
 
 #: setzer/collab/ui.py:498
 #: setzer/dialogs/preferences/pages/page_build_system.py:1583
 msgid "Ask Me Before Compiling"
-msgstr ""
+msgstr "Perguntar antes de compilar"
 
 #: setzer/collab/ui.py:499
 #: setzer/dialogs/preferences/pages/page_build_system.py:1584
 msgid "Disabled: Host NeoSetzer Only"
-msgstr ""
+msgstr "Desativado: somente o NeoSetzer host"
 
 #: setzer/collab/ui.py:526
 msgid "TeXWerk Ready"
-msgstr ""
+msgstr "TeXWerk pronto"
 
 #: setzer/collab/ui.py:530
 #, python-brace-format
 msgid "Fork ready for PhiTeX host compilation · Node {version}"
-msgstr ""
+msgstr "Fork pronto para compilação no host com PhiTeX · Node {version}"
 
 #: setzer/collab/ui.py:535
 #: setzer/dialogs/preferences/pages/page_build_system.py:1548
 msgid "TeXWerk Not Ready"
-msgstr ""
+msgstr "TeXWerk não está pronto"
 
 #: setzer/collab/ui.py:552
 msgid "Scan with a device on your Tailscale network to join."
-msgstr ""
+msgstr "Escaneie com um dispositivo na sua rede Tailscale para entrar."
 
 #: setzer/collab/ui.py:554
 msgid "Scan with a phone or tablet on the same Wi-Fi to join."
-msgstr ""
+msgstr "Escaneie com um celular ou tablet na mesma Wi-Fi para entrar."
 
 #: setzer/collab/ui.py:560
 #, python-brace-format
 msgid "Collaborators here: {names}"
-msgstr ""
+msgstr "Colaboradores aqui: {names}"
 
 #: setzer/collab/ui.py:563
 msgid "Waiting for collaborators to open the link…"
-msgstr ""
+msgstr "Aguardando os colaboradores abrirem o link…"
 
 #: setzer/collab/ui.py:567
 msgid "No open comments"
-msgstr ""
+msgstr "Nenhum comentário aberto"
 
 #: setzer/collab/ui.py:567
 #, python-brace-format
 msgid "Open comments: {count}"
-msgstr ""
+msgstr "Comentários abertos: {count}"
 
 #: setzer/collab/ui.py:570
 #, python-brace-format
 msgid "Unread chat: {count}"
-msgstr ""
+msgstr "Chat não lido: {count}"
 
 #: setzer/collab/ui.py:577
 msgid "Compiling with NeoSetzer…"
-msgstr ""
+msgstr "Compilando com o NeoSetzer…"
 
 #: setzer/collab/ui.py:578
 msgid "Compiling on server…"
-msgstr ""
+msgstr "Compilando no servidor…"
 
 #: setzer/collab/ui.py:582
 msgid "Last compile succeeded (PDF refreshed in preview)."
-msgstr ""
+msgstr "Última compilação bem-sucedida (PDF atualizado na pré-visualização)."
 
 #: setzer/collab/ui.py:584
 #, python-brace-format
 msgid "Last compile reported {count} error(s)."
-msgstr ""
+msgstr "A última compilação relatou {count} erro(s)."
 
 #: setzer/collab/ui.py:586
 msgid "Build with NeoSetzer (Ctrl+S / F5) to share the PDF."
-msgstr ""
+msgstr "Compile com o NeoSetzer (Ctrl+S / F5) para compartilhar o PDF."
 
 #: setzer/collab/ui.py:588
 msgid "Ctrl+S compiles via TeXWerk and refreshes the preview."
-msgstr ""
+msgstr "Ctrl+S compila via TeXWerk e atualiza a pré-visualização."
 
 #: setzer/collab/ui.py:593
 msgid "Compiler & timing are controlled by this computer's NeoSetzer (PhiTeX). TeXWerk only syncs text and serves PDFs to browsers."
-msgstr ""
+msgstr "O compilador e o tempo são controlados pelo NeoSetzer (PhiTeX) deste computador. O TeXWerk apenas sincroniza o texto e entrega PDFs aos navegadores."
 
 #: setzer/collab/ui.py:597
 msgid "Upstream TeXWerk detected: compilation runs on the TeXWerk server. Install the Sam-Fic/texwerk fork to compile locally with PhiTeX."
-msgstr ""
+msgstr "TeXWerk original detectado: a compilação é executada no servidor TeXWerk. Instale o fork Sam-Fic/texwerk para compilar localmente com PhiTeX."
 
 #: setzer/collab/ui.py:607
 #, python-brace-format
 msgid "{count} compile request(s) from {names}"
-msgstr ""
+msgstr "{count} solicitação(ões) de compilação de {names}"
 
 #: setzer/collab/ui.py:616
 msgid "Choose the folder where you built TeXWerk."
-msgstr ""
+msgstr "Escolha a pasta onde você compilou o TeXWerk."
 
 #: setzer/collab/ui.py:617
 msgid "TeXWerk folder not found."
-msgstr ""
+msgstr "Pasta do TeXWerk não encontrada."
 
 #: setzer/collab/ui.py:618
 msgid "Not a TeXWerk checkout."
-msgstr ""
+msgstr "Não é um checkout do TeXWerk."
 
 #: setzer/collab/ui.py:619
 msgid "src/server/main.ts is missing from the TeXWerk folder."
-msgstr ""
+msgstr "src/server/main.ts está ausente na pasta do TeXWerk."
 
 #: setzer/collab/ui.py:620
 msgid "TeXWerk web client is not built (run npm run build)."
-msgstr ""
+msgstr "O cliente web do TeXWerk não foi compilado (execute npm run build)."
 
 #: setzer/collab/ui.py:621
 msgid "TeXWerk dependencies are missing (run npm ci)."
-msgstr ""
+msgstr "As dependências do TeXWerk estão ausentes (execute npm ci)."
 
 #: setzer/collab/ui.py:622
 msgid "bubblewrap (bwrap) is required for isolation."
-msgstr ""
+msgstr "bubblewrap (bwrap) é necessário para o isolamento."
 
 #: setzer/collab/ui.py:623
 msgid "Node.js >= 22.18 was not found."
-msgstr ""
+msgstr "Node.js >= 22.18 não encontrado."
 
 #: setzer/collab/ui.py:624
 msgid "Node.js failed to run."
-msgstr ""
+msgstr "O Node.js não conseguiu ser executado."
 
 #: setzer/collab/ui.py:625
 msgid "Node.js 22.18 or newer is required."
-msgstr ""
+msgstr "É necessário o Node.js 22.18 ou mais recente."
 
 #: setzer/collab/ui.py:626
 msgid "Project directory is missing."
-msgstr ""
+msgstr "A pasta do projeto está ausente."
 
 #: setzer/collab/ui.py:627
 msgid "Could not launch the collaboration server."
-msgstr ""
+msgstr "Não foi possível iniciar o servidor de colaboração."
 
 #: setzer/collab/ui.py:628
 msgid "Timed out waiting for the TeXWerk server."
-msgstr ""
+msgstr "Tempo esgotado aguardando o servidor TeXWerk."
 
 #: setzer/collab/ui.py:629
 msgid "TeXWerk server exited during startup."
-msgstr ""
+msgstr "O servidor TeXWerk encerrou durante a inicialização."
 
 #: setzer/collab/ui.py:630
 msgid "TeXWerk is not ready."
-msgstr ""
+msgstr "O TeXWerk não está pronto."
 
 #: setzer/collab/ui.py:631
 msgid "Project was reloaded on the server."
-msgstr ""
+msgstr "O projeto foi recarregado no servidor."
 
 #: setzer/collab/ui.py:636
 msgid "TeXWerk server did not start."
-msgstr ""
+msgstr "O servidor TeXWerk não iniciou."
 
 #: setzer/collab/ui.py:638
 #, python-brace-format
 msgid "Connection closed by TeXWerk ({detail})."
-msgstr ""
+msgstr "Conexão encerrada pelo TeXWerk ({detail})."
 
 #: setzer/collab/ui.py:639
 msgid "TeXWerk server reported an error."
-msgstr ""
+msgstr "O servidor TeXWerk relatou um erro."
 
 #: setzer/collab/ui.py:718
 msgid "Open a saved project file before starting live sharing."
-msgstr ""
+msgstr "Abra um arquivo de projeto salvo antes de iniciar o compartilhamento ao vivo."
 
 #: setzer/command_palette/catalog.py:96 setzer/command_palette/catalog.py:97
 #: setzer/command_palette/catalog.py:98 setzer/command_palette/catalog.py:99
@@ -3819,14 +3819,14 @@ msgstr "Salvar e exportar"
 #, python-brace-format
 msgid "This missing dependency will be recorded in MANIFEST.json but not included in the package:"
 msgid_plural "These {count} missing dependencies will be recorded in MANIFEST.json but not included in the package:"
-msgstr[0] "Esta dependência ausente será registrada em MANIFEST.json, mas não será incluída no pacote:"
-msgstr[1] "Estas {count} dependências ausentes serão registradas em MANIFEST.json, mas não serão incluídas no pacote:"
+msgstr[0] "Esta dependência ausente será registrada em MANIFEST.json mas não incluída no pacote:"
+msgstr[1] "Estas {count} dependências ausentes serão registradas em MANIFEST.json mas não incluídas no pacote:"
 
 #: setzer/dialogs/export_project_package.py:104
 msgid "Missing Project Dependency"
 msgid_plural "Missing Project Dependencies"
-msgstr[0] "Dependência do projeto ausente"
-msgstr[1] "Dependências do projeto ausentes"
+msgstr[0] "Dependência de projeto ausente"
+msgstr[1] "Dependências de projeto ausentes"
 
 #: setzer/dialogs/export_project_package.py:110
 msgid "Continue Export…"
@@ -5841,8 +5841,8 @@ msgstr[1] "{count} ferramentas"
 #, python-brace-format
 msgid "{count} instruction preset"
 msgid_plural "{count} instruction presets"
-msgstr[0] "{count} predefinição de instrução"
-msgstr[1] "{count} predefinições de instrução"
+msgstr[0] "{count} preset de instruções"
+msgstr[1] "{count} presets de instruções"
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:1570
 #, python-brace-format
@@ -6107,55 +6107,55 @@ msgstr "Alterar isso encerra a sessão do PhiTeX em execução; a próxima compi
 #: setzer/dialogs/preferences/pages/page_build_system.py:1049
 #: setzer/dialogs/preferences/pages/page_build_system.py:1544
 msgid "Choose TeXWerk Folder"
-msgstr ""
+msgstr "Escolher pasta do TeXWerk"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1102
 msgid "Ready: TeXWerk checkout and Node.js found"
-msgstr ""
+msgstr "Pronto: checkout do TeXWerk e Node.js encontrados"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1107
 msgid "Choose the folder where you cloned and built TeXWerk"
-msgstr ""
+msgstr "Escolha a pasta onde você clonou e compilou o TeXWerk"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1108
 msgid "Folder not found"
-msgstr ""
+msgstr "Pasta não encontrada"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1109
 msgid "This does not look like a TeXWerk checkout"
-msgstr ""
+msgstr "Isto não parece um checkout do TeXWerk"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1110
 msgid "TeXWerk server entry (src/server/main.ts) is missing"
-msgstr ""
+msgstr "Falta o ponto de entrada do servidor TeXWerk (src/server/main.ts)"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1111
 msgid "TeXWerk web client is not built yet (run its build step, not npm run serve)"
-msgstr ""
+msgstr "O cliente web do TeXWerk ainda não foi compilado (execute a etapa de build dele, não npm run serve)"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1112
 msgid "TeXWerk npm dependencies are not installed yet"
-msgstr ""
+msgstr "As dependências npm do TeXWerk ainda não estão instaladas"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1113
 msgid "bubblewrap (bwrap) is required to isolate the shared project directory"
-msgstr ""
+msgstr "bubblewrap (bwrap) é necessário para isolar a pasta do projeto compartilhado"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1114
 msgid "Node.js >= 22.18 was not found"
-msgstr ""
+msgstr "Node.js >= 22.18 não encontrado"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1115
 msgid "The Node.js executable could not run"
-msgstr ""
+msgstr "O executável do Node.js não conseguiu ser executado"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1116
 msgid "Node.js 22.18 or newer is required"
-msgstr ""
+msgstr "É necessário o Node.js 22.18 ou mais recente"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1118
 msgid "TeXWerk is not ready yet"
-msgstr ""
+msgstr "O TeXWerk ainda não está pronto"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1142
 msgid "Not found"
@@ -6411,79 +6411,79 @@ msgstr "Deixe vazio para procurar tinymist no PATH. As alterações se aplicam a
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1525
 msgid "TeXWerk Live Collaboration"
-msgstr ""
+msgstr "Colaboração ao vivo com TeXWerk"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1527
 msgid "Share your current project folder for real-time browser editing via TeXWerk. Your folder stays in place. Install TeXWerk yourself; NeoSetzer only starts it."
-msgstr ""
+msgstr "Compartilhe a pasta atual do seu projeto para edição em tempo real no navegador via TeXWerk. Sua pasta permanece onde está. Instale o TeXWerk por conta própria; o NeoSetzer apenas o inicia."
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1533
 msgid "TeXWerk Checkout Folder"
-msgstr ""
+msgstr "Pasta de checkout do TeXWerk"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1535
 msgid "Folder containing the built TeXWerk source tree"
-msgstr ""
+msgstr "Pasta contendo a árvore de fontes do TeXWerk compilada"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1550
 msgid "Point to a built checkout, or install it with your AI Agent"
-msgstr ""
+msgstr "Aponte para um checkout compilado ou instale-o com seu agente de IA"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1552
 msgid "Copy the installation prompt for your AI Agent"
-msgstr ""
+msgstr "Copiar o prompt de instalação para o seu agente de IA"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1555
 msgid "Get TeXWerk"
-msgstr ""
+msgstr "Obter o TeXWerk"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1561
 msgid "Collaboration Display Name"
-msgstr ""
+msgstr "Nome de exibição para colaboração"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1563
 msgid "Name shown next to your cursor in TeXWerk. Leave empty to use your account name."
-msgstr ""
+msgstr "Nome exibido ao lado do seu cursor no TeXWerk. Deixe vazio para usar o nome da sua conta."
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1567
 msgid "Share Link Reachability"
-msgstr ""
+msgstr "Alcance do link de compartilhamento"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1569
 msgid "Anyone with the link can edit without a password. LAN for Wi-Fi/Ethernet sharing."
-msgstr ""
+msgstr "Qualquer pessoa com o link pode editar sem senha. LAN para compartilhar via Wi-Fi/Ethernet."
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1571
 msgid "LAN / Same Network (local-only if no LAN IP is found)"
-msgstr ""
+msgstr "LAN / mesma rede (somente local se nenhum IP de LAN for encontrado)"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1572
 msgid "Tailscale Network (falls back to LAN if Tailscale is unavailable)"
-msgstr ""
+msgstr "Rede Tailscale (usa LAN como fallback se o Tailscale não estiver disponível)"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1573
 msgid "This Computer Only (127.0.0.1)"
-msgstr ""
+msgstr "Somente este computador (127.0.0.1)"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1578
 msgid "Web Compile Requests (Fork)"
-msgstr ""
+msgstr "Solicitações de compilação web (fork)"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1580
 msgid "Only NeoSetzer on this computer compiles; choose how browser compile clicks are handled"
-msgstr ""
+msgstr "Somente o NeoSetzer deste computador compila; escolha como os cliques de compilação do navegador são tratados"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1582
 msgid "Auto: NeoSetzer Compiles on Request"
-msgstr ""
+msgstr "Automático: o NeoSetzer compila sob solicitação"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1590
 msgid "Show Share Button in Header Bar"
-msgstr ""
+msgstr "Mostrar botão de compartilhar na barra de título"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1592
 msgid "Add a share shortcut to the main title bar; sharing is always available from the main menu"
-msgstr ""
+msgstr "Adiciona um atalho de compartilhamento à barra de título principal; o compartilhamento continua sempre disponível no menu principal"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1611
 msgid "Additional compile arguments"
@@ -7779,8 +7779,8 @@ msgstr "As alterações neste trecho serão perdidas."
 #, python-brace-format
 msgid "{count} unclosed placeholder will be inserted literally"
 msgid_plural "{count} unclosed placeholders will be inserted literally"
-msgstr[0] "{count} marcador de posição não fechado será inserido literalmente"
-msgstr[1] "{count} marcadores de posição não fechados serão inseridos literalmente"
+msgstr[0] "{count} marcador não fechado será inserido literalmente"
+msgstr[1] "{count} marcadores não fechados serão inseridos literalmente"
 
 #: setzer/dialogs/preferences/pages/page_snippets.py:851
 msgid "Set Shortcut"
@@ -8156,8 +8156,8 @@ msgstr "Contando correspondências… O número de ocorrências ainda está send
 #, python-brace-format
 msgid "Replacing {amount} occurrence of \"{original}\" with \"{replacement}\""
 msgid_plural "Replacing {amount} occurrences of \"{original}\" with \"{replacement}\""
-msgstr[0] "Substituindo {amount} ocorrência de «{original}» com «{replacement}»."
-msgstr[1] "Substituindo {amount} ocorrências de «{original}» com «{replacement}»."
+msgstr[0] "Substituir {amount} ocorrência de “{original}” por “{replacement}”"
+msgstr[1] "Substituir {amount} ocorrências de “{original}” por “{replacement}”"
 
 #: setzer/dialogs/replace_confirmation/replace_confirmation.py:52
 msgid "Do you really want to do this?"
@@ -8355,8 +8355,8 @@ msgstr "Não foi possível abrir a página de versões."
 #, python-brace-format
 msgid "{count} of {total} document in this workspace could not be found:"
 msgid_plural "{count} of {total} documents in this workspace could not be found:"
-msgstr[0] "{count} de {total} documento deste espaço de trabalho não foi encontrado:"
-msgstr[1] "{count} de {total} documentos deste espaço de trabalho não foram encontrados:"
+msgstr[0] "{count} de {total} documentos deste espaço de trabalho não pôde ser encontrado:"
+msgstr[1] "{count} de {total} documentos deste espaço de trabalho não puderam ser encontrados:"
 
 #: setzer/dialogs/workspace_missing_documents/workspace_missing_documents.py:77
 msgid "File not found"
@@ -9270,7 +9270,7 @@ msgstr[1] "{total} correspondências"
 #, python-brace-format
 msgid "Replace all {amount} match"
 msgid_plural "Replace all {amount} matches"
-msgstr[0] "Substituir todas as {amount} correspondência"
+msgstr[0] "Substituir todas as {amount} correspondências"
 msgstr[1] "Substituir todas as {amount} correspondências"
 
 #: setzer/document/search/search_history_popup.py:50
@@ -9674,7 +9674,7 @@ msgstr "Não compile o PhiTeX dentro do NeoSetzer nem o inclua em um pacote do N
 #: setzer/helpers/install_prompts.py:57
 #, python-brace-format
 msgid "Install and build the NeoSetzer fork of TeXWerk from {url} for NeoSetzer collaboration (this fork lets NeoSetzer own compilation with PhiTeX while browsers collaborate through TeXWerk). Detect the operating system and verify Node.js 22.18 or newer (and bubblewrap on Linux) is available, installing them for the current user only without sudo when missing. Clone the repository into a user-owned directory that will not be deleted (not a temporary folder), run its npm dependencies install and build so that `dist/client/index.html` exists, and verify `src/server/main.ts`, `src/server/hostCompile.ts` and `node_modules` are present. Do not run a permanent daemon and do not expose it to the public internet. In your final reply, report the absolute path of the built checkout root and the Node.js version. Do not modify NeoSetzer itself."
-msgstr ""
+msgstr "Instale e compile o fork do TeXWerk do NeoSetzer a partir de {url} para a colaboração do NeoSetzer (este fork permite que o NeoSetzer cuide da compilação com PhiTeX enquanto os navegadores colaboram via TeXWerk). Detecte o sistema operacional e verifique se o Node.js 22.18 ou mais recente (e o bubblewrap no Linux) está disponível, instalando-o apenas para o usuário atual e sem sudo se estiver faltando. Clone o repositório em um diretório do usuário que não será excluído (não uma pasta temporária), execute a instalação das dependências npm e o build para que `dist/client/index.html` exista, e verifique se `src/server/main.ts`, `src/server/hostCompile.ts` e `node_modules` estão presentes. Não execute um daemon permanente e não o exponha à internet pública. Na resposta final, informe o caminho absoluto da raiz do checkout compilado e a versão do Node.js. Não modifique o próprio NeoSetzer."
 
 #: setzer/helpers/interpreter_labels.py:23
 msgid "from the document’s % !TEX program comment"
@@ -9864,7 +9864,7 @@ msgstr "Salvar Todos Documentos"
 
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:107
 msgid "Share Project…"
-msgstr ""
+msgstr "Compartilhar projeto…"
 
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:122
 msgid "Recover Unsaved Documents…"
@@ -10699,8 +10699,8 @@ msgstr "Ainda sem PDF. Compile o documento primeiro (F5)."
 #, python-brace-format
 msgid "Closed {closed}, {pinned} pinned tab kept"
 msgid_plural "Closed {closed}, {pinned} pinned tabs kept"
-msgstr[0] "{closed} fechada, {pinned} aba fixada mantida"
-msgstr[1] "{closed} fechadas, {pinned} abas fixadas mantidas"
+msgstr[0] "{closed} fechado(s), {pinned} aba(s) fixada(s) mantida(s)"
+msgstr[1] "{closed} fechado(s), {pinned} aba(s) fixada(s) mantida(s)"
 
 #: setzer/workspace/actions/actions.py:1915
 #, python-brace-format
@@ -10956,8 +10956,8 @@ msgstr "Compilação sucedida"
 #, python-brace-format
 msgid "Building failed with {amount} error"
 msgid_plural "Building failed with {amount} errors"
-msgstr[0] "Compilação falha com {amount} erro"
-msgstr[1] "Compilação falha com {amount} erros"
+msgstr[0] "A compilação falhou com {amount} erro(s)"
+msgstr[1] "A compilação falhou com {amount} erro(s)"
 
 #: setzer/workspace/build_log/build_log_presenter.py:528
 msgid "no warnings or badboxes"
@@ -11176,8 +11176,8 @@ msgstr "Não foi possível gerar a pré-visualização do estado aceito."
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:1338
 msgid "Accepted {} change"
 msgid_plural "Accepted {} changes"
-msgstr[0] "{n} alteração aceita"
-msgstr[1] "{n} alterações aceitas"
+msgstr[0] "{} alteração aceita"
+msgstr[1] "{} alterações aceitas"
 
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:1366
 msgid "Showing accepted changes — click one to restore it"
@@ -12072,8 +12072,8 @@ msgstr "Documento sem Título {number}"
 #, python-brace-format
 msgid "Workspace was not opened: {count} document could not be found."
 msgid_plural "Workspace was not opened: {count} documents could not be found."
-msgstr[0] "A área de trabalho não foi aberta: {count} documento não foi encontrado."
-msgstr[1] "A área de trabalho não foi aberta: {count} documentos não foram encontrados."
+msgstr[0] "O espaço de trabalho não foi aberto: {count} documento não pôde ser encontrado."
+msgstr[1] "O espaço de trabalho não foi aberto: {count} documentos não puderam ser encontrados."
 
 #: setzer/workspace/workspace.py:1494
 #, python-brace-format
