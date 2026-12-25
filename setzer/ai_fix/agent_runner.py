@@ -462,7 +462,10 @@ def _spawn_detached(final_cmd, cwd):
             popen_kwargs['creationflags'] = subprocess.CREATE_NEW_PROCESS_GROUP
         else:
             popen_kwargs['start_new_session'] = True
-        subprocess.Popen(final_cmd, **popen_kwargs)
+        proc = subprocess.Popen(final_cmd, **popen_kwargs)
+        # ptyxis 等客户端向 D-Bus 守护进程交接后会立即退出；后台回收避免僵尸残留。
+        import threading
+        threading.Thread(target=proc.wait, daemon=True).start()
     except FileNotFoundError:
         return (False, _('Terminal executable not found: {}').format(final_cmd[0]))
     except Exception as e:
@@ -493,6 +496,11 @@ def launch_plain_terminal(cwd, terminal_cmd=None):
     terminal_path, spec = terminal_info
     final_cmd = _build_terminal_command(terminal_path, spec, cwd, [])
     return _spawn_detached(final_cmd, cwd)
+
+
+def launch_argv_in_terminal(agent_args, cwd, terminal_cmd=None):
+    '''在检测到的外部终端里直接运行给定 argv（不拼 prompt 模板）。'''
+    return _launch_in_terminal(list(agent_args), cwd, terminal_cmd)
 
 
 def _launch_in_terminal(agent_args, cwd, terminal_cmd=None):
