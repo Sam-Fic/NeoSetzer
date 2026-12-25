@@ -993,7 +993,9 @@ class TestGtkCollabIntegration(unittest.TestCase):
     def test_cursor_overlay_draws_remote_peers_offscreen(self):
         import cairo
         from gi.repository import GLib, GtkSource
-        from setzer.collab.cursors import CursorOverlayManager
+        from setzer.collab.cursors import (
+            CursorOverlayManager, _DARK_TEXT_RGB, _LIGHT_TEXT_RGB, label_text_color,
+        )
 
         Gtk = self.Gtk
         buffer = GtkSource.Buffer()
@@ -1039,6 +1041,18 @@ class TestGtkCollabIntegration(unittest.TestCase):
             data = surface.get_data()
             nonzero_alpha = sum(1 for i in range(3, len(data), 4) if data[i] != 0)
             self.assertGreater(nonzero_alpha, 10)
+
+            # 名牌为光标色实心胶囊（深色光标配白字、浅色光标配深字，对比度自动择优）。
+            self.assertEqual(label_text_color((0.878, 0.106, 0.141)), _LIGHT_TEXT_RGB)
+            self.assertEqual(label_text_color((0.98, 0.86, 0.25)), _DARK_TEXT_RGB)
+            red_fill_pixels = 0
+            for idx in range(0, len(data), 4):
+                b, g, r, a = data[idx:idx + 4]
+                if a == 255 and abs(r - 224) <= 1 and abs(g - 27) <= 1 and abs(b - 36) <= 1:
+                    red_fill_pixels += 1
+            # 去掉 2px 宽光标竖线本身（约 24 行 × 2px ≈ 48 像素），胶囊实色底应贡献数百像素。
+            self.assertGreater(red_fill_pixels, 200,
+                               '名牌胶囊背景应使用光标色实色填充，而不是 popover 底色')
 
             # 其他文件的光标或协作者离开后自动移除叠层
             manager.update({doc: 'main.tex'}, [peers[1]])
@@ -1133,8 +1147,12 @@ class TestGtkCollabIntegration(unittest.TestCase):
             self.assertTrue(header_discuss.get_visible())
             self.assertTrue(header_discuss.get_tooltip_text())
             self.assertEqual(header_discuss.get_tooltip_text(), 'Open Comments & Chat')
-            # 纯图标：没有文字标签子控件。
+            # 纯图标：除右上角数量角标外没有文字标签子控件，内部有 Gtk.Image 图标。
+            badge_label = controller.dialog.discuss_badge
+
             def has_label(widget):
+                if widget is badge_label:
+                    return False
                 child = widget.get_first_child()
                 while child is not None:
                     if isinstance(child, Gtk.Label) and child.get_label():
@@ -1143,8 +1161,60 @@ class TestGtkCollabIntegration(unittest.TestCase):
                         return True
                     child = child.get_next_sibling()
                 return False
+
+            def find_image(widget):
+                if isinstance(widget, Gtk.Image):
+                    return widget
+                child = widget.get_first_child()
+                while child is not None:
+                    found = find_image(child)
+                    if found is not None:
+                        return found
+                    child = child.get_next_sibling()
+                return None
+
             self.assertFalse(has_label(header_discuss))
-            self.assertTrue(header_discuss.get_icon_name())
+            self.assertIsNotNone(find_image(header_discuss))
+            self.assertIsInstance(header_discuss.get_first_child(), Gtk.Image)
+
+            # 角标：未处理评论 + 未读聊天合计，超过 99 显示 99+，tooltip 列出明细；为 0 时隐藏。
+            # 角标显隐与数值长度都不得改变按钮测量尺寸，图标也不加边距（按钮保持方形、图标居中）。
+            icon_widget = find_image(header_discuss)
+            self.assertEqual(icon_widget.get_margin_end(), 0)
+            self.assertEqual(icon_widget.get_margin_top(), 0)
+            self.assertEqual(icon_widget.get_margin_start(), 0)
+            self.assertEqual(icon_widget.get_margin_bottom(), 0)
+            plain_btn = Gtk.Button(icon_name='chat-message-new-symbolic')
+
+            def btn_size(btn):
+                w_min, w_nat, _, _ = btn.measure(Gtk.Orientation.HORIZONTAL, -1)
+                h_min, h_nat, _, _ = btn.measure(Gtk.Orientation.VERTICAL, -1)
+                return w_min, w_nat, h_min, h_nat
+
+            base_size = btn_size(header_discuss)
+            self.assertEqual(base_size, btn_size(plain_btn))
+            self.assertFalse(badge_label.get_visible())
+            dummy.open_comment_count = 2
+            dummy.unread_chat_count = 3
+            controller._update_dynamic_labels()
+            self.assertTrue(badge_label.get_visible())
+            self.assertEqual(badge_label.get_label(), '5')
+            tip = header_discuss.get_tooltip_text()
+            self.assertIn('Open Comments & Chat', tip)
+            self.assertIn('Open comments: 2', tip)
+            self.assertIn('Unread chat: 3', tip)
+            dummy.open_comment_count = 120
+            dummy.unread_chat_count = 0
+            controller._update_dynamic_labels()
+            self.assertEqual(badge_label.get_label(), '99+')
+            self.assertIn('Open comments: 120', header_discuss.get_tooltip_text())
+            self.assertNotIn('Unread chat:', header_discuss.get_tooltip_text())
+            self.assertEqual(btn_size(header_discuss), base_size)
+            dummy.open_comment_count = 0
+            controller._update_dynamic_labels()
+            self.assertFalse(badge_label.get_visible())
+            self.assertEqual(btn_size(header_discuss), base_size)
+            self.assertEqual(header_discuss.get_tooltip_text(), 'Open Comments & Chat')
 
             # 点击分发：active 时走 stop，idle 时走 start；idle 下标签切回 Start Sharing。
             called = []
@@ -1185,7 +1255,7 @@ class TestGtkCollabIntegration(unittest.TestCase):
                 self.assertTrue(btn.get_tooltip_text(),
                                 f'按钮缺少 tooltip: {btn.get_label() or btn.get_icon_name()}')
 
-            # 协作者 boxed list：Adw.Avatar + 名字行，放在最底部。
+            # 协作者 boxed list 在底部说明文字上方，紧接二维码/等待提示。
             self.assertIsNotNone(controller._members_list)
             self.assertIn('boxed-list', controller._members_list.get_css_classes())
             self.assertFalse(controller._members_group.get_visible())
@@ -1195,7 +1265,16 @@ class TestGtkCollabIntegration(unittest.TestCase):
             while child is not None:
                 content_children.append(child)
                 child = child.get_next_sibling()
-            self.assertEqual(content_children[-1], controller._members_group)
+            notes_box = controller._comments_label.get_parent()
+            self.assertLess(content_children.index(controller._qr_box),
+                            content_children.index(controller._members_group))
+            self.assertLess(content_children.index(controller._members_label),
+                            content_children.index(controller._members_group))
+            self.assertLess(content_children.index(controller._members_group),
+                            content_children.index(notes_box))
+            self.assertIs(controller._compile_label.get_parent(), notes_box)
+            self.assertIs(controller._compiler_info_label.get_parent(), notes_box)
+            self.assertEqual(content_children[-1], notes_box)
 
             dummy.get_member_names = lambda: ['Charlotte Han', 'Owen Berat', 'Charlotte Han']
             controller._update_dynamic_labels()

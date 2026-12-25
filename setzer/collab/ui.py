@@ -55,12 +55,28 @@ class CollabShareDialog(DialogView):
         self.share_toggle_button.set_tooltip_text(_('Start Sharing'))
         self.headerbar.pack_start(self.share_toggle_button)
 
+        # 纯图标按钮保持原生 icon_name 构造（严格方形、图标居中、原生内边距）；
+        # 外层 Overlay 仅负责把角标挂在按钮右上角外侧，不改变按钮自身尺寸或子件。
         self.discuss_button = Gtk.Button(icon_name='chat-message-new-symbolic')
         self.discuss_button.set_valign(Gtk.Align.CENTER)
         self.discuss_button.set_tooltip_text(_('Open Comments & Chat'))
         self.discuss_button.update_property(
             [Gtk.AccessibleProperty.LABEL], [_('Open Comments & Chat')])
-        self.headerbar.pack_start(self.discuss_button)
+        discuss_wrap = Gtk.Overlay()
+        discuss_wrap.set_valign(Gtk.Align.CENTER)
+        discuss_wrap.set_overflow(Gtk.Overflow.VISIBLE)
+        discuss_wrap.set_child(self.discuss_button)
+        self.discuss_badge = Gtk.Label()
+        self.discuss_badge.add_css_class('collab-notify-badge')
+        self.discuss_badge.set_halign(Gtk.Align.END)
+        self.discuss_badge.set_valign(Gtk.Align.START)
+        self.discuss_badge.set_margin_end(-UIZoomManager.scale_px(2))
+        self.discuss_badge.set_margin_top(-UIZoomManager.scale_px(2))
+        self.discuss_badge.set_can_target(False)
+        self.discuss_badge.set_visible(False)
+        discuss_wrap.add_overlay(self.discuss_badge)
+        discuss_wrap.set_measure_overlay(self.discuss_badge, False)
+        self.headerbar.pack_start(discuss_wrap)
 
         self.content_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.content_box.set_valign(Gtk.Align.START)
@@ -376,43 +392,10 @@ class CollabHeaderController(object):
                 self._qr_box.set_visible(False)
                 self._content.append(self._qr_box)
 
-                hint = Gtk.Label(xalign=0)
-                hint.set_wrap(True)
-                hint.add_css_class('caption')
-                hint.add_css_class('dimmed')
-                eff_scope = session.server.effective_scope if session.server is not None else 'local'
-                if eff_scope == 'lan':
-                    hint.set_label(_('LAN mode: anyone on the same Wi-Fi/Ethernet with this link can edit without a password. Your original files update live. If other devices cannot connect, check your system firewall for this port.'))
-                elif eff_scope == 'tailscale':
-                    hint.set_label(_('Anyone on your Tailscale network with this link can edit in a browser. Your original files update live.'))
-                else:
-                    hint.set_label(_('Listening on 127.0.0.1: only local browsers (or SSH/tunnel clients) can reach this link.'))
-                self._content.append(hint)
-
-                stats_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
                 self._members_label = Gtk.Label(xalign=0)
                 self._members_label.set_wrap(True)
                 self._members_label.add_css_class('body')
-                stats_box.append(self._members_label)
-
-                self._comments_label = Gtk.Label(xalign=0)
-                self._comments_label.set_wrap(True)
-                self._comments_label.add_css_class('caption')
-                self._comments_label.add_css_class('dimmed')
-                stats_box.append(self._comments_label)
-
-                self._compile_label = Gtk.Label(xalign=0)
-                self._compile_label.set_wrap(True)
-                self._compile_label.add_css_class('caption')
-                self._compile_label.add_css_class('dimmed')
-                stats_box.append(self._compile_label)
-
-                self._compiler_info_label = Gtk.Label(xalign=0)
-                self._compiler_info_label.set_wrap(True)
-                self._compiler_info_label.add_css_class('caption')
-                self._compiler_info_label.add_css_class('dimmed')
-                stats_box.append(self._compiler_info_label)
-                self._content.append(stats_box)
+                self._content.append(self._members_label)
 
                 self._pending_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
                 self._pending_label = Gtk.Label(xalign=0)
@@ -432,13 +415,48 @@ class CollabHeaderController(object):
                 self._pending_box.set_visible(False)
                 self._content.append(self._pending_box)
 
-                # 协作者 boxed list 放在最底部。直接放进 PreferencesGroup、不套内层
-                # ScrolledWindow：否则 .boxed-list 的外扩 box-shadow 四边细线与圆角会被裁掉。
+                # 协作者 boxed list 紧接二维码/等待提示展示，方便一眼看到谁在线。直接放进
+                # PreferencesGroup、不套内层 ScrolledWindow：否则 .boxed-list 的外扩 box-shadow
+                # 四边细线与圆角会被滚动视口裁掉。
                 self._members_group = Adw.PreferencesGroup()
                 self._members_list = self._new_boxed_list()
                 self._members_group.add(self._members_list)
                 self._members_group.set_visible(False)
                 self._content.append(self._members_group)
+
+                # 安全范围说明与评论/编译状态统一放在协作者列表下方的底部说明区。
+                notes_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+                hint = Gtk.Label(xalign=0)
+                hint.set_wrap(True)
+                hint.add_css_class('caption')
+                hint.add_css_class('dimmed')
+                eff_scope = session.server.effective_scope if session.server is not None else 'local'
+                if eff_scope == 'lan':
+                    hint.set_label(_('LAN mode: anyone on the same Wi-Fi/Ethernet with this link can edit without a password. Your original files update live. If other devices cannot connect, check your system firewall for this port.'))
+                elif eff_scope == 'tailscale':
+                    hint.set_label(_('Anyone on your Tailscale network with this link can edit in a browser. Your original files update live.'))
+                else:
+                    hint.set_label(_('Listening on 127.0.0.1: only local browsers (or SSH/tunnel clients) can reach this link.'))
+                notes_box.append(hint)
+
+                self._comments_label = Gtk.Label(xalign=0)
+                self._comments_label.set_wrap(True)
+                self._comments_label.add_css_class('caption')
+                self._comments_label.add_css_class('dimmed')
+                notes_box.append(self._comments_label)
+
+                self._compile_label = Gtk.Label(xalign=0)
+                self._compile_label.set_wrap(True)
+                self._compile_label.add_css_class('caption')
+                self._compile_label.add_css_class('dimmed')
+                notes_box.append(self._compile_label)
+
+                self._compiler_info_label = Gtk.Label(xalign=0)
+                self._compiler_info_label.set_wrap(True)
+                self._compiler_info_label.add_css_class('caption')
+                self._compiler_info_label.add_css_class('dimmed')
+                notes_box.append(self._compiler_info_label)
+                self._content.append(notes_box)
 
         self._update_dynamic_labels()
 
@@ -630,6 +648,7 @@ class CollabHeaderController(object):
         ready = mode == 'ready'
         share_btn.set_visible(ready)
         discuss_btn.set_visible(ready)
+        self._update_discuss_badge(ready and phase == 'active')
         if not ready:
             return
 
@@ -641,7 +660,26 @@ class CollabHeaderController(object):
             share_btn.set_label(_('Start Sharing'))
             share_btn.set_tooltip_text(_('Start Sharing'))
             share_btn.set_sensitive(phase != 'starting')
-        discuss_btn.set_tooltip_text(_('Open Comments & Chat'))
+
+    def _update_discuss_badge(self, active):
+        session = self._observed_session if active else None
+        comments = int(getattr(session, 'open_comment_count', 0) or 0) if session else 0
+        unread = int(getattr(session, 'unread_chat_count', 0) or 0) if session else 0
+        total = max(0, comments + unread)
+        badge = self.dialog.discuss_badge
+        if total > 0:
+            badge.set_label('99+' if total > 99 else str(total))
+            badge.set_visible(True)
+            parts = []
+            if comments > 0:
+                parts.append(_('Open comments: {count}').format(count=comments))
+            if unread > 0:
+                parts.append(_('Unread chat: {count}').format(count=unread))
+            tip = _('Open Comments & Chat') + '\n' + '\n'.join(parts)
+        else:
+            badge.set_visible(False)
+            tip = _('Open Comments & Chat')
+        self.dialog.discuss_button.set_tooltip_text(tip)
 
     def _on_header_share_clicked(self, button):
         session = self.workspace.get_collab_session()

@@ -19,12 +19,40 @@ from gi.repository import Gdk, Gtk, Pango, PangoCairo
 
 from setzer.app.color_manager import ColorManager
 
+# 名牌胶囊几何（与 annotation_badge.py 的全圆角胶囊一致：radius = height / 2）。
+# 水平内边距取 sm 档 6px、垂直内边距 2px，紧贴光标线上方。
+LABEL_HORIZONTAL_PADDING = 6
+LABEL_VERTICAL_PADDING = 2
+
+_DARK_TEXT_RGB = (0.1, 0.1, 0.12)
+_LIGHT_TEXT_RGB = (1.0, 1.0, 1.0)
+
 
 def _rgba_from_hex(color_hex, fallback=(0.21, 0.52, 0.89)):
     rgba = Gdk.RGBA()
     if isinstance(color_hex, str) and rgba.parse(color_hex):
         return (rgba.red, rgba.green, rgba.blue)
     return fallback
+
+
+def _relative_luminance(rgb):
+    def channel(c):
+        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+    r, g, b = (channel(max(0.0, min(1.0, float(v)))) for v in rgb)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def label_text_color(cursor_rgb):
+    '''按 WCAG 对比度为光标色胶囊挑选白字或深字（谁对比度高用谁）。'''
+    bg_lum = _relative_luminance(cursor_rgb)
+    candidates = (_LIGHT_TEXT_RGB, _DARK_TEXT_RGB)
+
+    def contrast(rgb):
+        fg_lum = _relative_luminance(rgb)
+        hi, lo = max(bg_lum, fg_lum), min(bg_lum, fg_lum)
+        return (hi + 0.05) / (lo + 0.05)
+
+    return max(candidates, key=contrast)
 
 
 def _rounded_rect(cr, x, y, w, h, r):
@@ -75,6 +103,7 @@ class DocCursorOverlay(object):
         # 由 widget 的 Pango.Context 创建 Layout 要用 Pango.Layout.new(...)。
         self._layout = Pango.Layout.new(self.draw_area.get_pango_context())
         font = Pango.FontDescription.from_string('Sans 9')
+        font.set_weight(Pango.Weight.BOLD)
         self._layout.set_font_description(font)
 
     def update_peers(self, peers):
@@ -160,16 +189,19 @@ class DocCursorOverlay(object):
                     self._layout.set_text(name, -1)
                     ink, logical = self._layout.get_pixel_extents()
                     lw, lh = logical.width, logical.height
-                    lx = max(0, min(hx, width - lw - 12))
-                    ly = hy - lh - 6
+                    pill_w = lw + 2 * LABEL_HORIZONTAL_PADDING
+                    pill_h = lh + 2 * LABEL_VERTICAL_PADDING
+                    lx = max(0, min(hx, max(0, width - pill_w)))
+                    ly = hy - pill_h - 2
                     if ly < 0:
                         ly = hy + hh + 2
-                    bg = ColorManager.get_ui_color('popover_bg_color')
-                    cr.set_source_rgba(bg.red, bg.green, bg.blue, 0.92)
-                    _rounded_rect(cr, lx, ly, lw + 8, lh + 4, 3)
-                    cr.fill()
+                    # 光标色实心胶囊（alpha 1 保证文字对比度），文字色按亮度对比自动选黑/白。
                     cr.set_source_rgba(r, g, b, 1.0)
-                    cr.move_to(lx + 4, ly + 2)
+                    _rounded_rect(cr, lx, ly, pill_w, pill_h, min(pill_w, pill_h) / 2.0)
+                    cr.fill()
+                    tr, tg, tb = label_text_color((r, g, b))
+                    cr.set_source_rgba(tr, tg, tb, 1.0)
+                    cr.move_to(lx + LABEL_HORIZONTAL_PADDING, ly + LABEL_VERTICAL_PADDING)
                     PangoCairo.show_layout(cr, self._layout)
 
     def shutdown(self):
