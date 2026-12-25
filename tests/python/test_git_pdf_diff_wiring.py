@@ -9,8 +9,8 @@
 #   - 解除 Diff 武装（diff_review.disarm()）必须在发起查询之前，否则后续
 #     自动构建的 compare 会覆盖 git diff 结果；disarm 又绝不能走
 #     end_review（会 stop_compare，打断紧接着的 git compare）；
-#   - 交付的 result 必须带 source='git'——preview_presenter 的两条
-#     toast（编辑完成 / 排版失败）对 git 路径都不适用，靠这个键早退。
+#   - 交付的 result 必须带 source='git'——preview_presenter 的排版失败
+#     toast 对 git 路径不适用，靠这个键早退（成功结果一律不发 toast）。
 
 import unittest
 from pathlib import Path
@@ -64,7 +64,7 @@ class GitPdfDiffWiringTest(unittest.TestCase):
         self.assertLess(compare, end)
 
     def test_result_carries_git_source(self):
-        '''交付的 result 必须带 source='git'（toast 靠它早退）。'''
+        '''交付的 result 必须带 source='git'（失败 toast 靠它早退）。'''
         source_marker = self.index("'source': 'git'")
         set_result = self.index('preview.set_diff_result(result)')
         self.assertLess(source_marker, set_result)
@@ -89,14 +89,14 @@ class GitPdfDiffWiringTest(unittest.TestCase):
         end = source.index('\n    def ', start + 1)
         self.assertIn('row.set_activatable(True)', source[start:end])
 
-    def test_presenter_git_gate_suppresses_toasts(self):
-        '''source=='git' 必须早退，挡在两条 toast（排版失败 / 编辑完成）之前。'''
+    def test_presenter_git_gate_suppresses_failed_toast(self):
+        '''source=='git' 必须早退，挡在排版失败 toast 之前；成功 toast 已移除。'''
         source = (ROOT / PREVIEW_PRESENTER).read_text(encoding='utf-8')
         gate = source.index("result.get('source', 'ai') == 'git'")
         failed_toast = source.index("'diff_view_failed'")
-        ready_toast = source.index("'diff_view_ready'")
         self.assertLess(gate, failed_toast)
-        self.assertLess(gate, ready_toast)
+        self.assertNotIn("'diff_view_ready'", source)
+        self.assertNotIn('agent_touched', source)
 
     def test_pdf_diff_uses_preview_target_document(self):
         '''多文件工程里当前是子文件时，Git PDF diff 必须对准预览目标主文件。'''

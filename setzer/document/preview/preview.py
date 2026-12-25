@@ -2773,19 +2773,6 @@ class Preview(Observable):
             self.add_change_code('diff_position_changed')
         return True
 
-    def agent_touched(self):
-        """这一轮改动里有没有 agent 参与（只影响 toast 弹不弹）。"""
-        build_system = getattr(self.document, 'build_system', None)
-        diff_review = getattr(build_system, 'diff_review', None)
-        ledger = getattr(diff_review, 'ledger', None) if diff_review else None
-        if ledger is None:
-            # 没有账本（测试桩 / 尚未武装）：当作"不确定"，不弹。
-            return False
-        try:
-            return bool(ledger.agent_touched())
-        except Exception:
-            return False
-
     def visible_change_count(self):
         """还有多少处改动待看（已接受的不算）。
 

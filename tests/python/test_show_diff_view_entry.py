@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # coding: utf-8
 #
-# 「Show Diff」toast 按钮的落点 PreviewPresenter.show_diff_view。
+# PreviewPresenter.show_diff_view 的外部入口落点（Git 页 PDF diff 经
+# git_section.py 以 auto_baseline=False 调用；早先也供已移除的 toast 按钮用）。
 #
 # 这条路径曾经必然崩溃：实现里写成 main_window.workspace，但 workspace
-# 挂在 ServiceLocator 上，MainWindow 只管 widget。异常发生在 Adw.Toast 的
-# button-clicked 回调里，被 GTK 吞掉 → 用户看到的现象是「按钮点了没反应」，
-# 而不是报错。所以这里不止断言源码文本，而是把真方法抽出来执行，锁住
+# 挂在 ServiceLocator 上，MainWindow 只管 widget。异常发生在按钮回调里会被
+# GTK 吞掉，表现为「点了没反应」。所以这里把真方法抽出来执行，锁住
 # 「能跑通且切到 diff」这一行为。
 #
 # presenter 方法用 ast 抽取到假对象上测（同 test_preview_diff_mode 的范式），

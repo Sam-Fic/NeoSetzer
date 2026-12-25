@@ -504,40 +504,50 @@ class PhiTexOnlyGateTest(unittest.TestCase):
         self.assertEqual(presenter.mode, 'pdf')
 
 
-class ToastOnlyForAgentTest(unittest.TestCase):
-    """人改文档不弹 toast，只有 agent 改过才弹。"""
+class NoDiffReadyToastTest(unittest.TestCase):
+    """成功 diff 结果一律不弹 toast（无论归属），失败才弹。
 
-    def _ledger(self, agent_rows):
-        from setzer.document.diff_view.provenance import (
-            ProvenanceLedger, OWNER_AGENT, OWNER_YOU, _LABEL_BASELINE)
-        ledger = ProvenanceLedger()
-        ledger._labels = ([OWNER_AGENT] * agent_rows
-                          + [OWNER_YOU] * 2 + [_LABEL_BASELINE])
-        # agent_touched 读 observe/reset 时缓存的计数，不遍历标签。
-        ledger._agent_lines = agent_rows
-        return ledger
+    归属是基线以来的累计启发式标签，拿它弹窗会在人后续打字时反复误报；
+    未查看结果由工具栏 Diff 档的未读圆点承接（见 test_preview_diff_mode）。
+    """
 
-    def test_agent_rows_make_it_true(self):
-        self.assertTrue(self._ledger(1).agent_touched())
+    def _call_handler(self, result):
+        import ast
+        from pathlib import Path
+        root = Path(__file__).resolve().parents[2]
+        rel = 'setzer/document/preview/preview_presenter.py'
+        tree = ast.parse((root / rel).read_text(encoding='utf-8'))
+        cls = next(node for node in tree.body
+                   if isinstance(node, ast.ClassDef) and node.name == 'PreviewPresenter')
+        fn = next(node for node in cls.body
+                  if isinstance(node, ast.FunctionDef) and node.name == 'on_diff_state_changed')
+        namespace = {}
+        exec(compile(ast.Module(body=[fn], type_ignores=[]), rel, 'exec'), namespace)
+        subject = mock.Mock()
+        subject.diff_result = result
+        subject.diff_failure_detail = 'main.tex:3: error'
+        preview = mock.Mock()
+        preview.diff_result = result
+        preview.diff_failure_detail = 'main.tex:3: error'
+        namespace['on_diff_state_changed'](subject, preview)
+        return subject
 
-    def test_only_human_edits_are_false(self):
-        self.assertFalse(self._ledger(0).agent_touched())
+    def test_success_never_toasts_and_still_redraws(self):
+        subject = self._call_handler({'change_count': 3, 'pages': 15})
+        subject.view.drawing_area.queue_draw.assert_called_once_with()
+        subject._show_diff_failed_toast.assert_not_called()
 
-    def test_empty_ledger_is_false(self):
-        from setzer.document.diff_view.provenance import ProvenanceLedger
-        self.assertFalse(ProvenanceLedger().agent_touched())
+    def test_none_result_redraws_without_toast(self):
+        subject = self._call_handler(None)
+        subject.view.drawing_area.queue_draw.assert_called_once_with()
+        subject._show_diff_failed_toast.assert_not_called()
 
-    def test_preview_reads_ledger(self):
-        from setzer.document.preview import preview as mod
-        ledger = self._ledger(2)
-        preview = mod.Preview.__new__(mod.Preview)
-        preview.document = mock.Mock()
-        preview.document.build_system.diff_review.ledger = ledger
-        self.assertTrue(preview.agent_touched())
+    def test_failed_result_toasts(self):
+        subject = self._call_handler({'failed': True})
+        subject.view.drawing_area.queue_draw.assert_called_once_with()
+        subject._show_diff_failed_toast.assert_called_once_with('main.tex:3: error')
 
-    def test_preview_without_ledger_is_false(self):
-        from setzer.document.preview import preview as mod
-        preview = mod.Preview.__new__(mod.Preview)
-        preview.document = mock.Mock()
-        preview.document.build_system.diff_review = None
-        self.assertFalse(preview.agent_touched())
+    def test_git_source_does_not_toast_here(self):
+        subject = self._call_handler({'failed': True, 'source': 'git'})
+        subject.view.drawing_area.queue_draw.assert_called_once_with()
+        subject._show_diff_failed_toast.assert_not_called()

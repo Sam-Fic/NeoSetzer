@@ -106,7 +106,8 @@ DIFF_ACCEPTED_QUEUED = 'accepted-queued'  # 临时预览激活，全量比较让
 # "AI 任务可能正在写文件"的时间窗。三个发送入口调用 mark_agent_activity()
 # 开窗；窗内磁盘上的改动算 agent，窗外算人。取 30 分钟是因为一次 agent 任务
 # 跑十几分钟很常见，而"人在发送后恰好手工改同一个文件"的误判代价很低
-# （最多是把一处人工改动标成 agent，只影响 toast 是否弹出，不影响 diff 内容）。
+# （只影响 compare 结果 owners 里的归属标注，不影响 diff 内容与通知——
+# 通知早已不读归属，见 preview_presenter.on_diff_state_changed）。
 AGENT_ACTIVITY_WINDOW_S = 30 * 60
 
 # 整棵源码树指纹的复用窗口。增量构建每十几毫秒跑一轮门控，而

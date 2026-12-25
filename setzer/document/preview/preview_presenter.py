@@ -224,15 +224,13 @@ class PreviewPresenter(object):
         self.view.set_external_pdf_state(state)
 
     def on_diff_state_changed(self, preview):
-        '''Diff 结果变化 → toast 通知（瞬时反馈）。
+        '''Diff 结果变化 → 重绘画布；只在 diff 排版失败时弹 toast。
 
-        刻意不用横幅：可重复查看的入口是预览工具栏的 diff 档，它现在**常驻**
-        （不再随结果消失），横幅承担的就只剩"提醒一次"——而 agent 会多轮
-        迭代，横幅每轮把整块 PDF 往下推一次，是持续打扰。
-
-        只在 **agent 参与**时才弹：人自己改文档时，界面本身已经有足够反馈
-        （PDF 重排、构建状态），再弹一条只是噪音。文案只说处数，不区分
-        归属——用户看的是"共几处改动"，不是"哪处是谁改的"。
+        成功的 diff 更新**不发 toast**：基线里残留 agent 行不代表这一轮是
+        agent 改的（人会接着在别处手改），而 diff 结果每次自动构建后都会
+        更新，按归属弹 toast 会把人的连续输入打成连环弹窗。未查看的新结果
+        由工具栏 Diff 档上常驻的未读圆点表达（见 PreviewPanelPresenter
+        ._sync_diff_unread），符合 docs/ui-guidelines.md §7「例行成功不提示」。
         '''
         # 切换 Full / Accepted 或在弹窗里取回/待定时，diff 矩形集合会变；
         # 画布必须立刻重绘，否则在用户碰巧触发下一次 draw（悬停、滚动）前
@@ -243,32 +241,12 @@ class PreviewPresenter(object):
             return
         if result.get('source', 'ai') == 'git':
             # Git 页的「工作区 vs HEAD」：用户主动点击触发，预览自动切到
-            # diff 档已是反馈；失败由 Git 页 show_error 报告。不弹这两条。
+            # diff 档已是反馈；失败由 Git 页 show_error 报告。这里不弹。
             return
         if result.get('failed'):
             # diff 构建自己编译失败：报告失败，绝不假装成功（papilot 的
             # 原则——失败要么报出来，要么不出结果，不出"截断的成功"）。
             self._show_diff_failed_toast(preview.diff_failure_detail)
-            return
-        # 只在自己改的时候弹：人改文档时界面本身已经在变（PDF 重排、
-        # 光标、构建状态），再来一条"有 N 处改动"是纯噪音。判断依据是
-        # 账本里有没有 agent 参与（见 ProvenanceLedger.agent_touched）。
-        if not preview.agent_touched():
-            return
-        count = result.get('change_count') or 0
-        if count <= 0:
-            return
-        message = ngettext('The agent changed {} place',
-                           'The agent changed {} places', count).format(count)
-        pages = result.get('pages')
-        if pages:
-            message = '{} · {}'.format(
-                message, ngettext('{} page', '{} pages', pages).format(pages))
-        # throttle：agent 连续几轮编辑会在几秒内连出结果，5s 窗口内只说一次。
-        toast_helpers.show(message, timeout=5, throttle_ms=5000, key='diff_view_ready',
-                           overlay=self.view.toast_overlay,
-                           button_label=_('Show Diff'),
-                           on_button_clicked=self.show_diff_view)
 
     def _show_diff_failed_toast(self, detail=''):
         '''diff 排版失败的唯一反馈文案（结果失败与 PDF 加载失败共用）。
@@ -295,7 +273,7 @@ class PreviewPresenter(object):
         self._show_diff_failed_toast(detail)
 
     def show_diff_view(self, auto_baseline=True):
-        '''切到 diff 档（toast 动作按钮的落点）。
+        '''切到 diff 档（Git 页 PDF diff 结果等外部入口的落点）。
 
         预览面板不在前台时先把它切回来——diff 档在预览工具栏里，侧栏停在
         帮助面板的话点这个按钮看不到东西。
@@ -305,10 +283,8 @@ class PreviewPresenter(object):
         HEAD 基线并重跑一轮 compare 把 git 结果覆盖掉。
 
         workspace 挂在 ServiceLocator 上，**不是** MainWindow 的属性：MainWindow
-        只管 widget（preview_panel 等），workspace 由 bootstrap 另行注入。早先
-        这里写成 main_window.workspace，导致每次点「Show Diff」都必然抛
-        AttributeError（toast 的 button-clicked 回调里，异常被 GTK 吞掉，
-        表现为按钮点了没反应）。'''
+        只管 widget（preview_panel 等），workspace 由 bootstrap 另行注入。
+        '''
         from setzer.app.service_locator import ServiceLocator
         main_window = ServiceLocator.get_main_window()
         if main_window is None:
