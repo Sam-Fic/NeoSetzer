@@ -37,6 +37,23 @@ from setzer.helpers import install_prompts
 DEFAULT_TEXWERK_CHECKOUT = '/tmp/texwerk-upstream'
 
 
+def _gtk_display_available():
+    # GTK >= 4.14 的 Gtk.init() / init_check() 无显示也返回成功，但随后实例化
+    # widget 会段错误；必须查 Gdk.Display.get_default()。
+    try:
+        import gi
+        gi.require_version('Gdk', '4.0')
+        gi.require_version('Gtk', '4.0')
+        from gi.repository import Gdk, Gtk
+        Gtk.init_check()
+        return Gdk.Display.get_default() is not None
+    except Exception:
+        return False
+
+
+GTK_DISPLAY_AVAILABLE = _gtk_display_available()
+
+
 def texwerk_checkout_for_tests():
     return os.environ.get('NEOSETZER_TEXWERK_TEST_DIR', DEFAULT_TEXWERK_CHECKOUT)
 
@@ -588,12 +605,14 @@ class TestGtkCollabIntegration(unittest.TestCase):
     def setUpClass(cls):
         try:
             import gi
+            gi.require_version('Gdk', '4.0')
             gi.require_version('Gtk', '4.0')
             gi.require_version('GtkSource', '5')
             gi.require_version('Adw', '1')
-            from gi.repository import Gtk, GtkSource, Adw
-            Gtk.init()
-            Adw.init()
+            from gi.repository import Gdk, Gtk, GtkSource, Adw
+            Gtk.init_check()
+            if Gdk.Display.get_default() is not None:
+                Adw.init()
         except Exception as error:
             raise unittest.SkipTest(f'GTK unavailable: {error}')
         cls.Gtk = Gtk
@@ -684,6 +703,7 @@ class TestGtkCollabIntegration(unittest.TestCase):
         ws._collab_session = None
         return ws
 
+    @unittest.skipUnless(GTK_DISPLAY_AVAILABLE, 'GTK display not available')
     def test_document_binding_diff_undo_guard_and_disconnect(self):
         from setzer.collab.session import CollabSession
         from setzer.document.document import Document
@@ -823,6 +843,7 @@ class TestGtkCollabIntegration(unittest.TestCase):
             self.assertEqual(ws.connected_functions.get('document_removed'), None)
             self.assertEqual(ws.connected_functions.get('new_active_document'), None)
 
+    @unittest.skipUnless(GTK_DISPLAY_AVAILABLE, 'GTK display not available')
     def test_shareable_filter_and_project_dir_resolution(self):
         from setzer.collab.session import is_shareable_text_file, project_directory_for_document
 
@@ -858,6 +879,7 @@ class TestGtkCollabIntegration(unittest.TestCase):
             ws.get_root_or_active_latex_document = lambda document=None: FakeRootDoc()
             self.assertEqual(project_directory_for_document(ws, doc), root)
 
+    @unittest.skipUnless(GTK_DISPLAY_AVAILABLE, 'GTK display not available')
     def test_full_session_live_sync_with_browser_peer(self):
         ready, reason = runtime_ready_for_integration()
         if not ready:
@@ -967,6 +989,7 @@ class TestGtkCollabIntegration(unittest.TestCase):
             self.assertFalse(doc._collab_managed)
             shutil.rmtree(root, ignore_errors=True)
 
+    @unittest.skipUnless(GTK_DISPLAY_AVAILABLE, 'GTK display not available')
     def test_cursor_overlay_draws_remote_peers_offscreen(self):
         import cairo
         from gi.repository import GLib, GtkSource
@@ -1026,6 +1049,7 @@ class TestGtkCollabIntegration(unittest.TestCase):
             manager.shutdown()
             win.set_child(None)
 
+    @unittest.skipUnless(GTK_DISPLAY_AVAILABLE, 'GTK display not available')
     def test_header_collab_dialog_builds_and_icons_exist(self):
         import gi
         gi.require_version('Adw', '1')
@@ -1232,6 +1256,7 @@ class TestGtkCollabIntegration(unittest.TestCase):
             ws.stop_collab_session()
             controller._sync_session_subscription()
 
+    @unittest.skipUnless(GTK_DISPLAY_AVAILABLE, 'GTK display not available')
     def test_qr_code_matrix_decodes_with_zbar(self):
         import ctypes
         import cairo
@@ -1423,6 +1448,7 @@ class TestForkHostCompile(TestGtkCollabIntegration):
             self.assertEqual(base64.b64decode(body['synctexBase64']), b'gz-synctex-bytes')
             coord.shutdown()
 
+    @unittest.skipUnless(GTK_DISPLAY_AVAILABLE, 'GTK display not available')
     def test_comments_chat_live_sync_and_discuss_window(self):
         ready, reason = fork_runtime_ready()
         if not ready:
@@ -1613,6 +1639,7 @@ class TestForkHostCompile(TestGtkCollabIntegration):
             self.assertFalse(doc._collab_managed)
             shutil.rmtree(root, ignore_errors=True)
 
+    @unittest.skipUnless(GTK_DISPLAY_AVAILABLE, 'GTK display not available')
     def test_ai_annotations_webui_live_sync_and_web_send(self):
         ready, reason = fork_runtime_ready()
         if not ready:
@@ -1786,6 +1813,7 @@ class TestForkHostCompile(TestGtkCollabIntegration):
             doc.ai_annotations.shutdown()
             shutil.rmtree(root, ignore_errors=True)
 
+    @unittest.skipUnless(GTK_DISPLAY_AVAILABLE, 'GTK display not available')
     def test_fork_host_controlled_phitex_compile_end_to_end(self):
         ready, reason = fork_runtime_ready()
         if not ready:
