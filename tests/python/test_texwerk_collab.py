@@ -1122,6 +1122,9 @@ class TestGtkCollabIntegration(unittest.TestCase):
             controller._build_content(('ready', 'active'))
             self.assertEqual(controller._link_entry.get_text(), dummy.share_url)
             self.assertIsNotNone(controller._members_label.get_label())
+            self.assertIsNotNone(controller._agent_button)
+            self.assertEqual(controller._agent_button.get_label(), 'Agent / Local Editor…')
+            self.assertTrue(controller._agent_button.get_tooltip_text())
             # 局域网 URL 显示可扫码二维码；127.0.0.1 回环链接对手机无意义，自动隐藏。
             self.assertTrue(controller._qr_widget.get_visible())
             matrix = controller._qr_widget.get_matrix()

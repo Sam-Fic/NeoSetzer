@@ -43,6 +43,8 @@ foreach t : [
   ['test_agent_runner_bare', 'test_agent_runner_bare.py'],
   ['test_agent_sessions', 'test_agent_sessions.py'],
   ['test_agent_session', 'test_agent_session.py'],
+  ['test_agent_bridge', 'test_agent_bridge.py'],
+  ['test_agent_mirror', 'test_agent_mirror.py'],
   ['test_agent_terminal_card_spacing', 'test_agent_terminal_card_spacing.py'],
   ['test_agent_terminal_tabs', 'test_agent_terminal_tabs.py'],
   ['test_ai_agent_disabled_entries', 'test_ai_agent_disabled_entries.py'],

@@ -112,6 +112,9 @@ class CollabSession(object):
         self.base_url = None
         self.server = None
         self.bridge = None
+        self.agent_bridge = None
+        self._agent_chat_target = None  # (AgentSession, root_dir) 接收 Chat @agent 转发
+        self._agent_chat_seen_ids = set()
         self.bindings = {}           # rel_path -> _DocBinding
         self.peers = []              # 远端 awareness 列表（不含自己）
         self.open_comment_count = 0
@@ -203,14 +206,29 @@ class CollabSession(object):
         def worker():
             try:
                 want_ext = supports_host_compile(texwerk_dir)
-                server = TexwerkServer(
-                    texwerk_dir, self.root_dir, self.project_id,
-                    node_path=node_path, share_scope=share_scope,
-                    external_compile=want_ext, compiler_label='NeoSetzer')
-                server.start()
+                agent_bridge = None
+                if want_ext:
+                    from setzer.collab.agent_bridge import CollabAgentBridge
+                    agent_bridge = CollabAgentBridge(self)
+                try:
+                    server = TexwerkServer(
+                        texwerk_dir, self.root_dir, self.project_id,
+                        node_path=node_path, share_scope=share_scope,
+                        external_compile=want_ext, compiler_label='NeoSetzer',
+                        agent_bridge_url=agent_bridge.url if agent_bridge else None,
+                        agent_bridge_token=agent_bridge.token if agent_bridge else None)
+                    server.start()
+                except Exception:
+                    if agent_bridge is not None:
+                        agent_bridge.stop()
+                    raise
                 self.external_compile = bool(server.external_compile)
                 self.control_token = server.control_token
                 self.server = server
+                if self._stopping and agent_bridge is not None:
+                    agent_bridge.stop()
+                    agent_bridge = None
+                self.agent_bridge = agent_bridge
                 self.base_url = server.base_url
                 self.share_url = server.web_url()
                 # 统一走 queue + 主线程定时泵（及本地编辑前 drain_pending）：
@@ -366,6 +384,15 @@ class CollabSession(object):
             self._host_build.dismiss_requests()
 
     def _teardown_local_state(self):
+        self._agent_chat_target = None
+        self._agent_chat_seen_ids = set()
+        agent_bridge = getattr(self, 'agent_bridge', None)
+        self.agent_bridge = None
+        if agent_bridge is not None:
+            try:
+                agent_bridge.stop()
+            except Exception:
+                pass
         if self._host_build is not None:
             self._host_build.shutdown()
             self._host_build = None
@@ -998,12 +1025,17 @@ class CollabSession(object):
         for t in self.comment_threads:
             prev_msg_keys.update((t.get('id'), m.get('id')) for m in t.get('messages') or [])
         had_threads = bool(self.comment_threads) or self._chat_initial_loaded
+        was_chat_loaded = self._chat_initial_loaded
 
         threads = msg.get('comments') if isinstance(msg.get('comments'), list) else []
         chat = msg.get('chat') if isinstance(msg.get('chat'), list) else []
         self.comment_threads = threads
         self.chat_messages = chat[-2000:]
         self.open_comment_count = sum(1 for t in threads if not t.get('resolved'))
+
+        if was_chat_loaded and self._agent_chat_target is not None:
+            from setzer.collab.agent_mirror import relay_agent_chat_mentions
+            relay_agent_chat_mentions(self, prev_chat_ids)
 
         if not self._chat_initial_loaded:
             self._chat_initial_loaded = True

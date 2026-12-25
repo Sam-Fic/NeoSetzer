@@ -353,7 +353,8 @@ def _popen_kwargs():
 def build_bwrap_argv(bwrap_path, node_real, texwerk_real, project_real,
                      project_id, ns_dir, bind_host, port, gitconfig=None,
                      external_compile=False, control_token=None,
-                     compiler_label='NeoSetzer'):
+                     compiler_label='NeoSetzer',
+                     agent_bridge_url=None, agent_bridge_token=None):
     '''构造外层 bwrap 参数（纯函数，便于单元测试断言安全边界）。
 
     注意顺序：先铺最小 tmpfs 根与系统目录，再 bind 宿主临时目录 ns_dir，
@@ -396,6 +397,9 @@ def build_bwrap_argv(bwrap_path, node_real, texwerk_real, project_real,
     if external_compile and control_token:
         # Token 通过环境变量传入，避免在宿主进程列表 argv 中暴露。
         argv += ['--setenv', 'TEXWERK_CONTROL_TOKEN', control_token]
+        if agent_bridge_url and agent_bridge_token:
+            argv += ['--setenv', 'TEXWERK_AGENT_URL', str(agent_bridge_url),
+                     '--setenv', 'TEXWERK_AGENT_TOKEN', str(agent_bridge_token)]
     argv += [
         '--',
         os.path.join(ns_dir, 'node'),
@@ -473,7 +477,8 @@ class TexwerkServer(object):
 
     def __init__(self, texwerk_dir, project_dir, project_id=None,
                  node_path='', share_scope='lan', external_compile=False,
-                 compiler_label='NeoSetzer'):
+                 compiler_label='NeoSetzer',
+                 agent_bridge_url=None, agent_bridge_token=None):
         self.texwerk_dir = os.path.realpath(os.path.expanduser(texwerk_dir or ''))
         self.project_dir = os.path.realpath(os.path.expanduser(project_dir or ''))
         self.project_id = clean_project_id(
@@ -483,6 +488,8 @@ class TexwerkServer(object):
         self.external_compile = bool(external_compile)
         self.compiler_label = compiler_label or 'NeoSetzer'
         self.control_token = secrets.token_hex(24) if self.external_compile else None
+        self.agent_bridge_url = agent_bridge_url
+        self.agent_bridge_token = agent_bridge_token
         self.process = None
         self.port = None
         self.bind_host = '127.0.0.1'
@@ -525,7 +532,9 @@ class TexwerkServer(object):
             self.project_id, ns_dir, bind_host, port, gitconfig=gitconfig,
             external_compile=self.external_compile,
             control_token=self.control_token,
-            compiler_label=self.compiler_label)
+            compiler_label=self.compiler_label,
+            agent_bridge_url=self.agent_bridge_url,
+            agent_bridge_token=self.agent_bridge_token)
         if sandbox.is_flatpak() and not os.path.exists(argv[0]):
             argv = sandbox.spawn_argv(argv)
 

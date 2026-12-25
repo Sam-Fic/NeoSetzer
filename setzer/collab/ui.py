@@ -130,6 +130,7 @@ class CollabHeaderController(object):
         self._scope_row = None
         self._web_compile_row = None
         self._pending_box = None
+        self._agent_button = None
         self._pending_label = None
         self._compiler_info_label = None
         self._qr_box = None
@@ -268,6 +269,7 @@ class CollabHeaderController(object):
         self._scope_row = None
         self._web_compile_row = None
         self._pending_box = None
+        self._agent_button = None
         self._pending_label = None
         self._compiler_info_label = None
         self._qr_box = None
@@ -377,6 +379,17 @@ class CollabHeaderController(object):
                 open_btn.connect('clicked', self._on_open_browser_clicked)
                 link_row.append(open_btn)
                 self._content.append(link_row)
+
+                # 本地 Agent / 编辑器镜像入口（对应 WebUI 的 Agent… 对话框）。
+                self._agent_button = Gtk.Button(label=_('Agent / Local Editor…'))
+                self._agent_button.add_css_class('flat')
+                self._agent_button.set_halign(Gtk.Align.START)
+                self._agent_button.set_tooltip_text(
+                    _('Mirror this session to a local folder for an external editor or AI agent'))
+                self._agent_button.update_property(
+                    [Gtk.AccessibleProperty.LABEL], [_('Agent / Local Editor…')])
+                self._agent_button.connect('clicked', self._on_open_agent_mirror_clicked)
+                self._content.append(self._agent_button)
 
                 # 扫码加入卡片：仅在链接对其它设备可达且二维码库可用时显示。
                 self._qr_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
@@ -828,6 +841,15 @@ class CollabHeaderController(object):
 
     def _on_open_repo_clicked(self, button):
         Gtk.show_uri(self.button.get_root(), TEXWERK_URL, Gdk.CURRENT_TIME)
+
+    def _on_open_agent_mirror_clicked(self, _button):
+        session = self._observed_session
+        if session is None or not (session.share_url or session.base_url):
+            return
+        from setzer.collab.agent_mirror_dialog import AgentMirrorDialog
+        dialog = AgentMirrorDialog(
+            self.dialog.main_window, session, workspace=self.workspace)
+        dialog.present(self.dialog)
 
     def _on_open_discuss_clicked(self, button):
         opener = getattr(self.workspace, 'open_collab_discuss_window', None)
