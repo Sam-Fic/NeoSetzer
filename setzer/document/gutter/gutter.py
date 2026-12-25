@@ -1187,8 +1187,13 @@ class Gutter(object):
                     tmp = cairo.ImageSurface(cairo.Format.ARGB32, pw, ph)
                     tctx = cairo.Context(tmp)  # 物理坐标系（不 scale）
                     # 1) 平移旧内容到新位置（保留已画且行号正确的内容）。
-                    #    旧 surface 是物理像素，故偏移用 delta*scale（物理）。
-                    tctx.set_source_surface(cache[3], 0, delta * scale)
+                    #    旧 surface 覆盖 [surf_top, surf_top+surf_h]，新 surface
+                    #    覆盖 [new_surf_top, new_surf_top+surf_h]，delta = new - old。
+                    #    同一文档位置在 tmp 里的 y = 旧 y - delta，故源 surface
+                    #    原点必须放在 -delta*scale（cairo 的正偏移会把内容向下移，
+                    #    符号写反会把旧行号整体错位、露出带补到错误的一侧，
+                    #    表现为行号错乱或大片空白）。
+                    tctx.set_source_surface(cache[3], 0, -delta * scale)
                     tctx.paint()
                     # 2) 补绘露出带（物理矩形）。无论向上(delta<0)还是向下
                     #    (delta>0)，旧内容平移后填满整高，露出带必须重绘以刷新

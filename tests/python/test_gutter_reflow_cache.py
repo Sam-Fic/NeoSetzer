@@ -41,6 +41,7 @@ class FakeCairo:
         class Context:
             def __init__(self, surface):
                 self.surface = surface
+                self.source_calls = []
                 outer.contexts.append(self)
 
             def save(self):
@@ -58,8 +59,8 @@ class FakeCairo:
             def clip(self):
                 pass
 
-            def set_source_surface(self, *args):
-                pass
+            def set_source_surface(self, source, x, y):
+                self.source_calls.append((source, x, y))
 
             def paint(self):
                 pass
@@ -72,7 +73,7 @@ class GutterHarness:
     '''按 _draw_cached_gutter 实际读取的属性构造最小 gutter 实例。'''
 
     def __init__(self, editor_width=800, upper=10000, scroll_top=5000,
-                 band_top_y=None):
+                 band_top_y=None, scale_factor=1):
         self.cairo = FakeCairo()
         self.gutter = self._load()
         self.editor_width = editor_width
@@ -84,7 +85,7 @@ class GutterHarness:
 
         text_iter = SimpleNamespace(get_line=lambda: 250)
         self.gutter.source_view = SimpleNamespace(
-            get_scale_factor=lambda: 1,
+            get_scale_factor=lambda: scale_factor,
             get_allocated_width=lambda: self.editor_width,
             get_line_at_y=lambda y: (text_iter, True),
             get_line_yrange=lambda it: SimpleNamespace(y=self.band_top_y,
@@ -260,6 +261,49 @@ class TestPublishAfterPaint(unittest.TestCase):
         self.assertEqual(h.gutter._paint_line_region.call_args[0][0],
                          h.cairo.contexts[0])
         h.ctx.paint.assert_called_once_with()
+
+
+class TestIncrementalPatchShift(unittest.TestCase):
+    '''跨带滚动时旧 surface 的平移方向。
+
+    cairo 的 set_source_surface(surface, 0, +d) 把旧内容向下移 d；新缓冲带顶
+    new_surf_top = old_surf_top + delta，旧内容在 tmp 中应位于「旧 y - delta」，
+    故偏移必须是 -delta*scale（物理像素）。符号写反时旧行号整体错位，露出带
+    还会补到另一侧，表现为行号错乱和大片空白。'''
+
+    def test_scrolling_down_shifts_old_content_up(self):
+        # 向下滚 delta=+340：旧内容在 tmp 中上移 340 逻辑像素。
+        h = GutterHarness()
+        h.draw()
+        old_surface = h.gutter._gutter_cache[3]
+        h.scroll_top = 5340
+        h.band_top_y = 5040
+        h.draw()
+        self.assertEqual(len(h.cairo.surfaces), 2)
+        tctx = h.cairo.contexts[1]
+        self.assertEqual(tctx.source_calls, [(old_surface, 0, -340)])
+
+    def test_scrolling_up_shifts_old_content_down(self):
+        # 向上滚 delta=-340：旧内容在 tmp 中下移 340 逻辑像素。
+        h = GutterHarness()
+        h.draw()
+        old_surface = h.gutter._gutter_cache[3]
+        h.scroll_top = 4660
+        h.band_top_y = 4360
+        h.draw()
+        self.assertEqual(len(h.cairo.surfaces), 2)
+        tctx = h.cairo.contexts[1]
+        self.assertEqual(tctx.source_calls, [(old_surface, 0, 340)])
+
+    def test_shift_uses_physical_pixels_on_hidpi(self):
+        h = GutterHarness(scale_factor=2)
+        h.draw()
+        old_surface = h.gutter._gutter_cache[3]
+        h.scroll_top = 5340
+        h.band_top_y = 5040
+        h.draw()
+        tctx = h.cairo.contexts[1]
+        self.assertEqual(tctx.source_calls, [(old_surface, 0, -680)])
 
 
 class TestGeometrySignalRedraw(unittest.TestCase):
