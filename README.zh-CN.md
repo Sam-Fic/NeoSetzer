@@ -37,19 +37,8 @@ NeoSetzer 保留 Setzer 熟悉的「编辑—构建—预览」工作流，同�
 | Git | 行号栏改动标记、**Changes / Commits** 侧栏、暂存/提交/推送，文件 diff |
 | 结构化写作 | 文档向导、用户文档模板、支持 CSV/TSV 导入的插入表格、矩阵对话框、插入图片、文献管理器与文献格式化、导言区助手 |
 | 编辑 | 多光标与列选择、代码折叠、粘性滚动、代码片段、智能引号、上下标自动花括号、列表续行、括号补全、书签、带词表管理的拼写检查 |
-| Typst | 使用外部 `typst` 命令行编辑、构建并预览 `.typ` 文档；语法高亮、结构大纲，以及可选的 [Tinymist](https://github.com/Myriad-Dreamin/tinymist) 语言服务带来的实时诊断、悬停与跳转定义 |
 | 实时协作 | 基于 **TeXWerk**（NeoSetzer fork）的浏览器实时共编：编译仍由本机 **PhiTeX** 掌控，链接与二维码分享弹窗，源码/PDF **AI 批注同步与网页触发发送**，以及双向实时评论与聊天 |
-
-### 实时协作（TeXWerk WebUI）
-
-NeoSetzer 可以借助 [TeXWerk NeoSetzer fork](https://github.com/Sam-Fic/texwerk)（上游：[vsitzmann/texwerk](https://github.com/vsitzmann/texwerk)）的本地 checkout 把项目共享给浏览器端协作者。项目目录**零移动**、文件不会上传到任何第三方服务：协作者的浏览器直接连接你本机启动的 TeXWerk 服务。
-
-- **运行要求与配置（Linux）：** Node.js **22.18+**、用于沙箱隔离运行的 `bubblewrap`（`bwrap`），以及**已构建**的 TeXWerk fork checkout（执行过 `npm install` 和构建、生成 `dist/client/index.html`）。在「偏好设置 → 构建系统 → TeXWerk Live Collaboration」里把「TeXWerk Checkout Folder」指向该目录即可。NeoSetzer 自身绝不下载或安装 TeXWerk；该分组里的「复制安装提示词给 AI Agent」按钮可一键复制安装提示词，交给你的 Agent 完成克隆与构建。
-- **启动与分享入口：** 主**汉堡菜单 → Share Project…**（主标题栏快捷分享按钮默认隐藏，可在上述偏好设置分组勾选 *Show Share Button in Header Bar* 开启）。居中共享弹窗内提供链接与**二维码**，可选三种监听范围：**局域网（LAN）**、**Tailscale** 或**仅本机（`127.0.0.1`）**。所有模式只绑定具体 IPv4 地址，绝不绑定 `0.0.0.0`；请勿将服务直接暴露到公网。
-- **编译完全由本机接管：** 网页端运行在外部编译（host-compile）模式，编译只由本机 NeoSetzer 用 **PhiTeX** 执行。「网页编译」策略（`auto` / `ask` / `deny`，默认 `auto`）决定协作者点击网页编译按钮时本机如何处理。首次打开网页会直接看到 NeoSetzer 已有的 PDF，不必先等一次重编；你自己打开浏览器时通过 `?name=` 自动带上协作名免输用户名（复制给协作者的链接和二维码不带 `name`，避免同名）。
-- **支持任意项目目录：** 项目可以位于磁盘任意位置，不要求放在 TeXWerk 根目录下（通过 `--project-map` 映射）；外部目录项目禁止网页端重命名/移动/删除。文档处于协作会话托管期间，由 TeXWerk 服务端把 Y.Text 原子写回磁盘，本地保存、编译和撤销/重做快捷键自动路由到会话；本地 auto-build 与 mtime 轮询重载自动让位，避免与远端编辑竞争。
-- **网页端 AI 批注：** 网页右栏的 **AI** Tab 与 NeoSetzer 原生 **AI 批注**模型实时双向同步——一致的编号（`AI #N`）、取自本机偏好设置的预设列表、指令、源码琥珀色高亮与 gutter 角标、PDF 引脚以及「Sent / History」历史分组。在网页编辑器框选源码点击 **✨ AI**（`Ctrl+Alt+A`）即可新建批注；点 **Send / Send All** 会调用你桌面上真实的 `AnnotationSender` Agent 流程发送（未信任的目录仍需在 NeoSetzer 弹窗确认），发送回执与 `sent` 状态同步回网页。只读协作者可草拟批注，但不能触发发送。
-- **评论与聊天双端同步：** 网页端的 Comments / Chat 与 NeoSetzer 原生 **Comments & Chat** 非模态窗口（共享弹窗内点 **Open Comments & Chat** 打开）双向实时同步。未解决的评论会高亮在本地编辑器源码上，讨论窗口未聚焦对应标签页时收到新消息或提及会弹 toast 提醒。
+| Typst | 使用外部 `typst` 命令行编辑、构建并预览 `.typ` 文档；语法高亮、结构大纲，以及可选的 [Tinymist](https://github.com/Myriad-Dreamin/tinymist) 语言服务带来的实时诊断、悬停与跳转定义 |
 
 ## 平台支持
 
@@ -273,11 +262,11 @@ Typst 编译器：[Typst](https://typst.app/)
 
 Typst 语言服务器：[Tinymist](https://github.com/Myriad-Dreamin/tinymist)
 
-实时协作与 WebUI：[TeXWerk](https://github.com/vsitzmann/texwerk)（作者 Vincent Sitzmann，MIT 许可证），通过 [NeoSetzer fork](https://github.com/Sam-Fic/texwerk) 集成。`setzer/collab/texwerk_sidecar.mjs` 中的 WebSocket provider 逻辑参照 TeXWerk 实现，网页端编辑器与 PDF 评论基础设施同样来自 TeXWerk；MIT 许可证全文已收录于 [NOTICE](NOTICE)。
+实时协作与 WebUI：[TeXWerk](https://github.com/vsitzmann/texwerk)
 
-CRDT 协同模型：[Yjs](https://github.com/yjs/yjs)（作者 Kevin Jahns 及贡献者，MIT 许可证），在 TeXWerk 中承担共享文本、相对位置锚点、评论、聊天与 AI 批注同步。
+CRDT 协同模型：[Yjs](https://github.com/yjs/yjs)
 
-共享弹窗二维码编码：[libqrencode](https://github.com/fukuchi/libqrencode)（作者 Kentaro Fukuchi，LGPL-2.1-or-later），运行时动态加载系统库。
+共享弹窗二维码编码：[libqrencode](https://github.com/fukuchi/libqrencode)
 
 ## 参与贡献
 

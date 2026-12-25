@@ -37,19 +37,8 @@ NeoSetzer keeps Setzer's familiar edit–build–preview workflow while adding a
 | Git | Gutter change marks, a **Changes / Commits** sidebar, stage / commit / push actions, and file diffs |
 | Structured authoring | Document Wizard, user document templates, Insert Table with CSV/TSV import, matrix dialog, image insertion, bibliography manager and formatting, Preamble Assistant |
 | Editing | Multi-cursor and column selection, code folding, sticky scroll, snippets, smart quotes, automatic braces for sub/superscripts, list continuation, bracket completion, bookmarks, spell checking with a managed word list |
-| Typst | Edit, build and preview `.typ` documents with the external `typst` CLI; syntax highlighting, structure outline, live diagnostics, hover and go-to-definition through an optional [Tinymist](https://github.com/Myriad-Dreamin/tinymist) language server |
 | Live collaboration | Browser-based real-time co-editing powered by **TeXWerk** (NeoSetzer fork): compilation stays with local **PhiTeX**, share link & QR code dialog, source/PDF AI annotation sync, and live comments & chat |
-
-### Live collaboration (TeXWerk WebUI)
-
-NeoSetzer can host a project for browser-based collaborators through a checkout of the [NeoSetzer fork of TeXWerk](https://github.com/Sam-Fic/texwerk) (upstream: [vsitzmann/texwerk](https://github.com/vsitzmann/texwerk)). Your local project directory never moves and no files are uploaded to a third-party service: browsers connect directly to the TeXWerk server started on your machine.
-
-- **Requirements & setup (Linux):** Node.js **22.18+**, `bubblewrap` (`bwrap`) for sandboxed serving, and a **built** checkout of the TeXWerk fork (`npm install` and build producing `dist/client/index.html`). Point **Preferences → Build System → TeXWerk Live Collaboration → TeXWerk Checkout Folder** at that checkout. NeoSetzer never downloads or installs TeXWerk itself; use the **Copy installation prompt for your AI Agent** button in that preferences group to hand the install/build task to your agent.
-- **Starting & sharing:** open the main **hamburger menu → Share Project…** (the optional header-bar share button is hidden by default and can be enabled via *Show Share Button in Header Bar* in the same preferences group). The centered dialog shows the share URL and a **QR code**, and lets you choose the bind scope: **LAN**, **Tailscale**, or **Local only** (`127.0.0.1`). It always binds a specific IPv4 address, never `0.0.0.0`. Only browsers on a network you can reach (or Tailscale) can join; TeXWerk is not meant to be exposed to the public internet.
-- **Compilation stays on your machine:** the web UI runs in host-compile mode, so compilation is owned by NeoSetzer with **PhiTeX**. The *Web compile* policy (`auto` / `ask` / `deny`, default `auto`) controls what happens when someone clicks Build in a browser. A first-time visitor immediately sees the PDF NeoSetzer already produced instead of waiting for a fresh build. Your chosen collaboration name is prefilled for your own browser via `?name=` (share links omit it so guests pick their own names).
-- **Any project directory:** projects can live anywhere on disk (not only inside a TeXWerk root directory); external project directories are protected from web-side rename/move/delete. While a document is managed by a live session, TeXWerk's server writes Y.Text changes atomically to disk and undo/redo and save/compile shortcuts route through the session; local auto-build and mtime reload checks step aside.
-- **AI annotations in the browser:** the web UI's right sidebar has an **AI** tab synchronized in real time with NeoSetzer's native **AI annotations** model — same numbering (`AI #N`), presets from your preferences, instructions, source highlights, gutter badges, PDF pins, and a *Sent / History* group. Select source text in the browser and click **✨ AI** (`Ctrl+Alt+A`) to draft an annotation. **Send / Send All** dispatches the annotations through NeoSetzer's real agent workflow (`AnnotationSender`) on your desktop (untrusted directories still ask for confirmation in NeoSetzer); viewers can draft notes, only editors can trigger sending.
-- **Comments & chat everywhere:** web UI comments and chat sync live in both directions with NeoSetzer's native **Comments & Chat** window (*Share Project* dialog → **Open Comments & Chat**). Open comments are highlighted in the local editor, and new chat messages / mentions trigger toasts when the window is not focused on that tab.
+| Typst | Edit, build and preview `.typ` documents with the external `typst` CLI; syntax highlighting, structure outline, live diagnostics, hover and go-to-definition through an optional [Tinymist](https://github.com/Myriad-Dreamin/tinymist) language server |
 
 ## Platform Support
 
@@ -280,11 +269,11 @@ Typst Compiler: [Typst](https://typst.app/)
 
 Typst language server: [Tinymist](https://github.com/Myriad-Dreamin/tinymist)
 
-Real-time collaboration & WebUI: [TeXWerk](https://github.com/vsitzmann/texwerk) by Vincent Sitzmann (MIT), via the [NeoSetzer fork](https://github.com/Sam-Fic/texwerk). The WebSocket provider logic in `setzer/collab/texwerk_sidecar.mjs` is modeled on TeXWerk's provider, and the web editor/PDF comment infrastructure comes from TeXWerk; full MIT license text is in [NOTICE](NOTICE).
+Real-time collaboration & WebUI: [TeXWerk](https://github.com/vsitzmann/texwerk)
 
-CRDT synchronization model: [Yjs](https://github.com/yjs/yjs) by Kevin Jahns and contributors (MIT), used inside TeXWerk for shared text, relative-position anchors, comments, chat, and AI annotation sync.
+CRDT synchronization model: [Yjs](https://github.com/yjs/yjs)
 
-QR code encoding in the share dialog: [libqrencode](https://github.com/fukuchi/libqrencode) by Kentaro Fukuchi (LGPL-2.1-or-later), loaded dynamically from the system library.
+QR code encoding in the share dialog: [libqrencode](https://github.com/fukuchi/libqrencode)
 
 ## Contributing
 
