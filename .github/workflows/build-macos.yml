@@ -1,6 +1,12 @@
 ---
 name: Build macOS package
 
+# tag 发版时公共 arm64 runner 容量紧张会导致 job 排队约 15 分钟后以
+# "The job was not acquired by Runner" 取消（零 step 执行）。这类失败不可配
+# 排队超时，只能重新排队；下面的 retry-release-macos job 会在确认是这种失败
+# 后自动 dispatch 独立 run 退避重试，直到排到 runner 或达到上限。
+# nightly.yml 的 nightly-macos 用的是同一套编排模式。
+
 on:
   workflow_dispatch:
     # nightly.yml 的 nightly-macos 编排 job 会以 nightly=true dispatch 本
@@ -330,3 +336,115 @@ jobs:
             gh release create "$TAG_NAME" --repo "$GITHUB_REPOSITORY" --title "NeoSetzer $TAG_NAME" --generate-notes || true
           fi
           gh release upload "$TAG_NAME" --repo "$GITHUB_REPOSITORY" "$PACKAGE_FILE" --clobber
+
+  # tag 发版的 macOS 排队失败自动重试。
+  #
+  # 为什么不用 `gh run rerun --failed`：一是 --failed 只重跑失败/取消的 job，
+  # 被跳过的 release-macos 不会补跑，产物上传不到 Release；二是在同一个 run
+  # 里反复 rerun 容易和编排 job 互相触发形成死循环。dispatch 独立 run 则让
+  # 新 run 的 build-macos 和 tag 门控的 release-macos 完整走一遍，天然无递归
+  # （本 job 只在 event=push 的 tag run 上触发，dispatch 出的 run 不会触发它）。
+  #
+  # 只重试「没拿到 runner 就被取消」的排队失败；真正的编译/打包失败不重跑，
+  # 避免把代码或上游依赖故障放大成多轮 15 分钟的无效等待。
+  retry-release-macos:
+    name: Retry macOS build on runner acquisition failure
+    needs: [build-macos]
+    if: ${{ failure() && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: ubuntu-24.04
+    # 8 轮 ×（单轮排队上限 1200s + 退避 60s）≈ 168min，留余量低于 job 上限。
+    timeout-minutes: 180
+    permissions:
+      actions: write   # gh workflow run 派发独立 run + 查询 run/job 状态
+
+    steps:
+      - name: Dispatch macOS builds until an arm64 runner is acquired
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          REF: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+          ORIGINAL_RUN_ID: ${{ github.run_id }}
+        run: |
+          set -eu
+
+          WF="build-macos.yml"
+          MAX_ATTEMPTS=8
+          # 单轮轮询上限 1200s：覆盖 GitHub 调度器约 15min 的排队窗口。
+          POLL_TIMEOUT=1200
+          POLL_INTERVAL=30
+          BACKOFF=60
+
+          # 排队失败的判据：build job 为 cancelled、runner_name 为空、零 step。
+          # 比匹配 annotation 文案稳定，也能区分 runner 排队失败与真实构建失败。
+          is_runner_acquisition_failure() {
+            gh api "repos/$REPO/actions/runs/$1/jobs" | jq -e --arg name 'Build macOS application bundle' '
+              any(.jobs[]; .name == $name and .conclusion == "cancelled" and
+                (.runner_name == null or .runner_name == "") and (.steps | length == 0))
+            ' >/dev/null
+          }
+
+          # 只看与本次 tag/commit 一致的 workflow_dispatch run，避免把别人的
+          # 手动触发误认成自己刚派发的重试 run。
+          latest_dispatch_id() {
+            gh api "repos/$REPO/actions/workflows/$WF/runs?event=workflow_dispatch&per_page=20" \
+              | jq -r --arg ref "$REF" --arg sha "$SHA" --arg tagref "refs/tags/$REF" '
+                [.workflow_runs[]
+                  | select((.head_branch == $ref or .head_ref == $tagref) and .head_sha == $sha)
+                  | .id][0] // empty'
+          }
+
+          if ! is_runner_acquisition_failure "$ORIGINAL_RUN_ID"; then
+            echo "::notice::macOS 首次失败并非 runner 排队超时（见 run ${ORIGINAL_RUN_ID}），不触发自动重试。"
+            exit 0
+          fi
+
+          for attempt in $(seq 1 "$MAX_ATTEMPTS"); do
+            echo "=== 第 ${attempt}/${MAX_ATTEMPTS} 轮：dispatch ${WF} (ref=${REF}) ==="
+
+            PREV_ID="$(latest_dispatch_id || true)"
+            gh workflow run "$WF" --repo "$REPO" --ref "$REF"
+
+            # 等新 run 注册：轮询直到匹配当前 tag/commit 的最新 id 变化。
+            RUN_ID=""
+            for _ in $(seq 1 20); do
+              sleep 15
+              CAND="$(latest_dispatch_id || true)"
+              if [ -n "$CAND" ] && [ "$CAND" != "$PREV_ID" ]; then
+                RUN_ID="$CAND"
+                break
+              fi
+            done
+            if [ -z "$RUN_ID" ]; then
+              echo "未能确认新 dispatch 的 run id，${BACKOFF}s 后重试。"
+              sleep "$BACKOFF"
+              continue
+            fi
+            echo "macOS 重试 run id=${RUN_ID}"
+
+            waited=0
+            while [ "$waited" -lt "$POLL_TIMEOUT" ]; do
+              STATUS="$(gh run view "$RUN_ID" --repo "$REPO" --json status --jq .status)"
+              echo "  status=${STATUS} (waited ${waited}s)"
+              if [ "$STATUS" = "completed" ]; then break; fi
+              sleep "$POLL_INTERVAL"
+              waited=$((waited + POLL_INTERVAL))
+            done
+
+            CONCLUSION="$(gh run view "$RUN_ID" --repo "$REPO" --json conclusion --jq '.conclusion // "null"')"
+            echo "本轮结束：conclusion=${CONCLUSION}"
+
+            if [ "$CONCLUSION" = "success" ]; then
+              echo "::notice::macOS 包已由 run ${RUN_ID} 构建并发布到 Release ${REF}。"
+              exit 0
+            fi
+            if ! is_runner_acquisition_failure "$RUN_ID"; then
+              echo "::warning::macOS 重试 run ${RUN_ID} 为真实构建失败（conclusion=${CONCLUSION}），停止自动重试。"
+              exit 0
+            fi
+
+            echo "run ${RUN_ID} 仍未排到 arm64 runner，${BACKOFF}s 后重新 dispatch。"
+            sleep "$BACKOFF"
+          done
+
+          echo "::warning::macOS 在 ${MAX_ATTEMPTS} 轮自动重试后仍未排到 arm64 runner，Release ${REF} 暂缺 macOS 资产；可稍后手动触发 ${WF}。"

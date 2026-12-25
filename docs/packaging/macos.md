@@ -142,7 +142,9 @@ macOS 包固定使用 `macos-15`（Apple Silicon）运行器。
 
 macos-14 的运行器配置（`macos-14-arm64-us-default`）已被 GitHub 下线：tag 触发的任务会在 1 秒内以 `The configuration 'macos-14-arm64-us-default' is not supported` 取消，既不产出资产，也不会有编译错误可看。**不要把 `runs-on` 改回 `macos-14`。**
 
-另一种失败形态是**排队失败**：公共 arm64 runner 容量紧张时，任务排队十几分钟仍分配不到机器，最终以 `The job was not acquired by Runner of type hosted even after multiple attempts` 失败。这不是运行器下线（下线的报错是 1 秒内 `not supported`），直接重跑即可：
+另一种失败形态是**排队失败**：公共 arm64 runner 容量紧张时，任务排队十几分钟仍分配不到机器，最终以 `The job was not acquired by Runner of type hosted even after multiple attempts` 失败。这不是运行器下线（下线的报错是 1 秒内 `not supported`），特征是该 job 被取消、`runner_name` 为空、零 step 执行。
+
+这类失败已由 workflow 自动重试：tag 发版由 `build-macos.yml` 的 `retry-release-macos` job、夜间构建由 `nightly.yml` 的 `nightly-macos` job，在确认为排队失败后自动 `workflow_dispatch` 独立 run 并退避重排（最多 8 / 12 轮），成功后由新 run 的 `release-macos` 补传 macOS 资产到 Release。只在「没拿到 runner」时重试，真实的编译/打包失败不会自动重跑。自动重试耗尽或需要立即手动处理时，可自行重跑：
 
 ```bash
 gh run rerun <run-id> --repo Sam-Fic/NeoSetzer --failed
