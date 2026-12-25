@@ -381,9 +381,7 @@ class CollabHeaderController(object):
                 self._content.append(link_row)
 
                 # 本地 Agent / 编辑器镜像入口（对应 WebUI 的 Agent… 对话框）。
-                self._agent_button = Gtk.Button(label=_('Agent / Local Editor…'))
-                self._agent_button.add_css_class('flat')
-                self._agent_button.set_halign(Gtk.Align.START)
+                self._agent_button = Gtk.Button(label=_('Agent / Local Editor…'), hexpand=True)
                 self._agent_button.set_tooltip_text(
                     _('Mirror this session to a local folder for an external editor or AI agent'))
                 self._agent_button.update_property(

@@ -1125,6 +1125,9 @@ class TestGtkCollabIntegration(unittest.TestCase):
             self.assertIsNotNone(controller._agent_button)
             self.assertEqual(controller._agent_button.get_label(), 'Agent / Local Editor…')
             self.assertTrue(controller._agent_button.get_tooltip_text())
+            self.assertNotIn('flat', controller._agent_button.get_css_classes())
+            self.assertTrue(controller._agent_button.get_hexpand())
+            self.assertEqual(controller._agent_button.get_halign(), self.Gtk.Align.FILL)
             # 局域网 URL 显示可扫码二维码；127.0.0.1 回环链接对手机无意义，自动隐藏。
             self.assertTrue(controller._qr_widget.get_visible())
             matrix = controller._qr_widget.get_matrix()
@@ -1536,7 +1539,7 @@ class TestForkHostCompile(TestGtkCollabIntegration):
         if not ready:
             self.skipTest(reason)
         import time
-        from gi.repository import GLib
+        from gi.repository import Adw, GLib
         from setzer.collab import offsets
         from setzer.collab.discuss_window import CollabDiscussWindow
         from setzer.collab.server import api_request
@@ -1624,6 +1627,9 @@ class TestForkHostCompile(TestGtkCollabIntegration):
 
             # --- 窗口 UI：卡片构建、回复草稿保留、过滤 ---
             win = CollabDiscussWindow(ws)
+            # 页签与设置页同款 wide（扁平）形态；两档过滤器用胶囊底槽
+            self.assertEqual(win.switcher.get_policy(), Adw.ViewSwitcherPolicy.WIDE)
+            self.assertTrue(win.filter_group.has_css_class('round'))
             win.show_tab('comments')
             win.refresh()
             self.assertIn(tid, win._cards)

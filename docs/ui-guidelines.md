@@ -571,6 +571,7 @@ Diff 面板（PDF 矩形高亮与文本详情共用一套管线）按「审阅�
 面板/模式切换统一用 `Adw.ToggleGroup` 分段控件（先例：预览工具栏 pdf/snippet/diff 三档、侧栏面板切换），不用互斥 `Gtk.ToggleButton` 组。
 
 - **一档一个「当前文档的投影」**：预览工具栏的档位是同一份源码的三种呈现（PDF / TikZ 片段 / Diff），因此可以并列；与当前文档无关的资料（LaTeX 手册）不属于任何一档——帮助曾是第四档，2026-12 改为独立参考资料窗口（`setzer/workspace/help_window/help_window.py`），因为它与文档无关，且查手册会顶掉正在看的预览。
+- **胶囊（`.round`）只给「紧凑二元开关」，不给多档或满宽分段**：判据是档位数与布局形态，不是单纯的「两档」。两档、短标签或图标、不 `hexpand` 的紧凑开关用 libadwaita 内置 `add_css_class('round')`（底槽 `border-radius: 17px`、选中档 `14px`，不写自定义 CSS），与常规圆角矩形分段形成层次区分。先例：Git 页 Changes/Commits（`setzer/workspace/sidebar/git/git_page_viewgtk.py`）、AI 页 Annotations/Agent（`setzer/workspace/sidebar/ai_page/ai_page_viewgtk.py`）、协作讨论窗 Open/All（`setzer/collab/discuss_window.py`）。反例同样是两档但 `hexpand=True` 满宽等分的：AI 页 Current/History、Todos 的 This Document/All Documents、Diff 的 Pending/Accepted——胶囊端头拉满一行会变形，保持默认形态；三档及以上（预览 PDF/TikZ/Diff、侧栏面板切换）自然用默认圆角矩形。
 - 恒有一档激活。`get_active()` 是 guint 索引，未选中时返回 `G_MAXUINT` 而非负数，兜底判断必须写 `active >= group.get_n_toggles()`，不要写 `active < 0`（永不成立）。
 - 程序化 `set_active` 触发的回调，用 `_syncing_*` 标志位压掉，防止同步循环。
 

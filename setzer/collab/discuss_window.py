@@ -209,6 +209,8 @@ class CollabDiscussWindow(Adw.Window):
 
         self.stack = Adw.ViewStack()
         self.switcher = Adw.ViewSwitcher()
+        # 与设置页 Adw.PreferencesDialog 的 wide 页签一致：图标与文字同一行（扁平）。
+        self.switcher.set_policy(Adw.ViewSwitcherPolicy.WIDE)
         self.switcher.set_stack(self.stack)
         self.headerbar.set_title_widget(self.switcher)
         self.toolbar_view.add_top_bar(self.headerbar)
@@ -224,6 +226,9 @@ class CollabDiscussWindow(Adw.Window):
         top_bar.set_margin_bottom(UIZoomManager.scale_px(4))
 
         self.filter_group = Adw.ToggleGroup()
+        # 两档紧凑过滤用 libadwaita 内置 .round 胶囊底槽（同 Git/AI 页的
+        # 两档视图切换器），与多档或撑满宽度的常规分段控件区分。
+        self.filter_group.add_css_class('round')
         for name, label in (('open', _('Open')), ('all', _('All'))):
             self.filter_group.add(Adw.Toggle(name=name, label=label))
         self.filter_group.set_active_name('open')
