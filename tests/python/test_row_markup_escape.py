@@ -49,13 +49,13 @@ def source(relative_path):
 # (文件, 必须出现的转义调用)：内容来自用户输入 / 磁盘 / 编译器，进 markup 前要转义。
 ESCAPED_CALL_SITES = (
     ('setzer/dialogs/insert_snippet/insert_snippet.py',
-     'row.set_title(escape_markup(snippet.name))'),
+     'row.set_title(highlight_words(snippet.name, terms))'),
     ('setzer/dialogs/insert_snippet/insert_snippet.py',
-     'row.set_subtitle(escape_markup('),
+     'row.set_subtitle(highlight_words('),
     ('setzer/dialogs/preferences/pages/page_snippets.py',
-     'row.set_title(escape_markup(snippet.name))'),
+     'row.set_title(highlight_words(snippet.name, terms))'),
     ('setzer/dialogs/preferences/pages/page_snippets.py',
-     'row.set_subtitle(escape_markup('),
+     'row.set_subtitle(highlight_words('),
     ('setzer/workspace/welcome_screen/welcome_screen_viewgtk.py',
      'row.set_title(escape_markup(os.path.basename(filename)))'),
     ('setzer/workspace/welcome_screen/welcome_screen_viewgtk.py',
@@ -71,9 +71,9 @@ ESCAPED_CALL_SITES = (
     ('setzer/workspace/sidebar/git/git_section_viewgtk.py',
      'row.set_subtitle(escape_markup(\n'),
     ('setzer/dialogs/bibliography_manager/bibliography_manager.py',
-     'row.set_title(escape_markup(title))'),
+     'row.set_title(highlight(title, needle))'),
     ('setzer/dialogs/bibliography_manager/bibliography_manager.py',
-     'row.set_subtitle(escape_markup(byline))'),
+     'row.set_subtitle(highlight(byline, needle))'),
     ('setzer/dialogs/bibliography_manager/bibliography_manager.py',
      'row.set_title(escape_markup(entry.key))'),
     ('setzer/dialogs/bibliography_manager/bibliography_manager.py',
@@ -85,13 +85,13 @@ ESCAPED_CALL_SITES = (
     ('setzer/dialogs/document_wizard/pages/page_letter_settings.py',
      'set_subtitle(escape_markup(os.path.basename(logo_path)))'),
     ('setzer/dialogs/spellchecking_words/spellchecking_words.py',
-     'row.set_title(escape_markup(word))'),
+     'row.set_title(highlight(word, query))'),
     ('setzer/dialogs/spellchecking_words/spellchecking_words_viewgtk.py',
      'escape_markup(message) if message else'),
     ('setzer/dialogs/preferences/pages/page_snippets.py',
      'escape_markup(message) if message else'),
     ('setzer/command_palette/dialog.py',
-     'row.set_title(escape_markup(page.title))'),
+     'row.set_title(highlight_words(page.title, words, unescape_html=True))'),
     ('setzer/document/search/search_history_popup.py',
      "row.set_title(escape_markup(text.replace('\\n', ' ')))"),
 )
@@ -128,8 +128,10 @@ class EscapeMarkupTest(unittest.TestCase):
         for path, snippet in ESCAPED_CALL_SITES:
             with self.subTest(path=path, snippet=snippet):
                 text = source(path)
-                self.assertIn('escape_markup', text,
-                              '%s 未导入 escape_markup' % path)
+                # highlight / highlight_words 内部同样调用 escape_markup，只额外插入 <b>。
+                self.assertTrue(
+                    'escape_markup' in text or 'highlight' in text,
+                    '%s 未使用 escape_markup / highlight 系函数转义' % path)
                 self.assertIn(snippet, text)
 
     def test_toast_funnels_escape(self):
@@ -202,6 +204,81 @@ class ActionRowMarkupRoundTripTest(unittest.TestCase):
         texts = self._label_texts(row)
         self.assertIn(raw, texts)
         self.assertIn('name <&> test', texts)
+
+    def test_beamer_theme_filter_bolds_without_corrupting_theme_name(self):
+        import builtins
+        from setzer.dialogs.document_wizard.pages.page_beamer_settings import (
+            BeamerSettingsPageView)
+
+        previous = getattr(builtins, '_', None)
+        builtins._ = lambda value: value
+        try:
+            view = BeamerSettingsPageView()
+            view.set_theme_filter('war')
+            row = view.themes_list_rows['Warsaw']
+            self.assertTrue(row.get_visible())
+            self.assertTrue(row.get_use_markup())
+            self.assertEqual(row.get_title(), '<b>War</b>saw')
+            # 业务标识与预览反查键保持原文，标签渲染文本也不带标签。
+            self.assertEqual(row.theme_name, 'Warsaw')
+            self.assertIn('Warsaw', self._label_texts(row))
+            view.set_theme_filter('')
+            self.assertEqual(row.get_title(), 'Warsaw')
+        finally:
+            if previous is None:
+                builtins.__dict__.pop('_', None)
+            else:
+                builtins._ = previous
+
+    def test_package_search_bolds_label_and_restores_on_clear(self):
+        import builtins
+        from setzer.dialogs.document_wizard.pages.page_general_settings import (
+            GeneralSettingsPage)
+
+        previous = getattr(builtins, '_', None)
+        builtins._ = lambda value: value
+        try:
+            page = GeneralSettingsPage({})
+            entry = Gtk.SearchEntry()
+            entry.set_text('graphic')
+            page.view.on_packages_search(entry)
+            graphic_row = page.view.option_packages['graphicx']
+            self.assertTrue(graphic_row.get_visible())
+            self.assertTrue(graphic_row.get_use_markup())
+            self.assertEqual(graphic_row.get_title(), '<b>graphic</b>x')
+            self.assertEqual(graphic_row.package_label, 'graphicx')
+            self.assertIn('graphicx', self._label_texts(graphic_row))
+
+            entry.set_text('')
+            page.view.on_packages_search(entry)
+            self.assertEqual(graphic_row.get_title(), 'graphicx')
+        finally:
+            if previous is None:
+                builtins.__dict__.pop('_', None)
+            else:
+                builtins._ = previous
+
+    def test_bibliography_entry_row_bolds_key_title_and_byline(self):
+        import types
+        from setzer.dialogs.bibliography_manager.bibliography_manager import (
+            BibliographyManagerDialog)
+
+        dialog = BibliographyManagerDialog.__new__(BibliographyManagerDialog)
+        dialog.cited_keys = set()
+        entry = types.SimpleNamespace(
+            key='Knuth1984', entry_type='article',
+            get=lambda field: {
+                'title': 'Literate & Programming', 'author': 'Knuth',
+                'year': '1984',
+            }.get(field, ''))
+        row = dialog._build_entry_row(entry, False, 'knuth')
+        self.assertTrue(row.get_use_markup())
+        self.assertEqual(row.get_title(), 'Literate &amp; Programming')
+        self.assertEqual(row.get_subtitle(), '<b>Knuth</b> · 1984')
+        row_by_title = dialog._build_entry_row(entry, False, 'prog')
+        self.assertEqual(row_by_title.get_title(), 'Literate &amp; <b>Prog</b>ramming')
+        label_texts = self._label_texts(row_by_title)
+        self.assertIn('Literate & Programming', label_texts)
 
 
 if __name__ == '__main__':

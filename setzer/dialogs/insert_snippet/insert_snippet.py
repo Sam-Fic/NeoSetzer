@@ -35,7 +35,8 @@ from setzer.helpers import clamp as clamp_tiers
 from setzer.helpers.clamp import scale_clamp_on_map
 from setzer.snippets.snippet_search import search_snippets
 from setzer.snippets.user_snippets import SnippetStoreError, UserSnippetStore
-from setzer.widgets.search_highlight import escape_markup
+from setzer.widgets.search_highlight import (
+    escape_markup, highlight_words, query_terms)
 
 
 def _(message: str) -> str:
@@ -201,7 +202,7 @@ class InsertSnippetDialog(DialogView):
         matches = search_snippets(self.snippets, query)
         self.clear_rows()
         for snippet in matches:
-            row = self._create_row(snippet)
+            row = self._create_row(snippet, query)
             self.listbox.append(row)
             self.rows.append(row)
         if not matches:
@@ -238,16 +239,19 @@ class InsertSnippetDialog(DialogView):
         # 与汉堡菜单、命令面板走同一条入口。
         self.main_window.activate_action('show-preferences-dialog', None)
 
-    def _create_row(self, snippet):
+    def _create_row(self, snippet, query=''):
         row = Adw.ActionRow()
         row.snippet = snippet
         # Adw.PreferencesRow 的 title/subtitle 默认按 Pango markup 解析
         # （use_markup = TRUE）：片段名、触发器和正文都是用户写的 LaTeX，
         # `&`（对齐环境）、`<`、`>` 遍地都是，不转义会让 set_markup 解析失败，
-        # 整行文本被丢弃并在控制台留一条 WARNING。
-        row.set_title(escape_markup(snippet.name))
-        row.set_subtitle(escape_markup('  ·  '.join(
-            [snippet.trigger, self._body_summary(snippet.body)])))
+        # 整行文本被丢弃并在控制台留一条 WARNING。highlight_words 内部已转义，
+        # 并按 search_snippets 的分词方式加粗命中词（body 只显示前 72 字符摘要）。
+        terms = query_terms(query)
+        row.set_use_markup(True)
+        row.set_title(highlight_words(snippet.name, terms))
+        row.set_subtitle(highlight_words('  ·  '.join(
+            [snippet.trigger, self._body_summary(snippet.body)]), terms))
         # 快捷键在行尾用 Adw.ShortcutLabel 渲染成键帽（对齐命令面板）。
         if snippet.shortcut:
             shortcut_label = Adw.ShortcutLabel(accelerator=snippet.shortcut)

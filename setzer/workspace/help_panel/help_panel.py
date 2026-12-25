@@ -39,7 +39,7 @@ from string import Template
 from gi.repository import Pango
 from setzer.app.font_manager import FontManager
 from setzer.app.ui_zoom import UIZoomManager
-from setzer.widgets.search_highlight import highlight_words
+from setzer.widgets.search_highlight import highlight_words, query_terms
 
 from setzer.helpers.observable import Observable
 from setzer.helpers.persistence import load_json, load_pickle_restricted
@@ -234,8 +234,8 @@ class HelpPanel(Observable):
         if query == '':
             self.search_results = self.search_results_blank
         else:
-            # 预小写化查询词：高亮与模糊搜索都用小写比较。
-            words_lower = [w.lower() for w in query.split()]
+            # 预拆分查询词（去重、长词优先）：高亮与模糊搜索都不区分大小写。
+            words_lower = query_terms(query)
             self.search_results = list()
             # 模糊搜索逻辑见 setzer.helpers.help_search：trigram 逐词 Jaccard，
             # 全词精确子串命中优先 → 部分命中 → 纯模糊相似度，至多 8 项

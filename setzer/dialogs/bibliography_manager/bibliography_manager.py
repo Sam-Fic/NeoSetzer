@@ -39,7 +39,7 @@ from setzer.helpers.clamp import (
     scale_clamp_on_map,
 )
 from setzer.helpers.ellipsize import ellipsize_middle
-from setzer.widgets.search_highlight import escape_markup
+from setzer.widgets.search_highlight import escape_markup, highlight
 from setzer.document.bibtex.entry_store import (
     BibTeXEntry,
     BibTeXEntryError,
@@ -1160,7 +1160,7 @@ class BibliographyManagerDialog(DialogView):
         entries = self.store.list_entries(query, sort_by=self.sort_by)
         can_cite = self._can_insert_citations()
         for entry in entries:
-            row = self._build_entry_row(entry, can_cite)
+            row = self._build_entry_row(entry, can_cite, query)
             self.entries_group.add(row)
             self.entry_rows.append(row)
         if entries:
@@ -1183,13 +1183,17 @@ class BibliographyManagerDialog(DialogView):
             )
         self._update_citation_ui()
 
-    def _build_entry_row(self, entry, can_cite):
+    def _build_entry_row(self, entry, can_cite, query=''):
         row = Adw.ActionRow()
         title = entry.get('title') or entry.key
         byline = self._entry_summary(entry)
         # ActionRow 的 title/subtitle 解析 Pango markup，用户字段必须转义。
-        row.set_title(escape_markup(title))
-        row.set_subtitle(escape_markup(byline))
+        # list_entries 按去首尾空白的子串过滤，高亮词用同一口径；若命中来自
+        # 未在标题/副标题展示的 entry_type 等字段，则不插入 <b>，仅显示原文。
+        needle = query.strip()
+        row.set_use_markup(True)
+        row.set_title(highlight(title, needle))
+        row.set_subtitle(highlight(byline, needle))
         row.set_tooltip_text(f'{title}\n{byline}\n{entry.key}')
         row.set_activatable(True)
         row.connect('activated', self._on_open_entry, entry.key)
@@ -1207,6 +1211,8 @@ class BibliographyManagerDialog(DialogView):
             row.add_prefix(checkbox)
 
         key_label = Gtk.Label(label=entry.key)
+        # 引用键本身也是搜索字段，后缀键徽标同样标出命中子串（highlight 内部已转义）。
+        key_label.set_markup(highlight(entry.key, needle))
         ellipsize_middle(key_label)
         key_label.set_max_width_chars(18)
         key_label.set_valign(Gtk.Align.CENTER)

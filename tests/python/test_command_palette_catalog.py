@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 # coding: utf-8
 
+import builtins
 import os
 from pathlib import Path
 import unittest
+
+# 测试里对标题取 _() 需要恒等实现（无显示环境不注入 setzer.in）。
+builtins._ = getattr(builtins, '_', lambda text: text)
 
 from setzer.command_palette.catalog import (
     COMMANDS,
@@ -12,12 +16,14 @@ from setzer.command_palette.catalog import (
     HelpPageDescriptor,
     RECENT_COMMAND_LIMIT,
     help_page_results,
+    highlight_query_words,
     normalize,
     prioritize_exact_page,
     prioritize_recent,
     search,
     update_recent_command_ids,
 )
+from setzer.widgets.search_highlight import highlight_words
 
 
 class FakeAction:
@@ -173,6 +179,27 @@ class CommandPaletteCatalogTest(unittest.TestCase):
     def test_execute_refuses_disabled_action(self):
         self.assertFalse(self.catalog.execute(self.preferences))
         self.assertEqual(self.fake_preferences.activations, [])
+
+    def test_highlight_query_words_normalizes_dedupes_and_sorts_longest_first(self):
+        self.assertEqual(highlight_query_words('Sea search search'), ['search', 'sea'])
+        self.assertEqual(highlight_query_words('PDF + export'), ['export', 'pdf'])
+        self.assertEqual(highlight_query_words('   '), [])
+
+    def test_highlight_words_bolds_title_matches_and_escapes_text(self):
+        words = highlight_query_words('search')
+        title = highlight_words(_('Search and Replace in Project'), words)
+        self.assertEqual(title, '<b>Search</b> and Replace in Project')
+        # 只按关键词命中的命令（如 Find ← keyword 'search'）不强造高亮。
+        self.assertEqual(highlight_words(_('Find'), words), 'Find')
+        self.assertEqual(highlight_words('A & B <c>', ['b']), 'A &amp; <b>B</b> &lt;c&gt;')
+        self.assertEqual(highlight_words('Search', []), 'Search')
+
+    def test_highlight_words_unescapes_help_index_entities_once(self):
+        words = highlight_query_words('reserved')
+        # 索引原文是 'Reserved characters'，含实体时先 unescape 再转义。
+        markup = highlight_words('\\&amp; &amp; reserved', ['&', 'reserved'], unescape_html=True)
+        self.assertEqual(markup, r'\<b>&amp;</b> <b>&amp;</b> <b>reserved</b>')
+        self.assertEqual(words, ['reserved'])
 
 
 class CommandPaletteHelpSourceTest(unittest.TestCase):

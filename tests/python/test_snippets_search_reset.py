@@ -87,7 +87,8 @@ class SnippetsSearchResetTest(unittest.TestCase):
     def test_entering_library_page_drops_previous_filter(self):
         self.search_entry.set_text('greek')
         self.group.on_search_changed(self.search_entry)
-        self.assertEqual(self.titles(), ['Greek tau'])
+        # 命中词以 <b> 加粗（get_title 返回 markup 串，标签内文本仍是原文）。
+        self.assertEqual(self.titles(), ['<b>Greek</b> tau'])
 
         self.controller.on_manage_clicked(None)
 
@@ -112,6 +113,23 @@ class SnippetsSearchResetTest(unittest.TestCase):
         rows = list(self.group.rows)
         self.controller.on_manage_clicked(None)
         self.assertEqual(self.group.rows, rows)
+
+    def test_insert_snippet_dialog_row_bolds_terms_and_escapes_latex(self):
+        from types import SimpleNamespace
+        from setzer.dialogs.insert_snippet.insert_snippet import (
+            InsertSnippetDialog)
+
+        dialog = InsertSnippetDialog.__new__(InsertSnippetDialog)
+        snippet = SimpleNamespace(
+            name='Math & Env', trigger='env', body=r'\begin{a} & b', shortcut='')
+        row = dialog._create_row(snippet, 'env math')
+        self.assertTrue(row.get_use_markup())
+        self.assertEqual(row.get_title(), '<b>Math</b> &amp; <b>Env</b>')
+        self.assertIn('<b>env</b>', row.get_subtitle())
+        self.assertIn('&amp;', row.get_subtitle())
+
+        cleared = dialog._create_row(snippet)
+        self.assertEqual(cleared.get_title(), 'Math &amp; Env')
 
 
 if __name__ == '__main__':

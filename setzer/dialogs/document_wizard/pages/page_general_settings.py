@@ -29,6 +29,7 @@ from setzer.dialogs.document_wizard.wizard_state import (
     move_language_to_front,
 )
 from setzer.dialogs.helpers.dialog_viewgtk import close_dialog_on_stop_search
+from setzer.widgets.search_highlight import highlight
 
 
 
@@ -407,7 +408,9 @@ class GeneralSettingsPageView(PageView):
 
     def _create_package_row(self, label, name):
         row = Adw.SwitchRow()
-        row.set_title(label)
+        row.package_label = label
+        row.set_use_markup(True)
+        row.set_title(highlight(label, ''))
         row.set_tooltip_markup(self.package_descriptions[name])
         return row
 
@@ -420,8 +423,11 @@ class GeneralSettingsPageView(PageView):
 
     def on_packages_search(self, entry):
         '''按包名（键）过滤开关行，同时隐藏空分组。'''
-        query = entry.get_text().lower().strip()
+        raw_query = entry.get_text().strip()
+        query = raw_query.lower()
         for name, row in self.option_packages.items():
+            # 高亮回到缓存的原文 label 重拼，不读已含 <b> 的 get_title()。
+            row.set_title(highlight(row.package_label, raw_query))
             row.set_visible(query == '' or query in name.lower())
         # Hide groups where all children are hidden
         for group_name, group in self._package_groups.items():

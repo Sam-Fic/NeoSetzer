@@ -23,7 +23,7 @@ from gi.repository import Gtk, Adw
 import setzer.dialogs.spellchecking_words.spellchecking_words_viewgtk as view_module
 from setzer.helpers import a11y
 from setzer.document.spellchecking.spellchecking import SpellChecker
-from setzer.widgets.search_highlight import escape_markup
+from setzer.widgets.search_highlight import highlight
 
 
 class SpellCheckingWordsPageController(object):
@@ -117,7 +117,8 @@ class SpellCheckingWordsPageController(object):
         for word in words:
             row = self._make_word_row(word, _('Remove from dictionary'),
                                       'user-trash-symbolic',
-                                      self.on_remove_dictionary_clicked)
+                                      self.on_remove_dictionary_clicked,
+                                      self._search_query)
             self.view.dictionary_group.add(row)
             self._dictionary_rows.append(row)
 
@@ -152,11 +153,13 @@ class SpellCheckingWordsPageController(object):
 
     # ---- 通用行构造 ----
 
-    def _make_word_row(self, word, tooltip, icon_name, callback):
+    def _make_word_row(self, word, tooltip, icon_name, callback, query=''):
         row = Adw.ActionRow()
         # 单词来自用户词典（可能是 "AT&T" 之类），行标题按 Pango markup
-        # 解析，必须转义（gtk-pitfalls §4.8）。
-        row.set_title(escape_markup(word))
+        # 解析，必须转义（gtk-pitfalls §4.8）。highlight 内部已转义；忽略词
+        # 列表不参与词典搜索，不传 query 即保持纯文本。
+        row.set_use_markup(True)
+        row.set_title(highlight(word, query))
         row.set_activatable(False)
         button = Gtk.Button()
         button.set_valign(Gtk.Align.CENTER)

@@ -157,7 +157,7 @@ class SpellCheckingWordsPageTest(unittest.TestCase):
         self.controller.on_search_changed(self.view.dictionary_search_entry)
         self.assertEqual(
             [row.get_title() for row in self.controller._dictionary_rows],
-            ['Beta'])
+            ['B<b>et</b>a'])
 
         self.view.dictionary_search_entry.set_text('nope')
         self.controller.on_search_changed(self.view.dictionary_search_entry)
@@ -170,6 +170,21 @@ class SpellCheckingWordsPageTest(unittest.TestCase):
         self.assertEqual(
             [row.get_title() for row in self.controller._dictionary_rows],
             ['alpha', 'Beta', 'gamma'])
+
+    def test_search_highlight_escapes_ampersand_and_leaves_ignored_plain(self):
+        self.dict_words = ['AT&T']
+        self.ignored_words = ['AT&T']
+        self.controller.refresh()
+
+        self.view.dictionary_search_entry.set_text('t&')
+        self.controller.on_search_changed(self.view.dictionary_search_entry)
+        row = self.controller._dictionary_rows[0]
+        self.assertEqual(row.get_title(), 'A<b>T&amp;</b>T')
+        label_texts = [w.get_text() for w in descendants(row)
+                       if isinstance(w, Gtk.Label)]
+        self.assertIn('AT&T', label_texts)
+        # 忽略词组不参与搜索过滤，也不加粗。
+        self.assertEqual(self.controller._ignored_rows[0].get_title(), 'AT&amp;T')
 
     def test_delete_button_is_trash_and_removes_directly(self):
         self.dict_words = ['alpha']

@@ -81,6 +81,17 @@ def highlight_fuzzy(text, query):
     return ''.join(out)
 
 
+def query_terms(query):
+    '''Return casefolded, deduplicated query words sorted longest-first.
+
+    Feed to ``highlight_words`` for multi-term search fields: longest-first
+    stops a shorter term from consuming the prefix of a longer term in the
+    ``re`` alternation (e.g. ``sea`` before ``search``).
+    '''
+    return sorted(set((query or '').casefold().split()),
+                  key=lambda word: (-len(word), word))
+
+
 def highlight_words(text, words, unescape_html=False):
     '''Bold every occurrence of any word in ``words`` (case-insensitive).
 

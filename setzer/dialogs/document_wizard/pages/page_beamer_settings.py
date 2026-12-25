@@ -27,6 +27,7 @@ from setzer.dialogs.document_wizard.pages.page import Page, PageView
 from setzer.dialogs.document_wizard.beamer_themes import filter_theme_names
 from setzer.dialogs.helpers.dialog_viewgtk import close_dialog_on_stop_search
 from setzer.app.service_locator import ServiceLocator
+from setzer.widgets.search_highlight import highlight
 
 import os
 
@@ -52,7 +53,8 @@ class BeamerSettingsPage(Page):
         def row_selected(box, row, user_data=None):
             if row is None:
                 return
-            child_name = row.get_title()
+            # 标题带搜索高亮的 <b> markup，不能拿 row.get_title() 当主题名反查预览图。
+            child_name = row.theme_name
             self.current_values['beamer']['theme'] = child_name
             self._update_preview(child_name)
 
@@ -160,7 +162,9 @@ class BeamerSettingsPageView(PageView):
         self.themes_list_rows = dict()
         for name in self.theme_names:
             row = Adw.ActionRow()
-            row.set_title(name)
+            row.theme_name = name
+            row.set_use_markup(True)
+            row.set_title(highlight(name, ''))
             self.themes_list_rows[name] = row
             self.themes_list.prepend(row)
 
@@ -207,6 +211,9 @@ class BeamerSettingsPageView(PageView):
     def set_theme_filter(self, query):
         '''Show matching theme rows in stable catalogue order and empty feedback.'''
         visible_names = set(filter_theme_names(self.theme_names, query))
+        # filter_theme_names 按 strip().casefold() 子串匹配，高亮词取同一口径。
+        needle = query.strip() if isinstance(query, str) else ''
         for name, row in self.themes_list_rows.items():
+            row.set_title(highlight(name, needle))
             row.set_visible(name in visible_names)
         self.no_themes_label.set_visible(not visible_names)

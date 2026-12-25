@@ -35,6 +35,7 @@ from setzer.command_palette.catalog import (
     HELP_RESULT_LIMIT,
     HelpPageDescriptor,
     help_page_results,
+    highlight_query_words,
     normalize,
     prioritize_exact_page,
     update_recent_command_ids,
@@ -44,7 +45,7 @@ from setzer.keyboard_shortcuts.shortcut_tooltips import get_detailed_action_acce
 from setzer.dialogs.helpers.dialog_viewgtk import DialogView
 from setzer.helpers import clamp as clamp_tiers
 from setzer.helpers.clamp import scale_clamp_on_map
-from setzer.widgets.search_highlight import escape_markup
+from setzer.widgets.search_highlight import highlight_words
 
 
 def _(message: str) -> str:
@@ -236,7 +237,7 @@ class CommandPaletteDialog(DialogView):
         for group in groups:
             listbox = self.create_group_box(group.identifier)
             for command in group.commands:
-                row = self.create_row(command, group.available)
+                row = self.create_row(command, group.available, query)
                 self.append_row(listbox, row)
                 if group.available:
                     self.command_rows.append(row)
@@ -246,7 +247,7 @@ class CommandPaletteDialog(DialogView):
         if help_pages:
             listbox = self.create_group_box('help')
             for page in help_pages:
-                row = self.create_help_row(page)
+                row = self.create_help_row(page, query)
                 self.append_row(listbox, row)
                 self.command_rows.append(row)
         has_results = bool(groups) or bool(help_pages)
@@ -324,11 +325,16 @@ class CommandPaletteDialog(DialogView):
                 return row
         return None
 
-    def create_row(self, command: CommandDescriptor, available: bool):
+    def create_row(self, command: CommandDescriptor, available: bool, query: str = ''):
         row = Adw.ActionRow()
         row.command = command if available else None
         row.set_activatable(available)
         row.set_selectable(available)
+        # 命中加粗与构建日志、帮助面板同款（highlight_words 内部已转义
+        # & < >）。只经关键词/动作名命中的命令标题里未必含查询词，此时不
+        # 插入 <b>，仅显示原文（与 HelpPanel.set_search_query 一致）。
+        words = highlight_query_words(query)
+        row.set_use_markup(True)
         # 分类放副标题（与 Open Documents 的标题/路径两行结构一致），
         # 不可用命令在分类后追加原因说明。
         subtitle = _(command.category)
@@ -336,8 +342,8 @@ class CommandPaletteDialog(DialogView):
             row.set_sensitive(False)
             row.add_css_class('command-palette-unavailable')
             subtitle += ' · ' + _('Unavailable in the current document or view')
-        row.set_title(_(command.title))
-        row.set_subtitle(subtitle)
+        row.set_title(highlight_words(_(command.title), words))
+        row.set_subtitle(highlight_words(subtitle, words))
 
         # 先按 settings 键查（含显式 shortcut_key），未命中的再回落到固定加速器表
         # （Ctrl+L 这类不来自 settings 的键）。快捷键在行尾用 Adw.ShortcutLabel
@@ -351,7 +357,7 @@ class CommandPaletteDialog(DialogView):
 
         return row
 
-    def create_help_row(self, page: HelpPageDescriptor):
+    def create_help_row(self, page: HelpPageDescriptor, query: str = ''):
         '''一条手册结果：标题即页面标题，副标题是所在章节。'''
         row = Adw.ActionRow()
         row.help_page = page
@@ -359,11 +365,14 @@ class CommandPaletteDialog(DialogView):
         row.set_activatable(True)
         row.set_selectable(True)
         # 手册索引的标题/章节是文档原文（英文），不做翻译：它们是书名页
-        # 的标题，硬翻会与页面正文对不上。原文里有 `&`（如 "Subscripts &
-        # superscripts"），行文本按 Pango markup 解析，必须转义
-        # （gtk-pitfalls §4.8）。
-        row.set_title(escape_markup(page.title))
-        row.set_subtitle(escape_markup(page.section))
+        # 的标题，硬翻会与页面正文对不上。索引字符串自带 HTML 实体
+        # （如 `&amp;`、`\&lt;`），与帮助面板搜索页一样先 unescape_html
+        # 再由 highlight_words 转义成 Pango markup 并加粗命中词，避免
+        # 二次转义显示出字面 `&amp;`（gtk-pitfalls §4.8）。
+        words = highlight_query_words(query)
+        row.set_use_markup(True)
+        row.set_title(highlight_words(page.title, words, unescape_html=True))
+        row.set_subtitle(highlight_words(page.section, words, unescape_html=True))
         return row
 
     def select_relative(self, offset: int):

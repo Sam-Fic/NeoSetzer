@@ -335,7 +335,14 @@ LaTeX 内容必踩：`&`（`matrix` / `align` 的列分隔）、`<`、`>` 到处
 
 - 用户/磁盘/编译器来源的文本一律 `escape_markup()`
   （[search_highlight.py](../../setzer/widgets/search_highlight.py)）后再 set；
-- 只有 `highlight()` / `highlight_fuzzy()` 这类自己拼 markup 的地方直接传；
+- 只有 `highlight()` / `highlight_words()` / `highlight_fuzzy()` 这类自己拼 markup
+  （内部已转义）的地方直接传原文，外层不要再叠一次 `escape_markup`；
+- **`row.get_title()` / `get_subtitle()` 返回的是 markup 原串，不是纯文本**：一旦
+  为了搜索高亮把 `<b>` 写进 `set_title()`，`get_title()` 就会原样吐出 `'<b>War</b>saw &amp; Co'`。
+  过滤比对和业务键反查（如拿主题名查预览图）都必须用创建行时缓存/另存的原文
+  （如 `row.theme_name`），不能读 `get_title()`，否则选中行反查直接失效；
+- 搜索结果列表行的高亮统一用 `<b>` 加粗，选型与先例见
+  [ui-guidelines.md §3.8](../ui-guidelines.md)；
 - 想彻底关掉解析就用 `set_use_markup(False)`，但同一个控件别混用两种来源；
 - toast 一律走 [helpers/toast.py](../../setzer/helpers/toast.py) 或各模块的
   `_toast()` / `_show_toast()` 出口，转义只在那一个出口做一次。

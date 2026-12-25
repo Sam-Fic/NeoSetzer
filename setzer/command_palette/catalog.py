@@ -210,6 +210,18 @@ def normalize(value: str) -> str:
     return re.sub(r'[^\w]+', ' ', no_accents.casefold()).strip()
 
 
+def highlight_query_words(query: str) -> list[str]:
+    '''Return normalized query words for bolding in result rows.
+
+    Same normalization as ``score`` so the words bolded in titles/subtitles
+    are the ones that actually matched. Longest first keeps ``re`` alternation
+    from bolding a shorter prefix inside a longer word, and deduplication
+    avoids redundant alternation branches.
+    '''
+
+    return sorted(set(normalize(query).split()), key=lambda word: (-len(word), word))
+
+
 def _word_score(query_word: str, field: str) -> int:
     if query_word == field:
         return 160

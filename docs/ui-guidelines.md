@@ -6,7 +6,7 @@
 |------|----------|
 | 1 设计原则（强制） | 决策优先级、少写自定义 |
 | 2 设计令牌 | 不透明度、间距 |
-| 3 排版与色彩 | 字号、颜色层级、图标、描边、高对比度、长文本省略、内容高亮 |
+| 3 排版与色彩 | 字号、颜色层级、图标、描边、高对比度、长文本省略、内容高亮、列表搜索命中高亮 |
 | 4 控件规范 | 输入框、窗口失焦、无障碍名称、选择控件语义、快捷键标注 |
 | 5 布局与容器 | 通用布局、限宽、状态反馈、侧栏、滚动与响应式、Diff 审阅 |
 | 6 弹窗与浮层 | 弹窗、HeaderBar 按钮、分段控件、偏好行 |
@@ -239,6 +239,35 @@ PDF 页面上的高亮叠加在不可控的纸面、文字和图片上，不是�
 - **合成模式**：默认 `OVER`；`MULTIPLY` 仅保留给单层瞬时 SyncTeX accent 淡出。diff 多色多层和搜索/选择叠层使用 `OVER`，避免 MULTIPLY 叠加后越叠越黑、颜色失真。
 - **对齐机制**：所有页面高亮栅格化进与页面纹理同尺寸的 device surface，再用与页面纹理逐字相同的映射绘制（分数缩放下才与文字严格对齐）；纹理未就绪时才允许短暂回退矢量矩形。缓存 key 同时包含几何、颜色与 alpha。
 - 新增/修改高亮后，按本节逐项核对：角色色是否正确、基础/当前层级是否分清、描边是否只出现在该出现的地方、高对比度是否可辨、是否与既有叠层通道冲突。
+
+### 3.8 列表搜索命中高亮
+
+带搜索/过滤框的**结果列表**（`Adw.ActionRow` / `Adw.SwitchRow`）除了隐藏未命中行，还必须把**显示文本里的命中部分加粗 `<b>`**，让用户一眼看出为什么这条结果留在列表里。
+
+- **适用范围**：命令面板、文档切换器（Open Documents）、Insert Snippet 弹窗、偏好设置片段库、文献管理 Library、拼写检查词典页、文档向导的 Beamer 主题/宏包过滤、帮助面板搜索结果行、文档结构大纲、构建日志面板。新加带搜索框的列表默认遵循本节。
+- **例外与不适用**：
+  - 编辑器正文与 PDF 页面里的搜索命中属于**内容叠层高亮**，按 §3.7 用 `warning_color` 琥珀填充，不用 `<b>`；两者的区分是「正文命中看色块、结果列表命中看粗体」。
+  - 原生 `Adw.PreferencesDialog` 设置搜索、`Adw.ShortcutsDialog` 快捷键窗口用 libadwaita 内建搜索，不自绘高亮。
+  - 符号面板是字形图标网格（`Gtk.FlowBox` + `Gtk.Image`，非文字标签）与 `Adw.SidebarItem`（库内部纯文本渲染）不做 `<b>` 高亮。
+  - 代码自动补全只加粗「已输入前缀」（模糊命中不硬加粗，先例 `autocomplete_widget_viewgtk.py`）。
+- **视觉只用 `<b>`**：不叠加前景/背景色、`underline`、`font-weight` CSS 或图标变色。结果行选中态已有 `accent-subtle` 底色，再叠色块会糊成一团，也违反 §3.7.1 的颜色角色分工。
+- **按过滤语义选 helper（统一来自 [search_highlight.py](../setzer/widgets/search_highlight.py)，不手写正则拼 `<b>`）**：
+
+| 过滤匹配方式 | 使用的 helper | 参数口径 | 先例 |
+|--------------|---------------|----------|------|
+| 单子串匹配（`needle in text.lower()`） | `highlight(text, needle)` | `needle` 取与过滤器一致的 `query.strip()`；`query` 为空时自动返回纯转义文本 | 构建日志、文档结构大纲、文献管理、拼写词典、Beamer 主题与宏包过滤 |
+| 多词 AND 分词匹配（各词可命中不同字段） | `highlight_words(text, query_terms(query))` | `query_terms()` 统一 `casefold`、去重并按长度降序，避免短词（如 `sea`）吃掉长词（`search`）前缀；**不要**直接传未排序的 `query.split()` 而不管长度顺序 | 帮助面板搜索结果行、Insert Snippet、偏好片段库 |
+| 归一化分词匹配（去重音/标点，如命令打分） | `highlight_words(text, 规范化词表)` | 词表与过滤器同源（命令面板用 `catalog.highlight_query_words`） | 命令面板 |
+| 模糊子序列匹配（跳字命中） | `highlight_fuzzy(text, query)` | 传原始 `query`，过滤匹配器与它保持同一子序列规则 | 文档切换器 |
+| 文本自带 HTML 实体（手册索引 `&amp;` 等） | `highlight_words(text, words, unescape_html=True)` | 先 `html.unescape` 再转义并插 `<b>`，避免把 `&amp;` 二次转义成字面 `&amp;` | 帮助面板、命令面板的手册行 |
+
+- **Markup 与转义纪律**（配合 [gtk-pitfalls §4.8](dev/gtk-pitfalls.md)）：
+  - 显式 `row.set_use_markup(True)`。`highlight` / `highlight_words` / `highlight_fuzzy` **内部已经调用 `escape_markup`** 转义 `& < >`，外层直接传原文；不要再包一层 `escape_markup`，也不要传已转义串。
+  - **不强造高亮**：若结果靠关键词、别名或未显示字段命中（如命令面板搜 `search` 命中关键词为 `search` 的 `Find`，或 bib 条目只命中 `entry_type`），标题/副标题不含该子串时显示纯转义原文即可，绝不为了加粗改显示文案。字段若在独立子控件展示（如文献行右侧引用键徽标 `Gtk.Label`），可用 `label.set_markup(highlight(...))` 一并加粗。
+  - **过滤与业务反查一律用原文，不用 `get_title()`**：`row.get_title()` / `row.get_subtitle()` 在 `set_title(markup)` 后返回的是**含 `<b>` 标签和 HTML 实体的 markup 串**（实测 `'<b>War</b>saw &amp; Co'` 原样返回）。
+    - 拿它做过滤比对会出现「`A & B` 搜不到、`amp` 反而误命中」（结构大纲已踩，过滤必须用 `_title_text` 等原文缓存）；拿它反查字典键会查出 `preview_images.get('<b>War</b>saw')` 这种空值。反查标识在创建行时另存属性（如 `row.theme_name = name`、`row.package_label = label`）或用 `name -> row` 字典映射。
+    - 更新高亮必须**回到原文重拼**再 `set_title()`，不能在上一轮返回的 markup 上重复包裹；查询清空时 helper 返回纯转义文本，`<b>` 随之清除。
+- **测试**：纯 helper 行为进无显示单元测试；行 markup 断言可测 `row.get_title()` 字符串或内部 `Gtk.Label.get_text()`（注意前者含 `<b>`，断言别拿纯文本期望值去比对过滤态标题）。`test_row_markup_escape.py` 维护「含用户/磁盘文本的行必须经 `escape_markup` 或 `highlight*` 转义」的调用点清单，改 setter 形式时同步更新。
 
 ## 4 控件规范
 

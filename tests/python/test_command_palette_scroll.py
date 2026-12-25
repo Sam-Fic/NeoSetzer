@@ -261,5 +261,44 @@ class CommandPaletteImeGateTest(unittest.TestCase):
         self.assertEqual(len(self.executed), 1)
 
 
+@unittest.skipUnless(gtk_ready, 'GTK display not available')
+class CommandPaletteHighlightTest(unittest.TestCase):
+    '''搜索命中词在命令行与手册行上以 <b> 粗体渲染，且特殊字符安全转义。'''
+
+    def setUp(self):
+        self._saved_settings = ServiceLocator.settings
+        ServiceLocator.settings = _FakeSettings()
+        self.window = Gtk.Window()
+        self.window.present()
+        self.dialog = CommandPaletteDialog(self.window, _FakeWorkspace())
+
+    def tearDown(self):
+        self.dialog.close()
+        self.window.destroy()
+        ServiceLocator.settings = self._saved_settings
+
+    def test_command_row_bolds_matching_title_and_category(self):
+        from setzer.command_palette.catalog import COMMANDS
+
+        search_command = next(c for c in COMMANDS if c.identifier == 'project-search-replace')
+        row = self.dialog.create_row(search_command, True, 'search')
+        self.assertTrue(row.get_use_markup())
+        self.assertEqual(row.get_title(), '<b>Search</b> and Replace in Project')
+        self.assertEqual(row.get_subtitle(), 'Edit')
+
+        category_row = self.dialog.create_row(search_command, True, 'edit')
+        self.assertEqual(category_row.get_title(), 'Search and Replace in Project')
+        self.assertEqual(category_row.get_subtitle(), '<b>Edit</b>')
+
+    def test_help_row_bolds_words_and_unescapes_entities(self):
+        from setzer.command_palette.catalog import HelpPageDescriptor
+
+        page = HelpPageDescriptor('u', 'Subscripts &amp; superscripts', 'Math &amp; symbols')
+        row = self.dialog.create_help_row(page, 'super')
+        self.assertTrue(row.get_use_markup())
+        self.assertEqual(row.get_title(), 'Subscripts &amp; <b>super</b>scripts')
+        self.assertEqual(row.get_subtitle(), 'Math &amp; symbols')
+
+
 if __name__ == '__main__':
     unittest.main()

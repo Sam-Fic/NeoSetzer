@@ -35,7 +35,8 @@ from setzer.snippets.placeholders import unclosed_placeholder_count
 from setzer.snippets.snippet_search import search_snippets
 from setzer.snippets.user_snippets import (
     UserSnippet, UserSnippetStore, SnippetStoreError)
-from setzer.widgets.search_highlight import escape_markup
+from setzer.widgets.search_highlight import (
+    escape_markup, highlight_words, query_terms)
 
 
 class PageSnippets:
@@ -588,6 +589,7 @@ class SnippetsListGroup(Adw.PreferencesGroup):
         self.rows = []
 
         query = self.search_entry.get_text()
+        terms = query_terms(query)
         matches = search_snippets(self._snippets, query)
         if not matches:
             if query.strip() and self._snippets:
@@ -606,11 +608,12 @@ class SnippetsListGroup(Adw.PreferencesGroup):
             row = Adw.ActionRow()
             # title/subtitle 默认按 Pango markup 解析（use_markup = TRUE）：
             # 片段名与正文里的 `&` / `<` / `>` 必须先转义，否则整行文本
-            # 被 set_markup 丢弃。
-            row.set_title(escape_markup(snippet.name))
+            # 被 set_markup 丢弃。highlight_words 内部已转义并加粗命中词。
+            row.set_use_markup(True)
+            row.set_title(highlight_words(snippet.name, terms))
             parts = [snippet.trigger]
             parts.append(self._body_summary(snippet.body))
-            row.set_subtitle(escape_markup('  ·  '.join(parts)))
+            row.set_subtitle(highlight_words('  ·  '.join(parts), terms))
             row.set_activatable(True)
             row.connect('activated',
                         lambda _row, value=snippet: self._on_edit(None, value))
