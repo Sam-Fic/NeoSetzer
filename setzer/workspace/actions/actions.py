@@ -45,6 +45,7 @@ from setzer.dialogs.document_wizard.file_templates import (
 )
 from setzer.example_project.opener import ExampleProjectOpener
 from setzer.helpers import a11y, animation_prefs, sandbox, toast, uri_launcher, viewer_protocol
+from setzer.helpers import path as path_helpers
 from setzer.helpers.flatpak_access import is_loose_flatpak_document
 from setzer.helpers.folder_project import find_main_documents
 from setzer.workspace import document_capabilities
@@ -136,6 +137,13 @@ class Actions(object):
         self.actions['pin-tab'] = pin_action
         self.add_action('close-tab', self.close_tab)
         self.add_action('close-others', self.close_others)
+        # 标签条右键菜单的文件路径动作：目标解析与 pin-tab/close-tab 一致
+        # （菜单目标优先，回退活跃文档）。未命名文档（无 filename）时禁用，
+        # 由菜单项的 hidden-when='action-disabled' 自动隐藏整段。
+        self.add_action('tab-copy-path', self.tab_copy_path)
+        self.add_action('tab-copy-relative-path', self.tab_copy_relative_path)
+        self.add_action('tab-open-folder', self.tab_open_containing_folder)
+        self.add_action('tab-open-terminal', self.tab_open_terminal)
         self.add_action('go-to-line', self.go_to_line)
         self.add_action('toggle-bookmark', self.toggle_bookmark)
         self.add_action('next-bookmark', self.next_bookmark)
@@ -511,6 +519,10 @@ class Actions(object):
         self.actions['pin-tab'].set_enabled(document_active)
         self.actions['pin-tab'].set_state(GLib.Variant.new_boolean(
             document_active and self.workspace.is_document_pinned(document)))
+        has_file_path = document_active and bool(document.get_filename())
+        for name in ('tab-copy-path', 'tab-copy-relative-path',
+                     'tab-open-folder', 'tab-open-terminal'):
+            self.actions[name].set_enabled(has_file_path)
         self.actions['reopen-last-closed-document'].set_enabled(len(self._closed_document_stack) > 0)
         self.actions['save-session'].set_enabled(document_active)
         self.actions['save'].set_enabled(enable_save)
@@ -1044,7 +1056,10 @@ Start writing here.
     def open_recent_document_folder(self, action=None, parameter=None):
         if parameter is None:
             return
-        filename = parameter.get_string()
+        self._open_folder_for_filename(parameter.get_string())
+
+    def _open_folder_for_filename(self, filename):
+        '''在系统文件管理器中打开 filename 所在目录（最近文档与标签右键共用）。'''
         folder = os.path.dirname(filename) if filename else ''
         if not folder or not os.path.isdir(folder):
             return
@@ -1059,7 +1074,10 @@ Start writing here.
     def open_recent_document_terminal(self, action=None, parameter=None):
         if parameter is None:
             return
-        filename = parameter.get_string()
+        self._open_terminal_for_filename(parameter.get_string())
+
+    def _open_terminal_for_filename(self, filename):
+        '''在 filename 所在目录打开普通终端（最近文档与标签右键共用）。'''
         folder = os.path.dirname(filename) if filename else ''
         if not folder or not os.path.isdir(folder):
             return
@@ -1848,6 +1866,53 @@ Start writing here.
         document = self._pin_or_close_target_document()
         self._close_others_except(document)
 
+    def tab_copy_path(self, action=None, parameter=None):
+        '''复制标签右键目标文档的绝对路径（无菜单时取活跃文档）。'''
+        document = self._pin_or_close_target_document()
+        filename = document.get_filename() if document is not None else None
+        if not filename:
+            return
+        display = Gdk.Display.get_default()
+        if display is not None:
+            display.get_clipboard().set(os.path.abspath(filename))
+
+    def tab_copy_relative_path(self, action=None, parameter=None):
+        '''复制标签右键目标文档的相对路径。
+
+        基准目录与文档切换器右键「Copy Relative Path」一致：优先取目标
+        文档所属 Root 文档所在目录，缺失时回退文档自身目录，保证复制结果
+        可直接粘进 \\input{...}；跨盘或无基准目录由 path helper 回退绝对路径。
+        '''
+        document = self._pin_or_close_target_document()
+        filename = document.get_filename() if document is not None else None
+        if not filename:
+            return
+        root_getter = getattr(self.workspace, 'get_root_for_document', None)
+        root_doc = root_getter(document) if callable(root_getter) else None
+        if root_doc is None:
+            root_doc = self.workspace.root_document
+        base_dir = None
+        if root_doc is not None and root_doc.get_filename() is not None:
+            base_dir = root_doc.get_dirname()
+        elif document.get_dirname():
+            base_dir = document.get_dirname()
+        relpath = path_helpers.get_relative_path(filename, base_dir)
+        display = Gdk.Display.get_default()
+        if display is not None and relpath:
+            display.get_clipboard().set(relpath)
+
+    def tab_open_containing_folder(self, action=None, parameter=None):
+        '''在文件管理器中打开标签右键目标文档所在目录。'''
+        document = self._pin_or_close_target_document()
+        filename = document.get_filename() if document is not None else None
+        self._open_folder_for_filename(filename)
+
+    def tab_open_terminal(self, action=None, parameter=None):
+        '''在标签右键目标文档所在目录打开终端。'''
+        document = self._pin_or_close_target_document()
+        filename = document.get_filename() if document is not None else None
+        self._open_terminal_for_filename(filename)
+
     def _close_others_except(self, keep_document):
         '''串行关闭 keep_document 以外的普通标签。
 
@@ -1976,7 +2041,7 @@ Start writing here.
         current_line = cursor_iter.get_line()
         next_line = document.bookmarks.get_next_bookmark_line(current_line)
         if next_line is not None:
-            document.reveal_line(next_line, margin_lines=0)
+            document.reveal_line(next_line, mode='center')
 
     def previous_bookmark(self, action=None, parameter=None):
         """Navigate to the previous bookmark."""
@@ -1988,7 +2053,7 @@ Start writing here.
         current_line = cursor_iter.get_line()
         prev_line = document.bookmarks.get_previous_bookmark_line(current_line)
         if prev_line is not None:
-            document.reveal_line(prev_line)
+            document.reveal_line(prev_line, mode='center')
 
     def clear_bookmarks(self, action=None, parameter=None):
         """Clear all bookmarks in the active document."""

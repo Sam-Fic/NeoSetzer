@@ -128,7 +128,7 @@ class BookmarksSection(object):
         line, _text, document = bookmark
         if document is not self.workspace.get_active_document():
             self.workspace.set_active_document(document)
-        document.reveal_line(line, mode='context', grab_focus=True)
+        document.reveal_line(line, mode='center', grab_focus=True)
 
     def remove_bookmark(self, bookmark):
         if bookmark is None:

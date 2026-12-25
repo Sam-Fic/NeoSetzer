@@ -293,6 +293,7 @@ foreach t : [
   ['test_symbols_page_insert', 'test_symbols_page_insert.py'],
   ['test_system_language', 'test_system_language.py'],
   ['test_synctex_edit_parse', 'test_synctex_edit_parse.py'],
+  ['test_tab_context_menu_file_actions', 'test_tab_context_menu_file_actions.py'],
   ['test_tab_jump_brackets', 'test_tab_jump_brackets.py'],
   ['test_tab_pin', 'test_tab_pin.py'],
   ['test_insert_table_merge_status', 'test_insert_table_merge_status.py'],

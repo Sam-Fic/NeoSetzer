@@ -349,8 +349,8 @@ class TestJumpMethodsExecuted(unittest.TestCase):
     '''真的执行书签 / 跳行的方法体，而不只是读源码。
 
     书签跳转是用户点名的原始症状（折叠后跳过去看不见），这里用记录型假文档跑
-    真实方法体，顺带钉住两处既有不对称——下一个书签用 margin_lines=0 且不抢
-    焦点、上一个用默认 5 行余量。它们是历史行为，重构时不该被顺手"统一"掉。'''
+    真实方法体。书签跳转统一按 center 居中显示；F2 快捷键跳转不额外抢焦点，
+    这一历史行为保留。'''
 
     def _load(self, method_name):
         return _load_method('workspace/actions/actions.py', 'Actions', method_name)
@@ -381,21 +381,21 @@ class TestJumpMethodsExecuted(unittest.TestCase):
 
 class TestBookmarkJumpsExecuted(TestJumpMethodsExecuted):
 
-    def test_next_bookmark_reveals_with_zero_margin_and_no_focus(self):
+    def test_next_bookmark_reveals_centered_and_no_focus(self):
         calls = []
         actions = type('Actions', (), {'workspace': self._document(
             calls, next_line=42)})()
         self._load('next_bookmark')(actions)
         self.assertEqual(calls, [('next-from', 3),
-                                 ('reveal_line', 42, 'onscreen', 0, False)])
+                                 ('reveal_line', 42, 'center', 5, False)])
 
-    def test_previous_bookmark_keeps_default_margin(self):
+    def test_previous_bookmark_reveals_centered(self):
         calls = []
         actions = type('Actions', (), {'workspace': self._document(
             calls, prev_line=7)})()
         self._load('previous_bookmark')(actions)
         self.assertEqual(calls, [('prev-from', 3),
-                                 ('reveal_line', 7, 'onscreen', 5, False)])
+                                 ('reveal_line', 7, 'center', 5, False)])
 
     def test_no_bookmark_moves_nothing(self):
         for name in ('next_bookmark', 'previous_bookmark'):

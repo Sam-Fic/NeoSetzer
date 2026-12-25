@@ -212,7 +212,7 @@ class BookmarksSectionTest(unittest.TestCase):
         bookmark = section.bookmarks[0]
         section.jump_to_bookmark(bookmark)
         self.assertEqual(doc.reveal_calls,
-                         [(4, {'mode': 'context', 'grab_focus': True})])
+                         [(4, {'mode': 'center', 'grab_focus': True})])
         section.on_row_activated(SimpleNamespace(item_data=bookmark))
         self.assertEqual(len(doc.reveal_calls), 2)
         section.remove_bookmark(bookmark)
