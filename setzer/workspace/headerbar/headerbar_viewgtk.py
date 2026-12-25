@@ -102,6 +102,17 @@ class HeaderBar(object):
         # AI 按钮：左侧组最右位（pack_start 按调用顺序从左到右排列）。
         self.widget.pack_start(self.agent_terminal_button)
 
+        # TeXWerk 实时协作入口：默认隐藏（主入口在汉堡菜单），开启
+        # show_collab_share_button 且有已保存活动文档时显示（CollabHeaderController 控制）。
+        self.share_button = Gtk.Button()
+        self.share_button.set_icon_name('connected-dots-symbolic')
+        self.share_button.set_tooltip_text(_('Share Project for Live Collaboration'))
+        self.share_button.update_property(
+            [Gtk.AccessibleProperty.LABEL], [_('Share Project for Live Collaboration')])
+        self.share_button.add_css_class('flat')
+        self.share_button.set_visible(False)
+        self.widget.pack_start(self.share_button)
+
         # workspace menu (standard Libadwaita main menu via Gio.Menu)
         self.hamburger = PopoverManager.create_popover('hamburger_menu')
         self.menu_button = self.hamburger.get_menu_button()

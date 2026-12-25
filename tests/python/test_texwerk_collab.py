@@ -1,0 +1,1916 @@
+#!/usr/bin/env python3
+# coding: utf-8
+
+# Copyright (C) 2026-present Sam-Fic
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''TeXWerk 实时协作最小闭环测试。
+
+分层覆盖：
+1. 纯 Python 偏移换算与文本 diff/apply（无 gi）；
+2. 外层 bwrap 参数安全边界、项目 id 清洗、监听地址安全降级与安装提示词契约；
+3. 真实 TeXWerk 服务端（bwrap 内）+ 两个 Node sidecar 的端到端双向增量、
+   撤销隔离、awareness 光标坐标与原目录零移动落盘（环境不具备时自动 skip）；
+4. GTK/GtkSource 缓冲绑定、防回声、save_to_disk 不抢写盘、Actions 重定向、
+   Observable 断开契约与顶栏共享 Popover 构建（Xvfb 下运行）。
+'''
+
+import builtins
+import os
+import random
+import shutil
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from urllib.parse import parse_qs, urlparse
+
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+if REPO not in sys.path:
+    sys.path.insert(0, REPO)
+
+from setzer.collab import offsets, server
+from setzer.collab.bridge import SidecarBridge
+from setzer.helpers import install_prompts
+
+DEFAULT_TEXWERK_CHECKOUT = '/tmp/texwerk-upstream'
+
+
+def texwerk_checkout_for_tests():
+    return os.environ.get('NEOSETZER_TEXWERK_TEST_DIR', DEFAULT_TEXWERK_CHECKOUT)
+
+
+def runtime_ready_for_integration():
+    checkout = texwerk_checkout_for_tests()
+    ok, _code = server.check_texwerk_dir(checkout)
+    if not ok:
+        return False, 'TeXWerk built checkout not present'
+    if server.resolve_bwrap() is None:
+        return False, 'bubblewrap missing'
+    node_exe = server.resolve_node_executable()
+    if node_exe is None:
+        return False, 'node missing'
+    version, _vstr, _err = server.probe_node_version(node_exe)
+    if version is None or version < server.MIN_NODE_VERSION:
+        return False, 'node >= 22.18 required'
+    return True, ''
+
+
+class TestCollabOffsets(unittest.TestCase):
+
+    def test_utf16_roundtrip_with_emoji_and_cjk(self):
+        text = 'ab你好🌍🚀🎉cd\\textbf{数学}'
+        # 每个 code point 边界往返一致
+        for cp in range(len(text) + 1):
+            u16 = offsets.cp_to_utf16(text, cp)
+            self.assertEqual(offsets.utf16_to_cp(text, u16), cp)
+        self.assertEqual(offsets.cp_to_utf16('🌍', 1), 2)
+        self.assertEqual(offsets.utf16_to_cp('🌍a', 1), 0)  # 代理对中间取字符前
+        self.assertEqual(offsets.cp_to_utf16(text, 999), offsets.cp_to_utf16(text, len(text)))
+        self.assertEqual(offsets.cp_to_utf16(text, -3), 0)
+        self.assertEqual(offsets.utf16_to_cp(text, -1), 0)
+
+    def test_diff_single_span_and_compute_edits_fuzz(self):
+        rng = random.Random(2026)
+        alphabet = ['a', 'b', '中', '文', '🌍', '🚀', '\n', ' ', '\\', '{', '}']
+        base = ''.join(rng.choice(alphabet) for _ in range(60))
+        for _ in range(200):
+            pos1 = rng.randint(0, len(base))
+            pos2 = min(len(base), pos1 + rng.randint(0, 12))
+            ins = ''.join(rng.choice(alphabet) for _ in range(rng.randint(0, 8)))
+            changed = base[:pos1] + ins + base[pos2:]
+            self.assertEqual(offsets.apply_edits(base, offsets.compute_edits(base, changed)), changed)
+            span = offsets.diff_single_span(base, changed)
+            if changed == base:
+                self.assertIsNone(span)
+            else:
+                self.assertIsNotNone(span)
+                self.assertEqual(offsets.apply_edits(base, [span]), changed)
+            # 多区间编辑列表必须升序非重叠
+            edits = offsets.compute_edits(base, changed)
+            last_end = -1
+            for edit in edits:
+                self.assertGreaterEqual(edit['from'], last_end)
+                self.assertGreaterEqual(edit['to'], edit['from'])
+                last_end = edit['to']
+
+    def test_apply_edits_defends_against_overlap(self):
+        edits = [
+            {'from': 0, 'to': 2, 'text': 'X'},
+            {'from': 1, 'to': 3, 'text': 'BAD'},
+            {'from': 4, 'to': 4, 'text': '!'},
+        ]
+        self.assertEqual(offsets.apply_edits('abcdef', edits), 'Xcd!ef')
+
+
+class TestTexwerkServerHelpers(unittest.TestCase):
+
+    def test_resolve_node_prefers_compatible_over_old_path_and_explicit_wins(self):
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tmp:
+            def make_node(rel, version):
+                path = os.path.join(tmp, rel)
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, 'w', encoding='utf-8') as handle:
+                    handle.write(f'#!/bin/sh\necho v{version}\n')
+                os.chmod(path, 0o755)
+                return path
+
+            old_node = make_node('bin/node-old', '18.19.0')
+            new_node = make_node('fnm/v24.22.1/bin/node', '24.22.1')
+            # 版本目录解析（fnm 目录层级）单独验证排序键
+            key_v24 = server._version_dir_sort_key(
+                '/h/.local/share/fnm/node-versions/v24.22.1/installation/bin/node')
+            key_v9 = server._version_dir_sort_key(
+                '/h/.nvm/versions/node/v9.1.0/bin/node')
+            self.assertGreater(key_v24, key_v9)
+
+            with mock.patch.object(server, '_node_search_candidates',
+                                   return_value=[old_node, new_node]):
+                # 自动模式跳过过老的 PATH node，挑到满足 >=22.18 的候选
+                self.assertEqual(server.resolve_node_executable(''), new_node)
+            with mock.patch.object(server, '_node_search_candidates',
+                                   return_value=[old_node]):
+                # 只有旧版时仍返回旧版，便于上层报 node_too_old 而非 node_missing
+                self.assertEqual(server.resolve_node_executable(''), old_node)
+            self.assertIsNone(server.resolve_node_executable(old_node + '.missing'))
+            self.assertEqual(server.resolve_node_executable(new_node), new_node)
+
+    def test_pdf_preview_refresh_dedupes_same_mtime_and_size(self):
+        from setzer.collab.session import CollabSession
+
+        class Preview:
+            def __init__(self):
+                self.calls = 0
+            def set_pdf_filename(self, p):
+                self.last = p
+            def load_pdf(self, external_reload=False):
+                self.calls += 1
+
+        with tempfile.TemporaryDirectory() as tmp:
+            build_dir = os.path.join(tmp, '.texwerk', 'build')
+            os.makedirs(build_dir)
+            pdf_path = os.path.join(build_dir, 'main.pdf')
+            with open(pdf_path, 'wb') as handle:
+                handle.write(b'%PDF-1.7 fake')
+            preview = Preview()
+            doc = type('Doc', (), {'preview': preview})()
+            ws = type('WS', (), {
+                'get_preview_target_document': lambda self: doc,
+                'get_root_or_active_buildable_document': lambda self: doc,
+            })()
+            session = CollabSession.__new__(CollabSession)
+            session.root_dir = tmp
+            session.workspace = ws
+            session.server_settings = {}
+            session.compile_info = {}
+            session._last_preview_pdf_token = None
+            session._refresh_preview_pdf({'mainFile': 'main.tex'})
+            session._refresh_preview_pdf({'mainFile': 'main.tex'})
+            self.assertEqual(preview.calls, 1)
+            # 内容大小变化（新一次编译）后重新加载
+            with open(pdf_path, 'ab') as handle:
+                handle.write(b'more')
+            session._refresh_preview_pdf({'mainFile': 'main.tex'})
+            self.assertEqual(preview.calls, 2)
+
+    def test_clean_project_id_rejects_unsafe_names(self):
+        for bad in ('', '   ', '.hidden', 'a/b', 'a\\b', 'x\x00y', 'a' * 121, None, 123):
+            self.assertEqual(server.clean_project_id(bad), 'project')
+        self.assertEqual(server.clean_project_id(' 我的论文 v2 '), '我的论文 v2')
+
+    def test_check_texwerk_dir_reason_codes(self):
+        self.assertEqual(server.check_texwerk_dir(''), (False, 'empty'))
+        self.assertEqual(server.check_texwerk_dir('/no/such/texwerk-dir-xyz'), (False, 'not_directory'))
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(server.check_texwerk_dir(tmp), (False, 'package'))
+            for rel in ('package.json', 'src/server/main.ts', 'dist/client/index.html'):
+                full = os.path.join(tmp, rel)
+                os.makedirs(os.path.dirname(full), exist_ok=True)
+                with open(full, 'w', encoding='utf-8') as handle:
+                    handle.write('x')
+            self.assertEqual(server.check_texwerk_dir(tmp), (False, 'dependencies'))
+            os.makedirs(os.path.join(tmp, 'node_modules'))
+            self.assertEqual(server.check_texwerk_dir(tmp), (True, ''))
+
+    def test_build_bwrap_argv_security_boundaries(self):
+        argv = server.build_bwrap_argv(
+            '/usr/bin/bwrap', '/usr/bin/node', '/opt/texwerk',
+            '/home/sam/我的论文', '我的论文', '/tmp/ns-test', '127.0.0.1', 43210)
+        self.assertIn('--unshare-pid', argv)
+        self.assertIn('--die-with-parent', argv)
+        self.assertIn('--proc', argv)
+        self.assertIn('/proc', argv)
+        # 绝不把宿主整个根目录挂进去
+        for flag in ('--bind', '--ro-bind'):
+            for idx, token in enumerate(argv[:-2]):
+                if argv[idx] == flag:
+                    self.assertNotEqual(argv[idx + 1], '/')
+                    self.assertNotEqual(argv[idx + 2], '/')
+        # 原项目可写 bind 到 rootDir 下的一级真实目录，而不是复制或覆盖别处
+        self.assertIn('--bind', argv)
+        bind_pairs = [(argv[i + 1], argv[i + 2]) for i in range(len(argv) - 2) if argv[i] == '--bind']
+        self.assertIn(('/home/sam/我的论文', '/tmp/ns-test/root/我的论文'), bind_pairs)
+        ro_pairs = [(argv[i + 1], argv[i + 2]) for i in range(len(argv) - 2) if argv[i] == '--ro-bind']
+        self.assertIn(('/opt/texwerk', '/opt/texwerk'), ro_pairs)
+        self.assertNotIn(('/home/sam/我的论文', '/opt/texwerk'), ro_pairs)
+        self.assertIn('--unsetenv', argv)
+        for env_key in ('NODE_OPTIONS', 'ELECTRON_RUN_AS_NODE'):
+            self.assertTrue(any(argv[i] == '--unsetenv' and argv[i + 1] == env_key
+                               for i in range(len(argv) - 1)))
+        self.assertIn('HOME', argv)
+        home_idx = argv.index('HOME')
+        self.assertTrue(argv[home_idx + 1].startswith('/tmp/ns-test'))
+        sep = argv.index('--')
+        cmd = argv[sep + 1:]
+        self.assertEqual(cmd[0], '/tmp/ns-test/node')
+        self.assertEqual(cmd[1], '/opt/texwerk/src/server/main.ts')
+        self.assertEqual(cmd[2], '/tmp/ns-test/root')
+        self.assertNotIn('npm', cmd)
+        self.assertEqual(cmd[-2:], ['--host', '127.0.0.1'])
+        self.assertIn('43210', cmd)
+
+    def test_choose_listen_endpoint_never_defaults_to_all_interfaces(self):
+        from unittest import mock
+        old_env = os.environ.get('NEOSETZER_TEXWERK_TAILSCALE_IP')
+        old_lan_env = os.environ.get('NEOSETZER_TEXWERK_LAN_IP')
+        try:
+            os.environ.pop('NEOSETZER_TEXWERK_LAN_IP', None)
+            os.environ['NEOSETZER_TEXWERK_TAILSCALE_IP'] = '100.101.102.103'
+            self.assertEqual(server.choose_listen_endpoint('tailscale'),
+                             ('100.101.102.103', '100.101.102.103', 'tailscale'))
+            self.assertEqual(server.choose_listen_endpoint('local'),
+                             ('127.0.0.1', '127.0.0.1', 'local'))
+            # 非 CGNAT 地址（如公网 IP）不能当 Tailscale IP 用，会回退局域网或 127.0.0.1
+            os.environ['NEOSETZER_TEXWERK_TAILSCALE_IP'] = '8.8.8.8'
+            with mock.patch.object(server, 'detect_lan_ipv4', return_value=None):
+                self.assertEqual(server.choose_listen_endpoint('tailscale'),
+                                 ('127.0.0.1', '127.0.0.1', 'local'))
+            with mock.patch.object(server, 'detect_lan_ipv4', return_value='192.168.31.77'):
+                self.assertEqual(server.choose_listen_endpoint('tailscale'),
+                                 ('192.168.31.77', '192.168.31.77', 'lan'))
+
+            # 显式 lan 模式优先绑局域网地址；找不到时回退 127.0.0.1
+            with mock.patch.object(server, 'detect_lan_ipv4', return_value='192.168.31.107'):
+                self.assertEqual(server.choose_listen_endpoint('lan'),
+                                 ('192.168.31.107', '192.168.31.107', 'lan'))
+            with mock.patch.object(server, 'detect_lan_ipv4', return_value=None):
+                self.assertEqual(server.choose_listen_endpoint('lan'),
+                                 ('127.0.0.1', '127.0.0.1', 'local'))
+
+            # 局域网 IP 合法性：拒绝回环 / 169.254 / Tailscale CGNAT / 非法字符串
+            self.assertTrue(server.is_lan_ipv4('192.168.31.107'))
+            # 含 0.0.0.0（未指定/通配地址），一律拒绝，确保绝不绑通配地址
+            for bad in ('127.0.0.1', '169.254.1.2', '100.64.1.5', '0.0.0.0', '224.0.0.1', 'bad', ''):
+                self.assertFalse(server.is_lan_ipv4(bad), bad)
+        finally:
+            if old_env is None:
+                os.environ.pop('NEOSETZER_TEXWERK_TAILSCALE_IP', None)
+            else:
+                os.environ['NEOSETZER_TEXWERK_TAILSCALE_IP'] = old_env
+            if old_lan_env is None:
+                os.environ.pop('NEOSETZER_TEXWERK_LAN_IP', None)
+            else:
+                os.environ['NEOSETZER_TEXWERK_LAN_IP'] = old_lan_env
+
+    def test_detect_lan_ipv4_prefers_default_route_over_docker_bridge(self):
+        ip = server.detect_lan_ipv4()
+        if ip is not None:
+            self.assertTrue(server.is_lan_ipv4(ip))
+
+    def test_project_web_url_and_settings_defaults(self):
+        url = server.project_web_url('http://127.0.0.1:1234/', '论文 A#1', 'chap/第一章.tex')
+        parsed = urlparse(url)
+        self.assertEqual(parsed.scheme, 'http')
+        self.assertEqual(parsed.netloc, '127.0.0.1:1234')
+        qs = parse_qs(parsed.query)
+        self.assertEqual(qs['project'], ['论文 A#1'])
+        self.assertEqual(qs['file'], ['chap/第一章.tex'])
+        self.assertNotIn('name', qs)
+
+        named = server.project_web_url(
+            'http://192.168.31.107:1234/', 'paper', user_name='张三 Sam')
+        nqs = parse_qs(urlparse(named).query)
+        self.assertEqual(nqs['name'], ['张三 Sam'])
+        self.assertEqual(nqs['project'], ['paper'])
+        blank = server.project_web_url('http://127.0.0.1:1234/', 'paper', user_name='   ')
+        self.assertNotIn('name=', blank)
+
+        from setzer.settings.settings import Settings, _IMPORT_ENUM_VALUES
+        self.assertEqual(_IMPORT_ENUM_VALUES['texwerk_share_scope'], ('lan', 'tailscale', 'local'))
+        s = Settings.__new__(Settings)
+        s.defaults = {}
+        s.set_defaults()
+        prefs = s.defaults['preferences']
+        self.assertEqual(prefs['texwerk_directory'], '')
+        self.assertEqual(prefs['texwerk_node_path'], '')
+        self.assertEqual(prefs['texwerk_user_name'], '')
+        self.assertEqual(prefs['texwerk_share_scope'], 'lan')
+        self.assertIs(prefs['show_collab_share_button'], False)
+
+    def test_share_entry_in_hamburger_menu_and_settings_switch(self):
+        import ast
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        with open(os.path.join(root, 'setzer/popovers/hamburger_menu/hamburger_menu.py'),
+                  encoding='utf-8') as handle:
+            hamburger_src = handle.read()
+        self.assertIn("'win.share-project'", hamburger_src)
+
+        with open(os.path.join(root, 'setzer/workspace/actions/actions.py'),
+                  encoding='utf-8') as handle:
+            actions_src = handle.read()
+        self.assertIn("add_action('share-project', self.share_project)", actions_src)
+
+        with open(os.path.join(root, 'setzer/dialogs/preferences/pages/page_build_system.py'),
+                  encoding='utf-8') as handle:
+            page_src = handle.read()
+        tree = ast.parse(page_src)
+        self.assertIsInstance(tree, ast.Module)
+        self.assertIn('option_show_collab_share_button', page_src)
+        self.assertIn("'show_collab_share_button'", page_src)
+
+
+class TestTexwerkPromptContract(unittest.TestCase):
+
+    def setUp(self):
+        self._orig_gettext = getattr(builtins, '_', None)
+        builtins._ = lambda text: text
+
+    def tearDown(self):
+        if self._orig_gettext is None:
+            if hasattr(builtins, '_'):
+                del builtins._
+        else:
+            builtins._ = self._orig_gettext
+
+    def test_texwerk_prompt_contract(self):
+        prompt = install_prompts.texwerk()
+        self.assertIn('https://github.com/Sam-Fic/texwerk', prompt)
+        self.assertIn('22.18', prompt)
+        self.assertIn('bubblewrap', prompt)
+        self.assertIn('dist/client/index.html', prompt)
+        self.assertIn('src/server/main.ts', prompt)
+        self.assertIn('src/server/hostCompile.ts', prompt)
+        self.assertIn('node_modules', prompt)
+        self.assertIn('temporary', prompt)
+        self.assertIn('Do not run a permanent daemon', prompt)
+        self.assertIn('public internet', prompt)
+        self.assertIn('absolute path of the built checkout root', prompt)
+        self.assertIn('Do not modify NeoSetzer itself', prompt)
+
+
+class _SidecarClient(object):
+    '''测试用 sidecar 客户端：用与 GTK 一致的「本地输入落本地 buffer、
+    非 LOCAL_ORIGIN 的 text_edits 应用到本地 buffer」模型维护镜像文本。'''
+
+    def __init__(self, texwerk_dir, name):
+        self.name = name
+        self.messages = []
+        self.cond = threading.Condition()
+        self.texts = {}            # path -> buffer text
+        self.shadows = {}          # path -> sidecar lastText（attached/text_edits 同步）
+        self.sent_local = []
+        self.bridge = SidecarBridge(texwerk_dir, on_message=self._on_msg)
+
+    def _on_msg(self, msg):
+        mtype = msg.get('type')
+        path = msg.get('path')
+        if mtype == 'attached':
+            self.texts[path] = msg.get('text') or ''
+            self.shadows[path] = self.texts[path]
+        elif mtype == 'text_edits':
+            if msg.get('origin') != 'local':
+                self.texts[path] = offsets.apply_edits(self.texts.get(path, ''), msg.get('edits') or [])
+                self.shadows[path] = offsets.apply_edits(
+                    self.shadows.get(path, ''), msg.get('edits') or [])
+        with self.cond:
+            self.messages.append(msg)
+            self.cond.notify_all()
+
+    def start(self):
+        self.bridge.start()
+
+    def send(self, cmd):
+        self.bridge.send(cmd)
+        if cmd.get('cmd') == 'local_replace':
+            path = cmd['path']
+            old = self.texts.get(path, '')
+            new = old[:cmd['from']] + cmd['text'] + old[cmd['to']:]
+            self.texts[path] = new
+            self.shadows[path] = new
+            self.sent_local.append((cmd['from'], cmd['to'], cmd['text']))
+
+    def wait_for(self, predicate, timeout=8.0, description=''):
+        deadline = time.monotonic() + timeout
+        with self.cond:
+            while True:
+                for msg in list(self.messages):
+                    if predicate(msg):
+                        return msg
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    self.bridge.drain_pending(lambda m: None)
+                    raise AssertionError(
+                        f'[{self.name}] timed out waiting for {description}; '
+                        f'tail={[m.get("type") for m in self.messages[-12:]]}; '
+                        f'stderr={self.bridge.stderr_summary()[-400:]}')
+                self.cond.wait(timeout=min(0.2, remaining))
+
+    def drain(self):
+        self.bridge.drain_pending(lambda m: None)
+
+    def stop(self):
+        self.bridge.stop()
+
+
+@unittest.skipUnless(*runtime_ready_for_integration())
+class TestTexwerkEndToEnd(unittest.TestCase):
+
+    def test_two_clients_sync_undo_awareness_and_original_dir_unmoved(self):
+        checkout = os.path.realpath(texwerk_checkout_for_tests())
+        project_dir = tempfile.mkdtemp(prefix='tw-e2e-project-')
+        project_id = 'collab测试项目'
+        main_path = os.path.join(project_dir, 'main.tex')
+        initial = '\\documentclass{article}\n\\begin{document}\n你好 🌍\n\\end{document}\n'
+        with open(main_path, 'w', encoding='utf-8') as handle:
+            handle.write(initial)
+        self.assertTrue(os.path.isfile(main_path))
+
+        srv = server.TexwerkServer(checkout, project_dir, project_id=project_id, share_scope='local')
+        alice = _SidecarClient(checkout, 'Alice')
+        bob = _SidecarClient(checkout, 'Bob')
+        try:
+            srv.start(timeout=30)
+            self.assertEqual(srv.bind_host, '127.0.0.1')
+            self.assertTrue(srv.base_url.startswith('http://127.0.0.1:'))
+            self.assertIn('project=collab', srv.web_url())
+
+            me = server.api_request(srv.base_url, project_id, 'GET', '/api/me', user_name='Alice')
+            self.assertIsNotNone(me)
+
+            alice.start()
+            bob.start()
+            base_ws = srv.base_url.replace('http://', 'ws://', 1)
+            from urllib.parse import quote
+            alice.send({'cmd': 'connect', 'url': base_ws + '/ws?project=' + quote(project_id, safe='')
+                        + '&name=' + quote('Alice', safe='')})
+            bob.send({'cmd': 'connect', 'url': base_ws + '/ws?project=' + quote(project_id, safe='')
+                      + '&name=Bob'})
+
+            hello_a = alice.wait_for(lambda m: m.get('type') == 'hello', timeout=15, description='Alice hello')
+            hello_b = bob.wait_for(lambda m: m.get('type') == 'hello', timeout=15, description='Bob hello')
+            self.assertEqual(hello_a['event']['you']['name'], 'Alice')
+            self.assertNotIn('agent', hello_a['event']['you']['name'].lower())
+            self.assertFalse(hello_a['event']['you'].get('agent'))
+            self.assertEqual(hello_b['event']['you']['name'], 'Bob')
+
+            alice.wait_for(lambda m: m.get('type') == 'synced', timeout=10, description='Alice synced')
+            bob.wait_for(lambda m: m.get('type') == 'synced', timeout=10, description='Bob synced')
+
+            alice.send({'cmd': 'attach', 'path': 'main.tex'})
+            bob.send({'cmd': 'attach', 'path': 'main.tex'})
+            alice.wait_for(lambda m: m.get('type') == 'attached' and m.get('path') == 'main.tex',
+                           description='Alice attached')
+            bob.wait_for(lambda m: m.get('type') == 'attached' and m.get('path') == 'main.tex',
+                         description='Bob attached')
+            self.assertEqual(alice.texts['main.tex'], initial)
+            self.assertEqual(bob.texts['main.tex'], initial)
+
+            # 1) Alice 本地插入中文+emoji：Bob 同步收到，Alice 不收到自身回声导致翻倍
+            marker_pos = initial.index('你好') + 2
+            alice.send({'cmd': 'local_replace', 'path': 'main.tex',
+                        'from': marker_pos, 'to': marker_pos, 'text': '【Alice🚀】'})
+            expected_after_a = initial[:marker_pos] + '【Alice🚀】' + initial[marker_pos:]
+            deadline = time.monotonic() + 8
+            while bob.texts['main.tex'] != expected_after_a and time.monotonic() < deadline:
+                time.sleep(0.03)
+            self.assertEqual(bob.texts['main.tex'], expected_after_a)
+            time.sleep(0.25)
+            self.assertEqual(alice.texts['main.tex'], expected_after_a)
+            self.assertFalse(alice.messages[-1].get('type') == 'text_edits'
+                             and alice.messages[-1].get('path') == 'main.tex'
+                             and alice.texts['main.tex'] != expected_after_a)
+
+            # 2) Bob 随后编辑（含 emoji 代理对）并确认 can_undo 状态
+            bob_tail = len(bob.texts['main.tex'])
+            bob.send({'cmd': 'local_replace', 'path': 'main.tex',
+                      'from': bob_tail, 'to': bob_tail, 'text': '% Bob🎉\n'})
+            expected_after_b = expected_after_a + '% Bob🎉\n'
+            deadline = time.monotonic() + 8
+            while alice.texts['main.tex'] != expected_after_b and time.monotonic() < deadline:
+                time.sleep(0.03)
+            self.assertEqual(alice.texts['main.tex'], expected_after_b)
+            self.assertEqual(bob.texts['main.tex'], expected_after_b)
+            bob.wait_for(lambda m: m.get('type') == 'undo_state' and m.get('can_undo'),
+                         description='Bob undo available')
+
+            # 3) Bob undo：只撤 Bob 自己的插入，保留 Alice 的修改，双方收敛
+            bob.send({'cmd': 'undo', 'path': 'main.tex'})
+            deadline = time.monotonic() + 8
+            while (alice.texts['main.tex'] != expected_after_a
+                   or bob.texts['main.tex'] != expected_after_a) and time.monotonic() < deadline:
+                time.sleep(0.03)
+            self.assertEqual(bob.texts['main.tex'], expected_after_a)
+            self.assertEqual(alice.texts['main.tex'], expected_after_a)
+            undo_msgs = [m for m in bob.messages
+                         if m.get('type') == 'text_edits' and m.get('origin') == 'undo']
+            self.assertTrue(undo_msgs, 'Bob 应收到 origin=undo 的 text_edits 用于局部还原')
+
+            # 4) Alice undo：撤 Alice 自己的插入，双方回到初始文本
+            alice.send({'cmd': 'undo', 'path': 'main.tex'})
+            deadline = time.monotonic() + 8
+            while (alice.texts['main.tex'] != initial or bob.texts['main.tex'] != initial) and time.monotonic() < deadline:
+                time.sleep(0.03)
+            self.assertEqual(alice.texts['main.tex'], initial)
+            self.assertEqual(bob.texts['main.tex'], initial)
+
+            # 5) Awareness：在 emoji 之后放光标，验证 UTF-16 → code point 往返
+            cp_pos = initial.index('🌍') + 2  # emoji 之后第 1 个 code point
+            bob.send({'cmd': 'awareness', 'path': 'main.tex', 'head': cp_pos, 'anchor': cp_pos})
+            deadline = time.monotonic() + 6
+            seen_peer = None
+            while time.monotonic() < deadline and seen_peer is None:
+                for msg in list(alice.messages):
+                    if msg.get('type') == 'awareness':
+                        for peer in msg.get('peers') or []:
+                            if peer.get('name') == 'Bob' and peer.get('head') == cp_pos:
+                                seen_peer = peer
+                if seen_peer is None:
+                    time.sleep(0.05)
+            self.assertIsNotNone(seen_peer, 'Alice 应收到 Bob 的 code-point 精确光标位置')
+            self.assertEqual(seen_peer['anchor'], cp_pos)
+            self.assertEqual(seen_peer['file'], 'main.tex')
+
+            # 6) HTTP 创建新文件后 sidecar attach 成功（不动 text map 的 key）
+            extra_data = '新建文件内容 🎉\n'.encode('utf-8')
+            server.api_request(srv.base_url, project_id, 'PUT', '/api/file',
+                               user_name='Alice', query={'path': 'extra.tex'},
+                               body=extra_data, timeout=15)
+            deadline = time.monotonic() + 6
+            attached_extra = None
+            while time.monotonic() < deadline and attached_extra is None:
+                alice.send({'cmd': 'attach', 'path': 'extra.tex'})
+                for msg in list(alice.messages):
+                    if msg.get('type') == 'attached' and msg.get('path') == 'extra.tex':
+                        attached_extra = msg
+                if attached_extra is None:
+                    time.sleep(0.15)
+            self.assertIsNotNone(attached_extra)
+            self.assertEqual(attached_extra['text'], '新建文件内容 🎉\n')
+
+            # 7) 原路径原 inode 落盘（服务端 120ms 原子写回原文件，不移动目录）
+            deadline = time.monotonic() + 5
+            disk_text = None
+            while time.monotonic() < deadline:
+                with open(main_path, 'rb') as handle:
+                    disk_text = handle.read().decode('utf-8')
+                if disk_text == initial:
+                    break
+                time.sleep(0.1)
+            self.assertEqual(disk_text, initial)
+            self.assertTrue(os.path.isdir(project_dir))
+            self.assertTrue(os.path.isfile(os.path.join(project_dir, '.texwerk', 'project.json'))
+                            or os.path.isdir(os.path.join(project_dir, '.texwerk')))
+        finally:
+            alice.stop()
+            bob.stop()
+            srv.stop()
+            self.assertFalse(srv.is_running())
+            self.assertIsNone(srv.ns_dir)
+            shutil.rmtree(project_dir, ignore_errors=True)
+
+
+class TestGtkCollabIntegration(unittest.TestCase):
+    '''GTK 绑定与防冲突测试；在 test-headless 的 Xvfb 下运行。'''
+
+    @classmethod
+    def setUpClass(cls):
+        try:
+            import gi
+            gi.require_version('Gtk', '4.0')
+            gi.require_version('GtkSource', '5')
+            gi.require_version('Adw', '1')
+            from gi.repository import Gtk, GtkSource, Adw
+            Gtk.init()
+            Adw.init()
+        except Exception as error:
+            raise unittest.SkipTest(f'GTK unavailable: {error}')
+        cls.Gtk = Gtk
+        cls.GtkSource = GtkSource
+
+    def setUp(self):
+        self._orig_gettext = getattr(builtins, '_', None)
+        builtins._ = lambda text: text
+
+    def tearDown(self):
+        if self._orig_gettext is None:
+            if hasattr(builtins, '_'):
+                del builtins._
+        else:
+            builtins._ = self._orig_gettext
+
+    def _make_document(self, filename, text):
+        from setzer.document.document import Document
+
+        doc = Document.__new__(Document)
+        doc.filename = filename
+        doc.source_buffer = self.GtkSource.Buffer()
+        doc.source_buffer.set_text(text)
+        doc.source_buffer.set_modified(False)
+        doc.source_buffer.set_enable_undo(True)
+        doc.source_view = self.GtkSource.View.new_with_buffer(doc.source_buffer)
+        doc.view = None
+        doc.controller = None
+        doc.statusbar = None
+        doc.save_date = None
+        doc._disk_signature = None
+        doc._is_shutdown = False
+        doc._loading_from_disk = False
+        doc._in_undo = False
+        doc.line_ending = '\n'
+        doc.connected_functions = {}
+        return doc
+
+    def _make_workspace(self, root_dir, doc):
+        from setzer.helpers.observable import Observable
+
+        class FakeSettings(Observable):
+            def __init__(self):
+                super().__init__()
+                self.values = {
+                    'texwerk_user_name': 'HostUser',
+                    'texwerk_directory': '',
+                    'texwerk_node_path': '',
+                    'texwerk_share_scope': 'local',
+                }
+
+            def get_value(self, section, key):
+                return self.values.get(key)
+
+            def set_value(self, section, key, value):
+                self.values[key] = value
+                self.add_change_code('settings_changed', (section, key, value))
+
+        class FakeWorkspace(Observable):
+            def __init__(self):
+                super().__init__()
+                self.settings = FakeSettings()
+                self.open_documents = [doc]
+                self.project_directories = [root_dir]
+                self.active_document = doc
+                self.actions = None
+
+            def get_active_document(self):
+                return self.active_document
+
+            def get_root_or_active_latex_document(self, document=None):
+                return self.active_document
+
+            def get_root_or_active_typst_document(self):
+                return None
+
+            def get_collab_session(self):
+                return self._collab_session
+
+            def start_collab_session(self, root_dir_arg, project_id=None):
+                self._collab_session = _DummySession(self)
+                return self._collab_session
+
+            def stop_collab_session(self):
+                self._collab_session = None
+
+        ws = FakeWorkspace()
+        ws._collab_session = None
+        return ws
+
+    def test_document_binding_diff_undo_guard_and_disconnect(self):
+        from setzer.collab.session import CollabSession
+        from setzer.document.document import Document
+
+        with tempfile.TemporaryDirectory() as root:
+            path = os.path.join(root, 'main.tex')
+            initial = '你好 🌍 abc\n'
+            with open(path, 'w', encoding='utf-8') as handle:
+                handle.write(initial)
+            doc = self._make_document(path, initial)
+            ws = self._make_workspace(root, doc)
+
+            class FakeBridge:
+                def __init__(self):
+                    self.sent = []
+                    self.queue = []
+                    self._running = True
+
+                def send(self, cmd):
+                    self.sent.append(cmd)
+                    return True
+
+                def drain_pending(self, handler, max_items=2000):
+                    items = list(self.queue[:max_items])
+                    self.queue = self.queue[len(items):]
+                    for item in items:
+                        handler(item)
+                    return len(items)
+
+                def is_running(self):
+                    return self._running
+
+            session = CollabSession(ws, root, project_id='p1')
+            session.bridge = FakeBridge()
+            session.state = 'active'
+            session._attach_document(doc)
+            self.assertIn('main.tex', session.bindings)
+            # 模拟服务端 Y.Text 比本地多出一段（例如协作者已改过）
+            remote_text = '远端:' + initial
+            session._handle_bridge_message({
+                'type': 'attached', 'path': 'main.tex', 'text': remote_text})
+
+            self.assertTrue(doc._collab_managed)
+            self.assertFalse(doc.source_buffer.get_enable_undo())
+            # 本地非空：用 compute_edits 把本地未保存内容合并进 Y.Text（local_batch）
+            local_batches = [c for c in session.bridge.sent if c['cmd'] == 'local_batch']
+            self.assertEqual(len(local_batches), 1)
+            self.assertEqual(doc.get_all_text(), initial)
+
+            # 模拟本地按键插入：发出精确 local_replace，无回声
+            it = doc.source_buffer.get_iter_at_offset(len('你好 🌍'))
+            doc.source_buffer.insert(it, 'XYZ')
+            replaces = [c for c in session.bridge.sent if c['cmd'] == 'local_replace']
+            self.assertEqual(len(replaces), 1)
+            self.assertEqual(replaces[0]['text'], 'XYZ')
+            sent_before_remote = len(session.bridge.sent)
+
+            # 模拟远端增量：应用到 buffer，且不向 bridge 回传（防回声）
+            shadow_before_remote = session.bindings['main.tex'].shadow_text
+            new_shadow = 'REMOTE>>' + shadow_before_remote
+            session._handle_bridge_message({
+                'type': 'text_edits', 'path': 'main.tex',
+                'edits': [{'from': 0, 'to': 0, 'text': 'REMOTE>>'}],
+                'origin': 'remote'})
+            self.assertEqual(doc.get_all_text(), new_shadow)
+            self.assertEqual(session.bindings['main.tex'].shadow_text, new_shadow)
+            self.assertEqual(len(session.bridge.sent), sent_before_remote,
+                             '远端编辑不得回传 local_replace 形成回声')
+
+            # 远端应用期间不记录脏行高亮
+            doc._collab_applying_remote = True
+            self.assertFalse(Document._records_user_edits(doc))
+            doc._collab_applying_remote = False
+
+            # save_to_disk 在协作模式下不覆盖服务端已写入的磁盘文件
+            with open(path, 'w', encoding='utf-8') as handle:
+                handle.write('SERVER_DISK_CONTENT')
+            doc.source_buffer.set_modified(True)
+            self.assertTrue(doc.save_to_disk())
+            with open(path, 'r', encoding='utf-8') as handle:
+                self.assertEqual(handle.read(), 'SERVER_DISK_CONTENT')
+            self.assertFalse(doc.source_buffer.get_modified())
+
+            # save_date_loop 跳过受管文档
+            from setzer.document.document_controller import DocumentController
+            ctrl = DocumentController.__new__(DocumentController)
+            ctrl.document = doc
+            self.assertTrue(ctrl.save_date_loop())
+
+            # Actions 重定向
+            from setzer.workspace.actions.actions import Actions
+            calls = []
+
+            class RecordingCollab:
+                def handles_document(self, d):
+                    return d is doc
+
+                def can_undo(self, d):
+                    return True
+
+                def can_redo(self, d):
+                    return False
+
+                def undo(self, d):
+                    calls.append('undo')
+
+                def redo(self, d):
+                    calls.append('redo')
+
+                def save(self, d):
+                    calls.append('save')
+
+                def compile(self):
+                    calls.append('compile')
+
+            actions = Actions.__new__(Actions)
+            ws._collab_session = RecordingCollab()
+            actions.workspace = ws
+            actions.undo()
+            actions.redo()
+            actions.save()
+            actions.build()
+            actions.save_and_build()
+            self.assertEqual(calls, ['undo', 'redo', 'save', 'compile', 'save'])
+            self.assertTrue(session.can_undo(doc) is False)  # binding.can_undo 默认 False，由 undo_state 驱动
+            session._handle_bridge_message({'type': 'undo_state', 'path': 'main.tex',
+                                            'can_undo': True, 'can_redo': True})
+            self.assertTrue(session.can_undo(doc))
+            self.assertTrue(session.can_redo(doc))
+
+            # 停止后恢复本地状态、恢复 undo 设置，且 Observable 回调全部断开
+            session.stop(block=True)
+            self.assertFalse(doc._collab_managed)
+            self.assertTrue(doc.source_buffer.get_enable_undo())
+            self.assertFalse(session.handles_document(doc))
+            self.assertEqual(ws.connected_functions.get('new_document'), None)
+            self.assertEqual(ws.connected_functions.get('document_removed'), None)
+            self.assertEqual(ws.connected_functions.get('new_active_document'), None)
+
+    def test_shareable_filter_and_project_dir_resolution(self):
+        from setzer.collab.session import is_shareable_text_file, project_directory_for_document
+
+        with tempfile.TemporaryDirectory() as root:
+            sub = os.path.join(root, 'chapters')
+            os.makedirs(sub)
+            tex = os.path.join(sub, 'ch1.tex')
+            with open(tex, 'w', encoding='utf-8') as handle:
+                handle.write('hi')
+            pdf = os.path.join(root, 'a.pdf')
+            with open(pdf, 'wb') as handle:
+                handle.write(b'%PDF-1.4\x00')
+            self.assertTrue(is_shareable_text_file(tex))
+            self.assertFalse(is_shareable_text_file(pdf))
+
+            doc = self._make_document(tex, 'hi')
+            ws = self._make_workspace(root, doc)
+            ws.project_directories = [root, sub]
+            self.assertEqual(project_directory_for_document(ws, doc), sub)
+            ws.project_directories = []
+            root_tex = os.path.join(root, 'root.tex')
+            with open(root_tex, 'w', encoding='utf-8') as handle:
+                handle.write('root')
+            doc_root = self._make_document(root_tex, 'root')
+            ws.get_root_or_active_latex_document = lambda document=None: doc_root
+            self.assertEqual(project_directory_for_document(ws, doc), root)
+            ws.get_root_or_active_latex_document = lambda document=None: doc
+            self.assertEqual(project_directory_for_document(ws, doc), sub)
+
+            class FakeRootDoc:
+                def get_filename(self):
+                    return root_tex
+            ws.get_root_or_active_latex_document = lambda document=None: FakeRootDoc()
+            self.assertEqual(project_directory_for_document(ws, doc), root)
+
+    def test_full_session_live_sync_with_browser_peer(self):
+        ready, reason = runtime_ready_for_integration()
+        if not ready:
+            self.skipTest(reason)
+        from gi.repository import GLib
+        from urllib.parse import quote
+        from setzer.collab.session import CollabSession
+
+        checkout = os.path.realpath(texwerk_checkout_for_tests())
+        root = tempfile.mkdtemp(prefix='tw-gtk-session-')
+        project_id = 'gtkhost'
+        main_path = os.path.join(root, 'main.tex')
+        initial = 'start 🌍 body\n'
+        with open(main_path, 'w', encoding='utf-8') as handle:
+            handle.write(initial)
+        doc = self._make_document(main_path, initial)
+        ws = self._make_workspace(root, doc)
+        ws.settings.values['texwerk_directory'] = checkout
+        ws.settings.values['texwerk_share_scope'] = 'local'
+
+        def pump(duration):
+            end = time.monotonic() + duration
+            while time.monotonic() < end:
+                while GLib.MainContext.default().iteration(False):
+                    pass
+                time.sleep(0.015)
+
+        session = CollabSession(ws, root, project_id=project_id)
+        peer = _SidecarClient(checkout, 'BrowserPeer')
+        try:
+            self.assertTrue(session.start())
+            deadline = time.monotonic() + 25
+            while time.monotonic() < deadline and session.state != 'active':
+                pump(0.05)
+            self.assertEqual(session.state, 'active',
+                             f'expected active session, got {session.state} ({session.state_detail})')
+            # attach 绑定对象创建即开启 _collab_managed 保护；增量同步待 attach 握手完成后开始
+            self.assertTrue(session.is_document_managed(doc))
+            deadline = time.monotonic() + 10
+            binding = session.get_binding_for_document(doc)
+            while time.monotonic() < deadline and (binding is None or not binding.attached):
+                pump(0.05)
+                binding = session.get_binding_for_document(doc)
+            self.assertIsNotNone(binding)
+            self.assertTrue(binding.attached)
+            self.assertTrue(session.handles_document(doc))
+            pump(0.1)
+            self.assertEqual(binding.shadow_text, initial)
+
+            # 浏览器协作者上线并 attach
+            peer.start()
+            peer_url = (session.base_url.replace('http://', 'ws://', 1)
+                        + '/ws?project=' + quote(project_id, safe='') + '&name=BrowserPeer')
+            peer.send({'cmd': 'connect', 'url': peer_url})
+            peer.wait_for(lambda m: m.get('type') == 'synced', timeout=10, description='peer synced')
+            peer.send({'cmd': 'attach', 'path': 'main.tex'})
+            peer.wait_for(lambda m: m.get('type') == 'attached' and m.get('path') == 'main.tex',
+                          description='peer attached')
+            pump(0.2)
+
+            # 1) 本地 GTK buffer 输入 → 浏览器端收到；远端再插一段 → GTK buffer 更新且不回声
+            offset_1 = len('start 🌍')
+            doc.source_buffer.insert(doc.source_buffer.get_iter_at_offset(offset_1), '本地')
+            expected_1 = 'start 🌍本地 body\n'
+            deadline = time.monotonic() + 8
+            while time.monotonic() < deadline and peer.texts.get('main.tex') != expected_1:
+                pump(0.04)
+            self.assertEqual(peer.texts.get('main.tex'), expected_1)
+            self.assertEqual(doc.get_all_text(), expected_1)
+
+            peer.send({'cmd': 'local_replace', 'path': 'main.tex',
+                       'from': 0, 'to': 0, 'text': 'REMOTE/'})
+            expected_2 = 'REMOTE/' + expected_1
+            deadline = time.monotonic() + 8
+            while time.monotonic() < deadline and doc.get_all_text() != expected_2:
+                pump(0.04)
+            self.assertEqual(doc.get_all_text(), expected_2)
+            pump(0.3)
+            self.assertEqual(peer.texts.get('main.tex'), expected_2, '远端编辑不得回声翻倍')
+            self.assertEqual(binding.shadow_text, expected_2)
+
+            # 2) 只撤销本地自己的编辑，浏览器端的前缀保留
+            session.undo(doc)
+            expected_3 = 'REMOTE/' + initial
+            deadline = time.monotonic() + 8
+            while time.monotonic() < deadline and (doc.get_all_text() != expected_3
+                                                  or peer.texts.get('main.tex') != expected_3):
+                pump(0.04)
+            self.assertEqual(doc.get_all_text(), expected_3)
+            self.assertEqual(peer.texts.get('main.tex'), expected_3)
+            self.assertEqual(binding.shadow_text, expected_3)
+
+            # 3) 等服务端 120ms 落盘 + 700ms 基线对齐，无 mtime 冲突弹窗/重载
+            deadline = time.monotonic() + 6
+            disk_ok = False
+            while time.monotonic() < deadline and not disk_ok:
+                pump(0.2)
+                with open(main_path, 'rb') as handle:
+                    disk_ok = handle.read().decode('utf-8') == expected_3
+            self.assertTrue(disk_ok, '服务端必须把合并结果写回原目录原文件')
+            pump(1.4)  # 跨过一次 700ms baseline 检查
+            self.assertEqual(doc.get_all_text(), expected_3)
+            self.assertFalse(doc.source_buffer.get_modified())
+        finally:
+            session.stop(block=True)
+            peer.stop()
+            self.assertFalse(doc._collab_managed)
+            shutil.rmtree(root, ignore_errors=True)
+
+    def test_cursor_overlay_draws_remote_peers_offscreen(self):
+        import cairo
+        from gi.repository import GLib, GtkSource
+        from setzer.collab.cursors import CursorOverlayManager
+
+        Gtk = self.Gtk
+        buffer = GtkSource.Buffer()
+        buffer.set_text('hello remote cursor world\n')
+        view = GtkSource.View.new_with_buffer(buffer)
+        scrolled = Gtk.ScrolledWindow()
+        scrolled.set_child(view)
+        box = Gtk.Box()
+        box.append(scrolled)
+        overlay_widget = Gtk.Overlay()
+        overlay_widget.set_child(box)
+        win = Gtk.Window()
+        win.set_default_size(640, 360)
+        win.set_child(overlay_widget)
+        win.present()
+        for _ in range(8):
+            while GLib.MainContext.default().iteration(False):
+                pass
+
+        doc = type('DocStub', (), {})()
+        doc.source_buffer = buffer
+        doc.source_view = view
+        doc.view = None
+
+        manager = CursorOverlayManager()
+        peers = [
+            {'name': 'Bob', 'color': '#e01b24', 'file': 'main.tex', 'head': 5, 'anchor': 2},
+            {'name': 'Other', 'color': '#3584e4', 'file': 'other.tex', 'head': 1, 'anchor': 1},
+        ]
+        try:
+            manager.update({doc: 'main.tex'}, peers)
+            overlay = manager.overlays.get(doc)
+            self.assertIsNotNone(overlay)
+            self.assertIs(overlay.overlay, overlay_widget)
+            self.assertTrue(overlay.draw_area.get_visible())
+            # 只分发属于当前文档的协作者
+            self.assertEqual(len(overlay.peers), 2 - 1)
+
+            # 直接在 Cairo 离屏表面上跑绘制函数（覆盖 PangoCairo.create_layout 与标签渲染）
+            surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, 640, 360)
+            ctx = cairo.Context(surface)
+            overlay._on_draw(overlay.draw_area, ctx, 640, 360, None)
+            data = surface.get_data()
+            nonzero_alpha = sum(1 for i in range(3, len(data), 4) if data[i] != 0)
+            self.assertGreater(nonzero_alpha, 10)
+
+            # 其他文件的光标或协作者离开后自动移除叠层
+            manager.update({doc: 'main.tex'}, [peers[1]])
+            self.assertEqual(manager.overlays, {})
+            manager.update({doc: 'main.tex'}, [peers[0]])
+            self.assertIsNotNone(manager.overlays.get(doc))
+        finally:
+            manager.shutdown()
+            win.set_child(None)
+
+    def test_header_collab_dialog_builds_and_icons_exist(self):
+        import gi
+        gi.require_version('Adw', '1')
+        from gi.repository import Adw
+        from setzer.app.ui_zoom import UIZoomManager
+        from setzer.collab.ui import CollabHeaderController
+
+        with tempfile.TemporaryDirectory() as root:
+            path = os.path.join(root, 'main.tex')
+            with open(path, 'w', encoding='utf-8') as handle:
+                handle.write('x')
+            doc = self._make_document(path, 'x')
+            ws = self._make_workspace(root, doc)
+
+            Gtk = self.Gtk
+
+            class FakeHeaderView:
+                def __init__(self):
+                    self.share_button = Gtk.Button()
+
+            view = FakeHeaderView()
+            controller = CollabHeaderController(ws, view)
+            # 居中 Adw.Dialog 而非锚定 Popover；宽度取设置页同款 M 档 600。
+            self.assertIsInstance(controller.dialog, Adw.Dialog)
+            self.assertFalse(hasattr(controller, 'popover'))
+            self.assertEqual(controller.dialog.get_content_width(), UIZoomManager.scale_px(600))
+            # 顶栏按钮默认隐藏（主入口在汉堡菜单）；开启设置且有活动已保存文档时可见。
+            self.assertFalse(controller.button.get_visible())
+            ws.settings.set_value('preferences', 'show_collab_share_button', True)
+            self.assertTrue(controller.button.get_visible())
+            ws.settings.set_value('preferences', 'show_collab_share_button', False)
+            self.assertFalse(controller.button.get_visible())
+
+            # 隐藏顶栏按钮时，工作区共享对话框入口仍然委托给同一控制器。
+            from setzer.workspace.workspace import Workspace
+            from unittest import mock
+            opened = mock.Mock()
+            ws.headerbar = type('FakeHB', (), {'collab_controller': type(
+                'FakeCtrl', (), {'open_dialog': opened})()})()
+            Workspace.open_collab_share_dialog(ws)
+            opened.assert_called_once_with()
+            icon_theme = Gtk.IconTheme.get_for_display(view.share_button.get_display())
+            for icon in ('folder-publicshare-symbolic', 'screen-shared-symbolic',
+                         'edit-copy-symbolic', 'object-select-symbolic', 'web-browser-symbolic'):
+                self.assertTrue(icon_theme.has_icon(icon), f'missing icon: {icon}')
+
+            # setup 分支与 ready 分支都能无异常构建
+            controller._build_content(('setup', 'idle'))
+            controller._build_content(('ready', 'idle'))
+            controller._build_content(('ready', 'starting'))
+            dummy = _DummySession(ws)
+            dummy.state = 'active'
+            dummy.share_url = 'http://192.168.31.107:43210/?project=p1'
+            ws._collab_session = dummy
+            controller._sync_session_subscription()
+            controller._build_content(('ready', 'active'))
+            self.assertEqual(controller._link_entry.get_text(), dummy.share_url)
+            self.assertIsNotNone(controller._members_label.get_label())
+            # 局域网 URL 显示可扫码二维码；127.0.0.1 回环链接对手机无意义，自动隐藏。
+            self.assertTrue(controller._qr_widget.get_visible())
+            matrix = controller._qr_widget.get_matrix()
+            self.assertIsNotNone(matrix)
+            self.assertGreaterEqual(len(matrix), 21)
+            dummy.share_url = 'http://127.0.0.1:43210/?project=p1'
+            controller._update_dynamic_labels()
+            self.assertFalse(controller._qr_box.get_visible())
+            dummy.share_url = 'http://192.168.31.107:43210/?project=p1'
+            controller._update_dynamic_labels()
+            self.assertTrue(controller._qr_box.get_visible())
+            ws.stop_collab_session()
+            controller._sync_session_subscription()
+
+    def test_qr_code_matrix_decodes_with_zbar(self):
+        import ctypes
+        import cairo
+        from setzer.collab.qr import QRCodeWidget, encode_qr_matrix, matrix_to_luminance_bytes
+
+        url = 'http://192.168.31.107:59349/?project=%E5%BC%80%E9%A2%98%E6%9D%90%E6%96%99'
+        matrix = encode_qr_matrix(url)
+        if matrix is None:
+            self.skipTest('libqrencode not available')
+        self.assertEqual(len(matrix), len(matrix[0]))
+        # 三个角的定位符外框左上角必须为黑模块
+        self.assertEqual(matrix[0][0], 1)
+        self.assertEqual(matrix[0][-1], 1)
+        self.assertEqual(matrix[-1][0], 1)
+
+        # 离屏 Cairo 绘制：确认 _on_draw 产生真实黑白像素而非空画布。
+        widget = QRCodeWidget(size_px=200)
+        self.assertTrue(widget.set_text(url))
+        surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, 200, 200)
+        ctx = cairo.Context(surface)
+        widget._on_draw(widget, ctx, 200, 200)
+        surface.flush()
+        data = surface.get_data()
+        blue = [data[i] for i in range(0, len(data), 4)]
+        self.assertLess(min(blue), 30)
+        self.assertGreater(max(blue), 240)
+
+        try:
+            z = ctypes.CDLL('libzbar.so.0')
+        except OSError:
+            self.skipTest('libzbar not available')
+        z.zbar_image_scanner_create.restype = ctypes.c_void_p
+        z.zbar_image_create.restype = ctypes.c_void_p
+        z.zbar_image_set_format.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+        z.zbar_image_set_size.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_uint]
+        z.zbar_image_set_data.argtypes = [
+            ctypes.c_void_p, ctypes.c_void_p, ctypes.c_ulong, ctypes.c_void_p]
+        z.zbar_scan_image.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+        z.zbar_image_first_symbol.argtypes = [ctypes.c_void_p]
+        z.zbar_image_first_symbol.restype = ctypes.c_void_p
+        z.zbar_symbol_get_data.argtypes = [ctypes.c_void_p]
+        z.zbar_symbol_get_data.restype = ctypes.c_char_p
+        z.zbar_image_destroy.argtypes = [ctypes.c_void_p]
+        z.zbar_image_scanner_destroy.argtypes = [ctypes.c_void_p]
+
+        raw, side = matrix_to_luminance_bytes(matrix)
+        buf = (ctypes.c_ubyte * len(raw)).from_buffer_copy(raw)
+        scanner = z.zbar_image_scanner_create()
+        img = z.zbar_image_create()
+        try:
+            z.zbar_image_set_format(img, 0x30303859)  # fourcc 'Y800'
+            z.zbar_image_set_size(img, side, side)
+            z.zbar_image_set_data(img, buf, len(raw), None)
+            self.assertEqual(z.zbar_scan_image(scanner, img), 1)
+            sym = z.zbar_image_first_symbol(img)
+            self.assertTrue(bool(sym))
+            decoded = z.zbar_symbol_get_data(sym).decode('utf-8')
+            self.assertEqual(decoded, url)
+        finally:
+            # 解绑 Python 侧 buffer 后再销毁 image，避免 libzbar 默认 free() 释放 Python 内存。
+            z.zbar_image_set_data(img, None, 0, None)
+            z.zbar_image_destroy(img)
+            z.zbar_image_scanner_destroy(scanner)
+
+
+def fork_checkout_for_tests():
+    return os.environ.get(
+        'NEOSETZER_TEXWERK_FORK_TEST_DIR', '/home/sam/Desktop/texwerk-neosetzer')
+
+
+def fork_runtime_ready():
+    fork_dir = fork_checkout_for_tests()
+    if not server.supports_host_compile(fork_dir):
+        return False, 'NeoSetzer TeXWerk fork checkout not built'
+    ok, reason = server.check_texwerk_dir(fork_dir)
+    if not ok:
+        return False, 'fork checkout incomplete: ' + reason
+    if server.resolve_bwrap() is None:
+        return False, 'bubblewrap missing'
+    node_exe = server.resolve_node_executable()
+    if node_exe is None:
+        return False, 'node missing'
+    version, _s, _e = server.probe_node_version(node_exe)
+    if version is None or version < server.MIN_NODE_VERSION:
+        return False, 'node >= 22.18 required'
+    phitex = shutil.which('phitex') or os.path.expanduser('~/.local/bin/phitex')
+    if not os.path.isfile(phitex) or not os.access(phitex, os.X_OK):
+        return False, 'phitex missing'
+    return True, ''
+
+
+class TestForkHostCompile(TestGtkCollabIntegration):
+    '''fork 外部编译模式：编译完全由 NeoSetzer 本机 PhiTeX 执行，TeXWerk 分发 PDF。'''
+
+    def test_build_bwrap_external_flags_keep_token_out_of_command_argv(self):
+        cmd = server.build_bwrap_argv(
+            '/usr/bin/bwrap', '/usr/bin/node', '/tmp/tw', '/tmp/proj', 'p',
+            '/tmp/ns', '127.0.0.1', 12345, external_compile=True,
+            control_token='secret-token-xyz', compiler_label='NeoSetzer (PhiTeX)')
+        dash = cmd.index('--')
+        self.assertIn('--external-compile', cmd)
+        self.assertIn('--project-map', cmd[dash:])
+        self.assertIn('p=/tmp/ns/root/p', cmd[dash:])
+        self.assertNotIn('secret-token-xyz', cmd[dash:])
+        env_pairs = [
+            (cmd[i + 1], cmd[i + 2])
+            for i in range(dash - 2) if cmd[i] == '--setenv'
+        ]
+        self.assertIn(('TEXWERK_CONTROL_TOKEN', 'secret-token-xyz'), env_pairs)
+
+    def test_fork_settings_defaults(self):
+        from setzer.settings.settings import Settings, _IMPORT_ENUM_VALUES
+        self.assertEqual(_IMPORT_ENUM_VALUES['texwerk_web_compile'], ('auto', 'ask', 'deny'))
+        s = Settings.__new__(Settings)
+        s.defaults = {}
+        s.set_defaults()
+        self.assertEqual(s.defaults['preferences']['texwerk_web_compile'], 'auto')
+
+    def test_browser_url_and_seed_existing_pdf(self):
+        import base64
+        import threading
+        import types
+        from urllib.parse import parse_qs, urlparse
+        from setzer.collab import host_build as hb_mod
+        from setzer.collab.session import CollabSession
+
+        with tempfile.TemporaryDirectory() as root:
+            session = CollabSession.__new__(CollabSession)
+            session.root_dir = os.path.realpath(root)
+            session.settings = None
+            session.base_url = 'http://192.168.31.107:23456'
+            session.project_id = 'paper'
+            session.user_name = 'Sam Lee'
+            session.share_url = session.base_url + '/?project=paper'
+            session._stopping = False
+            session.external_compile = True
+            session.control_token = 'tok'
+            bqs = parse_qs(urlparse(session.browser_url).query)
+            self.assertEqual(bqs['project'], ['paper'])
+            self.assertEqual(bqs['name'], ['Sam Lee'])
+            self.assertNotIn('name=', session.share_url)
+
+            tex_path = os.path.join(root, 'main.tex')
+            with open(tex_path, 'w', encoding='utf-8') as fh:
+                fh.write('\\documentclass{article}\\begin{document}Hi\\end{document}\n')
+            pdf_bytes = b'%PDF-1.4\n%existing-preview-bytes\n%%EOF\n'
+            pdf_path = os.path.join(root, 'main.pdf')
+            with open(pdf_path, 'wb') as fh:
+                fh.write(pdf_bytes)
+            with open(os.path.join(root, 'main.synctex.gz'), 'wb') as fh:
+                fh.write(b'gz-synctex-bytes')
+            doc = types.SimpleNamespace(
+                get_filename=lambda: tex_path,
+                preview=types.SimpleNamespace(pdf_filename=pdf_path))
+            session.workspace = types.SimpleNamespace(
+                get_preview_target_document=lambda: doc,
+                get_active_document=lambda: doc)
+            session.rel_path_for_filename = (
+                lambda fn: CollabSession.rel_path_for_filename(session, fn))
+            session.server_settings = {'mainFile': 'main.tex'}
+
+            calls = []
+            done = threading.Event()
+            orig_request = hb_mod.api_request
+
+            def fake_request(base_url, project_id, method, path, body=None, token=None, timeout=30):
+                calls.append((path, body, token))
+                done.set()
+                return {'compile': {'rev': 1, 'hasPdf': True}}
+
+            hb_mod.api_request = fake_request
+            try:
+                coord = hb_mod.HostBuildCoordinator(session)
+                session._host_build = coord
+                self.assertTrue(coord.seed_existing_pdf())
+                self.assertTrue(done.wait(5))
+                # 每会话只 seed 一次，重复调用不重复上传
+                self.assertFalse(coord.seed_existing_pdf())
+            finally:
+                hb_mod.api_request = orig_request
+            self.assertEqual(len(calls), 1)
+            path, body, token = calls[0]
+            self.assertEqual(path, '/api/host/compile')
+            self.assertEqual(token, 'tok')
+            self.assertEqual(body['phase'], 'done')
+            self.assertTrue(body['ok'])
+            self.assertEqual(body['mainFile'], 'main.tex')
+            self.assertEqual(base64.b64decode(body['pdfBase64']), pdf_bytes)
+            self.assertEqual(base64.b64decode(body['synctexBase64']), b'gz-synctex-bytes')
+            coord.shutdown()
+
+    def test_comments_chat_live_sync_and_discuss_window(self):
+        ready, reason = fork_runtime_ready()
+        if not ready:
+            self.skipTest(reason)
+        import time
+        from gi.repository import GLib
+        from setzer.collab import offsets
+        from setzer.collab.discuss_window import CollabDiscussWindow
+        from setzer.collab.server import api_request
+        from setzer.collab.session import CollabSession
+
+        fork_dir = os.path.realpath(fork_checkout_for_tests())
+        root = tempfile.mkdtemp(prefix='tw-fork-discuss-')
+        project_id = 'forkdiscuss'
+        # 第 2 行故意带 emoji：验证 Yjs UTF-16 ↔ Python 码点偏移双向换算精确无误
+        initial = ('\\documentclass{article}\n\\begin{document}\n'
+                   'pre\n\U0001F600 Alpha beta gamma\n\\end{document}\n')
+        main_path = os.path.join(root, 'main.tex')
+        with open(main_path, 'w', encoding='utf-8') as handle:
+            handle.write(initial)
+        doc = self._make_document(main_path, initial)
+        doc.controller = None
+        ws = self._make_workspace(root, doc)
+        ws.settings.values['texwerk_directory'] = fork_dir
+        ws.settings.values['texwerk_share_scope'] = 'local'
+        ws.settings.values['texwerk_web_compile'] = 'auto'
+        ws.settings.values['auto_build'] = False
+        ws.settings.values['auto_build_delay'] = 5.0
+
+        session = CollabSession(ws, root, project_id=project_id)
+        session.start()
+        ws._collab_session = session
+
+        def pump(seconds):
+            end = time.monotonic() + seconds
+            while time.monotonic() < end:
+                while GLib.MainContext.default().iteration(False):
+                    pass
+                time.sleep(0.02)
+
+        def pump_until(pred, timeout_s):
+            end = time.monotonic() + timeout_s
+            while time.monotonic() < end:
+                pump(0.05)
+                if pred():
+                    return True
+            return bool(pred())
+
+        win = None
+        try:
+            self.assertTrue(pump_until(
+                lambda: session.state in ('active', 'error'), 25),
+                f'state={session.state} detail={session.state_detail}')
+            self.assertEqual(session.state, 'active', session.state_detail)
+            self.assertTrue(pump_until(
+                lambda: (session.get_binding_for_document(doc) is not None
+                         and session.get_binding_for_document(doc).attached), 15))
+
+            # --- WebUI 用户在 emoji 后面对 beta 发评论 ---
+            cp_from = initial.index('beta')
+            cp_to = cp_from + len('beta')
+            web_from = offsets.cp_to_utf16(initial, cp_from)
+            web_to = offsets.cp_to_utf16(initial, cp_to)
+            api_request(session.base_url, project_id, 'POST', '/api/comments',
+                        user_name='WebAlice',
+                        body={'op': 'create', 'path': 'main.tex', 'from': web_from,
+                              'to': web_to, 'text': 'Web comment on beta'})
+            self.assertTrue(pump_until(
+                lambda: (session.open_comment_count == 1
+                         and session.comment_threads
+                         and session.comment_threads[0].get('from') == cp_from
+                         and session.comment_threads[0].get('to') == cp_to), 15),
+                f'threads={session.comment_threads}')
+            thread = session.comment_threads[0]
+            self.assertEqual(thread['line'], 4)
+            self.assertEqual(thread['path'], 'main.tex')
+            # 未关闭评论自动在源码 buffer 加高亮 tag
+            tag_ranges = [e[2] for e in session._highlight_buffers.values()]
+            self.assertTrue(any((cp_from, cp_to) in ranges for ranges in tag_ranges))
+            tid = thread['id']
+
+            # --- WebUI 用户发聊天（提及 HostUser） ---
+            api_request(session.base_url, project_id, 'POST', '/api/chat',
+                        user_name='WebAlice',
+                        body={'text': 'hello from web @HostUser'})
+            self.assertTrue(pump_until(
+                lambda: any(m.get('text') == 'hello from web @HostUser'
+                            for m in session.chat_messages), 15))
+            self.assertEqual(session.unread_chat_count, 1)
+            self.assertEqual(session.unread_mention_count, 1)
+
+            # --- 窗口 UI：卡片构建、回复草稿保留、过滤 ---
+            win = CollabDiscussWindow(ws)
+            win.show_tab('comments')
+            win.refresh()
+            self.assertIn(tid, win._cards)
+            card = win._cards[tid]
+            card.reply_entry.set_text('unsent draft reply')
+            api_request(session.base_url, project_id, 'POST', '/api/comments',
+                        user_name='WebAlice',
+                        body={'op': 'reply', 'id': tid, 'text': 'second from web'})
+            self.assertTrue(pump_until(
+                lambda: (session.comment_threads
+                         and len(session.comment_threads[0].get('messages') or []) >= 2), 15))
+            win.refresh()
+            self.assertEqual(card.reply_entry.get_text(), 'unsent draft reply')
+
+            # --- NeoSetzer 端回复 / Resolve / 发聊天，WebUI（HTTP 视角）立即可见 ---
+            self.assertTrue(session.reply_comment(tid, 'Reply from NeoSetzer'))
+            self.assertTrue(session.send_chat_message('Chat reply from desktop'))
+            self.assertTrue(session.set_comment_resolved(tid, True))
+
+            def web_sees_done():
+                try:
+                    cdata = api_request(session.base_url, project_id, 'GET', '/api/comments')
+                    cthreads = (cdata or {}).get('threads') or []
+                    mine = next((t for t in cthreads if t.get('id') == tid), None)
+                    mtexts = [m['text'] for m in mine['messages']] if mine else []
+                    chdata = api_request(session.base_url, project_id, 'GET', '/api/chat')
+                    chtexts = [m['text'] for m in (chdata or {}).get('messages', [])]
+                    return (mine is not None and mine.get('resolved') is True
+                            and 'Reply from NeoSetzer' in mtexts
+                            and 'Chat reply from desktop' in chtexts)
+                except Exception:
+                    return False
+
+            self.assertTrue(pump_until(web_sees_done, 15))
+            self.assertTrue(pump_until(lambda: session.open_comment_count == 0, 15))
+            self.assertTrue(pump_until(
+                lambda: all(not e[2] for e in session._highlight_buffers.values()), 10))
+
+            # 已解决卡片在 Open 过滤下隐藏，切 All 显示；Chat 页渲染消息行
+            win.refresh()
+            self.assertNotIn(tid, win._cards)
+            win._comment_filter = 'all'
+            win.filter_group.set_active_name('all')
+            win.refresh()
+            self.assertIn(tid, win._cards)
+
+            win.show_tab('chat')
+            win.refresh()
+            self.assertGreaterEqual(len(win._chat_row_order), 2)
+
+            # --- NeoSetzer 端在 emoji 后选中 gamma 创建评论（验 UTF-16 反向换算） ---
+            gamma_cp = initial.index('gamma')
+            buf = doc.source_buffer
+            buf.select_range(buf.get_iter_at_offset(gamma_cp),
+                             buf.get_iter_at_offset(gamma_cp + len('gamma')))
+            anchor = session.get_active_selection_anchor()
+            self.assertIsNotNone(anchor)
+            rel, a, b, line_1, quote, _doc = anchor
+            self.assertEqual((a, b, quote), (gamma_cp, gamma_cp + 5, 'gamma'))
+            self.assertTrue(session.create_comment(rel, a, b, 'Comment from desktop on gamma', line=line_1))
+            self.assertTrue(pump_until(
+                lambda: any(t.get('path') == 'main.tex' and t.get('from') == gamma_cp
+                            and t.get('to') == gamma_cp + 5 for t in session.comment_threads), 15))
+
+            # 真实 map 窗口触发 map -> refresh 回调，并走 _is_viewing_discuss / toast 分支
+            import sys
+            hook_errors = []
+            prev_excepthook = sys.excepthook
+            sys.excepthook = lambda et, ev, tb: hook_errors.append((et, ev))
+            prev_ws_win = getattr(ws, 'collab_discuss_window', None)
+            try:
+                ws.collab_discuss_window = win
+                win.show_tab('chat')
+                win.present()
+                pump(0.4)
+                # 直接调用，确保窗口未聚焦时也不抛 AttributeError
+                viewing_chat = session._is_viewing_discuss('chat')
+                self.assertIsInstance(viewing_chat, bool)
+                session._notify_discuss_toasts(session.comment_threads, set(), set())
+                session.mark_chat_read()
+                self.assertEqual(hook_errors, [])
+            finally:
+                ws.collab_discuss_window = prev_ws_win
+                sys.excepthook = prev_excepthook
+
+            # 关窗回调只隐藏不销毁
+            self.assertTrue(win._on_close_request(win))
+            self.assertFalse(win.get_visible())
+            win.destroy()
+            win = None
+        finally:
+            if win is not None:
+                win.destroy()
+            session.stop(block=True)
+            self.assertFalse(doc._collab_managed)
+            shutil.rmtree(root, ignore_errors=True)
+
+    def test_ai_annotations_webui_live_sync_and_web_send(self):
+        ready, reason = fork_runtime_ready()
+        if not ready:
+            self.skipTest(reason)
+        import time
+        from gi.repository import GLib
+        from setzer.ai_fix.presets import default_annotation_presets
+        from setzer.collab import offsets
+        from setzer.collab.server import api_request
+        from setzer.collab.session import CollabSession
+        from setzer.document.ai_annotations.ai_annotations import AiAnnotations
+
+        fork_dir = os.path.realpath(fork_checkout_for_tests())
+        root = tempfile.mkdtemp(prefix='tw-fork-ai-')
+        project_id = 'forkai'
+        # emoji 在批注文字之前：专门验证 UTF-16 RelativePosition ↔ 码点偏移换算
+        initial = ('\\documentclass{article}\n\\begin{document}\n'
+                   '😀 Alpha beta gamma\n\\end{document}\n')
+        main_path = os.path.join(root, 'main.tex')
+        with open(main_path, 'w', encoding='utf-8') as handle:
+            handle.write(initial)
+        doc = self._make_document(main_path, initial)
+        ws = self._make_workspace(root, doc)
+        doc.settings = ws.settings
+        doc.ai_annotations = AiAnnotations(doc)
+        ws.settings.values['texwerk_directory'] = fork_dir
+        ws.settings.values['texwerk_share_scope'] = 'local'
+        ws.settings.values['texwerk_web_compile'] = 'auto'
+        ws.settings.values['auto_build'] = False
+        ws.settings.values['ai_fix_enabled'] = True
+        ws.settings.values['ai_annotation_presets'] = default_annotation_presets()
+        ws.settings.values['ai_fix_annotation_trusted_dirs'] = [root]
+
+        sender_calls = []
+
+        class FakeSender(object):
+            def send_annotations(self, entries, on_sent=None):
+                sender_calls.append(list(entries))
+                for d, ann in entries:
+                    d.ai_annotations.mark_sent(ann['id'], True)
+                if on_sent is not None:
+                    on_sent()
+
+        ws.get_annotation_sender = lambda: FakeSender()
+        ws.get_annotation_entries = lambda: [
+            (d, a) for d in ws.open_documents
+            for a in d.ai_annotations.get_all()]
+
+        session = CollabSession(ws, root, project_id=project_id)
+        session.start()
+        ws._collab_session = session
+
+        def pump(seconds):
+            end = time.monotonic() + seconds
+            while time.monotonic() < end:
+                while GLib.MainContext.default().iteration(False):
+                    pass
+                time.sleep(0.02)
+
+        def pump_until(pred, timeout_s):
+            end = time.monotonic() + timeout_s
+            while time.monotonic() < end:
+                pump(0.05)
+                if pred():
+                    return True
+            return bool(pred())
+
+        def http_ai():
+            return api_request(session.base_url, project_id, 'GET', '/api/ai-annotations')
+
+        try:
+            self.assertTrue(pump_until(
+                lambda: session.state in ('active', 'error'), 25),
+                f'state={session.state} detail={session.state_detail}')
+            self.assertEqual(session.state, 'active', session.state_detail)
+            self.assertTrue(pump_until(
+                lambda: (session.get_binding_for_document(doc) is not None
+                         and session.get_binding_for_document(doc).attached), 15))
+            # 预设列表与 AI 开关已发布到 Y.Doc（网页下拉立即有项可选）
+            self.assertTrue(pump_until(
+                lambda: len(http_ai().get('presets') or []) > 0
+                and http_ai().get('aiEnabled') is True, 15), 'presets not published')
+
+            # --- 1. 本机创建批注 -> 网页端实时看到 ---
+            alpha_cp = initial.index('Alpha')
+            ann = doc.ai_annotations.add_at_range(
+                alpha_cp, alpha_cp + 5, comment='Improve alpha', preset='improve-writing')
+            self.assertIsNotNone(ann)
+            u16_alpha = offsets.cp_to_utf16(initial, alpha_cp)
+
+            def web_sees_local():
+                items = http_ai().get('annotations') or []
+                return any(i.get('comment') == 'Improve alpha' and i.get('from') == u16_alpha
+                           and i.get('quote') == 'Alpha' and i.get('preset') == 'improve-writing'
+                           for i in items)
+
+            self.assertTrue(pump_until(web_sees_local, 15),
+                            f'http={http_ai()} local_key={ann.get("collab_key")}')
+            key1 = ann['collab_key']
+            self.assertTrue(key1)
+
+            # --- 2. 网页端改指令/预设 -> 本机模型同步更新 ---
+            api_request(session.base_url, project_id, 'POST', '/api/ai-annotations',
+                        user_name='WebBob',
+                        body={'op': 'update', 'id': key1, 'comment': 'Edited on web',
+                              'preset': 'fix-latex-code'})
+            self.assertTrue(pump_until(
+                lambda: ann.get('comment') == 'Edited on web'
+                and ann.get('preset') == 'fix-latex-code', 15),
+                f'ann={ann}')
+
+            # --- 3. 网页端在 emoji 后新建第二条 -> 本机码点区间与高亮准确 ---
+            gamma_cp = initial.index('gamma')
+            u16_gamma = offsets.cp_to_utf16(initial, gamma_cp)
+            created_resp = api_request(session.base_url, project_id, 'POST', '/api/ai-annotations',
+                                       user_name='WebBob',
+                                       body={'op': 'create', 'path': 'main.tex',
+                                             'from': u16_gamma, 'to': u16_gamma + 5,
+                                             'comment': 'Web gamma note', 'preset': None})
+            key2 = created_resp.get('id')
+            self.assertTrue(key2)
+
+            def local_has_second():
+                return any(a.get('collab_key') == key2 for a in doc.ai_annotations.get_all())
+
+            self.assertTrue(pump_until(local_has_second, 15))
+            ann2 = next(a for a in doc.ai_annotations.get_all() if a.get('collab_key') == key2)
+            i2_s, i2_e = doc.ai_annotations.get_iters(ann2)
+            self.assertEqual((i2_s.get_offset(), i2_e.get_offset()), (gamma_cp, gamma_cp + 5))
+            self.assertEqual(doc.ai_annotations.get_text(ann2), 'gamma')
+
+            # --- 4. 本机在批注前插入文本 -> Y.Map 中的相对锚点随 marks 一起移动 ---
+            shift_cp = initial.index('😀')
+            doc.source_buffer.insert(doc.source_buffer.get_iter_at_offset(shift_cp), 'Prefix ')
+            self.assertTrue(pump_until(
+                lambda: any(i.get('id') == key1 and i.get('quote') == 'Alpha'
+                            and i.get('from') == u16_alpha + len('Prefix ')
+                            for i in (http_ai().get('annotations') or [])), 15),
+                f'positions not shifted: {http_ai()}')
+
+            # --- 5. 网页端点 Send -> 本机 AnnotationSender 执行并回写 sent 与结果回执 ---
+            api_request(session.base_url, project_id, 'POST', '/api/ai-annotations',
+                        user_name='WebBob',
+                        body={'op': 'send', 'ids': [key1]})
+            self.assertTrue(pump_until(
+                lambda: len(sender_calls) == 1 and ann.get('sent') is True, 15),
+                f'calls={sender_calls} ann={ann}')
+            self.assertEqual(sender_calls[0][0][1]['id'], ann['id'])
+
+            def web_sees_sent():
+                data = http_ai()
+                items = {i.get('id'): i for i in (data.get('annotations') or [])}
+                return key1 in items and items[key1].get('sent') is True
+
+            self.assertTrue(pump_until(web_sees_sent, 15))
+
+            # --- 6. 网页端删除第二条 -> 本机同步移除（不会被本地旧快照复活） ---
+            api_request(session.base_url, project_id, 'POST', '/api/ai-annotations',
+                        user_name='WebBob', body={'op': 'delete', 'id': key2})
+            self.assertTrue(pump_until(
+                lambda: all(a.get('collab_key') != key2 for a in doc.ai_annotations.get_all()), 15))
+            self.assertTrue(pump_until(
+                lambda: all(i.get('id') != key2 for i in (http_ai().get('annotations') or [])), 15))
+
+            # --- 7. 本机删除剩余批注 -> 网页端同步移除 ---
+            doc.ai_annotations.remove(ann['id'])
+            self.assertTrue(pump_until(
+                lambda: all(i.get('id') != key1 for i in (http_ai().get('annotations') or [])), 15))
+        finally:
+            session.stop(block=True)
+            doc.ai_annotations.shutdown()
+            shutil.rmtree(root, ignore_errors=True)
+
+    def test_fork_host_controlled_phitex_compile_end_to_end(self):
+        ready, reason = fork_runtime_ready()
+        if not ready:
+            self.skipTest(reason)
+        import subprocess
+        import time
+        import urllib.request
+        from gi.repository import GLib
+        from setzer.collab.session import CollabSession
+        from setzer.collab.server import api_request
+        from setzer.helpers.observable import Observable
+
+        fork_dir = os.path.realpath(fork_checkout_for_tests())
+        phitex_bin = shutil.which('phitex') or os.path.expanduser('~/.local/bin/phitex')
+        phitex_dir = os.path.dirname(phitex_bin)
+        if phitex_dir not in os.environ.get('PATH', ''):
+            os.environ['PATH'] = phitex_dir + ':' + os.environ.get('PATH', '')
+
+        root = tempfile.mkdtemp(prefix='tw-fork-host-')
+        project_id = 'forkcompile'
+        main_path = os.path.join(root, 'main.tex')
+        initial = ('\\documentclass{article}\n\\begin{document}\n'
+                   'InitialTextToken\n\\end{document}\n')
+        with open(main_path, 'w', encoding='utf-8') as handle:
+            handle.write(initial)
+        doc = self._make_document(main_path, initial)
+        doc.controller = None
+
+        class PreviewStub:
+            def __init__(self):
+                self.pdf_filename = None
+
+            def set_pdf_filename(self, path):
+                self.pdf_filename = path
+
+        doc.preview = PreviewStub()
+
+        class RealPhitexBS(Observable):
+            def __init__(self):
+                super().__init__()
+                self.build_state = 'idle'
+                self.build_mode = 'build'
+                self.is_auto_build = False
+                self.build_log_data = {'items': [], 'error_count': 0, 'warning_count': 0}
+                self.calls = 0
+                self.last_output_directory = os.path.join(root, 'phitex-out')
+
+            def get_build_state(self):
+                return self.build_state
+
+            def set_build_mode(self, mode):
+                self.build_mode = mode
+
+            def change_build_state(self, state):
+                self.build_state = state
+                self.add_change_code('build_state_change', state)
+
+            def start_building(self):
+                self.change_build_state('building_in_progress')
+                self.calls += 1
+
+                def worker():
+                    os.makedirs(self.last_output_directory, exist_ok=True)
+                    r = subprocess.run(
+                        [phitex_bin, 'build', '--engine', 'xelatex', '--synctex',
+                         '-o', self.last_output_directory, main_path],
+                        cwd=root, stdin=subprocess.DEVNULL,
+                        capture_output=True, text=True, timeout=120)
+                    pdf_path = os.path.join(self.last_output_directory, 'main.pdf')
+                    ok = r.returncode == 0 and os.path.isfile(pdf_path)
+
+                    def done():
+                        detail = (r.stderr or '')[-600:] + ' | ' + (r.stdout or '')[-600:]
+                        self.build_log_data = {
+                            'items': [] if ok else [
+                                ('Error', 'LaTeX', main_path, 2,
+                                 f'rc={r.returncode} pdf_exists={os.path.isfile(pdf_path)} {detail}')],
+                            'error_count': 0 if ok else 1,
+                            'warning_count': 0,
+                        }
+                        if ok:
+                            doc.preview.set_pdf_filename(pdf_path)
+                        self.change_build_state('idle')
+                        return False
+
+                    GLib.idle_add(done)
+
+                threading.Thread(target=worker, daemon=True).start()
+
+        bs = RealPhitexBS()
+        doc.build_system = bs
+        ws = self._make_workspace(root, doc)
+        ws.settings.values['texwerk_directory'] = fork_dir
+        ws.settings.values['texwerk_share_scope'] = 'local'
+        ws.settings.values['texwerk_web_compile'] = 'auto'
+        ws.settings.values['auto_build'] = False
+
+        session = CollabSession(ws, root, project_id=project_id)
+        session.start()
+
+        def pump(seconds):
+            end = time.monotonic() + seconds
+            while time.monotonic() < end:
+                while GLib.MainContext.default().iteration(False):
+                    pass
+                time.sleep(0.02)
+
+        def pump_until(pred, timeout_s):
+            end = time.monotonic() + timeout_s
+            while time.monotonic() < end:
+                pump(0.05)
+                if pred():
+                    return True
+            return bool(pred())
+
+        try:
+            self.assertTrue(pump_until(
+                lambda: session.state in ('active', 'error'), 25),
+                f'session state={session.state} detail={session.state_detail}')
+            self.assertEqual(session.state, 'active', session.state_detail)
+            self.assertTrue(session.external_compile)
+            self.assertTrue(pump_until(
+                lambda: session.get_binding_for_document(doc) is not None
+                and session.get_binding_for_document(doc).attached, 15))
+
+            # 用户在 NeoSetzer 中输入最新文本后立即 Build（不等 120ms 落盘防抖），
+            # 验证 flush_barrier + persistAll 保证编译读到的就是最新磁盘内容。
+            marker = 'FlushedMarker' + str(int(time.time()) % 1000000)
+            buf = doc.source_buffer
+            buf.insert(buf.get_iter_at_offset(buf.get_char_count() - 15), marker + '\n')
+            # 远端先输入（触发编译前未落盘的 Y.Doc 改动）由 peer bridge 模拟浏览器
+            peer_events = []
+            peer = SidecarBridge(fork_dir, on_message=None)
+            peer.start()
+            try:
+                ws_url = (session.base_url.replace('http://', 'ws://', 1)
+                          + '/ws?project=' + project_id + '&name=BrowserPeer')
+                peer.send({'cmd': 'connect', 'url': ws_url})
+                end = time.monotonic() + 10
+                synced = False
+                while time.monotonic() < end and not synced:
+                    peer.drain_pending(lambda item: peer_events.append(item))
+                    synced = any(m.get('type') == 'synced' for m in peer_events)
+                    time.sleep(0.05)
+                self.assertTrue(synced, 'browser peer failed to sync')
+
+                self.assertTrue(session.compile())
+                rev1 = session.compile_info.get('rev', 0)
+                ok = pump_until(
+                    lambda: bs.calls >= 1
+                    and session.compile_info.get('state') == 'done'
+                    and session.compile_info.get('ok'),
+                    60)
+                self.assertTrue(ok, f'compile_info={session.compile_info}')
+                rev1 = session.compile_info['rev']
+                self.assertTrue(session.compile_info['by'].startswith('NeoSetzer'))
+
+                # fork 通过原生 /pdf 接口分发的就是 NeoSetzer 刚编出的 PDF
+                opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                pdf_url = f'{session.base_url}/pdf/{project_id}/output.pdf?name=WebViewer'
+                with opener.open(pdf_url, timeout=10) as resp:
+                    self.assertEqual(resp.status, 200)
+                    served_pdf = resp.read()
+                self.assertTrue(served_pdf.startswith(b'%PDF-'))
+                local_pdf = doc.preview.pdf_filename
+                with open(local_pdf, 'rb') as fh:
+                    self.assertEqual(served_pdf, fh.read())
+                if shutil.which('pdftotext'):
+                    r = subprocess.run(['pdftotext', local_pdf, '-'],
+                                       capture_output=True, text=True, timeout=15)
+                    self.assertIn(marker, r.stdout,
+                                  'PDF served via TeXWerk must contain text typed right before compile')
+
+                # TeXWerk 自身设置被锁定：autoCompile 不能开启、engine 不被网页改
+                s_res = api_request(
+                    session.base_url, project_id, 'POST', '/api/settings',
+                    user_name='WebUser', body={'autoCompile': True, 'engine': 'lualatex'})
+                self.assertFalse(s_res['settings']['autoCompile'])
+                self.assertNotEqual(s_res['settings']['engine'], 'lualatex')
+
+                # 策略 auto：网页点击 /api/compile 不跑 latexmk，而是发请求给 NeoSetzer 自动编译
+                calls_before = bs.calls
+                r = api_request(session.base_url, project_id, 'POST', '/api/compile',
+                                user_name='WebUser')
+                self.assertTrue(r['accepted'])
+                self.assertTrue(r['external'])
+                self.assertTrue(pump_until(
+                    lambda: bs.calls > calls_before
+                    and session.compile_info.get('state') == 'done'
+                    and session.compile_info.get('ok')
+                    and session.compile_info.get('rev', 0) > rev1,
+                    45), f'auto policy did not build: calls={bs.calls} info={session.compile_info}')
+                self.assertGreater(session.compile_info['rev'], rev1)
+                rev1 = session.compile_info['rev']
+
+                # 策略 deny：网页点击被拒绝且不触发本机构建
+                session.set_web_compile_policy('deny')
+                pump(0.4)
+                calls_before = bs.calls
+                r = api_request(session.base_url, project_id, 'POST', '/api/compile',
+                                user_name='WebUser')
+                self.assertFalse(r['accepted'])
+                pump(0.8)
+                self.assertEqual(bs.calls, calls_before)
+
+                # 策略 ask：网页点击进入待批准列表，批准后才由 NeoSetzer 编译
+                session.set_web_compile_policy('ask')
+                pump(0.4)
+                calls_before = bs.calls
+                r = api_request(session.base_url, project_id, 'POST', '/api/compile',
+                                user_name='WebUser')
+                self.assertTrue(r['accepted'])
+                self.assertTrue(pump_until(
+                    lambda: len(session.get_pending_compile_requests()) >= 1, 5))
+                pump(0.5)
+                self.assertEqual(bs.calls, calls_before)
+                session.approve_compile_requests()
+                prev_rev = session.compile_info['rev']
+                self.assertTrue(pump_until(
+                    lambda: bs.calls > calls_before
+                    and session.compile_info.get('state') == 'done'
+                    and session.compile_info.get('ok')
+                    and session.compile_info.get('rev', 0) > prev_rev,
+                    45), f'ask policy approved build did not finish: {session.compile_info}')
+                self.assertEqual(session.get_pending_compile_requests(), [])
+
+                # 外部编译期间本地预览不被 _refresh_preview_pdf 切到 .texwerk/build 副本
+                self.assertEqual(doc.preview.pdf_filename, local_pdf)
+            finally:
+                peer.stop()
+        finally:
+            session.stop(block=True)
+            shutil.rmtree(root, ignore_errors=True)
+
+
+class _DummySession(object):
+    def __init__(self, workspace):
+        self.workspace = workspace
+        self.state = 'idle'
+        self.share_url = None
+        self.state_detail = ''
+        self.server = None
+        self.compile_info = {}
+        self.open_comment_count = 0
+        self._listeners = []
+
+    def connect_listener(self, cb):
+        self._listeners.append(cb)
+
+    def disconnect_listener(self, cb):
+        if cb in self._listeners:
+            self._listeners.remove(cb)
+
+    def get_member_names(self):
+        return []
+
+    def compile(self):
+        pass
+
+
+if __name__ == '__main__':
+    unittest.main()

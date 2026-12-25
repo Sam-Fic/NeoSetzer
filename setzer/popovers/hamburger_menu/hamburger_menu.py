@@ -103,6 +103,8 @@ class HamburgerMenu(object):
         section_save.append(_('Save All Documents'), 'win.save-all')
         # Export PDF As…：把 build 生成的 PDF 另存到其他位置（副本，不改源文件）。
         section_save.append(_('Export PDF As…'), 'win.export-pdf-as')
+        # 实时协作分享主入口固定在主菜单；顶栏分享按钮默认隐藏，可在设置中开启。
+        section_save.append(_('Share Project…'), 'win.share-project')
         # 关闭与保存、导出同属文档生命周期，放在更新/About 等应用项之前。
         # 不设 Close Document / Quit 菜单项：标签页自带关闭按钮（Ctrl+W），
         # 关掉最后一个文档即退出应用，菜单里再列这两条只是重复该行为。

@@ -1,0 +1,727 @@
+#!/usr/bin/env python3
+# coding: utf-8
+# Copyright (C) 2026-present Sam-Fic
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''主菜单分享入口、可选顶栏「共享项目」按钮与居中的协作共享对话框（含二维码）。
+
+遵循 docs/ui-guidelines.md：
+- 复用 DialogView（Adw.Dialog + HeaderBar），与设置页同类的居中浮窗、boxed-list 分组卡片。
+- 语义色与 libadwaita 标准类（heading / dimmed / caption / suggested-action /
+  boxed-list），不写硬编码 UI 颜色与字号。
+- 一个视图至多一个强强调按钮（未共享时是 Start Sharing，共享中不刷红/绿）。
+- 弹窗只保留右上角默认 X 作为唯一关闭入口（Esc 原生支持），不再额外加 Close 按钮；
+  展开期间不重建正在编辑的输入框（仅按结构 key 变化重建，动态字段原地更新）。
+'''
+
+import os
+import threading
+import time
+from urllib.parse import urlsplit
+
+import gi
+gi.require_version('Gtk', '4.0')
+gi.require_version('Adw', '1')
+from gi.repository import Adw, Gdk, GLib, Gtk
+
+from setzer.app.service_locator import ServiceLocator
+from setzer.app.ui_zoom import UIZoomManager
+from setzer.collab.qr import QRCodeWidget
+from setzer.collab.server import (
+    TEXWERK_URL, check_texwerk_dir, default_user_name, probe_texwerk)
+from setzer.collab.session import project_directory_for_document
+from setzer.dialogs.helpers.dialog_viewgtk import DialogView
+from setzer.helpers import install_prompts, toast
+
+
+class CollabShareDialog(DialogView):
+    '''设置页风格的居中协作对话框：M 档宽度 + 分组 boxed-list + 滚动视口。'''
+
+    def __init__(self, main_window):
+        DialogView.__init__(self, main_window)
+        # 宽度 M 档 600（§6.5 preferences 风格）；高度 700：共享中二维码卡（约 240）
+        # + 表单分组卡 + 链接行 + 状态与底部按钮区的自然总高，超出在滚动区滚动。
+        self.set_content_width(UIZoomManager.scale_px(600))
+        self.set_content_height(UIZoomManager.scale_px(700))
+        self.set_can_focus(False)
+        self.headerbar.set_title_widget(Adw.WindowTitle(title=_('Live Collaboration')))
+
+        self.content_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.content_box.set_valign(Gtk.Align.START)
+        margin = UIZoomManager.scale_px(12)
+        self.content_box.set_margin_top(margin)
+        self.content_box.set_margin_bottom(margin)
+        self.content_box.set_margin_start(margin)
+        self.content_box.set_margin_end(margin)
+        self.content_box.set_spacing(UIZoomManager.scale_px(12))
+
+        content_clamp = Adw.Clamp()
+        content_clamp.set_child(self.content_box)
+
+        scrolled_window = Gtk.ScrolledWindow()
+        scrolled_window.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scrolled_window.set_vexpand(True)
+        scrolled_window.set_child(content_clamp)
+        self.topbox.append(scrolled_window)
+
+
+class CollabHeaderController(object):
+
+    def __init__(self, workspace, headerbar_view):
+        self.workspace = workspace
+        self.headerbar_view = headerbar_view
+        self.settings = workspace.settings
+        self.button = headerbar_view.share_button
+
+        self.dialog = CollabShareDialog(ServiceLocator.get_main_window())
+        self._content = self.dialog.content_box
+
+        self._built_key = None
+        self._observed_session = None
+        self._texwerk_probe = None
+        self._texwerk_probe_at = 0.0
+        self._probe_serial = 0
+        self._directory_debounce = None
+
+        # 动态控件引用（原地更新，不随文字刷新重建整棵子树）
+        self._link_entry = None
+        self._status_label = None
+        self._install_row = None
+        self._members_label = None
+        self._comments_label = None
+        self._compile_label = None
+        self._form_list = None
+        self._user_entry = None
+        self._scope_row = None
+        self._web_compile_row = None
+        self._pending_box = None
+        self._pending_label = None
+        self._compiler_info_label = None
+        self._start_button = None
+        self._qr_box = None
+        self._qr_widget = None
+        self._qr_hint_label = None
+
+        self.button.connect('clicked', self._on_share_button_clicked)
+        for sig in ('new_active_document', 'document_removed', 'root_state_change'):
+            self.workspace.connect(sig, lambda *_args: self.update_visibility())
+        self.settings.connect('settings_changed', self._on_settings_changed)
+        self.update_visibility()
+
+    # ---------- 按钮显隐与状态 ----------
+
+    def update_visibility(self):
+        active = self.workspace.get_active_document()
+        has_file = bool(active is not None and active.get_filename())
+        show_in_header = bool(
+            self.settings.get_value('preferences', 'show_collab_share_button'))
+        self.button.set_visible(has_file and show_in_header)
+        self._refresh_button_appearance()
+        self._sync_session_subscription()
+
+    def _refresh_button_appearance(self):
+        session = self.workspace.get_collab_session() or self._observed_session
+        active = session is not None and session.state == 'active'
+        icon = 'screen-shared-symbolic' if active else 'connected-dots-symbolic'
+        if self.button.get_icon_name() != icon:
+            self.button.set_icon_name(icon)
+        if active and session.share_url:
+            tip = _('Live collaboration active — show share link')
+        elif session is not None and session.state in ('starting', 'connecting'):
+            tip = _('Starting live collaboration…')
+        else:
+            tip = _('Share Project for Live Collaboration')
+        self.button.set_tooltip_text(tip)
+        self.button.update_property([Gtk.AccessibleProperty.LABEL], [tip])
+
+    def _on_settings_changed(self, *_args):
+        self.update_visibility()
+        return False
+
+    def _on_share_button_clicked(self, button):
+        self.open_dialog()
+
+    def open_dialog(self):
+        '''居中弹出共享对话框（已打开时再次点击顶栏按钮把对话框提到前台）。'''
+        self._probe_texwerk_async(force=True)
+        self._rebuild_if_needed(force=True)
+        self._update_dynamic_labels()
+        parent = self.button.get_root()
+        if not isinstance(parent, Gtk.Window):
+            parent = ServiceLocator.get_main_window()
+        if isinstance(parent, Gtk.Window):
+            self.dialog.present(parent)
+
+    # ---------- TeXWerk 探测缓存 ----------
+
+    def _texwerk_settings(self):
+        directory = (self.settings.get_value('preferences', 'texwerk_directory') or '').strip()
+        node_path = (self.settings.get_value('preferences', 'texwerk_node_path') or '').strip()
+        return directory, node_path
+
+    def _is_texwerk_ready_fast(self):
+        directory, _node = self._texwerk_settings()
+        ok, _reason = check_texwerk_dir(directory)
+        return ok and (self._texwerk_probe is None or self._texwerk_probe.get('ok', False)
+                       or time.monotonic() - self._texwerk_probe_at > 30)
+
+    def _probe_texwerk_async(self, force=False):
+        directory, node_path = self._texwerk_settings()
+        now = time.monotonic()
+        if (not force and self._texwerk_probe is not None
+                and self._texwerk_probe.get('texwerk_dir') == (os.path.realpath(directory) if directory else '')
+                and now - self._texwerk_probe_at < 5):
+            return
+        self._probe_serial += 1
+        serial = self._probe_serial
+        self._texwerk_probe_at = now
+
+        def worker():
+            info = probe_texwerk(directory, node_path)
+            GLib.idle_add(self._apply_probe, serial, info)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _apply_probe(self, serial, info):
+        if serial != self._probe_serial:
+            return False
+        self._texwerk_probe = info
+        self._texwerk_probe_at = time.monotonic()
+        self._rebuild_if_needed(force=True)
+        return False
+
+    # ---------- 会话订阅 ----------
+
+    def _sync_session_subscription(self):
+        session = self.workspace.get_collab_session()
+        if session is self._observed_session:
+            return
+        if self._observed_session is not None:
+            self._observed_session.disconnect_listener(self._on_session_changed)
+        self._observed_session = session
+        if session is not None:
+            session.connect_listener(self._on_session_changed)
+
+    def _on_session_changed(self, session):
+        if session is not self._observed_session:
+            return
+        self._refresh_button_appearance()
+        self._rebuild_if_needed(force=False)
+        self._update_dynamic_labels()
+
+    # ---------- Popover 内容 ----------
+
+    def _clear_content(self):
+        child = self._content.get_first_child()
+        while child is not None:
+            nxt = child.get_next_sibling()
+            self._content.remove(child)
+            child = nxt
+        self._link_entry = None
+        self._status_label = None
+        self._install_row = None
+        self._members_label = None
+        self._comments_label = None
+        self._compile_label = None
+        self._form_list = None
+        self._user_entry = None
+        self._scope_row = None
+        self._web_compile_row = None
+        self._pending_box = None
+        self._pending_label = None
+        self._compiler_info_label = None
+        self._start_button = None
+        self._qr_box = None
+        self._qr_widget = None
+        self._qr_hint_label = None
+
+    def _structure_key(self):
+        session = self._observed_session
+        state = session.state if session is not None else 'idle'
+        if state in ('starting', 'connecting'):
+            phase = 'starting'
+        elif state == 'active':
+            phase = 'active'
+        elif state == 'error':
+            phase = 'error'
+        else:
+            phase = 'idle'
+        ready = (self._texwerk_probe.get('ok', False) if self._texwerk_probe is not None
+                 else self._is_texwerk_ready_fast())
+        if not ready:
+            return ('setup', phase)
+        return ('ready', phase)
+
+    def _rebuild_if_needed(self, force=False):
+        self._sync_session_subscription()
+        key = self._structure_key()
+        if not force and key == self._built_key:
+            return
+        self._built_key = key
+        self._build_content(key)
+
+    def _rebuild_view(self):
+        self._rebuild_if_needed(force=True)
+
+    def _build_content(self, key):
+        self._clear_content()
+        mode, phase = key
+
+        if mode == 'setup':
+            self._build_setup_section()
+        else:
+            self._build_ready_form(disabled=(phase in ('starting', 'active')))
+
+            if phase in ('idle', 'error'):
+                session = self._observed_session
+                if phase == 'error' and session is not None:
+                    err = Gtk.Label(xalign=0)
+                    err.set_wrap(True)
+                    err.add_css_class('caption')
+                    err.add_css_class('error')
+                    detail = session.state_detail or ''
+                    err.set_label(_('Could not start collaboration: {reason}').format(
+                        reason=self._friendly_reason(detail)))
+                    err.set_tooltip_text(detail)
+                    self._content.append(err)
+
+                info = Gtk.Label(xalign=0)
+                info.set_wrap(True)
+                info.add_css_class('caption')
+                info.add_css_class('dimmed')
+                active_doc = self.workspace.get_active_document()
+                folder = project_directory_for_document(self.workspace, active_doc) or ''
+                folder_text = _('Sharing folder: {folder}').format(folder=folder)
+                if folder:
+                    folder_text += '\n' + _('TeXWerk stores its metadata in .texwerk and initializes Git if the folder has none. Your folder is not moved.')
+                info.set_label(folder_text)
+                if folder:
+                    info.set_tooltip_text(folder)
+                self._content.append(info)
+
+                self._start_button = Gtk.Button(label=_('Start Sharing'), hexpand=True)
+                self._start_button.add_css_class('suggested-action')
+                self._start_button.set_halign(Gtk.Align.FILL)
+                self._start_button.connect('clicked', self._on_start_clicked)
+                self._content.append(self._start_button)
+
+            elif phase == 'starting':
+                row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+                spinner = Gtk.Spinner()
+                spinner.start()
+                row.append(spinner)
+                label = Gtk.Label(label=_('Starting TeXWerk and syncing open files…'), xalign=0)
+                label.set_wrap(True)
+                label.set_hexpand(True)
+                row.append(label)
+                self._content.append(row)
+                stop_btn = Gtk.Button(label=_('Cancel'), hexpand=True)
+                stop_btn.connect('clicked', self._on_stop_clicked)
+                self._content.append(stop_btn)
+
+            elif phase == 'active':
+                session = self._observed_session
+                link_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+                self._link_entry = Gtk.Entry()
+                self._link_entry.set_editable(False)
+                self._link_entry.set_hexpand(True)
+                self._link_entry.set_text(session.share_url or '')
+                self._link_entry.set_tooltip_text(session.share_url or '')
+                link_row.append(self._link_entry)
+
+                copy_btn = Gtk.Button()
+                copy_btn.set_icon_name('edit-copy-symbolic')
+                copy_btn.set_tooltip_text(_('Copy Share Link'))
+                copy_btn.update_property([Gtk.AccessibleProperty.LABEL], [_('Copy Share Link')])
+                copy_btn.connect('clicked', self._on_copy_link_clicked, copy_btn)
+                link_row.append(copy_btn)
+
+                open_btn = Gtk.Button()
+                open_btn.set_icon_name('web-browser-symbolic')
+                open_btn.set_tooltip_text(_('Open Share Link in Browser'))
+                open_btn.update_property([Gtk.AccessibleProperty.LABEL], [_('Open Share Link in Browser')])
+                open_btn.connect('clicked', self._on_open_browser_clicked)
+                link_row.append(open_btn)
+                self._content.append(link_row)
+
+                # 扫码加入卡片：仅在链接对其它设备可达且二维码库可用时显示。
+                self._qr_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+                self._qr_box.set_halign(Gtk.Align.CENTER)
+                self._qr_widget = QRCodeWidget(size_px=196)
+                self._qr_box.append(self._qr_widget)
+                self._qr_hint_label = Gtk.Label(xalign=0)
+                self._qr_hint_label.set_wrap(True)
+                self._qr_hint_label.set_justify(Gtk.Justification.CENTER)
+                self._qr_hint_label.add_css_class('caption')
+                self._qr_hint_label.add_css_class('dimmed')
+                self._qr_box.append(self._qr_hint_label)
+                self._qr_box.set_visible(False)
+                self._content.append(self._qr_box)
+
+                hint = Gtk.Label(xalign=0)
+                hint.set_wrap(True)
+                hint.add_css_class('caption')
+                hint.add_css_class('dimmed')
+                eff_scope = session.server.effective_scope if session.server is not None else 'local'
+                if eff_scope == 'lan':
+                    hint.set_label(_('LAN mode: anyone on the same Wi-Fi/Ethernet with this link can edit without a password. Your original files update live. If other devices cannot connect, check your system firewall for this port.'))
+                elif eff_scope == 'tailscale':
+                    hint.set_label(_('Anyone on your Tailscale network with this link can edit in a browser. Your original files update live.'))
+                else:
+                    hint.set_label(_('Listening on 127.0.0.1: only local browsers (or SSH/tunnel clients) can reach this link.'))
+                self._content.append(hint)
+
+                stats_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+                self._members_label = Gtk.Label(xalign=0)
+                self._members_label.set_wrap(True)
+                self._members_label.add_css_class('body')
+                stats_box.append(self._members_label)
+
+                self._comments_label = Gtk.Label(xalign=0)
+                self._comments_label.set_wrap(True)
+                self._comments_label.add_css_class('caption')
+                self._comments_label.add_css_class('dimmed')
+                stats_box.append(self._comments_label)
+
+                self._compile_label = Gtk.Label(xalign=0)
+                self._compile_label.set_wrap(True)
+                self._compile_label.add_css_class('caption')
+                self._compile_label.add_css_class('dimmed')
+                stats_box.append(self._compile_label)
+
+                self._compiler_info_label = Gtk.Label(xalign=0)
+                self._compiler_info_label.set_wrap(True)
+                self._compiler_info_label.add_css_class('caption')
+                self._compiler_info_label.add_css_class('dimmed')
+                stats_box.append(self._compiler_info_label)
+                self._content.append(stats_box)
+
+                discuss_btn = Gtk.Button(label=_('Open Comments & Chat'), hexpand=True)
+                discuss_btn.set_tooltip_text(_('View and reply to web comments and project chat in a native window'))
+                discuss_btn.connect('clicked', self._on_open_discuss_clicked)
+                self._content.append(discuss_btn)
+
+                self._pending_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+                self._pending_label = Gtk.Label(xalign=0)
+                self._pending_label.set_wrap(True)
+                self._pending_box.append(self._pending_label)
+                pending_btns = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+                approve_btn = Gtk.Button(label=_('Compile Now'), hexpand=True)
+                approve_btn.add_css_class('suggested-action')
+                approve_btn.connect('clicked', lambda *_args: session.approve_compile_requests())
+                dismiss_btn = Gtk.Button(label=_('Dismiss'), hexpand=True)
+                dismiss_btn.connect('clicked', lambda *_args: session.dismiss_compile_requests())
+                pending_btns.append(approve_btn)
+                pending_btns.append(dismiss_btn)
+                self._pending_box.append(pending_btns)
+                self._pending_box.set_visible(False)
+                self._content.append(self._pending_box)
+
+                actions_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+                build_btn = Gtk.Button(label=_('Build Now'), hexpand=True)
+                build_btn.connect('clicked', lambda *_args: session.compile())
+                actions_row.append(build_btn)
+                stop_btn = Gtk.Button(label=_('Stop Sharing'), hexpand=True)
+                stop_btn.connect('clicked', self._on_stop_clicked)
+                actions_row.append(stop_btn)
+                self._content.append(actions_row)
+
+        self._update_dynamic_labels()
+
+    def _build_setup_section(self):
+        desc = Gtk.Label(xalign=0)
+        desc.set_wrap(True)
+        desc.set_label(_(
+            'Install and build TeXWerk yourself, then choose its folder. '
+            'NeoSetzer never downloads or installs TeXWerk and never moves your project.'))
+        desc.add_css_class('body')
+        self._content.append(desc)
+
+        listbox = self._new_boxed_list()
+        dir_row = Adw.EntryRow()
+        dir_row.set_title(_('TeXWerk Folder'))
+        dir_row.set_text(self.settings.get_value('preferences', 'texwerk_directory') or '')
+        dir_row.connect('notify::text', self._on_directory_text)
+        listbox.append(dir_row)
+
+        self._install_row = Adw.ActionRow()
+        self._install_row.set_title(_('Checking TeXWerk…'))
+        prompt_btn = Gtk.Button()
+        prompt_btn.set_icon_name('edit-copy-symbolic')
+        prompt_btn.set_valign(Gtk.Align.CENTER)
+        prompt_btn.set_tooltip_text(_('Copy AI Agent install prompt'))
+        prompt_btn.update_property([Gtk.AccessibleProperty.LABEL], [_('Copy AI Agent install prompt')])
+        prompt_btn.connect('clicked', self._on_copy_prompt_clicked)
+        self._install_row.add_suffix(prompt_btn)
+
+        repo_btn = Gtk.Button(label=_('Repository'))
+        repo_btn.set_valign(Gtk.Align.CENTER)
+        repo_btn.connect('clicked', self._on_open_repo_clicked)
+        self._install_row.add_suffix(repo_btn)
+        self._install_row.set_activatable_widget(repo_btn)
+        listbox.append(self._install_row)
+        self._content.append(listbox)
+
+    def _build_ready_form(self, disabled=False):
+        listbox = self._new_boxed_list()
+        self._form_list = listbox
+        self._user_entry = Adw.EntryRow()
+        self._user_entry.set_title(_('Display Name for Collaborators'))
+        self._user_entry.set_text(self.settings.get_value('preferences', 'texwerk_user_name') or '')
+        placeholder = _('Account name') if default_user_name() else ''
+        if placeholder:
+            self._user_entry.set_tooltip_text(_('Leave empty to use your account name'))
+        self._user_entry.connect('notify::text', self._on_user_name_changed)
+        listbox.append(self._user_entry)
+
+        self._scope_row = Adw.ComboRow()
+        self._scope_row.set_title(_('Link Reachability'))
+        model = Gtk.StringList()
+        model.append(_('LAN (Same Network)'))
+        model.append(_('Tailscale Network (LAN fallback)'))
+        model.append(_('This Computer Only'))
+        self._scope_row.set_model(model)
+        scope_values = ('lan', 'tailscale', 'local')
+        scope = self.settings.get_value('preferences', 'texwerk_share_scope')
+        self._scope_row.set_selected(
+            scope_values.index(scope) if scope in scope_values else 0)
+        self._scope_row.connect('notify::selected', self._on_scope_changed)
+        listbox.append(self._scope_row)
+
+        # 网页端编译策略在共享进行中也可切换，因此不放进 disabled 循环。
+        self._web_compile_row = Adw.ComboRow()
+        self._web_compile_row.set_title(_('Web Compile Requests'))
+        self._web_compile_row.set_subtitle(_('Compiler is always NeoSetzer on this computer'))
+        wc_model = Gtk.StringList()
+        wc_model.append(_('Auto: NeoSetzer Compiles'))
+        wc_model.append(_('Ask Me Before Compiling'))
+        wc_model.append(_('Disabled: Host NeoSetzer Only'))
+        self._web_compile_row.set_model(wc_model)
+        wc_values = ('auto', 'ask', 'deny')
+        wc = self.settings.get_value('preferences', 'texwerk_web_compile')
+        self._web_compile_row.set_selected(
+            wc_values.index(wc) if wc in wc_values else 0)
+        self._web_compile_row.connect('notify::selected', self._on_web_compile_changed)
+        listbox.append(self._web_compile_row)
+
+        for row in (self._user_entry, self._scope_row):
+            row.set_sensitive(not disabled)
+        self._content.append(listbox)
+
+    @staticmethod
+    def _new_boxed_list():
+        listbox = Gtk.ListBox()
+        listbox.add_css_class('boxed-list')
+        listbox.set_selection_mode(Gtk.SelectionMode.NONE)
+        return listbox
+
+    def _update_dynamic_labels(self):
+        session = self._observed_session
+        if self._install_row is not None:
+            if self._texwerk_probe is None:
+                self._install_row.set_title(_('Checking TeXWerk…'))
+                self._install_row.set_subtitle('')
+            elif self._texwerk_probe.get('ok'):
+                self._install_row.set_title(_('TeXWerk Ready'))
+                node_ver = self._texwerk_probe.get('node_version') or ''
+                if self._texwerk_probe.get('external_compile'):
+                    self._install_row.set_subtitle(
+                        _('Fork ready for PhiTeX host compilation · Node {version}').format(
+                            version=node_ver))
+                else:
+                    self._install_row.set_subtitle(node_ver)
+            else:
+                self._install_row.set_title(_('TeXWerk Not Ready'))
+                self._install_row.set_subtitle(self._friendly_reason(
+                    'texwerk_unavailable:' + str(self._texwerk_probe.get('reason') or '')))
+        if self._link_entry is not None and session is not None and session.share_url:
+            if self._link_entry.get_text() != session.share_url:
+                self._link_entry.set_text(session.share_url)
+                self._link_entry.set_tooltip_text(session.share_url)
+        if self._qr_box is not None and self._qr_widget is not None:
+            url = (session.share_url if session is not None else '') or ''
+            hostname = (urlsplit(url).hostname or '').lower() if url else ''
+            loopback = hostname in ('127.0.0.1', 'localhost', '::1') or hostname.startswith('127.')
+            if url and not loopback and self._qr_widget.set_text(url):
+                self._qr_box.set_visible(True)
+                if self._qr_hint_label is not None:
+                    eff_scope = session.server.effective_scope if (
+                        session is not None and session.server is not None) else 'lan'
+                    if eff_scope == 'tailscale':
+                        self._qr_hint_label.set_label(_('Scan with a device on your Tailscale network to join.'))
+                    else:
+                        self._qr_hint_label.set_label(_('Scan with a phone or tablet on the same Wi-Fi to join.'))
+            else:
+                self._qr_box.set_visible(False)
+        if self._members_label is not None and session is not None:
+            names = session.get_member_names()
+            if names:
+                self._members_label.set_label(_('Collaborators here: {names}').format(
+                    names=', '.join(names)))
+            else:
+                self._members_label.set_label(_('Waiting for collaborators to open the link…'))
+            self._members_label.set_visible(True)
+        if self._comments_label is not None and session is not None:
+            count = session.open_comment_count
+            base = _('Open comments: {count}').format(count=count) if count else _('No open comments')
+            unread = getattr(session, 'unread_chat_count', 0)
+            if unread:
+                base += ' · ' + _('Unread chat: {count}').format(count=unread)
+            self._comments_label.set_label(base)
+        if self._compile_label is not None and session is not None:
+            comp = session.compile_info or {}
+            state = comp.get('state') or 'idle'
+            ext_mode = bool(getattr(session, 'external_compile', False))
+            if state == 'running':
+                text = (_('Compiling with NeoSetzer…') if ext_mode
+                        else _('Compiling on server…'))
+            elif state == 'done':
+                errors = sum(1 for i in comp.get('issues', []) if i.get('level') == 'error')
+                if comp.get('ok'):
+                    text = _('Last compile succeeded (PDF refreshed in preview).')
+                else:
+                    text = _('Last compile reported {count} error(s).').format(count=errors)
+            else:
+                text = (_('Build with NeoSetzer (Ctrl+S / F5) to share the PDF.')
+                        if ext_mode
+                        else _('Ctrl+S compiles via TeXWerk and refreshes the preview.'))
+            self._compile_label.set_label(text)
+        if self._compiler_info_label is not None and session is not None:
+            if getattr(session, 'external_compile', False):
+                self._compiler_info_label.set_label(_(
+                    'Compiler & timing are controlled by this computer\'s NeoSetzer (PhiTeX). '
+                    'TeXWerk only syncs text and serves PDFs to browsers.'))
+            else:
+                self._compiler_info_label.set_label(_(
+                    'Upstream TeXWerk detected: compilation runs on the TeXWerk server. '
+                    'Install the Sam-Fic/texwerk fork to compile locally with PhiTeX.'))
+            self._compiler_info_label.set_visible(True)
+        if self._pending_box is not None and session is not None:
+            pending = (session.get_pending_compile_requests()
+                       if hasattr(session, 'get_pending_compile_requests') else [])
+            self._pending_box.set_visible(bool(pending))
+            if pending and self._pending_label is not None:
+                names = ', '.join(sorted({p.get('by', '?') for p in pending})[:4])
+                self._pending_label.set_label(
+                    _('{count} compile request(s) from {names}').format(
+                        count=len(pending), names=names))
+
+    @staticmethod
+    def _friendly_reason(raw):
+        code = (raw or '').split(':', 1)[0]
+        if code.startswith('http_'):
+            return raw.split(':', 1)[1][:160] if ':' in raw else raw
+        reasons = {
+            'empty': _('Choose the folder where you built TeXWerk.'),
+            'not_directory': _('TeXWerk folder not found.'),
+            'package': _('Not a TeXWerk checkout.'),
+            'server_entry': _('src/server/main.ts is missing from the TeXWerk folder.'),
+            'client_build': _('TeXWerk web client is not built (run npm run build).'),
+            'dependencies': _('TeXWerk dependencies are missing (run npm ci).'),
+            'bwrap_missing': _('bubblewrap (bwrap) is required for isolation.'),
+            'node_missing': _('Node.js >= 22.18 was not found.'),
+            'node_broken': _('Node.js failed to run.'),
+            'node_too_old': _('Node.js 22.18 or newer is required.'),
+            'project_dir_missing': _('Project directory is missing.'),
+            'spawn_failed': _('Could not launch the collaboration server.'),
+            'timeout': _('Timed out waiting for the TeXWerk server.'),
+            'process_exited': _('TeXWerk server exited during startup.'),
+            'texwerk_unavailable': _('TeXWerk is not ready.'),
+            'epoch_changed': _('Project was reloaded on the server.'),
+        }
+        if raw.startswith('spawn_failed:'):
+            return reasons['spawn_failed']
+        if raw.startswith('process_exited') or raw.startswith('timeout'):
+            return reasons.get(code, _('TeXWerk server did not start.'))
+        if raw.startswith('ws_'):
+            return _('Connection closed by TeXWerk ({detail}).').format(detail=raw)
+        return reasons.get(code, _('TeXWerk server reported an error.'))
+
+    # ---------- 控件回调 ----------
+
+    def _on_directory_text(self, row, pspec):
+        self.settings.set_value('preferences', 'texwerk_directory', row.get_text())
+        if self._directory_debounce is not None:
+            GLib.Source.remove(self._directory_debounce)
+        self._directory_debounce = GLib.timeout_add(400, self._debounced_dir_probe)
+
+    def _debounced_dir_probe(self):
+        self._directory_debounce = None
+        self._texwerk_probe = None
+        self._rebuild_if_needed(force=True)
+        self._probe_texwerk_async(force=True)
+        return False
+
+    def _on_user_name_changed(self, row, pspec):
+        self.settings.set_value('preferences', 'texwerk_user_name', row.get_text())
+
+    def _on_scope_changed(self, row, pspec):
+        values = ('lan', 'tailscale', 'local')
+        index = row.get_selected()
+        if 0 <= index < len(values):
+            self.settings.set_value('preferences', 'texwerk_share_scope', values[index])
+
+    def _on_web_compile_changed(self, row, pspec):
+        values = ('auto', 'ask', 'deny')
+        index = row.get_selected()
+        if 0 <= index < len(values):
+            policy = values[index]
+            self.settings.set_value('preferences', 'texwerk_web_compile', policy)
+            session = self._observed_session
+            if session is not None and hasattr(session, 'set_web_compile_policy'):
+                session.set_web_compile_policy(policy)
+
+    def _on_copy_prompt_clicked(self, button):
+        clipboard = Gdk.Display.get_default().get_clipboard()
+        clipboard.set_content(Gdk.ContentProvider.new_for_value(install_prompts.texwerk()))
+        button.set_icon_name('object-select-symbolic')
+        GLib.timeout_add_seconds(2, self._reset_copy_icon, button)
+
+    def _reset_copy_icon(self, button):
+        try:
+            button.set_icon_name('edit-copy-symbolic')
+        except Exception:
+            pass
+        return False
+
+    def _on_copy_link_clicked(self, button, copy_btn):
+        session = self._observed_session
+        url = (session.share_url if session is not None else '') or ''
+        if not url:
+            return
+        clipboard = Gdk.Display.get_default().get_clipboard()
+        clipboard.set_content(Gdk.ContentProvider.new_for_value(url))
+        copy_btn.set_icon_name('object-select-symbolic')
+        GLib.timeout_add_seconds(2, self._reset_copy_icon, copy_btn)
+
+    def _on_open_browser_clicked(self, button):
+        session = self._observed_session
+        if session is None:
+            return
+        url = getattr(session, 'browser_url', None) or session.share_url
+        if url:
+            Gtk.show_uri(self.button.get_root(), url, Gdk.CURRENT_TIME)
+
+    def _on_open_repo_clicked(self, button):
+        Gtk.show_uri(self.button.get_root(), TEXWERK_URL, Gdk.CURRENT_TIME)
+
+    def _on_open_discuss_clicked(self, button):
+        opener = getattr(self.workspace, 'open_collab_discuss_window', None)
+        if callable(opener):
+            opener()
+
+    def _on_start_clicked(self, button):
+        active_doc = self.workspace.get_active_document()
+        root_dir = project_directory_for_document(self.workspace, active_doc)
+        if not root_dir or not os.path.isdir(root_dir):
+            toast.show(_('Open a saved project file before starting live sharing.'), timeout=5)
+            return
+        self.workspace.start_collab_session(root_dir)
+        self._sync_session_subscription()
+        self._rebuild_view()
+
+    def _on_stop_clicked(self, button):
+        self.workspace.stop_collab_session()
+        self._sync_session_subscription()
+        self._rebuild_view()

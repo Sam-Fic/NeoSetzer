@@ -1294,6 +1294,9 @@ class DocumentController(object):
 
     def save_date_loop(self):
         if self.document.filename == None: return True
+        # 协作会话中 TeXWerk 服务端会持续原子写盘（mtime 变化是常态）；正文已走
+        # WebSocket 实时合并，不能再用 2s mtime 轮询去整篇重载或挂磁盘警告。
+        if getattr(self.document, '_collab_managed', False): return True
         if getattr(self.document, '_content_unavailable', False) is True:
             # 首次懒加载就失败的文档还没有内存正文。持续错误页已经是唯一
             # 反馈；不能走下面的「运行中删除」分支把空缓冲区标脏、作废

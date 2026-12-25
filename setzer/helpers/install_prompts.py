@@ -42,3 +42,29 @@ def typst():
 def tinymist():
     return _install_prompt(
         'Tinymist', 'https://github.com/Myriad-Dreamin/tinymist', 'tinymist')
+
+
+TEXWERK_URL = 'https://github.com/Sam-Fic/texwerk'
+
+
+def texwerk():
+    '''TeXWerk 是源码运行服务而非 PATH 命令：请 Agent 克隆、构建并报告目录。
+
+    NeoSetzer 不下载、不安装 TeXWerk；它只启动用户已构建 checkout 里的
+    `src/server/main.ts`，并要求网页端产物 `dist/client/index.html` 已生成。
+    '''
+    return _(
+        'Install and build the NeoSetzer fork of TeXWerk from {url} for '
+        'NeoSetzer collaboration (this fork lets NeoSetzer own compilation '
+        'with PhiTeX while browsers collaborate through TeXWerk). '
+        'Detect the operating system and verify Node.js 22.18 or newer (and '
+        'bubblewrap on Linux) is available, installing them for the current '
+        'user only without sudo when missing. Clone the repository into a '
+        'user-owned directory that will not be deleted (not a temporary '
+        'folder), run its npm dependencies install and build so that '
+        '`dist/client/index.html` exists, and verify `src/server/main.ts`, '
+        '`src/server/hostCompile.ts` and `node_modules` are present. Do not '
+        'run a permanent daemon and do not expose it to the public internet. '
+        'In your final reply, report the absolute path of the built checkout '
+        'root and the Node.js version. Do not modify NeoSetzer itself.'
+    ).format(url=TEXWERK_URL)

@@ -299,11 +299,26 @@ class AiAnnotations(Observable):
         if not bounds:
             return None
         start, end = bounds
-        snippet = self.source_buffer.get_text(start, end, False)
+        return self.add_at_range(
+            start.get_offset(), end.get_offset(), comment=comment,
+            preset=preset, focus=focus, pdf_anchor=pdf_anchor, images=images)
+
+    def add_at_range(self, start_offset, end_offset, comment='', preset=None,
+                     focus=None, pdf_anchor=None, images=None, collab_key=None):
+        '''在指定码点 offset 区间直接登记批注，不改变当前选区（协作远端入口）。'''
+        buffer = self.source_buffer
+        buffer_end = buffer.get_end_iter().get_offset()
+        if not (0 <= start_offset < end_offset <= buffer_end):
+            return None
+        start = buffer.get_iter_at_offset(start_offset)
+        end = buffer.get_iter_at_offset(end_offset)
+        snippet = buffer.get_text(start, end, False)
+        if not snippet:
+            return None
         # start 左重力 / end 右重力：在两端边界处输入会扩展批注范围。
-        start_mark = self.source_buffer.create_mark(None, start, True)
-        end_mark = self.source_buffer.create_mark(None, end, False)
-        self.source_buffer.apply_tag(self._tag, start, end)
+        start_mark = buffer.create_mark(None, start, True)
+        end_mark = buffer.create_mark(None, end, False)
+        buffer.apply_tag(self._tag, start, end)
         number = (self._number_allocator() if self._number_allocator is not None
                   else self._next_number)
         self._next_number = max(self._next_number, number + 1)
@@ -313,14 +328,16 @@ class AiAnnotations(Observable):
             'number': number,
             'start_mark': start_mark,
             'end_mark': end_mark,
-            'comment': comment,
+            'comment': comment if isinstance(comment, str) else '',
             'preset': preset,
             'snippet': snippet,
-            'focus': focus,
+            'focus': dict(focus) if isinstance(focus, dict) else focus,
             'pdf_anchor': dict(pdf_anchor) if pdf_anchor is not None else None,
             'images': normalize_images(images),
             'sent': False,
         }
+        if collab_key:
+            annotation['collab_key'] = str(collab_key)
         self._next_id += 1
         self._annotations.append(annotation)
         self._notify_annotations_changed()
@@ -362,6 +379,12 @@ class AiAnnotations(Observable):
                 self.source_buffer.apply_tag(self._tag, start, end)
         self._notify_annotations_changed()
 
+    @staticmethod
+    def _collab_meta_fields(annotation):
+        return {k: annotation[k] for k in (
+            'collab_key', 'collab_created', 'collab_updated', 'collab_author',
+        ) if annotation.get(k) is not None}
+
     def snapshot_for_undo(self, annotation_id):
         """删除前快照（offset + 正文 + 元数据），供撤销删除原样恢复。"""
         annotation = self.get_by_id(annotation_id)
@@ -386,6 +409,7 @@ class AiAnnotations(Observable):
                 annotation.get('images'))],
             'number': annotation.get('number'),
             'sent': bool(annotation.get('sent', False)),
+            **self._collab_meta_fields(annotation),
         }
 
     def restore(self, snapshot):
@@ -405,7 +429,7 @@ class AiAnnotations(Observable):
         if number is not None and any(
                 self.get_number(item) == number for item in self._annotations):
             number = None
-        return self._insert_restored(
+        restored = self._insert_restored(
             offsets[0], offsets[1], text,
             comment=snapshot.get('comment', ''),
             preset=snapshot.get('preset'),
@@ -414,6 +438,10 @@ class AiAnnotations(Observable):
             number=number,
             sent=bool(snapshot.get('sent', False)),
             images=snapshot.get('images'))
+        if restored is not None:
+            for key, value in self._collab_meta_fields(snapshot).items():
+                restored[key] = value
+        return restored
 
     def update(self, annotation_id, comment=None, preset=_UNSET, images=_UNSET):
         annotation = self.get_by_id(annotation_id)
@@ -464,6 +492,7 @@ class AiAnnotations(Observable):
                 'start_offset': start.get_offset(),
                 'end_offset': end.get_offset(),
                 'sent': bool(annotation.get('sent', False)),
+                **self._collab_meta_fields(annotation),
             })
         return data
 
@@ -513,7 +542,7 @@ class AiAnnotations(Observable):
             number = entry.get('number')
             if not isinstance(number, int) or number < 1:
                 number = None
-            self._insert_restored(
+            inserted = self._insert_restored(
                 offsets[0], offsets[1], text,
                 comment=entry.get('comment', ''),
                 preset=entry.get('preset'),
@@ -523,6 +552,9 @@ class AiAnnotations(Observable):
                 sent=bool(entry.get('sent', False)),
                 notify=False,
                 images=entry.get('images'))
+            if inserted is not None:
+                for key, value in self._collab_meta_fields(entry).items():
+                    inserted[key] = value
             restored = True
         if restored:
             self._notify_annotations_changed()

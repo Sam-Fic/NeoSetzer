@@ -1,0 +1,1295 @@
+#!/usr/bin/env python3
+# coding: utf-8
+# Copyright (C) 2026-present Sam-Fic
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''一个项目的实时协作会话：连接本机 TeXWerk 服务端、绑定打开的文档、
+隔离本地写入与撤销、接收远端光标/评论/编译事件并刷新预览。
+
+所有 GTK / GtkTextBuffer 操作只在主线程发生；sidecar 的 reader 线程回调
+一律经 GLib.idle_add 切回主线程。本地编辑挂在 buffer 'changed'（插入/删除
+完成之后）而不是 'insert-text' 前信号，避免在信号默认处理前改 buffer。
+'''
+
+import os
+import threading
+import traceback
+from urllib.parse import quote
+
+from gi.repository import GLib
+
+from setzer.collab import offsets
+from setzer.collab.ai_sync import AiAnnotationSync
+from setzer.collab.bridge import SidecarBridge
+from setzer.collab.cursors import CursorOverlayManager
+from setzer.collab.server import (
+    TexwerkServer, api_request, clean_project_id, default_user_name,
+    project_web_url, supports_host_compile)
+from setzer.helpers import toast
+
+BINARY_EXTENSIONS = {
+    '.pdf', '.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp', '.svgz', '.eps',
+    '.zip', '.tar', '.gz', '.bz2', '.xz', '.7z', '.rar', '.aux', '.fls',
+    '.fdb_latexmk', '.synctex', '.blg', '.out', '.toc', '.lof', '.lot',
+}
+
+TEXT_EXTENSIONS = {
+    '.tex', '.ltx', '.bib', '.sty', '.cls', '.txt', '.md', '.markdown', '.bbl',
+    '.tikz', '.pgf', '.def', '.cfg', '.ini', '.json', '.toml', '.yaml', '.yml',
+    '.csv', '.xml', '.html', '.htm', '.css', '.js', '.ts', '.py', '.sh',
+}
+
+
+def is_shareable_text_file(abs_path):
+    ext = os.path.splitext(abs_path)[1].lower()
+    if ext in BINARY_EXTENSIONS:
+        return False
+    if ext in TEXT_EXTENSIONS:
+        return True
+    try:
+        if os.path.getsize(abs_path) > 2 * 1024 * 1024:
+            return False
+        with open(abs_path, 'rb') as handle:
+            data = handle.read()
+        if b'\x00' in data:
+            return False
+        data.decode('utf-8')
+        return True
+    except OSError:
+        return False
+
+
+def project_directory_for_document(workspace, document):
+    '''确定要共享的原项目目录（绝不移动或复制它）。'''
+    if document is None or not document.get_filename():
+        return None
+    filename = os.path.realpath(document.get_filename())
+    directories = [os.path.realpath(p) for p in getattr(workspace, 'project_directories', []) or []]
+    inside = [d for d in directories if filename.startswith(d.rstrip(os.sep) + os.sep)]
+    if inside:
+        return max(inside, key=len)
+    try:
+        root_doc = workspace.get_root_or_active_latex_document(document)
+        if root_doc is not None and root_doc.get_filename():
+            root_dir = os.path.dirname(os.path.realpath(root_doc.get_filename()))
+            if filename.startswith(root_dir.rstrip(os.sep) + os.sep):
+                return root_dir
+    except Exception:
+        pass
+    return os.path.dirname(filename)
+
+
+class _DocBinding(object):
+
+    def __init__(self, document, rel_path):
+        self.document = document
+        self.rel_path = rel_path
+        self.attached = False
+        self.uploading = False
+        self.shadow_text = ''
+        self.handlers = []          # [(gobject, handler_id)]
+        self.baseline_timeout = None
+        self.cursor_timeout = None
+        self.baseline_attempts = 0
+        self.undo_was_enabled = None
+        self.can_undo = False
+        self.can_redo = False
+
+
+class CollabSession(object):
+    '''host 模式实时协作会话：本机拉起 TeXWerk 服务端并直连其 /ws。'''
+
+    def __init__(self, workspace, root_dir, project_id=None):
+        self.workspace = workspace
+        self.settings = workspace.settings
+        self.root_dir = os.path.realpath(os.path.expanduser(root_dir))
+        self.project_id = clean_project_id(
+            project_id or os.path.basename(self.root_dir.rstrip(os.sep)) or 'project')
+        self.state = 'idle'          # idle / starting / connecting / active / stopping / stopped / error
+        self.state_detail = ''
+        self.share_url = None
+        self.base_url = None
+        self.server = None
+        self.bridge = None
+        self.bindings = {}           # rel_path -> _DocBinding
+        self.peers = []              # 远端 awareness 列表（不含自己）
+        self.open_comment_count = 0
+        self.comment_threads = []      # 由 sidecar discuss 快照实时更新（码点偏移）
+        self.chat_messages = []
+        self.unread_chat_count = 0
+        self.unread_mention_count = 0
+        self._chat_read_marker = None  # (last_read_msg_id, last_read_ts)
+        self._chat_initial_loaded = False
+        self._highlight_buffers = {}   # id(buffer) -> [buffer, tag, [(a, b)]]
+        self.compile_info = {}
+        self._last_preview_pdf_token = None
+        # fork 外部编译模式：编译由本机 NeoSetzer（PhiTeX）原生执行并发布 PDF。
+        self.external_compile = False
+        self.control_token = None
+        policy = self.settings.get_value('preferences', 'texwerk_web_compile') or 'auto'
+        self.web_compile_policy = policy if policy in ('auto', 'ask', 'deny') else 'auto'
+        self.remote_host_control = {}
+        self._host_build = None
+        self._ai_sync = AiAnnotationSync(self)
+        self.server_settings = {}
+        self.hello_event = None
+        self.cursor_overlays = CursorOverlayManager()
+        self._listeners = []
+        self._ws_handlers = []
+        self._bridge_pump_timeout = None
+        self._stopping = False
+        self._stop_thread = None
+        self._active_main_rel = None
+        self._cursor_report_pending = False
+        self._compute_user_and_urls()
+
+    def _compute_user_and_urls(self):
+        configured_name = (self.settings.get_value('preferences', 'texwerk_user_name') or '').strip()
+        self.user_name = configured_name or default_user_name()
+
+    @property
+    def browser_url(self):
+        '''本机从 NeoSetzer 打开的 WebUI 地址：附带协作名，免去首次输入名字。
+
+        对外的分享链接/二维码仍用不含 name 的 share_url，避免访客全部继承主机名字。
+        '''
+        if not self.base_url:
+            return self.share_url
+        return project_web_url(
+            self.base_url, self.project_id, user_name=self.user_name)
+
+    # ---------- 观察者 / UI ----------
+
+    def connect_listener(self, callback):
+        if callback not in self._listeners:
+            self._listeners.append(callback)
+
+    def disconnect_listener(self, callback):
+        if callback in self._listeners:
+            self._listeners.remove(callback)
+
+    def _notify_listeners(self):
+        for cb in list(self._listeners):
+            try:
+                cb(self)
+            except Exception:
+                pass
+
+    def _set_state(self, state, detail=''):
+        self.state = state
+        self.state_detail = detail
+        self._notify_listeners()
+
+    # ---------- 生命周期 ----------
+
+    def start(self):
+        if self.state in ('starting', 'connecting', 'active', 'stopping'):
+            return False
+        texwerk_dir = (self.settings.get_value('preferences', 'texwerk_directory') or '').strip()
+        node_path = (self.settings.get_value('preferences', 'texwerk_node_path') or '').strip()
+        share_scope = self.settings.get_value('preferences', 'texwerk_share_scope') or 'lan'
+        self._set_state('starting')
+        # Workspace 继承的是 Setzer 自家 Observable：disconnect(code, callback)
+        # 需要原始回调引用；回调签名是 callback(observable, parameter)。
+        self._ws_handlers = [
+            ('new_document', self._on_workspace_new_document),
+            ('document_removed', self._on_workspace_document_removed),
+            ('new_active_document', self._on_workspace_active_changed),
+        ]
+        for code, callback in self._ws_handlers:
+            self.workspace.connect(code, callback)
+
+        def worker():
+            try:
+                want_ext = supports_host_compile(texwerk_dir)
+                server = TexwerkServer(
+                    texwerk_dir, self.root_dir, self.project_id,
+                    node_path=node_path, share_scope=share_scope,
+                    external_compile=want_ext, compiler_label='NeoSetzer')
+                server.start()
+                self.external_compile = bool(server.external_compile)
+                self.control_token = server.control_token
+                self.server = server
+                self.base_url = server.base_url
+                self.share_url = server.web_url()
+                # 统一走 queue + 主线程定时泵（及本地编辑前 drain_pending）：
+                # 若同时用 on_message->idle_add 和 drain_pending，同一条远端增量
+                # 会被消费两次，导致插入文本翻倍或旧编辑重复应用。
+                bridge = SidecarBridge(
+                    server.texwerk_dir, node_path=node_path,
+                    on_message=None,
+                    on_exit=self._on_bridge_exit_from_thread)
+                bridge.start()
+                self.bridge = bridge
+                ws_url = (server.base_url.replace('http://', 'ws://', 1)
+                          + '/ws?project=' + quote(self.project_id, safe='')
+                          + '&name=' + quote(self.user_name, safe=''))
+                bridge.send({'cmd': 'connect', 'url': ws_url})
+                GLib.idle_add(self._enter_connecting)
+            except Exception as error:
+                GLib.idle_add(self._fail_start, str(error))
+
+        threading.Thread(target=worker, daemon=True).start()
+        return True
+
+    def _enter_connecting(self):
+        if self._stopping or self.server is None:
+            return False
+        if self._bridge_pump_timeout is None and self.bridge is not None:
+            self._bridge_pump_timeout = GLib.timeout_add(25, self._pump_bridge_queue)
+        self._set_state('connecting')
+        return False
+
+    def _pump_bridge_queue(self):
+        if self._stopping or self.bridge is None:
+            self._bridge_pump_timeout = None
+            return False
+        self.bridge.drain_pending(self._handle_bridge_message)
+        return True
+
+    def _fail_start(self, detail):
+        bridge, server = self.bridge, self.server
+        self.bridge = None
+        self.server = None
+        self.base_url = None
+        self.share_url = None
+        self._teardown_local_state()
+
+        def worker():
+            self._stop_pair_sync(bridge, server)
+
+        threading.Thread(target=worker, daemon=True).start()
+        self._set_state('error', detail)
+        return False
+
+    def _on_bridge_exit_from_thread(self, code):
+        if self._stopping:
+            return
+        GLib.idle_add(self._handle_bridge_exit, code)
+
+    def _handle_bridge_exit(self, code):
+        if self._stopping or self.state in ('stopped', 'stopping'):
+            return False
+        # 服务端还在但 sidecar 意外退出：收尾并报告，避免静默失去同步。
+        self.state_detail = f'sidecar_exit_{code}'
+        self._set_state('error', self.state_detail)
+        self._detach_all_documents()
+        return False
+
+    def stop(self, block=False):
+        if self._stopping:
+            thread = self._stop_thread
+            if block and thread is not None and thread is not threading.current_thread():
+                thread.join(timeout=8.0)
+                if self.state == 'stopping':
+                    self.state = 'stopped'
+                    self._notify_listeners()
+            return
+        self._stopping = True
+        bridge, server = self.bridge, self.server
+        self.bridge = None
+        self.server = None
+        self.base_url = None
+        self.share_url = None
+        self._teardown_local_state()
+        self.state = 'stopping'
+        self._notify_listeners()
+
+        if block:
+            self._stop_pair_sync(bridge, server)
+            self.state = 'stopped'
+            self._notify_listeners()
+            return
+
+        def worker():
+            self._stop_pair_sync(bridge, server)
+            GLib.idle_add(self._finish_async_stop)
+
+        self._stop_thread = threading.Thread(target=worker, daemon=True)
+        self._stop_thread.start()
+
+    def shutdown_sync(self):
+        '''应用退出时同步确保 sidecar 与服务端全部退出（有界等待）。'''
+        self.stop(block=True)
+
+    def _finish_async_stop(self):
+        if self.state == 'stopping':
+            self.state = 'stopped'
+            self._notify_listeners()
+        return False
+
+    @staticmethod
+    def _stop_pair_sync(bridge, server):
+        if bridge is not None:
+            try:
+                bridge.stop()
+            except Exception:
+                pass
+        if server is not None:
+            try:
+                server.stop()
+            except Exception:
+                pass
+
+    def _get_host_build(self):
+        if self._host_build is None:
+            from setzer.collab.host_build import HostBuildCoordinator
+            self._host_build = HostBuildCoordinator(self)
+        return self._host_build
+
+    def _notify_collab_auto_build(self, document):
+        if self.external_compile:
+            self._get_host_build().notify_document_changed(document)
+
+    def set_web_compile_policy(self, policy):
+        '''修改网页端编译请求策略（auto/ask/deny），立即生效并同步给 fork 服务端。'''
+        if policy not in ('auto', 'ask', 'deny'):
+            return False
+        self.web_compile_policy = policy
+        self.settings.set_value('preferences', 'texwerk_web_compile', policy)
+        self._get_host_build().set_web_policy(policy, sync_remote=self.external_compile)
+        self._notify_listeners()
+        return True
+
+    def get_pending_compile_requests(self):
+        if self._host_build is None:
+            return []
+        return list(self._host_build.pending_requests)
+
+    def approve_compile_requests(self):
+        if self._host_build is not None:
+            self._host_build.approve_requests()
+
+    def dismiss_compile_requests(self):
+        if self._host_build is not None:
+            self._host_build.dismiss_requests()
+
+    def _teardown_local_state(self):
+        if self._host_build is not None:
+            self._host_build.shutdown()
+            self._host_build = None
+        if getattr(self, '_ai_sync', None) is not None:
+            self._ai_sync.shutdown()
+        self._ai_sync = AiAnnotationSync(self)
+        self.external_compile = False
+        self.control_token = None
+        self.remote_host_control = {}
+        self._detach_all_documents()
+        self._last_preview_pdf_token = None
+        self.cursor_overlays.shutdown()
+        for code, callback in self._ws_handlers:
+            try:
+                self.workspace.disconnect(code, callback)
+            except Exception:
+                pass
+        self._ws_handlers = []
+        self._clear_comment_highlights()
+        self.comment_threads = []
+        self.chat_messages = []
+        self.open_comment_count = 0
+        self.unread_chat_count = 0
+        self.unread_mention_count = 0
+        self._chat_read_marker = None
+        self._chat_initial_loaded = False
+        if self._bridge_pump_timeout is not None:
+            GLib.Source.remove(self._bridge_pump_timeout)
+            self._bridge_pump_timeout = None
+        self.peers = []
+        self._compute_user_and_urls()
+
+    # ---------- bridge 消息处理（主线程） ----------
+
+    def _handle_bridge_message(self, msg):
+        if self._stopping:
+            return False
+        mtype = msg.get('type')
+        if mtype == 'status':
+            status = msg.get('status')
+            if status in ('connecting', 'connected', 'disconnected'):
+                if self.state in ('connecting', 'active'):
+                    self._set_state('connecting', msg.get('detail') or '')
+            elif status == 'closed':
+                bridge, server = self.bridge, self.server
+                self.bridge = None
+                self.server = None
+                detail = msg.get('detail') or 'closed'
+                self._teardown_local_state()
+                self.base_url = None
+                self.share_url = None
+
+                def worker():
+                    self._stop_pair_sync(bridge, server)
+
+                threading.Thread(target=worker, daemon=True).start()
+                self._set_state('error', detail)
+        elif mtype == 'hello':
+            event = msg.get('event') or {}
+            self.hello_event = event
+            self.server_settings = event.get('settings') or {}
+            if event.get('compile'):
+                self.compile_info = event['compile']
+            self._configure_main_file_async()
+            if self.bridge is not None:
+                self.bridge.send({'cmd': 'request_discuss'})
+            self._notify_listeners()
+        elif mtype == 'synced':
+            first = self.state != 'active'
+            # 先同步建好所有已打开文档的绑定并开启保护（_collab_managed / undo 重定向），
+            # 再对外进入 active 状态，避免 UI 显示共享中但文档尚未受保护的空窗。
+            self._attach_open_documents()
+            self._schedule_cursor_report()
+            if first and self.base_url:
+                self.share_url = project_web_url(self.base_url, self.project_id)
+            if self.external_compile:
+                self._get_host_build().push_remote_policy()
+                self._get_host_build().seed_existing_pdf()
+            self._set_state('active')
+            self._ai_sync.on_session_active()
+        elif mtype == 'attached':
+            self._on_attached(msg)
+        elif mtype == 'attach_missing':
+            self._upload_missing_file(msg.get('path'))
+        elif mtype == 'text_edits':
+            self._on_text_edits(msg)
+        elif mtype == 'undo_state':
+            binding = self.bindings.get(msg.get('path'))
+            if binding is not None:
+                changed = (binding.can_undo != bool(msg.get('can_undo'))
+                           or binding.can_redo != bool(msg.get('can_redo')))
+                binding.can_undo = bool(msg.get('can_undo'))
+                binding.can_redo = bool(msg.get('can_redo'))
+                if changed:
+                    workspace_actions = getattr(self.workspace, 'actions', None)
+                    if workspace_actions is not None and hasattr(workspace_actions, 'update_actions'):
+                        try:
+                            workspace_actions.update_actions()
+                        except Exception:
+                            pass
+        elif mtype == 'awareness':
+            self.peers = msg.get('peers') or []
+            try:
+                self.cursor_overlays.update(self._managed_doc_map(), self.peers)
+            except Exception:
+                traceback.print_exc()
+            self._notify_listeners()
+        elif mtype == 'comments_changed':
+            if self.bridge is not None:
+                self.bridge.send({'cmd': 'request_discuss'})
+        elif mtype == 'discuss':
+            self._on_discuss(msg)
+        elif mtype == 'ai_annotations':
+            self._ai_sync.on_annotations_snapshot(msg)
+        elif mtype == 'ai_command':
+            self._ai_sync.on_command(msg)
+        elif mtype == 'files_changed':
+            for added in msg.get('added') or []:
+                for document in self.workspace.open_documents:
+                    if self.rel_path_for_filename(document.get_filename()) == added:
+                        self._attach_document(document)
+            for removed in msg.get('removed') or []:
+                # 文件在浏览器端被删：不再绑到不存在的 Y.Text，但保留本地 buffer 交给用户。
+                binding = self.bindings.pop(removed, None)
+                if binding is not None:
+                    self._unbind_document(binding, keep_dirty=True)
+        elif mtype == 'barrier':
+            if self._host_build is not None:
+                self._host_build.handle_bridge_message(msg)
+        elif mtype == 'event':
+            self._on_server_event(msg.get('event') or {})
+        return False
+
+    def _configure_main_file_async(self):
+        rel = self._active_main_rel
+        if not rel:
+            try:
+                doc = (self.workspace.get_root_or_active_latex_document()
+                       or self.workspace.get_active_document())
+                rel = self.rel_path_for_filename(doc.get_filename() if doc else None)
+            except Exception:
+                rel = None
+        if not rel or not rel.endswith('.tex') or not self.base_url:
+            return
+
+        def worker():
+            try:
+                api_request(self.base_url, self.project_id, 'POST', '/api/settings',
+                            user_name=self.user_name, body={'mainFile': rel}, timeout=10)
+            except Exception:
+                pass
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    # ---------- 文档绑定 ----------
+
+    def rel_path_for_filename(self, filename):
+        if not filename:
+            return None
+        real = os.path.realpath(filename)
+        root = self.root_dir
+        if real != root and not real.startswith(root.rstrip(os.sep) + os.sep):
+            return None
+        if real == root:
+            return None
+        rel = os.path.relpath(real, root).replace(os.sep, '/')
+        parts = rel.split('/')
+        if not parts or parts[0] in ('.git', '.texwerk'):
+            return None
+        if parts[-1].startswith('.texwerk-tmp-'):
+            return None
+        return rel
+
+    def is_document_managed(self, document):
+        binding = self.get_binding_for_document(document)
+        return bool(binding is not None and getattr(document, '_collab_managed', False)
+                    and self.state in ('active', 'connecting'))
+
+    def handles_document(self, document):
+        return self.get_binding_for_document(document) is not None
+
+    def can_undo(self, document):
+        binding = self.get_binding_for_document(document)
+        return bool(binding and binding.can_undo)
+
+    def can_redo(self, document):
+        binding = self.get_binding_for_document(document)
+        return bool(binding and binding.can_redo)
+
+    def get_binding_for_document(self, document):
+        if document is None:
+            return None
+        rel = self.rel_path_for_filename(getattr(document, 'filename', None))
+        if rel is None:
+            return None
+        return self.bindings.get(rel)
+
+    def _managed_doc_map(self):
+        result = {}
+        for binding in self.bindings.values():
+            if binding.attached:
+                result[binding.document] = binding.rel_path
+        return result
+
+    def _attach_open_documents(self):
+        for document in list(self.workspace.open_documents):
+            self._attach_document(document)
+
+    def _attach_document(self, document):
+        rel = self.rel_path_for_filename(document.get_filename())
+        if rel is None or document.get_filename() is None:
+            return
+        if rel in self.bindings:
+            binding = self.bindings[rel]
+            if not binding.attached and self.bridge is not None:
+                self.bridge.send({'cmd': 'attach', 'path': rel})
+            return
+        if not is_shareable_text_file(document.get_filename()):
+            return
+        binding = _DocBinding(document, rel)
+        binding.shadow_text = document.get_all_text() or ''
+        self.bindings[rel] = binding
+        self._enable_managed_doc(binding)
+        self._ai_sync.attach_binding(binding)
+        if self.bridge is not None:
+            self.bridge.send({'cmd': 'attach', 'path': rel})
+
+    def _upload_missing_file(self, rel):
+        if not rel:
+            return
+        binding = self.bindings.get(rel)
+        if binding is None or binding.uploading or not self.base_url:
+            return
+        binding.uploading = True
+        abs_path = os.path.join(self.root_dir, rel)
+        try:
+            with open(abs_path, 'rb') as handle:
+                data = handle.read()
+        except OSError:
+            binding.uploading = False
+            return
+
+        def worker():
+            try:
+                api_request(self.base_url, self.project_id, 'PUT', '/api/file',
+                            user_name=self.user_name, query={'path': rel},
+                            body=data, timeout=30)
+            except Exception as error:
+                GLib.idle_add(self._on_upload_error, rel, str(error))
+                return
+            GLib.idle_add(self._on_upload_done, rel)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _on_upload_error(self, rel, detail):
+        binding = self.bindings.get(rel)
+        if binding is not None:
+            binding.uploading = False
+        toast.show(_('Could not add file to the shared session: {reason}').format(reason=detail), timeout=5)
+        return False
+
+    def _on_upload_done(self, rel):
+        binding = self.bindings.get(rel)
+        if binding is not None:
+            binding.uploading = False
+        if binding is not None and self.bridge is not None and self.state in ('active', 'connecting'):
+            self.bridge.send({'cmd': 'attach', 'path': rel})
+        return False
+
+    def _on_attached(self, msg):
+        rel = msg.get('path')
+        binding = self.bindings.get(rel)
+        if binding is None:
+            if self.bridge is not None:
+                self.bridge.send({'cmd': 'detach', 'path': rel})
+            return
+        ytext_str = msg.get('text') or ''
+        buf_text = binding.document.get_all_text() or ''
+        binding.shadow_text = ytext_str
+        binding.attached = True
+        if ytext_str != buf_text:
+            # 本地有内容（含未保存修改）时合并进 Y.Text；本地为空、远端非空时拉取远端。
+            if buf_text:
+                edits = offsets.compute_edits(ytext_str, buf_text)
+                if edits and self.bridge is not None:
+                    self.bridge.send({'cmd': 'local_batch', 'path': rel, 'edits': edits})
+                binding.shadow_text = buf_text
+            else:
+                self._apply_edits_to_buffer(binding, [{'from': 0, 'to': 0, 'text': ytext_str}])
+                binding.shadow_text = ytext_str
+        self._schedule_baseline(binding.document)
+        self._sync_comment_highlights()
+
+    def _enable_managed_doc(self, binding):
+        if binding.handlers:
+            return
+        document = binding.document
+        buffer = document.source_buffer
+        document._collab_managed = True
+        document._collab_applying_remote = False
+        if binding.undo_was_enabled is None:
+            binding.undo_was_enabled = buffer.get_enable_undo()
+        buffer.set_enable_undo(False)
+        binding.handlers.append((
+            buffer, buffer.connect('changed', self._on_buffer_changed, binding)))
+        binding.handlers.append((
+            buffer, buffer.connect('notify::cursor-position', self._on_cursor_signal, binding)))
+        binding.handlers.append((
+            buffer, buffer.connect('notify::selection-bound', self._on_cursor_signal, binding)))
+        controller = getattr(document, 'controller', None)
+        if controller is not None:
+            timeout_id = getattr(controller, '_auto_reload_timeout_id', None)
+            if timeout_id is not None:
+                try:
+                    GLib.Source.remove(timeout_id)
+                except Exception:
+                    pass
+                controller._auto_reload_timeout_id = None
+            controller.changed_on_disk_dialog_shown_after_last_change = False
+        document.update_save_date()
+
+    def _unbind_document(self, binding, keep_dirty=False):
+        document = binding.document
+        self._ai_sync.detach_binding(binding)
+        for obj, hid in binding.handlers:
+            try:
+                obj.disconnect(hid)
+            except Exception:
+                pass
+        binding.handlers = []
+        for timeout_attr in ('baseline_timeout', 'cursor_timeout'):
+            tid = getattr(binding, timeout_attr)
+            if tid is not None:
+                try:
+                    GLib.Source.remove(tid)
+                except Exception:
+                    pass
+                setattr(binding, timeout_attr, None)
+        self._clear_comment_highlight_for_buffer(document.source_buffer)
+        if binding.rel_path in self.bindings:
+            self.bindings.pop(binding.rel_path, None)
+            if self.bridge is not None and self.bridge.is_running():
+                self.bridge.send({'cmd': 'detach', 'path': binding.rel_path})
+        try:
+            document._collab_managed = False
+            document._collab_applying_remote = False
+            if binding.undo_was_enabled is not None:
+                document.source_buffer.set_enable_undo(binding.undo_was_enabled)
+            document.update_save_date()
+            if not keep_dirty:
+                document.capture_disk_signature()
+        except Exception:
+            pass
+
+    def _detach_all_documents(self):
+        for binding in list(self.bindings.values()):
+            self._unbind_document(binding, keep_dirty=False)
+        self.bindings = {}
+        self.peers = []
+
+    def _on_workspace_new_document(self, workspace, document=None):
+        if document is not None and self.state in ('active', 'connecting'):
+            self._attach_document(document)
+        return False
+
+    def _on_workspace_document_removed(self, workspace, document=None):
+        binding = self.get_binding_for_document(document)
+        if binding is not None:
+            self._unbind_document(binding, keep_dirty=False)
+        self._schedule_cursor_report()
+        return False
+
+    def _on_workspace_active_changed(self, workspace, document=None):
+        self._schedule_cursor_report()
+        return False
+
+    # ---------- 本地 ↔ 远端增量 ----------
+
+    def _on_buffer_changed(self, buffer, binding):
+        if (self._stopping or binding.rel_path not in self.bindings
+                or not binding.attached or self.bridge is None):
+            return
+        document = binding.document
+        if (getattr(document, '_collab_applying_remote', False)
+                or getattr(document, '_loading_from_disk', False)
+                or getattr(document, '_is_shutdown', False)):
+            return
+        # 先处理 sidecar 已经发来的远端增量（buffer 当前已完成本地插入/删除，
+        # 此时改 buffer 不会再破坏 GTK 尚未执行的插入迭代器），再算本地增量。
+        self.bridge.drain_pending(self._handle_bridge_message)
+        new_text = document.get_all_text()
+        diff = offsets.diff_single_span(binding.shadow_text, new_text)
+        if diff is None:
+            return
+        binding.shadow_text = new_text
+        self.bridge.send({
+            'cmd': 'local_replace',
+            'path': binding.rel_path,
+            'from': diff['from'],
+            'to': diff['to'],
+            'text': diff['text'],
+        })
+        self._schedule_baseline(document)
+        self._notify_collab_auto_build(document)
+        self._ai_sync.on_buffer_changed(binding)
+
+    def _on_text_edits(self, msg):
+        binding = self.bindings.get(msg.get('path'))
+        if binding is None or not binding.attached:
+            return
+        edits = msg.get('edits') or []
+        if not edits:
+            return
+        binding.shadow_text = offsets.apply_edits(binding.shadow_text, edits)
+        self._apply_edits_to_buffer(binding, edits)
+        self._schedule_baseline(binding.document)
+        self._notify_collab_auto_build(binding.document)
+
+    def _apply_edits_to_buffer(self, binding, edits):
+        document = binding.document
+        buffer = document.source_buffer
+        document._collab_applying_remote = True
+        try:
+            for edit in sorted(edits, key=lambda item: item['from'], reverse=True):
+                count = buffer.get_char_count()
+                start = min(max(0, edit['from']), count)
+                end = min(max(start, edit['to']), count)
+                it_start = buffer.get_iter_at_offset(start)
+                it_end = buffer.get_iter_at_offset(end)
+                buffer.delete(it_start, it_end)
+                text = edit.get('text') or ''
+                if text:
+                    it_insert = buffer.get_iter_at_offset(start)
+                    buffer.insert(it_insert, text)
+        except Exception:
+            pass
+        finally:
+            document._collab_applying_remote = False
+
+    def _schedule_baseline(self, document):
+        binding = self.get_binding_for_document(document)
+        if binding is None:
+            return
+        if binding.baseline_timeout is not None:
+            GLib.Source.remove(binding.baseline_timeout)
+        binding.baseline_attempts = 0
+        binding.baseline_timeout = GLib.timeout_add(700, self._sync_disk_baseline, binding.rel_path)
+
+    def _sync_disk_baseline(self, rel):
+        binding = self.bindings.get(rel)
+        if binding is None or self._stopping:
+            return False
+        binding.baseline_timeout = None
+        document = binding.document
+        filename = document.get_filename()
+        if not filename or document._is_shutdown:
+            return False
+        buffer = document.source_buffer
+        buf_text = document.get_all_text()
+        disk_matches = False
+        try:
+            with open(filename, 'rb') as handle:
+                disk_text = handle.read().decode('utf-8')
+            disk_matches = (disk_text == buf_text)
+        except (OSError, UnicodeDecodeError):
+            disk_matches = False
+        if disk_matches:
+            buffer.set_modified(False)
+            document.update_save_date()
+            document.capture_disk_signature()
+            controller = getattr(document, 'controller', None)
+            if controller is not None:
+                controller.changed_on_disk_dialog_shown_after_last_change = False
+                controller.deleted_on_disk_dialog_shown_after_last_save = False
+            return False
+        binding.baseline_attempts += 1
+        document.update_save_date()
+        if binding.baseline_attempts < 10:
+            binding.baseline_timeout = GLib.timeout_add(400, self._sync_disk_baseline, rel)
+        return False
+
+    # ---------- 撤销 / 重做 / 编译 / 光标 ----------
+
+    def undo(self, document):
+        binding = self.get_binding_for_document(document)
+        if binding is not None and self.bridge is not None:
+            self.bridge.drain_pending(self._handle_bridge_message)
+            self.bridge.send({'cmd': 'undo', 'path': binding.rel_path})
+
+    def redo(self, document):
+        binding = self.get_binding_for_document(document)
+        if binding is not None and self.bridge is not None:
+            self.bridge.drain_pending(self._handle_bridge_message)
+            self.bridge.send({'cmd': 'redo', 'path': binding.rel_path})
+
+    def flush_document(self, document):
+        binding = self.get_binding_for_document(document)
+        if binding is None or self.bridge is None:
+            return
+        self.bridge.drain_pending(self._handle_bridge_message)
+        diff = offsets.diff_single_span(binding.shadow_text, document.get_all_text())
+        if diff is not None:
+            self.bridge.send({
+                'cmd': 'local_replace', 'path': binding.rel_path,
+                'from': diff['from'], 'to': diff['to'], 'text': diff['text'],
+            })
+            binding.shadow_text = document.get_all_text()
+
+    def save(self, document):
+        '''协作模式下保存等价于让服务端强制落盘并触发一次编译。'''
+        self.flush_document(document)
+        self.compile()
+
+    def compile(self):
+        if self.external_compile:
+            if self._stopping or self.state not in ('active', 'connecting'):
+                return False
+            return self._get_host_build().request_compile(is_auto=False)
+        if not self.base_url or self.state not in ('active', 'connecting'):
+            return False
+        base_url = self.base_url
+        user_name = self.user_name
+        project_id = self.project_id
+        doc = self.workspace.get_active_document()
+        for candidate in (doc, self.workspace.get_root_or_active_latex_document()):
+            if candidate is not None:
+                self.flush_document(candidate)
+
+        def worker():
+            try:
+                api_request(base_url, project_id, 'POST', '/api/compile',
+                            user_name=user_name, timeout=20)
+            except Exception as error:
+                GLib.idle_add(self._on_compile_request_error, str(error))
+
+        threading.Thread(target=worker, daemon=True).start()
+        return True
+
+    def _on_compile_request_error(self, detail):
+        if not self._stopping:
+            toast.show(_('Shared compile request failed: {reason}').format(reason=detail), timeout=5)
+        return False
+
+    def _on_server_event(self, event):
+        etype = event.get('t')
+        if etype == 'compile':
+            compile_info = event.get('compile') or {}
+            self.compile_info = compile_info
+            self._notify_listeners()
+            # 外部编译模式下本地 Poppler 已由原生 build_system 直接更新，
+            # 避免又切到 .texwerk/build 下的副本导致二次加载或丢失影子 SyncTeX。
+            if (not self.external_compile
+                    and compile_info.get('state') == 'done'
+                    and compile_info.get('hasPdf')):
+                self._refresh_preview_pdf(compile_info)
+        elif etype in ('compile_request', 'host_control') and self.external_compile:
+            self._get_host_build().handle_server_event(event)
+        elif etype == 'settings':
+            self.server_settings = event.get('settings') or self.server_settings
+        elif etype == 'renamed':
+            target = event.get('to') or event.get('name')
+            if target:
+                self.project_id = clean_project_id(str(target).split('/')[-1])
+
+    def _refresh_preview_pdf(self, compile_info):
+        main_rel = compile_info.get('mainFile') or self.server_settings.get('mainFile') or ''
+        if not main_rel or not self.root_dir:
+            return
+        stem = os.path.splitext(os.path.basename(main_rel))[0]
+        pdf_path = os.path.join(self.root_dir, '.texwerk', 'build', stem + '.pdf')
+        if not os.path.isfile(pdf_path):
+            return
+        target_doc = None
+        try:
+            target_doc = self.workspace.get_preview_target_document()
+        except Exception:
+            target_doc = None
+        if target_doc is None:
+            target_doc = self.workspace.get_root_or_active_buildable_document()
+        preview = getattr(target_doc, 'preview', None) if target_doc is not None else None
+        if preview is None:
+            return
+        try:
+            st = os.stat(pdf_path)
+            token = (pdf_path, st.st_mtime_ns, st.st_size)
+            if token == self._last_preview_pdf_token:
+                return
+            self._last_preview_pdf_token = token
+            preview.set_pdf_filename(pdf_path)
+            preview.load_pdf(external_reload=True)
+        except Exception:
+            pass
+
+    def _on_cursor_signal(self, buffer, pspec, binding):
+        self._schedule_cursor_report()
+
+    def _schedule_cursor_report(self):
+        if self._cursor_report_pending:
+            return
+        self._cursor_report_pending = True
+        GLib.timeout_add(60, self._send_cursor_report)
+
+    def _send_cursor_report(self):
+        self._cursor_report_pending = False
+        if self._stopping or self.bridge is None or self.state not in ('active', 'connecting'):
+            return False
+        active = self.workspace.get_active_document()
+        rel = self.rel_path_for_filename(getattr(active, 'filename', None)) if active else None
+        if active is not None and rel is not None:
+            buffer = active.source_buffer
+            insert_it = buffer.get_iter_at_mark(buffer.get_insert())
+            head = insert_it.get_offset()
+            anchor = head
+            if buffer.get_has_selection():
+                anchor = buffer.get_iter_at_mark(buffer.get_selection_bound()).get_offset()
+            self.bridge.send({
+                'cmd': 'awareness', 'path': rel, 'head': head, 'anchor': anchor,
+            })
+        else:
+            self.bridge.send({'cmd': 'awareness', 'path': None, 'head': None, 'anchor': None})
+        return False
+
+    # ---------- 评论与聊天（实时同步自 sidecar 的 Y.Doc 快照） ----------
+
+    def _on_discuss(self, msg):
+        if self._stopping:
+            return False
+        prev_chat_ids = {m.get('id') for m in self.chat_messages}
+        prev_msg_keys = set()
+        for t in self.comment_threads:
+            prev_msg_keys.update((t.get('id'), m.get('id')) for m in t.get('messages') or [])
+        had_threads = bool(self.comment_threads) or self._chat_initial_loaded
+
+        threads = msg.get('comments') if isinstance(msg.get('comments'), list) else []
+        chat = msg.get('chat') if isinstance(msg.get('chat'), list) else []
+        self.comment_threads = threads
+        self.chat_messages = chat[-2000:]
+        self.open_comment_count = sum(1 for t in threads if not t.get('resolved'))
+
+        if not self._chat_initial_loaded:
+            self._chat_initial_loaded = True
+            last = self.chat_messages[-1] if self.chat_messages else None
+            self._chat_read_marker = (last.get('id'), last.get('ts', 0)) if last else None
+            self.unread_chat_count = 0
+            self.unread_mention_count = 0
+        else:
+            self._recompute_chat_unread()
+
+        if self.state == 'active' and had_threads:
+            self._notify_discuss_toasts(threads, prev_chat_ids, prev_msg_keys)
+        self._sync_comment_highlights()
+        self._notify_listeners()
+        return False
+
+    def _recompute_chat_unread(self):
+        unread = 0
+        mentions = 0
+        idx = 0
+        if self._chat_read_marker is not None:
+            marker_id, marker_ts = self._chat_read_marker
+            found_idx = None
+            if marker_id:
+                for i, m in enumerate(self.chat_messages):
+                    if m.get('id') == marker_id:
+                        found_idx = i
+                        break
+            if found_idx is not None:
+                idx = found_idx + 1
+            else:
+                while (idx < len(self.chat_messages)
+                       and self.chat_messages[idx].get('ts', 0) <= (marker_ts or 0)):
+                    idx += 1
+        my_name = (self.user_name or '').strip().lower()
+        for m in self.chat_messages[idx:]:
+            author = (m.get('author') or '').strip().lower()
+            if my_name and author == my_name:
+                continue
+            unread += 1
+            m_mentions = [str(x).lower() for x in (m.get('mentions') or [])]
+            if my_name in m_mentions or 'all' in m_mentions or 'everyone' in m_mentions:
+                mentions += 1
+        self.unread_chat_count = unread
+        self.unread_mention_count = mentions
+
+    def mark_chat_read(self):
+        last = self.chat_messages[-1] if self.chat_messages else None
+        self._chat_read_marker = (last.get('id'), last.get('ts', 0)) if last else None
+        if self.unread_chat_count or self.unread_mention_count:
+            self.unread_chat_count = 0
+            self.unread_mention_count = 0
+            self._notify_listeners()
+
+    def _is_viewing_discuss(self, tab):
+        is_open = getattr(self.workspace, 'is_collab_discuss_window_open', None)
+        if not callable(is_open) or not is_open():
+            return False
+        win = getattr(self.workspace, 'collab_discuss_window', None)
+        return win is not None and win.current_tab() == tab and win.is_active()
+
+    def _notify_discuss_toasts(self, threads, prev_chat_ids, prev_msg_keys):
+        opener = getattr(self.workspace, 'open_collab_discuss_window', None)
+        if not callable(opener):
+            return
+        new_chat = [m for m in self.chat_messages
+                    if m.get('id') not in prev_chat_ids
+                    and (m.get('author') or '').strip().lower() != (self.user_name or '').strip().lower()]
+        if new_chat and not self._is_viewing_discuss('chat'):
+            m = new_chat[-1]
+            preview = (m.get('text') or '').replace('\n', ' ')[:80]
+            toast.show(
+                '{author}: {preview}'.format(author=m.get('author') or '?', preview=preview),
+                timeout=6, throttle_ms=8000, key='collab-chat-msg',
+                button_label=_('Open'), on_button_clicked=lambda: opener('chat'))
+
+        if not self._is_viewing_discuss('comments'):
+            new_msgs = []
+            for t in threads:
+                for m in t.get('messages') or []:
+                    if (t.get('id'), m.get('id')) not in prev_msg_keys:
+                        if (m.get('author') or '').strip().lower() != (self.user_name or '').strip().lower():
+                            new_msgs.append(m)
+            if new_msgs:
+                m = new_msgs[-1]
+                preview = (m.get('text') or '').replace('\n', ' ')[:60]
+                toast.show(
+                    _('New comment from {author}: {preview}').format(
+                        author=m.get('author') or '?', preview=preview),
+                    timeout=6, throttle_ms=10000, key='collab-new-comment',
+                    button_label=_('Open'), on_button_clicked=lambda: opener('comments'))
+
+    # ---------- 评论 / 聊天写操作（走服务端 API，服务端写 Y.Doc 并广播） ----------
+
+    def _post_discuss(self, api_path, body, error_context):
+        if self._stopping or not self.base_url or not self.project_id:
+            toast.show(_('Live collaboration is not active.'), timeout=4)
+            return False
+        base_url, project_id, user_name = self.base_url, self.project_id, self.user_name
+
+        def worker():
+            err = None
+            try:
+                api_request(base_url, project_id, 'POST', api_path,
+                            user_name=user_name, body=body, timeout=15)
+            except Exception as error:
+                err = str(error)
+            if err is not None:
+                GLib.idle_add(self._on_post_error, error_context, err)
+            elif self.bridge is not None:
+                # 服务端已写 Y.Doc；立即请 sidecar 快照一次，随后 WS 帧到达还会再推一次。
+                self.bridge.send({'cmd': 'request_discuss'})
+            return True
+
+        threading.Thread(target=worker, daemon=True).start()
+        return True
+
+    def _on_post_error(self, context, reason):
+        if not self._stopping:
+            toast.show('{ctx}: {reason}'.format(ctx=context, reason=reason)[:300], timeout=6)
+        return False
+
+    def create_comment(self, rel_path, from_off, to_off, text, line=None):
+        text = (text or '').strip()
+        if not text or not rel_path:
+            return False
+        body = {'op': 'create', 'path': rel_path, 'text': text}
+        if from_off is not None and to_off is not None and to_off > from_off:
+            # 服务端 ytext.toString().slice(from, to) 按 UTF-16 码元切字符串，
+            # 本地码点偏移必须先换算，否则 emoji 等非 BMP 字符后范围错位。
+            full_text = self._text_for_rel(rel_path)
+            if full_text is not None:
+                body['from'] = offsets.cp_to_utf16(full_text, int(from_off))
+                body['to'] = offsets.cp_to_utf16(full_text, int(to_off))
+            elif line is not None and int(line) > 0:
+                body['line'] = int(line)
+            else:
+                return False
+        elif line is not None and int(line) > 0:
+            body['line'] = int(line)
+        else:
+            return False
+        return self._post_discuss('/api/comments', body, _('Failed to post comment'))
+
+    def get_active_selection_anchor(self):
+        '''当前活动文档选区/光标所在行：(rel_path, from_cp, to_cp, line_1based, quote, doc) 或 None。'''
+        active = self.workspace.get_active_document()
+        if active is None or not active.get_filename():
+            return None
+        rel = self.rel_path_for_filename(active.get_filename())
+        if rel is None:
+            return None
+        buffer = active.source_buffer
+        insert_it = buffer.get_iter_at_mark(buffer.get_insert())
+        if buffer.get_has_selection():
+            sel_it = buffer.get_iter_at_mark(buffer.get_selection_bound())
+            a = min(insert_it.get_offset(), sel_it.get_offset())
+            b = max(insert_it.get_offset(), sel_it.get_offset())
+        else:
+            a = b = insert_it.get_offset()
+        line_1 = insert_it.get_line() + 1
+        text = active.get_all_text() or ''
+        return (rel, a, b, line_1, text[a:b], active)
+
+    def _text_for_rel(self, rel_path):
+        binding = self.bindings.get(rel_path)
+        if binding is not None:
+            return binding.document.get_all_text() or ''
+        for doc in getattr(self.workspace, 'open_documents', []) or []:
+            try:
+                if self.rel_path_for_filename(doc.get_filename()) == rel_path:
+                    return doc.get_all_text() or ''
+            except Exception:
+                continue
+        return None
+
+    def reply_comment(self, thread_id, text):
+        text = (text or '').strip()
+        if not text or not thread_id:
+            return False
+        return self._post_discuss(
+            '/api/comments', {'op': 'reply', 'id': thread_id, 'text': text},
+            _('Failed to reply to comment'))
+
+    def set_comment_resolved(self, thread_id, resolved):
+        return self._post_discuss(
+            '/api/comments',
+            {'op': 'resolve' if resolved else 'reopen', 'id': thread_id},
+            _('Failed to update comment'))
+
+    def send_chat_message(self, text, ref=None):
+        text = (text or '').strip()
+        if not text:
+            return False
+        body = {'text': text}
+        if isinstance(ref, dict) and ref:
+            body['ref'] = ref
+        return self._post_discuss('/api/chat', body, _('Failed to send chat message'))
+
+    # ---------- 编辑器内未关闭评论范围高亮（只加 tag，不改文本、不进 Y.Text） ----------
+
+    def _comment_tag_rgba(self):
+        from gi.repository import Gdk
+        from setzer.app.color_manager import ColorManager
+        if ColorManager.main_window is not None:
+            return ColorManager.get_ui_color_copy('warning_color', 0.18)
+        rgba = Gdk.RGBA()
+        rgba.parse('#e5a50a')
+        rgba.alpha = 0.18
+        return rgba
+
+    def _clear_comment_highlight_for_buffer(self, buffer):
+        entry = self._highlight_buffers.pop(id(buffer), None)
+        if entry is None:
+            return
+        tag, ranges = entry[1], entry[2]
+        try:
+            char_count = buffer.get_char_count()
+            for a, b in ranges:
+                if b > a and a < char_count:
+                    buffer.remove_tag(
+                        tag, buffer.get_iter_at_offset(a),
+                        buffer.get_iter_at_offset(min(b, char_count)))
+        except Exception:
+            pass
+
+    def _clear_comment_highlights(self):
+        for entry in list(self._highlight_buffers.values()):
+            self._clear_comment_highlight_for_buffer(entry[0])
+        self._highlight_buffers.clear()
+
+    def _sync_comment_highlights(self):
+        open_by_path = {}
+        for t in self.comment_threads:
+            if t.get('resolved') or t.get('from') is None or t.get('to') is None:
+                continue
+            if t.get('to') <= t.get('from'):
+                continue
+            open_by_path.setdefault(t.get('path'), []).append((t['from'], t['to']))
+
+        active_ids = set()
+        for rel, binding in list(self.bindings.items()):
+            if not binding.attached:
+                continue
+            doc = binding.document
+            if getattr(doc, '_is_shutdown', False):
+                continue
+            buffer = doc.source_buffer
+            active_ids.add(id(buffer))
+            entry = self._highlight_buffers.get(id(buffer))
+            if entry is None:
+                try:
+                    tag = buffer.create_tag(None, background_rgba=self._comment_tag_rgba())
+                except Exception:
+                    continue
+                entry = [buffer, tag, []]
+                self._highlight_buffers[id(buffer)] = entry
+            tag, old_ranges = entry[1], entry[2]
+            try:
+                char_count = buffer.get_char_count()
+                for a, b in old_ranges:
+                    if b > a and a < char_count:
+                        buffer.remove_tag(
+                            tag, buffer.get_iter_at_offset(a),
+                            buffer.get_iter_at_offset(min(b, char_count)))
+                new_ranges = []
+                for a, b in open_by_path.get(rel, []):
+                    a2, b2 = max(0, min(a, char_count)), max(0, min(b, char_count))
+                    if b2 > a2:
+                        buffer.apply_tag(tag, buffer.get_iter_at_offset(a2),
+                                         buffer.get_iter_at_offset(b2))
+                        new_ranges.append((a2, b2))
+                entry[2] = new_ranges
+            except Exception:
+                pass
+
+        for key in list(self._highlight_buffers.keys()):
+            if key not in active_ids:
+                entry = self._highlight_buffers.get(key)
+                if entry is not None:
+                    self._clear_comment_highlight_for_buffer(entry[0])
+
+    def get_member_names(self):
+        seen = []
+        for peer in self.peers:
+            name = (peer.get('name') or '').strip()
+            if name and name not in seen:
+                seen.append(name)
+        return seen

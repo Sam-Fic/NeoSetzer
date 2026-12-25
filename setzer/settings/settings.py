@@ -48,6 +48,8 @@ _IMPORT_ENUM_VALUES = {
     'build_timer': ('auto', 'always', 'never'),
     'phitex_session_retention': ('preview', 'all', 'none'),
     'phitex_engine': ('auto', 'pdflatex', 'xelatex'),
+    'texwerk_share_scope': ('lan', 'tailscale', 'local'),
+    'texwerk_web_compile': ('auto', 'ask', 'deny'),
     'preview_zoom': ('fit_to_width', 'fit_to_text_width', 'fit_to_height', 'manual'),
     'default_encoding': ('utf-8', 'iso-8859-1', 'windows-1252', 'utf-16'),
     'default_line_ending': ('\n', '\r\n', '\r'),
@@ -370,6 +372,26 @@ class Settings(Observable):
         # 是否启动（关闭后 Typst 仍可构建/预览，只是没有补全/悬停/同步）。
         self.defaults['preferences']['tinymist_executable'] = ''
         self.defaults['preferences']['enable_typst_lsp'] = True
+        # TeXWerk 实时协作：由用户自行从 GitHub 克隆并构建，NeoSetzer 不下载、
+        # 不安装。texwerk_directory 指向已构建的 checkout 根目录；node_path
+        # 为空时从 PATH（或 Flatpak 宿主 PATH）找 Node >= 22.18。
+        # texwerk_user_name 为空时用系统账户名。texwerk_share_scope：
+        #   'lan'       = 监听本机局域网 IPv4（找不到时退回 127.0.0.1）；
+        #   'tailscale' = 监听 Tailscale IPv4（无 Tailscale 时退回局域网，再退 127.0.0.1）；
+        #   'local'     = 只监听 127.0.0.1（仅本机浏览器或端口转发可访问）。
+        # 任何模式都只绑定具体 IPv4，不绑 0.0.0.0。
+        self.defaults['preferences']['texwerk_directory'] = ''
+        self.defaults['preferences']['texwerk_node_path'] = ''
+        self.defaults['preferences']['texwerk_user_name'] = ''
+        self.defaults['preferences']['texwerk_share_scope'] = 'lan'
+        # texwerk_web_compile：fork 外部编译模式下网页端「编译」按钮的行为。
+        #   'auto' = 网页端请求编译，NeoSetzer 收到后自动用本机编译器编译；
+        #   'ask'  = 网页端请求编译，由本机用户在共享弹窗里确认后编译；
+        #   'deny' = 禁止网页端触发编译，完全只由本机 NeoSetzer 编译。
+        self.defaults['preferences']['texwerk_web_compile'] = 'auto'
+        # 顶栏分享按钮默认不显示：分享入口固定在汉堡菜单（win.share-project），
+        # 用户可在偏好设置里选择把快捷按钮加回主标题栏。
+        self.defaults['preferences']['show_collab_share_button'] = False
         # PhiTeX 专用：用常驻 `phitex watch` 构建（每文档一个进程），而不是
         # 每次起一个新 `phitex build`。增量依赖图活在进程内存里，关掉它就等于
         # 每轮都冷启动——实测 62 页文档改一行 6–14 ms 变成 1.25 s。

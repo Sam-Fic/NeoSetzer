@@ -300,6 +300,7 @@ foreach t : [
   ['test_target_bar_revealer', 'test_target_bar_revealer.py'],
   ['test_template_insert_tabstops', 'test_template_insert_tabstops.py'],
   ['test_text_view_geometry', 'test_text_view_geometry.py'],
+  ['test_texwerk_collab', 'test_texwerk_collab.py'],
   ['test_tikz_preview_controller', 'test_tikz_preview_controller.py'],
   ['test_tikz_preview_empty_state', 'test_tikz_preview_empty_state.py'],
   ['test_tikz_region_finder', 'test_tikz_region_finder.py'],
@@ -331,6 +332,10 @@ foreach t : [
   ['test_typst_support', 'test_typst_support.py'],
   ['test_zoom_css', 'test_zoom_css.py'],
 ]
+  t_timeout = 30
+  if t[0] == 'test_texwerk_collab'
+    t_timeout = 120
+  endif
   test(
     t[0],
     python_bin,
@@ -338,5 +343,6 @@ foreach t : [
     env: test_env,
     workdir: meson.source_root(),
     is_parallel: not exclusive_tests.contains(t[0]),
+    timeout: t_timeout,
   )
 endforeach

@@ -31,6 +31,7 @@ from gi.repository import Gio
 from setzer.app.ui_zoom import UIZoomManager
 
 from setzer.app.service_locator import ServiceLocator
+from setzer.collab import server as texwerk_server
 from setzer.helpers import a11y, install_guide, install_prompts, sandbox
 from setzer.helpers.clamp import scale_adw_clamps
 from setzer.helpers.ellipsize import ellipsize_row_title, cap_row_subtitle_width
@@ -46,6 +47,8 @@ class PageBuildSystem(object):
     output_chain_values = ['pdf', 'pdfps']
     build_timer_values = ['auto', 'always', 'never']
     session_retention_values = ['preview', 'all', 'none']
+    texwerk_scope_values = ['lan', 'tailscale', 'local']
+    texwerk_web_compile_values = ['auto', 'ask', 'deny']
     phitex_engine_values = ['auto', 'pdflatex', 'xelatex']
     # PhiTeX live 接管期间的固定延迟（秒），与 workspace/auto_build.AutoBuild
     # 的 PHITEX_DELAY_MS（150 ms）一致——偏好页显示的值必须就是运行时实际
@@ -62,6 +65,8 @@ class PageBuildSystem(object):
         self.typst_probe_serials = {'typst': 0, 'tinymist': 0}
         self.typst_probe_sources = dict()
         self.typst_results = dict()
+        self._texwerk_probe_source = None
+        self._texwerk_probe_serial = 0
         self.typst_rows = {
             'typst': {
                 'command': 'typst',
@@ -143,6 +148,36 @@ class PageBuildSystem(object):
         # 探测结果回来后在 _set_typst_status 再更新一次。
         self._update_typst_group_visibility()
         self.refresh_typst_tool_states()
+
+        # TeXWerk：用户自装的 checkout 目录 + 昵称 + 共享可达范围。
+        for row, key in (
+                (self.view.option_texwerk_directory, 'texwerk_directory'),
+                (self.view.option_texwerk_user_name, 'texwerk_user_name')):
+            row.set_text(self.settings.get_value('preferences', key) or '')
+            row.connect('notify::text', self.on_texwerk_text_changed, key)
+        scope = self.settings.get_value('preferences', 'texwerk_share_scope')
+        if scope not in self.texwerk_scope_values:
+            scope = 'lan'
+        self.view.option_texwerk_share_scope.set_selected(
+            self.texwerk_scope_values.index(scope))
+        self.view.option_texwerk_share_scope.connect(
+            'notify::selected', self.on_texwerk_scope_changed)
+        wc = self.settings.get_value('preferences', 'texwerk_web_compile')
+        if wc not in self.texwerk_web_compile_values:
+            wc = 'auto'
+        self.view.option_texwerk_web_compile.set_selected(
+            self.texwerk_web_compile_values.index(wc))
+        self.view.option_texwerk_web_compile.connect(
+            'notify::selected', self.on_texwerk_web_compile_changed)
+        self.view.option_show_collab_share_button.set_active(
+            bool(self.settings.get_value('preferences', 'show_collab_share_button')))
+        self.view.option_show_collab_share_button.connect(
+            'notify::active', self.on_switch_toggled, 'show_collab_share_button')
+        self.view.texwerk_browse_button.connect(
+            'clicked', self.on_texwerk_browse_clicked)
+        self.view.texwerk_prompt_button.connect(
+            'clicked', self.on_texwerk_prompt_clicked)
+        self._schedule_texwerk_probe(0)
 
         # 构建日志弹窗：两条构建路径各自一个阈值下拉。
         self.view.option_autoshow_build_log.set_selected(
@@ -987,6 +1022,105 @@ class PageBuildSystem(object):
         button.set_icon_name('edit-copy-symbolic')
         return False
 
+    # —— TeXWerk 实时协作（用户自装 checkout，NeoSetzer 不下载/安装） ——
+
+    def on_texwerk_text_changed(self, row, pspec, preference_name):
+        self.settings.set_value('preferences', preference_name, row.get_text())
+        if preference_name == 'texwerk_directory':
+            self._schedule_texwerk_probe()
+
+    def on_texwerk_scope_changed(self, row, pspec):
+        index = row.get_selected()
+        if 0 <= index < len(self.texwerk_scope_values):
+            self.settings.set_value(
+                'preferences', 'texwerk_share_scope',
+                self.texwerk_scope_values[index])
+
+    def on_texwerk_web_compile_changed(self, row, pspec):
+        index = row.get_selected()
+        if 0 <= index < len(self.texwerk_web_compile_values):
+            self.settings.set_value(
+                'preferences', 'texwerk_web_compile',
+                self.texwerk_web_compile_values[index])
+
+    def on_texwerk_browse_clicked(self, button):
+        dialog = Gtk.FileDialog()
+        dialog.set_modal(True)
+        dialog.set_title(_('Choose TeXWerk Folder'))
+        current = (self.settings.get_value('preferences', 'texwerk_directory') or '').strip()
+        initial = current if current and os.path.isdir(os.path.expanduser(current)) else ''
+        if initial:
+            dialog.set_initial_folder(Gio.File.new_for_path(os.path.expanduser(initial)))
+        dialog.select_folder(self.main_window, None, self._on_texwerk_folder_selected)
+
+    def _on_texwerk_folder_selected(self, dialog, result):
+        try:
+            folder = dialog.select_folder_finish(result)
+        except GLib.Error:
+            return
+        path = folder.get_path() if folder is not None else ''
+        if path:
+            self.view.option_texwerk_directory.set_text(path)
+
+    def on_texwerk_prompt_clicked(self, button):
+        self._copy_agent_prompt(button, install_prompts.texwerk())
+
+    def _schedule_texwerk_probe(self, delay_ms=350):
+        if self._texwerk_probe_source is not None:
+            GLib.Source.remove(self._texwerk_probe_source)
+            self._texwerk_probe_source = None
+        self._texwerk_probe_serial += 1
+        serial = self._texwerk_probe_serial
+        if delay_ms <= 0:
+            self._run_texwerk_probe(serial)
+        else:
+            self._texwerk_probe_source = GLib.timeout_add(
+                delay_ms, self._on_texwerk_probe_timeout, serial)
+
+    def _on_texwerk_probe_timeout(self, serial):
+        self._texwerk_probe_source = None
+        self._run_texwerk_probe(serial)
+        return False
+
+    def _run_texwerk_probe(self, serial):
+        directory = self.view.option_texwerk_directory.get_text()
+        node_path = self.settings.get_value('preferences', 'texwerk_node_path') or ''
+
+        def worker():
+            info = texwerk_server.probe_texwerk(directory, node_path)
+            GLib.idle_add(self._apply_texwerk_probe, serial, info)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _apply_texwerk_probe(self, serial, info):
+        if serial != self._texwerk_probe_serial:
+            return False
+        ok = bool(info.get('ok'))
+        self.view.texwerk_status_icon.set_from_icon_name(
+            'object-select-symbolic' if ok else 'action-unavailable-symbolic')
+        if ok:
+            tooltip = _('Ready: TeXWerk checkout and Node.js found')
+            if info.get('node_version'):
+                tooltip += ' ({})'.format(info['node_version'])
+        else:
+            reasons = {
+                'empty': _('Choose the folder where you cloned and built TeXWerk'),
+                'not_directory': _('Folder not found'),
+                'package': _('This does not look like a TeXWerk checkout'),
+                'server_entry': _('TeXWerk server entry (src/server/main.ts) is missing'),
+                'client_build': _('TeXWerk web client is not built yet (run its build step, not npm run serve)'),
+                'dependencies': _('TeXWerk npm dependencies are not installed yet'),
+                'bwrap_missing': _('bubblewrap (bwrap) is required to isolate the shared project directory'),
+                'node_missing': _('Node.js >= 22.18 was not found'),
+                'node_broken': _('The Node.js executable could not run'),
+                'node_too_old': _('Node.js 22.18 or newer is required'),
+            }
+            tooltip = reasons.get(info.get('reason'), _('TeXWerk is not ready yet'))
+        self.view.option_texwerk_directory.set_tooltip_text(tooltip)
+        self.view.texwerk_install_row.set_visible(not ok)
+        self.view.texwerk_install_row.set_subtitle(tooltip)
+        return False
+
     # —— PhiTeX 版本与更新 ——
     #
     # 三条控制命令都是子进程（实测约 4 ms），升级要下载所以慢且必须后台跑。
@@ -1386,6 +1520,78 @@ Projects outside Documents, Downloads or Desktop: open them with Main Menu ▸ O
         self.option_tinymist_executable.set_title(_('Tinymist executable'))
         self.option_tinymist_executable.set_tooltip_text(
             _('Leave empty to search PATH for tinymist. Changes apply to newly started language server sessions.'))
+        # —— TeXWerk 协作：独立于编译工具链，但同属外部服务配置 ——
+        group_texwerk = Adw.PreferencesGroup()
+        group_texwerk.set_title(_('TeXWerk Live Collaboration'))
+        group_texwerk.set_description(_(
+            'Share your current project folder for real-time browser editing via TeXWerk. '
+            'Your folder stays in place. Install TeXWerk yourself; NeoSetzer only starts it.'))
+        group_texwerk.set_visible(True)
+        self.group_texwerk = group_texwerk
+
+        self.option_texwerk_directory = Adw.EntryRow()
+        self.option_texwerk_directory.set_title(_('TeXWerk Checkout Folder'))
+        self.option_texwerk_directory.set_tooltip_text(
+            _('Folder containing the built TeXWerk source tree'))
+        group_texwerk.add(self.option_texwerk_directory)
+
+        self.texwerk_status_icon = Gtk.Image()
+        self.texwerk_status_icon.set_from_icon_name('content-loading-symbolic')
+        self.texwerk_status_icon.set_valign(Gtk.Align.CENTER)
+        self.option_texwerk_directory.add_suffix(self.texwerk_status_icon)
+
+        self.texwerk_browse_button = self._create_icon_button(
+            'document-open-symbolic', _('Choose TeXWerk Folder'))
+        self.option_texwerk_directory.add_suffix(self.texwerk_browse_button)
+
+        self.texwerk_install_row = Adw.ActionRow()
+        self.texwerk_install_row.set_title(_('TeXWerk Not Ready'))
+        self.texwerk_install_row.set_subtitle(
+            _('Point to a built checkout, or install it with your AI Agent'))
+        self.texwerk_prompt_button = self._create_icon_button(
+            'edit-copy-symbolic', _('Copy the installation prompt for your AI Agent'))
+        self.texwerk_install_row.add_suffix(self.texwerk_prompt_button)
+        self.texwerk_install_link = self._create_install_button(
+            _('Get TeXWerk'), texwerk_server.TEXWERK_URL)
+        self.texwerk_install_row.add_suffix(self.texwerk_install_link)
+        self.texwerk_install_row.set_activatable_widget(self.texwerk_install_link)
+        group_texwerk.add(self.texwerk_install_row)
+
+        self.option_texwerk_user_name = Adw.EntryRow()
+        self.option_texwerk_user_name.set_title(_('Collaboration Display Name'))
+        self.option_texwerk_user_name.set_tooltip_text(
+            _('Name shown next to your cursor in TeXWerk. Leave empty to use your account name.'))
+        group_texwerk.add(self.option_texwerk_user_name)
+
+        self.option_texwerk_share_scope = Adw.ComboRow()
+        self.option_texwerk_share_scope.set_title(_('Share Link Reachability'))
+        self.option_texwerk_share_scope.set_subtitle(
+            _('Anyone with the link can edit without a password. LAN for Wi-Fi/Ethernet sharing.'))
+        scope_model = Gtk.StringList()
+        scope_model.append(_('LAN / Same Network (local-only if no LAN IP is found)'))
+        scope_model.append(_('Tailscale Network (falls back to LAN if Tailscale is unavailable)'))
+        scope_model.append(_('This Computer Only (127.0.0.1)'))
+        self.option_texwerk_share_scope.set_model(scope_model)
+        group_texwerk.add(self.option_texwerk_share_scope)
+
+        self.option_texwerk_web_compile = Adw.ComboRow()
+        self.option_texwerk_web_compile.set_title(_('Web Compile Requests (Fork)'))
+        self.option_texwerk_web_compile.set_subtitle(
+            _('Only NeoSetzer on this computer compiles; choose how browser compile clicks are handled'))
+        wc_model = Gtk.StringList()
+        wc_model.append(_('Auto: NeoSetzer Compiles on Request'))
+        wc_model.append(_('Ask Me Before Compiling'))
+        wc_model.append(_('Disabled: Host NeoSetzer Only'))
+        self.option_texwerk_web_compile.set_model(wc_model)
+        group_texwerk.add(self.option_texwerk_web_compile)
+
+        self.option_show_collab_share_button = Adw.SwitchRow()
+        self.option_show_collab_share_button.set_title(
+            _('Show Share Button in Header Bar'))
+        self.option_show_collab_share_button.set_subtitle(
+            _('Add a share shortcut to the main title bar; sharing is always available from the main menu'))
+        group_texwerk.add(self.option_show_collab_share_button)
+
         self.typst_advanced.add_row(self.option_tinymist_executable)
 
         self.tinymist_status_icon = Gtk.Image()
@@ -1503,6 +1709,7 @@ Projects outside Documents, Downloads or Desktop: open them with Main Menu ▸ O
         # 顶出首屏。两组自身的显隐条件不变。
         self.add(group_phitex)
         self.add(group_typst)
+        self.add(group_texwerk)
 
         self.option_autoshow_build_log = Adw.ComboRow()
         self.option_autoshow_build_log.set_title(_('Show build log after manual builds'))

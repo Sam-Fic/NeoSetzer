@@ -196,6 +196,8 @@ class Workspace(Observable):
         # 与预览不同，它的显隐不持久化、也不参与任何分栏状态——资料窗口
         # 没有"上次开着"的语义，重启后安静地不存在才对。
         self.help_window = None
+        # 协作评论与聊天非模态单例窗口：同样懒创建、关窗只隐藏、不持久化显隐。
+        self.collab_discuss_window = None
 
         self._loading_count = 0
 
@@ -205,6 +207,8 @@ class Workspace(Observable):
         self.agent_terminal_window = None
         self._agent_sessions = None
         self._annotation_sender = None
+        # TeXWerk 实时协作会话（懒创建；None 时所有协作钩子零开销跳过）。
+        self._collab_session = None
 
         # Actions 必须在 Workspace 构造期就建立：DialogLocator.init_dialogs()
         # 在 activate() 中早于 init_workspace_controller() 调用，而命令面板等
@@ -2750,6 +2754,30 @@ class Workspace(Observable):
         if self.help_window is not None:
             self.help_window.set_visible(False)
 
+    def open_collab_share_dialog(self):
+        '''打开或聚焦协作共享对话框（汉堡菜单与可选顶栏分享按钮共用）。'''
+        controller = getattr(getattr(self, 'headerbar', None), 'collab_controller', None)
+        if controller is not None:
+            controller.open_dialog()
+
+    def open_collab_discuss_window(self, tab=None):
+        '''打开或聚焦协作评论与聊天窗口（tab 可为 'comments' 或 'chat'）。'''
+        from setzer.collab.discuss_window import CollabDiscussWindow
+        if self.collab_discuss_window is None:
+            self.collab_discuss_window = CollabDiscussWindow(self)
+        if tab:
+            self.collab_discuss_window.show_tab(tab)
+        self.collab_discuss_window.refresh()
+        self.collab_discuss_window.present()
+
+    def is_collab_discuss_window_open(self):
+        return (self.collab_discuss_window is not None
+                and self.collab_discuss_window.get_visible())
+
+    def close_collab_discuss_window(self):
+        if self.collab_discuss_window is not None:
+            self.collab_discuss_window.set_visible(False)
+
     def restore_preview_state(self):
         '''启动会话恢复：按上次退出时的预览布局恢复。
 
@@ -3221,10 +3249,40 @@ class Workspace(Observable):
         for thread in threads:
             thread.join(max(0, deadline - time.monotonic()))
 
+    def get_collab_session(self):
+        return self._collab_session
+
+    def start_collab_session(self, root_dir, project_id=None):
+        '''启动/复用当前项目的 TeXWerk 协作会话（必须在主线程调用）。'''
+        if self._collab_session is not None and self._collab_session.state not in ('stopped', 'error'):
+            return self._collab_session
+        from setzer.collab.session import CollabSession
+        session = CollabSession(self, root_dir, project_id=project_id)
+        self._collab_session = session
+        session.start()
+        return session
+
+    def stop_collab_session(self):
+        '''停止当前协作会话并同步解绑全部文档（子进程收尾在后台进行）。'''
+        session = self._collab_session
+        if session is not None:
+            session.stop(block=False)
+        self._collab_session = None
+
     def shutdown_agent_session(self):
-        '''应用退出时结束全部 Agent 子进程（未创建过则零开销）。'''
+        '''应用退出时结束全部 Agent 子进程（未创建过则零开销）。
+
+        setzer.in 的 do_shutdown 在所有退出路径上调用本方法，因此同时在这里
+        同步回收协作 sidecar 与本机 TeXWerk 服务端，避免改 setzer.in 触发重建。
+        '''
         if self._agent_sessions is not None:
             self._agent_sessions.shutdown_all()
+        if self._collab_session is not None:
+            try:
+                self._collab_session.shutdown_sync()
+            except Exception:
+                pass
+            self._collab_session = None
 
     def pop_out_agent_terminal(self):
         '''把 AI 页新增的会话标签区整体弹出为独立窗口。

@@ -128,7 +128,8 @@ class AutoBuild(object):
         # 程序化读盘（会话恢复 / 懒加载 / 文件打开）触发的 buffer 'changed' 不算
         # 用户编辑——磁盘上的 PDF 通常已是最新，启动即重编毫无意义且拖慢启动。
         # 先于引擎判定返回，免得白读一遍全文。详见 Document._loading_from_disk。
-        if getattr(document, '_loading_from_disk', False):
+        if getattr(document, '_loading_from_disk', False) or getattr(document, '_collab_managed', False):
+            # 协作受管文档的磁盘与编译由 TeXWerk 会话负责，本地 auto_build 不插手。
             return
         auto_build, delay_ms = self._auto_build_values(document)
         if not auto_build:

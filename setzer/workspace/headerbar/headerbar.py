@@ -104,6 +104,10 @@ class HeaderBar(object):
         # 同步初始状态（窗口启动时可能已在窄窗，breakpoint 已 apply）
         self._on_breakpoint_change(main_window, None)
 
+        # TeXWerk 实时协作共享按钮与 Popover（控制器自管信号与可见性）。
+        from setzer.collab.ui import CollabHeaderController
+        self.collab_controller = CollabHeaderController(self.workspace, self.view)
+
     def on_document_removed(self, workspace, document):
         if self.workspace.active_document == None:
             self.set_build_button_state()

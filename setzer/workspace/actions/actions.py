@@ -322,6 +322,8 @@ class Actions(object):
         # 打开帮助窗口（汉堡菜单 Help 项与 F1 共用）：帮助是独立参考资料
         # 窗口，与右栏预览无任何关系，所以这里不再有任何"侧栏"语义。
         self.add_action('show-help', self.show_help)
+        self.add_action('show-collab-discuss', self.show_collab_discuss)
+        self.add_action('share-project', self.share_project)
         self.add_action('show-typst-help', self.show_typst_help)
         self.add_action('set-root-document', self.set_root_document)
         self.add_action('unset-root-document', self.unset_root_document)
@@ -519,6 +521,8 @@ class Actions(object):
         has_pdf = pdf_document_preview is not None and pdf_document_preview.pdf_filename is not None
         self.actions['print'].set_enabled(has_pdf)
         self.actions['export-pdf-as'].set_enabled(has_pdf)
+        self.actions['share-project'].set_enabled(
+            document_active and bool(document.get_filename()))
         self.actions['save-all'].set_enabled(len(self.workspace.get_unsaved_documents()) > 0)
         # 文档分析对话框（文档属性 / 导言区助手）只对打开的文档有意义。
         # 欢迎页（无任何文档）模式下必须灰显：两者回调原本只是静默 return，
@@ -535,6 +539,7 @@ class Actions(object):
         # 帮助不需要任何文档前提：LaTeX 手册是全局参考资料，欢迎页、
         # 纯 BibTeX / Typst 会话里都该能用。动作常驻启用。
         self.actions['show-help'].set_enabled(True)
+        self.actions['show-collab-discuss'].set_enabled(True)
         self.actions['show-typst-help'].set_enabled(True)
         has_root_candidates = any(
             document_capabilities.is_root_candidate(doc)
@@ -549,8 +554,13 @@ class Actions(object):
         self.actions['insert-snippet-dialog'].set_enabled(document_active_is_latex)
         self.actions['insert-table-dialog'].set_enabled(document_active_is_latex)
         self.actions['insert-matrix-dialog'].set_enabled(document_active_is_latex)
-        self.actions['redo'].set_enabled(document_active and document.source_buffer.get_can_redo())
-        self.actions['undo'].set_enabled(document_active and document.source_buffer.get_can_undo())
+        collab = getattr(self.workspace, '_collab_session', None)
+        if collab is not None and document is not None and collab.handles_document(document):
+            self.actions['redo'].set_enabled(document_active and collab.can_redo(document))
+            self.actions['undo'].set_enabled(document_active and collab.can_undo(document))
+        else:
+            self.actions['redo'].set_enabled(document_active and document.source_buffer.get_can_redo())
+            self.actions['undo'].set_enabled(document_active and document.source_buffer.get_can_undo())
         # 无选区时复制/剪切作用于光标整行，因此只要有活动文档即可用，不再按
         # 选区门控（否则右键菜单项在无选区时误灰）。delete-selection 仍看选区。
         self.actions['cut'].set_enabled(document_active)
@@ -1141,6 +1151,10 @@ Start writing here.
         active_document = self.workspace.get_active_document()
         if active_document is None:
             return
+        collab = getattr(self.workspace, '_collab_session', None)
+        if collab is not None and collab.handles_document(active_document):
+            collab.save(active_document)
+            return
         if active_document.is_typst_document():
             document = self.workspace.get_root_or_active_typst_document()
         else:
@@ -1312,6 +1326,10 @@ Start writing here.
         active_document = self.workspace.get_active_document()
         if active_document is None:
             return
+        collab = getattr(self.workspace, '_collab_session', None)
+        if collab is not None and collab.handles_document(active_document):
+            collab.compile()
+            return
         if active_document.is_typst_document():
             document = self.workspace.get_root_or_active_typst_document()
         else:
@@ -1416,6 +1434,10 @@ Start writing here.
         if self.workspace.get_active_document() == None: return
 
         active_document = self.workspace.get_active_document()
+        collab = getattr(self.workspace, '_collab_session', None)
+        if collab is not None and collab.handles_document(active_document):
+            collab.save(active_document)
+            return
         if active_document.filename == None:
             self.save_as()
         else:
@@ -3432,11 +3454,19 @@ Start writing here.
     def undo(self, action=None, parameter=None):
         if self.workspace.get_active_document() == None: return
 
+        collab = getattr(self.workspace, '_collab_session', None)
+        if collab is not None and collab.handles_document(self.workspace.get_active_document()):
+            collab.undo(self.workspace.get_active_document())
+            return
         self.workspace.get_active_document().source_buffer.undo()
 
     def redo(self, action=None, parameter=None):
         if self.workspace.get_active_document() == None: return
 
+        collab = getattr(self.workspace, '_collab_session', None)
+        if collab is not None and collab.handles_document(self.workspace.get_active_document()):
+            collab.redo(self.workspace.get_active_document())
+            return
         self.workspace.get_active_document().source_buffer.redo()
 
     def zoom_in(self, action=None, parameter=''):
@@ -3799,6 +3829,15 @@ Start writing here.
 
     def show_typst_help(self, action=None, parameter=None):
         self.workspace.open_help_window(self.TYPST_HELP_PAGE)
+
+    def show_collab_discuss(self, action=None, parameter=None):
+        self.workspace.open_collab_discuss_window()
+
+    def share_project(self, action=None, parameter=None):
+        active = self.workspace.get_active_document()
+        if active is None or not active.get_filename():
+            return
+        self.workspace.open_collab_share_dialog()
 
     def set_root_document(self, action=None, parameter=None):
         PopoverManager.get_popover('document_switcher').open_root_selection()

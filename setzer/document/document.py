@@ -1178,6 +1178,17 @@ class Document(Observable):
             filename = self.filename
         if filename == None: return False
 
+        # 实时协作会话中，TeXWerk 服务端负责把 Y.Text 原子写回原文件，并用
+        # 磁盘 watcher 回流外部写入。这里若再按本地 buffer 写盘，既会与 120ms
+        # 服务端落盘竞争，又会因 rename 造成的 mtime 变化误判外部冲突。
+        # （仅用 getattr/builtin，兼容 test_line_ending.py 的 AST 最小命名空间抽取。）
+        if getattr(self, '_collab_managed', False) and target_filename is None:
+            self.update_save_date()
+            self.capture_disk_signature()
+            self.source_buffer.set_modified(False)
+            self.add_change_code('saved')
+            return True
+
         has_decode_errors = getattr(
             self, 'has_unconfirmed_decode_errors', None)
         if (not allow_decode_loss and callable(has_decode_errors)
@@ -1942,7 +1953,9 @@ class Document(Observable):
         外部文件重载）和撤销/重做都不是"我刚改的地方"，若照样记进脏行，恢复
         一个文档或按一次 Ctrl+Z 就会在 PDF 上闪出一块无关的荧光。
         '''
-        if self._is_shutdown or self._loading_from_disk or getattr(self, '_in_undo', False):
+        if (self._is_shutdown or self._loading_from_disk
+                or getattr(self, '_in_undo', False)
+                or getattr(self, '_collab_applying_remote', False)):
             return False
         return True
 
