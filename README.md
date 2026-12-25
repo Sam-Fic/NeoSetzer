@@ -54,7 +54,7 @@ NeoSetzer keeps Setzer's familiar edit–build–preview workflow while adding a
 
 Prebuilt packages are published on [GitHub Releases](https://github.com/Sam-Fic/NeoSetzer/releases): Debian/Ubuntu `.deb`, a Flatpak bundle, a Windows portable zip, and a macOS Apple Silicon `.app`. Building from source is also supported on Linux and Windows (via MSYS2).
 
-See the [installation guide](docs/INSTALL.md) for prerequisites, platform-specific steps, LaTeX distribution setup, and Typst/Tinymist configuration ([简体中文](docs/INSTALL.zh-CN.md)).
+See the [installation guide](docs/INSTALL.md) for prerequisites, platform-specific steps, LaTeX distribution setup, and optional Typst/Tinymist and TeXWerk collaboration setup ([简体中文](docs/INSTALL.zh-CN.md)).
 
 To build documents, choose a LaTeX interpreter in Preferences → Build System; [PhiTeX](https://phitex.org/) is recommended.
 

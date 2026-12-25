@@ -197,3 +197,53 @@ build log; the preview panel asks for Tinymist.
 > [Typesetter](https://flathub.org/apps/net.trowell.typesetter) instead — a
 > dedicated Typst editor in Rust + GTK (source on
 > [Codeberg](https://codeberg.org/haydn/typesetter)).
+
+## Setting up real-time collaboration (TeXWerk)
+
+NeoSetzer supports browser-based real-time co-editing, comments/chat, and shared PDF viewing through [TeXWerk](https://github.com/Sam-Fic/texwerk) (the NeoSetzer fork of [vsitzmann/texwerk](https://github.com/vsitzmann/texwerk)). **NeoSetzer never downloads or installs TeXWerk**: you clone and build the fork yourself, then point NeoSetzer at that checkout. Your project folder stays where it is — NeoSetzer launches the server on demand inside a bubblewrap sandbox that maps the original folder, and stops it when the session ends. Compilation stays on the host with local NeoSetzer / PhiTeX; browsers only collaborate.
+
+Use the **NeoSetzer fork** (`Sam-Fic/texwerk`), not upstream TeXWerk: the fork adds `src/server/hostCompile.ts` and `--external-compile`, so the server never invokes `latexmk` itself and instead forwards compile requests to NeoSetzer. Without that file, NeoSetzer cannot run host-controlled compilation.
+
+### Prerequisites
+
+- **Node.js 22.18 or newer** and npm (`node --version`). NeoSetzer automatically searches `PATH`, the host `PATH` (for Flatpak), and common version managers (fnm, nvm, Volta); if none satisfies the version requirement, set a custom Node.js executable path in Preferences → Build System → TeXWerk Live Collaboration.
+- **bubblewrap (`bwrap`) on Linux** — required to isolate the shared project directory. Install it with your package manager, e.g. `sudo apt install bubblewrap` (Debian/Ubuntu), `sudo dnf install bubblewrap` (Fedora), `sudo pacman -S bubblewrap` (Arch). Because the sandbox relies on `bwrap`, live collaboration is currently **Linux-only**; Windows and macOS builds report `bwrap missing`.
+- **Optional:** [Tailscale](https://tailscale.com/) if you want to share over a Tailscale network instead of the LAN, and [PhiTeX](https://phitex.org/) as the host compiler.
+
+### Build the TeXWerk checkout
+
+Clone the fork into a permanent, user-owned directory (not `/tmp` or another location that gets cleaned up), install its npm dependencies and build the web client:
+
+```bash
+git clone https://github.com/Sam-Fic/texwerk
+cd texwerk
+npm install
+npm run build
+```
+
+`npm run build` generates `dist/client/index.html`. Do **not** use `npm run serve`, and do not leave a permanent TeXWerk daemon running — NeoSetzer starts and stops the server per session. Verify the checkout contains all of:
+
+- `package.json`
+- `src/server/main.ts`
+- `src/server/hostCompile.ts` (host-controlled compilation / PhiTeX mode)
+- `dist/client/index.html` (built web UI)
+- `node_modules/`
+
+### Configure and share
+
+1. Open **Preferences → Build System → TeXWerk Live Collaboration** and set **TeXWerk Checkout Folder** to the built checkout root (or paste its absolute path). The status indicator probes the folder and Node.js immediately and reports the exact missing piece if anything is wrong.
+   - Alternatively, open **Share Project…** from the main menu (or enable **Show Share Button in Header Bar** first): the share dialog has the same folder field plus a **Get TeXWerk** link and a button to copy an installation prompt for your AI Agent.
+2. Optionally set a **Collaboration Display Name**, the **Share Link Reachability** (`LAN (Same Network)`, `Tailscale Network (LAN fallback)`, or `This Computer Only`), and the **Web Compile Requests** policy (`Auto: NeoSetzer Compiles`, `Ask Me Before Compiling`, or `Disabled: Host NeoSetzer Only`). The compiler is always NeoSetzer on this computer.
+3. With a saved document open, choose **Share Project…** from the main menu and copy the share link / QR code. Open the link in a browser on a reachable device to co-edit. The server binds a single specific IPv4 address (never `0.0.0.0`) on a free port; if no LAN or Tailscale address is detected, the scope falls back to `127.0.0.1`.
+
+### Troubleshooting
+
+| Status message | Cause / fix |
+|---|---|
+| `Folder not found` / `This does not look like a TeXWerk checkout` | Point to the root of the cloned `Sam-Fic/texwerk` repository containing `package.json`. |
+| `TeXWerk server entry (src/server/main.ts) is missing` | Wrong directory or incomplete checkout. |
+| `TeXWerk web client is not built yet` | Run `npm run build` (not `npm run serve`) in the checkout. |
+| `TeXWerk npm dependencies are not installed yet` | Run `npm install` in the checkout. |
+| `bubblewrap (bwrap) is required` | Install `bubblewrap`; collaboration is Linux-only. |
+| `Node.js 22.18 or newer is required` / `Node.js >= 22.18 was not found` | Upgrade Node.js or configure a custom Node.js path in Preferences. |
+| `Fork ready for PhiTeX host compilation` not shown | You are using upstream TeXWerk without `src/server/hostCompile.ts`; switch to the NeoSetzer fork to get host-controlled compilation. |

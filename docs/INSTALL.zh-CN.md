@@ -192,3 +192,53 @@ Typst 支持使用官方 `typst` 命令行编译器。请从
 > [Typesetter](https://flathub.org/apps/net.trowell.typesetter)——专为 Typst
 > 做的编辑器（Rust + GTK，源码在
 > [Codeberg](https://codeberg.org/haydn/typesetter)）。
+
+## 配置实时协作与 Web UI（TeXWerk）
+
+NeoSetzer 通过 [TeXWerk](https://github.com/Sam-Fic/texwerk)（[vsitzmann/texwerk](https://github.com/vsitzmann/texwerk) 的 NeoSetzer fork）提供浏览器实时共编、评论/聊天与共享 PDF 预览。**NeoSetzer 不会下载或安装 TeXWerk**：需要你自己克隆并构建这个 fork，再把目录告诉 NeoSetzer。你的项目目录不会被移动——NeoSetzer 在需要时通过 bubblewrap 沙箱把原目录映射进去启动服务，会话结束即回收。编译始终由本机 NeoSetzer / PhiTeX 执行，浏览器端只负责协作。
+
+请使用 **NeoSetzer fork**（`Sam-Fic/texwerk`），而非上游 TeXWerk：fork 加入了 `src/server/hostCompile.ts` 与 `--external-compile`，服务端不再自己调用 `latexmk`，而是把编译请求转交给 NeoSetzer。缺少这个文件时，无法启用宿主接管编译。
+
+### 前置依赖
+
+- **Node.js 22.18 及以上**与 npm（`node --version`）。NeoSetzer 会自动搜索 `PATH`、宿主 `PATH`（Flatpak 下）以及常见版本管理器（fnm、nvm、Volta）；若没有满足版本要求的 Node.js，可在「偏好设置 → 构建系统 → TeXWerk 实时协作」里手动指定 Node.js 可执行文件路径。
+- **Linux 上的 bubblewrap（`bwrap`）**——用于隔离共享的项目目录，必需。用包管理器安装，例如 `sudo apt install bubblewrap`（Debian/Ubuntu）、`sudo dnf install bubblewrap`（Fedora）、`sudo pacman -S bubblewrap`（Arch）。由于沙箱依赖 `bwrap`，实时协作目前**仅 Linux 可用**；Windows 与 macOS 构建会报 `bwrap missing`。
+- **可选：** 想通过 Tailscale 组网分享而不是局域网时安装 [Tailscale](https://tailscale.com/)；宿主编译器推荐 [PhiTeX](https://phitex.org/)。
+
+### 构建 TeXWerk 检出目录
+
+把 fork 克隆到一个不会被删除的用户目录（不要用 `/tmp` 之类的临时位置），安装 npm 依赖并构建网页客户端：
+
+```bash
+git clone https://github.com/Sam-Fic/texwerk
+cd texwerk
+npm install
+npm run build
+```
+
+`npm run build` 会生成 `dist/client/index.html`。**不要**用 `npm run serve`，也不要让 TeXWerk 常驻守护进程——NeoSetzer 会按会话自行启停。确认检出目录里包含：
+
+- `package.json`
+- `src/server/main.ts`
+- `src/server/hostCompile.ts`（宿主接管编译 / PhiTeX 模式）
+- `dist/client/index.html`（构建好的 Web UI）
+- `node_modules/`
+
+### 配置与分享
+
+1. 打开「偏好设置 → 构建系统 → TeXWerk 实时协作」，把 **TeXWerk 检出目录** 设为构建好的 checkout 根目录（也可直接粘贴绝对路径）。状态图标会立即探测目录与 Node.js，缺什么就提示具体原因。
+   - 也可以从主菜单「分享项目…」打开共享对话框填写同一目录；对话框里还提供「获取 TeXWerk」链接和「复制 AI 代理安装提示」按钮。
+2. 可选设置「协作方看到的显示名」、「分享链接可达范围」（局域网（同一网络）/ Tailscale 网络（无则回退到局域网）/ 仅本机）和「网页编译请求（分支版）」（自动：由 NeoSetzer 编译 / 编译前先询问 / 禁用：仅本机 NeoSetzer）。编译器始终是本机 NeoSetzer。
+3. 打开一个已保存的文档后，从主菜单选「分享项目…」，复制分享链接或二维码，在可访问该地址的设备上用浏览器打开即可协作。服务端只绑定某个具体的 IPv4 地址（绝不绑 `0.0.0.0`）和随机端口；检测不到局域网或 Tailscale 地址时，可达范围回退到 `127.0.0.1`。
+
+### 常见问题
+
+| 状态提示 | 原因 / 处理 |
+|---|---|
+| `Folder not found` / `This does not look like a TeXWerk checkout` | 指向克隆的 `Sam-Fic/texwerk` 仓库根目录（含 `package.json`）。 |
+| `TeXWerk server entry (src/server/main.ts) is missing` | 目录不对或检出不完整。 |
+| `TeXWerk web client is not built yet` | 在检出目录运行 `npm run build`（不是 `npm run serve`）。 |
+| `TeXWerk npm dependencies are not installed yet` | 在检出目录运行 `npm install`。 |
+| `bubblewrap (bwrap) is required` | 安装 `bubblewrap`；实时协作仅支持 Linux。 |
+| `Node.js 22.18 or newer is required` / `Node.js >= 22.18 was not found` | 升级 Node.js，或在偏好设置里指定自定义 Node.js 路径。 |
+| 未显示「Fork ready for PhiTeX host compilation」 | 用的是上游 TeXWerk，缺少 `src/server/hostCompile.ts`；换成 NeoSetzer fork 才能启用宿主接管编译。 |

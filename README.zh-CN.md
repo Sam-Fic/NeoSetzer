@@ -54,7 +54,7 @@ NeoSetzer 保留 Setzer 熟悉的「编辑—构建—预览」工作流，同�
 
 预编译包发布在 [GitHub Releases](https://github.com/Sam-Fic/NeoSetzer/releases)：Debian/Ubuntu `.deb`、Flatpak bundle、Windows 便携 zip 与 macOS Apple Silicon `.app`；也支持在 Linux 和 Windows（通过 MSYS2）从源码构建。
 
-前置依赖、各平台详细步骤、LaTeX 发行版以及 Typst/Tinymist 配置见[安装指南](docs/INSTALL.zh-CN.md)（[English](docs/INSTALL.md)）。
+前置依赖、各平台详细步骤、LaTeX 发行版，以及 Typst/Tinymist 与 TeXWerk 实时协作的可选配置见[安装指南](docs/INSTALL.zh-CN.md)（[English](docs/INSTALL.md)）。
 
 构建文档前，请在「偏好设置 → 构建系统」中选择 LaTeX 解释器，推荐使用 [PhiTeX](https://phitex.org/)。
 
