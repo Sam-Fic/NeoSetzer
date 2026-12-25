@@ -190,7 +190,7 @@ Flatpak 构建里的降级提示会带一个指向它的链接——这不是客
 - **升 `runtime-version` 时还要核对 numpy wheel 的 ABI**：wheel 的 `cpXXX` 必须等于运行时自带的 Python 小版本（GNOME 51 / freedesktop-sdk 26.08 是 3.14，旧的 50 / 25.08 是 3.13），否则 pip 报 `not a supported wheel on this platform`。查 freedesktop-sdk 对应 tag 的 `elements/include/python3.yml`。
 - texlive 扩展在 Flathub 上升级大版本（如 `27.08`）后，`26.08` 分支会被保留但不再更新；等运行时换代再跟。
 - 新增宿主侧工具（新编译器、新的外部 CLI）时，走 `sandbox.which_on_host()` + `sandbox.spawn_argv()`，不要直接 `shutil.which` + `Popen`——沙盒里那条路永远返回「未安装」。
-- 改 `finish-args` 的文件访问范围时，同步 README 的 Flatpak 差异段与本节权限说明；首次引导的 Flatpak 提示也引用同一套说法，避免多处漂移。
+- 改 `finish-args` 的文件访问范围时，同步安装文档（[INSTALL.md](../INSTALL.md) / [INSTALL.zh-CN.md](../INSTALL.zh-CN.md)）的 Flatpak 差异段与本节权限说明；首次引导的 Flatpak 提示也引用同一套说法，避免多处漂移。
 
 ## 八、排障
 
