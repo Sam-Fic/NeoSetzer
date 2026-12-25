@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: NeoSetzer\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-25 22:30+0800\n"
+"POT-Creation-Date: 2026-12-25 23:51+0800\n"
 "PO-Revision-Date: 2023-06-28 06:49+0000\n"
 "Last-Translator: Óscar Fernández Díaz <oscfdezdz@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Spanish <https://hosted.weblate.org/projects/setzer/application/es/>\n"
@@ -341,58 +341,58 @@ msgstr "escribe URL con el comando \\\\url{..} sin escaparlas."
 msgid "enables colored text."
 msgstr "activa el texto en color."
 
-#: setzer/ai_fix/agent_runner.py:467
+#: setzer/ai_fix/agent_runner.py:470
 msgid "Terminal executable not found: {}"
 msgstr "Ejecutable de terminal no encontrado: {}"
 
-#: setzer/ai_fix/agent_runner.py:469
+#: setzer/ai_fix/agent_runner.py:472
 msgid "Failed to launch terminal: {}"
 msgstr "Error al lanzar la terminal: {}"
 
-#: setzer/ai_fix/agent_runner.py:557
+#: setzer/ai_fix/agent_runner.py:565
 msgid "Opened {} in terminal. The prompt was not submitted automatically — copied to clipboard; paste it there."
 msgstr "Se abrió {} en el terminal. El prompt no se envió automáticamente — se copió al portapapeles; péguelo allí."
 
-#: setzer/ai_fix/agent_runner.py:558
+#: setzer/ai_fix/agent_runner.py:566
 msgid "Opened {} in terminal with the prompt — review and submit it there."
 msgstr "Se abrió {} en el terminal con el prompt — revíselo y envíelo allí"
 
-#: setzer/ai_fix/agent_runner.py:581 setzer/ai_fix/agent_runner.py:625
+#: setzer/ai_fix/agent_runner.py:589 setzer/ai_fix/agent_runner.py:633
 #, python-brace-format
 msgid "{tool} has no executable configured. Set one in Preferences → General → AI Settings."
 msgstr "{tool} no tiene un ejecutable configurado. Configure uno en Preferencias → General → Ajustes de IA."
 
-#: setzer/ai_fix/agent_runner.py:584 setzer/ai_fix/agent_runner.py:630
+#: setzer/ai_fix/agent_runner.py:592 setzer/ai_fix/agent_runner.py:638
 #: setzer/ai_fix/agent_session.py:217
 #, python-brace-format
 msgid "{tool} is not available on this system. Check the executable name in Preferences → General → AI Settings."
 msgstr "{tool} no está disponible en este sistema. Compruebe el nombre del ejecutable en Preferencias → General → Ajustes de IA."
 
-#: setzer/ai_fix/agent_runner.py:591
+#: setzer/ai_fix/agent_runner.py:599 setzer/collab/agent_mirror.py:434
 msgid "Opened {} in terminal"
 msgstr "Se abrió {} en el terminal"
 
-#: setzer/ai_fix/agent_runner.py:622
+#: setzer/ai_fix/agent_runner.py:630
 msgid "This agent tool cannot generate commit messages."
 msgstr "Esta herramienta de agente no puede generar mensajes de commit."
 
-#: setzer/ai_fix/agent_runner.py:653
+#: setzer/ai_fix/agent_runner.py:661
 msgid "Agent executable not found: {}"
 msgstr "No se encontró el ejecutable del agente: {}"
 
-#: setzer/ai_fix/agent_runner.py:655
+#: setzer/ai_fix/agent_runner.py:663
 msgid "Failed to start {}: {}"
 msgstr "No se pudo iniciar {}: {}"
 
-#: setzer/ai_fix/agent_runner.py:689
+#: setzer/ai_fix/agent_runner.py:697
 msgid "The agent tool did not finish in time."
 msgstr "La herramienta de agente no terminó a tiempo."
 
-#: setzer/ai_fix/agent_runner.py:694
+#: setzer/ai_fix/agent_runner.py:702
 msgid "The agent tool exited with code {}."
 msgstr "La herramienta de agente salió con el código {}."
 
-#: setzer/ai_fix/agent_runner.py:697
+#: setzer/ai_fix/agent_runner.py:705
 msgid "The agent tool returned no output."
 msgstr "La herramienta de agente no devolvió ninguna salida."
 
@@ -429,7 +429,7 @@ msgstr "No hay ninguna herramienta de agente configurada. Añada una en Preferen
 msgid "Please save the document first"
 msgstr "Guarde primero el documento"
 
-#: setzer/ai_fix/agent_session.py:266
+#: setzer/ai_fix/agent_session.py:266 setzer/collab/agent_bridge.py:159
 msgid "Failed to launch agent: {}"
 msgstr "No se pudo iniciar el agente: {}"
 
@@ -453,8 +453,8 @@ msgstr "Herramienta de agente cambiada"
 
 #: setzer/ai_fix/agent_sessions.py:116 setzer/ai_fix/agent_terminal_tabs.py:317
 #: setzer/ai_fix/preview_dialog_viewgtk.py:63
-#: setzer/collab/discuss_window.py:270 setzer/collab/ui.py:351
-#: setzer/collab/ui.py:352
+#: setzer/collab/discuss_window.py:270 setzer/collab/ui.py:353
+#: setzer/collab/ui.py:354
 #: setzer/dialogs/autosave_recovery/autosave_recovery.py:92
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:1597
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:1629
@@ -698,6 +698,264 @@ msgstr "NeoSetzer {version} está disponible."
 msgid "View Update"
 msgstr "Ver la actualización"
 
+#: setzer/collab/agent_bridge.py:103
+msgid "Unauthorized host request."
+msgstr "Solicitud de host no autorizada."
+
+#: setzer/collab/agent_bridge.py:123
+msgid "Project does not match this session."
+msgstr "El proyecto no coincide con esta sesión."
+
+#: setzer/collab/agent_bridge.py:149
+msgid "Live Sharing is not active right now."
+msgstr "La compartición en vivo no está activa en este momento."
+
+#: setzer/collab/agent_bridge.py:165
+msgid "Timed out waiting for the agent to start (a confirmation dialog in NeoSetzer may still be open)."
+msgstr "Se agotó el tiempo de espera para iniciar el agente (puede que siga abierto un diálogo de confirmación en NeoSetzer)."
+
+#: setzer/collab/agent_bridge.py:168
+msgid "Agent ({}) started on the host in the project folder."
+msgstr "El agente ({}) se inició en el host, en la carpeta del proyecto."
+
+#: setzer/collab/agent_bridge.py:169
+msgid "{} started an agent from the browser."
+msgstr "{} inició un agente desde el navegador."
+
+#: setzer/collab/agent_bridge.py:170
+msgid "Started an agent from the browser."
+msgstr "Agente iniciado desde el navegador."
+
+#: setzer/collab/agent_bridge.py:178
+msgid "Could not launch the agent."
+msgstr "No se pudo iniciar el agente."
+
+#: setzer/collab/agent_mirror.py:183
+msgid "Could not deliver the chat message to the agent."
+msgstr "No se pudo entregar el mensaje de chat al agente."
+
+#: setzer/collab/agent_mirror.py:187
+msgid "Failed to forward the chat message: {}"
+msgstr "No se pudo reenviar el mensaje de chat: {}"
+
+#: setzer/collab/agent_mirror.py:401
+msgid "Could not deliver message to {} terminal: {}"
+msgstr "No se pudo entregar el mensaje al terminal de {}: {}"
+
+#: setzer/collab/agent_mirror.py:413
+#, python-brace-format
+msgid "{tool} is not available on this system."
+msgstr "{tool} no está disponible en este sistema."
+
+#: setzer/collab/agent_mirror.py:420
+msgid "Failed to start {} session: {}"
+msgstr "No se pudo iniciar la sesión de {}: {}"
+
+#: setzer/collab/agent_mirror.py:430
+msgid "Failed to open a terminal window for the agent."
+msgstr "No se pudo abrir una ventana de terminal para el agente."
+
+#: setzer/collab/agent_mirror_dialog.py:43
+msgid "Agent / Local Editor"
+msgstr "Agente / Editor local"
+
+#: setzer/collab/agent_mirror_dialog.py:93
+msgid "Launch your configured AI agent CLI using NeoSetzer's built-in agent terminal, working directly in the live project folder. No copy is made and no command line or path setup is needed."
+msgstr "Inicia el CLI de tu agente de IA configurado usando la terminal de agentes integrada de NeoSetzer, trabajando directamente en la carpeta del proyecto en vivo. No se hace ninguna copia ni se requiere configurar la línea de comandos ni rutas."
+
+#: setzer/collab/agent_mirror_dialog.py:99
+msgid "AI Agent on This Computer"
+msgstr "Agente de IA en este equipo"
+
+#: setzer/collab/agent_mirror_dialog.py:104
+msgid "Agent CLI"
+msgstr "CLI del agente"
+
+#: setzer/collab/agent_mirror_dialog.py:107
+msgid "Project Folder"
+msgstr "Carpeta del proyecto"
+
+#: setzer/collab/agent_mirror_dialog.py:112
+msgid "Open the project folder in the file manager"
+msgstr "Abrir la carpeta del proyecto en el gestor de archivos"
+
+#: setzer/collab/agent_mirror_dialog.py:114
+#: setzer/collab/agent_mirror_dialog.py:187
+#: setzer/command_palette/catalog.py:105
+msgid "Open Folder"
+msgstr "Abrir una carpeta"
+
+#: setzer/collab/agent_mirror_dialog.py:122
+#: setzer/collab/agent_mirror_dialog.py:389
+msgid "Launch Agent"
+msgstr "Iniciar agente"
+
+#: setzer/collab/agent_mirror_dialog.py:125
+msgid "Launch your configured agent CLI directly in the project folder with collaboration instructions"
+msgstr "Inicia el CLI de tu agente configurado directamente en la carpeta del proyecto con instrucciones de colaboración"
+
+#: setzer/collab/agent_mirror_dialog.py:130
+msgid "Stop Mirror"
+msgstr "Detener espejo"
+
+#: setzer/collab/agent_mirror_dialog.py:133
+msgid "Stop the background mirror process without deleting any files"
+msgstr "Detener el proceso de espejo en segundo plano sin eliminar archivos"
+
+#: setzer/collab/agent_mirror_dialog.py:137
+#: setzer/workspace/preview_panel/snippet_preview_view.py:124
+msgid "Open Preferences"
+msgstr "Abrir Preferencias"
+
+#: setzer/collab/agent_mirror_dialog.py:140
+msgid "Open Preferences to choose or configure an installed agent CLI"
+msgstr "Abre Preferencias para elegir o configurar un CLI de agente instalado"
+
+#: setzer/collab/agent_mirror_dialog.py:158
+msgid "External Editor or Another Computer"
+msgstr "Editor externo u otro equipo"
+
+#: setzer/collab/agent_mirror_dialog.py:159
+msgid "Manual folder, mirror-only mode or terminal command"
+msgstr "Carpeta manual, modo solo espejo o comando de terminal"
+
+#: setzer/collab/agent_mirror_dialog.py:163
+msgid "Mirror Folder"
+msgstr "Carpeta de espejo"
+
+#: setzer/collab/agent_mirror_dialog.py:165
+msgid "Local folder to keep in sync with the shared session"
+msgstr "Carpeta local a mantener sincronizada con la sesión compartida"
+
+#: setzer/collab/agent_mirror_dialog.py:169
+#: setzer/collab/agent_mirror_dialog.py:171
+#: setzer/collab/agent_mirror_dialog.py:473
+msgid "Choose Mirror Folder"
+msgstr "Elegir carpeta de espejo"
+
+#: setzer/collab/agent_mirror_dialog.py:181
+msgid "Start Mirror Only"
+msgstr "Iniciar solo espejo"
+
+#: setzer/collab/agent_mirror_dialog.py:184
+msgid "Only sync this folder with the session, without launching an AI agent"
+msgstr "Sincronizar solo esta carpeta con la sesión, sin iniciar un agente de IA"
+
+#: setzer/collab/agent_mirror_dialog.py:189
+msgid "Open the mirror folder in the file manager"
+msgstr "Abrir la carpeta de espejo en el gestor de archivos"
+
+#: setzer/collab/agent_mirror_dialog.py:199
+msgid "Run on another computer (requires Node 22+):"
+msgstr "Ejecutar en otro equipo (requiere Node 22+):"
+
+#: setzer/collab/agent_mirror_dialog.py:219
+#: setzer/collab/agent_mirror_dialog.py:506
+msgid "Copy Command"
+msgstr "Copiar comando"
+
+#: setzer/collab/agent_mirror_dialog.py:221
+msgid "Copy mirror command to clipboard (requires Node 22+)"
+msgstr "Copiar el comando de espejo al portapapeles (requiere Node 22+)"
+
+#: setzer/collab/agent_mirror_dialog.py:230
+msgid "Notes for NeoSetzer"
+msgstr "Notas para NeoSetzer"
+
+#: setzer/collab/agent_mirror_dialog.py:274
+msgid "Web Compile Requests is Auto: tw compile triggers a NeoSetzer build automatically and waits for it."
+msgstr "«Solicitudes de compilación web» está en «Automático»: tw compile activa una compilación de NeoSetzer automáticamente y espera a que termine."
+
+#: setzer/collab/agent_mirror_dialog.py:275
+msgid "Web Compile Requests is Ask Me: tw compile asks for your approval in the Live Collaboration dialog and waits until you approve and NeoSetzer finishes."
+msgstr "«Solicitudes de compilación web» está en «Preguntarme»: tw compile pide tu aprobación en el diálogo de Colaboración en vivo y espera hasta que apruebes y NeoSetzer termine."
+
+#: setzer/collab/agent_mirror_dialog.py:276
+msgid "Web Compile Requests is Disabled: only NeoSetzer can compile. tw compile reports refusal; the mirror still receives the PDF after your builds."
+msgstr "«Solicitudes de compilación web» está en «Desactivado»: solo NeoSetzer puede compilar. tw compile informa del rechazo; el espejo sigue recibiendo el PDF tras tus compilaciones."
+
+#: setzer/collab/agent_mirror_dialog.py:279
+msgid "Works directly in the original project folder (no copy). Saves sync to web collaborators live; tell it in chat when to pause."
+msgstr "Trabaja directamente en la carpeta original del proyecto (sin copia). Los guardados se sincronizan en vivo con los colaboradores web; indícalo en el chat cuando debas pausar."
+
+#: setzer/collab/agent_mirror_dialog.py:280
+msgid "Compile: node .texwerk/tw compile runs through NeoSetzer (PhiTeX) on this computer. {}"
+msgstr "Compilación: node .texwerk/tw compile se ejecuta a través de NeoSetzer (PhiTeX) en este equipo. {}"
+
+#: setzer/collab/agent_mirror_dialog.py:281
+msgid "Chat: the agent starts with no preset prompt. Write @agent in the browser Chat tab (or Discuss window) to forward a message to it; it replies with tw say. You can also type directly in its terminal."
+msgstr "Chat: el agente se inicia sin un prompt predefinido. Escribe @agent en la pestaña Chat del navegador (o en la ventana de Discusión) para reenviarle un mensaje; responde con tw say. También puedes escribir directamente en su terminal."
+
+#: setzer/collab/agent_mirror_dialog.py:322
+msgid "None configured"
+msgstr "Ninguno configurado"
+
+#: setzer/collab/agent_mirror_dialog.py:325
+#, python-brace-format
+msgid "{tool} is installed and will open in the project folder without a preset prompt"
+msgstr "{tool} está instalado y se abrirá en la carpeta del proyecto sin un prompt predefinido"
+
+#: setzer/collab/agent_mirror_dialog.py:328
+#, python-brace-format
+msgid "{tool} was not found on this computer. Choose an installed agent in Preferences → General → AI Settings."
+msgstr "No se encontró {tool} en este equipo. Elige un agente instalado en Preferencias → General → Ajustes de IA."
+
+#: setzer/collab/agent_mirror_dialog.py:374
+msgid "Manual mirror running in the background (PID {})."
+msgstr "Espejo manual ejecutándose en segundo plano (PID {})."
+
+#: setzer/collab/agent_mirror_dialog.py:378
+msgid "Mirror stopped. Last output: {}"
+msgstr "Espejo detenido. Última salida: {}"
+
+#: setzer/collab/agent_mirror_dialog.py:381
+msgid "Click Launch Agent: your agent opens in the project folder without a preset prompt. Use @agent in Chat to talk to it."
+msgstr "Haz clic en «Iniciar agente»: tu agente se abre en la carpeta del proyecto sin un prompt predefinido. Usa @agent en el Chat para hablar con él."
+
+#: setzer/collab/agent_mirror_dialog.py:403
+msgid "Selected agent CLI is not installed. Open Preferences to pick an available one."
+msgstr "El CLI de agente seleccionado no está instalado. Abre Preferencias para elegir uno disponible."
+
+#: setzer/collab/agent_mirror_dialog.py:405
+msgid "Starting Agent…"
+msgstr "Iniciando agente…"
+
+#: setzer/collab/agent_mirror_dialog.py:407
+msgid "Preparing tw helper in .texwerk and starting the agent directly in the project folder…"
+msgstr "Preparando el auxiliar tw en .texwerk e iniciando el agente directamente en la carpeta del proyecto…"
+
+#: setzer/collab/agent_mirror_dialog.py:419
+msgid "Agent launched."
+msgstr "Agente iniciado."
+
+#: setzer/collab/agent_mirror_dialog.py:424
+msgid "Could not launch the agent CLI."
+msgstr "No se pudo iniciar el CLI del agente."
+
+#: setzer/collab/agent_mirror_dialog.py:448
+msgid "A mirror is already running in this folder."
+msgstr "Ya hay un espejo en ejecución en esta carpeta."
+
+#: setzer/collab/agent_mirror_dialog.py:449
+msgid "Node 22+ executable was not found on this computer."
+msgstr "No se encontró un ejecutable de Node 22+ en este equipo."
+
+#: setzer/collab/agent_mirror_dialog.py:450
+msgid "Mirror bridge script not found in TeXWerk dist/. Run npm run build in your TeXWerk folder."
+msgstr "No se encontró el script puente del espejo en TeXWerk dist/. Ejecuta npm run build en tu carpeta de TeXWerk."
+
+#: setzer/collab/agent_mirror_dialog.py:451
+msgid "Please choose a valid mirror folder."
+msgstr "Elige una carpeta de espejo válida."
+
+#: setzer/collab/agent_mirror_dialog.py:454
+msgid "Could not start local mirror: {}"
+msgstr "No se pudo iniciar el espejo local: {}"
+
+#: setzer/collab/agent_mirror_dialog.py:500
+msgid "Copied"
+msgstr "Copiado"
+
 #: setzer/collab/ai_sync.py:499
 msgid "AI agent is disabled in NeoSetzer (Preferences → General → AI Settings)."
 msgstr "El agente de IA está desactivado en NeoSetzer (Preferencias → General → Ajustes de IA)."
@@ -763,8 +1021,8 @@ msgstr "Comentarios y chat"
 msgid "All"
 msgstr "Todo"
 
-#: setzer/collab/discuss_window.py:227 setzer/collab/session.py:1081
-#: setzer/collab/session.py:1097
+#: setzer/collab/discuss_window.py:227 setzer/collab/session.py:1113
+#: setzer/collab/session.py:1129
 #: setzer/dialogs/open_document/open_document.py:46
 #: setzer/dialogs/preferences/pages/page_appearance.py:1512
 #: setzer/document/preview/preview_controller.py:1935
@@ -851,8 +1109,8 @@ msgstr "{name} solicitó una compilación; se compila con NeoSetzer."
 msgid "{count} collaborator compile request(s) waiting for your approval."
 msgstr "{count} solicitud(es) de compilación de colaboradores esperan tu aprobación."
 
-#: setzer/collab/host_build.py:317 setzer/collab/ui.py:405
-#: setzer/collab/ui.py:407
+#: setzer/collab/host_build.py:317 setzer/collab/ui.py:418
+#: setzer/collab/ui.py:420
 msgid "Compile Now"
 msgstr "Compilar ahora"
 
@@ -870,38 +1128,38 @@ msgstr "Error al publicar el PDF compartido: {reason}"
 msgid "Share link QR code"
 msgstr "Código QR del enlace para compartir"
 
-#: setzer/collab/session.py:627
+#: setzer/collab/session.py:654
 #, python-brace-format
 msgid "Could not add file to the shared session: {reason}"
 msgstr "No se pudo añadir el archivo a la sesión compartida: {reason}"
 
-#: setzer/collab/session.py:909
+#: setzer/collab/session.py:936
 #, python-brace-format
 msgid "Shared compile request failed: {reason}"
 msgstr "Error en la solicitud de compilación compartida: {reason}"
 
-#: setzer/collab/session.py:1094
+#: setzer/collab/session.py:1126
 #, python-brace-format
 msgid "New comment from {author}: {preview}"
 msgstr "Nuevo comentario de {author}: {preview}"
 
-#: setzer/collab/session.py:1103
+#: setzer/collab/session.py:1135
 msgid "Live collaboration is not active."
 msgstr "La colaboración en vivo no está activa."
 
-#: setzer/collab/session.py:1149
+#: setzer/collab/session.py:1181
 msgid "Failed to post comment"
 msgstr "No se pudo publicar el comentario"
 
-#: setzer/collab/session.py:1189
+#: setzer/collab/session.py:1221
 msgid "Failed to reply to comment"
 msgstr "Error al responder al comentario"
 
-#: setzer/collab/session.py:1195
+#: setzer/collab/session.py:1227
 msgid "Failed to update comment"
 msgstr "No se pudo actualizar el comentario"
 
-#: setzer/collab/session.py:1204
+#: setzer/collab/session.py:1236
 msgid "Failed to send chat message"
 msgstr "No se pudo enviar el mensaje de chat"
 
@@ -909,306 +1167,314 @@ msgstr "No se pudo enviar el mensaje de chat"
 msgid "Live Collaboration"
 msgstr "Colaboración en vivo"
 
-#: setzer/collab/ui.py:52 setzer/collab/ui.py:55 setzer/collab/ui.py:660
-#: setzer/collab/ui.py:661
+#: setzer/collab/ui.py:52 setzer/collab/ui.py:55 setzer/collab/ui.py:673
+#: setzer/collab/ui.py:674
 msgid "Start Sharing"
 msgstr "Empezar a compartir"
 
-#: setzer/collab/ui.py:62 setzer/collab/ui.py:64 setzer/collab/ui.py:678
-#: setzer/collab/ui.py:681
+#: setzer/collab/ui.py:62 setzer/collab/ui.py:64 setzer/collab/ui.py:691
+#: setzer/collab/ui.py:694
 msgid "Open Comments & Chat"
 msgstr "Abrir comentarios y chat"
 
-#: setzer/collab/ui.py:166
+#: setzer/collab/ui.py:167
 msgid "Live collaboration active — show share link"
 msgstr "Colaboración en vivo activa — mostrar enlace para compartir"
 
-#: setzer/collab/ui.py:168
+#: setzer/collab/ui.py:169
 msgid "Starting live collaboration…"
 msgstr "Iniciando la colaboración en vivo…"
 
-#: setzer/collab/ui.py:170 setzer/workspace/headerbar/headerbar_viewgtk.py:109
+#: setzer/collab/ui.py:171 setzer/workspace/headerbar/headerbar_viewgtk.py:109
 #: setzer/workspace/headerbar/headerbar_viewgtk.py:111
 msgid "Share Project for Live Collaboration"
 msgstr "Compartir proyecto para colaboración en vivo"
 
-#: setzer/collab/ui.py:322
+#: setzer/collab/ui.py:324
 #, python-brace-format
 msgid "Could not start collaboration: {reason}"
 msgstr "No se pudo iniciar la colaboración: {reason}"
 
-#: setzer/collab/ui.py:333
+#: setzer/collab/ui.py:335
 #, python-brace-format
 msgid "Sharing folder: {folder}"
 msgstr "Carpeta compartida: {folder}"
 
-#: setzer/collab/ui.py:335
+#: setzer/collab/ui.py:337
 msgid "TeXWerk stores its metadata in .texwerk and initializes Git if the folder has none. Your folder is not moved."
 msgstr "TeXWerk guarda sus metadatos en .texwerk e inicializa Git si la carpeta no tiene ninguno. Tu carpeta no se mueve."
 
-#: setzer/collab/ui.py:346
+#: setzer/collab/ui.py:348
 msgid "Starting TeXWerk and syncing open files…"
 msgstr "Iniciando TeXWerk y sincronizando archivos abiertos…"
 
-#: setzer/collab/ui.py:368 setzer/collab/ui.py:369
+#: setzer/collab/ui.py:370 setzer/collab/ui.py:371
 msgid "Copy Share Link"
 msgstr "Copiar enlace para compartir"
 
-#: setzer/collab/ui.py:375 setzer/collab/ui.py:376
+#: setzer/collab/ui.py:377 setzer/collab/ui.py:378
 msgid "Open Share Link in Browser"
 msgstr "Abrir el enlace para compartir en el navegador"
 
-#: setzer/collab/ui.py:409 setzer/collab/ui.py:410
+#: setzer/collab/ui.py:384 setzer/collab/ui.py:390
+msgid "Agent / Local Editor…"
+msgstr "Agente / Editor local…"
+
+#: setzer/collab/ui.py:388
+msgid "Mirror this session to a local folder for an external editor or AI agent"
+msgstr "Refleja esta sesión en una carpeta local para un editor externo o un agente de IA"
+
+#: setzer/collab/ui.py:422 setzer/collab/ui.py:423
 msgid "Dismiss"
 msgstr "Descartar"
 
-#: setzer/collab/ui.py:435
+#: setzer/collab/ui.py:448
 msgid "LAN mode: anyone on the same Wi-Fi/Ethernet with this link can edit without a password. Your original files update live. If other devices cannot connect, check your system firewall for this port."
 msgstr "Modo LAN: cualquiera en la misma Wi-Fi/Ethernet puede editar con este enlace sin contraseña. Tus archivos originales se actualizan en vivo. Si otros dispositivos no pueden conectarse, revisa este puerto en el cortafuegos del sistema."
 
-#: setzer/collab/ui.py:437
+#: setzer/collab/ui.py:450
 msgid "Anyone on your Tailscale network with this link can edit in a browser. Your original files update live."
 msgstr "Cualquiera en tu red Tailscale puede editar en el navegador con este enlace. Tus archivos originales se actualizan en vivo."
 
-#: setzer/collab/ui.py:439
+#: setzer/collab/ui.py:452
 msgid "Listening on 127.0.0.1: only local browsers (or SSH/tunnel clients) can reach this link."
 msgstr "Escuchando en 127.0.0.1: solo los navegadores locales (o clientes SSH/túnel) pueden acceder a este enlace."
 
-#: setzer/collab/ui.py:467
+#: setzer/collab/ui.py:480
 msgid "Install and build TeXWerk yourself, then choose its folder. NeoSetzer never downloads or installs TeXWerk and never moves your project."
 msgstr "Instala y compila TeXWerk por tu cuenta y luego elige su carpeta. NeoSetzer nunca descarga ni instala TeXWerk, ni mueve tu proyecto."
 
-#: setzer/collab/ui.py:474
+#: setzer/collab/ui.py:487
 msgid "TeXWerk Folder"
 msgstr "Carpeta de TeXWerk"
 
-#: setzer/collab/ui.py:480 setzer/collab/ui.py:555
+#: setzer/collab/ui.py:493 setzer/collab/ui.py:568
 msgid "Checking TeXWerk…"
 msgstr "Comprobando TeXWerk…"
 
-#: setzer/collab/ui.py:484 setzer/collab/ui.py:485
+#: setzer/collab/ui.py:497 setzer/collab/ui.py:498
 msgid "Copy AI Agent install prompt"
 msgstr "Copiar el prompt de instalación para el agente de IA"
 
-#: setzer/collab/ui.py:489 setzer/collab/ui.py:490
+#: setzer/collab/ui.py:502 setzer/collab/ui.py:503
 msgid "Repository"
 msgstr "Repositorio"
 
-#: setzer/collab/ui.py:502
+#: setzer/collab/ui.py:515
 msgid "Display Name for Collaborators"
 msgstr "Nombre visible para los colaboradores"
 
-#: setzer/collab/ui.py:504
+#: setzer/collab/ui.py:517
 msgid "Account name"
 msgstr "Nombre de la cuenta"
 
-#: setzer/collab/ui.py:506
+#: setzer/collab/ui.py:519
 msgid "Leave empty to use your account name"
 msgstr "Déjalo vacío para usar el nombre de tu cuenta"
 
-#: setzer/collab/ui.py:511
+#: setzer/collab/ui.py:524
 msgid "Link Reachability"
 msgstr "Alcance del enlace"
 
-#: setzer/collab/ui.py:513
+#: setzer/collab/ui.py:526
 msgid "LAN (Same Network)"
 msgstr "LAN (misma red)"
 
-#: setzer/collab/ui.py:514
+#: setzer/collab/ui.py:527
 msgid "Tailscale Network (LAN fallback)"
 msgstr "Red Tailscale (con reserva a LAN)"
 
-#: setzer/collab/ui.py:515
+#: setzer/collab/ui.py:528
 msgid "This Computer Only"
 msgstr "Solo este equipo"
 
-#: setzer/collab/ui.py:526
+#: setzer/collab/ui.py:539
 msgid "Web Compile Requests"
 msgstr "Solicitudes de compilación web"
 
-#: setzer/collab/ui.py:527
+#: setzer/collab/ui.py:540
 msgid "Compiler is always NeoSetzer on this computer"
 msgstr "El compilador es siempre NeoSetzer en este equipo"
 
-#: setzer/collab/ui.py:529
+#: setzer/collab/ui.py:542
 msgid "Auto: NeoSetzer Compiles"
 msgstr "Automático: NeoSetzer compila"
 
-#: setzer/collab/ui.py:530
+#: setzer/collab/ui.py:543
 #: setzer/dialogs/preferences/pages/page_build_system.py:1583
 msgid "Ask Me Before Compiling"
 msgstr "Preguntarme antes de compilar"
 
-#: setzer/collab/ui.py:531
+#: setzer/collab/ui.py:544
 #: setzer/dialogs/preferences/pages/page_build_system.py:1584
 msgid "Disabled: Host NeoSetzer Only"
 msgstr "Desactivado: solo el NeoSetzer anfitrión"
 
-#: setzer/collab/ui.py:558
+#: setzer/collab/ui.py:571
 msgid "TeXWerk Ready"
 msgstr "TeXWerk listo"
 
-#: setzer/collab/ui.py:562
+#: setzer/collab/ui.py:575
 #, python-brace-format
 msgid "Fork ready for PhiTeX host compilation · Node {version}"
 msgstr "Fork listo para la compilación anfitriona con PhiTeX · Node {version}"
 
-#: setzer/collab/ui.py:567
+#: setzer/collab/ui.py:580
 #: setzer/dialogs/preferences/pages/page_build_system.py:1548
 msgid "TeXWerk Not Ready"
 msgstr "TeXWerk no está listo"
 
-#: setzer/collab/ui.py:584
+#: setzer/collab/ui.py:597
 msgid "Scan with a device on your Tailscale network to join."
 msgstr "Escanea con un dispositivo de tu red Tailscale para unirte."
 
-#: setzer/collab/ui.py:586
+#: setzer/collab/ui.py:599
 msgid "Scan with a phone or tablet on the same Wi-Fi to join."
 msgstr "Escanea con un teléfono o tableta en la misma Wi-Fi para unirte."
 
-#: setzer/collab/ui.py:591
+#: setzer/collab/ui.py:604
 msgid "Waiting for collaborators to open the link…"
 msgstr "Esperando a que los colaboradores abran el enlace…"
 
-#: setzer/collab/ui.py:598
+#: setzer/collab/ui.py:611
 msgid "No open comments"
 msgstr "No hay comentarios abiertos"
 
-#: setzer/collab/ui.py:598 setzer/collab/ui.py:675
+#: setzer/collab/ui.py:611 setzer/collab/ui.py:688
 #, python-brace-format
 msgid "Open comments: {count}"
 msgstr "Comentarios abiertos: {count}"
 
-#: setzer/collab/ui.py:601 setzer/collab/ui.py:677
+#: setzer/collab/ui.py:614 setzer/collab/ui.py:690
 #, python-brace-format
 msgid "Unread chat: {count}"
 msgstr "Chat sin leer: {count}"
 
-#: setzer/collab/ui.py:608
+#: setzer/collab/ui.py:621
 msgid "Compiling with NeoSetzer…"
 msgstr "Compilando con NeoSetzer…"
 
-#: setzer/collab/ui.py:609
+#: setzer/collab/ui.py:622
 msgid "Compiling on server…"
 msgstr "Compilando en el servidor…"
 
-#: setzer/collab/ui.py:613
+#: setzer/collab/ui.py:626
 msgid "Last compile succeeded (PDF refreshed in preview)."
 msgstr "La última compilación se completó correctamente (PDF actualizado en la vista previa)."
 
-#: setzer/collab/ui.py:615
+#: setzer/collab/ui.py:628
 #, python-brace-format
 msgid "Last compile reported {count} error(s)."
 msgstr "La última compilación informó {count} error(es)."
 
-#: setzer/collab/ui.py:617
+#: setzer/collab/ui.py:630
 msgid "Build with NeoSetzer (Ctrl+S / F5) to share the PDF."
 msgstr "Compila con NeoSetzer (Ctrl+S / F5) para compartir el PDF."
 
-#: setzer/collab/ui.py:619
+#: setzer/collab/ui.py:632
 msgid "Ctrl+S compiles via TeXWerk and refreshes the preview."
 msgstr "Ctrl+S compila mediante TeXWerk y actualiza la vista previa."
 
-#: setzer/collab/ui.py:624
+#: setzer/collab/ui.py:637
 msgid "Compiler & timing are controlled by this computer's NeoSetzer (PhiTeX). TeXWerk only syncs text and serves PDFs to browsers."
 msgstr "El compilador y el tiempo los controla el NeoSetzer (PhiTeX) de este equipo. TeXWerk solo sincroniza texto y sirve PDFs a los navegadores."
 
-#: setzer/collab/ui.py:628
+#: setzer/collab/ui.py:641
 msgid "Upstream TeXWerk detected: compilation runs on the TeXWerk server. Install the Sam-Fic/texwerk fork to compile locally with PhiTeX."
 msgstr "Se detectó TeXWerk original: la compilación se ejecuta en el servidor TeXWerk. Instala el fork Sam-Fic/texwerk para compilar localmente con PhiTeX."
 
-#: setzer/collab/ui.py:638
+#: setzer/collab/ui.py:651
 #, python-brace-format
 msgid "{count} compile request(s) from {names}"
 msgstr "{count} solicitud(es) de compilación de {names}"
 
-#: setzer/collab/ui.py:656 setzer/collab/ui.py:657
+#: setzer/collab/ui.py:669 setzer/collab/ui.py:670
 msgid "Stop Sharing"
 msgstr "Dejar de compartir"
 
-#: setzer/collab/ui.py:730
+#: setzer/collab/ui.py:743
 #, python-brace-format
 msgid "Collaborators here ({count})"
 msgstr "Colaboradores aquí ({count})"
 
-#: setzer/collab/ui.py:739
+#: setzer/collab/ui.py:752
 msgid "Choose the folder where you built TeXWerk."
 msgstr "Elige la carpeta donde compilaste TeXWerk."
 
-#: setzer/collab/ui.py:740
+#: setzer/collab/ui.py:753
 msgid "TeXWerk folder not found."
 msgstr "No se encontró la carpeta de TeXWerk."
 
-#: setzer/collab/ui.py:741
+#: setzer/collab/ui.py:754
 msgid "Not a TeXWerk checkout."
 msgstr "No es un checkout de TeXWerk."
 
-#: setzer/collab/ui.py:742
+#: setzer/collab/ui.py:755
 msgid "src/server/main.ts is missing from the TeXWerk folder."
 msgstr "Falta src/server/main.ts en la carpeta de TeXWerk."
 
-#: setzer/collab/ui.py:743
+#: setzer/collab/ui.py:756
 msgid "TeXWerk web client is not built (run npm run build)."
 msgstr "El cliente web de TeXWerk no está compilado (ejecuta npm run build)."
 
-#: setzer/collab/ui.py:744
+#: setzer/collab/ui.py:757
 msgid "TeXWerk dependencies are missing (run npm ci)."
 msgstr "Faltan las dependencias de TeXWerk (ejecuta npm ci)."
 
-#: setzer/collab/ui.py:745
+#: setzer/collab/ui.py:758
 msgid "bubblewrap (bwrap) is required for isolation."
 msgstr "Se necesita bubblewrap (bwrap) para el aislamiento."
 
-#: setzer/collab/ui.py:746
+#: setzer/collab/ui.py:759
 msgid "Node.js >= 22.18 was not found."
 msgstr "No se encontró Node.js >= 22.18."
 
-#: setzer/collab/ui.py:747
+#: setzer/collab/ui.py:760
 msgid "Node.js failed to run."
 msgstr "Node.js no pudo ejecutarse."
 
-#: setzer/collab/ui.py:748
+#: setzer/collab/ui.py:761
 msgid "Node.js 22.18 or newer is required."
 msgstr "Se requiere Node.js 22.18 o posterior."
 
-#: setzer/collab/ui.py:749
+#: setzer/collab/ui.py:762
 msgid "Project directory is missing."
 msgstr "Falta la carpeta del proyecto."
 
-#: setzer/collab/ui.py:750
+#: setzer/collab/ui.py:763
 msgid "Could not launch the collaboration server."
 msgstr "No se pudo iniciar el servidor de colaboración."
 
-#: setzer/collab/ui.py:751
+#: setzer/collab/ui.py:764
 msgid "Timed out waiting for the TeXWerk server."
 msgstr "Se agotó el tiempo de espera del servidor TeXWerk."
 
-#: setzer/collab/ui.py:752
+#: setzer/collab/ui.py:765
 msgid "TeXWerk server exited during startup."
 msgstr "El servidor TeXWerk terminó durante el inicio."
 
-#: setzer/collab/ui.py:753
+#: setzer/collab/ui.py:766
 msgid "TeXWerk is not ready."
 msgstr "TeXWerk no está listo."
 
-#: setzer/collab/ui.py:754
+#: setzer/collab/ui.py:767
 msgid "Project was reloaded on the server."
 msgstr "El proyecto se recargó en el servidor."
 
-#: setzer/collab/ui.py:759
+#: setzer/collab/ui.py:772
 msgid "TeXWerk server did not start."
 msgstr "El servidor TeXWerk no se inició."
 
-#: setzer/collab/ui.py:761
+#: setzer/collab/ui.py:774
 #, python-brace-format
 msgid "Connection closed by TeXWerk ({detail})."
 msgstr "TeXWerk cerró la conexión ({detail})."
 
-#: setzer/collab/ui.py:762
+#: setzer/collab/ui.py:775
 msgid "TeXWerk server reported an error."
 msgstr "El servidor TeXWerk informó de un error."
 
-#: setzer/collab/ui.py:841
+#: setzer/collab/ui.py:863
 msgid "Open a saved project file before starting live sharing."
 msgstr "Abre un archivo del proyecto guardado antes de empezar a compartir en vivo."
 
@@ -1284,10 +1550,6 @@ msgstr "Borrar todo"
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:290
 msgid "Open Document"
 msgstr "Abrir un documento"
-
-#: setzer/command_palette/catalog.py:105
-msgid "Open Folder"
-msgstr "Abrir una carpeta"
 
 #: setzer/command_palette/catalog.py:106
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:665
@@ -11282,10 +11544,6 @@ msgid "{} change"
 msgid_plural "{} changes"
 msgstr[0] "{} cambio"
 msgstr[1] "{} cambios"
-
-#: setzer/workspace/preview_panel/snippet_preview_view.py:124
-msgid "Open Preferences"
-msgstr "Abrir Preferencias"
 
 #: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:529
 msgid "Cross References"

@@ -29,6 +29,10 @@
 ./setzer/app/service_locator.py
 ./setzer/app/ui_zoom.py
 ./setzer/app/update_checker.py
+./setzer/collab/agent_bridge.py
+./setzer/collab/agent_mirror.py
+./setzer/collab/agent_mirror_dialog.py
+./setzer/collab/agent_pty.py
 ./setzer/collab/ai_sync.py
 ./setzer/collab/bridge.py
 ./setzer/collab/cursors.py

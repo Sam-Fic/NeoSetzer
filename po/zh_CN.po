@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: NeoSetzer\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-25 22:30+0800\n"
+"POT-Creation-Date: 2026-12-25 23:51+0800\n"
 "PO-Revision-Date: 2026-07-27\n"
 "Last-Translator: NeoSetzer contributors\n"
 "Language-Team: Chinese (Simplified)\n"
@@ -341,58 +341,58 @@ msgstr "使用 \\\\url{..} 命令输入网址而无需转义。"
 msgid "enables colored text."
 msgstr "启用彩色文本"
 
-#: setzer/ai_fix/agent_runner.py:467
+#: setzer/ai_fix/agent_runner.py:470
 msgid "Terminal executable not found: {}"
 msgstr "未找到终端可执行文件：{}"
 
-#: setzer/ai_fix/agent_runner.py:469
+#: setzer/ai_fix/agent_runner.py:472
 msgid "Failed to launch terminal: {}"
 msgstr "启动终端失败：{}"
 
-#: setzer/ai_fix/agent_runner.py:557
+#: setzer/ai_fix/agent_runner.py:565
 msgid "Opened {} in terminal. The prompt was not submitted automatically — copied to clipboard; paste it there."
 msgstr "已在终端中打开 {}。prompt 未能自动提交——已复制到剪贴板，请粘贴过去。"
 
-#: setzer/ai_fix/agent_runner.py:558
+#: setzer/ai_fix/agent_runner.py:566
 msgid "Opened {} in terminal with the prompt — review and submit it there."
 msgstr "已在终端中打开 {} 并预填 prompt——请检查后在那里提交"
 
-#: setzer/ai_fix/agent_runner.py:581 setzer/ai_fix/agent_runner.py:625
+#: setzer/ai_fix/agent_runner.py:589 setzer/ai_fix/agent_runner.py:633
 #, python-brace-format
 msgid "{tool} has no executable configured. Set one in Preferences → General → AI Settings."
 msgstr "{tool} 尚未配置可执行文件。请在首选项 → 常规 → AI 设置中设置。"
 
-#: setzer/ai_fix/agent_runner.py:584 setzer/ai_fix/agent_runner.py:630
+#: setzer/ai_fix/agent_runner.py:592 setzer/ai_fix/agent_runner.py:638
 #: setzer/ai_fix/agent_session.py:217
 #, python-brace-format
 msgid "{tool} is not available on this system. Check the executable name in Preferences → General → AI Settings."
 msgstr "{tool} 在此系统上不可用。请在首选项 → 常规 → AI 设置中检查可执行文件名。"
 
-#: setzer/ai_fix/agent_runner.py:591
+#: setzer/ai_fix/agent_runner.py:599 setzer/collab/agent_mirror.py:434
 msgid "Opened {} in terminal"
 msgstr "已在终端中打开 {}"
 
-#: setzer/ai_fix/agent_runner.py:622
+#: setzer/ai_fix/agent_runner.py:630
 msgid "This agent tool cannot generate commit messages."
 msgstr "此 Agent 工具无法生成提交信息。"
 
-#: setzer/ai_fix/agent_runner.py:653
+#: setzer/ai_fix/agent_runner.py:661
 msgid "Agent executable not found: {}"
 msgstr "未找到 Agent 可执行文件：{}"
 
-#: setzer/ai_fix/agent_runner.py:655
+#: setzer/ai_fix/agent_runner.py:663
 msgid "Failed to start {}: {}"
 msgstr "启动 {} 失败：{}"
 
-#: setzer/ai_fix/agent_runner.py:689
+#: setzer/ai_fix/agent_runner.py:697
 msgid "The agent tool did not finish in time."
 msgstr "Agent 工具未在限定时间内完成。"
 
-#: setzer/ai_fix/agent_runner.py:694
+#: setzer/ai_fix/agent_runner.py:702
 msgid "The agent tool exited with code {}."
 msgstr "Agent 工具退出，代码 {}。"
 
-#: setzer/ai_fix/agent_runner.py:697
+#: setzer/ai_fix/agent_runner.py:705
 msgid "The agent tool returned no output."
 msgstr "Agent 工具没有返回任何输出。"
 
@@ -429,7 +429,7 @@ msgstr "未配置 Agent 工具。请在首选项 → 常规 → AI 设置中添�
 msgid "Please save the document first"
 msgstr "请先保存文档"
 
-#: setzer/ai_fix/agent_session.py:266
+#: setzer/ai_fix/agent_session.py:266 setzer/collab/agent_bridge.py:159
 msgid "Failed to launch agent: {}"
 msgstr "启动 Agent 失败：{}"
 
@@ -453,8 +453,8 @@ msgstr "Agent 工具已更改"
 
 #: setzer/ai_fix/agent_sessions.py:116 setzer/ai_fix/agent_terminal_tabs.py:317
 #: setzer/ai_fix/preview_dialog_viewgtk.py:63
-#: setzer/collab/discuss_window.py:270 setzer/collab/ui.py:351
-#: setzer/collab/ui.py:352
+#: setzer/collab/discuss_window.py:270 setzer/collab/ui.py:353
+#: setzer/collab/ui.py:354
 #: setzer/dialogs/autosave_recovery/autosave_recovery.py:92
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:1597
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:1629
@@ -698,6 +698,264 @@ msgstr "NeoSetzer {version} 已发布"
 msgid "View Update"
 msgstr "查看更新"
 
+#: setzer/collab/agent_bridge.py:103
+msgid "Unauthorized host request."
+msgstr "未授权的主机请求。"
+
+#: setzer/collab/agent_bridge.py:123
+msgid "Project does not match this session."
+msgstr "项目与当前会话不匹配。"
+
+#: setzer/collab/agent_bridge.py:149
+msgid "Live Sharing is not active right now."
+msgstr "实时共享当前未启用。"
+
+#: setzer/collab/agent_bridge.py:165
+msgid "Timed out waiting for the agent to start (a confirmation dialog in NeoSetzer may still be open)."
+msgstr "等待 Agent 启动超时（NeoSetzer 中可能仍有确认对话框未关闭）。"
+
+#: setzer/collab/agent_bridge.py:168
+msgid "Agent ({}) started on the host in the project folder."
+msgstr "Agent ({}) 已在主机的项目文件夹中启动。"
+
+#: setzer/collab/agent_bridge.py:169
+msgid "{} started an agent from the browser."
+msgstr "{} 从浏览器启动了 Agent。"
+
+#: setzer/collab/agent_bridge.py:170
+msgid "Started an agent from the browser."
+msgstr "已从浏览器启动 Agent。"
+
+#: setzer/collab/agent_bridge.py:178
+msgid "Could not launch the agent."
+msgstr "无法启动 Agent。"
+
+#: setzer/collab/agent_mirror.py:183
+msgid "Could not deliver the chat message to the agent."
+msgstr "无法将聊天消息发送给 Agent。"
+
+#: setzer/collab/agent_mirror.py:187
+msgid "Failed to forward the chat message: {}"
+msgstr "转发聊天消息失败：{}"
+
+#: setzer/collab/agent_mirror.py:401
+msgid "Could not deliver message to {} terminal: {}"
+msgstr "无法将消息发送到 {} 终端：{}"
+
+#: setzer/collab/agent_mirror.py:413
+#, python-brace-format
+msgid "{tool} is not available on this system."
+msgstr "{tool} 在此系统上不可用。"
+
+#: setzer/collab/agent_mirror.py:420
+msgid "Failed to start {} session: {}"
+msgstr "启动 {} 会话失败：{}"
+
+#: setzer/collab/agent_mirror.py:430
+msgid "Failed to open a terminal window for the agent."
+msgstr "无法为 Agent 打开终端窗口。"
+
+#: setzer/collab/agent_mirror_dialog.py:43
+msgid "Agent / Local Editor"
+msgstr "Agent / 本地编辑器"
+
+#: setzer/collab/agent_mirror_dialog.py:93
+msgid "Launch your configured AI agent CLI using NeoSetzer's built-in agent terminal, working directly in the live project folder. No copy is made and no command line or path setup is needed."
+msgstr "使用 NeoSetzer 内置的 Agent 终端启动你已配置的 AI Agent 命令行工具，直接在工作中的项目文件夹内运行。不会复制文件，也无需配置命令行或路径。"
+
+#: setzer/collab/agent_mirror_dialog.py:99
+msgid "AI Agent on This Computer"
+msgstr "本机 AI Agent"
+
+#: setzer/collab/agent_mirror_dialog.py:104
+msgid "Agent CLI"
+msgstr "Agent 命令行工具"
+
+#: setzer/collab/agent_mirror_dialog.py:107
+msgid "Project Folder"
+msgstr "项目文件夹"
+
+#: setzer/collab/agent_mirror_dialog.py:112
+msgid "Open the project folder in the file manager"
+msgstr "在文件管理器中打开项目文件夹"
+
+#: setzer/collab/agent_mirror_dialog.py:114
+#: setzer/collab/agent_mirror_dialog.py:187
+#: setzer/command_palette/catalog.py:105
+msgid "Open Folder"
+msgstr "打开文件夹"
+
+#: setzer/collab/agent_mirror_dialog.py:122
+#: setzer/collab/agent_mirror_dialog.py:389
+msgid "Launch Agent"
+msgstr "启动 Agent"
+
+#: setzer/collab/agent_mirror_dialog.py:125
+msgid "Launch your configured agent CLI directly in the project folder with collaboration instructions"
+msgstr "直接在项目文件夹内启动你已配置的 Agent 命令行工具，并附带协作说明"
+
+#: setzer/collab/agent_mirror_dialog.py:130
+msgid "Stop Mirror"
+msgstr "停止镜像"
+
+#: setzer/collab/agent_mirror_dialog.py:133
+msgid "Stop the background mirror process without deleting any files"
+msgstr "停止后台镜像进程，不删除任何文件"
+
+#: setzer/collab/agent_mirror_dialog.py:137
+#: setzer/workspace/preview_panel/snippet_preview_view.py:124
+msgid "Open Preferences"
+msgstr "打开首选项"
+
+#: setzer/collab/agent_mirror_dialog.py:140
+msgid "Open Preferences to choose or configure an installed agent CLI"
+msgstr "打开首选项以选择或配置已安装的 Agent 命令行工具"
+
+#: setzer/collab/agent_mirror_dialog.py:158
+msgid "External Editor or Another Computer"
+msgstr "外部编辑器或另一台计算机"
+
+#: setzer/collab/agent_mirror_dialog.py:159
+msgid "Manual folder, mirror-only mode or terminal command"
+msgstr "手动指定文件夹、仅镜像模式或终端命令"
+
+#: setzer/collab/agent_mirror_dialog.py:163
+msgid "Mirror Folder"
+msgstr "镜像文件夹"
+
+#: setzer/collab/agent_mirror_dialog.py:165
+msgid "Local folder to keep in sync with the shared session"
+msgstr "与共享会话保持同步的本地文件夹"
+
+#: setzer/collab/agent_mirror_dialog.py:169
+#: setzer/collab/agent_mirror_dialog.py:171
+#: setzer/collab/agent_mirror_dialog.py:473
+msgid "Choose Mirror Folder"
+msgstr "选择镜像文件夹"
+
+#: setzer/collab/agent_mirror_dialog.py:181
+msgid "Start Mirror Only"
+msgstr "仅启动镜像"
+
+#: setzer/collab/agent_mirror_dialog.py:184
+msgid "Only sync this folder with the session, without launching an AI agent"
+msgstr "仅将此文件夹与会话同步，不启动 AI Agent"
+
+#: setzer/collab/agent_mirror_dialog.py:189
+msgid "Open the mirror folder in the file manager"
+msgstr "在文件管理器中打开镜像文件夹"
+
+#: setzer/collab/agent_mirror_dialog.py:199
+msgid "Run on another computer (requires Node 22+):"
+msgstr "在另一台计算机上运行（需要 Node 22 及以上版本）："
+
+#: setzer/collab/agent_mirror_dialog.py:219
+#: setzer/collab/agent_mirror_dialog.py:506
+msgid "Copy Command"
+msgstr "复制命令"
+
+#: setzer/collab/agent_mirror_dialog.py:221
+msgid "Copy mirror command to clipboard (requires Node 22+)"
+msgstr "将镜像命令复制到剪贴板（需要 Node 22 及以上版本）"
+
+#: setzer/collab/agent_mirror_dialog.py:230
+msgid "Notes for NeoSetzer"
+msgstr "给 NeoSetzer 的说明"
+
+#: setzer/collab/agent_mirror_dialog.py:274
+msgid "Web Compile Requests is Auto: tw compile triggers a NeoSetzer build automatically and waits for it."
+msgstr "「网页编译请求」为「自动」时：tw compile 会自动触发 NeoSetzer 构建并等待完成。"
+
+#: setzer/collab/agent_mirror_dialog.py:275
+msgid "Web Compile Requests is Ask Me: tw compile asks for your approval in the Live Collaboration dialog and waits until you approve and NeoSetzer finishes."
+msgstr "「网页编译请求」为「询问我」时：tw compile 会在实时协作对话框中请求你批准，并等待你批准且 NeoSetzer 完成构建。"
+
+#: setzer/collab/agent_mirror_dialog.py:276
+msgid "Web Compile Requests is Disabled: only NeoSetzer can compile. tw compile reports refusal; the mirror still receives the PDF after your builds."
+msgstr "「网页编译请求」为「禁用」时：只有 NeoSetzer 可以编译。tw compile 会报告被拒绝；你构建完成后，镜像仍会收到 PDF。"
+
+#: setzer/collab/agent_mirror_dialog.py:279
+msgid "Works directly in the original project folder (no copy). Saves sync to web collaborators live; tell it in chat when to pause."
+msgstr "直接在原始项目文件夹中工作（不复制）。保存会实时同步给网页协作者；需要暂停时在聊天中告知即可。"
+
+#: setzer/collab/agent_mirror_dialog.py:280
+msgid "Compile: node .texwerk/tw compile runs through NeoSetzer (PhiTeX) on this computer. {}"
+msgstr "编译：node .texwerk/tw compile 会通过本机上的 NeoSetzer（PhiTeX）运行。{}"
+
+#: setzer/collab/agent_mirror_dialog.py:281
+msgid "Chat: the agent starts with no preset prompt. Write @agent in the browser Chat tab (or Discuss window) to forward a message to it; it replies with tw say. You can also type directly in its terminal."
+msgstr "聊天：Agent 启动时没有预设提示词。在浏览器的聊天标签页（或讨论窗口）中输入 @agent 即可把消息转发给它；它会通过 tw say 回复。你也可以直接在它的终端中输入。"
+
+#: setzer/collab/agent_mirror_dialog.py:322
+msgid "None configured"
+msgstr "未配置"
+
+#: setzer/collab/agent_mirror_dialog.py:325
+#, python-brace-format
+msgid "{tool} is installed and will open in the project folder without a preset prompt"
+msgstr "{tool} 已安装，将在项目文件夹中打开，且不附带预设提示词"
+
+#: setzer/collab/agent_mirror_dialog.py:328
+#, python-brace-format
+msgid "{tool} was not found on this computer. Choose an installed agent in Preferences → General → AI Settings."
+msgstr "在此计算机上未找到 {tool}。请在首选项 → 常规 → AI 设置中选择已安装的 Agent。"
+
+#: setzer/collab/agent_mirror_dialog.py:374
+msgid "Manual mirror running in the background (PID {})."
+msgstr "手动镜像正在后台运行（PID {}）。"
+
+#: setzer/collab/agent_mirror_dialog.py:378
+msgid "Mirror stopped. Last output: {}"
+msgstr "镜像已停止。最后输出：{}"
+
+#: setzer/collab/agent_mirror_dialog.py:381
+msgid "Click Launch Agent: your agent opens in the project folder without a preset prompt. Use @agent in Chat to talk to it."
+msgstr "点击「启动 Agent」：你的 Agent 将在项目文件夹中打开，不附带预设提示词。在聊天中使用 @agent 与它对话。"
+
+#: setzer/collab/agent_mirror_dialog.py:403
+msgid "Selected agent CLI is not installed. Open Preferences to pick an available one."
+msgstr "所选 Agent 命令行工具未安装。请打开首选项选择一个可用的工具。"
+
+#: setzer/collab/agent_mirror_dialog.py:405
+msgid "Starting Agent…"
+msgstr "正在启动 Agent…"
+
+#: setzer/collab/agent_mirror_dialog.py:407
+msgid "Preparing tw helper in .texwerk and starting the agent directly in the project folder…"
+msgstr "正在 .texwerk 中准备 tw 辅助程序，并直接在项目文件夹中启动 Agent…"
+
+#: setzer/collab/agent_mirror_dialog.py:419
+msgid "Agent launched."
+msgstr "Agent 已启动。"
+
+#: setzer/collab/agent_mirror_dialog.py:424
+msgid "Could not launch the agent CLI."
+msgstr "无法启动 Agent 命令行工具。"
+
+#: setzer/collab/agent_mirror_dialog.py:448
+msgid "A mirror is already running in this folder."
+msgstr "此文件夹中已有镜像在运行。"
+
+#: setzer/collab/agent_mirror_dialog.py:449
+msgid "Node 22+ executable was not found on this computer."
+msgstr "在此计算机上未找到 Node 22 及以上版本的可执行文件。"
+
+#: setzer/collab/agent_mirror_dialog.py:450
+msgid "Mirror bridge script not found in TeXWerk dist/. Run npm run build in your TeXWerk folder."
+msgstr "在 TeXWerk 的 dist/ 中未找到镜像桥接脚本。请在 TeXWerk 文件夹中运行 npm run build。"
+
+#: setzer/collab/agent_mirror_dialog.py:451
+msgid "Please choose a valid mirror folder."
+msgstr "请选择一个有效的镜像文件夹。"
+
+#: setzer/collab/agent_mirror_dialog.py:454
+msgid "Could not start local mirror: {}"
+msgstr "无法启动本地镜像：{}"
+
+#: setzer/collab/agent_mirror_dialog.py:500
+msgid "Copied"
+msgstr "已复制"
+
 #: setzer/collab/ai_sync.py:499
 msgid "AI agent is disabled in NeoSetzer (Preferences → General → AI Settings)."
 msgstr "NeoSetzer 中已禁用 AI 代理（首选项 → 常规 → AI 设置）。"
@@ -763,8 +1021,8 @@ msgstr "评论与聊天"
 msgid "All"
 msgstr "全部"
 
-#: setzer/collab/discuss_window.py:227 setzer/collab/session.py:1081
-#: setzer/collab/session.py:1097
+#: setzer/collab/discuss_window.py:227 setzer/collab/session.py:1113
+#: setzer/collab/session.py:1129
 #: setzer/dialogs/open_document/open_document.py:46
 #: setzer/dialogs/preferences/pages/page_appearance.py:1512
 #: setzer/document/preview/preview_controller.py:1935
@@ -851,8 +1109,8 @@ msgstr "{name} 请求编译，正在使用 NeoSetzer 构建。"
 msgid "{count} collaborator compile request(s) waiting for your approval."
 msgstr "{count} 个协作方编译请求正等待你批准。"
 
-#: setzer/collab/host_build.py:317 setzer/collab/ui.py:405
-#: setzer/collab/ui.py:407
+#: setzer/collab/host_build.py:317 setzer/collab/ui.py:418
+#: setzer/collab/ui.py:420
 msgid "Compile Now"
 msgstr "立即编译"
 
@@ -870,38 +1128,38 @@ msgstr "发布共享 PDF 失败：{reason}"
 msgid "Share link QR code"
 msgstr "分享链接二维码"
 
-#: setzer/collab/session.py:627
+#: setzer/collab/session.py:654
 #, python-brace-format
 msgid "Could not add file to the shared session: {reason}"
 msgstr "无法将文件加入共享会话：{reason}"
 
-#: setzer/collab/session.py:909
+#: setzer/collab/session.py:936
 #, python-brace-format
 msgid "Shared compile request failed: {reason}"
 msgstr "共享编译请求失败：{reason}"
 
-#: setzer/collab/session.py:1094
+#: setzer/collab/session.py:1126
 #, python-brace-format
 msgid "New comment from {author}: {preview}"
 msgstr "{author} 的新评论：{preview}"
 
-#: setzer/collab/session.py:1103
+#: setzer/collab/session.py:1135
 msgid "Live collaboration is not active."
 msgstr "实时协作未启用。"
 
-#: setzer/collab/session.py:1149
+#: setzer/collab/session.py:1181
 msgid "Failed to post comment"
 msgstr "发布评论失败"
 
-#: setzer/collab/session.py:1189
+#: setzer/collab/session.py:1221
 msgid "Failed to reply to comment"
 msgstr "回复评论失败"
 
-#: setzer/collab/session.py:1195
+#: setzer/collab/session.py:1227
 msgid "Failed to update comment"
 msgstr "更新评论失败"
 
-#: setzer/collab/session.py:1204
+#: setzer/collab/session.py:1236
 msgid "Failed to send chat message"
 msgstr "发送聊天消息失败"
 
@@ -909,306 +1167,314 @@ msgstr "发送聊天消息失败"
 msgid "Live Collaboration"
 msgstr "实时协作"
 
-#: setzer/collab/ui.py:52 setzer/collab/ui.py:55 setzer/collab/ui.py:660
-#: setzer/collab/ui.py:661
+#: setzer/collab/ui.py:52 setzer/collab/ui.py:55 setzer/collab/ui.py:673
+#: setzer/collab/ui.py:674
 msgid "Start Sharing"
 msgstr "开始分享"
 
-#: setzer/collab/ui.py:62 setzer/collab/ui.py:64 setzer/collab/ui.py:678
-#: setzer/collab/ui.py:681
+#: setzer/collab/ui.py:62 setzer/collab/ui.py:64 setzer/collab/ui.py:691
+#: setzer/collab/ui.py:694
 msgid "Open Comments & Chat"
 msgstr "打开评论与聊天"
 
-#: setzer/collab/ui.py:166
+#: setzer/collab/ui.py:167
 msgid "Live collaboration active — show share link"
 msgstr "实时协作已开启，显示分享链接"
 
-#: setzer/collab/ui.py:168
+#: setzer/collab/ui.py:169
 msgid "Starting live collaboration…"
 msgstr "正在启动实时协作…"
 
-#: setzer/collab/ui.py:170 setzer/workspace/headerbar/headerbar_viewgtk.py:109
+#: setzer/collab/ui.py:171 setzer/workspace/headerbar/headerbar_viewgtk.py:109
 #: setzer/workspace/headerbar/headerbar_viewgtk.py:111
 msgid "Share Project for Live Collaboration"
 msgstr "分享项目以开启实时协作"
 
-#: setzer/collab/ui.py:322
+#: setzer/collab/ui.py:324
 #, python-brace-format
 msgid "Could not start collaboration: {reason}"
 msgstr "无法启动协作：{reason}"
 
-#: setzer/collab/ui.py:333
+#: setzer/collab/ui.py:335
 #, python-brace-format
 msgid "Sharing folder: {folder}"
 msgstr "正在分享文件夹：{folder}"
 
-#: setzer/collab/ui.py:335
+#: setzer/collab/ui.py:337
 msgid "TeXWerk stores its metadata in .texwerk and initializes Git if the folder has none. Your folder is not moved."
 msgstr "TeXWerk 将元数据存放在 .texwerk 中；若文件夹尚无 Git 仓库，它会初始化一个。你的文件夹不会被移动。"
 
-#: setzer/collab/ui.py:346
+#: setzer/collab/ui.py:348
 msgid "Starting TeXWerk and syncing open files…"
 msgstr "正在启动 TeXWerk 并同步已打开的文件…"
 
-#: setzer/collab/ui.py:368 setzer/collab/ui.py:369
+#: setzer/collab/ui.py:370 setzer/collab/ui.py:371
 msgid "Copy Share Link"
 msgstr "复制分享链接"
 
-#: setzer/collab/ui.py:375 setzer/collab/ui.py:376
+#: setzer/collab/ui.py:377 setzer/collab/ui.py:378
 msgid "Open Share Link in Browser"
 msgstr "在浏览器中打开分享链接"
 
-#: setzer/collab/ui.py:409 setzer/collab/ui.py:410
+#: setzer/collab/ui.py:384 setzer/collab/ui.py:390
+msgid "Agent / Local Editor…"
+msgstr "Agent / 本地编辑器…"
+
+#: setzer/collab/ui.py:388
+msgid "Mirror this session to a local folder for an external editor or AI agent"
+msgstr "将此会话镜像到本地文件夹，供外部编辑器或 AI Agent 使用"
+
+#: setzer/collab/ui.py:422 setzer/collab/ui.py:423
 msgid "Dismiss"
 msgstr "忽略"
 
-#: setzer/collab/ui.py:435
+#: setzer/collab/ui.py:448
 msgid "LAN mode: anyone on the same Wi-Fi/Ethernet with this link can edit without a password. Your original files update live. If other devices cannot connect, check your system firewall for this port."
 msgstr "局域网模式：同一 Wi-Fi/以太网内的任何人用此链接即可编辑，无需密码。你的原始文件会实时更新。若其他设备无法连接，请检查系统防火墙是否放行该端口。"
 
-#: setzer/collab/ui.py:437
+#: setzer/collab/ui.py:450
 msgid "Anyone on your Tailscale network with this link can edit in a browser. Your original files update live."
 msgstr "Tailscale 网络内的任何人用此链接即可在浏览器中编辑。你的原始文件会实时更新。"
 
-#: setzer/collab/ui.py:439
+#: setzer/collab/ui.py:452
 msgid "Listening on 127.0.0.1: only local browsers (or SSH/tunnel clients) can reach this link."
 msgstr "仅监听 127.0.0.1：只有本机浏览器（或 SSH/隧道客户端）能访问此链接。"
 
-#: setzer/collab/ui.py:467
+#: setzer/collab/ui.py:480
 msgid "Install and build TeXWerk yourself, then choose its folder. NeoSetzer never downloads or installs TeXWerk and never moves your project."
 msgstr "请自行安装并构建 TeXWerk，然后选择其文件夹。NeoSetzer 不会下载或安装 TeXWerk，也不会移动你的项目。"
 
-#: setzer/collab/ui.py:474
+#: setzer/collab/ui.py:487
 msgid "TeXWerk Folder"
 msgstr "TeXWerk 文件夹"
 
-#: setzer/collab/ui.py:480 setzer/collab/ui.py:555
+#: setzer/collab/ui.py:493 setzer/collab/ui.py:568
 msgid "Checking TeXWerk…"
 msgstr "正在检查 TeXWerk…"
 
-#: setzer/collab/ui.py:484 setzer/collab/ui.py:485
+#: setzer/collab/ui.py:497 setzer/collab/ui.py:498
 msgid "Copy AI Agent install prompt"
 msgstr "复制 AI 代理安装提示"
 
-#: setzer/collab/ui.py:489 setzer/collab/ui.py:490
+#: setzer/collab/ui.py:502 setzer/collab/ui.py:503
 msgid "Repository"
 msgstr "代码仓库"
 
-#: setzer/collab/ui.py:502
+#: setzer/collab/ui.py:515
 msgid "Display Name for Collaborators"
 msgstr "协作方看到的显示名"
 
-#: setzer/collab/ui.py:504
+#: setzer/collab/ui.py:517
 msgid "Account name"
 msgstr "账户名"
 
-#: setzer/collab/ui.py:506
+#: setzer/collab/ui.py:519
 msgid "Leave empty to use your account name"
 msgstr "留空则使用你的账户名"
 
-#: setzer/collab/ui.py:511
+#: setzer/collab/ui.py:524
 msgid "Link Reachability"
 msgstr "链接可达范围"
 
-#: setzer/collab/ui.py:513
+#: setzer/collab/ui.py:526
 msgid "LAN (Same Network)"
 msgstr "局域网（同一网络）"
 
-#: setzer/collab/ui.py:514
+#: setzer/collab/ui.py:527
 msgid "Tailscale Network (LAN fallback)"
 msgstr "Tailscale 网络（无则回退到局域网）"
 
-#: setzer/collab/ui.py:515
+#: setzer/collab/ui.py:528
 msgid "This Computer Only"
 msgstr "仅本机"
 
-#: setzer/collab/ui.py:526
+#: setzer/collab/ui.py:539
 msgid "Web Compile Requests"
 msgstr "网页编译请求"
 
-#: setzer/collab/ui.py:527
+#: setzer/collab/ui.py:540
 msgid "Compiler is always NeoSetzer on this computer"
 msgstr "始终由本机的 NeoSetzer 编译"
 
-#: setzer/collab/ui.py:529
+#: setzer/collab/ui.py:542
 msgid "Auto: NeoSetzer Compiles"
 msgstr "自动：由 NeoSetzer 编译"
 
-#: setzer/collab/ui.py:530
+#: setzer/collab/ui.py:543
 #: setzer/dialogs/preferences/pages/page_build_system.py:1583
 msgid "Ask Me Before Compiling"
 msgstr "编译前先询问"
 
-#: setzer/collab/ui.py:531
+#: setzer/collab/ui.py:544
 #: setzer/dialogs/preferences/pages/page_build_system.py:1584
 msgid "Disabled: Host NeoSetzer Only"
 msgstr "禁用：仅本机 NeoSetzer"
 
-#: setzer/collab/ui.py:558
+#: setzer/collab/ui.py:571
 msgid "TeXWerk Ready"
 msgstr "TeXWerk 已就绪"
 
-#: setzer/collab/ui.py:562
+#: setzer/collab/ui.py:575
 #, python-brace-format
 msgid "Fork ready for PhiTeX host compilation · Node {version}"
 msgstr "分支已就绪，可由 PhiTeX 在本机编译 · Node {version}"
 
-#: setzer/collab/ui.py:567
+#: setzer/collab/ui.py:580
 #: setzer/dialogs/preferences/pages/page_build_system.py:1548
 msgid "TeXWerk Not Ready"
 msgstr "TeXWerk 未就绪"
 
-#: setzer/collab/ui.py:584
+#: setzer/collab/ui.py:597
 msgid "Scan with a device on your Tailscale network to join."
 msgstr "用 Tailscale 网络中的设备扫码加入。"
 
-#: setzer/collab/ui.py:586
+#: setzer/collab/ui.py:599
 msgid "Scan with a phone or tablet on the same Wi-Fi to join."
 msgstr "用同一 Wi-Fi 下的手机或平板扫码加入。"
 
-#: setzer/collab/ui.py:591
+#: setzer/collab/ui.py:604
 msgid "Waiting for collaborators to open the link…"
 msgstr "正在等待协作方打开链接…"
 
-#: setzer/collab/ui.py:598
+#: setzer/collab/ui.py:611
 msgid "No open comments"
 msgstr "没有未关闭的评论"
 
-#: setzer/collab/ui.py:598 setzer/collab/ui.py:675
+#: setzer/collab/ui.py:611 setzer/collab/ui.py:688
 #, python-brace-format
 msgid "Open comments: {count}"
 msgstr "未关闭评论：{count}"
 
-#: setzer/collab/ui.py:601 setzer/collab/ui.py:677
+#: setzer/collab/ui.py:614 setzer/collab/ui.py:690
 #, python-brace-format
 msgid "Unread chat: {count}"
 msgstr "未读聊天：{count}"
 
-#: setzer/collab/ui.py:608
+#: setzer/collab/ui.py:621
 msgid "Compiling with NeoSetzer…"
 msgstr "正在使用 NeoSetzer 编译…"
 
-#: setzer/collab/ui.py:609
+#: setzer/collab/ui.py:622
 msgid "Compiling on server…"
 msgstr "正在服务器上编译…"
 
-#: setzer/collab/ui.py:613
+#: setzer/collab/ui.py:626
 msgid "Last compile succeeded (PDF refreshed in preview)."
 msgstr "上次编译成功（预览中的 PDF 已刷新）。"
 
-#: setzer/collab/ui.py:615
+#: setzer/collab/ui.py:628
 #, python-brace-format
 msgid "Last compile reported {count} error(s)."
 msgstr "上次编译报告了 {count} 个错误。"
 
-#: setzer/collab/ui.py:617
+#: setzer/collab/ui.py:630
 msgid "Build with NeoSetzer (Ctrl+S / F5) to share the PDF."
 msgstr "用 NeoSetzer 构建（Ctrl+S / F5）以分享 PDF。"
 
-#: setzer/collab/ui.py:619
+#: setzer/collab/ui.py:632
 msgid "Ctrl+S compiles via TeXWerk and refreshes the preview."
 msgstr "Ctrl+S 会通过 TeXWerk 编译并刷新预览。"
 
-#: setzer/collab/ui.py:624
+#: setzer/collab/ui.py:637
 msgid "Compiler & timing are controlled by this computer's NeoSetzer (PhiTeX). TeXWerk only syncs text and serves PDFs to browsers."
 msgstr "编译与计时由本机的 NeoSetzer（PhiTeX）控制。TeXWerk 只负责同步文本并向浏览器提供 PDF。"
 
-#: setzer/collab/ui.py:628
+#: setzer/collab/ui.py:641
 msgid "Upstream TeXWerk detected: compilation runs on the TeXWerk server. Install the Sam-Fic/texwerk fork to compile locally with PhiTeX."
 msgstr "检测到上游 TeXWerk：编译在 TeXWerk 服务器上进行。安装 Sam-Fic/texwerk 分支即可用 PhiTeX 在本机编译。"
 
-#: setzer/collab/ui.py:638
+#: setzer/collab/ui.py:651
 #, python-brace-format
 msgid "{count} compile request(s) from {names}"
 msgstr "来自 {names} 的 {count} 个编译请求"
 
-#: setzer/collab/ui.py:656 setzer/collab/ui.py:657
+#: setzer/collab/ui.py:669 setzer/collab/ui.py:670
 msgid "Stop Sharing"
 msgstr "停止分享"
 
-#: setzer/collab/ui.py:730
+#: setzer/collab/ui.py:743
 #, python-brace-format
 msgid "Collaborators here ({count})"
 msgstr "当前在线协作方（{count}）"
 
-#: setzer/collab/ui.py:739
+#: setzer/collab/ui.py:752
 msgid "Choose the folder where you built TeXWerk."
 msgstr "选择你构建 TeXWerk 的文件夹。"
 
-#: setzer/collab/ui.py:740
+#: setzer/collab/ui.py:753
 msgid "TeXWerk folder not found."
 msgstr "找不到 TeXWerk 文件夹。"
 
-#: setzer/collab/ui.py:741
+#: setzer/collab/ui.py:754
 msgid "Not a TeXWerk checkout."
 msgstr "不是 TeXWerk 检出目录。"
 
-#: setzer/collab/ui.py:742
+#: setzer/collab/ui.py:755
 msgid "src/server/main.ts is missing from the TeXWerk folder."
 msgstr "TeXWerk 文件夹中缺少 src/server/main.ts。"
 
-#: setzer/collab/ui.py:743
+#: setzer/collab/ui.py:756
 msgid "TeXWerk web client is not built (run npm run build)."
 msgstr "TeXWerk 网页客户端尚未构建（请运行 npm run build）。"
 
-#: setzer/collab/ui.py:744
+#: setzer/collab/ui.py:757
 msgid "TeXWerk dependencies are missing (run npm ci)."
 msgstr "缺少 TeXWerk 依赖（请运行 npm ci）。"
 
-#: setzer/collab/ui.py:745
+#: setzer/collab/ui.py:758
 msgid "bubblewrap (bwrap) is required for isolation."
 msgstr "需要 bubblewrap（bwrap）以实现隔离。"
 
-#: setzer/collab/ui.py:746
+#: setzer/collab/ui.py:759
 msgid "Node.js >= 22.18 was not found."
 msgstr "未找到 Node.js >= 22.18。"
 
-#: setzer/collab/ui.py:747
+#: setzer/collab/ui.py:760
 msgid "Node.js failed to run."
 msgstr "Node.js 无法运行。"
 
-#: setzer/collab/ui.py:748
+#: setzer/collab/ui.py:761
 msgid "Node.js 22.18 or newer is required."
 msgstr "需要 Node.js 22.18 或更新版本。"
 
-#: setzer/collab/ui.py:749
+#: setzer/collab/ui.py:762
 msgid "Project directory is missing."
 msgstr "缺少项目目录。"
 
-#: setzer/collab/ui.py:750
+#: setzer/collab/ui.py:763
 msgid "Could not launch the collaboration server."
 msgstr "无法启动协作服务器。"
 
-#: setzer/collab/ui.py:751
+#: setzer/collab/ui.py:764
 msgid "Timed out waiting for the TeXWerk server."
 msgstr "等待 TeXWerk 服务器超时。"
 
-#: setzer/collab/ui.py:752
+#: setzer/collab/ui.py:765
 msgid "TeXWerk server exited during startup."
 msgstr "TeXWerk 服务器在启动过程中退出。"
 
-#: setzer/collab/ui.py:753
+#: setzer/collab/ui.py:766
 msgid "TeXWerk is not ready."
 msgstr "TeXWerk 未就绪。"
 
-#: setzer/collab/ui.py:754
+#: setzer/collab/ui.py:767
 msgid "Project was reloaded on the server."
 msgstr "项目已在服务器上重新加载。"
 
-#: setzer/collab/ui.py:759
+#: setzer/collab/ui.py:772
 msgid "TeXWerk server did not start."
 msgstr "TeXWerk 服务器未启动。"
 
-#: setzer/collab/ui.py:761
+#: setzer/collab/ui.py:774
 #, python-brace-format
 msgid "Connection closed by TeXWerk ({detail})."
 msgstr "TeXWerk 已关闭连接（{detail}）。"
 
-#: setzer/collab/ui.py:762
+#: setzer/collab/ui.py:775
 msgid "TeXWerk server reported an error."
 msgstr "TeXWerk 服务器报告了一个错误。"
 
-#: setzer/collab/ui.py:841
+#: setzer/collab/ui.py:863
 msgid "Open a saved project file before starting live sharing."
 msgstr "请先打开一个已保存的项目文件，再开始实时分享。"
 
@@ -1284,10 +1550,6 @@ msgstr "全部清空"
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:290
 msgid "Open Document"
 msgstr "打开文档"
-
-#: setzer/command_palette/catalog.py:105
-msgid "Open Folder"
-msgstr "打开文件夹"
 
 #: setzer/command_palette/catalog.py:106
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:665
@@ -11255,10 +11517,6 @@ msgstr "已接受 {} 处"
 msgid "{} change"
 msgid_plural "{} changes"
 msgstr[0] "{} 处改动"
-
-#: setzer/workspace/preview_panel/snippet_preview_view.py:124
-msgid "Open Preferences"
-msgstr "打开首选项"
 
 #: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:529
 msgid "Cross References"
