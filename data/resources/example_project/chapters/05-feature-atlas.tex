@@ -270,6 +270,180 @@ diff can show the visual result of the change as well.
     \label{fig:feature-map-git-panel}
 \end{figure}
 
+\subsection{Collaborate live in a browser}
+\label{sec:feature-map:collaboration}
+
+% Renders the screenshot once it is placed under images/, or a labelled
+% placeholder box before then, so PDFLaTeX builds work at every stage.
+\newcommand{\collabscreenshot}[2]{%
+    \IfFileExists{#1}{\includegraphics[width=#2]{#1}}%
+    {\fbox{\parbox[c][3.8cm][c]{#2}{\centering\small Pending screenshot:\\\texttt{#1}}}}%
+}
+
+NeoSetzer can share the current project folder through TeXWerk WebUI so other
+people can edit it from a laptop, phone, or tablet browser. Edits in a browser
+are applied directly to your existing \texttt{.tex} files and appear live in
+the desktop editor and in the other browsers; the project folder itself is
+never moved. TeXWerk is an external component that you install yourself
+(NeoSetzer only starts and connects to it). The host computer needs Node.js
+22.18 or newer, \texttt{bubblewrap} (\texttt{bwrap}) on Linux, and a built
+checkout of the NeoSetzer TeXWerk fork
+(\url{https://github.com/Sam-Fic/texwerk}). Build its web client with
+\texttt{npm run build} in that checkout; running only a development server is
+not enough for NeoSetzer's readiness check.
+
+\begin{figure}[H]
+    \centering
+    \collabscreenshot{images/texwerk-preferences.png}{0.84\linewidth}
+    \caption{The TeXWerk Live Collaboration group in Build System
+             preferences, including the checkout folder, display name,
+             reachability, web compile policy, and header-bar button switch.}
+    \label{fig:feature-map-texwerk-preferences}
+\end{figure}
+
+\begin{description}[style=nextline]
+    \item[Preferences and entry points]
+        Open \menu{Preferences \textrightarrow{} Build System
+        \textrightarrow{} TeXWerk Live Collaboration} to set
+        \menu{TeXWerk Checkout Folder}, \menu{Collaboration Display Name},
+        \menu{Share Link Reachability}, and \menu{Web Compile Requests (Fork)}.
+        The folder row includes a folder-picker button, and when TeXWerk is
+        not ready a row offers a button to copy an installation prompt for an
+        AI agent plus a \menu{Get TeXWerk} link. To share, use the hamburger
+        menu's \menu{Share Project...} item (available once the active file is
+        saved). By default the main title bar hides the share icon; enable
+        \menu{Show Share Button in Header Bar} if you want a persistent
+        header-bar share button.
+
+    \item[The Live Collaboration dialog]
+        The dialog's header bar puts the accent-colored
+        \menu{Start Sharing} / \menu{Stop Sharing} button on the top left and
+        an icon-only \menu{Open Comments \& Chat} button right next to it. All
+        buttons show tooltips on hover. While not sharing, the form group lets
+        you adjust \menu{Display Name for Collaborators},
+        \menu{Link Reachability}, and \menu{Web Compile Requests} (its
+        subtitle reminds you that the compiler is always NeoSetzer on this
+        computer). Once sharing starts, the dialog shows the share URL with
+        \emph{Copy} and \emph{Open in Browser} icon buttons, a QR code card
+        for phones or tablets on the same Wi-Fi, a scope warning, open-comment
+        and unread-chat counters, and the last compile status. At the bottom,
+        \menu{Collaborators here (N)} lists each connected collaborator in a
+        boxed list of round initial avatars (colored from the name) and names;
+        until someone joins it shows a waiting note instead.
+
+    \item[Link reachability and safety]
+        \menu{This Computer Only} listens on \texttt{127.0.0.1} and is only
+        reachable by local browsers or an SSH tunnel. \menu{LAN (Same Network)}
+        listens on your local network address: anyone on the same Wi-Fi or
+        wired network who has the link can edit your project \emph{without a
+        password}, so check your firewall and only use it on networks you
+        trust. \menu{Tailscale Network (LAN fallback)} uses your Tailscale
+        network when Tailscale is available and falls back to LAN otherwise.
+        TeXWerk stores its metadata in a \texttt{.texwerk} subfolder and runs
+        \texttt{git init} if the folder is not already a Git repository. The
+        \emph{Open in Browser} link appends \texttt{?name=} with your display
+        name so a browser profile that has no saved name yet adopts it without
+        prompting (a previously saved browser name takes precedence).
+\end{description}
+
+\begin{figure}[H]
+    \centering
+    \collabscreenshot{images/collab-share-dialog.png}{0.72\linewidth}
+    \caption{The Live Collaboration dialog while sharing is active, with the
+             top-left Start/Stop and icon-only Comments \& Chat buttons, link
+             controls, QR code, and the collaborator avatar list directly
+             below the QR code.}
+    \label{fig:feature-map-collab-dialog}
+\end{figure}
+
+\paragraph{Who compiles (PhiTeX host control).}
+Compilation never runs inside a browser or a separate TeXWerk LaTeX engine:
+only NeoSetzer on the host compiles, using its configured build system (such
+as PhiTeX). \menu{Web Compile Requests} has three modes:
+\menu{Auto: NeoSetzer Compiles} compiles when someone in the browser clicks
+Recompile or presses Ctrl+S / Ctrl+Enter; \menu{Ask Me Before Compiling}
+queues browser requests and shows a request box in the host share dialog with
+\menu{Compile Now} and \menu{Dismiss} buttons; and
+\menu{Disabled: Host NeoSetzer Only} rejects web compile clicks. Building on
+the host (for example with Ctrl+S or F5) refreshes the PDF served to every
+browser. The web \menu{Log} tab shows the log of host builds so guests can
+follow diagnostics without owning the compiler.
+
+\begin{figure}[H]
+    \centering
+    \collabscreenshot{images/collab-webui.png}{0.96\linewidth}
+    \caption{TeXWerk WebUI in a desktop browser: the collapsible Files
+             sidebar on the left, an amber AI-annotated passage and the
+             New AI annotation popover in the editor, a matching AI badge
+             pinned to the PDF on the right, and the AI tab counter.}
+    \label{fig:feature-map-collab-webui}
+\end{figure}
+
+\paragraph{Inside TeXWerk WebUI.}
+The browser workspace has a top toolbar with the project name and a
+\menu{Files} toggle, an editor pane, and a viewer pane with tabs for
+\menu{PDF}, \menu{Log}, \menu{Comments}, \menu{AI}, and \menu{Chat}. The
+\menu{Files} sidebar can be collapsed with the double-angle button in its
+header, the toolbar \menu{Files} button, or Ctrl+B (Cmd+B on macOS); collapsing
+and re-expanding restores the previous width, and the state is remembered
+across reloads. Editors show remote collaborators' named colored cursors,
+comments (add one with the comment button on a selection or Ctrl+Alt+M), and
+amber AI-annotation highlights. PDF pages load CJK font CMaps so Chinese
+documents (for example \texttt{ctex} documents using Fandol fonts) render in
+mobile browsers such as iPad Safari. Clicking a SyncTeX pin in the PDF jumps
+to the corresponding source, and source links jump back into the PDF.
+
+On narrow screens (phones and tablets in portrait), the toolbar replaces pane
+buttons with one native drop-down selector covering \menu{Editor},
+\menu{Files}, \menu{PDF}, \menu{Log}, \menu{Comments}, \menu{AI}, and
+\menu{Chat}, with only one pane visible at a time. Picking a file under
+\menu{Files} opens it and switches straight back to \menu{Editor}. The app
+shell always fits the visible viewport height (including when the on-screen
+keyboard opens) without horizontal page overflow; dialogs, menus, and AI
+popovers become bottom sheets that stay inside the screen, touch inputs use a
+font size that avoids automatic iOS page zoom, and PDF supports two-finger
+pinch zoom alongside its zoom buttons.
+
+\paragraph{Shared AI annotations and native comments/chat.}
+AI annotations are shared between the web \menu{AI} tab and NeoSetzer's
+desktop \textbf{AI} sidebar page in both directions, complementing the local
+workflow in Section~\ref{sec:feature-map:ai}. In a browser, select source text
+and click the \textbf{AI} button beside \textbf{Comment} (or press
+Ctrl+Alt+A). The popover lets you type custom instructions or choose one of
+the AI annotation presets configured in NeoSetzer; click \texttt{Add AI
+Annotation} (or press Ctrl+Enter) to create a draft, then send it from its
+card in the \menu{AI} tab. Each item is anchored to a source range that follows text
+edits; with the \menu{editor \& PDF} toggle enabled it appears as an amber
+highlight and gutter badge in the web editor and as a numbered amber badge
+pinned to the matching passage in the PDF. The \menu{AI} tab offers a
+\menu{Pending} / \menu{All} filter, inline \menu{Edit}, \menu{Delete},
+\menu{Send} / \menu{Resend}, and \menu{Restore} buttons, and \menu{Send All}
+for every pending item. Pressing \menu{Send} or \menu{Send All} runs the agent
+on the host through NeoSetzer's normal annotation sender, including the
+host's trusted-directory confirmation prompt; guests with read-only links can
+draft and edit notes but cannot trigger the host agent. For ordinary
+discussions, web \menu{Comments} and \menu{Chat} stay in sync with the desktop:
+clicking the icon-only \menu{Open Comments \& Chat} button in the share
+dialog's header bar opens NeoSetzer's native two-tab window so you can reply,
+resolve threads, or catch up on unread chat without leaving the editor.
+
+\begin{figure}[H]
+    \centering
+    \collabscreenshot{images/collab-mobile.jpg}{0.42\linewidth}
+    \caption{TeXWerk WebUI on a phone or tablet in portrait orientation: the
+             native pane selector and a full-height pane with no horizontal
+             overflow.}
+    \label{fig:feature-map-collab-mobile}
+\end{figure}
+
+Try it with two devices on the same Wi-Fi: start sharing with
+\menu{Link Reachability} set to LAN, open the QR code with a phone or tablet,
+and edit a sentence in this section on the phone. It should appear in the
+desktop editor immediately. Next, select a sentence in the browser, press
+Ctrl+Alt+A, pick a preset, click \texttt{Add AI Annotation}, and press
+\texttt{Send} on its card; the desktop AI sidebar should then show the
+new annotation, and its amber highlight and PDF badge appear on both sides.
+
 \subsection{Keep projects safe and recoverable}
 \label{sec:feature-map:recovery}
 
