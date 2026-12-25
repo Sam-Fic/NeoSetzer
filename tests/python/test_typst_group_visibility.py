@@ -160,10 +160,10 @@ class PageStructureTest(unittest.TestCase):
         self.assertIn('self.group_typst = group_typst', PAGE_SOURCE)
 
     def test_common_groups_come_before_engine_groups(self):
-        # 常用设置置顶，引擎管理组（PhiTeX / Typst）沉到 Build Log 之后。
+        # 常用设置置顶，引擎管理组（PhiTeX / Typst）与 TeXWerk 协作组沉到 Build Log 之后。
         self.assertEqual(page_group_order(), [
             'group_interpreter', 'group_options', 'group_auto_build',
-            'group_build_log', 'group_phitex', 'group_typst',
+            'group_build_log', 'group_phitex', 'group_typst', 'group_texwerk',
             'group_shell_escape', 'group_texmf', 'group_project_folders',
             'group_reset'])
 
