@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: NeoSetzer\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-25 14:34+0800\n"
+"POT-Creation-Date: 2026-12-25 20:26+0800\n"
 "PO-Revision-Date: 2026-07-27\n"
 "Last-Translator: NeoSetzer contributors\n"
 "Language-Team: Chinese (Traditional)\n"
@@ -453,7 +453,8 @@ msgstr "Agent 工具已變更"
 
 #: setzer/ai_fix/agent_sessions.py:116 setzer/ai_fix/agent_terminal_tabs.py:317
 #: setzer/ai_fix/preview_dialog_viewgtk.py:63
-#: setzer/collab/discuss_window.py:270 setzer/collab/ui.py:319
+#: setzer/collab/discuss_window.py:270 setzer/collab/ui.py:335
+#: setzer/collab/ui.py:336
 #: setzer/dialogs/autosave_recovery/autosave_recovery.py:92
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:1597
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:1629
@@ -497,10 +498,10 @@ msgstr "Agent 工具已變更"
 #: setzer/document/preview/diff_change_dialog.py:81
 #: setzer/document/preview/preview_controller.py:1934
 #: setzer/popovers/document_switcher/document_switcher_viewgtk.py:177
-#: setzer/workspace/actions/actions.py:754
-#: setzer/workspace/actions/actions.py:855
-#: setzer/workspace/actions/actions.py:992
-#: setzer/workspace/actions/actions.py:1124
+#: setzer/workspace/actions/actions.py:766
+#: setzer/workspace/actions/actions.py:867
+#: setzer/workspace/actions/actions.py:1004
+#: setzer/workspace/actions/actions.py:1142
 #: setzer/workspace/sidebar/document_structure_page/structure.py:509
 #: setzer/workspace/sidebar/document_structure_page/structure.py:676
 #: setzer/workspace/sidebar/git/git_section.py:963
@@ -589,7 +590,7 @@ msgstr "Agent 程序將停止，對話內容將遺失"
 #: setzer/dialogs/document_wizard/document_wizard.py:350
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:597
 #: setzer/dialogs/preferences/pages/page_snippets.py:164
-#: setzer/workspace/actions/actions.py:785
+#: setzer/workspace/actions/actions.py:797
 msgid "Close"
 msgstr "關閉"
 
@@ -612,9 +613,9 @@ msgid "No active document"
 msgstr "沒有作用中的檔案"
 
 #: setzer/ai_fix/annotation_sender.py:136
-#: setzer/workspace/actions/actions.py:2406
-#: setzer/workspace/actions/actions.py:2739
-#: setzer/workspace/actions/actions.py:3110
+#: setzer/workspace/actions/actions.py:2471
+#: setzer/workspace/actions/actions.py:2804
+#: setzer/workspace/actions/actions.py:3175
 msgid "Select some text first"
 msgstr "請先選取文字"
 
@@ -767,7 +768,7 @@ msgstr "全部"
 #: setzer/dialogs/open_document/open_document.py:46
 #: setzer/dialogs/preferences/pages/page_appearance.py:1512
 #: setzer/document/preview/preview_controller.py:1935
-#: setzer/workspace/actions/actions.py:993
+#: setzer/workspace/actions/actions.py:1005
 #: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:155
 #: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:379
 msgid "Open"
@@ -850,7 +851,8 @@ msgstr "{name} 要求編譯，正在使用 NeoSetzer 建置。"
 msgid "{count} collaborator compile request(s) waiting for your approval."
 msgstr "{count} 個協作方編譯請求正等待你核准。"
 
-#: setzer/collab/host_build.py:317 setzer/collab/ui.py:410
+#: setzer/collab/host_build.py:317 setzer/collab/ui.py:422
+#: setzer/collab/ui.py:424
 msgid "Compile Now"
 msgstr "立即編譯"
 
@@ -907,312 +909,305 @@ msgstr "傳送聊天訊息失敗"
 msgid "Live Collaboration"
 msgstr "即時協作"
 
-#: setzer/collab/ui.py:130
+#: setzer/collab/ui.py:52 setzer/collab/ui.py:55 setzer/collab/ui.py:641
+#: setzer/collab/ui.py:642
+msgid "Start Sharing"
+msgstr "開始分享"
+
+#: setzer/collab/ui.py:60 setzer/collab/ui.py:62 setzer/collab/ui.py:644
+msgid "Open Comments & Chat"
+msgstr "開啟留言與聊天"
+
+#: setzer/collab/ui.py:150
 msgid "Live collaboration active — show share link"
 msgstr "即時協作已開啟，顯示分享連結"
 
-#: setzer/collab/ui.py:132
+#: setzer/collab/ui.py:152
 msgid "Starting live collaboration…"
 msgstr "正在啟動即時協作…"
 
-#: setzer/collab/ui.py:134 setzer/workspace/headerbar/headerbar_viewgtk.py:109
+#: setzer/collab/ui.py:154 setzer/workspace/headerbar/headerbar_viewgtk.py:109
 #: setzer/workspace/headerbar/headerbar_viewgtk.py:111
 msgid "Share Project for Live Collaboration"
 msgstr "分享專案以開啟即時協作"
 
-#: setzer/collab/ui.py:284
+#: setzer/collab/ui.py:306
 #, python-brace-format
 msgid "Could not start collaboration: {reason}"
 msgstr "無法啟動協作：{reason}"
 
-#: setzer/collab/ui.py:295
+#: setzer/collab/ui.py:317
 #, python-brace-format
 msgid "Sharing folder: {folder}"
 msgstr "正在分享資料夾：{folder}"
 
-#: setzer/collab/ui.py:297
+#: setzer/collab/ui.py:319
 msgid "TeXWerk stores its metadata in .texwerk and initializes Git if the folder has none. Your folder is not moved."
 msgstr "TeXWerk 將中繼資料存放在 .texwerk 中；若資料夾尚無 Git 儲存庫，它會初始化一個。你的資料夾不會被移動。"
 
-#: setzer/collab/ui.py:303
-msgid "Start Sharing"
-msgstr "開始分享"
-
-#: setzer/collab/ui.py:314
+#: setzer/collab/ui.py:330
 msgid "Starting TeXWerk and syncing open files…"
 msgstr "正在啟動 TeXWerk 並同步已開啟的檔案…"
 
-#: setzer/collab/ui.py:335 setzer/collab/ui.py:336
+#: setzer/collab/ui.py:352 setzer/collab/ui.py:353
 msgid "Copy Share Link"
 msgstr "複製分享連結"
 
-#: setzer/collab/ui.py:342 setzer/collab/ui.py:343
+#: setzer/collab/ui.py:359 setzer/collab/ui.py:360
 msgid "Open Share Link in Browser"
 msgstr "在瀏覽器中開啟分享連結"
 
-#: setzer/collab/ui.py:368
+#: setzer/collab/ui.py:385
 msgid "LAN mode: anyone on the same Wi-Fi/Ethernet with this link can edit without a password. Your original files update live. If other devices cannot connect, check your system firewall for this port."
 msgstr "區域網路模式：同一 Wi-Fi/乙太網路內的任何人用此連結即可編輯，無需密碼。你的原始檔案會即時更新。若其他裝置無法連線，請檢查系統防火牆是否放行該連接埠。"
 
-#: setzer/collab/ui.py:370
+#: setzer/collab/ui.py:387
 msgid "Anyone on your Tailscale network with this link can edit in a browser. Your original files update live."
 msgstr "Tailscale 網路內的任何人用此連結即可在瀏覽器中編輯。你的原始檔案會即時更新。"
 
-#: setzer/collab/ui.py:372
+#: setzer/collab/ui.py:389
 msgid "Listening on 127.0.0.1: only local browsers (or SSH/tunnel clients) can reach this link."
 msgstr "僅監聽 127.0.0.1：只有本機瀏覽器（或 SSH/通道用戶端）能存取此連結。"
 
-#: setzer/collab/ui.py:400
-msgid "Open Comments & Chat"
-msgstr "開啟留言與聊天"
-
-#: setzer/collab/ui.py:401
-msgid "View and reply to web comments and project chat in a native window"
-msgstr "在原生視窗中檢視並回覆網頁留言與專案聊天"
-
-#: setzer/collab/ui.py:413
+#: setzer/collab/ui.py:426 setzer/collab/ui.py:427
 msgid "Dismiss"
 msgstr "忽略"
 
-#: setzer/collab/ui.py:422
-msgid "Build Now"
-msgstr "立即建置"
-
-#: setzer/collab/ui.py:425
-msgid "Stop Sharing"
-msgstr "停止分享"
-
-#: setzer/collab/ui.py:436
+#: setzer/collab/ui.py:449
 msgid "Install and build TeXWerk yourself, then choose its folder. NeoSetzer never downloads or installs TeXWerk and never moves your project."
 msgstr "請自行安裝並建置 TeXWerk，然後選擇其資料夾。NeoSetzer 不會下載或安裝 TeXWerk，也不會移動你的專案。"
 
-#: setzer/collab/ui.py:443
+#: setzer/collab/ui.py:456
 msgid "TeXWerk Folder"
 msgstr "TeXWerk 資料夾"
 
-#: setzer/collab/ui.py:449 setzer/collab/ui.py:523
+#: setzer/collab/ui.py:462 setzer/collab/ui.py:537
 msgid "Checking TeXWerk…"
 msgstr "正在檢查 TeXWerk…"
 
-#: setzer/collab/ui.py:453 setzer/collab/ui.py:454
+#: setzer/collab/ui.py:466 setzer/collab/ui.py:467
 msgid "Copy AI Agent install prompt"
 msgstr "複製 AI 代理安裝提示"
 
-#: setzer/collab/ui.py:458
+#: setzer/collab/ui.py:471 setzer/collab/ui.py:472
 msgid "Repository"
 msgstr "程式碼儲存庫"
 
-#: setzer/collab/ui.py:470
+#: setzer/collab/ui.py:484
 msgid "Display Name for Collaborators"
 msgstr "協作方看到的顯示名稱"
 
-#: setzer/collab/ui.py:472
+#: setzer/collab/ui.py:486
 msgid "Account name"
 msgstr "帳戶名稱"
 
-#: setzer/collab/ui.py:474
+#: setzer/collab/ui.py:488
 msgid "Leave empty to use your account name"
 msgstr "留空則使用你的帳戶名稱"
 
-#: setzer/collab/ui.py:479
+#: setzer/collab/ui.py:493
 msgid "Link Reachability"
 msgstr "連結可達範圍"
 
-#: setzer/collab/ui.py:481
+#: setzer/collab/ui.py:495
 msgid "LAN (Same Network)"
 msgstr "區域網路（同一網路）"
 
-#: setzer/collab/ui.py:482
+#: setzer/collab/ui.py:496
 msgid "Tailscale Network (LAN fallback)"
 msgstr "Tailscale 網路（無則退回區域網路）"
 
-#: setzer/collab/ui.py:483
+#: setzer/collab/ui.py:497
 msgid "This Computer Only"
 msgstr "僅本機"
 
-#: setzer/collab/ui.py:494
+#: setzer/collab/ui.py:508
 msgid "Web Compile Requests"
 msgstr "網頁編譯請求"
 
-#: setzer/collab/ui.py:495
+#: setzer/collab/ui.py:509
 msgid "Compiler is always NeoSetzer on this computer"
 msgstr "一律由本機的 NeoSetzer 編譯"
 
-#: setzer/collab/ui.py:497
+#: setzer/collab/ui.py:511
 msgid "Auto: NeoSetzer Compiles"
 msgstr "自動：由 NeoSetzer 編譯"
 
-#: setzer/collab/ui.py:498
+#: setzer/collab/ui.py:512
 #: setzer/dialogs/preferences/pages/page_build_system.py:1583
 msgid "Ask Me Before Compiling"
 msgstr "編譯前先詢問"
 
-#: setzer/collab/ui.py:499
+#: setzer/collab/ui.py:513
 #: setzer/dialogs/preferences/pages/page_build_system.py:1584
 msgid "Disabled: Host NeoSetzer Only"
 msgstr "停用：僅本機 NeoSetzer"
 
-#: setzer/collab/ui.py:526
+#: setzer/collab/ui.py:540
 msgid "TeXWerk Ready"
 msgstr "TeXWerk 已就緒"
 
-#: setzer/collab/ui.py:530
+#: setzer/collab/ui.py:544
 #, python-brace-format
 msgid "Fork ready for PhiTeX host compilation · Node {version}"
 msgstr "分支已就緒，可由 PhiTeX 在本機編譯 · Node {version}"
 
-#: setzer/collab/ui.py:535
+#: setzer/collab/ui.py:549
 #: setzer/dialogs/preferences/pages/page_build_system.py:1548
 msgid "TeXWerk Not Ready"
 msgstr "TeXWerk 未就緒"
 
-#: setzer/collab/ui.py:552
+#: setzer/collab/ui.py:566
 msgid "Scan with a device on your Tailscale network to join."
 msgstr "用 Tailscale 網路中的裝置掃碼加入。"
 
-#: setzer/collab/ui.py:554
+#: setzer/collab/ui.py:568
 msgid "Scan with a phone or tablet on the same Wi-Fi to join."
 msgstr "用同一 Wi-Fi 下的手機或平板掃碼加入。"
 
-#: setzer/collab/ui.py:560
-#, python-brace-format
-msgid "Collaborators here: {names}"
-msgstr "目前線上：{names}"
-
-#: setzer/collab/ui.py:563
+#: setzer/collab/ui.py:573
 msgid "Waiting for collaborators to open the link…"
 msgstr "正在等待協作方開啟連結…"
 
-#: setzer/collab/ui.py:567
+#: setzer/collab/ui.py:580
 msgid "No open comments"
 msgstr "沒有未關閉的留言"
 
-#: setzer/collab/ui.py:567
+#: setzer/collab/ui.py:580
 #, python-brace-format
 msgid "Open comments: {count}"
 msgstr "未關閉留言：{count}"
 
-#: setzer/collab/ui.py:570
+#: setzer/collab/ui.py:583
 #, python-brace-format
 msgid "Unread chat: {count}"
 msgstr "未讀聊天：{count}"
 
-#: setzer/collab/ui.py:577
+#: setzer/collab/ui.py:590
 msgid "Compiling with NeoSetzer…"
 msgstr "正在使用 NeoSetzer 編譯…"
 
-#: setzer/collab/ui.py:578
+#: setzer/collab/ui.py:591
 msgid "Compiling on server…"
 msgstr "正在伺服器上編譯…"
 
-#: setzer/collab/ui.py:582
+#: setzer/collab/ui.py:595
 msgid "Last compile succeeded (PDF refreshed in preview)."
 msgstr "上次編譯成功（預覽中的 PDF 已重新整理）。"
 
-#: setzer/collab/ui.py:584
+#: setzer/collab/ui.py:597
 #, python-brace-format
 msgid "Last compile reported {count} error(s)."
 msgstr "上次編譯回報了 {count} 個錯誤。"
 
-#: setzer/collab/ui.py:586
+#: setzer/collab/ui.py:599
 msgid "Build with NeoSetzer (Ctrl+S / F5) to share the PDF."
 msgstr "用 NeoSetzer 建置（Ctrl+S / F5）以分享 PDF。"
 
-#: setzer/collab/ui.py:588
+#: setzer/collab/ui.py:601
 msgid "Ctrl+S compiles via TeXWerk and refreshes the preview."
 msgstr "Ctrl+S 會透過 TeXWerk 編譯並重新整理預覽。"
 
-#: setzer/collab/ui.py:593
+#: setzer/collab/ui.py:606
 msgid "Compiler & timing are controlled by this computer's NeoSetzer (PhiTeX). TeXWerk only syncs text and serves PDFs to browsers."
 msgstr "編譯與計時由本機的 NeoSetzer（PhiTeX）控制。TeXWerk 只負責同步文字並向瀏覽器提供 PDF。"
 
-#: setzer/collab/ui.py:597
+#: setzer/collab/ui.py:610
 msgid "Upstream TeXWerk detected: compilation runs on the TeXWerk server. Install the Sam-Fic/texwerk fork to compile locally with PhiTeX."
 msgstr "偵測到上游 TeXWerk：編譯在 TeXWerk 伺服器上進行。安裝 Sam-Fic/texwerk 分支即可用 PhiTeX 在本機編譯。"
 
-#: setzer/collab/ui.py:607
+#: setzer/collab/ui.py:620
 #, python-brace-format
 msgid "{count} compile request(s) from {names}"
 msgstr "來自 {names} 的 {count} 個編譯請求"
 
-#: setzer/collab/ui.py:616
+#: setzer/collab/ui.py:637 setzer/collab/ui.py:638
+msgid "Stop Sharing"
+msgstr "停止分享"
+
+#: setzer/collab/ui.py:692
+#, python-brace-format
+msgid "Collaborators here ({count})"
+msgstr "目前線上協作方（{count}）"
+
+#: setzer/collab/ui.py:701
 msgid "Choose the folder where you built TeXWerk."
 msgstr "選擇你建置 TeXWerk 的資料夾。"
 
-#: setzer/collab/ui.py:617
+#: setzer/collab/ui.py:702
 msgid "TeXWerk folder not found."
 msgstr "找不到 TeXWerk 資料夾。"
 
-#: setzer/collab/ui.py:618
+#: setzer/collab/ui.py:703
 msgid "Not a TeXWerk checkout."
 msgstr "不是 TeXWerk 簽出目錄。"
 
-#: setzer/collab/ui.py:619
+#: setzer/collab/ui.py:704
 msgid "src/server/main.ts is missing from the TeXWerk folder."
 msgstr "TeXWerk 資料夾中缺少 src/server/main.ts。"
 
-#: setzer/collab/ui.py:620
+#: setzer/collab/ui.py:705
 msgid "TeXWerk web client is not built (run npm run build)."
 msgstr "TeXWerk 網頁用戶端尚未建置（請執行 npm run build）。"
 
-#: setzer/collab/ui.py:621
+#: setzer/collab/ui.py:706
 msgid "TeXWerk dependencies are missing (run npm ci)."
 msgstr "缺少 TeXWerk 依賴（請執行 npm ci）。"
 
-#: setzer/collab/ui.py:622
+#: setzer/collab/ui.py:707
 msgid "bubblewrap (bwrap) is required for isolation."
 msgstr "需要 bubblewrap（bwrap）以實現隔離。"
 
-#: setzer/collab/ui.py:623
+#: setzer/collab/ui.py:708
 msgid "Node.js >= 22.18 was not found."
 msgstr "找不到 Node.js >= 22.18。"
 
-#: setzer/collab/ui.py:624
+#: setzer/collab/ui.py:709
 msgid "Node.js failed to run."
 msgstr "Node.js 無法執行。"
 
-#: setzer/collab/ui.py:625
+#: setzer/collab/ui.py:710
 msgid "Node.js 22.18 or newer is required."
 msgstr "需要 Node.js 22.18 或更新版本。"
 
-#: setzer/collab/ui.py:626
+#: setzer/collab/ui.py:711
 msgid "Project directory is missing."
 msgstr "缺少專案目錄。"
 
-#: setzer/collab/ui.py:627
+#: setzer/collab/ui.py:712
 msgid "Could not launch the collaboration server."
 msgstr "無法啟動協作伺服器。"
 
-#: setzer/collab/ui.py:628
+#: setzer/collab/ui.py:713
 msgid "Timed out waiting for the TeXWerk server."
 msgstr "等待 TeXWerk 伺服器逾時。"
 
-#: setzer/collab/ui.py:629
+#: setzer/collab/ui.py:714
 msgid "TeXWerk server exited during startup."
 msgstr "TeXWerk 伺服器在啟動過程中結束。"
 
-#: setzer/collab/ui.py:630
+#: setzer/collab/ui.py:715
 msgid "TeXWerk is not ready."
 msgstr "TeXWerk 未就緒。"
 
-#: setzer/collab/ui.py:631
+#: setzer/collab/ui.py:716
 msgid "Project was reloaded on the server."
 msgstr "專案已在伺服器上重新載入。"
 
-#: setzer/collab/ui.py:636
+#: setzer/collab/ui.py:721
 msgid "TeXWerk server did not start."
 msgstr "TeXWerk 伺服器未啟動。"
 
-#: setzer/collab/ui.py:638
+#: setzer/collab/ui.py:723
 #, python-brace-format
 msgid "Connection closed by TeXWerk ({detail})."
 msgstr "TeXWerk 已關閉連線（{detail}）。"
 
-#: setzer/collab/ui.py:639
+#: setzer/collab/ui.py:724
 msgid "TeXWerk server reported an error."
 msgstr "TeXWerk 伺服器回報了一個錯誤。"
 
-#: setzer/collab/ui.py:718
+#: setzer/collab/ui.py:803
 msgid "Open a saved project file before starting live sharing."
 msgstr "請先開啟一個已儲存的專案檔案，再開始即時分享。"
 
@@ -1304,7 +1299,7 @@ msgstr "開啟資料夾"
 #: setzer/dialogs/preferences/pages/page_snippets.py:694
 #: setzer/dialogs/project_build_configuration_viewgtk.py:166
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:97
-#: setzer/workspace/actions/actions.py:856
+#: setzer/workspace/actions/actions.py:868
 msgid "Save"
 msgstr "儲存"
 
@@ -1336,7 +1331,7 @@ msgstr "匯出專案套件"
 
 #: setzer/command_palette/catalog.py:116
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:293
-#: setzer/document/preview/preview_presenter.py:1557
+#: setzer/document/preview/preview_presenter.py:1533
 msgid "Print"
 msgstr "列印"
 
@@ -1361,7 +1356,7 @@ msgstr "重新開啟最後關閉的檔案"
 
 #: setzer/command_palette/catalog.py:120
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:364
-#: setzer/workspace/tab_context_menu.py:70
+#: setzer/workspace/tab_context_menu.py:72
 msgid "Pin Tab"
 msgstr "釘選分頁"
 
@@ -1853,7 +1848,7 @@ msgstr "NeoSetzer 中的 Typst"
 
 #: setzer/command_palette/catalog.py:196 setzer/command_palette/catalog.py:197
 #: setzer/dialogs/document_wizard/pages/page_general_settings.py:367
-#: setzer/document/preview/preview_presenter.py:1626
+#: setzer/document/preview/preview_presenter.py:1602
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:151
 #: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:569
 msgid "Document"
@@ -2196,7 +2191,7 @@ msgid "Entries"
 msgstr "條目"
 
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:421
-#: setzer/workspace/actions/actions.py:1125
+#: setzer/workspace/actions/actions.py:1143
 msgid "Clear"
 msgstr "清除"
 
@@ -2906,7 +2901,7 @@ msgid "CR (classic Mac)"
 msgstr "CR（經典 Mac）"
 
 #: setzer/dialogs/document_wizard/document_wizard.py:285
-#: setzer/workspace/actions/actions.py:848
+#: setzer/workspace/actions/actions.py:860
 msgid "Save as Template"
 msgstr "另存為範本"
 
@@ -7200,7 +7195,7 @@ msgid "Right Sidebar"
 msgstr "右側邊欄"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:314
-#: setzer/workspace/actions/actions.py:1353
+#: setzer/workspace/actions/actions.py:1371
 msgid "Save and Build"
 msgstr "儲存並建置"
 
@@ -8638,8 +8633,8 @@ msgid "The bibliography changed outside NeoSetzer"
 msgstr "參考文獻庫已在 NeoSetzer 外部變更"
 
 #: setzer/document/build_system/build_system.py:471
-#: setzer/document/preview/preview.py:3562
-#: setzer/workspace/actions/actions.py:2759
+#: setzer/document/preview/preview.py:3549
+#: setzer/workspace/actions/actions.py:2824
 msgid "Sync data is being updated in the background. Try again in a moment."
 msgstr "同步資料正在背景更新，請稍候再試。"
 
@@ -8994,19 +8989,19 @@ msgstr "排版效果"
 msgid "No Typeset Crop Available"
 msgstr "沒有可用的排版裁剪"
 
-#: setzer/document/preview/preview.py:3639
+#: setzer/document/preview/preview.py:3626
 msgid "Could not map to the source: the SyncTeX query timed out. Try again."
 msgstr "無法定位原始碼：SyncTeX 查詢逾時，請重試。"
 
-#: setzer/document/preview/preview.py:3641
+#: setzer/document/preview/preview.py:3628
 msgid "Could not map to the source: the synctex tool was not found."
 msgstr "無法定位原始碼：未找到 synctex 工具。"
 
-#: setzer/document/preview/preview.py:3643
+#: setzer/document/preview/preview.py:3630
 msgid "Could not map to the source: backward sync is not available for this document type."
 msgstr "無法定位原始碼：此類型的文件不支援反向同步。"
 
-#: setzer/document/preview/preview.py:3645
+#: setzer/document/preview/preview.py:3632
 msgid "Could not map to the source. Rebuild the document with SyncTeX enabled."
 msgstr "無法定位原始碼。請啟用 SyncTeX 後重新建置文件。"
 
@@ -9055,42 +9050,28 @@ msgstr ""
 "\n"
 "{uri}"
 
-#: setzer/document/preview/preview_presenter.py:261
-msgid "The agent changed {} place"
-msgid_plural "The agent changed {} places"
-msgstr[0] "代理修改了 {} 處"
-
-#: setzer/document/preview/preview_presenter.py:266
-msgid "{} page"
-msgid_plural "{} pages"
-msgstr[0] "{} 頁"
-
-#: setzer/document/preview/preview_presenter.py:270
-msgid "Show Diff"
-msgstr "檢視 Diff"
-
-#: setzer/document/preview/preview_presenter.py:279
+#: setzer/document/preview/preview_presenter.py:257
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:616
 msgid "Failed to typeset the diff; the document may have errors"
 msgstr "Diff 排版失敗：文件可能有編譯錯誤"
 
-#: setzer/document/preview/preview_presenter.py:1495
+#: setzer/document/preview/preview_presenter.py:1471
 msgid "This page is too large to copy or save as an image."
 msgstr "此頁面太大，無法複製或另存為影像。"
 
-#: setzer/document/preview/preview_presenter.py:1509
+#: setzer/document/preview/preview_presenter.py:1485
 msgid "Save Image As"
 msgstr "另存圖片為"
 
-#: setzer/document/preview/preview_presenter.py:1616
+#: setzer/document/preview/preview_presenter.py:1592
 msgid "No printer available"
 msgstr "沒有可用的印表機"
 
-#: setzer/document/preview/preview_presenter.py:1621
+#: setzer/document/preview/preview_presenter.py:1597
 msgid "Could not prepare print data"
 msgstr "無法準備列印資料"
 
-#: setzer/document/preview/preview_presenter.py:1635
+#: setzer/document/preview/preview_presenter.py:1611
 #, python-brace-format
 msgid "Printing failed: {message}"
 msgstr "列印失敗：{message}"
@@ -9760,6 +9741,7 @@ msgstr "選取"
 #: setzer/popovers/document_switcher/document_switcher.py:158
 #: setzer/workspace/sidebar/document_structure_page/files_viewgtk.py:245
 #: setzer/workspace/sidebar/git/git_section_viewgtk.py:659
+#: setzer/workspace/tab_context_menu.py:83
 #: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:165
 msgid "Copy Path"
 msgstr "複製路徑"
@@ -9767,17 +9749,19 @@ msgstr "複製路徑"
 #: setzer/popovers/document_switcher/document_switcher.py:163
 #: setzer/workspace/sidebar/document_structure_page/files_viewgtk.py:246
 #: setzer/workspace/sidebar/git/git_section_viewgtk.py:660
+#: setzer/workspace/tab_context_menu.py:84
 msgid "Copy Relative Path"
 msgstr "複製相對路徑"
 
 #: setzer/popovers/document_switcher/document_switcher.py:168
 #: setzer/workspace/sidebar/document_structure_page/files_viewgtk.py:247
+#: setzer/workspace/tab_context_menu.py:85
 #: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:158
 msgid "Open Containing Folder"
 msgstr "開啟所在資料夾"
 
 #: setzer/popovers/document_switcher/document_switcher.py:175
-#: setzer/workspace/tab_context_menu.py:81
+#: setzer/workspace/tab_context_menu.py:94
 msgid "Close Others"
 msgstr "關閉其他"
 
@@ -10597,119 +10581,119 @@ msgstr "選擇檔案"
 msgid "Sidebar width"
 msgstr "側邊欄寬度"
 
-#: setzer/workspace/actions/actions.py:751
-#: setzer/workspace/actions/actions.py:802
+#: setzer/workspace/actions/actions.py:763
+#: setzer/workspace/actions/actions.py:814
 msgid "Create Document From Template"
 msgstr "從範本建立文件"
 
-#: setzer/workspace/actions/actions.py:752
+#: setzer/workspace/actions/actions.py:764
 msgid "Pick a template from your Templates folder, then choose where to save the new copy"
 msgstr "從「範本」資料夾選擇一個範本，再選擇新副本的儲存位置"
 
-#: setzer/workspace/actions/actions.py:755
+#: setzer/workspace/actions/actions.py:767
 msgid "Choose Location"
 msgstr "選擇位置"
 
-#: setzer/workspace/actions/actions.py:780
+#: setzer/workspace/actions/actions.py:792
 msgid "No Templates Yet"
 msgstr "尚無範本"
 
-#: setzer/workspace/actions/actions.py:782
+#: setzer/workspace/actions/actions.py:794
 msgid "Templates are ordinary LaTeX files in “{}”. Add a .tex file there — or save one from this app — and it will show up here."
 msgstr "範本就是位於「{}」的一般 LaTeX 檔案。在該處放入 .tex 檔案——或從本程式儲存一份——它就會顯示在這裡。"
 
-#: setzer/workspace/actions/actions.py:786
+#: setzer/workspace/actions/actions.py:798
 msgid "Open Templates Folder"
 msgstr "開啟範本資料夾"
 
-#: setzer/workspace/actions/actions.py:823
+#: setzer/workspace/actions/actions.py:835
 msgid "The selected destination is not a local file"
 msgstr "所選目標不是本機檔案"
 
-#: setzer/workspace/actions/actions.py:849
+#: setzer/workspace/actions/actions.py:861
 msgid "The active document is saved as a .tex file in your Templates folder"
 msgstr "使用中的文件將以 .tex 檔案儲存到「範本」資料夾"
 
-#: setzer/workspace/actions/actions.py:871
+#: setzer/workspace/actions/actions.py:883
 msgid "Template saved to {}"
 msgstr "範本已儲存至 {}"
 
-#: setzer/workspace/actions/actions.py:936
+#: setzer/workspace/actions/actions.py:948
 msgid "Open a Folder"
 msgstr "開啟資料夾"
 
-#: setzer/workspace/actions/actions.py:951
+#: setzer/workspace/actions/actions.py:963
 msgid "This folder is not a local directory"
 msgstr "該資料夾不是本機目錄"
 
-#: setzer/workspace/actions/actions.py:955
+#: setzer/workspace/actions/actions.py:967
 msgid "No LaTeX or Typst document was found in this folder"
 msgstr "此資料夾中找不到 LaTeX 或 Typst 文件"
 
-#: setzer/workspace/actions/actions.py:986
+#: setzer/workspace/actions/actions.py:998
 msgid "Main document"
 msgstr "主文件"
 
-#: setzer/workspace/actions/actions.py:988
+#: setzer/workspace/actions/actions.py:1000
 msgid "Choose the Main Document"
 msgstr "選擇主文件"
 
-#: setzer/workspace/actions/actions.py:989
+#: setzer/workspace/actions/actions.py:1001
 msgid "This folder contains more than one main document. Choose the document to build and preview."
 msgstr "此資料夾包含多個主文件。請選擇要建置和預覽的文件。"
 
-#: setzer/workspace/actions/actions.py:1122
+#: setzer/workspace/actions/actions.py:1140
 msgid "Clear Recent List?"
 msgstr "清除最近清單？"
 
-#: setzer/workspace/actions/actions.py:1123
+#: setzer/workspace/actions/actions.py:1141
 msgid "This does not delete the files themselves"
 msgstr "不會刪除檔案本身"
 
-#: setzer/workspace/actions/actions.py:1349
+#: setzer/workspace/actions/actions.py:1367
 msgid "Building the last saved version. Unsaved changes are not included."
 msgstr "正在建置上次儲存的版本，未包含尚未儲存的修改。"
 
-#: setzer/workspace/actions/actions.py:1377
+#: setzer/workspace/actions/actions.py:1395
 msgid "No PDF yet. Build the document first (F5)."
 msgstr "尚未有 PDF。請先建置文件（F5）。"
 
-#: setzer/workspace/actions/actions.py:1910
+#: setzer/workspace/actions/actions.py:1975
 #, python-brace-format
 msgid "Closed {closed}, {pinned} pinned tab kept"
 msgid_plural "Closed {closed}, {pinned} pinned tabs kept"
 msgstr[0] "已關閉 {closed} 個，保留 {pinned} 個固定分頁"
 
-#: setzer/workspace/actions/actions.py:1915
+#: setzer/workspace/actions/actions.py:1980
 #, python-brace-format
 msgid "Closed {closed} tab"
 msgid_plural "Closed {closed} tabs"
 msgstr[0] "已關閉 {closed} 個分頁"
 
-#: setzer/workspace/actions/actions.py:2790
+#: setzer/workspace/actions/actions.py:2855
 msgid "Select text or an image inside the page area"
 msgstr "在頁面區域內選取文字或圖片"
 
-#: setzer/workspace/actions/actions.py:2792
-#: setzer/workspace/actions/actions.py:2799
-#: setzer/workspace/actions/actions.py:2807
-#: setzer/workspace/actions/actions.py:2831
+#: setzer/workspace/actions/actions.py:2857
+#: setzer/workspace/actions/actions.py:2864
+#: setzer/workspace/actions/actions.py:2872
+#: setzer/workspace/actions/actions.py:2896
 msgid "Could not map the PDF selection to source. Build the document first."
 msgstr "無法將 PDF 選取範圍對應到原始碼。請先建置文件。"
 
-#: setzer/workspace/actions/actions.py:4006
+#: setzer/workspace/actions/actions.py:4071
 msgid "Could not find “{}” in the PDF"
 msgstr "在 PDF 中找不到「{}」"
 
-#: setzer/workspace/actions/actions.py:4052
+#: setzer/workspace/actions/actions.py:4117
 msgid "Could not render “{}” as an image"
 msgstr "無法將「{}」算繪為圖片"
 
-#: setzer/workspace/actions/actions.py:4058
+#: setzer/workspace/actions/actions.py:4123
 msgid "“{}” copied as an image"
 msgstr "已將「{}」複製為圖片"
 
-#: setzer/workspace/actions/actions.py:4060
+#: setzer/workspace/actions/actions.py:4125
 msgid "Could not copy “{}” as an image"
 msgstr "無法將「{}」複製為圖片"
 
@@ -11484,6 +11468,7 @@ msgid "Bibliographies"
 msgstr "參考文獻檔案"
 
 #: setzer/workspace/sidebar/document_structure_page/files_viewgtk.py:248
+#: setzer/workspace/tab_context_menu.py:86
 #: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:160
 msgid "Open Terminal"
 msgstr "開啟終端機"
@@ -11984,7 +11969,7 @@ msgstr "其他數學符號"
 msgid "Misc. Symbols"
 msgstr "其他符號"
 
-#: setzer/workspace/tab_context_menu.py:74
+#: setzer/workspace/tab_context_menu.py:76
 msgid "Close Tab"
 msgstr "關閉分頁"
 
