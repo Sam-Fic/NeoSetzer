@@ -47,6 +47,21 @@ class CollabShareDialog(DialogView):
         self.set_can_focus(False)
         self.headerbar.set_title_widget(Adw.WindowTitle(title=_('Live Collaboration')))
 
+        # 左上角 HeaderBar 按钮：共享开关（强调色文字）+ 评论与聊天（纯图标）。
+        # 回调由 CollabHeaderController 绑定。
+        self.share_toggle_button = Gtk.Button(label=_('Start Sharing'))
+        self.share_toggle_button.add_css_class('suggested-action')
+        self.share_toggle_button.set_valign(Gtk.Align.CENTER)
+        self.share_toggle_button.set_tooltip_text(_('Start Sharing'))
+        self.headerbar.pack_start(self.share_toggle_button)
+
+        self.discuss_button = Gtk.Button(icon_name='chat-message-new-symbolic')
+        self.discuss_button.set_valign(Gtk.Align.CENTER)
+        self.discuss_button.set_tooltip_text(_('Open Comments & Chat'))
+        self.discuss_button.update_property(
+            [Gtk.AccessibleProperty.LABEL], [_('Open Comments & Chat')])
+        self.headerbar.pack_start(self.discuss_button)
+
         self.content_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.content_box.set_valign(Gtk.Align.START)
         margin = UIZoomManager.scale_px(12)
@@ -89,6 +104,9 @@ class CollabHeaderController(object):
         self._status_label = None
         self._install_row = None
         self._members_label = None
+        self._members_group = None
+        self._members_list = None
+        self._members_key = None
         self._comments_label = None
         self._compile_label = None
         self._form_list = None
@@ -98,10 +116,12 @@ class CollabHeaderController(object):
         self._pending_box = None
         self._pending_label = None
         self._compiler_info_label = None
-        self._start_button = None
         self._qr_box = None
         self._qr_widget = None
         self._qr_hint_label = None
+
+        self.dialog.share_toggle_button.connect('clicked', self._on_header_share_clicked)
+        self.dialog.discuss_button.connect('clicked', self._on_open_discuss_clicked)
 
         self.button.connect('clicked', self._on_share_button_clicked)
         for sig in ('new_active_document', 'document_removed', 'root_state_change'):
@@ -222,6 +242,9 @@ class CollabHeaderController(object):
         self._status_label = None
         self._install_row = None
         self._members_label = None
+        self._members_group = None
+        self._members_list = None
+        self._members_key = None
         self._comments_label = None
         self._compile_label = None
         self._form_list = None
@@ -231,7 +254,6 @@ class CollabHeaderController(object):
         self._pending_box = None
         self._pending_label = None
         self._compiler_info_label = None
-        self._start_button = None
         self._qr_box = None
         self._qr_widget = None
         self._qr_hint_label = None
@@ -300,12 +322,6 @@ class CollabHeaderController(object):
                     info.set_tooltip_text(folder)
                 self._content.append(info)
 
-                self._start_button = Gtk.Button(label=_('Start Sharing'), hexpand=True)
-                self._start_button.add_css_class('suggested-action')
-                self._start_button.set_halign(Gtk.Align.FILL)
-                self._start_button.connect('clicked', self._on_start_clicked)
-                self._content.append(self._start_button)
-
             elif phase == 'starting':
                 row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
                 spinner = Gtk.Spinner()
@@ -317,6 +333,7 @@ class CollabHeaderController(object):
                 row.append(label)
                 self._content.append(row)
                 stop_btn = Gtk.Button(label=_('Cancel'), hexpand=True)
+                stop_btn.set_tooltip_text(_('Cancel'))
                 stop_btn.connect('clicked', self._on_stop_clicked)
                 self._content.append(stop_btn)
 
@@ -397,11 +414,6 @@ class CollabHeaderController(object):
                 stats_box.append(self._compiler_info_label)
                 self._content.append(stats_box)
 
-                discuss_btn = Gtk.Button(label=_('Open Comments & Chat'), hexpand=True)
-                discuss_btn.set_tooltip_text(_('View and reply to web comments and project chat in a native window'))
-                discuss_btn.connect('clicked', self._on_open_discuss_clicked)
-                self._content.append(discuss_btn)
-
                 self._pending_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
                 self._pending_label = Gtk.Label(xalign=0)
                 self._pending_label.set_wrap(True)
@@ -409,8 +421,10 @@ class CollabHeaderController(object):
                 pending_btns = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
                 approve_btn = Gtk.Button(label=_('Compile Now'), hexpand=True)
                 approve_btn.add_css_class('suggested-action')
+                approve_btn.set_tooltip_text(_('Compile Now'))
                 approve_btn.connect('clicked', lambda *_args: session.approve_compile_requests())
                 dismiss_btn = Gtk.Button(label=_('Dismiss'), hexpand=True)
+                dismiss_btn.set_tooltip_text(_('Dismiss'))
                 dismiss_btn.connect('clicked', lambda *_args: session.dismiss_compile_requests())
                 pending_btns.append(approve_btn)
                 pending_btns.append(dismiss_btn)
@@ -418,14 +432,13 @@ class CollabHeaderController(object):
                 self._pending_box.set_visible(False)
                 self._content.append(self._pending_box)
 
-                actions_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-                build_btn = Gtk.Button(label=_('Build Now'), hexpand=True)
-                build_btn.connect('clicked', lambda *_args: session.compile())
-                actions_row.append(build_btn)
-                stop_btn = Gtk.Button(label=_('Stop Sharing'), hexpand=True)
-                stop_btn.connect('clicked', self._on_stop_clicked)
-                actions_row.append(stop_btn)
-                self._content.append(actions_row)
+                # 协作者 boxed list 放在最底部。直接放进 PreferencesGroup、不套内层
+                # ScrolledWindow：否则 .boxed-list 的外扩 box-shadow 四边细线与圆角会被裁掉。
+                self._members_group = Adw.PreferencesGroup()
+                self._members_list = self._new_boxed_list()
+                self._members_group.add(self._members_list)
+                self._members_group.set_visible(False)
+                self._content.append(self._members_group)
 
         self._update_dynamic_labels()
 
@@ -456,6 +469,7 @@ class CollabHeaderController(object):
         self._install_row.add_suffix(prompt_btn)
 
         repo_btn = Gtk.Button(label=_('Repository'))
+        repo_btn.set_tooltip_text(_('Repository'))
         repo_btn.set_valign(Gtk.Align.CENTER)
         repo_btn.connect('clicked', self._on_open_repo_clicked)
         self._install_row.add_suffix(repo_btn)
@@ -555,13 +569,12 @@ class CollabHeaderController(object):
             else:
                 self._qr_box.set_visible(False)
         if self._members_label is not None and session is not None:
-            names = session.get_member_names()
-            if names:
-                self._members_label.set_label(_('Collaborators here: {names}').format(
-                    names=', '.join(names)))
-            else:
-                self._members_label.set_label(_('Waiting for collaborators to open the link…'))
-            self._members_label.set_visible(True)
+            names = self._session_member_names(session)
+            self._members_label.set_label(_('Waiting for collaborators to open the link…'))
+            self._members_label.set_visible(not names)
+            if self._members_list is not None:
+                self._update_member_avatars(names)
+
         if self._comments_label is not None and session is not None:
             count = session.open_comment_count
             base = _('Open comments: {count}').format(count=count) if count else _('No open comments')
@@ -606,6 +619,78 @@ class CollabHeaderController(object):
                 self._pending_label.set_label(
                     _('{count} compile request(s) from {names}').format(
                         count=len(pending), names=names))
+        self._update_header_buttons()
+
+    def _update_header_buttons(self):
+        dialog = self.dialog
+        mode, phase = self._structure_key()
+        share_btn = dialog.share_toggle_button
+        discuss_btn = dialog.discuss_button
+
+        ready = mode == 'ready'
+        share_btn.set_visible(ready)
+        discuss_btn.set_visible(ready)
+        if not ready:
+            return
+
+        if phase == 'active':
+            share_btn.set_label(_('Stop Sharing'))
+            share_btn.set_tooltip_text(_('Stop Sharing'))
+            share_btn.set_sensitive(True)
+        else:
+            share_btn.set_label(_('Start Sharing'))
+            share_btn.set_tooltip_text(_('Start Sharing'))
+            share_btn.set_sensitive(phase != 'starting')
+        discuss_btn.set_tooltip_text(_('Open Comments & Chat'))
+
+    def _on_header_share_clicked(self, button):
+        session = self.workspace.get_collab_session()
+        if session is not None and session.state == 'active':
+            self._on_stop_clicked(button)
+        else:
+            self._on_start_clicked(button)
+
+    @staticmethod
+    def _session_member_names(session):
+        names = []
+        for peer in getattr(session, 'peers', None) or []:
+            if not isinstance(peer, dict):
+                continue
+            name = str(peer.get('name') or '').strip()
+            if name and name not in names:
+                names.append(name)
+        if not names:
+            for name in session.get_member_names() or []:
+                name = str(name or '').strip()
+                if name and name not in names:
+                    names.append(name)
+        return names
+
+    def _update_member_avatars(self, names):
+        listbox = self._members_list
+        group = self._members_group
+        if listbox is None or group is None:
+            return
+        key = tuple(names)
+        if key == self._members_key:
+            group.set_visible(bool(names))
+            return
+        self._members_key = key
+        row = listbox.get_first_child()
+        while row is not None:
+            nxt = row.get_next_sibling()
+            listbox.remove(row)
+            row = nxt
+        for name in names:
+            action_row = Adw.ActionRow(title=name)
+            action_row.set_title_lines(1)
+            action_row.set_tooltip_text(name)
+            avatar = Adw.Avatar.new(UIZoomManager.scale_px(32), name, True)
+            avatar.set_valign(Gtk.Align.CENTER)
+            action_row.add_prefix(avatar)
+            listbox.append(action_row)
+        group.set_title(_('Collaborators here ({count})').format(count=len(names)))
+        group.set_visible(bool(names))
 
     @staticmethod
     def _friendly_reason(raw):

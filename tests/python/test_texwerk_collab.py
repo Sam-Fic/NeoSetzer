@@ -1095,6 +1095,140 @@ class TestGtkCollabIntegration(unittest.TestCase):
             dummy.share_url = 'http://192.168.31.107:43210/?project=p1'
             controller._update_dynamic_labels()
             self.assertTrue(controller._qr_box.get_visible())
+
+            # 左上角 HeaderBar 按钮：强调色 Start/Stop Sharing + 纯图标 Open Comments & Chat。
+            saved_probe = controller._texwerk_probe
+            controller._texwerk_probe = {'ok': True, 'external_compile': True}
+            controller._update_header_buttons()
+            header_share = controller.dialog.share_toggle_button
+            header_discuss = controller.dialog.discuss_button
+            self.assertIn('suggested-action', header_share.get_css_classes())
+            self.assertTrue(header_share.get_visible())
+            self.assertEqual(header_share.get_label(), 'Stop Sharing')
+            self.assertEqual(header_share.get_tooltip_text(), 'Stop Sharing')
+            self.assertTrue(header_discuss.get_visible())
+            self.assertTrue(header_discuss.get_tooltip_text())
+            self.assertEqual(header_discuss.get_tooltip_text(), 'Open Comments & Chat')
+            # 纯图标：没有文字标签子控件。
+            def has_label(widget):
+                child = widget.get_first_child()
+                while child is not None:
+                    if isinstance(child, Gtk.Label) and child.get_label():
+                        return True
+                    if has_label(child):
+                        return True
+                    child = child.get_next_sibling()
+                return False
+            self.assertFalse(has_label(header_discuss))
+            self.assertTrue(header_discuss.get_icon_name())
+
+            # 点击分发：active 时走 stop，idle 时走 start；idle 下标签切回 Start Sharing。
+            called = []
+            orig_start, orig_stop = controller._on_start_clicked, controller._on_stop_clicked
+            controller._on_start_clicked = lambda b: called.append('start')
+            controller._on_stop_clicked = lambda b: called.append('stop')
+            header_share.emit('clicked')
+            self.assertEqual(called, ['stop'])
+            dummy.state = 'idle'
+            controller._update_dynamic_labels()
+            self.assertEqual(header_share.get_label(), 'Start Sharing')
+            self.assertEqual(header_share.get_tooltip_text(), 'Start Sharing')
+            header_share.emit('clicked')
+            self.assertEqual(called, ['stop', 'start'])
+            controller._on_start_clicked, controller._on_stop_clicked = orig_start, orig_stop
+            dummy.state = 'active'
+            controller._update_dynamic_labels()
+
+            # 正文里已移除 Build Now、底部 Start/Stop Sharing 与 Open Comments & Chat 大按钮。
+            def walk(widget):
+                yield widget
+                child = widget.get_first_child()
+                while child is not None:
+                    yield from walk(child)
+                    child = child.get_next_sibling()
+
+            content_labels = [
+                w.get_label() for w in walk(controller._content) if isinstance(w, Gtk.Button)
+            ]
+            self.assertNotIn('Build Now', content_labels)
+            self.assertNotIn('Stop Sharing', content_labels)
+            self.assertNotIn('Start Sharing', content_labels)
+            self.assertNotIn('Open Comments & Chat', content_labels)
+            # 弹窗正文及我们添加的 HeaderBar 按钮都必须有非空 tooltip。
+            buttons = [w for w in walk(controller._content) if isinstance(w, Gtk.Button)]
+            buttons.extend([header_share, header_discuss])
+            for btn in buttons:
+                self.assertTrue(btn.get_tooltip_text(),
+                                f'按钮缺少 tooltip: {btn.get_label() or btn.get_icon_name()}')
+
+            # 协作者 boxed list：Adw.Avatar + 名字行，放在最底部。
+            self.assertIsNotNone(controller._members_list)
+            self.assertIn('boxed-list', controller._members_list.get_css_classes())
+            self.assertFalse(controller._members_group.get_visible())
+            self.assertTrue(controller._members_label.get_visible())
+            content_children = []
+            child = controller._content.get_first_child()
+            while child is not None:
+                content_children.append(child)
+                child = child.get_next_sibling()
+            self.assertEqual(content_children[-1], controller._members_group)
+
+            dummy.get_member_names = lambda: ['Charlotte Han', 'Owen Berat', 'Charlotte Han']
+            controller._update_dynamic_labels()
+            self.assertTrue(controller._members_group.get_visible())
+            self.assertFalse(controller._members_label.get_visible())
+            self.assertIn('2', controller._members_group.get_title())
+
+            def list_rows():
+                out = []
+                row = controller._members_list.get_first_child()
+                while row is not None:
+                    out.append(row)
+                    row = row.get_next_sibling()
+                return out
+
+            def find_avatar(widget):
+                child = widget.get_first_child()
+                while child is not None:
+                    if isinstance(child, Adw.Avatar):
+                        return child
+                    found = find_avatar(child)
+                    if found is not None:
+                        return found
+                    child = child.get_next_sibling()
+                return None
+
+            rows = list_rows()
+            self.assertEqual(len(rows), 2)
+            self.assertIsInstance(rows[0], Adw.ActionRow)
+            self.assertEqual(rows[0].get_title(), 'Charlotte Han')
+            first_avatar = find_avatar(rows[0])
+            self.assertIsNotNone(first_avatar)
+            self.assertEqual(first_avatar.get_text(), 'Charlotte Han')
+            self.assertTrue(first_avatar.get_show_initials())
+            self.assertEqual(first_avatar.get_size(), 32)
+            controller._update_dynamic_labels()
+            self.assertIs(list_rows()[0], rows[0], '同名单刷新不应重建行')
+
+            # 列表直接放在组内、不套内层 ScrolledWindow，保证 boxed-list 外扩阴影四边不被裁切。
+            self.assertNotIsInstance(controller._members_list.get_parent(), Gtk.Viewport)
+            self.assertNotIsInstance(controller._members_list.get_parent(), Gtk.ScrolledWindow)
+            controller._texwerk_probe = saved_probe
+
+            # peers 字段优先且同名去重；清空后回到等待提示并收起列表。
+            dummy.peers = [{'name': 'Frédérique Lopez'}, {'name': 'Frédérique Lopez'}, {'name': ''}]
+            controller._update_dynamic_labels()
+            rows = list_rows()
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0].get_title(), 'Frédérique Lopez')
+            dummy.peers = []
+            dummy.get_member_names = lambda: []
+            controller._update_dynamic_labels()
+            self.assertFalse(controller._members_group.get_visible())
+            self.assertTrue(controller._members_label.get_visible())
+            self.assertEqual(
+                controller._members_label.get_label(),
+                'Waiting for collaborators to open the link…')
             ws.stop_collab_session()
             controller._sync_session_subscription()
 
