@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: NeoSetzer\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-25 23:51+0800\n"
+"POT-Creation-Date: 2026-12-26 00:58+0800\n"
 "PO-Revision-Date: 2026-09-26 22:17+0800\n"
 "Last-Translator: NeoSetzer French translation contributors\n"
 "Language-Team: French <https://github.com/Sam-Fic/NeoSetzer>\n"
@@ -85,150 +85,154 @@ msgid "Document creation wizard"
 msgstr "Assistant de création de documents"
 
 #: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:85
+msgid "TeXWerk live collaboration with a Local Agent / Editor mirror that launches your AI agent CLI directly in the live project folder or mirrors the session to a local folder, floating PDF find and page indicator capsules, numbered Diff change badges with batch accept and bidirectional sync, a bookmarks sidebar, a multipage bibliography manager, and Typst root documents."
+msgstr "Collaboration en direct avec TeXWerk et un miroir local Agent / Éditeur qui lance le CLI de votre agent IA directement dans le dossier de projet en cours ou mirorise la session vers un dossier local ; recherche PDF et indicateur de page flottants, badges numérotés de modifications Diff avec acceptation en lot et synchronisation bidirectionnelle, barre latérale de favoris, gestionnaire bibliographique multipage et documents racines Typst."
+
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:90
 msgid "Help moved into its own reference window with a Shift+F1 peek at the command under the cursor, a presentation layer that fills the window with the PDF preview and remembers its layout, AI annotations with stable preset IDs and a toolbox, AI commit messages that include untracked files and can be cancelled, a build log bottom panel with per-path auto-open thresholds, snippet tabstop sessions with shareable JSON import and export, atomic saves with content-based dirty tracking, and an editor that yields to input methods while composing."
 msgstr "L’aide dispose désormais de sa propre fenêtre de référence, Maj+F1 affiche la commande sous le curseur ; l’aperçu PDF peut remplir la fenêtre en mode présentation et mémorise sa disposition ; les annotations IA ont des préréglages référencés par identifiant stable et une barre d’outils ; les messages de commit générés par l’IA incluent les fichiers non suivis et peuvent être annulés ; le journal de compilation devient un panneau inférieur avec des seuils par chemin de compilation ; les extraits gèrent des sessions de tabulations et un JSON partageable ; l’enregistrement est atomique et le marqueur de modification suit le contenu ; l’éditeur cède les touches pendant la composition d’une méthode d’entrée."
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:90
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:95
 msgid "A single-file Flatpak bundle alongside the .deb (host toolchain reached through flatpak-spawn, TeX from the SDK extension), a general Diff review view with per-block accept/revert, persistent recent documents with a collapse toggle, a redesigned update page, in-app update checks, and fixes for build teardown, preview false positives, the start page layout, Flatpak host-tool discovery, the Flatpak missing-interpreter hint, and session-log mirroring with shareable diagnostics."
 msgstr "Un paquet Flatpak unique en complément du .deb (outils de l'hôte via flatpak-spawn, TeX depuis l'extension du SDK), une vue Diff générale avec acceptation/annulation par bloc, des documents récents persistants et repliables, une page de mise à jour redessinée, la vérification des mises à jour dans l'application, et des corrections sur l'arrêt des compilations, les faux positifs de l'aperçu, la mise en page de la page d'accueil, la détection des outils de l'hôte sous Flatpak et l'avertissement d'interpréteur manquant sous Flatpak, plus la mise en miroir du journal de session avec diagnostic partageable."
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:95
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:100
 msgid "PhiTeX viewer WebSocket page hashes and per-glyph origins with a character-accurate Ctrl+click fast path, an AI-edit PDF diff view with change navigation, a redesigned Git sidebar with scrolling lists and a standard-window side-by-side diff, plus HIG, shortcut, translation and build-resilience fixes."
 msgstr "Visionneuse PhiTeX avec hachages de pages et origines par glyphe via WebSocket, un chemin rapide Ctrl+clic précis au caractère, une vue de différences PDF pour les modifications IA avec navigation entre les changements, une barre latérale Git repensée avec des listes défilantes et une vue de différences côte à côte dans une fenêtre standard, ainsi que des corrections HIG, de raccourcis, de traduction et de robustesse de compilation."
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:100
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:105
 msgid "An embedded AI agent terminal based on VTE, a redesigned Git sidebar panel with separate commit and push operations, hiding all AI entries when the agent is disabled, glyph-rectangle based PDF click-to-source with paragraph snapping, and many SyncTeX, preview and build-pipeline fixes."
 msgstr "Un terminal d’agent IA intégré fondé sur VTE, un panneau latéral Git redessiné avec commit et push séparés, masquage de toutes les entrées IA quand l’agent est désactivé, saut clic-PDF vers la source fondé sur les glyphes avec alignement aux paragraphes, et de nombreuses corrections SyncTeX, aperçu et chaîne de compilation."
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:105
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:110
 msgid "PhiTeX persistent watch sessions with real-time incremental preview, a PhiTeX version and update page in preferences, a tri-state build timer, line-number drag selection, a whitelisted color scheme grid, and synctex line numbers corrected against the PDF text."
 msgstr "Sessions persistantes PhiTeX avec aperçu incrémental en temps réel, page version et mises à jour de PhiTeX dans les préférences, minuteur de compilation à trois états, sélection par glissement des numéros de ligne, grille de jeux de couleurs en liste blanche et numéros de ligne synctex corrigés grâce au texte du PDF."
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:110
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:115
 msgid "Fixes for a session-restore segfault with untitled documents, command palette focus loss and the Ctrl+/ comment shortcut; tab context menus and several lists and dialogs moved to standard libadwaita widgets; line-number drag selection."
 msgstr "Corrections d’un segfault à la restauration de session avec documents sans titre, de la perte de focus de la palette de commandes et du raccourci Ctrl+/ de commentaires ; menus contextuels d’onglets et plusieurs listes et dialogues migrés vers les widgets libadwaita standards ; sélection par glissement des numéros de ligne."
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:115
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:120
 msgid "Stable preview sidebar sizing when selecting text, icons by completion item kind, reduced-animation fixes for the search bar and replace row, and refreshed symbolic icons."
 msgstr "Largeur stable du panneau d’aperçu lors de la sélection de texte, icônes selon le type de suggestion, corrections d’animations réduites pour la barre de recherche et la ligne de remplacement, et icônes symboliques rafraîchies."
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:120
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:125
 msgid "A \"Reduce animations\" preference, stutter-free sidebar toggling and gutter rendering, hot-path performance work, a status-bar build result indicator, and the Windows portable build moved to MSYS2 UCRT64."
 msgstr "Préférence « Réduire les animations », bascule de barre latérale et rendu de la gouttière sans à-coups, optimisation des chemins chauds, indicateur de résultat de compilation dans la barre d’état, et paquet portable Windows migré vers MSYS2 UCRT64."
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:125
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:130
 msgid "Crash fixes found by static analysis (shortcut capture, build log context menus, AI fix execution), an operable interpreter-missing dialog, and segmented-control state fixes."
 msgstr "Corrections de plantages trouvés par l’analyse statique (capture de raccourcis, menus contextuels du journal de compilation, exécution de la correction IA), dialogue exploitable en cas d’interpréteur manquant et corrections d’état des contrôles segmentés."
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:130
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:135
 msgid "TikZ snippet live preview, math formula hover preview, real-time chktex linting, smart quotes, tab pinning, unused and duplicate label detection, and panel switching unified on libadwaita segmented controls."
 msgstr "Aperçu en direct des extraits TikZ, aperçu survol des formules mathématiques, lint chktex en temps réel, guillemets intelligents, onglets épinglables, détection des labels inutilisés ou dupliqués, et bascule des panneaux unifiée sur les contrôles segmentés libadwaita."
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:135
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:140
 msgid "All seven bundled translations completed, and the light seam along the page edges of the application icon fixed."
 msgstr "Les sept traductions incluses ont été finalisées et la couture claire le long des bords de pages de l’icône d’application a été corrigée."
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:140
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:145
 msgid "App-wide interface zoom, a new book-style application icon, centered SyncTeX jumps, and lower memory use after builds."
 msgstr "Zoom de l’interface à l’échelle de l’application, nouvelle icône d’application en forme de livre, sauts SyncTeX centrés et utilisation mémoire réduite après compilation."
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:145
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:150
 msgid "Text selection and a magnifier in the preview, Git integration, an agent terminal entry, and multi-cursor editing out of the experimental stage."
 msgstr "Sélection de texte et loupe dans l’aperçu, intégration Git, entrée de terminal d’agent et édition multi-curser hors de la phase expérimentale."
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:150
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:155
 msgid "Remaining dialogs rebuilt on standard libadwaita widgets, with several long-standing bugs fixed."
 msgstr "Les boîtes de dialogue restantes reconstruites avec les widgets standard libadwaita, et plusieurs bugs de longue date corrigés."
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:155
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:160
 msgid "Opening documents, restoring sessions and parsing bibliography files are now orders of magnitude faster."
 msgstr "L’ouverture des documents, la restauration des sessions et l’analyse des fichiers de bibliographie sont désormais des ordres de grandeur plus rapides."
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:160
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:165
 msgid "Command palette, table and matrix generators, a bibliography manager, user snippets and an interactive example project."
 msgstr "Palette de commandes, générateurs de tableaux et de matrices, gestionnaire de bibliographie, extraits d’utilisateur et projet d’exemple interactif."
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:165
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:170
 msgid "Renamed to NeoSetzer with a new icon; LaTeX-aware spell checking, image insertion, and automated Debian, Windows and macOS builds."
 msgstr "Renommé en NeoSetzer avec une nouvelle icône ; vérification orthographique consciente de LaTeX, insertion d’image et compilations automatisées pour Debian, Windows et macOS."
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:170
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:175
 msgid "Theme quick switcher in the menu, rebuilt build log and autocomplete popups, and sharper gutter rendering."
 msgstr "Sélecteur de thème rapide dans le menu, popups de journal de compilation et d’autocomplétion reconstruites, et rendu plus net de la gouttière."
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:175
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:180
 msgid "Native Windows support, with cross-platform paths, terminals and packaging."
 msgstr "Prise en charge native de Windows, avec chemins, terminaux et empaquetage multiplateformes."
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:180
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:185
 msgid "Build diagnostics highlighted in the gutter, per-page preview layout with page badges, and begin/end syntax highlighting."
 msgstr "Diagnostics de compilation surlignés dans la gouttière, mise en page de l’aperçu par page avec badges de numéro et surlignage syntaxique begin/end."
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:185
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:190
 msgid "Build pipeline reworked on a thread pool, an undo depth limit, and several GTK4 compatibility fixes."
 msgstr "Chaîne de compilation retravaillée sur un pool de threads, limite de profondeur d’annulation et plusieurs corrections de compatibilité GTK4."
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:190
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:195
 msgid "First-run tutorial, bookmarks, multi-cursor editing, code folding commands and a global exception handler."
 msgstr "Tutoriel de première exécution, signets, édition multi-curser, commandes de repli de code et gestionnaire d’exceptions global."
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:195
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:200
 msgid "AI fix for build errors, a detached PDF preview window, session snapshots and an improved document wizard."
 msgstr "Correction par IA des erreurs de compilation, fenêtre d’aperçu PDF détachée, instantanés de session et assistant de document amélioré."
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:200
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:205
 msgid "Clicking in the PDF preview now jumps to the exact source character, and search and replace share a single toolbar."
 msgstr "Un clic dans l’aperçu PDF mène désormais au caractère exact du code source, et recherche et remplacement partagent une seule barre d’outils."
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:205
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:210
 msgid "Sidebar and help panel interaction refactored, a PDF page jump entry added, and editor settings merged into the appearance page."
 msgstr "Interaction de la barre latérale et du panneau d’aide retravaillée, ajout d’une entrée de saut de page PDF et fusion des paramètres de l’éditeur dans la page Apparence."
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:210
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:215
 msgid "Fork maintenance release (development continued from v67):"
 msgstr "Version de maintenance du fork (développement repris depuis la v67) :"
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:212
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:217
 msgid "UI polish: welcome screen, header bar, document wizard, preview panel"
 msgstr "Soins apportés à l’interface : écran d’accueil, barre d’en-tête, assistant de documents, panneau d’aperçu"
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:213
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:218
 msgid "Refactor gutter rendering and preview panel widgets"
 msgstr "Refonte du rendu de la gouttière et des widgets du panneau d’aperçu"
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:214
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:219
 msgid "Add per-PDF theme color matching preference"
 msgstr "Nouvelle préférence d’adaptation des couleurs du thème à chaque PDF"
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:215
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:220
 msgid "Default highlight-current-line to on"
 msgstr "Coloration de la ligne actuelle activée par défaut"
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:216
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:221
 msgid "Packaging: add standard Debian (.deb) build flow"
 msgstr "Empaquetage : ajout d’un flux de construction Debian (.deb) standard"
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:222
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:227
 msgid "Modernize GUI to latest GTK4 and libadwaita standards:"
 msgstr "Modernisation de l’interface graphique aux dernières normes GTK4 et libadwaita :"
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:224
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:229
 msgid "Upgrade to Adw.PreferencesDialog for preferences"
 msgstr "Préférences passées à Adw.PreferencesDialog"
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:225
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:230
 msgid "Upgrade to Adw.ShortcutsDialog for keyboard shortcuts"
 msgstr "Raccourcis clavier passés à Adw.ShortcutsDialog"
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:226
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:231
 msgid "Replace all deprecated GTK4 API calls"
 msgstr "Remplacement de tous les appels GTK4 API obsolètes"
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:227
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:232
 msgid "Update Flatpak runtime to GNOME 48"
 msgstr "Runtime Flatpak mis à jour vers GNOME 48"
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:233
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:238
 msgid "Mostly bugfixes, …"
 msgstr "Principalement des corrections de bogues, …"
 
@@ -2195,47 +2199,41 @@ msgstr "Dépôt du fork"
 msgid ""
 "\n"
 "<ul>\n"
-"<li>New: the help manual opens in its own reference window (F1), and Shift+F1 peeks at the command under the cursor</li>\n"
-"<li>New: the PDF preview can fill the window as a presentation layer, and its layout is remembered across sessions</li>\n"
-"<li>New: AI annotations gain a toolbox (undo delete, resend, last prompt), with presets referenced by stable IDs</li>\n"
-"<li>New: AI-generated commit messages, now including untracked files and cancellable</li>\n"
-"<li>New: the build log is a bottom panel, with per-build-path auto-open thresholds</li>\n"
-"<li>New: snippets gain tabstop sessions, SELECTED_TEXT and shareable JSON import and export</li>\n"
-"<li>Improved: smart typing and completion yield while an input method is composing</li>\n"
-"<li>Improved: saves are atomic, and undoing back to the saved text clears the dirty marker</li>\n"
-"<li>Improved: the page indicator follows scrolling in real time</li>\n"
-"<li>Fixed: a path outside the project is no longer silently cleared in the build configuration</li>\n"
-"<li>Fixed: crash recovery no longer interrupts startup with a modal dialog</li>\n"
+"<li>New: TeXWerk live collaboration, with collaborator avatars, comment and unread badges, and live sync of web AI annotations</li>\n"
+"<li>New: Local Agent / Editor mirror — launch your AI agent CLI directly in the live project folder, or mirror the session to a local folder, and use @agent in chat to talk to it</li>\n"
+"<li>New: PDF find is a floating capsule with document-wide hit navigation, and the page indicator sits at the bottom left</li>\n"
+"<li>New: Diff gains numbered change badges, a floating right-edge navigator, pending/batch accept, and bidirectional sync</li>\n"
+"<li>New: a bookmarks sidebar, a multipage bibliography manager with inline citation editing, and Typst root documents</li>\n"
+"<li>Improved: AI annotations can attach images and reference them in prompts</li>\n"
+"<li>Improved: search and preview shortcuts yield to the input method while composing</li>\n"
+"<li>Fixed: reverse sync scrolling no longer clips line starts, and read-only refreshes no longer trigger external repository hooks</li>\n"
 "</ul>"
 msgstr ""
 "\n"
 "<ul>\n"
-"<li>Nouveau : le manuel d’aide s’ouvre dans sa propre fenêtre de référence (F1), et Maj+F1 affiche la commande sous le curseur</li>\n"
-"<li>Nouveau : l’aperçu PDF peut remplir la fenêtre en mode présentation, la disposition est conservée entre les sessions</li>\n"
-"<li>Nouveau : barre d’outils des annotations IA (annuler la suppression, renvoyer, dernier prompt), préréglages par identifiant stable</li>\n"
-"<li>Nouveau : messages de commit générés par l’IA, incluant les fichiers non suivis et annulables</li>\n"
-"<li>Nouveau : le journal de compilation devient un panneau inférieur, avec des seuils d’ouverture par chemin de compilation</li>\n"
-"<li>Nouveau : extraits avec sessions de tabulations, SELECTED_TEXT et import/export JSON partageable</li>\n"
-"<li>Amélioré : la saisie intelligente et la complétion cèdent les touches pendant la composition d’une méthode d’entrée</li>\n"
-"<li>Amélioré : l’enregistrement est atomique, et annuler jusqu’au texte enregistré efface le marqueur de modification</li>\n"
-"<li>Amélioré : l’indicateur de page suit le défilement en temps réel</li>\n"
-"<li>Corrigé : un chemin hors du projet n’est plus effacé silencieusement dans la configuration de compilation</li>\n"
-"<li>Corrigé : la récupération après plantage n’interrompt plus le démarrage par une boîte modale</li>\n"
+"<li>Nouveau : collaboration en direct avec TeXWerk, avec avatars des collaborateurs, badges de commentaires et de non-lus, et synchronisation en direct des annotations IA du web</li>\n"
+"<li>Nouveau : miroir local Agent / Éditeur — lancez le CLI de votre agent IA directement dans le dossier de projet en cours ou mirorisez la session vers un dossier local ; parlez-lui dans la discussion avec @agent</li>\n"
+"<li>Nouveau : la recherche PDF devient une capsule flottante avec navigation entre toutes les correspondances, et l’indicateur de page passe en bas à gauche</li>\n"
+"<li>Nouveau : Diff gagne des badges numérotés de modifications, une navigation flottante sur le bord droit, l’acceptation en attente/en lot et la synchronisation bidirectionnelle</li>\n"
+"<li>Nouveau : barre latérale de favoris, gestionnaire bibliographique multipage avec édition des citations en ligne et documents racines Typst</li>\n"
+"<li>Amélioré : les annotations IA peuvent joindre des images et les référencer dans l’invite</li>\n"
+"<li>Amélioré : la recherche contextuelle et les raccourcis de l’aperçu cèdent les touches pendant la composition d’une méthode d’entrée</li>\n"
+"<li>Corrigé : la synchronisation inverse ne coupe plus le début de ligne et les actualisations en lecture seule ne déclenchent plus les hooks de dépôts externes</li>\n"
 "</ul>"
 
-#: setzer/dialogs/about/about.py:76
+#: setzer/dialogs/about/about.py:73
 msgid "Fork Maintainer"
 msgstr "Mainteneur du fork"
 
-#: setzer/dialogs/about/about.py:79
+#: setzer/dialogs/about/about.py:76
 msgid "Contributors"
 msgstr "Contributeurs"
 
-#: setzer/dialogs/about/about.py:98
+#: setzer/dialogs/about/about.py:95
 msgid "Acknowledgements"
 msgstr "Remerciements"
 
-#: setzer/dialogs/about/about.py:113
+#: setzer/dialogs/about/about.py:110
 msgid "translator-credits"
 msgstr "Lyes Saadi <mail@lyes.eu>"
 

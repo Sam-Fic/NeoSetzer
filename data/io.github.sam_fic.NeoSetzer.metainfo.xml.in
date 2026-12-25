@@ -80,6 +80,11 @@
     </requires>
 
     <releases>
+        <release version="94" date="2026-12-26">
+            <description>
+                <p>TeXWerk live collaboration with a Local Agent / Editor mirror that launches your AI agent CLI directly in the live project folder or mirrors the session to a local folder, floating PDF find and page indicator capsules, numbered Diff change badges with batch accept and bidirectional sync, a bookmarks sidebar, a multipage bibliography manager, and Typst root documents.</p>
+            </description>
+        </release>
         <release version="93" date="2026-12-17">
             <description>
                 <p>Help moved into its own reference window with a Shift+F1 peek at the command under the cursor, a presentation layer that fills the window with the PDF preview and remembers its layout, AI annotations with stable preset IDs and a toolbox, AI commit messages that include untracked files and can be cancelled, a build log bottom panel with per-path auto-open thresholds, snippet tabstop sessions with shareable JSON import and export, atomic saves with content-based dirty tracking, and an editor that yields to input methods while composing.</p>

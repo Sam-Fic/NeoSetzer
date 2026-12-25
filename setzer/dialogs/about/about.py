@@ -54,17 +54,14 @@ class AboutDialog(object):
         # （"Document must begin with an element"）。用 <ul><li> 包裹成列表。
         self.view.set_release_notes(_('''
 <ul>
-<li>New: the help manual opens in its own reference window (F1), and Shift+F1 peeks at the command under the cursor</li>
-<li>New: the PDF preview can fill the window as a presentation layer, and its layout is remembered across sessions</li>
-<li>New: AI annotations gain a toolbox (undo delete, resend, last prompt), with presets referenced by stable IDs</li>
-<li>New: AI-generated commit messages, now including untracked files and cancellable</li>
-<li>New: the build log is a bottom panel, with per-build-path auto-open thresholds</li>
-<li>New: snippets gain tabstop sessions, SELECTED_TEXT and shareable JSON import and export</li>
-<li>Improved: smart typing and completion yield while an input method is composing</li>
-<li>Improved: saves are atomic, and undoing back to the saved text clears the dirty marker</li>
-<li>Improved: the page indicator follows scrolling in real time</li>
-<li>Fixed: a path outside the project is no longer silently cleared in the build configuration</li>
-<li>Fixed: crash recovery no longer interrupts startup with a modal dialog</li>
+<li>New: TeXWerk live collaboration, with collaborator avatars, comment and unread badges, and live sync of web AI annotations</li>
+<li>New: Local Agent / Editor mirror — launch your AI agent CLI directly in the live project folder, or mirror the session to a local folder, and use @agent in chat to talk to it</li>
+<li>New: PDF find is a floating capsule with document-wide hit navigation, and the page indicator sits at the bottom left</li>
+<li>New: Diff gains numbered change badges, a floating right-edge navigator, pending/batch accept, and bidirectional sync</li>
+<li>New: a bookmarks sidebar, a multipage bibliography manager with inline citation editing, and Typst root documents</li>
+<li>Improved: AI annotations can attach images and reference them in prompts</li>
+<li>Improved: search and preview shortcuts yield to the input method while composing</li>
+<li>Fixed: reverse sync scrolling no longer clips line starts, and read-only refreshes no longer trigger external repository hooks</li>
 </ul>'''))
         # 环境信息与日志头共用一份实现：GTK/Adw 版本决定很多故障是否可复现，
         # Flatpak 决定宿主工具能否找到，会话后端影响窗口定位类问题。

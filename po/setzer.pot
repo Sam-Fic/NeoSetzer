@@ -6,10 +6,10 @@
 #, fuzzy
 msgid ""
 msgstr ""
-"#-#-#-#-#  sources.pot (NeoSetzer 93)  #-#-#-#-#\n"
-"Project-Id-Version: NeoSetzer 93\n"
+"#-#-#-#-#  sources.pot (NeoSetzer 94)  #-#-#-#-#\n"
+"Project-Id-Version: NeoSetzer 94\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-25 23:56+0800\n"
+"POT-Creation-Date: 2026-12-26 00:58+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -17,10 +17,10 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"#-#-#-#-#  latexdb.pot (NeoSetzer 93)  #-#-#-#-#\n"
-"Project-Id-Version: NeoSetzer 93\n"
+"#-#-#-#-#  latexdb.pot (NeoSetzer 94)  #-#-#-#-#\n"
+"Project-Id-Version: NeoSetzer 94\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-25 23:56+0800\n"
+"POT-Creation-Date: 2026-12-26 00:58+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -80,6 +80,15 @@ msgstr ""
 
 #: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:85
 msgid ""
+"TeXWerk live collaboration with a Local Agent / Editor mirror that launches "
+"your AI agent CLI directly in the live project folder or mirrors the session "
+"to a local folder, floating PDF find and page indicator capsules, numbered "
+"Diff change badges with batch accept and bidirectional sync, a bookmarks "
+"sidebar, a multipage bibliography manager, and Typst root documents."
+msgstr ""
+
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:90
+msgid ""
 "Help moved into its own reference window with a Shift+F1 peek at the command "
 "under the cursor, a presentation layer that fills the window with the PDF "
 "preview and remembers its layout, AI annotations with stable preset IDs and "
@@ -90,7 +99,7 @@ msgid ""
 "methods while composing."
 msgstr ""
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:90
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:95
 msgid ""
 "A single-file Flatpak bundle alongside the .deb (host toolchain reached "
 "through flatpak-spawn, TeX from the SDK extension), a general Diff review "
@@ -101,7 +110,7 @@ msgid ""
 "mirroring with shareable diagnostics."
 msgstr ""
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:95
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:100
 msgid ""
 "PhiTeX viewer WebSocket page hashes and per-glyph origins with a character-"
 "accurate Ctrl+click fast path, an AI-edit PDF diff view with change "
@@ -110,7 +119,7 @@ msgid ""
 "resilience fixes."
 msgstr ""
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:100
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:105
 msgid ""
 "An embedded AI agent terminal based on VTE, a redesigned Git sidebar panel "
 "with separate commit and push operations, hiding all AI entries when the "
@@ -118,7 +127,7 @@ msgid ""
 "snapping, and many SyncTeX, preview and build-pipeline fixes."
 msgstr ""
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:105
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:110
 msgid ""
 "PhiTeX persistent watch sessions with real-time incremental preview, a "
 "PhiTeX version and update page in preferences, a tri-state build timer, line-"
@@ -126,7 +135,7 @@ msgid ""
 "numbers corrected against the PDF text."
 msgstr ""
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:110
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:115
 msgid ""
 "Fixes for a session-restore segfault with untitled documents, command "
 "palette focus loss and the Ctrl+/ comment shortcut; tab context menus and "
@@ -134,168 +143,168 @@ msgid ""
 "drag selection."
 msgstr ""
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:115
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:120
 msgid ""
 "Stable preview sidebar sizing when selecting text, icons by completion item "
 "kind, reduced-animation fixes for the search bar and replace row, and "
 "refreshed symbolic icons."
 msgstr ""
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:120
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:125
 msgid ""
 "A \"Reduce animations\" preference, stutter-free sidebar toggling and gutter "
 "rendering, hot-path performance work, a status-bar build result indicator, "
 "and the Windows portable build moved to MSYS2 UCRT64."
 msgstr ""
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:125
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:130
 msgid ""
 "Crash fixes found by static analysis (shortcut capture, build log context "
 "menus, AI fix execution), an operable interpreter-missing dialog, and "
 "segmented-control state fixes."
 msgstr ""
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:130
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:135
 msgid ""
 "TikZ snippet live preview, math formula hover preview, real-time chktex "
 "linting, smart quotes, tab pinning, unused and duplicate label detection, "
 "and panel switching unified on libadwaita segmented controls."
 msgstr ""
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:135
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:140
 msgid ""
 "All seven bundled translations completed, and the light seam along the page "
 "edges of the application icon fixed."
 msgstr ""
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:140
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:145
 msgid ""
 "App-wide interface zoom, a new book-style application icon, centered SyncTeX "
 "jumps, and lower memory use after builds."
 msgstr ""
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:145
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:150
 msgid ""
 "Text selection and a magnifier in the preview, Git integration, an agent "
 "terminal entry, and multi-cursor editing out of the experimental stage."
 msgstr ""
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:150
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:155
 msgid ""
 "Remaining dialogs rebuilt on standard libadwaita widgets, with several long-"
 "standing bugs fixed."
 msgstr ""
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:155
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:160
 msgid ""
 "Opening documents, restoring sessions and parsing bibliography files are now "
 "orders of magnitude faster."
 msgstr ""
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:160
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:165
 msgid ""
 "Command palette, table and matrix generators, a bibliography manager, user "
 "snippets and an interactive example project."
 msgstr ""
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:165
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:170
 msgid ""
 "Renamed to NeoSetzer with a new icon; LaTeX-aware spell checking, image "
 "insertion, and automated Debian, Windows and macOS builds."
 msgstr ""
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:170
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:175
 msgid ""
 "Theme quick switcher in the menu, rebuilt build log and autocomplete popups, "
 "and sharper gutter rendering."
 msgstr ""
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:175
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:180
 msgid ""
 "Native Windows support, with cross-platform paths, terminals and packaging."
 msgstr ""
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:180
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:185
 msgid ""
 "Build diagnostics highlighted in the gutter, per-page preview layout with "
 "page badges, and begin/end syntax highlighting."
 msgstr ""
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:185
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:190
 msgid ""
 "Build pipeline reworked on a thread pool, an undo depth limit, and several "
 "GTK4 compatibility fixes."
 msgstr ""
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:190
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:195
 msgid ""
 "First-run tutorial, bookmarks, multi-cursor editing, code folding commands "
 "and a global exception handler."
 msgstr ""
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:195
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:200
 msgid ""
 "AI fix for build errors, a detached PDF preview window, session snapshots "
 "and an improved document wizard."
 msgstr ""
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:200
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:205
 msgid ""
 "Clicking in the PDF preview now jumps to the exact source character, and "
 "search and replace share a single toolbar."
 msgstr ""
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:205
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:210
 msgid ""
 "Sidebar and help panel interaction refactored, a PDF page jump entry added, "
 "and editor settings merged into the appearance page."
 msgstr ""
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:210
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:215
 msgid "Fork maintenance release (development continued from v67):"
 msgstr ""
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:212
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:217
 msgid "UI polish: welcome screen, header bar, document wizard, preview panel"
 msgstr ""
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:213
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:218
 msgid "Refactor gutter rendering and preview panel widgets"
 msgstr ""
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:214
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:219
 msgid "Add per-PDF theme color matching preference"
 msgstr ""
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:215
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:220
 msgid "Default highlight-current-line to on"
 msgstr ""
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:216
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:221
 msgid "Packaging: add standard Debian (.deb) build flow"
 msgstr ""
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:222
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:227
 msgid "Modernize GUI to latest GTK4 and libadwaita standards:"
 msgstr ""
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:224
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:229
 msgid "Upgrade to Adw.PreferencesDialog for preferences"
 msgstr ""
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:225
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:230
 msgid "Upgrade to Adw.ShortcutsDialog for keyboard shortcuts"
 msgstr ""
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:226
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:231
 msgid "Replace all deprecated GTK4 API calls"
 msgstr ""
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:227
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:232
 msgid "Update Flatpak runtime to GNOME 48"
 msgstr ""
 
-#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:233
+#: data/io.github.sam_fic.NeoSetzer.metainfo.xml.in:238
 msgid "Mostly bugfixes, …"
 msgstr ""
 
@@ -2251,43 +2260,39 @@ msgstr ""
 msgid ""
 "\n"
 "<ul>\n"
-"<li>New: the help manual opens in its own reference window (F1), and "
-"Shift+F1 peeks at the command under the cursor</li>\n"
-"<li>New: the PDF preview can fill the window as a presentation layer, and "
-"its layout is remembered across sessions</li>\n"
-"<li>New: AI annotations gain a toolbox (undo delete, resend, last prompt), "
-"with presets referenced by stable IDs</li>\n"
-"<li>New: AI-generated commit messages, now including untracked files and "
-"cancellable</li>\n"
-"<li>New: the build log is a bottom panel, with per-build-path auto-open "
-"thresholds</li>\n"
-"<li>New: snippets gain tabstop sessions, SELECTED_TEXT and shareable JSON "
-"import and export</li>\n"
-"<li>Improved: smart typing and completion yield while an input method is "
+"<li>New: TeXWerk live collaboration, with collaborator avatars, comment and "
+"unread badges, and live sync of web AI annotations</li>\n"
+"<li>New: Local Agent / Editor mirror — launch your AI agent CLI directly in "
+"the live project folder, or mirror the session to a local folder, and use "
+"@agent in chat to talk to it</li>\n"
+"<li>New: PDF find is a floating capsule with document-wide hit navigation, "
+"and the page indicator sits at the bottom left</li>\n"
+"<li>New: Diff gains numbered change badges, a floating right-edge navigator, "
+"pending/batch accept, and bidirectional sync</li>\n"
+"<li>New: a bookmarks sidebar, a multipage bibliography manager with inline "
+"citation editing, and Typst root documents</li>\n"
+"<li>Improved: AI annotations can attach images and reference them in "
+"prompts</li>\n"
+"<li>Improved: search and preview shortcuts yield to the input method while "
 "composing</li>\n"
-"<li>Improved: saves are atomic, and undoing back to the saved text clears "
-"the dirty marker</li>\n"
-"<li>Improved: the page indicator follows scrolling in real time</li>\n"
-"<li>Fixed: a path outside the project is no longer silently cleared in the "
-"build configuration</li>\n"
-"<li>Fixed: crash recovery no longer interrupts startup with a modal dialog</"
-"li>\n"
+"<li>Fixed: reverse sync scrolling no longer clips line starts, and read-only "
+"refreshes no longer trigger external repository hooks</li>\n"
 "</ul>"
 msgstr ""
 
-#: setzer/dialogs/about/about.py:76
+#: setzer/dialogs/about/about.py:73
 msgid "Fork Maintainer"
 msgstr ""
 
-#: setzer/dialogs/about/about.py:79
+#: setzer/dialogs/about/about.py:76
 msgid "Contributors"
 msgstr ""
 
-#: setzer/dialogs/about/about.py:98
+#: setzer/dialogs/about/about.py:95
 msgid "Acknowledgements"
 msgstr ""
 
-#: setzer/dialogs/about/about.py:113
+#: setzer/dialogs/about/about.py:110
 msgid "translator-credits"
 msgstr ""
 

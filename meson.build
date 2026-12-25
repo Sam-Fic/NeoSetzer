@@ -1,6 +1,6 @@
 project(
   'NeoSetzer',
-  version: '93',
+  version: '94',
   license: 'GPL-3.0-or-later',
 )
 

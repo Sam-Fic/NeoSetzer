@@ -1,5 +1,29 @@
 # Changelog
 
+## v94 — 2026-12-26
+
+### 主要改进
+
+- **TeXWerk 实时协作**：分享弹窗改用 HeaderBar 开关，展示协作者头像列表与评论/未读数量角标；PhiTeX 接管编译，网页端 AI 批注与评论实时同步回编辑器，光标名牌优化。安装指南补充 TeXWerk 配置与前置依赖，示例项目新增浏览器实时协作图册与截图。
+- **本地 Agent 与编辑器镜像**：分享弹窗新增「Agent / 本地编辑器」入口，可直接在本机项目文件夹启动已配置的 Agent CLI（无需复制项目、无需命令行或路径设置），也可把会话镜像到本地文件夹供外部编辑器或另一台计算机使用；网页聊天里写 `@agent` 即可把消息转发给宿主 Agent，它用 `tw say` 回复。
+- **PDF 查找与页码**：查找改为悬浮胶囊并支持全文档命中导航，页码指示器改为左下角悬浮胶囊并适配窄宽，预览工具栏按三段式行序对齐独立窗口；侧栏动画与分隔线拖动期间冻结预览和编辑器画面，选区叠层与框选路径局部重绘。
+- **Diff 更好用**：改动带编号角标与右缘悬浮导航，支持待定与批量接受；diff PDF 支持源码正向跳转与点击反查，并保持视野、补齐空状态反馈；成功 diff 不再弹 toast，改用未读圆点提醒。
+- **界面与文档管理**：侧栏新增书签页；文献管理器改为多页导航与内联引用编辑；Add / Remove Packages 对话框重做；Typst 支持设置根文档并新增 Typst 帮助页；搜索结果命中词加粗，标签右键新增文件路径动作。
+- **AI 与输入法**：AI 批注可附加图片并引用到提示词，顶栏发送态只统计未发送批注；弹层搜索框与预览快捷键在输入法组字期间让位输入法。
+- **同步与稳定性**：反向同步滚动改为水平居中避免行首被裁，整行高亮回跳按区间居中；只读刷新与快照不再触发外来仓库 hooks，PhiTeX live 自动构建热路径开销降低；Windows 分数缩放补偿、UI 倍率缩放与原生 CSD 阴影圆角描边恢复。
+
+### Improvements
+
+- **feat**: Integrate TeXWerk live collaboration with a share dialog HeaderBar switch, collaborator avatars, comment and unread badges, PhiTeX-driven builds, and live sync of web AI annotations and chat.
+- **feat**: Add a Local Agent / Editor mirror entry to the share dialog. Launch your configured AI agent CLI directly in the live project folder (no copy, no command line or path setup), or mirror the session to a local folder for an external editor or another computer; `@agent` in web chat forwards messages to the host agent, which replies with `tw say`.
+- **feat**: Turn PDF find into a floating capsule with document-wide hit navigation, move the page indicator to a bottom-left capsule that adapts to narrow widths, and align the preview toolbar in a three-group row across detached windows. Freeze preview and editor rendering during sidebar animation and divider dragging, and repaint selection overlays and marquee paths locally.
+- **feat**: Upgrade Diff with numbered change badges, a floating right-edge navigator, and pending/batch accept; diff PDF supports forward source navigation and click-to-source while keeping its viewport and refreshing empty states; successful diffs now show an unread dot instead of a toast.
+- **feat**: Add a bookmarks sidebar page, a multipage bibliography manager with inline citation editing, a redesigned Add / Remove Packages dialog, Typst root document support with a help page, bold search hits, and a file-path action in the tab context menu.
+- **feat**: Let AI annotations attach images and reference them in prompts, count only unsent annotations in the header status, and yield popup search and preview shortcuts to the input method while composing.
+- **fix**: Center reverse sync scrolling horizontally so line starts are not clipped, center whole-line highlight jumps by range, stop read-only refreshes and snapshots from triggering foreign repository hooks, and cut PhiTeX live build hot-path overhead; restore native CSD shadows and rounded borders and add Windows fractional scaling compensation and UI scale multipliers.
+
+---
+
 ## v93 — 2026-12-17
 
 ### 主要改进
