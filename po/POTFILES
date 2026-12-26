@@ -1,4 +1,4 @@
-# generated on Fri Dec 25 05:43:49 AM UTC 2026
+# generated on Sat Dec 26 12:47:08 PM UTC 2026
 
 ./data/io.github.sam_fic.NeoSetzer.metainfo.xml.in
 ./data/io.github.sam_fic.NeoSetzer.desktop
@@ -30,11 +30,12 @@
 ./setzer/app/ui_zoom.py
 ./setzer/app/update_checker.py
 ./setzer/collab/agent_bridge.py
-./setzer/collab/agent_mirror.py
 ./setzer/collab/agent_mirror_dialog.py
+./setzer/collab/agent_mirror.py
 ./setzer/collab/agent_pty.py
 ./setzer/collab/ai_sync.py
 ./setzer/collab/bridge.py
+./setzer/collab/collab_capsule.py
 ./setzer/collab/cursors.py
 ./setzer/collab/discuss_window.py
 ./setzer/collab/host_build.py
