@@ -1235,7 +1235,11 @@ class BuildSystem(Observable):
         if not glyphs:
             return None
         glyph = viewer_protocol.nearest_glyph(glyphs, x, y)
-        if glyph is None:
+        if glyph is None or glyph.get('synth'):
+            # synth 是 PhiTeX 的合成/兜底字形：它常把整段正文（如本文件
+            # longtable 的 multicolumn 单元格）标成 synth，start 落在前一行
+            # 末尾的 `\\` 上，照此跳转会稳定偏到上一行。synth 命中不当作
+            # 精确 origins 落点，交给 synctex + 文本修复链纠正。
             return None
         position = self._origin_position(glyph, files)
         if position is None:
@@ -1277,7 +1281,11 @@ class BuildSystem(Observable):
             return []
         x1, y1, x2, y2 = rect
         positions = []
-        candidates = (glyph for glyph in glyphs if glyph.get('file') is not None)
+        # synth 字形的 start 只是兜底偏移（见 query_origin_position），不当作
+        # 精确来源参与矩形内映射。
+        candidates = (glyph for glyph in glyphs
+                      if glyph.get('file') is not None
+                      and not glyph.get('synth'))
         for glyph in sorted(candidates, key=lambda g: g.get('start', 0)):
             if not (x1 - tolerance <= glyph['x'] <= x2 + tolerance
                     and y1 - tolerance <= glyph['y'] <= y2 + tolerance):

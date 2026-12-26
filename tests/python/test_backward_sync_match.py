@@ -790,5 +790,64 @@ class DeliverBackwardSyncTest(unittest.TestCase):
         self.assertEqual(events, [('notify', 'no-synctex')])
 
 
+class OriginsSynthTest(unittest.TestCase):
+    '''synth 字形不能当精确 origins 落点。
+
+    实测 PhiTeX 1.0.5 会把 longtable 某些 multicolumn 整段正文标成 synth，
+    其 start 落在前一行末尾的 `\\` 上；旧行为照此跳转稳定偏到上一行，
+    且绕过了 synctex 的文本修复链。synth 命中必须返回 None 走回退路径。
+    '''
+
+    def load(self, name):
+        source = ROOT / BUILD_SYSTEM
+        tree = ast.parse(source.read_text(encoding='utf-8'))
+        cls = next(node for node in tree.body
+                   if isinstance(node, ast.ClassDef)
+                   and node.name == 'BuildSystem')
+        fn = next(node for node in cls.body
+                  if isinstance(node, ast.FunctionDef) and node.name == name)
+        from setzer.helpers import viewer_protocol
+        namespace = {'viewer_protocol': viewer_protocol}
+        exec(compile(ast.Module(body=[fn], type_ignores=[]), str(source),
+                     'exec'), namespace)
+        return namespace[name]
+
+    def holder(self, glyphs):
+        holder = SimpleNamespace(
+            _request_origins_sync=lambda page: (glyphs, ['main.tex']),
+            _origin_position=lambda glyph, files: {
+                'filename': '/p/main.tex', 'name': 'main.tex', 'line': 2},
+            _origin_text=lambda name: 'x\nabcdef\n')
+        return holder
+
+    def test_synth_glyph_is_rejected(self):
+        glyph = {'file': 0, 'start': 14068, 'end': 14070, 'synth': True,
+                 'x': 10.0, 'y': 10.0}
+        query = self.load('query_origin_position')
+        self.assertIsNone(query(self.holder([glyph]), 0, 12.5, 7.0))
+
+    def test_real_glyph_keeps_position_and_column(self):
+        glyph = {'file': 0, 'start': 5, 'end': 6, 'synth': False,
+                 'x': 10.0, 'y': 10.0}
+        query = self.load('query_origin_position')
+        position = query(self.holder([glyph]), 0, 12.5, 7.0)
+        self.assertEqual(position['line'], 2)
+        self.assertEqual(position['column'], 3)
+        self.assertEqual(position['line_text'], 'abc')
+
+    def test_rect_query_skips_synth_glyphs(self):
+        glyphs = [
+            {'file': 0, 'start': 2, 'end': 3, 'synth': False,
+             'x': 20.0, 'y': 20.0},
+            {'file': 0, 'start': 8, 'end': 9, 'synth': True,
+             'x': 30.0, 'y': 30.0},
+        ]
+        query = self.load('query_origin_positions_in_rect')
+        positions = query(self.holder(glyphs), 0, (0, 0, 100, 100))
+        self.assertEqual(len(positions), 1)
+        self.assertEqual(positions[0]['line'], 2)
+        self.assertEqual(positions[0]['x'], 20.0)
+
+
 if __name__ == '__main__':
     unittest.main()
