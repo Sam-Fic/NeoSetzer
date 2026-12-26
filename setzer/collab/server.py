@@ -342,6 +342,28 @@ def pick_free_port(host):
         return sock.getsockname()[1]
 
 
+DEFAULT_COLLAB_PORT = 5810  # TeXWerk 默认端口；作为共享基准端口保持稳定 origin
+PORT_PROBE_SPAN = 50
+
+
+def pick_stable_port(host, base_port=DEFAULT_COLLAB_PORT, max_tries=PORT_PROBE_SPAN):
+    '''优先从固定基准端口向后顺序探测第一个可绑定的端口。
+
+    浏览器 localStorage 按完整 origin（含端口）隔离：原先每次 pick_free_port 随机
+    高端口会让同一部手机扫码后看到全新 origin，反复弹「Who are you?」。固定基准端口
+    顺序探测让常态下端口每次一致；端口偶发被占导致变化时，TeXWerk 端 host-only
+    Cookie 仍能跨端口记住协作名。
+    '''
+    for port in range(int(base_port), int(base_port) + max(1, int(max_tries))):
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+                sock.bind((host, port))
+                return port
+        except OSError:
+            continue
+    return pick_free_port(host)
+
+
 def _popen_kwargs():
     if sys.platform == 'win32':
         flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
@@ -514,7 +536,7 @@ class TexwerkServer(object):
         node_real = os.path.realpath(info['node_exe'])
         bwrap_real = os.path.realpath(info['bwrap_path'])
         bind_host, adv_host, eff_scope = choose_listen_endpoint(self.share_scope)
-        port = pick_free_port(bind_host)
+        port = pick_stable_port(bind_host)
 
         ns_dir = tempfile.mkdtemp(prefix='neosetzer-texwerk-')
         os.makedirs(os.path.join(ns_dir, 'root', self.project_id), exist_ok=True)
@@ -702,5 +724,6 @@ __all__ = [
     'MIN_NODE_VERSION', 'TEXWERK_URL', 'TexwerkError', 'TexwerkServer',
     'build_bwrap_argv', 'check_texwerk_dir', 'choose_listen_endpoint',
     'clean_project_id', 'default_user_name', 'detect_tailscale_ipv4',
-    'pick_free_port', 'probe_texwerk', 'project_web_url',
+    'pick_free_port', 'pick_stable_port', 'DEFAULT_COLLAB_PORT', 'PORT_PROBE_SPAN',
+    'probe_texwerk', 'project_web_url',
 ]
