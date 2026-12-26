@@ -994,7 +994,8 @@ class TestGtkCollabIntegration(unittest.TestCase):
         import cairo
         from gi.repository import GLib, GtkSource
         from setzer.collab.cursors import (
-            CursorOverlayManager, _DARK_TEXT_RGB, _LIGHT_TEXT_RGB, label_text_color,
+            CursorOverlayManager, _DARK_TEXT_RGB, _LIGHT_TEXT_RGB, adw_avatar_bright_rgb,
+            label_text_color,
         )
 
         Gtk = self.Gtk
@@ -1045,14 +1046,19 @@ class TestGtkCollabIntegration(unittest.TestCase):
             # 名牌为光标色实心胶囊（深色光标配白字、浅色光标配深字，对比度自动择优）。
             self.assertEqual(label_text_color((0.878, 0.106, 0.141)), _LIGHT_TEXT_RGB)
             self.assertEqual(label_text_color((0.98, 0.86, 0.25)), _DARK_TEXT_RGB)
-            red_fill_pixels = 0
+            # 光标色按协作者名字取 Adw.Avatar 渐变上端浅亮色标（Bob -> 对应 14 组色板之一），
+            # 不再使用 awareness 上报的 peer['color']（上面传的是 #e01b24 红）。
+            mr, mg, mb = adw_avatar_bright_rgb('Bob')
+            er, eg, eb = round(mr * 255), round(mg * 255), round(mb * 255)
+            self.assertNotEqual((er, eg, eb), (224, 27, 36))
+            fill_pixels = 0
             for idx in range(0, len(data), 4):
                 b, g, r, a = data[idx:idx + 4]
-                if a == 255 and abs(r - 224) <= 1 and abs(g - 27) <= 1 and abs(b - 36) <= 1:
-                    red_fill_pixels += 1
+                if a == 255 and abs(r - er) <= 1 and abs(g - eg) <= 1 and abs(b - eb) <= 1:
+                    fill_pixels += 1
             # 去掉 2px 宽光标竖线本身（约 24 行 × 2px ≈ 48 像素），胶囊实色底应贡献数百像素。
-            self.assertGreater(red_fill_pixels, 200,
-                               '名牌胶囊背景应使用光标色实色填充，而不是 popover 底色')
+            self.assertGreater(fill_pixels, 200,
+                               '名牌胶囊背景应使用 Adw 同色系光标色实色填充')
 
             # 其他文件的光标或协作者离开后自动移除叠层
             manager.update({doc: 'main.tex'}, [peers[1]])
@@ -1140,12 +1146,21 @@ class TestGtkCollabIntegration(unittest.TestCase):
             controller._update_dynamic_labels()
             self.assertTrue(controller._qr_box.get_visible())
 
-            # 左上角 HeaderBar 按钮：强调色 Start/Stop Sharing + 纯图标 Open Comments & Chat。
+            # 左上角 HeaderBar 按钮：仅保留强调色 Start/Stop Sharing；Open Comments & Chat
+            # 移到编辑区右上角 CollabPresenceCapsule 里，不在弹窗 HeaderBar 中。
             saved_probe = controller._texwerk_probe
             controller._texwerk_probe = {'ok': True, 'external_compile': True}
+            header_overlay = Gtk.Overlay()
+            doc.view = type('FakeDocView', (), {'overlay': header_overlay, 'content_stack': None})()
+            dummy.root_dir = root
+            controller.update_visibility()
+            controller._update_capsule()
             controller._update_header_buttons()
             header_share = controller.dialog.share_toggle_button
-            header_discuss = controller.dialog.discuss_button
+            header_discuss = controller.capsule.discuss_button
+            self.assertIs(controller.capsule.get_parent(), header_overlay)
+            self.assertTrue(controller.capsule.get_visible())
+            self.assertFalse(header_overlay.get_measure_overlay(controller.capsule))
             self.assertIn('suggested-action', header_share.get_css_classes())
             self.assertTrue(header_share.get_visible())
             self.assertEqual(header_share.get_label(), 'Stop Sharing')
@@ -1154,7 +1169,15 @@ class TestGtkCollabIntegration(unittest.TestCase):
             self.assertTrue(header_discuss.get_tooltip_text())
             self.assertEqual(header_discuss.get_tooltip_text(), 'Open Comments & Chat')
             # 纯图标：除右上角数量角标外没有文字标签子控件，内部有 Gtk.Image 图标。
-            badge_label = controller.dialog.discuss_badge
+            badge_label = controller.capsule.discuss_badge
+
+            # 弹窗 HeaderBar 里不再有评论与聊天按钮（pack_start 的子项只有 share_toggle_button）。
+            hb_child = controller.dialog.headerbar.get_first_child()
+            header_widgets = []
+            while hb_child is not None:
+                header_widgets.append(hb_child)
+                hb_child = hb_child.get_next_sibling()
+            self.assertNotIn(header_discuss, header_widgets)
 
             def has_label(widget):
                 if widget is badge_label:
@@ -1190,15 +1213,13 @@ class TestGtkCollabIntegration(unittest.TestCase):
             self.assertEqual(icon_widget.get_margin_top(), 0)
             self.assertEqual(icon_widget.get_margin_start(), 0)
             self.assertEqual(icon_widget.get_margin_bottom(), 0)
-            plain_btn = Gtk.Button(icon_name='chat-message-new-symbolic')
-
             def btn_size(btn):
                 w_min, w_nat, _, _ = btn.measure(Gtk.Orientation.HORIZONTAL, -1)
                 h_min, h_nat, _, _ = btn.measure(Gtk.Orientation.VERTICAL, -1)
                 return w_min, w_nat, h_min, h_nat
 
             base_size = btn_size(header_discuss)
-            self.assertEqual(base_size, btn_size(plain_btn))
+            self.assertEqual(base_size[0], base_size[2], '胶囊内评论按钮应为正方形圆形按钮')
             self.assertFalse(badge_label.get_visible())
             dummy.open_comment_count = 2
             dummy.unread_chat_count = 3
@@ -1340,6 +1361,412 @@ class TestGtkCollabIntegration(unittest.TestCase):
                 'Waiting for collaborators to open the link…')
             ws.stop_collab_session()
             controller._sync_session_subscription()
+
+    def test_texwerk_pick_stable_port_prefers_fixed_base(self):
+        # 固定基准端口优先，被占用时顺序顺延而非随机高端口，保证手机扫码后的 origin 稳定。
+        import socket
+        from setzer.collab.server import DEFAULT_COLLAB_PORT, pick_stable_port
+
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+            probe.bind(('127.0.0.1', 0))
+            base = probe.getsockname()[1]
+
+        # base 空闲时直接拿到 base
+        self.assertEqual(pick_stable_port('127.0.0.1', base_port=base), base)
+
+        # 占用 base 与 base+1（若空闲）时顺延到后续可绑定端口
+        holders = []
+        try:
+            s0 = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            s0.bind(('127.0.0.1', base))
+            s0.listen(1)
+            holders.append(s0)
+            try:
+                s1 = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                s1.bind(('127.0.0.1', base + 1))
+                s1.listen(1)
+                holders.append(s1)
+            except OSError:
+                pass
+            chosen = pick_stable_port('127.0.0.1', base_port=base, max_tries=20)
+            self.assertGreater(chosen, base)
+            for s in holders:
+                self.assertNotEqual(chosen, s.getsockname()[1])
+            # 返回的端口确实可立即绑定
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as check:
+                check.bind(('127.0.0.1', chosen))
+        finally:
+            for s in holders:
+                s.close()
+
+        self.assertIsInstance(DEFAULT_COLLAB_PORT, int)
+
+    def test_adw_avatar_bright_palette_and_capsule_aggregation_pure(self):
+        from setzer.collab.cursors import (
+            adw_avatar_color_class, adw_avatar_bright_hex, adw_avatar_bright_rgb)
+        from setzer.collab.collab_capsule import (
+            build_capsule_people, find_active_peer_for_person, resolve_peer_abs_path)
+
+        self.assertEqual(adw_avatar_color_class('User0'), 1)
+        self.assertEqual(adw_avatar_bright_hex('User0'), '#83b6ec')
+
+        # 非 ASCII 名字（中文、全角标点、emoji）必须与 libadwaita 内部调用的
+        # GLib g_str_hash 完全一致（signed char 语义），否则胶囊头像与光标不同色。
+        import ctypes
+        import ctypes.util
+        glib = ctypes.CDLL(ctypes.util.find_library('glib-2.0'))
+        glib.g_str_hash.argtypes = [ctypes.c_char_p]
+        glib.g_str_hash.restype = ctypes.c_uint
+        for non_ascii in ('3！', '张三', '李雷 · agent', '张三 · agent', 'üöä', '🔥test', '中文用户甲'):
+            expected = glib.g_str_hash(non_ascii.encode('utf-8')) % 14 + 1
+            self.assertEqual(adw_avatar_color_class(non_ascii), expected, non_ascii)
+        self.assertEqual(adw_avatar_color_class('3！'), 9)
+        self.assertEqual(adw_avatar_bright_hex('3！'), '#e973ab')
+        seen_classes = set()
+        for i in range(200):
+            name = '成员%d' % i
+            cls = adw_avatar_color_class(name)
+            seen_classes.add(cls)
+            hx = adw_avatar_bright_hex(name)
+            self.assertRegex(hx, r'^#[0-9a-f]{6}$')
+            rgb = adw_avatar_bright_rgb(name)
+            self.assertTrue(all(0.0 <= c <= 1.0 for c in rgb))
+        self.assertEqual(len(seen_classes), 14)
+
+        session = type('S', (), {})()
+        session.hello_event = {'you': {'name': 'Sam', 'color': '#3584e4'}}
+        session.peers = [
+            {'clientId': 0, 'name': 'Sam', 'color': '#3584e4', 'file': 'self.tex', 'lastUpdated': 999},
+            {'clientId': 1, 'name': 'Alice', 'color': '#337fdc', 'file': 'a.tex', 'lastUpdated': 100},
+            {'clientId': 2, 'name': 'Alice', 'color': '#337fdc', 'file': 'b.tex', 'lastUpdated': 300},
+            {'clientId': 3, 'name': 'Bob', 'color': '#e01b24', 'file': None, 'lastUpdated': 200},
+            {'clientId': 4, 'name': 'Sam · agent', 'color': '#00aa00', 'file': 'agent.tex', 'agent': True, 'lastUpdated': 50},
+        ]
+        # clientId=0 的远端 peer 与本端 hello_event.you 同名同配色（如同名 Sam 或对方改名），
+        # 但它不是本端 awareness clientId（本端已由 sidecar 过滤），必须保留头像，
+        # 否则会出现「远端光标还在、胶囊头像却消失」的不一致。
+        data = build_capsule_people(session)
+        names = [p['name'] for p in data['people']]
+        self.assertEqual(names, ['Alice', 'Bob', 'Sam', 'Sam · agent'])
+        alice = data['people'][0]
+        self.assertEqual(alice['active_client_id'], 2)
+        self.assertEqual(set(alice['files']), {'a.tex', 'b.tex'})
+        bob = data['people'][1]
+        self.assertIsNone(bob['active_client_id'])
+        self.assertEqual(data['people'][2]['active_client_id'], 0)
+        self.assertTrue(data['people'][3]['agent'])
+        # max_avatars 截断与 +N 溢出名单
+        limited = build_capsule_people(session, max_avatars=1)
+        self.assertEqual(len(limited['visible']), 1)
+        self.assertEqual(limited['overflow_count'], 3)
+        self.assertEqual(limited['overflow_names'], ['Bob', 'Sam', 'Sam · agent'])
+        # 点击时实时重查最新 peers 选最近活跃会话
+        session.peers[0]['lastUpdated'] = 0
+        session.peers[1]['lastUpdated'] = 500
+        active = find_active_peer_for_person(session, alice['key'])
+        self.assertEqual(active['clientId'], 1)
+        # 路径越界与绝对路径拒绝
+        self.assertIsNone(resolve_peer_abs_path('/tmp/proj', '../outside.tex'))
+        self.assertIsNone(resolve_peer_abs_path('/tmp/proj', '/etc/passwd'))
+        self.assertIsNone(resolve_peer_abs_path('/tmp/proj', '.'))
+        self.assertEqual(resolve_peer_abs_path('/tmp/proj', 'ch1/intro.tex'),
+                         os.path.realpath('/tmp/proj/ch1/intro.tex'))
+
+    @unittest.skipUnless(GTK_DISPLAY_AVAILABLE, 'GTK display not available')
+    def test_collab_capsule_jump_webui_semantics(self):
+        from gi.repository import GLib
+        from unittest import mock
+        from setzer.collab.collab_capsule import jump_to_peer, person_key
+
+        Gtk = self.Gtk
+        with tempfile.TemporaryDirectory() as root:
+            main_path = os.path.join(root, 'main.tex')
+            other_path = os.path.join(root, 'other.tex')
+            text = 'line0\nline1\nline2 target here\nline3\nline4\n'
+            for p in (main_path, other_path):
+                with open(p, 'w', encoding='utf-8') as handle:
+                    handle.write(text)
+
+            doc = self._make_document(other_path, text)
+            scrolled = Gtk.ScrolledWindow()
+            scrolled.set_child(doc.source_view)
+            doc.view = type('V', (), {
+                'overlay': Gtk.Overlay(),
+                'scrolled_window': scrolled,
+                'content_stack': None,
+            })()
+            doc.view.overlay.set_child(scrolled)
+            doc.code_folding = None
+            highlights = []
+            doc.highlight_section = lambda s, e: highlights.append((s.get_line(), e.get_line()))
+            win = Gtk.Window()
+            win.set_default_size(600, 400)
+            win.set_child(doc.view.overlay)
+            win.present()
+            for _ in range(8):
+                while GLib.MainContext.default().iteration(False):
+                    pass
+
+            opened = []
+
+            class FakeWS:
+                def get_active_document(self):
+                    return doc
+
+                def open_document_by_filename(self, path):
+                    opened.append(path)
+                    return doc
+
+            ws = FakeWS()
+            session = type('S', (), {
+                'state': 'active',
+                'root_dir': root,
+            })()
+            key = person_key('Alice', '#337fdc')
+            session.peers = [
+                {'clientId': 9, 'name': 'Alice', 'color': '#337fdc', 'file': 'other.tex',
+                 'head': text.index('line3') + 2, 'anchor': None, 'lastUpdated': 10},
+            ]
+            insert_pos = doc.source_buffer.get_iter_at_offset(1)
+            doc.source_buffer.place_cursor(insert_pos)
+            before_pos = doc.source_buffer.get_property('cursor-position')
+
+            # head 指向 line3 的第 2 个字符附近（line 索引 3）
+            ok = jump_to_peer(ws, session, key)
+            self.assertTrue(ok)
+            self.assertEqual(opened, [os.path.realpath(other_path)])
+            self.assertEqual(doc.source_buffer.get_property('cursor-position'), before_pos,
+                             '跳转不能移动本地插入光标')
+            self.assertEqual(highlights[-1][0], 3)
+            # head=None 只切文件聚焦，不闪烁也不报错
+            highlights.clear()
+            session.peers[0]['head'] = None
+            self.assertTrue(jump_to_peer(ws, session, key))
+            self.assertEqual(highlights, [])
+            # 文件不存在：弹 toast 且不抛异常
+            session.peers[0]['file'] = 'missing.tex'
+            with mock.patch('setzer.collab.collab_capsule.toast.show') as toast_mock:
+                self.assertFalse(jump_to_peer(ws, session, key))
+                self.assertTrue(toast_mock.called)
+            session.state = 'idle'
+            self.assertFalse(jump_to_peer(ws, session, key))
+            win.set_child(None)
+
+    @unittest.skipUnless(GTK_DISPLAY_AVAILABLE, 'GTK display not available')
+    def test_collab_capsule_lifecycle_sticky_and_avatars(self):
+        import gi
+        gi.require_version('Adw', '1')
+        from gi.repository import Adw, GLib
+        from setzer.app.ui_zoom import UIZoomManager
+        from setzer.collab.ui import CollabHeaderController
+
+        Gtk = self.Gtk
+        with tempfile.TemporaryDirectory() as root:
+            path = os.path.join(root, 'main.tex')
+            with open(path, 'w', encoding='utf-8') as handle:
+                handle.write('hello world\n')
+            doc = self._make_document(path, 'hello world\n')
+            scrolled = Gtk.ScrolledWindow()
+            scrolled.set_child(doc.source_view)
+            overlay = Gtk.Overlay()
+            overlay.set_child(scrolled)
+            doc.view = type('V', (), {
+                'overlay': overlay, 'scrolled_window': scrolled, 'content_stack': None})()
+            win = Gtk.Window()
+            win.set_default_size(700, 500)
+            win.set_child(overlay)
+            win.present()
+            for _ in range(5):
+                while GLib.MainContext.default().iteration(False):
+                    pass
+
+            ws = self._make_workspace(root, doc)
+            view = type('FakeHeaderView', (), {'share_button': Gtk.Button()})()
+            controller = CollabHeaderController(ws, view)
+            self.assertFalse(controller.capsule.get_visible())
+
+            dummy = _DummySession(ws)
+            dummy.state = 'active'
+            dummy.root_dir = root
+            dummy.hello_event = {'you': {'name': 'Sam', 'color': '#3584e4'}}
+            dummy.peers = [
+                {'clientId': 10, 'name': 'Bob', 'color': '#111111', 'file': 'main.tex', 'lastUpdated': 2},
+                {'clientId': 11, 'name': 'Alice', 'color': '#222222', 'file': 'main.tex', 'lastUpdated': 3},
+                {'clientId': 12, 'name': 'Bot', 'color': '#333333', 'file': 'main.tex', 'agent': True, 'lastUpdated': 4},
+            ]
+            ws._collab_session = dummy
+            controller.update_visibility()
+            self.assertTrue(controller.capsule.get_visible())
+            self.assertIs(controller.capsule.get_parent(), overlay)
+            self.assertFalse(overlay.get_measure_overlay(controller.capsule))
+
+            # 胶囊头像直接用 Adw.Avatar：真人 show_initials=True、文本为完整 name；
+            # agent 头像 show_initials=False 且带图标。
+            avatars = []
+
+            def collect(w):
+                if isinstance(w, Adw.Avatar):
+                    avatars.append(w)
+                c = w.get_first_child()
+                while c is not None:
+                    collect(c)
+                    c = c.get_next_sibling()
+            collect(controller.capsule.avatars_box)
+            self.assertEqual(len(avatars), 3)
+            self.assertEqual([a.get_text() for a in avatars], ['Alice', 'Bob', 'Bot'])
+            self.assertEqual([a.get_show_initials() for a in avatars], [True, True, False])
+            self.assertTrue(avatars[2].get_icon_name())
+
+            # Sticky Scroll 避让：可见且有高度时 margin_top = sticky 高 + 6px；不可见时回到 12px。
+            sticky = type('Sticky', (), {'visible': True, '_requested_height': 80, 'drawing_area': None})()
+            controller.capsule.update_sticky_margin(sticky)
+            self.assertEqual(controller.capsule.get_margin_top(), 80 + UIZoomManager.scale_px(6))
+            sticky.visible = False
+            controller.capsule.update_sticky_margin(sticky)
+            self.assertEqual(controller.capsule.get_margin_top(), UIZoomManager.scale_px(12))
+
+            # 停止共享 / 切到项目外文档 → 胶囊隐藏并脱离 overlay，不留残余。
+            dummy.state = 'idle'
+            controller._on_session_changed(dummy)
+            self.assertFalse(controller.capsule.get_visible())
+            self.assertIsNone(controller.capsule.get_parent())
+
+            dummy.state = 'active'
+            outside = self._make_document('/tmp/outside_proj_x.tex', 'x')
+            ws.active_document = outside
+            controller.update_visibility()
+            self.assertFalse(controller.capsule.get_visible())
+            ws.active_document = doc
+            controller.update_visibility()
+            self.assertTrue(controller.capsule.get_visible())
+            self.assertTrue(controller.capsule.discuss_button.get_can_focus())
+
+            controller._update_capsule()
+            ws._collab_session = None
+            controller.update_visibility()
+            self.assertFalse(controller.capsule.get_visible())
+            self.assertIsNone(controller.capsule.get_parent())
+            if controller._capsule_timer_id is not None:
+                controller._on_capsule_timer()
+            win.set_child(None)
+
+    @unittest.skipUnless(GTK_DISPLAY_AVAILABLE, 'GTK display not available')
+    def test_collab_capsule_spacing_and_button_size_tokens(self):
+        # 间距规范（docs/ui-guidelines.md §2.2）与胶囊一致性（§5.5 46px 基线、
+        # 与 .preview-search-capsule / .preview-zoom-controls 同为 6px 内距 + 34×34 按钮）。
+        from gi.repository import Adw, Gdk
+        from setzer.app.ui_zoom import UIZoomManager
+        from setzer.collab.collab_capsule import CollabPresenceCapsule
+
+        Gtk = self.Gtk
+        css_path = os.path.join(REPO, 'data', 'resources', 'style_gtk.css')
+        with open(css_path, encoding='utf-8') as handle:
+            css_text = handle.read()
+
+        # 静态 CSS 约束：不用非档内 2/3px 或负 margin 硬凑，角标不写裸 font-size/font-weight。
+        badge_start = css_text.index('.collab-notify-badge {')
+        badge_block = css_text[badge_start:css_text.index('}', badge_start)]
+        self.assertNotIn('font-size', badge_block)
+        self.assertNotIn('font-weight', badge_block)
+        self.assertIn('var(--setzer-spacing-xs)', badge_block)
+
+        cap_start = css_text.index('.collab-presence-capsule {')
+        cap_block = css_text[cap_start:css_text.index('}', cap_start)]
+        self.assertIn('padding: var(--setzer-spacing-sm);', cap_block)
+        veil_hover_sel = '.collab-presence-capsule button.collab-avatar-button:hover .collab-avatar-hover-veil {'
+        veil_hover_start = css_text.index(veil_hover_sel)
+        veil_hover_block = css_text[veil_hover_start:css_text.index('}', veil_hover_start)]
+        self.assertIn('background-color: @setzer_fill_hover;', veil_hover_block)
+
+        provider = Gtk.CssProvider()
+        provider.load_from_path(css_path)
+        display = Gdk.Display.get_default()
+        Gtk.StyleContext.add_provider_for_display(
+            display, provider, Gtk.STYLE_PROVIDER_PRIORITY_USER)
+        try:
+            cap = CollabPresenceCapsule()
+            cap.apply_metrics()
+            session = type('S', (), {
+                'hello_event': {'you': {'name': 'Me', 'color': '#3584e4'}},
+                'peers': [
+                    {'clientId': 1, 'name': 'Alice', 'color': '#337fdc', 'file': 'a.tex'},
+                ],
+            })()
+            cap.refresh_people(session)
+
+            scale = UIZoomManager.scale_px
+            # 按钮间距统一为规范 sm 档 6px（同预览缩放/查找胶囊），且无分隔线，
+            # 因此「头像之间」与「头像与 chat 之间」按钮间距严格相等（不翻倍）。
+            self.assertEqual(cap.get_spacing(), scale(6))
+            self.assertEqual(cap.avatars_box.get_spacing(), cap.get_spacing())
+            child_types = []
+            c = cap.get_first_child()
+            while c is not None:
+                child_types.append(type(c))
+                self.assertNotIsInstance(c, Gtk.Separator)
+                c = c.get_next_sibling()
+            self.assertEqual(child_types, [Gtk.Box, Gtk.Overlay])
+            self.assertEqual(cap.get_margin_end(), scale(18))
+            self.assertEqual(cap.discuss_badge.get_margin_top(), 0)
+            self.assertEqual(cap.discuss_badge.get_margin_end(), 0)
+            self.assertIn('caption-heading', cap.discuss_badge.get_css_classes())
+
+            def measure_size(w):
+                # GTK4 公开 measure() 含自身 margin，扣除外边距后比较控件本体内容盒尺寸。
+                w_min, _, _, _ = w.measure(Gtk.Orientation.HORIZONTAL, -1)
+                h_min, _, _, _ = w.measure(Gtk.Orientation.VERTICAL, -1)
+                return (
+                    w_min - w.get_margin_start() - w.get_margin_end(),
+                    h_min - w.get_margin_top() - w.get_margin_bottom(),
+                )
+
+            first_avatar_btn = cap.avatars_box.get_first_child()
+            self.assertEqual(measure_size(first_avatar_btn), (scale(34), scale(34)))
+            self.assertEqual(measure_size(cap.discuss_button), (scale(34), scale(34)))
+            # 头像圆直径与可点击按钮尺寸完全一致（34px，不内缩一圈）。
+            overlay = first_avatar_btn.get_child()
+            self.assertIsInstance(overlay, Gtk.Overlay)
+            avatar_widget = overlay.get_child()
+            self.assertIsInstance(avatar_widget, Adw.Avatar)
+            self.assertEqual(avatar_widget.get_size(), scale(34))
+            self.assertEqual(measure_size(avatar_widget), measure_size(first_avatar_btn))
+            # 悬停/按下反馈由头像上方的圆形半透明遮罩承担（不被不透明头像盖住、不吃点击）。
+            veil = None
+            node = overlay.get_first_child()
+            while node is not None:
+                if 'collab-avatar-hover-veil' in node.get_css_classes():
+                    veil = node
+                    break
+                node = node.get_next_sibling()
+            self.assertIsNotNone(veil)
+            self.assertFalse(veil.get_can_target())
+            # 34 + 2×6 = 46px 胶囊高度（46px 垂直基线；不可见控件 measure 返回 0）。
+            # 挂进 Gtk.Window：--setzer-spacing-* 自定义属性定义在 window 选择器上，
+            # 真实界面里胶囊正是 main window 的后代。
+            win = Gtk.Window()
+            win.set_child(cap)
+            cap.set_visible(True)
+            self.assertEqual(measure_size(cap)[1], scale(46))
+
+            # 无协作者时仅显示聊天按钮：空 avatars_box 隐藏，根盒不为其分配 6px spacing，
+            # 胶囊测量为标准正圆（46×46，宽高相等）。
+            session.peers = []
+            cap.refresh_people(session)
+            self.assertFalse(cap.avatars_box.get_visible())
+            w_only, h_only = measure_size(cap)
+            self.assertEqual(w_only, h_only)
+            self.assertEqual(h_only, scale(46))
+
+            # 有协作者时 avatars_box 恢复可见，头像之间与 chat 之间间距一致。
+            session.peers = [
+                {'clientId': 1, 'name': 'Alice', 'color': '#337fdc', 'file': 'a.tex'},
+            ]
+            cap.refresh_people(session)
+            self.assertTrue(cap.avatars_box.get_visible())
+            win.set_child(None)
+            win.destroy()
+        finally:
+            Gtk.StyleContext.remove_provider_for_display(display, provider)
 
     @unittest.skipUnless(GTK_DISPLAY_AVAILABLE, 'GTK display not available')
     def test_qr_code_matrix_decodes_with_zbar(self):
@@ -2146,6 +2573,10 @@ class _DummySession(object):
         self.server = None
         self.compile_info = {}
         self.open_comment_count = 0
+        self.unread_chat_count = 0
+        self.peers = []
+        self.root_dir = (getattr(workspace, 'project_directories', None) or [None])[0]
+        self.hello_event = {}
         self._listeners = []
 
     def connect_listener(self, cb):
