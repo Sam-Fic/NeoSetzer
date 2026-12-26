@@ -185,13 +185,16 @@ function sendAwarenessSnapshot() {
   const states = awareness.getStates();
   for (const [clientId, state] of states.entries()) {
     if (clientId === doc.clientID || !state || !state.user) continue;
+    const name = state.user.name || 'Anonymous';
     const item = {
       clientId,
-      name: state.user.name || 'Anonymous',
+      name,
       color: state.user.color || '#3584e4',
       file: state.file || null,
       anchor: null,
       head: null,
+      lastUpdated: awareness.meta.get(clientId)?.lastUpdated ?? 0,
+      agent: Boolean(state.user.agent) || / · agent$/.test(name),
     };
     const cursor = state.cursor;
     if (cursor && (state.file || cursor.file)) {

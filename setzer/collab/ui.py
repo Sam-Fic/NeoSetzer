@@ -18,6 +18,7 @@
 import os
 import threading
 import time
+import traceback
 from urllib.parse import urlsplit
 
 import gi
@@ -27,6 +28,8 @@ from gi.repository import Adw, Gdk, GLib, Gtk
 
 from setzer.app.service_locator import ServiceLocator
 from setzer.app.ui_zoom import UIZoomManager
+from setzer.collab.collab_capsule import (
+    CollabPresenceCapsule, is_path_in_root, jump_to_peer)
 from setzer.collab.qr import QRCodeWidget
 from setzer.collab.server import (
     TEXWERK_URL, check_texwerk_dir, default_user_name, probe_texwerk)
@@ -47,36 +50,13 @@ class CollabShareDialog(DialogView):
         self.set_can_focus(False)
         self.headerbar.set_title_widget(Adw.WindowTitle(title=_('Live Collaboration')))
 
-        # 左上角 HeaderBar 按钮：共享开关（强调色文字）+ 评论与聊天（纯图标）。
-        # 回调由 CollabHeaderController 绑定。
+        # 左上角 HeaderBar 按钮：仅保留共享开关；评论与聊天入口已移至编辑区右上角的
+        # CollabPresenceCapsule（由 CollabHeaderController 管理）。
         self.share_toggle_button = Gtk.Button(label=_('Start Sharing'))
         self.share_toggle_button.add_css_class('suggested-action')
         self.share_toggle_button.set_valign(Gtk.Align.CENTER)
         self.share_toggle_button.set_tooltip_text(_('Start Sharing'))
         self.headerbar.pack_start(self.share_toggle_button)
-
-        # 纯图标按钮保持原生 icon_name 构造（严格方形、图标居中、原生内边距）；
-        # 外层 Overlay 仅负责把角标挂在按钮右上角外侧，不改变按钮自身尺寸或子件。
-        self.discuss_button = Gtk.Button(icon_name='chat-message-new-symbolic')
-        self.discuss_button.set_valign(Gtk.Align.CENTER)
-        self.discuss_button.set_tooltip_text(_('Open Comments & Chat'))
-        self.discuss_button.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('Open Comments & Chat')])
-        discuss_wrap = Gtk.Overlay()
-        discuss_wrap.set_valign(Gtk.Align.CENTER)
-        discuss_wrap.set_overflow(Gtk.Overflow.VISIBLE)
-        discuss_wrap.set_child(self.discuss_button)
-        self.discuss_badge = Gtk.Label()
-        self.discuss_badge.add_css_class('collab-notify-badge')
-        self.discuss_badge.set_halign(Gtk.Align.END)
-        self.discuss_badge.set_valign(Gtk.Align.START)
-        self.discuss_badge.set_margin_end(-UIZoomManager.scale_px(2))
-        self.discuss_badge.set_margin_top(-UIZoomManager.scale_px(2))
-        self.discuss_badge.set_can_target(False)
-        self.discuss_badge.set_visible(False)
-        discuss_wrap.add_overlay(self.discuss_badge)
-        discuss_wrap.set_measure_overlay(self.discuss_badge, False)
-        self.headerbar.pack_start(discuss_wrap)
 
         self.content_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.content_box.set_valign(Gtk.Align.START)
@@ -137,12 +117,22 @@ class CollabHeaderController(object):
         self._qr_widget = None
         self._qr_hint_label = None
 
+        # 编辑区右上角协作者悬浮胶囊：单实例跟随当前活动文档的 overlay 挂载。
+        self.capsule = CollabPresenceCapsule(on_person_clicked=self._on_capsule_person_clicked)
+        self._capsule_doc = None
+        self._capsule_timer_id = None
+        self._capsule_zoom = UIZoomManager.zoom_level
+
         self.dialog.share_toggle_button.connect('clicked', self._on_header_share_clicked)
-        self.dialog.discuss_button.connect('clicked', self._on_open_discuss_clicked)
+        self.capsule.discuss_button.connect('clicked', self._on_open_discuss_clicked)
 
         self.button.connect('clicked', self._on_share_button_clicked)
         for sig in ('new_active_document', 'document_removed', 'root_state_change'):
             self.workspace.connect(sig, lambda *_args: self.update_visibility())
+        try:
+            self.workspace.connect('preview_presentation_changed', lambda *_args: self._update_capsule())
+        except Exception:
+            pass
         self.settings.connect('settings_changed', self._on_settings_changed)
         self.update_visibility()
 
@@ -156,6 +146,7 @@ class CollabHeaderController(object):
         self.button.set_visible(has_file and show_in_header)
         self._refresh_button_appearance()
         self._sync_session_subscription()
+        self._update_capsule()
 
     def _refresh_button_appearance(self):
         session = self.workspace.get_collab_session() or self._observed_session
@@ -173,6 +164,9 @@ class CollabHeaderController(object):
         self.button.update_property([Gtk.AccessibleProperty.LABEL], [tip])
 
     def _on_settings_changed(self, *_args):
+        if UIZoomManager.zoom_level != self._capsule_zoom:
+            self._capsule_zoom = UIZoomManager.zoom_level
+            self.capsule.apply_metrics()
         self.update_visibility()
         return False
 
@@ -246,6 +240,7 @@ class CollabHeaderController(object):
         self._refresh_button_appearance()
         self._rebuild_if_needed(force=False)
         self._update_dynamic_labels()
+        self._update_capsule()
 
     # ---------- Popover 内容 ----------
 
@@ -654,12 +649,10 @@ class CollabHeaderController(object):
         dialog = self.dialog
         mode, phase = self._structure_key()
         share_btn = dialog.share_toggle_button
-        discuss_btn = dialog.discuss_button
 
         ready = mode == 'ready'
         share_btn.set_visible(ready)
-        discuss_btn.set_visible(ready)
-        self._update_discuss_badge(ready and phase == 'active')
+        self._update_discuss_badge(self.capsule.get_visible())
         if not ready:
             return
 
@@ -677,8 +670,8 @@ class CollabHeaderController(object):
         comments = int(getattr(session, 'open_comment_count', 0) or 0) if session else 0
         unread = int(getattr(session, 'unread_chat_count', 0) or 0) if session else 0
         total = max(0, comments + unread)
-        badge = self.dialog.discuss_badge
-        if total > 0:
+        badge = self.capsule.discuss_badge
+        if active and total > 0:
             badge.set_label('99+' if total > 99 else str(total))
             badge.set_visible(True)
             parts = []
@@ -690,7 +683,86 @@ class CollabHeaderController(object):
         else:
             badge.set_visible(False)
             tip = _('Open Comments & Chat')
-        self.dialog.discuss_button.set_tooltip_text(tip)
+        self.capsule.discuss_button.set_tooltip_text(tip)
+        self.capsule.discuss_button.update_property(
+            [Gtk.AccessibleProperty.LABEL], [tip])
+
+    # ---------- 右上角协作者胶囊 ----------
+
+    def _update_capsule(self):
+        session = self.workspace.get_collab_session()
+        active_session = session is not None and getattr(session, 'state', None) == 'active'
+        doc = self.workspace.get_active_document()
+        is_presentation = False
+        try:
+            if hasattr(self.workspace, 'is_preview_presentation'):
+                is_presentation = bool(self.workspace.is_preview_presentation())
+        except Exception:
+            is_presentation = False
+
+        doc_view = getattr(doc, 'view', None) if doc is not None else None
+        overlay = getattr(doc_view, 'overlay', None) if doc_view is not None else None
+        stack = getattr(doc_view, 'content_stack', None) if doc_view is not None else None
+        editor_visible = True
+        if stack is not None and hasattr(stack, 'get_visible_child_name'):
+            try:
+                editor_visible = stack.get_visible_child_name() in (None, 'editor')
+            except Exception:
+                editor_visible = True
+        filename = doc.get_filename() if (doc is not None and hasattr(doc, 'get_filename')) else None
+        in_root = is_path_in_root(filename, getattr(session, 'root_dir', None)) if active_session else False
+
+        if not (active_session and doc is not None and in_root and overlay is not None
+                and editor_visible and not is_presentation):
+            self.capsule.set_visible(False)
+            self._detach_capsule()
+            self._update_discuss_badge(False)
+            return
+
+        if self.capsule.get_parent() is not overlay:
+            self._detach_capsule()
+            overlay.add_overlay(self.capsule)
+            overlay.set_measure_overlay(self.capsule, False)
+        self._capsule_doc = doc
+        self.capsule.set_visible(True)
+        self.capsule.refresh_people(session)
+        self.capsule.update_sticky_margin(getattr(doc, 'sticky_scroll', None))
+        self._update_discuss_badge(True)
+        self._start_capsule_timer()
+
+    def _detach_capsule(self):
+        parent = self.capsule.get_parent()
+        if parent is not None:
+            if isinstance(parent, Gtk.Overlay):
+                parent.remove_overlay(self.capsule)
+            else:
+                parent.remove(self.capsule)
+        self._capsule_doc = None
+
+    def _start_capsule_timer(self):
+        if self._capsule_timer_id is None:
+            self._capsule_timer_id = GLib.timeout_add(200, self._on_capsule_timer)
+
+    def _on_capsule_timer(self):
+        # Sticky Scroll 高度随滚动/章节变化在 idle 更新，这里仅跟随读值、不变不改 margin。
+        if not self.capsule.get_visible() or self.capsule.get_parent() is None:
+            self._capsule_timer_id = None
+            return False
+        doc = self.workspace.get_active_document()
+        if doc is not self._capsule_doc:
+            self._update_capsule()
+            if not self.capsule.get_visible():
+                self._capsule_timer_id = None
+                return False
+        self.capsule.update_sticky_margin(getattr(doc, 'sticky_scroll', None))
+        return True
+
+    def _on_capsule_person_clicked(self, target_key):
+        session = self.workspace.get_collab_session()
+        try:
+            jump_to_peer(self.workspace, session, target_key)
+        except Exception:
+            traceback.print_exc()
 
     def _on_header_share_clicked(self, button):
         session = self.workspace.get_collab_session()

@@ -893,18 +893,67 @@ toolbarview > * > * > * {
     box-shadow: inset 0 0 0 1px @borders;
 }
 
-/* 协作弹窗标题栏图标数量角标（15px 紧凑胶囊）：libadwaita 1.9 typelib 未导出
-   AdwBadge/AdwIndicatorBin，故沿用 .ai-annotation-badge 的语义色与胶囊几何。
-   颜色全部取自语义令牌，深浅主题与高对比度自动适配。 */
+/* 协作数量角标：libadwaita 1.9 typelib 未导出 AdwBadge/AdwIndicatorBin，
+   沿用 .ai-annotation-badge 的语义色与胶囊几何；文字用标准 caption-heading
+   样式类（§3.1，不写裸 font-size/font-weight），间距取 xs 令牌（§2.2）。 */
 .collab-notify-badge {
-    min-width: 15px;
-    min-height: 15px;
-    padding: 0 3px;
+    min-width: 16px;
+    min-height: 16px;
+    padding: 0 var(--setzer-spacing-xs);
     border-radius: 999px;
     background-color: @theme_selected_bg_color;
     color: @theme_selected_fg_color;
-    font-size: 9px;
-    font-weight: 700;
+}
+
+/* 源码编辑区右上角协作者胶囊：与 .preview-search-capsule / .preview-zoom-controls
+ * 完全同范式——6px（sm 档）内边距 + 34×34px 圆按钮 + 999px 圆角 + 软阴影，不画常驻描边。
+ * 34 + 2×6 = 46px 总高，正好对齐项目 46px 垂直基线（§5.5）。 */
+.collab-presence-capsule {
+    padding: var(--setzer-spacing-sm);
+    border-radius: 999px;
+    background-color: @popover_bg_color;
+    box-shadow: 0 1px 3px @setzer_shadow_deep;
+}
+.collab-presence-capsule button.collab-avatar-button,
+.collab-presence-capsule button.collab-capsule-chat-button {
+    min-width: 34px;
+    min-height: 34px;
+    padding: 0;
+    border-radius: 999px;
+    background-color: transparent;
+    box-shadow: none;
+}
+.collab-presence-capsule button.collab-avatar-button:hover,
+.collab-presence-capsule button.collab-capsule-chat-button:hover {
+    background-color: @setzer_fill_hover;
+}
+.collab-presence-capsule button.collab-avatar-button:active,
+.collab-presence-capsule button.collab-capsule-chat-button:active {
+    background-color: @setzer_fill_active;
+}
+.collab-presence-capsule button.collab-avatar-button:focus-visible,
+.collab-presence-capsule button.collab-capsule-chat-button:focus-visible {
+    box-shadow: inset 0 0 0 2px @theme_selected_bg_color;
+}
+/* 头像铺满 34px 按钮后会盖住按钮自身底色，悬停/按下灰化与焦点环改由头像上方的
+ * 圆形遮罩绘制，令牌与全局 flat 按钮完全一致（@setzer_fill_hover = 前景色 7%）。 */
+.collab-presence-capsule .collab-avatar-hover-veil {
+    border-radius: 999px;
+    background-color: transparent;
+    box-shadow: none;
+}
+.collab-presence-capsule button.collab-avatar-button:hover .collab-avatar-hover-veil {
+    background-color: @setzer_fill_hover;
+}
+.collab-presence-capsule button.collab-avatar-button:active .collab-avatar-hover-veil {
+    background-color: @setzer_fill_active;
+}
+.collab-presence-capsule button.collab-avatar-button:focus-visible .collab-avatar-hover-veil {
+    box-shadow: inset 0 0 0 2px @theme_selected_bg_color;
+}
+.collab-presence-capsule .collab-overflow-label {
+    /* 水平留白 xs 档（4px）：与紧凑头像组内距一致（§2.2）。 */
+    padding: 0 var(--setzer-spacing-xs);
 }
 
 /* Diff 改动编号角标：与 AI 批注角标共用同套 pill 几何与强调色。
@@ -1420,6 +1469,9 @@ box.git-section-box > scrolledwindow {
         box-shadow: inset 0 0 0 1px @borders;
     }
     .preview-search-capsule {
+        box-shadow: inset 0 0 0 1px @borders;
+    }
+    .collab-presence-capsule {
         box-shadow: inset 0 0 0 1px @borders;
     }
     .git-commit-message:focus,

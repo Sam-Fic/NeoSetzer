@@ -7,8 +7,9 @@
 '''TeXWerk 协作者远端光标与选区绘制层（GTK DrawingArea overlay，不进 buffer）。
 
 任何标签都不插入 GtkTextBuffer（避免污染 Y.Text）；只画在 source_view 上方的
-Gtk.Overlay 上，坐标计算方式与 multicursor.py 一致。颜色使用 TeXWerk 分配的
-协作者主题色 + ColorManager 语义表面色，不写死浅/深色背景。
+Gtk.Overlay 上，坐标计算方式与 multicursor.py 一致。远端协作者颜色统一用与
+Adw.Avatar 同款名字哈希对应渐变的上端浅亮色标（与协作者胶囊头像、成员列表头像同色系），
+只在 NeoSetzer 本地显示生效，不改 awareness 上报的颜色协议。
 '''
 
 import traceback
@@ -33,6 +34,42 @@ def _rgba_from_hex(color_hex, fallback=(0.21, 0.52, 0.89)):
     if isinstance(color_hex, str) and rgba.parse(color_hex):
         return (rgba.red, rgba.green, rgba.blue)
     return fallback
+
+
+# libadwaita Adw.Avatar（1.9.x）14 组 linear-gradient 的上端浅亮色标（每组第一个色标，
+# 取自 styles/gtk.css 中 avatar.color1..color14 的 background-image 起点）。
+# 哈希规则与 adw-avatar.c 一致：g_str_hash(完整 text) % 14 + 1（djb2 over UTF-8 字节）。
+# 光标竖线/选区/名字胶囊需要纯色，取渐变中最明亮的一端；胶囊头像仍直接用 Adw.Avatar 渐变组件。
+_ADW_AVATAR_BRIGHT_HEX = (
+    '#83b6ec', '#7ad9f1', '#8de6b1', '#b5e98a', '#f8e359', '#ffcb62', '#ffa95a',
+    '#f78773', '#e973ab', '#cb78d4', '#9e91e8', '#e3cf9c', '#be916d', '#c0bfbc',
+)
+
+
+def _g_str_hash(text):
+    # GLib g_str_hash 在 x86_64 等 char 默认有符号的平台遍历的是 signed char：
+    # UTF-8 多字节字符（中文、全角符号、emoji 等 >= 0x80 的字节）按负数累加。
+    # 若按无符号字节算，ASCII 名字一致，但含中文/emoji 的协作者会算错 color1..14，
+    # 导致胶囊头像（libadwaita 内部用真 g_str_hash）与远端光标/名牌颜色不一致。
+    h = 5381
+    for byte in text.encode('utf-8'):
+        signed_byte = byte - 256 if byte >= 0x80 else byte
+        h = ((h << 5) + h + signed_byte) & 0xFFFFFFFF
+    return h
+
+
+def adw_avatar_color_class(text):
+    '''Adw.Avatar 的 color1..color14 编号；空 text 在 libadwaita 里随机，这里固定兜底。'''
+    value = text if isinstance(text, str) and text else 'Anonymous'
+    return (_g_str_hash(value) % len(_ADW_AVATAR_BRIGHT_HEX)) + 1
+
+
+def adw_avatar_bright_hex(text):
+    return _ADW_AVATAR_BRIGHT_HEX[adw_avatar_color_class(text) - 1]
+
+
+def adw_avatar_bright_rgb(text):
+    return _rgba_from_hex(adw_avatar_bright_hex(text))
 
 
 def _relative_luminance(rgb):
@@ -149,7 +186,7 @@ class DocCursorOverlay(object):
             if head_pos is None:
                 continue
             hx, hy, hh = head_pos
-            r, g, b = _rgba_from_hex(peer.get('color'))
+            r, g, b = adw_avatar_bright_rgb(peer.get('name'))
             anchor_pos = None
             if anchor is not None and anchor != head:
                 try:
