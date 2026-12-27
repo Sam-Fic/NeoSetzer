@@ -1,4 +1,4 @@
-# generated on Sun Dec 27 12:54:34 AM UTC 2026
+# generated on Sun Dec 27 07:48:44 PM UTC 2026
 
 ./data/io.github.sam_fic.NeoSetzer.metainfo.xml.in
 ./data/io.github.sam_fic.NeoSetzer.desktop
@@ -325,6 +325,7 @@
 ./setzer/helpers/persistence.py
 ./setzer/helpers/phitex_compare.py
 ./setzer/helpers/sandbox.py
+./setzer/helpers/scroll_anchor.py
 ./setzer/helpers/scroll_animator.py
 ./setzer/helpers/split_widths.py
 ./setzer/helpers/symbol_categories.py

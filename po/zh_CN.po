@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: NeoSetzer\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-27 07:18+0800\n"
+"POT-Creation-Date: 2026-12-28 03:48+0800\n"
 "PO-Revision-Date: 2026-07-27\n"
 "Last-Translator: NeoSetzer contributors\n"
 "Language-Team: Chinese (Simplified)\n"
@@ -372,7 +372,7 @@ msgstr "{tool} 尚未配置可执行文件。请在首选项 → 常规 → AI �
 msgid "{tool} is not available on this system. Check the executable name in Preferences → General → AI Settings."
 msgstr "{tool} 在此系统上不可用。请在首选项 → 常规 → AI 设置中检查可执行文件名。"
 
-#: setzer/ai_fix/agent_runner.py:599 setzer/collab/agent_mirror.py:434
+#: setzer/ai_fix/agent_runner.py:599 setzer/collab/agent_mirror.py:452
 msgid "Opened {} in terminal"
 msgstr "已在终端中打开 {}"
 
@@ -433,7 +433,7 @@ msgstr "未配置 Agent 工具。请在首选项 → 常规 → AI 设置中添�
 msgid "Please save the document first"
 msgstr "请先保存文档"
 
-#: setzer/ai_fix/agent_session.py:266 setzer/collab/agent_bridge.py:170
+#: setzer/ai_fix/agent_session.py:266 setzer/collab/agent_bridge.py:181
 msgid "Failed to launch agent: {}"
 msgstr "启动 Agent 失败：{}"
 
@@ -457,8 +457,9 @@ msgstr "Agent 工具已更改"
 
 #: setzer/ai_fix/agent_sessions.py:116 setzer/ai_fix/agent_terminal_tabs.py:317
 #: setzer/ai_fix/preview_dialog_viewgtk.py:63
-#: setzer/collab/discuss_window.py:275 setzer/collab/ui.py:380
-#: setzer/collab/ui.py:381
+#: setzer/collab/comment_prompt_dialog.py:364
+#: setzer/collab/discuss_window.py:307 setzer/collab/ui.py:384
+#: setzer/collab/ui.py:385
 #: setzer/dialogs/autosave_recovery/autosave_recovery.py:92
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:1597
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:1629
@@ -666,7 +667,7 @@ msgid "Send to AI Agent"
 msgstr "发送给 AI 代理"
 
 #: setzer/ai_fix/preview_dialog_viewgtk.py:68
-#: setzer/collab/discuss_window.py:339
+#: setzer/collab/discuss_window.py:370
 msgid "Send"
 msgstr "发送"
 
@@ -706,56 +707,56 @@ msgstr "查看更新"
 msgid "Unauthorized host request."
 msgstr "未授权的主机请求。"
 
-#: setzer/collab/agent_bridge.py:134
+#: setzer/collab/agent_bridge.py:145
 msgid "Project does not match this session."
 msgstr "项目与当前会话不匹配。"
 
-#: setzer/collab/agent_bridge.py:160
+#: setzer/collab/agent_bridge.py:171
 msgid "Live Sharing is not active right now."
 msgstr "实时共享当前未启用。"
 
-#: setzer/collab/agent_bridge.py:176
+#: setzer/collab/agent_bridge.py:187
 msgid "Timed out waiting for the agent to start (a confirmation dialog in NeoSetzer may still be open)."
 msgstr "等待 Agent 启动超时（NeoSetzer 中可能仍有确认对话框未关闭）。"
 
-#: setzer/collab/agent_bridge.py:179
+#: setzer/collab/agent_bridge.py:190
 msgid "Agent ({}) started on the host in the project folder."
 msgstr "Agent ({}) 已在主机的项目文件夹中启动。"
 
-#: setzer/collab/agent_bridge.py:180
+#: setzer/collab/agent_bridge.py:191
 msgid "{} started an agent from the browser."
 msgstr "{} 从浏览器启动了 Agent。"
 
-#: setzer/collab/agent_bridge.py:181
+#: setzer/collab/agent_bridge.py:192
 msgid "Started an agent from the browser."
 msgstr "已从浏览器启动 Agent。"
 
-#: setzer/collab/agent_bridge.py:189
+#: setzer/collab/agent_bridge.py:200
 msgid "Could not launch the agent."
 msgstr "无法启动 Agent。"
 
-#: setzer/collab/agent_mirror.py:183
+#: setzer/collab/agent_mirror.py:200
 msgid "Could not deliver the chat message to the agent."
 msgstr "无法将聊天消息发送给 Agent。"
 
-#: setzer/collab/agent_mirror.py:187
+#: setzer/collab/agent_mirror.py:204
 msgid "Failed to forward the chat message: {}"
 msgstr "转发聊天消息失败：{}"
 
-#: setzer/collab/agent_mirror.py:401
+#: setzer/collab/agent_mirror.py:419
 msgid "Could not deliver message to {} terminal: {}"
 msgstr "无法将消息发送到 {} 终端：{}"
 
-#: setzer/collab/agent_mirror.py:413
+#: setzer/collab/agent_mirror.py:431
 #, python-brace-format
 msgid "{tool} is not available on this system."
 msgstr "{tool} 在此系统上不可用。"
 
-#: setzer/collab/agent_mirror.py:420
+#: setzer/collab/agent_mirror.py:438
 msgid "Failed to start {} session: {}"
 msgstr "启动 {} 会话失败：{}"
 
-#: setzer/collab/agent_mirror.py:430
+#: setzer/collab/agent_mirror.py:448
 msgid "Failed to open a terminal window for the agent."
 msgstr "无法为 Agent 打开终端窗口。"
 
@@ -957,63 +958,237 @@ msgid "Could not start local mirror: {}"
 msgstr "无法启动本地镜像：{}"
 
 #: setzer/collab/agent_mirror_dialog.py:500
+#: setzer/collab/comment_prompt_dialog.py:389
 msgid "Copied"
 msgstr "已复制"
 
-#: setzer/collab/ai_sync.py:499
+#: setzer/collab/ai_sync.py:499 setzer/collab/ai_sync.py:575
 msgid "AI agent is disabled in NeoSetzer (Preferences → General → AI Settings)."
 msgstr "NeoSetzer 中已禁用 AI 代理（首选项 → 常规 → AI 设置）。"
 
-#: setzer/collab/ai_sync.py:535
+#: setzer/collab/ai_sync.py:535 setzer/collab/ai_sync.py:573
 msgid "No pending AI annotations to send."
 msgstr "没有待发送的 AI 批注。"
 
-#: setzer/collab/ai_sync.py:554
+#: setzer/collab/ai_sync.py:554 setzer/collab/comment_prompt_dialog.py:418
 #, python-brace-format
 msgid "Sent {count} AI annotation(s) to the agent from NeoSetzer."
 msgstr "已从 NeoSetzer 向代理发送 {count} 条 AI 批注。"
 
-#: setzer/collab/ai_sync.py:560
+#: setzer/collab/ai_sync.py:560 setzer/collab/ai_sync.py:597
 #, python-brace-format
 msgid "Failed to dispatch AI annotations: {reason}"
 msgstr "发送 AI 批注失败：{reason}"
 
-#: setzer/collab/ai_sync.py:566
+#: setzer/collab/ai_sync.py:566 setzer/collab/ai_sync.py:602
 #, python-brace-format
 msgid "Confirm the AI prompt dialog in NeoSetzer to send {count} annotation(s)."
 msgstr "在 NeoSetzer 中确认 AI 提示对话框，以发送 {count} 条批注。"
 
-#: setzer/collab/collab_capsule.py:166 setzer/collab/discuss_window.py:516
+#: setzer/collab/ai_sync.py:571 setzer/collab/session.py:1217
+#: setzer/collab/session.py:1431 setzer/collab/session.py:1570
+msgid "Live collaboration is not active."
+msgstr "实时协作未启用。"
+
+#: setzer/collab/collab_capsule.py:173 setzer/collab/discuss_window.py:587
 #, python-brace-format
 msgid "File not found: {path}"
 msgstr "找不到文件：{path}"
 
-#: setzer/collab/collab_capsule.py:246 setzer/collab/collab_capsule.py:247
-#: setzer/collab/ui.py:729 setzer/collab/ui.py:732
+#: setzer/collab/collab_capsule.py:253 setzer/collab/collab_capsule.py:254
+#: setzer/collab/ui.py:733 setzer/collab/ui.py:736
 msgid "Open Comments & Chat"
 msgstr "打开评论与聊天"
 
-#: setzer/collab/discuss_window.py:105
+#: setzer/collab/comment_prompt_dialog.py:41
+msgid "Prompt from Comments"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:69
+#, python-brace-format
+msgid "{count} selected comment(s) · {ids}"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:75
+msgid "Prompt Preset"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:78
+msgid "Preset"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:79
+msgid "Shared with everyone in this project"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:82
+msgid "New Preset Name"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:90
+#: setzer/collab/comment_prompt_dialog.py:298
+msgid "Save Preset"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:93
+msgid "Delete Preset"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:100
+#: setzer/dialogs/preferences/pages/page_appearance.py:1738
+msgid "Instruction"
+msgstr "指令"
+
+#: setzer/collab/comment_prompt_dialog.py:118
+msgid "Placeholders: {{comments}} (selected threads), {{project}}, {{count}}, {{ids}}, {{files}}. Without {{comments}}, the threads are appended at the end."
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:123
+msgid "Preview Prompt"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:151
+#: setzer/collab/comment_prompt_dialog.py:394
+#: setzer/command_palette/catalog.py:131
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:328
+#: setzer/document/preview/context_menu/context_menu.py:171
+#: setzer/document/preview/context_menu/context_menu.py:250
+#: setzer/popovers/context_menu/context_menu_viewgtk.py:194
+#: setzer/workspace/sidebar/document_structure_page/todos_viewgtk.py:99
+msgid "Copy"
+msgstr "复制"
+
+#: setzer/collab/comment_prompt_dialog.py:153
+msgid "Copy the prompt to the clipboard"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:155
+msgid "Send to Chat"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:157
+msgid "Send the prompt to the project chat, addressed to @agent"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:159
+msgid "Send to AI"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:162
+msgid "Create AI annotations for these comments and send them to the host AI"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:216
+msgid "Default"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:299
+msgid "Save the instruction above as a new project preset"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:302
+msgid "Update Preset"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:303
+msgid "Update this preset with the instruction above"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:336
+msgid "The instruction cannot be empty."
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:342
+msgid "Preset updated"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:346
+msgid "Name the preset first."
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:351
+msgid "Preset saved"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:362
+msgid "Delete Preset?"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:363
+#, python-brace-format
+msgid "“{name}” will be removed for everyone in this project."
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:365
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1598
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:2170
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:2171
+#: setzer/dialogs/preferences/pages/page_appearance.py:921
+#: setzer/dialogs/preferences/pages/page_snippets.py:421
+#: setzer/dialogs/project_build_configuration_viewgtk.py:201
+#: setzer/dialogs/project_build_configuration_viewgtk.py:397
+#: setzer/popovers/context_menu/context_menu_viewgtk.py:197
+#: setzer/workspace/sidebar/document_structure_page/structure.py:677
+msgid "Delete"
+msgstr "删除"
+
+#: setzer/collab/comment_prompt_dialog.py:376
+msgid "Preset deleted"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:401
+msgid "Sent to chat"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:409
+#, python-brace-format
+msgid "Failed to create AI annotations: {reason}"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:413
+msgid "The commented text of every selected thread was deleted or unavailable."
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:422
+#, python-brace-format
+msgid "{count} AI annotation(s) added to the AI tab. {reason}"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:427
+#, python-brace-format
+msgid "{count} thread(s) skipped: their commented text was deleted or unavailable."
+msgstr ""
+
+#: setzer/collab/discuss_window.py:81
+msgid "Select this comment for a prompt"
+msgstr ""
+
+#: setzer/collab/discuss_window.py:84
+#, python-brace-format
+msgid "Select comment {id}"
+msgstr ""
+
+#: setzer/collab/discuss_window.py:115
 msgid "Write a reply…"
 msgstr "写一条回复…"
 
-#: setzer/collab/discuss_window.py:109
+#: setzer/collab/discuss_window.py:119
 msgid "Reply"
 msgstr "回复"
 
-#: setzer/collab/discuss_window.py:145
+#: setzer/collab/discuss_window.py:170
 msgid "Reopen"
 msgstr "重新打开"
 
-#: setzer/collab/discuss_window.py:145
+#: setzer/collab/discuss_window.py:170
 msgid "Resolve"
 msgstr "标记为已解决"
 
-#: setzer/collab/discuss_window.py:191
+#: setzer/collab/discuss_window.py:216
 msgid "Comments & Chat"
 msgstr "评论与聊天"
 
-#: setzer/collab/discuss_window.py:232
+#: setzer/collab/discuss_window.py:259
 #: setzer/workspace/build_log/build_log_controller.py:271
 #: setzer/workspace/build_log/build_log_controller.py:278
 #: setzer/workspace/build_log/build_log_filter_popover.py:102
@@ -1035,8 +1210,8 @@ msgstr "评论与聊天"
 msgid "All"
 msgstr "全部"
 
-#: setzer/collab/discuss_window.py:232 setzer/collab/session.py:1184
-#: setzer/collab/session.py:1200
+#: setzer/collab/discuss_window.py:259 setzer/collab/session.py:1195
+#: setzer/collab/session.py:1211
 #: setzer/dialogs/open_document/open_document.py:46
 #: setzer/dialogs/preferences/pages/page_appearance.py:1512
 #: setzer/document/preview/preview_controller.py:1935
@@ -1046,61 +1221,82 @@ msgstr "全部"
 msgid "Open"
 msgstr "打开"
 
-#: setzer/collab/discuss_window.py:242
+#: setzer/collab/discuss_window.py:269 setzer/collab/discuss_window.py:554
+msgid "Prompt"
+msgstr ""
+
+#: setzer/collab/discuss_window.py:270 setzer/collab/discuss_window.py:557
+msgid "Select comments below to build a prompt"
+msgstr ""
+
+#: setzer/collab/discuss_window.py:274
 msgid "Comment on Selection"
 msgstr "评论选区"
 
-#: setzer/collab/discuss_window.py:278
+#: setzer/collab/discuss_window.py:310
 msgid "Post Comment"
 msgstr "发布评论"
 
-#: setzer/collab/discuss_window.py:306
+#: setzer/collab/discuss_window.py:338
 msgid "Comments"
 msgstr "评论"
 
-#: setzer/collab/discuss_window.py:326
+#: setzer/collab/discuss_window.py:358
 msgid "Link current file and line"
 msgstr "链接当前文件与行号"
 
-#: setzer/collab/discuss_window.py:330
+#: setzer/collab/discuss_window.py:361
 msgid "Include the current cursor location in your message so others can jump to it"
 msgstr "在消息中附带光标位置，方便他人跳转到此处"
 
-#: setzer/collab/discuss_window.py:335
+#: setzer/collab/discuss_window.py:366
 msgid "Message… (@name to mention, Enter to send)"
 msgstr "消息…（@名字 提及，Enter 发送）"
 
-#: setzer/collab/discuss_window.py:347
+#: setzer/collab/discuss_window.py:378
 msgid "Chat"
 msgstr "聊天"
 
-#: setzer/collab/discuss_window.py:418
+#: setzer/collab/discuss_window.py:451
 msgid "Start live collaboration to sync comments and chat here."
 msgstr "启动实时协作，即可在此同步评论与聊天。"
 
-#: setzer/collab/discuss_window.py:495
+#: setzer/collab/discuss_window.py:532
 msgid "No open comments. Switch to “All” to see resolved threads."
 msgstr "没有未关闭的评论。切换到「全部」可查看已解决的讨论串。"
 
-#: setzer/collab/discuss_window.py:497
+#: setzer/collab/discuss_window.py:534
 msgid "No comments yet. Select text in a project file and click “Comment on Selection”."
 msgstr "还没有评论。在项目文件中选中文本，然后点击「评论选区」。"
 
-#: setzer/collab/discuss_window.py:565
+#: setzer/collab/discuss_window.py:554
+#, python-brace-format
+msgid "Prompt ({count})"
+msgstr ""
+
+#: setzer/collab/discuss_window.py:556
+msgid "Compose a prompt from the selected comments for an AI"
+msgstr ""
+
+#: setzer/collab/discuss_window.py:566
+msgid "Select some comments first."
+msgstr ""
+
+#: setzer/collab/discuss_window.py:636
 msgid "Open a project file before adding a comment."
 msgstr "请先打开一个项目文件，再添加评论。"
 
-#: setzer/collab/discuss_window.py:570
+#: setzer/collab/discuss_window.py:641
 #, python-brace-format
 msgid "{path} (line {line}, selected text): {quote}"
 msgstr "{path}（第 {line} 行，选中文本）：{quote}"
 
-#: setzer/collab/discuss_window.py:573
+#: setzer/collab/discuss_window.py:644
 #, python-brace-format
 msgid "{path}, line {line}"
 msgstr "{path}，第 {line} 行"
 
-#: setzer/collab/discuss_window.py:590
+#: setzer/collab/discuss_window.py:661
 msgid "Write a comment first."
 msgstr "请先写一条评论。"
 
@@ -1122,8 +1318,8 @@ msgstr "{name} 请求编译，正在使用 NeoSetzer 构建。"
 msgid "{count} collaborator compile request(s) waiting for your approval."
 msgstr "{count} 个协作方编译请求正等待你批准。"
 
-#: setzer/collab/host_build.py:664 setzer/collab/ui.py:443
-#: setzer/collab/ui.py:445
+#: setzer/collab/host_build.py:664 setzer/collab/ui.py:447
+#: setzer/collab/ui.py:449
 msgid "Compile Now"
 msgstr "立即编译"
 
@@ -1141,40 +1337,53 @@ msgstr "发布共享 PDF 失败：{reason}"
 msgid "Share link QR code"
 msgstr "分享链接二维码"
 
-#: setzer/collab/session.py:725
+#: setzer/collab/session.py:733
 #, python-brace-format
 msgid "Could not add file to the shared session: {reason}"
 msgstr "无法将文件加入共享会话：{reason}"
 
-#: setzer/collab/session.py:1007
+#: setzer/collab/session.py:1015
 #, python-brace-format
 msgid "Shared compile request failed: {reason}"
 msgstr "共享编译请求失败：{reason}"
 
-#: setzer/collab/session.py:1197
+#: setzer/collab/session.py:1208
 #, python-brace-format
 msgid "New comment from {author}: {preview}"
 msgstr "{author} 的新评论：{preview}"
 
-#: setzer/collab/session.py:1206
-msgid "Live collaboration is not active."
-msgstr "实时协作未启用。"
-
-#: setzer/collab/session.py:1252
+#: setzer/collab/session.py:1279
 msgid "Failed to post comment"
 msgstr "发布评论失败"
 
-#: setzer/collab/session.py:1292
+#: setzer/collab/session.py:1319
 msgid "Failed to reply to comment"
 msgstr "回复评论失败"
 
-#: setzer/collab/session.py:1298
+#: setzer/collab/session.py:1325
 msgid "Failed to update comment"
 msgstr "更新评论失败"
 
-#: setzer/collab/session.py:1307
+#: setzer/collab/session.py:1334
 msgid "Failed to send chat message"
 msgstr "发送聊天消息失败"
+
+#: setzer/collab/session.py:1346
+msgid "Failed to save prompt preset"
+msgstr ""
+
+#: setzer/collab/session.py:1364
+msgid "Failed to update prompt preset"
+msgstr ""
+
+#: setzer/collab/session.py:1371
+msgid "Failed to delete prompt preset"
+msgstr ""
+
+#: setzer/collab/session.py:1596
+#, python-brace-format
+msgid "Failed to update collaborator permission: {reason}"
+msgstr ""
 
 #: setzer/collab/ui.py:47
 msgid "Decrease"
@@ -1188,326 +1397,334 @@ msgstr ""
 msgid "Live Collaboration"
 msgstr "实时协作"
 
-#: setzer/collab/ui.py:70 setzer/collab/ui.py:73 setzer/collab/ui.py:711
-#: setzer/collab/ui.py:712
+#: setzer/collab/ui.py:70 setzer/collab/ui.py:73 setzer/collab/ui.py:715
+#: setzer/collab/ui.py:716
 msgid "Start Sharing"
 msgstr "开始分享"
 
-#: setzer/collab/ui.py:174
+#: setzer/collab/ui.py:176
 msgid "Live collaboration active — show share link"
 msgstr "实时协作已开启，显示分享链接"
 
-#: setzer/collab/ui.py:176
+#: setzer/collab/ui.py:178
 msgid "Starting live collaboration…"
 msgstr "正在启动实时协作…"
 
-#: setzer/collab/ui.py:178 setzer/workspace/headerbar/headerbar_viewgtk.py:109
+#: setzer/collab/ui.py:180 setzer/workspace/headerbar/headerbar_viewgtk.py:109
 #: setzer/workspace/headerbar/headerbar_viewgtk.py:111
 msgid "Share Project for Live Collaboration"
 msgstr "分享项目以开启实时协作"
 
-#: setzer/collab/ui.py:336
+#: setzer/collab/ui.py:340
 #, python-brace-format
 msgid "Could not start collaboration: {reason}"
 msgstr "无法启动协作：{reason}"
 
-#: setzer/collab/ui.py:354
+#: setzer/collab/ui.py:358
 #, python-brace-format
 msgid "Sharing {count} open project(s): {names}"
 msgstr ""
 
-#: setzer/collab/ui.py:357
+#: setzer/collab/ui.py:361
 msgid "The share link opens a project list (no ?project= suffix). Projects opened after sharing starts are not included."
 msgstr ""
 
-#: setzer/collab/ui.py:362
+#: setzer/collab/ui.py:366
 msgid "TeXWerk stores its metadata in .texwerk and initializes Git if the folder has none. Your folder is not moved."
 msgstr "TeXWerk 将元数据存放在 .texwerk 中；若文件夹尚无 Git 仓库，它会初始化一个。你的文件夹不会被移动。"
 
-#: setzer/collab/ui.py:375
+#: setzer/collab/ui.py:379
 msgid "Starting TeXWerk and syncing open files…"
 msgstr "正在启动 TeXWerk 并同步已打开的文件…"
 
-#: setzer/collab/ui.py:397 setzer/collab/ui.py:398
+#: setzer/collab/ui.py:401 setzer/collab/ui.py:402
 msgid "Copy Share Link"
 msgstr "复制分享链接"
 
-#: setzer/collab/ui.py:404 setzer/collab/ui.py:405
+#: setzer/collab/ui.py:408 setzer/collab/ui.py:409
 msgid "Open Share Link in Browser"
 msgstr "在浏览器中打开分享链接"
 
-#: setzer/collab/ui.py:411 setzer/collab/ui.py:415
+#: setzer/collab/ui.py:415 setzer/collab/ui.py:419
 msgid "Agent / Local Editor…"
 msgstr "Agent / 本地编辑器…"
 
-#: setzer/collab/ui.py:413
+#: setzer/collab/ui.py:417
 msgid "Mirror this session to a local folder for an external editor or AI agent"
 msgstr "将此会话镜像到本地文件夹，供外部编辑器或 AI Agent 使用"
 
-#: setzer/collab/ui.py:447 setzer/collab/ui.py:448
+#: setzer/collab/ui.py:451 setzer/collab/ui.py:452
 msgid "Dismiss"
 msgstr "忽略"
 
-#: setzer/collab/ui.py:473
+#: setzer/collab/ui.py:477
 msgid "LAN mode: anyone on the same Wi-Fi/Ethernet with this link can edit without a password. Your original files update live. If other devices cannot connect, check your system firewall for this port."
 msgstr "局域网模式：同一 Wi-Fi/以太网内的任何人用此链接即可编辑，无需密码。你的原始文件会实时更新。若其他设备无法连接，请检查系统防火墙是否放行该端口。"
 
-#: setzer/collab/ui.py:475
+#: setzer/collab/ui.py:479
 msgid "Anyone on your Tailscale network with this link can edit in a browser. Your original files update live."
 msgstr "Tailscale 网络内的任何人用此链接即可在浏览器中编辑。你的原始文件会实时更新。"
 
-#: setzer/collab/ui.py:477
+#: setzer/collab/ui.py:481
 msgid "Listening on 127.0.0.1: only local browsers (or SSH/tunnel clients) can reach this link."
 msgstr "仅监听 127.0.0.1：只有本机浏览器（或 SSH/隧道客户端）能访问此链接。"
 
-#: setzer/collab/ui.py:505
+#: setzer/collab/ui.py:509
 msgid "Install and build TeXWerk yourself, then choose its folder. NeoSetzer never downloads or installs TeXWerk and never moves your project."
 msgstr "请自行安装并构建 TeXWerk，然后选择其文件夹。NeoSetzer 不会下载或安装 TeXWerk，也不会移动你的项目。"
 
-#: setzer/collab/ui.py:512
+#: setzer/collab/ui.py:516
 msgid "TeXWerk Folder"
 msgstr "TeXWerk 文件夹"
 
-#: setzer/collab/ui.py:518 setzer/collab/ui.py:608
+#: setzer/collab/ui.py:522 setzer/collab/ui.py:612
 msgid "Checking TeXWerk…"
 msgstr "正在检查 TeXWerk…"
 
-#: setzer/collab/ui.py:522 setzer/collab/ui.py:523
+#: setzer/collab/ui.py:526 setzer/collab/ui.py:527
 msgid "Copy AI Agent install prompt"
 msgstr "复制 AI 代理安装提示"
 
-#: setzer/collab/ui.py:527 setzer/collab/ui.py:528
+#: setzer/collab/ui.py:531 setzer/collab/ui.py:532
 msgid "Repository"
 msgstr "代码仓库"
 
-#: setzer/collab/ui.py:540
+#: setzer/collab/ui.py:544
 msgid "Display Name for Collaborators"
 msgstr "协作方看到的显示名"
 
-#: setzer/collab/ui.py:542
+#: setzer/collab/ui.py:546
 msgid "Account name"
 msgstr "账户名"
 
-#: setzer/collab/ui.py:544
+#: setzer/collab/ui.py:548
 msgid "Leave empty to use your account name"
 msgstr "留空则使用你的账户名"
 
-#: setzer/collab/ui.py:549
+#: setzer/collab/ui.py:553
 msgid "Link Reachability"
 msgstr "链接可达范围"
 
-#: setzer/collab/ui.py:551
+#: setzer/collab/ui.py:555
 msgid "LAN (Same Network)"
 msgstr "局域网（同一网络）"
 
-#: setzer/collab/ui.py:552
+#: setzer/collab/ui.py:556
 msgid "Tailscale Network (LAN fallback)"
 msgstr "Tailscale 网络（无则回退到局域网）"
 
-#: setzer/collab/ui.py:553
+#: setzer/collab/ui.py:557
 msgid "This Computer Only"
 msgstr "仅本机"
 
-#: setzer/collab/ui.py:563
+#: setzer/collab/ui.py:567
 msgid "Fixed Port"
 msgstr ""
 
-#: setzer/collab/ui.py:565
+#: setzer/collab/ui.py:569
 msgid "0 = auto (starts at 5810); 1024-65535 = fixed for bookmarks"
 msgstr ""
 
-#: setzer/collab/ui.py:579
+#: setzer/collab/ui.py:583
 msgid "Web Compile Requests"
 msgstr "网页编译请求"
 
-#: setzer/collab/ui.py:580
+#: setzer/collab/ui.py:584
 msgid "Compiler is always NeoSetzer on this computer"
 msgstr "始终由本机的 NeoSetzer 编译"
 
-#: setzer/collab/ui.py:582
+#: setzer/collab/ui.py:586
 msgid "Auto: NeoSetzer Compiles"
 msgstr "自动：由 NeoSetzer 编译"
 
-#: setzer/collab/ui.py:583
+#: setzer/collab/ui.py:587
 #: setzer/dialogs/preferences/pages/page_build_system.py:1606
 msgid "Ask Me Before Compiling"
 msgstr "编译前先询问"
 
-#: setzer/collab/ui.py:584
+#: setzer/collab/ui.py:588
 #: setzer/dialogs/preferences/pages/page_build_system.py:1607
 msgid "Disabled: Host NeoSetzer Only"
 msgstr "禁用：仅本机 NeoSetzer"
 
-#: setzer/collab/ui.py:611
+#: setzer/collab/ui.py:615
 msgid "TeXWerk Ready"
 msgstr "TeXWerk 已就绪"
 
-#: setzer/collab/ui.py:615
+#: setzer/collab/ui.py:619
 #, python-brace-format
 msgid "Fork ready for PhiTeX host compilation · Node {version}"
 msgstr "分支已就绪，可由 PhiTeX 在本机编译 · Node {version}"
 
-#: setzer/collab/ui.py:620
+#: setzer/collab/ui.py:624
 #: setzer/dialogs/preferences/pages/page_build_system.py:1560
 msgid "TeXWerk Not Ready"
 msgstr "TeXWerk 未就绪"
 
-#: setzer/collab/ui.py:637
+#: setzer/collab/ui.py:641
 msgid "Scan with a device on your Tailscale network to join."
 msgstr "用 Tailscale 网络中的设备扫码加入。"
 
-#: setzer/collab/ui.py:639
+#: setzer/collab/ui.py:643
 msgid "Scan with a phone or tablet on the same Wi-Fi to join."
 msgstr "用同一 Wi-Fi 下的手机或平板扫码加入。"
 
-#: setzer/collab/ui.py:644
+#: setzer/collab/ui.py:648
 msgid "Waiting for collaborators to open the link…"
 msgstr "正在等待协作方打开链接…"
 
-#: setzer/collab/ui.py:651
+#: setzer/collab/ui.py:655
 msgid "No open comments"
 msgstr "没有未关闭的评论"
 
-#: setzer/collab/ui.py:651 setzer/collab/ui.py:726
+#: setzer/collab/ui.py:655 setzer/collab/ui.py:730
 #, python-brace-format
 msgid "Open comments: {count}"
 msgstr "未关闭评论：{count}"
 
-#: setzer/collab/ui.py:654 setzer/collab/ui.py:728
+#: setzer/collab/ui.py:658 setzer/collab/ui.py:732
 #, python-brace-format
 msgid "Unread chat: {count}"
 msgstr "未读聊天：{count}"
 
-#: setzer/collab/ui.py:661
+#: setzer/collab/ui.py:665
 msgid "Compiling with NeoSetzer…"
 msgstr "正在使用 NeoSetzer 编译…"
 
-#: setzer/collab/ui.py:662
+#: setzer/collab/ui.py:666
 msgid "Compiling on server…"
 msgstr "正在服务器上编译…"
 
-#: setzer/collab/ui.py:666
+#: setzer/collab/ui.py:670
 msgid "Last compile succeeded (PDF refreshed in preview)."
 msgstr "上次编译成功（预览中的 PDF 已刷新）。"
 
-#: setzer/collab/ui.py:668
+#: setzer/collab/ui.py:672
 #, python-brace-format
 msgid "Last compile reported {count} error(s)."
 msgstr "上次编译报告了 {count} 个错误。"
 
-#: setzer/collab/ui.py:670
+#: setzer/collab/ui.py:674
 msgid "Build with NeoSetzer (Ctrl+S / F5) to share the PDF."
 msgstr "用 NeoSetzer 构建（Ctrl+S / F5）以分享 PDF。"
 
-#: setzer/collab/ui.py:672
+#: setzer/collab/ui.py:676
 msgid "Ctrl+S compiles via TeXWerk and refreshes the preview."
 msgstr "Ctrl+S 会通过 TeXWerk 编译并刷新预览。"
 
-#: setzer/collab/ui.py:677
+#: setzer/collab/ui.py:681
 msgid "Compiler & timing are controlled by this computer's NeoSetzer (PhiTeX). TeXWerk only syncs text and serves PDFs to browsers."
 msgstr "编译与计时由本机的 NeoSetzer（PhiTeX）控制。TeXWerk 只负责同步文本并向浏览器提供 PDF。"
 
-#: setzer/collab/ui.py:681
+#: setzer/collab/ui.py:685
 msgid "Upstream TeXWerk detected: compilation runs on the TeXWerk server. Install the Sam-Fic/texwerk fork to compile locally with PhiTeX."
 msgstr "检测到上游 TeXWerk：编译在 TeXWerk 服务器上进行。安装 Sam-Fic/texwerk 分支即可用 PhiTeX 在本机编译。"
 
-#: setzer/collab/ui.py:691
+#: setzer/collab/ui.py:695
 #, python-brace-format
 msgid "{count} compile request(s) from {names}"
 msgstr "来自 {names} 的 {count} 个编译请求"
 
-#: setzer/collab/ui.py:707 setzer/collab/ui.py:708
+#: setzer/collab/ui.py:711 setzer/collab/ui.py:712
 msgid "Stop Sharing"
 msgstr "停止分享"
 
-#: setzer/collab/ui.py:860
+#: setzer/collab/ui.py:913
+msgid "Can edit"
+msgstr ""
+
+#: setzer/collab/ui.py:914
+msgid "View only"
+msgstr ""
+
+#: setzer/collab/ui.py:927
 #, python-brace-format
 msgid "Collaborators here ({count})"
 msgstr "当前在线协作方（{count}）"
 
-#: setzer/collab/ui.py:869
+#: setzer/collab/ui.py:947
 msgid "Choose the folder where you built TeXWerk."
 msgstr "选择你构建 TeXWerk 的文件夹。"
 
-#: setzer/collab/ui.py:870
+#: setzer/collab/ui.py:948
 msgid "TeXWerk folder not found."
 msgstr "找不到 TeXWerk 文件夹。"
 
-#: setzer/collab/ui.py:871
+#: setzer/collab/ui.py:949
 msgid "Not a TeXWerk checkout."
 msgstr "不是 TeXWerk 检出目录。"
 
-#: setzer/collab/ui.py:872
+#: setzer/collab/ui.py:950
 msgid "src/server/main.ts is missing from the TeXWerk folder."
 msgstr "TeXWerk 文件夹中缺少 src/server/main.ts。"
 
-#: setzer/collab/ui.py:873
+#: setzer/collab/ui.py:951
 msgid "TeXWerk web client is not built (run npm run build)."
 msgstr "TeXWerk 网页客户端尚未构建（请运行 npm run build）。"
 
-#: setzer/collab/ui.py:874
+#: setzer/collab/ui.py:952
 msgid "TeXWerk dependencies are missing (run npm ci)."
 msgstr "缺少 TeXWerk 依赖（请运行 npm ci）。"
 
-#: setzer/collab/ui.py:875
+#: setzer/collab/ui.py:953
 msgid "bubblewrap (bwrap) is required for isolation."
 msgstr "需要 bubblewrap（bwrap）以实现隔离。"
 
-#: setzer/collab/ui.py:876
+#: setzer/collab/ui.py:954
 msgid "Node.js >= 22.18 was not found."
 msgstr "未找到 Node.js >= 22.18。"
 
-#: setzer/collab/ui.py:877
+#: setzer/collab/ui.py:955
 msgid "Node.js failed to run."
 msgstr "Node.js 无法运行。"
 
-#: setzer/collab/ui.py:878
+#: setzer/collab/ui.py:956
 msgid "Node.js 22.18 or newer is required."
 msgstr "需要 Node.js 22.18 或更新版本。"
 
-#: setzer/collab/ui.py:879
+#: setzer/collab/ui.py:957
 msgid "Project directory is missing."
 msgstr "缺少项目目录。"
 
-#: setzer/collab/ui.py:880
+#: setzer/collab/ui.py:958
 msgid "Could not launch the collaboration server."
 msgstr "无法启动协作服务器。"
 
-#: setzer/collab/ui.py:881
+#: setzer/collab/ui.py:959
 msgid "Timed out waiting for the TeXWerk server."
 msgstr "等待 TeXWerk 服务器超时。"
 
-#: setzer/collab/ui.py:882
+#: setzer/collab/ui.py:960
 msgid "TeXWerk server exited during startup."
 msgstr "TeXWerk 服务器在启动过程中退出。"
 
-#: setzer/collab/ui.py:883
+#: setzer/collab/ui.py:961
 msgid "TeXWerk is not ready."
 msgstr "TeXWerk 未就绪。"
 
-#: setzer/collab/ui.py:884
+#: setzer/collab/ui.py:962
 msgid "Project was reloaded on the server."
 msgstr "项目已在服务器上重新加载。"
 
-#: setzer/collab/ui.py:889
+#: setzer/collab/ui.py:967
 msgid "TeXWerk server did not start."
 msgstr "TeXWerk 服务器未启动。"
 
-#: setzer/collab/ui.py:891
+#: setzer/collab/ui.py:969
 #, python-brace-format
 msgid "Connection closed by TeXWerk ({detail})."
 msgstr "TeXWerk 已关闭连接（{detail}）。"
 
-#: setzer/collab/ui.py:894
+#: setzer/collab/ui.py:972
 #, python-brace-format
 msgid "Port {port} is already in use. Close the other program sharing it or choose another port."
 msgstr ""
 
-#: setzer/collab/ui.py:896
+#: setzer/collab/ui.py:974
 msgid "TeXWerk server reported an error."
 msgstr "TeXWerk 服务器报告了一个错误。"
 
-#: setzer/collab/ui.py:998
+#: setzer/collab/ui.py:1076
 msgid "Open a saved project file before starting live sharing."
 msgstr "请先打开一个已保存的项目文件，再开始实时分享。"
 
@@ -1627,7 +1844,7 @@ msgstr "导出项目包"
 
 #: setzer/command_palette/catalog.py:116
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:293
-#: setzer/document/preview/preview_presenter.py:1533
+#: setzer/document/preview/preview_presenter.py:1613
 msgid "Print"
 msgstr "打印"
 
@@ -1733,7 +1950,7 @@ msgstr "编辑"
 #: setzer/dialogs/project_search_replace.py:373
 #: setzer/popovers/context_menu/context_menu_viewgtk.py:186
 #: setzer/workspace/build_log/build_log_controller.py:372
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1341
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1366
 #: setzer/workspace/sidebar/ai_page/ai_page.py:552
 msgid "Undo"
 msgstr "撤销"
@@ -1751,15 +1968,6 @@ msgstr "重做"
 #: setzer/popovers/context_menu/context_menu_viewgtk.py:192
 msgid "Cut"
 msgstr "剪切"
-
-#: setzer/command_palette/catalog.py:131
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:328
-#: setzer/document/preview/context_menu/context_menu.py:171
-#: setzer/document/preview/context_menu/context_menu.py:250
-#: setzer/popovers/context_menu/context_menu_viewgtk.py:194
-#: setzer/workspace/sidebar/document_structure_page/todos_viewgtk.py:99
-msgid "Copy"
-msgstr "复制"
 
 #: setzer/command_palette/catalog.py:132
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:329
@@ -2077,9 +2285,9 @@ msgstr "Diff 视图"
 #: setzer/command_palette/catalog.py:185
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:320
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:135
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1892
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1917
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:369
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1114
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1121
 msgid "Fullscreen PDF Preview"
 msgstr "全屏 PDF 预览"
 
@@ -2087,7 +2295,7 @@ msgstr "全屏 PDF 预览"
 #: setzer/document/preview/context_menu/context_menu.py:235
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:387
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:389
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1102
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1109
 msgid "Refresh Diff"
 msgstr "刷新 Diff"
 
@@ -2144,7 +2352,7 @@ msgstr "NeoSetzer 中的 Typst"
 
 #: setzer/command_palette/catalog.py:196 setzer/command_palette/catalog.py:197
 #: setzer/dialogs/document_wizard/pages/page_general_settings.py:367
-#: setzer/document/preview/preview_presenter.py:1602
+#: setzer/document/preview/preview_presenter.py:1682
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:151
 #: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:569
 msgid "Document"
@@ -2519,6 +2727,7 @@ msgid "Entry Actions"
 msgstr "条目操作"
 
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:521
+#: setzer/document/preview/preview_presenter.py:272
 msgid "Details"
 msgstr "详情"
 
@@ -2633,9 +2842,9 @@ msgstr "无法加载参考文献"
 
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:1101
 #: setzer/dialogs/save_document/save_document.py:444
-#: setzer/document/document_viewgtk.py:187
+#: setzer/document/document_viewgtk.py:188
 #: setzer/workspace/preview_panel/snippet_preview_view.py:104
-#: setzer/workspace/workspace.py:383 setzer/workspace/workspace.py:386
+#: setzer/workspace/workspace.py:384 setzer/workspace/workspace.py:387
 msgid "Retry"
 msgstr "重试"
 
@@ -2734,18 +2943,6 @@ msgstr "删除 BibTeX 条目？"
 #, python-brace-format
 msgid "Delete “{key}” from this bibliography? This can be undone when the file is open in NeoSetzer."
 msgstr "要从此参考文献库中删除“{key}”吗？文件在 NeoSetzer 中打开时可撤销此操作。"
-
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1598
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:2170
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:2171
-#: setzer/dialogs/preferences/pages/page_appearance.py:921
-#: setzer/dialogs/preferences/pages/page_snippets.py:421
-#: setzer/dialogs/project_build_configuration_viewgtk.py:201
-#: setzer/dialogs/project_build_configuration_viewgtk.py:397
-#: setzer/popovers/context_menu/context_menu_viewgtk.py:197
-#: setzer/workspace/sidebar/document_structure_page/structure.py:677
-msgid "Delete"
-msgstr "删除"
 
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:1626
 msgid "Format Bibliography?"
@@ -6176,10 +6373,6 @@ msgstr "仅在聊天中回答"
 msgid "Do not let the agent edit, create, delete or write files"
 msgstr "不允许 Agent 编辑、创建、删除或写入文件"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:1738
-msgid "Instruction"
-msgstr "指令"
-
 #: setzer/dialogs/preferences/pages/page_appearance.py:1815
 msgid "Add Tool"
 msgstr "添加工具"
@@ -8624,7 +8817,7 @@ msgid "Skip This Version"
 msgstr "跳过此版本"
 
 #: setzer/dialogs/update_page/update_page.py:203
-#: setzer/document/preview/preview_viewgtk.py:756
+#: setzer/document/preview/preview_viewgtk.py:759
 msgid "Try Again"
 msgstr "重试"
 
@@ -8652,7 +8845,7 @@ msgid "Open Available ({count})"
 msgstr "打开可用文档（{count}）"
 
 #: setzer/dialogs/workspace_missing_documents/workspace_missing_documents.py:100
-#: setzer/document/document_viewgtk.py:189
+#: setzer/document/document_viewgtk.py:190
 msgid "Locate…"
 msgstr "定位…"
 
@@ -8931,7 +9124,7 @@ msgid "The bibliography changed outside NeoSetzer"
 msgstr "参考文献库已在 NeoSetzer 外部被更改"
 
 #: setzer/document/build_system/build_system.py:471
-#: setzer/document/preview/preview.py:3549
+#: setzer/document/preview/preview.py:3627
 #: setzer/workspace/actions/actions.py:2824
 msgid "Sync data is being updated in the background. Try again in a moment."
 msgstr "同步数据正在后台更新，请稍候再试。"
@@ -9034,24 +9227,24 @@ msgstr "光标处没有 LaTeX 命令"
 msgid "Open Full Page"
 msgstr "打开完整页面"
 
-#: setzer/document/document.py:1199
+#: setzer/document/document.py:1234
 msgid "Not saved: parts of the file could not be decoded"
 msgstr "未保存：文件部分内容无法解码"
 
-#: setzer/document/document.py:1222
+#: setzer/document/document.py:1257
 msgid "Not saved: the file has changed on disk"
 msgstr "未保存：文件已在磁盘上被更改"
 
-#: setzer/document/document.py:1231
+#: setzer/document/document.py:1266
 msgid "Not saved: the document could not be loaded. Use Locate… or Retry before saving."
 msgstr "未保存：无法加载此文档。请先使用「定位…」或「重试」，然后再保存。"
 
-#: setzer/document/document.py:1256
+#: setzer/document/document.py:1291
 #, python-brace-format
 msgid "the document contains characters that cannot be encoded as {encoding}"
 msgstr "文档中包含无法以 {encoding} 编码的字符"
 
-#: setzer/document/document.py:1307
+#: setzer/document/document.py:1342
 #, python-brace-format
 msgid "Could not save document: {error}"
 msgstr "无法保存文档：{error}"
@@ -9076,11 +9269,11 @@ msgstr "定位文档"
 msgid "The selected file could not be opened"
 msgstr "无法打开所选文件"
 
-#: setzer/document/document_viewgtk.py:171
+#: setzer/document/document_viewgtk.py:172
 msgid "Document Unavailable"
 msgstr "文档不可用"
 
-#: setzer/document/document_viewgtk.py:173
+#: setzer/document/document_viewgtk.py:174
 msgid "The file could not be loaded. It may have been moved, deleted, or is temporarily inaccessible."
 msgstr "无法加载文件。它可能已被移动、删除，或暂时无法访问。"
 
@@ -9183,7 +9376,7 @@ msgid "Close Search"
 msgstr "关闭搜索"
 
 #: setzer/document/preview/context_menu/context_menu.py:519
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1737
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1762
 #, python-brace-format
 msgid "of {total}"
 msgstr "/ {total}"
@@ -9287,19 +9480,19 @@ msgstr "排版效果"
 msgid "No Typeset Crop Available"
 msgstr "没有可用的排版裁剪"
 
-#: setzer/document/preview/preview.py:3626
+#: setzer/document/preview/preview.py:3704
 msgid "Could not map to the source: the SyncTeX query timed out. Try again."
 msgstr "无法定位源文件：SyncTeX 查询超时，请重试。"
 
-#: setzer/document/preview/preview.py:3628
+#: setzer/document/preview/preview.py:3706
 msgid "Could not map to the source: the synctex tool was not found."
 msgstr "无法定位源文件：未找到 synctex 工具。"
 
-#: setzer/document/preview/preview.py:3630
+#: setzer/document/preview/preview.py:3708
 msgid "Could not map to the source: backward sync is not available for this document type."
 msgstr "无法定位源文件：此类型的文档不支持反向同步。"
 
-#: setzer/document/preview/preview.py:3632
+#: setzer/document/preview/preview.py:3710
 msgid "Could not map to the source. Rebuild the document with SyncTeX enabled."
 msgstr "无法定位源文件。请启用 SyncTeX 后重新构建文档。"
 
@@ -9348,28 +9541,28 @@ msgstr ""
 "\n"
 "{uri}"
 
-#: setzer/document/preview/preview_presenter.py:257
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:616
+#: setzer/document/preview/preview_presenter.py:267
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:629
 msgid "Failed to typeset the diff; the document may have errors"
 msgstr "Diff 排版失败：文档可能有编译错误"
 
-#: setzer/document/preview/preview_presenter.py:1471
+#: setzer/document/preview/preview_presenter.py:1551
 msgid "This page is too large to copy or save as an image."
 msgstr "此页面太大，无法复制或另存为图像。"
 
-#: setzer/document/preview/preview_presenter.py:1485
+#: setzer/document/preview/preview_presenter.py:1565
 msgid "Save Image As"
 msgstr "另存为"
 
-#: setzer/document/preview/preview_presenter.py:1592
+#: setzer/document/preview/preview_presenter.py:1672
 msgid "No printer available"
 msgstr "没有可用的打印机"
 
-#: setzer/document/preview/preview_presenter.py:1597
+#: setzer/document/preview/preview_presenter.py:1677
 msgid "Could not prepare print data"
 msgstr "无法准备打印数据"
 
-#: setzer/document/preview/preview_presenter.py:1611
+#: setzer/document/preview/preview_presenter.py:1691
 #, python-brace-format
 msgid "Printing failed: {message}"
 msgstr "打印失败：{message}"
@@ -9384,112 +9577,112 @@ msgid "PDF Build Failed, Showing Previous Version"
 msgstr "PDF 构建失败，显示上一版本"
 
 #: setzer/document/preview/preview_viewgtk.py:372
-#: setzer/document/preview/preview_viewgtk.py:754
-#: setzer/document/preview/preview_viewgtk.py:755
+#: setzer/document/preview/preview_viewgtk.py:757
+#: setzer/document/preview/preview_viewgtk.py:758
 msgid "Reload Preview"
 msgstr "重新加载预览"
 
-#: setzer/document/preview/preview_viewgtk.py:754
+#: setzer/document/preview/preview_viewgtk.py:757
 msgid "PDF changed on disk"
 msgstr "磁盘上的 PDF 已更改"
 
-#: setzer/document/preview/preview_viewgtk.py:755
+#: setzer/document/preview/preview_viewgtk.py:758
 msgid "PDF is no longer available on disk; showing the previous version"
 msgstr "磁盘上的 PDF 已不可用；正在显示上一版本"
 
-#: setzer/document/preview/preview_viewgtk.py:756
+#: setzer/document/preview/preview_viewgtk.py:759
 msgid "The changed PDF is not ready yet; showing the previous version"
 msgstr "更改后的 PDF 尚未就绪；正在显示上一版本"
 
-#: setzer/document/preview/preview_viewgtk.py:778
+#: setzer/document/preview/preview_viewgtk.py:781
 msgid "PDF build failed, showing previous version"
 msgstr "PDF 构建失败，显示上一版本"
 
-#: setzer/document/preview/preview_viewgtk.py:948
+#: setzer/document/preview/preview_viewgtk.py:966
 msgid "Building…"
 msgstr "正在构建…"
 
-#: setzer/document/preview/preview_viewgtk.py:986
+#: setzer/document/preview/preview_viewgtk.py:1004
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:537
 msgid "No Preview Available"
 msgstr "无预览可用"
 
-#: setzer/document/preview/preview_viewgtk.py:987
+#: setzer/document/preview/preview_viewgtk.py:1005
 msgid "To show a .pdf preview of your document, click the build button in the headerbar"
 msgstr "要显示文档的 .pdf 预览，请点击标题栏中的构建按钮"
 
-#: setzer/document/preview/preview_viewgtk.py:990
+#: setzer/document/preview/preview_viewgtk.py:1008
 msgid "Build Failed"
 msgstr "构建失败"
 
-#: setzer/document/preview/preview_viewgtk.py:991
+#: setzer/document/preview/preview_viewgtk.py:1009
 msgid "Check the build log for errors"
 msgstr "请检查构建日志中的错误"
 
-#: setzer/document/preview/preview_viewgtk.py:1017
-#: setzer/document/preview/preview_viewgtk.py:1128
-#: setzer/document/preview/preview_viewgtk.py:1145
+#: setzer/document/preview/preview_viewgtk.py:1035
+#: setzer/document/preview/preview_viewgtk.py:1146
+#: setzer/document/preview/preview_viewgtk.py:1163
 msgid "Nothing to Compare Yet"
 msgstr "还没有可比较的内容"
 
-#: setzer/document/preview/preview_viewgtk.py:1019
-#: setzer/document/preview/preview_viewgtk.py:1133
+#: setzer/document/preview/preview_viewgtk.py:1037
+#: setzer/document/preview/preview_viewgtk.py:1151
 msgid "Set a baseline first: Diff then shows what changed since that point"
 msgstr "先取一个基线：之后 Diff 会显示自那一点起改了什么"
 
-#: setzer/document/preview/preview_viewgtk.py:1031
+#: setzer/document/preview/preview_viewgtk.py:1049
 msgid "Set Baseline Now"
 msgstr "以当前文档为基线"
 
-#: setzer/document/preview/preview_viewgtk.py:1032
+#: setzer/document/preview/preview_viewgtk.py:1050
 msgid "Compare Against the Document as It Is Right Now"
 msgstr "与\"此刻的文档\"比较"
 
-#: setzer/document/preview/preview_viewgtk.py:1034
+#: setzer/document/preview/preview_viewgtk.py:1052
 msgid "Compare With HEAD"
 msgstr "与 HEAD 比较"
 
-#: setzer/document/preview/preview_viewgtk.py:1035
+#: setzer/document/preview/preview_viewgtk.py:1053
 msgid "Compare the Working Tree Against the Last Commit"
 msgstr "把工作区与最后一次提交比较"
 
-#: setzer/document/preview/preview_viewgtk.py:1037
+#: setzer/document/preview/preview_viewgtk.py:1055
 msgid "Refresh"
 msgstr "刷新"
 
-#: setzer/document/preview/preview_viewgtk.py:1038
+#: setzer/document/preview/preview_viewgtk.py:1056
 msgid "Re-Run the Comparison With the Current Baseline"
 msgstr "用当前基线重新比较一次"
 
-#: setzer/document/preview/preview_viewgtk.py:1126
+#: setzer/document/preview/preview_viewgtk.py:1144
 msgid "See What Changed Since the Last Commit"
 msgstr "查看上次提交以来的改动"
 
-#: setzer/document/preview/preview_viewgtk.py:1130
+#: setzer/document/preview/preview_viewgtk.py:1148
 msgid "Including your own edits and the agent's. Nothing to commit or install — this is just a view."
 msgstr "包括你自己的改动和 agent 的改动。不会提交或安装任何东西——这只是一个视图。"
 
-#: setzer/document/preview/preview_viewgtk.py:1135
+#: setzer/document/preview/preview_viewgtk.py:1153
 msgid "No Changes"
 msgstr "没有改动"
 
-#: setzer/document/preview/preview_viewgtk.py:1137
+#: setzer/document/preview/preview_viewgtk.py:1155
 msgid "The document is identical to the baseline"
 msgstr "文档与基线完全一致"
 
-#: setzer/document/preview/preview_viewgtk.py:1139
+#: setzer/document/preview/preview_viewgtk.py:1157
 msgid "No Typeset Changes"
 msgstr "排版无变化"
 
-#: setzer/document/preview/preview_viewgtk.py:1141
+#: setzer/document/preview/preview_viewgtk.py:1159
 msgid "The source differs from the baseline, but the typeset PDF is unchanged. Edits such as comments or preamble-only lines do not appear in the PDF."
 msgstr "源码与基线不同，但排版后的 PDF 未改变。注释或仅出现在导言区的修改不会体现在 PDF 中。"
 
-#: setzer/document/preview/preview_viewgtk.py:1148
+#: setzer/document/preview/preview_viewgtk.py:1166
 msgid "Comparing against: {}. Waiting for a build to produce changes."
 msgstr "正在与{}比较。等待一次构建产出改动。"
 
-#: setzer/document/preview/preview_viewgtk.py:1152
+#: setzer/document/preview/preview_viewgtk.py:1170
 msgid "A baseline is set. Waiting for a build to produce changes."
 msgstr "已取基线。等待一次构建产出改动。"
 
@@ -11324,146 +11517,146 @@ msgstr "出于安全考虑，帮助页面在禁用 JavaScript 的情况下渲染
 msgid "PDF Preview"
 msgstr "PDF 预览"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:619
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:644
 msgid "Click Refresh to typeset the diff"
 msgstr "点击“刷新”以排版 Diff"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:706
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:731
 #, python-brace-format
 msgid "the last commit ({sha})"
 msgstr "上次提交（{sha}）"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:707
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:732
 msgid "the last commit"
 msgstr "上次提交"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:709
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:734
 msgid "a snapshot you took"
 msgstr "你取的快照"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:711
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:736
 msgid "the document before the AI task"
 msgstr "AI 任务前的文档"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:712
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:737
 msgid "an earlier snapshot"
 msgstr "更早的快照"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:771
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:796
 msgid "Typeset diffs need PhiTeX 1.0.3 or newer"
 msgstr "排版级 Diff 需要 PhiTeX 1.0.3 或更新版本"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:772
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:797
 msgid "Typeset diffs need latexdiff (install it with TeX Live or MiKTeX)"
 msgstr "排版级 Diff 需要 latexdiff（可通过 TeX Live 或 MiKTeX 安装）"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:774
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:799
 msgid "No LaTeX compiler is available for typeset diffs"
 msgstr "没有可用于排版级 Diff 的 LaTeX 编译器"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:972
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:997
 msgid "The source differs from the baseline, but the typeset PDF is unchanged"
 msgstr "源码与基线不同，但排版后的 PDF 未改变"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:976
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1001
 msgid "No changes since the baseline"
 msgstr "自基线以来没有改动"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:979
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1004
 msgid "Set a baseline first"
 msgstr "请先取一个基线"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:982
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1312
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1007
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1337
 msgid "The typeset diff needs a running PhiTeX build"
 msgstr "排版级 Diff 需要 PhiTeX 正在运行"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:986
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1318
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1011
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1343
 msgid "The typeset diff needs latexdiff and a working LaTeX compiler"
 msgstr "排版级 Diff 需要 latexdiff 和可用的 LaTeX 编译器"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:993
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1018
 msgid "Diff works on LaTeX documents only"
 msgstr "Diff 只适用于 LaTeX 文档"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:994
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1019
 msgid "Save the document before taking a baseline"
 msgstr "取基线前请先保存文档"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:995
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1020
 msgid "This document has no build chain yet"
 msgstr "这份文档还没有构建链"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:996
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1021
 msgid "Could not take a baseline snapshot here"
 msgstr "无法在此处创建基线快照"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:997
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1022
 msgid "This folder is not a Git repository"
 msgstr "这个文件夹不是 Git 仓库"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1164
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1189
 msgid "Accept Others ({})"
 msgstr "接受其余 {} 处"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1166
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1191
 msgid "Accept all pending changes except those marked as undecided"
 msgstr "接受所有待处理改动，标记为“未定”的除外"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1168
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1345
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1193
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1352
 msgid "Accept All"
 msgstr "全部接受"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1169
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1194
 msgid "Accept all pending changes"
 msgstr "接受所有待处理的改动"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1313
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1338
 msgid "Could not build the accepted-state preview: a pending change could not be located"
 msgstr "无法生成已接受状态预览：有一处待定改动无法定位"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1321
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1346
 msgid "Could not build the accepted-state preview"
 msgstr "无法生成已接受状态预览"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1338
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1363
 msgid "Accepted {} change"
 msgid_plural "Accepted {} changes"
 msgstr[0] "已接受 {} 处改动"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1366
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1391
 msgid "Showing accepted changes — click one to restore it"
 msgstr "正在显示已接受的改动——点击其中一处可恢复"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1369
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1394
 msgid "This file is not in the last commit, so all of it shows as added"
 msgstr "这个文件不在上次提交里，所以整篇都显示为新增"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1372
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1397
 msgid "Comparing the working tree with the last commit"
 msgstr "正在比较工作区与上次提交"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1633
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1658
 msgid "Maximum zoom level reached"
 msgstr "已达到最大缩放级别"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1635
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1660
 msgid "Minimum zoom level reached"
 msgstr "已达到最小缩放级别"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1719
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1744
 msgid "Build failed — showing the previous PDF"
 msgstr "构建失败——显示上一版 PDF"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1745
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1746
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1770
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1771
 msgid "No Preview"
 msgstr "无预览"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1891
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1113
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1916
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1120
 msgid "Exit Fullscreen PDF Preview"
 msgstr "退出全屏 PDF 预览"
 
@@ -11478,7 +11671,7 @@ msgid "TikZ Snippet Preview"
 msgstr "TikZ 片段预览"
 
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:192
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1282
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1289
 msgid "Review Changes Since the Baseline"
 msgstr "查看自基线以来的改动"
 
@@ -11505,18 +11698,18 @@ msgstr "设置缩放级别"
 
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:344
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:347
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1099
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1106
 msgid "Magnifier: hold left mouse button on the PDF to zoom"
 msgstr "放大镜：按住左键在 PDF 上缩放"
 
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:355
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1100
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1107
 msgid "Select an Area for AI Annotation"
 msgstr "选择用于 AI 批注的区域"
 
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:379
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:381
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1101
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1108
 msgid "Detach Preview to Separate Window"
 msgstr "将预览分离到独立窗口"
 
@@ -11535,20 +11728,20 @@ msgstr "接受这处改动"
 msgid "Put the cursor inside a tikzpicture to preview it here"
 msgstr "把光标移入 tikzpicture 内即可在此预览"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:964
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:971
 msgid "Updating…"
 msgstr "正在更新…"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1284
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1291
 #, python-brace-format
 msgid "{base} — new changes"
 msgstr "{base} — 有新改动"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1319
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1326
 msgid "{} accepted"
 msgstr "已接受 {} 处"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1322
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1329
 msgid "{} change"
 msgid_plural "{} changes"
 msgstr[0] "{} 处改动"
@@ -12308,33 +12501,33 @@ msgstr "查看…"
 msgid "Documents you open will appear here for quick access"
 msgstr "你打开的文档会显示在此处以便快速访问"
 
-#: setzer/workspace/workspace.py:330
+#: setzer/workspace/workspace.py:331
 #, python-brace-format
 msgid "{name} is already open"
 msgstr "{name} 已经打开"
 
-#: setzer/workspace/workspace.py:569
+#: setzer/workspace/workspace.py:570
 #, python-brace-format
 msgid "Untitled Document {number}"
 msgstr "未命名文档 {number}"
 
-#: setzer/workspace/workspace.py:1486
+#: setzer/workspace/workspace.py:1487
 #, python-brace-format
 msgid "Workspace was not opened: {count} document could not be found."
 msgid_plural "Workspace was not opened: {count} documents could not be found."
 msgstr[0] "未打开工作区：{count} 个文档找不到。"
 
-#: setzer/workspace/workspace.py:1494
+#: setzer/workspace/workspace.py:1495
 #, python-brace-format
 msgid "Workspace was not opened: none of its documents could be loaded (files may have been moved or deleted): {name}"
 msgstr "未打开工作区：其文档均无法载入（文件可能已被移动或删除）：{name}"
 
-#: setzer/workspace/workspace.py:1558
+#: setzer/workspace/workspace.py:1559
 #, python-brace-format
 msgid "Could not open workspace: {name}"
 msgstr "无法打开工作区：{name}"
 
-#: setzer/workspace/workspace.py:1960
+#: setzer/workspace/workspace.py:1987
 #, python-brace-format
 msgid "Could not save workspace state: {error}"
 msgstr "无法保存工作区状态：{error}"

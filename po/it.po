@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: setzer\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-27 07:18+0800\n"
+"POT-Creation-Date: 2026-12-28 03:48+0800\n"
 "PO-Revision-Date: 2023-06-28 14:11+0000\n"
 "Last-Translator: Óscar Fernández Díaz <oscfdezdz@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Italian <https://hosted.weblate.org/projects/setzer/application/it/>\n"
@@ -370,7 +370,7 @@ msgstr "{tool} non ha un eseguibile configurato. Impostane uno in Impostazioni �
 msgid "{tool} is not available on this system. Check the executable name in Preferences → General → AI Settings."
 msgstr "{tool} non è disponibile su questo sistema. Verifica il nome dell’eseguibile in Impostazioni → Generale → Impostazioni IA."
 
-#: setzer/ai_fix/agent_runner.py:599 setzer/collab/agent_mirror.py:434
+#: setzer/ai_fix/agent_runner.py:599 setzer/collab/agent_mirror.py:452
 msgid "Opened {} in terminal"
 msgstr "{} aperto nel terminale"
 
@@ -431,7 +431,7 @@ msgstr "Nessuno strumento agente configurato. Aggiungine uno in Impostazioni →
 msgid "Please save the document first"
 msgstr "Salva prima il documento"
 
-#: setzer/ai_fix/agent_session.py:266 setzer/collab/agent_bridge.py:170
+#: setzer/ai_fix/agent_session.py:266 setzer/collab/agent_bridge.py:181
 msgid "Failed to launch agent: {}"
 msgstr "Impossibile avviare l'agente: {}"
 
@@ -455,8 +455,9 @@ msgstr "Strumento agent modificato"
 
 #: setzer/ai_fix/agent_sessions.py:116 setzer/ai_fix/agent_terminal_tabs.py:317
 #: setzer/ai_fix/preview_dialog_viewgtk.py:63
-#: setzer/collab/discuss_window.py:275 setzer/collab/ui.py:380
-#: setzer/collab/ui.py:381
+#: setzer/collab/comment_prompt_dialog.py:364
+#: setzer/collab/discuss_window.py:307 setzer/collab/ui.py:384
+#: setzer/collab/ui.py:385
 #: setzer/dialogs/autosave_recovery/autosave_recovery.py:92
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:1597
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:1629
@@ -664,7 +665,7 @@ msgid "Send to AI Agent"
 msgstr "Invia all'agente AI"
 
 #: setzer/ai_fix/preview_dialog_viewgtk.py:68
-#: setzer/collab/discuss_window.py:339
+#: setzer/collab/discuss_window.py:370
 msgid "Send"
 msgstr "Invia"
 
@@ -704,56 +705,56 @@ msgstr "Vedi l'aggiornamento"
 msgid "Unauthorized host request."
 msgstr "Richiesta host non autorizzata."
 
-#: setzer/collab/agent_bridge.py:134
+#: setzer/collab/agent_bridge.py:145
 msgid "Project does not match this session."
 msgstr "Il progetto non corrisponde a questa sessione."
 
-#: setzer/collab/agent_bridge.py:160
+#: setzer/collab/agent_bridge.py:171
 msgid "Live Sharing is not active right now."
 msgstr "La condivisione live non è attiva al momento."
 
-#: setzer/collab/agent_bridge.py:176
+#: setzer/collab/agent_bridge.py:187
 msgid "Timed out waiting for the agent to start (a confirmation dialog in NeoSetzer may still be open)."
 msgstr "Timeout nell’attesa dell’avvio dell’agente (in NeoSetzer potrebbe essere ancora aperta una finestra di conferma)."
 
-#: setzer/collab/agent_bridge.py:179
+#: setzer/collab/agent_bridge.py:190
 msgid "Agent ({}) started on the host in the project folder."
 msgstr "L’agente ({}) è stato avviato sull’host nella cartella del progetto."
 
-#: setzer/collab/agent_bridge.py:180
+#: setzer/collab/agent_bridge.py:191
 msgid "{} started an agent from the browser."
 msgstr "{} ha avviato un agente dal browser."
 
-#: setzer/collab/agent_bridge.py:181
+#: setzer/collab/agent_bridge.py:192
 msgid "Started an agent from the browser."
 msgstr "Agente avviato dal browser."
 
-#: setzer/collab/agent_bridge.py:189
+#: setzer/collab/agent_bridge.py:200
 msgid "Could not launch the agent."
 msgstr "Impossibile avviare l’agente."
 
-#: setzer/collab/agent_mirror.py:183
+#: setzer/collab/agent_mirror.py:200
 msgid "Could not deliver the chat message to the agent."
 msgstr "Impossibile consegnare il messaggio della chat all’agente."
 
-#: setzer/collab/agent_mirror.py:187
+#: setzer/collab/agent_mirror.py:204
 msgid "Failed to forward the chat message: {}"
 msgstr "Impossibile inoltrare il messaggio della chat: {}"
 
-#: setzer/collab/agent_mirror.py:401
+#: setzer/collab/agent_mirror.py:419
 msgid "Could not deliver message to {} terminal: {}"
 msgstr "Impossibile consegnare il messaggio al terminale di {}: {}"
 
-#: setzer/collab/agent_mirror.py:413
+#: setzer/collab/agent_mirror.py:431
 #, python-brace-format
 msgid "{tool} is not available on this system."
 msgstr "{tool} non è disponibile su questo sistema."
 
-#: setzer/collab/agent_mirror.py:420
+#: setzer/collab/agent_mirror.py:438
 msgid "Failed to start {} session: {}"
 msgstr "Impossibile avviare la sessione di {}: {}"
 
-#: setzer/collab/agent_mirror.py:430
+#: setzer/collab/agent_mirror.py:448
 msgid "Failed to open a terminal window for the agent."
 msgstr "Impossibile aprire una finestra di terminale per l’agente."
 
@@ -955,63 +956,237 @@ msgid "Could not start local mirror: {}"
 msgstr "Impossibile avviare il mirroring locale: {}"
 
 #: setzer/collab/agent_mirror_dialog.py:500
+#: setzer/collab/comment_prompt_dialog.py:389
 msgid "Copied"
 msgstr "Copiato"
 
-#: setzer/collab/ai_sync.py:499
+#: setzer/collab/ai_sync.py:499 setzer/collab/ai_sync.py:575
 msgid "AI agent is disabled in NeoSetzer (Preferences → General → AI Settings)."
 msgstr "L'agente IA è disattivato in NeoSetzer (Preferenze → Generale → Impostazioni IA)."
 
-#: setzer/collab/ai_sync.py:535
+#: setzer/collab/ai_sync.py:535 setzer/collab/ai_sync.py:573
 msgid "No pending AI annotations to send."
 msgstr "Nessuna annotazione IA in attesa di invio."
 
-#: setzer/collab/ai_sync.py:554
+#: setzer/collab/ai_sync.py:554 setzer/collab/comment_prompt_dialog.py:418
 #, python-brace-format
 msgid "Sent {count} AI annotation(s) to the agent from NeoSetzer."
 msgstr "Inviate {count} annotazione/i IA all'agente da NeoSetzer."
 
-#: setzer/collab/ai_sync.py:560
+#: setzer/collab/ai_sync.py:560 setzer/collab/ai_sync.py:597
 #, python-brace-format
 msgid "Failed to dispatch AI annotations: {reason}"
 msgstr "Invio delle annotazioni IA non riuscito: {reason}"
 
-#: setzer/collab/ai_sync.py:566
+#: setzer/collab/ai_sync.py:566 setzer/collab/ai_sync.py:602
 #, python-brace-format
 msgid "Confirm the AI prompt dialog in NeoSetzer to send {count} annotation(s)."
 msgstr "Conferma la finestra del prompt IA in NeoSetzer per inviare {count} annotazione/i."
 
-#: setzer/collab/collab_capsule.py:166 setzer/collab/discuss_window.py:516
+#: setzer/collab/ai_sync.py:571 setzer/collab/session.py:1217
+#: setzer/collab/session.py:1431 setzer/collab/session.py:1570
+msgid "Live collaboration is not active."
+msgstr "La collaborazione live non è attiva."
+
+#: setzer/collab/collab_capsule.py:173 setzer/collab/discuss_window.py:587
 #, python-brace-format
 msgid "File not found: {path}"
 msgstr "File non trovato: {path}"
 
-#: setzer/collab/collab_capsule.py:246 setzer/collab/collab_capsule.py:247
-#: setzer/collab/ui.py:729 setzer/collab/ui.py:732
+#: setzer/collab/collab_capsule.py:253 setzer/collab/collab_capsule.py:254
+#: setzer/collab/ui.py:733 setzer/collab/ui.py:736
 msgid "Open Comments & Chat"
 msgstr "Apri commenti e chat"
 
-#: setzer/collab/discuss_window.py:105
+#: setzer/collab/comment_prompt_dialog.py:41
+msgid "Prompt from Comments"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:69
+#, python-brace-format
+msgid "{count} selected comment(s) · {ids}"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:75
+msgid "Prompt Preset"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:78
+msgid "Preset"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:79
+msgid "Shared with everyone in this project"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:82
+msgid "New Preset Name"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:90
+#: setzer/collab/comment_prompt_dialog.py:298
+msgid "Save Preset"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:93
+msgid "Delete Preset"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:100
+#: setzer/dialogs/preferences/pages/page_appearance.py:1738
+msgid "Instruction"
+msgstr "Istruzione"
+
+#: setzer/collab/comment_prompt_dialog.py:118
+msgid "Placeholders: {{comments}} (selected threads), {{project}}, {{count}}, {{ids}}, {{files}}. Without {{comments}}, the threads are appended at the end."
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:123
+msgid "Preview Prompt"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:151
+#: setzer/collab/comment_prompt_dialog.py:394
+#: setzer/command_palette/catalog.py:131
+#: setzer/dialogs/preferences/pages/page_shortcuts.py:328
+#: setzer/document/preview/context_menu/context_menu.py:171
+#: setzer/document/preview/context_menu/context_menu.py:250
+#: setzer/popovers/context_menu/context_menu_viewgtk.py:194
+#: setzer/workspace/sidebar/document_structure_page/todos_viewgtk.py:99
+msgid "Copy"
+msgstr "Copia"
+
+#: setzer/collab/comment_prompt_dialog.py:153
+msgid "Copy the prompt to the clipboard"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:155
+msgid "Send to Chat"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:157
+msgid "Send the prompt to the project chat, addressed to @agent"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:159
+msgid "Send to AI"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:162
+msgid "Create AI annotations for these comments and send them to the host AI"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:216
+msgid "Default"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:299
+msgid "Save the instruction above as a new project preset"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:302
+msgid "Update Preset"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:303
+msgid "Update this preset with the instruction above"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:336
+msgid "The instruction cannot be empty."
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:342
+msgid "Preset updated"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:346
+msgid "Name the preset first."
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:351
+msgid "Preset saved"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:362
+msgid "Delete Preset?"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:363
+#, python-brace-format
+msgid "“{name}” will be removed for everyone in this project."
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:365
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1598
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:2170
+#: setzer/dialogs/bibliography_manager/bibliography_manager.py:2171
+#: setzer/dialogs/preferences/pages/page_appearance.py:921
+#: setzer/dialogs/preferences/pages/page_snippets.py:421
+#: setzer/dialogs/project_build_configuration_viewgtk.py:201
+#: setzer/dialogs/project_build_configuration_viewgtk.py:397
+#: setzer/popovers/context_menu/context_menu_viewgtk.py:197
+#: setzer/workspace/sidebar/document_structure_page/structure.py:677
+msgid "Delete"
+msgstr "Cancella"
+
+#: setzer/collab/comment_prompt_dialog.py:376
+msgid "Preset deleted"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:401
+msgid "Sent to chat"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:409
+#, python-brace-format
+msgid "Failed to create AI annotations: {reason}"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:413
+msgid "The commented text of every selected thread was deleted or unavailable."
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:422
+#, python-brace-format
+msgid "{count} AI annotation(s) added to the AI tab. {reason}"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:427
+#, python-brace-format
+msgid "{count} thread(s) skipped: their commented text was deleted or unavailable."
+msgstr ""
+
+#: setzer/collab/discuss_window.py:81
+msgid "Select this comment for a prompt"
+msgstr ""
+
+#: setzer/collab/discuss_window.py:84
+#, python-brace-format
+msgid "Select comment {id}"
+msgstr ""
+
+#: setzer/collab/discuss_window.py:115
 msgid "Write a reply…"
 msgstr "Scrivi una risposta…"
 
-#: setzer/collab/discuss_window.py:109
+#: setzer/collab/discuss_window.py:119
 msgid "Reply"
 msgstr "Rispondi"
 
-#: setzer/collab/discuss_window.py:145
+#: setzer/collab/discuss_window.py:170
 msgid "Reopen"
 msgstr "Riapri"
 
-#: setzer/collab/discuss_window.py:145
+#: setzer/collab/discuss_window.py:170
 msgid "Resolve"
 msgstr "Risolvi"
 
-#: setzer/collab/discuss_window.py:191
+#: setzer/collab/discuss_window.py:216
 msgid "Comments & Chat"
 msgstr "Commenti e chat"
 
-#: setzer/collab/discuss_window.py:232
+#: setzer/collab/discuss_window.py:259
 #: setzer/workspace/build_log/build_log_controller.py:271
 #: setzer/workspace/build_log/build_log_controller.py:278
 #: setzer/workspace/build_log/build_log_filter_popover.py:102
@@ -1033,8 +1208,8 @@ msgstr "Commenti e chat"
 msgid "All"
 msgstr "Tutti"
 
-#: setzer/collab/discuss_window.py:232 setzer/collab/session.py:1184
-#: setzer/collab/session.py:1200
+#: setzer/collab/discuss_window.py:259 setzer/collab/session.py:1195
+#: setzer/collab/session.py:1211
 #: setzer/dialogs/open_document/open_document.py:46
 #: setzer/dialogs/preferences/pages/page_appearance.py:1512
 #: setzer/document/preview/preview_controller.py:1935
@@ -1044,61 +1219,82 @@ msgstr "Tutti"
 msgid "Open"
 msgstr "Apri"
 
-#: setzer/collab/discuss_window.py:242
+#: setzer/collab/discuss_window.py:269 setzer/collab/discuss_window.py:554
+msgid "Prompt"
+msgstr ""
+
+#: setzer/collab/discuss_window.py:270 setzer/collab/discuss_window.py:557
+msgid "Select comments below to build a prompt"
+msgstr ""
+
+#: setzer/collab/discuss_window.py:274
 msgid "Comment on Selection"
 msgstr "Commenta la selezione"
 
-#: setzer/collab/discuss_window.py:278
+#: setzer/collab/discuss_window.py:310
 msgid "Post Comment"
 msgstr "Pubblica commento"
 
-#: setzer/collab/discuss_window.py:306
+#: setzer/collab/discuss_window.py:338
 msgid "Comments"
 msgstr "Commenti"
 
-#: setzer/collab/discuss_window.py:326
+#: setzer/collab/discuss_window.py:358
 msgid "Link current file and line"
 msgstr "Collega il file e la riga correnti"
 
-#: setzer/collab/discuss_window.py:330
+#: setzer/collab/discuss_window.py:361
 msgid "Include the current cursor location in your message so others can jump to it"
 msgstr "Includi la posizione del cursore nel messaggio per permettere agli altri di raggiungerla"
 
-#: setzer/collab/discuss_window.py:335
+#: setzer/collab/discuss_window.py:366
 msgid "Message… (@name to mention, Enter to send)"
 msgstr "Messaggio… (@nome per menzionare, Invio per inviare)"
 
-#: setzer/collab/discuss_window.py:347
+#: setzer/collab/discuss_window.py:378
 msgid "Chat"
 msgstr "Chat"
 
-#: setzer/collab/discuss_window.py:418
+#: setzer/collab/discuss_window.py:451
 msgid "Start live collaboration to sync comments and chat here."
 msgstr "Avvia la collaborazione live per sincronizzare qui commenti e chat."
 
-#: setzer/collab/discuss_window.py:495
+#: setzer/collab/discuss_window.py:532
 msgid "No open comments. Switch to “All” to see resolved threads."
 msgstr "Nessun commento aperto. Passa a «Tutti» per vedere i thread risolti."
 
-#: setzer/collab/discuss_window.py:497
+#: setzer/collab/discuss_window.py:534
 msgid "No comments yet. Select text in a project file and click “Comment on Selection”."
 msgstr "Nessun commento ancora. Seleziona del testo in un file del progetto e fai clic su «Commenta la selezione»."
 
-#: setzer/collab/discuss_window.py:565
+#: setzer/collab/discuss_window.py:554
+#, python-brace-format
+msgid "Prompt ({count})"
+msgstr ""
+
+#: setzer/collab/discuss_window.py:556
+msgid "Compose a prompt from the selected comments for an AI"
+msgstr ""
+
+#: setzer/collab/discuss_window.py:566
+msgid "Select some comments first."
+msgstr ""
+
+#: setzer/collab/discuss_window.py:636
 msgid "Open a project file before adding a comment."
 msgstr "Apri un file del progetto prima di aggiungere un commento."
 
-#: setzer/collab/discuss_window.py:570
+#: setzer/collab/discuss_window.py:641
 #, python-brace-format
 msgid "{path} (line {line}, selected text): {quote}"
 msgstr "{path} (riga {line}, testo selezionato): {quote}"
 
-#: setzer/collab/discuss_window.py:573
+#: setzer/collab/discuss_window.py:644
 #, python-brace-format
 msgid "{path}, line {line}"
 msgstr "{path}, riga {line}"
 
-#: setzer/collab/discuss_window.py:590
+#: setzer/collab/discuss_window.py:661
 msgid "Write a comment first."
 msgstr "Scrivi prima un commento."
 
@@ -1120,8 +1316,8 @@ msgstr "{name} ha richiesto una compilazione — NeoSetzer compila."
 msgid "{count} collaborator compile request(s) waiting for your approval."
 msgstr "{count} richiesta/e di compilazione da collaboratori in attesa di approvazione."
 
-#: setzer/collab/host_build.py:664 setzer/collab/ui.py:443
-#: setzer/collab/ui.py:445
+#: setzer/collab/host_build.py:664 setzer/collab/ui.py:447
+#: setzer/collab/ui.py:449
 msgid "Compile Now"
 msgstr "Compila ora"
 
@@ -1139,40 +1335,53 @@ msgstr "Pubblicazione del PDF condiviso non riuscita: {reason}"
 msgid "Share link QR code"
 msgstr "Codice QR del link di condivisione"
 
-#: setzer/collab/session.py:725
+#: setzer/collab/session.py:733
 #, python-brace-format
 msgid "Could not add file to the shared session: {reason}"
 msgstr "Impossibile aggiungere il file alla sessione condivisa: {reason}"
 
-#: setzer/collab/session.py:1007
+#: setzer/collab/session.py:1015
 #, python-brace-format
 msgid "Shared compile request failed: {reason}"
 msgstr "Richiesta di compilazione condivisa non riuscita: {reason}"
 
-#: setzer/collab/session.py:1197
+#: setzer/collab/session.py:1208
 #, python-brace-format
 msgid "New comment from {author}: {preview}"
 msgstr "Nuovo commento da {author}: {preview}"
 
-#: setzer/collab/session.py:1206
-msgid "Live collaboration is not active."
-msgstr "La collaborazione live non è attiva."
-
-#: setzer/collab/session.py:1252
+#: setzer/collab/session.py:1279
 msgid "Failed to post comment"
 msgstr "Impossibile pubblicare il commento"
 
-#: setzer/collab/session.py:1292
+#: setzer/collab/session.py:1319
 msgid "Failed to reply to comment"
 msgstr "Impossibile rispondere al commento"
 
-#: setzer/collab/session.py:1298
+#: setzer/collab/session.py:1325
 msgid "Failed to update comment"
 msgstr "Impossibile aggiornare il commento"
 
-#: setzer/collab/session.py:1307
+#: setzer/collab/session.py:1334
 msgid "Failed to send chat message"
 msgstr "Impossibile inviare il messaggio di chat"
+
+#: setzer/collab/session.py:1346
+msgid "Failed to save prompt preset"
+msgstr ""
+
+#: setzer/collab/session.py:1364
+msgid "Failed to update prompt preset"
+msgstr ""
+
+#: setzer/collab/session.py:1371
+msgid "Failed to delete prompt preset"
+msgstr ""
+
+#: setzer/collab/session.py:1596
+#, python-brace-format
+msgid "Failed to update collaborator permission: {reason}"
+msgstr ""
 
 #: setzer/collab/ui.py:47
 msgid "Decrease"
@@ -1186,326 +1395,334 @@ msgstr ""
 msgid "Live Collaboration"
 msgstr "Collaborazione live"
 
-#: setzer/collab/ui.py:70 setzer/collab/ui.py:73 setzer/collab/ui.py:711
-#: setzer/collab/ui.py:712
+#: setzer/collab/ui.py:70 setzer/collab/ui.py:73 setzer/collab/ui.py:715
+#: setzer/collab/ui.py:716
 msgid "Start Sharing"
 msgstr "Avvia condivisione"
 
-#: setzer/collab/ui.py:174
+#: setzer/collab/ui.py:176
 msgid "Live collaboration active — show share link"
 msgstr "Collaborazione live attiva — mostra link di condivisione"
 
-#: setzer/collab/ui.py:176
+#: setzer/collab/ui.py:178
 msgid "Starting live collaboration…"
 msgstr "Avvio della collaborazione live…"
 
-#: setzer/collab/ui.py:178 setzer/workspace/headerbar/headerbar_viewgtk.py:109
+#: setzer/collab/ui.py:180 setzer/workspace/headerbar/headerbar_viewgtk.py:109
 #: setzer/workspace/headerbar/headerbar_viewgtk.py:111
 msgid "Share Project for Live Collaboration"
 msgstr "Condividi progetto per la collaborazione live"
 
-#: setzer/collab/ui.py:336
+#: setzer/collab/ui.py:340
 #, python-brace-format
 msgid "Could not start collaboration: {reason}"
 msgstr "Impossibile avviare la collaborazione: {reason}"
 
-#: setzer/collab/ui.py:354
+#: setzer/collab/ui.py:358
 #, python-brace-format
 msgid "Sharing {count} open project(s): {names}"
 msgstr ""
 
-#: setzer/collab/ui.py:357
+#: setzer/collab/ui.py:361
 msgid "The share link opens a project list (no ?project= suffix). Projects opened after sharing starts are not included."
 msgstr ""
 
-#: setzer/collab/ui.py:362
+#: setzer/collab/ui.py:366
 msgid "TeXWerk stores its metadata in .texwerk and initializes Git if the folder has none. Your folder is not moved."
 msgstr "TeXWerk memorizza i suoi metadati in .texwerk e inizializza Git se la cartella non ne ha uno. La tua cartella non viene spostata."
 
-#: setzer/collab/ui.py:375
+#: setzer/collab/ui.py:379
 msgid "Starting TeXWerk and syncing open files…"
 msgstr "Avvio di TeXWerk e sincronizzazione dei file aperti…"
 
-#: setzer/collab/ui.py:397 setzer/collab/ui.py:398
+#: setzer/collab/ui.py:401 setzer/collab/ui.py:402
 msgid "Copy Share Link"
 msgstr "Copia link di condivisione"
 
-#: setzer/collab/ui.py:404 setzer/collab/ui.py:405
+#: setzer/collab/ui.py:408 setzer/collab/ui.py:409
 msgid "Open Share Link in Browser"
 msgstr "Apri il link di condivisione nel browser"
 
-#: setzer/collab/ui.py:411 setzer/collab/ui.py:415
+#: setzer/collab/ui.py:415 setzer/collab/ui.py:419
 msgid "Agent / Local Editor…"
 msgstr "Agente / Editor locale…"
 
-#: setzer/collab/ui.py:413
+#: setzer/collab/ui.py:417
 msgid "Mirror this session to a local folder for an external editor or AI agent"
 msgstr "Rispecchia questa sessione in una cartella locale per un editor esterno o un agente IA"
 
-#: setzer/collab/ui.py:447 setzer/collab/ui.py:448
+#: setzer/collab/ui.py:451 setzer/collab/ui.py:452
 msgid "Dismiss"
 msgstr "Ignora"
 
-#: setzer/collab/ui.py:473
+#: setzer/collab/ui.py:477
 msgid "LAN mode: anyone on the same Wi-Fi/Ethernet with this link can edit without a password. Your original files update live. If other devices cannot connect, check your system firewall for this port."
 msgstr "Modalità LAN: chiunque sia sulla stessa Wi-Fi/Ethernet può modificare con questo link senza password. I tuoi file originali si aggiornano in tempo reale. Se altri dispositivi non riescono a connettersi, controlla questa porta nel firewall di sistema."
 
-#: setzer/collab/ui.py:475
+#: setzer/collab/ui.py:479
 msgid "Anyone on your Tailscale network with this link can edit in a browser. Your original files update live."
 msgstr "Chiunque nella tua rete Tailscale può modificare dal browser con questo link. I tuoi file originali si aggiornano in tempo reale."
 
-#: setzer/collab/ui.py:477
+#: setzer/collab/ui.py:481
 msgid "Listening on 127.0.0.1: only local browsers (or SSH/tunnel clients) can reach this link."
 msgstr "In ascolto su 127.0.0.1: solo i browser locali (o i client SSH/tunnel) possono raggiungere questo link."
 
-#: setzer/collab/ui.py:505
+#: setzer/collab/ui.py:509
 msgid "Install and build TeXWerk yourself, then choose its folder. NeoSetzer never downloads or installs TeXWerk and never moves your project."
 msgstr "Installa e compila TeXWerk da solo, poi scegli la sua cartella. NeoSetzer non scarica né installa mai TeXWerk e non sposta mai il tuo progetto."
 
-#: setzer/collab/ui.py:512
+#: setzer/collab/ui.py:516
 msgid "TeXWerk Folder"
 msgstr "Cartella TeXWerk"
 
-#: setzer/collab/ui.py:518 setzer/collab/ui.py:608
+#: setzer/collab/ui.py:522 setzer/collab/ui.py:612
 msgid "Checking TeXWerk…"
 msgstr "Verifica di TeXWerk…"
 
-#: setzer/collab/ui.py:522 setzer/collab/ui.py:523
+#: setzer/collab/ui.py:526 setzer/collab/ui.py:527
 msgid "Copy AI Agent install prompt"
 msgstr "Copia il prompt di installazione per l'agente IA"
 
-#: setzer/collab/ui.py:527 setzer/collab/ui.py:528
+#: setzer/collab/ui.py:531 setzer/collab/ui.py:532
 msgid "Repository"
 msgstr "Repository"
 
-#: setzer/collab/ui.py:540
+#: setzer/collab/ui.py:544
 msgid "Display Name for Collaborators"
 msgstr "Nome visualizzato per i collaboratori"
 
-#: setzer/collab/ui.py:542
+#: setzer/collab/ui.py:546
 msgid "Account name"
 msgstr "Nome dell'account"
 
-#: setzer/collab/ui.py:544
+#: setzer/collab/ui.py:548
 msgid "Leave empty to use your account name"
 msgstr "Lascia vuoto per usare il nome del tuo account"
 
-#: setzer/collab/ui.py:549
+#: setzer/collab/ui.py:553
 msgid "Link Reachability"
 msgstr "Raggiungibilità del link"
 
-#: setzer/collab/ui.py:551
+#: setzer/collab/ui.py:555
 msgid "LAN (Same Network)"
 msgstr "LAN (stessa rete)"
 
-#: setzer/collab/ui.py:552
+#: setzer/collab/ui.py:556
 msgid "Tailscale Network (LAN fallback)"
 msgstr "Rete Tailscale (fallback su LAN)"
 
-#: setzer/collab/ui.py:553
+#: setzer/collab/ui.py:557
 msgid "This Computer Only"
 msgstr "Solo questo computer"
 
-#: setzer/collab/ui.py:563
+#: setzer/collab/ui.py:567
 msgid "Fixed Port"
 msgstr ""
 
-#: setzer/collab/ui.py:565
+#: setzer/collab/ui.py:569
 msgid "0 = auto (starts at 5810); 1024-65535 = fixed for bookmarks"
 msgstr ""
 
-#: setzer/collab/ui.py:579
+#: setzer/collab/ui.py:583
 msgid "Web Compile Requests"
 msgstr "Richieste di compilazione web"
 
-#: setzer/collab/ui.py:580
+#: setzer/collab/ui.py:584
 msgid "Compiler is always NeoSetzer on this computer"
 msgstr "Il compilatore è sempre NeoSetzer su questo computer"
 
-#: setzer/collab/ui.py:582
+#: setzer/collab/ui.py:586
 msgid "Auto: NeoSetzer Compiles"
 msgstr "Automatico: NeoSetzer compila"
 
-#: setzer/collab/ui.py:583
+#: setzer/collab/ui.py:587
 #: setzer/dialogs/preferences/pages/page_build_system.py:1606
 msgid "Ask Me Before Compiling"
 msgstr "Chiedi prima di compilare"
 
-#: setzer/collab/ui.py:584
+#: setzer/collab/ui.py:588
 #: setzer/dialogs/preferences/pages/page_build_system.py:1607
 msgid "Disabled: Host NeoSetzer Only"
 msgstr "Disattivato: solo NeoSetzer host"
 
-#: setzer/collab/ui.py:611
+#: setzer/collab/ui.py:615
 msgid "TeXWerk Ready"
 msgstr "TeXWerk pronto"
 
-#: setzer/collab/ui.py:615
+#: setzer/collab/ui.py:619
 #, python-brace-format
 msgid "Fork ready for PhiTeX host compilation · Node {version}"
 msgstr "Fork pronto per la compilazione host con PhiTeX · Node {version}"
 
-#: setzer/collab/ui.py:620
+#: setzer/collab/ui.py:624
 #: setzer/dialogs/preferences/pages/page_build_system.py:1560
 msgid "TeXWerk Not Ready"
 msgstr "TeXWerk non pronto"
 
-#: setzer/collab/ui.py:637
+#: setzer/collab/ui.py:641
 msgid "Scan with a device on your Tailscale network to join."
 msgstr "Scansiona con un dispositivo della tua rete Tailscale per partecipare."
 
-#: setzer/collab/ui.py:639
+#: setzer/collab/ui.py:643
 msgid "Scan with a phone or tablet on the same Wi-Fi to join."
 msgstr "Scansiona con uno smartphone o un tablet sulla stessa Wi-Fi per partecipare."
 
-#: setzer/collab/ui.py:644
+#: setzer/collab/ui.py:648
 msgid "Waiting for collaborators to open the link…"
 msgstr "In attesa che i collaboratori aprano il link…"
 
-#: setzer/collab/ui.py:651
+#: setzer/collab/ui.py:655
 msgid "No open comments"
 msgstr "Nessun commento aperto"
 
-#: setzer/collab/ui.py:651 setzer/collab/ui.py:726
+#: setzer/collab/ui.py:655 setzer/collab/ui.py:730
 #, python-brace-format
 msgid "Open comments: {count}"
 msgstr "Commenti aperti: {count}"
 
-#: setzer/collab/ui.py:654 setzer/collab/ui.py:728
+#: setzer/collab/ui.py:658 setzer/collab/ui.py:732
 #, python-brace-format
 msgid "Unread chat: {count}"
 msgstr "Chat non letta: {count}"
 
-#: setzer/collab/ui.py:661
+#: setzer/collab/ui.py:665
 msgid "Compiling with NeoSetzer…"
 msgstr "Compilazione con NeoSetzer…"
 
-#: setzer/collab/ui.py:662
+#: setzer/collab/ui.py:666
 msgid "Compiling on server…"
 msgstr "Compilazione sul server…"
 
-#: setzer/collab/ui.py:666
+#: setzer/collab/ui.py:670
 msgid "Last compile succeeded (PDF refreshed in preview)."
 msgstr "Ultima compilazione riuscita (PDF aggiornato nell'anteprima)."
 
-#: setzer/collab/ui.py:668
+#: setzer/collab/ui.py:672
 #, python-brace-format
 msgid "Last compile reported {count} error(s)."
 msgstr "L'ultima compilazione ha segnalato {count} errore/i."
 
-#: setzer/collab/ui.py:670
+#: setzer/collab/ui.py:674
 msgid "Build with NeoSetzer (Ctrl+S / F5) to share the PDF."
 msgstr "Compila con NeoSetzer (Ctrl+S / F5) per condividere il PDF."
 
-#: setzer/collab/ui.py:672
+#: setzer/collab/ui.py:676
 msgid "Ctrl+S compiles via TeXWerk and refreshes the preview."
 msgstr "Ctrl+S compila tramite TeXWerk e aggiorna l'anteprima."
 
-#: setzer/collab/ui.py:677
+#: setzer/collab/ui.py:681
 msgid "Compiler & timing are controlled by this computer's NeoSetzer (PhiTeX). TeXWerk only syncs text and serves PDFs to browsers."
 msgstr "Compilatore e tempi sono controllati dal NeoSetzer (PhiTeX) di questo computer. TeXWerk sincronizza solo il testo e fornisce i PDF ai browser."
 
-#: setzer/collab/ui.py:681
+#: setzer/collab/ui.py:685
 msgid "Upstream TeXWerk detected: compilation runs on the TeXWerk server. Install the Sam-Fic/texwerk fork to compile locally with PhiTeX."
 msgstr "Rilevato TeXWerk originale: la compilazione avviene sul server TeXWerk. Installa il fork Sam-Fic/texwerk per compilare localmente con PhiTeX."
 
-#: setzer/collab/ui.py:691
+#: setzer/collab/ui.py:695
 #, python-brace-format
 msgid "{count} compile request(s) from {names}"
 msgstr "{count} richiesta/e di compilazione da {names}"
 
-#: setzer/collab/ui.py:707 setzer/collab/ui.py:708
+#: setzer/collab/ui.py:711 setzer/collab/ui.py:712
 msgid "Stop Sharing"
 msgstr "Interrompi condivisione"
 
-#: setzer/collab/ui.py:860
+#: setzer/collab/ui.py:913
+msgid "Can edit"
+msgstr ""
+
+#: setzer/collab/ui.py:914
+msgid "View only"
+msgstr ""
+
+#: setzer/collab/ui.py:927
 #, python-brace-format
 msgid "Collaborators here ({count})"
 msgstr "Collaboratori qui ({count})"
 
-#: setzer/collab/ui.py:869
+#: setzer/collab/ui.py:947
 msgid "Choose the folder where you built TeXWerk."
 msgstr "Scegli la cartella in cui hai compilato TeXWerk."
 
-#: setzer/collab/ui.py:870
+#: setzer/collab/ui.py:948
 msgid "TeXWerk folder not found."
 msgstr "Cartella TeXWerk non trovata."
 
-#: setzer/collab/ui.py:871
+#: setzer/collab/ui.py:949
 msgid "Not a TeXWerk checkout."
 msgstr "Non è un checkout di TeXWerk."
 
-#: setzer/collab/ui.py:872
+#: setzer/collab/ui.py:950
 msgid "src/server/main.ts is missing from the TeXWerk folder."
 msgstr "src/server/main.ts manca nella cartella TeXWerk."
 
-#: setzer/collab/ui.py:873
+#: setzer/collab/ui.py:951
 msgid "TeXWerk web client is not built (run npm run build)."
 msgstr "Il client web di TeXWerk non è compilato (esegui npm run build)."
 
-#: setzer/collab/ui.py:874
+#: setzer/collab/ui.py:952
 msgid "TeXWerk dependencies are missing (run npm ci)."
 msgstr "Mancano le dipendenze di TeXWerk (esegui npm ci)."
 
-#: setzer/collab/ui.py:875
+#: setzer/collab/ui.py:953
 msgid "bubblewrap (bwrap) is required for isolation."
 msgstr "bubblewrap (bwrap) è necessario per l'isolamento."
 
-#: setzer/collab/ui.py:876
+#: setzer/collab/ui.py:954
 msgid "Node.js >= 22.18 was not found."
 msgstr "Node.js >= 22.18 non trovato."
 
-#: setzer/collab/ui.py:877
+#: setzer/collab/ui.py:955
 msgid "Node.js failed to run."
 msgstr "Node.js non è riuscito ad avviarsi."
 
-#: setzer/collab/ui.py:878
+#: setzer/collab/ui.py:956
 msgid "Node.js 22.18 or newer is required."
 msgstr "È richiesto Node.js 22.18 o successivo."
 
-#: setzer/collab/ui.py:879
+#: setzer/collab/ui.py:957
 msgid "Project directory is missing."
 msgstr "Manca la cartella del progetto."
 
-#: setzer/collab/ui.py:880
+#: setzer/collab/ui.py:958
 msgid "Could not launch the collaboration server."
 msgstr "Impossibile avviare il server di collaborazione."
 
-#: setzer/collab/ui.py:881
+#: setzer/collab/ui.py:959
 msgid "Timed out waiting for the TeXWerk server."
 msgstr "Timeout in attesa del server TeXWerk."
 
-#: setzer/collab/ui.py:882
+#: setzer/collab/ui.py:960
 msgid "TeXWerk server exited during startup."
 msgstr "Il server TeXWerk si è chiuso durante l'avvio."
 
-#: setzer/collab/ui.py:883
+#: setzer/collab/ui.py:961
 msgid "TeXWerk is not ready."
 msgstr "TeXWerk non è pronto."
 
-#: setzer/collab/ui.py:884
+#: setzer/collab/ui.py:962
 msgid "Project was reloaded on the server."
 msgstr "Il progetto è stato ricaricato sul server."
 
-#: setzer/collab/ui.py:889
+#: setzer/collab/ui.py:967
 msgid "TeXWerk server did not start."
 msgstr "Il server TeXWerk non si è avviato."
 
-#: setzer/collab/ui.py:891
+#: setzer/collab/ui.py:969
 #, python-brace-format
 msgid "Connection closed by TeXWerk ({detail})."
 msgstr "Connessione chiusa da TeXWerk ({detail})."
 
-#: setzer/collab/ui.py:894
+#: setzer/collab/ui.py:972
 #, python-brace-format
 msgid "Port {port} is already in use. Close the other program sharing it or choose another port."
 msgstr ""
 
-#: setzer/collab/ui.py:896
+#: setzer/collab/ui.py:974
 msgid "TeXWerk server reported an error."
 msgstr "Il server TeXWerk ha segnalato un errore."
 
-#: setzer/collab/ui.py:998
+#: setzer/collab/ui.py:1076
 msgid "Open a saved project file before starting live sharing."
 msgstr "Apri un file di progetto salvato prima di avviare la condivisione live."
 
@@ -1625,7 +1842,7 @@ msgstr "Esporta pacchetto del progetto"
 
 #: setzer/command_palette/catalog.py:116
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:293
-#: setzer/document/preview/preview_presenter.py:1533
+#: setzer/document/preview/preview_presenter.py:1613
 msgid "Print"
 msgstr "Stampa"
 
@@ -1731,7 +1948,7 @@ msgstr "Modifica"
 #: setzer/dialogs/project_search_replace.py:373
 #: setzer/popovers/context_menu/context_menu_viewgtk.py:186
 #: setzer/workspace/build_log/build_log_controller.py:372
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1341
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1366
 #: setzer/workspace/sidebar/ai_page/ai_page.py:552
 msgid "Undo"
 msgstr "Annulla"
@@ -1749,15 +1966,6 @@ msgstr "Ripeti"
 #: setzer/popovers/context_menu/context_menu_viewgtk.py:192
 msgid "Cut"
 msgstr "Taglia"
-
-#: setzer/command_palette/catalog.py:131
-#: setzer/dialogs/preferences/pages/page_shortcuts.py:328
-#: setzer/document/preview/context_menu/context_menu.py:171
-#: setzer/document/preview/context_menu/context_menu.py:250
-#: setzer/popovers/context_menu/context_menu_viewgtk.py:194
-#: setzer/workspace/sidebar/document_structure_page/todos_viewgtk.py:99
-msgid "Copy"
-msgstr "Copia"
 
 #: setzer/command_palette/catalog.py:132
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:329
@@ -2075,9 +2283,9 @@ msgstr "Vista Diff"
 #: setzer/command_palette/catalog.py:185
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:320
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:135
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1892
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1917
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:369
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1114
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1121
 msgid "Fullscreen PDF Preview"
 msgstr "Anteprima PDF a schermo intero"
 
@@ -2085,7 +2293,7 @@ msgstr "Anteprima PDF a schermo intero"
 #: setzer/document/preview/context_menu/context_menu.py:235
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:387
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:389
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1102
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1109
 msgid "Refresh Diff"
 msgstr "Aggiorna Diff"
 
@@ -2142,7 +2350,7 @@ msgstr "Typst in NeoSetzer"
 
 #: setzer/command_palette/catalog.py:196 setzer/command_palette/catalog.py:197
 #: setzer/dialogs/document_wizard/pages/page_general_settings.py:367
-#: setzer/document/preview/preview_presenter.py:1602
+#: setzer/document/preview/preview_presenter.py:1682
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:151
 #: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:569
 msgid "Document"
@@ -2519,6 +2727,7 @@ msgid "Entry Actions"
 msgstr "Azioni della voce"
 
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:521
+#: setzer/document/preview/preview_presenter.py:272
 msgid "Details"
 msgstr "Dettagli"
 
@@ -2633,9 +2842,9 @@ msgstr "Impossibile caricare la bibliografia"
 
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:1101
 #: setzer/dialogs/save_document/save_document.py:444
-#: setzer/document/document_viewgtk.py:187
+#: setzer/document/document_viewgtk.py:188
 #: setzer/workspace/preview_panel/snippet_preview_view.py:104
-#: setzer/workspace/workspace.py:383 setzer/workspace/workspace.py:386
+#: setzer/workspace/workspace.py:384 setzer/workspace/workspace.py:387
 msgid "Retry"
 msgstr "Riprova"
 
@@ -2734,18 +2943,6 @@ msgstr "Eliminare la voce BibTeX?"
 #, python-brace-format
 msgid "Delete “{key}” from this bibliography? This can be undone when the file is open in NeoSetzer."
 msgstr "Eliminare «{key}» da questa bibliografia? L’operazione può essere annullata quando il file è aperto in NeoSetzer."
-
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:1598
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:2170
-#: setzer/dialogs/bibliography_manager/bibliography_manager.py:2171
-#: setzer/dialogs/preferences/pages/page_appearance.py:921
-#: setzer/dialogs/preferences/pages/page_snippets.py:421
-#: setzer/dialogs/project_build_configuration_viewgtk.py:201
-#: setzer/dialogs/project_build_configuration_viewgtk.py:397
-#: setzer/popovers/context_menu/context_menu_viewgtk.py:197
-#: setzer/workspace/sidebar/document_structure_page/structure.py:677
-msgid "Delete"
-msgstr "Cancella"
 
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:1626
 msgid "Format Bibliography?"
@@ -6182,10 +6379,6 @@ msgstr "Rispondi solo in chat"
 msgid "Do not let the agent edit, create, delete or write files"
 msgstr "Non consentire all’agente di modificare, creare, eliminare o scrivere file"
 
-#: setzer/dialogs/preferences/pages/page_appearance.py:1738
-msgid "Instruction"
-msgstr "Istruzione"
-
 #: setzer/dialogs/preferences/pages/page_appearance.py:1815
 msgid "Add Tool"
 msgstr "Aggiungi strumento"
@@ -8634,7 +8827,7 @@ msgid "Skip This Version"
 msgstr "Salta questa versione"
 
 #: setzer/dialogs/update_page/update_page.py:203
-#: setzer/document/preview/preview_viewgtk.py:756
+#: setzer/document/preview/preview_viewgtk.py:759
 msgid "Try Again"
 msgstr "Riprova"
 
@@ -8663,7 +8856,7 @@ msgid "Open Available ({count})"
 msgstr "Apri disponibili ({count})"
 
 #: setzer/dialogs/workspace_missing_documents/workspace_missing_documents.py:100
-#: setzer/document/document_viewgtk.py:189
+#: setzer/document/document_viewgtk.py:190
 msgid "Locate…"
 msgstr "Individua…"
 
@@ -8942,7 +9135,7 @@ msgid "The bibliography changed outside NeoSetzer"
 msgstr "La bibliografia è cambiata al di fuori di NeoSetzer"
 
 #: setzer/document/build_system/build_system.py:471
-#: setzer/document/preview/preview.py:3549
+#: setzer/document/preview/preview.py:3627
 #: setzer/workspace/actions/actions.py:2824
 msgid "Sync data is being updated in the background. Try again in a moment."
 msgstr "I dati di sincronizzazione si stanno aggiornando in background. Riprova tra un momento."
@@ -9046,24 +9239,24 @@ msgstr "Nessun comando LaTeX alla posizione del cursore"
 msgid "Open Full Page"
 msgstr "Apri la pagina completa"
 
-#: setzer/document/document.py:1199
+#: setzer/document/document.py:1234
 msgid "Not saved: parts of the file could not be decoded"
 msgstr "Non salvato: alcune parti del file non possono essere decodificate"
 
-#: setzer/document/document.py:1222
+#: setzer/document/document.py:1257
 msgid "Not saved: the file has changed on disk"
 msgstr "Non salvato: il file è cambiato sul disco"
 
-#: setzer/document/document.py:1231
+#: setzer/document/document.py:1266
 msgid "Not saved: the document could not be loaded. Use Locate… or Retry before saving."
 msgstr "Non salvato: impossibile caricare il documento. Usa «Individua…» o «Riprova» prima di salvare."
 
-#: setzer/document/document.py:1256
+#: setzer/document/document.py:1291
 #, python-brace-format
 msgid "the document contains characters that cannot be encoded as {encoding}"
 msgstr "il documento contiene caratteri che non possono essere codificati come {encoding}"
 
-#: setzer/document/document.py:1307
+#: setzer/document/document.py:1342
 #, python-brace-format
 msgid "Could not save document: {error}"
 msgstr "Impossibile salvare il documento: {error}"
@@ -9088,11 +9281,11 @@ msgstr "Individua documento"
 msgid "The selected file could not be opened"
 msgstr "Impossibile aprire il file selezionato"
 
-#: setzer/document/document_viewgtk.py:171
+#: setzer/document/document_viewgtk.py:172
 msgid "Document Unavailable"
 msgstr "Documento non disponibile"
 
-#: setzer/document/document_viewgtk.py:173
+#: setzer/document/document_viewgtk.py:174
 msgid "The file could not be loaded. It may have been moved, deleted, or is temporarily inaccessible."
 msgstr "Impossibile caricare il file. Potrebbe essere stato spostato, eliminato o temporaneamente non accessibile."
 
@@ -9195,7 +9388,7 @@ msgid "Close Search"
 msgstr "Chiudi ricerca"
 
 #: setzer/document/preview/context_menu/context_menu.py:519
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1737
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1762
 #, python-brace-format
 msgid "of {total}"
 msgstr "di {total}"
@@ -9299,19 +9492,19 @@ msgstr "Impaginato"
 msgid "No Typeset Crop Available"
 msgstr "Nessun ritaglio impaginato disponibile"
 
-#: setzer/document/preview/preview.py:3626
+#: setzer/document/preview/preview.py:3704
 msgid "Could not map to the source: the SyncTeX query timed out. Try again."
 msgstr "Impossibile trovare l’origine: la richiesta SyncTeX è scaduta. Riprova."
 
-#: setzer/document/preview/preview.py:3628
+#: setzer/document/preview/preview.py:3706
 msgid "Could not map to the source: the synctex tool was not found."
 msgstr "Impossibile trovare l’origine: lo strumento synctex non è stato trovato."
 
-#: setzer/document/preview/preview.py:3630
+#: setzer/document/preview/preview.py:3708
 msgid "Could not map to the source: backward sync is not available for this document type."
 msgstr "Impossibile trovare l’origine: la sincronizzazione inversa non è disponibile per questo tipo di documento."
 
-#: setzer/document/preview/preview.py:3632
+#: setzer/document/preview/preview.py:3710
 msgid "Could not map to the source. Rebuild the document with SyncTeX enabled."
 msgstr "Impossibile trovare l’origine. Ricompila il documento con SyncTeX abilitato."
 
@@ -9360,28 +9553,28 @@ msgstr ""
 "\n"
 "{uri}"
 
-#: setzer/document/preview/preview_presenter.py:257
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:616
+#: setzer/document/preview/preview_presenter.py:267
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:629
 msgid "Failed to typeset the diff; the document may have errors"
 msgstr "Impaginazione del diff non riuscita; il documento potrebbe contenere errori"
 
-#: setzer/document/preview/preview_presenter.py:1471
+#: setzer/document/preview/preview_presenter.py:1551
 msgid "This page is too large to copy or save as an image."
 msgstr "Questa pagina è troppo grande per essere copiata o salvata come immagine."
 
-#: setzer/document/preview/preview_presenter.py:1485
+#: setzer/document/preview/preview_presenter.py:1565
 msgid "Save Image As"
 msgstr "Salva immagine con nome"
 
-#: setzer/document/preview/preview_presenter.py:1592
+#: setzer/document/preview/preview_presenter.py:1672
 msgid "No printer available"
 msgstr "Nessuna stampante disponibile"
 
-#: setzer/document/preview/preview_presenter.py:1597
+#: setzer/document/preview/preview_presenter.py:1677
 msgid "Could not prepare print data"
 msgstr "Impossibile preparare i dati di stampa"
 
-#: setzer/document/preview/preview_presenter.py:1611
+#: setzer/document/preview/preview_presenter.py:1691
 #, python-brace-format
 msgid "Printing failed: {message}"
 msgstr "Stampa non riuscita: {message}"
@@ -9396,112 +9589,112 @@ msgid "PDF Build Failed, Showing Previous Version"
 msgstr "Compilazione PDF fallita, viene mostrata la versione precedente"
 
 #: setzer/document/preview/preview_viewgtk.py:372
-#: setzer/document/preview/preview_viewgtk.py:754
-#: setzer/document/preview/preview_viewgtk.py:755
+#: setzer/document/preview/preview_viewgtk.py:757
+#: setzer/document/preview/preview_viewgtk.py:758
 msgid "Reload Preview"
 msgstr "Ricarica anteprima"
 
-#: setzer/document/preview/preview_viewgtk.py:754
+#: setzer/document/preview/preview_viewgtk.py:757
 msgid "PDF changed on disk"
 msgstr "Il PDF è stato modificato sul disco"
 
-#: setzer/document/preview/preview_viewgtk.py:755
+#: setzer/document/preview/preview_viewgtk.py:758
 msgid "PDF is no longer available on disk; showing the previous version"
 msgstr "Il PDF non è più disponibile sul disco; viene mostrata la versione precedente"
 
-#: setzer/document/preview/preview_viewgtk.py:756
+#: setzer/document/preview/preview_viewgtk.py:759
 msgid "The changed PDF is not ready yet; showing the previous version"
 msgstr "Il PDF modificato non è ancora pronto; viene mostrata la versione precedente"
 
-#: setzer/document/preview/preview_viewgtk.py:778
+#: setzer/document/preview/preview_viewgtk.py:781
 msgid "PDF build failed, showing previous version"
 msgstr "Compilazione PDF fallita, viene mostrata la versione precedente"
 
-#: setzer/document/preview/preview_viewgtk.py:948
+#: setzer/document/preview/preview_viewgtk.py:966
 msgid "Building…"
 msgstr "Compilazione…"
 
-#: setzer/document/preview/preview_viewgtk.py:986
+#: setzer/document/preview/preview_viewgtk.py:1004
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:537
 msgid "No Preview Available"
 msgstr "Anteprima non disponibile"
 
-#: setzer/document/preview/preview_viewgtk.py:987
+#: setzer/document/preview/preview_viewgtk.py:1005
 msgid "To show a .pdf preview of your document, click the build button in the headerbar"
 msgstr "Per mostrare un'anteprima .pdf del documento, fai clic sul pulsante di compilazione nella barra delle applicazioni."
 
-#: setzer/document/preview/preview_viewgtk.py:990
+#: setzer/document/preview/preview_viewgtk.py:1008
 msgid "Build Failed"
 msgstr "Compilazione fallita"
 
-#: setzer/document/preview/preview_viewgtk.py:991
+#: setzer/document/preview/preview_viewgtk.py:1009
 msgid "Check the build log for errors"
 msgstr "Controlla il registro di compilazione per gli errori."
 
-#: setzer/document/preview/preview_viewgtk.py:1017
-#: setzer/document/preview/preview_viewgtk.py:1128
-#: setzer/document/preview/preview_viewgtk.py:1145
+#: setzer/document/preview/preview_viewgtk.py:1035
+#: setzer/document/preview/preview_viewgtk.py:1146
+#: setzer/document/preview/preview_viewgtk.py:1163
 msgid "Nothing to Compare Yet"
 msgstr "Niente da confrontare per ora"
 
-#: setzer/document/preview/preview_viewgtk.py:1019
-#: setzer/document/preview/preview_viewgtk.py:1133
+#: setzer/document/preview/preview_viewgtk.py:1037
+#: setzer/document/preview/preview_viewgtk.py:1151
 msgid "Set a baseline first: Diff then shows what changed since that point"
 msgstr "Prima imposta una base: il Diff mostrerà poi cosa è cambiato da quel punto."
 
-#: setzer/document/preview/preview_viewgtk.py:1031
+#: setzer/document/preview/preview_viewgtk.py:1049
 msgid "Set Baseline Now"
 msgstr "Imposta base ora"
 
-#: setzer/document/preview/preview_viewgtk.py:1032
+#: setzer/document/preview/preview_viewgtk.py:1050
 msgid "Compare Against the Document as It Is Right Now"
 msgstr "Confronta con il documento così com’è adesso"
 
-#: setzer/document/preview/preview_viewgtk.py:1034
+#: setzer/document/preview/preview_viewgtk.py:1052
 msgid "Compare With HEAD"
 msgstr "Confronta con HEAD"
 
-#: setzer/document/preview/preview_viewgtk.py:1035
+#: setzer/document/preview/preview_viewgtk.py:1053
 msgid "Compare the Working Tree Against the Last Commit"
 msgstr "Confronta l’albero di lavoro con l’ultimo commit"
 
-#: setzer/document/preview/preview_viewgtk.py:1037
+#: setzer/document/preview/preview_viewgtk.py:1055
 msgid "Refresh"
 msgstr "Aggiorna"
 
-#: setzer/document/preview/preview_viewgtk.py:1038
+#: setzer/document/preview/preview_viewgtk.py:1056
 msgid "Re-Run the Comparison With the Current Baseline"
 msgstr "Esegui di nuovo il confronto con la base attuale"
 
-#: setzer/document/preview/preview_viewgtk.py:1126
+#: setzer/document/preview/preview_viewgtk.py:1144
 msgid "See What Changed Since the Last Commit"
 msgstr "Vedi cosa è cambiato dall’ultimo commit"
 
-#: setzer/document/preview/preview_viewgtk.py:1130
+#: setzer/document/preview/preview_viewgtk.py:1148
 msgid "Including your own edits and the agent's. Nothing to commit or install — this is just a view."
 msgstr "Comprensive delle tue modifiche e dell’agente. Niente da commitare o installare — è solo una vista."
 
-#: setzer/document/preview/preview_viewgtk.py:1135
+#: setzer/document/preview/preview_viewgtk.py:1153
 msgid "No Changes"
 msgstr "Nessuna modifica"
 
-#: setzer/document/preview/preview_viewgtk.py:1137
+#: setzer/document/preview/preview_viewgtk.py:1155
 msgid "The document is identical to the baseline"
 msgstr "Il documento è identico alla base."
 
-#: setzer/document/preview/preview_viewgtk.py:1139
+#: setzer/document/preview/preview_viewgtk.py:1157
 msgid "No Typeset Changes"
 msgstr "Nessuna modifica di impaginazione"
 
-#: setzer/document/preview/preview_viewgtk.py:1141
+#: setzer/document/preview/preview_viewgtk.py:1159
 msgid "The source differs from the baseline, but the typeset PDF is unchanged. Edits such as comments or preamble-only lines do not appear in the PDF."
 msgstr "Il sorgente differisce dalla baseline, ma il PDF impaginato è invariato. Le modifiche come commenti o righe solo nel preambolo non compaiono nel PDF."
 
-#: setzer/document/preview/preview_viewgtk.py:1148
+#: setzer/document/preview/preview_viewgtk.py:1166
 msgid "Comparing against: {}. Waiting for a build to produce changes."
 msgstr "Confronto con: {}. In attesa di una compilazione che produca modifiche."
 
-#: setzer/document/preview/preview_viewgtk.py:1152
+#: setzer/document/preview/preview_viewgtk.py:1170
 msgid "A baseline is set. Waiting for a build to produce changes."
 msgstr "Una base è impostata. In attesa di una compilazione che produca modifiche."
 
@@ -11347,147 +11540,147 @@ msgstr "Le pagine di aiuto vengono visualizzate con JavaScript disabilitato per 
 msgid "PDF Preview"
 msgstr "Anteprima PDF"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:619
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:644
 msgid "Click Refresh to typeset the diff"
 msgstr "Fai clic su «Aggiorna» per impaginare il diff"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:706
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:731
 #, python-brace-format
 msgid "the last commit ({sha})"
 msgstr "dell’ultimo commit ({sha})"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:707
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:732
 msgid "the last commit"
 msgstr "dell’ultimo commit"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:709
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:734
 msgid "a snapshot you took"
 msgstr "un’istantanea che hai creato"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:711
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:736
 msgid "the document before the AI task"
 msgstr "il documento prima dell’attività IA"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:712
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:737
 msgid "an earlier snapshot"
 msgstr "un’istantanea precedente"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:771
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:796
 msgid "Typeset diffs need PhiTeX 1.0.3 or newer"
 msgstr "I diff impaginati richiedono PhiTeX 1.0.3 o superiore."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:772
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:797
 msgid "Typeset diffs need latexdiff (install it with TeX Live or MiKTeX)"
 msgstr "I diff impaginati richiedono latexdiff (installalo con TeX Live o MiKTeX)"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:774
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:799
 msgid "No LaTeX compiler is available for typeset diffs"
 msgstr "Nessun compilatore LaTeX è disponibile per i diff impaginati"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:972
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:997
 msgid "The source differs from the baseline, but the typeset PDF is unchanged"
 msgstr "Il sorgente differisce dalla baseline, ma il PDF impaginato è invariato"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:976
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1001
 msgid "No changes since the baseline"
 msgstr "Nessuna modifica dalla base."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:979
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1004
 msgid "Set a baseline first"
 msgstr "Prima imposta una base."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:982
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1312
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1007
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1337
 msgid "The typeset diff needs a running PhiTeX build"
 msgstr "Il diff impaginato richiede una compilazione PhiTeX in esecuzione."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:986
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1318
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1011
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1343
 msgid "The typeset diff needs latexdiff and a working LaTeX compiler"
 msgstr "Il diff impaginato richiede latexdiff e un compilatore LaTeX funzionante"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:993
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1018
 msgid "Diff works on LaTeX documents only"
 msgstr "Il Diff funziona solo con documenti LaTeX."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:994
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1019
 msgid "Save the document before taking a baseline"
 msgstr "Salva il documento prima di impostare una base."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:995
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1020
 msgid "This document has no build chain yet"
 msgstr "Questo documento non ha ancora una catena di compilazione."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:996
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1021
 msgid "Could not take a baseline snapshot here"
 msgstr "Impossibile creare qui un’istantanea di base."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:997
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1022
 msgid "This folder is not a Git repository"
 msgstr "Questa cartella non è un repository Git."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1164
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1189
 msgid "Accept Others ({})"
 msgstr "Accetta le altre ({})"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1166
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1191
 msgid "Accept all pending changes except those marked as undecided"
 msgstr "Accetta tutte le modifiche in sospeso tranne quelle contrassegnate come indecise"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1168
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1345
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1193
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1352
 msgid "Accept All"
 msgstr "Accetta tutto"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1169
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1194
 msgid "Accept all pending changes"
 msgstr "Accetta tutte le modifiche in sospeso"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1313
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1338
 msgid "Could not build the accepted-state preview: a pending change could not be located"
 msgstr "Impossibile creare l'anteprima dello stato accettato: non è stato possibile individuare una modifica in sospeso."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1321
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1346
 msgid "Could not build the accepted-state preview"
 msgstr "Impossibile creare l'anteprima dello stato accettato."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1338
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1363
 msgid "Accepted {} change"
 msgid_plural "Accepted {} changes"
 msgstr[0] "Accettata {} modifica"
 msgstr[1] "Accettate {} modifiche"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1366
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1391
 msgid "Showing accepted changes — click one to restore it"
 msgstr "Visualizzazione delle modifiche accettate — fai clic su una per ripristinarla"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1369
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1394
 msgid "This file is not in the last commit, so all of it shows as added"
 msgstr "Questo file non è nell’ultimo commit, quindi viene mostrato tutto come aggiunto."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1372
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1397
 msgid "Comparing the working tree with the last commit"
 msgstr "Confronto dell’albero di lavoro con l’ultimo commit."
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1633
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1658
 msgid "Maximum zoom level reached"
 msgstr "Livello di zoom massimo raggiunto"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1635
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1660
 msgid "Minimum zoom level reached"
 msgstr "Livello di zoom minimo raggiunto"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1719
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1744
 msgid "Build failed — showing the previous PDF"
 msgstr "Compilazione fallita — viene mostrato il PDF precedente"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1745
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1746
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1770
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1771
 msgid "No Preview"
 msgstr "Nessuna anteprima"
 
-#: setzer/workspace/preview_panel/preview_panel_presenter.py:1891
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1113
+#: setzer/workspace/preview_panel/preview_panel_presenter.py:1916
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1120
 msgid "Exit Fullscreen PDF Preview"
 msgstr "Esci dall’anteprima PDF a schermo intero"
 
@@ -11502,7 +11695,7 @@ msgid "TikZ Snippet Preview"
 msgstr "Anteprima di frammenti TikZ"
 
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:192
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1282
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1289
 msgid "Review Changes Since the Baseline"
 msgstr "Esamina le modifiche dalla base"
 
@@ -11529,18 +11722,18 @@ msgstr "Imposta livello zoom"
 
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:344
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:347
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1099
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1106
 msgid "Magnifier: hold left mouse button on the PDF to zoom"
 msgstr "Lente d’ingrandimento: tieni premuto il pulsante sinistro del mouse sul PDF per ingrandire"
 
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:355
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1100
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1107
 msgid "Select an Area for AI Annotation"
 msgstr "Seleziona un’area per l’annotazione IA"
 
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:379
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:381
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1101
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1108
 msgid "Detach Preview to Separate Window"
 msgstr "Stacca l'anteprima in una finestra separata"
 
@@ -11559,20 +11752,20 @@ msgstr "Accetta questa modifica"
 msgid "Put the cursor inside a tikzpicture to preview it here"
 msgstr "Posizionare il cursore dentro un tikzpicture per vederlo qui."
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:964
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:971
 msgid "Updating…"
 msgstr "Aggiornamento…"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1284
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1291
 #, python-brace-format
 msgid "{base} — new changes"
 msgstr "{base} — nuove modifiche"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1319
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1326
 msgid "{} accepted"
 msgstr "{} accettate"
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1322
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1329
 msgid "{} change"
 msgid_plural "{} changes"
 msgstr[0] "{} modifica"
@@ -12333,34 +12526,34 @@ msgstr "Esamina…"
 msgid "Documents you open will appear here for quick access"
 msgstr "I documenti che apri appariranno qui per un accesso rapido."
 
-#: setzer/workspace/workspace.py:330
+#: setzer/workspace/workspace.py:331
 #, python-brace-format
 msgid "{name} is already open"
 msgstr "{name} è già aperto"
 
-#: setzer/workspace/workspace.py:569
+#: setzer/workspace/workspace.py:570
 #, python-brace-format
 msgid "Untitled Document {number}"
 msgstr "Documento senza nome {number}"
 
-#: setzer/workspace/workspace.py:1486
+#: setzer/workspace/workspace.py:1487
 #, python-brace-format
 msgid "Workspace was not opened: {count} document could not be found."
 msgid_plural "Workspace was not opened: {count} documents could not be found."
 msgstr[0] "Area di lavoro non aperta: {count} documento non è stato trovato."
 msgstr[1] "Area di lavoro non aperta: {count} documenti non sono stati trovati."
 
-#: setzer/workspace/workspace.py:1494
+#: setzer/workspace/workspace.py:1495
 #, python-brace-format
 msgid "Workspace was not opened: none of its documents could be loaded (files may have been moved or deleted): {name}"
 msgstr "L’area di lavoro non è stata aperta: nessuno dei suoi documenti è stato caricato (i file potrebbero essere stati spostati o eliminati): {name}"
 
-#: setzer/workspace/workspace.py:1558
+#: setzer/workspace/workspace.py:1559
 #, python-brace-format
 msgid "Could not open workspace: {name}"
 msgstr "Impossibile aprire l'area di lavoro: {name}"
 
-#: setzer/workspace/workspace.py:1960
+#: setzer/workspace/workspace.py:1987
 #, python-brace-format
 msgid "Could not save workspace state: {error}"
 msgstr "Impossibile salvare lo stato dell'area di lavoro: {error}"
