@@ -102,14 +102,16 @@ class CollabAgentBridge(object):
                 if not self._authorized():
                     self._send_json(403, {'ok': False, 'error': _('Unauthorized host request.')})
                     return
-                if parsed.path != '/launch':
+                is_sync_path = parsed.path.startswith('/synctex/')
+                if parsed.path not in ('/launch', '/compile-request') and not is_sync_path:
                     self._send_json(404, {'ok': False})
                     return
                 try:
                     length = int(self.headers.get('Content-Length') or '0')
                 except ValueError:
                     length = 0
-                if length > 64 * 1024:
+                max_bytes = 256 * 1024 if is_sync_path else 64 * 1024
+                if length > max_bytes:
                     self._send_json(413, {'ok': False, 'error': 'payload too large'})
                     return
                 try:
@@ -117,6 +119,26 @@ class CollabAgentBridge(object):
                     body = json.loads(raw.decode('utf-8') or '{}')
                 except Exception:
                     self._send_json(400, {'ok': False, 'error': 'invalid JSON body'})
+                    return
+                if is_sync_path:
+                    if bridge._closed or getattr(bridge.session, 'state', None) not in ('active', 'connecting'):
+                        self._send_json(503, {'ok': False, 'error': 'live sharing is not active'})
+                        return
+                    from setzer.collab import sync_bridge
+                    status, payload = sync_bridge.handle_synctex_request(
+                        bridge.session, parsed.path, body)
+                    self._send_json(status, payload)
+                    return
+                if parsed.path == '/compile-request':
+                    # 不阻塞 HTTP 线程等待完整编译：排到 GTK 主线程后立即确认收到。
+                    project_id = str(body.get('project') or getattr(bridge.session, 'project_id', ''))
+                    req = {
+                        'id': str(body.get('id') or ''),
+                        'by': str(body.get('by') or 'A collaborator'),
+                        'clean': bool(body.get('clean')),
+                    }
+                    bridge._dispatch_compile_request(project_id, req)
+                    self._send_json(200, {'ok': True})
                     return
                 project = body.get('project')
                 if project and str(project) != str(getattr(bridge.session, 'project_id', '')):
@@ -176,6 +198,22 @@ class CollabAgentBridge(object):
                 'message': msg,
             }
         return 400, {'ok': False, 'error': result.get('message') or _('Could not launch the agent.')}
+
+    def _dispatch_compile_request(self, project_id, req):
+        session = self.session
+
+        def run():
+            if (self._closed
+                    or getattr(session, 'state', None) not in ('active', 'connecting')
+                    or not getattr(session, 'external_compile', False)):
+                return False
+            try:
+                session._get_host_build().handle_remote_compile_request(project_id, req)
+            except Exception:
+                pass
+            return False
+
+        GLib.idle_add(run)
 
     def _toast_on_main(self, message):
         def show():

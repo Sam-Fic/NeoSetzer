@@ -179,6 +179,65 @@ class CollabAgentBridgeHttpTest(unittest.TestCase):
         self.assertEqual(payload['folder'], self.tmp)
         self.assertEqual(calls, [(self.session, self.session.workspace, None)])
 
+    def test_compile_request_auth_and_main_thread_dispatch(self):
+        url = self.bridge.url + '/compile-request'
+        code, _ = _request('POST', url, token='wrong', body={'project': 'second'})
+        self.assertEqual(code, 403)
+
+        received = []
+
+        class FakeCoord:
+            def handle_remote_compile_request(self, project_id, event):
+                received.append((project_id, event))
+
+        fake_coord = FakeCoord()
+        self.session.external_compile = True
+        self.session._get_host_build = lambda: fake_coord
+        status, payload = _call_on_main(lambda: _request(
+            'POST', url, token=self.bridge.token,
+            body={'project': 'second', 'id': 'req-42', 'by': 'PhoneUser', 'clean': True}))
+        self.assertEqual(status, 200)
+        self.assertTrue(payload['ok'])
+        _pump(0.2)
+        self.assertEqual(len(received), 1)
+        pid, event = received[0]
+        self.assertEqual(pid, 'second')
+        self.assertEqual(event['id'], 'req-42')
+        self.assertEqual(event['by'], 'PhoneUser')
+        self.assertTrue(event['clean'])
+
+    def test_synctex_routes_auth_active_gate_and_dispatch(self):
+        url = self.bridge.url + '/synctex/forward'
+        code, _ = _request('POST', url, token='wrong', body={'project': '开题报告'})
+        self.assertEqual(code, 403)
+
+        self.session.state = 'starting'
+        code, _ = _request('POST', url, token=self.bridge.token, body={'project': '开题报告'})
+        self.assertEqual(code, 503)
+
+        self.session.state = 'active'
+        # 未知子路径：走真实 handle_synctex_request，返回 404 handled=False。
+        code, payload = _request(
+            'POST', self.bridge.url + '/synctex/bogus', token=self.bridge.token, body={})
+        self.assertEqual(code, 404)
+        self.assertFalse(payload['ok'])
+
+        seen = []
+
+        def fake_handle(session, path, body):
+            seen.append((session, path, body))
+            return 200, {'ok': True, 'handled': True, 'file': 'sub.tex', 'line': 4, 'column': 9}
+
+        with mock.patch('setzer.collab.sync_bridge.handle_synctex_request', side_effect=fake_handle):
+            status, data = _request(
+                'POST', self.bridge.url + '/synctex/backward', token=self.bridge.token,
+                body={'project': '开题报告', 'page': 1, 'x': 20.5, 'y': 130.25})
+        self.assertEqual(status, 200)
+        self.assertEqual(data['file'], 'sub.tex')
+        self.assertEqual(data['column'], 9)
+        self.assertEqual(seen, [(self.session, '/synctex/backward',
+                                 {'project': '开题报告', 'page': 1, 'x': 20.5, 'y': 130.25})])
+
 
 @unittest.skipUnless(Gtk.init_check(), 'GTK display not available')
 class WebUiToHostAgentEndToEndTest(unittest.TestCase):
