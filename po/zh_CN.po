@@ -1002,37 +1002,37 @@ msgstr "打开评论与聊天"
 
 #: setzer/collab/comment_prompt_dialog.py:41
 msgid "Prompt from Comments"
-msgstr ""
+msgstr "从评论生成提示词"
 
 #: setzer/collab/comment_prompt_dialog.py:69
 #, python-brace-format
 msgid "{count} selected comment(s) · {ids}"
-msgstr ""
+msgstr "已选 {count} 条评论 · {ids}"
 
 #: setzer/collab/comment_prompt_dialog.py:75
 msgid "Prompt Preset"
-msgstr ""
+msgstr "提示词预设"
 
 #: setzer/collab/comment_prompt_dialog.py:78
 msgid "Preset"
-msgstr ""
+msgstr "预设"
 
 #: setzer/collab/comment_prompt_dialog.py:79
 msgid "Shared with everyone in this project"
-msgstr ""
+msgstr "对本项目中所有人共享"
 
 #: setzer/collab/comment_prompt_dialog.py:82
 msgid "New Preset Name"
-msgstr ""
+msgstr "新预设名称"
 
 #: setzer/collab/comment_prompt_dialog.py:90
 #: setzer/collab/comment_prompt_dialog.py:298
 msgid "Save Preset"
-msgstr ""
+msgstr "保存预设"
 
 #: setzer/collab/comment_prompt_dialog.py:93
 msgid "Delete Preset"
-msgstr ""
+msgstr "删除预设"
 
 #: setzer/collab/comment_prompt_dialog.py:100
 #: setzer/dialogs/preferences/pages/page_appearance.py:1738
@@ -1041,11 +1041,11 @@ msgstr "指令"
 
 #: setzer/collab/comment_prompt_dialog.py:118
 msgid "Placeholders: {{comments}} (selected threads), {{project}}, {{count}}, {{ids}}, {{files}}. Without {{comments}}, the threads are appended at the end."
-msgstr ""
+msgstr "占位符：{{comments}}（选中的讨论串）、{{project}}、{{count}}、{{ids}}、{{files}}。不含 {{comments}} 时，讨论串会附加在末尾。"
 
 #: setzer/collab/comment_prompt_dialog.py:123
 msgid "Preview Prompt"
-msgstr ""
+msgstr "预览提示词"
 
 #: setzer/collab/comment_prompt_dialog.py:151
 #: setzer/collab/comment_prompt_dialog.py:394
@@ -1060,64 +1060,64 @@ msgstr "复制"
 
 #: setzer/collab/comment_prompt_dialog.py:153
 msgid "Copy the prompt to the clipboard"
-msgstr ""
+msgstr "将提示词复制到剪贴板"
 
 #: setzer/collab/comment_prompt_dialog.py:155
 msgid "Send to Chat"
-msgstr ""
+msgstr "发送到聊天"
 
 #: setzer/collab/comment_prompt_dialog.py:157
 msgid "Send the prompt to the project chat, addressed to @agent"
-msgstr ""
+msgstr "将提示词发送到项目聊天并指向 @agent"
 
 #: setzer/collab/comment_prompt_dialog.py:159
 msgid "Send to AI"
-msgstr ""
+msgstr "发送给 AI"
 
 #: setzer/collab/comment_prompt_dialog.py:162
 msgid "Create AI annotations for these comments and send them to the host AI"
-msgstr ""
+msgstr "为这些评论创建 AI 批注并发送给宿主 AI"
 
 #: setzer/collab/comment_prompt_dialog.py:216
 msgid "Default"
-msgstr ""
+msgstr "默认"
 
 #: setzer/collab/comment_prompt_dialog.py:299
 msgid "Save the instruction above as a new project preset"
-msgstr ""
+msgstr "将上方指令保存为新的项目预设"
 
 #: setzer/collab/comment_prompt_dialog.py:302
 msgid "Update Preset"
-msgstr ""
+msgstr "更新预设"
 
 #: setzer/collab/comment_prompt_dialog.py:303
 msgid "Update this preset with the instruction above"
-msgstr ""
+msgstr "用上方指令更新此预设"
 
 #: setzer/collab/comment_prompt_dialog.py:336
 msgid "The instruction cannot be empty."
-msgstr ""
+msgstr "指令不能为空。"
 
 #: setzer/collab/comment_prompt_dialog.py:342
 msgid "Preset updated"
-msgstr ""
+msgstr "预设已更新"
 
 #: setzer/collab/comment_prompt_dialog.py:346
 msgid "Name the preset first."
-msgstr ""
+msgstr "请先为预设命名。"
 
 #: setzer/collab/comment_prompt_dialog.py:351
 msgid "Preset saved"
-msgstr ""
+msgstr "预设已保存"
 
 #: setzer/collab/comment_prompt_dialog.py:362
 msgid "Delete Preset?"
-msgstr ""
+msgstr "删除预设？"
 
 #: setzer/collab/comment_prompt_dialog.py:363
 #, python-brace-format
 msgid "“{name}” will be removed for everyone in this project."
-msgstr ""
+msgstr "「{name}」将对本项目中所有人移除。"
 
 #: setzer/collab/comment_prompt_dialog.py:365
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:1598
@@ -1134,39 +1134,39 @@ msgstr "删除"
 
 #: setzer/collab/comment_prompt_dialog.py:376
 msgid "Preset deleted"
-msgstr ""
+msgstr "预设已删除"
 
 #: setzer/collab/comment_prompt_dialog.py:401
 msgid "Sent to chat"
-msgstr ""
+msgstr "已发送到聊天"
 
 #: setzer/collab/comment_prompt_dialog.py:409
 #, python-brace-format
 msgid "Failed to create AI annotations: {reason}"
-msgstr ""
+msgstr "创建 AI 批注失败：{reason}"
 
 #: setzer/collab/comment_prompt_dialog.py:413
 msgid "The commented text of every selected thread was deleted or unavailable."
-msgstr ""
+msgstr "所选讨论串的评论文本已被删除或不可用。"
 
 #: setzer/collab/comment_prompt_dialog.py:422
 #, python-brace-format
 msgid "{count} AI annotation(s) added to the AI tab. {reason}"
-msgstr ""
+msgstr "已向 AI 标签页添加 {count} 条 AI 批注。{reason}"
 
 #: setzer/collab/comment_prompt_dialog.py:427
 #, python-brace-format
 msgid "{count} thread(s) skipped: their commented text was deleted or unavailable."
-msgstr ""
+msgstr "已跳过 {count} 个讨论串：其评论文本已被删除或不可用。"
 
 #: setzer/collab/discuss_window.py:81
 msgid "Select this comment for a prompt"
-msgstr ""
+msgstr "选中此评论以生成提示词"
 
 #: setzer/collab/discuss_window.py:84
 #, python-brace-format
 msgid "Select comment {id}"
-msgstr ""
+msgstr "选中评论 {id}"
 
 #: setzer/collab/discuss_window.py:115
 msgid "Write a reply…"
@@ -1223,11 +1223,11 @@ msgstr "打开"
 
 #: setzer/collab/discuss_window.py:269 setzer/collab/discuss_window.py:554
 msgid "Prompt"
-msgstr ""
+msgstr "提示词"
 
 #: setzer/collab/discuss_window.py:270 setzer/collab/discuss_window.py:557
 msgid "Select comments below to build a prompt"
-msgstr ""
+msgstr "在下方选择评论以构建提示词"
 
 #: setzer/collab/discuss_window.py:274
 msgid "Comment on Selection"
@@ -1272,15 +1272,15 @@ msgstr "还没有评论。在项目文件中选中文本，然后点击「评论
 #: setzer/collab/discuss_window.py:554
 #, python-brace-format
 msgid "Prompt ({count})"
-msgstr ""
+msgstr "提示词（{count}）"
 
 #: setzer/collab/discuss_window.py:556
 msgid "Compose a prompt from the selected comments for an AI"
-msgstr ""
+msgstr "根据所选评论为 AI 编写提示词"
 
 #: setzer/collab/discuss_window.py:566
 msgid "Select some comments first."
-msgstr ""
+msgstr "请先选择一些评论。"
 
 #: setzer/collab/discuss_window.py:636
 msgid "Open a project file before adding a comment."
@@ -1306,7 +1306,7 @@ msgstr "没有找到可用于协作编译的 LaTeX 文档。"
 
 #: setzer/collab/host_build.py:546
 msgid "This shared project is not open as a buildable LaTeX document in NeoSetzer; open it on the host to compile it here."
-msgstr ""
+msgstr "此共享项目在 NeoSetzer 中未作为可构建的 LaTeX 文档打开；请在宿主端打开它，以便在此编译。"
 
 #: setzer/collab/host_build.py:648
 #, python-brace-format
@@ -1370,28 +1370,28 @@ msgstr "发送聊天消息失败"
 
 #: setzer/collab/session.py:1346
 msgid "Failed to save prompt preset"
-msgstr ""
+msgstr "保存提示词预设失败"
 
 #: setzer/collab/session.py:1364
 msgid "Failed to update prompt preset"
-msgstr ""
+msgstr "更新提示词预设失败"
 
 #: setzer/collab/session.py:1371
 msgid "Failed to delete prompt preset"
-msgstr ""
+msgstr "删除提示词预设失败"
 
 #: setzer/collab/session.py:1596
 #, python-brace-format
 msgid "Failed to update collaborator permission: {reason}"
-msgstr ""
+msgstr "更新协作者权限失败：{reason}"
 
 #: setzer/collab/ui.py:47
 msgid "Decrease"
-msgstr ""
+msgstr "减小"
 
 #: setzer/collab/ui.py:49
 msgid "Increase"
-msgstr ""
+msgstr "增大"
 
 #: setzer/collab/ui.py:66
 msgid "Live Collaboration"
@@ -1423,11 +1423,11 @@ msgstr "无法启动协作：{reason}"
 #: setzer/collab/ui.py:358
 #, python-brace-format
 msgid "Sharing {count} open project(s): {names}"
-msgstr ""
+msgstr "正在共享 {count} 个打开的项目：{names}"
 
 #: setzer/collab/ui.py:361
 msgid "The share link opens a project list (no ?project= suffix). Projects opened after sharing starts are not included."
-msgstr ""
+msgstr "分享链接打开的是项目列表（无 ?project= 后缀）。共享开始后打开的项目不包含在内。"
 
 #: setzer/collab/ui.py:366
 msgid "TeXWerk stores its metadata in .texwerk and initializes Git if the folder has none. Your folder is not moved."
@@ -1519,11 +1519,11 @@ msgstr "仅本机"
 
 #: setzer/collab/ui.py:567
 msgid "Fixed Port"
-msgstr ""
+msgstr "固定端口"
 
 #: setzer/collab/ui.py:569
 msgid "0 = auto (starts at 5810); 1024-65535 = fixed for bookmarks"
-msgstr ""
+msgstr "0 = 自动（从 5810 开始）；1024-65535 = 固定，供书签使用"
 
 #: setzer/collab/ui.py:583
 msgid "Web Compile Requests"
@@ -1631,11 +1631,11 @@ msgstr "停止分享"
 
 #: setzer/collab/ui.py:913
 msgid "Can edit"
-msgstr ""
+msgstr "可编辑"
 
 #: setzer/collab/ui.py:914
 msgid "View only"
-msgstr ""
+msgstr "仅查看"
 
 #: setzer/collab/ui.py:927
 #, python-brace-format
@@ -1718,7 +1718,7 @@ msgstr "TeXWerk 已关闭连接（{detail}）。"
 #: setzer/collab/ui.py:972
 #, python-brace-format
 msgid "Port {port} is already in use. Close the other program sharing it or choose another port."
-msgstr ""
+msgstr "端口 {port} 已被占用。请关闭占用它的其他程序，或选择另一个端口。"
 
 #: setzer/collab/ui.py:974
 msgid "TeXWerk server reported an error."
@@ -6937,11 +6937,11 @@ msgstr "仅本机（127.0.0.1）"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1590
 msgid "Fixed Share Port"
-msgstr ""
+msgstr "固定共享端口"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1592
 msgid "0 = auto (starts at 5810); set 1024-65535 so bookmarks never break. Applies next start."
-msgstr ""
+msgstr "0 = 自动（从 5810 开始）；设为 1024-65535 可让书签永不失效。下次启动时生效。"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1601
 msgid "Web Compile Requests (Fork)"

@@ -1002,37 +1002,37 @@ msgstr "Abrir comentários e chat"
 
 #: setzer/collab/comment_prompt_dialog.py:41
 msgid "Prompt from Comments"
-msgstr ""
+msgstr "Prompt a partir de comentários"
 
 #: setzer/collab/comment_prompt_dialog.py:69
 #, python-brace-format
 msgid "{count} selected comment(s) · {ids}"
-msgstr ""
+msgstr "{count} comentário(s) selecionado(s) · {ids}"
 
 #: setzer/collab/comment_prompt_dialog.py:75
 msgid "Prompt Preset"
-msgstr ""
+msgstr "Predefinição de prompt"
 
 #: setzer/collab/comment_prompt_dialog.py:78
 msgid "Preset"
-msgstr ""
+msgstr "Predefinição"
 
 #: setzer/collab/comment_prompt_dialog.py:79
 msgid "Shared with everyone in this project"
-msgstr ""
+msgstr "Compartilhado com todos neste projeto"
 
 #: setzer/collab/comment_prompt_dialog.py:82
 msgid "New Preset Name"
-msgstr ""
+msgstr "Nome da nova predefinição"
 
 #: setzer/collab/comment_prompt_dialog.py:90
 #: setzer/collab/comment_prompt_dialog.py:298
 msgid "Save Preset"
-msgstr ""
+msgstr "Salvar predefinição"
 
 #: setzer/collab/comment_prompt_dialog.py:93
 msgid "Delete Preset"
-msgstr ""
+msgstr "Excluir predefinição"
 
 #: setzer/collab/comment_prompt_dialog.py:100
 #: setzer/dialogs/preferences/pages/page_appearance.py:1738
@@ -1041,11 +1041,11 @@ msgstr "Instrução"
 
 #: setzer/collab/comment_prompt_dialog.py:118
 msgid "Placeholders: {{comments}} (selected threads), {{project}}, {{count}}, {{ids}}, {{files}}. Without {{comments}}, the threads are appended at the end."
-msgstr ""
+msgstr "Espaços reservados: {{comments}} (conversas selecionadas), {{project}}, {{count}}, {{ids}}, {{files}}. Sem {{comments}}, as conversas são anexadas ao final."
 
 #: setzer/collab/comment_prompt_dialog.py:123
 msgid "Preview Prompt"
-msgstr ""
+msgstr "Pré-visualizar prompt"
 
 #: setzer/collab/comment_prompt_dialog.py:151
 #: setzer/collab/comment_prompt_dialog.py:394
@@ -1060,64 +1060,64 @@ msgstr "Copiar"
 
 #: setzer/collab/comment_prompt_dialog.py:153
 msgid "Copy the prompt to the clipboard"
-msgstr ""
+msgstr "Copiar o prompt para a área de transferência"
 
 #: setzer/collab/comment_prompt_dialog.py:155
 msgid "Send to Chat"
-msgstr ""
+msgstr "Enviar para o chat"
 
 #: setzer/collab/comment_prompt_dialog.py:157
 msgid "Send the prompt to the project chat, addressed to @agent"
-msgstr ""
+msgstr "Enviar o prompt para o chat do projeto, endereçado a @agent"
 
 #: setzer/collab/comment_prompt_dialog.py:159
 msgid "Send to AI"
-msgstr ""
+msgstr "Enviar para IA"
 
 #: setzer/collab/comment_prompt_dialog.py:162
 msgid "Create AI annotations for these comments and send them to the host AI"
-msgstr ""
+msgstr "Criar anotações de IA para estes comentários e enviá-las à IA do host"
 
 #: setzer/collab/comment_prompt_dialog.py:216
 msgid "Default"
-msgstr ""
+msgstr "Padrão"
 
 #: setzer/collab/comment_prompt_dialog.py:299
 msgid "Save the instruction above as a new project preset"
-msgstr ""
+msgstr "Salvar as instruções acima como uma nova predefinição do projeto"
 
 #: setzer/collab/comment_prompt_dialog.py:302
 msgid "Update Preset"
-msgstr ""
+msgstr "Atualizar predefinição"
 
 #: setzer/collab/comment_prompt_dialog.py:303
 msgid "Update this preset with the instruction above"
-msgstr ""
+msgstr "Atualizar esta predefinição com as instruções acima"
 
 #: setzer/collab/comment_prompt_dialog.py:336
 msgid "The instruction cannot be empty."
-msgstr ""
+msgstr "As instruções não podem estar vazias."
 
 #: setzer/collab/comment_prompt_dialog.py:342
 msgid "Preset updated"
-msgstr ""
+msgstr "Predefinição atualizada"
 
 #: setzer/collab/comment_prompt_dialog.py:346
 msgid "Name the preset first."
-msgstr ""
+msgstr "Nomeie a predefinição primeiro."
 
 #: setzer/collab/comment_prompt_dialog.py:351
 msgid "Preset saved"
-msgstr ""
+msgstr "Predefinição salva"
 
 #: setzer/collab/comment_prompt_dialog.py:362
 msgid "Delete Preset?"
-msgstr ""
+msgstr "Excluir predefinição?"
 
 #: setzer/collab/comment_prompt_dialog.py:363
 #, python-brace-format
 msgid "“{name}” will be removed for everyone in this project."
-msgstr ""
+msgstr "«{name}» será removido para todos neste projeto."
 
 #: setzer/collab/comment_prompt_dialog.py:365
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:1598
@@ -1134,39 +1134,39 @@ msgstr "Excluir"
 
 #: setzer/collab/comment_prompt_dialog.py:376
 msgid "Preset deleted"
-msgstr ""
+msgstr "Predefinição excluída"
 
 #: setzer/collab/comment_prompt_dialog.py:401
 msgid "Sent to chat"
-msgstr ""
+msgstr "Enviado para o chat"
 
 #: setzer/collab/comment_prompt_dialog.py:409
 #, python-brace-format
 msgid "Failed to create AI annotations: {reason}"
-msgstr ""
+msgstr "Falha ao criar anotações de IA: {reason}"
 
 #: setzer/collab/comment_prompt_dialog.py:413
 msgid "The commented text of every selected thread was deleted or unavailable."
-msgstr ""
+msgstr "O texto comentado de todas as conversas selecionadas foi excluído ou não está disponível."
 
 #: setzer/collab/comment_prompt_dialog.py:422
 #, python-brace-format
 msgid "{count} AI annotation(s) added to the AI tab. {reason}"
-msgstr ""
+msgstr "{count} anotação(ões) de IA adicionada(s) à aba de IA. {reason}"
 
 #: setzer/collab/comment_prompt_dialog.py:427
 #, python-brace-format
 msgid "{count} thread(s) skipped: their commented text was deleted or unavailable."
-msgstr ""
+msgstr "{count} conversa(s) ignorada(s): o texto comentado foi excluído ou não está disponível."
 
 #: setzer/collab/discuss_window.py:81
 msgid "Select this comment for a prompt"
-msgstr ""
+msgstr "Selecionar este comentário para um prompt"
 
 #: setzer/collab/discuss_window.py:84
 #, python-brace-format
 msgid "Select comment {id}"
-msgstr ""
+msgstr "Selecionar comentário {id}"
 
 #: setzer/collab/discuss_window.py:115
 msgid "Write a reply…"
@@ -1223,11 +1223,11 @@ msgstr "Abrir"
 
 #: setzer/collab/discuss_window.py:269 setzer/collab/discuss_window.py:554
 msgid "Prompt"
-msgstr ""
+msgstr "Prompt"
 
 #: setzer/collab/discuss_window.py:270 setzer/collab/discuss_window.py:557
 msgid "Select comments below to build a prompt"
-msgstr ""
+msgstr "Selecione comentários abaixo para criar um prompt"
 
 #: setzer/collab/discuss_window.py:274
 msgid "Comment on Selection"
@@ -1272,15 +1272,15 @@ msgstr "Nenhum comentário ainda. Selecione um texto em um arquivo do projeto e 
 #: setzer/collab/discuss_window.py:554
 #, python-brace-format
 msgid "Prompt ({count})"
-msgstr ""
+msgstr "Prompt ({count})"
 
 #: setzer/collab/discuss_window.py:556
 msgid "Compose a prompt from the selected comments for an AI"
-msgstr ""
+msgstr "Compor um prompt para uma IA a partir dos comentários selecionados"
 
 #: setzer/collab/discuss_window.py:566
 msgid "Select some comments first."
-msgstr ""
+msgstr "Selecione alguns comentários primeiro."
 
 #: setzer/collab/discuss_window.py:636
 msgid "Open a project file before adding a comment."
@@ -1306,7 +1306,7 @@ msgstr "Nenhum documento LaTeX compilável encontrado para a compilação compar
 
 #: setzer/collab/host_build.py:546
 msgid "This shared project is not open as a buildable LaTeX document in NeoSetzer; open it on the host to compile it here."
-msgstr ""
+msgstr "Este projeto compartilhado não está aberto como um documento LaTeX compilável no NeoSetzer; abra-o no host para compilá-lo aqui."
 
 #: setzer/collab/host_build.py:648
 #, python-brace-format
@@ -1370,28 +1370,28 @@ msgstr "Falha ao enviar a mensagem de chat"
 
 #: setzer/collab/session.py:1346
 msgid "Failed to save prompt preset"
-msgstr ""
+msgstr "Falha ao salvar predefinição de prompt"
 
 #: setzer/collab/session.py:1364
 msgid "Failed to update prompt preset"
-msgstr ""
+msgstr "Falha ao atualizar predefinição de prompt"
 
 #: setzer/collab/session.py:1371
 msgid "Failed to delete prompt preset"
-msgstr ""
+msgstr "Falha ao excluir predefinição de prompt"
 
 #: setzer/collab/session.py:1596
 #, python-brace-format
 msgid "Failed to update collaborator permission: {reason}"
-msgstr ""
+msgstr "Falha ao atualizar a permissão do colaborador: {reason}"
 
 #: setzer/collab/ui.py:47
 msgid "Decrease"
-msgstr ""
+msgstr "Diminuir"
 
 #: setzer/collab/ui.py:49
 msgid "Increase"
-msgstr ""
+msgstr "Aumentar"
 
 #: setzer/collab/ui.py:66
 msgid "Live Collaboration"
@@ -1423,11 +1423,11 @@ msgstr "Não foi possível iniciar a colaboração: {reason}"
 #: setzer/collab/ui.py:358
 #, python-brace-format
 msgid "Sharing {count} open project(s): {names}"
-msgstr ""
+msgstr "Compartilhando {count} projeto(s) aberto(s): {names}"
 
 #: setzer/collab/ui.py:361
 msgid "The share link opens a project list (no ?project= suffix). Projects opened after sharing starts are not included."
-msgstr ""
+msgstr "O link de compartilhamento abre uma lista de projetos (sem o sufixo ?project=). Projetos abertos após o início do compartilhamento não são incluídos."
 
 #: setzer/collab/ui.py:366
 msgid "TeXWerk stores its metadata in .texwerk and initializes Git if the folder has none. Your folder is not moved."
@@ -1519,11 +1519,11 @@ msgstr "Somente este computador"
 
 #: setzer/collab/ui.py:567
 msgid "Fixed Port"
-msgstr ""
+msgstr "Porta fixa"
 
 #: setzer/collab/ui.py:569
 msgid "0 = auto (starts at 5810); 1024-65535 = fixed for bookmarks"
-msgstr ""
+msgstr "0 = automática (começa em 5810); 1024-65535 = fixa para favoritos"
 
 #: setzer/collab/ui.py:583
 msgid "Web Compile Requests"
@@ -1631,11 +1631,11 @@ msgstr "Parar de compartilhar"
 
 #: setzer/collab/ui.py:913
 msgid "Can edit"
-msgstr ""
+msgstr "Pode editar"
 
 #: setzer/collab/ui.py:914
 msgid "View only"
-msgstr ""
+msgstr "Somente leitura"
 
 #: setzer/collab/ui.py:927
 #, python-brace-format
@@ -1718,7 +1718,7 @@ msgstr "Conexão encerrada pelo TeXWerk ({detail})."
 #: setzer/collab/ui.py:972
 #, python-brace-format
 msgid "Port {port} is already in use. Close the other program sharing it or choose another port."
-msgstr ""
+msgstr "A porta {port} já está em uso. Feche o outro programa que a utiliza ou escolha outra porta."
 
 #: setzer/collab/ui.py:974
 msgid "TeXWerk server reported an error."
@@ -6945,11 +6945,11 @@ msgstr "Somente este computador (127.0.0.1)"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1590
 msgid "Fixed Share Port"
-msgstr ""
+msgstr "Porta fixa de compartilhamento"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1592
 msgid "0 = auto (starts at 5810); set 1024-65535 so bookmarks never break. Applies next start."
-msgstr ""
+msgstr "0 = automática (começa em 5810); defina 1024-65535 para que os favoritos nunca quebrem. Aplicado na próxima inicialização."
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1601
 msgid "Web Compile Requests (Fork)"
