@@ -1372,6 +1372,149 @@ class TestGtkCollabIntegration(unittest.TestCase):
             ws.stop_collab_session()
             controller._sync_session_subscription()
 
+    def test_collab_collaborator_roles_ui_and_session_api(self):
+        import tempfile
+        import time
+        from unittest import mock
+        import gi
+        gi.require_version('Adw', '1')
+        from gi.repository import Adw, GLib
+        from setzer.collab.session import CollabSession
+        from setzer.collab.ui import CollabHeaderController
+
+        with tempfile.TemporaryDirectory() as root:
+            path = os.path.join(root, 'main.tex')
+            with open(path, 'w', encoding='utf-8') as handle:
+                handle.write('x')
+            doc = self._make_document(path, 'x')
+            ws = self._make_workspace(root, doc)
+            Gtk = self.Gtk
+
+            class FakeHeaderView:
+                def __init__(self):
+                    self.share_button = Gtk.Button()
+
+            controller = CollabHeaderController(ws, FakeHeaderView())
+            dummy = _DummySession(ws)
+            dummy.state = 'active'
+            dummy.share_url = 'http://192.168.31.107:43210/?project=p1'
+            dummy.root_dir = root
+            dummy.host_roles_supported = True
+            dummy.collaborator_roles = {'device-aaaa-1111': 'view'}
+            dummy.role_for_device = lambda device: 'view' if dummy.collaborator_roles.get(device) == 'view' else 'edit'
+            calls = []
+
+            def fake_set_role(device, role):
+                calls.append((device, role))
+                return True
+
+            dummy.set_collaborator_role = fake_set_role
+            dummy.peers = [
+                {'clientId': 11, 'name': 'Alice', 'device': 'device-aaaa-1111'},
+                {'clientId': 12, 'name': 'Bob'},
+            ]
+            ws._collab_session = dummy
+            controller._sync_session_subscription()
+            controller._build_content(('ready', 'active'))
+            controller._update_dynamic_labels()
+
+            rows = []
+            row = controller._members_list.get_first_child()
+            while row is not None:
+                rows.append(row)
+                row = row.get_next_sibling()
+            self.assertEqual(len(rows), 2)
+            self.assertIsInstance(rows[0], Adw.ComboRow)
+            self.assertEqual(rows[0].get_title(), 'Alice')
+            self.assertEqual(rows[0].get_selected(), 1)
+            self.assertEqual(rows[0].get_model().get_string(0), 'Can edit')
+            self.assertEqual(rows[0].get_model().get_string(1), 'View only')
+            self.assertIsInstance(rows[1], Adw.ActionRow)
+            self.assertNotIsInstance(rows[1], Adw.ComboRow)
+            self.assertEqual(rows[1].get_title(), 'Bob')
+
+            # 用户切换下拉：回调会话；程序性同步选中项不得再次触发写回，也不重建行。
+            rows[0].set_selected(0)
+            self.assertEqual(calls, [('device-aaaa-1111', 'edit')])
+            dummy.collaborator_roles['device-aaaa-1111'] = 'edit'
+            controller._update_dynamic_labels()
+            self.assertEqual(calls, [('device-aaaa-1111', 'edit')])
+            self.assertIs(controller._members_list.get_first_child(), rows[0])
+            dummy.collaborator_roles['device-aaaa-1111'] = 'view'
+            controller._update_dynamic_labels()
+            self.assertEqual(rows[0].get_selected(), 1)
+            self.assertEqual(calls, [('device-aaaa-1111', 'edit')])
+
+            # 不支持宿主角色时退化为纯头像行。
+            dummy.host_roles_supported = False
+            controller._update_dynamic_labels()
+            self.assertNotIsInstance(controller._members_list.get_first_child(), Adw.ComboRow)
+
+            # 会话侧：拉取/更新宿主角色、失败回滚与旧版服务端退化。
+            session = CollabSession(ws, os.path.join(root, 'proj'), project_id='proj')
+            session.base_url = 'http://127.0.0.1:9'
+            session.control_token = 'tok-123'
+            session.state = 'active'
+            session.host_roles_supported = True
+            requests = []
+            listener_calls = []
+            session.connect_listener(lambda s: listener_calls.append(dict(s.collaborator_roles)))
+
+            def fake_request(base_url, project_id, method, api_path, **kwargs):
+                requests.append((base_url, project_id, method, api_path, kwargs))
+                if api_path != '/api/host/roles':
+                    raise AssertionError(api_path)
+                if kwargs.get('body') is None:
+                    return {'roles': {'device-bbbb-2222': 'view'}}
+                body = kwargs['body']
+                return {'roles': {body['device']: body['role']}}
+
+            def pump_until(pred, timeout=5.0):
+                end = time.monotonic() + timeout
+                while time.monotonic() < end:
+                    while GLib.MainContext.default().iteration(False):
+                        pass
+                    if pred():
+                        return True
+                    time.sleep(0.02)
+                return bool(pred())
+
+            with mock.patch('setzer.collab.session.api_request', side_effect=fake_request):
+                self.assertTrue(session._refresh_collaborator_roles())
+                self.assertTrue(pump_until(lambda: session.collaborator_roles.get('device-bbbb-2222') == 'view'))
+                self.assertEqual(requests[-1][2:4], ('GET', '/api/host/roles'))
+                self.assertEqual(requests[-1][4].get('token'), 'tok-123')
+                self.assertEqual(session.role_for_device('device-bbbb-2222'), 'view')
+                self.assertEqual(session.role_for_device('unknown-device-1'), 'edit')
+
+                self.assertTrue(session.set_collaborator_role('device-bbbb-2222', 'edit'))
+                self.assertTrue(pump_until(lambda: session.role_for_device('device-bbbb-2222') == 'edit'))
+                self.assertEqual(requests[-1][2:4], ('PUT', '/api/host/roles'))
+                self.assertEqual(requests[-1][4].get('token'), 'tok-123')
+                self.assertEqual(requests[-1][4].get('body'),
+                                 {'device': 'device-bbbb-2222', 'role': 'edit'})
+
+                before = dict(session.collaborator_roles)
+
+                def failing_request(*args, **kwargs):
+                    raise RuntimeError('http_403:denied')
+
+                shown = []
+                with mock.patch('setzer.collab.session.api_request', side_effect=failing_request), \
+                        mock.patch('setzer.collab.session.toast.show',
+                                   side_effect=lambda msg, **kw: shown.append(msg)):
+                    self.assertTrue(session.set_collaborator_role('device-bbbb-2222', 'view'))
+                    self.assertTrue(pump_until(lambda: any('Failed to update collaborator permission' in m for m in shown)))
+                self.assertEqual(session.collaborator_roles, before)
+                session._on_roles_fetch_error('http_404:not found')
+                self.assertFalse(session.host_roles_supported)
+                with mock.patch('setzer.collab.session.toast.show'):
+                    self.assertFalse(session.set_collaborator_role('device-bbbb-2222', 'view'))
+
+            ws._collab_session = None
+            controller._sync_session_subscription()
+            session.stop(block=True)
+
     def test_texwerk_pick_stable_port_prefers_fixed_base(self):
         # 固定基准端口优先，被占用时顺序顺延而非随机高端口，保证手机扫码后的 origin 稳定。
         import socket

@@ -197,6 +197,8 @@ class CollabSession(object):
         policy = self.settings.get_value('preferences', 'texwerk_web_compile') or 'auto'
         self.web_compile_policy = policy if policy in ('auto', 'ask', 'deny') else 'auto'
         self.remote_host_control = {}
+        self.collaborator_roles = {}     # device_id -> 'edit' | 'view'（宿主可管理的访客权限）
+        self.host_roles_supported = False
         self._host_build = None
         self._ai_sync = AiAnnotationSync(self)
         self.server_settings = {}
@@ -295,6 +297,7 @@ class CollabSession(object):
                     raise
                 self.external_compile = bool(server.external_compile)
                 self.control_token = server.control_token
+                self.host_roles_supported = bool(server.control_token)
                 self.server = server
                 if self._stopping and agent_bridge is not None:
                     agent_bridge.stop()
@@ -472,6 +475,8 @@ class CollabSession(object):
         self._ai_sync = AiAnnotationSync(self)
         self.external_compile = False
         self.control_token = None
+        self.host_roles_supported = False
+        self.collaborator_roles = {}
         self.remote_host_control = {}
         self._detach_all_documents()
         self._last_preview_pdf_token = None
@@ -545,6 +550,7 @@ class CollabSession(object):
                 self._get_host_build().seed_existing_pdf()
                 self._get_host_build().seed_extra_projects_pdfs()
             self._set_state('active')
+            self._refresh_collaborator_roles()
             self._ai_sync.on_session_active()
         elif mtype == 'attached':
             self._on_attached(msg)
@@ -1507,6 +1513,90 @@ class CollabSession(object):
                 entry = self._highlight_buffers.get(key)
                 if entry is not None:
                     self._clear_comment_highlight_for_buffer(entry[0])
+
+    # ---------- 宿主管理的协作者权限（按浏览器设备 ID） ----------
+
+    def role_for_device(self, device_id):
+        if not device_id:
+            return 'edit'
+        return 'view' if self.collaborator_roles.get(device_id) == 'view' else 'edit'
+
+    def _apply_collaborator_roles(self, roles):
+        if not isinstance(roles, dict):
+            return
+        self.collaborator_roles = {
+            device: ('view' if role == 'view' else 'edit')
+            for device, role in roles.items()
+            if isinstance(device, str) and role in ('edit', 'view')
+        }
+
+    def _refresh_collaborator_roles(self):
+        if not self.host_roles_supported or not self.base_url or not self.control_token:
+            return False
+        base_url, project_id, token = self.base_url, self.project_id, self.control_token
+
+        def worker():
+            try:
+                data = api_request(base_url, project_id, 'GET', '/api/host/roles',
+                                   token=token, timeout=10)
+            except Exception as error:
+                GLib.idle_add(self._on_roles_fetch_error, str(error))
+                return
+            GLib.idle_add(self._on_roles_fetched, data if isinstance(data, dict) else {})
+
+        threading.Thread(target=worker, daemon=True).start()
+        return True
+
+    def _on_roles_fetched(self, data):
+        if self._stopping:
+            return False
+        self._apply_collaborator_roles(data.get('roles') if isinstance(data, dict) else None)
+        self._notify_listeners()
+        return False
+
+    def _on_roles_fetch_error(self, detail):
+        if self._stopping:
+            return False
+        if (detail or '').split(':', 1)[0] in ('http_403', 'http_404'):
+            self.host_roles_supported = False
+            self._notify_listeners()
+        return False
+
+    def set_collaborator_role(self, device_id, role):
+        if role not in ('edit', 'view') or not isinstance(device_id, str) or not device_id:
+            return False
+        if (self._stopping or not self.host_roles_supported or not self.base_url
+                or not self.control_token or self.state not in ('active', 'connecting')):
+            toast.show(_('Live collaboration is not active.'), timeout=4)
+            return False
+        base_url, project_id, token = self.base_url, self.project_id, self.control_token
+
+        def worker():
+            try:
+                data = api_request(base_url, project_id, 'PUT', '/api/host/roles',
+                                   token=token, body={'device': device_id, 'role': role},
+                                   timeout=15)
+            except Exception as error:
+                GLib.idle_add(self._on_role_update_error, str(error))
+                return
+            GLib.idle_add(self._on_role_updated, data if isinstance(data, dict) else {})
+
+        threading.Thread(target=worker, daemon=True).start()
+        return True
+
+    def _on_role_updated(self, data):
+        if self._stopping:
+            return False
+        self._apply_collaborator_roles(data.get('roles') if isinstance(data, dict) else None)
+        self._notify_listeners()
+        return False
+
+    def _on_role_update_error(self, reason):
+        if not self._stopping:
+            toast.show(_('Failed to update collaborator permission: {reason}').format(
+                reason=reason)[:300], timeout=6)
+            self._notify_listeners()
+        return False
 
     def get_member_names(self):
         seen = []

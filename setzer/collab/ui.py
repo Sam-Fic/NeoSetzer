@@ -118,6 +118,8 @@ class CollabHeaderController(object):
         self._members_group = None
         self._members_list = None
         self._members_key = None
+        self._member_role_rows = {}
+        self._syncing_member_role = False
         self._comments_label = None
         self._compile_label = None
         self._form_list = None
@@ -273,6 +275,8 @@ class CollabHeaderController(object):
         self._members_group = None
         self._members_list = None
         self._members_key = None
+        self._member_role_rows = {}
+        self._syncing_member_role = False
         self._comments_label = None
         self._compile_label = None
         self._form_list = None
@@ -640,11 +644,11 @@ class CollabHeaderController(object):
             else:
                 self._qr_box.set_visible(False)
         if self._members_label is not None and session is not None:
-            names = self._session_member_names(session)
+            members = self._session_members(session)
             self._members_label.set_label(_('Waiting for collaborators to open the link…'))
-            self._members_label.set_visible(not names)
+            self._members_label.set_visible(not members)
             if self._members_list is not None:
-                self._update_member_avatars(names)
+                self._update_member_avatars(members, session)
 
         if self._comments_label is not None and session is not None:
             count = session.open_comment_count
@@ -825,9 +829,9 @@ class CollabHeaderController(object):
             self._on_start_clicked(button)
 
     @staticmethod
-    def _session_member_names(session):
+    def _session_members(session):
         from setzer.collab.collab_capsule import _peer_person_key
-        names = []
+        members = []
         seen_keys = set()
         for peer in getattr(session, 'peers', None) or []:
             if not isinstance(peer, dict):
@@ -836,41 +840,103 @@ class CollabHeaderController(object):
             if not name:
                 continue
             key = _peer_person_key(peer)
-            if key not in seen_keys:
-                seen_keys.add(key)
-                names.append(name)
-        if not names and not getattr(session, 'peers', None):
-            for name in session.get_member_names() or []:
+            if key in seen_keys:
+                continue
+            seen_keys.add(key)
+            raw_device = peer.get('device')
+            device = raw_device.strip() if isinstance(raw_device, str) and raw_device.strip() else None
+            members.append({'key': key, 'name': name, 'device': device})
+        if not members and not getattr(session, 'peers', None):
+            names = session.get_member_names() if hasattr(session, 'get_member_names') else []
+            for name in names or []:
                 name = str(name or '').strip()
-                if name and name not in names:
-                    names.append(name)
-        return names
+                if name and all(m['name'] != name for m in members):
+                    members.append({'key': 'name:' + name, 'name': name, 'device': None})
+        return members
 
-    def _update_member_avatars(self, names):
+    @staticmethod
+    def _member_role_for(session, device):
+        if not device:
+            return 'edit'
+        role_fn = getattr(session, 'role_for_device', None)
+        if callable(role_fn):
+            try:
+                return role_fn(device)
+            except Exception:
+                return 'edit'
+        roles = getattr(session, 'collaborator_roles', None)
+        if isinstance(roles, dict):
+            return roles.get(device)
+        return 'edit'
+
+    def _sync_member_role_selections(self, session):
+        if not self._member_role_rows:
+            return
+        self._syncing_member_role = True
+        try:
+            for device, combo in list(self._member_role_rows.items()):
+                index = 1 if self._member_role_for(session, device) == 'view' else 0
+                if combo.get_selected() != index:
+                    combo.set_selected(index)
+        finally:
+            self._syncing_member_role = False
+
+    def _update_member_avatars(self, members, session):
         listbox = self._members_list
         group = self._members_group
         if listbox is None or group is None:
             return
-        key = tuple(names)
+        roles_supported = bool(getattr(session, 'host_roles_supported', False))
+        key = (roles_supported, tuple((m['key'], m['name'], m['device'] or '') for m in members))
         if key == self._members_key:
-            group.set_visible(bool(names))
+            self._sync_member_role_selections(session)
+            group.set_visible(bool(members))
             return
         self._members_key = key
+        self._member_role_rows = {}
         row = listbox.get_first_child()
         while row is not None:
             nxt = row.get_next_sibling()
             listbox.remove(row)
             row = nxt
-        for name in names:
-            action_row = Adw.ActionRow(title=name)
-            action_row.set_title_lines(1)
-            action_row.set_tooltip_text(name)
+        for member in members:
+            name = member['name']
+            device = member.get('device')
             avatar = Adw.Avatar.new(UIZoomManager.scale_px(32), name, True)
             avatar.set_valign(Gtk.Align.CENTER)
-            action_row.add_prefix(avatar)
-            listbox.append(action_row)
-        group.set_title(_('Collaborators here ({count})').format(count=len(names)))
-        group.set_visible(bool(names))
+            if roles_supported and device:
+                combo = Adw.ComboRow()
+                combo.set_title(name)
+                combo.set_title_lines(1)
+                combo.add_prefix(avatar)
+                model = Gtk.StringList()
+                model.append(_('Can edit'))
+                model.append(_('View only'))
+                combo.set_model(model)
+                combo.set_selected(1 if self._member_role_for(session, device) == 'view' else 0)
+                combo.connect('notify::selected', self._on_member_role_selected, device, session)
+                listbox.append(combo)
+                self._member_role_rows[device] = combo
+            else:
+                action_row = Adw.ActionRow(title=name)
+                action_row.set_title_lines(1)
+                action_row.set_tooltip_text(name)
+                action_row.add_prefix(avatar)
+                listbox.append(action_row)
+        self._sync_member_role_selections(session)
+        group.set_title(_('Collaborators here ({count})').format(count=len(members)))
+        group.set_visible(bool(members))
+
+    def _on_member_role_selected(self, combo, pspec, device, session):
+        if self._syncing_member_role:
+            return
+        role = 'view' if combo.get_selected() == 1 else 'edit'
+        setter = getattr(session, 'set_collaborator_role', None)
+        ok = False
+        if callable(setter):
+            ok = bool(setter(device, role))
+        if not ok:
+            self._sync_member_role_selections(session)
 
     @staticmethod
     def _friendly_reason(raw):
