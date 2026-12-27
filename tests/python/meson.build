@@ -303,6 +303,7 @@ foreach t : [
   ['test_target_bar_revealer', 'test_target_bar_revealer.py'],
   ['test_template_insert_tabstops', 'test_template_insert_tabstops.py'],
   ['test_text_view_geometry', 'test_text_view_geometry.py'],
+  ['test_comment_prompts', 'test_comment_prompts.py'],
   ['test_texwerk_collab', 'test_texwerk_collab.py'],
   ['test_tikz_preview_controller', 'test_tikz_preview_controller.py'],
   ['test_tikz_preview_empty_state', 'test_tikz_preview_empty_state.py'],

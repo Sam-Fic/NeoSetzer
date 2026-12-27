@@ -565,6 +565,43 @@ class AiAnnotationSync(object):
                 cid, True,
                 _('Confirm the AI prompt dialog in NeoSetzer to send {count} annotation(s).').format(count=len(entries)))
 
+    def send_local_annotations(self, entries, on_sent=None):
+        '''派发宿主本地创建的 AI 批注（评论提示词「Send to AI」）；返回 (ok, message)。'''
+        if not self._active or getattr(self.session, '_stopping', False):
+            return False, _('Live collaboration is not active.')
+        if not entries:
+            return False, _('No pending AI annotations to send.')
+        if not self._ai_enabled():
+            return False, _('AI agent is disabled in NeoSetzer (Preferences → General → AI Settings).')
+        try:
+            sender = self.session.workspace.get_annotation_sender()
+        except Exception as exc:
+            return False, str(exc)
+
+        state = {'reported': False}
+
+        def report_sent():
+            if state['reported']:
+                return
+            state['reported'] = True
+            self.schedule_publish(500)
+            if on_sent is not None:
+                try:
+                    on_sent()
+                except Exception:
+                    pass
+
+        try:
+            sender.send_annotations(entries, on_sent=report_sent)
+        except Exception as exc:
+            return False, _('Failed to dispatch AI annotations: {reason}').format(reason=str(exc))[:300]
+
+        if not state['reported']:
+            first_doc = entries[0][0]
+            if not self._is_trusted(sender, first_doc):
+                return True, _('Confirm the AI prompt dialog in NeoSetzer to send {count} annotation(s).').format(count=len(entries))
+        return True, ''
+
     def _is_trusted(self, sender, document):
         try:
             settings = self.session.settings

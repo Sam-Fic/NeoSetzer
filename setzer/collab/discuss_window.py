@@ -14,11 +14,12 @@
   非模态单例窗口（关窗只隐藏）正好满足。
 
 数据来源：
-- 读：CollabSession.comment_threads / chat_messages（sidecar 从本地 Y.Doc 实时
-  快照推送，偏移已换算为 Python/GTK 码点偏移）。
+- 读：CollabSession.comment_threads / comment_prompt_presets / chat_messages
+  （sidecar 从本地 Y.Doc 实时快照推送，偏移已换算为 Python/GTK 码点偏移）。
 - 写：session.create_comment / reply_comment / set_comment_resolved /
-  send_chat_message（走 TeXWerk 服务端 API，由服务端写 Y.Doc 并持久化到原目录
-  .texwerk/comments.json 与 chat.jsonl，再经 Yjs 广播回所有端）。
+  send_chat_message / create_prompt_preset / update_prompt_preset /
+  delete_prompt_preset（走 TeXWerk 服务端 API，由服务端写 Y.Doc 并持久化到原目录
+  .texwerk/comments.json、prompt-presets.json 与 chat.jsonl，再经 Yjs 广播回所有端）。
 '''
 
 import time
@@ -50,7 +51,7 @@ def _quote_preview(text, limit=240):
 class _ThreadCard(Gtk.Box):
     '''单个评论线程卡片：原地更新正文与状态，回复输入框复用不重建（保住草稿）。'''
 
-    def __init__(self, thread, on_jump, on_resolve, on_reply):
+    def __init__(self, thread, on_jump, on_resolve, on_reply, on_select, is_selected=False):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self.add_css_class('card')
         self.set_margin_start(2)
@@ -70,10 +71,20 @@ class _ThreadCard(Gtk.Box):
         self._on_jump = on_jump
         self._on_resolve = on_resolve
         self._on_reply = on_reply
+        self._on_select = on_select
+        self._updating_select = False
 
         head = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self.select_check = Gtk.CheckButton()
+        self.select_check.set_valign(Gtk.Align.CENTER)
+        self.select_check.set_active(bool(is_selected))
+        self.select_check.set_tooltip_text(_('Select this comment for a prompt'))
+        self.select_check.update_property(
+            [Gtk.AccessibleProperty.LABEL],
+            [_('Select comment {id}').format(id=self.thread_id or '')])
+        self.select_check.connect('toggled', self._on_select_toggled)
+        head.append(self.select_check)
         self.loc_btn = Gtk.Button()
-        self.loc_btn.add_css_class('flat')
         self.loc_btn.set_halign(Gtk.Align.START)
         self.loc_btn.set_hexpand(True)
         self.loc_btn.connect('clicked', self._on_loc_clicked)
@@ -85,7 +96,6 @@ class _ThreadCard(Gtk.Box):
         head.append(self.author_label)
 
         self.resolve_btn = Gtk.Button()
-        self.resolve_btn.add_css_class('flat')
         self.resolve_btn.connect('clicked', self._on_resolve_clicked)
         head.append(self.resolve_btn)
         inner.append(head)
@@ -116,6 +126,21 @@ class _ThreadCard(Gtk.Box):
 
     def _on_loc_clicked(self, *_args):
         self._on_jump(self._thread)
+
+    def _on_select_toggled(self, *_args):
+        if self._updating_select:
+            return
+        self._on_select(self.thread_id, self.select_check.get_active())
+
+    def set_selected(self, selected):
+        selected = bool(selected)
+        if self.select_check.get_active() == selected:
+            return
+        self._updating_select = True
+        try:
+            self.select_check.set_active(selected)
+        finally:
+            self._updating_select = False
 
     def _on_resolve_clicked(self, *_args):
         self._on_resolve(self.thread_id, not bool(self._thread.get('resolved')))
@@ -196,6 +221,8 @@ class CollabDiscussWindow(Adw.Window):
         self._session = None
         self._comment_filter = 'open'
         self._cards = {}             # thread_id -> _ThreadCard
+        self._selected_ids = set()   # 勾选用于 Prompt 的评论线程
+        self._prompt_dialog = None
         self._chat_rows = {}         # msg_id -> Gtk.Widget
         self._chat_row_order = []
         self._anchor = None
@@ -238,6 +265,11 @@ class CollabDiscussWindow(Adw.Window):
         spring = Gtk.Box()
         spring.set_hexpand(True)
         top_bar.append(spring)
+
+        self.prompt_btn = Gtk.Button(label=_('Prompt'))
+        self.prompt_btn.set_tooltip_text(_('Select comments below to build a prompt'))
+        self.prompt_btn.connect('clicked', lambda *_args: self.open_prompt_dialog())
+        top_bar.append(self.prompt_btn)
 
         self.new_comment_btn = Gtk.Button(label=_('Comment on Selection'))
         self.new_comment_btn.add_css_class('suggested-action')
@@ -325,7 +357,6 @@ class CollabDiscussWindow(Adw.Window):
         compose_wrap.set_margin_bottom(UIZoomManager.scale_px(10))
         self.attach_btn = Gtk.ToggleButton(label=_('Link current file and line'))
         self.attach_btn.set_halign(Gtk.Align.START)
-        self.attach_btn.add_css_class('flat')
         self.attach_btn.set_tooltip_text(
             _('Include the current cursor location in your message so others can jump to it'))
         compose_wrap.append(self.attach_btn)
@@ -404,10 +435,12 @@ class CollabDiscussWindow(Adw.Window):
         active = session is not None and session.state in ('connecting', 'active') and not session._stopping
         self._comments_page.set_badge_number(session.open_comment_count if (active and session) else 0)
         self._chat_page.set_badge_number(session.unread_mention_count if (active and session) else 0)
-        for w in (self.filter_group, self.new_comment_btn, self.chat_entry):
+        for w in (self.filter_group, self.prompt_btn, self.new_comment_btn, self.chat_entry):
             w.set_sensitive(active)
 
         if not active:
+            self._selected_ids.clear()
+            self._update_prompt_button()
             for tid in list(self._cards.keys()):
                 widget = self._cards.pop(tid)
                 try:
@@ -460,6 +493,8 @@ class CollabDiscussWindow(Adw.Window):
             t.get('from') if t.get('from') is not None else 10 ** 15))
 
         desired_ids = [t.get('id') for t in threads]
+        all_ids = {t.get('id') for t in session.comment_threads}
+        self._selected_ids.intersection_update(all_ids)
         for tid in list(self._cards.keys()):
             if tid not in desired_ids:
                 widget = self._cards.pop(tid)
@@ -483,9 +518,11 @@ class CollabDiscussWindow(Adw.Window):
             if card is None:
                 card = _ThreadCard(
                     t, self._jump_to_thread, self._resolve_thread,
-                    self._reply_thread)
+                    self._reply_thread, self._on_thread_selected,
+                    is_selected=tid in self._selected_ids)
                 self._cards[tid] = card
             card.update_from(t)
+            card.set_selected(tid in self._selected_ids)
             if need_reorder:
                 self.cards_box.insert_child_after(card, prev)
             prev = card
@@ -499,6 +536,40 @@ class CollabDiscussWindow(Adw.Window):
         self._no_threads_hint.set_visible(not has_cards)
         if not has_cards and self._no_threads_hint.get_parent() is None:
             self.cards_box.append(self._no_threads_hint)
+        self._update_prompt_button()
+
+    def _on_thread_selected(self, thread_id, selected):
+        if selected:
+            self._selected_ids.add(thread_id)
+        else:
+            self._selected_ids.discard(thread_id)
+        self._update_prompt_button()
+
+    def _update_prompt_button(self):
+        session = self._current_session()
+        active = (session is not None and session.state in ('connecting', 'active')
+                  and not session._stopping)
+        count = len(self._selected_ids)
+        self.prompt_btn.set_label(
+            _('Prompt ({count})').format(count=count) if count else _('Prompt'))
+        self.prompt_btn.set_tooltip_text(
+            _('Compose a prompt from the selected comments for an AI') if count
+            else _('Select comments below to build a prompt'))
+        self.prompt_btn.set_sensitive(active and count > 0)
+
+    def open_prompt_dialog(self):
+        session = self._current_session()
+        if session is None:
+            return
+        selected = [t for t in session.comment_threads if t.get('id') in self._selected_ids]
+        if not selected:
+            toast.show(_('Select some comments first.'), timeout=3)
+            return
+        from setzer.collab.comment_prompt_dialog import CommentPromptDialog
+        dialog = CommentPromptDialog(self.main_window, session, selected)
+        self._prompt_dialog = dialog
+        dialog.connect('closed', lambda *_args: setattr(self, '_prompt_dialog', None))
+        dialog.present(self.main_window)
 
     def _jump_to_thread(self, thread):
         from_off = thread.get('from')
@@ -676,7 +747,6 @@ class CollabDiscussWindow(Adw.Window):
         ref = m.get('ref')
         if isinstance(ref, dict) and (ref.get('commentId') or ref.get('file')):
             ref_btn = Gtk.Button()
-            ref_btn.add_css_class('flat')
             ref_btn.set_halign(Gtk.Align.START)
             if ref.get('commentId'):
                 cid = str(ref['commentId'])

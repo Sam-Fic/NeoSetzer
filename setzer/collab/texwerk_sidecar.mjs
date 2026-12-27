@@ -167,6 +167,10 @@ awareness.on('update', ({ added, updated, removed }, origin) => {
 // Marker object used as Yjs transaction origin for updates received from the server.
 const providerOrigin = { name: 'neosetzer-ws-provider' };
 
+const localDeviceId = (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function')
+  ? crypto.randomUUID()
+  : `ns-${Math.random().toString(36).slice(2, 14)}`;
+
 function pushLocalPresence() {
   if (!myUser) return;
   awareness.setLocalState({
@@ -174,6 +178,7 @@ function pushLocalPresence() {
       name: myUser.name,
       color: myUser.color,
       colorLight: `${myUser.color}33`,
+      device: localDeviceId,
     },
     file: localPresence.file || null,
     cursor: localPresence.cursor || null,
@@ -190,6 +195,8 @@ function sendAwarenessSnapshot() {
       clientId,
       name,
       color: state.user.color || '#3584e4',
+      device: (typeof state.user.device === 'string' && state.user.device.trim())
+        ? state.user.device.trim().slice(0, 80) : null,
       file: state.file || null,
       anchor: null,
       head: null,
@@ -247,6 +254,7 @@ awareness.on('change', () => {
 // so snapshots here are read-only. Offsets are converted to Python/GTK code
 // points right here (same convention as text_edits).
 const chatArray = doc.getArray('chat');
+const commentPromptsMap = doc.getMap('commentPrompts');
 
 function resolveRelOffset(ytext, json) {
   if (!json || !ytext) return null;
@@ -342,12 +350,29 @@ function collectDiscussSnapshot() {
     mentions: Array.isArray(m?.mentions) ? m.mentions.map(String) : [],
     ...(m?.ref && typeof m.ref === 'object' ? { ref: m.ref } : {}),
   }));
-  return { threads, chat };
+  const promptPresets = [];
+  for (const [id, raw] of commentPromptsMap) {
+    if (!raw || typeof raw !== 'object') continue;
+    const name = String(raw.name ?? '').trim();
+    const template = String(raw.template ?? '');
+    if (!name || !template.trim()) continue;
+    promptPresets.push({
+      id: String(id),
+      name,
+      template,
+      author: String(raw.author ?? ''),
+      login: String(raw.login ?? ''),
+      createdAt: Number(raw.createdAt ?? 0),
+      updatedAt: Number(raw.updatedAt ?? 0),
+    });
+  }
+  promptPresets.sort((a, b) => a.name.localeCompare(b.name));
+  return { threads, chat, promptPresets };
 }
 
 function emitDiscussSnapshot() {
-  const { threads, chat } = collectDiscussSnapshot();
-  emit({ type: 'discuss', comments: threads, chat });
+  const { threads, chat, promptPresets } = collectDiscussSnapshot();
+  emit({ type: 'discuss', comments: threads, chat, promptPresets });
 }
 
 let discussTimer = null;
@@ -365,6 +390,10 @@ commentsMap.observeDeep(() => {
 
 chatArray.observe(() => {
   scheduleDiscussSnapshot(40);
+});
+
+commentPromptsMap.observeDeep(() => {
+  scheduleDiscussSnapshot(60);
 });
 
 // Also keep line numbers honest while people edit text above open comments.
