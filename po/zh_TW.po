@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: NeoSetzer\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-26 21:28+0800\n"
+"POT-Creation-Date: 2026-12-27 07:18+0800\n"
 "PO-Revision-Date: 2026-07-27\n"
 "Last-Translator: NeoSetzer contributors\n"
 "Language-Team: Chinese (Traditional)\n"
@@ -433,7 +433,7 @@ msgstr "未設定 Agent 工具。請在偏好設定 → 一般 → AI 設定中�
 msgid "Please save the document first"
 msgstr "請先儲存檔案"
 
-#: setzer/ai_fix/agent_session.py:266 setzer/collab/agent_bridge.py:159
+#: setzer/ai_fix/agent_session.py:266 setzer/collab/agent_bridge.py:170
 msgid "Failed to launch agent: {}"
 msgstr "啟動 Agent 失敗：{}"
 
@@ -457,8 +457,8 @@ msgstr "Agent 工具已變更"
 
 #: setzer/ai_fix/agent_sessions.py:116 setzer/ai_fix/agent_terminal_tabs.py:317
 #: setzer/ai_fix/preview_dialog_viewgtk.py:63
-#: setzer/collab/discuss_window.py:275 setzer/collab/ui.py:348
-#: setzer/collab/ui.py:349
+#: setzer/collab/discuss_window.py:275 setzer/collab/ui.py:380
+#: setzer/collab/ui.py:381
 #: setzer/dialogs/autosave_recovery/autosave_recovery.py:92
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:1597
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:1629
@@ -480,9 +480,9 @@ msgstr "Agent 工具已變更"
 #: setzer/dialogs/preferences/pages/page_appearance.py:1208
 #: setzer/dialogs/preferences/pages/page_appearance.py:1718
 #: setzer/dialogs/preferences/pages/page_appearance.py:1836
-#: setzer/dialogs/preferences/pages/page_build_system.py:752
-#: setzer/dialogs/preferences/pages/page_build_system.py:772
-#: setzer/dialogs/preferences/pages/page_build_system.py:1183
+#: setzer/dialogs/preferences/pages/page_build_system.py:758
+#: setzer/dialogs/preferences/pages/page_build_system.py:778
+#: setzer/dialogs/preferences/pages/page_build_system.py:1195
 #: setzer/dialogs/preferences/pages/page_editor.py:766
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:556
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:714
@@ -706,31 +706,31 @@ msgstr "檢視更新"
 msgid "Unauthorized host request."
 msgstr "未經授權的主機請求。"
 
-#: setzer/collab/agent_bridge.py:123
+#: setzer/collab/agent_bridge.py:134
 msgid "Project does not match this session."
 msgstr "專案與目前工作階段不符。"
 
-#: setzer/collab/agent_bridge.py:149
+#: setzer/collab/agent_bridge.py:160
 msgid "Live Sharing is not active right now."
 msgstr "即時共用目前未啟用。"
 
-#: setzer/collab/agent_bridge.py:165
+#: setzer/collab/agent_bridge.py:176
 msgid "Timed out waiting for the agent to start (a confirmation dialog in NeoSetzer may still be open)."
 msgstr "等待 Agent 啟動逾時（NeoSetzer 中可能仍有確認對話框未關閉）。"
 
-#: setzer/collab/agent_bridge.py:168
+#: setzer/collab/agent_bridge.py:179
 msgid "Agent ({}) started on the host in the project folder."
 msgstr "Agent ({}) 已在本機的專案資料夾中啟動。"
 
-#: setzer/collab/agent_bridge.py:169
+#: setzer/collab/agent_bridge.py:180
 msgid "{} started an agent from the browser."
 msgstr "{} 從瀏覽器啟動了 Agent。"
 
-#: setzer/collab/agent_bridge.py:170
+#: setzer/collab/agent_bridge.py:181
 msgid "Started an agent from the browser."
 msgstr "已從瀏覽器啟動 Agent。"
 
-#: setzer/collab/agent_bridge.py:178
+#: setzer/collab/agent_bridge.py:189
 msgid "Could not launch the agent."
 msgstr "無法啟動 Agent。"
 
@@ -989,7 +989,7 @@ msgid "File not found: {path}"
 msgstr "找不到檔案：{path}"
 
 #: setzer/collab/collab_capsule.py:246 setzer/collab/collab_capsule.py:247
-#: setzer/collab/ui.py:682 setzer/collab/ui.py:685
+#: setzer/collab/ui.py:729 setzer/collab/ui.py:732
 msgid "Open Comments & Chat"
 msgstr "開啟留言與聊天"
 
@@ -1035,8 +1035,8 @@ msgstr "留言與聊天"
 msgid "All"
 msgstr "全部"
 
-#: setzer/collab/discuss_window.py:232 setzer/collab/session.py:1113
-#: setzer/collab/session.py:1129
+#: setzer/collab/discuss_window.py:232 setzer/collab/session.py:1184
+#: setzer/collab/session.py:1200
 #: setzer/dialogs/open_document/open_document.py:46
 #: setzer/dialogs/preferences/pages/page_appearance.py:1512
 #: setzer/document/preview/preview_controller.py:1935
@@ -1104,31 +1104,35 @@ msgstr "{path}，第 {line} 行"
 msgid "Write a comment first."
 msgstr "請先寫一則留言。"
 
-#: setzer/collab/host_build.py:229
+#: setzer/collab/host_build.py:494
 msgid "No buildable LaTeX document found for collaboration compile."
 msgstr "找不到可用於協作編譯的 LaTeX 文件。"
 
-#: setzer/collab/host_build.py:301
+#: setzer/collab/host_build.py:546
+msgid "This shared project is not open as a buildable LaTeX document in NeoSetzer; open it on the host to compile it here."
+msgstr ""
+
+#: setzer/collab/host_build.py:648
 #, python-brace-format
 msgid "{name} requested a compile — building with NeoSetzer."
 msgstr "{name} 要求編譯，正在使用 NeoSetzer 建置。"
 
-#: setzer/collab/host_build.py:315
+#: setzer/collab/host_build.py:662
 #, python-brace-format
 msgid "{count} collaborator compile request(s) waiting for your approval."
 msgstr "{count} 個協作方編譯請求正等待你核准。"
 
-#: setzer/collab/host_build.py:317 setzer/collab/ui.py:411
-#: setzer/collab/ui.py:413
+#: setzer/collab/host_build.py:664 setzer/collab/ui.py:443
+#: setzer/collab/ui.py:445
 msgid "Compile Now"
 msgstr "立即編譯"
 
-#: setzer/collab/host_build.py:416
+#: setzer/collab/host_build.py:760
 #, python-brace-format
 msgid "Shared compile prepare failed: {reason}"
 msgstr "共用編譯準備失敗：{reason}"
 
-#: setzer/collab/host_build.py:600
+#: setzer/collab/host_build.py:947
 #, python-brace-format
 msgid "Publishing shared PDF failed: {reason}"
 msgstr "發布共用 PDF 失敗：{reason}"
@@ -1137,348 +1141,373 @@ msgstr "發布共用 PDF 失敗：{reason}"
 msgid "Share link QR code"
 msgstr "分享連結 QR 碼"
 
-#: setzer/collab/session.py:654
+#: setzer/collab/session.py:725
 #, python-brace-format
 msgid "Could not add file to the shared session: {reason}"
 msgstr "無法將檔案加入共用工作階段：{reason}"
 
-#: setzer/collab/session.py:936
+#: setzer/collab/session.py:1007
 #, python-brace-format
 msgid "Shared compile request failed: {reason}"
 msgstr "共用編譯請求失敗：{reason}"
 
-#: setzer/collab/session.py:1126
+#: setzer/collab/session.py:1197
 #, python-brace-format
 msgid "New comment from {author}: {preview}"
 msgstr "{author} 的新留言：{preview}"
 
-#: setzer/collab/session.py:1135
+#: setzer/collab/session.py:1206
 msgid "Live collaboration is not active."
 msgstr "即時協作未啟用。"
 
-#: setzer/collab/session.py:1181
+#: setzer/collab/session.py:1252
 msgid "Failed to post comment"
 msgstr "張貼留言失敗"
 
-#: setzer/collab/session.py:1221
+#: setzer/collab/session.py:1292
 msgid "Failed to reply to comment"
 msgstr "回覆留言失敗"
 
-#: setzer/collab/session.py:1227
+#: setzer/collab/session.py:1298
 msgid "Failed to update comment"
 msgstr "更新留言失敗"
 
-#: setzer/collab/session.py:1236
+#: setzer/collab/session.py:1307
 msgid "Failed to send chat message"
 msgstr "傳送聊天訊息失敗"
 
-#: setzer/collab/ui.py:51
+#: setzer/collab/ui.py:47
+msgid "Decrease"
+msgstr ""
+
+#: setzer/collab/ui.py:49
+msgid "Increase"
+msgstr ""
+
+#: setzer/collab/ui.py:66
 msgid "Live Collaboration"
 msgstr "即時協作"
 
-#: setzer/collab/ui.py:55 setzer/collab/ui.py:58 setzer/collab/ui.py:664
-#: setzer/collab/ui.py:665
+#: setzer/collab/ui.py:70 setzer/collab/ui.py:73 setzer/collab/ui.py:711
+#: setzer/collab/ui.py:712
 msgid "Start Sharing"
 msgstr "開始分享"
 
-#: setzer/collab/ui.py:158
+#: setzer/collab/ui.py:174
 msgid "Live collaboration active — show share link"
 msgstr "即時協作已開啟，顯示分享連結"
 
-#: setzer/collab/ui.py:160
+#: setzer/collab/ui.py:176
 msgid "Starting live collaboration…"
 msgstr "正在啟動即時協作…"
 
-#: setzer/collab/ui.py:162 setzer/workspace/headerbar/headerbar_viewgtk.py:109
+#: setzer/collab/ui.py:178 setzer/workspace/headerbar/headerbar_viewgtk.py:109
 #: setzer/workspace/headerbar/headerbar_viewgtk.py:111
 msgid "Share Project for Live Collaboration"
 msgstr "分享專案以開啟即時協作"
 
-#: setzer/collab/ui.py:319
+#: setzer/collab/ui.py:336
 #, python-brace-format
 msgid "Could not start collaboration: {reason}"
 msgstr "無法啟動協作：{reason}"
 
-#: setzer/collab/ui.py:330
+#: setzer/collab/ui.py:354
 #, python-brace-format
-msgid "Sharing folder: {folder}"
-msgstr "正在分享資料夾：{folder}"
+msgid "Sharing {count} open project(s): {names}"
+msgstr ""
 
-#: setzer/collab/ui.py:332
+#: setzer/collab/ui.py:357
+msgid "The share link opens a project list (no ?project= suffix). Projects opened after sharing starts are not included."
+msgstr ""
+
+#: setzer/collab/ui.py:362
 msgid "TeXWerk stores its metadata in .texwerk and initializes Git if the folder has none. Your folder is not moved."
 msgstr "TeXWerk 將中繼資料存放在 .texwerk 中；若資料夾尚無 Git 儲存庫，它會初始化一個。你的資料夾不會被移動。"
 
-#: setzer/collab/ui.py:343
+#: setzer/collab/ui.py:375
 msgid "Starting TeXWerk and syncing open files…"
 msgstr "正在啟動 TeXWerk 並同步已開啟的檔案…"
 
-#: setzer/collab/ui.py:365 setzer/collab/ui.py:366
+#: setzer/collab/ui.py:397 setzer/collab/ui.py:398
 msgid "Copy Share Link"
 msgstr "複製分享連結"
 
-#: setzer/collab/ui.py:372 setzer/collab/ui.py:373
+#: setzer/collab/ui.py:404 setzer/collab/ui.py:405
 msgid "Open Share Link in Browser"
 msgstr "在瀏覽器中開啟分享連結"
 
-#: setzer/collab/ui.py:379 setzer/collab/ui.py:383
+#: setzer/collab/ui.py:411 setzer/collab/ui.py:415
 msgid "Agent / Local Editor…"
 msgstr "Agent / 本機編輯器…"
 
-#: setzer/collab/ui.py:381
+#: setzer/collab/ui.py:413
 msgid "Mirror this session to a local folder for an external editor or AI agent"
 msgstr "將此工作階段鏡像到本機資料夾，供外部編輯器或 AI Agent 使用"
 
-#: setzer/collab/ui.py:415 setzer/collab/ui.py:416
+#: setzer/collab/ui.py:447 setzer/collab/ui.py:448
 msgid "Dismiss"
 msgstr "忽略"
 
-#: setzer/collab/ui.py:441
+#: setzer/collab/ui.py:473
 msgid "LAN mode: anyone on the same Wi-Fi/Ethernet with this link can edit without a password. Your original files update live. If other devices cannot connect, check your system firewall for this port."
 msgstr "區域網路模式：同一 Wi-Fi/乙太網路內的任何人用此連結即可編輯，無需密碼。你的原始檔案會即時更新。若其他裝置無法連線，請檢查系統防火牆是否放行該連接埠。"
 
-#: setzer/collab/ui.py:443
+#: setzer/collab/ui.py:475
 msgid "Anyone on your Tailscale network with this link can edit in a browser. Your original files update live."
 msgstr "Tailscale 網路內的任何人用此連結即可在瀏覽器中編輯。你的原始檔案會即時更新。"
 
-#: setzer/collab/ui.py:445
+#: setzer/collab/ui.py:477
 msgid "Listening on 127.0.0.1: only local browsers (or SSH/tunnel clients) can reach this link."
 msgstr "僅監聽 127.0.0.1：只有本機瀏覽器（或 SSH/通道用戶端）能存取此連結。"
 
-#: setzer/collab/ui.py:473
+#: setzer/collab/ui.py:505
 msgid "Install and build TeXWerk yourself, then choose its folder. NeoSetzer never downloads or installs TeXWerk and never moves your project."
 msgstr "請自行安裝並建置 TeXWerk，然後選擇其資料夾。NeoSetzer 不會下載或安裝 TeXWerk，也不會移動你的專案。"
 
-#: setzer/collab/ui.py:480
+#: setzer/collab/ui.py:512
 msgid "TeXWerk Folder"
 msgstr "TeXWerk 資料夾"
 
-#: setzer/collab/ui.py:486 setzer/collab/ui.py:561
+#: setzer/collab/ui.py:518 setzer/collab/ui.py:608
 msgid "Checking TeXWerk…"
 msgstr "正在檢查 TeXWerk…"
 
-#: setzer/collab/ui.py:490 setzer/collab/ui.py:491
+#: setzer/collab/ui.py:522 setzer/collab/ui.py:523
 msgid "Copy AI Agent install prompt"
 msgstr "複製 AI 代理安裝提示"
 
-#: setzer/collab/ui.py:495 setzer/collab/ui.py:496
+#: setzer/collab/ui.py:527 setzer/collab/ui.py:528
 msgid "Repository"
 msgstr "程式碼儲存庫"
 
-#: setzer/collab/ui.py:508
+#: setzer/collab/ui.py:540
 msgid "Display Name for Collaborators"
 msgstr "協作方看到的顯示名稱"
 
-#: setzer/collab/ui.py:510
+#: setzer/collab/ui.py:542
 msgid "Account name"
 msgstr "帳戶名稱"
 
-#: setzer/collab/ui.py:512
+#: setzer/collab/ui.py:544
 msgid "Leave empty to use your account name"
 msgstr "留空則使用你的帳戶名稱"
 
-#: setzer/collab/ui.py:517
+#: setzer/collab/ui.py:549
 msgid "Link Reachability"
 msgstr "連結可達範圍"
 
-#: setzer/collab/ui.py:519
+#: setzer/collab/ui.py:551
 msgid "LAN (Same Network)"
 msgstr "區域網路（同一網路）"
 
-#: setzer/collab/ui.py:520
+#: setzer/collab/ui.py:552
 msgid "Tailscale Network (LAN fallback)"
 msgstr "Tailscale 網路（無則退回區域網路）"
 
-#: setzer/collab/ui.py:521
+#: setzer/collab/ui.py:553
 msgid "This Computer Only"
 msgstr "僅本機"
 
-#: setzer/collab/ui.py:532
+#: setzer/collab/ui.py:563
+msgid "Fixed Port"
+msgstr ""
+
+#: setzer/collab/ui.py:565
+msgid "0 = auto (starts at 5810); 1024-65535 = fixed for bookmarks"
+msgstr ""
+
+#: setzer/collab/ui.py:579
 msgid "Web Compile Requests"
 msgstr "網頁編譯請求"
 
-#: setzer/collab/ui.py:533
+#: setzer/collab/ui.py:580
 msgid "Compiler is always NeoSetzer on this computer"
 msgstr "一律由本機的 NeoSetzer 編譯"
 
-#: setzer/collab/ui.py:535
+#: setzer/collab/ui.py:582
 msgid "Auto: NeoSetzer Compiles"
 msgstr "自動：由 NeoSetzer 編譯"
 
-#: setzer/collab/ui.py:536
-#: setzer/dialogs/preferences/pages/page_build_system.py:1583
+#: setzer/collab/ui.py:583
+#: setzer/dialogs/preferences/pages/page_build_system.py:1606
 msgid "Ask Me Before Compiling"
 msgstr "編譯前先詢問"
 
-#: setzer/collab/ui.py:537
-#: setzer/dialogs/preferences/pages/page_build_system.py:1584
+#: setzer/collab/ui.py:584
+#: setzer/dialogs/preferences/pages/page_build_system.py:1607
 msgid "Disabled: Host NeoSetzer Only"
 msgstr "停用：僅本機 NeoSetzer"
 
-#: setzer/collab/ui.py:564
+#: setzer/collab/ui.py:611
 msgid "TeXWerk Ready"
 msgstr "TeXWerk 已就緒"
 
-#: setzer/collab/ui.py:568
+#: setzer/collab/ui.py:615
 #, python-brace-format
 msgid "Fork ready for PhiTeX host compilation · Node {version}"
 msgstr "分支已就緒，可由 PhiTeX 在本機編譯 · Node {version}"
 
-#: setzer/collab/ui.py:573
-#: setzer/dialogs/preferences/pages/page_build_system.py:1548
+#: setzer/collab/ui.py:620
+#: setzer/dialogs/preferences/pages/page_build_system.py:1560
 msgid "TeXWerk Not Ready"
 msgstr "TeXWerk 未就緒"
 
-#: setzer/collab/ui.py:590
+#: setzer/collab/ui.py:637
 msgid "Scan with a device on your Tailscale network to join."
 msgstr "用 Tailscale 網路中的裝置掃碼加入。"
 
-#: setzer/collab/ui.py:592
+#: setzer/collab/ui.py:639
 msgid "Scan with a phone or tablet on the same Wi-Fi to join."
 msgstr "用同一 Wi-Fi 下的手機或平板掃碼加入。"
 
-#: setzer/collab/ui.py:597
+#: setzer/collab/ui.py:644
 msgid "Waiting for collaborators to open the link…"
 msgstr "正在等待協作方開啟連結…"
 
-#: setzer/collab/ui.py:604
+#: setzer/collab/ui.py:651
 msgid "No open comments"
 msgstr "沒有未關閉的留言"
 
-#: setzer/collab/ui.py:604 setzer/collab/ui.py:679
+#: setzer/collab/ui.py:651 setzer/collab/ui.py:726
 #, python-brace-format
 msgid "Open comments: {count}"
 msgstr "未關閉留言：{count}"
 
-#: setzer/collab/ui.py:607 setzer/collab/ui.py:681
+#: setzer/collab/ui.py:654 setzer/collab/ui.py:728
 #, python-brace-format
 msgid "Unread chat: {count}"
 msgstr "未讀聊天：{count}"
 
-#: setzer/collab/ui.py:614
+#: setzer/collab/ui.py:661
 msgid "Compiling with NeoSetzer…"
 msgstr "正在使用 NeoSetzer 編譯…"
 
-#: setzer/collab/ui.py:615
+#: setzer/collab/ui.py:662
 msgid "Compiling on server…"
 msgstr "正在伺服器上編譯…"
 
-#: setzer/collab/ui.py:619
+#: setzer/collab/ui.py:666
 msgid "Last compile succeeded (PDF refreshed in preview)."
 msgstr "上次編譯成功（預覽中的 PDF 已重新整理）。"
 
-#: setzer/collab/ui.py:621
+#: setzer/collab/ui.py:668
 #, python-brace-format
 msgid "Last compile reported {count} error(s)."
 msgstr "上次編譯回報了 {count} 個錯誤。"
 
-#: setzer/collab/ui.py:623
+#: setzer/collab/ui.py:670
 msgid "Build with NeoSetzer (Ctrl+S / F5) to share the PDF."
 msgstr "用 NeoSetzer 建置（Ctrl+S / F5）以分享 PDF。"
 
-#: setzer/collab/ui.py:625
+#: setzer/collab/ui.py:672
 msgid "Ctrl+S compiles via TeXWerk and refreshes the preview."
 msgstr "Ctrl+S 會透過 TeXWerk 編譯並重新整理預覽。"
 
-#: setzer/collab/ui.py:630
+#: setzer/collab/ui.py:677
 msgid "Compiler & timing are controlled by this computer's NeoSetzer (PhiTeX). TeXWerk only syncs text and serves PDFs to browsers."
 msgstr "編譯與計時由本機的 NeoSetzer（PhiTeX）控制。TeXWerk 只負責同步文字並向瀏覽器提供 PDF。"
 
-#: setzer/collab/ui.py:634
+#: setzer/collab/ui.py:681
 msgid "Upstream TeXWerk detected: compilation runs on the TeXWerk server. Install the Sam-Fic/texwerk fork to compile locally with PhiTeX."
 msgstr "偵測到上游 TeXWerk：編譯在 TeXWerk 伺服器上進行。安裝 Sam-Fic/texwerk 分支即可用 PhiTeX 在本機編譯。"
 
-#: setzer/collab/ui.py:644
+#: setzer/collab/ui.py:691
 #, python-brace-format
 msgid "{count} compile request(s) from {names}"
 msgstr "來自 {names} 的 {count} 個編譯請求"
 
-#: setzer/collab/ui.py:660 setzer/collab/ui.py:661
+#: setzer/collab/ui.py:707 setzer/collab/ui.py:708
 msgid "Stop Sharing"
 msgstr "停止分享"
 
-#: setzer/collab/ui.py:813
+#: setzer/collab/ui.py:860
 #, python-brace-format
 msgid "Collaborators here ({count})"
 msgstr "目前線上協作方（{count}）"
 
-#: setzer/collab/ui.py:822
+#: setzer/collab/ui.py:869
 msgid "Choose the folder where you built TeXWerk."
 msgstr "選擇你建置 TeXWerk 的資料夾。"
 
-#: setzer/collab/ui.py:823
+#: setzer/collab/ui.py:870
 msgid "TeXWerk folder not found."
 msgstr "找不到 TeXWerk 資料夾。"
 
-#: setzer/collab/ui.py:824
+#: setzer/collab/ui.py:871
 msgid "Not a TeXWerk checkout."
 msgstr "不是 TeXWerk 簽出目錄。"
 
-#: setzer/collab/ui.py:825
+#: setzer/collab/ui.py:872
 msgid "src/server/main.ts is missing from the TeXWerk folder."
 msgstr "TeXWerk 資料夾中缺少 src/server/main.ts。"
 
-#: setzer/collab/ui.py:826
+#: setzer/collab/ui.py:873
 msgid "TeXWerk web client is not built (run npm run build)."
 msgstr "TeXWerk 網頁用戶端尚未建置（請執行 npm run build）。"
 
-#: setzer/collab/ui.py:827
+#: setzer/collab/ui.py:874
 msgid "TeXWerk dependencies are missing (run npm ci)."
 msgstr "缺少 TeXWerk 依賴（請執行 npm ci）。"
 
-#: setzer/collab/ui.py:828
+#: setzer/collab/ui.py:875
 msgid "bubblewrap (bwrap) is required for isolation."
 msgstr "需要 bubblewrap（bwrap）以實現隔離。"
 
-#: setzer/collab/ui.py:829
+#: setzer/collab/ui.py:876
 msgid "Node.js >= 22.18 was not found."
 msgstr "找不到 Node.js >= 22.18。"
 
-#: setzer/collab/ui.py:830
+#: setzer/collab/ui.py:877
 msgid "Node.js failed to run."
 msgstr "Node.js 無法執行。"
 
-#: setzer/collab/ui.py:831
+#: setzer/collab/ui.py:878
 msgid "Node.js 22.18 or newer is required."
 msgstr "需要 Node.js 22.18 或更新版本。"
 
-#: setzer/collab/ui.py:832
+#: setzer/collab/ui.py:879
 msgid "Project directory is missing."
 msgstr "缺少專案目錄。"
 
-#: setzer/collab/ui.py:833
+#: setzer/collab/ui.py:880
 msgid "Could not launch the collaboration server."
 msgstr "無法啟動協作伺服器。"
 
-#: setzer/collab/ui.py:834
+#: setzer/collab/ui.py:881
 msgid "Timed out waiting for the TeXWerk server."
 msgstr "等待 TeXWerk 伺服器逾時。"
 
-#: setzer/collab/ui.py:835
+#: setzer/collab/ui.py:882
 msgid "TeXWerk server exited during startup."
 msgstr "TeXWerk 伺服器在啟動過程中結束。"
 
-#: setzer/collab/ui.py:836
+#: setzer/collab/ui.py:883
 msgid "TeXWerk is not ready."
 msgstr "TeXWerk 未就緒。"
 
-#: setzer/collab/ui.py:837
+#: setzer/collab/ui.py:884
 msgid "Project was reloaded on the server."
 msgstr "專案已在伺服器上重新載入。"
 
-#: setzer/collab/ui.py:842
+#: setzer/collab/ui.py:889
 msgid "TeXWerk server did not start."
 msgstr "TeXWerk 伺服器未啟動。"
 
-#: setzer/collab/ui.py:844
+#: setzer/collab/ui.py:891
 #, python-brace-format
 msgid "Connection closed by TeXWerk ({detail})."
 msgstr "TeXWerk 已關閉連線（{detail}）。"
 
-#: setzer/collab/ui.py:845
+#: setzer/collab/ui.py:894
+#, python-brace-format
+msgid "Port {port} is already in use. Close the other program sharing it or choose another port."
+msgstr ""
+
+#: setzer/collab/ui.py:896
 msgid "TeXWerk server reported an error."
 msgstr "TeXWerk 伺服器回報了一個錯誤。"
 
-#: setzer/collab/ui.py:933
+#: setzer/collab/ui.py:998
 msgid "Open a saved project file before starting live sharing."
 msgstr "請先開啟一個已儲存的專案檔案，再開始即時分享。"
 
@@ -1541,8 +1570,8 @@ msgid "Recent Documents"
 msgstr "最近的文件"
 
 #: setzer/command_palette/catalog.py:103
-#: setzer/dialogs/preferences/pages/page_build_system.py:753
-#: setzer/dialogs/preferences/pages/page_build_system.py:1784
+#: setzer/dialogs/preferences/pages/page_build_system.py:759
+#: setzer/dialogs/preferences/pages/page_build_system.py:1807
 #: setzer/dialogs/spellchecking_words/spellchecking_words_viewgtk.py:78
 #: setzer/dialogs/spellchecking_words/spellchecking_words_viewgtk.py:79
 #: setzer/popovers/document_switcher/document_switcher_viewgtk.py:191
@@ -1631,7 +1660,7 @@ msgstr "釘選分頁"
 #: setzer/command_palette/catalog.py:123 setzer/command_palette/catalog.py:124
 #: setzer/command_palette/catalog.py:125 setzer/command_palette/catalog.py:126
 #: setzer/command_palette/catalog.py:127
-#: setzer/dialogs/preferences/pages/page_build_system.py:1303
+#: setzer/dialogs/preferences/pages/page_build_system.py:1315
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:315
 msgid "Build"
 msgstr "建置"
@@ -3085,7 +3114,7 @@ msgid "Build System"
 msgstr "建置系統"
 
 #: setzer/dialogs/document_properties/document_properties_viewgtk.py:75
-#: setzer/dialogs/preferences/pages/page_build_system.py:1307
+#: setzer/dialogs/preferences/pages/page_build_system.py:1319
 msgid "LaTeX Interpreter"
 msgstr "LaTeX 解譯器"
 
@@ -3094,12 +3123,12 @@ msgid "Override Build Options"
 msgstr "覆寫建置選項"
 
 #: setzer/dialogs/document_properties/document_properties_viewgtk.py:93
-#: setzer/dialogs/preferences/pages/page_build_system.py:1681
+#: setzer/dialogs/preferences/pages/page_build_system.py:1704
 msgid "Auto Build"
 msgstr "自動建置"
 
 #: setzer/dialogs/document_properties/document_properties_viewgtk.py:99
-#: setzer/dialogs/preferences/pages/page_build_system.py:1642
+#: setzer/dialogs/preferences/pages/page_build_system.py:1665
 msgid "Use latexmk"
 msgstr "使用 latexmk"
 
@@ -3458,7 +3487,7 @@ msgstr "沒有主題符合此次搜尋"
 #: setzer/dialogs/document_wizard/pages/page_beamer_settings.py:179
 #: setzer/dialogs/document_wizard/pages/page_letter_settings.py:354
 #: setzer/dialogs/document_wizard/pages/page_standard_settings.py:166
-#: setzer/dialogs/preferences/pages/page_build_system.py:1631
+#: setzer/dialogs/preferences/pages/page_build_system.py:1654
 msgid "Options"
 msgstr "選項"
 
@@ -3612,7 +3641,7 @@ msgstr "<b>AMS 套件：</b>提供數學符號、數學相關環境等……"
 #: setzer/dialogs/document_wizard/pages/page_general_settings.py:212
 #: setzer/dialogs/document_wizard/pages/page_general_settings.py:264
 #: setzer/dialogs/include_latex_file/include_latex_file_viewgtk.py:108
-#: setzer/dialogs/preferences/pages/page_build_system.py:1754
+#: setzer/dialogs/preferences/pages/page_build_system.py:1777
 msgid "recommended"
 msgstr "建議"
 
@@ -4161,15 +4190,15 @@ msgid "A fast incremental compiler with live preview. Install it natively on you
 msgstr "一款支援即時預覽的快速增量編譯器。請在主機上原生安裝，讓 phitex 出現在 PATH 中（沙箱看不到其他 Flatpak 應用程式），然後在主選單 ▸ 偏好設定 ▸ 建置系統 ▸ 解譯器中選擇 PhiTeX"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:232
-#: setzer/dialogs/preferences/pages/page_build_system.py:1345
-#: setzer/dialogs/preferences/pages/page_build_system.py:1349
-#: setzer/dialogs/preferences/pages/page_build_system.py:1484
-#: setzer/dialogs/preferences/pages/page_build_system.py:1504
+#: setzer/dialogs/preferences/pages/page_build_system.py:1357
+#: setzer/dialogs/preferences/pages/page_build_system.py:1361
+#: setzer/dialogs/preferences/pages/page_build_system.py:1496
+#: setzer/dialogs/preferences/pages/page_build_system.py:1516
 msgid "Copy the installation instructions to the clipboard"
 msgstr "複製安裝說明至剪貼簿"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:233
-#: setzer/dialogs/preferences/pages/page_build_system.py:1354
+#: setzer/dialogs/preferences/pages/page_build_system.py:1366
 msgid "Get PhiTeX"
 msgstr "取得 PhiTeX"
 
@@ -4182,7 +4211,7 @@ msgid "The TeX Live extension is read-only, so tlmgr cannot install into it. Put
 msgstr "TeX Live 擴充套件是唯讀的，tlmgr 無法往裡安裝。額外的套件請放到 ~/texmf。"
 
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:248
-#: setzer/dialogs/preferences/pages/page_build_system.py:1776
+#: setzer/dialogs/preferences/pages/page_build_system.py:1799
 msgid "Project Folders"
 msgstr "專案資料夾"
 
@@ -5696,7 +5725,7 @@ msgstr "快捷鍵與視窗版面不受影響"
 #: setzer/dialogs/preferences/pages/page_appearance.py:591
 #: setzer/dialogs/preferences/pages/page_appearance.py:1209
 #: setzer/dialogs/preferences/pages/page_appearance.py:1542
-#: setzer/dialogs/preferences/pages/page_build_system.py:773
+#: setzer/dialogs/preferences/pages/page_build_system.py:779
 #: setzer/dialogs/preferences/pages/page_editor.py:767
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:894
 msgid "Reset"
@@ -5823,7 +5852,7 @@ msgid "Add Trusted Project Location"
 msgstr "新增受信任專案位置"
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:1129
-#: setzer/dialogs/preferences/pages/page_build_system.py:514
+#: setzer/dialogs/preferences/pages/page_build_system.py:520
 msgid "The selected location is not a local folder"
 msgstr "選取的位置不是本機資料夾"
 
@@ -6208,12 +6237,12 @@ msgstr "提交訊息範本"
 msgid "{field} contains an invalid quoted argument"
 msgstr "{field} 含有無效的引號參數"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:388
+#: setzer/dialogs/preferences/pages/page_build_system.py:394
 #, python-brace-format
 msgid "Checking whether {command} is available…"
 msgstr "正在檢查 {command} 是否可用…"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:393
+#: setzer/dialogs/preferences/pages/page_build_system.py:399
 #, python-brace-format
 msgid ""
 "{version}\n"
@@ -6222,246 +6251,246 @@ msgstr ""
 "{version}\n"
 "路徑：{path}"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:395
+#: setzer/dialogs/preferences/pages/page_build_system.py:401
 #, python-brace-format
 msgid "Found: {path}"
 msgstr "已找到：{path}"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:399
+#: setzer/dialogs/preferences/pages/page_build_system.py:405
 #, python-brace-format
 msgid "{command} was found at {path}, but its version check timed out"
 msgstr "在 {path} 找到了 {command}，但版本檢查逾時"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:406
+#: setzer/dialogs/preferences/pages/page_build_system.py:412
 #, python-brace-format
 msgid "The selected {command} file cannot be started. Check the file and its permissions."
 msgstr "選取的 {command} 檔案無法啟動。請檢查檔案及其執行權限。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:408
+#: setzer/dialogs/preferences/pages/page_build_system.py:414
 #, python-brace-format
 msgid "{name} Cannot Be Started"
 msgstr "{name} 無法啟動"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:409
+#: setzer/dialogs/preferences/pages/page_build_system.py:415
 msgid "Choose another executable or clear the custom path to use PATH again"
 msgstr "請選擇其他可執行檔，或清除自訂路徑以重新使用 PATH"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:411
+#: setzer/dialogs/preferences/pages/page_build_system.py:417
 #, python-brace-format
 msgid "The selected {command} file was not found. Choose another file or clear the custom path."
 msgstr "找不到選取的 {command} 檔案。請選擇其他檔案，或清除自訂路徑。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:413
+#: setzer/dialogs/preferences/pages/page_build_system.py:419
 #, python-brace-format
 msgid "Custom {name} Path Not Found"
 msgstr "找不到自訂的 {name} 路徑"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:414
+#: setzer/dialogs/preferences/pages/page_build_system.py:420
 msgid "Choose the executable, or clear the path to search PATH again"
 msgstr "請選擇可執行檔，或清除路徑以重新搜尋 PATH"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:416
+#: setzer/dialogs/preferences/pages/page_build_system.py:422
 #, python-brace-format
 msgid "{command} was not found on PATH"
 msgstr "未在 PATH 中找到 {command}"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:417
+#: setzer/dialogs/preferences/pages/page_build_system.py:423
 #, python-brace-format
 msgid "{name} Not Found"
 msgstr "未找到 {name}"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:418
-#: setzer/dialogs/preferences/pages/page_build_system.py:1482
+#: setzer/dialogs/preferences/pages/page_build_system.py:424
+#: setzer/dialogs/preferences/pages/page_build_system.py:1494
 msgid "Install it, choose its executable, or add its directory to PATH"
 msgstr "請安裝它、選擇其可執行檔，或將所在目錄加入 PATH"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:458
+#: setzer/dialogs/preferences/pages/page_build_system.py:464
 msgid "Choose the Typst executable"
 msgstr "選擇 Typst 可執行檔"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:459
+#: setzer/dialogs/preferences/pages/page_build_system.py:465
 msgid "Choose the Tinymist executable"
 msgstr "選擇 Tinymist 可執行檔"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:485
+#: setzer/dialogs/preferences/pages/page_build_system.py:491
 msgid "The selected location is not a local file"
 msgstr "選取的位置不是本機檔案"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:492
+#: setzer/dialogs/preferences/pages/page_build_system.py:498
 msgid "Add a Font Directory"
 msgstr "新增字型目錄"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:543
+#: setzer/dialogs/preferences/pages/page_build_system.py:549
 msgid "PhiTeX rebuilds as you type, which needs each edit written to disk first — auto build is always on for it"
 msgstr "PhiTeX 會隨輸入重建，而這需要每次編輯先寫入磁碟——因此一律開啟自動建置"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:545
+#: setzer/dialogs/preferences/pages/page_build_system.py:551
 msgid "PhiTeX uses a short fixed delay: an incremental rebuild takes about 20 ms, so a longer wait only delays the preview"
 msgstr "PhiTeX 使用一段較短的固定延遲：增量重建約需 20 毫秒，等得更久只會拖慢預覽"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:548
+#: setzer/dialogs/preferences/pages/page_build_system.py:554
 msgid "A running PhiTeX session needs the helper files it writes (.aux, .toc, .bbl) to know what an edit affects, so they are kept"
 msgstr "執行中的 PhiTeX 工作階段需要它寫出的輔助檔案（.aux、.toc、.bbl）來判斷一次編輯影響到哪些部分，因此會保留這些檔案"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:554
+#: setzer/dialogs/preferences/pages/page_build_system.py:560
 msgid "Auto build is turned off"
 msgstr "自動建置已關閉"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:692
+#: setzer/dialogs/preferences/pages/page_build_system.py:698
 msgid "Only applies while PhiTeX keeps a session running"
 msgstr "僅在 PhiTeX 保持工作階段執行時生效"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:701
+#: setzer/dialogs/preferences/pages/page_build_system.py:707
 msgid "Output chain only applies when latexmk builds the document"
 msgstr "輸出鏈僅在 latexmk 建置文件時生效"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:718
+#: setzer/dialogs/preferences/pages/page_build_system.py:724
 msgid "Folder no longer exists"
 msgstr "資料夾已不存在"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:719
+#: setzer/dialogs/preferences/pages/page_build_system.py:725
 #, python-brace-format
 msgid "Remove {path} from project folders"
 msgstr "從專案資料夾中移除 {path}"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:725
+#: setzer/dialogs/preferences/pages/page_build_system.py:731
 msgid "Remove Project Folder"
 msgstr "移除專案資料夾"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:734
+#: setzer/dialogs/preferences/pages/page_build_system.py:740
 msgid "No project folders"
 msgstr "沒有專案資料夾"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:748
+#: setzer/dialogs/preferences/pages/page_build_system.py:754
 msgid "Clear Project Folders?"
 msgstr "清空專案資料夾？"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:749
+#: setzer/dialogs/preferences/pages/page_build_system.py:755
 msgid "All folders recorded by Open a Folder… will be forgotten as project boundaries. Open documents stay open and no files are deleted."
 msgstr "透過「開啟資料夾…」記錄的所有資料夾將被遺忘為專案邊界。開啟的文件會保持開啟，且不會刪除任何檔案。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:769
+#: setzer/dialogs/preferences/pages/page_build_system.py:775
 msgid "Reset Build Settings?"
 msgstr "重設建置設定？"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:770
+#: setzer/dialogs/preferences/pages/page_build_system.py:776
 msgid "This restores global build defaults. Project-specific build profiles and their overrides are not changed."
 msgstr "將還原全域建置預設值。專案專屬的建置設定檔及其覆蓋項不受影響。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:993
+#: setzer/dialogs/preferences/pages/page_build_system.py:999
 msgid "Changing this ends the running PhiTeX session; the next build starts a new one with the new setting"
 msgstr "變更此項會結束執行中的 PhiTeX 工作階段；下一次建置會依新設定啟動新的工作階段"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1049
-#: setzer/dialogs/preferences/pages/page_build_system.py:1544
+#: setzer/dialogs/preferences/pages/page_build_system.py:1061
+#: setzer/dialogs/preferences/pages/page_build_system.py:1556
 msgid "Choose TeXWerk Folder"
 msgstr "選擇 TeXWerk 資料夾"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1102
+#: setzer/dialogs/preferences/pages/page_build_system.py:1114
 msgid "Ready: TeXWerk checkout and Node.js found"
 msgstr "已就緒：找到 TeXWerk 簽出目錄與 Node.js"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1107
+#: setzer/dialogs/preferences/pages/page_build_system.py:1119
 msgid "Choose the folder where you cloned and built TeXWerk"
 msgstr "選擇你複製並建置 TeXWerk 的資料夾"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1108
+#: setzer/dialogs/preferences/pages/page_build_system.py:1120
 msgid "Folder not found"
 msgstr "找不到資料夾"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1109
+#: setzer/dialogs/preferences/pages/page_build_system.py:1121
 msgid "This does not look like a TeXWerk checkout"
 msgstr "這看起來不像 TeXWerk 簽出目錄"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1110
+#: setzer/dialogs/preferences/pages/page_build_system.py:1122
 msgid "TeXWerk server entry (src/server/main.ts) is missing"
 msgstr "缺少 TeXWerk 伺服器進入點（src/server/main.ts）"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1111
+#: setzer/dialogs/preferences/pages/page_build_system.py:1123
 msgid "TeXWerk web client is not built yet (run its build step, not npm run serve)"
 msgstr "TeXWerk 網頁用戶端尚未建置（請執行其建置步驟，而不是 npm run serve）"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1112
+#: setzer/dialogs/preferences/pages/page_build_system.py:1124
 msgid "TeXWerk npm dependencies are not installed yet"
 msgstr "TeXWerk 的 npm 依賴尚未安裝"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1113
+#: setzer/dialogs/preferences/pages/page_build_system.py:1125
 msgid "bubblewrap (bwrap) is required to isolate the shared project directory"
 msgstr "需要 bubblewrap（bwrap）來隔離共用的專案目錄"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1114
+#: setzer/dialogs/preferences/pages/page_build_system.py:1126
 msgid "Node.js >= 22.18 was not found"
 msgstr "找不到 Node.js >= 22.18"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1115
+#: setzer/dialogs/preferences/pages/page_build_system.py:1127
 msgid "The Node.js executable could not run"
 msgstr "Node.js 執行檔無法執行"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1116
+#: setzer/dialogs/preferences/pages/page_build_system.py:1128
 msgid "Node.js 22.18 or newer is required"
 msgstr "需要 Node.js 22.18 或更新版本"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1118
+#: setzer/dialogs/preferences/pages/page_build_system.py:1130
 msgid "TeXWerk is not ready yet"
 msgstr "TeXWerk 尚未就緒"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1142
+#: setzer/dialogs/preferences/pages/page_build_system.py:1154
 msgid "Not found"
 msgstr "找不到"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1169
+#: setzer/dialogs/preferences/pages/page_build_system.py:1181
 msgid "Could not change PhiTeX’s update check setting"
 msgstr "無法變更 PhiTeX 的更新檢查設定"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1181
+#: setzer/dialogs/preferences/pages/page_build_system.py:1193
 msgid "Upgrade PhiTeX?"
 msgstr "要升級 PhiTeX 嗎？"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1182
+#: setzer/dialogs/preferences/pages/page_build_system.py:1194
 msgid "PhiTeX will download its latest release, verify it and replace its own binary. NeoSetzer does not download anything. Running sessions are ended so the next build uses the new version."
 msgstr "PhiTeX 會下載它的最新發行版、驗證並取代自己的二進位檔。NeoSetzer 不下載任何內容。執行中的工作階段會被結束，以便下一次建置使用新版本。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1184
-#: setzer/dialogs/preferences/pages/page_build_system.py:1431
+#: setzer/dialogs/preferences/pages/page_build_system.py:1196
+#: setzer/dialogs/preferences/pages/page_build_system.py:1443
 msgid "Upgrade"
 msgstr "升級"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1207
+#: setzer/dialogs/preferences/pages/page_build_system.py:1219
 #, python-brace-format
 msgid "PhiTeX upgraded: {message}"
 msgstr "PhiTeX 已升級：{message}"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1208
+#: setzer/dialogs/preferences/pages/page_build_system.py:1220
 msgid "PhiTeX upgraded"
 msgstr "PhiTeX 已升級"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1210
+#: setzer/dialogs/preferences/pages/page_build_system.py:1222
 msgid "PhiTeX could not be upgraded: the command did not run"
 msgstr "PhiTeX 無法升級：指令未能執行"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1212
+#: setzer/dialogs/preferences/pages/page_build_system.py:1224
 #, python-brace-format
 msgid "PhiTeX could not be upgraded: {message}"
 msgstr "PhiTeX 升級失敗：{message}"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1272
+#: setzer/dialogs/preferences/pages/page_build_system.py:1284
 msgid "Only when errors occur"
 msgstr "僅在出錯時"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1273
+#: setzer/dialogs/preferences/pages/page_build_system.py:1285
 msgid "On errors and warnings"
 msgstr "出錯或有警告時"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1274
+#: setzer/dialogs/preferences/pages/page_build_system.py:1286
 msgid "On errors, warnings and badboxes"
 msgstr "出錯、警告或 badbox 時"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1275
+#: setzer/dialogs/preferences/pages/page_build_system.py:1287
 #: setzer/dialogs/preferences/pages/page_editor.py:1075
 msgid "Never"
 msgstr "從不"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1320
+#: setzer/dialogs/preferences/pages/page_build_system.py:1332
 msgid ""
 "No LaTeX interpreter found. To install interpreters in Flatpak, open a terminal and run the following command:\n"
 "flatpak install org.freedesktop.Sdk.Extension.texlive//26.08\n"
@@ -6473,421 +6502,429 @@ msgstr ""
 "\n"
 "位於 文件、下載或桌面 之外的專案：請用 主選單 ▸ 開啟資料夾… 開啟，使沙箱能存取整個專案樹。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1326
+#: setzer/dialogs/preferences/pages/page_build_system.py:1338
 msgid "Please note: the Tectonic backend uses only the V1 command-line interface. Tectonic.toml configuration files are ignored. For custom build configuration, switch to another interpreter (see the <a href=\"https://tectonic-typesetting.github.io/tectonic/\">Tectonic documentation</a>)."
 msgstr "請注意：Tectonic 後端僅使用 V1 命令列介面，Tectonic.toml 設定檔會被忽略。若需自訂建置設定，請切換至其他解譯器（請參閱 <a href=\"https://tectonic-typesetting.github.io/tectonic/\">Tectonic 文件</a>）。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1330
+#: setzer/dialogs/preferences/pages/page_build_system.py:1342
 msgid "PhiTeX builds once to a fixpoint (BibTeX, biber and makeindex included), so the latexmk options below do not apply. Its PDF is byte-identical to pdfLaTeX’s, but LuaLaTeX is not supported yet. By default PhiTeX picks the engine from the document; the Engine option below overrides that."
 msgstr "PhiTeX 只需建置一次即可到達定點（包含 BibTeX、biber 和 makeindex），因此下方的 latexmk 選項不適用。其 PDF 與 pdfLaTeX 的逐位元組一致，但尚不支援 LuaLaTeX。預設情況下 PhiTeX 會從文件中選擇引擎；下方的「引擎」選項會覆蓋這一選擇。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1333
+#: setzer/dialogs/preferences/pages/page_build_system.py:1345
 #: setzer/dialogs/project_build_configuration_viewgtk.py:250
 msgid "Interpreter"
 msgstr "LaTeX 解譯器"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1340
+#: setzer/dialogs/preferences/pages/page_build_system.py:1352
 msgid "Install PhiTeX"
 msgstr "安裝 PhiTeX"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1341
+#: setzer/dialogs/preferences/pages/page_build_system.py:1353
 msgid "Not found on this machine. Copy the instructions and hand them to an AI agent, or open the project page to install it yourself."
 msgstr "本機未找到。複製說明文字交給 AI agent 執行，或開啟專案頁自行安裝。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1365
+#: setzer/dialogs/preferences/pages/page_build_system.py:1377
 msgid "PhiTeX"
 msgstr "PhiTeX"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1372
+#: setzer/dialogs/preferences/pages/page_build_system.py:1384
 msgid "Version"
 msgstr "版本"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1378
+#: setzer/dialogs/preferences/pages/page_build_system.py:1390
 msgid "Engine"
 msgstr "引擎"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1379
+#: setzer/dialogs/preferences/pages/page_build_system.py:1391
 msgid "Automatic follows the document: its packages (fontspec, unicode-math, polyglossia), a % !TEX program comment, or phitex.toml. Choosing an engine here overrides those."
 msgstr "「自動」會跟隨文件：依據其巨集套件（fontspec、unicode-math、polyglossia）、% !TEX program 註解或 phitex.toml 選擇引擎。在此處選擇引擎會覆蓋上述設定。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1382
+#: setzer/dialogs/preferences/pages/page_build_system.py:1394
 #: setzer/dialogs/project_build_configuration.py:137
 #: setzer/dialogs/project_build_configuration_viewgtk.py:255
 msgid "Automatic (from document)"
 msgstr "自動（來自文件）"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1389
+#: setzer/dialogs/preferences/pages/page_build_system.py:1401
 msgid "Keep a PhiTeX Session Running"
 msgstr "保持 PhiTeX 工作階段常駐執行"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1390
+#: setzer/dialogs/preferences/pages/page_build_system.py:1402
 msgid "Rebuild only what the edit affects by reusing one running PhiTeX process per document. Turning this off re-starts PhiTeX for every build, which recompiles the whole document each time."
 msgstr "每個文件複用一個常駐的 PhiTeX 程序，僅重建編輯影響到的部分。關閉後每次建置都會重新啟動 PhiTeX，每次都要完整重編譯整份文件。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1400
+#: setzer/dialogs/preferences/pages/page_build_system.py:1412
 msgid "Precise SyncTeX in the Background"
 msgstr "背景精確 SyncTeX"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1401
+#: setzer/dialogs/preferences/pages/page_build_system.py:1413
 msgid "Only when the PhiTeX session is off: rebuild SyncTeX with the native TeX engine in the background for accurate PDF-selection mapping. Jumping uses PhiTeX's own source map while the session runs."
 msgstr "僅在 PhiTeX 常駐會話關閉時：用原生 TeX 引擎在背景重建 SyncTeX，以便把 PDF 選區精確對應到原始碼。會話執行時，跳轉使用 PhiTeX 自帶的原始碼對應。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1409
+#: setzer/dialogs/preferences/pages/page_build_system.py:1421
 msgid "PhiTeX sessions after quitting"
 msgstr "結束後的 PhiTeX 工作階段"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1410
+#: setzer/dialogs/preferences/pages/page_build_system.py:1422
 msgid "A running session makes the next build start instantly. A kept session stays in the background until you close the document."
 msgstr "執行中的工作階段會讓下次建置立即開始。保留的工作階段會在背景持續執行，直到你關閉該文件。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1413
+#: setzer/dialogs/preferences/pages/page_build_system.py:1425
 msgid "Keep only the preview document"
 msgstr "僅保留預覽文件"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1414
+#: setzer/dialogs/preferences/pages/page_build_system.py:1426
 msgid "Keep every open document"
 msgstr "保留所有已開啟文件"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1415
+#: setzer/dialogs/preferences/pages/page_build_system.py:1427
 msgid "Stop all sessions"
 msgstr "停止所有工作階段"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1422
+#: setzer/dialogs/preferences/pages/page_build_system.py:1434
 msgid "Let PhiTeX Check for Updates"
 msgstr "允許 PhiTeX 檢查更新"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1423
+#: setzer/dialogs/preferences/pages/page_build_system.py:1435
 msgid "PhiTeX checks at most once a day, on its own, from its own binary. NeoSetzer never downloads or queries anything for it."
 msgstr "PhiTeX 每天最多一次、由它自己的二進位檔自行檢查。NeoSetzer 從不為此下載或查詢任何內容。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1427
+#: setzer/dialogs/preferences/pages/page_build_system.py:1439
 msgid "Upgrade to the Latest Release"
 msgstr "升級到最新發行版"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1430
+#: setzer/dialogs/preferences/pages/page_build_system.py:1442
 msgid "PhiTeX downloads and verifies its own release. NeoSetzer only runs the command."
 msgstr "PhiTeX 自行下載並校驗其發行版。NeoSetzer 只負責執行該命令。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1440
+#: setzer/dialogs/preferences/pages/page_build_system.py:1452
 msgid "Release Notes and Downloads"
 msgstr "版本說明與下載"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1441
+#: setzer/dialogs/preferences/pages/page_build_system.py:1453
 msgid "Read what changed in each version, or download an installer yourself"
 msgstr "查看每個版本的變化，或自行下載安裝程式"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1443
+#: setzer/dialogs/preferences/pages/page_build_system.py:1455
 #: setzer/dialogs/update_page/update_page.py:186
 #: setzer/dialogs/update_page/update_page.py:208
 msgid "Open Releases Page"
 msgstr "開啟發行頁"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1448
+#: setzer/dialogs/preferences/pages/page_build_system.py:1460
 msgid "Running PhiTeX sessions are ended after an upgrade, so the next build starts on the new version"
 msgstr "升級後會結束執行中的 PhiTeX 工作階段，下一次建置即使用新版本"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1453
+#: setzer/dialogs/preferences/pages/page_build_system.py:1465
 #: setzer/document/build_widget/build_widget.py:220
 msgid "Typst"
 msgstr "Typst"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1455
+#: setzer/dialogs/preferences/pages/page_build_system.py:1467
 msgid "No configuration is needed when typst and tinymist are on PATH. Leave an executable field empty to find it automatically."
 msgstr "當 typst 和 tinymist 位於 PATH 中時無需任何設定。將可執行檔欄位留空即可自動尋找。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1461
+#: setzer/dialogs/preferences/pages/page_build_system.py:1473
 msgid "Typst executable"
 msgstr "Typst 執行檔"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1463
+#: setzer/dialogs/preferences/pages/page_build_system.py:1475
 msgid "Leave empty to search PATH for typst"
 msgstr "留空以從 PATH 搜尋 typst"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1472
-#: setzer/dialogs/preferences/pages/page_build_system.py:1603
+#: setzer/dialogs/preferences/pages/page_build_system.py:1484
+#: setzer/dialogs/preferences/pages/page_build_system.py:1626
 msgid "Clear Custom Path and Search PATH"
 msgstr "清除自訂路徑並搜尋 PATH"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1476
-#: setzer/dialogs/preferences/pages/page_build_system.py:1607
+#: setzer/dialogs/preferences/pages/page_build_system.py:1488
+#: setzer/dialogs/preferences/pages/page_build_system.py:1630
 msgid "Choose Executable"
 msgstr "選擇可執行檔"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1480
+#: setzer/dialogs/preferences/pages/page_build_system.py:1492
 msgid "Typst Not Found"
 msgstr "未找到 Typst"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1487
+#: setzer/dialogs/preferences/pages/page_build_system.py:1499
 msgid "Get Typst"
 msgstr "取得 Typst"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1494
+#: setzer/dialogs/preferences/pages/page_build_system.py:1506
 msgid "Use Tinymist Language Server"
 msgstr "使用 Tinymist 語言伺服器"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1496
+#: setzer/dialogs/preferences/pages/page_build_system.py:1508
 msgid "Adds completion, hover, go-to-definition, live diagnostics and live preview for Typst documents"
 msgstr "為 Typst 文件提供自動補齊、懸停、移至定義、即時診斷和即時預覽"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1500
+#: setzer/dialogs/preferences/pages/page_build_system.py:1512
 msgid "Tinymist Not Found"
 msgstr "未找到 Tinymist"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1502
+#: setzer/dialogs/preferences/pages/page_build_system.py:1514
 msgid "Typst builds still work without Tinymist. Install it for language features and live preview."
 msgstr "沒有 Tinymist 仍可建置 Typst。安裝後可使用語言功能和即時預覽。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1507
+#: setzer/dialogs/preferences/pages/page_build_system.py:1519
 msgid "Get Tinymist"
 msgstr "取得 Tinymist"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1514
+#: setzer/dialogs/preferences/pages/page_build_system.py:1526
 msgid "Advanced Typst Options"
 msgstr "Typst 進階選項"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1516
+#: setzer/dialogs/preferences/pages/page_build_system.py:1528
 msgid "Additional compile arguments, font directories and Tinymist path"
 msgstr "額外編譯參數、字型目錄和 Tinymist 路徑"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1520
+#: setzer/dialogs/preferences/pages/page_build_system.py:1532
 msgid "Tinymist executable"
 msgstr "Tinymist 執行檔"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1522
+#: setzer/dialogs/preferences/pages/page_build_system.py:1534
 msgid "Leave empty to search PATH for tinymist. Changes apply to newly started language server sessions."
 msgstr "留空以從 PATH 搜尋 tinymist。變更僅對新啟動的語言伺服器工作階段生效。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1525
+#: setzer/dialogs/preferences/pages/page_build_system.py:1537
 msgid "TeXWerk Live Collaboration"
 msgstr "TeXWerk 即時協作"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1527
+#: setzer/dialogs/preferences/pages/page_build_system.py:1539
 msgid "Share your current project folder for real-time browser editing via TeXWerk. Your folder stays in place. Install TeXWerk yourself; NeoSetzer only starts it."
 msgstr "透過 TeXWerk 分享目前專案資料夾，供瀏覽器即時編輯。你的資料夾保持原位。請自行安裝 TeXWerk，NeoSetzer 只負責啟動它。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1533
+#: setzer/dialogs/preferences/pages/page_build_system.py:1545
 msgid "TeXWerk Checkout Folder"
 msgstr "TeXWerk 簽出目錄"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1535
+#: setzer/dialogs/preferences/pages/page_build_system.py:1547
 msgid "Folder containing the built TeXWerk source tree"
 msgstr "包含已建置 TeXWerk 原始碼樹的資料夾"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1550
+#: setzer/dialogs/preferences/pages/page_build_system.py:1562
 msgid "Point to a built checkout, or install it with your AI Agent"
 msgstr "指向已建置的簽出目錄，或交給 AI 代理安裝"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1552
+#: setzer/dialogs/preferences/pages/page_build_system.py:1564
 msgid "Copy the installation prompt for your AI Agent"
 msgstr "複製給 AI 代理的安裝提示"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1555
+#: setzer/dialogs/preferences/pages/page_build_system.py:1567
 msgid "Get TeXWerk"
 msgstr "取得 TeXWerk"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1561
+#: setzer/dialogs/preferences/pages/page_build_system.py:1573
 msgid "Collaboration Display Name"
 msgstr "協作顯示名稱"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1563
+#: setzer/dialogs/preferences/pages/page_build_system.py:1575
 msgid "Name shown next to your cursor in TeXWerk. Leave empty to use your account name."
 msgstr "在 TeXWerk 中顯示在游標旁的名稱。留空則使用你的帳戶名稱。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1567
+#: setzer/dialogs/preferences/pages/page_build_system.py:1579
 msgid "Share Link Reachability"
 msgstr "分享連結可達範圍"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1569
+#: setzer/dialogs/preferences/pages/page_build_system.py:1581
 msgid "Anyone with the link can edit without a password. LAN for Wi-Fi/Ethernet sharing."
 msgstr "任何拿到連結的人都能免密碼編輯。區域網路用於 Wi-Fi/乙太網路分享。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1571
+#: setzer/dialogs/preferences/pages/page_build_system.py:1583
 msgid "LAN / Same Network (local-only if no LAN IP is found)"
 msgstr "區域網路 / 同一網路（找不到區域網路 IP 時僅本機）"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1572
+#: setzer/dialogs/preferences/pages/page_build_system.py:1584
 msgid "Tailscale Network (falls back to LAN if Tailscale is unavailable)"
 msgstr "Tailscale 網路（Tailscale 不可用時退回區域網路）"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1573
+#: setzer/dialogs/preferences/pages/page_build_system.py:1585
 msgid "This Computer Only (127.0.0.1)"
 msgstr "僅本機（127.0.0.1）"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1578
+#: setzer/dialogs/preferences/pages/page_build_system.py:1590
+msgid "Fixed Share Port"
+msgstr ""
+
+#: setzer/dialogs/preferences/pages/page_build_system.py:1592
+msgid "0 = auto (starts at 5810); set 1024-65535 so bookmarks never break. Applies next start."
+msgstr ""
+
+#: setzer/dialogs/preferences/pages/page_build_system.py:1601
 msgid "Web Compile Requests (Fork)"
 msgstr "網頁編譯請求（分支版）"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1580
+#: setzer/dialogs/preferences/pages/page_build_system.py:1603
 msgid "Only NeoSetzer on this computer compiles; choose how browser compile clicks are handled"
 msgstr "只有本機的 NeoSetzer 會編譯；選擇如何處理瀏覽器中的編譯點選"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1582
+#: setzer/dialogs/preferences/pages/page_build_system.py:1605
 msgid "Auto: NeoSetzer Compiles on Request"
 msgstr "自動：應請求由 NeoSetzer 編譯"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1590
+#: setzer/dialogs/preferences/pages/page_build_system.py:1613
 msgid "Show Share Button in Header Bar"
 msgstr "在標題列顯示分享按鈕"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1592
+#: setzer/dialogs/preferences/pages/page_build_system.py:1615
 msgid "Add a share shortcut to the main title bar; sharing is always available from the main menu"
 msgstr "在主標題列新增分享快捷入口；一律可從主選單分享"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1611
+#: setzer/dialogs/preferences/pages/page_build_system.py:1634
 msgid "Additional compile arguments"
 msgstr "附加參數"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1613
+#: setzer/dialogs/preferences/pages/page_build_system.py:1636
 msgid "Shell-style arguments appended to typst compile, for example: --input stage=final"
 msgstr "以 shell 風格分割並追加到 typst compile 的參數，例如：--input stage=final"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1617
+#: setzer/dialogs/preferences/pages/page_build_system.py:1640
 msgid "Font directories"
 msgstr "字型目錄"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1619
+#: setzer/dialogs/preferences/pages/page_build_system.py:1642
 msgid "Directories to search for fonts, separated by the system path separator. Use the folder button to add one."
 msgstr "搜尋字型的目錄，多個目錄使用系統路徑分隔符號分隔。可使用資料夾按鈕逐一新增。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1623
+#: setzer/dialogs/preferences/pages/page_build_system.py:1646
 msgid "Clear Font Directories"
 msgstr "清除字型目錄"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1627
+#: setzer/dialogs/preferences/pages/page_build_system.py:1650
 msgid "Add Font Directory"
 msgstr "新增字型目錄"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1636
+#: setzer/dialogs/preferences/pages/page_build_system.py:1659
 msgid "Remove Helper Files After Building"
 msgstr "建置後移除輔助檔案"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1638
+#: setzer/dialogs/preferences/pages/page_build_system.py:1661
 msgid "The .log, .dvi and similar helper files are deleted once the PDF is built"
 msgstr "PDF 建置完成後，.log、.dvi 等同類輔助檔案會被刪除"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1649
+#: setzer/dialogs/preferences/pages/page_build_system.py:1672
 msgid "Output chain"
 msgstr "輸出環境"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1652
+#: setzer/dialogs/preferences/pages/page_build_system.py:1675
 msgid "Needed by PSTricks and psfrag; the interpreter choice is bypassed on this route"
 msgstr "PSTricks 與 psfrag 需要此路線；該路線會略過所選擇的解譯器"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1655
+#: setzer/dialogs/preferences/pages/page_build_system.py:1678
 msgid "Direct PDF"
 msgstr "直接 PDF"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1656
+#: setzer/dialogs/preferences/pages/page_build_system.py:1679
 msgid "PDF via PostScript (DVI → dvips → ps2pdf)"
 msgstr "透過 PostScript 生成 PDF（DVI → dvips → ps2pdf）"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1662
+#: setzer/dialogs/preferences/pages/page_build_system.py:1685
 msgid "Generate SyncTeX for Preview Sync"
 msgstr "生成 SyncTeX 用於預覽同步"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1663
+#: setzer/dialogs/preferences/pages/page_build_system.py:1686
 msgid "Enables forward/reverse sync between editor and PDF preview. Disabling makes builds slightly faster."
 msgstr "啟用編輯器與 PDF 預覽之間的正向/反向同步。停用可讓建置略快。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1667
+#: setzer/dialogs/preferences/pages/page_build_system.py:1690
 msgid "Elapsed-time counter on the build button"
 msgstr "建置按鈕上的計時器"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1670
+#: setzer/dialogs/preferences/pages/page_build_system.py:1693
 msgid "Shown automatically for slower interpreters; hidden with PhiTeX live builds"
 msgstr "較慢的解譯器自動顯示；PhiTeX 即時建置時隱藏"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1673
+#: setzer/dialogs/preferences/pages/page_build_system.py:1696
 msgid "Show once the build passes a second"
 msgstr "建置超過一秒後才顯示"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1674
+#: setzer/dialogs/preferences/pages/page_build_system.py:1697
 msgid "Always show"
 msgstr "一律顯示"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1675
+#: setzer/dialogs/preferences/pages/page_build_system.py:1698
 msgid "Never show"
 msgstr "永不顯示"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1685
+#: setzer/dialogs/preferences/pages/page_build_system.py:1708
 msgid "Automatically Build and Save After Changes"
 msgstr "變更後自動建置並儲存"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1686
+#: setzer/dialogs/preferences/pages/page_build_system.py:1709
 msgid "When you stop typing, the document is saved and rebuilt after a short delay"
 msgstr "當您停止輸入後，文件會在短暫延遲後自動儲存並重新建置"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1690
+#: setzer/dialogs/preferences/pages/page_build_system.py:1713
 msgid "Delay (seconds)"
 msgstr "延遲（秒）"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1692
+#: setzer/dialogs/preferences/pages/page_build_system.py:1715
 msgid "Shorter delays update the preview faster but use more CPU while typing"
 msgstr "延遲越短，預覽更新越快，但輸入時會耗用更多 CPU"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1704
+#: setzer/dialogs/preferences/pages/page_build_system.py:1727
 msgid "Build Log Pop-Ups"
 msgstr "建置紀錄彈出視窗"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1715
+#: setzer/dialogs/preferences/pages/page_build_system.py:1738
 msgid "Show build log after manual builds"
 msgstr "手動建置後顯示建置紀錄"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1720
+#: setzer/dialogs/preferences/pages/page_build_system.py:1743
 msgid "Show build log during auto-build"
 msgstr "自動建置期間顯示建置紀錄"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1725
+#: setzer/dialogs/preferences/pages/page_build_system.py:1748
 msgid "Embedded System Commands"
 msgstr "內嵌系統命令"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1744
+#: setzer/dialogs/preferences/pages/page_build_system.py:1767
 msgid "Warning: enable this only if you have to. It can cause security problems when building files from untrusted sources."
 msgstr "警告：僅在必要時啟用此選項。建置來自不可信來源的檔案時，可能造成安全問題。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1752
+#: setzer/dialogs/preferences/pages/page_build_system.py:1775
 msgid "System commands"
 msgstr "內嵌系統命令"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1754
+#: setzer/dialogs/preferences/pages/page_build_system.py:1777
 #: setzer/dialogs/project_build_configuration.py:145
 #: setzer/dialogs/project_build_configuration_viewgtk.py:288
 msgid "Disable"
 msgstr "停用"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1755
+#: setzer/dialogs/preferences/pages/page_build_system.py:1778
 msgid "Enable restricted \\write18{SHELL COMMAND}"
 msgstr "啟用受限的 \\write18{SHELL COMMAND}"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1756
+#: setzer/dialogs/preferences/pages/page_build_system.py:1779
 msgid "Fully enable \\write18{SHELL COMMAND}"
 msgstr "完全啟用 \\write18{SHELL COMMAND}"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1763
+#: setzer/dialogs/preferences/pages/page_build_system.py:1786
 msgid "Personal TeX Tree"
 msgstr "個人 TeX 目錄樹"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1764
+#: setzer/dialogs/preferences/pages/page_build_system.py:1787
 msgid "Directory with your own packages, classes and bibliography styles (kpathsea TEXMFHOME). Applied to every build; leave empty to use your environment or the TeX Live default (~/texmf)."
 msgstr "存放您自己的巨集套件、類別和文獻樣式的目錄（kpathsea TEXMFHOME）。套用於每次建置；留空則使用您的環境或 TeX Live 預設值（~/texmf）。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1766
+#: setzer/dialogs/preferences/pages/page_build_system.py:1789
 msgid "The Flatpak build reads ~/texmf and the standard document folders directly. A custom path outside them needs Flatseal or a flatpak override; the first-run guide has a copyable command."
 msgstr "Flatpak 建置可直接讀取 ~/texmf 和標準文件資料夾。它們之外的自訂路徑需要用 Flatseal 或 flatpak override 授權；首次執行指南裡有可複製的指令。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1771
+#: setzer/dialogs/preferences/pages/page_build_system.py:1794
 msgid "TEXMFHOME directory"
 msgstr "輸出目錄"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1772
+#: setzer/dialogs/preferences/pages/page_build_system.py:1795
 msgid "A leading \"~\" is expanded to your home folder. Example: ~/.texmf"
 msgstr "開頭的\"~\"會展開到您的主資料夾。例如：~/.texmf"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1778
+#: setzer/dialogs/preferences/pages/page_build_system.py:1801
 msgid "Folders opened with Main Menu ▸ Open a Folder…. They mark where a project and its build boundaries begin. Removing a folder does not close its documents or delete files."
 msgstr "透過主選單 ▸ 開啟資料夾… 開啟的資料夾。它們標記了專案及其建置邊界的起點。移除資料夾不會關閉其文件或刪除檔案。"
 
-#: setzer/dialogs/preferences/pages/page_build_system.py:1792
+#: setzer/dialogs/preferences/pages/page_build_system.py:1815
 msgid "Reset Build Settings"
 msgstr "重設建置設定"
 

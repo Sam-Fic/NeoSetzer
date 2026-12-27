@@ -1,4 +1,4 @@
-# generated on Sat Dec 26 12:47:08 PM UTC 2026
+# generated on Sun Dec 27 12:54:34 AM UTC 2026
 
 ./data/io.github.sam_fic.NeoSetzer.metainfo.xml.in
 ./data/io.github.sam_fic.NeoSetzer.desktop
@@ -36,6 +36,8 @@
 ./setzer/collab/ai_sync.py
 ./setzer/collab/bridge.py
 ./setzer/collab/collab_capsule.py
+./setzer/collab/comment_prompt_dialog.py
+./setzer/collab/comment_prompts.py
 ./setzer/collab/cursors.py
 ./setzer/collab/discuss_window.py
 ./setzer/collab/host_build.py
@@ -44,6 +46,7 @@
 ./setzer/collab/qr.py
 ./setzer/collab/server.py
 ./setzer/collab/session.py
+./setzer/collab/sync_bridge.py
 ./setzer/collab/ui.py
 ./setzer/command_palette/catalog.py
 ./setzer/command_palette/dialog.py
