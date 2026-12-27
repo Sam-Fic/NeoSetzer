@@ -153,39 +153,39 @@ class WorkspaceLookupTest(unittest.TestCase):
 class PhitexLineRepairTest(unittest.TestCase):
     '''phitex 的 synctex 行号成片错位，按点击处的 PDF 文本纠正。
 
-    下面的行号与文本都取自用户实测文档：列表项 74-77 在 phitex 的 synctex
-    里全被记成 82，点"实现延迟叠加成像…"会跳到 2.1 节标题。
+    合成示例：列表项在 phitex 的 synctex 里被记成后面的章节标题行号，
+    按点击处的 PDF 文本可以把它纠回真正对应的列表项。
     '''
 
     SOURCE_LINES = [
         '\\documentclass{ctexart}',
         '\\begin{document}',
-        '\\section{实验目的}',
+        '\\section{实验目标}',
         '\\begin{enumerate}',
-        '  \\item 掌握主动导波监测中散射信号的提取方法（有损伤信号与基准信号作差）。',
-        '  \\item 掌握由直达波飞行时间标定波包群速度的方法。',
-        '  \\item 实现椭圆法、双曲线法两种基于几何交会的损伤定位算法。',
-        '  \\item 实现延迟叠加成像，比较三类方法的定位精度、分辨率与适用条件。',
+        '  \\item 说明样本数据的采集流程与预处理步骤。',
+        '  \\item 说明各项指标的统计方式与误差范围。',
+        '  \\item 比较两种方案在准确率与耗时上的差异。',
+        '  \\item 汇总最终结果并给出适用场景与限制条件。',
         '\\end{enumerate}',
-        '\\section{实验对象与数据}',
-        '\\subsection{试件与传感器布置}',
+        '\\section{实验数据与条件}',
+        '\\subsection{数据采集设置}',
     ]
 
     def test_repairs_list_item_attributed_to_later_heading(self):
         self.assertEqual(
-            repair_line(10, '实现延迟叠加成像，比较三类方法的定位精度、分辨率与适用条件。',
+            repair_line(10, '汇总最终结果并给出适用场景与限制条件。',
                         self.SOURCE_LINES),
             7)
 
     def test_keeps_already_matching_line(self):
         self.assertEqual(
-            repair_line(7, '实现延迟叠加成像，比较三类方法的定位精度、分辨率与适用条件。',
+            repair_line(7, '汇总最终结果并给出适用场景与限制条件。',
                         self.SOURCE_LINES),
             7)
 
     def test_repairs_heading_without_latex_commands(self):
         self.assertEqual(
-            repair_line(4, '2.1 试件与传感器布置', self.SOURCE_LINES), 10)
+            repair_line(4, '2.1 数据采集设置', self.SOURCE_LINES), 10)
 
     def test_short_pdf_text_is_left_alone(self):
         '''页码、图号这类两三个字的文本匹配面太广，改错概率高于改对。'''
@@ -198,8 +198,39 @@ class PhitexLineRepairTest(unittest.TestCase):
         self.assertEqual(repair_line(0, '相同的正文内容。', lines), 0)
 
     def test_out_of_range_line_is_returned_unchanged(self):
-        self.assertEqual(repair_line(99, '实现延迟叠加成像，比较三类方法的定位精度。',
+        self.assertEqual(repair_line(99, '汇总最终结果并给出适用场景。',
                                      self.SOURCE_LINES), 99)
+
+    def test_longtable_cell_shared_prefix_still_repairs_previous_row(self):
+        '''长表格的多行单元格共享 `\\multicolumn` 前缀、又带 cite key，且不同行
+        会重复出现同一批英文术语。合成数据：无关行靠共享英文片段
+        （Alpha-Kit / Gamma-Lib / Beta-Tool）被抬到 0.67 左右，正确行仅约
+        0.75，领先不足 0.1 而放弃纠错，反查停在上一行。去掉 LaTeX 标记并按
+        最长片段占 PDF 行比例打分后必须纠到真正命中的行。'''
+        lines = [
+            ' & \\multicolumn{4}{p{10cm}|}{{\\heiti 4）单元测试。}覆盖基础输入与边界条件。',
+            ' & \\multicolumn{4}{p{10cm}|}{{\\heiti 5）结果汇总。}统计成功率与耗时分布；对异常样本按原因分类。',
+            '% & \\multicolumn{4}{p{10cm}|}{{\\heiti 6）扩展测试。}在更多配置下复核执行流程与耗时。',
+            ' & \\multicolumn{4}{p{10cm}|}{{\\heiti 6）方案评估。}工具与组件均已就绪（Alpha-Kit\\cite{alphakit}、Gamma-Lib\\cite{gammalib}、Beta-Tool\\cite{betatool} 均可用）；',
+            '% 部分资料已归档；',
+            ' 指标口径可直接沿用 Standard。主要风险是精度与耗时；计划通过统一计时、分段检查与回放验证来控制。} \\\\',
+            ' & \\multicolumn{4}{p{10cm}|}{{\\heiti 三、实现方案}\\par 终端侧复用既有接口与 Beta-Tool 测试环境，'
+            '并以轻量策略作为替代组件；不同条件下参考 Alpha-Kit 与 Gamma-Lib 的公开结果设置对照组，'
+            '逐项记录观测结果并复核边界情况，最后统一使用 Standard 口径汇总。',
+        ]
+        self.assertEqual(
+            repair_line(1, '6）方案评估。工具与组件均已就绪（Alpha-Kit [3] 、Gamma-Lib [1] 、',
+                        lines),
+            3)
+        self.assertEqual(
+            repair_line(1, 'Beta-Tool [14] 均可用）；指标口径可直接沿用 Standard。主',
+                        lines),
+            5)
+        # 已落在正确行时不改动。
+        self.assertEqual(
+            repair_line(3, '6）方案评估。工具与组件均已就绪（Alpha-Kit [3] 、Gamma-Lib [1] 、',
+                        lines),
+            3)
 
     def test_wiring_repairs_only_for_phitex(self):
         '''纠正只对 phitex 的 synctex 生效，别改坏其它引擎的正确行号。
@@ -238,25 +269,25 @@ class ForwardSyncMatchTest(unittest.TestCase):
     '''
 
     PDF_LINES = [
-        '基于主动导波的损伤定位实验',
-        '1 实验目的',
-        '掌握主动导波监测中散射信号的提取方法（有损伤信号与基准信号作差）。',
-        '掌握由直达波飞行时间标定波包群速度的方法。',
-        '实现椭圆法、双曲线法两种基于几何交会的损伤定位算法。',
-        '实现延迟叠加成像，比较三类方法的定位精度、分辨率与适用条件。',
-        '2 实验对象与数据',
-        '2.1 试件与传感器布置',
+        '基于抽样测试的流程评估实验',
+        '1 实验目标',
+        '说明样本数据的采集流程与预处理步骤。',
+        '说明各项指标的统计方式与误差范围。',
+        '比较两种方案在准确率与耗时上的差异。',
+        '汇总最终结果并给出适用场景与限制条件。',
+        '2 实验数据与条件',
+        '2.1 数据采集设置',
     ]
 
     def test_matches_list_item(self):
         self.assertEqual(
-            match_pdf_line('  \\item 实现延迟叠加成像，比较三类方法的定位精度、'
-                           '分辨率与适用条件。', self.PDF_LINES),
+            match_pdf_line('  \\item 汇总最终结果并给出适用场景与限制条件。',
+                           self.PDF_LINES),
             5)
 
     def test_matches_heading_with_section_command(self):
         self.assertEqual(
-            match_pdf_line('\\subsection{试件与传感器布置}', self.PDF_LINES), 7)
+            match_pdf_line('\\subsection{数据采集设置}', self.PDF_LINES), 7)
 
     def test_line_without_visible_text_is_not_matched(self):
         '''`\\begin{enumerate}` 在 PDF 里没有对应文字，不能乱指一行。'''
@@ -282,8 +313,8 @@ class ForwardSyncMatchTest(unittest.TestCase):
             'A simple bullet list:', ['A Appendix Structure Sample']))
 
     def test_strip_latex_keeps_visible_text(self):
-        self.assertEqual(normalize(strip_latex('\\section{实验目的}')), '实验目的')
-        self.assertEqual(normalize(strip_latex('  \\item 实现椭圆法。')), '实现椭圆法。')
+        self.assertEqual(normalize(strip_latex('\\section{实验目标}')), '实验目标')
+        self.assertEqual(normalize(strip_latex('  \\item 比较两种方案。')), '比较两种方案。')
         self.assertEqual(normalize(strip_latex('% 注释')), '')
 
     def test_forward_wiring_uses_text_matching(self):
@@ -388,7 +419,8 @@ class ForwardRectangleGatingTest(unittest.TestCase):
         fake = SimpleNamespace(
             layout=object(),
             show_synctex_rectangles=lambda rects: shown.append(rects),
-            _scroll_to_rectangle=lambda rect: True,
+            _scroll_to_rectangle=lambda rect, **kwargs: True,
+            _scroll_to_rectangles=lambda rects, **kwargs: True,
             add_change_code=lambda code: None,
             _find_rectangle_for_source_text=Mock(return_value=matched))
         return fake, shown

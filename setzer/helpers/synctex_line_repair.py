@@ -84,6 +84,33 @@ def _score_line(pdf_text, source_text):
     return result
 
 
+def _score_visible_line(pdf_text, source_visible):
+    '''反向同步（PDF 行 → 源码行）的可见文字相似度（已 normalize）。
+
+    与 `_score_line` 的区别：源码候选先经 `visible_source_text` 去掉了 LaTeX
+    标记与 cite/bib key，再打分。否则 longtable 单元格这类多行共享
+    `\\multicolumn` 前缀、又带 cite key 的源码行，一条 9 字符的英文片段
+    就能把无关行抬到 0.67，正确行只有 0.76，领先不足 _MIN_LEAD 而放弃
+    纠错，反查停在错行（上一行）。
+
+    最长公共片段作为保底分时按「占点击 PDF 行的比例」线性给分：短片段
+    不再凭空拿到 0.6 的高分，整段可见文字命中仍可接近 1.0。
+    '''
+    if not pdf_text or not source_visible:
+        return -1.0
+    pdf_chars = set(pdf_text)
+    if len(pdf_chars & set(source_visible)) < max(2, len(pdf_chars) * 0.5):
+        return -1.0
+    matcher = difflib.SequenceMatcher(
+        None, pdf_text, source_visible, autojunk=False)
+    result = matcher.ratio()
+    size = matcher.find_longest_match(
+        0, len(pdf_text), 0, len(source_visible)).size
+    if size >= _MIN_PDF_CHARS:
+        result = max(result, 0.35 + 0.65 * min(1.0, size / len(pdf_text)))
+    return result
+
+
 def strip_latex(text):
     '''把源码行里的 LaTeX 标记去掉，尽量留下 PDF 里可见的文字。
 
@@ -349,7 +376,8 @@ def repair_line(current_line, pdf_line_text, source_lines):
     best_score, best_line = -1.0, -1
     second_score = -1.0
     for index, source_text in enumerate(source_lines):
-        value = _score_line(pdf_text, normalize(source_text))
+        value = _score_visible_line(
+            pdf_text, normalize(visible_source_text(source_text)))
         if index == current_line:
             current_score = value
         if value > best_score:
