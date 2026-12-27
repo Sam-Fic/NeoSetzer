@@ -60,7 +60,7 @@ BIG_FILE_SYMLINK_THRESHOLD = 20 * 1024 * 1024
 PASS_TIMEOUT_S = 180
 MAX_PASSES = 3
 
-_SKIP_DIRS = ('.git', '.neosetzer', '.phitex', '__pycache__',
+_SKIP_DIRS = ('.git', '.neosetzer', '.phitex', '.texwerk', '__pycache__',
               'node_modules', '.hg', '.svn')
 _SKIP_SUFFIXES = ('.aux', '.log', '.out', '.toc', '.fls', '.fdb_latexmk',
                   '.synctex.gz', '.synctex', '.blg', '.bcf', '.run.xml',

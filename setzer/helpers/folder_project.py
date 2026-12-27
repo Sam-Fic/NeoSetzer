@@ -40,7 +40,8 @@ MAX_HEADER_BYTES = 64 * 1024
 
 # Do not descend into generated / VCS directories.  Typst and LaTeX projects
 # often build next to their sources, and those outputs can contain .tex/.typ.
-_SKIP_DIRECTORIES = frozenset({'.git', '.neosetzer', 'build', 'out', 'node_modules'})
+_SKIP_DIRECTORIES = frozenset(
+    {'.git', '.neosetzer', '.texwerk', 'build', 'out', 'node_modules'})
 
 # Conventional entry-point names; a folder-named file also wins.
 _MAIN_STEMS = frozenset({'main', 'index', 'root'})

@@ -51,6 +51,13 @@ from setzer.helpers import sandbox
 # NeoSetzer 若重启，基线还在，下一次构建仍能出 diff。
 _BASELINE_SUBDIR = os.path.join('.neosetzer', 'ai-baseline')
 
+# 基线目录的自忽略规则：写入 `.neosetzer/ai-baseline/.gitignore`，内容为 `*`，
+# 连这个 .gitignore 自己也被忽略——整个目录对用户仓库不可见（`git status`
+# 里不再冒出一个未跟踪目录，`git add -A` 也不会把文档正文副本提交上去）。
+# 只忽略 ai-baseline 而不是整个 `.neosetzer/`：同级的 build.json 是项目
+# 共享配置，用户可能就是要提交它的。
+_BASELINE_GITIGNORE = '*\n'
+
 # 私有快照提交时要排除的路径。
 #
 # 两个都属于"NeoSetzer 自己的东西，绝不能进用户仓库"：
@@ -58,8 +65,9 @@ _BASELINE_SUBDIR = os.path.join('.neosetzer', 'ai-baseline')
 #     快照里就嵌着上一份快照（每一轮都比上一轮的副本，diff 里凭空多出
 #     一堆无关改动）；更糟的是 `add -A` 会把整个目录收进索引，用户
 #     `git status` 从此永远多一个未跟踪目录，以为是自己弄脏了仓库。
-#   * `.phitex/` 是引擎会话状态，同理。
-_SNAPSHOT_EXCLUDES = ('.neosetzer', '.phitex')
+#   * `.phitex/` 是引擎会话状态，同理；`.texwerk/` 是协作 Agent 在项目目录
+#     里放的助手脚本与构建产物（自带 .gitignore，这里再兜一层）。
+_SNAPSHOT_EXCLUDES = ('.neosetzer', '.phitex', '.texwerk')
 
 # 编译产物后缀：工程没有 .gitignore 时 `git add -A` 会把它们一起收进
 # 基线快照（aux 还会污染旧侧排版构建）。只排除可再生的辅助文件，不排
@@ -315,15 +323,30 @@ def write_baseline(text, doc_dir, basename):
     '''写入快照，返回路径；写不了（目录只读等）返回 None。
 
     覆盖式写：基线语义就是"最近一次 AI 发送时的正文"，旧的没保留价值。
+    同时确保基线目录带自忽略的 .gitignore（见 _BASELINE_GITIGNORE）。
     '''
     path = baseline_path_for(doc_dir, basename)
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
+        _ensure_baseline_gitignore(os.path.dirname(path))
         with open(path, 'w', encoding='utf-8') as handle:
             handle.write(text)
     except OSError:
         return None
     return path
+
+
+def _ensure_baseline_gitignore(directory):
+    '''基线目录没有 .gitignore 时补一个（不覆盖用户已有的）。'''
+    ignore = os.path.join(directory, '.gitignore')
+    if os.path.exists(ignore):
+        return
+    try:
+        with open(ignore, 'w', encoding='utf-8') as handle:
+            handle.write(_BASELINE_GITIGNORE)
+    except OSError:
+        # 写不了 .gitignore 不该连累基线本身（只读挂载等极端情况）。
+        pass
 
 
 def read_baseline(path):

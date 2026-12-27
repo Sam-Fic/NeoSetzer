@@ -82,7 +82,7 @@ def _all_buttons(widget):
 class MirrorNamingAndCommandTest(unittest.TestCase):
 
     def test_folder_name_keeps_unicode_and_never_collapses_to_dash(self):
-        self.assertEqual(mirror_folder_name('开题报告'), '开题报告')
+        self.assertEqual(mirror_folder_name('示例项目'), '示例项目')
         self.assertEqual(mirror_folder_name('论文 v2'), '论文-v2')
         self.assertEqual(mirror_folder_name('My Paper (2026)'), 'My-Paper-2026')
         self.assertEqual(mirror_folder_name('---'), 'project')
@@ -97,25 +97,25 @@ class MirrorNamingAndCommandTest(unittest.TestCase):
             with mock.patch.dict(os.environ, env):
                 root = default_mirror_root(flatpak=False)
                 self.assertEqual(root, os.path.join(tmp, 'neosetzer', 'collab-mirrors'))
-                url_a = 'http://192.168.1.2:5000/?project=%E5%BC%80%E9%A2%98%E6%8A%A5%E5%91%8A'
-                folder_a = default_mirror_folder('开题报告', url_a)
-                self.assertTrue(folder_a.endswith(os.path.join('collab-mirrors', '开题报告')))
+                url_a = 'http://192.168.1.2:5000/?project=%E7%A4%BA%E4%BE%8B%E9%A1%B9%E7%9B%AE'
+                folder_a = default_mirror_folder('示例项目', url_a)
+                self.assertTrue(folder_a.endswith(os.path.join('collab-mirrors', '示例项目')))
                 # 同名但属于另一个会话源站时自动加短后缀，不互相覆盖。
                 os.makedirs(os.path.join(folder_a, '.texwerk'))
                 with open(os.path.join(folder_a, '.texwerk', 'mirror.json'), 'w') as fh:
                     fh.write('{"origin": "http://192.168.1.2:5000"}')
                 url_b = 'http://192.168.9.9:5000/?project=x'
-                folder_b = default_mirror_folder('开题报告', url_b)
+                folder_b = default_mirror_folder('示例项目', url_b)
                 self.assertNotEqual(folder_a, folder_b)
                 self.assertTrue(folder_b.startswith(folder_a + '-'))
-                self.assertEqual(default_mirror_folder('开题报告', url_a), folder_a)
+                self.assertEqual(default_mirror_folder('示例项目', url_a), folder_a)
 
         # Flatpak 下落在宿主可见的下载目录隐藏子目录，而不是沙盒私有 cache。
         self.assertTrue(default_mirror_root(flatpak=True).endswith('.neosetzer-collab'))
 
     def test_direct_agent_guide_documents_bare_start_and_chat(self):
         for policy in ('auto', 'ask', 'deny'):
-            guide = direct_agent_guide('开题报告', 'http://127.0.0.1:54149', 'Sam', policy)
+            guide = direct_agent_guide('示例项目', 'http://127.0.0.1:54149', 'Sam', policy)
             self.assertIn('original project directory', guide)
             self.assertIn('no mirror folder', guide)
             self.assertIn('started bare (no startup prompt)', guide)
@@ -125,22 +125,22 @@ class MirrorNamingAndCommandTest(unittest.TestCase):
             self.assertIn('@agent', guide)
 
     def test_origin_and_session_url(self):
-        share = 'http://192.168.31.107:54149/?project=%E5%BC%80%E9%A2%98%E6%8A%A5%E5%91%8A'
+        share = 'http://192.168.31.107:54149/?project=%E7%A4%BA%E4%BE%8B%E9%A1%B9%E7%9B%AE'
         self.assertEqual(origin_of(share), 'http://192.168.31.107:54149')
         url = session_url_for_mirror(
-            'http://127.0.0.1:54149', '开题报告', user_name='Sam Li')
+            'http://127.0.0.1:54149', '示例项目', user_name='Sam Li')
         self.assertEqual(
             url,
-            'http://127.0.0.1:54149/?project=%E5%BC%80%E9%A2%98%E6%8A%A5%E5%91%8A&name=Sam%20Li')
+            'http://127.0.0.1:54149/?project=%E7%A4%BA%E4%BE%8B%E9%A1%B9%E7%9B%AE&name=Sam%20Li')
 
     def test_remote_command_quotes_urls_and_folder(self):
-        share = 'http://192.168.31.107:54149/?project=%E5%BC%80%E9%A2%98%E6%8A%A5%E5%91%8A'
-        cmd = build_remote_command(share, '开题报告', user_name='Sam Li')
+        share = 'http://192.168.31.107:54149/?project=%E7%A4%BA%E4%BE%8B%E9%A1%B9%E7%9B%AE'
+        cmd = build_remote_command(share, '示例项目', user_name='Sam Li')
         self.assertIn('curl -fsSL http://192.168.31.107:54149/texwerk-connect.mjs -o texwerk-connect.mjs', cmd)
         self.assertIn('node texwerk-connect.mjs', cmd)
-        self.assertIn('project=%E5%BC%80%E9%A2%98%E6%8A%A5%E5%91%8A', cmd)
+        self.assertIn('project=%E7%A4%BA%E4%BE%8B%E9%A1%B9%E7%9B%AE', cmd)
         self.assertIn('&name=Sam%20Li', cmd)
-        self.assertTrue(cmd.endswith("'开题报告'") or cmd.endswith('开题报告'))
+        self.assertTrue(cmd.endswith("'示例项目'") or cmd.endswith('示例项目'))
         self.assertNotIn(" './-'", cmd)
 
 
@@ -323,9 +323,9 @@ class AgentMirrorDialogTest(unittest.TestCase):
                 return values.get(key, '')
 
         return SimpleNamespace(
-            project_id='开题报告',
+            project_id='示例项目',
             user_name='Sam',
-            share_url='http://192.168.31.107:54149/?project=%E5%BC%80%E9%A2%98%E6%8A%A5%E5%91%8A',
+            share_url='http://192.168.31.107:54149/?project=%E7%A4%BA%E4%BE%8B%E9%A1%B9%E7%9B%AE',
             base_url='http://127.0.0.1:54149',
             web_compile_policy=policy,
             settings=FakeSettings(),
@@ -345,9 +345,9 @@ class AgentMirrorDialogTest(unittest.TestCase):
                 try:
                     dialog = AgentMirrorDialog(win, self._make_session('ask'), manager=manager)
                     self.assertTrue(dialog.command.startswith('curl -fsSL http://192.168.31.107:54149/texwerk-connect.mjs'))
-                    self.assertIn('project=%E5%BC%80%E9%A2%98%E6%8A%A5%E5%91%8A', dialog.command)
+                    self.assertIn('project=%E7%A4%BA%E4%BE%8B%E9%A1%B9%E7%9B%AE', dialog.command)
                     self.assertTrue(dialog.local_session_url.startswith('http://127.0.0.1:54149/'))
-                    self.assertTrue(dialog.selected_folder().endswith('开题报告'))
+                    self.assertTrue(dialog.selected_folder().endswith('示例项目'))
                     self.assertTrue(dialog.selected_folder().startswith(tmp))
                     self.assertEqual(dialog.launch_agent_button.get_label(), 'Launch Agent')
                     self.assertIn('suggested-action', dialog.launch_agent_button.get_css_classes())
@@ -424,7 +424,7 @@ class AgentMirrorDialogTest(unittest.TestCase):
                     with open(os.path.join(meta, 'mirror.json'), encoding='utf-8') as fh:
                         cfg = json.load(fh)
                     self.assertEqual(cfg['origin'], 'http://127.0.0.1:54149')
-                    self.assertEqual(cfg['project'], '开题报告')
+                    self.assertEqual(cfg['project'], '示例项目')
                     with open(os.path.join(meta, 'AGENT.md'), encoding='utf-8') as fh:
                         guide = fh.read()
                     self.assertIn('original project directory', guide)
@@ -714,6 +714,38 @@ class BwrapAgentBridgeEnvTest(unittest.TestCase):
             '/tmp/ns-root', '127.0.0.1', 59999,
             external_compile=True, control_token='ctrl-tok')
         self.assertNotIn('TEXWERK_AGENT_URL', argv)
+
+
+class TexwerkSelfIgnoreTest(unittest.TestCase):
+    '''写进用户项目目录的 .texwerk/ 必须自带自忽略的 .gitignore。'''
+
+    def test_direct_agent_files_self_ignore_texwerk(self):
+        from setzer.collab import agent_mirror
+        with tempfile.TemporaryDirectory() as root:
+            with mock.patch('urllib.request.urlopen',
+                            return_value=io.BytesIO(b'#!/usr/bin/env node\n')):
+                meta = agent_mirror.prepare_direct_agent_files(
+                    root, 'http://127.0.0.1:54149', 'proj', None, 'auto')
+            self.assertEqual(meta, os.path.join(root, '.texwerk'))
+            with open(os.path.join(meta, '.gitignore'), encoding='utf-8') as fh:
+                self.assertEqual(fh.read(), '*\n')
+            # 用户已有 .gitignore 时不覆盖。
+            with open(os.path.join(meta, '.gitignore'), 'w', encoding='utf-8') as fh:
+                fh.write('custom\n')
+            with mock.patch('urllib.request.urlopen',
+                            return_value=io.BytesIO(b'#!/usr/bin/env node\n')):
+                agent_mirror.prepare_direct_agent_files(
+                    root, 'http://127.0.0.1:54149', 'proj', None, 'auto')
+            with open(os.path.join(meta, '.gitignore'), encoding='utf-8') as fh:
+                self.assertEqual(fh.read(), 'custom\n')
+
+    def test_agent_pty_install_script_self_ignores_texwerk(self):
+        from setzer.collab import agent_pty
+        with tempfile.TemporaryDirectory() as root:
+            agent_pty.PtyAgentSession._install_script(root)
+            with open(os.path.join(root, '.texwerk', '.gitignore'),
+                      encoding='utf-8') as fh:
+                self.assertEqual(fh.read(), '*\n')
 
 
 if __name__ == '__main__':

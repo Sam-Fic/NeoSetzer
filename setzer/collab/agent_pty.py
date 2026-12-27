@@ -473,6 +473,14 @@ class PtyAgentSession(object):
     def _install_script(root_dir):
         meta = os.path.join(root_dir, '.texwerk')
         os.makedirs(meta, exist_ok=True)
+        # 自忽略：这个目录在用户项目里，不能让 git 把助手脚本当项目文件。
+        ignore = os.path.join(meta, '.gitignore')
+        if not os.path.exists(ignore):
+            try:
+                with open(ignore, 'w', encoding='utf-8') as fh:
+                    fh.write('*\n')
+            except OSError:
+                pass
         src_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'agent_pty.py')
         dst_path = os.path.join(meta, 'agent_pty.py')
         with open(src_path, 'rb') as fh:

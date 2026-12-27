@@ -20,7 +20,7 @@ MAX_MATCHES = 10000
 # 批量替换还会改写快照、让下一次 compare 失去基线。它和 ``.git``、
 # ``.neosetzer`` 一样是工具生成的状态，不属于用户源码。
 EXCLUDED_DIRECTORIES = frozenset(
-    {'.git', '.neosetzer', '.phitex', 'build', 'out'})
+    {'.git', '.neosetzer', '.phitex', '.texwerk', 'build', 'out'})
 
 
 @dataclass(frozen=True)

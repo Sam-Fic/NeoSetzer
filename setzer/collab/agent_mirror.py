@@ -39,7 +39,7 @@ def mirror_folder_name(project_id):
     '''镜像目录名：保留 Unicode 字母/数字与 ``_ . -``，绝不退化成 ``-`` 或空串。
 
     与 TeXWerk 端 ``projectFolderName()``（``\\p{L}\\p{N}``）保持一致，避免中文
-    项目名（如 ``开题报告``）被 ASCII ``\\w`` 清洗成 ``./-``。
+    项目名（如 ``示例项目``）被 ASCII ``\\w`` 清洗成 ``./-``。
     '''
     out = []
     dash = False
@@ -101,6 +101,23 @@ def origin_of(url):
     if parsed.scheme and parsed.netloc:
         return '{}://{}'.format(parsed.scheme, parsed.netloc)
     return (url or '').rstrip('/')
+
+
+def ensure_self_ignoring_dir(directory):
+    '''在应用自用目录里放一个自忽略的 .gitignore（内容为 ``*``）。
+
+    ``.texwerk/`` 会写进用户项目目录，放一个 ``*`` 让整个目录（连同这个
+    .gitignore 自己）对用户仓库不可见：``git status`` 不冒出未跟踪目录，
+    ``git add -A`` 也不会把助手脚本与构建产物提交上去。已存在则不动。
+    '''
+    ignore = os.path.join(directory, '.gitignore')
+    if os.path.exists(ignore):
+        return
+    try:
+        with open(ignore, 'w', encoding='utf-8') as handle:
+            handle.write('*\n')
+    except OSError:
+        pass
 
 
 def session_url_for_mirror(base_url, project_id, user_name=None):
@@ -262,6 +279,7 @@ def prepare_direct_agent_files(root_dir, base_url, project_id, user_name=None,
     origin = origin_of(base_url).replace('://0.0.0.0', '://127.0.0.1')
     meta_dir = os.path.join(root_dir, '.texwerk')
     os.makedirs(meta_dir, exist_ok=True)
+    ensure_self_ignoring_dir(meta_dir)
     cfg = {'project': project_id or 'project', 'origin': origin}
     if user_name:
         cfg['name'] = user_name
@@ -477,6 +495,7 @@ class LocalMirrorManager(object):
         try:
             state_dir = os.path.join(key, '.texwerk')
             os.makedirs(state_dir, exist_ok=True)
+            ensure_self_ignoring_dir(state_dir)
             # 自包含复制：运行目录内脚本，避免 checkout 或 portal 路径对宿主不可见。
             local_script = os.path.join(state_dir, 'texwerk-connect.mjs')
             shutil.copyfile(src_script, local_script)

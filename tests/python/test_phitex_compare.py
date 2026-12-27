@@ -169,6 +169,42 @@ class BaselineTest(unittest.TestCase):
         # 再删一次（不存在）不抛异常。
         phitex_compare.clear_baseline(self.doc_dir, 'main.tex')
 
+    def test_baseline_dir_carries_self_ignoring_gitignore(self):
+        '''基线目录自带 .gitignore（*），整个目录对用户仓库不可见。'''
+        phitex_compare.write_baseline('x', self.doc_dir, 'main.tex')
+        ignore = os.path.join(self.doc_dir, '.neosetzer', 'ai-baseline', '.gitignore')
+        with open(ignore, encoding='utf-8') as handle:
+            self.assertEqual(handle.read(), '*\n')
+
+    def test_existing_gitignore_is_not_overwritten(self):
+        directory = os.path.join(self.doc_dir, '.neosetzer', 'ai-baseline')
+        os.makedirs(directory)
+        ignore = os.path.join(directory, '.gitignore')
+        with open(ignore, 'w', encoding='utf-8') as handle:
+            handle.write('custom\n')
+        phitex_compare.write_baseline('x', self.doc_dir, 'main.tex')
+        with open(ignore, encoding='utf-8') as handle:
+            self.assertEqual(handle.read(), 'custom\n')
+
+    def test_git_ignores_baseline_without_touching_build_json(self):
+        '''有 .gitignore 的仓库里：基线目录被忽略，build.json 照常可见。'''
+        subprocess.run(['git', '-C', self.doc_dir, 'init', '-q'], check=True)
+        os.makedirs(os.path.join(self.doc_dir, '.neosetzer'))
+        with open(os.path.join(self.doc_dir, '.neosetzer', 'build.json'),
+                  'w', encoding='utf-8') as handle:
+            handle.write('{}')
+        phitex_compare.write_baseline('secret text', self.doc_dir, 'main.tex')
+        untracked = subprocess.run(
+            ['git', '-C', self.doc_dir, 'ls-files', '--others',
+             '--exclude-standard'],
+            capture_output=True, text=True, check=True).stdout
+        self.assertIn('.neosetzer/build.json', untracked)
+        self.assertNotIn('ai-baseline', untracked)
+        ignored = subprocess.run(
+            ['git', '-C', self.doc_dir, 'check-ignore', '-q',
+             os.path.join('.neosetzer', 'ai-baseline', 'main.tex')]).returncode
+        self.assertEqual(ignored, 0)
+
 
 if __name__ == '__main__':
     unittest.main()
