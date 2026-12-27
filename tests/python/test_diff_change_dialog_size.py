@@ -109,12 +109,12 @@ class DiffChangeDialogMeasureTest(unittest.TestCase):
         change = {
             'n': 10,
             'kind': 'change',
-            'file': '开题报告_基于视觉语言交互的无人机与机器狗协同导航.tex',
+            'file': '示例文档.tex',
             'line': 67,
-            'old_text': '，且每一次升空都可追溯到明确的困境与明确的观测需求',
-            'new_text': ('；框架由任务定制的 Agent 驱动，工具设计为路径规划、'
-                         '设备行为等优化，每一次升空都可追溯到明确的困境、'
-                         '明确的观测需求与可计算的能量收支'),
+            'old_text': '，且每次运行都能追溯到明确的输入条件与完整的观测记录',
+            'new_text': ('；系统由统一的调度模块驱动，涵盖任务分配、状态跟踪'
+                         '与结果汇总，每次运行都能追溯到明确的输入条件、'
+                         '完整的观测记录与可复现的评估结果'),
         }
         dialog = DiffChangeDialog(change, on_accept=lambda: None,
                                   on_revert=lambda: None,

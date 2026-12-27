@@ -121,7 +121,7 @@ class CollabAgentBridgeHttpTest(unittest.TestCase):
                 return ''
 
         self.session = SimpleNamespace(
-            project_id='开题报告',
+            project_id='示例项目',
             root_dir=self.tmp,
             base_url='http://127.0.0.1:54149',
             share_url='http://127.0.0.1:54149/?project=p',
@@ -144,7 +144,7 @@ class CollabAgentBridgeHttpTest(unittest.TestCase):
             builtins._ = self._orig_gettext
 
     def test_status_auth_and_tool_info(self):
-        url = self.bridge.url + '/status?project=' + urllib.parse.quote('开题报告')
+        url = self.bridge.url + '/status?project=' + urllib.parse.quote('示例项目')
         code, _ = _request('GET', url, token='wrong')
         self.assertEqual(code, 403)
 
@@ -172,7 +172,7 @@ class CollabAgentBridgeHttpTest(unittest.TestCase):
         with mock.patch('setzer.collab.agent_bridge.launch_direct_collab_agent', side_effect=fake_launch):
             status, payload = _call_on_main(lambda: _request(
                 'POST', url, token=self.bridge.token,
-                body={'project': '开题报告', 'requestedBy': 'WebTester'}))
+                body={'project': '示例项目', 'requestedBy': 'WebTester'}))
         self.assertEqual(status, 200)
         self.assertTrue(payload['ok'])
         self.assertEqual(payload['tool'], 'claude')
@@ -208,11 +208,11 @@ class CollabAgentBridgeHttpTest(unittest.TestCase):
 
     def test_synctex_routes_auth_active_gate_and_dispatch(self):
         url = self.bridge.url + '/synctex/forward'
-        code, _ = _request('POST', url, token='wrong', body={'project': '开题报告'})
+        code, _ = _request('POST', url, token='wrong', body={'project': '示例项目'})
         self.assertEqual(code, 403)
 
         self.session.state = 'starting'
-        code, _ = _request('POST', url, token=self.bridge.token, body={'project': '开题报告'})
+        code, _ = _request('POST', url, token=self.bridge.token, body={'project': '示例项目'})
         self.assertEqual(code, 503)
 
         self.session.state = 'active'
@@ -231,12 +231,12 @@ class CollabAgentBridgeHttpTest(unittest.TestCase):
         with mock.patch('setzer.collab.sync_bridge.handle_synctex_request', side_effect=fake_handle):
             status, data = _request(
                 'POST', self.bridge.url + '/synctex/backward', token=self.bridge.token,
-                body={'project': '开题报告', 'page': 1, 'x': 20.5, 'y': 130.25})
+                body={'project': '示例项目', 'page': 1, 'x': 20.5, 'y': 130.25})
         self.assertEqual(status, 200)
         self.assertEqual(data['file'], 'sub.tex')
         self.assertEqual(data['column'], 9)
         self.assertEqual(seen, [(self.session, '/synctex/backward',
-                                 {'project': '开题报告', 'page': 1, 'x': 20.5, 'y': 130.25})])
+                                 {'project': '示例项目', 'page': 1, 'x': 20.5, 'y': 130.25})])
 
 
 @unittest.skipUnless(Gtk.init_check(), 'GTK display not available')

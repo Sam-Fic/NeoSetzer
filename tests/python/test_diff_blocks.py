@@ -79,18 +79,18 @@ class CleanLatexdiffTextTest(unittest.TestCase):
     def test_removes_cite_aux_wrapper(self):
         wrapped = (
             '\\mbox{%DIFAUXCMD\n'
-            '\\cite{agcvln} }\\hskip0pt%DIFAUXCMD\n'
+            '\\cite{democite} }\\hskip0pt%DIFAUXCMD\n'
         )
         self.assertEqual(blocks.clean_latexdiff_text(wrapped),
-                         '\\cite{agcvln}')
+                         '\\cite{democite}')
 
     def test_keeps_surrounding_text_spacing(self):
         wrapped = (
-            'GVNav\\mbox{%DIFAUXCMD\n'
-            '\\cite{gvnav} }\\hskip0pt%DIFAUXCMD\n 已在'
+            'DemoTool\\mbox{%DIFAUXCMD\n'
+            '\\cite{demoobj} }\\hskip0pt%DIFAUXCMD\n 见'
         )
         self.assertEqual(blocks.clean_latexdiff_text(wrapped),
-                         'GVNav\\cite{gvnav} 已在')
+                         'DemoTool\\cite{demoobj} 见')
 
     def test_leaves_plain_text_unchanged(self):
         plain = '普通文本 \\cite{a,b} 结束'
@@ -110,14 +110,14 @@ class LocateChangeTest(unittest.TestCase):
     def test_wrapped_citation_change_is_located_in_source(self):
         wrapped = (
             '\\mbox{%DIFAUXCMD\n'
-            '\\cite{agcvln} }\\hskip0pt%DIFAUXCMD\n'
+            '\\cite{democite} }\\hskip0pt%DIFAUXCMD\n'
         )
         item = change(old='', new=wrapped)
-        text = 'AGC-VLN\\cite{agcvln} 提出基线'
+        text = 'DemoLib\\cite{democite} 给出基线'
         position = blocks.locate_change(item, text)
         self.assertIsNotNone(position)
         start, end = position
-        self.assertEqual(text[start:end], '\\cite{agcvln}')
+        self.assertEqual(text[start:end], '\\cite{democite}')
 
     def test_missing_new_text_is_not_located(self):
         item = change(old='old', new='not present')
