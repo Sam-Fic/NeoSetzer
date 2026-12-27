@@ -8,8 +8,9 @@
 
 - 胶囊头像直接用 Adw.Avatar（颜色/渐变/首字母与共享对话框成员列表一致）；
   远端光标层在 cursors.py 里按同一名字取 Adw 渐变上端浅亮色标，保持同色系。
-- 聚合口径与 TeXWerk WebUI 一致：按 name|color 一人一个（本人已由 sidecar 按
-  awareness clientId !== doc.clientID 排除，不再按 name|color 二次剔除同名协作者）；
+- 聚合口径与 TeXWerk WebUI 一致：按稳定 device id 一人一个（无 device 时回退
+  awareness clientId），不再按 name|color 合并——同名协作者配色也相同，按
+  name|color 会把两个人折叠成一个；同一浏览器多标签共享 device 仍只算一人。
   点击时实时重查最新 session.peers 选最近活动的会话，对齐 WebUI followPeer/revealPosition：
   切文件聚焦、视口垂直居中、整行闪烁，不移动本地光标。
 '''
@@ -35,6 +36,13 @@ def person_key(name, color):
 
 
 def _peer_person_key(peer):
+    device = peer.get('device')
+    if isinstance(device, str) and device.strip():
+        return 'dev:' + device.strip()
+    client_id = peer.get('clientId')
+    if client_id is not None:
+        return 'client:' + str(client_id)
+    # 兼容无 clientId 的合成数据；真实 sidecar peer 必带 clientId/device。
     return person_key(peer.get('name'), peer.get('color'))
 
 
@@ -60,10 +68,9 @@ def choose_active_session(peers_of_person):
 
 
 def _person_groups(session):
-    # session.peers 由 sidecar 按 clientId !== doc.clientID 严格排除了本端 awareness
-    # 连接，只含远端会话（含本端在其他浏览器标签的 presence）。这里不能再按
-    # name|color 去 pop「本人」：同名协作者（或改名/换色后与 hello_event.you 相同的
-    # 协作者）会被误删头像，而远端光标层直接画 session.peers 仍显示其光标。
+    # session.peers 由 sidecar 按 clientId !== doc.clientID 严格排除了本端 awareness。
+    # 分组键用 device（无则 clientId），不按 name|color：同名同色不同设备的人是
+    # 不同协作者，各出一个头像；同一人的多标签共享 device，聚合成一个头像。
     groups = {}
     peers = getattr(session, 'peers', None) or [] if session is not None else []
     for peer in peers:
